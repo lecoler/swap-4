@@ -68,7 +68,8 @@ describe('swap token pair policy', () => {
     })).toEqual({ first: tokenA, second: bnb, autoReplacedOpposite: false });
   });
 
-  it('does not enforce the RouteFi anchor on disabled chains', () => {
+  it('enforces the RouteFi anchor on X Layer', () => {
+    const okb = token('OKB', ZERO_ADDRESS, 196);
     const ethA = token('ETH-A', '0x3333333333333333333333333333333333333333', 196);
     const ethB = token('ETH-B', '0x4444444444444444444444444444444444444444', 196);
     const ethC = token('ETH-C', '0x5555555555555555555555555555555555555555', 196);
@@ -77,17 +78,22 @@ describe('swap token pair policy', () => {
       current: { first: ethA, second: ethB },
       side: 'first',
       selectedToken: ethC,
-      availableTokens: [ethA, ethB, ethC],
-    })).toEqual({ first: ethC, second: ethB, autoReplacedOpposite: false });
+      availableTokens: [okb, ethA, ethB, ethC],
+    })).toEqual({ first: ethC, second: okb, autoReplacedOpposite: true });
   });
 
   it('validates stored pairs only on RouteFi-enabled chains', () => {
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: tokenB })).toBe(false);
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: usdt })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: undefined, second: usdt })).toBe(false);
-    expect(isAllowedStoredSwapPair(196, {
+    const xLayerPair = {
       first: token('ETH-A', '0x3333333333333333333333333333333333333333', 196),
       second: token('ETH-B', '0x4444444444444444444444444444444444444444', 196),
+    };
+    expect(isAllowedStoredSwapPair(196, xLayerPair)).toBe(false);
+    expect(isAllowedStoredSwapPair(196, {
+      ...xLayerPair,
+      second: token('OKB', ZERO_ADDRESS, 196),
     })).toBe(true);
   });
 });

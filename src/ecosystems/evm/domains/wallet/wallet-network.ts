@@ -6,6 +6,7 @@ const KNOWN_EVM_NETWORK_NAMES: Readonly<Record<number, string>> = {
   56: 'BSC',
   97: 'BSC Testnet',
   137: 'Polygon',
+  196: 'X Layer',
   250: 'Fantom Opera',
   324: 'zkSync Era',
   1101: 'Polygon zkEVM',

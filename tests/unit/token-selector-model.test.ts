@@ -68,7 +68,12 @@ describe('token selector model', () => {
       'FIST',
       'BTCD',
     ]);
-    expect(getCommonTokens(196)).toEqual([]);
+    expect(getCommonTokens(196).map((token) => token.symbol)).toEqual([
+      'OKB',
+      'WOKB',
+      'USDC',
+      'WETH',
+    ]);
   });
 
   it('detects common tokens by chain and address', () => {

@@ -1,6 +1,6 @@
 # MuskSwap
 
-MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base/Ethereum/Arbitrum/PGP Handler 合约；PGP Handler 已部署、精确充值 `10 PGA` 并通过 funded 门禁，生产 Profile、三个 RPC 与网络入口已经原子启用，真实钱包写入仍按独立人工清单验收。生产站点不依赖自建报价或签名后端，具体业务边界和实现状态请先阅读 [`docs/README.md`](docs/README.md)。
+MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base/Ethereum/Arbitrum/PGP/X Layer Handler 合约；PGP 与 X Layer Handler 均已部署、充值并通过 funded 门禁，对应生产 Profile、RPC 与网络入口已经原子启用，真实钱包写入仍按独立人工清单验收。生产站点不依赖自建报价或签名后端，具体业务边界和实现状态请先阅读 [`docs/README.md`](docs/README.md)。
 
 ## 本地开发
 
@@ -111,7 +111,7 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | `validate:handler:xlayer:security:candidate` | 验证 X Layer Handler ABI、链级依赖、双 RPC runtime、安全 Harness、V2/Algebra 同池反向路线和 `0.001 OKB` 三阶段测税。 |
 | `validate:handler:xlayer:security` | 用户部署后核对 X Layer Handler 部署交易、creation/runtime、owner、非代理槽与只读测税。 |
 | `validate:handler:xlayer:funded` | 用户充值后要求精确 `0.001 OKB` 样本，并执行真实余额买入/卖出/转账三阶段测税。 |
-| `validate:handler:xlayer` | 顺序执行 X Layer internal-anchor 与 funded 完整门禁；当前未部署状态下会按设计阻止生产启用。 |
+| `validate:handler:xlayer` | 顺序执行已部署 X Layer Handler 的 internal-anchor 与 funded 完整门禁；不部署、不充值、不签名、不广播交易。 |
 | `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |
 | `test:handler:base-withdraw` | 测试 Base 外部部署地址配置以及 ETH/ERC-20 提款脚本的双重地址确认保护。 |
 | `test:handler:ethereum-withdraw` | 测试 Ethereum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |

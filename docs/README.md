@@ -1,6 +1,6 @@
 # W 文档入口
 
-更新时间：2026-07-24
+更新时间：2026-07-25
 
 本目录只保留当前有效的规则、实现状态、开发索引、专项接入说明、人工验收入口，以及用户明确要求保留的待执行开发计划。不保留逐任务完成流水、已完成设计草案、临时排查记录和已被当前规范吸收的原始 handoff；历史过程统一从 Git 查询。
 
@@ -33,6 +33,7 @@
 | 人工验收 | [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) | Base Mainnet 的生产 Origin、钱包、Gas、Swap 与 Liquidity 验收清单 |
 | 人工验收 | [`manual-verification/arbitrum-one-mainnet.md`](manual-verification/arbitrum-one-mainnet.md) | Arbitrum One 的真实钱包 Swap、Gas 与 Liquidity 写入验收清单 |
 | 人工验收 | [`manual-verification/pgp-chain-mainnet.md`](manual-verification/pgp-chain-mainnet.md) | PGP 的 TokenPocket 连接态复核、真实钱包 Swap、wrap/unwrap、Approve 与 PGPSwap V2 写入验收清单 |
+| 人工验收 | [`manual-verification/x-layer-mainnet.md`](manual-verification/x-layer-mainnet.md) | X Layer 的真实钱包 Swap、wrap/unwrap、Approve 与五个 V2 写入验收清单 |
 | 安全审查 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 部署前发现、修复和生产启用安全边界 |
 | 安全审查 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署、充值、双 RPC 与 funded 门禁 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |

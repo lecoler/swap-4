@@ -77,7 +77,10 @@ describe('TokenRiskDialog', () => {
     expect(screen.getByText('高税钱包')).toBeTruthy();
   });
 
-  it('does not render Honeypot risk on Arbitrum One', () => {
+  it.each([
+    ['Arbitrum One', 42161],
+    ['X Layer', 196],
+  ])('does not render Honeypot risk on %s', (_networkName, chainId) => {
     const risk = summarizeTokenRiskSources([
       summarizeTokenRisk({ is_honeypot: '0', is_open_source: '1' }).sources![0],
       summarizeHoneypotRiskSource({
@@ -89,7 +92,7 @@ describe('TokenRiskDialog', () => {
     render(
       <TokenRiskDialog
         open
-        token={{ ...token, chainId: 42161 }}
+        token={{ ...token, chainId }}
         risk={risk}
         onClose={vi.fn()}
       />,

@@ -467,11 +467,11 @@ describe('RouteFiOnchainQuoteSource', () => {
     });
   });
 
-  it('supports Ethereum and rejects unsupported chains or non-base token pairs', () => {
+  it('supports Ethereum and X Layer while rejecting non-base token pairs', () => {
     const { source } = sourceWithQuote();
 
     expect(source.supports(context({ chainId: 1 }))).toBe(true);
-    expect(source.supports(context({ chainId: 196 }))).toBe(false);
+    expect(source.supports(context({ chainId: 196 }))).toBe(true);
     expect(source.supports(context({ inputToken: memeToken, outputToken: otherMemeToken }))).toBe(false);
   });
 

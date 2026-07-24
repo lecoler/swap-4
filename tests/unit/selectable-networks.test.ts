@@ -48,6 +48,13 @@ describe('selectable networks', () => {
         iconSrc: '/assets/chains/pga.webp',
       }),
       expect.objectContaining({
+        networkKind: 'evm',
+        key: 'xlayer',
+        name: 'X Layer',
+        chainId: 196,
+        iconSrc: '/assets/chains/xlayer.webp',
+      }),
+      expect.objectContaining({
         networkKind: 'solana',
         key: 'solana',
         name: 'Solana',
@@ -69,7 +76,7 @@ describe('selectable networks', () => {
 
   it('uses unique chain ids from the shared static EVM descriptors', () => {
     const chainIds = EVM_CHAIN_DESCRIPTORS.map((descriptor) => descriptor.chainId);
-    expect(chainIds).toEqual([56, 8453, 1, 42161, 860621]);
+    expect(chainIds).toEqual([56, 8453, 1, 42161, 860621, 196]);
     expect(new Set(chainIds).size).toBe(chainIds.length);
     expect(getSelectableEvmChainIds()).toEqual(chainIds);
   });

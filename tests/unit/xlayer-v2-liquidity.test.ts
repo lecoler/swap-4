@@ -1,6 +1,5 @@
 import { decodeFunctionData, getAddress } from 'viem';
 import { beforeAll, describe, expect, it } from 'vitest';
-import type { EvmChainRegistration } from '../../src/ecosystems/evm/config/chain-registration';
 import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
 import {
   X_LAYER_CHAIN_ID,
@@ -8,56 +7,12 @@ import {
   X_LAYER_WOKB_ADDRESS,
 } from '../../src/ecosystems/evm/config/profiles/xlayer/addresses';
 import { X_LAYER_LIQUIDITY_PROFILE } from '../../src/ecosystems/evm/config/profiles/xlayer/liquidity';
+import { X_LAYER_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/xlayer';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { loadLiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/liquidity-adapter-registry';
 import { v2RouterAbi } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-abis';
 import type { LiquidityDexType } from '../../src/ecosystems/evm/features/liquidity/types';
-
-const registration = {
-  core: {
-    descriptor: {
-      chainId: X_LAYER_CHAIN_ID,
-      key: 'xlayer-candidate',
-      name: 'X Layer Candidate',
-      iconSrc: '/assets/chains/xlayer.webp',
-    },
-    nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
-    expectedBlockTimeMs: 1_000,
-    feeConfigVersion: '1',
-    explorer: { url: 'https://www.oklink.com/zh-hans/x-layer/evm' },
-    wrappedNative: {
-      symbol: 'WOKB',
-      address: X_LAYER_WOKB_ADDRESS,
-      decimals: 18,
-      standard: 'weth9',
-    },
-    rpcPolicy: {
-      endpointSource: 'rpc-json',
-      startupSelection: 'primary-only',
-      fullSelection: 'idle-after-primary-content',
-    },
-    capabilities: {
-      routeFi: false,
-      handler: 'none',
-      poolDetection: false,
-      internalPools: [],
-      marketFallback: 'strict-pair',
-      riskDetection: false,
-      kline: false,
-      currentPrice: false,
-    },
-  },
-  loaders: {
-    gas: async () => ({ chainId: X_LAYER_CHAIN_ID, presets: [] }),
-    tokens: async () => ({
-      chainId: X_LAYER_CHAIN_ID,
-      commonTokens: [],
-      defaultTokenOutAddress: X_LAYER_USDC_ADDRESS,
-    }),
-    liquidity: async () => X_LAYER_LIQUIDITY_PROFILE,
-  },
-} as const satisfies EvmChainRegistration<typeof X_LAYER_CHAIN_ID>;
 
 const okb: Token = {
   chainId: X_LAYER_CHAIN_ID,
@@ -72,9 +27,9 @@ const usdc: Token = {
   decimals: 6,
 };
 
-describe('X Layer V2 liquidity candidate', () => {
+describe('X Layer V2 liquidity production profile', () => {
   beforeAll(() => {
-    installEvmChainProfilesForTest(registration, {
+    installEvmChainProfilesForTest(X_LAYER_EVM_CHAIN_REGISTRATION, {
       liquidity: X_LAYER_LIQUIDITY_PROFILE,
     });
   });

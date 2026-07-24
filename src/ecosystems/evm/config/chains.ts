@@ -9,6 +9,7 @@ import {
   MULTICALL3_ADDRESS,
   PGP_MULTICALL3_ADDRESS,
   PGP_WPGA_ADDRESS,
+  X_LAYER_WOKB_ADDRESS,
 } from './chain-addresses';
 
 export {
@@ -18,6 +19,7 @@ export {
   ETHEREUM_WETH_ADDRESS,
   MULTICALL3_ADDRESS,
   PGP_MULTICALL3_ADDRESS,
+  X_LAYER_WOKB_ADDRESS,
   ZERO_ADDRESS,
 } from './chain-addresses';
 
@@ -129,6 +131,24 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     wrappedNative: {
       symbol: 'WPGA',
       address: PGP_WPGA_ADDRESS,
+      decimals: 18,
+      standard: 'weth9',
+    },
+  },
+  {
+    id: 196,
+    key: 'xlayer',
+    name: 'X Layer',
+    geckoNetwork: 'x-layer',
+    feeConfigVersion: '1',
+    expectedBlockTimeMs: 1_000,
+    nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
+    blockExplorerUrl: 'https://www.oklink.com/zh-hans/x-layer/evm',
+    blockExplorerIconSrc: '/assets/chains/xlayer.webp',
+    multicall3Address: MULTICALL3_ADDRESS,
+    wrappedNative: {
+      symbol: 'WOKB',
+      address: X_LAYER_WOKB_ADDRESS,
       decimals: 18,
       standard: 'weth9',
     },

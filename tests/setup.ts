@@ -11,6 +11,7 @@ await Promise.all([
   loadEvmChainFeatureProfiles(1, ['tokens', 'gas', 'routeFi', 'handlerProfile', 'liquidity']),
   loadEvmChainFeatureProfiles(42161, ['tokens', 'gas', 'routeFi', 'handlerProfile', 'liquidity']),
   loadEvmChainFeatureProfiles(860621, ['tokens', 'gas', 'routeFi', 'handlerProfile', 'liquidity']),
+  loadEvmChainFeatureProfiles(196, ['tokens', 'gas', 'routeFi', 'handlerProfile', 'liquidity']),
 ]);
 
 if (typeof navigator !== 'undefined') {

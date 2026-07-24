@@ -38,6 +38,13 @@ const EVM_CHAIN_REGISTRY = {
       ),
     preloadProfileChunk: () => import('./profiles/pgp/gas'),
   },
+  196: {
+    loadRegistration: () =>
+      import('./registrations/xlayer').then(
+        (module) => module.X_LAYER_EVM_CHAIN_REGISTRATION,
+      ),
+    preloadProfileChunk: () => import('./profiles/xlayer/gas'),
+  },
 } as const;
 
 const evmChainRegistryTypeCheck: EvmChainRegistry = EVM_CHAIN_REGISTRY;

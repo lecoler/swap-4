@@ -15,6 +15,8 @@ const memeToken = '0x1111111111111111111111111111111111111111';
 const otherMemeToken = '0x2222222222222222222222222222222222222222';
 const baseUsdc = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const baseEurc = '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42';
+const xLayerUsdc = '0x74b7F16337b8972027F6196A17a631aC6dE26d22';
+const xLayerWeth = '0x5A77f1443D16ee5761d310e38b62f77f726bC71c';
 
 describe('RouteFi Onchain config', () => {
   it('returns the enabled BSC QuoteEngine and SwapExecutor config', () => {
@@ -88,6 +90,20 @@ describe('RouteFi Onchain config', () => {
     });
   });
 
+  it('returns the enabled X Layer QuoteEngine and SwapExecutor config', () => {
+    expect(getRouteFiOnchainConfig(196)).toMatchObject({
+      enabled: true,
+      chainId: 196,
+      chainName: 'X Layer',
+      contracts: {
+        quoteEngine: '0x63b97Dd0166818ca02105D61700D006d6dA64279',
+        swapExecutor: '0xADf8b491D43E0Fce4596927427c51d263D4B61cb',
+      },
+      defaultSlippageBps: 100,
+      defaultDeadlineSeconds: 300,
+    });
+  });
+
   it('uses the current common-token addresses for base-token checks', () => {
     expect(isBaseToken(56, ZERO_ADDRESS)).toBe(true);
     expect(isBaseToken(56, usdt)).toBe(true);
@@ -116,6 +132,16 @@ describe('RouteFi Onchain config', () => {
     expect(inferOnchainFeeMode(8453, memeToken, baseUsdc)).toBe(FeeMode.FROM_OUTPUT);
     expect(inferOnchainFeeMode(8453, baseUsdc, baseEurc)).toBe(FeeMode.FROM_INPUT);
     expect(() => inferOnchainFeeMode(8453, memeToken, otherMemeToken)).toThrow('TOKEN_TO_TOKEN_NOT_ALLOWED');
+  });
+
+  it('infers X Layer fee mode from the X Layer common-token set', () => {
+    expect(isBaseToken(196, ZERO_ADDRESS)).toBe(true);
+    expect(isBaseToken(196, xLayerUsdc)).toBe(true);
+    expect(isBaseToken(196, xLayerWeth)).toBe(true);
+    expect(inferOnchainFeeMode(196, ZERO_ADDRESS, memeToken)).toBe(FeeMode.FROM_INPUT);
+    expect(inferOnchainFeeMode(196, memeToken, xLayerUsdc)).toBe(FeeMode.FROM_OUTPUT);
+    expect(inferOnchainFeeMode(196, xLayerUsdc, xLayerWeth)).toBe(FeeMode.FROM_INPUT);
+    expect(() => inferOnchainFeeMode(196, memeToken, otherMemeToken)).toThrow('TOKEN_TO_TOKEN_NOT_ALLOWED');
   });
 
   it('maps fixed-route fee modes into quote request values', () => {

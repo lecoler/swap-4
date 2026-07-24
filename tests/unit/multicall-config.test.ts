@@ -56,4 +56,16 @@ describe('multicall config', () => {
     expect(viemChain.blockExplorers?.default.url).toBe('https://arbiscan.io');
     expect(getChain(42161).blockExplorerIconSrc).toBe('/assets/chains/arbitrum.svg');
   });
+
+  it('keeps X Layer explorer and Multicall3 on the shared chain config', () => {
+    const viemChain = toViemChain(getChain(196));
+
+    expect(viemChain.contracts?.multicall3?.address).toBe(MULTICALL3_ADDRESS);
+    expect(viemChain.id).toBe(196);
+    expect(viemChain.nativeCurrency.symbol).toBe('OKB');
+    expect(viemChain.blockExplorers?.default.url).toBe(
+      'https://www.oklink.com/zh-hans/x-layer/evm',
+    );
+    expect(getChain(196).blockExplorerIconSrc).toBe('/assets/chains/xlayer.webp');
+  });
 });

@@ -11,6 +11,7 @@ const LIQUIDITY_DEX_CONFIGS = [
   ...getLiquidityDexConfigs(1),
   ...getLiquidityDexConfigs(42161),
   ...getLiquidityDexConfigs(860621),
+  ...getLiquidityDexConfigs(196),
 ];
 
 describe('liquidity dex config', () => {
@@ -55,6 +56,27 @@ describe('liquidity dex config', () => {
     expect(getEnabledLiquidityDexConfigs(860621).map((config) => config.dexType)).toEqual([
       'pgpswap-v2',
     ]);
+    expect(getEnabledLiquidityDexConfigs(196).map((config) => config.dexType)).toEqual([
+      'uniswap-v2',
+      'potatoswap-v2',
+      'dyorswap-v2',
+      'xls-v2',
+      'okie-v2',
+    ]);
+  });
+
+  it('exposes only verified V2 liquidity integrations on X Layer', () => {
+    const configs = getLiquidityDexConfigs(196);
+
+    expect(configs).toHaveLength(5);
+    expect(configs).toEqual([
+      expect.objectContaining({ chainId: 196, dexType: 'uniswap-v2', enabled: true, swapFeeBps: 30 }),
+      expect.objectContaining({ chainId: 196, dexType: 'potatoswap-v2', enabled: true, swapFeeBps: 25 }),
+      expect.objectContaining({ chainId: 196, dexType: 'dyorswap-v2', enabled: true, swapFeeBps: 30 }),
+      expect.objectContaining({ chainId: 196, dexType: 'xls-v2', enabled: true, swapFeeBps: 25 }),
+      expect.objectContaining({ chainId: 196, dexType: 'okie-v2', enabled: true, swapFeeBps: 25 }),
+    ]);
+    expect(configs.some((config) => config.dexType.includes('algebra'))).toBe(false);
   });
 
   it('exposes only verified PGPSwap V2 on PGP', () => {

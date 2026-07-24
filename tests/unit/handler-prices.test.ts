@@ -58,6 +58,13 @@ const pgpFist: Token = {
   decimals: 18,
 };
 
+const xLayerUsdc: Token = {
+  chainId: 196,
+  address: '0x74b7F16337b8972027F6196A17a631aC6dE26d22',
+  symbol: 'USDC',
+  decimals: 6,
+};
+
 describe('handler prices', () => {
   beforeEach(() => {
     clearHandlerPriceState();
@@ -315,6 +322,43 @@ describe('handler prices', () => {
     ]);
     expect(buildHandlerPriceContextKey(860621)).toBe(
       'pgp-handler-v1-stable-anchor',
+    );
+  });
+
+  it('calls the funded X Layer internal-anchor Handler with the X Layer QuoteEngine', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerInternalAnchorPriceAbi,
+        functionName: 'getTokenPrices',
+        result: [{
+          status: HandlerPriceStatus.Ok,
+          source: HandlerInternalAnchorPriceSource.QuoteEstimate,
+          priceUsdX18: 1_000_000_000_000_000_000n,
+          quoteSpotDeviationBps: 4n,
+        }],
+      }),
+    });
+
+    await expect(getHandlerTokenPrices({
+      chainId: 196,
+      tokens: [xLayerUsdc],
+      client: { call },
+    })).resolves.toEqual({
+      [xLayerUsdc.address.toLowerCase()]: 1,
+    });
+
+    expect(call.mock.calls[0][0].to).toBe(
+      '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
+    );
+    expect(decodeFunctionData({
+      abi: handlerInternalAnchorPriceAbi,
+      data: call.mock.calls[0][0].data,
+    }).args).toEqual([
+      '0x63b97Dd0166818ca02105D61700D006d6dA64279',
+      [xLayerUsdc.address],
+    ]);
+    expect(buildHandlerPriceContextKey(196)).toBe(
+      'xlayer-handler-v1-internal-anchor',
     );
   });
 

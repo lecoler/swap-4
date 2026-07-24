@@ -12,6 +12,9 @@ import {
   ETHEREUM_USDC_ADDRESS,
   ETHEREUM_USDT_ADDRESS,
   ETHEREUM_WETH_ADDRESS,
+  X_LAYER_USDC_ADDRESS,
+  X_LAYER_WETH_ADDRESS,
+  X_LAYER_WOKB_ADDRESS,
 } from '../config/chain-addresses';
 
 export type { AssetInfo } from '../../../shared/assets/asset-manifest';
@@ -25,6 +28,7 @@ const chainAssets: Record<number, AssetInfo> = {
   1: { label: 'Ethereum', src: '/assets/shared/ethereum.png' },
   42161: { label: 'Arbitrum One', src: '/assets/chains/arbitrum.svg' },
   860621: { label: 'PGP', src: '/assets/chains/pga.webp' },
+  196: { label: 'X Layer', src: '/assets/chains/xlayer.webp' },
 };
 
 const nativeAssets: Record<number, AssetInfo> = {
@@ -33,6 +37,7 @@ const nativeAssets: Record<number, AssetInfo> = {
   1: { label: 'ETH', src: '/assets/shared/ethereum.png' },
   42161: { label: 'ETH', src: '/assets/shared/ethereum.png' },
   860621: { label: 'PGA', src: '/assets/chains/pga.webp' },
+  196: { label: 'OKB', src: '/assets/native/xlayer.png' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
@@ -115,6 +120,18 @@ const tokenAssets: Record<string, AssetInfo> = {
   '860621:0xf9bf836fed97a9c9bfe4d4c28316b9400c59cc6b': {
     label: 'BTCD',
     src: '/assets/tokens/860621/btcd.webp',
+  },
+  [`196:${X_LAYER_WOKB_ADDRESS.toLowerCase()}`]: {
+    label: 'WOKB',
+    src: '/assets/native/xlayer.png',
+  },
+  [`196:${X_LAYER_USDC_ADDRESS.toLowerCase()}`]: {
+    label: 'USDC',
+    src: '/assets/tokens/196/usdc.webp',
+  },
+  [`196:${X_LAYER_WETH_ADDRESS.toLowerCase()}`]: {
+    label: 'WETH',
+    src: '/assets/shared/weth.png',
   },
 };
 

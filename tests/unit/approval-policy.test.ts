@@ -45,6 +45,7 @@ describe('ERC20 approval policy', () => {
       [8453, ethereumUsdt],
       [42161, arbitrumUsdt0],
       [860621, '0x800E5c441b84a3E809E2ec922BeEE9f32f954B11'],
+      [196, '0x74b7F16337b8972027F6196A17a631aC6dE26d22'],
     ] as const) {
       expect(resolveErc20ApprovalAmounts({
         chainId,

@@ -60,6 +60,7 @@ describe('quote cache', () => {
     expect(getQuoteCacheTtlMs(8453)).toBe(13_332);
     expect(getQuoteCacheTtlMs(1)).toBe(80_000);
     expect(getQuoteCacheTtlMs(42161)).toBe(1_666);
+    expect(getQuoteCacheTtlMs(196)).toBe(6_666);
   });
 
   it('uses amount, side, token, slippage, fee mode, and fee version in the cache key', () => {
@@ -78,7 +79,17 @@ describe('quote cache', () => {
     const changedSlippage = buildQuoteCacheKey({ ...baseRequest, slippageBps: 100 });
     const changedFeeMode = buildQuoteCacheKey({ ...baseRequest, feeMode: 'FROM_OUTPUT' });
     const changedFeeVersion = buildQuoteCacheKey({ ...baseRequest, feeConfigVersion: '8' });
+    const changedChain = buildQuoteCacheKey({ ...baseRequest, chainId: 196 });
 
-    expect(new Set([key, changedAmount, changedSide, changedToken, changedSlippage, changedFeeMode, changedFeeVersion]).size).toBe(7);
+    expect(new Set([
+      key,
+      changedAmount,
+      changedSide,
+      changedToken,
+      changedSlippage,
+      changedFeeMode,
+      changedFeeVersion,
+      changedChain,
+    ]).size).toBe(8);
   });
 });

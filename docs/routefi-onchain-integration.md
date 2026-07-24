@@ -1,8 +1,8 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-07-24
+更新时间：2026-07-25
 
-本文描述当前 BSC、Base、Ethereum 与 Arbitrum One 普通 Swap 的有效实现，以及 Base/Ethereum/Arbitrum internal-anchor Handler 的生产边界。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
+本文描述当前 BSC、Base、Ethereum、Arbitrum One、PGP 与 X Layer 普通 Swap 的有效实现，以及六条 EVM 链各自 Handler 的生产边界。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
 ## 当前边界
 
@@ -11,8 +11,8 @@
 | 询价 | 前端直连 `QuoteEngine`；`quoteBestExactInput/Output` 发现 Route，`quoteRouteExactInput/Output` 按固定 Route 更新数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor`，Handler 不参与用户交易提交 |
 | 授权 | ERC-20 向 `SwapExecutor` 授权；raw allowance 按 chain/account/token/spender 缓存 |
-| 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base/Ethereum/Arbitrum 提供 internal-anchor 展示价格与 routed tax，不参与用户交易 |
-| 可用网络 | RouteFi 配置并启用 BSC Mainnet、Base Mainnet、Ethereum Mainnet 与 Arbitrum One |
+| 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base/Ethereum/Arbitrum/PGP/X Layer Handler 提供链级锚定展示价格与 routed tax，不参与用户交易 |
+| 可用网络 | RouteFi 配置并启用 BSC Mainnet、Base Mainnet、Ethereum Mainnet、Arbitrum One、PGP 与 X Layer |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
 | 后端 | 不依赖自建报价、签名或 token list 后端 |
 
@@ -28,8 +28,10 @@
 | Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` |
 | Ethereum Mainnet | `1` | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | `0xA0307F12D66F114465fFAE0De33041E22587812B` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
 | Arbitrum One | `42161` | `0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c` | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
+| PGP | `860621` | `0x432A4BA28D7330317423A7F6f908557b6cFFDF1b` | `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
+| X Layer | `196` | `0x63b97Dd0166818ca02105D61700D006d6dA64279` | `0xADf8b491D43E0Fce4596927427c51d263D4B61cb` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 
-四条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps，deadline 为 `300` 秒。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
+六条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps，deadline 为 `300` 秒。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
 
 `defaultSlippageBps` 是 RouteFi 合约配置基线；用户交易的实际滑点仍由自动/手动滑点状态决定，不应把两者混为同一个 UI 默认值。
 
@@ -37,9 +39,9 @@
 
 ## 代币与 FeeMode
 
-- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST，Base 为 ETH/WETH/USDC/EURC，Ethereum 为 ETH/WETH/USDC/USDT/DAI，Arbitrum 为 ETH/WETH/USDC/USD₮0/DAI。
+- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST，Base 为 ETH/WETH/USDC/EURC，Ethereum 为 ETH/WETH/USDC/USDT/DAI，Arbitrum 为 ETH/WETH/USDC/USD₮0/DAI，PGP 为 PGA/WPGA/FIST/BTCD，X Layer 为 OKB/WOKB/USDC/WETH。
 - 普通 RouteFi 交易至少一侧必须是当前链 common token。异常缓存按链回退 BNB/USDT 或 ETH/USDC；选币时若两侧均非常用，保留新选择并把另一侧重置为当前链原生币。
-- BNB、Base ETH、Ethereum ETH 与 Arbitrum ETH 在 quote/swap 参数中使用零地址 sentinel。
+- BNB、Base ETH、Ethereum ETH、Arbitrum ETH、PGA 与 OKB 在 quote/swap 参数中使用零地址 sentinel。
 - `FROM_INPUT=0`：base -> token、base -> base，以及 Handler 买入测税。
 - `FROM_OUTPUT=1`：token -> base，以及 Handler 卖出测税。
 - `FROM_OUTPUT_CONVERT=2` 当前不支持。
@@ -50,7 +52,7 @@
 
 1. 首屏币对恢复、切币、换向或上下文变化后，后台调用一次方向匹配的 `quoteBest*` 发现 Route。
 2. 用户有效金额稳定 100ms 后再次执行 `quoteBest*`，随后以 30 秒为周期刷新 Route；页面隐藏或交易构造/发送期间暂停。
-3. 已有 Route 时，金额变化和按 `floor(expectedBlockTimeMs / 0.3)` 计算的活跃刷新（BSC 1500ms、Base 6666ms、Ethereum 40000ms、Arbitrum 833ms）调用 `quoteRoute*`，不等待后台路径发现。
+3. 已有 Route 时，金额变化和按 `floor(expectedBlockTimeMs / 0.3)` 计算的活跃刷新（BSC 1500ms、Base 6666ms、Ethereum 40000ms、Arbitrum 833ms、PGP 10000ms、X Layer 3333ms）调用 `quoteRoute*`，不等待后台路径发现。
 4. Seed 与用户金额分 lane 调度；用户请求可抢占 Seed，迟到 Seed、旧金额和旧上下文不得写 Route、显示报价或 executable snapshot。
 5. Exact Input 与 Exact Output 的 Route、缓存和请求上下文完全隔离。
 6. 运输层失败可保留旧 Route；确定性 `NO_ROUTE`、route hash/legs 校验失败才使其失效。
@@ -59,19 +61,19 @@ Route、未偏移 baseline 和 display-only QuoteRate 保存在 `w.swapCache.v1`
 
 RouteFi quote 与 Handler price 是普通合批的例外：两者使用独立 direct `eth_call`、`batch:false` 和独立 in-flight；不得合并进 Multicall3 或 JSON-RPC Batch。
 
-### Base/Ethereum internal-anchor 候选
+### 链级锚定价格
 
-Base/Ethereum 生产 internal-anchor Handler 把现价覆盖与用户当前交易 Route 解耦：
+Base/Ethereum/Arbitrum/X Layer 生产 internal-anchor Handler，以及采用 BTCD 固定 1 USD 信任锚的 PGP stable-anchor Handler，均把现价覆盖与用户当前交易 Route 解耦：
 
 1. 前端调用 `getTokenPrices(address quoteEngine, address[] tokens)`，QuoteEngine 地址来自当前链 RouteFi Profile；Handler runtime 不保存 QuoteEngine、SwapExecutor 或其他 RouteFi 地址。
 2. Solidity 方法因 QuoteEngine 不能在 STATICCALL 上下文工作而声明为 nonpayable，但前端只能通过 direct `eth_call` 调用，不能发送交易。
-3. ETH/WETH 直接使用 ETH/USD Oracle；其他 token 以约 10 美元等值 WETH 调用 `quoteBestExactInput(WETH -> token)` 发现独立价格 Route。
+3. Base/Ethereum/Arbitrum 以 ETH/WETH、X Layer 以 OKB/WOKB 作为 Oracle 锚；PGP 以 BTCD 固定 1 USD 作为显式信任锚。其他 token 通过独立 RouteFi Route 估值。
 4. 完整 Route 的 V2/V3 pool spot 可读时返回 `POOL_SPOT`；V4、Infinity、Custom Router、Native Bridge 或池读取失败但 Quote 正常时，按探测输入/输出返回 `QUOTE_ESTIMATE`。
 5. `QUOTE_ESTIMATE` 可能包含费用和小额价格冲击，仅用于近似展示；`POOL_SPOT` 与 `QUOTE_ESTIMATE` 均不得参与交易 Route、`minOut`、授权、提交、借贷或清算。
 6. Quote/spot 偏差只作为 `POOL_SPOT` 的诊断数据，不再因为超过固定阈值而把正价格改为不可用。
 7. QuoteEngine/SwapExecutor 仍由调用方传入测税方法的 `RouteFiContracts`；价格与测税都不在 Handler 内维护 RouteFi 地址。
 
-Base/Ethereum 生产 Profile 已切换到 internal-anchor ABI。前端调用 `getTokenPrices(quoteEngine, tokens)` 时只传当前链 QuoteEngine，不传 SwapExecutor、用户交易 Route、方向或金额；涉及测税的 `simulateTokenTaxesWithRoutes` 仍由调用方传入完整 `RouteFiContracts`。后续部署切换必须同步更新 Handler 地址、价格 ABI、schema/cache key 和调用参数，禁止新旧 ABI 与地址交叉使用。
+五条锚定价格生产 Profile 已切换到对应 Handler ABI。前端调用 `getTokenPrices(quoteEngine, tokens)` 时只传当前链 QuoteEngine，不传 SwapExecutor、用户交易 Route、方向或金额；涉及测税的 `simulateTokenTaxesWithRoutes` 仍由调用方传入完整 `RouteFiContracts`。后续部署切换必须同步更新 Handler 地址、价格 ABI、schema/cache key 和调用参数，禁止新旧 ABI 与地址交叉使用。
 
 ## Exact Input / Exact Output
 
@@ -112,7 +114,7 @@ Handler 能力按链拆分，配置入口为 `handler-config.ts`。GoPlus/Honeyp
 - 自动滑点优先级为：当前方向 Handler fresh 实测 > GoPlus/Honeypot 有效方向平均 > 已保存手动滑点。超过 10% 只切换 warning 样式，不额外阻止提交。
 - 提交时可等待 selection 已启动的同一测税 Promise；无可用测税结果时沿用当前第三方/手动候补，不能重复测税或用“税率尚未确认”永久阻断。
 
-Base/Ethereum 测税采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，固定预充值样本为 `0.0001 ETH`，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。生产 v1 价格仍消费最近一次成功固定路线报价，直到 internal-anchor 新地址完成部署后验收；新候选价格不再绑定交易 routeHash，而以 chain、token、Handler schema 和 QuoteEngine identity 隔离缓存。Base/Ethereum 均不调用 `detectTokenPoolTypes`。
+Base/Ethereum/Arbitrum/PGP/X Layer 测税采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。固定预充值样本为 Base/Ethereum/Arbitrum `0.0001 ETH`、PGP `10 PGA`、X Layer `0.001 OKB`。锚定价格不绑定用户交易 routeHash，而以 chain、token、Handler schema 和 QuoteEngine identity 隔离缓存；这五条链均不调用 `detectTokenPoolTypes`。
 
 Base 测税准备阶段的 buy Route、反向 `hashRoute` 和 sell `quoteRouteExactInput` 必须全部传入 `createRouteFiQuoteRpcClient()`。这些调用不能落回通用 aggregate public client，否则首节点的空 revert 会被 viem 作为调用失败提前结束，后面的可用 Base 官方节点不会被消费。2026-07-23 已用 `0x0C5142BC58f9A61AB8C3D2085DD2F4e550c5cE0B` 与 `0x2e1d332893Dc16124194E598a29866D2d5e8786b` 完成真实只读 Route 与 Handler 三阶段测税复核。
 
@@ -126,7 +128,7 @@ RouteFi direct quote 按当前健康顺序逐节点尝试：
 - 点击交易后的可恢复 RPC 失败必须清除旧 executable、保持 current quote key 并主动触发同上下文刷新；成功刷新同时清空旧错误，不能要求用户修改金额；
 - 非空 direct quote 的真实耗时按 endpoint 保留最近 5 次成功样本，中位数驱动 Footer；不持久化、不影响通用排名、不新增探测。
 
-BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点与约 10 美元 direct RouteFi quote；Base/Ethereum internal-anchor Handler 由合约自身完成 WETH 锚定寻路，V2/V3 池读取成功时返回 `POOL_SPOT`，其他 RouteFi 协议或池读取失败但 Quote 成功时返回 `QUOTE_ESTIMATE`。所有路径都只恢复 USD 展示，不改变用户交易 Route，也不覆盖 Footer quote 延迟。
+BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点与约 10 美元 direct RouteFi quote；其余五条链由 Handler 按各自锚定策略独立寻路，V2/V3 池读取成功时返回 `POOL_SPOT`，其他 RouteFi 协议或池读取失败但 Quote 成功时返回 `QUOTE_ESTIMATE`。所有路径都只恢复 USD 展示，不改变用户交易 Route，也不覆盖 Footer quote 延迟。
 
 ## 展示与错误
 
@@ -151,5 +153,8 @@ BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚�
 | 真实钱包交易 | 用户已于 2026-07-22 确认完成 BSC 主网小额真实交易闭环人工验收；仓库不保存账户和交易临时快照 |
 | Base Handler 门禁 | 2026-07-24 已完成 internal-anchor 新部署指纹、真实 `0.0001 ETH` 预充值余额、内部寻路价格、routed tax、Oracle/Sequencer 与跨 RPC 只读验收；未由验证脚本发送交易 |
 | Base 真实钱包交易 | 尚未执行；必须按 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) 再次确认完整目标地址和小额金额 |
+| PGP Handler 门禁 | 已完成部署指纹、真实 `10 PGA` 预充值余额、stable-anchor 价格、routed tax 与跨 RPC 只读验收；未由验证脚本发送交易 |
+| X Layer Handler 门禁 | 2026-07-25 已完成部署指纹、真实 `0.001 OKB` 预充值余额、internal-anchor 价格、routed tax 与跨 RPC 只读验收；未由验证脚本发送交易 |
+| X Layer 真实钱包交易 | 按用户安排保留在 [`manual-verification/x-layer-mainnet.md`](manual-verification/x-layer-mainnet.md) 中人工执行；本轮未签名或广播交易 |
 
 验证脚本输出、单个 token 可交易性、价格、税率和池状态都具有时效性，不写回长期文档。

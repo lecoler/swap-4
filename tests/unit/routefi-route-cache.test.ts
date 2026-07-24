@@ -74,6 +74,13 @@ describe('RouteFi route cache', () => {
     }));
   });
 
+  it('isolates X Layer routes from otherwise identical BSC routes', () => {
+    expect(buildRouteFiRouteCacheKey(exactIn)).not.toBe(buildRouteFiRouteCacheKey({
+      ...exactIn,
+      chainId: 196,
+    }));
+  });
+
   it('reuses a compatible display rate across slippage while keeping execution routes isolated', async () => {
     await setRouteFiRouteCacheEntry({
       context: exactIn,

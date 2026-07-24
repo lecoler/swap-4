@@ -2,8 +2,9 @@
 
 更新时间：2026-07-25
 
-状态：Handler 部署、充值、双 RPC 真实余额测税及候选 Profile 已完成；
-真实钱包写入未执行，生产网络入口仍保持关闭。
+状态：Handler 部署、充值、双 RPC 真实余额测税、生产 Profile、全量自动化、
+首屏矩阵和 Chrome 验收已完成，X Layer 网络入口已开放；用户保留真实钱包
+写入验收自行后续执行。
 
 ## 固定上下文
 
@@ -38,8 +39,15 @@ QuickSwap Algebra V3 只属于 RouteFi Swap 路径，不提供流动性管理，
   当前余额精确为 `0.001 OKB`。
 - [x] 两个 RPC 使用真实余额执行买入、反向卖出、转账三阶段测税，
   均返回 `statusBits=7`、`failedStage=0`，调用前后余额不变。
-- [x] Handler、Token、Gas、RouteFi 与五个 V2 候选 Profile 保持在独立
-  X Layer 目录，Chain ID `196` 尚未进入生产 descriptor、RPC 或 Registry。
+- [x] Handler、Token、Gas、RouteFi 与五个 V2 Profile 保持在独立
+  X Layer 目录，Chain ID `196` 已原子进入生产 descriptor、四个 RPC、
+  Registration、Registry 与网络入口。
+- [x] 244 个单元测试文件/1,615 项单元测试、32 项 Chromium E2E、生产
+  构建、Bundle、严格首屏边界和 52 类性能场景通过；X Layer 对应 12 类
+  冷启动/双向热切链场景无 forbidden resource、应用控制台错误、横向
+  溢出或大 runtime burst。
+- [x] Control Chrome 已确认网络入口、默认 `OKB → USDC`、本地图标、
+  RPC 节点状态及 Uniswap/PotatoSwap/DYORSwap/XLS/OKIE 五个 V2 入口。
 
 ## 每笔写入前的强制确认
 
@@ -100,5 +108,5 @@ Gas 上限: <整数>
 | EIP-5792 batch | 待执行 |  |  |  |
 | 五个 V2 添加/移除 | 待执行 |  |  |  |
 
-所有真实写入及异常场景完成后，再更新本文件、接入计划和
-`docs/project-status.md`。
+用户完成真实写入及异常场景后，再补充本文件的交易 Hash 和结果记录；
+前端生产接入状态已同步到接入计划与 `docs/project-status.md`。

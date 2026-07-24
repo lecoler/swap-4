@@ -53,7 +53,7 @@ describe('routeFiProtocolLabel', () => {
           iconSrc: '/assets/pools/potatoswap.webp',
         },
       },
-      unknownVenueLabel: 'X Layer venue',
+      unknownVenueLabel: '交易路径',
     };
 
     expect(
@@ -67,7 +67,7 @@ describe('routeFiProtocolLabel', () => {
         { protocolType: 6, venueKey: routeFiVenueKey('UNKNOWN_X_LAYER') },
         xLayerPresentation,
       ),
-    ).toBe('X Layer venue');
+    ).toBe('交易路径');
     expect(routeFiProtocolLabel({
       protocolType: 0,
       venueKey: routeFiVenueKey('PANCAKE_V2'),

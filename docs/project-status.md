@@ -1,14 +1,14 @@
 # W 项目状态总览
 
-更新时间：2026-07-24
+更新时间：2026-07-25
 
 ## 项目定位
 
 - 对外品牌为 `MuskSwap`，内部代码命名空间和 localStorage key 保持 `W` / `w`。
-- 项目是 Vite 构建的静态 Web3 前端，生产范围包含前端、BSC `contracts/Handler.sol`、Base `ca/base/Handler.sol` 与 Ethereum `ca/ethereum/Handler.sol`，不依赖自建生产报价/签名后端。
-- 当前全局网络入口开放 BSC、Base、Ethereum、Arbitrum One、PGP 与 Solana；五条 EVM 链共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
-- 普通 BSC/Base/Ethereum/Arbitrum Swap 使用 RouteFi Onchain V1；BSC 的 FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
-- Solana 已实现独立 Swap runtime；EVM 流动性只支持 V2/V3，其中 Base、Ethereum 与 Arbitrum 只开放 Uniswap V2/V3。
+- 项目是 Vite 构建的静态 Web3 前端，生产范围包含前端及六条 EVM 链各自的 Handler 合约，不依赖自建生产报价/签名后端。
+- 当前全局网络入口开放 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Solana；六条 EVM 链共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
+- 普通 BSC/Base/Ethereum/Arbitrum/PGP/X Layer Swap 使用 RouteFi Onchain V1；BSC 的 FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
+- Solana 已实现独立 Swap runtime；EVM 流动性只支持 V2/V3，其中 Base、Ethereum 与 Arbitrum 只开放 Uniswap V2/V3，PGP 只开放 PGPSwap V2，X Layer 只开放五个已核验 V2。
 
 ## Base Mainnet 接入
 
@@ -160,52 +160,33 @@
   状态正常，浏览器控制台无 warning/error。全部真实钱包写入仍列入
   [`manual-verification/pgp-chain-mainnet.md`](manual-verification/pgp-chain-mainnet.md)，
   完成前不标记最终生产可用。
-- 2026-07-25 X Layer Phase 0 完成：Chain ID `196` 的固定区块证据、
-  20 个核心合约 runtime/codehash 与 EIP-1967 非代理槽、WOKB/USDC/WETH
-  metadata 和零金额授权/包装模拟、RouteFi Exact Input/Output/hashRoute、
-  五个 V2 Router/Factory/Pair ABI 与链上费率、Multicall3、OKB/USD
-  Oracle、Sequencer、Gas、CORS 和 Batch 已固化为 fixture 与只读脚本。
-  脚本在用户 Ankr endpoint 和 X Layer 官方 RPC 上结果一致；未签名或
-  广播交易。X Layer 仍未进入 descriptor、生产 RPC、Registration、
-  Registry 或网络入口，下一阶段为共享 V2 流动性类型扩展。
-- 2026-07-25 X Layer Phase 1 完成：新增 PotatoSwap、DYORSwap、XLS、
-  OKIE 四个 V2 流动性类型并全部映射到既有共享 V2 Adapter；候选 Profile
-  固定五个 V2 各自 Factory、Router、WOKB 与链上实测速率
-  `30/25/30/25/25 bps`。Native add-liquidity 构造与 Router 隔离测试
-  通过，QuickSwap Algebra 未进入任何 Liquidity 类型或配置。候选 Profile
-  仅由测试安装，X Layer 生产入口继续关闭。
-- 2026-07-25 X Layer Phase 2 候选完成：新增 `ca/xlayer/Handler.sol`
-  及部署记录、双 RPC internal-anchor/安全验证、提款保护和 Solidity
-  Harness。候选固定 Chain ID `196`、WOKB、OKB/USD Oracle、Sequencer、
-  `0.001 OKB` 样本，并支持 Potato V2 与 QuickSwap Algebra V3 的严格
-  同池反向路径；Algebra 只提供 `QUOTE_ESTIMATE`，不进入流动性管理。
-  Ankr 与官方 RPC 的候选验证均通过，creation/runtime 为
-  `15,399 / 15,321` bytes，未部署、未充值、未签名或广播交易。
-- 2026-07-25 X Layer Phase 4 候选 Profile 已建立：OKB/WOKB/USDC/WETH、
-  三档固定 Gas、RouteFi 地址与链级 Potato/QuickSwap venue metadata
-  已放入独立 `profiles/xlayer/` 候选文件；共享协议展示新增
-  `protocolType=6` 和链级中性回退，BSC 既有映射保持不变。入口门禁测试
-  明确断言 Chain ID `196` 仍不存在于 descriptor、AppChain、生产 RPC
-  与 Registry；Handler 部署/充值验收后已创建候选 Handler Profile，
-  生产入口仍未开放。
-- 2026-07-25 X Layer Handler 部署阶段完成：用户提供的 checksum 地址
-  `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 与部署交易
-  `0xd5e850da1a909197a577f2fac528f73fcb5cfddb5f6f54077e87fa0e8e1d3e40`
-  已通过用户 Ankr endpoint 与 X Layer 官方 RPC 复核。交易为成功的直接
-  创建，本地 creation 与部署输入一致；15,321-byte runtime hash 为
-  `0x43e5005d51f868fccaa8f2dee052a0d428a66f08bb08455bc60c6b50abc4d9b6`。
-  deployer/owner 一致、EIP-1967 三槽为零、未充值状态下只读安全门禁
-  通过；当时余额为 `0 OKB`，生产入口继续关闭。
-- 2026-07-25 X Layer Handler funded 阶段完成：充值交易
-  `0xb646bdc216700921d1b49adab133090a96f84cb96b1cfba1da633e541799b05f`
-  已通过 OKX Explorer、用户 Ankr endpoint 与 X Layer 官方 RPC 复核。
-  发送方为已验证 owner
-  `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，接收方为 Handler
-  `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，交易为 calldata 为空的
-  精确 `0.001 OKB` Native 转账，当前余额也精确为 `0.001 OKB`。两个
-  RPC 使用真实余额执行买入、反向卖出、转账三阶段只读测税均返回
-  `statusBits=7`、`failedStage=0`，调用前后余额不变；部署与 funded
-  门禁全部通过，候选 Handler Profile 已创建，生产入口仍等待其余回归。
+- 2026-07-25 X Layer 生产入口已原子启用：Chain ID `196` 的 descriptor、
+  AppChain、Typed Registry、四个生产 RPC、OKB/WOKB/USDC/WETH、
+  RouteFi、funded internal-anchor Handler、Gas、风险/K 线能力、资产映射
+  与五个 V2 已同步进入运行时。QuickSwap Algebra V3 只作为 RouteFi venue，
+  不进入 Liquidity；未知 venue 使用“交易路径”中性回退，Honeypot 在
+  X Layer 保持禁用。
+- Handler 地址为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，
+  部署交易为
+  `0xd5e850da1a909197a577f2fac528f73fcb5cfddb5f6f54077e87fa0e8e1d3e40`，
+  充值交易为
+  `0xb646bdc216700921d1b49adab133090a96f84cb96b1cfba1da633e541799b05f`。
+  owner、15,321-byte runtime、非代理槽、精确 `0.001 OKB` 余额以及双 RPC
+  真实余额三阶段测税均已复核，测税返回 `statusBits=7`、
+  `failedStage=0` 且余额不变。
+- 本次最终回归通过 244 个单元测试文件/1,615 项单元测试与 32 项
+  Chromium E2E；lint、TypeScript、RPC、i18n、静态资源、CSS 兼容、
+  生产构建、Bundle 和严格首屏边界全部通过。`evm-profile-xlayer`
+  为独立动态 chunk，六条生产 EVM 链的专属 Profile 均无 App 静态引用。
+  52 类 Fast 4G/热切链场景全部通过，其中 X Layer 未授权/已授权冷启动
+  及其与 BSC/Base/Ethereum/Arbitrum/Solana 的 12 类双向场景均无
+  forbidden resource、应用控制台错误、横向溢出或大 runtime burst。
+  Control Chrome 已确认 X Layer 网络入口、默认 OKB → USDC、本地图标、
+  RPC 状态以及五个 V2 入口。
+- 用户已明确保留真实钱包写入验收自行后续执行；前端接入与只读生产门禁
+  已完成，真实 Swap、Approve、Wrap/Unwrap 和五个 V2 添加/移除仍按
+  [`manual-verification/x-layer-mainnet.md`](manual-verification/x-layer-mainnet.md)
+  逐笔确认，完成前不把这些写入闭环标记为已验收。
 - 2026-07-25 PGP Handler funded 阶段完成：充值交易
   `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
   已通过 PGP Explorer API 与三个 RPC 复核。发送方为已核验 owner
@@ -281,7 +262,7 @@
 - 2026-07-22 已执行 `pnpm run build`：TypeScript、Vite 构建、静态图片预算与内部 RPC 泄漏检查通过，934 modules transformed；严格首屏 runtime 边界检查报告 Solana 静态闭包36.01KB，较36KB硬门禁高0.01KB，公告仍未回流首屏闭包或初始 CSS。当前关键产物严格门禁口径 gzip：SwapPage 21.11KB、SolanaShell 15.16KB、Solana 静态闭包36.01KB、初始 CSS 9.72KB；Vite 展示 App 7.57KB、EvmShell 6.53KB，公告 JS/CSS 后置 chunk 分别为4.22KB/0.82KB，最新预算口径以 [`performance-budget.md`](performance-budget.md) 为准。
 - 2026-07-22 全局公告前端已完成：1419 项单元测试、lint、RPC 配置、i18n、TypeScript、静态资源预算与生产日志通过；本地内容寻址 fixture 保留第 5 条长公告。Control Chrome 覆盖 1310×900 桌面与 390×844 移动端，确认弹层高度均精确为视口 60%、标题竖线与时间线零偏差对齐、正文区水平内边距为 0、日期为 12px 且无最小高度、长内容独立滚动、标题固定、中央定位和背景滚动锁；浅色与深色主题均确认最新节点、日期及其到第二节点的首段轨道使用主题强调色，首段长度会随最新长公告高度动态连接两节点中心，其余轨道、历史节点及历史日期使用低对比度主题色，控制台无错误。此前的遮罩不可关闭、首屏网络弹层阻塞及阅读记录刷新去重验证继续有效。完整 E2E 为23/24通过，剩余 `solana-swap.spec.ts` 的既有“路径摘要不含 Jupiter”断言与当前路径箭头协议文字行为不一致，不属于公告改动；当前全量检查剩余 Solana 静态闭包超预算0.01KB，公告 feature 未进入该闭包。
 - 2026-07-22 开发环境静态 JSON 数据源已从强制 `/testResources` 切回 `VITE_STATIC_DATA_BASE_URL` 配置的线上服务，生产配置行为不变；线上 Manifest `schemaVersion=2` 且包含 announcements entry，当前公告 payload 为合法空列表。31 项静态数据/公告定向测试、1419 项全量单元测试、TypeScript、lint、RPC、i18n、静态资源与生产日志检查通过；Control Chrome 确认开发页面 Banner 图片从 `https://app.muskswap.club/data/**` 加载、公告弹层显示“暂无公告”且控制台无警告或错误。完整 `pnpm run check` 仍只剩已记录的 Solana 静态闭包36.01KB超出36KB门禁0.01KB。
-- 本地首屏测量固定覆盖桌面/移动无钱包、BSC/Base/Ethereum/Arbitrum 未授权与已授权冷启动、四条 EVM 链双向热切换、Solana 冷启动及 Solana↔Ethereum/Arbitrum 共 28 类 profile；最新三轮矩阵发现的 Arbitrum 已授权 legacy pool chunk 回流已修复并完成三轮定向复测，全部场景无禁止 chunk、console error、横向溢出或 Core 后 20KiB runtime 同窗启动。时序明细只保存在 `.tmp/first-screen-load-latest.json`。
+- 本地首屏测量固定覆盖 52 类 profile：桌面/移动无钱包、六条 EVM 链未授权与已授权冷启动、EVM 链间热切换、Solana 冷启动及 Solana↔Ethereum/Arbitrum/PGP/X Layer；全部场景无禁止 chunk、应用 console error、横向溢出或 Core 后 20KiB runtime 同窗启动。时序明细只保存在 `.tmp/first-screen-load-latest.json`。
 - RouteFi 原生币 MAX 当前按 2,500,000 gas 初始安全预算预留费用；route-specific 成功预估会在当前会话以额外 10% headroom 收敛预算，最终交易仍必须通过实时 `eth_estimateGas`。
 - 2026-07-21 合约错误统一解析改动的 86 项定向单元测试、TypeScript、全量 lint 和 i18n 均通过；全量单元测试为 1369/1372 通过，剩余 3 项仍是仓库既有静态数据 fixture 与 manifest SHA-256 不一致（BSC token list、BSC ranking 及 banner 联动校验），与本轮错误解析无关。
 - 2026-07-21 移动端设置弹层键盘适配的 25 项定向单元测试、TypeScript、全量 lint、i18n 和生产构建门禁通过；Chrome 以 390×844 → 390×520 模拟软键盘压缩后，设置弹层底部跟随至 520px，自定义滑点输入框位于 375–391px 可见区域。全量单元测试为 1370/1373 通过，剩余仍是上述 3 项既有静态数据 hash 不一致。

@@ -21,7 +21,12 @@ describe('wrapped native config', () => {
       decimals: 18,
       standard: 'weth9',
     });
-    expect(() => getWrappedNative(196)).toThrow('Unsupported chain 196');
+    expect(getWrappedNative(196)).toEqual({
+      symbol: 'WOKB',
+      address: '0xe538905cf8410324e03A5A23C1c177a474D59b2b',
+      decimals: 18,
+      standard: 'weth9',
+    });
   });
 
   it('detects native to wrapped direction without hardcoding BNB', () => {

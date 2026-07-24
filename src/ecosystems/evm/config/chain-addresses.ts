@@ -11,6 +11,15 @@ export const PGP_FIST_ADDRESS = '0x800E5c441b84a3E809E2ec922BeEE9f32f954B11';
 // Upgradeable proxy pinned by the funded PGP Handler.
 // https://pgp.elastos.io/address/0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B
 export const PGP_BTCD_ADDRESS = '0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B';
+// Verified on X Layer and pinned by the funded X Layer Handler:
+// https://web3.okx.com/zh-hans/explorer/x-layer/evm/address/0xe538905cf8410324e03A5A23C1c177a474D59b2b
+export const X_LAYER_WOKB_ADDRESS = '0xe538905cf8410324e03A5A23C1c177a474D59b2b';
+// Native X Layer USDC:
+// https://web3.okx.com/zh-hans/explorer/x-layer/evm/address/0x74b7F16337b8972027F6196A17a631aC6dE26d22
+export const X_LAYER_USDC_ADDRESS = '0x74b7F16337b8972027F6196A17a631aC6dE26d22';
+// Verified X Layer WETH:
+// https://web3.okx.com/zh-hans/explorer/x-layer/evm/address/0x5A77f1443D16ee5761d310e38b62f77f726bC71c
+export const X_LAYER_WETH_ADDRESS = '0x5A77f1443D16ee5761d310e38b62f77f726bC71c';
 export const BSC_WBNB_ADDRESS = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 export const BASE_WETH_ADDRESS = '0x4200000000000000000000000000000000000006';
 export const BSC_BINANCE_PEG_ETH_ADDRESS = '0x2170Ed0880ac9A755fd29B2688956BD959F933F8';

@@ -14,6 +14,10 @@ describe('asset manifest', () => {
       label: 'PGP',
       src: '/assets/chains/pga.webp',
     });
+    expect(getChainAsset(196)).toEqual({
+      label: 'X Layer',
+      src: '/assets/chains/xlayer.webp',
+    });
     expect(getChainAsset(999999).label).toBe('Unknown Chain');
   });
 
@@ -64,6 +68,16 @@ describe('asset manifest', () => {
       .toBe('/assets/tokens/860621/fist.webp');
     expect(getTokenAsset(860621, '0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B').src)
       .toBe('/assets/tokens/860621/btcd.webp');
+    expect(getTokenAsset(196, '0x0000000000000000000000000000000000000000')).toEqual({
+      label: 'OKB',
+      src: '/assets/native/xlayer.png',
+    });
+    expect(getTokenAsset(196, '0xe538905cf8410324e03A5A23C1c177a474D59b2b').src)
+      .toBe('/assets/native/xlayer.png');
+    expect(getTokenAsset(196, '0x74b7F16337b8972027F6196A17a631aC6dE26d22').src)
+      .toBe('/assets/tokens/196/usdc.webp');
+    expect(getTokenAsset(196, '0x5A77f1443D16ee5761d310e38b62f77f726bC71c').src)
+      .toBe('/assets/shared/weth.png');
   });
 
   it('returns wallet assets', () => {

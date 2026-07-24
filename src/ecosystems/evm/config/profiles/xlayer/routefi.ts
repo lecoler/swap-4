@@ -25,5 +25,5 @@ export const X_LAYER_ROUTEFI_PROFILE = {
       iconSrc: '/assets/pools/QuickSwap.avif',
     },
   },
-  unknownVenueLabel: 'X Layer venue',
+  unknownVenueLabel: '交易路径',
 } as const satisfies EvmRouteFiProfile<typeof X_LAYER_CHAIN_ID>;

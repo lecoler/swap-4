@@ -44,7 +44,7 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await expect.poll(async () => (await getMockWalletTransactions(page)).length).toBe(1);
   expect((await getMockWalletTransactions(page))[0]).toMatchObject({
     gas: '0x3a980',
-    gasPrice: '0x3b9aca00',
+    gasPrice: '0x3d648d80',
   });
 });
 
@@ -69,7 +69,7 @@ test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }
   expect(decoded.args?.[1]).toMatchObject({ legs: expect.any(Array) });
   expect(submitted).toMatchObject({
     gas: '0x3a980',
-    gasPrice: '0x3b9aca00',
+    gasPrice: '0x3d648d80',
   });
   expect(submitted).not.toHaveProperty('maxFeePerGas');
   expect(submitted).not.toHaveProperty('maxPriorityFeePerGas');

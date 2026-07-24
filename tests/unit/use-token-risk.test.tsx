@@ -158,8 +158,11 @@ describe('useTokenRisk', () => {
     expect(getHoneypotTokenSecurity).toHaveBeenCalledWith(56, taxedToken.address);
   });
 
-  it('does not load or expose Honeypot risk on Arbitrum One', async () => {
-    const arbitrumToken = { ...taxedToken, chainId: 42161 };
+  it.each([
+    ['Arbitrum One', 42161],
+    ['X Layer', 196],
+  ])('does not load or expose Honeypot risk on %s', async (_networkName, chainId) => {
+    const chainToken = { ...taxedToken, chainId };
     const getTokenSecurity = vi.fn(async () => ({ is_honeypot: '0', trust_list: '1' }));
     const getHoneypotTokenSecurity = vi.fn();
     const getGoPlusClient = vi.fn(async () => ({ getTokenSecurity }) as unknown as GoPlusClient);
@@ -169,15 +172,15 @@ describe('useTokenRisk', () => {
 
     render(
       <RiskProbe
-        chainId={42161}
-        token={arbitrumToken}
+        chainId={chainId}
+        token={chainToken}
         getGoPlusClient={getGoPlusClient}
         getHoneypotClient={getHoneypotClient}
       />,
     );
 
     await waitFor(() => expect(screen.getByTestId('sources').textContent).toBe('goplus'));
-    expect(getTokenSecurity).toHaveBeenCalledWith(42161, arbitrumToken.address);
+    expect(getTokenSecurity).toHaveBeenCalledWith(chainId, chainToken.address);
     expect(getHoneypotClient).not.toHaveBeenCalled();
     expect(getHoneypotTokenSecurity).not.toHaveBeenCalled();
   });

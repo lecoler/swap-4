@@ -1,13 +1,10 @@
 export const X_LAYER_CHAIN_ID = 196 as const;
 
-// Verified on X Layer at block 66148468; evidence and Explorer sources:
-// scripts/fixtures/xlayer-mainnet-evidence.json.
-export const X_LAYER_WOKB_ADDRESS =
-  '0xe538905cf8410324e03A5A23C1c177a474D59b2b' as const;
-export const X_LAYER_USDC_ADDRESS =
-  '0x74b7F16337b8972027F6196A17a631aC6dE26d22' as const;
-export const X_LAYER_WETH_ADDRESS =
-  '0x5A77f1443D16ee5761d310e38b62f77f726bC71c' as const;
+export {
+  X_LAYER_USDC_ADDRESS,
+  X_LAYER_WETH_ADDRESS,
+  X_LAYER_WOKB_ADDRESS,
+} from '../../chain-addresses';
 export const X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS =
   '0x63b97Dd0166818ca02105D61700D006d6dA64279' as const;
 export const X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS =

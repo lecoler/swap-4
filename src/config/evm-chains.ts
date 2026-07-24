@@ -36,6 +36,12 @@ export const EVM_CHAIN_DESCRIPTORS = [
     name: 'PGP',
     iconSrc: '/assets/chains/pga.webp',
   },
+  {
+    chainId: 196,
+    key: 'xlayer',
+    name: 'X Layer',
+    iconSrc: '/assets/chains/xlayer.webp',
+  },
 ] as const satisfies readonly EvmChainDescriptor[];
 
 export type SelectableEvmChainDescriptor = (typeof EVM_CHAIN_DESCRIPTORS)[number];

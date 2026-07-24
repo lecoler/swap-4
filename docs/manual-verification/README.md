@@ -11,9 +11,9 @@
 - [`arbitrum-one-mainnet.md`](arbitrum-one-mainnet.md)：Arbitrum Handler 部署、充值、funded 门禁、生产 Profile/RPC 和自动化已完成；仅保留用户逐笔授权后的主网写入验收。
 - [`pgp-chain-mainnet.md`](pgp-chain-mainnet.md)：PGP Handler 部署、精确 `10 PGA` 充值、funded 门禁、生产 Profile/RPC、自动化与主要只读 Chrome 验收已完成；保留 TokenPocket 连接态报价复核和用户逐笔授权后的 Swap、wrap/unwrap、Approve、EIP-5792 与 PGPSwap V2 主网写入。
 - [`x-layer-mainnet.md`](x-layer-mainnet.md)：X Layer Handler 部署、精确
-  `0.001 OKB` 充值及双 RPC funded 门禁已完成；保留生产入口开放前的
-  自动化/只读验收，以及用户逐笔授权后的 Swap、wrap/unwrap、Approve、
-  EIP-5792 与五个 V2 主网写入。
+  `0.001 OKB` 充值、双 RPC funded 门禁、生产入口、自动化、首屏矩阵与
+  Chrome 验收已完成；仅保留用户逐笔授权后的 Swap、wrap/unwrap、
+  Approve、EIP-5792 与五个 V2 主网写入。
 
 ## 已完成并清理
 

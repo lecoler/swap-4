@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "revision": 39,
+  "revision": 43,
   "chains": {
     "1": {
       "probeIntervalMs": 12000,
@@ -115,6 +115,40 @@
           "disabled": true
         }
       ]
+    },
+    "196": {
+      "probeIntervalMs": 1000,
+      "httpNodes": [
+        {
+          "id": "h196-eb6b",
+          "url": "https://rpc.ankr.com/xlayer/452888c29fef1821ce8a1f5934abaa0c16ac7fcab2e12549ba1af67a6491eb6b",
+          "verifiedChainId": 196,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h196-rpc",
+          "url": "https://rpc.xlayer.tech",
+          "verifiedChainId": 196,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h196-1c4c",
+          "url": "https://rpc.ankr.com/xlayer/05487370960dbc399fd75508de1b8570f06f67b461919f655cf6bb36aefd1c4c",
+          "verifiedChainId": 196,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h196-xlayerrpc",
+          "url": "https://xlayerrpc.okx.com",
+          "verifiedChainId": 196,
+          "batchSupported": true,
+          "disabled": false
+        }
+      ],
+      "wssNodes": []
     },
     "8453": {
       "probeIntervalMs": 2000,

@@ -32,7 +32,7 @@ export const X_LAYER_TOKEN_PROFILE = {
       symbol: 'USDC',
       name: 'USD Coin',
       decimals: 6,
-      logoUrl: '/assets/shared/usdc.webp',
+      logoUrl: '/assets/tokens/196/usdc.webp',
     },
     {
       chainId: X_LAYER_CHAIN_ID,

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { switchWalletChain } from '../../src/ecosystems/evm/domains/wallet/eip1193';
 import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
+import { getRpcHttpUrls } from '../../src/ecosystems/evm/config/node';
 
 describe('EIP-1193 chain switching', () => {
   it('switches an existing wallet network to Base', async () => {
@@ -85,6 +86,28 @@ describe('EIP-1193 chain switching', () => {
           'https://newpgp.battlechicken.cn',
         ],
         blockExplorerUrls: ['https://pgp.elastos.io'],
+      }],
+    });
+  });
+
+  it('adds X Layer with OKB and all configured RPC fallbacks when the wallet reports 4902', async () => {
+    const missingChain = Object.assign(new Error('unknown chain'), { code: 4902 });
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'wallet_switchEthereumChain') throw missingChain;
+      return null;
+    }) as Eip1193Provider['request'];
+
+    await switchWalletChain({ request }, 196);
+
+    expect(getRpcHttpUrls(196)).toHaveLength(4);
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'wallet_addEthereumChain',
+      params: [{
+        chainId: '0xc4',
+        chainName: 'X Layer',
+        nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
+        rpcUrls: getRpcHttpUrls(196),
+        blockExplorerUrls: ['https://www.oklink.com/zh-hans/x-layer/evm'],
       }],
     });
   });

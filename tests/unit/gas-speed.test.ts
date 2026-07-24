@@ -94,6 +94,37 @@ describe('gas speed settings', () => {
     ]);
   });
 
+  it('uses X Layer gasPrice presets and disables values below the base fee', () => {
+    const options = getGasSpeedOptions(196, '23100000', '20000000');
+
+    expect(options.map((option) => option.key)).toEqual([
+      'default',
+      'standard',
+      'fast',
+      'instant',
+    ]);
+    expect(options.map((option) => option.valueGwei)).toEqual([
+      '0.023',
+      '0.03',
+      '0.1',
+      '0.5',
+    ]);
+    expect(options.map((option) => option.gasPriceWei)).toEqual([
+      '23100000',
+      '30000000',
+      '100000000',
+      '500000000',
+    ]);
+
+    const elevatedMinimum = getGasSpeedOptions(196, '50000000', '40000000');
+    expect(elevatedMinimum.map((option) => [option.key, option.disabled])).toEqual([
+      ['default', undefined],
+      ['standard', true],
+      ['fast', false],
+      ['instant', false],
+    ]);
+  });
+
   it('uses only the live legacy gasPrice on PGP', () => {
     const options = getGasSpeedOptions(860621, '1000000000');
 

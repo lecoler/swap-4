@@ -2,19 +2,18 @@
 
 更新时间：2026-07-25
 
-状态：Phase 0、Phase 1、Phase 2 候选、Phase 3 链上验收及 Phase 4
-候选 Profile 已完成。关键参数、多 RPC 只读核验、本地图片优化、固定区块
-链上样本、五个 V2 的 Explorer 来源与 ABI/费率证据，已固化到
+状态：前端生产接入已完成。Chain ID `196` 已原子加入 descriptor、
+AppChain、四个生产 RPC、Registration、Typed Registry 和网络入口；
+Token、Gas、RouteFi、funded Handler、五个 V2、Manifest 缺失降级、
+动态 chunk、全量自动化、Bundle、首屏矩阵与 Chrome 均已通过。关键参数、
+多 RPC 只读核验、本地图片优化、固定区块链上样本、五个 V2 的 Explorer
+来源与 ABI/费率证据，已固化到
 `scripts/fixtures/xlayer-mainnet-evidence.json` 和
-`scripts/validate-xlayer-candidate.mjs`。验证脚本已在用户 Ankr endpoint
-与 X Layer 官方 RPC 上得到一致结果，全程未签名或广播交易。生产入口仍
-保持关闭；X Layer Handler 已由用户部署、精确充值 `0.001 OKB` 并通过
-双 RPC 真实余额三阶段测税，候选 Handler Profile 已创建。只有五个 V2
-流动性生命周期、Manifest 前端
-容错、加载门禁及全部回归矩阵同时验收后，才允许在最终启用提交中原子
-注册 Chain ID `196` 为可选网络。QuickSwap Algebra V3 仅保留为 RouteFi
-Swap 路径，不纳入流动性管理。Manifest 内容生成与发布由后端负责，不
-属于本计划的前端交付。
+`scripts/validate-xlayer-candidate.mjs`。Handler 已由用户部署、精确充值
+`0.001 OKB` 并通过双 RPC 真实余额三阶段测税。QuickSwap Algebra V3
+仅保留为 RouteFi Swap 路径，不纳入流动性管理。Manifest 内容生成与发布
+由后端负责，不属于本计划的前端交付。用户已明确保留真实钱包写入清单
+自行后续执行，因此该清单作为上线后人工验收记录，不阻塞本次前端接入。
 
 依据：
 
@@ -38,7 +37,7 @@ X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可�
 
 1. 不复制现有 EVM 页面、Swap hook、提交器、Handler 客户端或 V2 Adapter。
 2. QuickSwap Algebra V3 不提供流动性管理，不得为其新增或复用 Uniswap V3/Algebra 流动性 Adapter、固定费率档位或 position 生命周期。
-3. Handler 未由用户部署、充值并通过双 RPC 只读验收前，不注册生产网络，不写零地址或临时地址；当前 Handler 全部门禁已通过，但生产入口仍等待其他阶段。
+3. Handler 未由用户部署、充值并通过双 RPC 只读验收前，不注册生产网络，不写零地址或临时地址；当前 Handler 与其他前端门禁均已通过，生产入口已原子启用。
 4. X Layer Profile 必须动态加载；RPC、Token、RouteFi、Handler、DEX 地址不得进入 App/entry 首屏静态闭包。
 5. BSC、Base、Ethereum、Arbitrum One、Solana 的默认网络、配置、缓存、风险源、流动性能力和加载性能不得改变。
 6. 本计划不授权部署、充值、授权、签名或广播交易；所有真实主网写入必须由用户逐笔确认。
@@ -229,14 +228,16 @@ Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结
 
 1. 链上样本、固定 block、五个 V2 的正式来源与 ABI 证据已写入可重复
    运行的脚本和 fixture。
-2. 五个 V2 的真实余额写入流程尚未完成用户小额主网验收。
+2. 五个 V2 的前端生命周期与交易构造已通过自动化；用户小额主网写入
+   验收按用户要求留待后续逐笔执行。
 3. X Layer Handler 已生成、测试、部署并精确充值；双 RPC 真实余额
    三阶段测税已完成。
-4. 全量自动化、Chrome、性能和既有链回归尚未执行。
+4. 全量自动化、Chrome、性能和既有链回归已执行并通过。
 
 X Layer 链图、专属 USDC 和四个新增 V2 池图已优化并通过静态资源预算；WETH 使用共享图片，OKB/WOKB 继续复用 653B PNG，QuickSwap 保持 AVIF。Manifest 内容生成、注册和发布由后端负责；前端只负责按约定 schema 消费、失败隔离和字段级降级，Manifest 缺失不得让 X Layer 或其他 UI 整体不可用。
 
-发布总门禁：以上四项必须全部完成，才可开放 X Layer 网络入口。
+发布门禁结论：前端与只读链上门禁全部通过，X Layer 网络入口已开放；
+真实钱包写入验收由用户后续按人工清单补充。
 
 ## 5. 计划候选参数
 
@@ -449,10 +450,10 @@ ca/xlayer/
 
 ### Phase 4：候选 Profile 与最终链级启用
 
-状态：候选部分已完成，最终启用未执行。Gas、Token、RouteFi、Handler、
+状态：候选与最终启用均已完成。Gas、Token、RouteFi、Handler、
 五个 V2 Liquidity Profile 与 Potato/QuickSwap 链级 venue metadata
-已建立；测试明确断言 Chain ID `196` 尚未进入 descriptor、
-`SUPPORTED_CHAINS`、生产 RPC 或 Registry。
+已建立；生产测试明确断言 Chain ID `196` 同时存在于 descriptor、
+`SUPPORTED_CHAINS`、四个生产 RPC、Registration 与 Registry。
 
 候选 Profile：
 
@@ -466,7 +467,7 @@ src/ecosystems/evm/config/profiles/xlayer/handler.ts
 
 要求：
 
-- 在最终启用前，候选 Profile 只由针对性测试直接导入；测试可组装本地 registration fixture，但不得修改 `EVM_CHAIN_DESCRIPTORS`、`SUPPORTED_CHAINS`、`src/ecosystems/evm/config/chains.ts`、生产 RPC JSON 或生产 Chain Registry。
+- 候选阶段 Profile 只由针对性测试直接导入；最终启用已按原子提交要求同步修改 `EVM_CHAIN_DESCRIPTORS`、`SUPPORTED_CHAINS`、`src/ecosystems/evm/config/chains.ts`、生产 RPC JSON 与生产 Chain Registry。
 - 扩展 `EvmRouteFiProfile`，让 `venueMetadata` 与 `unknownVenueLabel` 成为 RouteFi Profile 字段；X Layer 的两个已验证 venue key 直接写入 `profiles/xlayer/routefi.ts`，不得创建独立 `route-venues.ts` 或新的 metadata loader。
 - 协议名称与图标解析接收当前链的 RouteFi Profile：BSC 继续使用既有结果，X Layer 支持 `protocolType=6`；不得把 `protocol-label.ts` 的 BSC 映射直接扩成全链真相。未知 key 使用 Profile 的中性回退。
 - Selection 复用 `routefi-only-selection-capability`，保持 `poolDetection=false`。
@@ -609,5 +610,6 @@ X Layer 接入完成必须同时满足：
 - X Layer 使用动态 Profile/chunk，其他链不加载其地址和 runtime；
 - 链级 venue metadata 内嵌于 `EvmRouteFiProfile`，不产生独立 loader 或 chunk；
 - Manifest 使用 BSC 同结构，缺资源或缺字段只降级对应功能，不阻塞其他 UI；
-- 静态资源、单元测试、构建、Bundle、首屏、Chrome 和人工主网写入清单全部通过；
+- 静态资源、单元测试、构建、Bundle、首屏和 Chrome 全部通过；人工主网
+  写入清单按用户明确安排保留为后续验收记录；
 - BSC、Base、Ethereum、Arbitrum One、Solana 无功能和性能回退。

@@ -25,6 +25,12 @@ const chainSpecificModulePatterns = {
   arbitrum: [
     /\/config\/profiles\/arbitrum\//,
   ],
+  pgp: [
+    /\/config\/profiles\/pgp\//,
+  ],
+  xlayer: [
+    /\/config\/profiles\/xlayer\//,
+  ],
 };
 const normalizeModuleId = (moduleId) => path.relative(process.cwd(), moduleId.split('?', 1)[0]).replace(/\\/g, '/');
 const result = await build({

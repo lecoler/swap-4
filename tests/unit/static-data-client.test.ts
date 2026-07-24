@@ -239,4 +239,22 @@ describe('static data client request scheduling', () => {
       data: { banners: [] },
     });
   });
+
+  it('isolates a missing X Layer manifest entry as an unavailable empty token list', async () => {
+    const fixture = await makeFixture();
+    const fetcher = vi.fn(async () => new Response(fixture.manifestBytes));
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      storage: storageAdapter(),
+      retryDelaysMs: [],
+    });
+
+    await expect(client.getTokenList(196)).resolves.toMatchObject({
+      source: 'unavailable',
+      data: { chainId: 196, tokens: [] },
+    });
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
 });

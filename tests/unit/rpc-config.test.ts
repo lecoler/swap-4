@@ -136,6 +136,25 @@ describe('rpc configuration', () => {
     expect(config.wssNodes).toEqual([]);
   });
 
+  it('keeps the four verified X Layer HTTP nodes in priority order', async () => {
+    const { getRpcNodeConfig, getRpcProbeIntervalMs } = await import('../../src/ecosystems/evm/config/node');
+    const config = getRpcNodeConfig(196);
+
+    expect(getRpcProbeIntervalMs(196)).toBe(1_000);
+    expect(config.httpNodes.map((node) => ({
+      id: node.id,
+      verifiedChainId: node.verifiedChainId,
+      batchSupported: node.batchSupported,
+      disabled: node.disabled,
+    }))).toEqual([
+      { id: 'h196-eb6b', verifiedChainId: 196, batchSupported: true, disabled: false },
+      { id: 'h196-rpc', verifiedChainId: 196, batchSupported: true, disabled: false },
+      { id: 'h196-1c4c', verifiedChainId: 196, batchSupported: true, disabled: false },
+      { id: 'h196-xlayerrpc', verifiedChainId: 196, batchSupported: true, disabled: false },
+    ]);
+    expect(config.wssNodes).toEqual([]);
+  });
+
   it('builds configured endpoints and excludes disabled HTTP/WSS nodes', async () => {
     vi.resetModules();
     vi.doMock('../../src/ecosystems/evm/config/node', () => ({
