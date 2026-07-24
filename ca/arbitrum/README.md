@@ -24,8 +24,10 @@
 
 RouteFi 合约不固化在 Handler runtime：
 
-- QuoteEngine：`0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09`
+- QuoteEngine：`0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c`（用户提供；[Arbiscan](https://arbiscan.io/address/0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c)）
 - SwapExecutor：`0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`
+
+2026-07-24 对新 QuoteEngine 完成 EIP-55、PublicNode/Arbitrum 官方 RPC runtime、EIP-1967 非代理槽、Exact Input/Exact Output/hashRoute、internal-anchor 价格与真实余额 funded 三阶段测税复核。runtime 为 `13,777` bytes，hash 为 `0x6ab8ac66ff030e8252867d79211e5bec5db0b473a4159f026c8155a4597fb41e`；本次配置切换未签名或广播交易。
 
 ## 编译与候选门禁
 

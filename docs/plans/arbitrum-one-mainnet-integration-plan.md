@@ -69,7 +69,7 @@ Arbitrum Handler 必须以当前已部署并完成 funded 验收的 Base/Ethereu
 | USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | checksum、Circle 官方资料、双 RPC runtime、metadata 已通过 |
 | USD₮0（用户原始参数称 USDT） | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | 地址和 runtime 通过；用户已确认以链上 `USD₮0 / USD₮0 / 6` 为准，不保留 USDT 别名 |
 | DAI | `0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1` | checksum、双 RPC runtime、metadata 已通过；协议身份仍需保存正式来源 |
-| RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | checksum、双 RPC runtime 已通过；ABI/Proxy/真实 route 仍需 Phase 0 验证 |
+| RouteFi QuoteEngine | `0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c` | 2026-07-24 用户替换；checksum、双 RPC runtime、ABI、非代理槽与真实 route 已通过 |
 | RouteFi SwapExecutor / approve spender | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | checksum、双 RPC runtime 已通过；spender/ABI/Proxy 仍需 Phase 0 验证 |
 | Uniswap V2 Router02 | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | 与 Uniswap 官方 Arbitrum 地址一致；用户已确认代码使用 EIP-55 候选 |
 | Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | checksum、Uniswap 官方资料、双 RPC runtime 已通过 |
@@ -117,10 +117,12 @@ Arbitrum Handler 必须以当前已部署并完成 funded 验收的 Base/Ethereu
 | USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | 1,852 |
 | USD₮0 | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | 2,141 |
 | DAI | `0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1` | 4,926 |
-| RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | 14,655 |
+| RouteFi QuoteEngine | `0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c` | 13,777 |
 | RouteFi SwapExecutor | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | 22,092 |
 | Uniswap V2 Router02 | `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24` | 17,891 |
 | Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | 24,497 |
+
+新 QuoteEngine 由 PublicNode 与 Arbitrum 官方 RPC 返回一致的 runtime hash `0x6ab8ac66ff030e8252867d79211e5bec5db0b473a4159f026c8155a4597fb41e`；三个 EIP-1967 槽均为零。Arbiscan 未提供可用于独立身份背书的已验证源码，因此文档继续明确标记该地址为用户提供，生产身份仍应由 RouteFi 官方渠道独立复核。
 
 V2 Router02 的 EIP-55 代码值已由用户确认为 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24`。用户原始全小写值继续保留在第 2 节用于审计，不反向改写。
 
@@ -210,7 +212,7 @@ commonTokens:
     - { address: 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1, symbol: DAI, decimals: 18, iconFile: public/assets/tokens/42161/dai.png }
 
 routeFi:
-  quoteEngine: 0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09
+  quoteEngine: 0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c
   swapExecutor: 0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36
   approvalSpenderIsSwapExecutor: true
   defaultSlippageBps: 100

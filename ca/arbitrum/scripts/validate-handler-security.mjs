@@ -66,7 +66,7 @@ const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
 const V2_PATH_PARAMETERS = parseAbiParameters('address[] path');
 const V3_PATH_PARAMETERS = parseAbiParameters('bytes path');
 const ROUTEFI_CONTRACTS = {
-  quoteEngine: '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',
+  quoteEngine: '0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c',
   swapExecutor: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
 };
 const harnessAbi = parseAbi([

@@ -36,8 +36,9 @@ const validationConfig = {
   sequencerFeed: getAddress(
     '0xFdB631F5EE196F0ed6FAa767959853A9F217697D',
   ),
-  // Project RouteFi deployment supplied for Arbitrum One.
-  quoteEngine: getAddress('0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09'),
+  // User-provided RouteFi deployment verified on Arbitrum One:
+  // https://arbiscan.io/address/0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c
+  quoteEngine: getAddress('0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c'),
   // State-override-only validation addresses; never used as deployments.
   testHandler: getAddress('0x1000000000000000000000000000000000042161'),
   testQuoteEngine: getAddress(

@@ -5,9 +5,10 @@ export {
   ARBITRUM_WETH_ADDRESS,
 } from '../../chain-addresses';
 
-// Project RouteFi deployments supplied for Arbitrum One and verified on Arbiscan.
+// User-provided RouteFi deployment verified on Arbitrum One:
+// https://arbiscan.io/address/0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c
 export const ARBITRUM_ROUTEFI_QUOTE_ENGINE_ADDRESS =
-  '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09';
+  '0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c';
 export const ARBITRUM_ROUTEFI_SWAP_EXECUTOR_ADDRESS =
   '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36';
 

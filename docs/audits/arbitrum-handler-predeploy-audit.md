@@ -32,7 +32,7 @@
 | USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | Circle native USDC；链上 metadata 为 USD Coin/USDC/6 |
 | USD₮0 | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | 链上 metadata 为 USD₮0/USD₮0/6，不保留 USDT 别名 |
 | DAI | `0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1` | 链上 metadata 为 Dai Stablecoin/DAI/18 |
-| QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | 用户提供；双 RPC runtime 一致，Exact Input/Exact Output/hashRoute 通过 |
+| QuoteEngine | `0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c` | 用户提供；双 RPC runtime 为 13,777 bytes、hash `0x6ab8ac66ff030e8252867d79211e5bec5db0b473a4159f026c8155a4597fb41e`，Exact Input/Exact Output/hashRoute 通过 |
 | SwapExecutor | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | 用户提供；双 RPC runtime 一致，固定 Route 三阶段测税通过 |
 | ETH/USD | `0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612` | Chainlink Arbitrum ETH/USD，decimals=8 |
 | Sequencer Feed | `0xFdB631F5EE196F0ed6FAa767959853A9F217697D` | Chainlink Arbitrum Sequencer Uptime Feed |
@@ -55,7 +55,7 @@ DEX 地址对照 Uniswap 官方部署资料并核对非空 runtime：
 
 ## 3. Proxy 风险
 
-WETH 与 USD₮0 当前存在非零 EIP-1967 implementation/admin 槽，属于可升级依赖。候选验收只证明 2026-07-24 的当前 runtime；后续升级可能改变代币行为，生产监控与复核不能只检查 proxy 地址。
+WETH 与 USD₮0 当前存在非零 EIP-1967 implementation/admin 槽，属于可升级依赖。新 QuoteEngine 的 implementation/admin/beacon 槽均为零，当前未发现 EIP-1967 代理。候选验收只证明 2026-07-24 的当前 runtime；后续升级可能改变代币行为，生产监控与复核不能只检查 proxy 地址。
 
 | Proxy | Implementation | Admin |
 | --- | --- | --- |

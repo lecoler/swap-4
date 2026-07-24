@@ -268,7 +268,7 @@ describe('handler prices', () => {
       abi: handlerInternalAnchorPriceAbi,
       data: call.mock.calls[0][0].data,
     }).args).toEqual([
-      '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',
+      '0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c',
       [arbitrumToken.address.toLowerCase()],
     ]);
     expect(buildHandlerPriceContextKey(42161)).toBe('arbitrum-handler-v1-internal-anchor');

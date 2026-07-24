@@ -396,7 +396,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
         chainName: 'Ethereum',
         nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
         contracts: {
-          quoteEngine: '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',
+          quoteEngine: '0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c',
           swapExecutor: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
         },
         defaultSlippageBps: 100,
