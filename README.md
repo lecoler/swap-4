@@ -1,6 +1,6 @@
 # MuskSwap
 
-MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base/Ethereum Handler 合约。生产站点不依赖自建报价或签名后端，具体业务边界和实现状态请先阅读 [`docs/README.md`](docs/README.md)。
+MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base/Ethereum Handler 合约；Arbitrum One Handler 当前仅为等待用户部署的候选，尚未进入生产网络列表。生产站点不依赖自建报价或签名后端，具体业务边界和实现状态请先阅读 [`docs/README.md`](docs/README.md)。
 
 ## 本地开发
 
@@ -96,12 +96,18 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | `validate:handler:ethereum:security` | 验证 Ethereum Handler ABI、部署交易、creation/runtime、非代理槽、owner、提款、余额与 Route 测税。 |
 | `validate:handler:ethereum` | 顺序执行 Ethereum Handler 的价格与安全门禁；不部署、不签名、不广播交易。 |
 | `validate:handler:ethereum:funded` | 在完整安全门禁基础上要求部署地址具备精确预充值样本，并验证真实余额三阶段测税前后保持不变；只读、不签名、不广播交易。 |
+| `validate:handler:arbitrum:price:candidate` | 在 PublicNode 与 Arbitrum 官方 RPC 编译并只读验证 Arbitrum internal-anchor 候选、pool spot、quote-estimate 和 Sequencer 门禁。 |
+| `validate:handler:arbitrum:security:candidate` | 验证 Arbitrum 候选 ABI、依赖、双 RPC runtime、RouteFi、Harness 和 state override 三阶段测税。 |
+| `validate:handler:arbitrum:security` | 部署记录存在后核对真实 Arbitrum Handler 部署交易、creation/runtime、owner、非代理槽与只读测税。 |
+| `validate:handler:arbitrum:funded` | 在完整 Arbitrum 安全门禁基础上要求精确 `0.0001 ETH` 样本并执行真实余额三阶段测税。 |
 | `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |
 | `test:handler:base-withdraw` | 测试 Base 外部部署地址配置以及 ETH/ERC-20 提款脚本的双重地址确认保护。 |
 | `test:handler:ethereum-withdraw` | 测试 Ethereum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
+| `test:handler:arbitrum-withdraw` | 测试 Arbitrum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
 | `withdraw:handler-bnb` | 读取 `contracts/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
 | `withdraw:handler:base` | 只从 `ca/base/.env` 读取 Base RPC 与 owner 私钥，从版本化外部部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后发送提款交易。 |
 | `withdraw:handler:ethereum` | 只从 `ca/ethereum/.env` 读取 Ethereum RPC 与 owner 私钥，从版本化部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后才允许发送提款交易。 |
+| `withdraw:handler:arbitrum` | 只从 `ca/arbitrum/.env` 读取 Arbitrum RPC 与 owner 私钥，从版本化部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后才允许发送提款交易。 |
 
 ## 推荐验证
 

@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：已完成 Base/Ethereum 新 Handler 问题复审，可执行 Phase 0～1；仍不代表 Arbitrum One 已进入生产支持范围，也不授权部署合约、充值 Handler、授权代币或广播交易。
+状态：Phase 0 的 Handler 部署前依赖门禁与 Phase 1 已完成，当前等待用户手动部署 Handler；前端 Profile、RPC 生产配置和 Chain Registry 尚未启用。仍不代表 Arbitrum One 已进入生产支持范围，也不授权自动部署、充值 Handler、授权代币或广播交易。
 
 依据：
 
@@ -36,6 +36,19 @@ Arbitrum Handler 必须以当前已部署并完成 funded 验收的 Base/Ethereu
 6. 当前价使用独立 direct `eth_call`，显式 `batch:false`，不得进入 Multicall3/JSON-RPC Batch；它与用户 RouteFi quote 分开调度、分开失败、共享 RPC failover 能力。当前价失败只能保留候补价格，不能阻断报价、授权或交易。
 7. Handler Profile 激活必须原子更新地址、`priceMode=internal-anchor`、schema/cache key 与调用参数。价格缓存上下文只绑定 Handler schema 和 token 集合，不绑定用户 routeHash；测税缓存同样由新 schema 隔离旧证据。
 8. 部署后门禁必须同时核对部署交易、充值交易、creation/runtime、immutable owner、EIP-1967 非代理槽和真实余额。只有 deployed + funded + live internal-anchor price + 真实余额三阶段测税全部通过后，才允许注册 Chain ID `42161`。
+
+### 1.2 当前执行记录
+
+- 分支：`feature/arbitrum-one-integration`
+- 候选源码：`ca/arbitrum/Handler.sol`
+- 部署记录：`ca/arbitrum/deployments/arbitrum-one-mainnet.json`，地址与交易哈希仍全部为 `null`
+- 部署前审查：[`../audits/arbitrum-handler-predeploy-audit.md`](../audits/arbitrum-handler-predeploy-audit.md)
+- source SHA-256：`ee7c7d256293107ed7f6e0c9f3dbc9f8918243bc940b9b42e7f152fad5738d7f`
+- creation：15,298 bytes，hash `0x41d12c2d969548a6c451ededd7c654efd669af8b452f8885a964f1a0a69b465a`
+- 注入预期 owner 后 runtime：15,219 bytes，hash `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`
+- PublicNode 与 Arbitrum 官方 RPC 均通过 internal-anchor、`POOL_SPOT`、`QUOTE_ESTIMATE`、Oracle stale、Sequencer down/`startedAt=0`、25M GasCap 与单 token 隔离门禁。
+- 安全 Harness、真实 RouteFi state override 三阶段测税和提款脚本测试通过；没有部署、签名、充值或广播交易。
+- 下一门禁：用户使用 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` 手动部署空构造参数 Handler，并提供完整 EIP-55 合约地址与 Arbiscan 部署交易哈希。
 
 ## 2. 用户原始参数
 

@@ -29,6 +29,13 @@
 - Ethereum 默认币对为 ETH → USDC，常用币为 ETH/WETH/USDC/USDT/DAI；Liquidity 复用通用 Uniswap V2/V3 Adapter，V3 fee 顺序为 0.3%/0.05%/0.01%/1%。用户提供的真实交易 `0xbcfd7ffaad23a22d94a538ad8c87cbcd498d2d414b5027ebfe2e58c3b6b1cee1` 已通过 Etherscan 与独立 Ethereum RPC 复核：官方 PositionManager `mint` 成功、WETH/USDT fee 500、position NFT `1339236`，实际加入 `0.000012158117461996 ETH/WETH + 0.036327 USDT`。该交易验证 V3 mint/add liquidity，不代表 RouteFi Swap 或其他仓位管理动作已验收。
 - 最终回归已通过 235 个单测文件/1522 项单元测试与 25 项 Chromium E2E，TypeScript、lint、RPC、i18n、静态资源、生产日志、Vite 生产构建、Bundle 和严格首屏门禁均通过。当前 SwapPage 为 21,126B/20.63KiB、LiquidityPage 为 14,384B/14.05KiB；18 类首屏场景及 Chrome 只读验收确认 Ethereum、BSC、Base、Solana 的加载与状态隔离，无禁止资源、应用控制台错误或横向溢出。当前生产 Origin `https://app.muskswap.club` 已对四个 Ethereum RPC 完成 OPTIONS/POST CORS 复核。
 - Ethereum Gas/Token/RouteFi/Handler/Liquidity Profile 保持独立 `evm-profile-ethereum` chunk，Registration 与 selection capability 保持独立；Registration 与同链 Profile chunk 已改为并发起步，非英文 runtime 语言包移除二级 loader 瀑布。三轮 Fast 4G + 4× CPU 复测中，BSC/Base/Ethereum 冷启动 Core JS 分别为 86.79/86.25/86.35KiB；Ethereum 未授权/已授权 Core Ready 中位数为 2011/2021ms，相对上一轮本机观测约改善 133/116ms，既有链 forbidden resource 与加载隔离门禁均未回退。
+
+## Arbitrum One 接入候选
+
+- Arbitrum One（Chain ID `42161`）尚未进入生产网络列表。`ca/arbitrum/Handler.sol` internal-anchor 候选已完成，部署记录中的 Handler 地址、部署交易和充值交易仍全部为 `null`；前端 Profile、RPC 生产配置与 Chain Registry 均未启用。
+- 候选使用 WETH `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1`、Chainlink ETH/USD `0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612` 和 Sequencer Feed `0xFdB631F5EE196F0ed6FAa767959853A9F217697D`。QuoteEngine `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` 与 SwapExecutor `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` 继续由调用方传入，不固化在 Handler runtime。
+- PublicNode 与 Arbitrum 官方 RPC 均通过 ETH/WETH Oracle、USDC/USD₮0/DAI `POOL_SPOT`、模拟未知协议 `QUOTE_ESTIMATE`、Oracle stale、Sequencer down/`startedAt=0`、25M GasCap 和单 token 隔离。安全 Harness、RouteFi Exact Input/Exact Output、WETH9、Multicall3、双 RPC runtime、state override 三阶段测税与提款工具测试通过，全程未签名、部署、充值或广播交易。
+- 当前候选 source SHA-256 为 `ee7c7d256293107ed7f6e0c9f3dbc9f8918243bc940b9b42e7f152fad5738d7f`，creation 为 15,298 bytes、hash `0x41d12c2d969548a6c451ededd7c654efd669af8b452f8885a964f1a0a69b465a`；注入预期 owner 后 runtime 为 15,219 bytes、hash `0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6`。下一步由用户使用既定部署钱包手动部署空构造参数 Handler，完成部署、充值和真实余额验收后才继续前端生产接入。
 - 当前事实、部署参数、剩余门禁与验收顺序统一以 [`ethereum-mainnet-integration-plan.md`](ethereum-mainnet-integration-plan.md) 和 [`manual-verification/ethereum-mainnet.md`](manual-verification/ethereum-mainnet.md) 为准。
 
 ## 已实现功能
