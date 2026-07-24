@@ -22,6 +22,9 @@ const chainSpecificModulePatterns = {
   ethereum: [
     /\/config\/profiles\/ethereum\//,
   ],
+  arbitrum: [
+    /\/config\/profiles\/arbitrum\//,
+  ],
 };
 const normalizeModuleId = (moduleId) => path.relative(process.cwd(), moduleId.split('?', 1)[0]).replace(/\\/g, '/');
 const result = await build({

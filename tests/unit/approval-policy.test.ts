@@ -5,12 +5,14 @@ import {
 } from '../../src/ecosystems/evm/domains/wallet/approval-policy';
 
 const ethereumUsdt = '0xdAC17F958D2ee523a2206206994597C13D831ec7';
+const arbitrumUsdt0 = '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9';
 
 describe('ERC20 approval policy', () => {
   it('scopes reset-to-zero to Ethereum mainnet USDT by chain and full address', () => {
     expect(getErc20ApprovalStrategy(1, ethereumUsdt)).toBe('reset-to-zero');
     expect(getErc20ApprovalStrategy(8453, ethereumUsdt)).toBe('direct');
     expect(getErc20ApprovalStrategy(1, '0x1111111111111111111111111111111111111111')).toBe('direct');
+    expect(getErc20ApprovalStrategy(42161, arbitrumUsdt0)).toBe('direct');
   });
 
   it('builds reset then target only for a nonzero insufficient Ethereum USDT allowance', () => {
@@ -37,11 +39,11 @@ describe('ERC20 approval policy', () => {
     })).toEqual([]);
   });
 
-  it('keeps BSC and Base approvals as one direct target transaction', () => {
-    for (const chainId of [56, 8453]) {
+  it('keeps BSC, Base and Arbitrum approvals as one direct target transaction', () => {
+    for (const [chainId, token] of [[56, ethereumUsdt], [8453, ethereumUsdt], [42161, arbitrumUsdt0]] as const) {
       expect(resolveErc20ApprovalAmounts({
         chainId,
-        token: ethereumUsdt,
+        token,
         currentAllowance: 1n,
         requiredAmount: 2n,
         targetAmount: 100n,

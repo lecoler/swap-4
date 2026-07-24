@@ -59,6 +59,7 @@ describe('quote cache', () => {
     expect(getQuoteCacheTtlMs(56)).toBe(3_000);
     expect(getQuoteCacheTtlMs(8453)).toBe(13_332);
     expect(getQuoteCacheTtlMs(1)).toBe(80_000);
+    expect(getQuoteCacheTtlMs(42161)).toBe(1_666);
   });
 
   it('uses amount, side, token, slippage, fee mode, and fee version in the cache key', () => {

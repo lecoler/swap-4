@@ -24,6 +24,13 @@ const EVM_CHAIN_REGISTRY = {
       ),
     preloadProfileChunk: () => import('./profiles/ethereum/gas'),
   },
+  42161: {
+    loadRegistration: () =>
+      import('./registrations/arbitrum').then(
+        (module) => module.ARBITRUM_EVM_CHAIN_REGISTRATION,
+      ),
+    preloadProfileChunk: () => import('./profiles/arbitrum/gas'),
+  },
 } as const;
 
 const evmChainRegistryTypeCheck: EvmChainRegistry = EVM_CHAIN_REGISTRY;

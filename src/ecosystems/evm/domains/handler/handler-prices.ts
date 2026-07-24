@@ -15,8 +15,8 @@ import {
   isHandlerSupportedChain,
 } from './handler-config';
 import { buildHandlerPriceContextKey } from './handler-price-context';
-import { detectHandlerPoolTypes, handlerPriceKindFromPoolKind } from './handler-pool-types';
 import {
+  HandlerPriceKind,
   HandlerPriceStatus,
   type HandlerInternalAnchorPriceResult,
   type HandlerPoolKind,
@@ -72,6 +72,13 @@ function decodeUsdX18(value: bigint): number | undefined {
   if (value <= 0n) return undefined;
   const parsed = Number(formatUnits(value, 18));
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
+function handlerPriceKindFromPoolKind(kind: HandlerPoolKind): HandlerPriceKind {
+  if (kind === 'fourmeme') return HandlerPriceKind.FourMeme;
+  if (kind === 'openfour') return HandlerPriceKind.OpenFour;
+  if (kind === 'flap') return HandlerPriceKind.Flap;
+  return HandlerPriceKind.RouteFi;
 }
 
 function decodeHandlerTokenPrices(input: {
@@ -193,10 +200,11 @@ async function loadHandlerTokenPrices(input: {
   if (!handlerAddress || !routeFi) return {};
 
   const tokens = uniqueTokens(input.tokens);
-  const poolKinds = input.poolKinds ?? await detectHandlerPoolTypes({
-    chainId: input.chainId,
-    tokens: tokens.map((token) => token.address),
-  });
+  const poolKinds: Record<string, HandlerPoolKind> = input.poolKinds ?? await import('./handler-pool-types')
+    .then(({ detectHandlerPoolTypes }) => detectHandlerPoolTypes({
+      chainId: input.chainId,
+      tokens: tokens.map((token) => token.address),
+    }));
   const requests = buildHandlerPriceRequests(tokens, poolKinds);
   if (!requests.length) return {};
 

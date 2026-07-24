@@ -39,4 +39,29 @@ describe('EIP-1193 chain switching', () => {
       }],
     });
   });
+
+  it('adds Arbitrum One with the verified HTTP fallback list when the wallet reports 4902', async () => {
+    const missingChain = Object.assign(new Error('unknown chain'), { code: 4902 });
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'wallet_switchEthereumChain') throw missingChain;
+      return null;
+    }) as Eip1193Provider['request'];
+
+    await switchWalletChain({ request }, 42161);
+
+    expect(request).toHaveBeenNthCalledWith(2, {
+      method: 'wallet_addEthereumChain',
+      params: [{
+        chainId: '0xa4b1',
+        chainName: 'Arbitrum One',
+        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+        rpcUrls: [
+          'https://open-platform.nodereal.io/1511301e49674c9e80120aa432c15eca/arbitrum-nitro',
+          'https://arbitrum-one-rpc.publicnode.com',
+          'https://arb1.arbitrum.io/rpc',
+        ],
+        blockExplorerUrls: ['https://arbiscan.io'],
+      }],
+    });
+  });
 });

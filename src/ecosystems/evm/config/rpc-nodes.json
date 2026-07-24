@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "revision": 27,
+  "revision": 33,
   "chains": {
     "1": {
       "probeIntervalMs": 12000,
@@ -142,6 +142,46 @@
         }
       ],
       "wssNodes": []
+    },
+    "42161": {
+      "probeIntervalMs": 250,
+      "httpNodes": [
+        {
+          "id": "h42161-itro",
+          "url": "https://open-platform.nodereal.io/1511301e49674c9e80120aa432c15eca/arbitrum-nitro",
+          "verifiedChainId": 42161,
+          "batchSupported": false,
+          "disabled": false
+        },
+        {
+          "id": "h42161-arbitrum-one-rpc",
+          "url": "https://arbitrum-one-rpc.publicnode.com",
+          "verifiedChainId": 42161,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h42161-rpc",
+          "url": "https://arb1.arbitrum.io/rpc",
+          "verifiedChainId": 42161,
+          "batchSupported": true,
+          "disabled": false
+        }
+      ],
+      "wssNodes": [
+        {
+          "id": "s42161-arbitrum",
+          "url": "wss://arbitrum.drpc.org",
+          "verifiedChainId": 42161,
+          "disabled": false
+        },
+        {
+          "id": "s42161-arbitrum-one-rpc",
+          "url": "wss://arbitrum-one-rpc.publicnode.com",
+          "verifiedChainId": 42161,
+          "disabled": false
+        }
+      ]
     }
   }
 }

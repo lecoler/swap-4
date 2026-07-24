@@ -60,6 +60,20 @@ describe('RouteFi Onchain config', () => {
     });
   });
 
+  it('returns the enabled Arbitrum QuoteEngine and SwapExecutor config', () => {
+    expect(getRouteFiOnchainConfig(42161)).toMatchObject({
+      enabled: true,
+      chainId: 42161,
+      chainName: 'Arbitrum One',
+      contracts: {
+        quoteEngine: '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',
+        swapExecutor: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
+      },
+      defaultSlippageBps: 100,
+      defaultDeadlineSeconds: 300,
+    });
+  });
+
   it('uses the current common-token addresses for base-token checks', () => {
     expect(isBaseToken(56, ZERO_ADDRESS)).toBe(true);
     expect(isBaseToken(56, usdt)).toBe(true);

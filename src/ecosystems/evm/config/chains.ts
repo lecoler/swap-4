@@ -2,6 +2,7 @@ import type { Chain } from 'viem';
 import { getSelectableEvmChainIds } from '../../../config/networks';
 import { getRpcHttpUrls } from './node';
 import {
+  ARBITRUM_WETH_ADDRESS,
   BASE_WETH_ADDRESS,
   BSC_WBNB_ADDRESS,
   ETHEREUM_WETH_ADDRESS,
@@ -9,6 +10,7 @@ import {
 } from './chain-addresses';
 
 export {
+  ARBITRUM_WETH_ADDRESS,
   BASE_WETH_ADDRESS,
   BSC_WBNB_ADDRESS,
   ETHEREUM_WETH_ADDRESS,
@@ -88,6 +90,24 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     wrappedNative: {
       symbol: 'WETH',
       address: ETHEREUM_WETH_ADDRESS,
+      decimals: 18,
+      standard: 'weth9',
+    },
+  },
+  {
+    id: 42161,
+    key: 'arbitrum',
+    name: 'Arbitrum One',
+    geckoNetwork: 'arbitrum',
+    feeConfigVersion: '1',
+    expectedBlockTimeMs: 250,
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    blockExplorerUrl: 'https://arbiscan.io',
+    blockExplorerIconSrc: '/assets/chains/arbitrum.svg',
+    multicall3Address: MULTICALL3_ADDRESS,
+    wrappedNative: {
+      symbol: 'WETH',
+      address: ARBITRUM_WETH_ADDRESS,
       decimals: 18,
       standard: 'weth9',
     },

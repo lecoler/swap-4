@@ -4,7 +4,6 @@ import type { QuoteResult } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
 import { handlerSupportsInternalAnchorPrice } from './handler-config';
 import { getHandlerTokenPrices } from './handler-prices';
-import { detectHandlerPoolTypes } from './handler-pool-types';
 import type { HandlerPoolKind } from './handler-types';
 
 function uniqueTokens(tokens: readonly Token[]): Token[] {
@@ -31,14 +30,15 @@ export class HandlerTokenPriceClient {
   ): Promise<Record<string, number>> {
     const normalizedTokens = uniqueTokens(tokens);
     const internalAnchor = handlerSupportsInternalAnchorPrice(chainId);
-    const resolvedPoolKinds = internalAnchor
+    const resolvedPoolKinds: Record<string, HandlerPoolKind> = internalAnchor
       ? poolKinds ?? Object.fromEntries(
           normalizedTokens.map((token) => [token.address.toLowerCase(), 'routefi' as const]),
         )
-      : poolKinds ?? await detectHandlerPoolTypes({
+      : poolKinds ?? await import('./handler-pool-types')
+        .then(({ detectHandlerPoolTypes }) => detectHandlerPoolTypes({
           chainId,
           tokens: normalizedTokens.map((token) => token.address),
-        });
+        }));
     const usesRouteFiPricing = internalAnchor || normalizedTokens.some((token) =>
       isRouteFiPriceToken(chainId, token, resolvedPoolKinds));
     const call = usesRouteFiPricing

@@ -6,5 +6,6 @@ describe('chain refresh interval', () => {
     expect(getChainRefreshIntervalMs(56)).toBe(1_500);
     expect(getChainRefreshIntervalMs(8453)).toBe(6_666);
     expect(getChainRefreshIntervalMs(1)).toBe(40_000);
+    expect(getChainRefreshIntervalMs(42161)).toBe(833);
   });
 });

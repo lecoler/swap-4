@@ -9,6 +9,7 @@ const LIQUIDITY_DEX_CONFIGS = [
   ...getLiquidityDexConfigs(56),
   ...getLiquidityDexConfigs(8453),
   ...getLiquidityDexConfigs(1),
+  ...getLiquidityDexConfigs(42161),
 ];
 
 describe('liquidity dex config', () => {
@@ -43,6 +44,10 @@ describe('liquidity dex config', () => {
       'uniswap-v3',
     ]);
     expect(getEnabledLiquidityDexConfigs(8453).map((config) => config.dexType)).toEqual([
+      'uniswap-v2',
+      'uniswap-v3',
+    ]);
+    expect(getEnabledLiquidityDexConfigs(42161).map((config) => config.dexType)).toEqual([
       'uniswap-v2',
       'uniswap-v3',
     ]);
@@ -89,6 +94,31 @@ describe('liquidity dex config', () => {
       factory: '0x1F98431c8aD98523631AE4a59f267346ea31F984',
       positionManager: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88',
       wrappedNative: '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2',
+    });
+  });
+
+  it('exposes only official Uniswap V2/V3 deployments on Arbitrum', () => {
+    const [uniswapV2, uniswapV3] = getLiquidityDexConfigs(42161);
+
+    expect(uniswapV2).toMatchObject({
+      dexType: 'uniswap-v2',
+      enabled: true,
+      factory: '0xf1D7CC64Fb4452F05c498126312eBE29f30Fbcf9',
+      router: '0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24',
+      wrappedNative: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+    });
+    expect(uniswapV3).toMatchObject({
+      dexType: 'uniswap-v3',
+      enabled: true,
+      factory: '0x1F98431c8aD98523631AE4a59f267346ea31F984',
+      positionManager: '0xC36442b4a4522E871399CD717aBDD847Ab11FE88',
+      wrappedNative: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+      feeTiers: [
+        { fee: 3000, label: '0.3%', tickSpacing: 60 },
+        { fee: 500, label: '0.05%', tickSpacing: 10 },
+        { fee: 100, label: '0.01%', tickSpacing: 1 },
+        { fee: 10000, label: '1%', tickSpacing: 200 },
+      ],
     });
   });
 

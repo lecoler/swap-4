@@ -9,3 +9,15 @@ export const ETHEREUM_WETH_ADDRESS = '0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2
 export const ETHEREUM_USDC_ADDRESS = '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48';
 export const ETHEREUM_USDT_ADDRESS = '0xdAC17F958D2ee523a2206206994597C13D831ec7';
 export const ETHEREUM_DAI_ADDRESS = '0x6B175474E89094C44Da98b954EedeAC495271d0F';
+// Verified on Uniswap and Arbiscan:
+// https://developers.uniswap.org/docs/protocols/v3/deployments/v3-arbitrum-deployments
+export const ARBITRUM_WETH_ADDRESS = '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1';
+// Native USDC verified by Circle and Arbiscan:
+// https://developers.circle.com/stablecoins/usdc-contract-addresses
+export const ARBITRUM_USDC_ADDRESS = '0xaf88d065e77c8cC2239327C5EDb3A432268e5831';
+// Chain metadata verified on Arbiscan; the on-chain symbol is USD₮0, not USDT:
+// https://arbiscan.io/address/0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9
+export const ARBITRUM_USDT0_ADDRESS = '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9';
+// Verified on Arbiscan:
+// https://arbiscan.io/address/0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1
+export const ARBITRUM_DAI_ADDRESS = '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1';

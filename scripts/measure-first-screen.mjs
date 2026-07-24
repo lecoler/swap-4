@@ -9,6 +9,7 @@ const requestedSampleCount = Number.parseInt(process.env.FIRST_SCREEN_RUNS ?? '1
 const sampleCount = Number.isInteger(requestedSampleCount) && requestedSampleCount > 0
   ? requestedSampleCount
   : 1;
+const requestedProfileName = process.env.FIRST_SCREEN_PROFILE?.trim();
 const MULTICALL3_AGGREGATE3_SELECTOR = '0x82ad56cb';
 const LARGE_BACKGROUND_RUNTIME_MIN_BYTES = 20 * 1024;
 const LARGE_BACKGROUND_RUNTIME_WINDOW_MS = 100;
@@ -16,6 +17,7 @@ const EVM_CHAIN_NAMES = {
   1: 'Ethereum',
   56: 'BSC',
   8453: 'Base',
+  42161: 'Arbitrum One',
 };
 const ecosystemResourcePatterns = [
   /EvmShell/i,
@@ -680,6 +682,32 @@ const profiles = [
     expectedCore: true,
   },
   {
+    name: 'mobile-arbitrum-unconnected-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Arbitrum One',
+    chainId: 42161,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: false, chainId: 42161 },
+    forbiddenPatterns: routeFiOnlyColdForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-arbitrum-authorized-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Arbitrum One',
+    chainId: 42161,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 42161 },
+    forbiddenPatterns: routeFiOnlyColdForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
     name: 'mobile-bsc-to-base-warm-fast4g',
     ecosystem: 'evm',
     networkName: 'BSC',
@@ -770,6 +798,96 @@ const profiles = [
     expectedCore: true,
   },
   {
+    name: 'mobile-bsc-to-arbitrum-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'BSC',
+    chainId: 56,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 56 },
+    switchTarget: { chainId: 42161 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-arbitrum-to-bsc-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Arbitrum One',
+    chainId: 42161,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 42161 },
+    switchTarget: { chainId: 56 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-base-to-arbitrum-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Base',
+    chainId: 8453,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 8453 },
+    switchTarget: { chainId: 42161 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-arbitrum-to-base-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Arbitrum One',
+    chainId: 42161,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 42161 },
+    switchTarget: { chainId: 8453 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-ethereum-to-arbitrum-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Ethereum',
+    chainId: 1,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 1 },
+    switchTarget: { chainId: 42161 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-arbitrum-to-ethereum-warm-fast4g',
+    ecosystem: 'evm',
+    networkName: 'Arbitrum One',
+    chainId: 42161,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 42161 },
+    switchTarget: { chainId: 1 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i],
+    expectedCore: true,
+  },
+  {
     name: 'mobile-solana-unconnected-fast4g',
     ecosystem: 'solana',
     networkName: 'Solana',
@@ -846,15 +964,62 @@ const profiles = [
     requiredPatterns: [/EvmShell/i, /SwapPage/i, /SolanaShell/i],
     expectedCore: true,
   },
+  {
+    name: 'mobile-solana-to-arbitrum-warm-fast4g',
+    ecosystem: 'cross',
+    networkName: 'Solana',
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: {
+      networkKind: 'solana',
+      chainId: 42161,
+      evmAuthorized: true,
+      includeSolana: true,
+      solanaAuthorized: true,
+    },
+    switchTarget: { name: 'Arbitrum One', chainId: 42161 },
+    forbiddenPatterns: userIntentResourcePatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /SolanaShell/i],
+    expectedCore: true,
+  },
+  {
+    name: 'mobile-arbitrum-to-solana-warm-fast4g',
+    ecosystem: 'cross',
+    networkName: 'Arbitrum One',
+    chainId: 42161,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    cacheDisabled: false,
+    install: installWalletProviders,
+    installOptions: {
+      networkKind: 'evm',
+      chainId: 42161,
+      evmAuthorized: true,
+      includeSolana: true,
+      solanaAuthorized: true,
+    },
+    switchTarget: { name: 'Solana' },
+    forbiddenPatterns: userIntentResourcePatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /SolanaShell/i],
+    expectedCore: true,
+  },
 ];
+const selectedProfiles = requestedProfileName
+  ? profiles.filter((profile) => profile.name === requestedProfileName)
+  : profiles;
+if (!selectedProfiles.length) {
+  throw new Error(`Unknown first-screen profile: ${requestedProfileName}`);
+}
 const results = [];
-for (const profile of profiles) {
+for (const profile of selectedProfiles) {
   for (let sample = 1; sample <= sampleCount; sample += 1) {
     const result = await runProfile(profile);
     results.push({ ...result, sample });
   }
 }
-const summaries = profiles.map((profile) =>
+const summaries = selectedProfiles.map((profile) =>
   summarizeProfileSamples(results.filter((result) => result.name === profile.name)),
 );
 

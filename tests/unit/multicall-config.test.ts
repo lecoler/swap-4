@@ -16,4 +16,13 @@ describe('multicall config', () => {
     expect(viemChain.blockExplorers?.default.url).toBe('https://basescan.org');
     expect(getChain(8453).blockExplorerIconSrc).toBe('/assets/chains/basescan-favicon.png');
   });
+
+  it('keeps Arbitrum explorer and Multicall3 on the shared chain config', () => {
+    const viemChain = toViemChain(getChain(42161));
+
+    expect(viemChain.contracts?.multicall3?.address).toBe(MULTICALL3_ADDRESS);
+    expect(viemChain.id).toBe(42161);
+    expect(viemChain.blockExplorers?.default.url).toBe('https://arbiscan.io');
+    expect(getChain(42161).blockExplorerIconSrc).toBe('/assets/chains/arbitrum.svg');
+  });
 });

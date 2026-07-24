@@ -92,11 +92,12 @@ function normalizedProjectPaths(files: Set<string>): string[] {
 }
 
 describe('lazy typed EVM chain registry', () => {
-  it('loads BSC, Base and Ethereum registrations independently with their actual capabilities', async () => {
-    const [bsc, base, ethereum] = await Promise.all([
+  it('loads BSC, Base, Ethereum and Arbitrum registrations independently with their actual capabilities', async () => {
+    const [bsc, base, ethereum, arbitrum] = await Promise.all([
       loadEvmChainRegistration(56),
       loadEvmChainRegistration(8453),
       loadEvmChainRegistration(1),
+      loadEvmChainRegistration(42161),
     ]);
 
     expect(bsc).toMatchObject({
@@ -183,6 +184,35 @@ describe('lazy typed EVM chain registry', () => {
         tokens: expect.any(Function),
       },
     });
+    expect(arbitrum).toMatchObject({
+      core: {
+        descriptor: EVM_CHAIN_DESCRIPTORS[3],
+        nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+        expectedBlockTimeMs: 250,
+        wrappedNative: {
+          symbol: 'WETH',
+          address: '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1',
+          decimals: 18,
+        },
+        rpcPolicy: { endpointSource: 'rpc-json' },
+        capabilities: {
+          routeFi: true,
+          handler: 'internal-anchor',
+          poolDetection: false,
+          internalPools: [],
+          marketFallback: 'highest-volume',
+        },
+      },
+      loaders: {
+        gas: expect.any(Function),
+        handlerProfile: expect.any(Function),
+        handlerStrategy: expect.any(Function),
+        liquidity: expect.any(Function),
+        routeFi: expect.any(Function),
+        selection: expect.any(Function),
+        tokens: expect.any(Function),
+      },
+    });
     await expect(bsc.loaders.selection()).resolves.toMatchObject({
       buildPoolSelectionPlan: expect.any(Function),
       resolvePoolSelection: expect.any(Function),
@@ -192,6 +222,10 @@ describe('lazy typed EVM chain registry', () => {
       resolvePoolSelection: expect.any(Function),
     });
     await expect(ethereum.loaders.selection()).resolves.toMatchObject({
+      buildPoolSelectionPlan: expect.any(Function),
+      resolvePoolSelection: expect.any(Function),
+    });
+    await expect(arbitrum.loaders.selection()).resolves.toMatchObject({
       buildPoolSelectionPlan: expect.any(Function),
       resolvePoolSelection: expect.any(Function),
     });
@@ -207,7 +241,8 @@ describe('lazy typed EVM chain registry', () => {
       preloadEvmChainProfileChunk(56),
       preloadEvmChainProfileChunk(8453),
       preloadEvmChainProfileChunk(1),
-    ])).resolves.toHaveLength(3);
+      preloadEvmChainProfileChunk(42161),
+    ])).resolves.toHaveLength(4);
   });
 
   it('keeps profile evaluation free from viem and heavy feature configuration', () => {
@@ -217,6 +252,7 @@ describe('lazy typed EVM chain registry', () => {
       'src/ecosystems/evm/config/registrations/bsc.ts',
       'src/ecosystems/evm/config/registrations/base.ts',
       'src/ecosystems/evm/config/registrations/ethereum.ts',
+      'src/ecosystems/evm/config/registrations/arbitrum.ts',
     ];
     const forbiddenPath = /(?:\/abi(?:\/|\.|-)|\/client(?:\/|\.|-)|rpc-nodes|common-tokens|\/config\/profiles\/|\/features\/liquidity\/config\/)/;
 
@@ -245,8 +281,13 @@ describe('lazy typed EVM chain registry', () => {
       'src/ecosystems/evm/config/profiles/ethereum/routefi.ts',
       'src/ecosystems/evm/config/profiles/ethereum/handler.ts',
       'src/ecosystems/evm/config/profiles/ethereum/liquidity.ts',
+      'src/ecosystems/evm/config/profiles/arbitrum/gas.ts',
+      'src/ecosystems/evm/config/profiles/arbitrum/tokens.ts',
+      'src/ecosystems/evm/config/profiles/arbitrum/routefi.ts',
+      'src/ecosystems/evm/config/profiles/arbitrum/handler.ts',
+      'src/ecosystems/evm/config/profiles/arbitrum/liquidity.ts',
     ];
-    const chainProfileNames = ['bsc', 'base', 'ethereum'];
+    const chainProfileNames = ['bsc', 'base', 'ethereum', 'arbitrum'];
 
     for (const entry of profileEntries) {
       const graph = buildStaticDependencyGraph(entry);
@@ -284,10 +325,13 @@ describe('lazy typed EVM chain registry', () => {
     const ethereumFiles = normalizedProjectPaths(
       buildStaticDependencyGraph('src/ecosystems/evm/config/registrations/ethereum.ts').files,
     );
+    const arbitrumFiles = normalizedProjectPaths(
+      buildStaticDependencyGraph('src/ecosystems/evm/config/registrations/arbitrum.ts').files,
+    );
 
     expect(
       baseFiles.filter((filePath) => (
-        /\/registrations\/bsc\.ts$/.test(filePath)
+        /\/registrations\/(?:bsc|ethereum|arbitrum)\.ts$/.test(filePath)
         || /handler-(?:detect|pool-types)/.test(filePath)
         || /\/domains\/quotes\/internal\//.test(filePath)
         || /\/features\/liquidity\/config\/(?:pancake|fstswap)\.ts$/.test(filePath)
@@ -295,14 +339,22 @@ describe('lazy typed EVM chain registry', () => {
     ).toEqual([]);
     expect(
       bscFiles.filter((filePath) => (
-        /\/registrations\/base\.ts$/.test(filePath)
+        /\/registrations\/(?:base|ethereum|arbitrum)\.ts$/.test(filePath)
         || /internal-anchor/.test(filePath)
         || /\/domains\/market\//.test(filePath)
       )),
     ).toEqual([]);
     expect(
       ethereumFiles.filter((filePath) => (
-        /\/registrations\/(?:bsc|base)\.ts$/.test(filePath)
+        /\/registrations\/(?:bsc|base|arbitrum)\.ts$/.test(filePath)
+        || /handler-(?:detect|pool-types)/.test(filePath)
+        || /\/domains\/quotes\/internal\//.test(filePath)
+        || /\/features\/liquidity\/config\/(?:pancake|fstswap)\.ts$/.test(filePath)
+      )),
+    ).toEqual([]);
+    expect(
+      arbitrumFiles.filter((filePath) => (
+        /\/registrations\/(?:bsc|base|ethereum)\.ts$/.test(filePath)
         || /handler-(?:detect|pool-types)/.test(filePath)
         || /\/domains\/quotes\/internal\//.test(filePath)
         || /\/features\/liquidity\/config\/(?:pancake|fstswap)\.ts$/.test(filePath)

@@ -15,14 +15,17 @@ vi.mock('../../src/shared/scheduler/global-refresh-scheduler', () => ({
   },
 }));
 
-function Harness(props: { refreshDefaultGasPrice?: () => Promise<string | undefined> }) {
+function Harness(props: {
+  chainId?: number;
+  refreshDefaultGasPrice?: () => Promise<string | undefined>;
+}) {
   useSwapRefreshEffect({
     activePriceTokens: [],
     activeSwapMode: 'routefi',
     allowanceReadinessKey: '',
     balanceDirtyKey: '',
     baseSlippageBps: 50,
-    chainId: 56,
+    chainId: props.chainId ?? 56,
     currentQuoteKey: '',
     estimatedQuoteActive: false,
     hasActiveAmount: true,
@@ -81,5 +84,14 @@ describe('useSwapRefreshEffect default gas refresh', () => {
     render(<Harness />);
 
     expect(schedulerMock.register).not.toHaveBeenCalled();
+  });
+
+  it('uses the Arbitrum block-derived interval for the shared Handler and default Gas tick', () => {
+    render(<Harness chainId={42161} refreshDefaultGasPrice={vi.fn(async () => '20000000')} />);
+
+    const task = schedulerMock.register.mock.calls[0]?.[0] as RefreshTask;
+    expect(task.id).toBe('swap-price:42161:gas-default');
+    expect(task.intervalMs).toBe(833);
+    expect(task.runImmediately).toBe(true);
   });
 });

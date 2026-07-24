@@ -24,6 +24,12 @@ export const EVM_CHAIN_DESCRIPTORS = [
     name: 'Ethereum',
     iconSrc: '/assets/chains/ethereum.png',
   },
+  {
+    chainId: 42161,
+    key: 'arbitrum',
+    name: 'Arbitrum One',
+    iconSrc: '/assets/chains/arbitrum.svg',
+  },
 ] as const satisfies readonly EvmChainDescriptor[];
 
 export type SelectableEvmChainDescriptor = (typeof EVM_CHAIN_DESCRIPTORS)[number];

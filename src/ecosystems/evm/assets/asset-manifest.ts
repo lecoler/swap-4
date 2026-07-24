@@ -1,6 +1,10 @@
 import { getDefaultTokenAsset, type AssetInfo } from '../../../shared/assets/asset-manifest';
 import type { WalletId } from '../domains/wallet/wallet-types';
 import {
+  ARBITRUM_DAI_ADDRESS,
+  ARBITRUM_USDC_ADDRESS,
+  ARBITRUM_USDT0_ADDRESS,
+  ARBITRUM_WETH_ADDRESS,
   BASE_EURC_ADDRESS,
   BASE_USDC_ADDRESS,
   BASE_WETH_ADDRESS,
@@ -19,12 +23,14 @@ const chainAssets: Record<number, AssetInfo> = {
   56: { label: 'BSC', src: '/assets/chains/bnb.png' },
   8453: { label: 'Base', src: '/assets/chains/base.png' },
   1: { label: 'Ethereum', src: '/assets/chains/ethereum.png' },
+  42161: { label: 'Arbitrum One', src: '/assets/chains/arbitrum.svg' },
 };
 
 const nativeAssets: Record<number, AssetInfo> = {
   56: { label: 'BNB', src: '/assets/native/bnb.png' },
   8453: { label: 'ETH', src: '/assets/native/base.png' },
   1: { label: 'ETH', src: '/assets/native/ethereum.png' },
+  42161: { label: 'ETH', src: '/assets/native/ethereum.png' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
@@ -79,6 +85,22 @@ const tokenAssets: Record<string, AssetInfo> = {
   [`1:${ETHEREUM_DAI_ADDRESS.toLowerCase()}`]: {
     label: 'DAI',
     src: '/assets/tokens/1/dai.png',
+  },
+  [`42161:${ARBITRUM_WETH_ADDRESS.toLowerCase()}`]: {
+    label: 'WETH',
+    src: '/assets/tokens/42161/weth.png',
+  },
+  [`42161:${ARBITRUM_USDC_ADDRESS.toLowerCase()}`]: {
+    label: 'USDC',
+    src: '/assets/tokens/42161/usdc.png',
+  },
+  [`42161:${ARBITRUM_USDT0_ADDRESS.toLowerCase()}`]: {
+    label: 'USD₮0',
+    src: '/assets/tokens/42161/usdt0.svg',
+  },
+  [`42161:${ARBITRUM_DAI_ADDRESS.toLowerCase()}`]: {
+    label: 'DAI',
+    src: '/assets/tokens/42161/dai.png',
   },
 };
 

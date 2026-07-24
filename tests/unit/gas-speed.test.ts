@@ -63,6 +63,37 @@ describe('gas speed settings', () => {
     ]);
   });
 
+  it('uses Arbitrum gasPrice presets without changing the full default wei value', () => {
+    const options = getGasSpeedOptions(42161, '31234567', '20000000');
+
+    expect(options.map((option) => option.key)).toEqual([
+      'default',
+      'standard',
+      'fast',
+      'instant',
+    ]);
+    expect(options.map((option) => option.valueGwei)).toEqual([
+      '0.031',
+      '0.03',
+      '0.1',
+      '0.5',
+    ]);
+    expect(options.map((option) => option.gasPriceWei)).toEqual([
+      '31234567',
+      '30000000',
+      '100000000',
+      '500000000',
+    ]);
+
+    const elevatedMinimum = getGasSpeedOptions(42161, '50000000', '40000000');
+    expect(elevatedMinimum.map((option) => [option.key, option.disabled])).toEqual([
+      ['default', undefined],
+      ['standard', true],
+      ['fast', false],
+      ['instant', false],
+    ]);
+  });
+
   it('disables Ethereum fixed gas prices below the latest block base fee', () => {
     installEvmChainProfilesForTest({
       core: ETHEREUM_CORE_PROFILE,

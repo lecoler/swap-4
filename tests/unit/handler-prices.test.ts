@@ -44,6 +44,13 @@ const baseTokenTwo: Token = {
   decimals: 18,
 };
 
+const arbitrumToken: Token = {
+  chainId: 42161,
+  address: '0x1111111111111111111111111111111111114216',
+  symbol: 'ARBTEST',
+  decimals: 18,
+};
+
 describe('handler prices', () => {
   beforeEach(() => {
     clearHandlerPriceState();
@@ -231,6 +238,40 @@ describe('handler prices', () => {
     })).resolves.toEqual({
       [baseToken.address.toLowerCase()]: 2.5,
     });
+  });
+
+  it('calls the Arbitrum Handler with only the current QuoteEngine and token list', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerInternalAnchorPriceAbi,
+        functionName: 'getTokenPrices',
+        result: [{
+          status: HandlerPriceStatus.Ok,
+          source: HandlerInternalAnchorPriceSource.QuoteEstimate,
+          priceUsdX18: 750_000_000_000_000_000n,
+          quoteSpotDeviationBps: 12n,
+        }],
+      }),
+    });
+
+    await expect(getHandlerTokenPrices({
+      chainId: 42161,
+      tokens: [arbitrumToken],
+      quoteResult: { sourceId: 'routefi', requestKey: 'unrelated-non-native-input' } as QuoteResult,
+      client: { call },
+    })).resolves.toEqual({
+      [arbitrumToken.address.toLowerCase()]: 0.75,
+    });
+
+    expect(call.mock.calls[0][0].to).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(decodeFunctionData({
+      abi: handlerInternalAnchorPriceAbi,
+      data: call.mock.calls[0][0].data,
+    }).args).toEqual([
+      '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',
+      [arbitrumToken.address.toLowerCase()],
+    ]);
+    expect(buildHandlerPriceContextKey(42161)).toBe('arbitrum-handler-v1-internal-anchor');
   });
 
   it('uses the Handler schema as stable price context regardless of user quote changes', async () => {

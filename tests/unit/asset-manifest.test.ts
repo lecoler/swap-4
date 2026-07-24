@@ -6,6 +6,10 @@ describe('asset manifest', () => {
     expect(getChainAsset(56).label).toBe('BSC');
     expect(getChainAsset(8453)).toEqual({ label: 'Base', src: '/assets/chains/base.png' });
     expect(getChainAsset(1)).toEqual({ label: 'Ethereum', src: '/assets/chains/ethereum.png' });
+    expect(getChainAsset(42161)).toEqual({
+      label: 'Arbitrum One',
+      src: '/assets/chains/arbitrum.svg',
+    });
     expect(getChainAsset(999999).label).toBe('Unknown Chain');
   });
 
@@ -32,6 +36,20 @@ describe('asset manifest', () => {
     expect(getTokenAsset(1, '0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48').src).toBe('/assets/tokens/1/usdc.png');
     expect(getTokenAsset(1, '0xdAC17F958D2ee523a2206206994597C13D831ec7').src).toBe('/assets/tokens/1/usdt.png');
     expect(getTokenAsset(1, '0x6B175474E89094C44Da98b954EedeAC495271d0F').src).toBe('/assets/tokens/1/dai.png');
+    expect(getTokenAsset(42161, '0x0000000000000000000000000000000000000000')).toEqual({
+      label: 'ETH',
+      src: '/assets/native/ethereum.png',
+    });
+    expect(getTokenAsset(42161, '0x82aF49447D8a07e3bd95BD0d56f35241523fBab1').src)
+      .toBe('/assets/tokens/42161/weth.png');
+    expect(getTokenAsset(42161, '0xaf88d065e77c8cC2239327C5EDb3A432268e5831').src)
+      .toBe('/assets/tokens/42161/usdc.png');
+    expect(getTokenAsset(42161, '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9')).toEqual({
+      label: 'USD₮0',
+      src: '/assets/tokens/42161/usdt0.svg',
+    });
+    expect(getTokenAsset(42161, '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1').src)
+      .toBe('/assets/tokens/42161/dai.png');
   });
 
   it('returns wallet assets', () => {
