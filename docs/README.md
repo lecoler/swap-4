@@ -32,6 +32,7 @@
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 真实钱包、真实 App、真实交易和链级样本验收入口 |
 | 人工验收 | [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) | Base Mainnet 的生产 Origin、钱包、Gas、Swap 与 Liquidity 验收清单 |
 | 人工验收 | [`manual-verification/arbitrum-one-mainnet.md`](manual-verification/arbitrum-one-mainnet.md) | Arbitrum One 的真实钱包 Swap、Gas 与 Liquidity 写入验收清单 |
+| 人工验收 | [`manual-verification/pgp-chain-mainnet.md`](manual-verification/pgp-chain-mainnet.md) | PGP 的 TokenPocket 连接态复核、真实钱包 Swap、wrap/unwrap、Approve 与 PGPSwap V2 写入验收清单 |
 | 安全审查 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 部署前发现、修复和生产启用安全边界 |
 | 安全审查 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署、充值、双 RPC 与 funded 门禁 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |

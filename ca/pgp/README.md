@@ -1,9 +1,10 @@
-# PGP Handler 候选
+# PGP Handler
 
 本目录包含 PGP 主网（Chain ID `860621`）专用的 BTCD stable-anchor Handler、
 部署前后只读验证、部署记录与资产提取工具。Handler 已部署并收到精确
 `10 PGA`，充值交易、真实余额及买入/卖出/转账三阶段测税已通过三个 RPC
-验收，可以进入前端生产入口原子启用阶段。
+验收；前端生产入口已于 2026-07-25 原子启用，真实钱包写入仍按独立人工
+清单逐笔验收。
 
 ## 信任边界
 
@@ -64,7 +65,7 @@ pnpm run test:handler:pgp-withdraw
 `evmVersion=paris`、`metadata.appendCBOR=false`。`paris` 是显式兼容门禁，
 避免生成 PGP 当前执行层不支持的更新 opcode。
 
-当前候选指纹：
+当前生产指纹：
 
 - 源码 SHA-256：`310893b4aca8b76ed1f4d5a4f3c5c02f408256d8ee16b41042f9f89997d1ff3c`
 - creation：17,294 bytes，

@@ -9,6 +9,7 @@
 - [`base-mainnet.md`](base-mainnet.md)：Base 生产 Origin/CORS、真实钱包切链、Gas、Swap 授权/交易与 Uniswap V2/V3 Liquidity 小额主网验收。只读合约与 RPC 门禁已完成，任何写入仍需用户再次确认。
 - [`ethereum-mainnet.md`](ethereum-mainnet.md)：Ethereum Handler 部署、当前生产 Origin/CORS 与 Registry 启用均已完成；仅保留用户逐笔授权后的主网写入验收。
 - [`arbitrum-one-mainnet.md`](arbitrum-one-mainnet.md)：Arbitrum Handler 部署、充值、funded 门禁、生产 Profile/RPC 和自动化已完成；仅保留用户逐笔授权后的主网写入验收。
+- [`pgp-chain-mainnet.md`](pgp-chain-mainnet.md)：PGP Handler 部署、精确 `10 PGA` 充值、funded 门禁、生产 Profile/RPC、自动化与主要只读 Chrome 验收已完成；保留 TokenPocket 连接态报价复核和用户逐笔授权后的 Swap、wrap/unwrap、Approve、EIP-5792 与 PGPSwap V2 主网写入。
 - X Layer 当前仍处于开发计划阶段，尚未创建人工验收文件；Handler 部署/充值和自动化门禁完成后，按计划新增 `x-layer-mainnet.md`。
 
 ## 已完成并清理

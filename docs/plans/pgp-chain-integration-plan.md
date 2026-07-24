@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：参数已冻结，Phase 1–5 候选实现与只读门禁已完成，Phase 6 Handler 已部署并通过零余额验收，当前等待用户精确充值 `10 PGA`。用户已于 2026-07-24 确认展示名、Native 精度、默认币对、ApprovalSpender、RouteFi 默认值、Multicall3、BTCD 常用代币与 `1 BTCD = 1 USD` 信任锚、internal-anchor Handler、固定 `10 PGA` 测税样本、图标分工、0.3% 费用展示边界，以及风险检测/K 线隐藏规则。生产 descriptor、Registry、RPC 和网络入口仍保持不变。PGP SVG 仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA。精确充值与 funded 三阶段验收前，不修改生产入口。
+状态：Phase 1–7 已完成。Handler 已部署、精确充值 `10 PGA` 并通过三个 RPC 的 funded 三阶段测税；生产 descriptor、Registry、三个 RPC、Handler Profile 和网络入口已在提交 `f278377` 原子启用。自动化、生产构建、Bundle 与 12 类 PGP 首屏/往返切链场景均通过。PGP SVG 仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA。Phase 8 只读验收已完成主要项目，最终生产可用标记仍等待 [`../manual-verification/pgp-chain-mainnet.md`](../manual-verification/pgp-chain-mainnet.md) 中的真实钱包逐笔写入和 TokenPocket 连接态报价复核。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -23,17 +23,17 @@ PGP 的两个原始架构门禁已经解除：
 1. PGP 使用链上已部署并经三 RPC 验证的 Multicall3 `0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629`，不需要 direct-read fallback。
 2. PGP 没有可靠 PGA/USD Oracle，但用户确认 BTCD 固定价值 `1 USD`，并批准把该假设作为只用于前端估值的稳定币信任锚。当前 BTCD/WPGA 与 BTCD/FIST 流动性、RouteFi BTCD→PGA 报价和交叉价格一致性满足创建 stable-anchor Handler 候选的条件。
 
-PGP 仍不是纯配置接入：stable-anchor Handler 需要新增 BTCD Proxy 漂移、最低流动性和交叉偏差门禁，并复用现有 `internal-anchor` ABI/Profile。Handler 尚未创建、部署和 funded 验收，生产 Registry 仍需等待对应门禁；不得写入临时 Handler 地址，也不得把远程图片直接用于运行时。
+PGP 不是纯配置接入：stable-anchor Handler 新增了 BTCD Proxy 漂移、最低流动性和交叉偏差门禁，并复用现有 `internal-anchor` ABI/Profile。Handler 的部署、充值与 funded 验收已经完成，生产 Registry 已启用；运行时只使用本地图片。
 
 当前分支执行记录：
 
-- 已实现并回归按链 Multicall3 地址，既有链继续使用 canonical 地址，PGP 候选使用链专属地址；
-- 已新增未接入生产 Registry 的 PGP 候选 Profile，链、Native PGA 与 WPGA 均使用 `pga.webp`，Explorer 独立使用 `pgp.svg`；
+- 已实现并回归按链 Multicall3 地址，既有链继续使用 canonical 地址，PGP 使用链专属地址；
+- PGP 生产 Registration、Typed Registry、AppChain、Handler 与三个 RPC 已原子启用；链、Native PGA 与 WPGA 均使用 `pga.webp`，Explorer 独立使用 `pgp.svg`；
 - 已新增 `pgpswap-v2` 并复用共享 `V2LiquidityAdapter`，Pair 只允许由 Factory `getPair` 查询；
 - 已用 `pnpm run validate:pgp:candidate` 对三个 RPC 完成 Origin CORS、Chain ID、Batch、legacy Gas、runtime/codehash、ProxyAdmin、Factory/Pair/流动性和交叉偏差只读门禁；
 - 已完成 PGP stable-anchor Handler 候选、价格 state override 矩阵、安全 Harness、提款保护与空部署记录；固定测税样本为精确 `10 PGA`；
-- 已通过 1573 项单元测试、PGP Handler 定向验证、lint、TypeScript、i18n、静态资源和生产构建；PGP RPC 与业务地址已加入首屏 forbidden symbols；
-- 未部署、充值、签名或广播任何交易，未启用任何 PGP 生产入口。
+- 已通过 1584 项单元测试、PGP Handler 定向验证、lint、TypeScript、i18n、静态资源和生产构建；PGP RPC 与业务地址已加入首屏 forbidden symbols；
+- 用户已完成 Handler 部署与精确 `10 PGA` 充值；生产入口已原子启用。本仓库没有代用户签名或广播交易，最终真实 Swap/流动性写入仍待人工清单确认。
 
 ## 2. 用户原始参数
 
@@ -175,9 +175,13 @@ QuoteEngine 与 SwapExecutor 的源码仍未公开。用户作为合约开发者
 
 所有配置和 asset manifest 只能引用 `/assets/**` 本地路径。下载后必须验证 MIME、图片能否解码、最终尺寸/字节预算和许可证/使用授权，并运行 `pnpm run check:static-assets`。不新增运行时外域图片请求。
 
-## 4. 参数冻结候选
+## 4. 参数冻结记录
 
-以下 YAML 是开发候选，不是已批准生产配置。`geckoNetwork` 和 `nativeUsdOracle` 的 `null` 表示经确认不支持或已由 stable-anchor 替代；`handler.address` 的 `null` 表示只能在用户部署后补入，任何场景都不得替换为零地址：
+以下 YAML 保留最初的开发候选快照，实际生产值以当前 TypeScript Profile
+与部署记录为准。`geckoNetwork` 和 `nativeUsdOracle` 的 `null` 表示经确认
+不支持或已由 stable-anchor 替代；快照中的 `handler.address: null` 已在
+用户部署与 funded 门禁通过后替换为已验收生产地址，任何场景都不得替换
+为零地址：
 
 ```yaml
 chain:
@@ -313,14 +317,15 @@ handler:
 10. 风险检测与 K 线在 PGP 全部隐藏；现价在 stable-anchor 有效时显示，门禁失败时隐藏整个区域，不显示 `--` 或不可用占位。
 11. Handler 固定使用 `10 PGA` 测税，即 `taxSampleWei=10000000000000000000`。
 
-生产接入前仍需完成：
+生产接入门禁执行结果：
 
-1. stable-anchor Handler 已完成候选验证、用户部署和零余额验收；下一步由用户自行精确充值 `10 PGA`，再记录并验证充值交易与 funded 三阶段测税。
-2. PGP/PGPSwap/FIST/BTCD 与 PGA 已经完成本地化、WebP 优化和完整静态资源校验；生产接入直接复用现有产物，不再下载或重新转码。
-3. 对三个 RPC 重新验证生产 Origin、Chain ID、Batch、`eth_call`、`eth_estimateGas`、`eth_getLogs`、receipt、限流和跨供应商 failover。
-4. 完成 RouteFi 多金额档位、ApprovalSpender allowance、feeMode 和确定性 revert 兼容性测试。
+1. stable-anchor Handler 候选、用户部署、精确 `10 PGA` 充值与 funded 三阶段测税均已完成。
+2. PGP/PGPSwap/FIST/BTCD 与 PGA 已完成本地化、WebP 优化和完整静态资源校验。
+3. 三个 RPC 的生产 Origin、Chain ID、Batch、`eth_call`、receipt 与跨供应商 failover 已复核，生产配置已录入。
+4. RouteFi、ApprovalSpender、feeMode、错误映射、Handler 现价/测税与确定性 revert 已纳入自动化和只读验证。
 
-门禁：stable-anchor Handler 候选及部署/精确 `10 PGA` funded 验收、BTCD 锚点安全向量、RPC 与自动化回归任一未完成时，不把 PGP 标记为生产可用。
+剩余门禁：用户完成真实钱包的小额 Swap、wrap/unwrap、approve、EIP-5792
+及 PGPSwap V2 添加/移除流动性清单前，不把 PGP 标记为最终生产可用。
 
 ## 6. Phase 1：Multicall 与基础运行时兼容
 
@@ -624,6 +629,22 @@ pnpm run validate:handler:pgp
 pnpm run test:handler:pgp-withdraw
 ```
 
+2026-07-25 Phase 7 执行结果：
+
+- `pnpm run check` 全部通过：241 个测试文件、1584 项单元/组件测试，
+  lint、RPC 配置、i18n、静态资源、CSS 兼容、TypeScript、生产构建、
+  内部 RPC 泄漏、首屏边界与生产日志均通过；
+- 生产构建转换 986 个模块，独立 `evm-profile-pgp` 为 1.93 KiB /
+  gzip 0.93 KiB；SwapPage gzip 19.62 KiB，LiquidityPage gzip
+  14.20 KiB，均在预算内；
+- PGP 未授权/已授权冷启动及与 BSC、Base、Ethereum、Arbitrum One、
+  Solana 的双向热切链共 12 类场景，每类按 Fast 4G + 4× CPU 运行
+  3 次；全部为 `forbiddenLocal=0`、`consoleErrors=0`、
+  `overflow=false`、`largeRuntimeBursts=0`；
+- 热切链的 forbidden 检查按切链时间分段：进入 PGP 后禁止加载
+  GoPlus、Honeypot、GeckoTerminal 与 K 线；离开 PGP 后允许目标链按
+  自身 capability 加载，避免把正确的跨链恢复误判为 PGP 泄漏。
+
 ## 13. Phase 8：Chrome 与人工主网验收
 
 使用 Control Chrome 和 pnpm 本地服务完成只读验收：
@@ -640,6 +661,18 @@ pnpm run test:handler:pgp-withdraw
 - PGP 与既有五个网络往返后的 quote、allowance、Gas、pool、pending action、交易记录和缓存隔离；
 - Network 面板确认不发起 GoPlus、Honeypot 或 GeckoTerminal 请求；现价只出现独立的 Handler 直连调用，不混入 `valueMulticall` 税费批量调用；
 - 控制台、网络请求、首屏 forbidden、旧移动设备样式和横向溢出。
+
+2026-07-25 Phase 8 只读执行记录：
+
+- Control Chrome 已确认 PGP 网络入口、默认 PGA → FIST、本地 PGA/FIST
+  图标、风险/K 线隐藏、BSC ↔ PGP 往返切链及无浏览器 warning/error；
+- 隔离钱包的生产预览已通过公共 RPC 返回 PGA → FIST 实时报价、Handler
+  现价与 routed tax；
+- 当前 TokenPocket 连接态在本地预览 12 秒观察窗内仍停留在 RPC
+  fallback，该现象未在隔离钱包环境复现。真实写入前必须在用户实际
+  DApp 浏览器重新确认报价、余额、Gas 与节点状态；
+- 真实写入和异常恢复项统一记录在
+  [`../manual-verification/pgp-chain-mainnet.md`](../manual-verification/pgp-chain-mainnet.md)。
 
 代码与只读门禁通过后，新建 `docs/manual-verification/pgp-chain-mainnet.md`，由用户逐笔确认真实写入：
 

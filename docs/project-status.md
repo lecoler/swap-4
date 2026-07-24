@@ -6,7 +6,7 @@
 
 - 对外品牌为 `MuskSwap`，内部代码命名空间和 localStorage key 保持 `W` / `w`。
 - 项目是 Vite 构建的静态 Web3 前端，生产范围包含前端、BSC `contracts/Handler.sol`、Base `ca/base/Handler.sol` 与 Ethereum `ca/ethereum/Handler.sol`，不依赖自建生产报价/签名后端。
-- 当前全局网络入口开放 BSC、Base、Ethereum、Arbitrum One 与 Solana；四条 EVM 链共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
+- 当前全局网络入口开放 BSC、Base、Ethereum、Arbitrum One、PGP 与 Solana；五条 EVM 链共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
 - 普通 BSC/Base/Ethereum/Arbitrum Swap 使用 RouteFi Onchain V1；BSC 的 FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
 - Solana 已实现独立 Swap runtime；EVM 流动性只支持 V2/V3，其中 Base、Ethereum 与 Arbitrum 只开放 Uniswap V2/V3。
 
@@ -146,6 +146,19 @@
   1490 项单元测试、lint、TypeScript、生产构建、Bundle/首屏硬门禁及 9 类
   首屏复测通过；Control Chrome 实测 Base Swap 无 warning/error、无横向
   溢出，首次 Tooltip 意图前不加载 portal、交互后独立加载并正常显示。
+- 2026-07-25 PGP 生产入口已原子启用：Chain ID `860621` 的 descriptor、
+  AppChain、Typed Registry、三个公共 RPC、RouteFi、PGPSwap V2、
+  chain-specific Multicall3 与 funded Handler 已在提交 `f278377` 同步
+  接入；链、Native PGA 与 WPGA 使用 `pga.webp`，`pgp.svg` 只用于
+  Explorer。PGP 风险与 K 线能力关闭，现价使用 BTCD stable-anchor
+  fail-closed。241 个测试文件/1584 项测试、完整 `pnpm run check`、
+  生产 Bundle 及 12 类 PGP 冷启动/双向热切链场景各 3 次均通过，
+  无 forbidden resource、控制台错误、横向溢出或大 runtime burst。
+  Control Chrome 已确认入口、图标、默认币对、能力隐藏和 BSC ↔ PGP
+  切链；隔离钱包环境实时报价正常。TokenPocket 连接态的本地 RPC
+  fallback 与全部真实钱包写入仍列入
+  [`manual-verification/pgp-chain-mainnet.md`](manual-verification/pgp-chain-mainnet.md)，
+  完成前不标记最终生产可用。
 - 2026-07-25 PGP Handler funded 阶段完成：充值交易
   `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
   已通过 PGP Explorer API 与三个 RPC 复核。发送方为已核验 owner
@@ -154,7 +167,7 @@
   精确 `10 PGA` Native 转账，当前余额也精确为 `10 PGA`。三个 RPC 上
   使用真实余额执行 FIST 买入、反向卖出、转账三阶段只读测税均返回
   `statusBits=7`、`failedStage=0`，调用前后余额不变；部署与 funded
-  门禁全部通过，下一阶段为生产入口原子启用。
+  门禁全部通过，随后已完成生产入口原子启用。
 - 2026-07-25 PGP Handler 部署阶段完成：用户提供的 checksum 地址
   `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 与部署交易
   `0x204cd8ea6b57814ad904472460856363b3a60bb83bc4f0ef739d3e75ff2aeb18`
