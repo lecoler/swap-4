@@ -2,7 +2,16 @@
 
 更新时间：2026-07-24
 
-状态：计划已完成关键参数冻结、多 RPC 只读核验和本地图片优化。X Layer 链图与专属 USDC 已收敛为无损 WebP，WETH 复用共享图片，四个新增 V2 池图已生成 WebP Q90，QuickSwap 继续使用现有 AVIF；全部纳入 WebP/AVIF 尺寸、字节和重复内容门禁。进入 Phase 1 前仍需把链上样本、五个 V2 的正式来源与 ABI 证据固化为脚本和 fixture。生产入口仍保持关闭；只有五个 V2 流动性生命周期、X Layer Handler、Manifest 前端容错、加载门禁及全部回归矩阵同时验收后，才允许在最终启用提交中原子注册 Chain ID `196` 为可选网络。QuickSwap Algebra V3 仅保留为 RouteFi Swap 路径，不纳入流动性管理。Manifest 内容生成与发布由后端负责，不属于本计划的前端交付。
+状态：Phase 0 已完成。关键参数、多 RPC 只读核验、本地图片优化、固定区块
+链上样本、五个 V2 的 Explorer 来源与 ABI/费率证据，已固化到
+`scripts/fixtures/xlayer-mainnet-evidence.json` 和
+`scripts/validate-xlayer-candidate.mjs`。验证脚本已在用户 Ankr endpoint
+与 X Layer 官方 RPC 上得到一致结果，全程未签名或广播交易。生产入口仍
+保持关闭；只有五个 V2 流动性生命周期、X Layer Handler、Manifest 前端
+容错、加载门禁及全部回归矩阵同时验收后，才允许在最终启用提交中原子
+注册 Chain ID `196` 为可选网络。QuickSwap Algebra V3 仅保留为 RouteFi
+Swap 路径，不纳入流动性管理。Manifest 内容生成与发布由后端负责，不
+属于本计划的前端交付。
 
 依据：
 
@@ -329,13 +338,16 @@ staticData:
 5. 完成 Chainlink OKB/USD 与 X Layer Sequencer Feed 地址、ABI、最新轮次、heartbeat/stale/grace 参数冻结。
 6. 完成通用 Multicall3、OKLink `/evm/tx`/`/evm/address` 路径、Gecko slug、区块时间、Gas 与四 RPC 基础能力验证。
 
-进入 Phase 1 前补齐证据文件：
+Phase 0 证据文件：
 
-1. 把本节链上样本固化为可重复运行的只读验证脚本及 fixture，避免文档成为唯一证据。
-2. 对资产与第三方 DEX 保存 OKLink verified source/ABI 或正式部署页快照；链上行为与网页标签冲突时以 runtime 和行为测试为准。
+1. [x] 本节链上样本已固化为可重复运行的只读验证脚本及 fixture，文档不再是唯一证据。
+2. [x] 五个 V2 已保存 OKLink Explorer 地址来源，并由固定区块 runtime、Router/Factory/Pair ABI 与 `getAmountOut` 行为共同验证；链上行为与网页标签冲突时继续以 runtime 和行为测试为准。
 3. X Layer 链图、专属 USDC 与 PotatoSwap/DYORSwap/XLS/OKIE 已生成最终 WebP，WETH 使用共享资源，WOKB 复用本地 X Layer 原生币 PNG；后续资产改动继续要求 `pnpm run check:static-assets` 通过。
 
-门禁：验证脚本必须分别在一个 Ankr endpoint 和一个 X Layer 官方 endpoint 上得到一致结果；这是证据来源要求，不改变 endpoint 级健康模型。失败时可以继续开发隔离代码，但不得开放生产入口。
+门禁结果：`pnpm run validate:xlayer:candidate` 已分别在一个 Ankr endpoint
+和一个 X Layer 官方 endpoint 上得到一致结果；这是证据来源要求，不改变
+endpoint 级健康模型。脚本要求通过 `XLAYER_ANKR_RPC_URL` 注入用户 endpoint，
+不会把凭证复制进候选代码或验证报告。
 
 ### Phase 1：共享 V2 流动性能力扩展
 

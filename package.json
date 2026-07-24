@@ -16,6 +16,7 @@
     "rpc:verify": "node scripts/verify-rpc-nodes.mjs",
     "check:rpc-config": "node scripts/check-rpc-config.mjs",
     "validate:pgp:candidate": "node scripts/validate-pgp-candidate.mjs",
+    "validate:xlayer:candidate": "node scripts/validate-xlayer-candidate.mjs",
     "check:internal-rpc-leak": "node scripts/assert-no-internal-rpc-leak.mjs",
     "check:static-assets": "node scripts/assert-static-image-budget.mjs",
     "check:css-compat": "node scripts/assert-css-compat.mjs",

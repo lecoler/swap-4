@@ -1,0 +1,216 @@
+{
+  "schemaVersion": 1,
+  "chainId": 196,
+  "chainIdHex": "0xc4",
+  "fixedBlock": {
+    "number": "66148468",
+    "hex": "0x3f15874",
+    "hash": "0x8576bd93e92e7e7dbea798741115a12f2730be7f8e6fb9a12ca5d991e75d2caa"
+  },
+  "officialRpcUrl": "https://rpc.xlayer.tech",
+  "sources": {
+    "network": "https://web3.okx.com/onchainos/dev-docs/xlayer/developer/build-on-xlayer/network-information",
+    "architecture": "https://web3.okx.com/zh-hans/onchainos/dev-docs/xlayer/developer/build-on-xlayer/about-xlayer",
+    "quickswap": "https://docs.quickswap.exchange/overview/contracts-and-addresses",
+    "oracle": "https://data.chain.link/feeds/xlayer/xlayer/okb-usd",
+    "sequencer": "https://docs.chain.link/data-feeds/l2-sequencer-feeds",
+    "explorer": "https://www.oklink.com/zh-hans/x-layer/evm"
+  },
+  "contracts": {
+    "wokb": {
+      "address": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "runtimeBytes": 3474,
+      "runtimeHash": "0xde187307e119db7066ef4d8d154ba1617313e4c9a410c70378abe475cd2cffd2"
+    },
+    "usdc": {
+      "address": "0x74b7F16337b8972027F6196A17a631aC6dE26d22",
+      "runtimeBytes": 1550,
+      "runtimeHash": "0xe8de16445c59006a2552e1a6faebcd94e3660a4b2ecbdbc8f0bb206d436b040e"
+    },
+    "weth": {
+      "address": "0x5A77f1443D16ee5761d310e38b62f77f726bC71c",
+      "runtimeBytes": 5802,
+      "runtimeHash": "0xbb5c86c114d1bf93cb9d5e9fc8f5b710c641d89875592b85312d589430d78816"
+    },
+    "quoteEngine": {
+      "address": "0x63b97Dd0166818ca02105D61700D006d6dA64279",
+      "runtimeBytes": 13777,
+      "runtimeHash": "0xbeb2b7341dc4a1790ba5b737e17256dd56e45de8e7f7a848bfae415259bd2ab9"
+    },
+    "swapExecutor": {
+      "address": "0xADf8b491D43E0Fce4596927427c51d263D4B61cb",
+      "runtimeBytes": 22092,
+      "runtimeHash": "0x823b5a4a4d862bb83e35362424b4c3b6d773d466bb60c0feb41bfa27af626664"
+    },
+    "uniswapRouter": {
+      "address": "0x182a927119D56008d921126764bF884221b10f59",
+      "runtimeBytes": 21902,
+      "runtimeHash": "0x46990bcfe46cafb2d4039005a7e93899f608d5e4c1259a7c4b364ea82f8d96a0"
+    },
+    "potatoRouter": {
+      "address": "0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629",
+      "runtimeBytes": 23897,
+      "runtimeHash": "0xdf1695efbd30433d542b59fd6f91ffbf12e3d79c06dfa03a634f80c0228de045"
+    },
+    "dyorRouter": {
+      "address": "0x7cCc1e278aCA552a1280af2fd44920C645caad35",
+      "runtimeBytes": 23801,
+      "runtimeHash": "0x545f0609321f2beb3da819c2ac463a15cad1656833a93da156ffe6692f8a6200"
+    },
+    "xlsRouter": {
+      "address": "0x8c3ceaBeBc63294704Eca5E6Db025C7495A3Fac1",
+      "runtimeBytes": 17898,
+      "runtimeHash": "0x6178a19c81737ce6899fdc9bf73f19927efd40ea459cedbc210cee03a1825406"
+    },
+    "okieRouter": {
+      "address": "0x5B378bF43f63D6Bd1623D28d984549240EB7422e",
+      "runtimeBytes": 23411,
+      "runtimeHash": "0x1b0c11cafdc682575b1d14ef81edb30c1e680266bba4dd2e12295fd7cf7c2811"
+    },
+    "uniswapFactory": {
+      "address": "0xDf38F24fE153761634Be942F9d859f3DBA857E95",
+      "runtimeBytes": 13859,
+      "runtimeHash": "0xbab145d02e7005f0d84c6c1639d39b799b0ea16df99ebbdaf5a14d9da820b4e0"
+    },
+    "potatoFactory": {
+      "address": "0x630DB8E822805c82Ca40a54daE02dd5aC31f7fcF",
+      "runtimeBytes": 19080,
+      "runtimeHash": "0x603c1539acaa3d780ded04c48c59136786fb6fb08ad9ccf4203edadc9e0f8318"
+    },
+    "dyorFactory": {
+      "address": "0x2CcaDb1e437AA9cDc741574bDa154686B1F04C09",
+      "runtimeBytes": 19067,
+      "runtimeHash": "0x045e4b4c4ee9d61c29f61d876dbaa676ea9716d9a20bb7486562cbfeda39991a"
+    },
+    "xlsFactory": {
+      "address": "0x717Ab5dE152bcB2F42BA10a6a087373db1A79F84",
+      "runtimeBytes": 10867,
+      "runtimeHash": "0x3e62537e4133dcffe0ca6a5a19b293d69454516d0496690e7b88e6c7705598fd"
+    },
+    "okieFactory": {
+      "address": "0xF1cBfB1b12408dEDbA6Dcd7BB57730bAef6584fB",
+      "runtimeBytes": 19084,
+      "runtimeHash": "0xcde1e7c288323024e2d5628d30b1820dfcbe27fb50ac1156438c11280e417470"
+    },
+    "quickswapRouter": {
+      "address": "0x4B9f4d2435Ef65559567e5DbFC1BbB37abC43B57",
+      "runtimeBytes": 12697,
+      "runtimeHash": "0xccd506f650fbb26f1c492c3c1141488a453c8ab7eff205fd6aaa0c56bb37d356"
+    },
+    "quickswapFactory": {
+      "address": "0xd2480162Aa7F02Ead7BF4C127465446150D58452",
+      "runtimeBytes": 13503,
+      "runtimeHash": "0xd54656d7f12b78d5474388cc4c98cc95317223bdcef1a44f8a98b05b978910f8"
+    },
+    "multicall3": {
+      "address": "0xcA11bde05977b3631167028862bE2a173976CA11",
+      "runtimeBytes": 3808,
+      "runtimeHash": "0xd5c15df687b16f2ff992fc8d767b4216323184a2bbc6ee2f9c398c318e770891"
+    },
+    "oracle": {
+      "address": "0x4Ff345b18a2bF894F8627F41501FBf30d5C5e7BE",
+      "runtimeBytes": 9571,
+      "runtimeHash": "0xbd6f524cdc4268b6bd1bb6f77a8821faeea9c52ee9e0afa0b6d948ce82c966c2"
+    },
+    "sequencer": {
+      "address": "0x45c2b8C204568A03Dc7A2E32B71D67Fe97F908A9",
+      "runtimeBytes": 9484,
+      "runtimeHash": "0x9c9fd955ef329aff2d30d1fa3ba546782157e731c23299590058e4d72c1001b3"
+    }
+  },
+  "tokens": {
+    "wokb": {
+      "name": "Wrapped OKB",
+      "symbol": "WOKB",
+      "decimals": 18
+    },
+    "usdc": {
+      "name": "USD Coin",
+      "symbol": "USDC",
+      "decimals": 6
+    },
+    "weth": {
+      "name": "Wrapped Ether",
+      "symbol": "WETH",
+      "decimals": 18
+    }
+  },
+  "v2Dexes": [
+    {
+      "key": "uniswap-v2",
+      "routerContract": "uniswapRouter",
+      "factoryContract": "uniswapFactory",
+      "wrappedNativeGetter": "WETH",
+      "swapFeeBps": 30,
+      "amountOutSample": "181322178776029826",
+      "pair": "0x50974759D958dbaC777Fb9D32A68b6AEBCEE2Ee2",
+      "pairToken0": "0x74b7F16337b8972027F6196A17a631aC6dE26d22",
+      "pairToken1": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "sourceUrl": "https://www.oklink.com/x-layer/evm/address/0x182a927119d56008d921126764bf884221b10f59"
+    },
+    {
+      "key": "potatoswap-v2",
+      "routerContract": "potatoRouter",
+      "factoryContract": "potatoFactory",
+      "wrappedNativeGetter": "WETH",
+      "swapFeeBps": 25,
+      "amountOutSample": "181404864741986815",
+      "pair": "0x8BC3b18232DCEa4E10eCbCDE6d56F2C68Fe1F3C7",
+      "pairToken0": "0x74b7F16337b8972027F6196A17a631aC6dE26d22",
+      "pairToken1": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "sourceUrl": "https://www.oklink.com/x-layer/evm/address/0xefeec38b53895d8228e2d63ae6e467c0ad6cd629"
+    },
+    {
+      "key": "dyorswap-v2",
+      "routerContract": "dyorRouter",
+      "factoryContract": "dyorFactory",
+      "wrappedNativeGetter": "WETH",
+      "swapFeeBps": 30,
+      "amountOutSample": "181322178776029826",
+      "pair": "0xd9c9DAa466B649D3877FFFeced24a9AABea2c128",
+      "pairToken0": "0x04994c499E4e03e3f424F60206A08dBC93D7533C",
+      "pairToken1": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "sourceUrl": "https://www.oklink.com/x-layer/evm/address/0x7ccc1e278aca552a1280af2fd44920c645caad35"
+    },
+    {
+      "key": "xls-v2",
+      "routerContract": "xlsRouter",
+      "factoryContract": "xlsFactory",
+      "wrappedNativeGetter": "WOKB",
+      "swapFeeBps": 25,
+      "amountOutSample": "181404864741986815",
+      "pair": "0xf52bA57c429665B97FB5ca64F60695F7ebc591e2",
+      "pairToken0": "0x1E4a5963aBFD975d8c9021ce480b42188849D41d",
+      "pairToken1": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "sourceUrl": "https://www.oklink.com/x-layer/evm/address/0x8c3ceabebc63294704eca5e6db025c7495a3fac1"
+    },
+    {
+      "key": "okie-v2",
+      "routerContract": "okieRouter",
+      "factoryContract": "okieFactory",
+      "wrappedNativeGetter": "WETH",
+      "swapFeeBps": 25,
+      "amountOutSample": "181404864741986815",
+      "pair": "0x928f25b2ED70D9500bCD4920F4C34cCdd89cb476",
+      "pairToken0": "0x74b7F16337b8972027F6196A17a631aC6dE26d22",
+      "pairToken1": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "sourceUrl": "https://www.oklink.com/x-layer/evm/address/0x5b378bf43f63d6bd1623d28d984549240eb7422e"
+    }
+  ],
+  "routeFi": {
+    "defaultSlippageBps": 100,
+    "defaultDeadlineSeconds": 300,
+    "potatoVenueKey": "0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb",
+    "quickswapVenueKey": "0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99"
+  },
+  "oracle": {
+    "description": "OKB / USD",
+    "decimals": 8,
+    "maxStaleSeconds": 86400
+  },
+  "sequencer": {
+    "description": "L2 Sequencer Uptime Status Feed",
+    "decimals": 0,
+    "gracePeriodSeconds": 3600
+  }
+}

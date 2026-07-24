@@ -1,0 +1,668 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+
+import {
+  decodeFunctionResult,
+  encodeFunctionData,
+  getAddress,
+  keccak256,
+} from 'viem';
+
+const PRODUCTION_ORIGIN = 'https://app.muskswap.club';
+const SAMPLE_CALLER = '0x1111111111111111111111111111111111111111';
+const EVIDENCE_PATH = path.join(
+  process.cwd(),
+  'scripts',
+  'fixtures',
+  'xlayer-mainnet-evidence.json',
+);
+const EIP1967_SLOTS = [
+  '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc',
+  '0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103',
+  '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50',
+];
+const ZERO_STORAGE = `0x${'0'.repeat(64)}`;
+
+const quoteParamsComponents = [
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'feeMode', type: 'uint8' },
+];
+const legComponents = [
+  { name: 'protocolType', type: 'uint8' },
+  { name: 'venueKey', type: 'bytes32' },
+  { name: 'adapter', type: 'address' },
+  { name: 'tokenIn', type: 'address' },
+  { name: 'tokenOut', type: 'address' },
+  { name: 'pool', type: 'address' },
+  { name: 'fee', type: 'uint24' },
+  { name: 'adapterData', type: 'bytes' },
+  { name: 'poolHops', type: 'uint8' },
+];
+const routeComponents = [
+  { name: 'legs', type: 'tuple[]', components: legComponents },
+  { name: 'poolHopCount', type: 'uint8' },
+  { name: 'routeHash', type: 'bytes32' },
+];
+const quoteResultComponents = [
+  { name: 'ok', type: 'bool' },
+  { name: 'route', type: 'tuple', components: routeComponents },
+  { name: 'amountIn', type: 'uint256' },
+  { name: 'amountOut', type: 'uint256' },
+  { name: 'amountOutMin', type: 'uint256' },
+  { name: 'requiredAmountIn', type: 'uint256' },
+  { name: 'maxAmountIn', type: 'uint256' },
+  { name: 'feeAmount', type: 'uint256' },
+  { name: 'feeToken', type: 'address' },
+  { name: 'candidateCount', type: 'uint256' },
+  { name: 'failedCandidateCount', type: 'uint256' },
+  { name: 'reason', type: 'bytes32' },
+];
+
+const tokenAbi = [
+  {
+    type: 'function',
+    name: 'name',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'string' }],
+  },
+  {
+    type: 'function',
+    name: 'symbol',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'string' }],
+  },
+  {
+    type: 'function',
+    name: 'decimals',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'uint8' }],
+  },
+  {
+    type: 'function',
+    name: 'approve',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'spender', type: 'address' },
+      { name: 'amount', type: 'uint256' },
+    ],
+    outputs: [{ type: 'bool' }],
+  },
+];
+
+const wrappedNativeAbi = [
+  {
+    type: 'function',
+    name: 'deposit',
+    stateMutability: 'payable',
+    inputs: [],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'withdraw',
+    stateMutability: 'nonpayable',
+    inputs: [{ name: 'amount', type: 'uint256' }],
+    outputs: [],
+  },
+];
+
+const v2RouterAbi = [
+  {
+    type: 'function',
+    name: 'factory',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'WETH',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'WOKB',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'getAmountOut',
+    stateMutability: 'pure',
+    inputs: [
+      { name: 'amountIn', type: 'uint256' },
+      { name: 'reserveIn', type: 'uint256' },
+      { name: 'reserveOut', type: 'uint256' },
+    ],
+    outputs: [{ type: 'uint256' }],
+  },
+];
+
+const v2FactoryAbi = [
+  {
+    type: 'function',
+    name: 'getPair',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'tokenA', type: 'address' },
+      { name: 'tokenB', type: 'address' },
+    ],
+    outputs: [{ type: 'address' }],
+  },
+];
+
+const pairAbi = [
+  {
+    type: 'function',
+    name: 'token0',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'token1',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'getReserves',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [
+      { type: 'uint112' },
+      { type: 'uint112' },
+      { type: 'uint32' },
+    ],
+  },
+];
+
+const multicallAbi = [
+  {
+    type: 'function',
+    name: 'getChainId',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'uint256' }],
+  },
+];
+
+const aggregatorAbi = [
+  {
+    type: 'function',
+    name: 'description',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'string' }],
+  },
+  {
+    type: 'function',
+    name: 'decimals',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'uint8' }],
+  },
+  {
+    type: 'function',
+    name: 'latestRoundData',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [
+      { name: 'roundId', type: 'uint80' },
+      { name: 'answer', type: 'int256' },
+      { name: 'startedAt', type: 'uint256' },
+      { name: 'updatedAt', type: 'uint256' },
+      { name: 'answeredInRound', type: 'uint80' },
+    ],
+  },
+];
+
+const quoteEngineAbi = [
+  {
+    type: 'function',
+    name: 'hashRoute',
+    stateMutability: 'pure',
+    inputs: [{ name: 'route', type: 'tuple', components: routeComponents }],
+    outputs: [{ name: 'hash', type: 'bytes32' }],
+  },
+  {
+    type: 'function',
+    name: 'quoteBestExactInput',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'params', type: 'tuple', components: quoteParamsComponents },
+      { name: 'slippageBps', type: 'uint16' },
+    ],
+    outputs: [{ name: 'result', type: 'tuple', components: quoteResultComponents }],
+  },
+  {
+    type: 'function',
+    name: 'quoteBestExactOutput',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { name: 'params', type: 'tuple', components: quoteParamsComponents },
+      { name: 'slippageBps', type: 'uint16' },
+    ],
+    outputs: [{ name: 'result', type: 'tuple', components: quoteResultComponents }],
+  },
+];
+
+function assert(condition, message) {
+  if (!condition) throw new Error(message);
+}
+
+async function loadEvidence() {
+  const evidence = JSON.parse(await readFile(EVIDENCE_PATH, 'utf8'));
+  assert(evidence.schemaVersion === 1, 'Unsupported X Layer evidence schema');
+  assert(evidence.chainId === 196, 'X Layer evidence Chain ID drift');
+  return evidence;
+}
+
+function resolveEndpoints(evidence) {
+  const ankrUrl = process.env.XLAYER_ANKR_RPC_URL?.trim();
+  assert(
+    ankrUrl,
+    'XLAYER_ANKR_RPC_URL is required so the candidate gate covers Ankr and an official RPC',
+  );
+  return [
+    { id: 'ankr', url: ankrUrl },
+    { id: 'official', url: evidence.officialRpcUrl },
+  ];
+}
+
+async function rpc(endpoint, method, params = [], id = 1) {
+  const response = await fetch(endpoint.url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin: PRODUCTION_ORIGIN,
+    },
+    body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+  });
+  assert(response.ok, `${endpoint.id} ${method} returned HTTP ${response.status}`);
+  const payload = await response.json();
+  if (payload.error) {
+    throw new Error(
+      `${endpoint.id} ${method} failed with code ${String(payload.error.code ?? 'unknown')}`,
+    );
+  }
+  return payload.result;
+}
+
+async function readContract(
+  endpoint,
+  address,
+  abi,
+  functionName,
+  args = [],
+  block = 'latest',
+) {
+  const data = encodeFunctionData({ abi, functionName, args });
+  const result = await rpc(endpoint, 'eth_call', [{ to: address, data }, block]);
+  return decodeFunctionResult({ abi, functionName, data: result });
+}
+
+async function validateCorsAndBatch(endpoint, evidence) {
+  const optionsResponse = await fetch(endpoint.url, {
+    method: 'OPTIONS',
+    headers: {
+      origin: PRODUCTION_ORIGIN,
+      'access-control-request-method': 'POST',
+      'access-control-request-headers': 'content-type',
+    },
+  });
+  assert(optionsResponse.ok, `${endpoint.id} CORS preflight failed`);
+  const batchResponse = await fetch(endpoint.url, {
+    method: 'POST',
+    headers: {
+      'content-type': 'application/json',
+      origin: PRODUCTION_ORIGIN,
+    },
+    body: JSON.stringify([
+      { jsonrpc: '2.0', id: 11, method: 'eth_chainId', params: [] },
+      { jsonrpc: '2.0', id: 12, method: 'eth_blockNumber', params: [] },
+    ]),
+  });
+  assert(batchResponse.ok, `${endpoint.id} Batch returned HTTP ${batchResponse.status}`);
+  const batch = await batchResponse.json();
+  assert(Array.isArray(batch) && batch.length === 2, `${endpoint.id} JSON-RPC Batch failed`);
+  const chainId = batch.find((entry) => entry.id === 11)?.result;
+  assert(chainId === evidence.chainIdHex, `${endpoint.id} returned unexpected Chain ID`);
+  return optionsResponse.status;
+}
+
+async function validateRuntimeEvidence(endpoint, evidence) {
+  const block = await rpc(
+    endpoint,
+    'eth_getBlockByNumber',
+    [evidence.fixedBlock.hex, false],
+  );
+  assert(block?.hash === evidence.fixedBlock.hash, `${endpoint.id} fixed block hash drift`);
+  const runtimes = {};
+  for (const [key, contract] of Object.entries(evidence.contracts)) {
+    const address = getAddress(contract.address);
+    assert(address === contract.address, `${key} is not EIP-55 checksummed`);
+    const runtime = await rpc(
+      endpoint,
+      'eth_getCode',
+      [address, evidence.fixedBlock.hex],
+    );
+    assert(runtime !== '0x', `${endpoint.id} ${key} has empty runtime`);
+    const runtimeBytes = (runtime.length - 2) / 2;
+    const runtimeHash = keccak256(runtime);
+    assert(runtimeBytes === contract.runtimeBytes, `${endpoint.id} ${key} runtime size drift`);
+    assert(runtimeHash === contract.runtimeHash, `${endpoint.id} ${key} runtime hash drift`);
+    for (const slot of EIP1967_SLOTS) {
+      const value = await rpc(
+        endpoint,
+        'eth_getStorageAt',
+        [address, slot, evidence.fixedBlock.hex],
+      );
+      assert(
+        value === '0x0' || value === ZERO_STORAGE,
+        `${endpoint.id} ${key} has a non-zero EIP-1967 slot`,
+      );
+    }
+    runtimes[key] = { bytes: runtimeBytes, hash: runtimeHash };
+  }
+  return runtimes;
+}
+
+async function validateTokensAndWrappedNative(endpoint, evidence) {
+  const block = evidence.fixedBlock.hex;
+  for (const key of ['wokb', 'usdc', 'weth']) {
+    const address = evidence.contracts[key].address;
+    const expected = evidence.tokens[key];
+    const [name, symbol, decimals] = await Promise.all([
+      readContract(endpoint, address, tokenAbi, 'name', [], block),
+      readContract(endpoint, address, tokenAbi, 'symbol', [], block),
+      readContract(endpoint, address, tokenAbi, 'decimals', [], block),
+    ]);
+    assert(name === expected.name, `${endpoint.id} ${key} name drift`);
+    assert(symbol === expected.symbol, `${endpoint.id} ${key} symbol drift`);
+    assert(Number(decimals) === expected.decimals, `${endpoint.id} ${key} decimals drift`);
+    const approveData = encodeFunctionData({
+      abi: tokenAbi,
+      functionName: 'approve',
+      args: [evidence.contracts.swapExecutor.address, 0n],
+    });
+    const approveResult = await rpc(endpoint, 'eth_call', [{
+      from: SAMPLE_CALLER,
+      to: address,
+      data: approveData,
+    }, block]);
+    const approved = decodeFunctionResult({
+      abi: tokenAbi,
+      functionName: 'approve',
+      data: approveResult,
+    });
+    assert(approved === true, `${endpoint.id} ${key} approve(0) simulation failed`);
+  }
+
+  const depositData = encodeFunctionData({
+    abi: wrappedNativeAbi,
+    functionName: 'deposit',
+  });
+  await rpc(endpoint, 'eth_call', [{
+    from: SAMPLE_CALLER,
+    to: evidence.contracts.wokb.address,
+    data: depositData,
+    value: '0x0',
+  }, block]);
+  const withdrawData = encodeFunctionData({
+    abi: wrappedNativeAbi,
+    functionName: 'withdraw',
+    args: [0n],
+  });
+  await rpc(endpoint, 'eth_call', [{
+    from: SAMPLE_CALLER,
+    to: evidence.contracts.wokb.address,
+    data: withdrawData,
+  }, block]);
+}
+
+async function validateV2Dexes(endpoint, evidence) {
+  const block = evidence.fixedBlock.hex;
+  const wokb = evidence.contracts.wokb.address;
+  const results = [];
+  for (const dex of evidence.v2Dexes) {
+    const router = evidence.contracts[dex.routerContract].address;
+    const factory = evidence.contracts[dex.factoryContract].address;
+    const [routerFactory, wrappedNative, amountOut] = await Promise.all([
+      readContract(endpoint, router, v2RouterAbi, 'factory', [], block),
+      readContract(endpoint, router, v2RouterAbi, dex.wrappedNativeGetter, [], block),
+      readContract(
+        endpoint,
+        router,
+        v2RouterAbi,
+        'getAmountOut',
+        [100_000_000_000_000_000n, 1_000_000_000_000_000_000n, 2_000_000_000_000_000_000n],
+        block,
+      ),
+    ]);
+    assert(routerFactory === factory, `${endpoint.id} ${dex.key} factory drift`);
+    assert(wrappedNative === wokb, `${endpoint.id} ${dex.key} wrapped native drift`);
+    assert(amountOut.toString() === dex.amountOutSample, `${endpoint.id} ${dex.key} fee math drift`);
+
+    const pair = await readContract(
+      endpoint,
+      factory,
+      v2FactoryAbi,
+      'getPair',
+      [dex.pairToken0, dex.pairToken1],
+      block,
+    );
+    assert(pair === dex.pair, `${endpoint.id} ${dex.key} getPair drift`);
+    const pairRuntime = await rpc(endpoint, 'eth_getCode', [pair, block]);
+    assert(pairRuntime !== '0x', `${endpoint.id} ${dex.key} pair has empty runtime`);
+    const [token0, token1, reserves] = await Promise.all([
+      readContract(endpoint, pair, pairAbi, 'token0', [], block),
+      readContract(endpoint, pair, pairAbi, 'token1', [], block),
+      readContract(endpoint, pair, pairAbi, 'getReserves', [], block),
+    ]);
+    assert(token0 === dex.pairToken0, `${endpoint.id} ${dex.key} pair token0 drift`);
+    assert(token1 === dex.pairToken1, `${endpoint.id} ${dex.key} pair token1 drift`);
+    results.push({
+      key: dex.key,
+      pair,
+      swapFeeBps: dex.swapFeeBps,
+      reserves: [reserves[0].toString(), reserves[1].toString()],
+    });
+  }
+  return results;
+}
+
+async function validateRouteFi(endpoint, evidence) {
+  const block = evidence.fixedBlock.hex;
+  const quoteEngine = evidence.contracts.quoteEngine.address;
+  const quoteArgs = [
+    {
+      tokenIn: evidence.contracts.wokb.address,
+      tokenOut: evidence.contracts.usdc.address,
+      amountIn: 100_000_000_000_000_000n,
+      amountOut: 0n,
+      feeMode: 0,
+    },
+    evidence.routeFi.defaultSlippageBps,
+  ];
+  const exactInput = await readContract(
+    endpoint,
+    quoteEngine,
+    quoteEngineAbi,
+    'quoteBestExactInput',
+    quoteArgs,
+    block,
+  );
+  assert(exactInput.ok === true && exactInput.amountOut > 0n, `${endpoint.id} exact-input quote failed`);
+  const exactInputHash = await readContract(
+    endpoint,
+    quoteEngine,
+    quoteEngineAbi,
+    'hashRoute',
+    [exactInput.route],
+    block,
+  );
+  assert(exactInputHash === exactInput.route.routeHash, `${endpoint.id} exact-input route hash drift`);
+
+  const exactOutput = await readContract(
+    endpoint,
+    quoteEngine,
+    quoteEngineAbi,
+    'quoteBestExactOutput',
+    [
+      {
+        tokenIn: evidence.contracts.wokb.address,
+        tokenOut: evidence.contracts.usdc.address,
+        amountIn: 0n,
+        amountOut: 1_000_000n,
+        feeMode: 0,
+      },
+      evidence.routeFi.defaultSlippageBps,
+    ],
+    block,
+  );
+  assert(
+    exactOutput.ok === true && exactOutput.requiredAmountIn > 0n,
+    `${endpoint.id} exact-output quote failed`,
+  );
+  const exactOutputHash = await readContract(
+    endpoint,
+    quoteEngine,
+    quoteEngineAbi,
+    'hashRoute',
+    [exactOutput.route],
+    block,
+  );
+  assert(exactOutputHash === exactOutput.route.routeHash, `${endpoint.id} exact-output route hash drift`);
+
+  const observedVenueKeys = [
+    ...exactInput.route.legs,
+    ...exactOutput.route.legs,
+  ].map((leg) => String(leg.venueKey).toLowerCase());
+  const knownVenueKeys = new Set([
+    evidence.routeFi.potatoVenueKey,
+    evidence.routeFi.quickswapVenueKey,
+  ]);
+  assert(
+    observedVenueKeys.every((venueKey) => knownVenueKeys.has(venueKey)),
+    `${endpoint.id} returned an unreviewed RouteFi venue`,
+  );
+
+  return {
+    exactInputAmountOut: exactInput.amountOut.toString(),
+    exactOutputRequiredAmountIn: exactOutput.requiredAmountIn.toString(),
+    observedVenueKeys: [...new Set(observedVenueKeys)],
+  };
+}
+
+async function validateChainServices(endpoint, evidence) {
+  const block = evidence.fixedBlock.hex;
+  const chainId = await readContract(
+    endpoint,
+    evidence.contracts.multicall3.address,
+    multicallAbi,
+    'getChainId',
+    [],
+    block,
+  );
+  assert(chainId === BigInt(evidence.chainId), `${endpoint.id} Multicall3 Chain ID drift`);
+
+  const [oracleDescription, oracleDecimals, oracleRound] = await Promise.all([
+    readContract(endpoint, evidence.contracts.oracle.address, aggregatorAbi, 'description'),
+    readContract(endpoint, evidence.contracts.oracle.address, aggregatorAbi, 'decimals'),
+    readContract(endpoint, evidence.contracts.oracle.address, aggregatorAbi, 'latestRoundData'),
+  ]);
+  assert(oracleDescription === evidence.oracle.description, `${endpoint.id} Oracle description drift`);
+  assert(Number(oracleDecimals) === evidence.oracle.decimals, `${endpoint.id} Oracle decimals drift`);
+  assert(oracleRound[1] > 0n && oracleRound[3] > 0n, `${endpoint.id} Oracle latest round invalid`);
+
+  const [sequencerDescription, sequencerDecimals, sequencerRound] = await Promise.all([
+    readContract(endpoint, evidence.contracts.sequencer.address, aggregatorAbi, 'description'),
+    readContract(endpoint, evidence.contracts.sequencer.address, aggregatorAbi, 'decimals'),
+    readContract(endpoint, evidence.contracts.sequencer.address, aggregatorAbi, 'latestRoundData'),
+  ]);
+  assert(
+    sequencerDescription === evidence.sequencer.description,
+    `${endpoint.id} Sequencer description drift`,
+  );
+  assert(
+    Number(sequencerDecimals) === evidence.sequencer.decimals,
+    `${endpoint.id} Sequencer decimals drift`,
+  );
+  assert(sequencerRound[1] === 0n, `${endpoint.id} Sequencer reports unavailable`);
+
+  const latestBlock = await rpc(endpoint, 'eth_getBlockByNumber', ['latest', false]);
+  assert(latestBlock?.baseFeePerGas != null, `${endpoint.id} latest block lacks base fee`);
+  const gasPrice = BigInt(await rpc(endpoint, 'eth_gasPrice'));
+  assert(gasPrice >= BigInt(latestBlock.baseFeePerGas), `${endpoint.id} gas price is below base fee`);
+  return {
+    latestBlock: latestBlock.number,
+    baseFeePerGasWei: BigInt(latestBlock.baseFeePerGas).toString(),
+    gasPriceWei: gasPrice.toString(),
+    oracleUpdatedAt: oracleRound[3].toString(),
+    sequencerStartedAt: sequencerRound[2].toString(),
+  };
+}
+
+async function validateEndpoint(endpoint, evidence) {
+  const corsPreflightStatus = await validateCorsAndBatch(endpoint, evidence);
+  const [runtimes, v2Dexes, routeFi, chainServices] = await Promise.all([
+    validateRuntimeEvidence(endpoint, evidence),
+    validateV2Dexes(endpoint, evidence),
+    validateRouteFi(endpoint, evidence),
+    validateChainServices(endpoint, evidence),
+  ]);
+  await validateTokensAndWrappedNative(endpoint, evidence);
+  return {
+    endpointId: endpoint.id,
+    corsPreflightStatus,
+    runtimes,
+    v2Dexes,
+    routeFi,
+    chainServices,
+  };
+}
+
+const evidence = await loadEvidence();
+const endpointReports = [];
+for (const endpoint of resolveEndpoints(evidence)) {
+  endpointReports.push(await validateEndpoint(endpoint, evidence));
+}
+assert(
+  JSON.stringify(endpointReports[0].runtimes) === JSON.stringify(endpointReports[1].runtimes),
+  'Ankr and official runtime evidence diverged',
+);
+assert(
+  JSON.stringify(endpointReports[0].v2Dexes) === JSON.stringify(endpointReports[1].v2Dexes),
+  'Ankr and official V2 evidence diverged',
+);
+
+const report = {
+  schemaVersion: 1,
+  generatedAt: new Date().toISOString(),
+  chainId: evidence.chainId,
+  fixedBlock: evidence.fixedBlock,
+  readOnly: true,
+  endpointReports,
+};
+const reportDirectory = path.join(process.cwd(), '.tmp');
+await mkdir(reportDirectory, { recursive: true });
+await writeFile(
+  path.join(reportDirectory, 'xlayer-candidate-validation-latest.json'),
+  `${JSON.stringify(report, null, 2)}\n`,
+  'utf8',
+);
+console.log(
+  `X Layer candidate evidence passed on ${endpointReports.length} RPC providers; no transaction was signed or broadcast.`,
+);

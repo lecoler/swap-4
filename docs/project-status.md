@@ -160,6 +160,14 @@
   状态正常，浏览器控制台无 warning/error。全部真实钱包写入仍列入
   [`manual-verification/pgp-chain-mainnet.md`](manual-verification/pgp-chain-mainnet.md)，
   完成前不标记最终生产可用。
+- 2026-07-25 X Layer Phase 0 完成：Chain ID `196` 的固定区块证据、
+  20 个核心合约 runtime/codehash 与 EIP-1967 非代理槽、WOKB/USDC/WETH
+  metadata 和零金额授权/包装模拟、RouteFi Exact Input/Output/hashRoute、
+  五个 V2 Router/Factory/Pair ABI 与链上费率、Multicall3、OKB/USD
+  Oracle、Sequencer、Gas、CORS 和 Batch 已固化为 fixture 与只读脚本。
+  脚本在用户 Ankr endpoint 和 X Layer 官方 RPC 上结果一致；未签名或
+  广播交易。X Layer 仍未进入 descriptor、生产 RPC、Registration、
+  Registry 或网络入口，下一阶段为共享 V2 流动性类型扩展。
 - 2026-07-25 PGP Handler funded 阶段完成：充值交易
   `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
   已通过 PGP Explorer API 与三个 RPC 复核。发送方为已核验 owner
