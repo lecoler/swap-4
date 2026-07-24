@@ -11,6 +11,7 @@ import { resolveSubmittedGasLimit, toOptionalBigInt } from '../../domains/wallet
 import type { LiquidityTxPlan } from './types';
 import { shouldEstimateLiquidityContractGas } from './config/dex-config';
 import { resolveErc20ApprovalAmounts } from '../../domains/wallet/approval-policy';
+import { isGasPriceBelowNetworkRequirementError } from '../../../../shared/errors/onchain-error';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
 
@@ -21,48 +22,79 @@ export interface LiquidityErc20ApprovalRequest {
   amount: bigint;
 }
 
-interface SubmitLiquidityTxOptions {
+export interface SubmitLiquidityTxOptions {
   gasOverrides?: GasSpeedOverrides;
+  refreshGasPriceWei?: () => Promise<string | undefined>;
 }
 
 const GAS_LIMIT_BUFFER_NUMERATOR = 120n;
 const GAS_LIMIT_BUFFER_DENOMINATOR = 100n;
 
-export async function submitLiquidityTx(
+async function resolveLiquidityGasOverrides(
+  options: SubmitLiquidityTxOptions,
+): Promise<GasSpeedOverrides> {
+  if (!options.refreshGasPriceWei) return options.gasOverrides ?? {};
+  try {
+    const gasPrice = await options.refreshGasPriceWei();
+    return gasPrice ? { gasPrice } : {};
+  } catch {
+    // 默认档刷新失败时交由钱包在发送瞬间补全费用，不能继续使用过期快照。
+    return {};
+  }
+}
+
+async function submitLiquidityTxOnce(
   state: WalletState,
   tx: LiquidityTxPlan,
-  options: SubmitLiquidityTxOptions = {},
+  gasOverrides: GasSpeedOverrides,
 ): Promise<`0x${string}`> {
   const client = createSelectedWalletClient(state);
-  const resolvedTx = applyGasOverridesToTx(tx, options.gasOverrides ?? {});
+  const resolvedTx = applyGasOverridesToTx(tx, gasOverrides);
   const request: Record<string, unknown> = {
     account: state.account,
     to: resolvedTx.to,
     data: resolvedTx.data,
     value: resolvedTx.value,
   };
-  let gas = resolveSubmittedGasLimit(resolvedTx);
-  if (!gas && shouldEstimateLiquidityContractGas(state.chainId) && resolvedTx.data && resolvedTx.data !== '0x') {
-    const estimatedGas = await createSelectedWalletPublicClient(state).estimateGas({
-      account: state.account,
-      to: resolvedTx.to,
-      data: resolvedTx.data,
-      value: resolvedTx.value,
-    });
-    gas = (estimatedGas * GAS_LIMIT_BUFFER_NUMERATOR + GAS_LIMIT_BUFFER_DENOMINATOR - 1n)
-      / GAS_LIMIT_BUFFER_DENOMINATOR;
-  }
   const gasPrice = toOptionalBigInt(resolvedTx.gasPrice);
   const maxFeePerGas = toOptionalBigInt(resolvedTx.maxFeePerGas);
   const maxPriorityFeePerGas = toOptionalBigInt(resolvedTx.maxPriorityFeePerGas);
-  if (gas) request.gas = gas;
   if (maxFeePerGas || maxPriorityFeePerGas) {
     if (maxFeePerGas) request.maxFeePerGas = maxFeePerGas;
     if (maxPriorityFeePerGas) request.maxPriorityFeePerGas = maxPriorityFeePerGas;
   } else if (gasPrice) {
     request.gasPrice = gasPrice;
   }
+  let gas = resolveSubmittedGasLimit(resolvedTx);
+  if (!gas && shouldEstimateLiquidityContractGas(state.chainId) && resolvedTx.data && resolvedTx.data !== '0x') {
+    // 估算必须携带最终费用参数，先在钱包弹层前拦截已低于新区块 baseFee 的快照。
+    const estimatedGas = await createSelectedWalletPublicClient(state).estimateGas(
+      request as Parameters<ReturnType<typeof createSelectedWalletPublicClient>['estimateGas']>[0],
+    );
+    gas = (estimatedGas * GAS_LIMIT_BUFFER_NUMERATOR + GAS_LIMIT_BUFFER_DENOMINATOR - 1n)
+      / GAS_LIMIT_BUFFER_DENOMINATOR;
+  }
+  if (gas) request.gas = gas;
   return normalizeEvmTxHash(await client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]));
+}
+
+export async function submitLiquidityTx(
+  state: WalletState,
+  tx: LiquidityTxPlan,
+  options: SubmitLiquidityTxOptions = {},
+): Promise<`0x${string}`> {
+  const submit = async () => submitLiquidityTxOnce(
+    state,
+    tx,
+    await resolveLiquidityGasOverrides(options),
+  );
+  try {
+    return await submit();
+  } catch (error) {
+    if (!options.refreshGasPriceWei || !isGasPriceBelowNetworkRequirementError(error)) throw error;
+    // 明确的低 fee cap 表示首笔没有广播成功；刷新后只重试一次，避免重复交易风险。
+    return submit();
+  }
 }
 
 async function submitLiquidityTxAndWait(

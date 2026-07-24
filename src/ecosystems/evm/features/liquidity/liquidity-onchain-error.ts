@@ -1,5 +1,6 @@
 import {
   formatOnChainError,
+  isGasPriceBelowNetworkRequirementError,
   isUserRejectedError,
 } from '../../../../shared/errors/onchain-error';
 import { t } from '../../../../shared/i18n';
@@ -59,6 +60,9 @@ export function formatLiquidityOnChainError(
   fallback = t('Unknown error'),
 ): string {
   if (isUserRejectedError(error)) return t('User cancelled');
+  if (isGasPriceBelowNetworkRequirementError(error)) {
+    return t('The configured gas price is below the current network requirement.');
+  }
   const collectedText = collectErrorText(error);
   if (
     /transaction creation failed/i.test(collectedText)

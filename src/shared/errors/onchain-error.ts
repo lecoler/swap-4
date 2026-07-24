@@ -28,6 +28,13 @@ export function isUserRejectedError(error: unknown): boolean {
   );
 }
 
+export function isGasPriceBelowNetworkRequirementError(error: unknown): boolean {
+  const text = collectErrorText(error);
+  return /fee cap less than block base fee|max fee per gas less than block base fee|gas price (?:is )?too low/iu.test(
+    text,
+  );
+}
+
 function sanitizeOnChainErrorMessage(message: string): string {
   const firstLine = message.split(/\r?\n/, 1)[0]?.trim() ?? '';
   const sensitiveSectionIndex = firstLine.search(
@@ -42,6 +49,9 @@ function sanitizeOnChainErrorMessage(message: string): string {
 
 export function formatOnChainError(error: unknown, fallback = t('Unknown error')): string {
   if (isUserRejectedError(error)) return t('User cancelled');
+  if (isGasPriceBelowNetworkRequirementError(error)) {
+    return t('The configured gas price is below the current network requirement.');
+  }
   if (error instanceof Error && error.message.trim()) {
     return sanitizeOnChainErrorMessage(error.message) || fallback;
   }

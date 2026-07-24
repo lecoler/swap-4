@@ -15,7 +15,10 @@ import type {
   LiquidityTxPlan,
   LiquidityUserPositionResult,
 } from '../types';
-import type { LiquidityApprovalRequest } from '../liquidity-transactions';
+import type {
+  LiquidityApprovalRequest,
+  SubmitLiquidityTxOptions,
+} from '../liquidity-transactions';
 import {
   isNativeToken,
   parseTick,
@@ -47,9 +50,9 @@ interface UseLiquidityActionHandlersInput {
   canBuildClRangeAction: boolean;
   canBuildV3Action: boolean;
   chainId: number;
-  defaultGasPriceWei?: string;
   gasPriceWei?: string;
   gasPriceBlocked?: boolean;
+  refreshDefaultGasPrice: () => Promise<string | undefined>;
   dexType: LiquidityDexType | '';
   hasInsufficientLiquidityBalance: boolean;
   initialPriceInput: string;
@@ -99,8 +102,14 @@ function liquidityTxHistoryType(action: LiquiditySubmittingAction): TxHistoryTyp
 export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInput) {
   const [submittingLiquidityAction, setSubmittingLiquidityAction] = useState<LiquiditySubmittingAction>();
 
-  const currentGasOverrides = () =>
-    input.gasPriceWei ? { gasPrice: input.gasPriceWei } : {};
+  const currentGasSubmitOptions = (): SubmitLiquidityTxOptions => {
+    if (input.selectedGasSpeed === 'default') {
+      return { refreshGasPriceWei: input.refreshDefaultGasPrice };
+    }
+    return {
+      gasOverrides: input.gasPriceWei ? { gasPrice: input.gasPriceWei } : {},
+    };
+  };
 
   const rejectBlockedGasPrice = (): boolean => {
     if (!input.gasPriceBlocked) return false;
@@ -186,11 +195,11 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
     const wallet = input.wallet;
     if (input.pendingAddLiquidityApproval) {
       await runTrackedLiquiditySubmit('add', async ({ setStatus, labels }) => {
-        const gasOverrides = currentGasOverrides();
+        const submitOptions = currentGasSubmitOptions();
         const { submitLiquidityApprovalTxs, submitLiquidityTx } = await import('../liquidity-transactions');
         if (!input.pendingAddLiquidityApproval?.approvalsConfirmed) {
           setStatus(labels.approvingTokens);
-          await submitLiquidityApprovalTxs(wallet, input.pendingAddLiquidityApproval!.approvalTxs, { gasOverrides });
+          await submitLiquidityApprovalTxs(wallet, input.pendingAddLiquidityApproval!.approvalTxs, submitOptions);
           input.setPendingAddLiquidityApproval({
             ...input.pendingAddLiquidityApproval!,
             approvalsConfirmed: true,
@@ -198,7 +207,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
           return { status: '' };
         }
         setStatus(labels.submitting);
-        const txHash = await submitLiquidityTx(wallet, input.pendingAddLiquidityApproval.tx, { gasOverrides });
+        const txHash = await submitLiquidityTx(wallet, input.pendingAddLiquidityApproval.tx, submitOptions);
         input.setPendingAddLiquidityApproval(undefined);
         await refreshLiquidityView();
         return { hash: txHash };
@@ -206,7 +215,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
       return;
     }
     await runTrackedLiquiditySubmit('add', async ({ setError, labels }) => {
-      const gasOverrides = currentGasOverrides();
+      const submitOptions = currentGasSubmitOptions();
       const adapter = await loadLiquidityAdapter(dexType, input.chainId);
       const tickLower = input.canBuildClRangeAction && input.v3AddMode !== 'increase' ? parseTick(input.tickLowerInput) : undefined;
       const tickUpper = input.canBuildClRangeAction && input.v3AddMode !== 'increase' ? parseTick(input.tickUpperInput) : undefined;
@@ -257,7 +266,8 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
         const { submitAtomicBatchIfAvailable } = await import('../../../domains/wallet/tx-batch');
         const batchResult = await submitAtomicBatchIfAvailable(wallet, [...approvalTxs, tx], {
           allowBatch: input.batchGasSavingEnabled,
-          gasOverrides,
+          // 默认档交由钱包管理原子批次费用；固定档仍严格使用用户选择值。
+          gasOverrides: submitOptions.gasOverrides,
         });
         if (batchResult.submitted) {
           await refreshLiquidityView();
@@ -271,7 +281,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
         });
         return { status: '' };
       }
-      const txHash = await submitLiquidityTx(wallet, tx, { gasOverrides });
+      const txHash = await submitLiquidityTx(wallet, tx, submitOptions);
       await refreshLiquidityView();
       return { hash: txHash };
     });
@@ -296,7 +306,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
     }
     const wallet = input.wallet;
     await runTrackedLiquiditySubmit('remove', async ({ setStatus, setHash, labels }) => {
-      const gasOverrides = currentGasOverrides();
+      const submitOptions = currentGasSubmitOptions();
       const percentBps = toPercentBps(input.removePercent);
       const adapter = await loadLiquidityAdapter(dexType, input.chainId);
       const tx = await adapter.buildRemoveLiquidityTx({
@@ -317,8 +327,8 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
         : [];
       const shouldAutoBurnEmptyPosition = percentBps === 10_000 && Boolean(input.selectedPositionId) && input.canBuildV3Action;
       const result = shouldAutoBurnEmptyPosition
-        ? await submitLiquidityTxWithApprovalsAndWait(wallet, tx, approvals, { gasOverrides })
-        : await submitLiquidityTxWithApprovals(wallet, tx, approvals, { gasOverrides });
+        ? await submitLiquidityTxWithApprovalsAndWait(wallet, tx, approvals, submitOptions)
+        : await submitLiquidityTxWithApprovals(wallet, tx, approvals, submitOptions);
       let finalHash = result.txHash;
       setHash(finalHash);
       if (shouldAutoBurnEmptyPosition) {
@@ -334,7 +344,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
           });
           if (burnTx) {
             setStatus(labels.burningEmptyPosition);
-            const burnHash = await submitLiquidityTx(wallet, burnTx, { gasOverrides });
+            const burnHash = await submitLiquidityTx(wallet, burnTx, submitOptions);
             finalHash = burnHash;
             setHash(finalHash);
           }
@@ -361,7 +371,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
     }
     const wallet = input.wallet;
     await runTrackedLiquiditySubmit('collect', async () => {
-      const gasOverrides = currentGasOverrides();
+      const submitOptions = currentGasSubmitOptions();
       const adapter = await loadLiquidityAdapter(dexType, input.chainId);
       const tx = await adapter.buildCollectFeesTx?.({
         chainId: input.chainId,
@@ -374,7 +384,7 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
       });
       if (!tx) throw new Error(t('Liquidity management for this DEX is not connected yet.'));
       const { submitLiquidityTx } = await import('../liquidity-transactions');
-      const result = await submitLiquidityTx(wallet, tx, { gasOverrides });
+      const result = await submitLiquidityTx(wallet, tx, submitOptions);
       await refreshLiquidityView();
       return { hash: result };
     });

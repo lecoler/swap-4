@@ -72,4 +72,15 @@ describe('formatOnChainError', () => {
     expect(message).not.toContain('0xabcdef');
     expect(message).not.toContain('viem@');
   });
+
+  it('localizes a stale fee cap without exposing the wallet address or raw fee values', () => {
+    const message = formatLiquidityOnChainError(new Error(
+      'max fee per gas less than block base fee: address 0x1111111111111111111111111111111111111111, '
+      + 'maxFeePerGas: 20140000 baseFee: 20540000',
+    ));
+
+    expect(message).toBe('当前设置的 Gas 价格低于网络要求。');
+    expect(message).not.toContain('0x1111111111111111111111111111111111111111');
+    expect(message).not.toContain('20140000');
+  });
 });

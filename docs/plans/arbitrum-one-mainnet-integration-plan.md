@@ -396,6 +396,7 @@ src/ecosystems/evm/config/profiles/arbitrum/liquidity.ts
 - 固定档映射为 `standard=0.03`、`fast=0.1`、`instant=0.5 gwei`，保持 Chain ID 与 `feeConfigVersion` 缓存隔离。
 - 固定档低于链上当前最低可执行值时在广播前拦截，禁止静默抬价。
 - RouteFi approve/swap、普通发送、Native MAX、EIP-5792 batch、V2/V3 Liquidity 使用同一最终 `gasPrice` override。
+- 流动性授权与管理交易在每笔估算前即时刷新默认 `eth_gasPrice`，估算携带同一完整 Wei；新区块 baseFee 抢先时仅在确认交易未广播后刷新并重试一次。固定档不自动抬高，默认 EIP-5792 批次费用继续由钱包管理。
 - 使用 Arbitrum `ArbGasInfo`/`NodeInterface` 与真实 `eth_estimateGas` 只读校验 L1 calldata 费用已体现在估算和 Native MAX 预算中；仅在证明共享公式不足时新增 Arbitrum 专属费用适配，不预先复制一套交易模型。
 
 完成结果：默认 Gas 与 Handler 价格共用 `833ms` 刷新 tick，固定档及最新网络最低值门禁已配置；PublicNode 与 Arbitrum 官方 RPC 的 `eth_estimateGas` 和 NodeInterface `gasEstimateComponents` 返回一致总 gas，且可拆出 L1 component，因此继续使用共享估算/Native MAX 模型。

@@ -16,6 +16,10 @@ function baseWalletWithProvider(provider: Eip1193Provider): WalletState {
   return { ...walletWithProvider(provider), chainId: 8453 };
 }
 
+function arbitrumWalletWithProvider(provider: Eip1193Provider): WalletState {
+  return { ...walletWithProvider(provider), chainId: 42161 };
+}
+
 describe('liquidity transactions', () => {
   it('applies gas overrides to a liquidity transaction', async () => {
     const sent: unknown[] = [];
@@ -91,6 +95,50 @@ describe('liquidity transactions', () => {
     await expect(submitLiquidityTx(baseWalletWithProvider(provider), tx)).resolves.toBe(`0x${'d'.repeat(64)}`);
 
     expect(sent[0]).toMatchObject({ gas: '0x3a980' });
+  });
+
+  it('refreshes default gas and retries once when an Arbitrum base fee overtakes the snapshot', async () => {
+    const sent: unknown[] = [];
+    const estimated: unknown[] = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        if (method === 'eth_chainId') return '0xa4b1' as T;
+        if (method === 'eth_estimateGas') {
+          const request = Array.isArray(params) ? params[0] : params;
+          estimated.push(request);
+          if (refreshIndex === 1) {
+            throw new Error(
+              'max fee per gas less than block base fee: maxFeePerGas: 20140000 baseFee: 20540000',
+            );
+          }
+          return '0x30d40' as T;
+        }
+        if (method === 'eth_sendTransaction') {
+          sent.push(Array.isArray(params) ? params[0] : params);
+          return `0x${'e'.repeat(64)}` as T;
+        }
+        return null as T;
+      },
+    };
+    const refreshedGasPrices = ['20140000', '21000000'];
+    let refreshIndex = 0;
+    const tx: LiquidityTxPlan = {
+      to: '0x3333333333333333333333333333333333333333',
+      data: '0xabcd',
+      description: 'approve liquidity token',
+    };
+
+    await expect(submitLiquidityTx(arbitrumWalletWithProvider(provider), tx, {
+      refreshGasPriceWei: async () => refreshedGasPrices[refreshIndex++],
+    })).resolves.toBe(`0x${'e'.repeat(64)}`);
+
+    expect(refreshIndex).toBe(2);
+    expect(estimated[0]).toMatchObject({ gasPrice: '0x1334fe0' });
+    expect(estimated[estimated.length - 1]).toMatchObject({ gasPrice: '0x1406f40' });
+    expect(sent[0]).toMatchObject({
+      gasPrice: '0x1406f40',
+      gas: '0x3a980',
+    });
   });
 
   it('passes gas overrides through the approval wrapper when no approvals are needed', async () => {
