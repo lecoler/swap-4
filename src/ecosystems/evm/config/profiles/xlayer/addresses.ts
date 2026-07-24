@@ -12,6 +12,10 @@ export const X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS =
   '0x63b97Dd0166818ca02105D61700D006d6dA64279' as const;
 export const X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS =
   '0xADf8b491D43E0Fce4596927427c51d263D4B61cb' as const;
+// Verified on X Layer:
+// https://web3.okx.com/zh-hans/explorer/x-layer/evm/address/0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17
+export const X_LAYER_HANDLER_ADDRESS =
+  '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17' as const;
 export const X_LAYER_POTATOSWAP_VENUE_KEY =
   '0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb' as const;
 export const X_LAYER_QUICKSWAP_VENUE_KEY =

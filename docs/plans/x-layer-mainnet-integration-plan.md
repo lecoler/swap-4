@@ -2,15 +2,15 @@
 
 更新时间：2026-07-25
 
-状态：Phase 0、Phase 1、Phase 2 候选及 Phase 4 非 Handler 候选 Profile
-已完成。关键参数、多 RPC 只读核验、本地图片优化、固定区块
+状态：Phase 0、Phase 1、Phase 2 候选、Phase 3 链上验收及 Phase 4
+候选 Profile 已完成。关键参数、多 RPC 只读核验、本地图片优化、固定区块
 链上样本、五个 V2 的 Explorer 来源与 ABI/费率证据，已固化到
 `scripts/fixtures/xlayer-mainnet-evidence.json` 和
 `scripts/validate-xlayer-candidate.mjs`。验证脚本已在用户 Ankr endpoint
 与 X Layer 官方 RPC 上得到一致结果，全程未签名或广播交易。生产入口仍
-保持关闭；X Layer Handler 已由用户部署并通过双 RPC 只读验收，当前余额
-为 `0 OKB`，尚未充值，生产 Handler Profile 也未创建。只有五个 V2
-流动性生命周期、X Layer Handler、Manifest 前端
+保持关闭；X Layer Handler 已由用户部署、精确充值 `0.001 OKB` 并通过
+双 RPC 真实余额三阶段测税，候选 Handler Profile 已创建。只有五个 V2
+流动性生命周期、Manifest 前端
 容错、加载门禁及全部回归矩阵同时验收后，才允许在最终启用提交中原子
 注册 Chain ID `196` 为可选网络。QuickSwap Algebra V3 仅保留为 RouteFi
 Swap 路径，不纳入流动性管理。Manifest 内容生成与发布由后端负责，不
@@ -38,7 +38,7 @@ X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可�
 
 1. 不复制现有 EVM 页面、Swap hook、提交器、Handler 客户端或 V2 Adapter。
 2. QuickSwap Algebra V3 不提供流动性管理，不得为其新增或复用 Uniswap V3/Algebra 流动性 Adapter、固定费率档位或 position 生命周期。
-3. Handler 未由用户部署、充值并通过双 RPC 只读验收前，不注册生产网络，不写零地址或临时地址；当前部署验收已通过，但充值与真实余额验收尚未完成。
+3. Handler 未由用户部署、充值并通过双 RPC 只读验收前，不注册生产网络，不写零地址或临时地址；当前 Handler 全部门禁已通过，但生产入口仍等待其他阶段。
 4. X Layer Profile 必须动态加载；RPC、Token、RouteFi、Handler、DEX 地址不得进入 App/entry 首屏静态闭包。
 5. BSC、Base、Ethereum、Arbitrum One、Solana 的默认网络、配置、缓存、风险源、流动性能力和加载性能不得改变。
 6. 本计划不授权部署、充值、授权、签名或广播交易；所有真实主网写入必须由用户逐笔确认。
@@ -225,12 +225,13 @@ Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结
 11. venue key、协议类型、名称、图标与 explorer URL template 直接存入 X Layer `EvmRouteFiProfile`；不新增独立 `route-venues.ts` 或全局 venue metadata loader。
 12. 接入期间不创建隐藏链状态。最终入口开放时一次性加入 descriptor、链地址、RPC、Registration 和 Registry，避免出现“已注册但不可选”的第二套链生命周期。
 
-剩余门禁按以下顺序执行；第 1 项完成前不得进入 Phase 1，其余项是对应阶段的发布门禁：
+发布门禁进度：
 
-1. 把链上样本、固定 block、五个 V2 的正式来源与 ABI 证据写入可重复运行的脚本和 fixture。
+1. 链上样本、固定 block、五个 V2 的正式来源与 ABI 证据已写入可重复
+   运行的脚本和 fixture。
 2. 五个 V2 的真实余额写入流程尚未完成用户小额主网验收。
-3. X Layer Handler 候选已生成、测试并由用户部署；精确充值与真实余额
-   三阶段测税尚未完成。
+3. X Layer Handler 已生成、测试、部署并精确充值；双 RPC 真实余额
+   三阶段测税已完成。
 4. 全量自动化、Chrome、性能和既有链回归尚未执行。
 
 X Layer 链图、专属 USDC 和四个新增 V2 池图已优化并通过静态资源预算；WETH 使用共享图片，OKB/WOKB 继续复用 653B PNG，QuickSwap 保持 AVIF。Manifest 内容生成、注册和发布由后端负责；前端只负责按约定 schema 消费、失败隔离和字段级降级，Manifest 缺失不得让 X Layer 或其他 UI 整体不可用。
@@ -378,8 +379,8 @@ endpoint 级健康模型。脚本要求通过 `XLAYER_ANKR_RPC_URL` 注入用户
 双 RPC internal-anchor 与安全脚本均已落地。Ankr 与官方 RPC 验证通过，
 creation/runtime 为 `15,399 / 15,321` bytes；固定区块的 QuickSwap
 Algebra 直连 `adapterData` 已冻结，并通过协议类型 `6` 的严格反向路径
-三阶段测税。候选现已部署并通过链上只读验收，但尚未充值，生产入口保持
-关闭。
+三阶段测税。候选现已部署、充值并通过双 RPC 真实余额链上只读验收，
+生产入口保持关闭。
 
 创建：
 
@@ -416,7 +417,7 @@ ca/xlayer/
 
 ### Phase 3：用户部署、充值与链上验收
 
-状态：进行中。2026-07-25 已验证用户部署的 Handler：
+状态：已完成。2026-07-25 已验证用户部署并充值的 Handler：
 
 - 地址：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
 - [部署交易 `0xd5e850da…e1d3e40`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0xd5e850da1a909197a577f2fac528f73fcb5cfddb5f6f54077e87fa0e8e1d3e40)
@@ -426,10 +427,16 @@ ca/xlayer/
 - deployer 与 immutable owner 均为
   `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，EIP-1967
   implementation/admin/beacon 三槽均为零。
-- 用户 Ankr endpoint 与 X Layer 官方 RPC 结果一致；当前余额为 `0 OKB`。
+- 充值交易：
+  [`0xb646bdc…799b05f`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0xb646bdc216700921d1b49adab133090a96f84cb96b1cfba1da633e541799b05f)。
+- 用户 Ankr endpoint、X Layer 官方 RPC 与 OKX Explorer 结果一致：
+  发送方为已验证 owner，接收方为上述 Handler，value 精确为
+  `1,000,000,000,000,000 wei`（`0.001 OKB`），input 为 `0x`，
+  receipt 成功，当前余额精确为 `0.001 OKB`。
+- 两个 RPC 使用真实余额完成买入、反向卖出、转账三阶段 `eth_call`，
+  均返回 `statusBits=7`、`failedStage=0`，调用前后余额不变。
 
-下列第 1–4 步已完成。下一门禁是用户向上述 Handler 精确充值
-`0.001 OKB`（空 calldata）并提供完整交易 hash；随后执行第 6–8 步。
+下列第 1–8 步已全部完成；未签名或广播任何项目侧交易。
 
 1. 候选通过后通知用户用与既有 Handler 相同的钱包手动部署，构造参数为空。
 2. 用户提供 Handler 地址与完整部署交易 hash。
@@ -442,10 +449,10 @@ ca/xlayer/
 
 ### Phase 4：候选 Profile 与最终链级启用
 
-状态：候选部分已完成，最终启用未执行。Gas、Token、RouteFi、五个 V2
-Liquidity Profile 与 Potato/QuickSwap 链级 venue metadata 已建立；
-Handler Profile 按门禁保持缺失。测试明确断言 Chain ID `196` 尚未进入
-descriptor、`SUPPORTED_CHAINS`、生产 RPC 或 Registry。
+状态：候选部分已完成，最终启用未执行。Gas、Token、RouteFi、Handler、
+五个 V2 Liquidity Profile 与 Potato/QuickSwap 链级 venue metadata
+已建立；测试明确断言 Chain ID `196` 尚未进入 descriptor、
+`SUPPORTED_CHAINS`、生产 RPC 或 Registry。
 
 候选 Profile：
 
@@ -454,7 +461,7 @@ src/ecosystems/evm/config/profiles/xlayer/gas.ts
 src/ecosystems/evm/config/profiles/xlayer/tokens.ts
 src/ecosystems/evm/config/profiles/xlayer/routefi.ts
 src/ecosystems/evm/config/profiles/xlayer/liquidity.ts
-src/ecosystems/evm/config/profiles/xlayer/handler.ts  # 仅在已部署地址通过验收后创建
+src/ecosystems/evm/config/profiles/xlayer/handler.ts
 ```
 
 要求：
@@ -559,7 +566,8 @@ pnpm run test:handler:xlayer-withdraw
 - 既有链往返后的 quote、allowance、Gas、pool、position、pending action 和缓存隔离。
 - 旧移动设备样式、横向溢出和控制台。
 
-人工写入清单在 Handler 验收后单独创建 `docs/manual-verification/x-layer-mainnet.md`，由用户逐笔确认：
+人工写入清单已创建于
+`docs/manual-verification/x-layer-mainnet.md`，由用户逐笔确认：
 
 - 小额 OKB ↔ USDC。
 - ERC-20 approve 目标严格等于已冻结 spender。

@@ -1,11 +1,15 @@
-# X Layer Handler 候选
+# X Layer Handler
 
 本目录保存 X Layer 主网（Chain ID `196`）的 RouteFi internal-anchor
 Handler 候选、部署记录与只读验证工具。Handler 已由用户部署至
 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，部署交易为
 [`0xd5e850da…e1d3e40`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0xd5e850da1a909197a577f2fac528f73fcb5cfddb5f6f54077e87fa0e8e1d3e40)。
 双 RPC 已验证 receipt、creation/runtime、immutable owner 与非代理槽。
-当前余额仍为 `0 OKB`，尚未充值，也未加入前端生产网络入口。
+充值交易
+[`0xb646bdc…799b05f`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0xb646bdc216700921d1b49adab133090a96f84cb96b1cfba1da633e541799b05f)
+已验证为 owner 发出的空 calldata 精确 `0.001 OKB` 转账。双 RPC 真实余额
+三阶段测税均返回 `statusBits=7`、`failedStage=0`，调用前后余额不变。
+Handler Profile 已创建，但尚未加入前端生产网络入口。
 
 ## 行为边界
 
@@ -51,9 +55,9 @@ pnpm run test:handler:xlayer-withdraw
 ```
 
 验证脚本只使用 `eth_call`、状态覆盖和只读 RPC，不签名、不部署、不充值、
-不广播交易。当前部署地址、部署 hash、owner、creation/runtime、非代理槽
-和双 RPC 门禁已通过；只有用户精确充值 `0.001 OKB` 后，充值 hash、真实
-余额三阶段测税也全部通过，才可创建生产 Handler Profile。
+不广播交易。部署地址、部署/充值 hash、owner、creation/runtime、非代理
+槽、双 RPC 与真实余额三阶段测税门禁均已通过；生产入口仍须等待其余
+X Layer 自动化、性能与人工验收门禁。
 
 提款脚本属于真实链上写入，必须显式选择 `--native` 或 `--token`，并独立
 确认 Handler/token 地址。私钥和 RPC 只从被 Git 忽略的
