@@ -144,7 +144,7 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
   const outputAmount = isExactOut
     ? BigInt(decimalToUnits(input.context.receiveAmount, input.context.outputToken.decimals))
     : ((input.values[input.match.isSell ? 'fourmeme.trySell' : 'fourmeme.tryBuy'] as readonly unknown[] | undefined)?.[2] as bigint | undefined);
-  if (inputAmount === undefined || outputAmount === undefined) throw new Error(t('RouteFi did not return a preview quote.'));
+  if (inputAmount === undefined || outputAmount === undefined) throw new Error(t('Quote preview is unavailable. Please try again.'));
 
   const amountOutMinValue = isExactOut ? outputAmount : applySlippageValue(outputAmount, input.context.slippageBps);
   const maxInputAmount = isExactOut ? applyMaxSlippageValue(inputAmount, input.context.slippageBps) : inputAmount;

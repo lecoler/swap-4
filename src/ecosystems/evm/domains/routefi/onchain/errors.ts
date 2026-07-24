@@ -214,7 +214,7 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
   const contractMessage = formatRouteFiContractError(error);
   if (contractMessage) return contractMessage;
   if (isEmptyRouteFiQuoteReadRevert(error)) {
-    return t('No RouteFi route is available for this pair.');
+    return t('No available trading route for this pair.');
   }
 
   const code = getRouteFiOnchainErrorCode(error);
@@ -226,7 +226,7 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
     case 'QUOTE_FAILED':
       return t('Quote failed. Try again later.');
     case 'TOKEN_TO_TOKEN_NOT_ALLOWED':
-      return t('RouteFi requires at least one side to be a common token.');
+      return t('At least one side of the trading pair must be a common token.');
     case 'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL':
       return t('This route does not support exact-output swaps. Switch back to entering the pay amount.');
     case 'REQUOTE_BELOW_MIN_OUT':

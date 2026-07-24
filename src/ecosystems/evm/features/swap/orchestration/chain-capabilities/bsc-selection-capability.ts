@@ -118,7 +118,7 @@ export const BSC_SELECTION_CAPABILITY = {
     poolKinds = fillRouteFiFallbacks(poolKinds, input.tokens);
     return {
       poolKinds,
-      warning: t('Pool type detection failed. Falling back to RouteFi mode.'),
+      warning: t('Pool type detection failed. Using the standard quote mode.'),
     };
   },
 } satisfies EvmChainSelectionCapability;

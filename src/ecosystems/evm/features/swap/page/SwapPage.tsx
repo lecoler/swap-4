@@ -1087,7 +1087,7 @@ export function SwapPage(props: SwapPageProps) {
       setCurrentQuoteKey('');
       setExecutablePreviewKey('');
       setEstimatedQuoteActive(false);
-      setQuoteBlockingMessage(t('RouteFi requires at least one side to be a common token.'));
+      setQuoteBlockingMessage(t('At least one side of the trading pair must be a common token.'));
       pendingSwapRefreshRunKeyRef.current = '';
       return;
     }

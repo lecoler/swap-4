@@ -861,7 +861,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
 
-    const button = screen.getByRole('button', { name: '当前交易对暂无 RouteFi 可用交易路径。' });
+    const button = screen.getByRole('button', { name: '当前交易对暂无可用交易路径。' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(document.body.textContent).not.toContain('Multicall3 item reverted');
   });

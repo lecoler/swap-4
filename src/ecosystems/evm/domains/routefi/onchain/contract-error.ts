@@ -238,7 +238,7 @@ const CONTRACT_ERROR_SPECS = {
     action: 'refresh_quote',
   },
   TOKEN_TO_TOKEN_NOT_ALLOWED: {
-    messageKey: 'RouteFi requires at least one side to be a common token.',
+    messageKey: 'At least one side of the trading pair must be a common token.',
     action: 'change_pair',
   },
   TOKEN_BLOCKED: {

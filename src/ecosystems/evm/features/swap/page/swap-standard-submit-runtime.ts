@@ -158,7 +158,7 @@ export async function runQuotedStandardSubmit(
       account: activeWallet.account,
     });
   }
-  if (!nextFinal) throw new Error(t('RouteFi did not return a preview quote.'));
+  if (!nextFinal) throw new Error(t('Quote preview is unavailable. Please try again.'));
   const resolvedFinalQuote = nextFinal;
   const submissionSnapshot: SubmittedTradeSnapshot = {
     preview: refreshed.preview,

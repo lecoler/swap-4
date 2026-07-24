@@ -73,7 +73,7 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
                     {record.chainLabel}
                   </span>
                   <span class="trade-history-route-meta">
-                    {record.routeContent ?? record.routeLabel ?? record.title ?? t('RouteFi')}
+                    {record.routeContent ?? record.routeLabel ?? record.title ?? t('Swap')}
                   </span>
                 </div>
                 {record.recipient ? (

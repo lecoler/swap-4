@@ -225,7 +225,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       { requestKey: quoteKey },
     );
     const nextPreview = quoteResult.preview;
-    if (!nextPreview) throw new Error(t('RouteFi did not return a preview quote.'));
+    if (!nextPreview) throw new Error(t('Quote preview is unavailable. Please try again.'));
     if (expectedContext && !sameSwapAsyncContext(expectedContext, input.latestSwapAsyncContextRef.current)) {
       throw new Error('ROUTEFI_SUBMIT_CONTEXT_CHANGED');
     }
@@ -395,7 +395,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
     const refreshed = input.isPreviewFresh
       ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: input.preview as PreviewQuote, quoteResult: input.quoteResult }
       : await refreshExecutablePreview(activeWallet.account);
-    if (!refreshed.quoteResult) throw new Error(t('RouteFi did not return a preview quote.'));
+    if (!refreshed.quoteResult) throw new Error(t('Quote preview is unavailable. Please try again.'));
     if (refreshed.quoteResult.sourceId === 'routefi') {
       await submitRouteFi(refreshed as {
         request: ReturnType<typeof buildCurrentPreviewRequest>;

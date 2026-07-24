@@ -72,7 +72,7 @@ describe('friendlyError', () => {
   it('maps RouteFi Onchain CA quote errors to localized messages', () => {
     expect(friendlyError(new Error('NO_ROUTE'))).toBe('暂无可用流动性。');
     expect(friendlyError(new Error('QUOTE_FAILED'))).toBe('当前路线报价失败，请重新报价。');
-    expect(friendlyError(new Error('TOKEN_TO_TOKEN_NOT_ALLOWED'))).toBe('RouteFi 交易对至少需要一侧为常用代币。');
+    expect(friendlyError(new Error('TOKEN_TO_TOKEN_NOT_ALLOWED'))).toBe('交易对至少需要一侧为常用代币。');
     expect(friendlyError(new Error('UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'))).toBe('当前路线暂不支持按接收数量兑换，请切回按输入金额兑换。');
     expect(friendlyError(new Error('REQUOTE_BELOW_MIN_OUT'))).toBe('价格已变化，请重新报价。');
   });
@@ -81,12 +81,12 @@ describe('friendlyError', () => {
     'routefi.quote',
     'routefi.routeDiscovery',
     'routefi.seedQuote',
-  ])('maps an empty %s read revert to the unsupported RouteFi route message', (itemId) => {
+  ])('maps an empty %s read revert to a user-facing unavailable-route message', (itemId) => {
     expect(friendlyError(new AggregateReadItemError({
       itemId,
       target: '0x1111111111111111111111111111111111111111',
       returnData: '0x',
-    }))).toBe('当前交易对暂无 RouteFi 可用交易路径。');
+    }))).toBe('当前交易对暂无可用交易路径。');
   });
 
   it.each([

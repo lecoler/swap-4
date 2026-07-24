@@ -59,7 +59,6 @@ export const zhTWApp: LocaleMessages = {
   "Clear history": "清空紀錄",
   "No history yet": "目前沒有歷史紀錄",
   "Copy transaction hash": "複製交易哈希",
-  "RouteFi": "RouteFi",
   "On-chain transaction": "鏈上交易",
   "Submitted": "已提交",
   "Success": "成功",
