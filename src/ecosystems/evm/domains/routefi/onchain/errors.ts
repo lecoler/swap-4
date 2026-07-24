@@ -52,8 +52,29 @@ const ERROR_CODES: RouteFiOnchainErrorCode[] = [
   'ROUTEFI_FINAL_QUOTE_INVALID',
 ];
 
+const ROUTEFI_QUOTE_READ_ITEM_IDS = new Set([
+  'routefi.quote',
+  'routefi.routeDiscovery',
+  'routefi.seedQuote',
+]);
+
 function isRouteFiOnchainErrorCode(value: string): value is RouteFiOnchainErrorCode {
   return ERROR_CODES.includes(value as RouteFiOnchainErrorCode);
+}
+
+function isEmptyRouteFiQuoteReadRevert(error: unknown, depth = 0): boolean {
+  if (!error || typeof error !== 'object' || depth > 6) return false;
+  const value = error as Record<string, unknown>;
+  if (
+    value.name === 'AggregateReadItemError'
+    && typeof value.itemId === 'string'
+    && ROUTEFI_QUOTE_READ_ITEM_IDS.has(value.itemId)
+    && value.returnData === '0x'
+  ) {
+    return true;
+  }
+  return isEmptyRouteFiQuoteReadRevert(value.cause, depth + 1)
+    || isEmptyRouteFiQuoteReadRevert(value.error, depth + 1);
 }
 
 export function decodeQuoteReason(reason?: string): string | undefined {
@@ -192,6 +213,9 @@ function formatEstimateGasFailure(error: unknown): string {
 export function formatRouteFiOnchainError(error: unknown): string | undefined {
   const contractMessage = formatRouteFiContractError(error);
   if (contractMessage) return contractMessage;
+  if (isEmptyRouteFiQuoteReadRevert(error)) {
+    return t('No RouteFi route is available for this pair.');
+  }
 
   const code = getRouteFiOnchainErrorCode(error);
   if (!code) return undefined;

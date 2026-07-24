@@ -20,7 +20,10 @@ import { storeSlippageBps } from '../../src/shared/settings/slippage';
 import { loadAtomicBatchSupport } from '../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import { requestQuoteFromRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-polling';
-import { executeAggregateReadPlan } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
+import {
+  AggregateReadItemError,
+  executeAggregateReadPlan,
+} from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
 import { SEED_QUOTE_MIN_DELAY_MS } from '../../src/ecosystems/evm/features/swap/page/swap-page-constants';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import { buildNativeWrapFinalQuote } from '../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-final-quote';
@@ -843,6 +846,24 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
     expect(buildRouteFiOnchainFinalQuote).not.toHaveBeenCalled();
     expect(submitSwapTx).not.toHaveBeenCalled();
+  });
+
+  it('replaces an empty RouteFi quote revert with a localized unavailable-route message', async () => {
+    vi.mocked(requestQuoteFromRegistry).mockRejectedValue(new AggregateReadItemError({
+      itemId: 'routefi.quote',
+      target: '0x1111111111111111111111111111111111111111',
+      returnData: '0x',
+    }));
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+
+    const button = screen.getByRole('button', { name: '当前交易对暂无 RouteFi 可用交易路径。' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(document.body.textContent).not.toContain('Multicall3 item reverted');
   });
 
   it('prints TOKEN_TO_TOKEN_NOT_ALLOWED contract quote failures through the error logger', async () => {

@@ -244,6 +244,7 @@ export const zhTWEvm: LocaleMessages = {
   "Too many requests. Try again later.": "請求過快，請稍後再試。",
   "The RPC node is temporarily unavailable. Switching nodes and retrying.": "RPC 節點暫時不可用，正在切換節點並重試。",
   "No usable liquidity is available.": "暫無可用流動性。",
+  "No RouteFi route is available for this pair.": "目前交易對暫無 RouteFi 可用交易路徑。",
   "Quote failed. Try again later.": "報價失敗，請稍後重試。",
   "RouteFi requires at least one side to be a common token.": "RouteFi 交易對至少需要一側為常用代幣。",
   "This route does not support exact-output swaps. Switch back to entering the pay amount.": "目前路線暫不支援按接收數量兌換，請切回按輸入金額兌換。",

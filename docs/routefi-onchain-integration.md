@@ -132,7 +132,7 @@ BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚�
 
 - 有效金额后固定展示价格、滑点、税率、方向限额和兑换路径；请求中原位 loading，请求结束无值显示 `--`。
 - 独立“DEX 类型”行已移除；主界面只显示路径箭头图标，完整协议名保留在 `title` / `aria-label`。
-- `NO_ROUTE` 显示暂无可用流动性；`QUOTE_FAILED` 允许重试；不得展示假报价。
+- `NO_ROUTE` 显示暂无可用流动性；QuoteEngine 因当前交易对仅存在未支持的 venue 而在所有 RPC 上稳定空回滚时，前端显示“当前交易对暂无 RouteFi 可用交易路径”，不得暴露 `Multicall3 item reverted` 等内部读取实现；`QUOTE_FAILED` 允许重试；不得展示假报价。
 - `TOKEN_TO_TOKEN_NOT_ALLOWED` 应由选币规则提前修复，异常状态受控阻止询价，不在 render 抛错。
 - `INSUFFICIENT_OUTPUT` / `REQUOTE_BELOW_MIN_OUT` 提示滑点不足或价格变化并重新报价。
 - Infinity/V4 不支持 Exact Output 时提示用户切换方向模式。
