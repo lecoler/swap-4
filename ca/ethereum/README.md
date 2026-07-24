@@ -2,7 +2,7 @@
 
 本目录是 Ethereum Mainnet（Chain ID `1`）的 RouteFi Handler。当前源码候选由 Base Handler 按链级常量最小改造，采用 internal-anchor 展示价格、严格反向 V2/V3 Route 测税、owner 提款与调用方 RouteFi 合约运行时代码检查。
 
-当前状态：生产 v1 Handler 已部署至 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`，部署交易为 `0x4a630875d0f82edcdb7fc318c8021ca87c3f22a1b2b0c9e9b26caa4489b93c85`。receipt、creation/runtime 指纹、immutable owner、EIP-1967 代理槽、RouteFi 固定路线与 state override 三阶段测税均已通过。用户充值交易 `0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07` 已转入精确 `0.0001 ETH`，funded 门禁确认真实余额测税前后不变，Ethereum 已进入生产可选 Registry。当前 `Handler.sol` 是待用户重新部署的 internal-anchor 候选；前端生产地址和旧 route-aware ABI 在新合约部署并验收前保持 v1。
+当前状态：internal-anchor Handler 已部署至 `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`，部署交易为 `0xb9703769732dc52e36415d812489c029c5c8cdacbfafc3e8c1c3614bf5740c2f`。receipt、creation/runtime 指纹、immutable owner、EIP-1967 代理槽、内部 WETH 锚定价格与 state override 三阶段测税均已通过。充值交易 `0x444e76ee5501a660a84883b60e43f666ada3d05ff2dc639aa77341f14522e797` 已转入精确 `0.0001 ETH`，funded 门禁确认真实余额测税前后不变，前端生产 Profile 已原子切换到新地址、internal-anchor ABI 与 v2 schema。
 
 ## 链级差异
 
@@ -24,7 +24,7 @@
 - optimizer：enabled，runs `200`。
 - `viaIR=true`。
 - `metadata.appendCBOR=false`。
-- 源码 SHA-256：`88404af9fed152801852af4c5efecfdfe11ce670e9a2bbc74e5caa0fe1c611ca`。
+- 源码 SHA-256：`5652963a4b32e0034c222a5d6ccdc4cafb0f9da5bc0a8bda2f111bdc09945a1f`。
 - creation bytecode：`14,972 bytes`，Keccak-256 `0x8ebd1fb6ec34e2567cbd76bd2e90eb1e62e3455eed0d4641b0bc95424881fe60`。
 - 注入预期 owner 后的 runtime：`14,894 bytes`，Keccak-256 `0xa2d25a399b547199c42423e7e23b90145c1cfed09c439bd43dd0d0864da01a61`。
 
@@ -47,18 +47,16 @@ pnpm run test:handler:ethereum-withdraw
 pnpm run validate:handler:ethereum
 ```
 
-验证仅执行编译、`eth_call`、链上只读和 `stateOverride`，不会部署、签名、充值或广播交易。普通 security 门禁允许余额处于充值前的 `0` 或精确 `0.0001 ETH`；`validate:handler:ethereum:funded` 专门要求已充值精确样本。生产 v1 报告继续写入 `.tmp/ethereum-handler-route-aware-latest.json`，候选报告写入 `.tmp/ethereum-handler-internal-anchor-candidate-latest.json`，均不提交编译 artifact。
+验证仅执行编译、`eth_call`、链上只读和 `stateOverride`，不会部署、签名、充值或广播交易。普通 security 门禁允许余额处于充值前的 `0` 或精确 `0.0001 ETH`；`validate:handler:ethereum:funded` 专门要求已充值精确样本。internal-anchor 报告写入 `.tmp/ethereum-handler-internal-anchor-latest.json`，不提交编译 artifact。
 
-生产 v1 最近一次部署前验收还确认了 RouteFi Exact Input、Exact Output、`hashRoute` 与 SwapExecutor 两个固定 Route 提交 selector；USDC、USDT、DAI 的既有 route-aware 质量样本保持历史证据。
-
-当前 internal-anchor 候选已通过 Ethereum PublicNode state override 只读门禁：ETH/WETH 使用 `ORACLE`，USDC/USDT/DAI 使用 `POOL_SPOT`，模拟 V4 路线使用 `QUOTE_ESTIMATE`；调用方 QuoteEngine、无 runtime token、Oracle stale、L1 Sequencer 显式旁路和批次上限门禁均通过。该结果只证明候选 runtime，现有 v1 部署尚不具备新 ABI。
+当前 internal-anchor 源码已通过 Ethereum PublicNode state override 只读门禁：ETH/WETH 使用 `ORACLE`，USDC/USDT/DAI 使用 `POOL_SPOT`，模拟 V4 路线使用 `QUOTE_ESTIMATE`；调用方 QuoteEngine、无 runtime token、Oracle stale、L1 Sequencer 显式旁路和批次上限门禁均通过。部署地址的 creation/runtime 与该源码完全一致。
 
 ## 已完成的用户部署
 
-1. Ethereum Mainnet Handler：`0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`。
-2. 部署交易：`0x4a630875d0f82edcdb7fc318c8021ca87c3f22a1b2b0c9e9b26caa4489b93c85`。
+1. Ethereum Mainnet Handler：`0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`。
+2. 部署交易：`0xb9703769732dc52e36415d812489c029c5c8cdacbfafc3e8c1c3614bf5740c2f`。
 3. 部署账户及 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
-4. 用户充值交易：`0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07`，金额精确为 `0.0001 ETH`。
+4. 用户充值交易：`0x444e76ee5501a660a84883b60e43f666ada3d05ff2dc639aa77341f14522e797`，金额精确为 `0.0001 ETH`。
 5. `pnpm run validate:handler:ethereum:funded` 已通过；验证脚本没有签名或广播交易。
 
 ## 部署后提款

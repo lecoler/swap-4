@@ -17,6 +17,20 @@ const DEPLOYMENT = {
   deploymentTxHash: `0x${'22'.repeat(32)}`,
 };
 
+test('preserves the optional funding transaction hash', () => {
+  const fundingTxHash = `0x${'33'.repeat(32)}`;
+  assert.deepEqual(
+    parseEthereumHandlerDeployment({
+      ...DEPLOYMENT,
+      fundingTxHash,
+    }),
+    {
+      ...DEPLOYMENT,
+      fundingTxHash,
+    },
+  );
+});
+
 test('keeps an undeployed Handler explicit as null', () => {
   assert.deepEqual(
     parseEthereumHandlerDeployment({
@@ -29,6 +43,7 @@ test('keeps an undeployed Handler explicit as null', () => {
       chainId: 1,
       handlerAddress: null,
       deploymentTxHash: null,
+      fundingTxHash: null,
     },
   );
 });

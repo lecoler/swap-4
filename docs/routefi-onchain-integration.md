@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-本文描述当前 BSC、Base 与 Ethereum 普通 Swap 的有效实现，以及 Base/Ethereum 待部署 Handler 候选边界。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
+本文描述当前 BSC、Base 与 Ethereum 普通 Swap 的有效实现，以及 Base/Ethereum internal-anchor Handler 的生产边界。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
 ## 当前边界
 
@@ -11,7 +11,7 @@
 | 询价 | 前端直连 `QuoteEngine`；`quoteBestExactInput/Output` 发现 Route，`quoteRouteExactInput/Output` 按固定 Route 更新数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor`，Handler 不参与用户交易提交 |
 | 授权 | ERC-20 向 `SwapExecutor` 授权；raw allowance 按 chain/account/token/spender 缓存 |
-| 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base/Ethereum 生产 v1 提供 route-aware V2/V3 价格与 routed tax，不参与用户交易；internal-anchor 新候选等待用户部署 |
+| 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base/Ethereum 生产 v2 提供 internal-anchor 展示价格与 routed tax，不参与用户交易 |
 | 可用网络 | RouteFi 配置并启用 BSC Mainnet、Base Mainnet 与 Ethereum Mainnet |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
 | 后端 | 不依赖自建报价、签名或 token list 后端 |
@@ -25,8 +25,8 @@
 | 网络 | Chain ID | QuoteEngine | SwapExecutor / ApprovalSpender | Handler |
 | --- | ---: | --- | --- | --- |
 | BSC Mainnet | `56` | `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
-| Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
-| Ethereum Mainnet | `1` | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` |
+| Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` |
+| Ethereum Mainnet | `1` | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
 
 三条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps，deadline 为 `300` 秒。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
 
@@ -60,7 +60,7 @@ RouteFi quote 与 Handler price 是普通合批的例外：两者使用独立 di
 
 ### Base/Ethereum internal-anchor 候选
 
-待部署候选把现价覆盖与用户当前交易 Route 解耦：
+Base/Ethereum 生产 internal-anchor Handler 把现价覆盖与用户当前交易 Route 解耦：
 
 1. 前端调用 `getTokenPrices(address quoteEngine, address[] tokens)`，QuoteEngine 地址来自当前链 RouteFi Profile；Handler runtime 不保存 QuoteEngine、SwapExecutor 或其他 RouteFi 地址。
 2. Solidity 方法因 QuoteEngine 不能在 STATICCALL 上下文工作而声明为 nonpayable，但前端只能通过 direct `eth_call` 调用，不能发送交易。
@@ -70,7 +70,7 @@ RouteFi quote 与 Handler price 是普通合批的例外：两者使用独立 di
 6. Quote/spot 偏差只作为 `POOL_SPOT` 的诊断数据，不再因为超过固定阈值而把正价格改为不可用。
 7. QuoteEngine/SwapExecutor 仍由调用方传入测税方法的 `RouteFiContracts`；价格与测税都不在 Handler 内维护 RouteFi 地址。
 
-生产 Profile 在新地址部署和验收前继续使用旧 route-aware ABI。切换时必须同步更新 Handler 地址、价格 ABI、schema/cache key 和调用参数，禁止用新 ABI 调旧地址或用旧 ABI 调新地址。
+Base/Ethereum 生产 Profile 已切换到 internal-anchor ABI。前端调用 `getTokenPrices(quoteEngine, tokens)` 时只传当前链 QuoteEngine，不传 SwapExecutor、用户交易 Route、方向或金额；涉及测税的 `simulateTokenTaxesWithRoutes` 仍由调用方传入完整 `RouteFiContracts`。后续部署切换必须同步更新 Handler 地址、价格 ABI、schema/cache key 和调用参数，禁止新旧 ABI 与地址交叉使用。
 
 ## Exact Input / Exact Output
 
@@ -125,7 +125,7 @@ RouteFi direct quote 按当前健康顺序逐节点尝试：
 - 点击交易后的可恢复 RPC 失败必须清除旧 executable、保持 current quote key 并主动触发同上下文刷新；成功刷新同时清空旧错误，不能要求用户修改金额；
 - 非空 direct quote 的真实耗时按 endpoint 保留最近 5 次成功样本，中位数驱动 Footer；不持久化、不影响通用排名、不新增探测。
 
-BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点与约 10 美元 direct RouteFi quote；Base/Ethereum 生产 v1 route-aware Handler 的逐项非 OK 状态继续沿用既有候补。internal-anchor 候选部署后由 Handler 自身完成 WETH 锚定寻路与 quote-estimate 回退。所有路径都只恢复 USD 展示，不改变交易 Route，也不覆盖 Footer quote 延迟。
+BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚点与约 10 美元 direct RouteFi quote；Base/Ethereum internal-anchor Handler 由合约自身完成 WETH 锚定寻路，V2/V3 池读取成功时返回 `POOL_SPOT`，其他 RouteFi 协议或池读取失败但 Quote 成功时返回 `QUOTE_ESTIMATE`。所有路径都只恢复 USD 展示，不改变用户交易 Route，也不覆盖 Footer quote 延迟。
 
 ## 展示与错误
 
@@ -148,7 +148,7 @@ BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚�
 | Base Handler 价格与安全 | `pnpm run validate:handler:base` |
 | 自动化回归 | `pnpm run check` |
 | 真实钱包交易 | 用户已于 2026-07-22 确认完成 BSC 主网小额真实交易闭环人工验收；仓库不保存账户和交易临时快照 |
-| Base Handler 门禁 | 2026-07-23 已完成部署指纹、真实预充值余额、route-aware 价格、routed tax、Oracle/Sequencer 与跨 RPC 只读验收；未由验证脚本发送交易 |
+| Base Handler 门禁 | 2026-07-24 已完成 internal-anchor 新部署指纹、真实 `0.0001 ETH` 预充值余额、内部寻路价格、routed tax、Oracle/Sequencer 与跨 RPC 只读验收；未由验证脚本发送交易 |
 | Base 真实钱包交易 | 尚未执行；必须按 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) 再次确认完整目标地址和小额金额 |
 
 验证脚本输出、单个 token 可交易性、价格、税率和池状态都具有时效性，不写回长期文档。

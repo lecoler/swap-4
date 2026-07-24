@@ -11,8 +11,8 @@
 - [x] EIP-1967 implementation、admin、beacon 槽均为零。
 - [x] Chainlink ETH/USD runtime、decimals、round metadata、3600 秒陈旧门禁通过。
 - [x] L1 分支不读取 Sequencer Uptime Feed。
-- [x] RouteFi Exact Input、Exact Output、`hashRoute`、固定 Route 价格和 state override 测税只读向量通过。
-- [x] 用户通过交易 `0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07` 充值固定 `0.0001 ETH`；funded 门禁确认余额精确匹配且三阶段测税前后不变。
+- [x] internal-anchor Handler `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` 的调用方 QuoteEngine、WETH 独立寻路、V2/V3 `POOL_SPOT`、其他协议 `QUOTE_ESTIMATE` 与 state override 测税只读向量通过。
+- [x] 用户通过交易 `0x444e76ee5501a660a84883b60e43f666ada3d05ff2dc639aa77341f14522e797` 充值固定 `0.0001 ETH`；funded 门禁确认余额精确匹配且三阶段测税前后不变。
 
 ## 前端启用后只读验收
 

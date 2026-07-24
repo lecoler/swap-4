@@ -4,7 +4,7 @@ import type { GasSpeedPreset } from '../domains/wallet/gas-speed';
 import type { LiquidityDexConfig } from '../features/liquidity/types';
 
 export type InternalPoolKind = 'fourmeme' | 'flap' | 'openfour';
-export type EvmHandlerMode = 'none' | 'legacy' | 'route-aware';
+export type EvmHandlerMode = 'none' | 'legacy' | 'internal-anchor';
 export type EvmMarketFallbackPolicy = 'strict-pair' | 'highest-volume';
 
 export interface EvmChainCapabilities {

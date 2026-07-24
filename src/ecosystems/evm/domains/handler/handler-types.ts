@@ -17,7 +17,7 @@ export interface HandlerPriceRequest {
   token: `0x${string}`;
 }
 
-export const HandlerRouteAwarePriceStatus = {
+export const HandlerPriceStatus = {
   Unavailable: 0,
   Ok: 1,
   InvalidRequest: 2,
@@ -29,15 +29,16 @@ export const HandlerRouteAwarePriceStatus = {
   SequencerUnavailable: 8,
 } as const;
 
-export interface HandlerRoutedPriceRequest {
-  token: `0x${string}`;
-  params: HandlerQuoteParams;
-  route: RouteFiOnchainRoute;
-  quotedAmountOut: bigint;
-}
+export const HandlerInternalAnchorPriceSource = {
+  None: 0,
+  Oracle: 1,
+  PoolSpot: 2,
+  QuoteEstimate: 3,
+} as const;
 
-export interface HandlerRouteAwarePriceResult {
+export interface HandlerInternalAnchorPriceResult {
   status: number;
+  source: number;
   priceUsdX18: bigint;
   quoteSpotDeviationBps: bigint;
 }

@@ -86,13 +86,14 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | --- | --- |
 | `validate:handler-price` | 编译并只读验证 RouteFi Handler 的价格能力和部署兼容性。 |
 | `validate:handler-tax` | 编译并验证 Handler 测税路线、提取接口及相关链上约束。 |
-| `validate:handler:base:price` | 验证当前已部署 Base v1 route-aware 现价、Route 防篡改和跨 RPC Gas 门禁。 |
-| `validate:handler:base:price:candidate` | 编译 Base internal-anchor 候选，并通过 `eth_call/stateOverride` 验证内部寻路、pool spot 优先与 quote-estimate 回退。 |
-| `validate:handler:base:security` | 验证 Base Handler ABI、runtime 大小、owner/提款保护、测税安全向量及 Base 主网只读买卖/转账模拟。 |
+| `validate:handler:base:price` | 编译 Base internal-anchor Handler，并通过 `eth_call/stateOverride` 验证内部寻路、pool spot 优先与 quote-estimate 回退。 |
+| `validate:handler:base:price:candidate` | `validate:handler:base:price` 的部署前兼容别名。 |
+| `validate:handler:base:security` | 验证 Base Handler ABI、部署交易、creation/runtime、非代理槽、owner/提款保护、余额与主网只读测税。 |
+| `validate:handler:base:funded` | 在完整 Base 安全门禁基础上要求新部署地址具有精确 `0.0001 ETH` 样本。 |
 | `validate:handler:base` | 顺序执行 Base Handler 价格与安全门禁；不部署、不签名、不广播交易。 |
-| `validate:handler:ethereum:price` | 验证当前已部署 Ethereum v1 的 RouteFi、Oracle、L1 与固定路线价格门禁。 |
-| `validate:handler:ethereum:price:candidate` | 编译 Ethereum internal-anchor 候选，并验证调用方 QuoteEngine、内部寻路、pool spot 优先与 quote-estimate 回退。 |
-| `validate:handler:ethereum:security` | 验证 Ethereum Handler ABI、runtime、owner、提款、Route 测税与主网依赖。 |
+| `validate:handler:ethereum:price` | 编译 Ethereum internal-anchor Handler，并验证调用方 QuoteEngine、内部寻路、pool spot 优先与 quote-estimate 回退。 |
+| `validate:handler:ethereum:price:candidate` | `validate:handler:ethereum:price` 的部署前兼容别名。 |
+| `validate:handler:ethereum:security` | 验证 Ethereum Handler ABI、部署交易、creation/runtime、非代理槽、owner、提款、余额与 Route 测税。 |
 | `validate:handler:ethereum` | 顺序执行 Ethereum Handler 的价格与安全门禁；不部署、不签名、不广播交易。 |
 | `validate:handler:ethereum:funded` | 在完整安全门禁基础上要求部署地址具备精确预充值样本，并验证真实余额三阶段测税前后保持不变；只读、不签名、不广播交易。 |
 | `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |

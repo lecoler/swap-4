@@ -60,7 +60,7 @@
 - 同一脚本还会扫描 `src/app/**`，禁止静态导入 `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`；仅允许动态加载生态入口。
 - 同一脚本禁止 `@solana/web3.js`、`@solana/spl-token`、`node.muskcloud.club/sol`、`solQuote`、`solSwap`、`getSolanaToken`、Token2022 program id 和 `networks/solana` 进入 `App-*.js`。
 - 同一脚本会扫描源码，禁止 `src/ecosystems/solana/**` import `src/ecosystems/evm/**`，并禁止 `src/shared/components/**`、`src/shared/tx/**`、`src/shared/market/**` import 任一 ecosystem runtime。
-- `tests/unit/evm-chain-registry.test.ts` 递归解析 Registration、当前链 Feature Profile 和 selection capability 的运行时静态 import 图，阻止 Base 带入 BSC Handler detect、内盘、Pancake/FSTSwap，阻止 BSC 带入 Base route-aware/市场策略，并阻止 Profile 求值带入 viem、client、ABI 实现或跨链重型配置。
+- `tests/unit/evm-chain-registry.test.ts` 递归解析 Registration、当前链 Feature Profile 和 selection capability 的运行时静态 import 图，阻止 Base 带入 BSC Handler detect、内盘、Pancake/FSTSwap，阻止 BSC 带入 Base/Ethereum internal-anchor/市场策略，并阻止 Profile 求值带入 viem、client、ABI 实现或跨链重型配置。
 - `tests/unit/evm-chain-feature-profiles.test.ts` 校验每条 selectable EVM 链的 Core/Profile/capability/loader 一致性、地址 checksum、decimals、默认币对和 DEX 配置，并使用仅存在于测试的“RouteFi + 标准 V2/V3”虚拟链证明页面与状态机不需要按链复制。
 - `scripts/measure-first-screen.mjs` 在无钱包环境下接受网络选择/探测状态、DApp 浏览器提示、Solana 界面加载失败或真实 Swap 作为首屏可见状态，并输出 `localDetails` 与 `forbiddenLocalResources`，用于确认首屏实际请求中没有意外提前加载的 EVM / Solana runtime chunk。
 - 同一测量脚本以 Fast 4G + 4× CPU 模拟覆盖 EVM 未授权/已授权和 Solana，记录 `swap-core-ready` 之前的关键资源、FCP/LCP/CLS/long task，并检查各场景必需与禁止的生态 chunk；Base 冷启动额外禁止 BSC selection capability、Handler pool detect、内盘 mode 和 raised token chunk，所有首屏场景在没有 Tooltip 用户意图时禁止 `tooltip-portal`。外部 RPC HTTP 失败继续进入失败请求明细，但浏览器为外部 URL 自动生成的无业务堆栈资源错误不计入应用 console gate。

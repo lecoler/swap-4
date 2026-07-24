@@ -139,7 +139,7 @@ describe('lazy typed EVM chain registry', () => {
         rpcPolicy: { endpointSource: 'rpc-json' },
         capabilities: {
           routeFi: true,
-          handler: 'route-aware',
+          handler: 'internal-anchor',
           poolDetection: false,
           internalPools: [],
           marketFallback: 'highest-volume',
@@ -167,7 +167,7 @@ describe('lazy typed EVM chain registry', () => {
         rpcPolicy: { endpointSource: 'rpc-json' },
         capabilities: {
           routeFi: true,
-          handler: 'route-aware',
+          handler: 'internal-anchor',
           poolDetection: false,
           internalPools: [],
           marketFallback: 'highest-volume',
@@ -296,7 +296,7 @@ describe('lazy typed EVM chain registry', () => {
     expect(
       bscFiles.filter((filePath) => (
         /\/registrations\/base\.ts$/.test(filePath)
-        || /route-aware/.test(filePath)
+        || /internal-anchor/.test(filePath)
         || /\/domains\/market\//.test(filePath)
       )),
     ).toEqual([]);

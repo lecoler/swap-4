@@ -584,7 +584,7 @@ async function runValidation(config) {
     chainId: config.chainId,
     readOnly: true,
     transactionBroadcast: false,
-    validationTarget: 'state-override-candidate',
+    validationTarget: 'state-override-source-runtime',
     compiler: {
       version: '0.8.34',
       optimizerRuns: 200,
@@ -634,7 +634,7 @@ async function runValidation(config) {
   );
 
   console.log(
-    `${config.label} internal-anchor price candidate passed `
+    `${config.label} internal-anchor price source runtime passed `
       + `(creation=${artifact.creationBytes}, runtime=${artifact.runtimeBytes})`,
   );
   console.log(

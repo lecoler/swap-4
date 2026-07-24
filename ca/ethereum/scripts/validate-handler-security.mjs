@@ -247,11 +247,8 @@ function findAbiItem(abi, type, name) {
 }
 
 function validateHandlerArtifact(handler) {
-  const priceFunction = VALIDATE_CANDIDATE
-    ? 'getTokenPrices'
-    : 'getTokenPricesWithRoutes';
   for (const functionName of [
-    priceFunction,
+    'getTokenPrices',
     'simulateTokenTaxesWithRoutes',
     'withdrawAllNative',
     'withdrawAllToken',
@@ -262,16 +259,10 @@ function validateHandlerArtifact(handler) {
       `${functionName} ABI missing`,
     );
   }
-  if (VALIDATE_CANDIDATE) {
-    assert(
-      !findAbiItem(
-        handler.abi,
-        'function',
-        'getTokenPricesWithRoutes',
-      ),
-      'obsolete getTokenPricesWithRoutes ABI must be removed',
-    );
-  }
+  assert(
+    !findAbiItem(handler.abi, 'function', 'getTokenPricesWithRoutes'),
+    'obsolete getTokenPricesWithRoutes ABI must be removed',
+  );
   assert(
     !findAbiItem(handler.abi, 'function', 'simulateTokenTaxes'),
     'Ethereum Handler must not expose independent-route tax simulation',
@@ -471,6 +462,11 @@ async function validateDeployedHandler(handler) {
       && /^0x[0-9a-fA-F]{64}$/.test(DEPLOYMENT_RECORD.deploymentTxHash),
     'Ethereum Handler deployment record must contain a valid deploymentTxHash',
   );
+  assert(
+    typeof DEPLOYMENT_RECORD.fundingTxHash === 'string'
+      && /^0x[0-9a-fA-F]{64}$/.test(DEPLOYMENT_RECORD.fundingTxHash),
+    'Ethereum Handler deployment record must contain a valid fundingTxHash',
+  );
   const endpoint = loadPublicNodeEndpoint();
   const client = createPublicClient({
     chain: mainnet,
@@ -481,11 +477,23 @@ async function validateDeployedHandler(handler) {
     getEip1967Slot('eip1967.proxy.admin'),
     getEip1967Slot('eip1967.proxy.beacon'),
   ];
-  const [chainId, transaction, receipt, code, owner, balance, ...proxySlotValues] =
+  const [
+    chainId,
+    transaction,
+    receipt,
+    fundingTransaction,
+    fundingReceipt,
+    code,
+    owner,
+    balance,
+    ...proxySlotValues
+  ] =
     await Promise.all([
       client.getChainId(),
       client.getTransaction({ hash: DEPLOYMENT_RECORD.deploymentTxHash }),
       client.getTransactionReceipt({ hash: DEPLOYMENT_RECORD.deploymentTxHash }),
+      client.getTransaction({ hash: DEPLOYMENT_RECORD.fundingTxHash }),
+      client.getTransactionReceipt({ hash: DEPLOYMENT_RECORD.fundingTxHash }),
       client.getBytecode({ address: HANDLER_UNDER_TEST }),
       client.readContract({
         address: HANDLER_UNDER_TEST,
@@ -507,6 +515,21 @@ async function validateDeployedHandler(handler) {
     receipt.contractAddress
       && getAddress(receipt.contractAddress) === HANDLER_UNDER_TEST,
     `Handler deployment receipt address mismatch: ${receipt.contractAddress}`,
+  );
+  assert(fundingReceipt.status === 'success', 'Handler funding receipt is not successful');
+  assert(
+    fundingTransaction.to
+      && getAddress(fundingTransaction.to) === HANDLER_UNDER_TEST,
+    `Handler funding target mismatch: ${fundingTransaction.to}`,
+  );
+  assert(
+    getAddress(fundingTransaction.from) === EXPECTED_OWNER,
+    `Handler funder mismatch: ${fundingTransaction.from}`,
+  );
+  assert(
+    fundingTransaction.value === ETHEREUM_HANDLER_TAX_SAMPLE
+      && fundingTransaction.input === '0x',
+    'Handler funding transaction must be an empty-calldata 0.0001 ETH transfer',
   );
   assert(
     keccak256(transaction.input)

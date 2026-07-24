@@ -8,7 +8,7 @@ import {
   HANDLER_TAX_MIN_OUT,
   handlerSupportsIndependentTax,
   handlerSupportsPoolDetection,
-  handlerSupportsRouteAwarePrice,
+  handlerSupportsInternalAnchorPrice,
   isHandlerSupportedChain,
 } from '../../src/ecosystems/evm/domains/handler/handler-config';
 import { createHandlerPublicClient } from '../../src/ecosystems/evm/domains/handler/handler-client';
@@ -23,14 +23,14 @@ describe('handler config', () => {
 
   it('keeps the deployed Base Handler address checksummed and complete', () => {
     const address = getHandlerAddress(8453);
-    expect(address).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(address).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
 
   it('keeps the deployed Ethereum Handler address checksummed and complete', () => {
     const address = getHandlerAddress(1);
-    expect(address).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
+    expect(address).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
@@ -40,8 +40,8 @@ describe('handler config', () => {
     expect(isHandlerSupportedChain(8453)).toBe(true);
     expect(isHandlerSupportedChain(1)).toBe(true);
     expect(getHandlerAddress(56)).toBe('0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48');
-    expect(getHandlerAddress(8453)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
-    expect(getHandlerAddress(1)).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
+    expect(getHandlerAddress(8453)).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
+    expect(getHandlerAddress(1)).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
     expect(getHandlerRouteFiContracts(56)).toEqual({
       quoteEngine: '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95',
       swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
@@ -61,12 +61,12 @@ describe('handler config', () => {
     expect(getHandlerTaxSampleWei(8453)).toBe(100_000_000_000_000n);
     expect(getHandlerTaxSampleWei(1)).toBe(100_000_000_000_000n);
     expect(HANDLER_TAX_MIN_OUT).toBe(1n);
-    expect(getHandlerCapabilities(8453)?.schemaVersion).toBe('base-handler-v1');
-    expect(handlerSupportsRouteAwarePrice(8453)).toBe(true);
+    expect(getHandlerCapabilities(8453)?.schemaVersion).toBe('base-handler-v2-internal-anchor');
+    expect(handlerSupportsInternalAnchorPrice(8453)).toBe(true);
     expect(handlerSupportsPoolDetection(8453)).toBe(false);
     expect(handlerSupportsIndependentTax(8453)).toBe(false);
-    expect(getHandlerCapabilities(1)?.schemaVersion).toBe('ethereum-handler-v1');
-    expect(handlerSupportsRouteAwarePrice(1)).toBe(true);
+    expect(getHandlerCapabilities(1)?.schemaVersion).toBe('ethereum-handler-v2-internal-anchor');
+    expect(handlerSupportsInternalAnchorPrice(1)).toBe(true);
     expect(handlerSupportsPoolDetection(1)).toBe(false);
     expect(handlerSupportsIndependentTax(1)).toBe(false);
   });

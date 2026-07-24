@@ -263,7 +263,7 @@ describe('handler tax simulation', () => {
     });
 
     const [handlerCall] = handlerCallsFromClient(call);
-    expect(handlerCall?.target).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(handlerCall?.target).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
     expect(decodeFunctionData({ abi: handlerTaxAbi, data: handlerCall!.callData }).functionName)
       .toBe('simulateTokenTaxesWithRoutes');
     expect(result[baseToken.address.toLowerCase()]).toMatchObject({

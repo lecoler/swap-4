@@ -16,7 +16,7 @@
 
 ## 1. 接入结论
 
-Ethereum Mainnet（Chain ID `1`）满足标准 EVM 链的基础形态，继续复用现有 EVM 页面、Swap 状态机、RouteFi Onchain V1、route-aware Handler、钱包与交易记录，以及通用 Uniswap V2/V3 Liquidity Adapter。
+Ethereum Mainnet（Chain ID `1`）满足标准 EVM 链的基础形态，继续复用现有 EVM 页面、Swap 状态机、RouteFi Onchain V1、internal-anchor Handler、钱包与交易记录，以及通用 Uniswap V2/V3 Liquidity Adapter。
 
 硬性约束：Ethereum 接入必须以增量、按链隔离的方式完成，不得改变当前已支持的 BSC、Base、Solana 的既有配置、默认网络、业务行为、交易路径、缓存隔离、首屏加载和 Bundle 边界；任何共享代码改造都必须先通过现有链完整回归，出现功能或性能回退时不得发布 Ethereum。
 
@@ -89,9 +89,10 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 已冻结为 `3600`，并通过边�
 
 Handler 激活门禁已解除：
 
-1. 用户充值交易 `0xc3384e59cb079b2cd4783dff91307ac4a62fa3f73ed24e53eaafd806f0fc8c07` 已成功向 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` 转入精确 `0.0001 ETH`。
-2. `pnpm run validate:handler:ethereum:funded` 已通过，真实余额三阶段测税前后保持不变，`statusBits=7`、`failedStage=0`，买/卖/转税率样本均成功。
-3. 已使用当前生产 Origin `https://app.muskswap.club` 对 QuickNode 与全部生产 RPC 完成 OPTIONS/POST CORS 只读复核；四个节点均返回 Chain ID `1`。若后续增加其他生产域名，必须按新 Origin 重新验收白名单和 CORS。
+1. internal-anchor 新 Handler 已部署到 `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`，部署交易为 `0xb9703769732dc52e36415d812489c029c5c8cdacbfafc3e8c1c3614bf5740c2f`。
+2. 用户充值交易 `0x444e76ee5501a660a84883b60e43f666ada3d05ff2dc639aa77341f14522e797` 已成功向新 Handler 转入精确 `0.0001 ETH`。
+3. `pnpm run validate:handler:ethereum:funded` 已通过，真实余额三阶段测税前后保持不变，`statusBits=7`、`failedStage=0`，买/卖/转税率样本均成功。
+4. 已使用当前生产 Origin `https://app.muskswap.club` 对 QuickNode 与全部生产 RPC 完成 OPTIONS/POST CORS 只读复核；四个节点均返回 Chain ID `1`。若后续增加其他生产域名，必须按新 Origin 重新验收白名单和 CORS。
 
 本地资产已具备并进入 Git：链图使用 `public/assets/chains/ethereum.png`，ETH 使用 `public/assets/native/ethereum.png`，WETH、USDC、USDT、DAI 使用 `public/assets/tokens/1/` 对应图片。`pnpm run check:static-assets` 已通过；实施阶段只需接入 asset manifest 并继续禁止远程热链。
 
@@ -185,7 +186,7 @@ ca/ethereum/
   remix.config.json
   deployments/ethereum-mainnet.json
   scripts/handler-deployment-config.mjs
-  scripts/validate-route-aware-price.mjs
+  scripts/validate-internal-anchor-price.mjs
   scripts/validate-handler-security.mjs
   scripts/withdraw-handler-assets.mjs
   scripts/withdraw-handler-assets.test.mjs
@@ -199,7 +200,7 @@ ca/ethereum/
 - ETH/USD Oracle 候选为 `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`；
 - Oracle decimals 为 `8`；
 - 移除 Base Sequencer 常量，增加显式 L1 禁用分支及测试；
-- 保留 route-aware V2/V3 spot、严格反向 Route 和三阶段测税；
+- 使用 internal-anchor WETH 独立寻路、V2/V3 spot 优先/quote-estimate 回退、严格反向 Route 和三阶段测税；
 - 编译器、optimizer、viaIR、metadata、空构造参数和 owner 语义与 Base 一致；
 - 增加 `validate:handler:ethereum` 与 withdraw test 命令。
 
@@ -226,7 +227,7 @@ ca/ethereum/
 4. 核对 receipt、Chain ID、creation input、runtime、immutable owner 和 EIP-1967 Proxy 槽。
 5. 两个独立 RPC 比较 bytecode。
 6. 用户另行确认后再预充值 tax sample。
-7. 完成 V2/V3 route-aware price、Oracle stale、L1 no-sequencer、route quality、买/卖/转税率与提款权限测试。
+7. 完成 internal-anchor price、Oracle stale、L1 no-sequencer、pool spot/quote estimate、买/卖/转税率与提款权限测试。
 
 门禁：上述验收完成前，不把 Chain ID `1` 加入生产可选择 Registry。
 
@@ -259,7 +260,7 @@ src/ecosystems/evm/config/profiles/ethereum/liquidity.ts
 
 - Token Profile：ETH 使用项目 `ZERO_ADDRESS`，同时包含 WETH、USDC、USDT、DAI。
 - RouteFi Profile：写入用户提供且已验收的 QuoteEngine、SwapExecutor，spender 不维护第二份地址。
-- Handler Profile：只写入用户部署并验收通过的真实地址，使用 `route-aware`、`poolDetection=false`、`routedTax=true`、`independentTax=false`。
+- Handler Profile：只写入用户部署并验收通过的真实地址，使用 `internal-anchor`、`poolDetection=false`、`routedTax=true`、`independentTax=false`。
 - Liquidity V2：使用官方 Factory、用户提供 Router02 和 WETH。
 - Liquidity V3：使用官方 Factory、PositionManager、WETH 和四档 fee；不复制 V3 Adapter。
 - `chain-registry.ts` 使用 Chain ID `1` 动态 import，不让 Ethereum Profile 静态进入 App/EvmShell/Base/BSC。

@@ -25,7 +25,7 @@ export const BASE_EVM_CHAIN_REGISTRATION = {
     },
     capabilities: {
       routeFi: true,
-      handler: 'route-aware',
+      handler: 'internal-anchor',
       poolDetection: false,
       internalPools: [],
       marketFallback: 'highest-volume',

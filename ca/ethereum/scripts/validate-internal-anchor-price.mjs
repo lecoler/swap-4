@@ -16,7 +16,7 @@ await validateInternalAnchorPrice({
   reportFile: path.join(
     root,
     '.tmp',
-    'ethereum-handler-internal-anchor-candidate-latest.json',
+    'ethereum-handler-internal-anchor-latest.json',
   ),
   rpcUrl: 'https://ethereum-rpc.publicnode.com',
   // WETH9 on Ethereum Mainnet:

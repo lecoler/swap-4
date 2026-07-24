@@ -1,5 +1,5 @@
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
-import { handlerSupportsRouteAwarePrice } from '../../../domains/handler/handler-config';
+import { handlerSupportsInternalAnchorPrice } from '../../../domains/handler/handler-config';
 import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
 import { buildHandlerPriceCacheKey } from '../../../domains/handler/handler-price-cache-key';
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
@@ -65,7 +65,7 @@ export async function executePostTxRefresh(input: {
   });
   const snapshotTokens = [input.snapshot.tokenIn, input.snapshot.tokenOut].filter((token): token is Token => Boolean(token));
   const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
-  const nextPrices = handlerSupportsRouteAwarePrice(input.chainId) && snapshotPriceTokens.length
+  const nextPrices = handlerSupportsInternalAnchorPrice(input.chainId) && snapshotPriceTokens.length
     ? await handlerPriceClient.getTokenPrices(
         input.chainId,
         snapshotPriceTokens,

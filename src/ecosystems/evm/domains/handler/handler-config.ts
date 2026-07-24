@@ -34,8 +34,8 @@ export function handlerSupportsLegacyPrice(chainId: number): boolean {
   return getHandlerCapabilities(chainId)?.priceMode === 'legacy';
 }
 
-export function handlerSupportsRouteAwarePrice(chainId: number): boolean {
-  return getHandlerCapabilities(chainId)?.priceMode === 'route-aware';
+export function handlerSupportsInternalAnchorPrice(chainId: number): boolean {
+  return getHandlerCapabilities(chainId)?.priceMode === 'internal-anchor';
 }
 
 export function handlerSupportsPoolDetection(chainId: number): boolean {

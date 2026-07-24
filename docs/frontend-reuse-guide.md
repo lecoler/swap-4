@@ -88,7 +88,7 @@
 | 金额 | `src/shared/amount.ts` | 不手写 decimal/BigInt 转换 |
 | 懒加载组件 | `useLazyComponent()` | 不复制 lazy loading state 逻辑 |
 
-RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`，逐调用设置 viem `batch: false`，不得再进入 Multicall3 或 JSON-RPC Batch。BSC Handler RouteFi 零价复用 `handler-routefi-price-fallback.ts`；Base/Ethereum 由 `handler-route-aware-price-abi.ts` 消费最近一次成功固定路线报价中的 WETH 锚定 V2/V3 Route，缓存键包含 routeHash 与 Handler schema，固定路线成功或 routeHash 改变后触发价格任务。Base/Ethereum 逐项非 OK 状态保持候补，不回退到 BSC 内部寻路逻辑。多 item 普通读取仍进入 Multicall3。
+RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`，逐调用设置 viem `batch: false`，不得再进入 Multicall3 或 JSON-RPC Batch。BSC Handler RouteFi 零价复用 `handler-routefi-price-fallback.ts`；Base/Ethereum 使用 `handler-internal-anchor-price-abi.ts`，由前端仅传入当前链 QuoteEngine 和 token 列表，Handler 自行以 WETH 锚定寻路。价格缓存上下文只绑定链级 Handler schema，不再绑定用户交易 routeHash；逐项非 OK 状态保持候补，不回退到 BSC 内部寻路逻辑。多 item 普通读取仍进入 Multicall3。
 
 ## EVM Swap 核心入口
 
@@ -111,7 +111,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
 | EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/chain-feature-profiles.ts`、`config/registrations/*`、`config/profiles/*`、`orchestration/chain-capabilities/*`；App 只消费最小描述，EVM 路由先通过 `loadEvmChainFeatureProfiles(chainId, keys)` 加载当前链所需 Gas/Token/RouteFi/Handler/Liquidity Profile，feature 再按 capability 加载策略实现。新增 selectable EVM 链必须按 [`docs/evm-chain-integration-standard.md`](evm-chain-integration-standard.md) 补齐 Registry、必需 Profile、Handler 和 selection loader，未知链不得回退 BSC；标准 EVM 链共用页面、编排和 V2/V3 Adapter，只把真实差异放入 Profile/capability |
-| Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供。生产 ABI/价格仍按 BSC detect/legacy-price、Base/Ethereum route-aware-price 异步拆分；待部署 internal-anchor 候选验收后再新增独立 schema/ABI，并原子切换地址与调用参数 |
+| Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供。生产 ABI/价格按 BSC detect/legacy-price、Base/Ethereum internal-anchor-price 异步拆分；切换部署时必须原子更新地址、ABI、schema/cache key 与调用参数 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot |
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
 | 钱包交易 | `domains/wallet/transactions.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts` |

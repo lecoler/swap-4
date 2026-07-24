@@ -1,6 +1,6 @@
 # Base Handler
 
-本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。生产中的 v1 Handler 已部署、充值固定 `0.0001 ETH` 测税样本并接入前端运行链路；当前 `Handler.sol` 是待用户重新部署的 internal-anchor 候选。生产地址和旧 route-aware ABI 在新合约部署并验收前保持不变。
+本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。internal-anchor Handler 已部署至 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`，充值固定 `0.0001 ETH` 测税样本并完成前端生产切换。
 
 ## 当前能力
 
@@ -17,7 +17,8 @@
   - 不包含 `detectTokenPoolTypes`，Base 前端不得发起该读取。
 - `deployments/base-mainnet.json`
   - 版本化、外置的 Base Handler 部署记录。
-  - 当前已验收地址为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。
+  - 当前已验收地址为 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`。
+  - 部署交易为 `0xeed7a9742a898bd5890f363ba21d8685a5370d821e4dde05b710a3fd1063b929`，充值交易为 `0xea086c521f127689a5394cdc516816c407e0e745470b6a6787a193cbcc8d48c6`。
   - Handler 地址不从 `.env` 读取，也不与前端 Handler 配置共用同一个文件。
   - 前端已在独立 `handler-config.ts` 配置同一已验收地址；两份配置仍保持独立来源。
 - `.env.example`
@@ -41,6 +42,7 @@ pnpm run validate:handler:base:price
 pnpm run validate:handler:base:price:candidate
 pnpm run validate:handler:base:security
 pnpm run validate:handler:base:security:candidate
+pnpm run validate:handler:base:funded
 pnpm run test:handler:base-withdraw
 ```
 
@@ -50,7 +52,7 @@ pnpm run test:handler:base-withdraw
 pnpm run validate:handler:base
 ```
 
-生产 v1 价格脚本继续验证已部署 route-aware ABI；candidate 价格脚本使用 Base PublicNode 的 state override 验证新 internal-anchor ABI、调用方 QuoteEngine、spot 优先、quote-estimate 回退和 Oracle/Sequencer 门禁。需要从真实部署 Origin 额外验证生产 v1 QuickNode 的浏览器 CORS 时：
+`price` 脚本使用 Base PublicNode 的 state override 验证 production internal-anchor ABI、调用方 QuoteEngine、spot 优先、quote-estimate 回退和 Oracle/Sequencer 门禁；`candidate` 保留为同一门禁的部署前兼容别名。`security` 同时核对部署交易、creation/runtime、owner、非代理槽和余额；`funded` 额外要求余额精确为 `0.0001 ETH`。需要从真实部署 Origin 额外验证 QuickNode 浏览器 CORS 时：
 
 ```powershell
 $env:BASE_HANDLER_TEST_ORIGIN='https://实际获准的站点域名'
@@ -79,7 +81,7 @@ pnpm run withdraw:handler:base -- --token <代币地址> --confirm-token <同一
 
 ## 部署候选指纹
 
-以下指纹只适用于当前源码、编译设置和预期 owner。任一源码或编译设置变化后必须全部重新生成：
+以下指纹对应当前已部署源码、编译设置和预期 owner。任一源码或编译设置变化后必须全部重新生成：
 
 - 预期网络：`Base Mainnet / chainId 8453`。
 - 预期部署账户与 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
@@ -91,13 +93,13 @@ pnpm run withdraw:handler:base -- --token <代币地址> --confirm-token <同一
 
 ## 当前只读结论
 
-- 当前源码候选已通过 Base PublicNode state override 只读门禁：ETH/WETH 使用 `ORACLE`，USDC/EURC 使用 `POOL_SPOT`，模拟 V4 路线使用 `QUOTE_ESTIMATE`；零地址/无 runtime QuoteEngine、无 runtime token、Oracle stale、Sequencer down 和超过 20 项批次均按预期拒绝或逐项隔离。该结论只证明候选 runtime，不代表现有 v1 地址已具备新 ABI。
-- 已验收部署地址：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`；部署交易 `0xd5e5b1e29b5128052dacde62b4dba4d7e4e44e7b3fed02201d169abdc4ba3b36`，Base 区块 `49002864`，receipt success。
+- 当前源码已通过 Base PublicNode state override 只读门禁：ETH/WETH 使用 `ORACLE`，USDC/EURC 使用 `POOL_SPOT`，模拟 V4 路线使用 `QUOTE_ESTIMATE`；零地址/无 runtime QuoteEngine、无 runtime token、Oracle stale、Sequencer down 和超过 20 项批次均按预期拒绝或逐项隔离。
+- 已验收部署地址：`0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`；部署交易 `0xeed7a9742a898bd5890f363ba21d8685a5370d821e4dde05b710a3fd1063b929`，receipt success。
 - 部署交易为该地址的直接合约创建，发送方与 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`；creation input 长度和 hash、链上 runtime 长度和 hash 均与本地候选完全一致。
 - EIP-1967 implementation、admin、beacon 三个槽均为零，确认不是代理；链上余额已只读确认为固定样本 `0.0001 ETH`。
-- 生产 v1 Handler 的 creation/runtime 为 `14,645 / 14,566 bytes`；待部署 internal-anchor 候选为 `15,247 / 15,168 bytes`，两者均低于 EIP-170 的 `24,576 bytes` 上限。
-- 候选对真实 USDC/EURC 独立执行内部 WETH 锚定寻路并优先返回池现货比例；EURC 当前 Quote/spot 诊断偏差超过旧 `1000 bps` 阈值时仍返回 `POOL_SPOT`，符合“偏差仅诊断、不拒绝正价格”的新规则。
+- 当前 internal-anchor Handler 的 creation/runtime 为 `15,247 / 15,168 bytes`，低于 EIP-170 的 `24,576 bytes` 上限。
+- 合约对真实 USDC/EURC 独立执行内部 WETH 锚定寻路并优先返回池现货比例；EURC 当前 Quote/spot 诊断偏差超过旧 `1000 bps` 阈值时仍返回 `POOL_SPOT`，符合“偏差仅诊断、不拒绝正价格”的规则。
 - Base Sequencer Uptime Feed 已通过 Base 官方 RPC 与 PublicNode 的 proxy/runtime/round/aggregator 校验；Sequencer-down 状态覆盖返回 `SEQUENCER_UNAVAILABLE` 和零价格。
 - 部署后 USDC 的 `0.0001 ETH` V2/V3 direct-reverse 向量已使用合约真实预充值余额通过买入、卖出、转账三阶段 `eth_call`，`statusBits=7`、`failedStage=0`，调用前后链上余额保持 `0.0001 ETH`。
 - 部署后提款只读门禁确认：owner 在零余额时返回 `NoNativeToWithdraw`，非 owner 返回 `Unauthorized`；临时余额覆盖下 owner 成功、非 owner 仍返回 `Unauthorized`，真实链上余额未改变。
-- 部署前、部署后、充值余额与前端接入门禁均已通过；后续不得自动追加充值或提高样本上限，资产提取仍必须走本目录的人工确认脚本。
+- 充值交易 `0xea086c521f127689a5394cdc516816c407e0e745470b6a6787a193cbcc8d48c6` 已成功向新 Handler 转入精确 `0.0001 ETH`；部署前、部署后、充值余额与前端接入门禁均已通过。后续不得自动追加充值或提高样本上限，资产提取仍必须走本目录的人工确认脚本。

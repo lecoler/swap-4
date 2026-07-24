@@ -17,6 +17,14 @@ function assertObject(value, label) {
   }
 }
 
+function parseOptionalTransactionHash(value, label) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(value)) {
+    throw new Error(`Base Handler deployment ${label} must be a 32-byte transaction hash`);
+  }
+  return value;
+}
+
 export function parseBaseHandlerDeployment(value) {
   assertObject(value, 'Base Handler deployment config');
   if (value.schemaVersion !== 1) {
@@ -26,10 +34,20 @@ export function parseBaseHandlerDeployment(value) {
     throw new Error('Base Handler deployment chainId must be 8453');
   }
   if (value.handlerAddress === null) {
+    if (
+      (value.deploymentTxHash !== undefined && value.deploymentTxHash !== null)
+        || (value.fundingTxHash !== undefined && value.fundingTxHash !== null)
+    ) {
+      throw new Error(
+        'Base Handler transaction hashes must be null or omitted before deployment',
+      );
+    }
     return {
       schemaVersion: 1,
       chainId: 8453,
       handlerAddress: null,
+      deploymentTxHash: null,
+      fundingTxHash: null,
     };
   }
   if (typeof value.handlerAddress !== 'string') {
@@ -51,6 +69,11 @@ export function parseBaseHandlerDeployment(value) {
     schemaVersion: 1,
     chainId: 8453,
     handlerAddress,
+    deploymentTxHash: parseOptionalTransactionHash(
+      value.deploymentTxHash,
+      'deploymentTxHash',
+    ),
+    fundingTxHash: parseOptionalTransactionHash(value.fundingTxHash, 'fundingTxHash'),
   };
 }
 

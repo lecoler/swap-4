@@ -2,7 +2,7 @@ import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import type { QuoteResult } from '../quotes/quote-source';
 import type { Token } from '../routefi/types';
-import { handlerSupportsRouteAwarePrice } from './handler-config';
+import { handlerSupportsInternalAnchorPrice } from './handler-config';
 import { getHandlerTokenPrices } from './handler-prices';
 import { detectHandlerPoolTypes } from './handler-pool-types';
 import type { HandlerPoolKind } from './handler-types';
@@ -30,8 +30,8 @@ export class HandlerTokenPriceClient {
     context?: { quoteResult?: QuoteResult },
   ): Promise<Record<string, number>> {
     const normalizedTokens = uniqueTokens(tokens);
-    const routeAware = handlerSupportsRouteAwarePrice(chainId);
-    const resolvedPoolKinds = routeAware
+    const internalAnchor = handlerSupportsInternalAnchorPrice(chainId);
+    const resolvedPoolKinds = internalAnchor
       ? poolKinds ?? Object.fromEntries(
           normalizedTokens.map((token) => [token.address.toLowerCase(), 'routefi' as const]),
         )
@@ -39,7 +39,7 @@ export class HandlerTokenPriceClient {
           chainId,
           tokens: normalizedTokens.map((token) => token.address),
         });
-    const usesRouteFiPricing = routeAware || normalizedTokens.some((token) =>
+    const usesRouteFiPricing = internalAnchor || normalizedTokens.some((token) =>
       isRouteFiPriceToken(chainId, token, resolvedPoolKinds));
     const call = usesRouteFiPricing
       ? await this.createRouteFiPriceCall(chainId)
@@ -51,7 +51,7 @@ export class HandlerTokenPriceClient {
       client: { call },
       quoteResult: context?.quoteResult,
     });
-    if (!usesRouteFiPricing || routeAware) return prices;
+    if (!usesRouteFiPricing || internalAnchor) return prices;
     const missingRouteFiTokens = normalizedTokens.filter((token) => {
       return isRouteFiPriceToken(chainId, token, resolvedPoolKinds)
         && prices[token.address.toLowerCase()] === undefined;

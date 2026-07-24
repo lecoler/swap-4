@@ -17,6 +17,14 @@ function assertObject(value, label) {
   }
 }
 
+function parseOptionalTransactionHash(value, label) {
+  if (value === undefined || value === null) return null;
+  if (typeof value !== 'string' || !/^0x[0-9a-fA-F]{64}$/.test(value)) {
+    throw new Error(`Ethereum Handler deployment ${label} must be a 32-byte transaction hash`);
+  }
+  return value;
+}
+
 export function parseEthereumHandlerDeployment(value) {
   assertObject(value, 'Ethereum Handler deployment config');
   if (value.schemaVersion !== 1) {
@@ -26,9 +34,12 @@ export function parseEthereumHandlerDeployment(value) {
     throw new Error('Ethereum Handler deployment chainId must be 1');
   }
   if (value.handlerAddress === null) {
-    if (value.deploymentTxHash !== undefined && value.deploymentTxHash !== null) {
+    if (
+      (value.deploymentTxHash !== undefined && value.deploymentTxHash !== null)
+        || (value.fundingTxHash !== undefined && value.fundingTxHash !== null)
+    ) {
       throw new Error(
-        'Ethereum Handler deployment deploymentTxHash must be null or omitted before deployment',
+        'Ethereum Handler transaction hashes must be null or omitted before deployment',
       );
     }
     return {
@@ -36,6 +47,7 @@ export function parseEthereumHandlerDeployment(value) {
       chainId: 1,
       handlerAddress: null,
       deploymentTxHash: null,
+      fundingTxHash: null,
     };
   }
   if (typeof value.handlerAddress !== 'string') {
@@ -66,6 +78,7 @@ export function parseEthereumHandlerDeployment(value) {
     chainId: 1,
     handlerAddress,
     deploymentTxHash: value.deploymentTxHash,
+    fundingTxHash: parseOptionalTransactionHash(value.fundingTxHash, 'fundingTxHash'),
   };
 }
 

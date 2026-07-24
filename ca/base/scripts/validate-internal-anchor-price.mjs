@@ -34,7 +34,7 @@ await validateInternalAnchorPrice({
   reportFile: path.join(
     root,
     '.tmp',
-    'base-handler-internal-anchor-candidate-latest.json',
+    'base-handler-internal-anchor-latest.json',
   ),
   rpcUrl: endpoint.url,
   // Base official WETH predeploy:

@@ -16,17 +16,38 @@ const DEPLOYMENT = {
   handlerAddress: TEST_HANDLER,
 };
 
+test('preserves deployment and funding transaction hashes', () => {
+  const deploymentTxHash = `0x${'22'.repeat(32)}`;
+  const fundingTxHash = `0x${'33'.repeat(32)}`;
+  assert.deepEqual(
+    parseBaseHandlerDeployment({
+      ...DEPLOYMENT,
+      deploymentTxHash,
+      fundingTxHash,
+    }),
+    {
+      ...DEPLOYMENT,
+      deploymentTxHash,
+      fundingTxHash,
+    },
+  );
+});
+
 test('keeps an undeployed Handler explicit as null', () => {
   assert.deepEqual(
     parseBaseHandlerDeployment({
       schemaVersion: 1,
       chainId: 8453,
       handlerAddress: null,
+      deploymentTxHash: null,
+      fundingTxHash: null,
     }),
     {
       schemaVersion: 1,
       chainId: 8453,
       handlerAddress: null,
+      deploymentTxHash: null,
+      fundingTxHash: null,
     },
   );
 });

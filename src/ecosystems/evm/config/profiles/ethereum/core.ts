@@ -21,7 +21,7 @@ export const ETHEREUM_CORE_PROFILE = {
   },
   capabilities: {
     routeFi: true,
-    handler: 'route-aware',
+    handler: 'internal-anchor',
     poolDetection: false,
     internalPools: [],
     marketFallback: 'highest-volume',
