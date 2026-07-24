@@ -107,15 +107,22 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | `validate:handler:pgp:security` | 在候选安全门禁基础上验证 PGP 部署与充值交易、creation/runtime、owner、非代理槽、精确余额、部署后 stable-anchor 价格和真实三阶段测税。 |
 | `validate:handler:pgp:funded` | 要求 PGP Handler 已记录精确 `10 PGA` 充值，并执行真实余额买入/卖出/转账三阶段测税。 |
 | `validate:handler:pgp` | 顺序执行 PGP Handler stable-anchor 与 funded 完整门禁；不部署、不充值、不签名、不广播交易。 |
+| `validate:handler:xlayer:price:candidate` | 在 Ankr 与 X Layer 官方 RPC 编译并以 state override 验证 internal-anchor、Oracle、Sequencer、V2 pool spot 与 Algebra quote-estimate 回退。 |
+| `validate:handler:xlayer:security:candidate` | 验证 X Layer Handler ABI、链级依赖、双 RPC runtime、安全 Harness、V2/Algebra 同池反向路线和 `0.001 OKB` 三阶段测税。 |
+| `validate:handler:xlayer:security` | 用户部署后核对 X Layer Handler 部署交易、creation/runtime、owner、非代理槽与只读测税。 |
+| `validate:handler:xlayer:funded` | 用户充值后要求精确 `0.001 OKB` 样本，并执行真实余额买入/卖出/转账三阶段测税。 |
+| `validate:handler:xlayer` | 顺序执行 X Layer internal-anchor 与 funded 完整门禁；当前未部署状态下会按设计阻止生产启用。 |
 | `test:handler-withdraw` | 使用 Node Test Runner 测试 Handler BNB 提取脚本的配置与保护逻辑。 |
 | `test:handler:base-withdraw` | 测试 Base 外部部署地址配置以及 ETH/ERC-20 提款脚本的双重地址确认保护。 |
 | `test:handler:ethereum-withdraw` | 测试 Ethereum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
 | `test:handler:arbitrum-withdraw` | 测试 Arbitrum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
 | `test:handler:pgp-withdraw` | 测试 PGP 空/外部部署记录以及 PGA/ERC-20 提款脚本的双重地址确认保护。 |
+| `test:handler:xlayer-withdraw` | 测试 X Layer 空/外部部署记录以及 OKB/ERC-20 提款脚本的双重地址确认保护。 |
 | `withdraw:handler-bnb` | 读取 `contracts/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
 | `withdraw:handler:base` | 只从 `ca/base/.env` 读取 Base RPC 与 owner 私钥，从版本化外部部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后发送提款交易。 |
 | `withdraw:handler:ethereum` | 只从 `ca/ethereum/.env` 读取 Ethereum RPC 与 owner 私钥，从版本化部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后才允许发送提款交易。 |
 | `withdraw:handler:arbitrum` | 只从 `ca/arbitrum/.env` 读取 Arbitrum RPC 与 owner 私钥，从版本化部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后才允许发送提款交易。 |
+| `withdraw:handler:xlayer` | 只从 `ca/xlayer/.env` 读取 X Layer RPC 与 owner 私钥，并要求对已验收 Handler/token 地址逐项确认；该命令会产生真实链上写入。 |
 
 ## 推荐验证
 

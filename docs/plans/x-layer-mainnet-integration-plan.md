@@ -1,13 +1,15 @@
 # X Layer 主网接入开发计划
 
-更新时间：2026-07-24
+更新时间：2026-07-25
 
-状态：Phase 0 已完成。关键参数、多 RPC 只读核验、本地图片优化、固定区块
+状态：Phase 0、Phase 1、Phase 2 候选及 Phase 4 非 Handler 候选 Profile
+已完成。关键参数、多 RPC 只读核验、本地图片优化、固定区块
 链上样本、五个 V2 的 Explorer 来源与 ABI/费率证据，已固化到
 `scripts/fixtures/xlayer-mainnet-evidence.json` 和
 `scripts/validate-xlayer-candidate.mjs`。验证脚本已在用户 Ankr endpoint
 与 X Layer 官方 RPC 上得到一致结果，全程未签名或广播交易。生产入口仍
-保持关闭；只有五个 V2 流动性生命周期、X Layer Handler、Manifest 前端
+保持关闭；X Layer Handler 当前尚未由用户部署/充值，生产 Handler Profile
+也未创建。只有五个 V2 流动性生命周期、X Layer Handler、Manifest 前端
 容错、加载门禁及全部回归矩阵同时验收后，才允许在最终启用提交中原子
 注册 Chain ID `196` 为可选网络。QuickSwap Algebra V3 仅保留为 RouteFi
 Swap 路径，不纳入流动性管理。Manifest 内容生成与发布由后端负责，不
@@ -370,6 +372,12 @@ endpoint 级健康模型。脚本要求通过 `XLAYER_ANKR_RPC_URL` 注入用户
 
 ### Phase 2：X Layer Handler 候选
 
+状态：已完成。`ca/xlayer/` 候选、部署空记录、提款保护、安全 Harness、
+双 RPC internal-anchor 与安全脚本均已落地。Ankr 与官方 RPC 验证通过，
+creation/runtime 为 `15,399 / 15,321` bytes；固定区块的 QuickSwap
+Algebra 直连 `adapterData` 已冻结，并通过协议类型 `6` 的严格反向路径
+三阶段测税。当前未部署、未充值，生产入口保持关闭。
+
 创建：
 
 ```text
@@ -415,6 +423,11 @@ ca/xlayer/
 8. 更新 `deployments/x-layer-mainnet.json`，前端 Profile 仅使用同一已验收地址。
 
 ### Phase 4：候选 Profile 与最终链级启用
+
+状态：候选部分已完成，最终启用未执行。Gas、Token、RouteFi、五个 V2
+Liquidity Profile 与 Potato/QuickSwap 链级 venue metadata 已建立；
+Handler Profile 按门禁保持缺失。测试明确断言 Chain ID `196` 尚未进入
+descriptor、`SUPPORTED_CHAINS`、生产 RPC 或 Registry。
 
 候选 Profile：
 

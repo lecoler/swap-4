@@ -282,22 +282,34 @@ function resolveEndpoints(evidence) {
 }
 
 async function rpc(endpoint, method, params = [], id = 1) {
-  const response = await fetch(endpoint.url, {
-    method: 'POST',
-    headers: {
-      'content-type': 'application/json',
-      origin: PRODUCTION_ORIGIN,
-    },
-    body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
-  });
-  assert(response.ok, `${endpoint.id} ${method} returned HTTP ${response.status}`);
-  const payload = await response.json();
-  if (payload.error) {
-    throw new Error(
-      `${endpoint.id} ${method} failed with code ${String(payload.error.code ?? 'unknown')}`,
-    );
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const response = await fetch(endpoint.url, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        origin: PRODUCTION_ORIGIN,
+      },
+      body: JSON.stringify({ jsonrpc: '2.0', id, method, params }),
+    });
+    if (
+      (response.status === 429 || response.status >= 500)
+        && attempt < 4
+    ) {
+      await new Promise((resolve) => {
+        setTimeout(resolve, 250 * (2 ** attempt));
+      });
+      continue;
+    }
+    assert(response.ok, `${endpoint.id} ${method} returned HTTP ${response.status}`);
+    const payload = await response.json();
+    if (payload.error) {
+      throw new Error(
+        `${endpoint.id} ${method} failed with code ${String(payload.error.code ?? 'unknown')}`,
+      );
+    }
+    return payload.result;
   }
-  return payload.result;
+  throw new Error(`${endpoint.id} ${method} exhausted retries`);
 }
 
 async function readContract(
@@ -676,12 +688,12 @@ async function validateChainServices(endpoint, evidence) {
 
 async function validateEndpoint(endpoint, evidence) {
   const corsPreflightStatus = await validateCorsAndBatch(endpoint, evidence);
-  const [runtimes, v2Dexes, routeFi, chainServices] = await Promise.all([
-    validateRuntimeEvidence(endpoint, evidence),
-    validateV2Dexes(endpoint, evidence),
-    validateRouteFi(endpoint, evidence),
-    validateChainServices(endpoint, evidence),
-  ]);
+  // Public X Layer RPC applies burst limits. Keep evidence groups sequential
+  // and let each group's small independent reads retain their local batching.
+  const runtimes = await validateRuntimeEvidence(endpoint, evidence);
+  const v2Dexes = await validateV2Dexes(endpoint, evidence);
+  const routeFi = await validateRouteFi(endpoint, evidence);
+  const chainServices = await validateChainServices(endpoint, evidence);
   await validateTokensAndWrappedNative(endpoint, evidence);
   return {
     endpointId: endpoint.id,

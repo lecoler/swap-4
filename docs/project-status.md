@@ -174,6 +174,19 @@
   `30/25/30/25/25 bps`。Native add-liquidity 构造与 Router 隔离测试
   通过，QuickSwap Algebra 未进入任何 Liquidity 类型或配置。候选 Profile
   仅由测试安装，X Layer 生产入口继续关闭。
+- 2026-07-25 X Layer Phase 2 候选完成：新增 `ca/xlayer/Handler.sol`
+  及部署记录、双 RPC internal-anchor/安全验证、提款保护和 Solidity
+  Harness。候选固定 Chain ID `196`、WOKB、OKB/USD Oracle、Sequencer、
+  `0.001 OKB` 样本，并支持 Potato V2 与 QuickSwap Algebra V3 的严格
+  同池反向路径；Algebra 只提供 `QUOTE_ESTIMATE`，不进入流动性管理。
+  Ankr 与官方 RPC 的候选验证均通过，creation/runtime 为
+  `15,399 / 15,321` bytes，未部署、未充值、未签名或广播交易。
+- 2026-07-25 X Layer Phase 4 候选 Profile 已建立：OKB/WOKB/USDC/WETH、
+  三档固定 Gas、RouteFi 地址与链级 Potato/QuickSwap venue metadata
+  已放入独立 `profiles/xlayer/` 候选文件；共享协议展示新增
+  `protocolType=6` 和链级中性回退，BSC 既有映射保持不变。入口门禁测试
+  明确断言 Chain ID `196` 仍不存在于 descriptor、AppChain、生产 RPC
+  与 Registry；Handler 部署/充值验收前不会创建生产 Handler Profile。
 - 2026-07-25 PGP Handler funded 阶段完成：充值交易
   `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
   已通过 PGP Explorer API 与三个 RPC 复核。发送方为已核验 owner
