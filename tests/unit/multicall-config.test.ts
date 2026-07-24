@@ -1,11 +1,32 @@
 import { describe, expect, it } from 'vitest';
-import { getChain, MULTICALL3_ADDRESS, SUPPORTED_CHAINS, toViemChain } from '../../src/ecosystems/evm/config/chains';
+import {
+  getChain,
+  MULTICALL3_ADDRESS,
+  PGP_MULTICALL3_ADDRESS,
+  SUPPORTED_CHAINS,
+  toViemChain,
+  type AppChain,
+} from '../../src/ecosystems/evm/config/chains';
 
 describe('multicall config', () => {
-  it('configures multicall3 for every supported chain', () => {
+  it('requires an explicit multicall3 address for every supported chain', () => {
     for (const chain of SUPPORTED_CHAINS) {
-      expect(chain.multicall3Address).toBe(MULTICALL3_ADDRESS);
+      expect(chain.multicall3Address).toMatch(/^0x[0-9a-fA-F]{40}$/);
     }
+  });
+
+  it('preserves a chain-specific multicall3 address in viem config', () => {
+    const candidateChain: AppChain = {
+      ...getChain(8453),
+      id: 860621,
+      key: 'pgp',
+      name: 'PGP',
+      multicall3Address: PGP_MULTICALL3_ADDRESS,
+    };
+
+    expect(toViemChain(candidateChain).contracts?.multicall3?.address).toBe(
+      PGP_MULTICALL3_ADDRESS,
+    );
   });
 
   it('passes multicall3 address to viem chain config', () => {
