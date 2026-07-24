@@ -110,18 +110,27 @@ routeFi:
   approvalSpenderIsSwapExecutor: <true/false>
   defaultSlippageBps: <整数>
   defaultDeadlineSeconds: <整数>
+  venueMetadata:
+    <venue key>:
+      protocolType: <整数>
+      label: <UI名称>
+      iconFile: <可选本地图标>
+      explorerUrlTemplate: <可选且已验证的HTTPS模板>
+  unknownVenueLabel: <中性回退文案>
 
 liquidity:
   estimateContractGasBeforeSubmit: <true/false>
   dexes:
     - key: <唯一DEX key>
       label: <UI名称>
+      enabled: <true/false>
       compatibility: <v2或v3>
       factory: <完整EIP-55地址>
       router: <V2必填完整EIP-55地址>
       positionManager: <V3必填完整EIP-55地址>
       wrappedNative: <完整EIP-55地址>
       sourceUrl: <官方部署页>
+      verifiedAt: <YYYY-MM-DD>
       feeTiers:
         - fee: <整数>
           label: <百分比>
@@ -136,13 +145,15 @@ gas:
 rpc:
   probeIntervalMs: <通常与正式区块时间一致>
   httpNodes:
-    - url: <完整HTTPS URL>
-      scope: <public/internal>
+    - id: <由pnpm rpc:add生成的稳定ID>
+      url: <完整HTTPS URL>
+      verifiedChainId: <Chain ID>
+      batchSupported: <true/false>
       disabled: <true/false>
-      browserOrigin: <可选HTTPS Origin>
   wssNodes:
-    - url: <完整WSS URL>
-      scope: <public/internal>
+    - id: <由pnpm rpc:add生成的稳定ID>
+      url: <完整WSS URL>
+      verifiedChainId: <Chain ID>
       disabled: <true/false>
 
 handler:
@@ -173,6 +184,7 @@ handler:
 - 不在聊天、文档、提交、截图或日志中保存私钥、助记词、签名或一次性验证码。
 - `VITE_*`、生产 RPC JSON 和浏览器网络请求都不是秘密存储；需要保密的 RPC key 不得放入静态前端。
 - 内部 RPC 只写 `rpc-nodes.internal.local.json`，并通过生产泄漏扫描。
+- RPC Schema v2 与运行时健康模型均以 endpoint ID 为单位；不得增加 supplier/provider group 字段，也不得让同供应商的多个 URL 共享健康度。需要 quick 首次探测覆盖不同来源时，通过配置顺序安排前两个 endpoint。
 - `ca/<chain>/.env` 只允许本机 RPC 和 `PRIVATE_KEY`，必须被 Git 忽略；Handler、token 和业务合约地址不得从 `.env` 读取。
 
 ## 4. 前端实现映射
@@ -186,6 +198,8 @@ handler:
 - 不得引入 RPC、RouteFi、Handler、Token、Liquidity 地址或 viem。
 
 `src/config/networks.ts` 自动从 descriptor 生成网络列表，不为新链复制第二份列表。
+
+`EVM_CHAIN_DESCRIPTORS` 中的链会直接进入网络选择器并生成 `SelectableEvmChainId`；`SUPPORTED_CHAINS` 是必须与之保持一致的 EVM 兼容投影。因此不得用 descriptor 或 Registration 模拟“已接入但不可选”的隐藏链。需要分阶段开发时，候选 Profile 由测试直接导入；descriptor、兼容链表、生产 RPC、Registration 与 Registry 必须在最终启用提交中原子加入。
 
 ### 4.2 链与地址基础配置
 
@@ -220,6 +234,7 @@ src/ecosystems/evm/config/profiles/<chain>/liquidity.ts
 - Handler 使用 `internal-anchor`、`poolDetection=false`、`routedTax=true`、`independentTax=false`；部署前既有生产链仍保持原 schema，只有新地址验收后才原子切换；
 - RouteFi-only 链不得复制 BSC pool detection 或内盘能力；
 - 首个新增标准链应把当前 Base-only selection capability 收敛为语义化的共享 RouteFi-only capability，再由 Base 和新链共同复用，避免复制同一实现。
+- 若生产入口尚未满足门禁，不得先添加禁用 Registration、候选 Registry 或额外隐藏链开关；候选 Profile 的定向测试不依赖生产 Registry。
 
 ### 4.4 常用代币
 
@@ -249,7 +264,10 @@ RouteFi Profile 只写当前链：
 - QuoteEngine；
 - SwapExecutor；
 - 默认滑点；
-- 默认 deadline。
+- 默认 deadline；
+- 该链 QuoteEngine 实际返回的 venue metadata 与未知 venue 中性回退。
+
+venue key、协议类型、展示名、图标和可选 explorer URL template 直接属于 `EvmRouteFiProfile`，与 RouteFi 地址同 chunk 加载。不得为单链新增独立 `route-venues.ts`、全局 metadata loader，或把某条链的协议映射扩成全链真相；resolver 必须使用当前链 Profile，未知 key 不猜测 DEX。
 
 当前执行、allowance 和 EIP-5792 batch 均把 SwapExecutor 当作 spender。若新链 ApprovalSpender 不同，必须先扩展 `EvmRouteFiProfile` 和所有 readiness/submit key，不能把错误地址写成 SwapExecutor。
 
@@ -295,7 +313,7 @@ RouteFi Profile 只写当前链：
 生产节点写入 `rpc-nodes.json`，内部节点通过 `pnpm rpc:add` 写入本地忽略文件。每个新链至少：
 
 - 一个已验证且启用的 HTTPS RPC；
-- 建议两个不同供应商，保证 failover；
+- 建议至少两个不同来源的 endpoint，保证 failover；所有健康状态仍按 endpoint ID 独立维护；
 - `verifiedChainId` 等于目标链；
 - HTTP 明确记录 Batch 能力；
 - WSS 只在验证通过且确有需要时启用；

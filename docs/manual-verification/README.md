@@ -9,13 +9,14 @@
 - [`base-mainnet.md`](base-mainnet.md)：Base 生产 Origin/CORS、真实钱包切链、Gas、Swap 授权/交易与 Uniswap V2/V3 Liquidity 小额主网验收。只读合约与 RPC 门禁已完成，任何写入仍需用户再次确认。
 - [`ethereum-mainnet.md`](ethereum-mainnet.md)：Ethereum Handler 部署、当前生产 Origin/CORS 与 Registry 启用均已完成；仅保留用户逐笔授权后的主网写入验收。
 - [`arbitrum-one-mainnet.md`](arbitrum-one-mainnet.md)：Arbitrum Handler 部署、充值、funded 门禁、生产 Profile/RPC 和自动化已完成；仅保留用户逐笔授权后的主网写入验收。
+- X Layer 当前仍处于开发计划阶段，尚未创建人工验收文件；Handler 部署/充值和自动化门禁完成后，按计划新增 `x-layer-mainnet.md`。
 
 ## 已完成并清理
 
 - BSC 主网真实交易闭环已由用户在 2026-07-22 确认完成人工验证；原临时验收清单已删除，稳定结论已写入 [`../project-status.md`](../project-status.md) 和 [`../routefi-onchain-integration.md`](../routefi-onchain-integration.md)。
 - Binance App Web3 / DApp Browser 清单已由用户在 2026-07-21 确认完成人工验证；原临时 checklist 已删除，稳定结论已写入 [`../project-status.md`](../project-status.md)。
 - Solana 钱包兼容清单已由用户在 2026-07-21 确认完成人工验证；原临时 checklist 已删除，稳定结论已写入 [`../project-status.md`](../project-status.md) 和 [`../ecosystem-runtime-boundary.md`](../ecosystem-runtime-boundary.md)。
-- XLayer 配置已按产品范围删除，不再保留入口恢复验收；Ethereum 已按 2026-07-24 的接入计划完成 Handler、前端和只读门禁。
+- Ethereum 已按 2026-07-24 的接入计划完成 Handler、前端和只读门禁。
 
 ## 维护规则
 

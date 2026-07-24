@@ -2,7 +2,7 @@
 
 更新时间：2026-07-24
 
-状态：计划已完成关键参数冻结、多 RPC 只读核验和池图压缩，可以开始代码接入。生产入口仍保持关闭；只有五个 V2 流动性生命周期、X Layer Handler、Manifest 前端容错、加载门禁及全部回归矩阵同时验收后，才允许注册 Chain ID `196` 为可选网络。QuickSwap Algebra V3 仅保留为 RouteFi Swap 路径，不纳入流动性管理。Manifest 内容生成与发布由后端负责，不属于本计划的前端交付。
+状态：计划已完成关键参数冻结、多 RPC 只读核验和本地图片优化。X Layer 链图与专属 USDC 已收敛为无损 WebP，WETH 复用共享图片，四个新增 V2 池图已生成 WebP Q90，QuickSwap 继续使用现有 AVIF；全部纳入 WebP/AVIF 尺寸、字节和重复内容门禁。进入 Phase 1 前仍需把链上样本、五个 V2 的正式来源与 ABI 证据固化为脚本和 fixture。生产入口仍保持关闭；只有五个 V2 流动性生命周期、X Layer Handler、Manifest 前端容错、加载门禁及全部回归矩阵同时验收后，才允许在最终启用提交中原子注册 Chain ID `196` 为可选网络。QuickSwap Algebra V3 仅保留为 RouteFi Swap 路径，不纳入流动性管理。Manifest 内容生成与发布由后端负责，不属于本计划的前端交付。
 
 依据：
 
@@ -14,7 +14,7 @@
 
 ## 1. 接入结论
 
-X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可以沿用现有 EVM 架构；链级差异只进入最小 descriptor、动态 Registration/Profile、RPC JSON、本地资产和 `ca/xlayer/`。
+X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可以沿用现有 EVM 架构；链级差异只进入最小 descriptor、动态 Registration/Profile、RPC JSON、本地资产和 `ca/xlayer/`。链级 venue metadata 直接属于 `EvmRouteFiProfile`，与 RouteFi 地址一起动态加载。
 
 流动性管理范围固定为五个 V2：
 
@@ -30,7 +30,7 @@ X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可�
 4. X Layer Profile 必须动态加载；RPC、Token、RouteFi、Handler、DEX 地址不得进入 App/entry 首屏静态闭包。
 5. BSC、Base、Ethereum、Arbitrum One、Solana 的默认网络、配置、缓存、风险源、流动性能力和加载性能不得改变。
 6. 本计划不授权部署、充值、授权、签名或广播交易；所有真实主网写入必须由用户逐笔确认。
-7. X Layer descriptor、Profile 和 Registry 可先实现并保持不可选；网络入口只能在五个 V2、Swap、Handler 与全部回归门禁通过后一次性开放。
+7. 不额外引入“隐藏链”、候选 Registry 或 `enabled: false` 链开关。候选 Profile 可由测试直接导入；只有 RPC、Handler、Registry 校验和测试全部就绪后，才在最终启用提交中原子加入 descriptor、`SUPPORTED_CHAINS`、`chains.ts`、RPC JSON、Registration 与 Registry，使 X Layer 同时进入运行时和网络选择器。
 
 ## 2. 用户原始参数
 
@@ -57,9 +57,9 @@ X Layer 的 Swap、钱包、交易记录、Gas、Handler 调度和共享 UI 可�
 | RPC 1 | `https://rpc.ankr.com/xlayer/452888c29fef1821ce8a1f5934abaa0c16ac7fcab2e12549ba1af67a6491eb6b` | Chain ID、生产 Origin POST、HTTP Batch、CORS 初检通过 |
 | RPC 2 | `https://rpc.ankr.com/xlayer/05487370960dbc399fd75508de1b8570f06f67b461919f655cf6bb36aefd1c4c` | Chain ID、生产 Origin POST、HTTP Batch、CORS 初检通过；与 RPC 1 同属 Ankr |
 | Explorer | `https://www.oklink.com/zh-hans/x-layer/evm` | 页面及 `/tx/{hash}`、`/address/{address}` 拼接规则已验证 |
-| 链图与 Explorer 图标 | `public/assets/chains/xlayer.png` | 已存在，`72×72 / 5,283 bytes`，通过链图预算 |
+| 链图与 Explorer 图标 | `public/assets/chains/xlayer.webp` | 已优化为 `72×72 / 1.90KiB` 无损 WebP，通过链图预算 |
 
-两个用户提供的 Ankr URL 已通过生产 Origin、Batch 和 CORS 检查；计划将它们作为同一供应商节点组，并同时接入两个无路径凭证的 X Layer 官方 RPC 形成供应商级 fallback。任何后续凭证轮换只更新 RPC JSON，不进入 Profile 或首屏静态闭包。
+两个用户提供的 Ankr URL 已通过生产 Origin、Batch 和 CORS 检查。四条 URL 均按现有 endpoint 级模型独立测速、排序、冷却和回退；不新增 `supplier` / provider group 字段，也不共享健康度。为保持 quick 模式首次探测的来源多样性，RPC JSON 顺序固定为“Ankr 1、X Layer 官方 1、Ankr 2、X Layer 官方 2”。任何后续凭证轮换只更新 RPC JSON，不进入 Profile 或首屏静态闭包。
 
 ## 3. 多 RPC 只读核验
 
@@ -126,8 +126,8 @@ WOKB 的零金额 `deposit()` / `withdraw(0)` 以及 WOKB、USDC、WETH 对 Swap
 - 原生 OKB → USDC 的 exact-input 与 exact-output 均可构造；SwapExecutor 的 `eth_estimateGas` 分别为 `409,162` 与 `413,948`，对应 `eth_call` 均成功。以上只是只读模拟，不代表已广播交易。
 - QuoteEngine 返回的 route hash 与 `hashRoute(route)` 完全一致。
 - 常用币与多个数量级样本实际观察到两类 venue：
-  - `venueKey=0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb`、`protocolType=0`、pool `0x8BC3b18232DCEa4E10eCbCDE6d56F2C68Fe1F3C7`。该 pool 由 Potato Factory `0x630DB8E822805c82Ca40a54daE02dd5aC31f7fcF` 的 `getPair(WOKB, USDC)` 返回，因此冻结显示名为 `PotatoSwap V2`，图标使用 `public/assets/pools/potatoswap.jpeg`。
-  - `venueKey=0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99`、`protocolType=6`，且该 key 等于 `keccak256("QUICKSWAP_ALGEBRA_V3")`。观察到的 USDC/WETH pool `0xac50cD06b1672E9E41E0D5EaaaD963eC3E49EA23` 与 Algebra Factory `poolByPair` 一致，因此冻结显示名为 `QuickSwap Algebra V3`，图标使用 `public/assets/pools/QuickSwap.avif`。
+  - `venueKey=0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb`、`protocolType=0`、pool `0x8BC3b18232DCEa4E10eCbCDE6d56F2C68Fe1F3C7`。该 pool 由 Potato Factory `0x630DB8E822805c82Ca40a54daE02dd5aC31f7fcF` 的 `getPair(WOKB, USDC)` 返回，因此冻结显示名为 `PotatoSwap V2`，图标使用 `/assets/pools/potatoswap.webp`。
+  - `venueKey=0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99`、`protocolType=6`，且该 key 等于 `keccak256("QUICKSWAP_ALGEBRA_V3")`。观察到的 USDC/WETH pool `0xac50cD06b1672E9E41E0D5EaaaD963eC3E49EA23` 与 Algebra Factory `poolByPair` 一致，因此冻结显示名为 `QuickSwap Algebra V3`，图标使用 `/assets/pools/QuickSwap.avif`。
 - 当前 `protocol-label.ts` 的类型 `0..5` 和 BSC venue 表不是 X Layer 的事实来源。实现必须把显示名和图标解析改为按 Chain ID 加载的 venue metadata；BSC 表保持原行为，X Layer 显式支持 `protocolType=6`。未识别 venue 使用中性“交易路径”回退，不猜测 DEX，不向用户暴露 RouteFi、内部合约名或 `Protocol #N`。
 
 ### 3.4 V2 流动性与 Algebra Swap 路径验证
@@ -173,8 +173,8 @@ Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结
 ### 3.6 RPC、区块时间与 Gas
 
 - 两个用户 Ankr HTTP endpoint 均通过 `eth_chainId`、`eth_blockNumber`、HTTP Batch 和生产 Origin CORS 初检。
-- `https://rpc.xlayer.tech` 与 `https://xlayerrpc.okx.com` 均通过 Chain ID、HTTP Batch、CORS 和相同 runtime 验证，冻结为独立于 Ankr 的官方供应商 fallback。
-- 两个用户 endpoint 属于同一供应商，不能单独构成供应商级容灾。
+- `https://rpc.xlayer.tech` 与 `https://xlayerrpc.okx.com` 均通过 Chain ID、HTTP Batch、CORS 和相同 runtime 验证，冻结为两个官方 fallback endpoint。
+- 当前 RPC Schema v2、测速、冷却和排序都以 endpoint 为单位；两个 Ankr endpoint 与两个官方 endpoint 均独立记录健康状态，不建立供应商分组或共享健康度。
 - 最近 1,000 与 5,000 个块在两个官方 RPC 上均为平均 `1.000s`；候选 `expectedBlockTimeMs=1000`。
 - 按统一公式 `floor(expectedBlockTimeMs / 0.3)`，候选活跃刷新周期为 `3,333ms`，报价缓存过期时间为 `6,666ms`。
 - 最新块包含 `baseFeePerGas=0.02 gwei`，实时 `eth_gasPrice` 约 `0.020000001 gwei`。用户固定档 `0.03 / 0.1 / 0.5 gwei` 当前高于 base fee，但提交前仍须执行最新 base fee 门禁。
@@ -183,18 +183,18 @@ Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结
 
 | 资产 | 当前状态 |
 | --- | --- |
-| `public/assets/chains/xlayer.png` | `72×72 / 5.2KiB`，通过 |
+| `public/assets/chains/xlayer.webp` | `72×72 / 1.90KiB` 无损 WebP，通过 |
 | `public/assets/native/xlayer.png` | `144×144 / 653B`，通过 |
-| `public/assets/tokens/196/usdc.png` | `250×250 / 22.0KiB`，通过 |
-| `public/assets/tokens/196/weth.png` | `112×112 / 1.6KiB`，通过 |
+| `public/assets/tokens/196/usdc.webp` | `96×96 / 6.72KiB` 无损 WebP，通过 |
+| `/assets/shared/weth.png` | X Layer WETH 与既有 WETH 原图字节完全相同，复用共享文件；Token 身份仍按 `196 + address` 隔离 |
 | WOKB 图标 | 冻结复用 `public/assets/native/xlayer.png`，不新增远程首屏图片 |
-| `public/assets/pools/dyorswap.jpeg` | 通过当前预算 |
-| `public/assets/pools/okiev2.jpeg` | 通过当前预算 |
-| `public/assets/pools/QuickSwap.avif` | 当前检查未报预算错误 |
-| `public/assets/pools/potatoswap.jpeg` | `400×400`，超过 Pool 最大边 `256px` |
-| `public/assets/pools/XLS.jpg` | `640×640 / 46.2KiB`，同时超过 `256px / 30KiB` |
+| `public/assets/pools/dyorswap.webp` | `64×64 / 1.40KiB` WebP Q90，通过 |
+| `public/assets/pools/okiev2.webp` | `106×105 / 2.36KiB` WebP Q90，通过 |
+| `public/assets/pools/QuickSwap.avif` | `194×200 / 5.81KiB`，通过 AVIF 尺寸和字节检查 |
+| `public/assets/pools/potatoswap.webp` | `256×256 / 8.23KiB` WebP Q90，通过 |
+| `public/assets/pools/xls.webp` | `256×256 / 8.15KiB` WebP Q90，通过 |
 
-当前 `pnpm run check:static-assets` 因 PotatoSwap 与 XLS 图片失败。实现阶段必须优化这两个文件后再提交，不得绕过预算脚本。
+当前 X Layer 自有图片已通过 `pnpm run check:static-assets` 的 PNG/JPEG/WebP/AVIF 字节与尺寸检查；后续不得恢复原始大图或复制共享 WETH。
 
 ## 4. 已冻结参数与剩余发布门禁
 
@@ -203,23 +203,26 @@ Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结
 1. 默认输出币为 USDC `0x74b7F16337b8972027F6196A17a631aC6dE26d22`；默认 OKB → USDC 已通过真实链上报价。
 2. SwapExecutor `0xADf8b491D43E0Fce4596927427c51d263D4B61cb` 同时为 approve spender。
 3. 默认滑点/报价有效期为 `100 bps / 300 秒`。
-4. WOKB 复用 `public/assets/native/xlayer.png`；Explorer 复用 `public/assets/chains/xlayer.png`。
+4. WOKB 复用 `/assets/native/xlayer.png`；Explorer 复用 `/assets/chains/xlayer.webp`。
 5. V2 费率以链上结果为准：Uniswap `30`、Potato `25`、Dyor `30`、XLS `25`、OKIE `25 bps`。
 6. Handler 使用 Chainlink OKB/USD `0x4Ff345b18a2bF894F8627F41501FBf30d5C5e7BE`、`8` decimals、`86,400s` stale 上限；Sequencer Feed 为 `0x45c2b8C204568A03Dc7A2E32B71D67Fe97F908A9`，恢复宽限 `3,600s`。
 7. `taxSampleWei=1_000_000_000_000_000`（`0.001 OKB`）。该样本已通过 QuoteEngine 小额报价，按核验时 OKB/USD 约为 `0.08 USD`；部署后的精确充值额仍以 Handler 安全脚本计算结果为准。
 8. Route venue 只按 X Layer QuoteEngine 实际返回值配置：当前冻结 PotatoSwap V2 与 QuickSwap Algebra V3 两项；未知 venue 中性降级。
 9. X Layer 流动性只配置 Uniswap、PotatoSwap、DYORSwap、XLS 和 OKIE 五个 V2；QuickSwap Algebra V3 不进入流动性配置。
 10. Manifest 按 BSC 的 `tokenLists/tokenRankings` schema 注册 Chain ID `196`。资源或单项可选字段缺失时只隐藏对应字段/模块，不能阻塞 Swap、余额、Banner、其他榜单或其他链 UI。
+11. venue key、协议类型、名称、图标与 explorer URL template 直接存入 X Layer `EvmRouteFiProfile`；不新增独立 `route-venues.ts` 或全局 venue metadata loader。
+12. 接入期间不创建隐藏链状态。最终入口开放时一次性加入 descriptor、链地址、RPC、Registration 和 Registry，避免出现“已注册但不可选”的第二套链生命周期。
 
-剩余门禁均为实现与验收工作，不再阻止开始开发：
+剩余门禁按以下顺序执行；第 1 项完成前不得进入 Phase 1，其余项是对应阶段的发布门禁：
 
-1. 五个 V2 的真实余额写入流程尚未完成用户小额主网验收。
-2. X Layer Handler 候选尚未生成、测试、由用户部署和充值。
-3. 全量自动化、Chrome、性能和既有链回归尚未执行。
+1. 把链上样本、固定 block、五个 V2 的正式来源与 ABI 证据写入可重复运行的脚本和 fixture。
+2. 五个 V2 的真实余额写入流程尚未完成用户小额主网验收。
+3. X Layer Handler 候选尚未生成、测试、由用户部署和充值。
+4. 全量自动化、Chrome、性能和既有链回归尚未执行。
 
-PotatoSwap/XLS 图片已压缩到 `256×256` 并通过静态资源预算。Manifest 内容生成、注册和发布由后端负责；前端只负责按约定 schema 消费、失败隔离和字段级降级，Manifest 缺失不得让 X Layer 或其他 UI 整体不可用。
+X Layer 链图、专属 USDC 和四个新增 V2 池图已优化并通过静态资源预算；WETH 使用共享图片，OKB/WOKB 继续复用 653B PNG，QuickSwap 保持 AVIF。Manifest 内容生成、注册和发布由后端负责；前端只负责按约定 schema 消费、失败隔离和字段级降级，Manifest 缺失不得让 X Layer 或其他 UI 整体不可用。
 
-发布总门禁：以上三项必须全部完成，才可开放 X Layer 网络入口。
+发布总门禁：以上四项必须全部完成，才可开放 X Layer 网络入口。
 
 ## 5. 计划候选参数
 
@@ -230,7 +233,7 @@ chain:
   chainId: 196
   key: xlayer
   name: X Layer
-  iconFile: public/assets/chains/xlayer.png
+  iconFile: /assets/chains/xlayer.webp
   nativeCurrency:
     name: OKB
     symbol: OKB
@@ -242,7 +245,7 @@ chain:
     weth9Compatible: true
   explorer:
     url: https://www.oklink.com/zh-hans/x-layer/evm
-    iconFile: public/assets/chains/xlayer.png
+    iconFile: /assets/chains/xlayer.webp
   expectedBlockTimeMs: 1000
   refreshIntervalMs: 3333
   quoteFreshnessMs: 6666
@@ -253,10 +256,10 @@ chain:
 commonTokens:
   defaultTokenOut: 0x74b7F16337b8972027F6196A17a631aC6dE26d22
   items:
-    - { kind: native, symbol: OKB, name: OKB, decimals: 18, iconFile: public/assets/native/xlayer.png }
-    - { address: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, symbol: WOKB, decimals: 18, iconFile: public/assets/native/xlayer.png }
-    - { address: 0x74b7F16337b8972027F6196A17a631aC6dE26d22, symbol: USDC, decimals: 6, iconFile: public/assets/tokens/196/usdc.png }
-    - { address: 0x5A77f1443D16ee5761d310e38b62f77f726bC71c, symbol: WETH, decimals: 18, iconFile: public/assets/tokens/196/weth.png }
+    - { kind: native, symbol: OKB, name: OKB, decimals: 18, iconFile: /assets/native/xlayer.png }
+    - { address: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, symbol: WOKB, decimals: 18, iconFile: /assets/native/xlayer.png }
+    - { address: 0x74b7F16337b8972027F6196A17a631aC6dE26d22, symbol: USDC, decimals: 6, iconFile: /assets/tokens/196/usdc.webp }
+    - { address: 0x5A77f1443D16ee5761d310e38b62f77f726bC71c, symbol: WETH, decimals: 18, iconFile: /assets/shared/weth.png }
 
 routeFi:
   quoteEngine: 0x63b97Dd0166818ca02105D61700D006d6dA64279
@@ -264,21 +267,22 @@ routeFi:
   approvalSpenderIsSwapExecutor: true
   defaultSlippageBps: 100
   defaultDeadlineSeconds: 300
+  # 以下 metadata 是 EvmRouteFiProfile 的组成部分，与 RouteFi 地址同 chunk 加载。
   venueMetadata:
     "0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb":
-      { protocolType: 0, label: PotatoSwap V2, iconFile: public/assets/pools/potatoswap.jpeg }
+      { protocolType: 0, label: PotatoSwap V2, iconFile: /assets/pools/potatoswap.webp }
     "0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99":
-      { protocolType: 6, label: QuickSwap Algebra V3, iconFile: public/assets/pools/QuickSwap.avif }
+      { protocolType: 6, label: QuickSwap Algebra V3, iconFile: /assets/pools/QuickSwap.avif }
   unknownVenueLabel: 交易路径
 
 liquidity:
   estimateContractGasBeforeSubmit: true
   dexes:
-    - { key: uniswap-v2, compatibility: v2, factory: 0xDf38F24fE153761634Be942F9d859f3DBA857E95, router: 0x182a927119D56008d921126764bF884221b10f59, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 30 }
-    - { key: potatoswap-v2, compatibility: v2, factory: 0x630DB8E822805c82Ca40a54daE02dd5aC31f7fcF, router: 0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 25 }
-    - { key: dyorswap-v2, compatibility: v2, factory: 0x2CcaDb1e437AA9cDc741574bDa154686B1F04C09, router: 0x7cCc1e278aCA552a1280af2fd44920C645caad35, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 30 }
-    - { key: xls-v2, compatibility: v2, factory: 0x717Ab5dE152bcB2F42BA10a6a087373db1A79F84, router: 0x8c3ceaBeBc63294704Eca5E6Db025C7495A3Fac1, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, wrappedNativeGetter: WOKB, swapFeeBps: 25 }
-    - { key: okie-v2, compatibility: v2, factory: 0xF1cBfB1b12408dEDbA6Dcd7BB57730bAef6584fB, router: 0x5B378bF43f63D6Bd1623D28d984549240EB7422e, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 25 }
+    - { key: uniswap-v2, label: Uniswap V2, enabled: true, compatibility: v2, factory: 0xDf38F24fE153761634Be942F9d859f3DBA857E95, router: 0x182a927119D56008d921126764bF884221b10f59, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 30, sourceUrl: <Phase 0 verified source URL>, verifiedAt: <evidence date> }
+    - { key: potatoswap-v2, label: PotatoSwap V2, enabled: true, compatibility: v2, factory: 0x630DB8E822805c82Ca40a54daE02dd5aC31f7fcF, router: 0xEFeeC38B53895D8228e2D63AE6e467C0AD6cd629, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 25, sourceUrl: <Phase 0 verified source URL>, verifiedAt: <evidence date> }
+    - { key: dyorswap-v2, label: DYORSwap V2, enabled: true, compatibility: v2, factory: 0x2CcaDb1e437AA9cDc741574bDa154686B1F04C09, router: 0x7cCc1e278aCA552a1280af2fd44920C645caad35, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 30, sourceUrl: <Phase 0 verified source URL>, verifiedAt: <evidence date> }
+    - { key: xls-v2, label: XLS V2, enabled: true, compatibility: v2, factory: 0x717Ab5dE152bcB2F42BA10a6a087373db1A79F84, router: 0x8c3ceaBeBc63294704Eca5E6Db025C7495A3Fac1, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, wrappedNativeGetter: WOKB, swapFeeBps: 25, sourceUrl: <Phase 0 verified source URL>, verifiedAt: <evidence date> }
+    - { key: okie-v2, label: OKIE V2, enabled: true, compatibility: v2, factory: 0xF1cBfB1b12408dEDbA6Dcd7BB57730bAef6584fB, router: 0x5B378bF43f63D6Bd1623D28d984549240EB7422e, wrappedNative: 0xe538905cf8410324e03A5A23C1c177a474D59b2b, swapFeeBps: 25, sourceUrl: <Phase 0 verified source URL>, verifiedAt: <evidence date> }
 
 gas:
   mode: legacy-gas-price
@@ -291,10 +295,11 @@ gas:
 rpc:
   probeIntervalMs: 1000
   httpNodes:
-    - { url: <user Ankr RPC 1>, supplier: ankr, batchSupported: true, exposure: public }
-    - { url: <user Ankr RPC 2>, supplier: ankr, batchSupported: true, exposure: public }
-    - { url: https://rpc.xlayer.tech, supplier: xlayer-official, batchSupported: true, exposure: public }
-    - { url: https://xlayerrpc.okx.com, supplier: xlayer-official, batchSupported: true, exposure: public }
+    - { id: <generated by pnpm rpc:add>, url: <user Ankr RPC 1>, verifiedChainId: 196, batchSupported: true, disabled: false }
+    - { id: h196-rpc, url: https://rpc.xlayer.tech, verifiedChainId: 196, batchSupported: true, disabled: false }
+    - { id: <generated by pnpm rpc:add>, url: <user Ankr RPC 2>, verifiedChainId: 196, batchSupported: true, disabled: false }
+    - { id: h196-xlayerrpc, url: https://xlayerrpc.okx.com, verifiedChainId: 196, batchSupported: true, disabled: false }
+  wssNodes: []
 
 handler:
   nativeUsdOracle: 0x4Ff345b18a2bF894F8627F41501FBf30d5C5e7BE
@@ -328,9 +333,9 @@ staticData:
 
 1. 把本节链上样本固化为可重复运行的只读验证脚本及 fixture，避免文档成为唯一证据。
 2. 对资产与第三方 DEX 保存 OKLink verified source/ABI 或正式部署页快照；链上行为与网页标签冲突时以 runtime 和行为测试为准。
-3. PotatoSwap/XLS 已压缩到 `256×256`，WOKB 复用本地 X Layer 原生币图标；后续资产改动继续要求 `pnpm run check:static-assets` 通过。
+3. X Layer 链图、专属 USDC 与 PotatoSwap/DYORSwap/XLS/OKIE 已生成最终 WebP，WETH 使用共享资源，WOKB 复用本地 X Layer 原生币 PNG；后续资产改动继续要求 `pnpm run check:static-assets` 通过。
 
-门禁：验证脚本必须在两个不同供应商 RPC 上得到一致结果；失败时可以继续开发隔离代码，但不得开放生产入口。
+门禁：验证脚本必须分别在一个 Ankr endpoint 和一个 X Layer 官方 endpoint 上得到一致结果；这是证据来源要求，不改变 endpoint 级健康模型。失败时可以继续开发隔离代码，但不得开放生产入口。
 
 ### Phase 1：共享 V2 流动性能力扩展
 
@@ -394,37 +399,37 @@ ca/xlayer/
 7. 用真实余额完成买入/卖出/转账三阶段 `eth_call`，要求状态全通过且调用前后余额不变。
 8. 更新 `deployments/x-layer-mainnet.json`，前端 Profile 仅使用同一已验收地址。
 
-### Phase 4：链级前端接入
+### Phase 4：候选 Profile 与最终链级启用
 
-最小 App 层：
-
-- `src/config/evm-chains.ts` 只增加 `196 / xlayer / X Layer / xlayer.png`。
-- `src/config/networks.ts` 继续从 descriptor 派生，不复制列表。
-
-EVM 配置层：
+候选 Profile：
 
 ```text
-src/ecosystems/evm/config/registrations/xlayer.ts
 src/ecosystems/evm/config/profiles/xlayer/gas.ts
 src/ecosystems/evm/config/profiles/xlayer/tokens.ts
 src/ecosystems/evm/config/profiles/xlayer/routefi.ts
-src/ecosystems/evm/config/profiles/xlayer/route-venues.ts
-src/ecosystems/evm/config/profiles/xlayer/handler.ts
 src/ecosystems/evm/config/profiles/xlayer/liquidity.ts
+src/ecosystems/evm/config/profiles/xlayer/handler.ts  # 仅在已部署地址通过验收后创建
 ```
 
 要求：
 
-- Registration 顶层只包含 descriptor、轻量地址与 loader。
-- Token/Gas/RouteFi/Handler/Liquidity 合并为独立 `evm-profile-xlayer` chunk。
-- 把协议名称与图标解析改为链级 venue metadata：BSC 继续使用现有结果，X Layer 只注册本计划已验证的两个 venue key，并支持 `protocolType=6`；不得把 `protocol-label.ts` 的 BSC 映射直接扩成全链真相。
-- `asset-manifest.ts` 增加 X Layer chain/native/token 与 PotatoSwap、DYORSwap、XLS、OKIE、QuickSwap 本地图标映射；缺图时保留名称，不发起远程首屏图片请求。
+- 在最终启用前，候选 Profile 只由针对性测试直接导入；测试可组装本地 registration fixture，但不得修改 `EVM_CHAIN_DESCRIPTORS`、`SUPPORTED_CHAINS`、`src/ecosystems/evm/config/chains.ts`、生产 RPC JSON 或生产 Chain Registry。
+- 扩展 `EvmRouteFiProfile`，让 `venueMetadata` 与 `unknownVenueLabel` 成为 RouteFi Profile 字段；X Layer 的两个已验证 venue key 直接写入 `profiles/xlayer/routefi.ts`，不得创建独立 `route-venues.ts` 或新的 metadata loader。
+- 协议名称与图标解析接收当前链的 RouteFi Profile：BSC 继续使用既有结果，X Layer 支持 `protocolType=6`；不得把 `protocol-label.ts` 的 BSC 映射直接扩成全链真相。未知 key 使用 Profile 的中性回退。
 - Selection 复用 `routefi-only-selection-capability`，保持 `poolDetection=false`。
 - Handler 复用共享 internal-anchor ABI，价格调用只传 QuoteEngine 与 token 列表。
-- 创建 Chain ID `196` Registration 后先保持入口不可选；只有 Phase 1–7、Handler 部署/充值和完整回归全部通过后，才在生产 Chain Registry 开放。
 - 风险检测只请求经验证支持 X Layer 的 GoPlus；不加载 Honeypot 客户端、不展示 Honeypot 来源。
 - 所有面向用户的错误必须使用“当前交易路径暂不支持”“暂未找到可用报价”等业务语言，不暴露 RouteFi、Multicall item、内部函数名或合约实现细节。
 - 补齐中英文网络、DEX、静态数据不可用和用户错误文案，并通过 `check:i18n`。
+
+最终启用提交必须原子包含：
+
+- `src/config/evm-chains.ts` 增加 `196 / xlayer / X Layer / xlayer.webp`；`src/config/networks.ts` 继续从 descriptor 派生，不复制列表。
+- `src/ecosystems/evm/config/chain-addresses.ts` 与 `src/ecosystems/evm/config/chains.ts` 增加 Chain ID `196`。
+- `src/ecosystems/evm/config/registrations/xlayer.ts` 顶层只包含 descriptor、轻量地址与 Profile loader，Token/Gas/RouteFi/Handler/Liquidity 合并为独立 `evm-profile-xlayer` chunk。
+- `src/ecosystems/evm/assets/asset-manifest.ts` 增加 X Layer chain/native/token 与 PotatoSwap、DYORSwap、XLS、OKIE、QuickSwap 本地图标映射；缺图时保留名称，不发起远程首屏图片请求。
+- `src/config/rpc-nodes.json` 按 Schema v2 加入四个 endpoint；`src/ecosystems/evm/config/chain-registry.ts` 注册 X Layer。
+- Phase 1–7、Handler 部署/充值和完整回归已通过。提交落地后 X Layer 立即成为正常可选网络，不存在隐藏链、禁用 Registration 或中间 Registry 状态。
 
 Manifest 前端契约：
 
@@ -446,8 +451,8 @@ Gas：
 
 RPC/加载：
 
-- 切到 X Layer 时 quick probe 与 EvmShell/Profile 并行；quick 最多探测两个不同供应商 endpoint。
-- 两个 Ankr endpoint 共享供应商健康度，不得伪装成两个独立容灾供应商。
+- 切到 X Layer 时 quick probe 与 EvmShell/Profile 并行；现有 quick 逻辑仍只探测配置顺序中的前两个 endpoint，因此顺序固定为“Ankr 1、X Layer 官方 1、Ankr 2、X Layer 官方 2”。
+- 健康度、冷却、排序与回退都按 endpoint ID 独立维护；不新增供应商字段或共享健康度。来源多样性只通过 endpoint 配置顺序和 Phase 0 证据矩阵表达。
 - full probe 继续在主内容/Banner 后 delayed idle，后台页暂停；不得因新链增加首屏并发。
 - 默认 Gas 与 Handler 价格复用调度 tick，但保持独立 direct call 和失败隔离。
 - 把 X Layer RPC 域名、WOKB、常用代币、RouteFi、Handler、DEX 地址加入首屏 forbidden symbols。
@@ -457,14 +462,16 @@ RPC/加载：
 
 静态/单元：
 
-- `SelectableEvmChainId`、Registry、descriptor、legacy chain 一致性。
+- 候选阶段测试直接导入 X Layer Profile，并断言生产 `SelectableEvmChainId`、descriptor、RPC JSON 与 Registry 中均不存在 Chain ID `196`；最终启用提交再断言四者原子出现且 legacy chain 一致。
 - X Layer Profile 地址、metadata、默认币、Gas、刷新参数、RouteFi、Handler 与五个 V2；断言流动性配置中不存在 Algebra。
-- Chain-aware venue resolver：BSC 既有映射不变；X Layer Potato/QuickSwap 名称和图标命中，`protocolType=6` 可显示，未知 key 使用中性回退。
+- `EvmRouteFiProfile` 内嵌 venue metadata：BSC 既有映射不变；X Layer Potato/QuickSwap 名称和图标命中，`protocolType=6` 可显示，未知 key 使用中性回退；Bundle 中不得产生独立 `route-venues` chunk。
 - Handler ABI 精确解码，只允许 `getTokenPrices(address,address[])`。
 - 任意非主币输入和与当前交易无关的 token 仍可独立定价。
 - V2 spot 返回 `POOL_SPOT`；Algebra/未知 spot reader 返回 `QUOTE_ESTIMATE`。
 - Honeypot Chain ID `196` 保持 unsupported，GoPlus 失败仅作为候补源失败。
 - X Layer 与 BSC/Base/Ethereum/Arbitrum Profile、缓存、RPC、Gas、allowance、position 两两隔离。
+- RPC Schema v2、四个 endpoint 的稳定 ID/链号/Batch 能力及 endpoint 级健康状态隔离；同来源 URL 之间也不得共享冷却。
+- Profile 完整性断言按各链实际启用的 DEX 类型校验；X Layer 只要求五个 V2，不得沿用“每条生产 EVM 链必须有 V3”的假设。
 - Potato/XLS 图片预算、首屏 forbidden、Bundle chunk 归属。
 - Manifest 覆盖 BSC 同结构成功、Chain ID `196` 缺 entry、404、超时、缺单项字段、单项非法和 last-known-good；任何失败都不得阻塞其他 UI。
 - 入口门禁测试：缺 Handler、未充值、任一已配置 V2 或核心回归失败时，X Layer 均不可选；Manifest 缺失只隐藏对应远程内容，不影响网络、Swap 和流动性入口；QuickSwap Algebra V3 不出现在流动性入口。
@@ -524,10 +531,10 @@ pnpm run test:handler:xlayer-withdraw
 2. `feat: add X Layer V2 liquidity types`
 3. `feat: add X Layer Handler deployment candidate`
 4. `test: add X Layer Handler validation gates`
-5. `feat: add disabled X Layer profiles and manifest fallback`
+5. `feat: add X Layer candidate profiles and manifest fallback`
 6. `test: add X Layer runtime, manifest and first-screen gates`
 7. `docs: add X Layer manual verification`
-8. `feat: enable X Layer production entry`（仅在五个 V2、Handler、Manifest 前端容错与全部回归同时通过后）
+8. `feat: enable X Layer production entry`（仅在五个 V2、Handler、Manifest 前端容错与全部回归同时通过后；原子加入 descriptor、链地址、RPC、Registration 与 Registry）
 
 不得把 V2 流动性能力、Handler 候选、用户部署地址、生产 Registry 和真实交易混成一个提交。
 
@@ -542,10 +549,11 @@ X Layer 接入完成必须同时满足：
 - QuickSwap Algebra V3 仅作为 RouteFi Swap venue 可识别并可执行，不出现在流动性配置、池列表或 position 生命周期中；
 - OKB/USD Oracle 与 Sequencer 策略通过安全审查；
 - Handler 由用户部署、充值并通过 owner/runtime/非代理、任意 token internal-anchor、双成功来源和真实余额三阶段测税；
-- 前端只在 Handler、五个 V2 流动性生命周期、RouteFi Swap、Manifest 前端容错与完整回归全部验收后启用 Chain ID `196`；Manifest 内容生成与发布由后端独立负责；
+- 前端只在 Handler、五个 V2 流动性生命周期、RouteFi Swap、Manifest 前端容错与完整回归全部验收后原子启用 Chain ID `196`，不引入隐藏链或禁用 Registration；Manifest 内容生成与发布由后端独立负责；
 - 默认 Gas、base fee、L1 数据费和 Native MAX 通过；
-- RPC 具备供应商级 fallback，公开凭证策略已确认；
+- RPC 按 endpoint ID 独立测速、冷却、排序和 fallback，公开凭证策略已确认；同供应商 endpoint 不共享健康度；
 - X Layer 使用动态 Profile/chunk，其他链不加载其地址和 runtime；
+- 链级 venue metadata 内嵌于 `EvmRouteFiProfile`，不产生独立 loader 或 chunk；
 - Manifest 使用 BSC 同结构，缺资源或缺字段只降级对应功能，不阻塞其他 UI；
 - 静态资源、单元测试、构建、Bundle、首屏、Chrome 和人工主网写入清单全部通过；
 - BSC、Base、Ethereum、Arbitrum One、Solana 无功能和性能回退。

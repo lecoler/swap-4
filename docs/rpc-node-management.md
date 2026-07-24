@@ -1,6 +1,6 @@
 # EVM RPC 节点管理
 
-更新时间：2026-07-21
+更新时间：2026-07-24
 
 ## 配置事实源
 
@@ -36,6 +36,8 @@ pnpm rpc:add --scope public --chain-id 8453 --transport http --url <完整URL> -
 非交互模式必须显式提供 `--scope`、`--chain-id`、`--transport`、`--url` 与 `--yes`；`--origin` 可选。Origin 只允许 HTTPS origin（localhost 可用 HTTP），不得包含路径、查询、hash 或凭据。
 
 节点在每链配置中分别写入 `httpNodes` 或 `wssNodes`。RPC 配置 schema 已升级到 v2：不再包含 `nodeReal`，每个 HTTP/WSS endpoint 都必须显式配置 `disabled`。旧的内部本地配置可以暂时缺少 `wssNodes`，读取时按空数组处理；通过新版 `rpc:add` 新增 WSS 后会自动补齐该字段。
+
+当前配置与健康模型严格保持 endpoint 级：每个 URL 使用自己的稳定 ID，测速、排序、业务失败计数、冷却和恢复探测互不共享。配置不保存 `supplier`、provider group 或共享健康度；即使多个 URL 来自同一供应商，也作为独立 endpoint 处理。若希望 quick 首次探测覆盖不同来源，应把不同来源的节点排在配置前两位，不改变 quick 最多探测两个 endpoint 的现有规则。
 
 Base（8453）当前按 PublicNode、Base 官方 RPC、QuickNode 的顺序配置，`probeIntervalMs=2000`；三者 chain ID 均已验证且实测支持 JSON-RPC Batch。运行时仍由 quick/full 健康排序决定 active endpoint，配置顺序只用于初始优先级与同分兜底。
 
