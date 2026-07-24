@@ -231,7 +231,11 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
           input.initialPriceTokens.token1,
         ).toString();
       }
-      const { resolveLiquidityApprovalTxs, submitLiquidityTx } = await import('../liquidity-transactions');
+      const {
+        resolveLiquidityApprovalTxs,
+        resolveLiquidityGasOverrides,
+        submitLiquidityTx,
+      } = await import('../liquidity-transactions');
       const tx = input.v3AddMode === 'increase' && input.canBuildV3Action
         ? await adapter.buildIncreaseLiquidityTx?.({
             chainId: input.chainId,
@@ -264,10 +268,13 @@ export function useLiquidityActionHandlers(input: UseLiquidityActionHandlersInpu
       const approvalTxs = await resolveLiquidityApprovalTxs(wallet, approvals);
       if (approvalTxs.length) {
         const { submitAtomicBatchIfAvailable } = await import('../../../domains/wallet/tx-batch');
+        const batchGasOverrides = input.batchGasSavingEnabled
+          ? await resolveLiquidityGasOverrides(submitOptions)
+          : submitOptions.gasOverrides;
         const batchResult = await submitAtomicBatchIfAvailable(wallet, [...approvalTxs, tx], {
           allowBatch: input.batchGasSavingEnabled,
-          // 默认档交由钱包管理原子批次费用；固定档仍严格使用用户选择值。
-          gasOverrides: submitOptions.gasOverrides,
+          // 默认档在批量钱包请求前也即时刷新；固定档仍严格使用用户选择值。
+          gasOverrides: batchGasOverrides,
         });
         if (batchResult.submitted) {
           await refreshLiquidityView();

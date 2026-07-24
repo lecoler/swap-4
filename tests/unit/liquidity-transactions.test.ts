@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { submitLiquidityTx, submitLiquidityTxWithApprovals } from '../../src/ecosystems/evm/features/liquidity/liquidity-transactions';
+import {
+  resolveLiquidityGasOverrides,
+  submitLiquidityTx,
+  submitLiquidityTxWithApprovals,
+} from '../../src/ecosystems/evm/features/liquidity/liquidity-transactions';
 import type { LiquidityTxPlan } from '../../src/ecosystems/evm/features/liquidity/types';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
@@ -21,6 +25,19 @@ function arbitrumWalletWithProvider(provider: Eip1193Provider): WalletState {
 }
 
 describe('liquidity transactions', () => {
+  it('resolves a fresh default gas price for the next liquidity wallet request', async () => {
+    let refreshCount = 0;
+
+    await expect(resolveLiquidityGasOverrides({
+      refreshGasPriceWei: async () => {
+        refreshCount += 1;
+        return '21000000';
+      },
+    })).resolves.toEqual({ gasPrice: '21000000' });
+
+    expect(refreshCount).toBe(1);
+  });
+
   it('applies gas overrides to a liquidity transaction', async () => {
     const sent: unknown[] = [];
     const provider: Eip1193Provider = {

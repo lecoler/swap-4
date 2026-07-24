@@ -30,7 +30,7 @@ export interface SubmitLiquidityTxOptions {
 const GAS_LIMIT_BUFFER_NUMERATOR = 120n;
 const GAS_LIMIT_BUFFER_DENOMINATOR = 100n;
 
-async function resolveLiquidityGasOverrides(
+export async function resolveLiquidityGasOverrides(
   options: SubmitLiquidityTxOptions,
 ): Promise<GasSpeedOverrides> {
   if (!options.refreshGasPriceWei) return options.gasOverrides ?? {};
