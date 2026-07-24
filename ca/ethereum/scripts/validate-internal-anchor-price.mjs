@@ -30,7 +30,7 @@ await validateInternalAnchorPrice({
   maxOracleStaleSeconds: 3600,
   sequencerFeed: null,
   // Project RouteFi deployment, verified by the existing Ethereum gates.
-  quoteEngine: getAddress('0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09'),
+  quoteEngine: getAddress('0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417'),
   // State-override-only validation addresses; never used as deployments.
   testHandler: getAddress('0x1000000000000000000000000000000000000001'),
   testQuoteEngine: getAddress(

@@ -20,6 +20,8 @@
 - [x] 默认币对为 ETH → USDC，WETH、USDC、USDT、DAI 图标、地址与精度正确。
 - [x] 区块周期 `12_000ms` 派生刷新周期 `40_000ms`、展示 freshness `80_000ms`。
 - [x] RouteFi、Handler、V2/V3 Liquidity、Gas 与缓存均按 Chain ID `1` 隔离。
+- [x] 当前 QuoteEngine 为 `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417`，SwapExecutor/ApprovalSpender 为 `0xA0307F12D66F114465fFAE0De33041E22587812B`；两者 checksum、runtime 与 EIP-1967 非代理槽已完成只读核验。
+- [x] 合约切换后的 `pnpm run validate:handler:ethereum` 已通过 internal-anchor 价格、已充值 Handler 三阶段测税和安全向量，live tax 为 `statusBits=7`、`failedStage=0`；全程未签名或广播交易。
 - [x] 默认 Gas 使用 `eth_gasPrice`；设置弹层展示 0.2/0.5/0.75 gwei 固定档，低于最新 base fee 的拦截由自动化测试覆盖。
 - [x] QuickNode 白名单和四个生产 RPC 已在当前生产 Origin `https://app.muskswap.club` 下通过 OPTIONS/POST CORS，POST 均返回 Chain ID `1`；新增其他生产域名时需按新 Origin 重新复核。
 - [x] BSC、Base、Solana 默认值、交易路径、首屏资源和 Bundle 无回退。
@@ -27,7 +29,7 @@
 ## 用户明确授权后才可执行的写入
 
 - [ ] ETH/WETH/USDC/USDT/DAI RouteFi Exact Input/Output。
-- [ ] Ethereum USDT 非零不足 allowance：`approve(0)` → `approve(target)` → Swap。
+- [ ] Ethereum USDT 非零不足 allowance：`approve(0)` → `approve(0xA0307F12D66F114465fFAE0De33041E22587812B)` → Swap。
 - [ ] EIP-5792：reset、target、swap 顺序保持原子批量。
 - [x] Uniswap V3 mint/add liquidity：交易 [`0xbcfd7ffaad23a22d94a538ad8c87cbcd498d2d414b5027ebfe2e58c3b6b1cee1`](https://etherscan.io/tx/0xbcfd7ffaad23a22d94a538ad8c87cbcd498d2d414b5027ebfe2e58c3b6b1cee1) 成功调用官方 PositionManager `0xC36442b4a4522E871399CD717aBDD847Ab11FE88` 的 `mint`，为 WETH/USDT 0.05% 池铸造 NFT `1339236`；实际加入 `0.000012158117461996 ETH/WETH + 0.036327 USDT`。
 - [ ] Uniswap V2 add/remove。

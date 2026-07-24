@@ -39,8 +39,8 @@ Uniswap V3 `SwapRouter02` 不是当前流动性管理 Adapter 所需的 `Nonfung
 | USDC | `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48` | checksum、runtime、`USD Coin / USDC / 6` 已确认；正式实现前补 Circle 官方来源 |
 | USDT | `0xdAC17F958D2ee523a2206206994597C13D831ec7` | checksum、runtime、`Tether USD / USDT / 6` 已确认；正式实现前补 Tether 官方来源 |
 | DAI | `0x6B175474E89094C44Da98b954EedeAC495271d0F` | checksum、runtime、`Dai Stablecoin / DAI / 18` 已确认；正式实现前补 Maker/Sky 官方来源 |
-| RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | checksum、四 RPC runtime、Exact Input/Output、固定 Route 与 `hashRoute` 已确认；地址来源仍以用户提供为准 |
-| RouteFi SwapExecutor / ApprovalSpender | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | checksum、四 RPC runtime、spender ABI 与两个固定 Route 提交 selector 已确认；地址来源仍以用户提供为准 |
+| RouteFi QuoteEngine | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | 2026-07-24 用户替换；checksum、Ethereum runtime、EIP-1967 非代理槽、internal-anchor 价格与 RouteFi ABI 只读门禁已通过 |
+| RouteFi SwapExecutor / ApprovalSpender | `0xA0307F12D66F114465fFAE0De33041E22587812B` | 2026-07-24 用户替换；checksum、Ethereum runtime、EIP-1967 非代理槽、固定 Route 三阶段测税与安全向量已通过 |
 | Uniswap V2 Router02 | `0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D` | checksum、runtime 与 Uniswap 官方部署页一致 |
 | Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | checksum、runtime 与 Uniswap 官方部署页一致；不作为流动性 PositionManager |
 | V3 fee 顺序 | `0.3% / 0.05% / 0.01% / 1%` | 映射为 `3000/60`、`500/10`、`100/1`、`10000/200`；默认项已冻结为首项 `0.3%` |
@@ -137,7 +137,7 @@ Handler 验收后的生产接入结果：
 - 为全部地址保存 Chain ID、原始值、checksum、官方来源、runtime 长度/hash 与验证日期。
 - 检查 RouteFi、USDC 等合约的 Proxy implementation/admin/beacon，记录升级风险。
 - 用至少两个公开 RPC 验证 RouteFi `hashRoute`、Exact Input/Output 和 SwapExecutor 模拟。
-- 验证 ApprovalSpender 确实等于 `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`。
+- 验证 ApprovalSpender 确实等于 `0xA0307F12D66F114465fFAE0De33041E22587812B`。
 
 门禁：RouteFi ABI、spender 或 Handler Oracle 任一未确认时，不进入链级运行时接入。Gas 已确认采用绝对 legacy `gasPrice`，不再属于待确认门禁。
 
@@ -329,7 +329,7 @@ Chrome 只读验收：
 真实写入另建 `docs/manual-verification/ethereum-mainnet.md`，由用户逐笔确认并执行：
 
 - 小额 ETH ↔ USDC；
-- ERC-20 approve 目标严格等于 `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`；
+- ERC-20 approve 目标严格等于 `0xA0307F12D66F114465fFAE0De33041E22587812B`；
 - Ethereum USDT allowance 为非零但不足时，按顺序完成清零授权与目标授权，再执行 Swap；
 - Exact Input/Output；
 - 支持钱包的 EIP-5792 batch；

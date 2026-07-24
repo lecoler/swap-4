@@ -60,8 +60,8 @@ describe('handler config', () => {
       swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
     });
     expect(getHandlerRouteFiContracts(1)).toEqual({
-      quoteEngine: '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',
-      swapExecutor: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
+      quoteEngine: '0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417',
+      swapExecutor: '0xA0307F12D66F114465fFAE0De33041E22587812B',
     });
     expect(getHandlerRouteFiContracts(42161)).toEqual({
       quoteEngine: '0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09',

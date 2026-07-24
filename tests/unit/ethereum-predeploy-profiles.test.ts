@@ -78,6 +78,10 @@ describe('Ethereum pre-activation profiles', () => {
   it('freezes RouteFi and standard Uniswap V2/V3 candidates', () => {
     expect(ETHEREUM_ROUTEFI_PROFILE).toMatchObject({
       chainId: 1,
+      contracts: {
+        quoteEngine: '0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417',
+        swapExecutor: '0xA0307F12D66F114465fFAE0De33041E22587812B',
+      },
       defaultSlippageBps: 100,
       defaultDeadlineSeconds: 300,
     });
