@@ -1,0 +1,426 @@
+# Arbitrum One 主网接入开发计划
+
+更新时间：2026-07-24
+
+状态：待执行。本文仅冻结接入方案与门禁，不代表 Arbitrum One 已进入生产支持范围，也不授权部署合约、充值 Handler、授权代币或广播交易。
+
+依据：
+
+- [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)
+- [`../ecosystem-runtime-boundary.md`](../ecosystem-runtime-boundary.md)
+- [`../frontend-reuse-guide.md`](../frontend-reuse-guide.md)
+- [`../rpc-node-management.md`](../rpc-node-management.md)
+- [`../performance-budget.md`](../performance-budget.md)
+
+## 1. 接入结论
+
+Arbitrum One 可按“标准 EVM 链”接入，继续复用现有 EVM Swap、RouteFi-only selection capability、Handler route-aware 定价、通用 Uniswap V2/V3 Liquidity Adapter、钱包、Gas、交易记录和共享 UI。链级差异只进入 descriptor、Registration、Feature Profile、RPC JSON、静态资产与 `ca/arbitrum/` Handler 候选。
+
+硬性边界：
+
+1. 不复制 Base 或 Ethereum 页面、hook、RouteFi 执行器、V2/V3 Adapter。
+2. Handler 未部署并通过部署后只读验收前，不把 Chain ID `42161` 注册为生产可选网络，不向前端 Handler Profile 写零地址、临时地址或环境变量占位。
+3. 新链 Profile 必须动态加载；Arbitrum RPC、Token、RouteFi、Handler、Liquidity 地址不得进入 App/entry 首屏静态闭包。
+4. BSC、Base、Ethereum、Solana 的默认网络、默认币对、Gas 配置、缓存、Handler、Liquidity 和加载性能不得改变。
+5. 所有真实主网写入由用户逐笔确认并操作；自动化阶段只执行本地测试与链上只读调用。
+
+## 2. 用户原始参数
+
+下表原样保存用户提供内容。除已是正确 EIP-55 的值外，不在本表自动改写大小写。
+
+| 分类 | 用户提供值 | 初步状态 |
+| --- | --- | --- |
+| 网络 | Arbitrum One，Chain ID `42161` | 已由官方链信息和两个 RPC 确认 |
+| 区块浏览器 | `https://arbiscan.io/` | 已由官方链信息确认；工程配置将去除尾部 `/` |
+| 原生币 | ETH | 工程冻结为 `Ether / ETH / 18` |
+| WETH | `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1` | checksum、官方部署资料、双 RPC runtime、metadata 已通过 |
+| USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | checksum、Circle 官方资料、双 RPC runtime、metadata 已通过 |
+| USDT | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | 地址和 runtime 通过；链上当前 metadata 为 `USD₮0 / USD₮0 / 6`，需用户确认 UI 命名 |
+| DAI | `0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1` | checksum、双 RPC runtime、metadata 已通过；协议身份仍需保存正式来源 |
+| RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | checksum、双 RPC runtime 已通过；ABI/Proxy/真实 route 仍需 Phase 0 验证 |
+| RouteFi SwapExecutor / approve spender | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | checksum、双 RPC runtime 已通过；spender/ABI/Proxy 仍需 Phase 0 验证 |
+| Uniswap V2 Router02 | `0x4752ba5dbc23f44d87826276bf6fd6b1c372ad24` | 与 Uniswap 官方 Arbitrum 地址一致；用户值为全小写，代码录入前需确认 EIP-55 候选 |
+| Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | checksum、Uniswap 官方资料、双 RPC runtime 已通过 |
+| V3 fee | `0.3% / 0.05% / 0.01% / 1%` | fee 值与 tick spacing 已知；默认项暂按首项 `0.3%`，需用户确认 |
+| GasPrice | 默认 / 中 `0.03` / 快 `0.1` / 即时 `0.5` gwei | 默认档为实时 `eth_gasPrice`；中映射现有 `standard` 固定档 |
+| RPC | `https://open-platform.nodereal.io/1511301e49674c9e80120aa432c15eca/arbitrum-nitro/` | 用户确认 key 已做白名单；Chain ID 与读取通过，HTTP Batch 未通过 |
+
+用户已明确允许 NodeReal URL 进入前端生产 RPC 配置。它仍只能出现在既有 RPC JSON 与必要文档中，不得复制到错误提示、分析日志或业务模块。
+
+## 3. 初步只读核验结果
+
+核验日期：2026-07-24。
+
+### 3.1 官方事实
+
+- Arbitrum 官方链信息确认 Arbitrum One 使用 Chain ID `42161`、Nitro Rollup、官方公共 RPC `https://arb1.arbitrum.io/rpc` 和 Arbiscan；官方公共 RPC 无 SLA，生产依赖建议使用第三方节点。
+- Arbitrum 官方资料确认最低 Gas Price 为 `0.02 gwei`。用户固定档 `0.03 / 0.1 / 0.5 gwei` 均高于当前官方最低值，但提交前仍需沿用实时可执行性门禁。
+- Uniswap 官方部署页确认 V2 Factory、V2 Router02、V3 Factory、V3 NonfungiblePositionManager、V3 SwapRouter02 和 WETH 地址。
+- Chainlink 官方资料确认 Arbitrum One Sequencer Uptime Feed。
+- Circle 官方资料确认用户提供的是 Arbitrum 原生 USDC 地址。
+- USDT0 官方资料说明 Arbitrum 上既有 USDT 已升级为 USDT0，并保留同一合约地址；本次链上 `symbol()` 与 `name()` 均返回 `USD₮0`。
+
+来源：
+
+- [Arbitrum chain information](https://docs.arbitrum.io/for-devs/dev-tools-and-resources/chain-info)
+- [Uniswap V2 deployments](https://developers.uniswap.org/docs/protocols/v2/deployments)
+- [Uniswap V3 Arbitrum deployments](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-arbitrum-deployments)
+- [Chainlink L2 Sequencer Uptime Feeds](https://docs.chain.link/data-feeds/l2-sequencer-feeds)
+- [Circle USDC contract addresses](https://developers.circle.com/stablecoins/usdc-contract-addresses)
+- [USDT0 on Arbitrum](https://blog.usdt0.to/your-usdt0-now-on-arbitrum)
+- [USDT0 developer guide](https://docs.usdt0.to/technical-documentation/developer/)
+
+### 3.2 地址与 runtime
+
+用户 NodeReal RPC 与 Arbitrum 官方 RPC 都返回 Chain ID `42161`，并对下列地址返回一致的非空 runtime：
+
+| 合约 | 地址 | Runtime bytes |
+| --- | --- | ---: |
+| WETH | `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1` | 2,092 |
+| USDC | `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | 1,852 |
+| USD₮0（用户称 USDT） | `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | 2,141 |
+| DAI | `0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1` | 4,926 |
+| RouteFi QuoteEngine | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | 14,655 |
+| RouteFi SwapExecutor | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | 22,092 |
+| Uniswap V2 Router02 | `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24` | 17,891 |
+| Uniswap V3 SwapRouter02 | `0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45` | 24,497 |
+
+V2 Router02 的 EIP-55 候选为 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24`。该候选仅用于展示核验结果；在用户确认前，不用它替换用户原始值或写入代码。
+
+待作为工程补充项继续核验的地址：
+
+| 合约 | 候选地址 | 初步证据 |
+| --- | --- | --- |
+| Uniswap V2 Factory | `0xf1D7CC64Fb4452F05c498126312eBE29f30Fbcf9` | Uniswap 官方部署页；双 RPC runtime 一致 |
+| Uniswap V3 Factory | `0x1F98431c8aD98523631AE4a59f267346ea31F984` | Uniswap 官方部署页；双 RPC runtime 一致 |
+| V3 NonfungiblePositionManager | `0xC36442b4a4522E871399CD717aBDD847Ab11FE88` | Uniswap 官方部署页；双 RPC runtime 一致 |
+| Multicall3 | `0xcA11bde05977b3631167028862bE2a173976CA11` | 双 RPC runtime 一致；Phase 0 补正式来源 |
+| Chainlink ETH/USD | `0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612` | 双 RPC runtime 一致；Phase 0 补 feed decimals/heartbeat/Proxy 证据 |
+| Chainlink Sequencer Uptime Feed | `0xFdB631F5EE196F0ed6FAa767959853A9F217697D` | Chainlink 官方资料；双 RPC runtime 一致 |
+
+### 3.3 Token metadata
+
+| 地址 | 链上 name | 链上 symbol | decimals |
+| --- | --- | --- | ---: |
+| `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1` | Wrapped Ether | WETH | 18 |
+| `0xaf88d065e77c8cC2239327C5EDb3A432268e5831` | USD Coin | USDC | 6 |
+| `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` | USD₮0 | USD₮0 | 6 |
+| `0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1` | Dai Stablecoin | DAI | 18 |
+
+不得仅按 `USDT` symbol 套用 Ethereum USDT 的 reset-to-zero 授权策略。Phase 0 必须按 Chain ID `42161` 和完整地址实测 allowance 非零且不足时的授权行为，再决定使用标准单笔授权还是链级地址策略。
+
+### 3.4 RPC、区块时间和刷新参数
+
+- NodeReal 单请求 `eth_chainId`、`eth_blockNumber`、`eth_getCode`、`eth_call`、`eth_gasPrice` 已通过。
+- NodeReal JSON-RPC HTTP Batch 当前返回非数组结果，因此计划记录 `supportsBatch=false`，不得假设其支持 Batch。
+- 官方 RPC 用作第二只读证据源，不自动作为生产 fallback；其官方文档明确无 SLA。
+- 最近 1,000 个块的实测平均间隔约 `249ms`，最近 5,000 个块约 `250ms`。计划候选 `expectedBlockTimeMs=250`。
+- 按当前统一公式 `floor(expectedBlockTimeMs / 0.3)`，活跃刷新周期为 `833ms`，报价缓存过期时间为 `1,666ms`。
+- 快速刷新只在当前链、页面可见、存在有效金额与活动请求时运行；禁止请求重叠。默认 GasPrice 查询加入 Handler 现价同一调度 tick，固定 Gas 档不轮询。
+- `833ms` 是高频配置，Phase 5 必须验证 NodeReal 限流、失败退避、后台页暂停和低端设备主线程开销。若需调整，不得静默改成任意常量，必须更新正式区块时间或统一调度策略并重新评审所有链。
+
+## 4. 待用户确认的冻结项
+
+以下项目不阻止生成 Handler 候选以外的准备工作，但在对应配置写入生产代码前必须确认：
+
+1. `0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9` 的 UI 名称采用链上当前 `USD₮0`，还是为用户识别保留 `USDT` 别名。建议主 symbol 使用 `USD₮0`，可在描述中注明“原 Arbitrum USDT”。
+2. 确认 V2 Router02 EIP-55 候选 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24` 可用于代码配置。
+3. 默认输出币建议使用原生 USDC `0xaf88d065e77c8cC2239327C5EDb3A432268e5831`。
+4. V3 默认 fee 建议按用户顺序取第一项 `0.3%`。
+5. RouteFi 默认值建议沿用当前 `100 bps / 300 秒`。
+6. `expectedBlockTimeMs=250`、活跃刷新 `833ms`、缓存过期 `1,666ms` 以链上样本冻结；正式实施前再采样一次。
+7. Handler 建议沿用 `taxSampleWei=100_000_000_000_000`（`0.0001 ETH`）、`maxOracleStaleSeconds=3600`，Sequencer 恢复宽限期需依据 Chainlink 推荐与 Base 实现冻结。
+8. 补充或确认 Arbitrum 链图。当前本地已发现 `public/assets/tokens/42161/` 下的 WETH、USDC、USDT、DAI 图片，但这些文件尚未纳入 Git，实施时需确认来源、USD₮0 命名与视觉内容；原生 ETH 图片优先复用现有同一资产图，不复制远程热链。
+9. 当前只有一个生产级第三方 RPC。可先以 NodeReal 作为唯一启用节点，但上线前建议再提供一个不同供应商 fallback；官方公共 RPC只作为验证源或明确批准后的低优先级 fallback。
+
+## 5. 计划冻结参数
+
+下列 YAML 是实施候选，不是当前生产配置：
+
+```yaml
+chain:
+  chainId: 42161
+  key: arbitrum
+  name: Arbitrum One
+  iconFile: <待确认本地链图>
+  nativeCurrency:
+    name: Ether
+    symbol: ETH
+    decimals: 18
+  wrappedNative:
+    address: 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1
+    symbol: WETH
+    decimals: 18
+    weth9Compatible: true
+  explorer:
+    url: https://arbiscan.io
+  expectedBlockTimeMs: 250
+  refreshIntervalMs: 833
+  quoteFreshnessMs: 1666
+  geckoNetwork: arbitrum
+  multicall3: 0xcA11bde05977b3631167028862bE2a173976CA11
+  feeConfigVersion: "1"
+
+commonTokens:
+  defaultTokenOut: 0xaf88d065e77c8cC2239327C5EDb3A432268e5831
+  items:
+    - { kind: native, symbol: ETH, name: Ether, decimals: 18 }
+    - { address: 0x82aF49447D8a07e3bd95BD0d56f35241523fBab1, symbol: WETH, decimals: 18 }
+    - { address: 0xaf88d065e77c8cC2239327C5EDb3A432268e5831, symbol: USDC, decimals: 6 }
+    - { address: 0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9, symbol: <USD₮0或USDT待确认>, decimals: 6 }
+    - { address: 0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1, symbol: DAI, decimals: 18 }
+
+routeFi:
+  quoteEngine: 0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09
+  swapExecutor: 0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36
+  approvalSpenderIsSwapExecutor: true
+  defaultSlippageBps: 100
+  defaultDeadlineSeconds: 300
+
+liquidity:
+  estimateContractGasBeforeSubmit: true
+  dexes:
+    - key: uniswap-v2
+      compatibility: v2
+      factory: 0xf1D7CC64Fb4452F05c498126312eBE29f30Fbcf9
+      router: 0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24
+    - key: uniswap-v3
+      compatibility: v3
+      factory: 0x1F98431c8aD98523631AE4a59f267346ea31F984
+      positionManager: 0xC36442b4a4522E871399CD717aBDD847Ab11FE88
+      swapRouter02: 0x68b3465833fb72A70ecDF485E0e4C7bD8665Fc45
+      defaultFee: 3000
+      feeTiers:
+        - { fee: 3000, label: 0.3%, tickSpacing: 60 }
+        - { fee: 500, label: 0.05%, tickSpacing: 10 }
+        - { fee: 100, label: 0.01%, tickSpacing: 1 }
+        - { fee: 10000, label: 1%, tickSpacing: 200 }
+
+gas:
+  mode: legacy-gas-price
+  presets:
+    - { key: standard, gwei: "0.03" }
+    - { key: fast, gwei: "0.1" }
+    - { key: instant, gwei: "0.5" }
+
+rpc:
+  probeIntervalMs: 250
+  httpNodes:
+    - url: https://open-platform.nodereal.io/1511301e49674c9e80120aa432c15eca/arbitrum-nitro/
+      scope: public
+      disabled: false
+      supportsBatch: false
+
+handler:
+  nativeUsdOracle: 0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612
+  nativeUsdOracleDecimals: 8
+  maxOracleStaleSeconds: 3600
+  sequencerFeed: 0xFdB631F5EE196F0ed6FAa767959853A9F217697D
+  sequencerGracePeriodSeconds: <Phase 0冻结>
+  taxSampleWei: 100000000000000
+```
+
+## 6. 分阶段开发计划
+
+### Phase 0：参数冻结与安全门禁
+
+1. 由用户确认第 4 节九项待冻结内容。
+2. 对全部地址保存 Chain ID、用户原始值、EIP-55、官方来源、runtime 长度/hash、验证 RPC 与日期。
+3. 检查 WETH、USDC、USD₮0、DAI、RouteFi、DEX、Oracle、Sequencer、Multicall3 的 EIP-1967 implementation/admin/beacon 槽；如为 Proxy，记录 implementation runtime 与升级风险。
+4. 验证 WETH9 `deposit()` / `withdraw(uint256)`、Multicall3 aggregate、Token metadata 与 GeckoTerminal network slug。
+5. 验证 RouteFi `hashRoute`、Exact Input/Exact Output 可重复解码，小额 ETH → USDC 及 ERC-20 路线可获得报价。
+6. 使用 state override 或无签名样本验证 SwapExecutor `eth_call` / `eth_estimateGas`，确认 approve spender 等于 SwapExecutor。
+7. 对 USD₮0 实测零 allowance、非零不足和已足够场景；只按 Chain ID 加完整地址决定授权策略。
+8. 校验 Chainlink ETH/USD decimals、heartbeat、stale 行为；校验 Sequencer Feed 状态、启动时间和恢复 grace period。
+9. 再采样至少 5,000 个区块，冻结 `expectedBlockTimeMs` 与派生刷新值。
+
+门禁：Token 身份、RouteFi ABI/spender、Oracle/Sequencer、默认币、V3 默认 fee 任一未确认，不进入生产 Profile。
+
+### Phase 1：Arbitrum Handler 候选
+
+创建：
+
+```text
+ca/arbitrum/
+  Handler.sol
+  README.md
+  .env.example
+  remix.config.json
+  deployments/arbitrum-one-mainnet.json
+  scripts/handler-deployment-config.mjs
+  scripts/validate-route-aware-price.mjs
+  scripts/validate-handler-security.mjs
+  scripts/withdraw-handler-assets.mjs
+  scripts/withdraw-handler-assets.test.mjs
+  test/HandlerValidationHarness.sol
+```
+
+基于当前已验收的 route-aware Handler 修改并逐项测试：
+
+- 构造函数 Chain ID 门禁改为 `42161`；
+- Wrapped Native 改为 `0x82aF49447D8a07e3bd95BD0d56f35241523fBab1`；
+- ETH/USD Oracle 候选改为 `0x639Fe6ab55C921f74e7fac1ee960C0B6293ba612`；
+- Sequencer Uptime Feed 候选改为 `0xFdB631F5EE196F0ed6FAa767959853A9F217697D`，启用 L2 状态与恢复宽限保护；
+- 保留 route-aware V2/V3 spot、严格反向 route 与买/卖/转三阶段测税；
+- 移除其他链名称、地址、RPC 和测试假设；
+- 编译器、optimizer、viaIR、metadata、空构造参数和 immutable owner 语义与 Base/Ethereum 已验收版本一致；
+- 增加 Arbitrum 独立验证、funded 验证和 withdraw test 命令。
+
+交付前生成 source SHA-256、creation bytecode 长度/hash、注入预期 owner 后 runtime 长度/hash，并确认低于 EIP-170。
+
+门禁：本阶段不部署、不充值；deployment JSON 的 `handlerAddress` 保持 `null`。
+
+### Phase 2：用户部署与部署后验收
+
+1. 通知用户使用与 Base/Ethereum 相同的部署钱包自行部署，构造参数为空。
+2. 用户提供完整 Handler 地址与 Arbiscan 部署交易哈希。
+3. 核对 receipt success、Chain ID `42161`、直接合约创建、creation input、runtime、immutable owner 与 EIP-1967 槽。
+4. 使用 NodeReal 与第二独立 RPC 比较 runtime。
+5. 用户另行确认后再充值精确 tax sample；本项目不代为充值。
+6. 依次验证 V2/V3 route-aware price、Oracle stale、Sequencer down/grace、route quality、三阶段测税和 owner/非 owner 提款门禁。
+7. 更新 `deployments/arbitrum-one-mainnet.json`；前端 Handler Profile 只使用同一已验收地址。
+
+门禁：部署与 funded 验收通过前，Chain ID `42161` 不进入生产可选 Registry。
+
+### Phase 3：链级前端接入
+
+最小 App 层：
+
+- `src/config/evm-chains.ts` 只增加 `42161 / arbitrum / Arbitrum One / iconSrc`。
+- `src/config/networks.ts` 继续从 descriptor 派生，不复制网络列表。
+
+EVM 配置层：
+
+- `src/ecosystems/evm/config/chain-addresses.ts` 增加有跨 Profile 复用价值的 checksum 常量。
+- `src/ecosystems/evm/config/chains.ts` 增加 Native、区块时间、Arbiscan、Multicall3、WETH、Gecko slug。
+- `src/ecosystems/evm/assets/asset-manifest.ts` 增加链图、原生 ETH 与四种 ERC-20 映射。
+- `wallet-network.ts` 已有 Chain ID `42161` 名称兜底；无行为差异时不重复修改。
+
+新增：
+
+```text
+src/ecosystems/evm/config/registrations/arbitrum.ts
+src/ecosystems/evm/config/profiles/arbitrum/gas.ts
+src/ecosystems/evm/config/profiles/arbitrum/tokens.ts
+src/ecosystems/evm/config/profiles/arbitrum/routefi.ts
+src/ecosystems/evm/config/profiles/arbitrum/handler.ts
+src/ecosystems/evm/config/profiles/arbitrum/liquidity.ts
+```
+
+配置要求：
+
+- Registration 顶层只依赖 descriptor、轻量地址常量与类型。
+- Token/Gas/RouteFi/Handler/Liquidity 继续按当前链动态加载，并由构建策略形成独立 `evm-profile-arbitrum` chunk。
+- Selection 复用 `routefi-only-selection-capability.ts`，保持 `poolDetection=false`、无 BSC 内盘与池探测依赖。
+- Handler 使用 `route-aware`、`routedTax=true`、`independentTax=false`。
+- Liquidity 复用通用 V2/V3 Adapter，不复制 adapter base。
+- `chain-registry.ts` 仅在 Handler 完整验收后增加 Chain ID `42161` 动态 import。
+
+### Phase 4：Gas、刷新与 Arbitrum L2 费用
+
+- 默认档继续实时读取 `eth_gasPrice`，设置弹层最多显示小数点后 3 位；原始 wei 值不因展示截断而改变。
+- 当用户选择默认 Gas 且存在活动金额时，GasPrice 查询加入 Handler 现价周期的同一 `833ms` tick；固定 `standard/fast/instant` 档不轮询。
+- 同一 tick 复用请求生命周期与取消信号，禁止 timer/request 重叠；切链、隐藏页面、金额失效或组件卸载立即停止。
+- 固定档映射为 `standard=0.03`、`fast=0.1`、`instant=0.5 gwei`，保持 Chain ID 与 `feeConfigVersion` 缓存隔离。
+- 固定档低于链上当前最低可执行值时在广播前拦截，禁止静默抬价。
+- RouteFi approve/swap、普通发送、Native MAX、EIP-5792 batch、V2/V3 Liquidity 使用同一最终 `gasPrice` override。
+- 使用 Arbitrum `ArbGasInfo`/`NodeInterface` 与真实 `eth_estimateGas` 只读校验 L1 calldata 费用已体现在估算和 Native MAX 预算中；仅在证明共享公式不足时新增 Arbitrum 专属费用适配，不预先复制一套交易模型。
+
+### Phase 5：RPC、自动化、首屏与性能门禁
+
+RPC：
+
+- 通过 `pnpm rpc:add` 录入 NodeReal，使用当前生产 Origin 验证 OPTIONS/POST CORS 和白名单。
+- `verifiedChainId=42161`，`supportsBatch=false`，不得因其他节点支持 Batch 而覆盖此节点能力。
+- 切换到 Arbitrum 时继续进行 quick probe；完整测速保持主内容和 Banner 后 delayed idle。
+- 若用户补充第二供应商，将其作为 failover 单独验证；业务模块不得持有 URL。
+
+自动化矩阵：
+
+- 扩展 `SelectableEvmChainId`、Registry 穷尽类型、descriptor/legacy chain 一致性测试。
+- 精确断言 `expectedBlockTimeMs=250`、刷新 `833ms`、缓存过期 `1,666ms`，并确认 BSC/Base/Ethereum 派生值不变。
+- 校验 Arbitrum Token、Gas、RouteFi、Handler、V2/V3 Profile 地址和默认币。
+- 校验 USD₮0 的链级授权策略不会影响 Ethereum USDT 或其他链同名 token。
+- 对 BSC、Base、Ethereum、Arbitrum 四条 EVM 链执行静态依赖两两隔离检查。
+- 固定 BSC、Base、Ethereum、Solana 的默认值、缓存 key、交易模型和功能列表回归断言。
+- 将 Arbitrum RPC 域名、WETH、常用代币、RouteFi、Handler 地址加入首屏 forbidden symbols。
+- 确认 `evm-profile-arbitrum` 只在 Arbitrum 真实路径加载，其他链冷启动与热切链不回流该 chunk。
+
+首屏/热切链场景：
+
+- Arbitrum 未授权、已授权冷启动；
+- BSC ↔ Arbitrum；
+- Base ↔ Arbitrum；
+- Ethereum ↔ Arbitrum；
+- Solana ↔ Arbitrum；
+- 既有 BSC/Base/Ethereum/Solana 基线场景继续保留。
+
+每个 Fast 4G + 4× CPU 场景至少执行 3 次并取中位数。新增链不得造成其他链 Core JS、Core Ready、横向溢出、控制台错误或 Core 后大 runtime 并发突发回退。
+
+验证命令：
+
+```bash
+pnpm run lint
+pnpm run test:unit
+pnpm run check:rpc-config
+pnpm run check:i18n
+pnpm run check:static-assets
+pnpm run build
+pnpm run report:bundle
+pnpm run check:full
+pnpm run validate:handler:arbitrum
+pnpm run test:handler:arbitrum-withdraw
+```
+
+### Phase 6：Chrome 与人工主网验收
+
+Chrome 只读验收：
+
+- 网络列表、链图、钱包添加/切链、Arbiscan 跳转；
+- 默认 ETH → USDC、常用代币 metadata、头像和余额；
+- RouteFi Exact Input/Output、路径、Handler 候补和错误映射；
+- 默认 Gas 动态刷新、三档固定 Gas、估算与 L1 calldata 费用；
+- Uniswap V2/V3 池、position 和四档 fee；
+- 四条 EVM 链与 Solana 往返后的 quote、allowance、Gas、pool、position、缓存和 pending action 隔离；
+- 旧移动设备样式门禁、控制台与横向溢出检查。
+
+部署验收通过后新建 `docs/manual-verification/arbitrum-one-mainnet.md`，由用户逐笔确认真实写入：
+
+- 小额 ETH ↔ USDC；
+- ERC-20 approve 目标严格等于 `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`；
+- USD₮0 标准/兼容授权路径；
+- Exact Input/Exact Output；
+- 支持钱包的 EIP-5792 batch；
+- Uniswap V2 添加/移除流动性；
+- Uniswap V3 mint/increase/decrease/collect/burn；
+- 用户拒签、余额不足、固定 Gas 不可用、RPC fallback 和确定性 revert。
+
+## 7. 提交拆分
+
+建议保持可回滚提交：
+
+1. `docs: add Arbitrum One integration plan`
+2. `feat: add Arbitrum Handler deployment candidate`
+3. `test: add Arbitrum Handler validation gates`
+4. `feat: register Arbitrum One profiles`（仅在 Handler 部署并验收后）
+5. `test: add Arbitrum runtime and first-screen gates`
+6. `docs: add Arbitrum One manual verification`
+
+不得把 Handler 候选、用户部署地址、生产 Registry 和人工真实交易混成一个提交。
+
+## 8. 完成定义
+
+Arbitrum One 接入完成必须同时满足：
+
+- 第 4 节待确认参数全部冻结；
+- 所有地址具备 EIP-55、官方来源、双 RPC runtime、身份和 Proxy 证据；
+- RouteFi Onchain V1、spender、报价与模拟执行通过；
+- USD₮0 名称和授权策略按 Chain ID + 完整地址实现；
+- `expectedBlockTimeMs=250` 派生刷新与缓存测试通过，默认 Gas 查询与 Handler tick 合并且无请求重叠；
+- Arbitrum L1 calldata 费用、估算 Gas 和 Native MAX 预算通过；
+- Handler 由用户部署并通过 owner、runtime、Oracle、Sequencer、固定 route 和 funded 三阶段验收；
+- Arbitrum 使用共享 RouteFi-only capability 与通用 V2/V3 Adapter；
+- NodeReal 白名单、生产 Origin、Chain ID、非 Batch 能力和故障行为通过；
+- 自动化、Bundle、首屏、Chrome 与只读主网检查通过；
+- BSC、Base、Ethereum、Solana 的功能、默认值、缓存隔离和首屏性能无回退；
+- 用户完成独立人工小额写入清单后，Arbitrum One 才标记为生产可用。
