@@ -24,6 +24,7 @@
 | 前端开发 | [`evm-chain-integration-standard.md`](evm-chain-integration-standard.md) | 以 Base 为基准的其他 EVM 主网参数、Handler、Profile、加载与验收准则 |
 | 前端开发 | [`ethereum-mainnet-integration-plan.md`](ethereum-mainnet-integration-plan.md) | Ethereum Mainnet 参数核验、共享运行时改造、Handler、EIP-1559、加载与发布计划 |
 | 前端开发 | [`plans/arbitrum-one-mainnet-integration-plan.md`](plans/arbitrum-one-mainnet-integration-plan.md) | Arbitrum One 参数冻结、Handler、Profile、RPC、加载隔离与发布验收记录 |
+| 前端开发 | [`plans/x-layer-mainnet-integration-plan.md`](plans/x-layer-mainnet-integration-plan.md) | X Layer 参数核验、V2/Algebra 动态费率、Handler、RPC、加载隔离与发布计划 |
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 节点录入、能力校验、运行时测速和故障切换 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | route leg、venue、pool/poolId 展示规则 |
