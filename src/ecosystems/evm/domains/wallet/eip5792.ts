@@ -1,4 +1,4 @@
-import { chainIdToHex } from '../../config/chains';
+import { chainIdToHex, getChain } from '../../config/chains';
 import type { TxPayload } from '../routefi/types';
 import type { WalletState } from './wallet-types';
 import { extractEvmTxHash } from './tx-hash';
@@ -83,6 +83,7 @@ function latestTransactionHash(receipts: CallsStatusResult['receipts']): `0x${st
 }
 
 export async function supportsAtomicBatch(state: WalletState): Promise<boolean> {
+  if (getChain(state.chainId).transactionType === 'legacy') return false;
   try {
     const chainHex = chainIdToHex(state.chainId);
     const capabilities = await state.provider.request({
@@ -97,6 +98,9 @@ export async function supportsAtomicBatch(state: WalletState): Promise<boolean> 
 }
 
 export async function requestAtomicBatch(state: WalletState, txs: TxPayload[]): Promise<string> {
+  if (getChain(state.chainId).transactionType === 'legacy') {
+    throw new Error('LEGACY_CHAIN_ATOMIC_BATCH_UNSUPPORTED');
+  }
   const result = await state.provider.request<SendCallsResult>({
     method: 'wallet_sendCalls',
     params: [

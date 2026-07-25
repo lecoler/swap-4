@@ -11,6 +11,14 @@ function walletWithProvider(provider: Eip1193Provider): WalletState {
   };
 }
 
+function pgpWalletWithProvider(provider: Eip1193Provider): WalletState {
+  return {
+    ...walletWithProvider(provider),
+    walletId: 'tokenpocket',
+    chainId: 860621,
+  };
+}
+
 describe('tx-batch', () => {
   it('submits bigint-valued txs through EIP-5792 when capability is supported', async () => {
     const calls: Array<{ method: string; params?: unknown[] }> = [];
@@ -72,6 +80,22 @@ describe('tx-batch', () => {
         walletWithProvider(provider),
         [{ to: '0x2222222222222222222222222222222222222222', data: '0x1234' }],
         { allowBatch: false },
+      ),
+    ).resolves.toEqual({ submitted: false, batchSupported: false });
+  });
+
+  it('always disables batching for the legacy-only PGP chain', async () => {
+    const provider: Eip1193Provider = {
+      request: async () => {
+        throw new Error('PGP must not call wallet batch APIs');
+      },
+    };
+
+    await expect(
+      submitAtomicBatchIfAvailable(
+        pgpWalletWithProvider(provider),
+        [{ to: '0x2222222222222222222222222222222222222222', data: '0x1234' }],
+        { skipSupportCheck: true },
       ),
     ).resolves.toEqual({ submitted: false, batchSupported: false });
   });

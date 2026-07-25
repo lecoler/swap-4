@@ -94,7 +94,7 @@ describe('liquidity transactions', () => {
     await expect(submitLiquidityTx(walletWithProvider(provider), tx)).resolves.toBe(`0x${'c'.repeat(64)}`);
   });
 
-  it('forces PGP liquidity submissions to legacy Type-0 without EIP-1559 fields', async () => {
+  it('sends PGP liquidity submissions with the complete Type-0 legacy fee shape', async () => {
     const sent: unknown[] = [];
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
@@ -111,6 +111,7 @@ describe('liquidity transactions', () => {
       to: '0x3333333333333333333333333333333333333333',
       data: '0xabcd',
       value: 1n,
+      gas: '240000',
       maxFeePerGas: '30000000000',
       maxPriorityFeePerGas: '1000000000',
       description: 'add PGP liquidity',
@@ -121,12 +122,13 @@ describe('liquidity transactions', () => {
     })).resolves.toBe(`0x${'f'.repeat(64)}`);
 
     expect(sent[0]).toMatchObject({
-      type: '0x0',
+      gas: '0x3a980',
       gasPrice: '0x5d21dba00',
     });
     expect(sent[0]).not.toHaveProperty('maxFeePerGas');
     expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
     expect(sent[0]).not.toHaveProperty('accessList');
+    expect(sent[0]).not.toHaveProperty('type');
   });
 
   it('estimates and buffers gas for Base liquidity contract calls', async () => {

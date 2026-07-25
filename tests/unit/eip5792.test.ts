@@ -11,6 +11,14 @@ function walletWithProvider(provider: Eip1193Provider): WalletState {
   };
 }
 
+function pgpWalletWithProvider(provider: Eip1193Provider): WalletState {
+  return {
+    ...walletWithProvider(provider),
+    walletId: 'tokenpocket',
+    chainId: 860621,
+  };
+}
+
 describe('EIP-5792 wallet calls', () => {
   it('detects supported atomic batch capability for the current chain', async () => {
     const calls: unknown[] = [];
@@ -56,6 +64,20 @@ describe('EIP-5792 wallet calls', () => {
     };
 
     await expect(supportsAtomicBatch(walletWithProvider(provider))).resolves.toBe(false);
+  });
+
+  it('does not expose EIP-5792 batching on the legacy-only PGP chain', async () => {
+    const provider: Eip1193Provider = {
+      request: async () => {
+        throw new Error('PGP must not query wallet batch capabilities');
+      },
+    };
+
+    await expect(supportsAtomicBatch(pgpWalletWithProvider(provider))).resolves.toBe(false);
+    await expect(sendAtomicBatch(
+      pgpWalletWithProvider(provider),
+      [{ to: '0x2222222222222222222222222222222222222222', data: '0x1234' }],
+    )).rejects.toThrow('LEGACY_CHAIN_ATOMIC_BATCH_UNSUPPORTED');
   });
 
   it('sends approve and swap payloads with wallet_sendCalls atomically', async () => {

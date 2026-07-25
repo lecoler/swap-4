@@ -4,6 +4,8 @@ import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmitte
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 const publicReadClientMock = vi.hoisted(() => ({
+  estimateGas: vi.fn(),
+  request: vi.fn(),
   waitForTransactionReceipt: vi.fn(),
 }));
 
@@ -217,7 +219,7 @@ describe('wallet transactions', () => {
     expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
   });
 
-  it('forces PGP wallet submissions to legacy Type-0 without EIP-1559 fields', async () => {
+  it('sends PGP wallet submissions with the complete Type-0 legacy fee shape', async () => {
     const sent: unknown[] = [];
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
@@ -252,7 +254,6 @@ describe('wallet transactions', () => {
     await expect(submitSwapTx(pgpWallet, quote)).resolves.toBe(`0x${'e'.repeat(64)}`);
 
     expect(sent[0]).toMatchObject({
-      type: '0x0',
       to: quote.swapTx.to,
       data: quote.swapTx.data,
       value: '0xde0b6b3a7640000',
@@ -262,6 +263,67 @@ describe('wallet transactions', () => {
     expect(sent[0]).not.toHaveProperty('maxFeePerGas');
     expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
     expect(sent[0]).not.toHaveProperty('accessList');
+    expect(sent[0]).not.toHaveProperty('type');
+  });
+
+  it('fills missing PGP approval gas fields before asking the wallet to sign', async () => {
+    const calls: Array<{ method: string; params?: unknown[] | Record<string, unknown> }> = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>(args: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        calls.push(args);
+        if (args.method === 'eth_chainId') return '0xd21cd' as T;
+        if (args.method === 'eth_sendTransaction') return `0x${'f'.repeat(64)}` as T;
+        throw new Error(`Unexpected wallet method ${args.method}`);
+      },
+    };
+    const pgpWallet: WalletState = {
+      provider,
+      walletId: 'tokenpocket',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 860621,
+    };
+    const quote: FinalQuote = {
+      finalQuoteId: 'pgp-legacy-approval',
+      needApprove: true,
+      approveTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x095ea7b3',
+        maxFeePerGas: '30000000000',
+        maxPriorityFeePerGas: '1000000000',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x1234',
+      },
+    };
+    publicReadClientMock.request.mockResolvedValueOnce('0x5d21dba00');
+    publicReadClientMock.estimateGas.mockResolvedValueOnce(413_361n);
+
+    await expect(submitApproveTx(pgpWallet, quote, async () => undefined)).resolves.toBe(`0x${'f'.repeat(64)}`);
+
+    expect(publicReadClientMock.request).toHaveBeenCalledWith({ method: 'eth_gasPrice' });
+    expect(publicReadClientMock.estimateGas).toHaveBeenCalledWith(expect.objectContaining({
+      account: pgpWallet.account,
+      to: quote.approveTx?.to,
+      data: quote.approveTx?.data,
+      gasPrice: 25_000_000_000n,
+      type: 'legacy',
+    }));
+    const sendRequest = calls.find((item) => item.method === 'eth_sendTransaction');
+    expect(sendRequest?.params).toEqual([
+      expect.objectContaining({
+        from: pgpWallet.account,
+        to: quote.approveTx?.to,
+        data: quote.approveTx?.data,
+        gas: '0x791a2',
+        gasPrice: '0x5d21dba00',
+      }),
+    ]);
+    const sentTransaction = Array.isArray(sendRequest?.params) ? sendRequest.params[0] : undefined;
+    expect(sentTransaction).not.toHaveProperty('type');
+    expect(sentTransaction).not.toHaveProperty('maxFeePerGas');
+    expect(sentTransaction).not.toHaveProperty('maxPriorityFeePerGas');
+    expect(calls.some((item) => item.method === 'wallet_sendTransaction')).toBe(false);
   });
 
   it('can submit approve and swap through an EIP-5792 batch', async () => {

@@ -8,8 +8,9 @@
 ## 固定上下文
 
 - Chain ID：`860621`（`0xd21cd`）
-- 交易类型：Type-0 legacy（Viem `legacy` / JSON-RPC `0x0`），
-  `supportsEip1559=false`
+- 交易类型：Type-0 legacy；注入钱包的 JSON-RPC 请求使用完整 legacy fee
+  shape（`gasPrice` + `gas`）并省略 `type`，避免钱包错误生成 EIP-2718
+  Type-2 envelope；`supportsEip1559=false`
 - Explorer：`https://pgp.elastos.io`
 - Native：`PGA`，18 decimals
 - WPGA：`0x1369a5f999618607bB0bb92892Ef69e2233F88f8`
@@ -31,7 +32,7 @@
 - [x] Handler 收到精确 `10 PGA`；真实余额买入、反向卖出、转账三阶段
   测税返回 `statusBits=7`、`failedStage=0`，调用前后余额不变。
 - [x] 生产 Profile、Registry、三个 RPC、PGPSwap V2、Handler 与钱包
-  `wallet_addEthereumChain` 参数已启用并通过 1584 项单元测试。
+  `wallet_addEthereumChain` 参数已启用并通过 1622 项单元测试。
 - [x] 生产构建与 Bundle 门禁通过；`evm-profile-pgp` 为独立 chunk，
   gzip 约 `0.93 KiB`。
 - [x] PGP 未授权/已授权冷启动，以及与 BSC、Base、Ethereum、
@@ -62,7 +63,7 @@ Chain ID: 860621
 最小接收或最大支付: <symbol + 完整数值>
 Slippage: <bps 与百分比>
 Gas 上限: <整数>
-交易类型: legacy / 0x0
+交易类型: legacy Type-0（请求中不得出现 Type-2 fee 字段）
 预估 Gas Price / 最大 Gas 成本: <完整数值>
 收款地址: <完整 checksum 地址>
 ```
@@ -72,8 +73,9 @@ Gas 上限: <整数>
 
 ## 真实钱包写入清单
 
-- [ ] 小额 PGA → FIST Exact Input；钱包确认页与发送请求均为 Type-0，
-  仅包含 `gasPrice`，不包含 EIP-1559 fee 字段或 `accessList`。
+- [ ] 小额 PGA → FIST Exact Input；钱包确认页与签名结果均为 Type-0；
+  请求在进入钱包前已补齐 `gasPrice` 与 120% buffer 的 `gas`，并且不包含
+  `type`、EIP-1559 fee 字段或 `accessList`。
 - [ ] 小额 FIST → PGA Exact Input。
 - [ ] 小额 PGA → FIST Exact Output。
 - [ ] 小额 FIST → PGA Exact Output。
@@ -82,7 +84,8 @@ Gas 上限: <整数>
 - [ ] BTCD approve 的目标严格等于 RouteFi ApprovalSpender。
 - [ ] PGA → WPGA wrap。
 - [ ] WPGA → PGA unwrap。
-- [ ] 支持钱包的 EIP-5792 batch；不支持钱包时确认普通提交回退。
+- [ ] PGP 不查询或使用 EIP-5792 batch，Approve 与 Swap 始终逐笔按
+  legacy 请求提交。
 - [ ] PGPSwap V2 小额添加流动性。
 - [ ] LP approve 的目标严格等于 PGPSwap V2 Router。
 - [ ] PGPSwap V2 小额移除流动性。

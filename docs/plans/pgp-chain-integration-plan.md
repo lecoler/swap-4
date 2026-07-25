@@ -81,7 +81,7 @@ PGP 不是纯配置接入：stable-anchor Handler 新增了 BTCD Proxy 漂移、
 
 工程冻结使用 `expectedBlockTimeMs=3_000`、`probeIntervalMs=3_000`，由共享公式派生活跃刷新 `10_000ms` 和 freshness `20_000ms`。5,000 区块平均值包含未稳定出块间隔，不替代链的约 3 秒目标节拍。
 
-Gas Profile 首版使用空 `presets`，只显示实时“默认”档。不得把观测到的 `25 gwei` 硬编码为固定档，也不得为没有 EIP-1559 的链生成 `maxFeePerGas` / `maxPriorityFeePerGas`。PGP `AppChain` 必须显式保持 `supportsEip1559=false` 与 `transactionType='legacy'`；普通 Swap、Wrap/Unwrap、Approve 和流动性写入在进入钱包前都必须指定 Viem `type='legacy'`（JSON-RPC `0x0`），只携带 `gasPrice`，不得携带 EIP-1559 fee 字段或 `accessList`。
+Gas Profile 首版使用空 `presets`，只显示实时“默认”档。不得把观测到的 `25 gwei` 硬编码为固定档，也不得为没有 EIP-1559 的链生成 `maxFeePerGas` / `maxPriorityFeePerGas`。PGP `AppChain` 必须显式保持 `supportsEip1559=false` 与 `transactionType='legacy'`；普通 Swap、Wrap/Unwrap、Approve 和流动性写入必须先通过公共 RPC 补齐当前 `gasPrice`，预估后按 120% buffer 冻结 `gas`，再直接向钱包 Provider 发送只含 legacy fee shape 的 `eth_sendTransaction`。请求省略 `type`，使注入钱包生成没有 EIP-2718 type byte 的 Type-0 签名；不得携带 EIP-1559 fee 字段或 `accessList`，不得走 Viem `wallet_sendTransaction` fallback，也不得在 PGP 使用 EIP-5792 batch。
 
 ### 3.2 地址、runtime 与 Proxy
 
@@ -676,11 +676,14 @@ pnpm run test:handler:pgp-withdraw
   确认阶段均返回 `rlp: expected input list for types.txdata`。同一固定 Route、
   账户、value、calldata 与 `25 gwei` legacy `gasPrice` 在三个生产 RPC 的
   `eth_estimateGas` 均成功并返回 `413,361`，证明 FIST、池与 SwapExecutor
-  可执行；最终确认仍失败的根因是发送请求未显式冻结 Type-0，钱包把交易
-  推断为 PGP 不支持的 EIP-1559 Type-2。PGP 链事实现已显式声明不支持
-  EIP-1559，普通 Swap 与流动性发送都会指定 Viem `type='legacy'`
-  （JSON-RPC `0x0`），保留 `gasPrice` 并移除 EIP-1559 fee 字段和
-  `accessList`；Gas 预估的公共 RPC fallback 继续保留。本次未签名或广播交易；
+  可执行；最终确认仍失败的根因是钱包生成了 PGP 不支持的 EIP-1559 Type-2。
+  第一次修复已在本地 3000 端口加载，且 Viem 发出的 JSON-RPC 中存在
+  `type=0x0`，但仍未覆盖缺少 `gasPrice`/`gas` 的授权等路径，并保留了 Viem
+  对 `wallet_sendTransaction` 的错误分类 fallback，真实钱包继续误签。第二次
+  修复改为统一 PGP legacy 提交器：公共 RPC 补齐费用并完成 Gas 预估，120%
+  buffer 后直接调用 Provider `eth_sendTransaction`；钱包请求省略 `type`，
+  以 legacy fee shape 明确生成没有 type byte 的 Type-0，同时删除 EIP-1559
+  字段和 `accessList`，并完全禁用 PGP EIP-5792 batch。本次未签名或广播交易；
 - 真实写入和异常恢复项统一记录在
   [`../manual-verification/pgp-chain-mainnet.md`](../manual-verification/pgp-chain-mainnet.md)。
 

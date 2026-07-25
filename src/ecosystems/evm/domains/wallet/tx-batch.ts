@@ -3,6 +3,7 @@ import type { WalletState } from './wallet-types';
 import { sendAtomicBatch } from './eip5792';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from './gas-overrides';
 import { loadAtomicBatchSupport } from './wallet-capabilities-cache';
+import { getChain } from '../../config/chains';
 
 export interface BatchableTx {
   to: `0x${string}`;
@@ -48,7 +49,11 @@ export async function submitAtomicBatchIfAvailable(
   txs: BatchableTx[],
   options: SubmitAtomicBatchOptions = {},
 ): Promise<{ submitted: boolean; batchSupported: boolean; batchId?: string; txHash?: `0x${string}` }> {
-  if (!txs.length || options.allowBatch === false) {
+  if (
+    !txs.length
+    || options.allowBatch === false
+    || getChain(state.chainId).transactionType === 'legacy'
+  ) {
     return { submitted: false, batchSupported: false };
   }
   // 外层已经做过能力检测时可跳过，避免重复请求钱包 capabilities。

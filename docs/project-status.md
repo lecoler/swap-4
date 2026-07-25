@@ -201,16 +201,21 @@
   对应 pool 的 Factory 与已冻结 DYORSwap V2 Factory 一致。该 key 已加入
   X Layer 链级 venue metadata，复用 `/assets/pools/dyorswap.webp`，未知
   venue 的中性降级逻辑保持不变。
-- 2026-07-25 修复 PGP 真实钱包 Type-2 误签问题：钱包 Provider 对
+- 2026-07-25 第二次修复 PGP 真实钱包 Type-2 误签问题：钱包 Provider 对
   PGA → FIST 的预估与最终确认返回
   `rlp: expected input list for types.txdata`，而相同固定 Route、账户、
   value、calldata 与 `25 gwei` `gasPrice` 在三个生产 RPC 均成功估算为
   `413,361`，确认不是 FIST、池或 SwapExecutor revert。PGP `AppChain`
-  现显式设置 `supportsEip1559=false`、`transactionType='legacy'`；
-  普通 Swap 和流动性钱包发送均冻结 Viem `type='legacy'`
-  （JSON-RPC `0x0`），保留 legacy `gasPrice`，不携带
-  `maxFeePerGas`、`maxPriorityFeePerGas` 或 `accessList`。钱包预估阶段的
-  公共 RPC fallback 继续保留，确定性合约 revert 仍不会换节点。
+  现显式设置 `supportsEip1559=false`、`transactionType='legacy'`。首次修复
+  虽已在本地 3000 端口实际加载，但仅给 Viem 指定 `type='legacy'`，未保证
+  每笔 Approve/Swap/Wrap/Unwrap/流动性交易都在钱包前补齐 `gasPrice` 与
+  `gas`，也仍可能触发 Viem 的 `wallet_sendTransaction` fallback，因此未彻底
+  解决。现改为共享 PGP legacy 提交器：公共 RPC 补齐 Gas Price、预估并按
+  120% buffer 冻结 Gas Limit，随后直接发送 legacy fee shape 的
+  `eth_sendTransaction`；请求刻意省略 `type`，确保签名为没有 EIP-2718
+  type byte 的 Type-0，并移除 `maxFeePerGas`、`maxPriorityFeePerGas` 和
+  `accessList`。PGP 同时强制禁用 EIP-5792 batch。确定性合约 revert 仍不会
+  换节点。
 - 用户已明确保留真实钱包写入验收自行后续执行；前端接入与只读生产门禁
   已完成，真实 Swap、Approve、Wrap/Unwrap 和五个 V2 添加/移除仍按
   [`manual-verification/x-layer-mainnet.md`](manual-verification/x-layer-mainnet.md)
