@@ -10,7 +10,7 @@
 | --- | --- |
 | 询价 | 前端直连 `QuoteEngine`；`quoteBestExactInput/Output` 发现 Route，`quoteRouteExactInput/Output` 按固定 Route 更新数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor`，Handler 不参与用户交易提交 |
-| 授权 | ERC-20 向 `SwapExecutor` 授权；raw allowance 按 chain/account/token/spender 缓存 |
+| 授权 | ERC-20 向 `SwapExecutor` 授权；默认严格精准授权并允许 required 上浮最多 10%，可在设置中切换无限授权 |
 | 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base/Ethereum/Arbitrum/PGP/X Layer Handler 提供链级锚定展示价格与 routed tax，不参与用户交易 |
 | 可用网络 | RouteFi 配置并启用 BSC Mainnet、Base Mainnet、Ethereum Mainnet、Arbitrum One、PGP 与 X Layer |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
@@ -80,7 +80,7 @@ Base/Ethereum/Arbitrum/X Layer 生产 internal-anchor Handler，以及采用 BTC
 Exact Input：
 
 1. 通过 `quoteBestExactInput` 或已有 Route 的 `quoteRouteExactInput` 得到成功 quote。
-2. ERC-20 allowance 不足时向 `SwapExecutor` 授权 `uint256.max`。
+2. ERC-20 默认使用严格精准授权：`required <= allowance <= required + floor(required / 10)` 时复用，区间外向 `SwapExecutor` 覆盖 required；用户关闭精准授权后，仅 allowance 不足时授权 `uint256.max`。
 3. 使用同一固定 Route 调用 `swapExactInputWithRoute`；原生币输入时 `value=amountIn`。
 4. `FST_SWAP` venue 的最终保护金额按当前代码追加专用保护，UI 滑点值本身不改变。
 
@@ -94,9 +94,9 @@ Exact Output：
 
 - 首次提交必须有与 chain、币对、方向、主动金额、滑点和 fee 配置一致的 executable snapshot。展示报价 freshness 取链级活跃报价周期的 2 倍（BSC 3000ms、Base 13332ms），只触发后台刷新，不单独禁用按钮。
 - 点击按钮同步进入 loading；选币或导入代币刚清空旧 `quoteResult` 时按当前 Swap mode 识别 RouteFi，并由同一次点击等待匹配的 executable snapshot 后继续；current quote、executable snapshot 和 quote result 必须再次匹配当前 key。
-- 输入余额、allowance、钱包批量能力和 Gas Price 在后台提前准备；已有展示估算时，按钮可先接收提交意图并在同一 session 等待这些既有读取。非批量点击阶段不重复读取余额、allowance、`eth_gasPrice` 或 capability。
+- 输入余额、allowance snapshot、钱包批量能力和 Gas Price 在后台提前准备；已有展示估算时，按钮可先接收提交意图并在同一 session 等待既有余额、capability 和 Gas 读取。每个 `SubmitAttempt` 构造前必须按完整授权上下文强制读取一次真实 allowance；失败不得消费旧快照或拉起钱包。普通路径每次点击最多发送一笔 approve，receipt 后真实复查并重建；其余依赖不得在点击阶段重复读取。
 - 非批量路径只执行携带冻结 gasPrice 的 `eth_estimateGas`，成功后以 120% gasLimit 请求钱包发送。GasCap、超时、限流和网络错误可使用公共 RPC fallback；确定性合约 revert 不换节点。Quote reason、Gas 预估和提交 revert 统一由 `routefi/onchain/contract-error.ts` 解析：支持 ASCII/keccak bytes32 reason、adapter 前缀、Solidity `Error(string)`/`Panic(uint256)`、RouteFi 与代币 custom error、ERC-6093/SafeERC20，以及钱包常见 `data.originalError` / `rpcError` / `innerError` 嵌套；并输出当前语言消息及恢复动作。无法识别 ABI 时至少展示 custom error selector；空 revert、GasCap、out-of-gas、Gas Price、限流、超时、网络、节点状态和非法参数再由 RPC 层分别提示，不再统一降级成“Gas 预估失败，请重试”。
-- allowance 不足且 EIP-5792 atomic capability ready 时可提交 `[approve, swap]`；批量 gas 由钱包管理。
+- 精准或无限模式需要改写 allowance 且 EIP-5792 atomic capability ready 时，直接提交 `[approve(0)?, approve(required|max)?, swap]`，不增加额外授权确认；批量 gas 由钱包管理。
 - approve/batch tracking 按 chainId + wallet 恢复；只有明确 receipt/status 终态才能标记成功或失败。
 - 币对、账户或 quote key 变化时，旧 calldata 不得发送。
 - 专家模式自定义 recipient 不参与询价或 Route 缓存；只在 FinalQuote/calldata、readiness 与提交上下文中使用。输入变化会递增请求身份并清除旧 FinalQuote，防止 A→B→A 的迟到结果回写。地址使用 viem checksum 规范化、禁止零地址；sender/from、allowance owner 与输入资产仍为连接钱包，exact input/output、授权后重建、普通发送和 EIP-5792 swap call 必须使用同一捕获 recipient。
