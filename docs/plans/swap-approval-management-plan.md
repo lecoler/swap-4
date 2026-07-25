@@ -17,11 +17,12 @@
 ## 1. 已冻结的产品决策
 
 1. EVM Swap 设置弹层增加“精准授权”开关，默认开启。
-2. 开启精准授权时，新授权以本次交易所需额度为目标；关闭时，新授权以
-   `uint256.max` 为目标。
-3. 开启精准授权后，如果当前 token/spender 的 allowance 等于
-   `uint256.max`，即使该额度足以完成交易，也必须在本次 Swap 前重新授权，
-   用本次交易所需额度覆盖无限额度。
+2. 开启精准授权时，当前 allowance 必须落在“本次交易所需额度”到“所需额度
+   上浮最多 10%”的单向安全区间内；低于所需额度或高于上限时，都以本次交易
+   所需额度为目标重新授权。关闭时，额度不足的新授权以 `uint256.max` 为目标。
+3. 精准模式不再只识别精确的 `uint256.max`：历史无限授权被代币消费后即使变成
+   `uint256.max - 已使用额度`，只要高于 10% 上限，也必须在本次 Swap 前被所需
+   额度覆盖。不得使用“很大的有限值”阈值猜测授权来源。
 4. 设置开关本身不直接拉起钱包。存在有效交易上下文时，切换开关会使旧
    FinalQuote 和提交会话失效，并把 CTA 更新为对应的授权动作；没有有效金额时，
    在下一笔 Swap 构建 FinalQuote 时执行所选策略。
@@ -102,33 +103,42 @@ interface ResolveSwapApprovalPlanInput {
   mode: SwapApprovalMode;
 }
 
-interface SwapApprovalPlan {
-  needApprove: boolean;
-  targetAmount?: bigint;
-  approvalAmounts: bigint[];
-  reason?: 'insufficient' | 'replace-unlimited';
-}
+type SwapApprovalPlan =
+  | {
+      kind: 'none';
+      approvalAmounts: readonly [];
+    }
+  | {
+      kind: 'approve';
+      targetAmount: bigint;
+      approvalAmounts: readonly [bigint, ...bigint[]];
+      reason: 'insufficient' | 'exceeds-precision-range';
+    };
 ```
 
 规则：
 
 | 当前 allowance | 模式 | 结果 |
 | ---: | --- | --- |
+| `requiredAmount <= 0` | 任意 | 不生成授权 |
 | `< requiredAmount` | `exact` | 授权 `requiredAmount` |
 | `< requiredAmount` | `unlimited` | 授权 `uint256.max` |
-| `=== uint256.max` | `exact` | 强制覆盖为 `requiredAmount`，reason 为 `replace-unlimited` |
-| `>= requiredAmount` 且不是 `uint256.max` | `exact` | 不新增授权 |
+| `requiredAmount <= allowance <= preciseUpperBound` | `exact` | 不新增授权 |
+| `> preciseUpperBound` | `exact` | 强制覆盖为 `requiredAmount`，reason 为 `exceeds-precision-range` |
 | `>= requiredAmount` | `unlimited` | 不新增授权 |
 | Native Token | 任意 | 不生成授权 |
 
 额外约束：
 
+- `preciseUpperBound = min(uint256.max, requiredAmount + floor(requiredAmount / 10))`。
+  10% 只允许向上偏差；任何低于 `requiredAmount` 的额度都不可执行。用除法后相加
+  避免先乘 `110` 产生不必要的大整数边界，并对 `uint256.max` 饱和。
 - ERC-20 `approve()` 是覆盖额度，不是增加额度；精准目标必须是完整
   `requiredAmount`，不能使用差额。
 - Ethereum Mainnet USDT 当前额度非零且需要改变时，计划必须为
   `[0, targetAmount]`。
-- 不把“很大的有限值”主观判定为无限；项目当前无限授权由精确的
-  `MAX_UINT256_APPROVAL` 表达，覆盖规则只识别该值。
+- 精准模式只依据当前额度是否落入 10% 安全区间决策，不需要也不允许猜测该额度
+  最初来自无限授权还是有限授权。
 - 如果用户关闭精准授权，但现有有限 allowance 已足够，不为了升级成无限额度而
   额外发交易；只有后续额度不足时才按 `uint256.max` 授权。
 
@@ -180,6 +190,17 @@ RouteFi 精准授权确认后仍必须刷新 executable quote。若 Exact Output
 `maxAmountIn` 高于刚确认的精准 allowance，则重新进入授权状态；不得静默扩大额度、
 绕过复查或发送已不满足 allowance 的 Swap。
 
+精准模式下 approve receipt 成功不等于额度已可靠生效。授权确认后必须重新读取真实
+allowance，并按最新 `requiredAmount` 与 10% 安全区间复核：
+
+- 真实 allowance 落在安全区间内：才允许进入 Swap。
+- 真实 allowance 低于所需额度或高于 10% 上限：重新生成授权计划。
+- 复查失败：进入明确的 allowance unknown/可重试状态，不得把 approve calldata
+  中的目标额度乐观写成 ready 后继续 Swap。
+- 代币返回 `false` 但交易 receipt success 时，真实复查仍不满足，必须停止。
+
+无限模式继续沿用现有 receipt 后缓存兼容策略，避免扩大本次功能的行为改动范围。
+
 ## 6. 设置弹层接入
 
 EVM `SwapSettingsDialog` 增加可选的 `preciseApprovalSetting`，并映射到共享
@@ -187,7 +208,7 @@ EVM `SwapSettingsDialog` 增加可选的 `preciseApprovalSetting`，并映射到
 
 - 标题：精准授权
 - 开关默认：开启
-- 开启说明：仅在需要授权或覆盖无限额度时，授权本次交易所需额度
+- 开启说明：授权额度最多比本次交易所需额度高 10%，超出时会重新精准授权
 - 关闭说明：额度不足时授权最大额度，减少后续重复授权
 - 风险说明：关闭精准授权会扩大 spender 可使用的代币额度
 
@@ -209,9 +230,7 @@ Solana 调用方不传该配置，因此不显示精准授权和授权管理。
 新增当前链授权 spender 注册表：
 
 ```ts
-interface ApprovalSpenderDescriptor {
-  chainId: number;
-  address: Address;
+type ApprovalSpenderRole = {
   scope: 'swap' | 'liquidity';
   kind:
     | 'routefi-swap-executor'
@@ -219,6 +238,12 @@ interface ApprovalSpenderDescriptor {
     | 'liquidity-v2-router'
     | 'liquidity-v3-position-manager';
   label: string;
+};
+
+interface ApprovalSpenderDescriptor {
+  chainId: number;
+  address: Address;
+  roles: readonly ApprovalSpenderRole[];
 }
 ```
 
@@ -239,9 +264,16 @@ interface ApprovalSpenderDescriptor {
 - RPC endpoint
 - 只读 Oracle、Sequencer 和风险数据源
 
-注册表按 checksum/小写地址去重；同一地址承担多个项目角色时合并标签，不产生重复
-allowance 查询。授权管理 runtime 在弹层打开后动态加载需要的当前链 Profile，
-不得把六条链全部 spender 地址带回 App 或 Swap 首屏静态闭包。
+注册表加载时通过 viem `getAddress()` 校验并生成 EIP-55 checksum 展示地址，再以
+`chainId + lowercase(address)` 作为唯一 key；同一地址承担多个项目角色时合并进
+`roles`，不产生重复 allowance 查询。scope 筛选使用 `roles.some()`，不能因去重
+丢失某个角色。只纳入 `enabled === true` 的 Liquidity DEX 配置。授权管理 runtime
+在弹层打开后动态加载需要的当前链 Profile，不得把六条链全部 spender 地址带回 App
+或 Swap 首屏静态闭包。
+
+扫描前对本轮去重后的项目 spender 批量验证当前链 runtime bytecode 非空；失败的
+spender 不进入 allowance 矩阵，并在页面显示配置异常。不得仅凭地址格式或 Registry
+成员身份认为合约仍有效。
 
 后续新增任何会成为 ERC-20 `approve()` 第二参数的项目合约时，必须同步加入注册表
 和完整性测试。交易构造器与授权管理不得长期维护两份互相漂移的 spender 地址。
@@ -257,8 +289,17 @@ allowance 查询。授权管理 runtime 在弹层打开后动态加载需要的�
 - 排除 Native Token 零地址
 - 保留 wrapped native ERC-20
 
-弹层打开时捕获 token、chainId、account 快照。Token list 后续完成刷新时可以显式
-提示“代币列表已更新，点击刷新授权”，不在一轮扫描中动态改变矩阵规模。
+打开弹层时不能直接把 SwapPage 当时的 `tokens` state 视为完整列表，因为页面可能
+仍只有 common + custom token。管理 runtime 必须先合并：
+
+1. 当前内存 Token Registry。
+2. `loadCachedTokenList(chainId)` 返回的已校验静态列表。
+3. 当前链 `getCustomTokens(chainId)`。
+
+完成去重、排除 Native Token 后再捕获 token、chainId、account 与 spender 快照并
+开始扫描。缓存列表和远程列表都不可用时仍可扫描 common/custom，但必须明确提示
+“当前扫描范围可能不完整”。Token list 后续完成刷新时可以显式提示“代币列表已更新，
+点击刷新授权”，不在一轮扫描中动态改变矩阵规模。
 
 ## 9. allowance 批量读取
 
@@ -288,6 +329,14 @@ ERC-20 token 数量 × 去重后的 spender 数量
 7. 关闭弹层后无需强行中止不支持 AbortSignal 的 provider 请求，但必须让结果失效。
 8. 全量扫描结果保存在弹层会话状态，不把全部矩阵写入现有 allowance readiness Map，
    避免几千到几万条记录污染 Swap 热缓存。
+9. 关闭弹层、切换 chain/account 或替换任一快照后，必须停止调度尚未开始的批次和
+   二分子任务；只允许已经 in-flight 且无法取消的 provider 请求自然结束。
+10. 二分重试同样检查 cancellation/request id；限流、超时和网关错误使用有上限的
+    退避，不允许无界递归或立即重试放大 RPC 压力。
+
+live chain/account 与扫描快照不一致时，页面立即进入 context stale 状态，禁用全部
+撤销按钮并清空旧钱包的可操作记录；随后关闭弹层或明确重新扫描新上下文。不得在当前
+钱包下继续展示上一钱包/网络的授权记录。已提交撤销仍按原 `chainId/account` 恢复。
 
 ## 10. 授权管理 UI
 
@@ -305,7 +354,7 @@ ERC-20 token 数量 × 去重后的 spender 数量
 每项展示：
 
 - Token 图标、symbol、名称和缩略地址
-- spender 角色、名称、缩略地址、复制入口
+- spender 的全部角色、名称、缩略地址、复制入口；同地址多角色不得丢失
 - 格式化 allowance
 - `allowance === uint256.max` 时显示“无限授权”
 - 其他正值显示“有限额度”
@@ -314,12 +363,13 @@ ERC-20 token 数量 × 去重后的 spender 数量
 列表默认按以下顺序排序：
 
 1. 无限授权
-2. Swap spender
-3. Liquidity spender
+2. 至少包含一个 Swap role 的 spender
+3. 仅包含 Liquidity role 的 spender
 4. Token symbol
 5. spender label
 
-提供 token 搜索、Swap/Liquidity scope 筛选和手动刷新。因为零 allowance 不显示，
+提供 token 搜索、Swap/Liquidity scope 筛选和手动刷新；scope 筛选按
+`roles.some((role) => role.scope === selectedScope)` 判断。因为零 allowance 不显示，
 不再提供“未授权”或“全部代币”筛选。使用客户端分页，每页 20～50 条，不引入新的
 虚拟列表依赖。
 
@@ -349,7 +399,11 @@ allowance。
 2. 钱包 chainId 与页面当前链一致。
 3. account、token、spender 与确认快照一致。
 4. spender 仍存在于当前链 Approval Spender Registry。
-5. 重新读取目标 allowance；如果已为 `0`，直接移除列表项，不发送交易。
+5. token 与 spender 必须重新通过 viem `getAddress()` 校验，确认层显示完整 EIP-55
+   checksum 地址，且当前链 runtime bytecode 均非空。
+6. 重新读取目标 allowance；如果已为 `0`，直接移除列表项，不发送交易。
+7. 如果新 allowance 与确认快照不同但仍大于 `0`，更新确认层并要求用户基于新额度
+   再次确认，不得使用旧快照直接发送。
 
 重新读取是用户明确发起撤销后的安全检查，不受 Swap 点击路径“不得补发 allowance
 读取”的限制；两者属于不同功能和事务边界。
@@ -410,6 +464,8 @@ receipt 成功后必须真实复查该 token/spender allowance：
 新增轻量 pending revoke 记录，按
 `chainId/account/token/spender` 唯一，至少保存 tx hash 和创建时间：
 
+- 复用或抽取现有 pending submission 的版本化 storage、结构校验、地址/tx hash
+  格式校验、容量上限、TTL 和 storage failure 处理模式，不接收任意 JSON 为有效记录。
 - 弹层重新打开时恢复 receipt 检查。
 - 同 key 存在未决撤销时禁止再次提交。
 - 明确成功、revert 或超过既有交易恢复期限后清理。
@@ -473,7 +529,8 @@ src/styles/dialog-extras.css
 - [ ] 增加 `SwapApprovalMode`、默认值、读取和持久化。
 - [ ] 扩展 `UserPreferences.swap`，不升级 schema。
 - [ ] 实现授权计划纯函数。
-- [ ] 覆盖不足、有限足够、无限覆盖、Native 和 Ethereum USDT 清零矩阵。
+- [ ] 覆盖不足、10% 边界、超额覆盖、历史 max-minus-spent、Native 和 Ethereum
+      USDT 清零矩阵。
 
 ### Phase 2：Swap FinalQuote 接入
 
@@ -482,6 +539,7 @@ src/styles/dialog-extras.css
 - [ ] 模式进入 readiness、SubmitAttempt 和最终提交上下文。
 - [ ] 切换时废弃旧 FinalQuote 和异步结果。
 - [ ] 验证普通授权、EIP-5792 与授权后重新报价。
+- [ ] 精准模式必须以链上真实 allowance 复查放行，复查失败不得乐观继续。
 
 ### Phase 3：设置 UI
 
@@ -492,10 +550,11 @@ src/styles/dialog-extras.css
 
 ### Phase 4：spender 注册表与批量读取
 
-- [ ] 从当前链动态 Profile 构建去重 spender 注册表。
-- [ ] 使用当前完整 Token Registry 构建查询矩阵。
+- [ ] 从当前链动态 Profile 构建按地址去重、可保留多角色的 spender 注册表。
+- [ ] 打开时主动合并内存、缓存静态列表和 custom token，再构建查询矩阵。
+- [ ] 批量校验 spender runtime bytecode，异常配置不进入矩阵。
 - [ ] 实现 150 item 分批、并发 2、allowFailure、顶层失败二分重试。
-- [ ] 实现进度、失败汇总、request id 和迟到结果隔离。
+- [ ] 实现进度、失败汇总、request id、退避、停止未开始任务和迟到结果隔离。
 - [ ] 只输出非零 allowance 记录。
 
 ### Phase 5：授权管理 UI
@@ -508,7 +567,7 @@ src/styles/dialog-extras.css
 ### Phase 6：撤销授权
 
 - [ ] 实现逐项确认层和冻结上下文。
-- [ ] 实现发送前 allowance 复查和 spender 白名单复核。
+- [ ] 实现发送前 allowance、地址、bytecode 与 spender 白名单复核；额度变化时重新确认。
 - [ ] 新增窄用途 approve amount 发送方法并支持 PGP legacy。
 - [ ] 实现交易通知、历史、receipt、真实 allowance 复查。
 - [ ] 实现 pending revoke 恢复和同 key 防重复。
@@ -530,8 +589,10 @@ src/styles/dialog-extras.css
 - 默认偏好为 `exact`。
 - 存储 `exact/unlimited` 往返和非法值回退。
 - allowance 不足时精准/无限目标正确。
-- `uint256.max` 在精准模式下即使足够仍生成覆盖授权。
-- 非 max 的有限 allowance 足够时不重复授权。
+- 精准模式下 allowance 等于 `requiredAmount`、位于 10% 上边界时不重复授权。
+- 精准模式下 allowance 高于 10% 上限、`uint256.max` 和
+  `uint256.max - 已使用额度` 均生成覆盖授权。
+- 10% 使用单向整数边界，低于 requiredAmount 永远不能通过。
 - Ethereum USDT 生成 `[0, target]`。
 - Native Token 永远不生成 approve。
 - Exact Output 使用 `maxAmountIn`。
@@ -542,18 +603,24 @@ src/styles/dialog-extras.css
 - 旧 FinalQuote/迟到 Promise 不回写。
 - 普通 approve、授权后重建、EIP-5792 调用顺序正确。
 - Exact Output 授权后报价提高时重新要求授权。
+- 精准 approve receipt success 后真实复查失败、额度不足或超出 10% 时不得进入 Swap。
+- 返回 `false` 但 receipt success 的非标准 approve 不得被乐观视为成功。
 - PGP approve 保持完整 legacy fee shape。
 - Liquidity 授权行为不受影响。
 
 ### 15.3 授权扫描
 
 - Native Token 被排除。
-- common、远程和 custom token 正确合并去重。
-- spender 类型齐全、地址去重且不包含禁止对象。
+- 首次打开时页面尚未加载远程列表，仍能正确合并内存、缓存远程和 custom token。
+- 静态列表不可用时显示扫描范围不完整，不伪装成完整扫描。
+- spender 类型齐全、地址去重、角色合并且不包含禁止对象。
+- spender bytecode 缺失时不进入矩阵并显示配置异常。
 - 分批大小与并发上限正确。
 - 子项失败不影响其他结果。
 - 顶层失败按二分递归降级。
 - chain/account 切换后旧结果不回写。
+- chain/account 切换后旧记录立即不可操作，未开始批次停止调度。
+- 关闭弹层后不再调度新批次或二分子任务。
 - allowance `0` 不出现在 UI model。
 - 查询失败不被归类为零授权。
 
@@ -561,7 +628,9 @@ src/styles/dialog-extras.css
 
 - 确认前不发交易。
 - spender 不在 Registry 时拒绝发送。
+- token/spender 地址或 bytecode 无效时拒绝发送。
 - 发送前 allowance 已为零时不拉起钱包。
+- 发送前 allowance 变为另一个非零值时更新快照并重新确认。
 - calldata 精确为 `approve(spender, 0)`。
 - 用户拒签、receipt reverted、receipt unknown 和成功路径。
 - receipt 成功但 allowance 仍非零时保留记录。
@@ -597,7 +666,8 @@ Control Chrome / Playwright 至少覆盖：
 
 - BSC、Ethereum、PGP 各一个钱包连接场景。
 - 精准开关默认开启、刷新后保持。
-- 已有 max allowance 时 CTA 重新进入精准授权。
+- 已有额度高于精准模式 10% 上限（包括 max 与 max-minus-spent）时，CTA 重新进入
+  精准授权。
 - 授权管理只显示非零记录。
 - 部分 Multicall item 失败时失败摘要和其余记录正常。
 - 单项撤销拒签、提交、确认和从列表移除。
@@ -635,13 +705,20 @@ account、token、spender 和当前 allowance。
 本计划完成必须同时满足：
 
 - 精准授权开关默认开启并稳定持久化。
-- 现有 `uint256.max` allowance 在精准模式的下一笔有效 Swap 前被显式覆盖。
+- 精准模式只接受
+  `[requiredAmount, min(uint256.max, requiredAmount + floor(requiredAmount / 10))]`
+  的单向安全区间；低于所需额度或高于 10% 上限（包括 max 与 max-minus-spent）时，
+  在下一笔有效 Swap 前被 `requiredAmount` 显式覆盖。
+- 精准授权 receipt success 后必须以真实 allowance 复查放行，不能用 calldata
+  乐观值继续 Swap。
 - RouteFi、Exact Output、BSC 内盘、普通授权和 EIP-5792 使用同一模式快照。
-- 授权管理覆盖当前链完整 Token Registry 与项目全部合法 spender。
+- 授权管理打开时主动合并当前链内存、缓存静态和 custom token，并覆盖项目全部
+  bytecode 有效的合法 spender；扫描范围不完整时明确提示。
 - allowance 为零的项目不显示，失败项不被误判为未授权。
 - 每个非零项目均可经二次确认发送 `approve(spender, 0)`。
 - 只有 receipt 成功且真实复查为零后才从 UI 移除。
 - 链、账户、token、spender、pending transaction 和迟到结果全部隔离。
+- 上下文失效或弹层关闭后不再调度新扫描任务，旧上下文记录不可操作。
 - PGP legacy、Ethereum USDT 清零和 Liquidity 既有行为不回归。
 - lint、单测、i18n、TypeScript、构建、Bundle、首屏门禁、E2E 和浏览器验收通过。
 - 最终规则已归入当前有效文档，本计划文件按文档治理规则删除。
