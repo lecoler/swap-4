@@ -8,6 +8,8 @@
 ## 固定上下文
 
 - Chain ID：`860621`（`0xd21cd`）
+- 交易类型：Type-0 legacy（Viem `legacy` / JSON-RPC `0x0`），
+  `supportsEip1559=false`
 - Explorer：`https://pgp.elastos.io`
 - Native：`PGA`，18 decimals
 - WPGA：`0x1369a5f999618607bB0bb92892Ef69e2233F88f8`
@@ -60,6 +62,7 @@ Chain ID: 860621
 最小接收或最大支付: <symbol + 完整数值>
 Slippage: <bps 与百分比>
 Gas 上限: <整数>
+交易类型: legacy / 0x0
 预估 Gas Price / 最大 Gas 成本: <完整数值>
 收款地址: <完整 checksum 地址>
 ```
@@ -69,7 +72,8 @@ Gas 上限: <整数>
 
 ## 真实钱包写入清单
 
-- [ ] 小额 PGA → FIST Exact Input。
+- [ ] 小额 PGA → FIST Exact Input；钱包确认页与发送请求均为 Type-0，
+  仅包含 `gasPrice`，不包含 EIP-1559 fee 字段或 `accessList`。
 - [ ] 小额 FIST → PGA Exact Input。
 - [ ] 小额 PGA → FIST Exact Output。
 - [ ] 小额 FIST → PGA Exact Output。

@@ -13,7 +13,7 @@ PGP（RPC 返回 Chain ID `860621`）的 RouteFi 报价/交易合约与当前 On
 - 普通 Swap：复用 RouteFi-only selection、Exact Input/Exact Output、allowance、提交门禁和交易记录；
 - Native Wrap：复用 WETH9 `deposit()` / `withdraw(uint256)`；
 - Liquidity：只开放 PGPSwap V2，复用 `V2LiquidityAdapter`；
-- Gas：使用 legacy `gasPrice`，默认档实时读取 `eth_gasPrice`；
+- Gas：使用 Type-0 legacy 交易与 `gasPrice`，默认档实时读取 `eth_gasPrice`；
 - Handler：使用用户批准的 `1 BTCD = 1 USD` 稳定币信任锚计算展示现价，同时提供严格固定 Route 的买/卖/转三阶段模拟测税；
 - 产品能力：风险来源均不支持时隐藏风险检测，GeckoTerminal 不支持时隐藏 K 线；现价仅在 stable-anchor 全部门禁通过时显示，失败时隐藏整个现价区域；
 - 页面、状态机、钱包、缓存、错误解析、RPC 选择和共享 UI 均不复制。
@@ -81,7 +81,7 @@ PGP 不是纯配置接入：stable-anchor Handler 新增了 BTCD Proxy 漂移、
 
 工程冻结使用 `expectedBlockTimeMs=3_000`、`probeIntervalMs=3_000`，由共享公式派生活跃刷新 `10_000ms` 和 freshness `20_000ms`。5,000 区块平均值包含未稳定出块间隔，不替代链的约 3 秒目标节拍。
 
-Gas Profile 首版使用空 `presets`，只显示实时“默认”档。不得把观测到的 `25 gwei` 硬编码为固定档，也不得为没有 EIP-1559 的链生成 `maxFeePerGas` / `maxPriorityFeePerGas`。
+Gas Profile 首版使用空 `presets`，只显示实时“默认”档。不得把观测到的 `25 gwei` 硬编码为固定档，也不得为没有 EIP-1559 的链生成 `maxFeePerGas` / `maxPriorityFeePerGas`。PGP `AppChain` 必须显式保持 `supportsEip1559=false` 与 `transactionType='legacy'`；普通 Swap、Wrap/Unwrap、Approve 和流动性写入在进入钱包前都必须指定 Viem `type='legacy'`（JSON-RPC `0x0`），只携带 `gasPrice`，不得携带 EIP-1559 fee 字段或 `accessList`。
 
 ### 3.2 地址、runtime 与 Proxy
 
@@ -672,12 +672,15 @@ pnpm run test:handler:pgp-withdraw
   `0.1 PGA` 获得 `0.088642485 FIST` 实时报价，余额、默认 Gas 档与节点
   状态正常，交易按钮进入可提交状态，浏览器控制台无 warning/error；
   本次未签名或广播交易；
-- 2026-07-25 复核真实钱包 PGA → FIST 提交前预估时，钱包 Provider 返回
-  `rlp: expected input list for types.txdata`，但同一固定 Route、账户、value、
-  calldata 与 `25 gwei` legacy `gasPrice` 在三个生产 RPC 的
-  `eth_estimateGas` 均成功并返回 `413,361`。该错误已归类为钱包 Provider
-  的交易解析兼容故障，提交预检会使用既有公共 RPC fallback 完成只读
-  Gas 预估；确定性合约 revert 仍不切换节点。本次未签名或广播交易；
+- 2026-07-25 复核真实钱包 PGA → FIST 提交时，钱包 Provider 在预估和最终
+  确认阶段均返回 `rlp: expected input list for types.txdata`。同一固定 Route、
+  账户、value、calldata 与 `25 gwei` legacy `gasPrice` 在三个生产 RPC 的
+  `eth_estimateGas` 均成功并返回 `413,361`，证明 FIST、池与 SwapExecutor
+  可执行；最终确认仍失败的根因是发送请求未显式冻结 Type-0，钱包把交易
+  推断为 PGP 不支持的 EIP-1559 Type-2。PGP 链事实现已显式声明不支持
+  EIP-1559，普通 Swap 与流动性发送都会指定 Viem `type='legacy'`
+  （JSON-RPC `0x0`），保留 `gasPrice` 并移除 EIP-1559 fee 字段和
+  `accessList`；Gas 预估的公共 RPC fallback 继续保留。本次未签名或广播交易；
 - 真实写入和异常恢复项统一记录在
   [`../manual-verification/pgp-chain-mainnet.md`](../manual-verification/pgp-chain-mainnet.md)。
 

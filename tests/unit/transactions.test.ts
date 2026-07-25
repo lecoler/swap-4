@@ -217,6 +217,53 @@ describe('wallet transactions', () => {
     expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
   });
 
+  it('forces PGP wallet submissions to legacy Type-0 without EIP-1559 fields', async () => {
+    const sent: unknown[] = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        if (method === 'eth_chainId') return '0xd21cd' as T;
+        if (method === 'eth_sendTransaction') {
+          sent.push(Array.isArray(params) ? params[0] : params);
+          return `0x${'e'.repeat(64)}` as T;
+        }
+        return null as T;
+      },
+    };
+    const pgpWallet: WalletState = {
+      provider,
+      walletId: 'tokenpocket',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 860621,
+    };
+    const quote: FinalQuote = {
+      finalQuoteId: 'pgp-legacy',
+      needApprove: false,
+      swapTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+        value: '1000000000000000000',
+        gas: '496034',
+        gasPrice: '25000000000',
+        maxFeePerGas: '30000000000',
+        maxPriorityFeePerGas: '1000000000',
+      },
+    };
+
+    await expect(submitSwapTx(pgpWallet, quote)).resolves.toBe(`0x${'e'.repeat(64)}`);
+
+    expect(sent[0]).toMatchObject({
+      type: '0x0',
+      to: quote.swapTx.to,
+      data: quote.swapTx.data,
+      value: '0xde0b6b3a7640000',
+      gas: '0x791a2',
+      gasPrice: '0x5d21dba00',
+    });
+    expect(sent[0]).not.toHaveProperty('maxFeePerGas');
+    expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
+    expect(sent[0]).not.toHaveProperty('accessList');
+  });
+
   it('can submit approve and swap through an EIP-5792 batch', async () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method }: { method: string }) => {

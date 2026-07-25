@@ -30,6 +30,8 @@ export interface AppChain {
   geckoNetwork: string | null;
   feeConfigVersion: string;
   expectedBlockTimeMs: number;
+  supportsEip1559?: boolean;
+  transactionType?: 'legacy' | 'eip1559';
   nativeCurrency: {
     name: string;
     symbol: string;
@@ -124,6 +126,8 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     geckoNetwork: null,
     feeConfigVersion: '1',
     expectedBlockTimeMs: 3_000,
+    supportsEip1559: false,
+    transactionType: 'legacy',
     nativeCurrency: { name: 'PGA', symbol: 'PGA', decimals: 18 },
     blockExplorerUrl: 'https://pgp.elastos.io',
     blockExplorerIconSrc: '/assets/chains/pgp.svg',

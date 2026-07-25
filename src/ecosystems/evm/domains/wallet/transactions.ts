@@ -6,6 +6,7 @@ import { applyGasOverridesToTx, type GasSpeedOverrides } from './gas-overrides';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import { normalizeEvmTxHash } from './tx-hash';
 import { resolveSubmittedGasLimit, toOptionalBigInt } from './tx-gas';
+import { getChain } from '../../config/chains';
 
 interface SubmitTxOptions {
   gasOverrides?: GasSpeedOverrides;
@@ -22,6 +23,7 @@ async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitT
   const gasPrice = toOptionalBigInt(resolvedTx.gasPrice);
   const maxFeePerGas = toOptionalBigInt(resolvedTx.maxFeePerGas);
   const maxPriorityFeePerGas = toOptionalBigInt(resolvedTx.maxPriorityFeePerGas);
+  const transactionType = getChain(state.chainId).transactionType;
   const request: Record<string, unknown> = {
     account: state.account,
     to: resolvedTx.to,
@@ -30,7 +32,13 @@ async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitT
   };
   if (gas) request.gas = gas;
   if (resolvedTx.nonce) request.nonce = Number(resolvedTx.nonce);
-  if (maxFeePerGas || maxPriorityFeePerGas) {
+  if (transactionType) {
+    request.type = transactionType;
+    request.chain = client.chain;
+  }
+  if (transactionType === 'legacy') {
+    if (gasPrice) request.gasPrice = gasPrice;
+  } else if (maxFeePerGas || maxPriorityFeePerGas) {
     if (maxFeePerGas) request.maxFeePerGas = maxFeePerGas;
     if (maxPriorityFeePerGas) request.maxPriorityFeePerGas = maxPriorityFeePerGas;
   } else if (gasPrice) {

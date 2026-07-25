@@ -12,6 +12,7 @@ import type { LiquidityTxPlan } from './types';
 import { shouldEstimateLiquidityContractGas } from './config/dex-config';
 import { resolveErc20ApprovalAmounts } from '../../domains/wallet/approval-policy';
 import { isGasPriceBelowNetworkRequirementError } from '../../../../shared/errors/onchain-error';
+import { getChain } from '../../config/chains';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
 
@@ -59,7 +60,14 @@ async function submitLiquidityTxOnce(
   const gasPrice = toOptionalBigInt(resolvedTx.gasPrice);
   const maxFeePerGas = toOptionalBigInt(resolvedTx.maxFeePerGas);
   const maxPriorityFeePerGas = toOptionalBigInt(resolvedTx.maxPriorityFeePerGas);
-  if (maxFeePerGas || maxPriorityFeePerGas) {
+  const transactionType = getChain(state.chainId).transactionType;
+  if (transactionType) {
+    request.type = transactionType;
+    request.chain = client.chain;
+  }
+  if (transactionType === 'legacy') {
+    if (gasPrice) request.gasPrice = gasPrice;
+  } else if (maxFeePerGas || maxPriorityFeePerGas) {
     if (maxFeePerGas) request.maxFeePerGas = maxFeePerGas;
     if (maxPriorityFeePerGas) request.maxPriorityFeePerGas = maxPriorityFeePerGas;
   } else if (gasPrice) {

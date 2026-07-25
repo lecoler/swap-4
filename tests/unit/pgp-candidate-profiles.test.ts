@@ -76,6 +76,8 @@ describe('PGP production profiles', () => {
       id: 860621,
       geckoNetwork: null,
       expectedBlockTimeMs: 3_000,
+      supportsEip1559: false,
+      transactionType: 'legacy',
       blockExplorerUrl: 'https://pgp.elastos.io',
       blockExplorerIconSrc: '/assets/chains/pgp.svg',
       multicall3Address: PGP_MULTICALL3_ADDRESS,

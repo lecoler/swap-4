@@ -24,6 +24,10 @@ function arbitrumWalletWithProvider(provider: Eip1193Provider): WalletState {
   return { ...walletWithProvider(provider), chainId: 42161 };
 }
 
+function pgpWalletWithProvider(provider: Eip1193Provider): WalletState {
+  return { ...walletWithProvider(provider), walletId: 'tokenpocket', chainId: 860621 };
+}
+
 describe('liquidity transactions', () => {
   it('resolves a fresh default gas price for the next liquidity wallet request', async () => {
     let refreshCount = 0;
@@ -88,6 +92,41 @@ describe('liquidity transactions', () => {
     };
 
     await expect(submitLiquidityTx(walletWithProvider(provider), tx)).resolves.toBe(`0x${'c'.repeat(64)}`);
+  });
+
+  it('forces PGP liquidity submissions to legacy Type-0 without EIP-1559 fields', async () => {
+    const sent: unknown[] = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        if (method === 'eth_chainId') return '0xd21cd' as T;
+        if (method === 'eth_estimateGas') return '0x30d40' as T;
+        if (method === 'eth_sendTransaction') {
+          sent.push(Array.isArray(params) ? params[0] : params);
+          return `0x${'f'.repeat(64)}` as T;
+        }
+        return null as T;
+      },
+    };
+    const tx: LiquidityTxPlan = {
+      to: '0x3333333333333333333333333333333333333333',
+      data: '0xabcd',
+      value: 1n,
+      maxFeePerGas: '30000000000',
+      maxPriorityFeePerGas: '1000000000',
+      description: 'add PGP liquidity',
+    };
+
+    await expect(submitLiquidityTx(pgpWalletWithProvider(provider), tx, {
+      gasOverrides: { gasPrice: '25000000000' },
+    })).resolves.toBe(`0x${'f'.repeat(64)}`);
+
+    expect(sent[0]).toMatchObject({
+      type: '0x0',
+      gasPrice: '0x5d21dba00',
+    });
+    expect(sent[0]).not.toHaveProperty('maxFeePerGas');
+    expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
+    expect(sent[0]).not.toHaveProperty('accessList');
   });
 
   it('estimates and buffers gas for Base liquidity contract calls', async () => {
