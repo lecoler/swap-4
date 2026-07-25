@@ -336,7 +336,7 @@
 - 2026-07-22 Solscan 区块浏览器图标替换为官方透明背景图，并在保持透明通道的前提下按静态资源门禁缩放至 256×255；2026-07-24 进一步转换为 `/assets/chains/solscan-logo.webp` 并同步交易反馈、历史记录及测试引用。
 - ESLint 10 flat config 已接入 JavaScript、TypeScript、TSX 和 Preact Hooks 检查；格式规则与当前 WebStorm 代码格式保持兼容。
 - 完整质量门禁为 `pnpm run check`（包含 lint）；发布前使用 `pnpm run check:full`。
-- `pnpm run build` 在生产构建和全部构建门禁通过后，自动执行 Windows 发布压缩脚本：把 `dist` 内容压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。仅需重新压缩当前 `dist` 时可执行 `pnpm run package:zip`。
+- `pnpm run build` 只执行生产构建及相关门禁，产物保留在 `dist`，不会自动生成或移动 ZIP。需要发布压缩包时须显式执行 `pnpm run package:zip`；该命令不重新构建，会把当前 `dist` 压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html` 后移动到 `D:\LAN Sharing\www\musk-4`。
 - 生产部署基址固定为域名根路径 `/`；构建门禁会拒绝 `index.html` 中的 `./` 相对资源，确保 `/swap/`、`/liquidity/`、`/transactions/` 等尾斜杠地址仍从 `/assets/**` 加载资源；客户端会把这些地址标准化为对应路由。部署服务器仍需提供 SPA fallback。
 
 ## 当前未完成事项
