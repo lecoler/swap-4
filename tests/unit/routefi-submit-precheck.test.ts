@@ -69,6 +69,27 @@ describe('RouteFi submit precheck', () => {
     expect(prepared).toEqual({ ...tx, gas: '120002', gasPrice: '50000000' });
   });
 
+  it('retries wallet RLP transaction parsing failures through the public RPC fallback', async () => {
+    const client = fakeClient(new Error('rlp: expected input list for types.txdata'));
+    const fallbackEstimateGas = vi.fn(async () => 413_361n);
+
+    const prepared = await prepareRouteFiTransaction({
+      client,
+      account,
+      tx,
+      gasPriceWei: '25000000000',
+      fallbackEstimateGas,
+    });
+
+    expect(client.estimateGas).toHaveBeenCalledOnce();
+    expect(fallbackEstimateGas).toHaveBeenCalledOnce();
+    expect(prepared).toEqual({
+      ...tx,
+      gas: '496034',
+      gasPrice: '25000000000',
+    });
+  });
+
   it('does not retry deterministic execution reverts on another RPC', async () => {
     const client = fakeClient(new Error('execution reverted: INSUFFICIENT_OUTPUT'));
     const fallbackEstimateGas = vi.fn(async () => 100_001n);

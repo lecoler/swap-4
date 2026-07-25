@@ -672,6 +672,12 @@ pnpm run test:handler:pgp-withdraw
   `0.1 PGA` 获得 `0.088642485 FIST` 实时报价，余额、默认 Gas 档与节点
   状态正常，交易按钮进入可提交状态，浏览器控制台无 warning/error；
   本次未签名或广播交易；
+- 2026-07-25 复核真实钱包 PGA → FIST 提交前预估时，钱包 Provider 返回
+  `rlp: expected input list for types.txdata`，但同一固定 Route、账户、value、
+  calldata 与 `25 gwei` legacy `gasPrice` 在三个生产 RPC 的
+  `eth_estimateGas` 均成功并返回 `413,361`。该错误已归类为钱包 Provider
+  的交易解析兼容故障，提交预检会使用既有公共 RPC fallback 完成只读
+  Gas 预估；确定性合约 revert 仍不切换节点。本次未签名或广播交易；
 - 真实写入和异常恢复项统一记录在
   [`../manual-verification/pgp-chain-mainnet.md`](../manual-verification/pgp-chain-mainnet.md)。
 

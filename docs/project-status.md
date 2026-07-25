@@ -201,6 +201,12 @@
   对应 pool 的 Factory 与已冻结 DYORSwap V2 Factory 一致。该 key 已加入
   X Layer 链级 venue metadata，复用 `/assets/pools/dyorswap.webp`，未知
   venue 的中性降级逻辑保持不变。
+- 2026-07-25 修复 PGP 真实钱包提交前 Gas 预估兼容问题：钱包 Provider
+  对 PGA → FIST legacy 交易返回 `rlp: expected input list for types.txdata`，
+  而相同账户、固定 Route、value、calldata 与 `25 gwei` `gasPrice` 在
+  三个生产 RPC 均成功估算为 `413,361`。该已知 RLP 解析错误现在进入
+  既有公共 RPC Gas fallback；确定性合约 revert 仍不会换节点，最终发送
+  payload 继续使用估算值 120% buffer 和同一完整 legacy `gasPrice`。
 - 用户已明确保留真实钱包写入验收自行后续执行；前端接入与只读生产门禁
   已完成，真实 Swap、Approve、Wrap/Unwrap 和五个 V2 添加/移除仍按
   [`manual-verification/x-layer-mainnet.md`](manual-verification/x-layer-mainnet.md)

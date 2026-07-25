@@ -88,7 +88,7 @@ function collectErrorText(error: unknown, depth = 0): string {
 
 export function isRouteFiEstimateGasFallbackError(error: unknown): boolean {
   const text = collectErrorText(error);
-  return /gas required exceeds allowance|gas cap|exceeds block gas limit|timeout|timed out|aborted|network|fetch failed|socket|connection|429|rate limit|too many requests|http 5\d\d|missing trie node|header not found|state unavailable/.test(text);
+  return /gas required exceeds allowance|gas cap|exceeds block gas limit|timeout|timed out|aborted|network|fetch failed|socket|connection|429|rate limit|too many requests|http 5\d\d|missing trie node|header not found|state unavailable|rlp:\s*expected input list for types\.txdata/.test(text);
 }
 
 export async function prepareRouteFiTransaction(input: PrepareRouteFiTransactionInput): Promise<TxPayload> {
