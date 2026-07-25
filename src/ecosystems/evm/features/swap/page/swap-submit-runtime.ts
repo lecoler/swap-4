@@ -87,6 +87,7 @@ export interface UseSwapSubmitInput {
   editedSide: EditedSide;
   finalQuote?: FinalQuote;
   hasActiveAmount: boolean;
+  payBalance?: string;
   currentHandlerTaxDetails: HandlerTaxResult | null;
   isPreviewFresh: boolean;
   payAmount: string;

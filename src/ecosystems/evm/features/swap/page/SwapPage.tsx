@@ -1212,6 +1212,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenIn?.address.toLowerCase() === ZERO_ADDRESS
     || (allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey),
   );
+  const balanceReady = wallet && tokenIn && hasActiveAmount ? payBalance !== undefined : undefined;
   const invalidateRecipientCalldata = () => {
     recipientRequestIdRef.current += 1;
     readinessPrecheckKeyRef.current = '';
@@ -1226,7 +1227,7 @@ export function SwapPage(props: SwapPageProps) {
     atomicBatchSupported: batchSettings.gasSavingSupported,
     routeFiRecipient: effectiveRecipient,
     routeFiRecipientRequired: expertRecipientActive,
-    balanceReady: routeFiReadinessActive ? payBalance !== undefined : undefined,
+    balanceReady,
     allowanceReady: routeFiReadinessActive ? routeFiAllowanceReady : undefined,
     capabilityReady: routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined,
     gasPriceReady: routeFiReadinessActive ? routeFiBatchPath || gasSettings.gasPriceReady : undefined,
@@ -1239,6 +1240,7 @@ export function SwapPage(props: SwapPageProps) {
     editedSide,
     finalQuote,
     hasActiveAmount,
+    payBalance,
     currentHandlerTaxDetails: handlerTaxDetails,
     isPreviewFresh,
     payAmount,
@@ -1651,7 +1653,7 @@ export function SwapPage(props: SwapPageProps) {
           submitAttemptPhase={submitAttempt.state.phase}
           error={quoteBlockingMessage ? '' : error}
           quoteBlockingMessage={quoteBlockingMessage}
-          balanceReady={routeFiReadinessActive ? payBalance !== undefined : undefined}
+          balanceReady={balanceReady}
           allowanceReady={routeFiReadinessActive ? routeFiAllowanceReady : undefined}
           capabilityReady={routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined}
           gasPriceReady={routeFiReadinessActive ? routeFiBatchPath || gasSettings.gasPriceReady : undefined}

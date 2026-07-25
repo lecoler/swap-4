@@ -53,12 +53,10 @@ export async function runSwapSubmitController(
       return;
     }
   }
-  if (routeFiSubmit) {
-    const readiness = await import('./swap-submit-readiness');
-    if (!await readiness.waitForExistingSubmitReadiness(getCurrent, session.deadline)) {
-      session.transition(session.sessionId, 'failed');
-      return;
-    }
+  const readiness = await import('./swap-submit-readiness');
+  if (!await readiness.waitForExistingSubmitReadiness(getCurrent, session.deadline)) {
+    session.transition(session.sessionId, 'failed');
+    return;
   }
   const runtime = await import('./swap-submit-runtime');
   let lastRuntimeStatus = getCurrent().status;

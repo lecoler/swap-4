@@ -45,4 +45,24 @@ describe('waitForExistingSubmitReadiness', () => {
     expect(input.setStatus).toHaveBeenCalledWith('previewReady');
     expect(input.setError).toHaveBeenCalledTimes(1);
   });
+
+  it('stops before transaction building when the resolved balance is insufficient', async () => {
+    vi.useFakeTimers();
+    const input = {
+      payAmount: '1',
+      payBalance: undefined,
+      balanceReady: false,
+      setStatus: vi.fn(),
+      setError: vi.fn(),
+    } as unknown as UseSwapSubmitInput;
+
+    const waiting = waitForExistingSubmitReadiness(() => input, Date.now() + 1_000);
+    input.payBalance = '0.5';
+    input.balanceReady = true;
+    await vi.advanceTimersByTimeAsync(16);
+
+    await expect(waiting).resolves.toBe(false);
+    expect(input.setStatus).toHaveBeenCalledWith('previewReady');
+    expect(input.setError).toHaveBeenCalledWith('');
+  });
 });

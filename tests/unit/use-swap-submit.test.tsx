@@ -158,6 +158,22 @@ describe('useSwapSubmit', () => {
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
   });
 
+  it('does not enter transaction building when the prepared balance is insufficient', async () => {
+    runSwapSubmitMock.mockReset();
+    const setStatus = vi.fn();
+    const input = readyRouteFiInput({
+      balanceReady: true,
+      payBalance: '0.5',
+      setStatus,
+    });
+    render(<Harness input={input} />);
+
+    fireEvent.click(screen.getByText('submit'));
+
+    await waitFor(() => expect(setStatus).toHaveBeenCalledWith('previewReady'));
+    expect(runSwapSubmitMock).not.toHaveBeenCalled();
+  });
+
   it('continues the first submit after a token change while the RouteFi quote is still pending', async () => {
     runSwapSubmitMock.mockReset();
     runSwapSubmitMock.mockResolvedValue(undefined);

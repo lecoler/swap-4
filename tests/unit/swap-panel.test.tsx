@@ -253,4 +253,33 @@ describe('SwapPanel', () => {
     expect(button.getAttribute('aria-busy')).toBe('true');
     expect(button.classList.contains('app-button-loading')).toBe(true);
   });
+
+  it('replaces waiting loading with an insufficient-balance block once the balance resolves', async () => {
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="2"
+        receiveAmount="1"
+        payBalance="1"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        submitAttemptPhase="waitingDependencies"
+        onOpenChart={vi.fn()}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    const button = await screen.findByRole('button', { name: '余额不足' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBeNull();
+  });
 });

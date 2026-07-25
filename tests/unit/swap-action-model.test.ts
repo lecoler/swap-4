@@ -76,6 +76,14 @@ describe('resolveSwapAction', () => {
     }))).toMatchObject({ kind: 'preparing', loading: true });
   });
 
+  it('lets a resolved insufficient balance stop a waiting submit session', () => {
+    expect(resolveSwapAction(readyInput({
+      payAmount: '2',
+      payBalance: '1.5',
+      submitAttemptPhase: 'waitingDependencies',
+    }))).toMatchObject({ kind: 'blocked', label: 'Insufficient balance', disabled: true });
+  });
+
   it('gives disconnected wallet state priority over a stale submit session', () => {
     expect(resolveSwapAction(readyInput({
       walletConnected: false,

@@ -87,11 +87,17 @@ function isGreaterDecimal(left: ParsedAmount, right: ParsedAmount): boolean {
   return left.fraction.padEnd(maxFractionLength, '0') > right.fraction.padEnd(maxFractionLength, '0');
 }
 
-function hasInsufficientBalance(amount: ParsedAmount, balance: string | undefined): boolean {
+export function hasInsufficientSwapBalance(amount: string, balance: string | undefined): boolean {
   if (balance === undefined) return false;
+  const parsedAmount = parsePositiveDecimal(amount);
   const parsedBalance = parsePositiveDecimal(balance);
-  if (parsedBalance === 'empty' || parsedBalance === 'invalid') return false;
-  return isGreaterDecimal(amount, parsedBalance);
+  if (
+    parsedAmount === 'empty'
+    || parsedAmount === 'invalid'
+    || parsedBalance === 'empty'
+    || parsedBalance === 'invalid'
+  ) return false;
+  return isGreaterDecimal(parsedAmount, parsedBalance);
 }
 
 function attemptAction(input: SwapActionInput): SwapAction | undefined {
@@ -124,8 +130,14 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   }
 
   const activeAttempt = attemptAction(input);
-  const formSensitiveReadyPhase = input.submitAttemptPhase === 'approveReady' || input.submitAttemptPhase === 'swapReady';
-  if (activeAttempt && (!formSensitiveReadyPhase || input.recipientReady !== false)) return activeAttempt;
+  const executionOwnsAction = [
+    'buildingTransaction',
+    'approving',
+    'approvalPending',
+    'batchSubmitting',
+    'swapSubmitting',
+  ].includes(input.submitAttemptPhase);
+  if (activeAttempt && executionOwnsAction) return activeAttempt;
 
   const blocked = (label: string): SwapAction => ({
     kind: 'blocked',
@@ -139,7 +151,8 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   if (amount === 'invalid') return blocked(input.text.invalidAmount);
   if (amount === 'empty') return blocked(input.text.inputAmount);
   if (input.recipientReady === false) return blocked(input.text.invalidRecipient);
-  if (hasInsufficientBalance(amount, input.payBalance)) return blocked(input.text.insufficientBalance);
+  if (hasInsufficientSwapBalance(input.payAmount, input.payBalance)) return blocked(input.text.insufficientBalance);
+  if (activeAttempt) return activeAttempt;
 
   switch (input.quote.status) {
     case 'loading':
