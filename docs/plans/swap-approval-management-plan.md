@@ -1,0 +1,647 @@
+# Swap 精准授权与授权管理开发计划
+
+更新时间：2026-07-25
+
+状态：待执行。本文件只冻结产品行为、技术边界、实施步骤和验收标准；
+当前代码仍保持 Swap 使用 `uint256.max` 授权，尚未实现精准授权开关、
+授权矩阵查询或撤销授权交易。
+
+依据：
+
+- [`../project-rules.md`](../project-rules.md)
+- [`../frontend-reuse-guide.md`](../frontend-reuse-guide.md)
+- [`../ecosystem-runtime-boundary.md`](../ecosystem-runtime-boundary.md)
+- [`../routefi-onchain-integration.md`](../routefi-onchain-integration.md)
+- [`../performance-budget.md`](../performance-budget.md)
+
+## 1. 已冻结的产品决策
+
+1. EVM Swap 设置弹层增加“精准授权”开关，默认开启。
+2. 开启精准授权时，新授权以本次交易所需额度为目标；关闭时，新授权以
+   `uint256.max` 为目标。
+3. 开启精准授权后，如果当前 token/spender 的 allowance 等于
+   `uint256.max`，即使该额度足以完成交易，也必须在本次 Swap 前重新授权，
+   用本次交易所需额度覆盖无限额度。
+4. 设置开关本身不直接拉起钱包。存在有效交易上下文时，切换开关会使旧
+   FinalQuote 和提交会话失效，并把 CTA 更新为对应的授权动作；没有有效金额时，
+   在下一笔 Swap 构建 FinalQuote 时执行所选策略。
+5. 设置弹层底部增加“授权管理”按钮。授权管理覆盖当前 EVM 链、当前钱包、
+   当前完整 Token Registry 与项目实际可能接收 ERC-20 allowance 的 spender。
+6. 授权管理查询所有 token/spender 组合，但 UI 只展示 allowance 大于 `0` 的项。
+   allowance 为 `0` 的未授权项不得渲染成列表项。
+7. 查询失败是“未知”，不是“未授权”。失败项不作为授权记录显示，但页面必须
+   汇总失败数量并提供重试，不能把失败静默解释为零额度。
+8. 每条非零授权记录提供“撤销授权”按钮。撤销操作固定发送
+   `approve(spender, 0)`，必须经过明确的二次确认和钱包签名。
+9. 第一版不提供一键全部撤销或多个撤销的 EIP-5792 批量写入；每次只允许一个
+   撤销交易进入钱包，避免用户无法核对一批不同 token/spender 的写入。
+10. Swap 精准授权偏好不改变 Liquidity 当前的精准授权策略；授权管理仍可查看
+    Swap 与 Liquidity 使用的全部项目 spender。
+
+## 2. 当前实现基线
+
+### 2.1 allowance 查询
+
+- `domains/wallet/allowance.ts` 负责 ERC-20 `allowance(owner, spender)` 编解码。
+- `domains/wallet/allowance-readiness.ts` 按
+  `chainId/account/token/spender` 缓存 raw allowance，并对同 key in-flight 去重。
+- RouteFi 在选币、钱包和 selection readiness 完成后预载当前输入 token 对
+  SwapExecutor 的 allowance。
+- 金额变化只比较缓存 raw allowance，不重复上链读取。
+- approve receipt 成功后主动复查一次；swap receipt 成功后标记 stale 并后台复查。
+- Native Token 使用零地址表达，不执行 ERC-20 allowance 查询。
+
+### 2.2 授权构造和发送
+
+- RouteFi `final-quote.ts` 当前在额度不足时授权 `uint256.max`。
+- BSC FourMeme、Flap、OpenFour `internal-trade-plan.ts` 当前同样授权
+  `uint256.max`。
+- `approval-policy.ts` 已处理 Ethereum Mainnet USDT 的非零额度先清零策略。
+- RouteFi 普通路径逐笔发送 approve 并等待 receipt；支持钱包可通过 EIP-5792
+  发送 `[approve..., swap]`。
+- 授权确认后重新构建 FinalQuote，防止旧报价 calldata 直接进入 Swap。
+- PGP 的 approve 必须继续使用现有严格 legacy 交易发送器。
+
+## 3. 授权模式模型
+
+新增明确的业务类型，禁止用含义易反转的裸 boolean 在交易层传播：
+
+```ts
+export type SwapApprovalMode = 'exact' | 'unlimited';
+```
+
+用户偏好写入现有 `w.userPreferences.v2`：
+
+```ts
+swap: {
+  approvalMode?: 'exact' | 'unlimited';
+}
+```
+
+读取规则：
+
+- 字段缺失：`exact`
+- 值非法：`exact`
+- Storage 不可用或解析失败：`exact`
+- 设置开关开启：`exact`
+- 设置开关关闭：`unlimited`
+
+这是 schema v2 的向后兼容可选字段扩展，不创建独立 localStorage key，也不因增加
+可选字段升级整个偏好 schema。
+
+## 4. 授权计划计算
+
+新增纯函数作为 RouteFi 与内盘 Swap 的唯一目标额度决策入口：
+
+```ts
+interface ResolveSwapApprovalPlanInput {
+  chainId: number;
+  token: Address;
+  currentAllowance: bigint;
+  requiredAmount: bigint;
+  mode: SwapApprovalMode;
+}
+
+interface SwapApprovalPlan {
+  needApprove: boolean;
+  targetAmount?: bigint;
+  approvalAmounts: bigint[];
+  reason?: 'insufficient' | 'replace-unlimited';
+}
+```
+
+规则：
+
+| 当前 allowance | 模式 | 结果 |
+| ---: | --- | --- |
+| `< requiredAmount` | `exact` | 授权 `requiredAmount` |
+| `< requiredAmount` | `unlimited` | 授权 `uint256.max` |
+| `=== uint256.max` | `exact` | 强制覆盖为 `requiredAmount`，reason 为 `replace-unlimited` |
+| `>= requiredAmount` 且不是 `uint256.max` | `exact` | 不新增授权 |
+| `>= requiredAmount` | `unlimited` | 不新增授权 |
+| Native Token | 任意 | 不生成授权 |
+
+额外约束：
+
+- ERC-20 `approve()` 是覆盖额度，不是增加额度；精准目标必须是完整
+  `requiredAmount`，不能使用差额。
+- Ethereum Mainnet USDT 当前额度非零且需要改变时，计划必须为
+  `[0, targetAmount]`。
+- 不把“很大的有限值”主观判定为无限；项目当前无限授权由精确的
+  `MAX_UINT256_APPROVAL` 表达，覆盖规则只识别该值。
+- 如果用户关闭精准授权，但现有有限 allowance 已足够，不为了升级成无限额度而
+  额外发交易；只有后续额度不足时才按 `uint256.max` 授权。
+
+交易所需额度：
+
+| Swap 类型 | `requiredAmount` |
+| --- | ---: |
+| RouteFi Exact Input | `params.amountIn` |
+| RouteFi Exact Output | `quote.maxAmountIn` |
+| FourMeme / Flap / OpenFour | `raw.inputAmount` |
+| Native Wrap/Unwrap | 不适用 |
+
+Exact Output 不得使用预计输入量代替 `maxAmountIn`，否则价格在用户允许范围内变化
+时可能因 allowance 不足而失败。
+
+## 5. 交易状态与并发失效
+
+`approvalMode` 必须进入下列上下文：
+
+1. `BuildFinalQuoteForSourceInput`
+2. RouteFi 和内盘 FinalQuote builder options
+3. `SwapRefreshEffectInput`
+4. `UseSwapSubmitInput`
+5. readiness precheck key
+6. `SubmitAttempt` intent key
+
+切换精准授权时：
+
+- 清空当前 `finalQuote`
+- 清空 `readinessPrecheckKeyRef`
+- 清空 `readinessPrecheckReadyKey`
+- 重新运行 allowance/FinalQuote 预检
+- 旧模式异步结果即使稍后返回也不得写回
+- 不清空 raw allowance 缓存，因为设置变化没有改变链上 allowance
+
+开关禁用阶段：
+
+- `waitingDependencies`
+- `buildingTransaction`
+- `approving`
+- `approvalPending`
+- `batchSubmitting`
+- `swapSubmitting`
+
+`approveReady` 和 `swapReady` 阶段允许切换，但必须先废弃原 FinalQuote 和旧
+SubmitAttempt，再按新模式重新生成 CTA。
+
+RouteFi 精准授权确认后仍必须刷新 executable quote。若 Exact Output 的新
+`maxAmountIn` 高于刚确认的精准 allowance，则重新进入授权状态；不得静默扩大额度、
+绕过复查或发送已不满足 allowance 的 Swap。
+
+## 6. 设置弹层接入
+
+EVM `SwapSettingsDialog` 增加可选的 `preciseApprovalSetting`，并映射到共享
+`SwapSettingsDialogView` 的通用设置行：
+
+- 标题：精准授权
+- 开关默认：开启
+- 开启说明：仅在需要授权或覆盖无限额度时，授权本次交易所需额度
+- 关闭说明：额度不足时授权最大额度，减少后续重复授权
+- 风险说明：关闭精准授权会扩大 spender 可使用的代币额度
+
+共享 View 只接收显示状态和回调，不导入 EVM allowance、钱包或 Profile。
+Solana 调用方不传该配置，因此不显示精准授权和授权管理。
+
+设置弹层底部增加独立全宽次级按钮“授权管理”。未连接 EVM 钱包时按钮禁用并显示
+“连接钱包后查看”；已连接时：
+
+1. 关闭设置弹层。
+2. 动态加载并打开 `ApprovalManagementDialog`。
+3. 关闭管理弹层后按入口来源返回设置弹层。
+
+不得同时叠加两个 `BaseDialog`，避免焦点、滚动锁、移动端 visual viewport 与
+背景点击处理冲突。
+
+## 7. Approval Spender Registry
+
+新增当前链授权 spender 注册表：
+
+```ts
+interface ApprovalSpenderDescriptor {
+  chainId: number;
+  address: Address;
+  scope: 'swap' | 'liquidity';
+  kind:
+    | 'routefi-swap-executor'
+    | 'internal-swap'
+    | 'liquidity-v2-router'
+    | 'liquidity-v3-position-manager';
+  label: string;
+}
+```
+
+来源：
+
+- 当前链 RouteFi Profile 的 `SwapExecutor`
+- BSC 已启用的 FourMeme、Flap、OpenFour 交易合约
+- 当前链已启用 Liquidity Profile 中 V2 Router
+- 当前链已启用 Liquidity Profile 中 V3 Position Manager
+
+明确排除：
+
+- QuoteEngine
+- Handler
+- Factory
+- Pool
+- Multicall3
+- RPC endpoint
+- 只读 Oracle、Sequencer 和风险数据源
+
+注册表按 checksum/小写地址去重；同一地址承担多个项目角色时合并标签，不产生重复
+allowance 查询。授权管理 runtime 在弹层打开后动态加载需要的当前链 Profile，
+不得把六条链全部 spender 地址带回 App 或 Swap 首屏静态闭包。
+
+后续新增任何会成为 ERC-20 `approve()` 第二参数的项目合约时，必须同步加入注册表
+和完整性测试。交易构造器与授权管理不得长期维护两份互相漂移的 spender 地址。
+
+## 8. Token 范围
+
+授权管理使用当前链完整 Token Registry：
+
+- common tokens
+- 已加载并校验的远程静态 token list
+- 用户导入的 custom tokens
+- 按 `chainId + address` 去重
+- 排除 Native Token 零地址
+- 保留 wrapped native ERC-20
+
+弹层打开时捕获 token、chainId、account 快照。Token list 后续完成刷新时可以显式
+提示“代币列表已更新，点击刷新授权”，不在一轮扫描中动态改变矩阵规模。
+
+## 9. allowance 批量读取
+
+查询矩阵为：
+
+```text
+ERC-20 token 数量 × 去重后的 spender 数量
+```
+
+每个 item 复用现有：
+
+- `encodeErc20AllowanceCall(owner, spender)`
+- `decodeErc20AllowanceResult(returnData)`
+- Multicall3 `aggregate3`
+
+执行约束：
+
+1. 授权管理使用独立动态 runtime 和独立批处理，不调用
+   `queueReadMulticall()`，避免大量管理查询与 Swap 热路径的 16ms 队列合并。
+2. 初始每批最多 150 个 allowance item，同时最多执行 2 批。
+3. 每个子调用使用 `allowFailure: true`。
+4. 顶层 aggregate 因 RPC payload、Gas Cap、超时或网关限制失败时，将该批二分重试，
+   直到单项；单项仍失败则记为 unknown。
+5. 查询进度按已完成 item/总 item 展示。
+6. chainId、account、token snapshot 或 spender snapshot 改变时递增 request id，
+   迟到结果不得写回新页面。
+7. 关闭弹层后无需强行中止不支持 AbortSignal 的 provider 请求，但必须让结果失效。
+8. 全量扫描结果保存在弹层会话状态，不把全部矩阵写入现有 allowance readiness Map，
+   避免几千到几万条记录污染 Swap 热缓存。
+
+## 10. 授权管理 UI
+
+### 10.1 加载和空状态
+
+- 加载时展示进度和当前链，不预渲染未授权占位行。
+- 扫描过程中可渐进显示已经确认 allowance `> 0` 的记录。
+- 扫描完成且非零记录为零时显示“当前钱包没有对本项目授权的代币”。
+- allowance `0` 的 token/spender 组合永远不渲染。
+- 失败组合不渲染为授权记录；页面顶部显示“有 N 项授权状态查询失败”及“重试失败项”。
+- 不能用空列表同时表达“没有授权”和“全部查询失败”。
+
+### 10.2 非零授权列表
+
+每项展示：
+
+- Token 图标、symbol、名称和缩略地址
+- spender 角色、名称、缩略地址、复制入口
+- 格式化 allowance
+- `allowance === uint256.max` 时显示“无限授权”
+- 其他正值显示“有限额度”
+- “撤销授权”按钮
+
+列表默认按以下顺序排序：
+
+1. 无限授权
+2. Swap spender
+3. Liquidity spender
+4. Token symbol
+5. spender label
+
+提供 token 搜索、Swap/Liquidity scope 筛选和手动刷新。因为零 allowance 不显示，
+不再提供“未授权”或“全部代币”筛选。使用客户端分页，每页 20～50 条，不引入新的
+虚拟列表依赖。
+
+移动端使用紧凑卡片，地址和按钮不得造成横向溢出；桌面端可使用表格。两端都必须
+清晰显示 token 与 spender 的对应关系，不能只显示 symbol 和协议名。
+
+## 11. 撤销授权交易
+
+### 11.1 用户确认
+
+点击“撤销授权”先打开确认层，展示冻结快照：
+
+- 当前网络
+- 当前钱包
+- Token 名称、地址和当前 allowance
+- spender 名称、角色和完整地址
+- 明确说明将发送 `approve(spender, 0)`，需要链上 Gas
+
+只有用户点击“确认撤销”后才允许请求钱包。取消确认不得产生 RPC 写入或修改本地
+allowance。
+
+### 11.2 发送前门禁
+
+发送前重新检查：
+
+1. 钱包仍连接。
+2. 钱包 chainId 与页面当前链一致。
+3. account、token、spender 与确认快照一致。
+4. spender 仍存在于当前链 Approval Spender Registry。
+5. 重新读取目标 allowance；如果已为 `0`，直接移除列表项，不发送交易。
+
+重新读取是用户明确发起撤销后的安全检查，不受 Swap 点击路径“不得补发 allowance
+读取”的限制；两者属于不同功能和事务边界。
+
+### 11.3 交易构造和 Gas
+
+撤销 calldata 固定为：
+
+```solidity
+approve(spender, 0)
+```
+
+新增窄用途钱包方法，例如：
+
+```ts
+submitErc20ApprovalAmount({
+  wallet,
+  token,
+  spender,
+  amount: 0n,
+  gasOverrides,
+})
+```
+
+该方法复用现有交易发送基础设施，不通过伪造 `FinalQuote` 调用 Swap
+`submitApproveTx()`。
+
+- 非 legacy 链沿用当前钱包 client、Gas override 和 hash 规范化。
+- PGP 必须沿用 `sendLegacyWalletTransaction()`，补齐 gasPrice、120% gas buffer、
+  `chainId=0xd21cd`、`type=0x0` 和 TokenPocket legacy gas 兼容字段。
+- 默认 Gas 在确认发送前刷新；固定档使用用户当前选择且不得静默抬高。
+- 不使用 EIP-5792 合并多条撤销。
+
+### 11.4 状态和最终一致性
+
+每次只允许一个撤销交易 in-flight：
+
+1. `confirming`：显示确认层。
+2. `walletPending`：等待用户签名。
+3. `submitted`：已有 tx hash，按钮显示等待确认。
+4. `confirmed`：receipt 成功。
+5. `failed`：拒签、revert 或提交失败。
+6. `unknown`：已提交但暂时无法获得终态。
+
+receipt 成功后必须真实复查该 token/spender allowance：
+
+- 复查为 `0`：从列表移除，更新 Swap allowance readiness 缓存，并发送成功通知。
+- 复查仍大于 `0`：保留记录，提示“撤销交易已确认，但链上额度仍非零”。
+- 复查失败：保留记录并标为待刷新；不得因为 calldata 写了 `0` 就假定撤销成功。
+- receipt reverted：保留原记录和额度。
+- 用户拒签：恢复可操作状态，不产生失败授权缓存。
+
+撤销提交后写入交易通知和现有交易历史，类型沿用 `approve`，标题使用“撤销授权”；
+不得把撤销记录显示为 Swap 成交。
+
+### 11.5 待确认恢复
+
+新增轻量 pending revoke 记录，按
+`chainId/account/token/spender` 唯一，至少保存 tx hash 和创建时间：
+
+- 弹层重新打开时恢复 receipt 检查。
+- 同 key 存在未决撤销时禁止再次提交。
+- 明确成功、revert 或超过既有交易恢复期限后清理。
+- 存储中不得保存 RPC URL、完整错误对象、私钥、签名或原始钱包请求。
+
+## 12. 缓存同步
+
+授权管理全量扫描使用独立会话缓存；以下事件需要同步 Swap 热缓存：
+
+- 精准/无限 approve receipt 成功：沿用现有确认后复查。
+- 撤销 receipt 成功且链上复查为 `0`：对对应
+  `chain/account/token/spender` 写入 ready `0`。
+- 撤销 receipt 未确认或复查失败：只标记 stale/failed，不写乐观 `0`。
+- 外部钱包或其他站点改变 allowance：授权管理手动刷新重新读取；Swap 在交易失败或
+  receipt 后仍按现有 dirty 规则复查。
+
+## 13. 预期文件范围
+
+新增候选：
+
+```text
+src/ecosystems/evm/domains/wallet/swap-approval-mode.ts
+src/ecosystems/evm/domains/wallet/approval-spender-registry.ts
+src/ecosystems/evm/features/swap/approval-management/ApprovalManagementDialog.tsx
+src/ecosystems/evm/features/swap/approval-management/approval-management-runtime.ts
+src/ecosystems/evm/features/swap/approval-management/approval-revoke-runtime.ts
+src/ecosystems/evm/features/swap/approval-management/pending-approval-revocations.ts
+tests/unit/swap-approval-mode.test.ts
+tests/unit/approval-spender-registry.test.ts
+tests/unit/approval-management-runtime.test.ts
+tests/unit/approval-revoke-runtime.test.ts
+```
+
+主要修改：
+
+```text
+src/shared/preferences/user-preferences.ts
+src/shared/components/swap/SwapSettingsDialogView.tsx
+src/ecosystems/evm/components/SwapSettingsDialog.tsx
+src/ecosystems/evm/domains/wallet/approval-policy.ts
+src/ecosystems/evm/domains/wallet/transactions.ts
+src/ecosystems/evm/domains/routefi/onchain/final-quote.ts
+src/ecosystems/evm/domains/quotes/internal/internal-trade-plan.ts
+src/ecosystems/evm/features/swap/page/swap-final-quote-runtime.ts
+src/ecosystems/evm/features/swap/page/swap-refresh-runtime.ts
+src/ecosystems/evm/features/swap/page/swap-submit-runtime.ts
+src/ecosystems/evm/features/swap/page/SwapPage.tsx
+src/ecosystems/evm/features/swap/tx/swap-submit-attempt.ts
+src/shared/i18n/locales/zh-CN-*.ts
+src/shared/i18n/locales/zh-TW-*.ts
+src/styles/dialog-extras.css
+```
+
+实际执行时以复用现有模块和最小 diff 为准；如果不需要某个候选文件，不为匹配计划而
+创建空 wrapper 或透传入口。
+
+## 14. 实施阶段
+
+### Phase 1：偏好与纯策略
+
+- [ ] 增加 `SwapApprovalMode`、默认值、读取和持久化。
+- [ ] 扩展 `UserPreferences.swap`，不升级 schema。
+- [ ] 实现授权计划纯函数。
+- [ ] 覆盖不足、有限足够、无限覆盖、Native 和 Ethereum USDT 清零矩阵。
+
+### Phase 2：Swap FinalQuote 接入
+
+- [ ] RouteFi Exact Input/Output 接入授权模式。
+- [ ] FourMeme、Flap、OpenFour 接入同一策略。
+- [ ] 模式进入 readiness、SubmitAttempt 和最终提交上下文。
+- [ ] 切换时废弃旧 FinalQuote 和异步结果。
+- [ ] 验证普通授权、EIP-5792 与授权后重新报价。
+
+### Phase 3：设置 UI
+
+- [ ] 增加默认开启的精准授权开关和风险说明。
+- [ ] 增加底部“授权管理”按钮。
+- [ ] 写入简中、繁中和英文 key。
+- [ ] 覆盖禁用态、焦点、ARIA、旧移动浏览器和 visual viewport。
+
+### Phase 4：spender 注册表与批量读取
+
+- [ ] 从当前链动态 Profile 构建去重 spender 注册表。
+- [ ] 使用当前完整 Token Registry 构建查询矩阵。
+- [ ] 实现 150 item 分批、并发 2、allowFailure、顶层失败二分重试。
+- [ ] 实现进度、失败汇总、request id 和迟到结果隔离。
+- [ ] 只输出非零 allowance 记录。
+
+### Phase 5：授权管理 UI
+
+- [ ] 实现动态加载的独立管理弹层。
+- [ ] 实现非零列表、无限/有限标签、搜索、scope 筛选和分页。
+- [ ] 实现查询失败摘要、失败项重试和真实空状态。
+- [ ] 桌面、移动、深浅主题及无横向溢出通过。
+
+### Phase 6：撤销授权
+
+- [ ] 实现逐项确认层和冻结上下文。
+- [ ] 实现发送前 allowance 复查和 spender 白名单复核。
+- [ ] 新增窄用途 approve amount 发送方法并支持 PGP legacy。
+- [ ] 实现交易通知、历史、receipt、真实 allowance 复查。
+- [ ] 实现 pending revoke 恢复和同 key 防重复。
+- [ ] 只有复查为零才移除记录。
+
+### Phase 7：文档、回归与提交
+
+- [ ] 更新 `project-rules.md` 的授权模式、覆盖和撤销边界。
+- [ ] 更新 `frontend-reuse-guide.md` 的模块入口和复用规则。
+- [ ] 更新 `routefi-onchain-integration.md` 的 Exact Input/Output 授权规则。
+- [ ] 更新 `project-status.md` 和最新 `performance-budget.md`。
+- [ ] 删除本计划文件；最终行为归入当前有效文档。
+- [ ] 按可回滚范围拆分 Git 提交。
+
+## 15. 自动化测试矩阵
+
+### 15.1 授权策略
+
+- 默认偏好为 `exact`。
+- 存储 `exact/unlimited` 往返和非法值回退。
+- allowance 不足时精准/无限目标正确。
+- `uint256.max` 在精准模式下即使足够仍生成覆盖授权。
+- 非 max 的有限 allowance 足够时不重复授权。
+- Ethereum USDT 生成 `[0, target]`。
+- Native Token 永远不生成 approve。
+- Exact Output 使用 `maxAmountIn`。
+
+### 15.2 状态机与提交
+
+- 模式切换使 readiness 和 SubmitAttempt key 变化。
+- 旧 FinalQuote/迟到 Promise 不回写。
+- 普通 approve、授权后重建、EIP-5792 调用顺序正确。
+- Exact Output 授权后报价提高时重新要求授权。
+- PGP approve 保持完整 legacy fee shape。
+- Liquidity 授权行为不受影响。
+
+### 15.3 授权扫描
+
+- Native Token 被排除。
+- common、远程和 custom token 正确合并去重。
+- spender 类型齐全、地址去重且不包含禁止对象。
+- 分批大小与并发上限正确。
+- 子项失败不影响其他结果。
+- 顶层失败按二分递归降级。
+- chain/account 切换后旧结果不回写。
+- allowance `0` 不出现在 UI model。
+- 查询失败不被归类为零授权。
+
+### 15.4 撤销授权
+
+- 确认前不发交易。
+- spender 不在 Registry 时拒绝发送。
+- 发送前 allowance 已为零时不拉起钱包。
+- calldata 精确为 `approve(spender, 0)`。
+- 用户拒签、receipt reverted、receipt unknown 和成功路径。
+- receipt 成功但 allowance 仍非零时保留记录。
+- 复查失败时不乐观移除记录。
+- 复查为零后移除记录并同步热缓存。
+- pending revoke 恢复和同 key 防重复。
+
+### 15.5 UI 与加载
+
+- 设置开关默认开启。
+- 无钱包时管理按钮禁用。
+- 只展示非零记录。
+- 每条记录存在可访问的“撤销授权”按钮。
+- 空状态、失败摘要、分页、搜索和 scope 筛选。
+- 管理和撤销 runtime 不进入 App/EvmShell/SwapPage 静态首屏闭包。
+- 移动端无横向溢出，Dialog 锁滚动和焦点恢复正常。
+
+## 16. 验证命令与浏览器矩阵
+
+执行：
+
+```bash
+pnpm run lint
+pnpm run test:unit
+pnpm run check:i18n
+pnpm run build
+pnpm run report:bundle
+pnpm run check
+pnpm run test:e2e
+```
+
+Control Chrome / Playwright 至少覆盖：
+
+- BSC、Ethereum、PGP 各一个钱包连接场景。
+- 精准开关默认开启、刷新后保持。
+- 已有 max allowance 时 CTA 重新进入精准授权。
+- 授权管理只显示非零记录。
+- 部分 Multicall item 失败时失败摘要和其余记录正常。
+- 单项撤销拒签、提交、确认和从列表移除。
+- PGP TokenPocket 撤销请求保持 legacy Type-0。
+- 设置弹层与管理弹层往返、移动端滚动、深浅主题和控制台。
+
+真实主网撤销会改变用户资产授权状态，自动化只能使用 mock provider、只读
+`eth_call` 或用户明确提供的测试账户。任何真实撤销交易必须再次确认完整 chain、
+account、token、spender 和当前 allowance。
+
+## 17. 性能预算
+
+- 设置弹层本身只增加轻量开关和按钮。
+- `ApprovalManagementDialog`、spender Profile、矩阵构建、Multicall 解码、撤销和
+  pending 恢复必须从点击“授权管理”后动态加载。
+- 未打开授权管理时不得加载 Liquidity Profile、内盘 spender、批量扫描 runtime 或
+  撤销交易代码。
+- 不允许授权扫描进入首屏 delayed idle 任务。
+- 构建后必须重新记录 App、EvmShell、SwapPage 静态闭包与小 chunk 数；若新增碎片
+  无法带来加载隔离，应合并为单一 approval-management feature chunk。
+
+## 18. 建议提交拆分
+
+1. `feat: add swap approval mode policy`
+2. `feat: apply precise approval to swap submissions`
+3. `feat: add approval management allowance scan`
+4. `feat: add approval revoke flow`
+5. `test: cover swap approval management`
+6. `docs: document approval policy and management`
+
+不得把真实授权或撤销交易、发布 ZIP、Tag 或远程推送混入开发提交。
+
+## 19. 完成定义
+
+本计划完成必须同时满足：
+
+- 精准授权开关默认开启并稳定持久化。
+- 现有 `uint256.max` allowance 在精准模式的下一笔有效 Swap 前被显式覆盖。
+- RouteFi、Exact Output、BSC 内盘、普通授权和 EIP-5792 使用同一模式快照。
+- 授权管理覆盖当前链完整 Token Registry 与项目全部合法 spender。
+- allowance 为零的项目不显示，失败项不被误判为未授权。
+- 每个非零项目均可经二次确认发送 `approve(spender, 0)`。
+- 只有 receipt 成功且真实复查为零后才从 UI 移除。
+- 链、账户、token、spender、pending transaction 和迟到结果全部隔离。
+- PGP legacy、Ethereum USDT 清零和 Liquidity 既有行为不回归。
+- lint、单测、i18n、TypeScript、构建、Bundle、首屏门禁、E2E 和浏览器验收通过。
+- 最终规则已归入当前有效文档，本计划文件按文档治理规则删除。

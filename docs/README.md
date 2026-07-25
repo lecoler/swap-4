@@ -26,6 +26,7 @@
 | 前端开发 | [`plans/arbitrum-one-mainnet-integration-plan.md`](plans/arbitrum-one-mainnet-integration-plan.md) | Arbitrum One 参数冻结、Handler、Profile、RPC、加载隔离与发布验收记录 |
 | 前端开发 | [`plans/x-layer-mainnet-integration-plan.md`](plans/x-layer-mainnet-integration-plan.md) | X Layer 参数核验、五个 V2 流动性、QuickSwap Algebra Swap 路径、Handler、endpoint 级 RPC、加载隔离与发布计划 |
 | 前端开发 | [`plans/pgp-chain-integration-plan.md`](plans/pgp-chain-integration-plan.md) | PGP Chain 参数核验、Multicall/Handler 门禁、RouteFi、PGPSwap V2 与发布验收计划 |
+| 前端开发 | [`plans/swap-approval-management-plan.md`](plans/swap-approval-management-plan.md) | 待执行：Swap 默认精准授权、无限额度覆盖、项目 spender 批量查询、仅展示非零授权及逐项撤销计划 |
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 节点录入、能力校验、运行时测速和故障切换 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | route leg、venue、pool/poolId 展示规则 |

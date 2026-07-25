@@ -342,6 +342,7 @@
 
 ## 当前未完成事项
 
+- Swap 默认精准授权、无限额度覆盖、项目 spender 批量查询、仅展示非零授权及逐项撤销功能已冻结为待执行计划，详见 [`plans/swap-approval-management-plan.md`](plans/swap-approval-management-plan.md)；当前生产代码仍使用既有 `uint256.max` Swap 授权行为。
 - 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
 - Ethereum Mainnet 的代码、Handler、充值、生产 Registry、自动化、当前生产 Origin CORS 与 Chrome 只读验收已全部完成；Uniswap V3 mint/add liquidity 已完成一笔真实主网验证。剩余 RouteFi Approve/Swap、V2 add/remove 与 V3 increase/decrease/collect/burn 仍需用户逐笔确认完整目标地址和金额。
 - Arbitrum One 的 Handler、充值、生产 Registry、RPC CORS、自动化与构建门禁已完成；真实钱包 RouteFi Swap 与 Uniswap V2/V3 Liquidity 写入仍需用户逐笔确认，详见 [`manual-verification/arbitrum-one-mainnet.md`](manual-verification/arbitrum-one-mainnet.md)。
