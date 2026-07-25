@@ -18,6 +18,7 @@ interface NetworkSelectionDialogProps {
   unsupportedCurrentNetwork?: UnsupportedCurrentEvmNetwork;
   status?: string;
   disabled?: boolean;
+  deferIcons?: boolean;
   closeLabel?: string;
   onClose: () => void;
   onPreload?: (network: SelectableNetwork) => void;
@@ -81,7 +82,11 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
                 if (!props.disabled) props.onSelect(network);
               }}
             >
-              <img class="network-kind-icon" src={network.iconSrc} alt="" />
+              {props.deferIcons ? (
+                <span class="network-kind-icon network-kind-icon-placeholder" aria-hidden="true" />
+              ) : (
+                <img class="network-kind-icon" src={network.iconSrc} alt="" />
+              )}
               <span class="network-kind-copy">
                 <strong>{network.name}</strong>
                 <span>

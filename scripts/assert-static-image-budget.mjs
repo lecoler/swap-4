@@ -19,13 +19,13 @@ const plannedUnreferencedImages = new Set([
 const implicitPublicImages = new Set(['/favicon.ico']);
 
 const budgets = [
-  { prefix: 'logo.webp', maxBytes: 10 * 1024, maxDimension: 128 },
+  { prefix: 'logo.webp', maxBytes: 10 * 1024, maxDimension: 96 },
   { prefix: 'assets/icons/footer/', maxBytes: 10 * 1024, maxDimension: 128 },
-  { prefix: 'assets/pools/', maxBytes: 30 * 1024, maxDimension: 256 },
-  { prefix: 'assets/risk/', maxBytes: 25 * 1024, maxDimension: 256 },
-  { prefix: 'assets/chains/', maxBytes: 25 * 1024, maxDimension: 256 },
-  { prefix: 'assets/shared/', maxBytes: 30 * 1024, maxDimension: 320 },
-  { prefix: 'assets/tokens/', maxBytes: 30 * 1024, maxDimension: 320 },
+  { prefix: 'assets/pools/', maxBytes: 8 * 1024, maxDimension: 64 },
+  { prefix: 'assets/risk/', maxBytes: 25 * 1024, maxDimension: 100 },
+  { prefix: 'assets/chains/', maxBytes: 10 * 1024, maxDimension: 96 },
+  { prefix: 'assets/shared/', maxBytes: 12 * 1024, maxDimension: 112 },
+  { prefix: 'assets/tokens/', maxBytes: 12 * 1024, maxDimension: 112 },
 ];
 
 async function exists(target) {

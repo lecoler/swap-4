@@ -194,6 +194,16 @@
   244 个文件/1,615 项测试；Control Chrome 已确认 X Layer Swap、
   Liquidity、移动端无横向溢出、延迟 Footer 与首次意图 Tooltip，控制台
   无 error。
+- 2026-07-25 继续收敛当前功能的图片传输与发布体积：全部 DEX/Pool 图标
+  按实际 16px 展示缩放到最长边 64px，Logo、PGA、Solscan、FIST、USD1、
+  USDT 和 DAI 同步按最大展示密度收敛；公开图片由 267.84KiB 降至
+  151.58KiB，减少 116.26KiB（43.41%），其中 Pool 图标减少
+  86.09KiB（76.40%）。钱包环境探测弹层保留完整网络文字与状态，但使用
+  固定尺寸占位，探测完成前不再并发下载七条网络图标；静态资源门禁已同步
+  收紧到 Pool 64px、Chain 96px、Token 112px。`pnpm run check` 全链路
+  通过（244 个单测文件、1,624 项测试），6 项相关 Chromium E2E 通过。
+  Control Chrome 因本机 Chrome 未运行而未接管，本轮视觉与交互回归由
+  仓库 Playwright Chromium 完成。
 - 2026-07-25 修复 X Layer `USDC -> WOKB -> NIUMA` 兑换路径第二跳缺少
   DEX 图标：用户提供的 NIUMA 合约经两个 X Layer 官方 RPC 验证为
   18 decimals、非代理的非空 ERC-20；固定区块 `66,190,226` 的 RouteFi

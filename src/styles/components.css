@@ -2898,6 +2898,11 @@ button:focus-visible:not(:disabled) {
   width: 32px;
 }
 
+.network-kind-icon-placeholder {
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+}
+
 .network-kind-copy {
   display: grid;
   gap: 2px;

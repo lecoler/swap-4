@@ -86,6 +86,23 @@ describe('NetworkSelectionDialog', () => {
     expect(onPreload).toHaveBeenNthCalledWith(1, networks[0]);
   });
 
+  it('keeps image requests deferred while a disabled startup probe is in progress', () => {
+    render(
+      <NetworkSelectionDialog
+        open
+        networks={networks}
+        disabled
+        deferIcons
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+      />,
+    );
+
+    const dialog = screen.getByRole('dialog', { name: /Select network|选择网络/ });
+    expect(dialog.querySelector('img.network-kind-icon')).toBeNull();
+    expect(dialog.querySelectorAll('.network-kind-icon-placeholder')).toHaveLength(networks.length);
+  });
+
   it('keeps shared dialog keyboard and backdrop close behavior', () => {
     const onClose = vi.fn();
     render(<NetworkSelectionDialog open networks={networks} onClose={onClose} onSelect={vi.fn()} />);
