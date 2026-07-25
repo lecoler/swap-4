@@ -1,5 +1,6 @@
 import { t } from '../../i18n';
 import { BaseDialog } from '../BaseDialog';
+import { BrandLoader } from '../BrandLoader';
 import {
   formatKlineAxisTime,
   formatKlinePrice,
@@ -153,7 +154,9 @@ export function SwapChartDialogView(props: SwapChartDialogViewProps) {
       </div>
       <div class="chart-stage">
         {props.loading ? (
-          <div class="chart-state">{t('Loading K-line data')}</div>
+          <div class="chart-state">
+            <BrandLoader size={88} ariaLabel={t('Loading K-line data')} />
+          </div>
         ) : props.status === 'not-found' ? (
           <div class="chart-state">{t('No pool found for this trading pair')}</div>
         ) : props.error ? (

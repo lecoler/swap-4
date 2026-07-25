@@ -11,6 +11,7 @@ import { clearStoredWalletId, getStoredWalletId, storeWalletId } from './domains
 import type { WalletState, WalletTarget } from './domains/wallet/wallet-types';
 import { readWalletChainId } from './domains/wallet/wallet-network';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
+import { BrandLoader } from '../../shared/components/BrandLoader';
 import type { SiteFooterNodeStatus } from '../../shared/components/SiteFooter';
 import { useTxNotifications } from './domains/tx/use-tx-notifications';
 import { AppHeader } from './layout/AppHeader';
@@ -602,7 +603,9 @@ export function EvmShell(props: EvmShellProps) {
           onBlockingModalChange={setPageBlockingModalOpen}
         />
       ) : (
-        <section class="route-loading">{t('Loading')}</section>
+        <section class="route-loading">
+          <BrandLoader size={80} ariaLabel={t('Loading')} />
+        </section>
       );
     }
     if (activeRoute.id === 'liquidity') {
@@ -616,7 +619,9 @@ export function EvmShell(props: EvmShellProps) {
           onBlockingModalChange={setPageBlockingModalOpen}
         />
       ) : (
-        <section class="route-loading">{t('Loading')}</section>
+        <section class="route-loading">
+          <BrandLoader size={80} ariaLabel={t('Loading')} />
+        </section>
       );
     }
     if (activeRoute.id === 'transactions') {
@@ -627,7 +632,9 @@ export function EvmShell(props: EvmShellProps) {
           onConnectWallet={openWalletDialog}
         />
       ) : (
-        <section class="route-loading">{t('Loading')}</section>
+        <section class="route-loading">
+          <BrandLoader size={80} ariaLabel={t('Loading')} />
+        </section>
       );
     }
     return null;

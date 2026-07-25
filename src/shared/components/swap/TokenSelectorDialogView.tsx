@@ -1,6 +1,7 @@
 import type { ComponentChildren, RefObject } from 'preact';
 import { t } from '../../i18n';
 import { BaseDialog } from '../BaseDialog';
+import { BrandLoader } from '../BrandLoader';
 import { LoadingInline } from '../LoadingInline';
 import { SettingsIcon } from '../SettingsIcon';
 
@@ -76,8 +77,7 @@ function renderImportPreview(importPreview: TokenImportPreviewView) {
   if (importPreview.status === 'loading') {
     return (
       <div class="token-import-row import-loading">
-        <LoadingInline label={t('Loading token')} />
-        <span>{t('Loading token')}</span>
+        <BrandLoader size={36} ariaLabel={t('Loading token')} />
       </div>
     );
   }

@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-07-23
+更新时间：2026-07-26
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -47,7 +47,7 @@
 | 移动导航 | `MobileBottomNav.tsx`、`RouteNavContent.tsx` | 导航必须与 `.topbar` 同级，固定底部；Shell 预留高度和 safe area，dialog backdrop 层级更高 |
 | 基础弹层 | `BaseDialog.tsx` | 统一标题、关闭、焦点和 mobile sheet；挂载期间通过共享样式锁定根节点/body 背景滚动，隐藏视觉标题时仍提供可访问名称。关闭按钮统一使用 `.dialog-close-button` 清除浏览器原生外观、内边距和触摸端悬停位移，保证 CSS 图标跨设备居中 |
 | 网络选择 | `NetworkSelectionDialog.tsx`、`NetworkWarningIcon.tsx` | App pending、EVM、Solana 共享；可选项来自 `src/config/networks.ts`；生态层通过 `onPreload` 复用 hover/focus/pointer down 意图预加载。EVM 钱包当前链必须置顶；不受支持时传入 `unsupportedCurrentNetwork`，使用共享感叹号图标、真实 Chain ID、钱包可读名称或 `???`，并保持禁用；当前项的基础选中态必须直接使用主题 token，不得只依赖 `color-mix()` |
-| 基础控件 | `Button.tsx`、`LoadingInline.tsx`、`SelectControl.tsx`、`Tooltip.tsx`、`tooltip-portal.ts`、`CopyIconButton.tsx` | 不建立第二套按钮、loading、下拉、tooltip 或复制交互；生态层直接引用 shared 入口，不增加透传 re-export 文件。Swap 主 CTA 的可交互态使用主题强调色或警告色，所有 disabled 态统一使用 `--line` / `--muted` 灰阶；loading 同时保持 `disabled`、`aria-busy`、旋转反馈和 wait 光标，警告色不得覆盖 loading/disabled 视觉。Tooltip trigger/定位状态可随调用方加载，portal renderer 只在首次 hover/focus/touch 意图后动态加载；不要直接 `import('preact/compat')` 暴露完整 namespace |
+| 基础控件 | `Button.tsx`、`BrandLoader.tsx`、`LoadingInline.tsx`、`SelectControl.tsx`、`Tooltip.tsx`、`tooltip-portal.ts`、`CopyIconButton.tsx` | 整块空白等待区域使用无可见文案的 `BrandLoader`，按容器传入 `size` 和场景化 `ariaLabel`，小尺寸默认隐藏进度条；按钮、输入框、字段值、余额和单项来源继续使用 `LoadingInline`/spinner，结构化列表继续使用骨架屏，不建立第二套 loading。生态层直接引用 shared 入口，不增加透传 re-export 文件。Swap 主 CTA 的可交互态使用主题强调色或警告色，所有 disabled 态统一使用 `--line` / `--muted` 灰阶；loading 同时保持 `disabled`、`aria-busy`、旋转反馈和 wait 光标，警告色不得覆盖 loading/disabled 视觉。Tooltip trigger/定位状态可随调用方加载，portal renderer 只在首次 hover/focus/touch 意图后动态加载；不要直接 `import('preact/compat')` 暴露完整 namespace |
 | 网站 Footer | `SiteFooter.tsx`、`site-footer.css` | EVM/Solana 壳层动态加载同一 Footer；动态版权年份与社区入口只维护在 shared，节点状态由 EVM runtime 传入展示模型，并在圆点右侧直接展示同色延迟和短 ID。节点详情继续复用支持 `placement` 与 touch toggle 的 `Tooltip`，移动端点击外部关闭，不建立第二套 tooltip |
 | 钱包与交易 view | `WalletDialogView.tsx`、`WalletDetailsDialogView.tsx`、`TxToastView.tsx`、`TradeHistoryDialogView.tsx` | 只接收链无关 txId/explorerUrl/chainIcon view model；钱包选择标题栏通过 `onReselectNetwork` 切换到网络选择弹层；交易 toast 只显示状态、主标题和交易标识，不渲染 description 小标题 |
 | Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter。Solana 兑换路径继续复用 EVM 的 `route-path-with-hops` 单行轨道、长箭头和横向 viewport 契约，但协议 badge 与 mint/token 解析留在 Solana adapter，禁止跨生态 import |

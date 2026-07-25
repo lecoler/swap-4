@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { t } from '../../i18n';
 import { BaseDialog } from '../BaseDialog';
+import { BrandLoader } from '../BrandLoader';
 import { CopyIconButton } from '../CopyIconButton';
 import { HelpCircleIcon } from '../HelpCircleIcon';
 import { Tooltip } from '../Tooltip';
@@ -256,7 +257,11 @@ function RiskComparisonMatrix(props: { sources: TokenRiskSourceView[]; fixedRows
   if (!props.sources.length || !rows.length) {
     return (
       <>
-        <div class="empty-state">{props.loading ? t('Checking') : t('No third-party risk data')}</div>
+        <div class="empty-state">
+          {props.loading ? (
+            <BrandLoader size={64} ariaLabel={t('Checking')} />
+          ) : t('No third-party risk data')}
+        </div>
         {sourceErrors.length ? <RiskSourceErrors sources={sourceErrors} /> : null}
       </>
     );

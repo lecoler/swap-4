@@ -2,6 +2,7 @@ import { formatUnits } from 'viem';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
 import { BaseDialog } from '../../../../../shared/components/BaseDialog';
+import { BrandLoader } from '../../../../../shared/components/BrandLoader';
 import { Button } from '../../../../../shared/components/Button';
 import '../../../../../styles/dialog-extras.css';
 import { TokenAvatar } from '../../../components/TokenAvatar';
@@ -307,11 +308,19 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
         </div>
       </div>
       {loading ? (
-        <p role="status">
-          {progress.total
-            ? t('Checking approvals: {{completed}}/{{total}}', progress)
-            : t('Loading approvals…')}
-        </p>
+        <div class="approval-management-loading">
+          <BrandLoader
+            size={72}
+            ariaLabel={
+              progress.total
+                ? t('Checking approvals: {{completed}}/{{total}}', progress)
+                : t('Loading approvals…')
+            }
+          />
+          {progress.total ? (
+            <span aria-hidden="true">{progress.completed}/{progress.total}</span>
+          ) : null}
+        </div>
       ) : null}
       {error ? (
         <div class="approval-management-empty" role="alert">

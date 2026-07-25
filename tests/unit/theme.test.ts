@@ -76,7 +76,7 @@ describe('theme', () => {
     expect(reducedMotionBlock).toMatch(/\.swap-banner-sheen\s*{[^}]*animation:\s*bannerShimmer 2\.6s/);
     expect(reducedMotionBlock).toMatch(/\.m-loader-pulse,[\s\S]*?animation:\s*mLoaderRace 1\.7s/);
     expect(reducedMotionBlock).toMatch(/\.m-loader-dot\s*{[^}]*animation:\s*mLoaderDot 1\.7s/);
-    expect(reducedMotionBlock).toMatch(/\.app-runtime-loader-meter span\s*{[^}]*animation:\s*mLoaderMeter 1\.7s/);
+    expect(reducedMotionBlock).toMatch(/\.brand-loader-meter::before\s*{[^}]*animation:\s*mLoaderMeter 1\.7s/);
     expect(reducedMotionBlock).toMatch(/\.token-ranking-refresh-button\.is-loading[^}]*animation:\s*spin/);
     expect(reducedMotionBlock).toMatch(/\.token-ranking-skeleton span\s*{[^}]*animation:\s*tokenRankingPulse 1\.35s/);
     expect(reducedMotionBlock).toMatch(/\.transaction-records-metric-skeleton,[\s\S]*?animation:\s*tokenRankingPulse 1\.4s/);

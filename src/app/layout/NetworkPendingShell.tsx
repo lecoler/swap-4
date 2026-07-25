@@ -3,11 +3,11 @@ import { getSelectableNetworks, type SelectableNetwork } from '../../config/netw
 import { BRAND_LOGO_SRC, BRAND_NAME } from '../../shared/brand';
 import { NetworkSelectionDialog } from '../../shared/components/NetworkSelectionDialog';
 import { SelectControl } from '../../shared/components/SelectControl';
+import { BrandLoader } from '../../shared/components/BrandLoader';
 import { t, type Locale } from '../../shared/i18n';
 import { LOCALE_OPTIONS } from '../../shared/i18n/locale-options';
 import type { ThemeMode } from '../../shared/theme/theme';
 import { ThemeModeControl } from '../../shared/components/ThemeModeControl';
-import { AppRuntimeLoader } from './AppRuntimeLoader';
 
 interface NetworkPendingShellProps {
   locale: Locale;
@@ -120,7 +120,7 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
         </div>
         {props.runtimeLoading ? (
           <div class="network-pending-runtime-loader">
-            <AppRuntimeLoader />
+            <BrandLoader ariaLabel={t('Loading trading interface')} />
           </div>
         ) : null}
       </section>

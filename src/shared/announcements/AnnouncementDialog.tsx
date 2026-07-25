@@ -1,5 +1,6 @@
 import { useEffect } from 'preact/hooks';
 import { BaseDialog } from '../components/BaseDialog';
+import { BrandLoader } from '../components/BrandLoader';
 import { t } from '../i18n';
 import type { AnnouncementDialogProps } from './announcement-view-model';
 
@@ -24,7 +25,11 @@ export function AnnouncementDialog(props: AnnouncementDialogProps) {
       focusPanelOnOpen
       onClose={props.onClose}
     >
-      {props.loading ? <div class="announcement-status" role="status">{t('Loading announcements')}</div> : null}
+      {props.loading ? (
+        <div class="announcement-status">
+          <BrandLoader size={72} ariaLabel={t('Loading announcements')} />
+        </div>
+      ) : null}
       {!props.loading && props.error ? (
         <div class="announcement-status" role="alert">
           <p>{t('Failed to load announcements')}</p>

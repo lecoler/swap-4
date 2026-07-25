@@ -1,4 +1,5 @@
 import type { Connection } from '@solana/web3.js';
+import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { NAV_ROUTES, type AppRoute } from '../../app/routes';
 import { routeFromLocation } from '../../app/router';
@@ -37,6 +38,7 @@ import { SolanaSwapPage } from './pages/SolanaSwapPage';
 import './solana.css';
 
 interface SolanaShellProps {
+  routeLoading?: ComponentChildren;
   onPreloadNetwork?: (network: SelectableNetwork) => void;
   onSelectNetwork?: (network: SelectableNetwork) => void;
 }
@@ -458,7 +460,9 @@ export function SolanaShell(props: SolanaShellProps) {
             onConnectWallet={openWallet}
           />
         ) : (
-          <section class="route-loading">{t('Loading')}</section>
+          <section class="route-loading">
+            {props.routeLoading}
+          </section>
         )
       ) : (
         <SolanaSwapPage

@@ -2407,7 +2407,7 @@ html.dialog-open body {
   }
 
   .token-import-row.import-loading {
-    grid-template-columns: auto minmax(0, 1fr);
+    grid-template-columns: 1fr;
   }
 
   .token-row-side {
@@ -2640,28 +2640,28 @@ button:focus-visible:not(:disabled) {
   padding: clamp(24px, 5vw, 36px);
 }
 
-.app-runtime-loader {
+.brand-loader {
   --m-loader-start: var(--accent);
   --m-loader-mid: var(--tech-blue);
   --m-loader-end: var(--accent-2);
   align-items: center;
+  box-sizing: content-box;
   display: grid;
   gap: 18px;
   justify-items: center;
+  margin-inline: auto;
+  width: min(62vw, var(--brand-loader-size, 236px));
 }
 
-.app-runtime-loader-art {
-  aspect-ratio: 1;
+.brand-loader-slot {
   display: grid;
-  isolation: isolate;
-  place-items: center;
-  position: relative;
-  width: min(62vw, 236px);
+  justify-items: center;
+  width: 100%;
 }
 
-.app-runtime-loader-svg {
+.brand-loader > svg {
+  aspect-ratio: 1;
   display: block;
-  height: 100%;
   overflow: visible;
   width: 100%;
 }
@@ -2690,7 +2690,6 @@ button:focus-visible:not(:disabled) {
 .m-loader-pulse {
   animation: mLoaderRace 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
   filter: drop-shadow(0 0 9px color-mix(in srgb, var(--accent) 46%, transparent));
-  stroke: url('#runtime-m-loader-runner');
   stroke-dasharray: 118 882;
   stroke-dashoffset: 0;
   stroke-width: 5.2;
@@ -2721,14 +2720,14 @@ button:focus-visible:not(:disabled) {
   fill: var(--m-loader-end);
 }
 
-.app-runtime-loader-meter {
+.brand-loader-meter {
   background: color-mix(in srgb, var(--line) 76%, transparent);
   height: 2px;
   overflow: hidden;
-  width: min(48vw, 180px);
+  width: 76%;
 }
 
-.app-runtime-loader-meter span {
+.brand-loader-meter::before {
   animation: mLoaderMeter 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite;
   background: linear-gradient(90deg, var(--m-loader-start), var(--m-loader-mid), var(--m-loader-end));
   display: block;
@@ -2786,7 +2785,7 @@ button:focus-visible:not(:disabled) {
   pointer-events: none;
 }
 
-.network-pending-runtime-loader .app-runtime-loader {
+.network-pending-runtime-loader .brand-loader {
   padding: 18px 24px;
   border: 1px solid color-mix(in srgb, var(--line) 74%, transparent);
   border-radius: 20px;
@@ -3037,7 +3036,7 @@ button:focus-visible:not(:disabled) {
     animation-delay: 0.36s !important;
   }
 
-  .app-runtime-loader-meter span {
+  .brand-loader-meter::before {
     animation: mLoaderMeter 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite !important;
   }
 

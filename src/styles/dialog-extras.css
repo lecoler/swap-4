@@ -460,7 +460,8 @@ html[data-theme='dark'] .explorer-link-icon {
 
 .token-import-row.import-loading {
   color: var(--muted);
-  grid-template-columns: auto 1fr;
+  grid-template-columns: 1fr;
+  justify-items: center;
 }
 
 .token-row-action {
@@ -2184,6 +2185,21 @@ html[data-theme='dark'] .explorer-link-icon {
 .approval-management-toolbar .active {
   border-color: var(--accent);
   color: var(--accent);
+}
+
+.approval-management-loading {
+  display: grid;
+  gap: 8px;
+  justify-items: center;
+  margin: 10px 0;
+  min-height: 104px;
+  padding: 8px;
+}
+
+.approval-management-loading > span {
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
 .approval-management-warning,

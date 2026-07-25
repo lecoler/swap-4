@@ -1,7 +1,7 @@
 import { AmountBox } from '../../../components/AmountBox';
+import { BrandLoader } from '../../../../../shared/components/BrandLoader';
 import { Button } from '../../../../../shared/components/Button';
 import { ErrorBanner } from '../../../../../shared/components/ErrorBanner';
-import { LoadingInline } from '../../../../../shared/components/LoadingInline';
 import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
 import { t } from '../../../../../shared/i18n';
@@ -140,10 +140,9 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
       {hasPairInput && props.tokenA && props.tokenB ? (
         <div class="liquidity-action-section w-stack">
           {props.poolLoading ? (
-            <p class="liquidity-status-line w-row">
-              <LoadingInline label={t('Checking pair')} />
-              <span>{t('Checking pair')}</span>
-            </p>
+            <div class="liquidity-status-line brand-loader-slot">
+              <BrandLoader size={36} ariaLabel={t('Checking pair')} />
+            </div>
           ) : props.poolError ? (
             <p class="liquidity-action-hint w-hint">{props.poolError}</p>
           ) : null}

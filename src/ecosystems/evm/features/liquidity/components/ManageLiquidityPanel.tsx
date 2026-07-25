@@ -1,4 +1,5 @@
 import type { ComponentType } from 'preact';
+import { BrandLoader } from '../../../../../shared/components/BrandLoader';
 import { Button } from '../../../../../shared/components/Button';
 import { LoadingInline } from '../../../../../shared/components/LoadingInline';
 import type { Token } from '../../../domains/routefi/types';
@@ -68,19 +69,17 @@ export function ManageLiquidityPanel(props: ManageLiquidityPanelProps) {
             {!props.hasQueryState ? (
               <p>{props.selectedConfig.enabled ? t('Select token A and token B to check the pair.') : props.selectedConfig.disabledReason}</p>
             ) : props.poolLoading ? (
-              <p class="liquidity-status-line w-row">
-                <LoadingInline label={t('Checking pair')} />
-                <span>{t('Checking pair')}</span>
-              </p>
+              <div class="liquidity-status-line brand-loader-slot">
+                <BrandLoader size={44} ariaLabel={t('Checking pair')} />
+              </div>
             ) : props.poolError ? (
               <p>{props.poolError}</p>
             ) : props.hasWallet && props.poolStatus === 'exists' ? (
               <div class="liquidity-position-summary w-card w-stack">
                 {props.isInitialPositionLoading ? (
-                  <p class="liquidity-status-line w-row">
-                    <LoadingInline label={t('Reading position')} />
-                    <span>{t('Reading position')}</span>
-                  </p>
+                  <div class="liquidity-status-line brand-loader-slot">
+                    <BrandLoader size={44} ariaLabel={t('Reading position')} />
+                  </div>
                 ) : props.positionError ? (
                   <p>{props.positionError}</p>
                 ) : props.hasPosition ? (
@@ -140,10 +139,9 @@ export function ManageLiquidityPanel(props: ManageLiquidityPanelProps) {
           <props.RemoveLiquidityCard {...props.removeLiquidityCardProps} />
         ) : (
           <div class="liquidity-action-card w-card-muted w-stack">
-            <p class="liquidity-status-line w-row">
-              <LoadingInline label={t('Loading')} />
-              <span>{t('Loading')}</span>
-            </p>
+            <div class="liquidity-status-line brand-loader-slot">
+              <BrandLoader size={44} ariaLabel={t('Loading')} />
+            </div>
           </div>
         )
       ) : null}

@@ -3,6 +3,7 @@ import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../sh
 import { loadAppLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/app-locale-loader';
 import { loadLocaleMessages } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
+import { BrandLoader } from '../../shared/components/BrandLoader';
 import { isSelectableEvmChainId, type SelectableNetwork } from '../../config/networks';
 import {
   probeInjectedNetworks,
@@ -238,7 +239,13 @@ export function AppShell() {
   }
   if (mode === 'solana') {
     if (SolanaShell) {
-      return <SolanaShell onPreloadNetwork={preloadNetwork} onSelectNetwork={chooseNetwork} />;
+      return (
+        <SolanaShell
+          routeLoading={<BrandLoader size={80} ariaLabel={t('Loading')} />}
+          onPreloadNetwork={preloadNetwork}
+          onSelectNetwork={chooseNetwork}
+        />
+      );
     }
     return solanaLoadFailed
       ? <SolanaLoadFailedState locale={locale} onLocaleChange={changeLocale} onRetry={retrySolanaLoad} />

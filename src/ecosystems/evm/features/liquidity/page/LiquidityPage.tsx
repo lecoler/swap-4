@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TradeRecord } from '../../../domains/history/trade-history';
+import { BrandLoader } from '../../../../../shared/components/BrandLoader';
 import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
 import { useTokenPricePolling } from '../../../hooks/useTokenPricePolling';
@@ -1071,7 +1072,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onSubmit={() => void submitAddLiquidity()}
           />
         ) : activeTab === 'add' ? (
-          <div class="route-loading">{t('Loading')}</div>
+          <div class="route-loading">
+            <BrandLoader size={64} ariaLabel={t('Loading')} />
+          </div>
         ) : ManageLiquidityPanel ? (
           <ManageLiquidityPanel
             canQueryPair={canQueryPair}
@@ -1127,7 +1130,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
             onAddLiquidityShortcut={() => setActiveTab('add')}
           />
         ) : (
-          <div class="route-loading">{t('Loading')}</div>
+          <div class="route-loading">
+            <BrandLoader size={64} ariaLabel={t('Loading')} />
+          </div>
         )}
       </div>
       {TokenSelector && selectorSide ? (

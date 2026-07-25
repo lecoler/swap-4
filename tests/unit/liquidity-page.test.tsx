@@ -61,7 +61,7 @@ function clickAddLiquidityTab() {
 
 async function openAddLiquidityTab() {
   clickAddLiquidityTab();
-  await waitFor(() => expect(screen.queryByText('加载中')).toBeNull());
+  await waitFor(() => expect(screen.queryByRole('status', { name: '加载中' })).toBeNull());
 }
 
 function openManageLiquidityTab() {
@@ -219,7 +219,8 @@ describe('LiquidityPage', () => {
 
     clickAddLiquidityTab();
 
-    expect(screen.getByText('加载中')).toBeTruthy();
+    expect(screen.getByRole('status', { name: '加载中' })).toBeTruthy();
+    expect(screen.queryByText('加载中')).toBeNull();
     expect(await screen.findByRole('button', { name: '请选择代币' }, { timeout: 2_000 })).toBeTruthy();
   });
 
@@ -347,7 +348,7 @@ describe('LiquidityPage', () => {
     await openAddLiquidityTab();
 
     expect(await screen.findByRole('button', { name: '请输入金额' })).toBeTruthy();
-    await waitFor(() => expect(screen.queryByText('正在查询交易对')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('status', { name: '正在查询交易对' })).toBeNull());
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
     fireEvent.input(amountInputs[0], { target: { value: '1' } });
     fireEvent.input(amountInputs[1], { target: { value: '600' } });
@@ -379,7 +380,7 @@ describe('LiquidityPage', () => {
     render(<LiquidityPage chainId={56} />);
     await selectBnbUsdtPair();
     await openAddLiquidityTab();
-    await waitFor(() => expect(screen.queryByText('正在查询交易对')).toBeNull());
+    await waitFor(() => expect(screen.queryByRole('status', { name: '正在查询交易对' })).toBeNull());
 
     const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
     fireEvent.input(amountInputs[0], { target: { value: '1' } });
