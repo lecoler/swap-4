@@ -888,6 +888,14 @@ export function SwapPage(props: SwapPageProps) {
     setSelectionIntentRevision((revision) => revision + 1);
   }
 
+  function preloadAmountInputRuntime(): void {
+    void Promise.all([
+      loadQuoteDetails(),
+      preloadSelectionOrchestratorRuntime(chainId),
+      preloadRouteFiRouteDiscoveryRuntime(),
+    ]).catch(() => undefined);
+  }
+
   useEffect(() => {
     if (!clearAmountsAfterSelectionRef.current) return;
     clearAmountsAfterSelectionRef.current = false;
@@ -1702,6 +1710,7 @@ export function SwapPage(props: SwapPageProps) {
           }}
           onSelectPayToken={() => setSelectorSide('pay')}
           onSelectReceiveToken={() => setSelectorSide('receive')}
+          onAmountIntent={preloadAmountInputRuntime}
           onTokenSelectorIntent={preloadTokenSelector}
           onSwitchTokens={switchTokens}
           onSettings={() => setSettingsOpen(true)}

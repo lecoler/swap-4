@@ -38,7 +38,6 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
       <div class="amount-row w-row-between">
         <input
           class={amountInputClass(props.amount)}
-          id={props.name}
           inputMode="decimal"
           name={props.name}
           placeholder="0"
