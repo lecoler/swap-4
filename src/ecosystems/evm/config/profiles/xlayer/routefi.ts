@@ -1,6 +1,7 @@
 import type { EvmRouteFiProfile } from '../../chain-registration';
 import {
   X_LAYER_CHAIN_ID,
+  X_LAYER_DYORSWAP_VENUE_KEY,
   X_LAYER_POTATOSWAP_VENUE_KEY,
   X_LAYER_QUICKSWAP_VENUE_KEY,
   X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS,
@@ -19,6 +20,10 @@ export const X_LAYER_ROUTEFI_PROFILE = {
     [X_LAYER_POTATOSWAP_VENUE_KEY]: {
       label: 'PotatoSwap V2',
       iconSrc: '/assets/pools/potatoswap.webp',
+    },
+    [X_LAYER_DYORSWAP_VENUE_KEY]: {
+      label: 'DYORSwap V2',
+      iconSrc: '/assets/pools/dyorswap.webp',
     },
     [X_LAYER_QUICKSWAP_VENUE_KEY]: {
       label: 'QuickSwap Algebra V3',

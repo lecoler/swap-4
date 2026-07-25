@@ -136,8 +136,9 @@ WOKB 的零金额 `deposit()` / `withdraw(0)` 以及 WOKB、USDC、WETH 对 Swap
 - WOKB → USDC 的 `0.1 WOKB` exact-input 报价成功，输出 `7.940447 USDC`；exact-output 请求 `1 USDC` 成功，所需输入为 `0.012304571931192237 WOKB`。
 - 原生 OKB → USDC 的 exact-input 与 exact-output 均可构造；SwapExecutor 的 `eth_estimateGas` 分别为 `409,162` 与 `413,948`，对应 `eth_call` 均成功。以上只是只读模拟，不代表已广播交易。
 - QuoteEngine 返回的 route hash 与 `hashRoute(route)` 完全一致。
-- 常用币与多个数量级样本实际观察到两类 venue：
+- 常用币与后续用户交易样本实际观察到三类 venue：
   - `venueKey=0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb`、`protocolType=0`、pool `0x8BC3b18232DCEa4E10eCbCDE6d56F2C68Fe1F3C7`。该 pool 由 Potato Factory `0x630DB8E822805c82Ca40a54daE02dd5aC31f7fcF` 的 `getPair(WOKB, USDC)` 返回，因此冻结显示名为 `PotatoSwap V2`，图标使用 `/assets/pools/potatoswap.webp`。
+  - `venueKey=0x4d54bdd82a67337865f543b126a788ce9b0fdfc11131e8a56134692fda52f854`、`protocolType=0`。2026-07-25 在固定区块 `66,190,226` 对用户提供的 NIUMA `0x87669801A1FaD6DAD9dB70d27Ac752f452989667` 执行 `USDC -> WOKB -> NIUMA` 只读报价时，该 leg 返回 pool `0xfeCB895879d7D8610759a5181BA49e11371E84F4`；pool 的 `factory()` 与 DYORSwap Factory `0x2CcaDb1e437AA9cDc741574bDa154686B1F04C09` 一致，因此冻结显示名为 `DYORSwap V2`，图标使用 `/assets/pools/dyorswap.webp`。
   - `venueKey=0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99`、`protocolType=6`，且该 key 等于 `keccak256("QUICKSWAP_ALGEBRA_V3")`。观察到的 USDC/WETH pool `0xac50cD06b1672E9E41E0D5EaaaD963eC3E49EA23` 与 Algebra Factory `poolByPair` 一致，因此冻结显示名为 `QuickSwap Algebra V3`，图标使用 `/assets/pools/QuickSwap.avif`。
 - 当前 `protocol-label.ts` 的类型 `0..5` 和 BSC venue 表不是 X Layer 的事实来源。实现必须把显示名和图标解析改为按 Chain ID 加载的 venue metadata；BSC 表保持原行为，X Layer 显式支持 `protocolType=6`。未识别 venue 使用中性“交易路径”回退，不猜测 DEX，不向用户暴露 RouteFi、内部合约名或 `Protocol #N`。
 
@@ -218,7 +219,7 @@ Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结
 5. V2 费率以链上结果为准：Uniswap `30`、Potato `25`、Dyor `30`、XLS `25`、OKIE `25 bps`。
 6. Handler 使用 Chainlink OKB/USD `0x4Ff345b18a2bF894F8627F41501FBf30d5C5e7BE`、`8` decimals、`86,400s` stale 上限；Sequencer Feed 为 `0x45c2b8C204568A03Dc7A2E32B71D67Fe97F908A9`，恢复宽限 `3,600s`。
 7. `taxSampleWei=1_000_000_000_000_000`（`0.001 OKB`）。该样本已通过 QuoteEngine 小额报价，按核验时 OKB/USD 约为 `0.08 USD`；部署后的精确充值额仍以 Handler 安全脚本计算结果为准。
-8. Route venue 只按 X Layer QuoteEngine 实际返回值配置：当前冻结 PotatoSwap V2 与 QuickSwap Algebra V3 两项；未知 venue 中性降级。
+8. Route venue 只按 X Layer QuoteEngine 实际返回值配置：当前冻结 PotatoSwap V2、DYORSwap V2 与 QuickSwap Algebra V3 三项；未知 venue 中性降级。
 9. X Layer 流动性只配置 Uniswap、PotatoSwap、DYORSwap、XLS 和 OKIE 五个 V2；QuickSwap Algebra V3 不进入流动性配置。
 10. Manifest 按 BSC 的 `tokenLists/tokenRankings` schema 注册 Chain ID `196`。资源或单项可选字段缺失时只隐藏对应字段/模块，不能阻塞 Swap、余额、Banner、其他榜单或其他链 UI。
 11. venue key、协议类型、名称、图标与 explorer URL template 直接存入 X Layer `EvmRouteFiProfile`；不新增独立 `route-venues.ts` 或全局 venue metadata loader。
@@ -295,6 +296,8 @@ routeFi:
   venueMetadata:
     "0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb":
       { protocolType: 0, label: PotatoSwap V2, iconFile: /assets/pools/potatoswap.webp }
+    "0x4d54bdd82a67337865f543b126a788ce9b0fdfc11131e8a56134692fda52f854":
+      { protocolType: 0, label: DYORSwap V2, iconFile: /assets/pools/dyorswap.webp }
     "0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99":
       { protocolType: 6, label: QuickSwap Algebra V3, iconFile: /assets/pools/QuickSwap.avif }
   unknownVenueLabel: 交易路径
@@ -460,7 +463,7 @@ ca/xlayer/
 ### Phase 4：候选 Profile 与最终链级启用
 
 状态：候选与最终启用均已完成。Gas、Token、RouteFi、Handler、
-五个 V2 Liquidity Profile 与 Potato/QuickSwap 链级 venue metadata
+五个 V2 Liquidity Profile 与 Potato/DYOR/QuickSwap 链级 venue metadata
 已建立；生产测试明确断言 Chain ID `196` 同时存在于 descriptor、
 `SUPPORTED_CHAINS`、四个生产 RPC、Registration 与 Registry。
 
@@ -477,7 +480,7 @@ src/ecosystems/evm/config/profiles/xlayer/handler.ts
 要求：
 
 - 候选阶段 Profile 只由针对性测试直接导入；最终启用已按原子提交要求同步修改 `EVM_CHAIN_DESCRIPTORS`、`SUPPORTED_CHAINS`、`src/ecosystems/evm/config/chains.ts`、生产 RPC JSON 与生产 Chain Registry。
-- 扩展 `EvmRouteFiProfile`，让 `venueMetadata` 与 `unknownVenueLabel` 成为 RouteFi Profile 字段；X Layer 的两个已验证 venue key 直接写入 `profiles/xlayer/routefi.ts`，不得创建独立 `route-venues.ts` 或新的 metadata loader。
+- 扩展 `EvmRouteFiProfile`，让 `venueMetadata` 与 `unknownVenueLabel` 成为 RouteFi Profile 字段；X Layer 的三个已验证 venue key 直接写入 `profiles/xlayer/routefi.ts`，不得创建独立 `route-venues.ts` 或新的 metadata loader。
 - 协议名称与图标解析接收当前链的 RouteFi Profile：BSC 继续使用既有结果，X Layer 支持 `protocolType=6`；不得把 `protocol-label.ts` 的 BSC 映射直接扩成全链真相。未知 key 使用 Profile 的中性回退。
 - Selection 复用 `routefi-only-selection-capability`，保持 `poolDetection=false`。
 - Handler 复用共享 internal-anchor ABI，价格调用只传 QuoteEngine 与 token 列表。
@@ -527,7 +530,7 @@ RPC/加载：
 
 - 候选阶段测试直接导入 X Layer Profile，并断言生产 `SelectableEvmChainId`、descriptor、RPC JSON 与 Registry 中均不存在 Chain ID `196`；最终启用提交再断言四者原子出现且 legacy chain 一致。
 - X Layer Profile 地址、metadata、默认币、Gas、刷新参数、RouteFi、Handler 与五个 V2；断言流动性配置中不存在 Algebra。
-- `EvmRouteFiProfile` 内嵌 venue metadata：BSC 既有映射不变；X Layer Potato/QuickSwap 名称和图标命中，`protocolType=6` 可显示，未知 key 使用中性回退；Bundle 中不得产生独立 `route-venues` chunk。
+- `EvmRouteFiProfile` 内嵌 venue metadata：BSC 既有映射不变；X Layer Potato/DYOR/QuickSwap 名称和图标命中，`protocolType=6` 可显示，未知 key 使用中性回退；Bundle 中不得产生独立 `route-venues` chunk。
 - Handler ABI 精确解码，只允许 `getTokenPrices(address,address[])`。
 - 任意非主币输入和与当前交易无关的 token 仍可独立定价。
 - V2 spot 返回 `POOL_SPOT`；Algebra/未知 spot reader 返回 `QUOTE_ESTIMATE`。

@@ -15,6 +15,10 @@ export const X_LAYER_HANDLER_ADDRESS =
   '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17' as const;
 export const X_LAYER_POTATOSWAP_VENUE_KEY =
   '0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb' as const;
+// Verified from the X Layer QuoteEngine route at block 66190226:
+// the returned pool factory matches X_LAYER_DYORSWAP_V2_FACTORY_ADDRESS.
+export const X_LAYER_DYORSWAP_VENUE_KEY =
+  '0x4d54bdd82a67337865f543b126a788ce9b0fdfc11131e8a56134692fda52f854' as const;
 export const X_LAYER_QUICKSWAP_VENUE_KEY =
   '0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99' as const;
 

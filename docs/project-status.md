@@ -194,6 +194,13 @@
   244 个文件/1,615 项测试；Control Chrome 已确认 X Layer Swap、
   Liquidity、移动端无横向溢出、延迟 Footer 与首次意图 Tooltip，控制台
   无 error。
+- 2026-07-25 修复 X Layer `USDC -> WOKB -> NIUMA` 兑换路径第二跳缺少
+  DEX 图标：用户提供的 NIUMA 合约经两个 X Layer 官方 RPC 验证为
+  18 decimals、非代理的非空 ERC-20；固定区块 `66,190,226` 的 RouteFi
+  返回 `venueKey=0x4d54bdd82a67337865f543b126a788ce9b0fdfc11131e8a56134692fda52f854`，
+  对应 pool 的 Factory 与已冻结 DYORSwap V2 Factory 一致。该 key 已加入
+  X Layer 链级 venue metadata，复用 `/assets/pools/dyorswap.webp`，未知
+  venue 的中性降级逻辑保持不变。
 - 用户已明确保留真实钱包写入验收自行后续执行；前端接入与只读生产门禁
   已完成，真实 Swap、Approve、Wrap/Unwrap 和五个 V2 添加/移除仍按
   [`manual-verification/x-layer-mainnet.md`](manual-verification/x-layer-mainnet.md)

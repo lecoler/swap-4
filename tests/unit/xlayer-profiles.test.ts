@@ -9,6 +9,7 @@ import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/
 import { getRpcNodeConfig } from '../../src/ecosystems/evm/config/node';
 import {
   X_LAYER_CHAIN_ID,
+  X_LAYER_DYORSWAP_VENUE_KEY,
   X_LAYER_HANDLER_ADDRESS,
   X_LAYER_POTATOSWAP_VENUE_KEY,
   X_LAYER_QUICKSWAP_VENUE_KEY,
@@ -148,16 +149,24 @@ describe('X Layer production profiles', () => {
   it('uses X Layer venue metadata and a neutral unknown-route fallback', () => {
     const legs = [
       { protocolType: 0, venueKey: X_LAYER_POTATOSWAP_VENUE_KEY },
+      { protocolType: 0, venueKey: X_LAYER_DYORSWAP_VENUE_KEY },
       { protocolType: 6, venueKey: X_LAYER_QUICKSWAP_VENUE_KEY },
     ];
 
     expect(buildRouteFiProtocolLabels(legs, X_LAYER_ROUTEFI_PROFILE)).toEqual([
       'PotatoSwap V2',
+      'DYORSwap V2',
       'QuickSwap Algebra V3',
     ]);
     expect(buildRouteFiRouteLabel(legs, X_LAYER_ROUTEFI_PROFILE)).toBe(
-      'PotatoSwap V2 -> QuickSwap Algebra V3',
+      'PotatoSwap V2 -> DYORSwap V2 -> QuickSwap Algebra V3',
     );
+    expect(
+      X_LAYER_ROUTEFI_PROFILE.venueMetadata[X_LAYER_DYORSWAP_VENUE_KEY],
+    ).toEqual({
+      label: 'DYORSwap V2',
+      iconSrc: '/assets/pools/dyorswap.webp',
+    });
     expect(
       buildRouteFiProtocolLabels(
         [{ protocolType: 99, venueKey: `0x${'1'.repeat(64)}` }],

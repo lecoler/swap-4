@@ -83,6 +83,27 @@ describe('RoutePath', () => {
     ]);
   });
 
+  it('renders both X Layer V2 venue icons for a two-leg route', () => {
+    const { container } = render(
+      <RoutePath
+        path={[usdt.address, wbnb.address, worldCup.address]}
+        protocols={['PotatoSwap V2', 'DYORSwap V2']}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        tokens={[wbnb]}
+      />,
+    );
+
+    expect(
+      Array.from(container.querySelectorAll('.route-hop-badge img')).map((img) =>
+        img.getAttribute('src'),
+      ),
+    ).toEqual([
+      '/assets/pools/potatoswap.webp',
+      '/assets/pools/dyorswap.webp',
+    ]);
+  });
+
   it('renders a complete three-hop route without dropping token or protocol nodes', () => {
     const { container } = render(
       <RoutePath
