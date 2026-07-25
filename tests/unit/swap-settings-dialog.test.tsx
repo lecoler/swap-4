@@ -351,7 +351,7 @@ describe('SwapSettingsDialog', () => {
     fireEvent.mouseEnter(screen.getByRole('button', { name: '精准授权说明' }));
 
     const tooltip = await screen.findByRole('tooltip');
-    expect(tooltip.textContent).toContain('关闭：交易时直接授权一次无限大，后续交易无限重复授权。');
+    expect(tooltip.textContent).toContain('关闭：交易时直接授权一次无限额度，后续交易无限重复授权。');
   });
 
   it('ignores removed execution-mode props from legacy callers', () => {
