@@ -1469,6 +1469,25 @@ html[data-theme='dark'] .brand-title {
   box-shadow: 0 14px 34px color-mix(in srgb, var(--warn) 28%, transparent);
 }
 
+.swap-cta:disabled {
+  background: var(--line);
+  border-color: var(--line);
+  box-shadow: none;
+  color: var(--muted);
+  cursor: not-allowed;
+  opacity: 1;
+  transform: none;
+}
+
+.swap-cta.app-button-loading:disabled {
+  cursor: wait;
+}
+
+.swap-cta.app-button-loading:disabled .loading-inline {
+  border-color: var(--panel);
+  border-top-color: var(--accent);
+}
+
 .swap-details-shell {
   display: grid;
   grid-template-rows: 0fr;

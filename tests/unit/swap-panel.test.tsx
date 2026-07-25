@@ -251,5 +251,6 @@ describe('SwapPanel', () => {
     const button = document.querySelector('.swap-cta') as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-busy')).toBe('true');
+    expect(button.classList.contains('app-button-loading')).toBe(true);
   });
 });

@@ -99,6 +99,21 @@ describe('theme', () => {
     expect(menuRule).toContain('width: max-content;');
   });
 
+  it('visually disables swap actions while preserving loading feedback', () => {
+    const css = readStyle('components.css');
+    const disabledRule = css.match(/\.swap-cta:disabled\s*{[^}]+}/)?.[0] ?? '';
+    const loadingRule = css.match(/\.swap-cta\.app-button-loading:disabled\s*{[^}]+}/)?.[0] ?? '';
+    const spinnerRule = css.match(/\.swap-cta\.app-button-loading:disabled \.loading-inline\s*{[^}]+}/)?.[0] ?? '';
+
+    expect(disabledRule).toContain('background: var(--line);');
+    expect(disabledRule).toContain('color: var(--muted);');
+    expect(disabledRule).toContain('cursor: not-allowed;');
+    expect(disabledRule).toContain('box-shadow: none;');
+    expect(loadingRule).toContain('cursor: wait;');
+    expect(spinnerRule).toContain('border-color: var(--panel);');
+    expect(spinnerRule).toContain('border-top-color: var(--accent);');
+  });
+
   it('defines a compact themed header action without depending on dialog styles', () => {
     const componentsCss = readStyle('components.css');
     const dialogExtrasCss = readStyle('dialog-extras.css');
