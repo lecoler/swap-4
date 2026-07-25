@@ -201,6 +201,20 @@
   对应 pool 的 Factory 与已冻结 DYORSwap V2 Factory 一致。该 key 已加入
   X Layer 链级 venue metadata，复用 `/assets/pools/dyorswap.webp`，未知
   venue 的中性降级逻辑保持不变。
+- 2026-07-25 完成 PGP TokenPocket Type-0 最终兼容修复与真实钱包闭环。
+  根因不是合约或代码未热更新，而是 TokenPocket 自定义链确认页会获取自己的
+  Gas 选项，并按选中项是否含 `maxFeePerGas` 再决定最终签名类型，从而覆盖
+  标准请求中的 legacy 配置。共享 PGP 提交器现显式发送 `chainId=0xd21cd`、
+  `type=0x0`、完整 `gasPrice` 与 120% buffer `gas`；仅对 TokenPocket 附加
+  其识别的 legacy `gasList` / `selectedGas`，其他钱包仍只接收标准字段。
+  本地 `3000` 端口已通过 PGA → FIST
+  `0x564f26d7b6abc58218a641bdf90241d20f6c069cc3d4b768f3e225b98335805c`、
+  FIST Approve
+  `0x5dfd982b9f4c8f2c78692d507f3c6348e9a24060feab5f808f88bf63f0bbeb0b`
+  与 FIST → PGA
+  `0xa2683bc324ea50907f8e8091b60f5fb2ff80dcaed4f67daad042489e1c1df6f8`
+  三笔真实写入；receipt 均为成功，RPC 返回均没有 Type-2 与 EIP-1559 fee
+  字段，授权与交易不再出现 `rlp: expected input list for types.txdata`。
 - 2026-07-25 第二次修复 PGP 真实钱包 Type-2 误签问题：钱包 Provider 对
   PGA → FIST 的预估与最终确认返回
   `rlp: expected input list for types.txdata`，而相同固定 Route、账户、
@@ -212,10 +226,10 @@
   `gas`，也仍可能触发 Viem 的 `wallet_sendTransaction` fallback，因此未彻底
   解决。现改为共享 PGP legacy 提交器：公共 RPC 补齐 Gas Price、预估并按
   120% buffer 冻结 Gas Limit，随后直接发送 legacy fee shape 的
-  `eth_sendTransaction`；请求刻意省略 `type`，确保签名为没有 EIP-2718
-  type byte 的 Type-0，并移除 `maxFeePerGas`、`maxPriorityFeePerGas` 和
-  `accessList`。PGP 同时强制禁用 EIP-5792 batch。确定性合约 revert 仍不会
-  换节点。
+  `eth_sendTransaction`，并移除 `maxFeePerGas`、`maxPriorityFeePerGas` 和
+  `accessList`。该标准层修复后来确认仍会被 TokenPocket 确认页覆盖，已由
+  上述钱包兼容层补齐。PGP 同时强制禁用 EIP-5792 batch；确定性合约 revert
+  仍不会换节点。
 - 用户已明确保留真实钱包写入验收自行后续执行；前端接入与只读生产门禁
   已完成，真实 Swap、Approve、Wrap/Unwrap 和五个 V2 添加/移除仍按
   [`manual-verification/x-layer-mainnet.md`](manual-verification/x-layer-mainnet.md)

@@ -254,16 +254,74 @@ describe('wallet transactions', () => {
     await expect(submitSwapTx(pgpWallet, quote)).resolves.toBe(`0x${'e'.repeat(64)}`);
 
     expect(sent[0]).toMatchObject({
+      from: pgpWallet.account,
+      chainId: '0xd21cd',
+      type: '0x0',
       to: quote.swapTx.to,
       data: quote.swapTx.data,
       value: '0xde0b6b3a7640000',
       gas: '0x791a2',
       gasPrice: '0x5d21dba00',
+      selectedGas: expect.objectContaining({
+        level: 'normal',
+        gasPrice: '0x5d21dba00',
+        gasLimit: '0x791a2',
+      }),
     });
     expect(sent[0]).not.toHaveProperty('maxFeePerGas');
     expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
     expect(sent[0]).not.toHaveProperty('accessList');
-    expect(sent[0]).not.toHaveProperty('type');
+    expect(sent[0]).toMatchObject({
+      gasList: [
+        expect.objectContaining({ level: 'slow', gasPrice: '0x5d21dba00' }),
+        expect.objectContaining({ level: 'normal', gasPrice: '0x5d21dba00' }),
+        expect.objectContaining({ level: 'fast', gasPrice: '0x5d21dba00' }),
+        expect.objectContaining({ level: 'custom', gasPrice: '0x5d21dba00' }),
+      ],
+    });
+  });
+
+  it('keeps non-TokenPocket PGP requests on standard Type-0 fields', async () => {
+    const sent: unknown[] = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        if (method === 'eth_chainId') return '0xd21cd' as T;
+        if (method === 'eth_sendTransaction') {
+          sent.push(Array.isArray(params) ? params[0] : params);
+          return `0x${'d'.repeat(64)}` as T;
+        }
+        return null as T;
+      },
+    };
+    const pgpWallet: WalletState = {
+      provider,
+      walletId: 'metamask',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 860621,
+    };
+    const quote: FinalQuote = {
+      finalQuoteId: 'pgp-standard-legacy',
+      needApprove: false,
+      swapTx: {
+        to: '0x2222222222222222222222222222222222222222',
+        data: '0x1234',
+        gas: '496034',
+        gasPrice: '25000000000',
+      },
+    };
+
+    await expect(submitSwapTx(pgpWallet, quote)).resolves.toBe(`0x${'d'.repeat(64)}`);
+
+    expect(sent[0]).toMatchObject({
+      chainId: '0xd21cd',
+      type: '0x0',
+      gas: '0x791a2',
+      gasPrice: '0x5d21dba00',
+    });
+    expect(sent[0]).not.toHaveProperty('gasList');
+    expect(sent[0]).not.toHaveProperty('selectedGas');
+    expect(sent[0]).not.toHaveProperty('maxFeePerGas');
+    expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
   });
 
   it('fills missing PGP approval gas fields before asking the wallet to sign', async () => {
@@ -317,10 +375,15 @@ describe('wallet transactions', () => {
         data: quote.approveTx?.data,
         gas: '0x791a2',
         gasPrice: '0x5d21dba00',
+        chainId: '0xd21cd',
+        type: '0x0',
+        selectedGas: expect.objectContaining({
+          level: 'normal',
+          gasPrice: '0x5d21dba00',
+        }),
       }),
     ]);
     const sentTransaction = Array.isArray(sendRequest?.params) ? sendRequest.params[0] : undefined;
-    expect(sentTransaction).not.toHaveProperty('type');
     expect(sentTransaction).not.toHaveProperty('maxFeePerGas');
     expect(sentTransaction).not.toHaveProperty('maxPriorityFeePerGas');
     expect(calls.some((item) => item.method === 'wallet_sendTransaction')).toBe(false);

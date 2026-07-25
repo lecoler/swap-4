@@ -17,6 +17,24 @@ export interface LegacyWalletTransaction {
   nonce?: string;
 }
 
+interface ResolvedLegacyWalletTransaction {
+  from: `0x${string}`;
+  to: `0x${string}`;
+  data: `0x${string}`;
+  value: bigint;
+  gas: bigint;
+  gasPrice: bigint;
+  nonce?: bigint;
+}
+
+interface TokenPocketLegacyGasOption {
+  level: 'slow' | 'normal' | 'fast' | 'custom';
+  price: number;
+  fee: number;
+  gasPrice: `0x${string}`;
+  gasLimit: `0x${string}`;
+}
+
 function bufferGasLimit(gas: bigint): bigint {
   return (
     gas * GAS_LIMIT_BUFFER_NUMERATOR
@@ -65,14 +83,52 @@ async function resolveLegacyGasLimit(
   return bufferGasLimit(estimatedGas);
 }
 
+function toLegacyProviderRequest(
+  state: WalletState,
+  transaction: ResolvedLegacyWalletTransaction,
+): Record<string, unknown> {
+  const gas = toOptionalHexQuantity(transaction.gas) ?? '0x0';
+  const gasPrice = toOptionalHexQuantity(transaction.gasPrice) ?? '0x0';
+  const request: Record<string, unknown> = {
+    from: transaction.from,
+    to: transaction.to,
+    data: transaction.data,
+    value: toOptionalHexQuantity(transaction.value) ?? '0x0',
+    gas,
+    gasPrice,
+    ...(transaction.nonce === undefined
+      ? {}
+      : { nonce: toOptionalHexQuantity(transaction.nonce) ?? '0x0' }),
+    chainId: chainIdToHex(state.chainId),
+    type: '0x0',
+  };
+  if (state.walletId === 'tokenpocket') {
+    const baseOption = {
+      price: Number(transaction.gasPrice),
+      fee: Number(transaction.gasPrice),
+      gasPrice,
+      gasLimit: gas,
+    };
+    const gasList: TokenPocketLegacyGasOption[] = [
+      { ...baseOption, level: 'slow' },
+      { ...baseOption, level: 'normal' },
+      { ...baseOption, level: 'fast' },
+      { ...baseOption, level: 'custom' },
+    ];
+    request.gasList = gasList;
+    request.selectedGas = gasList[1];
+  }
+  return request;
+}
+
 /**
  * Sends an injected-wallet transaction on a pre-EIP-1559 chain.
  *
- * A legacy signed transaction has no EIP-2718 type byte. The wallet request
- * therefore uses the legacy fee shape (gasPrice + gas) and deliberately omits
- * `type`, EIP-1559 fee fields, and accessList. This also avoids Viem's
- * wallet_sendTransaction fallback after a provider classifies a legacy-chain
- * RPC error as invalid input.
+ * TokenPocket ignores the standard Type-0 hint after opening its custom-chain
+ * fee editor and selects the signed transaction type from the editor's gas
+ * options. Supplying its recognized legacy gas list prevents that editor from
+ * replacing gasPrice with EIP-1559 fields. Other wallets receive only the
+ * standard EIP-1193 fields.
  */
 export async function sendLegacyWalletTransaction(
   state: WalletState,
@@ -81,21 +137,18 @@ export async function sendLegacyWalletTransaction(
   await assertLegacyWalletChain(state);
   const gasPrice = await resolveLegacyGasPrice(state, transaction);
   const gas = await resolveLegacyGasLimit(state, transaction, gasPrice);
-  const value = toOptionalHexQuantity(transaction.value);
-  const nonce = toOptionalHexQuantity(transaction.nonce);
+  const resolvedTransaction: ResolvedLegacyWalletTransaction = {
+    from: state.account,
+    to: transaction.to,
+    data: transaction.data ?? '0x',
+    value: toOptionalBigInt(transaction.value) ?? 0n,
+    gas,
+    gasPrice,
+    nonce: toOptionalBigInt(transaction.nonce),
+  };
   const result = await state.provider.request({
     method: 'eth_sendTransaction',
-    params: [
-      {
-        from: state.account,
-        to: transaction.to,
-        ...(transaction.data ? { data: transaction.data } : {}),
-        ...(value ? { value } : {}),
-        gas: toOptionalHexQuantity(gas),
-        gasPrice: toOptionalHexQuantity(gasPrice),
-        ...(nonce ? { nonce } : {}),
-      },
-    ],
+    params: [toLegacyProviderRequest(state, resolvedTransaction)],
   });
   return normalizeEvmTxHash(result);
 }

@@ -1,8 +1,8 @@
 # PGP Chain 接入开发计划
 
-更新时间：2026-07-24
+更新时间：2026-07-25
 
-状态：Phase 1–7 已完成。Handler 已部署、精确充值 `10 PGA` 并通过三个 RPC 的 funded 三阶段测税；生产 descriptor、Registry、三个 RPC、Handler Profile 和网络入口已在提交 `f278377` 原子启用。自动化、生产构建、Bundle 与 12 类 PGP 首屏/往返切链场景均通过。PGP SVG 仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA。Phase 8 只读验收已完成主要项目，最终生产可用标记仍等待 [`../manual-verification/pgp-chain-mainnet.md`](../manual-verification/pgp-chain-mainnet.md) 中的真实钱包逐笔写入和 TokenPocket 连接态报价复核。
+状态：Phase 1–7 已完成。Handler 已部署、精确充值 `10 PGA` 并通过三个 RPC 的 funded 三阶段测税；生产 descriptor、Registry、三个 RPC、Handler Profile 和网络入口已在提交 `f278377` 原子启用。自动化、生产构建、Bundle 与 12 类 PGP 首屏/往返切链场景均通过。PGP SVG 仅用于区块浏览器，PGA WebP 用于链、Native PGA 与 WPGA。Phase 8 已完成只读验收、TokenPocket Type-0 兼容修复及 PGA → FIST、FIST Approve、FIST → PGA 三笔真实写入；最终生产可用标记仍等待 [`../manual-verification/pgp-chain-mainnet.md`](../manual-verification/pgp-chain-mainnet.md) 中的 Wrap/Unwrap、流动性与剩余异常场景。
 
 本文依据 [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)、当前 Base/Ethereum/Arbitrum 接入实现和 PGP Chain 的只读链上结果制定。本文只授权开发计划、只读核验、代码、测试和文档工作，不授权部署合约、充值、Approve、Swap、添加/移除流动性、签名或广播交易。
 
@@ -81,7 +81,7 @@ PGP 不是纯配置接入：stable-anchor Handler 新增了 BTCD Proxy 漂移、
 
 工程冻结使用 `expectedBlockTimeMs=3_000`、`probeIntervalMs=3_000`，由共享公式派生活跃刷新 `10_000ms` 和 freshness `20_000ms`。5,000 区块平均值包含未稳定出块间隔，不替代链的约 3 秒目标节拍。
 
-Gas Profile 首版使用空 `presets`，只显示实时“默认”档。不得把观测到的 `25 gwei` 硬编码为固定档，也不得为没有 EIP-1559 的链生成 `maxFeePerGas` / `maxPriorityFeePerGas`。PGP `AppChain` 必须显式保持 `supportsEip1559=false` 与 `transactionType='legacy'`；普通 Swap、Wrap/Unwrap、Approve 和流动性写入必须先通过公共 RPC 补齐当前 `gasPrice`，预估后按 120% buffer 冻结 `gas`，再直接向钱包 Provider 发送只含 legacy fee shape 的 `eth_sendTransaction`。请求省略 `type`，使注入钱包生成没有 EIP-2718 type byte 的 Type-0 签名；不得携带 EIP-1559 fee 字段或 `accessList`，不得走 Viem `wallet_sendTransaction` fallback，也不得在 PGP 使用 EIP-5792 batch。
+Gas Profile 首版使用空 `presets`，只显示实时“默认”档。不得把观测到的 `25 gwei` 硬编码为固定档，也不得为没有 EIP-1559 的链生成 `maxFeePerGas` / `maxPriorityFeePerGas`。PGP `AppChain` 必须显式保持 `supportsEip1559=false` 与 `transactionType='legacy'`；普通 Swap、Wrap/Unwrap、Approve 和流动性写入必须先通过公共 RPC 补齐当前 `gasPrice`，预估后按 120% buffer 冻结 `gas`，再直接向钱包 Provider 发送只含 legacy fee shape 的 `eth_sendTransaction`。标准请求显式携带 `chainId=0xd21cd` 与 `type=0x0`；TokenPocket 还需携带其确认页识别的 legacy `gasList` / `selectedGas`，防止确认页用自取费用覆盖请求并重新生成 Type-2。不得携带 EIP-1559 fee 字段或 `accessList`，不得走 Viem `wallet_sendTransaction` fallback，也不得在 PGP 使用 EIP-5792 batch。
 
 ### 3.2 地址、runtime 与 Proxy
 
@@ -674,16 +674,18 @@ pnpm run test:handler:pgp-withdraw
   本次未签名或广播交易；
 - 2026-07-25 复核真实钱包 PGA → FIST 提交时，钱包 Provider 在预估和最终
   确认阶段均返回 `rlp: expected input list for types.txdata`。同一固定 Route、
-  账户、value、calldata 与 `25 gwei` legacy `gasPrice` 在三个生产 RPC 的
-  `eth_estimateGas` 均成功并返回 `413,361`，证明 FIST、池与 SwapExecutor
-  可执行；最终确认仍失败的根因是钱包生成了 PGP 不支持的 EIP-1559 Type-2。
-  第一次修复已在本地 3000 端口加载，且 Viem 发出的 JSON-RPC 中存在
-  `type=0x0`，但仍未覆盖缺少 `gasPrice`/`gas` 的授权等路径，并保留了 Viem
-  对 `wallet_sendTransaction` 的错误分类 fallback，真实钱包继续误签。第二次
-  修复改为统一 PGP legacy 提交器：公共 RPC 补齐费用并完成 Gas 预估，120%
-  buffer 后直接调用 Provider `eth_sendTransaction`；钱包请求省略 `type`，
-  以 legacy fee shape 明确生成没有 type byte 的 Type-0，同时删除 EIP-1559
-  字段和 `accessList`，并完全禁用 PGP EIP-5792 batch。本次未签名或广播交易；
+  账户、value、calldata 与 legacy `gasPrice` 在三个生产 RPC 均可成功预估，
+  排除了 FIST、池与 SwapExecutor revert。前两次修复虽补齐了标准 Type-0
+  字段，但 TokenPocket 自定义链确认页仍会获取自己的 Gas 选项，并按选中项
+  是否含 `maxFeePerGas` 决定最终签名类型，因此修复实际已加载却在确认页被
+  覆盖。最终兼容层在标准 `chainId=0xd21cd`、`type=0x0`、`gasPrice`、`gas`
+  基础上，仅对 TokenPocket 附加其识别的 legacy `gasList` / `selectedGas`，
+  同时删除 EIP-1559 字段和 `accessList`，并完全禁用 PGP EIP-5792 batch；
+- 当前本地 `3000` 端口已完成真实 TokenPocket 写入复测：
+  PGA → FIST `0x564f26d7b6abc58218a641bdf90241d20f6c069cc3d4b768f3e225b98335805c`、
+  FIST Approve `0x5dfd982b9f4c8f2c78692d507f3c6348e9a24060feab5f808f88bf63f0bbeb0b`、
+  FIST → PGA `0xa2683bc324ea50907f8e8091b60f5fb2ff80dcaed4f67daad042489e1c1df6f8`。
+  三笔 receipt 均为成功，RPC 返回均没有 Type-2 与 EIP-1559 fee 字段；
 - 真实写入和异常恢复项统一记录在
   [`../manual-verification/pgp-chain-mainnet.md`](../manual-verification/pgp-chain-mainnet.md)。
 
@@ -695,7 +697,7 @@ pnpm run test:handler:pgp-withdraw
 - FIST approve 目标严格等于最终 ApprovalSpender；
 - BTCD approve 目标严格等于最终 ApprovalSpender；
 - PGA ↔ WPGA wrap/unwrap；
-- 支持钱包的 EIP-5792 batch；
+- PGP 禁用 EIP-5792 batch，并验证 Approve 与 Swap 逐笔提交；
 - PGPSwap V2 添加/移除流动性；
 - LP approve 目标严格等于 `0x3F67bDFB5003723e70bf18C7F6239814a2437bA8`；
 - 用户拒签、余额不足、Gas 不足、Pair 未开始交易、RPC 单节点/跨供应商 fallback、全部节点不可用和确定性 revert；

@@ -2,15 +2,16 @@
 
 更新时间：2026-07-25
 
-状态：生产前端配置与只读门禁已完成；真实钱包写入未执行。完成本清单前，
-不得把 PGP 标记为最终生产可用。
+状态：生产前端配置、只读门禁、TokenPocket Type-0 兼容修复及小额
+Swap/Approve 写入已验证。完成剩余清单前，不得把 PGP 标记为最终生产可用。
 
 ## 固定上下文
 
 - Chain ID：`860621`（`0xd21cd`）
 - 交易类型：Type-0 legacy；注入钱包的 JSON-RPC 请求使用完整 legacy fee
-  shape（`gasPrice` + `gas`）并省略 `type`，避免钱包错误生成 EIP-2718
-  Type-2 envelope；`supportsEip1559=false`
+  shape（`gasPrice` + `gas`）、`chainId=0xd21cd` 与 `type=0x0`；
+  TokenPocket 额外携带仅含 legacy 费用的 `gasList` / `selectedGas`，防止确认页
+  重新注入 Type-2 fee 字段；`supportsEip1559=false`
 - Explorer：`https://pgp.elastos.io`
 - Native：`PGA`，18 decimals
 - WPGA：`0x1369a5f999618607bB0bb92892Ef69e2233F88f8`
@@ -73,18 +74,18 @@ Gas 上限: <整数>
 
 ## 真实钱包写入清单
 
-- [ ] 小额 PGA → FIST Exact Input；钱包确认页与签名结果均为 Type-0；
+- [x] 小额 PGA → FIST Exact Input；钱包确认页与签名结果均为 Type-0；
   请求在进入钱包前已补齐 `gasPrice` 与 120% buffer 的 `gas`，并且不包含
-  `type`、EIP-1559 fee 字段或 `accessList`。
-- [ ] 小额 FIST → PGA Exact Input。
+  EIP-1559 fee 字段或 `accessList`。
+- [x] 小额 FIST → PGA Exact Input。
 - [ ] 小额 PGA → FIST Exact Output。
 - [ ] 小额 FIST → PGA Exact Output。
 - [ ] 小额 PGA ↔ BTCD Exact Input。
-- [ ] FIST approve 的目标严格等于 RouteFi ApprovalSpender。
+- [x] FIST approve 的目标严格等于 RouteFi ApprovalSpender。
 - [ ] BTCD approve 的目标严格等于 RouteFi ApprovalSpender。
 - [ ] PGA → WPGA wrap。
 - [ ] WPGA → PGA unwrap。
-- [ ] PGP 不查询或使用 EIP-5792 batch，Approve 与 Swap 始终逐笔按
+- [x] PGP 不查询或使用 EIP-5792 batch，Approve 与 Swap 始终逐笔按
   legacy 请求提交。
 - [ ] PGPSwap V2 小额添加流动性。
 - [ ] LP approve 的目标严格等于 PGPSwap V2 Router。
@@ -103,13 +104,14 @@ Gas 上限: <整数>
 
 | 项目 | 状态 | 交易 Hash / 证据 | 日期 | 备注 |
 | --- | --- | --- | --- | --- |
-| PGA → FIST Exact Input | 待执行 |  |  |  |
-| FIST → PGA Exact Input | 待执行 |  |  |  |
+| PGA → FIST Exact Input | 已通过 | `0x564f26d7b6abc58218a641bdf90241d20f6c069cc3d4b768f3e225b98335805c` | 2026-07-25 | `0.001 PGA`；receipt status=1；链上交易无 Type-2 字段 |
+| FIST approve | 已通过 | `0x5dfd982b9f4c8f2c78692d507f3c6348e9a24060feab5f808f88bf63f0bbeb0b` | 2026-07-25 | spender 为 RouteFi SwapExecutor；receipt status=1 |
+| FIST → PGA Exact Input | 已通过 | `0xa2683bc324ea50907f8e8091b60f5fb2ff80dcaed4f67daad042489e1c1df6f8` | 2026-07-25 | `0.000001 FIST`；receipt status=1；链上交易无 Type-2 字段 |
 | PGA → FIST Exact Output | 待执行 |  |  |  |
 | FIST → PGA Exact Output | 待执行 |  |  |  |
 | PGA ↔ BTCD Exact Input | 待执行 |  |  |  |
 | PGA ↔ WPGA | 待执行 |  |  |  |
-| EIP-5792 batch | 待执行 |  |  |  |
+| EIP-5792 batch | 已通过 | 单元测试与真实 Approve → Swap 分步提交 | 2026-07-25 | PGP 强制禁用 batch |
 | PGPSwap V2 添加/移除 | 待执行 |  |  |  |
 
 所有真实写入及异常场景完成后，再更新本文件、接入计划和

@@ -25,7 +25,11 @@ function arbitrumWalletWithProvider(provider: Eip1193Provider): WalletState {
 }
 
 function pgpWalletWithProvider(provider: Eip1193Provider): WalletState {
-  return { ...walletWithProvider(provider), walletId: 'tokenpocket', chainId: 860621 };
+  return {
+    ...walletWithProvider(provider),
+    walletId: 'tokenpocket',
+    chainId: 860621,
+  };
 }
 
 describe('liquidity transactions', () => {
@@ -99,7 +103,6 @@ describe('liquidity transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0xd21cd' as T;
-        if (method === 'eth_estimateGas') return '0x30d40' as T;
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'f'.repeat(64)}` as T;
@@ -122,13 +125,19 @@ describe('liquidity transactions', () => {
     })).resolves.toBe(`0x${'f'.repeat(64)}`);
 
     expect(sent[0]).toMatchObject({
+      chainId: '0xd21cd',
+      type: '0x0',
       gas: '0x3a980',
       gasPrice: '0x5d21dba00',
+      selectedGas: expect.objectContaining({
+        level: 'normal',
+        gasPrice: '0x5d21dba00',
+        gasLimit: '0x3a980',
+      }),
     });
     expect(sent[0]).not.toHaveProperty('maxFeePerGas');
     expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
     expect(sent[0]).not.toHaveProperty('accessList');
-    expect(sent[0]).not.toHaveProperty('type');
   });
 
   it('estimates and buffers gas for Base liquidity contract calls', async () => {
