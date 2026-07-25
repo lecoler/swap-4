@@ -231,8 +231,9 @@ interface SwapApprovalDecisionKey extends SwapAllowanceContext {
    成功后后台刷新实际剩余额度。
 9. 缓存只存在于当前应用会话，不持久化到 localStorage；chain/account 变化清除旧
    上下文可操作快照，迟到结果通过 revision/request id 隔离。
-10. 授权管理的全量矩阵继续使用独立会话状态，只在单项撤销真实复查完成后通知新
-   Swap 快照缓存刷新；不得把整张矩阵灌入 Swap 热缓存。
+10. 授权管理的全量矩阵继续使用独立会话状态，只在单项撤销真实复查完成后为对应
+    context 写入新的 `SwapAllowanceSnapshot` revision；不得把整张矩阵写入 Swap
+    单笔交易授权快照缓存。
 
 ### 5.2 模式进入交易上下文
 
@@ -437,8 +438,9 @@ ERC-20 token 数量 × 去重后的 spender 数量
    reconcile：保留新 registry 中相同 matrix key 的结果与 in-flight 请求，移除已
    删除 token 的结果/任务，只为新增 token 创建查询。
 7. 关闭弹层后无需强行中止不支持 AbortSignal 的 provider 请求，但必须让结果失效。
-8. 全量扫描结果保存在弹层会话状态，不把全部矩阵写入现有 allowance readiness Map，
-   避免几千到几万条记录污染 Swap 热缓存。
+8. 全量扫描结果保存在弹层会话状态，不把全部矩阵写入新的
+   `SwapAllowanceSnapshot` 缓存，避免几千到几万条管理记录污染 Swap 单笔交易使用的
+   授权快照。
 9. 关闭弹层、切换 chain/account 或替换 spender snapshot 后，必须停止调度尚未开始
    的批次和二分子任务；只允许已经 in-flight 且无法取消的 provider 请求自然结束。
    token registry 的后台增量 reconcile 按第 6 条处理，不取消仍属于新 registry 的
@@ -801,7 +803,8 @@ src/styles/dialog-extras.css
 - 用户拒签、receipt reverted、receipt unknown 和成功路径。
 - receipt 成功但 allowance 仍非零时保留记录。
 - 复查失败时不乐观移除记录。
-- 复查为零后移除记录并同步热缓存。
+- 复查为零后移除记录，并为对应 `chainId/account/token/spender` 写入新的
+  `status: 'ready'`、`allowance: 0n` snapshot revision。
 - pending revoke 恢复和同 key 防重复。
 
 ### 15.5 UI 与加载
