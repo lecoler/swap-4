@@ -4,6 +4,7 @@ import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { switchWalletChain } from '../../../domains/wallet/eip1193';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
 import { formatOnChainError, isUserRejectedError } from '../../../../../shared/errors/onchain-error';
 import { t } from '../../../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
@@ -15,9 +16,9 @@ import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling'
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
 import {
-  markAllowanceStale,
-  refreshAllowanceReady,
-} from '../../../domains/wallet/allowance-readiness';
+  markSwapAllowanceSnapshotStale,
+  refreshSwapAllowanceSnapshot,
+} from '../../../domains/wallet/swap-allowance-snapshot';
 import { markBalanceStale } from '../../../domains/wallet/balance-readiness';
 import type { SwapStatus } from '../tx/swap-machine';
 import type { EditedSide } from '../core/quote-mode';
@@ -70,6 +71,7 @@ function loadFinalQuoteRuntime() {
 
 export interface UseSwapSubmitInput {
   activeSwapMode: SwapMode;
+  approvalMode: SwapApprovalMode;
   batchGasSavingEnabled: boolean;
   chainId: number;
   currentQuoteKey: string;
@@ -158,6 +160,13 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
     for (const token of [input.tokenIn, input.tokenOut]) {
       if (token) markBalanceStale({ chainId: input.chainId, owner: activeWallet.account, token: token.address });
     }
+    if (allowanceTarget && allowanceTarget.token.toLowerCase() !== ZERO_ADDRESS) {
+      markSwapAllowanceSnapshotStale({
+        chainId: input.chainId,
+        account: activeWallet.account,
+        ...allowanceTarget,
+      });
+    }
     // 交易已提交后清掉本次输入和过期报价，避免用户误以为还能按过期结果再次提交。
     input.clearQuoteBlockingMessage();
     input.setPayAmount('');
@@ -178,9 +187,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
         && allowanceTarget
         && allowanceTarget.token.toLowerCase() !== ZERO_ADDRESS) {
         // 成交确认后 allowance 可能被消费；后台失效并重读，不阻塞已完成的交易反馈。
-        void refreshAllowanceReady({
+        void refreshSwapAllowanceSnapshot({
           chainId: input.chainId,
-          owner: activeWallet.account,
+          account: activeWallet.account,
           ...allowanceTarget,
         }).catch(() => undefined);
       }
@@ -417,9 +426,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       if (submitError.message === 'ROUTEFI_APPROVE_REVERTED' && input.wallet && input.tokenIn) {
         const spender = routeFiSpender(input.quoteResult);
         if (spender) {
-          markAllowanceStale({
+          markSwapAllowanceSnapshotStale({
             chainId: input.chainId,
-            owner: input.wallet.account,
+            account: input.wallet.account,
             token: input.tokenIn.address,
             spender,
           });
@@ -467,9 +476,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       } else if (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY') {
         const spender = routeFiSpender(input.quoteResult);
         if (spender) {
-          markAllowanceStale({
+          markSwapAllowanceSnapshotStale({
             chainId: input.chainId,
-            owner,
+            account: owner,
             token: input.tokenIn.address,
             spender,
           });

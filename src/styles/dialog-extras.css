@@ -2143,3 +2143,145 @@ html[data-theme='dark'] .explorer-link-icon {
 .import-empty {
   border-style: dashed;
 }
+.approval-management-entry {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  font-weight: 700;
+}
+
+.approval-management-dialog {
+  max-width: 720px;
+}
+
+.approval-management-toolbar {
+  display: grid;
+  gap: 10px;
+  margin-bottom: 14px;
+}
+
+.approval-management-toolbar input {
+  width: 100%;
+  min-height: 42px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text);
+  padding: 0 12px;
+}
+
+.approval-management-toolbar [role='group'],
+.approval-management-actions,
+.approval-management-pagination {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.approval-management-toolbar .active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.approval-management-warning,
+.approval-management-empty {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  border-radius: var(--radius);
+  background: var(--accent-soft);
+  color: var(--muted);
+  margin: 10px 0;
+  padding: 12px;
+}
+
+.approval-management-list {
+  display: grid;
+  gap: 10px;
+}
+
+.approval-management-record {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  padding: 12px;
+}
+
+.approval-management-record-main,
+.approval-management-amount {
+  display: grid;
+  min-width: 0;
+  gap: 4px;
+}
+
+.approval-management-record-main span,
+.approval-management-amount > span {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+
+.approval-management-amount {
+  justify-items: end;
+  flex: 0 0 auto;
+}
+
+.approval-management-amount .unlimited {
+  color: var(--danger);
+  font-weight: 700;
+}
+
+.approval-management-pagination {
+  justify-content: center;
+  margin-top: 14px;
+}
+
+.approval-confirmation dl {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+}
+
+.approval-confirmation dl > div {
+  display: grid;
+  grid-template-columns: minmax(100px, 0.4fr) minmax(0, 1fr);
+  gap: 12px;
+}
+
+.approval-confirmation dt {
+  color: var(--muted);
+}
+
+.approval-confirmation dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+  text-align: right;
+}
+
+.approval-management-actions {
+  justify-content: flex-end;
+  margin-top: 16px;
+}
+
+@media (max-width: 640px) {
+  .approval-management-record {
+    align-items: stretch;
+    flex-direction: column;
+  }
+
+  .approval-management-amount {
+    align-items: center;
+    grid-template-columns: minmax(0, 1fr) auto;
+    justify-items: start;
+  }
+
+  .approval-management-toolbar [role='group'] {
+    overflow-x: auto;
+  }
+}

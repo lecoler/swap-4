@@ -1,6 +1,6 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
-import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance-readiness';
+import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../../../../domains/quotes/internal/internal-quote-math';
 import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
@@ -103,7 +103,6 @@ export function buildOpenFourInitPlan(input: OpenFourModeInput): AggregateReadPl
     buildOpenFourSnapshotItem(input),
   ];
   const allowance = buildAllowanceReadItem({
-    chainId: input.chainId,
     token: input.inputTokenAddress,
     owner: input.owner,
     spender: contracts.contract,

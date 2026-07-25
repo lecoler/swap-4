@@ -18,9 +18,9 @@ vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/batch-submit', () => (
   waitForRouteFiAtomicBatchStatus: waitForBatchMock,
 }));
 
-vi.mock('../../src/ecosystems/evm/domains/wallet/allowance-readiness', () => ({
-  refreshAllowanceReady: refreshAllowanceMock,
-  refreshApprovedAllowanceFromTx: writeAllowanceMock,
+vi.mock('../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot', () => ({
+  refreshSwapAllowanceSnapshot: refreshAllowanceMock,
+  refreshSwapAllowanceFromApproveTx: writeAllowanceMock,
 }));
 
 const wallet: WalletState = {
@@ -126,7 +126,7 @@ describe('useRouteFiSubmitTracking', () => {
     expect(triggerPostTxRefresh).toHaveBeenCalledWith(wallet, hash);
     expect(refreshAllowanceMock).toHaveBeenCalledWith({
       chainId: 56,
-      owner: wallet.account,
+      account: wallet.account,
       token: '0x2222222222222222222222222222222222222222',
       spender: '0x3333333333333333333333333333333333333333',
     });

@@ -10,8 +10,11 @@ import type { FourMemeRawQuote } from './fourmeme-quote-source';
 import type { FlapRawQuote } from './flap-quote-source';
 import type { OpenFourRawQuote } from './openfour-quote-source';
 import type { QuoteResult } from '../quote-source';
-import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
-import { ensureAllowanceReady } from '../../wallet/allowance-readiness';
+import {
+  ensureSwapAllowanceSnapshot,
+  refreshSwapAllowanceSnapshot,
+} from '../../wallet/swap-allowance-snapshot';
+import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../wallet/swap-approval-mode';
 
 type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote;
 
@@ -20,6 +23,8 @@ interface BuildInternalFinalQuoteOptions {
   quote: QuoteResult;
   inputToken: Token;
   account: `0x${string}`;
+  approvalMode?: SwapApprovalMode;
+  allowanceMode?: 'refresh-if-needed' | 'force';
 }
 
 const erc20AllowanceApproveAbi = [
@@ -58,14 +63,20 @@ async function readAllowance(
   token: Token,
   owner: `0x${string}`,
   spender: `0x${string}`,
-): Promise<bigint> {
-  if (isNativeToken(token)) return 0n;
-  return ensureAllowanceReady({
+  mode: 'refresh-if-needed' | 'force' = 'refresh-if-needed',
+): Promise<{ allowance: bigint; revision: number }> {
+  if (isNativeToken(token)) return { allowance: 0n, revision: 0 };
+  const read = mode === 'force'
+    ? refreshSwapAllowanceSnapshot
+    : ensureSwapAllowanceSnapshot;
+  const snapshot = await read({
     chainId,
     token: token.address,
-    owner,
+    account: owner,
     spender,
   });
+  if (snapshot.status !== 'ready') throw new Error('SWAP_ALLOWANCE_NOT_READY');
+  return snapshot;
 }
 
 function buildApproveTx(token: Token, spender: `0x${string}`, amount: bigint): TxPayload {
@@ -190,15 +201,37 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
 
   const spender = raw.contracts.contract;
   const inputAmount = raw.inputAmount;
-  const allowance = await readAllowance(options.chainId, options.inputToken, options.account, spender);
-  const needApprove = !isNativeToken(options.inputToken) && allowance < inputAmount;
-  // 授权触发仍按本次输入金额判断；真正 approve 使用无限额度，减少后续重复授权。
-  const approveTx = needApprove ? buildApproveTx(options.inputToken, spender, MAX_UINT256_APPROVAL) : undefined;
+  const allowanceSnapshot = await readAllowance(
+    options.chainId,
+    options.inputToken,
+    options.account,
+    spender,
+    options.allowanceMode,
+  );
+  const approvalPlan = resolveSwapApprovalPlan({
+    chainId: options.chainId,
+    token: options.inputToken.address,
+    currentAllowance: allowanceSnapshot.allowance,
+    requiredAmount: inputAmount,
+    mode: options.approvalMode ?? 'exact',
+  });
+  const approveTxs = approvalPlan.approvalAmounts.map((amount) => (
+    buildApproveTx(options.inputToken, spender, amount)
+  ));
+  const needApprove = approveTxs.length > 0;
 
   return {
     finalQuoteId: `internal-${raw.kind}-${options.quote.requestKey}`,
     needApprove,
-    approveTx,
+    approval: isNativeToken(options.inputToken) ? undefined : {
+      token: options.inputToken.address,
+      spender,
+      requiredAmount: inputAmount,
+      mode: options.approvalMode ?? 'exact',
+      snapshotRevision: allowanceSnapshot.revision,
+    },
+    approveTxs: needApprove ? approveTxs : undefined,
+    approveTx: approveTxs[0],
     swapTx: buildSwapTx(raw, options.inputToken),
   };
 }

@@ -1,6 +1,7 @@
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { FinalQuote, Token } from '../../../domains/routefi/types';
 import type { AllowanceReadClient } from '../../../domains/wallet/allowance';
+import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
 
 export interface BuildFinalQuoteForSourceInput {
   chainId: number;
@@ -11,7 +12,8 @@ export interface BuildFinalQuoteForSourceInput {
   recipient?: `0x${string}`;
   baseSlippageBps?: number;
   routeFiPublicClient?: AllowanceReadClient;
-  routeFiAllowanceMode?: 'refresh-if-needed' | 'cache-only';
+  allowanceMode?: 'refresh-if-needed' | 'cache-only' | 'force';
+  approvalMode: SwapApprovalMode;
 }
 
 export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceInput): Promise<FinalQuote> {
@@ -35,7 +37,8 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
       recipient: input.recipient,
       baseSlippageBps: input.baseSlippageBps,
       publicClient: input.routeFiPublicClient,
-      allowanceMode: input.routeFiAllowanceMode,
+      allowanceMode: input.allowanceMode,
+      approvalMode: input.approvalMode,
     });
   }
 
@@ -45,5 +48,7 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
     quote: input.quote,
     inputToken: input.inputToken,
     account: input.account,
+    approvalMode: input.approvalMode,
+    allowanceMode: input.allowanceMode === 'force' ? 'force' : 'refresh-if-needed',
   });
 }

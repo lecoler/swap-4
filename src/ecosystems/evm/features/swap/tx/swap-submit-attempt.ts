@@ -50,6 +50,7 @@ export function buildSubmitIntentKey(input: {
   payAmount: string;
   receiveAmount: string;
   recipient?: string;
+  approvalMode?: 'exact' | 'unlimited';
 }): string {
   const activeAmount = input.editedSide === 'pay' ? input.payAmount : input.receiveAmount;
   const keyParts = [
@@ -59,6 +60,7 @@ export function buildSubmitIntentKey(input: {
     input.tokenOut?.toLowerCase() ?? '',
     input.editedSide,
     activeAmount.trim(),
+    input.approvalMode ?? 'exact',
   ];
   if (input.recipient) keyParts.push(input.recipient.toLowerCase());
   return keyParts.join(':');

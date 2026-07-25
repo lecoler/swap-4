@@ -1,5 +1,5 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
-import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance-readiness';
+import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { getFlapContracts } from '../../../../domains/quotes/internal/flap-contracts';
 import { flapInitAbi } from '../../../../domains/quotes/internal/flap-init-abi';
@@ -60,7 +60,6 @@ export function buildFlapInitPlan(input: FlapModeInput): AggregateReadPlan {
   const contracts = requireContracts(input.chainId);
   const items: AggregateReadItem<unknown>[] = [buildFlapTokenInfoItem(input)];
   const allowance = buildAllowanceReadItem({
-    chainId: input.chainId,
     token: input.inputTokenAddress,
     owner: input.owner,
     spender: contracts.contract,

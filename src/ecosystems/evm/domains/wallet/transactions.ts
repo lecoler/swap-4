@@ -1,4 +1,5 @@
-import type { FinalQuote, TxPayload } from '../routefi/types';
+import { encodeFunctionData, erc20Abi } from 'viem';
+import type { Address, FinalQuote, TxPayload } from '../routefi/types';
 import { createSelectedWalletClient } from './wallet-client';
 import type { WalletState } from './wallet-types';
 import { submitAtomicBatchIfAvailable } from './tx-batch';
@@ -62,6 +63,23 @@ export async function submitApproveTx(
   // 授权必须确认后才能展示“确认交易”，否则 swap 可能因为 allowance 尚未生效而失败。
   await waitForReceipt(approveHash);
   return approveHash;
+}
+
+export async function submitErc20ApprovalAmount(input: {
+  wallet: WalletState;
+  token: Address;
+  spender: Address;
+  amount: bigint;
+  gasOverrides?: GasSpeedOverrides;
+}): Promise<`0x${string}`> {
+  return sendTxPayload(input.wallet, {
+    to: input.token,
+    data: encodeFunctionData({
+      abi: erc20Abi,
+      functionName: 'approve',
+      args: [input.spender, input.amount],
+    }),
+  }, { gasOverrides: input.gasOverrides });
 }
 
 export async function submitSwapTx(

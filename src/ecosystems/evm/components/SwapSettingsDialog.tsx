@@ -2,6 +2,8 @@ import { t } from '../../../shared/i18n';
 import '../../../styles/dialog-extras.css';
 import type { ThemeMode } from '../../../shared/theme/theme';
 import { SwapSettingsDialogView } from '../../../shared/components/swap';
+import { HelpCircleIcon } from '../../../shared/components/HelpCircleIcon';
+import { Tooltip } from '../../../shared/components/Tooltip';
 import { formatGasSpeedOptionLabel, type GasSpeedKey, type GasSpeedOption } from '../domains/wallet/gas-speed';
 
 interface SwapSettingsDialogProps {
@@ -18,6 +20,9 @@ interface SwapSettingsDialogProps {
   autoSlippageActive?: boolean;
   expertModeEnabled?: boolean;
   expertModeDisabled?: boolean;
+  preciseApprovalEnabled?: boolean;
+  preciseApprovalDisabled?: boolean;
+  approvalManagementDisabled?: boolean;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
@@ -25,9 +30,12 @@ interface SwapSettingsDialogProps {
   onGasSavingChange?: (enabled: boolean) => void;
   onAutoSlippageChange?: (enabled: boolean) => void;
   onExpertModeChange?: (enabled: boolean) => void;
+  onPreciseApprovalChange?: (enabled: boolean) => void;
+  onOpenApprovalManagement?: () => void;
 }
 
 export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
+  const preciseApprovalChecked = props.preciseApprovalEnabled !== false;
   return (
     <SwapSettingsDialogView
       open={props.open}
@@ -70,6 +78,54 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
         disabled: props.expertModeDisabled,
         onChange: props.onExpertModeChange,
       } : undefined}
+      footer={(
+        <>
+          {props.onPreciseApprovalChange ? (
+            <div class={`gas-saving-setting${props.preciseApprovalDisabled ? ' disabled' : ''}`}>
+              <div class="setting-copy">
+                <h3 class="gas-saving-title">
+                  <span>{t('Precise approval')}</span>
+                  <Tooltip
+                    className="gas-saving-help"
+                    label={t('Precise approval info')}
+                    content={preciseApprovalChecked
+                      ? t('The approval can be at most 10% above the amount required for this swap. Excess allowance will be replaced.')
+                      : t('When allowance is insufficient, the maximum amount is approved to reduce repeated approvals. This increases spender risk.')}
+                  >
+                    <HelpCircleIcon />
+                  </Tooltip>
+                </h3>
+              </div>
+              <button
+                class={`setting-switch${preciseApprovalChecked ? ' active' : ''}`}
+                type="button"
+                role="switch"
+                disabled={props.preciseApprovalDisabled}
+                aria-checked={preciseApprovalChecked}
+                aria-label={t('Precise approval')}
+                onClick={() => {
+                  if (props.preciseApprovalDisabled) return;
+                  props.onPreciseApprovalChange?.(!preciseApprovalChecked);
+                }}
+              >
+                <span class="setting-switch-thumb" aria-hidden="true" />
+              </button>
+            </div>
+          ) : null}
+          {props.onOpenApprovalManagement ? (
+            <button
+              class="approval-management-entry"
+              type="button"
+              disabled={props.approvalManagementDisabled}
+              onClick={props.onOpenApprovalManagement}
+            >
+              {props.approvalManagementDisabled
+                ? t('Connect wallet to view approvals')
+                : t('Approval management')}
+            </button>
+          ) : null}
+        </>
+      )}
       onClose={props.onClose}
       onThemeChange={props.onThemeChange}
       onSlippage={props.onSlippage}

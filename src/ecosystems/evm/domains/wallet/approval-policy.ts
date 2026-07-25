@@ -25,8 +25,9 @@ export function resolveErc20ApprovalAmounts(input: {
   currentAllowance: bigint;
   requiredAmount: bigint;
   targetAmount: bigint;
+  force?: boolean;
 }): bigint[] {
-  if (input.requiredAmount <= 0n || input.currentAllowance >= input.requiredAmount) return [];
+  if (input.requiredAmount <= 0n || (!input.force && input.currentAllowance >= input.requiredAmount)) return [];
   if (
     input.currentAllowance > 0n
     && getErc20ApprovalStrategy(input.chainId, input.token) === 'reset-to-zero'

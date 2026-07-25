@@ -14,8 +14,10 @@ import type {
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
-import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
-import { clearAllowanceReadinessCache, setCachedAllowance } from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
+import {
+  clearSwapAllowanceSnapshots,
+  writeSwapAllowanceSnapshot,
+} from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const recipient = '0x4444444444444444444444444444444444444444' as const;
@@ -27,7 +29,7 @@ const routeHash = `0x${'a'.repeat(64)}` as const;
 const emptyBytes32 = `0x${'0'.repeat(64)}` as const;
 const nowMs = 1_700_000_000_000;
 
-beforeEach(() => clearAllowanceReadinessCache());
+beforeEach(() => clearSwapAllowanceSnapshots());
 
 const bnb: Token = {
   chainId: 56,
@@ -177,10 +179,10 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       params: { tokenIn: usdt.address, tokenOut: ZERO_ADDRESS, amountIn: 100n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT },
     });
     const client = publicClient(0n);
-    setCachedAllowance({
+    writeSwapAllowanceSnapshot({
       chainId: 56,
       token: usdt.address,
-      owner: account,
+      account,
       spender: raw.config.contracts.swapExecutor,
       allowance: 100n,
     });
@@ -282,7 +284,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(finalQuote.needApprove).toBe(true);
     expect(finalQuote.approveTx?.to).toBe(baseUsdc.address);
     expect(approve.functionName).toBe('approve');
-    expect(approve.args).toEqual([config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
+    expect(approve.args).toEqual([config.contracts.swapExecutor, 1_000_000n]);
     expect(finalQuote.swapTx.to).toBe(config.contracts.swapExecutor);
   });
 
@@ -349,7 +351,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       expect.objectContaining({
         address: usdt.address,
         functionName: 'allowance',
-        args: [account, raw.config.contracts.swapExecutor],
+        args: [account, raw.config.contracts.swapExecutor.toLowerCase()],
       }),
     );
     expect(finalQuote.needApprove).toBe(false);
@@ -375,7 +377,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(finalQuote.approveTx?.to).toBe(usdt.address);
     const decoded = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
     expect(decoded.functionName).toBe('approve');
-    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
+    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, 100n]);
   });
 
   it('builds reset and max approval calls for a nonzero insufficient Ethereum USDT allowance', async () => {
@@ -421,7 +423,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       expect(decoded.args[0]).toBe(raw.config.contracts.swapExecutor);
       return decoded.args[1];
     });
-    expect(approvalAmounts).toEqual([0n, MAX_UINT256_APPROVAL]);
+    expect(approvalAmounts).toEqual([0n, 100n]);
     expect(finalQuote.approveTx).toEqual(finalQuote.approveTxs?.[0]);
   });
 
@@ -465,7 +467,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(finalQuote.needApprove).toBe(true);
     const decoded = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
     expect(decoded.functionName).toBe('approve');
-    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
+    expect(decoded.args).toEqual([raw.config.contracts.swapExecutor, 120n]);
     expect(finalQuote.swapTx.value).toBeUndefined();
   });
 

@@ -5,10 +5,13 @@ import type { QuoteResult } from '../../quotes/quote-source';
 import type { FinalQuote, Token, TxPayload } from '../types';
 import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
-import { MAX_UINT256_APPROVAL } from '../../wallet/approval';
-import { resolveErc20ApprovalAmounts } from '../../wallet/approval-policy';
-import { readErc20Allowance, type AllowanceReadClient } from '../../wallet/allowance';
-import { ensureAllowanceReady, getAllowanceReadinessSnapshot } from '../../wallet/allowance-readiness';
+import type { AllowanceReadClient } from '../../wallet/allowance';
+import {
+  ensureSwapAllowanceSnapshot,
+  getSwapAllowanceSnapshot,
+  refreshSwapAllowanceSnapshot,
+} from '../../wallet/swap-allowance-snapshot';
+import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../wallet/swap-approval-mode';
 import { resolveRouteFiSubmissionBounds } from './submit-policy';
 
 interface BuildRouteFiOnchainFinalQuoteOptions {
@@ -18,7 +21,8 @@ interface BuildRouteFiOnchainFinalQuoteOptions {
   account: `0x${string}`;
   recipient?: `0x${string}`;
   publicClient?: AllowanceReadClient;
-  allowanceMode?: 'refresh-if-needed' | 'cache-only';
+  allowanceMode?: 'refresh-if-needed' | 'cache-only' | 'force';
+  approvalMode?: SwapApprovalMode;
   now?: () => number;
   baseSlippageBps?: number;
 }
@@ -89,35 +93,25 @@ async function readAllowance(
   owner: `0x${string}`,
   spender: `0x${string}`,
   publicClient?: AllowanceReadClient,
-  mode: 'refresh-if-needed' | 'cache-only' = 'refresh-if-needed',
-): Promise<bigint> {
-  if (isNativeToken(token)) return 0n;
+  mode: 'refresh-if-needed' | 'cache-only' | 'force' = 'refresh-if-needed',
+): Promise<ReturnType<typeof getSwapAllowanceSnapshot>> {
+  const context = { chainId, token: token.address, account: owner, spender };
+  if (isNativeToken(token)) {
+    return {
+      ...context,
+      status: 'ready',
+      allowance: 0n,
+      revision: 0,
+      observedAt: Date.now(),
+    };
+  }
   if (mode === 'cache-only') {
-    const snapshot = getAllowanceReadinessSnapshot({ chainId, token: token.address, owner, spender });
+    const snapshot = getSwapAllowanceSnapshot(context);
     if (snapshot.status !== 'ready') throw new Error('ROUTEFI_ALLOWANCE_NOT_READY');
-    return snapshot.allowance;
+    return snapshot;
   }
-  if (!publicClient) {
-    return ensureAllowanceReady({
-      chainId,
-      token: token.address,
-      owner,
-      spender,
-    });
-  }
-  return ensureAllowanceReady({
-    chainId,
-    token: token.address,
-    owner,
-    spender,
-    read: () => readErc20Allowance({
-      chainId,
-      token: token.address,
-      owner,
-      spender,
-      client: publicClient,
-    }),
-  });
+  const read = mode === 'force' ? refreshSwapAllowanceSnapshot : ensureSwapAllowanceSnapshot;
+  return read({ ...context, client: publicClient });
 }
 
 function assertHasRoute(route: RouteFiOnchainRoute): void {
@@ -136,7 +130,7 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     quote: raw.quote,
     baseSlippageBps: options.baseSlippageBps,
   });
-  const allowance = await readAllowance(
+  const allowanceSnapshot = await readAllowance(
     options.chainId,
     options.inputToken,
     options.account,
@@ -144,16 +138,15 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     options.publicClient,
     options.allowanceMode,
   );
-  // Native token 不走 ERC20 allowance。Ethereum USDT 在非零旧额度不足时先清零，再授权目标额度。
-  const approvalAmounts = isNativeToken(options.inputToken)
-    ? []
-    : resolveErc20ApprovalAmounts({
-        chainId: options.chainId,
-        token: options.inputToken.address,
-        currentAllowance: allowance,
-        requiredAmount: bounds.requiredInput,
-        targetAmount: MAX_UINT256_APPROVAL,
-      });
+  if (allowanceSnapshot.status !== 'ready') throw new Error('ROUTEFI_ALLOWANCE_NOT_READY');
+  const approvalPlan = resolveSwapApprovalPlan({
+    chainId: options.chainId,
+    token: options.inputToken.address,
+    currentAllowance: allowanceSnapshot.allowance,
+    requiredAmount: bounds.requiredInput,
+    mode: options.approvalMode ?? 'exact',
+  });
+  const approvalAmounts = approvalPlan.approvalAmounts;
   const approveTxs = approvalAmounts.map((amount) => (
     buildApproveTx(options.inputToken, spender, amount)
   ));
@@ -163,6 +156,13 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
   return {
     finalQuoteId: `onchain-fixed-route-${options.quote.requestKey}`,
     needApprove,
+    approval: isNativeToken(options.inputToken) ? undefined : {
+      token: options.inputToken.address,
+      spender,
+      requiredAmount: bounds.requiredInput,
+      mode: options.approvalMode ?? 'exact',
+      snapshotRevision: allowanceSnapshot.revision,
+    },
     approveTxs: needApprove ? approveTxs : undefined,
     approveTx: approveTxs[0],
     swapTx: buildSwapTx(raw, options.inputToken, recipient, deadline, bounds),

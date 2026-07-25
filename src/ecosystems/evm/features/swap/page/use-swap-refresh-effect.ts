@@ -80,6 +80,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     };
   }, [
     input.activeSwapMode,
+    input.approvalMode,
     input.allowanceReadinessKey,
     input.baseSlippageBps,
     input.balanceDirtyKey,

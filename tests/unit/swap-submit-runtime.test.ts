@@ -13,8 +13,8 @@ const waitForSubmittedTxReceiptMock = vi.hoisted(() => vi.fn());
 const prepareRouteFiTransactionMock = vi.hoisted(() => vi.fn());
 const submitRouteFiAtomicBatchMock = vi.hoisted(() => vi.fn());
 const waitForRouteFiAtomicBatchStatusMock = vi.hoisted(() => vi.fn());
-const refreshAllowanceReadyMock = vi.hoisted(() => vi.fn(async () => 0n));
-const refreshApprovedAllowanceFromTxMock = vi.hoisted(() => vi.fn(async () => true));
+const refreshAllowanceReadyMock = vi.hoisted(() => vi.fn(async () => ({ status: 'ready' })));
+const refreshApprovedAllowanceFromTxMock = vi.hoisted(() => vi.fn(async () => ({ status: 'ready' })));
 
 vi.mock('../../src/ecosystems/evm/domains/quotes/quote-polling', () => ({
   requestQuoteFromRegistry: requestQuoteFromRegistryMock,
@@ -41,12 +41,12 @@ vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/batch-submit', () => (
   submitRouteFiAtomicBatch: submitRouteFiAtomicBatchMock,
   waitForRouteFiAtomicBatchStatus: waitForRouteFiAtomicBatchStatusMock,
 }));
-vi.mock('../../src/ecosystems/evm/domains/wallet/allowance-readiness', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/wallet/allowance-readiness')>();
+vi.mock('../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot')>();
   return {
     ...actual,
-    refreshAllowanceReady: refreshAllowanceReadyMock,
-    refreshApprovedAllowanceFromTx: refreshApprovedAllowanceFromTxMock,
+    refreshSwapAllowanceSnapshot: refreshAllowanceReadyMock,
+    refreshSwapAllowanceFromApproveTx: refreshApprovedAllowanceFromTxMock,
   };
 });
 
@@ -108,6 +108,7 @@ function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
 function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitInput {
   const input: UseSwapSubmitInput = {
     activeSwapMode: 'routefi',
+    approvalMode: 'exact',
     batchGasSavingEnabled: false,
     atomicBatchSupported: false,
     chainId: 56,
@@ -219,7 +220,8 @@ describe('swap submit runtime RouteFi fast path', () => {
 
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({
-      routeFiAllowanceMode: 'cache-only',
+      allowanceMode: 'force',
+      approvalMode: 'exact',
     }));
     expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
       fallbackEstimateGas: expect.any(Function),
@@ -283,7 +285,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
     expect(refreshAllowanceReadyMock).toHaveBeenCalledWith({
       chainId: 56,
-      owner: wallet.account,
+      account: wallet.account,
       token: usdt.address,
       spender: swapTx.to,
     });
@@ -447,7 +449,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
   });
 
-  it('submits an ordered reset-to-zero approval plan before refreshing the quote', async () => {
+  it('submits at most one ordinary approval per attempt before refreshing the quote', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
     const quote = routeFiQuote(executableQuoteKey, preview);
     const resetTx = { to: usdt.address, data: '0x0000' as const };
@@ -481,16 +483,13 @@ describe('swap submit runtime RouteFi fast path', () => {
       },
     }));
 
-    expect(prepareRouteFiTransactionMock.mock.calls.map(([input]) => input.tx)).toEqual([
-      resetTx,
-      targetTx,
-    ]);
-    expect(submitApproveTxMock).toHaveBeenCalledTimes(2);
-    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledTimes(2);
+    expect(prepareRouteFiTransactionMock.mock.calls.map(([input]) => input.tx)).toEqual([resetTx]);
+    expect(submitApproveTxMock).toHaveBeenCalledTimes(1);
+    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledTimes(1);
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
-  it('keeps the reset receipt and returns to preview when the user rejects the target approval', async () => {
+  it('keeps the reset receipt and refreshes the quote before a second approval attempt', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
     const quote = routeFiQuote(executableQuoteKey, preview);
     const resetTx = { to: usdt.address, data: '0x0000' as const };
@@ -531,8 +530,8 @@ describe('swap submit runtime RouteFi fast path', () => {
     }));
 
     expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
-    expect(setStatus).toHaveBeenLastCalledWith('previewReady');
-    expect(setError).toHaveBeenLastCalledWith('用户已取消');
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(setError).not.toHaveBeenCalledWith('用户已取消');
   });
 
   it('submits a supported atomic batch without estimating gas or refreshing capabilities', async () => {

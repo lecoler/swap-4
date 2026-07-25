@@ -1,5 +1,8 @@
 import { decodeFunctionResult, encodeFunctionData, erc20Abi, type Hex } from 'viem';
 import { queueReadMulticall } from '../rpc/read-multicall';
+import { ZERO_ADDRESS } from '../../config/chains';
+import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
+import type { Address } from '../routefi/types';
 
 export interface AllowanceReadClient {
   readContract(input: {
@@ -52,4 +55,25 @@ export async function readErc20Allowance(input: {
   });
   if (!result.success) throw new Error('ALLOWANCE_READ_FAILED');
   return decodeErc20AllowanceResult(result.returnData as Hex);
+}
+
+export function buildAllowanceReadItem(input: {
+  token?: Address;
+  owner?: Address;
+  spender?: Address;
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<bigint> | undefined {
+  if (!input.token || !input.owner || !input.spender) return undefined;
+  const token = input.token.toLowerCase() as Address;
+  if (token === ZERO_ADDRESS) return undefined;
+  const owner = input.owner.toLowerCase() as Address;
+  const spender = input.spender.toLowerCase() as Address;
+  return {
+    id: input.id ?? `allowance.${token}.${spender}`,
+    target: token,
+    allowFailure: input.allowFailure ?? true,
+    callData: encodeErc20AllowanceCall(owner, spender),
+    decode: decodeErc20AllowanceResult,
+  };
 }

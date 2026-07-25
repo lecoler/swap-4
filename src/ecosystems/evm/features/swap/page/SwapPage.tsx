@@ -45,6 +45,11 @@ import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
+import {
+  readSwapApprovalMode,
+  writeSwapApprovalMode,
+  type SwapApprovalMode,
+} from '../../../domains/wallet/swap-approval-mode';
 import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
@@ -141,6 +146,8 @@ const loadTokenSelector = () => {
 };
 const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
 const loadSwapSettingsDialog = () => import('../../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
+const loadApprovalManagementDialog = () => import('../approval-management/ApprovalManagementDialog')
+  .then((module) => module.ApprovalManagementDialog);
 const loadSwapChartDialog = () => import('../../../components/SwapChartDialog').then((module) => module.SwapChartDialog);
 const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').then((module) => module.TokenRiskDialog);
 const loadRouteFiAdvancedRouteDialog = () =>
@@ -243,6 +250,7 @@ export function SwapPage(props: SwapPageProps) {
   const [selectionTaxRoutesReadyKey, setSelectionTaxRoutesReadyKey] = useState('');
   const selectionTaxReverseRouteCacheRef = useRef<HandlerTaxReverseRouteCache>(new Map());
   const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>('routefi');
+  const [approvalMode, setApprovalMode] = useState<SwapApprovalMode>(() => readSwapApprovalMode());
   const [expertModeEnabled, setExpertModeEnabled] = useState(false);
   const [recipientAddress, setRecipientAddress] = useState<Address>();
   const recipientRequestIdRef = useRef(0);
@@ -260,6 +268,7 @@ export function SwapPage(props: SwapPageProps) {
     payAmount,
     receiveAmount,
     recipient: effectiveRecipient,
+    approvalMode,
   });
   useEffect(() => {
     void import('./expert-mode').then(({ getStoredExpertModeEnabled }) => {
@@ -362,6 +371,7 @@ export function SwapPage(props: SwapPageProps) {
   const [manageReturnSide, setManageReturnSide] = useState<EditedSide | null>(null);
   const [tokenSelectionReady, setTokenSelectionReady] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
+  const [approvalManagementOpen, setApprovalManagementOpen] = useState(false);
   const [chartOpen, setChartOpen] = useState(false);
   const [riskDialogSide, setRiskDialogSide] = useState<'in' | 'out'>();
   const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
@@ -374,6 +384,7 @@ export function SwapPage(props: SwapPageProps) {
   const blockingModalOpen = selectorSide !== null
     || manageOpen
     || settingsOpen
+    || approvalManagementOpen
     || (klineEnabled && chartOpen)
     || (riskDetectionEnabled && Boolean(riskDialogSide))
     || routeDetailsOpen;
@@ -391,6 +402,7 @@ export function SwapPage(props: SwapPageProps) {
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const ManageTokensDialog = useLazyComponent(manageOpen, loadManageTokensDialog);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
+  const ApprovalManagementDialog = useLazyComponent(approvalManagementOpen, loadApprovalManagementDialog);
   const SwapChartDialog = useLazyComponent(klineEnabled && chartOpen, loadSwapChartDialog);
   const TokenRiskDialog = useLazyComponent(
     riskDetectionEnabled && Boolean(riskDialogSide),
@@ -636,11 +648,13 @@ export function SwapPage(props: SwapPageProps) {
       quoteResult.sourceId,
       wallet.account.toLowerCase(),
       approvalAmount,
+      approvalMode,
     ];
     if (effectiveRecipient) keyParts.push(effectiveRecipient.toLowerCase(), recipientRequestIdRef.current);
     return keyParts.join(':');
   }, [
     chainId,
+    approvalMode,
     currentQuoteKey,
     executablePreviewKey,
     expertRecipientActive,
@@ -781,6 +795,7 @@ export function SwapPage(props: SwapPageProps) {
   useSwapRefreshEffect({
     activePriceTokens,
     activeSwapMode,
+    approvalMode,
     allowanceReadinessKey,
     balanceDirtyKey,
     baseSlippageBps: effectiveSlippageBps,
@@ -1220,9 +1235,11 @@ export function SwapPage(props: SwapPageProps) {
     setFinalQuote(undefined);
   };
   const recipientControlsDisabled = isSubmitAttemptLoading(submitAttempt.state.phase);
+  const approvalModeControlsDisabled = isSubmitAttemptLoading(submitAttempt.state.phase);
 
   const { submit, preload: preloadSubmit } = useSwapSubmit({
     activeSwapMode,
+    approvalMode,
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,
     atomicBatchSupported: batchSettings.gasSavingSupported,
     routeFiRecipient: effectiveRecipient,
@@ -1809,6 +1826,9 @@ export function SwapPage(props: SwapPageProps) {
           gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
           expertModeEnabled={expertModeEnabled}
           expertModeDisabled={recipientControlsDisabled}
+          preciseApprovalEnabled={approvalMode === 'exact'}
+          preciseApprovalDisabled={approvalModeControlsDisabled}
+          approvalManagementDisabled={!wallet}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateManualSlippageBps}
@@ -1828,6 +1848,34 @@ export function SwapPage(props: SwapPageProps) {
             void import('./expert-mode').then(({ storeExpertModeEnabled }) => storeExpertModeEnabled(enabled));
             invalidateRecipientCalldata();
           }}
+          onPreciseApprovalChange={(enabled) => {
+            const nextMode: SwapApprovalMode = enabled ? 'exact' : 'unlimited';
+            if (nextMode === approvalMode) return;
+            setApprovalMode(nextMode);
+            writeSwapApprovalMode(nextMode);
+            readinessPrecheckKeyRef.current = '';
+            setReadinessPrecheckReadyKey('');
+            setFinalQuote(undefined);
+            if (['approveReady', 'readyToSwap'].includes(status)) setStatus('previewReady');
+          }}
+          onOpenApprovalManagement={() => {
+            if (!wallet) return;
+            setSettingsOpen(false);
+            setApprovalManagementOpen(true);
+          }}
+        />
+      ) : null}
+      {ApprovalManagementDialog && wallet ? (
+        <ApprovalManagementDialog
+          open={approvalManagementOpen}
+          chainId={chainId}
+          wallet={wallet}
+          gasOverrides={gasSettings.gasPriceWei ? { gasPrice: gasSettings.gasPriceWei } : undefined}
+          onClose={() => {
+            setApprovalManagementOpen(false);
+            setSettingsOpen(true);
+          }}
+          onTradeRecorded={props.onTradeRecorded}
         />
       ) : null}
       {SwapChartDialog ? (

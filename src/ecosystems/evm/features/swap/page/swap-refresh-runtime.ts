@@ -16,6 +16,7 @@ import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
@@ -101,6 +102,7 @@ async function readSwapPairBalances(input: {
 export interface SwapRefreshEffectInput {
   activePriceTokens: Token[];
   activeSwapMode: SwapMode;
+  approvalMode: SwapApprovalMode;
   balanceDirtyKey: string;
   chainId: number;
   currentQuoteKey: string;
@@ -514,7 +516,8 @@ export async function runSwapRefreshRuntime(
             ? createSelectedWalletPublicClient(input.wallet)
             : undefined,
           // RouteFi allowance 已在选币阶段按 owner/token/spender 预载；金额变化只比较缓存值。
-          routeFiAllowanceMode: 'cache-only',
+          allowanceMode: 'cache-only',
+          approvalMode: input.approvalMode,
         });
         if (control.isStopped() || input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey) return;
         if (!sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current)) {

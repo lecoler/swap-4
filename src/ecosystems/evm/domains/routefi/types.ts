@@ -86,6 +86,13 @@ export interface TxPayload {
 export interface FinalQuote {
   finalQuoteId: string;
   needApprove: boolean;
+  approval?: {
+    token: Address;
+    spender: Address;
+    requiredAmount: bigint;
+    mode: import('../wallet/swap-approval-mode').SwapApprovalMode;
+    snapshotRevision: number;
+  };
   approveTxs?: TxPayload[];
   approveTx?: TxPayload;
   swapTx: TxPayload;

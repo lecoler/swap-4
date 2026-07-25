@@ -41,6 +41,7 @@ interface SwapSettingsDialogViewProps {
   speedSetting?: SwapSettingsSpeedView;
   gasSavingSetting?: SwapSettingsToggleView;
   expertModeSetting?: SwapSettingsToggleView;
+  footer?: ComponentChildren;
   onClose: () => void;
   onThemeChange: (mode: ThemeMode) => void;
   onSlippage: (bps: number) => void;
@@ -142,7 +143,6 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
                 key={option.key}
                 type="button"
                 disabled={option.disabled}
-                aria-disabled={option.disabled ? 'true' : undefined}
                 aria-pressed={props.speedSetting?.selectedKey === option.key}
                 title={option.title}
                 onClick={() => {
@@ -246,7 +246,6 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
       {props.gasSavingSetting ? (
         <div
           class={`gas-saving-setting${props.gasSavingSetting.disabled ? ' disabled' : ''}`}
-          aria-disabled={props.gasSavingSetting.disabled ? 'true' : undefined}
         >
           <div class="setting-copy">
             <h3 class="gas-saving-title">
@@ -297,6 +296,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
           </button>
         </div>
       ) : null}
+      {props.footer}
     </BaseDialog>
   );
 }

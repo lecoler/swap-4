@@ -8,8 +8,7 @@ import { openFourTradeAbi } from '../../src/ecosystems/evm/domains/quotes/intern
 import { ERC20_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
-import { clearAllowanceReadinessCache } from '../../src/ecosystems/evm/domains/wallet/allowance-readiness';
+import { clearSwapAllowanceSnapshots } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
 
 const readAllowanceMock = vi.hoisted(() => vi.fn());
 
@@ -52,7 +51,7 @@ const openToken: Token = {
 
 describe('buildInternalFinalQuote', () => {
   beforeEach(() => {
-    clearAllowanceReadinessCache();
+    clearSwapAllowanceSnapshots();
     readAllowanceMock.mockReset();
   });
 
@@ -169,7 +168,7 @@ describe('buildInternalFinalQuote', () => {
     const approval = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
     expect(approval.functionName).toBe('approve');
     expect((approval.args?.[0] as string).toLowerCase()).toBe('0x5c952063c7fc8610ffdb798152d69f0b9550762b');
-    expect(approval.args?.[1]).toBe(MAX_UINT256_APPROVAL);
+    expect(approval.args?.[1]).toBe(105n);
     expect(decoded.functionName).toBe('sellToken');
     expect(decoded.args?.[0]?.toLowerCase()).toBe(fourToken.address.toLowerCase());
     expect(decoded.args?.slice(1)).toEqual([105n, 300n]);
@@ -209,7 +208,7 @@ describe('buildInternalFinalQuote', () => {
     const approval = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
     expect(approval.functionName).toBe('approve');
     expect((approval.args?.[0] as string).toLowerCase()).toBe('0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0');
-    expect(approval.args?.[1]).toBe(MAX_UINT256_APPROVAL);
+    expect(approval.args?.[1]).toBe(100n);
     expect(finalQuote.swapTx.value).toBeUndefined();
     expect(decoded.functionName).toBe('swapExactInput');
     const params = decoded.args?.[0] as {
@@ -412,14 +411,14 @@ describe('buildInternalFinalQuote', () => {
     const approval = decodeFunctionData({ abi: ERC20_ABI, data: finalQuote.approveTx!.data });
     expect(approval.functionName).toBe('approve');
     expect((approval.args?.[0] as string).toLowerCase()).toBe('0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3');
-    expect(approval.args?.[1]).toBe(MAX_UINT256_APPROVAL);
+    expect(approval.args?.[1]).toBe(100n);
     expect(decoded.functionName).toBe('sell');
     expect(decoded.args?.[0]?.toLowerCase()).toBe(openToken.address.toLowerCase());
     expect(decoded.args?.slice(1)).toEqual([100n, 88n, 0n, '0x']);
   });
 
   it('builds OpenFour sell exact-output transaction using max input and requested output', async () => {
-    readAllowanceMock.mockResolvedValue(1000n);
+    readAllowanceMock.mockResolvedValue(110n);
     const quote = {
       sourceId: 'openfour',
       requestKey: 'openfour-sell-out',

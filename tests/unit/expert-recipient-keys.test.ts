@@ -12,9 +12,9 @@ const input = {
 };
 
 describe('expert recipient identity keys', () => {
-  it('keeps the legacy submit key unchanged when no recipient is supplied', () => {
+  it('includes the default approval mode when no recipient is supplied', () => {
     expect(buildSubmitIntentKey(input)).toBe(
-      '56:0x1111111111111111111111111111111111111111:0x2222222222222222222222222222222222222222:0x3333333333333333333333333333333333333333:pay:1',
+      '56:0x1111111111111111111111111111111111111111:0x2222222222222222222222222222222222222222:0x3333333333333333333333333333333333333333:pay:1:exact',
     );
   });
 
@@ -23,5 +23,11 @@ describe('expert recipient identity keys', () => {
       ...input,
       recipient: '0x4444444444444444444444444444444444444444',
     })).toBe(`${buildSubmitIntentKey(input)}:0x4444444444444444444444444444444444444444`);
+  });
+
+  it('changes the submit intent when approval mode changes', () => {
+    expect(buildSubmitIntentKey({ ...input, approvalMode: 'exact' })).not.toBe(
+      buildSubmitIntentKey({ ...input, approvalMode: 'unlimited' }),
+    );
   });
 });

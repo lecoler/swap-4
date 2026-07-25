@@ -1,5 +1,5 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
-import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance-readiness';
+import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance';
 import { t } from '../../../../../../shared/i18n';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { getFourMemeContracts } from '../../../../domains/quotes/internal/fourmeme-contracts';
@@ -62,7 +62,6 @@ export function buildFourMemeInitPlan(input: FourMemeModeInput): AggregateReadPl
   const contracts = requireContracts(input.chainId);
   const items: AggregateReadItem<unknown>[] = [buildFourMemeTokenInfoItem(input)];
   const allowance = buildAllowanceReadItem({
-    chainId: input.chainId,
     token: input.inputTokenAddress,
     owner: input.owner,
     spender: contracts.contract,

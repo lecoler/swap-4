@@ -4,7 +4,10 @@ import { getFourMemeContracts } from '../../../domains/quotes/internal/fourmeme-
 import { getOpenFourContracts } from '../../../domains/quotes/internal/openfour-contracts';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { Address, Token } from '../../../domains/routefi/types';
-import { setCachedAllowance } from '../../../domains/wallet/allowance-readiness';
+import {
+  writeSwapAllowanceSnapshot,
+  writeSwapAllowanceUnknown,
+} from '../../../domains/wallet/swap-allowance-snapshot';
 
 function sameTokenAddress(a: string | undefined, b: string | undefined): boolean {
   return Boolean(a && b && a.toLowerCase() === b.toLowerCase());
@@ -30,13 +33,20 @@ export function writeInternalInitAllowance(input: {
   const id = `allowance.${input.token.address.toLowerCase()}.${spender.toLowerCase()}`;
   const item = input.resultItems[id];
   if (!item) return;
-  const allowance = typeof input.values[id] === 'bigint' ? (input.values[id] as bigint) : 0n;
-  setCachedAllowance({
+  if (!item.success || typeof input.values[id] !== 'bigint') {
+    writeSwapAllowanceUnknown({
+      chainId: input.chainId,
+      token: input.token.address,
+      account: input.owner,
+      spender,
+    });
+    return;
+  }
+  writeSwapAllowanceSnapshot({
     chainId: input.chainId,
     token: input.token.address,
-    owner: input.owner,
+    account: input.owner,
     spender,
-    allowance,
-    status: item.success ? 'ready' : 'failed',
+    allowance: input.values[id] as bigint,
   });
 }
