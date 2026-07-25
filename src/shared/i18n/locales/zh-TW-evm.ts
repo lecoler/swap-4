@@ -50,6 +50,8 @@ export const zhTWEvm: LocaleMessages = {
   "Trade tools": "交易工具",
   "Settings": "設定",
   "Back to settings": "返回設定",
+  "Enabled: approve exactly the token amount entered for the trade; every trade requires approval;\nDisabled: when trading, approve an unlimited amount once; subsequent trades can reuse the approval without limit.": "開啟：交易輸入金額多少就授權多少代幣數量，每次交易都需要授權；\n關閉：交易時直接授權一次無限大，後續交易無限重複授權。",
+  "This opens your wallet to request approval revocation and requires network gas.": "此操作將拉起錢包發起「撤銷授權」請求，需要支付鏈上 Gas。",
   "Switch tokens": "切換代幣",
   "Preparing trade": "準備交易中",
   "Submitting batch": "批量交易中",

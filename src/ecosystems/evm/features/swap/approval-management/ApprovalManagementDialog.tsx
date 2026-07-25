@@ -248,10 +248,16 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
             <div><dt>{t('Wallet')}</dt><dd title={props.wallet.account}>{shortAddress(props.wallet.account)}</dd></div>
             <div><dt>{t('Token')}</dt><dd>{confirmRecord.token.symbol} · {shortAddress(confirmRecord.token.address)}</dd></div>
             <div><dt>{t('Spender')}</dt><dd>{confirmRecord.spender.roles.map((role) => role.label).join(', ')}</dd></div>
-            <div><dt>{t('Spender address')}</dt><dd>{confirmRecord.spender.address}</dd></div>
-            <div><dt>{t('Current allowance')}</dt><dd>{formatAllowance(confirmRecord)}</dd></div>
+            <div>
+              <dt>{t('Spender address')}</dt>
+              <dd title={confirmRecord.spender.address}>{shortAddress(confirmRecord.spender.address)}</dd>
+            </div>
+            <div>
+              <dt>{t('Current allowance')}</dt>
+              <dd>{isUnlimited(confirmRecord.allowance) ? t('Unlimited') : formatAllowance(confirmRecord)}</dd>
+            </div>
           </dl>
-          <p>{t('This sends approve(spender, 0) and requires network gas.')}</p>
+          <p>{t('This opens your wallet to request approval revocation and requires network gas.')}</p>
           {revokeMessage ? <p class="approval-management-warning" role="status">{revokeMessage}</p> : null}
           <div class="approval-management-actions">
             <Button disabled={revokeLoading} onClick={() => setConfirmRecord(undefined)}>{t('Cancel')}</Button>

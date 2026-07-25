@@ -56,8 +56,7 @@ function loadSolanaShell() {
 }
 
 function resolveMode(result: InjectedNetworkProbeResult): AppMode {
-  const hasReadableEvm = Boolean(result.evm?.chainId);
-  const hasEvm = Boolean(hasReadableEvm || result.hasStoredEvmWallet);
+  const hasEvm = Boolean(result.evm?.chainId || result.hasStoredEvmWallet);
   const hasSolana = Boolean(result.solana?.detected);
   if (hasEvm && hasSolana) {
     if (result.storedKind === 'solana') return 'solana';
@@ -127,8 +126,7 @@ export function AppShell() {
     if (hintedKind) preloadNetworkKind(hintedKind);
     void probeInjectedNetworks()
       .then((result) => {
-        if (!active) return;
-        if (manualNetworkSelectedRef.current) return;
+        if (!active || manualNetworkSelectedRef.current) return;
         const nextMode = resolveMode(result);
         if (nextMode === 'evm' && result.evm?.chainId && isSelectableEvmChainId(result.evm.chainId)) {
           setInitialEvmChainId(result.evm.chainId);

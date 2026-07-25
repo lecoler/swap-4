@@ -339,6 +339,21 @@ describe('SwapSettingsDialog', () => {
     expect(tooltip.textContent).toContain('无需支付多次gas，只需支付一次，节省gas。');
   });
 
+  it('explains that unlimited approval is requested while trading', async () => {
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        preciseApprovalEnabled
+        onPreciseApprovalChange={vi.fn()}
+      />,
+    );
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '精准授权说明' }));
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toContain('关闭：交易时直接授权一次无限大，后续交易无限重复授权。');
+  });
+
   it('ignores removed execution-mode props from legacy callers', () => {
     const removedLabel = ['极速', '模式'].join('');
     const enabledProp = ['fast', 'Swap', 'Enabled'].join('');
