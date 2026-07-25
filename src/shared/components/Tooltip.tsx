@@ -102,6 +102,14 @@ export function computeTooltipPosition(input: TooltipPositionInput): TooltipPosi
 
 function renderTooltipContent(content: ComponentChildren): ComponentChildren {
   if (typeof content !== 'string') return content;
+  const explicitLines = content.split(/\n+/).map((line) => line.trim()).filter(Boolean);
+  if (explicitLines.length > 1) {
+    return explicitLines.map((line, index) => (
+      <span class="tooltip-line" key={`${line}-${index}`}>
+        {line}
+      </span>
+    ));
+  }
   const normalized = content.replace(/\s*\n+\s*/g, '').trim();
   const sentences = normalized.match(/[^。]+。?|。/g)?.map((sentence) => sentence.trim()).filter(Boolean) ?? [];
   if (sentences.length <= 1) return normalized || content;

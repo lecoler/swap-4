@@ -17,7 +17,7 @@
 | `index-*.css` | 10,188B / 9.95KiB | 低于 11.5KiB 硬门禁；榜单和公告样式均为异步 CSS |
 | `token-ranking-feature-*.css` | 2.59KB | 包含榜单基础样式、刷新按钮与完整响应式覆盖，只在榜单 feature 加载后请求 |
 | `SiteFooter-*.js/css` | 1,359B / 1,076B | EVM 主内容 ready 后 1600ms 的 delayed idle 再加载；壳层预留 80/84px 高度，避免 Footer 到达时推动内容 |
-| `dialog-extras-*.css` | 6.34KB | 包含授权管理桌面/移动布局并保持异步加载，低于 8KB 建议值 |
+| `dialog-extras-*.css` | 6.38KB | 包含授权管理桌面/移动布局并保持异步加载，低于 8KB 建议值 |
 | `announcement-feature-*.js` | 4.22KB | 公告数据、控制器与弹层合并为一个后置请求，不进入首屏静态闭包 |
 | `announcement-feature-*.css` | 0.82KB | 时间线及移动端中央弹层样式随公告 feature 异步加载；弹层统一限制为 60vh/60dvh，正文区无水平内边距，最新节点、日期及其到第二节点的首段轨道使用主题强调色，其余轨道、节点和日期使用低对比度主题色，长内容复用共享 body 滚动 |
 | `EvmShell-*.js` | 7,659B / 7.48KiB | 进入 EVM 后立即并行预取 Swap、当前链 Feature Profile 与首张 Banner；资产清单已按链/钱包、Token、Pool 三类拆分，壳层不再携带 Token/Pool 映射 |
@@ -59,7 +59,7 @@
 | `liquidity-onchain-error-*.js` | 901B / 0.88KiB | 只在流动性写入失败时加载，不进入页面浏览与查询路径 |
 | `SwapPage-*.js` | 20,793B / 20.31KiB | 精准模式状态和授权管理入口留在页面协调层；完整授权管理、扫描与撤销实现只在用户打开弹层后加载，六条链的 Profile 均未静态进入 Swap 核心 |
 | `SwapPage` 静态闭包 | 62,833B / 61.36KiB | 22 个 chunk、其中 12 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 按 Registration 动态加载，不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化实现或其他链策略模块 |
-| `ApprovalManagementDialog-*.js` | 3.57KiB | 只在设置页点击“授权管理”后加载，低于单弹层 10KB 建议值 |
+| `ApprovalManagementDialog-*.js` | 3.69KiB | 只在设置页点击“授权管理”后加载，低于单弹层 10KB 建议值 |
 | `approval-management-runtime-*.js` | 2.14KiB | 代币增量加载、spender 校验与 allowance Multicall 扫描均留在弹层交互路径 |
 | `approval-revoke-runtime-*.js` | 1.84KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |
 | `evm-profile-xlayer-*.js` | 1,690B / 1.65KiB | X Layer Token/Gas/RouteFi/Handler/Liquidity 六类配置合并为单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |

@@ -88,9 +88,7 @@ export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
                   <Tooltip
                     className="gas-saving-help"
                     label={t('Precise approval info')}
-                    content={preciseApprovalChecked
-                      ? t('The approval can be at most 10% above the amount required for this swap. Excess allowance will be replaced.')
-                      : t('When allowance is insufficient, the maximum amount is approved to reduce repeated approvals. This increases spender risk.')}
+                    content={t('Enabled: approve exactly the token amount entered for the trade; every trade requires approval;\nDisabled: approve an unlimited amount once; subsequent trades can reuse the approval without limit.')}
                   >
                     <HelpCircleIcon />
                   </Tooltip>

@@ -48,7 +48,7 @@ export async function loadApprovalSpenderRegistry(
   addSpender(spenders, chainId, profiles.routeFi?.contracts.swapExecutor, {
     scope: 'swap',
     kind: 'routefi-swap-executor',
-    label: 'RouteFi SwapExecutor',
+    label: 'MuskSwap交易路由',
   });
 
   const internal = [

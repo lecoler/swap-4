@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-25
+更新时间：2026-07-26
 
 ## 项目定位
 
@@ -343,6 +343,7 @@
 - 生产部署基址固定为域名根路径 `/`；构建门禁会拒绝 `index.html` 中的 `./` 相对资源，确保 `/swap/`、`/liquidity/`、`/transactions/` 等尾斜杠地址仍从 `/assets/**` 加载资源；客户端会把这些地址标准化为对应路由。部署服务器仍需提供 SPA fallback。
 
 - 2026-07-25 Swap 授权模式与授权管理已完成：设置默认开启精准授权，只有 `[required, required + floor(required / 10)]` 内的 allowance 可复用，超额会精准覆盖；关闭后仅在不足时使用 `uint256.max`。旧 `allowance-readiness` 已删除且不做缓存兼容，每次提交构造前强制复查真实 allowance；普通路径每次点击最多一笔 approve，EIP-5792 直接原子提交 `reset?/approve?/swap`。授权管理按当前选币注册表和配置 spender 增量扫描，包含 common/custom/remote token，只显示非零记录，并提供逐项撤销、二次确认、额度变化重确认、receipt 后复查和 24 小时 pending 恢复。248 个单元测试文件/1635 项测试、32 项 Chromium E2E、lint、TypeScript、i18n、生产构建、Bundle 与严格首屏门禁通过；Control Chrome 只读验收确认 16 条非零授权、零额度过滤、确认信息、设置返回流程和 390×844 无横向溢出，未签名或广播交易。
+- 2026-07-26 授权 UI 已按产品文案收敛：精准授权说明固定分为开启/关闭两行；RouteFi SwapExecutor 对用户显示为“MuskSwap交易路由”；授权记录复用代币头像，币符下方展示省略合约地址，授权方地址以括号形式紧跟授权类型。390×844 实测无横向溢出。
 
 ## 当前未完成事项
 

@@ -47,6 +47,15 @@ describe('Tooltip', () => {
     expect(lines.map((line) => line.textContent)).toEqual(['第一句。', '第二句。', '第三句。']);
   });
 
+  it('preserves explicit line breaks before sentence splitting', async () => {
+    render(<Tooltip label="说明" content={'开启：第一行；\n关闭：第二行。'}>? </Tooltip>);
+
+    fireEvent.mouseEnter(screen.getByRole('button', { name: '说明' }));
+
+    const lines = Array.from((await screen.findByRole('tooltip')).querySelectorAll('.tooltip-line'));
+    expect(lines.map((line) => line.textContent)).toEqual(['开启：第一行；', '关闭：第二行。']);
+  });
+
   it('shows on focus and hides on blur for keyboard users', async () => {
     render(
       <Tooltip label="说明" content="键盘内容">

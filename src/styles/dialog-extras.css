@@ -2221,6 +2221,28 @@ html[data-theme='dark'] .explorer-link-icon {
   gap: 4px;
 }
 
+.approval-management-token {
+  align-items: center;
+  display: flex;
+  gap: 10px;
+  min-width: 0;
+}
+
+.approval-management-token-copy {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+
+.approval-management-token-copy strong,
+.approval-management-token-copy span,
+.approval-management-spender {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .approval-management-record-main span,
 .approval-management-amount > span {
   color: var(--muted);

@@ -4,6 +4,7 @@ import { t } from '../../../../../shared/i18n';
 import { BaseDialog } from '../../../../../shared/components/BaseDialog';
 import { Button } from '../../../../../shared/components/Button';
 import '../../../../../styles/dialog-extras.css';
+import { TokenAvatar } from '../../../components/TokenAvatar';
 import { getChain } from '../../../config/chains';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { Token } from '../../../domains/routefi/types';
@@ -322,10 +323,17 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
         {visible.map((record) => (
           <article class="approval-management-record" key={record.key}>
             <div class="approval-management-record-main">
-              <strong>{record.token.symbol}</strong>
-              <span title={record.token.address}>{shortAddress(record.token.address)}</span>
-              <span>{record.spender.roles.map((role) => role.label).join(', ')}</span>
-              <span title={record.spender.address}>{shortAddress(record.spender.address)}</span>
+              <div class="approval-management-token">
+                <TokenAvatar token={record.token} showChainBadge={false} />
+                <div class="approval-management-token-copy">
+                  <strong>{record.token.symbol}</strong>
+                  <span title={record.token.address}>{shortAddress(record.token.address)}</span>
+                </div>
+              </div>
+              <span class="approval-management-spender" title={record.spender.address}>
+                {record.spender.roles.map((role) => role.label).join(', ')}
+                （{shortAddress(record.spender.address)}）
+              </span>
             </div>
             <div class="approval-management-amount">
               <span class={isUnlimited(record.allowance) ? 'unlimited' : ''}>
