@@ -49,6 +49,7 @@ export const zhTWEvm: LocaleMessages = {
   "Swap tokens": "兌換",
   "Trade tools": "交易工具",
   "Settings": "設定",
+  "Back to settings": "返回設定",
   "Switch tokens": "切換代幣",
   "Preparing trade": "準備交易中",
   "Submitting batch": "批量交易中",

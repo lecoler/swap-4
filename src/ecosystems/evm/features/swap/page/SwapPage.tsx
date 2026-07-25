@@ -1871,7 +1871,8 @@ export function SwapPage(props: SwapPageProps) {
           chainId={chainId}
           wallet={wallet}
           gasOverrides={gasSettings.gasPriceWei ? { gasPrice: gasSettings.gasPriceWei } : undefined}
-          onClose={() => {
+          onClose={() => setApprovalManagementOpen(false)}
+          onBack={() => {
             setApprovalManagementOpen(false);
             setSettingsOpen(true);
           }}

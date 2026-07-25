@@ -15,6 +15,7 @@ import type {
   ApprovalAllowanceRecord,
   ApprovalScanResult,
 } from './approval-management-runtime';
+import { formatCompactDecimalAmount } from './approval-management-format';
 
 interface ApprovalManagementDialogProps {
   open: boolean;
@@ -22,6 +23,7 @@ interface ApprovalManagementDialogProps {
   wallet: WalletState;
   gasOverrides?: GasSpeedOverrides;
   onClose: () => void;
+  onBack?: () => void;
   onTradeRecorded?: (record: TradeRecord) => void;
 }
 
@@ -32,9 +34,7 @@ function shortAddress(address: string): string {
 }
 
 function formatAllowance(record: ApprovalAllowanceRecord): string {
-  const value = formatUnits(record.allowance, record.token.decimals);
-  if (value.length <= 18) return value;
-  return `${value.slice(0, 15)}…`;
+  return formatCompactDecimalAmount(formatUnits(record.allowance, record.token.decimals));
 }
 
 function isUnlimited(allowance: bigint): boolean {
@@ -269,6 +269,13 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
       open={props.open}
       title={t('Approval management')}
       panelClassName="approval-management-dialog"
+      leadingAction={props.onBack ? (
+        <button class="icon-button" type="button" aria-label={t('Back to settings')} onClick={props.onBack}>
+          <svg class="back-chevron-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+            <path d="M15 6 9 12l6 6" />
+          </svg>
+        </button>
+      ) : null}
       onClose={props.onClose}
     >
       <div class="approval-management-toolbar">
@@ -330,26 +337,28 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
                   <span title={record.token.address}>{shortAddress(record.token.address)}</span>
                 </div>
               </div>
+            </div>
+            <div class="approval-management-record-side">
               <span class="approval-management-spender" title={record.spender.address}>
                 {record.spender.roles.map((role) => role.label).join(', ')}
                 （{shortAddress(record.spender.address)}）
               </span>
-            </div>
-            <div class="approval-management-amount">
-              <span class={isUnlimited(record.allowance) ? 'unlimited' : ''}>
-                {isUnlimited(record.allowance) ? t('Unlimited') : formatAllowance(record)}
-              </span>
-              <Button
-                size="sm"
-                variant="danger"
-                disabled={revokeLoading}
-                onClick={() => {
-                  setRevokeMessage('');
-                  setConfirmRecord(record);
-                }}
-              >
-                {t('Revoke approval')}
-              </Button>
+              <div class="approval-management-amount">
+                <span class={isUnlimited(record.allowance) ? 'unlimited' : ''}>
+                  {isUnlimited(record.allowance) ? t('Unlimited') : formatAllowance(record)}
+                </span>
+                <Button
+                  size="sm"
+                  variant="danger"
+                  disabled={revokeLoading}
+                  onClick={() => {
+                    setRevokeMessage('');
+                    setConfirmRecord(record);
+                  }}
+                >
+                  {t('Revoke approval')}
+                </Button>
+              </div>
             </div>
           </article>
         ))}

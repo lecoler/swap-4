@@ -2215,10 +2215,8 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .approval-management-record-main,
-.approval-management-amount {
-  display: grid;
+.approval-management-record-side {
   min-width: 0;
-  gap: 4px;
 }
 
 .approval-management-token {
@@ -2243,6 +2241,17 @@ html[data-theme='dark'] .explorer-link-icon {
   white-space: nowrap;
 }
 
+.approval-management-record-side {
+  display: grid;
+  gap: 8px;
+  justify-items: end;
+}
+
+.approval-management-spender {
+  max-width: 100%;
+  text-align: right;
+}
+
 .approval-management-record-main span,
 .approval-management-amount > span {
   color: var(--muted);
@@ -2250,8 +2259,11 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .approval-management-amount {
-  justify-items: end;
+  align-items: center;
+  display: flex;
   flex: 0 0 auto;
+  gap: 10px;
+  justify-content: flex-end;
 }
 
 .approval-management-amount .unlimited {
@@ -2297,10 +2309,8 @@ html[data-theme='dark'] .explorer-link-icon {
     flex-direction: column;
   }
 
-  .approval-management-amount {
-    align-items: center;
-    grid-template-columns: minmax(0, 1fr) auto;
-    justify-items: start;
+  .approval-management-record-side {
+    width: 100%;
   }
 
   .approval-management-toolbar [role='group'] {
