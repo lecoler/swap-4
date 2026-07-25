@@ -27,7 +27,7 @@
    FinalQuote 和提交会话失效，并把 CTA 更新为对应的授权动作；没有有效金额时，
    在下一笔 Swap 构建 FinalQuote 时执行所选策略。
 5. 设置弹层底部增加“授权管理”按钮。授权管理覆盖当前 EVM 链、当前钱包、
-   当前完整 Token Registry 与项目实际可能接收 ERC-20 allowance 的 spender。
+   选择代币弹层当前 Token Registry 与项目实际可能接收 ERC-20 allowance 的 spender。
 6. 授权管理查询所有 token/spender 组合，但 UI 只展示 allowance 大于 `0` 的项。
    allowance 为 `0` 的未授权项不得渲染成列表项。
 7. 查询失败是“未知”，不是“未授权”。失败项不作为授权记录显示，但页面必须
@@ -38,18 +38,28 @@
    撤销交易进入钱包，避免用户无法核对一批不同 token/spender 的写入。
 10. Swap 精准授权偏好不改变 Liquidity 当前的精准授权策略；授权管理仍可查看
     Swap 与 Liquidity 使用的全部项目 spender。
+11. EIP-5792 需要调整授权时，把精准/无限授权调用直接放在 Swap 前组成一个原子批，
+    整批只请求一次钱包确认，不拆成“先确认授权、复查、再确认 Swap”。
+12. Swap 以新的模式感知 raw allowance 快照和派生决策替换旧 allowance readiness
+    缓存；迁移完成后删除旧缓存及其 calldata 乐观 ready 行为。
+13. 授权管理与选择代币弹层复用同一 Token Registry 加载管线和 fallback；common
+    token、静态 token 和 custom token 都必须进入授权扫描，不增加独立的“列表是否
+    完整”判断。
 
 ## 2. 当前实现基线
 
 ### 2.1 allowance 查询
 
 - `domains/wallet/allowance.ts` 负责 ERC-20 `allowance(owner, spender)` 编解码。
-- `domains/wallet/allowance-readiness.ts` 按
-  `chainId/account/token/spender` 缓存 raw allowance，并对同 key in-flight 去重。
+- `domains/wallet/allowance-readiness.ts` 当前按
+  `chainId/account/token/spender` 缓存 raw allowance，并对同 key in-flight 去重；该
+  缓存以“额度是否足够”为主要目标，实施本计划时由新的模式感知授权快照缓存替换，
+  不继续作为 Swap 授权决策来源。
 - RouteFi 在选币、钱包和 selection readiness 完成后预载当前输入 token 对
   SwapExecutor 的 allowance。
-- 金额变化只比较缓存 raw allowance，不重复上链读取。
-- approve receipt 成功后主动复查一次；swap receipt 成功后标记 stale 并后台复查。
+- 当前金额变化只比较缓存 raw allowance，不重复上链读取。
+- 当前 approve receipt 成功后会先把 calldata 金额乐观写入缓存，再尝试复查；
+  新缓存不得继承该乐观 ready 行为。
 - Native Token 使用零地址表达，不执行 ERC-20 allowance 查询。
 
 ### 2.2 授权构造和发送
@@ -154,7 +164,53 @@ type SwapApprovalPlan =
 Exact Output 不得使用预计输入量代替 `maxAmountIn`，否则价格在用户允许范围内变化
 时可能因 allowance 不足而失败。
 
-## 5. 交易状态与并发失效
+## 5. 新授权快照缓存、交易状态与并发失效
+
+### 5.1 替换旧 allowance readiness 缓存
+
+Swap 不再使用现有 `allowance-readiness.ts` 的“ready allowance + approve calldata
+乐观回写”模型，改为新的模式感知链上快照缓存。旧模块在完成调用方迁移后删除，不保留
+两套 Swap allowance 缓存并行运行。
+
+```ts
+interface SwapAllowanceSnapshot {
+  chainId: number;
+  account: Address;
+  token: Address;
+  spender: Address;
+  allowance: bigint;
+  status: 'ready' | 'stale' | 'unknown';
+  revision: number;
+  observedAt: number;
+}
+
+interface SwapApprovalDecisionKey {
+  snapshotRevision: number;
+  mode: SwapApprovalMode;
+  requiredAmount: bigint;
+}
+```
+
+缓存规则：
+
+1. 链上原始额度快照仍按 `chainId/account/token/spender` 唯一，并保留同 key in-flight
+   去重；不得缓存简单的 `approved: boolean` 或“无限授权已就绪”结论。
+2. `mode` 和 `requiredAmount` 不写入原始额度快照，而是进入派生授权决策 key；金额
+   或模式变化时基于同一个 raw allowance 重新运行第 4 节纯策略。
+3. 选币、钱包和 spender 稳定后允许预载额度，用于提前生成 CTA；但每个新的
+   `SubmitAttempt` 在构建最终授权计划前必须强制刷新一次当前链真实 allowance，
+   本次 attempt 内复用该 revision，避免陈旧无限授权缓存绕过精准模式。
+4. 强制刷新失败时写入 `unknown` 并阻止提交，提供重试；不得回退到旧 raw 值继续
+   构造授权或 Swap。
+5. 普通 approve receipt 成功后不以 calldata 目标值乐观写 ready，必须真实复查后
+   产生新 revision。Swap 或 EIP-5792 batch 提交后立即将对应快照标记 stale，终态
+   成功后后台刷新实际剩余额度。
+6. 缓存只存在于当前应用会话，不持久化到 localStorage；chain/account 变化清除旧
+   上下文可操作快照，迟到结果通过 revision/request id 隔离。
+7. 授权管理的全量矩阵继续使用独立会话状态，只在单项撤销真实复查完成后通知新
+   Swap 快照缓存刷新；不得把整张矩阵灌入 Swap 热缓存。
+
+### 5.2 模式进入交易上下文
 
 `approvalMode` 必须进入下列上下文：
 
@@ -186,20 +242,35 @@ Exact Output 不得使用预计输入量代替 `maxAmountIn`，否则价格在�
 `approveReady` 和 `swapReady` 阶段允许切换，但必须先废弃原 FinalQuote 和旧
 SubmitAttempt，再按新模式重新生成 CTA。
 
-RouteFi 精准授权确认后仍必须刷新 executable quote。若 Exact Output 的新
-`maxAmountIn` 高于刚确认的精准 allowance，则重新进入授权状态；不得静默扩大额度、
-绕过复查或发送已不满足 allowance 的 Swap。
+### 5.3 普通授权与 EIP-5792
 
-精准模式下 approve receipt 成功不等于额度已可靠生效。授权确认后必须重新读取真实
-allowance，并按最新 `requiredAmount` 与 10% 安全区间复核：
+普通顺序授权：
 
-- 真实 allowance 落在安全区间内：才允许进入 Swap。
-- 真实 allowance 低于所需额度或高于 10% 上限：重新生成授权计划。
-- 复查失败：进入明确的 allowance unknown/可重试状态，不得把 approve calldata
-  中的目标额度乐观写成 ready 后继续 Swap。
-- 代币返回 `false` 但交易 receipt success 时，真实复查仍不满足，必须停止。
+- approve receipt 成功后必须重新读取真实 allowance，并按最新 `requiredAmount`
+  与 10% 安全区间复核。
+- 真实 allowance 落在安全区间内后刷新 executable quote，才允许进入 Swap。
+- 真实 allowance 低于所需额度、高于 10% 上限或 Exact Output 新
+  `maxAmountIn` 已变化时，重新生成授权计划并回到 `approveReady`；不得静默扩大
+  额度或发送不满足当前计划的 Swap。
+- 复查失败进入明确的 allowance unknown/可重试状态，不得把 approve calldata
+  中的目标额度乐观写成 ready。
+- 每个 SubmitAttempt 最多拉起一次普通授权签名；复查后仍需授权时必须等待用户再次
+  点击，不得自动循环唤起钱包。
 
-无限模式继续沿用现有 receipt 后缓存兼容策略，避免扩大本次功能的行为改动范围。
+EIP-5792 原子批量授权：
+
+- 最终 SubmitAttempt 强制刷新真实 allowance 并按冻结的
+  `mode + requiredAmount + snapshotRevision` 生成计划。
+- 精准模式需要覆盖额度时，直接提交
+  `[approve(requiredAmount), swap]`；Ethereum Mainnet USDT 等需要清零的代币提交
+  `[approve(0), approve(requiredAmount), swap]`。
+- 无限模式额度不足时提交 `[approve(uint256.max), swap]`，需要清零时同样把
+  `approve(0)` 放在目标授权前。
+- 整个调用序列只触发一次 EIP-5792 钱包确认，不在 approve 与 swap 之间增加第二次
+  用户确认或链上额度读取；批量调用必须保持上述顺序并要求 atomic capability。
+- batch 终态成功后把旧快照标记 stale 并真实读取剩余 allowance，用于下一次交易
+  和授权管理展示；该复查不作为已经原子执行完成的 Swap 前置门禁。
+- batch 失败、非原子结果或任一 receipt reverted 时不得把目标授权额度写入缓存。
 
 ## 6. 设置弹层接入
 
@@ -271,16 +342,17 @@ interface ApprovalSpenderDescriptor {
 在弹层打开后动态加载需要的当前链 Profile，不得把六条链全部 spender 地址带回 App
 或 Swap 首屏静态闭包。
 
-扫描前对本轮去重后的项目 spender 批量验证当前链 runtime bytecode 非空；失败的
-spender 不进入 allowance 矩阵，并在页面显示配置异常。不得仅凭地址格式或 Registry
-成员身份认为合约仍有效。
+扫描前对本轮去重后的项目 spender 批量验证当前链 runtime bytecode。成功读取且
+bytecode 为 `0x` 才判定为配置异常并排除；成功读取且非空才进入矩阵；RPC 超时、
+限流或网络失败必须归类为 unknown，计入失败摘要并允许重试，不能伪装成配置异常或
+无授权。不得仅凭地址格式或 Registry 成员身份认为合约仍有效。
 
 后续新增任何会成为 ERC-20 `approve()` 第二参数的项目合约时，必须同步加入注册表
 和完整性测试。交易构造器与授权管理不得长期维护两份互相漂移的 spender 地址。
 
 ## 8. Token 范围
 
-授权管理使用当前链完整 Token Registry：
+授权管理直接复用选择代币弹层当前使用的 Token Registry 加载管线：
 
 - common tokens
 - 已加载并校验的远程静态 token list
@@ -289,17 +361,22 @@ spender 不进入 allowance 矩阵，并在页面显示配置异常。不得仅�
 - 排除 Native Token 零地址
 - 保留 wrapped native ERC-20
 
-打开弹层时不能直接把 SwapPage 当时的 `tokens` state 视为完整列表，因为页面可能
-仍只有 common + custom token。管理 runtime 必须先合并：
+管理 runtime 不另外定义“完整列表”判断或来源状态，也不维护第二套 token loader。
+打开弹层时复用选择代币弹层的现有加载顺序：
 
-1. 当前内存 Token Registry。
-2. `loadCachedTokenList(chainId)` 返回的已校验静态列表。
-3. 当前链 `getCustomTokens(chainId)`。
+1. `initialTokenList(chainId)` 提供 common + custom；common token 必须全部参与授权
+   扫描，不能只扫描远程列表或当前选中的交易对。
+2. 动态调用 `loadSwapTokenList(chainId)` 合并已校验的缓存静态列表。
+3. 按选择代币弹层相同规则调用 `refreshSwapTokenList(chainId, signal)` 刷新远程
+   列表，并继续通过 `buildTokenRegistry()` 合并 custom token。
+4. 按 `chainId + lowercase(address)` 去重并排除 Native Token 零地址，保留 wrapped
+   native ERC-20。
 
-完成去重、排除 Native Token 后再捕获 token、chainId、account 与 spender 快照并
-开始扫描。缓存列表和远程列表都不可用时仍可扫描 common/custom，但必须明确提示
-“当前扫描范围可能不完整”。Token list 后续完成刷新时可以显式提示“代币列表已更新，
-点击刷新授权”，不在一轮扫描中动态改变矩阵规模。
+授权管理依次完成缓存加载和一次远程刷新后冻结本轮 registry；远程刷新失败时采用与
+选择代币弹层一致的缓存结果或 common/custom fallback，不额外显示“列表不完整”
+警告。随后捕获 token、chainId、account 与 spender 快照并只启动一轮 allowance
+矩阵扫描，避免 token loader 的渐进更新造成重复 RPC 扫描；手动刷新时重新执行同一
+管线并生成新快照。
 
 ## 9. allowance 批量读取
 
@@ -334,9 +411,12 @@ ERC-20 token 数量 × 去重后的 spender 数量
 10. 二分重试同样检查 cancellation/request id；限流、超时和网关错误使用有上限的
     退避，不允许无界递归或立即重试放大 RPC 压力。
 
-live chain/account 与扫描快照不一致时，页面立即进入 context stale 状态，禁用全部
-撤销按钮并清空旧钱包的可操作记录；随后关闭弹层或明确重新扫描新上下文。不得在当前
-钱包下继续展示上一钱包/网络的授权记录。已提交撤销仍按原 `chainId/account` 恢复。
+live chain/account 与扫描快照不一致时，页面立即进入 context stale 状态，取消尚未
+提交的确认、禁用全部撤销按钮、清空旧钱包可操作记录并停止调度旧任务；新上下文受
+支持且钱包仍连接时自动按新快照重新扫描，否则关闭管理弹层。`walletPending` 已发出的
+钱包请求无法强制取消，其返回结果只能绑定原冻结快照，不得写入新上下文；已取得 tx
+hash 的撤销继续按原 `chainId/account/token/spender` 进入 pending 恢复和交易历史。
+不得在当前钱包下继续展示上一钱包或网络的授权记录。
 
 ## 10. 授权管理 UI
 
@@ -471,16 +551,18 @@ receipt 成功后必须真实复查该 token/spender allowance：
 - 明确成功、revert 或超过既有交易恢复期限后清理。
 - 存储中不得保存 RPC URL、完整错误对象、私钥、签名或原始钱包请求。
 
-## 12. 缓存同步
+## 12. 新授权快照缓存同步
 
-授权管理全量扫描使用独立会话缓存；以下事件需要同步 Swap 热缓存：
+授权管理全量扫描使用独立会话状态；以下事件只驱动第 5.1 节的新 Swap 授权快照缓存，
+不再调用旧 `allowance-readiness.ts`：
 
-- 精准/无限 approve receipt 成功：沿用现有确认后复查。
-- 撤销 receipt 成功且链上复查为 `0`：对对应
-  `chain/account/token/spender` 写入 ready `0`。
-- 撤销 receipt 未确认或复查失败：只标记 stale/failed，不写乐观 `0`。
-- 外部钱包或其他站点改变 allowance：授权管理手动刷新重新读取；Swap 在交易失败或
-  receipt 后仍按现有 dirty 规则复查。
+- 普通 approve receipt 成功：强制真实复查并以新 revision 写入 raw allowance。
+- EIP-5792 batch 或 Swap 提交：立即标记 stale；终态后后台真实刷新剩余额度。
+- 撤销 receipt 成功且链上复查为 `0`：为对应
+  `chain/account/token/spender` 写入新的链上快照 revision，raw allowance 为 `0`。
+- 撤销 receipt 未确认或复查失败：保持 stale/unknown，不写乐观 `0`。
+- 外部钱包或其他站点改变 allowance：下一次 SubmitAttempt 强制刷新，因此不能沿用
+  旧快照完成最终提交；授权管理手动刷新同样重新读取。
 
 ## 13. 预期文件范围
 
@@ -488,12 +570,14 @@ receipt 成功后必须真实复查该 token/spender allowance：
 
 ```text
 src/ecosystems/evm/domains/wallet/swap-approval-mode.ts
+src/ecosystems/evm/domains/wallet/swap-allowance-snapshot.ts
 src/ecosystems/evm/domains/wallet/approval-spender-registry.ts
 src/ecosystems/evm/features/swap/approval-management/ApprovalManagementDialog.tsx
 src/ecosystems/evm/features/swap/approval-management/approval-management-runtime.ts
 src/ecosystems/evm/features/swap/approval-management/approval-revoke-runtime.ts
 src/ecosystems/evm/features/swap/approval-management/pending-approval-revocations.ts
 tests/unit/swap-approval-mode.test.ts
+tests/unit/swap-allowance-snapshot.test.ts
 tests/unit/approval-spender-registry.test.ts
 tests/unit/approval-management-runtime.test.ts
 tests/unit/approval-revoke-runtime.test.ts
@@ -506,6 +590,7 @@ src/shared/preferences/user-preferences.ts
 src/shared/components/swap/SwapSettingsDialogView.tsx
 src/ecosystems/evm/components/SwapSettingsDialog.tsx
 src/ecosystems/evm/domains/wallet/approval-policy.ts
+src/ecosystems/evm/domains/wallet/allowance-readiness.ts（迁移完成后删除）
 src/ecosystems/evm/domains/wallet/transactions.ts
 src/ecosystems/evm/domains/routefi/onchain/final-quote.ts
 src/ecosystems/evm/domains/quotes/internal/internal-trade-plan.ts
@@ -536,10 +621,14 @@ src/styles/dialog-extras.css
 
 - [ ] RouteFi Exact Input/Output 接入授权模式。
 - [ ] FourMeme、Flap、OpenFour 接入同一策略。
-- [ ] 模式进入 readiness、SubmitAttempt 和最终提交上下文。
+- [ ] 模式进入 CTA 预检、SubmitAttempt 和最终提交上下文。
+- [ ] 以模式感知 raw allowance 快照缓存替换旧 readiness 缓存，迁移完成后删除旧
+      模块及 calldata 乐观回写路径。
 - [ ] 切换时废弃旧 FinalQuote 和异步结果。
-- [ ] 验证普通授权、EIP-5792 与授权后重新报价。
-- [ ] 精准模式必须以链上真实 allowance 复查放行，复查失败不得乐观继续。
+- [ ] 每个 SubmitAttempt 强制刷新一次真实 allowance，再生成最终授权计划。
+- [ ] 验证普通授权的 receipt 后复查与重新报价。
+- [ ] 验证 EIP-5792 按 `[reset?, target approve, swap]` 一次确认、原子有序提交，
+      不增加授权后的中间确认。
 
 ### Phase 3：设置 UI
 
@@ -551,8 +640,9 @@ src/styles/dialog-extras.css
 ### Phase 4：spender 注册表与批量读取
 
 - [ ] 从当前链动态 Profile 构建按地址去重、可保留多角色的 spender 注册表。
-- [ ] 打开时主动合并内存、缓存静态列表和 custom token，再构建查询矩阵。
-- [ ] 批量校验 spender runtime bytecode，异常配置不进入矩阵。
+- [ ] 复用选择代币弹层的 common/custom、缓存静态和远程刷新管线，再构建查询矩阵。
+- [ ] 确保 common token 全部参与扫描。
+- [ ] 批量校验 spender runtime bytecode，区分无 bytecode 与 RPC unknown。
 - [ ] 实现 150 item 分批、并发 2、allowFailure、顶层失败二分重试。
 - [ ] 实现进度、失败汇总、request id、退避、停止未开始任务和迟到结果隔离。
 - [ ] 只输出非零 allowance 记录。
@@ -599,22 +689,32 @@ src/styles/dialog-extras.css
 
 ### 15.2 状态机与提交
 
-- 模式切换使 readiness 和 SubmitAttempt key 变化。
+- 模式切换使授权决策和 SubmitAttempt key 变化。
 - 旧 FinalQuote/迟到 Promise 不回写。
-- 普通 approve、授权后重建、EIP-5792 调用顺序正确。
-- Exact Output 授权后报价提高时重新要求授权。
-- 精准 approve receipt success 后真实复查失败、额度不足或超出 10% 时不得进入 Swap。
-- 返回 `false` 但 receipt success 的非标准 approve 不得被乐观视为成功。
+- 新 SubmitAttempt 强制刷新真实 allowance，旧 snapshot revision 不得用于最终提交。
+- 金额或模式变化基于 raw allowance 重新计算，不复用旧的 approved boolean。
+- 普通 approve receipt 后真实复查、授权后重建正确。
+- EIP-5792 精准模式按 `[approve(requiredAmount), swap]` 一次确认并保持原子顺序。
+- EIP-5792 USDT 清零模式按 `[approve(0), approve(requiredAmount), swap]` 一次确认
+  并保持原子顺序。
+- EIP-5792 batch 失败不得乐观写入目标 allowance，成功后快照 stale 并后台刷新。
+- 普通顺序授权的 Exact Output 授权后报价提高时重新要求授权；EIP-5792 使用提交前
+  冻结的最终 `maxAmountIn` 构造精准授权与 Swap 原子批。
+- 普通精准 approve receipt success 后真实复查失败、额度不足或超出 10% 时不得
+  进入 Swap。
+- 普通路径中返回 `false` 但 receipt success 的非标准 approve 不得被乐观视为成功。
 - PGP approve 保持完整 legacy fee shape。
 - Liquidity 授权行为不受影响。
 
 ### 15.3 授权扫描
 
 - Native Token 被排除。
-- 首次打开时页面尚未加载远程列表，仍能正确合并内存、缓存远程和 custom token。
-- 静态列表不可用时显示扫描范围不完整，不伪装成完整扫描。
+- 授权管理与选择代币弹层使用同一 Token Registry 加载结果。
+- common token、缓存/远程静态 token 和 custom token 均参与扫描并正确去重。
+- 静态列表加载失败时沿用选择代币弹层的 common/custom fallback。
 - spender 类型齐全、地址去重、角色合并且不包含禁止对象。
 - spender bytecode 缺失时不进入矩阵并显示配置异常。
+- spender bytecode RPC 查询失败时记为 unknown 并可重试，不误报配置异常。
 - 分批大小与并发上限正确。
 - 子项失败不影响其他结果。
 - 顶层失败按二分递归降级。
@@ -668,6 +768,8 @@ Control Chrome / Playwright 至少覆盖：
 - 精准开关默认开启、刷新后保持。
 - 已有额度高于精准模式 10% 上限（包括 max 与 max-minus-spent）时，CTA 重新进入
   精准授权。
+- EIP-5792 精准授权与 Swap 只出现一次钱包确认，调用顺序为
+  `[reset?, approve(requiredAmount), swap]`。
 - 授权管理只显示非零记录。
 - 部分 Multicall item 失败时失败摘要和其余记录正常。
 - 单项撤销拒签、提交、确认和从列表移除。
@@ -709,11 +811,16 @@ account、token、spender 和当前 allowance。
   `[requiredAmount, min(uint256.max, requiredAmount + floor(requiredAmount / 10))]`
   的单向安全区间；低于所需额度或高于 10% 上限（包括 max 与 max-minus-spent）时，
   在下一笔有效 Swap 前被 `requiredAmount` 显式覆盖。
-- 精准授权 receipt success 后必须以真实 allowance 复查放行，不能用 calldata
+- 旧 allowance readiness 和 calldata 乐观 ready 缓存已退出 Swap 路径；新的 raw
+  allowance 快照按 revision、模式和所需额度生成决策，每个 SubmitAttempt 最终构建
+  前强制刷新真实额度。
+- 普通精准授权 receipt success 后必须以真实 allowance 复查放行，不能用 calldata
   乐观值继续 Swap。
-- RouteFi、Exact Output、BSC 内盘、普通授权和 EIP-5792 使用同一模式快照。
-- 授权管理打开时主动合并当前链内存、缓存静态和 custom token，并覆盖项目全部
-  bytecode 有效的合法 spender；扫描范围不完整时明确提示。
+- EIP-5792 依据 SubmitAttempt 的真实额度快照，把 `[reset?, 精准/无限授权, swap]`
+  作为一个原子批量请求，仅进行一次钱包确认；终态后真实刷新剩余额度。
+- RouteFi、Exact Output、BSC 内盘、普通授权和 EIP-5792 使用同一模式与额度快照模型。
+- 授权管理复用选择代币弹层的 Token Registry 管线，common、缓存/远程静态和 custom
+  token 均参与扫描，并覆盖项目全部 bytecode 有效的合法 spender。
 - allowance 为零的项目不显示，失败项不被误判为未授权。
 - 每个非零项目均可经二次确认发送 `approve(spender, 0)`。
 - 只有 receipt 成功且真实复查为零后才从 UI 移除。
