@@ -26,6 +26,7 @@
 | 前端开发 | [`plans/arbitrum-one-mainnet-integration-plan.md`](plans/arbitrum-one-mainnet-integration-plan.md) | Arbitrum One 参数冻结、Handler、Profile、RPC、加载隔离与发布验收记录 |
 | 前端开发 | [`plans/x-layer-mainnet-integration-plan.md`](plans/x-layer-mainnet-integration-plan.md) | X Layer 参数核验、五个 V2 流动性、QuickSwap Algebra Swap 路径、Handler、endpoint 级 RPC、加载隔离与发布计划 |
 | 前端开发 | [`plans/pgp-chain-integration-plan.md`](plans/pgp-chain-integration-plan.md) | PGP Chain 参数核验、Multicall/Handler 门禁、RouteFi、PGPSwap V2 与发布验收计划 |
+| 前端开发 | [`plans/bsc-v2-child-token-routing-plan.md`](plans/bsc-v2-child-token-routing-plan.md) | BSC 新 Handler、子母代币 V2 独立报价源、RouteFi 执行复用与按需分包待执行计划 |
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 节点录入、能力校验、运行时测速和故障切换 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | route leg、venue、pool/poolId 展示规则 |
@@ -38,6 +39,7 @@
 | 安全审查 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署、充值、双 RPC 与 funded 门禁 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | 当前静态 JSON 数据发布契约 |
+| 后端交付 | [`backend/token-list-v2-routing-upgrade.md`](backend/token-list-v2-routing-upgrade.md) | BSC Token List v2 Router 与多母币字段、后台校验、发布和回滚交付契约 |
 | 后端交付 | [`backend/announcements-static-json-backend-plan.md`](backend/announcements-static-json-backend-plan.md) | 公告静态 JSON 的后端增量开发与对接计划 |
 
 ## 已清理内容
