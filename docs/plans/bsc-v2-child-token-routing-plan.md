@@ -4,9 +4,9 @@
 
 状态：BSC 的 3 个 `V2_LIKE` 模板和 `routeHash` 生成路径已经确认；Handler 使用 V2
 Router 独立询价、确定性拼装 Route 的方向成立，但“任意最多 3 个池跳都可执行”和“Router
-末项可直接作为用户接收量”两项假设已被链上只读验证推翻。当前样本中，BNB 路径可由
+末项可直接作为用户接收量”两项假设已被链上只读验证推翻。当前样本中，BNB/WBNB 路径可由
 RouteFi SwapExecutor 执行，但必须先按实际买入税修正接收量和 `amountOutMin`；USDT
-路径虽然 Router 能报价，却被当前 SwapExecutor 的 Route 拓扑门禁拒绝。实现必须先加入
+等非 WBNB ERC-20 路径虽然 Router 能报价，却被当前 SwapExecutor 的 Route 拓扑门禁拒绝。实现必须先加入
 第 5.4.4、5.6 节的执行拓扑和税后金额门禁，不修改 RouteFi，也不得通过降低
 `amountOutMin` 掩盖失败。新 BSC Handler 仍须先按 `ca/<chain>/` 规范迁入 `ca/bsc/`。
 本文不授权部署、充值、提款或其他链上写入。
@@ -519,10 +519,10 @@ SwapExecutor 已通过只读 Gas 估算确认：
 
 第一版必须采用保守白名单式拓扑：
 
-1. Native/BNB 输入规范化为 WBNB 后，允许已通过向量验证的最多 2 个单池
-   `V2_LIKE` Leg。
-2. ERC-20 输入只允许当前 SwapExecutor 已证明可执行的形状；本次
-   `USDT -> WBNB -> mother -> child` 明确标记为不可执行。
+1. Native/BNB 输入规范化为 WBNB 后，以及 ERC-20 WBNB 直接输入时，允许已通过向量
+   验证的最多 2 个单池 `V2_LIKE` Leg。
+2. 其他 ERC-20 输入只允许当前 SwapExecutor 已证明可执行的形状；本次 ETH、USDT、
+   USDC、USD1、FIST 的 `input -> WBNB -> mother -> child` 均明确标记为不可执行。
 3. 不允许用 `poolHops>1` 压缩路径，也不允许把多个 Pair 伪装为一个单池 Leg。
 4. 新形状必须先以完整 Route、真实 `routeHash` 和 SwapExecutor `eth_estimateGas`
    建立回归向量，再加入 Handler；没有向量时返回 `UNSUPPORTED_TOPOLOGY`。
@@ -593,6 +593,33 @@ USDT Route 使用 3 个单池 Leg，`routeHash` 为
 
 本次仅使用 `eth_call`、`eth_estimateGas` 和 state override，没有签名、广播或链上状态
 变更。
+
+#### 5.6.2 BSC 全部 common token 扩展样本
+
+按项目唯一事实源 `src/ecosystems/evm/config/profiles/bsc/tokens.ts` 覆盖 BNB、WBNB、
+ETH、USDT、USDC、USD1、FIST。测试区块范围为 `112276171–112276361`；每个输入枚举
+7 条受邻接约束的 Pancake V2 候选，均只有表中 1 条 Router 报价成功。所有 ERC-20
+输入均已校验 EIP-55、runtime code、symbol 和 decimals；所有 Route 的逐 Pair
+`factory/token0/token1` 及 `routeHash` 均通过。
+
+| 输入样本 | 唯一可报价 path | 池跳 | Router 税前输出 | SwapExecutor 结果 |
+| --- | --- | ---: | ---: | --- |
+| `0.001 BNB` | `WBNB -> mother -> child` | 2 | `444.086231943992805829` | 通过；税后 `426.322782666233093596`，税后再扣 1% 的 Gas 为 `1,038,565` |
+| `0.001 WBNB` | `WBNB -> mother -> child` | 2 | `444.086231943992805829` | 通过；税后 `426.322782666233093596`，税后再扣 1% 的 Gas 为 `1,060,464` |
+| `0.001 ETH` | `ETH -> WBNB -> mother -> child` | 3 | `1481.905872375096257367` | 失败：`NON_BASE_INTERMEDIATE` |
+| `1 USDT` | `USDT -> WBNB -> mother -> child` | 3 | `772.244145330115554128` | 失败：`NON_BASE_INTERMEDIATE` |
+| `1 USDC` | `USDC -> WBNB -> mother -> child` | 3 | `773.188655048115842276` | 失败：`NON_BASE_INTERMEDIATE` |
+| `1 USD1` | `USD1 -> WBNB -> mother -> child` | 3 | `772.768048423831373029` | 失败：`NON_BASE_INTERMEDIATE` |
+| `100 FIST` | `FIST -> WBNB -> mother -> child` | 3 | `18584.124640789548494949` | 失败：`NON_BASE_INTERMEDIATE` |
+
+BNB 与 WBNB 使用完全相同的 2 Leg Route，`routeHash` 均为
+`0x54dd930e01fc31b06441aba8270ae5608e1998ea4b834a143f5df9fe2f567f90`；
+两者实际到账均为 Router 输出的 `96%`。两个公共 RPC 对成功/失败分类、错误类型和成功
+Gas 完全一致，Router 输出的细微差异只来自测试期间池储备变化。
+
+扩展结论：当前 child/mother 配置只能对外声明支持 BNB 和 WBNB 买入。其他 5 个 common
+token 虽然 Router 均能找到数学最优路径，但当前 RouteFi SwapExecutor 不支持该 3 Leg
+形状，Handler 必须在候选阶段返回 `UNSUPPORTED_TOPOLOGY`，不能展示可交易报价。
 
 - `contracts/` 到 `ca/bsc/` 的 ABI、metadata-stripped runtime 和现有 Harness 迁移门禁通过。
 - 现有 BSC Handler Harness 全部原样通过。
@@ -905,7 +932,7 @@ pnpm run report:bundle
 1. 前端先支持 Token List v1/v2，新增来源保持功能关闭。
 2. 试点 Router 的 V2 模板、平台费、route hash、税后保护金额和 SwapExecutor Gas
    估算门禁通过。每个子币必须逐一验证对外宣称支持的常用币输入；当前样本只能证明
-   BNB 可在税后修正后执行，不能宣称 USDT 可用。
+   BNB、WBNB 可在税后修正后执行，不能宣称 ETH、USDT、USDC、USD1、FIST 可用。
 3. 部署并只读验收新 Handler。
 4. 原子更新 BSC Handler 地址、ABI、缓存 schema 和能力标识。
 5. 后台发布少量试点子币配置。
