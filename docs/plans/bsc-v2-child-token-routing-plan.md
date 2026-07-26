@@ -2,10 +2,11 @@
 
 更新时间：2026-07-26
 
-状态：计划审查完成，存在一项实施阻断。新 BSC Handler 必须先按 `ca/<chain>/`
-规范迁入 `ca/bsc/`；在 RouteFi 固定 Router/path 到完整可执行 Route 的物化契约冻结前，
-不得开始报价来源和交易闭环实现。本文不展开后台管理、静态数据发布或 Router 审核流程，
-也不授权部署、充值、提款或其他链上写入。
+状态：方案已修正为“Handler 使用 V2 Router 独立询价并按已冻结的 RouteFi V2_LIKE
+模板构造完整 Route”。子母币报价不调用 `quoteBest*` 或 `quoteRoute*`，不要求修改
+RouteFi。新 BSC Handler 仍必须先按 `ca/<chain>/` 规范迁入 `ca/bsc/`。进入实现前只需
+补齐并验证第 5.4 节列出的 BSC V2 执行模板常量、Route hash 规则和 SwapExecutor
+平台费规则；本文不授权部署、充值、提款或其他链上写入。
 
 关联文档：
 
@@ -23,11 +24,12 @@
 
 1. `ca/bsc/` 目录草案使用了项目不存在的 Foundry/独立 ABI 布局，与现有
    Base、Ethereum、Arbitrum、PGP、X Layer Handler 规范不一致。
-2. V2 Router 的 `getAmountsOut/getAmountsIn` 只返回 token path 和 amounts；
+2. V2 Router 的 `getAmountsOut/getAmountsIn` 足以计算完整 V2 path 的池内金额，但
    RouteFi 的可执行 `Route` 还要求 `protocolType`、`venueKey`、`adapter`、`pool`、
-   `fee`、`adapterData`、`poolHops` 和 `routeHash`。只有 Router 地址不能安全生成这些字段。
-3. 任意 Router 可作为后台发现配置，但不等于该 Router 已被 RouteFi
-   `SwapExecutor` 支持。没有正式物化契约时，不能把 Handler path 直接拼成可执行报价。
+   `fee`、`adapterData`、`poolHops` 和 `routeHash`。这些字段不必来自 RouteFi 询价；
+   对已受支持的 V2 venue，可由正式模板和获胜 path 确定性构造。
+3. 任意 Router 可作为后台配置，但新增来源只执行能匹配已验证 RouteFi V2 模板的
+   Router。无法匹配模板时返回不可用，不尝试猜测 adapter、venue 或嵌套 RouteFi 询价。
 4. Handler 原计划没有限制候选数量、单次 Router 调用 Gas 和返回数据长度；
    任意 Router 可通过耗尽 Gas 或异常 returndata 使整次只读调用失败。
 5. 新 `sourceId=bsc-v2-child` 在当前代码中会被 FinalQuote、税率、Allowance、
@@ -36,10 +38,10 @@
 7. Solidity source unit 路径迁移会改变 metadata，因此迁移门禁应比较 ABI 和去 metadata
    后的 executable runtime，不能要求完整 runtime hash 必然相同。
 
-实施阻断只有第 2–3 项：必须由 RouteFi 合约/接口提供方冻结“指定 Router + token path
-如何得到完整 RouteFi Route”的正式规则或接口。若当前 QuoteEngine/Registry 不提供该能力，
-应先扩展 RouteFi 合约或后台交付契约；前端不得猜测 adapter、venue、pair、fee、
-`adapterData` 或 `routeHash`。
+原“必须扩展 QuoteEngine/Registry 才能物化 Route”的结论不成立，已删除。当前不需要
+RouteFi 提供新的询价接口；需要冻结的是现有 SwapExecutor 所接受的 V2_LIKE 模板、
+Route hash 算法以及平台费率/取整规则。仓库现有文档只覆盖了其中一部分，缺失项已在
+第 5.4.3 节明确列为配置门禁，不得用诊断样本或 UI-only `0.8%` 偏移代替。
 
 ## 1. 目标
 
@@ -49,9 +51,10 @@
 1. 前端从 BSC Token List v2 读取子币的 Router 和母币列表。
 2. 当前交易对任意一端为子币时，才加载并触发新增报价来源。
 3. 前端把当前币对、BSC 常用代币和子币母币交给 Handler，最多计算 3 个池跳。
-4. Handler 通过配置的 Router 调用 `getAmountsOut/getAmountsIn`，返回最优 token path。
-5. 前端通过已冻结的 RouteFi 物化契约把最优 path 转为完整 Route，并使用
-   `quoteRouteExactInput/quoteRouteExactOutput` 重新校验。
+4. Handler 通过配置的 Router 调用 `getAmountsOut/getAmountsIn`，按 RouteFi 平台费语义
+   比较完整候选 path 的净接收量或总支付量。
+5. Handler 按已冻结的 V2_LIKE 模板把获胜 path 拆成逐池 Leg，计算完整 Route、
+   `routeHash`、手续费和 `amountOutMin/maxAmountIn`，一次返回 executable quote。
 6. Handler 增加按指定 Route 计算现价的方法；现有 Route-aware 测税方法保持不变。
 7. 最终交易继续使用 RouteFi `SwapExecutor`，不新增交易提交器。
 8. 新功能运行时代码进入独立异步 chunk，不进入普通首屏静态依赖闭包。
@@ -65,20 +68,22 @@
 - 判断当前币对是否命中子币配置。
 - 复用现有常用代币门禁和自动替换规则。
 - 按需加载新增报价来源。
-- 调用 Handler、消费最优路径、物化完整 RouteFi Route，并通过 QuoteEngine 固定路线接口
-  取得规范金额和保护边界。
-- 把 Handler 异常或无有效路径统一处理为暂无流动性或既定 RouteFi 回退。
+- 调用 Handler，消费其返回的完整 RouteFi Route、净金额、平台费和保护边界。
+- 把 Handler 异常或无有效路径统一处理为暂无流动性；已识别子币不调用普通 RouteFi 询价。
 - 复用现有授权、EIP-5792、Gas 预估、交易提交和跟踪能力。
 
 ### 2.2 Handler 负责
 
-- 接收任意后台下发的 V2 Router 地址。
+- 接收后台下发的 V2 Router 地址，并要求调用方同时提供与该 Router 匹配的、已经验证的
+  RouteFi V2 venue 模板。
 - 构造并比较最多 3 跳的候选路径。
 - Exact Input 使用 `getAmountsOut`，Exact Output 使用 `getAmountsIn`。
 - 隔离单条路径调用异常，继续尝试其他候选路径。
 - 所有候选路径失败时返回 `NO_LIQUIDITY`。
 - 对输入规模、候选总数、单次外部调用 Gas 和 returndata 长度执行硬上限。
 - 按调用方提供的 Route 计算现价。
+- 不调用 RouteFi `quoteBest*` 或 `quoteRoute*`；Router amounts 是子母币报价事实源。
+- 按 SwapExecutor 的正式平台费率和相同整数取整规则计算净额、手续费与保护边界。
 - 保持现有现价、测税、权限和提款方法不变。
 
 ### 2.3 本计划不负责
@@ -87,7 +92,8 @@
 - 后台 Token List 发布、Manifest、CDN 或回滚实现。
 - 前端预先调用 `eth_getCode`、`factory()`、`WETH()` 或测试 Router 路径。
 - 前端扫描 Router bytecode 或验证 Router ABI 来源。
-- 为 Router 建立前端白名单。
+- 维护任意 Router 的品牌白名单；但 RouteFi 可执行模板本身必须按 Router 精确匹配，
+  这是执行兼容性配置，不是展示或后台录入白名单。
 
 后台只需按独立后端契约提供数据。前端把配置视为输入，Router 和路径的运行时异常由
 Handler 捕获，不把后台管理责任复制到前端。
@@ -109,8 +115,9 @@ Handler 捕获，不把后台管理责任复制到前端。
 
 ### 3.2 Router
 
-- Router 地址完全来自当前子币的 Token List JSON，只作为路径发现输入。
-- 前端不维护 Router 地址表，也不做 Router 准入检查。
+- Router 地址完全来自当前子币的 Token List JSON，作为路径发现和 V2 venue 模板匹配输入。
+- 前端不复制 Liquidity DEX 列表，也不按品牌推断执行参数；独立 lazy 来源维护最小、
+  版本化的 RouteFi V2 执行模板，并按 Router 完整地址精确匹配。
 - 同一个 Router 可以被多个子币复用。
 - Handler 只依赖 Router 的标准 V2 方法：
 
@@ -120,8 +127,8 @@ getAmountsIn(uint256,address[])
 ```
 
 - Router 地址错误、调用 revert、返回异常或全部候选无结果时，Handler 返回无流动性。
-- Router 能返回路径不代表 RouteFi 能执行该路径；完整 Route 物化或固定路线复核失败时，
-  新来源不可用并回退普通 RouteFi。
+- Router 能返回路径不代表 RouteFi SwapExecutor 能执行该路径；Router 无匹配模板时，
+  新来源不可用。
 - 前端不区分 Router、RPC、ABI 或真实无池等内部原因，对用户统一使用现有无路径文案。
 - 第一版只在 BSC `chainId=56` 启用。
 
@@ -144,11 +151,11 @@ getAmountsIn(uint256,address[])
 
 - 新报价来源 ID 冻结为 `bsc-v2-child`。
 - Native Wrap 和 BSC 内盘来源优先级高于该来源。
-- 命中子币配置时，本地 V2 路径优先于普通 RouteFi QuoteEngine。
-- Handler 返回无流动性时，允许普通 RouteFi 再尝试一次，避免其他 venue 本来可用却被误伤。
-- 两个来源都失败后才显示暂无可用路径。
-- Handler 返回的路径只有通过正式 RouteFi 物化契约和固定路线复核时，才生成
-  executable quote。
+- 命中子币配置时只使用本地 V2 Handler 报价，不调用不支持该子母币的普通 RouteFi
+  `quoteBest*`/`quoteRoute*`。
+- Handler 返回无流动性、模板不匹配或构造失败时直接显示暂无可用路径。
+- Handler 只有在 Router 命中正式 V2 执行模板、全部 Pair 校验通过、Route hash 和平台费
+  均按冻结规则计算完成时，才生成 executable quote。
 - 最终 spender、保护金额、calldata、授权和提交继续使用现有 RouteFi 实现。
 
 ## 4. 总体流程
@@ -167,18 +174,19 @@ BSC Token List v2
                     │
                     ├─ Native 规范化为 WBNB
                     ├─ 分离常用 bridge 和直接母币
-                    └─ 调用 Handler.findBestV2Route
+                    └─ 调用 Handler.quoteBestV2Route
                                       │
                        ┌──────────────┴──────────────┐
                        ▼                             ▼
                   最优 V2 path                 NO_LIQUIDITY
                        │                             │
                        ▼                             ▼
-           正式物化 RouteFi Route            尝试普通 RouteFi
+       Handler 按 V2_LIKE 模板构造 Route          暂无路径
                        │
-                       ▼
-         QuoteEngine 固定路线复核金额/边界
-                       │ 失败则回退普通 RouteFi
+                       ├─ 应用 SwapExecutor 平台费规则
+                       ├─ 计算 amountOutMin / maxAmountIn
+                       └─ 计算 routeHash
+                       │ 模板/Pair/计算失败则回退
                        ▼
             Handler Route-aware 现价/测税
                        │
@@ -229,7 +237,7 @@ ca/bsc/
    边界切换为 `ca/bsc/`。
 10. 新部署必须由用户另行明确确认；本文不授权链上广播。
 
-### 5.2 最优路径方法
+### 5.2 V2 executable quote 方法
 
 建议接口：
 
@@ -240,8 +248,27 @@ enum V2RouteStatus {
     INVALID_REQUEST
 }
 
-struct V2RouteSearchRequest {
+struct V2VenueTemplate {
     address router;
+    address factory;
+    address adapter;
+    bytes32 venueKey;
+    uint24 poolFee;
+    bytes32 templateId;
+}
+
+struct RouteFiFeeConfig {
+    uint16 platformFeeBps;
+    bytes32 feeConfigId;
+}
+
+struct V2RouteSearchRequest {
+    address routeHasher;
+    address router;
+    V2VenueTemplate venue;
+    RouteFiFeeConfig feeConfig;
+    uint16 slippageBps;
+    uint8 feeMode;
     address tokenIn;
     address tokenOut;
     uint256 amountIn;
@@ -251,15 +278,25 @@ struct V2RouteSearchRequest {
     address[] bridgeTokens;
 }
 
-struct V2RouteSearchResult {
+struct V2ExecutableQuote {
     V2RouteStatus status;
     address[] path;
     uint256[] amounts;
+    Route route;
+    uint256 amountIn;
+    uint256 amountOut;
+    uint256 amountOutMin;
+    uint256 requiredAmountIn;
+    uint256 maxAmountIn;
+    uint256 feeAmount;
+    address feeToken;
+    uint256 candidateCount;
+    uint256 failedCandidateCount;
 }
 
-function findBestV2Route(
+function quoteBestV2Route(
     V2RouteSearchRequest calldata request
-) external view returns (V2RouteSearchResult memory result);
+) external view returns (V2ExecutableQuote memory result);
 ```
 
 金额语义：
@@ -267,6 +304,13 @@ function findBestV2Route(
 - `amountIn > 0 && amountOut == 0`：Exact Input。
 - `amountIn == 0 && amountOut > 0`：Exact Output。
 - 其他组合返回 `INVALID_REQUEST`。
+- `feeMode` 第一版只接受现有 BSC 规则允许的 `FROM_INPUT=0` 或 `FROM_OUTPUT=1`；
+  `FROM_OUTPUT_CONVERT=2` 返回 `INVALID_REQUEST`。
+- `routeHasher` 只调用当前 QuoteEngine 的 pure `hashRoute(Route)`，不调用任何询价接口；
+  如果后续正式文档冻结完全相同的 hash 算法，可改为 Handler 内部计算并删除该参数。
+- `venue` 必须是一个完整、版本化 RouteFi V2 执行模板；`feeConfig` 必须对应当前
+  SwapExecutor 的平台费版本。不得从 Token List、Liquidity Profile、UI 偏移或 Router
+  返回值拼凑这些字段。
 
 候选路径：
 
@@ -290,18 +334,36 @@ function findBestV2Route(
 - Handler 分别去重两个数组，并过滤零地址、端点、自引用和重复 token。
 - 候选总数硬上限为 `1 + 8 + 8 * 6 = 57`；超过上限返回 `INVALID_REQUEST`，
   不静默截断，也不执行部分候选。
-- Exact Input 对候选调用 `getAmountsOut`，选择最终输出最大者。
-- Exact Output 对候选调用 `getAmountsIn`，选择初始输入最小者。
+- Exact Input 对候选调用 `getAmountsOut`，应用 RouteFi 平台费后选择用户净输出最大者。
+- Exact Output 对候选调用 `getAmountsIn`，应用 RouteFi 平台费反推后选择用户总输入最小者。
 - 同结果时优先跳数更少；仍相同时按 path 地址字节序选择。
 - 每条 Router `staticcall` 使用经 BSC fork 验证后冻结的 Gas 上限，并在复制前检查
   returndata 长度；禁止高层 ABI 解码任意大小的恶意 returndata。
-- Router 返回数组长度必须等于 path 长度；Exact Input 的首项必须等于 `amountIn`，
-  Exact Output 的末项必须等于 `amountOut`，全部金额必须为正，否则该候选无效。
+- Router 返回数组长度必须等于 path 长度；首尾金额必须等于应用平台费后的实际 Router
+  输入/所需 Router 输出，全部金额必须为正，否则该候选无效。
 - 单条路径调用失败、超 Gas 或返回异常时忽略该路径，继续尝试其他路径。
 - 全部候选失败或没有正金额结果时返回 `NO_LIQUIDITY`。
+- 获胜 path 必须按第 5.4 节逐跳构造 Leg；任一 Pair 不存在、Pair token/factory 不匹配、
+  模板无效或 `hashRoute` 失败时返回不可用，不返回半成品 path。
 - 方法只读，不接收 value、不授权、不转账。
 - 实现前使用 Pancake V2、Uniswap V2 和恶意 Router Harness 冻结单次 Gas 上限；
   57 个候选的最坏总调用必须低于项目选用 RPC 的稳定 `eth_call` GasCap。
+
+平台费和保护边界计算：
+
+| 模式 | Router 报价输入 | Handler 对外金额 |
+| --- | --- | --- |
+| Exact Input + `FROM_INPUT` | `amountIn - inputFee` | Router 最后一项为 `amountOut` |
+| Exact Input + `FROM_OUTPUT` | 原始 `amountIn` | Router 最后一项减 `outputFee` 后为 `amountOut` |
+| Exact Output + `FROM_INPUT` | Router 目标为原始 `amountOut` | 对 Router 首项反推含 input fee 的 `requiredAmountIn` |
+| Exact Output + `FROM_OUTPUT` | 先反推扣费前 gross output | Router 首项为 `requiredAmountIn` |
+
+- `amountOutMin` 只能从净 `amountOut` 应用用户滑点计算。
+- `maxAmountIn` 只能从包含平台费的 `requiredAmountIn` 应用用户滑点计算。
+- V2 池手续费已经包含在 Router 的 `getAmountsOut/getAmountsIn` 结果中；不得再根据
+  `Leg.fee` 重复扣减。
+- `feeAmount`、`feeToken` 和整数向上/向下取整必须与当前 SwapExecutor 完全一致。
+- 项目的 `0.8%` 是 UI-only 展示偏移，禁止作为 `platformFeeBps` 或保护金额输入。
 
 ### 5.3 指定 Route 现价方法
 
@@ -323,30 +385,67 @@ function findBestV2Route(
 
 现有 `simulateTokenTaxesWithRoutes` 继续负责指定 Route 测税，不新增第三套测税流程。
 
-### 5.4 RouteFi 可执行 Route 物化
+### 5.4 V2_LIKE 模板与完整 Route 构造
 
-这是进入实现前的阻断门禁。Handler 的 `path/amounts` 不是 RouteFi `Route`，不得直接进入
-FinalQuote。RouteFi 提供方必须先冻结以下任一方案：
+子母币不依赖 RouteFi 询价。Handler 使用获胜 path 的每一组相邻 token 构造一个单池
+V2_LIKE Leg；Router amounts 同时作为报价金额事实源。
 
-1. QuoteEngine/Registry 提供按指定 Router + path 返回完整 Route 的正式只读接口；或
-2. RouteFi 提供任意 V2 Router 的正式 Custom Router adapter 规范，明确
-   `protocolType`、`venueKey`、`adapter`、`pool`、`fee`、`adapterData`、`poolHops`
-   和 `routeHash` 的来源及验证规则；或
-3. 后台契约升级为交付经 RouteFi 审核的执行 metadata，并由 QuoteEngine/Registry
-   在链上重新验证。前端仍不得自行维护 Router 白名单。
+#### 5.4.1 已能确定的字段
 
-物化完成后必须调用：
+| 字段 | 构造规则 | 当前依据 |
+| --- | --- | --- |
+| `protocolType` | 固定 `0`（`V2_LIKE`） | RouteFi 类型、展示文档和现有 Handler 常量一致 |
+| `venueKey` | 对模板中的正式 venue 名称计算 `keccak256(bytes(name))` | 当前 `routeFiVenueKey()` 与展示文档 |
+| `tokenIn/tokenOut` | `path[i] / path[i + 1]` | 获胜 path |
+| `pool` | 模板 Factory 的 `getPair(tokenIn, tokenOut)` | 标准 V2 Factory；必须非零且校验 Pair tokens/factory |
+| `fee` | 模板冻结的该 V2 venue fee bps | 不从 Router amounts 反推 |
+| `adapterData` | `abi.encode(address[]([tokenIn, tokenOut]))` | 当前 V2 paired-route 解码/反向实现已验证两地址单跳格式 |
+| `poolHops` | 固定 `1` | 每个 Leg 只表示一个 Pair |
+| `route.poolHopCount` | `legs.length` | 全部 Leg 均为单池 |
+| `route.routeHash` | 当前 `hashRoute(Route)` 结果，或其正式等价本地实现 | 不通过询价获得 |
 
-- Exact Input：`quoteRouteExactInput(params, route, slippageBps)`；
-- Exact Output：`quoteRouteExactOutput(params, route, slippageBps)`。
+`adapter` 不是从 path、Pair 或 Router 推导的地址，必须来自与 Router/Factory/venueKey/fee
+同版本的 RouteFi V2 执行模板。模板不匹配时不得构造 Route。
 
-只有 QuoteEngine 返回 `ok=true`、route hash 与物化 Route 一致、金额和保护边界完整时，
-才生成 `bsc-v2-child` 报价。最终 `amountIn/amountOut/amountOutMin/maxAmountIn`、手续费、
-spender 和 calldata 全部来自该次 RouteFi 固定路线结果，Handler/Router 的 amounts 只用于
-候选排序，不能直接成为交易保护值。
+#### 5.4.2 构造和验证规则
 
-任意后台 Router 仍可进入发现阶段；若它没有 RouteFi 可执行适配，新增来源返回不可用并
-回退普通 RouteFi，不在前端增加品牌白名单。
+1. 前端 lazy 来源按完整 Router 地址选中唯一版本化 V2 模板，并把模板与请求一起传给
+   Handler；Token List 不得提供或覆盖 adapter、factory、fee 或平台费。
+2. Handler 要求 `request.router == request.venue.router`，并验证 Router、Factory、adapter
+   和 `routeHasher` 都有 runtime code。Handler 只能验证模板内部一致性；模板的正式来源
+   由前端 RouteFi Profile 和部署验收负责，最终可执行性仍由 SwapExecutor Gas 估算门禁确认。
+3. 获胜 path 按相邻 token 拆为 `path.length - 1` 个 Leg，不把多跳 path 塞进一个 Leg。
+4. 每个 Pair 必须存在，Pair 的 `factory/token0/token1` 必须与模板及当前相邻 token 一致。
+5. Handler 先把 `routeHash` 置零，再调用 `hashRoute` 得到最终 hash；该调用只做 pure
+   哈希，不调用 `quoteBest*` 或 `quoteRoute*`。
+6. Handler 返回完整 Route、净金额、保护边界和平台费；前端不再次调用 QuoteEngine
+   改写金额或路线。
+7. 前端按现有 RouteFi FinalQuote 结构生成 `SwapExecutor` calldata，并在拉起钱包前执行
+   既有 `eth_estimateGas`。Gas 估算是执行可行性门禁，不是第二次报价。
+
+#### 5.4.3 当前仓库文档覆盖情况
+
+当前仓库有以下信息：
+
+- 完整 `Leg/Route/QuoteResult` ABI；
+- `protocolType=0` 是 V2_LIKE；
+- `venueKey` 使用 venue 名称的 keccak256；
+- V2 `pool` 是真实 Pair 地址；
+- 单池 Leg 的 `poolHops=1`；
+- 现有代码已按 `abi.encode(address[])` 解码并反向编码两地址 V2 `adapterData`；
+- BSC 历史真实报价样本观察到 Pancake V2 与 Uniswap V2 的 venue/fee/单池形状。
+
+但当前仓库没有一份正式、完整的 BSC RouteFi V2 执行参数文档，仍缺：
+
+1. 当前 BSC SwapExecutor 接受的 V2 adapter 合约地址；
+2. `Router -> Factory -> venueKey -> adapter -> fee` 的正式版本对应关系；
+3. `hashRoute` 的公开等价编码/哈希公式；现阶段可调用 pure `hashRoute` 避免猜测；
+4. SwapExecutor 实际平台费率、fee token、`FROM_INPUT/FROM_OUTPUT` 的整数取整顺序；
+5. 上述模板在当前 SwapExecutor/Registry 上仍启用的只读验证记录。
+
+因此当前剩余门禁不是“RouteFi 必须支持子母币询价”，也不是“必须修改 RouteFi”，而是
+补齐这组既有执行常量和费率规则。`.tmp` 历史报价、Liquidity Profile、UI-only `0.8%`
+偏移和展示文档只能作为交叉证据，不能单独成为生产执行参数来源。
 
 ### 5.5 现有方法保持不变
 
@@ -374,8 +473,8 @@ Handler 的 BNB 预充值余额。
 - Route-aware 测税继续通过严格反向卖出 Route。
 - 使用 Pancake V2 和 Uniswap V2 Router 完成 BSC fork/state override 只读样本。
 - 恶意 Router 覆盖无限循环/超 Gas、revert、短返回、超长返回、错误数组长度和伪造首尾金额。
-- RouteFi 物化后的每个字段都有正式来源，固定路线 Exact Input/Output 复核通过；
-  未适配 Router 稳定回退，不能生成 executable quote。
+- V2 模板、Pair、逐跳 Leg、平台费、保护边界和 route hash 均有正式来源及向量测试；
+   未适配 Router 稳定返回不可用，不能生成 executable quote。
 - 合约 runtime 低于 EIP-170 上限。
 
 ## 6. Token List v2 前端接入
@@ -430,9 +529,10 @@ interface TokenV2Routing {
 不得静态导入 Handler ABI 或报价实现。
 
 metadata registry 还必须暴露当前 BSC Token List entry 的内容 hash/version。缓存 token list
-或恢复本地币对时，如果子币 metadata 尚未到达，可以暂时走普通 RouteFi；metadata 到达、
-revision 变化或 `v2Routing` 被移除后必须在同一请求上下文重新执行 `supports()`、取消旧请求、
-清除旧 executable 并触发一次重新报价，不能要求用户重新选币或改金额。
+或恢复本地币对时，如果远程 token 的子币 metadata 尚未到达，保持该币对报价 pending，
+不得抢先调用普通 RouteFi；metadata 到达、revision 变化或 `v2Routing` 被移除后必须在同一
+请求上下文重新执行 `supports()`、取消旧请求、清除旧 executable 并触发一次重新报价，
+不能要求用户重新选币或改金额。
 
 ## 7. 独立报价来源
 
@@ -455,13 +555,12 @@ revision 变化或 `v2Routing` 被移除后必须在同一请求上下文重新�
 
 新增来源的受控流程：
 
-1. 调用本地 V2 Handler。
-2. 按第 5.4 节物化完整 Route，并调用 RouteFi 固定路线接口重新报价。
-3. 成功时返回 `sourceId=bsc-v2-child`，但 `raw` 必须继续使用完整
+1. 按 Router 选择唯一、版本匹配的 V2 执行模板。
+2. 调用 `Handler.quoteBestV2Route`，一次取得完整 Route、净金额、平台费和保护边界。
+3. 成功时返回 `sourceId=bsc-v2-child`，`raw` 继续映射为完整
    `RouteFiOnchainRawQuote`，以复用现有 FinalQuote 和提交实现。
-4. Handler 返回无流动性、功能不可用、物化失败或固定路线复核失败时，委托现有
-   `RouteFiOnchainQuoteSource`。
-5. 回退结果保留真实 `sourceId=routefi`。
+4. Handler 返回无流动性、模板不匹配、Pair/哈希/金额计算失败或功能不可用时，本来源
+   返回不可用；不得再调用普通 RouteFi 询价。
 
 不得修改所有 QuoteSource 共用的全局失败切换语义。
 
@@ -475,18 +574,20 @@ revision 变化或 `v2Routing` 被移除后必须在同一请求上下文重新�
 4. 两组分别过滤零地址、端点、自引用和重复地址。
 5. 两组分别按地址小写值确定性排序；不得合并为无法区分邻接约束的单一 base 数组。
 6. Router 直接取自命中子币的 `v2Routing.routerAddress`。
-7. 传入明确的 `childToken`，按固定最多 3 跳调用 Handler。
+7. 以 Router 精确匹配 V2 执行模板；不匹配时不调用 Handler，直接返回暂无路径。
+8. 传入明确的 `childToken`、feeMode、slippage 和模板，按固定最多 3 跳调用 Handler。
 
 正常币对门禁下只会命中一个非常用子币。如果异常状态同时命中两个 Router 不同的子币，
 本地来源返回不可用并等待币对策略修正，不随机选择 Router。
 
 ### 7.3 报价、缓存和过期
 
-- Handler 的最大 `amountOut`/最小 `amountIn` 只决定候选 path；对外报价金额使用
-  RouteFi 固定路线复核结果。
+- Handler 返回的平台费后净 `amountOut`/总 `requiredAmountIn` 既用于候选排序，也作为
+  对外 executable quote 金额。
 - 新来源使用独立缓存命名空间，不读写旧 RouteFi route cache。
 - 缓存键至少包含 chain、tokenIn、tokenOut、Router、母币集合、方向、主动金额、
-  Token List 内容 hash、Handler identity、RouteFi 物化能力版本和完整 route hash。
+  feeMode、slippage、Token List 内容 hash、Handler identity、V2 模板版本、平台费版本
+  和完整 route hash。
 - “Token List revision”固定指 BSC Token List entry 的内容 hash/version，不使用全局
   Manifest revision，避免无关静态资源更新清空路径缓存。
 - Router、母币、Token List 内容 hash/version 或 Handler 地址变化时，旧路径、报价和
@@ -495,18 +596,17 @@ revision 变化或 `v2Routing` 被移除后必须在同一请求上下文重新�
 
 ### 7.4 RouteFi FinalQuote
 
-Handler path 必须先按第 5.4 节物化并由 QuoteEngine 固定路线复核，不能仅凭相邻 token
-自行伪造 V2 Leg：
+Handler 必须按第 5.4 节的已验证模板构造完整 V2 Route：
 
 - Leg 数等于池跳数，最多 3。
-- 完整 Leg 字段和 `routeHash` 来自正式 RouteFi 物化契约。
-- 复用现有 RouteFi Route 类型、固定路线 quote 结果和 FinalQuote builder。
-- 复用现有手续费、滑点、`minOut/maxIn` 和 executable key 逻辑。
+- 完整 Leg 字段来自模板、获胜 path 和逐 Pair 校验；`routeHash` 来自 pure `hashRoute`
+  或正式等价算法。
+- Handler quote 映射为现有 RouteFi Route/QuoteResult 类型并复用 FinalQuote builder。
+- 平台费、滑点、`minOut/maxIn` 由 Handler 按冻结规则计算，前端只校验并消费结果。
 - 不使用 UI 展示偏移代替真实 RouteFi 执行金额。
-- 无法按正式契约物化或无法通过固定路线复核的路径不生成 executable quote，
-  转入普通 RouteFi 回退。
+- 模板、Pair、金额、平台费或 hash 任一项无法验证时不生成 executable quote。
 - 用户报价 Route 不一定以 WBNB 为一端。测税必须为目标子币单独执行一次固定样本额的
-  `WBNB -> child` 候选搜索、RouteFi 物化和固定路线复核，再生成同池、反序、连续的
+  `WBNB -> child` Handler 报价，再生成同池、反序、连续的
   `child -> WBNB` Route；不得把任意 `common -> child` 用户 Route 直接冒充测税买入 Route。
 - 测税买卖 Route 继续满足现有 Handler 最多 4 legs、每 leg 单池和严格反向约束；
   无法构造时税率返回 unavailable，不阻断正常报价和交易。
@@ -524,13 +624,13 @@ src/ecosystems/evm/domains/quotes/bsc-v2-child/
   index.ts
   source.ts
   handler-client.ts
-  candidate-path.ts
-  routefi-materializer.ts
+  v2-template.ts
+  quote-mapper.ts
 ```
 
 QuoteSource 属于当前 `domains/quotes`，不得在 `features/swap` 下创建第二套 QuoteSource
-分层。轻量 metadata 判定留在 token/domain 层，重型 Handler ABI、物化器和 RouteFi
-固定路线实现只从上述 lazy 入口加载。
+分层。轻量 metadata 判定留在 token/domain 层，重型 Handler ABI、V2 模板和 quote
+映射只从上述 lazy 入口加载。
 
 加载要求：
 
@@ -539,7 +639,7 @@ QuoteSource 属于当前 `domains/quotes`，不得在 `features/swap` 下创建�
 - 只有任意一端命中有效子币 metadata 时才动态 import。
 - loading 使用现有品牌 Loading，不增加加载文案。
 - 空金额可以加载 chunk，但不发 Handler 请求。
-- chunk 加载失败时只禁用新增来源，不影响普通 RouteFi。
+- chunk 加载失败时子币报价不可用；普通非子币 RouteFi 不受影响。
 - 不新增依赖；复用现有 viem、RouteFi 类型和工具。
 
 构建验收：
@@ -555,14 +655,15 @@ QuoteSource 属于当前 `domains/quotes`，不得在 `features/swap` 下创建�
 | Token List v1 | 完全保持现有行为 |
 | schema v2 普通 token | 完全保持现有 QuoteSource |
 | `v2Routing` 结构错误 | 拒绝新 payload，使用 last-known-good |
-| chunk 加载失败 | 禁用新增来源，回退普通 RouteFi |
+| chunk 加载失败 | 子币报价不可用；普通非子币 RouteFi 不受影响 |
 | Router 地址错误或调用异常 | Handler 返回无流动性 |
 | Router 恶意耗 Gas 或返回异常数据 | 单候选失败；硬上限保护整次调用 |
 | 部分候选路径失败 | 忽略失败路径，继续比较 |
-| 全部候选失败 | 回退普通 RouteFi；仍失败后显示暂无路径 |
+| 全部候选失败 | 显示暂无路径，不调用普通 RouteFi 询价 |
 | Handler 新方法不可用 | 禁用新增来源，普通来源继续运行 |
-| 缺少正式 RouteFi 物化契约 | 阻断功能实现，不允许猜测 Route 字段 |
-| 路径无法物化或固定路线复核失败 | 不生成 executable，回退普通 RouteFi |
+| Router 没有匹配的 V2 执行模板 | 不调用 Handler；显示暂无路径 |
+| 缺少 adapter/模板对应关系、平台费或 hash 规则 | 该模板保持禁用，不允许用样本值代替 |
+| Pair、Route 构造或 hash 失败 | 不生成 executable，显示暂无路径 |
 | 两端均非常用 | 保留新选择 token，另一端自动换成 BNB |
 | 母币 `visible=false` | 不展示，但仍参与候选路径 |
 | 后台移除 `v2Routing` | revision 更新后清除相关缓存并恢复普通来源 |
@@ -573,16 +674,16 @@ Router、RPC、ABI、候选数量和内部错误只进入脱敏开发日志，�
 
 1. 将当前 BSC Handler 及配套脚本、记录统一迁入 `ca/bsc/`，切换全部命令和文档，
    并通过 ABI、metadata-stripped runtime 和现有回归。
-2. 与 RouteFi 提供方冻结第 5.4 节物化契约，并用一个 Pancake V2、一个 Uniswap V2
-   和一个未适配 Router 样本证明“可执行/回退”边界；未完成时停止后续实现。
+2. 补齐第 5.4.3 节 V2 adapter、Router/Factory/venue/fee 对应关系、平台费和 hash 规则，
+   用一个 Pancake V2、一个 Uniswap V2 和一个未适配 Router 样本证明“可执行/不可用”边界。
 3. 冻结 `getTokenPricesWithRoutes` 完整 ABI、逐项状态和 route hash 校验方法。
-4. 实现 `findBestV2Route`、Route-aware 现价、调用硬上限和恶意 Router Harness。
+4. 实现 `quoteBestV2Route`、Route-aware 现价、调用硬上限和恶意 Router Harness。
 5. 增加 Token List v2 类型、parser、fixtures、cache schema 和完整 metadata registry。
 6. 补充子币选择、常用币自动替换、恢复状态和 metadata 延迟到达后的重新选源测试。
 7. 注册轻量 `bsc-v2-child` lazy QuoteSource 和统一 RouteFi 可执行来源能力判断。
-8. 实现 Handler client、候选参数、Exact Input/Output 和 RouteFi 物化/固定路线复核。
-9. 打通完整 Route 到现价、测税、Preview、FinalQuote 和提交前重新报价。
-10. 完成独立缓存、stale response 和 RouteFi 回退。
+8. 实现 Handler client、V2 模板匹配、Exact Input/Output、平台费和 Route 构造。
+9. 打通完整 Route 到现价、测税、Preview、FinalQuote 和提交前 Handler 重新报价。
+10. 完成独立缓存、stale response 和子币失败隔离。
 11. 完成异步分包、首屏和跨链构建门禁。
 12. 完成组件、E2E、授权、EIP-5792 和交易回归。
 13. 由用户另行确认后部署并只读验收新 Handler。
@@ -600,8 +701,8 @@ Router、RPC、ABI、候选数量和内部错误只进入脱敏开发日志，�
 - direct base / bridge 分组、去重、排序、邻接规则和最多 3 跳。
 - Exact Input/Output 最优路径选择。
 - 候选邻接约束、57 条硬上限、单调用 Gas/returndata 防护和恶意 Router 隔离。
-- RouteFi Route 物化字段来源、固定路线复核、未适配 Router 回退。
-- Handler 无流动性和普通 RouteFi 回退。
+- V2 模板字段来源、Pair 校验、平台费/滑点取整、route hash 和未适配 Router 不可用。
+- Handler 无流动性时不触发普通 RouteFi 询价。
 - RouteFi Leg、route hash、严格反向 Route、现价和测税请求。
 - `bsc-v2-child` 在 Allowance、FinalQuote、税率、Native MAX、刷新和提交中统一按
   RouteFi 可执行来源处理，不能落入内盘分支。
@@ -644,16 +745,16 @@ pnpm run report:bundle
 ### 12.1 发布
 
 1. 前端先支持 Token List v1/v2，新增来源保持功能关闭。
-2. RouteFi 物化契约和试点 Router 的固定路线复核门禁通过。
+2. 试点 Router 的 V2 模板、平台费、route hash 和 SwapExecutor Gas 估算门禁通过。
 3. 部署并只读验收新 Handler。
 4. 原子更新 BSC Handler 地址、ABI、缓存 schema 和能力标识。
 5. 后台发布少量试点子币配置。
-6. 开启 `bsc-v2-child`，观察 Handler/RPC 失败率、报价延迟和 RouteFi 回退。
+6. 开启 `bsc-v2-child`，观察 Handler/RPC 失败率、报价延迟和暂无路径率。
 7. 小额真实钱包验证通过后再扩大配置范围。
 
 ### 12.2 回滚
 
-- 关闭 `bsc-v2-child` 后恢复普通 RouteFi，不影响 token 展示。
+- 关闭 `bsc-v2-child` 后恢复发布前行为，不影响 token 展示和普通非子币 RouteFi。
 - Handler 地址与 ABI 可原子切回上一版本。
 - Token List 回滚 v1 后，前端停止识别子币并清理新来源缓存。
 - 不删除历史内容寻址 JSON、Handler 部署记录或验证报告。
@@ -669,8 +770,8 @@ pnpm run report:bundle
 - 任意一端为子币时才加载并触发独立报价来源。
 - 两端非常用时保留新选择代币，并自动恢复 BNB 常用币锚。
 - Router 异常由 Handler 转换为无流动性，前端不做 Router 预验证。
-- Handler path 已通过正式 RouteFi 物化契约变成完整 Route，并由
-  `quoteRouteExactInput/quoteRouteExactOutput` 复核；不存在前端猜测字段。
+- Handler 已按正式 V2 执行模板把最优 path 变成完整 Route，并按 Router amounts、
+  SwapExecutor 平台费和滑点规则返回 executable quote；子母币流程不调用 RouteFi 询价。
 - 最多 3 跳、多母币、Exact Input/Output、指定 Route 现价和测税闭环通过。
 - 候选数量、Router 单调用 Gas、returndata 和最坏总 Gas 均有硬上限及恶意合约回归。
 - 最终交易继续使用现有 RouteFi SwapExecutor。
