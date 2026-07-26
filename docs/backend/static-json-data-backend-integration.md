@@ -2,9 +2,11 @@
 
 更新时间：2026-07-22
 
-状态：Token List、Token Ranking、Banners 与 Announcements 均已由后端实现并验证通过；前端已完成公告 schema、Manifest client、SHA-256 校验、last-known-good 缓存及线上数据源联调。
+状态：Token List、Token Ranking、Banners 与 Announcements 均已由后端实现并验证通过。
 
-本文是静态数据契约的事实源，只保留前后端必须共同遵守的协议，不内嵌容易漂移的发布脚本；发布工具应在后端仓库实现并测试。公告字段和数据结构已经合入本文，完整 Manifest 示例及后端增量验收仍见公告后端计划。
+本文是后端静态数据发布契约的事实源，只保留数据结构、校验、发布、验证与回滚规则，
+不内嵌容易漂移的发布脚本；发布工具应在后端仓库实现并测试。公告字段和数据结构已经合入本文，
+完整 Manifest 示例及后端增量验收仍见公告后端计划。
 
 ## 1. 文件结构
 
@@ -73,7 +75,7 @@
 字段规则：
 
 - 顶层只允许 `schemaVersion`、`revision`、`updatedAt`、`resources`。
-- `schemaVersion` 为正整数。未启用公告的现有 Manifest 使用 `1`；首次增加 `resources.announcements` 时升级为 `2`。前端只根据 announcements entry 是否存在启用公告，不根据版本号分支公告行为。
+- `schemaVersion` 为正整数。未启用公告的现有 Manifest 使用 `1`；首次增加 `resources.announcements` 时升级为 `2`。
 - `revision` 与 entry `version` 为 1–40 字符非空字符串。
 - entry 只允许 `version`、`hash`、`url`；URL 中的 chain id 与 hash 必须和 key/字段一致。
 - `resources.tokenLists`、`resources.tokenRankings`、`resources.banners` 必须同时存在；`resources.announcements` 可选。公告启用后即使列表为空也必须保留 entry，并指向包含空数组的新内容对象。
@@ -113,9 +115,9 @@
 | `logoUrl` | 可选，必须是同链 `/data/token-icons/<chainId>/<hash>.<ext>` |
 | `visible` | 必填 boolean；临时隐藏用 `false`，彻底下架才从完整快照移除 |
 
-不允许价格、余额、路由、风险、内盘类型、排序权重或业务临时字段。原生币不以零地址 token 记录写入列表；前端从链配置提供原生币。
+不允许价格、余额、路由、风险、内盘类型、排序权重或业务临时字段。原生币不以零地址 token 记录写入列表。
 
-前端 parser 为已有数据兼容允许 token icon 的 SVG 后缀，但新发布素材仍只允许 `png/jpg/jpeg/webp/avif` 栅格图片；不要新增 SVG 发布依赖。
+新发布 token icon 只允许 `png/jpg/jpeg/webp/avif` 栅格图片，不接受 SVG。
 
 ## 4. Token Ranking
 
@@ -158,7 +160,7 @@
 | `qqGroups` | 可选，最多 10 个不重复十进制字符串，不得以 JSON number 传输 |
 | `otherUrls` | 可选，最多 10 个不重复 HTTPS 链接，不允许 URL 用户名/密码 |
 
-后端发布校验还必须确保 ranking 地址存在于同链 token list；`visible=true` 的 ranking 不得引用 `visible=false` 的 token。前端 parser 会独立校验单个 payload，但不会替代发布端跨资源一致性校验。
+后端发布校验还必须确保 ranking 地址存在于同链 token list；`visible=true` 的 ranking 不得引用 `visible=false` 的 token。
 
 ## 5. Banners
 
@@ -182,7 +184,7 @@
 - `imageUrl` 必须是内容寻址的 `png/jpg/jpeg/webp/avif` 图片。
 - `visible` 必填 boolean。
 - `linkUrl` 可省略；允许安全站内根路径或不含用户名/密码的 HTTPS URL。
-- `expiresAt` 可省略；存在时发布前必须删除已经到期的条目，不能只依赖前端隐藏。
+- `expiresAt` 可省略；存在时发布前必须删除已经到期的条目。
 - 图片宽高比固定 `43:12`，不得低于 `430 × 120 px`，推荐 `1290 × 360 px`。
 
 ## 6. Announcements
@@ -228,7 +230,7 @@ SHA-256 以对象实际响应的原始字节计算，不以解析后 JSON、压�
 
 额外要求：
 
-- Manifest 与内容请求各自应在 8 秒内响应；前端会在失败时使用 last-known-good 并限次重试。
+- Manifest 与内容请求各自应在 8 秒内响应。
 - 跨域读取只开放实际站点来源及 `GET/HEAD`。
 - 图片 URL 必须位于本项目受控 Bucket/CDN。外部图片先下载、验证真实媒体格式/大小，再按最终字节重新发布。
 - CDN/网关建议增加 `X-Content-Type-Options: nosniff`。
@@ -286,16 +288,9 @@ rollback <resource> --environment <env> --version <version>
 
 `<resource>` 至少覆盖 `token-list:<chainId>`、`token-ranking:<chainId>`、`banners` 与 `announcements`。工具需要记录资源版本/hash、Manifest ETag/VersionId、操作者和时间，并在 verify 中下载每张图片检查实际 hash、媒体格式、尺寸和响应头。
 
-前端契约事实源：
-
-- `src/shared/static-data/types.ts`
-- `src/shared/static-data/schema.ts`
-- `src/shared/static-data/announcement-schema.ts`
-- `src/shared/static-data/announcement-resource.ts`
-- `src/shared/static-data/client.ts`
-- `tests/fixtures/static-data/`
-
-后端实现不得复制一份与这些文件长期脱离的 schema。协议字段发生变化时，必须先升级 `schemaVersion` 或维持向后兼容，再同步两端测试与本文。
+本文件是后端发布契约的维护入口。发布工具应把本文中的 schema、跨资源引用、内容寻址、
+条件写入和回滚规则落实为版本化测试。协议字段发生变化时，必须先升级 `schemaVersion`
+或维持向后兼容，并同步更新发布工具测试与本文。
 
 ## 12. 交付检查表
 

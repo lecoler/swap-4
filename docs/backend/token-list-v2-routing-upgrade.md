@@ -3,36 +3,53 @@
 更新时间：2026-07-26
 
 状态：待后端实施。本文件是 BSC 子母代币 V2 路由字段的后端交付契约；
-通用静态数据发布、Manifest、内容寻址、缓存头和回滚规则继续遵守
-[`static-json-data-backend-integration.md`](static-json-data-backend-integration.md)。
+同时包含实施所需的通用静态数据发布约束，不依赖其他仓库文件。
 
-前端总计划：
-[`../plans/bsc-v2-child-token-routing-plan.md`](../plans/bsc-v2-child-token-routing-plan.md)。
+## 1. 通用静态数据发布约束摘要
 
-## 1. 升级目标
+- BSC 使用 `chainId=56`，Token List 内容文件使用
+  `/data/token-list/56.<sha256>.json`。
+- JSON 使用 UTF-8、无 BOM；`updatedAt` 使用 UTC
+  `YYYY-MM-DDTHH:mm:ssZ`；URL 使用站点根相对路径。
+- 内容文件以最终响应字节的小写 SHA-256 命名，使用
+  `Cache-Control: public, max-age=31536000, immutable`，禁止原地覆盖。
+- `/manifest.json` 使用稳定路径和短缓存。BSC Token List entry 必须包含
+  `version/hash/url`，并与 payload version、真实响应字节 hash 和文件路径一致。
+- 发布顺序固定为：校验源数据 → 生成并上传内容对象 → 从真实入口复核内容对象 →
+  读取当前 Manifest/ETag → 合并目标 entry → 使用 `If-Match` 条件写入 →
+  从真实入口复核完整引用链。
+- Manifest 更新必须保留其他链和其他资源；遇到 `409/412` 时重新读取、合并和全量校验，
+  禁止无条件覆盖。
+- 回滚只把 BSC Token List entry 指向已验证的历史内容对象，并生成新的 Manifest
+  `revision/updatedAt`；禁止直接恢复整份旧 Manifest。
+- 发布工具至少提供 validate、dry-run、publish、verify 和 rollback，并记录操作者、
+  资源版本/hash、Manifest ETag/VersionId 和时间。
+- 内容请求应在 8 秒内响应，Content-Type 为
+  `application/json; charset=utf-8`；真实 CDN 响应必须纳入发布验收。
+
+## 2. 升级目标
 
 后端管理端需要允许运营人员为 BSC Token List 中的某个代币配置：
 
 - 一个任意 V2-compatible Router 合约地址；
 - 一个或多个母币地址。
 
-发布后的前端仅在当前交易对任意一端命中该配置时，加载 BSC V2 子币独立报价来源。
-Router 和母币列表完全由后端 JSON 提供，前端不维护 Router 白名单。
+Router 和母币列表必须完整写入 Token List JSON。Router 不使用品牌白名单，
+由后台录入、发布工具验证并通过内容寻址文件交付。
 
-## 2. 版本策略
+## 3. 版本策略
 
 - BSC Token List 增加路由字段后，payload `schemaVersion` 从 `1` 升级为 `2`。
 - Manifest 自身无需因本字段单独升级；仍按当前 Manifest schema 和 entry 规则发布。
 - Token List entry `version/hash/url` 和 Manifest `revision/updatedAt` 必须随内容变化更新。
-- 新前端同时兼容 Token List schema v1 与 v2。
 - schema v1 token 继续只允许原字段，不得夹带 `v2Routing`。
 - schema v2 普通 token 可以省略 `v2Routing`。
 - Solana 和非 BSC Token List 第一版继续使用现有 schema；不得发布 `v2Routing`。
-- 上线顺序必须是“前端先支持 v2，后端再发布 v2”，避免旧前端因严格 schema 拒绝新数据。
+- 首次发布 v2 必须纳入正式变更窗口，联调环境验收通过后才允许提升生产 Manifest entry。
 
-## 3. JSON 结构
+## 4. JSON 结构
 
-### 3.1 可直接理解的模板
+### 4.1 可直接理解的模板
 
 下面是字段模板，尖括号内容不是可发布地址：
 
@@ -73,7 +90,7 @@ Router 和母币列表完全由后端 JSON 提供，前端不维护 Router 白�
 后台管理端可以提供启用开关，但关闭时必须在发布 JSON 中整体省略 `v2Routing`，
 不能发布半配置对象。
 
-### 3.2 新增字段
+### 4.2 新增字段
 
 | 字段 | 类型 | 必填 | 规则 |
 | --- | --- | --- | --- |
@@ -89,14 +106,14 @@ Router 和母币列表完全由后端 JSON 提供，前端不维护 Router 白�
 - RouteFi Adapter、venue 或 routeHash；
 - 实时价格、流动性、税率或风险；
 - exact input/output 开关；
-- 前端 chunk、缓存或功能开关。
+- 缓存、运行时状态或功能开关。
 
-这些运行时数据不得固化到 Token List。RouteFi Adapter 可执行性由前端和已部署合约
-在运行时能力门禁中验证，不能仅凭后端配置宣称可交易。
+这些运行时数据不得固化到 Token List。后台只能声明 Router 已通过本文规定的只读能力校验，
+不能把该校验结果表述为交易可执行性或流动性保证。
 
-## 4. 地址和引用校验
+## 5. 地址和引用校验
 
-### 4.1 Router
+### 5.1 Router
 
 发布工具必须校验：
 
@@ -109,10 +126,9 @@ Router 和母币列表完全由后端 JSON 提供，前端不维护 Router 白�
 6. wrapped native getter 至少有一个符合该 Router 实现；校验结果写入后端发布日志，
    但不增加 JSON 字段。
 
-Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI 校验即可发布；
-运行时单条路径回滚由 Handler 隔离，全部失败时前端显示暂无流动性。
+Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI 校验即可发布。
 
-### 4.2 母币
+### 5.2 母币
 
 每个 `additionalBaseAddresses` 项必须：
 
@@ -127,7 +143,7 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 母币自身可以同时是另一个子币，但当前子币寻路只读取直接配置的一层
 `additionalBaseAddresses`，不会递归合并母币的母币。
 
-### 4.3 发布一致性
+### 5.3 发布一致性
 
 - 后端必须先解析完整 token 数组，再执行跨 token 引用校验。
 - 任意一条子币配置错误时，整份候选 Token List v2 发布失败。
@@ -135,11 +151,11 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 - 地址比较大小写不敏感，最终输出使用后端验证后的 EIP-55 形式。
 - 同一个子币只能出现一次，继续沿用现有 token 地址去重规则。
 
-## 5. Router 参考值
+## 6. Router 参考值
 
-以下仅是后台录入和联调参考，不是 Handler 白名单。
+以下仅是后台录入、校验工具和测试环境的参考值，不是 Router 白名单。
 
-### 5.1 PancakeSwap V2 Router（BSC Mainnet）
+### 6.1 PancakeSwap V2 Router（BSC Mainnet）
 
 ```text
 0x10ED43C718714eb63d5aA57B78B54704E256024E
@@ -151,7 +167,7 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 - 2026-07-26 本地复核：`viem.getAddress()` 原样通过；BSC PublicNode
   `eth_getCode` 返回非空 runtime，长度 `21,936` bytes。
 
-### 5.2 Uniswap V2 Router02（BNB Chain）
+### 6.2 Uniswap V2 Router02（BNB Chain）
 
 ```text
 0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24
@@ -163,10 +179,10 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 - 2026-07-26 本地复核：`viem.getAddress()` 原样通过；BSC PublicNode
   `eth_getCode` 返回非空 runtime，长度 `17,891` bytes。
 
-后端不得因为地址与上述参考值不同就拒绝发布；新增任意 Router 时按第 4.1 节重新完成
+后端不得因为地址与上述参考值不同就拒绝发布；新增任意 Router 时按第 5.1 节重新完成
 链、checksum、runtime 和 V2 ABI 校验。
 
-## 6. 后台管理项
+## 7. 后台管理项
 
 建议在 BSC 代币编辑页增加：
 
@@ -179,38 +195,32 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 | 只读验证 | action | 展示 Router code、Factory、wrapped native 和一次探测结果 |
 
 管理端保存草稿时可以暂时不完整，但执行 publish/dry-run 时必须满足完整 schema。
-管理端应展示“Router 可由调用方任意配置，但最终 RouteFi 是否可执行仍由前端和合约门禁确认”，
-避免把 Router 只读成功等同于生产可交易。
+管理端应明确展示“只读校验通过不代表存在可成交路径”，避免把 Router ABI 探测结果
+等同于生产可交易。
 
-## 7. 前端解析约定
+## 8. 发布数据语义
 
-后端需要了解以下前端行为，以便联调：
+- `v2Routing` 存在且完整时，该 token 才是子币；关闭配置时整体省略该对象。
+- 一个子币配置一个 Router，并可配置 1–8 个直接母币。
+- 母币地址必须引用同一份 BSC Token List 的 token；`visible=false` 仍可作为母币。
+- 母币关系只读取一层，不递归展开母币自身的 `v2Routing`。
+- Router、母币数组、token 内容或顺序发生变化时，都必须生成新的 payload
+  `version/hash/url` 和 Manifest `revision/updatedAt`。
+- Router 只读探测失败不允许发布；发布工具不得静默删除错误配置后继续发布。
 
-- Token List v1：没有子币配置，全部走现有来源。
-- Token List v2：只有 `v2Routing` 完整有效的 token 被标记为子币。
-- 任意交易端命中子币时才动态加载新增报价 chunk。
-- 如果币对两侧均不是 RouteFi 常用代币，前端保留用户刚选择的 token，
-  并把另一端自动替换为 BNB。
-- 候选路径由 BSC 常用代币、当前子币母币和交易端点组成，最多 3 个池跳。
-- Router 请求失败不会使 Token List 失效；只影响该次报价并触发普通 RouteFi 回退。
-- Token List revision、Router 或母币变化会使旧子币 Route 和报价缓存失效。
-- `visible=false` 母币不出现在选币弹层，但前端仍保留其路由 metadata。
+## 9. 发布流程
 
-## 8. 发布流程
+1. 在后台为试点子币录入 Router 和母币。
+2. 执行 token list v2 schema、地址、Router ABI 和跨 token 引用校验。
+3. 执行 `publish token-list:56 --environment <env> --dry-run`。
+4. 生成新的 payload version、UTF-8 JSON 字节和 SHA-256。
+5. 上传内容寻址 JSON，不覆盖旧对象。
+6. 从真实 CDN 重新下载并校验 hash、Content-Type 和 Cache-Control。
+7. 使用当前 Manifest ETag 合并更新 BSC `tokenLists["56"]` entry。
+8. 从真实入口读取 Manifest 和 Token List v2，确认字段、hash、版本与响应头正确。
+9. 第一批只发布少量试点子币；验证发布、查询和回滚流程后再扩大配置。
 
-1. 确认目标环境前端已经支持 Token List schema v2。
-2. 在后台为试点子币录入 Router 和母币。
-3. 执行 token list v2 schema、地址、Router ABI 和跨 token 引用校验。
-4. 执行 `publish token-list:56 --environment <env> --dry-run`。
-5. 生成新的 payload version、UTF-8 JSON 字节和 SHA-256。
-6. 上传内容寻址 JSON，不覆盖旧对象。
-7. 从真实 CDN 重新下载并校验 hash、Content-Type 和 Cache-Control。
-8. 使用当前 Manifest ETag 合并更新 BSC `tokenLists["56"]` entry。
-9. 从真实入口读取 Manifest 和 Token List v2，确认新字段未被 CDN/序列化层删除。
-10. 联调普通 token、子币买入、子币卖出、无流动性 Router 和隐藏母币。
-11. 第一批只发布少量试点子币；观察后再扩大配置。
-
-## 9. 回滚
+## 10. 回滚
 
 后端回滚不删除新内容对象：
 
@@ -218,11 +228,9 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 2. 把 BSC token list entry 指向上一份已验证的 schema v1 或 v2 内容。
 3. 生成新的 Manifest revision/updatedAt。
 4. 使用 `If-Match` 条件写入。
-5. 从真实入口确认前端恢复普通 RouteFi 行为。
+5. 从真实入口确认 Manifest entry、历史 JSON、hash、Content-Type 和 Cache-Control 正确。
 
-前端双版本兼容，因此回滚到 schema v1 不需要同步回滚前端。
-
-## 10. 后端测试清单
+## 11. 后端测试清单
 
 - schema v1 原样通过。
 - schema v1 携带 `v2Routing` 必须失败。
@@ -237,12 +245,12 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 - dry-run 不写入对象或 Manifest。
 - v2 发布后可以按 Manifest entry 原子回滚到 v1。
 
-## 11. 后端交付完成定义
+## 12. 后端交付完成定义
 
 - 管理端可以配置任意 BSC V2 Router 和 1–8 个母币。
 - 发布工具完整支持 Token List schema v2 和跨 token 引用校验。
 - Router 只做通用链上/ABI 校验，不存在品牌白名单。
-- 前端联调环境至少有一个 Pancake V2 样本、一个 Uniswap V2 样本和一个无流动性样本。
+- 联调环境至少有一个 Pancake V2 样本、一个 Uniswap V2 样本和一个无流动性样本。
 - 普通 token JSON 和 Token Ranking 不增加无关字段。
 - v1/v2 发布、验证和回滚均通过真实 CDN。
 - 后端文档、字段帮助、发布日志和操作审计可以追溯 Router 与母币变更。
