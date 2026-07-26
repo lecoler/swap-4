@@ -22,6 +22,7 @@
     "check:css-compat": "node scripts/assert-css-compat.mjs",
     "validate:handler-price": "node contracts/scripts/validate-routefi-price-handler.mjs",
     "validate:handler-tax": "node contracts/scripts/validate-handler-tax-routes-and-withdraw.mjs",
+    "validate:bsc:v2-child-routes": "node scripts/dev/validate-bsc-v2-child-common-tokens.mjs",
     "validate:handler:base:price": "node ca/base/scripts/validate-internal-anchor-price.mjs",
     "validate:handler:base:price:candidate": "node ca/base/scripts/validate-internal-anchor-price.mjs",
     "validate:handler:base:security": "node ca/base/scripts/validate-handler-security.mjs",

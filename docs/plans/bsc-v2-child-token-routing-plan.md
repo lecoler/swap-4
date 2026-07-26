@@ -596,6 +596,9 @@ USDT Route 使用 3 个单池 Leg，`routeHash` 为
 
 #### 5.6.2 BSC 全部 common token 扩展样本
 
+完整复现环境、脚本、地址、候选算法、state override、Route 编码、原始结果和排错说明见
+[`../bsc-v2-child-routing-reproduction.md`](../bsc-v2-child-routing-reproduction.md)。
+
 按项目唯一事实源 `src/ecosystems/evm/config/profiles/bsc/tokens.ts` 覆盖 BNB、WBNB、
 ETH、USDT、USDC、USD1、FIST。测试区块范围为 `112276171–112276361`；每个输入枚举
 7 条受邻接约束的 Pancake V2 候选，均只有表中 1 条 Router 报价成功。所有 ERC-20
