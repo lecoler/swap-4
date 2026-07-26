@@ -35,7 +35,7 @@
 - 一个或多个母币地址。
 
 Router 和母币列表必须完整写入 Token List JSON。Router 不使用品牌白名单，
-由后台录入、发布工具验证并通过内容寻址文件交付。
+由后台管理员录入和维护，并通过内容寻址文件交付。
 
 ## 3. 版本策略
 
@@ -70,13 +70,12 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
       "v2Routing": {
         "routerAddress": "<EIP-55 V2 Router合约地址>",
         "additionalBaseAddresses": [
-          "<EIP-55 母币一合约地址>",
-          "<EIP-55 母币二合约地址>"
+          "<EIP-55 母币合约地址>"
         ]
       }
     },
     {
-      "address": "<与上方母币一完全一致的EIP-55地址>",
+      "address": "<与上方母币完全一致的EIP-55地址>",
       "symbol": "BASE1",
       "name": "Routing Base Token",
       "decimals": 18,
@@ -95,8 +94,8 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
 | 字段 | 类型 | 必填 | 规则 |
 | --- | --- | --- | --- |
 | `token.v2Routing` | object | 否 | 仅 BSC schema v2 允许；存在即启用子币 V2 路由 |
-| `v2Routing.routerAddress` | string | 是 | 非零、完整 42 字符 EIP-55 地址；BSC 上必须有 runtime code |
-| `v2Routing.additionalBaseAddresses` | string[] | 是 | 1–8 项；完整 EIP-55 地址；大小写不敏感去重 |
+| `v2Routing.routerAddress` | string | 是 | 非零、完整 42 字符 EIP-55 地址；必须支持第 5.1 节两个方法 |
+| `v2Routing.additionalBaseAddresses` | string[] | 是 | 1–8 项；完整 EIP-55 地址；大小写不敏感去重；顺序不表示优先级 |
 
 `v2Routing` 只允许 `routerAddress` 和 `additionalBaseAddresses` 两个 key。
 第一版不发布以下字段：
@@ -115,20 +114,30 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
 
 ### 5.1 Router
 
-发布工具必须校验：
+本功能只要求 Router 提供以下两个标准 V2 只读方法：
 
-1. 地址是完整 EIP-55 checksum，非零。
-2. 目标网络固定为 BSC Mainnet，Chain ID `56`。
-3. `eth_getCode(router, latest)` 返回非空。
-4. 只读调用符合 V2 Router 的 `getAmountsOut(uint256,address[])` 和
-   `getAmountsIn(uint256,address[])` 返回结构。
-5. `factory()` 可读取且返回非零、有 code 的 Factory。
-6. wrapped native getter 至少有一个符合该 Router 实现；校验结果写入后端发布日志，
-   但不增加 JSON 字段。
+```solidity
+function getAmountsOut(
+    uint256 amountIn,
+    address[] calldata path
+) external view returns (uint256[] memory amounts);
 
-Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI 校验即可发布。
+function getAmountsIn(
+    uint256 amountOut,
+    address[] calldata path
+) external view returns (uint256[] memory amounts);
+```
+
+后端只检查 Router 是否存在上述两个完整方法签名，不检查 Factory、wrapped native getter、
+流动性、Pair、价格或路径调用结果，也不要求两个方法针对某条测试路径调用成功。
+
+Router 不做品牌白名单。后台管理员有权利和义务维护 Router 配置，负责确认目标网络、
+地址来源和合约可信度；这些管理责任不通过额外的代码限制或 Router 白名单替代。
 
 ### 5.2 母币
+
+母币是与当前子币存在预期 V2 流动性连接、可作为该子币路径中间节点的代币。
+它不表示所有权关系，也不要求属于常用代币。
 
 每个 `additionalBaseAddresses` 项必须：
 
@@ -143,6 +152,9 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 母币自身可以同时是另一个子币，但当前子币寻路只读取直接配置的一层
 `additionalBaseAddresses`，不会递归合并母币的母币。
 
+母币数组顺序不表示路径优先级，所有配置项均作为候选母币。后台应在大小写不敏感去重后，
+按地址的小写值升序输出，避免同一配置仅因顺序变化生成新的 payload hash。
+
 ### 5.3 发布一致性
 
 - 后端必须先解析完整 token 数组，再执行跨 token 引用校验。
@@ -153,7 +165,7 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 
 ## 6. Router 参考值
 
-以下仅是后台录入、校验工具和测试环境的参考值，不是 Router 白名单。
+以下仅是后台录入和测试环境的参考值，不是 Router 白名单。
 
 ### 6.1 PancakeSwap V2 Router（BSC Mainnet）
 
@@ -164,8 +176,6 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 - 官方来源：[PancakeSwap v2 Addresses](https://developer.pancakeswap.finance/contracts/v2/addresses)
 - BscScan：
   [PancakeSwap V2 Router](https://bscscan.com/address/0x10ED43C718714eb63d5aA57B78B54704E256024E#code)
-- 2026-07-26 本地复核：`viem.getAddress()` 原样通过；BSC PublicNode
-  `eth_getCode` 返回非空 runtime，长度 `21,936` bytes。
 
 ### 6.2 Uniswap V2 Router02（BNB Chain）
 
@@ -176,11 +186,9 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 - 官方来源：[Uniswap V2 Deployments](https://developers.uniswap.org/docs/protocols/v2/deployments)
 - BscScan：
   [Uniswap V2 Router02](https://bscscan.com/address/0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24#code)
-- 2026-07-26 本地复核：`viem.getAddress()` 原样通过；BSC PublicNode
-  `eth_getCode` 返回非空 runtime，长度 `17,891` bytes。
 
-后端不得因为地址与上述参考值不同就拒绝发布；新增任意 Router 时按第 5.1 节重新完成
-链、checksum、runtime 和 V2 ABI 校验。
+后端不得因为地址与上述参考值不同就拒绝发布；新增任意 Router 时只检查第 5.1 节
+两个标准 V2 方法是否存在。
 
 ## 7. 后台管理项
 
@@ -189,14 +197,13 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 | 管理项 | 控件 | 校验 |
 | --- | --- | --- |
 | 启用 V2 子币路由 | switch | 关闭时清空草稿或不发布 `v2Routing` |
-| V2 Router 地址 | address input | EIP-55、BSC code、V2 ABI |
+| V2 Router 地址 | address input | 非零、完整 EIP-55 地址，存在两个标准 V2 方法 |
 | 母币列表 | 多选 + 地址搜索 | 只能选择当前 BSC Token List 中的 token，1–8 项 |
 | 母币可见性 | 复用 token visible | `false` 仍允许作为路由母币 |
-| 只读验证 | action | 展示 Router code、Factory、wrapped native 和一次探测结果 |
 
 管理端保存草稿时可以暂时不完整，但执行 publish/dry-run 时必须满足完整 schema。
-管理端应明确展示“只读校验通过不代表存在可成交路径”，避免把 Router ABI 探测结果
-等同于生产可交易。
+管理员对 Router 配置的正确性负责；系统只检查两个标准 V2 方法是否存在，
+不代替管理员判断 Router 可信度、流动性和实际可成交性。
 
 ## 8. 发布数据语义
 
@@ -206,19 +213,20 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 - 母币关系只读取一层，不递归展开母币自身的 `v2Routing`。
 - Router、母币数组、token 内容或顺序发生变化时，都必须生成新的 payload
   `version/hash/url` 和 Manifest `revision/updatedAt`。
-- Router 只读探测失败不允许发布；发布工具不得静默删除错误配置后继续发布。
+- Router 缺少任一标准 V2 方法时禁止发布；发布工具不得静默删除错误配置后继续发布。
 
 ## 9. 发布流程
 
 1. 在后台为试点子币录入 Router 和母币。
-2. 执行 token list v2 schema、地址、Router ABI 和跨 token 引用校验。
-3. 执行 `publish token-list:56 --environment <env> --dry-run`。
-4. 生成新的 payload version、UTF-8 JSON 字节和 SHA-256。
-5. 上传内容寻址 JSON，不覆盖旧对象。
-6. 从真实 CDN 重新下载并校验 hash、Content-Type 和 Cache-Control。
-7. 使用当前 Manifest ETag 合并更新 BSC `tokenLists["56"]` entry。
-8. 从真实入口读取 Manifest 和 Token List v2，确认字段、hash、版本与响应头正确。
-9. 第一批只发布少量试点子币；验证发布、查询和回滚流程后再扩大配置。
+2. 检查 Router 是否存在两个标准 V2 方法。
+3. 执行 token list v2 schema、地址格式和跨 token 引用校验。
+4. 执行 `publish token-list:56 --environment <env> --dry-run`。
+5. 生成新的 payload version、UTF-8 JSON 字节和 SHA-256。
+6. 上传内容寻址 JSON，不覆盖旧对象。
+7. 从真实 CDN 重新下载并校验 hash、Content-Type 和 Cache-Control。
+8. 使用当前 Manifest ETag 合并更新 BSC `tokenLists["56"]` entry。
+9. 从真实入口读取 Manifest 和 Token List v2，确认字段、hash、版本与响应头正确。
+10. 第一批只发布少量试点子币；验证发布、查询和回滚流程后再扩大配置。
 
 ## 10. 回滚
 
@@ -236,7 +244,9 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 - schema v1 携带 `v2Routing` 必须失败。
 - schema v2 普通 token 省略 `v2Routing` 通过。
 - schema v2 子币完整配置通过。
-- Router 零地址、非 checksum、EOA、无 code、ABI 不兼容失败。
+- Router 零地址、非 checksum 地址格式校验失败。
+- Router 缺少 `getAmountsOut` 或 `getAmountsIn` 任一方法时禁止发布。
+- Router 方法存在但测试路径没有流动性时，不以此判定 Router 配置失败。
 - 母币空数组、超过 8 项、重复、自引用、不存在、跨链引用失败。
 - `visible=false` 母币引用通过。
 - 多个子币共享同一 Router 或母币通过。
@@ -249,7 +259,7 @@ Router 不做品牌白名单。只要通过地址、bytecode 和 V2 只读 ABI �
 
 - 管理端可以配置任意 BSC V2 Router 和 1–8 个母币。
 - 发布工具完整支持 Token List schema v2 和跨 token 引用校验。
-- Router 只做通用链上/ABI 校验，不存在品牌白名单。
+- Router 不存在品牌白名单，后端只检查两个标准 V2 方法是否存在。
 - 联调环境至少有一个 Pancake V2 样本、一个 Uniswap V2 样本和一个无流动性样本。
 - 普通 token JSON 和 Token Ranking 不增加无关字段。
 - v1/v2 发布、验证和回滚均通过真实 CDN。
