@@ -30,6 +30,7 @@ export function adaptEvmStaticTokenList(payload: TokenListPayload, options: Stat
         v2Routing: {
           routerAddress: token.v2Routing.routerAddress as `0x${string}`,
           additionalBaseAddresses: token.v2Routing.additionalBaseAddresses as `0x${string}`[],
+          tokenListVersion: payload.version,
         },
       } : {}),
     });

@@ -2,8 +2,10 @@
 
 更新时间：2026-07-27
 
-状态：方案已重新设计，待实施；首个计划链为 BSC，其独立 `V2RoutingHandler` 仍处于
-待开发状态。旧方案中 Handler 构造 RouteFi `Route`、`V2_LIKE`
+状态：实施中；首个计划链 BSC 已完成单一 Remix Workspace 迁移、独立
+`V2RoutingHandler` 开发、部署前验证、主网部署和部署后只读验收。主网地址为
+`0xa270A777C2E834719b3311f929eDA4160F4AA7F8`，链级配置已原子切换为 `deployed`；
+前端交易来源正在接入。旧方案中 Handler 构造 RouteFi `Route`、`V2_LIKE`
 Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃。新方案由
 `V2RoutingHandler`
 使用 Token List `v2Routing.routerAddress` 只读询价和寻找最优 V2 path，返回同一 Router
@@ -12,7 +14,8 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 `V2RoutingHandler` 使用独立地址与 ABI 按链配置。BSC 采用单一 `ca/bsc/` Remix
 Workspace：现有 `Handler.sol` 与新 `V2RoutingHandler.sol` 源码并存，Remix 自动生成的
 `artifacts/` 保持默认平铺结构，不由项目脚本重新分目录。
-本文不授权部署、充值、提款或其他链上写入。
+本次 `V2RoutingHandler` 部署已由用户独立完成；本文仍不授权充值、提款、重新部署或
+其他链上写入。
 
 关联文档：
 
@@ -22,8 +25,32 @@ Workspace：现有 `Handler.sol` 与新 `V2RoutingHandler.sol` 源码并存，Re
 - [`../project-rules.md`](../project-rules.md) 中已落地的 Swap 授权动作与 allowance 生命周期规则
 - [`../backend/token-list-v2-routing-upgrade.md`](../backend/token-list-v2-routing-upgrade.md)
   （已交付后端的历史契约，不再由本计划维护；冲突时以本文当前前端/Handler 边界为准）
-- [`../../contracts/README.md`](../../contracts/README.md)
+- [`../../ca/bsc/README.md`](../../ca/bsc/README.md)
 - [`../../ca/README.md`](../../ca/README.md)
+
+### 当前实施进度（2026-07-27）
+
+- 已建立 `ca/bsc/` 单一 Remix Workspace；现有 `Handler.sol` 原样迁移，生产地址、ABI 和行为
+  均未切换，原 `contracts/` 可编辑副本已移除。
+- 已完成 `V2RoutingHandler.sol` 三个冻结只读方法；Solidity `0.8.34`、optimizer
+  runs `200`、`viaIR=true` 下完整 creation/runtime 分别为 `10,757 / 10,731 bytes`，
+  external ABI 仅包含计划规定的三个方法。
+- 已通过 state override 安全向量：请求/Router/WETH 门禁、50 BPS 严格边界、path
+  tie-break、Exact Input/Output 六种方法映射、保护值舍入与溢出、异常 returndata、
+  canonical WBNB 和 Oracle 异常。
+- 已从生产 BSC Token List revision `20260727T144404Z-06344a7f` 读取三个用户试点代币的
+  Router、additional Base 和 decimals，并在固定 BSC 区块通过 Exact Input、Exact Output、
+  `quoteV2Path` 与 Token/USD reserve spot 候选验证。
+- 用户已独立部署 `V2RoutingHandler`：
+  `0xa270A777C2E834719b3311f929eDA4160F4AA7F8`，交易
+  `0xcbecb2db54e5f477e64f4aead4463534c1ff98849f0b919284caaf4504b96308`，
+  区块 `112459364`。部署后已确认 creation/runtime 与冻结编译产物逐字节一致，
+  runtime 为 `10,731 bytes`、EIP-1967 三个槽均为空，三个只读方法在主网地址通过。
+- 三个用户试点代币已直接调用已部署地址完成 Exact Input、Exact Output、固定 path 刷新
+  和 Token/USD 价格验证；部署记录已补齐。BSC Profile 已切换为 `deployed`，
+  `abiVersion=v2-routing-v1`、`cacheSchemaVersion=2`。
+- 前端 `evm-v2-child` source、缓存、调度、交易提交与 UI 接入已完成，等待小额真实钱包
+  验收。
 
 ## 0. 本次重设计结论
 
@@ -213,7 +240,7 @@ interface EvmHandlerProfile {
 
 | 链 | chainId | 状态 | V2RoutingHandler 地址 | 运行时行为 |
 | --- | ---: | --- | --- | --- |
-| BSC Mainnet | 56 | `planned` | 无，待开发和部署 | 保留 `v2Routing` metadata，但不启用来源 |
+| BSC Mainnet | 56 | `deployed` | `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | 启用 `evm-v2-child` 来源 |
 
 后续链只有在完成合约开发、部署、只读验收并把配置原子切换为 `deployed` 后才进入候选。
 `deployed` 只表示可调用；具体 token、Router、路径是否支持仍以 `V2RoutingHandler`
@@ -461,11 +488,11 @@ ca/bsc/
 
 要求：
 
-1. 现有 [`contracts/Handler.sol`](../../contracts/Handler.sol) 原样迁移为
+1. 原 [`contracts/Handler.sol`](../../ca/bsc/Handler.sol) 已原样迁移为
    `ca/bsc/Handler.sol`；迁移只改变源码归档位置，不修改合约逻辑、不重新部署、不切换
    现有地址。
 2. 迁移后先证明现有 `Handler` 的源码内容、ABI、填充 owner immutable 并去除 Solidity
-   metadata 后的可执行 runtime 和 Harness 行为一致，再移除 `contracts/` 中的第二份
+   metadata 后的可执行 runtime 和 Harness 行为一致，再移除原 `contracts/` 中的第二份
    可编辑源码。源码路径进入 Solidity metadata，因此迁移后不要求重新编译产物的完整
    creation/runtime（含 metadata）与历史 artifact 逐字节相同；现有链上 runtime 和部署
    记录当然不得改变。
@@ -491,8 +518,8 @@ ca/bsc/
    地址、交易和区块字段保持 `null`，不得生成占位地址。
 9. `ca/bsc/.env` 仍只保存本机 RPC 与私钥，不为两个合约复制两套环境文件，也不保存
    合约地址。
-10. 同步切换 package scripts、验证脚本、README 和 `.gitignore`；用户部署前
-    `V2RoutingHandler` 候选地址保持 `null`。
+10. 同步切换 package scripts、验证脚本、README 和 `.gitignore`；部署前记录地址保持
+    `null`，用户部署并通过部署后验收后原子写入真实地址、交易与区块。
 
 ### 5.2 最优路径与交易参数方法
 
@@ -1247,7 +1274,7 @@ RouteFi。
     升级管理；同步当前 RouteFi 缓存说明。Token/USD 价格继续只使用现有会话内存缓存和链级
     周期刷新。
 15. 完成组件、E2E、构建、首屏与 bundle 验证。
-16. 由用户另行确认后独立部署并只读验收 `V2RoutingHandler`；不重新部署现有 `Handler`。
+16. 用户已独立部署并完成 `V2RoutingHandler` 只读验收；未重新部署现有 `Handler`。
 17. 后台发布少量试点配置，小额真实钱包验收后再扩大。
 
 ## 11. 测试矩阵
@@ -1385,8 +1412,8 @@ mock 后宣称通过链上 runtime 验收。
 
 ### 11.3 验证命令
 
-下列 BSC 命令是本计划要求实施时新增或由现有 `contracts/` 脚本迁移出的最终门禁；在对应
-脚本落地前不得把命令清单视为当前仓库已经可执行：
+下列 BSC 命令已作为本计划的最终门禁落地；V2 命令在部署记录存在地址时会自动执行
+creation/runtime、非代理槽和主网三个只读方法的部署后验收：
 
 ```bash
 pnpm run lint
@@ -1403,17 +1430,16 @@ pnpm run check:first-screen-runtime
 pnpm run report:bundle
 ```
 
-部署后另设 funded 验收；候选验证不得冒充真实 funded 验收。
+`V2RoutingHandler` 为无资产、无状态只读工具合约，不设 funded 验收；候选 state override
+验证与真实地址部署后验收在输出中明确区分。
 
 ## 12. 发布、回滚与完成定义
 
-发布顺序：先部署按字段能力解析的前端并保持子币来源关闭；完成 BSC 现有 `Handler`
-源码无行为迁移和独立 `V2RoutingHandler` 开发、编译与验证；用户确认后只部署
-`V2RoutingHandler`；只读核验 checksum、bytecode、非代理、ABI、WETH、Factory/Pair 和
-BNB/USD Oracle；
-原子更新 `v2RoutingHandler` 链级配置为 `deployed` 并写入地址、ABI version 和缓存
-schema；后台发布
-少量试点；小额真实钱包验收后扩大。
+发布顺序：BSC 现有 `Handler` 源码无行为迁移、独立 `V2RoutingHandler` 开发/编译/
+验证、用户独立部署、checksum/bytecode/非代理/ABI/WETH/Factory/Pair/BNB/USD Oracle
+只读核验、`v2RoutingHandler` 链级配置的 `deployed` 原子切换，以及前端 source、缓存、
+调度、交易提交和 UI 接入均已完成。当前仅对 Token List 中少量试点开放；小额真实钱包
+验收后扩大。
 
 回滚时把当前链 `v2RoutingHandler` 恢复为 `planned` 或移除配置，其地址/ABI 原子回退；
 现有 `Handler` 地址和能力不变。Token List 可指回任意已验证历史内容，清理 V2
@@ -1458,5 +1484,5 @@ path/quote/price/snapshot；不得把 V2 snapshot 复用到 RouteFi。
   本地计算仅用于显示，不能构造 executable。
 - `V2RoutingHandler` runtime 不超过 23,500 bytes 项目预警目标，并严格低于 24,576 bytes
   部署硬上限；计数使用包含 metadata 的完整 deployed runtime。
-- `V2RoutingHandler` 仅在用户明确确认后部署；本文不授权任何链上写入，也不授权重新
-  部署现有 `Handler`。
+- `V2RoutingHandler` 已由用户明确确认并独立部署；本文不授权其他链上写入，也不授权
+  重新部署现有 `Handler` 或 `V2RoutingHandler`。

@@ -10,6 +10,9 @@ export const BSC_HANDLER_PROFILE = {
   independentTax: true,
   taxSampleWei: 1_000_000_000_000_000n,
   v2RoutingHandler: {
-    status: 'planned',
+    status: 'deployed',
+    address: '0xa270A777C2E834719b3311f929eDA4160F4AA7F8',
+    abiVersion: 'v2-routing-v1',
+    cacheSchemaVersion: 2,
   },
 } as const satisfies EvmHandlerProfile<56>;

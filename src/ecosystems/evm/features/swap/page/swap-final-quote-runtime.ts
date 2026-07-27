@@ -41,6 +41,21 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
       approvalMode: input.approvalMode,
     });
   }
+  if (input.quote.sourceId === 'evm-v2-child') {
+    const { buildV2ChildFinalQuote } = await import(
+      '../../../domains/quotes/v2-child/v2-child-final-quote',
+    );
+    return buildV2ChildFinalQuote({
+      chainId: input.chainId,
+      quote: input.quote,
+      inputToken: input.inputToken,
+      account: input.account,
+      recipient: input.recipient,
+      publicClient: input.routeFiPublicClient,
+      allowanceMode: input.allowanceMode,
+      approvalMode: input.approvalMode,
+    });
+  }
 
   const { buildInternalFinalQuote } = await import('../../../domains/quotes/internal/internal-trade-plan');
   return buildInternalFinalQuote({

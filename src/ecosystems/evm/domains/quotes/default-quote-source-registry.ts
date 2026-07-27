@@ -37,6 +37,16 @@ export function createDefaultQuoteSourceRegistry() {
         supports: (context) => supportsInternalPool('openfour', context),
         load: () => import('./internal/openfour-quote-source').then((module) => new module.OpenFourQuoteSource()),
       }),
+    () =>
+      createLazyQuoteSource({
+        id: 'evm-v2-child',
+        name: 'V2 Router',
+        priority: 20,
+        supports: (context) => import('./v2-child/v2-child-quote-source')
+          .then((module) => module.supportsV2ChildQuote(context)),
+        load: () => import('./v2-child/v2-child-quote-source')
+          .then((module) => new module.V2ChildQuoteSource()),
+      }),
     () => new RouteFiOnchainQuoteSource(),
   ]);
 }

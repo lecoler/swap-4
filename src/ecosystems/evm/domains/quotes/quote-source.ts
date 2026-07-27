@@ -1,7 +1,13 @@
 import { t } from '../../../../shared/i18n';
 import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../routefi/types';
 
-export type QuoteSourceId = 'native-wrap' | 'routefi' | 'fourmeme' | 'openfour' | 'flap';
+export type QuoteSourceId =
+  | 'native-wrap'
+  | 'evm-v2-child'
+  | 'routefi'
+  | 'fourmeme'
+  | 'openfour'
+  | 'flap';
 export type QuoteSide = 'exactIn' | 'exactOut';
 
 export interface QuoteRequestContext {

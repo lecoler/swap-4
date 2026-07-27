@@ -1,4 +1,8 @@
 import { loadEvmChainRegistration } from '../../../config/chain-registry';
+import {
+  loadEvmChainFeatureProfiles,
+  type EvmLoadedFeatureProfiles,
+} from '../../../config/chain-feature-profiles';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { Token } from '../../../domains/routefi/types';
@@ -68,7 +72,15 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
   const execute = input.execute ?? executeAggregateReadPlan;
   const tokens = [input.tokenIn, input.tokenOut];
   const local = resolveLocalSelectionContext(input);
-  const capability = input.capability ?? await loadChainSelectionCapability(input.chainId);
+  const hasV2Metadata = tokens.some((token) => token.v2Routing);
+  const [capability, profiles] = await Promise.all([
+    input.capability ?? loadChainSelectionCapability(input.chainId),
+    hasV2Metadata
+      ? loadEvmChainFeatureProfiles(input.chainId, ['handlerProfile'])
+      : Promise.resolve({} as EvmLoadedFeatureProfiles),
+  ]);
+  const v2RoutingEnabled =
+    profiles.handlerProfile?.v2RoutingHandler?.status === 'deployed';
   const balanceSnapshot = input.owner
     ? getTokenBalanceSnapshot(input.owner, tokens)
     : { balances: {}, states: {} };
@@ -118,6 +130,7 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
     tokenIn: input.tokenIn,
     tokenOut: input.tokenOut,
     poolKinds,
+    v2RoutingEnabled,
   });
   const readBalances = collectTokenBalanceReadValues(selectionResult.values);
   if (input.owner) {

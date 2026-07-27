@@ -1,0 +1,74 @@
+{
+  "schemaVersion": 1,
+  "abiVersion": "v2-routing-v1",
+  "chainId": 56,
+  "network": "BSC Mainnet",
+  "contractName": "V2RoutingHandler",
+  "sourcePath": "ca/bsc/V2RoutingHandler.sol",
+  "artifactSourceName": "V2RoutingHandler.sol",
+  "handlerAddress": "0xa270A777C2E834719b3311f929eDA4160F4AA7F8",
+  "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+  "deploymentTxHash": "0xcbecb2db54e5f477e64f4aead4463534c1ff98849f0b919284caaf4504b96308",
+  "deploymentBlock": 112459364,
+  "deployedAtUtc": "2026-07-27T15:37:47Z",
+  "compiler": {
+    "version": "0.8.34+commit.80d5c536.Emscripten.clang",
+    "optimizer": {
+      "enabled": true,
+      "runs": 200
+    },
+    "viaIR": true
+  },
+  "constructorArguments": [],
+  "sourceSha256": "ff97b645d64534644dd8751b147b5709295d95453db8663a42faccc8faeb8444",
+  "abiSha256": "b10f2e3c828e9eb443f8e185fa2ebb9cd8fc7ba2127a1e8af80ce4e87eebb15f",
+  "creationBytecode": {
+    "bytes": 10757,
+    "keccak256": "0x4f21caf81849a6d28529601fcf4fc8bae358b80bc6cbe1c735d99c5b89217493"
+  },
+  "runtimeBytecode": {
+    "bytes": 10731,
+    "keccak256": "0x1870246f3776ca47835c61c6d2498eda30c0be17be2b6f41a5b403deb0fe1356"
+  },
+  "canonicalWrappedNative": {
+    "address": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+    "source": "https://bscscan.com/address/0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c"
+  },
+  "bnbUsdOracle": {
+    "address": "0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE",
+    "source": "https://bscscan.com/address/0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE",
+    "maxAgeSeconds": 3600
+  },
+  "predeployValidation": {
+    "status": "passed",
+    "stateOverrideOnly": true,
+    "nonProxy": null,
+    "tokenListRevision": "20260727T144404Z-06344a7f",
+    "tokenListHash": "1220e22c74a2573bc1865ab771892a8788ac7055998dd4be0e3f70f593897ba0",
+    "validatedMethods": [
+      "quoteBestV2Route",
+      "quoteV2Path",
+      "getV2TokenUsdPrices"
+    ]
+  },
+  "postDeployValidation": {
+    "status": "passed",
+    "verifiedAtUtc": "2026-07-27T15:47:23Z",
+    "rpcChainId": 56,
+    "runtimeBytes": 10731,
+    "runtimeKeccak256": "0x1870246f3776ca47835c61c6d2498eda30c0be17be2b6f41a5b403deb0fe1356",
+    "creationBytecodeMatches": true,
+    "runtimeBytecodeMatches": true,
+    "nonProxy": true,
+    "validatedMethods": [
+      "quoteBestV2Route",
+      "quoteV2Path",
+      "getV2TokenUsdPrices"
+    ],
+    "validatedTokenAddresses": [
+      "0x64E4fea6e4F3637025c7Bcd878E2B238B01f7D4e",
+      "0xF2b50d02bb8ea760d5D5f4B3300f7B6f79988888",
+      "0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72"
+    ]
+  }
+}

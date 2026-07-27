@@ -5,6 +5,7 @@ export type FeeMode = 'FROM_INPUT' | 'FROM_OUTPUT' | 'FROM_OUTPUT_CONVERT';
 export interface TokenV2Routing {
   routerAddress: Address;
   additionalBaseAddresses: Address[];
+  tokenListVersion?: string;
 }
 
 export interface Token {

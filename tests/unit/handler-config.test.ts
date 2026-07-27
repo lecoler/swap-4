@@ -128,10 +128,17 @@ describe('handler config', () => {
     expect(handlerSupportsIndependentTax(196)).toBe(false);
   });
 
-  it('keeps V2 routing Handler availability chain-specific without a placeholder address', () => {
-    expect(getV2RoutingHandlerConfig(56)).toEqual({ status: 'planned' });
-    expect(getV2RoutingHandlerAddress(56)).toBeUndefined();
-    expect(handlerSupportsV2Routing(56)).toBe(false);
+  it('keeps deployed V2 routing Handler availability chain-specific', () => {
+    expect(getV2RoutingHandlerConfig(56)).toEqual({
+      status: 'deployed',
+      address: '0xa270A777C2E834719b3311f929eDA4160F4AA7F8',
+      abiVersion: 'v2-routing-v1',
+      cacheSchemaVersion: 2,
+    });
+    expect(getV2RoutingHandlerAddress(56)).toBe(
+      '0xa270A777C2E834719b3311f929eDA4160F4AA7F8',
+    );
+    expect(handlerSupportsV2Routing(56)).toBe(true);
     expect(getV2RoutingHandlerConfig(8453)).toBeUndefined();
     expect(handlerSupportsV2Routing(8453)).toBe(false);
   });

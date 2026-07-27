@@ -116,6 +116,7 @@ export const zhCNEvm: LocaleMessages = {
   "Too many requests. Try again later.": "请求过快，请稍后再试。",
   "The RPC node is temporarily unavailable. Switching nodes and retrying.": "RPC 节点暂时不可用，正在切换节点并重试。",
   "No usable liquidity is available.": "暂无可用流动性。",
+  "This trade currently has no liquidity.": "此交易暂无流动性",
   "No available trading route for this pair.": "当前交易对暂无可用交易路径。",
   "Quote failed. Try again later.": "报价失败，请稍后重试。",
   "At least one side of the trading pair must be a common token.": "交易对至少需要一侧为常用代币。",

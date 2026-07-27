@@ -1,0 +1,72 @@
+export const SWAP_CACHE_DB_NAME = 'w.swapCache.v2';
+export const SWAP_CACHE_ROUTEFI_STORE = 'routefi';
+export const SWAP_CACHE_V2_CHILD_STORE = 'v2-child';
+
+const DATABASE_VERSION = 1;
+const STORE_NAMES = [
+  SWAP_CACHE_ROUTEFI_STORE,
+  SWAP_CACHE_V2_CHILD_STORE,
+] as const;
+
+let databasePromise: Promise<IDBDatabase | undefined> | undefined;
+
+export function idbRequestResult<T>(request: IDBRequest<T>): Promise<T> {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () =>
+      reject(request.error ?? new Error('IndexedDB request failed'));
+  });
+}
+
+export function idbTransactionDone(transaction: IDBTransaction): Promise<void> {
+  return new Promise((resolve, reject) => {
+    transaction.oncomplete = () => resolve();
+    transaction.onabort = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
+    transaction.onerror = () =>
+      reject(transaction.error ?? new Error('IndexedDB transaction failed'));
+  });
+}
+
+export function getSwapCacheDatabase(): Promise<IDBDatabase | undefined> {
+  databasePromise ??= new Promise((resolve) => {
+    if (typeof indexedDB === 'undefined') {
+      resolve(undefined);
+      return;
+    }
+    const request = indexedDB.open(SWAP_CACHE_DB_NAME, DATABASE_VERSION);
+    request.onupgradeneeded = () => {
+      const database = request.result;
+      for (const storeName of STORE_NAMES) {
+        if (!database.objectStoreNames.contains(storeName)) {
+          database.createObjectStore(storeName, { keyPath: 'id' });
+        }
+      }
+    };
+    request.onsuccess = async () => {
+      const database = request.result;
+      database.onversionchange = () => database.close();
+      try {
+        const transaction = database.transaction(
+          SWAP_CACHE_ROUTEFI_STORE,
+          'readwrite',
+        );
+        const store = transaction.objectStore(SWAP_CACHE_ROUTEFI_STORE);
+        store.put({ id: '__bigint_probe__', value: 1n });
+        store.delete('__bigint_probe__');
+        await idbTransactionDone(transaction);
+        resolve(database);
+      } catch {
+        database.close();
+        resolve(undefined);
+      }
+    };
+    request.onerror = () => resolve(undefined);
+    request.onblocked = () => resolve(undefined);
+  });
+  return databasePromise;
+}
+
+export function clearSwapCacheDatabaseConnectionForTests(): void {
+  databasePromise = undefined;
+}
