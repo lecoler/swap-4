@@ -35,7 +35,9 @@
    `V2_LIKE`、Adapter、VenueKey 或 `routeHash`，也不得调用 RouteFi QuoteEngine 或
    SwapExecutor。`v2Routing` 可出现在任意 EVM 链，不能由前端 parser 按 BSC 写死；实际
    是否启用由当前链 `handlerProfile.v2RoutingHandler` 的已部署地址和该 Handler 的返回状态
-   决定。BSC 当前仅登记为 `planned`，不得使用现有旧 Handler 地址或零地址冒充支持。
+   决定。BSC 当前仅登记为 `planned`，不得使用现有旧 Handler 地址或零地址冒充支持。本文
+   首版三个方法的 `abiVersion` 固定为 `v2-routing-v1`，不兼容 ABI 变化必须提升版本并发布
+   新地址。
    `evm-v2-child` 必须作为独立 SwapMode，固定排在 Native Wrap 与当前链内盘之后、
    RouteFi 之前；其他普通 Swap 仍遵守 RouteFi 规则。Router 地址只能来自当前 Token List
    revision，同一地址必须贯穿 quote/allowance/Gas estimate/transaction。该模式私有的
@@ -53,7 +55,9 @@
    `SwapTradeDetailsView`、`RoutePath`、展开交互和样式，不得创建 V2 专属交易详情面板；
    V2 专用 Router/path/method/保护值/value 进入以 `sourceId` 判别的
    `V2ChildQuoteDetails`，展示组件只消费公共 view model。页面会话内的 V2 数据按
-   route-search、quote-snapshot、executable、token-usd-price 四层身份隔离；Route、原始
+   route-search、quote-snapshot、executable、token-usd-price 四层身份隔离；交易 route
+   identity 必须包含 nativeIn/nativeOut，Native 与 wrapped ERC-20 不能因规范化后地址相同
+   而复用 method/value/allowance/executable；Route、原始
    QuoteRate 和 display-only 本地 estimate 使用新的 `w.swapCache.v2`
    IndexedDB/LRU/30天清理基线，首次启用不读取、不迁移旧 `w.swapCache.v1`，RouteFi 与
    V2 都从空缓存开始。`w.swapCache.v2` 必须由单一共享数据库模块打开和升级，并隔离
@@ -84,7 +88,10 @@
    路由状态包含 `AMOUNT_TOO_SMALL` 与 `ARITHMETIC_ERROR`，无效 swap method 使用 `NONE`。新合约 runtime
    必须低于 EIP-170 的 24,576 bytes 硬上限，超过 23,500 bytes 项目预警线即停止发布并
    评估拆分。Handler 现有池识别、现价、RouteFi 测税、权限和提款方法必须保持 ABI 与行为
-   不变。
+   不变。三个 V2 Handler 方法必须分别使用 direct `eth_call + batch:false`，不得进入
+   Multicall 或 JSON-RPC Batch；交易 quote 与 Token/USD 价格为独立调度任务。可恢复
+   RPC/节点故障按共享 endpoint 策略有限切换，确定性 revert 与结构化 status 不换节点；
+   route-quote 与 price 能力冷却互不影响，也不得影响余额/metadata 等普通读取。
 - Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
