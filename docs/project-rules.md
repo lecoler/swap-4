@@ -32,8 +32,12 @@
    `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 1200 秒（20 分钟），不得复用询价
    freshness，也不增加 V2 私有配置。第一版 Exact Input 使用
    `SupportingFeeOnTransferTokens` 方法族，Exact Output
-   使用标准 V2 Exact Output 方法族；两者都必须通过当前 calldata 的 Gas 预估。Handler 现有池识别、
-   现价、RouteFi 测税、权限和提款方法必须保持 ABI 与行为不变。
+   使用标准 V2 Exact Output 方法族。关闭“节省 Gas”时，两者都必须在 allowance 满足后
+   通过当前 calldata 的 Gas 预估；开启“节省 Gas”且 EIP-5792 批次包含授权动作时，由钱包
+   管理整批模拟/估算，前端不得对尚未获得 allowance 的独立 swap 做必然失败的预估。
+   `evm-v2-child` 全部 path 失败或 Handler 返回 `NO_LIQUIDITY` 时不得回退 RouteFi，UI
+   固定显示“此交易暂无流动性”。Handler 现有池识别、现价、RouteFi 测税、权限和提款方法
+   必须保持 ABI 与行为不变。
 - Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。

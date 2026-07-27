@@ -333,7 +333,7 @@ EVM Token List
                     最优 path         无有效 path
                        │                  │
                        ▼                  ▼
-                 V2 交易参数           暂无路径
+                 V2 交易参数      此交易暂无流动性
                        │
              ├─ allowance(routerAddress)
              ├─ 普通 Trade: eth_estimateGas(routerAddress)
@@ -647,7 +647,12 @@ Handler 返回映射为现有 QuoteResult：
   成功后才拉起钱包；包含授权动作的 EIP-5792 原子批量由钱包管理整批 Gas。
 - 当前 Token List Router 与 snapshot 不一致时必须废弃 snapshot。
 
-### 7.3 缓存
+### 7.3 缓存与快照身份
+
+本节的缓存只用于页面会话内减少相同上下文的重复 Handler/RPC 请求、在后台刷新期间保留
+可展示报价，并让迟到的旧响应无法覆盖新币对/新金额。它不能绕过正常刷新，也不能保存可
+重复发送的交易。最终 calldata、deadline、签名请求和钱包交易不得写入报价缓存；
+executable key 只是提交前证明“当前交易仍对应当前报价”的一次性身份校验。
 
 缓存至少按以下字段隔离：
 
@@ -666,7 +671,8 @@ handlerAbiVersion
 ```
 
 Quote 和指定 path 现价使用独立任务。path 可在相同 Router、端点和 Base revision 下复用，
-再调用固定 path 刷新。持久化 price 只用于显示，不能生成交易。
+再调用固定 path 刷新。持久化 price 只用于显示，不能生成交易。具体 key 是否按第 9.2 节
+建议拆成四层，等待用户确认。
 
 ## 8. 独立分包
 
@@ -686,7 +692,7 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 | Router runtime 为空 | 来源不可用 |
 | Native 路径的 `WETH()` 不匹配 | `UNSUPPORTED_ROUTER` |
 | 单条 path 报价失败 | 尝试其他候选 |
-| 全部 path 失败 | 暂无可用路径 |
+| `evm-v2-child` 全部 path 失败/返回 `NO_LIQUIDITY` | 显示“此交易暂无流动性”，不回退 RouteFi |
 | `evm-v2-child` execution slippage 非法 | 阻止该来源报价，不影响其他来源的滑点状态 |
 | Gas estimate revert | 不提交，不降低 `amountOutMin` 或提高 `amountInMax` |
 | Token List revision 更新 | 废弃全部 V2 snapshot |
@@ -704,10 +710,16 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
    `evm-v2-child` deadline 配置。
 4. common token 与 additional Base 合并后按地址去重为同一个询价基本代币组，不区分来源，
    不存在保留优先级。
+5. 链级启用只使用 `status + address + abiVersion`；不增加另一套 capability 字段。
+6. “节省 Gas”关闭时，授权满足后由前端预估最终 swap；开启且批次包含授权动作时，不对
+   尚未获得 allowance 的独立 swap 做预估，由钱包管理整个 EIP-5792 批次的模拟/估算。
+7. `evm-v2-child` 命中但全部 path 失败或 Handler 返回 `NO_LIQUIDITY` 时，不回退 RouteFi，
+   UI 固定显示“此交易暂无流动性”。
 
 ### 9.2 需要继续确认的非 Handler 问题
 
-1. **旧数据什么时候可以复用**：发起询价时还没有 path，Handler 返回后才有 path，提交时
+1. **旧数据什么时候可以复用**：这里的“缓存”主要指页面会话内的报价/path/现价快照，
+   不是长期保存一笔可重复发送的交易。发起询价时还没有 path，Handler 返回后才有 path，提交时
    又新增账户和 deadline。当前计划把这些不同阶段的字段写在同一个“缓存 key”列表里，
    实现时可能错误复用旧报价或旧 calldata。建议拆成：
    - “询价请求标识”：币对、方向、金额、Router、基本代币组、执行滑点；
@@ -715,21 +727,14 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
    - “最终交易标识”：再增加当前钱包账户和 deadline；
    - “路径现价标识”：只用于指定 path 的展示价格。
    需要确认是否按此四层执行。
-2. **链级配置是否需要额外能力开关**：当前配置已经有 `planned/deployed`、Handler 地址和
-   `abiVersion`，足以表示“这个版本支持本文冻结的完整功能”。发布章节中额外写了
-   `capability`，但没有定义它要保存什么。建议不新增 capability 字段，删除该词，统一由
-   `status + abiVersion` 判断，避免同一能力出现两套开关。
-3. **节省 Gas 批量交易如何做 Gas 检查**：普通 Trade 可以在授权已经生效后单独预估 swap；
-   但 `[approve, swap]` 原子批量提交前，链上 allowance 还没变化，单独预估 swap 必然失败。
-   建议继续沿用现有规则：关闭“节省 Gas”时必须由前端预估 swap；开启后由钱包对整批请求
-   负责模拟/估算，前端不再单独预估尚未获得 allowance 的 swap。
-4. **V2 无路径时是否回到 RouteFi**：独立模式顺序已经确定，但还需明确：
-   `evm-v2-child` 条件命中、Handler 却返回无路径/不支持时，是直接显示“暂无路径”，还是
-   继续进入下一优先级 RouteFi。当前计划按“直接显示暂无路径、不回退 RouteFi”编写。
-5. **QuoteResult 如何承载 V2 私有数据**：当前通用 `QuoteResult` 没有
-   `spender/transaction` 字段。建议不要给所有来源增加无意义字段，而是增加以
-   `sourceId: 'evm-v2-child'` 判别的来源私有 details，只有 V2 submit runtime 消费
-   Router、path、method、保护值和 value。
+2. **QuoteResult 如何承载 V2 专用交易数据**：“V2 私有报价数据”不是隐私数据，也不是
+   隐藏报价；它是只有 `evm-v2-child` 才需要、其他模式没有的结构化字段，例如 Router/
+   spender、完整 path、V2 method、`amountOutMin/amountInMax`、Native value、Handler
+   ABI version 和 Token List revision。页面公共区域只消费金额和路径展示，V2 submit
+   runtime 才消费这些字段构造交易。当前通用 `QuoteResult` 没有对应类型，需要确认：
+   - 推荐：增加由 `sourceId: 'evm-v2-child'` 判别的 `V2ChildQuoteDetails`，保持类型安全；
+   - 不推荐：把所有字段做成通用 `QuoteResult` 的可选字段，让 RouteFi/内盘也看到无意义字段；
+   - 禁止：只塞进 `raw: unknown` 后在提交时强制断言。
 
 ### 9.3 留到最后讨论的 Handler 问题
 
@@ -801,6 +806,7 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 - Gas 失败不降低 `amountOutMin` 或提高 `amountInMax`。
 - Exact Output 构造标准 V2 Exact Output 钱包请求；Native 输入以 `amountInMax` 作为
   `value`，ERC-20 输入按 `amountInMax` 检查授权。
+- 全部 path 失败/`NO_LIQUIDITY` 显示“此交易暂无流动性”，且不触发 RouteFi 询价。
 - BNB/ERC-20 买入和卖出、默认授权动作分离、“节省 Gas”开启/关闭、钱包原子批量能力
   降级和 path 展示。
 - Handler quote 不含 recipient/deadline；提交时使用当前连接钱包账户作为 recipient，
@@ -831,7 +837,7 @@ pnpm run report:bundle
 发布顺序：先部署按字段能力解析的前端并保持子币来源关闭；完成 BSC 新 Handler 开发、
 迁移和验证；用户确认后部署；
 只读核验 checksum、bytecode、owner、非代理、ABI、WETH 和固定 path；原子更新 Handler
-链级配置为 `deployed` 并写入地址、ABI version、capability 和缓存 schema；后台发布
+链级配置为 `deployed` 并写入地址、ABI version 和缓存 schema；后台发布
 少量试点；小额真实钱包验收后扩大。
 
 回滚时把当前链 `v2RoutingHandler` 恢复为 `planned` 或移除配置，Handler 地址/ABI 原子
@@ -852,7 +858,8 @@ path/quote/price/snapshot；不得把 V2 snapshot 复用到 RouteFi。
   RouteFi、内盘、Native Wrap、Liquidity 和其他来源不受影响；Gas 失败不放宽最小接收
   或最大支付。
 - 第一版支持 Exact Output，使用 `getAmountsIn` 和标准 V2 Exact Output 方法，并通过
-  与 3.0 一致的最终 method/args/value Gas 预估门禁。
+  与 3.0 一致的最终 method/args/value Gas 门禁；含授权动作的“节省 Gas”原子批量由钱包
+  管理整批模拟/估算。
 - Handler quote ABI 不包含 recipient/deadline；前端在最终提交时注入并纳入 executable
   snapshot。
 - 默认授权动作完全分离；只有“节省 Gas”开启且钱包支持原子批量时才批量提交授权与 swap。
