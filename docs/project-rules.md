@@ -17,12 +17,13 @@
   BSC Token List schema v2 中显式带 `v2Routing` 的子币是唯一例外：Handler 使用
   `v2Routing.routerAddress` 和“当前链常用代币 +
   `v2Routing.additionalBaseAddresses`”寻找最多 3 个池跳的 V2 path，钱包随后直接向
-  同一 Router 授权和提交 Exact Input 交易；不得为该来源构造 RouteFi Route、Leg、
+  同一 Router 授权并提交 Exact Input 或 Exact Output 交易；不得为该来源构造 RouteFi Route、Leg、
   `V2_LIKE`、Adapter、VenueKey 或 `routeHash`，也不得调用 RouteFi QuoteEngine 或
   SwapExecutor。该例外只影响命中 `v2Routing` 的 BSC 子币，其他普通 Swap 仍遵守
   RouteFi 规则。Router 地址只能来自当前 Token List revision，同一地址必须贯穿
-  quote/allowance/Gas estimate/transaction；第一版交易使用
-  `SupportingFeeOnTransferTokens` 方法族，Exact Output 保持关闭。Handler 现有池识别、
+  quote/allowance/Gas estimate/transaction；执行保护统一为“用户滑点 + 100 BPS”且只应用
+  一次。第一版 Exact Input 使用 `SupportingFeeOnTransferTokens` 方法族，Exact Output
+  使用标准 V2 Exact Output 方法族；两者都必须通过当前 calldata 的 Gas 预估。Handler 现有池识别、
   现价、RouteFi 测税、权限和提款方法必须保持 ABI 与行为不变。
 - Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。

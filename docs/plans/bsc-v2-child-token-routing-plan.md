@@ -26,11 +26,13 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 3. 子币 V2 流程不调用 RouteFi `QuoteEngine`、`SwapExecutor`、`quoteBest*`、
    `quoteRoute*`、`hashRoute` 或任何 RouteFi Adapter。
 4. Handler 基于 BSC 常用代币与 `v2Routing.additionalBaseAddresses` 枚举最多 3 个
-   池跳，通过 `routerAddress.getAmountsOut` 选择最优 Exact Input path。
+   池跳；Exact Input 通过 `getAmountsOut` 选择最大输出，Exact Output 通过
+   `getAmountsIn` 选择最小输入。
 5. Handler 返回获胜 path、报价金额和同一 Router 的交易方法所需结构化参数。
 6. Handler 增加指定 Router/path 的现价方法；该方法不重新寻路。
-7. 第一版只做 Exact Input，并使用 `SupportingFeeOnTransferTokens` 方法族。
-8. 前端复用 3.0 的执行滑点：用户滑点外增加 300 BPS，但只能应用一次；Handler 接收
+7. 第一版同时支持 Exact Input 与 Exact Output；Exact Input 使用
+   `SupportingFeeOnTransferTokens` 方法族，Exact Output 使用标准 V2 Exact Output 方法族。
+8. 前端执行滑点在用户滑点外增加 100 BPS，但只能应用一次；Handler 接收
    已合并的 `effectiveSlippageBps`。
 9. Handler 现有池识别、现价、RouteFi 测税、权限和提款方法保持 ABI 与行为不变。
 
@@ -46,9 +48,10 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 2. 当前交易对任意一端命中 `v2Routing` 时按需加载该来源。
 3. 前端把 BSC 常用代币、附加 Base、Router、端点、金额、收款人、截止时间和有效滑点
    传给 Handler。
-4. Handler 最多搜索 3 个池跳，选择输出量最大的有效 path。
-5. Handler 返回 Router、path、各跳金额、预估输出、最小接收、交易方法类型、方法参数
-   和原生币 `value`。
+4. Handler 最多搜索 3 个池跳：Exact Input 选择输出量最大的有效 path，Exact Output
+   选择输入量最小的有效 path。
+5. Handler 返回 Router、path、各跳金额、报价输入/输出、`amountOutMin`/`amountInMax`、
+   交易方法类型、方法参数和原生币 `value`。
 6. 前端对 ERC-20 输入授权 `routerAddress`，执行 `eth_estimateGas` 后直接调用同一地址。
 7. Handler 可按指定 path 批量计算 Route Rate，供价格展示、缓存和刷新使用。
 8. 新功能独立分包，不进入普通首屏静态依赖闭包。
@@ -60,8 +63,8 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 - `v2Routing` 存在即表示该 token 启用 BSC V2 子币路由。
 - `routerAddress` 同时用于 quote、approve 和 swap，不另设第二个 Router。
 - `additionalBaseAddresses` 提供额外路由 Base。
-- 后台发布前人工确认 Router 的目标链、来源、runtime、报价方法和 Exact Input
-  交易方法。
+- 后台发布前人工确认 Router 的目标链、来源、runtime、Exact Input/Exact Output
+  报价与交易方法。
 - Token List 不发布 Factory、Pair、fee、税率、滑点、方法 selector、实时价格或 path。
 
 ### 2.2 前端负责
@@ -72,14 +75,14 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 - 只计算一次：
 
 ```text
-effectiveSlippageBps = userSlippageBps + 300
+effectiveSlippageBps = userSlippageBps + 100
 ```
 
 - 调用 Handler 取得最优 path 和交易参数。
 - ERC-20 输入时把 `routerAddress` 作为 spender。
 - 把同一个 `routerAddress` 作为交易 `to`。
 - 交易前强制执行当前钱包、账户、Router、calldata 和 value 的 `eth_estimateGas`；
-  确定性 revert 不得自动降低 `amountOutMin`。
+  确定性 revert 不得自动降低 `amountOutMin` 或提高 `amountInMax`。
 - 复用精准授权、无限授权、EIP-5792、Gas Price、余额、Native MAX、交易跟踪和 receipt
   刷新能力。
 
@@ -88,11 +91,13 @@ effectiveSlippageBps = userSlippageBps + 300
 - 接收调用方传入的 Router、端点、常用代币和附加 Base。
 - 校验 Router 非零且存在 runtime code；只有 Native 输入/输出时才要求 wrapped native
   getter 匹配。
-- 构造并比较最多 3 个池跳的 Exact Input path。
-- 每条候选调用同一个 `routerAddress.getAmountsOut`。
+- 构造并比较最多 3 个池跳的 Exact Input/Exact Output path。
+- Exact Input 候选调用 `routerAddress.getAmountsOut`，Exact Output 候选调用
+  `routerAddress.getAmountsIn`。
 - 隔离单条候选的 revert、超 Gas、异常 returndata 和非法 amounts。
-- 选择最终输出最大者；相同时优先 hop 更少，再按 path 字节序选择。
-- 根据获胜 path 和 `effectiveSlippageBps` 计算 `amountOutMin`。
+- Exact Input 选择最终输出最大者，Exact Output 选择初始输入最小者；相同时优先 hop
+  更少，再按 path 字节序选择。
+- 根据获胜 path 和 `effectiveSlippageBps` 计算 `amountOutMin` 或 `amountInMax`。
 - 根据 Native/ERC-20 方向返回交易方法类型、共享参数和 `value`。
 - 按指定 path 计算 Route Rate，不得在现价方法内换路。
 - 保持所有现有 external/public 方法不变。
@@ -102,7 +107,6 @@ effectiveSlippageBps = userSlippageBps + 300
 - 修改任意 V2 Router。
 - 为 Router 建立品牌白名单。
 - 在 Handler 内固化 Router、母币或常用币地址。
-- 支持 Exact Output。
 - 通过 RouteFi 询价或执行子币交易。
 - 自动探测或补偿 Router 管理费、平台费或 token 税。
 - Gas 失败后自动放宽滑点。
@@ -133,6 +137,11 @@ interface IV2RoutingRouter {
         address[] calldata path
     ) external view returns (uint256[] memory amounts);
 
+    function getAmountsIn(
+        uint256 amountOut,
+        address[] calldata path
+    ) external view returns (uint256[] memory amounts);
+
     function swapExactETHForTokensSupportingFeeOnTransferTokens(
         uint256 amountOutMin,
         address[] calldata path,
@@ -155,6 +164,29 @@ interface IV2RoutingRouter {
         address to,
         uint256 deadline
     ) external;
+
+    function swapETHForExactTokens(
+        uint256 amountOut,
+        address[] calldata path,
+        address to,
+        uint256 deadline
+    ) external payable returns (uint256[] memory amounts);
+
+    function swapTokensForExactETH(
+        uint256 amountOut,
+        uint256 amountInMax,
+        address[] calldata path,
+        address to,
+        uint256 deadline
+    ) external returns (uint256[] memory amounts);
+
+    function swapTokensForExactTokens(
+        uint256 amountOut,
+        uint256 amountInMax,
+        address[] calldata path,
+        address to,
+        uint256 deadline
+    ) external returns (uint256[] memory amounts);
 }
 ```
 
@@ -176,18 +208,22 @@ BSC ABI 沿用历史 `ETH` 方法名，产品文案仍使用 BNB。Native 输入
 - 来源 ID 继续使用 `bsc-v2-child`。
 - Native Wrap 和 BSC 内盘优先于该来源。
 - 命中子币配置时不调用普通 RouteFi `quoteBest*` 或 `quoteRoute*`。
-- 第一版只支持 Exact Input；Exact Output 明确显示不支持。
+- 第一版同时支持 Exact Input 与 Exact Output。
 - 执行保护值：
 
 ```text
-effectiveSlippageBps = userSlippageBps + 300
+effectiveSlippageBps = userSlippageBps + 100
 amountOutMin = floor(quotedAmountOut × (10000 - effectiveSlippageBps) / 10000)
+amountInMax = ceil(quotedAmountIn × (10000 + effectiveSlippageBps) / 10000)
 ```
 
 - `effectiveSlippageBps` 必须小于 10000。
-- Router 自身费用和 token tax 未必体现在 `getAmountsOut`。300 BPS 是固定缓冲，不是
+- Router 自身费用和 token tax 未必体现在 `getAmountsOut/getAmountsIn`。100 BPS
+  是固定缓冲，不是
   税率证明，也不保证任意高税 token 成功。
-- Handler 和前端都不得在 Gas 失败后继续降低 `amountOutMin`。
+- Handler 和前端都不得在 Gas 失败后继续降低 `amountOutMin` 或提高 `amountInMax`。
+- Exact Output 没有标准 Fee-on-Transfer 兼容方法；涉及 Router 额外扣费或税币时可能
+  无法执行，必须由当前 calldata 的 Gas 预估门禁拒绝，不能静默改成 Exact Input。
 - 最终可执行性以当前 calldata 的 `eth_estimateGas` 成功为门禁。
 
 ## 4. 总体流程
@@ -212,7 +248,7 @@ BSC Token List v2
                      └─ effective slippage
                                 │
                                 ▼
-                 Handler.quoteBestV2ExactInput
+                   Handler.quoteBestV2Route
                        │                  │
                     最优 path         无有效 path
                        │                  │
@@ -270,16 +306,25 @@ enum V2RoutingStatus {
 enum V2SwapMethod {
     EXACT_NATIVE_FOR_TOKENS_SUPPORTING_FOT,
     EXACT_TOKENS_FOR_NATIVE_SUPPORTING_FOT,
-    EXACT_TOKENS_FOR_TOKENS_SUPPORTING_FOT
+    EXACT_TOKENS_FOR_TOKENS_SUPPORTING_FOT,
+    NATIVE_FOR_EXACT_TOKENS,
+    TOKENS_FOR_EXACT_NATIVE,
+    TOKENS_FOR_EXACT_TOKENS
 }
 
-struct V2ExactInputRequest {
+enum V2QuoteKind {
+    EXACT_INPUT,
+    EXACT_OUTPUT
+}
+
+struct V2RouteSearchRequest {
+    V2QuoteKind quoteKind;
     address router;
     address wrappedNative;
     address tokenIn;
     address tokenOut;
     address childToken;
-    uint256 amountIn;
+    uint256 amountSpecified;
     uint16 effectiveSlippageBps;
     address recipient;
     uint40 deadline;
@@ -292,16 +337,19 @@ struct V2ExactInputRequest {
 struct V2SwapParameters {
     V2SwapMethod method;
     address router;
-    uint256 amountIn;
+    uint256 quotedAmountIn;
     uint256 quotedAmountOut;
+    uint256 amountIn;
+    uint256 amountOut;
     uint256 amountOutMin;
+    uint256 amountInMax;
     address[] path;
     address recipient;
     uint40 deadline;
     uint256 value;
 }
 
-struct V2ExactInputQuote {
+struct V2RouteQuote {
     V2RoutingStatus status;
     V2SwapParameters swap;
     uint256[] amounts;
@@ -309,9 +357,9 @@ struct V2ExactInputQuote {
     uint16 failedCandidateCount;
 }
 
-function quoteBestV2ExactInput(
-    V2ExactInputRequest calldata request
-) external view returns (V2ExactInputQuote memory result);
+function quoteBestV2Route(
+    V2RouteSearchRequest calldata request
+) external view returns (V2RouteQuote memory result);
 ```
 
 输入校验：
@@ -321,7 +369,8 @@ function quoteBestV2ExactInput(
 - `childToken` 必须严格等于 tokenIn 或 tokenOut 之一。
 - `nativeIn` 和 `nativeOut` 不能同时为真。
 - Native in/out 端点必须等于 wrapped native。
-- `amountIn > 0`，`effectiveSlippageBps < 10000`。
+- `amountSpecified > 0`，`effectiveSlippageBps < 10000`。Exact Input 时
+  `amountSpecified` 是固定输入，Exact Output 时是固定输出。
 - deadline 不早于当前区块，并设置最大未来窗口。
 - common 和 additional Base 分别设置容量上限；超限返回 `INVALID_REQUEST`。
 
@@ -347,17 +396,26 @@ function quoteBestV2ExactInput(
 `1 + 8 + 8 × 8 = 73`。超过任一上限返回 `INVALID_REQUEST`，不得静默截断，也不能由
 调用方提高最大 hops。
 
-每条候选使用带 Gas 上限的 `staticcall` 调用 Router `getAmountsOut`。returndata 在复制和
-ABI 解码前先检查长度；数组长度必须等于 path 长度，`amounts[0] == amountIn` 且所有金额
-为正。单条失败继续其他候选。按最终输出最大、hop 更少、path 字节序依次选择。
+每条候选使用带 Gas 上限的 `staticcall`：Exact Input 调用 Router `getAmountsOut`，
+数组必须满足 `amounts[0] == amountSpecified`，按最终输出最大选择；Exact Output 调用
+`getAmountsIn`，数组必须满足 `amounts[last] == amountSpecified`，按初始输入最小选择。
+returndata 在复制和 ABI 解码前先检查长度；数组长度必须等于 path 长度且所有金额为正。
+单条失败继续其他候选。主指标相同时，依次按 hop 更少、path 字节序选择。
 
 交易参数：
 
-- Native in：`EXACT_NATIVE_FOR_TOKENS_SUPPORTING_FOT`，`value=amountIn`。
-- Native out：`EXACT_TOKENS_FOR_NATIVE_SUPPORTING_FOT`，`value=0`。
-- ERC-20 到 ERC-20：`EXACT_TOKENS_FOR_TOKENS_SUPPORTING_FOT`，`value=0`。
-- `quotedAmountOut = amounts[last]`。
-- `amountOutMin` 按 effective slippage 向下取整。
+- Exact Input Native in：`EXACT_NATIVE_FOR_TOKENS_SUPPORTING_FOT`，`value=amountIn`。
+- Exact Input Native out：`EXACT_TOKENS_FOR_NATIVE_SUPPORTING_FOT`，`value=0`。
+- Exact Input ERC-20 到 ERC-20：
+  `EXACT_TOKENS_FOR_TOKENS_SUPPORTING_FOT`，`value=0`。
+- Exact Output Native in：`NATIVE_FOR_EXACT_TOKENS`，`value=amountInMax`。
+- Exact Output Native out：`TOKENS_FOR_EXACT_NATIVE`，`value=0`。
+- Exact Output ERC-20 到 ERC-20：`TOKENS_FOR_EXACT_TOKENS`，`value=0`。
+- `quotedAmountIn = amounts[0]`，`quotedAmountOut = amounts[last]`。
+- Exact Input 设置 `amountIn = amountSpecified`、`amountOut = 0`；Exact Output 设置
+  `amountIn = 0`、`amountOut = amountSpecified`。未适用的保护字段同样返回 `0`。
+- Exact Input 的 `amountOutMin` 按 effective slippage 向下取整；Exact Output 的
+  `amountInMax` 按 effective slippage 向上取整。
 - Handler 只返回结构化参数，不返回 Router 提供的 calldata，也不执行 swap。
 - 前端用固定本地 ABI 按 method 编码，并断言交易 `to` 等于返回 Router。
 
@@ -482,15 +540,18 @@ Handler 返回映射为现有 QuoteResult：
 - `spender = routerAddress`；
 - `transaction.to = routerAddress`；
 - `transaction.value = swap.value`；
-- `expectedAmountOut = quotedAmountOut`；
-- `minimumAmountOut = amountOutMin`；
+- Exact Input 映射 `expectedAmountOut = quotedAmountOut`、
+  `minimumAmountOut = amountOutMin`；
+- Exact Output 映射 `expectedAmountIn = quotedAmountIn`、
+  `maximumAmountIn = amountInMax`；
 - 保存完整 path 地址和展示 metadata；
 - 不创建 RouteFi Route、Leg 或 `routeHash`。
 
 ### 7.2 授权和提交
 
 - Native 输入不读 ERC-20 allowance。
-- ERC-20 输入以 Router 为 spender，精准授权 required amount 为 `amountIn`。
+- ERC-20 输入以 Router 为 spender；Exact Input 精准授权 `amountIn`，Exact Output
+  精准授权 `amountInMax`。
 - EIP-5792 可提交 `[approve(0)?, approve(target|max)?, swap]`。
 - 普通流程完成 approve receipt 和真实 allowance 复查后重建 swap。
 - calldata 只从本地固定 ABI 和 Handler 结构化结果生成。
@@ -506,7 +567,8 @@ Handler 返回映射为现有 QuoteResult：
 chainId
 tokenIn
 tokenOut
-amountIn
+quoteKind
+amountSpecified
 routerAddress
 path
 effectiveSlippageBps
@@ -537,7 +599,7 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 | 单条 path 报价失败 | 尝试其他候选 |
 | 全部 path 失败 | 暂无可用路径 |
 | effective slippage 非法 | 阻止报价 |
-| Gas estimate revert | 不提交、不降低 `amountOutMin` |
+| Gas estimate revert | 不提交，不降低 `amountOutMin` 或提高 `amountInMax` |
 | Token List revision 更新 | 废弃全部 V2 snapshot |
 | 现价单项失败 | 保留已有展示价，不阻断其他项 |
 
@@ -549,14 +611,15 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 2. 完成旧 ABI、runtime、现价、测税、池识别和提款基线回归。
 3. 冻结两个新方法 ABI。
 4. 实现 Router/runtime/WETH 校验、候选生成、调用上限和恶意 Router隔离。
-5. 实现最优 path、tie-break、amountOutMin 和交易参数。
+5. 实现 Exact Input/Exact Output 最优 path、tie-break、`amountOutMin`、
+   `amountInMax` 和交易参数。
 6. 实现指定 path 批量现价。
 7. 更新 Token List v2 后端契约。
 8. 增加前端 schema、parser、fixtures、metadata registry 和 revision 清理。
 9. 注册 `bsc-v2-child` lazy source。
 10. 实现 Handler client、QuoteResult mapper、本地 Router ABI 和 path 展示。
 11. 接入 Router spender、授权、EIP-5792 和普通提交。
-12. 接入 `userSlippageBps + 300`，确保不重复叠加。
+12. 接入 `userSlippageBps + 100`，确保不重复叠加。
 13. 完成 Gas estimate 和 executable snapshot 门禁。
 14. 完成缓存、刷新和 stale response 隔离。
 15. 完成组件、E2E、构建、首屏与 bundle 验证。
@@ -573,9 +636,9 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 - 直接、2 hop、3 hop path。
 - Base、候选、批量现价硬上限。
 - Router revert、Gas 耗尽、超长/短 returndata、非法 amounts。
-- 输出最大路径；相同时 hop/path tie-break。
-- `amountOutMin` 边界、取整和滑点上限。
-- Native in、Native out、ERC-20 to ERC-20 method/value。
+- Exact Input 输出最大路径、Exact Output 输入最小路径；相同时 hop/path tie-break。
+- `amountOutMin` 向下取整、`amountInMax` 向上取整和滑点上限。
+- Exact Input/Exact Output 的 Native in、Native out、ERC-20 to ERC-20 method/value。
 - 指定 path 价格 decimals 归一化与单项失败隔离。
 - 恶意 Router 不影响旧方法。
 - 全部旧 Handler ABI 和行为回归。
@@ -591,8 +654,9 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 - spender、transaction.to 和 Router 一致。
 - 不生成 RouteFi Route、Leg 或 `routeHash`。
 - 上下文变化使 snapshot 失效。
-- Gas 失败不降低 `amountOutMin`。
-- Exact Output 不构造钱包请求。
+- Gas 失败不降低 `amountOutMin` 或提高 `amountInMax`。
+- Exact Output 构造标准 V2 Exact Output 钱包请求；Native 输入以 `amountInMax` 作为
+  `value`，ERC-20 输入按 `amountInMax` 检查授权。
 - BNB/ERC-20 买入和卖出、授权/EIP-5792、path 展示。
 - 普通 RouteFi、内盘、Native Wrap、Liquidity 和其他链回归。
 
@@ -630,11 +694,13 @@ path/quote/price/snapshot；不得把 V2 snapshot 复用到 RouteFi。
 - 两个新方法通过旧功能回归、BSC fork 和安全 Harness。
 - Handler 现有 ABI、权限和行为不变。
 - Router 从 Token List 贯穿 quote、allowance、Gas estimate 和 transaction。
-- Handler 基于 common token 与附加 Base 找到最多 3 hop 的最优 Exact Input path。
+- Handler 基于 common token 与附加 Base 找到最多 3 hop 的最优 Exact Input/Exact Output
+  path。
 - Handler 返回结构化 Router 参数，指定 path 现价不重新寻路。
 - 子币流程不调用 RouteFi，不生成 RouteFi Route、Leg 或 `routeHash`。
-- 300 BPS 执行缓冲只应用一次，Gas 失败不放宽最小接收。
-- Exact Output 在单独设计前关闭。
+- 100 BPS 执行缓冲只应用一次，Gas 失败不放宽最小接收或最大支付。
+- 第一版支持 Exact Output，使用 `getAmountsIn` 和标准 V2 Exact Output 方法，并通过
+  当前 calldata 的 Gas 预估门禁。
 - 普通 RouteFi、内盘、Native Wrap、Liquidity、其他链和旧 Handler 功能不变。
 - 新功能独立分包并通过构建与首屏预算。
 - 新 Handler 仅在用户明确确认后部署；本文不授权任何链上写入。

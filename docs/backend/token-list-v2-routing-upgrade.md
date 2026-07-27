@@ -36,7 +36,7 @@
 
 Router 和母币列表必须完整写入 Token List JSON。Router 不使用品牌白名单，
 由后台管理员录入和维护，并通过内容寻址文件交付。`routerAddress` 不得只支持询价；
-同一地址必须同时具备第 5.1 节冻结的 Exact Input 交易方法。
+同一地址必须同时具备第 5.1 节冻结的 Exact Input 与 Exact Output 交易方法。
 
 ## 3. 版本策略
 
@@ -126,6 +126,11 @@ function getAmountsOut(
     address[] calldata path
 ) external view returns (uint256[] memory amounts);
 
+function getAmountsIn(
+    uint256 amountOut,
+    address[] calldata path
+) external view returns (uint256[] memory amounts);
+
 function swapExactETHForTokensSupportingFeeOnTransferTokens(
     uint256 amountOutMin,
     address[] calldata path,
@@ -148,6 +153,29 @@ function swapExactTokensForTokensSupportingFeeOnTransferTokens(
     address to,
     uint256 deadline
 ) external;
+
+function swapETHForExactTokens(
+    uint256 amountOut,
+    address[] calldata path,
+    address to,
+    uint256 deadline
+) external payable returns (uint256[] memory amounts);
+
+function swapTokensForExactETH(
+    uint256 amountOut,
+    uint256 amountInMax,
+    address[] calldata path,
+    address to,
+    uint256 deadline
+) external returns (uint256[] memory amounts);
+
+function swapTokensForExactTokens(
+    uint256 amountOut,
+    uint256 amountInMax,
+    address[] calldata path,
+    address to,
+    uint256 deadline
+) external returns (uint256[] memory amounts);
 ```
 
 Router 方法由后台管理员手动检查。管理员应通过可信区块浏览器的已验证 ABI 或项目官方 ABI，
@@ -215,7 +243,7 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
   [Uniswap V2 Router02](https://bscscan.com/address/0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24#code)
 
 后端不得因为地址与上述参考值不同就拒绝发布；新增任意 Router 时由管理员按第 5.1 节
-手动确认全部询价与 Exact Input 交易方法是否存在。
+手动确认全部 Exact Input/Exact Output 询价与交易方法是否存在。
 
 ## 7. 后台管理项
 
@@ -246,7 +274,7 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 
 1. 在后台为试点子币录入 Router 和母币。
 2. 管理员通过可信区块浏览器的已验证 ABI 或项目官方 ABI，手动确认 Router
-   存在第 5.1 节全部只读与 Exact Input 交易方法，并记录 `WETH()` 返回值。
+   存在第 5.1 节全部只读、Exact Input 与 Exact Output 交易方法，并记录 `WETH()` 返回值。
 3. 执行 token list v2 schema、地址格式和跨 token 引用校验。
 4. 执行 `publish token-list:56 --environment <env> --dry-run`。
 5. 生成新的 payload version、UTF-8 JSON 字节和 SHA-256。
@@ -272,8 +300,9 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 - schema v2 普通 token 省略 `v2Routing` 通过。
 - schema v2 子币完整配置通过。
 - Router 零地址、非 checksum 地址格式校验失败。
-- Router 发布前的人工检查清单包含目标网络、地址来源、`WETH()`、`getAmountsOut`
-  和三个 Exact Input `SupportingFeeOnTransferTokens` 方法。
+- Router 发布前的人工检查清单包含目标网络、地址来源、`WETH()`、`getAmountsOut`、
+  `getAmountsIn`、三个 Exact Input `SupportingFeeOnTransferTokens` 方法和三个标准
+  Exact Output 方法。
 - 母币空数组、超过 8 项、重复、自引用、不存在、跨链引用失败。
 - `visible=false` 母币引用通过。
 - 多个子币共享同一 Router 或母币通过。
