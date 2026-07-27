@@ -40,6 +40,9 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 9. Handler 现有池识别、现价、RouteFi 测税、权限和提款方法保持 ABI 与行为不变。
 10. Token List parser 不按 `schemaVersion` 决定准入，也不把 `v2Routing` 写死为 BSC；
     `v2Routing` 只声明候选 metadata，实际支持由当前链配置的新 Handler 合约返回状态决定。
+11. `executionSlippageBps` 是 `evm-v2-child` 来源私有的执行字段，只适用于本文的子母代币
+    直连 Router 交易；RouteFi、FourMeme、OpenFour、Flap、Native Wrap、Liquidity 和其他
+    交易来源继续使用各自现有滑点与保护值逻辑，不得读取或复用该字段。
 
 旧计划中的 RouteFi V2 模板、SwapExecutor 拓扑门禁、RouteFi 平台费、Route-aware
 执行测税和 `routeHash` 章节全部作废，不得在实施时从 Git 历史恢复。
@@ -81,17 +84,22 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 - 从链级 `handlerProfile.v2RoutingHandler` 取得新 Handler；`planned`、缺失配置或没有
   已部署地址时不得调用旧 Handler 或零地址。
 - 把 Native 端点规范化为 wrapped native，并显式传递 `nativeIn/nativeOut`。
-- UI 状态、设置面板、确认弹窗和详情行始终使用并展示 `userSlippageBps`。仅在生成
-  Handler 请求和上链保护值时计算一次：
+- UI 状态、共享 `QuoteRequestContext.slippageBps`、设置面板、确认弹窗和详情行始终使用
+  并展示 `userSlippageBps`。只有 `evm-v2-child` 已被选为当前来源后，才在该来源的 lazy
+  quote/submit adapter 内生成 Handler 请求和上链保护值并计算一次：
 
 ```text
 executionSlippageBps = userSlippageBps + 100
 ```
 
 - `executionSlippageBps` 不得回写用户设置，不得用于 UI 展示，也不得在 Handler 返回后
-  再次增加 100 BPS。
+  再次增加 100 BPS；不得写回共享 quote context、通用 preview/cache 或其他来源的提交
+  参数。
+- RouteFi、内盘、Native Wrap、Liquidity 和其他来源不得导入该字段的类型、常量或计算
+  helper，也不得因本计划改变既有滑点结果。
 - 调用 Handler 取得最优 path 和交易参数。
-- 在本地执行层使用当前账户/收款地址和新生成的 deadline 补全 Router ABI 参数。
+- 在本地执行层固定使用当前连接钱包账户作为 Router recipient，并生成新 deadline 补全
+  Router ABI 参数。`evm-v2-child` 不扩展仅 RouteFi 专家模式可用的自定义接收地址能力。
 - ERC-20 输入时把 `routerAddress` 作为 spender。
 - 把同一个 `routerAddress` 作为交易 `to`。
 - “节省 Gas”关闭时严格复用授权动作分离方案：Reset、Approve、Trade 独立提交，每次点击
@@ -254,6 +262,8 @@ BSC ABI 沿用历史 `ETH` 方法名，产品文案仍使用 BNB。Native 输入
 ### 3.3 报价、滑点和交易
 
 - 来源 ID 使用跨链名称 `evm-v2-child`，chainId 必须进入所有上下文和缓存 key。
+- 本节的 `executionSlippageBps`、额外 100 BPS、`amountOutMin` 和 `amountInMax` 公式只属于
+  `evm-v2-child`，不是 EVM Swap 的全局滑点规则；其他来源不得套用。
 - Native Wrap 和当前链内盘优先于该来源。
 - 命中子币配置时不调用普通 RouteFi `quoteBest*` 或 `quoteRoute*`。
 - 第一版同时支持 Exact Input 与 Exact Output。
@@ -471,8 +481,9 @@ returndata 在复制和 ABI 解码前先检查长度；数组长度必须等于 
 - Exact Input 的 `amountOutMin` 按 execution slippage 向下取整；Exact Output 的
   `amountInMax` 按 execution slippage 向上取整。
 - Handler 只返回结构化参数，不返回 Router 提供的 calldata，也不执行 swap。
-- Handler 的询价 ABI 不接收或返回 `recipient/deadline`。前端在提交前读取当前收款地址、
-  生成 deadline，再用固定本地 ABI 按 method 编码，并断言交易 `to` 等于返回 Router。
+- Handler 的询价 ABI 不接收或返回 `recipient/deadline`。前端在提交前把当前连接钱包账户
+  固定为 recipient、生成 deadline，再用固定本地 ABI 按 method 编码，并断言交易 `to`
+  等于返回 Router。
 
 ### 5.3 指定 path 现价方法
 
@@ -543,7 +554,7 @@ priceX18 =
 ### 5.5 安全边界
 
 - Handler 校验 Router/token/wrapped native 非零及 Router `code.length > 0`；前端在最终
-  交易编码前独立校验 recipient 非零和 deadline 有效。
+  交易编码前独立校验 recipient 严格等于当前连接钱包账户且非零，并校验 deadline 有效。
 - 只有 `nativeIn` 或 `nativeOut` 时，`router.WETH()` 才必须等于 wrapped native。
 - Router 只允许 `staticcall` 报价；Handler 不 approve、不转币、不 swap。
 - 单调用 Gas、单条 returndata、整次返回、Base、候选和批量价格请求均设置硬上限。
@@ -623,10 +634,10 @@ Handler 返回映射为现有 QuoteResult：
   `[approve(0), approve(target|max), swap]`。钱包不支持时强制关闭该模式并恢复独立按钮。
 - 普通流程完成每笔授权 receipt 后强制读取真实 allowance，再重建 swap。
 - Handler 结果只是 quote snapshot。可执行 calldata 由本地固定 ABI、Handler 结构化结果、
-  当前 recipient 和新生成的 deadline 共同生成；不得把 recipient/deadline 写入或复用
+  当前连接钱包账户和新生成的 deadline 共同生成；不得把 recipient/deadline 写入或复用
   Handler quote cache。
-- 提交前按 chain/account/recipient/token/router/amount/path/executionSlippage/deadline
-  重建 executable key。
+- 提交前按 chain/account/token/router/amount/path/executionSlippage/deadline 重建
+  executable key；recipient 固定等于 account，不另建可变接收地址状态。
 - 非批量 Trade 必须在 allowance 满足后对最终 calldata/value 执行 `eth_estimateGas`，
   成功后才拉起钱包；包含授权动作的 EIP-5792 原子批量由钱包管理整批 Gas。
 - 当前 Token List Router 与 snapshot 不一致时必须废弃 snapshot。
@@ -671,12 +682,56 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 | Native 路径的 `WETH()` 不匹配 | `UNSUPPORTED_ROUTER` |
 | 单条 path 报价失败 | 尝试其他候选 |
 | 全部 path 失败 | 暂无可用路径 |
-| effective slippage 非法 | 阻止报价 |
+| `evm-v2-child` execution slippage 非法 | 阻止该来源报价，不影响其他来源的滑点状态 |
 | Gas estimate revert | 不提交，不降低 `amountOutMin` 或提高 `amountInMax` |
 | Token List revision 更新 | 废弃全部 V2 snapshot |
 | 现价单项失败 | 保留已有展示价，不阻断其他项 |
 
 内部错误只进入脱敏日志，不展示完整 RPC URL 或 calldata。
+
+### 9.1 本轮复查后的未冻结问题
+
+以下问题不影响继续拆分任务，但在进入对应实现前必须补成唯一口径，否则当前计划还不能
+无歧义地完整执行：
+
+1. **自动滑点的基值**：当前 `auto-slippage.ts` 已把测得税率与 100 BPS 合并后作为页面
+   `effectiveSlippageBps` 展示。需要确认 `evm-v2-child` 在自动模式下的
+   `userSlippageBps` 是“当前 UI 已展示的合并值”，还是“未加现有 100 BPS 的税率基值”；
+   未确认前可能出现额外 100 BPS 重复叠加。
+2. **来源选择和提交状态机接点**：当前 `SwapMode`、`QuoteSourceId` 和 submit runtime
+   尚无 `evm-v2-child` 分支。需要冻结它是在 Native Wrap/内盘判定后、RouteFi 前成为独立
+   `SwapMode`，还是只作为 quote source 覆盖 RouteFi；两种方案会影响 readiness、轮询、
+   授权按钮和错误恢复。当前通用 `QuoteResult` 也没有计划映射中写到的
+   `spender/transaction` 字段，需要明确扩展通用类型还是使用来源私有的判别联合。
+3. **deadline 来源**：计划已确定由前端提交时生成，但尚未冻结有效期秒数以及它属于
+   `v2RoutingHandler` 独立配置还是复用某个链级通用交易配置；不能隐式复用 RouteFi
+   专属配置造成耦合。
+4. **Handler 资源上限**：最多 73 个运行时候选已经明确，但单次 Router `staticcall` Gas、
+   单条 returndata、整次返回、`getV2RoutePrices` batch 数量与整次调用 Gas 上限仍无具体
+   数值。需要通过 BSC fork/RPC Gas cap 实测后冻结常量和失败状态。
+5. **指定 path 现价 ABI**：`tokenInDecimals/tokenOutDecimals` 由调用方传入，当前没有
+   decimals 上限，`10^decimals` 存在溢出边界；同时 Exact Output 刷新时 `amountIn` 取
+   初始报价输入、最大输入还是固定探针尚未定义。需要决定改为 Handler 只返回 raw amounts
+   由前端归一化，或冻结 decimals/amountIn 校验与取值。
+6. **缓存分层**：当前缓存字段把尚未产生的获胜 `path` 与搜索请求字段列在同一 key 中，
+   且没有明确包含 common token 地址集合的 revision/fingerprint。需要分别冻结
+   route-search request key、quote-result key、executable key 和 fixed-path price key。
+7. **ABI 返回不变量与极小金额**：尚未规定 `status != OK` 时 `swap/amounts/count` 必须
+   如何清零，也未规定 Exact Input 向下取整得到 `amountOutMin == 0` 时是
+   `INVALID_REQUEST`、`NO_LIQUIDITY` 还是单独的 amount-too-small 状态。
+8. **链级 capability 表达**：发布步骤要求原子写入 `capability`，但
+   `EvmV2RoutingHandlerProfile` 目前只有 `status/address/abiVersion`。需要确定完全由
+   `abiVersion` 表达能力，还是增加可校验的 capability 字段并同步配置类型。
+9. **原子批量的 Gas 门禁**：项目长期规则要求 Exact Input/Exact Output 通过当前 calldata
+   Gas 预估，本计划则规定含授权动作的 EIP-5792 批量由钱包管理整批 Gas。需要明确钱包的
+   batch simulation/estimate 成功是否等价于该门禁，以及钱包不提供整批模拟时应阻止提交
+   还是允许仅依赖钱包估算。
+10. **跨数组去重优先级**：附加 Base 表示与子币直接相邻的母币；当同一地址同时出现在
+    `commonTokens` 和 `additionalBaseAddresses` 时，计划只写了“跨数组去重”，尚未规定
+    保留在哪一侧。如果错误地从 additional Base 删除，会丢失本应生成的两跳/三跳路径。
+11. **错误链测试语义**：Handler 请求没有 chainId，合约自身只能观察当前链的 code 与
+    `WETH()`。测试矩阵中的“错误 chain”需要改成前端 Profile/钱包链门禁测试，或明确为
+    “目标链上无 runtime/`WETH()` 不匹配”，否则无法实现对应的 Handler 单测断言。
 
 ## 10. 实施顺序
 
@@ -693,8 +748,9 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 10. 实现 Handler client、QuoteResult mapper、本地 Router ABI 和 path 展示。
 11. 按授权动作分离计划接入 Router spender；默认独立 Reset/Approve/Trade，仅在
     “节省 Gas”开启且钱包支持时接入 EIP-5792 原子批量。
-12. 分离 UI 用户滑点与 `executionSlippageBps = userSlippageBps + 100`，确保缓冲不展示、
-    不回写且不重复叠加。
+12. 在 `evm-v2-child` lazy adapter 内分离 UI 用户滑点与
+    `executionSlippageBps = userSlippageBps + 100`，确保缓冲不展示、不回写、不重复叠加，
+    且 RouteFi、内盘、Native Wrap、Liquidity 和其他来源零行为变化。
 13. 完成 Gas estimate 和 executable snapshot 门禁。
 14. 完成缓存、刷新和 stale response 隔离。
 15. 完成组件、E2E、构建、首屏与 bundle 验证。
@@ -727,7 +783,8 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 - 子币任意一端触发；普通 token 不触发。
 - 两端都为子币时返回不支持。
 - 常用币自动替换、Native 规范化和历史恢复。
-- UI 只展示用户滑点；`executionSlippageBps` 只在上链保护值中增加一次。
+- UI 只展示用户滑点；`executionSlippageBps` 只在 `evm-v2-child` 上链保护值中增加一次，
+  RouteFi、内盘、Native Wrap、Liquidity 和其他来源保持现状。
 - spender、transaction.to 和 Router 一致。
 - 不生成 RouteFi Route、Leg 或 `routeHash`。
 - 上下文变化使 snapshot 失效。
@@ -736,8 +793,8 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
   `value`，ERC-20 输入按 `amountInMax` 检查授权。
 - BNB/ERC-20 买入和卖出、默认授权动作分离、“节省 Gas”开启/关闭、钱包原子批量能力
   降级和 path 展示。
-- Handler quote 不含 recipient/deadline；提交时使用当前 recipient 和新 deadline
-  构造 executable snapshot，旧 snapshot 不得复用。
+- Handler quote 不含 recipient/deadline；提交时使用当前连接钱包账户作为 recipient，
+  配合新 deadline 构造 executable snapshot，旧 snapshot 不得复用。
 - 普通 RouteFi、内盘、Native Wrap、Liquidity 和其他链回归。
 
 ### 11.3 验证命令
@@ -780,8 +837,9 @@ path/quote/price/snapshot；不得把 V2 snapshot 复用到 RouteFi。
   path。
 - Handler 返回结构化 Router 参数，指定 path 现价不重新寻路。
 - 子币流程不调用 RouteFi，不生成 RouteFi Route、Leg 或 `routeHash`。
-- UI 只展示用户滑点；100 BPS 执行缓冲只在上链保护值中应用一次，Gas 失败不放宽最小
-  接收或最大支付。
+- UI 只展示用户滑点；100 BPS 执行缓冲只在 `evm-v2-child` 上链保护值中应用一次，
+  RouteFi、内盘、Native Wrap、Liquidity 和其他来源不受影响；Gas 失败不放宽最小接收
+  或最大支付。
 - 第一版支持 Exact Output，使用 `getAmountsIn` 和标准 V2 Exact Output 方法，并通过
   与 3.0 一致的最终 method/args/value Gas 预估门禁。
 - Handler quote ABI 不包含 recipient/deadline；前端在最终提交时注入并纳入 executable
