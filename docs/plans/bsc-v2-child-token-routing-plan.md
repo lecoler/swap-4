@@ -658,6 +658,13 @@ function quoteV2Path(
 - 该方法不返回 method/value；前端只能在 router、path、quoteKind、Native 方向、
   Token List revision 和 Handler ABI 均与当前 route identity 一致时，把刷新结果与本地
   固定 Router 方法映射组合成新的 quote snapshot。
+- 前端不得沿用旧 snapshot 的 method、value 或 calldata。每次 `quoteV2Path` 成功后必须按
+  当前 `quoteKind + nativeIn/nativeOut` 重新选择 method、重新编码 calldata：
+  Exact Input Native in 使用 `EXACT_NATIVE_FOR_TOKENS_SUPPORTING_FOT` 且
+  `value=amountSpecified`；Exact Output Native in 使用 `NATIVE_FOR_EXACT_TOKENS` 且
+  `value=本次刷新返回的 amountInMax`；其余 Native out/ERC-20 输入方向按 5.2 的固定映射
+  重新选择 method 且 `value=0`。新的 method/value/calldata 必须进入新的
+  `quoteSnapshotId`。
 - 该方法只刷新交易规模下的执行报价，不计算 Token/USD 现价。
 
 ### 5.4 Token/USD reserve spot 方法
@@ -891,19 +898,29 @@ interface TokenListToken {
 ### 7.3 缓存与快照身份
 
 缓存完整沿用 RouteFi 的 IndexedDB、内存 LRU、QuoteRate 和本地 estimate 安全边界，并在
-同一 `w.swapCache.v1` 数据库使用独立 `v2-child/routes` 记录，不能与 RouteFi Route
+新的 `w.swapCache.v2` 数据库使用独立 `v2-child/routes` 记录，不能与 RouteFi Route
 互相反序列化或复用：
 
 - 持久化最优 path、未偏移 quoted baseline、display-only QuoteRate、更新时间和最后访问
   时间；不持久化 calldata、deadline、签名请求、钱包交易或 executable snapshot。
-- 通过 `w.swapCache.v1` 的向前兼容数据库版本升级新增 `v2-child` object store 和
-  `routes` record；升级只能新增该 store，必须保留现有 `routefi/routes`，不得删除、
-  清空或重建整个数据库。
+- 当前 `w.swapCache.v1` 与新缓存 schema 视为不兼容：实施时不读取、不迁移其记录，
+  RouteFi 与 V2 都从空缓存开始使用 `w.swapCache.v2`。旧数据库可以保留为无人读取的遗留
+  数据；不得因为清理旧库失败阻断新数据库启用。
+- `w.swapCache.v2` 是新的兼容基线，首次创建时同时建立 `routefi/routes` 与
+  `v2-child/routes`。此后的数据库版本升级必须保留所有仍兼容 store/record，使用
+  `database.onversionchange` 主动关闭旧连接；升级被其他标签页阻塞或 IndexedDB 不可用时
+  回退当前会话内存并有限重试，不得删除、清空或重建整个 `w.swapCache.v2` 数据库。
 - 沿用全局最多 64、单链最多 32、连续 30 天未访问清理、revision + 单 writer queue、
   BigInt structured clone 探测和 IndexedDB 失败回退当前会话内存。
 - 缓存 QuoteRate 和本地 estimate 可在链上刷新返回前恢复被动侧显示，并沿用现有非常用
   代币 0.8% UI-only 偏移；它们不能生成 `amountOutMin`、`amountInMax`、授权金额、
   calldata 或 executable key。
+- 从 IndexedDB hydrate 的 path 必须先在前端重新校验：首尾地址分别等于当前规范化后的
+  tokenIn/tokenOut，所有地址非零且全路径不得出现重复地址，Native 端点等于当前链
+  canonical wrapped native，完整 path fingerprint 与记录一致，并且 chain、quoteKind、
+  Router、Token List revision、`V2RoutingHandler` address/ABI version 全部匹配。任一条件
+  不满足时立即丢弃该缓存 path 并调用 `quoteBestV2Route`，不得将其送入
+  `quoteV2Path` 或生成 executable snapshot。
 - 展示报价 freshness 沿用 RouteFi 的“链级活跃报价周期 × 2”，BSC 为 3000ms；到期只
   触发后台 `quoteV2Path` 刷新，不单独禁用按钮。
 - transport/RPC 失败保留已缓存 path、QuoteRate 和本地 estimate，但清除当前
@@ -928,11 +945,18 @@ interface TokenListToken {
    和提交设置；只用于当前提交尝试，不进入报价缓存；
 4. `tokenUsdPriceKey`：chain、router、target token/decimals、合并后基本代币描述
    fingerprint、Token List revision、`V2RoutingHandler` address/ABI version；
-   只用于展示 Token/USD reserve spot，不包含用户交易金额。
+   只用于当前页面会话的 Token/USD reserve spot 内存缓存与刷新身份，不包含用户交易金额，
+   不进入 IndexedDB。
 
 交易 Quote 和 Token/USD reserve spot 使用独立任务。价格方法内部使用固定 10 USD
-WBNB 探测量重新选择价格路径，不能复用用户交易 path 或金额。持久化 price 只用于显示，
-不能生成交易。
+WBNB 探测量重新选择价格路径，不能复用用户交易 path 或金额。价格缓存完整沿用现有
+RouteFi/Handler Token/USD 方式：只写入现有 60 秒 TTL 的当前会话内存缓存，不写入
+IndexedDB；进入有效上下文且存在有效交易金额后立即读取一次，页面可见时再按链级共享
+刷新周期调度，BSC 为 `floor(expectedBlockTimeMs / 0.3) = 1500ms`；没有有效金额时不发送
+Token/USD Handler 请求。刷新必须使用
+`tokenUsdPriceKey` 做 dependency/latest-wins 隔离、跳过同 key in-flight；页面隐藏时暂停，
+上下文变化时切换到新 key，单次刷新失败保持静默并保留最近一次成功的内存展示值。价格
+结果和缓存都不能生成保护值、授权金额、calldata 或 executable。
 
 ## 8. 独立分包
 
@@ -1008,12 +1032,16 @@ RouteFi。
     非 OK 的零值 method 落到有效 Router 方法。
 17. 新增 `quoteV2Path`：传入已选 path，按 Exact Input/Exact Output 刷新最新 amounts
     与保护值，不重新寻路；路径发现与固定 path 刷新周期完整沿用 RouteFi。
-18. V2 Route、QuoteRate 和本地 estimate 进入 `w.swapCache.v1` 的独立 IndexedDB
-    记录；只有最新链上结果可生成 executable，本地 estimate 只用于显示。
+18. V2 Route、QuoteRate 和本地 estimate 进入新的 `w.swapCache.v2` 独立 IndexedDB
+    记录；旧 `w.swapCache.v1` 不读取、不迁移，RouteFi/V2 从空缓存开始；新基线建立后所有
+    后续升级必须保留兼容数据并处理多标签页连接。只有最新链上结果可生成 executable，
+    本地 estimate 只用于显示。
 19. Token/USD 现价使用内部固定的 canonical WBNB、BNB/USD Oracle、
     固定 10 USD 等值 WBNB 探测量、同一 3 hop/50 BPS 路由选择，以及获胜路径 Pair
     reserves 的零冲击比例；`V2TokenUsdPriceRequest` 不再接收 `wrappedNative`，结果只用于
-    UI。
+    UI；价格只使用现有 60 秒 TTL 会话内存缓存，并完整沿用 RouteFi/Handler 的有效金额下
+    首轮立即读取、页面可见时链级周期刷新、无有效金额不请求、in-flight 去重和失败静默
+    规则，不写入 IndexedDB。
 20. Handler 不通过 Factory 自动发现 Base，不扫描 `allPairs` 或 `PairCreated`；Factory
     只负责为调用方已知的获胜 path 查询 Pair。
 21. 所有 Router/Factory/Pair/Oracle 只读调用均先检查精确 returndata 长度再有限复制。
@@ -1055,8 +1083,10 @@ RouteFi。
     100 BPS，V2 私有执行缓冲确认再次叠加。确保私有缓冲不展示、不回写，并保持 RouteFi、
     内盘、Native Wrap、Liquidity 和其他来源零行为变化。
 13. 完成 Gas estimate 和 executable snapshot 门禁。
-14. 在 `w.swapCache.v1` 增加独立 V2 store/record，完成 Route/QuoteRate、本地 estimate、
-    best/path-refresh 双层调度和 stale response 隔离。
+14. 以 `w.swapCache.v2` 建立 RouteFi/V2 新缓存基线，不迁移旧 `w.swapCache.v1`；增加独立
+    V2 store/record，完成 Route/QuoteRate、本地 estimate、best/path-refresh 双层调度、
+    stale response 隔离和新基线后续向前兼容升级管理；Token/USD 价格继续只使用现有
+    会话内存缓存和链级周期刷新。
 15. 完成组件、E2E、构建、首屏与 bundle 验证。
 16. 由用户另行确认后独立部署并只读验收 `V2RoutingHandler`；不重新部署现有 `Handler`。
 17. 后台发布少量试点配置，小额真实钱包验收后再扩大。
@@ -1080,7 +1110,8 @@ RouteFi。
   和候选计数规则。
 - Exact Input/Exact Output 的 Native in、Native out、ERC-20 to ERC-20 method/value。
 - `quoteV2Path` 的 2/3/4 token path、Exact Input/Exact Output、固定 path 不换路、
-  金额保护值刷新和 route identity 校验。
+  金额保护值刷新和 route identity 校验；每次刷新重新推导 method、value 和 calldata，
+  特别验证 Exact Output Native in 的 `value` 使用本次最新 `amountInMax`。
 - BNB/USD Oracle 正常、过期、负值和 incomplete round；固定 10 USD 到 WBNB 探测量。
 - Token/USD direct、单 Base、双 Base 路径选择，Factory/getPair、token0/token1、
   reserves、decimals 归一化、算术错误和批量单项失败隔离。
@@ -1113,9 +1144,16 @@ RouteFi。
 - 上下文变化使 snapshot 失效。
 - routeSearch、quoteSnapshot、executable、tokenUsdPrice 四层身份隔离；迟到响应、切换账户、
   deadline 或 calldata 变化时不能复用旧 executable。
-- `w.swapCache.v1` 独立 V2 记录、内存 LRU、30 天清理、IndexedDB 失败回退、缓存
-  QuoteRate/本地 estimate 即时展示、数据库升级保留现有 RouteFi store，以及
+- `w.swapCache.v2` 同时建立 RouteFi/V2 独立记录、内存 LRU、30 天清理、IndexedDB 失败
+  回退和缓存 QuoteRate/本地 estimate 即时展示；验证旧 `w.swapCache.v1` 不读取、不迁移，
+  以及新基线后续版本升级、多标签页 `versionchange/blocked`、兼容 store 保留和
   display-only 数据不能生成 executable。
+- hydrate 的 V2 path 必须验证当前 tokenIn/out 端点、全路径无重复地址、Native canonical
+  wrapped native、path fingerprint、chain、quoteKind、Router、Token List revision 和
+  Handler ABI identity；任一不匹配时丢弃并重新寻路。
+- Token/USD 价格不进入 IndexedDB；验证现有 60 秒 TTL 会话内存缓存、首轮立即读取、
+  BSC 1500ms 页面可见周期刷新、无有效金额不请求、同 key in-flight 去重、上下文
+  latest-wins、隐藏暂停和单次失败保留最近成功展示值。
 - 100ms 用户路径发现、30 秒 best refresh、BSC 1500ms `quoteV2Path` 活跃刷新和 3000ms
   display freshness；页面隐藏、提交阶段暂停与 latest-wins。
 - V2 与 RouteFi 使用同一个 QuoteDetails/SwapTradeDetailsView；价格、显示滑点、方向保护、
@@ -1196,8 +1234,10 @@ path/quote/price/snapshot；不得把 V2 snapshot 复用到 RouteFi。
   响应式和样式完整复用 RouteFi 现有实现。
 - 普通 RouteFi、内盘、Native Wrap、Liquidity、其他链和旧 Handler 功能不变。
 - 新功能独立分包并通过构建与首屏预算。
-- V2 Route、QuoteRate 和本地 estimate 已按 RouteFi 边界进入 IndexedDB；缓存和本地计算
-  仅用于显示，不能构造 executable。
+- V2 Route、QuoteRate 和本地 estimate 已按 RouteFi 边界进入新的 `w.swapCache.v2`；
+  旧 `w.swapCache.v1` 不迁移，新基线的后续升级能保留兼容数据并正确处理多标签页连接。
+  Token/USD 价格只使用现有会话内存缓存和链级周期刷新，不进入 IndexedDB；所有缓存和
+  本地计算仅用于显示，不能构造 executable。
 - `V2RoutingHandler` runtime 不超过 23,500 bytes 项目预警目标，并严格低于 24,576 bytes
   部署硬上限。
 - `V2RoutingHandler` 仅在用户明确确认后部署；本文不授权任何链上写入，也不授权重新
