@@ -2,7 +2,7 @@
 
 更新时间：2026-07-27
 
-状态：方案已按审查意见补全，等待用户确认执行。
+状态：方案已按二次审查意见补全，等待执行。
 
 本文只记录待实施的前端开发方案，不改变当前生产行为，也不授权发送 Approve、Swap、
 EIP-5792 批量或其他链上写入。实施完成后应删除本计划，并把最终规则归入
@@ -155,9 +155,12 @@ Liquidity 授权、授权管理弹层和撤销授权不在本计划范围内。
 3. 未选择完整币对、金额无效、余额不足、recipient 非法、报价或 executable context 不可用：
    保持当前应有的双按钮或三按钮布局，但所有链上写入按钮禁用；交易按钮显示最具体的公共
    阻断原因，授权按钮保持职责文案，不得绕过无效上下文提前授权。
-4. 任一写入请求处于构造、钱包确认、已广播待 receipt 或状态未知阶段：保持当前布局，只有对应
-   按钮显示 loading/pending，其他写入按钮全部禁用。
-5. 以上门禁均未命中后，再按当前 ready、context-matched allowance snapshot 和授权计划开放重置、
+4. 任一写入请求处于构造、钱包确认或尚未取得 txHash 的阶段：使用页面级全局互斥，保持当前
+   布局，只有对应按钮显示 loading，其他写入按钮全部禁用，避免同时拉起两个钱包请求。
+5. 已取得 txHash 后等待 receipt 或状态未知：只锁定相同 `ApprovalContextKey + stepKind` 或相同
+   `TradeContextKey` 的写入；旧上下文继续后台跟踪，但不得冻结用户切换后的无关币对、账户或网络。
+   相同上下文和步骤禁止重复广播。
+6. 以上门禁均未命中后，再按当前 ready、context-matched allowance snapshot 和授权计划开放重置、
    授权或交易按钮。
 
 原生币、Native Wrap/Unwrap 等无 allowance 流程不执行 allowance read，只应用连接、网络、
@@ -193,8 +196,8 @@ submit('swap')
 ```
 
 `SubmitAttempt` 记录 `intent`，控制器不再通过 `approveReady`、`readyToSwap` 或
-`approveTxs` 数组位置反推用户意图。三个入口共享同一个提交互斥锁；任一钱包请求进行中时，
-其他写入按钮全部禁用。
+`approveTxs` 数组位置反推用户意图。三个入口在构造、钱包确认和取得 txHash 前共享页面级提交
+互斥锁；广播后的 receipt/unknown 跟踪只锁定相同 approval step 或 trade context。
 
 控制器接口调整为：
 
@@ -281,10 +284,9 @@ UI 和提交控制器不得通过数组下标、calldata 解码或 token symbol 
 授权计划增加明确步骤：
 
 ```ts
-interface ApprovalStep {
+interface ApprovalStepDecision {
   kind: 'reset' | 'approve';
   amount: bigint;
-  tx: TxPayload;
 }
 
 interface ApprovalPlan {
@@ -294,7 +296,14 @@ interface ApprovalPlan {
   currentAllowance: bigint;
   requiredAmount: bigint;
   targetAmount: bigint;
-  steps: readonly ApprovalStep[];
+  steps: readonly ApprovalStepDecision[];
+}
+
+interface ApprovalDecisionSnapshot {
+  plan: ApprovalPlan;
+  allowanceRevision: number;
+  approvalContextKey: string;
+  observedAt: number;
 }
 ```
 
@@ -303,15 +312,16 @@ interface ApprovalPlan {
 `strategy: 'reset-to-zero'`，但本次步骤只包含目标 `approve`。只有
 `status: 'action-required'` 时 `reason` 才存在。
 
-`FinalQuote.approval` 增加 `plan`，并在 ERC-20 allowance 已满足时继续保留完整 approval 元数据，
-使 UI 能稳定派生“已授权”与“无需重置”。原生币不创建 `approval`。现有 `approveTxs` 在迁移期间
-保留给 EIP-5792 批量提交，但必须完全由 `plan.steps` 生成；`approveTx` 只作为兼容字段指向当前
-普通流程允许执行的单一步骤，不能成为 UI 或控制器的事实源。
+`FinalQuote.approval` 增加 `decision: ApprovalDecisionSnapshot`，并在 ERC-20 allowance 已满足时
+继续保留完整 approval 元数据，使 UI 能稳定派生“已授权”与“无需重置”。原生币不创建
+`approval`。后台 allowance 预检必须同时保存 `satisfied` 与 `action-required` 决策，不能继续在
+`needApprove === false` 时清空授权决策，也不能仅保存 `allowanceReady: boolean`。
 
-后台 allowance 预检必须同时保存 `satisfied` 与 `action-required` 计划，不能继续在
-`needApprove === false` 时清空授权决策。若为避免长期保留完整 Swap calldata，可新增独立的
-`ApprovalDecisionSnapshot`；无论采用哪种实现，唯一事实源都必须包含计划、snapshot revision 和
-完整上下文，不能仅保存 `allowanceReady: boolean`。
+`ApprovalPlan` 和 `ApprovalDecisionSnapshot` 是只描述授权语义的不可变决策，不保存
+`TxPayload`、Gas、nonce 或完整 Swap calldata。普通点击在同步校验当前 decision 的
+revision/context 后，只为当前 intent 即时生成对应的一笔授权交易；EIP-5792 在发送前按
+`plan.steps` 即时生成 `[reset?, approve?, swap]`。现有 `approveTx`、`approveTxs` 仅作为迁移期
+执行产物，不得成为 UI、控制器或周期 allowance 刷新的事实源，也不得跨 decision revision 复用。
 
 `reset-to-zero` 策略继续只按 chainId 和完整 token 地址配置，不按 symbol、name 或
 Token List 显示文本推断。
@@ -350,11 +360,23 @@ Token List 显示文本推断。
    点击路径新增 allowance RPC。snapshot 为 stale/unknown 时停止执行并触发后台刷新。
 2. 校验 chain、account、token、spender、revision、mode、required amount 和 recipient。
 3. snapshot 表明 allowance 不满足时不执行 Swap、不进行最终 Gas 估算、不拉起钱包；snapshot
-   满足时继续执行既有最终 Gas 预估，由预估作为链上执行状态变化的最后一道无钱包拦截。
+   满足时，普通非批量 Swap 和 EIP-5792 的纯 `[swap]` 批次继续执行既有最终 Gas 预估，由预估
+   作为链上执行状态变化的最后一道无钱包拦截。
 4. 根据新授权计划恢复“重置授权”或“授权”按钮。
 5. allowance 满足后才执行现有 executable quote、余额、Gas、calldata 和提交门禁。
 
-### 6.4 Receipt、错误与未知状态
+### 6.4 EIP-5792 批量预检边界
+
+- `[swap]` 批次沿用普通 Swap 的最终 Gas 预估。
+- `[approve(target), swap]` 与 `[approve(0), approve(target), swap]` 中，Swap 依赖同一原子批次
+  前序授权后的状态；前端不得在当前 allowance 不足的链上状态下要求该独立 Swap 先通过必然失败的
+  Gas 预估。
+- 包含授权动作的批次由钱包原子批量能力管理整批模拟/估算；发送前仍同步校验 ready decision 的
+  revision/context，并即时构造全部 calls，但不新增 allowance RPC。
+- 钱包不支持、能力失效、整批预检或构造失败时，不得静默发送其中一部分；按第 2.3 节关闭
+  Gas Saving，恢复普通布局，由用户重新选择操作。
+
+### 6.5 Receipt、错误与未知状态
 
 - 钱包在广播前拒绝：回到对应可点击状态，不创建 pending 记录。
 - receipt 明确 reverted：标记对应步骤失败，显示可重试文案，不得刷新成已完成。
@@ -409,8 +431,9 @@ quote/executable key
 - 项目内其他页面撤销或改变 allowance 后必须立即失效并刷新当前 context；外部页面变化在本站从
   后台恢复时刷新，刷新完成后必须退回对应授权步骤。
 - recipient、slippage 或 tokenOut 变化不会改变已广播授权交易本身的跟踪归属，但会立即废弃旧
-  TradeContext；原授权 receipt 只更新其原始 allowance snapshot，随后必须按新 TradeContext
-  重新计算是否可以交易。
+  TradeContext；原授权 receipt 是否可以写回 allowance 只匹配 `ApprovalContextKey`，不要求旧
+  `TradeContextKey` 仍匹配。写回后必须按当前 TradeContext 重新构造交易决策，旧 trade context
+  不能直接开放当前交易按钮。
 - Quote 与 Handler 当前价继续在 `waitingDependencies`、授权就绪和 receipt 等待阶段刷新；
   只有构造或发送交易的阶段按现有规则暂停。
 
@@ -429,7 +452,7 @@ allowance 派生“无需重置 / 已授权”。
 
 ```ts
 interface PendingSwapApprovalSubmission {
-  schemaVersion: 2;
+  schemaVersion: 1;
   stepKind: 'reset' | 'approve';
   chainId: number;
   account: Address;
@@ -446,13 +469,20 @@ interface PendingSwapApprovalSubmission {
 }
 ```
 
+- 新存储 key 固定为 `w.swapApprovalSubmission.v1:{chainId}:{accountLowercase}`，不得覆盖或复用
+  RouteFi 专用 key。
+- 每个链/账户最多保留 20 条，按 `createdAt` 新到旧排列；超过 24 小时的记录视为过期并清理。
+- 读取时忽略 schema、链、账户、地址、哈希或数值字段非法的条目，并在下次成功写入时清理；
+  localStorage 不可用或单条损坏不得阻断当前页面，其对应链上状态仍可由页面恢复刷新重新核对。
 - 广播成功后立即持久化；receipt 得到明确终态并完成 allowance 复查后删除。
 - 刷新页面或重新连接同一账户/链时恢复通知与 receipt 跟踪。
-- 恢复结果始终可以更新交易记录和原 allowance snapshot；只有当前完整 context key 匹配时才更新
-  当前按钮。
+- 恢复结果始终可以更新交易记录； allowance 写回只要求记录的 `approvalContextKey` 与目标
+  allowance snapshot 匹配。当前按钮必须再使用当前 `TradeContextKey` 重新派生，不得要求旧
+  `tradeContextKey` 匹配后才写回 allowance，也不得用旧 trade context 直接开放交易。
 - 旧 `w.routefiSubmission.v1` 继续只读取其已支持的 RouteFi approval/batch 数据；新增来源无关存储
-  使用新 key/version，不原地误解旧结构。迁移稳定后再单独清理旧 schema。
-- 相同 chain/account/token/spender/calldata 的 pending 步骤不得重复广播。
+  不原地误解旧结构。迁移稳定后再单独清理旧 schema。
+- 相同 `approvalContextKey + stepKind` 的 pending/unknown 步骤不得重复广播；calldata/target
+  作为恢复校验信息，但不能代替语义去重键。
 - EIP-5792 batch 继续由现有 RouteFi/通用 batch tracking 负责，但成功后必须失效并刷新对应
   allowance context。
 
@@ -487,6 +517,28 @@ interface PendingSwapApprovalSubmission {
 不得引入新框架或依赖。共享 Button、loading、通知、receipt 跟踪、allowance snapshot、
 Gas override、EIP-5792 和错误映射继续复用。
 
+### 9.1 与 allowance 缓存计划的实施边界
+
+[`swap-allowance-cache-invalidation-plan.md`](swap-allowance-cache-invalidation-plan.md) 是本计划的
+前置依赖；其 snapshot API、stale/force refresh、Handler 共享周期、页面恢复刷新和 Gas Saving
+定向失效必须先落地，或与本计划在同一开发阶段完成后再接入按钮和提交控制器。
+
+缓存计划负责：
+
+- allowance snapshot 的读取、revision、in-flight 去重、周期核对与事件驱动失效；
+- 项目内授权管理撤销、页面恢复和 Gas Saving 切换后的刷新；
+- receipt/batch 终态触发 allowance stale/refresh 的公共入口。
+
+本计划负责：
+
+- `ApprovalPlan`、`ApprovalDecisionSnapshot` 与按钮动作的纯派生；
+- reset、approve、swap submit intent、互斥范围和执行入口分离；
+- 来源无关 approval pending 的持久化、恢复及其与 snapshot 公共刷新入口的衔接；
+- 普通流程与 EIP-5792 批量对同一授权决策的消费规则。
+
+两个计划不得分别实现第二套 allowance timer、页面恢复监听器或 snapshot 存储。实施合并时先完成
+公共缓存入口，再由本计划的 receipt/pending runtime 调用。
+
 本计划当前实际运行范围只包括 RouteFi、已存在的 internal source、原生币和 Native Wrap/Unwrap。
 直连 V2 Router 尚由 `bsc-v2-child-token-routing-plan.md` 负责开发；本计划只保证 ApprovalPlan、
 spender 和按钮接口不写死 RouteFi/BSC，使该来源后续可以接入，不创建虚构 runtime，也不以尚未
@@ -494,20 +546,23 @@ spender 和按钮接口不写死 RouteFi/BSC，使该来源后续可以接入，
 
 ## 10. 实施顺序
 
-1. 冻结 `ApprovalPlan`、Approval/Trade Context Key、Submit intent 和 pending schema，并增加单测。
-2. 改造 RouteFi/internal final quote 与后台 allowance 预检，使 satisfied/action-required 都有稳定
+1. 先落地或同步合并 allowance 缓存计划的公共 snapshot 失效、刷新和共享周期入口。
+2. 冻结 `ApprovalPlan`、`ApprovalDecisionSnapshot`、Approval/Trade Context Key、Submit intent
+   和 pending schema，并增加单测。
+3. 改造 RouteFi/internal final quote 与后台 allowance 预检，使 satisfied/action-required 都有稳定
    授权决策快照。
-3. 给 `SubmitAttempt` 增加明确 `intent`，保留统一互斥并完成旧 `SwapStatus` 职责收敛。
-4. 实现来源无关的 reset/approve pending 记录、receipt 终态检查和 allowance 复查。
-5. 拆分 `onResetApproval`、`onApprove`、`onSwap` 入口及三个 controller 命令。
-6. 分离 RouteFi 与 standard/internal runtime 的重置、目标授权和交易流程。
-7. 把单一 `SwapAction` 拆成三个纯派生动作，实现普通 ERC-20 双按钮和 reset-to-zero 三按钮布局。
-8. 保留 Gas Saving 单按钮和 EIP-5792 原子批量路径，统一能力失效后的关闭与重试行为。
-9. 接入所有错误、receipt、pending 恢复、Quote 刷新和 stale context 处理。
-10. 更新国际化、旧设备兼容样式和无障碍状态。
-11. 完成单元、组件、页面和 E2E 回归。
-12. 更新当前规则、状态、复用指南和 RouteFi 文档。
-13. 删除本计划并提交最终实现。
+4. 给 `SubmitAttempt` 增加明确 `intent`，实现钱包请求阶段的页面级互斥与广播后的 context 级锁，
+   并完成旧 `SwapStatus` 职责收敛。
+5. 实现来源无关的 reset/approve pending 记录、receipt 终态检查和 allowance 复查。
+6. 拆分 `onResetApproval`、`onApprove`、`onSwap` 入口及三个 controller 命令。
+7. 分离 RouteFi 与 standard/internal runtime 的重置、目标授权和交易流程。
+8. 把单一 `SwapAction` 拆成三个纯派生动作，实现普通 ERC-20 双按钮和 reset-to-zero 三按钮布局。
+9. 保留 Gas Saving 单按钮和 EIP-5792 原子批量路径，按第 6.4 节区分纯 Swap 与含授权批次预检。
+10. 接入所有错误、receipt、pending 恢复、Quote 刷新和 stale context 处理。
+11. 更新国际化、旧设备兼容样式和无障碍状态。
+12. 完成单元、组件、页面和 E2E 回归。
+13. 更新当前规则、状态、复用指南和 RouteFi 文档。
+14. 删除本计划和已完成的关联缓存计划，并提交最终实现。
 
 ## 11. 测试矩阵
 
@@ -532,8 +587,12 @@ spender 和按钮接口不写死 RouteFi/BSC，使该来源后续可以接入，
 - 重置成功不自动发送目标授权。
 - 目标授权点击只发送 `approve(target)`。
 - 目标授权成功不自动发送 Swap。
+- 用户在授权钱包弹窗中取消后不创建 pending，按钮恢复为“授权 XXX”，交易保持禁用；再次授权
+  可以正常拉起钱包且不得出现由旧 SubmitAttempt 导致的“交易超时”。
 - 交易点击只发送 Swap。
 - 目标授权前发现 allowance 又变为非零时重新要求重置。
+- 授权成功后停留超过多个 Handler/allowance 周期，按钮保持与真实 allowance 一致；点击交易不
+  增加 allowance RPC，并使用当前 executable calldata 完成最终 Gas 预估。
 - 页面恢复刷新发现 allowance 被外部撤销时退回授权步骤；若撤销发生在 UI 检查之后，最终 Gas
   预估拦截且不拉起 Swap。
 - stale/unknown allowance snapshot 不消费旧快照，点击不新增 allowance RPC，并触发后台刷新。
@@ -542,7 +601,10 @@ spender 和按钮接口不写死 RouteFi/BSC，使该来源后续可以接入，
 - reset/approve receipt reverted、receipt 未知、receipt 成功但 allowance 复查失败。
 - reset 成功但复查仍非 0 时只开放重新重置。
 - 每个普通点击最多发送一笔 approve。
-- EIP-5792 根据真实计划提交 `[reset?, approve?, swap]`。
+- EIP-5792 根据当前 ready decision 即时构造并提交 `[reset?, approve?, swap]`；纯 `[swap]` 批次
+  执行最终 Gas 预估，含授权批次不要求依赖前序 allowance 的独立 Swap 先通过必然失败的预估。
+- 精准授权 + Gas Saving 批量成功并消耗 allowance 后，关闭 Gas Saving 保留表单、失效旧
+  decision 并刷新 allowance，普通布局必须退回授权步骤，不能消费批量前快照发送 Swap。
 - RouteFi 与内盘使用各自真实 spender；接口测试验证未来来源可注入 spender，不执行尚未实现的
   V2 Router 交易。
 - Exact Input、Exact Output、精准授权和无限授权。
@@ -551,6 +613,12 @@ spender 和按钮接口不写死 RouteFi/BSC，使该来源后续可以接入，
 - 同时快速点击两个写入按钮时只有一个请求取得互斥锁。
 - pending 重置、授权和批量交易恢复，且 reset 不得恢复成目标 approve。
 - 页面刷新后恢复 standard/internal approval pending。
+- pending 存储覆盖 24 小时 TTL、每链/账户 20 条上限、非法条目清理以及与
+  `w.routefiSubmission.v1` 的隔离。
+- 修改 recipient、slippage 或 tokenOut 后，旧授权 receipt 仍按 `ApprovalContextKey` 写回
+  allowance，但必须按当前 `TradeContextKey` 重新派生交易按钮。
+- 旧上下文 pending 获得 txHash 后不冻结新上下文；同一 approval context/step 或 trade context
+  仍禁止重复广播。
 - Gas Saving 能力发送前失效时不广播、不静默降级，关闭设置并恢复普通布局。
 - 原生币和 Wrap/Unwrap 不执行 allowance read。
 
@@ -582,10 +650,16 @@ pnpm run test:e2e
 - Gas Saving 关闭时，普通 ERC-20 授权与交易不再复用一个 CTA。
 - reset-to-zero 代币稳定显示“重置授权 + 授权”第一行和“交易”第二行。
 - 三个按钮各自只触发对应的一步，普通流程不自动串联。
+- `ApprovalPlan` 和 `ApprovalDecisionSnapshot` 不保存 TxPayload；授权单笔与 EIP-5792 calls
+  在提交前按当前 revision/context 即时生成，不能跨 revision 复用。
 - 每个 ERC-20 写入入口只消费 ready、revision/context 完整匹配的 allowance snapshot，点击不新增
   allowance RPC；已知链上写入、项目内撤销、页面恢复和 Gas Saving 切换等失效/刷新触发规则由
   `swap-allowance-cache-invalidation-plan.md` 落地，最终 Gas 预估保留链上执行兜底。
 - 旧上下文、迟到 receipt 和外部 allowance 变化不能错误开放后续按钮。
+- 钱包请求阶段使用页面级互斥；广播后 pending 只锁定相同 approval step 或 trade context，不冻结
+  用户切换后的无关上下文。
+- 来源无关 approval pending 使用固定新 key、24 小时 TTL、20 条上限和损坏数据隔离；allowance
+  写回只匹配 ApprovalContext，交易按钮始终按当前 TradeContext 重算。
 - Gas Saving 开启且能力可用时只显示一个交易按钮，并保留现有 EIP-5792 原子批量。
 - 原生币、Wrap/Unwrap、RouteFi 和现有内盘行为正确；接口未写死来源或 spender，可供后续直连
   V2 Router 计划接入。
