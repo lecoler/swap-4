@@ -2,10 +2,8 @@ export type SubmitAttemptPhase =
   | 'idle'
   | 'waitingDependencies'
   | 'buildingTransaction'
-  | 'approveReady'
   | 'approving'
   | 'approvalPending'
-  | 'swapReady'
   | 'batchSubmitting'
   | 'swapSubmitting'
   | 'failed';

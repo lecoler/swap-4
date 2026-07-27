@@ -2,10 +2,10 @@ import { describe, expect, it } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { SwapApprovalPlan } from '../../src/ecosystems/evm/domains/wallet/swap-approval-mode';
 import {
-  resolveSeparatedSwapActions,
   resolveSwapAction,
   type SwapActionInput,
 } from '../../src/ecosystems/evm/features/swap/tx/swap-action-model';
+import { resolveSwapCtaModel } from '../../src/ecosystems/evm/features/swap/tx/swap-cta-model';
 import { deriveQuoteActionSnapshot } from '../../src/ecosystems/evm/features/swap/tx/swap-quote-action-snapshot';
 
 const token: Token = {
@@ -19,10 +19,8 @@ const text = {
   submit: 'Swap',
   preparing: 'Preparing trade',
   batchSubmitting: 'Submitting batch',
-  approve: 'Approve TEST',
   approving: 'Approving',
   approvalPending: 'Approval pending',
-  ready: 'Confirm Swap',
   swapSubmitting: 'Submitting swap',
   selectToken: 'Select token',
   inputAmount: 'Enter amount',
@@ -67,8 +65,8 @@ describe('resolveSwapAction', () => {
     });
   });
 
-  it('does not let clickable ready phases bypass recipient validation', () => {
-    expect(resolveSwapAction(readyInput({ submitAttemptPhase: 'swapReady', recipientReady: false }))).toMatchObject({
+  it('does not let a retryable failed phase bypass recipient validation', () => {
+    expect(resolveSwapAction(readyInput({ submitAttemptPhase: 'failed', recipientReady: false }))).toMatchObject({
       kind: 'blocked',
       label: 'Invalid recipient',
     });
@@ -137,10 +135,8 @@ describe('resolveSwapAction', () => {
   });
 
   it.each([
-    ['approveReady', 'approve'],
     ['approving', 'approving'],
     ['approvalPending', 'approvalPending'],
-    ['swapReady', 'confirmSwap'],
     ['batchSubmitting', 'batchSubmitting'],
     ['swapSubmitting', 'swapSubmitting'],
     ['failed', 'failed'],
@@ -185,19 +181,28 @@ function approvalPlan(
   };
 }
 
-describe('resolveSeparatedSwapActions', () => {
-  const baseAction = resolveSwapAction(readyInput());
+describe('resolveSwapCtaModel', () => {
+  function ctaModel(
+    plan: SwapApprovalPlan,
+    overrides: Partial<Parameters<typeof resolveSwapCtaModel>[0]> = {},
+  ) {
+    return resolveSwapCtaModel({
+      action: readyInput(),
+      approval: { kind: 'required', plan, refreshing: false },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
+      ...overrides,
+    });
+  }
 
   it('keeps trade blocked until a direct approval plan is satisfied', () => {
-    expect(resolveSeparatedSwapActions({
-      plan: approvalPlan(),
-      baseAction,
-      allowanceReady: true,
-      submitAttemptPhase: 'idle',
-    })).toEqual({
+    expect(ctaModel(approvalPlan())).toMatchObject({
+      layout: 'approval',
+      actions: {
       resetApproval: { kind: 'hidden' },
       approval: { kind: 'required', update: false },
-      trade: { kind: 'blocked', base: baseAction },
+      trade: { kind: 'blocked' },
+      },
     });
   });
 
@@ -211,15 +216,13 @@ describe('resolveSeparatedSwapActions', () => {
       ],
       approvalAmounts: [0n, 100n],
     });
-    expect(resolveSeparatedSwapActions({
-      plan,
-      baseAction,
-      allowanceReady: true,
-      submitAttemptPhase: 'idle',
-    })).toMatchObject({
-      resetApproval: { kind: 'required' },
-      approval: { kind: 'blockedByReset' },
-      trade: { kind: 'blocked' },
+    expect(ctaModel(plan)).toMatchObject({
+      layout: 'approval',
+      actions: {
+        resetApproval: { kind: 'required' },
+        approval: { kind: 'blockedByReset' },
+        trade: { kind: 'blocked' },
+      },
     });
   });
 
@@ -230,48 +233,60 @@ describe('resolveSeparatedSwapActions', () => {
       steps: [{ kind: 'approve', amount: 100n }],
       approvalAmounts: [100n],
     });
-    expect(resolveSeparatedSwapActions({
-      plan,
-      baseAction,
-      allowanceReady: true,
-      submitAttemptPhase: 'idle',
-    })).toMatchObject({
-      resetApproval: { kind: 'hidden' },
-      approval: { kind: 'required' },
-      trade: { kind: 'blocked' },
+    expect(ctaModel(plan)).toMatchObject({
+      layout: 'approval',
+      actions: {
+        resetApproval: { kind: 'hidden' },
+        approval: { kind: 'required' },
+        trade: { kind: 'blocked' },
+      },
     });
   });
 
-  it('opens only trade after the allowance plan is satisfied', () => {
-    const plan = approvalPlan({
-      kind: 'none',
-      status: 'satisfied',
-      reason: undefined,
-      currentAllowance: 100n,
-      steps: [],
-      approvalAmounts: [],
-    });
-    expect(resolveSeparatedSwapActions({
-      plan,
-      baseAction,
-      allowanceReady: true,
-      submitAttemptPhase: 'idle',
+  it('uses the single trade action after the allowance plan is satisfied', () => {
+    expect(resolveSwapCtaModel({
+      action: readyInput(),
+      approval: { kind: 'satisfied' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
     })).toMatchObject({
-      approval: { kind: 'approved' },
-      trade: { kind: 'ready' },
+      layout: 'single',
+      action: { kind: 'submitIntent' },
     });
   });
 
   it('attributes a failed submit attempt to its explicit intent', () => {
-    expect(resolveSeparatedSwapActions({
-      plan: approvalPlan(),
-      baseAction,
-      allowanceReady: true,
-      submitAttemptPhase: 'failed',
+    expect(ctaModel(approvalPlan(), {
+      action: readyInput({ submitAttemptPhase: 'failed' }),
       submitIntent: 'approve',
     })).toMatchObject({
-      approval: { kind: 'failed' },
-      trade: { kind: 'blocked' },
+      layout: 'approval',
+      actions: {
+        approval: { kind: 'failed' },
+        trade: { kind: 'blocked' },
+      },
+    });
+  });
+
+  it('keeps the approval layout mounted while the same decision refreshes', () => {
+    const plan = approvalPlan();
+    expect(ctaModel(plan, {
+      approval: { kind: 'required', plan, refreshing: true },
+    })).toMatchObject({
+      layout: 'approval',
+      actions: {
+        approval: { kind: 'checking' },
+        trade: { kind: 'blocked' },
+      },
+    });
+  });
+
+  it('suppresses approval actions behind hard form gates', () => {
+    expect(ctaModel(approvalPlan(), {
+      action: readyInput({ payAmount: '' }),
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'blocked', label: 'Enter amount' },
     });
   });
 });

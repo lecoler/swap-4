@@ -299,6 +299,24 @@ function approvalMetadata(
   };
 }
 
+function bscRouteFiSpender(): `0x${string}` {
+  const config = getRouteFiOnchainConfig(56);
+  if (!config.enabled) throw new Error('BSC RouteFi config must be enabled for this test');
+  return config.contracts.swapExecutor;
+}
+
+function primeWbnbAllowance(): `0x${string}` {
+  const spender = bscRouteFiSpender();
+  writeSwapAllowanceSnapshot({
+    chainId: 56,
+    account: wallet.account,
+    token: wbnb.address,
+    spender,
+    allowance: 0n,
+  });
+  return spender;
+}
+
 function decimalToMockUnits(value: string, decimals: number): string {
   const [whole = '0', fraction = ''] = value.split('.');
   const paddedFraction = `${fraction}${'0'.repeat(decimals)}`.slice(0, decimals);
@@ -2253,9 +2271,11 @@ describe('SwapPage quote timing', () => {
 
   it('shows a single trade action when EIP-5792 batch mode is available', async () => {
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(true);
+    const spender = primeWbnbAllowance();
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
+      approval: approvalMetadata(wbnb, spender),
       approveTx: {
         to: '0x2222222222222222222222222222222222222222',
         data: '0x1234',
@@ -2266,7 +2286,8 @@ describe('SwapPage quote timing', () => {
       },
     };
     mockRouteFiFinalQuote(approvalFinalQuote);
-    const fetcher = createFetchMock([bnb, usdt]);
+    storeTokenSelection(56, wbnb, usdt);
+    const fetcher = createFetchMock([bnb, wbnb, usdt]);
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -2293,9 +2314,11 @@ describe('SwapPage quote timing', () => {
 
   it('splits approve and swap when gas saving setting is off even if wallet supports atomic batch', async () => {
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(true);
+    const spender = primeWbnbAllowance();
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
+      approval: approvalMetadata(wbnb, spender),
       approveTx: {
         to: '0x2222222222222222222222222222222222222222',
         data: '0x1234',
@@ -2306,7 +2329,8 @@ describe('SwapPage quote timing', () => {
       },
     };
     mockRouteFiFinalQuote(approvalFinalQuote);
-    const fetcher = createFetchMock([bnb, usdt]);
+    storeTokenSelection(56, wbnb, usdt);
+    const fetcher = createFetchMock([bnb, wbnb, usdt]);
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -2316,15 +2340,17 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
-    await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('授权 WBNB')).toBeTruthy());
     expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
   });
 
   it('shows the approve button proactively when gas saving is off and approval is required', async () => {
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(true);
+    const spender = primeWbnbAllowance();
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_1',
       needApprove: true,
+      approval: approvalMetadata(wbnb, spender),
       approveTx: {
         to: '0x2222222222222222222222222222222222222222',
         data: '0x1234',
@@ -2335,7 +2361,8 @@ describe('SwapPage quote timing', () => {
       },
     };
     mockRouteFiFinalQuote(approvalFinalQuote);
-    const fetcher = createFetchMock([bnb, usdt]);
+    storeTokenSelection(56, wbnb, usdt);
+    const fetcher = createFetchMock([bnb, wbnb, usdt]);
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -2346,15 +2373,17 @@ describe('SwapPage quote timing', () => {
     await advanceSwapRefreshTick();
     await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ baseSlippageBps: 100 }));
-    expect(screen.getByText('授权 BNB')).toBeTruthy();
+    expect(screen.getByText('授权 WBNB')).toBeTruthy();
     expect(submitBatchedFinalQuote).not.toHaveBeenCalled();
     expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
   it('keeps RouteFi quote and Handler price polling active while waiting for approval', async () => {
+    const spender = primeWbnbAllowance();
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_polling_approval',
       needApprove: true,
+      approval: approvalMetadata(wbnb, spender),
       approveTx: {
         to: '0x2222222222222222222222222222222222222222',
         data: '0x1234',
@@ -2365,14 +2394,15 @@ describe('SwapPage quote timing', () => {
       },
     };
     mockRouteFiFinalQuote(approvalFinalQuote);
-    vi.stubGlobal('fetch', createFetchMock([bnb, usdt]));
+    storeTokenSelection(56, wbnb, usdt);
+    vi.stubGlobal('fetch', createFetchMock([bnb, wbnb, usdt]));
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
     await advanceSwapRefreshTick();
-    await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('授权 WBNB')).toBeTruthy());
     const quoteCallsBeforePolling = previewCalls().length;
     const priceCallsBeforePolling = handlerPricesMock.mock.calls.length;
 
@@ -2560,9 +2590,11 @@ describe('SwapPage quote timing', () => {
   });
 
   it('does not turn a stale approve result into a ready swap after the quote context changes', async () => {
+    const spender = primeWbnbAllowance();
     const approvalFinalQuote: FinalQuote = {
       finalQuoteId: 'fq_stale_approve',
       needApprove: true,
+      approval: approvalMetadata(wbnb, spender),
       approveTx: {
         to: '0x2222222222222222222222222222222222222222',
         data: '0x1234',
@@ -2579,7 +2611,8 @@ describe('SwapPage quote timing', () => {
         resolveApprove = resolve;
       }),
     );
-    const fetcher = createFetchMock([bnb, usdt]);
+    storeTokenSelection(56, wbnb, usdt);
+    const fetcher = createFetchMock([bnb, wbnb, usdt]);
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -2587,9 +2620,9 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
     await advanceSwapRefreshTick();
-    await waitFor(() => expect(screen.getByText('授权 BNB')).toBeTruthy());
+    await waitFor(() => expect(screen.getByText('授权 WBNB')).toBeTruthy());
 
-    fireEvent.click(screen.getByText('授权 BNB'));
+    fireEvent.click(screen.getByText('授权 WBNB'));
     await flushEffects();
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();

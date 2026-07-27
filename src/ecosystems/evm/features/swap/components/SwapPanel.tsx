@@ -13,9 +13,8 @@ import { TokenAvatar } from '../../../components/TokenAvatar';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { ConnectWalletButton } from '../../../../../shared/components/wallet/WalletActionButton';
 import { Button } from '../../../../../shared/components/Button';
-import { ZERO_ADDRESS } from '../../../config/chains';
-import type { SwapApprovalPlan } from '../../../domains/wallet/swap-approval-mode';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
+import type { SwapApprovalUiState } from '../tx/swap-cta-model';
 
 let swapSubmitActionPromise: Promise<typeof import('./submit/SwapSubmitAction')> | undefined;
 const loadSwapSubmitAction = () => {
@@ -48,7 +47,7 @@ interface SwapPanelProps {
   capabilityReady?: boolean;
   submitAttemptPhase?: SubmitAttemptPhase;
   submitIntent?: SwapSubmitIntent;
-  approvalPlan?: SwapApprovalPlan;
+  approvalState?: SwapApprovalUiState;
   allowanceFlowEnabled?: boolean;
   gasSavingEnabled?: boolean;
   valuation?: ValuationResult;
@@ -79,7 +78,6 @@ interface SwapPanelProps {
   onSubmit: () => void;
   onResetApproval?: () => void;
   onApprove?: () => void;
-  onSwap?: () => void;
 }
 
 function toSwapTokenView(token: Token | undefined): SwapTokenView | undefined {
@@ -126,10 +124,8 @@ export function SwapPanel(props: SwapPanelProps) {
       submit: props.submitText ?? t('Swap'),
       preparing: t('Preparing trade'),
       batchSubmitting: t('Submitting batch'),
-      approve: t('Approve {{symbol}}', { symbol: props.tokenIn?.symbol ?? '' }),
       approving: t('Approving'),
       approvalPending: t('Approval submitted, waiting for confirmation'),
-      ready: props.gasSavingEnabled ? (props.submitText ?? t('Swap')) : t('Confirm Swap'),
       swapSubmitting: t('Submitting swap'),
       selectToken: t('Select token'),
       inputAmount: t('Enter amount'),
@@ -146,24 +142,6 @@ export function SwapPanel(props: SwapPanelProps) {
     },
   };
   const submitAttemptPhase = props.submitAttemptPhase ?? 'idle';
-  const presentedSubmitAttemptPhase = props.gasSavingEnabled && submitAttemptPhase === 'approveReady'
-    ? 'swapReady'
-    : submitAttemptPhase;
-  const separated = props.tokenIn
-    && props.tokenIn.address.toLowerCase() !== ZERO_ADDRESS
-    && props.allowanceFlowEnabled !== false
-    && !props.gasSavingEnabled
-    && props.balanceReady !== false
-    ? {
-        plan: props.approvalPlan,
-        allowanceReady: props.allowanceReady !== false && Boolean(props.approvalPlan),
-        submitIntent: props.submitIntent,
-        tokenSymbol: props.tokenIn.symbol,
-        onResetApproval: props.onResetApproval ?? props.onSubmit,
-        onApprove: props.onApprove ?? props.onSubmit,
-        onSwap: props.onSwap ?? props.onSubmit,
-      }
-    : undefined;
   const submitAction = props.walletConnected === false ? (
     <ConnectWalletButton
       presentation="swap"
@@ -175,11 +153,17 @@ export function SwapPanel(props: SwapPanelProps) {
     <SwapSubmitAction
       input={{
         ...submitInput,
-        submitAttemptPhase: presentedSubmitAttemptPhase,
+        submitAttemptPhase,
         warning: props.submitWarning,
       }}
       onSubmit={props.onSubmit}
-      separated={separated}
+      approval={props.approvalState ?? { kind: 'not-applicable' }}
+      allowanceFlowEnabled={props.allowanceFlowEnabled !== false}
+      gasSavingEnabled={Boolean(props.gasSavingEnabled)}
+      submitIntent={props.submitIntent}
+      tokenSymbol={props.tokenIn?.symbol ?? ''}
+      onResetApproval={props.onResetApproval ?? props.onSubmit}
+      onApprove={props.onApprove ?? props.onSubmit}
     />
   ) : (
     <Button

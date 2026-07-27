@@ -161,10 +161,6 @@ export interface SwapRefreshEffectInput {
   setQuoteRate: Dispatch<StateUpdater<QuoteRate | undefined>>;
   setQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
   setReadinessPrecheckReadyKey: Dispatch<StateUpdater<string>>;
-  setSubmitAttemptReady: (
-    intent: 'approve' | 'swap',
-    phase: 'approveReady' | 'swapReady',
-  ) => void;
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
@@ -577,7 +573,6 @@ export async function runSwapRefreshRuntime(
           if (!shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) {
             input.latestSwapStatusRef.current = 'approveReady';
             input.setStatus('approveReady');
-            input.setSubmitAttemptReady('approve', 'approveReady');
           }
         }
         input.setReadinessPrecheckReadyKey(input.allowanceReadinessKey);

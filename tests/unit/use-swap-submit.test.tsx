@@ -143,7 +143,6 @@ describe('useSwapSubmit', () => {
         state: { phase: 'idle' },
         current: { current: { phase: 'idle' } },
         start,
-        ready: vi.fn(),
         transition: vi.fn(),
         complete: vi.fn(),
       });

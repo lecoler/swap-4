@@ -171,7 +171,7 @@ describe('SwapPanel', () => {
         payBalance="10"
         walletConnected={0}
         quoteAction={{ status: 'ready' }}
-        submitAttemptPhase="swapReady"
+        submitAttemptPhase="swapSubmitting"
         onOpenChart={vi.fn()}
         onPayAmount={vi.fn()}
         onReceiveAmount={vi.fn()}
@@ -285,7 +285,6 @@ describe('SwapPanel', () => {
 
   it('renders independent approval and trade actions for ordinary ERC-20 input', async () => {
     const onApprove = vi.fn();
-    const onSwap = vi.fn();
     render(
       <SwapPanel
         chainId={56}
@@ -297,16 +296,20 @@ describe('SwapPanel', () => {
         walletConnected
         quoteAction={{ status: 'ready' }}
         allowanceReady
-        approvalPlan={{
-          kind: 'approve',
-          strategy: 'direct',
-          status: 'action-required',
-          reason: 'insufficient',
-          currentAllowance: 0n,
-          requiredAmount: 100n,
-          targetAmount: 100n,
-          steps: [{ kind: 'approve', amount: 100n }],
-          approvalAmounts: [100n],
+        approvalState={{
+          kind: 'required',
+          refreshing: false,
+          plan: {
+            kind: 'approve',
+            strategy: 'direct',
+            status: 'action-required',
+            reason: 'insufficient',
+            currentAllowance: 0n,
+            requiredAmount: 100n,
+            targetAmount: 100n,
+            steps: [{ kind: 'approve', amount: 100n }],
+            approvalAmounts: [100n],
+          },
         }}
         onPayAmount={vi.fn()}
         onReceiveAmount={vi.fn()}
@@ -317,7 +320,6 @@ describe('SwapPanel', () => {
         onQuickAmount={vi.fn()}
         onSubmit={vi.fn()}
         onApprove={onApprove}
-        onSwap={onSwap}
       />,
     );
 
@@ -329,7 +331,6 @@ describe('SwapPanel', () => {
     expect(document.querySelector('.swap-approval-actions')).toBeNull();
     fireEvent.click(approve);
     expect(onApprove).toHaveBeenCalledOnce();
-    expect(onSwap).not.toHaveBeenCalled();
   });
 
   it('uses the two-row three-button layout only when reset is actually required', async () => {
@@ -350,19 +351,23 @@ describe('SwapPanel', () => {
         walletConnected
         quoteAction={{ status: 'ready' }}
         allowanceReady
-        approvalPlan={{
-          kind: 'approve',
-          strategy: 'reset-to-zero',
-          status: 'action-required',
-          reason: 'exceeds-precision-range',
-          currentAllowance: 200n,
-          requiredAmount: 100n,
-          targetAmount: 100n,
-          steps: [
-            { kind: 'reset', amount: 0n },
-            { kind: 'approve', amount: 100n },
-          ],
-          approvalAmounts: [0n, 100n],
+        approvalState={{
+          kind: 'required',
+          refreshing: false,
+          plan: {
+            kind: 'approve',
+            strategy: 'reset-to-zero',
+            status: 'action-required',
+            reason: 'exceeds-precision-range',
+            currentAllowance: 200n,
+            requiredAmount: 100n,
+            targetAmount: 100n,
+            steps: [
+              { kind: 'reset', amount: 0n },
+              { kind: 'approve', amount: 100n },
+            ],
+            approvalAmounts: [0n, 100n],
+          },
         }}
         onPayAmount={vi.fn()}
         onReceiveAmount={vi.fn()}
@@ -379,6 +384,51 @@ describe('SwapPanel', () => {
     expect(screen.getByRole('button', { name: '请先重置授权' })).toBeTruthy();
     expect(document.querySelector('.swap-approval-actions-paired')).toBeTruthy();
     expect(document.querySelector('.swap-separated-actions-inline')).toBeNull();
+  });
+
+  it('keeps the approval layout stable while allowance is being refreshed', async () => {
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        receiveAmount="2"
+        payBalance="10"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        allowanceReady={false}
+        approvalState={{
+          kind: 'required',
+          refreshing: true,
+          plan: {
+            kind: 'approve',
+            strategy: 'direct',
+            status: 'action-required',
+            reason: 'insufficient',
+            currentAllowance: 0n,
+            requiredAmount: 100n,
+            targetAmount: 100n,
+            steps: [{ kind: 'approve', amount: 100n }],
+            approvalAmounts: [100n],
+          },
+        }}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    const checking = await screen.findByRole('button', { name: '检查授权中' }) as HTMLButtonElement;
+    expect(checking.disabled).toBe(true);
+    expect(document.querySelector('.swap-separated-actions-inline')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '请先授权' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '授权 W' })).toBeNull();
   });
 
   it.each([
@@ -407,16 +457,20 @@ describe('SwapPanel', () => {
         quoteAction={{ status: 'ready' }}
         allowanceReady
         balanceReady
-        approvalPlan={{
-          kind: 'approve',
-          strategy: 'direct',
-          status: 'action-required',
-          reason: 'insufficient',
-          currentAllowance: 0n,
-          requiredAmount: 100n,
-          targetAmount: 100n,
-          steps: [{ kind: 'approve', amount: 100n }],
-          approvalAmounts: [100n],
+        approvalState={{
+          kind: 'required',
+          refreshing: false,
+          plan: {
+            kind: 'approve',
+            strategy: 'direct',
+            status: 'action-required',
+            reason: 'insufficient',
+            currentAllowance: 0n,
+            requiredAmount: 100n,
+            targetAmount: 100n,
+            steps: [{ kind: 'approve', amount: 100n }],
+            approvalAmounts: [100n],
+          },
         }}
         {...props}
         onPayAmount={vi.fn()}
@@ -448,16 +502,7 @@ describe('SwapPanel', () => {
         quoteAction={{ status: 'ready' }}
         allowanceReady
         balanceReady
-        approvalPlan={{
-          kind: 'none',
-          strategy: 'direct',
-          status: 'satisfied',
-          currentAllowance: 100n,
-          requiredAmount: 100n,
-          targetAmount: 100n,
-          steps: [],
-          approvalAmounts: [],
-        }}
+        approvalState={{ kind: 'satisfied' }}
         onPayAmount={vi.fn()}
         onReceiveAmount={vi.fn()}
         onSelectPayToken={vi.fn()}

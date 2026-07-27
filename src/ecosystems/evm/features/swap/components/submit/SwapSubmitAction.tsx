@@ -1,57 +1,51 @@
-import { resolveSwapAction, type SwapActionInput } from '../../tx/swap-action-model';
+import type { SwapActionInput } from '../../tx/swap-action-model';
 import { BlockedSwapButton } from './SwapBlockedButtons';
 import { ConnectWalletButton } from '../../../../../../shared/components/wallet/WalletActionButton';
 import { t } from '../../../../../../shared/i18n';
 import {
-  ApproveButton,
-  ConfirmSwapButton,
   PreparingSwapButton,
   SubmitIntentButton,
   TransactionLoadingButton,
 } from './SwapTransactionButtons';
 import { SwapSeparatedActions } from './SwapSeparatedActions';
-import type { SwapApprovalPlan } from '../../../../domains/wallet/swap-approval-mode';
+import {
+  resolveSwapCtaModel,
+  type SwapApprovalUiState,
+} from '../../tx/swap-cta-model';
 import type { SwapSubmitIntent } from '../../tx/swap-submit-attempt';
 
 export function SwapSubmitAction(props: {
   input: SwapActionInput;
   onSubmit: () => void;
-  separated?: {
-    plan?: SwapApprovalPlan;
-    allowanceReady: boolean;
-    submitIntent?: SwapSubmitIntent;
-    tokenSymbol: string;
-    onResetApproval: () => void;
-    onApprove: () => void;
-    onSwap: () => void;
-  };
+  approval: SwapApprovalUiState;
+  allowanceFlowEnabled: boolean;
+  gasSavingEnabled: boolean;
+  submitIntent?: SwapSubmitIntent;
+  tokenSymbol: string;
+  onResetApproval: () => void;
+  onApprove: () => void;
 }) {
   if (props.input.walletConnected === 0) {
     return <BlockedSwapButton label={t('Network mismatch')} warning={false} />;
   }
-  const action = resolveSwapAction(props.input);
-  const approvalIntentActive = props.separated?.submitIntent === 'resetApproval'
-    || props.separated?.submitIntent === 'approve';
-  const showSeparated = Boolean(
-    props.separated?.allowanceReady
-    && props.separated.plan?.status === 'action-required'
-    && action.kind !== 'connectWallet'
-    && action.kind !== 'blocked'
-    && action.kind !== 'confirmSwap'
-    && action.kind !== 'batchSubmitting'
-    && action.kind !== 'swapSubmitting'
-    && (action.kind !== 'preparing' || approvalIntentActive)
-    && (action.kind !== 'failed' || approvalIntentActive),
-  );
-  if (props.separated && showSeparated) {
+  const model = resolveSwapCtaModel({
+    action: props.input,
+    approval: props.approval,
+    allowanceFlowEnabled: props.allowanceFlowEnabled,
+    gasSavingEnabled: props.gasSavingEnabled,
+    submitIntent: props.submitIntent,
+  });
+  if (model.layout === 'approval') {
     return (
       <SwapSeparatedActions
-        {...props.separated}
-        baseAction={action}
-        submitAttemptPhase={props.input.submitAttemptPhase}
+        model={model}
+        tokenSymbol={props.tokenSymbol}
+        onResetApproval={props.onResetApproval}
+        onApprove={props.onApprove}
       />
     );
   }
+  const { action } = model;
   switch (action.kind) {
     case 'connectWallet':
       return <ConnectWalletButton presentation="swap" label={t('Please connect wallet first')} warning={action.warning} onClick={props.onSubmit} />;
@@ -62,10 +56,6 @@ export function SwapSubmitAction(props: {
       return <SubmitIntentButton label={action.label} warning={'warning' in action && action.warning} onClick={props.onSubmit} />;
     case 'preparing':
       return <PreparingSwapButton label={action.label} />;
-    case 'approve':
-      return <ApproveButton label={action.label} onClick={props.onSubmit} />;
-    case 'confirmSwap':
-      return <ConfirmSwapButton label={action.label} warning={action.warning} onClick={props.onSubmit} />;
     default:
       return <TransactionLoadingButton label={action.label} />;
   }

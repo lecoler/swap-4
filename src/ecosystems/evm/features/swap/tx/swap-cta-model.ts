@@ -1,0 +1,179 @@
+import { ZERO_ADDRESS } from '../../../config/chains';
+import type { SwapApprovalPlan } from '../../../domains/wallet/swap-approval-mode';
+import {
+  resolveSwapAction,
+  type SwapAction,
+  type SwapActionInput,
+} from './swap-action-model';
+import type {
+  SubmitAttemptPhase,
+  SwapSubmitIntent,
+} from './swap-submit-attempt';
+
+export type SwapApprovalUiState =
+  | { kind: 'not-applicable' }
+  | { kind: 'checking' }
+  | { kind: 'satisfied' }
+  | {
+      kind: 'required';
+      plan: SwapApprovalPlan;
+      refreshing: boolean;
+    };
+
+export type ResetApprovalAction =
+  | { kind: 'hidden' }
+  | { kind: 'checking' }
+  | { kind: 'notRequired' }
+  | { kind: 'required' }
+  | { kind: 'submitting' }
+  | { kind: 'pending' }
+  | { kind: 'failed' };
+
+export type ApprovalAction =
+  | { kind: 'checking' }
+  | { kind: 'blockedByReset' }
+  | { kind: 'required'; update: boolean }
+  | { kind: 'submitting' }
+  | { kind: 'pending' }
+  | { kind: 'failed' };
+
+export type TradeAction =
+  | { kind: 'blocked'; base: SwapAction }
+  | { kind: 'preparing' }
+  | { kind: 'submitting' }
+  | { kind: 'failed' };
+
+export interface SeparatedSwapActions {
+  resetApproval: ResetApprovalAction;
+  approval: ApprovalAction;
+  trade: TradeAction;
+}
+
+export type SwapCtaModel =
+  | {
+      layout: 'single';
+      action: SwapAction;
+    }
+  | {
+      layout: 'approval';
+      plan: SwapApprovalPlan;
+      baseAction: SwapAction;
+      actions: SeparatedSwapActions;
+    };
+
+function resolveSeparatedSwapActions(input: {
+  plan: SwapApprovalPlan;
+  refreshing: boolean;
+  baseAction: SwapAction;
+  submitAttemptPhase: SubmitAttemptPhase;
+  submitIntent?: SwapSubmitIntent;
+}): SeparatedSwapActions {
+  const requiresReset = input.plan.steps[0]?.kind === 'reset';
+  const resetHidden = !requiresReset && input.submitIntent !== 'resetApproval';
+  const checking: SeparatedSwapActions = {
+    resetApproval: resetHidden ? { kind: 'hidden' } : { kind: 'checking' },
+    approval: { kind: 'checking' },
+    trade: { kind: 'blocked', base: input.baseAction },
+  };
+  if (input.refreshing) return checking;
+
+  const intent = input.submitIntent;
+  const phase = input.submitAttemptPhase;
+  if (phase === 'failed') {
+    return {
+      resetApproval: resetHidden
+        ? { kind: 'hidden' }
+        : intent === 'resetApproval'
+          ? { kind: 'failed' }
+          : input.plan.currentAllowance === 0n || !requiresReset
+            ? { kind: 'notRequired' }
+            : { kind: 'required' },
+      approval: intent === 'approve'
+        ? { kind: 'failed' }
+        : requiresReset
+          ? { kind: 'blockedByReset' }
+          : { kind: 'required', update: input.plan.reason === 'exceeds-precision-range' },
+      trade: intent === 'swap'
+        ? { kind: 'failed' }
+        : { kind: 'blocked', base: input.baseAction },
+    };
+  }
+
+  if (phase !== 'idle') {
+    const activeKind = phase === 'approvalPending' ? 'pending' : 'submitting';
+    return {
+      resetApproval: resetHidden
+        ? { kind: 'hidden' }
+        : intent === 'resetApproval'
+          ? { kind: activeKind }
+          : input.plan.currentAllowance === 0n
+            ? { kind: 'notRequired' }
+            : { kind: 'required' },
+      approval: intent === 'approve'
+        ? { kind: activeKind }
+        : requiresReset
+          ? { kind: 'blockedByReset' }
+          : { kind: 'required', update: input.plan.reason === 'exceeds-precision-range' },
+      trade: intent === 'swap'
+        ? { kind: phase === 'swapSubmitting' ? 'submitting' : 'preparing' }
+        : { kind: 'blocked', base: input.baseAction },
+    };
+  }
+
+  return {
+    resetApproval: resetHidden
+      ? { kind: 'hidden' }
+      : input.plan.currentAllowance === 0n
+        ? { kind: 'notRequired' }
+        : { kind: 'required' },
+    approval: requiresReset
+      ? { kind: 'blockedByReset' }
+      : { kind: 'required', update: input.plan.reason === 'exceeds-precision-range' },
+    trade: { kind: 'blocked', base: input.baseAction },
+  };
+}
+
+export function resolveSwapCtaModel(input: {
+  action: SwapActionInput;
+  approval: SwapApprovalUiState;
+  allowanceFlowEnabled: boolean;
+  gasSavingEnabled: boolean;
+  submitIntent?: SwapSubmitIntent;
+}): SwapCtaModel {
+  const baseAction = resolveSwapAction(input.action);
+  const approvalIntentActive = input.submitIntent === 'resetApproval'
+    || input.submitIntent === 'approve';
+  const independentApproval = Boolean(
+    input.action.tokenIn
+    && input.action.tokenIn.address.toLowerCase() !== ZERO_ADDRESS
+    && input.allowanceFlowEnabled
+    && !input.gasSavingEnabled,
+  );
+  const formAllowsApproval = baseAction.kind !== 'connectWallet'
+    && (baseAction.kind !== 'blocked' || baseAction.reason === 'allowanceChecking')
+    && baseAction.kind !== 'batchSubmitting'
+    && baseAction.kind !== 'swapSubmitting'
+    && (baseAction.kind !== 'preparing' || approvalIntentActive)
+    && (baseAction.kind !== 'failed' || approvalIntentActive);
+
+  if (
+    independentApproval
+    && formAllowsApproval
+    && input.approval.kind === 'required'
+  ) {
+    return {
+      layout: 'approval',
+      plan: input.approval.plan,
+      baseAction,
+      actions: resolveSeparatedSwapActions({
+        plan: input.approval.plan,
+        refreshing: input.approval.refreshing,
+        baseAction,
+        submitAttemptPhase: input.action.submitAttemptPhase,
+        submitIntent: input.submitIntent,
+      }),
+    };
+  }
+
+  return { layout: 'single', action: baseAction };
+}

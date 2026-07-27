@@ -4,10 +4,8 @@ import type { SwapStatus } from '../tx/swap-machine';
 
 function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
   switch (status) {
-    case 'approveReady': return 'approveReady';
     case 'approving': return 'approving';
     case 'approvalPending': return 'approvalPending';
-    case 'readyToSwap': return 'swapReady';
     case 'batchSubmitting': return 'batchSubmitting';
     case 'swapSubmitting': return 'swapSubmitting';
     case 'error': return 'failed';
@@ -118,7 +116,12 @@ export async function runSwapSubmitController(
     }
   }
 
-  if (lastRuntimeStatus === 'idle' || lastRuntimeStatus === 'previewReady') {
+  if (
+    lastRuntimeStatus === 'idle'
+    || lastRuntimeStatus === 'previewReady'
+    || lastRuntimeStatus === 'approveReady'
+    || lastRuntimeStatus === 'readyToSwap'
+  ) {
     session.complete(session.sessionId);
   } else if (lastRuntimeStatus === 'error') {
     session.transition(session.sessionId, 'failed');

@@ -1,4 +1,10 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'preact/hooks';
 import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
 import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
@@ -119,6 +125,7 @@ import {
 import { useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { useSwapSubmit } from './use-swap-submit';
 import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
+import { useSwapApprovalUiState } from './use-swap-approval-ui-state';
 import { isSubmitAttemptLoading } from '../tx/swap-submit-attempt';
 import { useHandlerTaxEffect } from './use-handler-tax-effect';
 import {
@@ -901,7 +908,6 @@ export function SwapPage(props: SwapPageProps) {
     setQuoteRate,
     setQuoteResult,
     setReadinessPrecheckReadyKey,
-    setSubmitAttemptReady: submitAttempt.ready,
     setReceiveAmount,
     setReceiveBalance,
     setStatus,
@@ -1281,6 +1287,16 @@ export function SwapPage(props: SwapPageProps) {
   const routeFiAllowanceReady = Boolean(
     tokenIn?.address.toLowerCase() === ZERO_ADDRESS
     || (allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey),
+  );
+  const approvalUiContextKey = currentQuoteKey && !nativeWrapSelection && allowanceReadinessKey
+    ? currentQuoteKey + approvalMode + allowanceReadinessKey
+    : '';
+  const approvalState = useSwapApprovalUiState(
+    approvalUiContextKey,
+    finalQuote?.approval?.decision.plan,
+    routeFiReadinessActive
+      ? routeFiAllowanceReady
+      : Boolean(finalQuote?.approval?.decision.plan),
   );
   const balanceReady = wallet && tokenIn && hasActiveAmount ? payBalance !== undefined : undefined;
   const invalidateRecipientCalldata = () => {
@@ -1746,7 +1762,7 @@ export function SwapPage(props: SwapPageProps) {
           ) : undefined}
           submitAttemptPhase={submitAttempt.state.phase}
           submitIntent={submitAttempt.state.phase === 'idle' ? undefined : submitAttempt.state.intent}
-          approvalPlan={finalQuote?.approval?.decision.plan}
+          approvalState={approvalState}
           allowanceFlowEnabled={!nativeWrapSelection}
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           error={quoteBlockingMessage ? '' : error}
@@ -1818,7 +1834,6 @@ export function SwapPage(props: SwapPageProps) {
           onSubmit={() => void submit('swap')}
           onResetApproval={() => void submit('resetApproval')}
           onApprove={() => void submit('approve')}
-          onSwap={() => void submit('swap')}
           showDetails={hasActiveAmount}
           details={
             QuoteDetails ? (

@@ -11,7 +11,6 @@ export interface SubmitAttemptController {
   state: SubmitAttemptState;
   current: { current: SubmitAttemptState };
   start: (intent: SwapSubmitIntent) => number;
-  ready: (intent: SwapSubmitIntent, phase: 'approveReady' | 'swapReady') => void;
   transition: (sessionId: number, phase: Exclude<SubmitAttemptPhase, 'idle'>) => void;
   complete: (sessionId: number) => void;
 }
@@ -54,23 +53,6 @@ export function useSwapSubmitAttempt(input: Parameters<typeof buildSubmitIntentK
     write({ ...existing, phase });
   }, [write]);
 
-  const ready = useCallback((intent: SwapSubmitIntent, phase: 'approveReady' | 'swapReady') => {
-    const intentKey = buildSubmitIntentKey(input, intent);
-    const existing = current.current;
-    if (existing.phase !== 'idle' && existing.intentKey === intentKey) {
-      write({ ...existing, phase });
-      return;
-    }
-    const sessionId = ++nextSessionId.current;
-    write({
-      phase,
-      intent,
-      sessionId,
-      intentKey,
-      startedAt: Date.now(),
-    });
-  }, [input, write]);
-
   const complete = useCallback((sessionId: number) => {
     const existing = current.current;
     if (existing.phase !== 'idle' && existing.sessionId === sessionId) write(IDLE_SUBMIT_ATTEMPT);
@@ -86,5 +68,5 @@ export function useSwapSubmitAttempt(input: Parameters<typeof buildSubmitIntentK
     }
   }, [input, write]);
 
-  return { state, current, start, ready, transition, complete };
+  return { state, current, start, transition, complete };
 }

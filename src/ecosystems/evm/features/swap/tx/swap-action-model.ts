@@ -1,7 +1,5 @@
 import type { Token } from '../../../domains/routefi/types';
 import type { SubmitAttemptPhase } from './swap-submit-attempt';
-import type { SwapSubmitIntent } from './swap-submit-attempt';
-import type { SwapApprovalPlan } from '../../../domains/wallet/swap-approval-mode';
 
 export type QuoteActionStatus =
   | 'idle'
@@ -22,10 +20,8 @@ export interface SwapActionText {
   submit: string;
   preparing: string;
   batchSubmitting: string;
-  approve: string;
   approving: string;
   approvalPending: string;
-  ready: string;
   swapSubmitting: string;
   selectToken: string;
   inputAmount: string;
@@ -41,13 +37,25 @@ export interface SwapActionText {
   error: string;
 }
 
+export type SwapBlockReason =
+  | 'selectToken'
+  | 'invalidAmount'
+  | 'inputAmount'
+  | 'invalidRecipient'
+  | 'insufficientBalance'
+  | 'quotePending'
+  | 'quoteUnavailable'
+  | 'launched'
+  | 'tradingUnavailable'
+  | 'rateLimited'
+  | 'quoteError'
+  | 'allowanceChecking';
+
 export type SwapAction =
   | { kind: 'connectWallet'; label: string; disabled: false; warning: boolean }
-  | { kind: 'blocked'; label: string; disabled: true; warning: boolean }
+  | { kind: 'blocked'; reason: SwapBlockReason; label: string; disabled: true; warning: boolean }
   | { kind: 'submitIntent'; label: string; disabled: false; warning: boolean }
   | { kind: 'preparing'; label: string; disabled: true; loading: true }
-  | { kind: 'approve'; label: string; disabled: false }
-  | { kind: 'confirmSwap'; label: string; disabled: false; warning: boolean }
   | { kind: 'approving' | 'approvalPending' | 'batchSubmitting' | 'swapSubmitting'; label: string; disabled: true; loading: true }
   | { kind: 'failed'; label: string; disabled: false };
 
@@ -107,14 +115,10 @@ function attemptAction(input: SwapActionInput): SwapAction | undefined {
     case 'waitingDependencies':
     case 'buildingTransaction':
       return { kind: 'preparing', label: input.text.preparing, disabled: true, loading: true };
-    case 'approveReady':
-      return { kind: 'approve', label: input.text.approve, disabled: false };
     case 'approving':
       return { kind: 'approving', label: input.text.approving, disabled: true, loading: true };
     case 'approvalPending':
       return { kind: 'approvalPending', label: input.text.approvalPending, disabled: true, loading: true };
-    case 'swapReady':
-      return { kind: 'confirmSwap', label: input.text.ready, disabled: false, warning: Boolean(input.warning) };
     case 'batchSubmitting':
       return { kind: 'batchSubmitting', label: input.text.batchSubmitting, disabled: true, loading: true };
     case 'swapSubmitting':
@@ -141,35 +145,38 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   ].includes(input.submitAttemptPhase);
   if (activeAttempt && executionOwnsAction) return activeAttempt;
 
-  const blocked = (label: string): SwapAction => ({
+  const blocked = (reason: SwapBlockReason, label: string): SwapAction => ({
     kind: 'blocked',
+    reason,
     label,
     disabled: true,
     warning: Boolean(input.warning),
   });
-  if (!input.tokenIn || !input.tokenOut) return blocked(input.text.selectToken);
+  if (!input.tokenIn || !input.tokenOut) return blocked('selectToken', input.text.selectToken);
 
   const amount = parsePositiveDecimal(input.payAmount);
-  if (amount === 'invalid') return blocked(input.text.invalidAmount);
-  if (amount === 'empty') return blocked(input.text.inputAmount);
-  if (input.recipientReady === false) return blocked(input.text.invalidRecipient);
-  if (hasInsufficientSwapBalance(input.payAmount, input.payBalance)) return blocked(input.text.insufficientBalance);
+  if (amount === 'invalid') return blocked('invalidAmount', input.text.invalidAmount);
+  if (amount === 'empty') return blocked('inputAmount', input.text.inputAmount);
+  if (input.recipientReady === false) return blocked('invalidRecipient', input.text.invalidRecipient);
+  if (hasInsufficientSwapBalance(input.payAmount, input.payBalance)) {
+    return blocked('insufficientBalance', input.text.insufficientBalance);
+  }
   if (activeAttempt) return activeAttempt;
 
   switch (input.quote.status) {
     case 'loading':
     case 'idle':
-      return blocked(input.text.routeSearching);
+      return blocked('quotePending', input.text.routeSearching);
     case 'unavailable':
-      return blocked(input.quote.message || input.text.quoteUnavailable);
+      return blocked('quoteUnavailable', input.quote.message || input.text.quoteUnavailable);
     case 'launched':
-      return blocked(input.text.launched);
+      return blocked('launched', input.text.launched);
     case 'tradingUnavailable':
-      return blocked(input.text.tradingUnavailable);
+      return blocked('tradingUnavailable', input.text.tradingUnavailable);
     case 'rateLimited':
-      return blocked(input.quote.message || input.text.rateLimited);
+      return blocked('rateLimited', input.quote.message || input.text.rateLimited);
     case 'error':
-      return blocked(input.quote.message || input.text.error);
+      return blocked('quoteError', input.quote.message || input.text.error);
     default:
       break;
   }
@@ -178,132 +185,14 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   // click represents submit intent and the controller waits for the existing work.
   // Allowance is the exception: the trade action stays disabled until its current
   // snapshot has resolved whether an approval step is required.
-  if (input.allowanceReady === false) return blocked(input.text.submit);
+  if (input.allowanceReady === false) return blocked('allowanceChecking', input.text.submit);
   const readinessPending = [
     input.balanceReady,
     input.gasPriceReady,
     input.capabilityReady,
   ].some((value) => value === false);
-  if (readinessPending && input.quote.status !== 'ready') return blocked(input.text.routeSearching);
+  if (readinessPending && input.quote.status !== 'ready') {
+    return blocked('quotePending', input.text.routeSearching);
+  }
   return { kind: 'submitIntent', label: input.text.submit, disabled: false, warning: Boolean(input.warning) };
-}
-
-export type ResetApprovalAction =
-  | { kind: 'hidden' }
-  | { kind: 'checking' }
-  | { kind: 'notRequired' }
-  | { kind: 'required' }
-  | { kind: 'submitting' }
-  | { kind: 'pending' }
-  | { kind: 'completed' }
-  | { kind: 'failed' };
-
-export type ApprovalAction =
-  | { kind: 'checking' }
-  | { kind: 'blockedByReset' }
-  | { kind: 'required'; update: boolean }
-  | { kind: 'submitting' }
-  | { kind: 'pending' }
-  | { kind: 'approved' }
-  | { kind: 'failed' };
-
-export type TradeAction =
-  | { kind: 'blocked'; base: SwapAction }
-  | { kind: 'ready'; base: SwapAction }
-  | { kind: 'preparing' }
-  | { kind: 'submitting' }
-  | { kind: 'failed' };
-
-export interface SeparatedSwapActions {
-  resetApproval: ResetApprovalAction;
-  approval: ApprovalAction;
-  trade: TradeAction;
-}
-
-export function resolveSeparatedSwapActions(input: {
-  plan?: SwapApprovalPlan;
-  baseAction: SwapAction;
-  allowanceReady: boolean;
-  submitAttemptPhase: SubmitAttemptPhase;
-  submitIntent?: SwapSubmitIntent;
-}): SeparatedSwapActions {
-  const resetHidden = input.plan?.steps[0]?.kind !== 'reset'
-    && input.submitIntent !== 'resetApproval';
-  const checking: SeparatedSwapActions = {
-    resetApproval: resetHidden ? { kind: 'hidden' } : { kind: 'checking' },
-    approval: { kind: 'checking' },
-    trade: { kind: 'blocked', base: input.baseAction },
-  };
-  if (!input.allowanceReady || !input.plan) return checking;
-
-  const intent = input.submitIntent;
-  const phase = input.submitAttemptPhase;
-  if (phase === 'failed') {
-    const requiresReset = input.plan.steps[0]?.kind === 'reset';
-    const satisfied = input.plan.status === 'satisfied';
-    return {
-      resetApproval: resetHidden
-        ? { kind: 'hidden' }
-        : intent === 'resetApproval'
-          ? { kind: 'failed' }
-          : input.plan.currentAllowance === 0n || !requiresReset
-            ? { kind: 'notRequired' }
-            : { kind: 'required' },
-      approval: intent === 'approve'
-        ? { kind: 'failed' }
-        : satisfied
-          ? { kind: 'approved' }
-          : requiresReset
-            ? { kind: 'blockedByReset' }
-            : { kind: 'required', update: input.plan.reason === 'exceeds-precision-range' },
-      trade: intent === 'swap'
-        ? { kind: 'failed' }
-        : satisfied
-          ? { kind: 'ready', base: input.baseAction }
-          : { kind: 'blocked', base: input.baseAction },
-    };
-  }
-  const intentBusy = phase !== 'idle' && phase !== 'approveReady' && phase !== 'swapReady';
-  if (intentBusy) {
-    const activeKind = phase === 'approvalPending' ? 'pending' : 'submitting';
-    return {
-      resetApproval: resetHidden
-        ? { kind: 'hidden' }
-        : intent === 'resetApproval'
-          ? { kind: activeKind }
-          : input.plan.currentAllowance === 0n
-            ? { kind: 'notRequired' }
-            : { kind: 'required' },
-      approval: intent === 'approve'
-        ? { kind: activeKind }
-        : input.plan.steps[0]?.kind === 'reset'
-          ? { kind: 'blockedByReset' }
-          : input.plan.status === 'satisfied'
-            ? { kind: 'approved' }
-            : { kind: 'required', update: input.plan.reason === 'exceeds-precision-range' },
-      trade: intent === 'swap'
-        ? { kind: phase === 'swapSubmitting' ? 'submitting' : 'preparing' }
-        : { kind: 'blocked', base: input.baseAction },
-    };
-  }
-
-  const requiresReset = input.plan.steps[0]?.kind === 'reset';
-  const satisfied = input.plan.status === 'satisfied';
-  return {
-    resetApproval: resetHidden
-      ? { kind: 'hidden' }
-      : input.plan.currentAllowance === 0n
-        ? { kind: 'notRequired' }
-        : requiresReset
-          ? { kind: 'required' }
-          : { kind: 'notRequired' },
-    approval: satisfied
-      ? { kind: 'approved' }
-      : requiresReset
-        ? { kind: 'blockedByReset' }
-        : { kind: 'required', update: input.plan.reason === 'exceeds-precision-range' },
-    trade: satisfied
-      ? { kind: 'ready', base: input.baseAction }
-      : { kind: 'blocked', base: input.baseAction },
-  };
 }
