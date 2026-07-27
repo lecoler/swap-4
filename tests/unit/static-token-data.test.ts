@@ -75,10 +75,13 @@ describe('static token data', () => {
   it('strictly validates token list chain, address, fields, and visibility', () => {
     const entry = { version: VERSION, hash: 'b'.repeat(64), url: `/data/token-list/56.${'b'.repeat(64)}.json` };
     expect(parseTokenListPayload(makeTokenList(56), { chainId: 56, entry }).tokens).toHaveLength(1);
-    expect(() => parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 1 }, { chainId: 56, entry })).toThrow(
-      'tokenList.schemaVersion must be 2',
+    expect(parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 1 }, { chainId: 56, entry }).schemaVersion).toBe(1);
+    expect(parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 3 }, { chainId: 56, entry }).schemaVersion).toBe(3);
+    const { schemaVersion: _schemaVersion, ...withoutSchemaVersion } = makeTokenList(56);
+    expect(parseTokenListPayload(withoutSchemaVersion, { chainId: 56, entry }).schemaVersion).toBeUndefined();
+    expect(() => parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 0 }, { chainId: 56, entry })).toThrow(
+      'tokenList.schemaVersion must be a positive integer',
     );
-    expect(() => parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 3 }, { chainId: 56, entry })).toThrow();
     expect(() => parseTokenListPayload({ ...makeTokenList(56), chainId: -1 }, { chainId: 56, entry })).toThrow();
     expect(() => parseTokenListPayload({
       ...makeTokenList(56),
@@ -94,6 +97,25 @@ describe('static token data', () => {
       ...makeTokenList(-1),
       tokens: [{ ...makeTokenList(-1).tokens[0], v2Routing: V2_ROUTING }],
     }, { chainId: -1, entry })).toThrow();
+  });
+
+  it('accepts v2Routing metadata on any EVM chain', () => {
+    const entry = { version: VERSION, hash: 'b'.repeat(64), url: `/data/token-list/8453.${'b'.repeat(64)}.json` };
+    const payload = {
+      ...makeTokenList(8453),
+      tokens: [
+        ...makeTokenList(8453).tokens,
+        {
+          address: '0x2222222222222222222222222222222222222222',
+          symbol: 'CHILD',
+          decimals: 18,
+          visible: true,
+          v2Routing: V2_ROUTING,
+        },
+      ],
+    };
+
+    expect(parseTokenListPayload(payload, { chainId: 8453, entry }).tokens[1]?.v2Routing).toEqual(V2_ROUTING);
   });
 
   it('persists a verified v2 token list and reads the latest hash without another payload request', async () => {

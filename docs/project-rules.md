@@ -14,13 +14,15 @@
 - 站点可能部署到多个且不固定的域名。当前只维护域名无关的 title、description 与 robots，不写死 canonical、sitemap 或包含站点 URL 的 JSON-LD；只有确定主域名或部署系统能按目标域名生成 SEO 文件时再启用。
 - 生产产物固定部署在每个域名的根路径 `/`，Vite `base` 必须保持 `/`；Web 服务器必须把 `/swap`、`/liquidity`、`/transactions` 及尾斜杠形式统一回退到根目录 `index.html`。不得改回相对 `./` 资源路径，也不得在没有新部署计划时把同一产物挂到子目录。
 - 普通 Swap 的最优报价交由 RouteFi / Handler 合约能力处理；前端不做多源最优报价竞价。
-  BSC Token List schema v2 中显式带 `v2Routing` 的子币是唯一例外：Handler 使用
-  `v2Routing.routerAddress` 和“当前链常用代币 +
+  EVM Token List 中显式带 `v2Routing` 的子币是唯一例外候选：当前链配置并部署的新
+  V2 Routing Handler 使用 `v2Routing.routerAddress` 和“当前链常用代币 +
   `v2Routing.additionalBaseAddresses`”寻找最多 3 个池跳的 V2 path，钱包随后直接向
   同一 Router 授权并提交 Exact Input 或 Exact Output 交易；不得为该来源构造 RouteFi Route、Leg、
   `V2_LIKE`、Adapter、VenueKey 或 `routeHash`，也不得调用 RouteFi QuoteEngine 或
-  SwapExecutor。该例外只影响命中 `v2Routing` 的 BSC 子币，其他普通 Swap 仍遵守
-  RouteFi 规则。Router 地址只能来自当前 Token List revision，同一地址必须贯穿
+  SwapExecutor。`v2Routing` 可出现在任意 EVM 链，不能由前端 parser 按 BSC 写死；实际
+  是否启用由当前链 `handlerProfile.v2RoutingHandler` 的已部署地址和该 Handler 的返回状态
+  决定。BSC 当前仅登记为 `planned`，不得使用现有旧 Handler 地址或零地址冒充支持。
+  其他普通 Swap 仍遵守 RouteFi 规则。Router 地址只能来自当前 Token List revision，同一地址必须贯穿
   quote/allowance/Gas estimate/transaction；执行保护统一为“用户滑点 + 100 BPS”且只应用
   一次。第一版 Exact Input 使用 `SupportingFeeOnTransferTokens` 方法族，Exact Output
   使用标准 V2 Exact Output 方法族；两者都必须通过当前 calldata 的 Gas 预估。Handler 现有池识别、
@@ -60,7 +62,7 @@
 - EVM Swap 自动滑点在没有用户历史偏好时默认开启，用户明确选择手动滑点后持久化关闭状态。自动滑点优先使用当前方向非 `null` 的 Handler 实测税率；`status='failed'` 但当前方向已经得到税率时仍视为 Handler 可用。Handler 当前方向没有税率时，GoPlus 与 Honeypot 的有效方向税率统一为 bps 后取算术平均值并向上取整，只有一个有效来源时使用该来源；两者都不可用时保留自动偏好并临时使用已保存的手动滑点。第三方候补允许参与 `税率 + 1%` 自动滑点，不与 Handler 比较或验证，不新增税率来源/差异 UI。有效滑点超过 10% 时不得阻止报价或交易，只把 Swap 交易按钮切换为 warning 背景；手动和自动滑点仍共同遵守 80% 总上限。
 - GoPlus/Honeypot 候补只接受成功、方向明确、可解析且处于 `0–10000 bps` 的值；0 税是有效值。Honeypot 检测必须先调用 `/v1/GetPairs`，从当前链结果中选择流动性最高且地址有效的 pair，再把该地址显式传给 `/v2/IsHoneypot`；没有 pair 时不得跳过 pair 发现直接模拟。Honeypot 明确 `simulationSuccess=false` 时不得使用其税率。Arbitrum One 与 X Layer 不支持 Honeypot，不得发起 Honeypot 请求、展示该来源或将其纳入自动滑点候补。第三方 5 分钟风险缓存与 Handler 路径缓存必须使用独立命名空间。
 - 测税准备必须优先复用 fresh 路径缓存和兼容的 confirmed/seed quote。只有 chain、标准化后的 native/wrapped 方向、token、Exact Input、feeMode、配置版本、slippage 和样本金额完全一致时才能复用整份 quote；金额不一致时只能复用兼容 route，并按 `0.001 BNB` 样本重新 `quoteRouteExactInput`，不得复用旧 `amountOut`、UI-only 偏移值、final calldata 或提交边界数据。复用与测税不得阻塞主交易 quote。
-- 同一静态数据 client 对 `/manifest.json` 必须共享进行中的请求，并在与后端 `max-age=60` 一致的 60 秒内复用已校验的内存快照；Banner、token list 和榜单不得在同一次首屏刷新中各自重复拉取 Manifest。所有链的 Token List payload 只接受 `schemaVersion=2`，不得保留 schema v1 兼容分支；读到旧版持久化 payload 时必须废弃并按当前 Manifest 重新获取。严格版前端发布前，生产 Manifest 中每个 token list entry 都必须已指向 schema v2 内容，禁止在仍有 schema v1 链时部署。Manifest 与其索引的内容 JSON 必须分别获得完整的 8 秒请求预算，禁止让慢 Manifest 消耗内容请求超时。失败不得进入快照，网络刷新按 1/3/10 秒限次重试；Banner、token list 和榜单先消费 last-known-good 缓存再后台刷新。Banner 与 token list 在缓存 entry hash 等于当前 Manifest entry hash 时必须直接复用缓存，不得重复请求内容 JSON；hash 变化时才下载、校验并原子覆盖对应持久化缓存。榜单手动刷新仍可显式重取当前内容。冷缓存网络失败必须标记为 `unavailable`，不得伪装成合法空数组。
+- 同一静态数据 client 对 `/manifest.json` 必须共享进行中的请求，并在与后端 `max-age=60` 一致的 60 秒内复用已校验的内存快照；Banner、token list 和榜单不得在同一次首屏刷新中各自重复拉取 Manifest。Token List 的 `schemaVersion` 只作为可选正整数元数据，不参与准入或功能分支；payload 无该字段、值为历史版本或未来正整数版本时，均按实际字段能力严格解析。核心 token 字段始终必填，EVM `v2Routing` 缺失即视为无该能力，存在时必须完整校验；Solana 不接受该 EVM 专用字段。Manifest 与其索引的内容 JSON 必须分别获得完整的 8 秒请求预算，禁止让慢 Manifest 消耗内容请求超时。失败不得进入快照，网络刷新按 1/3/10 秒限次重试；Banner、token list 和榜单先消费 last-known-good 缓存再后台刷新。Banner 与 token list 在缓存 entry hash 等于当前 Manifest entry hash 时必须直接复用缓存，不得重复请求内容 JSON；hash 变化时才下载、校验并原子覆盖对应持久化缓存。榜单手动刷新仍可显式重取当前内容。冷缓存网络失败必须标记为 `unavailable`，不得伪装成合法空数组。
 - 品牌 Loading 预取 Banner 时，静态数据入口只允许携带 Manifest/Banner schema、请求与缓存；token list/榜单 parser、hash、内容请求和缓存实现必须通过薄动态 wrapper 留在后置 `token-resource`，但不得因此创建第二份 Manifest client、Promise 或快照。共享 Tooltip 的 `preact/compat` portal renderer 必须在首次 hover/focus/touch 用户意图后加载，禁止通过直接动态导入完整 compat namespace 扩大 App/EVM/Solana 静态闭包；无用户意图的首屏测量不得请求 `tooltip-portal`。
 - `public/testResources` 不得恢复；静态数据测试最小样本只允许放在 `tests/fixtures/static-data`，测试榜单生成结果只写入 `.tmp`。开发服务器与生产构建都必须读取对应环境的 `VITE_STATIC_DATA_BASE_URL`，不得在 Vite 配置中把开发环境强制覆盖为 fixture；`/testResources/**` 只读映射只供测试和显式本地联调。前端自有 PNG/JPEG/WebP/AVIF 必须通过 `pnpm run check:static-assets` 的格式签名、尺寸与字节预算；完全相同的图片必须收敛到 `public/assets/shared` 或唯一业务资源并复用路径，公开构建不得携带重复图片、测试 Manifest、测试 JSON 或测试图片。
 - localStorage 按数据生命周期分层：静态数据不按来源 URL 拆 key，只允许 Banner 全局一条、token list/榜单每链每功能一条；token metadata 每链聚合且最多保留 256 个 fresh 条目；主题、语言、网络、交易设置、榜单显示和钱包类型提示统一写入 `w.userPreferences.v2`。交易历史、账户/链相关业务数据、pending 交易与 session RPC 健康状态继续使用独立记录，不得并入用户偏好。

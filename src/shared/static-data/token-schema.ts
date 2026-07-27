@@ -71,7 +71,7 @@ function parseStaticToken(
   chainId: number,
 ): StaticToken {
   const input = record(value, 'token');
-  const allowV2Routing = chainId === 56;
+  const allowV2Routing = chainId > 0;
   exactKeys(
     input,
     ['address', 'symbol', 'name', 'decimals', 'logoUrl', 'visible', ...(allowV2Routing ? ['v2Routing'] : [])],
@@ -200,7 +200,10 @@ export function parseTokenListPayload(
 ): TokenListPayload {
   const input = record(value, 'tokenList');
   exactKeys(input, ['schemaVersion', 'chainId', 'version', 'updatedAt', 'tokens'], 'tokenList');
-  if (input.schemaVersion !== 2) throw new Error('tokenList.schemaVersion must be 2');
+  if (input.schemaVersion !== undefined
+    && (!Number.isInteger(input.schemaVersion) || Number(input.schemaVersion) < 1)) {
+    throw new Error('tokenList.schemaVersion must be a positive integer');
+  }
   if (input.chainId !== expected.chainId) throw new Error('tokenList.chainId mismatch');
   const version = string(input.version, 'tokenList.version', 1, 40);
   if (version !== expected.entry.version) throw new Error('tokenList.version mismatch');
@@ -221,7 +224,7 @@ export function parseTokenListPayload(
     }
   }
   return {
-    schemaVersion: 2,
+    ...(input.schemaVersion === undefined ? {} : { schemaVersion: Number(input.schemaVersion) }),
     chainId: expected.chainId,
     version,
     updatedAt: timestamp(input.updatedAt, 'tokenList.updatedAt'),

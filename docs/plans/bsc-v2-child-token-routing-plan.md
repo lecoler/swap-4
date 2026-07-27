@@ -1,12 +1,14 @@
-# BSC V2 子母代币直连 Router 与 Handler 配套计划
+# EVM V2 子母代币直连 Router 与链级 Handler 配套计划
 
 更新时间：2026-07-27
 
-状态：方案已重新设计，待实施。旧方案中 Handler 构造 RouteFi `Route`、`V2_LIKE`
+状态：方案已重新设计，待实施；首个计划链为 BSC，其新 Handler 仍处于待开发状态。
+旧方案中 Handler 构造 RouteFi `Route`、`V2_LIKE`
 Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃。新方案由 Handler
 使用 Token List `v2Routing.routerAddress` 只读询价和寻找最优 V2 path，返回同一 Router
 交易方法所需参数；前端完成授权、Gas 预估并直接向该 Router 提交交易。Handler 现有方法
-继续保持 ABI 和行为不变。新 BSC Handler 仍须先按 `ca/<chain>/` 规范迁入 `ca/bsc/`。
+继续保持 ABI 和行为不变。新 Handler 地址与 ABI 必须按链配置；新 BSC Handler 仍须先按
+`ca/<chain>/` 规范迁入 `ca/bsc/`。
 本文不授权部署、充值、提款或其他链上写入。
 
 关联文档：
@@ -25,7 +27,7 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
    VenueKey、Pool、`adapterData`、`poolHops` 或 `routeHash`。
 3. 子币 V2 流程不调用 RouteFi `QuoteEngine`、`SwapExecutor`、`quoteBest*`、
    `quoteRoute*`、`hashRoute` 或任何 RouteFi Adapter。
-4. Handler 基于 BSC 常用代币与 `v2Routing.additionalBaseAddresses` 枚举最多 3 个
+4. 当前链的新 Handler 基于该链常用代币与 `v2Routing.additionalBaseAddresses` 枚举最多 3 个
    池跳；Exact Input 通过 `getAmountsOut` 选择最大输出，Exact Output 通过
    `getAmountsIn` 选择最小输入。
 5. Handler 返回获胜 path、报价金额和同一 Router 的交易方法所需结构化参数。
@@ -35,18 +37,21 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 8. 前端执行滑点在用户滑点外增加 100 BPS，但只能应用一次；Handler 接收
    已合并的 `effectiveSlippageBps`。
 9. Handler 现有池识别、现价、RouteFi 测税、权限和提款方法保持 ABI 与行为不变。
+10. Token List parser 不按 `schemaVersion` 决定准入，也不把 `v2Routing` 写死为 BSC；
+    `v2Routing` 只声明候选 metadata，实际支持由当前链配置的新 Handler 合约返回状态决定。
 
 旧计划中的 RouteFi V2 模板、SwapExecutor 拓扑门禁、RouteFi 平台费、Route-aware
 执行测税和 `routeHash` 章节全部作废，不得在实施时从 Git 历史恢复。
 
 ## 1. 目标
 
-在不改变普通 RouteFi Swap、BSC 内盘、Native Wrap、Liquidity、其他链和 Handler
-既有功能的前提下，为 BSC 子母代币增加独立 V2 交易来源：
+在不改变普通 RouteFi Swap、内盘、Native Wrap、Liquidity 和既有 Handler 功能的前提下，
+为 EVM 子母代币增加可按链启用的独立 V2 交易来源；第一阶段只开发和验证 BSC：
 
-1. 前端只接受 Token List schema v2，读取 `routerAddress` 和附加 Base。
-2. 当前交易对任意一端命中 `v2Routing` 时按需加载该来源。
-3. 前端把 BSC 常用代币、附加 Base、Router、端点、金额、收款人、截止时间和有效滑点
+1. 前端按字段能力解析 Token List；`schemaVersion` 可省略且不参与功能判断。
+2. 任意 EVM 链的 token 都可携带 `v2Routing`，但只有当前链已配置并部署新 Handler 时
+   才尝试加载该来源。
+3. 前端把当前链常用代币、附加 Base、Router、端点、金额、收款人、截止时间和有效滑点
    传给 Handler。
 4. Handler 最多搜索 3 个池跳：Exact Input 选择输出量最大的有效 path，Exact Output
    选择输入量最小的有效 path。
@@ -60,7 +65,7 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 
 ### 2.1 Token List 负责
 
-- `v2Routing` 存在即表示该 token 启用 BSC V2 子币路由。
+- `v2Routing` 存在表示该 token 是 V2 子币路由候选，不等于当前链已启用。
 - `routerAddress` 同时用于 quote、approve 和 swap，不另设第二个 Router。
 - `additionalBaseAddresses` 提供额外路由 Base。
 - 后台发布前人工确认 Router 的目标链、来源、runtime、Exact Input/Exact Output
@@ -69,8 +74,10 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 
 ### 2.2 前端负责
 
-- 只解析 schema v2，并保留完整 `v2Routing` metadata。
-- 从 `common-tokens.ts` 取得 BSC 常用代币，不维护第二份地址表。
+- 不按 Token List `schemaVersion` 分支，并保留任意 EVM 链的完整 `v2Routing` metadata。
+- 从 `common-tokens.ts` 取得当前链常用代币，不维护第二份地址表。
+- 从链级 `handlerProfile.v2RoutingHandler` 取得新 Handler；`planned`、缺失配置或没有
+  已部署地址时不得调用旧 Handler 或零地址。
 - 把 Native 端点规范化为 wrapped native，并显式传递 `nativeIn/nativeOut`。
 - 只计算一次：
 
@@ -86,7 +93,7 @@ effectiveSlippageBps = userSlippageBps + 100
 - 复用精准授权、无限授权、EIP-5792、Gas Price、余额、Native MAX、交易跟踪和 receipt
   刷新能力。
 
-### 2.3 Handler 负责
+### 2.3 新 V2 Routing Handler 负责
 
 - 接收调用方传入的 Router、端点、常用代币和附加 Base。
 - 校验 Router 非零且存在 runtime code；只有 Native 输入/输出时才要求 wrapped native
@@ -102,7 +109,36 @@ effectiveSlippageBps = userSlippageBps + 100
 - 按指定 path 计算 Route Rate，不得在现价方法内换路。
 - 保持所有现有 external/public 方法不变。
 
-### 2.4 本计划不负责
+### 2.4 链级 Handler 配置
+
+新 Handler 与现有价格/测税 Handler 能力放在同一链级 Profile 中，但使用独立字段，
+不能根据 Token List、旧 Handler 地址或链 ID 推导：
+
+```ts
+type EvmV2RoutingHandlerProfile =
+  | { status: 'planned' }
+  | {
+      status: 'deployed';
+      address: `0x${string}`;
+      abiVersion: string;
+    };
+
+interface EvmHandlerProfile {
+  // existing Handler fields...
+  v2RoutingHandler?: EvmV2RoutingHandlerProfile;
+}
+```
+
+当前登记：
+
+| 链 | chainId | 状态 | 新 Handler 地址 | 运行时行为 |
+| --- | ---: | --- | --- | --- |
+| BSC Mainnet | 56 | `planned` | 无，待开发和部署 | 保留 `v2Routing` metadata，但不启用来源 |
+
+后续链只有在完成合约开发、部署、只读验收并把配置原子切换为 `deployed` 后才进入候选。
+`deployed` 只表示可调用；具体 token、Router、路径是否支持仍以新 Handler 的结构化状态为准。
+
+### 2.5 本计划不负责
 
 - 修改任意 V2 Router。
 - 为 Router 建立品牌白名单。
@@ -118,7 +154,7 @@ effectiveSlippageBps = userSlippageBps + 100
 
 - `v2Routing` 存在即表示子币，不另设 `isChild`。
 - 一个子币配置一个 Router，可以配置 1–8 个附加 Base。
-- 附加 Base 必须存在于同一 BSC Token List；允许 `visible=false`。
+- 附加 Base 必须存在于同链 Token List；允许 `visible=false`。
 - 只读取一层 `additionalBaseAddresses`，不递归展开。
 - 两端都带 `v2Routing` 时第一版返回不支持；现有常用代币门禁也不允许把两个非常用子币
   组成交易对。
@@ -198,15 +234,15 @@ BSC ABI 沿用历史 `ETH` 方法名，产品文案仍使用 BNB。Native 输入
 ### 3.2 常用代币门禁
 
 - 现有“EVM Swap 至少一端为当前链常用代币”规则继续生效。
-- 选择子币时，如果另一端不是 BSC 常用代币，保留子币并把另一端替换为 BNB。
+- 选择子币时，如果另一端不是当前链常用代币，保留子币并把另一端替换为该链默认输出币。
 - 恢复历史币对时不恢复两端均非常用的非法组合。
 - Handler 请求中的 `commonTokens` 是 `common-tokens.ts` 去 Native、保留 wrapped native
   后的结果。
 
 ### 3.3 报价、滑点和交易
 
-- 来源 ID 继续使用 `bsc-v2-child`。
-- Native Wrap 和 BSC 内盘优先于该来源。
+- 来源 ID 使用跨链名称 `evm-v2-child`，chainId 必须进入所有上下文和缓存 key。
+- Native Wrap 和当前链内盘优先于该来源。
 - 命中子币配置时不调用普通 RouteFi `quoteBest*` 或 `quoteRoute*`。
 - 第一版同时支持 Exact Input 与 Exact Output。
 - 执行保护值：
@@ -229,18 +265,18 @@ amountInMax = ceil(quotedAmountIn × (10000 + effectiveSlippageBps) / 10000)
 ## 4. 总体流程
 
 ```text
-BSC Token List v2
+EVM Token List
   └─ token.v2Routing
        ├─ routerAddress
        └─ additionalBaseAddresses[]
                     │
                     ▼
-         BSC 子币 V2 来源判定
-          │                     │
-       非子币                  命中
-          │                     │
-          ▼                     ▼
-       原有来源       动态加载 bsc-v2-child
+      当前链新 Handler 配置判定
+       │              │                │
+   无 metadata     planned/缺失        deployed
+       │              │                │
+       └──────────────┴──► 原有来源     ▼
+                              动态加载 evm-v2-child
                                 │
                      ├─ common-tokens.ts
                      ├─ Native -> wrapped native
@@ -262,7 +298,7 @@ BSC Token List v2
 
 指定 path 现价独立调用 `Handler.getV2RoutePrices`，不参与交易参数生成。
 
-## 5. BSC Handler 配套改动
+## 5. 首个 BSC Handler 配套改动
 
 ### 5.1 统一归档
 
@@ -496,7 +532,7 @@ priceX18 =
 - 禁止 delegatecall、任意 calldata、任意 selector 和回调。
 - 部署前验证 owner、bytecode、非代理、ABI、旧功能和新方法。
 
-## 6. Token List v2 前端接入
+## 6. Token List 前端接入
 
 ```ts
 interface TokenV2Routing {
@@ -517,9 +553,11 @@ interface TokenListToken {
 
 规则：
 
-- schema v1 payload 整体拒绝；schema v2 普通 token 可省略 `v2Routing`。
+- `schemaVersion` 可省略；存在时只要求为正整数，不按具体版本号准入或分支。
+- 任意 EVM 链普通 token 可省略 `v2Routing`，存在时按相同结构严格校验。
 - `v2Routing` 只允许两个固定字段。
-- Router 非零、EIP-55、BSC 合约地址。
+- Router 为非零完整 EVM 地址；目标链、runtime 与方法支持由后台验收和当前链新 Handler
+  运行时结果确认。
 - Base 1–8 项，非零、非自身、去重并引用同一 Token List。
 - `visible=false` Base 不进入选币列表，但保留完整 metadata。
 - Token List revision 变化时清理 path、quote、price 和 executable snapshot。
@@ -529,14 +567,15 @@ interface TokenListToken {
 
 ### 7.1 触发和映射
 
-- 来源 ID：`bsc-v2-child`，仅 BSC Mainnet。
-- 任意一端命中 `v2Routing` 时触发；两端都命中时第一版返回不支持。
-- 普通 token、其他链、Native Wrap 和内盘不下载该 chunk。
+- 来源 ID：`evm-v2-child`；第一阶段只有 BSC 配置进入开发计划。
+- 任意一端命中 `v2Routing` 且当前链新 Handler 状态为 `deployed` 时触发；两端都命中时
+  第一版返回不支持。
+- 普通 token、Handler 未部署链、Native Wrap 和内盘不下载该 chunk。
 - 子币来源启用后不并行调用 RouteFi 争价。
 
 Handler 返回映射为现有 QuoteResult：
 
-- `sourceId = bsc-v2-child`；
+- `sourceId = evm-v2-child`；
 - `spender = routerAddress`；
 - `transaction.to = routerAddress`；
 - `transaction.value = swap.value`；
@@ -590,10 +629,11 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 
 | 场景 | 行为 |
 | --- | --- |
-| Token List v1 | 不启用 V2 子币来源 |
+| `schemaVersion` 缺失或为其他正整数 | 继续按实际字段解析 |
 | `v2Routing` 非法 | 拒绝该 Token List 候选 |
+| 当前链新 Handler 未配置或为 `planned` | 保留 metadata，不启用 V2 子币来源 |
 | 两端都为子币 | 当前币对不支持 |
-| Handler 未升级 | 功能关闭，不混用旧 ABI |
+| 新 Handler 返回不支持 | 当前来源不可用，不能由前端假定支持或混用旧 ABI |
 | Router runtime 为空 | 来源不可用 |
 | Native 路径的 `WETH()` 不匹配 | `UNSUPPORTED_ROUTER` |
 | 单条 path 报价失败 | 尝试其他候选 |
@@ -615,8 +655,8 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
    `amountInMax` 和交易参数。
 6. 实现指定 path 批量现价。
 7. 更新 Token List v2 后端契约。
-8. 增加前端 schema、parser、fixtures、metadata registry 和 revision 清理。
-9. 注册 `bsc-v2-child` lazy source。
+8. 增加按字段能力解析的 parser、fixtures、metadata registry 和 revision 清理。
+9. 完成链级 `v2RoutingHandler` 配置，并注册 `evm-v2-child` lazy source。
 10. 实现 Handler client、QuoteResult mapper、本地 Router ABI 和 path 展示。
 11. 接入 Router spender、授权、EIP-5792 和普通提交。
 12. 接入 `userSlippageBps + 100`，确保不重复叠加。
@@ -645,7 +685,9 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 
 ### 11.2 前端与 E2E
 
-- Token List schema v1 拒绝、schema v2、非法 Router/Base、跨 token 引用。
+- Token List 缺失/历史/未来正整数 `schemaVersion`、非法 Router/Base、跨 token 引用。
+- 非 BSC EVM 链携带合法 `v2Routing` 可以解析；Solana 携带时拒绝。
+- BSC `planned`、无配置链和 `deployed` 配置的来源门禁。
 - `visible=false` Base 保留 metadata。
 - 子币任意一端触发；普通 token 不触发。
 - 两端都为子币时返回不支持。
@@ -680,12 +722,14 @@ pnpm run report:bundle
 
 ## 12. 发布、回滚与完成定义
 
-发布顺序：先让后端把生产全部 Token List 原子升级为 schema v2；前端再部署 schema v2-only
-解析器且保持子币功能关闭；完成 Handler 迁移和验证；用户确认后部署；
+发布顺序：先部署按字段能力解析的前端并保持子币来源关闭；完成 BSC 新 Handler 开发、
+迁移和验证；用户确认后部署；
 只读核验 checksum、bytecode、owner、非代理、ABI、WETH 和固定 path；原子更新 Handler
-地址、ABI、capability 和缓存 schema；后台发布少量试点；小额真实钱包验收后扩大。
+链级配置为 `deployed` 并写入地址、ABI version、capability 和缓存 schema；后台发布
+少量试点；小额真实钱包验收后扩大。
 
-回滚时关闭 `bsc-v2-child`，Handler 地址/ABI 原子回退，Token List 只可指回历史 schema v2，清理 V2
+回滚时把当前链 `v2RoutingHandler` 恢复为 `planned` 或移除配置，Handler 地址/ABI 原子
+回退，Token List 可指回任意已验证历史内容，清理 V2
 path/quote/price/snapshot；不得把 V2 snapshot 复用到 RouteFi。
 
 完成标准：

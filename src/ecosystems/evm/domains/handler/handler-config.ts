@@ -1,5 +1,8 @@
 import { getLoadedEvmFeatureProfiles } from '../../config/chain-feature-profiles';
-import type { EvmHandlerProfile } from '../../config/chain-registration';
+import type {
+  EvmHandlerProfile,
+  EvmV2RoutingHandlerProfile,
+} from '../../config/chain-registration';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import type { RouteFiOnchainEnabledConfig } from '../routefi/onchain/types';
 
@@ -28,6 +31,19 @@ export function getHandlerAddress(chainId: number): `0x${string}` | undefined {
 
 export function getHandlerTaxSampleWei(chainId: number): bigint | undefined {
   return getHandlerCapabilities(chainId)?.taxSampleWei;
+}
+
+export function getV2RoutingHandlerConfig(chainId: number): EvmV2RoutingHandlerProfile | undefined {
+  return getHandlerCapabilities(chainId)?.v2RoutingHandler;
+}
+
+export function getV2RoutingHandlerAddress(chainId: number): `0x${string}` | undefined {
+  const config = getV2RoutingHandlerConfig(chainId);
+  return config?.status === 'deployed' ? config.address : undefined;
+}
+
+export function handlerSupportsV2Routing(chainId: number): boolean {
+  return getV2RoutingHandlerAddress(chainId) !== undefined;
 }
 
 export function handlerSupportsLegacyPrice(chainId: number): boolean {

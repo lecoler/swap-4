@@ -9,4 +9,7 @@ export const BSC_HANDLER_PROFILE = {
   routedTax: true,
   independentTax: true,
   taxSampleWei: 1_000_000_000_000_000n,
+  v2RoutingHandler: {
+    status: 'planned',
+  },
 } as const satisfies EvmHandlerProfile<56>;

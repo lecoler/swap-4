@@ -1,9 +1,9 @@
-# 后端 Token List v2 子母代币路由升级说明
+# 后端 Token List `v2Routing` 子母代币路由升级说明
 
 更新时间：2026-07-27
 
-状态：待后端实施。本文件是 BSC 子母代币 V2 路由字段的后端交付契约；
-同时包含实施所需的通用静态数据发布约束，不依赖其他仓库文件。
+状态：待后端实施。本文件是 EVM 子母代币 V2 路由字段的后端交付契约；首个计划链为
+BSC，同时包含实施所需的通用静态数据发布约束，不依赖其他仓库文件。
 
 ## 1. 通用静态数据发布约束摘要
 
@@ -29,7 +29,7 @@
 
 ## 2. 升级目标
 
-后端管理端需要允许运营人员为 BSC Token List 中的某个代币配置：
+后端管理端需要允许运营人员为任意 EVM Token List 中的某个代币配置：
 
 - 一个同时用于询价、授权和交易的 V2-compatible Router 合约地址；
 - 一个或多个母币地址。
@@ -40,13 +40,15 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
 
 ## 3. 版本策略
 
-- 所有链的 Token List payload 固定使用 `schemaVersion=2`，前端不再接受 schema v1。
+- Token List `schemaVersion` 是可选正整数元数据，前端不按具体版本号准入或决定功能。
 - Manifest 自身无需因本字段单独升级；仍按当前 Manifest schema 和 entry 规则发布。
 - Token List entry `version/hash/url` 和 Manifest `revision/updatedAt` 必须随内容变化更新。
 - 普通 token 可以省略 `v2Routing`。
-- Solana 和非 BSC Token List 同样使用 schema v2，但不得发布 `v2Routing`。
-- 严格版前端部署前，生产 Manifest 中全部 token list entry 必须先切换到已验证的 schema v2 内容。
-- 首次发布 v2 必须纳入正式变更窗口，联调环境验收通过后才允许提升生产 Manifest entry。
+- 任意 EVM Token List 都可以发布 `v2Routing`；Solana 不得发布该 EVM 专用字段。
+- `v2Routing` 存在只声明候选路由 metadata，不代表当前链已经启用功能；是否可用由前端
+  链级新 Handler 配置与合约返回状态决定。
+- 首次发布 `v2Routing` 必须纳入正式变更窗口，联调环境验收通过后才允许提升生产
+  Manifest entry。
 
 ## 4. JSON 结构
 
@@ -94,7 +96,7 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
 
 | 字段 | 类型 | 必填 | 规则 |
 | --- | --- | --- | --- |
-| `token.v2Routing` | object | 否 | 仅 BSC Token List 允许；存在即启用子币 V2 路由 |
+| `token.v2Routing` | object | 否 | 任意 EVM Token List 允许；存在表示候选子币 V2 路由 metadata，不保证当前链 Handler 支持 |
 | `v2Routing.routerAddress` | string | 是 | 非零、完整 42 字符 EIP-55 地址；同一地址用于 quote/approve/swap，管理员手动确认第 5.1 节全部必需方法 |
 | `v2Routing.additionalBaseAddresses` | string[] | 是 | 1–8 项；完整 EIP-55 地址；大小写不敏感去重；顺序不表示优先级 |
 
@@ -109,7 +111,7 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
 - 缓存、运行时状态或功能开关。
 
 这些运行时数据不得固化到 Token List。后台只能声明 Router 已通过本文规定的只读能力校验，
-不能把该校验结果表述为交易可执行性或流动性保证。
+不能把该校验结果表述为 Handler 支持、交易可执行性或流动性保证。
 
 ## 5. 地址和引用校验
 
@@ -289,16 +291,17 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 后端回滚不删除新内容对象：
 
 1. 读取当前 Manifest 和 ETag。
-2. 把 BSC token list entry 指向上一份已验证的 schema v2 内容。
+2. 把 BSC token list entry 指向上一份已验证内容，不要求其 `schemaVersion` 等于特定值。
 3. 生成新的 Manifest revision/updatedAt。
 4. 使用 `If-Match` 条件写入。
 5. 从真实入口确认 Manifest entry、历史 JSON、hash、Content-Type 和 Cache-Control 正确。
 
 ## 11. 后端测试清单
 
-- schema v1 payload 必须失败。
-- schema v2 普通 token 省略 `v2Routing` 通过。
-- schema v2 子币完整配置通过。
+- 缺少 `schemaVersion`、历史正整数版本和未来正整数版本均按实际字段结构校验并通过。
+- `schemaVersion` 为零、负数、非整数或非数字时失败。
+- 普通 token 省略 `v2Routing` 通过。
+- 任意 EVM 链子币完整配置通过，Solana 携带 `v2Routing` 失败。
 - Router 零地址、非 checksum 地址格式校验失败。
 - Router 发布前的人工检查清单包含目标网络、地址来源、`WETH()`、`getAmountsOut`、
   `getAmountsIn`、三个 Exact Input `SupportingFeeOnTransferTokens` 方法和三个标准
@@ -309,14 +312,14 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 - 母币本身也是子币时只保留直接引用，不递归展开。
 - JSON hash、URL、Manifest entry version 与真实响应字节一致。
 - dry-run 不写入对象或 Manifest。
-- v2 发布后可以按 Manifest entry 原子回滚到历史 schema v2 内容。
+- 发布后可以按 Manifest entry 原子回滚到任意已验证历史内容。
 
 ## 12. 后端交付完成定义
 
-- 管理端可以配置任意 BSC V2 Router 和 1–8 个母币。
-- 发布工具完整支持 Token List schema v2 和跨 token 引用校验。
+- 管理端可以按 EVM 链配置任意 V2 Router 和 1–8 个母币。
+- 发布工具完整支持可选 `schemaVersion`、`v2Routing` 和同链跨 token 引用校验。
 - Router 不存在品牌白名单，管理员手动确认同一地址具备第 5.1 节全部询价与交易方法。
 - 联调环境至少有一个 Pancake V2 样本和一个 Uniswap V2 样本。
 - 普通 token JSON 和 Token Ranking 不增加无关字段。
-- schema v2 发布、验证和回滚均通过真实 CDN。
+- `v2Routing` 发布、验证和回滚均通过真实 CDN。
 - 后端文档、字段帮助、发布日志和操作审计可以追溯 Router 与母币变更。

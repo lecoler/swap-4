@@ -49,7 +49,7 @@ export interface StaticToken {
 }
 
 export interface TokenListPayload {
-  schemaVersion: 2;
+  schemaVersion?: number;
   chainId: number;
   version: string;
   updatedAt: string;

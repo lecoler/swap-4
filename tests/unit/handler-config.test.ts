@@ -5,10 +5,13 @@ import {
   getHandlerCapabilities,
   getHandlerRouteFiContracts,
   getHandlerTaxSampleWei,
+  getV2RoutingHandlerAddress,
+  getV2RoutingHandlerConfig,
   HANDLER_TAX_MIN_OUT,
   handlerSupportsIndependentTax,
   handlerSupportsPoolDetection,
   handlerSupportsInternalAnchorPrice,
+  handlerSupportsV2Routing,
   isHandlerSupportedChain,
 } from '../../src/ecosystems/evm/domains/handler/handler-config';
 import { createHandlerPublicClient } from '../../src/ecosystems/evm/domains/handler/handler-client';
@@ -123,6 +126,14 @@ describe('handler config', () => {
     expect(handlerSupportsInternalAnchorPrice(196)).toBe(true);
     expect(handlerSupportsPoolDetection(196)).toBe(false);
     expect(handlerSupportsIndependentTax(196)).toBe(false);
+  });
+
+  it('keeps V2 routing Handler availability chain-specific without a placeholder address', () => {
+    expect(getV2RoutingHandlerConfig(56)).toEqual({ status: 'planned' });
+    expect(getV2RoutingHandlerAddress(56)).toBeUndefined();
+    expect(handlerSupportsV2Routing(56)).toBe(false);
+    expect(getV2RoutingHandlerConfig(8453)).toBeUndefined();
+    expect(handlerSupportsV2Routing(8453)).toBe(false);
   });
 
   it('creates a BSC public client with multicall batching enabled', () => {

@@ -105,7 +105,7 @@
 
 | 字段 | 规则 |
 | --- | --- |
-| `schemaVersion` | 固定为数字 `2`；所有链统一使用，schema v1 不再被前端接受，与 Manifest schemaVersion 相互独立 |
+| `schemaVersion` | 可选正整数元数据；前端不按具体版本号准入或分支，与 Manifest schemaVersion 相互独立 |
 | `chainId` | 必须等于 Manifest key 与文件名 chain id |
 | `version` | 必须等于对应 Manifest entry version |
 | `tokens` | 数组，最多 5000 项；顺序不表示榜单顺序 |

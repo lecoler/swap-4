@@ -81,6 +81,16 @@ export interface EvmRouteFiProfile<TChainId extends number = number> {
   readonly unknownVenueLabel?: string;
 }
 
+export type EvmV2RoutingHandlerProfile =
+  | {
+    readonly status: 'planned';
+  }
+  | {
+    readonly status: 'deployed';
+    readonly address: `0x${string}`;
+    readonly abiVersion: string;
+  };
+
 export interface EvmHandlerProfile<TChainId extends number = number> {
   readonly chainId: TChainId;
   readonly address: `0x${string}`;
@@ -90,6 +100,7 @@ export interface EvmHandlerProfile<TChainId extends number = number> {
   readonly routedTax: boolean;
   readonly independentTax: boolean;
   readonly taxSampleWei: bigint;
+  readonly v2RoutingHandler?: EvmV2RoutingHandlerProfile;
 }
 
 export interface EvmLiquidityProfile<TChainId extends number = number> {
