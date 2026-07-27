@@ -2640,7 +2640,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: /刷新Musk节目单|Refresh Musk lineup/ }));
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({
       chainId: 56,
-      forceManifest: true,
+      refreshPayload: true,
     })));
     fireEvent.click(await screen.findByRole('button', { name: /Buy USD1 now|立即购买 USD1/ }));
 

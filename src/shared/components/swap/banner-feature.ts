@@ -9,9 +9,9 @@ export { loadCachedActiveStaticBanner };
 
 let activeBannerRequest: Promise<ActiveStaticBanner | undefined> | undefined;
 
-function requestSharedActiveBanner(forceManifest = false): Promise<ActiveStaticBanner | undefined> {
+function requestSharedActiveBanner(refreshPayload = false): Promise<ActiveStaticBanner | undefined> {
   if (activeBannerRequest) return activeBannerRequest;
-  const request = requestActiveStaticBanner({ forceManifest }).finally(() => {
+  const request = requestActiveStaticBanner({ refreshPayload }).finally(() => {
     if (activeBannerRequest === request) activeBannerRequest = undefined;
   });
   activeBannerRequest = request;
@@ -23,7 +23,7 @@ export function preloadActiveStaticBanner(): Promise<ActiveStaticBanner | undefi
 }
 
 export function loadActiveStaticBanner(options: {
-  forceManifest?: boolean;
+  refreshPayload?: boolean;
 } = {}): Promise<ActiveStaticBanner | undefined> {
-  return requestSharedActiveBanner(options.forceManifest);
+  return requestSharedActiveBanner(options.refreshPayload);
 }

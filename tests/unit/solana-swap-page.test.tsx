@@ -177,7 +177,7 @@ describe('SolanaSwapPage', () => {
     fireEvent.click(screen.getByRole('button', { name: /刷新Musk节目单|Refresh Musk lineup/ }));
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({
       chainId: -1,
-      forceManifest: true,
+      refreshPayload: true,
     })));
     fireEvent.click(await screen.findByRole('button', { name: /Buy USDT now|立即购买 USDT/ }));
 

@@ -32,7 +32,7 @@ export function adaptEvmStaticTokenList(payload: TokenListPayload, options: Stat
 async function loadEvmStaticTokenList(
   chainId: number,
   revalidate: boolean,
-  options: { signal?: AbortSignal; forceManifest?: boolean } = {},
+  options: { signal?: AbortSignal; refreshPayload?: boolean } = {},
 ): Promise<Token[]> {
   const baseUrl = getStaticDataBaseUrl();
   const commonTokens = getCommonTokens(chainId);
@@ -49,7 +49,7 @@ export function loadCachedTokenList(chainId: number): Promise<Token[]> {
 
 export function refreshTokenList(
   chainId: number,
-  options: { signal?: AbortSignal; forceManifest?: boolean } = {},
+  options: { signal?: AbortSignal; refreshPayload?: boolean } = {},
 ): Promise<Token[]> {
   return loadEvmStaticTokenList(chainId, true, options);
 }

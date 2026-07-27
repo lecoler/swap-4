@@ -8,7 +8,7 @@ export function loadSwapTokenList(chainId: number): Promise<Token[]> {
 export function refreshSwapTokenList(
   chainId: number,
   signal?: AbortSignal,
-  forceManifest = false,
+  refreshPayload = false,
 ): Promise<Token[]> {
-  return refreshTokenList(chainId, { signal, forceManifest });
+  return refreshTokenList(chainId, { signal, refreshPayload });
 }

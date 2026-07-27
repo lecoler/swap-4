@@ -492,7 +492,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     if (!activeBannerRef.current) setBannerLoading(true);
     setBannerError('');
     void loadBannerFeature()
-      .then((runtime) => runtime.loadActiveStaticBanner({ forceManifest: true }))
+      .then((runtime) => runtime.loadActiveStaticBanner({ refreshPayload: true }))
       .then((banner) => {
         if (!active) return;
         activeBannerRef.current = banner;
@@ -521,8 +521,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     }
     const controller = new AbortController();
     let active = true;
-    const forceManifest = rankingRetry > handledRankingRetryRef.current;
-    if (forceManifest) handledRankingRetryRef.current = rankingRetry;
+    const refreshPayload = rankingRetry > handledRankingRetryRef.current;
+    if (refreshPayload) handledRankingRetryRef.current = rankingRetry;
     setRankingLoading(true);
     setRankingError('');
     const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
@@ -534,7 +534,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           setRankingItems(cachedItems);
           setRankingLoading(false);
         }
-        return runtime.loadActiveTokenRankings({ ...input, forceManifest });
+        return runtime.loadActiveTokenRankings({ ...input, refreshPayload });
       })
       .then((items) => {
         if (active) setRankingItems(items);

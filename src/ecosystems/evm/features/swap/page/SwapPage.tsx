@@ -480,7 +480,7 @@ export function SwapPage(props: SwapPageProps) {
     if (!activeBannerRef.current) setBannerLoading(true);
     setBannerError('');
     void loadBannerFeature()
-      .then((runtime) => runtime.loadActiveStaticBanner({ forceManifest: true }))
+      .then((runtime) => runtime.loadActiveStaticBanner({ refreshPayload: true }))
       .then((banner) => {
         if (!active) return;
         activeBannerRef.current = banner;
@@ -512,8 +512,8 @@ export function SwapPage(props: SwapPageProps) {
     }
     const controller = new AbortController();
     let active = true;
-    const forceManifest = rankingRetry > handledRankingRetryRef.current;
-    if (forceManifest) handledRankingRetryRef.current = rankingRetry;
+    const refreshPayload = rankingRetry > handledRankingRetryRef.current;
+    if (refreshPayload) handledRankingRetryRef.current = rankingRetry;
     const visibleTokenAddresses = new Set(rankingTokenKey.split('|'));
     const runtimePromise = loadTokenRankingFeature();
     setRankingLoading(true);
@@ -534,7 +534,7 @@ export function SwapPage(props: SwapPageProps) {
           chainId,
           visibleTokenAddresses,
           signal: controller.signal,
-          forceManifest,
+          refreshPayload,
         }))
         .then((items) => {
           if (active) setRankingItems(items);
@@ -546,7 +546,7 @@ export function SwapPage(props: SwapPageProps) {
           if (active) setRankingLoading(false);
         });
     };
-    const cancelIdleLoad = forceManifest
+    const cancelIdleLoad = refreshPayload
       ? (() => {
           refreshRanking();
           return () => undefined;
@@ -992,7 +992,7 @@ export function SwapPage(props: SwapPageProps) {
   useEffect(() => {
     if (selectorSide === null && !tokenListRevalidateReady) return;
     const selectorOpen = selectorSide !== null;
-    const forceManifest = tokenListSelectorOpenRef.current !== selectorOpen;
+    const refreshPayload = tokenListSelectorOpenRef.current !== selectorOpen;
     tokenListSelectorOpenRef.current = selectorOpen;
     const controller = new AbortController();
     let active = true;
@@ -1004,7 +1004,7 @@ export function SwapPage(props: SwapPageProps) {
           setTokenIn((current) => refreshTokenFromList(current, cached));
           setTokenOut((current) => refreshTokenFromList(current, cached));
         }
-        return runtime.refreshSwapTokenList(chainId, controller.signal, forceManifest);
+        return runtime.refreshSwapTokenList(chainId, controller.signal, refreshPayload);
       })
       .then((merged) => {
         if (!active) return;

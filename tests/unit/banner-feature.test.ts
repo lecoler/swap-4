@@ -35,10 +35,10 @@ describe('banner feature requests', () => {
     const feature = await import('../../src/shared/components/swap/banner-feature');
 
     await feature.preloadActiveStaticBanner();
-    await feature.loadActiveStaticBanner({ forceManifest: true });
+    await feature.loadActiveStaticBanner({ refreshPayload: true });
 
     expect(loadActiveStaticBanner).toHaveBeenCalledTimes(2);
-    expect(loadActiveStaticBanner).toHaveBeenLastCalledWith({ forceManifest: true });
+    expect(loadActiveStaticBanner).toHaveBeenLastCalledWith({ refreshPayload: true });
   });
 
   it('clears a failed request so a later load can recover', async () => {

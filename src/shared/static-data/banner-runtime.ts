@@ -6,7 +6,7 @@ import type { ActiveStaticBanner } from './types';
 interface LoadBannerInput {
   signal?: AbortSignal;
   revalidate: boolean;
-  forceManifest?: boolean;
+  refreshPayload?: boolean;
 }
 
 async function loadBanner(input: LoadBannerInput): Promise<ActiveStaticBanner | undefined> {
@@ -23,7 +23,7 @@ export function loadCachedActiveStaticBanner(signal?: AbortSignal): Promise<Acti
 
 export function loadActiveStaticBanner(options: {
   signal?: AbortSignal;
-  forceManifest?: boolean;
+  refreshPayload?: boolean;
 } = {}): Promise<ActiveStaticBanner | undefined> {
   return loadBanner({ ...options, revalidate: true });
 }

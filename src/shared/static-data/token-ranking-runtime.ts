@@ -7,7 +7,7 @@ interface LoadActiveTokenRankingsInput {
   chainId: number;
   visibleTokenAddresses: ReadonlySet<string>;
   signal?: AbortSignal;
-  forceManifest?: boolean;
+  refreshPayload?: boolean;
 }
 
 async function loadTokenRankings(
@@ -19,6 +19,7 @@ async function loadTokenRankings(
   const result = await getDefaultStaticDataClient().getTokenRanking(input.chainId, {
     signal: input.signal,
     revalidate,
+    refreshPayload: input.refreshPayload,
   });
   if (result.source === 'unavailable') throw new Error('Static token ranking data is unavailable');
   return selectVisibleTokenRankings(result.data, {

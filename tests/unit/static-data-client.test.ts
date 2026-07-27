@@ -168,13 +168,14 @@ describe('static data client request scheduling', () => {
     ]);
   });
 
-  it('allows explicit user refreshes to bypass the fresh manifest snapshot', async () => {
+  it('reuses the first-screen manifest while explicit refreshes request each resource payload', async () => {
     const fixture = await makeFixture();
     const fetcher = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
-      return Promise.resolve(new Response(
-        url.endsWith('/manifest.json') ? fixture.manifestBytes : fixture.tokenListBytes,
-      ));
+      if (url.endsWith('/manifest.json')) return Promise.resolve(new Response(fixture.manifestBytes));
+      if (url.includes('/token-list/')) return Promise.resolve(new Response(fixture.tokenListBytes));
+      if (url.includes('/token-ranking/')) return Promise.resolve(new Response(fixture.rankingBytes));
+      return Promise.resolve(new Response(fixture.bannerBytes));
     });
     const client = createStaticDataClient({
       baseUrl: '/testResources',
@@ -184,12 +185,38 @@ describe('static data client request scheduling', () => {
       retryDelaysMs: [],
     });
 
-    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh' });
-    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'cached' });
-    await expect(client.getTokenList(56, { forceManifest: true })).resolves.toMatchObject({ source: 'cached' });
+    await expect(Promise.all([
+      client.getTokenList(56),
+      client.getTokenRanking(56),
+      client.getBanners(),
+    ])).resolves.toEqual([
+      expect.objectContaining({ source: 'fresh' }),
+      expect.objectContaining({ source: 'fresh' }),
+      expect.objectContaining({ source: 'fresh' }),
+    ]);
+    await expect(Promise.all([
+      client.getTokenList(56),
+      client.getTokenRanking(56),
+      client.getBanners(),
+    ])).resolves.toEqual([
+      expect.objectContaining({ source: 'cached' }),
+      expect.objectContaining({ source: 'cached' }),
+      expect.objectContaining({ source: 'cached' }),
+    ]);
+    await expect(Promise.all([
+      client.getTokenList(56, { refreshPayload: true }),
+      client.getTokenRanking(56, { refreshPayload: true }),
+      client.getBanners({ refreshPayload: true }),
+    ])).resolves.toEqual([
+      expect.objectContaining({ source: 'fresh' }),
+      expect.objectContaining({ source: 'fresh' }),
+      expect.objectContaining({ source: 'fresh' }),
+    ]);
 
-    expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/manifest.json'))).toHaveLength(2);
-    expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/token-list/'))).toHaveLength(1);
+    expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/manifest.json'))).toHaveLength(1);
+    expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/token-list/'))).toHaveLength(2);
+    expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/token-ranking/'))).toHaveLength(2);
+    expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/banners/'))).toHaveLength(2);
   });
 
   it('returns fresh announcements before scheduling localStorage persistence', async () => {

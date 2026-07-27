@@ -33,7 +33,7 @@ export interface AnnouncementResourceContext {
   origin?: string;
   requestTimeoutMs: number;
   retryDelaysMs: readonly number[];
-  loadManifest: (signal?: AbortSignal, force?: boolean) => Promise<StaticDataManifest>;
+  loadManifest: (signal?: AbortSignal) => Promise<StaticDataManifest>;
   readMemoryCache: () => unknown;
   writeMemoryCache: (value: unknown) => void;
 }
