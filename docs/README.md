@@ -28,7 +28,7 @@
 | 前端开发 | [`plans/pgp-chain-integration-plan.md`](plans/pgp-chain-integration-plan.md) | PGP Chain 参数核验、Multicall/Handler 门禁、RouteFi、PGPSwap V2 与发布验收计划 |
 | 前端开发 | [`plans/bsc-v2-child-token-routing-plan.md`](plans/bsc-v2-child-token-routing-plan.md) | EVM 链级新 Handler、子母代币 V2 独立报价源与按需分包待执行计划；首个 BSC Handler 待开发 |
 | 前端开发 | [`plans/swap-approval-action-separation-plan.md`](plans/swap-approval-action-separation-plan.md) | Swap 重置授权、目标授权与交易按钮拆分待执行计划 |
-| 前端开发 | [`plans/swap-allowance-cache-invalidation-plan.md`](plans/swap-allowance-cache-invalidation-plan.md) | Swap allowance 事件驱动失效、页面恢复刷新与 Gas Saving 开关定向状态重置待执行计划 |
+| 前端开发 | [`plans/swap-allowance-cache-invalidation-plan.md`](plans/swap-allowance-cache-invalidation-plan.md) | Swap allowance 与 Handler 现价共享周期、动态轮询、事件驱动失效、页面恢复刷新及 Gas Saving 定向状态重置计划 |
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 节点录入、能力校验、运行时测速和故障切换 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | route leg、venue、pool/poolId 展示规则 |
