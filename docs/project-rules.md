@@ -7,12 +7,14 @@
 ## 固定规则
 
 - `W` 是本项目固定的内部命名空间。当前网站标题、favicon、Header Logo 和对外展示名称为 `MuskSwap`；代码命名空间、localStorage key、项目文档、测试样例和内部文案默认继续使用 `W` / `w`，不回退到 `momo` / `momoswap`，也不为旧命名保留兼容迁移。
-- 项目范围是静态前端加 BSC `ca/bsc/Handler.sol` 与独立
-  `ca/bsc/V2RoutingHandler.sol`、Base `ca/base/Handler.sol`、Ethereum
+- 项目当前范围是静态前端加 BSC `contracts/Handler.sol`、Base `ca/base/Handler.sol`、Ethereum
   `ca/ethereum/Handler.sol`、Arbitrum `ca/arbitrum/Handler.sol`、PGP
-  `ca/pgp/Handler.sol` 与 X Layer `ca/xlayer/Handler.sol` 合约。BSC 使用单一 Remix
-  Workspace，两个合约同级、独立部署，Remix artifacts 保持自动平铺；不要规划生产后端
-  部署或前端依赖的后端报价/签名服务。
+  `ca/pgp/Handler.sol` 与 X Layer `ca/xlayer/Handler.sol` 合约。已批准但尚未实施的 BSC
+  V2 子币计划会把现有源码无行为迁移到 `ca/bsc/Handler.sol`，并新增独立
+  `ca/bsc/V2RoutingHandler.sol`；实施完成前 `contracts/` 仍是唯一活跃 BSC Workspace，
+  不得提前删除或把计划目录描述成当前事实。迁移后 BSC 使用单一 Remix Workspace，两个
+  合约同级、独立部署，Remix artifacts 保持自动平铺；不要规划生产后端部署或前端依赖的
+  后端报价/签名服务。
 - 当前生产网络范围为 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Solana，EVM 运行时保留 BSC Mainnet（56）、Base Mainnet（8453）、Ethereum Mainnet（1）、Arbitrum One（42161）、PGP（860621）和 X Layer（196）。已启用链的 Handler、生产 Descriptor、Typed Registry 和链级 Profile 以 [`project-status.md`](project-status.md) 的最新状态为准。X Layer 已按计划原子加入 descriptor、生产 RPC、Registration、Registry 和网络入口，不存在隐藏配置、禁用 Registration 或额外“隐藏链”开关。其他链没有新的明确产品计划时不得恢复隐藏配置或入口。无历史偏好时 BSC 仍是默认 EVM 链。
 - 用户明确要求新增 EVM 主网时，必须按 `docs/evm-chain-integration-standard.md` 以 Base/Ethereum 的 internal-anchor Handler 候选架构接入：共享现有 EVM 页面、状态机和标准 V2/V3 Adapter，链级事实只进入最小 descriptor、动态 Registry、Feature Profile、RPC JSON、本地资产与 `ca/<chain>` Handler。Handler 未由用户部署并通过 checksum、bytecode、owner、非代理、Oracle/Sequencer、内部锚定寻路、quote-estimate 回退和固定路线测税只读验收前，不得把新链加入生产可选 Registry，不得使用零地址或临时 Handler 占位；部署、充值和真实交易仍需用户逐次明确确认。
 - 已连接 EVM 钱包与项目链不一致时必须主动打开统一网络选择弹层，但用户关闭后不得在同一账户、钱包链和项目链上下文中反复弹出。Swap 主交易按钮必须在“连接钱包”同一前置判断层禁用并显示“网络不一致”，不得进入提交会话或拉起钱包请求；Header 和不受支持的当前钱包链统一使用三角感叹号。不受支持链优先显示钱包提供的名称，其次使用本地常用 Chain ID 映射，仍未知时显示 `???`，不得因此把该链加入项目支持范围。
@@ -24,8 +26,11 @@
    `v2Routing.additionalBaseAddresses`”合并，去除零地址、端点和重复地址，作为单一
    `baseTokens` 传入；Handler 信任该数组，不接收 `childToken`/来源分组、不再次去重，
    也不设置 Base 或候选数量硬上限。它完整沿用 3.0 的 direct、单 Base、双 Base 候选和
-   50 BPS 少 hop 优先规则，寻找最多 3 个池跳的 V2 path；异常超大输入或 Router 耗尽整次
-   Gas 时允许只读 RPC 原样 OOG。钱包随后直接向
+   50 BPS 少 hop 优先规则，使用原始 `amountOut / amountIn` 分数做 full-precision 比较，
+   寻找最多 3 个池跳的 V2 path；异常超大输入或 Router 耗尽整次 Gas 时允许只读 RPC 原样
+   OOG。已有 path 后由独立 `quoteV2Path` 按方向调用 `getAmountsOut/getAmountsIn` 刷新
+   amounts 和保护值，不重新寻路；路径发现、固定 path 活跃刷新、latest-wins 与暂停节奏
+   完整沿用 RouteFi。钱包随后直接向
    同一 Router 授权并提交 Exact Input 或 Exact Output 交易；不得为该来源构造 RouteFi Route、Leg、
    `V2_LIKE`、Adapter、VenueKey 或 `routeHash`，也不得调用 RouteFi QuoteEngine 或
    SwapExecutor。`v2Routing` 可出现在任意 EVM 链，不能由前端 parser 按 BSC 写死；实际
@@ -48,12 +53,22 @@
    `SwapTradeDetailsView`、`RoutePath`、展开交互和样式，不得创建 V2 专属交易详情面板；
    V2 专用 Router/path/method/保护值/value 进入以 `sourceId` 判别的
    `V2ChildQuoteDetails`，展示组件只消费公共 view model。页面会话内的 V2 数据按
-   route-search、quote-snapshot、executable、token-usd-price 四层身份隔离；最终 calldata、
-   deadline、签名请求和钱包交易不得作为可复用报价缓存。V2 Token/USD 现价独立使用
-   BNB/USD Oracle 把固定 10 USD 换算为 WBNB 探测量，在同一 Base 图中选择路径，再读取
+   route-search、quote-snapshot、executable、token-usd-price 四层身份隔离；Route、原始
+   QuoteRate 和 display-only 本地 estimate 沿用 `w.swapCache.v1` 的 IndexedDB/LRU/30天
+   清理规则；新增 `v2-child/routes` 时必须通过向前兼容版本升级保留现有
+   `routefi/routes`，不得清空或重建数据库。缓存数据不得生成保护值、授权金额、calldata
+   或 executable。最终 calldata、
+   deadline、签名请求和钱包交易不得作为可复用报价缓存。BSC V2 Token/USD 现价在合约内
+   固定 canonical WBNB 与已验收 BNB/USD Feed，价格请求不得传入或覆盖 wrapped native；
+   前端从同一基本代币组排除 canonical WBNB 和 target 后传入带 decimals 的价格 Base；
+   Handler 把固定 10 USD 换算为 WBNB 探测量，在同一 Base 图中选择路径，再读取
    获胜路径 Factory/Pair reserves 计算零冲击比例；不得扫描 Factory 自动发现 Base，也
-   不得把用户交易金额或交易 path 用作价格前提。该价格只用于 UI。Handler 现有池识别、现价、
-   RouteFi 测税、权限和提款方法必须保持 ABI 与行为不变。
+   不得把用户交易金额或交易 path 用作价格前提。该价格只用于 UI。所有
+   Router/Factory/Pair/Oracle 读取必须先检查精确 returndata 长度再有限复制；路由状态包含
+   `AMOUNT_TOO_SMALL` 与 `ARITHMETIC_ERROR`，无效 swap method 使用 `NONE`。新合约 runtime
+   必须低于 EIP-170 的 24,576 bytes 硬上限，超过 23,500 bytes 项目预警线即停止发布并
+   评估拆分。Handler 现有池识别、现价、RouteFi 测税、权限和提款方法必须保持 ABI 与行为
+   不变。
 - Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
