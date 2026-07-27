@@ -19,13 +19,11 @@ import { ANNOUNCEMENT_IDLE_MIN_DELAY_MS } from '../../../shared/scheduler/idle-t
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
-import { resolveSolanaRankingPurchasePair } from '../domains/ranking-purchase';
 import { loadSolanaSdkModule } from '../domains/sdk-runtime';
-import { getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price-mints';
-import { isSolanaToken2022MintLite } from '../domains/mint-program';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
 import { readSolanaCustomTokens, writeSolanaCustomTokens } from '../domains/custom-tokens';
 import { getSolanaTokenList, isSolanaCommonToken } from '../domains/token-list';
+import { isSolanaToken2022MintLite } from '../domains/mint-program';
 import {
   applySolanaTokenPairSelection,
   resolveStoredSolanaTokenSelection,
@@ -39,7 +37,7 @@ import {
   type SolanaWalletProvider,
 } from '../domains/wallet';
 import { isSolanaWrapPair } from '../domains/wrap-pair';
-import { formatSolanaPriceImpactPercent } from '../components/solana-trade-display';
+import { formatSolanaPriceImpactPercent } from '../components/solana-price-impact';
 import { toSolanaRiskView, toSolanaSwapTokenView } from '../components/solana-swap-page-adapters';
 
 interface SolanaSwapPageProps {
@@ -82,8 +80,10 @@ const loadSolanaRouteDetailsDialog = () =>
 const loadSolanaTradeDetails = () => import('../components/SolanaTradeDetails').then((module) => module.SolanaTradeDetails);
 type BannerFeature = typeof import('../../../shared/components/swap/banner-feature');
 type TokenRankingFeature = typeof import('../../../shared/token-ranking/token-ranking-feature');
+type SolanaRankingPurchaseRuntime = typeof import('../domains/ranking-purchase');
 let bannerFeaturePromise: Promise<BannerFeature> | undefined;
 let tokenRankingFeaturePromise: Promise<TokenRankingFeature> | undefined;
+let solanaRankingPurchaseRuntimePromise: Promise<SolanaRankingPurchaseRuntime> | undefined;
 
 function loadBannerFeature(): Promise<BannerFeature> {
   bannerFeaturePromise ??= import('../../../shared/components/swap/banner-feature').catch((error) => {
@@ -101,8 +101,19 @@ function loadTokenRankingFeature(): Promise<TokenRankingFeature> {
   return tokenRankingFeaturePromise;
 }
 
+function loadSolanaRankingPurchaseRuntime(): Promise<SolanaRankingPurchaseRuntime> {
+  solanaRankingPurchaseRuntimePromise ??= import('../domains/ranking-purchase').catch((error) => {
+    solanaRankingPurchaseRuntimePromise = undefined;
+    throw error;
+  });
+  return solanaRankingPurchaseRuntimePromise;
+}
+
 const loadSwapBanner = () => loadBannerFeature().then((module) => module.SwapBanner);
-const loadTokenRankingPanel = () => loadTokenRankingFeature().then((module) => module.TokenRankingPanel);
+const loadTokenRankingPanel = () => Promise.all([
+  loadTokenRankingFeature(),
+  loadSolanaRankingPurchaseRuntime(),
+]).then(([module]) => module.TokenRankingPanel);
 let solanaStaticDataRuntimePromise: Promise<typeof import('../domains/static-data')> | undefined;
 let solanaBalanceRuntimePromise: Promise<typeof import('../domains/balances')> | undefined;
 
@@ -188,7 +199,9 @@ function tokenListSignature(tokens: SolanaToken[]): string {
 }
 
 function readInitialImportedTokens(walletAddress: string | undefined): SolanaToken[] {
-  return walletAddress && typeof window !== 'undefined' ? readSolanaCustomTokens(window.localStorage, walletAddress) : [];
+  return walletAddress && typeof window !== 'undefined'
+    ? readSolanaCustomTokens(window.localStorage, walletAddress)
+    : [];
 }
 
 function parseAmount(value: string, token: SolanaToken | undefined): bigint | undefined {
@@ -216,6 +229,10 @@ function parsePositiveDisplayAmount(value: string): number | undefined {
   return Number.isFinite(numeric) && numeric > 0 ? numeric : undefined;
 }
 
+function normalizePagePriceMint(mint: string): string {
+  return mint === SOL_NATIVE_TOKEN_ID ? WSOL_MINT : mint;
+}
+
 function formatSolanaUsdValue(
   amount: string,
   token: SolanaToken | undefined,
@@ -223,7 +240,7 @@ function formatSolanaUsdValue(
 ): string | undefined {
   const numericAmount = parsePositiveDisplayAmount(amount);
   if (numericAmount === undefined || !token) return undefined;
-  const price = pricesByMint[normalizeSolanaPriceMint(token.mint)];
+  const price = pricesByMint[normalizePagePriceMint(token.mint)];
   if (!Number.isFinite(price) || price <= 0) return undefined;
   return formatUsdAmount(numericAmount * price);
 }
@@ -426,7 +443,12 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const rawPayAmount = parseAmount(payAmount, payToken);
   const hasSolanaPriceAmount = Boolean(parsePositiveDisplayAmount(payAmount) ?? parsePositiveDisplayAmount(receiveAmount));
   const solanaPriceMints = useMemo(
-    () => (hasSolanaPriceAmount && payToken && receiveToken ? getSolanaPriceMints([payToken.mint, receiveToken.mint]) : []),
+    () => (hasSolanaPriceAmount && payToken && receiveToken
+      ? [...new Set([
+          normalizePagePriceMint(payToken.mint),
+          normalizePagePriceMint(receiveToken.mint),
+        ])]
+      : []),
     [hasSolanaPriceAmount, payToken, receiveToken],
   );
   const solanaPriceKey = useMemo(() => solanaPriceMints.join('|'), [solanaPriceMints]);
@@ -907,7 +929,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     void Promise.all([loadSolanaTokenSelector(), loadSolanaStaticDataRuntime()]).catch(() => undefined);
   };
 
-  const buyRankingToken = (item: ActiveStaticTokenRankingItem) => {
+  const buyRankingToken = async (item: ActiveStaticTokenRankingItem) => {
+    const { resolveSolanaRankingPurchasePair } = await loadSolanaRankingPurchaseRuntime();
     const pair = resolveSolanaRankingPurchasePair({ address: item.address, tokens });
     if (!pair) {
       setQuoteError(t('This ranked token is unavailable on the current network.'));

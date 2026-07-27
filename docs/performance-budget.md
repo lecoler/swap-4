@@ -1,27 +1,27 @@
 # W 性能预算
 
-更新时间：2026-07-25
+更新时间：2026-07-28
 
 本文档只保留最近一次可复现构建基线、稳定预算和回归方法。逐次优化过程与旧 chunk 数据不再长期保存。
 
 ## 当前构建基线
 
-2026-07-25 完成 Swap 精准授权、严格 allowance snapshot 与按需授权管理后执行生产构建与 Bundle 报告，Vite 7.3.6 共转换 1006 个模块。所有 Bundle 数据由 `scripts/report-bundle-budget.mjs` 按原始 gzip bytes 生成，KiB 使用 `bytes / 1024`；硬门禁直接比较整数 bytes。
+2026-07-28 完成当前功能的 Solana 加载边界收敛后执行生产构建与 Bundle 报告，Vite 7.3.6 共转换 1027 个模块。Solana 报价仍保持核心同步依赖；只有排行榜购买、交易历史、Token Selector 排序及代币导入解析在对应交互发生时加载。所有 Bundle 数据由 `scripts/report-bundle-budget.mjs` 按原始 gzip bytes 生成，KiB 使用 `bytes / 1024`；硬门禁直接比较整数 bytes。
 
 ### 首屏与生态入口
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
-| `App-*.js` | 8,142B / 7.95KiB | App 壳只包含六条 EVM 链的最小 descriptor；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态核心语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
-| `App` 静态闭包 | 15,882B / 15.51KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
+| `App-*.js` | 8,135B / 7.94KiB | App 壳只包含六条 EVM 链的最小 descriptor；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态核心语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
+| `App` 静态闭包 | 15,872B / 15.50KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
 | `index-*.css` | 10,188B / 9.95KiB | 低于 11.5KiB 硬门禁；榜单和公告样式均为异步 CSS |
 | `token-ranking-feature-*.css` | 2.59KB | 包含榜单基础样式、刷新按钮与完整响应式覆盖，只在榜单 feature 加载后请求 |
 | `SiteFooter-*.js/css` | 1,359B / 1,076B | EVM 主内容 ready 后 1600ms 的 delayed idle 再加载；壳层预留 80/84px 高度，避免 Footer 到达时推动内容 |
 | `dialog-extras-*.css` | 6.39KB | 包含授权管理桌面/移动布局并保持异步加载，低于 8KB 建议值 |
 | `announcement-feature-*.js` | 4.22KB | 公告数据、控制器与弹层合并为一个后置请求，不进入首屏静态闭包 |
 | `announcement-feature-*.css` | 0.82KB | 时间线及移动端中央弹层样式随公告 feature 异步加载；弹层统一限制为 60vh/60dvh，正文区无水平内边距，最新节点、日期及其到第二节点的首段轨道使用主题强调色，其余轨道、节点和日期使用低对比度主题色，长内容复用共享 body 滚动 |
-| `EvmShell-*.js` | 7,659B / 7.48KiB | 进入 EVM 后立即并行预取 Swap、当前链 Feature Profile 与首张 Banner；资产清单已按链/钱包、Token、Pool 三类拆分，壳层不再携带 Token/Pool 映射 |
-| `EvmShell` 静态闭包 | 27,749B / 27.10KiB | 5 个 chunk，`<1KiB` chunk 为 0 |
+| `EvmShell-*.js` | 7,599B / 7.42KiB | 进入 EVM 后立即并行预取 Swap、当前链 Feature Profile 与首张 Banner；资产清单已按链/钱包、Token、Pool 三类拆分，壳层不再携带 Token/Pool 映射 |
+| `EvmShell` 静态闭包 | 27,679B / 27.03KiB | 5 个 chunk，`<1KiB` chunk 为 0 |
 | `rpc-startup-runtime-*.js` | 4.53KB | RPC 配置、健康状态、选点器与启动协调器合并为一个请求；quick 最多探测2个节点，品牌 Loading 等待完成或1400ms截止 |
 | `banner-feature-*.js` | 863B / 0.84KiB | Banner view、轻量 Manifest/Banner client 与共享预取协调器合并为一个请求，在品牌 Loading 阶段启动；不再携带 token list/榜单 schema |
 | `token-resource-*.js` | 2,488B / 2.43KiB | token list/榜单下载、hash、schema 与缓存只在对应的 800ms 后置任务或用户意图下加载 |
@@ -29,11 +29,11 @@
 | `tooltip-portal-*.js` | 6,126B / 2.57KiB | Tooltip 或榜单详情首次打开时才加载共享 `preact/compat` portal renderer；榜单详情挂到 `document.body`，避免移动端局部 stacking context 遮挡；首屏测量仍将 Tooltip 两级 chunk 列为 forbidden resource |
 | `zh-CN-evm-*.js` | 3,197B / 3.12KiB | 首屏只包含交易主流程核心文案；风险解释、详细路线与完整链上错误字典不再阻塞品牌 Loading |
 | `zh-CN-evm-deferred-*.js` | 6,462B / 6.31KiB | EVM 主内容 ready 后 1600ms delayed idle 安装；切换语言时核心文案立即生效，详细文案随后补齐 |
-| `evm-viem-*.js` | 42,031B / 41.05KiB | `createClient` 配合独立 action，不进入无钱包首屏 |
+| `evm-viem-*.js` | 42,057B / 41.07KiB | `createClient` 配合独立 action，不进入无钱包首屏 |
 | `evm-crypto-*.js` | 19,154B / 18.71KiB | Noble crypto 共享 vendor；viem 与已授权 Solana SDK 路径均可能按需复用，不作为 EVM 业务 runtime 泄漏判据 |
-| viem + crypto 组合 | 61,185B / 59.75KiB | 2 个 vendor chunk；完整 viem 静态闭包（含共享 chunk）为 68,922B / 67.31KiB |
-| `SolanaShell-*.js` | 15,548B / 15.18KiB | 低于 18KiB 硬门禁 |
-| `SolanaShell` 静态闭包 | 36,972B / 36.11KiB | 10 个 chunk、其中 4 个小于 1KiB，低于 36.125KiB 硬门禁 |
+| viem + crypto 组合 | 61,211B / 59.78KiB | 2 个 vendor chunk；完整 viem 静态闭包（含共享 chunk）为 68,948B / 67.33KiB |
+| `SolanaShell-*.js` | 15,408B / 15.05KiB | 低于 18KiB 硬门禁；交易历史持久化实现只在钱包历史读取、写入或清理时加载 |
+| `SolanaShell` 静态闭包 | 36,705B / 35.84KiB | 9 个 chunk、其中 3 个小于 1KiB，低于 36.125KiB 硬门禁；Selector 排序、代币导入解析和排行榜购买均留在交互 runtime |
 | Buffer shim 异步 runtime | 8.76KB | 仅在 Solana SDK 模块加载前安装，不进入无连接 Swap 首屏 |
 | `index.browser.esm-*.js` | 53.81KB | Solana SDK 异步 runtime；仅在钱包恢复、余额或提交路径加载 |
 
@@ -54,11 +54,11 @@
 | --- | ---: | --- |
 | `TransactionRecordsPage-*.js` | 3.28KB | 通过 15KB 页面预算 |
 | `TransactionRecordsPage-*.css` | 1.29KB | 仅进入交易记录路由时加载，不占用 Swap 首屏 CSS |
-| `LiquidityPage-*.js` | 12,404B / 12.11KiB | 页面静态入口不再携带授权、交易提交、通知与历史写入实现；六条 EVM 链继续复用通用 V2/V3 Adapter，并受 15KiB 构建硬门禁保护 |
+| `LiquidityPage-*.js` | 12,430B / 12.14KiB | 页面静态入口不再携带授权、交易提交、通知与历史写入实现；六条 EVM 链继续复用通用 V2/V3 Adapter，并受 15KiB 构建硬门禁保护 |
 | `liquidity-action-runtime-*.js` | 3,303B / 3.23KiB | 仅在添加、移除、领取或销毁提交时加载；V3 新池初始化编码和完整链上错误字典继续保持更深一层按需 |
 | `liquidity-onchain-error-*.js` | 901B / 0.88KiB | 只在流动性写入失败时加载，不进入页面浏览与查询路径 |
-| `SwapPage-*.js` | 20,815B / 20.33KiB | 精准模式状态和授权管理入口留在页面协调层；完整授权管理、扫描与撤销实现只在用户打开弹层后加载，六条链的 Profile 均未静态进入 Swap 核心 |
-| `SwapPage` 静态闭包 | 62,833B / 61.36KiB | 22 个 chunk、其中 12 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 按 Registration 动态加载，不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化实现或其他链策略模块 |
+| `SwapPage-*.js` | 21,620B / 21.11KiB | 精准模式状态和授权管理入口留在页面协调层；完整授权管理、扫描与撤销实现只在用户打开弹层后加载，六条链的 Profile 均未静态进入 Swap 核心 |
+| `SwapPage` 静态闭包 | 63,478B / 61.99KiB | 21 个 chunk、其中 11 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 按 Registration 动态加载，不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化实现或其他链策略模块 |
 | `ApprovalManagementDialog-*.js` | 4,106B / 4.01KiB | 只在设置页点击“授权管理”后加载，低于单弹层 10KB 建议值 |
 | `approval-management-runtime-*.js` | 2.14KiB | 代币增量加载、spender 校验与 allowance Multicall 扫描均留在弹层交互路径 |
 | `approval-revoke-runtime-*.js` | 1.84KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |

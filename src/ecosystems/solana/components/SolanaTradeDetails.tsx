@@ -6,7 +6,8 @@ import { t } from '../../../shared/i18n';
 import { formatSolanaUnits } from '../domains/amount';
 import type { SolanaQuoteRoutePlanStep, SolanaToken, SolanaTrade } from '../domains/types';
 import { isSolanaWrapPair } from '../domains/wrap-pair';
-import { formatSolanaPriceImpactPercent, solanaTokenSymbol } from './solana-trade-display';
+import { formatSolanaPriceImpactPercent } from './solana-price-impact';
+import { solanaTokenSymbol } from './solana-trade-display';
 
 interface SolanaTradeDetailsProps {
   trade?: SolanaTrade;

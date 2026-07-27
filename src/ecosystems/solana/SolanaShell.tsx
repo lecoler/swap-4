@@ -24,15 +24,13 @@ import {
 } from './domains/wallet';
 import { clearStoredSolanaWalletId, getStoredSolanaWalletId, storeSolanaWalletId } from './domains/wallet-persistence';
 import type { SolanaTrade } from './domains/types';
+import type { SolanaHistoryType, SolanaTradeRecord } from './domains/trade-history';
 import {
-  clearSolanaTradeHistory,
-  readSolanaTradeHistory,
-  solanaExplorerTxUrl,
-  writeSolanaTradeRecord,
-  type SolanaHistoryType,
-  type SolanaTradeRecord,
-} from './domains/trade-history';
-import { SOLANA_CHAIN_ID, SOLANA_EXPLORER_ICON_SRC, SOLANA_RPC_URL } from './domains/config';
+  SOLANA_CHAIN_ID,
+  SOLANA_EXPLORER_ICON_SRC,
+  SOLANA_EXPLORER_URL,
+  SOLANA_RPC_URL,
+} from './domains/config';
 import { loadSolanaSdkModule } from './domains/sdk-runtime';
 import { SolanaSwapPage } from './pages/SolanaSwapPage';
 import './solana.css';
@@ -59,6 +57,7 @@ const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((
 const loadAnnouncementControllerHost = () => import('../../shared/announcements/use-announcement-controller')
   .then((module) => module.Host);
 let solanaConnectionPromise: Promise<Connection> | undefined;
+let solanaTradeHistoryRuntimePromise: Promise<typeof import('./domains/trade-history')> | undefined;
 
 function loadSolanaConnection(): Promise<Connection> {
   solanaConnectionPromise ??= loadSolanaSdkModule(() => import('./domains/client'))
@@ -68,6 +67,18 @@ function loadSolanaConnection(): Promise<Connection> {
       throw error;
     });
   return solanaConnectionPromise;
+}
+
+function loadSolanaTradeHistoryRuntime(): Promise<typeof import('./domains/trade-history')> {
+  solanaTradeHistoryRuntimePromise ??= import('./domains/trade-history').catch((error) => {
+    solanaTradeHistoryRuntimePromise = undefined;
+    throw error;
+  });
+  return solanaTradeHistoryRuntimePromise;
+}
+
+function solanaExplorerTxUrl(signature: string): string {
+  return `${SOLANA_EXPLORER_URL}/tx/${signature}`;
 }
 
 function solanaRouteFromLocation(pathname: string): AppRoute {
@@ -326,7 +337,7 @@ export function SolanaShell(props: SolanaShellProps) {
 
     if (!wallet || !input.signature || (input.status !== 'success' && input.status !== 'failed')) return;
     const now = Date.now();
-    const record = writeSolanaTradeRecord({
+    const record: SolanaTradeRecord = {
       id: input.signature,
       wallet: wallet.address,
       type: input.type,
@@ -339,12 +350,28 @@ export function SolanaShell(props: SolanaShellProps) {
       amountOut: input.trade ? formatSolanaUnits(BigInt(input.trade.outputAmount), input.trade.outputToken.decimals) : undefined,
       routeLabel: input.trade?.routePlan?.map((step) => step.swapInfo?.label).filter(Boolean).join(' -> '),
       signature: input.signature,
-    });
-    setTradeRecords(record);
+    };
+    void loadSolanaTradeHistoryRuntime()
+      .then((runtime) => runtime.writeSolanaTradeRecord(record))
+      .then(setTradeRecords)
+      .catch(() => undefined);
   };
 
   useEffect(() => {
-    setTradeRecords(wallet ? readSolanaTradeHistory(wallet.address) : []);
+    if (!wallet) {
+      setTradeRecords([]);
+      return undefined;
+    }
+    let active = true;
+    void loadSolanaTradeHistoryRuntime()
+      .then((runtime) => runtime.readSolanaTradeHistory(wallet.address))
+      .then((records) => {
+        if (active) setTradeRecords(records);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
   }, [wallet]);
 
   useEffect(() => {
@@ -519,8 +546,10 @@ export function SolanaShell(props: SolanaShellProps) {
           onClose={() => setHistoryOpen(false)}
           onClear={() => {
             if (!wallet) return;
-            clearSolanaTradeHistory(wallet.address);
             setTradeRecords([]);
+            void loadSolanaTradeHistoryRuntime()
+              .then((runtime) => runtime.clearSolanaTradeHistory(wallet.address))
+              .catch(() => undefined);
           }}
         />
       ) : null}

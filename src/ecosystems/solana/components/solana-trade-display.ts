@@ -2,15 +2,6 @@ import { formatDisplayNumber } from '../../../shared/format/number';
 import { formatSolanaUnits } from '../domains/amount';
 import type { SolanaQuoteRoutePlanStep, SolanaToken } from '../domains/types';
 
-export function formatSolanaPriceImpactPercent(value: string | undefined): string | undefined {
-  if (!value) return undefined;
-  const numeric = Math.abs(Number(value));
-  if (!Number.isFinite(numeric)) return undefined;
-  const precision = numeric < 0.01 ? 4 : 2;
-  const formatted = formatDisplayNumber(numeric, precision);
-  return formatted ? `${formatted}%` : undefined;
-}
-
 export function solanaTokenSymbol(tokens: SolanaToken[] | undefined, mint: string | undefined): string | undefined {
   if (!mint) return undefined;
   return tokens?.find((token) => token.mint === mint)?.symbol;

@@ -8,12 +8,12 @@ import {
 import { formatBalanceAmount } from '../../../shared/format/number';
 import { getSolanaTokenIdentityKey, isSolanaPublicKey } from '../domains/address';
 import {
-  fetchSolanaTokenMetadata,
   getSolanaCommonTokens,
   getSolanaTokenList,
-  validateSolanaTokenImport,
 } from '../domains/token-list';
-import { resolveSolanaTokenSelection, type SolanaTokenBalanceInfo } from '../domains/token-selection';
+import { fetchSolanaTokenMetadata, validateSolanaTokenImport } from '../domains/token-import';
+import { resolveSolanaTokenSelection } from '../domains/token-selector-model';
+import type { SolanaTokenBalanceInfo } from '../domains/token-selection';
 import type { SolanaToken } from '../domains/types';
 import { solanaAddressLine, SolanaTokenAvatar } from './solana-ui-adapters';
 
