@@ -29,6 +29,18 @@ export class HandlerTokenPriceClient {
     context?: { quoteResult?: QuoteResult },
   ): Promise<Record<string, number>> {
     const normalizedTokens = uniqueTokens(tokens);
+    if (context?.quoteResult?.sourceId === 'evm-v2-child') {
+      const v2Tokens = normalizedTokens.filter((token) => token.v2Routing);
+      const standardTokens = normalizedTokens.filter((token) => !token.v2Routing);
+      const [{ getV2ChildTokenPrices }, standardPrices] = await Promise.all([
+        import('../quotes/v2-child/v2-child-token-prices'),
+        standardTokens.length
+          ? this.getTokenPrices(chainId, standardTokens, poolKinds)
+          : Promise.resolve({}),
+      ]);
+      const v2Prices = await getV2ChildTokenPrices(chainId, v2Tokens);
+      return { ...standardPrices, ...v2Prices };
+    }
     const internalAnchor = handlerSupportsInternalAnchorPrice(chainId);
     const resolvedPoolKinds: Record<string, HandlerPoolKind> = internalAnchor
       ? poolKinds ?? Object.fromEntries(

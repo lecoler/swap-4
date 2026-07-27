@@ -6,9 +6,15 @@ import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config
 import { decimalToUnits } from '../../../../../shared/amount';
 import type { QuoteRate } from './quote-estimate';
 import { getSwapQuoteTimingNow, recordSwapQuoteTiming } from './swap-quote-timing';
+import {
+  clearSwapCacheDatabaseConnectionForTests,
+  getSwapCacheDatabase,
+  idbRequestResult,
+  idbTransactionDone,
+  SWAP_CACHE_ROUTEFI_STORE,
+} from './swap-cache-database';
 
-const DB_NAME = 'w.swapCache.v1';
-const STORE_NAME = 'routefi';
+const STORE_NAME = SWAP_CACHE_ROUTEFI_STORE;
 const RECORD_ID = 'routes';
 const SCHEMA_VERSION = 1;
 const MAX_ENTRIES = 64;
@@ -55,7 +61,6 @@ const bestRefreshStates = new Map<string, RouteFiBestRefreshState>();
 const completedUserQuotes = new Map<string, { amountKey: string; quote: RouteFiOnchainQuoteResult }>();
 const changedRouteKeys = new Set<string>();
 let hydrationPromise: Promise<void> | undefined;
-let databasePromise: Promise<IDBDatabase | undefined> | undefined;
 let writeQueue: Promise<void> = Promise.resolve();
 let revision = 0;
 
@@ -135,53 +140,6 @@ export function consumeRouteFiBestRefreshQuote(
   return completed?.amountKey === amountKey ? completed.quote : undefined;
 }
 
-function requestResult<T>(request: IDBRequest<T>): Promise<T> {
-  return new Promise((resolve, reject) => {
-    request.onsuccess = () => resolve(request.result);
-    request.onerror = () => reject(request.error ?? new Error('IndexedDB request failed'));
-  });
-}
-
-function transactionDone(transaction: IDBTransaction): Promise<void> {
-  return new Promise((resolve, reject) => {
-    transaction.oncomplete = () => resolve();
-    transaction.onabort = () => reject(transaction.error ?? new Error('IndexedDB transaction aborted'));
-    transaction.onerror = () => reject(transaction.error ?? new Error('IndexedDB transaction failed'));
-  });
-}
-
-async function getDatabase(): Promise<IDBDatabase | undefined> {
-  databasePromise ??= new Promise((resolve) => {
-    if (typeof indexedDB === 'undefined') {
-      resolve(undefined);
-      return;
-    }
-    const request = indexedDB.open(DB_NAME, 1);
-    request.onupgradeneeded = () => {
-      const database = request.result;
-      if (!database.objectStoreNames.contains(STORE_NAME)) {
-        database.createObjectStore(STORE_NAME, { keyPath: 'id' });
-      }
-    };
-    request.onsuccess = async () => {
-      const database = request.result;
-      try {
-        const transaction = database.transaction(STORE_NAME, 'readwrite');
-        const store = transaction.objectStore(STORE_NAME);
-        store.put({ id: '__bigint_probe__', value: 1n });
-        store.delete('__bigint_probe__');
-        await transactionDone(transaction);
-        resolve(database);
-      } catch {
-        database.close();
-        resolve(undefined);
-      }
-    };
-    request.onerror = () => resolve(undefined);
-  });
-  return databasePromise;
-}
-
 function isValidEntry(value: unknown): value is RouteFiRouteCacheEntry {
   if (!value || typeof value !== 'object') return false;
   const entry = value as Partial<RouteFiRouteCacheEntry>;
@@ -227,17 +185,17 @@ function prune(now = Date.now()): void {
 }
 
 async function hydrate(): Promise<void> {
-  const database = await getDatabase();
+  const database = await getSwapCacheDatabase();
   if (!database) return;
   try {
     const transaction = database.transaction(STORE_NAME, 'readonly');
-    const value = await requestResult(transaction.objectStore(STORE_NAME).get(RECORD_ID)) as RouteFiRouteCacheRecord | undefined;
-    await transactionDone(transaction);
+    const value = await idbRequestResult(transaction.objectStore(STORE_NAME).get(RECORD_ID)) as RouteFiRouteCacheRecord | undefined;
+    await idbTransactionDone(transaction);
     if (!value) return;
     if (value.schemaVersion !== SCHEMA_VERSION || !Array.isArray(value.entries)) {
       const cleanup = database.transaction(STORE_NAME, 'readwrite');
       cleanup.objectStore(STORE_NAME).delete(RECORD_ID);
-      await transactionDone(cleanup);
+      await idbTransactionDone(cleanup);
       return;
     }
     revision = Number.isSafeInteger(value.revision) ? value.revision : 0;
@@ -266,11 +224,11 @@ function schedulePersist(): void {
     entries: [...entries.values()],
   };
   writeQueue = writeQueue.then(async () => {
-    const database = await getDatabase();
+    const database = await getSwapCacheDatabase();
     if (!database) return;
     const transaction = database.transaction(STORE_NAME, 'readwrite');
     transaction.objectStore(STORE_NAME).put(snapshot);
-    await transactionDone(transaction);
+    await idbTransactionDone(transaction);
   }).catch(() => undefined);
 }
 
@@ -633,12 +591,12 @@ export function runRouteFiQuoteSingleFlight<T extends RouteFiOnchainQuoteResult 
 
 export async function clearRouteFiRouteCacheForTests(): Promise<void> {
   await writeQueue.catch(() => undefined);
-  const database = await getDatabase();
+  const database = await getSwapCacheDatabase();
   if (database) {
     try {
       const transaction = database.transaction(STORE_NAME, 'readwrite');
       transaction.objectStore(STORE_NAME).delete(RECORD_ID);
-      await transactionDone(transaction);
+      await idbTransactionDone(transaction);
     } catch {
       // 测试清理不应掩盖断言结果。
     }
@@ -657,7 +615,7 @@ export async function clearRouteFiRouteCacheForTests(): Promise<void> {
   claimedRoutes.clear();
   changedRouteKeys.clear();
   hydrationPromise = undefined;
-  databasePromise = undefined;
+  clearSwapCacheDatabaseConnectionForTests();
   revision = 0;
   writeQueue = Promise.resolve();
 }

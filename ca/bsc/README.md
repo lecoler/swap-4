@@ -3,13 +3,13 @@
 本目录是 BSC 唯一活跃的 Remix 合约 Workspace：
 
 - `Handler.sol`：现有价格、池识别与测税合约，源码无行为迁移，生产地址不变。
-- `V2RoutingHandler.sol`：独立、无状态、只读的 V2 子币寻路与 reserve spot 合约；候选已完成部署前验证，等待用户独立部署。
+- `V2RoutingHandler.sol`：独立、无状态、只读的 V2 子币寻路与 reserve spot 合约；已完成主网部署和部署后验收。
 - `artifacts/`：Remix 自动生成的平铺产物，不移动、不重命名。
 - `deployments/`：两个合约各自独立的部署事实记录。
 
 两个合约使用 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`，彼此独立部署。
 
-## V2RoutingHandler 候选
+## V2RoutingHandler
 
 | 项目 | 值 |
 | --- | --- |
@@ -19,9 +19,11 @@
 | 部署 value | `0` |
 | ABI version | `v2-routing-v1` |
 | 外部方法 | `quoteBestV2Route`、`quoteV2Path`、`getV2TokenUsdPrices` |
-| 状态 | 部署前候选已验证；部署地址保持 `null` |
+| 主网地址 | `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` |
+| 部署交易 | `0xcbecb2db54e5f477e64f4aead4463534c1ff98849f0b919284caaf4504b96308` |
+| 状态 | BSC 主网已部署、已完成部署后只读验收并由前端启用 |
 
-候选合约不包含 owner、收款、提款、授权、转币或 swap 能力，只通过 `staticcall` 读取
+该合约不包含 owner、收款、提款、授权、转币或 swap 能力，只通过 `staticcall` 读取
 Router、Factory、Pair 和 BNB/USD Oracle。执行：
 
 ```bash
@@ -29,10 +31,13 @@ pnpm run validate:handler:bsc:v2-routing
 pnpm run validate:handler:bsc:v2-usd-price
 ```
 
-可在不部署、不签名、不广播的情况下完成 ABI、runtime 大小、安全向量、BSC
-`eth_call/state override` 以及当前 Token List 试点代币验证。真实部署后必须填写独立的
-`deployments/bsc-v2-routing-handler-mainnet.json`，再进行 checksum、runtime、非代理和三个
-只读方法的部署后验收；不得复用或替换现有 `Handler` 地址。
+命令会先完成 ABI、runtime 大小、安全向量和 BSC `eth_call/state override` 验证；发现
+部署记录中的地址后，还会校验 creation/runtime、非代理槽，并在主网调用三个只读方法。
+当前链上 runtime 为 `10731` bytes，hash 为
+`0x1870246f3776ca47835c61c6d2498eda30c0be17be2b6f41a5b403deb0fe1356`，
+与当前 artifact 完全一致。部署记录见
+`deployments/bsc-v2-routing-handler-mainnet.json`；该地址不复用也不替换现有
+`Handler` 地址。
 
 ## 现有 Handler
 

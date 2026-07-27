@@ -33,6 +33,8 @@ describe('ecosystem static token list adapters', () => {
     expect(tokens.some((token) => token.symbol === 'TEST')).toBe(true);
     expect(tokens.find((token) => token.symbol === 'TEST')?.v2Routing?.routerAddress)
       .toBe('0x10ED43C718714eb63d5aA57B78B54704E256024E');
+    expect(tokens.find((token) => token.symbol === 'TEST')?.v2Routing?.tokenListVersion)
+      .toBe(VERSION);
     expect(tokens.some((token) => token.symbol === 'HIDE')).toBe(false);
   });
 

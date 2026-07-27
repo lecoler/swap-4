@@ -49,7 +49,8 @@ Workspace：现有 `Handler.sol` 与新 `V2RoutingHandler.sol` 源码并存，Re
 - 三个用户试点代币已直接调用已部署地址完成 Exact Input、Exact Output、固定 path 刷新
   和 Token/USD 价格验证；部署记录已补齐。BSC Profile 已切换为 `deployed`，
   `abiVersion=v2-routing-v1`、`cacheSchemaVersion=2`。
-- 前端 `evm-v2-child` source、缓存、调度、交易提交与 UI 接入正在实施。
+- 前端 `evm-v2-child` source、缓存、调度、交易提交与 UI 接入已完成，等待小额真实钱包
+  验收。
 
 ## 0. 本次重设计结论
 
@@ -239,7 +240,7 @@ interface EvmHandlerProfile {
 
 | 链 | chainId | 状态 | V2RoutingHandler 地址 | 运行时行为 |
 | --- | ---: | --- | --- | --- |
-| BSC Mainnet | 56 | `planned` | 候选已完成，待用户部署 | 保留 `v2Routing` metadata，但不启用来源 |
+| BSC Mainnet | 56 | `deployed` | `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | 启用 `evm-v2-child` 来源 |
 
 后续链只有在完成合约开发、部署、只读验收并把配置原子切换为 `deployed` 后才进入候选。
 `deployed` 只表示可调用；具体 token、Router、路径是否支持仍以 `V2RoutingHandler`
@@ -517,8 +518,8 @@ ca/bsc/
    地址、交易和区块字段保持 `null`，不得生成占位地址。
 9. `ca/bsc/.env` 仍只保存本机 RPC 与私钥，不为两个合约复制两套环境文件，也不保存
    合约地址。
-10. 同步切换 package scripts、验证脚本、README 和 `.gitignore`；用户部署前
-    `V2RoutingHandler` 候选地址保持 `null`。
+10. 同步切换 package scripts、验证脚本、README 和 `.gitignore`；部署前记录地址保持
+    `null`，用户部署并通过部署后验收后原子写入真实地址、交易与区块。
 
 ### 5.2 最优路径与交易参数方法
 
@@ -1273,7 +1274,7 @@ RouteFi。
     升级管理；同步当前 RouteFi 缓存说明。Token/USD 价格继续只使用现有会话内存缓存和链级
     周期刷新。
 15. 完成组件、E2E、构建、首屏与 bundle 验证。
-16. 由用户另行确认后独立部署并只读验收 `V2RoutingHandler`；不重新部署现有 `Handler`。
+16. 用户已独立部署并完成 `V2RoutingHandler` 只读验收；未重新部署现有 `Handler`。
 17. 后台发布少量试点配置，小额真实钱包验收后再扩大。
 
 ## 11. 测试矩阵
@@ -1436,9 +1437,9 @@ pnpm run report:bundle
 
 发布顺序：BSC 现有 `Handler` 源码无行为迁移、独立 `V2RoutingHandler` 开发/编译/
 验证、用户独立部署、checksum/bytecode/非代理/ABI/WETH/Factory/Pair/BNB/USD Oracle
-只读核验，以及 `v2RoutingHandler` 链级配置的 `deployed` 原子切换均已完成。下一步完成
-前端 source、缓存、调度、交易提交和 UI 接入，先对 Token List 中少量试点开放；小额真实
-钱包验收后扩大。
+只读核验、`v2RoutingHandler` 链级配置的 `deployed` 原子切换，以及前端 source、缓存、
+调度、交易提交和 UI 接入均已完成。当前仅对 Token List 中少量试点开放；小额真实钱包
+验收后扩大。
 
 回滚时把当前链 `v2RoutingHandler` 恢复为 `planned` 或移除配置，其地址/ABI 原子回退；
 现有 `Handler` 地址和能力不变。Token List 可指回任意已验证历史内容，清理 V2

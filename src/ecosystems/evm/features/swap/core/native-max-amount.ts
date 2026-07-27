@@ -13,6 +13,7 @@ const OBSERVED_GAS_HEADROOM_DENOMINATOR = 100n;
 // eth_estimateGas 实际需要的 BNB 一并作为 value 用掉。
 export const NATIVE_MAX_GAS_LIMIT_BY_MODE: Readonly<Record<SwapMode, bigint>> = {
   'native-wrap': 120_000n,
+  'evm-v2-child': 2_500_000n,
   fourmeme: 600_000n,
   openfour: 600_000n,
   flap: 600_000n,

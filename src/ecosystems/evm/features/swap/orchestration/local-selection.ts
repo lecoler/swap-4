@@ -3,7 +3,13 @@ import type { InternalPoolMatch } from '../../../domains/quotes/internal/interna
 import type { Token } from '../../../domains/routefi/types';
 import { getNativeWrapPair, type NativeWrapPair } from '../../../domains/tokens/wrapped-native';
 
-export type SwapMode = 'fourmeme' | 'flap' | 'openfour' | 'native-wrap' | 'routefi';
+export type SwapMode =
+  | 'fourmeme'
+  | 'flap'
+  | 'openfour'
+  | 'native-wrap'
+  | 'evm-v2-child'
+  | 'routefi';
 
 export interface LocalSelectionContext {
   readonly nativeWrapPair?: NativeWrapPair;
@@ -21,7 +27,7 @@ export function resolveLocalSelectionContext(input: {
 
 function isInternalKind(
   kind: HandlerPoolKind | SwapMode | undefined,
-): kind is Exclude<SwapMode, 'native-wrap' | 'routefi'> {
+): kind is Exclude<SwapMode, 'native-wrap' | 'evm-v2-child' | 'routefi'> {
   return kind === 'fourmeme' || kind === 'flap' || kind === 'openfour';
 }
 
@@ -30,12 +36,16 @@ export function resolveSelectionMode(input: {
   tokenIn: Token;
   tokenOut: Token;
   poolKinds: Record<string, HandlerPoolKind>;
+  v2RoutingEnabled?: boolean;
 }): SwapMode {
   if (input.local.nativeWrapPair) return 'native-wrap';
   const inputKind = input.poolKinds[input.tokenIn.address.toLowerCase()];
   if (isInternalKind(inputKind)) return inputKind;
   const outputKind = input.poolKinds[input.tokenOut.address.toLowerCase()];
   if (isInternalKind(outputKind)) return outputKind;
+  const v2ChildCount = [input.tokenIn, input.tokenOut]
+    .filter((token) => token.v2Routing).length;
+  if (input.v2RoutingEnabled && v2ChildCount > 0) return 'evm-v2-child';
   return 'routefi';
 }
 
