@@ -211,11 +211,11 @@ export function SwapPage(props: SwapPageProps) {
   const coreCapabilities = getLoadedEvmCoreProfile(chainId)?.capabilities;
   const riskDetectionEnabled = coreCapabilities?.riskDetection !== false;
   const klineEnabled = coreCapabilities?.kline !== false;
-  const [activeBanner, setActiveBanner] = useState<ActiveStaticBanner>();
+  const [activeBanners, setActiveBanners] = useState<ActiveStaticBanner[]>();
   const [bannerLoading, setBannerLoading] = useState(true);
   const [bannerError, setBannerError] = useState('');
   const [bannerRetry, setBannerRetry] = useState(0);
-  const activeBannerRef = useRef<ActiveStaticBanner>();
+  const activeBannersRef = useRef<ActiveStaticBanner[]>();
   const bannerAutoLoadedRef = useRef(false);
   const handledBannerRetryRef = useRef(0);
   const [rankingItems, setRankingItems] = useState<ActiveStaticTokenRankingItem[]>([]);
@@ -454,10 +454,10 @@ export function SwapPage(props: SwapPageProps) {
     setBannerError('');
     void loadBannerFeature()
       .then((runtime) => runtime.loadCachedActiveStaticBanner(controller.signal))
-      .then((banner) => {
+      .then((banners) => {
         if (!active) return;
-        activeBannerRef.current = banner;
-        setActiveBanner(banner);
+        activeBannersRef.current = banners;
+        setActiveBanners(banners);
       })
       .catch(() => undefined)
       .finally(() => {
@@ -477,17 +477,17 @@ export function SwapPage(props: SwapPageProps) {
     if (retryRequested) handledBannerRetryRef.current = bannerRetry;
 
     let active = true;
-    if (!activeBannerRef.current) setBannerLoading(true);
+    if (!activeBannersRef.current?.length) setBannerLoading(true);
     setBannerError('');
     void loadBannerFeature()
       .then((runtime) => runtime.loadActiveStaticBanner({ refreshPayload: true }))
-      .then((banner) => {
+      .then((banners) => {
         if (!active) return;
-        activeBannerRef.current = banner;
-        setActiveBanner(banner);
+        activeBannersRef.current = banners;
+        setActiveBanners(banners);
       })
       .catch(() => {
-        if (active && !activeBannerRef.current) setBannerError(t('Failed to load banner'));
+        if (active && !activeBannersRef.current?.length) setBannerError(t('Failed to load banner'));
       })
       .finally(() => {
         if (active) setBannerLoading(false);
@@ -1673,7 +1673,7 @@ export function SwapPage(props: SwapPageProps) {
             ? (
               <SwapBanner
                 loading={bannerLoading}
-                banner={activeBanner}
+                banners={activeBanners}
                 error={bannerError}
                 onRetry={() => setBannerRetry((current) => current + 1)}
                 onSettled={handlePrimaryStaticContentReady}

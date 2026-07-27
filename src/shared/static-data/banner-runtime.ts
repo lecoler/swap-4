@@ -9,21 +9,21 @@ interface LoadBannerInput {
   refreshPayload?: boolean;
 }
 
-async function loadBanner(input: LoadBannerInput): Promise<ActiveStaticBanner | undefined> {
+async function loadBanner(input: LoadBannerInput): Promise<ActiveStaticBanner[]> {
   const baseUrl = getStaticDataBaseUrl();
-  if (!baseUrl) return undefined;
+  if (!baseUrl) return [];
   const result = await getDefaultStaticDataClient().getBanners(input);
   if (result.source === 'unavailable') throw new Error('Static banner data is unavailable');
-  return selectActiveBanners(result.data, { now: new Date(), baseUrl })[0];
+  return selectActiveBanners(result.data, { now: new Date(), baseUrl });
 }
 
-export function loadCachedActiveStaticBanner(signal?: AbortSignal): Promise<ActiveStaticBanner | undefined> {
+export function loadCachedActiveStaticBanner(signal?: AbortSignal): Promise<ActiveStaticBanner[]> {
   return loadBanner({ signal, revalidate: false });
 }
 
 export function loadActiveStaticBanner(options: {
   signal?: AbortSignal;
   refreshPayload?: boolean;
-} = {}): Promise<ActiveStaticBanner | undefined> {
+} = {}): Promise<ActiveStaticBanner[]> {
   return loadBanner({ ...options, revalidate: true });
 }

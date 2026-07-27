@@ -1,27 +1,56 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { t } from '../../i18n';
 import type { ActiveStaticBanner } from '../../static-data';
 import { SwapBannerPlaceholder } from './SwapBannerPlaceholder';
 
+const BANNER_ROTATION_INTERVAL_MS = 5_000;
+
 interface SwapBannerProps {
   loading: boolean;
-  banner?: ActiveStaticBanner;
+  banners?: readonly ActiveStaticBanner[];
   error?: string;
   onRetry?: () => void;
   onSettled?: () => void;
 }
 
-export function SwapBanner({ loading, banner, error, onRetry, onSettled }: SwapBannerProps) {
-  const [imageFailed, setImageFailed] = useState(false);
+export function SwapBanner({ loading, banners, error, onRetry, onSettled }: SwapBannerProps) {
+  const [activeIndex, setActiveIndex] = useState(0);
+  const [failedImages, setFailedImages] = useState<ReadonlySet<string>>(() => new Set());
+  const settledRef = useRef(false);
+  const bannerSignature = banners?.map((banner) => banner.imageUrl).join('|') ?? '';
+  const availableBanners = useMemo(
+    () => (banners ?? []).filter((banner) => !failedImages.has(banner.imageUrl)),
+    [banners, failedImages],
+  );
+  const banner = availableBanners[activeIndex % Math.max(availableBanners.length, 1)];
 
-  useEffect(() => setImageFailed(false), [banner?.imageUrl]);
-  useEffect(() => {
-    if (loading || (banner && !imageFailed)) return;
+  const markSettled = () => {
+    if (settledRef.current) return;
+    settledRef.current = true;
     onSettled?.();
-  }, [banner, imageFailed, loading, onSettled]);
+  };
+
+  useEffect(() => {
+    setActiveIndex(0);
+    setFailedImages(new Set());
+    settledRef.current = false;
+  }, [bannerSignature]);
+
+  useEffect(() => {
+    if (loading || availableBanners.length > 0) return;
+    markSettled();
+  }, [availableBanners.length, loading, onSettled]);
+
+  useEffect(() => {
+    if (loading || availableBanners.length < 2) return undefined;
+    const interval = window.setInterval(() => {
+      setActiveIndex((current) => (current + 1) % availableBanners.length);
+    }, BANNER_ROTATION_INTERVAL_MS);
+    return () => window.clearInterval(interval);
+  }, [availableBanners.length, loading]);
 
   if (loading) return <SwapBannerPlaceholder />;
-  if (error && !banner) {
+  if (error && availableBanners.length === 0) {
     return (
       <section class="swap-banner-error" role="status">
         <span>{error}</span>
@@ -29,7 +58,7 @@ export function SwapBanner({ loading, banner, error, onRetry, onSettled }: SwapB
       </section>
     );
   }
-  if (!banner || imageFailed) return null;
+  if (!banner) return null;
 
   const image = (
     <img
@@ -41,14 +70,16 @@ export function SwapBanner({ loading, banner, error, onRetry, onSettled }: SwapB
       fetchPriority="high"
       width="430"
       height="120"
-      onError={() => setImageFailed(true)}
-      onLoad={onSettled}
+      onError={() => {
+        setFailedImages((current) => new Set(current).add(banner.imageUrl));
+        setActiveIndex(0);
+      }}
+      onLoad={markSettled}
     />
   );
-  if (!banner.linkUrl) return <section class="swap-banner">{image}</section>;
 
-  const external = !banner.linkUrl.startsWith('/');
-  return (
+  const external = banner.linkUrl && !banner.linkUrl.startsWith('/');
+  const slide = banner.linkUrl ? (
     <a
       class="swap-banner"
       href={banner.linkUrl}
@@ -57,5 +88,27 @@ export function SwapBanner({ loading, banner, error, onRetry, onSettled }: SwapB
     >
       {image}
     </a>
+  ) : (
+    <div class="swap-banner">{image}</div>
+  );
+
+  return (
+    <section class="swap-banner-carousel">
+      {slide}
+      {availableBanners.length > 1 ? (
+        <div class="swap-banner-pagination" role="group" aria-label={t('Promotion banner')}>
+          {availableBanners.map((item, index) => (
+            <button
+              key={item.imageUrl}
+              class={`swap-banner-dot${item.imageUrl === banner.imageUrl ? ' is-active' : ''}`}
+              type="button"
+              aria-label={`${t('Promotion banner')} ${index + 1}`}
+              aria-current={item.imageUrl === banner.imageUrl ? 'true' : undefined}
+              onClick={() => setActiveIndex(index)}
+            />
+          ))}
+        </div>
+      ) : null}
+    </section>
   );
 }

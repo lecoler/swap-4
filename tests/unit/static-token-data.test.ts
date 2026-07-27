@@ -54,6 +54,8 @@ describe('static token data', () => {
   it('strictly validates token list chain, address, fields, and visibility', () => {
     const entry = { version: VERSION, hash: 'b'.repeat(64), url: `/data/token-list/56.${'b'.repeat(64)}.json` };
     expect(parseTokenListPayload(makeTokenList(56), { chainId: 56, entry }).tokens).toHaveLength(1);
+    expect(parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 2 }, { chainId: 56, entry }).schemaVersion).toBe(2);
+    expect(() => parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 3 }, { chainId: 56, entry })).toThrow();
     expect(() => parseTokenListPayload({ ...makeTokenList(56), chainId: -1 }, { chainId: 56, entry })).toThrow();
     expect(() => parseTokenListPayload({
       ...makeTokenList(56),

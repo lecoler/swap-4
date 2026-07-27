@@ -86,7 +86,7 @@
 
 ```json
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "chainId": 56,
   "version": "2026-07-21.1",
   "updatedAt": "2026-07-21T08:00:00Z",
@@ -105,6 +105,7 @@
 
 | 字段 | 规则 |
 | --- | --- |
+| `schemaVersion` | 当前允许数字 `1` 或 `2`；BSC 线上完整快照使用 `2`，与 Manifest schemaVersion 相互独立 |
 | `chainId` | 必须等于 Manifest key 与文件名 chain id |
 | `version` | 必须等于对应 Manifest entry version |
 | `tokens` | 数组，最多 5000 项；顺序不表示榜单顺序 |

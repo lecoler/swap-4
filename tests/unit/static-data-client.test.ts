@@ -219,6 +219,29 @@ describe('static data client request scheduling', () => {
     expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/banners/'))).toHaveLength(2);
   });
 
+  it('invokes deferred token payload fetches without rebinding the browser fetch receiver', async () => {
+    const fixture = await makeFixture();
+    const fetcher = vi.fn(function receiverSensitiveFetcher(
+      this: unknown,
+      input: RequestInfo | URL,
+    ) {
+      if (this !== undefined) throw new TypeError('Illegal invocation');
+      const url = String(input);
+      if (url.endsWith('/manifest.json')) return Promise.resolve(new Response(fixture.manifestBytes));
+      if (url.includes('/token-list/')) return Promise.resolve(new Response(fixture.tokenListBytes));
+      return Promise.resolve(new Response(fixture.rankingBytes));
+    });
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      retryDelaysMs: [],
+    });
+
+    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh' });
+    await expect(client.getTokenRanking(56)).resolves.toMatchObject({ source: 'fresh' });
+  });
+
   it('returns fresh announcements before scheduling localStorage persistence', async () => {
     vi.useFakeTimers();
     const fixture = await makeFixture();

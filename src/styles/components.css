@@ -701,6 +701,52 @@ html[data-theme='dark'] .brand-title {
   transition: box-shadow var(--motion-fast), transform var(--motion-fast);
 }
 
+.swap-banner-carousel {
+  justify-self: stretch;
+  max-width: 430px;
+  position: relative;
+  width: 100%;
+}
+
+.swap-banner-carousel .swap-banner {
+  max-width: none;
+}
+
+.swap-banner-pagination {
+  align-items: center;
+  bottom: 8px;
+  display: flex;
+  gap: 5px;
+  left: 50%;
+  position: absolute;
+  transform: translateX(-50%);
+  z-index: 1;
+}
+
+.swap-banner-dot {
+  appearance: none;
+  background: color-mix(in srgb, white 58%, transparent);
+  border: 0;
+  border-radius: 999px;
+  box-shadow: 0 1px 4px color-mix(in srgb, black 38%, transparent);
+  cursor: pointer;
+  height: 6px;
+  margin: 0;
+  padding: 0;
+  transition: background var(--motion-fast), width var(--motion-fast);
+  width: 6px;
+}
+
+.swap-banner-dot.is-active {
+  background: white;
+  width: 16px;
+}
+
+.swap-banner-dot:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
 .swap-banner:hover,
 .swap-banner:focus-visible {
   box-shadow: inset 0 0 0 1px var(--accent), var(--shadow);

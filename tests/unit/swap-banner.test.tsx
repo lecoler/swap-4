@@ -1,4 +1,5 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
+import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { SwapBanner } from '../../src/shared/components/swap/SwapBanner';
 
@@ -13,11 +14,11 @@ describe('SwapBanner', () => {
     const onSettled = vi.fn();
     render(<SwapBanner
       loading={false}
-      banner={{
+      banners={[{
         imageUrl: 'https://app.example/testResources/data/banner-images/banner.png',
         visible: true,
         linkUrl: 'https://t.me/MuskSwapFinance',
-      }}
+      }]}
       onSettled={onSettled}
     />);
 
@@ -39,6 +40,31 @@ describe('SwapBanner', () => {
 
     expect(container.childElementCount).toBe(0);
     expect(onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it('rotates all active banners in source order and supports direct selection', async () => {
+    vi.useFakeTimers();
+    try {
+      render(<SwapBanner
+        loading={false}
+        banners={[
+          { imageUrl: 'https://app.example/data/banner-images/first.webp', visible: true },
+          { imageUrl: 'https://app.example/data/banner-images/second.webp', visible: true },
+        ]}
+      />);
+
+      expect(screen.getByRole('img').getAttribute('src')).toContain('first.webp');
+      expect(screen.getAllByRole('button', { name: /推广横幅/ })).toHaveLength(2);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(5_000);
+      });
+      expect(screen.getByRole('img').getAttribute('src')).toContain('second.webp');
+
+      fireEvent.click(screen.getByRole('button', { name: '推广横幅 1' }));
+      expect(screen.getByRole('img').getAttribute('src')).toContain('first.webp');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('shows a retry action when a cold banner request is unavailable', () => {

@@ -157,7 +157,8 @@ export async function getTokenList(
       }
       const payloadRequest = context.combineSignal(options.signal, context.requestTimeoutMs);
       try {
-        const payloadResponse = await context.fetcher(
+        const { fetcher } = context;
+        const payloadResponse = await fetcher(
           resolveStaticDataUrl(context.baseUrl, entry.url, context.origin),
           { cache: 'force-cache', signal: payloadRequest.signal },
         );
@@ -218,7 +219,8 @@ export async function getTokenRanking(
       }
       const payloadRequest = context.combineSignal(options.signal, context.requestTimeoutMs);
       try {
-        const payloadResponse = await context.fetcher(
+        const { fetcher } = context;
+        const payloadResponse = await fetcher(
           resolveStaticDataUrl(context.baseUrl, entry.url, context.origin),
           { cache: 'force-cache', signal: payloadRequest.signal },
         );

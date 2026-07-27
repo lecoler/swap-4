@@ -110,7 +110,8 @@ function waitForRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
 
 export function createStaticDataClient(options: StaticBannerClientOptions): StaticDataClient {
   const baseUrl = normalizeStaticDataBaseUrl(options.baseUrl);
-  const fetcher = options.fetcher ?? fetch;
+  const configuredFetcher = options.fetcher ?? fetch;
+  const fetcher: typeof fetch = (input, init) => configuredFetcher(input, init);
   const storage = options.storage;
   const origin = options.origin ?? globalThis.location?.origin;
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;

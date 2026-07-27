@@ -16,8 +16,8 @@ describe('banner feature requests', () => {
   });
 
   it('shares only an in-flight request', async () => {
-    let resolveRequest: ((value: undefined) => void) | undefined;
-    const request = new Promise<undefined>((resolve) => {
+    let resolveRequest: ((value: []) => void) | undefined;
+    const request = new Promise<[]>((resolve) => {
       resolveRequest = resolve;
     });
     loadActiveStaticBanner.mockReturnValue(request);
@@ -25,13 +25,13 @@ describe('banner feature requests', () => {
 
     const preload = feature.preloadActiveStaticBanner();
     expect(feature.loadActiveStaticBanner()).toBe(preload);
-    resolveRequest?.(undefined);
+    resolveRequest?.([]);
     await preload;
     expect(loadActiveStaticBanner).toHaveBeenCalledTimes(1);
   });
 
   it('starts a fresh request after the previous request settles', async () => {
-    loadActiveStaticBanner.mockResolvedValue(undefined);
+    loadActiveStaticBanner.mockResolvedValue([]);
     const feature = await import('../../src/shared/components/swap/banner-feature');
 
     await feature.preloadActiveStaticBanner();
@@ -44,11 +44,11 @@ describe('banner feature requests', () => {
   it('clears a failed request so a later load can recover', async () => {
     loadActiveStaticBanner
       .mockRejectedValueOnce(new Error('temporary failure'))
-      .mockResolvedValueOnce(undefined);
+      .mockResolvedValueOnce([]);
     const feature = await import('../../src/shared/components/swap/banner-feature');
 
     await expect(feature.preloadActiveStaticBanner()).rejects.toThrow('temporary failure');
-    await expect(feature.loadActiveStaticBanner()).resolves.toBeUndefined();
+    await expect(feature.loadActiveStaticBanner()).resolves.toEqual([]);
     expect(loadActiveStaticBanner).toHaveBeenCalledTimes(2);
   });
 });

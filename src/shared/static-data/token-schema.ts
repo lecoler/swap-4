@@ -159,7 +159,9 @@ export function parseTokenListPayload(
 ): TokenListPayload {
   const input = record(value, 'tokenList');
   exactKeys(input, ['schemaVersion', 'chainId', 'version', 'updatedAt', 'tokens'], 'tokenList');
-  if (input.schemaVersion !== 1) throw new Error('tokenList.schemaVersion must be 1');
+  if (input.schemaVersion !== 1 && input.schemaVersion !== 2) {
+    throw new Error('tokenList.schemaVersion must be 1 or 2');
+  }
   if (input.chainId !== expected.chainId) throw new Error('tokenList.chainId mismatch');
   const version = string(input.version, 'tokenList.version', 1, 40);
   if (version !== expected.entry.version) throw new Error('tokenList.version mismatch');
@@ -172,7 +174,7 @@ export function parseTokenListPayload(
     seen.add(key);
   }
   return {
-    schemaVersion: 1,
+    schemaVersion: input.schemaVersion,
     chainId: expected.chainId,
     version,
     updatedAt: timestamp(input.updatedAt, 'tokenList.updatedAt'),

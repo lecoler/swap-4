@@ -7,9 +7,9 @@ import type { ActiveStaticBanner } from '../../static-data/types';
 export { SwapBanner } from './SwapBanner';
 export { loadCachedActiveStaticBanner };
 
-let activeBannerRequest: Promise<ActiveStaticBanner | undefined> | undefined;
+let activeBannerRequest: Promise<ActiveStaticBanner[]> | undefined;
 
-function requestSharedActiveBanner(refreshPayload = false): Promise<ActiveStaticBanner | undefined> {
+function requestSharedActiveBanner(refreshPayload = false): Promise<ActiveStaticBanner[]> {
   if (activeBannerRequest) return activeBannerRequest;
   const request = requestActiveStaticBanner({ refreshPayload }).finally(() => {
     if (activeBannerRequest === request) activeBannerRequest = undefined;
@@ -18,12 +18,12 @@ function requestSharedActiveBanner(refreshPayload = false): Promise<ActiveStatic
   return activeBannerRequest;
 }
 
-export function preloadActiveStaticBanner(): Promise<ActiveStaticBanner | undefined> {
+export function preloadActiveStaticBanner(): Promise<ActiveStaticBanner[]> {
   return requestSharedActiveBanner();
 }
 
 export function loadActiveStaticBanner(options: {
   refreshPayload?: boolean;
-} = {}): Promise<ActiveStaticBanner | undefined> {
+} = {}): Promise<ActiveStaticBanner[]> {
   return requestSharedActiveBanner(options.refreshPayload);
 }
