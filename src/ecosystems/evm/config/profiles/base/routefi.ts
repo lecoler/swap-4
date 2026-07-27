@@ -1,4 +1,5 @@
 import type { EvmRouteFiProfile } from '../../chain-registration';
+import { EVM_SWAP_TRANSACTION_POLICY } from '../../swap-transaction-policy';
 
 export const BASE_ROUTEFI_PROFILE = {
   chainId: 8453,
@@ -7,5 +8,5 @@ export const BASE_ROUTEFI_PROFILE = {
     swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
   },
   defaultSlippageBps: 100,
-  defaultDeadlineSeconds: 300,
+  defaultDeadlineSeconds: EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds,
 } as const satisfies EvmRouteFiProfile<8453>;

@@ -1,6 +1,7 @@
 import { decodeFunctionData } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { EVM_SWAP_TRANSACTION_POLICY } from '../../src/ecosystems/evm/config/swap-transaction-policy';
 import { ERC20_ABI, SWAP_EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
@@ -29,6 +30,9 @@ const ethereumUsdtAddress = '0xdAC17F958D2ee523a2206206994597C13D831ec7' as cons
 const routeHash = `0x${'a'.repeat(64)}` as const;
 const emptyBytes32 = `0x${'0'.repeat(64)}` as const;
 const nowMs = 1_700_000_000_000;
+const expectedDeadline = BigInt(
+  Math.floor(nowMs / 1000) + EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds,
+);
 
 beforeEach(() => clearSwapAllowanceSnapshots());
 
@@ -241,7 +245,13 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     });
     const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
     expect(decoded.functionName).toBe('swapExactInputWithRoute');
-    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 297n, account, 1_700_000_300n]);
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([
+      raw.params,
+      raw.quote.route,
+      297n,
+      account,
+      expectedDeadline,
+    ]);
   });
 
   it('uses the Base SwapExecutor as both swap target and the default unlimited approval spender', async () => {
@@ -306,7 +316,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       exactInputRaw.quote.route,
       297n,
       recipient,
-      1_700_000_300n,
+      expectedDeadline,
     ]);
 
     const exactOutputRaw = rawQuote({
@@ -329,7 +339,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       300n,
       120n,
       recipient,
-      1_700_000_300n,
+      expectedDeadline,
     ]);
   });
 
@@ -449,7 +459,14 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(finalQuote.swapTx.value).toBe('120');
     const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
     expect(decoded.functionName).toBe('swapExactOutputWithRoute');
-    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 300n, 120n, account, 1_700_000_300n]);
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([
+      raw.params,
+      raw.quote.route,
+      300n,
+      120n,
+      account,
+      expectedDeadline,
+    ]);
   });
 
   it('approves maxAmountIn for ERC20 exact-output swaps', async () => {
@@ -498,7 +515,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       raw.quote.route,
       297n,
       account,
-      1_700_000_300n,
+      expectedDeadline,
     ]);
   });
 
@@ -536,7 +553,13 @@ describe('buildRouteFiOnchainFinalQuote', () => {
 
     const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
     expect(decoded.functionName).toBe('swapExactInputWithRoute');
-    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 890n, account, 1_700_000_300n]);
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([
+      raw.params,
+      raw.quote.route,
+      890n,
+      account,
+      expectedDeadline,
+    ]);
   });
 
   it('keeps fresh QuoteEngine maxAmountIn for FST exact-output native value and calldata', async () => {
@@ -556,7 +579,14 @@ describe('buildRouteFiOnchainFinalQuote', () => {
 
     expect(finalQuote.swapTx.value).toBe('120');
     const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
-    expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 300n, 120n, account, 1_700_000_300n]);
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([
+      raw.params,
+      raw.quote.route,
+      300n,
+      120n,
+      account,
+      expectedDeadline,
+    ]);
   });
 
   it('uses raw FST exact-output maxAmountIn for the allowance threshold', async () => {

@@ -31,7 +31,7 @@
 | PGP | `860621` | `0x432A4BA28D7330317423A7F6f908557b6cFFDF1b` | `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 | X Layer | `196` | `0x63b97Dd0166818ca02105D61700D006d6dA64279` | `0xADf8b491D43E0Fce4596927427c51d263D4B61cb` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 
-六条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps，deadline 为 `300` 秒。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
+六条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps。交易 deadline 统一复用 `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 `1200` 秒（20 分钟），不复用链级询价 freshness。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
 
 `defaultSlippageBps` 是 RouteFi 合约配置基线；用户交易的实际滑点仍由自动/手动滑点状态决定，不应把两者混为同一个 UI 默认值。
 

@@ -69,7 +69,7 @@ RouteFi 两个地址仍标记为“用户提供”，但部署前要求的 bytec
 | Handler ETH/USD Oracle | `0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419` | [Chainlink Ethereum ETH/USD Standard feed](https://data.chain.link/feeds/ethereum/mainnet/eth-usd)，runtime 与 `decimals=8` 已确认 |
 | Sequencer Feed | 不启用 | Ethereum 是 L1；Handler 必须实现显式、可测试的 L1 禁用分支 |
 | RouteFi 默认滑点 | `100 bps` | 沿用 Base，已写入 Ethereum Profile |
-| RouteFi deadline | `300 秒` | 沿用 Base，已写入 Ethereum Profile |
+| RouteFi deadline | `1200 秒` | 复用共享 `EVM_SWAP_TRANSACTION_POLICY` |
 | 默认输出币 | USDC | 即 `0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48`，已写入 Ethereum Profile |
 | `feeConfigVersion` | `1` | Ethereum 首版 legacy `gasPrice` 配置版本 |
 | Handler tax sample | `100_000_000_000_000 wei` | 沿用 Base 的 `0.0001 ETH`；实际预充值由用户在部署验收后另行确认并执行 |
@@ -81,7 +81,7 @@ Chainlink Oracle 的 `maxOracleStaleSeconds` 已冻结为 `3600`，并通过边�
 部署前候选已经冻结：
 
 1. 默认输出币为 USDC。
-2. RouteFi 默认滑点为 `100 bps`，deadline 为 `300 秒`。
+2. RouteFi 默认滑点为 `100 bps`，交易 deadline 复用共享 `EVM_SWAP_TRANSACTION_POLICY`，当前为 `1200 秒`（20 分钟）。
 3. RouteFi QuoteEngine、SwapExecutor 的 runtime、Exact Input、Exact Output、固定 Route、`hashRoute` 与 spender ABI 已通过 Ethereum 主网只读调用。
 4. V3 默认 fee 按用户给定顺序取第一项 `0.3%`。
 5. V2 Factory、V3 Factory、V3 PositionManager、SwapRouter02、Multicall3 与 Chainlink ETH/USD 均使用已校验候选地址。

@@ -1,4 +1,5 @@
 import type { EvmRouteFiProfile } from '../../chain-registration';
+import { EVM_SWAP_TRANSACTION_POLICY } from '../../swap-transaction-policy';
 import {
   ETHEREUM_ROUTEFI_QUOTE_ENGINE_ADDRESS,
   ETHEREUM_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
@@ -11,5 +12,5 @@ export const ETHEREUM_ROUTEFI_PROFILE = {
     swapExecutor: ETHEREUM_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
   },
   defaultSlippageBps: 100,
-  defaultDeadlineSeconds: 300,
+  defaultDeadlineSeconds: EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds,
 } as const satisfies EvmRouteFiProfile<1>;

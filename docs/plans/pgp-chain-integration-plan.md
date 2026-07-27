@@ -62,7 +62,7 @@ PGP 不是纯配置接入：stable-anchor Handler 新增了 BTCD Proxy 漂移、
 | FIST 图标 | `https://www.iconaves.com/token_icon/pgpchain/0x800e5c441b84a3e809e2ec922beee9f32f954b11.png` | 只作为下载来源，不运行时热链 |
 | BTCD 图标 | `https://www.iconaves.com/token_icon/pgpchain/0xf9bf836fed97a9c9bfe4d4c28316b9400c59cc6b.png` | 只作为下载来源；100×100 PNG、10,434 bytes，不运行时热链 |
 
-用户已确认默认币对为 `PGA -> FIST`，常用代币为 PGA、WPGA、FIST、BTCD；链、Native PGA 与 WPGA 统一使用本地 `pga.webp`，区块浏览器单独使用本地 `pgp.svg`；RouteFi 默认滑点为 `100 bps`、deadline 为 `300s`；PGPSwap `0.3%` 只在流动性管理中展示，Swap 主界面不新增池费展示。
+用户已确认默认币对为 `PGA -> FIST`，常用代币为 PGA、WPGA、FIST、BTCD；链、Native PGA 与 WPGA 统一使用本地 `pga.webp`，区块浏览器单独使用本地 `pgp.svg`；RouteFi 默认滑点为 `100 bps`，交易 deadline 复用共享 `EVM_SWAP_TRANSACTION_POLICY`，当前为 `1200s`；PGPSwap `0.3%` 只在流动性管理中展示，Swap 主界面不新增池费展示。
 
 ## 3. 初步只读核验结果
 
@@ -240,7 +240,7 @@ routeFi:
   swapExecutor: 0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e
   approvalSpenderIsSwapExecutor: true
   defaultSlippageBps: 100
-  defaultDeadlineSeconds: 300
+  defaultDeadlineSeconds: EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds
 
 liquidity:
   estimateContractGasBeforeSubmit: true
@@ -311,7 +311,7 @@ handler:
 4. Handler 使用 stable-anchor internal-anchor 模式，同时提供展示现价和 RouteFi 模拟测税；不把该现价用于任何资金安全决策。
 5. SwapExecutor `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` 同时是 ApprovalSpender。
 6. QuoteEngine 与 SwapExecutor 为用户自研闭源合约，按用户确认的信任边界接入。
-7. RouteFi 默认滑点 `100 bps`、deadline `300s`。
+7. RouteFi 默认滑点 `100 bps`，交易 deadline 复用共享策略，当前为 `1200s`。
 8. 链、Native PGA 与 WPGA 复用本地 `pga.webp`；本地 `pgp.svg` 只用于区块浏览器。
 9. PGPSwap `0.3%` 只在流动性管理中表述，Swap 主界面不展示。
 10. 风险检测与 K 线在 PGP 全部隐藏；现价在 stable-anchor 有效时显示，门禁失败时隐藏整个区域，不显示 `--` 或不可用占位。

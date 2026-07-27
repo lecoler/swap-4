@@ -83,7 +83,7 @@ describe('Ethereum pre-activation profiles', () => {
         swapExecutor: '0xA0307F12D66F114465fFAE0De33041E22587812B',
       },
       defaultSlippageBps: 100,
-      defaultDeadlineSeconds: 300,
+      defaultDeadlineSeconds: 1_200,
     });
     for (const address of Object.values(ETHEREUM_ROUTEFI_PROFILE.contracts)) {
       expectChecksummedAddress(address);

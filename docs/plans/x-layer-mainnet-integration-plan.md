@@ -214,7 +214,7 @@ Factory 已返回 WOKB/USDC、USDC/WETH、WOKB/WETH 三个 Algebra pool；该结
 
 1. 默认输出币为 USDC `0x74b7F16337b8972027F6196A17a631aC6dE26d22`；默认 OKB → USDC 已通过真实链上报价。
 2. SwapExecutor `0xADf8b491D43E0Fce4596927427c51d263D4B61cb` 同时为 approve spender。
-3. 默认滑点/报价有效期为 `100 bps / 300 秒`。
+3. 默认滑点为 `100 bps`；交易 deadline 复用共享 `EVM_SWAP_TRANSACTION_POLICY`，当前为 `1200 秒`（20 分钟）。
 4. WOKB 复用 `/assets/native/xlayer.png`；Explorer 复用 `/assets/chains/xlayer.webp`。
 5. V2 费率以链上结果为准：Uniswap `30`、Potato `25`、Dyor `30`、XLS `25`、OKIE `25 bps`。
 6. Handler 使用 Chainlink OKB/USD `0x4Ff345b18a2bF894F8627F41501FBf30d5C5e7BE`、`8` decimals、`86,400s` stale 上限；Sequencer Feed 为 `0x45c2b8C204568A03Dc7A2E32B71D67Fe97F908A9`，恢复宽限 `3,600s`。
@@ -291,7 +291,7 @@ routeFi:
   swapExecutor: 0xADf8b491D43E0Fce4596927427c51d263D4B61cb
   approvalSpenderIsSwapExecutor: true
   defaultSlippageBps: 100
-  defaultDeadlineSeconds: 300
+  defaultDeadlineSeconds: EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds
   # 以下 metadata 是 EvmRouteFiProfile 的组成部分，与 RouteFi 地址同 chunk 加载。
   venueMetadata:
     "0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb":

@@ -1,4 +1,5 @@
 import type { EvmRouteFiProfile } from '../../chain-registration';
+import { EVM_SWAP_TRANSACTION_POLICY } from '../../swap-transaction-policy';
 import {
   X_LAYER_CHAIN_ID,
   X_LAYER_DYORSWAP_VENUE_KEY,
@@ -15,7 +16,7 @@ export const X_LAYER_ROUTEFI_PROFILE = {
     swapExecutor: X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
   },
   defaultSlippageBps: 100,
-  defaultDeadlineSeconds: 300,
+  defaultDeadlineSeconds: EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds,
   venueMetadata: {
     [X_LAYER_POTATOSWAP_VENUE_KEY]: {
       label: 'PotatoSwap V2',

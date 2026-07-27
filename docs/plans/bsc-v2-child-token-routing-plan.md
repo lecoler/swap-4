@@ -106,7 +106,7 @@ executionSlippageBps = displayedSlippageBps + 100
 - 调用 Handler 取得最优 path 和交易参数。
 - 在本地执行层固定使用当前连接钱包账户作为 Router recipient，并按当前链现有 EVM
   `defaultDeadlineSeconds` 生成新 deadline 补全 Router ABI 参数。当前各 EVM 链该配置均为
-  300 秒；不为 `evm-v2-child` 新增第二份 deadline 配置。该模式也不扩展仅 RouteFi 专家
+  1200 秒（20 分钟），事实源为共享 `EVM_SWAP_TRANSACTION_POLICY`；不为 `evm-v2-child` 新增第二份 deadline 配置。该模式也不扩展仅 RouteFi 专家
   模式可用的自定义接收地址能力。
 - ERC-20 输入时把 `routerAddress` 作为 spender。
 - 把同一个 `routerAddress` 作为交易 `to`。
@@ -700,7 +700,7 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
    100 BPS 执行缓冲。
 2. `evm-v2-child` 是独立 `SwapMode`，顺序固定为 Native Wrap → 内盘 →
    `evm-v2-child` → RouteFi。
-3. deadline 复用当前链现有 EVM `defaultDeadlineSeconds`，当前为 300 秒；不新增
+3. deadline 复用共享 `EVM_SWAP_TRANSACTION_POLICY`，当前为 1200 秒（20 分钟）；不新增
    `evm-v2-child` deadline 配置。
 4. common token 与 additional Base 合并后按地址去重为同一个询价基本代币组，不区分来源，
    不存在保留优先级。

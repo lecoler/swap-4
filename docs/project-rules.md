@@ -28,8 +28,9 @@
    revision，同一地址必须贯穿 quote/allowance/Gas estimate/transaction。该模式私有的
    `executionSlippageBps` 固定为“UI 当前显示滑点 + 100 BPS”：自动滑点现有 100 BPS 继续
    显示在 UI，进入该模式后确认再次叠加 100 BPS；RouteFi、内盘、Native Wrap、Liquidity
-   和其他来源不得套用该私有执行缓冲。deadline 继续复用当前链现有 EVM
-   `defaultDeadlineSeconds`，不增加 V2 私有配置。第一版 Exact Input 使用
+   和其他来源不得套用该私有执行缓冲。deadline 统一复用 EVM
+   `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 1200 秒（20 分钟），不得复用询价
+   freshness，也不增加 V2 私有配置。第一版 Exact Input 使用
    `SupportingFeeOnTransferTokens` 方法族，Exact Output
    使用标准 V2 Exact Output 方法族；两者都必须通过当前 calldata 的 Gas 预估。Handler 现有池识别、
    现价、RouteFi 测税、权限和提款方法必须保持 ABI 与行为不变。

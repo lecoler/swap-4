@@ -63,7 +63,7 @@
 | 正式区块时间 | `expectedBlockTimeMs` | RPC 新鲜度、刷新周期和容差 |
 | GeckoTerminal network | network slug 或明确不支持 | K 线及市场候补 |
 | Multicall3 | 当前链地址及非空 runtime | 批量余额和 metadata 读取 |
-| RouteFi 默认值 | 默认滑点、deadline | 未另行指定时建议沿用当前 100 bps / 300 秒，但必须确认 |
+| RouteFi 默认值 | 默认滑点、deadline | 未另行指定时沿用当前 100 bps，并复用 `EVM_SWAP_TRANSACTION_POLICY` 的 1200 秒（20 分钟）交易 deadline；不得复用询价 freshness |
 | Handler Oracle | Native/USD feed、decimals、heartbeat | internal-anchor USD X18 价格 |
 | L2 Sequencer | feed、是否启用、grace period | L2 停机和恢复宽限保护 |
 | Handler 样本 | `taxSampleWei` 和实际预充值数量 | 三阶段固定路线测税 |
@@ -109,7 +109,7 @@ routeFi:
   swapExecutor: <完整EIP-55地址>
   approvalSpenderIsSwapExecutor: <true/false>
   defaultSlippageBps: <整数>
-  defaultDeadlineSeconds: <整数>
+  defaultDeadlineSeconds: <默认复用 EVM_SWAP_TRANSACTION_POLICY；仅有明确链级需求时覆盖>
   venueMetadata:
     <venue key>:
       protocolType: <整数>

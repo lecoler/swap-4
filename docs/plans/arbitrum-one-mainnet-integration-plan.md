@@ -167,7 +167,7 @@ V2 Router02 的 EIP-55 代码值已由用户确认为 `0x4752ba5DBc23f44D8782627
 2. V2 Router02 在代码中使用 EIP-55 值 `0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24`。
 3. 默认输出币使用原生 USDC `0xaf88d065e77c8cC2239327C5EDb3A432268e5831`。
 4. V3 默认 fee 按用户顺序取第一项 `0.3%`。
-5. RouteFi 默认值沿用当前 `100 bps / 300 秒`。
+5. RouteFi 默认滑点沿用 `100 bps`，交易 deadline 复用共享 `EVM_SWAP_TRANSACTION_POLICY`，当前为 `1200 秒`（20 分钟）。
 6. `expectedBlockTimeMs=250`、活跃刷新 `833ms`、缓存过期 `1,666ms` 以链上样本冻结；实施前重新采样只用于发现链参数变化，不再重复请求相同产品决策。
 7. Handler 使用 `taxSampleWei=100_000_000_000_000`（`0.0001 ETH`）、`maxOracleStaleSeconds=3600` 和 `sequencerGracePeriodSeconds=3600`。
 8. 链图与区块浏览器图标统一使用 Arbitrum 官方 Brand Kit 的 `/assets/chains/arbitrum.svg`；原生 ETH、WETH、USDC、DAI 复用 `/assets/shared/` 中的本地品牌图片；USD₮0 使用官方资产整理得到的 `/assets/tokens/42161/usdt0.svg`。Token 身份仍按 Chain ID 与地址隔离。
@@ -216,7 +216,7 @@ routeFi:
   swapExecutor: 0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36
   approvalSpenderIsSwapExecutor: true
   defaultSlippageBps: 100
-  defaultDeadlineSeconds: 300
+  defaultDeadlineSeconds: EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds
 
 liquidity:
   estimateContractGasBeforeSubmit: true

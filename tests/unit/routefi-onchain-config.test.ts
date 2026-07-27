@@ -30,7 +30,7 @@ describe('RouteFi Onchain config', () => {
         swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
       },
       defaultSlippageBps: 100,
-      defaultDeadlineSeconds: 300,
+      defaultDeadlineSeconds: 1_200,
     });
   });
 
@@ -44,7 +44,7 @@ describe('RouteFi Onchain config', () => {
         swapExecutor: '0xA0307F12D66F114465fFAE0De33041E22587812B',
       },
       defaultSlippageBps: 100,
-      defaultDeadlineSeconds: 300,
+      defaultDeadlineSeconds: 1_200,
     });
   });
 
@@ -58,7 +58,7 @@ describe('RouteFi Onchain config', () => {
         swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
       },
       defaultSlippageBps: 100,
-      defaultDeadlineSeconds: 300,
+      defaultDeadlineSeconds: 1_200,
     });
   });
 
@@ -72,7 +72,7 @@ describe('RouteFi Onchain config', () => {
         swapExecutor: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
       },
       defaultSlippageBps: 100,
-      defaultDeadlineSeconds: 300,
+      defaultDeadlineSeconds: 1_200,
     });
   });
 
@@ -86,7 +86,7 @@ describe('RouteFi Onchain config', () => {
         swapExecutor: '0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e',
       },
       defaultSlippageBps: 100,
-      defaultDeadlineSeconds: 300,
+      defaultDeadlineSeconds: 1_200,
     });
   });
 
@@ -100,7 +100,7 @@ describe('RouteFi Onchain config', () => {
         swapExecutor: '0xADf8b491D43E0Fce4596927427c51d263D4B61cb',
       },
       defaultSlippageBps: 100,
-      defaultDeadlineSeconds: 300,
+      defaultDeadlineSeconds: 1_200,
     });
   });
 
