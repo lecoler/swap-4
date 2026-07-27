@@ -9,6 +9,7 @@ import {
   getAddress,
   http,
   isAddress,
+  keccak256,
   parseAbi,
   parseUnits,
 } from 'viem';
@@ -25,10 +26,26 @@ const RPC_CONFIG = JSON.parse(
 );
 const STATIC_DATA_BASE_URL =
   process.env.STATIC_DATA_BASE_URL ?? 'https://app.muskswap.club';
+const DEPLOYMENT_RECORD_PATH = path.join(
+  ROOT,
+  'ca/bsc/deployments/bsc-v2-routing-handler-mainnet.json',
+);
+const DEPLOYMENT_RECORD = JSON.parse(
+  fs.readFileSync(DEPLOYMENT_RECORD_PATH, 'utf8'),
+);
 const TEST_HANDLER = getAddress(
   '0x5600000000000000000000000000000000000001',
 );
+const DEPLOYED_HANDLER = DEPLOYMENT_RECORD.handlerAddress
+  ? getAddress(DEPLOYMENT_RECORD.handlerAddress)
+  : null;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
+const EIP1967_IMPLEMENTATION_SLOT =
+  '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
+const EIP1967_BEACON_SLOT =
+  '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50';
+const EIP1967_ADMIN_SLOT =
+  '0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103';
 
 // User-provided BSC token addresses. Preserve these originals verbatim.
 const USER_PROVIDED_TOKEN_ADDRESSES = [
@@ -256,17 +273,25 @@ async function callCandidate(
     functionName,
     args,
   });
-  const response = await client.call({
-    to: TEST_HANDLER,
-    data,
-    blockNumber,
-    stateOverride: [
-      {
-        address: TEST_HANDLER,
-        code: artifact.deployedBytecode,
-      },
-    ],
-  });
+  const response = await client.call(
+    DEPLOYED_HANDLER
+      ? {
+          to: DEPLOYED_HANDLER,
+          data,
+          blockNumber,
+        }
+      : {
+          to: TEST_HANDLER,
+          data,
+          blockNumber,
+          stateOverride: [
+            {
+              address: TEST_HANDLER,
+              code: artifact.deployedBytecode,
+            },
+          ],
+        },
+  );
   return decodeFunctionResult({
     abi: artifact.abi,
     functionName,
@@ -274,9 +299,88 @@ async function callCandidate(
   });
 }
 
+async function validateDeployment(client, artifact) {
+  if (!DEPLOYED_HANDLER) return null;
+
+  assert(
+    isAddress(DEPLOYMENT_RECORD.handlerAddress, { strict: true }),
+    'deployment record handlerAddress is not EIP-55 checksummed',
+  );
+  assert(
+    DEPLOYMENT_RECORD.deploymentTxHash,
+    'deployment record transaction hash is missing',
+  );
+
+  const hash = DEPLOYMENT_RECORD.deploymentTxHash;
+  const [transaction, receipt, runtime] = await Promise.all([
+    client.getTransaction({ hash }),
+    client.getTransactionReceipt({ hash }),
+    client.getCode({ address: DEPLOYED_HANDLER }),
+  ]);
+  assert(receipt.status === 'success', 'deployment transaction did not succeed');
+  assert(transaction.to === null, 'deployment transaction is not contract creation');
+  assert(
+    receipt.contractAddress
+      && sameAddress(receipt.contractAddress, DEPLOYED_HANDLER),
+    'receipt contractAddress does not match deployment record',
+  );
+  assert(
+    sameAddress(transaction.from, DEPLOYMENT_RECORD.deployer),
+    'deployment sender does not match deployment record',
+  );
+  assert(
+    receipt.blockNumber.toString()
+      === String(DEPLOYMENT_RECORD.deploymentBlock),
+    'deployment block does not match deployment record',
+  );
+  assert(
+    transaction.input === artifact.creationBytecode,
+    'deployment creation bytecode does not match the compiled source',
+  );
+  assert(
+    runtime === artifact.deployedBytecode,
+    'deployed runtime does not match the compiled source',
+  );
+
+  const proxySlots = await Promise.all(
+    [
+      EIP1967_IMPLEMENTATION_SLOT,
+      EIP1967_BEACON_SLOT,
+      EIP1967_ADMIN_SLOT,
+    ].map((slot) =>
+      client.getStorageAt({
+        address: DEPLOYED_HANDLER,
+        slot,
+      }),
+    ),
+  );
+  assert(
+    proxySlots.every(
+      (value) =>
+        value === undefined
+        || BigInt(value) === 0n,
+    ),
+    'EIP-1967 proxy slot is non-zero',
+  );
+
+  return {
+    address: DEPLOYED_HANDLER,
+    deployer: transaction.from,
+    transactionHash: receipt.transactionHash,
+    blockNumber: receipt.blockNumber.toString(),
+    transactionIndex: receipt.transactionIndex,
+    gasUsed: receipt.gasUsed.toString(),
+    effectiveGasPrice: receipt.effectiveGasPrice.toString(),
+    runtimeBytes: (runtime.length - 2) / 2,
+    runtimeKeccak256: keccak256(runtime),
+    nonProxy: true,
+  };
+}
+
 async function validateWithEndpoint(url, artifact, selectedTokens, manifest) {
   const client = createClient(url);
   assert(await client.getChainId() === bsc.id, `wrong chain for ${url}`);
+  const deployment = await validateDeployment(client, artifact);
   const blockNumber = await client.getBlockNumber();
   await Promise.all([
     assertRuntime(client, WBNB, 'WBNB', blockNumber),
@@ -527,6 +631,7 @@ async function validateWithEndpoint(url, artifact, selectedTokens, manifest) {
   return {
     rpcUrl: url,
     blockNumber: blockNumber.toString(),
+    deployment,
     routerEvidence,
     results,
   };
@@ -568,7 +673,8 @@ console.log(
         url: entry.url,
       },
       candidate: {
-        testAddress: TEST_HANDLER,
+        mode: DEPLOYED_HANDLER ? 'deployed' : 'state-override',
+        address: DEPLOYED_HANDLER ?? TEST_HANDLER,
         runtimeBytes: artifact.runtimeBytes,
         methodIdentifiers: artifact.methodIdentifiers,
       },

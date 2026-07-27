@@ -89,6 +89,7 @@ export type EvmV2RoutingHandlerProfile =
     readonly status: 'deployed';
     readonly address: `0x${string}`;
     readonly abiVersion: string;
+    readonly cacheSchemaVersion: number;
   };
 
 export interface EvmHandlerProfile<TChainId extends number = number> {

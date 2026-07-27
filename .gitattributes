@@ -1,1 +1,2 @@
 public/testResources/**/*.json -text
+*.sol text eol=lf
