@@ -7,12 +7,11 @@
 ## 固定规则
 
 - `W` 是本项目固定的内部命名空间。当前网站标题、favicon、Header Logo 和对外展示名称为 `MuskSwap`；代码命名空间、localStorage key、项目文档、测试样例和内部文案默认继续使用 `W` / `w`，不回退到 `momo` / `momoswap`，也不为旧命名保留兼容迁移。
-- 项目当前范围是静态前端加 BSC `contracts/Handler.sol`、Base `ca/base/Handler.sol`、Ethereum
+- 项目当前范围是静态前端加 BSC `ca/bsc/Handler.sol`、Base `ca/base/Handler.sol`、Ethereum
   `ca/ethereum/Handler.sol`、Arbitrum `ca/arbitrum/Handler.sol`、PGP
-  `ca/pgp/Handler.sol` 与 X Layer `ca/xlayer/Handler.sol` 合约。已批准但尚未实施的 BSC
-  V2 子币计划会把现有源码无行为迁移到 `ca/bsc/Handler.sol`，并新增独立
-  `ca/bsc/V2RoutingHandler.sol`；实施完成前 `contracts/` 仍是唯一活跃 BSC Workspace，
-  不得提前删除或把计划目录描述成当前事实。迁移后 BSC 使用单一 Remix Workspace，两个
+  `ca/pgp/Handler.sol` 与 X Layer `ca/xlayer/Handler.sol` 合约。BSC V2 子币计划已完成
+  现有源码到 `ca/bsc/Handler.sol` 的无行为迁移，并新增独立候选
+  `ca/bsc/V2RoutingHandler.sol`；候选部署和前端接入仍未完成。BSC 已使用单一 Remix Workspace，两个
   合约同级、独立部署，Remix artifacts 保持自动平铺；不要规划生产后端部署或前端依赖的
   后端报价/签名服务。
 - 当前生产网络范围为 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Solana，EVM 运行时保留 BSC Mainnet（56）、Base Mainnet（8453）、Ethereum Mainnet（1）、Arbitrum One（42161）、PGP（860621）和 X Layer（196）。已启用链的 Handler、生产 Descriptor、Typed Registry 和链级 Profile 以 [`project-status.md`](project-status.md) 的最新状态为准。X Layer 已按计划原子加入 descriptor、生产 RPC、Registration、Registry 和网络入口，不存在隐藏配置、禁用 Registration 或额外“隐藏链”开关。其他链没有新的明确产品计划时不得恢复隐藏配置或入口。无历史偏好时 BSC 仍是默认 EVM 链。

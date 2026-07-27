@@ -13,7 +13,7 @@ import {
 import { bsc } from 'viem/chains';
 
 const ROOT = process.cwd();
-const CONTRACT_FILE = path.join(ROOT, 'contracts', 'Handler.sol');
+const CONTRACT_FILE = path.join(ROOT, 'ca', 'bsc', 'Handler.sol');
 const DEFAULT_TOKEN = '0xd5f6ef5deabe61e6d5cdb49bfb6f156f2c1ca715';
 const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org';
 const HANDLER_ADDRESS = process.env.PRICE_HANDLER_ADDRESS;
@@ -212,7 +212,7 @@ function compileContract() {
   const source = fs.readFileSync(CONTRACT_FILE, 'utf8');
   const input = {
     language: 'Solidity',
-    sources: { 'contracts/Handler.sol': { content: source } },
+    sources: { 'ca/bsc/Handler.sol': { content: source } },
     settings: {
       optimizer: { enabled: true, runs: 200 },
       viaIR: true,
@@ -230,7 +230,7 @@ function compileContract() {
     if (entry.severity === 'error') throw new Error(line);
     console.warn(line);
   }
-  const compiled = json.contracts['contracts/Handler.sol'].Handler;
+  const compiled = json.contracts['ca/bsc/Handler.sol'].Handler;
   console.log(
     `compile: ok, bytecode bytes=${compiled.evm.bytecode.object.length / 2}, runtime bytes=${
       compiled.evm.deployedBytecode.object.length / 2

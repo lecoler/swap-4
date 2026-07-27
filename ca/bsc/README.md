@@ -1,4 +1,40 @@
-# Handler
+# BSC Handler Workspace
+
+本目录是 BSC 唯一活跃的 Remix 合约 Workspace：
+
+- `Handler.sol`：现有价格、池识别与测税合约，源码无行为迁移，生产地址不变。
+- `V2RoutingHandler.sol`：独立、无状态、只读的 V2 子币寻路与 reserve spot 合约；候选已完成部署前验证，等待用户独立部署。
+- `artifacts/`：Remix 自动生成的平铺产物，不移动、不重命名。
+- `deployments/`：两个合约各自独立的部署事实记录。
+
+两个合约使用 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`，彼此独立部署。
+
+## V2RoutingHandler 候选
+
+| 项目 | 值 |
+| --- | --- |
+| Solidity 文件 | `ca/bsc/V2RoutingHandler.sol` |
+| 合约名 | `V2RoutingHandler` |
+| 构造参数 | 无 |
+| 部署 value | `0` |
+| ABI version | `v2-routing-v1` |
+| 外部方法 | `quoteBestV2Route`、`quoteV2Path`、`getV2TokenUsdPrices` |
+| 状态 | 部署前候选已验证；部署地址保持 `null` |
+
+候选合约不包含 owner、收款、提款、授权、转币或 swap 能力，只通过 `staticcall` 读取
+Router、Factory、Pair 和 BNB/USD Oracle。执行：
+
+```bash
+pnpm run validate:handler:bsc:v2-routing
+pnpm run validate:handler:bsc:v2-usd-price
+```
+
+可在不部署、不签名、不广播的情况下完成 ABI、runtime 大小、安全向量、BSC
+`eth_call/state override` 以及当前 Token List 试点代币验证。真实部署后必须填写独立的
+`deployments/bsc-v2-routing-handler-mainnet.json`，再进行 checksum、runtime、非代理和三个
+只读方法的部署后验收；不得复用或替换现有 `Handler` 地址。
+
+## 现有 Handler
 
 `Handler` 是 BSC-only 的展示辅助合约，用于批量检测代币池子类型、批量读取 RouteFi / FourMeme / OpenFour / Flap 的参考现价，并通过 `eth_call/staticCall` 模拟目标 token 的买税、卖税和转账税。
 
@@ -6,7 +42,7 @@
 
 | 项目 | 值 |
 | --- | --- |
-| Solidity 文件 | `contracts/Handler.sol` |
+| Solidity 文件 | `ca/bsc/Handler.sol` |
 | 合约名 | `Handler` |
 | 构造参数 | 无 |
 | Owner | 部署交易的 `msg.sender`，写入 immutable `owner` |
@@ -93,7 +129,7 @@
 - `pnpm run validate:handler-tax` 会编译当前源码，并通过 BSC `eth_call` + state override 注入隔离的 QuoteEngine、fixed-route SwapExecutor 和 ERC20 边界合约，验证 RouteFi 地址门禁、内部询价、调用方提供 Route、三腿买卖 Route、五腿拒绝、卖出实际余额校准、Route 强校验以及 owner 提款权限。设置 `TAX_HANDLER_ADDRESS` 与 `EXPECTED_HANDLER_OWNER` 后，同一脚本会改为验证已部署地址且不广播交易。
 - `pnpm run validate:handler-price` 连接 BSC 主网真实 QuoteEngine、oracle 和池状态，除 RouteFi spot 外，还会对 FourMeme、OpenFour、Flap 样本执行编译后 runtime state override，断言内盘原始募集币价格已换算为 USD X18，而不是被直接当作 USD 返回。
 - 普通 solc-js `--bin --abi` 路径可能遇到 stack-too-deep，不作为部署验收方式。
-- `contracts/remix.config.json` 只保存 Remix 编译设置，不锁定具体 solc 版本；Remix 里仍要手动确认 compiler 版本是 `0.8.34`。
+- `ca/bsc/remix.config.json` 只保存 Remix 编译设置，不锁定具体 solc 版本；Remix 里仍要手动确认 compiler 版本是 `0.8.34`。
 
 ## 价格口径
 
@@ -138,14 +174,14 @@ BNB 样本资金来源：
 
 ### Owner 提款脚本
 
-仓库提供 `contracts/scripts/withdraw-handler-bnb.mjs`，复用项目已有的 `viem`，不需要安装 `dotenv` 或其他依赖。脚本只适用于 BSC 主网，并会在广播交易前依次检查 chain ID、目标合约 bytecode、链上 `owner`、合约 BNB 余额及 `withdrawAllBNB()` 模拟结果。
+仓库提供 `ca/bsc/scripts/withdraw-handler-bnb.mjs`，复用项目已有的 `viem`，不需要安装 `dotenv` 或其他依赖。脚本只适用于 BSC 主网，并会在广播交易前依次检查 chain ID、目标合约 bytecode、链上 `owner`、合约 BNB 余额及 `withdrawAllBNB()` 模拟结果。
 
-1. 复制环境变量模板：`Copy-Item contracts/.env.example contracts/.env`。
-2. 在 `contracts/.env` 填入 owner 钱包的 `PRIVATE_KEY`。
+1. 复制环境变量模板：`Copy-Item ca/bsc/.env.example ca/bsc/.env`。
+2. 在 `ca/bsc/.env` 填入 owner 钱包的 `PRIVATE_KEY`。
 3. 独立核对 `HANDLER_ADDRESS`，再把同一校验和地址完整粘贴到 `CONFIRM_WITHDRAW`。
 4. 在项目根目录执行：`pnpm run withdraw:handler-bnb`。
 
-`contracts/.env` 已由根目录 `.gitignore` 排除。不要提交、截图或发送私钥；脚本不会打印私钥。提款会把 Handler 的全部 BNB 发送给合约链上 `owner`，不可指定其他接收地址。
+`ca/bsc/.env` 已由本目录 `.gitignore` 排除。不要提交、截图或发送私钥；脚本不会打印私钥。提款会把 Handler 的全部 BNB 发送给合约链上 `owner`，不可指定其他接收地址。
 
 测税结果是 Handler 合约视角，不等于用户 EOA 真实交易视角。遇到合约地址限制、白名单、黑名单、冷却期、反机器人、最大钱包或最大交易额规则时，结果只适合作为前端参考展示。
 

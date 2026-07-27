@@ -2,8 +2,9 @@
 
 更新时间：2026-07-27
 
-状态：方案已重新设计，待实施；首个计划链为 BSC，其独立 `V2RoutingHandler` 仍处于
-待开发状态。旧方案中 Handler 构造 RouteFi `Route`、`V2_LIKE`
+状态：实施中；首个计划链 BSC 已完成单一 Remix Workspace 迁移、独立
+`V2RoutingHandler` 候选开发和部署前只读验证，当前等待用户独立部署。链级配置仍保持
+`planned` 与空地址，前端交易来源尚未启用。旧方案中 Handler 构造 RouteFi `Route`、`V2_LIKE`
 Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃。新方案由
 `V2RoutingHandler`
 使用 Token List `v2Routing.routerAddress` 只读询价和寻找最优 V2 path，返回同一 Router
@@ -22,8 +23,26 @@ Workspace：现有 `Handler.sol` 与新 `V2RoutingHandler.sol` 源码并存，Re
 - [`../project-rules.md`](../project-rules.md) 中已落地的 Swap 授权动作与 allowance 生命周期规则
 - [`../backend/token-list-v2-routing-upgrade.md`](../backend/token-list-v2-routing-upgrade.md)
   （已交付后端的历史契约，不再由本计划维护；冲突时以本文当前前端/Handler 边界为准）
-- [`../../contracts/README.md`](../../contracts/README.md)
+- [`../../ca/bsc/README.md`](../../ca/bsc/README.md)
 - [`../../ca/README.md`](../../ca/README.md)
+
+### 当前实施进度（2026-07-27）
+
+- 已建立 `ca/bsc/` 单一 Remix Workspace；现有 `Handler.sol` 原样迁移，生产地址、ABI 和行为
+  均未切换，原 `contracts/` 可编辑副本已移除。
+- 已完成 `V2RoutingHandler.sol` 三个冻结只读方法；Solidity `0.8.34`、optimizer
+  runs `200`、`viaIR=true` 下完整 creation/runtime 分别为 `10,757 / 10,731 bytes`，
+  external ABI 仅包含计划规定的三个方法。
+- 已通过 state override 安全向量：请求/Router/WETH 门禁、50 BPS 严格边界、path
+  tie-break、Exact Input/Output 六种方法映射、保护值舍入与溢出、异常 returndata、
+  canonical WBNB 和 Oracle 异常。
+- 已从生产 BSC Token List revision `20260727T144404Z-06344a7f` 读取三个用户试点代币的
+  Router、additional Base 和 decimals，并在固定 BSC 区块通过 Exact Input、Exact Output、
+  `quoteV2Path` 与 Token/USD reserve spot 候选验证。
+- `deployments/bsc-v2-routing-handler-mainnet.json` 继续保持真实地址、部署者、交易和区块为
+  `null`；下一步是用户独立部署，再补部署后 checksum、runtime、非代理和只读验收。
+- 前端 `evm-v2-child` source、缓存、调度、交易提交与 UI 接入尚未开始启用；BSC Profile
+  必须继续保持 `planned`，不得在部署后验收前填入地址。
 
 ## 0. 本次重设计结论
 
@@ -213,7 +232,7 @@ interface EvmHandlerProfile {
 
 | 链 | chainId | 状态 | V2RoutingHandler 地址 | 运行时行为 |
 | --- | ---: | --- | --- | --- |
-| BSC Mainnet | 56 | `planned` | 无，待开发和部署 | 保留 `v2Routing` metadata，但不启用来源 |
+| BSC Mainnet | 56 | `planned` | 候选已完成，待用户部署 | 保留 `v2Routing` metadata，但不启用来源 |
 
 后续链只有在完成合约开发、部署、只读验收并把配置原子切换为 `deployed` 后才进入候选。
 `deployed` 只表示可调用；具体 token、Router、路径是否支持仍以 `V2RoutingHandler`
@@ -461,11 +480,11 @@ ca/bsc/
 
 要求：
 
-1. 现有 [`contracts/Handler.sol`](../../contracts/Handler.sol) 原样迁移为
+1. 原 [`contracts/Handler.sol`](../../ca/bsc/Handler.sol) 已原样迁移为
    `ca/bsc/Handler.sol`；迁移只改变源码归档位置，不修改合约逻辑、不重新部署、不切换
    现有地址。
 2. 迁移后先证明现有 `Handler` 的源码内容、ABI、填充 owner immutable 并去除 Solidity
-   metadata 后的可执行 runtime 和 Harness 行为一致，再移除 `contracts/` 中的第二份
+   metadata 后的可执行 runtime 和 Harness 行为一致，再移除原 `contracts/` 中的第二份
    可编辑源码。源码路径进入 Solidity metadata，因此迁移后不要求重新编译产物的完整
    creation/runtime（含 metadata）与历史 artifact 逐字节相同；现有链上 runtime 和部署
    记录当然不得改变。
@@ -1385,8 +1404,7 @@ mock 后宣称通过链上 runtime 验收。
 
 ### 11.3 验证命令
 
-下列 BSC 命令是本计划要求实施时新增或由现有 `contracts/` 脚本迁移出的最终门禁；在对应
-脚本落地前不得把命令清单视为当前仓库已经可执行：
+下列 BSC 命令已作为本计划的最终门禁落地；部署后验收命令仍需在取得真实地址后补齐：
 
 ```bash
 pnpm run lint
