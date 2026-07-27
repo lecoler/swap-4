@@ -113,7 +113,10 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
   useEffect(() => {
     const hasHandlerPriceWork = input.activePriceTokens.length > 0 && Boolean(input.tokenPriceKey);
     const hasDefaultGasPriceWork = Boolean(input.refreshDefaultGasPrice);
-    if (!input.hasActiveAmount || (!hasHandlerPriceWork && !hasDefaultGasPriceWork)) return undefined;
+    const hasAllowanceWork = Boolean(input.allowanceContext);
+    if (!input.hasActiveAmount || (!hasHandlerPriceWork && !hasDefaultGasPriceWork && !hasAllowanceWork)) {
+      return undefined;
+    }
 
     let stopped = false;
     const runPriceRefresh = async () => {
@@ -125,6 +128,10 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       await Promise.allSettled([
         ...(hasHandlerPriceWork ? [refreshHandlerPrices()] : []),
         ...(input.refreshDefaultGasPrice ? [input.refreshDefaultGasPrice()] : []),
+        ...(hasAllowanceWork
+          ? [loadSwapRefreshRuntime().then((runtime) =>
+              runtime.runSwapAllowancePeriodicRefresh(input, { isStopped: () => stopped }))]
+          : []),
       ]);
     };
 
@@ -133,12 +140,16 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       intervalMs: getChainRefreshIntervalMs(input.chainId),
       run: runPriceRefresh,
       enabled: () => input.hasActiveAmount
-        && (Boolean(input.tokenPriceKey) || Boolean(input.refreshDefaultGasPrice)),
+        && (
+          Boolean(input.tokenPriceKey)
+          || Boolean(input.refreshDefaultGasPrice)
+          || Boolean(input.allowanceContext)
+        ),
       visibleOnly: true,
       runImmediately: true,
       skipIfInFlight: true,
       dependencyKey: () =>
-        `${input.chainId}:${input.tokenPriceKey}:${input.refreshDefaultGasPrice ? 'default-gas' : 'fixed-gas'}`,
+        `${input.chainId}:${input.tokenPriceKey}:${input.refreshDefaultGasPrice ? 'default-gas' : 'fixed-gas'}:${input.allowanceReadinessKey}:${input.approvalMode}`,
     });
     return () => {
       stopped = true;
@@ -146,6 +157,10 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     };
   }, [
     input.activePriceTokens,
+    input.allowanceContext,
+    input.allowanceReadinessKey,
+    input.allowanceRefreshIntervalMs,
+    input.approvalMode,
     input.chainId,
     input.hasActiveAmount,
     handlerPriceContextKey,

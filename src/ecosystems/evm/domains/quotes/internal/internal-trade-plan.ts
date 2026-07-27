@@ -11,7 +11,10 @@ import type { FlapRawQuote } from './flap-quote-source';
 import type { OpenFourRawQuote } from './openfour-quote-source';
 import type { QuoteResult } from '../quote-source';
 import {
+  buildSwapAllowanceContextKey,
+  buildSwapApprovalDecisionKey,
   ensureSwapAllowanceSnapshot,
+  getSwapAllowanceSnapshot,
   refreshSwapAllowanceSnapshot,
 } from '../../wallet/swap-allowance-snapshot';
 import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../wallet/swap-approval-mode';
@@ -24,7 +27,7 @@ interface BuildInternalFinalQuoteOptions {
   inputToken: Token;
   account: `0x${string}`;
   approvalMode?: SwapApprovalMode;
-  allowanceMode?: 'refresh-if-needed' | 'force';
+  allowanceMode?: 'refresh-if-needed' | 'cache-only' | 'force';
 }
 
 const erc20AllowanceApproveAbi = [
@@ -63,18 +66,24 @@ async function readAllowance(
   token: Token,
   owner: `0x${string}`,
   spender: `0x${string}`,
-  mode: 'refresh-if-needed' | 'force' = 'refresh-if-needed',
+  mode: 'refresh-if-needed' | 'cache-only' | 'force' = 'refresh-if-needed',
 ): Promise<{ allowance: bigint; revision: number }> {
   if (isNativeToken(token)) return { allowance: 0n, revision: 0 };
-  const read = mode === 'force'
-    ? refreshSwapAllowanceSnapshot
-    : ensureSwapAllowanceSnapshot;
-  const snapshot = await read({
+  const context = {
     chainId,
     token: token.address,
     account: owner,
     spender,
-  });
+  };
+  if (mode === 'cache-only') {
+    const snapshot = getSwapAllowanceSnapshot(context);
+    if (snapshot.status !== 'ready') throw new Error('SWAP_ALLOWANCE_NOT_READY');
+    return snapshot;
+  }
+  const read = mode === 'force'
+    ? refreshSwapAllowanceSnapshot
+    : ensureSwapAllowanceSnapshot;
+  const snapshot = await read(context);
   if (snapshot.status !== 'ready') throw new Error('SWAP_ALLOWANCE_NOT_READY');
   return snapshot;
 }
@@ -219,6 +228,13 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
     buildApproveTx(options.inputToken, spender, amount)
   ));
   const needApprove = approveTxs.length > 0;
+  const allowanceContext = {
+    chainId: options.chainId,
+    account: options.account,
+    token: options.inputToken.address,
+    spender,
+  };
+  const allowanceContextKey = buildSwapAllowanceContextKey(allowanceContext);
 
   return {
     finalQuoteId: `internal-${raw.kind}-${options.quote.requestKey}`,
@@ -229,6 +245,17 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
       requiredAmount: inputAmount,
       mode: options.approvalMode ?? 'unlimited',
       snapshotRevision: allowanceSnapshot.revision,
+      decision: {
+        plan: approvalPlan,
+        allowanceContextKey,
+        approvalDecisionKey: buildSwapApprovalDecisionKey({
+          ...allowanceContext,
+          sourceId: raw.kind,
+          snapshotRevision: allowanceSnapshot.revision,
+          mode: options.approvalMode ?? 'unlimited',
+          requiredAmount: inputAmount,
+        }),
+      },
     },
     approveTxs: needApprove ? approveTxs : undefined,
     approveTx: approveTxs[0],

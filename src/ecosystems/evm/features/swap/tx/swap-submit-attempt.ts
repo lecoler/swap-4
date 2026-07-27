@@ -10,10 +10,13 @@ export type SubmitAttemptPhase =
   | 'swapSubmitting'
   | 'failed';
 
+export type SwapSubmitIntent = 'resetApproval' | 'approve' | 'swap';
+
 export type SubmitAttemptState =
   | { phase: 'idle' }
   | {
       phase: Exclude<SubmitAttemptPhase, 'idle'>;
+      intent: SwapSubmitIntent;
       sessionId: number;
       intentKey: string;
       startedAt: number;
@@ -51,7 +54,7 @@ export function buildSubmitIntentKey(input: {
   receiveAmount: string;
   recipient?: string;
   approvalMode?: 'exact' | 'unlimited';
-}): string {
+}, intent?: SwapSubmitIntent): string {
   const activeAmount = input.editedSide === 'pay' ? input.payAmount : input.receiveAmount;
   const keyParts = [
     input.chainId,
@@ -63,5 +66,6 @@ export function buildSubmitIntentKey(input: {
     input.approvalMode ?? 'unlimited',
   ];
   if (input.recipient) keyParts.push(input.recipient.toLowerCase());
+  if (intent) keyParts.push(intent);
   return keyParts.join(':');
 }

@@ -46,6 +46,8 @@ import {
 import {
   type SubmittedTradeSnapshot,
 } from './swap-routefi-submit-runtime';
+import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
+import { quoteAllowanceSpender } from './swap-allowance-readiness';
 
 function hasContractRevertEvidence(error: unknown, depth = 0): boolean {
   if (!error || depth > 6) return false;
@@ -72,6 +74,7 @@ function loadFinalQuoteRuntime() {
 export interface UseSwapSubmitInput {
   activeSwapMode: SwapMode;
   approvalMode: SwapApprovalMode;
+  submitIntent?: SwapSubmitIntent;
   batchGasSavingEnabled: boolean;
   chainId: number;
   currentQuoteKey: string;
@@ -183,10 +186,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
     input.setFinalQuote(undefined);
     input.setStatus('idle');
     input.triggerPostTxRefresh(activeWallet, swapHash, notificationId, (receiptStatus) => {
-      if (receiptStatus === 'success'
-        && allowanceTarget
+      if (allowanceTarget
         && allowanceTarget.token.toLowerCase() !== ZERO_ADDRESS) {
-        // 成交确认后 allowance 可能被消费；后台失效并重读，不阻塞已完成的交易反馈。
+        // 终态后 allowance 可能已被消费，或节点才完成状态收敛；后台重读，不阻塞交易反馈。
         void refreshSwapAllowanceSnapshot({
           chainId: input.chainId,
           account: activeWallet.account,
@@ -441,6 +443,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       return;
     }
     const routeFiCode = getRouteFiOnchainErrorCode(submitError);
+    const allowanceNotReady = routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED'
+      || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY'
+      || (submitError instanceof Error && submitError.message === 'SWAP_ALLOWANCE_NOT_READY');
     if (
       isRetryableRouteFiRpcError(submitError)
       && !hasContractRevertEvidence(submitError)
@@ -473,8 +478,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
     if (owner && input.tokenIn) {
       if (nativeAllowanceMismatch) {
         input.requestExecutableQuoteRefresh();
-      } else if (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY') {
-        const spender = routeFiSpender(input.quoteResult);
+      } else if (allowanceNotReady) {
+        const spender = input.quoteResult ? quoteAllowanceSpender(input.quoteResult) : undefined;
         if (spender) {
           markSwapAllowanceSnapshotStale({
             chainId: input.chainId,
@@ -484,6 +489,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
           });
         }
         input.requestExecutableQuoteRefresh();
+        input.setError('');
+        return;
       } else if (
         routeFiCode === 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE'
         || routeFiCode === 'ROUTEFI_INSUFFICIENT_GAS_BALANCE'

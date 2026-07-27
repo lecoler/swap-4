@@ -78,6 +78,7 @@ import {
 } from './swap-internal-mode-helpers';
 import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
 import {
+  resolveSwapAllowanceContext,
   resolveSwapAllowanceReadinessKey,
   shouldPreloadRouteFiAllowance,
 } from './swap-allowance-readiness';
@@ -205,6 +206,9 @@ function loadTokenBalancePrefetchRuntime() {
   });
   return tokenBalancePrefetchRuntimePromise;
 }
+
+const loadSwapAllowanceLifecycleHost = () =>
+  import('./SwapAllowanceLifecycleHost').then((module) => module.SwapAllowanceLifecycleHost);
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
@@ -366,6 +370,7 @@ export function SwapPage(props: SwapPageProps) {
   const balanceDirtyKeyRef = useRef('');
   const readinessPrecheckKeyRef = useRef('');
   const [readinessPrecheckReadyKey, setReadinessPrecheckReadyKey] = useState('');
+  const [allowanceSnapshotRevision, setAllowanceSnapshotRevision] = useState(0);
   const handlerTaxRunKeyRef = useRef('');
   const latestSwapStatusRef = useRef<SwapStatus>('idle');
   const latestSwapAsyncContextRef = useRef<SwapAsyncContext>(
@@ -685,12 +690,14 @@ export function SwapPage(props: SwapPageProps) {
       wallet.account.toLowerCase(),
       approvalAmount,
       approvalMode,
+      allowanceSnapshotRevision,
     ];
     if (effectiveRecipient) keyParts.push(effectiveRecipient.toLowerCase(), recipientRequestIdRef.current);
     return keyParts.join(':');
   }, [
     chainId,
     approvalMode,
+    allowanceSnapshotRevision,
     currentQuoteKey,
     executablePreviewKey,
     expertRecipientActive,
@@ -708,6 +715,12 @@ export function SwapPage(props: SwapPageProps) {
     quote: quoteResult,
     previousReadyKey: readinessPrecheckReadyKey,
   }), [chainId, quoteResult, readinessPrecheckReadyKey, tokenIn, wallet?.account]);
+  const allowanceContext = useMemo(() => resolveSwapAllowanceContext({
+    chainId,
+    owner: wallet?.account,
+    token: tokenIn,
+    quote: quoteResult,
+  }), [chainId, quoteResult, tokenIn, wallet?.account]);
   const balanceDirtyKey = useMemo(() => {
     if (!wallet || (!tokenIn && !tokenOut)) return '';
     return [
@@ -770,6 +783,10 @@ export function SwapPage(props: SwapPageProps) {
     onTradeRecorded: props.onTradeRecorded,
     triggerPostTxRefresh,
   });
+  const SwapAllowanceLifecycleHost = useLazyComponent(
+    Boolean(wallet),
+    loadSwapAllowanceLifecycleHost,
+  );
   const QuoteDetails = useLazyComponent(hasActiveAmount, loadQuoteDetails);
   const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
   const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
@@ -833,6 +850,8 @@ export function SwapPage(props: SwapPageProps) {
     activeSwapMode,
     approvalMode,
     allowanceReadinessKey,
+    allowanceContext,
+    allowanceRefreshIntervalMs: Math.max(getChainRefreshIntervalMs(chainId), 15_000),
     balanceDirtyKey,
     baseSlippageBps: effectiveSlippageBps,
     chainId,
@@ -1638,6 +1657,29 @@ export function SwapPage(props: SwapPageProps) {
 
   return (
     <>
+      {SwapAllowanceLifecycleHost ? (
+        <SwapAllowanceLifecycleHost
+          context={allowanceContext}
+          enabled={hasActiveAmount && Boolean(wallet)}
+          gasSavingEnabled={batchSettings.gasSavingEnabled}
+          wallet={wallet}
+          onSnapshot={(snapshot) => {
+            setAllowanceSnapshotRevision(snapshot.revision);
+            if (snapshot.status !== 'ready') {
+              setReadinessPrecheckReadyKey('');
+              setFinalQuote(undefined);
+            }
+            swapRefreshHandleRef.current?.runNow();
+          }}
+          onExplicitInvalidation={() => {
+            readinessPrecheckKeyRef.current = '';
+            setReadinessPrecheckReadyKey('');
+            setFinalQuote(undefined);
+            swapRefreshHandleRef.current?.runNow();
+          }}
+          onTradeRecorded={props.onTradeRecorded}
+        />
+      ) : null}
       {InternalModeInitEffectHost ? (
         <InternalModeInitEffectHost
           activeInternalMatch={activeInternalMatch}
@@ -1704,6 +1746,10 @@ export function SwapPage(props: SwapPageProps) {
             />
           ) : undefined}
           submitAttemptPhase={submitAttempt.state.phase}
+          submitIntent={submitAttempt.state.phase === 'idle' ? undefined : submitAttempt.state.intent}
+          approvalPlan={finalQuote?.approval?.decision.plan}
+          allowanceFlowEnabled={!nativeWrapSelection}
+          gasSavingEnabled={batchSettings.gasSavingEnabled}
           error={quoteBlockingMessage ? '' : error}
           quoteBlockingMessage={quoteBlockingMessage}
           balanceReady={balanceReady}
@@ -1770,7 +1816,10 @@ export function SwapPage(props: SwapPageProps) {
           onSwitchTokens={switchTokens}
           onSettings={() => setSettingsOpen(true)}
           onQuickAmount={quickAmount}
-          onSubmit={submit}
+          onSubmit={() => void submit('swap')}
+          onResetApproval={() => void submit('resetApproval')}
+          onApprove={() => void submit('approve')}
+          onSwap={() => void submit('swap')}
           showDetails={hasActiveAmount}
           details={
             QuoteDetails ? (
@@ -1858,7 +1907,7 @@ export function SwapPage(props: SwapPageProps) {
           selectedGasSpeed={gasSettings.selectedGasSpeed}
           gasLoading={gasSettings.gasLoading}
           gasSavingEnabled={batchSettings.gasSavingEnabled}
-          gasSavingDisabled={batchSettings.gasSavingDisabled}
+          gasSavingDisabled={batchSettings.gasSavingDisabled || isSubmitAttemptLoading(submitAttempt.state.phase)}
           gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
           expertModeEnabled={expertModeEnabled}
           expertModeDisabled={recipientControlsDisabled}

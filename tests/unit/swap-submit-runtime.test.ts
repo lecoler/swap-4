@@ -88,6 +88,33 @@ const reverseExecutableQuoteKey = buildExpectedSwapSubmitQuoteKey({
   tokenOut: bnb,
 });
 
+function approvalMetadata(
+  steps: ReadonlyArray<{ kind: 'reset' | 'approve'; amount: bigint }>,
+): NonNullable<FinalQuote['approval']> {
+  return {
+    token: usdt.address,
+    spender: swapTx.to,
+    requiredAmount: 1n,
+    mode: 'exact',
+    snapshotRevision: 1,
+    decision: {
+      plan: {
+        kind: steps.length ? 'approve' : 'none',
+        strategy: steps[0]?.kind === 'reset' ? 'reset-to-zero' : 'direct',
+        status: steps.length ? 'action-required' : 'satisfied',
+        reason: steps.length ? 'insufficient' : undefined,
+        currentAllowance: steps[0]?.kind === 'reset' ? 2n : 0n,
+        requiredAmount: 1n,
+        targetAmount: 1n,
+        steps,
+        approvalAmounts: steps.map((step) => step.amount),
+      },
+      allowanceContextKey: '56:account:token:spender:1',
+      approvalDecisionKey: 'decision:1',
+    },
+  };
+}
+
 function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
   return {
     sourceId: 'routefi',
@@ -220,7 +247,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({
-      allowanceMode: 'force',
+      allowanceMode: 'cache-only',
       approvalMode: 'exact',
     }));
     expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
@@ -418,6 +445,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const approvalQuote: FinalQuote = {
       finalQuoteId: 'onchain-fixed-route-quote-key',
       needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
       approveTx: { to: usdt.address, data: '0x1234' },
       swapTx,
     };
@@ -433,6 +461,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       tokenIn: usdt,
       tokenOut: bnb,
       requestExecutableQuoteRefresh,
+      submitIntent: 'approve',
       latestSwapAsyncContextRef: {
         current: {
           quoteKey: reverseExecutableQuoteKey,
@@ -457,6 +486,10 @@ describe('swap submit runtime RouteFi fast path', () => {
     const approvalQuote: FinalQuote = {
       finalQuoteId: 'onchain-fixed-route-quote-key',
       needApprove: true,
+      approval: approvalMetadata([
+        { kind: 'reset', amount: 0n },
+        { kind: 'approve', amount: 1n },
+      ]),
       approveTx: resetTx,
       approveTxs: [resetTx, targetTx],
       swapTx,
@@ -473,6 +506,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       tokenIn: usdt,
       tokenOut: bnb,
       requestExecutableQuoteRefresh,
+      submitIntent: 'resetApproval',
       latestSwapAsyncContextRef: {
         current: {
           quoteKey: reverseExecutableQuoteKey,
@@ -497,6 +531,10 @@ describe('swap submit runtime RouteFi fast path', () => {
     buildFinalQuoteForSourceMock.mockResolvedValueOnce({
       finalQuoteId: 'onchain-fixed-route-quote-key',
       needApprove: true,
+      approval: approvalMetadata([
+        { kind: 'reset', amount: 0n },
+        { kind: 'approve', amount: 1n },
+      ]),
       approveTx: resetTx,
       approveTxs: [resetTx, targetTx],
       swapTx,
@@ -519,6 +557,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       tokenOut: bnb,
       setStatus,
       setError,
+      submitIntent: 'resetApproval',
       latestSwapAsyncContextRef: {
         current: {
           quoteKey: reverseExecutableQuoteKey,
@@ -540,6 +579,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const approvalQuote: FinalQuote = {
       finalQuoteId: 'onchain-fixed-route-quote-key',
       needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
       approveTx: { to: usdt.address, data: '0x1234' },
       swapTx,
     };

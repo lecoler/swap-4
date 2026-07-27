@@ -18,6 +18,13 @@ import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-pl
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
+import {
+  buildSwapAllowanceContextKey,
+  getSwapAllowanceSnapshot,
+  refreshSwapAllowanceSnapshotQuietly,
+  shouldPeriodicallyRefreshSwapAllowance,
+  type SwapAllowanceContext,
+} from '../../../domains/wallet/swap-allowance-snapshot';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
@@ -55,6 +62,7 @@ import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { InternalModeInitState, SwapAsyncContext, SwapPairBalanceResult } from './swap-page-types';
 
 const handlerPriceClient = new HandlerTokenPriceClient();
+const allowancePeriodicCheckedAt = new Map<string, number>();
 
 let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
 
@@ -118,6 +126,8 @@ export interface SwapRefreshEffectInput {
   quoteResult?: QuoteResult;
   refreshDefaultGasPrice?: () => Promise<string | undefined>;
   allowanceReadinessKey: string;
+  allowanceContext?: SwapAllowanceContext;
+  allowanceRefreshIntervalMs: number;
   readinessPrecheckKey: string;
   routeFiRecipient?: `0x${string}`;
   baseSlippageBps: number;
@@ -151,10 +161,39 @@ export interface SwapRefreshEffectInput {
   setQuoteRate: Dispatch<StateUpdater<QuoteRate | undefined>>;
   setQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
   setReadinessPrecheckReadyKey: Dispatch<StateUpdater<string>>;
-  setSubmitAttemptReady: (phase: 'approveReady' | 'swapReady') => void;
+  setSubmitAttemptReady: (
+    intent: 'approve' | 'swap',
+    phase: 'approveReady' | 'swapReady',
+  ) => void;
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
+}
+
+export async function runSwapAllowancePeriodicRefresh(
+  input: SwapRefreshEffectInput,
+  control: Pick<SwapRefreshRuntimeControl, 'isStopped'>,
+): Promise<void> {
+  const context = input.allowanceContext;
+  if (!input.hasActiveAmount || !input.wallet || !context) return;
+  if (['approving', 'approvalPending', 'batchSubmitting', 'swapSubmitting'].includes(
+    input.submitAttemptRef.current.phase,
+  )) return;
+  const snapshot = getSwapAllowanceSnapshot(context);
+  if (!shouldPeriodicallyRefreshSwapAllowance(snapshot, input.approvalMode)) return;
+  const key = buildSwapAllowanceContextKey(context);
+  const now = Date.now();
+  if (now - (allowancePeriodicCheckedAt.get(key) ?? 0) < input.allowanceRefreshIntervalMs) return;
+  allowancePeriodicCheckedAt.set(key, now);
+  try {
+    await refreshSwapAllowanceSnapshotQuietly({
+      ...context,
+      client: createSelectedWalletPublicClient(input.wallet),
+    });
+  } catch {
+    // 安静周期失败保留最近 ready snapshot；明确失效刷新仍由事件路径负责。
+  }
+  if (control.isStopped()) return;
 }
 
 export interface SwapRefreshRuntimeControl {
@@ -515,8 +554,8 @@ export async function runSwapRefreshRuntime(
           routeFiPublicClient: input.quoteResult.sourceId === 'routefi'
             ? createSelectedWalletPublicClient(input.wallet)
             : undefined,
-          // RouteFi allowance 已在选币阶段按 owner/token/spender 预载；金额变化只比较缓存值。
-          allowanceMode: 'cache-only',
+          // RouteFi allowance 已在选币阶段预载；内盘在同一后台 readiness 中首次读取。
+          allowanceMode: input.quoteResult.sourceId === 'routefi' ? 'cache-only' : 'refresh-if-needed',
           approvalMode: input.approvalMode,
         });
         if (control.isStopped() || input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey) return;
@@ -533,16 +572,13 @@ export async function runSwapRefreshRuntime(
           if (input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
           return;
         }
+        input.setFinalQuote(nextFinalQuote);
         if (nextFinalQuote.needApprove) {
-          input.setFinalQuote(nextFinalQuote);
           if (!shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) {
             input.latestSwapStatusRef.current = 'approveReady';
             input.setStatus('approveReady');
-            input.setSubmitAttemptReady('approveReady');
+            input.setSubmitAttemptReady('approve', 'approveReady');
           }
-        } else {
-          // 不需要授权时不缓存 swap calldata；用户点击交易时再用最新 quote 构造 final quote。
-          input.setFinalQuote(undefined);
         }
         input.setReadinessPrecheckReadyKey(input.allowanceReadinessKey);
       } catch {

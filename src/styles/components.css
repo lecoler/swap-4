@@ -2705,6 +2705,42 @@ button:focus-visible:not(:disabled) {
   width: 100%;
 }
 
+.swap-separated-actions {
+  display: grid;
+  gap: 10px;
+  margin-top: 10px;
+  min-width: 0;
+}
+
+.swap-separated-actions > .swap-cta,
+.swap-approval-actions .swap-cta {
+  margin-top: 0;
+}
+
+.swap-approval-actions {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
+.swap-approval-actions-paired {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
+
+.swap-approval-action {
+  min-width: 0;
+  overflow: hidden;
+  padding-inline: 10px;
+}
+
+.swap-approval-action .app-button-content {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .brand-loader > svg {
   aspect-ratio: 1;
   display: block;

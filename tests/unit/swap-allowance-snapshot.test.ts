@@ -6,7 +6,10 @@ import {
   getSwapAllowanceSnapshot,
   markSwapAllowanceSnapshotStale,
   refreshSwapAllowanceSnapshot,
+  refreshSwapAllowanceSnapshotQuietly,
+  shouldPeriodicallyRefreshSwapAllowance,
 } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
+import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
 
 const context = {
   chainId: 56,
@@ -49,6 +52,7 @@ describe('swap allowance snapshot', () => {
     const base = {
       ...context,
       snapshotRevision: 1,
+      sourceId: 'internal' as const,
       mode: 'exact' as const,
       requiredAmount: 10n,
     };
@@ -60,5 +64,75 @@ describe('swap allowance snapshot', () => {
       ...base,
       mode: 'unlimited',
     }));
+    expect(buildSwapApprovalDecisionKey(base)).not.toBe(buildSwapApprovalDecisionKey({
+      ...base,
+      sourceId: 'routefi',
+    }));
+    expect(buildSwapApprovalDecisionKey(base)).not.toBe(buildSwapApprovalDecisionKey({
+      ...base,
+      contextRevision: '2',
+    }));
+  });
+
+  it('quietly refreshes observation time without changing revision when allowance is unchanged', async () => {
+    const initial = await ensureSwapAllowanceSnapshot({
+      ...context,
+      read: async () => 123n,
+    });
+    const refreshed = await refreshSwapAllowanceSnapshotQuietly({
+      ...context,
+      read: async () => 123n,
+    });
+    expect(refreshed).toMatchObject({
+      status: 'ready',
+      allowance: 123n,
+      revision: initial.revision,
+    });
+  });
+
+  it('bumps revision on quiet reconciliation changes and retains ready data on polling failure', async () => {
+    const initial = await ensureSwapAllowanceSnapshot({
+      ...context,
+      read: async () => 123n,
+    });
+    const changed = await refreshSwapAllowanceSnapshotQuietly({
+      ...context,
+      read: async () => 100n,
+    });
+    expect(changed).toMatchObject({
+      status: 'ready',
+      allowance: 100n,
+      revision: initial.revision + 1,
+    });
+    await expect(refreshSwapAllowanceSnapshotQuietly({
+      ...context,
+      read: async () => {
+        throw new Error('rpc');
+      },
+    })).rejects.toThrow('rpc');
+    expect(getSwapAllowanceSnapshot(context)).toMatchObject({
+      status: 'ready',
+      allowance: 100n,
+      revision: changed.revision,
+    });
+  });
+
+  it('only removes confirmed MAX unlimited allowance from periodic polling', () => {
+    const finite = {
+      ...context,
+      status: 'ready' as const,
+      allowance: MAX_UINT256_APPROVAL - 1n,
+      revision: 1,
+      observedAt: Date.now(),
+    };
+    expect(shouldPeriodicallyRefreshSwapAllowance(finite, 'unlimited')).toBe(true);
+    expect(shouldPeriodicallyRefreshSwapAllowance({
+      ...finite,
+      allowance: MAX_UINT256_APPROVAL,
+    }, 'unlimited')).toBe(false);
+    expect(shouldPeriodicallyRefreshSwapAllowance({
+      ...finite,
+      allowance: MAX_UINT256_APPROVAL,
+    }, 'exact')).toBe(true);
   });
 });

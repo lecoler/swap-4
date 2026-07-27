@@ -7,11 +7,12 @@ export function SwapActionButton(props: {
   loading?: boolean;
   warning?: boolean;
   onClick?: () => void;
+  className?: string;
 }) {
   const label = typeof props.children === 'string' ? props.children : undefined;
   return (
     <Button
-      className={`swap-cta${props.warning ? ' swap-cta-warning' : ''}`}
+      className={`swap-cta${props.warning ? ' swap-cta-warning' : ''}${props.className ? ` ${props.className}` : ''}`}
       variant="primary"
       size="lg"
       block

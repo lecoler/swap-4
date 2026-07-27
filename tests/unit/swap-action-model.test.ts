@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { resolveSwapAction, type SwapActionInput } from '../../src/ecosystems/evm/features/swap/tx/swap-action-model';
+import type { SwapApprovalPlan } from '../../src/ecosystems/evm/domains/wallet/swap-approval-mode';
+import {
+  resolveSeparatedSwapActions,
+  resolveSwapAction,
+  type SwapActionInput,
+} from '../../src/ecosystems/evm/features/swap/tx/swap-action-model';
 import { deriveQuoteActionSnapshot } from '../../src/ecosystems/evm/features/swap/tx/swap-quote-action-snapshot';
 
 const token: Token = {
@@ -154,5 +159,98 @@ describe('deriveQuoteActionSnapshot', () => {
       status: 'approvalPending',
       hasPendingQuoteEstimate: false,
     })).toEqual({ status: 'ready' });
+  });
+});
+
+function approvalPlan(
+  overrides: Partial<SwapApprovalPlan> = {},
+): SwapApprovalPlan {
+  return {
+    kind: 'approve',
+    strategy: 'direct',
+    status: 'action-required',
+    reason: 'insufficient',
+    currentAllowance: 0n,
+    requiredAmount: 100n,
+    targetAmount: 100n,
+    steps: [{ kind: 'approve', amount: 100n }],
+    approvalAmounts: [100n],
+    ...overrides,
+  };
+}
+
+describe('resolveSeparatedSwapActions', () => {
+  const baseAction = resolveSwapAction(readyInput());
+
+  it('keeps trade blocked until a direct approval plan is satisfied', () => {
+    expect(resolveSeparatedSwapActions({
+      strategy: 'direct',
+      plan: approvalPlan(),
+      baseAction,
+      allowanceReady: true,
+      submitAttemptPhase: 'idle',
+    })).toEqual({
+      resetApproval: { kind: 'hidden' },
+      approval: { kind: 'required', update: false },
+      trade: { kind: 'blocked', base: baseAction },
+    });
+  });
+
+  it('requires reset before target approval for reset-to-zero tokens', () => {
+    const plan = approvalPlan({
+      strategy: 'reset-to-zero',
+      currentAllowance: 10n,
+      steps: [
+        { kind: 'reset', amount: 0n },
+        { kind: 'approve', amount: 100n },
+      ],
+      approvalAmounts: [0n, 100n],
+    });
+    expect(resolveSeparatedSwapActions({
+      strategy: 'reset-to-zero',
+      plan,
+      baseAction,
+      allowanceReady: true,
+      submitAttemptPhase: 'idle',
+    })).toMatchObject({
+      resetApproval: { kind: 'required' },
+      approval: { kind: 'blockedByReset' },
+      trade: { kind: 'blocked' },
+    });
+  });
+
+  it('opens only trade after the allowance plan is satisfied', () => {
+    const plan = approvalPlan({
+      kind: 'none',
+      status: 'satisfied',
+      reason: undefined,
+      currentAllowance: 100n,
+      steps: [],
+      approvalAmounts: [],
+    });
+    expect(resolveSeparatedSwapActions({
+      strategy: 'direct',
+      plan,
+      baseAction,
+      allowanceReady: true,
+      submitAttemptPhase: 'idle',
+    })).toMatchObject({
+      approval: { kind: 'approved' },
+      trade: { kind: 'ready' },
+    });
+  });
+
+  it('attributes a failed submit attempt to its explicit intent', () => {
+    expect(resolveSeparatedSwapActions({
+      strategy: 'direct',
+      plan: approvalPlan(),
+      baseAction,
+      allowanceReady: true,
+      submitAttemptPhase: 'failed',
+      submitIntent: 'approve',
+    })).toMatchObject({
+      approval: { kind: 'failed' },
+      trade: { kind: 'blocked' },
+    });
   });
 });

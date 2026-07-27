@@ -49,6 +49,6 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
     inputToken: input.inputToken,
     account: input.account,
     approvalMode: input.approvalMode,
-    allowanceMode: input.allowanceMode === 'force' ? 'force' : 'refresh-if-needed',
+    allowanceMode: input.allowanceMode,
   });
 }

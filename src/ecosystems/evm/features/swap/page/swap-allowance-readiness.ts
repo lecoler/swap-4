@@ -2,13 +2,14 @@ import { ZERO_ADDRESS } from '../../../config/chains';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
 import type { Address, Token } from '../../../domains/routefi/types';
+import type { SwapAllowanceContext } from '../../../domains/wallet/swap-allowance-snapshot';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 
 function isAddress(value: string): value is Address {
   return /^0x[0-9a-fA-F]{40}$/.test(value);
 }
 
-function quoteAllowanceSpender(quote: QuoteResult): Address | undefined {
+export function quoteAllowanceSpender(quote: QuoteResult): Address | undefined {
   if (quote.sourceId === 'routefi') {
     const raw = quote.raw as Partial<RouteFiOnchainRawQuote> | undefined;
     const spender = raw?.config?.enabled ? raw.config.contracts.swapExecutor : undefined;
@@ -18,6 +19,24 @@ function quoteAllowanceSpender(quote: QuoteResult): Address | undefined {
   const raw = quote.raw as { contracts?: { contract?: unknown } } | undefined;
   const spender = raw?.contracts?.contract;
   return typeof spender === 'string' && isAddress(spender) ? spender : undefined;
+}
+
+export function resolveSwapAllowanceContext(input: {
+  chainId: number;
+  owner?: Address;
+  token?: Token;
+  quote?: QuoteResult;
+}): SwapAllowanceContext | undefined {
+  if (!input.owner || !input.token || !input.quote) return undefined;
+  if (input.token.address.toLowerCase() === ZERO_ADDRESS) return undefined;
+  const spender = quoteAllowanceSpender(input.quote);
+  if (!spender) return undefined;
+  return {
+    chainId: input.chainId,
+    account: input.owner,
+    token: input.token.address,
+    spender,
+  };
 }
 
 interface RouteFiAllowancePreloadContext {
@@ -52,13 +71,13 @@ export function buildSwapAllowanceReadinessKey(input: {
   if (input.token.address.toLowerCase() === ZERO_ADDRESS) {
     return [input.chainId, input.owner.toLowerCase(), ZERO_ADDRESS, 'native'].join(':');
   }
-  const spender = quoteAllowanceSpender(input.quote);
-  if (!spender) return '';
+  const context = resolveSwapAllowanceContext(input);
+  if (!context) return '';
   return [
-    input.chainId,
-    input.owner.toLowerCase(),
-    input.token.address.toLowerCase(),
-    spender.toLowerCase(),
+    context.chainId,
+    context.account.toLowerCase(),
+    context.token.toLowerCase(),
+    context.spender.toLowerCase(),
   ].join(':');
 }
 

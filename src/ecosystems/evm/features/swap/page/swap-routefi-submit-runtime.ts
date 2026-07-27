@@ -20,9 +20,16 @@ import {
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import { notifyTxFailed, notifyTxSubmitted, notifyTxSuccess } from '../../../domains/tx/tx-notifications';
 import {
+  buildSwapTradeContextKey,
   markSwapAllowanceSnapshotStale,
   refreshSwapAllowanceFromApproveTx,
+  refreshSwapAllowanceSnapshot,
 } from '../../../domains/wallet/swap-allowance-snapshot';
+import {
+  findPendingSwapApprovalStep,
+  removePendingSwapApprovalSubmission,
+  savePendingSwapApprovalSubmission,
+} from '../../../domains/wallet/swap-approval-submissions';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import { buildRouteFiRouteCacheContext, claimRouteFiRoute } from '../quote/routefi-route-cache';
 import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
@@ -156,7 +163,7 @@ export async function runRouteFiSubmitRuntime({
       account: activeWallet.account,
       recipient: submitRecipient,
       baseSlippageBps: input.slippageBps,
-      allowanceMode: 'force',
+      allowanceMode: 'cache-only',
       approvalMode: input.approvalMode,
     });
     assertCurrentRouteFiContext();
@@ -167,6 +174,7 @@ export async function runRouteFiSubmitRuntime({
       receiveAmount: input.receiveAmount,
     };
     input.setFinalQuote(resolvedFinalQuote);
+    const submitIntent = input.submitIntent ?? 'swap';
 
     const rebuildAfterApproval = async () => {
       assertCurrentRouteFiContext();
@@ -177,12 +185,15 @@ export async function runRouteFiSubmitRuntime({
     };
 
     if (resolvedFinalQuote.needApprove && resolvedFinalQuote.approveTx) {
-      if (input.batchGasSavingEnabled && !input.atomicBatchSupported) {
+      if (submitIntent === 'swap' && input.batchGasSavingEnabled && !input.atomicBatchSupported) {
         throw new Error('ROUTEFI_ATOMIC_BATCH_UNAVAILABLE');
       }
-      if (input.batchGasSavingEnabled && input.atomicBatchSupported) {
+      if (submitIntent === 'swap' && input.batchGasSavingEnabled && input.atomicBatchSupported) {
         assertCurrentRouteFiContext();
         input.setStatus('batchSubmitting');
+        const { batchId } = await submitRouteFiAtomicBatch(activeWallet, resolvedFinalQuote, {
+          capabilityAlreadyRefreshed: true,
+        });
         if (resolvedFinalQuote.approval) {
           markSwapAllowanceSnapshotStale({
             chainId: input.chainId,
@@ -191,9 +202,6 @@ export async function runRouteFiSubmitRuntime({
             spender: resolvedFinalQuote.approval.spender,
           });
         }
-        const { batchId } = await submitRouteFiAtomicBatch(activeWallet, resolvedFinalQuote, {
-          capabilityAlreadyRefreshed: true,
-        });
         const createdAt = Date.now();
         const id = routeFiTrackingId('batch', input.chainId, batchId);
         const routeLabel = submissionSnapshot.preview?.route?.label
@@ -243,6 +251,14 @@ export async function runRouteFiSubmitRuntime({
 
         const result = await waitForRouteFiAtomicBatchStatus(activeWallet, batchId);
         if (result.state === 'failed') {
+          if (resolvedFinalQuote.approval) {
+            void refreshSwapAllowanceSnapshot({
+              chainId: input.chainId,
+              account: activeWallet.account,
+              token: resolvedFinalQuote.approval.token,
+              spender: resolvedFinalQuote.approval.spender,
+            }).catch(() => undefined);
+          }
           notifyTxFailed(id, result.txHash ? { txHash: result.txHash } : {});
           input.onTradeRecorded?.({ ...record, status: 'failed', txHash: result.txHash });
           removePendingRouteFiSubmission(input.chainId, activeWallet.account, id);
@@ -265,9 +281,70 @@ export async function runRouteFiSubmitRuntime({
       const approvalTxs = resolvedFinalQuote.approveTxs?.length
         ? resolvedFinalQuote.approveTxs
         : [resolvedFinalQuote.approveTx];
-      const approvalTx = approvalTxs[0];
+      if (submitIntent === 'swap') {
+        input.setStatus('approveReady');
+        return;
+      }
+      const semanticSteps = resolvedFinalQuote.approval?.decision.plan.steps ?? [];
+      const stepIndex = semanticSteps.findIndex((step) => (
+        submitIntent === 'resetApproval' ? step.kind === 'reset' : step.kind === 'approve'
+      ));
+      if (stepIndex < 0) {
+        input.setStatus(resolvedFinalQuote.needApprove ? 'approveReady' : 'readyToSwap');
+        return;
+      }
+      if (submitIntent === 'approve' && semanticSteps[0]?.kind === 'reset') {
+        input.setStatus('approveReady');
+        return;
+      }
+      const approvalTx = approvalTxs[stepIndex];
       if (approvalTx) {
         assertCurrentRouteFiContext();
+        const stepKind = semanticSteps[stepIndex]?.kind ?? 'approve';
+        const decision = resolvedFinalQuote.approval?.decision;
+        const existingGenericApproval = decision
+          ? findPendingSwapApprovalStep(
+              input.chainId,
+              activeWallet.account,
+              decision.allowanceContextKey,
+              stepKind,
+            )
+          : undefined;
+        if (existingGenericApproval) {
+          input.setStatus('approvalPending');
+          const { waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
+          try {
+            const receipt = await waitForSubmittedTxReceipt(activeWallet, existingGenericApproval.txHash);
+            if (receipt.status === 'reverted') {
+              await refreshSwapAllowanceFromApproveTx({
+                chainId: input.chainId,
+                account: activeWallet.account,
+                approveTx: existingGenericApproval.tx,
+              }).catch(() => undefined);
+              removePendingSwapApprovalSubmission(
+                input.chainId,
+                activeWallet.account,
+                existingGenericApproval.txHash,
+              );
+              throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_REVERTED', 'error');
+            }
+            await refreshSwapAllowanceFromApproveTx({
+              chainId: input.chainId,
+              account: activeWallet.account,
+              approveTx: existingGenericApproval.tx,
+            });
+            removePendingSwapApprovalSubmission(
+              input.chainId,
+              activeWallet.account,
+              existingGenericApproval.txHash,
+            );
+            await rebuildAfterApproval();
+          } catch (error) {
+            if (error instanceof HandledRouteFiSubmitError) throw error;
+            throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_STATUS_UNKNOWN', 'approvalPending');
+          }
+          return;
+        }
         const existingApproval = findPendingRouteFiApproval(
           input.chainId,
           activeWallet.account,
@@ -326,24 +403,27 @@ export async function runRouteFiSubmitRuntime({
         };
         const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
         assertCurrentRouteFiContext();
-        if (resolvedFinalQuote.approval) {
-          markSwapAllowanceSnapshotStale({
-            chainId: input.chainId,
-            account: activeWallet.account,
-            token: resolvedFinalQuote.approval.token,
-            spender: resolvedFinalQuote.approval.spender,
-          });
-        }
         await submitApproveTx(activeWallet, preparedFinalQuote, async (approveHash) => {
+          if (resolvedFinalQuote.approval) {
+            markSwapAllowanceSnapshotStale({
+              chainId: input.chainId,
+              account: activeWallet.account,
+              token: resolvedFinalQuote.approval.token,
+              spender: resolvedFinalQuote.approval.spender,
+            });
+          }
           const createdAt = Date.now();
           const id = routeFiTrackingId('approval', input.chainId, approveHash);
+          const approvalTitle = stepKind === 'reset'
+            ? t('Reset Approval Transaction')
+            : t('Approval Transaction');
           const record: TradeRecord = {
             id,
             chainId: input.chainId,
             wallet: activeWallet.account,
             type: 'approve',
             status: 'submitted',
-            title: t('Approval Transaction'),
+            title: approvalTitle,
             tokenInSymbol: inputToken.symbol,
             txHash: approveHash,
             createdAt,
@@ -351,32 +431,51 @@ export async function runRouteFiSubmitRuntime({
           notifyTxSubmitted({
             id,
             chainId: input.chainId,
-            title: record.title ?? t('Approval Transaction'),
+            title: record.title ?? approvalTitle,
             txHash: approveHash,
             createdAt,
           });
           input.onTradeRecorded?.(record);
-          savePendingRouteFiSubmission({
-            kind: 'approval',
-            id,
-            chainId: input.chainId,
-            wallet: activeWallet.account,
-            txHash: approveHash,
-            approveTx: preparedApproveTx,
-            context: {
-              quoteKey: submitContext.quoteKey,
-              tokenInAddress: inputToken.address,
-              tokenOutAddress: outputToken.address,
-            },
-            record,
-            createdAt,
-          });
+          if (resolvedFinalQuote.approval) {
+            const approvalDecision = resolvedFinalQuote.approval.decision;
+            savePendingSwapApprovalSubmission({
+              schemaVersion: 1,
+              stepKind,
+              chainId: input.chainId,
+              account: activeWallet.account,
+              token: resolvedFinalQuote.approval.token,
+              spender: resolvedFinalQuote.approval.spender,
+              tokenSymbol: inputToken.symbol,
+              approvalMode: resolvedFinalQuote.approval.mode,
+              requiredAmount: resolvedFinalQuote.approval.requiredAmount.toString(),
+              targetAmount: semanticSteps[stepIndex]?.amount.toString()
+                ?? resolvedFinalQuote.approval.decision.plan.targetAmount.toString(),
+              txHash: approveHash,
+              tx: preparedApproveTx,
+              allowanceContextKey: approvalDecision.allowanceContextKey,
+              approvalDecisionKey: approvalDecision.approvalDecisionKey,
+              tradeContextKey: buildSwapTradeContextKey({
+                approvalDecisionKey: approvalDecision.approvalDecisionKey,
+                tokenOut: outputToken.address,
+                quoteSide: input.editedSide,
+                recipient: submitRecipient ?? activeWallet.account,
+                slippageBps: input.slippageBps,
+                executableKey: submitContext.quoteKey,
+              }),
+              createdAt,
+            });
+          }
           try {
             const receipt = await waitForSubmittedTxReceipt(activeWallet, approveHash);
             if (receipt.status === 'reverted') {
+              await refreshSwapAllowanceFromApproveTx({
+                chainId: input.chainId,
+                account: activeWallet.account,
+                approveTx: preparedApproveTx,
+              }).catch(() => undefined);
               notifyTxFailed(id);
               input.onTradeRecorded?.({ ...record, status: 'failed' });
-              removePendingRouteFiSubmission(input.chainId, activeWallet.account, id);
+              removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, approveHash);
               throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_REVERTED', 'error');
             }
             notifyTxSuccess(id);
@@ -386,7 +485,7 @@ export async function runRouteFiSubmitRuntime({
               account: activeWallet.account,
               approveTx: preparedApproveTx,
             });
-            removePendingRouteFiSubmission(input.chainId, activeWallet.account, id);
+            removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, approveHash);
           } catch (receiptError) {
             if (receiptError instanceof HandledRouteFiSubmitError) throw receiptError;
             throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_STATUS_UNKNOWN', 'approvalPending');
@@ -397,6 +496,10 @@ export async function runRouteFiSubmitRuntime({
       return;
     }
 
+    if (submitIntent !== 'swap') {
+      input.setStatus('readyToSwap');
+      return;
+    }
     input.setStatus('swapSubmitting');
     const preparedSwapTx = await prepareRouteFiTransaction({
       client: routeFiPublicClient(activeWallet),
@@ -421,14 +524,6 @@ export async function runRouteFiSubmitRuntime({
     }
     const { submitSwapTx } = await import('../../../domains/wallet/transactions');
     assertCurrentRouteFiContext();
-    if (resolvedFinalQuote.approval) {
-      markSwapAllowanceSnapshotStale({
-        chainId: input.chainId,
-        account: activeWallet.account,
-        token: resolvedFinalQuote.approval.token,
-        spender: resolvedFinalQuote.approval.spender,
-      });
-    }
     const swapHash = await submitSwapTx(activeWallet, { ...resolvedFinalQuote, swapTx: preparedSwapTx });
     recordSubmittedTrade(swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
   } finally {

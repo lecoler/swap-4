@@ -4,12 +4,14 @@ import { readErc20Allowance } from './allowance';
 import type { AllowanceReadClient } from './allowance';
 import type { SwapApprovalMode } from './swap-approval-mode';
 import { decodeFunctionData, erc20Abi } from 'viem';
+import { MAX_UINT256_APPROVAL } from './approval';
 
 export interface SwapAllowanceContext {
   chainId: number;
   account: Address;
   token: Address;
   spender: Address;
+  contextRevision?: string;
 }
 
 export type SwapAllowanceSnapshot =
@@ -31,6 +33,7 @@ export type SwapAllowanceSnapshot =
     });
 
 export interface SwapApprovalDecisionKey extends SwapAllowanceContext {
+  sourceId: string;
   snapshotRevision: number;
   mode: SwapApprovalMode;
   requiredAmount: bigint;
@@ -39,6 +42,7 @@ export interface SwapApprovalDecisionKey extends SwapAllowanceContext {
 type AllowanceReader = (context: SwapAllowanceContext) => Promise<bigint>;
 
 const snapshots = new Map<string, SwapAllowanceSnapshot>();
+const listeners = new Set<(contextKey: string, snapshot: SwapAllowanceSnapshot) => void>();
 const inFlight = new Map<string, {
   revision: number;
   force: boolean;
@@ -55,6 +59,7 @@ function normalizeContext(context: SwapAllowanceContext): SwapAllowanceContext {
     account: normalizeAddress(context.account),
     token: normalizeAddress(context.token),
     spender: normalizeAddress(context.spender),
+    contextRevision: context.contextRevision || '1',
   };
 }
 
@@ -65,16 +70,58 @@ export function buildSwapAllowanceContextKey(context: SwapAllowanceContext): str
     normalized.account,
     normalized.token,
     normalized.spender,
+    normalized.contextRevision,
   ].join(':');
 }
 
 export function buildSwapApprovalDecisionKey(input: SwapApprovalDecisionKey): string {
   return [
     buildSwapAllowanceContextKey(input),
-    input.snapshotRevision,
+    input.sourceId,
     input.mode,
     input.requiredAmount.toString(),
+    input.snapshotRevision,
   ].join(':');
+}
+
+export function buildSwapTradeContextKey(input: {
+  approvalDecisionKey: string;
+  tokenOut: Address;
+  quoteSide: string;
+  recipient: Address;
+  slippageBps: number;
+  executableKey: string;
+}): string {
+  return [
+    input.approvalDecisionKey,
+    input.tokenOut.toLowerCase(),
+    input.quoteSide,
+    input.recipient.toLowerCase(),
+    input.slippageBps,
+    input.executableKey,
+  ].join(':');
+}
+
+function storeSnapshot(key: string, snapshot: SwapAllowanceSnapshot): SwapAllowanceSnapshot {
+  snapshots.set(key, snapshot);
+  listeners.forEach((listener) => listener(key, snapshot));
+  return snapshot;
+}
+
+export function subscribeSwapAllowanceSnapshots(
+  listener: (contextKey: string, snapshot: SwapAllowanceSnapshot) => void,
+): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
+
+export function shouldPeriodicallyRefreshSwapAllowance(
+  snapshot: SwapAllowanceSnapshot,
+  mode: SwapApprovalMode,
+): boolean {
+  return mode === 'exact'
+    || snapshot.status !== 'ready'
+    || snapshot.allowance !== MAX_UINT256_APPROVAL;
 }
 
 function nextRevision(key: string): number {
@@ -108,8 +155,7 @@ export function writeSwapAllowanceSnapshot(
     revision: nextRevision(key),
     observedAt: context.observedAt ?? Date.now(),
   };
-  snapshots.set(key, snapshot);
-  return snapshot;
+  return storeSnapshot(key, snapshot);
 }
 
 export function markSwapAllowanceSnapshotStale(context: SwapAllowanceContext): SwapAllowanceSnapshot {
@@ -121,8 +167,7 @@ export function markSwapAllowanceSnapshotStale(context: SwapAllowanceContext): S
     revision: nextRevision(key),
     invalidatedAt: Date.now(),
   };
-  snapshots.set(key, snapshot);
-  return snapshot;
+  return storeSnapshot(key, snapshot);
 }
 
 export function writeSwapAllowanceUnknown(
@@ -137,8 +182,7 @@ export function writeSwapAllowanceUnknown(
     revision: nextRevision(key),
     reason,
   };
-  snapshots.set(key, snapshot);
-  return snapshot;
+  return storeSnapshot(key, snapshot);
 }
 
 async function defaultRead(context: SwapAllowanceContext, client?: AllowanceReadClient): Promise<bigint> {
@@ -155,6 +199,7 @@ async function readSnapshot(input: SwapAllowanceContext & {
   read?: AllowanceReader;
   client?: AllowanceReadClient;
   force: boolean;
+  quiet?: boolean;
 }): Promise<SwapAllowanceSnapshot> {
   const context = normalizeContext(input);
   if (context.token === ZERO_ADDRESS) {
@@ -169,34 +214,45 @@ async function readSnapshot(input: SwapAllowanceContext & {
     try {
       await pending.promise;
     } catch {
-      // A submit-time force read must still run after an older preload failed.
+      // An explicit lifecycle refresh must still run after an older preload failed.
     }
     return readSnapshot(input);
   }
 
-  const revision = nextRevision(key);
-  snapshots.set(key, {
-    ...context,
-    status: 'stale',
-    revision,
-    invalidatedAt: Date.now(),
-  });
+  const revision = input.quiet && existing?.status === 'ready'
+    ? existing.revision
+    : nextRevision(key);
+  if (!input.quiet || existing?.status !== 'ready') {
+    storeSnapshot(key, {
+      ...context,
+      status: 'stale',
+      revision,
+      invalidatedAt: Date.now(),
+    });
+  }
   const promise = (input.read ? input.read(context) : defaultRead(context, input.client))
     .then((allowance) => {
-      if (snapshots.get(key)?.revision !== revision) return getSwapAllowanceSnapshot(context);
+      const current = snapshots.get(key);
+      if (current?.revision !== revision) return getSwapAllowanceSnapshot(context);
+      if (input.quiet && current.status === 'ready' && current.allowance === allowance) {
+        return storeSnapshot(key, { ...current, observedAt: Date.now() });
+      }
+      const nextReadyRevision = input.quiet && current.status === 'ready'
+        ? current.revision + 1
+        : revision;
       const ready: SwapAllowanceSnapshot = {
         ...context,
         status: 'ready',
         allowance,
-        revision,
+        revision: nextReadyRevision,
         observedAt: Date.now(),
       };
-      snapshots.set(key, ready);
-      return ready;
+      return storeSnapshot(key, ready);
     })
     .catch((error) => {
-      if (snapshots.get(key)?.revision === revision) {
-        snapshots.set(key, {
+      const current = snapshots.get(key);
+      if (current?.revision === revision && !(input.quiet && current.status === 'ready')) {
+        storeSnapshot(key, {
           ...context,
           status: 'unknown',
           revision,
@@ -224,6 +280,13 @@ export function refreshSwapAllowanceSnapshot(input: SwapAllowanceContext & {
   client?: AllowanceReadClient;
 }): Promise<SwapAllowanceSnapshot> {
   return readSnapshot({ ...input, force: true });
+}
+
+export function refreshSwapAllowanceSnapshotQuietly(input: SwapAllowanceContext & {
+  read?: AllowanceReader;
+  client?: AllowanceReadClient;
+}): Promise<SwapAllowanceSnapshot> {
+  return readSnapshot({ ...input, force: true, quiet: true });
 }
 
 export function allowanceContextFromApproveTx(input: {

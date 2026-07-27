@@ -4,9 +4,15 @@ import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Address, FinalQuote, PreviewQuote } from '../../../domains/routefi/types';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
 import {
+  buildSwapTradeContextKey,
   markSwapAllowanceSnapshotStale,
   refreshSwapAllowanceFromApproveTx,
 } from '../../../domains/wallet/swap-allowance-snapshot';
+import {
+  findPendingSwapApprovalStep,
+  removePendingSwapApprovalSubmission,
+  savePendingSwapApprovalSubmission,
+} from '../../../domains/wallet/swap-approval-submissions';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { loadAtomicBatchSupport } from '../../../domains/wallet/wallet-capabilities-cache';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
@@ -68,6 +74,7 @@ export async function runExistingStandardSubmit(
     loadFinalQuoteRuntime,
     recordSubmittedTrade,
   } = dependencies;
+  const submitIntent = input.submitIntent ?? 'swap';
 
   let currentFinalQuote = input.finalQuote;
   if (
@@ -84,7 +91,7 @@ export async function runExistingStandardSubmit(
       outputToken: input.tokenOut,
       account: activeWallet.account,
       approvalMode: input.approvalMode,
-      allowanceMode: 'force',
+      allowanceMode: 'cache-only',
     });
     input.setFinalQuote(currentFinalQuote);
     if (input.status === 'approveReady' && !currentFinalQuote.needApprove) {
@@ -97,7 +104,23 @@ export async function runExistingStandardSubmit(
     }
   }
 
-  if (input.status === 'approveReady' && currentFinalQuote) {
+  if (currentFinalQuote?.needApprove && submitIntent !== 'swap') {
+    const steps = currentFinalQuote.approval?.decision.plan.steps ?? [];
+    const stepIndex = steps.findIndex((step) => (
+      submitIntent === 'resetApproval' ? step.kind === 'reset' : step.kind === 'approve'
+    ));
+    if (stepIndex < 0 || (submitIntent === 'approve' && steps[0]?.kind === 'reset')) {
+      input.setStatus('approveReady');
+      return true;
+    }
+    const approvalTxs = currentFinalQuote.approveTxs?.length
+      ? currentFinalQuote.approveTxs
+      : currentFinalQuote.approveTx ? [currentFinalQuote.approveTx] : [];
+    const selectedApprovalTx = approvalTxs[stepIndex];
+    if (!selectedApprovalTx) {
+      input.setStatus('approveReady');
+      return true;
+    }
     const approveContext = buildSwapAsyncContext({
       quoteKey: input.currentQuoteKey,
       tokenIn: input.tokenIn,
@@ -105,16 +128,103 @@ export async function runExistingStandardSubmit(
       account: activeWallet.account,
     });
     input.setStatus('approving');
-    const { submitApproveTx } = await import('../../../domains/wallet/transactions');
-    markApprovalStale(input.chainId, activeWallet.account, currentFinalQuote);
-    const approveHash = await submitApproveTx(
-      activeWallet,
-      currentFinalQuote,
-      undefined,
-      { gasOverrides: currentGasOverrides() },
-    );
+    const decision = currentFinalQuote.approval?.decision;
+    const stepKind = steps[stepIndex]?.kind ?? 'approve';
+    const existingPending = decision
+      ? findPendingSwapApprovalStep(
+          input.chainId,
+          activeWallet.account,
+          decision.allowanceContextKey,
+          stepKind,
+        )
+      : undefined;
+    const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
+    if (existingPending) {
+      input.setStatus('approvalPending');
+      const receipt = await waitForSubmittedTxReceipt(activeWallet, existingPending.txHash);
+      if (receipt.status === 'reverted') {
+        await refreshSwapAllowanceFromApproveTx({
+          chainId: input.chainId,
+          account: activeWallet.account,
+          approveTx: existingPending.tx,
+        }).catch(() => undefined);
+        removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, existingPending.txHash);
+        throw new Error('SWAP_APPROVE_REVERTED');
+      }
+      await refreshSwapAllowanceFromApproveTx({
+        chainId: input.chainId,
+        account: activeWallet.account,
+        approveTx: existingPending.tx,
+      });
+      removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, existingPending.txHash);
+      input.setStatus('previewReady');
+      return true;
+    }
+    let submittedApprovalHash: `0x${string}` | undefined;
+    let approveHash: `0x${string}` | undefined;
+    try {
+      approveHash = await submitApproveTx(
+        activeWallet,
+        {
+          ...currentFinalQuote,
+          approveTx: selectedApprovalTx,
+          approveTxs: [selectedApprovalTx],
+        },
+        async (hash) => {
+          submittedApprovalHash = hash;
+          markApprovalStale(input.chainId, activeWallet.account, currentFinalQuote);
+          input.setStatus('approvalPending');
+          if (currentFinalQuote.approval && input.tokenOut) {
+            const approvalDecision = currentFinalQuote.approval.decision;
+            savePendingSwapApprovalSubmission({
+              schemaVersion: 1,
+              stepKind,
+              chainId: input.chainId,
+              account: activeWallet.account,
+              token: currentFinalQuote.approval.token,
+              spender: currentFinalQuote.approval.spender,
+              tokenSymbol: input.tokenIn?.symbol,
+              approvalMode: currentFinalQuote.approval.mode,
+              requiredAmount: currentFinalQuote.approval.requiredAmount.toString(),
+              targetAmount: steps[stepIndex]?.amount.toString()
+                ?? currentFinalQuote.approval.decision.plan.targetAmount.toString(),
+              txHash: hash,
+              tx: selectedApprovalTx,
+              allowanceContextKey: approvalDecision.allowanceContextKey,
+              approvalDecisionKey: approvalDecision.approvalDecisionKey,
+              tradeContextKey: buildSwapTradeContextKey({
+                approvalDecisionKey: approvalDecision.approvalDecisionKey,
+                tokenOut: input.tokenOut.address,
+                quoteSide: input.editedSide,
+                recipient: activeWallet.account,
+                slippageBps: input.slippageBps,
+                executableKey: input.currentQuoteKey,
+              }),
+              createdAt: Date.now(),
+            });
+          }
+          const receipt = await waitForSubmittedTxReceipt(activeWallet, hash);
+          if (receipt.status === 'reverted') {
+            await refreshSwapAllowanceFromApproveTx({
+              chainId: input.chainId,
+              account: activeWallet.account,
+              approveTx: selectedApprovalTx,
+            }).catch(() => undefined);
+            throw new Error('SWAP_APPROVE_REVERTED');
+          }
+        },
+        { gasOverrides: currentGasOverrides() },
+      );
+    } catch (error) {
+      if (submittedApprovalHash && error instanceof Error && error.message === 'SWAP_APPROVE_REVERTED') {
+        removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, submittedApprovalHash);
+      }
+      throw error;
+    }
     if (approveHash) {
-      const title = t('Approval Transaction');
+      const title = stepKind === 'reset'
+        ? t('Reset Approval Transaction')
+        : t('Approval Transaction');
       notifyTx({
         chainId: input.chainId,
         title,
@@ -131,11 +241,12 @@ export async function runExistingStandardSubmit(
         txHash: approveHash,
         createdAt: Date.now(),
       });
+      removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, approveHash);
     }
     await refreshSwapAllowanceFromApproveTx({
       chainId: input.chainId,
       account: activeWallet.account,
-      approveTx: currentFinalQuote.approveTx,
+      approveTx: selectedApprovalTx,
     });
     if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return true;
 
@@ -160,10 +271,14 @@ export async function runExistingStandardSubmit(
     return true;
   }
 
-  if (input.status === 'readyToSwap' && currentFinalQuote) {
+  if (submitIntent !== 'swap' && currentFinalQuote && !currentFinalQuote.needApprove) {
+    input.setStatus('readyToSwap');
+    return true;
+  }
+
+  if (submitIntent === 'swap' && currentFinalQuote && !currentFinalQuote.needApprove) {
     input.setStatus('swapSubmitting');
     const { submitSwapTx } = await import('../../../domains/wallet/transactions');
-    markApprovalStale(input.chainId, activeWallet.account, currentFinalQuote);
     const swapHash = await submitSwapTx(
       activeWallet,
       currentFinalQuote,
@@ -200,10 +315,11 @@ export async function runQuotedStandardSubmit(
     outputToken: input.tokenOut,
     account: activeWallet.account,
     approvalMode: input.approvalMode,
-    allowanceMode: 'force',
+    allowanceMode: 'cache-only',
   });
   if (!nextFinal) throw new Error(t('Quote preview is unavailable. Please try again.'));
   const resolvedFinalQuote = nextFinal;
+  const submitIntent = input.submitIntent ?? 'swap';
   const submissionSnapshot: SubmittedTradeSnapshot = {
     preview: refreshed.preview,
     quoteResult: refreshed.quoteResult,
@@ -213,17 +329,17 @@ export async function runQuotedStandardSubmit(
   input.setFinalQuote(resolvedFinalQuote);
 
   if (resolvedFinalQuote.needApprove) {
-    if (input.batchGasSavingEnabled) {
+    if (submitIntent === 'swap' && input.batchGasSavingEnabled) {
       const batchSupported = await loadAtomicBatchSupport(activeWallet);
       if (batchSupported) {
         input.setStatus('batchSubmitting');
         const { submitBatchedFinalQuote } = await import('../../../domains/wallet/transactions');
-        markApprovalStale(input.chainId, activeWallet.account, resolvedFinalQuote);
         const result = await submitBatchedFinalQuote(
           activeWallet,
           resolvedFinalQuote,
           { gasOverrides: currentGasOverrides() },
         );
+        markApprovalStale(input.chainId, activeWallet.account, resolvedFinalQuote);
         if (result.swapHash) {
           recordSubmittedTrade(result.swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
         } else {
@@ -251,13 +367,22 @@ export async function runQuotedStandardSubmit(
         return;
       }
     }
+    if (submitIntent !== 'swap') {
+      input.setFinalQuote(resolvedFinalQuote);
+      input.setStatus('approveReady');
+      await runExistingStandardSubmit({ ...dependencies, input: { ...input, finalQuote: resolvedFinalQuote } });
+      return;
+    }
     input.setStatus('approveReady');
     return;
   }
 
+  if (submitIntent !== 'swap') {
+    input.setStatus('readyToSwap');
+    return;
+  }
   input.setStatus('swapSubmitting');
   const { submitSwapTx } = await import('../../../domains/wallet/transactions');
-  markApprovalStale(input.chainId, activeWallet.account, resolvedFinalQuote);
   const swapHash = await submitSwapTx(
     activeWallet,
     resolvedFinalQuote,

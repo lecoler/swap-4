@@ -98,6 +98,11 @@ export interface FinalQuote {
     requiredAmount: bigint;
     mode: import('../wallet/swap-approval-mode').SwapApprovalMode;
     snapshotRevision: number;
+    decision: {
+      plan: import('../wallet/swap-approval-mode').SwapApprovalPlan;
+      allowanceContextKey: string;
+      approvalDecisionKey: string;
+    };
   };
   approveTxs?: TxPayload[];
   approveTx?: TxPayload;

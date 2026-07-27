@@ -1,5 +1,8 @@
 import type { Token } from '../../../domains/routefi/types';
 import type { SubmitAttemptPhase } from './swap-submit-attempt';
+import type { SwapSubmitIntent } from './swap-submit-attempt';
+import type { SwapApprovalPlan } from '../../../domains/wallet/swap-approval-mode';
+import type { Erc20ApprovalStrategy } from '../../../domains/wallet/approval-policy';
 
 export type QuoteActionStatus =
   | 'idle'
@@ -182,4 +185,124 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   ].some((value) => value === false);
   if (readinessPending && input.quote.status !== 'ready') return blocked(input.text.routeSearching);
   return { kind: 'submitIntent', label: input.text.submit, disabled: false, warning: Boolean(input.warning) };
+}
+
+export type ResetApprovalAction =
+  | { kind: 'hidden' }
+  | { kind: 'checking' }
+  | { kind: 'notRequired' }
+  | { kind: 'required' }
+  | { kind: 'submitting' }
+  | { kind: 'pending' }
+  | { kind: 'completed' }
+  | { kind: 'failed' };
+
+export type ApprovalAction =
+  | { kind: 'checking' }
+  | { kind: 'blockedByReset' }
+  | { kind: 'required'; update: boolean }
+  | { kind: 'submitting' }
+  | { kind: 'pending' }
+  | { kind: 'approved' }
+  | { kind: 'failed' };
+
+export type TradeAction =
+  | { kind: 'blocked'; base: SwapAction }
+  | { kind: 'ready'; base: SwapAction }
+  | { kind: 'preparing' }
+  | { kind: 'submitting' }
+  | { kind: 'failed' };
+
+export interface SeparatedSwapActions {
+  resetApproval: ResetApprovalAction;
+  approval: ApprovalAction;
+  trade: TradeAction;
+}
+
+export function resolveSeparatedSwapActions(input: {
+  strategy: Erc20ApprovalStrategy;
+  plan?: SwapApprovalPlan;
+  baseAction: SwapAction;
+  allowanceReady: boolean;
+  submitAttemptPhase: SubmitAttemptPhase;
+  submitIntent?: SwapSubmitIntent;
+}): SeparatedSwapActions {
+  const resetHidden = input.strategy === 'direct';
+  const checking: SeparatedSwapActions = {
+    resetApproval: resetHidden ? { kind: 'hidden' } : { kind: 'checking' },
+    approval: { kind: 'checking' },
+    trade: { kind: 'blocked', base: input.baseAction },
+  };
+  if (!input.allowanceReady || !input.plan) return checking;
+
+  const intent = input.submitIntent;
+  const phase = input.submitAttemptPhase;
+  if (phase === 'failed') {
+    const requiresReset = input.plan.steps[0]?.kind === 'reset';
+    const satisfied = input.plan.status === 'satisfied';
+    return {
+      resetApproval: resetHidden
+        ? { kind: 'hidden' }
+        : intent === 'resetApproval'
+          ? { kind: 'failed' }
+          : input.plan.currentAllowance === 0n || !requiresReset
+            ? { kind: 'notRequired' }
+            : { kind: 'required' },
+      approval: intent === 'approve'
+        ? { kind: 'failed' }
+        : satisfied
+          ? { kind: 'approved' }
+          : requiresReset
+            ? { kind: 'blockedByReset' }
+            : { kind: 'required', update: input.plan.reason === 'exceeds-precision-range' },
+      trade: intent === 'swap'
+        ? { kind: 'failed' }
+        : satisfied
+          ? { kind: 'ready', base: input.baseAction }
+          : { kind: 'blocked', base: input.baseAction },
+    };
+  }
+  const intentBusy = phase !== 'idle' && phase !== 'approveReady' && phase !== 'swapReady';
+  if (intentBusy) {
+    const activeKind = phase === 'approvalPending' ? 'pending' : 'submitting';
+    return {
+      resetApproval: resetHidden
+        ? { kind: 'hidden' }
+        : intent === 'resetApproval'
+          ? { kind: activeKind }
+          : input.plan.currentAllowance === 0n
+            ? { kind: 'notRequired' }
+            : { kind: 'required' },
+      approval: intent === 'approve'
+        ? { kind: activeKind }
+        : input.plan.steps[0]?.kind === 'reset'
+          ? { kind: 'blockedByReset' }
+          : input.plan.status === 'satisfied'
+            ? { kind: 'approved' }
+            : { kind: 'required', update: input.plan.reason === 'exceeds-precision-range' },
+      trade: intent === 'swap'
+        ? { kind: phase === 'swapSubmitting' ? 'submitting' : 'preparing' }
+        : { kind: 'blocked', base: input.baseAction },
+    };
+  }
+
+  const requiresReset = input.plan.steps[0]?.kind === 'reset';
+  const satisfied = input.plan.status === 'satisfied';
+  return {
+    resetApproval: resetHidden
+      ? { kind: 'hidden' }
+      : input.plan.currentAllowance === 0n
+        ? { kind: 'notRequired' }
+        : requiresReset
+          ? { kind: 'required' }
+          : { kind: 'notRequired' },
+    approval: satisfied
+      ? { kind: 'approved' }
+      : requiresReset
+        ? { kind: 'blockedByReset' }
+        : { kind: 'required', update: input.plan.reason === 'exceeds-precision-range' },
+    trade: satisfied
+      ? { kind: 'ready', base: input.baseAction }
+      : { kind: 'blocked', base: input.baseAction },
+  };
 }

@@ -190,7 +190,7 @@ describe('SwapPanel', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('accepts submit intent while background readiness is still pending', async () => {
+  it('keeps write actions disabled while allowance readiness is pending', async () => {
     const onSubmit = vi.fn();
     render(
       <SwapPanel
@@ -219,9 +219,9 @@ describe('SwapPanel', () => {
     );
 
     const button = await screen.findByRole('button', { name: '交易' }) as HTMLButtonElement;
-    expect(button.disabled).toBe(false);
+    expect(button.disabled).toBe(true);
     fireEvent.click(button);
-    expect(onSubmit).toHaveBeenCalledOnce();
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it('keeps preparing loading visible when a quote update changes the legacy status', () => {
@@ -281,5 +281,100 @@ describe('SwapPanel', () => {
     const button = await screen.findByRole('button', { name: '余额不足' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-busy')).toBeNull();
+  });
+
+  it('renders independent approval and trade actions for ordinary ERC-20 input', async () => {
+    const onApprove = vi.fn();
+    const onSwap = vi.fn();
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        receiveAmount="2"
+        payBalance="10"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        allowanceReady
+        approvalPlan={{
+          kind: 'approve',
+          strategy: 'direct',
+          status: 'action-required',
+          reason: 'insufficient',
+          currentAllowance: 0n,
+          requiredAmount: 100n,
+          targetAmount: 100n,
+          steps: [{ kind: 'approve', amount: 100n }],
+          approvalAmounts: [100n],
+        }}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+        onApprove={onApprove}
+        onSwap={onSwap}
+      />,
+    );
+
+    const approve = await screen.findByRole('button', { name: '授权 W' }) as HTMLButtonElement;
+    const trade = screen.getByRole('button', { name: '请先授权' }) as HTMLButtonElement;
+    expect(approve.disabled).toBe(false);
+    expect(trade.disabled).toBe(true);
+    fireEvent.click(approve);
+    expect(onApprove).toHaveBeenCalledOnce();
+    expect(onSwap).not.toHaveBeenCalled();
+  });
+
+  it('keeps reset and approval side by side for reset-to-zero tokens', async () => {
+    const ethereumUsdt: Token = {
+      chainId: 1,
+      address: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
+      symbol: 'USDT',
+      decimals: 6,
+    };
+    render(
+      <SwapPanel
+        chainId={1}
+        tokenIn={ethereumUsdt}
+        tokenOut={ethereumUsdt}
+        payAmount="1"
+        receiveAmount="1"
+        payBalance="10"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        allowanceReady
+        approvalPlan={{
+          kind: 'approve',
+          strategy: 'reset-to-zero',
+          status: 'action-required',
+          reason: 'exceeds-precision-range',
+          currentAllowance: 200n,
+          requiredAmount: 100n,
+          targetAmount: 100n,
+          steps: [
+            { kind: 'reset', amount: 0n },
+            { kind: 'approve', amount: 100n },
+          ],
+          approvalAmounts: [0n, 100n],
+        }}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: '重置授权' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '请先重置授权' })).toBeTruthy();
+    expect(document.querySelector('.swap-approval-actions-paired')).toBeTruthy();
   });
 });

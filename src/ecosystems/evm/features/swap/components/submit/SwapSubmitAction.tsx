@@ -9,12 +9,38 @@ import {
   SubmitIntentButton,
   TransactionLoadingButton,
 } from './SwapTransactionButtons';
+import { SwapSeparatedActions } from './SwapSeparatedActions';
+import type { Erc20ApprovalStrategy } from '../../../../domains/wallet/approval-policy';
+import type { SwapApprovalPlan } from '../../../../domains/wallet/swap-approval-mode';
+import type { SwapSubmitIntent } from '../../tx/swap-submit-attempt';
 
-export function SwapSubmitAction(props: { input: SwapActionInput; onSubmit: () => void }) {
+export function SwapSubmitAction(props: {
+  input: SwapActionInput;
+  onSubmit: () => void;
+  separated?: {
+    strategy: Erc20ApprovalStrategy;
+    plan?: SwapApprovalPlan;
+    allowanceReady: boolean;
+    submitIntent?: SwapSubmitIntent;
+    tokenSymbol: string;
+    onResetApproval: () => void;
+    onApprove: () => void;
+    onSwap: () => void;
+  };
+}) {
   if (props.input.walletConnected === 0) {
     return <BlockedSwapButton label={t('Network mismatch')} warning={false} />;
   }
   const action = resolveSwapAction(props.input);
+  if (props.separated) {
+    return (
+      <SwapSeparatedActions
+        {...props.separated}
+        baseAction={action}
+        submitAttemptPhase={props.input.submitAttemptPhase}
+      />
+    );
+  }
   switch (action.kind) {
     case 'connectWallet':
       return <ConnectWalletButton presentation="swap" label={t('Please connect wallet first')} warning={action.warning} onClick={props.onSubmit} />;

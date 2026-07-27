@@ -7,6 +7,8 @@ import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
 import type { AllowanceReadClient } from '../../wallet/allowance';
 import {
+  buildSwapAllowanceContextKey,
+  buildSwapApprovalDecisionKey,
   ensureSwapAllowanceSnapshot,
   getSwapAllowanceSnapshot,
   refreshSwapAllowanceSnapshot,
@@ -152,6 +154,13 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
   ));
   const needApprove = approveTxs.length > 0;
   const deadline = getDeadline(raw, options.now ?? Date.now);
+  const allowanceContext = {
+    chainId: options.chainId,
+    account: options.account,
+    token: options.inputToken.address,
+    spender,
+  };
+  const allowanceContextKey = buildSwapAllowanceContextKey(allowanceContext);
 
   return {
     finalQuoteId: `onchain-fixed-route-${options.quote.requestKey}`,
@@ -162,6 +171,17 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
       requiredAmount: bounds.requiredInput,
       mode: options.approvalMode ?? 'unlimited',
       snapshotRevision: allowanceSnapshot.revision,
+      decision: {
+        plan: approvalPlan,
+        allowanceContextKey,
+        approvalDecisionKey: buildSwapApprovalDecisionKey({
+          ...allowanceContext,
+          sourceId: 'routefi',
+          snapshotRevision: allowanceSnapshot.revision,
+          mode: options.approvalMode ?? 'unlimited',
+          requiredAmount: bounds.requiredInput,
+        }),
+      },
     },
     approveTxs: needApprove ? approveTxs : undefined,
     approveTx: approveTxs[0],

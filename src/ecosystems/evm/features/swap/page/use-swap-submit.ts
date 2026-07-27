@@ -2,6 +2,7 @@ import { useCallback, useRef } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 import type { SubmitAttemptController } from './use-swap-submit-attempt';
+import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 
 let submitRuntimePromise: Promise<typeof import('./swap-submit-runtime')> | undefined;
 
@@ -31,14 +32,15 @@ export function useSwapSubmit(input: UseSwapSubmitInput, attempt?: SubmitAttempt
     await runtime.preloadSwapSubmitDependencies();
   }, []);
 
-  const submit = async () => {
+  const submit = async (intentOrEvent?: SwapSubmitIntent | Event) => {
+    const intent = typeof intentOrEvent === 'string' ? intentOrEvent : 'swap';
     if (submitInFlightRef.current) return;
     submitInFlightRef.current = true;
-    const sessionId = attemptController.start();
+    const sessionId = attemptController.start(intent);
     const deadline = Date.now() + 15_000;
     try {
       const controller = await import('./swap-submit-controller');
-      await controller.runSwapSubmitController(() => inputRef.current, {
+      await controller.runSwapSubmitController(() => ({ ...inputRef.current, submitIntent: intent }), {
         sessionId,
         deadline,
         transition: attemptController.transition,

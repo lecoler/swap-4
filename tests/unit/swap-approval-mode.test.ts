@@ -95,6 +95,31 @@ describe('swap approval mode', () => {
       currentAllowance: MAX_UINT256_APPROVAL,
       requiredAmount: 100n,
       mode: 'exact',
-    })).toMatchObject({ kind: 'approve', approvalAmounts: [0n, 100n] });
+    })).toMatchObject({
+      kind: 'approve',
+      strategy: 'reset-to-zero',
+      status: 'action-required',
+      steps: [
+        { kind: 'reset', amount: 0n },
+        { kind: 'approve', amount: 100n },
+      ],
+      approvalAmounts: [0n, 100n],
+    });
+  });
+
+  it('retains a satisfied semantic plan for stable UI derivation', () => {
+    expect(resolveSwapApprovalPlan({
+      chainId: 1,
+      token: ethereumUsdt,
+      currentAllowance: 100n,
+      requiredAmount: 100n,
+      mode: 'exact',
+    })).toMatchObject({
+      kind: 'none',
+      strategy: 'reset-to-zero',
+      status: 'satisfied',
+      currentAllowance: 100n,
+      steps: [],
+    });
   });
 });
