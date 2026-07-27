@@ -36,8 +36,13 @@
    通过当前 calldata 的 Gas 预估；开启“节省 Gas”且 EIP-5792 批次包含授权动作时，由钱包
    管理整批模拟/估算，前端不得对尚未获得 allowance 的独立 swap 做必然失败的预估。
    `evm-v2-child` 全部 path 失败或 Handler 返回 `NO_LIQUIDITY` 时不得回退 RouteFi，UI
-   固定显示“此交易暂无流动性”。Handler 现有池识别、现价、RouteFi 测税、权限和提款方法
-   必须保持 ABI 与行为不变。
+   固定显示“此交易暂无流动性”。该模式必须复用 RouteFi 当前使用的 `QuoteDetails`、
+   `SwapTradeDetailsView`、`RoutePath`、展开交互和样式，不得创建 V2 专属交易详情面板；
+   V2 专用 Router/path/method/保护值/value 进入以 `sourceId` 判别的
+   `V2ChildQuoteDetails`，展示组件只消费公共 view model。页面会话内的 V2 数据按
+   route-search、quote-snapshot、executable、fixed-path-price 四层身份隔离；最终 calldata、
+   deadline、签名请求和钱包交易不得作为可复用报价缓存。Handler 现有池识别、现价、
+   RouteFi 测税、权限和提款方法必须保持 ABI 与行为不变。
 - Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。

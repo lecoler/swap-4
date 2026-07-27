@@ -609,18 +609,38 @@ interface TokenListToken {
 - 普通 token、Handler 未部署链、Native Wrap 和内盘不下载该 chunk。
 - 子币来源启用后不并行调用 RouteFi 争价。
 
-Handler 返回映射为现有 QuoteResult：
+Handler 返回分成“公共展示投影”和“V2 提交详情”两层：
 
-- `sourceId = evm-v2-child`；
-- `spender = routerAddress`；
-- `transaction.to = routerAddress`；
-- `transaction.value = swap.value`；
+- 公共 `QuoteResult` 使用 `sourceId = evm-v2-child`，映射输入/输出金额、价格、交易方向保护值、
+  path 地址和展示 metadata，供现有交易详情 UI 消费；
+- `V2ChildQuoteDetails` 只保存 V2 提交需要的 Router/spender、完整 path、method、
+  `amountOutMin/amountInMax`、Native value、Handler ABI version 和 Token List revision；
+- `V2ChildQuoteDetails` 通过 `sourceId: 'evm-v2-child'` 判别，只有 V2 submit runtime 可以
+  消费；不得把这些字段散落成所有 QuoteResult 来源都可见的可选字段，也不得只放进
+  `raw: unknown`；
+- `transaction.to = routerAddress`、`transaction.value = swap.value`；
 - Exact Input 映射 `expectedAmountOut = quotedAmountOut`、
   `minimumAmountOut = amountOutMin`；
 - Exact Output 映射 `expectedAmountIn = quotedAmountIn`、
   `maximumAmountIn = amountInMax`；
-- 保存完整 path 地址和展示 metadata；
 - 不创建 RouteFi Route、Leg 或 `routeHash`。
+
+#### 7.1.1 交易详情 UI 复用
+
+- `evm-v2-child` 必须继续复用现有 `QuoteDetails` → `SwapTradeDetailsView` 交易详情界面、
+  展开交互、样式、响应式与无障碍契约；不得新建 V2 专属详情面板或复制 CSS。
+- 现有 `routeFiState` 仅代表 RouteFi 的命名需要泛化为共享交易详情状态，不能把
+  `evm-v2-child` 伪装成 `sourceId = routefi`。
+- 公共展示投影按现有行结构提供：
+  - 价格：使用 V2 quoted input/output；
+  - 滑点：只显示 `displayedSlippageBps`，不显示私有执行缓冲；
+  - 方向保护：Exact Input 显示“最小接收”，Exact Output 显示“最大支付”；
+  - 税率：保留现有买/卖/转 UI 位置；没有适用于当前 V2 path 的可靠测税结果时显示现有
+    unavailable 占位，不得冒用 RouteFi 路径测税结果；
+  - 兑换路径：复用现有 `RoutePath` 单行轨道、横向 viewport 和 token metadata；协议 badge
+    使用通用 V2 来源标识，不伪造 Router 品牌。
+- `V2ChildQuoteDetails` 不直接传给展示组件；UI 只接收公共 view model，提交层私有字段变化
+  不得导致 RouteFi 详情组件分叉。
 
 ### 7.2 授权和提交
 
@@ -654,25 +674,20 @@ Handler 返回映射为现有 QuoteResult：
 重复发送的交易。最终 calldata、deadline、签名请求和钱包交易不得写入报价缓存；
 executable key 只是提交前证明“当前交易仍对应当前报价”的一次性身份校验。
 
-缓存至少按以下字段隔离：
+已确认按四层隔离：
 
-```text
-chainId
-tokenIn
-tokenOut
-quoteKind
-amountSpecified
-routerAddress
-path
-executionSlippageBps
-tokenListRevision
-handlerAddress
-handlerAbiVersion
-```
+1. `routeSearchKey`：chain、tokenIn/out、quoteKind、amountSpecified、router、合并后基本
+   代币组 fingerprint、executionSlippage、Token List revision、Handler address/ABI version；
+2. `quoteSnapshotId`：在 `routeSearchKey` 上加入返回 path、quoted amounts、保护值、
+   method/value 和本次请求序号，唯一标识本次 Handler 结果；
+3. `executableKey`：在 `quoteSnapshotId` 上加入当前 account、deadline、最终 calldata/value
+   和提交设置；只用于当前提交尝试，不进入报价缓存；
+4. `routePriceKey`：chain、router、固定 path、用于刷新价格的 amountIn、Token List revision
+   和 Handler ABI version；只用于展示现价。
 
-Quote 和指定 path 现价使用独立任务。path 可在相同 Router、端点和 Base revision 下复用，
-再调用固定 path 刷新。持久化 price 只用于显示，不能生成交易。具体 key 是否按第 9.2 节
-建议拆成四层，等待用户确认。
+Quote 和指定 path 现价使用独立任务。path 只能在相同 Router、端点、基本代币组 fingerprint
+和 Token List revision 下复用，再调用固定 path 刷新。持久化 price 只用于显示，不能生成
+交易。
 
 ## 8. 独立分包
 
@@ -715,28 +730,12 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
    尚未获得 allowance 的独立 swap 做预估，由钱包管理整个 EIP-5792 批次的模拟/估算。
 7. `evm-v2-child` 命中但全部 path 失败或 Handler 返回 `NO_LIQUIDITY` 时，不回退 RouteFi，
    UI 固定显示“此交易暂无流动性”。
+8. 缓存与快照身份按 route search、quote snapshot、executable、fixed-path price 四层隔离；
+   不缓存可重复提交的钱包交易。
+9. `V2ChildQuoteDetails` 采用 `sourceId` 判别的类型安全方案，但展示层继续复用 RouteFi 当前
+   使用的 `QuoteDetails` 和 `SwapTradeDetailsView`，不得创建 V2 专属交易详情 UI。
 
-### 9.2 需要继续确认的非 Handler 问题
-
-1. **旧数据什么时候可以复用**：这里的“缓存”主要指页面会话内的报价/path/现价快照，
-   不是长期保存一笔可重复发送的交易。发起询价时还没有 path，Handler 返回后才有 path，提交时
-   又新增账户和 deadline。当前计划把这些不同阶段的字段写在同一个“缓存 key”列表里，
-   实现时可能错误复用旧报价或旧 calldata。建议拆成：
-   - “询价请求标识”：币对、方向、金额、Router、基本代币组、执行滑点；
-   - “询价结果标识”：在请求标识上增加 Handler 返回的 path；
-   - “最终交易标识”：再增加当前钱包账户和 deadline；
-   - “路径现价标识”：只用于指定 path 的展示价格。
-   需要确认是否按此四层执行。
-2. **QuoteResult 如何承载 V2 专用交易数据**：“V2 私有报价数据”不是隐私数据，也不是
-   隐藏报价；它是只有 `evm-v2-child` 才需要、其他模式没有的结构化字段，例如 Router/
-   spender、完整 path、V2 method、`amountOutMin/amountInMax`、Native value、Handler
-   ABI version 和 Token List revision。页面公共区域只消费金额和路径展示，V2 submit
-   runtime 才消费这些字段构造交易。当前通用 `QuoteResult` 没有对应类型，需要确认：
-   - 推荐：增加由 `sourceId: 'evm-v2-child'` 判别的 `V2ChildQuoteDetails`，保持类型安全；
-   - 不推荐：把所有字段做成通用 `QuoteResult` 的可选字段，让 RouteFi/内盘也看到无意义字段；
-   - 禁止：只塞进 `raw: unknown` 后在提交时强制断言。
-
-### 9.3 留到最后讨论的 Handler 问题
+### 9.2 留到最后讨论的 Handler 问题
 
 - 合并后的基本代币组如何生成 2 hop/3 hop 候选、候选数量及 Gas/returndata 上限。
 - 指定 path 现价方法是否由 Handler 做 decimals 归一化，以及 Exact Output 使用哪个
@@ -757,7 +756,8 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 7. 更新 Token List v2 后端契约。
 8. 增加按字段能力解析的 parser、fixtures、metadata registry 和 revision 清理。
 9. 完成链级 `v2RoutingHandler` 配置，并注册 `evm-v2-child` lazy source。
-10. 实现 Handler client、QuoteResult mapper、本地 Router ABI 和 path 展示。
+10. 实现 Handler client、公共 QuoteResult 展示投影、`V2ChildQuoteDetails` 判别联合、
+    本地 Router ABI，并让 V2 复用现有 QuoteDetails/SwapTradeDetailsView 与 RoutePath。
 11. 按授权动作分离计划接入 Router spender；默认独立 Reset/Approve/Trade，仅在
     “节省 Gas”开启且钱包支持时接入 EIP-5792 原子批量。
 12. 在 `evm-v2-child` lazy adapter 内基于 UI 当前显示滑点计算
@@ -803,6 +803,10 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 - spender、transaction.to 和 Router 一致。
 - 不生成 RouteFi Route、Leg 或 `routeHash`。
 - 上下文变化使 snapshot 失效。
+- routeSearch、quoteSnapshot、executable、routePrice 四层身份隔离；迟到响应、切换账户、
+  deadline 或 calldata 变化时不能复用旧 executable。
+- V2 与 RouteFi 使用同一个 QuoteDetails/SwapTradeDetailsView；价格、显示滑点、方向保护、
+  税率占位和路径行结构一致，不新增 V2 专属详情 DOM/CSS。
 - Gas 失败不降低 `amountOutMin` 或提高 `amountInMax`。
 - Exact Output 构造标准 V2 Exact Output 钱包请求；Native 输入以 `amountInMax` 作为
   `value`，ERC-20 输入按 `amountInMax` 检查授权。
@@ -863,6 +867,8 @@ path/quote/price/snapshot；不得把 V2 snapshot 复用到 RouteFi。
 - Handler quote ABI 不包含 recipient/deadline；前端在最终提交时注入并纳入 executable
   snapshot。
 - 默认授权动作完全分离；只有“节省 Gas”开启且钱包支持原子批量时才批量提交授权与 swap。
+- V2 提交详情保持来源私有和类型安全，但交易详情 UI、行结构、展开交互、RoutePath、
+  响应式和样式完整复用 RouteFi 现有实现。
 - 普通 RouteFi、内盘、Native Wrap、Liquidity、其他链和旧 Handler 功能不变。
 - 新功能独立分包并通过构建与首屏预算。
 - 新 Handler 仅在用户明确确认后部署；本文不授权任何链上写入。
