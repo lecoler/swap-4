@@ -21,7 +21,7 @@ const V2_ROUTING = {
 
 function makeTokenList(chainId: number) {
   return {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     chainId,
     version: VERSION,
     updatedAt: '2026-07-12T12:00:00Z',
@@ -35,10 +35,9 @@ function makeTokenList(chainId: number) {
   };
 }
 
-function makeV2TokenList() {
+function makeRoutedTokenList() {
   return {
     ...makeTokenList(56),
-    schemaVersion: 2 as const,
     tokens: [
       ...makeTokenList(56).tokens,
       {
@@ -76,27 +75,29 @@ describe('static token data', () => {
   it('strictly validates token list chain, address, fields, and visibility', () => {
     const entry = { version: VERSION, hash: 'b'.repeat(64), url: `/data/token-list/56.${'b'.repeat(64)}.json` };
     expect(parseTokenListPayload(makeTokenList(56), { chainId: 56, entry }).tokens).toHaveLength(1);
-    expect(parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 2 }, { chainId: 56, entry }).schemaVersion).toBe(2);
+    expect(() => parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 1 }, { chainId: 56, entry })).toThrow(
+      'tokenList.schemaVersion must be 2',
+    );
     expect(() => parseTokenListPayload({ ...makeTokenList(56), schemaVersion: 3 }, { chainId: 56, entry })).toThrow();
     expect(() => parseTokenListPayload({ ...makeTokenList(56), chainId: -1 }, { chainId: 56, entry })).toThrow();
     expect(() => parseTokenListPayload({
       ...makeTokenList(56),
       tokens: [{ ...makeTokenList(56).tokens[0], visible: undefined }],
     }, { chainId: 56, entry })).toThrow();
-    expect(parseTokenListPayload(makeV2TokenList(), { chainId: 56, entry }).tokens[1]?.v2Routing)
+    expect(parseTokenListPayload(makeRoutedTokenList(), { chainId: 56, entry }).tokens[1]?.v2Routing)
       .toEqual(V2_ROUTING);
     expect(() => parseTokenListPayload({
-      ...makeTokenList(56),
-      tokens: [{ ...makeTokenList(56).tokens[0], v2Routing: V2_ROUTING }],
-    }, { chainId: 56, entry })).toThrow();
-    expect(() => parseTokenListPayload({
-      ...makeV2TokenList(),
-      tokens: [makeV2TokenList().tokens[1]],
+      ...makeRoutedTokenList(),
+      tokens: [makeRoutedTokenList().tokens[1]],
     }, { chainId: 56, entry })).toThrow('missing base token');
+    expect(() => parseTokenListPayload({
+      ...makeTokenList(-1),
+      tokens: [{ ...makeTokenList(-1).tokens[0], v2Routing: V2_ROUTING }],
+    }, { chainId: -1, entry })).toThrow();
   });
 
   it('persists a verified v2 token list and reads the latest hash without another payload request', async () => {
-    const payload = makeV2TokenList();
+    const payload = makeRoutedTokenList();
     const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
     const hash = await sha256Hex(payloadBytes);
     const manifestBytes = new TextEncoder().encode(JSON.stringify(makeManifest(hash)));
@@ -113,7 +114,7 @@ describe('static token data', () => {
           hash: oldHash,
           url: `/data/token-list/56.${oldHash}.json`,
         },
-        payload: makeTokenList(56),
+        payload: { ...makeTokenList(56), schemaVersion: 1 },
       }),
     ]]);
     const storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {

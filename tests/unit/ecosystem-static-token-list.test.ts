@@ -8,7 +8,7 @@ const VERSION = '2026-07-12.token-test.1';
 describe('ecosystem static token list adapters', () => {
   it('keeps EVM common metadata authoritative and adds visible non-common tokens', () => {
     const tokens = adaptEvmStaticTokenList({
-      schemaVersion: 1,
+      schemaVersion: 2,
       chainId: 56,
       version: VERSION,
       updatedAt: '2026-07-12T12:00:00Z',
@@ -38,7 +38,7 @@ describe('ecosystem static token list adapters', () => {
 
   it('keeps Solana common metadata authoritative and rejects the native sentinel', () => {
     const tokens = adaptSolanaStaticTokenList({
-      schemaVersion: 1,
+      schemaVersion: 2,
       chainId: -1,
       version: VERSION,
       updatedAt: '2026-07-12T12:00:00Z',

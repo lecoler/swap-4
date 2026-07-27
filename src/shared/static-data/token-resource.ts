@@ -129,7 +129,7 @@ export async function getTokenList(
   options: TokenResourceRequestOptions = {},
 ): Promise<StaticDataResult<TokenListPayload>> {
   const empty: TokenListPayload = {
-    schemaVersion: 1,
+    schemaVersion: 2,
     chainId,
     version: '',
     updatedAt: EMPTY_UPDATED_AT,

@@ -42,7 +42,7 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 在不改变普通 RouteFi Swap、BSC 内盘、Native Wrap、Liquidity、其他链和 Handler
 既有功能的前提下，为 BSC 子母代币增加独立 V2 交易来源：
 
-1. 前端兼容 Token List schema v1/v2，读取 `routerAddress` 和附加 Base。
+1. 前端只接受 Token List schema v2，读取 `routerAddress` 和附加 Base。
 2. 当前交易对任意一端命中 `v2Routing` 时按需加载该来源。
 3. 前端把 BSC 常用代币、附加 Base、Router、端点、金额、收款人、截止时间和有效滑点
    传给 Handler。
@@ -66,7 +66,7 @@ Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃�
 
 ### 2.2 前端负责
 
-- 兼容 schema v1/v2，并保留完整 `v2Routing` metadata。
+- 只解析 schema v2，并保留完整 `v2Routing` metadata。
 - 从 `common-tokens.ts` 取得 BSC 常用代币，不维护第二份地址表。
 - 把 Native 端点规范化为 wrapped native，并显式传递 `nativeIn/nativeOut`。
 - 只计算一次：
@@ -446,14 +446,20 @@ interface TokenV2Routing {
   additionalBaseAddresses: `0x${string}`[];
 }
 
-interface TokenListTokenV2 extends TokenListTokenV1 {
+interface TokenListToken {
+  address: `0x${string}`;
+  symbol: string;
+  name?: string;
+  decimals: number;
+  logoUrl?: string;
+  visible: boolean;
   v2Routing?: TokenV2Routing;
 }
 ```
 
 规则：
 
-- schema v1 不允许 `v2Routing`；schema v2 普通 token 可省略。
+- schema v1 payload 整体拒绝；schema v2 普通 token 可省略 `v2Routing`。
 - `v2Routing` 只允许两个固定字段。
 - Router 非零、EIP-55、BSC 合约地址。
 - Base 1–8 项，非零、非自身、去重并引用同一 Token List。
@@ -576,7 +582,7 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 
 ### 11.2 前端与 E2E
 
-- Token List v1/v2、非法 Router/Base、跨 token 引用。
+- Token List schema v1 拒绝、schema v2、非法 Router/Base、跨 token 引用。
 - `visible=false` Base 保留 metadata。
 - 子币任意一端触发；普通 token 不触发。
 - 两端都为子币时返回不支持。
@@ -610,11 +616,12 @@ pnpm run report:bundle
 
 ## 12. 发布、回滚与完成定义
 
-发布顺序：前端先兼容 v1/v2 且功能关闭；完成 Handler 迁移和验证；用户确认后部署；
+发布顺序：先让后端把生产全部 Token List 原子升级为 schema v2；前端再部署 schema v2-only
+解析器且保持子币功能关闭；完成 Handler 迁移和验证；用户确认后部署；
 只读核验 checksum、bytecode、owner、非代理、ABI、WETH 和固定 path；原子更新 Handler
 地址、ABI、capability 和缓存 schema；后台发布少量试点；小额真实钱包验收后扩大。
 
-回滚时关闭 `bsc-v2-child`，Handler 地址/ABI 原子回退，Token List 可指回 v1，清理 V2
+回滚时关闭 `bsc-v2-child`，Handler 地址/ABI 原子回退，Token List 只可指回历史 schema v2，清理 V2
 path/quote/price/snapshot；不得把 V2 snapshot 复用到 RouteFi。
 
 完成标准：

@@ -28,7 +28,7 @@ function delayedResponse(bytes: Uint8Array, delayMs: number, signal?: AbortSigna
 
 async function makeFixture() {
   const tokenList = {
-    schemaVersion: 1 as const,
+    schemaVersion: 2 as const,
     chainId: 56,
     version: VERSION,
     updatedAt: '2026-07-19T00:00:00Z',

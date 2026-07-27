@@ -69,10 +69,9 @@ function parseTokenV2Routing(value: unknown, tokenAddress: string): StaticTokenV
 function parseStaticToken(
   value: unknown,
   chainId: number,
-  schemaVersion: TokenListPayload['schemaVersion'],
 ): StaticToken {
   const input = record(value, 'token');
-  const allowV2Routing = schemaVersion === 2 && chainId === 56;
+  const allowV2Routing = chainId === 56;
   exactKeys(
     input,
     ['address', 'symbol', 'name', 'decimals', 'logoUrl', 'visible', ...(allowV2Routing ? ['v2Routing'] : [])],
@@ -201,16 +200,13 @@ export function parseTokenListPayload(
 ): TokenListPayload {
   const input = record(value, 'tokenList');
   exactKeys(input, ['schemaVersion', 'chainId', 'version', 'updatedAt', 'tokens'], 'tokenList');
-  if (input.schemaVersion !== 1 && input.schemaVersion !== 2) {
-    throw new Error('tokenList.schemaVersion must be 1 or 2');
-  }
+  if (input.schemaVersion !== 2) throw new Error('tokenList.schemaVersion must be 2');
   if (input.chainId !== expected.chainId) throw new Error('tokenList.chainId mismatch');
   const version = string(input.version, 'tokenList.version', 1, 40);
   if (version !== expected.entry.version) throw new Error('tokenList.version mismatch');
   if (!Array.isArray(input.tokens) || input.tokens.length > 5_000) throw new Error('tokenList.tokens is invalid');
   const seen = new Set<string>();
-  const schemaVersion = input.schemaVersion;
-  const tokens = input.tokens.map((token) => parseStaticToken(token, expected.chainId, schemaVersion));
+  const tokens = input.tokens.map((token) => parseStaticToken(token, expected.chainId));
   for (const token of tokens) {
     const key = expected.chainId > 0 ? token.address.toLowerCase() : token.address;
     if (seen.has(key)) throw new Error('tokenList contains duplicate addresses');
@@ -225,7 +221,7 @@ export function parseTokenListPayload(
     }
   }
   return {
-    schemaVersion,
+    schemaVersion: 2,
     chainId: expected.chainId,
     version,
     updatedAt: timestamp(input.updatedAt, 'tokenList.updatedAt'),

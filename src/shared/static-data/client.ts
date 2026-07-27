@@ -211,7 +211,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
       if (baseUrl === undefined) {
         return {
           data: {
-            schemaVersion: 1,
+            schemaVersion: 2,
             chainId,
             version: '',
             updatedAt: '1970-01-01T00:00:00Z',

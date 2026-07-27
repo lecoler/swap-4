@@ -1,8 +1,8 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "chainId": -1,
-  "version": "2026-07-12.token-test.2",
-  "updatedAt": "2026-07-12T12:00:00Z",
+  "version": "2026-07-27.token-schema-test.1",
+  "updatedAt": "2026-07-27T10:00:00Z",
   "tokens": [
     {
       "address": "So11111111111111111111111111111111111111112",

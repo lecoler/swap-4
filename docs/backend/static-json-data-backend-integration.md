@@ -105,7 +105,7 @@
 
 | 字段 | 规则 |
 | --- | --- |
-| `schemaVersion` | 当前允许数字 `1` 或 `2`；BSC 线上完整快照使用 `2`，与 Manifest schemaVersion 相互独立 |
+| `schemaVersion` | 固定为数字 `2`；所有链统一使用，schema v1 不再被前端接受，与 Manifest schemaVersion 相互独立 |
 | `chainId` | 必须等于 Manifest key 与文件名 chain id |
 | `version` | 必须等于对应 Manifest entry version |
 | `tokens` | 数组，最多 5000 项；顺序不表示榜单顺序 |
@@ -291,7 +291,7 @@ rollback <resource> --environment <env> --version <version>
 
 本文件是后端发布契约的维护入口。发布工具应把本文中的 schema、跨资源引用、内容寻址、
 条件写入和回滚规则落实为版本化测试。协议字段发生变化时，必须先升级 `schemaVersion`
-或维持向后兼容，并同步更新发布工具测试与本文。
+并同步更新前端、发布工具测试与本文；不默认保留旧版 payload 兼容。
 
 ## 12. 交付检查表
 

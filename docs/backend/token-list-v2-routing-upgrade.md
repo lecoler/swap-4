@@ -40,12 +40,12 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
 
 ## 3. 版本策略
 
-- BSC Token List 增加路由字段后，payload `schemaVersion` 从 `1` 升级为 `2`。
+- 所有链的 Token List payload 固定使用 `schemaVersion=2`，前端不再接受 schema v1。
 - Manifest 自身无需因本字段单独升级；仍按当前 Manifest schema 和 entry 规则发布。
 - Token List entry `version/hash/url` 和 Manifest `revision/updatedAt` 必须随内容变化更新。
-- schema v1 token 继续只允许原字段，不得夹带 `v2Routing`。
-- schema v2 普通 token 可以省略 `v2Routing`。
-- Solana 和非 BSC Token List 第一版继续使用现有 schema；不得发布 `v2Routing`。
+- 普通 token 可以省略 `v2Routing`。
+- Solana 和非 BSC Token List 同样使用 schema v2，但不得发布 `v2Routing`。
+- 严格版前端部署前，生产 Manifest 中全部 token list entry 必须先切换到已验证的 schema v2 内容。
 - 首次发布 v2 必须纳入正式变更窗口，联调环境验收通过后才允许提升生产 Manifest entry。
 
 ## 4. JSON 结构
@@ -94,7 +94,7 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
 
 | 字段 | 类型 | 必填 | 规则 |
 | --- | --- | --- | --- |
-| `token.v2Routing` | object | 否 | 仅 BSC schema v2 允许；存在即启用子币 V2 路由 |
+| `token.v2Routing` | object | 否 | 仅 BSC Token List 允许；存在即启用子币 V2 路由 |
 | `v2Routing.routerAddress` | string | 是 | 非零、完整 42 字符 EIP-55 地址；同一地址用于 quote/approve/swap，管理员手动确认第 5.1 节全部必需方法 |
 | `v2Routing.additionalBaseAddresses` | string[] | 是 | 1–8 项；完整 EIP-55 地址；大小写不敏感去重；顺序不表示优先级 |
 
@@ -261,15 +261,14 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 后端回滚不删除新内容对象：
 
 1. 读取当前 Manifest 和 ETag。
-2. 把 BSC token list entry 指向上一份已验证的 schema v1 或 v2 内容。
+2. 把 BSC token list entry 指向上一份已验证的 schema v2 内容。
 3. 生成新的 Manifest revision/updatedAt。
 4. 使用 `If-Match` 条件写入。
 5. 从真实入口确认 Manifest entry、历史 JSON、hash、Content-Type 和 Cache-Control 正确。
 
 ## 11. 后端测试清单
 
-- schema v1 原样通过。
-- schema v1 携带 `v2Routing` 必须失败。
+- schema v1 payload 必须失败。
 - schema v2 普通 token 省略 `v2Routing` 通过。
 - schema v2 子币完整配置通过。
 - Router 零地址、非 checksum 地址格式校验失败。
@@ -281,7 +280,7 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 - 母币本身也是子币时只保留直接引用，不递归展开。
 - JSON hash、URL、Manifest entry version 与真实响应字节一致。
 - dry-run 不写入对象或 Manifest。
-- v2 发布后可以按 Manifest entry 原子回滚到 v1。
+- v2 发布后可以按 Manifest entry 原子回滚到历史 schema v2 内容。
 
 ## 12. 后端交付完成定义
 
@@ -290,5 +289,5 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 - Router 不存在品牌白名单，管理员手动确认同一地址具备第 5.1 节全部询价与交易方法。
 - 联调环境至少有一个 Pancake V2 样本和一个 Uniswap V2 样本。
 - 普通 token JSON 和 Token Ranking 不增加无关字段。
-- v1/v2 发布、验证和回滚均通过真实 CDN。
+- schema v2 发布、验证和回滚均通过真实 CDN。
 - 后端文档、字段帮助、发布日志和操作审计可以追溯 Router 与母币变更。

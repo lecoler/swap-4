@@ -1,8 +1,8 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "chainId": 56,
-  "version": "2026-07-13.tudog-test.1",
-  "updatedAt": "2026-07-13T00:00:00Z",
+  "version": "2026-07-27.token-schema-test.1",
+  "updatedAt": "2026-07-27T10:00:00Z",
   "tokens": [
     {
       "address": "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
