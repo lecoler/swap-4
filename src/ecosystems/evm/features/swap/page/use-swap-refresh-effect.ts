@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import { getChainRefreshIntervalMs } from '../../../config/chains';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from './swap-refresh-runtime';
@@ -15,7 +15,14 @@ function loadSwapRefreshRuntime() {
 }
 
 export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
+  const latestInput = useRef(input);
+  latestInput.current = input;
   const handlerPriceContextKey = buildHandlerPriceContextKey(input.chainId, input.quoteResult);
+  const hasAnyPriceRefreshWork = Boolean(
+    (input.activePriceTokens.length > 0 && input.tokenPriceKey)
+    || input.refreshDefaultGasPrice
+    || input.allowanceContext,
+  );
   useEffect(() => {
     const hasPendingBalanceDirty = () => Boolean(input.balanceDirtyKey && input.balanceDirtyKeyRef.current !== input.balanceDirtyKey);
     const hasPendingReadinessPrecheck = () => Boolean(input.readinessPrecheckKey && input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey);
@@ -111,26 +118,24 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
   ]);
 
   useEffect(() => {
-    const hasHandlerPriceWork = input.activePriceTokens.length > 0 && Boolean(input.tokenPriceKey);
-    const hasDefaultGasPriceWork = Boolean(input.refreshDefaultGasPrice);
-    const hasAllowanceWork = Boolean(input.allowanceContext);
-    if (!input.hasActiveAmount || (!hasHandlerPriceWork && !hasDefaultGasPriceWork && !hasAllowanceWork)) {
+    if (!input.hasActiveAmount || !hasAnyPriceRefreshWork) {
       return undefined;
     }
 
     let stopped = false;
     const runPriceRefresh = async () => {
+      const current = latestInput.current;
       const refreshHandlerPrices = async () => {
         const runtime = await loadSwapRefreshRuntime();
         if (stopped) return;
-        await runtime.runSwapPriceRefreshRuntime(input, { isStopped: () => stopped });
+        await runtime.runSwapPriceRefreshRuntime(current, { isStopped: () => stopped });
       };
       await Promise.allSettled([
-        ...(hasHandlerPriceWork ? [refreshHandlerPrices()] : []),
-        ...(input.refreshDefaultGasPrice ? [input.refreshDefaultGasPrice()] : []),
-        ...(hasAllowanceWork
+        ...(current.activePriceTokens.length > 0 && current.tokenPriceKey ? [refreshHandlerPrices()] : []),
+        ...(current.refreshDefaultGasPrice ? [current.refreshDefaultGasPrice()] : []),
+        ...(current.allowanceContext
           ? [loadSwapRefreshRuntime().then((runtime) =>
-              runtime.runSwapAllowancePeriodicRefresh(input, { isStopped: () => stopped }))]
+              runtime.runSwapAllowancePeriodicRefresh(current, { isStopped: () => stopped }))]
           : []),
       ]);
     };
@@ -139,32 +144,28 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       id: `swap-price:${input.chainId}:${input.tokenPriceKey || 'gas-default'}`,
       intervalMs: getChainRefreshIntervalMs(input.chainId),
       run: runPriceRefresh,
-      enabled: () => input.hasActiveAmount
-        && (
-          Boolean(input.tokenPriceKey)
-          || Boolean(input.refreshDefaultGasPrice)
-          || Boolean(input.allowanceContext)
-        ),
+      enabled: () => {
+        const current = latestInput.current;
+        return current.hasActiveAmount
+          && Boolean(current.tokenPriceKey || current.refreshDefaultGasPrice || current.allowanceContext);
+      },
       visibleOnly: true,
       runImmediately: true,
       skipIfInFlight: true,
-      dependencyKey: () =>
-        `${input.chainId}:${input.tokenPriceKey}:${input.refreshDefaultGasPrice ? 'default-gas' : 'fixed-gas'}:${input.allowanceReadinessKey}:${input.approvalMode}`,
+      dependencyKey: () => {
+        const current = latestInput.current;
+        return `${current.chainId}:${current.tokenPriceKey}:${current.refreshDefaultGasPrice ? 'default-gas' : 'fixed-gas'}:${current.allowanceReadinessKey}:${current.approvalMode}`;
+      },
     });
     return () => {
       stopped = true;
       handle.unregister();
     };
   }, [
-    input.activePriceTokens,
-    input.allowanceContext,
-    input.allowanceReadinessKey,
-    input.allowanceRefreshIntervalMs,
-    input.approvalMode,
     input.chainId,
     input.hasActiveAmount,
     handlerPriceContextKey,
-    input.refreshDefaultGasPrice,
+    hasAnyPriceRefreshWork,
     input.tokenPriceKey,
   ]);
 }

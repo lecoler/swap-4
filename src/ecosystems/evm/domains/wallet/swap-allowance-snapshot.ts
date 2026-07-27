@@ -235,7 +235,9 @@ async function readSnapshot(input: SwapAllowanceContext & {
       const current = snapshots.get(key);
       if (current?.revision !== revision) return getSwapAllowanceSnapshot(context);
       if (input.quiet && current.status === 'ready' && current.allowance === allowance) {
-        return storeSnapshot(key, { ...current, observedAt: Date.now() });
+        const observed = { ...current, observedAt: Date.now() };
+        snapshots.set(key, observed);
+        return observed;
       }
       const nextReadyRevision = input.quiet && current.status === 'ready'
         ? current.revision + 1

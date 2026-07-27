@@ -1,5 +1,4 @@
 import { t } from '../../../../../../shared/i18n';
-import type { Erc20ApprovalStrategy } from '../../../../domains/wallet/approval-policy';
 import type { SwapApprovalPlan } from '../../../../domains/wallet/swap-approval-mode';
 import {
   resolveSeparatedSwapActions,
@@ -16,7 +15,6 @@ function baseTradeLabel(action: SwapAction): string {
 }
 
 export function SwapSeparatedActions(props: {
-  strategy: Erc20ApprovalStrategy;
   plan?: SwapApprovalPlan;
   baseAction: SwapAction;
   allowanceReady: boolean;
@@ -81,21 +79,33 @@ export function SwapSeparatedActions(props: {
         : trade.kind === 'failed'
           ? t('Transaction failed. Please retry.')
           : baseTradeLabel(trade.base);
+  const tradeButton = (
+    <SwapActionButton
+      warning={'warning' in props.baseAction ? props.baseAction.warning : false}
+      disabled={!tradeReady}
+      loading={tradeLoading}
+      onClick={tradeReady ? props.onSwap : undefined}
+    >
+      {tradeLabel}
+    </SwapActionButton>
+  );
+
+  if (!resetButton) {
+    return (
+      <div className="swap-separated-actions swap-separated-actions-inline">
+        {approvalButton}
+        {tradeButton}
+      </div>
+    );
+  }
 
   return (
     <div className="swap-separated-actions">
-      <div className={`swap-approval-actions${resetButton ? ' swap-approval-actions-paired' : ''}`}>
+      <div className="swap-approval-actions swap-approval-actions-paired">
         {resetButton}
         {approvalButton}
       </div>
-      <SwapActionButton
-        warning={'warning' in props.baseAction ? props.baseAction.warning : false}
-        disabled={!tradeReady}
-        loading={tradeLoading}
-        onClick={tradeReady ? props.onSwap : undefined}
-      >
-        {tradeLabel}
-      </SwapActionButton>
+      {tradeButton}
     </div>
   );
 }

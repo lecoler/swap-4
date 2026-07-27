@@ -2,7 +2,6 @@ import type { Token } from '../../../domains/routefi/types';
 import type { SubmitAttemptPhase } from './swap-submit-attempt';
 import type { SwapSubmitIntent } from './swap-submit-attempt';
 import type { SwapApprovalPlan } from '../../../domains/wallet/swap-approval-mode';
-import type { Erc20ApprovalStrategy } from '../../../domains/wallet/approval-policy';
 
 export type QuoteActionStatus =
   | 'idle'
@@ -177,9 +176,11 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
 
   // Readiness is background work. Once the form and display quote are usable, the
   // click represents submit intent and the controller waits for the existing work.
+  // Allowance is the exception: the trade action stays disabled until its current
+  // snapshot has resolved whether an approval step is required.
+  if (input.allowanceReady === false) return blocked(input.text.submit);
   const readinessPending = [
     input.balanceReady,
-    input.allowanceReady,
     input.gasPriceReady,
     input.capabilityReady,
   ].some((value) => value === false);
@@ -220,14 +221,14 @@ export interface SeparatedSwapActions {
 }
 
 export function resolveSeparatedSwapActions(input: {
-  strategy: Erc20ApprovalStrategy;
   plan?: SwapApprovalPlan;
   baseAction: SwapAction;
   allowanceReady: boolean;
   submitAttemptPhase: SubmitAttemptPhase;
   submitIntent?: SwapSubmitIntent;
 }): SeparatedSwapActions {
-  const resetHidden = input.strategy === 'direct';
+  const resetHidden = input.plan?.steps[0]?.kind !== 'reset'
+    && input.submitIntent !== 'resetApproval';
   const checking: SeparatedSwapActions = {
     resetApproval: resetHidden ? { kind: 'hidden' } : { kind: 'checking' },
     approval: { kind: 'checking' },

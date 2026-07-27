@@ -325,12 +325,14 @@ describe('SwapPanel', () => {
     const trade = screen.getByRole('button', { name: '请先授权' }) as HTMLButtonElement;
     expect(approve.disabled).toBe(false);
     expect(trade.disabled).toBe(true);
+    expect(document.querySelector('.swap-separated-actions-inline')).toBeTruthy();
+    expect(document.querySelector('.swap-approval-actions')).toBeNull();
     fireEvent.click(approve);
     expect(onApprove).toHaveBeenCalledOnce();
     expect(onSwap).not.toHaveBeenCalled();
   });
 
-  it('keeps reset and approval side by side for reset-to-zero tokens', async () => {
+  it('uses the two-row three-button layout only when reset is actually required', async () => {
     const ethereumUsdt: Token = {
       chainId: 1,
       address: '0xdAC17F958D2ee523a2206206994597C13D831ec7',
@@ -376,5 +378,99 @@ describe('SwapPanel', () => {
     expect(await screen.findByRole('button', { name: '重置授权' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '请先重置授权' })).toBeTruthy();
     expect(document.querySelector('.swap-approval-actions-paired')).toBeTruthy();
+    expect(document.querySelector('.swap-separated-actions-inline')).toBeNull();
+  });
+
+  it.each([
+    {
+      name: 'empty amount',
+      props: { payAmount: '', payBalance: '10', walletConnected: true as const },
+      button: '输入金额',
+    },
+    {
+      name: 'disconnected wallet',
+      props: { payAmount: '1', payBalance: '10', walletConnected: false as const },
+      button: '请先连接钱包',
+    },
+    {
+      name: 'insufficient balance',
+      props: { payAmount: '2', payBalance: '1', walletConnected: true as const },
+      button: '余额不足',
+    },
+  ])('does not expose approval actions while blocked by $name', async ({ props, button }) => {
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        receiveAmount="1"
+        quoteAction={{ status: 'ready' }}
+        allowanceReady
+        balanceReady
+        approvalPlan={{
+          kind: 'approve',
+          strategy: 'direct',
+          status: 'action-required',
+          reason: 'insufficient',
+          currentAllowance: 0n,
+          requiredAmount: 100n,
+          targetAmount: 100n,
+          steps: [{ kind: 'approve', amount: 100n }],
+          approvalAmounts: [100n],
+        }}
+        {...props}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: button })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '授权 W' })).toBeNull();
+    expect(document.querySelector('.swap-separated-actions')).toBeNull();
+  });
+
+  it('uses a single trade button when allowance is already satisfied', async () => {
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        receiveAmount="2"
+        payBalance="10"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        allowanceReady
+        balanceReady
+        approvalPlan={{
+          kind: 'none',
+          strategy: 'direct',
+          status: 'satisfied',
+          currentAllowance: 100n,
+          requiredAmount: 100n,
+          targetAmount: 100n,
+          steps: [],
+          approvalAmounts: [],
+        }}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: '交易' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '已授权' })).toBeNull();
+    expect(document.querySelector('.swap-separated-actions')).toBeNull();
   });
 });

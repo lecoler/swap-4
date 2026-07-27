@@ -8,6 +8,7 @@ import {
   refreshSwapAllowanceSnapshot,
   refreshSwapAllowanceSnapshotQuietly,
   shouldPeriodicallyRefreshSwapAllowance,
+  subscribeSwapAllowanceSnapshots,
 } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
 import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
 
@@ -75,10 +76,13 @@ describe('swap allowance snapshot', () => {
   });
 
   it('quietly refreshes observation time without changing revision when allowance is unchanged', async () => {
+    const listener = vi.fn();
+    const unsubscribe = subscribeSwapAllowanceSnapshots(listener);
     const initial = await ensureSwapAllowanceSnapshot({
       ...context,
       read: async () => 123n,
     });
+    listener.mockClear();
     const refreshed = await refreshSwapAllowanceSnapshotQuietly({
       ...context,
       read: async () => 123n,
@@ -88,6 +92,8 @@ describe('swap allowance snapshot', () => {
       allowance: 123n,
       revision: initial.revision,
     });
+    expect(listener).not.toHaveBeenCalled();
+    unsubscribe();
   });
 
   it('bumps revision on quiet reconciliation changes and retains ready data on polling failure', async () => {

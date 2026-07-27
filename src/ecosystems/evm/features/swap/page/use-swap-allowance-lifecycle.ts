@@ -26,6 +26,15 @@ function loadRuntime() {
 export function useSwapAllowanceLifecycle(input: UseSwapAllowanceLifecycleInput): void {
   const latest = useRef(input);
   const previousGasSavingEnabled = useRef(input.gasSavingEnabled);
+  const contextIdentity = input.context
+    ? [
+        input.context.chainId,
+        input.context.account.toLowerCase(),
+        input.context.token.toLowerCase(),
+        input.context.spender.toLowerCase(),
+        input.context.contextRevision ?? '1',
+      ].join(':')
+    : '';
   latest.current = input;
 
   useEffect(() => {
@@ -45,7 +54,7 @@ export function useSwapAllowanceLifecycle(input: UseSwapAllowanceLifecycleInput)
       active = false;
       unsubscribe?.();
     };
-  }, [input.context]);
+  }, [contextIdentity]);
 
   useEffect(() => {
     if (previousGasSavingEnabled.current === input.gasSavingEnabled) return;
@@ -113,5 +122,5 @@ export function useSwapAllowanceLifecycle(input: UseSwapAllowanceLifecycleInput)
       window.removeEventListener('blur', onBlur);
       window.removeEventListener('focus', onFocus);
     };
-  }, [input.context, input.enabled]);
+  }, [contextIdentity, input.enabled]);
 }

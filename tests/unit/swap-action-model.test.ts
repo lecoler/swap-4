@@ -96,13 +96,19 @@ describe('resolveSwapAction', () => {
     }))).toMatchObject({ kind: 'connectWallet', disabled: false });
   });
 
-  it('turns pending readiness into clickable submit intent when the display quote is ready', () => {
+  it('turns non-allowance pending readiness into clickable submit intent when the display quote is ready', () => {
     expect(resolveSwapAction(readyInput({
       balanceReady: false,
-      allowanceReady: false,
+      allowanceReady: true,
       gasPriceReady: false,
       capabilityReady: false,
     }))).toMatchObject({ kind: 'submitIntent', disabled: false });
+  });
+
+  it('keeps trade disabled until allowance readiness resolves', () => {
+    expect(resolveSwapAction(readyInput({
+      allowanceReady: false,
+    }))).toMatchObject({ kind: 'blocked', label: 'Swap', disabled: true });
   });
 
   it.each([
@@ -184,7 +190,6 @@ describe('resolveSeparatedSwapActions', () => {
 
   it('keeps trade blocked until a direct approval plan is satisfied', () => {
     expect(resolveSeparatedSwapActions({
-      strategy: 'direct',
       plan: approvalPlan(),
       baseAction,
       allowanceReady: true,
@@ -207,7 +212,6 @@ describe('resolveSeparatedSwapActions', () => {
       approvalAmounts: [0n, 100n],
     });
     expect(resolveSeparatedSwapActions({
-      strategy: 'reset-to-zero',
       plan,
       baseAction,
       allowanceReady: true,
@@ -215,6 +219,25 @@ describe('resolveSeparatedSwapActions', () => {
     })).toMatchObject({
       resetApproval: { kind: 'required' },
       approval: { kind: 'blockedByReset' },
+      trade: { kind: 'blocked' },
+    });
+  });
+
+  it('does not reserve a reset action when a reset-to-zero token currently needs only approval', () => {
+    const plan = approvalPlan({
+      strategy: 'reset-to-zero',
+      currentAllowance: 0n,
+      steps: [{ kind: 'approve', amount: 100n }],
+      approvalAmounts: [100n],
+    });
+    expect(resolveSeparatedSwapActions({
+      plan,
+      baseAction,
+      allowanceReady: true,
+      submitAttemptPhase: 'idle',
+    })).toMatchObject({
+      resetApproval: { kind: 'hidden' },
+      approval: { kind: 'required' },
       trade: { kind: 'blocked' },
     });
   });
@@ -229,7 +252,6 @@ describe('resolveSeparatedSwapActions', () => {
       approvalAmounts: [],
     });
     expect(resolveSeparatedSwapActions({
-      strategy: 'direct',
       plan,
       baseAction,
       allowanceReady: true,
@@ -242,7 +264,6 @@ describe('resolveSeparatedSwapActions', () => {
 
   it('attributes a failed submit attempt to its explicit intent', () => {
     expect(resolveSeparatedSwapActions({
-      strategy: 'direct',
       plan: approvalPlan(),
       baseAction,
       allowanceReady: true,

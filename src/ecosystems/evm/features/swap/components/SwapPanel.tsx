@@ -14,7 +14,6 @@ import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { ConnectWalletButton } from '../../../../../shared/components/wallet/WalletActionButton';
 import { Button } from '../../../../../shared/components/Button';
 import { ZERO_ADDRESS } from '../../../config/chains';
-import { getErc20ApprovalStrategy } from '../../../domains/wallet/approval-policy';
 import type { SwapApprovalPlan } from '../../../domains/wallet/swap-approval-mode';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 
@@ -154,8 +153,8 @@ export function SwapPanel(props: SwapPanelProps) {
     && props.tokenIn.address.toLowerCase() !== ZERO_ADDRESS
     && props.allowanceFlowEnabled !== false
     && !props.gasSavingEnabled
+    && props.balanceReady !== false
     ? {
-        strategy: getErc20ApprovalStrategy(props.chainId, props.tokenIn.address),
         plan: props.approvalPlan,
         allowanceReady: props.allowanceReady !== false && Boolean(props.approvalPlan),
         submitIntent: props.submitIntent,

@@ -1664,18 +1664,17 @@ export function SwapPage(props: SwapPageProps) {
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           wallet={wallet}
           onSnapshot={(snapshot) => {
-            setAllowanceSnapshotRevision(snapshot.revision);
             if (snapshot.status !== 'ready') {
               setReadinessPrecheckReadyKey('');
               setFinalQuote(undefined);
+              return;
             }
-            swapRefreshHandleRef.current?.runNow();
+            setAllowanceSnapshotRevision(snapshot.revision);
           }}
           onExplicitInvalidation={() => {
             readinessPrecheckKeyRef.current = '';
             setReadinessPrecheckReadyKey('');
             setFinalQuote(undefined);
-            swapRefreshHandleRef.current?.runNow();
           }}
           onTradeRecorded={props.onTradeRecorded}
         />

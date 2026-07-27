@@ -10,7 +10,6 @@ import {
   TransactionLoadingButton,
 } from './SwapTransactionButtons';
 import { SwapSeparatedActions } from './SwapSeparatedActions';
-import type { Erc20ApprovalStrategy } from '../../../../domains/wallet/approval-policy';
 import type { SwapApprovalPlan } from '../../../../domains/wallet/swap-approval-mode';
 import type { SwapSubmitIntent } from '../../tx/swap-submit-attempt';
 
@@ -18,7 +17,6 @@ export function SwapSubmitAction(props: {
   input: SwapActionInput;
   onSubmit: () => void;
   separated?: {
-    strategy: Erc20ApprovalStrategy;
     plan?: SwapApprovalPlan;
     allowanceReady: boolean;
     submitIntent?: SwapSubmitIntent;
@@ -32,7 +30,20 @@ export function SwapSubmitAction(props: {
     return <BlockedSwapButton label={t('Network mismatch')} warning={false} />;
   }
   const action = resolveSwapAction(props.input);
-  if (props.separated) {
+  const approvalIntentActive = props.separated?.submitIntent === 'resetApproval'
+    || props.separated?.submitIntent === 'approve';
+  const showSeparated = Boolean(
+    props.separated?.allowanceReady
+    && props.separated.plan?.status === 'action-required'
+    && action.kind !== 'connectWallet'
+    && action.kind !== 'blocked'
+    && action.kind !== 'confirmSwap'
+    && action.kind !== 'batchSubmitting'
+    && action.kind !== 'swapSubmitting'
+    && (action.kind !== 'preparing' || approvalIntentActive)
+    && (action.kind !== 'failed' || approvalIntentActive),
+  );
+  if (props.separated && showSeparated) {
     return (
       <SwapSeparatedActions
         {...props.separated}
