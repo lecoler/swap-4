@@ -550,7 +550,7 @@ export async function runSwapRefreshRuntime(
           routeFiPublicClient: input.quoteResult.sourceId === 'routefi'
             ? createSelectedWalletPublicClient(input.wallet)
             : undefined,
-          // RouteFi allowance 已在选币阶段预载；内盘在同一后台 readiness 中首次读取。
+          // RouteFi allowance 已在选币阶段预载；V2 子币和内盘在同一后台 readiness 中首次读取。
           allowanceMode: input.quoteResult.sourceId === 'routefi' ? 'cache-only' : 'refresh-if-needed',
           approvalMode: input.approvalMode,
         });

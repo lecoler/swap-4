@@ -132,6 +132,22 @@ function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
   };
 }
 
+function v2ChildQuote(key: string, preview: PreviewQuote): QuoteResult {
+  return {
+    sourceId: 'evm-v2-child',
+    requestKey: key,
+    inputAmount: '1',
+    outputAmount: '100',
+    routeLabel: 'V2 Child',
+    routeTokens: [usdt.address, bnb.address],
+    preview,
+    raw: {
+      kind: 'evm-v2-child',
+      contracts: { contract: swapTx.to },
+    },
+  } as QuoteResult;
+}
+
 function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitInput {
   const input: UseSwapSubmitInput = {
     activeSwapMode: 'routefi',
@@ -366,6 +382,33 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
     expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
+  it('refreshes V2 allowance readiness instead of surfacing an unresolved snapshot as a generic failure', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'preview-v2',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+    };
+    const quote = v2ChildQuote(executableQuoteKey, preview);
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setError = vi.fn();
+    buildFinalQuoteForSourceMock.mockRejectedValueOnce(new Error('SWAP_ALLOWANCE_NOT_READY'));
+
+    await runSwapSubmit(buildInput({
+      activeSwapMode: 'evm-v2-child',
+      isPreviewFresh: true,
+      quoteResult: quote,
+      preview,
+      tokenIn: usdt,
+      tokenOut: bnb,
+      requestExecutableQuoteRefresh,
+      setError,
+    }));
+
+    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(setError).toHaveBeenLastCalledWith('');
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 

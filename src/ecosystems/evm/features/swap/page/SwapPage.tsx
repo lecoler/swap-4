@@ -1278,15 +1278,19 @@ export function SwapPage(props: SwapPageProps) {
     }
   };
 
-  const routeFiReadinessActive = activeSwapMode === 'routefi'
-    && hasActiveAmount
-    && quoteResult?.sourceId !== 'native-wrap';
-  const routeFiBatchPath = Boolean(
-    finalQuote?.needApprove && batchSettings.gasSavingEnabled && batchSettings.gasSavingSupported,
+  const allowanceReadinessActive = Boolean(
+    hasActiveAmount
+    && tokenIn
+    && tokenIn.address.toLowerCase() !== ZERO_ADDRESS
+    && activeSwapMode !== 'native-wrap',
   );
-  const routeFiAllowanceReady = Boolean(
-    tokenIn?.address.toLowerCase() === ZERO_ADDRESS
-    || (allowanceReadinessKey && readinessPrecheckReadyKey === allowanceReadinessKey),
+  const swapAllowanceReady = Boolean(
+    allowanceContext
+    && allowanceReadinessKey
+    && readinessPrecheckReadyKey === allowanceReadinessKey,
+  );
+  const allowanceBatchPath = Boolean(
+    finalQuote?.needApprove && batchSettings.gasSavingEnabled && batchSettings.gasSavingSupported,
   );
   const approvalUiContextKey = currentQuoteKey && !nativeWrapSelection && allowanceReadinessKey
     ? currentQuoteKey + approvalMode + allowanceReadinessKey
@@ -1294,8 +1298,8 @@ export function SwapPage(props: SwapPageProps) {
   const approvalState = useSwapApprovalUiState(
     approvalUiContextKey,
     finalQuote?.approval?.decision.plan,
-    routeFiReadinessActive
-      ? routeFiAllowanceReady
+    allowanceReadinessActive
+      ? swapAllowanceReady
       : Boolean(finalQuote?.approval?.decision.plan),
   );
   const balanceReady = wallet && tokenIn && hasActiveAmount ? payBalance !== undefined : undefined;
@@ -1316,9 +1320,9 @@ export function SwapPage(props: SwapPageProps) {
     routeFiRecipient: effectiveRecipient,
     routeFiRecipientRequired: expertRecipientActive,
     balanceReady,
-    allowanceReady: routeFiReadinessActive ? routeFiAllowanceReady : undefined,
-    capabilityReady: routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined,
-    gasPriceReady: routeFiReadinessActive ? routeFiBatchPath || gasSettings.gasPriceReady : undefined,
+    allowanceReady: allowanceReadinessActive ? swapAllowanceReady : undefined,
+    capabilityReady: allowanceReadinessActive ? !batchSettings.gasSavingChecking : undefined,
+    gasPriceReady: allowanceReadinessActive ? allowanceBatchPath || gasSettings.gasPriceReady : undefined,
     gasPriceBlocked: gasSettings.gasPriceBlocked,
     chainId,
     currentQuoteKey,
@@ -1768,9 +1772,9 @@ export function SwapPage(props: SwapPageProps) {
           error={quoteBlockingMessage ? '' : error}
           quoteBlockingMessage={quoteBlockingMessage}
           balanceReady={balanceReady}
-          allowanceReady={routeFiReadinessActive ? routeFiAllowanceReady : undefined}
-          capabilityReady={routeFiReadinessActive ? !batchSettings.gasSavingChecking : undefined}
-          gasPriceReady={routeFiReadinessActive ? routeFiBatchPath || gasSettings.gasPriceReady : undefined}
+          allowanceReady={allowanceReadinessActive ? swapAllowanceReady : undefined}
+          capabilityReady={allowanceReadinessActive ? !batchSettings.gasSavingChecking : undefined}
+          gasPriceReady={allowanceReadinessActive ? allowanceBatchPath || gasSettings.gasPriceReady : undefined}
           valuation={valuation}
           tokenInRisk={riskDetectionEnabled ? tokenInRisk : undefined}
           tokenOutRisk={riskDetectionEnabled ? tokenOutRisk : undefined}

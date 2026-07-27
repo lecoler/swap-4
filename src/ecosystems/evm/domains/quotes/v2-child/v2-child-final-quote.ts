@@ -188,7 +188,7 @@ export async function buildV2ChildFinalQuote(
           client: options.publicClient,
         });
   if (allowanceSnapshot.status !== 'ready') {
-    throw new Error('V2_ROUTING_ALLOWANCE_NOT_READY');
+    throw new Error('SWAP_ALLOWANCE_NOT_READY');
   }
 
   const approvalMode = options.approvalMode ?? 'unlimited';

@@ -1014,6 +1014,12 @@ interface TokenListToken {
   `[swap]`、`[approve(target|max), swap]` 或
   `[approve(0), approve(target|max), swap]`。钱包不支持时强制关闭该模式并恢复独立按钮。
 - 普通流程完成每笔授权 receipt 后强制读取真实 allowance，再重建 swap。
+- V2 ERC-20 输入必须进入共享 CTA allowance readiness：后台尚未解析 Router allowance
+  plan 时只显示单一禁用交易按钮；解析为 direct/reset plan 后再进入共享两按钮/三按钮
+  布局，已满足时保持单一交易按钮。Native 输入不增加该门禁。
+- cache-only 构造遇到未就绪 snapshot 时使用共享 `SWAP_ALLOWANCE_NOT_READY`，由提交控制器
+  统一标记 Router allowance stale、触发后台 readiness/最终报价重建并清除临时错误，不得
+  降级成 V2 私有通用失败。
 - 报价暂停严格服从共享提交状态机：仅在 `buildingTransaction`、`approving`、
   `batchSubmitting`、`swapSubmitting` 的实际构造/发送阶段暂停；获得授权交易 hash 并进入
   `approvalPending` 后必须恢复 `quoteV2Path` 和后台最优路径发现。Handler Token/USD 是
@@ -1401,6 +1407,9 @@ mock 后宣称通过链上 runtime 验收。
   transport/RPC/OOG 保留 path 并有限重试，所有分支都清除 executable。
 - BNB/ERC-20 买入和卖出、默认授权动作分离、“节省 Gas”开启/关闭、钱包原子批量能力
   降级和 path 展示。
+- V2 ERC-20 allowance checking、direct approval、reset-to-zero、satisfied 和
+  cache-only not-ready 恢复均走共享 CTA/提交恢复；readiness 未完成时不得开放 Trade，
+  Native V2 不增加 allowance 门禁。
 - `V2RoutingHandler` quote 不含 recipient/deadline；提交时使用当前连接钱包账户作为
   recipient，按当前链现有 `defaultDeadlineSeconds` 生成新 deadline 并构造 executable
   snapshot，旧 snapshot 不得复用。

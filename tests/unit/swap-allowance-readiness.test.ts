@@ -3,6 +3,7 @@ import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import {
   buildSwapAllowanceReadinessKey,
+  resolveSwapAllowanceContext,
   resolveSwapAllowanceReadinessKey,
   shouldPreloadRouteFiAllowance,
 } from '../../src/ecosystems/evm/features/swap/page/swap-allowance-readiness';
@@ -24,6 +25,19 @@ function quote(requestKey: string): QuoteResult {
     outputAmount: '1',
     raw: {
       config: { enabled: true, contracts: { swapExecutor: spender } },
+    },
+  } as QuoteResult;
+}
+
+function v2Quote(requestKey: string): QuoteResult {
+  return {
+    sourceId: 'evm-v2-child',
+    requestKey,
+    inputAmount: requestKey,
+    outputAmount: '1',
+    raw: {
+      kind: 'evm-v2-child',
+      contracts: { contract: spender },
     },
   } as QuoteResult;
 }
@@ -85,5 +99,29 @@ describe('swap allowance readiness key', () => {
       token,
       previousReadyKey: readyKey,
     })).toBe('');
+  });
+
+  it('builds V2 ERC-20 readiness from its own router spender', () => {
+    const currentQuote = v2Quote('1');
+    const allowanceContext = resolveSwapAllowanceContext({
+      chainId: 56,
+      owner,
+      token,
+      quote: currentQuote,
+    });
+    const allowanceReadinessKey = buildSwapAllowanceReadinessKey({
+      chainId: 56,
+      owner,
+      token,
+      quote: currentQuote,
+    });
+
+    expect(allowanceContext).toEqual({
+      chainId: 56,
+      account: owner,
+      token: token.address,
+      spender,
+    });
+    expect(allowanceReadinessKey).toBe(`56:${owner}:${token.address}:${spender}`);
   });
 });
