@@ -93,6 +93,7 @@
 
 - 技术栈：Preact 10、TypeScript 5、Vite 7、viem 2、`@solana/web3.js` 1、Vitest 4、Playwright 1，包管理器为 pnpm。
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
+- Solana 自定义 Mint 的 Token Program 由轻量 `getAccountInfo` 在导入和首次报价时核验并按 Mint 缓存；历史自定义代币选中后会自动补全 `isToken2022`。Token-2022 交易从 quote 到 swap 复用同一识别结果，关闭不兼容的 Jupiter platform fee/fee account。NVDAx、CRCLx、QQQx、TSLAx 四个 xStock Mint 已只读确认均属于 Token-2022。
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。
 - 全局 CSS 按 tokens/base/primitives/components/utilities 分层，榜单、弹层扩展样式和交易记录路由样式异步加载；初始 CSS 受 11.5KB gzip 门禁保护。
 - 2026-07-25 Swap 输入币余额门禁已前移：余额已知不足时 CTA 直接禁用并显示“余额不足”；用户在余额读取期间先点击时，同一提交会话只等待既有读取，余额返回后再次按当前支付金额校验，不足即终止，RouteFi、Native Wrap 和内盘均不会进入交易构造、Gas 预估或钱包请求。全量 244 个测试文件/1629 项测试与生产构建通过；Chrome 连接钱包实测超额输入后 CTA 为禁用状态、无 `aria-busy` 且控制台无 warning/error。

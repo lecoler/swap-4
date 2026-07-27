@@ -124,6 +124,7 @@
 - 专家 RouteFi 的成交 toast 与本地交易历史可用既有 `compactAddress()` 生成可见接收地址，但完整地址必须继续保存在记录、`title` 和复制值中；复制按钮紧跟地址右侧并保持 6px 间隔，同一行垂直居中，窄屏只压缩文本列，不得压缩或错位复制按钮。
 - EVM/Solana Swap 金额区域的风险入口统一显示“风险检测”；风险详情代币框右侧的 low/medium/high 等级统一显示“注意风险”，但 severity 与对应文字颜色继续保留，loading/未检测状态仍显示真实状态文案。
 - Solana 交易详情的兑换路径必须复用 EVM 的单行路径视觉契约：逐跳 token、长箭头与每跳协议 badge 保持同一水平轴，窄屏只允许路径 viewport 横向滚动；API 将 native SOL 规范化为 WSOL 时，路径首尾仍必须展示用户实际选择的 SOL/输出代币。SOL↔WSOL wrap 固定显示 1:1 价格和直接路径，不展示不适用的滑点。普通 Solana Swap 从开始 debounce/请求初始报价到成功或失败前，CTA 必须显示“正在寻找最优交易路径”并保持 disabled；后台刷新已有可用报价时不禁用。
+- Solana 自定义代币不能只依赖 metadata 判断 Token Program。导入时及首次参与报价时必须通过只读 `getAccountInfo` 核验 Mint owner，并按 Mint 缓存不可变的 Token Program 结果；历史缓存中缺少 `isToken2022` 的代币在选中后必须自动补全。任一侧为 Token-2022 时，quote 与 swap 必须使用同一识别结果、移除 Jupiter platform fee/fee account，并继续使用 Token-2022 余额读取路径；不得为未知自定义 Mint 默认套用 legacy SPL Token 行为。
 
 ## 维护要求
 

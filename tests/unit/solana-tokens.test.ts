@@ -27,6 +27,7 @@ const imported: SolanaToken = {
   imported: true,
   importedAt: 10,
 };
+const nvidiaXStockMint = 'Xsc9qvGR1efVDFGLrVsmkzv3qi45LTBjeUKSPmx9qEh';
 
 describe('solana tokens', () => {
   it('provides common SOL/WSOL/USDT/USDC tokens', () => {
@@ -74,6 +75,35 @@ describe('solana tokens', () => {
       name: 'USDT',
       decimals: 6,
       logoUrl: 'https://static.musk-cdn.com/static/-1/usdt.png',
+    });
+  });
+
+  it('marks imported Token2022 metadata using the mint program owner', async () => {
+    const metadataFetcher = async () => new Response(JSON.stringify({
+      tokens: [{
+        address: nvidiaXStockMint,
+        symbol: 'NVDAx',
+        name: 'NVIDIA xStock',
+        decimals: 8,
+      }],
+    }));
+    const tokenProgramFetcher = async () => new Response(JSON.stringify({
+      jsonrpc: '2.0',
+      result: {
+        value: {
+          owner: SOLANA_TOKEN_2022_PROGRAM,
+        },
+      },
+    }));
+
+    await expect(fetchSolanaTokenMetadata(
+      nvidiaXStockMint,
+      metadataFetcher,
+      tokenProgramFetcher,
+    )).resolves.toMatchObject({
+      mint: nvidiaXStockMint,
+      symbol: 'NVDAx',
+      isToken2022: true,
     });
   });
 

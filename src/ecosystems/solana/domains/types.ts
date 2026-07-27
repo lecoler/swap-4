@@ -48,6 +48,7 @@ export interface SolanaTrade {
   priceImpactPct?: string;
   swapUsdValue?: string;
   routePlan?: SolanaQuoteRoutePlanStep[];
+  hasToken2022?: boolean;
   quoteResponse?: SolanaQuoteResponse;
   quote?: SolanaQuoteResponse;
   signature?: string;

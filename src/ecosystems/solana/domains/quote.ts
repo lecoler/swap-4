@@ -1,5 +1,6 @@
 import { normalizeSolanaMintForApi } from './address';
 import { SOLANA_PLATFORM_FEE_BPS, SOLANA_QUOTE_URL } from './config';
+import { solanaPairHasToken2022 } from './mint-program';
 import type { SolanaQuoteResponse, SolanaToken, SolanaTrade } from './types';
 
 export interface SolanaQuoteRequest {
@@ -15,6 +16,7 @@ export interface SolanaQuoteRequest {
 
 export interface FetchSolanaQuoteOptions {
   fetcher?: typeof fetch;
+  tokenProgramFetcher?: typeof fetch;
 }
 
 function readErrorMessage(value: unknown): string | undefined {
@@ -48,7 +50,13 @@ export async function fetchSolanaQuote(
   options: FetchSolanaQuoteOptions = {},
 ): Promise<SolanaTrade> {
   const fetcher = options.fetcher ?? fetch;
-  const response = await fetcher(buildSolanaQuoteUrl(request));
+  const hasToken2022 = request.hasToken2022 ?? await solanaPairHasToken2022(
+    request.inputMint,
+    request.outputMint,
+    options.tokenProgramFetcher,
+  );
+  const resolvedRequest = { ...request, hasToken2022 };
+  const response = await fetcher(buildSolanaQuoteUrl(resolvedRequest));
   const body = await response.json().catch(() => undefined) as SolanaQuoteResponse | Record<string, unknown> | undefined;
 
   if (!response.ok) {
@@ -68,6 +76,7 @@ export async function fetchSolanaQuote(
     priceImpactPct: quoteResponse.priceImpactPct,
     swapUsdValue: quoteResponse.swapUsdValue,
     routePlan: quoteResponse.routePlan,
+    hasToken2022,
     quoteResponse,
     quote: quoteResponse,
   };

@@ -22,6 +22,7 @@ import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/conf
 import { resolveSolanaRankingPurchasePair } from '../domains/ranking-purchase';
 import { loadSolanaSdkModule } from '../domains/sdk-runtime';
 import { getSolanaPriceMints, normalizeSolanaPriceMint } from '../domains/price-mints';
+import { isSolanaToken2022MintLite } from '../domains/mint-program';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
 import { readSolanaCustomTokens, writeSolanaCustomTokens } from '../domains/custom-tokens';
 import { getSolanaTokenList, isSolanaCommonToken } from '../domains/token-list';
@@ -452,7 +453,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         dynamicSlippage: autoSlippage,
         inputToken: payToken,
         outputToken: receiveToken,
-        hasToken2022: Boolean(payToken.isToken2022 || receiveToken.isToken2022),
+        hasToken2022: payToken.isToken2022 || receiveToken.isToken2022 ? true : undefined,
       },
     };
   }, [autoSlippage, payToken, rawPayAmount, receiveToken, slippageBps]);
@@ -648,6 +649,43 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     if (!tokenSelectionReady || importedTokensWalletAddress !== props.walletAddress || !payToken || !receiveToken) return;
     storeSolanaTokenSelection(payToken, receiveToken, undefined, props.walletAddress);
   }, [importedTokensWalletAddress, payToken, props.walletAddress, receiveToken, tokenSelectionReady]);
+
+  useEffect(() => {
+    const unresolvedTokens = [payToken, receiveToken]
+      .filter((token): token is SolanaToken => Boolean(
+        token &&
+        !token.isNative &&
+        !isSolanaCommonToken(token.mint) &&
+        token.isToken2022 === undefined,
+      ));
+    if (unresolvedTokens.length === 0) return undefined;
+
+    let active = true;
+    for (const token of unresolvedTokens) {
+      void isSolanaToken2022MintLite(token.mint)
+        .then((isToken2022) => {
+          if (!active) return;
+          const enrich = (current: SolanaToken | undefined) => (
+            current?.mint === token.mint ? { ...current, isToken2022 } : current
+          );
+          setPayToken(enrich);
+          setReceiveToken(enrich);
+          setImportedTokens((current) => {
+            let changed = false;
+            const next = current.map((item) => {
+              if (item.mint !== token.mint || item.isToken2022 === isToken2022) return item;
+              changed = true;
+              return { ...item, isToken2022 };
+            });
+            return changed ? next : current;
+          });
+        })
+        .catch(() => undefined);
+    }
+    return () => {
+      active = false;
+    };
+  }, [payToken, receiveToken]);
 
   useEffect(() => {
     void refreshBalances();
@@ -956,7 +994,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           outputMint: receiveToken.mint,
           priorityLevel,
           dynamicSlippage: autoSlippage,
-          hasToken2022: Boolean(payToken.isToken2022 || receiveToken.isToken2022),
+          hasToken2022: Boolean(quote.hasToken2022 || payToken.isToken2022 || receiveToken.isToken2022),
           connection,
           provider: props.provider,
           sendTransaction: (provider, transaction, connection) => sendSolanaTransaction(provider, transaction, connection, {

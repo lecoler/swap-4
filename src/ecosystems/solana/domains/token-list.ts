@@ -1,5 +1,6 @@
 import { getSolanaTokenIdentityKey, isNativeSolanaToken, isSolanaPublicKey, normalizeSolanaMintForApi } from './address';
 import { SOL_NATIVE_TOKEN_ID, SOLANA_METADATA_BASE_URL, USDC_MINT, USDT_MINT, WSOL_MINT } from './config';
+import { isSolanaToken2022MintLite } from './mint-program';
 import type { SolanaToken } from './types';
 
 const SOLANA_COMMON_TOKENS: SolanaToken[] = [
@@ -110,9 +111,13 @@ export function isSolanaCommonToken(mint: string | undefined): boolean {
 export async function fetchSolanaTokenMetadata(
   mint: string,
   fetcher: typeof fetch = fetch,
+  tokenProgramFetcher: typeof fetch = fetch,
 ): Promise<SolanaToken> {
   const normalizedMint = normalizeSolanaMintForApi(mint);
-  const response = await fetcher(`${SOLANA_METADATA_BASE_URL}/api/getSolanaToken?address=${encodeURIComponent(normalizedMint)}`);
+  const [response, isToken2022] = await Promise.all([
+    fetcher(`${SOLANA_METADATA_BASE_URL}/api/getSolanaToken?address=${encodeURIComponent(normalizedMint)}`),
+    isSolanaToken2022MintLite(normalizedMint, tokenProgramFetcher),
+  ]);
   if (!response.ok) {
     throw new Error(`Failed to fetch Solana token metadata: ${response.status}`);
   }
@@ -120,7 +125,10 @@ export async function fetchSolanaTokenMetadata(
   if (!token) {
     throw new Error('Invalid Solana token metadata response');
   }
-  return token;
+  return {
+    ...token,
+    isToken2022,
+  };
 }
 
 export function mergeSolanaTokens(base: SolanaToken[], imported: SolanaToken[]): SolanaToken[] {
