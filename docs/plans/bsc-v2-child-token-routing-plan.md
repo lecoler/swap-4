@@ -31,26 +31,29 @@ Workspace：现有 `Handler.sol` 与新 `V2RoutingHandler.sol` 源码并存，Re
    VenueKey、Pool、`adapterData`、`poolHops` 或 `routeHash`。
 3. 子币 V2 流程不调用 RouteFi `QuoteEngine`、`SwapExecutor`、`quoteBest*`、
    `quoteRoute*`、`hashRoute` 或任何 RouteFi Adapter。
-4. 当前链的 `V2RoutingHandler` 把该链常用代币与 `v2Routing.additionalBaseAddresses`
-   合并、按地址
-   去重为同一个询价基本代币组，并基于该组生成最多 3 个池跳；Exact Input 通过
-   `getAmountsOut` 选择最大输出，Exact Output 通过 `getAmountsIn` 选择最小输入。具体候选
-   组合和资源上限留到 `V2RoutingHandler` 专题最后冻结。
-5. `V2RoutingHandler` 返回获胜 path、报价金额和同一 Router 的交易方法所需结构化参数。
-6. `V2RoutingHandler` 提供指定 Router/path 的现价方法；该方法不重新寻路。
-7. 第一版同时支持 Exact Input 与 Exact Output；Exact Input 使用
+4. 前端把当前链常用代币与 `v2Routing.additionalBaseAddresses` 合并、按地址去重为一个
+   `baseTokens` 数组；`V2RoutingHandler` 信任该数组，不再次去重、不区分来源，也不设置
+   Base 或候选数量硬上限。
+5. `V2RoutingHandler` 完整沿用 3.0 的 V2 路径图和最多 3 hop 规则：生成 direct、
+   token/Base 和 Base/Base 候选；更长路径只有在执行价格改善严格超过 50 BPS 时才替换
+   少 hop 路径。
+6. `V2RoutingHandler` 返回获胜 path、报价金额和同一 Router 的交易方法所需结构化参数。
+7. `V2RoutingHandler` 另以固定 10 USD 等值 WBNB 探测 WBNB→Base→Token 最佳路径，
+   再读取获胜路径 Pair reserves，与 BNB/USD Oracle 组合为 Token/USD reserve spot；
+   不再提供重复前端交易详情执行汇率的 fixed-path quote 方法。
+8. 第一版同时支持 Exact Input 与 Exact Output；Exact Input 使用
    `SupportingFeeOnTransferTokens` 方法族，Exact Output 使用标准 V2 Exact Output 方法族。
-8. UI 只展示用户滑点；前端在构造上链保护值时额外增加 100 BPS，且只能应用一次；
+9. UI 只展示用户滑点；前端在构造上链保护值时额外增加 100 BPS，且只能应用一次；
    `V2RoutingHandler` 只接收不回显到 UI 的 `executionSlippageBps`。
-9. 现有 `Handler` 的池识别、现价、RouteFi 测税、权限和提款方法保持地址、ABI、runtime
+10. 现有 `Handler` 的池识别、现价、RouteFi 测税、权限和提款方法保持地址、ABI、runtime
    与行为不变；`V2RoutingHandler` 不复制这些能力。
-10. Token List parser 不按 `schemaVersion` 决定准入，也不把 `v2Routing` 写死为 BSC；
+11. Token List parser 不按 `schemaVersion` 决定准入，也不把 `v2Routing` 写死为 BSC；
     `v2Routing` 只声明候选 metadata，实际支持由当前链配置的 `V2RoutingHandler`
     返回状态决定。
-11. `executionSlippageBps` 是 `evm-v2-child` 来源私有的执行字段，只适用于本文的子母代币
+12. `executionSlippageBps` 是 `evm-v2-child` 来源私有的执行字段，只适用于本文的子母代币
     直连 Router 交易；RouteFi、FourMeme、OpenFour、Flap、Native Wrap、Liquidity 和其他
     交易来源继续使用各自现有滑点与保护值逻辑，不得读取或复用该字段。
-12. `evm-v2-child` 是独立 `SwapMode`。固定选择顺序为 Native Wrap → 当前链内盘 →
+13. `evm-v2-child` 是独立 `SwapMode`。固定选择顺序为 Native Wrap → 当前链内盘 →
     `evm-v2-child` → RouteFi；只有前序模式不命中时才继续检查后序模式。
 
 旧计划中的 RouteFi V2 模板、SwapExecutor 拓扑门禁、RouteFi 平台费、Route-aware
@@ -65,18 +68,18 @@ Workspace：现有 `Handler.sol` 与新 `V2RoutingHandler.sol` 源码并存，Re
 2. 任意 EVM 链的 token 都可携带 `v2Routing`，但只有当前链已配置并部署
    `V2RoutingHandler` 时
    才尝试加载该来源。
-3. 前端把当前链常用代币、附加 Base、Router、端点、金额和执行滑点传给
-   `V2RoutingHandler`；
+3. 前端把当前链常用代币与附加 Base 合并去重后，将单一 `baseTokens`、Router、端点、
+   金额和执行滑点传给 `V2RoutingHandler`；
    收款人和截止时间仅在本地构造最终交易时注入，不属于只读询价请求。
-4. `V2RoutingHandler` 最多搜索 3 个池跳：Exact Input 选择输出量最大的有效 path，
-   Exact Output
-   选择输入量最小的有效 path。
+4. `V2RoutingHandler` 最多搜索 3 个池跳，并按 3.0 的 50 BPS 少 hop 优先阈值选择 Exact
+   Input/Exact Output 最佳 path。
 5. `V2RoutingHandler` 返回 Router、path、各跳金额、报价输入/输出、
    `amountOutMin`/`amountInMax`、
    交易方法类型、核心方法参数和原生币 `value`；不返回收款人和截止时间。
 6. 前端对 ERC-20 输入授权 `routerAddress`；非批量 Trade 预估 Gas 后直接调用同一地址，
    “节省 Gas”原子批量按授权动作分离计划由钱包处理。
-7. `V2RoutingHandler` 可按指定 path 批量计算 Route Rate，供价格展示、缓存和刷新使用。
+7. `V2RoutingHandler` 可批量计算由 BNB/USD Oracle 锚定的 Token/USD reserve spot，供
+   美元现价展示、缓存和刷新使用；前端交易详情继续直接使用交易报价计算执行汇率。
 8. 新功能独立分包，不进入普通首屏静态依赖闭包。
 
 ## 2. 职责边界
@@ -94,6 +97,8 @@ Workspace：现有 `Handler.sol` 与新 `V2RoutingHandler.sol` 源码并存，Re
 
 - 不按 Token List `schemaVersion` 分支，并保留任意 EVM 链的完整 `v2Routing` metadata。
 - 从 `common-tokens.ts` 取得当前链常用代币，不维护第二份地址表。
+- 把 common token 与当前 token 的 `additionalBaseAddresses` 合并，去除零地址、交易
+  端点和重复地址，形成顺序稳定的单一 `baseTokens`；Handler 不重复执行这些清理。
 - 从链级 `handlerProfile.v2RoutingHandler` 取得独立 `V2RoutingHandler`；`planned`、
   缺失配置或没有已部署地址时不得调用现有 `Handler` 或零地址代替。
 - 把 Native 端点规范化为 wrapped native，并显式传递 `nativeIn/nativeOut`。
@@ -133,20 +138,26 @@ executionSlippageBps = displayedSlippageBps + 100
 
 ### 2.3 新 V2 Routing Handler 负责
 
-- 接收调用方传入的 Router、端点、常用代币和附加 Base，并把后两组按地址合并去重为同一
-  询价基本代币组；两组不存在保留优先级。
+- 接收调用方已经合并去重的单一 `baseTokens`；不接收 `childToken`，也不判断
+  `evm-v2-child` 模式资格。
 - 校验 Router 非零且存在 runtime code；只有 Native 输入/输出时才要求 wrapped native
   getter 匹配。
-- 构造并比较最多 3 个池跳的 Exact Input/Exact Output path。
+- 构造 direct、单 Base 和双 Base 的最多 3 hop Exact Input/Exact Output path；双 Base
+  按有向顺序组合且两个 Base 不同。
 - Exact Input 候选调用 `routerAddress.getAmountsOut`，Exact Output 候选调用
   `routerAddress.getAmountsIn`。
-- 隔离单条候选的 revert、超 Gas、异常 returndata 和非法 amounts。
-- Exact Input 选择最终输出最大者，Exact Output 选择初始输入最小者；相同时优先 hop
-  更少，再按 path 字节序选择。
+- 使用不预复制返回数据的 `staticcall`，先检查精确 returndata 长度，再有限复制、解码和
+  校验 amounts；普通 revert 或异常返回只使当前候选失败。
+- 分别寻找 1、2、3 hop 的最佳结果，并完整沿用 3.0 的 50 BPS 阈值：更长路径的执行价格
+  必须严格改善超过 50 BPS 才替换较少 hop 路径；同 hop 主指标相同再按 path 字节序选择。
 - 根据获胜 path 和 `executionSlippageBps` 计算 `amountOutMin` 或 `amountInMax`。
 - 根据 Native/ERC-20 方向返回交易方法类型、共享参数和 `value`。
-- 按指定 path 计算 Route Rate，不得在现价方法内换路。
-- 合约自身只承载 V2 路由报价与指定 path 现价，不复制现有 `Handler` 的价格、测税、
+- 价格方法通过 BNB/USD Oracle 把固定 10 USD 换算为 WBNB 探测量，使用同一 Base 图寻找
+  WBNB→Token 最佳路径；再通过 `router.factory()`、`factory.getPair()` 读取获胜路径的
+  Pair reserves，按调用方提供的 decimals 计算 Token/USD reserve spot。
+- 不扫描 Factory 的 `allPairs` 或 `PairCreated`，不自动发现未知 Base；Factory 只用于
+  查询已知获胜 path 的相邻 Pair。
+- 合约自身只承载 V2 路由报价与 Token/USD reserve spot，不复制现有 `Handler` 的价格、测税、
   池识别、owner、提款或收款能力。
 - 不继承、不调用现有 `Handler`，也不通过 `delegatecall`、Proxy 或共享存储与其耦合。
 - 两个合约独立编译、部署、验收、配置和回滚；`V2RoutingHandler` 只读，新合约失败不得
@@ -211,6 +222,8 @@ interface EvmHandlerProfile {
 
 ```solidity
 interface IV2RoutingRouter {
+    function factory() external view returns (address);
+
     function WETH() external view returns (address);
 
     function getAmountsOut(
@@ -273,16 +286,18 @@ interface IV2RoutingRouter {
 
 BSC ABI 沿用历史 `ETH` 方法名，产品文案仍使用 BNB。Native 输入/输出时 Handler 读取
 `WETH()` 并要求与调用方传入的 wrapped native 一致；纯 ERC-20 路径不因 Router 使用
-其他 wrapped token 语义而提前拒绝。缺失所需方法、runtime 为空、Native 路径的 `WETH()`
-不匹配、报价异常或 Gas revert 均视为当前来源不可用。
+其他 wrapped token 语义而提前拒绝。Token/USD 价格方法还要求 `factory()` 返回非零且有
+runtime 的标准 V2 Factory，并支持已知 token 对的 `getPair()`；这不用于自动发现 Base。
+缺失所需方法、runtime 为空、Native 路径的 `WETH()` 不匹配、报价异常或 Gas revert
+均视为当前来源不可用。
 
 ### 3.2 常用代币门禁
 
 - 现有“EVM Swap 至少一端为当前链常用代币”规则继续生效。
 - 选择子币时，如果另一端不是当前链常用代币，保留子币并把另一端替换为该链默认输出币。
 - 恢复历史币对时不恢复两端均非常用的非法组合。
-- `V2RoutingHandler` 请求中的 `commonTokens` 是 `common-tokens.ts` 去 Native、保留
-  wrapped native 后的结果。
+- 前端从 `common-tokens.ts` 去 Native、保留 wrapped native，再与 additional Base 合并
+  去重为 `baseTokens`；交易报价和 Token/USD 价格请求复用同一稳定数组。
 
 ### 3.3 报价、滑点和交易
 
@@ -356,7 +371,8 @@ EVM Token List
              └─ 节省 Gas: wallet atomic batch
 ```
 
-指定 path 现价独立调用 `V2RoutingHandler.getV2RoutePrices`，不参与交易参数生成。
+Token/USD reserve spot 独立调用 `V2RoutingHandler.getV2TokenUsdPrices`，不参与交易参数
+生成；交易详情执行汇率继续直接由本次报价的 quoted input/output 在前端计算。
 
 ## 5. 首个 BSC V2RoutingHandler 配套改动
 
@@ -425,7 +441,8 @@ enum V2RoutingStatus {
     OK,
     NO_LIQUIDITY,
     INVALID_REQUEST,
-    UNSUPPORTED_ROUTER
+    UNSUPPORTED_ROUTER,
+    AMOUNT_TOO_SMALL
 }
 
 enum V2SwapMethod {
@@ -448,13 +465,11 @@ struct V2RouteSearchRequest {
     address wrappedNative;
     address tokenIn;
     address tokenOut;
-    address childToken;
     uint256 amountSpecified;
     uint16 executionSlippageBps;
     bool nativeIn;
     bool nativeOut;
-    address[] commonTokens;
-    address[] additionalBaseAddresses;
+    address[] baseTokens;
 }
 
 struct V2SwapParameters {
@@ -474,8 +489,8 @@ struct V2RouteQuote {
     V2RoutingStatus status;
     V2SwapParameters swap;
     uint256[] amounts;
-    uint16 candidateCount;
-    uint16 failedCandidateCount;
+    uint256 candidateCount;
+    uint256 failedCandidateCount;
 }
 
 function quoteBestV2Route(
@@ -485,35 +500,52 @@ function quoteBestV2Route(
 
 输入校验：
 
-- Router、wrapped native、tokenIn、tokenOut、childToken 均非零。
+- Router、wrapped native、tokenIn、tokenOut 均非零且 tokenIn != tokenOut。
 - tokenIn/tokenOut 是 path 使用的 ERC-20 地址，Native 方向由布尔值表达。
-- `childToken` 必须严格等于 tokenIn 或 tokenOut 之一。
 - `nativeIn` 和 `nativeOut` 不能同时为真。
 - Native in/out 端点必须等于 wrapped native。
 - `amountSpecified > 0`，`executionSlippageBps < 10000`。Exact Input 时
   `amountSpecified` 是固定输入，Exact Output 时是固定输出。
-- common 和 additional Base 分别设置容量上限；超限返回 `INVALID_REQUEST`。
+- `baseTokens` 是前端已经去除零地址、端点和重复地址后的稳定数组；Handler 信任该前置
+  条件，不接收 common/additional 来源标识，也不再次清理或去重。
+- 不设置 Base 数量或候选数量硬上限。生产前端仍受 common token 固定列表和 Token List
+  additional Base 1–8 项约束；任意外部调用者传入过大数组时允许整次调用以 RPC
+  out-of-gas 失败，不返回部分最优结果或伪造结构化超限状态。
 
-`commonTokens` 与 `additionalBaseAddresses` 都是询价基本代币来源。
-`V2RoutingHandler` 先分别清理
-零地址、端点和自引用，再把两组按地址合并去重；相同地址只保留一个，不区分来自哪一组，
-也不存在 common 或 additional 优先。path 内不能出现重复 token。
+候选完整沿用 3.0 的 Pair 图语义：
 
-以下 `V2RoutingHandler` 细节本轮不冻结，统一留到其合约专题最后讨论：
+```text
+1 hop: [tokenIn, tokenOut]
+2 hops: [tokenIn, B1, tokenOut]
+3 hops: [tokenIn, B1, B2, tokenOut]，B1 != B2
+```
 
-- 合并后的基本代币组如何生成 2 hop/3 hop 组合；
-- 是否允许两个不同基本代币连续作为中间跳；
-- 合并后数量上限、候选总数和超限状态；
-- 每条询价与整次 Handler 调用的 Gas/returndata 上限。
+双 Base 使用有向组合，`B1 → B2` 与 `B2 → B1` 是不同候选。每个 hop 数内部 Exact Input
+按最终输出最大、Exact Output 按初始输入最小选择；再从 1 hop 依次比较到 3 hops，更长
+路径的 execution price 必须严格改善超过 50 BPS 才替换当前少 hop 路径，改善等于或低于
+50 BPS 时保留少 hop。相同 hop、主指标相同时按 path 地址字节序选择。
 
-因此旧的“additional Base 必须与子币相邻”、`1 + 8 + 8 × 8 = 73` 候选公式及所谓跨数组
-保留优先级均不再作为实施规则。
+每条候选使用不预复制返回内容的 `staticcall`。调用完成后先读取 `returndatasize`，只有
+长度精确等于 `64 + 32 × path.length`（2/3/4 token 分别为 128/160/192 bytes）时才有限
+复制和 ABI 解码；数组长度必须等于 path 长度且所有金额为正。Exact Input 还要求
+`amounts[0] == amountSpecified`，Exact Output 要求 `amounts[last] == amountSpecified`。
+普通 revert、短/长/伪造 returndata 或非法 amounts 只使当前候选失败；不设置单候选 Gas
+stipend，Router 耗尽整次调用 Gas 时允许 RPC 原样返回 OOG。
 
-每条候选使用带 Gas 上限的 `staticcall`：Exact Input 调用 Router `getAmountsOut`，
-数组必须满足 `amounts[0] == amountSpecified`，按最终输出最大选择；Exact Output 调用
-`getAmountsIn`，数组必须满足 `amounts[last] == amountSpecified`，按初始输入最小选择。
-returndata 在复制和 ABI 解码前先检查长度；数组长度必须等于 path 长度且所有金额为正。
-单条失败继续其他候选。主指标相同时，依次按 hop 更少、path 字节序选择。
+状态和输出规则：
+
+- 至少一条完整候选成功时返回 `OK`，其他失败候选保留计数。
+- 请求基本字段非法时返回 `INVALID_REQUEST`。
+- Router runtime 为空，或 Native 路径 `WETH()` 失败/异常/不匹配时返回
+  `UNSUPPORTED_ROUTER`。
+- 基本校验通过但全部候选失败时返回 `NO_LIQUIDITY`；合约无法可靠区分“方法缺失”和
+  “路径无流动性”，Router ABI 支持由后台发布前验证。
+- Exact Input 的有效报价经滑点向下取整后 `amountOutMin == 0` 时返回
+  `AMOUNT_TOO_SMALL`，不得生成零保护交易。
+- `status != OK` 时 `swap` 全部清零且 `amounts` 为空；`NO_LIQUIDITY` 保留实际
+  candidate/failed 数，其他非 OK 状态两个计数为零。
+- `candidateCount` 是实际调用 Router 的候选数，`failedCandidateCount` 是其中
+  revert、异常返回或 amounts 非法的候选数。
 
 交易参数：
 
@@ -535,55 +567,81 @@ returndata 在复制和 ABI 解码前先检查长度；数组长度必须等于 
   固定为 recipient、生成 deadline，再用固定本地 ABI 按 method 编码，并断言交易 `to`
   等于返回 Router。
 
-### 5.3 指定 path 现价方法
+### 5.3 Token/USD reserve spot 方法
 
 建议冻结批量 ABI：
 
 ```solidity
-enum V2RoutePriceStatus {
+enum V2TokenUsdPriceStatus {
     OK,
     INVALID_REQUEST,
     UNSUPPORTED_ROUTER,
-    QUOTE_FAILED
+    ORACLE_UNAVAILABLE,
+    NO_ROUTE,
+    INVALID_POOL,
+    ARITHMETIC_ERROR
 }
 
-struct V2RoutePriceRequest {
+struct V2PriceToken {
+    address token;
+    uint8 decimals;
+}
+
+struct V2TokenUsdPriceRequest {
     address router;
+    address wrappedNative;
+    V2PriceToken targetToken;
+    V2PriceToken[] baseTokens;
+}
+
+struct V2TokenUsdPriceResult {
+    V2TokenUsdPriceStatus status;
+    uint256 priceUsdX18;
     address[] path;
-    uint256 amountIn;
-    uint8 tokenInDecimals;
-    uint8 tokenOutDecimals;
 }
 
-struct V2RoutePriceResult {
-    V2RoutePriceStatus status;
-    uint256 amountIn;
-    uint256 amountOut;
-    uint256 priceX18;
-}
-
-function getV2RoutePrices(
-    V2RoutePriceRequest[] calldata requests
-) external view returns (V2RoutePriceResult[] memory results);
+function getV2TokenUsdPrices(
+    V2TokenUsdPriceRequest[] calldata requests
+) external view returns (V2TokenUsdPriceResult[] memory results);
 ```
 
 语义：
 
-- 调用方传入已经选中的 Router 和 path，方法不重新寻路。
-- path 长度为 2–4 个 token，`amountIn > 0`。
-- 每项调用 `router.getAmountsOut(amountIn, path)`。
-- `amountOut` 是指定名义金额、指定 path 的当前报价。
-- decimals 归一化：
+- 该方法只计算前端展示用 Token/USD 参考现价，不重复计算交易详情已经根据 quoted
+  input/output 得到的执行汇率，也不参与 route quote、`amountOutMin`、`amountInMax`
+  或交易提交。
+- BSC `V2RoutingHandler` 复用现有 BNB/USD Chainlink 读取规则：answer 为正、round
+  完整、更新时间有效且不超过 3600 秒，并归一化为 X18；失败返回
+  `ORACLE_UNAVAILABLE`。
+- 固定 `DEFAULT_PROBE_USD_X18 = 10e18`。根据 BNB/USD 把 10 USD 换算为 WBNB
+  `probeAmountIn`，该探测量只用于选择路径，不作为最终价格。
+- 候选为 WBNB→Token direct、WBNB→B1→Token 和 WBNB→B1→B2→Token，完整复用交易
+  寻路的 3 hop 与 50 BPS 少 hop 优先规则；调用 `router.getAmountsOut` 比较固定探测量。
+- Base 来源完全由调用方提供，Handler 不去重、不扫描 `allPairs`、不读取 `PairCreated`
+  发现未知 Base。
+- 获胜后调用 `router.factory()`，再对 path 每个相邻 token 调用
+  `factory.getPair(tokenA, tokenB)`；Pair 必须有 runtime，`token0/token1` 必须与预期
+  token 对一致，reserves 必须为正。
+- 调用方提供的 decimals 视为可信配置；Handler 仍使用全精度 `mulDiv` 和显式溢出检查，
+  无法安全表示时只使当前批量项返回 `ARITHMETIC_ERROR`，不得回滚其他项。
+- 每一跳按 reserves 与 decimals 计算零冲击现货比例：
 
 ```text
-priceX18 =
-  amountOut × 10^tokenInDecimals × 1e18
-  / (amountIn × 10^tokenOutDecimals)
+outPerInX18 =
+  reserveOut × 10^tokenInDecimals × 1e18
+  / (reserveIn × 10^tokenOutDecimals)
+
+tokensPerBnbX18 = 各 hop outPerInX18 依次按 X18 串联
+priceUsdX18 = bnbUsdX18 × 1e18 / tokensPerBnbX18
 ```
 
-- 这是包含池费和指定金额价格影响的 Route Rate，不冒充零冲击 reserve spot。
-- 单项失败返回状态，不回滚整批。
-- 结果只用于展示和缓存，不用于 `amountOutMin` 或交易。
+- target 为 wrapped native 时直接返回 BNB/USD；否则返回获胜 path，便于缓存和诊断。
+- Router/factory/WETH 基础能力不兼容时返回 `UNSUPPORTED_ROUTER`；固定 10 USD 候选均失败
+  时返回 `NO_ROUTE`；Router 报价成功但获胜 path 的 Factory/Pair/reserves 不一致时返回
+  `INVALID_POOL`。
+- 每项失败返回自身状态，不回滚整批；非 OK 时 `priceUsdX18=0` 且 path 为空。
+- BNB/USD 锚点来自 Oracle，但 Token/BNB 部分仍是可被交易或闪电贷短时影响的 AMM
+  reserve spot，只用于 UI 展示，不得作为执行保护、税率证明或安全预言机。
 
 ### 5.4 现有功能保持不变
 
@@ -610,9 +668,14 @@ external/public ABI，也不加入两个 V2 方法；新合约不依赖或修改
 - 只有 `nativeIn` 或 `nativeOut` 时，`router.WETH()` 才必须等于 wrapped native。
 - Router 只允许 `staticcall` 报价；`V2RoutingHandler` 不 approve、不转币、不 swap，
   不包含 `receive()`、提款或其他资金管理入口。
-- 单调用 Gas、单条 returndata、整次返回、Base、候选和批量价格请求均设置硬上限。
+- 不设置 Base 数量、候选数量、批量价格项数量或单候选 Gas stipend 硬上限；生产前端按
+  Token List 规则约束正常输入。过大输入或 Router 消耗整次调用 Gas 时允许 RPC 原样
+  返回 OOG，不返回部分最优结果。
+- Router 报价使用不预复制返回内容的 `staticcall`，只在 returndata 精确等于当前 path
+  对应的 ABI 长度后有限复制和解码，避免异常超长返回数据扩大内存。
 - 使用全精度 `mulDiv` 或明确溢出安全顺序。
-- 恶意 Router 只能使自己的候选失败。
+- Router 的普通 revert、异常 returndata 或非法 amounts 只使当前候选失败；耗尽整次调用
+  Gas 的 Router 仍可使本次只读 RPC 整体失败，但不会影响现有 `Handler` 或任何链上状态。
 - 禁止 delegatecall、任意 calldata、任意 selector 和回调。
 - 部署前独立验证 `V2RoutingHandler` bytecode、非代理、ABI 和两个新方法；现有 `Handler`
   继续执行独立的旧功能回归，不要求新合约具有 owner 或旧 ABI。
@@ -736,12 +799,13 @@ executable key 只是提交前证明“当前交易仍对应当前报价”的�
    method/value 和本次请求序号，唯一标识本次 `V2RoutingHandler` 结果；
 3. `executableKey`：在 `quoteSnapshotId` 上加入当前 account、deadline、最终 calldata/value
    和提交设置；只用于当前提交尝试，不进入报价缓存；
-4. `routePriceKey`：chain、router、固定 path、用于刷新价格的 amountIn、Token List revision
-   和 `V2RoutingHandler` ABI version；只用于展示现价。
+4. `tokenUsdPriceKey`：chain、router、wrapped native、target token/decimals、合并后基本
+   代币描述 fingerprint、Token List revision、`V2RoutingHandler` address/ABI version；
+   只用于展示 Token/USD reserve spot，不包含用户交易金额。
 
-Quote 和指定 path 现价使用独立任务。path 只能在相同 Router、端点、基本代币组 fingerprint
-和 Token List revision 下复用，再调用固定 path 刷新。持久化 price 只用于显示，不能生成
-交易。
+交易 Quote 和 Token/USD reserve spot 使用独立任务。价格方法内部使用固定 10 USD
+WBNB 探测量重新选择价格路径，不能复用用户交易 path 或金额。持久化 price 只用于显示，
+不能生成交易。
 
 ## 8. 独立分包
 
@@ -762,10 +826,12 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 | Native 路径的 `WETH()` 不匹配 | `UNSUPPORTED_ROUTER` |
 | 单条 path 报价失败 | 尝试其他候选 |
 | `evm-v2-child` 全部 path 失败/返回 `NO_LIQUIDITY` | 显示“此交易暂无流动性”，不回退 RouteFi |
+| `amountOutMin` 向下取整为零/返回 `AMOUNT_TOO_SMALL` | 显示交易金额过小，不生成交易 |
 | `evm-v2-child` execution slippage 非法 | 阻止该来源报价，不影响其他来源的滑点状态 |
 | Gas estimate revert | 不提交，不降低 `amountOutMin` 或提高 `amountInMax` |
+| Base 数量过大或 Router 耗尽整次调用 Gas | 本次只读请求按 RPC/OOG 失败，不返回部分结果 |
 | Token List revision 更新 | 废弃全部 V2 snapshot |
-| 现价单项失败 | 保留已有展示价，不阻断其他项 |
+| BNB/USD Oracle 或 Token/USD 现价单项失败 | 保留已有展示价，不阻断交易或其他价格项 |
 
 内部错误只进入脱敏日志，不展示完整 RPC URL 或 calldata。
 
@@ -777,14 +843,14 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
    `evm-v2-child` → RouteFi。
 3. deadline 复用共享 `EVM_SWAP_TRANSACTION_POLICY`，当前为 1200 秒（20 分钟）；不新增
    `evm-v2-child` deadline 配置。
-4. common token 与 additional Base 合并后按地址去重为同一个询价基本代币组，不区分来源，
-   不存在保留优先级。
+4. 前端把 common token 与 additional Base 合并，去除零地址、端点和重复地址，形成单一
+   `baseTokens`；Handler 信任该数组，不接收两组来源、不再次去重，也不设置数量硬上限。
 5. 链级启用只使用 `status + address + abiVersion`；不增加另一套 capability 字段。
 6. “节省 Gas”关闭时，授权满足后由前端预估最终 swap；开启且批次包含授权动作时，不对
    尚未获得 allowance 的独立 swap 做预估，由钱包管理整个 EIP-5792 批次的模拟/估算。
 7. `evm-v2-child` 命中但全部 path 失败或 `V2RoutingHandler` 返回 `NO_LIQUIDITY` 时，
    不回退 RouteFi，UI 固定显示“此交易暂无流动性”。
-8. 缓存与快照身份按 route search、quote snapshot、executable、fixed-path price 四层隔离；
+8. 缓存与快照身份按 route search、quote snapshot、executable、Token/USD price 四层隔离；
    不缓存可重复提交的钱包交易。
 9. `V2ChildQuoteDetails` 采用 `sourceId` 判别的类型安全方案，但展示层继续复用 RouteFi 当前
    使用的 `QuoteDetails` 和 `SwapTradeDetailsView`，不得创建 V2 专属交易详情 UI。
@@ -794,15 +860,26 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
     `V2RoutingHandler.sol` 同级共存；Remix 自动生成的 `artifacts/` 保持默认平铺结构，
     部署记录按合约分文件管理。该结构作为其他链未来增加多个合约时的扩展方向，但本计划
     不批量迁移无关链。
+12. `V2RouteSearchRequest` 不包含 `childToken` 或 `chainId`。是否进入
+    `evm-v2-child`、当前钱包链是否正确均由前端判断；BSC 合约部署所在链本身就是执行
+    上下文。
+13. 候选和跨 hop 选择完整沿用 3.0：direct、单 Base、双 Base，最多 3 hop；更长路径
+    只有在执行价格严格改善超过 50 BPS 时才替换较少 hop 路径。
+14. Router 报价保留精确 returndata 长度保护；不设置 Base/候选数量上限或单候选 Gas
+    stipend。超大输入或 Router 耗尽整次 Gas 时允许 RPC 原样 OOG。
+15. 增加 `AMOUNT_TOO_SMALL`；所有 `status != OK` 的 swap 清零、amounts 为空，
+    `NO_LIQUIDITY` 保留候选计数，其他非 OK 状态计数清零。
+16. 删除重复交易执行汇率的 fixed-path 方法。Token/USD 现价使用 BNB/USD Oracle、
+    固定 10 USD 等值 WBNB 探测量、同一 3 hop/50 BPS 路由选择，以及获胜路径 Pair
+    reserves 的零冲击比例；只用于 UI。
+17. Handler 不通过 Factory 自动发现 Base，不扫描 `allPairs` 或 `PairCreated`；Factory
+    只负责为调用方已知的获胜 path 查询 Pair。
 
-### 9.2 留到最后讨论的 V2RoutingHandler 问题
+### 9.2 V2RoutingHandler 讨论结论
 
-- 合并后的基本代币组如何生成 2 hop/3 hop 候选、候选数量及 Gas/returndata 上限。
-- 指定 path 现价方法是否由 `V2RoutingHandler` 做 decimals 归一化，以及 Exact Output
-  使用哪个 `amountIn` 刷新价格。
-- `status != OK` 时返回字段如何清零，以及 `amountOutMin == 0` 使用哪个错误状态。
-- `V2RoutingHandler` 没有 chainId 参数时，“错误链”测试应放在前端 Profile/钱包门禁
-  还是改写为 runtime/`WETH()` 不匹配测试。
+本轮产品语义已全部确认，没有剩余 Handler 方案问题。实施阶段仍需通过编译、BSC fork、
+恶意 Router Harness、Oracle/Pair fixture 和 runtime size 门禁验证实现；验证暴露的新事实
+另行回到计划讨论，不在本文预设新的产品分支。
 
 ## 10. 实施顺序
 
@@ -812,10 +889,13 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
    基线回归，记录因 source path 变化导致的 metadata 差异，确认迁移不要求重新部署。
 3. 新建完全独立的 `V2RoutingHandler.sol`，冻结其两个只读方法 ABI，并验证 Remix
    平铺 artifacts 可由 source path、contract name 和 build-info 唯一定位。
-4. 实现 Router/runtime/WETH 校验、候选生成、调用上限和恶意 Router隔离。
-5. 实现 Exact Input/Exact Output 最优 path、tie-break、`amountOutMin`、
+4. 实现 Router/runtime/WETH 校验、3 hop 候选生成、精确 returndata 校验和普通候选
+   失败隔离。
+5. 实现 Exact Input/Exact Output 最优 path、完整 3.0 的 50 BPS 跨 hop 规则、
+   tie-break、`amountOutMin`、
    `amountInMax` 和交易参数。
-6. 实现指定 path 批量现价。
+6. 实现 BNB/USD Oracle、固定 10 USD WBNB 探测、Factory/Pair reserves 读取和批量
+   Token/USD reserve spot。
 7. 更新 Token List v2 后端契约。
 8. 增加按字段能力解析的 parser、fixtures、metadata registry 和 revision 清理。
 9. 完成链级 `v2RoutingHandler` 独立配置，并注册 `evm-v2-child` lazy source。
@@ -838,17 +918,24 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 
 ### 11.1 V2RoutingHandler 与现有 Handler 回归
 
-- Router 零地址、EOA、空 runtime、错误 chain。
+- Router 零地址、EOA、空 runtime。
 - `WETH()` 成功、revert、异常返回和 wrapped native 不匹配。
-- common/additional Base 去重、自引用、端点和重复 token 过滤。
+- 前端 common/additional Base 合并、去重、自引用和端点过滤；Handler 按可信
+  `baseTokens` 原样构造候选。
 - 直接、2 hop、3 hop path。
-- Base、候选、批量现价硬上限。
-- Router revert、Gas 耗尽、超长/短 returndata、非法 amounts。
-- Exact Input 输出最大路径、Exact Output 输入最小路径；相同时 hop/path tie-break。
+- 不设 Base/候选硬上限；超大输入或 Router 整体 Gas 耗尽时 RPC 原样 OOG，且不返回
+  部分最优结果。
+- Router revert、超长/短 returndata、非法 amounts；精确 128/160/192 bytes 返回成功。
+- Exact Input 输出最大路径、Exact Output 输入最小路径；跨 hop 改善小于、等于和大于
+  50 BPS 的边界，以及相同时 hop/path tie-break。
 - `amountOutMin` 向下取整、`amountInMax` 向上取整和滑点上限。
+- `AMOUNT_TOO_SMALL`、全部非 OK 输出清零和 `NO_LIQUIDITY` 候选计数保留。
 - Exact Input/Exact Output 的 Native in、Native out、ERC-20 to ERC-20 method/value。
-- 指定 path 价格 decimals 归一化与单项失败隔离。
-- 恶意 Router 不影响现有 `Handler`。
+- BNB/USD Oracle 正常、过期、负值和 incomplete round；固定 10 USD 到 WBNB 探测量。
+- Token/USD direct、单 Base、双 Base 路径选择，Factory/getPair、token0/token1、
+  reserves、decimals 归一化、算术错误和批量单项失败隔离。
+- 不扫描 Factory 自动发现 Base；交易金额和交易 path 不进入价格计算。
+- Router 整体失败不影响现有 `Handler`。
 - `V2RoutingHandler` 不含现有 Handler ABI、owner、提款、收款或状态写入能力。
 - Remix 平铺 artifacts 中两个主合约和相关接口名称唯一，验证脚本能按 source path、
   contract name 和 build-info 精确选择目标。
@@ -871,7 +958,7 @@ path 展示和错误映射。普通首屏禁止静态导入完整 Router ABI、�
 - spender、transaction.to 和 Router 一致。
 - 不生成 RouteFi Route、Leg 或 `routeHash`。
 - 上下文变化使 snapshot 失效。
-- routeSearch、quoteSnapshot、executable、routePrice 四层身份隔离；迟到响应、切换账户、
+- routeSearch、quoteSnapshot、executable、tokenUsdPrice 四层身份隔离；迟到响应、切换账户、
   deadline 或 calldata 变化时不能复用旧 executable。
 - V2 与 RouteFi 使用同一个 QuoteDetails/SwapTradeDetailsView；价格、显示滑点、方向保护、
   税率占位和路径行结构一致，不新增 V2 专属详情 DOM/CSS。
@@ -895,6 +982,7 @@ pnpm run test
 pnpm run validate:handler:bsc:price
 pnpm run validate:handler:bsc:security:candidate
 pnpm run validate:handler:bsc:v2-routing
+pnpm run validate:handler:bsc:v2-usd-price
 pnpm run validate:handler:bsc
 pnpm run test:handler:bsc-withdraw
 pnpm run build
@@ -908,7 +996,8 @@ pnpm run report:bundle
 
 发布顺序：先部署按字段能力解析的前端并保持子币来源关闭；完成 BSC 现有 `Handler`
 源码无行为迁移和独立 `V2RoutingHandler` 开发、编译与验证；用户确认后只部署
-`V2RoutingHandler`；只读核验 checksum、bytecode、非代理、ABI、WETH 和固定 path；
+`V2RoutingHandler`；只读核验 checksum、bytecode、非代理、ABI、WETH、Factory/Pair 和
+BNB/USD Oracle；
 原子更新 `v2RoutingHandler` 链级配置为 `deployed` 并写入地址、ABI version 和缓存
 schema；后台发布
 少量试点；小额真实钱包验收后扩大。
@@ -925,9 +1014,11 @@ path/quote/price/snapshot；不得把 V2 snapshot 复用到 RouteFi。
   `Handler` 分离。
 - 现有 `Handler` 地址、ABI、runtime、权限和行为不变，不增加 V2 方法也不重新部署。
 - Router 从 Token List 贯穿 quote、allowance、Gas estimate 和 transaction。
-- `V2RoutingHandler` 基于 common token 与附加 Base 找到最多 3 hop 的最优 Exact
+- 前端合并去重 common token 与附加 Base，`V2RoutingHandler` 基于该单一数组找到最多
+  3 hop 的最优 Exact
   Input/Exact Output path。
-- `V2RoutingHandler` 返回结构化 Router 参数，指定 path 现价不重新寻路。
+- `V2RoutingHandler` 返回结构化 Router 参数；独立价格方法以固定 10 USD 等值 WBNB
+  寻路，再按获胜 path 的 Pair reserves 与 BNB/USD Oracle 计算 UI Token/USD 现价。
 - 子币流程不调用 RouteFi，不生成 RouteFi Route、Leg 或 `routeHash`。
 - UI 只展示用户滑点；100 BPS 执行缓冲只在 `evm-v2-child` 上链保护值中应用一次，
   RouteFi、内盘、Native Wrap、Liquidity 和其他来源不受影响；Gas 失败不放宽最小接收
