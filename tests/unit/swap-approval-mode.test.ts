@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
 import {
   preciseApprovalUpperBound,
+  normalizeSwapApprovalMode,
   readSwapApprovalMode,
   resolveSwapApprovalPlan,
   writeSwapApprovalMode,
@@ -11,12 +12,14 @@ const token = '0x1111111111111111111111111111111111111111' as const;
 const ethereumUsdt = '0xdAC17F958D2ee523a2206206994597C13D831ec7' as const;
 
 describe('swap approval mode', () => {
-  it('defaults invalid or missing preferences to exact and persists unlimited', () => {
+  it('defaults invalid or missing preferences to unlimited and preserves either explicit choice', () => {
     const values = new Map<string, string>();
     const storage = {
       getItem: (key: string) => values.get(key) ?? null,
       setItem: (key: string, value: string) => values.set(key, value),
     };
+    expect(readSwapApprovalMode(storage)).toBe('unlimited');
+    writeSwapApprovalMode('exact', storage);
     expect(readSwapApprovalMode(storage)).toBe('exact');
     writeSwapApprovalMode('unlimited', storage);
     expect(readSwapApprovalMode(storage)).toBe('unlimited');
@@ -29,7 +32,10 @@ describe('swap approval mode', () => {
       chainSettings: {},
       walletHints: {},
     }));
-    expect(readSwapApprovalMode(storage)).toBe('exact');
+    expect(readSwapApprovalMode(storage)).toBe('unlimited');
+    expect(normalizeSwapApprovalMode(undefined)).toBe('unlimited');
+    expect(normalizeSwapApprovalMode('exact')).toBe('exact');
+    expect(normalizeSwapApprovalMode('unlimited')).toBe('unlimited');
   });
 
   it('uses a saturated one-way 10% upper bound', () => {

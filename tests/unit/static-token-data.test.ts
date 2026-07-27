@@ -14,6 +14,10 @@ function readFixtureBytes(filePath: string): Buffer {
 
 const VERSION = '2026-07-12.token-test.1';
 const EVM_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
+const V2_ROUTING = {
+  routerAddress: '0x10ED43C718714eb63d5aA57B78B54704E256024E',
+  additionalBaseAddresses: [EVM_ADDRESS],
+} as const;
 
 function makeTokenList(chainId: number) {
   return {
@@ -28,6 +32,24 @@ function makeTokenList(chainId: number) {
       decimals: 18,
       visible: true,
     }],
+  };
+}
+
+function makeV2TokenList() {
+  return {
+    ...makeTokenList(56),
+    schemaVersion: 2 as const,
+    tokens: [
+      ...makeTokenList(56).tokens,
+      {
+        address: '0x1111111111111111111111111111111111111111',
+        symbol: 'CHILD',
+        name: 'Child Token',
+        decimals: 18,
+        visible: true,
+        v2Routing: V2_ROUTING,
+      },
+    ],
   };
 }
 
@@ -61,16 +83,39 @@ describe('static token data', () => {
       ...makeTokenList(56),
       tokens: [{ ...makeTokenList(56).tokens[0], visible: undefined }],
     }, { chainId: 56, entry })).toThrow();
+    expect(parseTokenListPayload(makeV2TokenList(), { chainId: 56, entry }).tokens[1]?.v2Routing)
+      .toEqual(V2_ROUTING);
+    expect(() => parseTokenListPayload({
+      ...makeTokenList(56),
+      tokens: [{ ...makeTokenList(56).tokens[0], v2Routing: V2_ROUTING }],
+    }, { chainId: 56, entry })).toThrow();
+    expect(() => parseTokenListPayload({
+      ...makeV2TokenList(),
+      tokens: [makeV2TokenList().tokens[1]],
+    }, { chainId: 56, entry })).toThrow('missing base token');
   });
 
-  it('loads verified token list bytes and reads the cached list without a network request', async () => {
-    const payloadBytes = new TextEncoder().encode(JSON.stringify(makeTokenList(56)));
+  it('persists a verified v2 token list and reads the latest hash without another payload request', async () => {
+    const payload = makeV2TokenList();
+    const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
     const hash = await sha256Hex(payloadBytes);
     const manifestBytes = new TextEncoder().encode(JSON.stringify(makeManifest(hash)));
     const fetcher = vi.fn()
       .mockResolvedValueOnce(new Response(manifestBytes))
       .mockResolvedValueOnce(new Response(payloadBytes));
-    const values = new Map<string, string>();
+    const oldHash = 'f'.repeat(64);
+    const values = new Map<string, string>([[
+      'w.staticData.tokenList.v2:56',
+      JSON.stringify({
+        schemaVersion: 2,
+        entry: {
+          version: VERSION,
+          hash: oldHash,
+          url: `/data/token-list/56.${oldHash}.json`,
+        },
+        payload: makeTokenList(56),
+      }),
+    ]]);
     const storage: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> = {
       getItem: (key) => values.get(key) ?? null,
       setItem: (key, value) => values.set(key, value),
@@ -83,11 +128,12 @@ describe('static token data', () => {
       storage,
     });
 
-    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh', data: makeTokenList(56) });
+    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh', data: payload });
     expect(fetcher).toHaveBeenCalledTimes(2);
     expect(values.has('w.staticData.tokenList.v2:56')).toBe(true);
+    expect(JSON.parse(values.get('w.staticData.tokenList.v2:56') ?? '{}').entry.hash).toBe(hash);
     expect([...values.keys()].some((key) => key.includes(encodeURIComponent('/testResources')))).toBe(false);
-    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'cached', data: makeTokenList(56) });
+    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'cached', data: payload });
     expect(fetcher).toHaveBeenCalledTimes(2);
 
     const cachedClient = createStaticDataClient({
@@ -98,7 +144,7 @@ describe('static token data', () => {
     });
     await expect(cachedClient.getTokenList(56, { revalidate: false })).resolves.toMatchObject({
       source: 'cached',
-      data: makeTokenList(56),
+      data: payload,
     });
   });
 

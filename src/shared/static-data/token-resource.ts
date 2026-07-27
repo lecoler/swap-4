@@ -146,7 +146,7 @@ export async function getTokenList(
       const manifest = await context.loadManifest(options.signal);
       const entry = manifest.resources.tokenLists[String(chainId)];
       if (!entry) throw new Error(`Token list is unavailable for chain ${chainId}`);
-      if (!options.refreshPayload && cached?.entry.hash === entry.hash) {
+      if (cached?.entry.hash === entry.hash) {
         return {
           data: cached.payload,
           source: 'cached',

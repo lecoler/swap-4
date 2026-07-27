@@ -60,7 +60,7 @@ export function buildSubmitIntentKey(input: {
     input.tokenOut?.toLowerCase() ?? '',
     input.editedSide,
     activeAmount.trim(),
-    input.approvalMode ?? 'exact',
+    input.approvalMode ?? 'unlimited',
   ];
   if (input.recipient) keyParts.push(input.recipient.toLowerCase());
   return keyParts.join(':');

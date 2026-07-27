@@ -160,7 +160,13 @@ describe('buildInternalFinalQuote', () => {
       },
     } as QuoteResult;
 
-    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: fourToken, account });
+    const finalQuote = await buildInternalFinalQuote({
+      chainId: 56,
+      quote,
+      inputToken: fourToken,
+      account,
+      approvalMode: 'exact',
+    });
     const decoded = decodeFunctionData({ abi: fourMemeTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(true);
@@ -200,7 +206,13 @@ describe('buildInternalFinalQuote', () => {
       },
     } as QuoteResult;
 
-    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: usdt, account });
+    const finalQuote = await buildInternalFinalQuote({
+      chainId: 56,
+      quote,
+      inputToken: usdt,
+      account,
+      approvalMode: 'exact',
+    });
     const decoded = decodeFunctionData({ abi: flapTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(true);
@@ -403,7 +415,13 @@ describe('buildInternalFinalQuote', () => {
       },
     } as QuoteResult;
 
-    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: openToken, account });
+    const finalQuote = await buildInternalFinalQuote({
+      chainId: 56,
+      quote,
+      inputToken: openToken,
+      account,
+      approvalMode: 'exact',
+    });
     const decoded = decodeFunctionData({ abi: openFourTradeAbi, data: finalQuote.swapTx.data });
 
     expect(finalQuote.needApprove).toBe(true);

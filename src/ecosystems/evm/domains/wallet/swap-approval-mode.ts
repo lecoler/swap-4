@@ -26,7 +26,7 @@ function resolveStorage(storage?: ReadStorage): ReadStorage | undefined {
 
 export function readSwapApprovalMode(storage?: ReadStorage): SwapApprovalMode {
   const stored = readUserPreferences(resolveStorage(storage)).swap.approvalMode;
-  return stored === 'unlimited' ? 'unlimited' : 'exact';
+  return stored === 'exact' ? 'exact' : 'unlimited';
 }
 
 export function writeSwapApprovalMode(mode: SwapApprovalMode, storage?: WriteStorage): void {
@@ -80,5 +80,5 @@ export function resolveSwapApprovalPlan(input: {
 export function normalizeSwapApprovalMode(
   value: UserPreferences['swap']['approvalMode'],
 ): SwapApprovalMode {
-  return value === 'unlimited' ? 'unlimited' : 'exact';
+  return value === 'exact' ? 'exact' : 'unlimited';
 }

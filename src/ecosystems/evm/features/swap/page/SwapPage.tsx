@@ -356,7 +356,6 @@ export function SwapPage(props: SwapPageProps) {
   ].join(':');
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
-  const tokenListSelectorOpenRef = useRef(false);
   const tokenSelectionTouchedRef = useRef(false);
   const clearAmountsAfterSelectionRef = useRef(false);
   const [selectionIntentRevision, setSelectionIntentRevision] = useState(0);
@@ -480,7 +479,7 @@ export function SwapPage(props: SwapPageProps) {
     if (!activeBannersRef.current?.length) setBannerLoading(true);
     setBannerError('');
     void loadBannerFeature()
-      .then((runtime) => runtime.loadActiveStaticBanner({ refreshPayload: true }))
+      .then((runtime) => runtime.loadActiveStaticBanner({ refreshPayload: retryRequested }))
       .then((banners) => {
         if (!active) return;
         activeBannersRef.current = banners;
@@ -991,9 +990,6 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     if (selectorSide === null && !tokenListRevalidateReady) return;
-    const selectorOpen = selectorSide !== null;
-    const refreshPayload = tokenListSelectorOpenRef.current !== selectorOpen;
-    tokenListSelectorOpenRef.current = selectorOpen;
     const controller = new AbortController();
     let active = true;
     void loadSwapTokenListRuntime()
@@ -1004,7 +1000,7 @@ export function SwapPage(props: SwapPageProps) {
           setTokenIn((current) => refreshTokenFromList(current, cached));
           setTokenOut((current) => refreshTokenFromList(current, cached));
         }
-        return runtime.refreshSwapTokenList(chainId, controller.signal, refreshPayload);
+        return runtime.refreshSwapTokenList(chainId, controller.signal, false);
       })
       .then((merged) => {
         if (!active) return;

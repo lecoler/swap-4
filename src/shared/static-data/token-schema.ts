@@ -7,6 +7,7 @@ import {
 import type {
   StaticResourceEntry,
   StaticToken,
+  StaticTokenV2Routing,
   StaticTokenRankingItem,
   TokenListPayload,
   TokenRankingPayload,
@@ -37,9 +38,46 @@ function isBase58PublicKey(value: string): boolean {
   return bytes.length === 32;
 }
 
-function parseStaticToken(value: unknown, chainId: number): StaticToken {
+function parseEvmAddress(value: unknown, label: string): string {
+  const address = string(value, label, 42, 42);
+  if (!EVM_ADDRESS_PATTERN.test(address) || /^0x0{40}$/i.test(address)) {
+    throw new Error(`${label} is invalid`);
+  }
+  return address;
+}
+
+function parseTokenV2Routing(value: unknown, tokenAddress: string): StaticTokenV2Routing {
+  const input = record(value, 'token.v2Routing');
+  exactKeys(input, ['routerAddress', 'additionalBaseAddresses'], 'token.v2Routing');
+  const routerAddress = parseEvmAddress(input.routerAddress, 'token.v2Routing.routerAddress');
+  if (!Array.isArray(input.additionalBaseAddresses)
+    || input.additionalBaseAddresses.length < 1
+    || input.additionalBaseAddresses.length > 8) {
+    throw new Error('token.v2Routing.additionalBaseAddresses is invalid');
+  }
+  const additionalBaseAddresses = input.additionalBaseAddresses.map((address) => (
+    parseEvmAddress(address, 'token.v2Routing.additionalBaseAddresses')
+  ));
+  const normalized = additionalBaseAddresses.map((address) => address.toLowerCase());
+  if (new Set(normalized).size !== normalized.length
+    || normalized.includes(tokenAddress.toLowerCase())) {
+    throw new Error('token.v2Routing.additionalBaseAddresses is invalid');
+  }
+  return { routerAddress, additionalBaseAddresses };
+}
+
+function parseStaticToken(
+  value: unknown,
+  chainId: number,
+  schemaVersion: TokenListPayload['schemaVersion'],
+): StaticToken {
   const input = record(value, 'token');
-  exactKeys(input, ['address', 'symbol', 'name', 'decimals', 'logoUrl', 'visible'], 'token');
+  const allowV2Routing = schemaVersion === 2 && chainId === 56;
+  exactKeys(
+    input,
+    ['address', 'symbol', 'name', 'decimals', 'logoUrl', 'visible', ...(allowV2Routing ? ['v2Routing'] : [])],
+    'token',
+  );
   const address = string(input.address, 'token.address', 1, 64);
   const symbol = string(input.symbol, 'token.symbol', 1, 24).trim();
   if (!symbol) throw new Error('token.symbol is invalid');
@@ -57,6 +95,9 @@ function parseStaticToken(value: unknown, chainId: number): StaticToken {
   if (logoUrl && (!TOKEN_IMAGE_PATTERN.test(logoUrl) || !logoUrl.startsWith(`/data/token-icons/${chainId}/`))) {
     throw new Error('token.logoUrl is invalid');
   }
+  const v2Routing = input.v2Routing === undefined
+    ? undefined
+    : parseTokenV2Routing(input.v2Routing, address);
   return {
     address,
     symbol,
@@ -64,6 +105,7 @@ function parseStaticToken(value: unknown, chainId: number): StaticToken {
     decimals: input.decimals as number,
     ...(logoUrl ? { logoUrl } : {}),
     visible: input.visible,
+    ...(v2Routing ? { v2Routing } : {}),
   };
 }
 
@@ -167,14 +209,23 @@ export function parseTokenListPayload(
   if (version !== expected.entry.version) throw new Error('tokenList.version mismatch');
   if (!Array.isArray(input.tokens) || input.tokens.length > 5_000) throw new Error('tokenList.tokens is invalid');
   const seen = new Set<string>();
-  const tokens = input.tokens.map((token) => parseStaticToken(token, expected.chainId));
+  const schemaVersion = input.schemaVersion;
+  const tokens = input.tokens.map((token) => parseStaticToken(token, expected.chainId, schemaVersion));
   for (const token of tokens) {
     const key = expected.chainId > 0 ? token.address.toLowerCase() : token.address;
     if (seen.has(key)) throw new Error('tokenList contains duplicate addresses');
     seen.add(key);
   }
+  for (const token of tokens) {
+    if (!token.v2Routing) continue;
+    for (const baseAddress of token.v2Routing.additionalBaseAddresses) {
+      if (!seen.has(baseAddress.toLowerCase())) {
+        throw new Error('token.v2Routing references a missing base token');
+      }
+    }
+  }
   return {
-    schemaVersion: input.schemaVersion,
+    schemaVersion,
     chainId: expected.chainId,
     version,
     updatedAt: timestamp(input.updatedAt, 'tokenList.updatedAt'),

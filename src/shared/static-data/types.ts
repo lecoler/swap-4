@@ -33,6 +33,11 @@ export interface StaticBanner {
   expiresAt?: string;
 }
 
+export interface StaticTokenV2Routing {
+  routerAddress: string;
+  additionalBaseAddresses: string[];
+}
+
 export interface StaticToken {
   address: string;
   symbol: string;
@@ -40,6 +45,7 @@ export interface StaticToken {
   decimals: number;
   logoUrl?: string;
   visible: boolean;
+  v2Routing?: StaticTokenV2Routing;
 }
 
 export interface TokenListPayload {

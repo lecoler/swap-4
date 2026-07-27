@@ -144,7 +144,7 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     token: options.inputToken.address,
     currentAllowance: allowanceSnapshot.allowance,
     requiredAmount: bounds.requiredInput,
-    mode: options.approvalMode ?? 'exact',
+    mode: options.approvalMode ?? 'unlimited',
   });
   const approvalAmounts = approvalPlan.approvalAmounts;
   const approveTxs = approvalAmounts.map((amount) => (
@@ -160,7 +160,7 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
       token: options.inputToken.address,
       spender,
       requiredAmount: bounds.requiredInput,
-      mode: options.approvalMode ?? 'exact',
+      mode: options.approvalMode ?? 'unlimited',
       snapshotRevision: allowanceSnapshot.revision,
     },
     approveTxs: needApprove ? approveTxs : undefined,

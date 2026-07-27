@@ -18,6 +18,7 @@ import {
   clearSwapAllowanceSnapshots,
   writeSwapAllowanceSnapshot,
 } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
+import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const recipient = '0x4444444444444444444444444444444444444444' as const;
@@ -243,7 +244,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(normalizeDecodedAddresses(decoded.args)).toEqual([raw.params, raw.quote.route, 297n, account, 1_700_000_300n]);
   });
 
-  it('uses the Base SwapExecutor as both swap target and ERC20 approval spender', async () => {
+  it('uses the Base SwapExecutor as both swap target and the default unlimited approval spender', async () => {
     const config = getRouteFiOnchainConfig(8453);
     if (!config.enabled) throw new Error('Base RouteFi Onchain config missing');
     const baseRaw: RouteFiOnchainRawQuote = {
@@ -284,7 +285,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(finalQuote.needApprove).toBe(true);
     expect(finalQuote.approveTx?.to).toBe(baseUsdc.address);
     expect(approve.functionName).toBe('approve');
-    expect(approve.args).toEqual([config.contracts.swapExecutor, 1_000_000n]);
+    expect(approve.args).toEqual([config.contracts.swapExecutor, MAX_UINT256_APPROVAL]);
     expect(finalQuote.swapTx.to).toBe(config.contracts.swapExecutor);
   });
 
@@ -369,6 +370,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       quote: quoteResult(raw),
       inputToken: usdt,
       account,
+      approvalMode: 'exact',
       publicClient: publicClient(10n),
       now: () => nowMs,
     });
@@ -411,6 +413,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       quote: quoteResult(raw),
       inputToken: ethereumUsdt,
       account,
+      approvalMode: 'exact',
       publicClient: publicClient(10n),
       now: () => nowMs,
     });
@@ -460,6 +463,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       quote: quoteResult(raw),
       inputToken: meme,
       account,
+      approvalMode: 'exact',
       publicClient: publicClient(119n),
       now: () => nowMs,
     });

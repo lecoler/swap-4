@@ -168,7 +168,7 @@ describe('static data client request scheduling', () => {
     ]);
   });
 
-  it('reuses the first-screen manifest while explicit refreshes request each resource payload', async () => {
+  it('uses hashes for banner and token-list refreshes while ranking can explicitly refetch', async () => {
     const fixture = await makeFixture();
     const fetcher = vi.fn((input: RequestInfo | URL) => {
       const url = String(input);
@@ -208,15 +208,15 @@ describe('static data client request scheduling', () => {
       client.getTokenRanking(56, { refreshPayload: true }),
       client.getBanners({ refreshPayload: true }),
     ])).resolves.toEqual([
+      expect.objectContaining({ source: 'cached' }),
       expect.objectContaining({ source: 'fresh' }),
-      expect.objectContaining({ source: 'fresh' }),
-      expect.objectContaining({ source: 'fresh' }),
+      expect.objectContaining({ source: 'cached' }),
     ]);
 
     expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/manifest.json'))).toHaveLength(1);
-    expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/token-list/'))).toHaveLength(2);
+    expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/token-list/'))).toHaveLength(1);
     expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/token-ranking/'))).toHaveLength(2);
-    expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/banners/'))).toHaveLength(2);
+    expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/banners/'))).toHaveLength(1);
   });
 
   it('invokes deferred token payload fetches without rebinding the browser fetch receiver', async () => {

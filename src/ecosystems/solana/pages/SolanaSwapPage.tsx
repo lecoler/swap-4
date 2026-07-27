@@ -492,7 +492,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     if (!activeBannersRef.current?.length) setBannerLoading(true);
     setBannerError('');
     void loadBannerFeature()
-      .then((runtime) => runtime.loadActiveStaticBanner({ refreshPayload: true }))
+      .then((runtime) => runtime.loadActiveStaticBanner({ refreshPayload: retryRequested }))
       .then((banners) => {
         if (!active) return;
         activeBannersRef.current = banners;

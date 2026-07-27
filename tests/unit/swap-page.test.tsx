@@ -1003,12 +1003,12 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
     const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
     await flushEffects();
-    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), true));
+    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), false));
     refreshTokenList.mockClear();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭选择代币' }));
     await flushEffects();
-    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), true));
+    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), false));
     await advanceTimersAndFlush(1_500);
 
     expect(selectionCallCount()).toBe(beforeOpen);

@@ -14,13 +14,25 @@ describe('ecosystem static token list adapters', () => {
       updatedAt: '2026-07-12T12:00:00Z',
       tokens: [
         { address: '0x55d398326f99059ff775485246999027b3197955', symbol: 'WRONG', decimals: 6, visible: true },
-        { address: '0x1111111111111111111111111111111111111111', symbol: 'TEST', name: 'Test Token', decimals: 18, visible: true },
+        {
+          address: '0x1111111111111111111111111111111111111111',
+          symbol: 'TEST',
+          name: 'Test Token',
+          decimals: 18,
+          visible: true,
+          v2Routing: {
+            routerAddress: '0x10ED43C718714eb63d5aA57B78B54704E256024E',
+            additionalBaseAddresses: ['0x55d398326f99059ff775485246999027b3197955'],
+          },
+        },
         { address: '0x2222222222222222222222222222222222222222', symbol: 'HIDE', decimals: 18, visible: false },
       ],
     }, { baseUrl: '/testResources', origin: 'https://app.example' });
 
     expect(tokens.find((token) => token.address.toLowerCase() === '0x55d398326f99059ff775485246999027b3197955')?.symbol).toBe('USDT');
     expect(tokens.some((token) => token.symbol === 'TEST')).toBe(true);
+    expect(tokens.find((token) => token.symbol === 'TEST')?.v2Routing?.routerAddress)
+      .toBe('0x10ED43C718714eb63d5aA57B78B54704E256024E');
     expect(tokens.some((token) => token.symbol === 'HIDE')).toBe(false);
   });
 

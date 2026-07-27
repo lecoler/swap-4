@@ -2,6 +2,11 @@ export type Address = `0x${string}`;
 export type QuoteSide = 'EXACT_INPUT' | 'EXACT_OUTPUT';
 export type FeeMode = 'FROM_INPUT' | 'FROM_OUTPUT' | 'FROM_OUTPUT_CONVERT';
 
+export interface TokenV2Routing {
+  routerAddress: Address;
+  additionalBaseAddresses: Address[];
+}
+
 export interface Token {
   chainId: number;
   address: Address;
@@ -11,6 +16,7 @@ export interface Token {
   logoUrl?: string;
   imported?: boolean;
   importedAt?: number;
+  v2Routing?: TokenV2Routing;
 }
 
 export interface RouteInfo {

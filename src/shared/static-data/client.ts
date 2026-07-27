@@ -245,7 +245,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
         try {
           const manifest = await loadManifest(requestOptions.signal);
           const entry = manifest.resources.banners;
-          if (!requestOptions.refreshPayload && cached?.entry.hash === entry.hash) {
+          if (cached?.entry.hash === entry.hash) {
             return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
           }
           const payloadRequest = combineSignal(requestOptions.signal, requestTimeoutMs);

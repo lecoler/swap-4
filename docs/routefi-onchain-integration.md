@@ -10,7 +10,7 @@
 | --- | --- |
 | 询价 | 前端直连 `QuoteEngine`；`quoteBestExactInput/Output` 发现 Route，`quoteRouteExactInput/Output` 按固定 Route 更新数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor`，Handler 不参与用户交易提交 |
-| 授权 | ERC-20 向 `SwapExecutor` 授权；默认严格精准授权并允许 required 上浮最多 10%，可在设置中切换无限授权 |
+| 授权 | ERC-20 向 `SwapExecutor` 授权；新用户默认无限授权，已有用户保留既有设置，可在设置中切换精准授权 |
 | 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base/Ethereum/Arbitrum/PGP/X Layer Handler 提供链级锚定展示价格与 routed tax，不参与用户交易 |
 | 可用网络 | RouteFi 配置并启用 BSC Mainnet、Base Mainnet、Ethereum Mainnet、Arbitrum One、PGP 与 X Layer |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
@@ -80,7 +80,7 @@ Base/Ethereum/Arbitrum/X Layer 生产 internal-anchor Handler，以及采用 BTC
 Exact Input：
 
 1. 通过 `quoteBestExactInput` 或已有 Route 的 `quoteRouteExactInput` 得到成功 quote。
-2. ERC-20 默认使用严格精准授权：`required <= allowance <= required + floor(required / 10)` 时复用，区间外向 `SwapExecutor` 覆盖 required；用户关闭精准授权后，仅 allowance 不足时授权 `uint256.max`。
+2. ERC-20 在没有历史偏好时默认关闭精准授权，仅 allowance 不足时授权 `uint256.max`；已有用户保留既有设置。开启精准授权后，`required <= allowance <= required + floor(required / 10)` 时复用，区间外向 `SwapExecutor` 覆盖 required。
 3. 使用同一固定 Route 调用 `swapExactInputWithRoute`；原生币输入时 `value=amountIn`。
 4. `FST_SWAP` venue 的最终保护金额按当前代码追加专用保护，UI 滑点值本身不改变。
 

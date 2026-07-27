@@ -213,7 +213,7 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
     token: options.inputToken.address,
     currentAllowance: allowanceSnapshot.allowance,
     requiredAmount: inputAmount,
-    mode: options.approvalMode ?? 'exact',
+    mode: options.approvalMode ?? 'unlimited',
   });
   const approveTxs = approvalPlan.approvalAmounts.map((amount) => (
     buildApproveTx(options.inputToken, spender, amount)
@@ -227,7 +227,7 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
       token: options.inputToken.address,
       spender,
       requiredAmount: inputAmount,
-      mode: options.approvalMode ?? 'exact',
+      mode: options.approvalMode ?? 'unlimited',
       snapshotRevision: allowanceSnapshot.revision,
     },
     approveTxs: needApprove ? approveTxs : undefined,
