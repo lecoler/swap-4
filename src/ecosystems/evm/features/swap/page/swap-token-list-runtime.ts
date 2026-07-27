@@ -5,6 +5,10 @@ export function loadSwapTokenList(chainId: number): Promise<Token[]> {
   return loadCachedTokenList(chainId);
 }
 
-export function refreshSwapTokenList(chainId: number, signal?: AbortSignal): Promise<Token[]> {
-  return refreshTokenList(chainId, { signal });
+export function refreshSwapTokenList(
+  chainId: number,
+  signal?: AbortSignal,
+  forceManifest = false,
+): Promise<Token[]> {
+  return refreshTokenList(chainId, { signal, forceManifest });
 }

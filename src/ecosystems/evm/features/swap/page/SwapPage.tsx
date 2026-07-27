@@ -67,6 +67,7 @@ import {
   requestDelayedRefreshIdleCallback,
   type RefreshTaskHandle,
 } from '../../../../../shared/scheduler/global-refresh-scheduler';
+import { ANNOUNCEMENT_IDLE_MIN_DELAY_MS } from '../../../../../shared/scheduler/idle-timing';
 import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildSwapAsyncContext } from './swap-async-context';
@@ -214,10 +215,14 @@ export function SwapPage(props: SwapPageProps) {
   const [bannerLoading, setBannerLoading] = useState(true);
   const [bannerError, setBannerError] = useState('');
   const [bannerRetry, setBannerRetry] = useState(0);
+  const activeBannerRef = useRef<ActiveStaticBanner>();
+  const bannerAutoLoadedRef = useRef(false);
+  const handledBannerRetryRef = useRef(0);
   const [rankingItems, setRankingItems] = useState<ActiveStaticTokenRankingItem[]>([]);
   const [rankingLoading, setRankingLoading] = useState(true);
   const [rankingError, setRankingError] = useState('');
   const [rankingRetry, setRankingRetry] = useState(0);
+  const handledRankingRetryRef = useRef(0);
   const [rankingVisible, setRankingVisible] = useState(() => readTokenRankingVisibility());
   const swapAnchorRef = useRef<HTMLDivElement>(null);
   const [tokens, setTokens] = useState<Token[]>(() => initialTokenList(chainId));
@@ -351,6 +356,7 @@ export function SwapPage(props: SwapPageProps) {
   ].join(':');
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
   const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
+  const tokenListSelectorOpenRef = useRef(false);
   const tokenSelectionTouchedRef = useRef(false);
   const clearAmountsAfterSelectionRef = useRef(false);
   const [selectionIntentRevision, setSelectionIntentRevision] = useState(0);
@@ -389,6 +395,10 @@ export function SwapPage(props: SwapPageProps) {
     || (riskDetectionEnabled && Boolean(riskDialogSide))
     || routeDetailsOpen;
   const tokenListRevalidateReady = useFirstScreenIdleReady(primaryStaticContentReady);
+  const bannerAutoLoadReady = useFirstScreenIdleReady(
+    primaryStaticContentReady,
+    ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
+  );
   const tokenRankingBackgroundReady = useFirstScreenIdleReady(
     primaryStaticContentReady && rankingVisible,
     1_600,
@@ -440,30 +450,16 @@ export function SwapPage(props: SwapPageProps) {
   useEffect(() => {
     const controller = new AbortController();
     let active = true;
-    let hasUsableBanner = false;
     setBannerLoading(true);
     setBannerError('');
     void loadBannerFeature()
-      .then(async (runtime) => {
-        const cachedBanner = await runtime.loadCachedActiveStaticBanner(controller.signal);
-        if (active && cachedBanner) {
-          hasUsableBanner = true;
-          setActiveBanner(cachedBanner);
-          setBannerLoading(false);
-        }
-        return runtime.loadActiveStaticBanner({ force: bannerRetry > 0 });
-      })
+      .then((runtime) => runtime.loadCachedActiveStaticBanner(controller.signal))
       .then((banner) => {
-        if (active) {
-          setActiveBanner(banner);
-          setBannerError('');
-        }
+        if (!active) return;
+        activeBannerRef.current = banner;
+        setActiveBanner(banner);
       })
-      .catch(() => {
-        if (active && !controller.signal.aborted && !hasUsableBanner) {
-          setBannerError(t('Failed to load banner'));
-        }
-      })
+      .catch(() => undefined)
       .finally(() => {
         if (active) setBannerLoading(false);
       });
@@ -471,7 +467,35 @@ export function SwapPage(props: SwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [bannerRetry]);
+  }, [chainId]);
+
+  useEffect(() => {
+    const autoLoadRequested = bannerAutoLoadReady && !bannerAutoLoadedRef.current;
+    const retryRequested = bannerRetry > handledBannerRetryRef.current;
+    if (!autoLoadRequested && !retryRequested) return undefined;
+    if (autoLoadRequested) bannerAutoLoadedRef.current = true;
+    if (retryRequested) handledBannerRetryRef.current = bannerRetry;
+
+    let active = true;
+    if (!activeBannerRef.current) setBannerLoading(true);
+    setBannerError('');
+    void loadBannerFeature()
+      .then((runtime) => runtime.loadActiveStaticBanner({ forceManifest: true }))
+      .then((banner) => {
+        if (!active) return;
+        activeBannerRef.current = banner;
+        setActiveBanner(banner);
+      })
+      .catch(() => {
+        if (active && !activeBannerRef.current) setBannerError(t('Failed to load banner'));
+      })
+      .finally(() => {
+        if (active) setBannerLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [bannerAutoLoadReady, bannerRetry]);
 
   const rankingTokenKey = useMemo(
     () => tokens
@@ -488,6 +512,8 @@ export function SwapPage(props: SwapPageProps) {
     }
     const controller = new AbortController();
     let active = true;
+    const forceManifest = rankingRetry > handledRankingRetryRef.current;
+    if (forceManifest) handledRankingRetryRef.current = rankingRetry;
     const visibleTokenAddresses = new Set(rankingTokenKey.split('|'));
     const runtimePromise = loadTokenRankingFeature();
     setRankingLoading(true);
@@ -501,10 +527,15 @@ export function SwapPage(props: SwapPageProps) {
         }
       })
       .catch(() => undefined);
-    const cancelIdleLoad = requestDelayedRefreshIdleCallback(() => {
+    const refreshRanking = () => {
       if (!active) return;
       void runtimePromise
-        .then((runtime) => runtime.loadActiveTokenRankings({ chainId, visibleTokenAddresses, signal: controller.signal }))
+        .then((runtime) => runtime.loadActiveTokenRankings({
+          chainId,
+          visibleTokenAddresses,
+          signal: controller.signal,
+          forceManifest,
+        }))
         .then((items) => {
           if (active) setRankingItems(items);
         })
@@ -514,7 +545,13 @@ export function SwapPage(props: SwapPageProps) {
         .finally(() => {
           if (active) setRankingLoading(false);
         });
-    }, 1_200, 300, 150, 'swap-token-ranking');
+    };
+    const cancelIdleLoad = forceManifest
+      ? (() => {
+          refreshRanking();
+          return () => undefined;
+        })()
+      : requestDelayedRefreshIdleCallback(refreshRanking, 1_200, 300, 150, 'swap-token-ranking');
     return () => {
       active = false;
       cancelIdleLoad();
@@ -954,6 +991,9 @@ export function SwapPage(props: SwapPageProps) {
 
   useEffect(() => {
     if (selectorSide === null && !tokenListRevalidateReady) return;
+    const selectorOpen = selectorSide !== null;
+    const forceManifest = tokenListSelectorOpenRef.current !== selectorOpen;
+    tokenListSelectorOpenRef.current = selectorOpen;
     const controller = new AbortController();
     let active = true;
     void loadSwapTokenListRuntime()
@@ -964,7 +1004,7 @@ export function SwapPage(props: SwapPageProps) {
           setTokenIn((current) => refreshTokenFromList(current, cached));
           setTokenOut((current) => refreshTokenFromList(current, cached));
         }
-        return runtime.refreshSwapTokenList(chainId, controller.signal);
+        return runtime.refreshSwapTokenList(chainId, controller.signal, forceManifest);
       })
       .then((merged) => {
         if (!active) return;

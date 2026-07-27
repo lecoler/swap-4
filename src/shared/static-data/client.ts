@@ -27,6 +27,7 @@ interface CachedBanners {
 interface StaticDataRequestOptions {
   signal?: AbortSignal;
   revalidate?: boolean;
+  forceManifest?: boolean;
 }
 
 export interface StaticBannerClient {
@@ -136,16 +137,22 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
     }
   };
 
-  const loadManifest = async (signal?: AbortSignal): Promise<StaticDataManifest> => {
+  const loadManifest = async (
+    signal?: AbortSignal,
+    force = false,
+  ): Promise<StaticDataManifest> => {
     if (signal?.aborted) throw signal.reason ?? new Error('Static data request aborted');
-    if (manifestSnapshot && Date.now() < manifestSnapshot.expiresAt) return manifestSnapshot.data;
-    if (!manifestRequest) {
-      const pending = requestManifest();
-      manifestRequest = pending;
-      void pending.finally(() => {
-        if (manifestRequest === pending) manifestRequest = undefined;
-      }).catch(() => undefined);
+    if (manifestRequest) {
+      const manifest = await manifestRequest;
+      if (signal?.aborted) throw signal.reason ?? new Error('Static data request aborted');
+      return manifest;
     }
+    if (!force && manifestSnapshot && Date.now() < manifestSnapshot.expiresAt) return manifestSnapshot.data;
+    const pending = requestManifest();
+    manifestRequest = pending;
+    void pending.finally(() => {
+      if (manifestRequest === pending) manifestRequest = undefined;
+    }).catch(() => undefined);
     const manifest = await manifestRequest;
     if (signal?.aborted) throw signal.reason ?? new Error('Static data request aborted');
     return manifest;
@@ -241,7 +248,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
       }
       return requestWithRetry(async () => {
         try {
-          const manifest = await loadManifest(requestOptions.signal);
+          const manifest = await loadManifest(requestOptions.signal, requestOptions.forceManifest);
           const entry = manifest.resources.banners;
           if (cached?.entry.hash === entry.hash) {
             return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };

@@ -989,6 +989,8 @@ describe('SwapPage quote timing', () => {
   });
 
   it('does not restart selection when opening the selector only refreshes token metadata', async () => {
+    const tokenListRuntime = await import('../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime');
+    const refreshTokenList = vi.spyOn(tokenListRuntime, 'refreshSwapTokenList').mockResolvedValue(initialTokenList(56));
     vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -999,8 +1001,14 @@ describe('SwapPage quote timing', () => {
     const beforeOpen = selectionCallCount();
 
     fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
-    expect(await screen.findByRole('dialog', { name: '选择接收代币' })).toBeTruthy();
+    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
     await flushEffects();
+    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), true));
+    refreshTokenList.mockClear();
+
+    fireEvent.click(within(dialog).getByRole('button', { name: '关闭选择代币' }));
+    await flushEffects();
+    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), true));
     await advanceTimersAndFlush(1_500);
 
     expect(selectionCallCount()).toBe(beforeOpen);
@@ -2627,7 +2635,13 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(300);
 
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: 56 })));
-    expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal));
+    expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), false);
+    tokenRankingRuntimeMock.load.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /刷新Musk节目单|Refresh Musk lineup/ }));
+    await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({
+      chainId: 56,
+      forceManifest: true,
+    })));
     fireEvent.click(await screen.findByRole('button', { name: /Buy USD1 now|立即购买 USD1/ }));
 
     expect(screen.getByRole('button', { name: /BNB/ })).toBeTruthy();

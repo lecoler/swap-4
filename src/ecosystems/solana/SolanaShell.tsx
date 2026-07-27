@@ -58,13 +58,7 @@ const loadTransactionRecordsPage = () =>
 const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((module) => module.SiteFooter);
 const loadAnnouncementControllerHost = () => import('../../shared/announcements/use-announcement-controller')
   .then((module) => module.Host);
-const preloadPrimaryBanner = () =>
-  import('../../shared/components/swap/banner-feature').then((module) => module.preloadActiveStaticBanner());
 let solanaConnectionPromise: Promise<Connection> | undefined;
-
-if (typeof window !== 'undefined' && routeFromLocation(window.location.pathname).id === 'swap') {
-  if (import.meta.env.MODE !== 'test') void preloadPrimaryBanner().catch(() => undefined);
-}
 
 function loadSolanaConnection(): Promise<Connection> {
   solanaConnectionPromise ??= loadSolanaSdkModule(() => import('./domains/client'))

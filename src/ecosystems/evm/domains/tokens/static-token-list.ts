@@ -29,11 +29,15 @@ export function adaptEvmStaticTokenList(payload: TokenListPayload, options: Stat
     });
 }
 
-async function loadEvmStaticTokenList(chainId: number, revalidate: boolean, signal?: AbortSignal): Promise<Token[]> {
+async function loadEvmStaticTokenList(
+  chainId: number,
+  revalidate: boolean,
+  options: { signal?: AbortSignal; forceManifest?: boolean } = {},
+): Promise<Token[]> {
   const baseUrl = getStaticDataBaseUrl();
   const commonTokens = getCommonTokens(chainId);
   if (!baseUrl) return buildTokenRegistry(chainId, commonTokens, getCustomTokens(chainId)).tokens;
-  const result = await getDefaultStaticDataClient().getTokenList(chainId, { revalidate, signal });
+  const result = await getDefaultStaticDataClient().getTokenList(chainId, { revalidate, ...options });
   if (result.source === 'unavailable') throw new Error(`Static token list is unavailable for chain ${chainId}`);
   const remote = adaptEvmStaticTokenList(result.data, { baseUrl });
   return buildTokenRegistry(chainId, [...commonTokens, ...remote], getCustomTokens(chainId)).tokens;
@@ -43,6 +47,9 @@ export function loadCachedTokenList(chainId: number): Promise<Token[]> {
   return loadEvmStaticTokenList(chainId, false);
 }
 
-export function refreshTokenList(chainId: number, options: { signal?: AbortSignal } = {}): Promise<Token[]> {
-  return loadEvmStaticTokenList(chainId, true, options.signal);
+export function refreshTokenList(
+  chainId: number,
+  options: { signal?: AbortSignal; forceManifest?: boolean } = {},
+): Promise<Token[]> {
+  return loadEvmStaticTokenList(chainId, true, options);
 }

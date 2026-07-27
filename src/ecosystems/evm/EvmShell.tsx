@@ -88,8 +88,6 @@ const loadRpcFooterStatusRuntime = () => import('./runtime/rpc-footer-status-run
 const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((module) => module.SiteFooter);
 const loadAnnouncementControllerHost = () => import('../../shared/announcements/use-announcement-controller')
   .then((module) => module.Host);
-const preloadPrimaryBanner = () =>
-  import('../../shared/components/swap/banner-feature').then((module) => module.preloadActiveStaticBanner());
 const SELECTABLE_CHAINS = getSelectableChains(SUPPORTED_CHAINS);
 const EVM_LOCALE_MODULES: LocaleMessageModule[] = ['app', 'evm'];
 const EVM_LIQUIDITY_DEFERRED_LOCALE_MODULES: LocaleMessageModule[] = ['liquidity'];
@@ -129,7 +127,6 @@ export async function preloadInitialEvmRoute(
 if (typeof window !== 'undefined' && routeFromLocation(window.location.pathname).id === 'swap') {
   void loadSwapPage();
   if (import.meta.env.MODE !== 'test') {
-    void preloadPrimaryBanner().catch(() => undefined);
     void loadEvmChainFeatureProfiles(
       resolveInitialChainId(undefined),
       SWAP_FEATURE_PROFILES,

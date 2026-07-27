@@ -168,6 +168,30 @@ describe('static data client request scheduling', () => {
     ]);
   });
 
+  it('allows explicit user refreshes to bypass the fresh manifest snapshot', async () => {
+    const fixture = await makeFixture();
+    const fetcher = vi.fn((input: RequestInfo | URL) => {
+      const url = String(input);
+      return Promise.resolve(new Response(
+        url.endsWith('/manifest.json') ? fixture.manifestBytes : fixture.tokenListBytes,
+      ));
+    });
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      storage: storageAdapter(),
+      retryDelaysMs: [],
+    });
+
+    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh' });
+    await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'cached' });
+    await expect(client.getTokenList(56, { forceManifest: true })).resolves.toMatchObject({ source: 'cached' });
+
+    expect(fetcher.mock.calls.filter(([input]) => String(input).endsWith('/manifest.json'))).toHaveLength(2);
+    expect(fetcher.mock.calls.filter(([input]) => String(input).includes('/token-list/'))).toHaveLength(1);
+  });
+
   it('returns fresh announcements before scheduling localStorage persistence', async () => {
     vi.useFakeTimers();
     const fixture = await makeFixture();

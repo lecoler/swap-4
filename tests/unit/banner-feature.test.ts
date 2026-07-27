@@ -9,34 +9,39 @@ vi.mock('../../src/shared/static-data/banner-runtime', () => ({
   loadCachedActiveStaticBanner: vi.fn(),
 }));
 
-describe('banner feature preloading', () => {
+describe('banner feature requests', () => {
   beforeEach(() => {
     vi.resetModules();
     loadActiveStaticBanner.mockReset();
   });
 
-  it('shares the branded-loading preload with the mounted swap page', async () => {
-    const request = Promise.resolve(undefined);
+  it('shares only an in-flight request', async () => {
+    let resolveRequest: ((value: undefined) => void) | undefined;
+    const request = new Promise<undefined>((resolve) => {
+      resolveRequest = resolve;
+    });
     loadActiveStaticBanner.mockReturnValue(request);
     const feature = await import('../../src/shared/components/swap/banner-feature');
 
     const preload = feature.preloadActiveStaticBanner();
     expect(feature.loadActiveStaticBanner()).toBe(preload);
+    resolveRequest?.(undefined);
     await preload;
     expect(loadActiveStaticBanner).toHaveBeenCalledTimes(1);
   });
 
-  it('starts a fresh request when the user retries', async () => {
+  it('starts a fresh request after the previous request settles', async () => {
     loadActiveStaticBanner.mockResolvedValue(undefined);
     const feature = await import('../../src/shared/components/swap/banner-feature');
 
     await feature.preloadActiveStaticBanner();
-    await feature.loadActiveStaticBanner({ force: true });
+    await feature.loadActiveStaticBanner({ forceManifest: true });
 
     expect(loadActiveStaticBanner).toHaveBeenCalledTimes(2);
+    expect(loadActiveStaticBanner).toHaveBeenLastCalledWith({ forceManifest: true });
   });
 
-  it('clears a failed preload so page mounting can recover', async () => {
+  it('clears a failed request so a later load can recover', async () => {
     loadActiveStaticBanner
       .mockRejectedValueOnce(new Error('temporary failure'))
       .mockResolvedValueOnce(undefined);

@@ -7,6 +7,7 @@ interface LoadActiveTokenRankingsInput {
   chainId: number;
   visibleTokenAddresses: ReadonlySet<string>;
   signal?: AbortSignal;
+  forceManifest?: boolean;
 }
 
 async function loadTokenRankings(

@@ -15,6 +15,7 @@ import {
 } from '../../../shared/hooks/use-first-screen-idle-ready';
 import { t } from '../../../shared/i18n';
 import type { RefreshTask } from '../../../shared/scheduler/global-refresh-scheduler';
+import { ANNOUNCEMENT_IDLE_MIN_DELAY_MS } from '../../../shared/scheduler/idle-timing';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
@@ -336,10 +337,15 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [bannerLoading, setBannerLoading] = useState(true);
   const [bannerError, setBannerError] = useState('');
   const [bannerRetry, setBannerRetry] = useState(0);
+  const activeBannerRef = useRef<ActiveStaticBanner>();
+  const bannerAutoLoadedRef = useRef(false);
+  const handledBannerRetryRef = useRef(0);
+  const [primaryStaticContentReady, setPrimaryStaticContentReady] = useState(false);
   const [rankingItems, setRankingItems] = useState<ActiveStaticTokenRankingItem[]>([]);
   const [rankingLoading, setRankingLoading] = useState(true);
   const [rankingError, setRankingError] = useState('');
   const [rankingRetry, setRankingRetry] = useState(0);
+  const handledRankingRetryRef = useRef(0);
   const [rankingVisible, setRankingVisible] = useState(() => readTokenRankingVisibility());
   const swapAnchorRef = useRef<HTMLDivElement>(null);
   const [importedTokens, setImportedTokens] = useState<SolanaToken[]>(() => readInitialImportedTokens(props.walletAddress));
@@ -375,6 +381,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     || chartOpen
     || routeDetailsOpen;
   const secondaryRuntimeReady = useFirstScreenIdleReady();
+  const bannerAutoLoadReady = useFirstScreenIdleReady(
+    primaryStaticContentReady,
+    ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
+  );
   const bannerViewport = useNearViewportReady<HTMLDivElement>(true, '300px 0px');
   const rankingViewport = useNearViewportReady(rankingVisible);
   const SwapBanner = useLazyComponent(bannerViewport.ready, loadSwapBanner);
@@ -407,6 +417,11 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   }, [blockingModalOpen, props.onBlockingModalChange]);
 
   useEffect(() => () => props.onBlockingModalChange?.(false), [props.onBlockingModalChange]);
+
+  const handlePrimaryStaticContentReady = useCallback(() => {
+    setPrimaryStaticContentReady(true);
+    props.onPrimaryStaticContentReady?.();
+  }, [props.onPrimaryStaticContentReady]);
   const rawPayAmount = parseAmount(payAmount, payToken);
   const hasSolanaPriceAmount = Boolean(parsePositiveDisplayAmount(payAmount) ?? parsePositiveDisplayAmount(receiveAmount));
   const solanaPriceMints = useMemo(
@@ -447,30 +462,16 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     if (!bannerViewport.ready) return undefined;
     const controller = new AbortController();
     let active = true;
-    let hasUsableBanner = false;
     setBannerLoading(true);
     setBannerError('');
     void loadBannerFeature()
-      .then(async (runtime) => {
-        const cachedBanner = await runtime.loadCachedActiveStaticBanner(controller.signal);
-        if (active && cachedBanner) {
-          hasUsableBanner = true;
-          setActiveBanner(cachedBanner);
-          setBannerLoading(false);
-        }
-        return runtime.loadActiveStaticBanner({ force: bannerRetry > 0 });
-      })
+      .then((runtime) => runtime.loadCachedActiveStaticBanner(controller.signal))
       .then((banner) => {
-        if (active) {
-          setActiveBanner(banner);
-          setBannerError('');
-        }
+        if (!active) return;
+        activeBannerRef.current = banner;
+        setActiveBanner(banner);
       })
-      .catch(() => {
-        if (active && !controller.signal.aborted && !hasUsableBanner) {
-          setBannerError(t('Failed to load banner'));
-        }
-      })
+      .catch(() => undefined)
       .finally(() => {
         if (active) setBannerLoading(false);
       });
@@ -478,7 +479,35 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       active = false;
       controller.abort();
     };
-  }, [bannerRetry, bannerViewport.ready]);
+  }, [bannerViewport.ready]);
+
+  useEffect(() => {
+    const autoLoadRequested = bannerAutoLoadReady && !bannerAutoLoadedRef.current;
+    const retryRequested = bannerRetry > handledBannerRetryRef.current;
+    if (!autoLoadRequested && !retryRequested) return undefined;
+    if (autoLoadRequested) bannerAutoLoadedRef.current = true;
+    if (retryRequested) handledBannerRetryRef.current = bannerRetry;
+
+    let active = true;
+    if (!activeBannerRef.current) setBannerLoading(true);
+    setBannerError('');
+    void loadBannerFeature()
+      .then((runtime) => runtime.loadActiveStaticBanner({ forceManifest: true }))
+      .then((banner) => {
+        if (!active) return;
+        activeBannerRef.current = banner;
+        setActiveBanner(banner);
+      })
+      .catch(() => {
+        if (active && !activeBannerRef.current) setBannerError(t('Failed to load banner'));
+      })
+      .finally(() => {
+        if (active) setBannerLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [bannerAutoLoadReady, bannerRetry]);
 
   const rankingTokenKey = useMemo(
     () => tokens.map((token) => token.mint).sort().join('|'),
@@ -492,6 +521,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     }
     const controller = new AbortController();
     let active = true;
+    const forceManifest = rankingRetry > handledRankingRetryRef.current;
+    if (forceManifest) handledRankingRetryRef.current = rankingRetry;
     setRankingLoading(true);
     setRankingError('');
     const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
@@ -503,7 +534,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           setRankingItems(cachedItems);
           setRankingLoading(false);
         }
-        return runtime.loadActiveTokenRankings(input);
+        return runtime.loadActiveTokenRankings({ ...input, forceManifest });
       })
       .then((items) => {
         if (active) setRankingItems(items);
@@ -967,7 +998,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
               banner={activeBanner}
               error={bannerError}
               onRetry={() => setBannerRetry((current) => current + 1)}
-              onSettled={props.onPrimaryStaticContentReady}
+              onSettled={handlePrimaryStaticContentReady}
             />
           )
           : <SwapBannerPlaceholder />}

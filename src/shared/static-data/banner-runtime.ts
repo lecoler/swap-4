@@ -3,7 +3,13 @@ import { getStaticDataBaseUrl } from './config';
 import { selectActiveBanners } from './selectors';
 import type { ActiveStaticBanner } from './types';
 
-async function loadBanner(input: { signal?: AbortSignal; revalidate: boolean }): Promise<ActiveStaticBanner | undefined> {
+interface LoadBannerInput {
+  signal?: AbortSignal;
+  revalidate: boolean;
+  forceManifest?: boolean;
+}
+
+async function loadBanner(input: LoadBannerInput): Promise<ActiveStaticBanner | undefined> {
   const baseUrl = getStaticDataBaseUrl();
   if (!baseUrl) return undefined;
   const result = await getDefaultStaticDataClient().getBanners(input);
@@ -15,6 +21,9 @@ export function loadCachedActiveStaticBanner(signal?: AbortSignal): Promise<Acti
   return loadBanner({ signal, revalidate: false });
 }
 
-export function loadActiveStaticBanner(signal?: AbortSignal): Promise<ActiveStaticBanner | undefined> {
-  return loadBanner({ signal, revalidate: true });
+export function loadActiveStaticBanner(options: {
+  signal?: AbortSignal;
+  forceManifest?: boolean;
+} = {}): Promise<ActiveStaticBanner | undefined> {
+  return loadBanner({ ...options, revalidate: true });
 }

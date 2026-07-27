@@ -30,6 +30,7 @@ type TokenResourceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
 export interface TokenResourceRequestOptions {
   signal?: AbortSignal;
   revalidate?: boolean;
+  forceManifest?: boolean;
 }
 
 export interface TokenResourceContext {
@@ -38,7 +39,7 @@ export interface TokenResourceContext {
   storage?: TokenResourceStorage;
   origin?: string;
   requestTimeoutMs: number;
-  loadManifest: (signal?: AbortSignal) => Promise<StaticDataManifest>;
+  loadManifest: (signal?: AbortSignal, force?: boolean) => Promise<StaticDataManifest>;
   readBytes: (response: Response, maxBytes: number) => Promise<Uint8Array>;
   combineSignal: (
     signal: AbortSignal | undefined,
@@ -142,7 +143,7 @@ export async function getTokenList(
   }
   return context.requestWithRetry(async () => {
     try {
-      const manifest = await context.loadManifest(options.signal);
+      const manifest = await context.loadManifest(options.signal, options.forceManifest);
       const entry = manifest.resources.tokenLists[String(chainId)];
       if (!entry) throw new Error(`Token list is unavailable for chain ${chainId}`);
       if (cached?.entry.hash === entry.hash) {
@@ -203,7 +204,7 @@ export async function getTokenRanking(
   }
   return context.requestWithRetry(async () => {
     try {
-      const manifest = await context.loadManifest(options.signal);
+      const manifest = await context.loadManifest(options.signal, options.forceManifest);
       const entry = manifest.resources.tokenRankings[String(chainId)];
       if (!entry) throw new Error(`Token ranking is unavailable for chain ${chainId}`);
       if (cached?.entry.hash === entry.hash) {

@@ -173,6 +173,12 @@ describe('SolanaSwapPage', () => {
     expect(tokenRankingRuntimeMock.load).not.toHaveBeenCalled();
     await advanceFirstScreenIdle();
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: -1 })));
+    tokenRankingRuntimeMock.load.mockClear();
+    fireEvent.click(screen.getByRole('button', { name: /刷新Musk节目单|Refresh Musk lineup/ }));
+    await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({
+      chainId: -1,
+      forceManifest: true,
+    })));
     fireEvent.click(await screen.findByRole('button', { name: /Buy USDT now|立即购买 USDT/ }));
 
     expect(screen.getByRole('button', { name: 'SOL' })).toBeTruthy();
