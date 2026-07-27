@@ -1,8 +1,24 @@
+import type { ComponentChildren } from 'preact';
+import { useEffect, useState } from 'preact/hooks';
 import { BaseDialog } from '../components/BaseDialog';
 import { CopyIconButton } from '../components/CopyIconButton';
 import { t } from '../i18n';
 import type { ActiveStaticTokenRankingItem } from '../static-data';
 import { buildQQGroupLink } from './qq-group-link';
+
+type DialogPortalRenderer = typeof import('../components/tooltip-portal').renderDialogPortal;
+
+let dialogPortalRendererPromise: Promise<DialogPortalRenderer> | undefined;
+
+function loadDialogPortalRenderer(): Promise<DialogPortalRenderer> {
+  dialogPortalRendererPromise ??= import('../components/tooltip-portal')
+    .then((module) => module.renderDialogPortal)
+    .catch((error) => {
+      dialogPortalRendererPromise = undefined;
+      throw error;
+    });
+  return dialogPortalRendererPromise;
+}
 
 interface TokenRankingDetailDialogProps {
   item?: ActiveStaticTokenRankingItem;
@@ -84,53 +100,69 @@ function ExternalInfoRows(props: { kind: 'x' | 'telegram' | 'other'; label: stri
 
 export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
   const item = props.item;
-  return (
+  const title = item?.symbol ?? t('Token details');
+  const [portalRenderer, setPortalRenderer] = useState<DialogPortalRenderer>();
+
+  useEffect(() => {
+    if (!item || portalRenderer || typeof document === 'undefined') return;
+    let active = true;
+    void loadDialogPortalRenderer()
+      .then((renderer) => {
+        if (active) setPortalRenderer(() => renderer);
+      })
+      .catch(() => undefined);
+    return () => {
+      active = false;
+    };
+  }, [item, portalRenderer]);
+
+  if (!item || !portalRenderer || typeof document === 'undefined') return null;
+
+  const dialog: ComponentChildren = (
     <BaseDialog
-      open={Boolean(item)}
-      title={item?.symbol ?? t('Token details')}
-      ariaLabel={item ? t('{{symbol}} details', { symbol: item.symbol }) : t('Token details')}
-      leadingAction={item ? <img src={item.logoUrl} alt="" class="token-ranking-detail-logo" /> : null}
+      open
+      title={title}
+      ariaLabel={t('{{symbol}} details', { symbol: item.symbol })}
+      leadingAction={<img src={item.logoUrl} alt="" class="token-ranking-detail-logo" />}
       panelClassName="token-ranking-detail-dialog"
       bodyClassName="token-ranking-detail-body"
       onClose={props.onClose}
     >
-      {item ? (
-        <>
-          <span class={`token-ranking-detail-status-badge token-ranking-status token-ranking-status-${item.status}`}>
-            {translateStatus(item.status)}
-          </span>
-          <div class="token-ranking-detail-info-card">
+      <span class={`token-ranking-detail-status-badge token-ranking-status token-ranking-status-${item.status}`}>
+        {translateStatus(item.status)}
+      </span>
+      <div class="token-ranking-detail-info-card">
+        <DetailInfoRow
+          kind="contract"
+          label={t('Contract address')}
+          value={item.address}
+          copyLabel={t('Copy contract address')}
+        />
+        <ExternalInfoRows kind="x" label="Twitter / X" urls={item.twitterUrls} />
+        <ExternalInfoRows kind="telegram" label="Telegram" urls={item.telegramUrls} />
+        {item.qqGroups?.map((group, index) => {
+          const label = index === 0 ? t('QQ group') : `${t('QQ group')} ${index + 1}`;
+          return (
             <DetailInfoRow
-              kind="contract"
-              label={t('Contract address')}
-              value={item.address}
-              copyLabel={t('Copy contract address')}
+              kind="qq"
+              label={label}
+              value={group}
+              href={buildQQGroupLink(group)}
+              openInNewTab={false}
+              copyLabel={t('Copy QQ group {{group}}', { group })}
+              key={`qq-${group}`}
             />
-            <ExternalInfoRows kind="x" label="Twitter / X" urls={item.twitterUrls} />
-            <ExternalInfoRows kind="telegram" label="Telegram" urls={item.telegramUrls} />
-            {item.qqGroups?.map((group, index) => {
-              const label = index === 0 ? t('QQ group') : `${t('QQ group')} ${index + 1}`;
-              return (
-                <DetailInfoRow
-                  kind="qq"
-                  label={label}
-                  value={group}
-                  href={buildQQGroupLink(group)}
-                  openInNewTab={false}
-                  copyLabel={t('Copy QQ group {{group}}', { group })}
-                  key={`qq-${group}`}
-                />
-              );
-            })}
-            <ExternalInfoRows kind="other" label={t('Other link')} urls={item.otherUrls} />
-          </div>
-          <div class="token-ranking-description token-ranking-description-panel">
-            <p>{item.description.trim() || t('No token introduction')}</p>
-          </div>
-        </>
-      ) : null}
+          );
+        })}
+        <ExternalInfoRows kind="other" label={t('Other link')} urls={item.otherUrls} />
+      </div>
+      <div class="token-ranking-description token-ranking-description-panel">
+        <p>{item.description.trim() || t('No token introduction')}</p>
+      </div>
     </BaseDialog>
   );
+
+  return portalRenderer(dialog, document.body);
 }
 
 function translateStatus(status: ActiveStaticTokenRankingItem['status']): string {

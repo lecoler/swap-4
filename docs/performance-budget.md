@@ -26,7 +26,7 @@
 | `banner-feature-*.js` | 863B / 0.84KiB | Banner view、轻量 Manifest/Banner client 与共享预取协调器合并为一个请求，在品牌 Loading 阶段启动；不再携带 token list/榜单 schema |
 | `token-resource-*.js` | 2,488B / 2.43KiB | token list/榜单下载、hash、schema 与缓存只在对应的 800ms 后置任务或用户意图下加载 |
 | `Tooltip-*.js` | 2,360B / 2.30KiB | Footer 初次 hover/focus/touch 时才加载 Tooltip 组件；首次意图在组件到达后自动继续打开 |
-| `tooltip-portal-*.js` | 2,625B / 2.56KiB | `preact/compat` portal 只在 Tooltip 真正打开时加载；首屏测量将两个 Tooltip chunk 都列为 forbidden resource |
+| `tooltip-portal-*.js` | 6,126B / 2.57KiB | Tooltip 或榜单详情首次打开时才加载共享 `preact/compat` portal renderer；榜单详情挂到 `document.body`，避免移动端局部 stacking context 遮挡；首屏测量仍将 Tooltip 两级 chunk 列为 forbidden resource |
 | `zh-CN-evm-*.js` | 3,197B / 3.12KiB | 首屏只包含交易主流程核心文案；风险解释、详细路线与完整链上错误字典不再阻塞品牌 Loading |
 | `zh-CN-evm-deferred-*.js` | 6,462B / 6.31KiB | EVM 主内容 ready 后 1600ms delayed idle 安装；切换语言时核心文案立即生效，详细文案随后补齐 |
 | `evm-viem-*.js` | 42,031B / 41.05KiB | `createClient` 配合独立 action，不进入无钱包首屏 |
@@ -63,7 +63,7 @@
 | `approval-management-runtime-*.js` | 2.14KiB | 代币增量加载、spender 校验与 allowance Multicall 扫描均留在弹层交互路径 |
 | `approval-revoke-runtime-*.js` | 1.84KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |
 | `evm-profile-xlayer-*.js` | 1,690B / 1.65KiB | X Layer Token/Gas/RouteFi/Handler/Liquidity 六类配置合并为单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
-| `token-ranking-feature-*.js` | 2.99KB | 组件与数据 runtime 合并为一个后置请求，2.59KB gzip 样式同样从 Swap 核心拆出；标题栏刷新复用页面重载入口，图片接近视口后赋值且最多并发2张 |
+| `token-ranking-feature-*.js` | 3.17KB | 组件与数据 runtime 合并为一个后置请求，2.59KB gzip 样式同样从 Swap 核心拆出；标题栏刷新复用页面重载入口，图片接近视口后赋值且最多并发2张；详情 portal renderer 仅在首次打开时另行加载 |
 | `ThemeModeControl-*.js` | 1.79KB | Header/设置共享主题 view chunk；图标路径已等价精简 |
 
 ## 预算目标

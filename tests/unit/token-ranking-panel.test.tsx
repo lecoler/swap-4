@@ -80,7 +80,7 @@ describe('TokenRankingPanel', () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
-  it('opens details only from the summary and keeps buy separate', () => {
+  it('opens details only from the summary and keeps buy separate', async () => {
     const onBuy = vi.fn();
     const { container } = render(
       <TokenRankingPanel items={[item]} loading={false} onRetry={vi.fn()} onBuy={onBuy} />,
@@ -103,7 +103,9 @@ describe('TokenRankingPanel', () => {
     expect(card.querySelector('.token-ranking-status')).toBeTruthy();
     summary.focus();
     fireEvent.click(summary);
-    const dialog = screen.getByRole('dialog', { name: /USDT details|USDT 详情/ });
+    const dialog = await screen.findByRole('dialog', { name: /USDT details|USDT 详情/ });
+    expect(dialog.parentElement).toBe(document.body);
+    expect(card.contains(dialog)).toBe(false);
     expect(within(dialog).getByText(item.description)).toBeTruthy();
     const titleGroup = dialog.querySelector<HTMLElement>('.dialog-title-group')!;
     expect(within(titleGroup).getByRole('heading', { level: 2 }).textContent).toBe('USDT');
@@ -150,9 +152,9 @@ describe('TokenRankingPanel', () => {
     expect(onBuy).toHaveBeenCalledWith(item);
   });
 
-  it('normalizes preview whitespace and renders an inline expand hint without an arrow', () => {
+  it('normalizes preview whitespace and renders an inline expand hint without an arrow', async () => {
     const description = 'First line\r\nSecond   line\tThird line';
-    const { container } = render(
+    render(
       <TokenRankingPanel
         items={[{ ...item, description }]}
         loading={false}
@@ -169,7 +171,8 @@ describe('TokenRankingPanel', () => {
     expect(summary.querySelector('.chevron-icon')).toBeNull();
 
     fireEvent.click(summary);
-    expect(container.querySelector('.token-ranking-description p')?.textContent).toBe(description);
+    const dialog = await screen.findByRole('dialog', { name: /USDT details|USDT 详情/ });
+    expect(dialog.querySelector('.token-ranking-description p')?.textContent).toBe(description);
   });
 
   it('falls back to a token avatar and a defensive details label', () => {

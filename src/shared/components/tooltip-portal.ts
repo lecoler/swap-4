@@ -1,1 +1,4 @@
-export { createPortal as renderTooltipPortal } from 'preact/compat';
+export {
+  createPortal as renderDialogPortal,
+  createPortal as renderTooltipPortal,
+} from 'preact/compat';
