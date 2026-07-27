@@ -14,19 +14,25 @@
 - 站点可能部署到多个且不固定的域名。当前只维护域名无关的 title、description 与 robots，不写死 canonical、sitemap 或包含站点 URL 的 JSON-LD；只有确定主域名或部署系统能按目标域名生成 SEO 文件时再启用。
 - 生产产物固定部署在每个域名的根路径 `/`，Vite `base` 必须保持 `/`；Web 服务器必须把 `/swap`、`/liquidity`、`/transactions` 及尾斜杠形式统一回退到根目录 `index.html`。不得改回相对 `./` 资源路径，也不得在没有新部署计划时把同一产物挂到子目录。
 - 普通 Swap 的最优报价交由 RouteFi / Handler 合约能力处理；前端不做多源最优报价竞价。
-  EVM Token List 中显式带 `v2Routing` 的子币是唯一例外候选：当前链配置并部署的新
-  V2 Routing Handler 使用 `v2Routing.routerAddress` 和“当前链常用代币 +
-  `v2Routing.additionalBaseAddresses`”寻找最多 3 个池跳的 V2 path，钱包随后直接向
-  同一 Router 授权并提交 Exact Input 或 Exact Output 交易；不得为该来源构造 RouteFi Route、Leg、
-  `V2_LIKE`、Adapter、VenueKey 或 `routeHash`，也不得调用 RouteFi QuoteEngine 或
-  SwapExecutor。`v2Routing` 可出现在任意 EVM 链，不能由前端 parser 按 BSC 写死；实际
-  是否启用由当前链 `handlerProfile.v2RoutingHandler` 的已部署地址和该 Handler 的返回状态
-  决定。BSC 当前仅登记为 `planned`，不得使用现有旧 Handler 地址或零地址冒充支持。
-  其他普通 Swap 仍遵守 RouteFi 规则。Router 地址只能来自当前 Token List revision，同一地址必须贯穿
-  quote/allowance/Gas estimate/transaction；执行保护统一为“用户滑点 + 100 BPS”且只应用
-  一次。第一版 Exact Input 使用 `SupportingFeeOnTransferTokens` 方法族，Exact Output
-  使用标准 V2 Exact Output 方法族；两者都必须通过当前 calldata 的 Gas 预估。Handler 现有池识别、
-  现价、RouteFi 测税、权限和提款方法必须保持 ABI 与行为不变。
+   EVM Token List 中显式带 `v2Routing` 的子币是唯一例外候选：当前链配置并部署的新
+   V2 Routing Handler 使用 `v2Routing.routerAddress`，并把“当前链常用代币 +
+   `v2Routing.additionalBaseAddresses`”合并、按地址去重为同一个询价基本代币组，基于该组
+   寻找最多 3 个池跳的 V2 path；两组不存在保留优先级。钱包随后直接向
+   同一 Router 授权并提交 Exact Input 或 Exact Output 交易；不得为该来源构造 RouteFi Route、Leg、
+   `V2_LIKE`、Adapter、VenueKey 或 `routeHash`，也不得调用 RouteFi QuoteEngine 或
+   SwapExecutor。`v2Routing` 可出现在任意 EVM 链，不能由前端 parser 按 BSC 写死；实际
+   是否启用由当前链 `handlerProfile.v2RoutingHandler` 的已部署地址和该 Handler 的返回状态
+   决定。BSC 当前仅登记为 `planned`，不得使用现有旧 Handler 地址或零地址冒充支持。
+   `evm-v2-child` 必须作为独立 SwapMode，固定排在 Native Wrap 与当前链内盘之后、
+   RouteFi 之前；其他普通 Swap 仍遵守 RouteFi 规则。Router 地址只能来自当前 Token List
+   revision，同一地址必须贯穿 quote/allowance/Gas estimate/transaction。该模式私有的
+   `executionSlippageBps` 固定为“UI 当前显示滑点 + 100 BPS”：自动滑点现有 100 BPS 继续
+   显示在 UI，进入该模式后确认再次叠加 100 BPS；RouteFi、内盘、Native Wrap、Liquidity
+   和其他来源不得套用该私有执行缓冲。deadline 继续复用当前链现有 EVM
+   `defaultDeadlineSeconds`，不增加 V2 私有配置。第一版 Exact Input 使用
+   `SupportingFeeOnTransferTokens` 方法族，Exact Output
+   使用标准 V2 Exact Output 方法族；两者都必须通过当前 calldata 的 Gas 预估。Handler 现有池识别、
+   现价、RouteFi 测税、权限和提款方法必须保持 ABI 与行为不变。
 - Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
