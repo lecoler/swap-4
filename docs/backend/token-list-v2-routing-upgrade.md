@@ -1,6 +1,6 @@
 # 后端 Token List v2 子母代币路由升级说明
 
-更新时间：2026-07-26
+更新时间：2026-07-27
 
 状态：待后端实施。本文件是 BSC 子母代币 V2 路由字段的后端交付契约；
 同时包含实施所需的通用静态数据发布约束，不依赖其他仓库文件。
@@ -31,11 +31,12 @@
 
 后端管理端需要允许运营人员为 BSC Token List 中的某个代币配置：
 
-- 一个任意 V2-compatible Router 合约地址；
+- 一个同时用于询价、授权和交易的 V2-compatible Router 合约地址；
 - 一个或多个母币地址。
 
 Router 和母币列表必须完整写入 Token List JSON。Router 不使用品牌白名单，
-由后台管理员录入和维护，并通过内容寻址文件交付。
+由后台管理员录入和维护，并通过内容寻址文件交付。`routerAddress` 不得只支持询价；
+同一地址必须同时具备第 5.1 节冻结的 Exact Input 交易方法。
 
 ## 3. 版本策略
 
@@ -94,7 +95,7 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
 | 字段 | 类型 | 必填 | 规则 |
 | --- | --- | --- | --- |
 | `token.v2Routing` | object | 否 | 仅 BSC schema v2 允许；存在即启用子币 V2 路由 |
-| `v2Routing.routerAddress` | string | 是 | 非零、完整 42 字符 EIP-55 地址；管理员手动确认支持第 5.1 节两个方法 |
+| `v2Routing.routerAddress` | string | 是 | 非零、完整 42 字符 EIP-55 地址；同一地址用于 quote/approve/swap，管理员手动确认第 5.1 节全部必需方法 |
 | `v2Routing.additionalBaseAddresses` | string[] | 是 | 1–8 项；完整 EIP-55 地址；大小写不敏感去重；顺序不表示优先级 |
 
 `v2Routing` 只允许 `routerAddress` 和 `additionalBaseAddresses` 两个 key。
@@ -114,23 +115,46 @@ Router 和母币列表必须完整写入 Token List JSON。Router 不使用品�
 
 ### 5.1 Router
 
-本功能只要求 Router 提供以下两个标准 V2 只读方法：
+第一版要求 `routerAddress` 是询价、授权 spender 和交易提交的同一个合约地址，并至少提供
+以下标准 V2 方法：
 
 ```solidity
+function WETH() external view returns (address);
+
 function getAmountsOut(
     uint256 amountIn,
     address[] calldata path
 ) external view returns (uint256[] memory amounts);
 
-function getAmountsIn(
-    uint256 amountOut,
-    address[] calldata path
-) external view returns (uint256[] memory amounts);
+function swapExactETHForTokensSupportingFeeOnTransferTokens(
+    uint256 amountOutMin,
+    address[] calldata path,
+    address to,
+    uint256 deadline
+) external payable;
+
+function swapExactTokensForETHSupportingFeeOnTransferTokens(
+    uint256 amountIn,
+    uint256 amountOutMin,
+    address[] calldata path,
+    address to,
+    uint256 deadline
+) external;
+
+function swapExactTokensForTokensSupportingFeeOnTransferTokens(
+    uint256 amountIn,
+    uint256 amountOutMin,
+    address[] calldata path,
+    address to,
+    uint256 deadline
+) external;
 ```
 
 Router 方法由后台管理员手动检查。管理员应通过可信区块浏览器的已验证 ABI 或项目官方 ABI，
-确认 Router 包含上述两个完整方法签名。后端不发起测试路径调用、不扫描合约 bytecode，
-也不检查 Factory、wrapped native getter、流动性、Pair、价格或路径调用结果。
+确认 Router 包含上述完整方法签名并记录 `WETH()` 返回值。后端不发起测试路径调用、
+不扫描合约 bytecode，也不检查 Factory、流动性、Pair、价格或路径调用结果。前端和
+Handler 仍须在运行时校验 Router runtime 与返回数据；只有 Native 输入/输出时才要求
+`WETH()` 与 BSC wrapped native 一致。后台人工确认不能代替运行时门禁。
 
 Router 不做品牌白名单。后台管理员有权利和义务维护 Router 配置，负责确认目标网络、
 地址来源和合约可信度；这些管理责任不通过额外的代码限制或 Router 白名单替代。
@@ -167,7 +191,8 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 
 ## 6. Router 参考值
 
-以下仅是后台录入和测试环境的参考值，不是 Router 白名单。
+以下仅是后台录入和测试环境的参考值，不是 Router 白名单。录入前必须确认参考 Router
+同时具备第 5.1 节全部询价与交易方法；只有只读报价方法不足以通过。
 
 ### 6.1 PancakeSwap V2 Router（BSC Mainnet）
 
@@ -190,7 +215,7 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
   [Uniswap V2 Router02](https://bscscan.com/address/0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24#code)
 
 后端不得因为地址与上述参考值不同就拒绝发布；新增任意 Router 时由管理员按第 5.1 节
-手动确认两个标准 V2 方法是否存在。
+手动确认全部询价与 Exact Input 交易方法是否存在。
 
 ## 7. 后台管理项
 
@@ -199,7 +224,7 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 | 管理项 | 控件 | 校验 |
 | --- | --- | --- |
 | 启用 V2 子币路由 | switch | 关闭时清空草稿或不发布 `v2Routing` |
-| V2 Router 地址 | address input | 非零、完整 EIP-55 地址；管理员手动确认两个标准 V2 方法 |
+| V2 Router 地址 | address input | 非零、完整 EIP-55 地址；同一地址用于 quote/approve/swap，管理员手动确认第 5.1 节全部方法 |
 | 母币列表 | 多选 + 地址搜索 | 只能选择当前 BSC Token List 中的 token，1–8 项 |
 | 母币可见性 | 复用 token visible | `false` 仍允许作为路由母币 |
 
@@ -221,7 +246,7 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 
 1. 在后台为试点子币录入 Router 和母币。
 2. 管理员通过可信区块浏览器的已验证 ABI 或项目官方 ABI，手动确认 Router
-   存在两个标准 V2 方法。
+   存在第 5.1 节全部只读与 Exact Input 交易方法，并记录 `WETH()` 返回值。
 3. 执行 token list v2 schema、地址格式和跨 token 引用校验。
 4. 执行 `publish token-list:56 --environment <env> --dry-run`。
 5. 生成新的 payload version、UTF-8 JSON 字节和 SHA-256。
@@ -248,8 +273,8 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 - schema v2 普通 token 省略 `v2Routing` 通过。
 - schema v2 子币完整配置通过。
 - Router 零地址、非 checksum 地址格式校验失败。
-- Router 发布前的人工检查清单包含目标网络、地址来源、`getAmountsOut` 和
-  `getAmountsIn`。
+- Router 发布前的人工检查清单包含目标网络、地址来源、`WETH()`、`getAmountsOut`
+  和三个 Exact Input `SupportingFeeOnTransferTokens` 方法。
 - 母币空数组、超过 8 项、重复、自引用、不存在、跨链引用失败。
 - `visible=false` 母币引用通过。
 - 多个子币共享同一 Router 或母币通过。
@@ -262,7 +287,7 @@ Router 不做品牌白名单。后台管理员有权利和义务维护 Router �
 
 - 管理端可以配置任意 BSC V2 Router 和 1–8 个母币。
 - 发布工具完整支持 Token List schema v2 和跨 token 引用校验。
-- Router 不存在品牌白名单，管理员手动确认两个标准 V2 方法是否存在。
+- Router 不存在品牌白名单，管理员手动确认同一地址具备第 5.1 节全部询价与交易方法。
 - 联调环境至少有一个 Pancake V2 样本和一个 Uniswap V2 样本。
 - 普通 token JSON 和 Token Ranking 不增加无关字段。
 - v1/v2 发布、验证和回滚均通过真实 CDN。

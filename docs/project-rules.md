@@ -1,6 +1,6 @@
 # W Project Rules
 
-更新时间：2026-07-26
+更新时间：2026-07-27
 
 本文档记录 W 项目的长期边界规则。后续新增计划、代码或文档前，应先检查本文档，避免恢复已废弃方向或重新引入旧命名。
 
@@ -14,6 +14,16 @@
 - 站点可能部署到多个且不固定的域名。当前只维护域名无关的 title、description 与 robots，不写死 canonical、sitemap 或包含站点 URL 的 JSON-LD；只有确定主域名或部署系统能按目标域名生成 SEO 文件时再启用。
 - 生产产物固定部署在每个域名的根路径 `/`，Vite `base` 必须保持 `/`；Web 服务器必须把 `/swap`、`/liquidity`、`/transactions` 及尾斜杠形式统一回退到根目录 `index.html`。不得改回相对 `./` 资源路径，也不得在没有新部署计划时把同一产物挂到子目录。
 - 普通 Swap 的最优报价交由 RouteFi / Handler 合约能力处理；前端不做多源最优报价竞价。
+  BSC Token List schema v2 中显式带 `v2Routing` 的子币是唯一例外：Handler 使用
+  `v2Routing.routerAddress` 和“当前链常用代币 +
+  `v2Routing.additionalBaseAddresses`”寻找最多 3 个池跳的 V2 path，钱包随后直接向
+  同一 Router 授权和提交 Exact Input 交易；不得为该来源构造 RouteFi Route、Leg、
+  `V2_LIKE`、Adapter、VenueKey 或 `routeHash`，也不得调用 RouteFi QuoteEngine 或
+  SwapExecutor。该例外只影响命中 `v2Routing` 的 BSC 子币，其他普通 Swap 仍遵守
+  RouteFi 规则。Router 地址只能来自当前 Token List revision，同一地址必须贯穿
+  quote/allowance/Gas estimate/transaction；第一版交易使用
+  `SupportingFeeOnTransferTokens` 方法族，Exact Output 保持关闭。Handler 现有池识别、
+  现价、RouteFi 测税、权限和提款方法必须保持 ABI 与行为不变。
 - Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
