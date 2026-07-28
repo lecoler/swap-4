@@ -847,7 +847,10 @@ export function SwapPage(props: SwapPageProps) {
     Boolean(wallet),
     loadSwapAllowanceLifecycleHost,
   );
-  const QuoteDetails = useLazyComponent(hasActiveAmount, loadQuoteDetails);
+  const QuoteDetails = useLazyComponent(
+    hasActiveAmount && !quoteCriticalWindowActive,
+    loadQuoteDetails,
+  );
   const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
   const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
   const nativeWrapPair = displayQuoteResult?.sourceId === 'native-wrap' ? nativeWrapSelection : undefined;
@@ -1005,7 +1008,6 @@ export function SwapPage(props: SwapPageProps) {
 
   function preloadAmountInputRuntime(): void {
     void Promise.all([
-      loadQuoteDetails(),
       loadHandlerTaxEffectHost(),
       preloadSwapRefreshRuntime(),
       preloadSelectionOrchestratorRuntime(chainId),

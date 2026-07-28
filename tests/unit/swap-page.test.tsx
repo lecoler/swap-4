@@ -1124,7 +1124,7 @@ describe('SwapPage quote timing', () => {
     expect(screen.queryByText('滑点')).toBeNull();
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await flushEffects();
+    await advanceTimersAndFlush(250);
 
     await waitFor(() => expect(screen.getByText('价格')).toBeTruthy());
     expect(screen.getByText('价格')).toBeTruthy();
@@ -1155,12 +1155,15 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await flushEffects();
     expect(onQuoteCriticalWindowChange).toHaveBeenCalledWith(true);
+    expect(screen.queryByText('价格')).toBeNull();
 
     await advanceTimersAndFlush(11_999);
     expect(onQuoteCriticalWindowChange).not.toHaveBeenLastCalledWith(false);
+    expect(screen.queryByText('价格')).toBeNull();
 
     await advanceTimersAndFlush(1);
     expect(onQuoteCriticalWindowChange).toHaveBeenLastCalledWith(false);
+    await waitFor(() => expect(screen.getByText('价格')).toBeTruthy());
   });
 
   it('shows Handler tax simulation in quote details without blocking the swap flow', async () => {
@@ -1520,7 +1523,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await flushEffects();
+    await advanceTimersAndFlush(250);
 
     await waitFor(() => expect(screen.getByText('5%')).toBeTruthy());
     expect(screen.getByText('5%')).toBeTruthy();
