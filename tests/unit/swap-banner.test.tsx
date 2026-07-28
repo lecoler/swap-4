@@ -34,11 +34,11 @@ describe('SwapBanner', () => {
     expect(onSettled).toHaveBeenCalledTimes(1);
   });
 
-  it('collapses the banner slot when no active banner exists', () => {
+  it('preserves the banner slot when no active banner exists', () => {
     const onSettled = vi.fn();
     const { container } = render(<SwapBanner loading={false} onSettled={onSettled} />);
 
-    expect(container.childElementCount).toBe(0);
+    expect(container.querySelector('.swap-banner-empty')).toBeTruthy();
     expect(onSettled).toHaveBeenCalledTimes(1);
   });
 

@@ -58,7 +58,7 @@ export function SwapBanner({ loading, banners, error, onRetry, onSettled }: Swap
       </section>
     );
   }
-  if (!banner) return null;
+  if (!banner) return <div class="swap-banner-empty" aria-hidden="true" />;
 
   const image = (
     <img

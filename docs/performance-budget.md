@@ -144,6 +144,7 @@ runtime 语言包由 `locale-loader` 直接动态导入，不再先下载
 - EVM/Solana 的首张 Banner feature 与静态数据在品牌 Loading 阶段预取，Swap 主卡挂载后复用同一个进行中/已完成请求，活动图片使用 eager/high 优先级；EVM 主内容 ready 后依次把 token list revalidate、RouteFi Seed、榜单、公告、余额列表预取和 full RPC probe 分散到 800/1200/1600/2000/2400/2800ms 的 delayed-idle 窗口。用户打开选择器、展开榜单或点击公告仍立即提升对应 runtime 优先级。榜单图片统一使用币符占位、固定尺寸、接近真实视口后赋值、异步解码和最多2并发；Solana 的 Banner 展示与榜单 runtime/data 仍受接近视口门禁保护。
 - EVM token list 完成首批本地恢复后，在 secondary delayed idle 之后再次通过低优先级 idle 动态加载余额预取 runtime；若用户先打开选择器则立即触发。当前交易对、common token、导入币和榜单币优先，其余列表按 40 个 ERC-20 一批串行读取。选择器只订阅内存余额快照，打开弹层不重复发起整表请求；60 秒 fresh 缓存和 in-flight 去重用于吸收列表刷新与交互重入，成交确认后的交易对强制刷新不受缓存限制。
 - Swap Banner 的 Preact view 与轻量 Manifest/Banner client 归入独立 `banner-feature`，由生态壳在品牌 Loading 阶段预取，首屏仍使用独立轻量占位结构；token list/榜单 parser、缓存与资源读取留在后置 `token-resource`，同时继续复用同一份 60 秒 Manifest Promise/快照。业务组件直接导入所需 shared view，避免 shared swap barrel 把 Banner/K 线回流到核心图。
+- Banner 占位、空缓存和远端活动图统一保持 `43/12` 固定槽位；空状态使用不可见占位而非移除节点，避免缓存确认无 Banner 后主卡上移、远端回填后再次下移。该稳定性规则由 EVM/Solana 共用组件和单元测试共同保护。
 - 公告只在主要内容 ready 后至少 2000ms 的第二级 idle 动态加载；EVM 使用8秒 ready 信号容错，Solana等待 Banner settled，Header 主动点击可直接触发。公告 schema、资源读取、缓存、控制器、弹层和时间线 CSS 合并进唯一 `announcement-feature` 后置分组，不参与品牌 Loading 或首屏就绪判定。
 - EVM 内盘初始化只有在识别出真实内盘模式后，才并行加载模式实现、聚合读取和 allowance runtime；默认普通 Swap 静态依赖图不包含 `evm-viem`、`read-multicall` 或 `aggregate-read-plan`。
 - EVM 金额框在 `pointerdown` 意图阶段并发预取 `QuoteDetails`、swap refresh、Handler tax effect、selection orchestrator 与 RouteFi route discovery；预取函数只能提升已有动态 import 优先级，不得在空金额或无效金额下发报价请求，也不得重启已完成的 Handler 测税。Handler tax effect 在有效金额或 selection 测税路线就绪时挂载，继续支持无金额 RouteFi 初始化测税；RouteFi pending 提交跟踪只在钱包恢复后异步挂载，开发期询价时序记录通过编译期分支动态加载，不进入生产 Swap 静态闭包。
@@ -194,6 +195,8 @@ pnpm run measure:first-screen
 2026-07-24 使用 Vite preview、Fast 4G + 4× CPU 对 Arbitrum 三类关键路径各执行 3 次定向复测：未授权冷启动 Core Ready/LCP 中位数为 `2025/2900ms`，已授权冷启动为 `2045/2936ms`，Base→Arbitrum 热切换为 `2038/2948ms`；Core JS 约 `87.2KiB`，三类场景的 forbidden resource、应用 console error、横向溢出、LCP 前 viem/crypto 和 Core 后大 runtime 同窗启动均为零。热切换后仍有约 `121.27KiB/43` 个脚本请求，后续只允许在实测减少字节或 RTT 的前提下合并稳定共载小模块，不以牺牲用户意图分包或跨生态隔离换取表面请求数；详细时序继续只保存在本地 `.tmp/first-screen-load-latest.json`。
 
 2026-07-25 对 `mobile-xlayer-authorized-fast4g` 执行 3 次定向冷启动复测：Core Ready/LCP 中位数为 `1995/2864ms`，Core JS 为 `81.69KiB/30` 请求，Core→LCP JS 为 `4.58KiB`；相对优化前 Core JS `87.72KiB` 减少 `6.03KiB`，Core→LCP JS 从 `7.85KiB` 减少 `3.27KiB`。三次 CLS 均为 `0.0007`，此前稳定约为 `0.0715`；forbidden resource、应用 console error、横向溢出、LCP 前 viem/crypto 和 Core 后大 runtime 同窗启动均为零。
+
+2026-07-28 对 BSC 未授权、已授权冷启动和 Base→BSC 热切换各执行 3 次 Fast 4G + 4× CPU 定向复测。请求瀑布未发现值得牺牲按需边界合并的稳定共载模块，但定位到空 Banner 缓存与远端回填造成两次等量位移：修复前冷启动 CLS 三次均约 `0.3565`，修复后未授权/已授权三次均为 `0.0007`，热切换三次均为 `0.0019`。修复后 Core JS 中位数分别为 `77.93KiB/35`、`77.93KiB/32`，热切换首段为 `77.32KiB/28`；所有样本仍无 forbidden resource、应用 console error、横向溢出、LCP 前 viem/crypto 或 Core 后大 runtime 同窗启动。
 
 当前 logo 已由 1176×1176、25.2KB 的源图收敛为满足 36px 展示所需的 128×128、5.4KB WebP；首屏品牌图显式提供尺寸、异步解码和高优先级提示。
 

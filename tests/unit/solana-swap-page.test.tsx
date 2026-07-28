@@ -155,7 +155,8 @@ describe('SolanaSwapPage', () => {
     expect(mainColumn?.children[1]).toBe(slot);
     await advanceFirstScreenIdle();
     await waitFor(() => expect(container.querySelector('.swap-banner-placeholder')).toBeNull());
-    expect(mainColumn?.children[0]).toBe(slot);
+    expect(mainColumn?.children[0]?.classList.contains('swap-banner-empty')).toBe(true);
+    expect(mainColumn?.children[1]).toBe(slot);
   });
 
   it('loads Solana rankings and resets quick purchase to native SOL', async () => {

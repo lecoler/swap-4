@@ -678,6 +678,7 @@ html[data-theme='dark'] .brand-title {
 }
 
 .swap-banner-placeholder,
+.swap-banner-empty,
 .swap-banner {
   aspect-ratio: 43 / 12;
   background: var(--panel);
@@ -694,6 +695,11 @@ html[data-theme='dark'] .brand-title {
   overflow: hidden;
   position: relative;
   width: 100%;
+}
+
+.swap-banner-empty {
+  box-shadow: none;
+  visibility: hidden;
 }
 
 .swap-banner {

@@ -1080,7 +1080,7 @@ describe('SwapPage quote timing', () => {
     expect(selectionCallCount()).toBe(beforeOpen);
   });
 
-  it('renders the banner loading placeholder above the swap card and collapses it when data is disabled', async () => {
+  it('renders the banner loading placeholder above the swap card and preserves its slot when data is disabled', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
 
@@ -1099,7 +1099,8 @@ describe('SwapPage quote timing', () => {
 
     await advanceTimersAndFlush(1_200);
     await waitFor(() => expect(container.querySelector('.swap-banner-placeholder')).toBeNull());
-    expect(mainColumn?.children[0]).toBe(slot);
+    expect(mainColumn?.children[0]?.classList.contains('swap-banner-empty')).toBe(true);
+    expect(mainColumn?.children[1]).toBe(slot);
   });
 
   it('shows quote details only after the user enters an amount', async () => {

@@ -352,6 +352,7 @@
 - 2026-07-28 `evm-v2-child` 已完整接入统一 CTA allowance readiness：V2 ERC-20 在 Router allowance plan 未解析完成前保持单一禁用交易按钮，解析后复用 direct 两按钮、reset 三按钮、已满足单按钮和 Gas Saving 原子批量布局；Native 输入不增加 allowance 门禁。V2 cache-only 未就绪统一使用 `SWAP_ALLOWANCE_NOT_READY`，提交控制器会标记 snapshot stale、触发后台重建并避免展示通用失败。该接入不在按钮点击路径新增 allowance RPC。设置页授权管理同步纳入 BSC `0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4`，以“MuskSwap V2交易路由”归入 Swap 授权扫描和撤销白名单。
 
 - 2026-07-28 授权 receipt 成功后的 CTA 恢复已加速：当前 allowance context 的链上复查快照进入 ready 后立即恢复 readiness，不再等待下一轮 scheduler 才结束“检查授权中”；stale/unknown 和上下文切换仍保持门禁。检查态按钮同步复用共享 loading 动画、`aria-busy` 和 disabled 语义。
+- 2026-07-28 首屏加载优化第二阶段完成：三类 BSC 关键场景各 3 次 Fast 4G + 4× CPU 基线确认请求边界稳定，没有为减少表面请求数合并小 chunk；实测发现空 Banner 缓存确认后槽位被移除、远端 Banner 回填后重新插入，导致冷启动 CLS 约 `0.3565`。EVM/Solana 共享 Banner 现于空状态保留不可见的 `43/12` 固定槽位，未授权/已授权冷启动 CLS 均降至 `0.0007`，Base→BSC 热切换为 `0.0019`，且 forbidden resource、控制台错误、横向溢出和大 runtime burst 均保持为零。
 ## 当前未完成事项
 
 - 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
