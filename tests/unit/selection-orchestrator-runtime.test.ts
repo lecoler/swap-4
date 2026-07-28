@@ -98,6 +98,7 @@ function createRuntimeInput(activeAmountRef: { current: string }): SelectionOrch
     setSelectionPoolKinds: vi.fn(),
     setSelectionTaxRoutesByToken: vi.fn(),
     setSelectionTaxRoutesReadyKey: vi.fn(),
+    setV2Revision: vi.fn(),
   };
 }
 
@@ -171,5 +172,22 @@ describe('selection orchestrator runtime', () => {
       source: 'routefi:tax-buy-routes',
       client: expect.any(Object),
     }));
+  });
+
+  it('signals V2 selection completion so an existing amount can be requoted', async () => {
+    runtimeMocks.runSelection.mockResolvedValue({
+      mode: 'evm-v2-child',
+      poolKinds: {},
+      balances: {},
+      metadata: {},
+    });
+
+    const input = createRuntimeInput({ current: '1' });
+    await runSelectionOrchestratorRuntime(input);
+
+    expect(input.setV2Revision).toHaveBeenCalledOnce();
+    const update = vi.mocked(input.setV2Revision).mock.calls[0]?.[0];
+    expect(typeof update).toBe('function');
+    expect((update as (revision: number) => number)(3)).toBe(4);
   });
 });

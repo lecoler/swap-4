@@ -57,6 +57,7 @@ export interface SelectionOrchestratorRuntimeInput {
   setSelectionPoolKinds: Dispatch<StateUpdater<Record<string, HandlerPoolKind>>>;
   setSelectionTaxRoutesByToken: Dispatch<StateUpdater<Record<string, HandlerPreparedTaxRoutes>>>;
   setSelectionTaxRoutesReadyKey: Dispatch<StateUpdater<string>>;
+  setV2Revision: Dispatch<StateUpdater<number>>;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -163,6 +164,9 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     input.setInternalModeKind(isInternalSwapMode(selection.mode) ? selection.mode : undefined);
     input.setSelectionPoolKinds(selection.poolKinds);
     input.setSelectionPoolKindReadyKey(input.selectionPoolTypeKey);
+    if (selection.mode === 'evm-v2-child') {
+      input.setV2Revision((revision) => revision + 1);
+    }
     if (selection.warning) input.setError(selection.warning);
 
     const pay = selection.balances[tokenKey(tokenIn)]?.formatted;

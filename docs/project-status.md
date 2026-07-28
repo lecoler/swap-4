@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-07-26
+更新时间：2026-07-28
 
 ## 项目定位
 
@@ -92,6 +92,7 @@
 ## 技术与质量状态
 
 - 技术栈：Preact 10、TypeScript 5、Vite 7、viem 2、`@solana/web3.js` 1、Vitest 4、Playwright 1，包管理器为 pnpm。
+- 2026-07-28 BSC V2 子币切换报价已修正：RouteFi 存在有效输入金额时切换到带 `v2Routing` 的代币会保留当前编辑侧金额、清空派生侧旧值，并等待当前 V2 模式与池类型识别完成后自动重新报价，不再要求用户修改金额触发。Token List 变更指纹和 selection identity 同时纳入 Router、附加 Base 与版本信息，历史缓存中同地址代币补充或更新 `v2Routing` 后也会刷新选中 token 并重新识别模式。
 - App、EVM、Solana 和 shared runtime 已按生态拆分；无钱包首屏不静态加载 EVM/Solana 业务 runtime。进入 EVM 后由 `EvmShell` 立即预取当前 Swap 路由；Solana 首先渲染无 SDK Swap core，Connection、余额和提交 runtime 按钱包/交互路径加载；EVM/Solana 的 Swap 主面板共用 `SwapPanelView`。
 - Solana 自定义 Mint 的 Token Program 由轻量 `getAccountInfo` 在导入和首次报价时核验并按 Mint 缓存；历史自定义代币选中后会自动补全 `isToken2022`。Token-2022 交易从 quote 到 swap 复用同一识别结果，关闭不兼容的 Jupiter platform fee/fee account。NVDAx、CRCLx、QQQx、TSLAx 四个 xStock Mint 已只读确认均属于 Token-2022。
 - EVM 列表余额预取保持独立动态 runtime，不进入 `SwapPage` 静态 viem/Multicall 依赖图；选择器通过内存快照订阅渐进展示余额。Solana 继续复用既有页面级列表余额预取、请求去重和交易后强制刷新实现。

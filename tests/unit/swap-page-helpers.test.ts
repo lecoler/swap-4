@@ -3,6 +3,7 @@ import {
   buildKnownHandlerPoolKinds,
   isPricePoolKindsReadyForSwap,
 } from '../../src/ecosystems/evm/features/swap/page/swap-tax-token-helpers';
+import { buildTokenListSignature } from '../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime';
 import { sameTokenAddress } from '../../src/ecosystems/evm/features/swap/page/swap-address-helpers';
 import {
   scheduleSelectionOrchestrator,
@@ -48,6 +49,19 @@ describe('swap page helpers', () => {
         hasDisplayQuoteResult: true,
       }),
     ).toBe(true);
+  });
+
+  it('invalidates token identity when V2 routing metadata changes', () => {
+    const routedToken: Token = {
+      ...tokenA,
+      v2Routing: {
+        routerAddress: '0x2222222222222222222222222222222222222222',
+        additionalBaseAddresses: ['0x3333333333333333333333333333333333333333'],
+        tokenListVersion: 'v2',
+      },
+    };
+
+    expect(buildTokenListSignature([routedToken])).not.toBe(buildTokenListSignature([tokenA]));
   });
 
   it('compares token addresses case-insensitively', () => {

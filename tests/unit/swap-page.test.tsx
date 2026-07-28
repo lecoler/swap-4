@@ -251,6 +251,19 @@ const tokenB: Token = {
   decimals: 18,
 };
 
+const v2RoutedToken: Token = {
+  chainId: 56,
+  address: '0xabe8f9d58a1a84a11b7e8b2c61f08458586b3a72',
+  symbol: 'V2',
+  name: 'V2 Routed Token',
+  decimals: 18,
+  v2Routing: {
+    routerAddress: '0xc0e6eef914d7bb0d4e6f72bc64ed69383fdb06e4',
+    additionalBaseAddresses: ['0x671ecbcb89ee3f85e2199294e723d309d98c4444'],
+    tokenListVersion: 'test-v2',
+  },
+};
+
 const wallet = {
   walletId: 'metamask' as const,
   account: '0x1111111111111111111111111111111111111111' as const,
@@ -333,7 +346,8 @@ function unitsToMockDecimal(value: bigint, decimals: number): string {
 
 function findMockToken(address: string): Token {
   const lower = address.toLowerCase();
-  return [bnb, usdt, wbnb, usdc, taxedToken, tokenA, tokenB].find((token) => token.address.toLowerCase() === lower) ?? {
+  return [bnb, usdt, wbnb, usdc, taxedToken, tokenA, tokenB, v2RoutedToken]
+    .find((token) => token.address.toLowerCase() === lower) ?? {
     chainId: 56,
     address: lower as `0x${string}`,
     symbol: 'MOCK',
@@ -1042,7 +1056,7 @@ describe('SwapPage quote timing', () => {
 
   it('does not restart selection when opening the selector only refreshes token metadata', async () => {
     const tokenListRuntime = await import('../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime');
-    const refreshTokenList = vi.spyOn(tokenListRuntime, 'refreshSwapTokenList').mockResolvedValue(initialTokenList(56));
+    const refreshTokenList = vi.spyOn(tokenListRuntime, 'refreshIfChanged').mockResolvedValue(undefined);
     vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -1055,12 +1069,12 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
     const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
     await flushEffects();
-    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), false));
+    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(Array), expect.any(AbortSignal)));
     refreshTokenList.mockClear();
 
     fireEvent.click(within(dialog).getByRole('button', { name: '关闭选择代币' }));
     await flushEffects();
-    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), false));
+    await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(Array), expect.any(AbortSignal)));
     await advanceTimersAndFlush(1_500);
 
     expect(selectionCallCount()).toBe(beforeOpen);
@@ -1529,6 +1543,32 @@ describe('SwapPage quote timing', () => {
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
+  });
+
+  it('keeps the entered amount and automatically requotes after selecting a V2 routed token', async () => {
+    saveCustomToken(v2RoutedToken);
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
+    vi.mocked(requestQuoteFromRegistry).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    fireEvent.click(within(dialog).getByRole('button', { name: /V2V2/ }));
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
+    await advanceTimersAndFlush(0);
+    await advanceTimersAndFlush(200);
+
+    expect(vi.mocked(requestQuoteFromRegistry).mock.calls.some(([, context]) =>
+      context.outputToken.address.toLowerCase() === v2RoutedToken.address.toLowerCase())).toBe(true);
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
+    expect(Number((screen.getByLabelText('接收') as HTMLInputElement).value)).toBeGreaterThan(0);
   });
 
   it('restores a compatible historical rate across an auto-slippage transition before quoteRoute resolves', async () => {
@@ -2667,7 +2707,7 @@ describe('SwapPage quote timing', () => {
 
   it('loads BSC rankings and resets quick purchase to BNB without submitting', async () => {
     const tokenListRuntime = await import('../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime');
-    const refreshTokenList = vi.spyOn(tokenListRuntime, 'refreshSwapTokenList').mockResolvedValue(initialTokenList(56));
+    const refreshTokenList = vi.spyOn(tokenListRuntime, 'refreshIfChanged').mockResolvedValue(initialTokenList(56));
     const rankedUsd1: ActiveStaticTokenRankingItem = {
       address: '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d',
       logoUrl: '/usd1.png',
@@ -2686,7 +2726,7 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(300);
 
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({ chainId: 56 })));
-    expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(AbortSignal), false);
+    expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(Array), expect.any(AbortSignal));
     tokenRankingRuntimeMock.load.mockClear();
     fireEvent.click(screen.getByRole('button', { name: /刷新Musk节目单|Refresh Musk lineup/ }));
     await waitFor(() => expect(tokenRankingRuntimeMock.load).toHaveBeenCalledWith(expect.objectContaining({

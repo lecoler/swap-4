@@ -262,6 +262,7 @@ export function SwapPage(props: SwapPageProps) {
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
+  const [v2SelectionRevision, setV2Revision] = useState(0);
   const [selectionTaxRoutesByToken, setSelectionTaxRoutesByToken] = useState<Record<string, HandlerPreparedTaxRoutes>>({});
   const [selectionTaxRoutesReadyKey, setSelectionTaxRoutesReadyKey] = useState('');
   const selectionTaxReverseRouteCacheRef = useRef<HandlerTaxReverseRouteCache>(new Map());
@@ -1025,13 +1026,10 @@ export function SwapPage(props: SwapPageProps) {
           setTokenIn((current) => refreshTokenFromList(current, cached));
           setTokenOut((current) => refreshTokenFromList(current, cached));
         }
-        return runtime.refreshSwapTokenList(chainId, controller.signal, false);
+        return runtime.refreshIfChanged(chainId, tokensRef.current, controller.signal);
       })
       .then((merged) => {
-        if (!active) return;
-        const currentSignature = tokensRef.current.map((token) => `${token.address}:${token.symbol}:${token.decimals}:${token.logoUrl ?? ''}`).join('|');
-        const mergedSignature = merged.map((token) => `${token.address}:${token.symbol}:${token.decimals}:${token.logoUrl ?? ''}`).join('|');
-        if (currentSignature === mergedSignature) return;
+        if (!active || !merged) return;
         setTokens(merged);
         setTokenIn((current) => refreshTokenFromList(current, merged));
         setTokenOut((current) => refreshTokenFromList(current, merged));
@@ -1099,6 +1097,7 @@ export function SwapPage(props: SwapPageProps) {
     setInternalModeKind,
     setSelectionPoolKinds,
     setSelectionPoolKindReadyKey,
+    setV2Revision,
     setSelectionTaxRoutesByToken,
     setSelectionTaxRoutesReadyKey,
     setError,
@@ -1253,6 +1252,7 @@ export function SwapPage(props: SwapPageProps) {
     routeFiFeeModePolicy,
     tokenIn,
     tokenOut,
+    v2SelectionRevision,
   ]);
 
   function requestExecutableQuoteRefresh(expectedQuoteKey?: string): void {

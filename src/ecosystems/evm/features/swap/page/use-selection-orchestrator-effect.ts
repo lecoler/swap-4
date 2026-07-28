@@ -31,6 +31,7 @@ export function preloadSelectionOrchestratorRuntime(chainId?: number) {
 
 export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffectInput): void {
   const previousInteractiveRevisionRef = useRef(input.interactiveRevision);
+  const routingKey = JSON.stringify([input.tokenIn?.v2Routing, input.tokenOut?.v2Routing]);
 
   useEffect(() => {
     if (!input.tokenSelectionReady || !input.tokenIn || !input.tokenOut) return undefined;
@@ -114,5 +115,6 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.selectionTaxRoutesKey,
     input.selectionTaxReverseRouteCacheRef,
     input.balanceDirtyKey,
+    routingKey,
   ]);
 }
