@@ -244,3 +244,8 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     input.wallet?.account,
   ]);
 }
+
+export function HandlerTaxEffectHost(input: UseHandlerTaxEffectInput) {
+  useHandlerTaxEffect(input);
+  return null;
+}

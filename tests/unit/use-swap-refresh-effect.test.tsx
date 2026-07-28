@@ -3,7 +3,10 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { RefreshTask } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
-import { useSwapRefreshEffect } from '../../src/ecosystems/evm/features/swap/page/use-swap-refresh-effect';
+import {
+  preloadSwapRefreshRuntime,
+  useSwapRefreshEffect,
+} from '../../src/ecosystems/evm/features/swap/page/use-swap-refresh-effect';
 
 const schedulerMock = vi.hoisted(() => ({
   register: vi.fn(),
@@ -60,6 +63,15 @@ describe('useSwapRefreshEffect default gas refresh', () => {
 
   afterEach(() => {
     cleanup();
+  });
+
+  it('reuses the amount-intent preload promise without starting refresh work', async () => {
+    const first = preloadSwapRefreshRuntime();
+    const second = preloadSwapRefreshRuntime();
+
+    expect(second).toBe(first);
+    await expect(first).resolves.toBeDefined();
+    expect(schedulerMock.register).not.toHaveBeenCalled();
   });
 
   it('registers default gas with the Handler price interval and runs it immediately', async () => {

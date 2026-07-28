@@ -46,7 +46,7 @@
 | 启动钱包探测 | 0 个非当前链图请求 | 探测弹层保留网络名称、状态和固定尺寸占位，探测完成后才恢复真实图标；最新 X Layer profile 的探测阶段因此不再提前请求 6 张非当前链图 |
 | 图片尺寸门禁 | Pool 64px、Chain 96px、Token 112px | `check:static-assets` 同时约束格式、尺寸、字节、重复内容和未声明闲置资源，防止重新引入超出实际展示密度的大图 |
 | 静态数据连接 | HTML 按 `VITE_STATIC_DATA_BASE_URL` 输出 `preconnect` | 镜像、局域网预览或静态数据跨域部署时，Manifest/Banner 请求可提前完成 DNS、TCP 与 TLS；生产站点与数据源同源时浏览器不会产生额外跨域握手 |
-| 金额输入意图 | `pointerdown` 并发预取 3 个既有异步 runtime | 在用户真正输入前并发预取交易详情、selection orchestrator 与 RouteFi route discovery；只加载模块、不发报价或链上请求，原有自动 Seed、Handler 测税与无效金额语义保持不变 |
+| 金额输入意图 | `pointerdown` 并发预取 5 个既有异步 runtime | 在用户真正输入前并发预取交易详情、swap refresh、Handler tax effect、selection orchestrator 与 RouteFi route discovery；只加载模块、不发报价或链上请求，原有自动 Seed、Handler 测税与无效金额语义保持不变 |
 
 ### 主要异步业务页
 
@@ -57,8 +57,8 @@
 | `LiquidityPage-*.js` | 12,430B / 12.14KiB | 页面静态入口不再携带授权、交易提交、通知与历史写入实现；六条 EVM 链继续复用通用 V2/V3 Adapter，并受 15KiB 构建硬门禁保护 |
 | `liquidity-action-runtime-*.js` | 3,303B / 3.23KiB | 仅在添加、移除、领取或销毁提交时加载；V3 新池初始化编码和完整链上错误字典继续保持更深一层按需 |
 | `liquidity-onchain-error-*.js` | 901B / 0.88KiB | 只在流动性写入失败时加载，不进入页面浏览与查询路径 |
-| `SwapPage-*.js` | 21,620B / 21.11KiB | 精准模式状态和授权管理入口留在页面协调层；完整授权管理、扫描与撤销实现只在用户打开弹层后加载，六条链的 Profile 均未静态进入 Swap 核心 |
-| `SwapPage` 静态闭包 | 63,478B / 61.99KiB | 21 个 chunk、其中 11 个小于 1KiB；当前链 Gas/Token/RouteFi/Handler Profile 按 Registration 动态加载，不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化实现或其他链策略模块 |
+| `SwapPage-*.js` | 20,919B / 20.43KiB | Handler 测税 effect 改为金额意图预取，并在有效金额或 selection 测税路线就绪时挂载，保留无金额预热；RouteFi pending 提交跟踪只在钱包恢复后挂载，六条链的 Profile 均未静态进入 Swap 核心 |
+| `SwapPage` 静态闭包 | 62,767B / 61.30KiB | 21 个 chunk、其中 11 个小于 1KiB；生产入口不再静态依赖开发期询价时序记录模块，当前链 Gas/Token/RouteFi/Handler Profile 继续按 Registration 动态加载，不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化实现或其他链策略模块 |
 | `ApprovalManagementDialog-*.js` | 4,106B / 4.01KiB | 只在设置页点击“授权管理”后加载，低于单弹层 10KB 建议值 |
 | `approval-management-runtime-*.js` | 2.14KiB | 代币增量加载、spender 校验与 allowance Multicall 扫描均留在弹层交互路径 |
 | `approval-revoke-runtime-*.js` | 1.84KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |
@@ -146,7 +146,7 @@ runtime 语言包由 `locale-loader` 直接动态导入，不再先下载
 - Swap Banner 的 Preact view 与轻量 Manifest/Banner client 归入独立 `banner-feature`，由生态壳在品牌 Loading 阶段预取，首屏仍使用独立轻量占位结构；token list/榜单 parser、缓存与资源读取留在后置 `token-resource`，同时继续复用同一份 60 秒 Manifest Promise/快照。业务组件直接导入所需 shared view，避免 shared swap barrel 把 Banner/K 线回流到核心图。
 - 公告只在主要内容 ready 后至少 2000ms 的第二级 idle 动态加载；EVM 使用8秒 ready 信号容错，Solana等待 Banner settled，Header 主动点击可直接触发。公告 schema、资源读取、缓存、控制器、弹层和时间线 CSS 合并进唯一 `announcement-feature` 后置分组，不参与品牌 Loading 或首屏就绪判定。
 - EVM 内盘初始化只有在识别出真实内盘模式后，才并行加载模式实现、聚合读取和 allowance runtime；默认普通 Swap 静态依赖图不包含 `evm-viem`、`read-multicall` 或 `aggregate-read-plan`。
-- EVM 金额框在 `pointerdown` 意图阶段并发预取 `QuoteDetails`、selection orchestrator 与 RouteFi route discovery；预取函数只能提升已有动态 import 优先级，不得在空金额或无效金额下发业务请求，也不得重启已完成的 Handler 测税。
+- EVM 金额框在 `pointerdown` 意图阶段并发预取 `QuoteDetails`、swap refresh、Handler tax effect、selection orchestrator 与 RouteFi route discovery；预取函数只能提升已有动态 import 优先级，不得在空金额或无效金额下发报价请求，也不得重启已完成的 Handler 测税。Handler tax effect 在有效金额或 selection 测税路线就绪时挂载，继续支持无金额 RouteFi 初始化测税；RouteFi pending 提交跟踪只在钱包恢复后异步挂载，开发期询价时序记录通过编译期分支动态加载，不进入生产 Swap 静态闭包。
 - RouteFi allowance 预载在动态 import 前检查钱包账户、RouteFi 模式、当前链启用状态、ERC-20 输入和 selection readiness；Native 输入直接标记 ready，默认 Native 币对不得请求 `allowance-preload-runtime` 或 allowance RPC。ERC-20 snapshot 按完整 `chainId + owner + token + spender + revision` 隔离，后台预载用于 CTA 准备；每个 SubmitAttempt 构造前再强制复查，管理扫描和撤销 runtime 不得静态进入 Swap 核心。
 - App 只静态消费 `src/config/evm-chains.ts` 的最小链描述；Typed EVM Registry 通过逐链动态 import 返回当前 Registration，未知链直接失败。Selection 在 Banner settled 后的下一层 idle 加载当前链 Registration/capability；主动选币会立即预加载并调度。Base capability 不静态依赖 BSC Handler detect、内盘或 raised token，测量脚本将这些 chunk 作为 Base 冷启动 forbidden resource。
 - 常用代币不加载第三方风险归纳 runtime；非常用代币开始风险查询时再异步加载。风险类型与标签保留在轻量 `token-risk-model.ts`。

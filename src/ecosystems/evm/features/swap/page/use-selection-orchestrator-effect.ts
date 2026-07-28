@@ -1,10 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { SelectionOrchestratorRuntimeInput } from './selection-orchestrator-runtime';
 import { scheduleSelectionOrchestrator } from './selection-idle';
-import {
-  buildSwapQuoteTimingContextKey,
-  recordSwapQuoteTiming,
-} from '../quote/swap-quote-timing';
 
 interface SelectionOrchestratorEffectInput extends Omit<SelectionOrchestratorRuntimeInput, 'isCancelled' | 'tokenIn' | 'tokenOut'> {
   tokenIn?: SelectionOrchestratorRuntimeInput['tokenIn'];
@@ -44,13 +40,15 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     const interactive = previousInteractiveRevisionRef.current !== input.interactiveRevision;
     previousInteractiveRevisionRef.current = input.interactiveRevision;
     if (__DEV_EVENT_LOG__ && interactive) {
-      recordSwapQuoteTiming('token:selected', {
-        contextKey: buildSwapQuoteTimingContextKey({
-          chainId: input.chainId,
-          tokenIn: tokenIn.address,
-          tokenOut: tokenOut.address,
-          quoteSide: input.quoteSide,
-        }),
+      void import('../quote/swap-quote-timing').then((timing) => {
+        timing.recordSwapQuoteTiming('token:selected', {
+          contextKey: timing.buildSwapQuoteTimingContextKey({
+            chainId: input.chainId,
+            tokenIn: tokenIn.address,
+            tokenOut: tokenOut.address,
+            quoteSide: input.quoteSide,
+          }),
+        });
       });
     }
     const activeAmount = input.activeAmountRef.current;

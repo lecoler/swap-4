@@ -14,6 +14,10 @@ function loadSwapRefreshRuntime() {
   return swapRefreshRuntimePromise;
 }
 
+export function preloadSwapRefreshRuntime() {
+  return loadSwapRefreshRuntime();
+}
+
 export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
   const latestInput = useRef(input);
   latestInput.current = input;

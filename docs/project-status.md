@@ -7,6 +7,7 @@
 - 对外品牌为 `MuskSwap`，内部代码命名空间和 localStorage key 保持 `W` / `w`。
 - 项目是 Vite 构建的静态 Web3 前端，生产范围包含前端及六条 EVM 链各自的 Handler 合约，不依赖自建生产报价/签名后端。
 - 当前全局网络入口开放 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Solana；六条 EVM 链共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
+- 2026-07-28 完成 EVM 首次询价加载优化：金额框意图阶段新增 swap refresh 与 Handler tax effect 并发预取，模块预取不发送报价或链上请求；Handler tax effect 在有效金额或 selection 测税路线就绪时挂载，保留无金额 RouteFi 初始化测税，RouteFi pending 提交跟踪只在钱包恢复后挂载，开发期询价时序记录不再进入生产静态图。当前 SwapPage 为 20,919B/20.43KiB、静态闭包为 62,767B/61.30KiB，恢复并留出 `20KiB + 1152B` 严格门禁余量；viem/crypto 与 Solana SDK 边界未改变。
 - 普通 BSC/Base/Ethereum/Arbitrum/PGP/X Layer Swap 使用 RouteFi Onchain V1；BSC 的 FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
 - Solana 已实现独立 Swap runtime；EVM 流动性只支持 V2/V3，其中 Base、Ethereum 与 Arbitrum 只开放 Uniswap V2/V3，PGP 只开放 PGPSwap V2，X Layer 只开放五个已核验 V2。
 

@@ -113,7 +113,6 @@ import {
 } from './swap-selection-helpers';
 import { useTokenRisk } from './use-token-risk';
 import { usePostTxRefresh } from './use-post-tx-refresh';
-import { useRouteFiSubmitTracking } from './use-routefi-submit-tracking';
 import {
   preloadSelectionOrchestratorRuntime,
   useSelectionOrchestratorEffect,
@@ -122,12 +121,14 @@ import {
   preloadRouteFiRouteDiscoveryRuntime,
   useRouteFiRouteDiscoveryEffect,
 } from './use-routefi-route-discovery-effect';
-import { useSwapRefreshEffect } from './use-swap-refresh-effect';
+import {
+  preloadSwapRefreshRuntime,
+  useSwapRefreshEffect,
+} from './use-swap-refresh-effect';
 import { useSwapSubmit } from './use-swap-submit';
 import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
 import { useSwapApprovalUiState } from './use-swap-approval-ui-state';
 import { isSubmitAttemptLoading } from '../tx/swap-submit-attempt';
-import { useHandlerTaxEffect } from './use-handler-tax-effect';
 import {
   getStoredAutoSlippageEnabled,
   resolveAutoSlippageState,
@@ -139,11 +140,6 @@ import type {
   SwapAsyncContext,
   SwapPageProps,
 } from './swap-page-types';
-import {
-  buildSwapQuoteTimingContextKey,
-  getSwapQuoteTimingNow,
-  recordSwapQuoteTiming,
-} from '../quote/swap-quote-timing';
 
 let tokenSelectorPromise: Promise<typeof import('../../../components/TokenSelector')> | undefined;
 const loadTokenSelector = () => {
@@ -216,6 +212,10 @@ function loadTokenBalancePrefetchRuntime() {
 
 const loadSwapAllowanceLifecycleHost = () =>
   import('./SwapAllowanceLifecycleHost').then((module) => module.SwapAllowanceLifecycleHost);
+const loadRouteFiSubmitTrackingEffectHost = () =>
+  import('./use-routefi-submit-tracking').then((module) => module.RouteFiSubmitTrackingEffectHost);
+const loadHandlerTaxEffectHost = () =>
+  import('./use-handler-tax-effect').then((module) => module.HandlerTaxEffectHost);
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
@@ -785,12 +785,10 @@ export function SwapPage(props: SwapPageProps) {
         .catch(() => undefined);
     },
   });
-  useRouteFiSubmitTracking({
-    enabled: tokenListRevalidateReady,
-    wallet,
-    onTradeRecorded: props.onTradeRecorded,
-    triggerPostTxRefresh,
-  });
+  const RouteFiSubmitTrackingEffectHost = useLazyComponent(
+    Boolean(wallet),
+    loadRouteFiSubmitTrackingEffectHost,
+  );
   const SwapAllowanceLifecycleHost = useLazyComponent(
     Boolean(wallet),
     loadSwapAllowanceLifecycleHost,
@@ -827,6 +825,10 @@ export function SwapPage(props: SwapPageProps) {
           ].join(':')
         : '',
     [chainId, selectionIntentRevision, selectionTaxTokens, wallet?.account],
+  );
+  const HandlerTaxEffectHost = useLazyComponent(
+    hasActiveAmount || Boolean(selectionTaxRoutesKey),
+    loadHandlerTaxEffectHost,
   );
   const pricePoolKindsReady = isPricePoolKindsReadyForSwap({
     selectionPoolTypeKey,
@@ -922,24 +924,6 @@ export function SwapPage(props: SwapPageProps) {
     onRouteChanged: requestExecutableQuoteRefresh,
   });
 
-  useHandlerTaxEffect({
-    activeSwapMode,
-    chainId,
-    currentQuoteKey,
-    handlerTaxRunKeyRef,
-    hasActiveAmount,
-    isPreviewFresh,
-    quoteResult,
-    selectionTaxRoutesByToken,
-    selectionTaxRoutesKey,
-    selectionTaxRoutesReadyKey,
-    tokenIn,
-    tokenOut,
-    wallet,
-    setHandlerTaxDetails,
-    setHandlerTaxLoading,
-  });
-
   function updateManualSlippageBps(bps: number): void {
     const nextBps = clampSlippageBps(bps);
     clearQuoteBlockingMessage();
@@ -968,6 +952,8 @@ export function SwapPage(props: SwapPageProps) {
   function preloadAmountInputRuntime(): void {
     void Promise.all([
       loadQuoteDetails(),
+      loadHandlerTaxEffectHost(),
+      preloadSwapRefreshRuntime(),
       preloadSelectionOrchestratorRuntime(chainId),
       preloadRouteFiRouteDiscoveryRuntime(),
     ]).catch(() => undefined);
@@ -1416,15 +1402,20 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const preloadTokenSelector = () => {
-    const contextKey = buildSwapQuoteTimingContextKey({
-      chainId,
-      tokenIn: tokenIn?.address,
-      tokenOut: tokenOut?.address,
-      quoteSide: toSourceQuoteSide(quoteSideFromEditedSide(editedSide)),
-    });
-    if (__DEV_EVENT_LOG__) recordSwapQuoteTiming('token-selector:intent', { contextKey });
+    const startedAt = __DEV_EVENT_LOG__ ? performance.now() : 0;
+    if (__DEV_EVENT_LOG__) {
+      void import('../quote/swap-quote-timing').then((timing) => {
+        timing.recordSwapQuoteTiming('token-selector:intent', {
+          contextKey: timing.buildSwapQuoteTimingContextKey({
+            chainId,
+            tokenIn: tokenIn?.address,
+            tokenOut: tokenOut?.address,
+            quoteSide: toSourceQuoteSide(quoteSideFromEditedSide(editedSide)),
+          }),
+        });
+      });
+    }
     if (tokenSelectorRuntimePreloadPromise) return;
-    const startedAt = getSwapQuoteTimingNow();
     tokenSelectorRuntimePreloadPromise = Promise.all([
       loadTokenSelector(),
       loadSwapTokenListRuntime(),
@@ -1432,9 +1423,16 @@ export function SwapPage(props: SwapPageProps) {
       preloadRouteFiRouteDiscoveryRuntime(),
     ]).then(() => {
       if (__DEV_EVENT_LOG__) {
-        recordSwapQuoteTiming('quote-runtime:ready', {
-          contextKey,
-          durationMs: getSwapQuoteTimingNow() - startedAt,
+        void import('../quote/swap-quote-timing').then((timing) => {
+          timing.recordSwapQuoteTiming('quote-runtime:ready', {
+            contextKey: timing.buildSwapQuoteTimingContextKey({
+              chainId,
+              tokenIn: tokenIn?.address,
+              tokenOut: tokenOut?.address,
+              quoteSide: toSourceQuoteSide(quoteSideFromEditedSide(editedSide)),
+            }),
+            durationMs: performance.now() - startedAt,
+          });
         });
       }
     }).catch((error) => {
@@ -1677,6 +1675,33 @@ export function SwapPage(props: SwapPageProps) {
 
   return (
     <>
+      {RouteFiSubmitTrackingEffectHost && wallet ? (
+        <RouteFiSubmitTrackingEffectHost
+          enabled={tokenListRevalidateReady}
+          wallet={wallet}
+          onTradeRecorded={props.onTradeRecorded}
+          triggerPostTxRefresh={triggerPostTxRefresh}
+        />
+      ) : null}
+      {HandlerTaxEffectHost ? (
+        <HandlerTaxEffectHost
+          activeSwapMode={activeSwapMode}
+          chainId={chainId}
+          currentQuoteKey={currentQuoteKey}
+          handlerTaxRunKeyRef={handlerTaxRunKeyRef}
+          hasActiveAmount={hasActiveAmount}
+          isPreviewFresh={isPreviewFresh}
+          quoteResult={quoteResult}
+          selectionTaxRoutesByToken={selectionTaxRoutesByToken}
+          selectionTaxRoutesKey={selectionTaxRoutesKey}
+          selectionTaxRoutesReadyKey={selectionTaxRoutesReadyKey}
+          tokenIn={tokenIn}
+          tokenOut={tokenOut}
+          wallet={wallet}
+          setHandlerTaxDetails={setHandlerTaxDetails}
+          setHandlerTaxLoading={setHandlerTaxLoading}
+        />
+      ) : null}
       {SwapAllowanceLifecycleHost ? (
         <SwapAllowanceLifecycleHost
           context={allowanceContext}
@@ -1793,15 +1818,17 @@ export function SwapPage(props: SwapPageProps) {
             clearQuoteBlockingMessage();
             const next = tokenIn ? limitDecimalPlaces(value, tokenIn.decimals) : value;
             if (__DEV_EVENT_LOG__) {
-              recordSwapQuoteTiming('amount:intent', {
-                contextKey: buildSwapQuoteTimingContextKey({
-                  chainId,
-                  tokenIn: tokenIn?.address,
-                  tokenOut: tokenOut?.address,
-                  quoteSide: 'exactIn',
-                }),
-                priority: 'user',
-                amountKey: `exactIn:${next}`,
+              void import('../quote/swap-quote-timing').then((timing) => {
+                timing.recordSwapQuoteTiming('amount:intent', {
+                  contextKey: timing.buildSwapQuoteTimingContextKey({
+                    chainId,
+                    tokenIn: tokenIn?.address,
+                    tokenOut: tokenOut?.address,
+                    quoteSide: 'exactIn',
+                  }),
+                  priority: 'user',
+                  amountKey: `exactIn:${next}`,
+                });
               });
             }
             setPayAmount(next);
@@ -1815,15 +1842,17 @@ export function SwapPage(props: SwapPageProps) {
             clearQuoteBlockingMessage();
             const next = tokenOut ? limitDecimalPlaces(value, tokenOut.decimals) : value;
             if (__DEV_EVENT_LOG__) {
-              recordSwapQuoteTiming('amount:intent', {
-                contextKey: buildSwapQuoteTimingContextKey({
-                  chainId,
-                  tokenIn: tokenIn?.address,
-                  tokenOut: tokenOut?.address,
-                  quoteSide: 'exactOut',
-                }),
-                priority: 'user',
-                amountKey: `exactOut:${next}`,
+              void import('../quote/swap-quote-timing').then((timing) => {
+                timing.recordSwapQuoteTiming('amount:intent', {
+                  contextKey: timing.buildSwapQuoteTimingContextKey({
+                    chainId,
+                    tokenIn: tokenIn?.address,
+                    tokenOut: tokenOut?.address,
+                    quoteSide: 'exactOut',
+                  }),
+                  priority: 'user',
+                  amountKey: `exactOut:${next}`,
+                });
               });
             }
             setReceiveAmount(next);

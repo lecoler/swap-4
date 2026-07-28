@@ -36,3 +36,8 @@ export function useRouteFiSubmitTracking(input: UseRouteFiSubmitTrackingInput): 
     return () => handle.unregister();
   }, [input.enabled, input.wallet?.account, input.wallet?.chainId, input.wallet?.walletId]);
 }
+
+export function RouteFiSubmitTrackingEffectHost(input: UseRouteFiSubmitTrackingInput) {
+  useRouteFiSubmitTracking(input);
+  return null;
+}
