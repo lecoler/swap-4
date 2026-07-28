@@ -303,6 +303,7 @@ export async function runSwapRefreshRuntime(
     };
 
     const resetUnavailableQuote = (quoteError: unknown, requestKey: string) => {
+      if (control.isStopped()) return;
       if (!isCurrentQuoteContext(requestKey)) return;
       if (shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) return;
       if (input.latestSwapStatusRef.current !== 'previewLoading' && input.previewKey === requestKey) return;

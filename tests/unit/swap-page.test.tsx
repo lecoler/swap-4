@@ -1555,6 +1555,31 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(200);
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
     vi.mocked(requestQuoteFromRegistry).mockClear();
+    let resolveStaleRouteFiRead!: (value: Awaited<ReturnType<typeof mockAggregateReadPlan>>) => void;
+    let staleRouteFiContext: QuoteRequestContext | undefined;
+    const staleRouteFiRead = new Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>>((resolve) => {
+      resolveStaleRouteFiRead = resolve;
+    });
+    let resolveV2Selection!: (value: Awaited<ReturnType<typeof mockAggregateReadPlan>>) => void;
+    let v2SelectionResult: Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>> | undefined;
+    const v2SelectionRead = new Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>>((resolve) => {
+      resolveV2Selection = resolve;
+    });
+    vi.mocked(executeAggregateReadPlan).mockImplementation((input) => {
+      if (input.source === 'selection-orchestrator') {
+        v2SelectionResult = mockAggregateReadPlan(input);
+        return v2SelectionRead;
+      }
+      const quoteItem = input.plan.items.find((item) => item.id === 'routefi.quote');
+      if (input.source.startsWith('routefi:amount-refresh') && quoteItem) {
+        const context = routeFiContextFromReadItem(quoteItem, input.chainId);
+        if (context.outputToken.address.toLowerCase() === v2RoutedToken.address.toLowerCase()) {
+          staleRouteFiContext = context;
+          return staleRouteFiRead;
+        }
+      }
+      return mockAggregateReadPlan(input);
+    });
 
     fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
     const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
@@ -1562,11 +1587,41 @@ describe('SwapPage quote timing', () => {
 
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
+    await advanceTimersAndFlush(200);
+    if (!staleRouteFiContext || !v2SelectionResult) {
+      throw new Error('expected concurrent RouteFi quote and V2 selection reads');
+    }
+    resolveV2Selection(await v2SelectionResult);
     await advanceTimersAndFlush(0);
     await advanceTimersAndFlush(200);
 
     expect(vi.mocked(requestQuoteFromRegistry).mock.calls.some(([, context]) =>
       context.outputToken.address.toLowerCase() === v2RoutedToken.address.toLowerCase())).toBe(true);
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
+    expect(Number((screen.getByLabelText('接收') as HTMLInputElement).value)).toBeGreaterThan(0);
+
+    const failedRouteFiQuote = {
+      ...mockRouteFiRawQuote(staleRouteFiContext),
+      ok: false,
+      route: {
+        legs: [],
+        poolHopCount: 0,
+        routeHash: `0x${'0'.repeat(64)}` as `0x${string}`,
+      },
+      reason: '0x' as const,
+    };
+    resolveStaleRouteFiRead({
+      items: {
+        'routefi.quote': {
+          success: true,
+          returnData: '0x',
+          value: failedRouteFiQuote,
+        },
+      },
+      values: { 'routefi.quote': failedRouteFiQuote },
+    });
+    await advanceTimersAndFlush(0);
+
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
     expect(Number((screen.getByLabelText('接收') as HTMLInputElement).value)).toBeGreaterThan(0);
   });
