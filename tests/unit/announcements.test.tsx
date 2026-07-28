@@ -116,6 +116,7 @@ describe('announcement UI', () => {
 
   it('uses a subdued rail with only the latest node and date pill emphasized', () => {
     expect(announcementCss).toMatch(/\.announcement-dialog\s*\{[^}]*max-height:\s*60vh;[^}]*max-height:\s*60dvh;/s);
+    expect(announcementCss).toMatch(/\.announcement-dialog:focus\s*\{[^}]*outline:\s*0;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog-body\s*\{[^}]*padding:\s*6px 0;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group\s*\{[^}]*margin-left:\s*5\.5px;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group::before\s*\{[^}]*width:\s*5px;[^}]*height:\s*32px;[^}]*background:\s*var\(--accent\);[^}]*content:\s*'';/s);
