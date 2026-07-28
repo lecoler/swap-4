@@ -1700,6 +1700,7 @@ export function SwapPage(props: SwapPageProps) {
         />
       ) : null}
       {InternalModeInitEffectHost ? (
+            setReadinessPrecheckReadyKey(allowanceReadinessKey);
         <InternalModeInitEffectHost
           activeInternalMatch={activeInternalMatch}
           activeSwapMode={activeSwapMode}

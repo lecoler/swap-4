@@ -426,6 +426,8 @@ describe('SwapPanel', () => {
 
     const checking = await screen.findByRole('button', { name: '检查授权中' }) as HTMLButtonElement;
     expect(checking.disabled).toBe(true);
+    expect(checking.getAttribute('aria-busy')).toBe('true');
+    expect(checking.querySelector('.loading-inline')).toBeTruthy();
     expect(document.querySelector('.swap-separated-actions-inline')).toBeTruthy();
     expect(screen.getByRole('button', { name: '请先授权' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '授权 W' })).toBeNull();

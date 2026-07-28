@@ -17,7 +17,7 @@ export function SwapSeparatedActions(props: {
     <SwapActionButton
       className="swap-approval-action"
       disabled={!['required', 'failed'].includes(reset.kind)}
-      loading={reset.kind === 'submitting' || reset.kind === 'pending'}
+      loading={reset.kind === 'checking' || reset.kind === 'submitting' || reset.kind === 'pending'}
       onClick={['required', 'failed'].includes(reset.kind) ? props.onResetApproval : undefined}
     >
       {reset.kind === 'checking' ? t('Checking approval')
@@ -34,7 +34,7 @@ export function SwapSeparatedActions(props: {
     <SwapActionButton
       className="swap-approval-action"
       disabled={!approveEnabled}
-      loading={approval.kind === 'submitting' || approval.kind === 'pending'}
+      loading={approval.kind === 'checking' || approval.kind === 'submitting' || approval.kind === 'pending'}
       onClick={approveEnabled ? props.onApprove : undefined}
     >
       {approval.kind === 'checking' ? t('Checking approval')

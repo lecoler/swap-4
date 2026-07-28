@@ -349,6 +349,7 @@
 - 2026-07-27 修复静态数据 hash 门禁：Banner 与 token list 仅在 Manifest entry hash 变化时请求并覆盖内容缓存，榜单手动刷新仍显式重取。Token List 已改为按字段能力解析：`schemaVersion` 可省略且不做版本匹配，任意 EVM 链可携带严格校验的 `v2Routing`。BSC 已完成单一 `ca/bsc/` Remix Workspace 迁移和独立 `V2RoutingHandler` 部署前候选：现有 `Handler` 源码与行为不变，新候选仅暴露三个冻结的只读方法，完整 runtime 为 10,731 bytes；隔离安全向量及三个 Token List 试点代币的 Exact Input、Exact Output、固定路径刷新和 Token/USD state-override 验证通过。该日记录的 `planned` 候选随后已完成独立部署、只读验收和前端接入，当前状态以本节 2026-07-28 记录及专项计划为准。新用户精准授权默认关闭，既有 `exact`/`unlimited` 偏好不迁移；250 个单元测试文件/1654 项测试、lint、TypeScript、RPC、i18n、生产构建、首屏与生产日志门禁通过。
 - 2026-07-28 `evm-v2-child` 已完整接入统一 CTA allowance readiness：V2 ERC-20 在 Router allowance plan 未解析完成前保持单一禁用交易按钮，解析后复用 direct 两按钮、reset 三按钮、已满足单按钮和 Gas Saving 原子批量布局；Native 输入不增加 allowance 门禁。V2 cache-only 未就绪统一使用 `SWAP_ALLOWANCE_NOT_READY`，提交控制器会标记 snapshot stale、触发后台重建并避免展示通用失败。该接入不在按钮点击路径新增 allowance RPC。
 
+- 2026-07-28 授权 receipt 成功后的 CTA 恢复已加速：当前 allowance context 的链上复查快照进入 ready 后立即恢复 readiness，不再等待下一轮 scheduler 才结束“检查授权中”；stale/unknown 和上下文切换仍保持门禁。检查态按钮同步复用共享 loading 动画、`aria-busy` 和 disabled 语义。
 ## 当前未完成事项
 
 - 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
