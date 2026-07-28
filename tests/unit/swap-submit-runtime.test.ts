@@ -482,7 +482,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(setError).toHaveBeenCalledWith('最终报价无效，请重新报价。');
   });
 
-  it('refreshes quote/readiness in the background after a successful approval', async () => {
+  it('hands quote refresh back to the controller after a successful approval', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
     const quote = routeFiQuote(executableQuoteKey, preview);
     const approvalQuote: FinalQuote = {
@@ -494,6 +494,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     };
     const preparedApproveTx = { ...approvalQuote.approveTx!, gas: '60000', gasPrice: '5000000000' };
     const requestExecutableQuoteRefresh = vi.fn();
+    const setStatus = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(approvalQuote);
     prepareRouteFiTransactionMock.mockResolvedValueOnce(preparedApproveTx);
 
@@ -504,6 +505,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       tokenIn: usdt,
       tokenOut: bnb,
       requestExecutableQuoteRefresh,
+      setStatus,
       submitIntent: 'approve',
       latestSwapAsyncContextRef: {
         current: {
@@ -517,7 +519,8 @@ describe('swap submit runtime RouteFi fast path', () => {
 
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
-    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
     expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
   });
 
@@ -538,6 +541,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       swapTx,
     };
     const requestExecutableQuoteRefresh = vi.fn();
+    const setStatus = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(approvalQuote);
     prepareRouteFiTransactionMock
       .mockImplementationOnce(async ({ tx }) => ({ ...tx, gas: '60000' }))
@@ -549,6 +553,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       tokenIn: usdt,
       tokenOut: bnb,
       requestExecutableQuoteRefresh,
+      setStatus,
       submitIntent: 'resetApproval',
       latestSwapAsyncContextRef: {
         current: {
@@ -563,7 +568,8 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(prepareRouteFiTransactionMock.mock.calls.map(([input]) => input.tx)).toEqual([resetTx]);
     expect(submitApproveTxMock).toHaveBeenCalledTimes(1);
     expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledTimes(1);
-    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
 
   it('keeps the reset receipt and refreshes the quote before a second approval attempt', async () => {

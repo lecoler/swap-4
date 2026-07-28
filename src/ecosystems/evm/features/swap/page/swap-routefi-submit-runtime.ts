@@ -181,7 +181,8 @@ export async function runRouteFiSubmitRuntime({
       input.setFinalQuote(undefined);
       input.setExecutablePreviewKey('');
       input.setStatus('previewLoading');
-      input.requestExecutableQuoteRefresh();
+      // 当前仍处于 buildingTransaction，立即 runNow 会被 quote pause 门禁丢弃。
+      // 返回控制器后先切到 waitingDependencies，再由统一 readiness 流程发起同 key 刷新。
     };
 
     if (resolvedFinalQuote.needApprove && resolvedFinalQuote.approveTx) {
