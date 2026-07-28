@@ -1,4 +1,11 @@
-import type { Commitment, PublicKey, Transaction, VersionedTransaction } from '@solana/web3.js';
+import type {
+  Commitment,
+  PublicKey,
+  SendOptions,
+  SimulateTransactionConfig,
+  Transaction,
+  VersionedTransaction,
+} from '@solana/web3.js';
 import { isSolanaPublicKey } from './address';
 import { loadSolanaSdkModule } from './sdk-runtime';
 
@@ -54,6 +61,8 @@ export interface ConfirmSolanaSignatureOptions {
   commitment?: Commitment;
   timeoutMs?: number;
   pollIntervalMs?: number;
+  blockhash?: string;
+  lastValidBlockHeight?: number;
 }
 
 export interface SolanaSignatureStatus {
@@ -66,10 +75,22 @@ export interface SolanaSignatureStatusConnection {
     signatures: string[],
     config?: { searchTransactionHistory: boolean },
   ) => Promise<{ value: Array<SolanaSignatureStatus | null> }>;
+  getBlockHeight?: (commitment?: Commitment) => Promise<number>;
 }
 
 export interface SolanaSendTransactionConnection extends SolanaSignatureStatusConnection {
-  sendRawTransaction: (rawTransaction: Uint8Array) => Promise<string>;
+  sendRawTransaction: (rawTransaction: Uint8Array, options?: SendOptions) => Promise<string>;
+  simulateTransaction?: (
+    transaction: VersionedTransaction,
+    config?: SimulateTransactionConfig,
+  ) => Promise<{
+    context: { slot: number };
+    value: {
+      err: unknown;
+      logs?: string[] | null;
+      unitsConsumed?: number;
+    };
+  }>;
 }
 
 interface SolanaProviderWindow extends Window {

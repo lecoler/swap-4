@@ -25,6 +25,8 @@ export interface VerifySolanaSwapTransactionExpected {
 export interface ExecuteSolanaSwapParams extends BuildSolanaSwapBodyParams {
   connection: SolanaSendTransactionConnection & {
     getAddressLookupTable?: (accountKey: PublicKey) => Promise<{ value: AddressLookupTableAccount | null }>;
+    getBlockHeight: (commitment?: 'confirmed') => Promise<number>;
+    simulateTransaction: NonNullable<SolanaSendTransactionConnection['simulateTransaction']>;
   };
   provider: SolanaWalletProvider;
   fetcher?: typeof fetch;
@@ -166,12 +168,64 @@ function readSwapResponseError(value: unknown): string | undefined {
   if (!value || typeof value !== 'object') return undefined;
   const record = value as Record<string, unknown>;
   const simulationError = record.simulationError;
-  if (simulationError && typeof simulationError === 'object') {
-    const error = (simulationError as Record<string, unknown>).error;
-    if (typeof error === 'string') return error;
+  if (simulationError != null) {
+    if (typeof simulationError === 'object') {
+      const error = (simulationError as Record<string, unknown>).error;
+      if (typeof error === 'string') return error;
+    }
+    try {
+      return `Solana swap simulation failed: ${JSON.stringify(simulationError)}`;
+    } catch {
+      return 'Solana swap simulation failed';
+    }
   }
   const error = record.error;
   return typeof error === 'string' ? error : undefined;
+}
+
+const MIN_SOLANA_VALIDITY_BLOCKS = 10;
+
+function readPositiveInteger(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isSafeInteger(value) && value > 0
+    ? value
+    : undefined;
+}
+
+function formatSolanaSimulationError(error: unknown): string {
+  try {
+    return JSON.stringify(error);
+  } catch {
+    return String(error);
+  }
+}
+
+async function assertSolanaSwapTransactionReady(
+  connection: ExecuteSolanaSwapParams['connection'],
+  transaction: VersionedTransaction,
+  payload: Record<string, unknown>,
+): Promise<{ blockhash: string; lastValidBlockHeight: number }> {
+  const lastValidBlockHeight = readPositiveInteger(payload.lastValidBlockHeight);
+  if (!lastValidBlockHeight) {
+    throw new Error('Invalid Solana swap response: missing lastValidBlockHeight');
+  }
+  const currentBlockHeight = await connection.getBlockHeight('confirmed');
+  if (currentBlockHeight + MIN_SOLANA_VALIDITY_BLOCKS >= lastValidBlockHeight) {
+    throw new Error('Solana swap transaction expired before signing');
+  }
+
+  const simulation = await connection.simulateTransaction(transaction, {
+    commitment: 'confirmed',
+    sigVerify: false,
+  });
+  if (simulation.value.err) {
+    throw new Error(
+      `Solana transaction simulation failed: ${formatSolanaSimulationError(simulation.value.err)}`,
+    );
+  }
+  return {
+    blockhash: transaction.message.recentBlockhash,
+    lastValidBlockHeight,
+  };
 }
 
 export async function executeSolanaSwap(params: ExecuteSolanaSwapParams): Promise<string> {
@@ -198,6 +252,10 @@ export async function executeSolanaSwap(params: ExecuteSolanaSwapParams): Promis
     feeAccount: body.feeAccount as string | undefined,
     addressLookupTableAccounts,
   });
+  const validity = await assertSolanaSwapTransactionReady(params.connection, transaction, payload);
   const sender = params.sendTransaction ?? sendSolanaTransaction;
-  return sender(params.provider, transaction, params.connection);
+  return sender(params.provider, transaction, params.connection, {
+    commitment: 'confirmed',
+    ...validity,
+  });
 }

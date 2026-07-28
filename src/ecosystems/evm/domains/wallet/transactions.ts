@@ -9,6 +9,9 @@ import { normalizeEvmTxHash } from './tx-hash';
 import { resolveSubmittedGasLimit, toOptionalBigInt } from './tx-gas';
 import { getChain } from '../../config/chains';
 import { sendLegacyWalletTransaction } from './legacy-transaction';
+import {
+  prepareEvmTransactionForSubmission,
+} from './transaction-preflight';
 
 interface SubmitTxOptions {
   gasOverrides?: GasSpeedOverrides;
@@ -25,19 +28,20 @@ async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitT
     return sendLegacyWalletTransaction(state, resolvedTx);
   }
 
+  const preparedTx = await prepareEvmTransactionForSubmission(state, resolvedTx);
   const client = createSelectedWalletClient(state);
-  const gas = resolveSubmittedGasLimit(resolvedTx);
-  const gasPrice = toOptionalBigInt(resolvedTx.gasPrice);
-  const maxFeePerGas = toOptionalBigInt(resolvedTx.maxFeePerGas);
-  const maxPriorityFeePerGas = toOptionalBigInt(resolvedTx.maxPriorityFeePerGas);
+  const gas = resolveSubmittedGasLimit(preparedTx);
+  const gasPrice = toOptionalBigInt(preparedTx.gasPrice);
+  const maxFeePerGas = toOptionalBigInt(preparedTx.maxFeePerGas);
+  const maxPriorityFeePerGas = toOptionalBigInt(preparedTx.maxPriorityFeePerGas);
   const request: Record<string, unknown> = {
     account: state.account,
-    to: resolvedTx.to,
-    data: resolvedTx.data,
-    value: toOptionalBigInt(resolvedTx.value),
+    to: preparedTx.to,
+    data: preparedTx.data,
+    value: toOptionalBigInt(preparedTx.value),
   };
   if (gas) request.gas = gas;
-  if (resolvedTx.nonce) request.nonce = Number(resolvedTx.nonce);
+  if (preparedTx.nonce) request.nonce = Number(preparedTx.nonce);
   if (transactionType) {
     request.type = transactionType;
     request.chain = client.chain;

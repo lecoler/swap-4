@@ -158,6 +158,21 @@ async function handleSolanaRpc(request: { id?: number | string; method?: string;
       },
     });
   }
+  if (request.method === 'getBlockHeight') {
+    return rpcResponse(request.id, 100);
+  }
+  if (request.method === 'simulateTransaction') {
+    return rpcResponse(request.id, {
+      context: { slot: 1 },
+      value: {
+        err: null,
+        logs: [],
+        unitsConsumed: 100_000,
+        accounts: null,
+        returnData: null,
+      },
+    });
+  }
   if (request.method === 'sendTransaction') {
     return rpcResponse(request.id, MOCK_SOLANA_SIGNATURE);
   }
@@ -219,6 +234,7 @@ export async function mockSolanaSwapApis(page: Page) {
     await route.fulfill({
       json: {
         swapTransaction,
+        lastValidBlockHeight: 200,
       },
     });
   });

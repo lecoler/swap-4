@@ -34,6 +34,15 @@ describe('formatOnChainError', () => {
     expect(formatOnChainError(new Error('insufficient funds'))).toBe('insufficient funds');
   });
 
+  it('localizes Solana compute-budget and blockhash-expiry failures', () => {
+    expect(formatOnChainError(new Error(
+      'Solana transaction simulation failed: {"InstructionError":[1,"ComputationalBudgetExceeded"]}',
+    ))).toBe('Solana 交易所需计算单元不足，请刷新报价后重试。');
+    expect(formatOnChainError(new Error(
+      'Solana transaction expired before confirmation',
+    ))).toBe('Solana 交易已过期，请刷新报价后重试。');
+  });
+
   it('removes RPC URLs and calldata from rendered errors', () => {
     const message = formatOnChainError(new Error(
       'RPC Request failed. URL: https://rpc.example Request body: {"method":"eth_call"} '

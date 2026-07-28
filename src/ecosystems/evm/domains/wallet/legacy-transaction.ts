@@ -3,9 +3,10 @@ import { createPublicReadClient } from '../rpc/public-read-client';
 import { normalizeEvmTxHash } from './tx-hash';
 import { resolveSubmittedGasLimit, toOptionalBigInt, toOptionalHexQuantity } from './tx-gas';
 import type { WalletState } from './wallet-types';
-
-const GAS_LIMIT_BUFFER_NUMERATOR = 120n;
-const GAS_LIMIT_BUFFER_DENOMINATOR = 100n;
+import {
+  assertEvmWalletChain,
+  prepareEvmTransactionForSubmission,
+} from './transaction-preflight';
 
 export interface LegacyWalletTransaction {
   to: `0x${string}`;
@@ -35,21 +36,6 @@ interface TokenPocketLegacyGasOption {
   gasLimit: `0x${string}`;
 }
 
-function bufferGasLimit(gas: bigint): bigint {
-  return (
-    gas * GAS_LIMIT_BUFFER_NUMERATOR
-    + GAS_LIMIT_BUFFER_DENOMINATOR
-    - 1n
-  ) / GAS_LIMIT_BUFFER_DENOMINATOR;
-}
-
-async function assertLegacyWalletChain(state: WalletState): Promise<void> {
-  const currentChainId = await state.provider.request<string>({ method: 'eth_chainId' });
-  if (currentChainId.toLowerCase() !== chainIdToHex(state.chainId).toLowerCase()) {
-    throw new Error(`Wallet chain mismatch: expected ${state.chainId}, received ${currentChainId}`);
-  }
-}
-
 async function resolveLegacyGasPrice(
   state: WalletState,
   transaction: LegacyWalletTransaction,
@@ -70,17 +56,16 @@ async function resolveLegacyGasLimit(
 ): Promise<bigint> {
   const suppliedGas = resolveSubmittedGasLimit(transaction);
   if (suppliedGas) return suppliedGas;
-
-  const value = toOptionalBigInt(transaction.value);
-  const estimatedGas = await createPublicReadClient(state.chainId).estimateGas({
-    account: state.account,
-    to: transaction.to,
-    data: transaction.data,
-    ...(value ? { value } : {}),
-    gasPrice,
-    type: 'legacy',
+  const value = transaction.value === undefined ? undefined : transaction.value.toString();
+  const prepared = await prepareEvmTransactionForSubmission(state, {
+    ...transaction,
+    value,
+    data: transaction.data ?? '0x',
+    gasPrice: gasPrice.toString(),
   });
-  return bufferGasLimit(estimatedGas);
+  const preparedGas = resolveSubmittedGasLimit(prepared);
+  if (!preparedGas) throw new Error('EVM_ESTIMATE_GAS_FAILED');
+  return preparedGas;
 }
 
 function toLegacyProviderRequest(
@@ -134,7 +119,7 @@ export async function sendLegacyWalletTransaction(
   state: WalletState,
   transaction: LegacyWalletTransaction,
 ): Promise<`0x${string}`> {
-  await assertLegacyWalletChain(state);
+  await assertEvmWalletChain(state);
   const gasPrice = await resolveLegacyGasPrice(state, transaction);
   const gas = await resolveLegacyGasLimit(state, transaction, gasPrice);
   const resolvedTransaction: ResolvedLegacyWalletTransaction = {

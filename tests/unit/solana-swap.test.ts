@@ -60,6 +60,19 @@ function createLookupTable(address: string): AddressLookupTableAccount {
   });
 }
 
+function createSwapConnection(overrides: Record<string, unknown> = {}) {
+  return {
+    sendRawTransaction: vi.fn(),
+    getSignatureStatuses: vi.fn(),
+    getBlockHeight: vi.fn(async () => 100),
+    simulateTransaction: vi.fn(async () => ({
+      context: { slot: 1 },
+      value: { err: null, logs: [], unitsConsumed: 100_000 },
+    })),
+    ...overrides,
+  };
+}
+
 describe('solana swap runtime', () => {
   afterEach(() => {
     vi.unstubAllGlobals();
@@ -195,14 +208,18 @@ describe('solana swap runtime', () => {
       inputMint: WSOL_MINT,
       outputMint: USDT_MINT,
       provider: {},
-      connection: { sendRawTransaction: vi.fn(), getSignatureStatuses: vi.fn() },
+      connection: createSwapConnection(),
       fetcher: async () => new Response(JSON.stringify({ simulationError: { error: 'simulation failed' } })),
     })).rejects.toThrow('simulation failed');
   });
 
   it('passes the decoded versioned transaction to wallet sending', async () => {
     const sendTransaction = vi.fn(async () => 'signature');
-    const fetcher = async () => new Response(JSON.stringify({ swapTransaction: serializedSwapTransaction }));
+    const fetcher = async () => new Response(JSON.stringify({
+      swapTransaction: serializedSwapTransaction,
+      lastValidBlockHeight: 200,
+    }));
+    const connection = createSwapConnection();
 
     await expect(executeSolanaSwap({
       quoteResponse: quote,
@@ -210,10 +227,72 @@ describe('solana swap runtime', () => {
       inputMint: WSOL_MINT,
       outputMint: USDT_MINT,
       provider: {},
-      connection: { sendRawTransaction: vi.fn(), getSignatureStatuses: vi.fn() },
+      connection,
       fetcher,
       sendTransaction,
     })).resolves.toBe('signature');
     expect((sendTransaction.mock.calls[0] as unknown[])[1]).toBeInstanceOf(VersionedTransaction);
+    expect(connection.simulateTransaction).toHaveBeenCalledWith(
+      expect.any(VersionedTransaction),
+      { commitment: 'confirmed', sigVerify: false },
+    );
+    expect((sendTransaction.mock.calls[0] as unknown[])[3]).toEqual({
+      commitment: 'confirmed',
+      blockhash: '11111111111111111111111111111111',
+      lastValidBlockHeight: 200,
+    });
+  });
+
+  it('fails closed when the swap response omits validity metadata', async () => {
+    await expect(executeSolanaSwap({
+      quoteResponse: quote,
+      userPublicKey: user.toBase58(),
+      inputMint: WSOL_MINT,
+      outputMint: USDT_MINT,
+      provider: {},
+      connection: createSwapConnection(),
+      fetcher: async () => new Response(JSON.stringify({ swapTransaction: serializedSwapTransaction })),
+      sendTransaction: vi.fn(),
+    })).rejects.toThrow(/lastValidBlockHeight/);
+  });
+
+  it('blocks expired and locally failing transactions before opening the wallet', async () => {
+    const sender = vi.fn();
+    const fetcher = async () => new Response(JSON.stringify({
+      swapTransaction: serializedSwapTransaction,
+      lastValidBlockHeight: 105,
+    }));
+
+    await expect(executeSolanaSwap({
+      quoteResponse: quote,
+      userPublicKey: user.toBase58(),
+      inputMint: WSOL_MINT,
+      outputMint: USDT_MINT,
+      provider: {},
+      connection: createSwapConnection(),
+      fetcher,
+      sendTransaction: sender,
+    })).rejects.toThrow(/expired before signing/);
+    expect(sender).not.toHaveBeenCalled();
+
+    await expect(executeSolanaSwap({
+      quoteResponse: quote,
+      userPublicKey: user.toBase58(),
+      inputMint: WSOL_MINT,
+      outputMint: USDT_MINT,
+      provider: {},
+      connection: createSwapConnection({
+        simulateTransaction: vi.fn(async () => ({
+          context: { slot: 1 },
+          value: { err: { InstructionError: [1, 'ComputationalBudgetExceeded'] } },
+        })),
+      }),
+      fetcher: async () => new Response(JSON.stringify({
+        swapTransaction: serializedSwapTransaction,
+        lastValidBlockHeight: 200,
+      })),
+      sendTransaction: sender,
+    })).rejects.toThrow(/ComputationalBudgetExceeded/);
+    expect(sender).not.toHaveBeenCalled();
   });
 });

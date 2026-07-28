@@ -102,7 +102,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 周期刷新 | `use-swap-refresh-effect.ts`、`swap-refresh-runtime.ts` |
 | 提交展示 | `tx/swap-action-model.ts`、`tx/swap-quote-action-snapshot.ts`、`components/submit/**`；`resolveSwapAction()` 只消费 `QuoteActionSnapshot + SubmitAttemptPhase` 并产出纯展示联合类型，`SwapSubmitAction` 每次只挂载一个语义按钮 |
 | 提交会话 | `tx/swap-submit-attempt.ts`、`use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts`；点击同步进入 waiting，控制重复提交、上下文失效、统一 deadline 和阶段迁移 |
-| 链上提交 | `use-swap-submit.ts`、`swap-submit-runtime.ts`、`swap-routefi-submit-runtime.ts`、`swap-standard-submit-runtime.ts`；入口 runtime 只负责共享前置、路由选择、记录和错误恢复，RouteFi runtime 独立负责授权、EIP-5792 原子批量、Gas 预估/fallback 与提交跟踪，standard runtime 独立负责 native-wrap/内盘等非 RouteFi 流程；两类执行 runtime 均按提交路径动态加载，CTA 不直接调用这些能力 |
+| 链上提交 | `use-swap-submit.ts`、`swap-submit-runtime.ts`、`swap-routefi-submit-runtime.ts`、`swap-standard-submit-runtime.ts`；入口 runtime 只负责共享前置、路由选择、记录和错误恢复，RouteFi runtime 独立负责授权、EIP-5792 原子批量与提交跟踪，standard runtime 独立负责 native-wrap/内盘等非 RouteFi 流程；非批量 EVM 交易统一由 `domains/wallet/transaction-preflight.ts` 使用钱包 Provider 预估并增加 20% GasLimit，只有基础设施类失败才回退公共 RPC；两类执行 runtime 均按提交路径动态加载，CTA 不直接调用这些能力 |
 | 交易后刷新 | `use-post-tx-refresh.ts`、`post-tx-refresh-runtime.ts` |
 | 自动滑点 | `page/auto-slippage.ts` |
 | RouteFi quote | `domains/quotes/routefi-onchain-quote-source.ts`、`modes/routefi/**` |
@@ -114,7 +114,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供。生产 ABI/价格按 BSC detect/legacy-price、Base/Ethereum internal-anchor-price 异步拆分；切换部署时必须原子更新地址、ABI、schema/cache key 与调用参数 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot |
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
-| 钱包交易 | `domains/wallet/transactions.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts` |
+| 钱包交易 | `domains/wallet/transactions.ts`、`transaction-preflight.ts`、`gas-limit-policy.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts`；普通单笔授权/Swap 共享同一精确 payload Gas 预检与纯 20% 缓冲策略，RouteFi 已准备 gasLimit 时直接复用 |
 | Swap Allowance | `domains/wallet/swap-approval-mode.ts`、`swap-allowance-snapshot.ts`、`swap-approval-submissions.ts`、`allowance.ts`；精准/无限策略、带 revision 的上下文快照、事件/周期刷新及独立授权 pending 只服务 Swap，不复用或兼容已删除的旧 `allowance-readiness` |
 | 授权管理 | `domains/wallet/approval-spender-registry.ts`、`features/swap/approval-management/**`；spender 注册、增量代币扫描、非零 allowance 列表、撤销确认与 pending 恢复均在用户打开弹层后加载 |
 | 通知与历史 | `domains/tx/**`、`domains/history/trade-history.ts` |
@@ -131,7 +131,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 - EVM CTA 使用独立 `SubmitAttempt` 覆盖旧 Quote/Swap 混合状态，并显式记录 `resetApproval`、`approve`、`swap` intent。它只描述用户已经发起的执行过程：`waitingDependencies` 立即 loading 且保持 Quote 调度，`buildingTransaction`、授权/批量/Swap 发送阶段才暂停，失败进入 `failed`；授权/交易“已就绪”属于 `resolveSwapCtaModel()` 的派生展示状态，不得新增 `approveReady`、`swapReady` 一类 SubmitAttempt 阶段。Quote runtime 通过 live attempt ref 拒绝在执行阶段覆盖 CTA 状态。RouteFi 授权确认后先返回控制器切换到 `waitingDependencies`，再由统一 readiness 流程触发同 quote key 重建；不得在仍处于 `buildingTransaction` 时提前 `runNow()`，否则该刷新会被暂停门禁丢弃并一直停留在“检查授权中”。readiness 未完成但已有当前展示估算时按钮接收提交意图，控制器只等待现有后台读取，不从点击路径启动额外读取；不得恢复 `resolveSubmitState`、`finalLoading` 或让旧 `SwapStatus` 直接控制 CTA。
 - shared `SwapPanelView` 必须由 EVM/Solana 调用方显式传入唯一 `submitAction`，不提供 `submitText`、`submitDisabled`、`submitLoading`、`onSubmit` 等兼容回退。EVM 语义 CTA 保持动态加载以遵守首屏预算，加载边界只允许显示一个禁用 loading 按钮，不得回退到旧业务状态判断。
 - shared 钱包按钮位于 `src/shared/components/wallet/WalletActionButton.tsx`；Header、EVM Swap 与 Solana Swap 只复用呈现和无障碍契约，钱包发现、连接和账户弹层仍由各调用方注入。
-- RouteFi 点击阶段 Gas 预估默认使用钱包 Provider；只有 GasCap、`gas required exceeds allowance`、超时、网络和限流类失败才允许按节点健康顺序通过 `createPublicReadEndpointClient()` 串行 fallback，确定性合约 revert 必须立即停止且不得继续换节点。`gas required exceeds allowance` 表示 RPC Gas 上限，不是 ERC-20 allowance；原生币输入遇到 allowance-like 估算错误时不得标记 allowance stale，而应把当前最终报价判为无效并刷新。合约错误统一复用 `routefi/onchain/contract-error.ts` 的 `resolveRouteFiContractError()`，不要在组件、quote source 或 submit runtime 各写一份字符串判断；该方法返回国际化消息与恢复动作，处理 bytes32 reason、adapter 前缀、`Error(string)`、`Panic(uint256)`、custom error 和 ERC-6093/SafeERC20。`routefi/onchain/errors.ts` 只补充应用门禁及 GasCap、out-of-gas、Gas Price、限流、超时、网络、节点状态、非法参数和空 revert 等 RPC 分类；不得恢复笼统的 Gas 预估失败文案。
+- 非批量 EVM 点击阶段 Gas 预估统一使用钱包 Provider，并对最终 GasLimit 向上增加 20%；只有 GasCap、`gas required exceeds allowance`、不支持方法、超时、网络和限流类基础设施失败才允许回退公共 RPC，确定性合约 revert 必须立即停止且不得继续换节点。RouteFi 继续按节点健康顺序通过 `createPublicReadEndpointClient()` 串行 fallback，standard 单笔交易复用当前公共读取节点；已由 RouteFi precheck 准备的 gasLimit 不重复预估。`gas required exceeds allowance` 表示 RPC Gas 上限，不是 ERC-20 allowance；原生币输入遇到 allowance-like 估算错误时不得标记 allowance stale，而应把当前最终报价判为无效并刷新。合约错误统一复用 `routefi/onchain/contract-error.ts` 的 `resolveRouteFiContractError()`，不要在组件、quote source 或 submit runtime 各写一份字符串判断；该方法返回国际化消息与恢复动作，处理 bytes32 reason、adapter 前缀、`Error(string)`、`Panic(uint256)`、custom error 和 ERC-6093/SafeERC20。`routefi/onchain/errors.ts` 只补充应用门禁及 GasCap、out-of-gas、Gas Price、限流、超时、网络、节点状态、非法参数和空 revert 等 RPC 分类；不得恢复笼统的 Gas 预估失败文案。
 - 原生币快捷 `MAX` 复用按需加载的 `features/swap/core/native-max-amount.ts`，按 swap mode 的安全 GasLimit 与当前设置 Gas Price 扣除原生币 Gas 预算；真实 `eth_estimateGas` 成功后仅在当前会话按 chain/mode/pair/routeHash 更新带 10% headroom 的观测预算。ERC-20 `MAX` 不扣原生币，Gas 档位变化必须使旧原生币 MAX 金额失效，最终 `eth_estimateGas` 仍是唯一可执行校验。
 - 旧 `SwapStatus` 中的 `approveReady`、`approvalPending`、`readyToSwap` 仅保留给交易 runtime 兼容与刷新调度，不能参与 CTA 决策；只有 final 构造或发送交易阶段暂停。
 - BSC Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler independent-route。Base/Ethereum Handler 只支持 V2/V3 单池逐腿直接反转，固定样本为 `0.0001 ETH`，不提供 independent-route；其他 family 直接进入 unavailable 候补。成功 evidence 按 route/context、账户、链级 Handler schema 和样本金额进入内存热层及独立 `w.handlerTaxCache.v1`。业务入口必须复用 `simulateHandlerTokenTaxes` 与 pair readiness Promise，不得从 submit 另起模拟；测税缺失或失败仍按第三方/手动候补继续，不能阻断 RouteFi。
@@ -164,6 +164,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 - 常用代币为 SOL/WSOL/USDT/USDC；常用代币跳过外部风险检测。
 - 自动滑点透传 Solana quote 的 dynamic slippage，不复用 Handler 测税逻辑。
 - Solana token selection 持久化使用 `domains/token-selection.ts`，损坏或不存在的缓存回退 SOL/USDT。
+- Solana Swap 只接受包含有效 `lastValidBlockHeight` 且服务端 `simulationError` 为空的响应；`domains/swap.ts` 在拉起钱包前必须用当前 Connection 模拟原始版本化交易，并保留至少 10 个 block 的签名窗口。原始发送统一启用 preflight、`confirmed` commitment 和有限重试，`wallet-transaction.ts` 的确认轮询同时检查有效区块高度；不得在客户端盲目提高 Compute Unit 或绕过确定性模拟错误。
 
 ## 排查与验证入口
 

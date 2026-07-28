@@ -19,6 +19,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') {
           order.push('send');
           return `0x${'a'.repeat(64)}` as T;
@@ -57,6 +58,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${String(sent.length).repeat(64)}` as T;
@@ -93,6 +95,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'3'.repeat(64)}` as T;
@@ -122,13 +125,14 @@ describe('wallet transactions', () => {
       to: '0x3333333333333333333333333333333333333333',
       data: '0x5678',
     });
-    expect(sent[0]).not.toHaveProperty('gas');
+    expect(sent[0]).toHaveProperty('gas', '0x1d4c0');
   });
 
   it('normalizes wallet transaction results that wrap the hash in an object', async () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') {
           return { hash: `0x${'c'.repeat(64)}` } as T;
         }
@@ -180,6 +184,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${String(sent.length).repeat(64)}` as T;
@@ -224,6 +229,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0xd21cd' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'e'.repeat(64)}` as T;
@@ -286,6 +292,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0xd21cd' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'d'.repeat(64)}` as T;
@@ -330,6 +337,7 @@ describe('wallet transactions', () => {
       request: async <T = unknown>(args: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         calls.push(args);
         if (args.method === 'eth_chainId') return '0xd21cd' as T;
+        if (args.method === 'eth_estimateGas') return '0x64eb1' as T;
         if (args.method === 'eth_sendTransaction') return `0x${'f'.repeat(64)}` as T;
         throw new Error(`Unexpected wallet method ${args.method}`);
       },
@@ -355,17 +363,17 @@ describe('wallet transactions', () => {
       },
     };
     publicReadClientMock.request.mockResolvedValueOnce('0x5d21dba00');
-    publicReadClientMock.estimateGas.mockResolvedValueOnce(413_361n);
-
     await expect(submitApproveTx(pgpWallet, quote, async () => undefined)).resolves.toBe(`0x${'f'.repeat(64)}`);
 
     expect(publicReadClientMock.request).toHaveBeenCalledWith({ method: 'eth_gasPrice' });
-    expect(publicReadClientMock.estimateGas).toHaveBeenCalledWith(expect.objectContaining({
-      account: pgpWallet.account,
-      to: quote.approveTx?.to,
-      data: quote.approveTx?.data,
-      gasPrice: 25_000_000_000n,
-      type: 'legacy',
+    expect(calls).toContainEqual(expect.objectContaining({
+      method: 'eth_estimateGas',
+      params: [expect.objectContaining({
+        from: pgpWallet.account,
+        to: quote.approveTx?.to,
+        data: quote.approveTx?.data,
+        gasPrice: '0x5d21dba00',
+      })],
     }));
     const sendRequest = calls.find((item) => item.method === 'eth_sendTransaction');
     expect(sendRequest?.params).toEqual([

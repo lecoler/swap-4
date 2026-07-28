@@ -294,6 +294,18 @@ describe('solana wallet runtime', () => {
     expect(connection.getSignatureStatuses).toHaveBeenCalledWith(['sig'], { searchTransactionHistory: true });
   });
 
+  it('stops confirmation polling when the transaction blockhash validity window expires', async () => {
+    const connection = {
+      getSignatureStatuses: vi.fn(async () => ({ value: [null] })),
+      getBlockHeight: vi.fn(async () => 201),
+    };
+
+    await expect(confirmSolanaSignature(connection, 'sig', {
+      pollIntervalMs: 0,
+      lastValidBlockHeight: 200,
+    })).rejects.toThrow(/expired before confirmation/);
+  });
+
   it('uses signAndSendTransaction when raw signing is unavailable', async () => {
     const provider: SolanaWalletProvider = {
       signAndSendTransaction: vi.fn(async () => ({ signature: 'wallet-signature' })),
@@ -360,7 +372,10 @@ describe('solana wallet runtime', () => {
     )).resolves.toBe('raw-signature');
     expect(provider.signTransaction).toHaveBeenCalledWith(transaction);
     expect(provider.signAndSendTransaction).not.toHaveBeenCalled();
-    expect(connection.sendRawTransaction).toHaveBeenCalledWith(new Uint8Array([9, 8, 7]));
+    expect(connection.sendRawTransaction).toHaveBeenCalledWith(
+      new Uint8Array([9, 8, 7]),
+      { skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 3 },
+    );
   });
 
   it('sends wallet-standard signed transaction bytes', async () => {
@@ -380,7 +395,10 @@ describe('solana wallet runtime', () => {
       connection,
       { pollIntervalMs: 0 },
     )).resolves.toBe('wallet-standard-signature');
-    expect(connection.sendRawTransaction).toHaveBeenCalledWith(new Uint8Array([9, 8, 7]));
+    expect(connection.sendRawTransaction).toHaveBeenCalledWith(
+      new Uint8Array([9, 8, 7]),
+      { skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 3 },
+    );
   });
 
   it('treats an empty wallet signing result as user cancellation', async () => {
@@ -421,6 +439,9 @@ describe('solana wallet runtime', () => {
       connection,
       { pollIntervalMs: 0 },
     )).resolves.toBe('raw-signature');
-    expect(connection.sendRawTransaction).toHaveBeenCalledWith(new Uint8Array([1, 2, 3]));
+    expect(connection.sendRawTransaction).toHaveBeenCalledWith(
+      new Uint8Array([1, 2, 3]),
+      { skipPreflight: false, preflightCommitment: 'confirmed', maxRetries: 3 },
+    );
   });
 });

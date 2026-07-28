@@ -49,6 +49,13 @@ function sanitizeOnChainErrorMessage(message: string): string {
 
 export function formatOnChainError(error: unknown, fallback = t('Unknown error')): string {
   if (isUserRejectedError(error)) return t('User cancelled');
+  const errorText = collectErrorText(error);
+  if (/computationalbudgetexceeded|programfailedtocomplete|compute units? exceeded/i.test(errorText)) {
+    return t('The Solana transaction needs more compute units. Refresh the quote and try again.');
+  }
+  if (/solana transaction expired|blockhash not found|block height exceeded/i.test(errorText)) {
+    return t('The Solana transaction expired. Refresh the quote and try again.');
+  }
   if (isGasPriceBelowNetworkRequirementError(error)) {
     return t('The configured gas price is below the current network requirement.');
   }

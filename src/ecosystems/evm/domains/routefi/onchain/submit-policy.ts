@@ -1,11 +1,10 @@
 import { routeFiVenueKey } from './protocol-label';
 import type { QuoteParams, RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from './types';
+import { bufferEvmGasLimit } from '../../wallet/gas-limit-policy';
 
 const BPS_DENOMINATOR = 10_000n;
 const FST_SWAP_VENUE_KEY = routeFiVenueKey('FST_SWAP').toLowerCase();
 
-export const ROUTEFI_GAS_BUFFER_NUMERATOR = 120n;
-export const ROUTEFI_GAS_BUFFER_DENOMINATOR = 100n;
 export const FST_SWAP_SUBMIT_EXTRA_SLIPPAGE_BPS = 1_000;
 
 function isExactOutput(params: QuoteParams): boolean {
@@ -29,9 +28,7 @@ export function computeRouteFiMinOut(amountOut: bigint, slippageBps: number): bi
 }
 
 export function bufferRouteFiGasLimit(estimatedGas: bigint): bigint {
-  return (
-    estimatedGas * ROUTEFI_GAS_BUFFER_NUMERATOR + ROUTEFI_GAS_BUFFER_DENOMINATOR - 1n
-  ) / ROUTEFI_GAS_BUFFER_DENOMINATOR;
+  return bufferEvmGasLimit(estimatedGas);
 }
 
 export function resolveRouteFiSubmissionBounds(input: {

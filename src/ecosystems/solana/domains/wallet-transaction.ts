@@ -10,6 +10,7 @@ import {
 
 const DEFAULT_CONFIRM_TIMEOUT_MS = 30_000;
 const DEFAULT_CONFIRM_POLL_INTERVAL_MS = 1_000;
+const DEFAULT_SEND_MAX_RETRIES = 3;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object');
@@ -67,6 +68,13 @@ export async function confirmSolanaSignature(
     const status = statuses.value[0];
     if (status?.err) throw new Error(`Solana transaction failed: ${JSON.stringify(status.err)}`);
     if (status && commitmentSatisfied(status.confirmationStatus, commitment)) return;
+    if (
+      options.lastValidBlockHeight !== undefined
+      && connection.getBlockHeight
+      && await connection.getBlockHeight(commitment) > options.lastValidBlockHeight
+    ) {
+      throw new Error('Solana transaction expired before confirmation');
+    }
     if (pollIntervalMs <= 0) break;
     await delay(pollIntervalMs);
   }
@@ -84,14 +92,28 @@ export async function sendSolanaTransaction(
 
   if (isVersionedSolanaTransaction(transaction) && provider.signTransaction) {
     const signed = await provider.signTransaction(transaction);
-    signature = await connection.sendRawTransaction(signedTransactionBytes(signed) ?? assertSignedTransaction(signed).serialize());
+    signature = await connection.sendRawTransaction(
+      signedTransactionBytes(signed) ?? assertSignedTransaction(signed).serialize(),
+      {
+        skipPreflight: false,
+        preflightCommitment: options.commitment ?? 'confirmed',
+        maxRetries: DEFAULT_SEND_MAX_RETRIES,
+      },
+    );
   } else if (provider.signAndSendTransaction) {
     const result = await provider.signAndSendTransaction(transaction);
     if (!result) throw createUserRejectedSigningError();
     signature = normalizeSolanaSignature(result);
   } else if (provider.signTransaction) {
     const signed = await provider.signTransaction(transaction);
-    signature = await connection.sendRawTransaction(signedTransactionBytes(signed) ?? assertSignedTransaction(signed).serialize());
+    signature = await connection.sendRawTransaction(
+      signedTransactionBytes(signed) ?? assertSignedTransaction(signed).serialize(),
+      {
+        skipPreflight: false,
+        preflightCommitment: options.commitment ?? 'confirmed',
+        maxRetries: DEFAULT_SEND_MAX_RETRIES,
+      },
+    );
   } else {
     throw new Error('Solana wallet does not support transaction signing');
   }

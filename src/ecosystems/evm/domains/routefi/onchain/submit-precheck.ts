@@ -1,6 +1,7 @@
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import type { TxPayload } from '../types';
 import { bufferRouteFiGasLimit } from './submit-policy';
+import { isEvmEstimateGasInfrastructureError } from '../../wallet/transaction-preflight';
 
 export type RouteFiSubmitPrecheckStage = 'gas-price' | 'estimate-gas';
 
@@ -70,25 +71,8 @@ function summarizeDevError(error: unknown, depth = 0): Record<string, unknown> {
   return summary;
 }
 
-function collectErrorText(error: unknown, depth = 0): string {
-  if (typeof error === 'string') return error.toLowerCase();
-  if (!error || typeof error !== 'object' || depth > 6) return '';
-  const value = error as {
-    cause?: unknown;
-    details?: unknown;
-    message?: unknown;
-    name?: unknown;
-    shortMessage?: unknown;
-  };
-  return [value.name, value.message, value.shortMessage, value.details, collectErrorText(value.cause, depth + 1)]
-    .filter((item): item is string => typeof item === 'string')
-    .join(' ')
-    .toLowerCase();
-}
-
 export function isRouteFiEstimateGasFallbackError(error: unknown): boolean {
-  const text = collectErrorText(error);
-  return /gas required exceeds allowance|gas cap|exceeds block gas limit|timeout|timed out|aborted|network|fetch failed|socket|connection|429|rate limit|too many requests|http 5\d\d|missing trie node|header not found|state unavailable|rlp:\s*expected input list for types\.txdata/.test(text);
+  return isEvmEstimateGasInfrastructureError(error);
 }
 
 export async function prepareRouteFiTransaction(input: PrepareRouteFiTransactionInput): Promise<TxPayload> {

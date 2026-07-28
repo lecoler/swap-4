@@ -18,6 +18,8 @@ export const zhCNSolana: LocaleMessages = {
   "Submitted": "已提交",
   "Success": "成功",
   "Failed": "失败",
+  "The Solana transaction needs more compute units. Refresh the quote and try again.": "Solana 交易所需计算单元不足，请刷新报价后重试。",
+  "The Solana transaction expired. Refresh the quote and try again.": "Solana 交易已过期，请刷新报价后重试。",
   "Current": "当前",
   "Low": "最低",
   "Medium": "中等",

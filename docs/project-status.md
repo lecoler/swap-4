@@ -354,6 +354,7 @@
 
 - 2026-07-28 授权 receipt 成功后的 CTA 恢复已加速：当前 allowance context 的链上复查快照进入 ready 后立即恢复 readiness，不再等待下一轮 scheduler 才结束“检查授权中”；stale/unknown 和上下文切换仍保持门禁。检查态按钮同步复用共享 loading 动画、`aria-busy` 和 disabled 语义。
 - 2026-07-28 首屏加载优化第二阶段完成：三类 BSC 关键场景各 3 次 Fast 4G + 4× CPU 基线确认请求边界稳定，没有为减少表面请求数合并小 chunk；实测发现空 Banner 缓存确认后槽位被移除、远端 Banner 回填后重新插入，导致冷启动 CLS 约 `0.3565`。EVM/Solana 共享 Banner 现于空状态保留不可见的 `43/12` 固定槽位，未授权/已授权冷启动 CLS 均降至 `0.0007`，Base→BSC 热切换为 `0.0019`，且 forbidden resource、控制台错误、横向溢出和大 runtime burst 均保持为零。
+- 2026-07-28 钱包拉起前交易预检已统一：BSC V2 Routing、内盘、native-wrap 和普通授权/Swap 与 RouteFi 共用钱包 Provider 优先的精确 payload Gas 预估及 20% GasLimit 缓冲，只有网络、限流、不支持方法等基础设施失败才回退公共 RPC，确定性 revert 不换节点也不拉起钱包；RouteFi 已准备的 gasLimit 保持单次预估。Solana `/solSwap` 响应现在严格要求 `lastValidBlockHeight`，钱包签名前使用当前 Connection 对原始版本化交易执行本地模拟并预留 10 个 block 的签名窗口；序列化发送显式保留 preflight、`confirmed` commitment 和 3 次重试，确认轮询超过有效区块高度立即停止，并将计算单元不足与交易过期映射为可操作提示。
 ## 当前未完成事项
 
 - 当前无公告静态 JSON 对接待办；线上 Manifest 已启用该资源，当前 payload 为合法空列表，后续由管理员直接维护发布。
