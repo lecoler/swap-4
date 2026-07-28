@@ -141,7 +141,7 @@ runtime 语言包由 `locale-loader` 直接动态导入，不再先下载
 - AppShell 可根据同步注入环境和已保存钱包做生态 chunk 预加载，但不得请求 provider；无 provider 时不能仅凭陈旧网络偏好预加载生态 runtime。
 - 生产 HTML 使用 `VITE_STATIC_DATA_BASE_URL` 生成静态数据 origin 的 `preconnect`；不得把 Manifest、Banner JSON 或图片本身改成无条件 preload，也不得为同源部署增加第二份静态数据客户端。
 - 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成；钱包环境探测期间的禁用网络列表只渲染固定尺寸图标占位，不提前下载全部链图。
-- EVM/Solana 的首张 Banner feature 与静态数据在品牌 Loading 阶段预取，Swap 主卡挂载后复用同一个进行中/已完成请求，活动图片使用 eager/high 优先级；EVM 主内容 ready 后依次把 token list revalidate、RouteFi Seed、榜单、公告、余额列表预取和 full RPC probe 分散到 800/1200/1600/2000/2400/2800ms 的 delayed-idle 窗口。用户打开选择器、展开榜单或点击公告仍立即提升对应 runtime 优先级。榜单图片统一使用币符占位、固定尺寸、接近真实视口后赋值、异步解码和最多2并发；Solana 的 Banner 展示与榜单 runtime/data 仍受接近视口门禁保护。
+- EVM/Solana 的首张 Banner feature 与静态数据在品牌 Loading 阶段预取，Swap 主卡挂载后复用同一个进行中/已完成请求，活动图片使用 eager/high 优先级；EVM 主内容 ready 后依次把 token list revalidate、RouteFi Seed、榜单、公告、余额列表预取和 full RPC probe 分散到 800/1200/1600/2000/2400/2800ms 的 delayed-idle 窗口。存在首笔报价关键窗口时，榜单、公告、余额预取和 full RPC probe 延后至窗口结束后重新排期；用户打开选择器、展开榜单或点击公告仍立即提升对应 runtime 优先级。榜单图片统一使用币符占位、固定尺寸、接近真实视口后赋值、异步解码和最多2并发；Solana 的 Banner 展示与榜单 runtime/data 仍受接近视口门禁保护。
 - EVM token list 完成首批本地恢复后，在 secondary delayed idle 之后再次通过低优先级 idle 动态加载余额预取 runtime；若用户先打开选择器则立即触发。当前交易对、common token、导入币和榜单币优先，其余列表按 40 个 ERC-20 一批串行读取。选择器只订阅内存余额快照，打开弹层不重复发起整表请求；60 秒 fresh 缓存和 in-flight 去重用于吸收列表刷新与交互重入，成交确认后的交易对强制刷新不受缓存限制。
 - Swap Banner 的 Preact view 与轻量 Manifest/Banner client 归入独立 `banner-feature`，由生态壳在品牌 Loading 阶段预取，首屏仍使用独立轻量占位结构；token list/榜单 parser、缓存与资源读取留在后置 `token-resource`，同时继续复用同一份 60 秒 Manifest Promise/快照。业务组件直接导入所需 shared view，避免 shared swap barrel 把 Banner/K 线回流到核心图。
 - Banner 占位、空缓存和远端活动图统一保持 `43/12` 固定槽位；空状态使用不可见占位而非移除节点，避免缓存确认无 Banner 后主卡上移、远端回填后再次下移。该稳定性规则由 EVM/Solana 共用组件和单元测试共同保护。
@@ -158,7 +158,7 @@ runtime 语言包由 `locale-loader` 直接动态导入，不再先下载
 - `dialog-extras.css` 和交易记录 CSS 只由对应异步 UI/路由入口加载；Liquidity 页面及 CSS 不进入 Swap 首屏。
 - 非英文语言包按 app/evm/solana/liquidity 模块直接动态加载，不经过二级 loader 请求；英文不维护语言包。EVM 再分为品牌阶段必需的核心文案和主内容 ready 后 delayed idle 安装的 deferred 文案；首个 `/liquidity` 路由仍在品牌阶段并行加载 Liquidity 补充包。严格构建门禁禁止重新生成 `locale-module-loaders` 碎片 chunk。
 - RouteFi final quote、提交、Handler tax、selection orchestrator、swap refresh、quote registry、内盘 ABI/交易构造和 native-wrap final quote 按真实调用路径动态加载。Base/Ethereum/Arbitrum 使用独立 RouteFi-only selection，只读取交易对余额和缺失 metadata，不加载 BSC pool capability；BSC 才加载通用 pool selection 与内盘 capability。成功 Seed Quote 使用轻量 bytes32 reason 解码，不把完整 Solidity/custom-error 字典带入后台预热；完整错误解析只在失败或提交路径加载。
-- 无已保存钱包冷启动不做 gas 读取；EVM quick selection 只验证健康顺序前2个 endpoint，并与 EvmShell 下载并行，品牌 Loading 同时等待两者且最多等待1400ms。Swap 的完整测速等待活动 Banner 加载/失败/确认不存在后至少 2800ms 再进入后台 idle，Banner 未 settled 时仍由8秒兜底；每个 endpoint 只做4次按链级间隔排期的单项 `eth_blockNumber`，不得发送运行时 `eth_chainId` 或能力探测 Batch。
+- 无已保存钱包冷启动不做 gas 读取；EVM quick selection 只验证健康顺序前2个 endpoint，并与 EvmShell 下载并行，品牌 Loading 同时等待两者且最多等待1400ms。Swap 的完整测速等待活动 Banner 加载/失败/确认不存在后至少 2800ms 再进入后台 idle，Banner 未 settled 时仍由8秒兜底；若此时存在报价关键窗口则等待窗口结束后重新计算 2800ms 最小延迟。每个 endpoint 只做4次按链级间隔排期的单项 `eth_blockNumber`，不得发送运行时 `eth_chainId` 或能力探测 Batch。
 
 ## 首屏测量
 
@@ -203,16 +203,16 @@ pnpm run measure:first-quote
 
 可用 `$env:FIRST_QUOTE_PROFILE='mobile-bsc-unconnected-first-quote-slow4g'` 定位单个场景；结果写入 `.tmp/first-quote-load-latest.json`，只作本地诊断。当前覆盖 BSC 未连接 Fast/Slow 4G、BSC 已连接 Slow 4G 与 Base 未连接 Slow 4G，Slow 4G 采用 300ms RTT、800Kbps 下行、300Kbps 上行和 6× CPU 限速。报告记录金额输入至首个本地脚本、首个 RPC、当前报价显示和 CTA 稳定的耗时，并分别汇总输入→报价、输入→CTA、报价后及 Post-LCP 请求窗口；公告、Banner、Footer、榜单、余额预取和完整 RPC 探测若与报价关键窗重叠，会以功能标签列出。
 
-2026-07-28 每类场景执行 3 次后的中位数如下：
+2026-07-28 每类场景执行 3 次，完成调度补跑和报价关键窗口优化后的中位数如下：
 
-| 场景 | 首笔可用报价 | CTA 稳定 | 输入→报价 JS | 输入→报价 RPC |
-| --- | ---: | ---: | ---: | ---: |
-| BSC 未连接 Fast 4G + 4× CPU | 3462ms | 3467ms | 147.53KiB | 10 |
-| BSC 未连接 Slow 4G + 6× CPU | 5213ms | 5228ms | 147.53KiB | 18 |
-| BSC 已连接 Slow 4G + 6× CPU | 5669ms | 5712ms | 166.71KiB | 26 |
-| Base 未连接 Slow 4G + 6× CPU | 10626ms | 10652ms | 144.16KiB | 15 |
+| 场景 | 优化前报价 | 优化后报价 | CTA 稳定 | 输入→报价 JS | 输入→报价 RPC |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| BSC 未连接 Fast 4G + 4× CPU | 3462ms | 1886ms | 1902ms | 122.66KiB | 2 |
+| BSC 未连接 Slow 4G + 6× CPU | 5213ms | 3586ms | 3607ms | 119.73KiB | 2 |
+| BSC 已连接 Slow 4G + 6× CPU | 5669ms | 3729ms | 3770ms | 146.62KiB | 2 |
+| Base 未连接 Slow 4G + 6× CPU | 10626ms | 3870ms | 3897ms | 119.28KiB | 2 |
 
-四类场景均通过必需/禁止资源、应用控制台错误和横向溢出门禁。测量同时确认报价关键窗与公告、Banner、Footer、榜单及完整 RPC 探测重叠；已连接 BSC 还与余额预取重叠。当前阶段先建立可重复基线，不在缺少拆分对照数据时直接改变这些后台任务的业务时序；下一轮优先针对 Base 的首个 RPC/报价尾延迟，以及 BSC 已连接态的余额预取与完整 RPC 探测做隔离实验。
+路径发现或模式变化在已有刷新任务执行期间触发的显式 `runNow()` 现在合并为一次“当前任务结束后立即补跑”，不会再丢失并等待 BSC `1500ms` 或 Base `6666ms` 的下一周期；普通周期 tick 仍保持 skip-if-in-flight，不堆积慢 RPC。有效金额至当前报价成功、明确失败或 12 秒保护上限之间为报价关键窗口，公告自动加载、Footer/deferred locale、榜单后台加载、整表余额预取和完整 RPC 测速暂缓；公告、榜单和选择器的用户主动入口仍可绕过自动门禁。优化后四类场景均通过必需/禁止资源、应用控制台错误和横向溢出门禁，报价窗口只剩已在品牌阶段启动的 Banner 可能重叠，完整 RPC 探测和已连接余额预取不再进入报价窗口。
 
 2026-07-24 使用 Vite preview、Fast 4G + 4× CPU 对 Arbitrum 三类关键路径各执行 3 次定向复测：未授权冷启动 Core Ready/LCP 中位数为 `2025/2900ms`，已授权冷启动为 `2045/2936ms`，Base→Arbitrum 热切换为 `2038/2948ms`；Core JS 约 `87.2KiB`，三类场景的 forbidden resource、应用 console error、横向溢出、LCP 前 viem/crypto 和 Core 后大 runtime 同窗启动均为零。热切换后仍有约 `121.27KiB/43` 个脚本请求，后续只允许在实测减少字节或 RTT 的前提下合并稳定共载小模块，不以牺牲用户意图分包或跨生态隔离换取表面请求数；详细时序继续只保存在本地 `.tmp/first-screen-load-latest.json`。
 

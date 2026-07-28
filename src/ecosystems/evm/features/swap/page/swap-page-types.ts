@@ -25,6 +25,7 @@ export interface SwapPageProps {
   onOpenHistory?: () => void;
   onPrimaryStaticContentReady?: () => void;
   onBlockingModalChange?: (open: boolean) => void;
+  onQuoteCriticalWindowChange?: (active: boolean) => void;
 }
 
 export interface SwapPairBalanceResult {

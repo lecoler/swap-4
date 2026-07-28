@@ -18,10 +18,12 @@ export interface RefreshTaskHandle {
 }
 
 interface RefreshTaskEntry {
+  id: string;
   task: RefreshTask;
   nextRunAt: number;
   dependencyKey: string;
   inFlight: boolean;
+  pendingRunNow: boolean;
 }
 
 function currentTime(): number {
@@ -73,10 +75,12 @@ export class GlobalRefreshScheduler {
   register(task: RefreshTask): RefreshTaskHandle {
     const now = currentTime();
     const entry: RefreshTaskEntry = {
+      id: task.id,
       task,
       nextRunAt: task.runImmediately ? now : now + task.intervalMs,
       dependencyKey: readDependencyKey(task),
       inFlight: false,
+      pendingRunNow: false,
     };
     this.tasks.set(task.id, entry);
     if (__DEV_EVENT_LOG__) {
@@ -161,6 +165,16 @@ export class GlobalRefreshScheduler {
   private runEntryNow(id: string): void {
     const entry = this.tasks.get(id);
     if (!entry) return;
+    if (entry.inFlight && shouldSkipInFlight(entry.task)) {
+      // 明确的用户/业务刷新不能被慢请求吞掉；同一 in-flight 窗口只保留一次最新补跑。
+      entry.pendingRunNow = true;
+      if (__DEV_EVENT_LOG__) {
+        logDevEvent('timer', 'task:runNow:queued', () => ({
+          id,
+        }));
+      }
+      return;
+    }
     if (__DEV_EVENT_LOG__) {
       logDevEvent('timer', 'task:runNow', () => ({
         id,
@@ -291,8 +305,21 @@ export class GlobalRefreshScheduler {
             }
           },
         ).finally(() => {
+          if (this.tasks.get(entry.id) !== entry) return;
           entry.inFlight = false;
-          entry.nextRunAt = currentTime() + task.intervalMs;
+          if (entry.pendingRunNow) {
+            entry.pendingRunNow = false;
+            const rerunAt = currentTime();
+            entry.nextRunAt = rerunAt;
+            if (__DEV_EVENT_LOG__) {
+              logDevEvent('timer', 'task:runNow:dequeued', () => ({
+                id: entry.id,
+              }));
+            }
+            this.runDueEntry(entry, rerunAt);
+          } else {
+            entry.nextRunAt = currentTime() + entry.task.intervalMs;
+          }
           this.scheduleNext();
         });
       } else if (__DEV_EVENT_LOG__) {

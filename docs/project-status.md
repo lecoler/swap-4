@@ -7,7 +7,7 @@
 - 对外品牌为 `MuskSwap`，内部代码命名空间和 localStorage key 保持 `W` / `w`。
 - 项目是 Vite 构建的静态 Web3 前端，生产范围包含前端及六条 EVM 链各自的 Handler 合约，不依赖自建生产报价/签名后端。
 - 当前全局网络入口开放 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Solana；六条 EVM 链共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
-- 2026-07-28 已建立首笔可用报价与 Post-LCP 请求基线：生产 preview 测量模式按当前 quote key 识别可展示报价和 CTA 稳定状态，覆盖 BSC 未连接 Fast/Slow 4G、BSC 已连接 Slow 4G 与 Base 未连接 Slow 4G，并输出输入→首个脚本/RPC/报价/CTA、分阶段请求窗口及后台功能重叠。每类 3 次中位数的首笔报价分别为 `3462/5213/5669/10626ms`；四类场景均无禁止资源、应用控制台错误或横向溢出。数据确认公告、Banner、Footer、榜单和完整 RPC 探测与报价关键窗重叠，已连接 BSC 还叠加余额预取；后续优化以 Base RPC 尾延迟和已连接态后台任务隔离实验为优先，不直接用请求数替代用户可用时间。
+- 2026-07-28 首笔可用报价优化前后均已完成生产 preview 基线：刷新任务 in-flight 时收到的显式 `runNow()` 现在合并一次完成后立即补跑，不再丢失并等待链级周期；有效金额至当前报价成功、明确失败或 12 秒上限期间暂停公告自动加载、Footer/deferred locale、榜单后台加载、整表余额预取和完整 RPC 测速，用户主动入口仍可绕过。BSC 未连接 Fast/Slow 4G、BSC 已连接 Slow 4G 与 Base 未连接 Slow 4G 各 3 次中位数从 `3462/5213/5669/10626ms` 降至 `1886/3586/3729/3870ms`，输入→报价 RPC 均降为2个，窗口 JS 分别为 `122.66/119.73/146.62/119.28KiB`；四类场景均无禁止资源、应用控制台错误或横向溢出，后台重叠只剩已在品牌阶段启动的 Banner。
 - 2026-07-28 完成 EVM 首次询价加载优化：金额框意图阶段新增 swap refresh 与 Handler tax effect 并发预取，模块预取不发送报价或链上请求；Handler tax effect 在有效金额或 selection 测税路线就绪时挂载，保留无金额 RouteFi 初始化测税，RouteFi pending 提交跟踪只在钱包恢复后挂载，开发期询价时序记录不再进入生产静态图。当前 SwapPage 为 20,919B/20.43KiB、静态闭包为 62,767B/61.30KiB，恢复并留出 `20KiB + 1152B` 严格门禁余量；viem/crypto 与 Solana SDK 边界未改变。
 - 普通 BSC/Base/Ethereum/Arbitrum/PGP/X Layer Swap 使用 RouteFi Onchain V1；BSC 的 FourMeme、OpenFour、Flap 内盘由前端直连合约；原生币与 wrapped native 使用 WETH9 直连。
 - Solana 已实现独立 Swap runtime；EVM 流动性只支持 V2/V3，其中 Base、Ethereum 与 Arbitrum 只开放 Uniswap V2/V3，PGP 只开放 PGPSwap V2，X Layer 只开放五个已核验 V2。

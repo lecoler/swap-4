@@ -1105,8 +1105,16 @@ describe('SwapPage quote timing', () => {
 
   it('shows quote details only after the user enters an amount', async () => {
     const fetcher = createFetchMock();
+    const onQuoteCriticalWindowChange = vi.fn();
     vi.stubGlobal('fetch', fetcher);
-    const { container } = render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    const { container } = render(
+      <SwapPage
+        chainId={56}
+        onWalletChange={() => undefined}
+        connectWallet={vi.fn()}
+        onQuoteCriticalWindowChange={onQuoteCriticalWindowChange}
+      />,
+    );
     await flushEffects();
 
     const layout = container.querySelector('.swap-layout');
@@ -1121,6 +1129,38 @@ describe('SwapPage quote timing', () => {
     await waitFor(() => expect(screen.getByText('价格')).toBeTruthy());
     expect(screen.getByText('价格')).toBeTruthy();
     expect(screen.getByText('滑点')).toBeTruthy();
+    expect(onQuoteCriticalWindowChange).toHaveBeenCalledWith(true);
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '' } });
+    await flushEffects();
+    expect(onQuoteCriticalWindowChange).toHaveBeenLastCalledWith(false);
+  });
+
+  it('releases the quote critical window after the safety timeout', async () => {
+    const onQuoteCriticalWindowChange = vi.fn();
+    vi.stubGlobal('fetch', createFetchMock());
+    vi.mocked(executeAggregateReadPlan).mockImplementation(
+      () => new Promise(() => undefined),
+    );
+    render(
+      <SwapPage
+        chainId={56}
+        onWalletChange={() => undefined}
+        connectWallet={vi.fn()}
+        onQuoteCriticalWindowChange={onQuoteCriticalWindowChange}
+      />,
+    );
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await flushEffects();
+    expect(onQuoteCriticalWindowChange).toHaveBeenCalledWith(true);
+
+    await advanceTimersAndFlush(11_999);
+    expect(onQuoteCriticalWindowChange).not.toHaveBeenLastCalledWith(false);
+
+    await advanceTimersAndFlush(1);
+    expect(onQuoteCriticalWindowChange).toHaveBeenLastCalledWith(false);
   });
 
   it('shows Handler tax simulation in quote details without blocking the swap flow', async () => {

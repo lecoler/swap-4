@@ -166,6 +166,7 @@ export function EvmShell(props: EvmShellProps) {
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
   const [footerNodeStatus, setFooterNodeStatus] = useState<SiteFooterNodeStatus>({});
   const [primaryStaticContentReadyChainId, setPrimaryStaticContentReadyChainId] = useState<number>();
+  const [quoteCriticalWindowActive, setQuoteCriticalWindowActive] = useState(false);
   const [pageBlockingModalOpen, setPageBlockingModalOpen] = useState(false);
   const [primaryContentFallbackKey, setPrimaryContentFallbackKey] = useState('');
   const [announcementOpenRequest, setAnnouncementOpenRequest] = useState(0);
@@ -299,10 +300,13 @@ export function EvmShell(props: EvmShellProps) {
     || networkOpen
     || historyOpen;
   const announcementIdleReady = useFirstScreenIdleReady(
-    primaryContentReady,
+    primaryContentReady && !quoteCriticalWindowActive,
     ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
   );
-  const secondaryContentReady = useFirstScreenIdleReady(primaryContentReady, 1_600);
+  const secondaryContentReady = useFirstScreenIdleReady(
+    primaryContentReady && !quoteCriticalWindowActive,
+    1_600,
+  );
   const SiteFooter = useLazyComponent(secondaryContentReady, loadSiteFooter);
   const AnnouncementControllerHost = useLazyComponent(
     announcementIdleReady || announcementOpenRequest > 0,
@@ -316,6 +320,7 @@ export function EvmShell(props: EvmShellProps) {
   }, [primaryContentKey, primaryContentReady]);
 
   useEffect(() => {
+    if (quoteCriticalWindowActive) return undefined;
     let cancelled = false;
     let idleHandle: number | undefined;
     let fallbackHandle: number | undefined;
@@ -355,7 +360,13 @@ export function EvmShell(props: EvmShellProps) {
         window.cancelIdleCallback(idleHandle);
       }
     };
-  }, [activeRoute.id, chainId, nonSwapRouteReady, primaryStaticContentReadyChainId]);
+  }, [
+    activeRoute.id,
+    chainId,
+    nonSwapRouteReady,
+    primaryStaticContentReadyChainId,
+    quoteCriticalWindowActive,
+  ]);
 
   useEffect(() => {
     if (!secondaryContentReady) return undefined;
@@ -598,6 +609,7 @@ export function EvmShell(props: EvmShellProps) {
           onOpenHistory={openHistory}
           onPrimaryStaticContentReady={markPrimaryStaticContentReady}
           onBlockingModalChange={setPageBlockingModalOpen}
+          onQuoteCriticalWindowChange={setQuoteCriticalWindowActive}
         />
       ) : (
         <section class="route-loading">

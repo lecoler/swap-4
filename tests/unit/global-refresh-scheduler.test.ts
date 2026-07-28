@@ -68,6 +68,70 @@ describe('GlobalRefreshScheduler', () => {
     scheduler.dispose();
   });
 
+  it('coalesces explicit runNow calls into one immediate rerun after an in-flight task', async () => {
+    const scheduler = new GlobalRefreshScheduler();
+    const resolvers: Array<() => void> = [];
+    const run = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolvers.push(resolve);
+        }),
+    );
+    const handle = scheduler.register({
+      id: 'quote',
+      intervalMs: 6_666,
+      run,
+      runImmediately: true,
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledOnce();
+
+    handle.runNow();
+    handle.runNow();
+    expect(run).toHaveBeenCalledOnce();
+
+    resolvers[0]?.();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(run).toHaveBeenCalledTimes(2);
+
+    await vi.advanceTimersByTimeAsync(6_665);
+    expect(run).toHaveBeenCalledTimes(2);
+
+    resolvers[1]?.();
+    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(6_666);
+    expect(run).toHaveBeenCalledTimes(3);
+
+    scheduler.dispose();
+  });
+
+  it('drops a queued runNow when the task is unregistered before the in-flight run settles', async () => {
+    const scheduler = new GlobalRefreshScheduler();
+    let resolveRun: (() => void) | undefined;
+    const run = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          resolveRun = resolve;
+        }),
+    );
+    const handle = scheduler.register({
+      id: 'quote',
+      intervalMs: 6_666,
+      run,
+      runImmediately: true,
+    });
+
+    await vi.advanceTimersByTimeAsync(0);
+    handle.runNow();
+    handle.unregister();
+    resolveRun?.();
+    await vi.advanceTimersByTimeAsync(0);
+
+    expect(run).toHaveBeenCalledOnce();
+    scheduler.dispose();
+  });
+
   it('resets scheduling when dependency key changes', async () => {
     const scheduler = new GlobalRefreshScheduler();
     let token = 'A';

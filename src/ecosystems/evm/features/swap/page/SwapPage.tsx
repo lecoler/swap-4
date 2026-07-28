@@ -189,6 +189,7 @@ let swapTokenListRuntimePromise: Promise<typeof import('./swap-token-list-runtim
 let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
 let tokenBalancePrefetchRuntimePromise:
   Promise<typeof import('../../../domains/wallet/token-list-balance-prefetch-runtime')> | undefined;
+const QUOTE_CRITICAL_WINDOW_TIMEOUT_MS = 12_000;
 
 function balanceTokenKey(token: Token): string {
   return `${token.chainId}:${token.address.toLowerCase()}`;
@@ -267,6 +268,38 @@ export function SwapPage(props: SwapPageProps) {
   const [selectionTaxRoutesReadyKey, setSelectionTaxRoutesReadyKey] = useState('');
   const selectionTaxReverseRouteCacheRef = useRef<HandlerTaxReverseRouteCache>(new Map());
   const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>('routefi');
+  const quoteCriticalAmount = editedSide === 'pay' ? payAmount : receiveAmount;
+  const quoteContextCurrent = Boolean(
+    currentQuoteKey
+    && (
+      quoteResult?.requestKey === currentQuoteKey
+      || executablePreviewKey === currentQuoteKey
+    ),
+  );
+  const quoteTerminalFailure = status === 'quoteUnavailable'
+    || status === 'tradingUnavailable'
+    || status === 'rateLimited'
+    || status === 'error';
+  const quoteCriticalWindowRequested = Boolean(
+    quoteCriticalAmount
+    && Number(quoteCriticalAmount) > 0
+    && !quoteContextCurrent
+    && !quoteTerminalFailure,
+  );
+  const quoteCriticalWindowKey = quoteCriticalWindowRequested
+    ? currentQuoteKey || [
+        chainId,
+        editedSide,
+        tokenIn?.address.toLowerCase() ?? '',
+        tokenOut?.address.toLowerCase() ?? '',
+        quoteCriticalAmount,
+      ].join(':')
+    : '';
+  const [quoteCriticalWindowTimedOutKey, setQuoteCriticalWindowTimedOutKey] = useState('');
+  const quoteCriticalWindowActive = Boolean(
+    quoteCriticalWindowKey
+    && quoteCriticalWindowTimedOutKey !== quoteCriticalWindowKey,
+  );
   const [approvalMode, setApprovalMode] = useState<SwapApprovalMode>(() => readSwapApprovalMode());
   const [expertModeEnabled, setExpertModeEnabled] = useState(false);
   const [recipientAddress, setRecipientAddress] = useState<Address>();
@@ -412,11 +445,11 @@ export function SwapPage(props: SwapPageProps) {
     ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
   );
   const tokenRankingBackgroundReady = useFirstScreenIdleReady(
-    primaryStaticContentReady && rankingVisible,
+    primaryStaticContentReady && rankingVisible && !quoteCriticalWindowActive,
     1_600,
   );
   const tokenBalancePrefetchReady = useFirstScreenIdleReady(
-    primaryStaticContentReady,
+    primaryStaticContentReady && !quoteCriticalWindowActive,
     2_400,
   );
   const tokenRankingRuntimeReady = tokenRankingBackgroundReady || rankingRetry > 0;
@@ -451,6 +484,27 @@ export function SwapPage(props: SwapPageProps) {
   }, [blockingModalOpen, props.onBlockingModalChange]);
 
   useEffect(() => () => props.onBlockingModalChange?.(false), [props.onBlockingModalChange]);
+
+  useEffect(() => {
+    props.onQuoteCriticalWindowChange?.(quoteCriticalWindowActive);
+  }, [props.onQuoteCriticalWindowChange, quoteCriticalWindowActive]);
+
+  useEffect(
+    () => () => props.onQuoteCriticalWindowChange?.(false),
+    [props.onQuoteCriticalWindowChange],
+  );
+
+  useEffect(() => {
+    if (!quoteCriticalWindowKey) {
+      setQuoteCriticalWindowTimedOutKey('');
+      return undefined;
+    }
+    const timeout = window.setTimeout(
+      () => setQuoteCriticalWindowTimedOutKey(quoteCriticalWindowKey),
+      QUOTE_CRITICAL_WINDOW_TIMEOUT_MS,
+    );
+    return () => window.clearTimeout(timeout);
+  }, [quoteCriticalWindowKey]);
 
   useEffect(() => setPrimaryStaticContentReady(false), [chainId]);
 
@@ -1753,13 +1807,7 @@ export function SwapPage(props: SwapPageProps) {
         data-swap-mode={activeSwapMode}
         data-swap-status={status}
         data-selection-ready={tokenSelectionReady ? 'true' : 'false'}
-        data-quote-current={
-          currentQuoteKey &&
-          (quoteResult?.requestKey === currentQuoteKey ||
-            executablePreviewKey === currentQuoteKey)
-            ? 'true'
-            : 'false'
-        }
+        data-quote-current={quoteContextCurrent ? 'true' : 'false'}
         data-quote-source={quoteResult?.sourceId ?? ''}
       >
         <div class="swap-main-column">
