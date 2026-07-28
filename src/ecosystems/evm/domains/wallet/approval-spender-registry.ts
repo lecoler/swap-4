@@ -9,6 +9,7 @@ export interface ApprovalSpenderRole {
   scope: 'swap' | 'liquidity';
   kind:
     | 'routefi-swap-executor'
+    | 'v2-swap-router'
     | 'internal-swap'
     | 'liquidity-v2-router'
     | 'liquidity-v3-position-manager';
@@ -20,6 +21,9 @@ export interface ApprovalSpenderDescriptor {
   address: Address;
   roles: readonly ApprovalSpenderRole[];
 }
+
+// Verified BSC BscRouter runtime: https://bscscan.com/address/0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4#code
+const BSC_MUSKSWAP_V2_ROUTER = '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4';
 
 function addSpender(
   map: Map<string, ApprovalSpenderDescriptor>,
@@ -50,6 +54,13 @@ export async function loadApprovalSpenderRegistry(
     kind: 'routefi-swap-executor',
     label: 'MuskSwap交易路由',
   });
+  if (chainId === 56) {
+    addSpender(spenders, chainId, BSC_MUSKSWAP_V2_ROUTER, {
+      scope: 'swap',
+      kind: 'v2-swap-router',
+      label: 'MuskSwap V2交易路由',
+    });
+  }
 
   const internal = [
     ['FourMeme', getFourMemeContracts(chainId)?.contract],
