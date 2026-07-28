@@ -1,15 +1,30 @@
 import { chromium, devices } from '@playwright/test';
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import {
+  calculateFirstQuoteDurations,
+  findOverlappingBackgroundFeatures,
+  summarizeMeasuredRequestWindow,
+} from './performance/first-quote-measurement.mjs';
 
 const targetUrl = process.env.FIRST_SCREEN_URL ?? 'http://127.0.0.1:4173/';
 const targetOrigin = new URL(targetUrl).origin;
-const outputPath = resolve('.tmp/first-screen-load-latest.json');
-const requestedSampleCount = Number.parseInt(process.env.FIRST_SCREEN_RUNS ?? '1', 10);
+const firstQuoteMeasurement = process.argv.includes('--first-quote');
+const outputPath = resolve(
+  firstQuoteMeasurement
+    ? '.tmp/first-quote-load-latest.json'
+    : '.tmp/first-screen-load-latest.json',
+);
+const requestedSampleCount = Number.parseInt(
+  (firstQuoteMeasurement ? process.env.FIRST_QUOTE_RUNS : process.env.FIRST_SCREEN_RUNS) ?? '1',
+  10,
+);
 const sampleCount = Number.isInteger(requestedSampleCount) && requestedSampleCount > 0
   ? requestedSampleCount
   : 1;
-const requestedProfileName = process.env.FIRST_SCREEN_PROFILE?.trim();
+const requestedProfileName = (
+  firstQuoteMeasurement ? process.env.FIRST_QUOTE_PROFILE : process.env.FIRST_SCREEN_PROFILE
+)?.trim();
 const MULTICALL3_AGGREGATE3_SELECTOR = '0x82ad56cb';
 const LARGE_BACKGROUND_RUNTIME_MIN_BYTES = 20 * 1024;
 const LARGE_BACKGROUND_RUNTIME_WINDOW_MS = 100;
@@ -77,6 +92,14 @@ const fast4g = {
   uploadThroughput: 750_000 / 8,
   cpuThrottlingRate: 4,
 };
+const slow4g = {
+  latency: 300,
+  downloadThroughput: 800_000 / 8,
+  uploadThroughput: 300_000 / 8,
+  cpuThrottlingRate: 6,
+};
+const FIRST_QUOTE_TIMEOUT_MS = 20_000;
+const FIRST_QUOTE_POST_OBSERVATION_MS = 8_000;
 
 function installPerformanceObservers() {
   const metrics = {
@@ -289,6 +312,19 @@ function summarizeProfileSamples(profileResults) {
       longTaskCount: metric((result) => result.longTasks.count),
       longTaskDurationMs: metric((result) => result.longTasks.totalDurationMs),
       postCoreLargeRuntimeBurstCount: metric((result) => result.postCoreLargeRuntime.bursts.length),
+      inputToFirstLocalScriptMs: metric((result) => result.firstQuote?.durations.inputToFirstLocalScriptMs),
+      inputToFirstRpcMs: metric((result) => result.firstQuote?.durations.inputToFirstRpcMs),
+      inputToQuoteDisplayedMs: metric((result) => result.firstQuote?.durations.inputToQuoteDisplayedMs),
+      inputToActionReadyMs: metric((result) => result.firstQuote?.durations.inputToActionReadyMs),
+      quoteWindowEncodedScriptBytes: metric(
+        (result) => result.firstQuote?.requestWindows.inputToQuoteDisplayed.encodedLocalScriptBytes,
+      ),
+      quoteWindowRpcRequests: metric(
+        (result) => result.firstQuote?.requestWindows.inputToQuoteDisplayed.rpc,
+      ),
+      postQuoteEncodedScriptBytes: metric(
+        (result) => result.firstQuote?.requestWindows.postQuote.encodedLocalScriptBytes,
+      ),
     },
   };
 }
@@ -352,6 +388,98 @@ async function switchNetwork(page, target) {
   );
 }
 
+async function runFirstQuoteInteraction(page, profile, setRequestPhase, startedAt) {
+  const inputName = profile.firstQuote.inputName;
+  const outputName = profile.firstQuote.outputName;
+  const amount = profile.firstQuote.amount;
+  const input = page.locator(`input[name="${inputName}"]`);
+  await input.waitFor({ state: 'visible', timeout: FIRST_QUOTE_TIMEOUT_MS });
+
+  setRequestPhase('amount-intent');
+  const inputStart = await page.evaluate(() => {
+    performance.mark('first-quote-input-start');
+    return {
+      performanceMs: Math.round(performance.now()),
+      mode: document.querySelector('[data-swap-mode]')?.getAttribute('data-swap-mode') ?? null,
+      selectionReady:
+        document.querySelector('[data-selection-ready]')?.getAttribute('data-selection-ready') === 'true',
+    };
+  });
+  const inputStartWallMs = Date.now() - startedAt;
+  await input.click();
+  setRequestPhase('quote-window');
+  await input.fill(amount);
+
+  await page.waitForFunction(
+    ({ expectedAmount, inputSelector, outputSelector }) => {
+      const payInput = document.querySelector(inputSelector);
+      const receiveInput = document.querySelector(outputSelector);
+      const layout = document.querySelector('[data-swap-mode]');
+      const outputValue = receiveInput instanceof HTMLInputElement ? receiveInput.value.trim() : '';
+      return payInput instanceof HTMLInputElement
+        && payInput.value === expectedAmount
+        && outputValue !== ''
+        && Number(outputValue.replace(',', '.')) > 0
+        && layout?.getAttribute('data-quote-current') === 'true';
+    },
+    {
+      expectedAmount: amount,
+      inputSelector: `input[name="${inputName}"]`,
+      outputSelector: `input[name="${outputName}"]`,
+    },
+    { timeout: FIRST_QUOTE_TIMEOUT_MS },
+  );
+  const quoteDisplayed = await page.evaluate(({ outputSelector }) => {
+    const output = document.querySelector(outputSelector);
+    performance.mark('first-quote-displayed');
+    return {
+      performanceMs: Math.round(performance.now()),
+      outputAmount: output instanceof HTMLInputElement ? output.value : '',
+      mode: document.querySelector('[data-swap-mode]')?.getAttribute('data-swap-mode') ?? null,
+      quoteSource: document.querySelector('[data-quote-source]')?.getAttribute('data-quote-source') ?? null,
+      status: document.querySelector('[data-swap-status]')?.getAttribute('data-swap-status') ?? null,
+      selectionReady:
+        document.querySelector('[data-selection-ready]')?.getAttribute('data-selection-ready') === 'true',
+    };
+  }, { outputSelector: `input[name="${outputName}"]` });
+  const quoteDisplayedWallMs = Date.now() - startedAt;
+  setRequestPhase('action-readiness');
+
+  await page.waitForFunction(
+    () => {
+      const action = document.querySelector('button.swap-cta');
+      return action instanceof HTMLButtonElement && action.getAttribute('aria-busy') !== 'true';
+    },
+    undefined,
+    { timeout: FIRST_QUOTE_TIMEOUT_MS },
+  );
+  const actionReady = await page.evaluate(() => {
+    const action = document.querySelector('button.swap-cta');
+    performance.mark('first-quote-action-ready');
+    return {
+      performanceMs: Math.round(performance.now()),
+      text: action?.textContent?.trim() ?? '',
+      disabled: action instanceof HTMLButtonElement ? action.disabled : null,
+      status: document.querySelector('[data-swap-status]')?.getAttribute('data-swap-status') ?? null,
+    };
+  });
+  const actionReadyWallMs = Date.now() - startedAt;
+
+  setRequestPhase('post-quote');
+  await page.waitForTimeout(profile.firstQuote.postObservationMs ?? FIRST_QUOTE_POST_OBSERVATION_MS);
+  return {
+    amount,
+    inputName,
+    outputName,
+    inputStart,
+    inputStartWallMs,
+    quoteDisplayed,
+    quoteDisplayedWallMs,
+    actionReady,
+    actionReadyWallMs,
+  };
+}
+
 async function runProfile(profile) {
   console.log(`[measure:first-screen] start ${profile.name}`);
   const browser = await chromium.launch({ headless: true });
@@ -363,13 +491,20 @@ async function runProfile(profile) {
   await applyThrottle(context, page, profile.throttle, profile.cacheDisabled ?? Boolean(profile.throttle));
   const startedAt = Date.now();
   const requests = [];
+  const requestEntries = new WeakMap();
   const failed = [];
   const consoleErrors = [];
+  let requestPhase = 'startup';
+  const setRequestPhase = (phase) => {
+    requestPhase = phase;
+  };
 
   page.on('request', (request) => {
     const rpcCalls = parseJsonRpc(request.postData());
-    requests.push({
+    const entry = {
       atMs: Date.now() - startedAt,
+      finishedAtMs: null,
+      phase: requestPhase,
       url: request.url(),
       method: request.method(),
       resourceType: request.resourceType(),
@@ -377,10 +512,18 @@ async function runProfile(profile) {
       isRpc: rpcCalls.length > 0,
       isHttpApi: isHttpApiRequest(request),
       rpcCalls,
-    });
+    };
+    requests.push(entry);
+    requestEntries.set(request, entry);
+  });
+  page.on('requestfinished', (request) => {
+    const entry = requestEntries.get(request);
+    if (entry) entry.finishedAtMs = Date.now() - startedAt;
   });
 
   page.on('requestfailed', (request) => {
+    const entry = requestEntries.get(request);
+    if (entry) entry.finishedAtMs = Date.now() - startedAt;
     failed.push({
       url: request.url(),
       failure: request.failure()?.errorText,
@@ -427,7 +570,10 @@ async function runProfile(profile) {
     });
     await switchNetwork(page, profile.switchTarget);
   }
-  await page.waitForTimeout(3_000);
+  const firstQuoteInteraction = profile.firstQuote
+    ? await runFirstQuoteInteraction(page, profile, setRequestPhase, startedAt)
+    : null;
+  if (!firstQuoteInteraction) await page.waitForTimeout(3_000);
 
   const performanceData = await page.evaluate(() => {
     const navigation = performance.getEntriesByType('navigation')[0];
@@ -479,6 +625,8 @@ async function runProfile(profile) {
     const resource = localResourceQueues.get(request.url)?.shift();
     return {
       atMs: request.atMs,
+      finishedAtMs: request.finishedAtMs,
+      phase: request.phase,
       startTime: resource?.startTime ?? null,
       url: request.url,
       method: request.method,
@@ -489,6 +637,7 @@ async function runProfile(profile) {
     };
   });
   const forbiddenLocalResources = localDetails.filter((request) => {
+    if (profile.firstQuote && request.phase !== 'startup') return false;
     if (profile.forbiddenPatterns.some((pattern) => pattern.test(request.url))) return true;
     if (switchStartMs === null || request.startTime === null) return false;
     const scopedPatterns = request.startTime < switchStartMs
@@ -546,12 +695,110 @@ async function runProfile(profile) {
     localDetails,
     performanceData.swapCoreReadyMs,
   );
+  let firstQuote = null;
+  if (firstQuoteInteraction) {
+    const localDetailsByUrl = new Map();
+    for (const detail of localDetails) {
+      const queue = localDetailsByUrl.get(detail.url) ?? [];
+      queue.push(detail);
+      localDetailsByUrl.set(detail.url, queue);
+    }
+    const measuredRequests = requests.map((request) => {
+      const localDetail = request.isLocal ? localDetailsByUrl.get(request.url)?.shift() : undefined;
+      return {
+        ...request,
+        encodedBodySize: localDetail?.encodedBodySize ?? null,
+        transferSize: localDetail?.transferSize ?? null,
+      };
+    });
+    const inputStartWallMs = firstQuoteInteraction.inputStartWallMs;
+    const quoteDisplayedWallMs = firstQuoteInteraction.quoteDisplayedWallMs;
+    const actionReadyWallMs = firstQuoteInteraction.actionReadyWallMs;
+    const firstLocalScript = measuredRequests.find((request) => (
+      request.atMs >= inputStartWallMs
+      && request.isLocal
+      && request.resourceType === 'script'
+    ));
+    const firstRpc = measuredRequests.find((request) => (
+      request.atMs >= inputStartWallMs && request.isRpc
+    ));
+    const inputToQuoteDisplayed = summarizeMeasuredRequestWindow(
+      measuredRequests,
+      inputStartWallMs,
+      quoteDisplayedWallMs,
+    );
+    const inputToActionReady = summarizeMeasuredRequestWindow(
+      measuredRequests,
+      inputStartWallMs,
+      actionReadyWallMs,
+    );
+    const postQuote = summarizeMeasuredRequestWindow(
+      measuredRequests,
+      quoteDisplayedWallMs,
+      Date.now() - startedAt,
+    );
+    const navigationRequestStartMs = measuredRequests.find(
+      (request) => request.resourceType === 'document',
+    )?.atMs ?? 0;
+    const postLcpRequestStartMs = navigationRequestStartMs + (performanceData.metrics.lcpMs ?? 0);
+    const postLcp = summarizeMeasuredRequestWindow(
+      measuredRequests,
+      postLcpRequestStartMs,
+      Date.now() - startedAt,
+    );
+    firstQuote = {
+      amount: firstQuoteInteraction.amount,
+      inputName: firstQuoteInteraction.inputName,
+      outputName: firstQuoteInteraction.outputName,
+      initialMode: firstQuoteInteraction.inputStart.mode,
+      displayedMode: firstQuoteInteraction.quoteDisplayed.mode,
+      quoteSource: firstQuoteInteraction.quoteDisplayed.quoteSource,
+      outputAmount: firstQuoteInteraction.quoteDisplayed.outputAmount,
+      selectionReadyAtInput: firstQuoteInteraction.inputStart.selectionReady,
+      selectionReadyAtDisplay: firstQuoteInteraction.quoteDisplayed.selectionReady,
+      statusAtDisplay: firstQuoteInteraction.quoteDisplayed.status,
+      action: firstQuoteInteraction.actionReady,
+      marks: {
+        inputStartMs: firstQuoteInteraction.inputStart.performanceMs,
+        firstLocalScriptStartMs: firstLocalScript
+          ? firstQuoteInteraction.inputStart.performanceMs + firstLocalScript.atMs - inputStartWallMs
+          : null,
+        firstRpcStartMs: firstRpc
+          ? firstQuoteInteraction.inputStart.performanceMs + firstRpc.atMs - inputStartWallMs
+          : null,
+        quoteDisplayedMs: firstQuoteInteraction.quoteDisplayed.performanceMs,
+        actionReadyMs: firstQuoteInteraction.actionReady.performanceMs,
+      },
+      durations: calculateFirstQuoteDurations({
+        inputStartMs: firstQuoteInteraction.inputStart.performanceMs,
+        firstLocalScriptStartMs: firstLocalScript
+          ? firstQuoteInteraction.inputStart.performanceMs + firstLocalScript.atMs - inputStartWallMs
+          : null,
+        firstRpcStartMs: firstRpc
+          ? firstQuoteInteraction.inputStart.performanceMs + firstRpc.atMs - inputStartWallMs
+          : null,
+        quoteDisplayedMs: firstQuoteInteraction.quoteDisplayed.performanceMs,
+        actionReadyMs: firstQuoteInteraction.actionReady.performanceMs,
+      }),
+      requestWindows: {
+        inputToQuoteDisplayed,
+        inputToActionReady,
+        postQuote,
+        postLcp,
+      },
+      overlappingBackgroundFeatures: findOverlappingBackgroundFeatures(
+        inputToActionReady.details,
+      ),
+    };
+  }
 
   const result = {
     name: profile.name,
     ecosystem: profile.ecosystem,
     chainId: profile.chainId ?? null,
-    measurementMode: profile.switchTarget ? 'warm-network-switch' : 'cold-start',
+    measurementMode: profile.firstQuote
+      ? 'first-quote'
+      : profile.switchTarget ? 'warm-network-switch' : 'cold-start',
     targetUrl,
     throttle: profile.throttle ?? null,
     cacheDisabled: profile.cacheDisabled ?? Boolean(profile.throttle),
@@ -584,6 +831,7 @@ async function runProfile(profile) {
     },
     viemCryptoBeforeLcp,
     postCoreLargeRuntime,
+    firstQuote,
     chainSwitch: switchResources
       ? {
           fromNetwork: profile.networkName,
@@ -1221,11 +1469,86 @@ const profiles = [
     expectedCore: true,
   },
 ];
+const firstQuoteProfiles = [
+  {
+    name: 'mobile-bsc-unconnected-first-quote-fast4g',
+    ecosystem: 'evm',
+    networkName: 'BSC',
+    chainId: 56,
+    contextOptions: { ...mobileDevice },
+    throttle: fast4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: false, chainId: 56 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /swap-refresh-runtime/i, /evm-viem/i],
+    expectedCore: true,
+    firstQuote: {
+      inputName: 'swap-pay-amount',
+      outputName: 'swap-receive-amount',
+      amount: '0.01',
+    },
+  },
+  {
+    name: 'mobile-bsc-unconnected-first-quote-slow4g',
+    ecosystem: 'evm',
+    networkName: 'BSC',
+    chainId: 56,
+    contextOptions: { ...mobileDevice },
+    throttle: slow4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: false, chainId: 56 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /swap-refresh-runtime/i, /evm-viem/i],
+    expectedCore: true,
+    firstQuote: {
+      inputName: 'swap-pay-amount',
+      outputName: 'swap-receive-amount',
+      amount: '0.01',
+    },
+  },
+  {
+    name: 'mobile-bsc-authorized-first-quote-slow4g',
+    ecosystem: 'evm',
+    networkName: 'BSC',
+    chainId: 56,
+    contextOptions: { ...mobileDevice },
+    throttle: slow4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: true, chainId: 56 },
+    forbiddenPatterns: nativeDefaultEvmForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /swap-refresh-runtime/i, /evm-viem/i],
+    expectedCore: true,
+    firstQuote: {
+      inputName: 'swap-pay-amount',
+      outputName: 'swap-receive-amount',
+      amount: '0.01',
+    },
+  },
+  {
+    name: 'mobile-base-unconnected-first-quote-slow4g',
+    ecosystem: 'evm',
+    networkName: 'Base',
+    chainId: 8453,
+    contextOptions: { ...mobileDevice },
+    throttle: slow4g,
+    install: installWalletProviders,
+    installOptions: { networkKind: 'evm', evmAuthorized: false, chainId: 8453 },
+    forbiddenPatterns: routeFiOnlyColdForbiddenPatterns,
+    requiredPatterns: [/EvmShell/i, /SwapPage/i, /swap-refresh-runtime/i, /evm-viem/i],
+    expectedCore: true,
+    firstQuote: {
+      inputName: 'swap-pay-amount',
+      outputName: 'swap-receive-amount',
+      amount: '0.001',
+    },
+  },
+];
+const availableProfiles = firstQuoteMeasurement ? firstQuoteProfiles : profiles;
 const selectedProfiles = requestedProfileName
-  ? profiles.filter((profile) => profile.name === requestedProfileName)
-  : profiles;
+  ? availableProfiles.filter((profile) => profile.name === requestedProfileName)
+  : availableProfiles;
 if (!selectedProfiles.length) {
-  throw new Error(`Unknown first-screen profile: ${requestedProfileName}`);
+  throw new Error(`Unknown ${firstQuoteMeasurement ? 'first-quote' : 'first-screen'} profile: ${requestedProfileName}`);
 }
 const results = [];
 for (const profile of selectedProfiles) {
@@ -1245,6 +1568,7 @@ writeFileSync(outputPath, `${JSON.stringify({
   groups: {
     coldStarts: summaries.filter((summary) => summary.measurementMode === 'cold-start'),
     warmNetworkSwitches: summaries.filter((summary) => summary.measurementMode === 'warm-network-switch'),
+    firstQuotes: summaries.filter((summary) => summary.measurementMode === 'first-quote'),
   },
   results,
 }, null, 2)}\n`);
@@ -1263,6 +1587,21 @@ for (const result of results) {
       `postLcpJs=${(result.resourcePhases.postLcp.encodedScriptBytes / 1024).toFixed(2)}KiB`,
       `viemBeforeLcp=${result.viemCryptoBeforeLcp.length}`,
       `largeRuntimeBursts=${result.postCoreLargeRuntime.bursts.length}`,
+      result.firstQuote
+        ? `firstQuote=${result.firstQuote.durations.inputToQuoteDisplayedMs ?? 'n/a'}ms`
+        : '',
+      result.firstQuote
+        ? `actionReady=${result.firstQuote.durations.inputToActionReadyMs ?? 'n/a'}ms`
+        : '',
+      result.firstQuote
+        ? `quoteJs=${(result.firstQuote.requestWindows.inputToQuoteDisplayed.encodedLocalScriptBytes / 1024).toFixed(2)}KiB/${result.firstQuote.requestWindows.inputToQuoteDisplayed.scripts}`
+        : '',
+      result.firstQuote
+        ? `quoteRpc=${result.firstQuote.requestWindows.inputToQuoteDisplayed.rpc}`
+        : '',
+      result.firstQuote?.overlappingBackgroundFeatures.length
+        ? `quoteOverlap=${result.firstQuote.overlappingBackgroundFeatures.join(',')}`
+        : '',
       result.chainSwitch
         ? `switchJs=${(result.chainSwitch.encodedScriptBytes / 1024).toFixed(2)}KiB/${result.chainSwitch.scripts}`
         : '',
@@ -1290,6 +1629,18 @@ if (sampleCount > 1) {
         `postLcpJs=${((summary.median.postLcpEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB`,
         `viemBeforeLcp=${summary.median.viemCryptoBeforeLcp ?? 0}`,
         `largeRuntimeBursts=${summary.median.postCoreLargeRuntimeBurstCount ?? 0}`,
+        summary.measurementMode === 'first-quote'
+          ? `firstQuote=${summary.median.inputToQuoteDisplayedMs ?? 'n/a'}ms`
+          : '',
+        summary.measurementMode === 'first-quote'
+          ? `actionReady=${summary.median.inputToActionReadyMs ?? 'n/a'}ms`
+          : '',
+        summary.measurementMode === 'first-quote'
+          ? `quoteJs=${((summary.median.quoteWindowEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB`
+          : '',
+        summary.measurementMode === 'first-quote'
+          ? `quoteRpc=${summary.median.quoteWindowRpcRequests ?? 0}`
+          : '',
         summary.measurementMode === 'warm-network-switch'
           ? `switchJs=${((summary.median.chainSwitchEncodedScriptBytes ?? 0) / 1024).toFixed(2)}KiB/${summary.median.chainSwitchScriptRequests ?? 0}`
           : '',
@@ -1307,5 +1658,8 @@ const failedProfiles = results.filter((result) =>
   || result.layout.hasHorizontalOverflow,
 );
 if (failedProfiles.length > 0) {
-  throw new Error(`First-screen boundary failed: ${failedProfiles.map((result) => result.name).join(', ')}`);
+  throw new Error(
+    `${firstQuoteMeasurement ? 'First-quote' : 'First-screen'} boundary failed: `
+      + failedProfiles.map((result) => result.name).join(', '),
+  );
 }

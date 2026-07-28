@@ -10,6 +10,7 @@
     "package:zip": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/package-build.ps1",
     "preview": "vite preview --host 0.0.0.0",
     "measure:first-screen": "node scripts/measure-first-screen.mjs",
+    "measure:first-quote": "node scripts/measure-first-screen.mjs --first-quote",
     "report:bundle": "node scripts/report-bundle-budget.mjs",
     "report:evm-runtime-experiments": "node scripts/report-evm-runtime-experiments.mjs",
     "rpc:add": "node scripts/add-rpc-node.mjs",

@@ -60,6 +60,7 @@ VITE_STATIC_DATA_BASE_URL=https://example.com
 | `package:zip` | 不重新构建，只把当前 `dist` 压缩、校验并移动到发布目录。 |
 | `preview` | 在 `0.0.0.0` 启动 Vite 生产产物预览服务。 |
 | `measure:first-screen` | 使用 Playwright 测量首屏加载；默认访问 `http://127.0.0.1:4173/`，可用 `FIRST_SCREEN_URL` 覆盖，结果写入 `.tmp/first-screen-load-latest.json`。 |
+| `measure:first-quote` | 在 Fast/Slow 4G 与 CPU 限速下输入真实金额，测量首笔当前上下文报价、CTA 稳定时间及其与 Post-LCP 后台请求的重叠；可用 `FIRST_QUOTE_PROFILE`、`FIRST_QUOTE_RUNS` 定向执行，结果写入 `.tmp/first-quote-load-latest.json`。 |
 | `report:bundle` | 分析 Vite 模块图和 gzip 体积，报告写入 `.tmp/bundle-report-latest.json`。 |
 
 ### RPC 配置

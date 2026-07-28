@@ -192,6 +192,28 @@ pnpm run measure:first-screen
 - BSC/Base/Ethereum/Arbitrum 默认 Native 输入不得下载 `allowance-preload-runtime`。
 - Core Ready 后任意 100ms 窗口不得同时启动多个 gzip 大于 20KiB 的脚本 runtime。
 
+### 首笔可用报价与 Post-LCP 测量
+
+同一脚本的 `--first-quote` 模式在生产 preview 中等待 Swap core ready，输入固定金额，并以页面暴露的当前上下文语义状态判断“报价已显示”和“CTA 已稳定”，不依赖开发日志、固定等待或某段文案。正式基线使用：
+
+```powershell
+$env:FIRST_QUOTE_RUNS='3'
+pnpm run measure:first-quote
+```
+
+可用 `$env:FIRST_QUOTE_PROFILE='mobile-bsc-unconnected-first-quote-slow4g'` 定位单个场景；结果写入 `.tmp/first-quote-load-latest.json`，只作本地诊断。当前覆盖 BSC 未连接 Fast/Slow 4G、BSC 已连接 Slow 4G 与 Base 未连接 Slow 4G，Slow 4G 采用 300ms RTT、800Kbps 下行、300Kbps 上行和 6× CPU 限速。报告记录金额输入至首个本地脚本、首个 RPC、当前报价显示和 CTA 稳定的耗时，并分别汇总输入→报价、输入→CTA、报价后及 Post-LCP 请求窗口；公告、Banner、Footer、榜单、余额预取和完整 RPC 探测若与报价关键窗重叠，会以功能标签列出。
+
+2026-07-28 每类场景执行 3 次后的中位数如下：
+
+| 场景 | 首笔可用报价 | CTA 稳定 | 输入→报价 JS | 输入→报价 RPC |
+| --- | ---: | ---: | ---: | ---: |
+| BSC 未连接 Fast 4G + 4× CPU | 3462ms | 3467ms | 147.53KiB | 10 |
+| BSC 未连接 Slow 4G + 6× CPU | 5213ms | 5228ms | 147.53KiB | 18 |
+| BSC 已连接 Slow 4G + 6× CPU | 5669ms | 5712ms | 166.71KiB | 26 |
+| Base 未连接 Slow 4G + 6× CPU | 10626ms | 10652ms | 144.16KiB | 15 |
+
+四类场景均通过必需/禁止资源、应用控制台错误和横向溢出门禁。测量同时确认报价关键窗与公告、Banner、Footer、榜单及完整 RPC 探测重叠；已连接 BSC 还与余额预取重叠。当前阶段先建立可重复基线，不在缺少拆分对照数据时直接改变这些后台任务的业务时序；下一轮优先针对 Base 的首个 RPC/报价尾延迟，以及 BSC 已连接态的余额预取与完整 RPC 探测做隔离实验。
+
 2026-07-24 使用 Vite preview、Fast 4G + 4× CPU 对 Arbitrum 三类关键路径各执行 3 次定向复测：未授权冷启动 Core Ready/LCP 中位数为 `2025/2900ms`，已授权冷启动为 `2045/2936ms`，Base→Arbitrum 热切换为 `2038/2948ms`；Core JS 约 `87.2KiB`，三类场景的 forbidden resource、应用 console error、横向溢出、LCP 前 viem/crypto 和 Core 后大 runtime 同窗启动均为零。热切换后仍有约 `121.27KiB/43` 个脚本请求，后续只允许在实测减少字节或 RTT 的前提下合并稳定共载小模块，不以牺牲用户意图分包或跨生态隔离换取表面请求数；详细时序继续只保存在本地 `.tmp/first-screen-load-latest.json`。
 
 2026-07-25 对 `mobile-xlayer-authorized-fast4g` 执行 3 次定向冷启动复测：Core Ready/LCP 中位数为 `1995/2864ms`，Core JS 为 `81.69KiB/30` 请求，Core→LCP JS 为 `4.58KiB`；相对优化前 Core JS `87.72KiB` 减少 `6.03KiB`，Core→LCP JS 从 `7.85KiB` 减少 `3.27KiB`。三次 CLS 均为 `0.0007`，此前稳定约为 `0.0715`；forbidden resource、应用 console error、横向溢出、LCP 前 viem/crypto 和 Core 后大 runtime 同窗启动均为零。
@@ -204,7 +226,7 @@ pnpm run measure:first-screen
 
 Solana 常用代币图中，SOL/WSOL 共用 96×96 的 lossless WebP，USDC 共用 96×96 的 lossless WebP，USDT 与 EVM 链共用 200×200 PNG；四个运行时引用只加载三份、合计 14.0KB 的共享资源，并由 `check:first-screen-runtime` 的 24KB 硬门禁保护。
 
-浏览器测量结果只保存在 `.tmp/first-screen-load-latest.json`，文档不保留会随机器、浏览器和本地服务状态变化的旧 FCP/耗时快照。涉及 UI/runtime 加载边界的改动应重新运行测量并以本地产物判定。
+浏览器测量明细只保存在 `.tmp/first-screen-load-latest.json` 与 `.tmp/first-quote-load-latest.json`。文档中的基线只用于同机同配置的阶段对比，不作为跨机器 SLA；涉及 UI/runtime 加载边界的改动应重新运行测量并以本地产物判定。
 
 ## 回归门禁
 

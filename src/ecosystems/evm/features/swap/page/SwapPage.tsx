@@ -1750,6 +1750,17 @@ export function SwapPage(props: SwapPageProps) {
       <section
         class={`swap-layout${rankingVisible ? ' has-token-ranking' : ''}`}
         data-first-screen-state="swap-core-ready"
+        data-swap-mode={activeSwapMode}
+        data-swap-status={status}
+        data-selection-ready={tokenSelectionReady ? 'true' : 'false'}
+        data-quote-current={
+          currentQuoteKey &&
+          (quoteResult?.requestKey === currentQuoteKey ||
+            executablePreviewKey === currentQuoteKey)
+            ? 'true'
+            : 'false'
+        }
+        data-quote-source={quoteResult?.sourceId ?? ''}
       >
         <div class="swap-main-column">
           {SwapBanner

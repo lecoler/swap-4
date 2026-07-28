@@ -1106,9 +1106,12 @@ describe('SwapPage quote timing', () => {
   it('shows quote details only after the user enters an amount', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
-    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    const { container } = render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
+    const layout = container.querySelector('.swap-layout');
+    expect(layout?.getAttribute('data-swap-mode')).toBe('routefi');
+    expect(layout?.getAttribute('data-quote-current')).toBe('false');
     expect(screen.queryByText('价格')).toBeNull();
     expect(screen.queryByText('滑点')).toBeNull();
 
