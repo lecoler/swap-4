@@ -1690,6 +1690,7 @@ export function SwapPage(props: SwapPageProps) {
               return;
             }
             setAllowanceSnapshotRevision(snapshot.revision);
+            setReadinessPrecheckReadyKey(allowanceReadinessKey);
           }}
           onExplicitInvalidation={() => {
             readinessPrecheckKeyRef.current = '';
@@ -1700,7 +1701,6 @@ export function SwapPage(props: SwapPageProps) {
         />
       ) : null}
       {InternalModeInitEffectHost ? (
-            setReadinessPrecheckReadyKey(allowanceReadinessKey);
         <InternalModeInitEffectHost
           activeInternalMatch={activeInternalMatch}
           activeSwapMode={activeSwapMode}
