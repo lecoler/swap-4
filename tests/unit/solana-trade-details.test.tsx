@@ -96,6 +96,22 @@ describe('Solana trade details UI', () => {
     expect(screen.queryByText('滑点上限')).toBeNull();
   });
 
+  it('does not show a transfer fee row for Token-2022 swaps', () => {
+    const token2022Usdt: SolanaToken = { ...usdt, isToken2022: true };
+
+    render(
+      <SolanaTradeDetails
+        trade={{ ...trade, outputToken: token2022Usdt }}
+        tokenIn={sol}
+        tokenOut={token2022Usdt}
+        tokens={[sol, usdc, token2022Usdt]}
+        slippageBps={500}
+      />,
+    );
+
+    expect(screen.queryByText('转账费')).toBeNull();
+  });
+
   it('shows Solana route amounts, fees, share, and copyable AMM keys when available', () => {
     render(
       <SolanaRouteDetailsDialog

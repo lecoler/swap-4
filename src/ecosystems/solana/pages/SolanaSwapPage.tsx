@@ -1137,7 +1137,6 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
               tokens={tokens}
               slippageBps={slippageBps}
               slippageAuto={autoSlippage}
-              token2022FeeHint={payToken?.isToken2022 || receiveToken?.isToken2022 ? t('Token2022 transfer fee may apply') : undefined}
               onEditSlippage={() => setSettingsOpen(true)}
               onOpenRouteDetails={() => setRouteDetailsOpen(true)}
             />

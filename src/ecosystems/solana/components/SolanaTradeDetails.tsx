@@ -16,7 +16,6 @@ interface SolanaTradeDetailsProps {
   tokens?: SolanaToken[];
   slippageBps: number;
   slippageAuto?: boolean;
-  token2022FeeHint?: string;
   onEditSlippage?: () => void;
   onOpenRouteDetails?: () => void;
 }
@@ -121,7 +120,6 @@ export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
   const priceImpactText = formatSolanaPriceImpactPercent(trade?.priceImpactPct);
   if (priceImpactText) rows.push({ id: 'price-impact', label: t('Price impact'), value: priceImpactText });
   if (trade?.swapUsdValue) rows.push({ id: 'swap-usd-value', label: t('Swap value'), value: formatUsdAmount(Number(trade.swapUsdValue)) });
-  if (props.token2022FeeHint) rows.push({ id: 'token2022-fee', label: t('Transfer fee'), value: props.token2022FeeHint });
 
   useEffect(() => {
     setPriceSide('out');

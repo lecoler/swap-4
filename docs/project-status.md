@@ -85,7 +85,7 @@
 
 | 能力 | 当前状态 |
 | --- | --- |
-| Solana Swap | 独立动态 runtime、注入钱包、token/balance、muskcloud quote/swap/token、Jupiter Price v3 估值、风险、wrap、K 线和本地历史已接入；初始最优路径搜索期间 CTA 明确禁用，已有可用报价的后台刷新不阻断提交；Solana 钱包发现、连接、账号切换、签名/拒签及小额交易已由用户确认完成人工验证 |
+| Solana Swap | 独立动态 runtime、注入钱包、token/balance、muskcloud quote/swap/token、Jupiter Price v3 估值、风险、wrap、K 线和本地历史已接入；初始最优路径搜索期间 CTA 明确禁用，已有可用报价的后台刷新不阻断提交；Token-2022 交易详情不展示“转账费”提示项；Solana 钱包发现、连接、账号切换、签名/拒签及小额交易已由用户确认完成人工验证 |
 | EVM 流动性 | BSC V2/V3 添加、查询、移除、V3 收益领取/空仓位销毁、已有 V3 NFT increase；Pancake/Uniswap/FSTSwap adapter 已接入。Base 合约调用在未提供安全 gasLimit 时先通过钱包 `eth_estimateGas` 并加 20% buffer，避免 V3 添加流动性被钱包按过低 intrinsic gas 提交。页签、V3 模式/区间及移除比例的关键选中态均有不依赖 `color-mix()` 的主题 token 基础样式。统一错误框限制在容器宽度内并支持任意长词换行；隐藏 calldata/URL/版本元数据的同时保留安全的 `Details`，待处理请求使用国际化短文案。交易提交结果及 hash 只通过全局链上通知展示，不在添加/移除面板内重复显示 |
 | 交易设置 | 手动/自动滑点、默认自动偏好、超过 10% 的 warning 交易按钮、交易速度、节省 Gas、钱包能力检测和持久化已完成；已连接钱包与当前项目链不一致时，EVM Swap 主交易按钮在连接钱包前置层直接禁用并显示“网络不一致”，不会进入提交会话或拉起钱包请求；EVM Swap 设置提供专家模式，RouteFi 可填写经 checksum 校验且非零的输出接收地址，支持一键使用当前钱包；移动端设置弹层会随 `visualViewport` 在软键盘弹起时收缩，并将自定义滑点输入框保持在可视区域内；档位由 `aria-pressed`、开关由 `aria-checked` 驱动基础 token 样式，滑块使用实体白色与边框，在旧 WebView 不解析或错误渲染 `color-mix()` 时仍能明确显示选择；Liquidity 不使用自动滑点 |
 | 交易反馈 | 全局交易 toast、区块浏览器跳转和本地交易历史；toast 统一移除 description 小标题，Native/Wrapped Native 包装与解包通知的主标题统一显示“交易”；交易 hash/receipt 会回写同一记录状态，专家 RouteFi swap/batch 的 toast 与本地记录以统一规则省略实际接收地址，保留完整悬停信息和复制值，复制按钮紧跟地址右侧 6px 并水平对齐 |

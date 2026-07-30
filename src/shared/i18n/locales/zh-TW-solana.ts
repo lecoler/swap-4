@@ -46,7 +46,6 @@ export const zhTWSolana: LocaleMessages = {
   "Best route": "最佳路徑",
   "Swap value": "交易估值",
   "No route details": "暫無路線詳情",
-  "Token2022 transfer fee may apply": "可能存在 Token2022 轉帳費",
   "Swap path": "兌換路徑",
   "Token creation status is normal": "代幣建立狀態是否正常",
   "Token can transfer": "代幣是否能轉帳",
