@@ -1,11 +1,12 @@
 # W Project Rules
 
-更新时间：2026-07-27
+更新时间：2026-08-01
 
 本文档记录 W 项目的长期边界规则。后续新增计划、代码或文档前，应先检查本文档，避免恢复已废弃方向或重新引入旧命名。
 
 ## 固定规则
 
+- `.env` 文件安全边界：开发者、AI 代理及诊断/审查工具不得打开、读取、搜索、打印、复制、上传或将仓库内任何 `.env`、`.env.*` 及子目录环境文件（包括 `ca/*/.env`）的内容带入终端输出、日志、截图或模型上下文；禁止以调试、验证、构建或排障为由获取其中的私钥、助记词、Token、RPC 密钥等秘密。仅允许检查文件是否存在，以及由 Vite、Node 或既有业务脚本在不回显具体值的前提下按运行时机制加载。配置排查只能依据不含秘密的 `.env.example`、文档、代码中的变量名或用户提供的脱敏状态；不得要求用户粘贴秘密值。`.env.example` 必须只保留占位符，禁止写入真实凭据。
 - `W` 是本项目固定的内部命名空间。当前网站标题、favicon、Header Logo 和对外展示名称为 `MuskSwap`；代码命名空间、localStorage key、项目文档、测试样例和内部文案默认继续使用 `W` / `w`，不回退到 `momo` / `momoswap`，也不为旧命名保留兼容迁移。
 - 项目当前范围是静态前端加 BSC `ca/bsc/Handler.sol`、Base `ca/base/Handler.sol`、Ethereum
   `ca/ethereum/Handler.sol`、Arbitrum `ca/arbitrum/Handler.sol`、PGP
