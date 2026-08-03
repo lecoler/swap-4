@@ -1,6 +1,8 @@
+import { getAddress, isAddress } from 'viem';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import '../../../styles/dialog-extras.css';
 import { formatBalanceAmount } from '../../../shared/format/number';
+import { t } from '../../../shared/i18n';
 import { TokenSelectorDialogView, type TokenImportPreviewView, type TokenSelectorTokenRowView } from '../../../shared/components/swap';
 import type { Token } from '../domains/routefi/types';
 import { isHexAddress } from '../domains/tokens/address-format';
@@ -54,6 +56,19 @@ function pinSelectedToken(tokens: Token[], selectedToken: Token | undefined): To
   return [selected, ...tokens.filter((token) => tokenKey(token) !== selectedKey)];
 }
 
+function hasInvalidMixedCaseChecksum(value: string): boolean {
+  if (!isHexAddress(value)) return false;
+  const addressBody = value.slice(2);
+  const hasLowercaseLetters = /[a-f]/.test(addressBody);
+  const hasUppercaseLetters = /[A-F]/.test(addressBody);
+  return hasLowercaseLetters && hasUppercaseLetters && !isAddress(value, { strict: true });
+}
+
+function withChecksumAddress(token: Token): Token {
+  const address = getAddress(token.address);
+  return address === token.address ? token : { ...token, address };
+}
+
 export function TokenSelector(props: TokenSelectorProps) {
   const [query, setQuery] = useState('');
   const [balanceRevision, setBalanceRevision] = useState(0);
@@ -90,8 +105,12 @@ export function TokenSelector(props: TokenSelectorProps) {
     () => selectorTokens.some((token) => token.address.toLowerCase() === normalizedQuery.toLowerCase()),
     [selectorTokens, normalizedQuery],
   );
-  const canPreviewImport = isHexAddress(normalizedQuery) && !exactAddressExists;
-  const shouldShowNoResults = visibleTokens.length === 0 && !canPreviewImport;
+  const invalidImportChecksum = !exactAddressExists && hasInvalidMixedCaseChecksum(normalizedQuery);
+  const importAddress = !exactAddressExists && !invalidImportChecksum && isHexAddress(normalizedQuery)
+    ? getAddress(normalizedQuery)
+    : undefined;
+  const canPreviewImport = Boolean(importAddress);
+  const shouldShowNoResults = visibleTokens.length === 0 && !canPreviewImport && !invalidImportChecksum;
 
   useEffect(() => {
     if (props.open) setQuery('');
@@ -100,7 +119,7 @@ export function TokenSelector(props: TokenSelectorProps) {
   useEffect(() => subscribeTokenBalanceCache(() => setBalanceRevision((value) => value + 1)), []);
 
   useEffect(() => {
-    if (!props.open || !canPreviewImport) {
+    if (!props.open || !importAddress) {
       setImportPreview({ status: 'idle' });
       return;
     }
@@ -109,18 +128,18 @@ export function TokenSelector(props: TokenSelectorProps) {
     const timeout = window.setTimeout(async () => {
       try {
         const result = props.resolveImportProbe
-          ? await props.resolveImportProbe(props.chainId, normalizedQuery as `0x${string}`, {
+          ? await props.resolveImportProbe(props.chainId, importAddress, {
               knownTokens: selectorTokens,
               owner: props.walletAccount,
             })
           : props.resolveImportToken
             ? {
-                token: await props.resolveImportToken(props.chainId, normalizedQuery as `0x${string}`, {
+                token: await props.resolveImportToken(props.chainId, importAddress, {
                   knownTokens: selectorTokens,
                 }),
                 probedAt: Date.now(),
               }
-            : await probeCustomTokenImport(props.chainId, normalizedQuery as `0x${string}`, {
+            : await probeCustomTokenImport(props.chainId, importAddress, {
                 knownTokens: selectorTokens,
                 owner: props.walletAccount,
               });
@@ -134,8 +153,7 @@ export function TokenSelector(props: TokenSelectorProps) {
       window.clearTimeout(timeout);
     };
   }, [
-    canPreviewImport,
-    normalizedQuery,
+    importAddress,
     props.chainId,
     props.open,
     props.resolveImportProbe,
@@ -145,11 +163,12 @@ export function TokenSelector(props: TokenSelectorProps) {
   ]);
 
   const selectImportedToken = (result: CustomTokenImportProbeResult) => {
+    const token = withChecksumAddress(result.token);
     const balance = props.walletAccount
-      ? (balanceSnapshot.balances[tokenKey(result.token)] ?? result.balance)?.formatted
+      ? (balanceSnapshot.balances[tokenKey(token)] ?? result.balance)?.formatted
       : undefined;
-    props.onImportToken(result.token);
-    props.onSelect({ ...result.token, imported: true, importedAt: Date.now() }, balance);
+    props.onImportToken(token);
+    props.onSelect({ ...token, imported: true, importedAt: Date.now() }, balance);
   };
 
   const toTokenView = (
@@ -176,6 +195,9 @@ export function TokenSelector(props: TokenSelectorProps) {
   };
 
   const importPreviewView = (): TokenImportPreviewView => {
+    if (invalidImportChecksum) {
+      return { status: 'error', message: t('Address checksum is invalid.') };
+    }
     if (!canPreviewImport || importPreview.status === 'idle') return { status: 'hidden' };
     if (importPreview.status === 'loading') return { status: 'loading' };
     if (importPreview.status === 'error') return { status: 'error' };

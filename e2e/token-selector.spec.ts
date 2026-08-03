@@ -43,7 +43,7 @@ test('pancake-style token selector supports search, balances, copy address, mana
   await dialog.getByLabel('搜索名称或合约地址').fill('USDT');
   const usdtRow = dialog.locator('.token-row').filter({ hasText: 'USDT' });
   await expect(usdtRow).toBeVisible();
-  await expect(usdtRow).toContainText('0x55d3...b3197955');
+  await expect(usdtRow).toContainText('0x55d3...B3197955');
   await expect(usdtRow.locator('.token-balance')).toHaveText(/\d/);
   await expect(usdtRow.getByRole('button', { name: '复制合约地址' })).toBeVisible();
   await expect(dialog.locator('.token-row strong').filter({ hasText: /^BNB$/ })).toHaveCount(0);

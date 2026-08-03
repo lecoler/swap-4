@@ -1,4 +1,5 @@
 import type { Token } from '../routefi/types';
+import { isHexAddress } from './address-format';
 import { mergeCommonTokens } from './common-tokens';
 import { mergeTokens } from './custom-tokens';
 
@@ -10,7 +11,7 @@ export interface TokenRegistry {
 
 export function buildTokenRegistry(chainId: number, baseTokens: Token[], customTokens: Token[]): TokenRegistry {
   const tokens = mergeTokens(mergeCommonTokens(chainId, baseTokens), customTokens).filter(
-    (token) => token.chainId === chainId,
+    (token) => token.chainId === chainId && isHexAddress(token.address),
   );
   return {
     chainId,

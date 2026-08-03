@@ -146,6 +146,7 @@ export const zhTWEvm: LocaleMessages = {
   "Select pay token": "選擇支付代幣",
   "Select receive token": "選擇接收代幣",
   "Copy contract address": "複製合約地址",
+  "Address checksum is invalid.": "地址校驗和無效。",
   "Enter a valid ERC-20 contract address.": "請輸入有效的 ERC-20 合約地址。",
   "Native tokens do not need ERC20 metadata reads.": "原生幣不需要讀取 ERC20 元資料。",
   "Token symbol could not be read.": "無法讀取代幣符號。",

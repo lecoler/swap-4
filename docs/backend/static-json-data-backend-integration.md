@@ -109,7 +109,7 @@
 | `chainId` | 必须等于 Manifest key 与文件名 chain id |
 | `version` | 必须等于对应 Manifest entry version |
 | `tokens` | 数组，最多 5000 项；顺序不表示榜单顺序 |
-| `address` | EVM 为非零 20-byte 地址，大小写不敏感去重；Solana 为可解码的 32-byte Base58 mint，区分大小写 |
+| `address` | EVM 为非零、完整 20-byte 地址，大小写不敏感去重，最终发布必须使用后端校验后的 EIP-55 形式；Solana 为可解码的 32-byte Base58 mint，区分大小写 |
 | `symbol` | trim 后 1–24 字符 |
 | `name` | 可选，trim 后 1–80 字符 |
 | `decimals` | EVM 0–36；Solana 0–255 |
@@ -117,6 +117,8 @@
 | `visible` | 必填 boolean；临时隐藏用 `false`，彻底下架才从完整快照移除 |
 
 不允许价格、余额、路由、风险、内盘类型、排序权重或业务临时字段。原生币不以零地址 token 记录写入列表。
+
+前端 parser 为兼容已经缓存或发布的历史 Token List，仍接受完整的 EVM 十六进制地址；EVM adapter 在用户可见与复制边界统一派生 EIP-55。该兼容不放宽新发布要求，后台不得继续输出全小写或 checksum 错误的混合大小写地址。
 
 新发布 token icon 只允许 `png/jpg/jpeg/webp/avif` 栅格图片，不接受 SVG。
 

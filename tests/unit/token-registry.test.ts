@@ -32,4 +32,19 @@ describe('token registry', () => {
     expect(findTokenInRegistry(registry, custom.address)?.symbol).toBe('W');
     expect(registry.tokens.filter((token) => token.address.toLowerCase() === custom.address).length).toBe(1);
   });
+
+  it('drops malformed persisted custom-token addresses before rendering', () => {
+    const malformed: Token = {
+      chainId: 56,
+      address: '0x123' as `0x${string}`,
+      symbol: 'BAD',
+      decimals: 18,
+      imported: true,
+    };
+
+    const registry = buildTokenRegistry(56, [], [malformed]);
+
+    expect(findTokenInRegistry(registry, malformed.address)).toBeUndefined();
+    expect(registry.tokens.some((token) => token.symbol === malformed.symbol)).toBe(false);
+  });
 });

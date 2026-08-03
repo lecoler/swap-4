@@ -7,6 +7,7 @@
 - 对外品牌为 `MuskSwap`，内部代码命名空间和 localStorage key 保持 `W` / `w`。
 - 项目是 Vite 构建的静态 Web3 前端，生产范围包含前端及六条 EVM 链各自的 Handler 合约，不依赖自建生产报价/签名后端。
 - 当前全局网络入口开放 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Solana；六条 EVM 链共享按 chainId 参数化的 EVM runtime，BSC 仍是无历史偏好时的默认 EVM 链。
+- 2026-08-03 EVM 选币与自定义代币管理已统一使用 EIP-55 地址展示和复制：列表仍保留紧凑文本，但完整 checksum 地址进入 `title` 与剪贴板；内部搜索、去重、余额和缓存 identity 继续按小写比较。未知地址导入接受完整全小写形式并在探测前规范化，checksum 错误的混合大小写输入会直接提示且不发起链上读取；Solana mint 与原生币展示不受影响。
 - 2026-08-03 BSC `evm-v2-child` 选币规则已增加直接母币锚点：当前链 V2 Routing Handler 已部署、交易对恰好只有一个 V2 子币，且另一侧地址直接存在于该子币 `additionalBaseAddresses` 时，允许非常用母币与子币双向选择并按相同规则恢复历史币对。普通 RouteFi、未配置母币、两个 V2 子币、递归母币、无已部署 Handler 的链及其他模式继续执行原 common token 约束。
 - 2026-07-28 首笔可用报价优化前后均已完成生产 preview 基线：刷新任务 in-flight 时收到的显式 `runNow()` 现在合并一次完成后立即补跑，不再丢失并等待链级周期；有效金额至当前报价成功、明确失败或 12 秒上限期间暂停公告自动加载、Footer/deferred locale、榜单后台加载、整表余额预取、完整 RPC 测速和交易详情 runtime，用户主动入口仍可绕过。BSC 未连接 Fast/Slow 4G、BSC 已连接 Slow 4G 与 Base 未连接 Slow 4G 各 3 次最终中位数为 `1659/3276/3538/3294ms`，窗口 JS 分别为 `122.62/119.69/146.52/119.24KiB`，输入→报价 RPC 为 `2/2/3/2`；交易详情延后相对同机上一版慢网基线为 BSC/Base 再降低约 `12.7%`，CLS 中位数从约 `0.064` 降至 `0.039`。四类场景均无禁止资源、应用控制台错误或横向溢出。
 - 2026-07-28 完成 EVM 首次询价加载优化：金额框意图阶段新增 swap refresh 与 Handler tax effect 并发预取，模块预取不发送报价或链上请求；Handler tax effect 在有效金额或 selection 测税路线就绪时挂载，保留无金额 RouteFi 初始化测税，RouteFi pending 提交跟踪只在钱包恢复后挂载，开发期询价时序记录不再进入生产静态图。当前 SwapPage 为 21,139B/20.64KiB、静态闭包为 63,080B/61.60KiB，仍通过严格门禁；viem/crypto 与 Solana SDK 边界未改变。

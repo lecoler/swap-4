@@ -1,3 +1,4 @@
+import { getAddress } from 'viem';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
@@ -30,6 +31,18 @@ const custom: Token = {
   decimals: 18,
   imported: true,
 };
+
+function invalidateChecksum(address: string): string {
+  const characters = [...address];
+  const index = characters.findIndex((character, characterIndex) => (
+    characterIndex >= 2 && /[a-fA-F]/.test(character)
+  ));
+  if (index < 0) throw new Error('Test address must contain a hexadecimal letter.');
+  characters[index] = characters[index] === characters[index]?.toLowerCase()
+    ? characters[index]?.toUpperCase()
+    : characters[index]?.toLowerCase();
+  return characters.join('');
+}
 
 function renderSelector(overrides: Partial<Parameters<typeof TokenSelector>[0]> = {}) {
   return render(
@@ -81,6 +94,21 @@ describe('TokenSelector', () => {
     expect(nativeRow?.textContent).toContain('Native Token');
     expect(nativeRow?.textContent).not.toContain('0x0000...00000000');
     expect(nativeRow?.querySelector('.copy-icon-button')).toBeNull();
+  });
+
+  it('shows, exposes, and copies the checksum address without changing token identity', async () => {
+    const writeText = vi.fn(async () => undefined);
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true });
+    const checksumAddress = getAddress(usdt.address);
+    renderSelector();
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'USDT' } });
+
+    const addressText = screen.getByTitle(checksumAddress);
+    expect(addressText.textContent).toBe('0x55d3...B3197955');
+    fireEvent.click(screen.getByRole('button', { name: '复制合约地址' }));
+
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith(checksumAddress));
   });
 
   it('filters tokens by query', () => {
@@ -177,6 +205,70 @@ describe('TokenSelector', () => {
 
     expect(onImportToken).toHaveBeenCalledOnce();
     expect(onSelect).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  it('normalizes a lowercase import address before resolving and persisting it', async () => {
+    vi.useFakeTimers();
+    const checksumAddress = getAddress(usdt.address);
+    const onImportToken = vi.fn();
+    const resolveImportToken = vi.fn(async (
+      chainId: number,
+      address: `0x${string}`,
+    ): Promise<Token> => ({
+      chainId,
+      address,
+      symbol: 'NEW',
+      name: 'New Token',
+      decimals: 18,
+    }));
+    renderSelector({
+      chainId: 999,
+      selectedToken: undefined,
+      tokens: [],
+      onImportToken,
+      resolveImportToken,
+    });
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), {
+      target: { value: usdt.address },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(resolveImportToken).toHaveBeenCalledWith(
+      999,
+      checksumAddress,
+      expect.objectContaining({ knownTokens: [] }),
+    );
+    expect(screen.getByTitle(checksumAddress).textContent).toBe('0x55d3...B3197955');
+    fireEvent.click(screen.getByRole('button', { name: '导入' }));
+    expect(onImportToken).toHaveBeenCalledWith(expect.objectContaining({ address: checksumAddress }));
+    vi.useRealTimers();
+  });
+
+  it('rejects an unknown mixed-case address with an invalid checksum before probing', async () => {
+    vi.useFakeTimers();
+    const resolveImportToken = vi.fn();
+    const invalidAddress = invalidateChecksum(getAddress(usdt.address));
+    renderSelector({
+      chainId: 999,
+      selectedToken: undefined,
+      tokens: [],
+      resolveImportToken,
+    });
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), {
+      target: { value: invalidAddress },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+
+    expect(screen.getByText('地址校验和无效。')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '导入' })).toBeNull();
+    expect(resolveImportToken).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 

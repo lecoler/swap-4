@@ -1,3 +1,4 @@
+import { getAddress } from 'viem';
 import { t } from '../../../shared/i18n';
 import { ZERO_ADDRESS } from '../config/chains';
 import { compactAddress } from '../domains/tokens/address-format';
@@ -9,12 +10,15 @@ interface TokenAddressLineProps {
 }
 
 export function TokenAddressLine(props: TokenAddressLineProps) {
+  const isNative = props.address.toLowerCase() === ZERO_ADDRESS;
+  const address = isNative ? props.address : getAddress(props.address);
+
   return (
     <TokenAddressLineView
-      address={props.address}
-      compactAddress={compactAddress(props.address)}
+      address={address}
+      compactAddress={compactAddress(address)}
       nativeLabel={props.nativeLabel}
-      isNative={props.address.toLowerCase() === ZERO_ADDRESS}
+      isNative={isNative}
       copyLabel={t('Copy contract address')}
     />
   );

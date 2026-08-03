@@ -20,7 +20,7 @@ export interface TokenSelectorTokenRowView {
 export type TokenImportPreviewView =
   | { status: 'hidden' | 'idle' }
   | { status: 'loading' }
-  | { status: 'error' }
+  | { status: 'error'; message?: string }
   | { status: 'resolved'; token: TokenSelectorTokenRowView; onImport: () => void };
 
 interface TokenSelectorDialogViewProps {
@@ -81,7 +81,9 @@ function renderImportPreview(importPreview: TokenImportPreviewView) {
       </div>
     );
   }
-  if (importPreview.status === 'error') return <div class="empty-state import-empty">{t('No importable token found')}</div>;
+  if (importPreview.status === 'error') {
+    return <div class="empty-state import-empty">{importPreview.message ?? t('No importable token found')}</div>;
+  }
   if (importPreview.status !== 'resolved') return null;
   return (
     <div class="token-import-row">
