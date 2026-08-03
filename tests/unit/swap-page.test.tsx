@@ -53,6 +53,7 @@ import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routef
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 import { clearNativeMaxGasBudgetForTests } from '../../src/ecosystems/evm/features/swap/core/native-max-amount';
+import { storeExpertModeEnabled } from '../../src/ecosystems/evm/features/swap/page/expert-mode';
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
   loadCached: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
@@ -2802,6 +2803,28 @@ describe('SwapPage quote timing', () => {
         .map((element) => element.textContent);
       expect(symbols).toEqual(index % 2 === 0 ? ['USDT', 'TAX'] : ['TAX', 'USDT']);
     }
+  });
+
+  it('disables expert mode while an internal pool is active', async () => {
+    storeExpertModeEnabled(true);
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, taxedToken, usdt);
+    handlerPoolTypesMock.detect.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: 'fourmeme',
+    });
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, taxedToken]));
+    const { container } = render(
+      <SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />,
+    );
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+
+    expect(container.querySelector('[data-swap-mode]')?.getAttribute('data-swap-mode')).toBe('fourmeme');
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+
+    const expertModeSwitch = await screen.findByRole('switch', { name: '专家模式' });
+    expect((expertModeSwitch as HTMLButtonElement).disabled).toBe(true);
+    expect(expertModeSwitch.getAttribute('aria-checked')).toBe('false');
   });
 
   it('shows independent approval and trade actions when atomic batching is disabled', async () => {

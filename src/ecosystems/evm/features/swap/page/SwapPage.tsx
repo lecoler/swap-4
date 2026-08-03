@@ -2025,8 +2025,8 @@ export function SwapPage(props: SwapPageProps) {
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           gasSavingDisabled={batchSettings.gasSavingDisabled || isSubmitAttemptLoading(submitAttempt.state.phase)}
           gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
-          expertModeEnabled={expertModeEnabled}
-          expertModeDisabled={recipientControlsDisabled}
+          expertModeEnabled={expertModeEnabled && !isInternalSwapMode(activeSwapMode)}
+          expertModeDisabled={recipientControlsDisabled || isInternalSwapMode(activeSwapMode)}
           preciseApprovalEnabled={approvalMode === 'exact'}
           preciseApprovalDisabled={approvalModeControlsDisabled}
           approvalManagementDisabled={!wallet}

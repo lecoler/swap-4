@@ -24,6 +24,8 @@ export const zhTWApp: LocaleMessages = {
   "View transaction on block explorer": "在區塊瀏覽器查看交易",
   "Risk Check": "風險檢測",
   "Expert Mode": "專家模式",
+  "Expert Mode info": "專家模式說明",
+  "Allows specifying another recipient wallet address.": "允許指定其他接收錢包地址",
   "Recipient address": "接收地址",
   "Use current wallet": "使用目前錢包",
   "Enter a valid recipient address": "請輸入有效接收地址",

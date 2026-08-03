@@ -35,6 +35,40 @@ describe('SwapSettingsDialog', () => {
     expect(screen.queryByRole('switch', { name: '专家模式' })).toBeNull();
   });
 
+  it('disables expert mode when the host marks it unavailable', () => {
+    const onExpertModeChange = vi.fn();
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        expertModeEnabled={false}
+        expertModeDisabled
+        onExpertModeChange={onExpertModeChange}
+      />,
+    );
+
+    const expertModeSwitch = screen.getByRole('switch', { name: '专家模式' });
+    expect((expertModeSwitch as HTMLButtonElement).disabled).toBe(true);
+    expect(expertModeSwitch.getAttribute('aria-checked')).toBe('false');
+    fireEvent.click(expertModeSwitch);
+    expect(onExpertModeChange).not.toHaveBeenCalled();
+  });
+
+  it('explains expert mode with a tooltip', async () => {
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        expertModeEnabled={false}
+        onExpertModeChange={vi.fn()}
+      />,
+    );
+
+    const helpButton = screen.getByRole('button', { name: '专家模式说明' });
+    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
+    fireEvent.mouseEnter(helpButton);
+
+    expect((await screen.findByRole('tooltip')).textContent).toContain('允许指定其他接收钱包地址');
+  });
+
   it('shows auto slippage only when host opts in', () => {
     const onAutoSlippageChange = vi.fn();
     const onSlippage = vi.fn();
