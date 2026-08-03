@@ -10,7 +10,6 @@ import { buildHandlerPriceCacheKey } from '../../../domains/handler/handler-pric
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import { setCachedPrices } from '../../../domains/market/price-cache';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
-import type { FourMemeNativeBuyRoute } from '../../../domains/quotes/internal/fourmeme-native-buy-route';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { QuoteRequestContext, QuoteResult } from '../../../domains/quotes/quote-source';
 import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/quote-polling';
@@ -28,7 +27,6 @@ import {
 } from '../../../domains/wallet/swap-allowance-snapshot';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
-import { t } from '../../../../../shared/i18n';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
@@ -460,15 +458,12 @@ export async function runSwapRefreshRuntime(
               quoteSide: input.pollingQuoteContext.quoteSide,
               inputAmount,
               outputAmount,
-              execution: input.internalModeInitState.execution,
-              raisedTokenAddress: input.internalModeInitState.raisedToken.address,
             })
           : loadedMode.kind === 'flap'
             ? loadedMode.module.buildFlapAmountRefreshPlan({
                 chainId: input.chainId,
                 match: input.internalModeInitState.match,
                 inputAmount,
-                execution: input.internalModeInitState.execution,
                 raisedTokenAddress: input.internalModeInitState.raisedToken.address,
               })
             : loadedMode.module.buildOpenFourAmountRefreshPlan({
@@ -484,66 +479,28 @@ export async function runSwapRefreshRuntime(
           source: `${mode}:amount-refresh`,
           plan,
         });
-        let aggregateValues = aggregate.values;
-        if (loadedMode.kind === 'fourmeme' && input.internalModeInitState.execution === 'native-buy') {
-          const helperQuoteAmount = aggregate.values['fourmeme.calcTokenOut'];
-          let quoteAmount: bigint;
-          let nativeBuyRoute: FourMemeNativeBuyRoute = { kind: 'helper3' };
-          if (typeof helperQuoteAmount === 'bigint' && helperQuoteAmount > 0n) {
-            quoteAmount = helperQuoteAmount;
-          } else {
-            try {
-              const stockQuote = await loadedMode.module.quoteFourMemePancakeV3StockNativeBuy({
-                chainId: input.chainId,
-                raisedTokenAddress: input.internalModeInitState.raisedToken.address,
-                inputAmount,
-                slippageBps: input.pollingQuoteContext.slippageBps,
-              });
-              quoteAmount = stockQuote.quoteAmount;
-              nativeBuyRoute = stockQuote.route;
-            } catch {
-              throw new Error(t('FourMeme BNB purchase route is unavailable.'));
-            }
-          }
-          const bridgeAggregate = await executeAggregateReadPlan({
-            chainId: input.chainId,
-            source: `${mode}:native-buy-refresh`,
-            plan: loadedMode.module.buildFourMemeNativeBuyQuotePlan({
-              chainId: input.chainId,
-              match: input.internalModeInitState.match,
-              quoteAmount,
-            }),
-          });
-          aggregateValues = {
-            ...aggregate.values,
-            ...bridgeAggregate.values,
-            'fourmeme.nativeBuyRoute': nativeBuyRoute,
-          };
-        }
         const result = loadedMode.kind === 'fourmeme'
           ? loadedMode.module.buildFourMemeQuoteResultFromAggregate({
               context: input.pollingQuoteContext,
               requestKey,
               match: input.internalModeInitState.match,
-              execution: input.internalModeInitState.execution,
               raisedToken: input.internalModeInitState.raisedToken,
-              values: aggregateValues,
+              values: aggregate.values,
             })
           : loadedMode.kind === 'flap'
             ? loadedMode.module.buildFlapQuoteResultFromAggregate({
                 context: input.pollingQuoteContext,
                 requestKey,
                 match: input.internalModeInitState.match,
-                execution: input.internalModeInitState.execution,
                 raisedToken: input.internalModeInitState.raisedToken,
-                values: aggregateValues,
+                values: aggregate.values,
               })
             : loadedMode.module.buildOpenFourQuoteResultFromAggregate({
                 context: input.pollingQuoteContext,
                 requestKey,
                 match: input.internalModeInitState.match,
                 runtime: input.internalModeInitState.openFourRuntime as OpenFourRuntime,
-                values: aggregateValues,
+                values: aggregate.values,
               });
         applyQuoteRefreshResult(result, requestKey);
       } catch (quoteError) {

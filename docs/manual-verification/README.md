@@ -14,10 +14,6 @@
   `0.001 OKB` 充值、双 RPC funded 门禁、生产入口、自动化、首屏矩阵与
   Chrome 验收已完成；仅保留用户逐笔授权后的 Swap、wrap/unwrap、
   Approve、EIP-5792 与五个 V2 主网写入。
-- [`fourmeme-flap-native-buy.md`](fourmeme-flap-native-buy.md)：FourMeme / Flap
-  非原生募集币内盘的 BNB Exact Input 一键买入已完成代码、只读模拟和浏览器门禁验证；
-  仅保留用户逐笔确认后的两个协议小额主网广播验收。
-
 ## 已完成并清理
 
 - BSC 主网真实交易闭环已由用户在 2026-07-22 确认完成人工验证；原临时验收清单已删除，稳定结论已写入 [`../project-status.md`](../project-status.md) 和 [`../routefi-onchain-integration.md`](../routefi-onchain-integration.md)。

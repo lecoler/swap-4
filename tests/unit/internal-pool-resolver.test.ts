@@ -207,7 +207,7 @@ describe('internal pool resolver', () => {
     });
   });
 
-  it('keeps BNB selected for a FourMeme non-native raised-token buy', async () => {
+  it('does not match BNB to a FourMeme non-native raised-token pool', async () => {
     const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
     const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436';
     mockHandlerKinds({
@@ -216,15 +216,10 @@ describe('internal pool resolver', () => {
     });
     readContractMock.mockResolvedValue(tokenInfo(candidateToken.address, raisedTokenAddress));
 
-    await expect(resolveInternalPool('fourmeme', context(bnb, candidateToken))).resolves.toEqual({
-      kind: 'fourmeme',
-      mainTokenAddress: candidateToken.address,
-      raisedTokenAddress,
-      isSell: false,
-    });
+    await expect(resolveInternalPool('fourmeme', context(bnb, candidateToken))).resolves.toBeUndefined();
   });
 
-  it('keeps BNB selected for a Flap non-native raised-token buy only when Portal bridging is enabled', async () => {
+  it('does not match BNB to a Flap non-native raised-token pool even when Portal bridging is enabled', async () => {
     const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
     const flapToken: Token = {
       chainId: 56,
@@ -237,17 +232,9 @@ describe('internal pool resolver', () => {
       [bnb.address]: 'routefi',
       [flapToken.address]: 'flap',
     });
-    readContractMock.mockResolvedValueOnce(flapInfo(raisedTokenAddress, false));
+    readContractMock.mockResolvedValue(flapInfo(raisedTokenAddress, true));
 
     await expect(resolveInternalPool('flap', context(bnb, flapToken))).resolves.toBeUndefined();
-
-    readContractMock.mockResolvedValueOnce(flapInfo(raisedTokenAddress, true));
-    await expect(resolveInternalPool('flap', context(bnb, flapToken))).resolves.toEqual({
-      kind: 'flap',
-      mainTokenAddress: flapToken.address,
-      raisedTokenAddress,
-      isSell: false,
-    });
   });
 
   it('detects OpenFour when input is the main token and quoteAsset matches output token', async () => {

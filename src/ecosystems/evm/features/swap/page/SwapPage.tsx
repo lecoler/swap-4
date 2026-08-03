@@ -804,13 +804,9 @@ export function SwapPage(props: SwapPageProps) {
     }),
     [activeInternalMatch, activeSwapMode, chainId, tokenIn, tokenOut, wallet?.account],
   );
-  // Flap 和内盘 BNB 桥接只支持 swap exact input，命中后锁定下方接收输入框。
+  // Flap 只支持 swap exact input，命中后锁定下方接收输入框。
   const receiveInputReadonly = internalModeKind === 'flap'
-    || quoteResult?.sourceId === 'flap'
-    || (
-      internalModeInitState?.key === internalModeInitKey
-      && internalModeInitState.execution === 'native-buy'
-    );
+    || quoteResult?.sourceId === 'flap';
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
     quoteResult,

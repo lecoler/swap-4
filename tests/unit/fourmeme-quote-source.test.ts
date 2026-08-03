@@ -3,13 +3,16 @@ import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { clearHandlerPoolTypeCache } from '../../src/ecosystems/evm/domains/handler/handler-pool-types';
 import { FourMemeQuoteSource } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-quote-source';
 import { createQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-source-registry';
-import type { QuoteRequestContext, QuoteSource } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import {
+  QuoteUnsupportedError,
+  type QuoteRequestContext,
+  type QuoteSource,
+} from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
 const multicallMock = vi.hoisted(() => vi.fn());
 const handlerReadContractMock = vi.hoisted(() => vi.fn());
-const stockNativeBuyQuoteMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../src/ecosystems/evm/domains/handler/handler-client', () => ({
   createHandlerPublicClient: () => ({
@@ -22,10 +25,6 @@ vi.mock('../../src/ecosystems/evm/domains/quotes/internal/internal-public-client
     readContract: readContractMock,
     multicall: multicallMock,
   }),
-}));
-
-vi.mock('../../src/ecosystems/evm/domains/quotes/internal/fourmeme-native-buy-route', () => ({
-  quoteFourMemePancakeV3StockNativeBuy: stockNativeBuyQuoteMock,
 }));
 
 const fourToken = {
@@ -73,8 +72,6 @@ describe('FourMemeQuoteSource', () => {
     readContractMock.mockReset();
     multicallMock.mockReset();
     handlerReadContractMock.mockReset();
-    stockNativeBuyQuoteMock.mockReset();
-    stockNativeBuyQuoteMock.mockRejectedValue(new Error('no stock route'));
     handlerReadContractMock.mockResolvedValue([1n, 0n]);
     readContractMock.mockImplementation(async ({ functionName }) => {
       if (functionName === '_tokenInfos') {
@@ -148,137 +145,19 @@ describe('FourMemeQuoteSource', () => {
     );
   });
 
-  it('quotes a non-native raised-token buy through the Helper3 BNB bridge', async () => {
+  it('does not quote BNB against a non-native raised token', async () => {
     const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const;
-    const tokenInfo = [
-      ZERO_ADDRESS,
-      raisedTokenAddress,
-      1n,
-      0n,
-      1000n,
-      0n,
-      0n,
-      500n,
-      0n,
-      0n,
-      0n,
-      0n,
-      0n,
-    ] as const;
-    const quoteAmount = 2n * 10n ** 18n;
-    const outputAmount = 300n * 10n ** 18n;
     readContractMock.mockImplementation(async ({ functionName }) => {
-      if (functionName === '_tokenInfos') return tokenInfo;
-      if (functionName === 'tryBuy') {
-        return [
-          ZERO_ADDRESS,
-          raisedTokenAddress,
-          outputAmount,
-          quoteAmount,
-          0n,
-          0n,
-          quoteAmount,
-          quoteAmount,
-        ];
-      }
-      throw new Error(`unexpected ${functionName}`);
-    });
-    multicallMock.mockResolvedValueOnce([tokenInfo, quoteAmount]);
-
-    const quote = await new FourMemeQuoteSource().quote(
-      fourContext({
-        inputToken: bnb,
-        outputToken: fourToken,
-        payAmount: '1',
-      }),
-      { requestKey: 'four-native-bridge' },
-    );
-
-    expect(quote.outputAmount).toBe(outputAmount.toString());
-    expect(quote.raw).toMatchObject({
-      kind: 'fourmeme',
-      execution: 'native-buy',
-      nativeBuyRoute: { kind: 'helper3' },
-    });
-    expect(multicallMock).toHaveBeenCalledWith(expect.objectContaining({
-      contracts: expect.arrayContaining([
-        expect.objectContaining({
-          functionName: 'calcTokenOut',
-          args: [raisedTokenAddress, 1n * 10n ** 18n],
-        }),
-      ]),
-    }));
-    expect(readContractMock).toHaveBeenCalledWith(expect.objectContaining({
-      functionName: 'tryBuy',
-      args: [fourToken.address, 0n, quoteAmount],
-    }));
-  });
-
-  it('falls back to a verified Pancake V3 stock route when Helper3 has no path', async () => {
-    const raisedTokenAddress = '0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436' as const;
-    const pool = '0xdEbed59510885E29CE1D3DA0e5412d49D21f0354' as const;
-    const tokenInfo = [
-      ZERO_ADDRESS,
-      raisedTokenAddress,
-      1n,
-      0n,
-      1000n,
-      0n,
-      0n,
-      500n,
-      0n,
-      0n,
-      0n,
-      0n,
-      0n,
-    ] as const;
-    const quoteAmount = 2n * 10n ** 18n;
-    const outputAmount = 300n * 10n ** 18n;
-    multicallMock.mockRejectedValueOnce(new Error('Empty Path'));
-    stockNativeBuyQuoteMock.mockResolvedValueOnce({
-      quoteAmount,
-      route: {
-        kind: 'pancake-v3-stock',
-        router: '0x1de460f363AF910f51726DEf188F9004276Bf4bc',
-        factory: '0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865',
-        pool,
-        fee: 2500,
-        tokenMiddle: raisedTokenAddress,
-      },
-    });
-    readContractMock.mockImplementation(async ({ functionName }) => {
-      if (functionName === '_tokenInfos') return tokenInfo;
-      if (functionName === 'tryBuy') {
-        return [ZERO_ADDRESS, raisedTokenAddress, outputAmount, quoteAmount, 0n, 0n, quoteAmount, quoteAmount];
+      if (functionName === '_tokenInfos') {
+        return [ZERO_ADDRESS, raisedTokenAddress, 1n, 0n, 1000n, 0n, 0n, 500n, 0n, 0n, 0n, 0n, 0n];
       }
       throw new Error(`unexpected ${functionName}`);
     });
 
-    const quote = await new FourMemeQuoteSource().quote(
+    await expect(new FourMemeQuoteSource().quote(
       fourContext({ inputToken: bnb, outputToken: fourToken, payAmount: '1' }),
-      { requestKey: 'four-stock-native-bridge' },
-    );
-
-    expect(quote.routeLabel).toBe('Pancake V3 → FourMeme');
-    expect(quote.routeTokens.map((address) => address.toLowerCase())).toEqual([
-      bnb.address,
-      raisedTokenAddress.toLowerCase(),
-      fourToken.address,
-    ]);
-    expect(quote.raw).toMatchObject({
-      kind: 'fourmeme',
-      execution: 'native-buy',
-      nativeBuyRoute: {
-        kind: 'pancake-v3-stock',
-        pool,
-        fee: 2500,
-      },
-    });
-    expect(stockNativeBuyQuoteMock).toHaveBeenCalledWith({
-      chainId: 56,
-      raisedTokenAddress: raisedTokenAddress.toLowerCase(),
-      inputAmount: 1n * 10n ** 18n,
-      slippageBps: 50,
-    });
+      { requestKey: 'four-non-native-raised-token' },
+    )).rejects.toBeInstanceOf(QuoteUnsupportedError);
+    expect(multicallMock).not.toHaveBeenCalled();
   });
 });

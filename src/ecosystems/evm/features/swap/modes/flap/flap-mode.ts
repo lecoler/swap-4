@@ -6,11 +6,7 @@ import { flapInitAbi } from '../../../../domains/quotes/internal/flap-init-abi';
 import { flapQuoteAbi } from '../../../../domains/quotes/internal/flap-quote-abi';
 import { buildFlapRouteLabel } from '../../../../domains/quotes/internal/flap-mapper';
 import { applySlippageValue } from '../../../../domains/quotes/internal/internal-quote-math';
-import { ZERO_ADDRESS } from '../../../../config/chains';
-import type {
-  InternalPoolMatch,
-  InternalTradeExecution,
-} from '../../../../domains/quotes/internal/internal-pool-types';
+import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
 import type { FlapRawQuote } from '../../../../domains/quotes/internal/flap-quote-source';
 import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
@@ -27,7 +23,6 @@ export interface FlapAmountRefreshInput {
   chainId: number;
   match: InternalPoolMatch;
   inputAmount: bigint;
-  execution: InternalTradeExecution;
   raisedTokenAddress: Address;
 }
 
@@ -75,9 +70,7 @@ export function buildFlapInitPlan(input: FlapModeInput): AggregateReadPlan {
 
 export function buildFlapAmountRefreshPlan(input: FlapAmountRefreshInput): AggregateReadPlan {
   const contracts = requireContracts(input.chainId);
-  const quoteToken = input.execution === 'native-buy'
-    ? ZERO_ADDRESS as Address
-    : input.raisedTokenAddress;
+  const quoteToken = input.raisedTokenAddress;
   return {
     items: [
       buildFlapTokenInfoItem(input),
@@ -200,25 +193,10 @@ export function getFlapQuoteTokenAddressFromValue(input: {
   return resolveFlapContractQuoteToken(input.match, normalizeFlapTokenInfo(input.value));
 }
 
-export function getFlapInitContextFromValue(input: {
-  match: InternalPoolMatch;
-  value: unknown;
-}): {
-  quoteTokenAddress: Address;
-  nativeToQuoteSwapEnabled: boolean;
-} {
-  const tokenInfo = normalizeFlapTokenInfo(input.value);
-  return {
-    quoteTokenAddress: resolveFlapContractQuoteToken(input.match, tokenInfo),
-    nativeToQuoteSwapEnabled: Boolean(tokenInfo.nativeToQuoteSwapEnabled),
-  };
-}
-
 export function buildFlapQuoteResultFromAggregate(input: {
   context: QuoteRequestContext;
   requestKey: string;
   match: InternalPoolMatch;
-  execution: InternalTradeExecution;
   raisedToken: Token;
   values: Record<string, unknown>;
 }): QuoteResult {
@@ -231,16 +209,11 @@ export function buildFlapQuoteResultFromAggregate(input: {
   if (tokenInfo.quoteTokenAddress.toLowerCase() !== input.raisedToken.address.toLowerCase()) {
     throw new Error('FLAP_RAISED_TOKEN_CHANGED');
   }
-  if (input.execution === 'native-buy' && !tokenInfo.nativeToQuoteSwapEnabled) {
-    throw new Error('FLAP_NATIVE_BUY_DISABLED');
-  }
-
   const inputAmount = BigInt(decimalToUnits(input.context.payAmount, input.context.inputToken.decimals));
   const amountOutMinValue = applySlippageValue(quotedOutputAmount, input.context.slippageBps);
   const routeLabel = buildFlapRouteLabel(input.match);
   const raw: FlapRawQuote = {
     kind: 'flap',
-    execution: input.execution,
     match: input.match,
     contracts,
     tokenInfo,

@@ -14,8 +14,7 @@ const OBSERVED_GAS_HEADROOM_DENOMINATOR = 100n;
 export const NATIVE_MAX_GAS_LIMIT_BY_MODE: Readonly<Record<SwapMode, bigint>> = {
   'native-wrap': 120_000n,
   'evm-v2-child': 2_500_000n,
-  // The verified FourMeme stock bridge simulation used ~656k gas before the final send buffer.
-  fourmeme: 800_000n,
+  fourmeme: 600_000n,
   openfour: 600_000n,
   flap: 600_000n,
   routefi: 2_500_000n,

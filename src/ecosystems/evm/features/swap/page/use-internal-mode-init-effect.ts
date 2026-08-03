@@ -1,11 +1,7 @@
 import { useEffect, type Dispatch, type StateUpdater } from 'preact/hooks';
-import { ZERO_ADDRESS } from '../../../config/chains';
 import { t } from '../../../../../shared/i18n';
 import type { Address, Token } from '../../../domains/routefi/types';
-import type {
-  InternalPoolMatch,
-  InternalTradeExecution,
-} from '../../../domains/quotes/internal/internal-pool-types';
+import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import {
   registerInternalListingToken,
@@ -92,7 +88,6 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           plan,
         });
         if (cancelled) return;
-        let flapNativeToQuoteSwapEnabled = false;
         let openFourRuntime: OpenFourRuntime | undefined;
         let actualRaisedAddress: Address | undefined;
         if (mode === 'fourmeme') {
@@ -100,12 +95,10 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           actualRaisedAddress = tokenInfo?.[1] as Address | undefined;
         }
         if (loadedMode.kind === 'flap') {
-          const flapRuntime = loadedMode.module.getFlapInitContextFromValue({
+          actualRaisedAddress = loadedMode.module.getFlapQuoteTokenAddressFromValue({
             match,
             value: init.values['flap.getTokenV7'],
           });
-          actualRaisedAddress = flapRuntime.quoteTokenAddress;
-          flapNativeToQuoteSwapEnabled = flapRuntime.nativeToQuoteSwapEnabled;
         }
         if (loadedMode.kind === 'openfour') {
           const openFour = loadedMode.module.buildOpenFourInitContextFromAggregate(init.values);
@@ -134,14 +127,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         };
         addInternalListingToken(raisedToken);
 
-        const nativeBuyEnabled = !match.isSell
-          && sameTokenAddress(tokenIn.address, ZERO_ADDRESS)
-          && !internalRaisedMatches(input.chainId, actualRaisedAddress, selectedRaisedToken)
-          && (
-            mode === 'fourmeme'
-            || (mode === 'flap' && flapNativeToQuoteSwapEnabled)
-          );
-        if (!nativeBuyEnabled && !internalRaisedMatches(input.chainId, actualRaisedAddress, selectedRaisedToken)) {
+        if (!internalRaisedMatches(input.chainId, actualRaisedAddress, selectedRaisedToken)) {
           const displayedRaisedAddress = resolveDisplayedInternalRaisedAddress(input.chainId, actualRaisedAddress, selectedRaisedToken);
           const displayedRaisedToken = displayedRaisedAddress && sameTokenAddress(displayedRaisedAddress, raisedToken.address)
             ? raisedToken
@@ -161,12 +147,13 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           }
         }
 
-        const execution: InternalTradeExecution = nativeBuyEnabled ? 'native-buy' : 'direct';
         const normalizedMatch: InternalPoolMatch = {
           ...match,
-          raisedTokenAddress: nativeBuyEnabled
-            ? actualRaisedAddress.toLowerCase() as Address
-            : resolveDisplayedInternalRaisedAddress(input.chainId, actualRaisedAddress, selectedRaisedToken) ?? match.raisedTokenAddress,
+          raisedTokenAddress: resolveDisplayedInternalRaisedAddress(
+            input.chainId,
+            actualRaisedAddress,
+            selectedRaisedToken,
+          ) ?? match.raisedTokenAddress,
         };
         allowanceRuntime.writeInternalInitAllowance({
           chainId: input.chainId,
@@ -180,7 +167,6 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         const nextState: InternalModeInitState = {
           key: input.internalModeInitKey,
           match: normalizedMatch,
-          execution,
           raisedToken,
         };
         if (mode === 'openfour') nextState.openFourRuntime = openFourRuntime;

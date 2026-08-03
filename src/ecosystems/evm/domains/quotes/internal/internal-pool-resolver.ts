@@ -22,7 +22,6 @@ interface DetectedMainToken {
 
 interface RaisedTokenRuntime {
   address: string;
-  nativeToQuoteSwapEnabled?: boolean;
 }
 
 function normalizeRaisedAddress(address: string): string {
@@ -129,7 +128,6 @@ async function readRaisedTokenRuntime(
       });
       return {
         address: normalizeRaisedAddress(Array.isArray(info) ? info[9] : info.quoteTokenAddress),
-        nativeToQuoteSwapEnabled: Boolean(Array.isArray(info) ? info[10] : info.nativeToQuoteSwapEnabled),
       };
     }
 
@@ -192,22 +190,12 @@ export async function resolveInternalPool(
   const runtime = await readRaisedTokenRuntime(kind, context.chainId, detected.mainToken.address);
   if (!runtime) return undefined;
 
-  const directMatch = matchesSelectedRaisedToken(context.chainId, runtime.address, detected.quoteToken);
-  const nativeBridgeBuy = detected.mainSide === 'output'
-    && sameAddress(detected.quoteToken.address, ZERO_ADDRESS)
-    && !directMatch
-    && (
-      kind === 'fourmeme'
-      || (kind === 'flap' && runtime.nativeToQuoteSwapEnabled)
-    );
-  if (!directMatch && !nativeBridgeBuy) return undefined;
+  if (!matchesSelectedRaisedToken(context.chainId, runtime.address, detected.quoteToken)) return undefined;
 
   return {
     kind,
     mainTokenAddress: detected.mainToken.address,
-    raisedTokenAddress: nativeBridgeBuy
-      ? runtime.address.toLowerCase() as `0x${string}`
-      : resolveDisplayedQuoteAsset(context.chainId, runtime.address, detected.quoteToken),
+    raisedTokenAddress: resolveDisplayedQuoteAsset(context.chainId, runtime.address, detected.quoteToken),
     isSell: detected.mainSide === 'input',
   };
 }

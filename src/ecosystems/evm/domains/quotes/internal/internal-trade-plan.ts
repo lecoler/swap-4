@@ -1,13 +1,8 @@
 import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
-import { EVM_SWAP_TRANSACTION_POLICY } from '../../../config/swap-transaction-policy';
 import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
 import { t } from '../../../../../shared/i18n';
-import {
-  fourMemeHelperTradeAbi,
-  fourMemeStockRouterTradeAbi,
-  fourMemeTradeAbi,
-} from './fourmeme-trade-abi';
+import { fourMemeTradeAbi } from './fourmeme-trade-abi';
 import { flapTradeAbi } from './flap-trade-abi';
 import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF } from './openfour-contracts';
 import { openFourTradeAbi } from './openfour-trade-abi';
@@ -66,10 +61,6 @@ function isNativeToken(token: Token): boolean {
   return token.address.toLowerCase() === ZERO_ADDRESS;
 }
 
-function sameAddress(left: string | undefined, right: string | undefined): boolean {
-  return Boolean(left && right && left.toLowerCase() === right.toLowerCase());
-}
-
 async function readAllowance(
   chainId: number,
   token: Token,
@@ -108,71 +99,7 @@ function buildApproveTx(token: Token, spender: `0x${string}`, amount: bigint): T
   };
 }
 
-function buildFourMemeSwapTx(
-  raw: FourMemeRawQuote,
-  inputToken: Token,
-  account: `0x${string}`,
-): TxPayload {
-  if (raw.execution === 'native-buy') {
-    if (raw.match.isSell || raw.quoteSide !== 'exactIn' || !isNativeToken(inputToken)) {
-      throw new Error(t('This quote source does not support the current trade.'));
-    }
-    if (raw.nativeBuyRoute?.kind === 'pancake-v3-stock') {
-      if (
-        !sameAddress(raw.nativeBuyRoute.router, raw.contracts.stockRouter)
-        || !sameAddress(raw.nativeBuyRoute.factory, raw.contracts.stockV3Factory)
-        || !sameAddress(raw.nativeBuyRoute.tokenMiddle, raw.match.raisedTokenAddress)
-        || sameAddress(raw.nativeBuyRoute.pool, ZERO_ADDRESS)
-        || !Number.isInteger(raw.nativeBuyRoute.fee)
-        || raw.nativeBuyRoute.fee <= 0
-        || raw.nativeBuyRoute.fee > 1_000_000
-      ) {
-        throw new Error(t('This quote source does not support the current trade.'));
-      }
-      return {
-        to: raw.nativeBuyRoute.router,
-        data: encodeFunctionData({
-          abi: fourMemeStockRouterTradeAbi,
-          functionName: 'buyMemeToken2',
-          args: [
-            {
-              route: 'v3',
-              fee: raw.nativeBuyRoute.fee,
-              factory: raw.nativeBuyRoute.factory,
-              tokenMiddle: raw.nativeBuyRoute.tokenMiddle,
-              token: raw.match.mainTokenAddress,
-              recipient: account,
-              deadline: BigInt(
-                Math.floor(Date.now() / 1000) + EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds,
-              ),
-              amountIn: raw.inputAmount,
-              amountOutMinimum: raw.minOutputAmount,
-            },
-          ],
-        }),
-        value: raw.inputAmount.toString(),
-      };
-    }
-    if (raw.nativeBuyRoute?.kind !== 'helper3') {
-      throw new Error(t('This quote source does not support the current trade.'));
-    }
-    return {
-      to: raw.contracts.helper,
-      data: encodeFunctionData({
-        abi: fourMemeHelperTradeAbi,
-        functionName: 'buyWithEth',
-        args: [
-          0n,
-          raw.match.mainTokenAddress,
-          account,
-          raw.inputAmount,
-          raw.minOutputAmount,
-        ],
-      }),
-      value: raw.inputAmount.toString(),
-    };
-  }
-
+function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayload {
   if (raw.match.isSell) {
     // FourMeme 卖出合约只暴露 sellToken(amount,minFunds)，exactOut 由报价层把 inputAmount 扩为最大可支付量并锁定 minFunds。
     return {
@@ -214,22 +141,8 @@ function resolveFlapContractQuoteToken(raw: FlapRawQuote): `0x${string}` {
 }
 
 function buildFlapSwapTx(raw: FlapRawQuote, inputToken: Token): TxPayload {
-  if (
-    raw.execution === 'native-buy'
-    && (
-      raw.match.isSell
-      || !isNativeToken(inputToken)
-      || !raw.tokenInfo.nativeToQuoteSwapEnabled
-    )
-  ) {
-    throw new Error(t('This quote source does not support the current trade.'));
-  }
   const quoteTokenAddress = resolveFlapContractQuoteToken(raw);
-  const inputAddress = raw.match.isSell
-    ? raw.match.mainTokenAddress
-    : raw.execution === 'native-buy'
-      ? ZERO_ADDRESS as `0x${string}`
-      : quoteTokenAddress;
+  const inputAddress = raw.match.isSell ? raw.match.mainTokenAddress : quoteTokenAddress;
   const outputAddress = raw.match.isSell ? quoteTokenAddress : raw.match.mainTokenAddress;
   return {
     to: raw.contracts.contract,
@@ -285,27 +198,17 @@ function buildOpenFourSwapTx(raw: OpenFourRawQuote, inputToken: Token): TxPayloa
   };
 }
 
-function buildSwapTx(
-  raw: InternalRawQuote,
-  inputToken: Token,
-  account: `0x${string}`,
-): TxPayload {
-  if (raw.kind === 'fourmeme') return buildFourMemeSwapTx(raw, inputToken, account);
+function buildSwapTx(raw: InternalRawQuote, inputToken: Token): TxPayload {
+  if (raw.kind === 'fourmeme') return buildFourMemeSwapTx(raw, inputToken);
   if (raw.kind === 'openfour') return buildOpenFourSwapTx(raw, inputToken);
   return buildFlapSwapTx(raw, inputToken);
-}
-
-function resolveInternalSpender(raw: InternalRawQuote): `0x${string}` {
-  return raw.kind === 'fourmeme' && raw.execution === 'native-buy'
-    ? raw.contracts.helper
-    : raw.contracts.contract;
 }
 
 export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOptions): Promise<FinalQuote> {
   const raw = options.quote.raw;
   if (!isInternalRawQuote(raw)) throw new Error(t('This quote source does not support the current trade.'));
 
-  const spender = resolveInternalSpender(raw);
+  const spender = raw.contracts.contract;
   const inputAmount = raw.inputAmount;
   const allowanceSnapshot = await readAllowance(
     options.chainId,
@@ -356,6 +259,6 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
     },
     approveTxs: needApprove ? approveTxs : undefined,
     approveTx: approveTxs[0],
-    swapTx: buildSwapTx(raw, options.inputToken, options.account),
+    swapTx: buildSwapTx(raw, options.inputToken),
   };
 }
