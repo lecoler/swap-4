@@ -137,6 +137,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 - 旧 `SwapStatus` 中的 `approveReady`、`approvalPending`、`readyToSwap` 仅保留给交易 runtime 兼容与刷新调度，不能参与 CTA 决策；只有 final 构造或发送交易阶段暂停。
 - BSC Handler 测税按 route family 分级：纯 V2/V3 使用固定买入 Route 的严格反向逐腿配对，Infinity/V4 使用 Handler independent-route。Base/Ethereum Handler 只支持 V2/V3 单池逐腿直接反转，固定样本为 `0.0001 ETH`，不提供 independent-route；其他 family 直接进入 unavailable 候补。成功 evidence 按 route/context、账户、链级 Handler schema 和样本金额进入内存热层及独立 `w.handlerTaxCache.v1`。业务入口必须复用 `simulateHandlerTokenTaxes` 与 pair readiness Promise，不得从 submit 另起模拟；测税缺失或失败仍按第三方/手动候补继续，不能阻断 RouteFi。
 - FourMeme / Flap 内盘不复用 Handler 模拟税率：协议 quote/mode 层分别把 FourMeme New TaxToken 的 `feeRateBuy` / `feeRateSell`，以及 Flap `getPoolStateData`（失败时回退 `getTokenV7.taxRate`）规范化成 `InternalQuoteDetails.buyTaxBps/sellTaxBps/transferTaxBps`。共享 `QuoteDetails` 只负责投影为既有税率 pills；OpenFour 等只提供 `taxRateText` 的来源继续走对称税率兼容路径，不复制详情 DOM 或样式。
+- 内盘上下币换向复用 `resetQuoteAfterTokenChange()` 清理旧报价上下文，并立即失效旧 `activeInternalMatch` / `internalModeInitState`；`buildInternalModeInitKey()` 还要校验 `isSell` 对应的主代币侧，防止 selection 尚未完成时由旧方向初始化把募集币覆盖到主代币侧。FourMeme、Flap 与 OpenFour 共用此竞态保护，不在各 mode 内复制换向状态。
 - Swap 自动滑点在没有历史偏好时默认开启；用户选择手动滑点后持久化关闭。测税 unavailable 时自动滑点只暂停运行态，不改写自动偏好和手动滑点缓存；Handler 当前方向无有效 fresh 税率时，直接使用 GoPlus/Honeypot 的有效方向平均值候补，两者都不可用才临时回退手动滑点。有效滑点超过 10% 时不阻止交易，只通过 `swap-cta-warning` 切换交易按钮背景。
 - `normalizeEvmTxHash()` 统一钱包返回的 hash 形态；带 calldata 的交易不得保留误传的 21000 gas limit。
 

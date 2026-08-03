@@ -5,6 +5,7 @@ import {
 } from '../../src/ecosystems/evm/features/swap/page/swap-tax-token-helpers';
 import { buildTokenListSignature } from '../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime';
 import { sameTokenAddress } from '../../src/ecosystems/evm/features/swap/page/swap-address-helpers';
+import { buildInternalModeInitKey } from '../../src/ecosystems/evm/features/swap/page/swap-internal-mode-helpers';
 import {
   scheduleSelectionOrchestrator,
   scheduleSelectionOrchestratorIdle,
@@ -17,6 +18,14 @@ const tokenA: Token = {
   address: '0x1111111111111111111111111111111111111111',
   symbol: 'A',
   name: 'Token A',
+  decimals: 18,
+};
+
+const tokenB: Token = {
+  chainId: 56,
+  address: '0x2222222222222222222222222222222222222222',
+  symbol: 'B',
+  name: 'Token B',
   decimals: 18,
 };
 
@@ -68,6 +77,30 @@ describe('swap page helpers', () => {
     expect(
       sameTokenAddress('0xAa000000000000000000000000000000000000Aa', '0xaa000000000000000000000000000000000000aa'),
     ).toBe(true);
+  });
+
+  it('does not initialize an internal mode with a stale token direction', () => {
+    const buyMatch = {
+      kind: 'fourmeme' as const,
+      mainTokenAddress: tokenA.address,
+      raisedTokenAddress: tokenB.address,
+      isSell: false,
+    };
+
+    expect(buildInternalModeInitKey({
+      chainId: 56,
+      mode: 'fourmeme',
+      match: buyMatch,
+      tokenIn: tokenB,
+      tokenOut: tokenA,
+    })).not.toBe('');
+    expect(buildInternalModeInitKey({
+      chainId: 56,
+      mode: 'fourmeme',
+      match: buyMatch,
+      tokenIn: tokenA,
+      tokenOut: tokenB,
+    })).toBe('');
   });
 
   it('delays selection orchestrator until first screen idle min delay passes', async () => {

@@ -2709,6 +2709,32 @@ describe('SwapPage quote timing', () => {
     expect(buildRouteFiOnchainFinalQuote).not.toHaveBeenCalled();
   });
 
+  it('keeps the internal token and raised token on opposite sides during rapid switches', async () => {
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, taxedToken, usdt);
+    handlerPoolTypesMock.detect.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: 'fourmeme',
+    });
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, taxedToken]));
+    const { container } = render(
+      <SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />,
+    );
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+
+    expect(container.querySelector('[data-swap-mode]')?.getAttribute('data-swap-mode')).toBe('fourmeme');
+    const switchButton = screen.getByRole('button', { name: '切换代币' });
+    for (let index = 0; index < 6; index += 1) {
+      fireEvent.click(switchButton);
+      await flushEffects();
+      await flushDynamicImports();
+      await flushEffects();
+      const symbols = Array.from(container.querySelectorAll('.token-button-symbol'))
+        .map((element) => element.textContent);
+      expect(symbols).toEqual(index % 2 === 0 ? ['USDT', 'TAX'] : ['TAX', 'USDT']);
+    }
+  });
+
   it('shows independent approval and trade actions when atomic batching is disabled', async () => {
     const routeFiConfig = getRouteFiOnchainConfig(56);
     if (!routeFiConfig.enabled) throw new Error('BSC RouteFi config must be enabled for this test');

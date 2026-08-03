@@ -41,6 +41,8 @@ export function buildInternalModeInitKey(input: {
   owner?: Address;
 }): string {
   if (!isInternalSwapMode(input.mode) || !input.match || !input.tokenIn || !input.tokenOut) return '';
+  const displayedMainToken = input.match.isSell ? input.tokenIn : input.tokenOut;
+  if (!sameTokenAddress(displayedMainToken.address, input.match.mainTokenAddress)) return '';
   return [
     input.chainId,
     input.mode,

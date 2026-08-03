@@ -1577,14 +1577,19 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const switchTokens = () => {
+    const previousTokenIn = tokenIn;
+    const previousTokenOut = tokenOut;
     tokenSelectionTouchedRef.current = true;
     nativeMaxRequestRef.current += 1;
     nativeMaxSnapshotRef.current = '';
-    clearQuoteBlockingMessage();
-    setTokenIn(tokenOut);
-    setTokenOut(tokenIn);
-    setPayAmount(tokenOut ? limitDecimalPlaces(receiveAmount, tokenOut.decimals) : receiveAmount);
-    setReceiveAmount(tokenIn ? limitDecimalPlaces(payAmount, tokenIn.decimals) : payAmount);
+    resetQuoteAfterTokenChange();
+    // 方向改变后旧 match 仍指向上一轮主币侧，必须先失效，等待 selection 以新方向重建。
+    setActiveInternalMatch(undefined);
+    setInternalModeInitState(undefined);
+    setTokenIn(previousTokenOut);
+    setTokenOut(previousTokenIn);
+    setPayAmount(previousTokenOut ? limitDecimalPlaces(receiveAmount, previousTokenOut.decimals) : receiveAmount);
+    setReceiveAmount(previousTokenIn ? limitDecimalPlaces(payAmount, previousTokenIn.decimals) : payAmount);
     requestInteractiveSelectionWarmup();
   };
 
