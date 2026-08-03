@@ -121,7 +121,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 
 ### Swap 稳定规则
 
-- EVM RouteFi 至少一侧是当前链 common token；非法持久化币对按链回退 BSC 的 BNB/USDT 或 Base/Ethereum 的 ETH/USDC。
+- EVM RouteFi 至少一侧是当前链 common token；已部署 `evm-v2-child` 的唯一选币例外允许一个 V2 子币与其直接 `additionalBaseAddresses` 母币组成双向交易对，主动选币与历史恢复共用该判断，不扩展到未配置母币、两个子币、递归母币或其他模式。非法持久化币对按链回退 BSC 的 BNB/USDT 或 Base/Ethereum 的 ETH/USDC。
 - Swap 金额框余额按钱包、链和代币隔离保存；选币和自定义导入时复用选择器已有 fresh 余额，已预取一侧不得因 selection 再次读取而回退为 `--`。
 - selection 的异步池类型/余额读取完成后必须重新读取 `activeAmountRef.current`，再决定发用户金额路径发现还是 Seed；`requestRouteFiBestRefresh()` 调用点必须显式传入 `user/seed` 优先级，用户请求可抢占 Seed 且迟到 Seed 不得提交缓存。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。

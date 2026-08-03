@@ -16,6 +16,12 @@ const common: Token = {
   symbol: 'BNB',
   decimals: 18,
 };
+const base: Token = {
+  chainId: 56,
+  address: '0xbb73BB2505AC4643d5C0a99c2A1F34B3DfD09D11',
+  symbol: 'BASE',
+  decimals: 18,
+};
 const child: Token = {
   chainId: 56,
   address: '0x64E4fea6e4F3637025c7Bcd878E2B238B01f7D4e',
@@ -63,6 +69,23 @@ describe('evm-v2-child routing', () => {
       poolKinds: {},
       v2RoutingEnabled: false,
     })).toBe('routefi');
+  });
+
+  it('selects V2 for a direct configured base-to-child pair', () => {
+    expect(resolveSelectionMode({
+      local: resolveLocalSelectionContext({
+        chainId: 56,
+        tokenIn: base,
+        tokenOut: child,
+      }),
+      tokenIn: base,
+      tokenOut: child,
+      poolKinds: {
+        [base.address.toLowerCase()]: 'routefi',
+        [child.address.toLowerCase()]: 'routefi',
+      },
+      v2RoutingEnabled: true,
+    })).toBe('evm-v2-child');
   });
 
   it('isolates cached paths by quote kind, ABI and Base set', () => {

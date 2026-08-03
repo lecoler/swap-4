@@ -15,7 +15,39 @@ const usdt = token('USDT', '0x55d398326f99059ff775485246999027b3197955');
 const usdc = token('USDC', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d');
 const tokenA = token('A', '0x1111111111111111111111111111111111111111');
 const tokenB = token('B', '0x2222222222222222222222222222222222222222');
-const availableTokens = [bnb, usdt, usdc, tokenA, tokenB];
+const v2Base = token('BASE', '0xbb73bb2505ac4643d5c0a99c2a1f34b3dfd09d11');
+const v2Child: Token = {
+  ...token('CHILD', '0x64e4fea6e4f3637025c7bcd878e2b238b01f7d4e'),
+  v2Routing: {
+    routerAddress: '0xc0e6eef914d7bb0d4e6f72bc64ed69383fdb06e4',
+    additionalBaseAddresses: ['0xBB73BB2505AC4643D5C0A99C2A1F34B3DFD09D11'],
+  },
+};
+const secondV2Child: Token = {
+  ...token('CHILD-2', '0x3333333333333333333333333333333333333333'),
+  v2Routing: {
+    routerAddress: '0xc0e6eef914d7bb0d4e6f72bc64ed69383fdb06e4',
+    additionalBaseAddresses: [v2Child.address],
+  },
+};
+const commonV2Child: Token = {
+  ...usdt,
+  v2Routing: {
+    routerAddress: '0xc0e6eef914d7bb0d4e6f72bc64ed69383fdb06e4',
+    additionalBaseAddresses: [bnb.address],
+  },
+};
+const availableTokens = [
+  bnb,
+  usdt,
+  usdc,
+  tokenA,
+  tokenB,
+  v2Base,
+  v2Child,
+  secondV2Child,
+  commonV2Child,
+];
 
 describe('swap token pair policy', () => {
   it('keeps the selected pay token and replaces the opposite token with BNB when both would be non-common', () => {
@@ -68,6 +100,50 @@ describe('swap token pair policy', () => {
     })).toEqual({ first: tokenA, second: bnb, autoReplacedOpposite: false });
   });
 
+  it('allows a configured V2 base token to remain opposite its child in both directions', () => {
+    expect(applySwapTokenPairSelection({
+      chainId: 56,
+      current: { first: bnb, second: v2Child },
+      side: 'first',
+      selectedToken: v2Base,
+      availableTokens,
+    })).toEqual({ first: v2Base, second: v2Child, autoReplacedOpposite: false });
+
+    expect(applySwapTokenPairSelection({
+      chainId: 56,
+      current: { first: v2Base, second: usdt },
+      side: 'second',
+      selectedToken: v2Child,
+      availableTokens,
+    })).toEqual({ first: v2Base, second: v2Child, autoReplacedOpposite: false });
+  });
+
+  it('does not extend the V2 exception to unrelated tokens or child-to-child pairs', () => {
+    expect(applySwapTokenPairSelection({
+      chainId: 56,
+      current: { first: bnb, second: v2Child },
+      side: 'first',
+      selectedToken: tokenA,
+      availableTokens,
+    })).toEqual({ first: tokenA, second: bnb, autoReplacedOpposite: true });
+
+    expect(applySwapTokenPairSelection({
+      chainId: 56,
+      current: { first: bnb, second: v2Child },
+      side: 'first',
+      selectedToken: secondV2Child,
+      availableTokens,
+    })).toEqual({ first: secondV2Child, second: bnb, autoReplacedOpposite: true });
+
+    expect(applySwapTokenPairSelection({
+      chainId: 56,
+      current: { first: bnb, second: v2Child },
+      side: 'first',
+      selectedToken: commonV2Child,
+      availableTokens,
+    })).toEqual({ first: commonV2Child, second: bnb, autoReplacedOpposite: true });
+  });
+
   it('enforces the RouteFi anchor on X Layer', () => {
     const okb = token('OKB', ZERO_ADDRESS, 196);
     const ethA = token('ETH-A', '0x3333333333333333333333333333333333333333', 196);
@@ -85,6 +161,11 @@ describe('swap token pair policy', () => {
   it('validates stored pairs only on RouteFi-enabled chains', () => {
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: tokenB })).toBe(false);
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: usdt })).toBe(true);
+    expect(isAllowedStoredSwapPair(56, { first: v2Base, second: v2Child })).toBe(true);
+    expect(isAllowedStoredSwapPair(56, { first: v2Child, second: v2Base })).toBe(true);
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: v2Child })).toBe(false);
+    expect(isAllowedStoredSwapPair(56, { first: secondV2Child, second: v2Child })).toBe(false);
+    expect(isAllowedStoredSwapPair(56, { first: commonV2Child, second: v2Child })).toBe(false);
     expect(isAllowedStoredSwapPair(56, { first: undefined, second: usdt })).toBe(false);
     const xLayerPair = {
       first: token('ETH-A', '0x3333333333333333333333333333333333333333', 196),
@@ -95,5 +176,15 @@ describe('swap token pair policy', () => {
       ...xLayerPair,
       second: token('OKB', ZERO_ADDRESS, 196),
     })).toBe(true);
+    expect(isAllowedStoredSwapPair(196, {
+      first: token('BASE', '0x6666666666666666666666666666666666666666', 196),
+      second: {
+        ...token('CHILD', '0x7777777777777777777777777777777777777777', 196),
+        v2Routing: {
+          routerAddress: '0x8888888888888888888888888888888888888888',
+          additionalBaseAddresses: ['0x6666666666666666666666666666666666666666'],
+        },
+      },
+    })).toBe(false);
   });
 });

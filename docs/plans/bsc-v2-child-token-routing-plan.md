@@ -1,11 +1,11 @@
 # EVM V2 子母代币直连 Router 与独立 V2RoutingHandler 配套计划
 
-更新时间：2026-07-27
+更新时间：2026-08-03
 
 状态：实施中；首个计划链 BSC 已完成单一 Remix Workspace 迁移、独立
 `V2RoutingHandler` 开发、部署前验证、主网部署和部署后只读验收。主网地址为
 `0xa270A777C2E834719b3311f929eDA4160F4AA7F8`，链级配置已原子切换为 `deployed`；
-前端交易来源正在接入。旧方案中 Handler 构造 RouteFi `Route`、`V2_LIKE`
+前端交易来源已完成接入，等待小额真实钱包验收。旧方案中 Handler 构造 RouteFi `Route`、`V2_LIKE`
 Leg、`routeHash` 并交给 RouteFi `SwapExecutor` 执行的方向已经废弃。新方案由
 `V2RoutingHandler`
 使用 Token List `v2Routing.routerAddress` 只读询价和寻找最优 V2 path，返回同一 Router
@@ -28,7 +28,7 @@ Workspace：现有 `Handler.sol` 与新 `V2RoutingHandler.sol` 源码并存，Re
 - [`../../ca/bsc/README.md`](../../ca/bsc/README.md)
 - [`../../ca/README.md`](../../ca/README.md)
 
-### 当前实施进度（2026-07-27）
+### 当前实施进度（2026-08-03）
 
 - 已建立 `ca/bsc/` 单一 Remix Workspace；现有 `Handler.sol` 原样迁移，生产地址、ABI 和行为
   均未切换，原 `contracts/` 可编辑副本已移除。
@@ -61,7 +61,9 @@ Workspace：现有 `Handler.sol` 与新 `V2RoutingHandler.sol` 源码并存，Re
    `quoteRoute*`、`hashRoute` 或任何 RouteFi Adapter。
 4. 前端把当前链常用代币与 `v2Routing.additionalBaseAddresses` 合并、按地址去重为一个
    `baseTokens` 数组；`V2RoutingHandler` 信任该数组，不再次去重、不区分来源，也不设置
-   Base 或候选数量硬上限。
+   Base 或候选数量硬上限。选币规则在当前链 Handler 已部署且交易对恰好只有一个 V2 子币时，
+   允许另一侧使用 common token 或该子币直接配置的母币；非常用母币可直接买卖子币，但不得
+   放宽两个子币、未配置母币、递归母币或其他模式。
 5. `V2RoutingHandler` 完整沿用 3.0 的 V2 路径图和最多 3 hop 规则：生成 direct、
    token/Base 和 Base/Base 候选；更长路径只有在执行价格改善严格超过 50 BPS 时才替换
    少 hop 路径。
@@ -1348,7 +1350,7 @@ mock 后宣称通过链上 runtime 验收。
 - `visible=false` Base 保留 metadata。
 - 子币任意一端触发；普通 token 不触发。
 - 两端都为子币时返回不支持。
-- 常用币自动替换、Native 规范化和历史恢复。
+- 常用币自动替换、V2 子币与直接配置母币的双向选币例外、Native 规范化和历史恢复。
 - 模式选择顺序为 Native Wrap → 内盘 → `evm-v2-child` → RouteFi。
 - 自动滑点现有 100 BPS 继续显示；`executionSlippageBps` 在该显示值上再增加 100 BPS，
   且只进入 `evm-v2-child` 上链保护值。RouteFi、内盘、Native Wrap、Liquidity 和其他

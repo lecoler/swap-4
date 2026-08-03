@@ -1,6 +1,6 @@
 # W Project Rules
 
-更新时间：2026-08-01
+更新时间：2026-08-03
 
 本文档记录 W 项目的长期边界规则。后续新增计划、代码或文档前，应先检查本文档，避免恢复已废弃方向或重新引入旧命名。
 
@@ -11,8 +11,8 @@
 - 项目当前范围是静态前端加 BSC `ca/bsc/Handler.sol`、Base `ca/base/Handler.sol`、Ethereum
   `ca/ethereum/Handler.sol`、Arbitrum `ca/arbitrum/Handler.sol`、PGP
   `ca/pgp/Handler.sol` 与 X Layer `ca/xlayer/Handler.sol` 合约。BSC V2 子币计划已完成
-  现有源码到 `ca/bsc/Handler.sol` 的无行为迁移，并新增独立候选
-  `ca/bsc/V2RoutingHandler.sol`；候选部署和前端接入仍未完成。BSC 已使用单一 Remix Workspace，两个
+  现有源码到 `ca/bsc/Handler.sol` 的无行为迁移，并新增、独立部署
+  `ca/bsc/V2RoutingHandler.sol`；前端 `evm-v2-child` 已接入，仍待小额真实钱包验收。BSC 已使用单一 Remix Workspace，两个
   合约同级、独立部署，Remix artifacts 保持自动平铺；不要规划生产后端部署或前端依赖的
   后端报价/签名服务。
 - 当前生产网络范围为 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Solana，EVM 运行时保留 BSC Mainnet（56）、Base Mainnet（8453）、Ethereum Mainnet（1）、Arbitrum One（42161）、PGP（860621）和 X Layer（196）。已启用链的 Handler、生产 Descriptor、Typed Registry 和链级 Profile 以 [`project-status.md`](project-status.md) 的最新状态为准。X Layer 已按计划原子加入 descriptor、生产 RPC、Registration、Registry 和网络入口，不存在隐藏配置、禁用 Registration 或额外“隐藏链”开关。其他链没有新的明确产品计划时不得恢复隐藏配置或入口。无历史偏好时 BSC 仍是默认 EVM 链。
@@ -35,7 +35,7 @@
    `V2_LIKE`、Adapter、VenueKey 或 `routeHash`，也不得调用 RouteFi QuoteEngine 或
    SwapExecutor。`v2Routing` 可出现在任意 EVM 链，不能由前端 parser 按 BSC 写死；实际
    是否启用由当前链 `handlerProfile.v2RoutingHandler` 的已部署地址和该 Handler 的返回状态
-   决定。BSC 当前仅登记为 `planned`，不得使用现有旧 Handler 地址或零地址冒充支持。本文
+   决定。BSC 当前已登记独立部署地址 `0xa270A777C2E834719b3311f929eDA4160F4AA7F8`，不得使用现有旧 Handler 地址或零地址冒充支持。本文
    首版三个方法的 `abiVersion` 固定为 `v2-routing-v1`，不兼容 ABI 变化必须提升版本并发布
    新地址。
    `evm-v2-child` 必须作为独立 SwapMode，固定排在 Native Wrap 与当前链内盘之后、
@@ -97,7 +97,7 @@
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
 - 每条 EVM 链的 RouteFi base token 必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 当前为 `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST`，Base 为 `ETH / WETH / USDC / EURC`，Ethereum 为 `ETH / WETH / USDC / USDT / DAI`，Arbitrum One 为 `ETH / WETH / USDC / USD₮0 / DAI`，PGP 为 `PGA / WPGA / FIST / BTCD`，X Layer 为 `OKB / WOKB / USDC / WETH`；不得在 RouteFi config、feeMode、UI 或文档中维护第二份地址/符号列表。后续调整常用代币时，选币约束、feeMode 和 RouteFi base 判断必须自动同步。
 - RouteFi 的 0.8% UI-only 预估偏移只用于至少一侧为非常用代币的兑换；两侧均为 common token 时必须展示链上原始预估值。该判断同样复用 `common-tokens.ts`，不得维护第二份豁免列表。
-- EVM Swap 用户主动选币后必须至少保留一侧当前链常用代币；若新选择导致两侧均为非常用代币，保留用户刚选中的代币，并把另一侧重置为当前链默认主币。历史非法缓存按链回退：BSC 为 `BNB -> USDT`，Base 与 Ethereum 为 `ETH -> USDC`；内盘识别后的实际募集币校正不受该 RouteFi 选币约束覆盖。
+- EVM Swap 用户主动选币后必须至少保留一侧当前链常用代币；若新选择导致两侧均为非常用代币，保留用户刚选中的代币，并把另一侧重置为当前链默认主币。唯一 V2 例外是当前链 `v2RoutingHandler.status=deployed`、交易对恰好只有一侧携带 `v2Routing`，且另一侧地址直接存在于该子币 `additionalBaseAddresses`：此时允许非常用母币与子币直接组成双向交易对，并允许按同一规则恢复历史币对；不得扩展到无已部署 Handler 的链、未配置母币、两个 V2 子币、递归母币或其他模式。历史非法缓存按链回退：BSC 为 `BNB -> USDT`，Base 与 Ethereum 为 `ETH -> USDC`；内盘识别后的实际募集币校正不受该 RouteFi 选币约束覆盖。
 - EVM Swap 恢复历史币对时，如果任一缓存代币尚未出现在首批本地 token registry，必须等待 cached token list 合并后再判断和持久化；等待期间不得用临时 `BNB -> USDT` 覆盖原缓存。没有历史缓存、缓存币对已可解析或用户已主动改选时不受此门禁影响。
 - EVM Swap 有有效金额时，提交会话的 `waitingDependencies`、`approveReady`、`approvalPending`、`swapReady` 都必须继续周期刷新 quote 与 Handler 当前价；只有 `buildingTransaction`、`approving`、`batchSubmitting`、`swapSubmitting` 等正在认领执行快照、构造或发送交易的阶段可以暂停 quote。Handler 当前价不得因 quote 门禁被连带永久暂停。
 - RouteFi quote 与 Handler 当前价必须使用两个独立调度任务和两个独立 direct `eth_call`，两条调用都必须显式设置 viem `batch: false`，不得在应用层或 viem 客户端层重新放入 Multicall3，也不得合成 JSON-RPC Batch。RouteFi quote 对空 revert、GasCap/out-of-gas、超时、限流、网络或节点状态异常必须在同一次询价内按测速顺序串行切换 endpoint；成功节点只对此前失败节点写 RouteFi 能力级冷却，不得影响其余额/metadata 等普通读取，并且备用节点返回的当前上下文成功报价必须继续进入 preview、executable snapshot 与被动侧金额，不能只更新 Route 缓存；有非空 revert data 的确定性合约错误和已解码的 `quote.ok=false` 业务结果不得换节点；全部节点同类失败时不得冷却全部节点。`RpcRequestError`、`HttpRequestError` 和通用 `RPC Request failed` 在没有非空 revert data 时必须作为可恢复节点异常，保留已有估算并继续切换/重试；面向用户的错误只显示本地化短提示，不得暴露完整 RPC URL、请求体或 calldata。BSC Handler 对 RouteFi 代币返回零价时，使用 BNB Chainlink USD 价与 direct QuoteEngine 候补。Base/Ethereum internal-anchor Handler 由前端传入当前链 QuoteEngine 与 token 列表，合约不得内部维护任何 RouteFi 地址；Handler 以约 10 美元等值 WETH 独立执行 `quoteBestExactInput(WETH -> token)`，优先用完整 Route 的 V2/V3 pool spot 与 ETH/USD Oracle 计算，任一 leg 暂无 spot reader 或池读取失败但 Quote 成功时使用 `amountIn/amountOut` 返回 `QUOTE_ESTIMATE` 近似展示价。Quote 只负责发现现价路线和提供回退估值，不得把当前用户交易 Route、方向或金额作为现价前提，也不得用 spot/quote 偏差拒绝已有正价格。生产 Profile 必须使用 internal-anchor ABI、v2 schema 与对应新地址，禁止新旧 ABI 和地址交叉调用。逐项 Quote、Oracle/Sequencer、代币精度或路线结构不可用只保留既有候补，不得阻断报价或交易。存在有效输入金额时 quote 与 Handler 当前价周期均按 `floor(expectedBlockTimeMs / 0.3)` 计算（BSC 1500ms、Base 6666ms、Ethereum 40000ms），通用代币价格和交易后刷新复用同一链级周期；各任务独立执行、失败隔离并按 in-flight 防重入。冷币对输入 burst 的首个有效金额允许立即触发一次 leading quote，后续编辑与已有 Rate 的热输入保持100ms trailing debounce，不得重启或额外触发当前价任务。无有效金额时不发周期 RouteFi quote 或 Handler 当前价请求。

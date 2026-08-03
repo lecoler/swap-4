@@ -251,6 +251,14 @@ const tokenB: Token = {
   decimals: 18,
 };
 
+const v2BaseToken: Token = {
+  chainId: 56,
+  address: '0x671ecbcb89ee3f85e2199294e723d309d98c4444',
+  symbol: 'V2BASE',
+  name: 'V2 Base Token',
+  decimals: 18,
+};
+
 const v2RoutedToken: Token = {
   chainId: 56,
   address: '0xabe8f9d58a1a84a11b7e8b2c61f08458586b3a72',
@@ -1826,6 +1834,24 @@ describe('SwapPage quote timing', () => {
     const tokenButtons = document.querySelectorAll('.amount-box .token-button');
     expect(tokenButtons[0].getAttribute('aria-label')).toBe('BNB');
     expect(tokenButtons[1].getAttribute('aria-label')).toBe('BBB');
+  });
+
+  it('keeps a configured non-common V2 base token opposite its child', async () => {
+    saveCustomToken(v2BaseToken);
+    saveCustomToken(v2RoutedToken);
+    storeTokenSelection(56, bnb, v2RoutedToken);
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: 'BNB' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择支付代币' });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /V2BASE/ })[0]);
+    await flushEffects();
+
+    const tokenButtons = document.querySelectorAll('.amount-box .token-button');
+    expect(tokenButtons[0].getAttribute('aria-label')).toBe('V2BASE');
+    expect(tokenButtons[1].getAttribute('aria-label')).toBe('V2');
   });
 
   it('does not overwrite a manual token choice after the token list settles', async () => {

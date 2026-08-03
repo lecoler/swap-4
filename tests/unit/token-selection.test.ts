@@ -70,6 +70,24 @@ const tokenB: Token = {
   decimals: 18,
 };
 
+const v2Base: Token = {
+  chainId: 56,
+  address: '0xbb73bb2505ac4643d5c0a99c2a1f34b3dfd09d11',
+  symbol: 'BASE',
+  decimals: 18,
+};
+
+const v2Child: Token = {
+  chainId: 56,
+  address: '0x64e4fea6e4f3637025c7bcd878e2b238b01f7d4e',
+  symbol: 'CHILD',
+  decimals: 18,
+  v2Routing: {
+    routerAddress: '0xc0e6eef914d7bb0d4e6f72bc64ed69383fdb06e4',
+    additionalBaseAddresses: [v2Base.address],
+  },
+};
+
 describe('token selection persistence', () => {
   it('defaults to the first two tokens when nothing is stored', () => {
     const selected = resolveStoredTokenSelection(56, [bnb, usdt], memoryStorage());
@@ -125,6 +143,16 @@ describe('token selection persistence', () => {
     const selected = resolveStoredTokenSelection(56, [bnb, usdt, tokenA, tokenB], storage);
 
     expect(selected).toEqual({ tokenIn: bnb, tokenOut: usdt });
+  });
+
+  it('restores a V2 child pair anchored by its configured non-common base token', () => {
+    const storage = memoryStorage();
+    storeTokenSelection(56, v2Base, v2Child, storage);
+
+    expect(resolveStoredTokenSelection(56, [bnb, usdt, v2Base, v2Child], storage)).toEqual({
+      tokenIn: v2Base,
+      tokenOut: v2Child,
+    });
   });
 
   it('restores pairs anchored by FIST or USD1', () => {

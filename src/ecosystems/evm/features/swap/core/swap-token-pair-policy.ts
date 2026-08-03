@@ -1,3 +1,4 @@
+import { getLoadedEvmFeatureProfiles } from '../../../config/chain-feature-profiles';
 import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config';
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
@@ -15,9 +16,36 @@ function hasCommonAnchor(pair: TokenPairSelection): boolean {
   return isCommonToken(pair.first) || isCommonToken(pair.second);
 }
 
+function hasV2ChildBaseAnchor(chainId: number, pair: TokenPairSelection): boolean {
+  const { first, second } = pair;
+  if (!first || !second || first.chainId !== chainId || second.chainId !== chainId) return false;
+  if (getLoadedEvmFeatureProfiles(chainId).handlerProfile?.v2RoutingHandler?.status !== 'deployed') return false;
+
+  const child = first.v2Routing && !second.v2Routing
+    ? first
+    : second.v2Routing && !first.v2Routing
+      ? second
+      : undefined;
+  if (!child?.v2Routing) return false;
+
+  const base = child === first ? second : first;
+  return child.v2Routing.additionalBaseAddresses.some(
+    (address) => address.toLowerCase() === base.address.toLowerCase(),
+  );
+}
+
+function hasAllowedAnchor(chainId: number, pair: TokenPairSelection): boolean {
+  const hasDeployedV2RoutingHandler =
+    getLoadedEvmFeatureProfiles(chainId).handlerProfile?.v2RoutingHandler?.status === 'deployed';
+  const v2ChildCount = Number(Boolean(pair.first?.v2Routing)) + Number(Boolean(pair.second?.v2Routing));
+  if (hasDeployedV2RoutingHandler && v2ChildCount > 1) return false;
+
+  return hasCommonAnchor(pair) || hasV2ChildBaseAnchor(chainId, pair);
+}
+
 export function isAllowedStoredSwapPair(chainId: number, pair: TokenPairSelection): boolean {
   if (!getRouteFiOnchainConfig(chainId).enabled) return true;
-  return Boolean(pair.first && pair.second && hasCommonAnchor(pair));
+  return Boolean(pair.first && pair.second && hasAllowedAnchor(chainId, pair));
 }
 
 export function applySwapTokenPairSelection(input: {
@@ -28,7 +56,7 @@ export function applySwapTokenPairSelection(input: {
   availableTokens: readonly Token[];
 }): SwapTokenPairPolicyResult {
   const selectedPair = applyTokenPairSelection(input.current, input.side, input.selectedToken);
-  if (!getRouteFiOnchainConfig(input.chainId).enabled || hasCommonAnchor(selectedPair)) {
+  if (!getRouteFiOnchainConfig(input.chainId).enabled || hasAllowedAnchor(input.chainId, selectedPair)) {
     return { ...selectedPair, autoReplacedOpposite: false };
   }
 
