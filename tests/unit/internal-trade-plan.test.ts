@@ -5,6 +5,7 @@ import { buildInternalFinalQuote } from '../../src/ecosystems/evm/domains/quotes
 import { flapTradeAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-trade-abi';
 import {
   fourMemeHelperTradeAbi,
+  fourMemeStockRouterTradeAbi,
   fourMemeTradeAbi,
 } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-trade-abi';
 import { openFourTradeAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-trade-abi';
@@ -161,6 +162,7 @@ describe('buildInternalFinalQuote', () => {
         inputAmount: 100n,
         outputAmount: 300n,
         minOutputAmount: 297n,
+        nativeBuyRoute: { kind: 'helper3' },
       },
     } as QuoteResult;
 
@@ -177,6 +179,74 @@ describe('buildInternalFinalQuote', () => {
     expect(decoded.args[0]).toBe(0n);
     expect(decoded.args[1].toLowerCase()).toBe(fourToken.address);
     expect(decoded.args.slice(2)).toEqual([account, 100n, 297n]);
+    expect(readAllowanceMock).not.toHaveBeenCalled();
+  });
+
+  it('builds a FourMeme Pancake V3 stock bridge buy without approval', async () => {
+    const raisedTokenAddress = '0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436' as const;
+    const stockRouter = '0x1de460f363AF910f51726DEf188F9004276Bf4bc' as const;
+    const stockV3Factory = '0x0BFbCF9fa4f9C56B0F40a671Ad40E0805A091865' as const;
+    const pool = '0xdEbed59510885E29CE1D3DA0e5412d49D21f0354' as const;
+    const quote = {
+      sourceId: 'fourmeme',
+      requestKey: 'four-stock-native-bridge',
+      routeLabel: 'Pancake V3 → FourMeme',
+      routeTokens: [bnb.address, raisedTokenAddress, fourToken.address],
+      raw: {
+        kind: 'fourmeme',
+        execution: 'native-buy',
+        quoteSide: 'exactIn',
+        match: {
+          kind: 'fourmeme',
+          mainTokenAddress: fourToken.address,
+          raisedTokenAddress,
+          isSell: false,
+        },
+        contracts: {
+          owner: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          contract: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          helper: '0xf251f83e40a78868fcfa3fa4599dad6494e46034',
+          stockRouter,
+          stockV3Factory,
+        },
+        tokenInfo: [] as unknown,
+        inputAmount: 100n,
+        outputAmount: 300n,
+        minOutputAmount: 297n,
+        nativeBuyRoute: {
+          kind: 'pancake-v3-stock',
+          router: stockRouter,
+          factory: stockV3Factory,
+          pool,
+          fee: 2500,
+          tokenMiddle: raisedTokenAddress,
+        },
+      },
+    } as QuoteResult;
+
+    const before = Math.floor(Date.now() / 1000);
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
+    const after = Math.floor(Date.now() / 1000);
+    const decoded = decodeFunctionData({
+      abi: fourMemeStockRouterTradeAbi,
+      data: finalQuote.swapTx.data,
+    });
+    const params = decoded.args[0];
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.swapTx.to).toBe(stockRouter);
+    expect(finalQuote.swapTx.value).toBe('100');
+    expect(decoded.functionName).toBe('buyMemeToken2');
+    expect(params.route).toBe('v3');
+    expect(params.fee).toBe(2500);
+    expect(params.factory).toBe(stockV3Factory);
+    expect(params.tokenMiddle).toBe(raisedTokenAddress);
+    expect(params.token.toLowerCase()).toBe(fourToken.address);
+    expect(params.recipient).toBe(account);
+    expect(params.amountIn).toBe(100n);
+    expect(params.amountOutMinimum).toBe(297n);
+    expect(params.deadline).toBeGreaterThanOrEqual(BigInt(before + 20 * 60));
+    expect(params.deadline).toBeLessThanOrEqual(BigInt(after + 20 * 60));
     expect(readAllowanceMock).not.toHaveBeenCalled();
   });
 

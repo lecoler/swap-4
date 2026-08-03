@@ -4,6 +4,10 @@ import { t } from '../../../../../shared/i18n';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { getFourMemeContracts } from './fourmeme-contracts';
 import { fourMemeInitAbi } from './fourmeme-init-abi';
+import {
+  quoteFourMemePancakeV3StockNativeBuy,
+  type FourMemeNativeBuyRoute,
+} from './fourmeme-native-buy-route';
 import { fourMemeQuoteAbi } from './fourmeme-quote-abi';
 import { buildFourMemeRouteLabel } from './fourmeme-mapper';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from './internal-quote-math';
@@ -39,6 +43,14 @@ export interface FourMemeRawQuote {
   requiredInputAmount?: bigint;
   outputAmount: bigint;
   minOutputAmount: bigint;
+  nativeBuyRoute?: FourMemeNativeBuyRoute;
+}
+
+interface FourMemeQuotedAmounts {
+  tokenInfo: FourMemeTokenInfo;
+  inputAmount: bigint;
+  outputAmount: bigint;
+  nativeBuyRoute?: FourMemeNativeBuyRoute;
 }
 
 export class FourMemeQuoteSource implements QuoteSource {
@@ -72,7 +84,7 @@ export class FourMemeQuoteSource implements QuoteSource {
     if (execution === 'native-buy' && isExactOut) {
       throw new QuoteUnsupportedError(t('FourMeme BNB purchases only support exact-input quotes.'));
     }
-    const quoted = isExactOut
+    const quoted: FourMemeQuotedAmounts = isExactOut
       ? await quoteExactOut(context, match, contracts, client)
       : await quoteExactIn(context, match, contracts, client, execution);
     const tokenInfo = quoted.tokenInfo;
@@ -82,7 +94,13 @@ export class FourMemeQuoteSource implements QuoteSource {
     const amountOutMinValue = isExactOut ? quoted.outputAmount : applySlippageValue(quoted.outputAmount, context.slippageBps);
     const maxInputAmount = isExactOut ? applyMaxSlippageValue(quoted.inputAmount, context.slippageBps) : quoted.inputAmount;
     const amountOutMin = amountOutMinValue.toString();
-    const routeLabel = buildFourMemeRouteLabel(match);
+    const stockNativeBuy = quoted.nativeBuyRoute?.kind === 'pancake-v3-stock';
+    const routeLabel = stockNativeBuy
+      ? 'Pancake V3 → FourMeme'
+      : buildFourMemeRouteLabel(match);
+    const routeTokens = stockNativeBuy
+      ? [context.inputToken.address, match.raisedTokenAddress, context.outputToken.address]
+      : [context.inputToken.address, context.outputToken.address];
     const progressRate = buildProgressRate(tokenInfo[4], tokenInfo[7]);
     const raw: FourMemeRawQuote = {
       kind: 'fourmeme',
@@ -95,6 +113,7 @@ export class FourMemeQuoteSource implements QuoteSource {
       requiredInputAmount: isExactOut ? quoted.inputAmount : undefined,
       outputAmount: quoted.outputAmount,
       minOutputAmount: amountOutMinValue,
+      nativeBuyRoute: quoted.nativeBuyRoute,
     };
 
     return {
@@ -103,7 +122,7 @@ export class FourMemeQuoteSource implements QuoteSource {
       inputAmount: quoted.inputAmount.toString(),
       outputAmount: quoted.outputAmount.toString(),
       routeLabel,
-      routeTokens: [context.inputToken.address, context.outputToken.address],
+      routeTokens,
       dexType: routeLabel,
       minReceiveAmount: isExactOut ? undefined : amountOutMin,
       maxPayAmount: isExactOut ? maxInputAmount.toString() : undefined,
@@ -137,8 +156,8 @@ export class FourMemeQuoteSource implements QuoteSource {
         amountOutMin: isExactOut ? undefined : amountOutMin,
         route: {
           label: routeLabel,
-          path: [context.inputToken.address, context.outputToken.address],
-          protocols: [routeLabel],
+          path: routeTokens,
+          protocols: stockNativeBuy ? ['Pancake V3', 'FourMeme'] : [routeLabel],
         },
         source: this.id,
       },
@@ -153,13 +172,12 @@ async function quoteExactIn(
   contracts: NonNullable<ReturnType<typeof getFourMemeContracts>>,
   client: ReturnType<typeof createInternalPublicClient>,
   execution: InternalTradeExecution,
-): Promise<{ tokenInfo: FourMemeTokenInfo; inputAmount: bigint; outputAmount: bigint }> {
+): Promise<FourMemeQuotedAmounts> {
   const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
   if (execution === 'native-buy') {
-    let tokenInfo: FourMemeTokenInfo;
-    let quoteAmount: bigint;
+    let helperResult: readonly [FourMemeTokenInfo, bigint] | undefined;
     try {
-      [tokenInfo, quoteAmount] = await client.multicall({
+      helperResult = await client.multicall({
         allowFailure: false,
         contracts: [
           {
@@ -177,9 +195,30 @@ async function quoteExactIn(
         ],
       }) as readonly [FourMemeTokenInfo, bigint];
     } catch {
-      throw new QuoteUnsupportedError(t('FourMeme BNB purchase route is unavailable.'));
+      helperResult = undefined;
     }
-    if (quoteAmount <= 0n) throw new QuoteUnsupportedError(t('FourMeme BNB purchase route is unavailable.'));
+    const tokenInfo = helperResult?.[0] ?? await client.readContract({
+      address: contracts.contract,
+      abi: fourMemeInitAbi,
+      functionName: '_tokenInfos',
+      args: [match.mainTokenAddress],
+    }) as FourMemeTokenInfo;
+    let quoteAmount = helperResult?.[1] ?? 0n;
+    let nativeBuyRoute: FourMemeNativeBuyRoute = { kind: 'helper3' };
+    if (quoteAmount <= 0n) {
+      try {
+        const stockQuote = await quoteFourMemePancakeV3StockNativeBuy({
+          chainId: context.chainId,
+          raisedTokenAddress: match.raisedTokenAddress,
+          inputAmount,
+          slippageBps: context.slippageBps,
+        });
+        quoteAmount = stockQuote.quoteAmount;
+        nativeBuyRoute = stockQuote.route;
+      } catch {
+        throw new QuoteUnsupportedError(t('FourMeme BNB purchase route is unavailable.'));
+      }
+    }
     const quote = await client.readContract({
       address: contracts.helper,
       abi: fourMemeQuoteAbi,
@@ -190,6 +229,7 @@ async function quoteExactIn(
       tokenInfo,
       inputAmount,
       outputAmount: quote[2],
+      nativeBuyRoute,
     };
   }
 
@@ -225,7 +265,7 @@ async function quoteExactOut(
   match: InternalPoolMatch,
   contracts: NonNullable<ReturnType<typeof getFourMemeContracts>>,
   client: ReturnType<typeof createInternalPublicClient>,
-): Promise<{ tokenInfo: FourMemeTokenInfo; inputAmount: bigint; outputAmount: bigint }> {
+): Promise<FourMemeQuotedAmounts> {
   const outputAmount = BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals));
   if (match.isSell) {
     const tokenInfo = (await client.readContract({

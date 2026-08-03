@@ -14,6 +14,35 @@ export const fourMemeHelperTradeAbi = [
   },
 ] as const;
 
+// `buyMemeToken2` ABI and lowercase `v3` route behavior were checked against the
+// configured BSC proxy with a read-only eth_call; no transaction was broadcast.
+export const fourMemeStockRouterTradeAbi = [
+  {
+    inputs: [
+      {
+        components: [
+          { internalType: 'string', name: 'route', type: 'string' },
+          { internalType: 'uint24', name: 'fee', type: 'uint24' },
+          { internalType: 'address', name: 'factory', type: 'address' },
+          { internalType: 'address', name: 'tokenMiddle', type: 'address' },
+          { internalType: 'address', name: 'token', type: 'address' },
+          { internalType: 'address', name: 'recipient', type: 'address' },
+          { internalType: 'uint256', name: 'deadline', type: 'uint256' },
+          { internalType: 'uint256', name: 'amountIn', type: 'uint256' },
+          { internalType: 'uint256', name: 'amountOutMinimum', type: 'uint256' },
+        ],
+        internalType: 'struct SwapX.BuyMemeTokenParams2',
+        name: 'params',
+        type: 'tuple',
+      },
+    ],
+    name: 'buyMemeToken2',
+    outputs: [],
+    stateMutability: 'payable',
+    type: 'function',
+  },
+] as const;
+
 export const fourMemeTradeAbi = [
   {
     inputs: [

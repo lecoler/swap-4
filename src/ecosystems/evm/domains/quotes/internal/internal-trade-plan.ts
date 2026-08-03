@@ -1,8 +1,13 @@
 import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
+import { EVM_SWAP_TRANSACTION_POLICY } from '../../../config/swap-transaction-policy';
 import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
 import { t } from '../../../../../shared/i18n';
-import { fourMemeHelperTradeAbi, fourMemeTradeAbi } from './fourmeme-trade-abi';
+import {
+  fourMemeHelperTradeAbi,
+  fourMemeStockRouterTradeAbi,
+  fourMemeTradeAbi,
+} from './fourmeme-trade-abi';
 import { flapTradeAbi } from './flap-trade-abi';
 import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF } from './openfour-contracts';
 import { openFourTradeAbi } from './openfour-trade-abi';
@@ -61,6 +66,10 @@ function isNativeToken(token: Token): boolean {
   return token.address.toLowerCase() === ZERO_ADDRESS;
 }
 
+function sameAddress(left: string | undefined, right: string | undefined): boolean {
+  return Boolean(left && right && left.toLowerCase() === right.toLowerCase());
+}
+
 async function readAllowance(
   chainId: number,
   token: Token,
@@ -106,6 +115,45 @@ function buildFourMemeSwapTx(
 ): TxPayload {
   if (raw.execution === 'native-buy') {
     if (raw.match.isSell || raw.quoteSide !== 'exactIn' || !isNativeToken(inputToken)) {
+      throw new Error(t('This quote source does not support the current trade.'));
+    }
+    if (raw.nativeBuyRoute?.kind === 'pancake-v3-stock') {
+      if (
+        !sameAddress(raw.nativeBuyRoute.router, raw.contracts.stockRouter)
+        || !sameAddress(raw.nativeBuyRoute.factory, raw.contracts.stockV3Factory)
+        || !sameAddress(raw.nativeBuyRoute.tokenMiddle, raw.match.raisedTokenAddress)
+        || sameAddress(raw.nativeBuyRoute.pool, ZERO_ADDRESS)
+        || !Number.isInteger(raw.nativeBuyRoute.fee)
+        || raw.nativeBuyRoute.fee <= 0
+        || raw.nativeBuyRoute.fee > 1_000_000
+      ) {
+        throw new Error(t('This quote source does not support the current trade.'));
+      }
+      return {
+        to: raw.nativeBuyRoute.router,
+        data: encodeFunctionData({
+          abi: fourMemeStockRouterTradeAbi,
+          functionName: 'buyMemeToken2',
+          args: [
+            {
+              route: 'v3',
+              fee: raw.nativeBuyRoute.fee,
+              factory: raw.nativeBuyRoute.factory,
+              tokenMiddle: raw.nativeBuyRoute.tokenMiddle,
+              token: raw.match.mainTokenAddress,
+              recipient: account,
+              deadline: BigInt(
+                Math.floor(Date.now() / 1000) + EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds,
+              ),
+              amountIn: raw.inputAmount,
+              amountOutMinimum: raw.minOutputAmount,
+            },
+          ],
+        }),
+        value: raw.inputAmount.toString(),
+      };
+    }
+    if (raw.nativeBuyRoute?.kind !== 'helper3') {
       throw new Error(t('This quote source does not support the current trade.'));
     }
     return {

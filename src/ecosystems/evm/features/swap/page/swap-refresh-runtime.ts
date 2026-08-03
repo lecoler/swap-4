@@ -10,6 +10,7 @@ import { buildHandlerPriceCacheKey } from '../../../domains/handler/handler-pric
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import { setCachedPrices } from '../../../domains/market/price-cache';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
+import type { FourMemeNativeBuyRoute } from '../../../domains/quotes/internal/fourmeme-native-buy-route';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { QuoteRequestContext, QuoteResult } from '../../../domains/quotes/quote-source';
 import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/quote-polling';
@@ -485,9 +486,24 @@ export async function runSwapRefreshRuntime(
         });
         let aggregateValues = aggregate.values;
         if (loadedMode.kind === 'fourmeme' && input.internalModeInitState.execution === 'native-buy') {
-          const quoteAmount = aggregate.values['fourmeme.calcTokenOut'];
-          if (typeof quoteAmount !== 'bigint' || quoteAmount <= 0n) {
-            throw new Error(t('FourMeme BNB purchase route is unavailable.'));
+          const helperQuoteAmount = aggregate.values['fourmeme.calcTokenOut'];
+          let quoteAmount: bigint;
+          let nativeBuyRoute: FourMemeNativeBuyRoute = { kind: 'helper3' };
+          if (typeof helperQuoteAmount === 'bigint' && helperQuoteAmount > 0n) {
+            quoteAmount = helperQuoteAmount;
+          } else {
+            try {
+              const stockQuote = await loadedMode.module.quoteFourMemePancakeV3StockNativeBuy({
+                chainId: input.chainId,
+                raisedTokenAddress: input.internalModeInitState.raisedToken.address,
+                inputAmount,
+                slippageBps: input.pollingQuoteContext.slippageBps,
+              });
+              quoteAmount = stockQuote.quoteAmount;
+              nativeBuyRoute = stockQuote.route;
+            } catch {
+              throw new Error(t('FourMeme BNB purchase route is unavailable.'));
+            }
           }
           const bridgeAggregate = await executeAggregateReadPlan({
             chainId: input.chainId,
@@ -498,7 +514,11 @@ export async function runSwapRefreshRuntime(
               quoteAmount,
             }),
           });
-          aggregateValues = { ...aggregate.values, ...bridgeAggregate.values };
+          aggregateValues = {
+            ...aggregate.values,
+            ...bridgeAggregate.values,
+            'fourmeme.nativeBuyRoute': nativeBuyRoute,
+          };
         }
         const result = loadedMode.kind === 'fourmeme'
           ? loadedMode.module.buildFourMemeQuoteResultFromAggregate({

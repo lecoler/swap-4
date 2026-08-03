@@ -4,6 +4,10 @@ import { t } from '../../../../../../shared/i18n';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { getFourMemeContracts } from '../../../../domains/quotes/internal/fourmeme-contracts';
 import { fourMemeInitAbi } from '../../../../domains/quotes/internal/fourmeme-init-abi';
+import {
+  quoteFourMemePancakeV3StockNativeBuy,
+  type FourMemeNativeBuyRoute,
+} from '../../../../domains/quotes/internal/fourmeme-native-buy-route';
 import { fourMemeQuoteAbi } from '../../../../domains/quotes/internal/fourmeme-quote-abi';
 import { buildFourMemeRouteLabel } from '../../../../domains/quotes/internal/fourmeme-mapper';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../../../../domains/quotes/internal/internal-quote-math';
@@ -15,6 +19,8 @@ import type { FourMemeRawQuote } from '../../../../domains/quotes/internal/fourm
 import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
 import type { Address, Token } from '../../../../domains/routefi/types';
+
+export { quoteFourMemePancakeV3StockNativeBuy };
 
 export interface FourMemeModeInput {
   chainId: number;
@@ -193,6 +199,12 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
   if (input.execution === 'native-buy' && input.context.quoteSide === 'exactOut') {
     throw new Error(t('FourMeme BNB purchases only support exact-input quotes.'));
   }
+  const nativeBuyRoute = input.execution === 'native-buy'
+    ? input.values['fourmeme.nativeBuyRoute'] as FourMemeNativeBuyRoute | undefined
+    : undefined;
+  if (input.execution === 'native-buy' && !nativeBuyRoute) {
+    throw new Error(t('FourMeme BNB purchase route is unavailable.'));
+  }
 
   const isExactOut = input.context.quoteSide === 'exactOut';
   const inputAmount = isExactOut
@@ -213,7 +225,13 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
 
   const amountOutMinValue = isExactOut ? outputAmount : applySlippageValue(outputAmount, input.context.slippageBps);
   const maxInputAmount = isExactOut ? applyMaxSlippageValue(inputAmount, input.context.slippageBps) : inputAmount;
-  const routeLabel = buildFourMemeRouteLabel(input.match);
+  const stockNativeBuy = nativeBuyRoute?.kind === 'pancake-v3-stock';
+  const routeLabel = stockNativeBuy
+    ? 'Pancake V3 → FourMeme'
+    : buildFourMemeRouteLabel(input.match);
+  const routeTokens = stockNativeBuy
+    ? [input.context.inputToken.address, input.raisedToken.address, input.context.outputToken.address]
+    : [input.context.inputToken.address, input.context.outputToken.address];
   const progressRate = buildProgressRate(tokenInfo[4], tokenInfo[7]);
   const raw: FourMemeRawQuote = {
     kind: 'fourmeme',
@@ -226,6 +244,7 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
     requiredInputAmount: isExactOut ? inputAmount : undefined,
     outputAmount,
     minOutputAmount: amountOutMinValue,
+    nativeBuyRoute,
   };
 
   return {
@@ -234,7 +253,7 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
     inputAmount: inputAmount.toString(),
     outputAmount: outputAmount.toString(),
     routeLabel,
-    routeTokens: [input.context.inputToken.address, input.context.outputToken.address],
+    routeTokens,
     dexType: routeLabel,
     minReceiveAmount: isExactOut ? undefined : amountOutMinValue.toString(),
     maxPayAmount: isExactOut ? maxInputAmount.toString() : undefined,
@@ -263,8 +282,8 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
       amountOutMin: isExactOut ? undefined : amountOutMinValue.toString(),
       route: {
         label: routeLabel,
-        path: [input.context.inputToken.address, input.context.outputToken.address],
-        protocols: [routeLabel],
+        path: routeTokens,
+        protocols: stockNativeBuy ? ['Pancake V3', 'FourMeme'] : [routeLabel],
       },
       source: 'fourmeme',
     },
