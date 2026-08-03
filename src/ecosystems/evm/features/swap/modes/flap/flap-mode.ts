@@ -6,6 +6,11 @@ import { flapInitAbi } from '../../../../domains/quotes/internal/flap-init-abi';
 import { flapQuoteAbi } from '../../../../domains/quotes/internal/flap-quote-abi';
 import { buildFlapRouteLabel } from '../../../../domains/quotes/internal/flap-mapper';
 import { applySlippageValue } from '../../../../domains/quotes/internal/internal-quote-math';
+import {
+  buildInternalTaxDetails,
+  flapTokenTaxAbi,
+  resolveFlapTokenTaxRates,
+} from '../../../../domains/quotes/internal/internal-token-tax';
 import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
 import type { FlapRawQuote } from '../../../../domains/quotes/internal/flap-quote-source';
 import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
@@ -92,6 +97,20 @@ export function buildFlapAmountRefreshPlan(input: FlapAmountRefreshInput): Aggre
         decode: (returnData) => decodeFunctionResult({
           abi: flapQuoteAbi,
           functionName: 'quoteExactInput',
+          data: returnData,
+        }),
+      },
+      {
+        id: 'flap.poolStateData',
+        target: input.match.mainTokenAddress,
+        allowFailure: true,
+        callData: encodeFunctionData({
+          abi: flapTokenTaxAbi,
+          functionName: 'getPoolStateData',
+        }),
+        decode: (returnData) => decodeFunctionResult({
+          abi: flapTokenTaxAbi,
+          functionName: 'getPoolStateData',
           data: returnData,
         }),
       },
@@ -182,10 +201,6 @@ function buildFlapSaleRaisedAmount(reserve: bigint, progress: bigint): string | 
   return ((reserve * (10n ** 18n)) / progress).toString();
 }
 
-function trimPercent(value: number): string {
-  return value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
-}
-
 export function getFlapQuoteTokenAddressFromValue(input: {
   match: InternalPoolMatch;
   value: unknown;
@@ -212,6 +227,13 @@ export function buildFlapQuoteResultFromAggregate(input: {
   const inputAmount = BigInt(decimalToUnits(input.context.payAmount, input.context.inputToken.decimals));
   const amountOutMinValue = applySlippageValue(quotedOutputAmount, input.context.slippageBps);
   const routeLabel = buildFlapRouteLabel(input.match);
+  const taxDetails = buildInternalTaxDetails(
+    resolveFlapTokenTaxRates({
+      fallbackTaxRate: tokenInfo.taxRate,
+      poolStateData: input.values['flap.poolStateData'],
+    }),
+    input.match.isSell,
+  );
   const raw: FlapRawQuote = {
     kind: 'flap',
     match: input.match,
@@ -234,7 +256,7 @@ export function buildFlapQuoteResultFromAggregate(input: {
     internalDetails: {
       kind: 'flap',
       status: Number(tokenInfo.status),
-      taxRateText: trimPercent(Number(tokenInfo.taxRate) / 100),
+      ...taxDetails,
       progressRate: buildProgressRate(tokenInfo.progress),
       availableAmount: tokenInfo.circulatingSupply.toString(),
       availableSymbol: input.context.outputToken.address.toLowerCase() === input.match.mainTokenAddress.toLowerCase()

@@ -145,6 +145,47 @@ describe('FourMemeQuoteSource', () => {
     );
   });
 
+  it('exposes FourMeme token8 directional buy and sell taxes', async () => {
+    const template = 8n << 10n;
+    const tokenInfo = [
+      ZERO_ADDRESS,
+      usdt.address,
+      template,
+      0n,
+      1000n,
+      0n,
+      0n,
+      500n,
+      0n,
+      0n,
+      0n,
+      0n,
+      0n,
+    ] as const;
+    readContractMock.mockImplementation(async ({ functionName }) => {
+      if (functionName === '_tokenInfos') return tokenInfo;
+      if (functionName === 'feeRateBuy') return 1n;
+      if (functionName === 'feeRateSell') return 5n;
+      throw new Error(`unexpected ${functionName}`);
+    });
+    multicallMock.mockResolvedValueOnce([
+      tokenInfo,
+      [ZERO_ADDRESS, usdt.address, 10n * 10n ** 18n, 0n],
+    ]);
+
+    const quote = await new FourMemeQuoteSource().quote(
+      fourContext(),
+      { requestKey: 'four-token8-tax' },
+    );
+
+    expect(quote.internalDetails).toMatchObject({
+      taxRateText: '5',
+      buyTaxBps: 100,
+      sellTaxBps: 500,
+      transferTaxBps: 0,
+    });
+  });
+
   it('does not quote BNB against a non-native raised token', async () => {
     const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const;
     readContractMock.mockImplementation(async ({ functionName }) => {

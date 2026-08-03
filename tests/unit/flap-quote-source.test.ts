@@ -122,6 +122,24 @@ describe('FlapQuoteSource', () => {
     expect(quote.internalDetails?.progressRate).toBeCloseTo(0.61553, 5);
   });
 
+  it('exposes current asymmetric Flap buy and sell taxes', async () => {
+    readContractMock.mockImplementation(async ({ functionName }) => {
+      if (functionName === 'getTokenV7') return { ...flapTokenInfo(), taxRate: 500n };
+      if (functionName === 'quoteExactInput') return 1n * 10n ** 18n;
+      if (functionName === 'getPoolStateData') return [0, 300n, 500n, 0n, 0n, 0n];
+      throw new Error(`unexpected ${functionName}`);
+    });
+
+    const quote = await new FlapQuoteSource().quote(flapContext(), { requestKey: 'flap-directional-tax' });
+
+    expect(quote.internalDetails).toMatchObject({
+      taxRateText: '3',
+      buyTaxBps: 300,
+      sellTaxBps: 500,
+      transferTaxBps: 0,
+    });
+  });
+
   it('quotes native sell output with the Flap quote token address instead of zero address', async () => {
     readContractMock.mockImplementation(async ({ functionName, args }) => {
       if (functionName === 'getTokenV7') return flapTokenInfo();
@@ -152,7 +170,7 @@ describe('FlapQuoteSource', () => {
     );
 
     expect(quote.outputAmount).toBe((95n * 10n ** 18n).toString());
-    expect(readContractMock).toHaveBeenCalledTimes(3);
+    expect(readContractMock).toHaveBeenCalledTimes(4);
   });
 
   it('does not quote BNB against a non-native raised token', async () => {

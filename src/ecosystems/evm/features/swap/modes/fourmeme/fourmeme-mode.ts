@@ -7,6 +7,11 @@ import { fourMemeInitAbi } from '../../../../domains/quotes/internal/fourmeme-in
 import { fourMemeQuoteAbi } from '../../../../domains/quotes/internal/fourmeme-quote-abi';
 import { buildFourMemeRouteLabel } from '../../../../domains/quotes/internal/fourmeme-mapper';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../../../../domains/quotes/internal/internal-quote-math';
+import {
+  buildInternalTaxDetails,
+  fourMemeTokenTaxAbi,
+  resolveFourMemeTokenTaxRates,
+} from '../../../../domains/quotes/internal/internal-token-tax';
 import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
 import type { FourMemeRawQuote } from '../../../../domains/quotes/internal/fourmeme-quote-source';
 import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
@@ -73,7 +78,10 @@ export function buildFourMemeInitPlan(input: FourMemeModeInput): AggregateReadPl
 export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput): AggregateReadPlan {
   const contracts = requireContracts(input.chainId);
   const items: AggregateReadItem<unknown>[] = [buildFourMemeTokenInfoItem(input)];
-  if (input.match.isSell && input.quoteSide === 'exactOut') return { items };
+  if (input.match.isSell && input.quoteSide === 'exactOut') {
+    items.push(...buildFourMemeTokenTaxItems(input.match));
+    return { items };
+  }
   if (input.match.isSell) {
     items.push({
       id: 'fourmeme.trySell',
@@ -90,6 +98,7 @@ export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput
         data: returnData,
       }),
     });
+    items.push(...buildFourMemeTokenTaxItems(input.match));
     return { items };
   }
 
@@ -112,7 +121,41 @@ export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput
       data: returnData,
     }),
   });
+  items.push(...buildFourMemeTokenTaxItems(input.match));
   return { items };
+}
+
+function buildFourMemeTokenTaxItems(match: InternalPoolMatch): AggregateReadItem<unknown>[] {
+  return [
+    {
+      id: 'fourmeme.buyTaxRate',
+      target: match.mainTokenAddress,
+      allowFailure: true,
+      callData: encodeFunctionData({
+        abi: fourMemeTokenTaxAbi,
+        functionName: 'feeRateBuy',
+      }),
+      decode: (returnData) => decodeFunctionResult({
+        abi: fourMemeTokenTaxAbi,
+        functionName: 'feeRateBuy',
+        data: returnData,
+      }),
+    },
+    {
+      id: 'fourmeme.sellTaxRate',
+      target: match.mainTokenAddress,
+      allowFailure: true,
+      callData: encodeFunctionData({
+        abi: fourMemeTokenTaxAbi,
+        functionName: 'feeRateSell',
+      }),
+      decode: (returnData) => decodeFunctionResult({
+        abi: fourMemeTokenTaxAbi,
+        functionName: 'feeRateSell',
+        data: returnData,
+      }),
+    },
+  ];
 }
 
 function buildProgressRate(saleAmount: bigint, availableAmount: bigint): number {
@@ -152,6 +195,14 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
   const routeLabel = buildFourMemeRouteLabel(input.match);
   const routeTokens = [input.context.inputToken.address, input.context.outputToken.address];
   const progressRate = buildProgressRate(tokenInfo[4], tokenInfo[7]);
+  const taxDetails = buildInternalTaxDetails(
+    resolveFourMemeTokenTaxRates({
+      template: tokenInfo[2],
+      buyRate: input.values['fourmeme.buyTaxRate'],
+      sellRate: input.values['fourmeme.sellTaxRate'],
+    }),
+    input.match.isSell,
+  );
   const raw: FourMemeRawQuote = {
     kind: 'fourmeme',
     quoteSide: input.context.quoteSide,
@@ -178,6 +229,7 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
       kind: 'fourmeme',
       status: Number(tokenInfo[12]),
       launchTime: Number(tokenInfo[6]),
+      ...taxDetails,
       progressRate,
       availableAmount: tokenInfo[7].toString(),
       availableSymbol: input.context.outputToken.address.toLowerCase() === input.match.mainTokenAddress.toLowerCase()

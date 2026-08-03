@@ -8,6 +8,11 @@ import { flapQuoteAbi } from './flap-quote-abi';
 import { buildFlapRouteLabel } from './flap-mapper';
 import { applySlippageValue } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
+import {
+  buildInternalTaxDetails,
+  flapTokenTaxAbi,
+  resolveFlapTokenTaxRates,
+} from './internal-token-tax';
 import type { InternalPoolMatch } from './internal-pool-types';
 import { resolveInternalPool } from './internal-pool-resolver';
 
@@ -81,18 +86,29 @@ export class FlapQuoteSource implements QuoteSource {
       }),
     );
     const quoteTokenAddress = resolveFlapContractQuoteToken(match, tokenInfo);
-    const quotedOutputAmount = await client.readContract({
-      address: contracts.contract,
-      abi: flapQuoteAbi,
-      functionName: 'quoteExactInput',
-      args: [
-        {
-          inputToken: match.isSell ? match.mainTokenAddress : quoteTokenAddress,
-          outputToken: match.isSell ? quoteTokenAddress : match.mainTokenAddress,
-          inputAmount,
-        },
-      ],
-    }) as bigint;
+    const [quotedOutputAmount, poolStateData] = await Promise.all([
+      client.readContract({
+        address: contracts.contract,
+        abi: flapQuoteAbi,
+        functionName: 'quoteExactInput',
+        args: [
+          {
+            inputToken: match.isSell ? match.mainTokenAddress : quoteTokenAddress,
+            outputToken: match.isSell ? quoteTokenAddress : match.mainTokenAddress,
+            inputAmount,
+          },
+        ],
+      }) as Promise<bigint>,
+      client.readContract({
+        address: match.mainTokenAddress,
+        abi: flapTokenTaxAbi,
+        functionName: 'getPoolStateData',
+      }).catch(() => undefined),
+    ]);
+    const taxDetails = buildInternalTaxDetails(
+      resolveFlapTokenTaxRates({ fallbackTaxRate: tokenInfo.taxRate, poolStateData }),
+      match.isSell,
+    );
     const amountOutMinValue = applySlippageValue(quotedOutputAmount, context.slippageBps);
     const amountOutMin = amountOutMinValue.toString();
     const routeLabel = buildFlapRouteLabel(match);
@@ -118,7 +134,7 @@ export class FlapQuoteSource implements QuoteSource {
       internalDetails: {
         kind: 'flap',
         status: Number(tokenInfo.status),
-        taxRateText: trimPercent(Number(tokenInfo.taxRate) / 100),
+        ...taxDetails,
         progressRate: buildProgressRate(tokenInfo.progress),
         availableAmount: tokenInfo.circulatingSupply.toString(),
         availableSymbol: context.outputToken.address.toLowerCase() === match.mainTokenAddress.toLowerCase()
@@ -164,10 +180,6 @@ function buildProgressRate(progress: bigint): number {
 function buildFlapSaleRaisedAmount(reserve: bigint, progress: bigint): string | undefined {
   if (reserve <= 0n || progress <= 0n) return undefined;
   return ((reserve * (10n ** 18n)) / progress).toString();
-}
-
-function trimPercent(value: number): string {
-  return value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 function normalizeFlapTokenInfo(value: unknown): FlapTokenInfo {

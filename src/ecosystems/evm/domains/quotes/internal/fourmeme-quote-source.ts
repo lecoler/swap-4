@@ -8,6 +8,12 @@ import { fourMemeQuoteAbi } from './fourmeme-quote-abi';
 import { buildFourMemeRouteLabel } from './fourmeme-mapper';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
+import {
+  buildInternalTaxDetails,
+  fourMemeTokenTaxAbi,
+  isFourMemeNewTaxToken,
+  resolveFourMemeTokenTaxRates,
+} from './internal-token-tax';
 import type { InternalPoolMatch } from './internal-pool-types';
 import { resolveInternalPool } from './internal-pool-resolver';
 
@@ -81,6 +87,10 @@ export class FourMemeQuoteSource implements QuoteSource {
     }
     const amountOutMinValue = isExactOut ? quoted.outputAmount : applySlippageValue(quoted.outputAmount, context.slippageBps);
     const maxInputAmount = isExactOut ? applyMaxSlippageValue(quoted.inputAmount, context.slippageBps) : quoted.inputAmount;
+    const taxDetails = buildInternalTaxDetails(
+      await readFourMemeTokenTaxRates(client, match.mainTokenAddress, tokenInfo[2]),
+      match.isSell,
+    );
     const amountOutMin = amountOutMinValue.toString();
     const routeLabel = buildFourMemeRouteLabel(match);
     const routeTokens = [context.inputToken.address, context.outputToken.address];
@@ -111,6 +121,7 @@ export class FourMemeQuoteSource implements QuoteSource {
         kind: 'fourmeme',
         status: Number(tokenInfo[12]),
         launchTime: Number(tokenInfo[6]),
+        ...taxDetails,
         progressRate,
         availableAmount: tokenInfo[7].toString(),
         availableSymbol: context.outputToken.address.toLowerCase() === match.mainTokenAddress.toLowerCase()
@@ -141,6 +152,27 @@ export class FourMemeQuoteSource implements QuoteSource {
       raw,
     };
   }
+}
+
+async function readFourMemeTokenTaxRates(
+  client: ReturnType<typeof createInternalPublicClient>,
+  tokenAddress: `0x${string}`,
+  template: bigint,
+) {
+  if (!isFourMemeNewTaxToken(template)) return undefined;
+  const [buyRate, sellRate] = await Promise.all([
+    client.readContract({
+      address: tokenAddress,
+      abi: fourMemeTokenTaxAbi,
+      functionName: 'feeRateBuy',
+    }).catch(() => undefined),
+    client.readContract({
+      address: tokenAddress,
+      abi: fourMemeTokenTaxAbi,
+      functionName: 'feeRateSell',
+    }).catch(() => undefined),
+  ]);
+  return resolveFourMemeTokenTaxRates({ template, buyRate, sellRate });
 }
 
 async function quoteExactIn(

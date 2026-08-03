@@ -574,6 +574,29 @@ describe('QuoteDetails', () => {
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
   });
 
+  it('renders asymmetric internal buy and sell tax rates from contracts', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{ previewQuoteId: 'pq_1', quoteSide: 'EXACT_INPUT' }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        internalDetails={{
+          kind: 'fourmeme',
+          taxRateText: '3',
+          buyTaxBps: 300,
+          sellTaxBps: 500,
+          transferTaxBps: 0,
+        }}
+        slippageBps={500}
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('买3%');
+    expect(text).toContain('卖5%');
+    expect(text).toContain('转0%');
+  });
+
   it('renders a price refresh progress ring with the polling interval', () => {
     const { container } = render(
       <QuoteDetails

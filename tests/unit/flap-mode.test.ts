@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import type { InternalPoolMatch } from '../../src/ecosystems/evm/domains/quotes/internal/internal-pool-types';
 import { getFlapContracts } from '../../src/ecosystems/evm/domains/quotes/internal/flap-contracts';
 import { flapQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-quote-abi';
-import { buildFlapAmountRefreshPlan, buildFlapInitPlan } from '../../src/ecosystems/evm/features/swap/modes/flap/flap-mode';
+import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import {
+  buildFlapAmountRefreshPlan,
+  buildFlapInitPlan,
+  buildFlapQuoteResultFromAggregate,
+} from '../../src/ecosystems/evm/features/swap/modes/flap/flap-mode';
 
 const match: InternalPoolMatch = {
   kind: 'flap',
@@ -27,7 +33,7 @@ describe('flap mode', () => {
     ]);
   });
 
-  it('builds amount refresh with getTokenV7 and quoteExactInput', () => {
+  it('builds amount refresh with quote and optional directional tax state', () => {
     const plan = buildFlapAmountRefreshPlan({
       chainId: 56,
       match,
@@ -35,7 +41,12 @@ describe('flap mode', () => {
       raisedTokenAddress: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
     });
 
-    expect(plan.items.map((item) => item.id)).toEqual(['flap.getTokenV7', 'flap.quoteExactInput']);
+    expect(plan.items.map((item) => item.id)).toEqual([
+      'flap.getTokenV7',
+      'flap.quoteExactInput',
+      'flap.poolStateData',
+    ]);
+    expect(plan.items[2].allowFailure).toBe(true);
   });
 
   it('uses the contract-discovered raised token for a Portal quote', () => {
@@ -58,5 +69,75 @@ describe('flap mode', () => {
     expect(params.inputToken.toLowerCase()).toBe(raisedTokenAddress);
     expect(params.outputToken.toLowerCase()).toBe(match.mainTokenAddress);
     expect(params.inputAmount).toBe(100n);
+  });
+
+  it('includes current directional Flap taxes in the quote details', () => {
+    const raisedToken: Token = {
+      chainId: 56,
+      address: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
+      symbol: 'WBNB',
+      name: 'Wrapped BNB',
+      decimals: 18,
+    };
+    const mainToken: Token = {
+      chainId: 56,
+      address: match.mainTokenAddress,
+      symbol: 'FLAP',
+      name: 'Flap Token',
+      decimals: 18,
+    };
+    const context: QuoteRequestContext = {
+      chainId: 56,
+      inputToken: {
+        ...raisedToken,
+        address: '0x0000000000000000000000000000000000000000',
+        symbol: 'BNB',
+        name: 'BNB',
+      },
+      outputToken: mainToken,
+      payAmount: '1',
+      receiveAmount: '',
+      quoteSide: 'exactIn',
+      slippageBps: 50,
+      feeMode: 'FROM_INPUT',
+    };
+    const tokenInfo = {
+      status: 1,
+      reserve: 10n,
+      circulatingSupply: 100n,
+      price: 1n,
+      tokenVersion: 5,
+      r: 0n,
+      h: 0n,
+      k: 0n,
+      dexSupplyThresh: 1000n,
+      quoteTokenAddress: raisedToken.address,
+      nativeToQuoteSwapEnabled: true,
+      extensionID: `0x${'0'.repeat(64)}` as `0x${string}`,
+      taxRate: 500n,
+      pool: '0x0000000000000000000000000000000000000000',
+      progress: 1n,
+      lpFeeProfile: 0,
+      dexId: 0,
+    };
+
+    const quote = buildFlapQuoteResultFromAggregate({
+      context,
+      requestKey: 'flap-tax',
+      match,
+      raisedToken,
+      values: {
+        'flap.getTokenV7': tokenInfo,
+        'flap.quoteExactInput': 10n * 10n ** 18n,
+        'flap.poolStateData': [0, 300n, 500n, 0n, 0n, 0n],
+      },
+    });
+
+    expect(quote.internalDetails).toMatchObject({
+      taxRateText: '3',
+      buyTaxBps: 300,
+      sellTaxBps: 500,
+      transferTaxBps: 0,
+    });
   });
 });

@@ -33,6 +33,9 @@ export interface InternalQuoteDetails {
   status?: number;
   launchTime?: number;
   taxRateText?: string;
+  buyTaxBps?: number | null;
+  sellTaxBps?: number | null;
+  transferTaxBps?: number | null;
   progressRate?: number;
   availableAmount?: string;
   availableSymbol?: string;

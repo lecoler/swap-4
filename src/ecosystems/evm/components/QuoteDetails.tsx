@@ -48,14 +48,22 @@ function parseTaxRateTextBps(value: string | undefined): number | null {
   return Number.isFinite(numeric) ? Math.max(0, Math.round(numeric * 100)) : null;
 }
 
-function buildInternalTaxResult(value: string | undefined): HandlerTaxResult | undefined {
-  const rateBps = parseTaxRateTextBps(value);
-  if (rateBps === null) return undefined;
+function buildInternalTaxResult(details: InternalQuoteDetails | undefined): HandlerTaxResult | undefined {
+  const fallbackRateBps = parseTaxRateTextBps(details?.taxRateText);
+  const hasDirectionalRates = Boolean(
+    details
+    && (
+      details.buyTaxBps !== undefined
+      || details.sellTaxBps !== undefined
+      || details.transferTaxBps !== undefined
+    ),
+  );
+  if (!hasDirectionalRates && fallbackRateBps === null) return undefined;
   return {
     status: 'success',
-    buyTaxBps: rateBps,
-    sellTaxBps: rateBps,
-    transferTaxBps: 0,
+    buyTaxBps: details?.buyTaxBps !== undefined ? details.buyTaxBps : fallbackRateBps,
+    sellTaxBps: details?.sellTaxBps !== undefined ? details.sellTaxBps : fallbackRateBps,
+    transferTaxBps: details?.transferTaxBps !== undefined ? details.transferTaxBps : 0,
     failedStage: 0,
     statusBits: 7,
   };
@@ -181,7 +189,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       }
     : undefined;
   const showHandlerTax = Boolean(routeFi || props.taxLoading || props.taxDetails);
-  const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails?.taxRateText) : undefined;
+  const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails) : undefined;
   const hasTradeDetails = Boolean(preview || props.internalDetails);
   const hasExpandedDetails = Boolean(routeFi || hasTradeDetails || showHandlerTax || internalTaxResult);
   const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && preview?.route?.path?.length);
