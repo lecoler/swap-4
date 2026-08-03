@@ -284,10 +284,10 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
         <div class={`gas-saving-setting${props.expertModeSetting.disabled ? ' disabled' : ''}`}>
           <div class="setting-copy">
             <h3 class="gas-saving-title">
-              <span>{t('Expert Mode')}</span>
+              <span>{t('Recipient address')}</span>
               <Tooltip
                 className="gas-saving-help"
-                label={t('Expert Mode info')}
+                label={t('Recipient address info')}
                 content={t('Allows specifying another recipient wallet address.')}
               >
                 <HelpCircleIcon />
@@ -300,7 +300,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
             role="switch"
             disabled={props.expertModeSetting.disabled}
             aria-checked={expertModeChecked}
-            aria-label={t('Expert Mode')}
+            aria-label={t('Recipient address')}
             onClick={() => {
               if (props.expertModeSetting?.disabled) return;
               props.expertModeSetting?.onChange?.(!expertModeChecked);

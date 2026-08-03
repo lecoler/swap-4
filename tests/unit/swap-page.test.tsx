@@ -2805,7 +2805,7 @@ describe('SwapPage quote timing', () => {
     }
   });
 
-  it('disables expert mode while an internal pool is active', async () => {
+  it('disables the recipient address setting while an internal pool is active', async () => {
     storeExpertModeEnabled(true);
     saveCustomToken(taxedToken);
     storeTokenSelection(56, taxedToken, usdt);
@@ -2822,7 +2822,7 @@ describe('SwapPage quote timing', () => {
     expect(container.querySelector('[data-swap-mode]')?.getAttribute('data-swap-mode')).toBe('fourmeme');
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
 
-    const expertModeSwitch = await screen.findByRole('switch', { name: '专家模式' });
+    const expertModeSwitch = await screen.findByRole('switch', { name: '接收地址' });
     expect((expertModeSwitch as HTMLButtonElement).disabled).toBe(true);
     expect(expertModeSwitch.getAttribute('aria-checked')).toBe('false');
   });

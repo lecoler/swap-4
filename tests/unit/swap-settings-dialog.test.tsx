@@ -22,20 +22,20 @@ const defaultSettingsProps = {
 };
 
 describe('SwapSettingsDialog', () => {
-  it('renders expert mode only when the swap page opts in', () => {
+  it('renders the recipient address setting only when the swap page opts in', () => {
     const onExpertModeChange = vi.fn();
     const { unmount } = render(
       <SwapSettingsDialog {...defaultSettingsProps} expertModeEnabled={false} onExpertModeChange={onExpertModeChange} />,
     );
-    fireEvent.click(screen.getByRole('switch', { name: '专家模式' }));
+    fireEvent.click(screen.getByRole('switch', { name: '接收地址' }));
     expect(onExpertModeChange).toHaveBeenCalledWith(true);
     unmount();
 
     render(<SwapSettingsDialog {...defaultSettingsProps} />);
-    expect(screen.queryByRole('switch', { name: '专家模式' })).toBeNull();
+    expect(screen.queryByRole('switch', { name: '接收地址' })).toBeNull();
   });
 
-  it('disables expert mode when the host marks it unavailable', () => {
+  it('disables the recipient address setting when the host marks it unavailable', () => {
     const onExpertModeChange = vi.fn();
     render(
       <SwapSettingsDialog
@@ -46,14 +46,14 @@ describe('SwapSettingsDialog', () => {
       />,
     );
 
-    const expertModeSwitch = screen.getByRole('switch', { name: '专家模式' });
+    const expertModeSwitch = screen.getByRole('switch', { name: '接收地址' });
     expect((expertModeSwitch as HTMLButtonElement).disabled).toBe(true);
     expect(expertModeSwitch.getAttribute('aria-checked')).toBe('false');
     fireEvent.click(expertModeSwitch);
     expect(onExpertModeChange).not.toHaveBeenCalled();
   });
 
-  it('explains expert mode with a tooltip', async () => {
+  it('explains the recipient address setting with a tooltip', async () => {
     render(
       <SwapSettingsDialog
         {...defaultSettingsProps}
@@ -62,7 +62,7 @@ describe('SwapSettingsDialog', () => {
       />,
     );
 
-    const helpButton = screen.getByRole('button', { name: '专家模式说明' });
+    const helpButton = screen.getByRole('button', { name: '接收地址说明' });
     expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
     fireEvent.mouseEnter(helpButton);
 

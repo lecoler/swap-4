@@ -99,7 +99,7 @@ Exact Output：
 - Gas Saving 开启、需要改写 allowance 且 EIP-5792 atomic capability ready 时，直接提交 `[approve(0)?, approve(required|max)?, swap]`，不增加额外授权确认；没有授权步骤时继续走普通单笔 Swap，批量 gas 由钱包管理。
 - approve/batch tracking 按 chainId + wallet 恢复；独立授权 pending 还按 token/spender/step 隔离，最多保留 20 条且 24 小时过期。只有拿到 hash 后才持久化，只有明确 receipt/status 终态才能标记成功或失败并复查真实 allowance。
 - 币对、账户或 quote key 变化时，旧 calldata 不得发送。
-- 专家模式自定义 recipient 不参与询价或 Route 缓存；只在 FinalQuote/calldata、readiness 与提交上下文中使用。输入变化会递增请求身份并清除旧 FinalQuote，防止 A→B→A 的迟到结果回写。地址使用 viem checksum 规范化、禁止零地址；sender/from、allowance owner 与输入资产仍为连接钱包，exact input/output、授权后重建、普通发送和 EIP-5792 swap call 必须使用同一捕获 recipient。
+- “接收地址”模式的自定义 recipient 不参与询价或 Route 缓存；只在 FinalQuote/calldata、readiness 与提交上下文中使用。输入变化会递增请求身份并清除旧 FinalQuote，防止 A→B→A 的迟到结果回写。地址使用 viem checksum 规范化、禁止零地址；sender/from、allowance owner 与输入资产仍为连接钱包，exact input/output、授权后重建、普通发送和 EIP-5792 swap call 必须使用同一捕获 recipient。
 
 原生币 `MAX` 必须按当前 Gas Price 预留 Gas。当前模式级初始 GasLimit：RouteFi `2,500,000`、内盘 `600,000`、native-wrap `120,000`；成功预估后仅在当前会话按 route profile 使用实际发送 GasLimit + 10% headroom，最终 `eth_estimateGas` 仍是唯一可执行校验。
 
