@@ -75,10 +75,13 @@ function resolveSeparatedSwapActions(input: {
     approval: { kind: 'checking' },
     trade: { kind: 'blocked', base: input.baseAction },
   };
-  if (input.refreshing) return checking;
 
   const intent = input.submitIntent;
   const phase = input.submitAttemptPhase;
+  const approvalTransactionActive = phase === 'approving'
+    || phase === 'approvalPending';
+  if (input.refreshing && !approvalTransactionActive) return checking;
+
   if (phase === 'failed') {
     return {
       resetApproval: resetHidden

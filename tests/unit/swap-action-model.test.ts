@@ -281,6 +281,21 @@ describe('resolveSwapCtaModel', () => {
     });
   });
 
+  it('keeps an on-chain approval pending state ahead of the allowance refresh label', () => {
+    const plan = approvalPlan();
+    expect(ctaModel(plan, {
+      action: readyInput({ submitAttemptPhase: 'approvalPending' }),
+      approval: { kind: 'required', plan, refreshing: true },
+      submitIntent: 'approve',
+    })).toMatchObject({
+      layout: 'approval',
+      actions: {
+        approval: { kind: 'pending' },
+        trade: { kind: 'blocked' },
+      },
+    });
+  });
+
   it('suppresses approval actions behind hard form gates', () => {
     expect(ctaModel(approvalPlan(), {
       action: readyInput({ payAmount: '' }),

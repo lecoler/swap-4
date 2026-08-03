@@ -28,6 +28,7 @@ import { SEED_QUOTE_MIN_DELAY_MS } from '../../src/ecosystems/evm/features/swap/
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import { buildNativeWrapFinalQuote } from '../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-final-quote';
 import { buildInternalFinalQuote } from '../../src/ecosystems/evm/domains/quotes/internal/internal-trade-plan';
+import { getFourMemeContracts } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-contracts';
 import { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } from '../../src/ecosystems/evm/domains/wallet/balances';
 import type { QuoteRequestContext, QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
@@ -2707,6 +2708,74 @@ describe('SwapPage quote timing', () => {
     expect(buildInternalFinalQuote).toHaveBeenCalled();
     expect(screen.getByText('授权 TAX')).toBeTruthy();
     expect(buildRouteFiOnchainFinalQuote).not.toHaveBeenCalled();
+  });
+
+  it('keeps an internal approval labeled as pending while its receipt is still on-chain', async () => {
+    const internalSpender = getFourMemeContracts(56)?.contract;
+    if (!internalSpender) throw new Error('BSC FourMeme contract must be configured for this test');
+    const approvalFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_internal_approval_pending',
+      needApprove: true,
+      approval: approvalMetadata(taxedToken, internalSpender),
+      approveTx: {
+        to: taxedToken.address,
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+    mockInternalFinalQuote(approvalFinalQuote);
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => ({
+      ...mockQuoteResult(context, options.requestKey),
+      sourceId: 'fourmeme',
+      routeLabel: 'FourMeme',
+      raw: {
+        kind: 'fourmeme',
+        contracts: { contract: internalSpender },
+      },
+      internalDetails: {
+        kind: 'fourmeme',
+        progressRate: 30,
+        status: 0,
+      },
+    }));
+    let resolveReceipt: ((receipt: { status: 'success' }) => void) | undefined;
+    vi.mocked(waitForSubmittedTxReceipt).mockImplementationOnce(
+      () => new Promise((resolve) => {
+        resolveReceipt = resolve;
+      }),
+    );
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, taxedToken, usdt);
+    handlerPoolTypesMock.detect.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: 'fourmeme',
+    });
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, taxedToken]));
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(0);
+    fireEvent.click(screen.getByRole('button', { name: '授权 TAX' }));
+    await flushDynamicImports();
+    await flushEffects();
+
+    await waitFor(() => expect(waitForSubmittedTxReceipt).toHaveBeenCalledOnce());
+    expect(screen.getByRole('button', { name: '授权已提交，等待确认' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
+
+    await act(async () => {
+      resolveReceipt?.({ status: 'success' });
+    });
+    await flushEffects();
   });
 
   it('keeps the internal token and raised token on opposite sides during rapid switches', async () => {
