@@ -139,6 +139,38 @@ describe('TokenSelector', () => {
     expect(screen.queryByText('USDT')).toBeNull();
   });
 
+  it('filters the main token list by custom tokens while keeping search global', () => {
+    const { container } = renderSelector();
+    const allTab = screen.getByRole('tab', { name: '全部代币' });
+    const customTab = screen.getByRole('tab', { name: '自定义' });
+
+    expect(allTab.getAttribute('aria-selected')).toBe('true');
+    expect(allTab.getAttribute('tabindex')).toBe('0');
+    expect(customTab.getAttribute('aria-selected')).toBe('false');
+
+    fireEvent.click(customTab);
+
+    const customSymbols = Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
+      (node) => node.textContent,
+    );
+    expect(customSymbols).toEqual(['W']);
+    expect(customTab.getAttribute('aria-selected')).toBe('true');
+    expect(customTab.getAttribute('tabindex')).toBe('0');
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'USDT' } });
+
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(container.querySelector('.token-list .token-symbol-line strong')?.textContent).toBe('USDT');
+  });
+
+  it('shows the custom-token empty state when no imported tokens exist', () => {
+    renderSelector({ tokens: [bnb, usdt] });
+
+    fireEvent.click(screen.getByRole('tab', { name: '自定义' }));
+
+    expect(screen.getByText('暂无自定义代币')).toBeTruthy();
+  });
+
   it('keeps the manage entry point in the title bar', () => {
     const onManage = vi.fn();
     renderSelector({ onManage });

@@ -123,6 +123,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 
 - EVM RouteFi 至少一侧是当前链 common token；已部署 `evm-v2-child` 的唯一选币例外允许一个 V2 子币与其直接 `additionalBaseAddresses` 母币组成双向交易对，主动选币与历史恢复共用该判断，不扩展到未配置母币、两个子币、递归母币或其他模式。非法持久化币对按链回退 BSC 的 BNB/USDT 或 Base/Ethereum 的 ETH/USDC。
 - EVM 选币和自定义代币管理统一通过 `components/TokenAddressLine.tsx` 把有效非原生地址转换为 EIP-55 后再省略展示、写入完整 `title` 并复制完整值；`tokenKey()`、搜索、去重和缓存继续使用小写 identity。未知导入地址的全小写形式可规范化，混合大小写形式必须先通过 checksum；shared `TokenAddressLineView` 只渲染生态层提供的地址，Solana mint 不参与 EIP-55 处理。
+- EVM `TokenSelector` 通过 shared `TokenSelectorDialogView` 的可选 `sectionTabs` 投影“全部代币 / 自定义”筛选；自定义集合以生态层 `token.imported` 为唯一判断，搜索保持全列表语义，弹层重开恢复全部代币。shared view 只负责 tab/tabpanel、键盘切换和渲染，不得导入 EVM token 类型；Solana 未传 `sectionTabs` 时继续显示原“全部代币”标题。
 - Swap 金额框余额按钱包、链和代币隔离保存；选币和自定义导入时复用选择器已有 fresh 余额，已预取一侧不得因 selection 再次读取而回退为 `--`。
 - selection 的异步池类型/余额读取完成后必须重新读取 `activeAmountRef.current`，再决定发用户金额路径发现还是 Seed；`requestRouteFiBestRefresh()` 调用点必须显式传入 `user/seed` 优先级，用户请求可抢占 Seed 且迟到 Seed 不得提交缓存。
 - quote 失败必须清空可执行 quote/finalQuote 并禁用提交，不能用旧报价或伪造报价兜底。

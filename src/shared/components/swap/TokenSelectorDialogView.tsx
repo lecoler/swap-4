@@ -1,4 +1,5 @@
-import type { ComponentChildren, RefObject } from 'preact';
+import type { ComponentChildren, RefObject, TargetedKeyboardEvent } from 'preact';
+import { useId } from 'preact/hooks';
 import { t } from '../../i18n';
 import { BaseDialog } from '../BaseDialog';
 import { BrandLoader } from '../BrandLoader';
@@ -24,6 +25,17 @@ export type TokenImportPreviewView =
   | { status: 'error'; message?: string }
   | { status: 'resolved'; token: TokenSelectorTokenRowView; onImport: () => void };
 
+export interface TokenSelectorSectionTabView {
+  id: string;
+  label: string;
+}
+
+export interface TokenSelectorSectionTabsView {
+  activeId: string;
+  items: readonly TokenSelectorSectionTabView[];
+  onSelect: (id: string) => void;
+}
+
 interface TokenSelectorDialogViewProps {
   open: boolean;
   title: string;
@@ -32,7 +44,9 @@ interface TokenSelectorDialogViewProps {
   commonTokens: TokenSelectorTokenRowView[];
   tokens: TokenSelectorTokenRowView[];
   importPreview: TokenImportPreviewView;
+  sectionTabs?: TokenSelectorSectionTabsView;
   noResults?: boolean;
+  noResultsMessage?: string;
   onQuery: (value: string) => void;
   onClose: () => void;
   onManage: () => void;
@@ -110,6 +124,32 @@ function renderImportPreview(importPreview: TokenImportPreviewView) {
 
 export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
   const normalizedQuery = props.query.trim();
+  const tokenListPanelId = useId();
+  const activeSectionTab = props.sectionTabs?.items.find((tab) => tab.id === props.sectionTabs?.activeId);
+  const showSectionTabs = !normalizedQuery && Boolean(activeSectionTab);
+
+  const selectAdjacentTab = (
+    event: TargetedKeyboardEvent<HTMLButtonElement>,
+    currentIndex: number,
+  ) => {
+    if (!props.sectionTabs) return;
+    const { key } = event;
+    const lastIndex = props.sectionTabs.items.length - 1;
+    let nextIndex: number | undefined;
+    if (key === 'ArrowRight') nextIndex = currentIndex === lastIndex ? 0 : currentIndex + 1;
+    if (key === 'ArrowLeft') nextIndex = currentIndex === 0 ? lastIndex : currentIndex - 1;
+    if (key === 'Home') nextIndex = 0;
+    if (key === 'End') nextIndex = lastIndex;
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    const nextTab = props.sectionTabs.items[nextIndex];
+    if (!nextTab) return;
+    props.sectionTabs.onSelect(nextTab.id);
+    event.currentTarget.parentElement
+      ?.querySelectorAll<HTMLButtonElement>('[role="tab"]')
+      .item(nextIndex)
+      .focus();
+  };
 
   return (
     <BaseDialog
@@ -161,10 +201,39 @@ export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
         </section>
       ) : null}
       <section class="token-section">
-        <h3>{normalizedQuery ? t('Search Results') : t('All Tokens')}</h3>
-        <div class="token-list">
+        {showSectionTabs && props.sectionTabs ? (
+          <div class="token-section-tabs" role="tablist" aria-label={props.title}>
+            {props.sectionTabs.items.map((tab, index) => {
+              const selected = tab.id === props.sectionTabs?.activeId;
+              return (
+                <button
+                  id={`${tokenListPanelId}-${tab.id}`}
+                  class="token-section-tab"
+                  key={tab.id}
+                  type="button"
+                  role="tab"
+                  aria-controls={tokenListPanelId}
+                  aria-selected={selected}
+                  tabIndex={selected ? 0 : -1}
+                  onClick={() => props.sectionTabs?.onSelect(tab.id)}
+                  onKeyDown={(event) => selectAdjacentTab(event, index)}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
+          </div>
+        ) : (
+          <h3>{normalizedQuery ? t('Search Results') : t('All Tokens')}</h3>
+        )}
+        <div
+          id={showSectionTabs ? tokenListPanelId : undefined}
+          class="token-list"
+          role={showSectionTabs ? 'tabpanel' : undefined}
+          aria-labelledby={showSectionTabs ? `${tokenListPanelId}-${activeSectionTab?.id}` : undefined}
+        >
           {props.tokens.map(renderTokenRow)}
-          {props.noResults ? <div class="empty-state">{t('No tokens found')}</div> : null}
+          {props.noResults ? <div class="empty-state">{props.noResultsMessage ?? t('No tokens found')}</div> : null}
           {renderImportPreview(props.importPreview)}
         </div>
       </section>

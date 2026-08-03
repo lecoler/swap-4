@@ -39,6 +39,19 @@ test('pancake-style token selector supports search, balances, copy address, mana
   await expect(dialog.getByText('常用代币')).toBeVisible();
   await expect(dialog.getByRole('button', { name: '管理代币' })).toBeVisible();
   await expect(dialog.locator('.token-avatar-chain').first()).toBeVisible();
+  const allTokensTab = dialog.getByRole('tab', { name: '全部代币' });
+  const customTokensTab = dialog.getByRole('tab', { name: '自定义' });
+  await expect(allTokensTab).toHaveAttribute('aria-selected', 'true');
+  await expect(allTokensTab).toHaveCSS('font-size', '12px');
+  await expect(customTokensTab).toHaveCSS('font-size', '10px');
+
+  await customTokensTab.click();
+  await expect(customTokensTab).toHaveAttribute('aria-selected', 'true');
+  await expect(customTokensTab).toHaveCSS('font-size', '12px');
+  await expect(allTokensTab).toHaveCSS('font-size', '10px');
+  await expect(dialog.locator('.token-list .token-row').filter({ hasText: 'W' })).toBeVisible();
+  await expect(dialog.locator('.token-list .token-row').filter({ hasText: 'USDT' })).toHaveCount(0);
+  await allTokensTab.click();
 
   await dialog.getByLabel('搜索名称或合约地址').fill('USDT');
   const usdtRow = dialog.locator('.token-row').filter({ hasText: 'USDT' });

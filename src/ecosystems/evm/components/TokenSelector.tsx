@@ -47,6 +47,8 @@ type ImportPreview =
   | { status: 'resolved'; result: CustomTokenImportProbeResult }
   | { status: 'error' };
 
+type TokenSectionFilter = 'all' | 'custom';
+
 function pinSelectedToken(tokens: Token[], selectedToken: Token | undefined): Token[] {
   if (!selectedToken) return tokens;
   const selectedKey = tokenKey(selectedToken);
@@ -71,6 +73,7 @@ function withChecksumAddress(token: Token): Token {
 
 export function TokenSelector(props: TokenSelectorProps) {
   const [query, setQuery] = useState('');
+  const [sectionFilter, setSectionFilter] = useState<TokenSectionFilter>('all');
   const [balanceRevision, setBalanceRevision] = useState(0);
   const [importPreview, setImportPreview] = useState<ImportPreview>({ status: 'idle' });
   const searchRef = useRef<HTMLInputElement>(null);
@@ -92,7 +95,13 @@ export function TokenSelector(props: TokenSelectorProps) {
     [balanceRevision, props.walletAccount, balanceTokens],
   );
   const nativeLabel = 'Native Token';
-  const filteredTokens = useMemo(() => filterTokens(selectorTokens, query), [query, selectorTokens]);
+  const sectionTokens = useMemo(
+    () => sectionFilter === 'custom' && !normalizedQuery
+      ? selectorTokens.filter((token) => token.imported)
+      : selectorTokens,
+    [normalizedQuery, sectionFilter, selectorTokens],
+  );
+  const filteredTokens = useMemo(() => filterTokens(sectionTokens, query), [query, sectionTokens]);
   const commonTokens = useMemo(() => getPopularTokens(selectorTokens, props.chainId), [props.chainId, selectorTokens]);
   const sortedTokens = useMemo(
     () => sortTokensForSelector(filteredTokens, balanceSnapshot.balances),
@@ -113,7 +122,9 @@ export function TokenSelector(props: TokenSelectorProps) {
   const shouldShowNoResults = visibleTokens.length === 0 && !canPreviewImport && !invalidImportChecksum;
 
   useEffect(() => {
-    if (props.open) setQuery('');
+    if (!props.open) return;
+    setQuery('');
+    setSectionFilter('all');
   }, [props.open]);
 
   useEffect(() => subscribeTokenBalanceCache(() => setBalanceRevision((value) => value + 1)), []);
@@ -218,7 +229,16 @@ export function TokenSelector(props: TokenSelectorProps) {
       commonTokens={commonTokens.map((token) => toTokenView(token, { common: true }))}
       tokens={visibleTokens.map((token) => toTokenView(token))}
       importPreview={importPreviewView()}
+      sectionTabs={{
+        activeId: sectionFilter,
+        items: [
+          { id: 'all', label: t('All Tokens') },
+          { id: 'custom', label: t('Custom') },
+        ],
+        onSelect: (id) => setSectionFilter(id === 'custom' ? 'custom' : 'all'),
+      }}
       noResults={shouldShowNoResults}
+      noResultsMessage={!normalizedQuery && sectionFilter === 'custom' ? t('No custom tokens yet') : undefined}
       onQuery={setQuery}
       onClose={props.onClose}
       onManage={props.onManage}

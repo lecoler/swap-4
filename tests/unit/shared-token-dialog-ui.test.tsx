@@ -90,4 +90,42 @@ describe('shared token dialog UI', () => {
     expect(onRemove).toHaveBeenCalledOnce();
     expect(onClear).toHaveBeenCalledOnce();
   });
+
+  it('exposes keyboard-navigable token section tabs', () => {
+    const onSelectTab = vi.fn();
+    render(
+      <TokenSelectorDialogView
+        open
+        title="选择支付代币"
+        query=""
+        commonTokens={[]}
+        tokens={[]}
+        importPreview={{ status: 'hidden' }}
+        sectionTabs={{
+          activeId: 'all',
+          items: [
+            { id: 'all', label: '全部代币' },
+            { id: 'custom', label: '自定义' },
+          ],
+          onSelect: onSelectTab,
+        }}
+        noResults
+        noResultsMessage="暂无自定义代币"
+        onQuery={vi.fn()}
+        onClose={vi.fn()}
+        onManage={vi.fn()}
+      />,
+    );
+
+    const allTab = screen.getByRole('tab', { name: '全部代币' });
+    const customTab = screen.getByRole('tab', { name: '自定义' });
+    expect(screen.getByRole('tablist')).toBeTruthy();
+    expect(allTab.getAttribute('aria-controls')).toBeTruthy();
+    expect(screen.getByRole('tabpanel').getAttribute('aria-labelledby')).toBe(allTab.id);
+
+    fireEvent.keyDown(allTab, { key: 'ArrowRight' });
+
+    expect(onSelectTab).toHaveBeenCalledWith('custom');
+    expect(document.activeElement).toBe(customTab);
+  });
 });
