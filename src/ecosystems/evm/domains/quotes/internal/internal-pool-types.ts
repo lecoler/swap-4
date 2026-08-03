@@ -3,6 +3,8 @@ import type { InternalPoolKind } from '../../../config/chain-registration';
 
 export type { InternalPoolKind } from '../../../config/chain-registration';
 
+export type InternalTradeExecution = 'direct' | 'native-buy';
+
 export interface InternalPoolMatch {
   kind: InternalPoolKind;
   mainTokenAddress: `0x${string}`;

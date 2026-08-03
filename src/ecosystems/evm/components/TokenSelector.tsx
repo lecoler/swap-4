@@ -185,6 +185,7 @@ export function TokenSelector(props: TokenSelectorProps) {
       id: tokenKey(token),
       symbol: token.symbol,
       imported: token.imported,
+      internalListing: token.internalListing,
       selected,
       avatar: <TokenAvatar token={token} size={options.common ? 'sm' : 'md'} showChainBadge={!options.common} />,
       addressLine: <TokenAddressLine address={token.address} nativeLabel={nativeLabel} />,

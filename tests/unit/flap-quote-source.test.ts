@@ -154,4 +154,35 @@ describe('FlapQuoteSource', () => {
     expect(quote.outputAmount).toBe((95n * 10n ** 18n).toString());
     expect(readContractMock).toHaveBeenCalledTimes(3);
   });
+
+  it('quotes a non-native raised-token buy with Portal native input when enabled', async () => {
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const;
+    readContractMock.mockImplementation(async ({ functionName, args }) => {
+      if (functionName === 'getTokenV7') {
+        return {
+          ...flapTokenInfo(),
+          quoteTokenAddress: raisedTokenAddress,
+          nativeToQuoteSwapEnabled: true,
+        };
+      }
+      if (functionName === 'quoteExactInput') {
+        expect(args[0]).toMatchObject({
+          inputToken: ZERO_ADDRESS,
+          outputToken: flapToken.address,
+          inputAmount: 1n * 10n ** 18n,
+        });
+        return 250n * 10n ** 18n;
+      }
+      throw new Error(`unexpected ${functionName}`);
+    });
+
+    const quote = await new FlapQuoteSource().quote(
+      flapContext(),
+      { requestKey: 'flap-native-bridge' },
+    );
+
+    expect(quote.outputAmount).toBe((250n * 10n ** 18n).toString());
+    expect(quote.raw).toMatchObject({ kind: 'flap', execution: 'native-buy' });
+    expect(quote.internalDetails?.raisedTokenAddress).toBe(raisedTokenAddress);
+  });
 });

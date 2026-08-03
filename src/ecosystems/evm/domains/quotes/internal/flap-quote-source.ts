@@ -8,8 +8,8 @@ import { flapQuoteAbi } from './flap-quote-abi';
 import { buildFlapRouteLabel } from './flap-mapper';
 import { applySlippageValue } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
-import { findInternalRaisedToken } from './internal-raised-tokens';
-import type { InternalPoolMatch } from './internal-pool-types';
+import { ZERO_ADDRESS } from '../../../config/chains';
+import type { InternalPoolMatch, InternalTradeExecution } from './internal-pool-types';
 import { resolveInternalPool } from './internal-pool-resolver';
 
 interface FlapTokenInfo {
@@ -34,6 +34,7 @@ interface FlapTokenInfo {
 
 export interface FlapRawQuote {
   kind: 'flap';
+  execution: InternalTradeExecution;
   match: InternalPoolMatch;
   contracts: NonNullable<ReturnType<typeof getFlapContracts>>;
   tokenInfo: FlapTokenInfo;
@@ -81,6 +82,10 @@ export class FlapQuoteSource implements QuoteSource {
         args: [match.mainTokenAddress],
       }),
     );
+    const execution = resolveExecution(context, match);
+    if (execution === 'native-buy' && !tokenInfo.nativeToQuoteSwapEnabled) {
+      throw new QuoteUnsupportedError(t('Flap BNB purchase route is unavailable.'));
+    }
     const quoteTokenAddress = resolveFlapContractQuoteToken(match, tokenInfo);
     const quotedOutputAmount = await client.readContract({
       address: contracts.contract,
@@ -88,8 +93,11 @@ export class FlapQuoteSource implements QuoteSource {
       functionName: 'quoteExactInput',
       args: [
         {
-          // Flap 合约的计价币使用 getTokenV7.quoteTokenAddress；UI 里显示 BNB 时不能把 ZERO_ADDRESS 传进报价合约。
-          inputToken: match.isSell ? match.mainTokenAddress : quoteTokenAddress,
+          inputToken: match.isSell
+            ? match.mainTokenAddress
+            : execution === 'native-buy'
+              ? ZERO_ADDRESS
+              : quoteTokenAddress,
           outputToken: match.isSell ? quoteTokenAddress : match.mainTokenAddress,
           inputAmount,
         },
@@ -98,9 +106,9 @@ export class FlapQuoteSource implements QuoteSource {
     const amountOutMinValue = applySlippageValue(quotedOutputAmount, context.slippageBps);
     const amountOutMin = amountOutMinValue.toString();
     const routeLabel = buildFlapRouteLabel(match);
-    const raisedToken = findInternalRaisedToken('flap', match.raisedTokenAddress);
     const raw: FlapRawQuote = {
       kind: 'flap',
+      execution,
       match,
       contracts,
       tokenInfo,
@@ -130,8 +138,12 @@ export class FlapQuoteSource implements QuoteSource {
         availableTokenAddress: match.mainTokenAddress,
         raisedAmount: tokenInfo.reserve.toString(),
         saleRaisedAmount: buildFlapSaleRaisedAmount(tokenInfo.reserve, tokenInfo.progress),
-        raisedSymbol: raisedToken?.symbol,
-        raisedTokenAddress: match.raisedTokenAddress,
+        raisedSymbol: execution === 'native-buy'
+          ? undefined
+          : match.isSell
+            ? context.outputToken.symbol
+            : context.inputToken.symbol,
+        raisedTokenAddress: tokenInfo.quoteTokenAddress,
       },
       preview: {
         previewQuoteId: `internal-${this.id}-${options.requestKey}`,
@@ -148,6 +160,17 @@ export class FlapQuoteSource implements QuoteSource {
       raw,
     };
   }
+}
+
+function resolveExecution(
+  context: QuoteRequestContext,
+  match: InternalPoolMatch,
+): InternalTradeExecution {
+  return !match.isSell
+    && context.inputToken.address.toLowerCase() === ZERO_ADDRESS
+    && match.raisedTokenAddress.toLowerCase() !== ZERO_ADDRESS
+    ? 'native-buy'
+    : 'direct';
 }
 
 function resolveFlapContractQuoteToken(

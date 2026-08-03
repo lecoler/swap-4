@@ -1,7 +1,13 @@
+import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import type { InternalPoolMatch } from '../../src/ecosystems/evm/domains/quotes/internal/internal-pool-types';
 import { getFourMemeContracts } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-contracts';
-import { buildFourMemeAmountRefreshPlan, buildFourMemeInitPlan } from '../../src/ecosystems/evm/features/swap/modes/fourmeme/fourmeme-mode';
+import { fourMemeQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-quote-abi';
+import {
+  buildFourMemeAmountRefreshPlan,
+  buildFourMemeInitPlan,
+  buildFourMemeNativeBuyQuotePlan,
+} from '../../src/ecosystems/evm/features/swap/modes/fourmeme/fourmeme-mode';
 
 const match: InternalPoolMatch = {
   kind: 'fourmeme',
@@ -32,6 +38,8 @@ describe('fourmeme mode', () => {
       quoteSide: 'exactOut',
       inputAmount: 0n,
       outputAmount: 100n,
+      execution: 'direct',
+      raisedTokenAddress: match.raisedTokenAddress,
     });
 
     expect(plan.items.map((item) => item.id)).toEqual(['fourmeme.tokenInfo']);
@@ -44,8 +52,48 @@ describe('fourmeme mode', () => {
       quoteSide: 'exactIn',
       inputAmount: 100n,
       outputAmount: 0n,
+      execution: 'direct',
+      raisedTokenAddress: match.raisedTokenAddress,
     });
 
     expect(plan.items.map((item) => item.id)).toEqual(['fourmeme.tokenInfo', 'fourmeme.tryBuy']);
+  });
+
+  it('builds a two-stage native buy quote through calcTokenOut and tryBuy', () => {
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const;
+    const firstPlan = buildFourMemeAmountRefreshPlan({
+      chainId: 56,
+      match: { ...match, raisedTokenAddress },
+      quoteSide: 'exactIn',
+      inputAmount: 100n,
+      outputAmount: 0n,
+      execution: 'native-buy',
+      raisedTokenAddress,
+    });
+    const firstCall = decodeFunctionData({
+      abi: fourMemeQuoteAbi,
+      data: firstPlan.items[1].callData,
+    });
+    const secondPlan = buildFourMemeNativeBuyQuotePlan({
+      chainId: 56,
+      match: { ...match, raisedTokenAddress },
+      quoteAmount: 250n,
+    });
+    const secondCall = decodeFunctionData({
+      abi: fourMemeQuoteAbi,
+      data: secondPlan.items[0].callData,
+    });
+
+    expect(firstPlan.items.map((item) => item.id)).toEqual([
+      'fourmeme.tokenInfo',
+      'fourmeme.calcTokenOut',
+    ]);
+    expect(firstCall.functionName).toBe('calcTokenOut');
+    expect(firstCall.args[0].toLowerCase()).toBe(raisedTokenAddress);
+    expect(firstCall.args[1]).toBe(100n);
+    expect(secondPlan.items.map((item) => item.id)).toEqual(['fourmeme.bridgeTryBuy']);
+    expect(secondCall.functionName).toBe('tryBuy');
+    expect(secondCall.args[0].toLowerCase()).toBe(match.mainTokenAddress);
+    expect(secondCall.args.slice(1)).toEqual([0n, 250n]);
   });
 });

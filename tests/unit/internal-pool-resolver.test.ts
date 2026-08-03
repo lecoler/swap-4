@@ -75,7 +75,7 @@ function tokenInfo(token: string, raisedToken: string) {
   ] as const;
 }
 
-function flapInfo(quoteTokenAddress: string) {
+function flapInfo(quoteTokenAddress: string, nativeToQuoteSwapEnabled = false) {
   return {
     status: 1,
     reserve: 0n,
@@ -87,7 +87,7 @@ function flapInfo(quoteTokenAddress: string) {
     k: 0n,
     dexSupplyThresh: 0n,
     quoteTokenAddress,
-    nativeToQuoteSwapEnabled: false,
+    nativeToQuoteSwapEnabled,
     extensionID: ZERO_ADDRESS,
     taxRate: 0n,
     pool: ZERO_ADDRESS,
@@ -203,6 +203,49 @@ describe('internal pool resolver', () => {
       kind: 'flap',
       mainTokenAddress: flapToken.address,
       raisedTokenAddress: ZERO_ADDRESS,
+      isSell: false,
+    });
+  });
+
+  it('keeps BNB selected for a FourMeme non-native raised-token buy', async () => {
+    const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436';
+    mockHandlerKinds({
+      [bnb.address]: 'routefi',
+      [candidateToken.address]: 'fourmeme',
+    });
+    readContractMock.mockResolvedValue(tokenInfo(candidateToken.address, raisedTokenAddress));
+
+    await expect(resolveInternalPool('fourmeme', context(bnb, candidateToken))).resolves.toEqual({
+      kind: 'fourmeme',
+      mainTokenAddress: candidateToken.address,
+      raisedTokenAddress,
+      isSell: false,
+    });
+  });
+
+  it('keeps BNB selected for a Flap non-native raised-token buy only when Portal bridging is enabled', async () => {
+    const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
+    const flapToken: Token = {
+      chainId: 56,
+      address: '0xf2e5af875a262b50ed7724f3da903689239f7777',
+      symbol: 'GPU',
+      decimals: 18,
+    };
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436';
+    mockHandlerKinds({
+      [bnb.address]: 'routefi',
+      [flapToken.address]: 'flap',
+    });
+    readContractMock.mockResolvedValueOnce(flapInfo(raisedTokenAddress, false));
+
+    await expect(resolveInternalPool('flap', context(bnb, flapToken))).resolves.toBeUndefined();
+
+    readContractMock.mockResolvedValueOnce(flapInfo(raisedTokenAddress, true));
+    await expect(resolveInternalPool('flap', context(bnb, flapToken))).resolves.toEqual({
+      kind: 'flap',
+      mainTokenAddress: flapToken.address,
+      raisedTokenAddress,
       isSell: false,
     });
   });

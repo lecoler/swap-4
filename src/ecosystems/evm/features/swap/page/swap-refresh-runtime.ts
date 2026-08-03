@@ -27,6 +27,7 @@ import {
 } from '../../../domains/wallet/swap-allowance-snapshot';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
+import { t } from '../../../../../shared/i18n';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
@@ -458,13 +459,16 @@ export async function runSwapRefreshRuntime(
               quoteSide: input.pollingQuoteContext.quoteSide,
               inputAmount,
               outputAmount,
+              execution: input.internalModeInitState.execution,
+              raisedTokenAddress: input.internalModeInitState.raisedToken.address,
             })
           : loadedMode.kind === 'flap'
             ? loadedMode.module.buildFlapAmountRefreshPlan({
                 chainId: input.chainId,
                 match: input.internalModeInitState.match,
                 inputAmount,
-                cachedQuoteTokenAddress: input.internalModeInitState.flapQuoteTokenAddress ?? input.internalModeInitState.match.raisedTokenAddress,
+                execution: input.internalModeInitState.execution,
+                raisedTokenAddress: input.internalModeInitState.raisedToken.address,
               })
             : loadedMode.module.buildOpenFourAmountRefreshPlan({
                 chainId: input.chainId,
@@ -479,26 +483,47 @@ export async function runSwapRefreshRuntime(
           source: `${mode}:amount-refresh`,
           plan,
         });
+        let aggregateValues = aggregate.values;
+        if (loadedMode.kind === 'fourmeme' && input.internalModeInitState.execution === 'native-buy') {
+          const quoteAmount = aggregate.values['fourmeme.calcTokenOut'];
+          if (typeof quoteAmount !== 'bigint' || quoteAmount <= 0n) {
+            throw new Error(t('FourMeme BNB purchase route is unavailable.'));
+          }
+          const bridgeAggregate = await executeAggregateReadPlan({
+            chainId: input.chainId,
+            source: `${mode}:native-buy-refresh`,
+            plan: loadedMode.module.buildFourMemeNativeBuyQuotePlan({
+              chainId: input.chainId,
+              match: input.internalModeInitState.match,
+              quoteAmount,
+            }),
+          });
+          aggregateValues = { ...aggregate.values, ...bridgeAggregate.values };
+        }
         const result = loadedMode.kind === 'fourmeme'
           ? loadedMode.module.buildFourMemeQuoteResultFromAggregate({
               context: input.pollingQuoteContext,
               requestKey,
               match: input.internalModeInitState.match,
-              values: aggregate.values,
+              execution: input.internalModeInitState.execution,
+              raisedToken: input.internalModeInitState.raisedToken,
+              values: aggregateValues,
             })
           : loadedMode.kind === 'flap'
             ? loadedMode.module.buildFlapQuoteResultFromAggregate({
                 context: input.pollingQuoteContext,
                 requestKey,
                 match: input.internalModeInitState.match,
-                values: aggregate.values,
+                execution: input.internalModeInitState.execution,
+                raisedToken: input.internalModeInitState.raisedToken,
+                values: aggregateValues,
               })
             : loadedMode.module.buildOpenFourQuoteResultFromAggregate({
                 context: input.pollingQuoteContext,
                 requestKey,
                 match: input.internalModeInitState.match,
                 runtime: input.internalModeInitState.openFourRuntime as OpenFourRuntime,
-                values: aggregate.values,
+                values: aggregateValues,
               });
         applyQuoteRefreshResult(result, requestKey);
       } catch (quoteError) {

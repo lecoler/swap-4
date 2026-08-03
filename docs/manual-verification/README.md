@@ -1,6 +1,6 @@
 # 人工验收入口
 
-更新时间：2026-07-25
+更新时间：2026-08-03
 
 本目录只保留自动化测试或 Codex 无法安全完成、必须依赖真实钱包、真实 App、真实链上交易或链级样本的验收事项。它不是开发 TODO 或历史计划归档。
 
@@ -14,6 +14,9 @@
   `0.001 OKB` 充值、双 RPC funded 门禁、生产入口、自动化、首屏矩阵与
   Chrome 验收已完成；仅保留用户逐笔授权后的 Swap、wrap/unwrap、
   Approve、EIP-5792 与五个 V2 主网写入。
+- [`fourmeme-flap-native-buy.md`](fourmeme-flap-native-buy.md)：FourMeme / Flap
+  非原生募集币内盘的 BNB Exact Input 一键买入已完成代码、只读模拟和浏览器门禁验证；
+  仅保留用户逐笔确认后的两个协议小额主网广播验收。
 
 ## 已完成并清理
 

@@ -17,6 +17,7 @@ export interface Token {
   logoUrl?: string;
   imported?: boolean;
   importedAt?: number;
+  internalListing?: boolean;
   v2Routing?: TokenV2Routing;
 }
 

@@ -3,7 +3,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { buildInternalFinalQuote } from '../../src/ecosystems/evm/domains/quotes/internal/internal-trade-plan';
 import { flapTradeAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-trade-abi';
-import { fourMemeTradeAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-trade-abi';
+import {
+  fourMemeHelperTradeAbi,
+  fourMemeTradeAbi,
+} from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-trade-abi';
 import { openFourTradeAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-trade-abi';
 import { ERC20_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
@@ -129,6 +132,52 @@ describe('buildInternalFinalQuote', () => {
     expect(decoded.functionName).toBe('buyToken');
     expect(decoded.args?.[0]?.toLowerCase()).toBe(fourToken.address.toLowerCase());
     expect(decoded.args?.slice(1)).toEqual([300n, 105n]);
+  });
+
+  it('builds a FourMeme Helper3 native bridge buy without approval', async () => {
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const;
+    const helper = '0xf251f83e40a78868fcfa3fa4599dad6494e46034' as const;
+    const quote = {
+      sourceId: 'fourmeme',
+      requestKey: 'four-native-bridge',
+      routeLabel: 'FourMeme',
+      routeTokens: [bnb.address, fourToken.address],
+      raw: {
+        kind: 'fourmeme',
+        execution: 'native-buy',
+        quoteSide: 'exactIn',
+        match: {
+          kind: 'fourmeme',
+          mainTokenAddress: fourToken.address,
+          raisedTokenAddress,
+          isSell: false,
+        },
+        contracts: {
+          owner: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          contract: '0x5c952063c7fc8610ffdb798152d69f0b9550762b',
+          helper,
+        },
+        tokenInfo: [] as unknown,
+        inputAmount: 100n,
+        outputAmount: 300n,
+        minOutputAmount: 297n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
+    const decoded = decodeFunctionData({
+      abi: fourMemeHelperTradeAbi,
+      data: finalQuote.swapTx.data,
+    });
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.swapTx.to.toLowerCase()).toBe(helper);
+    expect(finalQuote.swapTx.value).toBe('100');
+    expect(decoded.functionName).toBe('buyWithEth');
+    expect(decoded.args[0]).toBe(0n);
+    expect(decoded.args[1].toLowerCase()).toBe(fourToken.address);
+    expect(decoded.args.slice(2)).toEqual([account, 100n, 297n]);
+    expect(readAllowanceMock).not.toHaveBeenCalled();
   });
 
   it('builds a FourMeme exact-output sell transaction with capped token input', async () => {
@@ -272,6 +321,85 @@ describe('buildInternalFinalQuote', () => {
     expect(finalQuote.swapTx.value).toBe('100');
     expect(params.inputToken.toLowerCase()).toBe(wbnb.address.toLowerCase());
     expect(params.outputToken.toLowerCase()).toBe(flapToken.address.toLowerCase());
+  });
+
+  it('uses the native sentinel for a Flap non-native raised-token bridge buy', async () => {
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const;
+    const quote = {
+      sourceId: 'flap',
+      requestKey: 'flap-native-bridge',
+      routeLabel: 'Flap',
+      routeTokens: [bnb.address, flapToken.address],
+      raw: {
+        kind: 'flap',
+        execution: 'native-buy',
+        match: {
+          kind: 'flap',
+          mainTokenAddress: flapToken.address,
+          raisedTokenAddress,
+          isSell: false,
+        },
+        contracts: {
+          owner: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+          contract: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+        },
+        tokenInfo: {
+          quoteTokenAddress: raisedTokenAddress,
+          nativeToQuoteSwapEnabled: true,
+        },
+        inputAmount: 100n,
+        outputAmount: 200n,
+        minOutputAmount: 198n,
+      },
+    } as QuoteResult;
+
+    const finalQuote = await buildInternalFinalQuote({ chainId: 56, quote, inputToken: bnb, account });
+    const decoded = decodeFunctionData({ abi: flapTradeAbi, data: finalQuote.swapTx.data });
+    const params = decoded.args?.[0] as { inputToken: string; outputToken: string };
+
+    expect(finalQuote.needApprove).toBe(false);
+    expect(finalQuote.swapTx.value).toBe('100');
+    expect(params.inputToken.toLowerCase()).toBe(ZERO_ADDRESS);
+    expect(params.outputToken.toLowerCase()).toBe(flapToken.address);
+    expect(readAllowanceMock).not.toHaveBeenCalled();
+  });
+
+  it('rejects a stale Flap bridge quote when the contract capability flag is disabled', async () => {
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const;
+    const quote = {
+      sourceId: 'flap',
+      requestKey: 'flap-native-bridge-disabled',
+      routeLabel: 'Flap',
+      routeTokens: [bnb.address, flapToken.address],
+      raw: {
+        kind: 'flap',
+        execution: 'native-buy',
+        match: {
+          kind: 'flap',
+          mainTokenAddress: flapToken.address,
+          raisedTokenAddress,
+          isSell: false,
+        },
+        contracts: {
+          owner: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+          contract: '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0',
+        },
+        tokenInfo: {
+          quoteTokenAddress: raisedTokenAddress,
+          nativeToQuoteSwapEnabled: false,
+        },
+        inputAmount: 100n,
+        outputAmount: 200n,
+        minOutputAmount: 198n,
+      },
+    } as QuoteResult;
+
+    await expect(buildInternalFinalQuote({
+      chainId: 56,
+      quote,
+      inputToken: bnb,
+      account,
+    })).rejects.toThrow();
   });
 
   it('uses Flap quote token address for native sell output transaction params', async () => {

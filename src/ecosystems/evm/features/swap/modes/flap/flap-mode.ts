@@ -6,12 +6,15 @@ import { flapInitAbi } from '../../../../domains/quotes/internal/flap-init-abi';
 import { flapQuoteAbi } from '../../../../domains/quotes/internal/flap-quote-abi';
 import { buildFlapRouteLabel } from '../../../../domains/quotes/internal/flap-mapper';
 import { applySlippageValue } from '../../../../domains/quotes/internal/internal-quote-math';
-import { findInternalRaisedToken } from '../../../../domains/quotes/internal/internal-raised-tokens';
-import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
+import { ZERO_ADDRESS } from '../../../../config/chains';
+import type {
+  InternalPoolMatch,
+  InternalTradeExecution,
+} from '../../../../domains/quotes/internal/internal-pool-types';
 import type { FlapRawQuote } from '../../../../domains/quotes/internal/flap-quote-source';
 import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
-import type { Address } from '../../../../domains/routefi/types';
+import type { Address, Token } from '../../../../domains/routefi/types';
 
 export interface FlapModeInput {
   chainId: number;
@@ -24,7 +27,8 @@ export interface FlapAmountRefreshInput {
   chainId: number;
   match: InternalPoolMatch;
   inputAmount: bigint;
-  cachedQuoteTokenAddress: Address;
+  execution: InternalTradeExecution;
+  raisedTokenAddress: Address;
 }
 
 function requireContracts(chainId: number): NonNullable<ReturnType<typeof getFlapContracts>> {
@@ -71,7 +75,9 @@ export function buildFlapInitPlan(input: FlapModeInput): AggregateReadPlan {
 
 export function buildFlapAmountRefreshPlan(input: FlapAmountRefreshInput): AggregateReadPlan {
   const contracts = requireContracts(input.chainId);
-  const quoteToken = input.cachedQuoteTokenAddress;
+  const quoteToken = input.execution === 'native-buy'
+    ? ZERO_ADDRESS as Address
+    : input.raisedTokenAddress;
   return {
     items: [
       buildFlapTokenInfoItem(input),
@@ -194,10 +200,26 @@ export function getFlapQuoteTokenAddressFromValue(input: {
   return resolveFlapContractQuoteToken(input.match, normalizeFlapTokenInfo(input.value));
 }
 
+export function getFlapInitContextFromValue(input: {
+  match: InternalPoolMatch;
+  value: unknown;
+}): {
+  quoteTokenAddress: Address;
+  nativeToQuoteSwapEnabled: boolean;
+} {
+  const tokenInfo = normalizeFlapTokenInfo(input.value);
+  return {
+    quoteTokenAddress: resolveFlapContractQuoteToken(input.match, tokenInfo),
+    nativeToQuoteSwapEnabled: Boolean(tokenInfo.nativeToQuoteSwapEnabled),
+  };
+}
+
 export function buildFlapQuoteResultFromAggregate(input: {
   context: QuoteRequestContext;
   requestKey: string;
   match: InternalPoolMatch;
+  execution: InternalTradeExecution;
+  raisedToken: Token;
   values: Record<string, unknown>;
 }): QuoteResult {
   if (input.context.quoteSide === 'exactOut') throw new Error('Flap exactOut is not supported');
@@ -206,13 +228,19 @@ export function buildFlapQuoteResultFromAggregate(input: {
   const tokenInfo = normalizeFlapTokenInfo(input.values['flap.getTokenV7']);
   const quotedOutputAmount = input.values['flap.quoteExactInput'] as bigint | undefined;
   if (!tokenInfo || quotedOutputAmount === undefined) throw new Error('Flap quote unavailable');
+  if (tokenInfo.quoteTokenAddress.toLowerCase() !== input.raisedToken.address.toLowerCase()) {
+    throw new Error('FLAP_RAISED_TOKEN_CHANGED');
+  }
+  if (input.execution === 'native-buy' && !tokenInfo.nativeToQuoteSwapEnabled) {
+    throw new Error('FLAP_NATIVE_BUY_DISABLED');
+  }
 
   const inputAmount = BigInt(decimalToUnits(input.context.payAmount, input.context.inputToken.decimals));
   const amountOutMinValue = applySlippageValue(quotedOutputAmount, input.context.slippageBps);
   const routeLabel = buildFlapRouteLabel(input.match);
-  const raisedToken = findInternalRaisedToken('flap', input.match.raisedTokenAddress);
   const raw: FlapRawQuote = {
     kind: 'flap',
+    execution: input.execution,
     match: input.match,
     contracts,
     tokenInfo,
@@ -242,8 +270,8 @@ export function buildFlapQuoteResultFromAggregate(input: {
       availableTokenAddress: input.match.mainTokenAddress,
       raisedAmount: tokenInfo.reserve.toString(),
       saleRaisedAmount: buildFlapSaleRaisedAmount(tokenInfo.reserve, tokenInfo.progress),
-      raisedSymbol: raisedToken?.symbol,
-      raisedTokenAddress: input.match.raisedTokenAddress,
+      raisedSymbol: input.raisedToken.symbol,
+      raisedTokenAddress: input.raisedToken.address,
     },
     preview: {
       previewQuoteId: `internal-flap-${input.requestKey}`,

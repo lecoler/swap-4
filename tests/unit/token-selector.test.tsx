@@ -77,6 +77,25 @@ describe('TokenSelector', () => {
     expect(listedSymbols).toContain('USDT');
   });
 
+  it('shows the internal listing badge for a contract-discovered token', () => {
+    renderSelector({
+      tokens: [
+        bnb,
+        usdt,
+        {
+          chainId: 56,
+          address: '0x02fca66c1d1afb4e2a7884261eb00f63598a7436',
+          symbol: 'NVDAB',
+          name: 'NVIDIA xStock',
+          decimals: 18,
+          internalListing: true,
+        },
+      ],
+    });
+
+    expect(screen.getByText('内盘')).toBeTruthy();
+  });
+
   it('keeps common tokens in the full token list as a merged supplement', () => {
     const { container } = renderSelector({ tokens: [bnb, custom] });
 

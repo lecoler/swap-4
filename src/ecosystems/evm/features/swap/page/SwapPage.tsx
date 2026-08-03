@@ -804,8 +804,13 @@ export function SwapPage(props: SwapPageProps) {
     }),
     [activeInternalMatch, activeSwapMode, chainId, tokenIn, tokenOut, wallet?.account],
   );
-  // Flap 当前只支持 swapExactInput，不开放 exactOut；命中 Flap 时直接锁定下方接收输入框。
-  const receiveInputReadonly = internalModeKind === 'flap' || quoteResult?.sourceId === 'flap';
+  // Flap 和内盘 BNB 桥接只支持 swap exact input，命中后锁定下方接收输入框。
+  const receiveInputReadonly = internalModeKind === 'flap'
+    || quoteResult?.sourceId === 'flap'
+    || (
+      internalModeInitState?.key === internalModeInitKey
+      && internalModeInitState.execution === 'native-buy'
+    );
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
     quoteResult,
@@ -1180,7 +1185,7 @@ export function SwapPage(props: SwapPageProps) {
       pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
-    if (internalModeKind === 'flap' && editedSide === 'receive') {
+    if (receiveInputReadonly && editedSide === 'receive') {
       setStatus('idle');
       setPreview(undefined);
       setReceiveAmount('');
@@ -1291,6 +1296,7 @@ export function SwapPage(props: SwapPageProps) {
     editedSide,
     effectiveSlippageBps,
     internalModeKind,
+    receiveInputReadonly,
     routeFiFeeModePolicy,
     tokenIn,
     tokenOut,

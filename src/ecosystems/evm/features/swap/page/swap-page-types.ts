@@ -1,7 +1,10 @@
 import type { TradeRecord } from '../../../domains/history/trade-history';
-import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
+import type {
+  InternalPoolMatch,
+  InternalTradeExecution,
+} from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/routefi/types';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
@@ -44,6 +47,7 @@ export interface PostTxRefreshSnapshot {
 export interface InternalModeInitState {
   key: string;
   match: InternalPoolMatch;
-  flapQuoteTokenAddress?: Address;
+  execution: InternalTradeExecution;
+  raisedToken: Token;
   openFourRuntime?: OpenFourRuntime;
 }

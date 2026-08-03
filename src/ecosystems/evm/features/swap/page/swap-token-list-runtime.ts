@@ -1,8 +1,9 @@
 import { loadCachedTokenList, refreshTokenList } from '../../../domains/tokens/load-token-list';
 import type { Token } from '../../../domains/routefi/types';
+import { mergeRegisteredInternalListingTokens } from '../../../domains/tokens/internal-listing-token';
 
-export function loadSwapTokenList(chainId: number): Promise<Token[]> {
-  return loadCachedTokenList(chainId);
+export async function loadSwapTokenList(chainId: number): Promise<Token[]> {
+  return mergeRegisteredInternalListingTokens(chainId, await loadCachedTokenList(chainId));
 }
 
 export function refreshSwapTokenList(
@@ -25,6 +26,9 @@ export async function refreshIfChanged(
   current: Token[],
   signal?: AbortSignal,
 ): Promise<Token[] | undefined> {
-  const merged = await refreshSwapTokenList(chainId, signal, false);
+  const merged = mergeRegisteredInternalListingTokens(
+    chainId,
+    await refreshSwapTokenList(chainId, signal, false),
+  );
   return buildTokenListSignature(current) === buildTokenListSignature(merged) ? undefined : merged;
 }

@@ -7,12 +7,14 @@ import { fourMemeInitAbi } from '../../../../domains/quotes/internal/fourmeme-in
 import { fourMemeQuoteAbi } from '../../../../domains/quotes/internal/fourmeme-quote-abi';
 import { buildFourMemeRouteLabel } from '../../../../domains/quotes/internal/fourmeme-mapper';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from '../../../../domains/quotes/internal/internal-quote-math';
-import { findInternalRaisedToken } from '../../../../domains/quotes/internal/internal-raised-tokens';
-import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
+import type {
+  InternalPoolMatch,
+  InternalTradeExecution,
+} from '../../../../domains/quotes/internal/internal-pool-types';
 import type { FourMemeRawQuote } from '../../../../domains/quotes/internal/fourmeme-quote-source';
 import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
-import type { Address } from '../../../../domains/routefi/types';
+import type { Address, Token } from '../../../../domains/routefi/types';
 
 export interface FourMemeModeInput {
   chainId: number;
@@ -27,6 +29,8 @@ export interface FourMemeAmountRefreshInput {
   quoteSide: 'exactIn' | 'exactOut';
   inputAmount: bigint;
   outputAmount: bigint;
+  execution: InternalTradeExecution;
+  raisedTokenAddress: Address;
 }
 
 function requireContracts(chainId: number): NonNullable<ReturnType<typeof getFourMemeContracts>> {
@@ -74,6 +78,27 @@ export function buildFourMemeInitPlan(input: FourMemeModeInput): AggregateReadPl
 export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput): AggregateReadPlan {
   const contracts = requireContracts(input.chainId);
   const items: AggregateReadItem<unknown>[] = [buildFourMemeTokenInfoItem(input)];
+  if (input.execution === 'native-buy') {
+    if (input.quoteSide === 'exactOut') {
+      throw new Error(t('FourMeme BNB purchases only support exact-input quotes.'));
+    }
+    items.push({
+      id: 'fourmeme.calcTokenOut',
+      target: contracts.helper,
+      allowFailure: true,
+      callData: encodeFunctionData({
+        abi: fourMemeQuoteAbi,
+        functionName: 'calcTokenOut',
+        args: [input.raisedTokenAddress, input.inputAmount],
+      }),
+      decode: (returnData) => decodeFunctionResult({
+        abi: fourMemeQuoteAbi,
+        functionName: 'calcTokenOut',
+        data: returnData,
+      }),
+    });
+    return { items };
+  }
   if (input.match.isSell && input.quoteSide === 'exactOut') return { items };
   if (input.match.isSell) {
     items.push({
@@ -116,6 +141,33 @@ export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput
   return { items };
 }
 
+export function buildFourMemeNativeBuyQuotePlan(input: {
+  chainId: number;
+  match: InternalPoolMatch;
+  quoteAmount: bigint;
+}): AggregateReadPlan {
+  const contracts = requireContracts(input.chainId);
+  return {
+    items: [
+      {
+        id: 'fourmeme.bridgeTryBuy',
+        target: contracts.helper,
+        allowFailure: false,
+        callData: encodeFunctionData({
+          abi: fourMemeQuoteAbi,
+          functionName: 'tryBuy',
+          args: [input.match.mainTokenAddress, 0n, input.quoteAmount],
+        }),
+        decode: (returnData) => decodeFunctionResult({
+          abi: fourMemeQuoteAbi,
+          functionName: 'tryBuy',
+          data: returnData,
+        }),
+      },
+    ],
+  };
+}
+
 function buildProgressRate(saleAmount: bigint, availableAmount: bigint): number {
   if (saleAmount <= 0n) return 0;
   const value = Number(((saleAmount - availableAmount) * 10000n) / saleAmount) / 100;
@@ -126,6 +178,8 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
   context: QuoteRequestContext;
   requestKey: string;
   match: InternalPoolMatch;
+  execution: InternalTradeExecution;
+  raisedToken: Token;
   values: Record<string, unknown>;
 }): QuoteResult {
   const contracts = getFourMemeContracts(input.context.chainId);
@@ -133,6 +187,12 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
   const tokenInfo = input.values['fourmeme.tokenInfo'] as FourMemeRawQuote['tokenInfo'] | undefined;
   if (!tokenInfo) throw new Error(t('The current pair is not a FourMeme internal pool.'));
   if (tokenInfo[2] === 65536n) throw new Error(t('The current pair is not a FourMeme internal pool.'));
+  if (tokenInfo[1].toLowerCase() !== input.raisedToken.address.toLowerCase()) {
+    throw new Error('FOURMEME_RAISED_TOKEN_CHANGED');
+  }
+  if (input.execution === 'native-buy' && input.context.quoteSide === 'exactOut') {
+    throw new Error(t('FourMeme BNB purchases only support exact-input quotes.'));
+  }
 
   const isExactOut = input.context.quoteSide === 'exactOut';
   const inputAmount = isExactOut
@@ -142,16 +202,22 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
     : BigInt(decimalToUnits(input.context.payAmount, input.context.inputToken.decimals));
   const outputAmount = isExactOut
     ? BigInt(decimalToUnits(input.context.receiveAmount, input.context.outputToken.decimals))
-    : ((input.values[input.match.isSell ? 'fourmeme.trySell' : 'fourmeme.tryBuy'] as readonly unknown[] | undefined)?.[2] as bigint | undefined);
+    : ((input.values[
+        input.execution === 'native-buy'
+          ? 'fourmeme.bridgeTryBuy'
+          : input.match.isSell
+            ? 'fourmeme.trySell'
+            : 'fourmeme.tryBuy'
+      ] as readonly unknown[] | undefined)?.[2] as bigint | undefined);
   if (inputAmount === undefined || outputAmount === undefined) throw new Error(t('Quote preview is unavailable. Please try again.'));
 
   const amountOutMinValue = isExactOut ? outputAmount : applySlippageValue(outputAmount, input.context.slippageBps);
   const maxInputAmount = isExactOut ? applyMaxSlippageValue(inputAmount, input.context.slippageBps) : inputAmount;
   const routeLabel = buildFourMemeRouteLabel(input.match);
   const progressRate = buildProgressRate(tokenInfo[4], tokenInfo[7]);
-  const raisedToken = findInternalRaisedToken('fourmeme', input.match.raisedTokenAddress);
   const raw: FourMemeRawQuote = {
     kind: 'fourmeme',
+    execution: input.execution,
     quoteSide: input.context.quoteSide,
     match: input.match,
     contracts,
@@ -184,8 +250,8 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
       availableTokenAddress: input.match.mainTokenAddress,
       raisedAmount: tokenInfo[8].toString(),
       saleRaisedAmount: tokenInfo[5].toString(),
-      raisedSymbol: raisedToken?.symbol,
-      raisedTokenAddress: input.match.raisedTokenAddress,
+      raisedSymbol: input.raisedToken.symbol,
+      raisedTokenAddress: input.raisedToken.address,
     },
     preview: {
       previewQuoteId: `internal-fourmeme-${input.requestKey}`,

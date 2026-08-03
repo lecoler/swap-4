@@ -140,4 +140,66 @@ describe('FourMemeQuoteSource', () => {
       }),
     );
   });
+
+  it('quotes a non-native raised-token buy through the Helper3 BNB bridge', async () => {
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const;
+    const tokenInfo = [
+      ZERO_ADDRESS,
+      raisedTokenAddress,
+      1n,
+      0n,
+      1000n,
+      0n,
+      0n,
+      500n,
+      0n,
+      0n,
+      0n,
+      0n,
+      0n,
+    ] as const;
+    const quoteAmount = 2n * 10n ** 18n;
+    const outputAmount = 300n * 10n ** 18n;
+    readContractMock.mockImplementation(async ({ functionName }) => {
+      if (functionName === '_tokenInfos') return tokenInfo;
+      if (functionName === 'tryBuy') {
+        return [
+          ZERO_ADDRESS,
+          raisedTokenAddress,
+          outputAmount,
+          quoteAmount,
+          0n,
+          0n,
+          quoteAmount,
+          quoteAmount,
+        ];
+      }
+      throw new Error(`unexpected ${functionName}`);
+    });
+    multicallMock.mockResolvedValueOnce([tokenInfo, quoteAmount]);
+
+    const quote = await new FourMemeQuoteSource().quote(
+      fourContext({
+        inputToken: bnb,
+        outputToken: fourToken,
+        payAmount: '1',
+      }),
+      { requestKey: 'four-native-bridge' },
+    );
+
+    expect(quote.outputAmount).toBe(outputAmount.toString());
+    expect(quote.raw).toMatchObject({ kind: 'fourmeme', execution: 'native-buy' });
+    expect(multicallMock).toHaveBeenCalledWith(expect.objectContaining({
+      contracts: expect.arrayContaining([
+        expect.objectContaining({
+          functionName: 'calcTokenOut',
+          args: [raisedTokenAddress, 1n * 10n ** 18n],
+        }),
+      ]),
+    }));
+    expect(readContractMock).toHaveBeenCalledWith(expect.objectContaining({
+      functionName: 'tryBuy',
+      args: [fourToken.address, 0n, quoteAmount],
+    }));
+  });
 });

@@ -8,8 +8,8 @@ import { fourMemeQuoteAbi } from './fourmeme-quote-abi';
 import { buildFourMemeRouteLabel } from './fourmeme-mapper';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
-import { findInternalRaisedToken } from './internal-raised-tokens';
-import type { InternalPoolMatch } from './internal-pool-types';
+import { ZERO_ADDRESS } from '../../../config/chains';
+import type { InternalPoolMatch, InternalTradeExecution } from './internal-pool-types';
 import { resolveInternalPool } from './internal-pool-resolver';
 
 type FourMemeTokenInfo = readonly [
@@ -30,6 +30,7 @@ type FourMemeTokenInfo = readonly [
 
 export interface FourMemeRawQuote {
   kind: 'fourmeme';
+  execution: InternalTradeExecution;
   quoteSide: 'exactIn' | 'exactOut';
   match: InternalPoolMatch;
   contracts: NonNullable<ReturnType<typeof getFourMemeContracts>>;
@@ -67,9 +68,13 @@ export class FourMemeQuoteSource implements QuoteSource {
 
     const client = createInternalPublicClient(context.chainId);
     const isExactOut = context.quoteSide === 'exactOut';
+    const execution = resolveExecution(context, match);
+    if (execution === 'native-buy' && isExactOut) {
+      throw new QuoteUnsupportedError(t('FourMeme BNB purchases only support exact-input quotes.'));
+    }
     const quoted = isExactOut
       ? await quoteExactOut(context, match, contracts, client)
-      : await quoteExactIn(context, match, contracts, client);
+      : await quoteExactIn(context, match, contracts, client, execution);
     const tokenInfo = quoted.tokenInfo;
     if (tokenInfo[2] === 65536n) {
       throw new QuoteUnsupportedError(t('The current pair is not a FourMeme internal pool.'));
@@ -79,9 +84,9 @@ export class FourMemeQuoteSource implements QuoteSource {
     const amountOutMin = amountOutMinValue.toString();
     const routeLabel = buildFourMemeRouteLabel(match);
     const progressRate = buildProgressRate(tokenInfo[4], tokenInfo[7]);
-    const raisedToken = findInternalRaisedToken('fourmeme', match.raisedTokenAddress);
     const raw: FourMemeRawQuote = {
       kind: 'fourmeme',
+      execution,
       quoteSide: context.quoteSide,
       match,
       contracts,
@@ -114,7 +119,11 @@ export class FourMemeQuoteSource implements QuoteSource {
         availableTokenAddress: match.mainTokenAddress,
         raisedAmount: tokenInfo[8].toString(),
         saleRaisedAmount: tokenInfo[5].toString(),
-        raisedSymbol: raisedToken?.symbol,
+        raisedSymbol: execution === 'native-buy'
+          ? undefined
+          : match.isSell
+            ? context.outputToken.symbol
+            : context.inputToken.symbol,
         raisedTokenAddress: match.raisedTokenAddress,
       },
       previewRequest: undefined,
@@ -143,8 +152,47 @@ async function quoteExactIn(
   match: InternalPoolMatch,
   contracts: NonNullable<ReturnType<typeof getFourMemeContracts>>,
   client: ReturnType<typeof createInternalPublicClient>,
+  execution: InternalTradeExecution,
 ): Promise<{ tokenInfo: FourMemeTokenInfo; inputAmount: bigint; outputAmount: bigint }> {
   const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
+  if (execution === 'native-buy') {
+    let tokenInfo: FourMemeTokenInfo;
+    let quoteAmount: bigint;
+    try {
+      [tokenInfo, quoteAmount] = await client.multicall({
+        allowFailure: false,
+        contracts: [
+          {
+            address: contracts.contract,
+            abi: fourMemeInitAbi,
+            functionName: '_tokenInfos',
+            args: [match.mainTokenAddress],
+          },
+          {
+            address: contracts.helper,
+            abi: fourMemeQuoteAbi,
+            functionName: 'calcTokenOut',
+            args: [match.raisedTokenAddress, inputAmount],
+          },
+        ],
+      }) as readonly [FourMemeTokenInfo, bigint];
+    } catch {
+      throw new QuoteUnsupportedError(t('FourMeme BNB purchase route is unavailable.'));
+    }
+    if (quoteAmount <= 0n) throw new QuoteUnsupportedError(t('FourMeme BNB purchase route is unavailable.'));
+    const quote = await client.readContract({
+      address: contracts.helper,
+      abi: fourMemeQuoteAbi,
+      functionName: 'tryBuy',
+      args: [match.mainTokenAddress, 0n, quoteAmount],
+    });
+    return {
+      tokenInfo,
+      inputAmount,
+      outputAmount: quote[2],
+    };
+  }
+
   const [tokenInfo, quote] = await client.multicall({
     allowFailure: false,
     contracts: [
@@ -207,6 +255,17 @@ async function quoteExactOut(
     ],
   });
   return { tokenInfo: tokenInfo as FourMemeTokenInfo, inputAmount: quote[5], outputAmount };
+}
+
+function resolveExecution(
+  context: QuoteRequestContext,
+  match: InternalPoolMatch,
+): InternalTradeExecution {
+  return !match.isSell
+    && context.inputToken.address.toLowerCase() === ZERO_ADDRESS
+    && match.raisedTokenAddress.toLowerCase() !== ZERO_ADDRESS
+    ? 'native-buy'
+    : 'direct';
 }
 
 function buildProgressRate(saleAmount: bigint, availableAmount: bigint): number {

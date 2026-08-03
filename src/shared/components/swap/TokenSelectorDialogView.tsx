@@ -11,6 +11,7 @@ export interface TokenSelectorTokenRowView {
   avatar?: ComponentChildren;
   addressLine?: ComponentChildren;
   imported?: boolean;
+  internalListing?: boolean;
   selected?: boolean;
   balance?: string;
   balanceLoading?: boolean;
@@ -42,6 +43,7 @@ function TokenSymbolLine(props: { token: TokenSelectorTokenRowView }) {
     <span class="token-symbol-line">
       <strong>{props.token.symbol}</strong>
       {props.token.imported ? <span class="token-badge">{t('Custom')}</span> : null}
+      {props.token.internalListing ? <span class="token-badge">{t('Internal listing')}</span> : null}
     </span>
   );
 }

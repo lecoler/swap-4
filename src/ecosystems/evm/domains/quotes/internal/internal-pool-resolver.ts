@@ -20,6 +20,11 @@ interface DetectedMainToken {
   mainSide: 'input' | 'output';
 }
 
+interface RaisedTokenRuntime {
+  address: string;
+  nativeToQuoteSwapEnabled?: boolean;
+}
+
 function normalizeRaisedAddress(address: string): string {
   return address.toLowerCase();
 }
@@ -93,7 +98,11 @@ async function readOpenFourCandidate(
   }
 }
 
-async function readRaisedAddress(kind: InternalPoolKind, chainId: number, mainTokenAddress: string): Promise<string | undefined> {
+async function readRaisedTokenRuntime(
+  kind: InternalPoolKind,
+  chainId: number,
+  mainTokenAddress: string,
+): Promise<RaisedTokenRuntime | undefined> {
   const client = createInternalPublicClient(chainId);
   try {
     if (kind === 'fourmeme') {
@@ -106,7 +115,7 @@ async function readRaisedAddress(kind: InternalPoolKind, chainId: number, mainTo
         args: [mainTokenAddress as `0x${string}`],
       });
       if (info[2] === 65536n) return undefined;
-      return normalizeRaisedAddress(info[1]);
+      return { address: normalizeRaisedAddress(info[1]) };
     }
 
     if (kind === 'flap') {
@@ -118,11 +127,16 @@ async function readRaisedAddress(kind: InternalPoolKind, chainId: number, mainTo
         functionName: 'getTokenV7',
         args: [mainTokenAddress as `0x${string}`],
       });
-      return normalizeRaisedAddress(Array.isArray(info) ? info[9] : info.quoteTokenAddress);
+      return {
+        address: normalizeRaisedAddress(Array.isArray(info) ? info[9] : info.quoteTokenAddress),
+        nativeToQuoteSwapEnabled: Boolean(Array.isArray(info) ? info[10] : info.nativeToQuoteSwapEnabled),
+      };
     }
 
     const probe = await readOpenFourCandidate(chainId, mainTokenAddress);
-    return probe?.runtime.quoteAsset ? normalizeRaisedAddress(probe.runtime.quoteAsset) : undefined;
+    return probe?.runtime.quoteAsset
+      ? { address: normalizeRaisedAddress(probe.runtime.quoteAsset) }
+      : undefined;
   } catch {
     return undefined;
   }
@@ -175,14 +189,25 @@ export async function resolveInternalPool(
     return undefined;
   }
 
-  const raisedTokenAddress = await readRaisedAddress(kind, context.chainId, detected.mainToken.address);
-  const value = raisedTokenAddress && matchesSelectedRaisedToken(context.chainId, raisedTokenAddress, detected.quoteToken)
-    ? {
-        kind,
-        mainTokenAddress: detected.mainToken.address,
-        raisedTokenAddress: resolveDisplayedQuoteAsset(context.chainId, raisedTokenAddress, detected.quoteToken),
-        isSell: detected.mainSide === 'input',
-      }
-    : undefined;
-  return value;
+  const runtime = await readRaisedTokenRuntime(kind, context.chainId, detected.mainToken.address);
+  if (!runtime) return undefined;
+
+  const directMatch = matchesSelectedRaisedToken(context.chainId, runtime.address, detected.quoteToken);
+  const nativeBridgeBuy = detected.mainSide === 'output'
+    && sameAddress(detected.quoteToken.address, ZERO_ADDRESS)
+    && !directMatch
+    && (
+      kind === 'fourmeme'
+      || (kind === 'flap' && runtime.nativeToQuoteSwapEnabled)
+    );
+  if (!directMatch && !nativeBridgeBuy) return undefined;
+
+  return {
+    kind,
+    mainTokenAddress: detected.mainToken.address,
+    raisedTokenAddress: nativeBridgeBuy
+      ? runtime.address.toLowerCase() as `0x${string}`
+      : resolveDisplayedQuoteAsset(context.chainId, runtime.address, detected.quoteToken),
+    isSell: detected.mainSide === 'input',
+  };
 }
