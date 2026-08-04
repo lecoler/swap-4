@@ -1,6 +1,6 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-07-25
+更新时间：2026-08-04
 
 本文描述当前 BSC、Base、Ethereum、Arbitrum One、PGP 与 X Layer 普通 Swap 的有效实现，以及六条 EVM 链各自 Handler 的生产边界。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
@@ -150,11 +150,10 @@ BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚�
 | Handler 税率与反向路线 | `pnpm run validate:handler-tax` |
 | Base Handler 价格与安全 | `pnpm run validate:handler:base` |
 | 自动化回归 | `pnpm run check` |
-| 真实钱包交易 | 用户已于 2026-07-22 确认完成 BSC 主网小额真实交易闭环人工验收；仓库不保存账户和交易临时快照 |
+| BSC 真实钱包交易 | 用户已于 2026-07-22 确认完成小额真实交易闭环人工验收；仓库不保存账户和交易临时快照 |
 | Base Handler 门禁 | 2026-07-24 已完成 internal-anchor 新部署指纹、真实 `0.0001 ETH` 预充值余额、内部寻路价格、routed tax、Oracle/Sequencer 与跨 RPC 只读验收；未由验证脚本发送交易 |
-| Base 真实钱包交易 | 尚未执行；必须按 [`manual-verification/base-mainnet.md`](manual-verification/base-mainnet.md) 再次确认完整目标地址和小额金额 |
 | PGP Handler 门禁 | 已完成部署指纹、真实 `10 PGA` 预充值余额、stable-anchor 价格、routed tax 与跨 RPC 只读验收；未由验证脚本发送交易 |
 | X Layer Handler 门禁 | 2026-07-25 已完成部署指纹、真实 `0.001 OKB` 预充值余额、internal-anchor 价格、routed tax 与跨 RPC 只读验收；未由验证脚本发送交易 |
-| X Layer 真实钱包交易 | 按用户安排保留在 [`manual-verification/x-layer-mainnet.md`](manual-verification/x-layer-mainnet.md) 中人工执行；本轮未签名或广播交易 |
+| 其余生产 EVM 链人工验收 | 用户已于 2026-08-04 确认 Base、Ethereum、Arbitrum One、PGP 与 X Layer 的现有真实钱包、授权、Swap、Gas、RPC 回退和跨链隔离清单全部通过 |
 
 验证脚本输出、单个 token 可交易性、价格、税率和池状态都具有时效性，不写回长期文档。

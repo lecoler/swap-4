@@ -2,6 +2,10 @@
 
 日期：2026-07-24
 
+当前状态：本文是部署前安全记录；Base Handler 后续已完成部署、充值、funded
+门禁、生产启用和人工验收，当前生产结论见
+[`../project-status.md`](../project-status.md)。
+
 范围：`ca/base/Handler.sol`、部署前验证脚本与 `HandlerValidationHarness.sol`
 
 目标链：Base Mainnet（chainId 8453）
@@ -101,4 +105,7 @@ V2 reserves、V3 `slot0` 与 QuoteEngine 的小额 `amountIn/amountOut` 都不�
 
 ## 部署门判断
 
-合约部署前代码门禁可以放行；部署不会自动启用前端，也不会自动充值。部署后仍必须完成 runtime hash、owner、新价格 ABI、调用方 QuoteEngine、Oracle/Sequencer、`POOL_SPOT`、`QUOTE_ESTIMATE`、direct-reverse 测税和提款权限的只读验收，之后才能单独决定充值和前端原子启用。
+审查当时的部署前代码门禁允许放行，但不自动授权部署、充值或前端启用。上述
+部署后 runtime hash、owner、新价格 ABI、调用方 QuoteEngine、
+Oracle/Sequencer、`POOL_SPOT`、`QUOTE_ESTIMATE`、direct-reverse 测税和
+提款权限门禁现已全部完成；后续变更仍需重新执行同等级别审查。

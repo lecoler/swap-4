@@ -1,8 +1,11 @@
 # Arbitrum One Handler 部署前审查
 
-更新时间：2026-07-24
+更新时间：2026-08-04
 
-结论：Arbitrum One Handler 已完成候选、部署和 funded 三阶段验收。源码编译、双 RPC internal-anchor、链级依赖、RouteFi Exact Input/Exact Output、WETH9、Multicall3、安全 Harness、真实余额三阶段测税与提款工具门禁均通过。本文记录只读验证结果，不授权任何后续链上写入。
+结论：Arbitrum One Handler 已完成候选、部署、funded 三阶段门禁、生产启用和
+人工验收。源码编译、双 RPC internal-anchor、链级依赖、RouteFi Exact
+Input/Exact Output、WETH9、Multicall3、安全 Harness、真实余额三阶段测税与
+提款工具门禁均通过。本文保留部署安全记录，不作为新的链上写入授权。
 
 ## 1. 候选产物
 
@@ -93,4 +96,5 @@ PublicNode 与官方 RPC 均通过：
 7. PublicNode 与 Arbitrum 官方 RPC 均确认 Handler 当前余额精确为 `0.0001 ETH`。
 8. 真实部署地址直接调用结果一致：ETH/WETH 为 `status=OK/source=ORACLE`；USDC、USD₮0、DAI 为 `status=OK/source=POOL_SPOT`。
 9. `pnpm run validate:handler:arbitrum:funded` 使用真实余额完成 RouteFi 三阶段测税，返回 `statusBits=7`、`failedStage=0`，调用前后 Handler 余额不变。
-10. 已满足生产 Handler Profile 与 Chain Registry 的启用前置条件；后续真实钱包写入仍按人工验收清单逐笔确认。
+10. 已满足生产 Handler Profile 与 Chain Registry 的启用前置条件；后续真实
+    钱包写入清单也已由用户确认完成。

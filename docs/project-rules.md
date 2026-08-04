@@ -1,6 +1,6 @@
 # W Project Rules
 
-更新时间：2026-08-03
+更新时间：2026-08-04
 
 本文档记录 W 项目的长期边界规则。后续新增计划、代码或文档前，应先检查本文档，避免恢复已废弃方向或重新引入旧命名。
 
@@ -12,10 +12,10 @@
   `ca/ethereum/Handler.sol`、Arbitrum `ca/arbitrum/Handler.sol`、PGP
   `ca/pgp/Handler.sol` 与 X Layer `ca/xlayer/Handler.sol` 合约。BSC V2 子币计划已完成
   现有源码到 `ca/bsc/Handler.sol` 的无行为迁移，并新增、独立部署
-  `ca/bsc/V2RoutingHandler.sol`；前端 `evm-v2-child` 已接入，仍待小额真实钱包验收。BSC 已使用单一 Remix Workspace，两个
+  `ca/bsc/V2RoutingHandler.sol`；前端 `evm-v2-child` 已接入并完成人工验收。BSC 已使用单一 Remix Workspace，两个
   合约同级、独立部署，Remix artifacts 保持自动平铺；不要规划生产后端部署或前端依赖的
   后端报价/签名服务。
-- 当前生产网络范围为 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Solana，EVM 运行时保留 BSC Mainnet（56）、Base Mainnet（8453）、Ethereum Mainnet（1）、Arbitrum One（42161）、PGP（860621）和 X Layer（196）。已启用链的 Handler、生产 Descriptor、Typed Registry 和链级 Profile 以 [`project-status.md`](project-status.md) 的最新状态为准。X Layer 已按计划原子加入 descriptor、生产 RPC、Registration、Registry 和网络入口，不存在隐藏配置、禁用 Registration 或额外“隐藏链”开关。其他链没有新的明确产品计划时不得恢复隐藏配置或入口。无历史偏好时 BSC 仍是默认 EVM 链。
+- 当前生产网络范围为 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Solana，EVM 运行时保留 BSC Mainnet（56）、Base Mainnet（8453）、Ethereum Mainnet（1）、Arbitrum One（42161）、PGP（860621）和 X Layer（196）。已启用链的 Handler、生产 Descriptor、Typed Registry 和链级 Profile 以 [`project-status.md`](project-status.md) 的最新状态为准。X Layer 已原子加入 descriptor、生产 RPC、Registration、Registry 和网络入口，不存在隐藏配置、禁用 Registration 或额外“隐藏链”开关。其他链没有新的明确产品计划时不得恢复隐藏配置或入口。无历史偏好时 BSC 仍是默认 EVM 链。
 - 用户明确要求新增 EVM 主网时，必须按 `docs/evm-chain-integration-standard.md` 以 Base/Ethereum 的 internal-anchor Handler 候选架构接入：共享现有 EVM 页面、状态机和标准 V2/V3 Adapter，链级事实只进入最小 descriptor、动态 Registry、Feature Profile、RPC JSON、本地资产与 `ca/<chain>` Handler。Handler 未由用户部署并通过 checksum、bytecode、owner、非代理、Oracle/Sequencer、内部锚定寻路、quote-estimate 回退和固定路线测税只读验收前，不得把新链加入生产可选 Registry，不得使用零地址或临时 Handler 占位；部署、充值和真实交易仍需用户逐次明确确认。
 - 已连接 EVM 钱包与项目链不一致时必须主动打开统一网络选择弹层，但用户关闭后不得在同一账户、钱包链和项目链上下文中反复弹出。Swap 主交易按钮必须在“连接钱包”同一前置判断层禁用并显示“网络不一致”，不得进入提交会话或拉起钱包请求；Header 和不受支持的当前钱包链统一使用三角感叹号。不受支持链优先显示钱包提供的名称，其次使用本地常用 Chain ID 映射，仍未知时显示 `???`，不得因此把该链加入项目支持范围。
 - 站点可能部署到多个且不固定的域名。当前只维护域名无关的 title、description 与 robots，不写死 canonical、sitemap 或包含站点 URL 的 JSON-LD；只有确定主域名或部署系统能按目标域名生成 SEO 文件时再启用。
