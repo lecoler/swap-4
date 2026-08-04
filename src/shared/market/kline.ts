@@ -20,8 +20,6 @@ export interface KlinePoolView {
   address: string;
   source: 'geckoterminal';
   chartToken?: 'base' | 'quote';
-  exactPair?: boolean;
-  counterpartTokenSymbol?: string;
 }
 
 export type KlineDataStatus = 'idle' | 'loading' | 'ready' | 'empty' | 'not-found' | 'error';
@@ -45,6 +43,22 @@ export const DEFAULT_KLINE_WINDOW_INDEX = Math.max(0, KLINE_WINDOWS.findIndex((i
 export function formatKlinePrice(value: number | undefined): string {
   if (value === undefined || Number.isNaN(value) || !Number.isFinite(value)) return '--';
   return formatDisplayNumber(value, 6) ?? '--';
+}
+
+export function formatKlineUsdPrice(value: number | undefined): string {
+  const formatted = formatKlinePrice(value);
+  return formatted === '--' ? formatted : `$${formatted}`;
+}
+
+export function resolveKlineChartToken<T>(
+  tokenIn: T | undefined,
+  tokenOut: T | undefined,
+  isCommonToken: (token: T) => boolean,
+): T | undefined {
+  if (tokenIn && !isCommonToken(tokenIn) && (!tokenOut || isCommonToken(tokenOut))) {
+    return tokenIn;
+  }
+  return tokenOut ?? tokenIn;
 }
 
 export function formatKlineAxisTime(timestamp: number): string {

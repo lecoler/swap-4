@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import type { KlineDataStatus, KlinePoint, KlineWindow } from '../../../../shared/market/kline';
 import {
   fetchSolanaGeckoKlineData,
-  findSolanaGeckoPoolForPair,
+  findSolanaGeckoPoolForToken,
   type SolanaKlinePool,
   type SolanaKlineTokenRef,
 } from './kline';
@@ -10,8 +10,7 @@ import {
 export interface UseSolanaKlineDataInput {
   enabled: boolean;
   window: KlineWindow;
-  tokenBase?: SolanaKlineTokenRef;
-  tokenQuote?: SolanaKlineTokenRef;
+  token?: SolanaKlineTokenRef;
 }
 
 export interface UseSolanaKlineDataResult {
@@ -57,7 +56,7 @@ export function useSolanaKlineData(input: UseSolanaKlineDataInput): UseSolanaKli
     setPool(undefined);
 
     async function load() {
-      const geckoPool = await findSolanaGeckoPoolForPair(input.tokenBase, input.tokenQuote, {
+      const geckoPool = await findSolanaGeckoPoolForToken(input.token, {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
@@ -88,7 +87,7 @@ export function useSolanaKlineData(input: UseSolanaKlineDataInput): UseSolanaKli
       });
 
     return () => controller.abort();
-  }, [input.enabled, input.tokenBase?.mint, input.tokenQuote?.mint, input.window.apiValue, refetchKey]);
+  }, [input.enabled, input.token?.mint, input.window.apiValue, refetchKey]);
 
   return { data, pool, loading, status, error, refetch };
 }

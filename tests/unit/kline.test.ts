@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchGeckoKlineData,
-  findGeckoPoolForPair,
+  findGeckoPoolForToken,
   KLINE_WINDOWS,
   resetKlineGeckoClientState,
   type KlineTokenRef,
@@ -23,12 +23,6 @@ const bnb: KlineTokenRef = {
   chainId: 56,
   address: '0x0000000000000000000000000000000000000000',
   symbol: 'BNB',
-};
-
-const usdt: KlineTokenRef = {
-  chainId: 56,
-  address: '0x55d398326f99059ff775485246999027b3197955',
-  symbol: 'USDT',
 };
 
 function poolResponse(poolAddress: string, baseAddress: string, quoteAddress: string) {
@@ -57,13 +51,10 @@ describe('kline data helpers', () => {
     expect(KLINE_WINDOWS.map((item) => item.label)).toEqual(['5m', '15m', '1h', '4h', '1D']);
   });
 
-  it('finds the highest-volume GeckoTerminal pool for the selected token pair without RouteFi data', async () => {
+  it('finds the highest-volume GeckoTerminal pool for the selected token only', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       const url = String(input).toLowerCase();
       if (url.includes('/tokens/0x1111111111111111111111111111111111111111/pools')) {
-        return new Response(JSON.stringify({ data: [] }));
-      }
-      if (url.includes('/tokens/0x2222222222222222222222222222222222222222/pools')) {
         return poolResponse(
           '0x3333333333333333333333333333333333333333',
           tokenB.address,
@@ -74,7 +65,7 @@ describe('kline data helpers', () => {
     });
     vi.stubGlobal('fetch', fetcher);
 
-    const pool = await findGeckoPoolForPair(56, tokenA, tokenB, {
+    const pool = await findGeckoPoolForToken(56, tokenA, {
       baseUrl: 'https://api.geckoterminal.com/api/v2',
     });
 
@@ -82,11 +73,10 @@ describe('kline data helpers', () => {
       address: '0x3333333333333333333333333333333333333333',
       source: 'geckoterminal',
       chartToken: 'quote',
-      exactPair: true,
       baseTokenAddress: tokenB.address,
       quoteTokenAddress: tokenA.address,
-      counterpartTokenAddress: tokenB.address,
     });
+    expect(fetcher).toHaveBeenCalledOnce();
     expect(fetcher).toHaveBeenCalledWith(
       expect.objectContaining({
         search: expect.stringContaining('order=h24_volume_usd_desc'),
@@ -101,24 +91,19 @@ describe('kline data helpers', () => {
     );
   });
 
-  it('returns undefined when GeckoTerminal has no pool for the selected pair', async () => {
+  it('returns undefined when GeckoTerminal has no pool for the selected token', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: [] }))));
 
     await expect(
-      findGeckoPoolForPair(56, tokenA, tokenB, { baseUrl: 'https://api.geckoterminal.com/api/v2' }),
+      findGeckoPoolForToken(56, tokenA, { baseUrl: 'https://api.geckoterminal.com/api/v2' }),
     ).resolves.toBeUndefined();
   });
 
-  it('falls back to the highest-volume Base pool for the chart token when the selected pair has no direct pool', async () => {
+  it('uses the highest-volume Base pool without requiring the swap counterpart', async () => {
     const baseToken: KlineTokenRef = {
       chainId: 8453,
       address: '0x0c5142bc58f9a61ab8c3d2085dd2f4e550c5ce0b',
       symbol: 'RUSSELL',
-    };
-    const baseUsdc: KlineTokenRef = {
-      chainId: 8453,
-      address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
-      symbol: 'USDC',
     };
     const baseWeth = '0x4200000000000000000000000000000000000006';
     const fallbackPool = '0xea8b7ed6170e0ea3703dde6b496b065a8ececd7b';
@@ -144,15 +129,13 @@ describe('kline data helpers', () => {
     vi.stubGlobal('fetch', fetcher);
 
     await expect(
-      findGeckoPoolForPair(8453, baseToken, baseUsdc, {
+      findGeckoPoolForToken(8453, baseToken, {
         baseUrl: 'https://api.geckoterminal.com/api/v2',
       }),
     ).resolves.toMatchObject({
       address: fallbackPool,
       chartToken: 'base',
-      exactPair: false,
-      counterpartTokenAddress: baseWeth,
-      counterpartTokenSymbol: 'WETH',
+      quoteTokenAddress: baseWeth,
     });
     expect(fetcher).toHaveBeenCalledTimes(1);
   });
@@ -161,7 +144,7 @@ describe('kline data helpers', () => {
     const fetcher = vi.fn(async () => new Response(JSON.stringify({ data: [] })));
     vi.stubGlobal('fetch', fetcher);
 
-    await findGeckoPoolForPair(56, bnb, usdt, { baseUrl: 'https://api.geckoterminal.com/api/v2' });
+    await findGeckoPoolForToken(56, bnb, { baseUrl: 'https://api.geckoterminal.com/api/v2' });
 
     const calls = fetcher.mock.calls as unknown as Array<[URL, RequestInit?]>;
     expect(String(calls[0]?.[0]).toLowerCase()).toContain(
@@ -202,7 +185,7 @@ describe('kline data helpers', () => {
     expect(url).toContain('token=quote');
     expect(url).toContain('aggregate=5');
     expect(url).toContain('limit=100');
-    expect(url).toContain('currency=token');
+    expect(url).toContain('currency=usd');
     expect(data.map((item) => item.timestamp)).toEqual([1, 2]);
     expect(data[0]).toMatchObject({ open: 1, high: 1.25, low: 0.9, close: 1.2, volume: 8 });
   });

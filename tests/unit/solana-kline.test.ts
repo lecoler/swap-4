@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
   fetchSolanaGeckoKlineData,
-  findSolanaGeckoPoolForPair,
+  findSolanaGeckoPoolForToken,
   KLINE_WINDOWS,
   resetSolanaKlineGeckoClientState,
 } from '../../src/ecosystems/solana/domains/market/kline';
@@ -39,9 +39,8 @@ describe('solana kline helpers', () => {
     });
     vi.stubGlobal('fetch', fetcher);
 
-    const pool = await findSolanaGeckoPoolForPair(
+    const pool = await findSolanaGeckoPoolForToken(
       { mint: SOL_NATIVE_TOKEN_ID, symbol: 'SOL' },
-      { mint: USDT_MINT, symbol: 'USDT' },
       { baseUrl: 'https://api.geckoterminal.com/api/v2' },
     );
 
@@ -71,6 +70,7 @@ describe('solana kline helpers', () => {
     expect(url).toContain('/networks/solana/pools/sol-pool-1/ohlcv/minute');
     expect(url).toContain('token=quote');
     expect(url).toContain('aggregate=5');
+    expect(url).toContain('currency=usd');
     expect(data.map((item) => item.timestamp)).toEqual([1, 2]);
   });
 });

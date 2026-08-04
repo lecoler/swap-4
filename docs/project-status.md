@@ -19,6 +19,10 @@
   有效 pair 的代币：保留最高流动性 pair 优先路径，无 pair 时改为携带
   `chainID` 与 `forceSimulateLiquidity=true` 调用 IsHoneypot；pair 发现请求失败
   仍保持失败隔离，不伪装成空结果。
+- 2026-08-04 EVM 与 Solana K 线已统一为单代币 USD 图表：优先展示交易中
+  唯一的非常用代币，两侧分类相同时展示下方输出代币；图表不再提供上下币
+  切换，也不再绑定或展示当前 Swap 交易对。数据层只查询目标代币并选择
+  GeckoTerminal 返回的最高成交量合法池。
 
 ## 发布与验收结论
 

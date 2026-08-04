@@ -60,18 +60,6 @@ function shouldFetchNextPoolsPage(payload: Record<string, unknown>, currentPage:
   return Number.isFinite(totalPages) && currentPage < Math.min(totalPages, GECKO_POOL_DISCOVERY_PAGES);
 }
 
-function uniqueMintsPreservingCase(mints: string[]): string[] {
-  const seen = new Set<string>();
-  const result: string[] = [];
-  for (const mint of mints) {
-    const key = mint.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    result.push(mint);
-  }
-  return result;
-}
-
 async function fetchGeckoTokenPools(
   tokenMint: string,
   options?: { signal?: AbortSignal; baseUrl?: string },
@@ -97,7 +85,7 @@ async function fetchGeckoTokenPools(
   return pools;
 }
 
-function resolvePoolForPair(rawPool: unknown, chartMint: string, counterpartMint: string): SolanaKlinePool | undefined {
+function resolvePoolForToken(rawPool: unknown, chartMint: string): SolanaKlinePool | undefined {
   if (!rawPool || typeof rawPool !== 'object') return undefined;
   const pool = rawPool as {
     attributes?: { address?: unknown };
@@ -114,46 +102,30 @@ function resolvePoolForPair(rawPool: unknown, chartMint: string, counterpartMint
   if (!baseTokenAddress || !quoteTokenAddress) return undefined;
 
   const chart = chartMint.toLowerCase();
-  const counterpart = counterpartMint.toLowerCase();
   const base = baseTokenAddress.toLowerCase();
   const quote = quoteTokenAddress.toLowerCase();
-  const matchesPair = (base === chart && quote === counterpart) || (base === counterpart && quote === chart);
-  if (!matchesPair) return undefined;
+  const chartToken = base === chart ? 'base' : quote === chart ? 'quote' : undefined;
+  if (!chartToken) return undefined;
 
   return {
     address,
     source: 'geckoterminal',
-    chartToken: base === chart ? 'base' : 'quote',
+    chartToken,
     baseTokenAddress,
     quoteTokenAddress,
   };
 }
 
-export async function findSolanaGeckoPoolForPair(
+export async function findSolanaGeckoPoolForToken(
   chartToken: SolanaKlineTokenRef | undefined,
-  counterpartToken: SolanaKlineTokenRef | undefined,
   options?: { signal?: AbortSignal; baseUrl?: string },
 ): Promise<SolanaKlinePool | undefined> {
   const chartMint = normalizeGeckoMint(chartToken);
-  const counterpartMint = normalizeGeckoMint(counterpartToken);
-  if (!chartMint || !counterpartMint) return undefined;
+  if (!chartMint) return undefined;
 
-  const queryMints = uniqueMintsPreservingCase([chartMint, counterpartMint]);
-  const pools: unknown[] = [];
-  const seenPools = new Set<string>();
-  for (const queryMint of queryMints) {
-    const tokenPools = await fetchGeckoTokenPools(queryMint, options);
-    for (const pool of tokenPools) {
-      const address = (pool as { attributes?: { address?: unknown } } | undefined)?.attributes?.address;
-      const key = typeof address === 'string' ? address.toLowerCase() : '';
-      if (key && seenPools.has(key)) continue;
-      if (key) seenPools.add(key);
-      pools.push(pool);
-    }
-  }
-
+  const pools = await fetchGeckoTokenPools(chartMint, options);
   for (const pool of pools) {
-    const resolved = resolvePoolForPair(pool, chartMint, counterpartMint);
+    const resolved = resolvePoolForToken(pool, chartMint);
     if (resolved) return resolved;
   }
   return undefined;
@@ -172,7 +144,7 @@ export async function fetchSolanaGeckoKlineData(
   url.searchParams.set('token', options?.chartToken ?? 'base');
   url.searchParams.set('aggregate', String(aggregate));
   url.searchParams.set('limit', '100');
-  url.searchParams.set('currency', 'token');
+  url.searchParams.set('currency', 'usd');
 
   const response = await fetch(url, { method: 'GET', signal: options?.signal });
   if (response.status === 429) applyRateLimitCooldown(response);

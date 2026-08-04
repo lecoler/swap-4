@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import {
   fetchGeckoKlineData,
-  findGeckoPoolForPair,
+  findGeckoPoolForToken,
   type KlinePoint,
   type KlinePool,
   type KlineTokenRef,
@@ -14,8 +14,7 @@ export interface UseKlineDataInput {
   enabled: boolean;
   chainId: number;
   window: KlineWindow;
-  tokenBase?: KlineTokenRef;
-  tokenQuote?: KlineTokenRef;
+  token?: KlineTokenRef;
 }
 
 export interface UseKlineDataResult {
@@ -62,7 +61,7 @@ export function useKlineData(input: UseKlineDataInput): UseKlineDataResult {
     setPool(undefined);
 
     async function load() {
-      const geckoPool = await findGeckoPoolForPair(input.chainId, input.tokenBase, input.tokenQuote, {
+      const geckoPool = await findGeckoPoolForToken(input.chainId, input.token, {
         signal: controller.signal,
       });
       if (controller.signal.aborted) return;
@@ -96,8 +95,7 @@ export function useKlineData(input: UseKlineDataInput): UseKlineDataResult {
   }, [
     input.enabled,
     input.chainId,
-    input.tokenBase?.address,
-    input.tokenQuote?.address,
+    input.token?.address,
     input.window.apiValue,
     refetchKey,
   ]);

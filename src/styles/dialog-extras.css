@@ -1932,7 +1932,7 @@ html[data-theme='dark'] .explorer-link-icon {
   font-weight: 820;
 }
 
-.chart-pair-line {
+.chart-token-line {
   align-items: center;
   color: var(--text);
   display: inline-flex;
@@ -1958,46 +1958,15 @@ html[data-theme='dark'] .explorer-link-icon {
   white-space: nowrap;
 }
 
-.chart-headline .muted {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.chart-price {
-  color: var(--accent);
-  font-size: 18px;
-  white-space: nowrap;
-}
-
-.chart-switch-button {
-  align-items: center;
-  background: transparent;
-  border: 0;
+.chart-headline .chart-currency-badge {
+  background: var(--control-bg);
+  border: 1px solid var(--border);
   border-radius: 999px;
   color: var(--accent);
-  display: inline-flex;
-  flex: 0 0 auto;
-  height: 24px;
-  justify-content: center;
-  padding: 0;
-  width: 24px;
-}
-
-.chart-switch-button svg {
-  fill: none;
-  height: 18px;
-  stroke: currentColor;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 1.9;
-  width: 18px;
-}
-
-.chart-switch-button:hover,
-.chart-switch-button:focus-visible {
-  color: var(--accent-strong);
-  outline: 0;
+  font-size: 10px;
+  font-weight: 760;
+  line-height: 1;
+  padding: 4px 7px;
 }
 
 .chart-window-row {

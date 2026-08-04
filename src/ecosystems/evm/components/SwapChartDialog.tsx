@@ -3,10 +3,9 @@ import '../../../styles/dialog-extras.css';
 import { KLINE_WINDOWS } from '../domains/market/kline';
 import { useKlineData } from '../domains/market/use-kline-data';
 import type { Token } from '../domains/routefi/types';
-import { DEFAULT_KLINE_WINDOW_INDEX } from '../../../shared/market/kline';
+import { isCommonToken } from '../domains/tokens/common-tokens';
+import { DEFAULT_KLINE_WINDOW_INDEX, resolveKlineChartToken } from '../../../shared/market/kline';
 import { SwapChartDialogView } from '../../../shared/components/swap';
-
-type ChartSide = 'out' | 'in';
 
 interface SwapChartDialogProps {
   open: boolean;
@@ -18,36 +17,26 @@ interface SwapChartDialogProps {
 
 export function SwapChartDialog(props: SwapChartDialogProps) {
   const [windowIndex, setWindowIndex] = useState(DEFAULT_KLINE_WINDOW_INDEX);
-  const [chartSide, setChartSide] = useState<ChartSide>('out');
-  const chartToken = chartSide === 'out' ? props.tokenOut : props.tokenIn;
-  const counterpartToken = chartSide === 'out' ? props.tokenIn : props.tokenOut;
+  const chartToken = resolveKlineChartToken(props.tokenIn, props.tokenOut, isCommonToken);
   const { data, pool, loading, status, error } = useKlineData({
     enabled: props.open,
     chainId: props.chainId,
     window: KLINE_WINDOWS[windowIndex],
-    tokenBase: chartToken,
-    tokenQuote: counterpartToken,
+    token: chartToken,
   });
-  const displayedCounterpartSymbol = pool && !pool.exactPair
-    ? pool.counterpartTokenSymbol ?? '???'
-    : counterpartToken?.symbol ?? '--';
-  const chartPairLabel = `${chartToken?.symbol ?? '--'} / ${displayedCounterpartSymbol}`;
 
   return (
     <SwapChartDialogView
       open={props.open}
       windows={KLINE_WINDOWS}
       windowIndex={windowIndex}
-      chartPairLabel={chartPairLabel}
-      chartTokenSymbol={chartToken?.symbol}
-      counterpartTokenSymbol={displayedCounterpartSymbol}
+      tokenSymbol={chartToken?.symbol}
       data={data}
       pool={pool}
       loading={loading}
       status={status}
       error={error}
       onWindow={setWindowIndex}
-      onSwitchToken={() => setChartSide(chartSide === 'out' ? 'in' : 'out')}
       onClose={props.onClose}
     />
   );

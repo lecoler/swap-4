@@ -26,12 +26,15 @@ const tokenOut: Token = {
   decimals: 18,
 };
 
+const nonCommonTokenIn: Token = {
+  ...tokenOut,
+  address: '0x2222222222222222222222222222222222222222',
+  symbol: 'UPPER',
+};
+
 describe('SwapChartDialog', () => {
   beforeEach(() => {
     mocks.useKlineData.mockReset();
-  });
-
-  it('defaults to the 15m window and offers 5m, 4h, and daily windows', () => {
     mocks.useKlineData.mockReturnValue({
       loading: false,
       status: 'empty',
@@ -39,7 +42,9 @@ describe('SwapChartDialog', () => {
       data: [],
       refetch: vi.fn(),
     } satisfies UseKlineDataResult);
+  });
 
+  it('defaults to the 15m window and offers 5m, 4h, and daily windows', () => {
     render(<SwapChartDialog open chainId={56} tokenIn={tokenIn} tokenOut={tokenOut} onClose={vi.fn()} />);
 
     expect(screen.queryByRole('button', { name: '1m' })).toBeNull();
@@ -48,11 +53,12 @@ describe('SwapChartDialog', () => {
     expect(screen.getByRole('button', { name: '1D' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '15m' }).className).toContain('active');
     expect(mocks.useKlineData).toHaveBeenCalledWith(expect.objectContaining({
+      token: tokenOut,
       window: expect.objectContaining({ label: '15m' }),
     }));
   });
 
-  it('formats tiny K-line prices with the shared compact number style', () => {
+  it('shows one token in USD and formats tiny prices with the shared compact number style', () => {
     mocks.useKlineData.mockReturnValue({
       loading: false,
       status: 'ready',
@@ -61,7 +67,6 @@ describe('SwapChartDialog', () => {
         address: '0x2222222222222222222222222222222222222222',
         source: 'geckoterminal',
         chartToken: 'base',
-        exactPair: true,
       },
       data: [
         { timestamp: 1_720_000_000, open: 2.1e-13, high: 2.3e-13, low: 2e-13, close: 2.13597e-13 },
@@ -72,40 +77,57 @@ describe('SwapChartDialog', () => {
 
     render(<SwapChartDialog open chainId={56} tokenIn={tokenIn} tokenOut={tokenOut} onClose={vi.fn()} />);
 
-    expect(screen.getByText('当前: 0.0₁₂213597')).toBeTruthy();
+    expect(screen.getByText('TINY')).toBeTruthy();
+    expect(screen.getByText('USD')).toBeTruthy();
+    expect(screen.getByText('当前: $0.0₁₂213597')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '切换图表代币' })).toBeNull();
+    expect(document.body.textContent).not.toContain('TINY /');
     expect(document.body.textContent).not.toContain('e-');
   });
 
-  it('labels a Base fallback pool with its actual counterparty token', () => {
-    mocks.useKlineData.mockReturnValue({
-      loading: false,
-      status: 'ready',
-      error: '',
-      pool: {
-        address: '0xea8b7ed6170e0ea3703dde6b496b065a8ececd7b',
-        source: 'geckoterminal',
-        chartToken: 'base',
-        exactPair: false,
-        counterpartTokenSymbol: 'WETH',
-      },
-      data: [
-        { timestamp: 1_720_000_000, open: 1, high: 1.2, low: 0.9, close: 1.1 },
-      ],
-      refetch: vi.fn(),
-    } satisfies UseKlineDataResult);
-
+  it('selects the upper token when it is the only non-common token', () => {
     render(
       <SwapChartDialog
         open
-        chainId={8453}
-        tokenIn={{ ...tokenIn, chainId: 8453, symbol: 'USDC' }}
-        tokenOut={{ ...tokenOut, chainId: 8453, symbol: 'RUSSELL' }}
+        chainId={56}
+        tokenIn={nonCommonTokenIn}
+        tokenOut={tokenIn}
         onClose={vi.fn()}
       />,
     );
 
-    expect(screen.getByText('RUSSELL / WETH')).toBeTruthy();
-    expect(screen.getByText('1 RUSSELL = 1.1 WETH')).toBeTruthy();
-    expect(screen.queryByText(/RUSSELL \/ USDC/)).toBeNull();
+    expect(mocks.useKlineData).toHaveBeenLastCalledWith(expect.objectContaining({
+      token: nonCommonTokenIn,
+    }));
+  });
+
+  it('selects the lower output token when both sides share the same common classification', () => {
+    const commonOutput = { ...tokenIn, symbol: 'BNB-OUT' };
+    const commonView = render(
+      <SwapChartDialog
+        open
+        chainId={56}
+        tokenIn={tokenIn}
+        tokenOut={commonOutput}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(mocks.useKlineData).toHaveBeenLastCalledWith(expect.objectContaining({
+      token: commonOutput,
+    }));
+    commonView.unmount();
+
+    render(
+      <SwapChartDialog
+        open
+        chainId={56}
+        tokenIn={nonCommonTokenIn}
+        tokenOut={tokenOut}
+        onClose={vi.fn()}
+      />,
+    );
+    expect(mocks.useKlineData).toHaveBeenLastCalledWith(expect.objectContaining({
+      token: tokenOut,
+    }));
   });
 });

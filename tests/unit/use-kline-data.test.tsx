@@ -4,12 +4,6 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { KLINE_WINDOWS, resetKlineGeckoClientState, type KlineTokenRef } from '../../src/ecosystems/evm/domains/market/kline';
 import { useKlineData } from '../../src/ecosystems/evm/domains/market/use-kline-data';
 
-const bnb: KlineTokenRef = {
-  chainId: 56,
-  address: '0x0000000000000000000000000000000000000000',
-  symbol: 'BNB',
-};
-
 const usdt: KlineTokenRef = {
   chainId: 56,
   address: '0x55d398326f99059ff775485246999027b3197955',
@@ -22,12 +16,11 @@ const usdc: KlineTokenRef = {
   symbol: 'USDC',
 };
 
-function HookHarness(props: { enabled?: boolean; tokenBase?: KlineTokenRef; tokenQuote?: KlineTokenRef }) {
+function HookHarness(props: { enabled?: boolean; token?: KlineTokenRef }) {
   const result = useKlineData({
     enabled: props.enabled ?? true,
     chainId: 56,
-    tokenBase: props.tokenBase ?? usdt,
-    tokenQuote: props.tokenQuote ?? bnb,
+    token: props.token ?? usdt,
     window: KLINE_WINDOWS[0],
   });
 
@@ -93,7 +86,7 @@ describe('useKlineData', () => {
     expect(screen.getByTestId('close').textContent).toBe('1.8');
   });
 
-  it('marks a selected pair as not found when GeckoTerminal has no matching pool', async () => {
+  it('marks a selected token as not found when GeckoTerminal has no matching pool', async () => {
     vi.stubGlobal('fetch', vi.fn(async () => new Response(JSON.stringify({ data: [] }))));
 
     render(<HookHarness />);
@@ -132,8 +125,8 @@ describe('useKlineData', () => {
     });
     vi.stubGlobal('fetch', fetcher);
 
-    const view = render(<HookHarness tokenBase={usdt} />);
-    view.rerender(<HookHarness tokenBase={usdc} />);
+    const view = render(<HookHarness token={usdt} />);
+    view.rerender(<HookHarness token={usdc} />);
 
     await waitFor(() => expect(screen.getByTestId('pool').textContent).toBe('0x4444444444444444444444444444444444444444'));
     expect(screen.getByTestId('close').textContent).toBe('2.2');

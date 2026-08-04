@@ -2939,12 +2939,12 @@ describe('SwapPage quote timing', () => {
     expect(screen.queryByText('即时交易代币')).toBeNull();
     expect(fetcher.mock.calls.some(([input]) => String(input).includes('/ohlcv/'))).toBe(false);
     fireEvent.click(screen.getByRole('button', { name: '打开K线图' }));
-    expect(await screen.findByRole('dialog', { name: 'K线' })).toBeTruthy();
-    expect(screen.getByText('1 USDT = -- BNB')).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '切换图表代币' }));
-    await waitFor(() => expect(screen.getByText('1 BNB = -- USDT')).toBeTruthy());
+    const chartDialog = await screen.findByRole('dialog', { name: 'K线' });
+    expect(within(chartDialog).getByText('USDT')).toBeTruthy();
+    expect(within(chartDialog).getByText('USD')).toBeTruthy();
+    expect(within(chartDialog).queryByRole('button', { name: '切换图表代币' })).toBeNull();
     await waitFor(() =>
-      expect(screen.getByText('暂未找到该交易对池子')).toBeTruthy(),
+      expect(within(chartDialog).getByText('暂未找到该代币的K线数据')).toBeTruthy(),
     );
 
     fireEvent.click(screen.getByRole('button', { name: '历史记录' }));

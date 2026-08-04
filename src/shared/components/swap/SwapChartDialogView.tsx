@@ -3,7 +3,7 @@ import { BaseDialog } from '../BaseDialog';
 import { BrandLoader } from '../BrandLoader';
 import {
   formatKlineAxisTime,
-  formatKlinePrice,
+  formatKlineUsdPrice,
   getKlinePriceStats,
   type KlineDataStatus,
   type KlinePoint,
@@ -15,16 +15,13 @@ export interface SwapChartDialogViewProps {
   open: boolean;
   windows: KlineWindow[];
   windowIndex: number;
-  chartPairLabel: string;
-  chartTokenSymbol?: string;
-  counterpartTokenSymbol?: string;
+  tokenSymbol?: string;
   data: KlinePoint[];
   pool?: KlinePoolView;
   loading?: boolean;
   status: KlineDataStatus;
   error?: string;
   onWindow: (index: number) => void;
-  onSwitchToken: () => void;
   onClose: () => void;
 }
 
@@ -62,7 +59,7 @@ function CandleChart({ data }: { data: KlinePoint[] }) {
         <g key={tick}>
           <line class="kline-grid" x1={plot.left} x2={width - plot.right} y1={y(tick)} y2={y(tick)} />
           <text class="kline-axis-label" x={width - plot.right + 8} y={y(tick) + 4}>
-            {formatKlinePrice(tick)}
+            {formatKlineUsdPrice(tick)}
           </text>
         </g>
       ))}
@@ -75,7 +72,7 @@ function CandleChart({ data }: { data: KlinePoint[] }) {
       ))}
       <line class="kline-current-line" x1={plot.left} x2={width - plot.right} y1={currentY} y2={currentY} />
       <text class="kline-current-label" x={width - plot.right + 4} y={currentY + 4}>
-        {formatKlinePrice(latest.close)}
+        {formatKlineUsdPrice(latest.close)}
       </text>
       {visible.map((item, index) => {
         const x = xAt(index);
@@ -92,13 +89,13 @@ function CandleChart({ data }: { data: KlinePoint[] }) {
       <g class="kline-extreme">
         <line x1={xAt(highIndex)} x2={xAt(highIndex) + 14} y1={y(highPoint.high)} y2={y(highPoint.high)} />
         <text x={xAt(highIndex) + 18} y={y(highPoint.high) + 4}>
-          {formatKlinePrice(highPoint.high)}
+          {formatKlineUsdPrice(highPoint.high)}
         </text>
       </g>
       <g class="kline-extreme">
         <line x1={xAt(lowIndex)} x2={xAt(lowIndex) + 14} y1={y(lowPoint.low)} y2={y(lowPoint.low)} />
         <text x={xAt(lowIndex) + 18} y={y(lowPoint.low) + 4}>
-          {formatKlinePrice(lowPoint.low)}
+          {formatKlineUsdPrice(lowPoint.low)}
         </text>
       </g>
     </svg>
@@ -107,8 +104,7 @@ function CandleChart({ data }: { data: KlinePoint[] }) {
 
 export function SwapChartDialogView(props: SwapChartDialogViewProps) {
   const stats = getKlinePriceStats(props.data);
-  const chartTokenSymbol = props.chartTokenSymbol ?? '--';
-  const counterpartTokenSymbol = props.counterpartTokenSymbol ?? '--';
+  const tokenSymbol = props.tokenSymbol ?? '--';
 
   return (
     <BaseDialog
@@ -120,23 +116,15 @@ export function SwapChartDialogView(props: SwapChartDialogViewProps) {
     >
       <div class="chart-headline">
         <div>
-          <span class="chart-pair-line">
-            <strong>{props.chartPairLabel}</strong>
-            <button class="chart-switch-button" type="button" aria-label={t('Switch chart token')} onClick={props.onSwitchToken}>
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d="M4 8h12" />
-                <path d="M12.5 4.5 16 8l-3.5 3.5" />
-                <path d="M20 16H8" />
-                <path d="M11.5 12.5 8 16l3.5 3.5" />
-              </svg>
-            </button>
+          <span class="chart-token-line">
+            <strong>{tokenSymbol}</strong>
+            <span class="chart-currency-badge">USD</span>
           </span>
-          <span>{`1 ${chartTokenSymbol} = ${formatKlinePrice(stats?.current)} ${counterpartTokenSymbol}`}</span>
         </div>
         <div class="chart-stats">
-          <span>{t('Current')}: {formatKlinePrice(stats?.current)}</span>
-          <span>{t('Low')}: {formatKlinePrice(stats?.low)}</span>
-          <span>{t('High')}: {formatKlinePrice(stats?.high)}</span>
+          <span>{t('Current')}: {formatKlineUsdPrice(stats?.current)}</span>
+          <span>{t('Low')}: {formatKlineUsdPrice(stats?.low)}</span>
+          <span>{t('High')}: {formatKlineUsdPrice(stats?.high)}</span>
         </div>
       </div>
       <div class="chart-window-row">
@@ -158,13 +146,13 @@ export function SwapChartDialogView(props: SwapChartDialogViewProps) {
             <BrandLoader size={88} ariaLabel={t('Loading K-line data')} />
           </div>
         ) : props.status === 'not-found' ? (
-          <div class="chart-state">{t('No pool found for this trading pair')}</div>
+          <div class="chart-state">{t('No K-line data found for this token')}</div>
         ) : props.error ? (
           <div class="chart-state">
             {props.error === 'GECKOTERMINAL_RATE_LIMITED' ? t('Too many requests. Try again later.') : t('Failed to load K-line data')}
           </div>
         ) : !props.pool ? (
-          <div class="chart-state">{t('No pool found for this trading pair')}</div>
+          <div class="chart-state">{t('No K-line data found for this token')}</div>
         ) : props.data.length ? (
           <CandleChart data={props.data} />
         ) : (
