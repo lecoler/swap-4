@@ -115,7 +115,7 @@ export class HoneypotClient {
     private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
   ) {}
 
-  private async getPairAddress(chainId: number, address: string): Promise<string> {
+  private async getPairAddress(chainId: number, address: string): Promise<string | undefined> {
     const apiOrigin = resolveApiOrigin(this.baseUrl);
     const url = `${apiOrigin}/v1/GetPairs?address=${encodeURIComponent(address)}&chainID=${chainId}`;
     const response = await this.fetcher(url);
@@ -123,21 +123,24 @@ export class HoneypotClient {
     if (!response.ok) {
       throw resolveHoneypotError(body, `Honeypot pair request failed: ${response.status}`);
     }
+    if (!Array.isArray(body)) {
+      throw new Error('Invalid Honeypot pair response');
+    }
 
-    const pair = (Array.isArray(body) ? body as HoneypotPairResult[] : [])
+    const pair = (body as HoneypotPairResult[])
       .filter((candidate) => Number(candidate.ChainID) === chainId && isPairAddress(candidate.Pair?.Address))
       .sort((left, right) => (right.Liquidity ?? 0) - (left.Liquidity ?? 0))[0];
     const pairAddress = pair?.Pair?.Address;
-    if (!isPairAddress(pairAddress)) {
-      throw new Error(`No Honeypot pair found for chain ${chainId}`);
-    }
-    return pairAddress;
+    return isPairAddress(pairAddress) ? pairAddress : undefined;
   }
 
   async getTokenSecurity(chainId: number, address: string): Promise<HoneypotIsHoneypotPayload | null> {
     const apiOrigin = resolveApiOrigin(this.baseUrl);
     const pairAddress = await this.getPairAddress(chainId, address);
-    const url = `${apiOrigin}/v2/IsHoneypot?address=${encodeURIComponent(address)}&pair=${encodeURIComponent(pairAddress)}&chainID=${chainId}`;
+    const pairQuery = pairAddress
+      ? `pair=${encodeURIComponent(pairAddress)}`
+      : 'forceSimulateLiquidity=true';
+    const url = `${apiOrigin}/v2/IsHoneypot?address=${encodeURIComponent(address)}&${pairQuery}&chainID=${chainId}`;
     const response = await this.fetcher(url);
     const body: unknown = await response.json().catch(() => undefined);
     if (!response.ok) {

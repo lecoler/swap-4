@@ -15,6 +15,10 @@
   无历史偏好时 BSC 是默认 EVM 链。
 - EVM 普通 Swap 使用 RouteFi Onchain V1，生产站点不依赖自建报价或签名
   后端；静态数据通过内容寻址 JSON 发布。
+- 2026-08-04 Honeypot 风险检测已兼容 GetPairs 成功返回空数组或没有当前链
+  有效 pair 的代币：保留最高流动性 pair 优先路径，无 pair 时改为携带
+  `chainID` 与 `forceSimulateLiquidity=true` 调用 IsHoneypot；pair 发现请求失败
+  仍保持失败隔离，不伪装成空结果。
 
 ## 发布与验收结论
 

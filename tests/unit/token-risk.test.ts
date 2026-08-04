@@ -73,15 +73,52 @@ describe('token risk summary', () => {
     );
   });
 
-  it('does not run the Honeypot risk check when no pair is available', async () => {
-    const fetcher = vi.fn().mockResolvedValueOnce(
-      new Response(JSON.stringify([]), { status: 200 }),
-    );
+  it('forces Honeypot liquidity simulation when no pair is available', async () => {
+    const payload = {
+      summary: { risk: 'low', riskLevel: 1 },
+      simulationSuccess: true,
+      honeypotResult: { isHoneypot: false },
+      simulationResult: { buyTax: 0, sellTax: 0 },
+    };
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify([]), { status: 200 }))
+      .mockResolvedValueOnce(new Response(JSON.stringify(payload), { status: 200 }));
     const client = new HoneypotClient('https://api.honeypot.is/v2', fetcher);
 
     await expect(
       client.getTokenSecurity(56, '0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d'),
-    ).rejects.toThrow('No Honeypot pair found for chain 56');
+    ).resolves.toEqual(payload);
+    expect(fetcher).toHaveBeenNthCalledWith(
+      1,
+      'https://api.honeypot.is/v1/GetPairs?address=0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d&chainID=56',
+    );
+    expect(fetcher).toHaveBeenNthCalledWith(
+      2,
+      'https://api.honeypot.is/v2/IsHoneypot?address=0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d&forceSimulateLiquidity=true&chainID=56',
+    );
+  });
+
+  it('does not force liquidity simulation when Honeypot pair discovery fails', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ message: 'Pair service unavailable' }), { status: 503 }),
+    );
+    const client = new HoneypotClient('https://api.honeypot.is', fetcher);
+
+    await expect(
+      client.getTokenSecurity(56, '0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d'),
+    ).rejects.toThrow('Pair service unavailable');
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+
+  it('does not force liquidity simulation for a malformed Honeypot pair response', async () => {
+    const fetcher = vi.fn().mockResolvedValueOnce(
+      new Response(JSON.stringify({ pairs: [] }), { status: 200 }),
+    );
+    const client = new HoneypotClient('https://api.honeypot.is', fetcher);
+
+    await expect(
+      client.getTokenSecurity(56, '0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d'),
+    ).rejects.toThrow('Invalid Honeypot pair response');
     expect(fetcher).toHaveBeenCalledOnce();
   });
 
