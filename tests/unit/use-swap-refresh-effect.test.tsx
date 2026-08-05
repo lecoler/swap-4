@@ -1,6 +1,7 @@
 import { cleanup, render } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { RefreshTask } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import {
@@ -18,12 +19,20 @@ vi.mock('../../src/shared/scheduler/global-refresh-scheduler', () => ({
   },
 }));
 
+const PRICE_TOKEN: Token = {
+  chainId: 56,
+  address: '0x0000000000000000000000000000000000000000',
+  symbol: 'BNB',
+  decimals: 18,
+};
+
 function Harness(props: {
   chainId?: number;
+  hasPriceWork?: boolean;
   refreshDefaultGasPrice?: () => Promise<string | undefined>;
 }) {
   useSwapRefreshEffect({
-    activePriceTokens: [],
+    activePriceTokens: props.hasPriceWork ? [PRICE_TOKEN] : [],
     activeSwapMode: 'routefi',
     allowanceReadinessKey: '',
     balanceDirtyKey: '',
@@ -38,7 +47,7 @@ function Harness(props: {
     quotePollingSubmitting: false,
     readinessPrecheckKey: '',
     status: 'idle',
-    tokenPriceKey: '',
+    tokenPriceKey: props.hasPriceWork ? 'price-work' : '',
     refreshDefaultGasPrice: props.refreshDefaultGasPrice,
     balanceDirtyKeyRef: { current: '' },
     latestSwapAsyncContextRef: { current: { quoteKey: '', account: '', tokenIn: '', tokenOut: '' } },
@@ -96,6 +105,30 @@ describe('useSwapRefreshEffect default gas refresh', () => {
     render(<Harness />);
 
     expect(schedulerMock.register).not.toHaveBeenCalled();
+  });
+
+  it('restarts the shared price task immediately when a wallet enables default gas refresh', async () => {
+    const refreshDefaultGasPrice = vi.fn(async () => '200000000');
+    const view = render(<Harness hasPriceWork />);
+
+    expect(schedulerMock.register).toHaveBeenCalledTimes(1);
+
+    view.rerender(
+      <Harness
+        hasPriceWork
+        refreshDefaultGasPrice={refreshDefaultGasPrice}
+      />,
+    );
+
+    expect(schedulerMock.register).toHaveBeenCalledTimes(2);
+    const task = schedulerMock.register.mock.calls[1]?.[0] as RefreshTask;
+    expect(task.runImmediately).toBe(true);
+
+    await act(async () => {
+      await task.run();
+    });
+
+    expect(refreshDefaultGasPrice).toHaveBeenCalledTimes(1);
   });
 
   it('uses the Arbitrum block-derived interval for the shared Handler and default Gas tick', () => {

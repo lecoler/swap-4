@@ -85,6 +85,7 @@ export async function mockBscRpc(page: Page) {
     if (request.method === 'eth_call' && to === MULTICALL3_ADDRESS) {
       result = encodeMulticallResults(data);
     } else if (request.method === 'eth_getBalance') result = uint256(2_000_000_000_000_000_000n);
+    else if (request.method === 'eth_estimateGas') result = '0x30d40';
     else if (request.method === 'eth_chainId') result = '0x38';
     else if (request.method === 'eth_blockNumber') result = '0x1';
     else if (request.method === 'eth_gasPrice') result = '0x3b9aca00';

@@ -1336,6 +1336,10 @@ export function SwapPage(props: SwapPageProps) {
   const allowanceBatchPath = Boolean(
     finalQuote?.needApprove && batchSettings.gasSavingEnabled && batchSettings.gasSavingSupported,
   );
+  const routeFiGasPriceReadinessActive = Boolean(
+    hasActiveAmount
+    && activeSwapMode === 'routefi',
+  );
   const approvalUiContextKey = currentQuoteKey && !nativeWrapSelection && allowanceReadinessKey
     ? currentQuoteKey + approvalMode + allowanceReadinessKey
     : '';
@@ -1366,7 +1370,9 @@ export function SwapPage(props: SwapPageProps) {
     balanceReady,
     allowanceReady: allowanceReadinessActive ? swapAllowanceReady : undefined,
     capabilityReady: allowanceReadinessActive ? !batchSettings.gasSavingChecking : undefined,
-    gasPriceReady: allowanceReadinessActive ? allowanceBatchPath || gasSettings.gasPriceReady : undefined,
+    gasPriceReady: routeFiGasPriceReadinessActive
+      ? allowanceBatchPath || gasSettings.gasPriceReady
+      : undefined,
     gasPriceBlocked: gasSettings.gasPriceBlocked,
     chainId,
     currentQuoteKey,
@@ -1868,7 +1874,9 @@ export function SwapPage(props: SwapPageProps) {
           balanceReady={balanceReady}
           allowanceReady={allowanceReadinessActive ? swapAllowanceReady : undefined}
           capabilityReady={allowanceReadinessActive ? !batchSettings.gasSavingChecking : undefined}
-          gasPriceReady={allowanceReadinessActive ? allowanceBatchPath || gasSettings.gasPriceReady : undefined}
+          gasPriceReady={routeFiGasPriceReadinessActive
+            ? allowanceBatchPath || gasSettings.gasPriceReady
+            : undefined}
           valuation={valuation}
           tokenInRisk={riskDetectionEnabled ? tokenInRisk : undefined}
           tokenOutRisk={riskDetectionEnabled ? tokenOutRisk : undefined}

@@ -127,14 +127,15 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-05 仓库验证快照
 
-- `pnpm run check` 通过：260 个测试文件、1754 个单元/组件测试全部通过；
+- `pnpm run check:full` 通过：260 个测试文件、1755 个单元/组件测试与
+  32 个 Chromium E2E 全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1030 个模块。
-- `pnpm run test:e2e` 当前为 28/32 通过。Native Wrap、Native Unwrap、
-  Exact Output 提交和“提交后写入交易历史”四个 Chromium 用例在点击交易后
-  5 秒内没有观察到“已提交”通知，因此 `pnpm run check:full` 当前不是绿色。
-  这不回写或否定既有真实钱包验收记录，但下一次发布前必须修复或更新对应
-  自动化契约并重新取得完整门禁通过。
+- Native Wrap、Native Unwrap、Exact Output 提交和“提交后写入交易历史”
+  四个历史失败已修复：BSC E2E RPC 补齐 `eth_estimateGas`，RouteFi 原生币输入
+  独立等待后台 Gas Price readiness，钱包连接启用默认 Gas 刷新时立即重启共享
+  调度任务。这些用例使用记录交易请求并返回固定哈希的 mock 钱包，不执行真实
+  钱包签名或链上广播。
 
 ## 当前事实源
 

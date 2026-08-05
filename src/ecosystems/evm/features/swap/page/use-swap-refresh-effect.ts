@@ -170,6 +170,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.hasActiveAmount,
     handlerPriceContextKey,
     hasAnyPriceRefreshWork,
+    input.refreshDefaultGasPrice,
     input.tokenPriceKey,
   ]);
 }
