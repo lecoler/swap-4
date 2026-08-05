@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-04
+更新时间：2026-08-05
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -23,6 +23,9 @@
   唯一的非常用代币，两侧分类相同时展示下方输出代币；图表不再提供上下币
   切换，也不再绑定或展示当前 Swap 交易对。数据层只查询目标代币并选择
   GeckoTerminal 返回的最高成交量合法池。
+- 2026-08-05 BSC `evm-v2-child` 路径继续保留中性的 `V2` 协议值、标题和
+  无障碍标签，仅在视觉资产映射层复用现有 PancakeSwap V2 图标；该调整不代表
+  实际 Router、报价来源或交易逻辑变更。
 
 ## 发布与验收结论
 
@@ -34,13 +37,13 @@
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
-| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；独立 V2 Routing Handler `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | 生产启用；自动化和真实钱包验收通过 |
+| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；独立 V2 Routing Handler `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | 生产启用；既有自动化和真实钱包验收记录通过 |
 | Base（8453） | RouteFi；Uniswap V2/V3 Liquidity | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | X Layer（196） | RouteFi；Uniswap/PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
-| Solana | 独立 Swap runtime、钱包连接、Token-2022、风险与交易记录 | 不适用 | 生产启用；自动化和真实钱包验收通过 |
+| Solana | 独立 Swap runtime、钱包连接、Token-2022、风险与交易记录 | 不适用 | 生产启用；既有自动化和真实钱包验收记录通过 |
 
 同一 Handler 地址出现在多条链时仍是不同网络上的独立部署，所有配置、缓存、
 RPC、余额、授权、pending action 和交易记录均按 Chain ID 隔离。部署交易、
@@ -103,6 +106,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 静态数据已接入 Manifest、Token List、Token Ranking、Banner、Announcements、
   SHA-256 校验、last-known-good 缓存、内容寻址发布和回滚。公告当前由统一静态
   JSON 契约维护，不再存在待实施后端增量。
+- 品牌 Loading 不预取 Banner feature、Manifest 或远端 Banner JSON。EVM Swap
+  页面挂载后加载 Banner feature 并恢复 last-known-good 缓存；Solana 还需等待
+  Banner 接近视口。远端 Manifest/payload 在主要内容就绪后至少 2000ms 的
+  delayed idle 中校验，显式重试可绕过自动门禁。
 - EVM 与 Solana 共用全局交易 toast、区块浏览器入口和本地交易历史；
   `/transactions` 按当前钱包和网络加载真实记录。
 
@@ -117,6 +124,17 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   当前预算和测量方法见 [`performance-budget.md`](performance-budget.md)。
 - `.env` 与所有秘密文件不得被读取或输出；生产构建同时扫描内部 RPC 与调试
   标记。详细安全边界见 [`project-rules.md`](project-rules.md)。
+
+### 2026-08-05 仓库验证快照
+
+- `pnpm run check` 通过：260 个测试文件、1754 个单元/组件测试全部通过；
+  lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
+  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1030 个模块。
+- `pnpm run test:e2e` 当前为 28/32 通过。Native Wrap、Native Unwrap、
+  Exact Output 提交和“提交后写入交易历史”四个 Chromium 用例在点击交易后
+  5 秒内没有观察到“已提交”通知，因此 `pnpm run check:full` 当前不是绿色。
+  这不回写或否定既有真实钱包验收记录，但下一次发布前必须修复或更新对应
+  自动化契约并重新取得完整门禁通过。
 
 ## 当前事实源
 
