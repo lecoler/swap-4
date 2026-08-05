@@ -26,6 +26,9 @@ const poolAssets: Record<string, AssetInfo> = {
 export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   if (!label) return undefined;
   const normalized = label.toLowerCase().replace(/[^a-z0-9]/g, '');
+  // evm-v2-child 暂未提供可验证的 DEX 品牌，只在视觉层复用 PancakeSwap V2 图标。
+  // 协议 title/aria 仍保留中性的 V2，不把占位图标当作 Router 品牌事实。
+  if (normalized === 'v2') return poolAssets.pancakev2;
   if (normalized.includes('pancake') && normalized.includes('infinity')) return poolAssets.pancakeInfinity;
   if (normalized.includes('pancake') && normalized.includes('v3')) return poolAssets.pancakev3;
   if (normalized.includes('pancake')) return poolAssets.pancakev2;

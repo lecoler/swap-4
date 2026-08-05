@@ -78,7 +78,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - BSC `evm-v2-child` 已完整启用：Token List `v2Routing` 提供 Router 与母币
   metadata，独立 V2 Routing Handler 负责寻路、固定路径刷新和 Token/USD 展示
   价格，钱包直接向同一 Router 授权与提交。该模式与 RouteFi 分包、缓存、报价、
-  allowance 和错误状态相互隔离。
+  allowance 和错误状态相互隔离。路径中的中性 `V2` 协议当前仅在视觉层临时复用
+  PancakeSwap V2 图标，协议无障碍标签与实际 Router 语义仍保持中性。
 - EVM 代币选择支持常用、远程、自定义和榜单来源，地址展示使用 EIP-55；
   历史币对、余额、metadata、风险、K 线和交易缓存均按链及完整上下文隔离。
 - 自动滑点、手动滑点、交易速度、精准/无限授权、Gas Saving、自定义接收地址、

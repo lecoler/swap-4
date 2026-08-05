@@ -89,6 +89,7 @@ describe('asset manifest', () => {
   it('maps route labels to pool assets', () => {
     expect(getPoolAsset('PancakeSwap V3')?.label).toBe('PancakeSwap V3');
     expect(getPoolAsset('Uniswap V2')?.label).toBe('Uniswap V2');
+    expect(getPoolAsset('V2')?.src).toBe('/assets/pools/pancakev2.webp');
     expect(getPoolAsset('FSTSwap')?.src).toBe('/assets/pools/fstswap.webp');
     expect(getPoolAsset('OpenFour')?.label).toBe('OpenFour');
     expect(getPoolAsset('Cubepeg')?.src).toBe('/assets/pools/cubepeg.webp');

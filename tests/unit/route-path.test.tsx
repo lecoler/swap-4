@@ -83,6 +83,22 @@ describe('RoutePath', () => {
     ]);
   });
 
+  it('uses the PancakeSwap V2 icon as the temporary placeholder for generic V2 routes', () => {
+    const { container } = render(
+      <RoutePath
+        path={[usdt.address, worldCup.address]}
+        protocols={['V2']}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+      />,
+    );
+
+    expect(container.querySelector('.route-hop-badge img')?.getAttribute('src'))
+      .toBe('/assets/pools/pancakev2.webp');
+    expect(container.querySelector('.route-hop-badge')?.getAttribute('title')).toBe('V2');
+    expect(container.querySelector('.route-hop-badge')?.getAttribute('aria-label')).toBe('V2');
+  });
+
   it('renders both X Layer V2 venue icons for a two-leg route', () => {
     const { container } = render(
       <RoutePath
