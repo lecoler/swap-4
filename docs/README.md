@@ -4,8 +4,8 @@
 
 本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付
 契约。此前保留的开发计划均已实施，人工验收清单也已由用户确认完成；当前保留
-V3 API 辅助询价与 EVM Swap 内嵌持仓收益模块两份尚未实施的讨论计划。旧计划和
-清单原文由 Git 历史保存，不再作为当前事实源。
+V3 API 辅助询价、EVM Swap 内嵌持仓收益模块与 Robinhood Chain 主网接入三份
+尚未实施的讨论计划。旧计划和清单原文由 Git 历史保存，不再作为当前事实源。
 
 ## 推荐阅读顺序
 
@@ -34,6 +34,7 @@ V3 API 辅助询价与 EVM Swap 内嵌持仓收益模块两份尚未实施的讨
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
 | 开发计划 | [`plans/evm-v3-api-assisted-routing-plan.md`](plans/evm-v3-api-assisted-routing-plan.md) | V3 API 辅助池发现、链上寻路、Handler 与指定 Router 的初步方案 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
+| 开发计划 | [`plans/robinhood-chain-integration-plan.md`](plans/robinhood-chain-integration-plan.md) | Robinhood Chain 参数、RouteFi、Handler、Uniswap、RPC 与静态数据接入方案 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
 | 安全记录 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署与 funded 门禁记录 |
@@ -48,8 +49,10 @@ V3 API 辅助询价与 EVM Swap 内嵌持仓收益模块两份尚未实施的讨
 - `plans/` 当前保留尚未实施的
   [`evm-v3-api-assisted-routing-plan.md`](plans/evm-v3-api-assisted-routing-plan.md)
   与
-  [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)；
-  两者均为初步讨论，不代表生产能力。
+  [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)
+  及
+  [`robinhood-chain-integration-plan.md`](plans/robinhood-chain-integration-plan.md)；
+  三者均为初步讨论，不代表生产能力。
 - `manual-verification/` 不再保留已完成的逐链清单；当前没有待人工验收项。
 - 公告后端增量计划已被统一静态 JSON 发布契约吸收并删除。
 - Token List `v2Routing` 文档由一次性升级说明收敛为持续发布契约。
