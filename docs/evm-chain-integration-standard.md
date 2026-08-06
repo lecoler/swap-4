@@ -185,6 +185,10 @@ handler:
 - 代币额外读取 `symbol/name/decimals`，与用户提供值不一致时不得继续。
 - Token 需区分原生、canonical、bridged 和第三方包装版本，不能仅凭 symbol 判断。
 
+Robinhood chain ID `4663` 的 WETH/USDG 采用用户批准的窄例外：只门禁配置地址、
+双 RPC runtime 与 metadata 一致性，不跟踪代理 implementation/admin；该例外不得扩展到
+RouteFi、DEX、Oracle、Handler 或其他链。
+
 ### 3.2 密钥与 RPC
 
 - 不在聊天、文档、提交、截图或日志中保存私钥、助记词、签名或一次性验证码。
@@ -262,6 +266,9 @@ public/assets/tokens/<chainId>/<symbol-lowercase>.<ext>
 链图最大 25KiB、最大边 256px；Token 图片最大 30KiB、最大边 320px。新增或替换图片必须通过 `pnpm run check:static-assets`。
 
 完整远程 token list 和榜单仍走静态 JSON 数据源，不得塞入首屏 Profile。新增链如需远程列表，后端 Manifest 以 Chain ID 新增 token list/ranking entry，前端继续延迟加载 `token-resource`。
+
+Robinhood chain ID `4663` 只要求前端使用可选 chain entry 接入；后端 entry 尚未发布时
+不得阻断 common token 和交易，也不得把后端发布时间设为前端上线门禁。
 
 ### 4.5 RouteFi
 
@@ -397,6 +404,10 @@ ca/<chain>/
   `minOut`、授权、交易构造、借贷、清算或其他安全关键结算；
 - 验证脚本必须证明不存在 Uptime Feed 外部调用，并覆盖 Oracle stale 与 RPC 失败；
 - 链级文档必须明确说明：Handler 无法识别 Sequencer 停机和恢复宽限期。
+
+Robinhood chain ID `4663` 经用户于 2026-08-07 明确覆盖上述最后一项文档门禁：Handler
+仅用于非安全关键 UI 展示，并以官方目录、双 RPC 和历史 round 本地验证作为 Oracle
+准入；仍必须满足其余 `disabled-explicit-l2` 条件。该覆盖不适用于其他 L2。
 
 如果目标链没有满足要求的 Native/USD Oracle，仍须暂停 Handler 接入；不得用 RouteFi
 单次报价替代安全 Oracle。
