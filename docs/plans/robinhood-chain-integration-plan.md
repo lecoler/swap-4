@@ -1,15 +1,15 @@
 # Robinhood Chain 主网接入计划
 
-更新时间：2026-08-06
+更新时间：2026-08-07
 
-状态：待用户审核，尚未实施；已纳入新版 RouteFi V4 路由和显式无 Sequencer 检查的 Handler
+状态：待用户审核，链配置尚未实施；静态图片已完成本地化和压缩预处理
 
 本文依据用户提供的 Robinhood Chain 参数、当前仓库的 BSC RouteFi V2/V3/V4 接入、
 Base/Ethereum/Arbitrum internal-anchor Handler、标准 V2/V3 Liquidity Adapter 和
 静态 JSON 数据契约，给出 chain ID `4663` 的完整接入方案。
 
-本文只授权编写和审核计划，不授权部署合约、充值 Handler、授权代币、发送 Swap/
-Liquidity 交易或开放生产网络入口。
+本文当前授权范围仅包含编写、审核计划和用户明确要求的静态图片预处理，不授权部署
+合约、充值 Handler、授权代币、发送 Swap/Liquidity 交易或开放生产网络入口。
 
 ## 1. 审核结论
 
@@ -17,14 +17,16 @@ Robinhood Chain 可以复用现有标准 EVM 前端架构。RouteFi Swap 接受 
 路线；流动性管理仍只使用 Uniswap V2/V3；Token List、Token Ranking、风险检测和
 行情能力均不需要复制业务页面。
 
-当前结论分为四类：
+当前结论分为五类：
 
 - 已具备：链参数、两个 HTTP RPC、一个 WSS RPC、新版 RouteFi 地址、唯一 Swap
   Approval Spender、WETH、USDG、Uniswap V2/V3 流动性依赖、Uniswap V4 路由依赖、
-  Chainlink ETH/USD Feed、Multicall3、GeckoTerminal network 和静态图片源。
+  Chainlink ETH/USD Feed、Multicall3 和 GeckoTerminal network。
 - 已完成初核：新版 RouteFi 创建交易/部署者、双 RPC runtime/codehash、共享 ABI
   Exact Input、V4 `protocolType=4` 固定路线和成功 Swap 样本；Uniswap V4 官方部署、
   runtime 及 PoolManager/Quoter/Universal Router 关系。
+- 已完成资源预处理：链图/浏览器图与 USDG 图标已下载到仓库，统一转换为 WebP，
+  按现有用途分别规范为 72×72 和 96×96；尚未写入链配置或资产清单。
 - 实施时补齐：RouteFi 完整 venue metadata、V4 Exact Output 能力结论、最终 RPC
   endpoint ID、Handler 部署地址/交易、Token List 全量内容和非空榜单运营数据。
 - 已确认设计例外：截至 2026-08-06，Chainlink 的 L2 Sequencer Uptime Feed 官方支持
@@ -216,15 +218,19 @@ Sequencer Uptime Feed，本方案也不会把它们传入 Handler。
 
 ### 2.6 图片
 
-| 资产 | 用户提供源 | 初核 | 本地目标 |
+| 资产 | 用户提供源 | 源文件校验 | 已生成的本地资源 |
 | --- | --- | --- | --- |
-| 链图/浏览器图 | `https://lvswap.app/assets/robinhood.c91a0616.png` | 真 PNG，250×250，4,402 bytes，SHA-256 与文件名一致 | `public/assets/chains/robinhood.png` |
-| USDG | `https://lvswap.app/assets/usdg.a092a414.png` | 响应名/Content-Type 称 PNG，但真实字节是 WebP lossless，250×250，11,726 bytes，SHA-256 与文件名一致 | `public/assets/tokens/4663/usdg.webp` |
+| 链图/浏览器图 | `https://lvswap.app/assets/robinhood.c91a0616.png` | PNG，250×250，4,402 bytes；SHA-256 `c91a06167236bc42deed279f8ed203bfc265bde32b36818779962d6a93160180` | `public/assets/chains/robinhood.webp`；WebP，72×72，1,256 bytes；SHA-256 `3c8a2563326a8eb83af3555ae922714dd33b6df4b6901cbb76f6bb6d6d8e18f9` |
+| USDG | `https://lvswap.app/assets/usdg.a092a414.png` | URL/响应名为 PNG，真实字节为 WebP，250×250，11,726 bytes；SHA-256 `a092a4149c8bc28550f8091b8dd4653818ac213dfe3a8466d5538dd06b222ac3` | `public/assets/tokens/4663/usdg.webp`；WebP，96×96，4,480 bytes；SHA-256 `c2ad1e32afe2b5f0d8ca88f5badee4a4ce8eb6b298504ef7941940da9eabdcf1` |
 
-运行时不使用远程热链。实施时下载、按真实格式命名并通过
-`pnpm run check:static-assets`。ETH/WETH 继续复用现有
-`/assets/shared/ethereum.png` 和 `/assets/shared/weth.png`，链图和 explorer icon
-均引用同一份本地 Robinhood 图片。
+资源预处理已于 2026-08-07 完成：两份来源均按真实字节读取，使用 Lanczos 缩放并
+以 WebP quality 100 重新编码。链图体积减少约 71.5%，USDG 图标减少约 61.8%，
+且满足 `assets/chains` 与 `assets/tokens` 的尺寸和字节预算。运行时不使用远程热链。
+ETH/WETH 继续复用现有 `/assets/shared/ethereum.png` 和
+`/assets/shared/weth.png`；链图和 explorer icon 均引用同一份本地 Robinhood 图片。
+本次只准备文件，正式启用时再写入 asset manifest 和链配置。
+在运行时代码正式引用前，两份文件临时列入静态资源检查器的
+`plannedUnreferencedImages`；启用提交必须同步移除此临时项。
 
 ## 3. 预言机调研与选型
 
@@ -603,7 +609,7 @@ V4 Exact Input 路线、经能力门禁允许的 Exact Output、V2/V3 完整生�
   V4 Route 和单一 spender 的只读验证脚本。
 - 决定并记录 V4 Exact Output 是通过真实样本启用，还是按现有 `NO_ROUTE` 能力边界
   保持不可用。
-- 完成 Token List/Ranking 联调 payload 与图片候选。
+- 完成 Token List/Ranking 联调 payload；本地图片候选已预先完成。
 - 固化 Chainlink ETH/USD round、decimals、heartbeat 和双 RPC 回放证据。
 - 记录用户批准的显式无 Sequencer 检查决定；不创建 Uptime Feed 占位地址，不修改
   生产 descriptor/Registry。
@@ -618,7 +624,7 @@ V4 Exact Input 路线、经能力门禁允许的 Exact Output、V2/V3 完整生�
 
 ### 阶段 C：原子前端启用
 
-- 同一提交加入 descriptor、Registry、Profile、RPC、本地图片、测试和首屏门禁。
+- 同一提交加入 descriptor、Registry、Profile、RPC、本地图片引用、测试和首屏门禁。
 - 后端先发布并验证 `4663` Token List/Ranking，前端再执行真实 CDN 联调。
 - 运行完整自动化、Bundle 和 Chrome 验收。
 
@@ -657,8 +663,9 @@ package.json
 最终启用阶段：
 
 ```text
-public/assets/chains/robinhood.png
+public/assets/chains/robinhood.webp
 public/assets/tokens/4663/usdg.webp
+scripts/assert-static-image-budget.mjs
 src/config/evm-chains.ts
 src/ecosystems/evm/assets/asset-manifest.ts
 src/ecosystems/evm/config/chain-addresses.ts
