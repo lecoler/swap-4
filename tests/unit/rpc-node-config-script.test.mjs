@@ -13,6 +13,7 @@ import {
   parseConfiguredTransport,
   parseDefaultYesConfirmation,
   parseNodeUsage,
+  parseProbeIntervalMs,
   parseTransportSelection,
   probeHttpNode,
   validateRpcNodeData,
@@ -38,6 +39,9 @@ describe('RPC node config script', () => {
     expect(parseConfiguredTransport('2')).toBe('wss');
     expect(() => parseConfiguredTransport('1,2')).toThrow('只能选择一个');
     expect(() => parseChainId('0')).toThrow('正整数');
+    expect(parseProbeIntervalMs('100')).toBe(100);
+    expect(() => parseProbeIntervalMs('0')).toThrow('正整数');
+    expect(() => parseProbeIntervalMs('1.5')).toThrow('正整数');
     expect(() => parseTransportSelection('3')).toThrow('非法 transport');
     expect(parseNodeUsage('1')).toBe('public');
     expect(parseNodeUsage('internal')).toBe('internal');
@@ -100,6 +104,53 @@ describe('RPC node config script', () => {
     expect(() => addVerifiedNode(data, { type: 'http', chainId: 56, url: 'https://rpc.example', batchSupported: true })).toThrow('已存在');
     expect(() => addVerifiedNode(data, { type: 'wss', chainId: 56, url: 'wss://rpc.example' })).toThrow('已存在');
     expect(validateRpcNodeData(data)).toBe(data);
+  });
+
+  it('atomically bootstraps a missing public chain with its first verified node', () => {
+    const data = createEmptyInternalRpcNodeData();
+    addVerifiedNode(
+      data,
+      { type: 'http', chainId: 4663, url: 'https://rpc.example', batchSupported: true },
+      { probeIntervalMs: 100 },
+    );
+
+    expect(data.revision).toBe(2);
+    expect(data.chains[4663]).toEqual({
+      probeIntervalMs: 100,
+      httpNodes: [{
+        id: 'h4663-rpc',
+        url: 'https://rpc.example',
+        verifiedChainId: 4663,
+        batchSupported: true,
+        disabled: false,
+      }],
+      wssNodes: [],
+    });
+  });
+
+  it('requires the bootstrap interval only for a missing public chain', () => {
+    const missingChainData = createEmptyInternalRpcNodeData();
+    expect(() => addVerifiedNode(missingChainData, {
+      type: 'http',
+      chainId: 4663,
+      url: 'https://rpc.example',
+      batchSupported: true,
+    })).toThrow('必须提供 probeIntervalMs');
+    expect(missingChainData.chains).toEqual({});
+    expect(() => addVerifiedNode(
+      missingChainData,
+      { type: 'http', chainId: 4663, url: 'https://rpc.example', batchSupported: true },
+      { probeIntervalMs: 0 },
+    )).toThrow('probeIntervalMs 必须是正整数');
+    expect(missingChainData.chains).toEqual({});
+
+    const existingChainData = fixture();
+    expect(() => addVerifiedNode(
+      existingChainData,
+      { type: 'http', chainId: 56, url: 'https://rpc.example', batchSupported: true },
+      { probeIntervalMs: 100 },
+    )).toThrow('不能通过添加节点修改 probeIntervalMs');
+    expect(existingChainData).toEqual(fixture());
   });
 
   it('normalizes legacy IDs once and increments the config revision', () => {

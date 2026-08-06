@@ -23,7 +23,7 @@
 pnpm rpc:add
 ```
 
-脚本先选择“生产及用户端”或“仅内部开发”，再输入 Chain ID、选择 HTTP/WSS，并输入完整 RPC URL。NodeReal 等带 Key 的供应商 endpoint 也走这条自定义 URL 路径，项目不再拼接供应商 URL。HTTP 默认要求 `https://`、WSS 默认要求 `wss://`，只有 localhost 可使用明文 `http://` / `ws://`。HTTP 节点可额外输入验证 Origin；它只作为本次 `eth_chainId`/Batch 探测的请求头，绝不写入配置文件。
+脚本先选择“生产及用户端”或“仅内部开发”，再输入 Chain ID、选择 HTTP/WSS，并输入完整 RPC URL。公共配置中尚不存在该 Chain ID 时，交互模式会额外要求输入正整数 `probeIntervalMs`，并在首个节点验证通过和用户确认后，一次性创建链配置与节点；验证失败或取消不会留下空链。内部节点仍要求目标链已经存在于公共配置。NodeReal 等带 Key 的供应商 endpoint 也走这条自定义 URL 路径，项目不再拼接供应商 URL。HTTP 默认要求 `https://`、WSS 默认要求 `wss://`，只有 localhost 可使用明文 `http://` / `ws://`。HTTP 节点可额外输入验证 Origin；它只作为本次 `eth_chainId`/Batch 探测的请求头，绝不写入配置文件。
 
 URL 在本地命令行中使用普通明文输入，方便内部维护时粘贴和检查；后续确认摘要仍隐藏 URL，避免重复输出带凭据的 endpoint。新增 endpoint 固定写入 `disabled: false`，如需停用则在配置中改为 `true`。脚本会先校验 `eth_chainId`，HTTP 另外用两个 `eth_blockNumber` 检测 JSON-RPC Batch；WSS 通过单连接发送 `eth_chainId` 校验链。最终确认使用 `(Y/n)`，直接回车即确认写入；确认后原子写入对应配置并递增各自 `revision`。公共与内部配置合并后还会检查 ID、URL、Chain、`disabled`、Batch 字段和采样间隔冲突。
 
@@ -33,7 +33,13 @@ URL 在本地命令行中使用普通明文输入，方便内部维护时粘贴�
 pnpm rpc:add --scope public --chain-id 8453 --transport http --url <完整URL> --origin https://app.muskswap.club --yes
 ```
 
-非交互模式必须显式提供 `--scope`、`--chain-id`、`--transport`、`--url` 与 `--yes`；`--origin` 可选。Origin 只允许 HTTPS origin（localhost 可用 HTTP），不得包含路径、查询、hash 或凭据。
+首次创建一条公共链时使用：
+
+```powershell
+pnpm rpc:add --scope public --chain-id 4663 --probe-interval-ms 100 --transport http --url <完整URL> --origin https://app.muskswap.club --yes
+```
+
+非交互模式必须显式提供 `--scope`、`--chain-id`、`--transport`、`--url` 与 `--yes`；`--origin` 可选。仅首次创建公共链时必须额外提供正整数 `--probe-interval-ms`。该参数不能用于内部节点或已存在的公共链，避免添加节点时顺带修改链级采样间隔；既有链如需调整间隔，必须作为独立配置变更审核。Origin 只允许 HTTPS origin（localhost 可用 HTTP），不得包含路径、查询、hash 或凭据。
 
 节点在每链配置中分别写入 `httpNodes` 或 `wssNodes`。RPC 配置 schema 已升级到 v2：不再包含 `nodeReal`，每个 HTTP/WSS endpoint 都必须显式配置 `disabled`。旧的内部本地配置可以暂时缺少 `wssNodes`，读取时按空数组处理；通过新版 `rpc:add` 新增 WSS 后会自动补齐该字段。
 

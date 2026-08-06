@@ -224,6 +224,12 @@ export function parseChainId(value) {
   return chainId;
 }
 
+export function parseProbeIntervalMs(value) {
+  const probeIntervalMs = Number(String(value).trim());
+  if (!isPositiveInteger(probeIntervalMs)) throw new Error('probeIntervalMs 必须是正整数');
+  return probeIntervalMs;
+}
+
 export function parseTransportSelection(value) {
   const selections = value.split(',').map((item) => item.trim()).filter(Boolean);
   const transports = [];
@@ -369,9 +375,26 @@ export async function verifyNodeCandidate(candidate) {
   throw new Error(`不支持的 RPC 节点类型: ${candidate.type}`);
 }
 
-export function addVerifiedNode(data, candidate) {
-  const chain = data.chains[String(candidate.chainId)];
-  if (!chain) throw new Error(`Chain ${candidate.chainId} 不在 RPC 配置中`);
+export function addVerifiedNode(data, candidate, options = {}) {
+  validateRpcNodeData(data);
+  if (candidate.type !== 'http' && candidate.type !== 'wss') {
+    throw new Error(`不支持的 RPC 节点类型: ${candidate.type}`);
+  }
+
+  const chainKey = String(candidate.chainId);
+  const existingChain = data.chains[chainKey];
+  const shouldCreateChain = options.probeIntervalMs !== undefined;
+  if (existingChain && shouldCreateChain) {
+    throw new Error(`Chain ${candidate.chainId} 已存在，不能通过添加节点修改 probeIntervalMs`);
+  }
+  if (!existingChain && !shouldCreateChain) {
+    throw new Error(`Chain ${candidate.chainId} 不在 RPC 配置中，首次添加公共节点时必须提供 probeIntervalMs`);
+  }
+  const chain = existingChain ?? {
+    probeIntervalMs: parseProbeIntervalMs(options.probeIntervalMs),
+    httpNodes: [],
+    wssNodes: [],
+  };
 
   if (candidate.type === 'http') {
     const url = normalizeHttpUrl(candidate.url);
@@ -399,9 +422,8 @@ export function addVerifiedNode(data, candidate) {
       verifiedChainId: candidate.chainId,
       disabled: candidate.disabled === true,
     });
-  } else {
-    throw new Error(`不支持的 RPC 节点类型: ${candidate.type}`);
   }
+  if (!existingChain) data.chains[chainKey] = chain;
   data.revision += 1;
   return validateRpcNodeData(data);
 }
