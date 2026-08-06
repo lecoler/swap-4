@@ -2,9 +2,9 @@
 
 更新时间：2026-08-06
 
-状态：待用户审核，尚未实施；已按用户决定采用显式无 Sequencer 检查的 Handler
+状态：待用户审核，尚未实施；已纳入新版 RouteFi V4 路由和显式无 Sequencer 检查的 Handler
 
-本文依据用户提供的 Robinhood Chain 参数、当前仓库的 BSC RouteFi 接入、
+本文依据用户提供的 Robinhood Chain 参数、当前仓库的 BSC RouteFi V2/V3/V4 接入、
 Base/Ethereum/Arbitrum internal-anchor Handler、标准 V2/V3 Liquidity Adapter 和
 静态 JSON 数据契约，给出 chain ID `4663` 的完整接入方案。
 
@@ -13,16 +13,20 @@ Liquidity 交易或开放生产网络入口。
 
 ## 1. 审核结论
 
-Robinhood Chain 可以复用现有标准 EVM 前端架构，RouteFi、Uniswap V2/V3、
-Token List、Token Ranking、风险检测和行情能力均不需要复制业务页面。
+Robinhood Chain 可以复用现有标准 EVM 前端架构。RouteFi Swap 接受 V2/V3/V4
+路线；流动性管理仍只使用 Uniswap V2/V3；Token List、Token Ranking、风险检测和
+行情能力均不需要复制业务页面。
 
-当前结论分为三类：
+当前结论分为四类：
 
-- 已具备：链参数、两个 HTTP RPC、一个 WSS RPC、RouteFi 地址、Approval Spender、
-  WETH、USDG、Uniswap V2/V3 完整依赖、Chainlink ETH/USD Feed、Multicall3、
-  GeckoTerminal network 和静态图片源。
-- 实施时补齐：RouteFi 创建交易/部署者证据、venue metadata、最终 RPC endpoint ID、
-  Handler 部署地址/交易、Token List 全量内容和非空榜单运营数据。
+- 已具备：链参数、两个 HTTP RPC、一个 WSS RPC、新版 RouteFi 地址、唯一 Swap
+  Approval Spender、WETH、USDG、Uniswap V2/V3 流动性依赖、Uniswap V4 路由依赖、
+  Chainlink ETH/USD Feed、Multicall3、GeckoTerminal network 和静态图片源。
+- 已完成初核：新版 RouteFi 创建交易/部署者、双 RPC runtime/codehash、共享 ABI
+  Exact Input、V4 `protocolType=4` 固定路线和成功 Swap 样本；Uniswap V4 官方部署、
+  runtime 及 PoolManager/Quoter/Universal Router 关系。
+- 实施时补齐：RouteFi 完整 venue metadata、V4 Exact Output 能力结论、最终 RPC
+  endpoint ID、Handler 部署地址/交易、Token List 全量内容和非空榜单运营数据。
 - 已确认设计例外：截至 2026-08-06，Chainlink 的 L2 Sequencer Uptime Feed 官方支持
   列表没有 Robinhood Chain 地址。用户已明确决定 Robinhood Handler 不使用
   Sequencer Uptime Feed，直接读取 Chainlink Standard ETH/USD，并接受无法由合约
@@ -32,6 +36,16 @@ Token List、Token Ranking、风险检测和行情能力均不需要复制业务
 采用显式、可测试的 `no-sequencer-check` 分支，不写零地址、不接入固定返回正常的
 Router，也不把 WSS/RPC/状态页伪装成链上 Uptime Feed。用户部署的 Handler 及其余
 门禁通过前，仍不把 `4663` 加入可选择的生产 Registry。
+
+本次 V4 变更的边界为：
+
+- 用户 Swap 仍只与 RouteFi QuoteEngine/SwapExecutor 交互，ERC-20 只授权
+  SwapExecutor；不得向 V2/V3/V4 Router 或 Permit2 追加用户授权。
+- V4 PoolManager、Universal Router、Quoter 和 Permit2 是 RouteFi V4 路线的依赖与
+  验证目标，不进入用户 Swap spender 列表。
+- 根据现有项目规则，Liquidity 页面继续只管理 V2/V3。V4 PositionManager、V4
+  流动性 Adapter、仓位 UI 和生命周期测试不在本计划内；RouteFi Swap 支持 V4 不等于
+  恢复 V4 流动性管理。
 
 ## 2. 已确认参数快照
 
@@ -54,16 +68,21 @@ Router，也不把 WSS/RPC/状态页伪装成链上 Uptime Feed。用户部署�
 `100 ms` 是当前链上区间测量值；实施时应在固定区块范围再采样一次并保存脚本结果，
 不得仅引用营销材料。
 
-### 2.2 常用代币和默认币对
+### 2.2 常用代币、默认币对和手续费币
 
-| 用途 | 地址 | 链上 metadata | 来源与状态 |
-| --- | --- | --- | --- |
-| ETH | `ZERO_ADDRESS` | Ether / ETH / 18 | 原生币，仅前端表示 |
-| WETH | `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73` | WETH / WETH / 18 | Robinhood 官方合约页；双 RPC runtime 一致 |
-| USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` | Global Dollar / USDG / 6 | Robinhood 官方合约页；双 RPC runtime 一致 |
+| 用途 | 地址 | 链上 metadata | RouteFi 手续费币状态 | 来源与状态 |
+| --- | --- | --- | --- | --- |
+| ETH | `ZERO_ADDRESS` | Ether / ETH / 18 | 可能返回；按原生 ETH 展示 | 原生币，仅前端表示 |
+| WETH | `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73` | WETH / WETH / 18 | 可能返回 | Robinhood 官方合约页；双 RPC runtime 一致 |
+| USDG | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` | Global Dollar / USDG / 6 | 可能返回 | Robinhood 官方合约页；双 RPC runtime 一致 |
 
 Token Profile 固定按 `ETH → WETH → USDG` 顺序展示，默认输入币为 ETH，默认输出币为
 USDG。`defaultTokenOutAddress` 必须精确等于上表 USDG 地址。
+
+三者同时是 Robinhood 首版 common token 和 RouteFi 可能返回的手续费币。询价结果
+必须按真实 `feeToken` 解析，零地址显示为 ETH，WETH 使用 18 decimals，USDG 使用
+6 decimals；不得假设手续费永远等于输入币或输出币，也不得因 `feeAmount=0` 丢失
+`feeToken` 的类型校验。common-token 识别继续驱动现有 `feeMode` 规则。
 
 WETH 和 USDG 都不是不可升级的普通 ERC-20：
 
@@ -82,10 +101,11 @@ WETH 和 USDG 都不是不可升级的普通 ERC-20：
 
 | 参数 | 地址/值 | 状态 |
 | --- | --- | --- |
-| QuoteEngineV2 | `0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09` | 用户提供；EIP-55、非空 runtime、双 RPC 一致 |
-| SwapExecutor | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | 用户提供；EIP-55、非空 runtime、双 RPC 一致 |
-| ERC-20 Approval Spender | 同 SwapExecutor | 用户明确确认 |
-| ABI | 与当前 BSC RouteFi Onchain V1 ABI 相同 | 初步 selector/只读调用兼容，实施时固化回归脚本 |
+| QuoteEngineV2 | `0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433` | 用户提供；EIP-55、非空 runtime、双 RPC 一致 |
+| SwapExecutor | `0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f` | 用户提供；EIP-55、非空 runtime、双 RPC 一致 |
+| ERC-20 Approval Spender | 同 SwapExecutor | 用户明确确认；RouteFi Swap 的唯一用户授权目标 |
+| 支持路线 | V2 / V3 / Uniswap V4 | V4 Exact Input 已由成功交易和当前固定路线只读调用确认 |
+| ABI | 与当前 BSC RouteFi Onchain V1 ABI 相同 | Exact Input、`hashRoute`、V4 `adapterData` 已初核；实施时固化完整回归 |
 | 默认滑点 | `100 bps` | 用户未另行指定，沿用项目默认 |
 | 交易 deadline | `1200 s` | 复用 `EVM_SWAP_TRANSACTION_POLICY`，不重复定义 |
 | 未知 venue | 中性回退文案 | 不按地址或猜测映射 DEX |
@@ -94,25 +114,37 @@ WETH 和 USDG 都不是不可升级的普通 ERC-20：
 
 | 合约 | runtime bytes | `keccak256(runtime)` |
 | --- | ---: | --- |
-| QuoteEngineV2 | 13,777 | `0xd563a69a3c5b59704a0bea751563a6c4f76468002ae29c513a19bda7dbf0bdd0` |
-| SwapExecutor | 21,730 | `0xb2cdb54674dfe298b5fc7bfdf285c27b77627301d68184143252b8c47422313f` |
+| QuoteEngineV2 | 13,777 | `0x10fdede1558774ee6142bf0cddc5fa18a61b41206d03671683eee4a32e00d853` |
+| SwapExecutor | 21,730 | `0xd244208d3f74899fd75e195734dfa92cdb476e95418a529b1e41e8f91c56d704` |
 
 两个合约当前 EIP-1967 implementation/admin/beacon 槽均为空，初步不属于标准 Proxy。
-这只能证明当前 runtime 和已知 ABI 行为一致，不能替代源码审计或证明合约业务安全。
-正式接入前需由用户接受该闭源残余风险，并补齐创建交易、部署者和代码指纹证据。
+两者均由 `0x1B0200C87fc2541A673333f6874CC7ba45123e71` 直接创建：
 
-### 2.4 Uniswap 流动性管理
+- QuoteEngineV2 创建交易：
+  `0x7f09b16f0fc023d64729de376603e8e1678bd2948c6f4b4566e7376303918562`。
+- SwapExecutor 创建交易：
+  `0xedf348b9f12d0c6e6e496e336ed4c74d0b81b6db0ffba283d125682d18c145b7`。
 
-用户提供的是 Router；当前前端 Liquidity Profile 还需要 Factory 和 V3
-NonfungiblePositionManager。按 Uniswap 官方 Robinhood 部署页补齐如下：
+这只能证明当前 runtime、创建关系和已知 ABI 行为一致，不能替代源码审计或证明合约
+业务安全。正式接入前仍需由用户接受该闭源残余风险；验证脚本必须把上述地址、创建
+交易和代码指纹作为同一版本快照，任一漂移即 fail closed。
 
-| 版本 | 合约 | 地址 | 前端用途 |
-| --- | --- | --- | --- |
-| V2 | Factory | `0x8bcEaA40B9AcdfAedF85AdF4FF01F5Ad6517937f` | Pair 创建/读取 |
-| V2 | Router02 | `0x89e5DB8B5aA49aA85AC63f691524311AEB649eba` | 添加/移除流动性与授权目标 |
-| V3 | Factory | `0x1f7d7550B1b028f7571E69A784071F0205FD2EfA` | Pool 创建/读取 |
-| V3 | NonfungiblePositionManager | `0x73991a25C818Bf1f1128dEAaB1492D45638DE0D3` | Position NFT 与授权目标 |
-| V3 | SwapRouter02 | `0xCaf681a66D020601342297493863E78C959E5cb2` | 地址核验/RouteFi 参考，不写入当前 LP Adapter 配置 |
+### 2.4 Uniswap V2/V3 流动性管理与 V4 路由依赖
+
+V2/V3 继续用于前端流动性管理。用户提供的 V4 合约用于新版 RouteFi 的 Swap 路由
+验证，不扩展 Liquidity Profile：
+
+| 范围 | 版本 | 合约 | 地址 | 前端用途 |
+| --- | --- | --- | --- | --- |
+| Liquidity | V2 | Factory | `0x8bcEaA40B9AcdfAedF85AdF4FF01F5Ad6517937f` | Pair 创建/读取 |
+| Liquidity | V2 | Router02 | `0x89e5DB8B5aA49aA85AC63f691524311AEB649eba` | 添加/移除流动性与 LP 授权目标 |
+| Liquidity | V3 | Factory | `0x1f7d7550B1b028f7571E69A784071F0205FD2EfA` | Pool 创建/读取 |
+| Liquidity | V3 | NonfungiblePositionManager | `0x73991a25C818Bf1f1128dEAaB1492D45638DE0D3` | Position NFT 与 LP 授权目标 |
+| RouteFi 依赖 | V3 | SwapRouter02 | `0xCaf681a66D020601342297493863E78C959E5cb2` | 地址核验；不作为 RouteFi 用户 spender |
+| RouteFi 依赖 | V4 | PoolManager | `0x8366a39CC670B4001A1121B8F6A443A643e40951` | 校验 V4 poolId/route |
+| RouteFi 依赖 | V4 | Universal Router | `0x8876789976dEcBfCbBbe364623C63652db8C0904` | RouteFi Adapter 的底层执行目标 |
+| RouteFi 依赖 | V4 | Quoter | `0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94` | RouteFi V4 候选报价依赖 |
+| RouteFi 依赖 | V4 | Permit2 | `0x000000000022D473030F116dDEE9F6B43aC78BA3` | Universal Router 内部依赖；不是用户 spender |
 
 已完成的只读关系初核：
 
@@ -120,7 +152,26 @@ NonfungiblePositionManager。按 Uniswap 官方 Robinhood 部署页补齐如下�
 - V3 Router `positionManager()` 返回上表 PositionManager，`WETH9()` 返回 Robinhood
   WETH。
 - PositionManager `factory()` 返回上表 V3 Factory，`WETH9()` 返回 Robinhood WETH。
-- 上述合约在两个 RPC 的 runtime 均非空且一致，Blockscout 源码已验证。
+- V4 Universal Router `poolManager()` 返回上表 PoolManager；其已验证构造参数包含上表
+  Permit2、Robinhood WETH、V2/V3 Factory 和 V3 PositionManager。
+- V4 Quoter `poolManager()` 返回上表 PoolManager。
+- Uniswap 官方 Robinhood V4 部署页与用户提供的四个 V4 地址完全一致；上述 V4 合约
+  在两个 RPC 的 runtime 均非空且一致，Blockscout 源码已验证。
+
+V4 依赖的 runtime 指纹为：
+
+| 合约 | runtime bytes | `keccak256(runtime)` |
+| --- | ---: | --- |
+| PoolManager | 24,009 | `0xbd3881180b547f5fe817545743cfb4343e96b1bc6640dcd70c106b0066e95626` |
+| Universal Router | 24,546 | `0x2ce6aaaf9f4151f5e1cbf774668772f17f532ae11b15e9284fd0a072a8b0fbde` |
+| V4 Quoter | 6,118 | `0xd707b1da8cb165e5ea35a3b4450d971eb562ec171e23492aa117036b78a868f6` |
+| Permit2 | 9,152 | `0x5208783f52488f7d3493e5e38311ab707c1d75457fe472a19b0b4d57d66a7fca` |
+
+Uniswap 官方部署中还存在 V4 PositionManager
+`0x58daec3116aae6D93017bAAea7749052E8a04fA7`，且 Universal Router 的
+`V4_POSITION_MANAGER()` 返回该地址；它只作为关系核验证据，不写入本计划的
+Liquidity Profile。RouteFi Swap 的单一授权目标与 Liquidity 操作自身所需的
+V2 Router/V3 PositionManager 授权是两个不同作用域，不得混用。
 
 V3 fee 按用户给定顺序进入 UI，第一项即默认项：
 
@@ -294,12 +345,15 @@ src/ecosystems/evm/config/profiles/robinhood/
 
 - `gas.ts` 首版使用 `presets: []`，只显示钱包/RPC 实时默认 Gas，不复制其他链固定
   gwei 档位。
-- `tokens.ts` 只包含 ETH、WETH、USDG，默认输出 USDG。
+- `tokens.ts` 只包含 ETH、WETH、USDG，默认输出 USDG；三者同时进入 common-token
+  识别，覆盖 RouteFi 可能返回的手续费币。
 - `routefi.ts` 只保存本链 QuoteEngine、SwapExecutor、默认滑点、默认 deadline 和经
-  实测确认的 venue metadata；ABI 继续复用共享实现。
+  实测确认的 venue metadata；加入 `UNISWAP_V4` 映射并继续复用共享
+  `ProtocolType.UNISWAP_V4 = 4`、ABI 和 `adapterData` decoder。V4 PoolManager、
+  Universal Router、Quoter、Permit2 不属于前端调用配置，仅进入验证证据。
 - `handler.ts` 只有用户部署并通过验收后才创建生产 Profile；不得写零地址或临时地址。
 - `liquidity.ts` 使用两个共享 Adapter，V2 写 Factory/Router，V3 写
-  Factory/PositionManager/fee tiers。
+  Factory/PositionManager/fee tiers；不得加入 V4 合约、费率或 PositionManager。
 
 ### 4.3 风险与行情
 
@@ -316,18 +370,50 @@ src/ecosystems/evm/config/profiles/robinhood/
 “同 BSC ABI”只表示复用当前共享 RouteFi ABI 和只读验证思路，不表示复制 BSC
 legacy Handler、pool detection、independent tax 或链级 Profile。
 
+新版合约已获得一条成功的链上 V4 Exact Input 证据：
+
+- 交易
+  `0xdb8f2c8c8416928e7677ad93fc6180a5d511ad65daad2f0f015066c791524e72`
+  调用新版 SwapExecutor 的共享 `swapExactInputWithRoute` selector。
+- Route leg 为 `protocolType=4`，`venueKey=keccak256("UNISWAP_V4")`，
+  `leg.pool=ZERO_ADDRESS`；真实 `poolId`、PoolManager、币对、fee、tickSpacing 和
+  hooks 位于 576-byte `adapterData`，可由当前共享 decoder 正确解析。
+- `adapterData.poolManager` 等于本计划 V4 PoolManager，内部调用链命中本计划 V4
+  Quoter、Universal Router 和 PoolManager。
+- QuoteEngine `hashRoute(route)` 与交易携带的 `routeHash` 完全一致；当前
+  `quoteRouteExactInput` 对同一路线返回成功。
+
+因此实现不得把 V4 的 `leg.pool=ZERO_ADDRESS` 误判为无池，也不得为 Robinhood
+复制或改写已有 V4 decoder。
+
+当前样本的 `quoteBestExactOutput`/`quoteRouteExactOutput` 仍返回无路线/候选失败。
+这不否定已验证的 V4 Exact Input，但表示 V4 Exact Output 尚未满足生产证据门禁。
+实施时必须选择以下之一并记录验收结果：
+
+1. 找到至少一条当前可用的 V4 Exact Output 路线，完成 Best/Fixed Quote 和
+   SwapExecutor 只读模拟；或
+2. 明确把 Robinhood 的 V4 路线限制为 Exact Input，Exact Output 无路线时按现有
+   `NO_ROUTE` 流程处理，不伪造 V3 路线、不改写 `adapterData`，也不影响其他协议的
+   Exact Output。
+
 计划增加 Robinhood 候选验证脚本，至少固定：
 
 1. 两个独立 RPC 的 chain ID、runtime bytes/hash 和非代理槽。
-2. Blockscout 创建交易、直接部署地址和部署者；若浏览器无法提供完整证据，记录为
-   用户身份担保的残余风险。
+2. 本文已记录的 Blockscout 创建交易、直接部署地址和共同部署者。
 3. 当前共享 ABI 所有必需 selector，禁止为 Robinhood 复制一份 ABI。
 4. `hashRoute`、Best/Fixed Route 的 Exact Input 和 Exact Output 解码一致性。
-5. route hash、tokens、legs、venue/pool/poolId 的结构约束。
-6. SwapExecutor 小额 calldata 的 `eth_call`/`eth_estimateGas`；必要时使用固定区块
+5. V2/V3/V4 的 route hash、tokens、legs、venue/pool/poolId 与真实
+   `adapterData` 结构约束；V4 显式验证 `protocolType=4` 和
+   `keccak256("UNISWAP_V4")`。
+6. `feeToken` 为 ETH 零地址、WETH、USDG 时的 decimals、显示、金额和
+   `feeMode` 组合；不得重复扣费或把零地址当未知币。
+7. SwapExecutor 小额 calldata 的 `eth_call`/`eth_estimateGas`；必要时使用固定区块
    state override，只读、不签名、不广播。
-7. ERC-20 allowance/readiness/batch/submit 的 spender 始终为本链 SwapExecutor。
-8. 运行时 hash 与本文初核指纹漂移时 fail closed。
+8. ERC-20 allowance/readiness/batch/submit 的 spender 始终为本链 SwapExecutor；
+   断言不会向 V2/V3/V4 Router 或 Permit2 构造用户 approve。
+9. V4 官方地址、双 RPC runtime、Universal Router 构造依赖、
+   `poolManager()`/`V4_POSITION_MANAGER()` 和 Quoter `poolManager()` 关系。
+10. 运行时 hash 与本文初核指纹漂移时 fail closed。
 
 venue metadata 只能从 Robinhood QuoteEngine 的真实路线样本和可核验协议来源建立。
 即使 Uniswap 已进入 Liquidity Profile，也不得据此裁剪 RouteFi 返回的其他 venue；
@@ -350,7 +436,11 @@ Base/Arbitrum 的 L2 internal-anchor 验证覆盖为基线，不得以
 - 验证脚本 RPC、固定区块、地址指纹和错误名全部使用 Robinhood；
 - 价格继续使用调用方传入的当前链 QuoteEngine；
 - `poolDetection=false`、`routedTax=true`、`independentTax=false`；
-- V2/V3 同池严格反向测税和 `POOL_SPOT → QUOTE_ESTIMATE` 回退保持不变。
+- V2/V3 同池严格反向测税和 `POOL_SPOT → QUOTE_ESTIMATE` 回退保持不变；
+- V4 路线没有 Robinhood Handler 的独立 spot reader 时，只要 QuoteEngine 返回合法
+  正值，当前价按现有 `QUOTE_ESTIMATE` 展示；
+- V4 routed tax 不伪造反向 `adapterData`，返回 `unavailable/failed`，不启用
+  independent-route 回退，也不得阻断 RouteFi V4 报价或提交。
 
 ### 6.2 税样本
 
@@ -436,8 +526,14 @@ Manifest、JSON、图片、hash、Content-Type、缓存和 CORS。
 - 所有地址 EIP-55、非零、双 RPC runtime 一致，Proxy implementation 漂移可检测；
 - WETH9、USDG decimals、Multicall3、Chainlink round/stale 和显式无 Sequencer
   分支；
-- RouteFi Best/Fixed Route Exact Input/Output、route hash、SwapExecutor simulation；
+- 新版 RouteFi Best/Fixed Route Exact Input/Output、route hash、SwapExecutor
+  simulation；V4 Exact Input 必须覆盖真实 `protocolType=4`/`adapterData` 样本，
+  V4 Exact Output 按第 5 节的能力结论验收；
+- ETH/WETH/USDG `feeToken` 解析，以及用户 approve 只指向新版 SwapExecutor；
+- V4 PoolManager/Universal Router/Quoter/Permit2 runtime 和只读依赖关系；
 - V2 Factory/Router/WETH、V3 Factory/PositionManager/fee/tickSpacing；
+- Liquidity Profile 和页面仍只有 V2/V3，不出现 V4 Adapter、仓位或费率入口；
+- Handler 对 V4 使用 `QUOTE_ESTIMATE`，V4 测税返回不可用且不阻断 RouteFi；
 - 默认币对 ETH/USDG、common tokens 和远程 Token List 不串链；
 - GoPlus 支持、Honeypot 不支持、Gecko `robinhood`；
 - Token List/Ranking Manifest、EIP-55、可见性和内容 hash；
@@ -469,8 +565,12 @@ pnpm run check:full
 - 网络图标、名称、`wallet_addEthereumChain`、切链和 explorer 跳转；
 - ETH/USDG 默认币对、WETH/ETH wrap、余额和图标；
 - Token List、搜索、榜单、详情、风险和 K 线；
-- Exact Input/Output 报价、venue/pool 展示、授权目标和拒签；
+- Exact Input/Output 报价、V2/V3/V4 venue/pool/poolId 展示、授权目标和拒签；V4
+  `leg.pool=ZERO_ADDRESS` 时必须展示 adapterData 中的 poolId，不能显示“无池”；
+- RouteFi Swap 的授权弹窗只出现新版 SwapExecutor，不出现 V2/V3/V4 Router 或
+  Permit2；
 - V2 添加/移除、V3 mint/increase/decrease/collect/burn；
+- Liquidity 页面不存在 V4 入口；
 - QuickNode primary、官方 RPC fallback、WSS 状态；
 - BSC/Base/Robinhood 往返后的 quote、allowance、Gas、position、缓存和 pending action
   隔离；
@@ -489,7 +589,8 @@ pnpm run check:full
 
 最终代码完成后另建
 `docs/manual-verification/robinhood-mainnet.md`，覆盖小额双向 Swap、授权 spender、
-V2/V3 完整生命周期、交易历史、浏览器链接、失败路径和 RPC fallback。
+V4 Exact Input 路线、经能力门禁允许的 Exact Output、V2/V3 完整生命周期、交易历史、
+浏览器链接、失败路径和 RPC fallback。
 
 每次授权、Swap、Liquidity、Handler 部署/充值/提款前仍需展示完整链、目标地址、
 资产、数量和最大费用，并取得用户当次明确确认。
@@ -498,7 +599,10 @@ V2/V3 完整生命周期、交易历史、浏览器链接、失败路径和 RPC 
 
 ### 阶段 A：候选前证据
 
-- 固化地址、runtime、Proxy、RPC、Uniswap 和 RouteFi 只读验证脚本。
+- 固化新版 RouteFi、V2/V3/V4、Permit2、runtime、Proxy、RPC、创建交易、真实
+  V4 Route 和单一 spender 的只读验证脚本。
+- 决定并记录 V4 Exact Output 是通过真实样本启用，还是按现有 `NO_ROUTE` 能力边界
+  保持不可用。
 - 完成 Token List/Ranking 联调 payload 与图片候选。
 - 固化 Chainlink ETH/USD round、decimals、heartbeat 和双 RPC 回放证据。
 - 记录用户批准的显式无 Sequencer 检查决定；不创建 Uptime Feed 占位地址，不修改
@@ -526,11 +630,12 @@ V2/V3 完整生命周期、交易历史、浏览器链接、失败路径和 RPC 
 
 建议按以下边界提交，避免候选、部署事实和生产启用混在一起：
 
-1. `feat(handler): add Robinhood candidate and read-only gates`
-2. `test(handler): record verified Robinhood deployment`
-3. `feat(evm): enable Robinhood Chain profiles and rpc`
-4. `docs: add Robinhood mainnet manual verification`
-5. `docs: record Robinhood production acceptance`
+1. `test(evm): verify Robinhood RouteFi V4 deployment`
+2. `feat(handler): add Robinhood candidate and read-only gates`
+3. `test(handler): record verified Robinhood deployment`
+4. `feat(evm): enable Robinhood Chain profiles and rpc`
+5. `docs: add Robinhood mainnet manual verification`
+6. `docs: record Robinhood production acceptance`
 
 ## 10. 预计文件范围
 
@@ -570,7 +675,8 @@ docs/project-status.md
 docs/manual-verification/robinhood-mainnet.md
 ```
 
-不计划新增框架、状态库、请求库、RouteFi ABI 副本、单链页面或 V2/V3 Adapter 副本。
+不计划新增框架、状态库、请求库、RouteFi ABI 副本、单链页面、V2/V3 Adapter 副本或
+V4 Liquidity Adapter。现有 RouteFi V4 协议类型和 adapterData decoder 直接复用。
 
 ## 11. 审核时需要确认的事项
 
@@ -581,8 +687,16 @@ docs/manual-verification/robinhood-mainnet.md
 - [x] 接受 Robinhood Handler 显式不使用 Sequencer Uptime Feed，直接读取
   Chainlink Standard ETH/USD，并接受 Sequencer 停机/恢复状态无法由 Handler 单独
   判断的残余风险。
+- [x] 使用新版 QuoteEngineV2
+  `0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433` 和新版 SwapExecutor
+  `0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f`；RouteFi Swap 只授权后者。
+- [x] common token 和可能的手续费币按 ETH/WETH/USDG 配置，默认输出 USDG。
 - [ ] 接受闭源 RouteFi 以用户身份担保 + 创建交易 + 双 RPC runtime/codehash +
   ABI/只读行为门禁接入，并知悉无法替代源码审计。
+- [ ] 接受 V4 只进入 RouteFi Swap，Liquidity 管理继续仅 V2/V3；不向 V4 Router 或
+  Permit2 发起用户授权，不新增 V4 Liquidity Adapter。
+- [ ] 确认 V4 Exact Output 的上线边界：提供可用样本并通过门禁，或接受该类路线
+  `NO_ROUTE`、仅 V4 Exact Input 可用。
 - [ ] 接受 WETH/USDG 为可升级 Proxy，并启用 implementation 漂移门禁。
 - [ ] 接受 Gas 首版只显示钱包/RPC 默认值，不复制其他链固定档。
 - [ ] 接受 V3 fee 顺序 `0.01% / 0.05% / 0.3% / 1%`，默认 `0.01%`。
@@ -598,12 +712,17 @@ Handler 候选审查、用户部署、部署后验收、Token List 全量内容�
 
 接入完成必须同时满足：
 
-- 所有核心地址有 EIP-55、来源、双 RPC runtime 和 Proxy/非 Proxy 证据；
-- RouteFi 闭源残余风险已被用户接受，ABI、Exact Input/Output 和 Swap 模拟通过；
+- 所有核心地址有 EIP-55、来源、双 RPC runtime 和 Proxy/非 Proxy 证据；新版
+  RouteFi 和 V4 依赖指纹与本计划一致；
+- RouteFi 闭源残余风险已被用户接受，共享 ABI、V2/V3/V4 路线、Exact
+  Input/Output 能力边界、`feeToken` 和 Swap 模拟通过；
+- RouteFi 用户 ERC-20 allowance/readiness/submit 只使用新版 SwapExecutor；
+  V2/V3/V4 Router 与 Permit2 不进入 RouteFi 用户 spender；
 - Chainlink ETH/USD 通过固定区块回放，显式无 Sequencer 分支通过源码、bytecode 和
   行为测试，且不存在 Uptime Feed 占位地址或外部调用；
 - Handler 已由用户部署、充值精确 `0.0001 ETH` 并通过 funded 门禁；
-- Uniswap V2/V3 读取、估算和真实小额生命周期通过；
+- Uniswap V2/V3 读取、估算和真实小额 Liquidity 生命周期通过；V4 RouteFi Exact
+  Input、poolId/adapterData 展示和 Handler 降级通过，且没有 V4 Liquidity 入口；
 - `4663` Token List 与非空 Ranking 已由真实 CDN 原子发布；
 - 前端 Registry 原子启用，无隐藏链、零地址 Handler 或远程热链；
 - 自动化、性能、Chrome、真实钱包人工验收及文档全部完成。
@@ -622,15 +741,21 @@ Handler 候选审查、用户部署、部署后验收、Token List 全量内容�
 - [Robinhood Chain：Connecting](https://docs.robinhood.com/chain/connecting/)
 - [Robinhood Chain：Contract Addresses](https://docs.robinhood.com/chain/contracts/)
 - [Robinhood Chain：Oracles and Price Feeds](https://docs.robinhood.com/chain/oracles-and-price-feeds/)
-- [Robinhood Blockscout：QuoteEngineV2](https://robinhoodchain.blockscout.com/address/0xB36F785dbe03EcfBe9C23f5111C9dBE96930de09)
-- [Robinhood Blockscout：SwapExecutor](https://robinhoodchain.blockscout.com/address/0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36)
+- [Robinhood Blockscout：新版 QuoteEngineV2](https://robinhoodchain.blockscout.com/address/0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433)
+- [Robinhood Blockscout：新版 SwapExecutor](https://robinhoodchain.blockscout.com/address/0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f)
+- [Robinhood Blockscout：RouteFi V4 Exact Input 成功交易](https://robinhoodchain.blockscout.com/tx/0xdb8f2c8c8416928e7677ad93fc6180a5d511ad65daad2f0f015066c791524e72)
 - [Robinhood Blockscout：WETH](https://robinhoodchain.blockscout.com/address/0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73)
 - [Robinhood Blockscout：USDG](https://robinhoodchain.blockscout.com/address/0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168)
+- [Robinhood Blockscout：Uniswap V4 PoolManager](https://robinhoodchain.blockscout.com/address/0x8366a39CC670B4001A1121B8F6A443A643e40951)
+- [Robinhood Blockscout：Uniswap V4 Universal Router](https://robinhoodchain.blockscout.com/address/0x8876789976dEcBfCbBbe364623C63652db8C0904)
+- [Robinhood Blockscout：Uniswap V4 Quoter](https://robinhoodchain.blockscout.com/address/0x8Dc178eFB8111BB0973Dd9d722ebeFF267c98F94)
+- [Robinhood Blockscout：Permit2](https://robinhoodchain.blockscout.com/address/0x000000000022D473030F116dDEE9F6B43aC78BA3)
 - [Chainlink：Robinhood Price Feed Addresses](https://docs.chain.link/data-feeds/price-feeds/addresses?network=robinhood)
 - [Chainlink：Robinhood Mainnet Feed Directory JSON](https://reference-data-directory.vercel.app/feeds-robinhood-mainnet.json)
 - [Chainlink：L2 Sequencer Uptime Feeds](https://docs.chain.link/data-feeds/l2-sequencer-feeds)
 - [Uniswap V2 Deployments](https://developers.uniswap.org/docs/protocols/v2/deployments)
 - [Uniswap V3 Robinhood Chain Deployments](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-robinhood-chain-deployments)
+- [Uniswap V4 Robinhood Chain Deployments](https://developers.uniswap.org/docs/protocols/v4/deployments#robinhood-chain-4663)
 - [API3：Contract Integration](https://docs.api3.org/dapps/integration/contract-integration.html)
 - [API3 Market：Robinhood](https://market.api3.org/robinhood)
 - [Pyth Core：EVM Contract Addresses](https://docs.pyth.network/price-feeds/core/contract-addresses/evm)
