@@ -136,7 +136,7 @@ describe('useSwapRefreshEffect default gas refresh', () => {
 
     const task = schedulerMock.register.mock.calls[0]?.[0] as RefreshTask;
     expect(task.id).toBe('swap-price:42161:gas-default');
-    expect(task.intervalMs).toBe(833);
+    expect(task.intervalMs).toBe(1_000);
     expect(task.runImmediately).toBe(true);
   });
 });

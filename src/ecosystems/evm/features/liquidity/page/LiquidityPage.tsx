@@ -5,6 +5,7 @@ import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
 import { useTokenPricePolling } from '../../../hooks/useTokenPricePolling';
 import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
+import { deriveChainRefreshIntervalMs } from '../../../config/chains';
 import { t } from '../../../../../shared/i18n';
 import { isAmountGreaterThanBalance } from '../amount-guard';
 import { getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../math/tick-price';
@@ -315,7 +316,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   }, [amountA, amountB, liquidityPrices, tokenA, tokenB]);
   const expectedBlockTimeMs = getLoadedEvmCoreProfile(chainId)?.expectedBlockTimeMs;
   const liquidityPricePollIntervalMs = expectedBlockTimeMs
-    ? Math.floor(expectedBlockTimeMs / 0.3)
+    ? deriveChainRefreshIntervalMs(expectedBlockTimeMs)
     : 5_000;
 
   useTokenPricePolling({

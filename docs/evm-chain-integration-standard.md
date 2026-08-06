@@ -1,6 +1,6 @@
 # EVM 主网接入准则
 
-更新时间：2026-08-06
+更新时间：2026-08-07
 
 本文档以 Base Mainnet 的已落地架构为基准，规定后续 EVM 主网从参数收集、地址验证、Handler 候选、前端配置、加载边界到发布验收的统一流程。目标是让标准 EVM 链继续复用现有 Swap、RouteFi、Handler、Liquidity、钱包、交易记录和共享 UI，只增加当前链配置与无法抽象的真实差异。
 
@@ -61,7 +61,7 @@
 | 原生币 | name、symbol、decimals | 钱包加链、金额、Gas 和默认币 |
 | Wrapped Native | 完整地址、symbol、decimals、WETH9 兼容性 | Swap、Liquidity、Handler |
 | 区块浏览器 | 根 URL、可选 favicon | 交易记录和通知跳转 |
-| 正式区块时间 | `expectedBlockTimeMs` | RPC 新鲜度、刷新周期和容差 |
+| 正式区块时间 | `expectedBlockTimeMs` | RPC 新鲜度和容差；业务刷新按 `max(1_000, floor(expectedBlockTimeMs / 0.3))`（单位 ms）计算 |
 | GeckoTerminal network | network slug 或明确不支持 | K 线及市场候补 |
 | Multicall3 | 当前链地址及非空 runtime | 批量余额和 metadata 读取 |
 | RouteFi 默认值 | 默认滑点、deadline | 未另行指定时沿用当前 100 bps，并复用 `EVM_SWAP_TRANSACTION_POLICY` 的 1200 秒（20 分钟）交易 deadline；不得复用询价 freshness |
@@ -323,7 +323,7 @@ venue key、协议类型、展示名、图标和可选 explorer URL template 直
 - `verifiedChainId` 等于目标链；
 - HTTP 明确记录 Batch 能力；
 - WSS 只在验证通过且确有需要时启用；
-- `probeIntervalMs` 通常跟随正式区块时间，若不同必须写明原因；
+- `probeIntervalMs` 通常跟随正式区块时间，若不同必须写明原因；业务刷新周期的 1000ms 下限不改变 RPC 探测间隔；
 - 运行时继续 quick 最多 2 节点、完整测速延后到主内容和 Banner 后；
 - 业务模块不得自行添加 URL 或另建节点测速。
 

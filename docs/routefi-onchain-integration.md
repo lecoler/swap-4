@@ -1,6 +1,6 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-08-04
+更新时间：2026-08-07
 
 本文描述当前 BSC、Base、Ethereum、Arbitrum One、PGP 与 X Layer 普通 Swap 的有效实现，以及六条 EVM 链各自 Handler 的生产边界。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
@@ -52,7 +52,7 @@
 
 1. 首屏币对恢复、切币、换向或上下文变化后，后台调用一次方向匹配的 `quoteBest*` 发现 Route。
 2. 用户有效金额稳定 100ms 后再次执行 `quoteBest*`，随后以 30 秒为周期刷新 Route；页面隐藏或交易构造/发送期间暂停。
-3. 已有 Route 时，金额变化和按 `floor(expectedBlockTimeMs / 0.3)` 计算的活跃刷新（BSC 1500ms、Base 6666ms、Ethereum 40000ms、Arbitrum 833ms、PGP 10000ms、X Layer 3333ms）调用 `quoteRoute*`，不等待后台路径发现。
+3. 已有 Route 时，金额变化和按 `max(1_000, floor(expectedBlockTimeMs / 0.3))`（单位 ms）计算的活跃刷新（BSC 1500ms、Base 6666ms、Ethereum 40000ms、Arbitrum 1000ms、PGP 10000ms、X Layer 3333ms）调用 `quoteRoute*`，不等待后台路径发现。
 4. Seed 与用户金额分 lane 调度；用户请求可抢占 Seed，迟到 Seed、旧金额和旧上下文不得写 Route、显示报价或 executable snapshot。
 5. Exact Input 与 Exact Output 的 Route、缓存和请求上下文完全隔离。
 6. 运输层失败可保留旧 Route；确定性 `NO_ROUTE`、route hash/legs 校验失败才使其失效。

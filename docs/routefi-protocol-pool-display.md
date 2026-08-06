@@ -1,6 +1,6 @@
 # RouteFi 路线协议与池展示规范
 
-更新时间：2026-07-22
+更新时间：2026-08-07
 
 本文定义 `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 在前端展示时的字段语义。普通兑换的询价和交易主流程以 [`routefi-onchain-integration.md`](routefi-onchain-integration.md) 为准。
 
@@ -133,7 +133,7 @@ bool zeroForOne
 
 - 两跳路线应显示两段 `legs`，不要把多个池子合并成一个。
 - 用户交易前，`SwapExecutor` 会重新 quote supplied route；如果前端展示的 route 过期，交易可能因为 `REQUOTE_BELOW_MIN_OUT` 或 `QUOTE_FAILED` 回滚。
-- 新开盘池子刚出现时不展示假报价；`NO_ROUTE` 沿用“暂无可用流动性”提示，并由按 `floor(expectedBlockTimeMs / 0.3)` 计算的 quote 调度继续重试（BSC 1500ms、Base 6666ms）。
+- 新开盘池子刚出现时不展示假报价；`NO_ROUTE` 沿用“暂无可用流动性”提示，并由按 `max(1_000, floor(expectedBlockTimeMs / 0.3))`（单位 ms）计算的 quote 调度继续重试（BSC 1500ms、Base 6666ms）。
 - 主交易明细保持轻量：当前只在兑换路径箭头显示 DEX 图标，并在 RouteFi route 有 `legs[]` 时显示放大镜详情入口。
 - 主交易明细支持三跳及后续更长路线：四个代币节点与三段协议箭头保持单行，桌面箭头收敛为 40px、移动端为 32px，节点间距同步压缩；宽度不足时只允许中间路径轨道横向滚动，左侧标签、右侧详情入口和整页宽度保持固定。超长 token symbol 单项省略并通过 `title` 保留完整值，不得删除中间 token、DEX 图标或协议无障碍信息。
 - RouteFi 高级路线详情已实现为按需加载弹层，入口位于交易明细的“兑换路径”行；弹层复用 `CopyIconButton`，池地址、poolId、adapter、hooks 和 route hash 均可复制。

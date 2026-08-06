@@ -48,6 +48,9 @@ export interface AppChain {
   };
 }
 
+const CHAIN_REFRESH_BLOCK_TIME_RATIO = 0.3;
+export const MIN_CHAIN_REFRESH_INTERVAL_MS = 1_000;
+
 export const SUPPORTED_CHAINS: AppChain[] = [
   {
     id: 56,
@@ -179,8 +182,15 @@ export function getChain(chainId: number): AppChain {
   return chain;
 }
 
+export function deriveChainRefreshIntervalMs(expectedBlockTimeMs: number): number {
+  return Math.max(
+    MIN_CHAIN_REFRESH_INTERVAL_MS,
+    Math.floor(expectedBlockTimeMs / CHAIN_REFRESH_BLOCK_TIME_RATIO),
+  );
+}
+
 export function getChainRefreshIntervalMs(chainId: number): number {
-  return Math.floor(getChain(chainId).expectedBlockTimeMs / 0.3);
+  return deriveChainRefreshIntervalMs(getChain(chainId).expectedBlockTimeMs);
 }
 
 export function getBlockExplorerTxUrl(chainId: number, txHash: string): string | undefined {

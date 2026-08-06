@@ -588,8 +588,11 @@ pnpm run check:full
 - 保存改动前后 Bundle 报告和每场景至少 3 次 Fast 4G 中位数。
 - 链级 Profile、RouteFi ABI/submit、Handler、Liquidity Adapter、Token Ranking 保持
   现有延迟加载边界。
-- 100 ms 出块不能直接变成 100 ms UI 高频轮询；报价、余额和页面节流继续使用现有
-  业务策略，只有 RPC 新鲜度使用链级区块时间。
+- 100 ms 出块不得通过原始公式产生 333ms 高频轮询；业务刷新统一使用
+  `max(1_000, floor(expectedBlockTimeMs / 0.3))`（单位 ms），因此 Robinhood 的报价、
+  Handler 当前价、通用代币价格、流动性价格和交易后刷新周期均为 1000ms，展示报价
+  freshness 为 2000ms。RPC 新鲜度、区块容差和 `probeIntervalMs: 100` 仍使用真实链级
+  区块时间，不受这项业务刷新下限影响。
 
 ### 8.4 真实写入
 
