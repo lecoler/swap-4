@@ -1,6 +1,6 @@
 # EVM 主网接入准则
 
-更新时间：2026-07-23
+更新时间：2026-08-06
 
 本文档以 Base Mainnet 的已落地架构为基准，规定后续 EVM 主网从参数收集、地址验证、Handler 候选、前端配置、加载边界到发布验收的统一流程。目标是让标准 EVM 链继续复用现有 Swap、RouteFi、Handler、Liquidity、钱包、交易记录和共享 UI，只增加当前链配置与无法抽象的真实差异。
 
@@ -31,7 +31,8 @@
 - RouteFi ABI 不兼容，或者授权 spender 与 SwapExecutor 不是同一地址；
 - DEX 虽自称 V2/V3，但 Factory、Router、PositionManager 或 NFT position 接口不兼容；
 - 包装原生币不兼容 WETH9；
-- Handler 没有可靠的原生币/USD Oracle，或 L2 需要但没有可验证的 Sequencer Uptime Feed；
+- Handler 没有可靠的原生币/USD Oracle，或 L2 没有可验证的 Sequencer Uptime Feed
+  且未获得用户针对该链的显式禁用决定与独立风险方案；
 - 需要 BSC 内盘、池类型探测、independent-route tax、V4/Infinity 或自定义 Router 流动性管理；
 - Gas 必须使用当前实现不支持的特殊 fee 字段或链级交易 envelope；
 - 原生币 decimals 不是 18，导致 Base Handler 样本和前端金额假设需要调整。
@@ -65,7 +66,7 @@
 | Multicall3 | 当前链地址及非空 runtime | 批量余额和 metadata 读取 |
 | RouteFi 默认值 | 默认滑点、deadline | 未另行指定时沿用当前 100 bps，并复用 `EVM_SWAP_TRANSACTION_POLICY` 的 1200 秒（20 分钟）交易 deadline；不得复用询价 freshness |
 | Handler Oracle | Native/USD feed、decimals、heartbeat | internal-anchor USD X18 价格 |
-| L2 Sequencer | feed、是否启用、grace period | L2 停机和恢复宽限保护 |
+| L2 Sequencer | 检查模式、feed、grace period、显式禁用依据 | L2 停机和恢复宽限保护或经批准的风险例外 |
 | Handler 样本 | `taxSampleWei` 和实际预充值数量 | 三阶段固定路线测税 |
 
 ### 2.3 可复制的参数表
@@ -160,10 +161,15 @@ handler:
   nativeUsdOracle: <完整EIP-55地址>
   nativeUsdOracleDecimals: <整数>
   maxOracleStaleSeconds: <整数>
+  sequencerCheckMode: <required|disabled-l1|disabled-explicit-l2>
   sequencerFeed: <完整EIP-55地址或null>
   sequencerGracePeriodSeconds: <整数或null>
   taxSampleWei: <整数>
 ```
+
+`required` 必须同时提供非空 `sequencerFeed` 和正整数 grace period；`disabled-l1` 与
+`disabled-explicit-l2` 必须把二者设为 `null`，并由源码分支决定行为，不能让运行时
+零地址调用承担禁用语义。
 
 ## 3. 地址与配置安全门禁
 
@@ -371,13 +377,29 @@ ca/<chain>/
 - Native/USD Oracle 地址；
 - Oracle decimals；
 - Oracle heartbeat / 最大 stale 时间；
-- L2 Sequencer Uptime Feed；
-- Sequencer 恢复 grace period；
+- Sequencer 检查模式；
+- 启用检查时的 L2 Sequencer Uptime Feed 与恢复 grace period；
 - 常量、错误名、README、脚本和测试中的 Base 命名；
 - 验证脚本的 RPC、chainId、官方来源和真实样本；
 - `taxSampleWei` 与需要预充值的原生币数量。
 
-如果目标 L1 不需要 Sequencer Feed，必须在源码中做显式、可测试的禁用分支，不能填零地址后继续执行 Base 检查。如果目标链没有满足要求的 Native/USD Oracle，暂停 Handler 接入；不得用 RouteFi 单次报价替代安全 Oracle。
+如果目标 L1 不需要 Sequencer Feed，必须在源码中做显式、可测试的禁用分支，不能填零地址后继续执行 Base 检查。
+
+当目标 L2 尚无官方、可验证的 Sequencer Uptime Feed 时，默认暂停 Handler 接入；只有
+用户针对该链明确批准并在链级计划中记录残余风险后，才允许使用
+`disabled-explicit-l2`。该模式必须同时满足：
+
+- Handler 仍使用有官方来源、非空 runtime、可双 RPC 验证的 Native/USD Oracle；
+- 源码采用显式、可测试的禁用分支，不定义零地址、模拟 Feed 或固定返回正常的外部
+  Router，不把 WSS、RPC 或状态页当作合约 Feed；
+- Oracle 的正答案、round、时间、decimals 和 heartbeat/stale 门禁保持启用；
+- `POOL_SPOT`、`QUOTE_ESTIMATE` 和测税结果只用于现有前端展示/风险流程，不得参与
+  `minOut`、授权、交易构造、借贷、清算或其他安全关键结算；
+- 验证脚本必须证明不存在 Uptime Feed 外部调用，并覆盖 Oracle stale 与 RPC 失败；
+- 链级文档必须明确说明：Handler 无法识别 Sequencer 停机和恢复宽限期。
+
+如果目标链没有满足要求的 Native/USD Oracle，仍须暂停 Handler 接入；不得用 RouteFi
+单次报价替代安全 Oracle。
 
 现价 ABI 固定遵循以下边界：
 
@@ -387,7 +409,7 @@ ca/<chain>/
 - Native/Wrapped Native 直接使用 Native/USD Oracle；其他代币优先逐 leg 读取 V2/V3 pool spot，再按 `Native/USD ÷ tokenPerNative` 计算 `POOL_SPOT`；
 - 路线存在 V4/Infinity/Custom Router/Native Bridge 等暂无 spot reader 的 leg，或已识别池状态读取失败，但 QuoteEngine 已返回合法正 `amountOut` 时，按探测 `amountIn/amountOut` 计算 `QUOTE_ESTIMATE`，不得直接返回不可用；
 - `QUOTE_ESTIMATE` 只代表小额询价的近似执行价格，可能包含协议费、RouteFi fee 和价格冲击；它与 `POOL_SPOT` 都只能用于前端展示，禁止参与 `minOut`、授权、交易构造、借贷或清算；
-- Quote 失败、返回 `amountIn` 与探测输入不一致、输出为零、路线结构/hash 非法、token decimals 不可读、Oracle 失效或 L2 Sequencer 门禁失败时按单 token 返回不可用，不得让单项失败回滚整批；
+- Quote 失败、返回 `amountIn` 与探测输入不一致、输出为零、路线结构/hash 非法、token decimals 不可读、Oracle 失效或已启用的 L2 Sequencer 门禁失败时按单 token 返回不可用，不得让单项失败回滚整批；
 - Quote/spot 偏差只保留为 `POOL_SPOT` 的诊断字段，不再作为拒绝价格的质量阈值。
 
 ### 5.3 编译与部署边界
@@ -414,7 +436,7 @@ ca/<chain>/
 7. 更新独立 deployment JSON；
 8. 用户明确确认后才充值固定测税样本；
 9. 用真实预充值余额完成 V2/V3 买入、严格反向卖出、转账三阶段只读模拟；
-10. 验证 internal-anchor 寻路、`POOL_SPOT` 优先、`QUOTE_ESTIMATE` 回退、Oracle stale、Sequencer、非法 Route、调用方 QuoteEngine 门禁和 owner/非 owner 提款门禁；
+10. 验证 internal-anchor 寻路、`POOL_SPOT` 优先、`QUOTE_ESTIMATE` 回退、Oracle stale、当前链 Sequencer 检查模式、非法 Route、调用方 QuoteEngine 门禁和 owner/非 owner 提款门禁；
 11. 最后把同一已验收地址独立写入前端 Handler Profile。
 
 deployment JSON 与前端 Profile 是两个独立、版本化事实源，运行时不得互相读取。

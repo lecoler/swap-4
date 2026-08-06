@@ -2,7 +2,7 @@
 
 更新时间：2026-08-06
 
-状态：待用户审核，尚未实施
+状态：待用户审核，尚未实施；已按用户决定采用显式无 Sequencer 检查的 Handler
 
 本文依据用户提供的 Robinhood Chain 参数、当前仓库的 BSC RouteFi 接入、
 Base/Ethereum/Arbitrum internal-anchor Handler、标准 V2/V3 Liquidity Adapter 和
@@ -23,14 +23,15 @@ Token List、Token Ranking、风险检测和行情能力均不需要复制业务
   GeckoTerminal network 和静态图片源。
 - 实施时补齐：RouteFi 创建交易/部署者证据、venue metadata、最终 RPC endpoint ID、
   Handler 部署地址/交易、Token List 全量内容和非空榜单运营数据。
-- 生产硬阻塞：截至 2026-08-06，Chainlink 的 L2 Sequencer Uptime Feed 官方支持
-  列表没有 Robinhood Chain 地址。Robinhood 是 Arbitrum Orbit L2，按项目现行
-  `internal-anchor` 安全准则，不允许以零地址、WSS sequencer feed 或静默禁用检查
-  代替合约可读取的 Uptime Feed。
+- 已确认设计例外：截至 2026-08-06，Chainlink 的 L2 Sequencer Uptime Feed 官方支持
+  列表没有 Robinhood Chain 地址。用户已明确决定 Robinhood Handler 不使用
+  Sequencer Uptime Feed，直接读取 Chainlink Standard ETH/USD，并接受无法由合约
+  识别 Sequencer 停机/恢复宽限期的残余风险。
 
-因此，在 Uptime Feed 公布前只完成地址/RPC/RouteFi 只读证据、静态数据候选和测试
-设计，不创建带占位地址的可编译 Handler。Sequencer Uptime Feed、用户部署的 Handler
-及全部门禁通过前，不把 `4663` 加入可选择的生产 Registry。
+因此，Sequencer Uptime Feed 不再阻塞 Robinhood Handler 候选和生产接入。实现必须
+采用显式、可测试的 `no-sequencer-check` 分支，不写零地址、不接入固定返回正常的
+Router，也不把 WSS/RPC/状态页伪装成链上 Uptime Feed。用户部署的 Handler 及其余
+门禁通过前，仍不把 `4663` 加入可选择的生产 Registry。
 
 ## 2. 已确认参数快照
 
@@ -160,7 +161,7 @@ V3 fee 按用户给定顺序进入 UI，第一项即默认项：
 RPC JSON 使用 `probeIntervalMs: 100`，并保持 quick selection 最多探测前两个不同来源。
 WSS 以 `disabled: false` 录入并复用现有通用读取客户端，不新增 Robinhood 专属订阅；
 `wss://feed.mainnet.chain.robinhood.com` 或普通节点 WSS 不能当成合约可读取的
-Sequencer Uptime Feed。
+Sequencer Uptime Feed，本方案也不会把它们传入 Handler。
 
 ### 2.6 图片
 
@@ -204,7 +205,7 @@ Robinhood Mainnet Data Feed Directory 给出的 ETH/USD 配置为：
 
 | 方案 | Robinhood 当前状态 | 与现有 Handler 的兼容性 | 本计划结论 |
 | --- | --- | --- | --- |
-| API3 | API3 Market 已提供 Robinhood/ETH feeds | ReaderProxy 可实现 Chainlink `AggregatorV2V3Interface` 的最新值/时间读取，但需选择 communal 或 dApp-specific/OEV proxy，并重新验证 heartbeat、round 语义和地址 | 可作为后续价格备援研究；不解决 Sequencer Uptime |
+| API3 | API3 Market 已提供 Robinhood/ETH feeds | ReaderProxy 可实现 Chainlink `AggregatorV2V3Interface` 的最新值/时间读取，但需选择 communal 或 dApp-specific/OEV proxy，并重新验证 heartbeat、round 语义和地址 | 可作为后续价格备援研究；本次不采用 |
 | Pyth Core | 官方 EVM Core 部署列表当前没有 Robinhood | Pull Oracle 需要更新 payload/fee，不能直接用于当前只读 Handler | 不采用 |
 | Pyth Pro | Robinhood 有官方 EVM verifier proxy `0xACeA761c27A909d4D3895128EBe6370FDE2dF481`，双 RPC runtime 一致；当前 implementation 为 `0xD8f4A467AbeC64Bc944eee1325B9007879B6555b` | 需要订阅 WebSocket、把签名价格随交易传入并支付验证费；会改变 Handler ABI 和无后端边界 | 不作为本次替代 |
 | Chainlink Data Streams | Robinhood 官方支持 | Pull report + Verifier 模式，需要 offchain report；不是当前同步 view feed | 不作为本次 Handler Oracle |
@@ -213,7 +214,7 @@ Robinhood Mainnet Data Feed Directory 给出的 ETH/USD 配置为：
 综合可靠性、官方支持和改动面，价格源选择 Chainlink Standard ETH/USD；API3 保留为
 未来独立方案，不把两个接口未经审计地混合成“自动切换 Oracle”。
 
-### 3.3 Sequencer Uptime 硬门禁
+### 3.3 显式无 Sequencer 检查模式
 
 截至本文日期：
 
@@ -223,19 +224,25 @@ Robinhood Mainnet Data Feed Directory 给出的 ETH/USD 配置为：
 - 普通 RPC WSS 或 Arbitrum sequencer transaction feed 只能供链下客户端接收消息，
   不能由 Handler 合约读取 `answer/startedAt`。
 
-处理方式：
+用户已明确决定不等待该 Feed，Robinhood Handler 按以下方式实现：
 
-1. 向 Robinhood/Chainlink 获取并等待正式发布的 Robinhood Mainnet Uptime Feed
-   Proxy。
-2. 收到地址后先标记“外部提供、待验证”，执行 EIP-55、官方来源、双 RPC runtime、
-   `latestRoundData()` 的 `answer`/`startedAt` 和 3,600 秒恢复宽限回放。
-3. 只有该地址进入 Handler 常量和候选指纹后，才允许进入部署阶段。
-4. 不接受零地址、EOA、自建中心化 boolean 合约、普通 WSS URL或“先不检查”的临时实现。
+1. 直接使用 3.1 节已验证的 Chainlink Standard ETH/USD Proxy。
+2. `_isSequencerReady()` 使用与 Ethereum Handler 对称的显式 `pure true` 分支，并在
+   源码、README 和测试中标明这是用户批准的 Robinhood L2 例外；不得定义或调用
+   Robinhood Sequencer Feed 占位地址。
+3. `SEQUENCER_UNAVAILABLE` 枚举只为保持共享 ABI 兼容，在 Robinhood 分支中不可达；
+   不改变既有前端解码 schema。
+4. Oracle 仍必须拒绝非正答案、零 round、未来时间、未完成 round、decimals 不为 `8`
+   及 `updatedAt` 超过 `86,400 s` 的结果。
+5. `POOL_SPOT` 与 `QUOTE_ESTIMATE` 继续只用于前端展示；禁止参与用户交易的 `minOut`、
+   授权、calldata、借贷、清算或其他安全关键结算。
+6. 不接受零地址、EOA、自建/第三方固定返回正常的 Router、其他链 Uptime Feed、
+   普通 WSS URL 或状态页作为替代。
 
-若用户后续明确要求在没有 uptime feed 时上线，需要先修改
-[`../project-rules.md`](../project-rules.md) 和
-[`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)，完成独立
-风险评审；这不属于本计划默认授权。
+已知残余风险是：当 Robinhood Sequencer 停机或刚恢复时，只要最后一轮 ETH/USD 尚未
+超过 86,400 秒，Handler 无法单独识别该状态，可能继续返回一份仍在 heartbeat 内但不
+代表当前可执行市场的展示价格。RouteFi 的固定路线报价、`minOut`、最终
+`eth_estimateGas` 和交易提交保持独立；Handler 失败或价格不可用不得阻断它们。
 
 ## 4. 前端接入方案
 
@@ -330,16 +337,16 @@ venue metadata 只能从 Robinhood QuoteEngine 的真实路线样本和可核验
 
 ### 6.1 复用边界
 
-官方 Uptime Feed 地址可用并通过初核后，新增 `ca/robinhood/`，以
-Base/Ethereum/Arbitrum 的当前 internal-anchor 版本为基线，不得以
+计划审核通过后新增 `ca/robinhood/`，以 Ethereum 的显式无 Sequencer 分支和
+Base/Arbitrum 的 L2 internal-anchor 验证覆盖为基线，不得以
 `ca/bsc/Handler.sol` 为模板，也不得先写零地址占位。Robinhood 必改项包括：
 
 - 构造时 chain ID 门禁改为 `4663`；
 - WETH 改为 Robinhood WETH；
 - Native/USD 改为 Chainlink Standard ETH/USD；
 - Oracle decimals 为 `8`，stale 为 `86,400 s`；
-- Sequencer Uptime Feed 使用待官方发布的 Robinhood 地址，grace period 为
-  `3,600 s`；
+- Sequencer 检查采用显式、可测试的 `pure true` 分支，不定义 Feed 地址和 grace
+  period，不执行 Uptime Feed 外部调用；
 - 验证脚本 RPC、固定区块、地址指纹和错误名全部使用 Robinhood；
 - 价格继续使用调用方传入的当前链 QuoteEngine；
 - `poolDetection=false`、`routedTax=true`、`independentTax=false`；
@@ -374,7 +381,8 @@ taxSampleWei = 100_000_000_000_000
 
 - receipt、直接创建交易、creation input 和本地 source/bytecode 指纹；
 - immutable owner、runtime、EIP-170、非代理槽；
-- 双 RPC 一致性、Oracle/Sequencer、RouteFi 调用方门禁；
+- 双 RPC 一致性、Oracle stale/round/decimals、显式无 Sequencer 分支、RouteFi
+  调用方门禁；
 - funded 样本、三阶段真实余额只读模拟和提款权限。
 
 通过后才把同一地址独立写入前端 Handler Profile。
@@ -426,7 +434,8 @@ Manifest、JSON、图片、hash、Content-Type、缓存和 CORS。
 
 - descriptor、legacy `AppChain`、Registration、Profile、RPC 和 chain ID 一致；
 - 所有地址 EIP-55、非零、双 RPC runtime 一致，Proxy implementation 漂移可检测；
-- WETH9、USDG decimals、Multicall3、Chainlink round 和 Sequencer 门禁；
+- WETH9、USDG decimals、Multicall3、Chainlink round/stale 和显式无 Sequencer
+  分支；
 - RouteFi Best/Fixed Route Exact Input/Output、route hash、SwapExecutor simulation；
 - V2 Factory/Router/WETH、V3 Factory/PositionManager/fee/tickSpacing；
 - 默认币对 ETH/USDG、common tokens 和远程 Token List 不串链；
@@ -487,17 +496,18 @@ V2/V3 完整生命周期、交易历史、浏览器链接、失败路径和 RPC 
 
 ## 9. 分阶段实施与提交
 
-### 阶段 A：Feed 公布前的证据
+### 阶段 A：候选前证据
 
 - 固化地址、runtime、Proxy、RPC、Uniswap 和 RouteFi 只读验证脚本。
 - 完成 Token List/Ranking 联调 payload 与图片候选。
-- 等待官方 Sequencer Uptime Feed；不创建占位 Handler，不修改生产
-  descriptor/Registry。
+- 固化 Chainlink ETH/USD round、decimals、heartbeat 和双 RPC 回放证据。
+- 记录用户批准的显式无 Sequencer 检查决定；不创建 Uptime Feed 占位地址，不修改
+  生产 descriptor/Registry。
 
 ### 阶段 B：Handler
 
-- Uptime Feed 发布并通过地址门禁后创建 `ca/robinhood` 候选、常量、验证脚本和
-  未部署 deployment 记录。
+- 计划审核通过后创建 `ca/robinhood` 候选、常量、验证脚本和未部署 deployment
+  记录。
 - 完成 candidate price/security/state-override 门禁和安全审查。
 - 用户自行部署并提供地址/交易；完成部署后只读验收。
 - 用户明确确认后自行充值 `0.0001 ETH`；完成 funded 验收。
@@ -524,7 +534,7 @@ V2/V3 完整生命周期、交易历史、浏览器链接、失败路径和 RPC 
 
 ## 10. 预计文件范围
 
-Feed 公布前：
+候选前证据：
 
 ```text
 scripts/**robinhood**
@@ -532,7 +542,7 @@ tests/**robinhood**
 docs/audits/robinhood-handler-predeploy-audit.md
 ```
 
-Feed 公布后的 Handler 候选阶段：
+Handler 候选阶段：
 
 ```text
 ca/robinhood/**
@@ -568,7 +578,9 @@ docs/manual-verification/robinhood-mainnet.md
 
 - [ ] 接受链 key 使用 `robinhood`、UI 名称使用 `Robinhood Chain`。
 - [ ] 接受 Chainlink Standard ETH/USD 作为主价格源，不使用 SVR。
-- [ ] 接受在官方 Sequencer Uptime Feed 地址公布前不开放生产链入口。
+- [x] 接受 Robinhood Handler 显式不使用 Sequencer Uptime Feed，直接读取
+  Chainlink Standard ETH/USD，并接受 Sequencer 停机/恢复状态无法由 Handler 单独
+  判断的残余风险。
 - [ ] 接受闭源 RouteFi 以用户身份担保 + 创建交易 + 双 RPC runtime/codehash +
   ABI/只读行为门禁接入，并知悉无法替代源码审计。
 - [ ] 接受 WETH/USDG 为可升级 Proxy，并启用 implementation 漂移门禁。
@@ -578,9 +590,9 @@ docs/manual-verification/robinhood-mainnet.md
 - [ ] 提供或确认生产 Token List 的完整代币集合。
 - [ ] 提供或确认生产榜单的非空条目、顺序、文案和社交链接。
 
-当前唯一阻止进入 Handler 部署和生产启用的链级参数是官方 Sequencer Uptime Feed。
-Handler 地址、部署交易、Token List 全量内容和榜单内容则属于后续实施/运营交付，不应
-在本计划阶段编造。
+Sequencer Uptime Feed 已按用户决定从阻塞项移除。当前进入生产启用前仍需完成
+Handler 候选审查、用户部署、部署后验收、Token List 全量内容和非空榜单内容；这些
+属于后续实施/运营交付，不应在本计划阶段编造。
 
 ## 12. 完成定义与回滚
 
@@ -588,7 +600,8 @@ Handler 地址、部署交易、Token List 全量内容和榜单内容则属于�
 
 - 所有核心地址有 EIP-55、来源、双 RPC runtime 和 Proxy/非 Proxy 证据；
 - RouteFi 闭源残余风险已被用户接受，ABI、Exact Input/Output 和 Swap 模拟通过；
-- Chainlink ETH/USD 和官方 Sequencer Uptime Feed 均通过固定区块回放；
+- Chainlink ETH/USD 通过固定区块回放，显式无 Sequencer 分支通过源码、bytecode 和
+  行为测试，且不存在 Uptime Feed 占位地址或外部调用；
 - Handler 已由用户部署、充值精确 `0.0001 ETH` 并通过 funded 门禁；
 - Uniswap V2/V3 读取、估算和真实小额生命周期通过；
 - `4663` Token List 与非空 Ranking 已由真实 CDN 原子发布；
