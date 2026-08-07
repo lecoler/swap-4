@@ -139,6 +139,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 完整代码门禁为 `pnpm run check`，覆盖 ESLint、单元/组件测试、RPC 配置、
   i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC 泄漏、生产日志和
   首屏 runtime 边界；发布前使用 `pnpm run check:full` 追加 E2E。
+- CSS 兼容门禁已禁止在 `border`、`border-top` 等边框简写中直接使用
+  `color-mix()`；全站混合色边框统一先声明静态主题边框，再以颜色长属性渐进
+  增强，避免部分移动 WebView 把金额框、交易详情等低对比度描边渲染为黑色。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
   当前预算和测量方法见 [`performance-budget.md`](performance-budget.md)。
 - `.env` 与所有秘密文件不得被读取或输出；生产构建同时扫描内部 RPC 与调试
@@ -146,12 +149,13 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-07 仓库验证快照
 
-- `pnpm run check` 通过：263 个测试文件、1799 个单元/组件测试全部通过；
+- `pnpm run check` 通过：263 个测试文件、1800 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1040 个模块。
-- 最近一次 Chromium E2E 全量快照为 2026-08-05：32 个用例全部通过；本次新增
-  功能另使用连接 TokenPocket 的本地页面完成 Swap 与 Liquidity 可视化检查，
-  未触发真实钱包的添加代币请求。
+- `pnpm run test:e2e` 通过：33 个 Chromium 用例全部通过，其中旧设备专项覆盖
+  360×740、390×844、768×900 与 1280×900 四组视口。此前新增功能使用连接
+  TokenPocket 的本地页面完成 Swap 与 Liquidity 可视化检查，未触发真实钱包的
+  添加代币请求。
 - Native Wrap、Native Unwrap、Exact Output 提交和“提交后写入交易历史”
   四个历史失败已修复：BSC E2E RPC 补齐 `eth_estimateGas`，RouteFi 原生币输入
   独立等待后台 Gas Price readiness，钱包连接启用默认 Gas 刷新时立即重启共享

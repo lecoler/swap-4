@@ -31,6 +31,10 @@ describe('CSS compatibility gate', () => {
         overflow-x: hidden;
         overflow-x: clip;
       }
+      .card {
+        border: 1px solid var(--line);
+        border-color: color-mix(in srgb, var(--line) 64%, transparent);
+      }
     `);
 
     expect(violations).toEqual([]);
@@ -45,6 +49,18 @@ describe('CSS compatibility gate', () => {
     expect(violations.map((violation) => violation.rule)).toEqual([
       'selector-support',
       'critical-state-color',
+    ]);
+  });
+
+  it('rejects color-mix in border shorthands that can fall back to currentColor', () => {
+    const violations = checkCssSource(`
+      .card { border: 1px solid color-mix(in srgb, var(--line) 64%, transparent); }
+      .divider { border-top: 1px solid color-mix(in srgb, var(--line) 40%, transparent); }
+    `);
+
+    expect(violations.map((violation) => violation.rule)).toEqual([
+      'border-color-fallback',
+      'border-color-fallback',
     ]);
   });
 });

@@ -1021,7 +1021,8 @@ html[data-theme='dark'] .brand-title {
 
 .copy-feedback-popover {
   background: var(--panel-elevated);
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  border: 1px solid var(--line);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
   border-radius: 999px;
   box-shadow: 0 10px 24px color-mix(in srgb, var(--shadow) 22%, transparent);
   color: var(--text);
@@ -1045,7 +1046,7 @@ html[data-theme='dark'] .brand-title {
 .amount-box {
   background: var(--panel-2);
   border: 1px solid var(--line);
-  border: 1px solid color-mix(in srgb, var(--line) 64%, transparent);
+  border-color: color-mix(in srgb, var(--line) 64%, transparent);
   border-radius: var(--radius);
   margin-bottom: 0;
   padding: 14px;
@@ -1655,7 +1656,8 @@ html[data-theme='dark'] .brand-title {
 
 .quote-details {
   background: var(--panel-2);
-  border: 1px solid color-mix(in srgb, var(--line) 64%, transparent);
+  border: 1px solid var(--line);
+  border-color: color-mix(in srgb, var(--line) 64%, transparent);
   border-radius: var(--radius);
   margin-top: 12px;
   padding: 12px;
@@ -1916,7 +1918,8 @@ html[data-theme='dark'] .brand-title {
 
 .error {
   background: color-mix(in srgb, var(--danger) 10%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--danger) 34%, var(--panel));
+  border: 1px solid var(--danger);
+  border-color: color-mix(in srgb, var(--danger) 34%, var(--panel));
   border-radius: var(--radius);
   color: var(--danger);
   font-size: 12px;
@@ -2106,7 +2109,7 @@ html.dialog-open body {
 .network-note {
   background: var(--accent-soft);
   border: 1px solid var(--accent);
-  border: 1px solid color-mix(in srgb, var(--accent) 36%, transparent);
+  border-color: color-mix(in srgb, var(--accent) 36%, transparent);
   border-radius: var(--radius);
   color: var(--muted);
   margin: 0 0 12px;
@@ -2322,7 +2325,8 @@ html.dialog-open body {
     -webkit-backdrop-filter: blur(18px);
     backdrop-filter: blur(18px);
     background: color-mix(in srgb, var(--panel-elevated) 96%, transparent);
-    border-top: 1px solid color-mix(in srgb, var(--line) 82%, transparent);
+    border-top: 1px solid var(--line);
+    border-top-color: color-mix(in srgb, var(--line) 82%, transparent);
     bottom: 0;
     box-shadow: 0 -8px 28px color-mix(in srgb, var(--text) 10%, transparent);
     box-sizing: border-box;
@@ -2969,7 +2973,8 @@ button:focus-visible:not(:disabled) {
 
 .network-pending-runtime-loader .brand-loader {
   padding: 18px 24px;
-  border: 1px solid color-mix(in srgb, var(--line) 74%, transparent);
+  border: 1px solid var(--line);
+  border-color: color-mix(in srgb, var(--line) 74%, transparent);
   border-radius: 20px;
   background: color-mix(in srgb, var(--panel) 88%, transparent);
   box-shadow: var(--shadow);

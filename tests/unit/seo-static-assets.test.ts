@@ -167,7 +167,7 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-detail-info-row\[data-kind='contract'\] \.token-ranking-detail-info-value\s*\{[^}]*font-size:\s*11px;/s,
     );
     expect(styles).toMatch(
-      /\.token-ranking-detail-info-row \+ \.token-ranking-detail-info-row\s*\{[^}]*border-top:[^;]*20%[^;]*transparent/s,
+      /\.token-ranking-detail-info-row \+ \.token-ranking-detail-info-row\s*\{[^}]*border-top:\s*1px solid var\(--line\);[^}]*border-top-color:[^;]*20%[^;]*transparent/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-description-panel\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*padding:\s*12px;/s,

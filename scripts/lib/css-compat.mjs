@@ -1,5 +1,6 @@
 const DYNAMIC_VIEWPORT_UNIT = /(?:^|[^a-z])(?:dvh|svh|lvh)(?![a-z])/i;
 const CRITICAL_STATE_SELECTOR = /(?:\.(?:active|selected)\b|\[aria-(?:pressed|checked|selected)\s*=\s*['"]?true|\[aria-current\b|:checked\b)/i;
+const BORDER_SHORTHAND_PROPERTY = /^border(?:-(?:top|right|bottom|left|block|inline|block-start|block-end|inline-start|inline-end))?$/i;
 
 function lineAt(source, index) {
   return source.slice(0, index).split('\n').length;
@@ -121,6 +122,15 @@ export function checkCssSource(source, file = '<inline.css>') {
     }
 
     rule.declarations.forEach((declaration, index) => {
+      if (BORDER_SHORTHAND_PROPERTY.test(declaration.property) && declaration.value.includes('color-mix(')) {
+        violations.push(createViolation(
+          file,
+          rule.line,
+          'border-color-fallback',
+          `"${declaration.property}: ${declaration.value}" 不得把 color-mix() 放入边框简写；请先用静态令牌声明边框，再通过 border-color 渐进增强`,
+        ));
+      }
+
       if (DYNAMIC_VIEWPORT_UNIT.test(declaration.value)) {
         const hasFallback = rule.declarations
           .slice(0, index)

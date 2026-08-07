@@ -150,7 +150,8 @@
 .token-ranking-status {
   align-items: center;
   background: color-mix(in srgb, var(--success) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--success) 38%, transparent);
+  border: 1px solid var(--success);
+  border-color: color-mix(in srgb, var(--success) 38%, transparent);
   border-radius: 999px;
   color: var(--success);
   display: inline-flex;
@@ -172,7 +173,8 @@
 
 .token-ranking-internal-badge {
   background: color-mix(in srgb, var(--tech-blue) 12%, transparent);
-  border: 1px solid color-mix(in srgb, var(--tech-blue) 38%, transparent);
+  border: 1px solid var(--tech-blue);
+  border-color: color-mix(in srgb, var(--tech-blue) 38%, transparent);
   border-radius: var(--radius) 0 8px 0;
   color: var(--tech-blue);
   font-size: 9px;
@@ -385,7 +387,8 @@
 }
 
 .token-ranking-detail-info-row + .token-ranking-detail-info-row {
-  border-top: 1px solid color-mix(in srgb, color-mix(in srgb, var(--line) 72%, var(--text)) 20%, transparent);
+  border-top: 1px solid var(--line);
+  border-top-color: color-mix(in srgb, color-mix(in srgb, var(--line) 72%, var(--text)) 20%, transparent);
 }
 
 .token-ranking-detail-info-icon {
@@ -463,7 +466,8 @@
 
 .token-ranking-description-panel {
   background: color-mix(in srgb, var(--accent) 5%, var(--panel));
-  border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--line));
+  border: 1px solid var(--line);
+  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
   border-radius: var(--radius);
   padding: 12px;
 }

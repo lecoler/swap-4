@@ -83,7 +83,8 @@
 
 .site-footer-node-popover {
   background: var(--panel-elevated);
-  border: 1px solid color-mix(in srgb, var(--accent) 26%, var(--line));
+  border: 1px solid var(--line);
+  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
   border-radius: 12px;
   box-shadow: 0 14px 32px color-mix(in srgb, var(--shadow) 24%, transparent);
   color: var(--text);
@@ -121,7 +122,8 @@
 
 .site-footer-node-dot {
   background: currentColor;
-  border: 2px solid color-mix(in srgb, currentColor 16%, var(--panel));
+  border: 2px solid var(--panel);
+  border-color: color-mix(in srgb, currentColor 16%, var(--panel));
   border-radius: 999px;
   box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 13%, transparent);
   height: 12px;
