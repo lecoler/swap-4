@@ -1,4 +1,4 @@
-import { normalizeStaticDataBaseUrl } from './config';
+import { getStaticDataBaseUrl, normalizeStaticDataBaseUrl } from './config';
 import { decodeUtf8, sha256Hex } from './digest';
 import { parseBannersPayload, parseStaticDataManifest } from './schema';
 import type {
@@ -307,7 +307,7 @@ let defaultClient: StaticDataClient | undefined;
 
 export function getDefaultStaticDataClient(): StaticDataClient {
   defaultClient ??= createStaticDataClient({
-    baseUrl: import.meta.env.VITE_STATIC_DATA_BASE_URL,
+    baseUrl: getStaticDataBaseUrl(),
     storage: typeof localStorage === 'undefined' ? undefined : localStorage,
   });
   return defaultClient;

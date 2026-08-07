@@ -27,6 +27,9 @@
 - 内容对象不可原地覆盖；只有 `/manifest.json` 使用稳定路径。
 - JSON 使用 UTF-8、无 BOM，时间使用 `YYYY-MM-DDTHH:mm:ssZ`。
 - URL 必须是站点根相对路径，不使用外部图片、query 参数或 `..`。
+- 每个生产前端域名都必须通过同源 CDN/网关暴露上述 `/manifest.json` 与
+  `/data/**` 路径；前端不再携带固定跨域静态数据 host，同一份构建产物会使用
+  当前页面的 origin。
 
 ## 2. 主 Manifest
 

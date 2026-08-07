@@ -125,7 +125,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   SOL/WSOL、Token-2022、自定义 Mint、风险、K 线和本地历史。
 - 静态数据已接入 Manifest、Token List、Token Ranking、Banner、Announcements、
   SHA-256 校验、last-known-good 缓存、内容寻址发布和回滚。公告当前由统一静态
-  JSON 契约维护，不再存在待实施后端增量。
+  JSON 契约维护，不再存在待实施后端增量。生产客户端以当前部署站点 origin
+  读取 `/manifest.json` 与 `/data/**`，同一份构建产物不再固化静态数据域名。
 - 品牌 Loading 不预取 Banner feature、Manifest 或远端 Banner JSON。EVM Swap
   页面挂载后加载 Banner feature 并恢复 last-known-good 缓存；Solana 还需等待
   Banner 接近视口。远端 Manifest/payload 在主要内容就绪后至少 2000ms 的

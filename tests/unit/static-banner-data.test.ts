@@ -7,6 +7,7 @@ import {
   parseBannersPayload,
   parseStaticDataManifest,
   resolveStaticDataUrl,
+  resolveRuntimeStaticDataBaseUrl,
   selectActiveBanners,
   sha256Hex,
 } from '../../src/shared/static-data';
@@ -59,6 +60,28 @@ describe('static banner data', () => {
     expect(() => normalizeStaticDataBaseUrl('//evil.example')).toThrow();
     expect(() => normalizeStaticDataBaseUrl('/testResources?x=1')).toThrow();
     expect(() => normalizeStaticDataBaseUrl('/testResources/../data')).toThrow();
+  });
+
+  it('uses the current deployment origin in production', () => {
+    const baseUrl = resolveRuntimeStaticDataBaseUrl({
+      development: false,
+      developmentBaseUrl: 'https://fixed-build-host.example',
+    });
+
+    expect(baseUrl).toBe('/');
+    if (!baseUrl) throw new Error('Production static-data base URL is required');
+    expect(resolveStaticDataUrl(baseUrl, '/manifest.json', 'https://app.muskswap.club'))
+      .toBe('https://app.muskswap.club/manifest.json');
+    expect(resolveStaticDataUrl(baseUrl, '/manifest.json', 'https://muskswap.club'))
+      .toBe('https://muskswap.club/manifest.json');
+  });
+
+  it('keeps an explicit static-data override for local development only', () => {
+    expect(resolveRuntimeStaticDataBaseUrl({
+      development: true,
+      developmentBaseUrl: '/testResources/',
+    })).toBe('/testResources');
+    expect(resolveRuntimeStaticDataBaseUrl({ development: true })).toBeUndefined();
   });
 
   it('strictly validates manifest and banner payload fields', () => {

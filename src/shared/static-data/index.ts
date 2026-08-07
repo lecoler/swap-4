@@ -5,7 +5,11 @@ export {
   getDefaultStaticDataClient,
   clearDefaultStaticBannerClientForTests,
 } from './client';
-export { getStaticDataBaseUrl, normalizeStaticDataBaseUrl } from './config';
+export {
+  getStaticDataBaseUrl,
+  normalizeStaticDataBaseUrl,
+  resolveRuntimeStaticDataBaseUrl,
+} from './config';
 export { decodeUtf8, sha256Hex } from './digest';
 export { parseBannersPayload, parseStaticDataManifest } from './schema';
 export { parseTokenListPayload, parseTokenRankingPayload } from './token-schema';

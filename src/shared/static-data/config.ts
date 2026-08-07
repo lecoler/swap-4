@@ -14,6 +14,17 @@ export function normalizeStaticDataBaseUrl(value: string | null | undefined): st
   return input.replace(/\/+$/, '');
 }
 
+export function resolveRuntimeStaticDataBaseUrl(input: {
+  development: boolean;
+  developmentBaseUrl?: string;
+}): string | undefined {
+  if (!input.development) return '/';
+  return normalizeStaticDataBaseUrl(input.developmentBaseUrl);
+}
+
 export function getStaticDataBaseUrl(): string | undefined {
-  return normalizeStaticDataBaseUrl(import.meta.env.VITE_STATIC_DATA_BASE_URL);
+  return resolveRuntimeStaticDataBaseUrl({
+    development: import.meta.env.DEV,
+    developmentBaseUrl: import.meta.env.VITE_STATIC_DATA_BASE_URL,
+  });
 }

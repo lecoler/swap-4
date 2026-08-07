@@ -11,7 +11,13 @@ pnpm install
 pnpm run dev
 ```
 
-开发服务器与生产构建都使用对应环境文件中的 `VITE_STATIC_DATA_BASE_URL` 作为静态数据源。仓库内 `tests/fixtures/static-data` 仍通过只读的 `/testResources/**` 路径保留给单元测试和显式本地联调，但开发应用不再强制切换到该 fixture；生产构建不会包含这些测试文件。
+生产应用始终从当前部署站点的 origin 读取静态数据：部署在
+`https://app.muskswap.club` 时读取
+`https://app.muskswap.club/manifest.json`，部署在
+`https://muskswap.club` 时读取 `https://muskswap.club/manifest.json`。同一份生产产物
+不再固化静态数据域名。开发服务器仍可通过 `VITE_STATIC_DATA_BASE_URL` 显式覆盖；
+仓库内 `tests/fixtures/static-data` 通过只读的 `/testResources/**` 路径保留给单元测试
+和本地联调，生产构建不会包含这些测试文件。
 
 开发服务器启动前会先校验 RPC 配置。生产构建使用：
 
@@ -29,21 +35,24 @@ pnpm run package:zip
 
 `package:zip` 不会重新构建，只会把当前 `dist` 压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html`，然后移动到 `D:\LAN Sharing\www\musk-4`。只有这一步依赖 Windows PowerShell 和本机发布目录。
 
-生产产物固定部署在域名根路径 `/`。Web 服务器必须把 `/swap`、`/liquidity`、`/transactions` 及其尾斜杠形式回退到根目录 `index.html`；Vite 资源统一使用 `/assets/**` 根路径，因此多个部署域名可共用同一份 ZIP，不得把产物直接挂在子目录。
+生产产物固定部署在域名根路径 `/`。Web 服务器必须把 `/swap`、`/liquidity`、`/transactions` 及其尾斜杠形式回退到根目录 `index.html`，并在相同 origin 提供 `/manifest.json` 与 `/data/**`；Vite 资源统一使用 `/assets/**` 根路径，因此多个部署域名可共用同一份 ZIP，不得把产物直接挂在子目录。
 
 ## 环境变量
 
-Vite 会在开发和生产构建时分别读取 `.env.development` 与 `.env.production`。这两个文件已被 Git 忽略，可从 `.env.example` 复制后按环境配置：
+生产构建不需要配置静态数据域名。只有本地开发需要改用远端数据源或测试 Fixture
+时，才从 `.env.example` 复制开发配置：
 
 ```dotenv
-VITE_STATIC_DATA_BASE_URL=https://example.com
+VITE_STATIC_DATA_BASE_URL=/testResources
 ```
 
 | 变量 | 是否必填 | 作用 |
 | --- | --- | --- |
-| `VITE_STATIC_DATA_BASE_URL` | 否 | 开发与生产环境的静态数据服务根地址，用于读取 `/manifest.json` 及其索引的 Banner、代币列表、代币榜单和公告。对应环境未设置或留空时禁用远程静态数据；需要显式使用本地 fixture 时可配置为 `/testResources`。 |
+| `VITE_STATIC_DATA_BASE_URL` | 否 | 仅用于开发服务器配置静态数据根地址；未设置时禁用开发环境静态数据，可配置为 `/testResources` 或 HTTPS 远端地址。生产构建忽略该变量并始终使用当前部署站点 origin。 |
 
-地址支持 HTTPS 绝对 URL、同域根相对路径，以及仅用于本地开发的 `http://localhost`、`http://127.0.0.1` 或 `http://[::1]`。地址不能包含用户名、密码、查询参数或 hash，末尾 `/` 会自动移除。
+开发覆盖地址支持 HTTPS 绝对 URL、同域根相对路径，以及 `http://localhost`、
+`http://127.0.0.1` 或 `http://[::1]`。地址不能包含用户名、密码、查询参数或 hash，
+末尾 `/` 会自动移除。
 
 所有 `VITE_` 变量都会被打入浏览器产物，禁止在其中填写私钥、Token、RPC 密钥或其他秘密。GoPlus 与 GeckoTerminal 使用代码内固定的公共 API 地址，不再通过环境变量覆盖。
 
