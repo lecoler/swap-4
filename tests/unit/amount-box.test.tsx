@@ -66,6 +66,30 @@ describe('AmountBox', () => {
     expect(container.querySelector('.amount-balance .input-spinner')).toBeNull();
   });
 
+  it('renders the shared wallet-logo balance action for liquidity amount fields', () => {
+    const onClick = vi.fn();
+    const { container, getByRole } = render(
+      <AmountBox
+        label="USDT"
+        amount=""
+        balance="20"
+        balanceAction={{
+          iconSrc: '/assets/wallets/metamask.png',
+          label: '将 USDT 添加到 MetaMask',
+          onClick,
+        }}
+        onAmount={vi.fn()}
+        onToken={vi.fn()}
+      />,
+    );
+
+    const button = getByRole('button', { name: '将 USDT 添加到 MetaMask' });
+    expect(container.querySelector('.amount-balance-tools')?.firstElementChild).toBe(button);
+    expect(button.querySelector('img')?.getAttribute('src')).toBe('/assets/wallets/metamask.png');
+    fireEvent.click(button);
+    expect(onClick).toHaveBeenCalledOnce();
+  });
+
   it('hides quick amount buttons when no quick callback is provided', () => {
     const { container } = render(
       <AmountBox label="接收" amount="1" balance="1" onAmount={vi.fn()} onToken={vi.fn()} />,

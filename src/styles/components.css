@@ -1122,12 +1122,104 @@ html[data-theme='dark'] .brand-title {
   color: color-mix(in srgb, var(--danger) 68%, var(--muted));
 }
 
+.amount-balance-tools {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 1 auto;
+  gap: 6px;
+  min-width: 0;
+  position: relative;
+}
+
 .amount-balance {
   align-items: center;
   display: inline-flex;
   gap: 6px;
   min-width: 0;
   white-space: nowrap;
+}
+
+.amount-wallet-action {
+  align-items: center;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 5px;
+  cursor: pointer;
+  display: inline-flex;
+  flex: 0 0 24px;
+  height: 24px;
+  justify-content: center;
+  padding: 2px;
+  position: relative;
+  transition:
+    background-color var(--motion-fast),
+    border-color var(--motion-fast),
+    box-shadow var(--motion-fast);
+  width: 24px;
+}
+
+.amount-wallet-action img {
+  display: block;
+  height: 18px;
+  object-fit: contain;
+  width: 18px;
+}
+
+.amount-wallet-action:hover:not(:disabled),
+.amount-wallet-action:focus-visible {
+  background: var(--accent-soft);
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+  outline: 0;
+}
+
+.amount-wallet-action:disabled {
+  cursor: not-allowed;
+  opacity: 0.5;
+}
+
+.amount-wallet-action.busy {
+  cursor: wait;
+  opacity: 1;
+}
+
+.amount-wallet-action.busy::after {
+  animation: spin var(--loading-spin-duration) linear infinite;
+  border: 2px solid var(--line);
+  border-radius: 7px;
+  border-top-color: var(--accent);
+  content: '';
+  inset: -3px;
+  pointer-events: none;
+  position: absolute;
+}
+
+.amount-wallet-feedback {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  bottom: calc(100% + 7px);
+  box-shadow: var(--shadow);
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.35;
+  max-width: min(260px, calc(100vw - 48px));
+  padding: 5px 8px;
+  pointer-events: none;
+  position: absolute;
+  right: 0;
+  width: max-content;
+  z-index: 6;
+}
+
+.amount-wallet-feedback-success {
+  border-color: var(--success);
+  color: var(--success);
+}
+
+.amount-wallet-feedback-error {
+  border-color: var(--danger);
+  color: var(--danger);
 }
 
 .amount-label-line {

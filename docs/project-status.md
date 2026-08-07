@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-05
+更新时间：2026-08-07
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -65,6 +65,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   静态带入首屏。
 - EVM 支持 EIP-6963/EIP-1193 注入钱包发现、连接恢复、切链与加链。钱包链与
   项目链不一致时统一提示并阻止交易提交，不会在同一错链上下文反复弹窗。
+- EVM Swap 与 Liquidity 添加金额框会在 ERC-20 余额左侧显示当前连接钱包的
+  真实 Logo；点击前校验链、地址、metadata 与公共 RPC 合约代码，再通过
+  `wallet_watchAsset` 请求钱包添加代币。原生币不显示、错链时不自动切链，
+  该请求不签名、不消耗 Gas，也不伪造无法可靠读取的“已添加”状态。
 - 主题、语言、网络、交易设置、榜单和钱包提示统一写入版本化用户偏好；账户、
   pending 交易、历史和 RPC 健康状态使用独立生命周期记录。
 
@@ -110,8 +114,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   页面挂载后加载 Banner feature 并恢复 last-known-good 缓存；Solana 还需等待
   Banner 接近视口。远端 Manifest/payload 在主要内容就绪后至少 2000ms 的
   delayed idle 中校验，显式重试可绕过自动门禁。
-- EVM 与 Solana 共用全局交易 toast、区块浏览器入口和本地交易历史；
-  `/transactions` 按当前钱包和网络加载真实记录。
+- EVM 与 Solana 共用全局交易 toast、区块浏览器入口和本地交易历史；每条
+  toast 在创建或状态更新后显示 5 秒，悬停/聚焦时暂停，自动关闭只隐藏 UI。
+  EVM 隐藏后的 submitted 交易收到 success/failed 更新会重新显示，不影响
+  receipt 跟踪或 `/transactions` 按当前钱包和网络加载的真实记录。
 
 ## 技术与质量状态
 
@@ -125,12 +131,14 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - `.env` 与所有秘密文件不得被读取或输出；生产构建同时扫描内部 RPC 与调试
   标记。详细安全边界见 [`project-rules.md`](project-rules.md)。
 
-### 2026-08-05 仓库验证快照
+### 2026-08-07 仓库验证快照
 
-- `pnpm run check:full` 通过：260 个测试文件、1755 个单元/组件测试与
-  32 个 Chromium E2E 全部通过；
+- `pnpm run check` 通过：262 个测试文件、1777 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
-  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1030 个模块。
+  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1033 个模块。
+- 最近一次 Chromium E2E 全量快照为 2026-08-05：32 个用例全部通过；本次新增
+  功能另使用连接 TokenPocket 的本地页面完成 Swap 与 Liquidity 可视化检查，
+  未触发真实钱包的添加代币请求。
 - Native Wrap、Native Unwrap、Exact Output 提交和“提交后写入交易历史”
   四个历史失败已修复：BSC E2E RPC 补齐 `eth_estimateGas`，RouteFi 原生币输入
   独立等待后台 Gas Price readiness，钱包连接启用默认 Gas 刷新时立即重启共享

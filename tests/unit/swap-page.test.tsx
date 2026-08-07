@@ -1076,7 +1076,7 @@ describe('SwapPage quote timing', () => {
       .filter(([input]) => input.source === 'selection-orchestrator').length;
     const beforeOpen = selectionCallCount();
 
-    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
     const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
     await flushEffects();
     await waitFor(() => expect(refreshTokenList).toHaveBeenCalledWith(56, expect.any(Array), expect.any(AbortSignal)));
@@ -1593,7 +1593,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
 
-    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
     expect(await screen.findByRole('dialog', { name: '选择接收代币' })).toBeTruthy();
     fireEvent.click(screen.getAllByRole('button', { name: /USDC/ })[0]);
     await flushEffects();
@@ -1739,7 +1739,7 @@ describe('SwapPage quote timing', () => {
         ? heldRead
         : mockAggregateReadPlan(input));
 
-    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
     const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
     fireEvent.click(within(dialog).getAllByRole('button', { name: /USDC/ })[0]);
     await advanceTimersAndFlush(0);
@@ -1749,7 +1749,7 @@ describe('SwapPage quote timing', () => {
     expect(vi.mocked(executeAggregateReadPlan).mock.calls.some(([input]) =>
       input.source.startsWith('routefi:amount-refresh'))).toBe(true);
 
-    fireEvent.click(screen.getByRole('button', { name: /USDC/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'USDC' }));
     const returnDialog = await screen.findByRole('dialog', { name: '选择接收代币' });
     fireEvent.click(within(returnDialog).getAllByRole('button', { name: /USDT/ })[0]);
     await advanceTimersAndFlush(0);
@@ -1785,7 +1785,7 @@ describe('SwapPage quote timing', () => {
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
-    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
     const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
     fireEvent.click(within(dialog).getAllByRole('button', { name: /BNB/ })[0]);
     await flushEffects();
@@ -1863,7 +1863,7 @@ describe('SwapPage quote timing', () => {
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
-    fireEvent.click(screen.getByRole('button', { name: /USDT/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
     const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
     fireEvent.click(within(dialog).getAllByRole('button', { name: /BNB/ })[0]);
     await waitFor(() => expect(screen.queryByRole('dialog', { name: '选择接收代币' })).toBeNull());
@@ -2981,7 +2981,7 @@ describe('SwapPage quote timing', () => {
     })));
     fireEvent.click(await screen.findByRole('button', { name: /Buy USD1 now|立即购买 USD1/ }));
 
-    expect(screen.getByRole('button', { name: /BNB/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'BNB' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'USD1' })).toBeTruthy();
     expect((screen.getByLabelText(/支付|Pay/) as HTMLInputElement).value).toBe('');
     expect(submitSwapTx).not.toHaveBeenCalled();
@@ -3011,6 +3011,6 @@ describe('SwapPage quote timing', () => {
     await flushDynamicImports();
 
     expect(screen.getByRole('button', { name: /AAA/ })).toBeTruthy();
-    expect(screen.getByRole('button', { name: /USDT/ })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
   });
 });

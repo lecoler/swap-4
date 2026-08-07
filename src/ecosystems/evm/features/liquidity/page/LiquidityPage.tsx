@@ -56,6 +56,7 @@ import type { LiquidityDexType } from '../types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
+import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
 import { useLiquidityFormState, type LiquidityTokenSide } from './use-liquidity-form-state';
 import { useLiquidityV3RangeState } from './use-liquidity-v3-range-state';
 import {
@@ -157,6 +158,7 @@ function formatAutoAmountInput(value: number, decimals: number): string {
 
 export function LiquidityPage(props: LiquidityPageProps) {
   const { chainId } = props;
+  const walletWatchAsset = useWalletWatchAsset({ chainId, wallet: props.wallet });
   const {
     dexType,
     setDexType,
@@ -1031,6 +1033,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
             amountB={amountB}
             tokenABalance={tokenABalance}
             tokenBBalance={tokenBBalance}
+            tokenABalanceAction={walletWatchAsset.actionFor(tokenA)}
+            tokenBBalanceAction={walletWatchAsset.actionFor(tokenB)}
             amountAUsd={liquidityValuation?.amountInUsd}
             amountBUsd={liquidityValuation?.amountOutUsd}
             v2InitialPriceAtoB={v2InitialPriceAtoB}

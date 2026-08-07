@@ -18,6 +18,19 @@ export interface SwapRiskView {
   loading?: boolean;
 }
 
+export interface TokenBalanceActionView {
+  iconSrc: string;
+  label: string;
+  disabled?: boolean;
+  busy?: boolean;
+  feedback?: {
+    message: string;
+    tone: 'success' | 'error' | 'neutral';
+  };
+  onClick: () => void;
+  onIntent?: () => void;
+}
+
 export interface TokenAmountFieldViewProps {
   label: string;
   name: string;
@@ -32,6 +45,7 @@ export interface TokenAmountFieldViewProps {
   readonly?: boolean;
   loading?: boolean;
   refreshing?: boolean;
+  balanceAction?: TokenBalanceActionView;
   onAmount: (value: string) => void;
   onAmountIntent?: () => void;
   onToken: () => void;

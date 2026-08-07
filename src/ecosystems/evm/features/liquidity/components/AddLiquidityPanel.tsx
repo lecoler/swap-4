@@ -6,6 +6,7 @@ import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
 import { t } from '../../../../../shared/i18n';
 import type { Token } from '../../../domains/routefi/types';
+import type { TokenBalanceActionView } from '../../../../../shared/components/swap/types';
 import type { LiquidityDexType, LiquidityV3AddMode } from '../types';
 import type { V3RangeMode } from '../v3-simple-add-flow';
 import { V3SimpleRangeSelector } from './V3SimpleRangeSelector';
@@ -57,6 +58,8 @@ interface AddLiquidityPanelProps {
   amountB: string;
   tokenABalance?: string;
   tokenBBalance?: string;
+  tokenABalanceAction?: TokenBalanceActionView;
+  tokenBBalanceAction?: TokenBalanceActionView;
   amountAUsd?: number;
   amountBUsd?: number;
   v2InitialPriceAtoB?: string;
@@ -114,6 +117,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
         amount={props.amountA}
         token={props.tokenA}
         balance={props.tokenABalance}
+        balanceAction={props.tokenABalanceAction}
         usd={props.amountAUsd}
         tokenSelectionDisabled={props.tokenSelectionDisabled}
         onAmount={props.onAmountA}
@@ -126,6 +130,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
         amount={props.amountB}
         token={props.tokenB}
         balance={props.tokenBBalance}
+        balanceAction={props.tokenBBalanceAction}
         usd={props.amountBUsd}
         tokenSelectionDisabled={props.tokenSelectionDisabled}
         onAmount={props.onAmountB}

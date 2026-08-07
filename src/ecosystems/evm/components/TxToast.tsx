@@ -17,6 +17,7 @@ export function TxToast() {
           id: notification.id,
           status: notification.status,
           title: notification.title,
+          updatedAt: notification.updatedAt,
           chainLabel: chain.name,
           chainIconSrc: chainAsset.src,
           txId: txHash,

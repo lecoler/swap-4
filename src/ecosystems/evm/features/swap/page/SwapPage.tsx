@@ -51,6 +51,7 @@ import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
+import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
 import {
   readSwapApprovalMode,
   writeSwapApprovalMode,
@@ -220,6 +221,7 @@ const loadHandlerTaxEffectHost = () =>
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
+  const walletWatchAsset = useWalletWatchAsset({ chainId, wallet });
   const coreCapabilities = getLoadedEvmCoreProfile(chainId)?.capabilities;
   const riskDetectionEnabled = coreCapabilities?.riskDetection !== false;
   const klineEnabled = coreCapabilities?.kline !== false;
@@ -1846,6 +1848,8 @@ export function SwapPage(props: SwapPageProps) {
           receiveAmount={receiveAmount}
           payBalance={payBalance}
           receiveBalance={receiveBalance}
+          payBalanceAction={walletWatchAsset.actionFor(tokenIn)}
+          receiveBalanceAction={walletWatchAsset.actionFor(tokenOut)}
           walletConnected={wallet ? (wallet.chainId === chainId || 0) : false}
           payLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'receive'}
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}

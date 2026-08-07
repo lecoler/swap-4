@@ -4,6 +4,7 @@ import { TokenAvatarView } from '../TokenAvatarView';
 import { TokenSelectButtonView } from '../TokenSelectButtonView';
 import type { TokenAmountFieldViewProps } from './types';
 import { RiskIndicatorView } from './RiskIndicatorView';
+import { TokenBalanceView } from './TokenBalanceView';
 
 function amountInputClass(value: string): string {
   const compactLength = value.replace(/[.,\s]/g, '').length;
@@ -30,10 +31,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
             </span>
           ) : null}
         </span>
-        <span class="muted amount-balance" aria-label={t('Balance {{balance}}', { balance: props.balance ?? '--' })}>
-          <span class="balance-icon" aria-hidden="true" />
-          <span class="amount-balance-value">{props.balance ?? '--'}</span>
-        </span>
+        <TokenBalanceView balance={props.balance ?? '--'} action={props.balanceAction} />
       </div>
       <div class="amount-row w-row-between">
         <input

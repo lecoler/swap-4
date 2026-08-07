@@ -22,7 +22,7 @@ describe('tx notifications', () => {
     expect(getTxNotifications().map((item) => item.id)).toEqual(['tx_2', 'tx_1']);
   });
 
-  it('updates and dismisses a notification', () => {
+  it('updates and hides a notification', () => {
     notifyTx({ id: 'tx_1', chainId: 56, title: '撤出流动性', status: 'submitted' });
 
     notifyTxSuccess('tx_1', { txHash: `0x${'c'.repeat(64)}` });
@@ -30,6 +30,19 @@ describe('tx notifications', () => {
 
     dismissTxNotification('tx_1');
     expect(getTxNotifications()).toEqual([]);
+  });
+
+  it('shows a hidden notification again when its transaction status updates', () => {
+    notifyTxSubmitted({ id: 'tx_1', chainId: 56, title: '交易' });
+    const submittedAt = getTxNotifications()[0].updatedAt;
+
+    dismissTxNotification('tx_1');
+    expect(getTxNotifications()).toEqual([]);
+
+    notifyTxSuccess('tx_1');
+    expect(getTxNotifications()).toHaveLength(1);
+    expect(getTxNotifications()[0]).toMatchObject({ id: 'tx_1', status: 'success' });
+    expect(getTxNotifications()[0].updatedAt).toBeGreaterThan(submittedAt);
   });
 
   it('notifies subscribers when records change', () => {

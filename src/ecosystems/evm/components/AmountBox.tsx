@@ -3,6 +3,8 @@ import { t } from '../../../shared/i18n';
 import type { TokenRiskSummary } from '../domains/risk/token-risk-model';
 import type { Token } from '../domains/routefi/types';
 import { formatPriceImpactBps, getPriceImpactLevel } from '../domains/market/price-impact';
+import { TokenBalanceView } from '../../../shared/components/swap/TokenBalanceView';
+import type { TokenBalanceActionView } from '../../../shared/components/swap/types';
 import { RiskIndicator } from './RiskIndicator';
 import { TokenSelectButton } from './TokenSelectButton';
 
@@ -19,6 +21,7 @@ interface AmountBoxProps {
   loading?: boolean;
   readonly?: boolean;
   tokenSelectionDisabled?: boolean;
+  balanceAction?: TokenBalanceActionView;
   onAmount: (value: string) => void;
   onToken: () => void;
   onOpenRisk?: () => void;
@@ -51,10 +54,7 @@ export function AmountBox(props: AmountBoxProps) {
           <span class="amount-label">{props.label}</span>
           {props.loading ? <span class="input-spinner" aria-label={t('Confirming quote')} /> : null}
         </span>
-        <span class="muted amount-balance" aria-label={t('Balance {{balance}}', { balance: balanceText })}>
-          <span class="balance-icon" aria-hidden="true" />
-          <span class="amount-balance-value">{balanceText}</span>
-        </span>
+        <TokenBalanceView balance={balanceText} action={props.balanceAction} />
       </div>
       <div class="amount-row w-row-between">
         <input

@@ -46,6 +46,37 @@ describe('TokenAmountField', () => {
     expect(container.querySelector('.amount-label-line .input-spinner')).toBeNull();
   });
 
+  it('places the connected wallet logo action before the balance icon and value', () => {
+    const onAddToken = vi.fn();
+    const { container, getByRole } = render(
+      <TokenAmountField
+        label="Receive"
+        name="receive"
+        amount=""
+        balance="12.5"
+        token={{ id: 'usdt', symbol: 'USDT' }}
+        balanceAction={{
+          iconSrc: '/assets/wallets/tokenpocket.png',
+          label: '将 USDT 添加到 TokenPocket',
+          onClick: onAddToken,
+        }}
+        onAmount={vi.fn()}
+        onToken={vi.fn()}
+      />,
+    );
+
+    const action = getByRole('button', { name: '将 USDT 添加到 TokenPocket' });
+    const tools = container.querySelector('.amount-balance-tools')!;
+    expect(tools.firstElementChild).toBe(action);
+    expect(action.querySelector('img')?.getAttribute('src')).toBe('/assets/wallets/tokenpocket.png');
+    expect(action.nextElementSibling?.classList.contains('amount-balance')).toBe(true);
+    expect(action.nextElementSibling?.querySelector('.balance-icon')).toBeTruthy();
+    expect(action.nextElementSibling?.querySelector('.amount-balance-value')?.textContent).toBe('12.5');
+
+    fireEvent.click(action);
+    expect(onAddToken).toHaveBeenCalledOnce();
+  });
+
   it('renders a field hint and ignores readonly amount input events', () => {
     const onAmount = vi.fn();
     const { container, getByText } = render(

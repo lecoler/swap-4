@@ -7,7 +7,11 @@ import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import { t } from '../../../../../shared/i18n';
 import { formatBalanceAmount, formatUsdAmount } from '../../../../../shared/format/number';
 import { SwapPanelView } from '../../../../../shared/components/swap/SwapPanelView';
-import type { SwapRiskView, SwapTokenView } from '../../../../../shared/components/swap/types';
+import type {
+  SwapRiskView,
+  SwapTokenView,
+  TokenBalanceActionView,
+} from '../../../../../shared/components/swap/types';
 import { formatPriceImpactBps, getPriceImpactLevel } from '../../../domains/market/price-impact';
 import { TokenAvatar } from '../../../components/TokenAvatar';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
@@ -33,6 +37,8 @@ interface SwapPanelProps {
   receiveAmount: string;
   payBalance?: string;
   receiveBalance?: string;
+  payBalanceAction?: TokenBalanceActionView;
+  receiveBalanceAction?: TokenBalanceActionView;
   /** `0` means the wallet is connected on another network. */
   walletConnected?: boolean | 0;
   payLoading?: boolean;
@@ -188,6 +194,7 @@ export function SwapPanel(props: SwapPanelProps) {
         amount: props.payAmount,
         token: toSwapTokenView(props.tokenIn),
         balance: formatBalance(props.payBalance),
+        balanceAction: props.payBalanceAction,
         usdText: props.payAmount.trim() ? formatUsdAmount(props.valuation?.amountInUsd) : undefined,
         risk: toSwapRiskView(props.tokenInRisk, props.tokenInRiskLoading),
         loading: props.payLoading,
@@ -204,6 +211,7 @@ export function SwapPanel(props: SwapPanelProps) {
         amount: props.receiveAmount,
         token: toSwapTokenView(props.tokenOut),
         balance: formatBalance(props.receiveBalance),
+        balanceAction: props.receiveBalanceAction,
         usdText: props.receiveAmount.trim() ? formatUsdAmount(props.valuation?.amountOutUsd) : undefined,
         priceImpactText: props.receiveAmount.trim() ? formatPriceImpactBps(props.valuation?.estimatedImpactBps) : undefined,
         priceImpactLevel: getPriceImpactLevel(props.valuation?.estimatedImpactBps),

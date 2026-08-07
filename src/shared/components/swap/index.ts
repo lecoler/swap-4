@@ -3,6 +3,7 @@ export * from './SwapBanner';
 export * from './SwapBannerPlaceholder';
 export * from './SwapActionIcons';
 export * from './TokenAmountField';
+export * from './TokenBalanceView';
 export * from './ManageTokensDialogView';
 export * from './RiskIndicatorView';
 export * from './SwapChartDialogView';
