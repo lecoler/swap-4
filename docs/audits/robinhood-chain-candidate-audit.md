@@ -14,7 +14,7 @@
 pnpm run validate:robinhood:candidate -- --allow-pending-v4-registration
 ```
 
-本次执行时间为 `2026-08-07T06:55:07.078Z`。两个 HTTP endpoint
+本次复核执行时间为 `2026-08-07T07:17:38.000Z`。两个 HTTP endpoint
 `h4663-913c`、`h4663-rpc` 与 WSS endpoint `s4663-913c` 均返回 chain ID
 `4663`；HTTP CORS、JSON-RPC Batch、`eth_feeHistory` 和 EIP-1559 base fee 通过，
 WSS 握手与 `eth_chainId` 通过。报告和本文不记录完整 QuickNode URL。

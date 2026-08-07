@@ -2,8 +2,8 @@
 
 更新时间：2026-08-07
 
-状态：待执行；`rpc:add` 新链初始化能力和本地图标已完成，Robinhood 业务配置尚未进入生产 Registry；
-QuoteEngine V4 PoolKey 尚未注册，真实 V4 Route 最终验收待执行。该外部依赖不阻塞 Handler
+状态：执行中，已完成 RPC、基础链上候选与 Handler 部署候选，当前等待用户部署 Handler；Robinhood
+业务配置尚未进入生产 Registry。QuoteEngine V4 PoolKey 尚未注册，真实 V4 Route 最终验收待执行。该外部依赖不阻塞 Handler
 实现、用户部署和前端代码接入，只阻塞生产 Registry、生产构建与发布
 
 ## 1. 交付目标与执行边界
@@ -453,6 +453,9 @@ ca/robinhood/
 同时增加 Robinhood 的 candidate price/security、部署后 price/security、funded、withdraw
 和总体验证命令。命令与状态变更顺序固定为：
 
+候选结果记录在 `docs/audits/robinhood-handler-predeploy-audit.md`；源码、测试和部署资料位于
+`ca/robinhood/`。候选已通过，deployment JSON 保持空地址，等待用户部署。
+
 ```powershell
 pnpm run validate:handler:robinhood:price:candidate
 pnpm run validate:handler:robinhood:security:candidate
@@ -638,10 +641,10 @@ Control Chrome 与用户签名验收结果统一写入
 
 - [x] `rpc:add` 新链初始化实现、文档和测试通过；
 - [x] Robinhood 链图、浏览器图和 USDG 图标已转为本地 WebP，静态资源预算通过；
-- [ ] 三个 RPC 由脚本写入，chain ID、Batch、EIP-1559、CORS/WSS 和 fallback 通过；
+- [x] 三个 RPC 由脚本写入，chain ID、Batch、EIP-1559、CORS/WSS 和 fallback 通过；
 - [ ] UI 名称全部为 `Robinhood`；
-- [ ] 本文合约地址 checksum、双 RPC runtime 和关系验证通过；不读取 EIP-1967 槽；
-- [ ] WETH/USDG 配置地址、runtime、name、symbol、decimals 双 RPC 一致；
+- [x] 本文合约地址 checksum、双 RPC runtime 和关系验证通过；不读取 EIP-1967 槽；
+- [x] WETH/USDG 配置地址、runtime、name、symbol、decimals 双 RPC 一致；
 - [ ] RouteFi V2/V3/V4 Route 可消费，Exact Input 与 Exact Output 产品流程均通过；
 - [ ] 用户已注册 QuoteEngine V4 PoolKey；不带豁免参数的候选验证返回 passed，且当前
       QuoteResult 至少包含一个有效 `protocolType = 4` leg；
@@ -651,10 +654,10 @@ Control Chrome 与用户签名验收结果统一写入
 - [ ] 严格 V4 候选验证通过后，Handler 充值精确 `0.0001 ETH` 并通过真实价格、V2/V3
       paired-route 和 V4 independent-route 测税；回归币按执行区块实际 Route 动态选择，
       WOOF/MOW 不参与门禁，DEALSEAL 完全排除；
-- [ ] Handler 通过 V4 StateView 读取非零 pool state 并计算 `POOL_SPOT`，读取失败时
+- [x] Handler 候选通过 V4 StateView 读取非零 pool state 并计算 `POOL_SPOT`，读取失败时
       `QUOTE_ESTIMATE` 回退可用；V4 adapter 使用 native zero、价格 leg 使用 WETH 时
       仍返回正价格；
-- [ ] Handler 不调用 Sequencer Feed，失败不阻断 RouteFi；
+- [x] Handler 不调用 Sequencer Feed，失败不阻断 RouteFi；
 - [ ] ETH/USDG 双向 Exact Input 均有成功 receipt；
 - [ ] ETH/USDG 双向 Exact Output 均有成功 receipt；
 - [ ] V2/V3 Liquidity 生命周期完成；
