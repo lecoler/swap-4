@@ -183,10 +183,11 @@ V4 最终验收在 PoolKey 注册后一次完成到 Exact Input 可执行性和 
    买入、转账和卖出测税，并取得可解码结果；
 6. PoolKey 注册后，V4 Exact Input simulation、Gas 或 Handler V4 测税任一不通过，均阻塞
    生产 Registry 和发布，修正后重新执行本门禁；
-7. PoolKey 尚未注册、QuoteEngine 因此对 V4-only 样本稳定返回 `NO_ROUTE` 时，3.1 记录
-   `pending-v4-poolkey-registration`，不得伪造 Route 或把该结果记为 V4 通过；在 RPC、地址、
-   Oracle、常用币对和基础合约验证均通过后，可以继续 Handler 实现、用户部署和前端代码
-   接入；
+7. PoolKey 尚未注册、QuoteEngine 因此对 V4 样本没有返回任何 `protocolType = 4` Route
+   时，3.1 记录 `pending-v4-poolkey-registration`；该状态既可能是结构化 `NO_ROUTE`，也
+   可能是合法 V2/V3 fallback Route。不得伪造 V4 Route 或把 fallback 记为 V4 通过；在
+   RPC、地址、Oracle、常用币对和基础合约验证均通过后，可以继续 Handler 实现、用户部署
+   和前端代码接入；
 8. Handler 不存储 PoolKey，QuoteEngine/SwapExecutor 仍由调用方运行时传入。后续注册
    PoolKey 不要求重新部署 Handler；但真实 V4 联调暴露 Handler 实现缺陷时，必须修正、
    重新部署并更新 Profile，未通过前不得进入生产 Registry。
@@ -346,9 +347,10 @@ DEALSEAL `0xC45435B1B1B6DbB64c220a3ad1e5f2e32276e31A` 由已移除的历史交�
 从历史交易、链上扫描结果或审计缓存重新引入，验证脚本不得将其作为输入或附加诊断。
 后续非特殊 V4 替代样本必须先由用户确认，再追加到当次候选审计的输入集；确认前保持
 “非特殊 V4 验收样本待确认”状态。
-用户已说明当前 V4-only 样本的 `NO_ROUTE` 原因是 QuoteEngine 尚未注册对应 PoolKey；该状态
-只允许作为部署前的外部依赖记录，不得解释为 V4 已通过或从最终完成门禁中删除。PoolKey
-注册后必须在当前区块重新询价，并按实际 `protocolType` 锁定 V4 回归样本。
+用户已说明 QuoteEngine 尚未注册对应 V4 PoolKey。2026-08-07 执行候选验证时，非特殊 V4
+样本可得到 V3 fallback，但没有任何 Route 含 `protocolType = 4`；该状态只允许作为部署前
+的外部依赖记录，不得解释为 V4 已通过或从最终完成门禁中删除。PoolKey 注册后必须在当前
+区块重新询价，并按实际 `protocolType` 锁定 V4 回归样本。
 用户提供的 V2/V3/V4 分组仅描述预期流动性来源，前端和验收脚本始终以当次 QuoteResult
 的实际 `protocolType` 选择 Handler 入口。
 
@@ -394,8 +396,10 @@ V4 价格实现必须覆盖 adapterData 使用 native ETH 零地址、价格 leg
 - `package.json` 的 `validate:robinhood:candidate`
 
 同一验证脚本支持两种严格用途：开发开始时仅可显式传入
-`--allow-pending-v4-registration`，把“用户尚未注册 PoolKey 且 V4-only 样本稳定
-`NO_ROUTE`”记录为待处理外部依赖；生产验收必须不带该参数重新执行，V4 未通过时返回失败。
+`--allow-pending-v4-registration`，把“用户尚未注册 PoolKey，且 V4 样本没有任何
+`protocolType = 4` Route”记录为待处理外部依赖；未注册状态可能返回 `NO_ROUTE`，也可能
+由 QuoteEngine 选出 V2/V3 fallback Route。生产验收必须不带该参数重新执行，V4 未通过时
+返回失败。
 该参数不得忽略 RPC、地址、runtime、Oracle、常用币对、Exact Output 或其他 RouteFi 错误。
 
 验证脚本必须完成：
@@ -419,11 +423,12 @@ V4 价格实现必须覆盖 adapterData 使用 native ETH 零地址、价格 leg
 审计文档记录验证时间、区块号、RPC 来源、runtime hash、Oracle round、Route hash、Gas
 估算结果和 PoolKey 注册状态。Handler 候选尚未编译时不得执行 Handler 测税完成门禁。
 地址、metadata、runtime、产品级 Exact Output 或非 V4 基础验证任一不通过即停止接入；
-唯一允许继续 3.2/3.3 的 V4 未完成原因，是用户明确确认尚未注册 PoolKey 且脚本得到稳定
-`NO_ROUTE`，此时审计状态必须为 pending 而不是 passed。PoolKey 注册后必须不带豁免参数
-重新执行本节，锁定 V4 回归代币并通过 V4 Exact Input Gas，随后在 3.2 完成真实 Handler
-价格和测税门禁。WOOF、MOW 只允许输出附加诊断结果，成功、失败或无 Route 均不改变
-本节结论，也不得成为动态回归币；DEALSEAL 完全排除，不进入验证输入或审计结果。
+唯一允许继续 3.2/3.3 的 V4 未完成原因，是用户明确确认尚未注册 PoolKey，且脚本确认
+当前样本均没有 `protocolType = 4` Route；结构化 `NO_ROUTE` 与合法 V2/V3 fallback 都只
+能使审计进入 pending，其他错误仍失败。PoolKey 注册后必须不带豁免参数重新执行本节，
+锁定 V4 回归代币并通过 V4 Exact Input Gas，随后在 3.2 完成真实 Handler 价格和测税门禁。
+WOOF、MOW 只允许输出附加诊断结果，成功、失败或无 Route 均不改变本节结论，也不得成为
+动态回归币；DEALSEAL 完全排除，不进入验证输入或审计结果。
 
 ### 3.2 Handler 候选、用户部署与验收
 
@@ -556,8 +561,10 @@ Profile 和页面代码仍在同一版本实现；在真实 V4 门禁通过前�
 - Exact Input/Output route/cache/calldata 隔离；
 - 产品级 Exact Output 接受 V2/V3/混合成功 Route，不要求 protocolType 4；
 - V4 零 `leg.pool`、adapterData poolId、Exact Input simulation 和 Gas；
-- `--allow-pending-v4-registration` 只能接受用户确认的未注册 PoolKey + 稳定 `NO_ROUTE`，
-  不能屏蔽任何其他错误；严格生产运行不带该参数且 pending 状态必须失败；
+- `--allow-pending-v4-registration` 只能接受用户确认的未注册 PoolKey，且当前样本全部没有
+  `protocolType = 4` Route（允许结构化 `NO_ROUTE` 或合法 V2/V3 fallback）；不能屏蔽 RPC、
+  地址、runtime、Oracle、常用币对、Route/hash 或其他错误；严格生产运行不带该参数且
+  pending 状态必须失败；
 - WETH/USDG 地址、runtime 和 metadata 双 RPC 一致；
 - Handler Oracle、固定 `0.0001 ETH`、V2/V3 paired-route、V4 independent-route、
   V4 StateView `POOL_SPOT`、WETH/native 只读规范化、无 Sequencer 外部调用和失败不阻断交易；
