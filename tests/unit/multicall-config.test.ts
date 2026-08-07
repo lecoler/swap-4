@@ -68,4 +68,18 @@ describe('multicall config', () => {
     );
     expect(getChain(196).blockExplorerIconSrc).toBe('/assets/chains/xlayer.webp');
   });
+
+  it('keeps Robinhood explorer and Multicall3 on the shared chain config', () => {
+    const viemChain = toViemChain(getChain(4663));
+
+    expect(viemChain.contracts?.multicall3?.address).toBe(MULTICALL3_ADDRESS);
+    expect(viemChain.id).toBe(4663);
+    expect(viemChain.nativeCurrency.symbol).toBe('ETH');
+    expect(viemChain.blockExplorers?.default.url).toBe(
+      'https://robinhoodchain.blockscout.com',
+    );
+    expect(getChain(4663).blockExplorerIconSrc).toBe(
+      '/assets/chains/robinhood.webp',
+    );
+  });
 });

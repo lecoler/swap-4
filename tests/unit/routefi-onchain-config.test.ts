@@ -17,6 +17,8 @@ const baseUsdc = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const baseEurc = '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42';
 const xLayerUsdc = '0x74b7F16337b8972027F6196A17a631aC6dE26d22';
 const xLayerWeth = '0x5A77f1443D16ee5761d310e38b62f77f726bC71c';
+const robinhoodWeth = '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73';
+const robinhoodUsdg = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168';
 
 describe('RouteFi Onchain config', () => {
   it('returns the enabled BSC QuoteEngine and SwapExecutor config', () => {
@@ -104,6 +106,20 @@ describe('RouteFi Onchain config', () => {
     });
   });
 
+  it('returns the enabled Robinhood QuoteEngine and SwapExecutor config', () => {
+    expect(getRouteFiOnchainConfig(4663)).toMatchObject({
+      enabled: true,
+      chainId: 4663,
+      chainName: 'Robinhood',
+      contracts: {
+        quoteEngine: '0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433',
+        swapExecutor: '0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f',
+      },
+      defaultSlippageBps: 100,
+      defaultDeadlineSeconds: 1_200,
+    });
+  });
+
   it('uses the current common-token addresses for base-token checks', () => {
     expect(isBaseToken(56, ZERO_ADDRESS)).toBe(true);
     expect(isBaseToken(56, usdt)).toBe(true);
@@ -142,6 +158,19 @@ describe('RouteFi Onchain config', () => {
     expect(inferOnchainFeeMode(196, memeToken, xLayerUsdc)).toBe(FeeMode.FROM_OUTPUT);
     expect(inferOnchainFeeMode(196, xLayerUsdc, xLayerWeth)).toBe(FeeMode.FROM_INPUT);
     expect(() => inferOnchainFeeMode(196, memeToken, otherMemeToken)).toThrow('TOKEN_TO_TOKEN_NOT_ALLOWED');
+  });
+
+  it('infers Robinhood fee mode from ETH, WETH, and USDG', () => {
+    expect(isBaseToken(4663, ZERO_ADDRESS)).toBe(true);
+    expect(isBaseToken(4663, robinhoodWeth)).toBe(true);
+    expect(isBaseToken(4663, robinhoodUsdg)).toBe(true);
+    expect(isBaseToken(4663, memeToken)).toBe(false);
+    expect(inferOnchainFeeMode(4663, ZERO_ADDRESS, memeToken)).toBe(FeeMode.FROM_INPUT);
+    expect(inferOnchainFeeMode(4663, memeToken, robinhoodUsdg)).toBe(FeeMode.FROM_OUTPUT);
+    expect(inferOnchainFeeMode(4663, robinhoodWeth, robinhoodUsdg)).toBe(FeeMode.FROM_INPUT);
+    expect(() => inferOnchainFeeMode(4663, memeToken, otherMemeToken)).toThrow(
+      'TOKEN_TO_TOKEN_NOT_ALLOWED',
+    );
   });
 
   it('maps fixed-route fee modes into quote request values', () => {

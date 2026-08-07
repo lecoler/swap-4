@@ -2,13 +2,16 @@ import { getAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 import {
   getHandlerAddress,
+  handlerAllowsUnscopedIndependentTax,
   getHandlerCapabilities,
+  getHandlerIndependentTaxProtocolTypes,
   getHandlerRouteFiContracts,
   getHandlerTaxSampleWei,
   getV2RoutingHandlerAddress,
   getV2RoutingHandlerConfig,
   HANDLER_TAX_MIN_OUT,
   handlerSupportsIndependentTax,
+  handlerSupportsIndependentTaxProtocols,
   handlerSupportsPoolDetection,
   handlerSupportsInternalAnchorPrice,
   handlerSupportsV2Routing,
@@ -59,6 +62,13 @@ describe('handler config', () => {
     expect(getAddress(address!)).toBe(address);
   });
 
+  it('keeps the deployed Robinhood Handler address checksummed and complete', () => {
+    const address = getHandlerAddress(4663);
+    expect(address).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(address).toHaveLength(42);
+    expect(getAddress(address!)).toBe(address);
+  });
+
   it('exposes chain-specific Handler addresses and RouteFi contracts', () => {
     expect(isHandlerSupportedChain(56)).toBe(true);
     expect(isHandlerSupportedChain(8453)).toBe(true);
@@ -66,12 +76,14 @@ describe('handler config', () => {
     expect(isHandlerSupportedChain(42161)).toBe(true);
     expect(isHandlerSupportedChain(860621)).toBe(true);
     expect(isHandlerSupportedChain(196)).toBe(true);
+    expect(isHandlerSupportedChain(4663)).toBe(true);
     expect(getHandlerAddress(56)).toBe('0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48');
     expect(getHandlerAddress(8453)).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
     expect(getHandlerAddress(1)).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
     expect(getHandlerAddress(42161)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
     expect(getHandlerAddress(860621)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
     expect(getHandlerAddress(196)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(getHandlerAddress(4663)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
     expect(getHandlerRouteFiContracts(56)).toEqual({
       quoteEngine: '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95',
       swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
@@ -96,6 +108,10 @@ describe('handler config', () => {
       quoteEngine: '0x63b97Dd0166818ca02105D61700D006d6dA64279',
       swapExecutor: '0xADf8b491D43E0Fce4596927427c51d263D4B61cb',
     });
+    expect(getHandlerRouteFiContracts(4663)).toEqual({
+      quoteEngine: '0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433',
+      swapExecutor: '0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f',
+    });
   });
 
   it('uses chain-specific prefunded tax samples and capabilities', () => {
@@ -105,6 +121,7 @@ describe('handler config', () => {
     expect(getHandlerTaxSampleWei(42161)).toBe(100_000_000_000_000n);
     expect(getHandlerTaxSampleWei(860621)).toBe(10_000_000_000_000_000_000n);
     expect(getHandlerTaxSampleWei(196)).toBe(1_000_000_000_000_000n);
+    expect(getHandlerTaxSampleWei(4663)).toBe(100_000_000_000_000n);
     expect(HANDLER_TAX_MIN_OUT).toBe(1n);
     expect(getHandlerCapabilities(8453)?.schemaVersion).toBe('base-handler-v2-internal-anchor');
     expect(handlerSupportsInternalAnchorPrice(8453)).toBe(true);
@@ -126,6 +143,20 @@ describe('handler config', () => {
     expect(handlerSupportsInternalAnchorPrice(196)).toBe(true);
     expect(handlerSupportsPoolDetection(196)).toBe(false);
     expect(handlerSupportsIndependentTax(196)).toBe(false);
+    expect(getHandlerCapabilities(4663)?.schemaVersion).toBe(
+      'robinhood-handler-v1-internal-anchor',
+    );
+    expect(handlerSupportsInternalAnchorPrice(4663)).toBe(true);
+    expect(handlerSupportsPoolDetection(4663)).toBe(false);
+    expect(handlerSupportsIndependentTax(4663)).toBe(true);
+    expect(getHandlerIndependentTaxProtocolTypes(4663)).toEqual([4]);
+    expect(handlerSupportsIndependentTaxProtocols(4663, [4])).toBe(true);
+    expect(handlerSupportsIndependentTaxProtocols(4663, [2])).toBe(false);
+    expect(handlerSupportsIndependentTaxProtocols(4663, [2, 4])).toBe(false);
+    expect(handlerAllowsUnscopedIndependentTax(4663)).toBe(false);
+    expect(getHandlerIndependentTaxProtocolTypes(56)).toEqual([2, 4]);
+    expect(handlerSupportsIndependentTaxProtocols(56, [2, 4])).toBe(true);
+    expect(handlerAllowsUnscopedIndependentTax(56)).toBe(true);
   });
 
   it('keeps deployed V2 routing Handler availability chain-specific', () => {
@@ -156,6 +187,7 @@ describe('handler config', () => {
     expect(createHandlerPublicClient(42161).chain?.id).toBe(42161);
     expect(createHandlerPublicClient(860621).chain?.id).toBe(860621);
     expect(createHandlerPublicClient(196).chain?.id).toBe(196);
+    expect(createHandlerPublicClient(4663).chain?.id).toBe(4663);
     expect(() => createHandlerPublicClient(97)).toThrow('Handler is not configured for chain 97');
   });
 });

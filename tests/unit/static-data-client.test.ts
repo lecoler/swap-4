@@ -314,7 +314,7 @@ describe('static data client request scheduling', () => {
     });
   });
 
-  it('isolates a missing X Layer manifest entry as an unavailable empty token list', async () => {
+  it('isolates missing chain entries as unavailable empty token data', async () => {
     const fixture = await makeFixture();
     const fetcher = vi.fn(async () => new Response(fixture.manifestBytes));
     const client = createStaticDataClient({
@@ -325,9 +325,13 @@ describe('static data client request scheduling', () => {
       retryDelaysMs: [],
     });
 
-    await expect(client.getTokenList(196)).resolves.toMatchObject({
+    await expect(client.getTokenList(4663)).resolves.toMatchObject({
       source: 'unavailable',
-      data: { chainId: 196, tokens: [] },
+      data: { chainId: 4663, tokens: [] },
+    });
+    await expect(client.getTokenRanking(4663)).resolves.toMatchObject({
+      source: 'unavailable',
+      data: { chainId: 4663, items: [] },
     });
     expect(fetcher).toHaveBeenCalledOnce();
   });

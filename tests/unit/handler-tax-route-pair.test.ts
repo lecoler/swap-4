@@ -2,6 +2,7 @@ import { decodeAbiParameters, encodeAbiParameters, parseAbiParameters } from 'vi
 import { describe, expect, it } from 'vitest';
 import {
   areHandlerTaxRoutesPaired,
+  inspectHandlerTaxBuyRoute,
   reverseHandlerTaxRoute,
 } from '../../src/ecosystems/evm/domains/handler/handler-tax-route-pair';
 import { ProtocolType } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
@@ -141,6 +142,56 @@ describe('reverseHandlerTaxRoute', () => {
     ['V3 fee mismatch', route(ProtocolType.PANCAKE_V3, encodeV3Path(TOKEN_A, TOKEN_B, 500))],
   ])('rejects %s', (_label, source) => {
     expect(reverseHandlerTaxRoute(source)).toMatchObject({ ok: false });
+  });
+});
+
+describe('inspectHandlerTaxBuyRoute', () => {
+  it('preserves the actual scoped protocol types for independent tax selection', () => {
+    expect(inspectHandlerTaxBuyRoute(
+      route(ProtocolType.UNISWAP_V4, '0x'),
+      TOKEN_A,
+      TOKEN_B,
+    )).toEqual({
+      family: 'independent-route-candidate',
+      independentProtocolTypes: [ProtocolType.UNISWAP_V4],
+    });
+    expect(inspectHandlerTaxBuyRoute(
+      route(ProtocolType.INFINITY, '0x'),
+      TOKEN_A,
+      TOKEN_B,
+    )).toEqual({
+      family: 'independent-route-candidate',
+      independentProtocolTypes: [ProtocolType.INFINITY],
+    });
+  });
+
+  it('keeps a V2/V4 mixed route scoped to V4 without treating V2 as independent', () => {
+    const source = multiLegRoute();
+    source.legs[1] = {
+      ...source.legs[1],
+      protocolType: ProtocolType.UNISWAP_V4,
+      adapterData: '0x',
+    };
+
+    expect(inspectHandlerTaxBuyRoute(source, TOKEN_A, TOKEN_C)).toEqual({
+      family: 'independent-route-candidate',
+      independentProtocolTypes: [ProtocolType.UNISWAP_V4],
+    });
+  });
+
+  it('classifies V2/V3 routes as paired candidates and rejects unknown protocols', () => {
+    expect(inspectHandlerTaxBuyRoute(multiLegRoute(), TOKEN_A, TOKEN_C)).toEqual({
+      family: 'paired-route-candidate',
+      independentProtocolTypes: [],
+    });
+    expect(inspectHandlerTaxBuyRoute(
+      route(ProtocolType.CUSTOM_ROUTER, '0x'),
+      TOKEN_A,
+      TOKEN_B,
+    )).toEqual({
+      family: 'unsupported',
+      independentProtocolTypes: [],
+    });
   });
 });
 

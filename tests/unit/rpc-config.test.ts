@@ -155,6 +155,29 @@ describe('rpc configuration', () => {
     expect(config.wssNodes).toEqual([]);
   });
 
+  it('keeps the verified Robinhood HTTP and WSS nodes in priority order', async () => {
+    const { getRpcNodeConfig, getRpcProbeIntervalMs } = await import('../../src/ecosystems/evm/config/node');
+    const config = getRpcNodeConfig(4663);
+
+    expect(getRpcProbeIntervalMs(4663)).toBe(100);
+    expect(config.httpNodes.map((node) => ({
+      id: node.id,
+      verifiedChainId: node.verifiedChainId,
+      batchSupported: node.batchSupported,
+      disabled: node.disabled,
+    }))).toEqual([
+      { id: 'h4663-913c', verifiedChainId: 4663, batchSupported: true, disabled: false },
+      { id: 'h4663-rpc', verifiedChainId: 4663, batchSupported: true, disabled: false },
+    ]);
+    expect(config.wssNodes!.map((node) => ({
+      id: node.id,
+      verifiedChainId: node.verifiedChainId,
+      disabled: node.disabled,
+    }))).toEqual([
+      { id: 's4663-913c', verifiedChainId: 4663, disabled: false },
+    ]);
+  });
+
   it('builds configured endpoints and excludes disabled HTTP/WSS nodes', async () => {
     vi.resetModules();
     vi.doMock('../../src/ecosystems/evm/config/node', () => ({

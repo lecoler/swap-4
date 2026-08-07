@@ -96,7 +96,7 @@ function assertCompleteRegistration(
 }
 
 describe('EVM chain feature profile completeness', () => {
-  it.each([56, 8453, 1, 42161, 860621, 196])('keeps chain %s core and feature profiles internally consistent', async (chainId) => {
+  it.each([56, 8453, 1, 42161, 860621, 196, 4663])('keeps chain %s core and feature profiles internally consistent', async (chainId) => {
     const registration = await loadEvmChainRegistration(chainId);
     const profiles = await loadCompleteProfileSet(registration);
     const legacyChain = getChain(chainId);

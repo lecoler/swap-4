@@ -395,7 +395,7 @@ describe('AppShell network selection', () => {
     expect(bscButton.hasAttribute('disabled')).toBe(true);
     expect(solanaButton.hasAttribute('disabled')).toBe(true);
     expect(dialog.querySelector('img.network-kind-icon')).toBeNull();
-    expect(dialog.querySelectorAll('.network-kind-icon-placeholder')).toHaveLength(7);
+    expect(dialog.querySelectorAll('.network-kind-icon-placeholder')).toHaveLength(8);
     expect(dialog.querySelector('.network-selection-status-row .loading-inline')).toBeTruthy();
     expect(document.querySelector('.swap-probe-card')).toBeNull();
   });

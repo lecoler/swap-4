@@ -55,10 +55,17 @@ const secondTaxedToken: Token = {
 };
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' as const;
 const WETH = '0x4200000000000000000000000000000000000006' as const;
+const ROBINHOOD_WETH = '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73' as const;
 const baseToken: Token = {
   chainId: 8453,
   address: '0x2Ce1340F1d402aE75aFEb55003d7491645dB1857',
   symbol: 'WAGMI',
+  decimals: 18,
+};
+const robinhoodTaxedToken: Token = {
+  chainId: 4663,
+  address: '0x947d3fac9657f039fd230fd19b7f553c6a54e4fc',
+  symbol: 'RV4',
   decimals: 18,
 };
 const V2_PATH = parseAbiParameters('address[] path');
@@ -525,6 +532,99 @@ describe('handler tax simulation', () => {
       simulationMode: 'independent-route',
       freshness: 'fresh',
     });
+  });
+
+  it('uses Robinhood independent tax only for a prepared protocolType=4 route', async () => {
+    const returnData = taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 100n]).data;
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: aggregate3ValueAbi,
+        functionName: 'aggregate3Value',
+        result: [{ success: false, returnData }],
+      }),
+    });
+    const prepared = preparedTaxRoutes(
+      1000n,
+      robinhoodTaxedToken,
+      ROBINHOOD_WETH,
+      getHandlerTaxSampleWei(4663)!,
+    );
+    prepared.buyQuote = {
+      ...prepared.buyQuote,
+      route: {
+        ...prepared.buyQuote.route,
+        legs: prepared.buyQuote.route.legs.map((leg) => ({
+          ...leg,
+          protocolType: 4,
+          adapterData: '0x',
+        })),
+      },
+    };
+    delete prepared.sellQuote;
+
+    const result = await simulateHandlerTokenTaxes({
+      chainId: 4663,
+      targetTokens: [robinhoodTaxedToken],
+      client: { call },
+      preparedRoutesByToken: {
+        [robinhoodTaxedToken.address.toLowerCase()]: prepared,
+      },
+    });
+
+    const [handlerCall] = handlerCallsFromClient(call);
+    const decoded = decodeFunctionData({ abi: handlerTaxAbi, data: handlerCall.callData });
+    expect(handlerCall.target).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(decoded.functionName).toBe('simulateTokenTaxes');
+    expect(decoded.args[0]).toEqual({
+      quoteEngine: '0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433',
+      swapExecutor: '0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f',
+    });
+    expect(result[robinhoodTaxedToken.address.toLowerCase()]).toMatchObject({
+      status: 'success',
+      simulationMode: 'independent-route',
+    });
+  });
+
+  it('does not let Robinhood use Infinity or an unscoped independent tax call', async () => {
+    const call = vi.fn();
+    const prepared = preparedTaxRoutes(
+      1000n,
+      robinhoodTaxedToken,
+      ROBINHOOD_WETH,
+      getHandlerTaxSampleWei(4663)!,
+    );
+    prepared.buyQuote = {
+      ...prepared.buyQuote,
+      route: {
+        ...prepared.buyQuote.route,
+        legs: prepared.buyQuote.route.legs.map((leg) => ({
+          ...leg,
+          protocolType: 2,
+          adapterData: '0x',
+        })),
+      },
+    };
+    delete prepared.sellQuote;
+
+    const scoped = await simulateHandlerTokenTaxes({
+      chainId: 4663,
+      targetTokens: [robinhoodTaxedToken],
+      client: { call },
+      preparedRoutesByToken: {
+        [robinhoodTaxedToken.address.toLowerCase()]: prepared,
+      },
+    });
+    const unscoped = await simulateHandlerTokenTax({
+      chainId: 4663,
+      targetToken: robinhoodTaxedToken,
+      client: { call },
+    });
+
+    expect(scoped[robinhoodTaxedToken.address.toLowerCase()]).toMatchObject({
+      status: 'unavailable',
+    });
+    expect(unscoped).toMatchObject({ status: 'unavailable' });
+    expect(call).not.toHaveBeenCalled();
   });
 
   it('falls back to the internal Handler entry when prepared routes are unavailable', async () => {

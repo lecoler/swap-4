@@ -20,6 +20,10 @@ describe('asset manifest', () => {
       label: 'X Layer',
       src: '/assets/chains/xlayer.webp',
     });
+    expect(getChainAsset(4663)).toEqual({
+      label: 'Robinhood',
+      src: '/assets/chains/robinhood.webp',
+    });
     expect(getChainAsset(999999).label).toBe('Unknown Chain');
   });
 
@@ -80,6 +84,14 @@ describe('asset manifest', () => {
       .toBe('/assets/tokens/196/usdc.webp');
     expect(getTokenAsset(196, '0x5A77f1443D16ee5761d310e38b62f77f726bC71c').src)
       .toBe('/assets/shared/weth.png');
+    expect(getTokenAsset(4663, '0x0000000000000000000000000000000000000000')).toEqual({
+      label: 'ETH',
+      src: '/assets/chains/robinhood.webp',
+    });
+    expect(getTokenAsset(4663, '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73').src)
+      .toBe('/assets/chains/robinhood.webp');
+    expect(getTokenAsset(4663, '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168').src)
+      .toBe('/assets/tokens/4663/usdg.webp');
   });
 
   it('returns wallet assets', () => {

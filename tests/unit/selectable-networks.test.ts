@@ -55,6 +55,13 @@ describe('selectable networks', () => {
         iconSrc: '/assets/chains/xlayer.webp',
       }),
       expect.objectContaining({
+        networkKind: 'evm',
+        key: 'robinhood',
+        name: 'Robinhood',
+        chainId: 4663,
+        iconSrc: '/assets/chains/robinhood.webp',
+      }),
+      expect.objectContaining({
         networkKind: 'solana',
         key: 'solana',
         name: 'Solana',
@@ -76,7 +83,7 @@ describe('selectable networks', () => {
 
   it('uses unique chain ids from the shared static EVM descriptors', () => {
     const chainIds = EVM_CHAIN_DESCRIPTORS.map((descriptor) => descriptor.chainId);
-    expect(chainIds).toEqual([56, 8453, 1, 42161, 860621, 196]);
+    expect(chainIds).toEqual([56, 8453, 1, 42161, 860621, 196, 4663]);
     expect(new Set(chainIds).size).toBe(chainIds.length);
     expect(getSelectableEvmChainIds()).toEqual(chainIds);
   });
