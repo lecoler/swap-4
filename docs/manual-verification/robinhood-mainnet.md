@@ -2,7 +2,7 @@
 
 更新时间：2026-08-07
 
-状态：前端与真实 V4 只读验收通过，等待 Handler 正式充值记录和用户签名写入验收。
+状态：前端、真实 V4 和 Handler funded 只读验收通过，等待用户签名写入验收。
 
 本记录对应 chain ID `4663`。仓库执行者只进行了本地生产构建、浏览器交互和
 只读 RPC/`eth_call`，没有点击交易提交、调用钱包签名、广播交易、授权或发送资产。
@@ -26,14 +26,17 @@
 - 严格候选门禁取得实际 `[1, 4]` V3+V4 Route，SwapExecutor simulation 通过，两个 HTTP
   endpoint 的 Gas 估算分别为 `1,301,482` 与 `1,301,419`；
 - Handler 市价返回 `status = OK`、`source = POOL_SPOT`、正数价格；
-- Handler 以固定 `0.0001 ETH` state override 样本完成真实 V4 买入、转账、卖出三阶段，
-  `statusBits = 7`、`failedStage = 0`，调用前后链上余额不变。
+- Handler 先以固定 `0.0001 ETH` state override 样本完成真实 V4 买入、转账、卖出三阶段；
+  正式充值记录确认后又使用真实余额复核，`statusBits = 7`、`failedStage = 0`，调用前后
+  链上余额不变。
 
-Handler 当前余额为 `0.000300000173103631 ETH`。它来自交易
+用户已确认交易
 [`0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d`](https://robinhoodchain.blockscout.com/tx/0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d)
-中 SwapExecutor 向 Handler 的内部原生币转账，不是 deployment JSON 已记录的直达 Handler、
-空 calldata、精确 `0.0001 ETH` 充值，因此当前仍记为 `unrecorded-balance`，未通过 funded
-门禁。不得在用户确认处理方式前重复充值。
+是对 Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 的正式 `0.0003 ETH`
+充值。外层由 `0x489988D19a52A5a2f450F057F4ADEc9028a70edA` 调用 SwapExecutor
+`swapExactOutputWithRoute`，requested output 与 recipient 均已从 calldata 解码核对；调用
+轨迹显示 SwapExecutor 唯一成功内部转入 `300000173103631 wei`。当前余额为
+`0.000300000173103631 ETH`，deployment JSON 已记录该证据，funded 门禁通过。
 
 ### 本地生产构建与 Chrome
 
@@ -47,7 +50,7 @@ Handler 当前余额为 `0.000300000173103631 ETH`。它来自交易
   `0.3 GWEI`”三个固定档位；本次验收时三个固定档均高于最新区块基础费并可用，
   低于基础费时由设置层禁用；
 - Exact Input 输入 `0.0001 ETH` 后得到有效 USDG 报价、Uniswap V3 Route、
-  最小接收量，税率展示没有阻断报价；Handler 真实测税仍按下方 funded 门禁执行；
+  最小接收量，税率展示没有阻断报价；Handler 真实余额测税已通过 funded 门禁；
 - Exact Output 输入 `0.1 USDG` 后得到有效 ETH 最大支付量和 Uniswap V3 Route；
 - V4 PoolKey 注册后，以 `0.0001 ETH` → LEVCAT
   `0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc` 得到约 `171.147089129 LEVCAT` 的有效
@@ -68,6 +71,7 @@ Handler 当前余额为 `0.000300000173103631 ETH`。它来自交易
 pnpm run validate:robinhood:candidate
 pnpm run validate:handler:robinhood:security
 pnpm run validate:handler:robinhood:price
+pnpm run validate:handler:robinhood:funded
 pnpm run lint
 pnpm run test:unit
 pnpm run build
@@ -75,9 +79,9 @@ pnpm run report:bundle
 pnpm run test:e2e
 ```
 
-本次单元测试结果为 `263 files / 1793 tests` 全部通过；Robinhood E2E 为
+本次单元测试结果为 `263 files / 1799 tests` 全部通过；Robinhood E2E 为
 `1 test` 通过，完整 E2E 为 `33 tests` 全部通过。PoolKey 注册后又执行了不带 pending
-参数的严格候选门禁，以及真实 Handler V4 price/security 验证，均通过。
+参数的严格候选门禁，以及真实 Handler V4 price/security/funded 验证，均通过。
 
 首屏测量另对 Robinhood 未授权/已授权冷启动、BSC↔Robinhood 和
 Solana↔Robinhood 六个 Fast 4G + 4× CPU 定向场景完成复测，全部满足必需资源、
@@ -87,20 +91,17 @@ forbidden resource、应用控制台错误、Core 后大 runtime 同窗启动和
 
 按以下顺序完成：
 
-1. 用户确认上述 `unrecorded-balance` 是否作为正式充值处理；若继续采用既定严格策略，
-   需由 immutable owner 发起一笔直达完整 Handler 地址、空 calldata、精确 `0.0001 ETH`
-   的充值并返回交易哈希；
-2. 仓库执行者将确认后的充值交易写入 deployment JSON，运行 funded 与 Handler 总体验证；
-3. 用户自行签名完成 ETH/USDG 双向 Exact Input、双向 Exact Output，以及
+1. 用户自行签名完成 ETH/USDG 双向 Exact Input、双向 Exact Output，以及
    WETH/USDG 的 V2/V3 流动性生命周期，并返回交易哈希；
-4. 完成异常路径、生产 ZIP、线上无缓存冒烟和回滚点记录。
+2. 完成异常路径、生产 ZIP、线上无缓存冒烟和回滚点记录。
 
-## 未完成门禁
+## 门禁清单
 
 - [x] 当前 QuoteEngine 返回至少一个有效 `protocolType = 4` Route；
 - [x] V4 SwapExecutor simulation 与 `eth_estimateGas` 通过；
 - [x] 已部署 Handler 的真实 V4 independent-route 价格和固定 `0.0001 ETH` 测税通过；
-- [ ] Handler 正式充值交易已记录并通过 funded 门禁；
+- [x] Handler `0.0003 ETH` RouteFi Exact Output 充值已记录，外层交易、内部转账、余额及
+      真实余额 V2/V3/V4 测税通过 funded 门禁；
 - [ ] ETH/USDG 双向 Exact Input/Exact Output 真实交易 receipt；
 - [ ] WETH/USDG V2/V3 流动性完整生命周期；
 - [ ] 生产发布、线上冒烟和回滚包。

@@ -3,8 +3,9 @@
 更新时间：2026-08-07
 
 结论：Robinhood Handler 候选实现、部署前门禁、部署后双 RPC 指纹验收和真实 RouteFi V4
-只读联调均已通过。用户已完成部署和 V4 PoolKey 注册；本仓库的验收过程没有签名、充值或
-广播交易。当前尚未完成的是 Handler 正式充值记录、用户签名写入和生产发布门禁。
+只读联调均已通过。用户已完成部署、V4 PoolKey 注册和 `0.0003 ETH` Handler 充值；本仓库
+的验收过程没有签名或广播交易。funded 门禁已通过，当前尚未完成的是用户签名 Swap/
+Liquidity 和生产发布门禁。
 
 ## 1. 候选产物
 
@@ -96,14 +97,25 @@ state override 测税返回 `statusBits=7`、`failedStage=0`。
 independent-tax 只读验证通过 `stateOverride` 注入固定样本，均返回 `statusBits=7`、
 `failedStage=0`，未改变链上余额。
 
-现有余额来自交易
+用户已确认交易
 [`0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d`](https://robinhoodchain.blockscout.com/tx/0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d)
-中 SwapExecutor 的内部原生币转账。deployment JSON 的 `fundingTxHash` 仍为 `null`，该转账
-不是直达 Handler、空 calldata、精确 `0.0001 ETH` 的既定充值交易，因此记录为
-`unrecorded-balance`，不自动视为 funded。
+为正式 `0.0003 ETH` 充值。验证证据为：
+
+- initiator：`0x489988D19a52A5a2f450F057F4ADEc9028a70edA`；
+- 外层 target：SwapExecutor `0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f`；
+- 方法：`swapExactOutputWithRoute`，native requested output：`300000000000000 wei`；
+- recipient：Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`；
+- callTracer：唯一成功 SwapExecutor→Handler CALL，空 calldata，到账
+  `300000173103631 wei`；
+- 当前余额：`0.000300000173103631 ETH`。
+
+deployment JSON 已记录 `fundingTxHash`、kind、initiator 和 requested/received wei。双 RPC
+交易/receipt、外层 calldata、内部转账、余额均通过；funded 门禁直接使用真实余额完成
+V2/V3 paired-route 与 V4 independent-route 三阶段测税，均返回 `statusBits=7`、
+`failedStage=0`，调用前后余额不变。
 
 ## 5. 后续门禁
 
-1. 用户确认现有 `unrecorded-balance` 的处理方式；当前不得重复或擅自充值。
-2. 确认正式充值交易后写入 `fundingTxHash`，再运行 funded 与 Handler 总体验证。
-3. 只有 funded、用户签名写入与前端验收全部完成后，Robinhood 才能进入生产发布。
+1. 用户完成 ETH/USDG 双向 Exact Input/Output 与 WETH/USDG V2/V3 Liquidity 签名验收。
+2. 完成异常路径、生产包、线上无缓存验收和回滚点记录。
+3. 只有上述写入与发布验收全部完成后，Robinhood 才能进入生产发布。

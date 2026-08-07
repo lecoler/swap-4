@@ -7,7 +7,8 @@ Registry/Profile、Exact Input/Output、V2/V3 Liquidity、Token List/Ranking 缺
 自动化和本地 Chrome 只读验收。QuoteEngine 已注册 V4 PoolKey；LEVCAT
 `0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc` 的真实 V3+V4 Route、SwapExecutor
 simulation、Gas、Handler 市价/测税与浏览器询价均已通过。候选分支尚未发布到生产；
-Handler 的正式充值记录、用户签名写入、生产包和线上发布仍待执行。
+Handler 已按用户确认的 RouteFi Exact Output 交易完成 `0.0003 ETH` 充值并通过 funded
+门禁；用户签名写入、生产包和线上发布仍待执行。
 
 ## 1. 交付目标与执行边界
 
@@ -16,7 +17,7 @@ V2/V3/V4 RouteFi、V2/V3 流动性、Token List/Ranking 前端适配、自动化
 同一接入版本完成；不设置隐藏链、试运行版或功能残缺版。
 
 QuoteEngine V4 PoolKey 的注册属于同一版本内的外部执行依赖，不构成首版/后续版拆分；
-该依赖现已完成，真实 V4 Route、Gas 和测税只读验收也已通过。后续继续完成正式充值记录、
+该依赖现已完成，真实 V4 Route、Gas、测税和 Handler funded 验收也已通过。后续继续完成
 主网签名写入和发布门禁，不拆分版本。
 
 完成后必须同时满足：
@@ -459,8 +460,8 @@ ca/robinhood/
 候选和部署验收结果记录在 `docs/audits/robinhood-handler-predeploy-audit.md`；源码、测试和
 部署资料位于 `ca/robinhood/`。Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
 已通过双 RPC receipt、creation input、runtime 与 owner 验收，deployment JSON 已记录部署
-交易；真实 V4 价格和测税也已通过，当前状态为
-`deployed-v4-validated-pending-funding-record`。
+交易；真实 V4 价格、测税与 funded 门禁也已通过，当前状态为
+`deployed-v4-validated-funded`。
 
 ```powershell
 pnpm run validate:handler:robinhood:price:candidate
@@ -470,7 +471,7 @@ pnpm run test:handler:robinhood-withdraw
 pnpm run validate:handler:robinhood:security
 pnpm run validate:handler:robinhood:price
 # PoolKey 已注册，且不带豁免参数的 validate:robinhood:candidate 已通过
-# 用户确认正式充值方案，并记录一笔直达 Handler、空 calldata、精确 0.0001 ETH 的交易
+# 用户确认的 0.0003 ETH RouteFi Exact Output 充值已记录
 pnpm run validate:handler:robinhood:funded
 pnpm run validate:handler:robinhood
 ```
@@ -493,17 +494,21 @@ pnpm run validate:handler:robinhood
 7. 将真实地址、部署交易和代码指纹写入 deployment JSON 与前端 Profile；
 8. 不带豁免参数运行 3.1，使用真实 `protocolType = 4` Route 对已部署 Handler 验证价格与
    independent-route；该项现已通过；
-9. 展示完整 Handler 地址、精确 `0.0001 ETH` 充值和最大费用，由用户自行充值；核对充值
-   交易后写入 `fundingTxHash`，再运行 funded、V2/V3 paired-route 与 V4 independent-route
-   部署后总体验证；
+9. 展示完整 Handler 地址和充值需求，由用户自行充值；记录并核对充值交易的外层调用、
+   recipient、内部原生币转账和当前余额，再运行 funded、V2/V3 paired-route 与 V4
+   independent-route 部署后总体验证；
 10. WOOF、MOW 不参与上述门禁，DEALSEAL 不进入 Handler 验证输入。
 
-当前链上 Handler 余额为 `0.000300000173103631 ETH`。该余额来自交易
+用户已确认交易
 `0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d` 中
-SwapExecutor 向 Handler 的内部原生币转账，并非 deployment JSON 所记录的、直达 Handler
-且空 calldata 的精确 `0.0001 ETH` 充值，所以不得自动记为 funded。基础只读验收允许存在
-未记录余额，避免任意小额转账造成门禁拒绝服务；`--require-funded` 仍必须校验明确记录的
-充值交易。正式处理方式需用户确认后再更新 deployment JSON，当前不得重复或擅自充值。
+为 Handler 充值：外层是由
+`0x489988D19a52A5a2f450F057F4ADEc9028a70edA` 调用 SwapExecutor 的 Exact Output，
+requested native output 为 `300000000000000 wei`，recipient 为
+`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`；调用轨迹中 SwapExecutor 成功内部转入
+`300000173103631 wei`，当前余额为 `0.000300000173103631 ETH`。deployment JSON 已记录
+交易哈希、发起人、requested/received wei。funded 门禁同时解码外层 calldata、校验双 RPC
+交易/receipt、在支持 callTracer 的主 RPC 核对唯一内部转账，并使用真实余额完成 V2/V3 与
+V4 三阶段测税；现已通过，不再使用 state override。
 
 ### 3.3 前端原子接入
 
@@ -605,7 +610,7 @@ pnpm run test:handler:robinhood-withdraw
 # Handler 已部署并已记录地址、交易哈希
 pnpm run validate:handler:robinhood:security
 pnpm run validate:handler:robinhood:price
-# 用户确认正式充值交易的处理方式并更新 fundingTxHash 后
+# 已记录并验证用户确认的 RouteFi Exact Output 充值
 pnpm run validate:handler:robinhood:funded
 pnpm run validate:handler:robinhood
 pnpm run check
@@ -661,10 +666,11 @@ Control Chrome 与用户签名验收结果统一写入
 - [x] RouteFi ERC-20 唯一 spender 为 SwapExecutor；
 - [x] Handler 由用户部署，部署 receipt、runtime、owner、Oracle、提款和候选 fixture 验证通过；
 - [x] 已部署 Handler 的真实价格、V2/V3 paired-route 和 V4 independent-route 测税通过；
-      V4 使用 LEVCAT 与固定 `0.0001 ETH` state override 样本，WOOF/MOW 不参与门禁，
+      V4 使用 LEVCAT 与真实余额中的固定 `0.0001 ETH` 样本，WOOF/MOW 不参与门禁，
       DEALSEAL 完全排除；
-- [ ] Handler 正式充值交易已确认并写入 `fundingTxHash`，且 funded 门禁通过；当前
-      `0.000300000173103631 ETH` 为未记录的 SwapExecutor 内部转入，不自动视为正式充值；
+- [x] Handler 的 `0.0003 ETH` RouteFi Exact Output 充值已由用户确认并写入
+      `fundingTxHash`；外层 calldata、内部转账、当前余额和真实余额 V2/V3/V4 测税通过
+      funded 门禁；
 - [x] Handler 候选通过 V4 StateView 读取非零 pool state 并计算 `POOL_SPOT`，读取失败时
       `QUOTE_ESTIMATE` 回退可用；V4 adapter 使用 native zero、价格 leg 使用 WETH 时
       仍返回正价格；

@@ -1,6 +1,6 @@
 # Robinhood RouteFi Handler
 
-本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。当前状态为 **已部署，真实 V4 Route/价格/测税已通过，等待正式充值记录**。已验收 Handler 为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。
+本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。当前状态为 **已部署、已充值并通过真实 V4 与 funded 门禁**。已验收 Handler 为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。
 
 ## 固定依赖
 
@@ -71,16 +71,15 @@ PoolKey 注册后的真实联调使用 LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d2
 - 状态：receipt 成功；creation input、18,740-byte runtime、owner 和部署时零 value 在两个独立 RPC 上一致。
 - owner 注入后的 runtime hash：`0x59b63d4a8ca8a4c98b04e3e58e13f37b688d07a5a137f6748c52954aa5ecf653`
 
-部署后 `security`、`price` 与真实 V4 验证均已通过；仓库验证没有签名、充值或广播交易。安全验证在没有已记录正式充值时使用 `eth_call` 的 `stateOverride` 提供固定 `0.0001 ETH` 样本，并确认调用前后链上余额不变。
+部署后 `security`、`price` 与真实 V4 验证均已通过；仓库验证没有签名或广播交易。候选阶段使用 `eth_call` 的 `stateOverride` 提供固定 `0.0001 ETH` 样本；正式充值确认后，funded 门禁使用真实余额完成 V2/V3 与 V4 测税，并确认调用前后链上余额不变。
 
-当前 Handler 链上余额为 `0.000300000173103631 ETH`，来源是交易 [`0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d`](https://robinhoodchain.blockscout.com/tx/0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d) 中 SwapExecutor 的内部原生币转账。它不是 deployment JSON 已记录的直达 Handler、空 calldata、精确 `0.0001 ETH` 充值，因此验证结果显示 `funding=unrecorded-balance`，`--require-funded` 仍会拒绝。基础 security 验证允许未记录余额存在，以避免第三方 dust 转账形成拒绝服务。
+用户已确认交易 [`0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d`](https://robinhoodchain.blockscout.com/tx/0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d) 是正式 `0.0003 ETH` 充值。外层由 `0x489988D19a52A5a2f450F057F4ADEc9028a70edA` 调用 SwapExecutor 的 Exact Output，recipient 为 Handler；requested output 为 `300000000000000 wei`，成功内部到账 `300000173103631 wei`，当前余额为 `0.000300000173103631 ETH`。funded 门禁解码外层 calldata、校验双 RPC 交易与 receipt，并通过 callTracer 核对唯一 SwapExecutor→Handler 内部转账；结果为 `funding=verified:routefi-exact-output`。
 
 ## 后续交接
 
-1. 用户确认现有 `unrecorded-balance` 的处理方式；当前不得重复或擅自充值。
-2. 若沿用严格充值策略，由 immutable owner 发起一笔直达 Handler、空 calldata、精确 `0.0001 ETH` 的充值并返回交易哈希。
-3. 写入确认后的充值交易哈希并运行 funded 与总体验证。
-4. 完成用户签名 Swap/Liquidity、生产包和线上验收。
+1. 完成用户签名 Swap/Liquidity 验收并记录交易哈希。
+2. 完成异常路径与回归验证。
+3. 生成生产包并完成线上无缓存验收与回滚点记录。
 
 部署后填写：
 
@@ -90,7 +89,13 @@ PoolKey 注册后的真实联调使用 LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d2
   "chainId": 4663,
   "handlerAddress": "0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17",
   "deploymentTxHash": "0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5",
-  "fundingTxHash": null
+  "fundingTxHash": "0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d",
+  "funding": {
+    "kind": "routefi-exact-output",
+    "initiator": "0x489988D19a52A5a2f450F057F4ADEc9028a70edA",
+    "requestedAmountWei": "300000000000000",
+    "receivedAmountWei": "300000173103631"
+  }
 }
 ```
 

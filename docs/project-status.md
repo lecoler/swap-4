@@ -28,8 +28,9 @@
   实际 Router、报价来源或交易逻辑变更。
 - Robinhood（4663）候选分支已完成 RPC、Handler 部署验收、Registry/Profile、
   Exact Input/Output、V2/V3 Liquidity、静态数据缺失回退、自动化和本地 Chrome
-  只读验收。QuoteEngine V4 PoolKey 已注册，真实 V4 Route、Gas、Handler 市价/测税已通过；
-  Handler funded、用户签名写入和发布门禁尚未完成，因此不计入当前生产范围。
+  只读验收。QuoteEngine V4 PoolKey 已注册，真实 V4 Route、Gas、Handler 市价/测税和
+  `0.0003 ETH` funded 门禁已通过；用户签名写入和发布门禁尚未完成，因此不计入当前
+  生产范围。
 
 ## 发布与验收结论
 
@@ -49,7 +50,7 @@
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | X Layer（196） | RouteFi；Uniswap/PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
-| Robinhood（4663） | 候选：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 部署、V4 与前端只读验收通过；funded、真实写入和发布待完成，不属于生产 |
+| Robinhood（4663） | 候选：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 部署、V4、funded 与前端只读验收通过；真实写入和发布待完成，不属于生产 |
 | Solana | 独立 Swap runtime、钱包连接、Token-2022、风险与交易记录 | 不适用 | 生产启用；既有自动化和真实钱包验收记录通过 |
 
 同一 Handler 地址出现在多条链时仍是不同网络上的独立部署，所有配置、缓存、

@@ -4,8 +4,8 @@
 
 ## 当前状态
 
-Robinhood 主网前端及真实 V4 只读验收已通过，当前仍有 Handler 正式充值记录、真实 Swap、
-Liquidity 和生产发布等待用户配合，见
+Robinhood 主网前端、真实 V4 及 Handler funded 验收已通过，当前仍有真实 Swap、Liquidity
+和生产发布等待用户配合，见
 [`robinhood-mainnet.md`](robinhood-mainnet.md)。
 
 用户已确认此前文档中 Base、Ethereum、Arbitrum One、PGP、X Layer 以及
