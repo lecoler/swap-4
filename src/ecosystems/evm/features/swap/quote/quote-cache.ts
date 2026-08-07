@@ -16,7 +16,7 @@ const quoteCache = new Map<string, QuoteCacheEntry>();
 
 export function buildQuoteCacheKey(request: PreviewRequest): string {
   const amount = request.quoteSide === 'EXACT_INPUT' ? request.amountIn : request.amountOut;
-  return [
+  const parts: Array<string | number> = [
     request.chainId,
     request.tokenIn.toLowerCase(),
     request.tokenOut.toLowerCase(),
@@ -25,7 +25,9 @@ export function buildQuoteCacheKey(request: PreviewRequest): string {
     request.slippageBps,
     request.feeMode,
     request.feeConfigVersion ?? '',
-  ].join('|');
+  ];
+  parts.push(request.exactOutTaxBps ?? '');
+  return parts.join('|');
 }
 
 export function getCachedPreview(key: string, now = Date.now()): PreviewQuote | undefined {

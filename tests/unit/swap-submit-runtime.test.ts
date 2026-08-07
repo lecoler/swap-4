@@ -385,6 +385,24 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 
+  it('binds compensated Exact Output tax evidence to the expected submit quote key', () => {
+    const base = {
+      chainId: 56,
+      editedSide: 'receive' as const,
+      payAmount: '1',
+      receiveAmount: '100',
+      slippageBps: 380,
+      tokenIn: bnb,
+      tokenOut: usdt,
+    };
+
+    expect(buildExpectedSwapSubmitQuoteKey({
+      ...base,
+      autoSlippageActive: true,
+      exactOutTaxBps: 280,
+    })).not.toBe(buildExpectedSwapSubmitQuoteKey(base));
+  });
+
   it('refreshes V2 allowance readiness instead of surfacing an unresolved snapshot as a generic failure', async () => {
     const preview: PreviewQuote = {
       previewQuoteId: 'preview-v2',

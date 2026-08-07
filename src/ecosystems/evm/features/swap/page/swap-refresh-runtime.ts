@@ -368,6 +368,7 @@ export async function runSwapRefreshRuntime(
           slippageBps: input.pollingQuoteContext.slippageBps,
           feeMode: input.pollingQuoteContext.feeMode,
           feeConfigVersion: input.pollingQuoteContext.feeConfigVersion,
+          exactOutTaxBps: input.pollingQuoteContext.exactOutTaxBps,
           account: input.pollingQuoteContext.account,
         };
         const cacheContext = buildRouteFiRouteCacheContext(input.pollingQuoteContext);

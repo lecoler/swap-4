@@ -14,6 +14,7 @@ export interface RouteFiAmountRefreshInput {
   slippageBps: number;
   feeMode: FeeMode;
   feeConfigVersion?: string;
+  exactOutTaxBps?: number;
   account?: `0x${string}`;
   route?: RouteFiOnchainRoute;
 }
@@ -29,6 +30,7 @@ function buildContext(input: RouteFiAmountRefreshInput): QuoteRequestContext {
     slippageBps: input.slippageBps,
     feeMode: input.feeMode,
     feeConfigVersion: input.feeConfigVersion,
+    exactOutTaxBps: input.exactOutTaxBps,
     account: input.account,
   };
 }

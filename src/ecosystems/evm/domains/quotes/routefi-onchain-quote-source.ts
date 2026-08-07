@@ -8,10 +8,15 @@ import { createRouteFiQuoteRpcClient } from '../routefi/onchain/quote-rpc-client
 import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../routefi/onchain/protocol-label';
 import type {
   QuoteParams,
+  RouteFiExactOutputCompatibility,
   RouteFiOnchainQuoteResult,
   RouteFiOnchainRawQuote,
   RouteFiOnchainRoute,
 } from '../routefi/onchain/types';
+import {
+  grossUpRouteFiExactOutput,
+  isRouteFiTaxCompensatedExactOutput,
+} from '../routefi/onchain/exact-output-compat';
 import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../routefi/types';
 import { decimalToUnits } from '../../../../shared/amount';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
@@ -164,11 +169,11 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
       throw new Error(reason);
     }
 
-    const previewRequest = buildOnchainPreviewRequest(context, params);
-    const routeLabel = buildRouteFiRouteLabel(quote.route.legs, config);
-    const routeProtocols = buildRouteFiProtocolLabels(quote.route.legs, config);
-    const preview = buildOnchainPreview(options.requestKey, previewRequest, quote, routeLabel, routeProtocols);
-    const raw: RouteFiOnchainRawQuote = { params, quote, config };
+    const result = buildRouteFiQuoteResultFromRaw({
+      context,
+      requestKey: options.requestKey,
+      quote,
+    });
     if (__DEV_EVENT_LOG__) {
       logDevEvent('quote', 'routefi:end', () => ({
         chainId: context.chainId,
@@ -183,20 +188,7 @@ export class RouteFiOnchainQuoteSource implements QuoteSource {
       }));
     }
 
-    return {
-      sourceId: this.id,
-      requestKey: options.requestKey,
-      inputAmount: quote.amountIn.toString(),
-      outputAmount: quote.amountOut.toString(),
-      routeLabel,
-      routeTokens: buildRouteTokens(quote.route, params),
-      dexType: routeLabel,
-      minReceiveAmount: context.quoteSide === 'exactIn' ? quote.amountOutMin.toString() : undefined,
-      maxPayAmount: context.quoteSide === 'exactOut' ? quote.maxAmountIn.toString() : undefined,
-      previewRequest,
-      preview,
-      raw,
-    };
+    return result;
   }
 }
 
@@ -227,7 +219,7 @@ async function quoteViaDirectRpc(
   }) as RouteFiOnchainQuoteResult;
 }
 
-function buildQuoteParams(context: QuoteRequestContext): QuoteParams {
+function buildRequestedQuoteParams(context: QuoteRequestContext): QuoteParams {
   const exactInput = context.quoteSide === 'exactIn';
   return {
     tokenIn: context.inputToken.address,
@@ -235,6 +227,15 @@ function buildQuoteParams(context: QuoteRequestContext): QuoteParams {
     amountIn: exactInput ? BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals)) : 0n,
     amountOut: exactInput ? 0n : BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals)),
     feeMode: resolveOnchainFeeMode(context),
+  };
+}
+
+function buildQuoteParams(context: QuoteRequestContext): QuoteParams {
+  const requested = buildRequestedQuoteParams(context);
+  if (!isRouteFiTaxCompensatedExactOutput(context)) return requested;
+  return {
+    ...requested,
+    amountOut: grossUpRouteFiExactOutput(requested.amountOut, context.exactOutTaxBps),
   };
 }
 
@@ -287,24 +288,55 @@ export function buildRouteFiQuoteResultFromRaw(input: {
 }): QuoteResult {
   if (!input.quote.ok) throw new Error(readQuoteFailureReason(input.quote));
   if (!input.quote.route.legs.length) throw new Error('QUOTE_ROUTE_INVALID');
-  const params = buildQuoteParams(input.context);
-  const previewRequest = buildOnchainPreviewRequest(input.context, params);
+  const quoteParams = buildQuoteParams(input.context);
+  const requestedParams = buildRequestedQuoteParams(input.context);
+  const exactOutputCompatibility = buildExactOutputCompatibility(
+    input.context,
+    requestedParams,
+    quoteParams,
+    input.quote,
+  );
+  // QuoteEngine 仍用补税后的 Exact Output 发现/刷新固定 Route；提交快照把该 quote 的
+  // maxAmountIn 冻结成 Exact Input，最终硬 minOut 由 compatibility 保存的用户原始目标提供。
+  const params = exactOutputCompatibility
+    ? { ...quoteParams, amountIn: input.quote.maxAmountIn, amountOut: 0n }
+    : quoteParams;
+  const previewRequest = buildOnchainPreviewRequest(input.context, requestedParams);
   const config = getRouteFiOnchainConfig(input.context.chainId);
   if (!config.enabled) throw new QuoteUnsupportedError(config.reason);
   const routeLabel = buildRouteFiRouteLabel(input.quote.route.legs, config);
   const routeProtocols = buildRouteFiProtocolLabels(input.quote.route.legs, config);
-  const preview = buildOnchainPreview(input.requestKey, previewRequest, input.quote, routeLabel, routeProtocols);
-  const raw: RouteFiOnchainRawQuote = { params, quote: input.quote, config };
+  const preview = buildOnchainPreview(
+    input.requestKey,
+    previewRequest,
+    input.quote,
+    routeLabel,
+    routeProtocols,
+    exactOutputCompatibility,
+  );
+  const raw: RouteFiOnchainRawQuote = {
+    params,
+    quote: input.quote,
+    config,
+    exactOutputCompatibility,
+  };
   return {
     sourceId: 'routefi',
     requestKey: input.requestKey,
-    inputAmount: input.quote.amountIn.toString(),
-    outputAmount: input.quote.amountOut.toString(),
+    inputAmount: exactOutputCompatibility
+      ? input.quote.maxAmountIn.toString()
+      : input.quote.amountIn.toString(),
+    outputAmount: exactOutputCompatibility
+      ? exactOutputCompatibility.requestedAmountOut.toString()
+      : input.quote.amountOut.toString(),
     routeLabel,
     routeTokens: buildRouteTokens(input.quote.route, params),
     dexType: routeLabel,
     minReceiveAmount: input.context.quoteSide === 'exactIn' ? input.quote.amountOutMin.toString() : undefined,
-    maxPayAmount: input.context.quoteSide === 'exactOut' ? input.quote.maxAmountIn.toString() : undefined,
+    maxPayAmount: input.context.quoteSide === 'exactOut' && !exactOutputCompatibility
+      ? input.quote.maxAmountIn.toString()
+      : undefined,
+    fixedPayAmount: exactOutputCompatibility ? input.quote.maxAmountIn.toString() : undefined,
     previewRequest,
     preview,
     raw,
@@ -326,6 +358,7 @@ function buildOnchainPreviewRequest(context: QuoteRequestContext, params: QuoteP
     slippageBps: context.slippageBps,
     feeMode: toPreviewFeeMode(params.feeMode),
     feeConfigVersion: context.feeConfigVersion,
+    exactOutTaxBps: context.exactOutTaxBps,
     user: context.account,
   };
 
@@ -340,6 +373,7 @@ function buildOnchainPreview(
   quote: RouteFiOnchainQuoteResult,
   routeLabel: string,
   routeProtocols: string[],
+  exactOutputCompatibility?: RouteFiExactOutputCompatibility,
 ): PreviewQuote {
   const exactInput = request.quoteSide === 'EXACT_INPUT';
   return {
@@ -348,12 +382,38 @@ function buildOnchainPreview(
     quoteSide: request.quoteSide,
     expectedAmountOut: exactInput ? quote.amountOut.toString() : undefined,
     amountOutMin: exactInput ? quote.amountOutMin.toString() : undefined,
-    requiredAmountIn: exactInput ? quote.amountIn.toString() : undefined,
-    maxAmountIn: exactInput ? undefined : quote.maxAmountIn.toString(),
-    requestedAmountOut: exactInput ? undefined : quote.amountOut.toString(),
+    requiredAmountIn: exactInput
+      ? quote.amountIn.toString()
+      : exactOutputCompatibility
+        ? quote.maxAmountIn.toString()
+        : undefined,
+    maxAmountIn: exactInput || exactOutputCompatibility ? undefined : quote.maxAmountIn.toString(),
+    requestedAmountOut: exactInput
+      ? undefined
+      : exactOutputCompatibility?.requestedAmountOut.toString() ?? quote.amountOut.toString(),
     rawExpectedAmountOut: quote.amountOut.toString(),
     route: buildPreviewRoute(quote.route, buildRouteTokens(quote.route, request), routeLabel, routeProtocols),
     source: 'routefi-onchain',
+  };
+}
+
+function buildExactOutputCompatibility(
+  context: QuoteRequestContext,
+  requestedParams: QuoteParams,
+  quoteParams: QuoteParams,
+  quote: RouteFiOnchainQuoteResult,
+): RouteFiExactOutputCompatibility | undefined {
+  if (!isRouteFiTaxCompensatedExactOutput(context)) return undefined;
+  if (quote.maxAmountIn <= 0n) throw new Error('ROUTEFI_EXACT_OUTPUT_FIXED_INPUT_INVALID');
+  if (quoteParams.amountOut < requestedParams.amountOut || quote.amountOut < quoteParams.amountOut) {
+    throw new Error('ROUTEFI_EXACT_OUTPUT_GROSS_QUOTE_INVALID');
+  }
+  return {
+    mode: 'tax-compensated-exact-input',
+    requestedAmountOut: requestedParams.amountOut,
+    grossAmountOut: quoteParams.amountOut,
+    taxBps: context.exactOutTaxBps,
+    marketSlippageBps: context.slippageBps,
   };
 }
 

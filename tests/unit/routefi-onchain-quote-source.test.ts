@@ -5,6 +5,7 @@ import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quote
 import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { RouteFiOnchainRawQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
 import { clearRouteFiRouteCacheForTests } from '../../src/ecosystems/evm/features/swap/quote/routefi-route-cache';
 
 const usdt: Token = {
@@ -464,6 +465,63 @@ describe('RouteFiOnchainQuoteSource', () => {
       quoteSide: 'EXACT_OUTPUT',
       requestedAmountOut: '300000000000000000000',
       maxAmountIn: '1100000000000000000',
+    });
+  });
+
+  it('grosses up taxed Exact Output but returns a fixed Exact Input execution snapshot', async () => {
+    const requestedAmountOut = 300000000000000000000n;
+    const grossAmountOut = 308641975308641975309n;
+    const fixedAmountIn = 1100000000000000000n;
+    const { publicClient, source } = sourceWithQuote(
+      quoteResult({
+        amountIn: 1000000000000000000n,
+        amountOut: grossAmountOut,
+        amountOutMin: 0n,
+        requiredAmountIn: 1000000000000000000n,
+        maxAmountIn: fixedAmountIn,
+      }),
+    );
+
+    const result = await source.quote(
+      context({
+        inputToken: memeToken,
+        outputToken: usdt,
+        payAmount: '',
+        receiveAmount: '300',
+        quoteSide: 'exactOut',
+        slippageBps: 100,
+        exactOutTaxBps: 280,
+      }),
+      { requestKey: 'k_taxed_exact_out' },
+    );
+
+    expect(publicClient.simulateContract).toHaveBeenCalledWith(
+      expect.objectContaining({
+        functionName: 'quoteBestExactOutput',
+        args: [expect.objectContaining({ amountIn: 0n, amountOut: grossAmountOut }), 100],
+      }),
+    );
+    expect(result).toMatchObject({
+      inputAmount: fixedAmountIn.toString(),
+      outputAmount: requestedAmountOut.toString(),
+      fixedPayAmount: fixedAmountIn.toString(),
+      maxPayAmount: undefined,
+      preview: {
+        quoteSide: 'EXACT_OUTPUT',
+        requestedAmountOut: requestedAmountOut.toString(),
+        rawExpectedAmountOut: grossAmountOut.toString(),
+        requiredAmountIn: fixedAmountIn.toString(),
+        maxAmountIn: undefined,
+      },
+    });
+    const raw = result.raw as RouteFiOnchainRawQuote;
+    expect(raw.params).toMatchObject({ amountIn: fixedAmountIn, amountOut: 0n });
+    expect(raw.exactOutputCompatibility).toEqual({
+      mode: 'tax-compensated-exact-input',
+      requestedAmountOut,
+      grossAmountOut,
+      taxBps: 280,
+      marketSlippageBps: 100,
     });
   });
 

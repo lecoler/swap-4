@@ -108,6 +108,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 自动滑点 | `page/auto-slippage.ts` |
 | RouteFi quote | `domains/quotes/routefi-onchain-quote-source.ts`、`modes/routefi/**` |
 | RouteFi final/submit | `domains/routefi/onchain/final-quote.ts`、`submit-precheck.ts`、`submit-policy.ts`、`batch-submit.ts`、`submit-tracking.ts` |
+| RouteFi 税币 Exact Output 兼容 | `domains/routefi/onchain/exact-output-compat.ts`、`domains/handler/handler-tax-rules.ts` 与共享 Swap 编排；只消费 fresh `trusted-exact` 当前方向税率，gross-up 与市场滑点分离，固定 Exact Input 的硬 `minOut` 始终是用户原始接收量，所有身份字段进入 quote/Route/submit key，不按链复制 |
 | RouteFi 路线展示 | `protocol-label.ts`、`adapter-data.ts`、`route-details.ts` |
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |

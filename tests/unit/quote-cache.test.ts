@@ -92,4 +92,25 @@ describe('quote cache', () => {
       changedChain,
     ]).size).toBe(8);
   });
+
+  it('binds compensated Exact Output tax and market slippage to the executable cache key', () => {
+    const exactOutput = {
+      ...baseRequest,
+      amountIn: undefined,
+      amountOut: '300000000000000000000',
+      quoteSide: 'EXACT_OUTPUT' as const,
+    };
+    const nativeKey = buildQuoteCacheKey(exactOutput);
+    const compensatedKey = buildQuoteCacheKey({
+      ...exactOutput,
+      slippageBps: 100,
+      exactOutTaxBps: 280,
+    });
+
+    expect(compensatedKey).not.toBe(nativeKey);
+    expect(buildQuoteCacheKey({ ...exactOutput, slippageBps: 100, exactOutTaxBps: 300 }))
+      .not.toBe(compensatedKey);
+    expect(buildQuoteCacheKey({ ...exactOutput, slippageBps: 75, exactOutTaxBps: 280 }))
+      .not.toBe(compensatedKey);
+  });
 });

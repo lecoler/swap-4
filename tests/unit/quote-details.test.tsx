@@ -574,6 +574,25 @@ describe('QuoteDetails', () => {
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
   });
 
+  it('labels the compensated Exact Output input as fixed instead of maximum', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_taxed_exact_out',
+          quoteSide: 'EXACT_OUTPUT',
+          requestedAmountOut: '300000000000000000000',
+          requiredAmountIn: '1100000000000000000',
+        }}
+        tokenIn={bnb}
+        tokenOut={usdt}
+        slippageBps={380}
+      />,
+    );
+
+    expect(container.textContent).toContain('固定支付数量1.1 BNB');
+    expect(container.textContent).not.toContain('最大支付数量');
+  });
+
   it('renders asymmetric internal buy and sell tax rates from contracts', () => {
     const { container } = render(
       <QuoteDetails

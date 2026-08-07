@@ -83,8 +83,17 @@ export interface RouteFiOnchainQuoteResult {
   reason: `0x${string}`;
 }
 
+export interface RouteFiExactOutputCompatibility {
+  mode: 'tax-compensated-exact-input';
+  requestedAmountOut: bigint;
+  grossAmountOut: bigint;
+  taxBps: number;
+  marketSlippageBps: number;
+}
+
 export interface RouteFiOnchainRawQuote {
   params: QuoteParams;
   quote: RouteFiOnchainQuoteResult;
   config: RouteFiOnchainEnabledConfig;
+  exactOutputCompatibility?: RouteFiExactOutputCompatibility;
 }

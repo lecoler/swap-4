@@ -42,4 +42,27 @@ describe('routefi amount refresh', () => {
     const decoded = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: quoteItem!.callData });
     expect(decoded.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_OUTPUT });
   });
+
+  it('quotes the gross target with market-only slippage for compensated Exact Output', () => {
+    const plan = buildRouteFiAmountRefreshPlan({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: usdt,
+      payAmount: '',
+      receiveAmount: '300',
+      quoteSide: 'exactOut',
+      slippageBps: 100,
+      feeMode: 'FROM_INPUT',
+      feeConfigVersion: 'test',
+      exactOutTaxBps: 280,
+    });
+
+    const decoded = decodeFunctionData({ abi: QUOTE_ENGINE_ABI, data: plan.items[0].callData });
+    expect(decoded.functionName).toBe('quoteBestExactOutput');
+    expect(decoded.args?.[0]).toMatchObject({
+      amountIn: 0n,
+      amountOut: 308641975308641975309n,
+    });
+    expect(decoded.args?.[1]).toBe(100);
+  });
 });

@@ -7,7 +7,7 @@
 ## 当前构建基线
 
 2026-08-07 在 Robinhood 候选链完成 Registry/Profile、RouteFi、Handler 和
-Liquidity 接入后执行生产候选构建与 Bundle 报告，Vite 7.3.6 共转换 1040 个模块。
+Liquidity 接入后执行生产候选构建与 Bundle 报告，Vite 7.3.6 共转换 1041 个模块。
 Solana 报价仍保持核心同步依赖；只有排行榜购买、交易历史、Token Selector 排序及
 代币导入解析在对应交互发生时加载。所有 Bundle 数据由
 `scripts/report-bundle-budget.mjs` 按原始 gzip bytes 生成，KiB 使用
@@ -80,7 +80,7 @@ Solana 报价仍保持核心同步依赖；只有排行榜购买、交易历史�
 | `dialog-extras` CSS | 建议 `<= 8KB gzip` |
 | 单个异步弹层 | `<= 10KB gzip` |
 | 普通异步业务页 | `<= 15KiB gzip`；`LiquidityPage` 已纳入硬门禁 |
-| `SwapPage` 核心入口 | `21,632B`（`20KiB + 1152B`）严格上限；当前 21,522B，余量 110B。接收地址校验、MAX 计算继续保持独立异步 chunk，禁止静态引入 viem/Multicall 聚合读取 |
+| `SwapPage` 核心入口 | `21,760B`（`20KiB + 1280B`）严格上限；当前 21,665B，余量 95B。增加的 128B 仅容纳税币 Exact Output 的 tax/market 可执行身份，测税、gross-up、模拟与提交构造仍在异步 chunk。接收地址校验、MAX 计算继续保持独立异步 chunk，禁止静态引入 viem/Multicall 聚合读取 |
 | `evm-viem` | 建议 `<= 90KiB gzip`，前提是不进入首屏 |
 | viem + crypto 组合 | 当前基线 `59.80KiB gzip`，受 `<= 75KiB` 构建硬门禁保护 |
 | `SolanaShell` 核心入口 | 硬上限 `18KB gzip`，静态图禁止 Solana SDK、余额和提交 runtime |
@@ -239,7 +239,7 @@ Solana 常用代币图中，SOL/WSOL 共用 96×96 的 lossless WebP，USDC 共�
 - 发布前：`pnpm run check:full`。
 - 依赖或 SDK 变化：额外执行 `pnpm audit --audit-level moderate`。
 - manualChunks、dynamic import、App/ecosystem import 或异步 CSS 变化：执行 build、`report:evm-runtime-experiments`、`check:first-screen-runtime` 和首屏测量。
-- `check:first-screen-runtime` 同时对 `SwapPage` 执行 `20KiB + 1152B` gzip 硬门禁、对 `LiquidityPage` 执行 15KiB 硬门禁，并检查 Swap 静态 import 是否回流 viem/Multicall；recipient 地址校验和原生币 MAX 计算必须保持独立异步 chunk。
+- `check:first-screen-runtime` 同时对 `SwapPage` 执行 `20KiB + 1280B` gzip 硬门禁、对 `LiquidityPage` 执行 15KiB 硬门禁，并检查 Swap 静态 import 是否回流 viem/Multicall；128B 增量只允许承载税币 Exact Output 的轻量身份状态，recipient 地址校验和原生币 MAX 计算必须保持独立异步 chunk。
 - 同一门禁要求生产构建恰好保留 `evm-viem`、`evm-crypto` 两个 vendor
   chunk，组合 gzip 不超过 75KiB，阻止完整 decorated actions 或实验分包
   进入生产配置。

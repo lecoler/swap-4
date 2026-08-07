@@ -21,6 +21,8 @@ export interface QuoteRequestContext {
   slippageBps: number;
   feeMode: FeeMode;
   feeConfigVersion?: string;
+  /** 仅用于可信税率下的 RouteFi Exact Output 兼容执行。 */
+  exactOutTaxBps?: number;
 }
 
 export interface QuoteRequestOptions {
@@ -57,6 +59,7 @@ export interface QuoteResult {
   priceImpactPct?: number;
   minReceiveAmount?: string;
   maxPayAmount?: string;
+  fixedPayAmount?: string;
   previewRequest?: PreviewRequest;
   preview?: PreviewQuote;
   internalDetails?: InternalQuoteDetails;

@@ -1,6 +1,12 @@
 import { routeFiVenueKey } from './protocol-label';
-import type { QuoteParams, RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from './types';
+import type {
+  QuoteParams,
+  RouteFiExactOutputCompatibility,
+  RouteFiOnchainQuoteResult,
+  RouteFiOnchainRoute,
+} from './types';
 import { bufferEvmGasLimit } from '../../wallet/gas-limit-policy';
+import { grossUpRouteFiExactOutput } from './exact-output-compat';
 
 const BPS_DENOMINATOR = 10_000n;
 const FST_SWAP_VENUE_KEY = routeFiVenueKey('FST_SWAP').toLowerCase();
@@ -35,7 +41,35 @@ export function resolveRouteFiSubmissionBounds(input: {
   params: QuoteParams;
   quote: RouteFiOnchainQuoteResult;
   baseSlippageBps?: number;
+  exactOutputCompatibility?: RouteFiExactOutputCompatibility;
 }): { amountOutMin: bigint; maxAmountIn: bigint; requiredInput: bigint } {
+  if (input.exactOutputCompatibility) {
+    const expectedGrossAmountOut = grossUpRouteFiExactOutput(
+      input.exactOutputCompatibility.requestedAmountOut,
+      input.exactOutputCompatibility.taxBps,
+    );
+    if (
+      input.exactOutputCompatibility.mode !== 'tax-compensated-exact-input'
+      || isExactOutput(input.params)
+      || input.params.amountIn <= 0n
+      || input.params.amountOut !== 0n
+      || input.params.amountIn !== input.quote.maxAmountIn
+      || input.exactOutputCompatibility.requestedAmountOut <= 0n
+      || input.exactOutputCompatibility.grossAmountOut !== expectedGrossAmountOut
+      || input.quote.amountOut < input.exactOutputCompatibility.grossAmountOut
+      || !Number.isSafeInteger(input.exactOutputCompatibility.marketSlippageBps)
+      || input.exactOutputCompatibility.marketSlippageBps < 0
+      || input.exactOutputCompatibility.marketSlippageBps >= Number(BPS_DENOMINATOR)
+    ) {
+      throw new Error('ROUTEFI_EXACT_OUTPUT_COMPATIBILITY_INVALID');
+    }
+    return {
+      amountOutMin: input.exactOutputCompatibility.requestedAmountOut,
+      maxAmountIn: input.params.amountIn,
+      requiredInput: input.params.amountIn,
+    };
+  }
+
   if (isExactOutput(input.params)) {
     return {
       amountOutMin: input.quote.amountOutMin,

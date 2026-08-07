@@ -37,6 +37,7 @@ import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { SwapAsyncContext } from './swap-page-types';
 import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
+import { AUTO_SLIPPAGE_EXTRA_BPS } from './auto-slippage';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import {
   HandledRouteFiSubmitError,
@@ -102,6 +103,8 @@ export interface UseSwapSubmitInput {
   receiveAmount: string;
   selectedGasSpeed: import('../../../domains/wallet/gas-speed').GasSpeedKey;
   slippageBps: number;
+  autoSlippageActive?: boolean;
+  exactOutTaxBps?: number;
   taxKey?: string;
   status: SwapStatus;
   tokenIn?: Token;
@@ -209,9 +212,12 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       payAmount: input.payAmount,
       receiveAmount: input.receiveAmount,
       quoteSide,
-      slippageBps: input.slippageBps,
+      slippageBps: input.exactOutTaxBps !== undefined && input.autoSlippageActive
+        ? AUTO_SLIPPAGE_EXTRA_BPS
+        : input.slippageBps,
       feeMode: inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address),
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
+      exactOutTaxBps: input.exactOutTaxBps,
       user,
     });
   };
@@ -230,9 +236,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
         payAmount: input.payAmount,
         receiveAmount: input.receiveAmount,
         quoteSide: toSourceQuoteSide(request.quoteSide),
-        slippageBps: input.slippageBps,
+        slippageBps: request.slippageBps,
         feeMode: request.feeMode,
         feeConfigVersion: getChain(input.chainId).feeConfigVersion,
+        exactOutTaxBps: input.exactOutTaxBps,
       },
       { requestKey: quoteKey },
     );

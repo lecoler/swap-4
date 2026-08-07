@@ -94,6 +94,7 @@ export const zhCNEvm: LocaleMessages = {
   "Price impact": "价格影响",
   "Minimum received": "最小接收数量",
   "Maximum paid": "最大支付数量",
+  "Fixed payment": "固定支付数量",
   "Swap path": "兑换路径",
   "Tax rate info": "税率说明",
   "Calculated by simulated trades": "由模拟交易计算获得",

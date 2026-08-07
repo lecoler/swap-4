@@ -74,6 +74,20 @@ describe('RouteFi route cache', () => {
     }));
   });
 
+  it('isolates compensated Exact Output routes by trusted tax and market buffer', () => {
+    const exactOutput = { ...exactIn, quoteSide: 'exactOut' as const };
+    const compensated = {
+      ...exactOutput,
+      exactOutTaxBps: 280,
+    };
+
+    expect(buildRouteFiRouteCacheKey(compensated)).not.toBe(buildRouteFiRouteCacheKey(exactOutput));
+    expect(buildRouteFiRouteCacheKey({ ...compensated, exactOutTaxBps: 300 }))
+      .not.toBe(buildRouteFiRouteCacheKey(compensated));
+    expect(buildRouteFiRouteCacheKey({ ...compensated, slippageBps: 75 }))
+      .not.toBe(buildRouteFiRouteCacheKey(compensated));
+  });
+
   it('isolates X Layer routes from otherwise identical BSC routes', () => {
     expect(buildRouteFiRouteCacheKey(exactIn)).not.toBe(buildRouteFiRouteCacheKey({
       ...exactIn,

@@ -174,13 +174,23 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     preview?.maxAmountIn && tokenIn
       ? `${trimDecimal(unitsToDecimal(preview.maxAmountIn, tokenIn.decimals))} ${tokenIn.symbol}`
       : '--';
+  const fixedSpent =
+    preview?.requiredAmountIn && tokenIn
+      ? `${trimDecimal(unitsToDecimal(preview.requiredAmountIn, tokenIn.decimals))} ${tokenIn.symbol}`
+      : '--';
   const routeFi = Boolean(props.routeFiState);
   const quoteSide = preview?.quoteSide ?? (props.routeFiState?.[0] === false ? 'EXACT_OUTPUT' : 'EXACT_INPUT');
   const routeFiLoading = Boolean(props.routeFiState?.[1]);
-  const limitValue = quoteSide === 'EXACT_OUTPUT' ? maxSpent : minReceived;
+  const compensatedExactOutput = quoteSide === 'EXACT_OUTPUT'
+    && Boolean(preview?.requiredAmountIn);
+  const limitValue = quoteSide === 'EXACT_OUTPUT'
+    ? compensatedExactOutput ? fixedSpent : maxSpent
+    : minReceived;
   const limitRow = preview || routeFi
     ? {
-        label: quoteSide === 'EXACT_OUTPUT' ? t('Maximum paid') : t('Minimum received'),
+        label: quoteSide === 'EXACT_OUTPUT'
+          ? compensatedExactOutput ? t('Fixed payment') : t('Maximum paid')
+          : t('Minimum received'),
         value: limitValue !== '--'
           ? limitValue
           : routeFiLoading

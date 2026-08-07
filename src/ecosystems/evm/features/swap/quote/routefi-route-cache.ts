@@ -32,6 +32,7 @@ export interface RouteFiRouteCacheContext {
   slippageBps: number;
   quoteEngineId: string;
   feeConfigVersion?: string;
+  exactOutTaxBps?: number;
 }
 
 export interface RouteFiRouteCacheEntry extends RouteFiRouteCacheContext {
@@ -96,7 +97,7 @@ interface RouteFiBestRefreshState {
 }
 
 export function buildRouteFiRouteCacheKey(context: RouteFiRouteCacheContext): string {
-  return [
+  const parts: Array<string | number> = [
     context.chainId,
     context.tokenIn.toLowerCase(),
     context.tokenOut.toLowerCase(),
@@ -105,7 +106,11 @@ export function buildRouteFiRouteCacheKey(context: RouteFiRouteCacheContext): st
     context.slippageBps,
     context.quoteEngineId.toLowerCase(),
     context.feeConfigVersion ?? '',
-  ].join('|');
+  ];
+  if (context.exactOutTaxBps !== undefined) {
+    parts.push(context.exactOutTaxBps);
+  }
+  return parts.join('|');
 }
 
 export function buildRouteFiRouteCacheContext(context: QuoteRequestContext): RouteFiRouteCacheContext {
@@ -119,6 +124,7 @@ export function buildRouteFiRouteCacheContext(context: QuoteRequestContext): Rou
     slippageBps: context.slippageBps,
     quoteEngineId: config.enabled ? config.contracts.quoteEngine : 'disabled',
     feeConfigVersion: context.feeConfigVersion,
+    exactOutTaxBps: context.exactOutTaxBps,
   };
 }
 
@@ -127,7 +133,10 @@ export function buildRouteFiBestRefreshAmountKey(context: QuoteRequestContext): 
   const amount = exactInput
     ? decimalToUnits(context.payAmount, context.inputToken.decimals)
     : decimalToUnits(context.receiveAmount, context.outputToken.decimals);
-  return `${context.quoteSide}:${amount}`;
+  const base = `${context.quoteSide}:${amount}`;
+  return context.exactOutTaxBps === undefined
+    ? base
+    : `${base}:${context.exactOutTaxBps}`;
 }
 
 export function consumeRouteFiBestRefreshQuote(

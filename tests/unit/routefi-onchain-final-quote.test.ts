@@ -469,6 +469,56 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     ]);
   });
 
+  it('executes taxed Exact Output compatibility as fixed Exact Input with the user target as minOut', async () => {
+    const baseRaw = rawQuote({
+      params: {
+        tokenIn: ZERO_ADDRESS,
+        tokenOut: usdt.address,
+        amountIn: 120n,
+        amountOut: 0n,
+        feeMode: FeeMode.FROM_INPUT,
+      },
+      quote: {
+        amountIn: 100n,
+        amountOut: 309n,
+        amountOutMin: 0n,
+        requiredAmountIn: 100n,
+        maxAmountIn: 120n,
+      },
+    });
+    const raw: RouteFiOnchainRawQuote = {
+      ...baseRaw,
+      exactOutputCompatibility: {
+        mode: 'tax-compensated-exact-input',
+        requestedAmountOut: 300n,
+        grossAmountOut: 309n,
+        taxBps: 280,
+        marketSlippageBps: 100,
+      },
+    };
+
+    const finalQuote = await buildRouteFiOnchainFinalQuote({
+      chainId: 56,
+      quote: quoteResult(raw),
+      inputToken: bnb,
+      account,
+      publicClient: publicClient(0n),
+      baseSlippageBps: 380,
+      now: () => nowMs,
+    });
+
+    expect(finalQuote.swapTx.value).toBe('120');
+    const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: finalQuote.swapTx.data });
+    expect(decoded.functionName).toBe('swapExactInputWithRoute');
+    expect(normalizeDecodedAddresses(decoded.args)).toEqual([
+      raw.params,
+      raw.quote.route,
+      300n,
+      account,
+      expectedDeadline,
+    ]);
+  });
+
   it('approves maxAmountIn for ERC20 exact-output swaps', async () => {
     const raw = rawQuote({
       params: { tokenIn: meme.address, tokenOut: usdt.address, amountIn: 0n, amountOut: 300n, feeMode: FeeMode.FROM_OUTPUT },

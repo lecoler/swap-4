@@ -131,6 +131,7 @@ import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
 import { useSwapApprovalUiState } from './use-swap-approval-ui-state';
 import { isSubmitAttemptLoading } from '../tx/swap-submit-attempt';
 import {
+  AUTO_SLIPPAGE_EXTRA_BPS,
   getStoredAutoSlippageEnabled,
   resolveAutoSlippageState,
   SWAP_WARNING_SLIPPAGE_BPS,
@@ -682,6 +683,12 @@ export function SwapPage(props: SwapPageProps) {
   });
   const autoSlippageActive = autoSlippageEnabled && autoSlippageState.available;
   const effectiveSlippageBps = autoSlippageActive ? autoSlippageState.slippageBps : manualSlippageBps;
+  const exactOutTaxBps = editedSide === 'receive'
+    ? handlerTaxDetails?.trustedBuyTaxBps
+    : undefined;
+  const quoteSlippageBps = exactOutTaxBps !== undefined && autoSlippageActive
+    ? AUTO_SLIPPAGE_EXTRA_BPS
+    : effectiveSlippageBps;
   const valuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     return calculateUsdValuation({
@@ -716,19 +723,21 @@ export function SwapPage(props: SwapPageProps) {
       payAmount,
       receiveAmount,
       quoteSide: toSourceQuoteSide(quoteSide),
-      slippageBps: effectiveSlippageBps,
+      slippageBps: quoteSlippageBps,
       feeMode,
       feeConfigVersion: getChain(chainId).feeConfigVersion,
+      exactOutTaxBps,
       account: wallet?.account,
     };
   }, [
     activeSwapMode,
     chainId,
     editedSide,
-    effectiveSlippageBps,
+    exactOutTaxBps,
     hasActiveAmount,
     payAmount,
     receiveAmount,
+    quoteSlippageBps,
     routeFiFeeModePolicy,
     tokenIn,
     tokenOut,
@@ -1234,9 +1243,10 @@ export function SwapPage(props: SwapPageProps) {
         payAmount,
         receiveAmount,
         quoteSide,
-        slippageBps: effectiveSlippageBps,
+        slippageBps: quoteSlippageBps,
         feeMode,
         feeConfigVersion: getChain(chainId).feeConfigVersion,
+        exactOutTaxBps,
       });
     } catch (requestError) {
       setStatus('quoteUnavailable');
@@ -1297,9 +1307,10 @@ export function SwapPage(props: SwapPageProps) {
     activeSwapMode,
     chainId,
     editedSide,
-    effectiveSlippageBps,
+    exactOutTaxBps,
     internalModeKind,
     receiveInputReadonly,
+    quoteSlippageBps,
     routeFiFeeModePolicy,
     tokenIn,
     tokenOut,
@@ -1397,7 +1408,9 @@ export function SwapPage(props: SwapPageProps) {
     receiveAmount,
     selectedGasSpeed: gasSettings.selectedGasSpeed,
     slippageBps: effectiveSlippageBps,
-    taxKey: autoSlippageEnabled && selectionTaxTokens.length
+    autoSlippageActive,
+    exactOutTaxBps,
+    taxKey: selectionTaxTokens.length && (autoSlippageEnabled || editedSide === 'receive')
       ? selectionTaxRoutesKey
       : undefined,
     status,

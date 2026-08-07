@@ -35,7 +35,10 @@ export function previewOutput(preview: PreviewQuote | undefined, tokenIn: Token 
 
 export function previewInput(preview: PreviewQuote | undefined, tokenIn: Token | undefined, tokenOut: Token | undefined): string {
   const value = preview?.requiredAmountIn ?? preview?.maxAmountIn;
-  const displayValue = routeFiDisplayAmount(value, preview?.source, 'pay', tokenIn, tokenOut);
+  const compensatedExactOutput = preview?.quoteSide === 'EXACT_OUTPUT' && Boolean(preview.requiredAmountIn);
+  const displayValue = compensatedExactOutput
+    ? value
+    : routeFiDisplayAmount(value, preview?.source, 'pay', tokenIn, tokenOut);
   return displayValue && tokenIn ? limitDecimalPlaces(unitsToDecimal(displayValue, tokenIn.decimals), tokenIn.decimals) : '';
 }
 

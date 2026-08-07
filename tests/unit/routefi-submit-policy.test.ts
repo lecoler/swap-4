@@ -80,6 +80,41 @@ describe('RouteFi submit policy', () => {
     });
   });
 
+  it('uses the original requested output as a hard minOut for compensated Exact Input', () => {
+    const params: QuoteParams = { tokenIn, tokenOut, amountIn: 1_050n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT };
+    expect(resolveRouteFiSubmissionBounds({
+      params,
+      quote: quote(route('FST_SWAP')),
+      baseSlippageBps: 3_800,
+      exactOutputCompatibility: {
+        mode: 'tax-compensated-exact-input',
+        requestedAmountOut: 970n,
+        grossAmountOut: 1_000n,
+        taxBps: 300,
+        marketSlippageBps: 100,
+      },
+    })).toEqual({
+      amountOutMin: 970n,
+      maxAmountIn: 1_050n,
+      requiredInput: 1_050n,
+    });
+  });
+
+  it('rejects a compensated snapshot whose gross amount does not match its tax evidence', () => {
+    const params: QuoteParams = { tokenIn, tokenOut, amountIn: 1_050n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT };
+    expect(() => resolveRouteFiSubmissionBounds({
+      params,
+      quote: quote(route('PANCAKE_V2')),
+      exactOutputCompatibility: {
+        mode: 'tax-compensated-exact-input',
+        requestedAmountOut: 970n,
+        grossAmountOut: 999n,
+        taxBps: 300,
+        marketSlippageBps: 100,
+      },
+    })).toThrow('ROUTEFI_EXACT_OUTPUT_COMPATIBILITY_INVALID');
+  });
+
   it('keeps non-FST quote bounds unchanged', () => {
     const params: QuoteParams = { tokenIn, tokenOut, amountIn: 1_000n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT };
     expect(resolveRouteFiSubmissionBounds({ params, quote: quote(route('PANCAKE_V2')), baseSlippageBps: 100 })).toEqual({

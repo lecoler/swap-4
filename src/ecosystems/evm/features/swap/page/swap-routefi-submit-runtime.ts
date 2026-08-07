@@ -145,9 +145,10 @@ export async function runRouteFiSubmitRuntime({
           payAmount: input.payAmount,
           receiveAmount: input.receiveAmount,
           quoteSide: toSourceQuoteSide(initialRefreshed.request.quoteSide),
-          slippageBps: input.slippageBps,
+          slippageBps: initialRefreshed.request.slippageBps,
           feeMode: initialRefreshed.request.feeMode,
           feeConfigVersion: initialRefreshed.request.feeConfigVersion,
+          exactOutTaxBps: initialRefreshed.request.exactOutTaxBps,
         }),
         raw.quote.route,
       )

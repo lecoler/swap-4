@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { routeFiDisplayAmount } from '../../src/ecosystems/evm/features/swap/page/swap-display-helpers';
+import {
+  previewInput,
+  routeFiDisplayAmount,
+} from '../../src/ecosystems/evm/features/swap/page/swap-display-helpers';
 
 const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
 const eth: Token = {
@@ -30,5 +33,23 @@ describe('RouteFi display amount', () => {
 
   it('does not change non-RouteFi values', () => {
     expect(routeFiDisplayAmount('10000', 'fourmeme', 'receive', bnb, custom)).toBe('10000');
+  });
+
+  it('shows the actual fixed input for compensated Exact Output without the display offset', () => {
+    expect(previewInput({
+      previewQuoteId: 'taxed-exact-output',
+      quoteSide: 'EXACT_OUTPUT',
+      requiredAmountIn: '1100000000000000000',
+      source: 'routefi-onchain',
+    }, custom, bnb)).toBe('1.1');
+  });
+
+  it('keeps the existing Exact Input display offset', () => {
+    expect(previewInput({
+      previewQuoteId: 'exact-input',
+      quoteSide: 'EXACT_INPUT',
+      requiredAmountIn: '1100000000000000000',
+      source: 'routefi-onchain',
+    }, custom, bnb)).toBe('1.0912');
   });
 });

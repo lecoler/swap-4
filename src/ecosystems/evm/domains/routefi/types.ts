@@ -48,6 +48,7 @@ export interface PreviewRequest {
   slippageBps: number;
   feeMode: FeeMode;
   feeConfigVersion?: string;
+  exactOutTaxBps?: number;
   user?: Address;
 }
 

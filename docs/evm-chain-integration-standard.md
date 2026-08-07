@@ -289,6 +289,8 @@ venue key、协议类型、展示名、图标和可选 explorer URL template 直
 
 当前执行、allowance 和 EIP-5792 batch 均把 SwapExecutor 当作 spender。若新链 ApprovalSpender 不同，必须先扩展 `EvmRouteFiProfile` 和所有 readiness/submit key，不能把错误地址写成 SwapExecutor。
 
+标准链必须直接复用共享 RouteFi Exact Output 税币兼容执行，不得新增链级开关或复制实现：只有当前方向 fresh `trusted-exact` Handler 正税率可触发；目标输出按税率向上 gross-up，QuoteEngine 的滑点参数只包含市场波动缓冲，quote 的 `maxAmountIn` 冻结为 Exact Input，用户原始目标作为硬 `amountOutMin`。税率不可用或为零时保持原生 Exact Output；Handler 价格、第三方税率、bootstrap/display-only/stale evidence 不得进入 calldata。
+
 只读启用门禁：
 
 - QuoteEngine 和 SwapExecutor bytecode 在至少两个 RPC 一致；
@@ -516,6 +518,7 @@ deployment JSON 与前端 Profile 是两个独立、版本化事实源，运行�
 - 全部地址 EIP-55、非零、链上 runtime 非空；
 - 常用代币包含 Native、Wrapped Native 和 default output；
 - RouteFi exact input/output、routeHash、SwapExecutor 模拟；
+- 税币 Exact Output 的 gross-up 向上取整、税率/市场滑点缓存身份、固定 Exact Input calldata 与用户目标硬 `amountOutMin`；
 - V2 pair 或 V3 pool/position 读取；
 - RPC chainId、Batch、fallback 和 CORS；
 - Handler 源码、bytecode、安全向量和部署兼容；

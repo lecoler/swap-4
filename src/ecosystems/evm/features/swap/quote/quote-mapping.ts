@@ -19,6 +19,7 @@ export interface BuildPreviewInput {
   slippageBps: number;
   feeMode: FeeMode;
   feeConfigVersion?: string;
+  exactOutTaxBps?: number;
   user?: `0x${string}`;
 }
 
@@ -31,6 +32,7 @@ export function buildPreviewRequest(input: BuildPreviewInput): PreviewRequest {
     slippageBps: input.slippageBps,
     feeMode: input.feeMode,
     feeConfigVersion: input.feeConfigVersion,
+    exactOutTaxBps: input.exactOutTaxBps,
     user: input.user,
   };
 
@@ -71,7 +73,13 @@ export function buildFinalQuoteRequest(
     nonce: createNonce(),
   };
 
-  if (preview.quoteSide === 'EXACT_OUTPUT' && preview.maxAmountIn) {
+  if (
+    preview.quoteSide === 'EXACT_OUTPUT'
+    && preview.requiredAmountIn
+  ) {
+    next.amountIn = preview.requiredAmountIn;
+    next.amountOutMin = preview.requestedAmountOut;
+  } else if (preview.quoteSide === 'EXACT_OUTPUT' && preview.maxAmountIn) {
     // 后端文档定义：EXACT_OUTPUT 最终仍按 exact-input 交易，maxAmountIn 做输入，requestedAmountOut 做最小输出保护。
     next.amountIn = preview.maxAmountIn;
     next.amountOutMin = preview.requestedAmountOut;

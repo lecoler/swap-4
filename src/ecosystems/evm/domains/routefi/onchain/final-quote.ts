@@ -131,6 +131,7 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     params: raw.params,
     quote: raw.quote,
     baseSlippageBps: options.baseSlippageBps,
+    exactOutputCompatibility: raw.exactOutputCompatibility,
   });
   const allowanceSnapshot = await readAllowance(
     options.chainId,

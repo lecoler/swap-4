@@ -13,6 +13,8 @@ export interface HandlerTaxResult {
   simulationMode?: 'paired-route' | 'independent-route';
   freshness?: 'fresh' | 'stale';
   readiness?: 'trusted-exact' | 'bootstrap' | 'display-only';
+  /** 仅在组合结果具备可执行级新鲜证据且买入税有效时提供。 */
+  trustedBuyTaxBps?: number;
 }
 
 export interface HandlerPairTaxInput {
@@ -71,17 +73,34 @@ export function combinePairTax(input: HandlerPairTaxInput): HandlerTaxResult {
       : readinessValues.includes('trusted-exact')
         ? 'trusted-exact'
         : undefined;
+  const freshness = input.tokenInTax.freshness === 'stale' || input.tokenOutTax.freshness === 'stale'
+    ? 'stale'
+    : 'fresh';
+  const trustedEvidenceFresh = [input.tokenInTax, input.tokenOutTax].every(
+    (result) => result.readiness !== 'trusted-exact' || result.freshness === 'fresh',
+  );
+  const buyTaxBps = addTaxBps(input.tokenInTax.sellTaxBps, input.tokenOutTax.buyTaxBps);
+  const trustedBuyTaxBps = status === 'success'
+    && freshness === 'fresh'
+    && readiness === 'trusted-exact'
+    && trustedEvidenceFresh
+    && Number.isSafeInteger(buyTaxBps)
+    && (buyTaxBps ?? 0) > 0
+    && (buyTaxBps ?? 0) < 10_000
+      ? buyTaxBps as number
+      : undefined;
 
   return {
     status,
-    buyTaxBps: addTaxBps(input.tokenInTax.sellTaxBps, input.tokenOutTax.buyTaxBps),
+    buyTaxBps,
     sellTaxBps: addTaxBps(input.tokenInTax.buyTaxBps, input.tokenOutTax.sellTaxBps),
     transferTaxBps: addTaxBps(input.tokenInTax.transferTaxBps, input.tokenOutTax.transferTaxBps),
     failedStage,
     statusBits: input.tokenInTax.statusBits | input.tokenOutTax.statusBits,
-    freshness: input.tokenInTax.freshness === 'stale' || input.tokenOutTax.freshness === 'stale' ? 'stale' : 'fresh',
+    freshness,
     readiness,
     simulationMode: input.tokenInTax.simulationMode ?? input.tokenOutTax.simulationMode,
+    ...(trustedBuyTaxBps === undefined ? {} : { trustedBuyTaxBps }),
   };
 }
 
