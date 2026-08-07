@@ -4,9 +4,10 @@
 
 状态：执行中，已完成 RPC、基础链上候选、Handler 候选、部署后双 RPC 指纹验收、前端
 Registry/Profile、Exact Input/Output、V2/V3 Liquidity、Token List/Ranking 缺失回退、
-自动化和本地 Chrome 只读验收。候选分支已实现 Robinhood Registry，但尚未发布到生产。
-QuoteEngine V4 PoolKey 尚未注册，真实 V4 Route、Handler 充值、用户签名写入和生产发布
-仍待执行。该外部依赖不阻塞候选代码和构建，只阻塞最终生产发布。
+自动化和本地 Chrome 只读验收。QuoteEngine 已注册 V4 PoolKey；LEVCAT
+`0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc` 的真实 V3+V4 Route、SwapExecutor
+simulation、Gas、Handler 市价/测税与浏览器询价均已通过。候选分支尚未发布到生产；
+Handler 的正式充值记录、用户签名写入、生产包和线上发布仍待执行。
 
 ## 1. 交付目标与执行边界
 
@@ -14,9 +15,9 @@ QuoteEngine V4 PoolKey 尚未注册，真实 V4 Route、Handler 充值、用户�
 V2/V3/V4 RouteFi、V2/V3 流动性、Token List/Ranking 前端适配、自动化和主网验收必须在
 同一接入版本完成；不设置隐藏链、试运行版或功能残缺版。
 
-QuoteEngine V4 PoolKey 的注册属于同一版本内的外部执行依赖，不构成首版/后续版拆分。
-Handler 和前端可以先实现、测试与部署，但 Robinhood 只有在 PoolKey 注册后完成真实 V4
-Route、Gas 和测税验收，才允许进入生产 Registry 和发布。
+QuoteEngine V4 PoolKey 的注册属于同一版本内的外部执行依赖，不构成首版/后续版拆分；
+该依赖现已完成，真实 V4 Route、Gas 和测税只读验收也已通过。后续继续完成正式充值记录、
+主网签名写入和发布门禁，不拆分版本。
 
 完成后必须同时满足：
 
@@ -172,7 +173,7 @@ Exact Output 产品门禁只使用常用币对 ETH↔USDG、WETH↔USDG。WOOF
 “最终 `ok=true` 时不因部分候选失败拒绝结果”的语义，不属于候选、发布或完成门禁。
 单币报价金额、Route 和池状态具有时效性，只写入当次审计输出，不写成计划长期断言。
 
-V4 最终验收在 PoolKey 注册后一次完成到 Exact Input 可执行性和 Handler 测税验证，不要求
+V4 最终验收已在 PoolKey 注册后一次完成到 Exact Input 可执行性和 Handler 测税验证，且未
 广播 V4 实盘交易：
 
 1. 在双 RPC 共同固定区块，使用用户确认的非特殊币种从当前 QuoteEngine 取得
@@ -183,16 +184,18 @@ V4 最终验收在 PoolKey 注册后一次完成到 Exact Input 可执行性和 
 4. 对最终 calldata 执行 `eth_estimateGas` 并得到正整数 Gas；
 5. 用 Robinhood Handler 的 `simulateTokenTaxes` 对 V4 用户路线触发 independent-route
    买入、转账和卖出测税，并取得可解码结果；
-6. PoolKey 注册后，V4 Exact Input simulation、Gas 或 Handler V4 测税任一不通过，均阻塞
-   生产 Registry 和发布，修正后重新执行本门禁；
-7. PoolKey 尚未注册、QuoteEngine 因此对 V4 样本没有返回任何 `protocolType = 4` Route
-   时，3.1 记录 `pending-v4-poolkey-registration`；该状态既可能是结构化 `NO_ROUTE`，也
-   可能是合法 V2/V3 fallback Route。不得伪造 V4 Route 或把 fallback 记为 V4 通过；在
-   RPC、地址、Oracle、常用币对和基础合约验证均通过后，可以继续 Handler 实现、用户部署
-   和前端代码接入；
-8. Handler 不存储 PoolKey，QuoteEngine/SwapExecutor 仍由调用方运行时传入。后续注册
-   PoolKey 不要求重新部署 Handler；但真实 V4 联调暴露 Handler 实现缺陷时，必须修正、
-   重新部署并更新 Profile，未通过前不得进入生产 Registry。
+6. V4 Exact Input simulation、Gas 或 Handler V4 测税任一不通过，均阻塞生产 Registry 和
+   发布，修正后重新执行本门禁；
+7. Handler 不存储 PoolKey，QuoteEngine/SwapExecutor 仍由调用方运行时传入；注册 PoolKey
+   不要求重新部署 Handler。
+
+2026-08-07 严格门禁以 LEVCAT
+`0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc` 取得包含 `[1, 4]` 的 V3+V4 Route，
+Route hash 为
+`0x1a39e0179e92b25f58ac298e6f866d00876eb219fd6886550714b89d79982adc`；两个 HTTP
+endpoint 的 SwapExecutor Gas 估算分别为 `1,301,482` 与 `1,301,419`。当前 V4 PoolKey、
+Route、simulation、Gas 和 Handler 只读联调均已通过，发布前仍按同一严格命令重跑以排除
+链上流动性或 Route 漂移。
 
 V4 Exact Output 不是 Robinhood 完成门禁。若 Exact Output 的成功最优 Route 为 V2、V3
 或混合路线，继续按该 Route 构造交易；不得伪造 V4 Exact Output，也不得顺带放开 Infinity
@@ -323,7 +326,7 @@ Handler 对外功能固定为：
 | --- | --- | --- |
 | V2 | WOOD `0xF8BC08092C06dB6148114DCf82AF881F1085f92b` | paired-route |
 | V3 | CASHCAT `0x020bfC650A365f8BB26819deAAbF3E21291018b4` | paired-route |
-| V4 | PoolKey 注册后由用户确认的非特殊当前样本 | independent-route |
+| V4 | LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc` | independent-route |
 
 动态替代地址池保留用户原始分组，但协议归属仍以执行区块的实际 Route 为准：
 
@@ -335,7 +338,8 @@ Handler 对外功能固定为：
   `0x5Cb6F181081301b44905F3ae15419112ecaBd8A6`、
   `0x45242320DBB855EeA8Fd36804C6487E10E97FCF9`、
   `0x232CDFc415D10b673845D83Dc02ba2eaBe7e30d1`；
-- V4 组：`0xe934e36A439C94017B64a3FecE66AF12099aBF50`、
+- V4 组：`0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc`、
+  `0xe934e36A439C94017B64a3FecE66AF12099aBF50`、
   `0x76761d4aEE1e7D6b2B8DEdbd13925d6C220b0725`、
   `0x6245e67affA44a23077f0Ea7f981a8DC743a0c47`、
   `0x2E8c31162b855A2ffa90F6F8634643Ad6F111e18`。
@@ -347,12 +351,14 @@ Handler 对外功能固定为：
 DEALSEAL `0xC45435B1B1B6DbB64c220a3ad1e5f2e32276e31A` 由已移除的历史交易解码，用户已确认它是
 特殊币种；不得用于 RouteFi V4、Handler 价格/测税、Gas、候选、发布或完成门禁，也不得
 从历史交易、链上扫描结果或审计缓存重新引入，验证脚本不得将其作为输入或附加诊断。
-后续非特殊 V4 替代样本必须先由用户确认，再追加到当次候选审计的输入集；确认前保持
-“非特殊 V4 验收样本待确认”状态。
-用户已说明 QuoteEngine 尚未注册对应 V4 PoolKey。2026-08-07 执行候选验证时，非特殊 V4
-样本可得到 V3 fallback，但没有任何 Route 含 `protocolType = 4`；该状态只允许作为部署前
-的外部依赖记录，不得解释为 V4 已通过或从最终完成门禁中删除。PoolKey 注册后必须在当前
-区块重新询价，并按实际 `protocolType` 锁定 V4 回归样本。
+后续非特殊 V4 替代样本必须先由用户确认，再追加到当次候选审计的输入集。
+用户已确认 LEVCAT PoolKey 注册完成。2026-08-07 严格候选验证在当前区块取得其实际
+`protocolType = [1, 4]` 混合 Route，并通过 simulation 与 Gas，因此将 LEVCAT 锁定为当前
+V4 回归样本。其他 V4 组地址当次选择 V3 fallback 不影响结论；协议归属仍以每次执行的
+QuoteResult 为准。
+LEVCAT 的 checksum、metadata 和非空 runtime 已核对；该代币是标准 EIP-1167 minimal
+proxy，指向已验证实现 `0xb7d4470443689995E286bEaAf456d24762703F05`。这只用于确认样本
+身份，不把代币代理实现升级状态加入项目核心地址门禁。
 用户提供的 V2/V3/V4 分组仅描述预期流动性来源，前端和验收脚本始终以当次 QuoteResult
 的实际 `protocolType` 选择 Handler 入口。
 
@@ -397,12 +403,9 @@ V4 价格实现必须覆盖 adapterData 使用 native ETH 零地址、价格 leg
 - `docs/audits/robinhood-chain-candidate-audit.md`
 - `package.json` 的 `validate:robinhood:candidate`
 
-同一验证脚本支持两种严格用途：开发开始时仅可显式传入
-`--allow-pending-v4-registration`，把“用户尚未注册 PoolKey，且 V4 样本没有任何
-`protocolType = 4` Route”记录为待处理外部依赖；未注册状态可能返回 `NO_ROUTE`，也可能
-由 QuoteEngine 选出 V2/V3 fallback Route。生产验收必须不带该参数重新执行，V4 未通过时
-返回失败。
-该参数不得忽略 RPC、地址、runtime、Oracle、常用币对、Exact Output 或其他 RouteFi 错误。
+同一验证脚本保留开发期 `--allow-pending-v4-registration` 兼容能力，但当前 PoolKey 已注册，
+执行和生产验收一律不带该参数；V4 未通过时直接返回失败。该参数从不忽略 RPC、地址、
+runtime、Oracle、常用币对、Exact Output 或其他 RouteFi 错误。
 
 验证脚本必须完成：
 
@@ -414,9 +417,8 @@ V4 价格实现必须覆盖 adapterData 使用 native ETH 零地址、价格 leg
 5. V4 PoolManager、Universal Router、Quoter、StateView、Permit2 与 RouteFi 关系；
 6. Oracle 官方目录匹配、runtime、decimals、最新及历史 rounds、heartbeat/stale；
 7. ETH↔USDG、WETH↔USDG 的 Exact Input/Output 固定 Route、feeToken 和 calldata；
-8. PoolKey 已注册时，使用用户确认的非特殊当前 V4 样本完成 Exact Input 的 decode、hash、
-   simulation 与 `eth_estimateGas`；尚未注册时只允许按上述显式参数记录 pending，不执行或
-   伪造 V4 Route；
+8. 使用用户确认的非特殊当前 V4 样本完成 Exact Input 的 decode、hash、simulation 与
+   `eth_estimateGas`，不得使用 V2/V3 fallback 或伪造 V4 Route；
 9. 对 2.6 地址池及用户确认的非特殊 V4 替代样本执行约 10 USD WETH 价格探测和固定
    `0.0001 ETH` 测税买入询价；部署前至少锁定 V2、V3 回归代币，PoolKey 注册后的生产
    验收必须再按当次实际 Route 锁定 V4 回归代币；
@@ -424,11 +426,10 @@ V4 价格实现必须覆盖 adapterData 使用 native ETH 零地址、价格 leg
 
 审计文档记录验证时间、区块号、RPC 来源、runtime hash、Oracle round、Route hash、Gas
 估算结果和 PoolKey 注册状态。Handler 候选尚未编译时不得执行 Handler 测税完成门禁。
-地址、metadata、runtime、产品级 Exact Output 或非 V4 基础验证任一不通过即停止接入；
-唯一允许继续 3.2/3.3 的 V4 未完成原因，是用户明确确认尚未注册 PoolKey，且脚本确认
-当前样本均没有 `protocolType = 4` Route；结构化 `NO_ROUTE` 与合法 V2/V3 fallback 都只
-能使审计进入 pending，其他错误仍失败。PoolKey 注册后必须不带豁免参数重新执行本节，
-锁定 V4 回归代币并通过 V4 Exact Input Gas，随后在 3.2 完成真实 Handler 价格和测税门禁。
+地址、metadata、runtime、产品级 Exact Output 或非 V4 基础验证任一不通过即停止接入。
+当前已不带豁免参数完成本节：LEVCAT 返回 `[1, 4]` Route，两个 HTTP endpoint 的
+SwapExecutor simulation 与 Gas 均通过，候选报告状态为 `passed`。随后 3.2 的真实 Handler
+价格与 V4 测税也已通过。
 WOOF、MOW 只允许输出附加诊断结果，成功、失败或无 Route 均不改变本节结论，也不得成为
 动态回归币；DEALSEAL 完全排除，不进入验证输入或审计结果。
 
@@ -457,8 +458,9 @@ ca/robinhood/
 
 候选和部署验收结果记录在 `docs/audits/robinhood-handler-predeploy-audit.md`；源码、测试和
 部署资料位于 `ca/robinhood/`。Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
-已通过双 RPC receipt、creation input、runtime、owner 与零余额验收，deployment JSON 已记录
-部署交易；当前状态为 `deployed-pending-v4`。
+已通过双 RPC receipt、creation input、runtime 与 owner 验收，deployment JSON 已记录部署
+交易；真实 V4 价格和测税也已通过，当前状态为
+`deployed-v4-validated-pending-funding-record`。
 
 ```powershell
 pnpm run validate:handler:robinhood:price:candidate
@@ -467,8 +469,8 @@ pnpm run test:handler:robinhood-withdraw
 # 用户部署并返回地址、交易哈希后
 pnpm run validate:handler:robinhood:security
 pnpm run validate:handler:robinhood:price
-# 用户注册 PoolKey，且不带豁免参数的 validate:robinhood:candidate 通过后
-# 用户确认并向已验收 Handler 充值精确 0.0001 ETH
+# PoolKey 已注册，且不带豁免参数的 validate:robinhood:candidate 已通过
+# 用户确认正式充值方案，并记录一笔直达 Handler、空 calldata、精确 0.0001 ETH 的交易
 pnpm run validate:handler:robinhood:funded
 pnpm run validate:handler:robinhood
 ```
@@ -479,25 +481,29 @@ pnpm run validate:handler:robinhood
    adapterData decoder、StateView spot reader 和 `simulateTokenTaxes` independent-route
    测税入口；不得复制 BSC pool detection、内盘价格、Infinity reader 或 BSC 地址；
 2. 固化 2.6 的 Oracle、stale、无 Sequencer 调用分支和 `0.0001 ETH` 样本；
-3. PoolKey 注册前，使用 3.1 动态锁定的 V2/V3 回归代币完成真实 Route 验证；V4 使用稳定
-   mock QuoteEngine/SwapExecutor、官方 PoolManager/StateView 的当前非零 pool fixture 和完整
-   adapterData，通过 `stateOverride` 验证候选 runtime 的 `POOL_SPOT`、WETH/native 规范化、
-   independent-route、买入/卖出/转账三阶段以及 `TaxSimulationResult` 解码。fixture 只验证
-   Handler 实现，不得记为真实 V4 联调通过；
+3. 候选阶段使用 V2/V3 动态回归代币以及稳定 V4 fixture；PoolKey 注册后必须再用真实
+   QuoteEngine/SwapExecutor Route 验证 `POOL_SPOT`、WETH/native 规范化、
+   independent-route、买入/卖出/转账三阶段以及 `TaxSimulationResult` 解码；
 4. 通过编译、批量价格隔离、Oracle/stale/非法 round、V2/V3/V4 `POOL_SPOT`、
    V4 WETH/native 只读规范化、`QUOTE_ESTIMATE` 回退、V2/V3 paired-route、
    V4 independent-route、混合协议白名单、最多四 legs、Route hash、owner 和提款测试；
 5. 展示 `Robinhood / 4663`、完整部署者地址、creation bytecode、Gas、最大费用和编译
    设置，由用户自行部署并返回交易哈希；
 6. 双 RPC 核对部署 receipt、creation/runtime 和 owner，不读取 EIP-1967 槽；
-7. 将真实地址、部署交易和代码指纹写入 deployment JSON 与前端 Profile，但此时只允许
-   标记 `deployed-pending-v4`，不得据此启用生产 Registry；
-8. PoolKey 注册后，先不带豁免参数重新运行 3.1，使用真实 `protocolType = 4` Route 对已部署
-   Handler 验证价格与 independent-route；真实联调若暴露实现缺陷，修正并重新部署；
-9. 真实 V4 Route 验证通过后，展示完整 Handler 地址、精确 `0.0001 ETH` 充值和最大费用，
-   由用户自行充值；核对充值交易后运行 funded、V2/V3 paired-route 与 V4
-   independent-route 部署后总体验证；
+7. 将真实地址、部署交易和代码指纹写入 deployment JSON 与前端 Profile；
+8. 不带豁免参数运行 3.1，使用真实 `protocolType = 4` Route 对已部署 Handler 验证价格与
+   independent-route；该项现已通过；
+9. 展示完整 Handler 地址、精确 `0.0001 ETH` 充值和最大费用，由用户自行充值；核对充值
+   交易后写入 `fundingTxHash`，再运行 funded、V2/V3 paired-route 与 V4 independent-route
+   部署后总体验证；
 10. WOOF、MOW 不参与上述门禁，DEALSEAL 不进入 Handler 验证输入。
+
+当前链上 Handler 余额为 `0.000300000173103631 ETH`。该余额来自交易
+`0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d` 中
+SwapExecutor 向 Handler 的内部原生币转账，并非 deployment JSON 所记录的、直达 Handler
+且空 calldata 的精确 `0.0001 ETH` 充值，所以不得自动记为 funded。基础只读验收允许存在
+未记录余额，避免任意小额转账造成门禁拒绝服务；`--require-funded` 仍必须校验明确记录的
+充值交易。正式处理方式需用户确认后再更新 deployment JSON，当前不得重复或擅自充值。
 
 ### 3.3 前端原子接入
 
@@ -592,16 +598,14 @@ Profile 和页面代码仍在同一版本实现；在真实 V4 门禁通过前�
 按顺序运行：
 
 ```powershell
-pnpm run validate:robinhood:candidate -- --allow-pending-v4-registration
+pnpm run validate:robinhood:candidate
 pnpm run validate:handler:robinhood:price:candidate
 pnpm run validate:handler:robinhood:security:candidate
 pnpm run test:handler:robinhood-withdraw
-# 用户完成 Handler 部署并返回地址、交易哈希
+# Handler 已部署并已记录地址、交易哈希
 pnpm run validate:handler:robinhood:security
 pnpm run validate:handler:robinhood:price
-# 用户完成 QuoteEngine V4 PoolKey 注册
-pnpm run validate:robinhood:candidate
-# 严格候选验证通过后，用户向已验收 Handler 充值精确 0.0001 ETH
+# 用户确认正式充值交易的处理方式并更新 fundingTxHash 后
 pnpm run validate:handler:robinhood:funded
 pnpm run validate:handler:robinhood
 pnpm run check
@@ -649,16 +653,18 @@ Control Chrome 与用户签名验收结果统一写入
 - [x] UI 名称全部为 `Robinhood`；
 - [x] 本文合约地址 checksum、双 RPC runtime 和关系验证通过；不读取 EIP-1967 槽；
 - [x] WETH/USDG 配置地址、runtime、name、symbol、decimals 双 RPC 一致；
-- [ ] RouteFi V2/V3 Route、Exact Input 与 Exact Output 产品流程已通过；V4 Route 消费、
-      simulation 与 Gas 仍等待 PoolKey；
-- [ ] 用户已注册 QuoteEngine V4 PoolKey；不带豁免参数的候选验证返回 passed，且当前
+- [x] RouteFi V2/V3 Route、Exact Input 与 Exact Output 产品流程，以及 V4 Route 消费、
+      simulation 与 Gas 只读门禁已通过；
+- [x] 用户已注册 QuoteEngine V4 PoolKey；不带豁免参数的候选验证返回 passed，且当前
       QuoteResult 至少包含一个有效 `protocolType = 4` leg；
-- [ ] V4 Exact Input 的 simulation 和 `eth_estimateGas` 均成功；
+- [x] V4 Exact Input 的 simulation 和 `eth_estimateGas` 均成功；
 - [x] RouteFi ERC-20 唯一 spender 为 SwapExecutor；
 - [x] Handler 由用户部署，部署 receipt、runtime、owner、Oracle、提款和候选 fixture 验证通过；
-- [ ] 严格 V4 候选验证通过后，Handler 充值精确 `0.0001 ETH` 并通过真实价格、V2/V3
-      paired-route 和 V4 independent-route 测税；回归币按执行区块实际 Route 动态选择，
-      WOOF/MOW 不参与门禁，DEALSEAL 完全排除；
+- [x] 已部署 Handler 的真实价格、V2/V3 paired-route 和 V4 independent-route 测税通过；
+      V4 使用 LEVCAT 与固定 `0.0001 ETH` state override 样本，WOOF/MOW 不参与门禁，
+      DEALSEAL 完全排除；
+- [ ] Handler 正式充值交易已确认并写入 `fundingTxHash`，且 funded 门禁通过；当前
+      `0.000300000173103631 ETH` 为未记录的 SwapExecutor 内部转入，不自动视为正式充值；
 - [x] Handler 候选通过 V4 StateView 读取非零 pool state 并计算 `POOL_SPOT`，读取失败时
       `QUOTE_ESTIMATE` 回退可用；V4 adapter 使用 native zero、价格 leg 使用 WETH 时
       仍返回正价格；
@@ -673,8 +679,8 @@ Control Chrome 与用户签名验收结果统一写入
       异常路径待用户签名验收后补齐；
 - [ ] 生产包、线上冒烟、状态文档、人工记录和 Git 提交全部完成。
 
-Handler 实现、部署和前端代码接入允许在 V4 PoolKey 注册前完成；上述任一最终门禁未通过，
-包含 Robinhood Registry 的候选提交不得进入生产发布分支，不生成或发布最终生产包。
+上述任一最终门禁未通过，包含 Robinhood Registry 的候选提交不得进入生产发布分支，
+不生成或发布最终生产包。
 
 ## 5. 提交与回滚
 

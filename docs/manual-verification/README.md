@@ -4,7 +4,7 @@
 
 ## 当前状态
 
-Robinhood 主网前端只读验收已通过，当前仍有 V4 PoolKey、Handler 充值、真实 Swap、
+Robinhood 主网前端及真实 V4 只读验收已通过，当前仍有 Handler 正式充值记录、真实 Swap、
 Liquidity 和生产发布等待用户配合，见
 [`robinhood-mainnet.md`](robinhood-mainnet.md)。
 

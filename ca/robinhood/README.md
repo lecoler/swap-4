@@ -1,6 +1,6 @@
 # Robinhood RouteFi Handler
 
-本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。当前状态为 **已部署并通过双 RPC 指纹验收，等待 V4 PoolKey 注册和后续充值**。已验收 Handler 为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。
+本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。当前状态为 **已部署，真实 V4 Route/价格/测税已通过，等待正式充值记录**。已验收 Handler 为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。
 
 ## 固定依赖
 
@@ -27,7 +27,7 @@ Handler 不存储 RouteFi 合约地址，每次调用由前端传入，并要求
 ## 候选验证
 
 ```powershell
-pnpm run validate:robinhood:candidate -- --allow-pending-v4-registration
+pnpm run validate:robinhood:candidate
 pnpm run validate:handler:robinhood:price:candidate
 pnpm run validate:handler:robinhood:security:candidate
 pnpm run test:handler:robinhood-withdraw
@@ -42,7 +42,9 @@ pnpm run test:handler:robinhood-withdraw
 - owner、提款、恶意执行器、错误 sample、错误 Route 和余额回滚；
 - 双 RPC runtime、WETH/USDG 元数据、RouteFi V2/V3、EIP-1559、Batch、CORS 与 WSS。
 
-V4 价格 fixture 使用真实 Robinhood 池：token `0xe934e36A439C94017B64a3FecE66AF12099aBF50`、pool ID `0xd33c8fd38b06e989cdbd4dffdefab71c4bdd415b24964c8d69e38ff35b068f92`、native/token、fee `10000`、tick spacing `200`。该池的 [Initialize 交易](https://robinhoodchain.blockscout.com/tx/0xd5c74c05e885ec3feed94ccbbc465ab91d687d7660692297011e49676f50e719) 与 StateView 当前非零 `sqrtPriceX96/liquidity` 已被候选门禁验证。由于项目 QuoteEngine 尚未注册 V4 PoolKey，这只证明 Handler 的 V4 实现可用，不等于真实 RouteFi V4 联调已通过。
+V4 稳定 fixture 使用真实 Robinhood 池：token `0xe934e36A439C94017B64a3FecE66AF12099aBF50`、pool ID `0xd33c8fd38b06e989cdbd4dffdefab71c4bdd415b24964c8d69e38ff35b068f92`、native/token、fee `10000`、tick spacing `200`。该池的 [Initialize 交易](https://robinhoodchain.blockscout.com/tx/0xd5c74c05e885ec3feed94ccbbc465ab91d687d7660692297011e49676f50e719) 与 StateView 非零 `sqrtPriceX96/liquidity` 用于保证离线回归稳定。
+
+PoolKey 注册后的真实联调使用 LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc`。严格候选门禁取得 `[1, 4]` V3+V4 Route，SwapExecutor simulation 与 Gas 通过；已部署 Handler 返回 `POOL_SPOT` 正价格，并使用固定 `0.0001 ETH` state override 样本完成买入、转账、卖出三阶段，`statusBits = 7`、`failedStage = 0`。
 
 ## 编译与候选指纹
 
@@ -66,17 +68,19 @@ V4 价格 fixture 使用真实 Robinhood 池：token `0xe934e36A439C94017B64a3Fe
 - 部署者与 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`
 - 部署交易 value：`0 ETH`
 - 部署时 Gas used：`4,105,481`
-- 状态：receipt 成功；creation input、18,740-byte runtime、owner 和零余额在两个独立 RPC 上一致。
+- 状态：receipt 成功；creation input、18,740-byte runtime、owner 和部署时零 value 在两个独立 RPC 上一致。
 - owner 注入后的 runtime hash：`0x59b63d4a8ca8a4c98b04e3e58e13f37b688d07a5a137f6748c52954aa5ecf653`
 
-部署后 `security` 与 `price` 验证均已通过；未签名、充值或广播额外交易。未充值时，安全验证使用 `eth_call` 的 `stateOverride` 提供固定 `0.0001 ETH` 样本，链上 Handler 余额保持为零。
+部署后 `security`、`price` 与真实 V4 验证均已通过；仓库验证没有签名、充值或广播交易。安全验证在没有已记录正式充值时使用 `eth_call` 的 `stateOverride` 提供固定 `0.0001 ETH` 样本，并确认调用前后链上余额不变。
+
+当前 Handler 链上余额为 `0.000300000173103631 ETH`，来源是交易 [`0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d`](https://robinhoodchain.blockscout.com/tx/0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d) 中 SwapExecutor 的内部原生币转账。它不是 deployment JSON 已记录的直达 Handler、空 calldata、精确 `0.0001 ETH` 充值，因此验证结果显示 `funding=unrecorded-balance`，`--require-funded` 仍会拒绝。基础 security 验证允许未记录余额存在，以避免第三方 dust 转账形成拒绝服务。
 
 ## 后续交接
 
-1. QuoteEngine 注册 V4 PoolKey。
-2. 不带 pending 豁免重新运行严格 Robinhood 候选门禁，并用真实 `protocolType = 4` Route 验证已部署 Handler。
-3. 严格 V4 门禁通过后，再由用户确认并向 Handler 单独充值精确 `0.0001 ETH`。
-4. 写入充值交易哈希并运行 funded 与总体验证。
+1. 用户确认现有 `unrecorded-balance` 的处理方式；当前不得重复或擅自充值。
+2. 若沿用严格充值策略，由 immutable owner 发起一笔直达 Handler、空 calldata、精确 `0.0001 ETH` 的充值并返回交易哈希。
+3. 写入确认后的充值交易哈希并运行 funded 与总体验证。
+4. 完成用户签名 Swap/Liquidity、生产包和线上验收。
 
 部署后填写：
 

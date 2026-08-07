@@ -2,7 +2,9 @@
 
 更新时间：2026-08-07
 
-结论：Robinhood Handler 候选实现、部署前门禁和部署后双 RPC 指纹验收均已通过。用户已完成部署；本仓库的验收过程没有签名、充值或广播交易。当前 Handler 仍为零余额，QuoteEngine 尚未注册 V4 PoolKey，因此真实 RouteFi V4 联调和后续精确 `0.0001 ETH` 充值仍是生产门禁。
+结论：Robinhood Handler 候选实现、部署前门禁、部署后双 RPC 指纹验收和真实 RouteFi V4
+只读联调均已通过。用户已完成部署和 V4 PoolKey 注册；本仓库的验收过程没有签名、充值或
+广播交易。当前尚未完成的是 Handler 正式充值记录、用户签名写入和生产发布门禁。
 
 ## 1. 候选产物
 
@@ -54,7 +56,8 @@ pnpm run test:handler:robinhood-withdraw
 - Robinhood 不调用 Sequencer Uptime Feed；Oracle 失败只让展示价不可用，不阻断 RouteFi。
 - V2/V3 paired-route 校验 canonical adapterData、Route hash 和直接反转路线。
 - 真实 RouteFi V2 回归样本以 `0.0001 ETH` 通过买入、转账、卖出三阶段 state override 测税，返回 `statusBits=7`、`failedStage=0`。
-- V4 independent-route 使用 mock QuoteEngine/SwapExecutor 完成同样三阶段与回滚验证。
+- V4 independent-route 先使用 mock QuoteEngine/SwapExecutor 完成同样三阶段与回滚验证，
+  PoolKey 注册后又使用真实 RouteFi Route 完成部署后复核。
 - V4 价格使用真实 PoolManager/StateView fixture，验证 adapterData decoder、官方 PoolManager 门禁、WETH/native 规范化和 `POOL_SPOT`。
 - owner、非 owner 提款、ERC-20 提款、错误 sample、错误 Route、恶意虚假卖出和余额不变测试通过。
 
@@ -67,7 +70,12 @@ V4 fixture：
 - Initialize 交易：[`0xd5c74c…e719`](https://robinhoodchain.blockscout.com/tx/0xd5c74c05e885ec3feed94ccbbc465ab91d687d7660692297011e49676f50e719)
 - 验证时 StateView 返回非零 `sqrtPriceX96=23480074856701356256683127755060`、`liquidity=311827232202679661716878`
 
-该 fixture 不经过项目 QuoteEngine，因此不能替代 PoolKey 注册后的真实 `protocolType = 4` Route、SwapExecutor simulation 和 Gas 门禁。
+该 fixture 不经过项目 QuoteEngine，因此只承担稳定回归；PoolKey 注册后的真实
+`protocolType = 4` Route、SwapExecutor simulation、Gas 和 Handler V4 联调已另外通过。
+
+真实 V4 样本为 LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc`。QuoteEngine
+返回 `[1, 4]` V3+V4 Route；Handler 价格结果为 `POOL_SPOT` 正数，固定 `0.0001 ETH`
+state override 测税返回 `statusBits=7`、`failedStage=0`。
 
 ## 4. 部署验收结果
 
@@ -81,12 +89,21 @@ V4 fixture：
 - creation hash：`0x893d328b2009323ac93598620e4c957733623119c03904fc5264ae047ad24c78`
 - runtime hash：`0x59b63d4a8ca8a4c98b04e3e58e13f37b688d07a5a137f6748c52954aa5ecf653`
 - immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`
-- 当前余额：`0 ETH`
+- 当前余额：`0.000300000173103631 ETH`
 
-两个独立 HTTP RPC 对 chain ID、交易、receipt、creation input、runtime、owner 和余额返回一致。部署后的 `price` 与 `security` 验证均通过；未充值的 routed-tax 只读验证通过 `stateOverride` 注入固定样本，返回 `statusBits=7`、`failedStage=0`，未改变链上余额。
+两个独立 HTTP RPC 对 chain ID、部署交易、receipt、creation input、runtime、owner 和余额
+返回一致。部署后的 `price` 与 `security` 验证均通过；V2/V3 routed-tax 和真实 V4
+independent-tax 只读验证通过 `stateOverride` 注入固定样本，均返回 `statusBits=7`、
+`failedStage=0`，未改变链上余额。
+
+现有余额来自交易
+[`0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d`](https://robinhoodchain.blockscout.com/tx/0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d)
+中 SwapExecutor 的内部原生币转账。deployment JSON 的 `fundingTxHash` 仍为 `null`，该转账
+不是直达 Handler、空 calldata、精确 `0.0001 ETH` 的既定充值交易，因此记录为
+`unrecorded-balance`，不自动视为 funded。
 
 ## 5. 后续门禁
 
-1. QuoteEngine 注册 V4 PoolKey 后运行无豁免候选验证和真实 V4 Handler 联调。
-2. 严格 V4 门禁通过后，用户单独确认并充值精确 `0.0001 ETH`，再运行 funded 门禁。
-3. 只有 V4、funded 与前端验收全部完成后，Robinhood 才能进入生产 Registry。
+1. 用户确认现有 `unrecorded-balance` 的处理方式；当前不得重复或擅自充值。
+2. 确认正式充值交易后写入 `fundingTxHash`，再运行 funded 与 Handler 总体验证。
+3. 只有 funded、用户签名写入与前端验收全部完成后，Robinhood 才能进入生产发布。

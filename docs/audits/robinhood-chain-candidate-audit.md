@@ -2,7 +2,7 @@
 
 更新时间：2026-08-07
 
-状态：`pending-v4-poolkey-registration`
+状态：`passed`
 
 本记录对应 chain ID `4663` 的只读接入候选。验证过程没有签名、广播、授权、部署、
 充值或发送资产。完整、可复现的当次机器报告位于本地忽略目录
@@ -11,10 +11,10 @@
 ## 执行入口
 
 ```powershell
-pnpm run validate:robinhood:candidate -- --allow-pending-v4-registration
+pnpm run validate:robinhood:candidate
 ```
 
-本次复核执行时间为 `2026-08-07T07:17:38.000Z`。两个 HTTP endpoint
+本次严格复核执行时间为 `2026-08-07T09:37:37.029Z`，未使用 V4 pending 豁免。两个 HTTP endpoint
 `h4663-913c`、`h4663-rpc` 与 WSS endpoint `s4663-913c` 均返回 chain ID
 `4663`；HTTP CORS、JSON-RPC Batch、`eth_feeHistory` 和 EIP-1559 base fee 通过，
 WSS 握手与 `eth_chainId` 通过。报告和本文不记录完整 QuickNode URL。
@@ -64,25 +64,29 @@ Route hash、fee token 白名单和最终 SwapExecutor calldata 编码均在两�
 
 - V2：`0xF8BC08092C06dB6148114DCf82AF881F1085f92b`，实际 `protocolType = 0`；
 - V3：`0xc6911796042b15d7Fa4F6CDe69e245DdCd3d9c31`，实际 `protocolType = 1`。
+- V4：LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc`，实际混合 Route
+  `protocolType = [1, 4]`。
 
 协议归属以每次执行返回的 Route 为准，不把上述地址长期绑定到某个协议。
 
-## V4 待处理项
+## V4 严格门禁
 
-用户已确认 QuoteEngine 尚未注册 V4 PoolKey。本次三个非特殊 V4 候选地址仍能由
-QuoteEngine 找到 V3 fallback Route，但没有任何 Route 含 `protocolType = 4`；因此只能
-记录为 `pending-v4-poolkey-registration`，不能记为 V4 通过。WOOF、MOW 和 DEALSEAL
-没有进入门禁输入。
+用户已确认 QuoteEngine 完成 LEVCAT PoolKey 注册。严格门禁从当前 QuoteEngine 取得
+`0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc` 的有效 V3+V4 混合 Exact Input Route，
+Route hash 为
+`0x1a39e0179e92b25f58ac298e6f866d00876eb219fd6886550714b89d79982adc`。
+adapterData、route hash、SwapExecutor `eth_call` 与 `eth_estimateGas` 均通过；两个 HTTP
+endpoint 的 Gas 估算分别为 `1,301,482` 与 `1,301,419`。因此 V4 PoolKey、Route 消费、
+simulation 与 Gas 门禁已通过。
 
-该状态不阻塞 Handler 候选实现和用户部署。PoolKey 注册后必须执行不带豁免参数的严格命令：
+LEVCAT 地址 checksum、metadata 与非空 runtime 已核对；其 runtime 是标准 45-byte EIP-1167
+minimal proxy，指向已验证实现
+`0xb7d4470443689995E286bEaAf456d24762703F05`。该信息只记录验收样本身份，不把代币代理
+实现作为项目核心地址门禁。
 
-```powershell
-pnpm run validate:robinhood:candidate
-```
-
-严格命令必须取得当前、非特殊样本的 `protocolType = 4` Route，并完成 adapterData、
-route hash、SwapExecutor `eth_call` 和 `eth_estimateGas`。任何非 V4 fallback、`NO_ROUTE`、
-simulation 或 Gas 失败都继续阻塞生产 Registry 和发布。
+其余候选当前返回 V3 fallback，不影响上述已锁定 V4 样本的严格结论。WOOF、MOW 和
+DEALSEAL 均未进入门禁输入。Route、Gas 和池流动性具有时效性，发布前仍须重跑严格命令，
+但 PoolKey 注册不再是当前阻塞项。
 
 ## 来源
 
