@@ -298,6 +298,42 @@ describe('SwapSettingsDialog', () => {
     expect(onGasSpeedChange).toHaveBeenCalledWith('fast');
   });
 
+  it('shows the three Robinhood fixed gas speed labels', () => {
+    render(
+      <SwapSettingsDialog
+        {...defaultSettingsProps}
+        gasOptions={[
+          { key: 'default', labelKey: 'Default', label: 'Default' },
+          {
+            key: 'standard',
+            labelKey: 'Medium speed',
+            label: 'Medium speed (0.05)',
+            gasPriceWei: '50000000',
+            valueGwei: '0.05',
+          },
+          {
+            key: 'fast',
+            labelKey: 'Fast speed',
+            label: 'Fast speed (0.1)',
+            gasPriceWei: '100000000',
+            valueGwei: '0.1',
+          },
+          {
+            key: 'instant',
+            labelKey: 'Instant',
+            label: 'Instant (0.3)',
+            gasPriceWei: '300000000',
+            valueGwei: '0.3',
+          },
+        ]}
+      />,
+    );
+
+    expect(screen.getByRole('button', { name: '中 (0.05)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '快 (0.1)' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '即时 (0.3)' })).toBeTruthy();
+  });
+
   it('shows gas speed help popover while the question icon is hovered', async () => {
     render(
       <SwapSettingsDialog

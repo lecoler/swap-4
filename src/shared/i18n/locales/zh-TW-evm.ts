@@ -129,6 +129,8 @@ export const zhTWEvm: LocaleMessages = {
   "Lowest": "最低",
   "Standard": "標準",
   "Fast": "快速",
+  "Medium speed": "中",
+  "Fast speed": "快",
   "Instant": "即時",
   "Exchange or mobile Web3 wallet": "交易所/行動端 Web3 錢包",
   "Browser injected wallet": "瀏覽器注入錢包",

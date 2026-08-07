@@ -27,6 +27,9 @@
 - 切链后默认币对为 `ETH → USDG`；
 - 常用代币及顺序为 `ETH → WETH → USDG`，WETH/USDG 地址与配置一致；
 - WSS 节点 `s4663-913c` 可用，页面成功读取原生币及 ERC-20 余额；
+- 交易设置在实时默认 Gas 之外显示“中 `0.05 GWEI`、快 `0.1 GWEI`、即时
+  `0.3 GWEI`”三个固定档位；本次验收时三个固定档均高于最新区块基础费并可用，
+  低于基础费时由设置层禁用；
 - Exact Input 输入 `0.0001 ETH` 后得到有效 USDG 报价、Uniswap V3 Route、
   最小接收量，税率展示没有阻断报价；Handler 真实测税仍按下方 funded 门禁执行；
 - Exact Output 输入 `0.1 USDG` 后得到有效 ETH 最大支付量和 Uniswap V3 Route；

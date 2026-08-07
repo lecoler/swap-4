@@ -26,6 +26,7 @@ import { ROBINHOOD_ROUTEFI_PROFILE } from '../../src/ecosystems/evm/config/profi
 import { ROBINHOOD_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/robinhood/tokens';
 import { ROBINHOOD_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/robinhood';
 import { loadApprovalSpenderRegistry } from '../../src/ecosystems/evm/domains/wallet/approval-spender-registry';
+import { getGasSpeedOptions } from '../../src/ecosystems/evm/domains/wallet/gas-speed';
 
 const expectedAddresses = [
   ROBINHOOD_WETH_ADDRESS,
@@ -110,7 +111,6 @@ describe('Robinhood production profiles', () => {
       quoteEngine: ROBINHOOD_ROUTEFI_QUOTE_ENGINE_ADDRESS,
       swapExecutor: ROBINHOOD_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
     });
-    expect(ROBINHOOD_GAS_PROFILE.presets).toEqual([]);
     expect(ROBINHOOD_HANDLER_PROFILE).toEqual({
       chainId: ROBINHOOD_CHAIN_ID,
       address: ROBINHOOD_HANDLER_ADDRESS,
@@ -143,6 +143,50 @@ describe('Robinhood production profiles', () => {
           expect.objectContaining({ kind: 'routefi-swap-executor' }),
         ]),
       }),
+    ]);
+  });
+
+  it('provides three fixed gas speeds with the latest base-fee safety floor', () => {
+    expect(ROBINHOOD_GAS_PROFILE).toEqual({
+      chainId: ROBINHOOD_CHAIN_ID,
+      fixedPriceMinimum: 'latest-block-base-fee',
+      presets: [
+        { key: 'standard', labelKey: 'Medium speed', gwei: '0.05' },
+        { key: 'fast', labelKey: 'Fast speed', gwei: '0.1' },
+        { key: 'instant', labelKey: 'Instant', gwei: '0.3' },
+      ],
+    });
+
+    const options = getGasSpeedOptions(ROBINHOOD_CHAIN_ID, '33000000', '32000000');
+    expect(options.map((option) => option.key)).toEqual([
+      'default',
+      'standard',
+      'fast',
+      'instant',
+    ]);
+    expect(options.map((option) => option.valueGwei)).toEqual([
+      '0.033',
+      '0.05',
+      '0.1',
+      '0.3',
+    ]);
+    expect(options.map((option) => option.gasPriceWei)).toEqual([
+      '33000000',
+      '50000000',
+      '100000000',
+      '300000000',
+    ]);
+
+    const elevatedMinimum = getGasSpeedOptions(
+      ROBINHOOD_CHAIN_ID,
+      '80000000',
+      '75000000',
+    );
+    expect(elevatedMinimum.map((option) => [option.key, option.disabled])).toEqual([
+      ['default', undefined],
+      ['standard', true],
+      ['fast', false],
+      ['instant', false],
     ]);
   });
 
