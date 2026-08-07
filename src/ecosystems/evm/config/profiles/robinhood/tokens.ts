@@ -15,7 +15,7 @@ export const ROBINHOOD_TOKEN_PROFILE = {
       symbol: 'ETH',
       name: 'Ether',
       decimals: 18,
-      logoUrl: '/assets/chains/robinhood.webp',
+      logoUrl: '/assets/shared/ethereum.png',
     },
     {
       chainId: ROBINHOOD_CHAIN_ID,
@@ -23,7 +23,7 @@ export const ROBINHOOD_TOKEN_PROFILE = {
       symbol: 'WETH',
       name: 'Wrapped Ether',
       decimals: 18,
-      logoUrl: '/assets/chains/robinhood.webp',
+      logoUrl: '/assets/shared/ethereum.png',
     },
     {
       chainId: ROBINHOOD_CHAIN_ID,

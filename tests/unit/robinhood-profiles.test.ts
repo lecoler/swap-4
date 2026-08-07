@@ -84,16 +84,21 @@ describe('Robinhood production profiles', () => {
       'WETH',
       'USDG',
     ]);
+    expect(ROBINHOOD_TOKEN_PROFILE.commonTokens.map((token) => token.logoUrl)).toEqual([
+      '/assets/shared/ethereum.png',
+      '/assets/shared/ethereum.png',
+      '/assets/tokens/4663/usdg.webp',
+    ]);
     expect(ROBINHOOD_TOKEN_PROFILE.defaultTokenOutAddress).toBe(ROBINHOOD_USDG_ADDRESS);
     expect(getChainAsset(ROBINHOOD_CHAIN_ID)).toEqual({
       label: 'Robinhood',
       src: '/assets/chains/robinhood.webp',
     });
     expect(getTokenAsset(ROBINHOOD_CHAIN_ID, ZERO_ADDRESS).src).toBe(
-      '/assets/chains/robinhood.webp',
+      '/assets/shared/ethereum.png',
     );
     expect(getTokenAsset(ROBINHOOD_CHAIN_ID, ROBINHOOD_WETH_ADDRESS).src).toBe(
-      '/assets/chains/robinhood.webp',
+      '/assets/shared/ethereum.png',
     );
     expect(getTokenAsset(ROBINHOOD_CHAIN_ID, ROBINHOOD_USDG_ADDRESS).src).toBe(
       '/assets/tokens/4663/usdg.webp',

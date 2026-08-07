@@ -26,7 +26,7 @@ const nativeAssets: Record<number, AssetInfo> = {
   42161: { label: 'ETH', src: '/assets/shared/ethereum.png' },
   860621: { label: 'PGA', src: '/assets/chains/pga.webp' },
   196: { label: 'OKB', src: '/assets/native/xlayer.png' },
-  4663: { label: 'ETH', src: '/assets/chains/robinhood.webp' },
+  4663: { label: 'ETH', src: '/assets/shared/ethereum.png' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
@@ -124,7 +124,7 @@ const tokenAssets: Record<string, AssetInfo> = {
   },
   [`4663:${ROBINHOOD_WETH_ADDRESS.toLowerCase()}`]: {
     label: 'WETH',
-    src: '/assets/chains/robinhood.webp',
+    src: '/assets/shared/ethereum.png',
   },
   [`4663:${ROBINHOOD_USDG_ADDRESS.toLowerCase()}`]: {
     label: 'USDG',
