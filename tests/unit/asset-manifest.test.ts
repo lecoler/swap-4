@@ -86,10 +86,10 @@ describe('asset manifest', () => {
       .toBe('/assets/shared/weth.png');
     expect(getTokenAsset(4663, '0x0000000000000000000000000000000000000000')).toEqual({
       label: 'ETH',
-      src: '/assets/chains/robinhood.webp',
+      src: '/assets/shared/ethereum.png',
     });
     expect(getTokenAsset(4663, '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73').src)
-      .toBe('/assets/chains/robinhood.webp');
+      .toBe('/assets/shared/ethereum.png');
     expect(getTokenAsset(4663, '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168').src)
       .toBe('/assets/tokens/4663/usdg.webp');
   });
