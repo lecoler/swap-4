@@ -33,7 +33,8 @@
 - 包装原生币不兼容 WETH9；
 - Handler 没有可靠的原生币/USD Oracle，或 L2 没有可验证的 Sequencer Uptime Feed
   且未获得用户针对该链的显式禁用决定与独立风险方案；
-- 需要 BSC 内盘、池类型探测、independent-route tax、V4/Infinity 或自定义 Router 流动性管理；
+- 需要 BSC 内盘、池类型探测、未获链级批准的 independent-route tax、V4/Infinity 或
+  自定义 Router 流动性管理；Robinhood V4 测税的窄例外见第 5 节；
 - Gas 必须使用当前实现不支持的特殊 fee 字段或链级交易 envelope；
 - 原生币 decimals 不是 18，导致 Base Handler 样本和前端金额假设需要调整。
 
@@ -185,9 +186,11 @@ handler:
 - 代币额外读取 `symbol/name/decimals`，与用户提供值不一致时不得继续。
 - Token 需区分原生、canonical、bridged 和第三方包装版本，不能仅凭 symbol 判断。
 
-Robinhood chain ID `4663` 的 WETH/USDG 采用用户批准的窄例外：只门禁配置地址、
-双 RPC runtime 与 metadata 一致性，不跟踪代理 implementation/admin；该例外不得扩展到
-RouteFi、DEX、Oracle、Handler 或其他链。
+Robinhood chain ID `4663` 采用用户批准的链级例外：WETH/USDG、用户提供的
+QuoteEngine/SwapExecutor、只读 Oracle、官方 Uniswap 基础设施和本项目新建 Handler
+均不读取 EIP-1967 implementation/admin/beacon 槽。外部依赖只门禁配置地址、双 RPC
+非空 runtime、metadata/ABI 行为和适用的官方来源；Handler 只核对部署 receipt、
+creation/runtime 候选指纹与 immutable owner。该例外不得扩展到其他链。
 
 ### 3.2 密钥与 RPC
 
@@ -241,7 +244,9 @@ src/ecosystems/evm/config/profiles/<chain>/liquidity.ts
 - 每个 Profile 只描述当前链，禁止 import 另一条链的 Profile；
 - Profile 不得静态 import viem、ABI、client、RPC JSON 或页面组件；
 - Gas/Token/RouteFi/Handler/Liquidity 继续由 loader 动态加载；
-- Handler 使用 `internal-anchor`、`poolDetection=false`、`routedTax=true`、`independentTax=false`；部署前既有生产链仍保持原 schema，只有新地址验收后才原子切换；
+- Handler 默认使用 `internal-anchor`、`poolDetection=false`、`routedTax=true`、
+  `independentTax=false`；Robinhood 按已批准计划仅为 Uniswap V4 设置
+  `independentTax=true`。部署前既有生产链仍保持原 schema，只有新地址验收后才原子切换；
 - RouteFi-only 链不得复制 BSC pool detection 或内盘能力；
 - 首个新增标准链应把当前 Base-only selection capability 收敛为语义化的共享 RouteFi-only capability，再由 Base 和新链共同复用，避免复制同一实现。
 - 若生产入口尚未满足门禁，不得先添加禁用 Registration、候选 Registry 或额外隐藏链开关；候选 Profile 的定向测试不依赖生产 Registry。
@@ -291,6 +296,11 @@ venue key、协议类型、展示名、图标和可选 explorer URL template 直
 - SwapExecutor `eth_call` 与 `eth_estimateGas` 使用小额样本通过；
 - 未签名、未广播；
 - Liquidity DEX 列表不得裁剪 RouteFi 返回的协议或 venue。
+
+Robinhood 的 Exact Output 是产品 quote-side 门禁，不是逐协议门禁：QuoteEngine 最终
+返回 `ok=true`、零 reason、正金额和合法 Route 即视为成功，允许最优 Route 为 V2、V3
+或混合路线；部分候选失败只记录诊断。V4 固定 Route 强制验证 Exact Input decode、hash、
+simulation 和 `eth_estimateGas`，不要求 V4 Exact Output。
 
 ### 4.6 Liquidity
 
@@ -405,9 +415,10 @@ ca/<chain>/
 - 验证脚本必须证明不存在 Uptime Feed 外部调用，并覆盖 Oracle stale 与 RPC 失败；
 - 链级文档必须明确说明：Handler 无法识别 Sequencer 停机和恢复宽限期。
 
-Robinhood chain ID `4663` 经用户于 2026-08-07 明确覆盖上述最后一项文档门禁：Handler
-仅用于非安全关键 UI 展示，并以官方目录、双 RPC 和历史 round 本地验证作为 Oracle
-准入；仍必须满足其余 `disabled-explicit-l2` 条件。该覆盖不适用于其他 L2。
+Robinhood chain ID `4663` 经用户于 2026-08-07 明确批准不接入 Sequencer Uptime Feed。
+Uptime Feed 只提供 L2 排序器可用性状态，不提供主币价格，也不参与 Native/USD 与池状态
+换算公式。Robinhood Handler 仅用于非安全关键 UI 展示，以官方目录、双 RPC 和历史 round
+本地验证作为 Oracle 准入，并保留其余 `disabled-explicit-l2` 条件；该覆盖不适用于其他 L2。
 
 如果目标链没有满足要求的 Native/USD Oracle，仍须暂停 Handler 接入；不得用 RouteFi
 单次报价替代安全 Oracle。
@@ -418,10 +429,27 @@ Robinhood chain ID `4663` 经用户于 2026-08-07 明确覆盖上述最后一项
 - 方法通过普通 `call` 执行 QuoteEngine，因此 Solidity ABI 为 nonpayable；前端仍只能使用 direct `eth_call`、`batch:false`，不得广播交易；
 - 每个非锚定代币使用约 10 美元等值 Wrapped Native 调用 `quoteBestExactInput(Wrapped Native -> token)` 独立发现价格路线，现价覆盖不依赖当前用户交易是否经过 Wrapped Native；
 - Native/Wrapped Native 直接使用 Native/USD Oracle；其他代币优先逐 leg 读取 V2/V3 pool spot，再按 `Native/USD ÷ tokenPerNative` 计算 `POOL_SPOT`；
-- 路线存在 V4/Infinity/Custom Router/Native Bridge 等暂无 spot reader 的 leg，或已识别池状态读取失败，但 QuoteEngine 已返回合法正 `amountOut` 时，按探测 `amountIn/amountOut` 计算 `QUOTE_ESTIMATE`，不得直接返回不可用；
+- 路线存在当前 Handler 尚无 spot reader 的协议 leg（例如默认实现中的 V4/Infinity/Custom Router/Native Bridge），或已识别池状态读取失败，但 QuoteEngine 已返回合法正 `amountOut` 时，按探测 `amountIn/amountOut` 计算 `QUOTE_ESTIMATE`，不得直接返回不可用；链级计划已增加并验证专用 reader 时可优先返回 `POOL_SPOT`；
 - `QUOTE_ESTIMATE` 只代表小额询价的近似执行价格，可能包含协议费、RouteFi fee 和价格冲击；它与 `POOL_SPOT` 都只能用于前端展示，禁止参与 `minOut`、授权、交易构造、借贷或清算；
 - Quote 失败、返回 `amountIn` 与探测输入不一致、输出为零、路线结构/hash 非法、token decimals 不可读、Oracle 失效或已启用的 L2 Sequencer 门禁失败时按单 token 返回不可用，不得让单项失败回滚整批；
 - Quote/spot 偏差只保留为 `POOL_SPOT` 的诊断字段，不再作为拒绝价格的质量阈值。
+
+Robinhood Handler 在上述 internal-anchor 价格功能之外，增加 BSC ABI 兼容的窄范围
+V4 现价与测税能力：
+
+- 从 V4 adapterData 解码 poolId/currency/fee/PoolManager，核对 Robinhood 官方
+  PoolManager，并通过官方 StateView
+  `0xF3334192D15450CdD385c8B70e03f9A6bD9E673b` 的 `getSlot0/getLiquidity`
+  计算 V4 `POOL_SPOT`；读取失败但 RouteFi 报价有效时回退 `QUOTE_ESTIMATE`；
+- V2/V3 继续使用 `simulateTokenTaxesWithRoutes` paired-route，严格反转逐腿单池 Route；
+- 用户 Route 含 `protocolType=4 / UNISWAP_V4` 时使用 `simulateTokenTaxes`；
+- `simulateTokenTaxes` 对买入和卖出分别调用当前 Robinhood QuoteEngine 的
+  `quoteBestExactInput`，再由当前 SwapExecutor 在 `eth_call` 临时状态中执行；
+- 固定样本为 `0.0001 ETH`，测量实际买入、转账接收和卖出到账，并通过
+  `TaxSimulationResult` revert 回滚全部状态；
+- 该能力只测代币税，不复现用户 V4 池的协议费或价格冲击，不用于交易重新选路；
+- Robinhood 不为 Infinity、Custom Router、Native Bridge 或未知协议开放 independent-route，
+  其他链 capability 和行为保持不变。
 
 ### 5.3 编译与部署边界
 
@@ -446,9 +474,13 @@ Robinhood chain ID `4663` 经用户于 2026-08-07 明确覆盖上述最后一项
 6. 使用至少两个独立 RPC 核对 bytecode；
 7. 更新独立 deployment JSON；
 8. 用户明确确认后才充值固定测税样本；
-9. 用真实预充值余额完成 V2/V3 买入、严格反向卖出、转账三阶段只读模拟；
+9. 用真实预充值余额完成 V2/V3 买入、严格反向卖出、转账三阶段只读模拟；Robinhood
+   还必须完成 V4 independent-route 买入、转账和卖出只读模拟；
 10. 验证 internal-anchor 寻路、`POOL_SPOT` 优先、`QUOTE_ESTIMATE` 回退、Oracle stale、当前链 Sequencer 检查模式、非法 Route、调用方 QuoteEngine 门禁和 owner/非 owner 提款门禁；
 11. 最后把同一已验收地址独立写入前端 Handler Profile。
+
+Robinhood 按第 3.1 节链级例外跳过第 5 项 EIP-1967 槽读取；其直接部署事实由 receipt、
+creation input、runtime 候选指纹和 immutable owner 共同验收。
 
 deployment JSON 与前端 Profile 是两个独立、版本化事实源，运行时不得互相读取。
 
