@@ -1,7 +1,10 @@
 import type { Address } from '../routefi/types';
-import type { HandlerTaxResult } from './handler-tax-rules';
+import {
+  hasMeasuredHandlerTaxEvidence,
+  type HandlerTaxResult,
+} from './handler-tax-rules';
 
-export const HANDLER_TAX_CACHE_SCHEMA_VERSION = 4;
+export const HANDLER_TAX_CACHE_SCHEMA_VERSION = 5;
 export const HANDLER_TAX_RESULT_CACHE_MAX_ENTRIES_PER_CHAIN = 64;
 export const HANDLER_TAX_RESULT_CACHE_MAX_ENTRIES = 128;
 export const HANDLER_TAX_TRUSTED_MS = 60 * 60_000;
@@ -128,7 +131,7 @@ export function readHandlerTaxResultCache(
   const chainCache = cacheByChain.get(chainId);
   const entry = chainCache?.get(key);
   if (!entry) return undefined;
-  if (entry.result.status !== 'success') {
+  if (!hasMeasuredHandlerTaxEvidence(entry.result)) {
     if (currentTime >= entry.displayUntil) {
       chainCache?.delete(key);
       return undefined;
@@ -169,7 +172,11 @@ export async function hydrateHandlerTaxResultCache(
   try {
     const runtime = await import('./handler-tax-persistent-cache');
     const persisted = await runtime.readPersistedHandlerTaxEvidence(key);
-    if (!persisted || persisted.schemaVersion !== HANDLER_TAX_CACHE_SCHEMA_VERSION || persisted.result.status !== 'success') {
+    if (
+      !persisted
+      || persisted.schemaVersion !== HANDLER_TAX_CACHE_SCHEMA_VERSION
+      || !hasMeasuredHandlerTaxEvidence(persisted.result)
+    ) {
       return undefined;
     }
     writeMemoryEntry({
@@ -212,10 +219,10 @@ export function writeHandlerTaxResultCache(input: {
 }): void {
   const currentTime = input.currentTime ?? Date.now();
   const key = input.key ?? buildHandlerTaxResultCacheKey(input.keyInput);
-  const success = input.result.status === 'success';
-  const trustedUntil = currentTime + (success ? HANDLER_TAX_TRUSTED_MS : HANDLER_TAX_NEGATIVE_MS);
-  const bootstrapUntil = currentTime + (success ? HANDLER_TAX_BOOTSTRAP_MS : HANDLER_TAX_NEGATIVE_MS);
-  const displayUntil = currentTime + (success ? HANDLER_TAX_DISPLAY_MS : HANDLER_TAX_NEGATIVE_MS);
+  const hasMeasuredEvidence = hasMeasuredHandlerTaxEvidence(input.result);
+  const trustedUntil = currentTime + (hasMeasuredEvidence ? HANDLER_TAX_TRUSTED_MS : HANDLER_TAX_NEGATIVE_MS);
+  const bootstrapUntil = currentTime + (hasMeasuredEvidence ? HANDLER_TAX_BOOTSTRAP_MS : HANDLER_TAX_NEGATIVE_MS);
+  const displayUntil = currentTime + (hasMeasuredEvidence ? HANDLER_TAX_DISPLAY_MS : HANDLER_TAX_NEGATIVE_MS);
   writeMemoryEntry({
     keyInput: input.keyInput,
     key,
@@ -226,7 +233,7 @@ export function writeHandlerTaxResultCache(input: {
     displayUntil,
     lastUsedAt: currentTime,
   });
-  if (!success) return;
+  if (!hasMeasuredEvidence) return;
   void import('./handler-tax-persistent-cache').then((runtime) => {
     const hintKey = buildHandlerTaxHintKey(input.keyInput);
     runtime.queuePersistedHandlerTaxWrite(

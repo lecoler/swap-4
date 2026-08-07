@@ -32,6 +32,7 @@ import {
 } from './handler-tax-result-cache';
 import {
   failedHandlerTaxResult,
+  hasMeasuredHandlerTaxEvidence,
   isHandlerTaxExcludedToken,
   resolveHandlerTaxTargetToken,
   unavailableHandlerTaxResult,
@@ -388,7 +389,7 @@ function withTaxEvidence(
     ...result,
     simulationMode,
     freshness,
-    readiness: result.status === 'success' ? readiness : undefined,
+    readiness: hasMeasuredHandlerTaxEvidence(result) ? readiness : undefined,
   };
 }
 
@@ -618,5 +619,6 @@ function normalizeTaxResult(raw: HandlerTaxSimulationResult): HandlerTaxResult {
 function calculateTaxBps(expected: bigint, actual: bigint): number | null {
   if (expected <= 0n) return null;
   if (actual >= expected) return 0;
-  return Number(((expected - actual) * 10_000n) / expected);
+  const taxAmount = expected - actual;
+  return Number((taxAmount * 10_000n + expected - 1n) / expected);
 }

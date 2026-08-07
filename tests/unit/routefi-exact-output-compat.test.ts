@@ -20,6 +20,17 @@ const trustedTokenTax: HandlerTaxResult = {
   readiness: 'trusted-exact',
 };
 
+const partialTrustedBuyTax: HandlerTaxResult = {
+  status: 'failed',
+  buyTaxBps: 100,
+  sellTaxBps: null,
+  transferTaxBps: 0,
+  failedStage: 2,
+  statusBits: 5,
+  freshness: 'fresh',
+  readiness: 'trusted-exact',
+};
+
 describe('RouteFi taxed Exact Output compatibility', () => {
   it('rounds the gross target up so the requested net amount is never underfunded', () => {
     const requested = 57_072_347_492_000_000_000n;
@@ -46,7 +57,21 @@ describe('RouteFi taxed Exact Output compatibility', () => {
     expect(pairTax.trustedBuyTaxBps).toBe(280);
   });
 
-  it('does not put bootstrap, stale, zero, or failed tax data into executable quote identity', () => {
+  it('certifies a completed buy stage when an unrelated sell stage failed', () => {
+    const pairTax = combinePairTax({
+      tokenInTax: commonTokenTaxResult(),
+      tokenOutTax: partialTrustedBuyTax,
+    });
+
+    expect(pairTax).toMatchObject({
+      status: 'failed',
+      buyTaxBps: 100,
+      sellTaxBps: null,
+      trustedBuyTaxBps: 100,
+    });
+  });
+
+  it('does not put bootstrap, stale, zero, or incomplete directional evidence into executable identity', () => {
     const resolve = (overrides: Partial<HandlerTaxResult>) => combinePairTax({
       tokenInTax: commonTokenTaxResult(),
       tokenOutTax: { ...trustedTokenTax, ...overrides },
@@ -56,6 +81,6 @@ describe('RouteFi taxed Exact Output compatibility', () => {
     expect(resolve({ freshness: 'stale' })).toBeUndefined();
     expect(resolve({ freshness: undefined })).toBeUndefined();
     expect(resolve({ buyTaxBps: 0 })).toBeUndefined();
-    expect(resolve({ status: 'failed' })).toBeUndefined();
+    expect(resolve({ status: 'failed', failedStage: 2, statusBits: 4 })).toBeUndefined();
   });
 });

@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-07
+更新时间：2026-08-08
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -86,9 +86,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   询价，再按固定 Route 调用 SwapExecutor；支持 Exact Input、Exact Output、固定路径
   刷新、链级 RPC 故障切换和可执行快照。
 - RouteFi Exact Output 对 fresh `trusted-exact` 正方向税率采用全 EVM 共享兼容执行：
-  用户仍输入固定接收量，报价先向上补税并仅叠加市场滑点，再把 `maxAmountIn`
-  冻结为固定 Exact Input，用户原始接收量作为硬 `amountOutMin`。零税继续使用原生
-  Exact Output；税率、市场滑点和目标数量全部绑定 executable key，旧税率快照不可提交。
+  当前方向逐项消费 Handler 已完成的 BUY/SELL 证据，不会因无关的后续阶段失败而
+  丢弃有效税率；观测税率向上取整到 bps。用户仍输入固定接收量，报价先向上补税并
+  仅叠加市场滑点，再把 `maxAmountIn` 冻结为固定 Exact Input，用户原始接收量作为硬
+  `amountOutMin`。零税继续使用原生 Exact Output；税率、市场滑点和目标数量全部绑定
+  executable key，旧税率快照不可提交。
 - EVM 切币会保留用户主动输入，并按新代币精度截断金额；被动估算清空后自动按
   新币对重新询价。金额校验失败会显示明确的不可报价状态，不再停留在寻路状态。
 - RouteFi 报价与 Handler 当前价是两个独立 direct `eth_call` 调度任务。提交前

@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-08-07
+更新时间：2026-08-08
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -108,7 +108,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 自动滑点 | `page/auto-slippage.ts` |
 | RouteFi quote | `domains/quotes/routefi-onchain-quote-source.ts`、`modes/routefi/**` |
 | RouteFi final/submit | `domains/routefi/onchain/final-quote.ts`、`submit-precheck.ts`、`submit-policy.ts`、`batch-submit.ts`、`submit-tracking.ts` |
-| RouteFi 税币 Exact Output 兼容 | `domains/routefi/onchain/exact-output-compat.ts`、`domains/handler/handler-tax-rules.ts` 与共享 Swap 编排；只消费 fresh `trusted-exact` 当前方向税率，gross-up 与市场滑点分离，固定 Exact Input 的硬 `minOut` 始终是用户原始接收量，所有身份字段进入 quote/Route/submit key，不按链复制 |
+| RouteFi 税币 Exact Output 兼容 | `domains/routefi/onchain/exact-output-compat.ts`、`domains/handler/handler-tax-rules.ts` 与共享 Swap 编排；按 BUY/SELL 完成位逐项消费 fresh `trusted-exact` 当前方向税率，无关阶段失败不抹除已完成证据，保护税率向上取整；gross-up 与市场滑点分离，固定 Exact Input 的硬 `minOut` 始终是用户原始接收量，所有身份字段进入 quote/Route/submit key，不按链复制 |
 | RouteFi 路线展示 | `protocol-label.ts`、`adapter-data.ts`、`route-details.ts` |
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |

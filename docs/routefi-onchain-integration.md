@@ -1,6 +1,6 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-08-07
+更新时间：2026-08-08
 
 本文描述当前 BSC、Base、Ethereum、Arbitrum One、PGP 与 X Layer 普通 Swap 的有效实现，以及六条 EVM 链各自 Handler 的生产边界。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
@@ -110,12 +110,12 @@ Exact Output：
 
 ## Handler 税率与自动滑点
 
-Handler 能力按链拆分，配置入口为 `handler-config.ts`。GoPlus/Honeypot 风险展示、RouteFi 全协议报价与原生执行均不得被 Handler 失败阻断；第三方、bootstrap、display-only、stale 或失败结果只能用于既有展示/滑点候补，禁止进入 Exact Output 兼容交易构造。
+Handler 能力按链拆分，配置入口为 `handler-config.ts`。GoPlus/Honeypot 风险展示、RouteFi 全协议报价与原生执行均不得被 Handler 失败阻断；第三方、bootstrap、display-only、stale、unavailable 或当前方向不完整的结果只能用于既有展示/滑点候补，禁止进入 Exact Output 兼容交易构造。整体 `status=failed` 但当前方向所需 BUY/SELL 阶段已完成时，可仅消费这些 fresh `trusted-exact` 方向证据；无关阶段失败不得抹除已完成测量。
 
 - 纯 V2/V3 Route 使用严格反向逐腿配对，并在链上验证 route hash 后调用 paired-route 测税。
 - BSC 的 Infinity/Uniswap V4 不伪造反向 adapterData，使用 Handler independent-route 测税。
 - Custom Router、Native Bridge、未知协议或不支持的 route shape 不借 independent-route 掩盖错误。
-- evidence 独立保存在 `w.handlerTaxCache.v1`：成功结果 1 小时 trusted、6 小时 bootstrap、30 天 display-only；失败只做 15 秒内存负缓存。
+- evidence 独立保存在 `w.handlerTaxCache.v1`：完整成功或至少含一个有效阶段测量的部分结果均保留 1 小时 trusted、6 小时 bootstrap、30 天 display-only；没有任何有效阶段测量的失败只做 15 秒内存负缓存。观测税率按 bps 向上取整，避免代币整数截断低估执行保护。
 - 自动滑点优先级为：当前方向 Handler fresh 实测 > GoPlus/Honeypot 有效方向平均 > 已保存手动滑点。超过 10% 只切换 warning 样式，不额外阻止提交。
 - 提交时可等待 selection 已启动的同一测税 Promise；无可用测税结果时沿用当前第三方/手动候补，不能重复测税或用“税率尚未确认”永久阻断。
 

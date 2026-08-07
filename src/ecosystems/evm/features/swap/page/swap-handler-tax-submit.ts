@@ -89,7 +89,7 @@ export async function prepareHandlerTaxSubmit(
     initial.setError(t('Tax check timed out. Please retry.'));
     return false;
   }
-  if (result.status === 'success' && result.readiness !== 'trusted-exact') {
+  if (result.readiness !== undefined && result.readiness !== 'trusted-exact') {
     const refreshPromise = waitForRouteFiPairHandlerTax(handlerTaxRequestKey(getCurrent()));
     if (refreshPromise && refreshPromise !== registeredTax.promise) {
       result = await waitWithTimeout(refreshPromise, deadline - Date.now()) ?? result;
@@ -130,7 +130,12 @@ export async function recoverHandlerTaxAfterGasFailure(getCurrent: () => UseSwap
   if (!pending) return false;
   const previousSlippageBps = current.slippageBps;
   const refreshed = await pending.catch(() => undefined);
-  if (!refreshed || refreshed.status !== 'success' || refreshed.readiness !== 'trusted-exact') return false;
+  if (
+    !refreshed
+    || refreshed.readiness !== 'trusted-exact'
+    || refreshed.freshness !== 'fresh'
+    || refreshed.buyTaxBps === null
+  ) return false;
   for (let index = 0; index < 15; index += 1) {
     await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
     if (getCurrent().slippageBps !== previousSlippageBps) return true;

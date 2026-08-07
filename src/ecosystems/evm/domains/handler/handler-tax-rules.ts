@@ -13,7 +13,7 @@ export interface HandlerTaxResult {
   simulationMode?: 'paired-route' | 'independent-route';
   freshness?: 'fresh' | 'stale';
   readiness?: 'trusted-exact' | 'bootstrap' | 'display-only';
-  /** 仅在组合结果具备可执行级新鲜证据且买入税有效时提供。 */
+  /** 仅在组合结果当前交易方向的全部税率组成均具备可执行级新鲜证据时提供。 */
   trustedBuyTaxBps?: number;
 }
 
@@ -48,7 +48,48 @@ export function commonTokenTaxResult(): HandlerTaxResult {
     transferTaxBps: 0,
     failedStage: 0,
     statusBits: 7,
+    freshness: 'fresh',
+    readiness: 'trusted-exact',
   };
+}
+
+type HandlerTaxComponent = 'buyTaxBps' | 'sellTaxBps' | 'transferTaxBps';
+
+const HANDLER_TAX_COMPONENT_BITS: Record<HandlerTaxComponent, number> = {
+  buyTaxBps: 1,
+  sellTaxBps: 2,
+  transferTaxBps: 4,
+};
+
+function hasMeasuredHandlerTaxComponent(
+  result: HandlerTaxResult,
+  component: HandlerTaxComponent,
+): boolean {
+  const value = result[component];
+  return (result.statusBits & HANDLER_TAX_COMPONENT_BITS[component]) !== 0
+    && value !== null
+    && Number.isSafeInteger(value)
+    && value >= 0
+    && value <= 10_000;
+}
+
+/**
+ * Handler 可以在完成买入或转账后，于无关的后续阶段失败。已完成阶段仍是可缓存、
+ * 可按方向消费的链上实测证据；没有任何有效阶段位的失败才属于负缓存。
+ */
+export function hasMeasuredHandlerTaxEvidence(result: HandlerTaxResult): boolean {
+  return hasMeasuredHandlerTaxComponent(result, 'buyTaxBps')
+    || hasMeasuredHandlerTaxComponent(result, 'sellTaxBps')
+    || hasMeasuredHandlerTaxComponent(result, 'transferTaxBps');
+}
+
+function hasTrustedHandlerTaxComponent(
+  result: HandlerTaxResult,
+  component: HandlerTaxComponent,
+): boolean {
+  return result.freshness === 'fresh'
+    && result.readiness === 'trusted-exact'
+    && hasMeasuredHandlerTaxComponent(result, component);
 }
 
 function addTaxBps(left: number | null, right: number | null): number | null {
@@ -76,14 +117,9 @@ export function combinePairTax(input: HandlerPairTaxInput): HandlerTaxResult {
   const freshness = input.tokenInTax.freshness === 'stale' || input.tokenOutTax.freshness === 'stale'
     ? 'stale'
     : 'fresh';
-  const trustedEvidenceFresh = [input.tokenInTax, input.tokenOutTax].every(
-    (result) => result.readiness !== 'trusted-exact' || result.freshness === 'fresh',
-  );
   const buyTaxBps = addTaxBps(input.tokenInTax.sellTaxBps, input.tokenOutTax.buyTaxBps);
-  const trustedBuyTaxBps = status === 'success'
-    && freshness === 'fresh'
-    && readiness === 'trusted-exact'
-    && trustedEvidenceFresh
+  const trustedBuyTaxBps = hasTrustedHandlerTaxComponent(input.tokenInTax, 'sellTaxBps')
+    && hasTrustedHandlerTaxComponent(input.tokenOutTax, 'buyTaxBps')
     && Number.isSafeInteger(buyTaxBps)
     && (buyTaxBps ?? 0) > 0
     && (buyTaxBps ?? 0) < 10_000

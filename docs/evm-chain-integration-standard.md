@@ -1,6 +1,6 @@
 # EVM 主网接入准则
 
-更新时间：2026-08-07
+更新时间：2026-08-08
 
 本文档以 Base Mainnet 的已落地架构为基准，规定后续 EVM 主网从参数收集、地址验证、Handler 候选、前端配置、加载边界到发布验收的统一流程。目标是让标准 EVM 链继续复用现有 Swap、RouteFi、Handler、Liquidity、钱包、交易记录和共享 UI，只增加当前链配置与无法抽象的真实差异。
 
@@ -289,7 +289,7 @@ venue key、协议类型、展示名、图标和可选 explorer URL template 直
 
 当前执行、allowance 和 EIP-5792 batch 均把 SwapExecutor 当作 spender。若新链 ApprovalSpender 不同，必须先扩展 `EvmRouteFiProfile` 和所有 readiness/submit key，不能把错误地址写成 SwapExecutor。
 
-标准链必须直接复用共享 RouteFi Exact Output 税币兼容执行，不得新增链级开关或复制实现：只有当前方向 fresh `trusted-exact` Handler 正税率可触发；目标输出按税率向上 gross-up，QuoteEngine 的滑点参数只包含市场波动缓冲，quote 的 `maxAmountIn` 冻结为 Exact Input，用户原始目标作为硬 `amountOutMin`。税率不可用或为零时保持原生 Exact Output；Handler 价格、第三方税率、bootstrap/display-only/stale evidence 不得进入 calldata。
+标准链必须直接复用共享 RouteFi Exact Output 税币兼容执行，不得新增链级开关或复制实现：只有当前方向所需 BUY/SELL 完成位均具备 fresh `trusted-exact` Handler 正税率时可触发，整体模拟在无关阶段失败不影响已完成方向证据；观测税率按 bps 向上取整。目标输出按税率向上 gross-up，QuoteEngine 的滑点参数只包含市场波动缓冲，quote 的 `maxAmountIn` 冻结为 Exact Input，用户原始目标作为硬 `amountOutMin`。税率不可用、当前方向不完整或为零时保持原生 Exact Output；Handler 价格、第三方税率、bootstrap/display-only/stale evidence 不得进入 calldata。
 
 只读启用门禁：
 

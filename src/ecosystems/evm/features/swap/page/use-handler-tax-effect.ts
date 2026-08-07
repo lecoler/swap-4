@@ -38,6 +38,7 @@ const COMMON_PAIR_TAX_RESULT: HandlerTaxResult = {
   failedStage: 0,
   statusBits: 7,
   freshness: 'fresh',
+  readiness: 'trusted-exact',
 };
 
 function clearHandlerTaxState(input: Pick<UseHandlerTaxEffectInput, 'handlerTaxRunKeyRef' | 'setHandlerTaxDetails' | 'setHandlerTaxLoading'>): void {

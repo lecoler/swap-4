@@ -38,7 +38,7 @@ describe('Handler tax result cache', () => {
   beforeEach(() => clearHandlerTaxResultCache());
 
   it('uses the parameterized Handler cache schema', () => {
-    expect(HANDLER_TAX_CACHE_SCHEMA_VERSION).toBe(4);
+    expect(HANDLER_TAX_CACHE_SCHEMA_VERSION).toBe(5);
   });
 
   it('isolates routes and effective accounts in the cache key', () => {
@@ -66,7 +66,32 @@ describe('Handler tax result cache', () => {
     expect(readHandlerTaxResultCache(56, key, 31_000)?.shouldRefresh).toBe(true);
   });
 
-  it('keeps failures in the short negative-cache window', () => {
+  it('keeps partial directional measurements in the evidence cache windows', () => {
+    const independentInput = {
+      ...baseKey,
+      simulationMode: 'independent-route' as const,
+      buyRouteHash: undefined,
+      sellRouteHash: undefined,
+    };
+    const independentKey = buildHandlerTaxResultCacheKey(independentInput);
+    const partial = {
+      ...result,
+      status: 'failed' as const,
+      sellTaxBps: null,
+      failedStage: 2,
+      statusBits: 5,
+    };
+
+    writeHandlerTaxResultCache({ keyInput: independentInput, key: independentKey, result: partial, currentTime: 1_000 });
+
+    expect(readHandlerTaxResultCache(56, independentKey, 3_600_999)).toMatchObject({
+      readiness: 'trusted-exact',
+      result: partial,
+    });
+    expect(readHandlerTaxResultCache(56, independentKey, 3_601_000)?.readiness).toBe('bootstrap');
+  });
+
+  it('keeps failures without any measured stage in the short negative-cache window', () => {
     const independentInput = {
       ...baseKey,
       simulationMode: 'independent-route' as const,
@@ -75,7 +100,14 @@ describe('Handler tax result cache', () => {
     };
     const independentKey = buildHandlerTaxResultCacheKey(independentInput);
 
-    const failed = { ...result, status: 'failed' as const };
+    const failed: HandlerTaxResult = {
+      status: 'failed',
+      buyTaxBps: null,
+      sellTaxBps: null,
+      transferTaxBps: null,
+      failedStage: 1,
+      statusBits: 0,
+    };
     writeHandlerTaxResultCache({ keyInput: independentInput, key: independentKey, result: failed, currentTime: 0 });
     expect(readHandlerTaxResultCache(56, independentKey, 14_999)?.freshness).toBe('fresh');
     expect(readHandlerTaxResultCache(56, independentKey, 15_000)).toBeUndefined();

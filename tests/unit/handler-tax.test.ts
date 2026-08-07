@@ -322,6 +322,40 @@ describe('handler tax simulation', () => {
     });
   });
 
+  it('rounds protective tax bps up and retains a completed buy stage after sell failure', async () => {
+    const expectedBuyOut = 6_463_888_499_598_102_269_795n;
+    const actualBuyOut = 6_399_249_614_602_121_247_098n;
+    const transferAmount = 639_924_961_460_212_124_709n;
+    const call = vi.fn().mockRejectedValue(taxError([
+      5,
+      2,
+      expectedBuyOut,
+      actualBuyOut,
+      87_154_993_388_223n,
+      0n,
+      transferAmount,
+      transferAmount,
+    ]));
+
+    const result = await simulateHandlerTokenTax({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: taxedToken,
+      client: { call },
+    });
+
+    expect(result).toMatchObject({
+      status: 'failed',
+      buyTaxBps: 100,
+      sellTaxBps: null,
+      transferTaxBps: 0,
+      failedStage: 2,
+      statusBits: 5,
+      freshness: 'fresh',
+      readiness: 'trusted-exact',
+    });
+  });
+
   it('reuses a completed independent-route result within its fresh TTL', async () => {
     const call = vi.fn().mockRejectedValue(taxError([7, 0, 1000n, 950n, 2000n, 1900n, 100n, 95n]));
 
