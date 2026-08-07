@@ -1,5 +1,8 @@
 import { getChain } from '../../../config/chains';
-import { getHandlerTaxSampleWei } from '../../../domains/handler/handler-config';
+import {
+  getHandlerTaxSampleWei,
+  handlerSupportsIndependentTaxProtocols,
+} from '../../../domains/handler/handler-config';
 import {
   buildHandlerTaxBuyQuoteFromRouteItem,
   buildHandlerTaxBuyQuoteFromSellHashItem,
@@ -11,7 +14,7 @@ import {
   type HandlerTaxBuyRouteHashFromSellEntry,
 } from '../../../domains/handler/handler-tax-quotes';
 import { getCachedHandlerTaxReverseRoute, setCachedHandlerTaxReverseRoute } from '../../../domains/handler/handler-tax-route-cache';
-import { classifyHandlerTaxBuyRoute } from '../../../domains/handler/handler-tax-route-pair';
+import { inspectHandlerTaxBuyRoute } from '../../../domains/handler/handler-tax-route-pair';
 import type {
   HandlerPreparedTaxRoutes,
   HandlerTaxReverseRouteCache,
@@ -49,15 +52,27 @@ export async function prepareHandlerTaxRoutesForSelection(
 
   for (const target of taxTargets) {
     const address = target.address.toLowerCase();
+    const seedClassification = input.rawSeed?.ok && baseToken
+      ? inspectHandlerTaxBuyRoute(input.rawSeed.route, baseToken, address)
+      : undefined;
     const canReuseSeedDirection = Boolean(
       input.rawSeed?.ok
       && baseToken
       && input.tokenOut.address.toLowerCase() === address
-      && classifyHandlerTaxBuyRoute(input.rawSeed.route, baseToken, address) !== 'unsupported',
+      && seedClassification
+      && (
+        seedClassification.family === 'paired-route-candidate'
+        || (
+          seedClassification.family === 'independent-route-candidate'
+          && handlerSupportsIndependentTaxProtocols(
+            input.chainId,
+            seedClassification.independentProtocolTypes,
+          )
+        )
+      ),
     );
     if (canReuseSeedDirection && input.rawSeed && baseToken) {
-      const family = classifyHandlerTaxBuyRoute(input.rawSeed.route, baseToken, address);
-      if (family === 'v4-family') {
+      if (seedClassification?.family === 'independent-route-candidate') {
         nextTaxRoutes[address] = { buyQuote: input.rawSeed };
         continue;
       }

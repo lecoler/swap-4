@@ -8,6 +8,8 @@ export const BSC_HANDLER_PROFILE = {
   poolDetection: true,
   routedTax: true,
   independentTax: true,
+  independentTaxProtocolTypes: [2, 4],
+  allowUnscopedIndependentTax: true,
   taxSampleWei: 1_000_000_000_000_000n,
   v2RoutingHandler: {
     status: 'deployed',

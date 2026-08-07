@@ -20,6 +20,12 @@ export const X_LAYER_USDC_ADDRESS = '0x74b7F16337b8972027F6196A17a631aC6dE26d22'
 // Verified X Layer WETH:
 // https://web3.okx.com/zh-hans/explorer/x-layer/evm/address/0x5A77f1443D16ee5761d310e38b62f77f726bC71c
 export const X_LAYER_WETH_ADDRESS = '0x5A77f1443D16ee5761d310e38b62f77f726bC71c';
+// Robinhood canonical WETH:
+// https://docs.robinhood.com/chain/contracts/
+export const ROBINHOOD_WETH_ADDRESS = '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73';
+// Robinhood canonical USDG:
+// https://docs.robinhood.com/chain/contracts/
+export const ROBINHOOD_USDG_ADDRESS = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168';
 export const BSC_WBNB_ADDRESS = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 export const BASE_WETH_ADDRESS = '0x4200000000000000000000000000000000000006';
 export const BSC_BINANCE_PEG_ETH_ADDRESS = '0x2170Ed0880ac9A755fd29B2688956BD959F933F8';

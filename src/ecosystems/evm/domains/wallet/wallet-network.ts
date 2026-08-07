@@ -12,6 +12,7 @@ const KNOWN_EVM_NETWORK_NAMES: Readonly<Record<number, string>> = {
   1101: 'Polygon zkEVM',
   1284: 'Moonbeam',
   1285: 'Moonriver',
+  4663: 'Robinhood',
   5000: 'Mantle',
   8453: 'Base',
   84532: 'Base Sepolia',

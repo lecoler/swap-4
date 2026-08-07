@@ -9,6 +9,7 @@ import {
   MULTICALL3_ADDRESS,
   PGP_MULTICALL3_ADDRESS,
   PGP_WPGA_ADDRESS,
+  ROBINHOOD_WETH_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
 } from './chain-addresses';
 
@@ -19,6 +20,7 @@ export {
   ETHEREUM_WETH_ADDRESS,
   MULTICALL3_ADDRESS,
   PGP_MULTICALL3_ADDRESS,
+  ROBINHOOD_WETH_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
   ZERO_ADDRESS,
 } from './chain-addresses';
@@ -156,6 +158,24 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     wrappedNative: {
       symbol: 'WOKB',
       address: X_LAYER_WOKB_ADDRESS,
+      decimals: 18,
+      standard: 'weth9',
+    },
+  },
+  {
+    id: 4663,
+    key: 'robinhood',
+    name: 'Robinhood',
+    geckoNetwork: 'robinhood',
+    feeConfigVersion: '1',
+    expectedBlockTimeMs: 100,
+    nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
+    blockExplorerUrl: 'https://robinhoodchain.blockscout.com',
+    blockExplorerIconSrc: '/assets/chains/robinhood.webp',
+    multicall3Address: MULTICALL3_ADDRESS,
+    wrappedNative: {
+      symbol: 'WETH',
+      address: ROBINHOOD_WETH_ADDRESS,
       decimals: 18,
       standard: 'weth9',
     },

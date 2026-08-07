@@ -27,17 +27,25 @@ export type HandlerTaxReverseRouteResult =
 
 type HandlerTaxReverseRouteError = Extract<HandlerTaxReverseRouteResult, { ok: false }>;
 
-export type HandlerTaxRouteFamily = 'paired-route-candidate' | 'v4-family' | 'unsupported';
+export type HandlerTaxRouteFamily =
+  | 'paired-route-candidate'
+  | 'independent-route-candidate'
+  | 'unsupported';
+
+export interface HandlerTaxRouteClassification {
+  readonly family: HandlerTaxRouteFamily;
+  readonly independentProtocolTypes: readonly number[];
+}
 
 function sameAddress(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
 }
 
-export function classifyHandlerTaxBuyRoute(
+export function inspectHandlerTaxBuyRoute(
   route: RouteFiOnchainRoute,
   tokenIn: string,
   tokenOut: string,
-): HandlerTaxRouteFamily {
+): HandlerTaxRouteClassification {
   if (
     route.legs.length === 0
     || route.legs.length > MAX_ROUTE_LEGS
@@ -45,25 +53,40 @@ export function classifyHandlerTaxBuyRoute(
     || /^0x0{64}$/i.test(route.routeHash)
     || !sameAddress(route.legs[0].tokenIn, tokenIn)
     || !sameAddress(route.legs[route.legs.length - 1].tokenOut, tokenOut)
-  ) return 'unsupported';
+  ) return { family: 'unsupported', independentProtocolTypes: [] };
 
   let poolHopCount = 0;
-  let hasV4Family = false;
+  const independentProtocolTypes = new Set<number>();
   for (let index = 0; index < route.legs.length; index += 1) {
     const leg = route.legs[index];
     poolHopCount += leg.poolHops;
     if (!HANDLER_TAX_SUPPORTED_PROTOCOLS.has(leg.protocolType)) {
-      return 'unsupported';
+      return { family: 'unsupported', independentProtocolTypes: [] };
     }
     if (leg.protocolType === ProtocolType.INFINITY || leg.protocolType === ProtocolType.UNISWAP_V4) {
-      hasV4Family = true;
+      independentProtocolTypes.add(leg.protocolType);
     }
     if (index + 1 < route.legs.length && !sameAddress(leg.tokenOut, route.legs[index + 1].tokenIn)) {
-      return 'unsupported';
+      return { family: 'unsupported', independentProtocolTypes: [] };
     }
   }
-  if (poolHopCount !== route.poolHopCount) return 'unsupported';
-  return hasV4Family ? 'v4-family' : 'paired-route-candidate';
+  if (poolHopCount !== route.poolHopCount) {
+    return { family: 'unsupported', independentProtocolTypes: [] };
+  }
+  return independentProtocolTypes.size
+    ? {
+        family: 'independent-route-candidate',
+        independentProtocolTypes: [...independentProtocolTypes],
+      }
+    : { family: 'paired-route-candidate', independentProtocolTypes: [] };
+}
+
+export function classifyHandlerTaxBuyRoute(
+  route: RouteFiOnchainRoute,
+  tokenIn: string,
+  tokenOut: string,
+): HandlerTaxRouteFamily {
+  return inspectHandlerTaxBuyRoute(route, tokenIn, tokenOut).family;
 }
 
 function reverseV2AdapterData(leg: RouteFiOnchainRouteLeg): HandlerTaxReverseRouteError | `0x${string}` {

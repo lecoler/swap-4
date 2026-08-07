@@ -11,6 +11,8 @@ import {
   ETHEREUM_USDC_ADDRESS,
   ETHEREUM_USDT_ADDRESS,
   ETHEREUM_WETH_ADDRESS,
+  ROBINHOOD_USDG_ADDRESS,
+  ROBINHOOD_WETH_ADDRESS,
   X_LAYER_USDC_ADDRESS,
   X_LAYER_WETH_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
@@ -24,6 +26,7 @@ const nativeAssets: Record<number, AssetInfo> = {
   42161: { label: 'ETH', src: '/assets/shared/ethereum.png' },
   860621: { label: 'PGA', src: '/assets/chains/pga.webp' },
   196: { label: 'OKB', src: '/assets/native/xlayer.png' },
+  4663: { label: 'ETH', src: '/assets/chains/robinhood.webp' },
 };
 
 const tokenAssets: Record<string, AssetInfo> = {
@@ -118,6 +121,14 @@ const tokenAssets: Record<string, AssetInfo> = {
   [`196:${X_LAYER_WETH_ADDRESS.toLowerCase()}`]: {
     label: 'WETH',
     src: '/assets/shared/weth.png',
+  },
+  [`4663:${ROBINHOOD_WETH_ADDRESS.toLowerCase()}`]: {
+    label: 'WETH',
+    src: '/assets/chains/robinhood.webp',
+  },
+  [`4663:${ROBINHOOD_USDG_ADDRESS.toLowerCase()}`]: {
+    label: 'USDG',
+    src: '/assets/tokens/4663/usdg.webp',
   },
 };
 

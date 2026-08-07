@@ -45,6 +45,13 @@ const EVM_CHAIN_REGISTRY = {
       ),
     preloadProfileChunk: () => import('./profiles/xlayer/gas'),
   },
+  4663: {
+    loadRegistration: () =>
+      import('./registrations/robinhood').then(
+        (module) => module.ROBINHOOD_EVM_CHAIN_REGISTRATION,
+      ),
+    preloadProfileChunk: () => import('./profiles/robinhood/gas'),
+  },
 } as const;
 
 const evmChainRegistryTypeCheck: EvmChainRegistry = EVM_CHAIN_REGISTRY;

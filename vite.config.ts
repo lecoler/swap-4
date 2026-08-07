@@ -184,6 +184,7 @@ export default defineConfig(async ({ command, mode }) => {
     ['/config/profiles/arbitrum/', 'evm-profile-arbitrum'],
     ['/config/profiles/pgp/', 'evm-profile-pgp'],
     ['/config/profiles/xlayer/', 'evm-profile-xlayer'],
+    ['/config/profiles/robinhood/', 'evm-profile-robinhood'],
   ] as const;
 
   return {

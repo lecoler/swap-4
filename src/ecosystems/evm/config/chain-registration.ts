@@ -100,6 +100,8 @@ export interface EvmHandlerProfile<TChainId extends number = number> {
   readonly poolDetection: boolean;
   readonly routedTax: boolean;
   readonly independentTax: boolean;
+  readonly independentTaxProtocolTypes?: readonly number[];
+  readonly allowUnscopedIndependentTax?: boolean;
   readonly taxSampleWei: bigint;
   readonly v2RoutingHandler?: EvmV2RoutingHandlerProfile;
 }

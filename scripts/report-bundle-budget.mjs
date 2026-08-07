@@ -31,6 +31,9 @@ const chainSpecificModulePatterns = {
   xlayer: [
     /\/config\/profiles\/xlayer\//,
   ],
+  robinhood: [
+    /\/config\/profiles\/robinhood\//,
+  ],
 };
 const normalizeModuleId = (moduleId) => path.relative(process.cwd(), moduleId.split('?', 1)[0]).replace(/\\/g, '/');
 const result = await build({

@@ -13,6 +13,7 @@ const chainAssets: Record<number, AssetInfo> = {
   42161: { label: 'Arbitrum One', src: '/assets/chains/arbitrum.svg' },
   860621: { label: 'PGP', src: '/assets/chains/pga.webp' },
   196: { label: 'X Layer', src: '/assets/chains/xlayer.webp' },
+  4663: { label: 'Robinhood', src: '/assets/chains/robinhood.webp' },
 };
 
 const walletAssets: Record<WalletId, AssetInfo> = {

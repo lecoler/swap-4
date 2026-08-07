@@ -42,6 +42,12 @@ export const EVM_CHAIN_DESCRIPTORS = [
     name: 'X Layer',
     iconSrc: '/assets/chains/xlayer.webp',
   },
+  {
+    chainId: 4663,
+    key: 'robinhood',
+    name: 'Robinhood',
+    iconSrc: '/assets/chains/robinhood.webp',
+  },
 ] as const satisfies readonly EvmChainDescriptor[];
 
 export type SelectableEvmChainDescriptor = (typeof EVM_CHAIN_DESCRIPTORS)[number];

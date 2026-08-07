@@ -66,6 +66,25 @@ export function handlerSupportsIndependentTax(chainId: number): boolean {
   return getHandlerCapabilities(chainId)?.independentTax === true;
 }
 
+export function getHandlerIndependentTaxProtocolTypes(chainId: number): readonly number[] {
+  return getHandlerCapabilities(chainId)?.independentTaxProtocolTypes ?? [];
+}
+
+export function handlerSupportsIndependentTaxProtocols(
+  chainId: number,
+  protocolTypes: readonly number[],
+): boolean {
+  if (!handlerSupportsIndependentTax(chainId) || protocolTypes.length === 0) return false;
+  const supported = new Set(getHandlerIndependentTaxProtocolTypes(chainId));
+  return protocolTypes.every((protocolType) => supported.has(protocolType));
+}
+
+export function handlerAllowsUnscopedIndependentTax(chainId: number): boolean {
+  const capabilities = getHandlerCapabilities(chainId);
+  return capabilities?.independentTax === true
+    && capabilities.allowUnscopedIndependentTax === true;
+}
+
 export function getHandlerRouteFiContracts(chainId: number): HandlerRouteFiContracts | undefined {
   if (!isHandlerSupportedChain(chainId)) return undefined;
   const config = getRouteFiOnchainConfig(chainId);

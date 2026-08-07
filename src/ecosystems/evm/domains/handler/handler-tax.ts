@@ -9,17 +9,18 @@ import { handlerTaxAbi } from './handler-tax-abi';
 import { createHandlerPublicClient } from './handler-client';
 import {
   getHandlerAddress,
+  handlerAllowsUnscopedIndependentTax,
   getHandlerCapabilities,
   getHandlerRouteFiContracts,
   getHandlerTaxSampleWei,
-  handlerSupportsIndependentTax,
+  handlerSupportsIndependentTaxProtocols,
   handlerSupportsRoutedTax,
   HANDLER_TAX_MIN_OUT,
   HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
   type HandlerRouteFiContracts,
 } from './handler-config';
 import { hasCompleteHandlerTaxRoutes } from './handler-tax-quotes';
-import { classifyHandlerTaxBuyRoute } from './handler-tax-route-pair';
+import { inspectHandlerTaxBuyRoute } from './handler-tax-route-pair';
 import {
   buildHandlerTaxResultCacheKey,
   clearHandlerTaxResultCache,
@@ -122,7 +123,7 @@ export async function simulateHandlerTokenTax(input: {
 }): Promise<HandlerTaxResult> {
   const targetToken = input.targetToken ?? resolveHandlerTaxTargetToken(input);
   if (!targetToken || isHandlerTaxExcludedToken(targetToken)) return unavailableHandlerTaxResult();
-  if (!handlerSupportsIndependentTax(input.chainId)) return unavailableHandlerTaxResult();
+  if (!handlerAllowsUnscopedIndependentTax(input.chainId)) return unavailableHandlerTaxResult();
   const handlerAddress = getHandlerAddress(input.chainId);
   const routeFi = getHandlerRouteFiContracts(input.chainId);
   if (!handlerAddress || !routeFi) return unavailableHandlerTaxResult();
@@ -228,11 +229,19 @@ export async function simulateHandlerTokenTaxes(input: {
       });
       continue;
     }
-    const routeFamily = prepared?.buyQuote.ok && prepared.buyQuote.amountOut > 0n
-      ? classifyHandlerTaxBuyRoute(prepared.buyQuote.route, baseToken, address)
-      : 'unsupported';
-    if (prepared && routeFamily === 'v4-family' && handlerSupportsIndependentTax(input.chainId)) {
-      fallbackReasonCounts['v4-family-internal'] = (fallbackReasonCounts['v4-family-internal'] ?? 0) + 1;
+    const routeClassification = prepared?.buyQuote.ok && prepared.buyQuote.amountOut > 0n
+      ? inspectHandlerTaxBuyRoute(prepared.buyQuote.route, baseToken, address)
+      : { family: 'unsupported', independentProtocolTypes: [] } as const;
+    if (
+      prepared
+      && routeClassification.family === 'independent-route-candidate'
+      && handlerSupportsIndependentTaxProtocols(
+        input.chainId,
+        routeClassification.independentProtocolTypes,
+      )
+    ) {
+      fallbackReasonCounts['scoped-independent-route'] =
+        (fallbackReasonCounts['scoped-independent-route'] ?? 0) + 1;
       const cacheKeyInput = buildTaxCacheKeyInput({
         chainId: input.chainId,
         targetToken,
@@ -252,7 +261,7 @@ export async function simulateHandlerTokenTaxes(input: {
     }
     const reason = prepared ? 'incomplete-or-invalid-routes' : 'missing-prepared-routes';
     fallbackReasonCounts[reason] = (fallbackReasonCounts[reason] ?? 0) + 1;
-    if (requiresPreparedRoutes || !handlerSupportsIndependentTax(input.chainId)) {
+    if (requiresPreparedRoutes || !handlerAllowsUnscopedIndependentTax(input.chainId)) {
       unavailable[address] = unavailableHandlerTaxResult();
       continue;
     }
@@ -498,7 +507,9 @@ async function loadHandlerTokenTax(input: {
   routeFi: HandlerRouteFiContracts;
 }): Promise<HandlerTaxResult> {
   const handlerAddress = getHandlerAddress(input.chainId);
-  if (!handlerAddress || !handlerSupportsIndependentTax(input.chainId)) return unavailableHandlerTaxResult();
+  if (!handlerAddress || !handlerAllowsUnscopedIndependentTax(input.chainId)) {
+    return unavailableHandlerTaxResult();
+  }
 
   const client = input.client ?? createHandlerPublicClient(input.chainId);
   const request = buildHandlerTaxSimulationRequest({
