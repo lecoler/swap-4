@@ -25,6 +25,67 @@ function parseOptionalTransactionHash(value, label) {
   return value;
 }
 
+function parsePositiveWei(value, label) {
+  if (typeof value !== 'string' || !/^[1-9][0-9]*$/.test(value)) {
+    throw new Error(
+      `Robinhood Handler deployment ${label} must be a positive decimal wei string`,
+    );
+  }
+  return value;
+}
+
+function parseFunding(value, fundingTxHash) {
+  if (value === undefined || value === null) {
+    return null;
+  }
+  if (!fundingTxHash) {
+    throw new Error(
+      'Robinhood Handler deployment funding requires fundingTxHash',
+    );
+  }
+  assertObject(value, 'Robinhood Handler deployment funding');
+  if (value.kind !== 'routefi-exact-output') {
+    throw new Error(
+      'Robinhood Handler deployment funding.kind must be routefi-exact-output',
+    );
+  }
+
+  let initiator;
+  try {
+    initiator = getAddress(value.initiator);
+  } catch {
+    throw new Error(
+      'Robinhood Handler deployment funding.initiator must be a valid Robinhood address',
+    );
+  }
+  if (initiator !== value.initiator) {
+    throw new Error(
+      `Robinhood Handler deployment funding.initiator must use its exact EIP-55 checksum: ${initiator}`,
+    );
+  }
+
+  const requestedAmountWei = parsePositiveWei(
+    value.requestedAmountWei,
+    'funding.requestedAmountWei',
+  );
+  const receivedAmountWei = parsePositiveWei(
+    value.receivedAmountWei,
+    'funding.receivedAmountWei',
+  );
+  if (BigInt(receivedAmountWei) < BigInt(requestedAmountWei)) {
+    throw new Error(
+      'Robinhood Handler deployment funding.receivedAmountWei must cover requestedAmountWei',
+    );
+  }
+
+  return {
+    kind: value.kind,
+    initiator,
+    requestedAmountWei,
+    receivedAmountWei,
+  };
+}
+
 export function parseRobinhoodHandlerDeployment(value) {
   assertObject(value, 'Robinhood Handler deployment config');
   if (value.schemaVersion !== 1) {
@@ -37,6 +98,7 @@ export function parseRobinhoodHandlerDeployment(value) {
     if (
       (value.deploymentTxHash !== undefined && value.deploymentTxHash !== null)
         || (value.fundingTxHash !== undefined && value.fundingTxHash !== null)
+        || (value.funding !== undefined && value.funding !== null)
     ) {
       throw new Error(
         'Robinhood Handler transaction hashes must be null or omitted before deployment',
@@ -48,6 +110,7 @@ export function parseRobinhoodHandlerDeployment(value) {
       handlerAddress: null,
       deploymentTxHash: null,
       fundingTxHash: null,
+      funding: null,
     };
   }
   if (typeof value.handlerAddress !== 'string') {
@@ -73,12 +136,17 @@ export function parseRobinhoodHandlerDeployment(value) {
       'Robinhood Handler deployment deploymentTxHash must be a 32-byte transaction hash',
     );
   }
+  const fundingTxHash = parseOptionalTransactionHash(
+    value.fundingTxHash,
+    'fundingTxHash',
+  );
   return {
     schemaVersion: 1,
     chainId: 4663,
     handlerAddress,
     deploymentTxHash: value.deploymentTxHash,
-    fundingTxHash: parseOptionalTransactionHash(value.fundingTxHash, 'fundingTxHash'),
+    fundingTxHash,
+    funding: parseFunding(value.funding, fundingTxHash),
   };
 }
 

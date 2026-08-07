@@ -27,7 +27,62 @@ test('preserves the optional funding transaction hash', () => {
     {
       ...DEPLOYMENT,
       fundingTxHash,
+      funding: null,
     },
+  );
+});
+
+test('preserves verified RouteFi exact-output funding metadata', () => {
+  const fundingTxHash = `0x${'44'.repeat(32)}`;
+  const funding = {
+    kind: 'routefi-exact-output',
+    initiator: '0x489988D19a52A5a2f450F057F4ADEc9028a70edA',
+    requestedAmountWei: '300000000000000',
+    receivedAmountWei: '300000173103631',
+  };
+  assert.deepEqual(
+    parseRobinhoodHandlerDeployment({
+      ...DEPLOYMENT,
+      fundingTxHash,
+      funding,
+    }),
+    {
+      ...DEPLOYMENT,
+      fundingTxHash,
+      funding,
+    },
+  );
+});
+
+test('rejects unsafe RouteFi funding metadata', () => {
+  const fundingTxHash = `0x${'44'.repeat(32)}`;
+  assert.throws(
+    () =>
+      parseRobinhoodHandlerDeployment({
+        ...DEPLOYMENT,
+        fundingTxHash,
+        funding: {
+          kind: 'routefi-exact-output',
+          initiator: '0x489988d19a52a5a2f450f057f4adec9028a70eda',
+          requestedAmountWei: '300000000000000',
+          receivedAmountWei: '300000173103631',
+        },
+      }),
+    /funding\.initiator must use its exact EIP-55 checksum/,
+  );
+  assert.throws(
+    () =>
+      parseRobinhoodHandlerDeployment({
+        ...DEPLOYMENT,
+        fundingTxHash,
+        funding: {
+          kind: 'routefi-exact-output',
+          initiator: '0x489988D19a52A5a2f450F057F4ADEc9028a70edA',
+          requestedAmountWei: '300000000000000',
+          receivedAmountWei: '299999999999999',
+        },
+      }),
+    /receivedAmountWei must cover requestedAmountWei/,
   );
 });
 
@@ -44,6 +99,7 @@ test('keeps an undeployed Handler explicit as null', () => {
       handlerAddress: null,
       deploymentTxHash: null,
       fundingTxHash: null,
+      funding: null,
     },
   );
 });

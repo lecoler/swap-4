@@ -6,6 +6,7 @@ import {
   createPublicClient,
   decodeAbiParameters,
   decodeErrorResult,
+  decodeFunctionData,
   decodeFunctionResult,
   encodeAbiParameters,
   encodeFunctionData,
@@ -20,6 +21,7 @@ import {
 } from 'viem';
 
 import { robinhood } from './robinhood-chain.mjs';
+import { readRobinhoodHandlerDeployment } from './handler-deployment-config.mjs';
 
 const ROOT = process.cwd();
 const HANDLER_FILE = path.join(ROOT, 'ca', 'robinhood', 'Handler.sol');
@@ -50,9 +52,7 @@ const TEST_CALLER = '0x4000000000000000000000000000000000001237';
 const TEST_HANDLER = '0x5000000000000000000000000000000000001237';
 const TEST_OWNER = '0x6000000000000000000000000000000000001237';
 const EXPECTED_OWNER = '0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1';
-const DEPLOYMENT_RECORD = JSON.parse(
-  fs.readFileSync(DEPLOYMENT_FILE, 'utf8'),
-);
+const DEPLOYMENT_RECORD = readRobinhoodHandlerDeployment(DEPLOYMENT_FILE);
 const DEPLOYED_HANDLER = DEPLOYMENT_RECORD.handlerAddress
   ? getAddress(DEPLOYMENT_RECORD.handlerAddress)
   : null;
@@ -138,6 +138,22 @@ const quoteEngineAbi = [
     outputs: [
       { name: 'result', type: 'tuple', components: quoteResultComponents },
     ],
+  },
+];
+const swapExecutorFundingAbi = [
+  {
+    type: 'function',
+    name: 'swapExactOutputWithRoute',
+    stateMutability: 'payable',
+    inputs: [
+      { name: 'params', type: 'tuple', components: quoteParamsComponents },
+      { name: 'route', type: 'tuple', components: routeComponents },
+      { name: 'requestedAmountOut', type: 'uint256' },
+      { name: 'maxAmountIn', type: 'uint256' },
+      { name: 'recipient', type: 'address' },
+      { name: 'deadline', type: 'uint256' },
+    ],
+    outputs: [{ name: 'amountIn', type: 'uint256' }],
   },
 ];
 const oracleAbi = parseAbi([
@@ -498,6 +514,102 @@ async function validateDeploymentEnvelope(handler) {
   };
 }
 
+function validateRouteFiFundingEnvelope(transaction, handler, funding) {
+  const requestedAmount = BigInt(funding.requestedAmountWei);
+  const receivedAmount = BigInt(funding.receivedAmountWei);
+  assert(
+    requestedAmount >= ROBINHOOD_HANDLER_TAX_SAMPLE,
+    'RouteFi funding request must cover the fixed 0.0001 ETH tax sample',
+  );
+  assert(
+    receivedAmount >= requestedAmount,
+    'RouteFi funding receipt must cover the requested native amount',
+  );
+  assert(
+    transaction.to
+      && getAddress(transaction.to) === ROUTEFI_CONTRACTS.swapExecutor,
+    `RouteFi funding transaction target mismatch: ${transaction.to}`,
+  );
+  assert(
+    getAddress(transaction.from) === funding.initiator,
+    `RouteFi funding initiator mismatch: ${transaction.from}`,
+  );
+  assert(
+    transaction.value === 0n,
+    'RouteFi funding transaction must not send native value to SwapExecutor',
+  );
+
+  const decoded = decodeFunctionData({
+    abi: swapExecutorFundingAbi,
+    data: transaction.input,
+  });
+  assert(
+    decoded.functionName === 'swapExactOutputWithRoute',
+    `RouteFi funding function mismatch: ${decoded.functionName}`,
+  );
+  const [params, route, requestedAmountOut, maxAmountIn, recipient] = decoded.args;
+  assert(
+    sameAddress(params.tokenOut, ZERO_ADDRESS)
+      && params.amountIn === 0n
+      && params.amountOut === requestedAmount,
+    'RouteFi funding quote params must request the recorded exact native output',
+  );
+  assert(
+    requestedAmountOut === requestedAmount && maxAmountIn > 0n,
+    'RouteFi funding execution bounds do not match the recorded request',
+  );
+  assert(
+    getAddress(recipient) === handler,
+    `RouteFi funding recipient mismatch: ${recipient}`,
+  );
+  assert(
+    route.legs.length > 0
+      && Number(route.poolHopCount) > 0
+      && route.routeHash !== ZERO_ROUTE_HASH,
+    'RouteFi funding transaction contains an invalid Route',
+  );
+  return { requestedAmount, receivedAmount };
+}
+
+function collectHandlerFundingCalls(call, handler, matches = []) {
+  if (!call || typeof call !== 'object') return matches;
+  if (
+    typeof call.to === 'string'
+      && typeof call.from === 'string'
+      && sameAddress(call.to, handler)
+      && sameAddress(call.from, ROUTEFI_CONTRACTS.swapExecutor)
+      && String(call.type).toUpperCase() === 'CALL'
+      && call.input === '0x'
+      && !call.error
+  ) {
+    matches.push(call);
+  }
+  for (const child of call.calls ?? []) {
+    collectHandlerFundingCalls(child, handler, matches);
+  }
+  return matches;
+}
+
+async function validateRouteFiFundingTrace(client, handler, funding) {
+  const trace = await client.request({
+    method: 'debug_traceTransaction',
+    params: [
+      DEPLOYMENT_RECORD.fundingTxHash,
+      { tracer: 'callTracer', timeout: '30s' },
+    ],
+  });
+  assert(trace && !trace.error, 'RouteFi funding trace failed');
+  const matches = collectHandlerFundingCalls(trace, handler);
+  assert(
+    matches.length === 1,
+    `RouteFi funding trace must contain exactly one SwapExecutor-to-Handler transfer: ${matches.length}`,
+  );
+  assert(
+    BigInt(matches[0].value ?? 0) === BigInt(funding.receivedAmountWei),
+    `RouteFi funding trace amount mismatch: ${matches[0].value}`,
+  );
+}
+
 async function validateDeployedHandler(handler) {
   assert(
     DEPLOYMENT_RECORD.schemaVersion === 1
@@ -522,6 +634,10 @@ async function validateDeployedHandler(handler) {
   assert(
     DEPLOYMENT_RECORD.fundingTxHash === null || hasFundingTransaction,
     'Robinhood Handler fundingTxHash must be null or a valid transaction hash',
+  );
+  assert(
+    hasFundingTransaction || DEPLOYMENT_RECORD.funding === null,
+    'Robinhood Handler funding metadata requires fundingTxHash',
   );
   if (REQUIRE_FUNDED) {
     assert(
@@ -582,29 +698,45 @@ async function validateDeployedHandler(handler) {
     `deployed Handler owner mismatch: ${owner}`,
   );
   let fundingVerified = false;
+  let fundingKind = 'none';
   if (hasFundingTransaction) {
     const [fundingTransaction, fundingReceipt] = await Promise.all([
       client.getTransaction({ hash: DEPLOYMENT_RECORD.fundingTxHash }),
       client.getTransactionReceipt({ hash: DEPLOYMENT_RECORD.fundingTxHash }),
     ]);
     assert(fundingReceipt.status === 'success', 'Handler funding receipt is not successful');
-    assert(
-      fundingTransaction.to
-        && getAddress(fundingTransaction.to) === HANDLER_UNDER_TEST,
-      `Handler funding target mismatch: ${fundingTransaction.to}`,
-    );
-    assert(
-      getAddress(fundingTransaction.from) === EXPECTED_OWNER,
-      `Handler funder mismatch: ${fundingTransaction.from}`,
-    );
-    assert(
-      fundingTransaction.value === ROBINHOOD_HANDLER_TAX_SAMPLE
-        && fundingTransaction.input === '0x',
-      'Handler funding transaction must be an empty-calldata 0.0001 ETH transfer',
-    );
+    if (DEPLOYMENT_RECORD.funding?.kind === 'routefi-exact-output') {
+      validateRouteFiFundingEnvelope(
+        fundingTransaction,
+        HANDLER_UNDER_TEST,
+        DEPLOYMENT_RECORD.funding,
+      );
+      await validateRouteFiFundingTrace(
+        client,
+        HANDLER_UNDER_TEST,
+        DEPLOYMENT_RECORD.funding,
+      );
+      fundingKind = DEPLOYMENT_RECORD.funding.kind;
+    } else {
+      assert(
+        fundingTransaction.to
+          && getAddress(fundingTransaction.to) === HANDLER_UNDER_TEST,
+        `Handler funding target mismatch: ${fundingTransaction.to}`,
+      );
+      assert(
+        getAddress(fundingTransaction.from) === EXPECTED_OWNER,
+        `Handler funder mismatch: ${fundingTransaction.from}`,
+      );
+      assert(
+        fundingTransaction.value === ROBINHOOD_HANDLER_TAX_SAMPLE
+          && fundingTransaction.input === '0x',
+        'Handler direct funding must be an empty-calldata 0.0001 ETH transfer',
+      );
+      fundingKind = 'direct-native';
+    }
     assert(
       balance >= ROBINHOOD_HANDLER_TAX_SAMPLE,
-      'Handler balance is below its recorded 0.0001 ETH funding transfer',
+      'Handler balance is below the fixed 0.0001 ETH tax sample',
     );
     fundingVerified = true;
   }
@@ -681,18 +813,31 @@ async function validateDeployedHandler(handler) {
         }),
       ]);
       assert(
-        secondaryFundingReceipt.status === 'success'
-          && secondaryFunding.to
-          && getAddress(secondaryFunding.to) === HANDLER_UNDER_TEST
-          && secondaryFunding.value === ROBINHOOD_HANDLER_TAX_SAMPLE
-          && secondaryFunding.input === '0x',
-        `${secondaryEndpoint.id} funding transaction mismatch`,
+        secondaryFundingReceipt.status === 'success',
+        `${secondaryEndpoint.id} funding receipt mismatch`,
       );
+      if (DEPLOYMENT_RECORD.funding?.kind === 'routefi-exact-output') {
+        validateRouteFiFundingEnvelope(
+          secondaryFunding,
+          HANDLER_UNDER_TEST,
+          DEPLOYMENT_RECORD.funding,
+        );
+      } else {
+        assert(
+          secondaryFunding.to
+            && getAddress(secondaryFunding.to) === HANDLER_UNDER_TEST
+            && getAddress(secondaryFunding.from) === EXPECTED_OWNER
+            && secondaryFunding.value === ROBINHOOD_HANDLER_TAX_SAMPLE
+            && secondaryFunding.input === '0x',
+          `${secondaryEndpoint.id} direct funding transaction mismatch`,
+        );
+      }
     }
   }
   return {
     deployed: true,
     funded: fundingVerified,
+    fundingKind,
     balance,
     unrecordedBalance: !hasFundingTransaction && balance > 0n,
   };
@@ -976,7 +1121,7 @@ async function main() {
   console.log(
     `Deployment=${deployment.deployed ? 'verified' : 'not-recorded'}, `
       + `funding=${deployment.funded
-        ? 'verified'
+        ? `verified:${deployment.fundingKind}`
         : deployment.unrecordedBalance ? 'unrecorded-balance' : 'pending'}, `
       + `balance=${formatEther(deployment.balance)} ETH, `
       + `live-tax=${routedTax.usedStateOverride ? 'state-override' : 'funded-handler'}, `

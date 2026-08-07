@@ -129,7 +129,14 @@ describe('Robinhood production profiles', () => {
       handlerAddress: ROBINHOOD_HANDLER_ADDRESS,
       deploymentTxHash:
         '0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5',
-      fundingTxHash: null,
+      fundingTxHash:
+        '0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d',
+      funding: {
+        kind: 'routefi-exact-output',
+        initiator: '0x489988D19a52A5a2f450F057F4ADEc9028a70edA',
+        requestedAmountWei: '300000000000000',
+        receivedAmountWei: '300000173103631',
+      },
     });
 
     const spenders = await loadApprovalSpenderRegistry(ROBINHOOD_CHAIN_ID);
