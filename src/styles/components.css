@@ -3130,7 +3130,10 @@ button:focus-visible:not(:disabled) {
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
-  display: grid;
+  display: flex;
+  flex-direction: column;
+  --legacy-flex-row-gap: 14px;
+  --legacy-flex-column-gap: 14px;
   gap: 14px;
   margin: 0 auto;
   max-width: min(420px, calc(100vw - 32px));
@@ -3140,8 +3143,12 @@ button:focus-visible:not(:disabled) {
 }
 
 .network-selection-body {
+  -webkit-overflow-scrolling: touch;
   display: grid;
+  flex: 1 1 auto;
   gap: 8px;
+  min-height: 0;
+  overflow-y: auto;
 }
 
 .network-kind-list {

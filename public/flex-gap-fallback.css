@@ -108,6 +108,7 @@ html.no-flex-gap .wallet-title-line > * + * {
 html.no-flex-gap .approval-management-record > * + *,
 html.no-flex-gap .liquidity-page > * + *,
 html.no-flex-gap .mobile-bottom-nav-item > * + *,
+html.no-flex-gap .network-kind-dialog > * + *,
 html.no-flex-gap .token-import-actions > * + *,
 html.no-flex-gap .transaction-records-connect-state > * + *,
 html.no-flex-gap .transaction-records-state > * + *,

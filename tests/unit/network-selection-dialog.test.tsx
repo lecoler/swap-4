@@ -1,4 +1,6 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it, vi } from 'vitest';
 import type { SelectableNetwork } from '../../src/config/networks';
 import { NetworkSelectionDialog } from '../../src/shared/components/NetworkSelectionDialog';
@@ -8,7 +10,18 @@ const networks: SelectableNetwork[] = [
   { networkKind: 'solana', key: 'solana', name: 'Solana', iconSrc: '/assets/chains/sol.svg' },
 ];
 
+const componentCss = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
+
 describe('NetworkSelectionDialog', () => {
+  it('keeps long mobile network lists in a dedicated touch scroll container', () => {
+    expect(componentCss).toMatch(
+      /\.network-kind-dialog\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;/s,
+    );
+    expect(componentCss).toMatch(
+      /\.network-selection-body\s*\{[^}]*-webkit-overflow-scrolling:\s*touch;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-y:\s*auto;/s,
+    );
+  });
+
   it('renders global network options and calls onSelect', () => {
     const onSelect = vi.fn();
     render(<NetworkSelectionDialog open networks={networks} onClose={vi.fn()} onSelect={onSelect} />);

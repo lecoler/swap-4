@@ -131,6 +131,33 @@ test('mobile header and token switch keep legacy-safe dark theme colors', async 
   expect(styles.tokens.every((value) => value.trim() && !value.includes('color-mix('))).toBe(true);
 });
 
+test('mobile network selector keeps the last networks reachable inside the dialog body', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 568 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await installMockWallet(page);
+  await page.goto('/');
+
+  await page.getByRole('button', { name: /选择网络|Select network/ }).click();
+  const dialog = page.getByRole('dialog', { name: /选择网络|Select network/ });
+  const body = dialog.locator('.network-selection-body');
+  const lastNetwork = dialog.getByRole('button', { name: /Solana/ });
+
+  await expect(dialog).toBeVisible();
+  await expect(lastNetwork).not.toBeInViewport();
+  const initialMetrics = await body.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+  }));
+  expect(initialMetrics.clientHeight).toBeGreaterThan(0);
+  expect(initialMetrics.scrollHeight).toBeGreaterThan(initialMetrics.clientHeight);
+
+  await body.hover();
+  await page.mouse.wheel(0, initialMetrics.scrollHeight);
+
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  await expect(lastNetwork).toBeInViewport();
+});
+
 test('loads the flex-gap fallback only when the layout capability probe fails', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => {
