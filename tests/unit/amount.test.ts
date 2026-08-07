@@ -45,6 +45,7 @@ describe('amount utilities', () => {
   });
 
   it('calculates quick percentage amounts without scientific notation', () => {
+    expect(percentDecimalAmount('0.008745208', 18, 25)).toBe('0.002186302');
     expect(percentDecimalAmount('0.000000000516388494', 18, 100)).toBe('0.000000000');
     expect(percentDecimalAmount('0.000000000516388494', 18, 50, 18)).toBe('0.000000000258194247');
   });

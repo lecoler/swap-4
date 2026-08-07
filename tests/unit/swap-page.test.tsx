@@ -54,6 +54,7 @@ import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data'
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 import { clearNativeMaxGasBudgetForTests } from '../../src/ecosystems/evm/features/swap/core/native-max-amount';
 import { storeExpertModeEnabled } from '../../src/ecosystems/evm/features/swap/page/expert-mode';
+import { BSC_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/tokens';
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
   loadCached: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
@@ -356,7 +357,7 @@ function unitsToMockDecimal(value: bigint, decimals: number): string {
 
 function findMockToken(address: string): Token {
   const lower = address.toLowerCase();
-  return [bnb, usdt, wbnb, usdc, taxedToken, tokenA, tokenB, v2RoutedToken]
+  return [bnb, usdt, wbnb, usdc, taxedToken, tokenA, tokenB, v2RoutedToken, ...BSC_TOKEN_PROFILE.commonTokens]
     .find((token) => token.address.toLowerCase() === lower) ?? {
     chainId: 56,
     address: lower as `0x${string}`,
@@ -1600,6 +1601,60 @@ describe('SwapPage quote timing', () => {
 
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
+  });
+
+  it('clamps a preserved exact-input amount to the newly selected pay token precision', async () => {
+    const fist = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'FIST');
+    if (!fist) throw new Error('expected the BSC FIST token fixture');
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '0.002186302' } });
+    await advanceTimersAndFlush(200);
+    vi.mocked(requestQuoteFromRegistry).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'BNB' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择支付代币' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'FISTFIST' }));
+    await flushEffects();
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.002186');
+    await advanceSelectionOrchestratorFallback();
+    await advanceTimersAndFlush(200);
+
+    expect(vi.mocked(requestQuoteFromRegistry).mock.calls.some(([, context]) =>
+      context.inputToken.address.toLowerCase() === fist.address.toLowerCase()
+      && context.payAmount === '0.002186')).toBe(true);
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).not.toBe('');
+    expect(screen.queryByRole('button', { name: '正在寻找最优交易路径' })).toBeNull();
+  });
+
+  it('clamps a preserved exact-output amount to the newly selected receive token precision', async () => {
+    const fist = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'FIST');
+    if (!fist) throw new Error('expected the BSC FIST token fixture');
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('接收'), { target: { value: '0.123456789' } });
+    await advanceTimersAndFlush(200);
+    vi.mocked(requestQuoteFromRegistry).mockClear();
+
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    fireEvent.click(within(dialog).getByRole('button', { name: 'FISTFIST' }));
+    await flushEffects();
+
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('0.123456');
+    await advanceSelectionOrchestratorFallback();
+    await advanceTimersAndFlush(200);
+
+    expect(vi.mocked(requestQuoteFromRegistry).mock.calls.some(([, context]) =>
+      context.outputToken.address.toLowerCase() === fist.address.toLowerCase()
+      && context.receiveAmount === '0.123456')).toBe(true);
+    expect(Number((screen.getByLabelText('支付') as HTMLInputElement).value)).toBeGreaterThan(0);
+    expect(screen.queryByRole('button', { name: '正在寻找最优交易路径' })).toBeNull();
   });
 
   it('keeps the entered amount and automatically requotes after selecting a V2 routed token', async () => {

@@ -1236,13 +1236,16 @@ export function SwapPage(props: SwapPageProps) {
         feeMode,
         feeConfigVersion: getChain(chainId).feeConfigVersion,
       });
-    } catch {
-      setStatus('idle');
+    } catch (requestError) {
+      setStatus('quoteUnavailable');
       setPreview(undefined);
       setPreviewKey('');
       setCurrentQuoteKey('');
       setExecutablePreviewKey('');
       setEstimatedQuoteActive(false);
+      setQuoteBlockingMessage(
+        requestError instanceof Error ? requestError.message : t('Enter a valid number'),
+      );
       pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
@@ -1557,6 +1560,14 @@ export function SwapPage(props: SwapPageProps) {
         setPayAmount('');
         setReceiveAmount('');
         setEditedSide('pay');
+      } else if (editedSide === 'pay') {
+        setPayAmount(nextPair.first
+          ? limitDecimalPlaces(payAmount, nextPair.first.decimals)
+          : payAmount);
+      } else {
+        setReceiveAmount(nextPair.second
+          ? limitDecimalPlaces(receiveAmount, nextPair.second.decimals)
+          : receiveAmount);
       }
     }
     setSelectorSide(null);

@@ -94,6 +94,7 @@
    RPC/节点故障按共享 endpoint 策略有限切换，确定性 revert 与结构化 status 不换节点；
    route-quote 与 price 能力冷却互不影响，也不得影响余额/metadata 等普通读取。
 - Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
+- EVM Swap 切换代币并保留用户主动输入时，必须在同一次选币状态更新中按结果币对对应代币的 `decimals` 截断主动金额，再触发新币对报价；旧代币的超精度金额不得进入报价请求。被动侧金额仍按切币规则清空，本地金额校验失败必须进入明确的不可报价状态，不得显示为持续寻找交易路径。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
 - 每条 EVM 链的 RouteFi base token 必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 当前为 `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST`，Base 为 `ETH / WETH / USDC / EURC`，Ethereum 为 `ETH / WETH / USDC / USDT / DAI`，Arbitrum One 为 `ETH / WETH / USDC / USD₮0 / DAI`，PGP 为 `PGA / WPGA / FIST / BTCD`，X Layer 为 `OKB / WOKB / USDC / WETH`，Robinhood 候选为 `ETH / WETH / USDG`；不得在 RouteFi config、feeMode、UI 或文档中维护第二份地址/符号列表。后续调整常用代币时，选币约束、feeMode 和 RouteFi base 判断必须自动同步。

@@ -84,6 +84,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 六条生产 EVM 链以及 Robinhood 候选的普通兑换均由前端直连 RouteFi QuoteEngine
   询价，再按固定 Route 调用 SwapExecutor；支持 Exact Input、Exact Output、固定路径
   刷新、链级 RPC 故障切换和可执行快照。
+- EVM 切币会保留用户主动输入，并按新代币精度截断金额；被动估算清空后自动按
+  新币对重新询价。金额校验失败会显示明确的不可报价状态，不再停留在寻路状态。
 - RouteFi 报价与 Handler 当前价是两个独立 direct `eth_call` 调度任务。提交前
   统一校验余额、allowance、Gas、钱包能力、当前链和报价身份；普通授权、需要
   reset 的授权、EIP-5792 原子批量和 receipt 后复查共享同一 readiness 模型。
@@ -143,7 +145,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-07 仓库验证快照
 
-- `pnpm run check` 通过：263 个测试文件、1797 个单元/组件测试全部通过；
+- `pnpm run check` 通过：263 个测试文件、1799 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1040 个模块。
 - 最近一次 Chromium E2E 全量快照为 2026-08-05：32 个用例全部通过；本次新增
