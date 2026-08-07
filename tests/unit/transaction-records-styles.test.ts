@@ -83,7 +83,8 @@ describe('transaction records responsive styles', () => {
   it('keeps record controls touch-sized and focus-visible through shared buttons', () => {
     expect(css).toMatch(/\.transaction-records-pagination \.app-button\s*\{[\s\S]*?min-height:\s*44px/);
     expect(css).toMatch(/\.transaction-records-pagination \.app-button\s*\{[\s\S]*?min-width:\s*44px/);
-    expect(css).toMatch(/\.app-button:hover:not\(:disabled\),\s*\.app-button:focus-visible:not\(:disabled\)/);
+    expect(css).toMatch(/button:focus:not\(:disabled\),[\s\S]*?outline:\s*2px solid var\(--accent\)/);
+    expect(css).toMatch(/button:focus-visible:not\(:disabled\)\s*\{[\s\S]*?box-shadow:/);
   });
 
   it('wraps between amount items without truncating or splitting an item', () => {
@@ -98,7 +99,7 @@ describe('transaction records responsive styles', () => {
     expect(list).toMatch(/margin:\s*0/);
     expect(list).toMatch(/max-width:\s*100%/);
     expect(list).toMatch(/overflow-x:\s*auto/);
-    expect(list).toMatch(/overscroll-behavior-inline:\s*contain/);
+    expect(list).not.toMatch(/overscroll-behavior/);
     expect(list).toMatch(/padding:\s*0/);
     expect(item).toMatch(/flex:\s*0 0 auto/);
     expect(item).not.toMatch(/overflow:\s*hidden|text-overflow:\s*ellipsis/);
@@ -133,10 +134,10 @@ describe('transaction records responsive styles', () => {
     }
 
     expect(css).not.toContain('--records-');
-    expect(css).toMatch(/html:not\(\[data-theme='dark'\]\) \.transaction-records-page\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--muted\) 80%, var\(--text\)\)/s);
-    expect(css).toMatch(/\.transaction-records-metric dd\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--accent-strong\) 70%, var\(--text\)\)/s);
-    expect(css).toMatch(/\.transaction-records-table th\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--gold\) 65%, var\(--text\)\)/s);
-    expect(css).toMatch(/\.transaction-records-amount-in\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--success\) 65%, var\(--text\)\)/s);
-    expect(css).toMatch(/\.transaction-records-amount-out\s*\{[^}]*color:\s*color-mix\(in srgb, var\(--danger\) 80%, var\(--text\)\)/s);
+    expect(css).toMatch(/html:not\(\[data-theme='dark'\]\) \.transaction-records-page\s*\{[^}]*color:\s*var\(--legacy-mix-muted-80-text-20\)/s);
+    expect(css).toMatch(/\.transaction-records-metric dd\s*\{[^}]*color:\s*var\(--legacy-mix-accent-strong-70-text-30\)/s);
+    expect(css).toMatch(/\.transaction-records-table th\s*\{[^}]*color:\s*var\(--legacy-mix-gold-65-text-35\)/s);
+    expect(css).toMatch(/\.transaction-records-amount-in\s*\{[^}]*color:\s*var\(--legacy-mix-success-65-text-35\)/s);
+    expect(css).toMatch(/\.transaction-records-amount-out\s*\{[^}]*color:\s*var\(--legacy-mix-danger-80-text-20\)/s);
   });
 });

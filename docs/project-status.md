@@ -142,12 +142,16 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 完整代码门禁为 `pnpm run check`，覆盖 ESLint、单元/组件测试、RPC 配置、
   i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC 泄漏、生产日志和
   首屏 runtime 边界；发布前使用 `pnpm run check:full` 追加 E2E。
-- CSS 兼容门禁已禁止在 `border`、`border-top` 等边框简写中直接使用
-  `color-mix()`；全站混合色边框统一先声明静态主题边框，再以颜色长属性渐进
-  增强，避免部分移动 WebView 把金额框、交易详情等低对比度描边渲染为黑色。
-- Header Logo、Header 主题按钮和兑换币种切换按钮已改用浅色/深色静态主题
-  令牌，兼容门禁会阻止这些首屏关键控件重新直接依赖 `color-mix()`，避免旧
-  WebView 把阴影颜色解析为 `currentColor` 后产生异常光晕。
+- 全站 15 份 CSS 已移除 `color-mix()`、`aspect-ratio`、`inset` 简写、逻辑方向
+  属性与 `overflow-wrap: anywhere` 等超出 Chrome/WebView 80、Safari 14 基线的
+  写法；浅色/深色混合色集中为静态 `--legacy-mix-*` 令牌，透明色使用传统
+  `rgba()`，避免旧 WebView 将未识别颜色回退为黑色或 `currentColor`。
+- Header Logo、Header 主题按钮和兑换币种切换按钮继续使用静态主题令牌；
+  appearance WebKit 配对、基础键盘焦点、物理方向长属性和响应式 Banner 尺寸已
+  纳入统一兼容门禁。
+- flex `gap` 使用运行时布局能力检测；不支持的内核添加 `.no-flex-gap` 并按需加载
+  公共 fallback 样式恢复行/列间距，不占用现代浏览器首屏 CSS。所有 flex 间距及
+  媒体查询覆盖必须同步兼容变量，门禁同时核对能力检测入口、选择器登记和间距轴。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
   当前预算和测量方法见 [`performance-budget.md`](performance-budget.md)。
 - `.env` 与所有秘密文件不得被读取或输出；生产构建同时扫描内部 RPC 与调试
@@ -155,10 +159,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-07 仓库验证快照
 
-- `pnpm run check` 通过：263 个测试文件、1805 个单元/组件测试全部通过；
+- `pnpm run check` 通过：263 个测试文件、1807 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1040 个模块。
-- `pnpm run test:e2e` 通过：34 个 Chromium 用例全部通过，其中旧设备专项覆盖
+- `pnpm run test:e2e` 通过：35 个 Chromium 用例全部通过，其中旧设备专项覆盖
   360×740、390×844、768×900 与 1280×900 四组视口。此前新增功能使用连接
   TokenPocket 的本地页面完成 Swap 与 Liquidity 可视化检查，未触发真实钱包的
   添加代币请求。

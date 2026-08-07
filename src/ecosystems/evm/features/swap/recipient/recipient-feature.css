@@ -11,6 +11,8 @@
   display: flex;
   align-items: center;
   justify-content: space-between;
+  --legacy-flex-row-gap: 12px;
+  --legacy-flex-column-gap: 12px;
   gap: 12px;
   margin-bottom: 8px;
   font-size: 13px;
@@ -41,4 +43,4 @@
 }
 
 .swap-recipient-field input[aria-invalid="true"] { border-color: var(--danger); }
-.swap-recipient-error { margin: 6px 0 0; color: var(--danger); font-size: 12px; overflow-wrap: anywhere; }
+.swap-recipient-error { margin: 6px 0 0; color: var(--danger); font-size: 12px; overflow-wrap: break-word; word-break: break-word; }

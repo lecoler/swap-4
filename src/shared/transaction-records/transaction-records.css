@@ -1,5 +1,21 @@
 /* Transaction-record styles load only when the async records route is opened. */
 
+:root {
+  --legacy-mix-accent-strong-70-text-30: #0c806f;
+  --legacy-mix-danger-80-text-20: #ba4045;
+  --legacy-mix-gold-65-text-35: #936f1e;
+  --legacy-mix-muted-80-text-20: #526772;
+  --legacy-mix-success-65-text-35: #138362;
+}
+
+html[data-theme='dark'] {
+  --legacy-mix-accent-strong-70-text-30: #55d5bf;
+  --legacy-mix-danger-80-text-20: #fa868c;
+  --legacy-mix-gold-65-text-35: #efcd7d;
+  --legacy-mix-muted-80-text-20: #9fb5bd;
+  --legacy-mix-success-65-text-35: #7ce2be;
+}
+
 .transaction-records-page {
   color: var(--text);
   margin: 0 auto;
@@ -9,7 +25,7 @@
 }
 
 html:not([data-theme='dark']) .transaction-records-page {
-  color: color-mix(in srgb, var(--muted) 80%, var(--text));
+  color: var(--legacy-mix-muted-80-text-20);
 }
 
 .transaction-records-overview,
@@ -44,17 +60,18 @@ html:not([data-theme='dark']) .transaction-records-page {
 }
 
 .transaction-records-metric dd {
-  color: color-mix(in srgb, var(--accent-strong) 70%, var(--text));
+  color: var(--legacy-mix-accent-strong-70-text-30);
   font-size: clamp(22px, 3vw, 30px);
   font-variant-numeric: tabular-nums;
   font-weight: 780;
   line-height: 1.15;
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .transaction-records-tip {
-  color: color-mix(in srgb, var(--danger) 80%, var(--text));
+  color: var(--legacy-mix-danger-80-text-20);
   font-size: 11px;
   line-height: 1.5;
   margin: 10px 8px 14px;
@@ -83,7 +100,7 @@ html:not([data-theme='dark']) .transaction-records-page {
 }
 
 .transaction-records-table th {
-  color: color-mix(in srgb, var(--gold) 65%, var(--text));
+  color: var(--legacy-mix-gold-65-text-35);
   font-size: 12px;
   font-weight: 800;
 }
@@ -113,13 +130,14 @@ html:not([data-theme='dark']) .transaction-records-page {
 .transaction-records-amount-list {
   display: flex;
   flex-wrap: wrap;
+  --legacy-flex-row-gap: 8px;
+  --legacy-flex-column-gap: 18px;
   gap: 8px 18px;
   list-style: none;
   margin: 0;
   max-width: 100%;
   min-width: 0;
   overflow-x: auto;
-  overscroll-behavior-inline: contain;
   padding: 0;
 }
 
@@ -134,12 +152,12 @@ html:not([data-theme='dark']) .transaction-records-page {
 }
 
 .transaction-records-amount-in {
-  color: color-mix(in srgb, var(--success) 65%, var(--text));
+  color: var(--legacy-mix-success-65-text-35);
   font-weight: 720;
 }
 
 .transaction-records-amount-out {
-  color: color-mix(in srgb, var(--danger) 80%, var(--text));
+  color: var(--legacy-mix-danger-80-text-20);
   font-weight: 720;
 }
 
@@ -152,6 +170,8 @@ html:not([data-theme='dark']) .transaction-records-page {
 }
 
 .transaction-records-pagination {
+  --legacy-flex-row-gap: 12px;
+  --legacy-flex-column-gap: 12px;
   border-top: 1px solid var(--line);
   color: var(--muted);
   font-size: 12px;
@@ -167,6 +187,8 @@ html:not([data-theme='dark']) .transaction-records-page {
 }
 
 .transaction-records-state {
+  --legacy-flex-row-gap: 10px;
+  --legacy-flex-column-gap: 10px;
   color: var(--muted);
   flex-direction: column;
   gap: 10px;
@@ -181,7 +203,7 @@ html:not([data-theme='dark']) .transaction-records-page {
 }
 
 .transaction-records-error {
-  color: color-mix(in srgb, var(--danger) 80%, var(--text));
+  color: var(--legacy-mix-danger-80-text-20);
 }
 
 .transaction-records-overview.transaction-records-state {
@@ -193,6 +215,8 @@ html:not([data-theme='dark']) .transaction-records-page {
 }
 
 .transaction-records-connect-state {
+  --legacy-flex-row-gap: 16px;
+  --legacy-flex-column-gap: 16px;
   flex-direction: column;
   gap: 16px;
   min-height: 320px;
@@ -277,10 +301,14 @@ html:not([data-theme='dark']) .transaction-records-page {
   }
 
   .transaction-records-amount-list {
+    --legacy-flex-row-gap: 6px;
+    --legacy-flex-column-gap: 12px;
     gap: 6px 12px;
   }
 
   .transaction-records-pagination {
+    --legacy-flex-row-gap: 8px;
+    --legacy-flex-column-gap: 8px;
     gap: 8px;
     padding: 8px;
   }

@@ -135,7 +135,8 @@
   color: var(--text);
   font-size: 15px;
   line-height: 1.1;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: break-word;
   white-space: pre-wrap;
 }
 

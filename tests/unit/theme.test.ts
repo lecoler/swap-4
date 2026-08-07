@@ -87,7 +87,10 @@ describe('theme', () => {
     const loaderRule = css.match(/\.network-pending-runtime-loader\s*{[^}]+}/)?.[0] ?? '';
 
     expect(loaderRule).toContain('position: fixed;');
-    expect(loaderRule).toContain('inset: 0;');
+    expect(loaderRule).toContain('bottom: 0;');
+    expect(loaderRule).toContain('left: 0;');
+    expect(loaderRule).toContain('right: 0;');
+    expect(loaderRule).toContain('top: 0;');
     expect(loaderRule).toContain('place-items: center;');
   });
 
@@ -172,7 +175,7 @@ describe('theme', () => {
   it('colors the token ranking icon according to its expanded state', () => {
     const componentsCss = readStyle('components.css');
 
-    expect(componentsCss).toMatch(/\.swap-tool-icon-ranking\s*{[^}]*color:[^}]*var\(--muted\)/s);
+    expect(componentsCss).toMatch(/\.swap-tool-icon-ranking\s*{[^}]*color:\s*var\(--legacy-mix-muted-82-text-18\)/s);
     expect(componentsCss).toMatch(
       /\.panel-action-button\[aria-pressed='true'\] \.swap-tool-icon-ranking\s*{[^}]*color:\s*var\(--accent-strong\);/s,
     );
@@ -192,7 +195,7 @@ describe('theme', () => {
     expect(submitErrorRule).toContain('max-width: 100%;');
     expect(submitErrorRule).toContain('min-width: 0;');
     expect(submitErrorRule).toContain('overflow: hidden;');
-    expect(submitErrorRule).toContain('overflow-wrap: anywhere;');
+    expect(submitErrorRule).toContain('overflow-wrap: break-word;');
     expect(submitErrorRule).toContain('white-space: pre-wrap;');
     expect(submitErrorRule).toContain('word-break: break-word;');
   });
@@ -223,7 +226,7 @@ describe('theme', () => {
     expect(viewportPathBlock).toContain('flex-wrap: nowrap;');
     expect(viewportPathBlock).toContain('white-space: nowrap;');
     expect(viewportPathBlock).toContain('width: max-content;');
-    expect(viewportPathBlock).toContain('margin-inline-start: auto;');
+    expect(viewportPathBlock).toContain('margin-left: auto;');
     expect(viewportSegmentBlock).toContain('align-items: center;');
     expect(viewportSegmentBlock).toContain('display: inline-flex;');
     expect(viewportSegmentBlock).toContain('white-space: nowrap;');

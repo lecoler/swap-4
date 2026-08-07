@@ -20,6 +20,8 @@
 .site-footer-brand-community {
   align-items: center;
   display: flex;
+  --legacy-flex-row-gap: 12px;
+  --legacy-flex-column-gap: 12px;
   gap: 12px;
   min-width: 0;
 }
@@ -34,6 +36,8 @@
 .site-footer-community {
   align-items: center;
   display: flex;
+  --legacy-flex-row-gap: 4px;
+  --legacy-flex-column-gap: 4px;
   gap: 4px;
 }
 
@@ -75,6 +79,8 @@
   color: var(--muted);
   cursor: pointer;
   display: inline-flex;
+  --legacy-flex-row-gap: 7px;
+  --legacy-flex-column-gap: 7px;
   gap: 7px;
   justify-content: center;
   padding: 0;
@@ -84,9 +90,9 @@
 .site-footer-node-popover {
   background: var(--panel-elevated);
   border: 1px solid var(--line);
-  border-color: color-mix(in srgb, var(--accent) 26%, var(--line));
+  border-color: var(--legacy-mix-accent-26-line-74);
   border-radius: 12px;
-  box-shadow: 0 14px 32px color-mix(in srgb, var(--shadow) 24%, transparent);
+  box-shadow: 0 14px 32px rgba(var(--shadow-rgb), 0.24);
   color: var(--text);
   font-size: 12px;
   font-weight: 650;
@@ -95,7 +101,6 @@
   margin: 0;
   max-width: min(310px, calc(100vw - 48px));
   overflow-y: auto;
-  overscroll-behavior: contain;
   padding: 10px 12px;
   pointer-events: none;
   position: fixed;
@@ -115,17 +120,16 @@
   box-shadow: var(--focus-ring);
 }
 
-.tooltip-trigger.site-footer-node-trigger:hover,
-.tooltip-trigger.site-footer-node-trigger:focus-visible {
+.tooltip-trigger.site-footer-node-trigger:hover {
   opacity: 1;
 }
 
 .site-footer-node-dot {
   background: currentColor;
   border: 2px solid var(--panel);
-  border-color: color-mix(in srgb, currentColor 16%, var(--panel));
+  border-color: var(--line);
   border-radius: 999px;
-  box-shadow: 0 0 0 3px color-mix(in srgb, currentColor 13%, transparent);
+  box-shadow: 0 0 0 3px rgba(var(--accent-rgb), 0.13);
   height: 12px;
   flex: 0 0 12px;
   width: 12px;
@@ -182,7 +186,8 @@
 
 .site-footer-node-id {
   font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 @media (max-width: 860px) {

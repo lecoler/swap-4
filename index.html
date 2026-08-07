@@ -17,6 +17,25 @@
   </head>
   <body>
     <div id="app"></div>
+    <script>
+      (() => {
+        const probe = document.createElement('div');
+        probe.style.cssText =
+          'display:flex;flex-direction:column;gap:1px;position:absolute;visibility:hidden';
+        probe.innerHTML = '<i style="height:1px"></i><i style="height:1px"></i>';
+        document.documentElement.appendChild(probe);
+        const supportsFlexGap = probe.scrollHeight === 3;
+        probe.remove();
+
+        if (!supportsFlexGap) {
+          document.documentElement.classList.add('no-flex-gap');
+          const fallback = document.createElement('link');
+          fallback.rel = 'stylesheet';
+          fallback.href = '/flex-gap-fallback.css';
+          document.head.appendChild(fallback);
+        }
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

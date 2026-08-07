@@ -130,8 +130,9 @@ describe('BaseDialog', () => {
     expect(componentCss).toMatch(/\.dialog-close-button\s*\{[^}]*padding:\s*0;/s);
     expect(componentCss).toMatch(/\.dialog-close-button\s*\{[^}]*place-items:\s*center;/s);
     expect(componentCss).toMatch(
-      /\.dialog-close-button:hover,\s*\.dialog-close-button:focus-visible\s*\{[^}]*transform:\s*none;/s,
+      /\.dialog-close-button:hover\s*\{[^}]*transform:\s*none;/s,
     );
+    expect(componentCss).toMatch(/button:focus-visible:not\(:disabled\)\s*\{[^}]*transform:\s*none;/s);
   });
 
   it('can hide the visual title without removing the accessible dialog name', () => {

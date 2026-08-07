@@ -18,7 +18,7 @@ html {
 
 body {
   background: var(--bg);
-  background: linear-gradient(180deg, color-mix(in srgb, var(--panel-2) 36%, var(--bg)), var(--bg) 320px);
+  background: linear-gradient(180deg, var(--legacy-mix-panel-2-36-bg-64), var(--bg) 320px);
   font-size: 14px;
 }
 

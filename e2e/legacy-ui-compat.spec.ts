@@ -130,3 +130,26 @@ test('mobile header and token switch keep legacy-safe dark theme colors', async 
   expect(styles.switchButton.boxShadow).not.toBe('none');
   expect(styles.tokens.every((value) => value.trim() && !value.includes('color-mix('))).toBe(true);
 });
+
+test('loads the flex-gap fallback only when the layout capability probe fails', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.addInitScript(() => {
+    const scrollHeight = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
+    if (!scrollHeight?.get) return;
+    Object.defineProperty(HTMLElement.prototype, 'scrollHeight', {
+      configurable: true,
+      get() {
+        if (this.style.gap === '1px' && this.children.length === 2) return 2;
+        return scrollHeight.get!.call(this) as number;
+      },
+    });
+  });
+  await installMockWallet(page);
+  await page.goto('/');
+
+  await expect(page.locator('html')).toHaveClass(/no-flex-gap/);
+  await expect(page.locator('link[href="/flex-gap-fallback.css"]')).toHaveCount(1);
+  await expect(page.locator('.top-actions > *').nth(1)).toHaveCSS('margin-left', '4px');
+  await expect(page.locator('.mobile-bottom-nav-item').first().locator(':scope > *').nth(1))
+    .toHaveCSS('margin-top', '1px');
+});

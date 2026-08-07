@@ -1,5 +1,19 @@
+:root {
+  --legacy-mix-accent-16-line-84: #b6dfde;
+  --legacy-mix-accent-34-line-66: #93dad2;
+  --legacy-mix-accent-46-line-54: #7cd7cb;
+  --legacy-mix-accent-5-panel-95: #f3fcfb;
+}
+
+html[data-theme='dark'] {
+  --legacy-mix-accent-16-line-84: #255d61;
+  --legacy-mix-accent-34-line-66: #257974;
+  --legacy-mix-accent-46-line-54: #258c82;
+  --legacy-mix-accent-5-panel-95: #0e252a;
+}
+
 .token-ranking-panel {
-  background: color-mix(in srgb, var(--panel) 94%, transparent);
+  background: rgba(var(--panel-rgb), 0.94);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   box-shadow: var(--shadow);
@@ -10,7 +24,6 @@
   max-height: min(760px, calc(100vh - 112px));
   overflow: auto;
   padding: 16px;
-  scrollbar-color: color-mix(in srgb, var(--accent) 35%, transparent) transparent;
 }
 
 .token-ranking-header {
@@ -52,7 +65,7 @@
 }
 
 .token-ranking-card {
-  background: color-mix(in srgb, var(--panel-2) 88%, transparent);
+  background: rgba(var(--panel-2-rgb), 0.88);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   display: grid;
@@ -64,7 +77,7 @@
 }
 
 .token-ranking-card:hover {
-  border-color: color-mix(in srgb, var(--accent) 46%, var(--line));
+  border-color: var(--legacy-mix-accent-46-line-54);
 }
 
 .token-ranking-card-head {
@@ -98,12 +111,15 @@
   place-items: center;
   overflow: hidden;
   border-radius: 50%;
-  background: color-mix(in srgb, var(--control-bg) 82%, transparent);
+  background: rgba(var(--control-bg-rgb), 0.82);
 }
 
 .token-ranking-logo-shell .token-ranking-logo {
+  bottom: 0;
+  left: 0;
   position: absolute;
-  inset: 0;
+  right: 0;
+  top: 0;
   opacity: 0;
   transition: opacity 160ms ease;
 }
@@ -149,9 +165,9 @@
 
 .token-ranking-status {
   align-items: center;
-  background: color-mix(in srgb, var(--success) 12%, transparent);
+  background: rgba(var(--success-rgb), 0.12);
   border: 1px solid var(--success);
-  border-color: color-mix(in srgb, var(--success) 38%, transparent);
+  border-color: rgba(var(--success-rgb), 0.38);
   border-radius: 999px;
   color: var(--success);
   display: inline-flex;
@@ -172,9 +188,9 @@
 }
 
 .token-ranking-internal-badge {
-  background: color-mix(in srgb, var(--tech-blue) 12%, transparent);
+  background: rgba(var(--tech-blue-rgb), 0.12);
   border: 1px solid var(--tech-blue);
-  border-color: color-mix(in srgb, var(--tech-blue) 38%, transparent);
+  border-color: rgba(var(--tech-blue-rgb), 0.38);
   border-radius: var(--radius) 0 8px 0;
   color: var(--tech-blue);
   font-size: 9px;
@@ -203,14 +219,14 @@
 }
 
 .token-ranking-status-pending_launch {
-  background: color-mix(in srgb, var(--tech-blue) 12%, transparent);
-  border-color: color-mix(in srgb, var(--tech-blue) 38%, transparent);
+  background: rgba(var(--tech-blue-rgb), 0.12);
+  border-color: rgba(var(--tech-blue-rgb), 0.38);
   color: var(--tech-blue);
 }
 
 .token-ranking-status-presale {
-  background: color-mix(in srgb, var(--warn) 12%, transparent);
-  border-color: color-mix(in srgb, var(--warn) 38%, transparent);
+  background: rgba(var(--warn-rgb), 0.12);
+  border-color: rgba(var(--warn-rgb), 0.38);
   color: var(--warn);
 }
 
@@ -246,7 +262,7 @@
   background: linear-gradient(
     90deg,
     transparent,
-    color-mix(in srgb, var(--panel-2) 96%, transparent) 18px
+    rgba(var(--panel-2-rgb), 0.96) 18px
   );
   bottom: 1px;
   color: var(--accent);
@@ -265,8 +281,7 @@
   display: none;
 }
 
-.token-ranking-summary:hover,
-.token-ranking-summary:focus-visible {
+.token-ranking-summary:hover {
   border-color: var(--accent);
   color: var(--accent);
   outline: 0;
@@ -280,7 +295,7 @@
 
 .token-ranking-buy {
   background: var(--panel);
-  border-color: color-mix(in srgb, var(--accent) 34%, var(--line));
+  border-color: var(--legacy-mix-accent-34-line-66);
   color: var(--accent-strong);
   font-weight: 760;
   min-height: 32px;
@@ -288,8 +303,7 @@
   padding-right: 10px;
 }
 
-.token-ranking-buy:hover,
-.token-ranking-buy:focus-visible {
+.token-ranking-buy:hover {
   background: var(--accent-soft);
   border-color: var(--accent);
   box-shadow: var(--focus-ring);
@@ -355,7 +369,8 @@
   line-height: 20px;
   max-height: 40px;
   overflow: hidden;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: break-word;
   white-space: normal;
   -webkit-box-orient: vertical;
   -webkit-line-clamp: 2;
@@ -371,7 +386,7 @@
 }
 
 .token-ranking-detail-info-card {
-  background: color-mix(in srgb, var(--panel-2) 70%, transparent);
+  background: rgba(var(--panel-2-rgb), 0.7);
   border: 1px solid var(--line);
   border-radius: var(--radius);
   overflow: hidden;
@@ -388,7 +403,7 @@
 
 .token-ranking-detail-info-row + .token-ranking-detail-info-row {
   border-top: 1px solid var(--line);
-  border-top-color: color-mix(in srgb, color-mix(in srgb, var(--line) 72%, var(--text)) 20%, transparent);
+  border-top-color: rgba(var(--line-rgb), 0.2);
 }
 
 .token-ranking-detail-info-icon {
@@ -431,6 +446,8 @@
 .token-ranking-detail-info-actions {
   align-items: center;
   display: inline-flex;
+  --legacy-flex-row-gap: 2px;
+  --legacy-flex-column-gap: 2px;
   gap: 2px;
   justify-self: end;
 }
@@ -445,8 +462,7 @@
   width: 24px;
 }
 
-.token-ranking-detail-open-link:hover,
-.token-ranking-detail-open-link:focus-visible {
+.token-ranking-detail-open-link:hover {
   color: var(--accent);
   outline: 0;
 }
@@ -465,9 +481,9 @@
 }
 
 .token-ranking-description-panel {
-  background: color-mix(in srgb, var(--accent) 5%, var(--panel));
+  background: var(--legacy-mix-accent-5-panel-95);
   border: 1px solid var(--line);
-  border-color: color-mix(in srgb, var(--accent) 16%, var(--line));
+  border-color: var(--legacy-mix-accent-16-line-84);
   border-radius: var(--radius);
   padding: 12px;
 }
@@ -476,7 +492,8 @@
   color: var(--text);
   line-height: 1.65;
   margin: 0;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 @media (max-width: 1280px) {
@@ -554,7 +571,7 @@
   }
 
   .token-ranking-summary {
-    background: color-mix(in srgb, var(--control-bg) 72%, transparent);
+    background: rgba(var(--control-bg-rgb), 0.72);
     border-color: var(--line);
     font-size: 11px;
     height: 30px;
@@ -598,11 +615,14 @@
     border-radius: inherit;
     color: transparent;
     height: auto;
-    inset: 0;
+    bottom: 0;
+    left: 0;
     max-height: none;
     min-height: 0;
     padding: 0;
     position: absolute;
+    right: 0;
+    top: 0;
     width: auto;
     z-index: 1;
   }
@@ -611,8 +631,7 @@
     display: none;
   }
 
-  .token-ranking-summary:hover,
-  .token-ranking-summary:focus-visible {
+  .token-ranking-summary:hover {
     border-color: transparent;
     color: transparent;
   }

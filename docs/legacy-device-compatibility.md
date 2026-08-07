@@ -14,25 +14,28 @@
 ## 关键视觉与交互契约
 
 - 图标优先复用现有 SVG、CSS mask 或组件；使用 `mask` / `mask-image` 时，必须在同一规则内同时声明 `-webkit-mask` / `-webkit-mask-image`。
-- 关键选中态必须同时具备语义状态（如 `aria-pressed`、`aria-selected`、`aria-checked`）和不依赖 `color-mix()` 的静态颜色或主题令牌。`color-mix()` 只可作为非关键装饰的渐进增强。
-- 关键布局不得依赖 `:has()`。弹层滚动锁、居中和占位切换使用显式 DOM 状态、组件生命周期或普通选择器。
+- 关键选中态必须同时具备语义状态（如 `aria-pressed`、`aria-selected`、`aria-checked`）和静态颜色或主题令牌。全站 CSS 禁止 `color-mix()`、`oklch()`、`lab()` 等高版本颜色函数；透明色统一使用传统逗号语法 `rgba(var(--*-rgb), alpha)`，主题间的混合色统一维护为浅色/深色静态令牌。
+- 关键布局不得依赖 `:has()`、`:is()`、`:where()`、容器查询或级联层。弹层滚动锁、居中和占位切换使用显式 DOM 状态、组件生命周期或普通选择器。
 - `dvh`、`svh`、`lvh` 声明前必须提供同属性的 `vh` 或固定尺寸回退；软键盘场景继续以 `visualViewport` 作为运行时约束。
 - `overflow: clip` 前必须提供 `hidden` 等旧引擎回退；`backdrop-filter` 必须同时声明 `-webkit-backdrop-filter`。
-- 混合色边框不得把 `color-mix()` 直接写入 `border`、`border-top` 等边框简写。必须先用 `var(--line)` 等静态主题令牌声明完整边框，再只通过 `border-color`、`border-top-color` 等颜色长属性渐进增强，避免部分移动 WebView 把未正确解析的颜色回退为 `currentColor`，出现黑色描边。
-- Header Logo、Header 主题按钮和兑换币种切换按钮属于首屏关键控件，其背景、边框和阴影不得依赖 `color-mix()`。浅色、深色差异必须由静态主题令牌表达，避免部分移动 WebView 在阴影简写中把混合色错误解析为 `currentColor`，形成异常黑色、金色或青色光晕。
+- flex 容器使用 `gap` 时必须同步声明 `--legacy-flex-row-gap` / `--legacy-flex-column-gap`，并登记到 `public/flex-gap-fallback.css`。启动时以布局能力检测添加 `.no-flex-gap` 并按需加载该样式，为 Chrome/WebView 80 和 Safari 14 使用子项外边距回退；不得用 UA 字符串判断，也不得把 fallback 并回首屏 CSS。
+- 不使用 `aspect-ratio`、`inset` 简写、inline/block 逻辑方向属性、`overflow-wrap: anywhere`、独立 `translate` / `scale` / `rotate` 等超出基线的语法。分别改用固定/响应式尺寸、`top/right/bottom/left`、物理方向长属性、`overflow-wrap: break-word` + `word-break: break-word` 和传统 `transform`。
+- `appearance` 必须与 `-webkit-appearance` 同规则配对。按钮先以 `:focus` 提供基础描边，再用 `:not(:focus-visible)` 在支持的新浏览器收窄，旧浏览器不得因不识别 `:focus-visible` 而失去键盘焦点提示。
+- `:focus-visible` 只能独立成规则，不能与 hover、active 或 ARIA 状态放在同一个逗号选择器列表；否则不支持该伪类的旧内核会丢弃整条规则。`user-select` 必须同步提供 `-webkit-user-select`。
+- Header Logo、Header 主题按钮和兑换币种切换按钮属于首屏关键控件，其背景、边框和阴影必须由静态主题令牌表达，避免部分移动 WebView 把未识别颜色解析为 `currentColor`，形成异常黑色、金色或青色光晕。
 - 共享弹层统一由 `BaseDialog` 显式切换根节点状态类来锁定根节点和 body 滚动并管理焦点；业务弹层不得各自实现滚动锁。
 - 可点击图标的命中区域与视觉图形分离：按钮负责固定尺寸和居中，图标本体使用绝对尺寸；不得依赖字体字形的基线来对齐关闭、设置、主题或公告图标。
 
 ## 自动化门禁
 
-`pnpm run check:css-compat` 会扫描 `src` 下全部 CSS 和 TSX，当前阻止：
+`pnpm run check:css-compat` 会扫描 `src` 下全部 CSS/TSX、公共 flex fallback，并核对 `index.html` 的能力检测入口，当前阻止：
 
-- mask/backdrop-filter 缺少 WebKit 配对；
+- mask、backdrop-filter、appearance 缺少 WebKit 配对；
 - 动态视口单位和 `overflow: clip` 缺少前置回退；
-- `border`、`border-top` 等边框简写直接包含 `color-mix()`；
-- Header Logo、Header 主题按钮、兑换币种切换按钮直接使用 `color-mix()`；
-- CSS 使用 `:has()`；
-- 关键选中态依赖 `color-mix()`；
+- 任意 CSS 使用高版本颜色/数学函数、现代长度单位、现代 at-rule、现代选择器、逻辑方向/比例/独立变换/滚动条等禁用属性或 `overflow-wrap: anywhere`；
+- flex `gap` 缺少静态间距变量，或对应选择器未按 row/column/wrap 正确登记到全站旧内核 fallback；
+- `button:focus` 被直接清除且没有基础焦点回退；
+- `:focus-visible` 与旧内核可识别的 hover/状态选择器混写，或 `user-select` 缺少 WebKit 配对；
 - 带 `active` / `selected` 状态的按钮缺少 ARIA 状态，或 switch 缺少 `aria-checked`。
 
 该门禁已进入 `pnpm run build` 和 `pnpm run check`。新增控件或样式时必须先通过门禁，不能用忽略列表绕过真实问题。
@@ -61,7 +64,7 @@ pnpm exec playwright test e2e/legacy-ui-compat.spec.ts
 
 1. 浅色、深色下，默认、选中、禁用、加载和错误状态是否都可辨认。
 2. 360px 宽度下是否无横向溢出，弹层关闭按钮和 Header 图标是否仍居中。
-3. 是否引入新的现代 CSS；若引入，是否有按声明顺序生效的静态回退；混合色边框是否使用静态边框加颜色长属性增强；首屏关键控件是否完全使用浅色/深色静态主题令牌。
+3. 是否引入新的现代 CSS；动态视口、裁切和滤镜等允许的渐进增强是否有按声明顺序生效的静态回退；颜色、尺寸、方向、换行和 flex 间距是否完全遵循静态令牌及旧语法门禁。
 4. 状态是否同时由 DOM/ARIA 表达，而不是只靠颜色或伪类。
 5. 是否继续按需加载，未把弹层、图片或兼容代码回流到不相关生态首屏。
 6. 更新或新增视觉基线后，是否人工核对差异确属预期。

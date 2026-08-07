@@ -16,6 +16,13 @@ export interface ParsedCssRule {
   line: number;
 }
 
+export interface FlexGapRequirement {
+  selector: string;
+  layout: 'row' | 'column' | 'wrap' | 'mixed';
+}
+
 export function parseLeafCssRules(source: string): ParsedCssRule[];
+export function findFlexGapSelectors(source: string): string[];
+export function findFlexGapRequirements(source: string): FlexGapRequirement[];
 export function checkCssSource(source: string, file?: string): CompatibilityViolation[];
 export function checkTsxSource(source: string, file?: string): CompatibilityViolation[];

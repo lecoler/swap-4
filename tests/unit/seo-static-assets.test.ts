@@ -127,7 +127,7 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-buy\s*\{[^}]*background:\s*var\(--panel\);[^}]*color:\s*var\(--accent-strong\);/s,
     );
     expect(styles).toMatch(
-      /@media \(max-width:\s*860px\)[\s\S]*?\.token-ranking-summary\s*\{[^}]*inset:\s*0;[^}]*position:\s*absolute;[^}]*z-index:\s*1;/s,
+      /@media \(max-width:\s*860px\)[\s\S]*?\.token-ranking-summary\s*\{[^}]*bottom:\s*0;[^}]*left:\s*0;[^}]*position:\s*absolute;[^}]*right:\s*0;[^}]*top:\s*0;[^}]*z-index:\s*1;/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-summary-copy,\s*\.token-ranking-summary-expand,\s*\.token-ranking-buy-full\s*\{[^}]*display:\s*none;/s,
@@ -167,13 +167,13 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-detail-info-row\[data-kind='contract'\] \.token-ranking-detail-info-value\s*\{[^}]*font-size:\s*11px;/s,
     );
     expect(styles).toMatch(
-      /\.token-ranking-detail-info-row \+ \.token-ranking-detail-info-row\s*\{[^}]*border-top:\s*1px solid var\(--line\);[^}]*border-top-color:[^;]*20%[^;]*transparent/s,
+      /\.token-ranking-detail-info-row \+ \.token-ranking-detail-info-row\s*\{[^}]*border-top:\s*1px solid var\(--line\);[^}]*border-top-color:\s*rgba\(var\(--line-rgb\), 0\.2\)/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-description-panel\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*padding:\s*12px;/s,
     );
     expect(styles).toMatch(
-      /\.token-ranking-description-panel\s*\{[^}]*background:[^}]*var\(--accent\)[^}]*var\(--panel\)/s,
+      /\.token-ranking-description-panel\s*\{[^}]*background:\s*var\(--legacy-mix-accent-5-panel-95\)/s,
     );
     expect(styles).toMatch(
       /@media \(max-width:\s*640px\)[\s\S]*\.token-ranking-detail-info-row\[data-kind='contract'\] \.token-ranking-detail-info-value\s*\{[^}]*font-size:\s*10px;/s,

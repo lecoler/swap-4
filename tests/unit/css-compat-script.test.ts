@@ -2,16 +2,21 @@ import { describe, expect, it } from 'vitest';
 import {
   checkCssSource,
   checkTsxSource,
+  findFlexGapRequirements,
 } from '../../scripts/lib/css-compat.mjs';
 
 describe('CSS compatibility gate', () => {
-  it('requires prefixed masks and dynamic viewport fallbacks', () => {
+  it('requires vendor pairs and dynamic viewport fallbacks', () => {
     const violations = checkCssSource(`
       .icon { mask: url(icon.svg); }
+      .control { appearance: none; }
+      .locked { user-select: none; }
       .dialog { height: 100dvh; }
     `);
 
     expect(violations.map((violation) => violation.rule)).toEqual([
+      'vendor-pair',
+      'vendor-pair',
       'vendor-pair',
       'viewport-fallback',
     ]);
@@ -33,52 +38,90 @@ describe('CSS compatibility gate', () => {
       }
       .card {
         border: 1px solid var(--line);
-        border-color: color-mix(in srgb, var(--line) 64%, transparent);
+        border-color: rgba(var(--line-rgb), 0.64);
+      }
+      .toolbar {
+        --legacy-flex-row-gap: 8px;
+        --legacy-flex-column-gap: 8px;
+        display: flex;
+        gap: 8px;
       }
     `);
 
     expect(violations).toEqual([]);
   });
 
-  it('rejects unsupported selectors and modern colors in critical states', () => {
+  it('rejects unsupported selectors and modern color functions everywhere', () => {
     const violations = checkCssSource(`
       .dialog:has(.panel) { overflow: hidden; }
       .option.active { background: color-mix(in srgb, red 50%, blue); }
+      .badge { color: oklch(70% 0.1 160); }
     `);
 
     expect(violations.map((violation) => violation.rule)).toEqual([
       'selector-support',
-      'critical-state-color',
+      'color-function-support',
+      'color-function-support',
     ]);
   });
 
-  it('rejects color-mix in border shorthands that can fall back to currentColor', () => {
+  it('rejects CSS properties and values outside the browser baseline', () => {
     const violations = checkCssSource(`
-      .card { border: 1px solid color-mix(in srgb, var(--line) 64%, transparent); }
-      .divider { border-top: 1px solid color-mix(in srgb, var(--line) 40%, transparent); }
+      .card {
+        aspect-ratio: 4 / 3;
+        inset: 0;
+        overflow-wrap: anywhere;
+      }
+      .label { margin-inline-start: auto; }
+      .measure { width: 1cqw; }
+      .rounded { width: round(10px, 1px); }
     `);
 
     expect(violations.map((violation) => violation.rule)).toEqual([
-      'border-color-fallback',
-      'border-color-fallback',
+      'property-support',
+      'property-support',
+      'value-support',
+      'property-support',
+      'value-support',
+      'value-support',
     ]);
   });
 
-  it('rejects color-mix in legacy-critical header and token switch controls', () => {
+  it('requires a flex-gap fallback and preserves a basic button focus ring', () => {
     const violations = checkCssSource(`
-      .brand-mark { box-shadow: 0 0 18px color-mix(in srgb, blue 18%, transparent); }
-      .theme-mode-control-header:hover { border-color: color-mix(in srgb, green 58%, gray); }
-      .theme-mode-control-icon { background: color-mix(in srgb, white 96%, transparent); }
-      .switch-row::before { background: color-mix(in srgb, white 96%, transparent); }
-      .switch-button { box-shadow: 0 10px 26px color-mix(in srgb, green 14%, transparent); }
+      .toolbar { display: flex; gap: 8px; }
+      button:focus { outline: 0; }
+      .button:hover, .button:focus-visible { color: red; }
     `);
 
     expect(violations.map((violation) => violation.rule)).toEqual([
-      'critical-control-color',
-      'critical-control-color',
-      'critical-control-color',
-      'critical-control-color',
-      'critical-control-color',
+      'flex-gap-fallback',
+      'focus-fallback',
+      'selector-list-fallback',
+    ]);
+  });
+
+  it('rejects modern at-rules', () => {
+    const violations = checkCssSource(`
+      @container card (min-width: 320px) {
+        .card { display: grid; }
+      }
+    `);
+
+    expect(violations.map((violation) => violation.rule)).toContain('at-rule-support');
+  });
+
+  it('classifies row, column, and wrapped flex-gap fallbacks', () => {
+    const requirements = findFlexGapRequirements(`
+      .row { display: flex; gap: 4px; }
+      .column { display: flex; flex-direction: column; gap: 8px; }
+      .wrapped { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+    `);
+
+    expect(requirements).toEqual([
+      { selector: '.column', layout: 'column' },
+      { selector: '.row', layout: 'row' },
+      { selector: '.wrapped', layout: 'wrap' },
     ]);
   });
 });
