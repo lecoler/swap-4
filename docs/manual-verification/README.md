@@ -1,10 +1,12 @@
 # 人工验收入口
 
-更新时间：2026-08-04
+更新时间：2026-08-07
 
 ## 当前状态
 
-当前没有待人工验收项。
+Robinhood 主网前端只读验收已通过，当前仍有 V4 PoolKey、Handler 充值、真实 Swap、
+Liquidity 和生产发布等待用户配合，见
+[`robinhood-mainnet.md`](robinhood-mainnet.md)。
 
 用户已确认此前文档中 Base、Ethereum、Arbitrum One、PGP、X Layer 以及
 BSC V2 子母代币路由相关的页面、钱包、Gas、Swap、授权、流动性、异常恢复、

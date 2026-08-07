@@ -26,14 +26,20 @@
 - 2026-08-05 BSC `evm-v2-child` 路径继续保留中性的 `V2` 协议值、标题和
   无障碍标签，仅在视觉资产映射层复用现有 PancakeSwap V2 图标；该调整不代表
   实际 Router、报价来源或交易逻辑变更。
+- Robinhood（4663）候选分支已完成 RPC、Handler 部署验收、Registry/Profile、
+  Exact Input/Output、V2/V3 Liquidity、静态数据缺失回退、自动化和本地 Chrome
+  只读验收。QuoteEngine V4 PoolKey、Handler funded、用户签名写入和发布门禁尚未完成，
+  因此不计入当前生产范围。
 
 ## 发布与验收结论
 
 此前文档中保留的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币
 路由和公告后端计划均已实施。用户已于 2026-08-04 确认所有逐链人工验收清单
-完成且结果无误；当前新增
+完成且结果无误。Robinhood 当前人工清单见
+[`manual-verification/robinhood-mainnet.md`](manual-verification/robinhood-mainnet.md)，
+仍处于候选未发布状态。当前另有
 [`V3 API 辅助询价与指定 Router 交易计划`](plans/evm-v3-api-assisted-routing-plan.md)
-初步讨论稿，尚未修改代码、合约或生产配置。当前仍没有待人工验收项。
+初步讨论稿，尚未修改代码、合约或生产配置。
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
@@ -43,6 +49,7 @@
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | X Layer（196） | RouteFi；Uniswap/PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
+| Robinhood（4663） | 候选：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 部署与前端只读验收通过；V4 PoolKey、funded、真实写入和发布待完成，不属于生产 |
 | Solana | 独立 Swap runtime、钱包连接、Token-2022、风险与交易记录 | 不适用 | 生产启用；既有自动化和真实钱包验收记录通过 |
 
 同一 Handler 地址出现在多条链时仍是不同网络上的独立部署，所有配置、缓存、
@@ -74,9 +81,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### EVM Swap
 
-- 六条 EVM 链的普通兑换均由前端直连 RouteFi QuoteEngine 询价，再按固定 Route
-  调用 SwapExecutor；支持 Exact Input、Exact Output、固定路径刷新、链级 RPC
-  故障切换和可执行快照。
+- 六条生产 EVM 链以及 Robinhood 候选的普通兑换均由前端直连 RouteFi QuoteEngine
+  询价，再按固定 Route 调用 SwapExecutor；支持 Exact Input、Exact Output、固定路径
+  刷新、链级 RPC 故障切换和可执行快照。
 - RouteFi 报价与 Handler 当前价是两个独立 direct `eth_call` 调度任务。提交前
   统一校验余额、allowance、Gas、钱包能力、当前链和报价身份；普通授权、需要
   reset 的授权、EIP-5792 原子批量和 receipt 后复查共享同一 readiness 模型。
@@ -96,7 +103,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 - 只保留 V2/V3 管理，不提供 V4 或 Pancake Infinity 流动性管理。
 - BSC 开放 PancakeSwap V2/V3、FSTSwap V2、Uniswap V2/V3。
-- Base、Ethereum、Arbitrum One 只开放 Uniswap V2/V3。
+- Base、Ethereum、Arbitrum One 只开放 Uniswap V2/V3；Robinhood 候选同样只开放
+  Uniswap V2/V3，并使用 `0.01% / 0.05% / 0.3% / 1%` 四档 V3 fee。
 - PGP 只开放 PGPSwap V2。
 - X Layer 只开放 Uniswap、PotatoSwap、DYORSwap、XLS、OKIE 五个 V2；
   QuickSwap Algebra V3 只作为 RouteFi Swap venue。

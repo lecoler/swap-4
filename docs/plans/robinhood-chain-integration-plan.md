@@ -2,10 +2,11 @@
 
 更新时间：2026-08-07
 
-状态：执行中，已完成 RPC、基础链上候选、Handler 候选和部署后双 RPC 指纹验收；当前继续
-前端代码接入。Robinhood 业务配置尚未进入生产 Registry。QuoteEngine V4 PoolKey 尚未注册，
-真实 V4 Route 最终验收待执行。该外部依赖不阻塞前端代码接入，只阻塞生产 Registry、
-生产构建与发布。
+状态：执行中，已完成 RPC、基础链上候选、Handler 候选、部署后双 RPC 指纹验收、前端
+Registry/Profile、Exact Input/Output、V2/V3 Liquidity、Token List/Ranking 缺失回退、
+自动化和本地 Chrome 只读验收。候选分支已实现 Robinhood Registry，但尚未发布到生产。
+QuoteEngine V4 PoolKey 尚未注册，真实 V4 Route、Handler 充值、用户签名写入和生产发布
+仍待执行。该外部依赖不阻塞候选代码和构建，只阻塞最终生产发布。
 
 ## 1. 交付目标与执行边界
 
@@ -123,8 +124,8 @@ pnpm run check:rpc-config
 
 | 顺序 | 代币 | 链上 `name()` | 地址 | decimals | 本地图标 |
 | ---: | --- | --- | --- | ---: | --- |
-| 1 | ETH | `Ether` | `0x0000000000000000000000000000000000000000` | 18 | `/assets/shared/ethereum.png` |
-| 2 | WETH | `WETH` | `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73` | 18 | `/assets/shared/weth.png` |
+| 1 | ETH | `Ether` | `0x0000000000000000000000000000000000000000` | 18 | `/assets/chains/robinhood.webp` |
+| 2 | WETH | `WETH` | `0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73` | 18 | `/assets/chains/robinhood.webp` |
 | 3 | USDG | `Global Dollar` | `0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168` | 6 | `/assets/tokens/4663/usdg.webp` |
 
 实施规则：
@@ -645,14 +646,15 @@ Control Chrome 与用户签名验收结果统一写入
 - [x] `rpc:add` 新链初始化实现、文档和测试通过；
 - [x] Robinhood 链图、浏览器图和 USDG 图标已转为本地 WebP，静态资源预算通过；
 - [x] 三个 RPC 由脚本写入，chain ID、Batch、EIP-1559、CORS/WSS 和 fallback 通过；
-- [ ] UI 名称全部为 `Robinhood`；
+- [x] UI 名称全部为 `Robinhood`；
 - [x] 本文合约地址 checksum、双 RPC runtime 和关系验证通过；不读取 EIP-1967 槽；
 - [x] WETH/USDG 配置地址、runtime、name、symbol、decimals 双 RPC 一致；
-- [ ] RouteFi V2/V3/V4 Route 可消费，Exact Input 与 Exact Output 产品流程均通过；
+- [ ] RouteFi V2/V3 Route、Exact Input 与 Exact Output 产品流程已通过；V4 Route 消费、
+      simulation 与 Gas 仍等待 PoolKey；
 - [ ] 用户已注册 QuoteEngine V4 PoolKey；不带豁免参数的候选验证返回 passed，且当前
       QuoteResult 至少包含一个有效 `protocolType = 4` leg；
 - [ ] V4 Exact Input 的 simulation 和 `eth_estimateGas` 均成功；
-- [ ] RouteFi ERC-20 唯一 spender 为 SwapExecutor；
+- [x] RouteFi ERC-20 唯一 spender 为 SwapExecutor；
 - [x] Handler 由用户部署，部署 receipt、runtime、owner、Oracle、提款和候选 fixture 验证通过；
 - [ ] 严格 V4 候选验证通过后，Handler 充值精确 `0.0001 ETH` 并通过真实价格、V2/V3
       paired-route 和 V4 independent-route 测税；回归币按执行区块实际 Route 动态选择，
@@ -664,13 +666,15 @@ Control Chrome 与用户签名验收结果统一写入
 - [ ] ETH/USDG 双向 Exact Input 均有成功 receipt；
 - [ ] ETH/USDG 双向 Exact Output 均有成功 receipt；
 - [ ] V2/V3 Liquidity 生命周期完成；
-- [ ] Token List/Ranking 使用可选 chain entry，缺失时不影响 common token 和交易；
-- [ ] 自动化、Lint、类型、构建、bundle、E2E 和 Control Chrome 全部通过；
-- [ ] `docs/manual-verification/robinhood-mainnet.md` 已记录全部真实写入和异常路径；
+- [x] Token List/Ranking 使用可选 chain entry，缺失时不影响 common token 和交易；
+- [x] Lint、类型、单元测试、候选构建、bundle、完整 E2E 和 Control Chrome
+      只读验收通过；
+- [ ] `docs/manual-verification/robinhood-mainnet.md` 已记录当前只读证据；真实写入和
+      异常路径待用户签名验收后补齐；
 - [ ] 生产包、线上冒烟、状态文档、人工记录和 Git 提交全部完成。
 
 Handler 实现、部署和前端代码接入允许在 V4 PoolKey 注册前完成；上述任一最终门禁未通过，
-Robinhood 不进入生产 Registry，不生成或发布生产包。
+包含 Robinhood Registry 的候选提交不得进入生产发布分支，不生成或发布最终生产包。
 
 ## 5. 提交与回滚
 
