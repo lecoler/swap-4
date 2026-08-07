@@ -1,6 +1,6 @@
 {
   "schemaVersion": 2,
-  "revision": 43,
+  "revision": 46,
   "chains": {
     "1": {
       "probeIntervalMs": 12000,
@@ -149,6 +149,33 @@
         }
       ],
       "wssNodes": []
+    },
+    "4663": {
+      "probeIntervalMs": 100,
+      "httpNodes": [
+        {
+          "id": "h4663-913c",
+          "url": "https://practical-rough-shard.robinhood-mainnet.quiknode.pro/baacfabd8027f431404096a704f12a780a95913c",
+          "verifiedChainId": 4663,
+          "batchSupported": true,
+          "disabled": false
+        },
+        {
+          "id": "h4663-rpc",
+          "url": "https://rpc.mainnet.chain.robinhood.com",
+          "verifiedChainId": 4663,
+          "batchSupported": true,
+          "disabled": false
+        }
+      ],
+      "wssNodes": [
+        {
+          "id": "s4663-913c",
+          "url": "wss://practical-rough-shard.robinhood-mainnet.quiknode.pro/baacfabd8027f431404096a704f12a780a95913c",
+          "verifiedChainId": 4663,
+          "disabled": false
+        }
+      ]
     },
     "8453": {
       "probeIntervalMs": 2000,
