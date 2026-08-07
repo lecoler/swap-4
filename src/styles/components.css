@@ -1141,8 +1141,8 @@ html[data-theme='dark'] .brand-title {
 
 .amount-wallet-action {
   align-items: center;
-  background: var(--panel);
-  border: 1px solid var(--line);
+  background: transparent;
+  border: 1px solid transparent;
   border-radius: 5px;
   cursor: pointer;
   display: inline-flex;
