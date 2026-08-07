@@ -1142,20 +1142,19 @@ html[data-theme='dark'] .brand-title {
 .amount-wallet-action {
   align-items: center;
   background: transparent;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 5px;
   cursor: pointer;
   display: inline-flex;
-  flex: 0 0 24px;
-  height: 24px;
+  flex: 0 0 18px;
+  height: 18px;
   justify-content: center;
-  padding: 2px;
+  padding: 0;
   position: relative;
   transition:
     background-color var(--motion-fast),
-    border-color var(--motion-fast),
     box-shadow var(--motion-fast);
-  width: 24px;
+  width: 18px;
 }
 
 .amount-wallet-action img {
@@ -1168,7 +1167,6 @@ html[data-theme='dark'] .brand-title {
 .amount-wallet-action:hover:not(:disabled),
 .amount-wallet-action:focus-visible {
   background: var(--accent-soft);
-  border-color: var(--accent);
   box-shadow: var(--focus-ring);
   outline: 0;
 }
