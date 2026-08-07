@@ -63,6 +63,24 @@ describe('CSS compatibility gate', () => {
       'border-color-fallback',
     ]);
   });
+
+  it('rejects color-mix in legacy-critical header and token switch controls', () => {
+    const violations = checkCssSource(`
+      .brand-mark { box-shadow: 0 0 18px color-mix(in srgb, blue 18%, transparent); }
+      .theme-mode-control-header:hover { border-color: color-mix(in srgb, green 58%, gray); }
+      .theme-mode-control-icon { background: color-mix(in srgb, white 96%, transparent); }
+      .switch-row::before { background: color-mix(in srgb, white 96%, transparent); }
+      .switch-button { box-shadow: 0 10px 26px color-mix(in srgb, green 14%, transparent); }
+    `);
+
+    expect(violations.map((violation) => violation.rule)).toEqual([
+      'critical-control-color',
+      'critical-control-color',
+      'critical-control-color',
+      'critical-control-color',
+      'critical-control-color',
+    ]);
+  });
 });
 
 describe('semantic interaction-state gate', () => {

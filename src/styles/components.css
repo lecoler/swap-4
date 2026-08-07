@@ -50,8 +50,7 @@
 
 .brand-mark {
   border-radius: 10px;
-  box-shadow: 0 0 18px rgba(47, 128, 255, 0.18);
-  box-shadow: 0 0 18px color-mix(in srgb, var(--tech-blue) 18%, transparent);
+  box-shadow: 0 0 18px var(--brand-mark-glow);
   display: block;
   flex: 0 0 auto;
   height: 36px;
@@ -113,7 +112,7 @@ html[data-theme='dark'] .brand-title {
 
 .theme-mode-control-header:hover {
   background: var(--accent-soft);
-  border-color: color-mix(in srgb, var(--accent) 58%, var(--line));
+  border-color: var(--accent);
   color: var(--accent);
   transform: translateY(-1px);
 }
@@ -131,9 +130,8 @@ html[data-theme='dark'] .brand-title {
 }
 
 .theme-mode-control-icon {
-  background: color-mix(in srgb, var(--panel) 96%, white);
+  background: var(--theme-control-icon-bg);
   border-radius: 999px;
-  box-shadow: 0 3px 8px color-mix(in srgb, var(--shadow) 24%, transparent);
   box-sizing: content-box;
   display: block;
   fill: currentColor;
@@ -1521,8 +1519,7 @@ html[data-theme='dark'] .brand-title {
   background: var(--panel-elevated);
   border-color: var(--accent);
   border-radius: 999px;
-  box-shadow: 0 10px 26px rgba(20, 200, 168, 0.14);
-  box-shadow: 0 10px 26px color-mix(in srgb, var(--accent) 14%, transparent);
+  box-shadow: 0 10px 26px var(--switch-control-glow);
   color: var(--accent);
   height: 28px;
   position: relative;

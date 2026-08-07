@@ -31,6 +31,26 @@ for (const viewport of [
     });
     expect(bellMask).not.toBe('none');
 
+    const [brandBox, themeButtonBox, switchButtonBox] = await Promise.all([
+      page.locator('.brand-mark').boundingBox(),
+      page.locator('.theme-mode-control-header').boundingBox(),
+      page.locator('.switch-button').boundingBox(),
+    ]);
+    expect(brandBox).not.toBeNull();
+    expect(themeButtonBox).not.toBeNull();
+    expect(switchButtonBox).not.toBeNull();
+    const expectedBrandSize = viewport.width <= 480 ? 32 : 36;
+    expect(brandBox!.width).toBeCloseTo(expectedBrandSize, 1);
+    expect(brandBox!.height).toBeCloseTo(expectedBrandSize, 1);
+    expect(themeButtonBox!.width).toBeCloseTo(38, 1);
+    expect(themeButtonBox!.height).toBeCloseTo(38, 1);
+    expect(switchButtonBox!.width).toBeCloseTo(28, 1);
+    expect(switchButtonBox!.height).toBeCloseTo(28, 1);
+    await expect(page.locator('.theme-mode-control-icon')).toHaveCSS(
+      'background-color',
+      'rgb(255, 255, 255)',
+    );
+
     await page.getByRole('button', { name: settingsButtonName }).click();
     const dialog = page.getByRole('dialog', { name: settingsButtonName });
     const panel = dialog.locator('.dialog-panel');
@@ -71,4 +91,42 @@ test('mobile settings visual contract remains stable', async ({ page }) => {
   await expect(dialog.locator('.dialog-panel')).toHaveScreenshot('settings-mobile-light.png', {
     animations: 'disabled',
   });
+});
+
+test('mobile header and token switch keep legacy-safe dark theme colors', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await installMockWallet(page);
+  await page.goto('/');
+
+  await page.locator('.theme-mode-control-header').click();
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark');
+
+  const styles = await page.evaluate(() => {
+    const rootStyle = getComputedStyle(document.documentElement);
+    const readStyle = (selector: string) => {
+      const element = document.querySelector(selector);
+      if (!element) throw new Error(`Missing critical control: ${selector}`);
+      const style = getComputedStyle(element);
+      return {
+        backgroundColor: style.backgroundColor,
+        boxShadow: style.boxShadow,
+      };
+    };
+    return {
+      brand: readStyle('.brand-mark'),
+      themeIcon: readStyle('.theme-mode-control-icon'),
+      switchButton: readStyle('.switch-button'),
+      tokens: [
+        rootStyle.getPropertyValue('--brand-mark-glow'),
+        rootStyle.getPropertyValue('--theme-control-icon-bg'),
+        rootStyle.getPropertyValue('--switch-control-glow'),
+      ],
+    };
+  });
+
+  expect(styles.themeIcon.backgroundColor).toBe('rgb(23, 36, 43)');
+  expect(styles.brand.boxShadow).not.toBe('none');
+  expect(styles.switchButton.boxShadow).not.toBe('none');
+  expect(styles.tokens.every((value) => value.trim() && !value.includes('color-mix('))).toBe(true);
 });

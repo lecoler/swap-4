@@ -1,6 +1,7 @@
 const DYNAMIC_VIEWPORT_UNIT = /(?:^|[^a-z])(?:dvh|svh|lvh)(?![a-z])/i;
 const CRITICAL_STATE_SELECTOR = /(?:\.(?:active|selected)\b|\[aria-(?:pressed|checked|selected)\s*=\s*['"]?true|\[aria-current\b|:checked\b)/i;
 const BORDER_SHORTHAND_PROPERTY = /^border(?:-(?:top|right|bottom|left|block|inline|block-start|block-end|inline-start|inline-end))?$/i;
+const LEGACY_CRITICAL_CONTROL_SELECTOR = /\.(?:brand-mark|theme-mode-control-header|theme-mode-control-icon|switch-row|switch-button)(?![\w-])/i;
 
 function lineAt(source, index) {
   return source.slice(0, index).split('\n').length;
@@ -122,6 +123,18 @@ export function checkCssSource(source, file = '<inline.css>') {
     }
 
     rule.declarations.forEach((declaration, index) => {
+      if (
+        LEGACY_CRITICAL_CONTROL_SELECTOR.test(rule.selector)
+        && declaration.value.includes('color-mix(')
+      ) {
+        violations.push(createViolation(
+          file,
+          rule.line,
+          'critical-control-color',
+          `首屏关键控件 "${rule.selector}" 的 "${declaration.property}" 不得依赖 color-mix()；请使用浅色/深色静态主题令牌`,
+        ));
+      }
+
       if (BORDER_SHORTHAND_PROPERTY.test(declaration.property) && declaration.value.includes('color-mix(')) {
         violations.push(createViolation(
           file,

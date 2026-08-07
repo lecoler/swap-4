@@ -124,7 +124,8 @@ describe('theme', () => {
     expect(headerThemeRule).toContain('width: 38px;');
     expect(headerThemeRule).toContain('color: var(--accent-strong);');
     expect(headerThemeIconRule).toContain('border-radius: 999px;');
-    expect(headerThemeIconRule).toContain('color-mix(in srgb, var(--panel) 96%, white)');
+    expect(headerThemeIconRule).toContain('background: var(--theme-control-icon-bg);');
+    expect(headerThemeIconRule).not.toContain('color-mix(');
     expect(componentsCss).toMatch(/\.theme-mode-control-moon\s*{[^}]*color:\s*#ffd132;/s);
     expect(componentsCss).toMatch(/\.theme-mode-control-sun\s*{[^}]*color:\s*var\(--warn\);/s);
     expect(componentsCss).toContain('.theme-mode-control-header:focus-visible');

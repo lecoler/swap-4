@@ -30,6 +30,9 @@
   --control-bg-strong: #ddf9f3;
   --overlay: rgba(8, 20, 26, 0.42);
   --shadow: 0 24px 80px rgba(20, 42, 55, 0.12);
+  --brand-mark-glow: rgba(47, 128, 255, 0.18);
+  --theme-control-icon-bg: #ffffff;
+  --switch-control-glow: rgba(20, 200, 168, 0.14);
   --focus-ring: 0 0 0 3px rgba(20, 200, 168, 0.22);
   --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 22%, transparent);
   --motion-fast: 140ms ease;
@@ -61,4 +64,7 @@ html[data-theme='dark'] {
   --control-bg-strong: #103d38;
   --overlay: rgba(0, 0, 0, 0.62);
   --shadow: 0 24px 80px rgba(0, 0, 0, 0.38);
+  --brand-mark-glow: rgba(90, 162, 255, 0.18);
+  --theme-control-icon-bg: #17242b;
+  --switch-control-glow: rgba(36, 224, 189, 0.14);
 }
