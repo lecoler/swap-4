@@ -405,6 +405,84 @@ describe('LiquidityPage', () => {
     expect((screen.getByRole('button', { name: '请连接钱包' }) as HTMLButtonElement).disabled).toBe(true);
   });
 
+  it.each([
+    {
+      receiptStatus: 'success' as const,
+      expectedTab: '管理流动性',
+      expectedNotificationStatus: 'success',
+    },
+    {
+      receiptStatus: 'reverted' as const,
+      expectedTab: '添加流动性',
+      expectedNotificationStatus: 'failed',
+    },
+  ])(
+    'switches tabs only when a new liquidity transaction receipt is $receiptStatus',
+    async ({ receiptStatus, expectedTab, expectedNotificationStatus }) => {
+      const txHash = `0x${'a'.repeat(64)}` as const;
+      const buildAddLiquidityTx = vi.fn(async () => ({
+        to: '0x2222222222222222222222222222222222222222' as const,
+        data: '0x1234' as const,
+        description: 'add liquidity',
+      }));
+      registerLiquidityAdapter('pancake-v2', async () => ({
+        dexType: 'pancake-v2',
+        getPool: vi.fn(async () => ({
+          status: 'exists' as const,
+          poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+          token0: WBNB_ADDRESS as `0x${string}`,
+          token1: USDT_ADDRESS as `0x${string}`,
+          reserve0: '100000000000000000000',
+          reserve1: '60000000000000000000000',
+        })),
+        getUserPosition: vi.fn(async () => ({ hasPosition: false })),
+        buildAddLiquidityTx,
+        buildRemoveLiquidityTx: vi.fn(),
+      }));
+      let resolveReceipt: ((receipt: { status: 'success' | 'reverted' }) => void) | undefined;
+      publicReadClientMock.waitForTransactionReceipt.mockImplementationOnce(
+        () => new Promise<{ status: 'success' | 'reverted' }>((resolve) => {
+          resolveReceipt = resolve;
+        }),
+      );
+      const provider = {
+        request: vi.fn(async ({ method }: { method: string }) => {
+          if (method === 'eth_chainId') return '0x38';
+          if (method === 'eth_gasPrice') return '0x3b9aca00';
+          if (method === 'eth_sendTransaction') return txHash;
+          return null;
+        }),
+      };
+
+      render(
+        <LiquidityPage
+          chainId={56}
+          wallet={{
+            account: '0x1111111111111111111111111111111111111111',
+            chainId: 56,
+            walletId: 'injected',
+            provider,
+          } as never}
+        />,
+      );
+      await selectBnbUsdtPair();
+      await openAddLiquidityTab();
+      await waitFor(() => expect(screen.queryByRole('status', { name: '正在查询交易对' })).toBeNull());
+
+      const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+      fireEvent.input(amountInputs[0], { target: { value: '1' } });
+      await waitFor(() => expect(amountInputs[1].value).toBe('600'));
+      fireEvent.click(await screen.findByRole('button', { name: '添加流动性' }));
+
+      await waitFor(() => expect(buildAddLiquidityTx).toHaveBeenCalledTimes(1));
+      await waitFor(() => expect(publicReadClientMock.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: txHash }));
+      expect(screen.getByRole('tab', { name: '添加流动性' }).getAttribute('aria-selected')).toBe('true');
+      resolveReceipt?.({ status: receiptStatus });
+      await waitFor(() => expect(getTxNotifications()[0]?.status).toBe(expectedNotificationStatus));
+      expect(screen.getByRole('tab', { name: expectedTab }).getAttribute('aria-selected')).toBe('true');
+    },
+  );
+
   it('keeps the add tab active and clears amounts when the pair changes', async () => {
     render(<LiquidityPage chainId={56} />);
     await selectBnbUsdtPair();
@@ -746,6 +824,12 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect(buildIncreaseLiquidityTx).toHaveBeenCalledWith(expect.objectContaining({ positionId: '123' })));
     expect(buildAddLiquidityTx).not.toHaveBeenCalled();
     await waitFor(() => expect(provider.request.mock.calls.some(([request]) => request.method === 'eth_sendTransaction')).toBe(true));
+    await waitFor(() => expect(publicReadClientMock.waitForTransactionReceipt).toHaveBeenCalledWith({
+      hash: `0x${'d'.repeat(64)}`,
+    }));
+    await waitFor(() => {
+      expect(screen.getByRole('tab', { name: '管理流动性' }).getAttribute('aria-selected')).toBe('true');
+    });
   });
 
   it('opens the add tab in V3 increase mode from an existing manage position', async () => {

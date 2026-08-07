@@ -160,6 +160,8 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 
 流动性授权、添加、移除、收益领取、空仓位销毁及原子批量提交统一复用 `SubmitLiquidityTxOptions`：默认 Gas 档在每次钱包写请求前强制刷新 `eth_gasPrice`，使用 `wallet-gas-price.ts` 已上浮 3% 的完整 Wei；原子批次在 `wallet_sendCalls` 前刷新一次并给批次内每个 call 使用同一值。刷新失败时不沿用旧快照，交由钱包补全费用；固定档不查询并保持用户原值。
 
+新增或追加流动性的提交继续由 `liquidity-action-runtime.ts` 统一跟踪最终交易 receipt；只有 receipt 成功才通过页面回调恢复当前查询上下文、切回管理页签并刷新池、仓位与余额，授权或广播阶段不能直接驱动页签状态。
+
 流动性页签、V3 模式/区间和移除比例等关键选择必须提供不依赖 `color-mix()` 的主题 token 选中态；现代混色效果只能作为装饰增强，不能作为用户识别当前选择的唯一依据。
 
 ## Solana 复用边界

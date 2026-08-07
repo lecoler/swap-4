@@ -110,6 +110,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   QuickSwap Algebra V3 只作为 RouteFi Swap venue。
 - 已实现 pair/pool/position 查询、添加、移除、授权、V3 increase/decrease、
   collect、空仓位 burn、Gas 预估和链级 pending 状态隔离。
+- 新增或追加流动性的最终交易确认成功后，会自动回到“管理流动性”页签并刷新
+  当前币对的池、仓位和余额；授权阶段、待确认或失败交易不会触发切换。
 
 ### Solana、静态数据与交易反馈
 
@@ -141,9 +143,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-07 仓库验证快照
 
-- `pnpm run check` 通过：262 个测试文件、1777 个单元/组件测试全部通过；
+- `pnpm run check` 通过：263 个测试文件、1797 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
-  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1033 个模块。
+  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1040 个模块。
 - 最近一次 Chromium E2E 全量快照为 2026-08-05：32 个用例全部通过；本次新增
   功能另使用连接 TokenPocket 的本地页面完成 Swap 与 Liquidity 可视化检查，
   未触发真实钱包的添加代币请求。

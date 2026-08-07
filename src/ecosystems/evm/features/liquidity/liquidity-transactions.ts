@@ -1,4 +1,4 @@
-import { encodeFunctionData, erc20Abi } from 'viem';
+import { encodeFunctionData, erc20Abi, type TransactionReceipt } from 'viem';
 import {
   createSelectedWalletClient,
   createSelectedWalletPublicClient,
@@ -108,14 +108,20 @@ export async function submitLiquidityTx(
   }
 }
 
+export function waitForLiquidityTxReceipt(
+  chainId: number,
+  hash: `0x${string}`,
+): Promise<TransactionReceipt> {
+  return createPublicReadClient(chainId).waitForTransactionReceipt({ hash });
+}
+
 async function submitLiquidityTxAndWait(
   state: WalletState,
   tx: LiquidityTxPlan,
   options: SubmitLiquidityTxOptions = {},
 ): Promise<`0x${string}`> {
   const hash = await submitLiquidityTx(state, tx, options);
-  const publicClient = createPublicReadClient(state.chainId);
-  await publicClient.waitForTransactionReceipt({ hash });
+  await waitForLiquidityTxReceipt(state.chainId, hash);
   return hash;
 }
 

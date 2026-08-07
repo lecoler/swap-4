@@ -44,6 +44,7 @@ export interface UseLiquidityActionHandlersInput {
   initialPriceTokens?: { token0: Token; token1: Token };
   liquiditySubmitting: boolean;
   hasV3ClaimableYield: boolean;
+  onAddLiquidityConfirmed: () => void;
   onChainActionRecorded?: (record: TradeRecord) => void;
   pendingAddLiquidityApproval?: PendingAddLiquidityApproval;
   poolResult?: LiquidityPoolLookupResult;

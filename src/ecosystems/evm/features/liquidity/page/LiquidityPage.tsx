@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import { BrandLoader } from '../../../../../shared/components/BrandLoader';
 import { SelectControl } from '../../../../../shared/components/SelectControl';
@@ -262,6 +262,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const showFeeTierButtons = dexType.endsWith('-v3') && feeOptions.length > 0;
   const poolTradingFee = formatPoolTradingFee(selectedConfig?.swapFeeBps);
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
+  const handleAddLiquidityConfirmed = useCallback(() => {
+    setQueryKey(currentQueryKey);
+    setActiveTab('manage');
+  }, [currentQueryKey]);
   const lastAppliedV3DefaultKey = useRef('');
   const { poolLookup, reloadPool, setPoolLookup } = useLiquidityPoolLookup({
     activeTab,
@@ -662,6 +666,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     initialPriceInput,
     initialPriceTokens,
     liquiditySubmitting,
+    onAddLiquidityConfirmed: handleAddLiquidityConfirmed,
     onChainActionRecorded: props.onChainActionRecorded,
     pendingAddLiquidityApproval,
     poolResult: poolLookup.result,

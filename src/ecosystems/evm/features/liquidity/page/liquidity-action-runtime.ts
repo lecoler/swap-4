@@ -1,5 +1,9 @@
 import type { TxHistoryType } from '../../../domains/history/trade-history';
-import { notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
+import {
+  notifyTxFailed,
+  notifyTxSubmitted,
+  notifyTxSuccess,
+} from '../../../domains/tx/tx-notifications';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { t } from '../../../../../shared/i18n';
 import { loadLiquidityAdapter } from '../adapters/liquidity-adapter-registry';
@@ -91,30 +95,45 @@ export async function submitLiquidityAction(
   const runTrackedLiquiditySubmit = async (
     action: LiquiditySubmittingAction,
     task: LiquiditySubmitTask,
-  ) => {
-    const result = await input.runLiquiditySubmit(task);
-    if (result?.hash) {
-      const title = liquidityTxTitle(action);
-      notifyTxSubmitted({
+  ) => input.runLiquiditySubmit(async (controls) => {
+    const result = await task(controls);
+    if (!result?.hash) return result;
+
+    const hash = result.hash as `0x${string}`;
+    const title = liquidityTxTitle(action);
+    const notification = notifyTxSubmitted({
+      chainId: input.chainId,
+      title,
+      txHash: hash,
+    });
+    if (input.wallet) {
+      input.onChainActionRecorded?.({
+        id: `${Date.now()}-${hash}`,
         chainId: input.chainId,
+        wallet: input.wallet.account,
+        type: liquidityTxHistoryType(action),
+        status: 'submitted',
         title,
-        txHash: result.hash as `0x${string}`,
+        txHash: hash,
+        createdAt: Date.now(),
       });
-      if (input.wallet) {
-        input.onChainActionRecorded?.({
-          id: `${Date.now()}-${result.hash}`,
-          chainId: input.chainId,
-          wallet: input.wallet.account,
-          type: liquidityTxHistoryType(action),
-          status: 'submitted',
-          title,
-          txHash: result.hash as `0x${string}`,
-          createdAt: Date.now(),
-        });
-      }
     }
+
+    if (action === 'add') {
+      controls.setStatus(controls.labels.submitted);
+      const { waitForLiquidityTxReceipt } = await import('../liquidity-transactions');
+      const receipt = await waitForLiquidityTxReceipt(input.chainId, hash);
+      if (receipt.status !== 'success') {
+        notifyTxFailed(notification.id);
+        throw new Error(t('Transaction failed'));
+      }
+      notifyTxSuccess(notification.id);
+      input.onAddLiquidityConfirmed();
+      await refreshLiquidityView();
+    }
+
     return result;
-  };
+  });
 
   const buildAddLiquidityApprovals = (): LiquidityApprovalRequest[] => {
     if (!input.tokenA || !input.tokenB) return [];
@@ -166,7 +185,6 @@ export async function submitLiquidityAction(
         setStatus(labels.submitting);
         const txHash = await submitLiquidityTx(wallet, input.pendingAddLiquidityApproval.tx, submitOptions);
         input.setPendingAddLiquidityApproval(undefined);
-        await refreshLiquidityView();
         return { hash: txHash };
       });
       return;
@@ -235,7 +253,6 @@ export async function submitLiquidityAction(
           gasOverrides: batchGasOverrides,
         });
         if (batchResult.submitted) {
-          await refreshLiquidityView();
           return { hash: batchResult.txHash, status: labels.submitted };
         }
         input.setPendingAddLiquidityApproval({
@@ -247,7 +264,6 @@ export async function submitLiquidityAction(
         return { status: '' };
       }
       const txHash = await submitLiquidityTx(wallet, tx, submitOptions);
-      await refreshLiquidityView();
       return { hash: txHash };
     });
   };
