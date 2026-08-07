@@ -232,7 +232,8 @@ V4 只属于 RouteFi Swap。V2 Router 和 V3 PositionManager 只接收各自 Liq
 | `sequencerGracePeriodSeconds` | `null` |
 | `taxSampleWei` | `100_000_000_000_000 wei`，固定等于 `0.0001 ETH` |
 | 能力 | `priceMode: internal-anchor`、`routedTax: true`、`independentTax: true` |
-| independent tax 范围 | 仅 Robinhood `protocolType = 4 / UNISWAP_V4` |
+| independent tax 范围 | `independentTaxProtocolTypes: [4]`，仅 `UNISWAP_V4` |
+| 无 Route 上下文回退 | `allowUnscopedIndependentTax: false` |
 | 禁用 | `poolDetection: false`；不支持 Infinity/Custom Router/Native Bridge 测税 |
 
 2026-08-07 已完成本地预检：
@@ -267,6 +268,13 @@ Handler 实现边界：
 - V4 使用 `simulateTokenTaxes`：参考 BSC Handler，买入和卖出分别调用当前 Robinhood
   QuoteEngine 的 `quoteBestExactInput`，再由当前 SwapExecutor 执行独立 Route；不尝试
   反转 V4 adapterData；
+- V4 adapterData 使用零地址表示 native ETH，但 QuoteEngine 的价格发现 leg 可能使用
+  WETH 作为 `tokenIn`；Handler 只在 V4 pool spot 的币种匹配中将
+  `WETH ↔ native zero address` 视为同一锚点，不改写 QuoteEngine 返回的 Route、
+  adapterData 或交易参数；
+- 前端只能在已取得买入 Route、且 Route 至少包含一个 `protocolType = 4` leg 时为
+  Robinhood 选择 independent-route；`protocolType = 2 / Infinity`、无 Route 上下文以及
+  未知协议均不得仅因 `independentTax: true` 进入该入口；
 - V4 independent-route 测的是代币买税、卖税和转账税，不承诺复现用户 V4 池本身的
   协议费或价格冲击；Handler 内部重新发现的最优买卖 Route 可以是 V2/V3/V4；
 - Infinity、Custom Router、Native Bridge 和未知路线仍返回不可用，不影响 Swap；
@@ -278,8 +286,9 @@ Handler 对外功能固定为：
    其他代币以约 10 USD 等值 WETH 发现独立 Route。V2/V3 池状态可读时按 reserve 或
    `sqrtPriceX96` 公式返回 `POOL_SPOT`；V4 从 adapterData 解码 poolId、currency、fee
    与 PoolManager，核对官方 PoolManager 后，通过官方 StateView 读取
-   `sqrtPriceX96/liquidity` 计算 `POOL_SPOT`。任一协议池状态不可读但报价有效时按
-   `amountIn/amountOut` 返回 `QUOTE_ESTIMATE`；
+   `sqrtPriceX96/liquidity`，并在只读价格计算中规范化 WETH/native 后计算
+   `POOL_SPOT`。任一协议池状态不可读但报价有效时按 `amountIn/amountOut` 返回
+   `QUOTE_ESTIMATE`；
 2. `simulateTokenTaxesWithRoutes(routeFi, request)`：V2/V3 paired-route 测税；
 3. `simulateTokenTaxes(routeFi, request)`：仅为 Robinhood V4 用户路线提供
    independent-route 测税；
@@ -289,6 +298,28 @@ Handler 对外功能固定为：
    immutable owner 提取余额；
 6. QuoteEngine/SwapExecutor 由前端按 Robinhood Profile 传入，Handler runtime 不固化
    RouteFi 地址。
+
+2026-08-07 使用用户提供的 12 个代币在双 RPC 共同固定区块 `29,893,868`
+（block hash
+`0x2e17d7396f3ae4c20b8fb76343064e25868d2598ff8093e845cfd449b5a9ae3c`）完成候选
+runtime 预验证。全部地址、runtime 和 ERC-20 metadata 在两个 RPC 一致；11 个代币的
+价格与固定 `0.0001 ETH` 测税均成功，MOW
+`0x76761d4aEE1e7D6b2B8DEdbd13925d6C220b0725` 在价格探测和测税买入均返回
+`NO_ROUTE`，只保留为不可用负向用例，不作为 Handler 完成门禁。
+
+实施时锁定的最小协议回归集为：
+
+| 用途 | 代币 | 固定区块实际 Route | Handler 入口 | 预验证 |
+| --- | --- | --- | --- | --- |
+| V2 | WOOD `0xF8BC08092C06dB6148114DCf82AF881F1085f92b` | 价格 V2；测税 V2 | paired-route | 价格为正，`statusBits=7`、`failedStage=0` |
+| V3 | CASHCAT `0x020bfC650A365f8BB26819deAAbF3E21291018b4` | 价格 V3；测税 V3 | paired-route | 价格为正，`statusBits=7`、`failedStage=0` |
+| V4 | TENDIES `0x45242320DBB855EeA8Fd36804C6487E10E97FCF9` | 价格 V4；测税 V4 | independent-route | 价格为正，`statusBits=7`、`failedStage=0` |
+
+用户提供的 V2/V3/V4 分组描述代币的预期流动性来源，不作为前端路由判定。QuoteEngine
+最优 Route 会随金额和区块变化，同一代币的约 10 USD 价格探测与 `0.0001 ETH` 测税也
+可能选择不同协议；前端和验收脚本必须以本次 QuoteResult 的实际 `protocolType` 决定
+Handler 入口。TENDIES 的 V4 adapterData 在该固定区块使用 native ETH 零地址，而价格
+leg 使用 WETH；预验证据此发现并锁定了上述 WETH/native 只读规范化要求。
 
 ### 2.7 图片与 Token List/Ranking 前端接入
 
@@ -306,6 +337,9 @@ Handler 对外功能固定为：
 - 读取 chain entry 必须使用可选链：
   `manifest.resources.tokenLists?.[String(chainId)]` 和
   `manifest.resources.tokenRankings?.[String(chainId)]`；
+- 上述两个访问点在共享 `token-resource.ts` 中全局修改，不增加
+  `chainId === 4663` 私有分支；所有 EVM 链都使用相同的 `?.[chainId]` 缺失语义，以便
+  后续接入尚未进入后端 Manifest 的新链；
 - chain `4663` entry 缺失时返回 `unavailable` 或继续使用 last-known-good，不抛出未捕获
   异常、不伪造后端数据、不阻断 ETH/WETH/USDG 常用代币和 Swap；
 - 后端按既有 EVM 结构补上 chain `4663` 后，前端无需重新发版即可按现有 parser、
@@ -338,11 +372,15 @@ Handler 对外功能固定为：
 8. WETH↔`0xe15db7C8547A0adD11eB26A700246cCa08aEfCe5` 双向 Exact Output
    成功询价；最终 `ok=true` 时不因部分候选失败拒绝结果；
 9. V4 Exact Input 的 decode、hash、simulation 与 `eth_estimateGas`；
-10. 固定区块窗口的区块时间采样。
+10. 对 2.6 的用户样本执行约 10 USD WETH 价格探测和固定 `0.0001 ETH` 测税买入询价，
+    按实际 Route 锁定 WOOD/CASHCAT/TENDIES 回归集，并确认 MOW 为 `NO_ROUTE` 负向用例；
+11. 固定区块窗口的区块时间采样。
 
 审计文档记录验证时间、区块号、RPC 来源、runtime hash、Oracle round、Route hash 和 Gas
-估算结果。地址、metadata、runtime、产品级 Exact Output、V4 Exact Input Gas 或 Handler
-V4 测税任一不通过即停止接入。
+估算结果。本阶段只验证 `0.0001 ETH` 样本存在有效买入 Route、识别应使用的 Handler
+测税入口，并锁定至少一个 V2、V3、V4 回归代币；不得在 Handler 候选尚未编译时执行
+Handler 测税完成门禁。地址、metadata、runtime、产品级 Exact Output 或 V4 Exact Input
+Gas 任一不通过即停止接入；Handler 价格和测税门禁统一在 3.2 执行。
 
 ### 3.2 Handler 候选、用户部署与验收
 
@@ -370,16 +408,20 @@ ca/robinhood/
    adapterData decoder、StateView spot reader 和 `simulateTokenTaxes` independent-route
    测税入口；不得复制 BSC pool detection、内盘价格、Infinity reader 或 BSC 地址；
 2. 固化 2.6 的 Oracle、stale、无 Sequencer 调用分支和 `0.0001 ETH` 样本；
-3. 通过编译、批量价格隔离、Oracle/stale/非法 round、V2/V3/V4 `POOL_SPOT`、
-   `QUOTE_ESTIMATE` 回退、V2/V3 paired-route、V4 independent-route、最多四 legs、
-   Route hash、owner 和提款测试；
-4. 展示 `Robinhood / 4663`、完整部署者地址、creation bytecode、Gas、最大费用和编译
+3. 先使用 3.1 锁定的 V2/V3/V4 回归代币，将编译后的候选 runtime 通过
+   `stateOverride` 放入共同固定区块：逐币调用 `getTokenPrices`，V2/V3 调用
+   `simulateTokenTaxesWithRoutes`，V4 调用 `simulateTokenTaxes`；价格必须为正，测税必须
+   返回可解码 `TaxSimulationResult` 且买入、卖出、转账三阶段均成功；
+4. 通过编译、批量价格隔离、Oracle/stale/非法 round、V2/V3/V4 `POOL_SPOT`、
+   V4 WETH/native 只读规范化、`QUOTE_ESTIMATE` 回退、V2/V3 paired-route、
+   V4 independent-route、最多四 legs、Route hash、owner 和提款测试；
+5. 展示 `Robinhood / 4663`、完整部署者地址、creation bytecode、Gas、最大费用和编译
    设置，由用户自行部署并返回交易哈希；
-5. 双 RPC 核对部署 receipt、creation/runtime 和 owner，不读取 EIP-1967 槽；
-6. 展示完整 Handler 地址、精确 `0.0001 ETH` 充值和最大费用，由用户自行充值；
-7. 核对充值交易后运行 funded、价格、V2/V3 paired-route 与 V4 independent-route
+6. 双 RPC 核对部署 receipt、creation/runtime 和 owner，不读取 EIP-1967 槽；
+7. 展示完整 Handler 地址、精确 `0.0001 ETH` 充值和最大费用，由用户自行充值；
+8. 核对充值交易后运行 funded、价格、V2/V3 paired-route 与 V4 independent-route
    部署后验证；
-8. 将真实地址、部署交易和代码指纹写入 deployment JSON 和前端 Profile。
+9. 将真实地址、部署交易和代码指纹写入 deployment JSON 和前端 Profile。
 
 ### 3.3 前端原子接入
 
@@ -395,6 +437,10 @@ ca/robinhood/
 | `src/ecosystems/evm/config/profiles/robinhood/gas.ts` | EIP-1559、`presets: []` |
 | `src/ecosystems/evm/config/profiles/robinhood/routefi.ts` | QuoteEngine、SwapExecutor、Exact Input/Output、V4 |
 | `src/ecosystems/evm/config/profiles/robinhood/handler.ts` | 真实 Handler、Oracle schema、固定测税样本、仅 V4 independent tax |
+| `src/ecosystems/evm/config/chain-registration.ts` | Handler Profile 增加可选的 independent protocol 白名单和无 Route 回退开关 |
+| `src/ecosystems/evm/domains/handler/handler-config.ts` | 按 chain 读取 scoped/unscoped independent-tax 能力 |
+| `src/ecosystems/evm/domains/handler/handler-tax-route-pair.ts` | 保留实际 protocol type，不再把 Infinity 与 Uniswap V4 合并后丢失协议身份 |
+| `src/ecosystems/evm/domains/handler/handler-tax.ts` | 仅在链级白名单允许实际 Route 协议时选择 independent-route |
 | `src/ecosystems/evm/config/profiles/robinhood/liquidity.ts` | V2/V3、四档 V3 fee、Gas 预估 |
 | `src/ecosystems/evm/config/registrations/robinhood.ts` | 注册 core 和动态 Profile |
 | `src/ecosystems/evm/config/chain-registry.ts` | 动态导入 Robinhood registration |
@@ -410,6 +456,11 @@ ca/robinhood/
 副本、Router 授权路径或隐藏开关。Robinhood RouteFi 地址和 Handler independent-tax
 能力只进入 chain `4663` Profile；BSC 保持原 Infinity/V4 能力，Base、Ethereum、
 Arbitrum、PGP、X Layer 的 `independentTax` 和测税行为保持不变。
+
+共享 Handler 能力扩展必须保持向后兼容：Robinhood 配置
+`independentTaxProtocolTypes: [4]`、`allowUnscopedIndependentTax: false`；BSC 显式配置
+`independentTaxProtocolTypes: [2, 4]` 并保留当前无 Route 上下文回退；其余链不改变现有
+开关和值。不得用 Robinhood 条件分支硬编码协议判断。
 
 Registration 固定为：
 
@@ -438,11 +489,14 @@ capabilities: {
 - V4 零 `leg.pool`、adapterData poolId、Exact Input simulation 和 Gas；
 - WETH/USDG 地址、runtime 和 metadata 双 RPC 一致；
 - Handler Oracle、固定 `0.0001 ETH`、V2/V3 paired-route、V4 independent-route、
-  V4 StateView `POOL_SPOT`、无 Sequencer 外部调用和失败不阻断交易；
+  V4 StateView `POOL_SPOT`、WETH/native 只读规范化、无 Sequencer 外部调用和失败不阻断交易；
+- Robinhood 的 V4 Route 进入 independent-route，Infinity 和无 Route 上下文返回
+  unavailable；BSC 的 Infinity/V4 与既有无 Route 回退快照保持不变；
 - Robinhood 之外的 RouteFi 地址、Exact Output、错误映射和 Handler capability 快照不变；
 - V2/V3 fee、授权对象和 `estimateContractGasBeforeSubmit`；
 - 100 ms 区块时间对应 1,000 ms 业务刷新；
-- Token List/Ranking chain entry 缺失、部分存在、完整存在和缓存回退；
+- Token List/Ranking 的共享读取全局使用 `?.[chainId]`，覆盖 chain entry 缺失、部分
+  存在、完整存在和缓存回退，并验证现有 EVM 链结果不变；
 - 跨链切换后 quote、allowance、Gas、缓存和交易记录不串链。
 
 按顺序运行：
@@ -499,7 +553,8 @@ Control Chrome 与用户签名验收：
 - [ ] Handler 由用户部署、充值精确 `0.0001 ETH` 并通过价格、V2/V3 paired-route 和
       V4 independent-route 测税验证；
 - [ ] Handler 通过 V4 StateView 读取非零 pool state 并计算 `POOL_SPOT`，读取失败时
-      `QUOTE_ESTIMATE` 回退可用；
+      `QUOTE_ESTIMATE` 回退可用；V4 adapter 使用 native zero、价格 leg 使用 WETH 时
+      仍返回正价格；
 - [ ] Handler 不调用 Sequencer Feed，失败不阻断 RouteFi；
 - [ ] ETH/USDG 双向 Exact Input 均有成功 receipt；
 - [ ] ETH/USDG 双向 Exact Output 均有成功 receipt；
