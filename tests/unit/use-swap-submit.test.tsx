@@ -226,6 +226,12 @@ describe('useSwapSubmit', () => {
           sourceId: 'routefi',
           requestKey: expectedQuoteKey,
         } as UseSwapSubmitInput['quoteResult'];
+        input.allowanceReady = true;
+        input.finalQuote = {
+          finalQuoteId: 'post-approval-ready',
+          needApprove: false,
+          swapTx: { to: usdt.address, data: '0x1234' },
+        };
       });
       const input = readyRouteFiInput({
         setStatus,
@@ -252,6 +258,50 @@ describe('useSwapSubmit', () => {
     } finally {
       nowSpy.mockRestore();
     }
+  });
+
+  it('does not finish the post-approval session before the refreshed allowance decision exists', async () => {
+    runSwapSubmitMock.mockReset();
+    const quoteKey = taxQuoteKey(100);
+    const setStatus = vi.fn();
+    const requestExecutableQuoteRefresh = vi.fn((expectedQuoteKey?: string) => {
+      input.currentQuoteKey = expectedQuoteKey ?? '';
+      input.executablePreviewKey = expectedQuoteKey ?? '';
+      input.preview = { previewQuoteId: 'refreshed', quoteSide: 'EXACT_INPUT' };
+      input.quoteResult = {
+        sourceId: 'routefi',
+        requestKey: expectedQuoteKey,
+      } as UseSwapSubmitInput['quoteResult'];
+      input.allowanceReady = true;
+    });
+    const input = readyRouteFiInput({
+      setStatus,
+      requestExecutableQuoteRefresh,
+    });
+    runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+      runtimeInput.setStatus('approvalPending');
+      input.currentQuoteKey = '';
+      input.executablePreviewKey = '';
+      input.preview = undefined;
+      input.quoteResult = undefined;
+      input.finalQuote = undefined;
+      runtimeInput.setStatus('previewLoading');
+    });
+    render(<Harness input={input} />);
+
+    fireEvent.click(screen.getByText('submit'));
+
+    await waitFor(() => expect(requestExecutableQuoteRefresh).toHaveBeenCalledWith(quoteKey));
+    expect(setStatus).not.toHaveBeenCalledWith('readyToSwap');
+
+    input.finalQuote = {
+      finalQuoteId: 'post-approval-ready',
+      needApprove: false,
+      swapTx: { to: usdt.address, data: '0x1234' },
+    };
+
+    await waitFor(() => expect(setStatus).toHaveBeenCalledWith('readyToSwap'));
+    expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
   });
 
   it('waits for the selection tax promise and then continues the same submit once', async () => {

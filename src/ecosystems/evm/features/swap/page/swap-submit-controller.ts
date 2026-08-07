@@ -95,7 +95,10 @@ export async function runSwapSubmitController(
     session.transition(session.sessionId, 'waitingDependencies');
     const readiness = await import('./swap-routefi-submit-readiness');
     const refreshDeadline = Date.now() + readiness.ROUTEFI_SUBMIT_WAIT_MS;
-    if (await readiness.prepareRouteFiQuoteSubmit(getCurrent, refreshDeadline)) {
+    const refreshed = approvalFlow
+      ? await readiness.preparePostApprovalRouteFiSubmit(getCurrent, refreshDeadline)
+      : await readiness.prepareRouteFiQuoteSubmit(getCurrent, refreshDeadline);
+    if (refreshed) {
       if (!approvalFlow) {
         session.transition(session.sessionId, 'buildingTransaction');
         lastRuntimeStatus = getCurrent().status;
@@ -108,7 +111,7 @@ export async function runSwapSubmitController(
           },
         });
       } else {
-        setStatus('readyToSwap');
+        setStatus(getCurrent().finalQuote?.needApprove ? 'approveReady' : 'readyToSwap');
       }
     } else {
       session.transition(session.sessionId, 'failed');

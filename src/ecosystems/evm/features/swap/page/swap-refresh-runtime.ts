@@ -123,6 +123,7 @@ export interface SwapRefreshEffectInput {
   pollingQuoteContext?: QuoteRequestContext;
   previewKey: string;
   quotePollingSubmitting: boolean;
+  quoteRefreshRequestRevision: number;
   quoteResult?: QuoteResult;
   refreshDefaultGasPrice?: () => Promise<string | undefined>;
   allowanceReadinessKey: string;

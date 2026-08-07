@@ -519,6 +519,7 @@ describe('swap submit runtime RouteFi fast path', () => {
 
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenCalledWith('approvalPending');
     expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
     expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();

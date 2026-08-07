@@ -90,6 +90,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - RouteFi 报价与 Handler 当前价是两个独立 direct `eth_call` 调度任务。提交前
   统一校验余额、allowance、Gas、钱包能力、当前链和报价身份；普通授权、需要
   reset 的授权、EIP-5792 原子批量和 receipt 后复查共享同一 readiness 模型。
+  独立授权成功后会以最新调度上下文刷新 executable quote，并等待新的 allowance
+  decision 一并完成；期间显示“准备交易中”，失败可重试，不再回落或卡在旧的
+  “检查授权中”状态。
 - BSC 保留 FourMeme、OpenFour、Flap 内盘直连模式；募集币、方向税率和可交易
   状态以链上合约为事实源。Native 与 wrapped native 使用 WETH9 直连。
 - BSC `evm-v2-child` 已完整启用：Token List `v2Routing` 提供 Router 与母币

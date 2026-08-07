@@ -80,8 +80,6 @@ function resolveSeparatedSwapActions(input: {
   const phase = input.submitAttemptPhase;
   const approvalTransactionActive = phase === 'approving'
     || phase === 'approvalPending';
-  if (input.refreshing && !approvalTransactionActive) return checking;
-
   if (phase === 'failed') {
     return {
       resetApproval: resetHidden
@@ -101,6 +99,8 @@ function resolveSeparatedSwapActions(input: {
         : { kind: 'blocked', base: input.baseAction },
     };
   }
+
+  if (input.refreshing && !approvalTransactionActive) return checking;
 
   if (phase !== 'idle') {
     const activeKind = phase === 'approvalPending' ? 'pending' : 'submitting';
@@ -146,6 +146,13 @@ export function resolveSwapCtaModel(input: {
   const baseAction = resolveSwapAction(input.action);
   const approvalIntentActive = input.submitIntent === 'resetApproval'
     || input.submitIntent === 'approve';
+  const postApprovalReadinessActive = approvalIntentActive
+    && input.action.submitAttemptPhase === 'waitingDependencies'
+    && input.approval.kind === 'required'
+    && input.approval.refreshing;
+  if (postApprovalReadinessActive) {
+    return { layout: 'single', action: baseAction };
+  }
   const independentApproval = Boolean(
     input.action.tokenIn
     && input.action.tokenIn.address.toLowerCase() !== ZERO_ADDRESS

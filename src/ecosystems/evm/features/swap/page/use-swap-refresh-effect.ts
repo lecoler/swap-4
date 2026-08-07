@@ -71,7 +71,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       runImmediately: false,
       skipIfInFlight: true,
       dependencyKey: () =>
-        `${input.currentQuoteKey}:${input.hasActiveAmount}:${input.isPreviewFresh}:${input.allowanceReadinessKey}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}`,
+        `${input.currentQuoteKey}:${input.hasActiveAmount}:${input.isPreviewFresh}:${input.allowanceReadinessKey}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}:${input.quoteRefreshRequestRevision}`,
     });
     input.swapRefreshHandleRef.current = handle;
     if (input.currentQuoteKey && input.pendingSwapRefreshRunKeyRef.current === input.currentQuoteKey) {
@@ -110,6 +110,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.pollingQuoteContext,
     input.previewKey,
     input.quotePollingSubmitting,
+    input.quoteRefreshRequestRevision,
     input.quoteResult,
     input.readinessPrecheckKey,
     input.routeFiRecipient,

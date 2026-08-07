@@ -409,6 +409,7 @@ export function SwapPage(props: SwapPageProps) {
   const [primaryStaticContentReady, setPrimaryStaticContentReady] = useState(false);
   const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   const pendingSwapRefreshRunKeyRef = useRef('');
+  const [quoteRefreshRequestRevision, setQuoteRefreshRequestRevision] = useState(0);
   const quoteInputBurstRef = useRef<QuoteInputBurstState>();
   const balanceDirtyKeyRef = useRef('');
   const readinessPrecheckKeyRef = useRef('');
@@ -935,6 +936,7 @@ export function SwapPage(props: SwapPageProps) {
     pollingQuoteContext,
     previewKey,
     quotePollingSubmitting,
+    quoteRefreshRequestRevision,
     quoteResult,
     refreshDefaultGasPrice: wallet && gasSettings.selectedGasSpeed === 'default'
       ? gasSettings.refreshDefaultGasPriceInBackground
@@ -1305,10 +1307,12 @@ export function SwapPage(props: SwapPageProps) {
   ]);
 
   function requestExecutableQuoteRefresh(expectedQuoteKey?: string): void {
+    const requestedQuoteKey = expectedQuoteKey || currentQuoteKey;
     readinessPrecheckKeyRef.current = '';
     setFinalQuote(undefined);
     setExecutablePreviewKey('');
     setStatus('previewLoading');
+    if (requestedQuoteKey) pendingSwapRefreshRunKeyRef.current = requestedQuoteKey;
     if (expectedQuoteKey && expectedQuoteKey !== currentQuoteKey) {
       latestSwapAsyncContextRef.current = buildSwapAsyncContext({
         quoteKey: expectedQuoteKey,
@@ -1316,15 +1320,11 @@ export function SwapPage(props: SwapPageProps) {
         tokenOut,
         account: wallet?.account,
       });
-      pendingSwapRefreshRunKeyRef.current = expectedQuoteKey;
       setCurrentQuoteKey(expectedQuoteKey);
-      return;
     }
-    const handle = swapRefreshHandleRef.current;
-    if (handle) handle.runNow();
-    else if (expectedQuoteKey || currentQuoteKey) {
-      pendingSwapRefreshRunKeyRef.current = expectedQuoteKey || currentQuoteKey;
-    }
+    // 强制让 refresh effect 以最新的 submit phase 和 quote 状态重新注册；旧 handle
+    // 可能在本次 state flush 中被卸载，不能再把唯一一次显式刷新交给它。
+    setQuoteRefreshRequestRevision((revision) => revision + 1);
   };
 
   const allowanceReadinessActive = Boolean(

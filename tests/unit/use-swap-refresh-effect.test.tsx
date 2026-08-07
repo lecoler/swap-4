@@ -2,7 +2,7 @@ import { cleanup, render } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import type { RefreshTask } from '../../src/shared/scheduler/global-refresh-scheduler';
+import type { RefreshTask, RefreshTaskHandle } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import {
   preloadSwapRefreshRuntime,
@@ -29,7 +29,11 @@ const PRICE_TOKEN: Token = {
 function Harness(props: {
   chainId?: number;
   hasPriceWork?: boolean;
+  pendingSwapRefreshRunKeyRef?: { current: string };
+  quoteKey?: string;
+  quoteRefreshRequestRevision?: number;
   refreshDefaultGasPrice?: () => Promise<string | undefined>;
+  swapRefreshHandleRef?: { current: RefreshTaskHandle | null };
 }) {
   useSwapRefreshEffect({
     activePriceTokens: props.hasPriceWork ? [PRICE_TOKEN] : [],
@@ -38,13 +42,15 @@ function Harness(props: {
     balanceDirtyKey: '',
     baseSlippageBps: 50,
     chainId: props.chainId ?? 56,
-    currentQuoteKey: '',
+    currentQuoteKey: props.quoteKey ?? '',
     estimatedQuoteActive: false,
     hasActiveAmount: true,
     internalModeInitKey: '',
     isPreviewFresh: false,
     previewKey: '',
     quotePollingSubmitting: false,
+    quoteRefreshRequestRevision: props.quoteRefreshRequestRevision ?? 0,
+    pollingQuoteContext: props.quoteKey ? {} as SwapRefreshEffectInput['pollingQuoteContext'] : undefined,
     readinessPrecheckKey: '',
     status: 'idle',
     tokenPriceKey: props.hasPriceWork ? 'price-work' : '',
@@ -53,9 +59,10 @@ function Harness(props: {
     latestSwapAsyncContextRef: { current: { quoteKey: '', account: '', tokenIn: '', tokenOut: '' } },
     latestSwapStatusRef: { current: 'idle' },
     submitAttemptRef: { current: { phase: 'idle', sessionId: 0, intentKey: '' } },
-    pendingSwapRefreshRunKeyRef: { current: '' },
+    pendingSwapRefreshRunKeyRef: props.pendingSwapRefreshRunKeyRef ?? { current: '' },
     readinessPrecheckKeyRef: { current: '' },
-    swapRefreshHandleRef: { current: null },
+    setQuotePollingActive: vi.fn(),
+    swapRefreshHandleRef: props.swapRefreshHandleRef ?? { current: null },
   } as unknown as SwapRefreshEffectInput);
   return null;
 }
@@ -138,5 +145,46 @@ describe('useSwapRefreshEffect default gas refresh', () => {
     expect(task.id).toBe('swap-price:42161:gas-default');
     expect(task.intervalMs).toBe(1_000);
     expect(task.runImmediately).toBe(true);
+  });
+
+  it('delivers an explicit quote refresh to the newly registered task after state changes', () => {
+    const pendingSwapRefreshRunKeyRef = { current: '' };
+    const swapRefreshHandleRef: { current: RefreshTaskHandle | null } = { current: null };
+    const handles: Array<RefreshTaskHandle & { runNow: ReturnType<typeof vi.fn> }> = [];
+    schedulerMock.register.mockImplementation(() => {
+      const handle = {
+        update: vi.fn(),
+        unregister: vi.fn(),
+        runNow: vi.fn(),
+      };
+      handles.push(handle);
+      return handle;
+    });
+    const view = render(
+      <Harness
+        pendingSwapRefreshRunKeyRef={pendingSwapRefreshRunKeyRef}
+        quoteKey="quote-key"
+        quoteRefreshRequestRevision={0}
+        swapRefreshHandleRef={swapRefreshHandleRef}
+      />,
+    );
+    expect(handles).toHaveLength(1);
+    expect(handles[0]?.runNow).not.toHaveBeenCalled();
+
+    pendingSwapRefreshRunKeyRef.current = 'quote-key';
+    view.rerender(
+      <Harness
+        pendingSwapRefreshRunKeyRef={pendingSwapRefreshRunKeyRef}
+        quoteKey="quote-key"
+        quoteRefreshRequestRevision={1}
+        swapRefreshHandleRef={swapRefreshHandleRef}
+      />,
+    );
+
+    expect(handles).toHaveLength(2);
+    expect(handles[0]?.unregister).toHaveBeenCalledOnce();
+    expect(handles[0]?.runNow).not.toHaveBeenCalled();
+    expect(handles[1]?.runNow).toHaveBeenCalledOnce();
+    expect(pendingSwapRefreshRunKeyRef.current).toBe('');
   });
 });

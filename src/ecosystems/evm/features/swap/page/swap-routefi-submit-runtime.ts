@@ -405,6 +405,7 @@ export async function runRouteFiSubmitRuntime({
         const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
         assertCurrentRouteFiContext();
         await submitApproveTx(activeWallet, preparedFinalQuote, async (approveHash) => {
+          input.setStatus('approvalPending');
           if (resolvedFinalQuote.approval) {
             markSwapAllowanceSnapshotStale({
               chainId: input.chainId,

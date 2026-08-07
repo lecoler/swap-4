@@ -296,6 +296,32 @@ describe('resolveSwapCtaModel', () => {
     });
   });
 
+  it('shows trade preparation instead of checking approval after the receipt succeeds', () => {
+    const plan = approvalPlan();
+    expect(ctaModel(plan, {
+      action: readyInput({ submitAttemptPhase: 'waitingDependencies' }),
+      approval: { kind: 'required', plan, refreshing: true },
+      submitIntent: 'approve',
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'preparing', label: 'Preparing trade' },
+    });
+  });
+
+  it('does not let a failed approval follow-up remain masked as checking', () => {
+    const plan = approvalPlan();
+    expect(ctaModel(plan, {
+      action: readyInput({ submitAttemptPhase: 'failed' }),
+      approval: { kind: 'required', plan, refreshing: true },
+      submitIntent: 'approve',
+    })).toMatchObject({
+      layout: 'approval',
+      actions: {
+        approval: { kind: 'failed' },
+      },
+    });
+  });
+
   it('suppresses approval actions behind hard form gates', () => {
     expect(ctaModel(approvalPlan(), {
       action: readyInput({ payAmount: '' }),
