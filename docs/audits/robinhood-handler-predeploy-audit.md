@@ -2,7 +2,7 @@
 
 更新时间：2026-08-07
 
-结论：Robinhood Handler 候选实现和部署前门禁已通过，当前停在用户部署签名点。验证过程没有部署、签名、充值或广播交易。QuoteEngine 尚未注册 V4 PoolKey，因此真实 RouteFi V4 联调仍是部署后的生产门禁，不影响先部署 Handler。
+结论：Robinhood Handler 候选实现、部署前门禁和部署后双 RPC 指纹验收均已通过。用户已完成部署；本仓库的验收过程没有签名、充值或广播交易。当前 Handler 仍为零余额，QuoteEngine 尚未注册 V4 PoolKey，因此真实 RouteFi V4 联调和后续精确 `0.0001 ETH` 充值仍是生产门禁。
 
 ## 1. 候选产物
 
@@ -69,11 +69,24 @@ V4 fixture：
 
 该 fixture 不经过项目 QuoteEngine，因此不能替代 PoolKey 注册后的真实 `protocolType = 4` Route、SwapExecutor simulation 和 Gas 门禁。
 
-## 4. 部署后续
+## 4. 部署验收结果
 
-1. 用户以预期 owner 在 Robinhood / `4663` 直接部署，无构造参数。
-2. 用户返回完整 EIP-55 Handler 地址与部署交易哈希。
-3. 将地址与交易写入 `ca/robinhood/deployments/robinhood-mainnet.json`，使用两个独立 RPC 核对 receipt、creation input、runtime 与 owner。
-4. QuoteEngine 注册 V4 PoolKey 后运行无豁免候选验证和真实 V4 Handler 联调。
-5. 严格 V4 门禁通过后，用户单独确认并充值精确 `0.0001 ETH`，再运行 funded 门禁。
-6. 只有部署、V4、funded 与前端验收全部完成后，Robinhood 才能进入生产 Registry。
+- Handler：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
+- 部署交易：[`0x6b8c2d26…27a5`](https://robinhoodchain.blockscout.com/tx/0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5)
+- 区块：`30028438`
+- 部署者：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`
+- receipt：`success`
+- transaction：直接 contract creation，value 为 `0 ETH`
+- Gas used：`4,105,481`
+- creation hash：`0x893d328b2009323ac93598620e4c957733623119c03904fc5264ae047ad24c78`
+- runtime hash：`0x59b63d4a8ca8a4c98b04e3e58e13f37b688d07a5a137f6748c52954aa5ecf653`
+- immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`
+- 当前余额：`0 ETH`
+
+两个独立 HTTP RPC 对 chain ID、交易、receipt、creation input、runtime、owner 和余额返回一致。部署后的 `price` 与 `security` 验证均通过；未充值的 routed-tax 只读验证通过 `stateOverride` 注入固定样本，返回 `statusBits=7`、`failedStage=0`，未改变链上余额。
+
+## 5. 后续门禁
+
+1. QuoteEngine 注册 V4 PoolKey 后运行无豁免候选验证和真实 V4 Handler 联调。
+2. 严格 V4 门禁通过后，用户单独确认并充值精确 `0.0001 ETH`，再运行 funded 门禁。
+3. 只有 V4、funded 与前端验收全部完成后，Robinhood 才能进入生产 Registry。

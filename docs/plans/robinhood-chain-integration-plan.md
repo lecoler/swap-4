@@ -2,9 +2,10 @@
 
 更新时间：2026-08-07
 
-状态：执行中，已完成 RPC、基础链上候选与 Handler 部署候选，当前等待用户部署 Handler；Robinhood
-业务配置尚未进入生产 Registry。QuoteEngine V4 PoolKey 尚未注册，真实 V4 Route 最终验收待执行。该外部依赖不阻塞 Handler
-实现、用户部署和前端代码接入，只阻塞生产 Registry、生产构建与发布
+状态：执行中，已完成 RPC、基础链上候选、Handler 候选和部署后双 RPC 指纹验收；当前继续
+前端代码接入。Robinhood 业务配置尚未进入生产 Registry。QuoteEngine V4 PoolKey 尚未注册，
+真实 V4 Route 最终验收待执行。该外部依赖不阻塞前端代码接入，只阻塞生产 Registry、
+生产构建与发布。
 
 ## 1. 交付目标与执行边界
 
@@ -453,8 +454,10 @@ ca/robinhood/
 同时增加 Robinhood 的 candidate price/security、部署后 price/security、funded、withdraw
 和总体验证命令。命令与状态变更顺序固定为：
 
-候选结果记录在 `docs/audits/robinhood-handler-predeploy-audit.md`；源码、测试和部署资料位于
-`ca/robinhood/`。候选已通过，deployment JSON 保持空地址，等待用户部署。
+候选和部署验收结果记录在 `docs/audits/robinhood-handler-predeploy-audit.md`；源码、测试和
+部署资料位于 `ca/robinhood/`。Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
+已通过双 RPC receipt、creation input、runtime、owner 与零余额验收，deployment JSON 已记录
+部署交易；当前状态为 `deployed-pending-v4`。
 
 ```powershell
 pnpm run validate:handler:robinhood:price:candidate
@@ -650,7 +653,7 @@ Control Chrome 与用户签名验收结果统一写入
       QuoteResult 至少包含一个有效 `protocolType = 4` leg；
 - [ ] V4 Exact Input 的 simulation 和 `eth_estimateGas` 均成功；
 - [ ] RouteFi ERC-20 唯一 spender 为 SwapExecutor；
-- [ ] Handler 由用户部署，部署 receipt、runtime、owner、Oracle、提款和候选 fixture 验证通过；
+- [x] Handler 由用户部署，部署 receipt、runtime、owner、Oracle、提款和候选 fixture 验证通过；
 - [ ] 严格 V4 候选验证通过后，Handler 充值精确 `0.0001 ETH` 并通过真实价格、V2/V3
       paired-route 和 V4 independent-route 测税；回归币按执行区块实际 Route 动态选择，
       WOOF/MOW 不参与门禁，DEALSEAL 完全排除；

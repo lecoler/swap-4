@@ -1,6 +1,6 @@
 # Robinhood RouteFi Handler
 
-本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。当前状态为 **候选已完成，等待用户部署**；`deployments/robinhood-mainnet.json` 中的 Handler 地址与交易哈希必须在部署后验收通过才能填写。
+本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。当前状态为 **已部署并通过双 RPC 指纹验收，等待 V4 PoolKey 注册和后续充值**。已验收 Handler 为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。
 
 ## 固定依赖
 
@@ -58,13 +58,25 @@ V4 价格 fixture 使用真实 Robinhood 池：token `0xe934e36A439C94017B64a3Fe
 
 最近一次只读估算为 `4,184,879 gas`；候选脚本按 20% 余量给出 `5,021,855 gas`。当次建议最大费用为 `0.0378816 gwei`、理论最大成本约 `0.000190235902368 ETH`。Gas 和费率会随链状态变化，部署前必须重新运行 security candidate，并以钱包当时的预估和用户确认值为准。
 
-## 用户部署交接
+## 部署验收
 
-1. 重新运行三个 candidate 命令和提款测试，确认源码指纹未变化。
-2. 在 Robinhood / `4663` 上以 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` 直接部署 `Handler.sol` 的 `Handler`，无构造参数；使用上述编译设置。
-3. 返回完整 EIP-55 Handler 地址和部署交易哈希。不要在部署步骤同时充值。
-4. 验收脚本将通过两个独立 RPC 核对 receipt、creation input、runtime、owner、Oracle 和只读功能；按项目要求不读取 EIP-1967 槽。
-5. QuoteEngine 注册 V4 PoolKey 且严格候选门禁通过后，再由用户确认并向 Handler 单独充值精确 `0.0001 ETH`。
+- Handler：[`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`](https://robinhoodchain.blockscout.com/address/0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17)
+- 部署交易：[`0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5`](https://robinhoodchain.blockscout.com/tx/0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5)
+- 区块：`30028438`
+- 部署者与 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`
+- 部署交易 value：`0 ETH`
+- 部署时 Gas used：`4,105,481`
+- 状态：receipt 成功；creation input、18,740-byte runtime、owner 和零余额在两个独立 RPC 上一致。
+- owner 注入后的 runtime hash：`0x59b63d4a8ca8a4c98b04e3e58e13f37b688d07a5a137f6748c52954aa5ecf653`
+
+部署后 `security` 与 `price` 验证均已通过；未签名、充值或广播额外交易。未充值时，安全验证使用 `eth_call` 的 `stateOverride` 提供固定 `0.0001 ETH` 样本，链上 Handler 余额保持为零。
+
+## 后续交接
+
+1. QuoteEngine 注册 V4 PoolKey。
+2. 不带 pending 豁免重新运行严格 Robinhood 候选门禁，并用真实 `protocolType = 4` Route 验证已部署 Handler。
+3. 严格 V4 门禁通过后，再由用户确认并向 Handler 单独充值精确 `0.0001 ETH`。
+4. 写入充值交易哈希并运行 funded 与总体验证。
 
 部署后填写：
 
@@ -72,8 +84,8 @@ V4 价格 fixture 使用真实 Robinhood 池：token `0xe934e36A439C94017B64a3Fe
 {
   "schemaVersion": 1,
   "chainId": 4663,
-  "handlerAddress": "<checksummed-handler-address>",
-  "deploymentTxHash": "<deployment-transaction-hash>",
+  "handlerAddress": "0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17",
+  "deploymentTxHash": "0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5",
   "fundingTxHash": null
 }
 ```
