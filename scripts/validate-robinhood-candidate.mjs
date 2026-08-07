@@ -81,6 +81,9 @@ const REGRESSION_TOKENS = [
 
 // MOW and every user-designated special token are intentionally excluded.
 const V4_CANDIDATE_TOKENS = [
+  // User-provided LEVCAT V4 sample, verified on Robinhood Blockscout:
+  // https://robinhoodchain.blockscout.com/address/0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc
+  getAddress('0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc'),
   getAddress('0xe934e36A439C94017B64a3FecE66AF12099aBF50'),
   getAddress('0x6245e67affA44a23077f0Ea7f981a8DC743a0c47'),
   getAddress('0x2E8c31162b855A2ffa90F6F8634643Ad6F111e18'),

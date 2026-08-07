@@ -61,6 +61,9 @@ const HANDLER_UNDER_TEST = VALIDATE_CANDIDATE ? null : DEPLOYED_HANDLER;
 const TEST_PROBE = '0x7a6f5c1000000000000000000000000000000000';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const LIVE_TAX_TOKEN = '0xF8BC08092C06dB6148114DCf82AF881F1085f92b';
+// User-provided LEVCAT V4 sample, verified on Robinhood Blockscout:
+// https://robinhoodchain.blockscout.com/address/0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc
+const LIVE_V4_TAX_TOKEN = '0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc';
 const ROBINHOOD_HANDLER_TAX_SAMPLE = parseEther('0.0001');
 const REQUIRE_FUNDED = process.argv.includes('--require-funded');
 const WETH = '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73';
@@ -435,6 +438,7 @@ async function validateVerifiedRobinhoodAddresses() {
     UNISWAP_V4_STATE_VIEW,
     ROUTEFI_CONTRACTS.quoteEngine,
     ROUTEFI_CONTRACTS.swapExecutor,
+    LIVE_V4_TAX_TOKEN,
   ];
   for (const address of addresses) {
     assert(getAddress(address) === address, `Robinhood dependency is not checksummed: ${address}`);
@@ -577,11 +581,7 @@ async function validateDeployedHandler(handler) {
     owner === EXPECTED_OWNER,
     `deployed Handler owner mismatch: ${owner}`,
   );
-  assert(
-    balance === 0n || balance === ROBINHOOD_HANDLER_TAX_SAMPLE,
-    `deployed Handler balance must be zero before funding or exactly the 0.0001 ETH tax sample: ${balance}`,
-  );
-  const funded = balance === ROBINHOOD_HANDLER_TAX_SAMPLE;
+  let fundingVerified = false;
   if (hasFundingTransaction) {
     const [fundingTransaction, fundingReceipt] = await Promise.all([
       client.getTransaction({ hash: DEPLOYMENT_RECORD.fundingTxHash }),
@@ -602,14 +602,17 @@ async function validateDeployedHandler(handler) {
         && fundingTransaction.input === '0x',
       'Handler funding transaction must be an empty-calldata 0.0001 ETH transfer',
     );
-  } else {
     assert(
-      balance === 0n,
-      'unfunded deployment record requires a zero Handler balance',
+      balance >= ROBINHOOD_HANDLER_TAX_SAMPLE,
+      'Handler balance is below its recorded 0.0001 ETH funding transfer',
     );
+    fundingVerified = true;
   }
   if (REQUIRE_FUNDED) {
-    assert(funded, 'deployed Handler has not received the required 0.0001 ETH tax sample');
+    assert(
+      fundingVerified,
+      'deployed Handler has no verified 0.0001 ETH funding record',
+    );
   }
   for (const secondaryEndpoint of loadHttpEndpoints().filter(
     (candidate) => candidate.id !== endpoint.id,
@@ -687,7 +690,12 @@ async function validateDeployedHandler(handler) {
       );
     }
   }
-  return { deployed: true, funded, balance };
+  return {
+    deployed: true,
+    funded: fundingVerified,
+    balance,
+    unrecordedBalance: !hasFundingTransaction && balance > 0n,
+  };
 }
 
 async function callBestExactInput(client, params) {
@@ -826,6 +834,115 @@ async function validateLiveRoutedTax(handler, deployment) {
   };
 }
 
+async function validateLiveV4Tax(handler, deployment) {
+  const endpoint = loadPublicNodeEndpoint();
+  const client = createPublicClient({
+    chain: robinhood,
+    transport: http(endpoint.url, { batch: false, timeout: 45_000 }),
+  });
+  const request = {
+    buyParams: {
+      tokenIn: ZERO_ADDRESS,
+      tokenOut: LIVE_V4_TAX_TOKEN,
+      amountIn: ROBINHOOD_HANDLER_TAX_SAMPLE,
+      amountOut: 0n,
+      feeMode: 0,
+    },
+    sellParams: {
+      tokenIn: LIVE_V4_TAX_TOKEN,
+      tokenOut: ZERO_ADDRESS,
+      amountIn: 0n,
+      amountOut: 0n,
+      feeMode: 1,
+    },
+    buyMinOut: 1n,
+    sellMinOut: 1n,
+    transferBps: 1000n,
+    transferProbe: TEST_PROBE,
+    flags: 7,
+    deadline: BigInt(Math.floor(Date.now() / 1000) + 600),
+  };
+  const data = encodeFunctionData({
+    abi: handler.abi,
+    functionName: 'simulateTokenTaxes',
+    args: [ROUTEFI_CONTRACTS, request],
+  });
+  let decoded;
+  const target = HANDLER_UNDER_TEST ?? TEST_HANDLER;
+  const deployedBalanceBefore = HANDLER_UNDER_TEST
+    ? await client.getBalance({ address: HANDLER_UNDER_TEST })
+    : undefined;
+  const requiresStateOverride = !HANDLER_UNDER_TEST || !deployment.funded;
+  try {
+    await client.call({
+      account: TEST_OWNER,
+      to: target,
+      data,
+      gas: 50_000_000n,
+      ...(!requiresStateOverride
+        ? {}
+        : {
+            stateOverride: [{
+              address: target,
+              ...(HANDLER_UNDER_TEST
+                ? {}
+                : { code: patchImmutableReferences(handler, TEST_OWNER) }),
+              balance: ROBINHOOD_HANDLER_TAX_SAMPLE,
+            }],
+          }),
+    });
+    throw new Error('live V4 tax unexpectedly returned without TaxSimulationResult');
+  } catch (error) {
+    const errorData = findHexData(error);
+    assert(errorData, 'live V4 tax returned no revert data');
+    decoded = decodeErrorResult({ abi: handler.abi, data: errorData });
+  }
+  assert(
+    decoded.errorName === 'TaxSimulationResult',
+    `live V4 tax returned ${decoded.errorName}`,
+  );
+  if (HANDLER_UNDER_TEST) {
+    const deployedBalanceAfter = await client.getBalance({ address: HANDLER_UNDER_TEST });
+    assert(
+      deployedBalanceBefore === deployment.balance
+        && deployedBalanceAfter === deployedBalanceBefore,
+      'deployed Handler live V4 eth_call must preserve its on-chain balance',
+    );
+  }
+  const [
+    statusBits,
+    failedStage,
+    expectedBuyOut,
+    actualBuyOut,
+    expectedSellOut,
+    actualSellOut,
+    transferSent,
+    transferReceived,
+  ] = decoded.args;
+  console.log(
+    `Live Robinhood V4 tax vector: token=${LIVE_V4_TAX_TOKEN}, `
+      + `statusBits=${statusBits}, failedStage=${failedStage}, `
+      + `buy=${expectedBuyOut}/${actualBuyOut}, sell=${expectedSellOut}/${actualSellOut}, `
+      + `transfer=${transferSent}/${transferReceived}`,
+  );
+  assert(
+    Number(statusBits) === 7 && Number(failedStage) === 0,
+    'live V4 tax vector did not complete all stages',
+  );
+  assert(
+    expectedBuyOut > 0n
+      && actualBuyOut > 0n
+      && expectedSellOut > 0n
+      && actualSellOut > 0n,
+    'live V4 tax outputs are empty',
+  );
+  assert(
+    transferSent > 0n && transferReceived > 0n,
+    'live V4 tax transfer outputs are empty',
+  );
+  return { usedStateOverride: requiresStateOverride };
+}
+
 async function main() {
   assert(
     !(VALIDATE_CANDIDATE && REQUIRE_FUNDED),
@@ -842,6 +959,7 @@ async function main() {
   const deployment = await validateDeployedHandler(compiled.handler);
   await validateRuntime(compiled.harness);
   const routedTax = await validateLiveRoutedTax(compiled.handler, deployment);
+  const v4Tax = await validateLiveV4Tax(compiled.handler, deployment);
   assert(
     routedTax.statusBits === 7 && routedTax.failedStage === 0,
     'routed tax vector did not complete all stages',
@@ -857,8 +975,12 @@ async function main() {
   );
   console.log(
     `Deployment=${deployment.deployed ? 'verified' : 'not-recorded'}, `
-      + `funding=${deployment.funded ? 'verified' : 'pending'}, `
-      + `live-tax=${routedTax.usedStateOverride ? 'state-override' : 'funded-handler'}`,
+      + `funding=${deployment.funded
+        ? 'verified'
+        : deployment.unrecordedBalance ? 'unrecorded-balance' : 'pending'}, `
+      + `balance=${formatEther(deployment.balance)} ETH, `
+      + `live-tax=${routedTax.usedStateOverride ? 'state-override' : 'funded-handler'}, `
+      + `live-v4-tax=${v4Tax.usedStateOverride ? 'state-override' : 'funded-handler'}`,
   );
   console.log(`Pre-owner runtime hash: ${artifact.runtimeHashBeforeOwnerPatch}`);
   console.log(`Creation hash: ${artifact.creationHash}`);

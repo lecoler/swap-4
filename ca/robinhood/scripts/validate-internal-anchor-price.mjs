@@ -56,6 +56,14 @@ await validateInternalAnchorPrice({
       ),
     },
     {
+      label: 'V4 LEVCAT token',
+      // User-provided V4 sample, verified on Robinhood Blockscout:
+      // https://robinhoodchain.blockscout.com/address/0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc
+      token: getAddress(
+        '0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc',
+      ),
+    },
+    {
       label: 'USDG',
       token: getAddress(
         '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168',
