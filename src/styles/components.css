@@ -1146,22 +1146,22 @@ html[data-theme='dark'] .brand-title {
   border-radius: 5px;
   cursor: pointer;
   display: inline-flex;
-  flex: 0 0 18px;
-  height: 18px;
+  flex: 0 0 16px;
+  height: 16px;
   justify-content: center;
   padding: 0;
   position: relative;
   transition:
     background-color var(--motion-fast),
     box-shadow var(--motion-fast);
-  width: 18px;
+  width: 16px;
 }
 
 .amount-wallet-action img {
   display: block;
-  height: 18px;
+  height: 16px;
   object-fit: contain;
-  width: 18px;
+  width: 16px;
 }
 
 .amount-wallet-action:hover:not(:disabled),
