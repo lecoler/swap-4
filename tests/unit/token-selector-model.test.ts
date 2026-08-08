@@ -73,6 +73,8 @@ describe('token selector model', () => {
       'WOKB',
       'USDC',
       'WETH',
+      'USDT',
+      'USD₮0',
     ]);
   });
 

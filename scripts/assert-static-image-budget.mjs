@@ -14,7 +14,6 @@ const plannedUnreferencedImages = new Set([
   '/assets/pools/okiev2.webp',
   '/assets/pools/potatoswap.webp',
   '/assets/pools/xls.webp',
-  '/assets/tokens/196/usdc.webp',
 ]);
 const implicitPublicImages = new Set(['/favicon.ico']);
 
@@ -184,9 +183,23 @@ if (await exists(forbiddenFixtureRoot)) {
 const violations = [];
 const publicFiles = await walk(publicRoot);
 const imageFiles = publicFiles.filter((file) => imageExtensions.has(path.extname(file).toLowerCase()));
+const sharedAssetByStem = new Map(
+  imageFiles
+    .map((file) => path.relative(publicRoot, file).replaceAll('\\', '/'))
+    .filter((relative) => relative.startsWith('assets/shared/'))
+    .map((relative) => [path.parse(relative).name.toLowerCase(), relative]),
+);
 const hashes = new Map();
 for (const file of imageFiles) {
   const relative = path.relative(publicRoot, file).replaceAll('\\', '/');
+  if (relative.startsWith('assets/tokens/')) {
+    const canonicalSharedAsset = sharedAssetByStem.get(path.parse(relative).name.toLowerCase());
+    if (canonicalSharedAsset) {
+      violations.push(
+        `${relative}: chain-scoped image shadows shared asset ${canonicalSharedAsset}`,
+      );
+    }
+  }
   const budget = budgets.find((candidate) => relative === candidate.prefix || relative.startsWith(candidate.prefix));
   const info = await stat(file);
   const buffer = await readFile(file);

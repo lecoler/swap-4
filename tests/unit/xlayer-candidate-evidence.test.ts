@@ -23,6 +23,23 @@ describe('X Layer candidate evidence fixture', () => {
       expect(contract.runtimeBytes).toBeGreaterThan(0);
       expect(contract.runtimeHash).toMatch(/^0x[0-9a-f]{64}$/);
     }
+    expect(evidence.tokens).toMatchObject({
+      usdt: { name: 'Tether USD', symbol: 'USDT', decimals: 6 },
+      usdt0: { name: 'USD₮0', symbol: 'USD₮0', decimals: 6 },
+    });
+    expect(evidence.contracts.usdt0.proxy).toMatchObject({
+      kind: 'eip1967',
+      implementationRuntimeBytes: 17861,
+    });
+    expect(getAddress(evidence.contracts.usdt0.proxy.implementationAddress)).toBe(
+      evidence.contracts.usdt0.proxy.implementationAddress,
+    );
+    expect(getAddress(evidence.contracts.usdt0.proxy.adminAddress)).toBe(
+      evidence.contracts.usdt0.proxy.adminAddress,
+    );
+    expect(evidence.contracts.usdt0.proxy.implementationRuntimeHash).toMatch(
+      /^0x[0-9a-f]{64}$/,
+    );
   });
 
   it('freezes five Router02-compatible V2 venues and their onchain fee math', () => {

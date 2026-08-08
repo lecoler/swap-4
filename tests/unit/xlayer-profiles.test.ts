@@ -16,6 +16,8 @@ import {
   X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS,
   X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
   X_LAYER_USDC_ADDRESS,
+  X_LAYER_USDT0_ADDRESS,
+  X_LAYER_USDT_ADDRESS,
   X_LAYER_WETH_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
 } from '../../src/ecosystems/evm/config/profiles/xlayer/addresses';
@@ -51,6 +53,8 @@ describe('X Layer production profiles', () => {
     const addresses = [
       X_LAYER_WOKB_ADDRESS,
       X_LAYER_USDC_ADDRESS,
+      X_LAYER_USDT_ADDRESS,
+      X_LAYER_USDT0_ADDRESS,
       X_LAYER_WETH_ADDRESS,
       X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS,
       X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
@@ -99,7 +103,13 @@ describe('X Layer production profiles', () => {
       '/assets/native/xlayer.png',
     );
     expect(getTokenAsset(X_LAYER_CHAIN_ID, X_LAYER_USDC_ADDRESS).src).toBe(
-      '/assets/tokens/196/usdc.webp',
+      '/assets/shared/usdc.webp',
+    );
+    expect(getTokenAsset(X_LAYER_CHAIN_ID, X_LAYER_USDT_ADDRESS).src).toBe(
+      '/assets/shared/usdt.png',
+    );
+    expect(getTokenAsset(X_LAYER_CHAIN_ID, X_LAYER_USDT0_ADDRESS).src).toBe(
+      '/assets/shared/usdt0.svg',
     );
   });
 
@@ -109,6 +119,8 @@ describe('X Layer production profiles', () => {
       'WOKB',
       'USDC',
       'WETH',
+      'USDT',
+      'USD₮0',
     ]);
     expect(X_LAYER_TOKEN_PROFILE.defaultTokenOutAddress).toBe(X_LAYER_USDC_ADDRESS);
     expect(X_LAYER_GAS_PROFILE.presets.map((preset) => [preset.key, preset.gwei])).toEqual([

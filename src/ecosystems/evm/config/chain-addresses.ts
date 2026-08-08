@@ -17,6 +17,12 @@ export const X_LAYER_WOKB_ADDRESS = '0xe538905cf8410324e03A5A23C1c177a474D59b2b'
 // Native X Layer USDC:
 // https://web3.okx.com/zh-hans/explorer/x-layer/evm/address/0x74b7F16337b8972027F6196A17a631aC6dE26d22
 export const X_LAYER_USDC_ADDRESS = '0x74b7F16337b8972027F6196A17a631aC6dE26d22';
+// X Layer USDT metadata is published by the OKX X Layer Data API:
+// https://web3.okx.com/onchainos/dev-docs/xlayer/developer/data/token-list
+export const X_LAYER_USDT_ADDRESS = '0x1E4a5963aBFD975d8c9021ce480b42188849D41d';
+// Canonical X Layer USD₮0 upgradeable proxy published by OKX:
+// https://www.okx.com/help/usdt0-faq
+export const X_LAYER_USDT0_ADDRESS = '0x779Ded0c9e1022225f8E0630b35a9b54bE713736';
 // Verified X Layer WETH:
 // https://web3.okx.com/zh-hans/explorer/x-layer/evm/address/0x5A77f1443D16ee5761d310e38b62f77f726bC71c
 export const X_LAYER_WETH_ADDRESS = '0x5A77f1443D16ee5761d310e38b62f77f726bC71c';

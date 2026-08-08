@@ -40,7 +40,7 @@
 
 ## 代币与 FeeMode
 
-- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST，Base 为 ETH/WETH/USDC/EURC，Ethereum 为 ETH/WETH/USDC/USDT/DAI，Arbitrum 为 ETH/WETH/USDC/USD₮0/DAI，PGP 为 PGA/WPGA/FIST/BTCD，X Layer 为 OKB/WOKB/USDC/WETH，Robinhood 为 ETH/WETH/USDG。
+- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST，Base 为 ETH/WETH/USDC/EURC，Ethereum 为 ETH/WETH/USDC/USDT/DAI，Arbitrum 为 ETH/WETH/USDC/USD₮0/DAI，PGP 为 PGA/WPGA/FIST/BTCD，X Layer 为 OKB/WOKB/USDC/WETH/USDT/USD₮0，Robinhood 为 ETH/WETH/USDG。
 - 普通 RouteFi 交易至少一侧必须是当前链 common token。异常缓存按链回退 BNB/USDT 或 ETH/USDC；选币时若两侧均非常用，保留新选择并把另一侧重置为当前链原生币。
 - BNB、Base ETH、Ethereum ETH、Arbitrum ETH、Robinhood ETH、PGA 与 OKB 在 quote/swap 参数中使用零地址 sentinel。
 - `FROM_INPUT=0`：base -> token、base -> base，以及 Handler 买入测税。

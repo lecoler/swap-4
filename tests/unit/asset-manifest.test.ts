@@ -60,7 +60,7 @@ describe('asset manifest', () => {
       .toBe('/assets/shared/usdc.webp');
     expect(getTokenAsset(42161, '0xFd086bC7CD5C481DCC9C85ebE478A1C0b69FCbb9')).toEqual({
       label: 'USD₮0',
-      src: '/assets/tokens/42161/usdt0.svg',
+      src: '/assets/shared/usdt0.svg',
     });
     expect(getTokenAsset(42161, '0xDA10009cBd5D07dd0CeCc66161FC93D7c9000da1').src)
       .toBe('/assets/shared/dai.webp');
@@ -81,9 +81,17 @@ describe('asset manifest', () => {
     expect(getTokenAsset(196, '0xe538905cf8410324e03A5A23C1c177a474D59b2b').src)
       .toBe('/assets/native/xlayer.png');
     expect(getTokenAsset(196, '0x74b7F16337b8972027F6196A17a631aC6dE26d22').src)
-      .toBe('/assets/tokens/196/usdc.webp');
+      .toBe('/assets/shared/usdc.webp');
     expect(getTokenAsset(196, '0x5A77f1443D16ee5761d310e38b62f77f726bC71c').src)
       .toBe('/assets/shared/weth.png');
+    expect(getTokenAsset(196, '0x1E4a5963aBFD975d8c9021ce480b42188849D41d')).toEqual({
+      label: 'USDT',
+      src: '/assets/shared/usdt.png',
+    });
+    expect(getTokenAsset(196, '0x779Ded0c9e1022225f8E0630b35a9b54bE713736')).toEqual({
+      label: 'USD₮0',
+      src: '/assets/shared/usdt0.svg',
+    });
     expect(getTokenAsset(4663, '0x0000000000000000000000000000000000000000')).toEqual({
       label: 'ETH',
       src: '/assets/shared/ethereum.png',

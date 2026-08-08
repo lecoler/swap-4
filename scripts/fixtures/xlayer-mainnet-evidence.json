@@ -14,7 +14,9 @@
     "quickswap": "https://docs.quickswap.exchange/overview/contracts-and-addresses",
     "oracle": "https://data.chain.link/feeds/xlayer/xlayer/okb-usd",
     "sequencer": "https://docs.chain.link/data-feeds/l2-sequencer-feeds",
-    "explorer": "https://www.oklink.com/zh-hans/x-layer/evm"
+    "explorer": "https://www.oklink.com/zh-hans/x-layer/evm",
+    "usdt": "https://web3.okx.com/onchainos/dev-docs/xlayer/developer/data/token-list",
+    "usdt0": "https://www.okx.com/help/usdt0-faq"
   },
   "contracts": {
     "wokb": {
@@ -26,6 +28,23 @@
       "address": "0x74b7F16337b8972027F6196A17a631aC6dE26d22",
       "runtimeBytes": 1550,
       "runtimeHash": "0xe8de16445c59006a2552e1a6faebcd94e3660a4b2ecbdbc8f0bb206d436b040e"
+    },
+    "usdt": {
+      "address": "0x1E4a5963aBFD975d8c9021ce480b42188849D41d",
+      "runtimeBytes": 5802,
+      "runtimeHash": "0xc07d586fcd1033e2d079f2f29ab5f5ecd2199cc472118d083281b0328d117c3c"
+    },
+    "usdt0": {
+      "address": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+      "runtimeBytes": 2227,
+      "runtimeHash": "0x4d9be648c5bf39973670d9f8b481d5d0b971e6a2db2deccc6b98cde21c5dd83e",
+      "proxy": {
+        "kind": "eip1967",
+        "implementationAddress": "0x1EC7df9e74bE05cb5A456ACa2DC1AC2CeC9AB6A3",
+        "implementationRuntimeBytes": 17861,
+        "implementationRuntimeHash": "0x61466328a9d17e782f4a37d32db189f981ce32e45de6a4668c3f7bb1cd8d49ae",
+        "adminAddress": "0xF555A12bfFAEf20cC201A74ae6513Cb4aaDB34B9"
+      }
     },
     "weth": {
       "address": "0x5A77f1443D16ee5761d310e38b62f77f726bC71c",
@@ -127,6 +146,16 @@
     "usdc": {
       "name": "USD Coin",
       "symbol": "USDC",
+      "decimals": 6
+    },
+    "usdt": {
+      "name": "Tether USD",
+      "symbol": "USDT",
+      "decimals": 6
+    },
+    "usdt0": {
+      "name": "USD₮0",
+      "symbol": "USD₮0",
       "decimals": 6
     },
     "weth": {

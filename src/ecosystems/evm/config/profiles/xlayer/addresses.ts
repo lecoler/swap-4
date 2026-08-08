@@ -2,6 +2,8 @@ export const X_LAYER_CHAIN_ID = 196 as const;
 
 export {
   X_LAYER_USDC_ADDRESS,
+  X_LAYER_USDT0_ADDRESS,
+  X_LAYER_USDT_ADDRESS,
   X_LAYER_WETH_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
 } from '../../chain-addresses';

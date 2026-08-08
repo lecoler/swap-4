@@ -16,10 +16,16 @@ const EVIDENCE_PATH = path.join(
   'fixtures',
   'xlayer-mainnet-evidence.json',
 );
+const EIP1967_IMPLEMENTATION_SLOT =
+  '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc';
+const EIP1967_ADMIN_SLOT =
+  '0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103';
+const EIP1967_BEACON_SLOT =
+  '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50';
 const EIP1967_SLOTS = [
-  '0x360894a13ba1a3210667c828492db98dca3e2076cc3735a920a3ca505d382bbc',
-  '0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103',
-  '0xa3f0ad74e5423aebfd80d3ef4346578335a9a72aeaee59ff6cb3582b35133d50',
+  EIP1967_IMPLEMENTATION_SLOT,
+  EIP1967_ADMIN_SLOT,
+  EIP1967_BEACON_SLOT,
 ];
 const ZERO_STORAGE = `0x${'0'.repeat(64)}`;
 
@@ -375,12 +381,61 @@ async function validateRuntimeEvidence(endpoint, evidence) {
     const runtimeHash = keccak256(runtime);
     assert(runtimeBytes === contract.runtimeBytes, `${endpoint.id} ${key} runtime size drift`);
     assert(runtimeHash === contract.runtimeHash, `${endpoint.id} ${key} runtime hash drift`);
-    for (const slot of EIP1967_SLOTS) {
-      const value = await rpc(
-        endpoint,
-        'eth_getStorageAt',
-        [address, slot, evidence.fixedBlock.hex],
+    const proxySlots = Object.fromEntries(await Promise.all(
+      EIP1967_SLOTS.map(async (slot) => [
+        slot,
+        await rpc(
+          endpoint,
+          'eth_getStorageAt',
+          [address, slot, evidence.fixedBlock.hex],
+        ),
+      ]),
+    ));
+    if (contract.proxy) {
+      assert(contract.proxy.kind === 'eip1967', `${key} has an unsupported proxy kind`);
+      const implementationAddress = getAddress(
+        `0x${proxySlots[EIP1967_IMPLEMENTATION_SLOT].slice(-40)}`,
       );
+      const adminAddress = getAddress(`0x${proxySlots[EIP1967_ADMIN_SLOT].slice(-40)}`);
+      assert(
+        implementationAddress === contract.proxy.implementationAddress,
+        `${endpoint.id} ${key} implementation drift`,
+      );
+      assert(adminAddress === contract.proxy.adminAddress, `${endpoint.id} ${key} admin drift`);
+      assert(
+        proxySlots[EIP1967_BEACON_SLOT] === '0x0'
+          || proxySlots[EIP1967_BEACON_SLOT] === ZERO_STORAGE,
+        `${endpoint.id} ${key} beacon slot drift`,
+      );
+      const implementationRuntime = await rpc(
+        endpoint,
+        'eth_getCode',
+        [implementationAddress, evidence.fixedBlock.hex],
+      );
+      assert(implementationRuntime !== '0x', `${endpoint.id} ${key} implementation is empty`);
+      const implementationRuntimeBytes = (implementationRuntime.length - 2) / 2;
+      const implementationRuntimeHash = keccak256(implementationRuntime);
+      assert(
+        implementationRuntimeBytes === contract.proxy.implementationRuntimeBytes,
+        `${endpoint.id} ${key} implementation size drift`,
+      );
+      assert(
+        implementationRuntimeHash === contract.proxy.implementationRuntimeHash,
+        `${endpoint.id} ${key} implementation hash drift`,
+      );
+      runtimes[key] = {
+        bytes: runtimeBytes,
+        hash: runtimeHash,
+        proxy: {
+          implementationAddress,
+          implementationRuntimeBytes,
+          implementationRuntimeHash,
+          adminAddress,
+        },
+      };
+      continue;
+    }
+    for (const value of Object.values(proxySlots)) {
       assert(
         value === '0x0' || value === ZERO_STORAGE,
         `${endpoint.id} ${key} has a non-zero EIP-1967 slot`,
@@ -393,7 +448,7 @@ async function validateRuntimeEvidence(endpoint, evidence) {
 
 async function validateTokensAndWrappedNative(endpoint, evidence) {
   const block = evidence.fixedBlock.hex;
-  for (const key of ['wokb', 'usdc', 'weth']) {
+  for (const key of Object.keys(evidence.tokens)) {
     const address = evidence.contracts[key].address;
     const expected = evidence.tokens[key];
     const [name, symbol, decimals] = await Promise.all([

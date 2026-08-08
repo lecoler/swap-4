@@ -40,7 +40,7 @@ export const ARBITRUM_TOKEN_PROFILE = {
       symbol: 'USD₮0',
       name: 'USD₮0',
       decimals: 6,
-      logoUrl: '/assets/tokens/42161/usdt0.svg',
+      logoUrl: '/assets/shared/usdt0.svg',
     },
     {
       chainId: 42161,

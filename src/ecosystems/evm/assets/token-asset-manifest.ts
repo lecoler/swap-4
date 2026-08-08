@@ -14,6 +14,8 @@ import {
   ROBINHOOD_USDG_ADDRESS,
   ROBINHOOD_WETH_ADDRESS,
   X_LAYER_USDC_ADDRESS,
+  X_LAYER_USDT0_ADDRESS,
+  X_LAYER_USDT_ADDRESS,
   X_LAYER_WETH_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
 } from '../config/chain-addresses';
@@ -92,7 +94,7 @@ const tokenAssets: Record<string, AssetInfo> = {
   },
   [`42161:${ARBITRUM_USDT0_ADDRESS.toLowerCase()}`]: {
     label: 'USD₮0',
-    src: '/assets/tokens/42161/usdt0.svg',
+    src: '/assets/shared/usdt0.svg',
   },
   [`42161:${ARBITRUM_DAI_ADDRESS.toLowerCase()}`]: {
     label: 'DAI',
@@ -116,11 +118,19 @@ const tokenAssets: Record<string, AssetInfo> = {
   },
   [`196:${X_LAYER_USDC_ADDRESS.toLowerCase()}`]: {
     label: 'USDC',
-    src: '/assets/tokens/196/usdc.webp',
+    src: '/assets/shared/usdc.webp',
   },
   [`196:${X_LAYER_WETH_ADDRESS.toLowerCase()}`]: {
     label: 'WETH',
     src: '/assets/shared/weth.png',
+  },
+  [`196:${X_LAYER_USDT_ADDRESS.toLowerCase()}`]: {
+    label: 'USDT',
+    src: '/assets/shared/usdt.png',
+  },
+  [`196:${X_LAYER_USDT0_ADDRESS.toLowerCase()}`]: {
+    label: 'USD₮0',
+    src: '/assets/shared/usdt0.svg',
   },
   [`4663:${ROBINHOOD_WETH_ADDRESS.toLowerCase()}`]: {
     label: 'WETH',
