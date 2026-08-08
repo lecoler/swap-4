@@ -9,7 +9,7 @@ Handler 候选、部署记录与只读验证工具。Handler 已由用户部署�
 [`0xb646bdc…799b05f`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0xb646bdc216700921d1b49adab133090a96f84cb96b1cfba1da633e541799b05f)
 已验证为 owner 发出的空 calldata 精确 `0.001 OKB` 转账。双 RPC 真实余额
 三阶段测税均返回 `statusBits=7`、`failedStage=0`，调用前后余额不变。
-Handler Profile 已创建，但尚未加入前端生产网络入口。
+Handler Profile 已加入前端生产网络入口。
 
 ## 行为边界
 
@@ -17,8 +17,9 @@ Handler Profile 已创建，但尚未加入前端生产网络入口。
   当前链 Profile 显式传入，Handler 不保存 RouteFi 地址。
 - OKB/WOKB 直接使用 Chainlink OKB/USD；其他代币以约 10 美元等值 WOKB
   独立询价。
-- V2/已支持 spot reader 的完整路径返回 `POOL_SPOT`；QuickSwap Algebra
-  V3、未知 venue 或池读取失败但询价有效时返回 `QUOTE_ESTIMATE`。
+- V2/已支持 spot reader 的完整路径（包括官方 Uniswap V3 单池路径）返回
+  `POOL_SPOT`；QuickSwap Algebra V3、未知 venue 或池读取失败但询价有效时
+  返回 `QUOTE_ESTIMATE`。
 - `simulateTokenTaxesWithRoutes` 只接受可严格反向的 V2、V3 和 X Layer
   Algebra 直连路径。Algebra `adapterData` 固定验证为
   `abi.encode(abi.encodePacked(tokenIn, tokenOut))`。
@@ -40,7 +41,8 @@ RouteFi 合约不固化在 Handler runtime。当前候选验证使用：
 - QuoteEngine：`0x63b97Dd0166818ca02105D61700D006d6dA64279`
 - SwapExecutor：`0xADf8b491D43E0Fce4596927427c51d263D4B61cb`
 
-地址、runtime、固定区块、Oracle、Sequencer、V2 和 Algebra 证据见
+地址、runtime、固定区块、Oracle、Sequencer、五个 V2、官方 Uniswap V3
+Factory/Router/Quoter/PositionManager、RouteFi Adapter 和 Algebra 证据见
 [`../../scripts/fixtures/xlayer-mainnet-evidence.json`](../../scripts/fixtures/xlayer-mainnet-evidence.json)。
 
 ## 候选门禁

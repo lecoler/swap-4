@@ -86,7 +86,7 @@ function assertCompleteRegistration(
   const hasEnabledV3 = profiles.liquidity.dexConfigs.some(
     (config) => config.enabled && config.dexType.endsWith('-v3'),
   );
-  expect(hasEnabledV3).toBe(![860621, 196].includes(chainId));
+  expect(hasEnabledV3).toBe(chainId !== 860621);
   for (const config of profiles.liquidity.dexConfigs) {
     expect(config.chainId).toBe(chainId);
     for (const address of [config.factory, config.router, config.positionManager, config.wrappedNative]) {

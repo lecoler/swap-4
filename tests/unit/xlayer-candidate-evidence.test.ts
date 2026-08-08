@@ -9,8 +9,8 @@ describe('X Layer candidate evidence fixture', () => {
       chainId: 196,
       chainIdHex: '0xc4',
       fixedBlock: {
-        number: '66148468',
-        hex: '0x3f15874',
+        number: '67430000',
+        hex: '0x404e670',
       },
     });
     expect(evidence.fixedBlock.hash).toMatch(/^0x[0-9a-f]{64}$/);
@@ -58,18 +58,60 @@ describe('X Layer candidate evidence fixture', () => {
     }
   });
 
-  it('keeps Algebra outside the V2 evidence list and records only reviewed RouteFi venues', () => {
+  it('freezes the official Uniswap V3 deployment and active fee tiers', () => {
+    expect(evidence.sources.uniswapV3).toBe(
+      'https://developers.uniswap.org/docs/protocols/v3/deployments/v3-xlayer-deployments',
+    );
+    expect(evidence.uniswapV3).toMatchObject({
+      factoryContract: 'uniswapV3Factory',
+      routerContract: 'uniswapV3Router',
+      quoterContract: 'uniswapV3Quoter',
+      positionManagerContract: 'uniswapV3PositionManager',
+      wrappedNativeContract: 'wokb',
+      feeTiers: [
+        { fee: 100, label: '0.01%', tickSpacing: 1 },
+        { fee: 500, label: '0.05%', tickSpacing: 10 },
+        { fee: 3000, label: '0.3%', tickSpacing: 60 },
+        { fee: 10000, label: '1%', tickSpacing: 200 },
+      ],
+      poolSample: {
+        poolContract: 'uniswapV3Pool',
+        token0Contract: 'usdt0',
+        token1Contract: 'wokb',
+        fee: 500,
+        tickSpacing: 10,
+      },
+    });
+    expect(evidence.contracts.uniswapV3PositionManager.address).toBe(
+      '0x315e413A11AB0df498eF83873012430ca36638Ae',
+    );
+  });
+
+  it('keeps concentrated-liquidity venues outside V2 and records reviewed RouteFi routes', () => {
     expect(evidence.v2Dexes.some((dex) => dex.key.includes('quick'))).toBe(false);
     expect(evidence.routeFi.potatoVenueKey).toMatch(/^0x[0-9a-f]{64}$/);
     expect(evidence.routeFi.quickswapVenueKey).toMatch(/^0x[0-9a-f]{64}$/);
+    expect(evidence.routeFi.uniswapV3VenueKey).toMatch(/^0x[0-9a-f]{64}$/);
     expect(evidence.routeFi.algebraDirectSample).toMatchObject({
       protocolType: 6,
       tokenIn: evidence.contracts.usdc.address,
       tokenOut: evidence.contracts.weth.address,
-      fee: 1836,
+      fee: 1899,
       poolHops: 1,
     });
     expect(evidence.routeFi.algebraDirectSample.adapterData).toMatch(
+      /^0x[0-9a-f]{256}$/,
+    );
+    expect(evidence.routeFi.uniswapV3DirectSample).toMatchObject({
+      protocolType: 1,
+      adapter: evidence.contracts.uniswapV3Adapter.address,
+      tokenIn: evidence.contracts.usdt0.address,
+      tokenOut: evidence.contracts.wokb.address,
+      pool: evidence.contracts.uniswapV3Pool.address,
+      fee: 500,
+      poolHops: 1,
+    });
+    expect(evidence.routeFi.uniswapV3DirectSample.adapterData).toMatch(
       /^0x[0-9a-f]{256}$/,
     );
   });

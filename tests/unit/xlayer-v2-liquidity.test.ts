@@ -27,19 +27,18 @@ const usdc: Token = {
   decimals: 6,
 };
 
-describe('X Layer V2 liquidity production profile', () => {
+describe('X Layer liquidity production profile V2 venues', () => {
   beforeAll(() => {
     installEvmChainProfilesForTest(X_LAYER_EVM_CHAIN_REGISTRATION, {
       liquidity: X_LAYER_LIQUIDITY_PROFILE,
     });
   });
 
-  it('keeps the five reviewed V2 venues and excludes Algebra liquidity', () => {
+  it('keeps the five reviewed V2 venues alongside official Uniswap V3', () => {
     expect(
-      X_LAYER_LIQUIDITY_PROFILE.dexConfigs.map((config) => [
-        config.dexType,
-        config.swapFeeBps,
-      ]),
+      X_LAYER_LIQUIDITY_PROFILE.dexConfigs.flatMap((config) => (
+        'swapFeeBps' in config ? [[config.dexType, config.swapFeeBps]] : []
+      )),
     ).toEqual([
       ['uniswap-v2', 30],
       ['potatoswap-v2', 25],
@@ -52,24 +51,29 @@ describe('X Layer V2 liquidity production profile', () => {
         config.label.toLowerCase().includes('quick'),
       ),
     ).toBe(false);
+    expect(
+      X_LAYER_LIQUIDITY_PROFILE.dexConfigs.some(
+        (config) => config.dexType === 'uniswap-v3',
+      ),
+    ).toBe(true);
   });
 
   it('keeps every candidate address complete and checksummed', () => {
     for (const config of X_LAYER_LIQUIDITY_PROFILE.dexConfigs) {
-      for (const address of [config.factory, config.router, config.wrappedNative]) {
+      const executor = 'router' in config ? config.router : config.positionManager;
+      for (const address of [config.factory, executor, config.wrappedNative]) {
         expect(address).toHaveLength(42);
         expect(getAddress(address)).toBe(address);
       }
       expect(config.wrappedNative).toBe(X_LAYER_WOKB_ADDRESS);
-      expect(config.sourceUrl).toMatch(/^https:\/\/www\.oklink\.com\//);
+      expect(config.sourceUrl).toMatch(/^https:\/\/(?:www\.oklink\.com|developers\.uniswap\.org)\//);
     }
   });
 
   it.each(
-    X_LAYER_LIQUIDITY_PROFILE.dexConfigs.map((config) => [
-      config.dexType,
-      config.router,
-    ] as const),
+    X_LAYER_LIQUIDITY_PROFILE.dexConfigs.flatMap((config) => (
+      'router' in config ? [[config.dexType, config.router] as const] : []
+    )),
   )('maps %s to the shared V2 adapter and its own Router', async (dexType, router) => {
     const adapter = await loadLiquidityAdapter(dexType, X_LAYER_CHAIN_ID);
     expect(adapter.dexType).toBe(dexType);

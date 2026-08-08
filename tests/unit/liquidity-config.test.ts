@@ -58,6 +58,7 @@ describe('liquidity dex config', () => {
     ]);
     expect(getEnabledLiquidityDexConfigs(196).map((config) => config.dexType)).toEqual([
       'uniswap-v2',
+      'uniswap-v3',
       'potatoswap-v2',
       'dyorswap-v2',
       'xls-v2',
@@ -65,12 +66,26 @@ describe('liquidity dex config', () => {
     ]);
   });
 
-  it('exposes only verified V2 liquidity integrations on X Layer', () => {
+  it('exposes the verified V2 integrations and official Uniswap V3 on X Layer', () => {
     const configs = getLiquidityDexConfigs(196);
 
-    expect(configs).toHaveLength(5);
+    expect(configs).toHaveLength(6);
     expect(configs).toEqual([
       expect.objectContaining({ chainId: 196, dexType: 'uniswap-v2', enabled: true, swapFeeBps: 30 }),
+      expect.objectContaining({
+        chainId: 196,
+        dexType: 'uniswap-v3',
+        enabled: true,
+        factory: '0x4B2ab38DBF28D31D467aA8993f6c2585981D6804',
+        positionManager: '0x315e413A11AB0df498eF83873012430ca36638Ae',
+        wrappedNative: '0xe538905cf8410324e03A5A23C1c177a474D59b2b',
+        feeTiers: [
+          { fee: 100, label: '0.01%', tickSpacing: 1 },
+          { fee: 500, label: '0.05%', tickSpacing: 10 },
+          { fee: 3000, label: '0.3%', tickSpacing: 60 },
+          { fee: 10000, label: '1%', tickSpacing: 200 },
+        ],
+      }),
       expect.objectContaining({ chainId: 196, dexType: 'potatoswap-v2', enabled: true, swapFeeBps: 25 }),
       expect.objectContaining({ chainId: 196, dexType: 'dyorswap-v2', enabled: true, swapFeeBps: 30 }),
       expect.objectContaining({ chainId: 196, dexType: 'xls-v2', enabled: true, swapFeeBps: 25 }),

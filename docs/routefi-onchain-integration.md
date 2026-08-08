@@ -34,6 +34,15 @@
 
 七条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps。交易 deadline 统一复用 `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 `1200` 秒（20 分钟），不复用链级询价 freshness。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
 
+X Layer 的 QuoteEngine 与 SwapExecutor 地址保持不变；其官方 Uniswap V3
+Swap venue 使用 Adapter `0x9e097dCE445dA9F267993789252Df48cfBffADc6`，并在
+固定区块 `67430000` 通过 Exact Input/Output 路线复核。Factory、SwapRouter02、
+QuoterV2 与 NonfungiblePositionManager 以
+[Uniswap 官方 X Layer 部署表](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-xlayer-deployments)
+为准；前端交易授权仍只授予 SwapExecutor，不能改为 Adapter、Router 或
+PositionManager。流动性管理中的 ERC-20 授权则按现有 V3 流程仅授予
+NonfungiblePositionManager。
+
 `defaultSlippageBps` 是 RouteFi 合约配置基线；用户交易的实际滑点仍由自动/手动滑点状态决定，不应把两者混为同一个 UI 默认值。
 
 生产 RPC 只维护在 `src/ecosystems/evm/config/rpc-nodes.json`；内部节点写入 gitignored 的 `rpc-nodes.internal.local.json`。钱包交易始终走用户钱包 provider。

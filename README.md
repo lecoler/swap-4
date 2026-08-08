@@ -110,7 +110,7 @@ VITE_STATIC_DATA_BASE_URL=/testResources
 | `validate:handler:bsc:v2-usd-price` | 用当前 BSC Token List、Router/Factory/Pair 和 BNB/USD Oracle 只读验证 V2 Token/USD reserve spot。 |
 | `validate:handler:bsc` | 顺序执行现有 BSC Handler 与独立 V2RoutingHandler 的全部部署前门禁；不签名、不广播。 |
 | `validate:pgp:candidate` | 只读验证三个 PGP RPC 的 CORS、Chain ID、Batch、legacy Gas、合约 runtime/codehash、BTCD ProxyAdmin、Factory/Pair、最低流动性和交叉偏差；不签名、不广播交易。 |
-| `validate:xlayer:candidate` | 使用 `XLAYER_ANKR_RPC_URL` 与 X Layer 官方 RPC 在固定区块复核地址、runtime、非代理槽、Token、RouteFi、五个 V2、Oracle、Sequencer、Gas、CORS 与 Batch；不签名、不广播交易。 |
+| `validate:xlayer:candidate` | 使用 `XLAYER_ANKR_RPC_URL` 与 X Layer 官方 RPC 在固定区块复核地址、runtime、非代理槽、Token、RouteFi、五个 V2、官方 Uniswap V3 合约/四档费率/LP PositionManager、Oracle、Sequencer、Gas、CORS 与 Batch；不签名、不广播交易。 |
 | `validate:handler:base:price` | 编译 Base internal-anchor Handler，并通过 `eth_call/stateOverride` 验证内部寻路、pool spot 优先与 quote-estimate 回退。 |
 | `validate:handler:base:price:candidate` | `validate:handler:base:price` 的部署前兼容别名。 |
 | `validate:handler:base:security` | 验证 Base Handler ABI、部署交易、creation/runtime、非代理槽、owner/提款保护、余额与主网只读测税。 |

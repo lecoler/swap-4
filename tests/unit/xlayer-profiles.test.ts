@@ -15,6 +15,12 @@ import {
   X_LAYER_QUICKSWAP_VENUE_KEY,
   X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS,
   X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
+  X_LAYER_UNISWAP_V3_ADAPTER_ADDRESS,
+  X_LAYER_UNISWAP_V3_FACTORY_ADDRESS,
+  X_LAYER_UNISWAP_V3_POSITION_MANAGER_ADDRESS,
+  X_LAYER_UNISWAP_V3_QUOTER_ADDRESS,
+  X_LAYER_UNISWAP_V3_ROUTER_ADDRESS,
+  X_LAYER_UNISWAP_V3_VENUE_KEY,
   X_LAYER_USDC_ADDRESS,
   X_LAYER_USDT0_ADDRESS,
   X_LAYER_USDT_ADDRESS,
@@ -57,9 +63,14 @@ describe('X Layer production profiles', () => {
       X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS,
       X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
       X_LAYER_HANDLER_ADDRESS,
+      X_LAYER_UNISWAP_V3_ADAPTER_ADDRESS,
+      X_LAYER_UNISWAP_V3_FACTORY_ADDRESS,
+      X_LAYER_UNISWAP_V3_ROUTER_ADDRESS,
+      X_LAYER_UNISWAP_V3_QUOTER_ADDRESS,
+      X_LAYER_UNISWAP_V3_POSITION_MANAGER_ADDRESS,
       ...X_LAYER_LIQUIDITY_PROFILE.dexConfigs.flatMap((config) => [
         config.factory,
-        config.router,
+        'router' in config ? config.router : config.positionManager,
         config.wrappedNative,
       ]),
     ];
@@ -111,7 +122,7 @@ describe('X Layer production profiles', () => {
     );
   });
 
-  it('freezes Token, Gas, RouteFi, Handler and five-V2 profiles', () => {
+  it('freezes Token, Gas, RouteFi, Handler and X Layer liquidity profiles', () => {
     expect(X_LAYER_TOKEN_PROFILE.commonTokens.map((token) => token.symbol)).toEqual([
       'OKB',
       'WOKB',
@@ -144,6 +155,7 @@ describe('X Layer production profiles', () => {
       X_LAYER_LIQUIDITY_PROFILE.dexConfigs.map((config) => config.dexType),
     ).toEqual([
       'uniswap-v2',
+      'uniswap-v3',
       'potatoswap-v2',
       'dyorswap-v2',
       'xls-v2',
@@ -161,21 +173,29 @@ describe('X Layer production profiles', () => {
       { protocolType: 0, venueKey: X_LAYER_POTATOSWAP_VENUE_KEY },
       { protocolType: 0, venueKey: X_LAYER_DYORSWAP_VENUE_KEY },
       { protocolType: 6, venueKey: X_LAYER_QUICKSWAP_VENUE_KEY },
+      { protocolType: 1, venueKey: X_LAYER_UNISWAP_V3_VENUE_KEY },
     ];
 
     expect(buildRouteFiProtocolLabels(legs, X_LAYER_ROUTEFI_PROFILE)).toEqual([
       'PotatoSwap V2',
       'DYORSwap V2',
       'QuickSwap Algebra V3',
+      'Uniswap V3',
     ]);
     expect(buildRouteFiRouteLabel(legs, X_LAYER_ROUTEFI_PROFILE)).toBe(
-      'PotatoSwap V2 -> DYORSwap V2 -> QuickSwap Algebra V3',
+      'PotatoSwap V2 -> DYORSwap V2 -> QuickSwap Algebra V3 -> Uniswap V3',
     );
     expect(
       X_LAYER_ROUTEFI_PROFILE.venueMetadata[X_LAYER_DYORSWAP_VENUE_KEY],
     ).toEqual({
       label: 'DYORSwap V2',
       iconSrc: '/assets/pools/dyorswap.webp',
+    });
+    expect(
+      X_LAYER_ROUTEFI_PROFILE.venueMetadata[X_LAYER_UNISWAP_V3_VENUE_KEY],
+    ).toEqual({
+      label: 'Uniswap V3',
+      iconSrc: '/assets/pools/uniswapv3.webp',
     });
     expect(
       buildRouteFiProtocolLabels(

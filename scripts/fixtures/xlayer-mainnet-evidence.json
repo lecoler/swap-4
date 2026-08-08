@@ -3,15 +3,16 @@
   "chainId": 196,
   "chainIdHex": "0xc4",
   "fixedBlock": {
-    "number": "66148468",
-    "hex": "0x3f15874",
-    "hash": "0x8576bd93e92e7e7dbea798741115a12f2730be7f8e6fb9a12ca5d991e75d2caa"
+    "number": "67430000",
+    "hex": "0x404e670",
+    "hash": "0xe5043c669f8742b9606d64f3d627fc97919708fba32509019d3bcb06e1791979"
   },
   "officialRpcUrl": "https://rpc.xlayer.tech",
   "sources": {
     "network": "https://web3.okx.com/onchainos/dev-docs/xlayer/developer/build-on-xlayer/network-information",
     "architecture": "https://web3.okx.com/zh-hans/onchainos/dev-docs/xlayer/developer/build-on-xlayer/about-xlayer",
     "quickswap": "https://docs.quickswap.exchange/overview/contracts-and-addresses",
+    "uniswapV3": "https://developers.uniswap.org/docs/protocols/v3/deployments/v3-xlayer-deployments",
     "oracle": "https://data.chain.link/feeds/xlayer/xlayer/okb-usd",
     "sequencer": "https://docs.chain.link/data-feeds/l2-sequencer-feeds",
     "explorer": "https://www.oklink.com/zh-hans/x-layer/evm",
@@ -60,6 +61,36 @@
       "address": "0xADf8b491D43E0Fce4596927427c51d263D4B61cb",
       "runtimeBytes": 22092,
       "runtimeHash": "0x823b5a4a4d862bb83e35362424b4c3b6d773d466bb60c0feb41bfa27af626664"
+    },
+    "uniswapV3Adapter": {
+      "address": "0x9e097dCE445dA9F267993789252Df48cfBffADc6",
+      "runtimeBytes": 6006,
+      "runtimeHash": "0x26efa6109e3371777960ed892438111700362be4afb74ec9f3fe950da4ace934"
+    },
+    "uniswapV3Factory": {
+      "address": "0x4B2ab38DBF28D31D467aA8993f6c2585981D6804",
+      "runtimeBytes": 24535,
+      "runtimeHash": "0x98cde3564f540d7529feb2c697e2d79b85e3bc864d088ebe09fd5dcfc60a5c0e"
+    },
+    "uniswapV3Router": {
+      "address": "0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA",
+      "runtimeBytes": 24497,
+      "runtimeHash": "0x83ee2f04768ca84e762b139bf36844bf7efbd75b3c7cc898705169eacb9d5102"
+    },
+    "uniswapV3Quoter": {
+      "address": "0xD1b797D92d87B688193A2B976eFc8D577D204343",
+      "runtimeBytes": 8273,
+      "runtimeHash": "0xfd872b486699c79a91db9b977e6e271edfed3535fb624a6973bb05d6dac2a277"
+    },
+    "uniswapV3PositionManager": {
+      "address": "0x315e413A11AB0df498eF83873012430ca36638Ae",
+      "runtimeBytes": 24384,
+      "runtimeHash": "0xd8339465f5c45afef4319fde20bb35cb5c5e17cf861c73b669d07ca615e3213c"
+    },
+    "uniswapV3Pool": {
+      "address": "0xe3BE6A0137f1b0602Fc1a4841686f43B340a5082",
+      "runtimeBytes": 22142,
+      "runtimeHash": "0xfb3b9ef48f736aa02393a8b43aa4676b3ef34eb33a48643f4050e1835910a9db"
     },
     "uniswapRouter": {
       "address": "0x182a927119D56008d921126764bF884221b10f59",
@@ -226,19 +257,53 @@
       "sourceUrl": "https://www.oklink.com/x-layer/evm/address/0x5b378bf43f63d6bd1623d28d984549240eb7422e"
     }
   ],
+  "uniswapV3": {
+    "sourceUrl": "https://developers.uniswap.org/docs/protocols/v3/deployments/v3-xlayer-deployments",
+    "factoryContract": "uniswapV3Factory",
+    "routerContract": "uniswapV3Router",
+    "quoterContract": "uniswapV3Quoter",
+    "positionManagerContract": "uniswapV3PositionManager",
+    "wrappedNativeContract": "wokb",
+    "feeTiers": [
+      { "fee": 100, "label": "0.01%", "tickSpacing": 1 },
+      { "fee": 500, "label": "0.05%", "tickSpacing": 10 },
+      { "fee": 3000, "label": "0.3%", "tickSpacing": 60 },
+      { "fee": 10000, "label": "1%", "tickSpacing": 200 }
+    ],
+    "positionManagerName": "Uniswap V3 Positions NFT-V1",
+    "positionManagerSymbol": "UNI-V3-POS",
+    "poolSample": {
+      "poolContract": "uniswapV3Pool",
+      "token0Contract": "usdt0",
+      "token1Contract": "wokb",
+      "fee": 500,
+      "tickSpacing": 10
+    }
+  },
   "routeFi": {
     "defaultSlippageBps": 100,
     "defaultDeadlineSeconds": 300,
     "potatoVenueKey": "0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb",
     "quickswapVenueKey": "0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99",
+    "uniswapV3VenueKey": "0x3e1ba2b70880de8835e37b2821b3ca56e07c15ae583bf7dfa6888e3bd39bb5ca",
     "algebraDirectSample": {
       "protocolType": 6,
       "adapter": "0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c",
       "tokenIn": "0x74b7F16337b8972027F6196A17a631aC6dE26d22",
       "tokenOut": "0x5A77f1443D16ee5761d310e38b62f77f726bC71c",
       "pool": "0xac50cD06b1672E9E41E0D5EaaaD963eC3E49EA23",
-      "fee": 1836,
+      "fee": 1899,
       "adapterData": "0x0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000002874b7f16337b8972027f6196a17a631ac6de26d225a77f1443d16ee5761d310e38b62f77f726bc71c000000000000000000000000000000000000000000000000",
+      "poolHops": 1
+    },
+    "uniswapV3DirectSample": {
+      "protocolType": 1,
+      "adapter": "0x9e097dCE445dA9F267993789252Df48cfBffADc6",
+      "tokenIn": "0x779Ded0c9e1022225f8E0630b35a9b54bE713736",
+      "tokenOut": "0xe538905cf8410324e03A5A23C1c177a474D59b2b",
+      "pool": "0xe3BE6A0137f1b0602Fc1a4841686f43B340a5082",
+      "fee": 500,
+      "adapterData": "0x0000000000000000000000000000000000000000000000000000000000000020000000000000000000000000000000000000000000000000000000000000002b779ded0c9e1022225f8e0630b35a9b54be7137360001f4e538905cf8410324e03a5a23c1c177a474d59b2b000000000000000000000000000000000000000000",
       "poolHops": 1
     }
   },

@@ -23,6 +23,26 @@ export const X_LAYER_DYORSWAP_VENUE_KEY =
   '0x4d54bdd82a67337865f543b126a788ce9b0fdfc11131e8a56134692fda52f854' as const;
 export const X_LAYER_QUICKSWAP_VENUE_KEY =
   '0xad0169d2ea53723b98b9d3998b523211cae89c519e3f0fc844f90e906f457b99' as const;
+// Verified from the X Layer QuoteEngine UNISWAP_V3 route at block 67430000.
+export const X_LAYER_UNISWAP_V3_VENUE_KEY =
+  '0x3e1ba2b70880de8835e37b2821b3ca56e07c15ae583bf7dfa6888e3bd39bb5ca' as const;
+
+// Official Uniswap V3 X Layer deployment:
+// https://developers.uniswap.org/docs/protocols/v3/deployments/v3-xlayer-deployments
+export const X_LAYER_UNISWAP_V3_FACTORY_ADDRESS =
+  '0x4B2ab38DBF28D31D467aA8993f6c2585981D6804' as const;
+export const X_LAYER_UNISWAP_V3_ROUTER_ADDRESS =
+  '0x4f0C28f5926AFDA16bf2506D5D9e57Ea190f9bcA' as const;
+export const X_LAYER_UNISWAP_V3_QUOTER_ADDRESS =
+  '0xD1b797D92d87B688193A2B976eFc8D577D204343' as const;
+export const X_LAYER_UNISWAP_V3_POSITION_MANAGER_ADDRESS =
+  '0x315e413A11AB0df498eF83873012430ca36638Ae' as const;
+
+// RouteFi-specific adapter supplied for the official X Layer Uniswap V3 deployment
+// and verified from both Exact Input and Exact Output routes at block 67430000:
+// https://www.oklink.com/x-layer/address/0x9e097dCE445dA9F267993789252Df48cfBffADc6
+export const X_LAYER_UNISWAP_V3_ADAPTER_ADDRESS =
+  '0x9e097dCE445dA9F267993789252Df48cfBffADc6' as const;
 
 export const X_LAYER_UNISWAP_V2_FACTORY_ADDRESS =
   '0xDf38F24fE153761634Be942F9d859f3DBA857E95' as const;

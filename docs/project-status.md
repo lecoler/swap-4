@@ -50,7 +50,7 @@ Robinhood 当前人工清单见
 | Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
-| X Layer（196） | RouteFi；Uniswap/PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
+| X Layer（196） | RouteFi（含官方 Uniswap V3）；Uniswap V2/V3、PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；官方 Uniswap V3 配置与双 RPC 只读门禁通过，真实钱包写入待回归 |
 | Robinhood（4663） | 已实现：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 实现、部署、V4、funded 与前端只读验收通过；当前生产发布证据单独待记录 |
 | Solana | 独立 Swap runtime、钱包连接、Token-2022、风险与交易记录 | 不适用 | 生产启用；既有自动化和真实钱包验收记录通过 |
 
@@ -124,8 +124,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - Base、Ethereum、Arbitrum One 只开放 Uniswap V2/V3；Robinhood 同样只开放
   Uniswap V2/V3，并使用 `0.01% / 0.05% / 0.3% / 1%` 四档 V3 fee。
 - PGP 只开放 PGPSwap V2。
-- X Layer 只开放 Uniswap、PotatoSwap、DYORSwap、XLS、OKIE 五个 V2；
-  QuickSwap Algebra V3 只作为 RouteFi Swap venue。
+- X Layer 开放 Uniswap V2/V3，以及 PotatoSwap、DYORSwap、XLS、OKIE V2；
+  官方 Uniswap V3 使用 `0.01% / 0.05% / 0.3% / 1%` 四档 fee，QuickSwap
+  Algebra V3 仍只作为 RouteFi Swap venue。
 - 已实现 pair/pool/position 查询、添加、移除、授权、V3 increase/decrease、
   collect、空仓位 burn、Gas 预估和链级 pending 状态隔离。
 - 新增或追加流动性的最终交易确认成功后，会自动回到“管理流动性”页签并刷新

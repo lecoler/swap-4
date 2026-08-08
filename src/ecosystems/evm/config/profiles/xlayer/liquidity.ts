@@ -9,6 +9,8 @@ import {
   X_LAYER_POTATOSWAP_V2_ROUTER_ADDRESS,
   X_LAYER_UNISWAP_V2_FACTORY_ADDRESS,
   X_LAYER_UNISWAP_V2_ROUTER_ADDRESS,
+  X_LAYER_UNISWAP_V3_FACTORY_ADDRESS,
+  X_LAYER_UNISWAP_V3_POSITION_MANAGER_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
   X_LAYER_XLS_V2_FACTORY_ADDRESS,
   X_LAYER_XLS_V2_ROUTER_ADDRESS,
@@ -30,6 +32,24 @@ export const X_LAYER_LIQUIDITY_PROFILE = {
       sourceUrl:
         'https://www.oklink.com/x-layer/evm/address/0x182a927119d56008d921126764bf884221b10f59',
       verifiedAt: '2026-07-25',
+    },
+    {
+      dexType: 'uniswap-v3',
+      chainId: X_LAYER_CHAIN_ID,
+      label: 'Uniswap V3',
+      enabled: true,
+      factory: X_LAYER_UNISWAP_V3_FACTORY_ADDRESS,
+      positionManager: X_LAYER_UNISWAP_V3_POSITION_MANAGER_ADDRESS,
+      wrappedNative: X_LAYER_WOKB_ADDRESS,
+      feeTiers: [
+        { fee: 100, label: '0.01%', tickSpacing: 1 },
+        { fee: 500, label: '0.05%', tickSpacing: 10 },
+        { fee: 3000, label: '0.3%', tickSpacing: 60 },
+        { fee: 10000, label: '1%', tickSpacing: 200 },
+      ],
+      sourceUrl:
+        'https://developers.uniswap.org/docs/protocols/v3/deployments/v3-xlayer-deployments',
+      verifiedAt: '2026-08-08',
     },
     {
       dexType: 'potatoswap-v2',

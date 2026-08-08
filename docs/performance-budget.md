@@ -68,7 +68,7 @@ Solana 报价仍保持核心同步依赖；只有排行榜购买、交易历史�
 | `ApprovalManagementDialog-*.js` | 4,217B / 4.12KiB | 只在设置页点击“授权管理”后加载，低于单弹层 10KiB 建议值 |
 | `approval-management-runtime-*.js` | 2,257B / 2.20KiB | 代币增量加载、spender 校验与 allowance Multicall 扫描均留在弹层交互路径 |
 | `approval-revoke-runtime-*.js` | 2,048B / 2.00KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |
-| `evm-profile-xlayer-*.js` | 1,787B / 1.75KiB | X Layer Token/Gas/RouteFi/Handler/Liquidity 六类配置合并为单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
+| `evm-profile-xlayer-*.js` | 2,089B / 2.04KiB | X Layer Token/Gas/RouteFi/Handler/Liquidity 六类配置（含官方 UniV3 地址、费率档位与流动性入口）合并为单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
 | `evm-profile-robinhood-*.js` | 1,154B / 1.13KiB | Robinhood Token/Gas/RouteFi/Handler/Liquidity 配置保持单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
 | `token-ranking-feature-*.js` | 3,253B / 3.18KiB | 组件与数据 runtime 合并为一个后置请求，2.53KiB gzip 样式同样从 Swap 核心拆出；标题栏刷新复用页面重载入口，图片接近视口后赋值且最多并发2张；详情 portal renderer 仅在首次打开时另行加载 |
 

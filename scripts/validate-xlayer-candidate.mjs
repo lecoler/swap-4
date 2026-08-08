@@ -194,6 +194,118 @@ const pairAbi = [
   },
 ];
 
+const v3FactoryAbi = [
+  {
+    type: 'function',
+    name: 'feeAmountTickSpacing',
+    stateMutability: 'view',
+    inputs: [{ name: 'fee', type: 'uint24' }],
+    outputs: [{ type: 'int24' }],
+  },
+  {
+    type: 'function',
+    name: 'getPool',
+    stateMutability: 'view',
+    inputs: [
+      { name: 'tokenA', type: 'address' },
+      { name: 'tokenB', type: 'address' },
+      { name: 'fee', type: 'uint24' },
+    ],
+    outputs: [{ type: 'address' }],
+  },
+];
+
+const v3PeripheryAbi = [
+  {
+    type: 'function',
+    name: 'factory',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'WETH9',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'name',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'string' }],
+  },
+  {
+    type: 'function',
+    name: 'symbol',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'string' }],
+  },
+];
+
+const v3PoolAbi = [
+  {
+    type: 'function',
+    name: 'factory',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'token0',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'token1',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'address' }],
+  },
+  {
+    type: 'function',
+    name: 'fee',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'uint24' }],
+  },
+  {
+    type: 'function',
+    name: 'tickSpacing',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'int24' }],
+  },
+  {
+    type: 'function',
+    name: 'liquidity',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [{ type: 'uint128' }],
+  },
+  {
+    type: 'function',
+    name: 'slot0',
+    stateMutability: 'view',
+    inputs: [],
+    outputs: [
+      { name: 'sqrtPriceX96', type: 'uint160' },
+      { name: 'tick', type: 'int24' },
+      { name: 'observationIndex', type: 'uint16' },
+      { name: 'observationCardinality', type: 'uint16' },
+      { name: 'observationCardinalityNext', type: 'uint16' },
+      { name: 'feeProtocol', type: 'uint8' },
+      { name: 'unlocked', type: 'bool' },
+    ],
+  },
+];
+
 const multicallAbi = [
   {
     type: 'function',
@@ -550,6 +662,111 @@ async function validateV2Dexes(endpoint, evidence) {
   return results;
 }
 
+async function validateUniswapV3(endpoint, evidence) {
+  const block = evidence.fixedBlock.hex;
+  const config = evidence.uniswapV3;
+  const factory = evidence.contracts[config.factoryContract].address;
+  const router = evidence.contracts[config.routerContract].address;
+  const quoter = evidence.contracts[config.quoterContract].address;
+  const positionManager = evidence.contracts[config.positionManagerContract].address;
+  const wrappedNative = evidence.contracts[config.wrappedNativeContract].address;
+
+  const [routerFactory, routerWrappedNative, quoterFactory, quoterWrappedNative] =
+    await Promise.all([
+      readContract(endpoint, router, v3PeripheryAbi, 'factory', [], block),
+      readContract(endpoint, router, v3PeripheryAbi, 'WETH9', [], block),
+      readContract(endpoint, quoter, v3PeripheryAbi, 'factory', [], block),
+      readContract(endpoint, quoter, v3PeripheryAbi, 'WETH9', [], block),
+    ]);
+  assert(routerFactory === factory, `${endpoint.id} Uniswap V3 Router factory drift`);
+  assert(routerWrappedNative === wrappedNative, `${endpoint.id} Uniswap V3 Router WETH9 drift`);
+  assert(quoterFactory === factory, `${endpoint.id} Uniswap V3 Quoter factory drift`);
+  assert(quoterWrappedNative === wrappedNative, `${endpoint.id} Uniswap V3 Quoter WETH9 drift`);
+
+  const [managerFactory, managerWrappedNative, managerName, managerSymbol] =
+    await Promise.all([
+      readContract(endpoint, positionManager, v3PeripheryAbi, 'factory', [], block),
+      readContract(endpoint, positionManager, v3PeripheryAbi, 'WETH9', [], block),
+      readContract(endpoint, positionManager, v3PeripheryAbi, 'name', [], block),
+      readContract(endpoint, positionManager, v3PeripheryAbi, 'symbol', [], block),
+    ]);
+  assert(managerFactory === factory, `${endpoint.id} Uniswap V3 PositionManager factory drift`);
+  assert(
+    managerWrappedNative === wrappedNative,
+    `${endpoint.id} Uniswap V3 PositionManager WETH9 drift`,
+  );
+  assert(managerName === config.positionManagerName, `${endpoint.id} PositionManager name drift`);
+  assert(managerSymbol === config.positionManagerSymbol, `${endpoint.id} PositionManager symbol drift`);
+
+  const feeTiers = [];
+  for (const tier of config.feeTiers) {
+    const tickSpacing = await readContract(
+      endpoint,
+      factory,
+      v3FactoryAbi,
+      'feeAmountTickSpacing',
+      [tier.fee],
+      block,
+    );
+    assert(
+      Number(tickSpacing) === tier.tickSpacing,
+      `${endpoint.id} Uniswap V3 ${tier.label} tick spacing drift`,
+    );
+    feeTiers.push({ fee: tier.fee, tickSpacing: Number(tickSpacing) });
+  }
+
+  const sample = config.poolSample;
+  const token0 = evidence.contracts[sample.token0Contract].address;
+  const token1 = evidence.contracts[sample.token1Contract].address;
+  const expectedPool = evidence.contracts[sample.poolContract].address;
+  const pool = await readContract(
+    endpoint,
+    factory,
+    v3FactoryAbi,
+    'getPool',
+    [token0, token1, sample.fee],
+    block,
+  );
+  assert(pool === expectedPool, `${endpoint.id} Uniswap V3 sample pool drift`);
+  const [poolFactory, poolToken0, poolToken1, poolFee, poolTickSpacing, liquidity, slot0] =
+    await Promise.all([
+      readContract(endpoint, pool, v3PoolAbi, 'factory', [], block),
+      readContract(endpoint, pool, v3PoolAbi, 'token0', [], block),
+      readContract(endpoint, pool, v3PoolAbi, 'token1', [], block),
+      readContract(endpoint, pool, v3PoolAbi, 'fee', [], block),
+      readContract(endpoint, pool, v3PoolAbi, 'tickSpacing', [], block),
+      readContract(endpoint, pool, v3PoolAbi, 'liquidity', [], block),
+      readContract(endpoint, pool, v3PoolAbi, 'slot0', [], block),
+    ]);
+  assert(poolFactory === factory, `${endpoint.id} Uniswap V3 pool factory drift`);
+  assert(poolToken0 === token0 && poolToken1 === token1, `${endpoint.id} Uniswap V3 pool tokens drift`);
+  assert(Number(poolFee) === sample.fee, `${endpoint.id} Uniswap V3 pool fee drift`);
+  assert(
+    Number(poolTickSpacing) === sample.tickSpacing,
+    `${endpoint.id} Uniswap V3 pool tick spacing drift`,
+  );
+  assert(liquidity > 0n && slot0[0] > 0n && slot0[6] === true, `${endpoint.id} Uniswap V3 pool is inactive`);
+
+  return {
+    factory,
+    router,
+    quoter,
+    positionManager,
+    wrappedNative,
+    feeTiers,
+    pool: {
+      address: pool,
+      token0: poolToken0,
+      token1: poolToken1,
+      fee: Number(poolFee),
+      tickSpacing: Number(poolTickSpacing),
+      liquidity: liquidity.toString(),
+      sqrtPriceX96: slot0[0].toString(),
+      tick: Number(slot0[1]),
+    },
+  };
+}
+
 async function validateRouteFi(endpoint, evidence) {
   const block = evidence.fixedBlock.hex;
   const quoteEngine = evidence.contracts.quoteEngine.address;
@@ -665,9 +882,87 @@ async function validateRouteFi(endpoint, evidence) {
   observedVenueKeys.push(
     ...algebraQuote.route.legs.map((leg) => String(leg.venueKey).toLowerCase()),
   );
+  const uniswapV3Sample = evidence.routeFi.uniswapV3DirectSample;
+  const [uniswapV3ExactInput, uniswapV3ExactOutput] = await Promise.all([
+    readContract(
+      endpoint,
+      quoteEngine,
+      quoteEngineAbi,
+      'quoteBestExactInput',
+      [
+        {
+          tokenIn: uniswapV3Sample.tokenIn,
+          tokenOut: uniswapV3Sample.tokenOut,
+          amountIn: 1_000_000n,
+          amountOut: 0n,
+          feeMode: 0,
+        },
+        evidence.routeFi.defaultSlippageBps,
+      ],
+      block,
+    ),
+    readContract(
+      endpoint,
+      quoteEngine,
+      quoteEngineAbi,
+      'quoteBestExactOutput',
+      [
+        {
+          tokenIn: uniswapV3Sample.tokenIn,
+          tokenOut: uniswapV3Sample.tokenOut,
+          amountIn: 0n,
+          amountOut: 10_000_000_000_000_000n,
+          feeMode: 0,
+        },
+        evidence.routeFi.defaultSlippageBps,
+      ],
+      block,
+    ),
+  ]);
+  assert(
+    uniswapV3ExactInput.ok === true && uniswapV3ExactInput.amountOut > 0n,
+    `${endpoint.id} Uniswap V3 exact-input quote failed`,
+  );
+  assert(
+    uniswapV3ExactOutput.ok === true && uniswapV3ExactOutput.requiredAmountIn > 0n,
+    `${endpoint.id} Uniswap V3 exact-output quote failed`,
+  );
+  for (const [quoteName, quote] of [
+    ['exact-input', uniswapV3ExactInput],
+    ['exact-output', uniswapV3ExactOutput],
+  ]) {
+    const routeHash = await readContract(
+      endpoint,
+      quoteEngine,
+      quoteEngineAbi,
+      'hashRoute',
+      [quote.route],
+      block,
+    );
+    assert(routeHash === quote.route.routeHash, `${endpoint.id} Uniswap V3 ${quoteName} hash drift`);
+    const routeLeg = quote.route.legs.find(
+      (leg) =>
+        Number(leg.protocolType) === uniswapV3Sample.protocolType
+        && String(leg.venueKey).toLowerCase() === evidence.routeFi.uniswapV3VenueKey,
+    );
+    assert(routeLeg, `${endpoint.id} Uniswap V3 ${quoteName} venue identity drift`);
+    for (const field of ['adapter', 'tokenIn', 'tokenOut', 'pool', 'adapterData']) {
+      assert(
+        String(routeLeg[field]).toLowerCase() === uniswapV3Sample[field].toLowerCase(),
+        `${endpoint.id} Uniswap V3 ${quoteName} ${field} drift`,
+      );
+    }
+    assert(
+      Number(routeLeg.fee) === uniswapV3Sample.fee
+        && Number(routeLeg.poolHops) === uniswapV3Sample.poolHops,
+      `${endpoint.id} Uniswap V3 ${quoteName} fee or hop shape drift`,
+    );
+    observedVenueKeys.push(...quote.route.legs.map((leg) => String(leg.venueKey).toLowerCase()));
+  }
   const knownVenueKeys = new Set([
     evidence.routeFi.potatoVenueKey,
     evidence.routeFi.quickswapVenueKey,
+    evidence.routeFi.uniswapV3VenueKey,
   ]);
   assert(
     observedVenueKeys.every((venueKey) => knownVenueKeys.has(venueKey)),
@@ -689,6 +984,9 @@ async function validateRouteFi(endpoint, evidence) {
       adapterData: leg.adapterData,
       poolHops: Number(leg.poolHops),
     })),
+    uniswapV3ExactInputAmountOut: uniswapV3ExactInput.amountOut.toString(),
+    uniswapV3ExactOutputRequiredAmountIn:
+      uniswapV3ExactOutput.requiredAmountIn.toString(),
   };
 }
 
@@ -747,6 +1045,7 @@ async function validateEndpoint(endpoint, evidence) {
   // and let each group's small independent reads retain their local batching.
   const runtimes = await validateRuntimeEvidence(endpoint, evidence);
   const v2Dexes = await validateV2Dexes(endpoint, evidence);
+  const uniswapV3 = await validateUniswapV3(endpoint, evidence);
   const routeFi = await validateRouteFi(endpoint, evidence);
   const chainServices = await validateChainServices(endpoint, evidence);
   await validateTokensAndWrappedNative(endpoint, evidence);
@@ -755,6 +1054,7 @@ async function validateEndpoint(endpoint, evidence) {
     corsPreflightStatus,
     runtimes,
     v2Dexes,
+    uniswapV3,
     routeFi,
     chainServices,
   };
@@ -772,6 +1072,11 @@ assert(
 assert(
   JSON.stringify(endpointReports[0].v2Dexes) === JSON.stringify(endpointReports[1].v2Dexes),
   'Ankr and official V2 evidence diverged',
+);
+assert(
+  JSON.stringify(endpointReports[0].uniswapV3)
+    === JSON.stringify(endpointReports[1].uniswapV3),
+  'Ankr and official Uniswap V3 evidence diverged',
 );
 
 const report = {

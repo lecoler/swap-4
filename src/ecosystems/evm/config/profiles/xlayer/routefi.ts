@@ -7,6 +7,7 @@ import {
   X_LAYER_QUICKSWAP_VENUE_KEY,
   X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS,
   X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS,
+  X_LAYER_UNISWAP_V3_VENUE_KEY,
 } from './addresses';
 
 export const X_LAYER_ROUTEFI_PROFILE = {
@@ -29,6 +30,10 @@ export const X_LAYER_ROUTEFI_PROFILE = {
     [X_LAYER_QUICKSWAP_VENUE_KEY]: {
       label: 'QuickSwap Algebra V3',
       iconSrc: '/assets/pools/QuickSwap.avif',
+    },
+    [X_LAYER_UNISWAP_V3_VENUE_KEY]: {
+      label: 'Uniswap V3',
+      iconSrc: '/assets/pools/uniswapv3.webp',
     },
   },
   unknownVenueLabel: '交易路径',
