@@ -245,10 +245,6 @@ function resolveOnchainFeeMode(context: QuoteRequestContext): FeeMode {
   return inferred;
 }
 
-export function buildRouteFiQuoteParams(context: QuoteRequestContext): QuoteParams {
-  return buildQuoteParams(context);
-}
-
 export function buildRouteFiQuoteReadItem(input: {
   context: QuoteRequestContext;
   route?: RouteFiOnchainRoute;

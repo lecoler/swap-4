@@ -3,7 +3,7 @@ import { ZERO_ADDRESS } from '../../../config/chains';
 import { t } from '../../../../../shared/i18n';
 import type { QuoteResult } from '../../quotes/quote-source';
 import type { FinalQuote, Token, TxPayload } from '../types';
-import { ERC20_ABI, SWAP_EXECUTOR_ABI } from './abi';
+import { SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
 import type { AllowanceReadClient } from '../../wallet/allowance';
 import {
@@ -14,6 +14,7 @@ import {
   refreshSwapAllowanceSnapshot,
 } from '../../wallet/swap-allowance-snapshot';
 import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../wallet/swap-approval-mode';
+import { buildErc20ApprovalTransaction } from '../../wallet/approval-transaction';
 import { resolveRouteFiSubmissionBounds } from './submit-policy';
 
 interface BuildRouteFiOnchainFinalQuoteOptions {
@@ -45,17 +46,6 @@ function isExactOutput(params: QuoteParams): boolean {
 
 function getDeadline(raw: RouteFiOnchainRawQuote, now: () => number): bigint {
   return BigInt(Math.floor(now() / 1000) + raw.config.defaultDeadlineSeconds);
-}
-
-function buildApproveTx(token: Token, spender: `0x${string}`, amount: bigint): TxPayload {
-  return {
-    to: token.address,
-    data: encodeFunctionData({
-      abi: ERC20_ABI,
-      functionName: 'approve',
-      args: [spender, amount],
-    }),
-  };
 }
 
 function buildSwapTx(
@@ -151,7 +141,7 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
   });
   const approvalAmounts = approvalPlan.approvalAmounts;
   const approveTxs = approvalAmounts.map((amount) => (
-    buildApproveTx(options.inputToken, spender, amount)
+    buildErc20ApprovalTransaction(options.inputToken.address, spender, amount)
   ));
   const needApprove = approveTxs.length > 0;
   const deadline = getDeadline(raw, options.now ?? Date.now);

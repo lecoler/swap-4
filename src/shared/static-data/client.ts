@@ -1,6 +1,7 @@
 import { getStaticDataBaseUrl, normalizeStaticDataBaseUrl } from './config';
 import { decodeUtf8, sha256Hex } from './digest';
 import { parseBannersPayload, parseStaticDataManifest } from './schema';
+import { combineSignal, waitForRetry } from './request-runtime';
 import type {
   BannersPayload,
   AnnouncementsPayload,
@@ -23,7 +24,6 @@ interface CachedBanners {
   entry: StaticResourceEntry;
   payload: BannersPayload;
 }
-
 interface StaticDataRequestOptions {
   signal?: AbortSignal;
   revalidate?: boolean;
@@ -77,35 +77,6 @@ async function readBytes(response: Response, maxBytes: number): Promise<Uint8Arr
   const bytes = new Uint8Array(await response.arrayBuffer());
   if (bytes.byteLength > maxBytes) throw new Error('Static data response is too large');
   return bytes;
-}
-
-function combineSignal(signal: AbortSignal | undefined, timeoutMs: number): { signal: AbortSignal; cleanup: () => void } {
-  const controller = new AbortController();
-  const abort = () => controller.abort();
-  signal?.addEventListener('abort', abort, { once: true });
-  const timeout = globalThis.setTimeout(abort, timeoutMs);
-  return {
-    signal: controller.signal,
-    cleanup: () => {
-      globalThis.clearTimeout(timeout);
-      signal?.removeEventListener('abort', abort);
-    },
-  };
-}
-
-function waitForRetry(delayMs: number, signal?: AbortSignal): Promise<void> {
-  if (signal?.aborted) return Promise.reject(signal.reason ?? new Error('Static data request aborted'));
-  return new Promise((resolve, reject) => {
-    const onAbort = () => {
-      globalThis.clearTimeout(timeout);
-      reject(signal?.reason ?? new Error('Static data request aborted'));
-    };
-    const timeout = globalThis.setTimeout(() => {
-      signal?.removeEventListener('abort', onAbort);
-      resolve();
-    }, delayMs);
-    signal?.addEventListener('abort', onAbort, { once: true });
-  });
 }
 
 export function createStaticDataClient(options: StaticBannerClientOptions): StaticDataClient {
@@ -311,12 +282,4 @@ export function getDefaultStaticDataClient(): StaticDataClient {
     storage: typeof localStorage === 'undefined' ? undefined : localStorage,
   });
   return defaultClient;
-}
-
-export function getDefaultStaticBannerClient(): StaticBannerClient {
-  return getDefaultStaticDataClient();
-}
-
-export function clearDefaultStaticBannerClientForTests(): void {
-  defaultClient = undefined;
 }

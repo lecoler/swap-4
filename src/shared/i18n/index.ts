@@ -41,10 +41,6 @@ export function setLocale(locale: Locale, storage: Pick<Storage, 'setItem'> & Pa
   setUserPreference('appearance', 'locale', locale, storage);
 }
 
-export function getLocale(): Locale {
-  return activeLocale;
-}
-
 export function initLocale(storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage): Locale {
   activeLocale = getStoredLocale(storage);
   return activeLocale;

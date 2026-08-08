@@ -9,7 +9,7 @@ import {
 } from '../../../domains/tokens/internal-listing-token';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import type { SwapStatus } from '../tx/swap-machine';
+import type { SwapStatus } from '../tx/swap-status';
 import { loadInternalMode } from './internal-mode-loaders';
 import { sameTokenAddress } from './swap-address-helpers';
 import {

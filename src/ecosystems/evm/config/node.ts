@@ -48,7 +48,6 @@ function mergeChainConfig(chainId: string): RpcNodeConfig | undefined {
   };
 }
 
-export const RPC_NODE_CONFIG_SCHEMA_VERSION = publicData.schemaVersion;
 export const RPC_NODE_CONFIG_REVISION = `${publicData.revision}:${internalData.revision}`;
 
 export function getRpcNodeConfig(chainId: number): RpcNodeConfig {

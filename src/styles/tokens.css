@@ -20,7 +20,6 @@
   --accent-2: #d99a19;
   --tech-blue: #2f80ff;
   --gold: #d99a19;
-  --gold-soft: #fff2d2;
   --success: #15b981;
   --danger: #e5484d;
   --warn: #d98916;
@@ -28,7 +27,6 @@
   --control-bg: #f8fbfa;
   --control-bg-strong: #ddf9f3;
   /* Chrome/WebView 80 与 Safari 14 使用的静态 sRGB 兼容值。 */
-  --bg-rgb: 244, 247, 245;
   --panel-rgb: 255, 255, 255;
   --panel-2-rgb: 238, 245, 248;
   --panel-elevated-rgb: 255, 255, 255;
@@ -96,13 +94,11 @@ html[data-theme='dark'] {
   --accent-2: #f3b93c;
   --tech-blue: #5aa2ff;
   --gold: #f3b93c;
-  --gold-soft: #3b2d10;
   --success: #42d9a0;
   --danger: #ff6b72;
   --warn: #f4b740;
   --control-bg: #102630;
   --control-bg-strong: #103d38;
-  --bg-rgb: 7, 16, 20;
   --panel-rgb: 13, 27, 34;
   --panel-2-rgb: 18, 40, 51;
   --panel-elevated-rgb: 16, 36, 45;

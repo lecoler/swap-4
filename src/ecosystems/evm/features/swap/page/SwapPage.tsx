@@ -39,7 +39,7 @@ import {
   storeTokenSelection,
 } from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
-import type { SwapStatus } from '../tx/swap-machine';
+import type { SwapStatus } from '../tx/swap-status';
 import { deriveQuoteActionSnapshot } from '../tx/swap-quote-action-snapshot';
 import {
   clearCustomTokens,

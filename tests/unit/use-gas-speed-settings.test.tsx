@@ -4,9 +4,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useGasSpeedSettings } from '../../src/ecosystems/evm/domains/wallet/use-gas-speed-settings';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
-import type { EvmChainRegistration } from '../../src/ecosystems/evm/config/chain-registration';
-import { ETHEREUM_CORE_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/core';
 import { ETHEREUM_GAS_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/gas';
+import { ETHEREUM_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/ethereum';
 import { storeGasSpeedKey } from '../../src/ecosystems/evm/domains/wallet/gas-speed';
 
 const gasPriceCache = vi.hoisted(() => ({
@@ -197,10 +196,10 @@ describe('useGasSpeedSettings', () => {
   });
 
   it('blocks a selected Ethereum fixed price below the latest block base fee', async () => {
-    installEvmChainProfilesForTest({
-      core: ETHEREUM_CORE_PROFILE,
-      loaders: {} as EvmChainRegistration<1>['loaders'],
-    }, { gas: ETHEREUM_GAS_PROFILE });
+    installEvmChainProfilesForTest(
+      ETHEREUM_EVM_CHAIN_REGISTRATION,
+      { gas: ETHEREUM_GAS_PROFILE },
+    );
     const storage = memoryStorage();
     storeGasSpeedKey(1, 'standard', storage);
     gasPriceCache.loadWalletGasPriceWei.mockResolvedValue('400000000');

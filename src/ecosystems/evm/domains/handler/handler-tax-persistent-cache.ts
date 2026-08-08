@@ -20,7 +20,6 @@ export interface PersistedHandlerTaxEvidence {
   lastUsedAt: number;
   schemaVersion: number;
 }
-
 export interface PersistedHandlerTaxHint {
   key: string;
   chainId: number;
@@ -99,10 +98,6 @@ async function pointRead<T>(storeName: string, key: string): Promise<T | undefin
 
 export function readPersistedHandlerTaxEvidence(key: string): Promise<PersistedHandlerTaxEvidence | undefined> {
   return pointRead<PersistedHandlerTaxEvidence>(EVIDENCE_STORE, key);
-}
-
-export function readPersistedHandlerTaxHint(key: string): Promise<PersistedHandlerTaxHint | undefined> {
-  return pointRead<PersistedHandlerTaxHint>(HINT_STORE, key);
 }
 
 function writeRecords(evidence: PersistedHandlerTaxEvidence, hint: PersistedHandlerTaxHint): Promise<void> {
@@ -184,10 +179,4 @@ async function cleanupEvidence(): Promise<void> {
       resolve();
     }
   });
-}
-
-export function resetHandlerTaxPersistentCacheForTests(): void {
-  databasePromise = undefined;
-  writerQueue = Promise.resolve();
-  cleanupScheduled = false;
 }

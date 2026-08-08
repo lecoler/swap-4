@@ -1,4 +1,4 @@
-import type { SwapStatus } from './swap-machine';
+import type { SwapStatus } from './swap-status';
 import type { QuoteActionSnapshot } from './swap-action-model';
 
 export function deriveQuoteActionSnapshot(input: {

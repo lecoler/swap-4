@@ -4,21 +4,11 @@ import {
   commonTokenTaxResult,
   isHandlerTaxExcludedToken,
   type HandlerTaxResult,
+  unavailableHandlerTaxResult,
 } from '../../../domains/handler/handler-tax-rules';
 import { simulateHandlerTokenTaxes } from '../../../domains/handler/handler-tax';
 import type { Address, Token } from '../../../domains/routefi/types';
 import type { HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
-
-export function unavailableHandlerTaxResult(): HandlerTaxResult {
-  return {
-    status: 'unavailable',
-    buyTaxBps: null,
-    sellTaxBps: null,
-    transferTaxBps: null,
-    failedStage: 0,
-    statusBits: 0,
-  };
-}
 
 function uniqueRouteFiHandlerTaxTokens(tokens: Token[]): Token[] {
   const seen = new Set<string>();

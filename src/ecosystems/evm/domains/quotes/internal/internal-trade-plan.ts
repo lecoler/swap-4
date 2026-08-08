@@ -17,6 +17,7 @@ import {
   getSwapAllowanceSnapshot,
   refreshSwapAllowanceSnapshot,
 } from '../../wallet/swap-allowance-snapshot';
+import { buildErc20ApprovalTransaction } from '../../wallet/approval-transaction';
 import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../wallet/swap-approval-mode';
 
 type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote;
@@ -29,29 +30,6 @@ interface BuildInternalFinalQuoteOptions {
   approvalMode?: SwapApprovalMode;
   allowanceMode?: 'refresh-if-needed' | 'cache-only' | 'force';
 }
-
-const erc20AllowanceApproveAbi = [
-  {
-    inputs: [
-      { internalType: 'address', name: 'owner', type: 'address' },
-      { internalType: 'address', name: 'spender', type: 'address' },
-    ],
-    name: 'allowance',
-    outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
-    stateMutability: 'view',
-    type: 'function',
-  },
-  {
-    inputs: [
-      { internalType: 'address', name: 'spender', type: 'address' },
-      { internalType: 'uint256', name: 'amount', type: 'uint256' },
-    ],
-    name: 'approve',
-    outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
-    stateMutability: 'nonpayable',
-    type: 'function',
-  },
-] as const;
 
 function isInternalRawQuote(value: unknown): value is InternalRawQuote {
   return Boolean(value && typeof value === 'object' && 'kind' in value);
@@ -86,17 +64,6 @@ async function readAllowance(
   const snapshot = await read(context);
   if (snapshot.status !== 'ready') throw new Error('SWAP_ALLOWANCE_NOT_READY');
   return snapshot;
-}
-
-function buildApproveTx(token: Token, spender: `0x${string}`, amount: bigint): TxPayload {
-  return {
-    to: token.address,
-    data: encodeFunctionData({
-      abi: erc20AllowanceApproveAbi,
-      functionName: 'approve',
-      args: [spender, amount],
-    }),
-  };
 }
 
 function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayload {
@@ -225,7 +192,7 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
     mode: options.approvalMode ?? 'unlimited',
   });
   const approveTxs = approvalPlan.approvalAmounts.map((amount) => (
-    buildApproveTx(options.inputToken, spender, amount)
+    buildErc20ApprovalTransaction(options.inputToken.address, spender, amount)
   ));
   const needApprove = approveTxs.length > 0;
   const allowanceContext = {

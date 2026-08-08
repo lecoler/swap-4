@@ -1,8 +1,6 @@
 import { AddressLookupTableAccount, PublicKey, VersionedTransaction } from '@solana/web3.js';
-import { normalizeSolanaMintForApi } from './address';
 import { cloneQuoteWithoutPlatformFeeForToken2022, resolveSolanaFeeAccount } from './fee';
 import { SOLANA_FEE_ACCOUNTS_BY_MINT, SOLANA_SWAP_URL } from './config';
-import { isSolanaToken2022Mint } from './token-program';
 import { sendSolanaTransaction, type SolanaSendTransactionConnection, type SolanaWalletProvider } from './wallet';
 import type { SolanaPriorityLevel, SolanaQuoteResponse } from './types';
 
@@ -31,15 +29,6 @@ export interface ExecuteSolanaSwapParams extends BuildSolanaSwapBodyParams {
   provider: SolanaWalletProvider;
   fetcher?: typeof fetch;
   sendTransaction?: typeof sendSolanaTransaction;
-}
-
-export async function isSolanaToken2022(
-  connection: Parameters<typeof isSolanaToken2022Mint>[0],
-  inputMint: string,
-  outputMint: string,
-): Promise<boolean> {
-  return (await isSolanaToken2022Mint(connection, normalizeSolanaMintForApi(inputMint))) ||
-    (await isSolanaToken2022Mint(connection, normalizeSolanaMintForApi(outputMint)));
 }
 
 export async function loadSolanaAddressLookupTables(

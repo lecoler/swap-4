@@ -2,12 +2,12 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolanaSwapPage } from '../../src/ecosystems/solana/pages/SolanaSwapPage';
+import { getSolanaCommonTokens } from '../../src/ecosystems/solana/domains/token-list';
 import {
-  getSolanaCommonTokens,
   resolveStoredSolanaTokenSelection,
   storeSolanaTokenSelection,
-  writeSolanaCustomTokens,
-} from '../../src/ecosystems/solana/domains/tokens';
+} from '../../src/ecosystems/solana/domains/token-selection';
+import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/custom-tokens';
 import { clearSolanaPriceCache } from '../../src/ecosystems/solana/domains/price';
 import { SOLANA_QUOTE_URL, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';

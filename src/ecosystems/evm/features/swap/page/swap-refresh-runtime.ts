@@ -55,7 +55,7 @@ import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapToke
 import { isInternalSwapMode } from './swap-internal-mode-helpers';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import type { SwapStatus } from '../tx/swap-machine';
+import type { SwapStatus } from '../tx/swap-status';
 import { shouldPauseQuoteForSubmitAttempt, type SubmitAttemptState } from '../tx/swap-submit-attempt';
 import { loadInternalMode } from './internal-mode-loaders';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';

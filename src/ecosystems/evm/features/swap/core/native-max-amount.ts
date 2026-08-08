@@ -1,5 +1,4 @@
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../../../shared/amount';
-import { ZERO_ADDRESS } from '../../../config/chains';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
@@ -27,10 +26,6 @@ function routeHash(result: QuoteResult | undefined): string {
   const raw = result.raw as { quote?: { route?: { routeHash?: unknown } } };
   const value = raw.quote?.route?.routeHash;
   return typeof value === 'string' && value.startsWith('0x') ? value.toLowerCase() : 'unknown';
-}
-
-export function isNativeSwapToken(token: Token | undefined): boolean {
-  return token?.address.toLowerCase() === ZERO_ADDRESS;
 }
 
 export function buildNativeMaxGasProfileKey(input: {

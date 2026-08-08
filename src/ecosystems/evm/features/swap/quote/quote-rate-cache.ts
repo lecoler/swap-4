@@ -1,18 +1,7 @@
-import type { FeeMode, PreviewRequest } from '../../../domains/routefi/types';
+import type { PreviewRequest } from '../../../domains/routefi/types';
 import type { QuoteRate } from './quote-estimate';
 
 export const QUOTE_RATE_CACHE_MAX_ENTRIES = 64;
-
-export interface QuoteRateCacheContext {
-  chainId: number;
-  tokenIn: string;
-  tokenOut: string;
-  feeMode: FeeMode;
-  slippageBps: number;
-  feeConfigVersion?: string;
-  sourceId: string;
-  quoteSide: PreviewRequest['quoteSide'];
-}
 
 interface QuoteRateCacheEntry {
   rate: QuoteRate;

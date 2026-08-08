@@ -1,0 +1,17 @@
+export type SwapStatus =
+  | 'idle'
+  | 'previewLoading'
+  | 'previewReady'
+  | 'batchReady'
+  | 'batchSubmitting'
+  | 'approveReady'
+  | 'approving'
+  | 'approvalPending'
+  | 'readyToSwap'
+  | 'swapSubmitting'
+  | 'needApprove'
+  | 'quoteUnavailable'
+  | 'launched'
+  | 'tradingUnavailable'
+  | 'rateLimited'
+  | 'error';

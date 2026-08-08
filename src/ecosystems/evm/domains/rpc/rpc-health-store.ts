@@ -55,7 +55,6 @@ const states = new Map<number, Map<string, RpcEndpointHealth>>();
 const runtimeLatencyStates = new Map<number, Map<string, RpcEndpointRuntimeLatencyState>>();
 const activeEndpointIds = new Map<number, string>();
 const listeners = new Map<number, Set<() => void>>();
-let healthRevision = 0;
 const RUNTIME_LATENCY_SAMPLE_LIMIT = 5;
 
 function notify(chainId: number): void {
@@ -147,7 +146,6 @@ function mutate(chainId: number, endpointId: string, update: (state: RpcEndpoint
   const state = chainState.get(endpointId) ?? { endpointId, consecutiveFailures: 0 };
   update(state);
   chainState.set(endpointId, state);
-  healthRevision += 1;
   persist(chainId);
   notify(chainId);
   return state;
@@ -246,10 +244,6 @@ export function isRpcEndpointCoolingDown(chainId: number, endpointId: string): b
   return (loadChainState(chainId).get(endpointId)?.cooldownUntil ?? 0) > Date.now();
 }
 
-export function getRpcHealthRevision(): number {
-  return healthRevision;
-}
-
 export function getRpcEndpointHealth(chainId: number, endpointId: string): Readonly<RpcEndpointHealth> | undefined {
   const state = loadChainState(chainId).get(endpointId);
   return state ? { ...state } : undefined;
@@ -293,7 +287,6 @@ export function recordActiveRpcEndpointLatency(input: {
   });
   runtimeLatencyStates.set(input.chainId, chainState);
   activeEndpointIds.set(input.chainId, input.endpointId);
-  healthRevision += 1;
   notify(input.chainId);
 }
 
@@ -322,5 +315,4 @@ export function clearRpcHealthForTests(): void {
   runtimeLatencyStates.clear();
   activeEndpointIds.clear();
   listeners.clear();
-  healthRevision = 0;
 }

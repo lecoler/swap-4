@@ -1,6 +1,6 @@
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
-import type { SwapStatus } from '../tx/swap-machine';
+import type { SwapStatus } from '../tx/swap-status';
 
 function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
   switch (status) {

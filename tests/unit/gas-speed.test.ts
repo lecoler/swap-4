@@ -7,9 +7,8 @@ import {
   storeGasSpeedKey,
 } from '../../src/ecosystems/evm/domains/wallet/gas-speed';
 import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
-import type { EvmChainRegistration } from '../../src/ecosystems/evm/config/chain-registration';
-import { ETHEREUM_CORE_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/core';
 import { ETHEREUM_GAS_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/gas';
+import { ETHEREUM_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/ethereum';
 
 function memoryStorage(): Pick<Storage, 'getItem' | 'setItem'> {
   const values = new Map<string, string>();
@@ -138,10 +137,10 @@ describe('gas speed settings', () => {
   });
 
   it('disables Ethereum fixed gas prices below the latest block base fee', () => {
-    installEvmChainProfilesForTest({
-      core: ETHEREUM_CORE_PROFILE,
-      loaders: {} as EvmChainRegistration<1>['loaders'],
-    }, { gas: ETHEREUM_GAS_PROFILE });
+    installEvmChainProfilesForTest(
+      ETHEREUM_EVM_CHAIN_REGISTRATION,
+      { gas: ETHEREUM_GAS_PROFILE },
+    );
 
     const loadingOptions = getGasSpeedOptions(1, '400000000');
     expect(loadingOptions.slice(1).every((option) => option.disabled)).toBe(true);

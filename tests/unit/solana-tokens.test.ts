@@ -2,21 +2,27 @@ import { PublicKey } from '@solana/web3.js';
 import { describe, expect, it } from 'vitest';
 import { SOL_NATIVE_TOKEN_ID, SOLANA_CHAIN_ID, SOLANA_TOKEN_2022_PROGRAM, USDC_MINT, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import {
-  applySolanaTokenPairSelection,
-  fetchSolanaTokenMetadata,
   getSolanaCommonTokens,
   getSolanaTokenList,
   mergeSolanaTokens,
+} from '../../src/ecosystems/solana/domains/token-list';
+import {
+  fetchSolanaTokenMetadata,
+  validateSolanaTokenImport,
+} from '../../src/ecosystems/solana/domains/token-import';
+import {
   readSolanaCustomTokens,
+  writeSolanaCustomTokens,
+} from '../../src/ecosystems/solana/domains/custom-tokens';
+import {
+  applySolanaTokenPairSelection,
   resolveStoredSolanaTokenSelection,
   restoreSolanaTokenPair,
-  sortSolanaTokenSelectorRows,
   storeSolanaTokenSelection,
-  validateSolanaTokenImport,
-} from '../../src/ecosystems/solana/domains/tokens';
+} from '../../src/ecosystems/solana/domains/token-selection';
+import { sortSolanaTokenSelectorRows } from '../../src/ecosystems/solana/domains/token-selector-model';
 import { isSolanaToken2022Mint, readSolanaMintProgramOwner } from '../../src/ecosystems/solana/domains/token-program';
 import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
-import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/custom-tokens';
 
 const imported: SolanaToken = {
   id: 'ImportMint1111111111111111111111111111111111',

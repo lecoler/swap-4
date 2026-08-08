@@ -64,10 +64,6 @@ export function loadChainSelectionCapability(chainId: number): Promise<EvmChainS
   return promise;
 }
 
-export function clearChainSelectionCapabilityCacheForTests(): void {
-  chainSelectionCapabilityPromises.clear();
-}
-
 export async function runSelectionOrchestrator(input: SelectionOrchestratorInput): Promise<SelectionOrchestratorResult> {
   const execute = input.execute ?? executeAggregateReadPlan;
   const tokens = [input.tokenIn, input.tokenOut];

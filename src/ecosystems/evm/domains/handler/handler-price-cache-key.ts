@@ -1,14 +1,7 @@
 import { buildPriceCacheKey } from '../market/price-cache';
 import type { Token } from '../routefi/types';
 import type { HandlerPoolKind } from './handler-types';
-
-function buildPoolKindKey(poolKinds: Record<string, HandlerPoolKind> | undefined): string {
-  if (!poolKinds) return 'auto';
-  return Object.entries(poolKinds)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([address, kind]) => `${address}:${kind}`)
-    .join('|');
-}
+import { buildHandlerPoolKindKey } from './handler-pool-kind-key';
 
 export function buildHandlerPriceCacheKey(
   chainId: number,
@@ -17,7 +10,7 @@ export function buildHandlerPriceCacheKey(
   contextKey: string,
 ): string {
   return buildPriceCacheKey(
-    `handler:${chainId}:${buildPoolKindKey(poolKinds)}:${contextKey}`,
+    `handler:${chainId}:${buildHandlerPoolKindKey(poolKinds)}:${contextKey}`,
     tokens.map((token) => token.address),
   );
 }

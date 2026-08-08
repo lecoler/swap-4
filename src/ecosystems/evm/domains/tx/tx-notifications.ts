@@ -94,10 +94,6 @@ export function dismissTxNotification(id: string): void {
   emitChange();
 }
 
-export function notifyTxSubmitting(draft: Omit<TxNotificationDraft, 'status'>): TxNotification {
-  return notifyTx({ ...draft, status: 'submitting' });
-}
-
 export function notifyTxSubmitted(draft: Omit<TxNotificationDraft, 'status'>): TxNotification {
   return notifyTx({ ...draft, status: 'submitted' });
 }

@@ -1,6 +1,5 @@
 import { getAddress, isAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
-import { ETHEREUM_CORE_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/core';
 import { ETHEREUM_GAS_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/gas';
 import { ETHEREUM_HANDLER_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/handler';
 import { ETHEREUM_LIQUIDITY_PROFILE } from '../../src/ecosystems/evm/config/profiles/ethereum/liquidity';
@@ -17,7 +16,7 @@ function expectChecksummedAddress(address: string): void {
 
 describe('Ethereum pre-activation profiles', () => {
   it('keeps the chain outside the production registry while freezing shared capabilities', () => {
-    expect(ETHEREUM_CORE_PROFILE).toMatchObject({
+    expect(ETHEREUM_EVM_CHAIN_REGISTRATION.core).toMatchObject({
       descriptor: { chainId: 1, key: 'ethereum', name: 'Ethereum' },
       expectedBlockTimeMs: 12_000,
       capabilities: {

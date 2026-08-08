@@ -20,7 +20,7 @@ import {
   refreshSwapAllowanceSnapshot,
 } from '../../../domains/wallet/swap-allowance-snapshot';
 import { markBalanceStale } from '../../../domains/wallet/balance-readiness';
-import type { SwapStatus } from '../tx/swap-machine';
+import type { SwapStatus } from '../tx/swap-status';
 import type { EditedSide } from '../core/quote-mode';
 import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide } from '../core/quote-mode';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';

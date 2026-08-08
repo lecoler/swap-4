@@ -11,44 +11,18 @@ import type {
   LiquidityApprovalRequest,
   SubmitLiquidityTxOptions,
 } from '../liquidity-transactions';
+import {
+  isNativeToken,
+  parseTick,
+  percentOf,
+  toPercentBps,
+  uniqueApprovalSymbols,
+} from '../liquidity-page-helpers';
 import type { LiquiditySubmitTask } from '../use-liquidity-submit';
 import type {
   LiquiditySubmittingAction,
   UseLiquidityActionHandlersInput,
 } from './use-liquidity-action-handlers';
-
-const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-
-function isNativeToken(token: { address: string }): boolean {
-  return token.address.toLowerCase() === ZERO_ADDRESS;
-}
-
-function parseTick(value: string): number | undefined {
-  const parsed = Number(value.trim());
-  return value.trim() && Number.isInteger(parsed) ? parsed : undefined;
-}
-
-function percentOf(amount: bigint, percentBps: number): bigint {
-  return (amount * BigInt(percentBps)) / 10_000n;
-}
-
-function toPercentBps(value: string): number {
-  const percent = Number(value);
-  return Math.round(Math.max(0, Math.min(100, Number.isFinite(percent) ? percent : 0)) * 100);
-}
-
-function uniqueApprovalSymbols(
-  approvals: LiquidityApprovalRequest[],
-  tokenA: { address: string; symbol: string },
-  tokenB: { address: string; symbol: string },
-): string[] {
-  const symbols: string[] = [];
-  for (const approval of approvals) {
-    const token = [tokenA, tokenB].find((item) => item.address.toLowerCase() === approval.token.toLowerCase());
-    if (token && !symbols.includes(token.symbol)) symbols.push(token.symbol);
-  }
-  return symbols;
-}
 
 function liquidityTxTitle(action: LiquiditySubmittingAction): string {
   if (action === 'add') return t('Add Liquidity');

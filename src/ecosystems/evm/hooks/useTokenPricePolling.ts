@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../domains/market/price-cache';
 import type { Token } from '../domains/routefi/types';
+import { buildHandlerPoolKindKey } from '../domains/handler/handler-pool-kind-key';
 import { usePageVisibility } from './usePageVisibility';
 import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';
 import type { HandlerPoolKind } from '../domains/handler/handler-types';
@@ -26,20 +27,15 @@ export interface UseTokenPricePollingOptions {
   onPrices: (prices: Record<string, number>) => void;
 }
 
-function buildPoolKindKey(poolKinds: Record<string, HandlerPoolKind> | undefined): string {
-  if (!poolKinds) return 'auto';
-  return Object.entries(poolKinds)
-    .sort(([left], [right]) => left.localeCompare(right))
-    .map(([address, kind]) => `${address}:${kind}`)
-    .join('|');
-}
-
 export function buildTokenPricePollingCacheKey(
   chainId: number,
   tokens: readonly Token[],
   poolKinds?: Record<string, HandlerPoolKind>,
 ): string {
-  return buildPriceCacheKey(`handler:${chainId}:${buildPoolKindKey(poolKinds)}`, tokens.map((token) => token.address));
+  return buildPriceCacheKey(
+    `handler:${chainId}:${buildHandlerPoolKindKey(poolKinds)}`,
+    tokens.map((token) => token.address),
+  );
 }
 
 export function useTokenPricePolling(options: UseTokenPricePollingOptions): void {
@@ -53,7 +49,7 @@ export function useTokenPricePolling(options: UseTokenPricePollingOptions): void
     .filter((token): token is Token => Boolean(token))
     .map((token) => token.address);
   const activeTokens = options.tokens.filter((token): token is Token => Boolean(token));
-  const poolKindKey = buildPoolKindKey(options.poolKinds);
+  const poolKindKey = buildHandlerPoolKindKey(options.poolKinds);
   const priceKey = options.chainId && addresses.length
     ? buildTokenPricePollingCacheKey(options.chainId, activeTokens, options.poolKinds)
     : '';

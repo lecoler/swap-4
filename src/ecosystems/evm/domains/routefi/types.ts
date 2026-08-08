@@ -7,7 +7,6 @@ export interface TokenV2Routing {
   additionalBaseAddresses: Address[];
   tokenListVersion?: string;
 }
-
 export interface Token {
   chainId: number;
   address: Address;
@@ -112,14 +111,4 @@ export interface FinalQuote {
   swapTx: TxPayload;
   expiresAt?: string;
   warnings?: string[];
-}
-
-export interface ClientSession {
-  sessionToken: string | null;
-  expiresAt?: string;
-}
-
-export interface ClientSessionRequest {
-  chainId: number;
-  wallet?: Address;
 }

@@ -1,9 +1,7 @@
 export {
   createStaticBannerClient,
   createStaticDataClient,
-  getDefaultStaticBannerClient,
   getDefaultStaticDataClient,
-  clearDefaultStaticBannerClientForTests,
 } from './client';
 export {
   getStaticDataBaseUrl,

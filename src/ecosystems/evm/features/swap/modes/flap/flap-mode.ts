@@ -5,6 +5,12 @@ import { getFlapContracts } from '../../../../domains/quotes/internal/flap-contr
 import { flapInitAbi } from '../../../../domains/quotes/internal/flap-init-abi';
 import { flapQuoteAbi } from '../../../../domains/quotes/internal/flap-quote-abi';
 import { buildFlapRouteLabel } from '../../../../domains/quotes/internal/flap-mapper';
+import {
+  buildFlapProgressRate,
+  buildFlapSaleRaisedAmount,
+  normalizeFlapTokenInfo,
+  resolveFlapContractQuoteToken,
+} from '../../../../domains/quotes/internal/flap-quote-model';
 import { applySlippageValue } from '../../../../domains/quotes/internal/internal-quote-math';
 import {
   buildInternalTaxDetails,
@@ -118,89 +124,6 @@ export function buildFlapAmountRefreshPlan(input: FlapAmountRefreshInput): Aggre
   };
 }
 
-type FlapTokenInfo = FlapRawQuote['tokenInfo'];
-
-function normalizeFlapTokenInfo(value: unknown): FlapTokenInfo {
-  if (Array.isArray(value)) {
-    const parts = value as unknown as readonly [
-      number,
-      bigint,
-      bigint,
-      bigint,
-      number,
-      bigint,
-      bigint,
-      bigint,
-      bigint,
-      `0x${string}`,
-      boolean,
-      `0x${string}`,
-      bigint,
-      `0x${string}`,
-      bigint,
-      number,
-      number,
-    ];
-    const [
-      status,
-      reserve,
-      circulatingSupply,
-      price,
-      tokenVersion,
-      r,
-      h,
-      k,
-      dexSupplyThresh,
-      quoteTokenAddress,
-      nativeToQuoteSwapEnabled,
-      extensionID,
-      taxRate,
-      pool,
-      progress,
-      lpFeeProfile,
-      dexId,
-    ] = parts;
-    return {
-      status: Number(status),
-      reserve,
-      circulatingSupply,
-      price,
-      tokenVersion: Number(tokenVersion),
-      r,
-      h,
-      k,
-      dexSupplyThresh,
-      quoteTokenAddress,
-      nativeToQuoteSwapEnabled,
-      extensionID,
-      taxRate,
-      pool,
-      progress,
-      lpFeeProfile: Number(lpFeeProfile),
-      dexId: Number(dexId),
-    };
-  }
-  return value as FlapTokenInfo;
-}
-
-function resolveFlapContractQuoteToken(
-  match: Pick<InternalPoolMatch, 'raisedTokenAddress'>,
-  tokenInfo: Pick<FlapTokenInfo, 'quoteTokenAddress'>,
-): `0x${string}` {
-  return (tokenInfo.quoteTokenAddress || match.raisedTokenAddress) as `0x${string}`;
-}
-
-function buildProgressRate(progress: bigint): number {
-  const base = 10n ** 18n;
-  const value = Number((progress * 1_000_000n) / base) / 1_000_000;
-  return Math.max(0, Math.min(1, value));
-}
-
-function buildFlapSaleRaisedAmount(reserve: bigint, progress: bigint): string | undefined {
-  if (reserve <= 0n || progress <= 0n) return undefined;
-  return ((reserve * (10n ** 18n)) / progress).toString();
-}
-
 export function getFlapQuoteTokenAddressFromValue(input: {
   match: InternalPoolMatch;
   value: unknown;
@@ -257,7 +180,7 @@ export function buildFlapQuoteResultFromAggregate(input: {
       kind: 'flap',
       status: Number(tokenInfo.status),
       ...taxDetails,
-      progressRate: buildProgressRate(tokenInfo.progress),
+      progressRate: buildFlapProgressRate(tokenInfo.progress),
       availableAmount: tokenInfo.circulatingSupply.toString(),
       availableSymbol: input.context.outputToken.address.toLowerCase() === input.match.mainTokenAddress.toLowerCase()
         ? input.context.outputToken.symbol

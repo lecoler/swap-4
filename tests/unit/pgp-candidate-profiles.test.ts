@@ -18,18 +18,13 @@ import {
   PGP_WPGA_ADDRESS,
   PGP_WPGA_FIST_PAIR_ADDRESS,
 } from '../../src/ecosystems/evm/config/profiles/pgp/addresses';
-import {
-  PGP_CHAIN,
-  PGP_DESCRIPTOR,
-  PGP_CORE_PROFILE,
-} from '../../src/ecosystems/evm/config/profiles/pgp/core';
 import { PGP_GAS_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/gas';
 import { PGP_HANDLER_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/handler';
 import { PGP_LIQUIDITY_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/liquidity';
 import { PGP_ROUTEFI_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/routefi';
 import { PGP_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/pgp/tokens';
 import { PGP_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/pgp';
-import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRpcNodeConfig } from '../../src/ecosystems/evm/config/node';
 import { V2LiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-adapter-base';
 import { v2RouterAbi } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-abis';
@@ -46,6 +41,8 @@ const configuredAddresses = [
   PGP_MULTICALL3_ADDRESS,
   PGP_HANDLER_ADDRESS,
 ] as const;
+const PGP_CHAIN = getChain(PGP_CHAIN_ID);
+const PGP_DESCRIPTOR = PGP_EVM_CHAIN_REGISTRATION.core.descriptor;
 
 describe('PGP production profiles', () => {
   beforeAll(() => {
@@ -96,7 +93,6 @@ describe('PGP production profiles', () => {
       kline: false,
       currentPrice: true,
     } as const;
-    expect(PGP_CORE_PROFILE.capabilities).toMatchObject(expectedCapabilities);
     expect(PGP_EVM_CHAIN_REGISTRATION.core.capabilities).toMatchObject(
       expectedCapabilities,
     );

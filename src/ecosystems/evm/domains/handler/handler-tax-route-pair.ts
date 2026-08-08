@@ -81,14 +81,6 @@ export function inspectHandlerTaxBuyRoute(
     : { family: 'paired-route-candidate', independentProtocolTypes: [] };
 }
 
-export function classifyHandlerTaxBuyRoute(
-  route: RouteFiOnchainRoute,
-  tokenIn: string,
-  tokenOut: string,
-): HandlerTaxRouteFamily {
-  return inspectHandlerTaxBuyRoute(route, tokenIn, tokenOut).family;
-}
-
 function reverseV2AdapterData(leg: RouteFiOnchainRouteLeg): HandlerTaxReverseRouteError | `0x${string}` {
   try {
     const [path] = decodeAbiParameters(V2_PATH_PARAMETERS, leg.adapterData);

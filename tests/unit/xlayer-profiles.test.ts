@@ -21,22 +21,20 @@ import {
   X_LAYER_WETH_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
 } from '../../src/ecosystems/evm/config/profiles/xlayer/addresses';
-import {
-  X_LAYER_CHAIN,
-  X_LAYER_CORE_PROFILE,
-  X_LAYER_DESCRIPTOR,
-} from '../../src/ecosystems/evm/config/profiles/xlayer/core';
 import { X_LAYER_GAS_PROFILE } from '../../src/ecosystems/evm/config/profiles/xlayer/gas';
 import { X_LAYER_HANDLER_PROFILE } from '../../src/ecosystems/evm/config/profiles/xlayer/handler';
 import { X_LAYER_LIQUIDITY_PROFILE } from '../../src/ecosystems/evm/config/profiles/xlayer/liquidity';
 import { X_LAYER_ROUTEFI_PROFILE } from '../../src/ecosystems/evm/config/profiles/xlayer/routefi';
 import { X_LAYER_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/xlayer/tokens';
 import { X_LAYER_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/xlayer';
-import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import {
   buildRouteFiProtocolLabels,
   buildRouteFiRouteLabel,
 } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
+
+const X_LAYER_CHAIN = getChain(X_LAYER_CHAIN_ID);
+const X_LAYER_DESCRIPTOR = X_LAYER_EVM_CHAIN_REGISTRATION.core.descriptor;
 
 describe('X Layer production profiles', () => {
   beforeAll(() => {
@@ -85,7 +83,7 @@ describe('X Layer production profiles', () => {
       expectedBlockTimeMs: 1_000,
       blockExplorerUrl: 'https://www.oklink.com/zh-hans/x-layer/evm',
     });
-    expect(X_LAYER_CORE_PROFILE.capabilities).toEqual({
+    expect(X_LAYER_EVM_CHAIN_REGISTRATION.core.capabilities).toEqual({
       routeFi: true,
       handler: 'internal-anchor',
       poolDetection: false,

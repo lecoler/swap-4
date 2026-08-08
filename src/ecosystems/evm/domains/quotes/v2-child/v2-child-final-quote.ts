@@ -2,8 +2,8 @@ import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import { loadEvmChainFeatureProfiles } from '../../../config/chain-feature-profiles';
 import type { QuoteResult } from '../quote-source';
-import { ERC20_ABI } from '../../routefi/onchain/abi';
 import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
+import { buildErc20ApprovalTransaction } from '../../wallet/approval-transaction';
 import type { AllowanceReadClient } from '../../wallet/allowance';
 import {
   buildSwapAllowanceContextKey,
@@ -33,21 +33,6 @@ interface BuildV2ChildFinalQuoteOptions {
 
 function isNativeToken(token: Token): boolean {
   return token.address.toLowerCase() === ZERO_ADDRESS;
-}
-
-function buildApproveTx(
-  token: Token,
-  spender: `0x${string}`,
-  amount: bigint,
-): TxPayload {
-  return {
-    to: token.address,
-    data: encodeFunctionData({
-      abi: ERC20_ABI,
-      functionName: 'approve',
-      args: [spender, amount],
-    }),
-  };
 }
 
 function buildSwapTx(input: {
@@ -202,7 +187,7 @@ export async function buildV2ChildFinalQuote(
   const approveTxs = nativeInput
     ? []
     : approvalPlan.approvalAmounts.map((amount) =>
-        buildApproveTx(options.inputToken, spender, amount));
+        buildErc20ApprovalTransaction(options.inputToken.address, spender, amount));
   const deadline = BigInt(
     Math.floor((options.now ?? Date.now)() / 1_000) + deadlineSeconds,
   );
