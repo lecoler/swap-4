@@ -1,11 +1,11 @@
 # 人工验收入口
 
-更新时间：2026-08-07
+更新时间：2026-08-08
 
 ## 当前状态
 
-Robinhood 主网前端、真实 V4 及 Handler funded 验收已通过，当前仍有真实 Swap、Liquidity
-和生产发布等待用户配合，见
+Robinhood 主网接入的仓库实现已经完成，前端、真实 V4 及 Handler funded 只读验收已通过；
+当前仍有不属于代码实施的真实 Swap、Liquidity 和生产发布证据等待用户配合，见
 [`robinhood-mainnet.md`](robinhood-mainnet.md)。
 
 用户已确认此前文档中 Base、Ethereum、Arbitrum One、PGP、X Layer 以及

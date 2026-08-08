@@ -10,9 +10,9 @@
 - 对外品牌为 `MuskSwap`，内部代码命名空间和存储 key 保持 `W` / `w`。
 - 项目是由 Vite 构建的静态 Web3 前端，支持 EVM 与 Solana Swap、EVM
   Liquidity、交易记录和链上交易反馈。
-- 生产范围包含 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 和
-  Solana。六条 EVM 链共享按 Chain ID 参数化且按链动态加载的 EVM runtime；
-  无历史偏好时 BSC 是默认 EVM 链。
+- 当前生产发布范围包含 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 和
+  Solana；仓库另已完成 Robinhood（4663）接入实现。七条 EVM 链共享按 Chain ID
+  参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
 - EVM 普通 Swap 使用 RouteFi Onchain V1，生产站点不依赖自建报价或签名
   后端；静态数据通过内容寻址 JSON 发布。
 - 2026-08-04 Honeypot 风险检测已兼容 GetPairs 成功返回空数组或没有当前链
@@ -26,21 +26,22 @@
 - 2026-08-05 BSC `evm-v2-child` 路径继续保留中性的 `V2` 协议值、标题和
   无障碍标签，仅在视觉资产映射层复用现有 PancakeSwap V2 图标；该调整不代表
   实际 Router、报价来源或交易逻辑变更。
-- Robinhood（4663）候选分支已完成 RPC、Handler 部署验收、Registry/Profile、
+- Robinhood（4663）接入实现已完成 RPC、Handler 部署验收、Registry/Profile、
   Exact Input/Output、V2/V3 Liquidity、静态数据缺失回退、自动化和本地 Chrome
   只读验收。QuoteEngine V4 PoolKey 已注册，真实 V4 Route、Gas、Handler 市价/测税和
-  `0.0003 ETH` funded 门禁已通过；用户签名写入和发布门禁尚未完成，因此不计入当前
-  生产范围。
+  `0.0003 ETH` funded 门禁已通过。代码实施计划已经收敛并删除；仓库尚未记录用户签名
+  写入和生产发布验收证据，因此当前生产部署范围仍单独标记。
 
 ## 发布与验收结论
 
 此前文档中保留的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币
-路由和公告后端计划均已实施。用户已于 2026-08-04 确认所有逐链人工验收清单
-完成且结果无误。Robinhood 当前人工清单见
+路由、Robinhood 主网接入和公告后端计划均已实施；完成计划已从
+`plans/` 删除。用户已于 2026-08-04 确认既有逐链人工验收清单完成且结果无误。
+Robinhood 当前人工清单见
 [`manual-verification/robinhood-mainnet.md`](manual-verification/robinhood-mainnet.md)，
-仍处于候选未发布状态。当前另有
-[`V3 API 辅助询价与指定 Router 交易计划`](plans/evm-v3-api-assisted-routing-plan.md)
-初步讨论稿，尚未修改代码、合约或生产配置。
+只追踪尚未写入仓库的真实签名交易与生产发布证据，不再代表代码实现未完成。当前另有
+[`EVM Swap 内嵌持仓收益模块计划`](plans/evm-swap-holdings-profit-module-plan.md)
+初步讨论稿，尚未修改代码或生产配置。
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
@@ -50,7 +51,7 @@
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | X Layer（196） | RouteFi；Uniswap/PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
-| Robinhood（4663） | 候选：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 部署、V4、funded 与前端只读验收通过；真实写入和发布待完成，不属于生产 |
+| Robinhood（4663） | 已实现：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 实现、部署、V4、funded 与前端只读验收通过；当前生产发布证据单独待记录 |
 | Solana | 独立 Swap runtime、钱包连接、Token-2022、风险与交易记录 | 不适用 | 生产启用；既有自动化和真实钱包验收记录通过 |
 
 同一 Handler 地址出现在多条链时仍是不同网络上的独立部署，所有配置、缓存、
@@ -87,7 +88,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### EVM Swap
 
-- 六条生产 EVM 链以及 Robinhood 候选的普通兑换均由前端直连 RouteFi QuoteEngine
+- 六条当前生产 EVM 链以及已完成实现的 Robinhood 普通兑换均由前端直连 RouteFi QuoteEngine
   询价，再按固定 Route 调用 SwapExecutor；支持 Exact Input、Exact Output、固定路径
   刷新、链级 RPC 故障切换和可执行快照。
 - RouteFi Exact Output 对 fresh `trusted-exact` 正方向税率采用全 EVM 共享兼容执行：
@@ -120,7 +121,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 - 只保留 V2/V3 管理，不提供 V4 或 Pancake Infinity 流动性管理。
 - BSC 开放 PancakeSwap V2/V3、FSTSwap V2、Uniswap V2/V3。
-- Base、Ethereum、Arbitrum One 只开放 Uniswap V2/V3；Robinhood 候选同样只开放
+- Base、Ethereum、Arbitrum One 只开放 Uniswap V2/V3；Robinhood 同样只开放
   Uniswap V2/V3，并使用 `0.01% / 0.05% / 0.3% / 1%` 四档 V3 fee。
 - PGP 只开放 PGPSwap V2。
 - X Layer 只开放 Uniswap、PotatoSwap、DYORSwap、XLS、OKIE 五个 V2；

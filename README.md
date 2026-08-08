@@ -1,6 +1,6 @@
 # MuskSwap
 
-MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base/Ethereum/Arbitrum/PGP/X Layer Handler 合约；六条 EVM 链的生产 Profile、RPC 与网络入口均已启用。此前保留的开发计划和人工验收清单已经完成，当前保留 V3 API 辅助询价、EVM Swap 内嵌持仓收益模块与 Robinhood Chain 主网接入三份尚未实施的讨论计划。生产站点不依赖自建报价或签名后端，具体业务边界和实现状态请先阅读 [`docs/README.md`](docs/README.md)。
+MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base/Ethereum/Arbitrum/PGP/X Layer/Robinhood Handler 合约；仓库已接入七条 EVM 链的 Profile、RPC 与网络入口。Robinhood Chain 主网接入计划已经完成实现，当前只保留 EVM Swap 内嵌持仓收益模块这一份尚未实施的讨论计划；各网络的当前生产发布与人工验收状态以 [`docs/project-status.md`](docs/project-status.md) 为准。生产站点不依赖自建报价或签名后端，具体业务边界请先阅读 [`docs/README.md`](docs/README.md)。
 
 ## 本地开发
 

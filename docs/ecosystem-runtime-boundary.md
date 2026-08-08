@@ -15,7 +15,7 @@
 ## 目录归属
 
 - `src/app/**`：品牌壳、主题/语言、网络探测、生态选择、首屏提示态；不得静态 import `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`。
-- `src/config/evm-chains.ts`：App 可静态消费的最小 EVM 链描述；`SelectableEvmChainId` 直接由六条生产 EVM 链和 Robinhood 候选链描述中的字面量 `chainId` 推导，不维护第二份链 ID 联合类型。
+- `src/config/evm-chains.ts`：App 可静态消费的最小 EVM 链描述；`SelectableEvmChainId` 直接由七条已接入 EVM 链描述中的字面量 `chainId` 推导，不维护第二份链 ID 联合类型。
 - `src/config/networks.ts`：从最小 EVM 链描述派生全局网络选择配置，并追加 Solana；首屏网络选择弹层与 EVM 内部网络弹层都直接使用这一份配置。
 - `src/ecosystems/evm/**`：当前已实现的 EVM 业务，包括 Swap、Liquidity、钱包、RPC、token、quote、RouteFi、Handler、risk、tx、history 和 EVM-only 组件。
 - `src/ecosystems/evm/assets/asset-manifest.ts`：只保存 EVM 链图与钱包图；Token 与 Pool 图标分别属于 `token-asset-manifest.ts`、`pool-asset-manifest.ts`，不得通过壳层入口或共享 barrel 回流 `EvmShell`。
@@ -44,7 +44,7 @@
 - Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。上述钱包发现、连接、账号切换、签名/拒签及小额交易已由用户于 2026-07-21 确认完成人工验证。
 - EVM 注入同时支持既有 namespace、`window.ethereum` 与 EIP-6963 公告；多 provider 环境优先使用已公开可读 Chain ID 的 provider，其余候选并行执行有 180ms 上限的无授权 `eth_chainId`，单个未就绪或异常 provider 不得遮挡其他可用 provider。探测不请求账户、权限、签名或切链。
 - 网络选择项的 hover、focus 和 pointer down 只预加载目标生态 chunk；click 才改变当前生态。预加载 promise 与实际加载复用同一单例，失败后允许重试。
-- 当前候选分支的全局网络选择配置开放 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer、Robinhood 和 Solana；七条 EVM 链共享同一个按 chainId 参数化的 EVM runtime，跨生态只动态切换 EvmShell/SolanaShell。Robinhood 的 V4 PoolKey、Route、Gas、Handler 只读联调和 funded 门禁已通过，在真实写入和发布门禁完成前仍不得发布到生产。App 层只能动态加载生态 Shell，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint、EVM RPC、RouteFi 合约或常用代币；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 由 `sdk-runtime.ts` 在 SDK 动态模块求值前安装，不能回流 Solana core。检测到受支持的 EVM 钱包链时采用该链；无历史偏好时 BSC 仍是默认 EVM 链。启动探测不请求账户或切换钱包网络，进入后由既有权限恢复流程清理钱包插件撤销授权留下的 `w:last-wallet-id`，授权钱包位于其他 EVM 链时由 Header 的“网络不一致”状态提示。只有同时检测到 EVM 与 Solana、且没有历史偏好和 EVM 钱包缓存时才停留在网络选择态。
+- 当前仓库的全局网络选择配置开放 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer、Robinhood 和 Solana；七条 EVM 链共享同一个按 chainId 参数化的 EVM runtime，跨生态只动态切换 EvmShell/SolanaShell。Robinhood 的 V4 PoolKey、Route、Gas、Handler 只读联调和 funded 门禁已通过，接入实现已经完成；真实签名交易与线上发布仍按 `project-status.md` 的独立验收状态记录。App 层只能动态加载生态 Shell，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint、EVM RPC、RouteFi 合约或常用代币；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 由 `sdk-runtime.ts` 在 SDK 动态模块求值前安装，不能回流 Solana core。检测到受支持的 EVM 钱包链时采用该链；无历史偏好时 BSC 仍是默认 EVM 链。启动探测不请求账户或切换钱包网络，进入后由既有权限恢复流程清理钱包插件撤销授权留下的 `w:last-wallet-id`，授权钱包位于其他 EVM 链时由 Header 的“网络不一致”状态提示。只有同时检测到 EVM 与 Solana、且没有历史偏好和 EVM 钱包缓存时才停留在网络选择态。
 
 ## 防回流检查
 

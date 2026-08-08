@@ -17,7 +17,7 @@ Solana 报价仍保持核心同步依赖；只有排行榜购买、交易历史�
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
-| `App-*.js` | 7,838B / 7.65KiB | App 壳只包含六条生产 EVM 链与 Robinhood 候选链的最小 descriptor、同步注入提示和异步探测入口；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态核心语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
+| `App-*.js` | 7,838B / 7.65KiB | App 壳只包含七条已接入 EVM 链的最小 descriptor、同步注入提示和异步探测入口；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态核心语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
 | `App` 静态闭包 | 15,650B / 15.28KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
 | `injected-network-monitor-*.js` | 1,774B / 1.73KiB | 首轮异步加载并承载 1500ms 注入轮询、EIP-6963 观察及无授权网络探测；不进入 App/Solana 静态闭包 |
 | `index-*.css` | 11,527B / 11.26KiB | 低于 11.5KiB 硬门禁；榜单和公告样式均为异步 CSS |
@@ -69,7 +69,7 @@ Solana 报价仍保持核心同步依赖；只有排行榜购买、交易历史�
 | `approval-management-runtime-*.js` | 2,257B / 2.20KiB | 代币增量加载、spender 校验与 allowance Multicall 扫描均留在弹层交互路径 |
 | `approval-revoke-runtime-*.js` | 2,048B / 2.00KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |
 | `evm-profile-xlayer-*.js` | 1,787B / 1.75KiB | X Layer Token/Gas/RouteFi/Handler/Liquidity 六类配置合并为单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
-| `evm-profile-robinhood-*.js` | 1,154B / 1.13KiB | Robinhood 候选 Token/Gas/RouteFi/Handler/Liquidity 配置保持单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
+| `evm-profile-robinhood-*.js` | 1,154B / 1.13KiB | Robinhood Token/Gas/RouteFi/Handler/Liquidity 配置保持单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
 | `token-ranking-feature-*.js` | 3,253B / 3.18KiB | 组件与数据 runtime 合并为一个后置请求，2.53KiB gzip 样式同样从 Swap 核心拆出；标题栏刷新复用页面重载入口，图片接近视口后赋值且最多并发2张；详情 portal renderer 仅在首次打开时另行加载 |
 
 ## 预算目标

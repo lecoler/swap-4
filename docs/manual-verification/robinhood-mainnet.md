@@ -1,8 +1,9 @@
 # Robinhood 主网人工验收
 
-更新时间：2026-08-07
+更新时间：2026-08-08
 
-状态：前端、真实 V4 和 Handler funded 只读验收通过，等待用户签名写入验收。
+状态：仓库接入实现已完成；前端、真实 V4 和 Handler funded 只读验收通过，真实签名写入
+与生产发布继续作为独立外部验收项记录。
 
 本记录对应 chain ID `4663`。仓库执行者只进行了本地生产构建、浏览器交互和
 只读 RPC/`eth_call`，没有点击交易提交、调用钱包签名、广播交易、授权或发送资产。
@@ -83,11 +84,17 @@ pnpm run test:e2e
 `1 test` 通过，完整 E2E 为 `33 tests` 全部通过。PoolKey 注册后又执行了不带 pending
 参数的严格候选门禁，以及真实 Handler V4 price/security/funded 验证，均通过。
 
+2026-08-08 收敛完成计划时再次执行 `pnpm run check:full`：`264 files / 1835 tests`
+与完整 E2E `36 tests` 全部通过；本次仅更新文档状态，没有发起钱包签名或链上写入。
+
 首屏测量另对 Robinhood 未授权/已授权冷启动、BSC↔Robinhood 和
 Solana↔Robinhood 六个 Fast 4G + 4× CPU 定向场景完成复测，全部满足必需资源、
 forbidden resource、应用控制台错误、Core 后大 runtime 同窗启动和横向溢出门禁。
 
-## 待用户配合
+## 独立发布验收
+
+以下项目不阻塞 Robinhood 仓库接入实现的完成结论，但在取得证据前不得据此宣称当前
+线上生产部署已经完成验收：
 
 按以下顺序完成：
 
