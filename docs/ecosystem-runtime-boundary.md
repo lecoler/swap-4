@@ -1,13 +1,13 @@
 # 生态运行时边界
 
-更新时间：2026-08-05
+更新时间：2026-08-08
 
 ## 启动顺序
 
 1. `src/main.tsx` 只做浏览器能力检测和样式加载。`getBrowserSupportReport()` 不通过时仅渲染 `UnsupportedBrowser`，不会加载 App、探测模块或生态运行时。
 2. 能力检测通过后动态加载 `src/app/App.tsx`。
 3. `src/app/layout/AppShell.tsx` 只负责语言、主题、轻量注入网络探测、首屏 loading/提示态和生态分发。
-   探测开始时可同步读取 provider 是否存在、保存的网络类型和 EVM 钱包 id，用于提前下载唯一可判断的生态入口；该阶段不调用 provider，不改变选择结果。无 provider 且只有陈旧网络偏好时不预加载任何生态 runtime。
+   探测开始时可同步读取 provider 是否存在、保存的网络类型和 EVM 钱包 id，用于提前下载唯一可判断的生态入口；该提示阶段不调用 provider、不改变选择结果。随后监听 EIP-6963 公告、`ethereum#initialized`、`pageshow` 和页面恢复可见事件，并执行无授权网络探测。首次未发现钱包时显示 DApp 浏览器提示，但继续每 1500ms 轻量重试；当前进入生态的 provider 检测成功、双生态选择已确认、用户手动选择网络或 Shell 卸载后才停止轮询。仅凭已保存 EVM 钱包进入界面时仍继续等待真实 provider 注入；无 provider 且只有陈旧网络偏好时不预加载任何生态 runtime。
 4. 只有确认可进入 EVM 时，才动态 `import('../../ecosystems/evm/EvmShell')`。
 5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShell')`。动态导入失败时显示可重试的 Solana 界面加载失败状态，不把 chunk 加载失败误判为钱包或网络不支持。
 6. `SolanaShell` 首先渲染不依赖 SDK 的 Swap core；`sdk-runtime.ts` 只在钱包恢复、余额读取或提交路径中先安装浏览器端 `Buffer` shim，再加载 Connection / `@solana/web3.js` 模块。周期刷新调度器只在用户输入金额后加载，不进入 Solana 传递静态图。
@@ -33,16 +33,16 @@
 
 ## 首屏保护
 
-- 探测期间渲染 `NetworkPendingShell`，在选择网络弹层列表底部显示“正在检测钱包环境”与 loading 组件；探测完成前弹层不可关闭、网络项不可点击，不再使用 `SwapLoadingPreview` 的高斯模糊 loading 卡片。
+- 首次探测或用户手动重试期间渲染 `NetworkPendingShell`，在选择网络弹层列表底部显示“正在检测钱包环境”与 loading 组件；探测完成前弹层不可关闭、网络项不可点击，不再使用 `SwapLoadingPreview` 的高斯模糊 loading 卡片。首次未发现钱包后显示“请用 DApp 浏览器访问”和“重试”入口，后台仍每 1500ms 探测一次，成功后自动恢复并停止轮询。
 - 同时检测到 EVM 与 Solana 且没有缓存网络偏好时，渲染 `NetworkPendingShell`：Header 只保留品牌、“请选择”网络按钮，以及复用 shared `SelectControl` / `ThemeModeControl` 的语言和主题入口；Swap 卡片整卡低强度高斯模糊且禁用，“选择网络”弹层默认打开并可从 Header 重新打开。生态 runtime 加载时继续使用同一 Header，主题修改立即写入统一用户偏好。
 - 品牌 M Loading 使用固定视口覆盖层相对屏幕水平、垂直居中；进入 EVM 时必须并行等待 EvmShell、当前初始路由页面、当前链/路由 Feature Profile、当前语言包和 quick RPC，全部就绪后一次切换到真实页面，不得在品牌 Loading 退出后再短暂显示路由级纯文本 `Loading`。
 - Banner feature、Manifest、公告与远端 Banner payload 都不是品牌 Loading、当前路由预加载或 quick RPC 的完成条件。EVM Swap 核心挂载后动态加载 Banner feature 并读取 last-known-good 缓存；Solana 还要等 Banner 接近视口。缓存图片加载成功、失败或确认无缓存 Banner 后发布 settled 信号；当前活动 Shell 收到主要内容就绪后，Banner 远端 revalidate 与公告分别等待至少 2000ms 的第二级 delayed idle，再各自自动加载一次。EVM 对主要内容就绪信号设 8 秒容错兜底；用户点击 Header 铃铛或 Banner 错误重试可主动绕过对应自动加载门禁；其他阻塞弹层存在时公告自动展示延后，不能叠加。
 - 每次进入 EVM 或切换 EVM 网络都必须立即执行 quick RPC selection，并与目标链 Shell/Profile 加载并行；不得沿用上一条链的 active endpoint。EVM Swap 的后台启动窗口固定错开：token list revalidate 800ms、RouteFi Seed 1200ms、榜单 1600ms、Banner 远端 revalidate/公告 2000ms、余额列表预取 2400ms、full RPC probe 2800ms，均从主要静态内容 ready 后调度。打开或关闭选择器、展开/手动刷新榜单、点击公告或产生有效交互金额时必须绕过对应后台等待；Banner 与 token list 复用当前 Manifest entry，并只在无有效缓存或 entry hash 变化时请求内容 JSON，榜单手动刷新仍显式重取当前 token-ranking JSON。full RPC 必须等目标链主要内容与缓存 Banner settled 后进入 idle，未收到 settled 信号时只允许原有 8 秒兜底。
 - EVM Footer、节点状态订阅与 deferred EVM 文案在主内容 ready 后 1600ms delayed idle 加载；`.site-footer-slot` 必须预留桌面 80px、移动 84px，避免次要资源到达时改变主内容几何。Footer 首次 hover/focus/touch 再加载 Tooltip 组件，Tooltip 真正打开时再加载 portal renderer。
 - Liquidity 浏览、选币、查询和 position 状态不加载写入 runtime。添加、移除、领取或销毁提交时才动态加载授权、交易提交、通知与历史写入；V3 缺池初始化编码只在对应分支加载，完整链上错误字典只在失败路径加载。
-- 无已保存 EVM 钱包且无可读注入网络时，渲染“请用 DApp 浏览器访问”。
+- 无已保存 EVM 钱包且暂未发现注入 provider 时，渲染“请用 DApp 浏览器访问”，但该状态不是永久判定；定时探测、EIP-6963 公告、钱包初始化、页面恢复或用户重试均可自动恢复。已发现 EVM provider 但暂时读不到 Chain ID 时仍进入 EVM，使用现有默认/保存链作为项目链并由钱包 runtime 后续同步，不能因钱包桥接响应慢而拦截。
 - Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。上述钱包发现、连接、账号切换、签名/拒签及小额交易已由用户于 2026-07-21 确认完成人工验证。
-- EVM 注入只读取公开 `chainId` 或无授权 `eth_chainId`，不请求账户。
+- EVM 注入同时支持既有 namespace、`window.ethereum` 与 EIP-6963 公告；多 provider 环境优先使用已公开可读 Chain ID 的 provider，其余候选并行执行有 180ms 上限的无授权 `eth_chainId`，单个未就绪或异常 provider 不得遮挡其他可用 provider。探测不请求账户、权限、签名或切链。
 - 网络选择项的 hover、focus 和 pointer down 只预加载目标生态 chunk；click 才改变当前生态。预加载 promise 与实际加载复用同一单例，失败后允许重试。
 - 当前候选分支的全局网络选择配置开放 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer、Robinhood 和 Solana；七条 EVM 链共享同一个按 chainId 参数化的 EVM runtime，跨生态只动态切换 EvmShell/SolanaShell。Robinhood 的 V4 PoolKey、Route、Gas、Handler 只读联调和 funded 门禁已通过，在真实写入和发布门禁完成前仍不得发布到生产。App 层只能动态加载生态 Shell，不得静态导入 `@solana/web3.js`、muskcloud Solana endpoint、EVM RPC、RouteFi 合约或常用代币；项目不再直接依赖 `@solana/spl-token`，只允许 Solana runtime 使用本地最小 SPL token helper。`Buffer` shim 由 `sdk-runtime.ts` 在 SDK 动态模块求值前安装，不能回流 Solana core。检测到受支持的 EVM 钱包链时采用该链；无历史偏好时 BSC 仍是默认 EVM 链。启动探测不请求账户或切换钱包网络，进入后由既有权限恢复流程清理钱包插件撤销授权留下的 `w:last-wallet-id`，授权钱包位于其他 EVM 链时由 Header 的“网络不一致”状态提示。只有同时检测到 EVM 与 Solana、且没有历史偏好和 EVM 钱包缓存时才停留在网络选择态。
 

@@ -5,6 +5,7 @@ import { AppStateShell } from './AppStateShell';
 interface DappBrowserRequiredStateProps {
   locale: Locale;
   onLocaleChange: (locale: Locale) => void;
+  onRetry: () => void;
 }
 
 export function DappBrowserRequiredState(props: DappBrowserRequiredStateProps) {
@@ -14,6 +15,10 @@ export function DappBrowserRequiredState(props: DappBrowserRequiredStateProps) {
       description={t('No injected wallet network was detected. Open this page inside a wallet DApp browser to continue.')}
       locale={props.locale}
       onLocaleChange={props.onLocaleChange}
-    />
+    >
+      <button class="button primary" type="button" onClick={props.onRetry}>
+        {t('Retry')}
+      </button>
+    </AppStateShell>
   );
 }

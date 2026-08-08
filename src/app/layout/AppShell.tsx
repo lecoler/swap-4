@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
 import { loadAppLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/app-locale-loader';
 import { loadLocaleMessages } from '../../shared/i18n/locale-loader';
@@ -6,11 +6,10 @@ import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../sh
 import { BrandLoader } from '../../shared/components/BrandLoader';
 import { isSelectableEvmChainId, type SelectableNetwork } from '../../config/networks';
 import {
-  probeInjectedNetworks,
   readInjectedNetworkHints,
   type InjectedNetworkHints,
   type InjectedNetworkProbeResult,
-} from '../network/injected-network-probe';
+} from '../network/injected-network-hints';
 import { storeNetworkKind } from '../network/network-kind-persistence';
 import { AppStateShell } from './AppStateShell';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
@@ -19,12 +18,23 @@ import { NetworkPendingShell } from './NetworkPendingShell';
 type AppMode = 'probing' | 'choose' | 'evm' | 'solana' | 'none';
 type EvmShellModule = typeof import('../../ecosystems/evm/EvmShell');
 type EvmShellComponent = typeof import('../../ecosystems/evm/EvmShell').EvmShell;
+type InjectedNetworkMonitorModule = typeof import('../network/injected-network-monitor');
+type InjectedNetworkMonitor = ReturnType<InjectedNetworkMonitorModule['startInjectedNetworkMonitor']>;
 type RpcSelectionRuntime = typeof import('../../ecosystems/evm/runtime/rpc-selection-runtime');
 type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
 
 let evmShellModulePromise: Promise<EvmShellModule> | undefined;
+let injectedNetworkMonitorModulePromise: Promise<InjectedNetworkMonitorModule> | undefined;
 let rpcSelectionRuntimePromise: Promise<RpcSelectionRuntime> | undefined;
 let solanaShellPromise: Promise<SolanaShellComponent> | undefined;
+
+function loadInjectedNetworkMonitor() {
+  injectedNetworkMonitorModulePromise ??= import('../network/injected-network-monitor').catch((error) => {
+    injectedNetworkMonitorModulePromise = undefined;
+    throw error;
+  });
+  return injectedNetworkMonitorModulePromise;
+}
 
 function loadEvmShell(
   pathname = window.location.pathname,
@@ -57,7 +67,7 @@ function loadSolanaShell() {
 }
 
 function resolveMode(result: InjectedNetworkProbeResult): AppMode {
-  const hasEvm = Boolean(result.evm?.chainId || result.hasStoredEvmWallet);
+  const hasEvm = Boolean(result.evm?.detected || result.hasStoredEvmWallet);
   const hasSolana = Boolean(result.solana?.detected);
   if (hasEvm && hasSolana) {
     if (result.storedKind === 'solana') return 'solana';
@@ -97,6 +107,8 @@ export function AppShell() {
   const [solanaLoadFailed, setSolanaLoadFailed] = useState(false);
   const [solanaLoadRetryKey, setSolanaLoadRetryKey] = useState(0);
   const manualNetworkSelectedRef = useRef(false);
+  const retryNetworkProbeRef = useRef<() => void>(() => undefined);
+  const stopNetworkProbeRef = useRef<() => void>(() => undefined);
 
   useEffect(() => {
     const initialLocale = initLocale();
@@ -123,22 +135,66 @@ export function AppShell() {
 
   useEffect(() => {
     let active = true;
-    const hintedKind = hintedNetworkKind(readInjectedNetworkHints());
-    if (hintedKind) preloadNetworkKind(hintedKind);
-    void probeInjectedNetworks()
-      .then((result) => {
-        if (!active || manualNetworkSelectedRef.current) return;
-        const nextMode = resolveMode(result);
-        if (nextMode === 'evm' && result.evm?.chainId && isSelectableEvmChainId(result.evm.chainId)) {
-          setInitialEvmChainId(result.evm.chainId);
-        }
-        setMode(nextMode);
-      })
-      .catch(() => {
-        if (active && !manualNetworkSelectedRef.current) setMode('none');
-      });
+    let loading = false;
+    let monitor: InjectedNetworkMonitor | undefined;
+
+    const preloadFromHints = (hints: InjectedNetworkHints) => {
+      const hintedKind = hintedNetworkKind(hints);
+      if (hintedKind) preloadNetworkKind(hintedKind);
+    };
+    const startMonitoring = (showPending = false) => {
+      if (!active || manualNetworkSelectedRef.current) return;
+      if (showPending) setMode('probing');
+      if (monitor) {
+        monitor.retry();
+        return;
+      }
+      if (loading) return;
+
+      loading = true;
+      void loadInjectedNetworkMonitor()
+        .then(({ startInjectedNetworkMonitor }) => {
+          if (!active || manualNetworkSelectedRef.current) return;
+          monitor = startInjectedNetworkMonitor({
+            onHints: preloadFromHints,
+            onResult: (result) => {
+              if (!active || manualNetworkSelectedRef.current) return true;
+              const nextMode = resolveMode(result);
+              if (nextMode === 'evm' && result.evm?.chainId && isSelectableEvmChainId(result.evm.chainId)) {
+                setInitialEvmChainId(result.evm.chainId);
+              }
+              setMode(nextMode);
+              return (
+                nextMode === 'choose' ||
+                (nextMode === 'evm' && Boolean(result.evm?.detected)) ||
+                (nextMode === 'solana' && Boolean(result.solana?.detected))
+              );
+            },
+            onError: () => {
+              if (active && !manualNetworkSelectedRef.current) setMode('none');
+            },
+          });
+        })
+        .catch(() => {
+          if (active && !manualNetworkSelectedRef.current) setMode('none');
+        })
+        .finally(() => {
+          loading = false;
+        });
+    };
+
+    preloadFromHints(readInjectedNetworkHints());
+    const retryProbe = () => startMonitoring(true);
+    const stopProbe = () => monitor?.stop();
+    retryNetworkProbeRef.current = retryProbe;
+    stopNetworkProbeRef.current = stopProbe;
+    startMonitoring();
+
     return () => {
       active = false;
+      monitor?.dispose();
+      if (retryNetworkProbeRef.current === retryProbe) retryNetworkProbeRef.current = () => undefined;
+      if (stopNetworkProbeRef.current === stopProbe) stopNetworkProbeRef.current = () => undefined;
     };
   }, []);
 
@@ -183,6 +239,7 @@ export function AppShell() {
 
   const chooseNetwork = (network: SelectableNetwork) => {
     manualNetworkSelectedRef.current = true;
+    stopNetworkProbeRef.current();
     storeNetworkKind(network.networkKind);
     if (network.networkKind === 'evm') {
       setEvmStartupReady(false);
@@ -198,6 +255,10 @@ export function AppShell() {
     setSolanaLoadFailed(false);
     setSolanaLoadRetryKey((value) => value + 1);
   };
+
+  const retryNetworkProbe = useCallback(() => {
+    retryNetworkProbeRef.current();
+  }, []);
 
   const preloadNetwork = (network: SelectableNetwork) => {
     preloadNetworkKind(network.networkKind);
@@ -270,7 +331,15 @@ export function AppShell() {
       />
     );
   }
-  if (mode === 'none') return <DappBrowserRequiredState locale={locale} onLocaleChange={changeLocale} />;
+  if (mode === 'none') {
+    return (
+      <DappBrowserRequiredState
+        locale={locale}
+        onLocaleChange={changeLocale}
+        onRetry={retryNetworkProbe}
+      />
+    );
+  }
 
   return (
     <NetworkPendingShell

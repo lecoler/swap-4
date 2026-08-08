@@ -71,8 +71,13 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - App、EVM、Solana 与 shared runtime 按生态拆分；EVM Registration、Gas、
   Token、RouteFi、Handler 和 Liquidity Profile 按链动态加载，不把其他链配置
   静态带入首屏。
-- EVM 支持 EIP-6963/EIP-1193 注入钱包发现、连接恢复、切链与加链。钱包链与
-  项目链不一致时统一提示并阻止交易提交，不会在同一错链上下文反复弹窗。
+- EVM 支持 EIP-6963/EIP-1193 注入钱包发现、连接恢复、切链与加链。首屏未发现
+  provider 时会保留提示页并每 1500ms 继续探测，EIP-6963 公告、钱包初始化、页面
+  恢复和手动重试可立即触发；当前进入生态的 provider 探测成功或双生态选择已确认后
+  停止轮询，仅有已保存钱包时仍等待真实注入。Chain ID 暂不可读不会
+  再把已注入的 EVM 钱包误判为普通浏览器，多 provider 中的未就绪占位也不会遮挡
+  后续可用 provider。整个启动探测不请求账户、权限、签名或切链。钱包链与项目链
+  不一致时统一提示并阻止交易提交，不会在同一错链上下文反复弹窗。
 - EVM Swap 与 Liquidity 添加金额框会在 ERC-20 余额左侧显示当前连接钱包的
   真实 Logo；点击前校验链、地址、metadata 与公共 RPC 合约代码，再通过
   `wallet_watchAsset` 请求钱包添加代币。原生币不显示、错链时不自动切链，

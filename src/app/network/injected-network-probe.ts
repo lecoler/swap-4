@@ -1,86 +1,26 @@
-import { readStoredNetworkKind, type NetworkKind } from './network-kind-persistence';
-import { readUserPreferences } from '../../shared/preferences/user-preferences';
+import {
+  collectEvmProviderCandidates,
+  isSolanaProvider,
+  readInjectedNetworkHints,
+  type Eip1193LiteProvider,
+  type EvmProviderCandidate,
+  type InjectedEvmNetwork,
+  type InjectedNetworkProbeResult,
+  type InjectedSolanaNetwork,
+  type ProbeWindow,
+  type SolanaLiteProvider,
+} from './injected-network-hints';
 
-type Eip1193LiteProvider = {
-  request?: <T = unknown>(args: { method: string; params?: unknown[] | Record<string, unknown> }) => Promise<T>;
-  chainId?: string | number;
-  isMetaMask?: boolean;
-  isTokenPocket?: boolean;
-  isOkxWallet?: boolean;
-  isBinance?: boolean;
-  isBinanceWallet?: boolean;
-};
-
-type SolanaLiteProvider = {
-  isPhantom?: boolean;
-  isSolflare?: boolean;
-  isBackpack?: boolean;
-  isTokenPocket?: boolean;
-  isTrust?: boolean;
-  isBitKeep?: boolean;
-  name?: string;
-  publicKey?: unknown;
-  connect?: unknown;
-};
-
-interface ProbeWindow extends Window {
-  ethereum?: Eip1193LiteProvider;
-  okxwallet?: Eip1193LiteProvider;
-  tokenpocket?: { ethereum?: Eip1193LiteProvider } | Eip1193LiteProvider;
-  binancew3w?: { ethereum?: Eip1193LiteProvider } | Eip1193LiteProvider;
-  solana?: SolanaLiteProvider;
-  phantom?: { solana?: SolanaLiteProvider };
-  backpack?: SolanaLiteProvider;
-  solflare?: SolanaLiteProvider;
-  trustwallet?: { solana?: SolanaLiteProvider };
-  coinbaseSolana?: SolanaLiteProvider;
-  bitkeep?: { solana?: SolanaLiteProvider };
-}
-
-export interface InjectedEvmNetwork {
-  kind: 'evm';
-  detected: boolean;
-  chainId?: number;
-  providerLabel?: string;
-  source?: string;
-}
-
-export interface InjectedSolanaNetwork {
-  kind: 'solana';
-  detected: boolean;
-  providerLabel?: string;
-  source?: string;
-}
-
-export interface InjectedNetworkProbeResult {
-  evm?: InjectedEvmNetwork;
-  solana?: InjectedSolanaNetwork;
-  storedKind?: NetworkKind;
-  hasStoredEvmWallet: boolean;
-}
-
-export interface InjectedNetworkHints {
-  hasEvmProvider: boolean;
-  hasSolanaProvider: boolean;
-  storedKind?: NetworkKind;
-  hasStoredEvmWallet: boolean;
-}
+export {
+  readInjectedNetworkHints,
+  type Eip1193LiteProvider,
+  type InjectedEvmNetwork,
+  type InjectedNetworkHints,
+  type InjectedNetworkProbeResult,
+  type InjectedSolanaNetwork,
+} from './injected-network-hints';
 
 const EVM_CHAIN_ID_TIMEOUT_MS = 180;
-
-function isRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value && typeof value === 'object');
-}
-
-function hasRequest(value: unknown): value is Eip1193LiteProvider {
-  return isRecord(value) && typeof value.request === 'function';
-}
-
-function unwrapEvmProvider(value: unknown): Eip1193LiteProvider | undefined {
-  if (hasRequest(value)) return value;
-  if (isRecord(value) && hasRequest(value.ethereum)) return value.ethereum;
-  return undefined;
-}
 
 function parseChainId(value: unknown): number | undefined {
   if (typeof value === 'number' && Number.isFinite(value)) return value;
@@ -97,20 +37,6 @@ function evmProviderLabel(provider: Eip1193LiteProvider, source: string): string
   return 'Injected Wallet';
 }
 
-function firstEvmProvider(win: Partial<ProbeWindow>): { provider: Eip1193LiteProvider; source: string } | undefined {
-  const candidates: Array<[string, unknown]> = [
-    ['binancew3w', win.binancew3w],
-    ['okxwallet', win.okxwallet],
-    ['tokenpocket', win.tokenpocket],
-    ['window.ethereum', win.ethereum],
-  ];
-  for (const [source, candidate] of candidates) {
-    const provider = unwrapEvmProvider(candidate);
-    if (provider) return { provider, source };
-  }
-  return undefined;
-}
-
 function withTimeout<T>(promise: Promise<T>, timeoutMs: number, win: Window): Promise<T | undefined> {
   return new Promise((resolve) => {
     const timer = win.setTimeout(() => resolve(undefined), timeoutMs);
@@ -125,22 +51,46 @@ async function readEvmChainId(provider: Eip1193LiteProvider, win: Window): Promi
   const exposed = parseChainId(provider.chainId);
   if (exposed) return exposed;
   if (!provider.request) return undefined;
-  const chainHex = await withTimeout(provider.request<string>({ method: 'eth_chainId' }), EVM_CHAIN_ID_TIMEOUT_MS, win);
-  return parseChainId(chainHex);
+  try {
+    const chainHex = await withTimeout(
+      Promise.resolve(provider.request<string>({ method: 'eth_chainId' })),
+      EVM_CHAIN_ID_TIMEOUT_MS,
+      win,
+    );
+    return parseChainId(chainHex);
+  } catch {
+    return undefined;
+  }
 }
 
-function isSolanaProvider(value: unknown): value is SolanaLiteProvider {
-  if (!isRecord(value)) return false;
-  return Boolean(
-    value.isPhantom ||
-      value.isSolflare ||
-      value.isBackpack ||
-      value.isTokenPocket ||
-      value.isTrust ||
-      value.isBitKeep ||
-      value.publicKey ||
-      value.connect,
-  );
+async function readEvmNetwork(
+  candidates: readonly EvmProviderCandidate[],
+  win: Window,
+): Promise<InjectedEvmNetwork | undefined> {
+  if (candidates.length === 0) return undefined;
+
+  const exposedCandidate = candidates.find(({ provider }) => Boolean(parseChainId(provider.chainId)));
+  if (exposedCandidate) {
+    return {
+      kind: 'evm',
+      detected: true,
+      chainId: parseChainId(exposedCandidate.provider.chainId),
+      providerLabel: evmProviderLabel(exposedCandidate.provider, exposedCandidate.source),
+      source: exposedCandidate.source,
+    };
+  }
+
+  const chainIds = await Promise.all(candidates.map(({ provider }) => readEvmChainId(provider, win)));
+  const readableIndex = chainIds.findIndex((chainId) => chainId !== undefined);
+  const selectedIndex = readableIndex >= 0 ? readableIndex : 0;
+  const selected = candidates[selectedIndex];
+  return {
+    kind: 'evm',
+    detected: true,
+    chainId: chainIds[selectedIndex],
+    providerLabel: evmProviderLabel(selected.provider, selected.source),
+    source: selected.source,
+  };
 }
 
 function normalizedSolanaProviderName(provider: SolanaLiteProvider): string {
@@ -205,34 +155,13 @@ function firstSolanaProvider(win: Partial<ProbeWindow>): InjectedSolanaNetwork |
   return undefined;
 }
 
-export function readInjectedNetworkHints(
-  win: ProbeWindow = window as ProbeWindow,
-  storage: Storage | undefined = typeof window !== 'undefined' ? window.localStorage : undefined,
-): InjectedNetworkHints {
-  return {
-    hasEvmProvider: Boolean(firstEvmProvider(win)),
-    hasSolanaProvider: Boolean(firstSolanaProvider(win)),
-    storedKind: readStoredNetworkKind(storage),
-    hasStoredEvmWallet: Boolean(readUserPreferences(storage).walletHints.lastEvmWalletId),
-  };
-}
-
 export async function probeInjectedNetworks(
   win: ProbeWindow = window as ProbeWindow,
   storage: Storage | undefined = typeof window !== 'undefined' ? window.localStorage : undefined,
+  announcedProviders: readonly Eip1193LiteProvider[] = [],
 ): Promise<InjectedNetworkProbeResult> {
-  const evmCandidate = firstEvmProvider(win);
-  const evm = evmCandidate
-    ? {
-        kind: 'evm' as const,
-        detected: true,
-        chainId: await readEvmChainId(evmCandidate.provider, win),
-        providerLabel: evmProviderLabel(evmCandidate.provider, evmCandidate.source),
-        source: evmCandidate.source,
-      }
-    : undefined;
-
-  const hints = readInjectedNetworkHints(win, storage);
+  const evm = await readEvmNetwork(collectEvmProviderCandidates(win, announcedProviders), win);
+  const hints = readInjectedNetworkHints(win, storage, announcedProviders);
   return {
     evm,
     solana: firstSolanaProvider(win),

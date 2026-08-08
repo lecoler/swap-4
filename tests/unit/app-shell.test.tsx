@@ -1,6 +1,7 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../../src/app/layout/AppShell';
+import { INJECTED_NETWORK_POLL_INTERVAL_MS } from '../../src/app/network/injected-network-monitor';
 import {
   refreshAppRpcSelection,
   startAppRpcSelection,
@@ -320,18 +321,111 @@ describe('AppShell network selection', () => {
     expect(screen.getByRole('banner')).toBeTruthy();
     expect(screen.getByRole('link', { name: 'MuskSwap' })).toBeTruthy();
     expect(screen.getByLabelText(/Language|语言/)).toBeTruthy();
+    expect(screen.getByRole('button', { name: /Retry|重试/ })).toBeTruthy();
     expect(startAppRpcSelection).not.toHaveBeenCalled();
   });
 
-  it('asks for a DApp browser when an EVM provider has no readable chain and no stored wallet', async () => {
+  it('enters EVM with the default chain when a provider exists but its chain is not readable yet', async () => {
     const request = vi.fn(async () => null) as Eip1193Provider['request'];
     installEthereumProvider(request);
 
     render(<AppShell />);
 
-    expect(await screen.findByRole('heading', { name: /Please open with a DApp browser|请用 DApp 浏览器访问/ })).toBeTruthy();
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
     expect(request).toHaveBeenCalledWith({ method: 'eth_chainId' });
-    expect(startAppRpcSelection).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: /Select network|选择网络/ }).textContent).toContain('BSC');
+  });
+
+  it('keeps probing every 1.5 seconds and stops after a late provider is detected', async () => {
+    vi.useFakeTimers();
+    render(<AppShell />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(screen.getByRole('heading', { name: /Please open with a DApp browser|请用 DApp 浏览器访问/ })).toBeTruthy();
+
+    const requestMock = vi.fn(async ({ method }: { method: string }) => {
+      if (method === 'eth_chainId') return '0x38';
+      if (method === 'wallet_getPermissions') return [];
+      return null;
+    });
+    const request = requestMock as Eip1193Provider['request'];
+    installEthereumProvider(request);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INJECTED_NETWORK_POLL_INTERVAL_MS);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(startAppRpcStartupSelection).toHaveBeenCalledWith({ chainId: 56 });
+    expect(screen.queryByRole('heading', { name: /Please open with a DApp browser|请用 DApp 浏览器访问/ })).toBeNull();
+    const chainProbeCount = requestMock.mock.calls.filter(([args]) => args.method === 'eth_chainId').length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INJECTED_NETWORK_POLL_INTERVAL_MS * 3);
+    });
+    expect(requestMock.mock.calls.filter(([args]) => args.method === 'eth_chainId')).toHaveLength(chainProbeCount);
+  });
+
+  it('keeps probing after a stored wallet hint until a real provider is injected', async () => {
+    vi.useFakeTimers();
+    storeWalletId('metamask');
+    render(<AppShell />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(startAppRpcStartupSelection).toHaveBeenCalledWith({ chainId: undefined });
+
+    const requestMock = vi.fn(async ({ method }: { method: string }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    });
+    installEthereumProvider(requestMock as Eip1193Provider['request']);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INJECTED_NETWORK_POLL_INTERVAL_MS);
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(requestMock).toHaveBeenCalledWith({ method: 'eth_chainId' });
+    const chainProbeCount = requestMock.mock.calls.filter(([args]) => args.method === 'eth_chainId').length;
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(INJECTED_NETWORK_POLL_INTERVAL_MS * 3);
+    });
+    expect(requestMock.mock.calls.filter(([args]) => args.method === 'eth_chainId')).toHaveLength(chainProbeCount);
+  });
+
+  it('retries immediately from the DApp browser prompt', async () => {
+    render(<AppShell />);
+    expect(await screen.findByRole('heading', { name: /Please open with a DApp browser|请用 DApp 浏览器访问/ })).toBeTruthy();
+
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, { chainId: '0x38' });
+    fireEvent.click(screen.getByRole('button', { name: /Retry|重试/ }));
+
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
+  });
+
+  it('recovers immediately when an EIP-6963 provider is announced after startup', async () => {
+    render(<AppShell />);
+    expect(await screen.findByRole('heading', { name: /Please open with a DApp browser|请用 DApp 浏览器访问/ })).toBeTruthy();
+
+    const provider = {
+      chainId: '0x38',
+      request: vi.fn(async () => '0x38'),
+    };
+    window.dispatchEvent(new CustomEvent('eip6963:announceProvider', {
+      detail: {
+        info: { uuid: 'late', name: 'Late Wallet', icon: '', rdns: 'late.wallet' },
+        provider,
+      },
+    }));
+
+    expect(await screen.findByLabelText('swap-page')).toBeTruthy();
   });
 
   it('defaults to the BSC app network when the injected wallet is on another EVM chain', async () => {
