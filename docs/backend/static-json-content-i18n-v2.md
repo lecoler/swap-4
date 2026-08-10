@@ -47,52 +47,35 @@
 - Manifest 条件写入冲突时重新读取、合并和校验，禁止无条件覆盖。回滚也只替换目标
   entry，并生成新的 Manifest revision，不恢复整份旧 Manifest。
 
-## 3. 语言标签与本地对照表
+## 3. 本地语言对照表
 
-语言标签统一采用 IETF BCP 47，并按 IANA Language Subtag Registry 校验，不使用
-自定义国家码、下划线或自由文本作为 key。随文 JSON 初始内置：
+本次不新增语言目录接口。后端把随文交付的
+`static-json-content-i18n-locales.json` 纳入自身版本控制，由现有后台管理和发布工具
+在本地读取；运行时不请求外部语言服务。
 
-| `tag` | 管理端名称 | 原生名称 | 是否必填 |
-| --- | --- | --- | --- |
-| `en-US` | 英语（美国） | English | 是 |
-| `zh-CN` | 简体中文 | 简体中文 | 否 |
-| `zh-TW` | 繁体中文 | 繁體中文 | 否 |
-| `ko-KR` | 韩语 | 한국어 | 否 |
-| `ja-JP` | 日语 | 日本語 | 否 |
+对照表顶层直接使用 `tag: 原生名称`，不增加其他字段：
 
-`en-US` 是固定默认语言和唯一必填语言，不允许停用。`ko-KR`、`ja-JP` 分别使用
-语言码 `ko`、`ja`，不得发布 `kr-KR`、`jp-JP` 或带下划线的形式。
+```json
+{
+  "en-US": "English",
+  "zh-CN": "简体中文"
+}
+```
 
-公开 payload 不把语言集合硬编码为上述五项。后续语言完成 BCP 47 核对后追加到随文
-交付的本地语言对照表，即可作为国际化对象的 key，不需要再次升级榜单或公告 schema。
-内容编辑和发布校验只接受本地对照表中存在的标签，避免拼写错误形成不可消费的数据。
+- key 是 IETF BCP 47 语言标签，value 是该语言的原生名称。
+- 当前对照表包含与 PancakeSwap 当前生产站相同数量的 26 个语言标签。
+- `en-US` 必须存在，是唯一必填正文和默认回退语言；其他语言正文均可选。
+- 内容编辑和发布校验只接受对照表中存在的 tag，并按 JSON 中的顺序展示和序列化。
+- 文件缺失、JSON 损坏、顶层不是 object、key/value 不是非空字符串或缺少 `en-US`
+  时，可以保存草稿，但必须阻止预发布校验、dry-run 和正式发布。
+- 新增语言时，按 BCP 47 核对 tag 后向 JSON 追加 `"tag": "原生名称"` 即可，不修改
+  接口，也不升级 Ranking/Announcements schema。
+- 移除语言前必须先清理所有草稿中的对应 key，避免静默丢弃正文。
 
-参考标准：
+语言标签参考 [RFC 5646](https://www.rfc-editor.org/info/rfc5646/) 和
+[IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtags-tags-extensions/language-subtags-tags-extensions.xhtml)。
 
-- [RFC 5646：Tags for Identifying Languages](https://www.rfc-editor.org/info/rfc5646/)
-- [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtags-tags-extensions/language-subtags-tags-extensions.xhtml)
-
-## 4. 本地语言对照表
-
-本次不新增语言目录接口。交付时同时提供
-`static-json-content-i18n-locales.json`，后端把该文件纳入自身版本控制，并由现有
-后台管理和发布工具在本地读取；运行时不得请求 RFC、IANA 或其他外部语言服务。
-
-本地读取规则：
-
-- 启动后台管理模块或执行发布工具时加载一次，并以 `tag` 建立只读索引。
-- `schemaVersion` 必须为 `1`，`defaultLocale` 必须为 `en-US`。
-- `locales` 不得为空，`tag` 不得重复，并按 `sortOrder`、`tag` 稳定展示和序列化。
-- `tag` 是正文国际化对象的唯一 key；`languageCode`、`regionCode` 用于人工核对，
-  `displayName`、`nativeName` 用于后台表单展示。
-- `en-US` 必须存在且 `required=true`；其他项必须为 `required=false`。
-- 文件缺失、JSON 损坏、字段非法或默认语言不一致时，后台可以保存草稿，但必须阻止
-  预发布校验、dry-run 和正式发布，不得退回代码内另一份语言列表。
-- 新增语言通过修改该 JSON 完成：先依据 BCP 47/IANA 核对标签，再追加条目并接受
-  代码审查；不修改接口，也不升级 Ranking/Announcements schema。
-- 从对照表移除语言前，必须先清理所有草稿中的对应 key，避免静默丢弃正文。
-
-## 5. 后台内容字段
+## 4. 后台内容字段
 
 既有榜单和公告草稿、保存、校验及发布接口保持原路径，只替换对应正文 DTO：
 
@@ -115,7 +98,7 @@ interface AnnouncementDraft {
 现有旧正文可在后台内部迁移期保留，但不得自动当作英文，也不得由发布器自动翻译或
 复制到 `en-US`。管理员完成英文内容后才允许该资源发布 v2。
 
-## 6. Token Ranking v2 输出
+## 5. Token Ranking v2 输出
 
 ```json
 {
@@ -152,7 +135,7 @@ v2 item 不再输出旧 `description`。`items` 最多 1000 项，数组顺序�
 `visible` 必须是 boolean。榜单地址必须存在于同链 Token List，且可见榜单项不得引用
 隐藏 Token；社交与其他 URL 继续只接受其字段约定的 HTTPS 地址。
 
-## 7. Announcements v2 输出
+## 6. Announcements v2 输出
 
 ```json
 {
@@ -180,9 +163,9 @@ v2 item 不再输出旧 `content`。同一公告的所有语言共用一个 `id`
 按现有公告不可变规则，新增、修改或删除任一语言正文都视为新公告，必须生成新的
 `id/publishedAt`、payload `version/hash/url` 和 Manifest revision。
 
-## 8. 校验与错误
+## 7. 校验与错误
 
-### 8.1 国际化对象
+### 7.1 国际化对象
 
 - `schemaVersion` 必须为 `2`，`defaultLocale` 必须严格等于 `en-US`。
 - 国际化对象必须是普通 JSON object，至少包含 `en-US`。
@@ -193,9 +176,9 @@ v2 item 不再输出旧 `content`。同一公告的所有语言共用一个 `id`
 - key 不得重复，序列化时按本地对照表顺序稳定输出，确保相同业务数据产生稳定字节。
 
 Token Ranking JSON 继续遵守 4 MiB 上限，Announcements JSON 继续遵守 512 KiB 上限。
-语言数量不硬编码为五项，但受本地对照表和最终 payload 字节上限约束。
+语言数量不硬编码，但受本地对照表和最终 payload 字节上限约束。
 
-### 8.2 稳定错误代码
+### 7.2 稳定错误代码
 
 | 错误代码 | 场景 |
 | --- | --- |
@@ -209,7 +192,7 @@ Token Ranking JSON 继续遵守 4 MiB 上限，Announcements JSON 继续遵守 5
 
 校验错误至少返回 `code`、精确字段 `path` 和可读 `message`。缺少可选语言不是错误。
 
-## 9. 版本、发布和迁移
+## 8. 版本、发布和迁移
 
 1. 先把随文交付的语言对照表纳入后端版本控制，并完成本地读取、DTO、校验和发布
    工具的 v2 能力；此时继续提供现有 v1 payload。
@@ -224,9 +207,9 @@ Token Ranking JSON 继续遵守 4 MiB 上限，Announcements JSON 继续遵守 5
 7. 回滚只能指向通过当前验证且消费端仍支持的历史 payload。迁移期至少保留一个
    可用 v1 和一个可用 v2 内容对象，全面切换后将可回滚基线更新为 v2。
 
-## 10. 后端验收清单
+## 9. 后端验收清单
 
-- [ ] 本地对照表包含 `en-US/zh-CN/zh-TW/ko-KR/ja-JP`，只有 `en-US` 必填。
+- [ ] 本地对照表是包含 26 项的 `tag: 原生名称` 映射，且只有 `en-US` 正文必填。
 - [ ] 对照表缺失或损坏会阻止发布，不会发起外部语言目录请求。
 - [ ] 无效标签、未登记标签、空正文、超长正文和缺失英文均被正确拒绝。
 - [ ] 草稿允许不完整，dry-run 和正式发布阻止缺少英文的内容。
