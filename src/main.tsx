@@ -2,6 +2,14 @@ import { render } from 'preact';
 import { getBrowserSupportReport } from './shared/compat/browser-support';
 import './styles/index.css';
 
+interface StartupBridge {
+  fail: (reason?: string) => void;
+  ready: () => void;
+}
+
+const startupBridge = (
+  window as Window & { __MUSKSWAP_STARTUP__?: StartupBridge }
+).__MUSKSWAP_STARTUP__;
 const root = document.getElementById('app');
 
 if (!root) {
@@ -24,6 +32,7 @@ if (!supportReport.supported) {
   fallback.append(fallbackTitle, fallbackBody);
   root.textContent = '';
   root.appendChild(fallback);
+  startupBridge?.ready();
   // 升级提示先安全呈现；完整诊断与语言切换独立加载，不进入正常交易首屏依赖图。
   void import('./shared/compat/unsupported-browser-runtime')
     .then(({ renderUnsupportedBrowserPage }) => (
@@ -32,7 +41,11 @@ if (!supportReport.supported) {
     .catch(() => undefined);
 } else {
   // 通过能力检测后再加载业务模块，避免不支持 BigInt 的内核提前解析业务代码导致白屏。
-  void import('./app/App').then(({ App }) => {
-    render(<App />, root);
-  });
+  void import('./app/App')
+    .then(({ App }) => {
+      root.textContent = '';
+      render(<App />, root);
+      startupBridge?.ready();
+    })
+    .catch(() => startupBridge?.fail('Application module failed to load'));
 }

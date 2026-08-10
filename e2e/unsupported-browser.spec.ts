@@ -28,3 +28,31 @@ test('unsupported browser sees an upgrade message before app boot', async ({ pag
   await expect(diagnostics).toHaveCSS('font-size', '12px');
   await expect(page.getByRole('button', { name: '连接钱包' })).toHaveCount(0);
 });
+
+test('startup syntax errors fall back to diagnostics instead of a blank page', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as Window & { __MUSKSWAP_STARTUP_TIMEOUT_MS__?: number })
+      .__MUSKSWAP_STARTUP_TIMEOUT_MS__ = 500;
+  });
+  await page.route(/\/assets\/index-[^/]+\.js(?:\?.*)?$/, async (route) => {
+    await route.fulfill({
+      body: 'var broken = function () = {};',
+      contentType: 'text/javascript',
+      status: 200,
+    });
+  });
+
+  await page.goto('/');
+
+  const fallback = page.locator('#startup-browser-fallback');
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toHaveAttribute('role', 'alert');
+  await expect(fallback).toContainText('Browser could not start MuskSwap');
+  await expect(fallback.locator('.unsupported-diagnostics')).toHaveCSS('font-size', '12px');
+  await expect(page.locator('#startup-diagnostic-reason'))
+    .toContainText(/Module script failed to load|Unexpected token|Application entry timeout/);
+  await expect(page.locator('#startup-diagnostic-system')).toHaveText('Android 10');
+  await expect(page.locator('#startup-diagnostic-browser'))
+    .toHaveText('Android System WebView / Chromium 78.0.3904.62');
+  await expect(page.getByRole('button', { name: '连接钱包' })).toHaveCount(0);
+});

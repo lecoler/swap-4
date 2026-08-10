@@ -9,8 +9,9 @@
 - Android Chrome / System WebView 80 及以上。
 - iOS Safari / WKWebView 14 及以上。
 - 当前稳定版 Chrome、Edge、Safari。
-- JavaScript 构建目标仍以项目现有 ES2020/BigInt 能力为准；低于上述基线的浏览器只保证页面可安全失败，不承诺完整交易能力。
+- JavaScript 业务模块构建目标保持 ES2020/BigInt；低于上述基线的浏览器只保证页面可安全失败，不承诺完整交易能力。Vite 不会替项目转换 `index.html` 中的经典内联脚本，因此模块入口之前的启动脚本必须保持 ES5 可解析语法，不能使用箭头函数、`const`/`let`、默认参数、可选链、模板字符串等现代语法。
 - 启动能力检测失败时必须保留独立的升级提示、缺失能力与 12px 本机诊断信息。系统、浏览器/WebView、语言、时区、屏幕和原始 User-Agent 仅在页面本地展示，不上传；User-Agent 识别只能标注运行环境供反馈排查，不得参与支持判断或交易逻辑。
+- `#app` 必须预置默认隐藏的静态启动失败页。经典启动脚本在不支持 ES Modules、入口脚本语法/网络加载失败或 12 秒内未完成首屏挂载时直接显示该页面；`main.tsx` 只有在升级提示或业务 App 已安全呈现后才关闭启动监控。运行时能力检测不能替代这一解析阶段保护。
 
 ## 关键视觉与交互契约
 
@@ -38,6 +39,8 @@
 - flex `gap` 缺少静态间距变量，或对应选择器未按 row/column/wrap 正确登记到全站旧内核 fallback；
 - `button:focus` 被直接清除且没有基础焦点回退；
 - `index.html` 缺少触摸/鼠标与键盘输入方式切换，导致旧内核触摸焦点显示矩形 outline；
+- `index.html` 经典启动脚本使用旧 WebView 无法解析的现代 JavaScript，或缺失静态白屏降级、启动桥接、模块加载失败和超时保护；
+- Vite 生产模块构建目标偏离项目固定的 ES2020/BigInt 基线；
 - `:focus-visible` 与旧内核可识别的 hover/状态选择器混写，或 `user-select` 缺少 WebKit 配对；
 - 带 `active` / `selected` 状态的按钮缺少 ARIA 状态，或 switch 缺少 `aria-checked`。
 
@@ -63,6 +66,8 @@ pnpm exec playwright test e2e/legacy-ui-compat.spec.ts
 ```
 
 发布前仍执行 `pnpm run check:full`。真实旧机或云真机用于补充验证 WebView 厂商差异，但不能替代上述静态门禁和视口回归。
+
+`e2e/unsupported-browser.spec.ts` 另会把生产入口替换为可稳定触发 `Unexpected token '='` 的无效模块，确认语法错误、模块加载失败或入口超时最终展示静态升级提示与设备诊断，而不是留下空白 `#app`。
 
 ## 新增 UI 检查清单
 

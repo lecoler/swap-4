@@ -15,30 +15,229 @@
     <title>MuskSwap</title>
   </head>
   <body>
-    <div id="app"></div>
+    <div id="app">
+      <main
+        id="startup-browser-fallback"
+        class="unsupported-browser"
+        role="status"
+        aria-live="polite"
+        hidden
+        style="display:none;min-height:100vh;box-sizing:border-box;flex-direction:column;align-items:center;justify-content:center;padding:24px;text-align:center"
+      >
+        <h1 id="startup-browser-title">MuskSwap</h1>
+        <p id="startup-browser-message">正在检查浏览器兼容性…</p>
+        <section
+          class="unsupported-diagnostics"
+          aria-labelledby="startup-diagnostics-title"
+          style="box-sizing:border-box;font-size:12px;max-width:560px;width:100%"
+        >
+          <div class="unsupported-diagnostics-heading">
+            <strong id="startup-diagnostics-title">设备诊断信息</strong>
+            <span>以下信息仅在本机生成，识别结果仅供参考。</span>
+          </div>
+          <dl class="unsupported-diagnostics-list">
+            <div class="unsupported-diagnostics-row">
+              <dt>启动失败原因</dt>
+              <dd id="startup-diagnostic-reason">--</dd>
+            </div>
+            <div class="unsupported-diagnostics-row">
+              <dt>系统</dt>
+              <dd id="startup-diagnostic-system">--</dd>
+            </div>
+            <div class="unsupported-diagnostics-row">
+              <dt>浏览器 / WebView</dt>
+              <dd id="startup-diagnostic-browser">--</dd>
+            </div>
+            <div class="unsupported-diagnostics-row">
+              <dt>语言</dt>
+              <dd id="startup-diagnostic-language">--</dd>
+            </div>
+            <div class="unsupported-diagnostics-row">
+              <dt>时区</dt>
+              <dd id="startup-diagnostic-timezone">--</dd>
+            </div>
+            <div class="unsupported-diagnostics-row">
+              <dt>屏幕</dt>
+              <dd id="startup-diagnostic-screen">--</dd>
+            </div>
+            <div class="unsupported-diagnostics-row">
+              <dt>User-Agent</dt>
+              <dd id="startup-diagnostic-user-agent">--</dd>
+            </div>
+          </dl>
+        </section>
+      </main>
+    </div>
+    <!-- This classic bootstrap must remain ES5-parseable; check:css-compat enforces the boundary. -->
     <script>
-      (() => {
-        const probe = document.createElement('div');
+      (function () {
+        var appRoot = document.getElementById('app');
+        var startupFallback = document.getElementById('startup-browser-fallback');
+        var startupFinished = false;
+        var startupTimer = 0;
+
+        function setStartupText(id, value) {
+          var element = document.getElementById(id);
+          if (element) element.textContent = value || '--';
+        }
+
+        function detectSystem(userAgent) {
+          var android = /Android\s+([0-9._]+)/i.exec(userAgent);
+          var ios = /(?:CPU (?:iPhone )?OS|iPhone OS)\s*([0-9_]+)/i.exec(userAgent);
+          var windows = /Windows NT\s+([0-9.]+)/i.exec(userAgent);
+          var mac = /Mac OS X\s+([0-9_]+)/i.exec(userAgent);
+          if (android) return 'Android ' + android[1].replace(/_/g, '.');
+          if (ios) return 'iOS ' + ios[1].replace(/_/g, '.');
+          if (windows) return 'Windows NT ' + windows[1];
+          if (mac) return 'macOS ' + mac[1].replace(/_/g, '.');
+          if (/Linux/i.test(userAgent)) return 'Linux';
+          return navigator.platform || 'Unknown';
+        }
+
+        function detectBrowser(userAgent) {
+          var chromium = /(?:Chrome|CriOS)\/([0-9.]+)/i.exec(userAgent);
+          var webkit = /AppleWebKit\/([0-9.]+)/i.exec(userAgent);
+          var safari = /Version\/([0-9.]+).*Safari\//i.exec(userAgent);
+          var isAndroidWebView = /;\s*wv\)/i.test(userAgent)
+            || (/Android/i.test(userAgent) && /Version\/4\.0/i.test(userAgent));
+          var isIosWebView = /(?:iPhone|iPad|iPod)/i.test(userAgent) && !/Safari\//i.test(userAgent);
+          if (isAndroidWebView && chromium) return 'Android System WebView / Chromium ' + chromium[1];
+          if (isIosWebView && webkit) return 'iOS WKWebView / WebKit ' + webkit[1];
+          if (chromium) return 'Chromium ' + chromium[1];
+          if (safari) return 'Safari ' + safari[1];
+          if (webkit) return 'WebKit ' + webkit[1];
+          return 'Unknown';
+        }
+
+        function readTimeZone() {
+          try {
+            if (window.Intl && Intl.DateTimeFormat) {
+              return Intl.DateTimeFormat().resolvedOptions().timeZone || 'Unknown';
+            }
+          } catch (error) {
+            return 'Unknown';
+          }
+          return 'Unknown';
+        }
+
+        function fillStartupDiagnostics(reason) {
+          var userAgent = navigator.userAgent || 'Unknown';
+          var language = navigator.language || navigator.browserLanguage || 'Unknown';
+          var screenWidth = window.screen && window.screen.width ? window.screen.width : 0;
+          var screenHeight = window.screen && window.screen.height ? window.screen.height : 0;
+          var pixelRatio = window.devicePixelRatio || 1;
+          setStartupText('startup-diagnostic-reason', reason);
+          setStartupText('startup-diagnostic-system', detectSystem(userAgent));
+          setStartupText('startup-diagnostic-browser', detectBrowser(userAgent));
+          setStartupText('startup-diagnostic-language', language);
+          setStartupText('startup-diagnostic-timezone', readTimeZone());
+          setStartupText(
+            'startup-diagnostic-screen',
+            screenWidth + ' × ' + screenHeight + ' (DPR ' + pixelRatio + ')'
+          );
+          setStartupText('startup-diagnostic-user-agent', userAgent);
+        }
+
+        function showStartupFailure(reason) {
+          var language = navigator.language || navigator.browserLanguage || '';
+          var useEnglish = language.toLowerCase().indexOf('en') === 0;
+          if (startupFinished || !startupFallback || !appRoot) return;
+          if (startupFallback.parentNode !== appRoot) {
+            appRoot.innerHTML = '';
+            appRoot.appendChild(startupFallback);
+          }
+          startupFallback.removeAttribute('hidden');
+          startupFallback.setAttribute('role', 'alert');
+          startupFallback.style.display = 'flex';
+          setStartupText(
+            'startup-browser-title',
+            useEnglish ? 'Browser could not start MuskSwap' : '当前浏览器无法启动 MuskSwap'
+          );
+          setStartupText(
+            'startup-browser-message',
+            useEnglish
+              ? 'The browser may be outdated or an application resource failed to load. Upgrade it, refresh the page, or open MuskSwap in a supported wallet browser.'
+              : '浏览器版本可能过低，或应用资源加载失败。请升级浏览器、刷新页面，或使用受支持的钱包内置浏览器打开。'
+          );
+          fillStartupDiagnostics(reason || 'Application entry failed');
+        }
+
+        function markStartupReady() {
+          startupFinished = true;
+          if (startupTimer) window.clearTimeout(startupTimer);
+          window.removeEventListener('error', handleStartupError, true);
+          window.removeEventListener('unhandledrejection', handleStartupRejection, false);
+        }
+
+        function handleStartupError(event) {
+          var target = event && event.target;
+          var error = event && event.error;
+          var message = event && event.message ? String(event.message) : '';
+          if (startupFinished) return;
+          if (target && target.tagName === 'SCRIPT' && target.getAttribute('type') === 'module') {
+            showStartupFailure('Module script failed to load');
+            return;
+          }
+          if ((error && error.name === 'SyntaxError') || /SyntaxError|Unexpected token/i.test(message)) {
+            showStartupFailure(message || 'JavaScript syntax is unsupported');
+          }
+        }
+
+        function handleStartupRejection(event) {
+          var reason = event && event.reason;
+          var message = reason && reason.message ? String(reason.message) : String(reason || '');
+          if (/SyntaxError|Unexpected token|module script|dynamically imported module/i.test(message)) {
+            showStartupFailure(message || 'Application module failed to load');
+          }
+        }
+
+        window.__MUSKSWAP_STARTUP__ = {
+          fail: showStartupFailure,
+          ready: markStartupReady
+        };
+        window.addEventListener('error', handleStartupError, true);
+        window.addEventListener('unhandledrejection', handleStartupRejection, false);
+
+        var moduleProbe = document.createElement('script');
+        if (!('noModule' in moduleProbe)) {
+          showStartupFailure('ES Modules');
+        }
+
+        var probe = document.createElement('div');
         probe.style.cssText =
           'display:flex;flex-direction:column;gap:1px;position:absolute;visibility:hidden';
         probe.innerHTML = '<i style="height:1px"></i><i style="height:1px"></i>';
         document.documentElement.appendChild(probe);
-        const supportsFlexGap = probe.scrollHeight === 3;
-        probe.remove();
+        var supportsFlexGap = probe.scrollHeight === 3;
+        if (probe.parentNode) probe.parentNode.removeChild(probe);
 
         if (!supportsFlexGap) {
           document.documentElement.classList.add('no-flex-gap');
-          const fallback = document.createElement('link');
+          var fallback = document.createElement('link');
           fallback.rel = 'stylesheet';
           fallback.href = '/flex-gap-fallback.css';
           document.head.appendChild(fallback);
         }
 
-        const markPointerInput = () => document.documentElement.classList.add('pointer-input');
-        const markKeyboardInput = () => document.documentElement.classList.remove('pointer-input');
+        function markPointerInput() {
+          document.documentElement.classList.add('pointer-input');
+        }
+
+        function markKeyboardInput() {
+          document.documentElement.classList.remove('pointer-input');
+        }
+
         document.addEventListener('touchstart', markPointerInput, true);
         document.addEventListener('mousedown', markPointerInput, true);
         document.addEventListener('keydown', markKeyboardInput, true);
+
+        var configuredTimeout = window.__MUSKSWAP_STARTUP_TIMEOUT_MS__;
+        var startupTimeout = typeof configuredTimeout === 'number' && configuredTimeout > 0
+          ? configuredTimeout
+          : 12000;
+        startupTimer = window.setTimeout(function () {
+          showStartupFailure('Application entry timeout');
+        }, startupTimeout);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

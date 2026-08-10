@@ -6,10 +6,12 @@ import {
   findFlexGapRequirements,
   parseLeafCssRules,
 } from './lib/css-compat.mjs';
+import { checkStartupCompatibility } from './lib/startup-compat.mjs';
 
 const sourceRoot = path.resolve(process.cwd(), 'src');
 const flexGapFallbackPath = path.resolve(process.cwd(), 'public/flex-gap-fallback.css');
 const indexPath = path.resolve(process.cwd(), 'index.html');
+const viteConfigPath = path.resolve(process.cwd(), 'vite.config.ts');
 
 async function collectSourceFiles(directory) {
   const entries = await readdir(directory, { withFileTypes: true });
@@ -91,6 +93,8 @@ for (const { file, selector, layout } of flexGapSelectors) {
 }
 
 const indexSource = await readFile(indexPath, 'utf8');
+const viteConfigSource = await readFile(viteConfigPath, 'utf8');
+violations.push(...checkStartupCompatibility(indexSource, viteConfigSource));
 for (const marker of [
   'probe.scrollHeight === 3',
   "classList.add('no-flex-gap')",
