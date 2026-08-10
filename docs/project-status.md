@@ -168,6 +168,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - flex `gap` 使用运行时布局能力检测；不支持的内核添加 `.no-flex-gap` 并按需加载
   公共 fallback 样式恢复行/列间距，不占用现代浏览器首屏 CSS。所有 flex 间距及
   媒体查询覆盖必须同步兼容变量，门禁同时核对能力检测入口、选择器登记和间距轴。
+- 启动能力检测失败页保留升级与缺失能力提示，并本地展示 12px 的系统、
+  浏览器/WebView、语言、时区、屏幕和原始 User-Agent 诊断信息；识别结果不上传，
+  也不参与支持判断。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
   当前预算和测量方法见 [`performance-budget.md`](performance-budget.md)。
 - `.env` 与所有秘密文件不得被读取或输出；生产构建同时扫描内部 RPC 与调试

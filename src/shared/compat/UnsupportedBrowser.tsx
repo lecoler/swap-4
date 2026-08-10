@@ -1,8 +1,10 @@
 import { useState } from 'preact/hooks';
 import { BRAND_LOGO_SRC, BRAND_NAME } from '../brand';
+import type { BrowserDiagnostics } from './browser-diagnostics';
 import type { BrowserSupportReport } from './browser-support';
 
 interface UnsupportedBrowserProps {
+  diagnostics: BrowserDiagnostics;
   report: BrowserSupportReport;
   language?: string;
 }
@@ -15,18 +17,39 @@ const messages = {
     body: '当前浏览器缺少 Web3 交易必需能力，请升级浏览器，或使用 MetaMask、TokenPocket、OKX、Binance、Gate 等钱包内置浏览器打开。',
     missing: '缺失能力',
     language: '语言',
+    diagnostics: '设备诊断信息',
+    diagnosticsHint: '以下信息仅在本机生成，识别结果仅供参考。',
+    system: '系统',
+    browser: '浏览器 / WebView',
+    timeZone: '时区',
+    screen: '屏幕',
+    userAgent: 'User-Agent',
   },
   'zh-TW': {
     title: '瀏覽器缺少必需能力',
     body: '目前瀏覽器缺少 Web3 交易必需能力，請升級瀏覽器，或使用 MetaMask、TokenPocket、OKX、Binance、Gate 等錢包內建瀏覽器開啟。',
     missing: '缺失能力',
     language: '語言',
+    diagnostics: '裝置診斷資訊',
+    diagnosticsHint: '以下資訊僅在本機產生，識別結果僅供參考。',
+    system: '系統',
+    browser: '瀏覽器 / WebView',
+    timeZone: '時區',
+    screen: '螢幕',
+    userAgent: 'User-Agent',
   },
   'en-US': {
     title: 'Browser missing required features',
     body: 'This browser is missing required Web3 trading capabilities. Upgrade your browser or open MuskSwap in a wallet browser such as MetaMask, TokenPocket, OKX, Binance, or Gate.',
     missing: 'Missing features',
     language: 'Language',
+    diagnostics: 'Device diagnostic information',
+    diagnosticsHint: 'This information is generated locally and identification is approximate.',
+    system: 'System',
+    browser: 'Browser / WebView',
+    timeZone: 'Time zone',
+    screen: 'Screen',
+    userAgent: 'User-Agent',
   },
 } as const;
 
@@ -45,6 +68,14 @@ function resolveLocale(language?: string): UnsupportedBrowserLocale {
 export function UnsupportedBrowser(props: UnsupportedBrowserProps) {
   const [locale, setLocale] = useState<UnsupportedBrowserLocale>(() => resolveLocale(props.language));
   const copy = messages[locale];
+  const diagnosticRows = [
+    { label: copy.system, value: props.diagnostics.system },
+    { label: copy.browser, value: props.diagnostics.browser },
+    { label: copy.language, value: props.diagnostics.language },
+    { label: copy.timeZone, value: props.diagnostics.timeZone },
+    { label: copy.screen, value: props.diagnostics.screen },
+    { label: copy.userAgent, value: props.diagnostics.userAgent },
+  ];
   return (
     <main class="app-shell unsupported-browser-shell" role="alert">
       <header class="topbar" role="banner">
@@ -77,6 +108,20 @@ export function UnsupportedBrowser(props: UnsupportedBrowserProps) {
               <strong>{props.report.missing.join(', ')}</strong>
             </div>
           ) : null}
+          <section class="unsupported-diagnostics" aria-labelledby="unsupported-diagnostics-title">
+            <div class="unsupported-diagnostics-heading">
+              <strong id="unsupported-diagnostics-title">{copy.diagnostics}</strong>
+              <span>{copy.diagnosticsHint}</span>
+            </div>
+            <dl class="unsupported-diagnostics-list">
+              {diagnosticRows.map((row) => (
+                <div class="unsupported-diagnostics-row" key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd>{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          </section>
         </div>
       </section>
     </main>

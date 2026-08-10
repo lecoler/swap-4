@@ -2275,6 +2275,60 @@ html.dialog-open body {
   font-size: 12px;
 }
 
+.unsupported-diagnostics {
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  color: var(--muted);
+  display: grid;
+  font-size: 12px;
+  gap: 10px;
+  padding: 12px 14px;
+  text-align: left;
+}
+
+.unsupported-diagnostics-heading {
+  display: grid;
+  gap: 3px;
+}
+
+.unsupported-diagnostics-heading strong {
+  color: var(--text);
+  font-size: 12px;
+}
+
+.unsupported-diagnostics-heading span {
+  line-height: 1.5;
+}
+
+.unsupported-diagnostics-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+}
+
+.unsupported-diagnostics-row {
+  display: grid;
+  gap: 2px;
+  grid-template-columns: minmax(88px, 0.35fr) minmax(0, 1fr);
+  line-height: 1.5;
+}
+
+.unsupported-diagnostics-row dt,
+.unsupported-diagnostics-row dd {
+  margin: 0;
+}
+
+.unsupported-diagnostics-row dt {
+  color: var(--muted);
+}
+
+.unsupported-diagnostics-row dd {
+  color: var(--text);
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
 .field {
   display: grid;
   gap: 6px;
