@@ -206,10 +206,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-10 仓库验证快照
 
-- `pnpm run check:full` 通过：265 个测试文件、1852 个单元/组件测试全部通过；
+- `pnpm run check:full` 通过：265 个测试文件、1863 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1048 个模块。
-- `pnpm run test:e2e` 通过：43 个 Chromium 用例全部通过；旧设备专项 12 项覆盖
+- `pnpm run test:e2e` 通过：44 个 Chromium 用例全部通过；旧设备专项 12 项覆盖
   360×568、360×740、390×844、768×900 与 1280×900，并验证 bottom sheet
   底边、旧 flex 内核自然 panel/body 最大高度与无尾部空白、公告居中/标题间距、
   代币长列表滚动、sticky Header、整卡物理坐标点击与 portal 加载失败降级、
@@ -229,6 +229,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   元素绘制、2px 圆环边框正常且没有伪元素；Control Chrome 在同视口的本地入口复核
   得到相同尺寸和 `spin` 动画，未发现应用来源控制台错误。验证期间未切换网络，也未触发
   签名、交易或链上写入。
+- 零输入币余额已加入独立 E2E 回归：余额解析完成为 `0` 时 CTA 必须显示并禁用为
+  “余额不足”，同时由提交前门禁保证不进入交易构造或钱包请求；该问题属于全设备业务
+  状态缺陷，不再误归类为旧 WebView 样式问题。
 - Native Wrap、Native Unwrap、Exact Output 提交和“提交后写入交易历史”
   四个历史失败已修复：BSC E2E RPC 补齐 `eth_estimateGas`，RouteFi 原生币输入
   独立等待后台 Gas Price readiness，钱包连接启用默认 Gas 刷新时立即重启共享

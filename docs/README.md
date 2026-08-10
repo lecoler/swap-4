@@ -1,6 +1,6 @@
 # W 文档入口
 
-更新时间：2026-08-08
+更新时间：2026-08-10
 
 本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付
 契约。Robinhood Chain 主网接入计划已经完成实现并删除，稳定结论已归入当前规则、
@@ -27,7 +27,7 @@
 | 前端开发 | [`frontend-reuse-guide.md`](frontend-reuse-guide.md) | 目录、共享组件、hooks、工具与交易流程索引 |
 | 前端开发 | [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md) | App、EVM、Solana 与 shared 的加载边界 |
 | 前端开发 | [`performance-budget.md`](performance-budget.md) | 当前构建基线、性能预算和测量方法 |
-| 前端开发 | [`legacy-device-compatibility.md`](legacy-device-compatibility.md) | 旧移动浏览器支持基线与视觉回归矩阵 |
+| 前端开发 | [`legacy-device-compatibility.md`](legacy-device-compatibility.md) | 旧移动浏览器支持基线、已验证故障经验、共享实现落点、排查流程与视觉回归矩阵 |
 | 前端开发 | [`evm-chain-integration-standard.md`](evm-chain-integration-standard.md) | 新增 EVM 主网的参数、Handler、Profile、加载与验收准则 |
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 录入、能力校验、测速与故障切换 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
@@ -63,5 +63,7 @@
 - 自动化无法覆盖的真实钱包、真实 App、链上写入或真实样本验收统一进入
   `manual-verification/`；完成后删除清单并汇总结论。
 - 新增共享组件、hook、工具或流程入口时更新 `frontend-reuse-guide.md`。
+- 旧设备问题确认根因并修复后，必须把可复用故障模式、共享落点和新增门禁归入
+  `legacy-device-compatibility.md`，不得只在任务总结或 `project-status.md` 留一次性记录。
 - 性能文档只保留最近一次可复现结果，历史测量从 Git 或本地 `.tmp` 查询。
 - 直接交付后端的当前契约只放在 `backend/`，已完成的增量计划不长期保留。

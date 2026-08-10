@@ -32,6 +32,68 @@
 - 金额框标签旁的报价加载环和钱包 Logo 外侧的添加代币 busy 环必须直接绘制在固定宽高、`border-box` 的真实元素上，并由该元素自身执行传统 `transform` 动画；不得依赖空伪元素的绝对拉伸尺寸。部分 Chrome/System WebView 80–83 会把后者退化成单个边框色点，无法表达加载状态。
 - 项目自有图片及远端 Banner/token icon 只允许基线内可解码的 PNG、JPEG、WebP（token icon 可兼容既有 SVG）；不得发布 AVIF。Chrome/WebView 80 和 Safari 14 对 AVIF 支持不足，静态资源门禁与远端数据 schema 必须同时拒绝该格式。
 
+## 已验证故障模式与处理经验
+
+下表来自真实旧 Android WebView 反馈和本项目已完成的回归修复。这里记录的是可复用的根因和长期约束，不是针对某一台手机的临时补丁。
+
+| 现场表现 | 已确认根因 | 长期处理方式 |
+| --- | --- | --- |
+| 页面完全白屏，控制台出现 `SyntaxError: Unexpected token '='` | 开发服务器仍按 `esnext` 输出 `??=` 等语法；入口模块尚未执行，运行时错误边界无法接管 | 开发源码、依赖预构建和生产构建统一为 ES2020；模块前的经典启动脚本保持 ES5，并由静态诊断页接管解析、资源和超时失败 |
+| 先显示真实模块错误，稍后又变成 `Application entry timeout` | 具体错误与启动超时使用了两个没有互斥的失败路径 | 首个具体错误显示后立即取消超时；动态导入、首次渲染和超时分别捕获，始终保留最早且最具体的错误 |
+| 发布后偶发 `Application module failed to load` 或 hash 分块 404 | 旧 HTML/CDN 缓存继续引用已删除的内容 hash 文件，固定文案又吞掉了底层异常 | 监听 `vite:preloadError`，仅对资源型错误在同一标签页自动刷新一次；第二次失败停止重试并展示 `event.payload` 原因 |
+| 普通 bottom sheet 整体偏移、没有从底部完整进入，公告又无法居中 | 内嵌浏览器工具栏改变了可视视口，`100vw`、固定 `vh`、fixed stretch 和普通布局视口不再等于用户看到的区域 | 所有弹层复用 `BaseDialog`；同步 `visualViewport` 的尺寸和偏移，普通弹层贴底、公告显式使用 centered placement |
+| 代币、网络、风险等长弹层超出屏幕且无法滑动 | panel 和 body 的 flex 收缩链不完整，或滚动落到了被锁定的页面上 | panel 只负责边界，`.dialog-body` 使用 `min-height: 0`、可视最大高度、纵向滚动、`touch-action: pan-y` 和 WebKit 惯性滚动；标题栏不得进入滚动区 |
+| 弹层内容后出现大块空白占位 | 旧 flex 内核下给 panel 强制满高、给 body 设置零高度，或 flex-gap 回退改变了 body 的增长语义 | `.no-flex-gap` 下 body 固定为 `flex: 0 1 auto`、`height: auto` 和同一最大高度；短内容自然收起，长内容才在 body 内滚动 |
+| 选中按钮、开关和代币按钮出现不跟随圆角的矩形框 | 旧内核不支持 `:focus-visible`，逗号选择器整条失效；触摸后的程序化焦点又触发 UA outline | 保留基础 `:focus` 键盘回退，把 `:focus-visible` 独立成规则；用 `.pointer-input` 只抑制触摸/鼠标焦点框，真实键盘焦点仍可见；panel 焦点锚点统一清除 UA outline |
+| 公告标题竖线紧贴文字，flex gap 回退看似已经登记却不生效 | 竖线是伪元素，不是 fallback 的实际 flex 子项，子项 margin 规则无法命中 | 伪元素装饰与文字使用明确的物理 margin，该局部 gap 归零，避免现代 gap 与旧回退叠加 |
+| 页面滚动后 Header 不再吸顶 | `body` 或 `#app` 的横向 overflow 创建了新的非视口滚动容器，旧 WebView 的 sticky 参照系随之改变 | 横向裁切只放在 `html`；不得为了消除横向溢出同时修改 `body` / `#app` 的 overflow |
+| 品牌 M Loading 靠左或靠上，没有在可见屏幕中央 | loader 位于带 `filter` 的祖先中，或依赖旧内核不稳定的 fixed stretch + flex 居中 | 加载覆盖层作为 pending shell 同级 fixed 层，使用 `left/top: 50%` 与传统 `transform: translate(-50%, -50%)`；空白加载统一复用 `BrandLoader` |
+| 报价加载环退化成一个彩色小点 | 空伪元素的绝对拉伸尺寸和边框盒在旧内核中计算不一致 | spinner 使用固定宽高的真实 `border-box` 元素，并让该元素自身执行传统 `transform` 旋转 |
+| 移动端点击节目单卡片没有反应 | 空命中按钮依赖 `inset`/对边拉伸和 `auto` 尺寸；portal 异步分块失败后没有就地降级 | 命中层显式 `top/left: 0`、`width/height: 100%`、WebKit appearance 和 `touch-action: manipulation`；详情先就地渲染，portal 成功后再迁移，失败时保留可用弹层 |
+| Header 钱包地址显示为 `....x...`，而不是预期的 `...xxxx` | 依赖 CSS ellipsis 在极窄容器中裁剪完整地址，结果受字体、宽度和旧布局引擎影响 | 移动端标签在数据层确定性生成 `...${address.slice(-4)}`；CSS 只负责容器，不负责业务字符串截断 |
+| 首屏按钮出现异常黑色、金色或青色光晕 | 旧内核无法解析现代颜色函数或部分声明，回退为 `currentColor` | 关键首屏控件只使用浅色/深色静态主题令牌和传统 `rgba()`；不在关键状态上依赖现代颜色计算 |
+| 旧设备仍加载到更新前的 flex-gap 修复 | fallback 曾以固定公共文件名发布，浏览器或 CDN 长缓存继续命中旧内容 | fallback 只保留源码文件，生产构建按内容 SHA-256 输出 `flex-gap-fallback-<hash>.css` 并替换 HTML 占位符；禁止恢复无 hash 的 `public` 副本 |
+| “余额为 0 但交易按钮仍可点击”等状态异常只在旧机截图中首先被发现 | 实际根因是业务状态把数值 `0` 当成空值，并非 CSS 或 WebView 差异 | 先在现代浏览器用相同数据重放；若同样出现，应修复状态模型和提交前门禁并补单元/E2E 测试，禁止用 UA 分支或旧设备 CSS 掩盖业务错误 |
+
+这些问题有三个共同结论：
+
+1. 旧设备问题优先修复共享原语和能力边界，而不是在公告、设置、代币选择等业务组件中分别打补丁。
+2. 兼容回退必须由能力检测、静态门禁和回归测试共同保护；UA 只能出现在诊断信息中。
+3. 截图来自旧设备不代表根因一定属于兼容层；启动解析、布局、交互命中和业务状态必须分开判断。
+
+## 共享实现落点
+
+后续开发应先复用以下入口，避免重新实现已经验证过的兼容逻辑：
+
+- 启动语法、静态诊断、单次资源刷新和 flex-gap 能力检测：`index.html`、`vite.config.ts`、`scripts/lib/startup-compat.mjs`。
+- 弹层定位、可视视口、滚动锁、焦点恢复和长内容滚动：`src/shared/components/BaseDialog.tsx` 与共享 dialog 样式。
+- 旧 flex gap 回退源码：`src/styles/flex-gap-fallback.css`；业务 CSS 声明兼容变量，构建脚本负责生成内容 hash 产物。
+- 空白页面与整块区域加载：`src/shared/components/BrandLoader.tsx`；紧凑字段继续使用已有 `LoadingInline` 或真实 spinner。
+- Header 移动端钱包文本和共享首屏控件：`src/ecosystems/evm/layout/AppHeader.tsx`、`src/shared/components/AppHeaderView.tsx`。
+- 节目单点击命中与 portal 失败降级：`src/shared/token-ranking/TokenRankingCard.tsx`、`src/shared/token-ranking/TokenRankingDetailDialog.tsx`。
+- 静态兼容门禁与专项回归：`scripts/assert-css-compat.mjs`、`e2e/legacy-ui-compat.spec.ts`、`e2e/unsupported-browser.spec.ts`。
+- 金额、余额、CTA、授权和提交安全状态属于交易模型；即使问题由旧设备反馈，也应在对应 model/controller 中修复，不能写进 CSS 兼容层。
+
+## 标准排查与交付流程
+
+1. 先保存首个控制台错误、静态诊断页信息、主题、实际 CSS 视口和复现动作；不要只记录后续超时文案，也不要根据 UA 直接下结论。
+2. 按“入口是否解析 → App 是否挂载 → 可视视口/滚动容器 → CSS 声明是否被整条丢弃 → 点击命中/portal → 业务状态模型”的顺序分类。
+3. 在当前 Chrome 和 360×568、360×740、390×844 视口重放；flex 间距问题还要强制进入 `.no-flex-gap`，动态分块问题要模拟加载失败。
+4. 优先修改上述共享入口；只有确认行为属于单一业务组件时才做局部调整，并保持桌面端和现代浏览器路径不变。
+5. CSS 按“旧声明在前、渐进增强在后”的顺序编写；避免让旧内核不认识的伪类与基础规则共享逗号选择器。
+6. 至少补一层直接根因测试和一层用户可见回归。业务状态问题还必须覆盖提交前门禁，不能只断言按钮文字。
+7. 必须验证生产构建；开发服务器通过不代表 hash 分块、经典脚本和 fallback 产物正确，生产构建通过也不代表局域网开发源码能被旧 WebView 解析。
+8. 最后使用真实旧机或云真机复核厂商 WebView 差异；真实设备用于发现能力差异，不用于替代可重复的自动化测试。
+
+常用验证命令：
+
+```powershell
+pnpm run check:css-compat
+pnpm run build
+pnpm exec playwright test e2e/legacy-ui-compat.spec.ts e2e/unsupported-browser.spec.ts
+pnpm run check:full
+```
+
 ## 自动化门禁
 
 `pnpm run check:css-compat` 会扫描 `src` 下全部 CSS/TSX、公共 flex fallback，并核对 `index.html` 的能力检测入口，当前阻止：
@@ -81,3 +143,5 @@ pnpm exec playwright test e2e/legacy-ui-compat.spec.ts
 5. 状态是否同时由 DOM/ARIA 表达，而不是只靠颜色或伪类。
 6. 是否继续按需加载，未把弹层、图片或兼容代码回流到不相关生态首屏。
 7. 更新或新增视觉基线后，是否人工核对差异确属预期。
+8. 钱包地址、金额状态等确定性业务信息是否由数据模型生成，而不是依赖 CSS 裁剪或视觉状态推断。
+9. 问题是否已在现代浏览器使用同一数据重放，确认它确实属于旧内核兼容而不是全设备业务逻辑缺陷。
