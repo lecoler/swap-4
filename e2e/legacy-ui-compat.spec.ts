@@ -11,6 +11,34 @@ async function openSettings(page: Page) {
   return page.getByRole('dialog', { name: settingsButtonName });
 }
 
+async function seedTokenRanking(page: Page, description: string) {
+  await page.addInitScript((rankingDescription) => {
+    const version = '2026-08-11.e2e.1';
+    localStorage.setItem('w.staticData.tokenRanking.v2:56', JSON.stringify({
+      schemaVersion: 2,
+      entry: {
+        version,
+        hash: 'a'.repeat(64),
+        url: `/data/token-ranking/56.${'a'.repeat(64)}.json`,
+      },
+      payload: {
+        schemaVersion: 1,
+        chainId: 56,
+        version,
+        updatedAt: '2026-08-11T00:00:00Z',
+        items: [{
+          address: '0x55d398326f99059ff775485246999027b3197955',
+          logoUrl: `/data/token-icons/56/${'b'.repeat(64)}.png`,
+          symbol: 'USDT',
+          status: 'launched',
+          description: rankingDescription,
+          visible: true,
+        }],
+      },
+    }));
+  }, description);
+}
+
 for (const viewport of [
   { width: 360, height: 740 },
   { width: 390, height: 844 },
@@ -270,35 +298,94 @@ test('mobile topbar remains attached to the visual top while the page scrolls', 
     .toBeLessThanOrEqual(1);
 });
 
+test('mobile dialogs keep their first frame and node stable during normal motion', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  await installMockWallet(page);
+  await seedTokenRanking(page, 'Delayed portal continuity details.');
+
+  let releasePortal: () => void = () => undefined;
+  const portalGate = new Promise<void>((resolve) => {
+    releasePortal = resolve;
+  });
+  await page.route(/\/assets\/tooltip-portal-[^/]+\.js$/, async (route) => {
+    await portalGate;
+    await route.continue();
+  });
+  await page.goto('/');
+
+  await page.evaluate(() => {
+    const observer = new MutationObserver(() => {
+      const dialog = document.querySelector<HTMLElement>('.dialog-backdrop');
+      if (!dialog) return;
+      document.documentElement.dataset.e2eInitialDialogViewport = JSON.stringify({
+        height: dialog.style.getPropertyValue('--dialog-viewport-height'),
+        left: dialog.style.getPropertyValue('--dialog-viewport-left'),
+        top: dialog.style.getPropertyValue('--dialog-viewport-top'),
+        width: dialog.style.getPropertyValue('--dialog-viewport-width'),
+      });
+      observer.disconnect();
+    });
+    observer.observe(document.body, { childList: true, subtree: true });
+  });
+  await page.getByRole('button', { name: settingsButtonName }).click();
+  const settingsDialog = page.getByRole('dialog', { name: settingsButtonName });
+  const settingsPanel = settingsDialog.locator('.dialog-panel');
+  await expect(settingsPanel).toBeVisible();
+  const initialViewport = await page.locator('html').getAttribute('data-e2e-initial-dialog-viewport');
+  expect(JSON.parse(initialViewport ?? '{}')).toEqual({
+    height: '844px',
+    left: '0px',
+    top: '0px',
+    width: '390px',
+  });
+  await expect(settingsPanel).toHaveCSS('animation-name', 'dialogSheetSlideUp');
+  const animationDuration = await settingsPanel.evaluate((element) => (
+    Number.parseFloat(getComputedStyle(element).animationDuration) * 1000
+  ));
+  expect(animationDuration).toBeGreaterThanOrEqual(100);
+  await settingsDialog.getByRole('button', { name: /关闭|Close/ }).click();
+
+  const summary = page.locator('.token-ranking-summary').first();
+  await expect(summary).toBeVisible({ timeout: 15_000 });
+  const portalRequest = page.waitForRequest((request) => (
+    /\/assets\/tooltip-portal-[^/]+\.js$/.test(request.url())
+  ));
+  await summary.click();
+  await portalRequest;
+
+  const detailsBackdrop = page.getByRole('dialog', { name: /USDT details|USDT 详情/ });
+  await expect(detailsBackdrop).toBeVisible();
+  await detailsBackdrop.evaluate((element) => element.setAttribute('data-e2e-dialog-instance', 'first'));
+  expect(await detailsBackdrop.evaluate((element) => element.parentElement === document.body)).toBe(false);
+
+  const portalResponse = page.waitForResponse((response) => (
+    /\/assets\/tooltip-portal-[^/]+\.js$/.test(response.url())
+  ));
+  releasePortal();
+  await portalResponse;
+  await page.evaluate(() => new Promise<void>((resolve) => {
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve()));
+  }));
+
+  await expect(detailsBackdrop).toHaveCount(1);
+  await expect(detailsBackdrop).toBeVisible();
+  await expect(detailsBackdrop).toHaveAttribute('data-e2e-dialog-instance', 'first');
+  expect(await detailsBackdrop.evaluate((element) => element.parentElement === document.body)).toBe(false);
+
+  await detailsBackdrop.getByRole('button', { name: /关闭|Close/ }).click();
+  await summary.click();
+  const nextDetailsBackdrop = page.getByRole('dialog', { name: /USDT details|USDT 详情/ });
+  await expect.poll(() => nextDetailsBackdrop.evaluate((element) => (
+    element.parentElement === document.body
+  ))).toBe(true);
+});
+
 test('mobile lineup details remain usable when the optional portal chunk fails', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await installMockWallet(page);
-  await page.addInitScript(() => {
-    const version = '2026-08-10.e2e.1';
-    localStorage.setItem('w.staticData.tokenRanking.v2:56', JSON.stringify({
-      schemaVersion: 2,
-      entry: {
-        version,
-        hash: 'a'.repeat(64),
-        url: `/data/token-ranking/56.${'a'.repeat(64)}.json`,
-      },
-      payload: {
-        schemaVersion: 1,
-        chainId: 56,
-        version,
-        updatedAt: '2026-08-10T00:00:00Z',
-        items: [{
-          address: '0x55d398326f99059ff775485246999027b3197955',
-          logoUrl: `/data/token-icons/56/${'b'.repeat(64)}.png`,
-          symbol: 'USDT',
-          status: 'launched',
-          description: 'Portal failure fallback details.',
-          visible: true,
-        }],
-      },
-    }));
-  });
+  await seedTokenRanking(page, 'Portal failure fallback details.');
   await page.route(/\/assets\/tooltip-portal-[^/]+\.js$/, (route) => route.abort());
   await page.goto('/');
 

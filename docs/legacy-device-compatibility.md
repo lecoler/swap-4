@@ -1,6 +1,6 @@
 # 旧设备前端兼容规范
 
-更新时间：2026-08-10
+更新时间：2026-08-11
 
 本规范用于在开发阶段主动发现旧移动浏览器的视觉和交互退化，不再依赖用户逐项反馈。兼容策略以渐进增强、语义状态和自动化门禁为主，不使用 UA 判断，也不为单一机型复制业务组件。
 
@@ -19,7 +19,7 @@
 - 图标优先复用现有 SVG、CSS mask 或组件；使用 `mask` / `mask-image` 时，必须在同一规则内同时声明 `-webkit-mask` / `-webkit-mask-image`。
 - 关键选中态必须同时具备语义状态（如 `aria-pressed`、`aria-selected`、`aria-checked`）和静态颜色或主题令牌。全站 CSS 禁止 `color-mix()`、`oklch()`、`lab()` 等高版本颜色函数；透明色统一使用传统逗号语法 `rgba(var(--*-rgb), alpha)`，主题间的混合色统一维护为浅色/深色静态令牌。
 - 关键布局不得依赖 `:has()`、`:is()`、`:where()`、容器查询或级联层。弹层滚动锁、居中和占位切换使用显式 DOM 状态、组件生命周期或普通选择器。
-- `dvh`、`svh`、`lvh` 声明前必须提供同属性的 `vh` 或固定尺寸回退；共享 `BaseDialog` 统一同步 `visualViewport` 的宽、高及横纵偏移，移动端遮罩和面板以可视视口及百分比宽度定位，业务弹层不得继续使用 `100vw` 自行猜测内嵌浏览器可视区域。
+- `dvh`、`svh`、`lvh` 声明前必须提供同属性的 `vh` 或固定尺寸回退；共享 `BaseDialog` 统一在首帧绘制前同步 `visualViewport` 的宽、高及横纵偏移，后续 resize/scroll 只在每个动画帧合并一次并跳过未变化的样式值。移动端遮罩和面板以可视视口及百分比宽度定位，业务弹层不得继续使用 `100vw` 自行猜测内嵌浏览器可视区域。
 - `overflow: clip` 前必须提供 `hidden` 等旧引擎回退；根横向裁切只由 `html` 承担，不能同时给 `body` / `#app` 创建非视口滚动容器，以免旧内核中的 sticky Header 失效。`backdrop-filter` 必须同时声明 `-webkit-backdrop-filter`。
 - flex 容器使用 `gap` 时必须同步声明 `--legacy-flex-row-gap` / `--legacy-flex-column-gap`，并登记到 `src/styles/flex-gap-fallback.css`。启动时以布局能力检测添加 `.no-flex-gap` 并按需加载该样式，为 Chrome/WebView 80 和 Safari 14 使用子项外边距回退；不得用 UA 字符串判断，也不得把 fallback 并回首屏 CSS。开发服务器以源码 URL 加 `?direct` 返回原始 `text/css`，生产构建必须按内容 SHA-256 输出 `assets/flex-gap-fallback-<hash>.css` 并替换启动页占位符，禁止恢复无 hash 的 `public` 文件，以免发布后命中旧缓存。伪元素不是 fallback 的实际子项，标题竖线等装饰与正文之间必须使用明确的物理 margin，并把该局部 flex gap 归零，避免新旧内核出现零间距或双重间距。
 - 不使用 `aspect-ratio`、`inset` 简写、inline/block 逻辑方向属性、`overflow-wrap: anywhere`、独立 `translate` / `scale` / `rotate` 等超出基线的语法。分别改用固定/响应式尺寸、`top/right/bottom/left`、物理方向长属性、`overflow-wrap: break-word` + `word-break: break-word` 和传统 `transform`。
@@ -49,7 +49,8 @@
 | 页面滚动后 Header 不再吸顶 | `body` 或 `#app` 的横向 overflow 创建了新的非视口滚动容器，旧 WebView 的 sticky 参照系随之改变 | 横向裁切只放在 `html`；不得为了消除横向溢出同时修改 `body` / `#app` 的 overflow |
 | 品牌 M Loading 靠左或靠上，没有在可见屏幕中央 | loader 位于带 `filter` 的祖先中，或依赖旧内核不稳定的 fixed stretch + flex 居中 | 加载覆盖层作为 pending shell 同级 fixed 层，使用 `left/top: 50%` 与传统 `transform: translate(-50%, -50%)`；空白加载统一复用 `BrandLoader` |
 | 报价加载环退化成一个彩色小点 | 空伪元素的绝对拉伸尺寸和边框盒在旧内核中计算不一致 | spinner 使用固定宽高的真实 `border-box` 元素，并让该元素自身执行传统 `transform` 旋转 |
-| 移动端点击节目单卡片没有反应 | 空命中按钮依赖 `inset`/对边拉伸和 `auto` 尺寸；portal 异步分块失败后没有就地降级 | 命中层显式 `top/left: 0`、`width/height: 100%`、WebKit appearance 和 `touch-action: manipulation`；详情先就地渲染，portal 成功后再迁移，失败时保留可用弹层 |
+| 移动端点击节目单卡片没有反应 | 空命中按钮依赖 `inset`/对边拉伸和 `auto` 尺寸；portal 异步分块失败后没有就地降级 | 命中层显式 `top/left: 0`、`width/height: 100%`、WebKit appearance 和 `touch-action: manipulation`；详情立即就地渲染，chunk 失败时整次打开都保留可用弹层 |
+| 弹层点击后先闪退一次再完整显示，滑动或软键盘变化时掉帧 | `visualViewport` 在首帧绘制后才写入尺寸，resize/scroll 每次事件都同步触发布局；榜单详情又在 portal chunk 到达时从页面内迁移到 `body`，导致 `BaseDialog` 卸载重建并重新播放动画 | `BaseDialog` 在 layout effect 中完成首帧视口和滚动锁同步，后续事件以 `requestAnimationFrame` 合并并只写变化值；榜单详情一次打开期间固定渲染目标，renderer 到达后只供下一次打开直接使用，禁止动效中途迁移 |
 | Header 钱包地址显示为 `....x...`，而不是预期的 `...xxxx` | 依赖 CSS ellipsis 在极窄容器中裁剪完整地址，结果受字体、宽度和旧布局引擎影响 | 移动端标签在数据层确定性生成 `...${address.slice(-4)}`；CSS 只负责容器，不负责业务字符串截断 |
 | 首屏按钮出现异常黑色、金色或青色光晕 | 旧内核无法解析现代颜色函数或部分声明，回退为 `currentColor` | 关键首屏控件只使用浅色/深色静态主题令牌和传统 `rgba()`；不在关键状态上依赖现代颜色计算 |
 | 旧设备仍加载到更新前的 flex-gap 修复 | fallback 曾以固定公共文件名发布，浏览器或 CDN 长缓存继续命中旧内容 | fallback 只保留源码文件，生产构建按内容 SHA-256 输出 `flex-gap-fallback-<hash>.css` 并替换 HTML 占位符；禁止恢复无 hash 的 `public` 副本 |
@@ -66,7 +67,7 @@
 后续开发应先复用以下入口，避免重新实现已经验证过的兼容逻辑：
 
 - 启动语法、静态诊断、单次资源刷新和 flex-gap 能力检测：`index.html`、`vite.config.ts`、`scripts/lib/startup-compat.mjs`。
-- 弹层定位、可视视口、滚动锁、焦点恢复和长内容滚动：`src/shared/components/BaseDialog.tsx` 与共享 dialog 样式。
+- 弹层定位、首帧可视视口同步、事件合帧、滚动锁、焦点恢复和长内容滚动：`src/shared/components/BaseDialog.tsx` 与共享 dialog 样式。
 - 旧 flex gap 回退源码：`src/styles/flex-gap-fallback.css`；业务 CSS 声明兼容变量，构建脚本负责生成内容 hash 产物。
 - 空白页面与整块区域加载：`src/shared/components/BrandLoader.tsx`；紧凑字段继续使用已有 `LoadingInline` 或真实 spinner。
 - Header 移动端钱包文本和共享首屏控件：`src/ecosystems/evm/layout/AppHeader.tsx`、`src/shared/components/AppHeaderView.tsx`。
@@ -78,7 +79,7 @@
 
 1. 先保存首个控制台错误、静态诊断页信息、主题、实际 CSS 视口和复现动作；不要只记录后续超时文案，也不要根据 UA 直接下结论。
 2. 按“入口是否解析 → App 是否挂载 → 可视视口/滚动容器 → CSS 声明是否被整条丢弃 → 点击命中/portal → 业务状态模型”的顺序分类。
-3. 在当前 Chrome 和 360×568、360×740、390×844 视口重放；flex 间距问题还要强制进入 `.no-flex-gap`，动态分块问题要模拟加载失败。
+3. 在当前 Chrome 和 360×568、360×740、390×844 视口重放；弹层至少有一组使用正常动效，不能全部用 reduced motion 掩盖首帧问题；flex 间距问题还要强制进入 `.no-flex-gap`，动态分块问题要分别模拟延迟成功和加载失败。
 4. 优先修改上述共享入口；只有确认行为属于单一业务组件时才做局部调整，并保持桌面端和现代浏览器路径不变。
 5. CSS 按“旧声明在前、渐进增强在后”的顺序编写；避免让旧内核不认识的伪类与基础规则共享逗号选择器。
 6. 至少补一层直接根因测试和一层用户可见回归。业务状态问题还必须覆盖提交前门禁，不能只断言按钮文字。
@@ -123,7 +124,7 @@ pnpm run check:full
 | 768×900 | 平板与窄桌面边界 |
 | 1280×900 | 桌面基线 |
 
-每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、移动端底部贴合、关闭图标中心、选中态语义和背景滚动锁；390×844 额外检查公告中央定位、标题竖线固定间距、遮罩覆盖、币种按钮与设置开关的圆角触摸焦点，并在慢报价用例核对标签加载环由真实 14×14px `border-box` 元素绘制；360×568 短视口检查网络/代币长列表由弹层 body 独立滚动、页面滚动后的 sticky Header，并模拟榜单 portal chunk 失败时从整卡物理坐标点击仍能显示详情；flex-gap 探测失败场景还会验证开发环境按源码 URL 加载 fallback、panel 不被强制拉高、body 后无额外空白、长内容可滚动和标题固定。360×740 浅色主题保留像素截图基线，390×844 同时检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
+每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、移动端底部贴合、关闭图标中心、选中态语义和背景滚动锁；390×844 额外以正常动效检查共享弹层在首次 DOM 可见时已经写入全部可视视口变量，并在延迟 portal 成功时核对同一次打开的节点身份、可见性和渲染父级保持不变，下一次打开才直接进入 `body`。该视口还检查公告中央定位、标题竖线固定间距、遮罩覆盖、币种按钮与设置开关的圆角触摸焦点，并在慢报价用例核对标签加载环由真实 14×14px `border-box` 元素绘制；360×568 短视口检查网络/代币长列表由弹层 body 独立滚动、页面滚动后的 sticky Header，并模拟榜单 portal chunk 失败时从整卡物理坐标点击仍能显示详情；flex-gap 探测失败场景还会验证开发环境按源码 URL 加载 fallback、panel 不被强制拉高、body 后无额外空白、长内容可滚动和标题固定。360×740 浅色主题保留像素截图基线，390×844 同时检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
 
 ```powershell
 pnpm run check:css-compat

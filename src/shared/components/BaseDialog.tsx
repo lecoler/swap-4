@@ -1,5 +1,5 @@
 import type { ComponentChildren, RefObject } from 'preact';
-import { useEffect, useRef } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { t } from '../i18n';
 
 interface BaseDialogProps {
@@ -36,7 +36,7 @@ export function BaseDialog(props: BaseDialogProps) {
   onCloseRef.current = props.onClose;
   closeDisabledRef.current = props.closeDisabled;
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (!props.open) return;
     document.documentElement.classList.add('dialog-open');
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
@@ -47,43 +47,49 @@ export function BaseDialog(props: BaseDialogProps) {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !closeDisabledRef.current) onCloseRef.current();
     };
+    const style = backdropRef.current!.style;
+    const visualViewport = window.visualViewport;
+    let scheduledFrame = 0;
+    const setViewportProperty = (property: string, value: string) => {
+      if (style.getPropertyValue(property) !== value) style.setProperty(property, value);
+    };
+    const syncVisualViewport = () => {
+      if (!visualViewport) return;
+      const viewportHeight = visualViewport.height;
+      setViewportProperty('--dialog-viewport-height', `${viewportHeight}px`);
+      setViewportProperty('--dialog-viewport-width', `${visualViewport.width}px`);
+      setViewportProperty('--dialog-viewport-top', `${visualViewport.offsetTop}px`);
+      setViewportProperty('--dialog-viewport-left', `${visualViewport.offsetLeft}px`);
+      setViewportProperty(
+        '--dialog-sheet-body-max-height',
+        `${Math.max(0, Math.floor(viewportHeight * 0.85 - 96))}px`,
+      );
+      setViewportProperty(
+        '--dialog-centered-body-max-height',
+        `${Math.max(0, Math.floor(viewportHeight * 0.6 - 80))}px`,
+      );
+    };
+    const scheduleVisualViewportSync = () => {
+      if (scheduledFrame) return;
+      scheduledFrame = requestAnimationFrame(() => {
+        scheduledFrame = 0;
+        syncVisualViewport();
+      });
+    };
+
+    // 首帧绘制前同步一次，避免旧 WebView 先按布局视口绘制、下一帧再跳到可视视口。
+    syncVisualViewport();
+    visualViewport?.addEventListener('resize', scheduleVisualViewportSync);
+    visualViewport?.addEventListener('scroll', scheduleVisualViewportSync);
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.clearTimeout(timeout);
       window.removeEventListener('keydown', onKeyDown);
+      visualViewport?.removeEventListener('resize', scheduleVisualViewportSync);
+      visualViewport?.removeEventListener('scroll', scheduleVisualViewportSync);
       document.documentElement.classList.remove('dialog-open');
       // 弹层关闭后把焦点还给触发按钮，键盘用户不会迷失位置。
       previousFocusRef.current?.focus();
-    };
-  }, [props.open]);
-
-  useEffect(() => {
-    if (!props.open) return;
-    const backdrop = backdropRef.current;
-    const visualViewport = window.visualViewport;
-    if (!backdrop || !visualViewport) return;
-
-    const syncVisualViewport = () => {
-      backdrop.style.setProperty('--dialog-viewport-height', `${visualViewport.height}px`);
-      backdrop.style.setProperty('--dialog-viewport-width', `${visualViewport.width}px`);
-      backdrop.style.setProperty('--dialog-viewport-top', `${visualViewport.offsetTop}px`);
-      backdrop.style.setProperty('--dialog-viewport-left', `${visualViewport.offsetLeft}px`);
-      backdrop.style.setProperty(
-        '--dialog-sheet-body-max-height',
-        `${Math.max(0, Math.floor(visualViewport.height * 0.85 - 96))}px`,
-      );
-      backdrop.style.setProperty(
-        '--dialog-centered-body-max-height',
-        `${Math.max(0, Math.floor(visualViewport.height * 0.6 - 80))}px`,
-      );
-    };
-
-    syncVisualViewport();
-    visualViewport.addEventListener('resize', syncVisualViewport);
-    visualViewport.addEventListener('scroll', syncVisualViewport);
-    return () => {
-      visualViewport.removeEventListener('resize', syncVisualViewport);
-      visualViewport.removeEventListener('scroll', syncVisualViewport);
     };
   }, [props.open]);
 

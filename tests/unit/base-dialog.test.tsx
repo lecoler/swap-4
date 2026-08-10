@@ -31,8 +31,9 @@ describe('BaseDialog', () => {
     expect(document.documentElement.classList.contains('dialog-open')).toBe(false);
   });
 
-  it('keeps every shared dialog inside the current visual viewport', () => {
+  it('syncs the visual viewport before paint and coalesces later viewport events', () => {
     const originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const originalRequestAnimationFrame = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
     const viewportState = Object.assign(new EventTarget(), {
       height: 468,
       width: 352,
@@ -41,7 +42,15 @@ describe('BaseDialog', () => {
     });
     const visualViewport = viewportState as unknown as VisualViewport;
     const removeEventListener = vi.spyOn(viewportState, 'removeEventListener');
+    const pendingFrames = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 0;
+    const requestAnimationFrame = vi.fn((callback: FrameRequestCallback) => {
+      const frameId = ++nextFrameId;
+      pendingFrames.set(frameId, callback);
+      return frameId;
+    });
     Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
+    Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: requestAnimationFrame });
 
     try {
       const { unmount } = render(
@@ -57,12 +66,22 @@ describe('BaseDialog', () => {
       expect(backdrop.style.getPropertyValue('--dialog-viewport-left')).toBe('4px');
       expect(backdrop.style.getPropertyValue('--dialog-sheet-body-max-height')).toBe('301px');
       expect(backdrop.style.getPropertyValue('--dialog-centered-body-max-height')).toBe('200px');
+      const setProperty = vi.spyOn(backdrop.style, 'setProperty');
 
       viewportState.height = 420;
       viewportState.width = 340;
       viewportState.offsetTop = 18;
       viewportState.offsetLeft = 7;
       viewportState.dispatchEvent(new Event('scroll'));
+      viewportState.dispatchEvent(new Event('resize'));
+
+      expect(requestAnimationFrame).toHaveBeenCalledOnce();
+      expect(backdrop.style.getPropertyValue('--dialog-viewport-height')).toBe('468px');
+      act(() => {
+        const callback = pendingFrames.get(1);
+        pendingFrames.delete(1);
+        callback?.(16);
+      });
 
       expect(backdrop.style.getPropertyValue('--dialog-viewport-height')).toBe('420px');
       expect(backdrop.style.getPropertyValue('--dialog-viewport-width')).toBe('340px');
@@ -70,6 +89,16 @@ describe('BaseDialog', () => {
       expect(backdrop.style.getPropertyValue('--dialog-viewport-left')).toBe('7px');
       expect(backdrop.style.getPropertyValue('--dialog-sheet-body-max-height')).toBe('261px');
       expect(backdrop.style.getPropertyValue('--dialog-centered-body-max-height')).toBe('172px');
+      expect(setProperty).toHaveBeenCalledTimes(6);
+
+      setProperty.mockClear();
+      viewportState.dispatchEvent(new Event('scroll'));
+      act(() => {
+        const callback = pendingFrames.get(2);
+        pendingFrames.delete(2);
+        callback?.(32);
+      });
+      expect(setProperty).not.toHaveBeenCalled();
 
       unmount();
       expect(removeEventListener).toHaveBeenCalledWith('resize', expect.any(Function));
@@ -77,6 +106,11 @@ describe('BaseDialog', () => {
     } finally {
       if (originalVisualViewport) Object.defineProperty(window, 'visualViewport', originalVisualViewport);
       else Reflect.deleteProperty(window, 'visualViewport');
+      if (originalRequestAnimationFrame) {
+        Object.defineProperty(window, 'requestAnimationFrame', originalRequestAnimationFrame);
+      } else {
+        Reflect.deleteProperty(window, 'requestAnimationFrame');
+      }
     }
   });
 

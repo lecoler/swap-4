@@ -103,11 +103,15 @@ describe('TokenRankingPanel', () => {
     expect(card.querySelector('.token-ranking-status')).toBeTruthy();
     summary.focus();
     fireEvent.click(summary);
-    expect(screen.getByRole('dialog', { name: /USDT details|USDT 详情/ })).toBeTruthy();
-    await waitFor(() => expect(
-      screen.getByRole('dialog', { name: /USDT details|USDT 详情/ }).parentElement,
-    ).toBe(document.body));
     const dialog = screen.getByRole('dialog', { name: /USDT details|USDT 详情/ });
+    const inlineParent = dialog.parentElement;
+    expect(inlineParent).not.toBe(document.body);
+    await act(async () => {
+      await import('../../src/shared/components/tooltip-portal');
+      await Promise.resolve();
+    });
+    expect(screen.getByRole('dialog', { name: /USDT details|USDT 详情/ })).toBe(dialog);
+    expect(dialog.parentElement).toBe(inlineParent);
     expect(card.contains(dialog)).toBe(false);
     expect(within(dialog).getByText(item.description)).toBeTruthy();
     const titleGroup = dialog.querySelector<HTMLElement>('.dialog-title-group')!;
@@ -149,6 +153,15 @@ describe('TokenRankingPanel', () => {
 
     fireEvent.click(within(dialog).getByRole('button', { name: /Close|关闭/ }));
     expect(screen.queryByRole('dialog')).toBeNull();
+    expect(document.activeElement).toBe(summary);
+
+    fireEvent.click(summary);
+    await waitFor(() => expect(
+      screen.getByRole('dialog', { name: /USDT details|USDT 详情/ }).parentElement,
+    ).toBe(document.body));
+    const portalDialog = screen.getByRole('dialog', { name: /USDT details|USDT 详情/ });
+    expect(portalDialog).not.toBe(dialog);
+    fireEvent.click(within(portalDialog).getByRole('button', { name: /Close|关闭/ }));
     expect(document.activeElement).toBe(summary);
 
     fireEvent.click(buy);

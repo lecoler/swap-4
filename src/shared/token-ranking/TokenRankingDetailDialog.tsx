@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { BaseDialog } from '../components/BaseDialog';
 import { CopyIconButton } from '../components/CopyIconButton';
 import { t } from '../i18n';
@@ -102,6 +102,17 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
   const item = props.item;
   const title = item?.symbol ?? t('Token details');
   const [portalRenderer, setPortalRenderer] = useState<DialogPortalRenderer>();
+  const openSessionRef = useRef(false);
+  const openSessionPortalRendererRef = useRef<DialogPortalRenderer>();
+
+  if (!item) {
+    openSessionRef.current = false;
+    openSessionPortalRendererRef.current = undefined;
+  } else if (!openSessionRef.current) {
+    openSessionRef.current = true;
+    // 一次打开期间固定渲染目标，避免 portal chunk 到达时卸载并重建整棵弹层。
+    openSessionPortalRendererRef.current = portalRenderer;
+  }
 
   useEffect(() => {
     if (!item || portalRenderer || typeof document === 'undefined') return;
@@ -162,9 +173,10 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
     </BaseDialog>
   );
 
-  // 旧 WebView 或弱网下 portal chunk 可能加载较慢/失败；先就地展示，成功后再挂到 body。
-  // 这样首次点击始终有反馈，同时正常路径仍保持独立 portal 的层叠上下文。
-  return portalRenderer ? portalRenderer(dialog, document.body) : dialog;
+  // 旧 WebView 或弱网下 portal chunk 可能加载较慢/失败；当前打开保持就地展示。
+  // renderer 成功后从下一次打开起直接挂到 body，既保留降级能力，也不在动效中途迁移节点。
+  const openSessionPortalRenderer = openSessionPortalRendererRef.current;
+  return openSessionPortalRenderer ? openSessionPortalRenderer(dialog, document.body) : dialog;
 }
 
 function translateStatus(status: ActiveStaticTokenRankingItem['status']): string {

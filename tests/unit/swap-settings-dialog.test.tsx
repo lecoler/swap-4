@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { act, fireEvent, render, screen } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
 import { describe, expect, it, vi } from 'vitest';
 import { SwapSettingsDialog } from '../../src/ecosystems/evm/components/SwapSettingsDialog';
@@ -137,6 +137,8 @@ describe('SwapSettingsDialog', () => {
   it('keeps the custom slippage input inside the mobile visual viewport', () => {
     const originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
     const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
+    const originalRequestAnimationFrame = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
+    const originalCancelAnimationFrame = Object.getOwnPropertyDescriptor(window, 'cancelAnimationFrame');
     const visualViewport = Object.assign(new EventTarget(), {
       height: 468,
       width: 352,
@@ -144,13 +146,55 @@ describe('SwapSettingsDialog', () => {
       offsetLeft: 4,
     }) as unknown as VisualViewport;
     const scrollIntoView = vi.fn();
+    const pendingFrames = new Map<number, FrameRequestCallback>();
+    let nextFrameId = 0;
+    const requestAnimationFrame = vi.fn((callback: FrameRequestCallback) => {
+      const frameId = ++nextFrameId;
+      pendingFrames.set(frameId, callback);
+      return frameId;
+    });
     Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
     Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', { configurable: true, value: scrollIntoView });
+    Object.defineProperty(window, 'requestAnimationFrame', { configurable: true, value: requestAnimationFrame });
+    Object.defineProperty(window, 'cancelAnimationFrame', {
+      configurable: true,
+      value: (frameId: number) => pendingFrames.delete(frameId),
+    });
 
     const { unmount } = render(<SwapSettingsDialog {...defaultSettingsProps} />);
     const input = screen.getByRole('textbox', { name: '自定义滑点' });
+    let inputTop = 100;
+    vi.spyOn(input, 'getBoundingClientRect').mockImplementation(() => ({
+      bottom: inputTop + 20,
+      height: 20,
+      left: 20,
+      right: 120,
+      top: inputTop,
+      width: 100,
+      x: 20,
+      y: inputTop,
+      toJSON: () => ({}),
+    }));
     input.focus();
     visualViewport.dispatchEvent(new Event('resize'));
+    visualViewport.dispatchEvent(new Event('scroll'));
+    expect(requestAnimationFrame).toHaveBeenCalledTimes(2);
+    act(() => {
+      const callbacks = [...pendingFrames.values()];
+      pendingFrames.clear();
+      callbacks.forEach((callback) => callback(16));
+    });
+    expect(scrollIntoView).not.toHaveBeenCalled();
+
+    inputTop = 450;
+    visualViewport.dispatchEvent(new Event('resize'));
+    visualViewport.dispatchEvent(new Event('scroll'));
+    expect(requestAnimationFrame).toHaveBeenCalledTimes(4);
+    act(() => {
+      const callbacks = [...pendingFrames.values()];
+      pendingFrames.clear();
+      callbacks.forEach((callback) => callback(32));
+    });
 
     const backdrop = screen.getByRole('dialog', { name: '设置' });
     expect(backdrop.style.getPropertyValue('--dialog-viewport-height')).toBe('468px');
@@ -166,6 +210,16 @@ describe('SwapSettingsDialog', () => {
       Object.defineProperty(HTMLElement.prototype, 'scrollIntoView', originalScrollIntoView);
     } else {
       Reflect.deleteProperty(HTMLElement.prototype, 'scrollIntoView');
+    }
+    if (originalRequestAnimationFrame) {
+      Object.defineProperty(window, 'requestAnimationFrame', originalRequestAnimationFrame);
+    } else {
+      Reflect.deleteProperty(window, 'requestAnimationFrame');
+    }
+    if (originalCancelAnimationFrame) {
+      Object.defineProperty(window, 'cancelAnimationFrame', originalCancelAnimationFrame);
+    } else {
+      Reflect.deleteProperty(window, 'cancelAnimationFrame');
     }
   });
 

@@ -99,17 +99,33 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
     const visualViewport = window.visualViewport;
     const customInput = customInputRef.current;
     if (!visualViewport || !customInput) return;
+
+    let scheduledFrame: number | undefined;
     const keepCustomInputVisible = () => {
-      if (document.activeElement === customInput) {
-        customInput.scrollIntoView?.({ block: 'center', inline: 'nearest' });
-      }
+      if (document.activeElement !== customInput) return;
+      const inputRect = customInput.getBoundingClientRect();
+      const viewportTop = visualViewport.offsetTop;
+      const viewportBottom = viewportTop + visualViewport.height;
+      const edgeMargin = 16;
+      if (inputRect.top >= viewportTop + edgeMargin && inputRect.bottom <= viewportBottom - edgeMargin) return;
+      customInput.scrollIntoView?.({ block: 'center', inline: 'nearest' });
     };
+    const scheduleKeepCustomInputVisible = () => {
+      if (scheduledFrame !== undefined) return;
+      scheduledFrame = requestAnimationFrame(() => {
+        scheduledFrame = undefined;
+        keepCustomInputVisible();
+      });
+    };
+
     keepCustomInputVisible();
-    visualViewport.addEventListener('resize', keepCustomInputVisible);
-    visualViewport.addEventListener('scroll', keepCustomInputVisible);
+    const listenerOptions: AddEventListenerOptions = { passive: true };
+    visualViewport.addEventListener('resize', scheduleKeepCustomInputVisible, listenerOptions);
+    visualViewport.addEventListener('scroll', scheduleKeepCustomInputVisible, listenerOptions);
     return () => {
-      visualViewport.removeEventListener('resize', keepCustomInputVisible);
-      visualViewport.removeEventListener('scroll', keepCustomInputVisible);
+      visualViewport.removeEventListener('resize', scheduleKeepCustomInputVisible, listenerOptions);
+      visualViewport.removeEventListener('scroll', scheduleKeepCustomInputVisible, listenerOptions);
+      if (scheduledFrame !== undefined) cancelAnimationFrame(scheduledFrame);
     };
   }, [props.open]);
 
