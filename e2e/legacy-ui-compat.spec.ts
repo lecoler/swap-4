@@ -111,6 +111,7 @@ test('mobile centered dialogs and pointer focus states keep their intended shape
   expect(backdropBox!.height).toBeCloseTo(viewport.height, 1);
   expect(announcementBox!.x + announcementBox!.width / 2).toBeCloseTo(viewport.width / 2, 1);
   expect(announcementBox!.y + announcementBox!.height / 2).toBeCloseTo(viewport.height / 2, 1);
+  await expect(announcementPanel).toHaveCSS('outline-style', 'none');
   const announcementTitleSpacing = await announcementPanel.locator('.dialog-title-group').evaluate((element) => ({
     gap: getComputedStyle(element).gap,
     barMarginRight: getComputedStyle(element, '::before').marginRight,
@@ -122,6 +123,7 @@ test('mobile centered dialogs and pointer focus states keep their intended shape
   await tokenButton.click();
   const tokenDialog = page.locator('.token-dialog');
   await expect(tokenDialog).toBeVisible();
+  await expect(tokenDialog).toHaveCSS('outline-style', 'none');
   await tokenDialog.locator('.dialog-close-button').click();
   await expect(tokenButton).toBeFocused();
 
@@ -302,10 +304,16 @@ test('mobile lineup details remain usable when the optional portal chunk fails',
 
   const summary = page.locator('.token-ranking-summary').first();
   await expect(summary).toBeVisible({ timeout: 15_000 });
+  const card = page.locator('.token-ranking-card').first();
+  const [cardBox, summaryBox] = await Promise.all([card.boundingBox(), summary.boundingBox()]);
+  expect(cardBox).not.toBeNull();
+  expect(summaryBox).not.toBeNull();
+  expect(Math.abs(summaryBox!.width - cardBox!.width)).toBeLessThanOrEqual(2);
+  expect(Math.abs(summaryBox!.height - cardBox!.height)).toBeLessThanOrEqual(2);
   const portalFailure = page.waitForEvent('requestfailed', {
     predicate: (request) => /\/assets\/tooltip-portal-[^/]+\.js$/.test(request.url()),
   });
-  await summary.click();
+  await page.mouse.click(cardBox!.x + cardBox!.width / 2, cardBox!.y + cardBox!.height / 2);
   await portalFailure;
 
   const details = page.locator('.token-ranking-detail-dialog');
@@ -346,20 +354,26 @@ test('loads the flex-gap fallback only when the layout capability probe fails', 
     const panelElement = root as HTMLElement;
     const bodyElement = root.querySelector<HTMLElement>('.dialog-body')!;
     const panelRect = panelElement.getBoundingClientRect();
+    const bodyRect = bodyElement.getBoundingClientRect();
+    const panelStyle = getComputedStyle(panelElement);
     const style = getComputedStyle(bodyElement);
     return {
       bodyClientHeight: bodyElement.clientHeight,
       bodyScrollHeight: bodyElement.scrollHeight,
+      bodyBottom: bodyRect.bottom,
       flexBasis: style.flexBasis,
       panelBottom: panelRect.bottom,
       panelHeight: panelRect.height,
+      panelPaddingBottom: Number.parseFloat(panelStyle.paddingBottom),
     };
   });
   expect(initialMetrics.bodyClientHeight).toBeGreaterThan(0);
   expect(initialMetrics.bodyScrollHeight).toBeGreaterThan(initialMetrics.bodyClientHeight);
-  expect(initialMetrics.flexBasis).toBe('0%');
+  expect(initialMetrics.flexBasis).toBe('auto');
   expect(initialMetrics.panelHeight).toBeLessThanOrEqual(568);
   expect(initialMetrics.panelBottom).toBeCloseTo(568, 0);
+  expect(initialMetrics.panelBottom - initialMetrics.bodyBottom)
+    .toBeLessThanOrEqual(initialMetrics.panelPaddingBottom + 2);
 
   const headerTop = (await header.boundingBox())?.y;
   await body.hover();

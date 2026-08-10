@@ -192,6 +192,7 @@ describe('BaseDialog', () => {
     expect(componentCss).toMatch(/@keyframes dialogSheetSlideUp\s*\{[^}]*transform:\s*translateY\(100%\);/s);
     expect(componentCss).toMatch(/\.dialog-backdrop\.dialog-backdrop-centered\s*\{[^}]*align-items:\s*center;/s);
     expect(componentCss).toMatch(/\.dialog-backdrop\s*\{[^}]*left:\s*var\(--dialog-viewport-left, 0px\);[^}]*right:\s*auto;[^}]*width:\s*var\(--dialog-viewport-width, 100%\);/s);
+    expect(componentCss).toMatch(/\.dialog-panel:focus\s*\{[^}]*outline:\s*0;/s);
     expect(componentCss).toMatch(/html\.pointer-input button:focus:not\(:disabled\)[\s\S]*?outline:\s*0;/);
   });
 
@@ -199,14 +200,14 @@ describe('BaseDialog', () => {
     expect(componentCss).toMatch(
       /\.dialog-body\s*\{[^}]*-webkit-overflow-scrolling:\s*touch;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto;[^}]*touch-action:\s*pan-y;/s,
     );
-    expect(flexGapFallbackCss).toMatch(
-      /html\.no-flex-gap \.dialog-backdrop:not\(\.dialog-backdrop-centered\) \.dialog-panel\s*\{[^}]*height:\s*calc\(var\(--dialog-viewport-height, 100vh\) - 8px\);/s,
+    expect(flexGapFallbackCss).not.toMatch(
+      /html\.no-flex-gap \.dialog-backdrop:not\(\.dialog-backdrop-centered\) \.dialog-panel\s*\{[^}]*height:/s,
     );
     expect(flexGapFallbackCss).toMatch(
-      /html\.no-flex-gap \.dialog-backdrop:not\(\.dialog-backdrop-centered\) \.dialog-body\s*\{[^}]*flex:\s*1 1 0%;[^}]*height:\s*0;[^}]*max-height:\s*calc\(85vh - 96px\);[^}]*max-height:\s*var\(--dialog-sheet-body-max-height,/s,
+      /html\.no-flex-gap \.dialog-backdrop:not\(\.dialog-backdrop-centered\) \.dialog-body\s*\{[^}]*flex:\s*0 1 auto;[^}]*height:\s*auto;[^}]*max-height:\s*calc\(85vh - 96px\);[^}]*max-height:\s*var\(--dialog-sheet-body-max-height,/s,
     );
     expect(flexGapFallbackCss).toMatch(
-      /html\.no-flex-gap \.dialog-backdrop-centered \.dialog-body\s*\{[^}]*max-height:\s*calc\(60vh - 80px\);[^}]*max-height:\s*var\(--dialog-centered-body-max-height,/s,
+      /html\.no-flex-gap \.dialog-backdrop-centered \.dialog-body\s*\{[^}]*flex:\s*0 1 auto;[^}]*height:\s*auto;[^}]*max-height:\s*calc\(60vh - 80px\);[^}]*max-height:\s*var\(--dialog-centered-body-max-height,/s,
     );
   });
 

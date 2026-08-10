@@ -610,20 +610,21 @@ html[data-theme='dark'] {
   }
 
   .token-ranking-summary {
+    -webkit-appearance: none;
+    appearance: none;
     background: transparent;
     border: 0;
     border-radius: inherit;
     color: transparent;
-    height: auto;
-    bottom: 0;
+    height: 100%;
     left: 0;
     max-height: none;
     min-height: 0;
     padding: 0;
     position: absolute;
-    right: 0;
     top: 0;
-    width: auto;
+    touch-action: manipulation;
+    width: 100%;
     z-index: 1;
   }
 

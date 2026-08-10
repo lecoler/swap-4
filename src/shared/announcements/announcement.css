@@ -4,10 +4,6 @@
   max-height: 60dvh;
 }
 
-.announcement-dialog:focus {
-  outline: 0;
-}
-
 .announcement-dialog-body {
   padding: 6px 0;
 }

@@ -134,21 +134,20 @@ html.no-flex-gap .w-toolbar > * {
 
 /*
  * Chrome/WebView 80-83 的纵向 flex 在父级只有 max-height 时不会稳定压缩滚动项。
- * 为移动端 bottom sheet 补齐明确高度链，让标题固定、长内容只在 body 内滚动。
+ * 直接限制 body 的可视高度，并保留短内容的自然高度；不要给 panel/body 强制固定高度，
+ * 否则旧 flex 内核会在内容之后留下整块空白区域。
  */
 @media (max-width: 640px) {
-  html.no-flex-gap .dialog-backdrop:not(.dialog-backdrop-centered) .dialog-panel {
-    height: calc(var(--dialog-viewport-height, 100vh) - 8px);
-  }
-
   html.no-flex-gap .dialog-backdrop:not(.dialog-backdrop-centered) .dialog-body {
-    flex: 1 1 0%;
-    height: 0;
+    flex: 0 1 auto;
+    height: auto;
     max-height: calc(85vh - 96px);
     max-height: var(--dialog-sheet-body-max-height, calc(85vh - 96px));
   }
 
   html.no-flex-gap .dialog-backdrop-centered .dialog-body {
+    flex: 0 1 auto;
+    height: auto;
     max-height: calc(60vh - 80px);
     max-height: var(--dialog-centered-body-max-height, calc(60vh - 80px));
   }

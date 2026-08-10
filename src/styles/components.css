@@ -2081,6 +2081,11 @@ html.dialog-open body {
   flex-direction: column;
 }
 
+/* panel 只作为程序化焦点锚点；真实交互控件继续保留各自的键盘焦点提示。 */
+.dialog-panel:focus {
+  outline: 0;
+}
+
 .dialog-header {
   --w-gap: 10px;
   flex: 0 0 auto;

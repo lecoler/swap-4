@@ -131,7 +131,7 @@ describe('domain-neutral SEO static assets', () => {
       /\.token-ranking-buy\s*\{[^}]*background:\s*var\(--panel\);[^}]*color:\s*var\(--accent-strong\);/s,
     );
     expect(styles).toMatch(
-      /@media \(max-width:\s*860px\)[\s\S]*?\.token-ranking-summary\s*\{[^}]*bottom:\s*0;[^}]*left:\s*0;[^}]*position:\s*absolute;[^}]*right:\s*0;[^}]*top:\s*0;[^}]*z-index:\s*1;/s,
+      /@media \(max-width:\s*860px\)[\s\S]*?\.token-ranking-summary\s*\{[^}]*height:\s*100%;[^}]*left:\s*0;[^}]*position:\s*absolute;[^}]*top:\s*0;[^}]*width:\s*100%;[^}]*z-index:\s*1;/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-summary-copy,\s*\.token-ranking-summary-expand,\s*\.token-ranking-buy-full\s*\{[^}]*display:\s*none;/s,

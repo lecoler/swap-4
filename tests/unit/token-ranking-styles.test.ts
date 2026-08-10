@@ -34,4 +34,14 @@ describe('token ranking styles', () => {
     expect(componentsCss).not.toContain('.token-ranking-buy-compact');
     expect(componentsCss).not.toContain('.token-ranking-detail-info-row');
   });
+
+  it('uses an explicit full-card mobile hit target for old WebView engines', () => {
+    const rankingCss = readCss('src/shared/token-ranking/token-ranking.css');
+    const mobileRules = rankingCss.slice(rankingCss.indexOf('@media (max-width: 860px)'));
+
+    expect(mobileRules).toMatch(
+      /\.token-ranking-summary\s*\{[^}]*-webkit-appearance:\s*none;[^}]*appearance:\s*none;[^}]*height:\s*100%;[^}]*left:\s*0;[^}]*position:\s*absolute;[^}]*top:\s*0;[^}]*touch-action:\s*manipulation;[^}]*width:\s*100%;/s,
+    );
+    expect(mobileRules).not.toMatch(/\.token-ranking-summary\s*\{[^}]*height:\s*auto;/s);
+  });
 });
