@@ -41,6 +41,7 @@ import {
 } from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-status';
+import type { SwapCtaWarningReason } from '../tx/swap-action-model';
 import { deriveQuoteActionSnapshot } from '../tx/swap-quote-action-snapshot';
 import {
   clearCustomTokens,
@@ -703,8 +704,6 @@ export function SwapPage(props: SwapPageProps) {
       prices,
     });
   }, [tokenIn, tokenOut, payAmount, receiveAmount, preview, prices]);
-  const submitWarning = effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS
-    || isHighPriceImpact(valuation?.estimatedImpactBps);
   const routeFiFeeModePolicy = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     return resolveRouteFiQuoteFeeModePolicy(chainId, tokenIn.address, tokenOut.address);
@@ -1882,7 +1881,10 @@ export function SwapPage(props: SwapPageProps) {
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
           receiveReadonly={receiveInputReadonly}
           submitText={submitText}
-          submitWarning={submitWarning}
+          submitWarning={(
+            +(effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS)
+            + (+isHighPriceImpact(valuation?.estimatedImpactBps) * 2)
+          ) as SwapCtaWarningReason}
           quoteAction={quoteAction}
           recipientReady={expertRecipientActive ? Boolean(effectiveRecipient) : undefined}
           recipientField={expertRecipientActive && RecipientField ? (

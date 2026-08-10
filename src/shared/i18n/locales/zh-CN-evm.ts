@@ -2,6 +2,9 @@ import type { LocaleMessages } from '../types';
 
 export const zhCNEvm: LocaleMessages = {
   "Swap": "交易",
+  "High slippage, continue": "滑点较高，继续交易",
+  "High price impact, continue": "价格影响较高，继续交易",
+  "High trade risk, continue": "交易风险较高，继续交易",
   "Close": "关闭",
   "Loading": "加载中",
   "GoPlus": "GoPlus",

@@ -2,7 +2,11 @@ import type { ComponentChildren } from 'preact';
 import type { Token } from '../../../domains/routefi/types';
 import type { ValuationResult } from '../../../domains/market/usd-valuation';
 import type { TokenRiskSummary } from '../../../domains/risk/token-risk-model';
-import type { QuoteActionSnapshot } from '../tx/swap-action-model';
+import type {
+  QuoteActionSnapshot,
+  SwapActionInput,
+  SwapCtaWarningReason,
+} from '../tx/swap-action-model';
 import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import { t } from '../../../../../shared/i18n';
 import { formatBalanceAmount, formatUsdAmount } from '../../../../../shared/format/number';
@@ -20,14 +24,16 @@ import { Button } from '../../../../../shared/components/Button';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 import type { SwapApprovalUiState } from '../tx/swap-cta-model';
 
-let swapSubmitActionPromise: Promise<typeof import('./submit/SwapSubmitAction')> | undefined;
-const loadSwapSubmitAction = () => {
-  swapSubmitActionPromise ??= import('./submit/SwapSubmitAction').catch((error) => {
+let swapSubmitActionPromise: Promise<
+  (typeof import('./submit/SwapSubmitAction'))['SwapSubmitAction']
+> | undefined;
+const loadSwapSubmitAction = () => swapSubmitActionPromise ??= import('./submit/SwapSubmitAction').then(
+  (module) => module.SwapSubmitAction,
+  (error) => {
     swapSubmitActionPromise = undefined;
     throw error;
-  });
-  return swapSubmitActionPromise.then((module) => module.SwapSubmitAction);
-};
+  },
+);
 
 interface SwapPanelProps {
   chainId: number;
@@ -66,7 +72,7 @@ interface SwapPanelProps {
   recipientReady?: boolean;
   showDetails?: boolean;
   submitText?: string;
-  submitWarning?: boolean;
+  submitWarning?: SwapCtaWarningReason;
   onOpenChart?: () => void;
   onOpenHistory?: () => void;
   onToggleRanking?: () => void;
@@ -114,7 +120,8 @@ function formatBalance(balance: string | undefined): string {
 
 export function SwapPanel(props: SwapPanelProps) {
   const SwapSubmitAction = useLazyComponent(props.walletConnected !== false, loadSwapSubmitAction);
-  const submitInput = {
+  const submitAttemptPhase = props.submitAttemptPhase ?? 'idle';
+  const submitInput: Omit<SwapActionInput, 'text'> & { submitText?: string } = {
     quote: props.quoteAction,
     tokenIn: props.tokenIn,
     tokenOut: props.tokenOut,
@@ -126,42 +133,20 @@ export function SwapPanel(props: SwapPanelProps) {
     gasPriceReady: props.gasPriceReady,
     capabilityReady: props.capabilityReady,
     recipientReady: props.recipientReady,
-    text: {
-      submit: props.submitText ?? t('Swap'),
-      preparing: t('Preparing trade'),
-      batchSubmitting: t('Submitting batch'),
-      approving: t('Approving'),
-      approvalPending: t('Approval submitted, waiting for confirmation'),
-      swapSubmitting: t('Submitting swap'),
-      selectToken: t('Select token'),
-      inputAmount: t('Enter amount'),
-      invalidAmount: t('Enter a valid amount'),
-      invalidRecipient: t('Enter a valid recipient address'),
-      insufficientBalance: t('Insufficient balance'),
-      connectWallet: t('Please connect wallet first'),
-      routeSearching: t('Finding the best route'),
-      quoteUnavailable: t('No quote'),
-      launched: t('Launched'),
-      tradingUnavailable: t('Trading unavailable'),
-      rateLimited: t('Too many requests. Try again later.'),
-      error: t('Transaction failed. Please retry.'),
-    },
+    submitAttemptPhase,
+    submitText: props.submitText,
+    warning: props.submitWarning,
   };
-  const submitAttemptPhase = props.submitAttemptPhase ?? 'idle';
   const submitAction = props.walletConnected === false ? (
     <ConnectWalletButton
       presentation="swap"
-      label={submitInput.text.connectWallet}
-      warning={props.submitWarning}
+      label={t('Please connect wallet first')}
+      warning={submitInput.warning as boolean | undefined}
       onClick={props.onSubmit}
     />
   ) : SwapSubmitAction ? (
     <SwapSubmitAction
-      input={{
-        ...submitInput,
-        submitAttemptPhase,
-        warning: props.submitWarning,
-      }}
+      input={submitInput}
       onSubmit={props.onSubmit}
       approval={props.approvalState ?? { kind: 'not-applicable' }}
       allowanceFlowEnabled={props.allowanceFlowEnabled !== false}
@@ -177,11 +162,11 @@ export function SwapPanel(props: SwapPanelProps) {
       variant="primary"
       size="lg"
       block
-      ariaLabel={submitInput.text.preparing}
+      ariaLabel={t('Preparing trade')}
       disabled
       loading
     >
-      {submitInput.text.preparing}
+      {t('Preparing trade')}
     </Button>
   );
 

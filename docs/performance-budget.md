@@ -82,7 +82,7 @@ Solana 报价仍保持核心同步依赖；只有排行榜购买、交易历史�
 | `dialog-extras` CSS | 建议 `<= 8KB gzip` |
 | 单个异步弹层 | `<= 10KB gzip` |
 | 普通异步业务页 | `<= 15KiB gzip`；`LiquidityPage` 已纳入硬门禁 |
-| `SwapPage` 核心入口 | `21,760B`（`20KiB + 1280B`）严格上限；当前 21,665B，余量 95B。增加的 128B 仅容纳税币 Exact Output 的 tax/market 可执行身份，测税、gross-up、模拟与提交构造仍在异步 chunk。接收地址校验、MAX 计算继续保持独立异步 chunk，禁止静态引入 viem/Multicall 聚合读取 |
+| `SwapPage` 核心入口 | `21,760B`（`20KiB + 1280B`）严格上限；当前 21,508B，余量 252B。增加的 128B 仅容纳税币 Exact Output 的 tax/market 可执行身份；CTA 完整状态文案、风险原因文案、测税、gross-up、模拟与提交构造仍在异步 chunk。接收地址校验、MAX 计算继续保持独立异步 chunk，禁止静态引入 viem/Multicall 聚合读取 |
 | `evm-viem` | 建议 `<= 90KiB gzip`，前提是不进入首屏 |
 | viem + crypto 组合 | 当前基线 `59.80KiB gzip`，受 `<= 75KiB` 构建硬门禁保护 |
 | `SolanaShell` 核心入口 | 硬上限 `18KB gzip`，静态图禁止 Solana SDK、余额和提交 runtime |

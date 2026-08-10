@@ -16,6 +16,9 @@ export interface QuoteActionSnapshot {
   message?: string;
 }
 
+/** Bitmask: 1 = high slippage, 2 = high price impact, 3 = both. */
+export type SwapCtaWarningReason = 0 | 1 | 2 | 3;
+
 export interface SwapActionText {
   submit: string;
   preparing: string;
@@ -74,7 +77,7 @@ export interface SwapActionInput {
   capabilityReady?: boolean;
   recipientReady?: boolean;
   text: SwapActionText;
-  warning?: boolean;
+  warning?: SwapCtaWarningReason;
 }
 
 type ParsedAmount = { whole: string; fraction: string };

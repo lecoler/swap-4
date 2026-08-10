@@ -1386,7 +1386,7 @@ describe('SwapPage quote timing', () => {
   it('uses custom slippage above 10% when requesting a preview quote', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
-    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
@@ -1399,7 +1399,9 @@ describe('SwapPage quote timing', () => {
 
     const request = previewCalls()[0][1];
     expect(request.slippageBps).toBe(1250);
-    expect(document.querySelector('.swap-cta')?.className).toContain('swap-cta-warning');
+    const button = await screen.findByRole('button', { name: '滑点较高，继续交易' });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.className).toContain('swap-cta-warning');
   });
 
   it('uses the warning CTA color when the estimated price impact reaches 5%', async () => {
@@ -1416,8 +1418,33 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(0);
 
     expect(handlerPricesMock).toHaveBeenCalled();
-    expect(screen.getByLabelText(/价格影响/).textContent).toContain('-25%');
-    expect(document.querySelector('.swap-cta')?.className).toContain('swap-cta-warning');
+    expect(screen.getByLabelText('价格影响 -25%').textContent).toContain('-25%');
+    const button = await screen.findByRole('button', { name: '价格影响较高，继续交易' });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.className).toContain('swap-cta-warning');
+  });
+
+  it('uses a combined warning label when slippage and price impact are both high', async () => {
+    handlerPricesMock.mockResolvedValue({
+      [bnb.address.toLowerCase()]: 400,
+      [usdt.address.toLowerCase()]: 1,
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const customSlippage = (await screen.findByLabelText('自定义滑点')) as HTMLInputElement;
+    fireEvent.focus(customSlippage);
+    fireEvent.input(customSlippage, { target: { value: '12.5' } });
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(0);
+
+    const button = await screen.findByRole('button', { name: '交易风险较高，继续交易' });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.className).toContain('swap-cta-warning');
   });
 
   it('restores the last custom slippage after reopening the swap page', async () => {

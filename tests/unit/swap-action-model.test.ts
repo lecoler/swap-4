@@ -111,6 +111,34 @@ describe('resolveSwapAction', () => {
   });
 
   it.each([
+    ['slippage', 1],
+    ['price impact', 2],
+    ['combined', 3],
+  ] as const)('describes an actionable %s warning without blocking the trade', (_label, warning) => {
+    expect(resolveSwapAction(readyInput({ warning }))).toMatchObject({
+      kind: 'submitIntent',
+      label: 'Swap',
+      disabled: false,
+      warning: true,
+    });
+  });
+
+  it('keeps hard gates and dependency states ahead of warning copy', () => {
+    expect(resolveSwapAction(readyInput({
+      warning: 3,
+      payBalance: '0',
+    }))).toMatchObject({ kind: 'blocked', label: 'Insufficient balance', disabled: true });
+    expect(resolveSwapAction(readyInput({
+      warning: 3,
+      allowanceReady: false,
+    }))).toMatchObject({ kind: 'blocked', label: 'Swap', disabled: true });
+    expect(resolveSwapAction(readyInput({
+      warning: 3,
+      submitAttemptPhase: 'waitingDependencies',
+    }))).toMatchObject({ kind: 'preparing', label: 'Preparing trade', loading: true });
+  });
+
+  it.each([
     [{ tokenOut: undefined }, 'Select token'],
     [{ payAmount: '' }, 'Enter amount'],
     [{ payAmount: '0' }, 'Enter amount'],
