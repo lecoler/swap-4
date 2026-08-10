@@ -12,7 +12,7 @@ test('X Layer restores its default pair and exposes V2 plus official Uniswap V3 
   const swapTokenButtons = page.locator('.token-button');
   await expect(swapTokenButtons).toHaveCount(2);
   await expect(swapTokenButtons.nth(0)).toContainText('OKB');
-  await expect(swapTokenButtons.nth(1)).toContainText('USDC');
+  await expect(swapTokenButtons.nth(1)).toContainText('USDT');
 
   await page.getByRole('button', { name: '选择网络' }).click();
   const networkDialog = page.getByRole('dialog', { name: '选择网络' });
