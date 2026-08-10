@@ -13,7 +13,7 @@ import type {
   TokenRankingPayload,
 } from './types';
 
-const TOKEN_IMAGE_PATTERN = /^\/data\/token-icons\/-?\d+\/[0-9a-f]{64}\.(?:png|jpg|jpeg|webp|avif|svg)$/;
+const TOKEN_IMAGE_PATTERN = /^\/data\/token-icons\/-?\d+\/[0-9a-f]{64}\.(?:png|jpg|jpeg|webp|svg)$/;
 const EVM_ADDRESS_PATTERN = /^0x[0-9a-fA-F]{40}$/;
 const BASE58_PATTERN = /^[1-9A-HJ-NP-Za-km-z]{32,44}$/;
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';

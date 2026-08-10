@@ -5,7 +5,8 @@ import path from 'node:path';
 const root = process.cwd();
 const publicRoot = path.join(root, 'public');
 const forbiddenFixtureRoot = path.join(root, 'public', 'testResources');
-const imageExtensions = new Set(['.avif', '.ico', '.jpeg', '.jpg', '.png', '.svg', '.webp']);
+const imageExtensions = new Set(['.ico', '.jpeg', '.jpg', '.png', '.svg', '.webp']);
+const forbiddenLegacyImageExtensions = new Set(['.avif']);
 const runtimeSourceExtensions = new Set(['.css', '.html', '.ts', '.tsx']);
 const referenceSourceExtensions = new Set(['.css', '.html', '.md', '.mjs', '.ts', '.tsx']);
 const plannedUnreferencedImages = new Set([
@@ -117,32 +118,10 @@ function readWebpDimensions(buffer) {
   return undefined;
 }
 
-function readAvifDimensions(buffer) {
-  const ispe = Buffer.from('ispe');
-  let offset = buffer.indexOf(ispe);
-  while (offset >= 4) {
-    if (offset + 16 <= buffer.length) {
-      const boxSize = buffer.readUInt32BE(offset - 4);
-      const width = buffer.readUInt32BE(offset + 8);
-      const height = buffer.readUInt32BE(offset + 12);
-      if (boxSize >= 20 && width > 0 && height > 0) return { width, height };
-    }
-    offset = buffer.indexOf(ispe, offset + ispe.length);
-  }
-  return undefined;
-}
-
 function detectRasterFormat(buffer) {
   if (readPngDimensions(buffer)) return 'png';
   if (readJpegDimensions(buffer)) return 'jpeg';
   if (readWebpDimensions(buffer)) return 'webp';
-  if (
-    buffer.length >= 16
-    && buffer.toString('ascii', 4, 8) === 'ftyp'
-    && /^(avif|avis)$/.test(buffer.toString('ascii', 8, 12))
-  ) {
-    return 'avif';
-  }
   return undefined;
 }
 
@@ -150,7 +129,6 @@ function readDimensions(buffer, extension) {
   if (extension === '.png') return readPngDimensions(buffer);
   if (extension === '.jpg' || extension === '.jpeg') return readJpegDimensions(buffer);
   if (extension === '.webp') return readWebpDimensions(buffer);
-  if (extension === '.avif') return readAvifDimensions(buffer);
   return undefined;
 }
 
@@ -182,6 +160,12 @@ if (await exists(forbiddenFixtureRoot)) {
 
 const violations = [];
 const publicFiles = await walk(publicRoot);
+for (const file of publicFiles) {
+  const extension = path.extname(file).toLowerCase();
+  if (!forbiddenLegacyImageExtensions.has(extension)) continue;
+  const relative = path.relative(publicRoot, file).replaceAll('\\', '/');
+  violations.push(`${relative}: AVIF is outside the Chrome/WebView 80 and Safari 14 baseline; use WebP, PNG, or SVG`);
+}
 const imageFiles = publicFiles.filter((file) => imageExtensions.has(path.extname(file).toLowerCase()));
 const sharedAssetByStem = new Map(
   imageFiles
@@ -211,7 +195,6 @@ for (const file of imageFiles) {
   const extension = path.extname(file).toLowerCase();
   const dimensions = readDimensions(buffer, extension);
   const expectedFormat = {
-    '.avif': 'avif',
     '.jpeg': 'jpeg',
     '.jpg': 'jpeg',
     '.png': 'png',
@@ -220,7 +203,7 @@ for (const file of imageFiles) {
   if (expectedFormat && detectRasterFormat(buffer) !== expectedFormat) {
     violations.push(`${relative}: file signature does not match ${extension}`);
   }
-  if (['.avif', '.jpeg', '.jpg', '.png', '.webp'].includes(extension) && !dimensions) {
+  if (['.jpeg', '.jpg', '.png', '.webp'].includes(extension) && !dimensions) {
     violations.push(`${relative}: unable to read raster dimensions`);
   }
   if (info.size > budget.maxBytes) {
@@ -243,6 +226,10 @@ const runtimeFiles = [
 ];
 const runtimeReferences = await collectAssetReferences(runtimeFiles);
 for (const reference of runtimeReferences) {
+  if (reference.toLowerCase().endsWith('.avif')) {
+    violations.push(`legacy-incompatible AVIF reference: ${reference}`);
+    continue;
+  }
   const target = path.join(publicRoot, reference.slice(1));
   if (!await exists(target)) violations.push(`missing referenced asset: ${reference}`);
 }

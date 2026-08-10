@@ -125,7 +125,7 @@
 
 前端 parser 为兼容已经缓存或发布的历史 Token List，仍接受完整的 EVM 十六进制地址；EVM adapter 在用户可见与复制边界统一派生 EIP-55。该兼容不放宽新发布要求，后台不得继续输出全小写或 checksum 错误的混合大小写地址。
 
-新发布 token icon 只允许 `png/jpg/jpeg/webp/avif` 栅格图片，不接受 SVG。
+新发布 token icon 只允许 `png/jpg/jpeg/webp` 栅格图片，不接受 SVG 或 AVIF；AVIF 超出前端 Chrome/WebView 80 与 Safari 14 支持基线。
 
 ## 4. Token Ranking
 
@@ -189,7 +189,7 @@
 ```
 
 - `banners` 最多 100 项，数组顺序就是轮播顺序。
-- `imageUrl` 必须是内容寻址的 `png/jpg/jpeg/webp/avif` 图片。
+- `imageUrl` 必须是内容寻址的 `png/jpg/jpeg/webp` 图片，不得发布 AVIF。
 - `visible` 必填 boolean。
 - `linkUrl` 可省略；允许安全站内根路径或不含用户名/密码的 HTTPS URL。
 - `expiresAt` 可省略；存在时发布前必须删除已经到期的条目。

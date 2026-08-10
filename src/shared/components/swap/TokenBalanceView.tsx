@@ -24,6 +24,7 @@ export function TokenBalanceView(props: TokenBalanceViewProps) {
           onClick={action.onClick}
         >
           <img src={action.iconSrc} alt="" />
+          {action.busy ? <span class="amount-wallet-action-spinner" aria-hidden="true" /> : null}
         </button>
       ) : null}
       <span class="muted amount-balance" aria-label={t('Balance {{balance}}', { balance: props.balance })}>

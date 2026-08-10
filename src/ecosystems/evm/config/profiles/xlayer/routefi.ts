@@ -29,7 +29,7 @@ export const X_LAYER_ROUTEFI_PROFILE = {
     },
     [X_LAYER_QUICKSWAP_VENUE_KEY]: {
       label: 'QuickSwap Algebra V3',
-      iconSrc: '/assets/pools/QuickSwap.avif',
+      iconSrc: '/assets/pools/quickswap.webp',
     },
     [X_LAYER_UNISWAP_V3_VENUE_KEY]: {
       label: 'Uniswap V3',

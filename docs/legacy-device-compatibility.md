@@ -21,7 +21,7 @@
 - 关键布局不得依赖 `:has()`、`:is()`、`:where()`、容器查询或级联层。弹层滚动锁、居中和占位切换使用显式 DOM 状态、组件生命周期或普通选择器。
 - `dvh`、`svh`、`lvh` 声明前必须提供同属性的 `vh` 或固定尺寸回退；共享 `BaseDialog` 统一同步 `visualViewport` 的宽、高及横纵偏移，移动端遮罩和面板以可视视口及百分比宽度定位，业务弹层不得继续使用 `100vw` 自行猜测内嵌浏览器可视区域。
 - `overflow: clip` 前必须提供 `hidden` 等旧引擎回退；根横向裁切只由 `html` 承担，不能同时给 `body` / `#app` 创建非视口滚动容器，以免旧内核中的 sticky Header 失效。`backdrop-filter` 必须同时声明 `-webkit-backdrop-filter`。
-- flex 容器使用 `gap` 时必须同步声明 `--legacy-flex-row-gap` / `--legacy-flex-column-gap`，并登记到 `public/flex-gap-fallback.css`。启动时以布局能力检测添加 `.no-flex-gap` 并按需加载该样式，为 Chrome/WebView 80 和 Safari 14 使用子项外边距回退；不得用 UA 字符串判断，也不得把 fallback 并回首屏 CSS。伪元素不是 fallback 的实际子项，标题竖线等装饰与正文之间必须使用明确的物理 margin，并把该局部 flex gap 归零，避免新旧内核出现零间距或双重间距。
+- flex 容器使用 `gap` 时必须同步声明 `--legacy-flex-row-gap` / `--legacy-flex-column-gap`，并登记到 `src/styles/flex-gap-fallback.css`。启动时以布局能力检测添加 `.no-flex-gap` 并按需加载该样式，为 Chrome/WebView 80 和 Safari 14 使用子项外边距回退；不得用 UA 字符串判断，也不得把 fallback 并回首屏 CSS。开发服务器以源码 URL 加 `?direct` 返回原始 `text/css`，生产构建必须按内容 SHA-256 输出 `assets/flex-gap-fallback-<hash>.css` 并替换启动页占位符，禁止恢复无 hash 的 `public` 文件，以免发布后命中旧缓存。伪元素不是 fallback 的实际子项，标题竖线等装饰与正文之间必须使用明确的物理 margin，并把该局部 flex gap 归零，避免新旧内核出现零间距或双重间距。
 - 不使用 `aspect-ratio`、`inset` 简写、inline/block 逻辑方向属性、`overflow-wrap: anywhere`、独立 `translate` / `scale` / `rotate` 等超出基线的语法。分别改用固定/响应式尺寸、`top/right/bottom/left`、物理方向长属性、`overflow-wrap: break-word` + `word-break: break-word` 和传统 `transform`。
 - `appearance` 必须与 `-webkit-appearance` 同规则配对。按钮先以 `:focus` 提供基础描边，再用 `:not(:focus-visible)` 在支持的新浏览器收窄；启动脚本用 `.pointer-input` 区分触摸/鼠标与键盘输入，触摸后的程序化焦点恢复不得出现不跟随圆角的矩形 outline，任意键盘输入必须先恢复旧内核基础焦点描边。共享 `.dialog-panel` 只是程序化焦点锚点，必须统一清除 UA outline；弹层内按钮、链接、输入框等真实交互控件仍保留键盘焦点提示。
 - `:focus-visible` 只能独立成规则，不能与 hover、active 或 ARIA 状态放在同一个逗号选择器列表；否则不支持该伪类的旧内核会丢弃整条规则。`user-select` 必须同步提供 `-webkit-user-select`。
@@ -29,7 +29,8 @@
 - 共享弹层统一由 `BaseDialog` 显式切换根节点状态类来锁定根节点和 body 滚动、管理焦点及同步 `visualViewport`；移动端普通弹层使用完整的底部进入动画并贴合可视视口底边，公告通过显式 centered placement 保持屏幕中央，业务弹层不得各自实现定位或滚动锁。
 - 所有共享弹层的 `.dialog-body` 在现代布局下必须显式使用 `flex: 1 1 auto`、`min-height: 0`、按 `visualViewport` 计算的最大高度、`overflow-y: auto`、`touch-action: pan-y` 与旧 WebKit 惯性滚动。Chrome/WebView 80–83 不支持 flex gap，命中 `.no-flex-gap` 时直接给 body 使用 `flex: 0 1 auto`、`height: auto` 和同一可视视口最大高度：短弹层按内容自然收起，网络、代币、风险等长列表只在 body 内滑动，页面、遮罩、标题和关闭按钮保持固定。禁止给 panel 强制固定高度或给 body 设置零高度，这两种写法会在旧 flex 内核产生底部空白占位。
 - 可点击图标的命中区域与视觉图形分离：按钮负责固定尺寸和居中，图标本体使用绝对尺寸；不得依赖字体字形的基线来对齐关闭、设置、主题或公告图标。
-- 金额框标签旁的报价加载环必须直接绘制在固定宽高、`border-box` 的真实元素上，并由该元素自身执行传统 `transform` 动画；不得依赖空伪元素的绝对拉伸尺寸。部分 Chrome/System WebView 80–83 会把后者退化成单个边框色点，无法表达正在报价的状态。
+- 金额框标签旁的报价加载环和钱包 Logo 外侧的添加代币 busy 环必须直接绘制在固定宽高、`border-box` 的真实元素上，并由该元素自身执行传统 `transform` 动画；不得依赖空伪元素的绝对拉伸尺寸。部分 Chrome/System WebView 80–83 会把后者退化成单个边框色点，无法表达加载状态。
+- 项目自有图片及远端 Banner/token icon 只允许基线内可解码的 PNG、JPEG、WebP（token icon 可兼容既有 SVG）；不得发布 AVIF。Chrome/WebView 80 和 Safari 14 对 AVIF 支持不足，静态资源门禁与远端数据 schema 必须同时拒绝该格式。
 
 ## 自动化门禁
 
@@ -46,7 +47,7 @@
 - `:focus-visible` 与旧内核可识别的 hover/状态选择器混写，或 `user-select` 缺少 WebKit 配对；
 - 带 `active` / `selected` 状态的按钮缺少 ARIA 状态，或 switch 缺少 `aria-checked`。
 
-该门禁已进入 `pnpm run build` 和 `pnpm run check`。新增控件或样式时必须先通过门禁，不能用忽略列表绕过真实问题。
+该门禁已进入 `pnpm run build` 和 `pnpm run check`。构建完成后 `pnpm run check:flex-gap-build` 还会核对 fallback 文件名 hash、产物字节、HTML 引用和无 hash 旧文件是否缺席；`pnpm run check:static-assets` 会拒绝 AVIF 文件及运行时代码中的 AVIF 引用。新增控件或样式时必须先通过门禁，不能用忽略列表绕过真实问题。
 
 ## 视觉回归矩阵
 
@@ -60,7 +61,7 @@
 | 768×900 | 平板与窄桌面边界 |
 | 1280×900 | 桌面基线 |
 
-每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、移动端底部贴合、关闭图标中心、选中态语义和背景滚动锁；390×844 额外检查公告中央定位、标题竖线固定间距、遮罩覆盖、币种按钮与设置开关的圆角触摸焦点，并在慢报价用例核对标签加载环由真实 14×14px `border-box` 元素绘制；360×568 短视口检查网络/代币长列表由弹层 body 独立滚动、页面滚动后的 sticky Header，并模拟榜单 portal chunk 失败时从整卡物理坐标点击仍能显示详情；flex-gap 探测失败场景还会验证 panel 不被强制拉高、body 后无额外空白、长内容可滚动和标题固定。360×740 浅色主题保留像素截图基线，390×844 同时检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
+每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、移动端底部贴合、关闭图标中心、选中态语义和背景滚动锁；390×844 额外检查公告中央定位、标题竖线固定间距、遮罩覆盖、币种按钮与设置开关的圆角触摸焦点，并在慢报价用例核对标签加载环由真实 14×14px `border-box` 元素绘制；360×568 短视口检查网络/代币长列表由弹层 body 独立滚动、页面滚动后的 sticky Header，并模拟榜单 portal chunk 失败时从整卡物理坐标点击仍能显示详情；flex-gap 探测失败场景还会验证开发环境按源码 URL 加载 fallback、panel 不被强制拉高、body 后无额外空白、长内容可滚动和标题固定。360×740 浅色主题保留像素截图基线，390×844 同时检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
 
 ```powershell
 pnpm run check:css-compat

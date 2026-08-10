@@ -7,7 +7,7 @@ import type {
 
 const HASH_PATTERN = /^[0-9a-f]{64}$/;
 const RFC3339_SECONDS_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
-const BANNER_IMAGE_PATTERN = /^\/data\/banner-images\/[0-9a-f]{64}\.(?:png|jpg|jpeg|webp|avif)$/;
+const BANNER_IMAGE_PATTERN = /^\/data\/banner-images\/[0-9a-f]{64}\.(?:png|jpg|jpeg|webp)$/;
 
 export function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} must be an object`);

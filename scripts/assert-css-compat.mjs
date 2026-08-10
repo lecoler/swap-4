@@ -9,7 +9,7 @@ import {
 import { checkStartupCompatibility } from './lib/startup-compat.mjs';
 
 const sourceRoot = path.resolve(process.cwd(), 'src');
-const flexGapFallbackPath = path.resolve(process.cwd(), 'public/flex-gap-fallback.css');
+const flexGapFallbackPath = path.resolve(process.cwd(), 'src/styles/flex-gap-fallback.css');
 const indexPath = path.resolve(process.cwd(), 'index.html');
 const viteConfigPath = path.resolve(process.cwd(), 'vite.config.ts');
 
@@ -23,7 +23,7 @@ async function collectSourceFiles(directory) {
   return files.flat();
 }
 
-const files = [...await collectSourceFiles(sourceRoot), flexGapFallbackPath];
+const files = await collectSourceFiles(sourceRoot);
 const violations = [];
 let cssCount = 0;
 let tsxCount = 0;
@@ -73,7 +73,7 @@ for (const { file, selector, layout } of flexGapSelectors) {
       file,
       line: 1,
       rule: 'flex-gap-selector',
-      message: `flex 容器 "${selector}" 未登记到 public/flex-gap-fallback.css`,
+      message: `flex 容器 "${selector}" 未登记到 src/styles/flex-gap-fallback.css`,
     });
   } else if (layout === 'mixed') {
     violations.push({
@@ -98,7 +98,7 @@ violations.push(...checkStartupCompatibility(indexSource, viteConfigSource));
 for (const marker of [
   'probe.scrollHeight === 3',
   "classList.add('no-flex-gap')",
-  "fallback.href = '/flex-gap-fallback.css'",
+  "fallback.href = '__MUSKSWAP_FLEX_GAP_FALLBACK_URL__'",
 ]) {
   if (!indexSource.includes(marker)) {
     violations.push({
@@ -106,6 +106,22 @@ for (const marker of [
       line: 1,
       rule: 'flex-gap-bootstrap',
       message: `旧内核 flex gap 能力检测缺少 ${JSON.stringify(marker)}`,
+    });
+  }
+}
+
+for (const marker of [
+  "createHash('sha256')",
+  'createFlexGapFallbackAssetPlugin',
+  'this.emitFile({',
+  'transformIndexHtml(html)',
+]) {
+  if (!viteConfigSource.includes(marker)) {
+    violations.push({
+      file: 'vite.config.ts',
+      line: 1,
+      rule: 'flex-gap-build-asset',
+      message: `flex gap 回退样式缺少内容哈希构建逻辑 ${JSON.stringify(marker)}`,
     });
   }
 }

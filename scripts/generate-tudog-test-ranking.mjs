@@ -79,7 +79,10 @@ async function main() {
     const { bytes, contentType } = await fetchBytes(row.tokenLogoUrl);
     if (!contentType.toLowerCase().startsWith('image/')) throw new Error(`${row.tokenLogoUrl} is not an image`);
     const sourceExtension = extname(new URL(row.tokenLogoUrl).pathname).toLowerCase();
-    const extension = /^\.(?:png|jpg|jpeg|webp|avif|svg)$/u.test(sourceExtension) ? sourceExtension : '.png';
+    if (sourceExtension === '.avif' || contentType.toLowerCase().startsWith('image/avif')) {
+      throw new Error(`${row.tokenLogoUrl} uses AVIF, which is outside the legacy browser baseline`);
+    }
+    const extension = /^\.(?:png|jpg|jpeg|webp|svg)$/u.test(sourceExtension) ? sourceExtension : '.png';
     const hash = sha256(bytes);
     const logoUrl = `/data/token-icons/${CHAIN_ID}/${hash}${extension}`;
     await writeFile(resolve(ROOT, logoUrl.slice(1)), bytes);

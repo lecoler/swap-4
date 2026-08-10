@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
@@ -15,6 +16,8 @@ const INTERNAL_RPC_CLIENT_MODULE_PATH = resolve(
 ).replace(/\\/g, '/');
 const EMPTY_INTERNAL_RPC_CONFIG = { schemaVersion: 2, revision: 0, chains: {} } as const;
 const STATIC_DATA_FIXTURE_ROOT = resolve(process.cwd(), 'tests/fixtures/static-data');
+const FLEX_GAP_FALLBACK_SOURCE_PATH = resolve(process.cwd(), 'src/styles/flex-gap-fallback.css');
+const FLEX_GAP_FALLBACK_URL_PLACEHOLDER = '__MUSKSWAP_FLEX_GAP_FALLBACK_URL__';
 
 function isNodeError(error: unknown): error is NodeJS.ErrnoException {
   return error instanceof Error && 'code' in error;
@@ -58,6 +61,31 @@ function createInternalRpcConfigPlugin(data: unknown): Plugin {
   };
 }
 
+function createFlexGapFallbackAssetPlugin(source: string, command: 'build' | 'serve'): Plugin {
+  const contentHash = createHash('sha256').update(source).digest('hex').slice(0, 12);
+  const outputFileName = `assets/flex-gap-fallback-${contentHash}.css`;
+  const href = command === 'build' ? `/${outputFileName}` : '/src/styles/flex-gap-fallback.css?direct';
+
+  return {
+    name: 'w-flex-gap-fallback-asset',
+    enforce: 'pre',
+    buildStart() {
+      if (command !== 'build') return;
+      this.emitFile({
+        type: 'asset',
+        fileName: outputFileName,
+        source,
+      });
+    },
+    transformIndexHtml(html) {
+      if (!html.includes(FLEX_GAP_FALLBACK_URL_PLACEHOLDER)) {
+        throw new Error('Flex-gap fallback URL placeholder is missing from index.html.');
+      }
+      return html.replace(FLEX_GAP_FALLBACK_URL_PLACEHOLDER, href);
+    },
+  };
+}
+
 function staticDataFixtureContentType(filePath: string): string | undefined {
   const extension = extname(filePath).toLowerCase();
   return {
@@ -66,7 +94,6 @@ function staticDataFixtureContentType(filePath: string): string | undefined {
     '.jpg': 'image/jpeg',
     '.jpeg': 'image/jpeg',
     '.webp': 'image/webp',
-    '.avif': 'image/avif',
     '.svg': 'image/svg+xml; charset=utf-8',
   }[extension];
 }
@@ -142,6 +169,7 @@ export default defineConfig(async ({ command, mode }) => {
   const evmChunkStrategy = resolveEvmChunkStrategy(env.W_EVM_CHUNK_STRATEGY);
   const devEventLogEnabled = command === 'serve' && env.VITE_DEV_EVENT_LOG !== 'false';
   const internalRpcConfig = await loadInternalRpcConfig(command);
+  const flexGapFallbackSource = await readFile(FLEX_GAP_FALLBACK_SOURCE_PATH, 'utf8');
   const developmentStaticDataBaseUrl = command === 'serve'
     ? env.VITE_STATIC_DATA_BASE_URL
     : '';
@@ -191,7 +219,11 @@ export default defineConfig(async ({ command, mode }) => {
 
   return {
     base: '/',
-    plugins: [createInternalRpcConfigPlugin(internalRpcConfig), createStaticDataFixturePlugin()],
+    plugins: [
+      createFlexGapFallbackAssetPlugin(flexGapFallbackSource, command),
+      createInternalRpcConfigPlugin(internalRpcConfig),
+      createStaticDataFixturePlugin(),
+    ],
     define: {
       __DEV_EVENT_LOG__: JSON.stringify(devEventLogEnabled),
       'import.meta.env.VITE_STATIC_DATA_BASE_URL': JSON.stringify(developmentStaticDataBaseUrl ?? ''),

@@ -339,7 +339,14 @@ test('loads the flex-gap fallback only when the layout capability probe fails', 
   await page.goto('/');
 
   await expect(page.locator('html')).toHaveClass(/no-flex-gap/);
-  await expect(page.locator('link[href="/flex-gap-fallback.css"]')).toHaveCount(1);
+  const fallbackStylesheet = page.locator(
+    'link[href^="/assets/flex-gap-fallback-"][href$=".css"]',
+  );
+  await expect(fallbackStylesheet).toHaveCount(1);
+  await expect(fallbackStylesheet).toHaveAttribute(
+    'href',
+    /^\/assets\/flex-gap-fallback-[0-9a-f]{12}\.css$/,
+  );
   await expect(page.locator('.top-actions > *').nth(1)).toHaveCSS('margin-left', '4px');
   await expect(page.locator('.mobile-bottom-nav-item').first().locator(':scope > *').nth(1))
     .toHaveCSS('margin-top', '1px');

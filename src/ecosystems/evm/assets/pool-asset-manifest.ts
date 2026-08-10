@@ -20,7 +20,7 @@ const poolAssets: Record<string, AssetInfo> = {
   dyorswap: { label: 'DYORSwap V2', src: '/assets/pools/dyorswap.webp' },
   xls: { label: 'XLS V2', src: '/assets/pools/xls.webp' },
   okie: { label: 'OKIE V2', src: '/assets/pools/okiev2.webp' },
-  quickswap: { label: 'QuickSwap Algebra V3', src: '/assets/pools/QuickSwap.avif' },
+  quickswap: { label: 'QuickSwap Algebra V3', src: '/assets/pools/quickswap.webp' },
 };
 
 export function getPoolAsset(label: string | undefined): AssetInfo | undefined {

@@ -91,6 +91,10 @@ describe('static banner data', () => {
 
     expect(payload.banners[0]?.linkUrl).toBe('https://t.me/MuskSwapFinance');
     expect(() => parseBannersPayload({ ...makeBanners(), banners: [{
+      imageUrl: `/data/banner-images/${'a'.repeat(64)}.avif`,
+      visible: true,
+    }] }, { entry: manifest.resources.banners })).toThrow('banner.imageUrl is invalid');
+    expect(() => parseBannersPayload({ ...makeBanners(), banners: [{
       imageUrl: `/data/banner-images/${'a'.repeat(64)}.png`,
       visible: true,
       linkUrl: 'javascript:alert(1)',

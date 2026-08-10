@@ -87,6 +87,13 @@ describe('static token data', () => {
       ...makeTokenList(56),
       tokens: [{ ...makeTokenList(56).tokens[0], visible: undefined }],
     }, { chainId: 56, entry })).toThrow();
+    expect(() => parseTokenListPayload({
+      ...makeTokenList(56),
+      tokens: [{
+        ...makeTokenList(56).tokens[0],
+        logoUrl: `/data/token-icons/56/${'c'.repeat(64)}.avif`,
+      }],
+    }, { chainId: 56, entry })).toThrow('token.logoUrl is invalid');
     expect(parseTokenListPayload(makeRoutedTokenList(), { chainId: 56, entry }).tokens[1]?.v2Routing)
       .toEqual(V2_ROUTING);
     expect(() => parseTokenListPayload({

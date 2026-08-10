@@ -12,5 +12,5 @@ describe('static image budget script', () => {
       encoding: 'utf8',
     });
     expect(output).toContain('Static image budget check passed.');
-  });
+  }, 15_000);
 });

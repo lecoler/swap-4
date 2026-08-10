@@ -123,7 +123,7 @@ describe('asset manifest', () => {
     expect(getPoolAsset('DYORSwap V2')?.src).toBe('/assets/pools/dyorswap.webp');
     expect(getPoolAsset('XLS V2')?.src).toBe('/assets/pools/xls.webp');
     expect(getPoolAsset('OKIE V2')?.src).toBe('/assets/pools/okiev2.webp');
-    expect(getPoolAsset('QuickSwap Algebra V3')?.src).toBe('/assets/pools/QuickSwap.avif');
+    expect(getPoolAsset('QuickSwap Algebra V3')?.src).toBe('/assets/pools/quickswap.webp');
     expect(getPoolAsset('Unknown')).toBeUndefined();
   });
 });

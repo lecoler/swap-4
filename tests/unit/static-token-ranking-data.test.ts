@@ -68,6 +68,13 @@ describe('static token ranking data', () => {
     }, { chainId: 56, entry: entry(56) })).toThrow('rankingItem.status is invalid');
     expect(() => parseTokenRankingPayload({
       ...rankingPayload(),
+      items: [{
+        ...rankingItem(),
+        logoUrl: `/data/token-icons/56/${'c'.repeat(64)}.avif`,
+      }],
+    }, { chainId: 56, entry: entry(56) })).toThrow('rankingItem.logoUrl is invalid');
+    expect(() => parseTokenRankingPayload({
+      ...rankingPayload(),
       items: [{ ...rankingItem(), telegramUrls: ['http://t.me/unsafe'] }],
     }, { chainId: 56, entry: entry(56) })).toThrow('rankingItem.telegramUrls is invalid');
     expect(() => parseTokenRankingPayload({

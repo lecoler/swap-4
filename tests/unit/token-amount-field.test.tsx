@@ -77,6 +77,31 @@ describe('TokenAmountField', () => {
     expect(onAddToken).toHaveBeenCalledOnce();
   });
 
+  it('draws the connected-wallet busy ring with a real fixed-size element', () => {
+    const { container, getByRole } = render(
+      <TokenAmountField
+        label="Receive"
+        name="receive"
+        amount=""
+        balance="12.5"
+        balanceAction={{
+          iconSrc: '/assets/wallets/tokenpocket.png',
+          label: '正在将 USDT 添加到 TokenPocket',
+          busy: true,
+          onClick: vi.fn(),
+        }}
+        onAmount={vi.fn()}
+        onToken={vi.fn()}
+      />,
+    );
+
+    const action = getByRole('button', { name: '正在将 USDT 添加到 TokenPocket' });
+    expect((action as HTMLButtonElement).disabled).toBe(true);
+    expect(action.getAttribute('aria-busy')).toBe('true');
+    expect(action.querySelector('img')).toBeTruthy();
+    expect(container.querySelector('.amount-wallet-action-spinner')).toBeTruthy();
+  });
+
   it('renders a field hint and ignores readonly amount input events', () => {
     const onAmount = vi.fn();
     const { container, getByText } = render(

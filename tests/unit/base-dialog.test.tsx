@@ -8,7 +8,7 @@ import { BaseDialog } from '../../src/shared/components/BaseDialog';
 
 const componentCss = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
 const flexGapFallbackCss = readFileSync(
-  resolve(process.cwd(), 'public/flex-gap-fallback.css'),
+  resolve(process.cwd(), 'src/styles/flex-gap-fallback.css'),
   'utf8',
 );
 
