@@ -37,15 +37,8 @@
 }
 
 .announcement-status p,
-.announcement-content,
-.announcement-stale {
+.announcement-content {
   margin: 0;
-}
-
-.announcement-stale {
-  margin-bottom: 12px;
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .announcement-timeline {

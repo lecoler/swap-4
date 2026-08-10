@@ -68,6 +68,14 @@ export function BaseDialog(props: BaseDialogProps) {
       backdrop.style.setProperty('--dialog-viewport-width', `${visualViewport.width}px`);
       backdrop.style.setProperty('--dialog-viewport-top', `${visualViewport.offsetTop}px`);
       backdrop.style.setProperty('--dialog-viewport-left', `${visualViewport.offsetLeft}px`);
+      backdrop.style.setProperty(
+        '--dialog-sheet-body-max-height',
+        `${Math.max(0, Math.floor(visualViewport.height * 0.85 - 96))}px`,
+      );
+      backdrop.style.setProperty(
+        '--dialog-centered-body-max-height',
+        `${Math.max(0, Math.floor(visualViewport.height * 0.6 - 80))}px`,
+      );
     };
 
     syncVisualViewport();

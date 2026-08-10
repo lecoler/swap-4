@@ -141,7 +141,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 静态数据已接入 Manifest、Token List、Token Ranking、Banner、Announcements、
   SHA-256 校验、last-known-good 缓存、内容寻址发布和回滚。公告当前由统一静态
   JSON 契约维护，不再存在待实施后端增量。生产客户端以当前部署站点 origin
-  读取 `/manifest.json` 与 `/data/**`，同一份构建产物不再固化静态数据域名。
+  读取 `/manifest.json` 与 `/data/**`，同一份构建产物不再固化静态数据域名；
+  远端失败但缓存非空时直接展示缓存正文，只有缓存为空时显示加载失败。
 - 品牌 Loading 不预取 Banner feature、Manifest 或远端 Banner JSON。EVM Swap
   页面挂载后加载 Banner feature 并恢复 last-known-good 缓存；Solana 还需等待
   Banner 接近视口。远端 Manifest/payload 在主要内容就绪后至少 2000ms 的
@@ -166,8 +167,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   appearance WebKit 配对、基础键盘焦点、物理方向长属性和响应式 Banner 尺寸已
   纳入统一兼容门禁。
 - flex `gap` 使用运行时布局能力检测；不支持的内核添加 `.no-flex-gap` 并按需加载
-  公共 fallback 样式恢复行/列间距，不占用现代浏览器首屏 CSS。所有 flex 间距及
-  媒体查询覆盖必须同步兼容变量，门禁同时核对能力检测入口、选择器登记和间距轴。
+  公共 fallback 样式恢复行/列间距，不占用现代浏览器首屏 CSS。该 fallback 同时为
+  旧移动 bottom sheet 建立明确 panel 高度，并以零 flex-basis/height 约束滚动 body，
+  避免只有 `max-height` 时内容撑出视口。所有 flex 间距及媒体查询覆盖必须同步兼容
+  变量，门禁同时核对能力检测入口、选择器登记和间距轴。
 - 启动能力检测失败页保留升级与缺失能力提示，并本地展示 12px 的系统、
   浏览器/WebView、语言、时区、屏幕和原始 User-Agent 诊断信息；识别结果不上传，
   也不参与支持判断。模块入口之前现另有 ES5 经典启动监控和静态诊断页：不支持
@@ -184,10 +187,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 旧移动 WebView 的共享弹层现统一跟随 `visualViewport` 的宽、高和横纵偏移：
   bottom sheet 使用百分比宽度贴合可视底边并完整从底部进入，公告显式保持中央定位；
   触摸/鼠标焦点通过输入方式状态移除不跟随圆角的矩形 outline，键盘焦点提示保持不变。
-- 第二轮旧设备回归已补齐五类降级：公告标题竖线使用不依赖 flex gap 的固定 8px 间距；
-  所有共享弹层 body 显式成为可触摸滚动的 flex 区域，代币/风险等超高内容不再撑出视口；
-  榜单详情在 portal chunk 较慢或失败时仍立即显示；横向裁切只保留在 `html`，移动 Header
-  恢复 sticky；品牌 M loader 移出主卡 grid，并以 fixed + flex 相对视口居中。
+- 旧设备回归已补齐公告标题固定 8px 物理间距、Header 钱包地址固定展示后三位省略号与
+  末四位、榜单详情 portal 降级和 sticky Header。Chrome/WebView 80–83 的长 bottom
+  sheet 现通过明确 panel 高度与归零滚动 body 保持标题固定；品牌 M loader 已成为
+  pending shell 同级 fixed 层，并以 `left/top: 50%` 与传统 transform 相对视口定位，
+  不再嵌在带 filter 的壳层中，也不依赖旧内核的 fixed stretch + flex 计算。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
   当前预算和测量方法见 [`performance-budget.md`](performance-budget.md)。
 - CSS/交互兼容门禁现同时解析经典启动脚本并拒绝箭头函数、现代声明、默认参数、
@@ -198,21 +202,22 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-10 仓库验证快照
 
-- `pnpm run check:full` 通过：265 个测试文件、1849 个单元/组件测试全部通过；
+- `pnpm run check:full` 通过：265 个测试文件、1850 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1048 个模块。
 - `pnpm run test:e2e` 通过：43 个 Chromium 用例全部通过；旧设备专项 12 项覆盖
   360×568、360×740、390×844、768×900 与 1280×900，并验证 bottom sheet
-  底边、公告居中/标题间距、代币长列表滚动、sticky Header、portal 加载失败降级、
+  底边、旧 flex 内核明确高度链与滚动 body、公告居中/标题间距、代币长列表滚动、sticky Header、portal 加载失败降级、
   遮罩覆盖及圆角触摸焦点；入口语法错误专项会注入
   `Unexpected token '='` 并确认静态诊断页可见且不会被超时原因覆盖，App 分块专项
   还会核对原始语法错误及首个 hash 分块 404 后的一次性自动恢复。另以 Control Chrome 在 390×844
   本地生产预览中核对设置弹层为 390×639、底边 844，公告中心偏差小于 0.01px；
-  本次同时确认正常入口已移除隐藏 fallback、App 完整挂载且控制台无错误。局域网
+  同时确认正常入口已移除隐藏 fallback、App 完整挂载且控制台无错误。局域网
   开发入口还确认 AppShell 源码响应不再包含 `??=`，正常 App 壳可见、诊断页未显示且
-  控制台无错误。本轮通过 Control Chrome 复核公告、节目单详情与选币弹层均可打开，
-  页面触摸滚动可用；未触发签名、交易或链上写入。
-  未连接钱包、未切换网络，也未触发签名或链上请求。
+  控制台无错误。本轮通过 Control Chrome 在 360×568 本地入口复核：Header 地址精确显示
+  `...0eda`；公告中心横纵偏差均小于 0.01px 且不存在缓存来源提示；代币弹层 body 为
+  381/3101px、风险弹层 body 为 385/676px，均由 `overflow-y: auto` 提供独立滚动且面板
+  最终贴合 568px 可视底边。验证期间未切换网络，也未触发签名、交易或链上写入。
 - Native Wrap、Native Unwrap、Exact Output 提交和“提交后写入交易历史”
   四个历史失败已修复：BSC E2E RPC 补齐 `eth_estimateGas`，RouteFi 原生币输入
   独立等待后台 Gas Price readiness，钱包连接启用默认 Gas 刷新时立即重启共享

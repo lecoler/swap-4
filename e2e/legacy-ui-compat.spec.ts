@@ -314,7 +314,8 @@ test('mobile lineup details remain usable when the optional portal chunk fails',
 });
 
 test('loads the flex-gap fallback only when the layout capability probe fails', async ({ page }) => {
-  await page.setViewportSize({ width: 390, height: 844 });
+  await page.setViewportSize({ width: 360, height: 568 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
   await page.addInitScript(() => {
     const scrollHeight = Object.getOwnPropertyDescriptor(Element.prototype, 'scrollHeight');
     if (!scrollHeight?.get) return;
@@ -334,4 +335,35 @@ test('loads the flex-gap fallback only when the layout capability probe fails', 
   await expect(page.locator('.top-actions > *').nth(1)).toHaveCSS('margin-left', '4px');
   await expect(page.locator('.mobile-bottom-nav-item').first().locator(':scope > *').nth(1))
     .toHaveCSS('margin-top', '1px');
+
+  await page.locator('.token-button').first().click();
+  const dialog = page.locator('.token-dialog');
+  const header = dialog.locator('.dialog-header');
+  const body = dialog.locator('.dialog-body');
+  await expect(dialog).toBeVisible();
+
+  const initialMetrics = await dialog.evaluate((root) => {
+    const panelElement = root as HTMLElement;
+    const bodyElement = root.querySelector<HTMLElement>('.dialog-body')!;
+    const panelRect = panelElement.getBoundingClientRect();
+    const style = getComputedStyle(bodyElement);
+    return {
+      bodyClientHeight: bodyElement.clientHeight,
+      bodyScrollHeight: bodyElement.scrollHeight,
+      flexBasis: style.flexBasis,
+      panelBottom: panelRect.bottom,
+      panelHeight: panelRect.height,
+    };
+  });
+  expect(initialMetrics.bodyClientHeight).toBeGreaterThan(0);
+  expect(initialMetrics.bodyScrollHeight).toBeGreaterThan(initialMetrics.bodyClientHeight);
+  expect(initialMetrics.flexBasis).toBe('0%');
+  expect(initialMetrics.panelHeight).toBeLessThanOrEqual(568);
+  expect(initialMetrics.panelBottom).toBeCloseTo(568, 0);
+
+  const headerTop = (await header.boundingBox())?.y;
+  await body.hover();
+  await page.mouse.wheel(0, initialMetrics.bodyScrollHeight);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+  expect((await header.boundingBox())?.y).toBeCloseTo(headerTop ?? 0, 1);
 });

@@ -141,6 +141,7 @@ describe('AppHeader', () => {
 
     const walletButton = screen.getByRole('button', { name: /0x1111/ });
     expect(walletButton.querySelector('.wallet-action-icon')).toBeTruthy();
+    expect(walletButton.querySelector('.wallet-action-label-mobile')?.textContent).toBe('...1111');
   });
 
   it('shows a network mismatch label when wallet chain differs from the app chain', () => {

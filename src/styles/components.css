@@ -2534,6 +2534,8 @@ html.dialog-open body {
 
   .wallet-action.connected {
     flex: 0 0 86px;
+    --legacy-flex-row-gap: 5px;
+    --legacy-flex-column-gap: 5px;
     gap: 5px;
     max-width: 86px;
     min-height: 38px;
@@ -2557,6 +2559,10 @@ html.dialog-open body {
 
   .wallet-action.connected .wallet-action-label-mobile {
     display: inline-block;
+    flex: 0 0 auto;
+    max-width: none;
+    overflow: visible;
+    text-overflow: clip;
   }
 
   .wallet-action.connected .wallet-action-icon {
@@ -2632,7 +2638,13 @@ html.dialog-open body {
   .wallet-action.connected {
     flex-basis: 78px;
     max-width: 78px;
+    padding-left: 6px;
+    padding-right: 6px;
     width: 78px;
+  }
+
+  .wallet-action.connected .wallet-action-label-mobile {
+    font-size: 10px;
   }
 
   .chain-pill.mismatch span:not(.chevron-icon) {
@@ -3137,15 +3149,11 @@ button:focus-visible:not(:disabled) {
 }
 
 .network-pending-runtime-loader {
-  align-items: center;
-  bottom: 0;
-  display: flex;
-  justify-content: center;
-  left: 0;
+  left: 50%;
   pointer-events: none;
   position: fixed;
-  right: 0;
-  top: 0;
+  top: 50%;
+  transform: translate(-50%, -50%);
   z-index: 4;
 }
 
@@ -3156,6 +3164,7 @@ button:focus-visible:not(:disabled) {
   border-radius: 20px;
   background: rgba(var(--panel-rgb), 0.88);
   box-shadow: var(--shadow);
+  margin: 0;
   -webkit-backdrop-filter: blur(12px);
   backdrop-filter: blur(12px);
 }

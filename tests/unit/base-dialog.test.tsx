@@ -7,6 +7,10 @@ import { describe, expect, it, vi } from 'vitest';
 import { BaseDialog } from '../../src/shared/components/BaseDialog';
 
 const componentCss = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
+const flexGapFallbackCss = readFileSync(
+  resolve(process.cwd(), 'public/flex-gap-fallback.css'),
+  'utf8',
+);
 
 describe('BaseDialog', () => {
   it('locks root and body scrolling whenever a shared dialog is mounted', () => {
@@ -51,6 +55,8 @@ describe('BaseDialog', () => {
       expect(backdrop.style.getPropertyValue('--dialog-viewport-width')).toBe('352px');
       expect(backdrop.style.getPropertyValue('--dialog-viewport-top')).toBe('12px');
       expect(backdrop.style.getPropertyValue('--dialog-viewport-left')).toBe('4px');
+      expect(backdrop.style.getPropertyValue('--dialog-sheet-body-max-height')).toBe('301px');
+      expect(backdrop.style.getPropertyValue('--dialog-centered-body-max-height')).toBe('200px');
 
       viewportState.height = 420;
       viewportState.width = 340;
@@ -62,6 +68,8 @@ describe('BaseDialog', () => {
       expect(backdrop.style.getPropertyValue('--dialog-viewport-width')).toBe('340px');
       expect(backdrop.style.getPropertyValue('--dialog-viewport-top')).toBe('18px');
       expect(backdrop.style.getPropertyValue('--dialog-viewport-left')).toBe('7px');
+      expect(backdrop.style.getPropertyValue('--dialog-sheet-body-max-height')).toBe('261px');
+      expect(backdrop.style.getPropertyValue('--dialog-centered-body-max-height')).toBe('172px');
 
       unmount();
       expect(removeEventListener).toHaveBeenCalledWith('resize', expect.any(Function));
@@ -190,6 +198,15 @@ describe('BaseDialog', () => {
   it('gives tall dialog content an explicit legacy-safe scrolling flex area', () => {
     expect(componentCss).toMatch(
       /\.dialog-body\s*\{[^}]*-webkit-overflow-scrolling:\s*touch;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto;[^}]*touch-action:\s*pan-y;/s,
+    );
+    expect(flexGapFallbackCss).toMatch(
+      /html\.no-flex-gap \.dialog-backdrop:not\(\.dialog-backdrop-centered\) \.dialog-panel\s*\{[^}]*height:\s*calc\(var\(--dialog-viewport-height, 100vh\) - 8px\);/s,
+    );
+    expect(flexGapFallbackCss).toMatch(
+      /html\.no-flex-gap \.dialog-backdrop:not\(\.dialog-backdrop-centered\) \.dialog-body\s*\{[^}]*flex:\s*1 1 0%;[^}]*height:\s*0;[^}]*max-height:\s*calc\(85vh - 96px\);[^}]*max-height:\s*var\(--dialog-sheet-body-max-height,/s,
+    );
+    expect(flexGapFallbackCss).toMatch(
+      /html\.no-flex-gap \.dialog-backdrop-centered \.dialog-body\s*\{[^}]*max-height:\s*calc\(60vh - 80px\);[^}]*max-height:\s*var\(--dialog-centered-body-max-height,/s,
     );
   });
 

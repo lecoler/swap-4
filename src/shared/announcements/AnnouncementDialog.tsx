@@ -37,9 +37,6 @@ export function AnnouncementDialog(props: AnnouncementDialogProps) {
           <button class="button secondary" type="button" onClick={props.onRetry}>{t('Retry')}</button>
         </div>
       ) : null}
-      {!props.loading && !props.error && props.source === 'stale' ? (
-        <p class="announcement-stale" role="status">{t('Showing saved announcements')}</p>
-      ) : null}
       {!props.loading && !props.error && !props.payload?.announcements.length ? (
         <div class="announcement-status">{t('No announcements yet')}</div>
       ) : null}

@@ -167,6 +167,39 @@ describe('announcement UI', () => {
     expect(onViewed).toHaveBeenCalledWith(payload.announcements[0]!.id);
   });
 
+  it('silently displays cached announcements and only reports failure without cached content', () => {
+    const { container, rerender } = render(
+      <AnnouncementDialog
+        open
+        loading={false}
+        payload={payload}
+        source="stale"
+        onClose={vi.fn()}
+        onRetry={vi.fn()}
+        onViewed={vi.fn()}
+      />,
+    );
+
+    expect(screen.queryByText('当前显示已缓存的公告')).toBeNull();
+    expect(container.querySelector('.announcement-timeline')).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+
+    rerender(
+      <AnnouncementDialog
+        open
+        loading={false}
+        source="unavailable"
+        error="Failed to load announcements"
+        onClose={vi.fn()}
+        onRetry={vi.fn()}
+        onViewed={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByRole('alert').textContent).toContain('公告加载失败');
+    expect(container.querySelector('.announcement-timeline')).toBeNull();
+  });
+
   it('renders the bell entry and opens through its click handler', () => {
     const onClick = vi.fn();
     render(<AnnouncementBellButton onClick={onClick} />);

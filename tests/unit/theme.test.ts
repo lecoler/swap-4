@@ -87,13 +87,9 @@ describe('theme', () => {
     const loaderRule = css.match(/\.network-pending-runtime-loader\s*{[^}]+}/)?.[0] ?? '';
 
     expect(loaderRule).toContain('position: fixed;');
-    expect(loaderRule).toContain('bottom: 0;');
-    expect(loaderRule).toContain('left: 0;');
-    expect(loaderRule).toContain('right: 0;');
-    expect(loaderRule).toContain('top: 0;');
-    expect(loaderRule).toContain('align-items: center;');
-    expect(loaderRule).toContain('display: flex;');
-    expect(loaderRule).toContain('justify-content: center;');
+    expect(loaderRule).toContain('left: 50%;');
+    expect(loaderRule).toContain('top: 50%;');
+    expect(loaderRule).toContain('transform: translate(-50%, -50%);');
   });
 
   it('lets compact mobile select menus expand to the full option width', () => {

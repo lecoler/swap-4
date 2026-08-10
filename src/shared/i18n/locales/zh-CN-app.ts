@@ -5,7 +5,6 @@ export const zhCNApp: LocaleMessages = {
   "Unread announcements": "有未读公告",
   "MuskSwap Updates": "MuskSwap 动态",
   "Loading announcements": "正在加载公告",
-  "Showing saved announcements": "当前显示已缓存的公告",
   "No announcements yet": "暂无公告",
   "Failed to load announcements": "公告加载失败",
   "Open promotion": "打开推广活动",

@@ -56,7 +56,7 @@ describe('BrandLoader', () => {
     const layout = container.querySelector('.network-pending-layout')!;
     const runtimeLoader = container.querySelector('.network-pending-runtime-loader')!;
     expect(runtimeLoader.querySelector('.brand-loader')).toBeTruthy();
-    expect(runtimeLoader.parentElement).toBe(container.querySelector('.network-pending-shell'));
+    expect(runtimeLoader.parentElement).toBe(container);
     expect(layout.contains(runtimeLoader)).toBe(false);
     expect(screen.getByRole('button', { name: /Switch to dark mode|切换到深色模式/ })).toBeTruthy();
     expect(screen.queryByRole('dialog', { name: /Select network|选择网络/ })).toBeNull();
