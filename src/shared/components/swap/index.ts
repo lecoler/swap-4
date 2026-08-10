@@ -10,5 +10,6 @@ export * from './SwapChartDialogView';
 export * from './SwapSettingsDialogView';
 export * from './SwapTradeDetailsView';
 export * from './TokenRiskComparisonDialogView';
+export * from './TokenDialogShell';
 export * from './TokenSelectorDialogView';
 export * from './types';

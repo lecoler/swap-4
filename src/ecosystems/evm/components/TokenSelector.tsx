@@ -24,6 +24,7 @@ import { TokenAddressLine } from './TokenAddressLine';
 
 export interface TokenSelectorProps {
   title: string;
+  embedded?: boolean;
   chainId: number;
   walletAccount?: `0x${string}`;
   selectedToken?: Token;
@@ -223,6 +224,7 @@ export function TokenSelector(props: TokenSelectorProps) {
   return (
     <TokenSelectorDialogView
       open={props.open}
+      embedded={props.embedded}
       title={props.title}
       query={query}
       searchRef={searchRef}

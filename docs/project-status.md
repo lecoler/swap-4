@@ -191,9 +191,15 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   生产构建现统一使用 ES2020 目标。该调整不改变现有生产目标，也不新增运行时兼容包。
 - 旧移动 WebView 的共享弹层现统一在首帧绘制前跟随 `visualViewport` 的宽、高和横纵偏移，
   后续视口事件按动画帧合并并跳过未变化值：bottom sheet 使用百分比宽度贴合可视底边并
-  完整从底部进入，公告显式保持中央定位；设置软键盘适配仅在聚焦输入框实际越界时滚动；
+  只让首次挂载的 panel 从下方 20px 短距离进入，避免长面板整屏位移和透明度闪烁；公告显式
+  保持中央定位，设置软键盘适配仅在聚焦输入框实际越界时滚动；
   结构 panel 的程序化焦点统一移除 UA outline，触摸/鼠标控件焦点通过输入方式状态
   移除不跟随圆角的矩形描边，真实交互控件的键盘焦点提示保持不变。
+- EVM 与 Solana 的选择/管理代币流程现共用一个同步 `TokenDialogShell`：首次点击先稳定挂载
+  header、有限高度的可滚动 body 与加载反馈，Selector 和管理内容继续异步加载；两种视图以
+  单一语义状态原子切换并复用同一个 panel/body DOM，切换时重置 body `scrollTop`，不再卸载
+  弹层、重播入场动画或短暂释放根滚动锁。`BaseDialog` 的滚动锁按 owner 计数，其他并存弹层
+  尚未关闭时不会误移除 `dialog-open`。
 - 旧设备回归已补齐公告标题固定 8px 物理间距、Header 钱包地址固定展示后三位省略号与
   末四位、榜单详情 portal 降级/延迟成功连续性和 sticky Header。榜单详情一次打开期间
   固定渲染目标，renderer 到达后只供下一次打开直接挂到 `document.body`，不再卸载重建并
@@ -213,13 +219,14 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-11 仓库验证快照
 
-- `pnpm run check:full` 通过：265 个测试文件、1872 个单元/组件测试全部通过；
+- `pnpm run check:full` 通过：265 个测试文件、1875 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
-  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1048 个模块。
-- `pnpm run test:e2e` 通过：45 个 Chromium 用例全部通过；旧设备专项 13 项覆盖
+  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1049 个模块。
+- `pnpm run test:e2e` 通过：46 个 Chromium 用例全部通过；旧设备专项 14 项覆盖
   360×568、360×740、390×844、768×900 与 1280×900，并验证 bottom sheet
   底边、旧 flex 内核自然 panel/body 最大高度与无尾部空白、公告居中/标题间距、
-  代币长列表滚动、sticky Header、正常动效首帧视口变量、延迟 portal 成功时节点连续性、
+  代币长列表滚动、Selector/管理内容分块受控延迟时外壳即时可见且 panel/body 节点连续、
+  切换后滚动归零与根锁持续、sticky Header、正常动效首帧视口变量、延迟 portal 成功时节点连续性、
   整卡物理坐标点击与 portal 加载失败降级、
   遮罩覆盖及圆角触摸焦点；入口语法错误专项会注入
   `Unexpected token '='` 并确认静态诊断页可见且不会被超时原因覆盖，App 分块专项
@@ -237,8 +244,14 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   尾部 19px 只包含既有 18px padding 与边框，panel outline 为 `none`，无应用来源控制台
   错误。慢报价回归还在 390×844 下确认金额标签加载环由真实 14×14px `border-box`
   元素绘制、2px 圆环边框正常且没有伪元素；Control Chrome 在同视口的本地入口复核
-  得到相同尺寸和 `spin` 动画，未发现应用来源控制台错误。验证期间未切换网络，也未触发
-  签名、交易或链上写入。
+  得到相同尺寸和 `spin` 动画，未发现应用来源控制台错误。上述慢报价验证期间未切换网络，
+  也未触发签名、交易或链上写入。本次选币修复另以 Control Chrome 在 430×932 的本地生产
+  预览复核：BSC 长列表 panel 顶/底为 140.8125/933px（底部 1px 为边框舍入），搜索框位于
+  222.8125–270.8125px 且完整在屏内；body 为 690/21332px、`overflow-y: auto`，真实滚轮操作
+  可滚到 620px。切到管理代币及返回选择器期间始终只有一个 dialog，根滚动锁持续存在，
+  body 均归零且搜索框恢复可见；关闭后 dialog 计数归零、滚动锁释放。本次只切换本地预览的
+  显示网络，未连接钱包、签名、提交交易或执行链上写入；正常动效由显式 `no-preference` 的
+  Playwright 用例验证，避免受本机 reduced-motion 设置影响。
 - 本轮 Control Chrome 继续以真实 BSC `USDT -> 自定义代币` 报价复核 CTA：价格影响约
   `-21.4%` 时，按钮保持可交易、命中 `swap-cta-warning` 并显示“价格影响较高，继续交易”；
   临时把手动滑点调整为 `12.5%` 后显示“交易风险较高，继续交易”，恢复自动滑点后重新

@@ -2,6 +2,7 @@ import type { Connection } from '@solana/web3.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap/SwapPanelView';
 import { SwapBannerPlaceholder } from '../../../shared/components/swap/SwapBannerPlaceholder';
+import { TokenDialogShell } from '../../../shared/components/swap/TokenDialogShell';
 import { ConnectWalletButton } from '../../../shared/components/wallet/WalletActionButton';
 import { Button } from '../../../shared/components/Button';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../shared/static-data';
@@ -62,6 +63,9 @@ interface SolanaSwapPageProps {
 }
 
 type TokenSide = 'pay' | 'receive';
+type TokenDialogState =
+  | { mode: 'select'; side: TokenSide }
+  | { mode: 'manage' };
 
 const DEFAULT_SLIPPAGE_BPS = 500;
 const SOLANA_QUOTE_DEBOUNCE_MS = 350;
@@ -386,8 +390,9 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [slippageBps, setSlippageBps] = useState(DEFAULT_SLIPPAGE_BPS);
   const [autoSlippage, setAutoSlippage] = useState(false);
   const [priorityLevel, setPriorityLevel] = useState<SolanaPriorityLevel>('medium');
-  const [selectorSide, setSelectorSide] = useState<TokenSide>();
-  const [manageOpen, setManageOpen] = useState(false);
+  const [tokenDialogState, setTokenDialogState] = useState<TokenDialogState>();
+  const selectorSide = tokenDialogState?.mode === 'select' ? tokenDialogState.side : undefined;
+  const manageOpen = tokenDialogState?.mode === 'manage';
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [riskSide, setRiskSide] = useState<TokenSide>();
   const [chartOpen, setChartOpen] = useState(false);
@@ -409,7 +414,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [riskByMint, setRiskByMint] = useState<Record<string, SolanaRiskComparison>>({});
   const [riskLoadingByMint, setRiskLoadingByMint] = useState<Record<string, boolean>>({});
   const SolanaTokenSelector = useLazyComponent(Boolean(selectorSide), loadSolanaTokenSelector);
-  const SolanaManageTokensDialog = useLazyComponent(manageOpen, loadSolanaManageTokensDialog);
+  const SolanaManageTokensDialog = useLazyComponent(
+    manageOpen || (Boolean(selectorSide) && Boolean(SolanaTokenSelector)),
+    loadSolanaManageTokensDialog,
+  );
   const SolanaSettingsDialog = useLazyComponent(settingsOpen, loadSolanaSettingsDialog);
   const SolanaRiskDialog = useLazyComponent(Boolean(riskSide), loadSolanaRiskDialog);
   const SolanaSwapChartDialog = useLazyComponent(chartOpen, loadSolanaSwapChartDialog);
@@ -955,7 +963,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     setPayToken(next.payToken);
     setReceiveToken(next.receiveToken);
     persistTokenSelection(next.payToken, next.receiveToken);
-    setSelectorSide(undefined);
+    setTokenDialogState(undefined);
     setQuote(undefined);
     setReceiveAmount('');
   };
@@ -973,6 +981,11 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     if (!props.walletAddress) return;
     const next = writeSolanaCustomTokens(localStorage, props.walletAddress, importedTokens.filter((item) => tokenKey(item) !== tokenKey(token)));
     setImportedTokens(next);
+  };
+
+  const clearImportedTokens = () => {
+    if (!props.walletAddress) return;
+    setImportedTokens(writeSolanaCustomTokens(localStorage, props.walletAddress, []));
   };
 
   const submit = async () => {
@@ -1077,7 +1090,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           risk: toSolanaRiskView(payRisk, payToken ? riskLoadingByMint[payToken.mint] : false),
           readonly: unwrapsFullWsolBalance,
           onAmount: setPayAmount,
-          onToken: () => setSelectorSide('pay'),
+          onToken: () => setTokenDialogState({ mode: 'select', side: 'pay' }),
           onTokenIntent: preloadTokenSelector,
           onOpenRisk: () => setRiskSide('pay'),
           onQuick: unwrapsFullWsolBalance ? undefined : (percent) => {
@@ -1100,7 +1113,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           priceImpactLevel: priceImpactLevel(quote?.priceImpactPct),
           risk: toSolanaRiskView(receiveRisk, receiveToken ? riskLoadingByMint[receiveToken.mint] : false),
           onAmount: setReceiveAmount,
-          onToken: () => setSelectorSide('receive'),
+          onToken: () => setTokenDialogState({ mode: 'select', side: 'receive' }),
           onTokenIntent: preloadTokenSelector,
           onOpenRisk: () => setRiskSide('receive'),
         }}
@@ -1171,35 +1184,42 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       ) : (
         <section ref={rankingViewport.targetRef} class="token-ranking-panel token-ranking-lazy-placeholder" />
       ) : null}
-      {SolanaTokenSelector ? (
-        <SolanaTokenSelector
-          open={Boolean(selectorSide)}
-          title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
-          selectedToken={selectorSide === 'pay' ? payToken : receiveToken}
-          importedTokens={importedTokens}
-          listedTokens={listedTokens}
-          balances={balances}
-          onClose={() => setSelectorSide(undefined)}
-          onSelect={(token) => selectorSide && selectToken(selectorSide, token)}
-          onImportToken={importToken}
-          onManage={() => {
-            setSelectorSide(undefined);
-            setManageOpen(true);
-          }}
-        />
-      ) : null}
-      {SolanaManageTokensDialog ? (
-        <SolanaManageTokensDialog
-          open={manageOpen}
-          tokens={importedTokens}
-          onClose={() => setManageOpen(false)}
-          onClear={() => {
-            if (!props.walletAddress) return;
-            setImportedTokens(writeSolanaCustomTokens(localStorage, props.walletAddress, []));
-          }}
-          onRemove={removeImportedToken}
-        />
-      ) : null}
+      <TokenDialogShell
+        open={Boolean(tokenDialogState)}
+        mode={manageOpen ? 'manage' : 'select'}
+        title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
+        loading={manageOpen ? !SolanaManageTokensDialog : !SolanaTokenSelector}
+        managedTokenCount={importedTokens.length}
+        onClose={() => setTokenDialogState(undefined)}
+        onManage={selectorSide ? () => setTokenDialogState({ mode: 'manage' }) : undefined}
+        onClear={clearImportedTokens}
+      >
+        {selectorSide && SolanaTokenSelector ? (
+          <SolanaTokenSelector
+            embedded
+            open
+            title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
+            selectedToken={selectorSide === 'pay' ? payToken : receiveToken}
+            importedTokens={importedTokens}
+            listedTokens={listedTokens}
+            balances={balances}
+            onClose={() => setTokenDialogState(undefined)}
+            onSelect={(token) => selectToken(selectorSide, token)}
+            onImportToken={importToken}
+            onManage={() => setTokenDialogState({ mode: 'manage' })}
+          />
+        ) : null}
+        {manageOpen && SolanaManageTokensDialog ? (
+          <SolanaManageTokensDialog
+            embedded
+            open
+            tokens={importedTokens}
+            onClose={() => setTokenDialogState(undefined)}
+            onClear={clearImportedTokens}
+            onRemove={removeImportedToken}
+          />
+        ) : null}
+      </TokenDialogShell>
       {SolanaSettingsDialog ? (
         <SolanaSettingsDialog
           open={settingsOpen}

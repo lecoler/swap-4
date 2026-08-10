@@ -1,7 +1,11 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { createRef } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
-import { ManageTokensDialogView, TokenSelectorDialogView } from '../../src/shared/components/swap';
+import {
+  ManageTokensDialogView,
+  TokenDialogShell,
+  TokenSelectorDialogView,
+} from '../../src/shared/components/swap';
 
 describe('shared token dialog UI', () => {
   it('renders token selector rows, common tokens, selected state, and import preview', () => {
@@ -127,5 +131,89 @@ describe('shared token dialog UI', () => {
 
     expect(onSelectTab).toHaveBeenCalledWith('custom');
     expect(document.activeElement).toBe(customTab);
+  });
+
+  it('keeps one panel and resets body scrolling while selector and management views switch', () => {
+    const selector = (
+      <TokenSelectorDialogView
+        embedded
+        open
+        title="选择支付代币"
+        query=""
+        commonTokens={[]}
+        tokens={[]}
+        importPreview={{ status: 'hidden' }}
+        onQuery={vi.fn()}
+        onClose={vi.fn()}
+        onManage={vi.fn()}
+      />
+    );
+    const { rerender } = render(
+      <TokenDialogShell
+        open
+        mode="select"
+        title="选择支付代币"
+        loading={false}
+        managedTokenCount={1}
+        onClose={vi.fn()}
+        onManage={vi.fn()}
+        onClear={vi.fn()}
+      >
+        {selector}
+      </TokenDialogShell>,
+    );
+    const selectorDialog = screen.getByRole('dialog', { name: '选择支付代币' });
+    const panel = selectorDialog.querySelector('.dialog-panel');
+    const body = selectorDialog.querySelector<HTMLElement>('.dialog-body');
+    expect(panel).toBeTruthy();
+    expect(body).toBeTruthy();
+    body!.scrollTop = 120;
+
+    rerender(
+      <TokenDialogShell
+        open
+        mode="manage"
+        title="选择支付代币"
+        loading={false}
+        managedTokenCount={0}
+        onClose={vi.fn()}
+        onBack={vi.fn()}
+        onClear={vi.fn()}
+      >
+        <ManageTokensDialogView
+          embedded
+          open
+          tokens={[]}
+          onClose={vi.fn()}
+          onClear={vi.fn()}
+        />
+      </TokenDialogShell>,
+    );
+
+    const manageDialog = screen.getByRole('dialog', { name: '管理代币' });
+    expect(manageDialog.querySelector('.dialog-panel')).toBe(panel);
+    expect(manageDialog.querySelector('.dialog-body')).toBe(body);
+    expect(body!.scrollTop).toBe(0);
+    expect(screen.getAllByRole('dialog')).toHaveLength(1);
+    expect(document.documentElement.classList.contains('dialog-open')).toBe(true);
+  });
+
+  it('mounts the stable dialog shell before its lazy token content is ready', () => {
+    render(
+      <TokenDialogShell
+        open
+        mode="select"
+        title="选择支付代币"
+        loading
+        managedTokenCount={0}
+        onClose={vi.fn()}
+        onManage={vi.fn()}
+      >
+        {null}
+      </TokenDialogShell>,
+    );
+
+    expect(screen.getByRole('dialog', { name: '选择支付代币' })).toBeTruthy();
+    expect(screen.getByRole('status', { name: /代币/ })).toBeTruthy();
   });
 });

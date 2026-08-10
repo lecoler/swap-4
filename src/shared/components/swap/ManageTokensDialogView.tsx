@@ -12,6 +12,7 @@ export interface ManagedTokenView {
 
 interface ManageTokensDialogViewProps {
   open: boolean;
+  embedded?: boolean;
   tokens: ManagedTokenView[];
   onClose: () => void;
   onBack?: () => void;
@@ -19,6 +20,36 @@ interface ManageTokensDialogViewProps {
 }
 
 export function ManageTokensDialogView(props: ManageTokensDialogViewProps) {
+  const content = (
+    <div class="token-list">
+      {props.tokens.length ? (
+        props.tokens.map((token) => (
+          <div class="token-item" key={token.id}>
+            <span class="item-main">
+              {token.avatar}
+              <span class="token-meta">
+                <strong>{token.symbol}</strong>
+                {token.addressLine}
+              </span>
+            </span>
+            <button
+              class="icon-button remove-token-button"
+              type="button"
+              aria-label={t('Remove')}
+              onClick={token.onRemove}
+            >
+              <span class="trash-icon" aria-hidden="true" />
+            </button>
+          </div>
+        ))
+      ) : (
+        <div class="empty-state">{t('No custom tokens yet')}</div>
+      )}
+    </div>
+  );
+
+  if (props.embedded) return content;
+
   return (
     <BaseDialog
       open={props.open}
@@ -43,31 +74,7 @@ export function ManageTokensDialogView(props: ManageTokensDialogViewProps) {
         ) : null
       }
     >
-      <div class="token-list">
-        {props.tokens.length ? (
-          props.tokens.map((token) => (
-            <div class="token-item" key={token.id}>
-              <span class="item-main">
-                {token.avatar}
-                <span class="token-meta">
-                  <strong>{token.symbol}</strong>
-                  {token.addressLine}
-                </span>
-              </span>
-              <button
-                class="icon-button remove-token-button"
-                type="button"
-                aria-label={t('Remove')}
-                onClick={token.onRemove}
-              >
-                <span class="trash-icon" aria-hidden="true" />
-              </button>
-            </div>
-          ))
-        ) : (
-          <div class="empty-state">{t('No custom tokens yet')}</div>
-        )}
-      </div>
+      {content}
     </BaseDialog>
   );
 }

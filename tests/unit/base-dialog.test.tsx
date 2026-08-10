@@ -31,6 +31,33 @@ describe('BaseDialog', () => {
     expect(document.documentElement.classList.contains('dialog-open')).toBe(false);
   });
 
+  it('keeps the shared scroll lock while another dialog owner is still open', () => {
+    const { rerender } = render(
+      <>
+        <BaseDialog open title="弹层 A" onClose={vi.fn()}>A</BaseDialog>
+        <BaseDialog open title="弹层 B" onClose={vi.fn()}>B</BaseDialog>
+      </>,
+    );
+
+    rerender(
+      <>
+        <BaseDialog open={false} title="弹层 A" onClose={vi.fn()}>A</BaseDialog>
+        <BaseDialog open title="弹层 B" onClose={vi.fn()}>B</BaseDialog>
+      </>,
+    );
+
+    expect(document.documentElement.classList.contains('dialog-open')).toBe(true);
+
+    rerender(
+      <>
+        <BaseDialog open={false} title="弹层 A" onClose={vi.fn()}>A</BaseDialog>
+        <BaseDialog open={false} title="弹层 B" onClose={vi.fn()}>B</BaseDialog>
+      </>,
+    );
+
+    expect(document.documentElement.classList.contains('dialog-open')).toBe(false);
+  });
+
   it('syncs the visual viewport before paint and coalesces later viewport events', () => {
     const originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
     const originalRequestAnimationFrame = Object.getOwnPropertyDescriptor(window, 'requestAnimationFrame');
@@ -223,7 +250,9 @@ describe('BaseDialog', () => {
   });
 
   it('uses viewport-relative mobile sheets and suppresses old-engine pointer outlines', () => {
-    expect(componentCss).toMatch(/@keyframes dialogSheetSlideUp\s*\{[^}]*transform:\s*translateY\(100%\);/s);
+    expect(componentCss).toMatch(/@keyframes dialogSheetSlideUp\s*\{[^}]*transform:\s*translateY\(20px\);/s);
+    expect(componentCss).toMatch(/\.dialog-panel\s*\{[^}]*min-height:\s*0;/s);
+    expect(componentCss).toMatch(/animation:\s*dialogSheetSlideUp var\(--motion-normal\) both;/);
     expect(componentCss).toMatch(/\.dialog-backdrop\.dialog-backdrop-centered\s*\{[^}]*align-items:\s*center;/s);
     expect(componentCss).toMatch(/\.dialog-backdrop\s*\{[^}]*left:\s*var\(--dialog-viewport-left, 0px\);[^}]*right:\s*auto;[^}]*width:\s*var\(--dialog-viewport-width, 100%\);/s);
     expect(componentCss).toMatch(/\.dialog-panel:focus\s*\{[^}]*outline:\s*0;/s);
@@ -239,6 +268,9 @@ describe('BaseDialog', () => {
     );
     expect(flexGapFallbackCss).toMatch(
       /html\.no-flex-gap \.dialog-backdrop:not\(\.dialog-backdrop-centered\) \.dialog-body\s*\{[^}]*flex:\s*0 1 auto;[^}]*height:\s*auto;[^}]*max-height:\s*calc\(85vh - 96px\);[^}]*max-height:\s*var\(--dialog-sheet-body-max-height,/s,
+    );
+    expect(componentCss).toMatch(
+      /@media \(max-width: 640px\)[\s\S]*?\.dialog-body\s*\{[^}]*max-height:\s*calc\(85vh - 96px\);[^}]*max-height:\s*var\(--dialog-sheet-body-max-height,/,
     );
     expect(flexGapFallbackCss).toMatch(
       /html\.no-flex-gap \.dialog-backdrop-centered \.dialog-body\s*\{[^}]*flex:\s*0 1 auto;[^}]*height:\s*auto;[^}]*max-height:\s*calc\(60vh - 80px\);[^}]*max-height:\s*var\(--dialog-centered-body-max-height,/s,

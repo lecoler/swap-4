@@ -6,6 +6,7 @@ import { solanaAddressLine, SolanaTokenAvatar } from './solana-ui-adapters';
 
 interface SolanaManageTokensDialogProps {
   open: boolean;
+  embedded?: boolean;
   tokens: SolanaToken[];
   onClose: () => void;
   onBack?: () => void;
@@ -17,6 +18,7 @@ export function SolanaManageTokensDialog(props: SolanaManageTokensDialogProps) {
   return (
     <ManageTokensDialogView
       open={props.open}
+      embedded={props.embedded}
       onClose={props.onClose}
       onBack={props.onBack}
       onClear={props.onClear}

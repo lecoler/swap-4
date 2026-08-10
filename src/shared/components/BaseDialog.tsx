@@ -15,6 +15,7 @@ interface BaseDialogProps {
   leadingAction?: ComponentChildren;
   headerActions?: ComponentChildren;
   initialFocusRef?: RefObject<HTMLElement>;
+  bodyRef?: RefObject<HTMLDivElement>;
   focusPanelOnOpen?: boolean;
   mobilePlacement?: 'sheet' | 'center';
   footer?: ComponentChildren;
@@ -22,7 +23,22 @@ interface BaseDialogProps {
   onClose: () => void;
 }
 
+const activeDialogLocks = new Set<object>();
+
+function acquireDialogLock(owner: object): void {
+  activeDialogLocks.add(owner);
+  document.documentElement.classList.add('dialog-open');
+}
+
+function releaseDialogLock(owner: object): boolean {
+  activeDialogLocks.delete(owner);
+  if (activeDialogLocks.size) return false;
+  document.documentElement.classList.remove('dialog-open');
+  return true;
+}
+
 export function BaseDialog(props: BaseDialogProps) {
+  const dialogLockOwnerRef = useRef<object>({});
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const initialFocusRef = useRef(props.initialFocusRef);
   const backdropRef = useRef<HTMLDivElement>(null);
@@ -38,7 +54,7 @@ export function BaseDialog(props: BaseDialogProps) {
 
   useLayoutEffect(() => {
     if (!props.open) return;
-    document.documentElement.classList.add('dialog-open');
+    acquireDialogLock(dialogLockOwnerRef.current);
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const timeout = window.setTimeout(() => {
       const target = focusPanelOnOpenRef.current ? panelRef.current : initialFocusRef.current?.current;
@@ -87,9 +103,9 @@ export function BaseDialog(props: BaseDialogProps) {
       window.removeEventListener('keydown', onKeyDown);
       visualViewport?.removeEventListener('resize', scheduleVisualViewportSync);
       visualViewport?.removeEventListener('scroll', scheduleVisualViewportSync);
-      document.documentElement.classList.remove('dialog-open');
-      // 弹层关闭后把焦点还给触发按钮，键盘用户不会迷失位置。
-      previousFocusRef.current?.focus();
+      if (scheduledFrame) cancelAnimationFrame(scheduledFrame);
+      // 仅最后一个共享弹层关闭时解锁并恢复焦点，避免弹层交接期间误解锁页面。
+      if (releaseDialogLock(dialogLockOwnerRef.current)) previousFocusRef.current?.focus();
     };
   }, [props.open]);
 
@@ -135,7 +151,7 @@ export function BaseDialog(props: BaseDialogProps) {
             )}
           </div>
         </div>
-        <div class={`dialog-body ${props.bodyClassName ?? ''}`}>{props.children}</div>
+        <div ref={props.bodyRef} class={`dialog-body ${props.bodyClassName ?? ''}`}>{props.children}</div>
         {props.footer ? <div class="dialog-footer">{props.footer}</div> : null}
       </div>
     </div>

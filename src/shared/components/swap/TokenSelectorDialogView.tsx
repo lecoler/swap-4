@@ -38,6 +38,7 @@ export interface TokenSelectorSectionTabsView {
 
 interface TokenSelectorDialogViewProps {
   open: boolean;
+  embedded?: boolean;
   title: string;
   query: string;
   searchRef?: RefObject<HTMLInputElement>;
@@ -151,20 +152,8 @@ export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
       .focus();
   };
 
-  return (
-    <BaseDialog
-      open={props.open}
-      title={props.title}
-      closeLabel={t('Close token selector')}
-      panelClassName="token-dialog"
-      focusPanelOnOpen
-      onClose={props.onClose}
-      headerActions={
-        <button class="icon-button" type="button" aria-label={t('Manage Tokens')} onClick={props.onManage}>
-          <SettingsIcon />
-        </button>
-      }
-    >
+  const content = (
+    <>
       <label class="token-search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">
           <circle cx="10.5" cy="10.5" r="6.5" />
@@ -237,6 +226,26 @@ export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
           {renderImportPreview(props.importPreview)}
         </div>
       </section>
+    </>
+  );
+
+  if (props.embedded) return content;
+
+  return (
+    <BaseDialog
+      open={props.open}
+      title={props.title}
+      closeLabel={t('Close token selector')}
+      panelClassName="token-dialog"
+      focusPanelOnOpen
+      onClose={props.onClose}
+      headerActions={
+        <button class="icon-button" type="button" aria-label={t('Manage Tokens')} onClick={props.onManage}>
+          <SettingsIcon />
+        </button>
+      }
+    >
+      {content}
     </BaseDialog>
   );
 }

@@ -19,6 +19,7 @@ import { solanaAddressLine, SolanaTokenAvatar } from './solana-ui-adapters';
 
 interface SolanaTokenSelectorProps {
   open: boolean;
+  embedded?: boolean;
   title: string;
   selectedToken?: SolanaToken;
   importedTokens: SolanaToken[];
@@ -121,6 +122,7 @@ export function SolanaTokenSelector(props: SolanaTokenSelectorProps) {
   return (
     <TokenSelectorDialogView
       open={props.open}
+      embedded={props.embedded}
       title={props.title}
       query={query}
       searchRef={searchRef}

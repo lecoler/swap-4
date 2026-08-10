@@ -1449,12 +1449,7 @@ html[data-theme='dark'] .brand-title {
 
 @keyframes dialogSheetSlideUp {
   from {
-    opacity: 0;
-    transform: translateY(100%);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0);
+    transform: translateY(20px);
   }
 }
 
@@ -2071,6 +2066,7 @@ html.dialog-open body {
 .dialog-panel {
   display: flex;
   flex-direction: column;
+  min-height: 0;
 }
 
 /* panel 只作为程序化焦点锚点；真实交互控件继续保留各自的键盘焦点提示。 */
@@ -2744,7 +2740,7 @@ html.dialog-open body {
   }
 
   .dialog {
-    animation: dialogSheetSlideUp var(--motion-normal);
+    animation: dialogSheetSlideUp var(--motion-normal) both;
     border-radius: 18px 18px 0 0;
     max-height: 85vh;
     max-height: 85dvh;
@@ -2770,8 +2766,15 @@ html.dialog-open body {
   }
 
   .dialog-body {
+    max-height: calc(85vh - 96px);
+    max-height: var(--dialog-sheet-body-max-height, calc(85vh - 96px));
     scroll-padding-bottom: 16px;
     scroll-padding-top: 16px;
+  }
+
+  .dialog-backdrop-centered .dialog-body {
+    max-height: calc(60vh - 80px);
+    max-height: var(--dialog-centered-body-max-height, calc(60vh - 80px));
   }
 
   .dialog-header h2 {

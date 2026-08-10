@@ -60,6 +60,7 @@ import {
   type SwapApprovalMode,
 } from '../../../domains/wallet/swap-approval-mode';
 import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
+import { TokenDialogShell } from '../../../../../shared/components/swap/TokenDialogShell';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
 import { SwapPanel } from '../components/SwapPanel';
@@ -194,6 +195,10 @@ let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
 let tokenBalancePrefetchRuntimePromise:
   Promise<typeof import('../../../domains/wallet/token-list-balance-prefetch-runtime')> | undefined;
 const QUOTE_CRITICAL_WINDOW_TIMEOUT_MS = 12_000;
+
+type TokenDialogState =
+  | { mode: 'select'; side: EditedSide }
+  | { mode: 'manage'; returnSide: EditedSide };
 
 function balanceTokenKey(token: Token): string {
   return `${token.chainId}:${token.address.toLowerCase()}`;
@@ -405,7 +410,10 @@ export function SwapPage(props: SwapPageProps) {
     activeSwapMode,
   ].join(':');
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
-  const [selectorSide, setSelectorSide] = useState<EditedSide | null>(null);
+  const [tokenDialogState, setTokenDialogState] = useState<TokenDialogState | null>(null);
+  const selectorSide = tokenDialogState?.mode === 'select' ? tokenDialogState.side : null;
+  const manageOpen = tokenDialogState?.mode === 'manage';
+  const manageReturnSide = tokenDialogState?.mode === 'manage' ? tokenDialogState.returnSide : null;
   const tokenSelectionTouchedRef = useRef(false);
   const clearAmountsAfterSelectionRef = useRef(false);
   const [selectionIntentRevision, setSelectionIntentRevision] = useState(0);
@@ -424,8 +432,6 @@ export function SwapPage(props: SwapPageProps) {
     buildSwapAsyncContext({ quoteKey: '', tokenIn: undefined, tokenOut: undefined, account: undefined }),
   );
   const [internalModeKind, setInternalModeKind] = useState<InternalPoolKind>();
-  const [manageOpen, setManageOpen] = useState(false);
-  const [manageReturnSide, setManageReturnSide] = useState<EditedSide | null>(null);
   const [tokenSelectionReady, setTokenSelectionReady] = useState(false);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [approvalManagementOpen, setApprovalManagementOpen] = useState(false);
@@ -461,7 +467,10 @@ export function SwapPage(props: SwapPageProps) {
   const tokenRankingRuntimeReady = tokenRankingBackgroundReady || rankingRetry > 0;
   const SwapBanner = useLazyComponent(true, loadSwapBanner);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
-  const ManageTokensDialog = useLazyComponent(manageOpen, loadManageTokensDialog);
+  const ManageTokensDialog = useLazyComponent(
+    manageOpen || (selectorSide !== null && Boolean(TokenSelector)),
+    loadManageTokensDialog,
+  );
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
   const ApprovalManagementDialog = useLazyComponent(approvalManagementOpen, loadApprovalManagementDialog);
   const SwapChartDialog = useLazyComponent(klineEnabled && chartOpen, loadSwapChartDialog);
@@ -1585,7 +1594,7 @@ export function SwapPage(props: SwapPageProps) {
           : receiveAmount);
       }
     }
-    setSelectorSide(null);
+    setTokenDialogState(null);
     requestInteractiveSelectionWarmup();
   };
 
@@ -1967,8 +1976,8 @@ export function SwapPage(props: SwapPageProps) {
             setReceiveAmount(next);
             applyLocalEstimate('receive', next);
           }}
-          onSelectPayToken={() => setSelectorSide('pay')}
-          onSelectReceiveToken={() => setSelectorSide('receive')}
+          onSelectPayToken={() => setTokenDialogState({ mode: 'select', side: 'pay' })}
+          onSelectReceiveToken={() => setTokenDialogState({ mode: 'select', side: 'receive' })}
           onAmountIntent={preloadAmountInputRuntime}
           onTokenSelectorIntent={preloadTokenSelector}
           onSwitchTokens={switchTokens}
@@ -2014,45 +2023,44 @@ export function SwapPage(props: SwapPageProps) {
           />
         ) : null}
       </section>
-      {TokenSelector ? (
-        <TokenSelector
-          title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
-          open={selectorSide !== null}
-          chainId={chainId}
-          walletAccount={wallet?.account}
-          selectedToken={selectorSide === 'pay' ? tokenIn : tokenOut}
-          tokens={tokens}
-          onClose={() => setSelectorSide(null)}
-          onSelect={selectToken}
-          onImportToken={importToken}
-          onManage={() => {
-            setManageReturnSide(selectorSide);
-            setSelectorSide(null);
-            setManageOpen(true);
-          }}
-        />
-      ) : null}
-      {ManageTokensDialog ? (
-        <ManageTokensDialog
-          open={manageOpen}
-          tokens={customTokens}
-          onClose={() => {
-            setManageOpen(false);
-            setManageReturnSide(null);
-          }}
-          onBack={
-            manageReturnSide
-              ? () => {
-                  setManageOpen(false);
-                  setSelectorSide(manageReturnSide);
-                  setManageReturnSide(null);
-                }
-              : undefined
-          }
-          onRemove={removeToken}
-          onClear={clearTokens}
-        />
-      ) : null}
+      <TokenDialogShell
+        open={tokenDialogState !== null}
+        mode={manageOpen ? 'manage' : 'select'}
+        title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
+        loading={manageOpen ? !ManageTokensDialog : !TokenSelector}
+        managedTokenCount={customTokens.length}
+        onClose={() => setTokenDialogState(null)}
+        onManage={selectorSide ? () => setTokenDialogState({ mode: 'manage', returnSide: selectorSide }) : undefined}
+        onBack={manageReturnSide ? () => setTokenDialogState({ mode: 'select', side: manageReturnSide }) : undefined}
+        onClear={clearTokens}
+      >
+        {selectorSide && TokenSelector ? (
+          <TokenSelector
+            embedded
+            title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
+            open
+            chainId={chainId}
+            walletAccount={wallet?.account}
+            selectedToken={selectorSide === 'pay' ? tokenIn : tokenOut}
+            tokens={tokens}
+            onClose={() => setTokenDialogState(null)}
+            onSelect={selectToken}
+            onImportToken={importToken}
+            onManage={() => setTokenDialogState({ mode: 'manage', returnSide: selectorSide })}
+          />
+        ) : null}
+        {manageOpen && ManageTokensDialog ? (
+          <ManageTokensDialog
+            embedded
+            open
+            tokens={customTokens}
+            onClose={() => setTokenDialogState(null)}
+            onBack={manageReturnSide ? () => setTokenDialogState({ mode: 'select', side: manageReturnSide }) : undefined}
+            onRemove={removeToken}
+            onClear={clearTokens}
+          />
+        ) : null}
+      </TokenDialogShell>
       {SwapSettingsDialog ? (
         <SwapSettingsDialog
           open={settingsOpen}

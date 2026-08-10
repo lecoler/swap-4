@@ -277,6 +277,83 @@ test('mobile token selector keeps long token lists scrollable inside the shared 
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
 });
 
+test('mobile token selector keeps one anchored shell while lazy views load and switch', async ({ page }) => {
+  await page.setViewportSize({ width: 430, height: 932 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  await installMockWallet(page);
+
+  let releaseSelector: () => void = () => undefined;
+  let releaseManage: () => void = () => undefined;
+  const selectorGate = new Promise<void>((resolve) => {
+    releaseSelector = resolve;
+  });
+  const manageGate = new Promise<void>((resolve) => {
+    releaseManage = resolve;
+  });
+  await page.route(/\/assets\/TokenSelector-[^/]+\.js$/, async (route) => {
+    await selectorGate;
+    await route.continue();
+  });
+  await page.route(/\/assets\/ManageTokensDialog-[^/]+\.js$/, async (route) => {
+    await manageGate;
+    await route.continue();
+  });
+  await page.goto('/');
+
+  const selectorRequest = page.waitForRequest((request) => (
+    /\/assets\/TokenSelector-[^/]+\.js$/.test(request.url())
+  ));
+  await page.locator('.token-button').first().click();
+  await selectorRequest;
+
+  const selectorDialog = page.getByRole('dialog', { name: /选择支付代币|Select pay token/ });
+  const panel = selectorDialog.locator('.dialog-panel');
+  await expect(panel).toBeVisible();
+  await expect(selectorDialog.locator('.token-dialog-loading-state')).toBeVisible();
+  await panel.evaluate((element) => element.setAttribute('data-e2e-token-shell', 'stable'));
+  await expect(page.locator('html')).toHaveClass(/dialog-open/);
+
+  const selectorResponse = page.waitForResponse((response) => (
+    /\/assets\/TokenSelector-[^/]+\.js$/.test(response.url())
+  ));
+  const manageRequest = page.waitForRequest((request) => (
+    /\/assets\/ManageTokensDialog-[^/]+\.js$/.test(request.url())
+  ));
+  releaseSelector();
+  await selectorResponse;
+  await expect(selectorDialog.locator('.token-search')).toBeVisible();
+  await expect(selectorDialog.locator('.token-search')).toBeInViewport();
+  await manageRequest;
+
+  const panelBox = await panel.boundingBox();
+  const searchBox = await selectorDialog.locator('.token-search').boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(searchBox).not.toBeNull();
+  expect(panelBox!.y).toBeGreaterThanOrEqual(-1);
+  expect(searchBox!.y).toBeGreaterThanOrEqual(panelBox!.y);
+  expect(searchBox!.y + searchBox!.height).toBeLessThanOrEqual(932);
+
+  await selectorDialog.getByRole('button', { name: /管理代币|Manage Tokens/ }).click();
+  const manageDialog = page.getByRole('dialog', { name: /管理代币|Manage Tokens/ });
+  await expect(manageDialog.locator('.dialog-panel')).toHaveAttribute('data-e2e-token-shell', 'stable');
+  await expect(manageDialog.locator('.token-dialog-loading-state')).toBeVisible();
+  await expect(page.locator('html')).toHaveClass(/dialog-open/);
+
+  const manageResponse = page.waitForResponse((response) => (
+    /\/assets\/ManageTokensDialog-[^/]+\.js$/.test(response.url())
+  ));
+  releaseManage();
+  await manageResponse;
+  await expect(manageDialog.getByText(/暂无自定义代币|No custom tokens yet/)).toBeVisible();
+  await manageDialog.getByRole('button', { name: /返回选择代币|Back to token selector/ }).click();
+
+  const returnedSelector = page.getByRole('dialog', { name: /选择支付代币|Select pay token/ });
+  await expect(returnedSelector.locator('.dialog-panel')).toHaveAttribute('data-e2e-token-shell', 'stable');
+  await expect(returnedSelector.locator('.token-search')).toBeInViewport();
+  expect(await returnedSelector.locator('.dialog-body').evaluate((element) => element.scrollTop)).toBe(0);
+  await expect(page.locator('html')).toHaveClass(/dialog-open/);
+});
+
 test('mobile topbar remains attached to the visual top while the page scrolls', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 568 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
