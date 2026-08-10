@@ -1,6 +1,6 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-08-08
+更新时间：2026-08-10
 
 本文描述 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Robinhood 七条已接入 EVM 链的普通 Swap 有效实现，以及各链 Handler 的安全边界；Robinhood 的当前发布状态单独以 [`project-status.md`](project-status.md) 为准。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
@@ -49,7 +49,7 @@ NonfungiblePositionManager。
 
 ## 代币与 FeeMode
 
-- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST，Base 为 ETH/WETH/USDC/EURC，Ethereum 为 ETH/WETH/USDC/USDT/DAI，Arbitrum 为 ETH/WETH/USDC/USD₮0/DAI，PGP 为 PGA/WPGA/FIST/BTCD，X Layer 为 OKB/WOKB/USDC/WETH/USDT/USD₮0，Robinhood 为 ETH/WETH/USDG。
+- common token 唯一来源为 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 为 BNB/WBNB/ETH/USDT/USDC/USD1/FIST，Base 为 ETH/WETH/USDC/EURC，Ethereum 为 ETH/WETH/USDC/USDT/DAI，Arbitrum 为 ETH/WETH/USDC/USD₮0/DAI，PGP 为 PGA/WPGA/FIST/BTCD，X Layer 为 OKB/WOKB/USDT/USD₮0，Robinhood 为 ETH/WETH/USDG。X Layer 默认币对为 OKB/USDT；USDC 与 WETH 不再作为该链 common token。
 - 普通 RouteFi 交易至少一侧必须是当前链 common token。异常缓存按链回退 BNB/USDT 或 ETH/USDC；选币时若两侧均非常用，保留新选择并把另一侧重置为当前链原生币。
 - BNB、Base ETH、Ethereum ETH、Arbitrum ETH、Robinhood ETH、PGA 与 OKB 在 quote/swap 参数中使用零地址 sentinel。
 - `FROM_INPUT=0`：base -> token、base -> base，以及 Handler 买入测税。

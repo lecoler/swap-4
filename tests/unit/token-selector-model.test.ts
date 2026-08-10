@@ -71,8 +71,6 @@ describe('token selector model', () => {
     expect(getCommonTokens(196).map((token) => token.symbol)).toEqual([
       'OKB',
       'WOKB',
-      'USDC',
-      'WETH',
       'USDT',
       'USD₮0',
     ]);

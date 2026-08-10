@@ -17,6 +17,8 @@ const baseUsdc = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
 const baseEurc = '0x60a3E35Cc302bFA44Cb288Bc5a4F316Fdb1adb42';
 const xLayerUsdc = '0x74b7F16337b8972027F6196A17a631aC6dE26d22';
 const xLayerWeth = '0x5A77f1443D16ee5761d310e38b62f77f726bC71c';
+const xLayerUsdt = '0x1E4a5963aBFD975d8c9021ce480b42188849D41d';
+const xLayerUsdt0 = '0x779Ded0c9e1022225f8E0630b35a9b54bE713736';
 const robinhoodWeth = '0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73';
 const robinhoodUsdg = '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168';
 
@@ -152,11 +154,16 @@ describe('RouteFi Onchain config', () => {
 
   it('infers X Layer fee mode from the X Layer common-token set', () => {
     expect(isBaseToken(196, ZERO_ADDRESS)).toBe(true);
-    expect(isBaseToken(196, xLayerUsdc)).toBe(true);
-    expect(isBaseToken(196, xLayerWeth)).toBe(true);
+    expect(isBaseToken(196, xLayerUsdt)).toBe(true);
+    expect(isBaseToken(196, xLayerUsdt0)).toBe(true);
+    expect(isBaseToken(196, xLayerUsdc)).toBe(false);
+    expect(isBaseToken(196, xLayerWeth)).toBe(false);
     expect(inferOnchainFeeMode(196, ZERO_ADDRESS, memeToken)).toBe(FeeMode.FROM_INPUT);
-    expect(inferOnchainFeeMode(196, memeToken, xLayerUsdc)).toBe(FeeMode.FROM_OUTPUT);
-    expect(inferOnchainFeeMode(196, xLayerUsdc, xLayerWeth)).toBe(FeeMode.FROM_INPUT);
+    expect(inferOnchainFeeMode(196, memeToken, xLayerUsdt)).toBe(FeeMode.FROM_OUTPUT);
+    expect(inferOnchainFeeMode(196, xLayerUsdt, xLayerUsdt0)).toBe(FeeMode.FROM_INPUT);
+    expect(() => inferOnchainFeeMode(196, xLayerUsdc, xLayerWeth)).toThrow(
+      'TOKEN_TO_TOKEN_NOT_ALLOWED',
+    );
     expect(() => inferOnchainFeeMode(196, memeToken, otherMemeToken)).toThrow('TOKEN_TO_TOKEN_NOT_ALLOWED');
   });
 

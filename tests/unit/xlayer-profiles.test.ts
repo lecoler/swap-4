@@ -34,6 +34,7 @@ import { X_LAYER_ROUTEFI_PROFILE } from '../../src/ecosystems/evm/config/profile
 import { X_LAYER_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/xlayer/tokens';
 import { X_LAYER_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/xlayer';
 import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { resolveDefaultTokenPair } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 import {
   buildRouteFiProtocolLabels,
   buildRouteFiRouteLabel,
@@ -126,12 +127,16 @@ describe('X Layer production profiles', () => {
     expect(X_LAYER_TOKEN_PROFILE.commonTokens.map((token) => token.symbol)).toEqual([
       'OKB',
       'WOKB',
-      'USDC',
-      'WETH',
       'USDT',
       'USD₮0',
     ]);
-    expect(X_LAYER_TOKEN_PROFILE.defaultTokenOutAddress).toBe(X_LAYER_USDC_ADDRESS);
+    expect(X_LAYER_TOKEN_PROFILE.defaultTokenOutAddress).toBe(X_LAYER_USDT_ADDRESS);
+    expect(
+      resolveDefaultTokenPair(X_LAYER_CHAIN_ID, [...X_LAYER_TOKEN_PROFILE.commonTokens]),
+    ).toMatchObject({
+      tokenIn: { symbol: 'OKB', address: ZERO_ADDRESS },
+      tokenOut: { symbol: 'USDT', address: X_LAYER_USDT_ADDRESS },
+    });
     expect(X_LAYER_GAS_PROFILE.presets.map((preset) => [preset.key, preset.gwei])).toEqual([
       ['standard', '0.03'],
       ['fast', '0.1'],

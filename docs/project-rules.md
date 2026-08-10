@@ -1,6 +1,6 @@
 # W Project Rules
 
-更新时间：2026-08-08
+更新时间：2026-08-10
 
 本文档记录 W 项目的长期边界规则。后续新增计划、代码或文档前，应先检查本文档，避免恢复已废弃方向或重新引入旧命名。
 
@@ -97,7 +97,7 @@
 - EVM Swap 切换代币并保留用户主动输入时，必须在同一次选币状态更新中按结果币对对应代币的 `decimals` 截断主动金额，再触发新币对报价；旧代币的超精度金额不得进入报价请求。被动侧金额仍按切币规则清空，本地金额校验失败必须进入明确的不可报价状态，不得显示为持续寻找交易路径。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
-- 每条 EVM 链的 RouteFi base token 必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 当前为 `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST`，Base 为 `ETH / WETH / USDC / EURC`，Ethereum 为 `ETH / WETH / USDC / USDT / DAI`，Arbitrum One 为 `ETH / WETH / USDC / USD₮0 / DAI`，PGP 为 `PGA / WPGA / FIST / BTCD`，X Layer 为 `OKB / WOKB / USDC / WETH / USDT / USD₮0`，Robinhood 为 `ETH / WETH / USDG`；不得在 RouteFi config、feeMode、UI 或文档中维护第二份地址/符号列表。后续调整常用代币时，选币约束、feeMode 和 RouteFi base 判断必须自动同步。
+- 每条 EVM 链的 RouteFi base token 必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 当前为 `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST`，Base 为 `ETH / WETH / USDC / EURC`，Ethereum 为 `ETH / WETH / USDC / USDT / DAI`，Arbitrum One 为 `ETH / WETH / USDC / USD₮0 / DAI`，PGP 为 `PGA / WPGA / FIST / BTCD`，X Layer 为 `OKB / WOKB / USDT / USD₮0`，Robinhood 为 `ETH / WETH / USDG`；X Layer 默认币对固定为 `OKB -> USDT`，USDC 与 WETH 不再作为 X Layer common token。不得在 RouteFi config、feeMode、UI 或文档中维护第二份地址/符号列表。后续调整常用代币时，选币约束、feeMode 和 RouteFi base 判断必须自动同步。
 - EVM 与 Solana Swap K 线统一只展示一个目标代币的 USD 价格，不得恢复上下币图表切换或把当前 Swap 两侧展示成图表交易对。若只有一侧为非常用代币则选择该侧；两侧同为常用或同为非常用时选择下方输出代币，缺少输出币时才回退输入币。EVM 必须复用 `isCommonToken()`，Solana 必须复用 `isSolanaCommonToken()`，不得复制常用币名单。GeckoTerminal 池发现只查询目标代币并按 `h24_volume_usd_desc` 选择首个合法池；OHLCV 使用目标代币在池中的 base/quote 方向和 `currency=usd`，对手币只作为内部池关系，不进入图表标题、统计或空状态文案。
 - RouteFi 的 0.8% UI-only 预估偏移只用于至少一侧为非常用代币的兑换；两侧均为 common token 时必须展示链上原始预估值。该判断同样复用 `common-tokens.ts`，不得维护第二份豁免列表。税币 Exact Output 兼容模式的 `requiredAmountIn` 已是实际冻结支付额，不再是价格估算，输入框与“固定支付数量”必须展示原始值，不得应用 0.8% 偏移。
 - RouteFi Exact Output 的税币兼容执行必须由所有复用同一 EVM runtime 的已接入链共享，不得增加逐链分支。仅当前交易方向所需的每个税率组成均有对应 `statusBits` 完成位、`freshness=fresh`、`readiness=trusted-exact`，且合计满足 `0 < buyTaxBps < 10000` 时启用；整体模拟允许因当前方向不消费的后续阶段失败，缺少当前方向 BUY/SELL 完成位、税率值或可信新鲜度时仍不得启用。Handler 观测税率统一使用 `ceil((expected - actual) × 10000 / expected)`，避免代币整数截断把保护税率低估 1 bps。用户原始接收量 `N` 仍是 quote-side 身份与硬 `amountOutMin`，QuoteEngine 目标使用 `ceil(N × 10000 / (10000 - buyTaxBps))`，询价滑点只传市场缓冲；所得 `maxAmountIn` 冻结为 Exact Input 的 `amountIn`、原生币 `value` 和 required allowance，并按同一固定 Route 调用 `swapExactInputWithRoute`。自动模式的市场缓冲固定为额外 100 bps，手动模式使用用户手动滑点，税率不得重复计入；零税、第三方、bootstrap、display-only、stale、当前方向不完整或 unavailable evidence 不得生成兼容 calldata。税率、市场缓冲、原始接收量必须进入 quote、Route、executable 与 submit identity，变化后旧快照不得提交；交易详情在兼容模式显示“固定支付数量”，原生 Exact Output 仍显示“最大支付数量”。最终 `eth_estimateGas` 保留硬执行兜底，任何 0.8% 展示偏移不得进入上述计算。
