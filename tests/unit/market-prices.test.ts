@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildPriceCacheKey, clearPriceCache, getCachedPrices, PRICE_CACHE_TTL_MS, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
+import { getPriceImpactLevel, isHighPriceImpact } from '../../src/ecosystems/evm/domains/market/price-impact';
 import { calculateUsdValuation } from '../../src/ecosystems/evm/domains/market/usd-valuation';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
@@ -52,6 +53,18 @@ describe('market prices', () => {
     expect(result.amountOutUsd).toBeUndefined();
     expect(result.estimatedImpactBps).toBeUndefined();
   });
+
+  it.each([
+    [undefined, undefined, false],
+    [499, 'medium', false],
+    [500, 'high', true],
+  ] as const)(
+    'treats %s bps as level %s with high-impact warning %s',
+    (bps, level, warning) => {
+      expect(getPriceImpactLevel(bps)).toBe(level);
+      expect(isHighPriceImpact(bps)).toBe(warning);
+    },
+  );
 
   it('reuses cached token prices within the ttl', () => {
     clearPriceCache();

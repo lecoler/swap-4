@@ -117,7 +117,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - X Layer 常用代币固定为 OKB、WOKB、USDT 与 USD₮0，默认币对为
   `OKB -> USDT`；USDC 与 WETH 不再作为该链 common token。
 - 自动滑点、手动滑点、交易速度、精准/无限授权、Gas Saving、自定义接收地址、
-  网络不一致、余额不足、钱包拒签和确定性 revert 均已接入统一交互与错误处理。
+  网络不一致、余额不足、钱包拒签和确定性 revert 均已接入统一交互与错误处理；
+  有效滑点超过 10% 或价格影响达到 5% 时，交易 CTA 复用同一 warning 背景，
+  仅增强风险提示而不改变报价、授权和提交门禁。
 
 ### Liquidity
 
@@ -206,7 +208,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-10 仓库验证快照
 
-- `pnpm run check:full` 通过：265 个测试文件、1863 个单元/组件测试全部通过；
+- `pnpm run check:full` 通过：265 个测试文件、1867 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1048 个模块。
 - `pnpm run test:e2e` 通过：44 个 Chromium 用例全部通过；旧设备专项 12 项覆盖
@@ -229,6 +231,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   元素绘制、2px 圆环边框正常且没有伪元素；Control Chrome 在同视口的本地入口复核
   得到相同尺寸和 `spin` 动画，未发现应用来源控制台错误。验证期间未切换网络，也未触发
   签名、交易或链上写入。
+- 本轮 Control Chrome 继续以真实 BSC `USDT -> 自定义代币` 报价复核 CTA：自动滑点
+  为 `3.5%`、价格影响为 `-21.86%` 时，按钮保持可交易并命中 `swap-cta-warning`，
+  证明告警来自价格影响而非高滑点；未发现控制台错误，也未点击交易或触发钱包请求。
 - 零输入币余额已加入独立 E2E 回归：余额解析完成为 `0` 时 CTA 必须显示并禁用为
   “余额不足”，同时由提交前门禁保证不进入交易构造或钱包请求；该问题属于全设备业务
   状态缺陷，不再误归类为旧 WebView 样式问题。

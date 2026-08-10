@@ -1402,6 +1402,24 @@ describe('SwapPage quote timing', () => {
     expect(document.querySelector('.swap-cta')?.className).toContain('swap-cta-warning');
   });
 
+  it('uses the warning CTA color when the estimated price impact reaches 5%', async () => {
+    handlerPricesMock.mockResolvedValue({
+      [bnb.address.toLowerCase()]: 400,
+      [usdt.address.toLowerCase()]: 1,
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(0);
+
+    expect(handlerPricesMock).toHaveBeenCalled();
+    expect(screen.getByLabelText(/价格影响/).textContent).toContain('-25%');
+    expect(document.querySelector('.swap-cta')?.className).toContain('swap-cta-warning');
+  });
+
   it('restores the last custom slippage after reopening the swap page', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);

@@ -1,3 +1,5 @@
+export const HIGH_PRICE_IMPACT_BPS = 500;
+
 export function formatPriceImpactBps(bps: number | undefined): string {
   if (bps === undefined) return '';
   const value = -(bps / 100);
@@ -7,9 +9,13 @@ export function formatPriceImpactBps(bps: number | undefined): string {
   return `${value > 0 ? '+' : '-'}${text}%`;
 }
 
+export function isHighPriceImpact(bps: number | undefined): boolean {
+  return bps !== undefined && bps >= HIGH_PRICE_IMPACT_BPS;
+}
+
 export function getPriceImpactLevel(bps: number | undefined): 'low' | 'medium' | 'high' | undefined {
   if (bps === undefined) return undefined;
-  if (bps >= 500) return 'high';
+  if (isHighPriceImpact(bps)) return 'high';
   if (bps >= 100) return 'medium';
   return 'low';
 }

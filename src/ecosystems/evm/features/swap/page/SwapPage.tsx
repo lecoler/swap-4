@@ -8,6 +8,7 @@ import {
 import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
 import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
+import { isHighPriceImpact } from '../../../domains/market/price-impact';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
 import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
@@ -702,6 +703,8 @@ export function SwapPage(props: SwapPageProps) {
       prices,
     });
   }, [tokenIn, tokenOut, payAmount, receiveAmount, preview, prices]);
+  const submitWarning = effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS
+    || isHighPriceImpact(valuation?.estimatedImpactBps);
   const routeFiFeeModePolicy = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     return resolveRouteFiQuoteFeeModePolicy(chainId, tokenIn.address, tokenOut.address);
@@ -1879,7 +1882,7 @@ export function SwapPage(props: SwapPageProps) {
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
           receiveReadonly={receiveInputReadonly}
           submitText={submitText}
-          submitWarning={effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS}
+          submitWarning={submitWarning}
           quoteAction={quoteAction}
           recipientReady={expertRecipientActive ? Boolean(effectiveRecipient) : undefined}
           recipientField={expertRecipientActive && RecipientField ? (
