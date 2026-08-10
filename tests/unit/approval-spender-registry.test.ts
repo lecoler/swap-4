@@ -12,7 +12,7 @@ describe('approval spender registry', () => {
     expect(routeFiSpenders).toEqual(expect.arrayContaining([
       expect.objectContaining({
         chainId: 56,
-        address: '0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396',
+        address: '0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc',
         roles: expect.arrayContaining([{
           scope: 'swap',
           kind: 'routefi-swap-executor',
@@ -29,6 +29,9 @@ describe('approval spender registry', () => {
         }]),
       }),
     ]));
+    expect(routeFiSpenders.some((item) => (
+      item.address.toLowerCase() === '0xccb3bf1076c8cfe575d94d2afa923fd0ab862396'
+    ))).toBe(false);
     expect(registry).toContainEqual(expect.objectContaining({
       chainId: 56,
       address: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4',

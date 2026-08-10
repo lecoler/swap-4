@@ -24,7 +24,7 @@
 
 | 网络 | Chain ID | QuoteEngine | SwapExecutor / ApprovalSpender | Handler |
 | --- | ---: | --- | --- | --- |
-| BSC Mainnet | `56` | `0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad` | `0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
+| BSC Mainnet | `56` | `0x3FE06729DCD5C5511816CeA7D70D9b1158197280` | `0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
 | Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` |
 | Ethereum Mainnet | `1` | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | `0xA0307F12D66F114465fFAE0De33041E22587812B` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
 | Arbitrum One | `42161` | `0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c` | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
@@ -35,7 +35,8 @@
 BSC 新授权和交易只使用当前 SwapExecutor。授权管理额外保留旧
 `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`，与当前地址统一显示为
 “MuskSwap交由路由”，只用于发现并撤销迁移前留下的 allowance；旧地址不得进入新报价、
-授权或交易构造。
+授权或交易构造。未实际发布的候选 SwapExecutor
+`0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396` 不进入授权管理扫描范围。
 
 七条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps。交易 deadline 统一复用 `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 `1200` 秒（20 分钟），不复用链级询价 freshness。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
 

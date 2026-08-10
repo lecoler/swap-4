@@ -21,8 +21,8 @@ const HANDLER_ADDRESS = process.env.PRICE_HANDLER_ADDRESS;
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 // User-provided BSC deployments; verified against runtime bytecode and read-only RouteFi calls.
 const ROUTEFI_CONTRACTS = {
-  quoteEngine: '0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad',
-  swapExecutor: '0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396',
+  quoteEngine: '0x3FE06729DCD5C5511816CeA7D70D9b1158197280',
+  swapExecutor: '0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc',
 };
 const QUOTE_ENGINE = ROUTEFI_CONTRACTS.quoteEngine;
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
