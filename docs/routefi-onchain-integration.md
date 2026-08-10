@@ -1,6 +1,6 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-08-10
+更新时间：2026-08-11
 
 本文描述 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Robinhood 七条已接入 EVM 链的普通 Swap 有效实现，以及各链 Handler 的安全边界；Robinhood 的当前发布状态单独以 [`project-status.md`](project-status.md) 为准。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
@@ -24,13 +24,18 @@
 
 | 网络 | Chain ID | QuoteEngine | SwapExecutor / ApprovalSpender | Handler |
 | --- | ---: | --- | --- | --- |
-| BSC Mainnet | `56` | `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
+| BSC Mainnet | `56` | `0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad` | `0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
 | Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` |
 | Ethereum Mainnet | `1` | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | `0xA0307F12D66F114465fFAE0De33041E22587812B` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
 | Arbitrum One | `42161` | `0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c` | `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 | PGP | `860621` | `0x432A4BA28D7330317423A7F6f908557b6cFFDF1b` | `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 | X Layer | `196` | `0xbbFD4A75e1248618aA80005C901dbA91C02f4354` | `0xADf8b491D43E0Fce4596927427c51d263D4B61cb` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 | Robinhood | `4663` | `0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433` | `0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
+
+BSC 新授权和交易只使用当前 SwapExecutor。授权管理额外保留旧
+`0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`，与当前地址统一显示为
+“MuskSwap交由路由”，只用于发现并撤销迁移前留下的 allowance；旧地址不得进入新报价、
+授权或交易构造。
 
 七条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps。交易 deadline 统一复用 `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 `1200` 秒（20 分钟），不复用链级询价 freshness。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离。
 

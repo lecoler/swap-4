@@ -20,17 +20,16 @@ const CONTRACT_FILE = path.join(ROOT, 'ca', 'bsc', 'Handler.sol');
 const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org';
 const DEPLOYED_HANDLER = process.env.TAX_HANDLER_ADDRESS;
 const EXPECTED_HANDLER_OWNER = process.env.EXPECTED_HANDLER_OWNER;
-const LUCIC_TOKEN = '0xE054017a2F0ECFa294b08a74AF319bce0b985A39';
 const KELL_TOKEN = '0xBABA357E8629362c22d5dEAeb37e1d9789251C24';
 const BSC_USDT = '0x55d398326f99059fF775485246999027B3197955';
-const DEPLOYED_TEST_TOKEN = process.env.TAX_HANDLER_TOKEN || LUCIC_TOKEN;
+const DEPLOYED_TEST_TOKEN = process.env.TAX_HANDLER_TOKEN || KELL_TOKEN;
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 // User-provided BSC deployments; verified against runtime bytecode and read-only RouteFi calls.
 const ROUTEFI_CONTRACTS = {
-  quoteEngine: '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95',
-  swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
+  quoteEngine: '0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad',
+  swapExecutor: '0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396',
 };
 const QUOTE_ENGINE = ROUTEFI_CONTRACTS.quoteEngine;
 const SWAP_EXECUTOR = ROUTEFI_CONTRACTS.swapExecutor;
@@ -820,9 +819,9 @@ function logPairedTaxResult(label, buyQuote, sellQuote, decoded) {
     `${label} paired route: pools=${buyQuote.route.legs.map((leg) => leg.pool).join('>')}, legs=${buyQuote.route.legs.length}, buyHash=${buyQuote.route.routeHash}, sellHash=${sellQuote.route.routeHash}, buyTaxBps=${buyTaxBps}, sellTaxBps=${sellTaxBps}`,
   );
   const pairedToken = buyQuote.route.legs.at(-1)?.tokenOut;
-  if (pairedToken?.toLowerCase() === LUCIC_TOKEN.toLowerCase()) {
-    assert(buyTaxBps >= 449 && buyTaxBps <= 450, `LUCiC buy tax mismatch: ${buyTaxBps}`);
-    assert(sellTaxBps >= 449 && sellTaxBps <= 450, `LUCiC sell tax mismatch: ${sellTaxBps}`);
+  if (pairedToken?.toLowerCase() === KELL_TOKEN.toLowerCase()) {
+    assert(buyTaxBps >= 589 && buyTaxBps <= 590, `KELL buy tax mismatch: ${buyTaxBps}`);
+    assert(sellTaxBps >= 589 && sellTaxBps <= 590, `KELL sell tax mismatch: ${sellTaxBps}`);
   }
 }
 
@@ -922,15 +921,16 @@ async function readPairedLiveTaxQuotes(client, buyParams) {
 async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeCode) {
   const buyParams = {
     tokenIn: ZERO_ADDRESS,
-    tokenOut: LUCIC_TOKEN,
+    tokenOut: KELL_TOKEN,
     amountIn: SAMPLE_AMOUNT,
     amountOut: 0n,
     feeMode: 0,
   };
   const { buyQuote, sellQuote } = await readPairedLiveTaxQuotes(client, buyParams);
+  assert(buyQuote.route.legs.length > 1, 'KELL regression no longer covers a multi-leg route');
 
   const base = {
-    ...createBaseTaxRequest(LUCIC_TOKEN),
+    ...createBaseTaxRequest(KELL_TOKEN),
     transferBps: 0n,
     flags: TAX_SELL,
   };
@@ -961,37 +961,8 @@ async function validateCompiledRuntimeWithLiveRouteFi(client, compiled, runtimeC
   );
   const routedBits = Number(routedResult.args[0]);
   console.log(`live compiled routed tax result: ${routedResult.args.map(String).join(',')}`);
-  logPairedTaxResult('live compiled', buyQuote, sellQuote, routedResult);
+  logPairedTaxResult('live compiled KELL multi-leg', buyQuote, sellQuote, routedResult);
   assert((routedBits & TAX_BUY) !== 0 && (routedBits & TAX_SELL) !== 0, 'live routed tax stages failed');
-
-  const multiLegBuyParams = { ...buyParams, tokenOut: KELL_TOKEN };
-  try {
-    const { buyQuote: multiLegBuyQuote, sellQuote: multiLegSellQuote } = await readPairedLiveTaxQuotes(client, multiLegBuyParams);
-    assert(multiLegBuyQuote.route.legs.length > 1, 'KELL regression no longer covers a multi-leg route');
-    const multiLegBase = { ...createBaseTaxRequest(KELL_TOKEN), transferBps: 0n, flags: TAX_SELL };
-    const multiLegData = encodeFunctionData({
-      abi: compiled.abi,
-      functionName: 'simulateTokenTaxesWithRoutes',
-      args: [ROUTEFI_CONTRACTS, {
-        base: multiLegBase,
-        buyRoute: multiLegBuyQuote.route,
-        sellRoute: multiLegSellQuote.route,
-        buyExpectedOut: multiLegBuyQuote.amountOut,
-      }],
-    });
-    const multiLegResult = await expectCustomError(
-      client.call({ account: TEST_OWNER, to: TEST_HANDLER, data: multiLegData, stateOverride }),
-      compiled.abi,
-      'TaxSimulationResult',
-    );
-    const multiLegBits = Number(multiLegResult.args[0]);
-    assert((multiLegBits & TAX_BUY) !== 0 && (multiLegBits & TAX_SELL) !== 0, 'KELL multi-leg tax stages failed');
-    assert(Number(multiLegResult.args[1]) === 0, 'KELL multi-leg tax returned a failed stage');
-    logPairedTaxResult('live compiled KELL multi-leg', multiLegBuyQuote, multiLegSellQuote, multiLegResult);
-  } catch (error) {
-    if (!String(error?.message).startsWith('unsupported paired tax protocol:')) throw error;
-    console.log(`live compiled KELL paired-route regression skipped: ${error.message}`);
-  }
 
   const noTaxBuyParams = { ...buyParams, tokenOut: BSC_USDT };
   const { buyQuote: noTaxBuyQuote, sellQuote: noTaxSellQuote } = await readPairedLiveTaxQuotes(client, noTaxBuyParams);

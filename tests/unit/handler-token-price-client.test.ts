@@ -129,8 +129,8 @@ describe('HandlerTokenPriceClient', () => {
     expect(requestBody.params[0].to).toBe(getHandlerAddress(56));
     const decoded = decodeFunctionData({ abi: handlerPriceAbi, data: requestBody.params[0].data });
     expect(decoded.args[0]).toEqual({
-      quoteEngine: '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95',
-      swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
+      quoteEngine: '0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad',
+      swapExecutor: '0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396',
     });
   });
 

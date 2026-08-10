@@ -8,8 +8,8 @@ export const DEFAULT_SLIPPAGE_BPS = 100;
 export const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 
 // Verified project deployment and BscScan source:
-// https://bscscan.com/address/0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95
-export const ROUTEFI_QUOTE_ENGINE = '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95';
+// https://bscscan.com/address/0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad
+export const ROUTEFI_QUOTE_ENGINE = '0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad';
 
 // User-provided BSC token contracts. The runner preserves these exact strings,
 // derives EIP-55 checksums, and requires non-empty runtime code before quoting.

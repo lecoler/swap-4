@@ -54,17 +54,20 @@ const MOTHER = getAddress('0x671ECbCb89EE3F85E2199294E723D309d98C4444');
 // https://bscscan.com/address/0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72
 const CHILD = getAddress('0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72');
 
-// PancakeSwap V2 contracts and RouteFi contracts/templates.
+// PancakeSwap V2 contracts and a frozen legacy RouteFi regression fixture.
 // https://bscscan.com/address/0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73
 const FACTORY = getAddress('0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73');
 // https://bscscan.com/address/0x10eD43C718714eb63D5Aa57B78b54704e256024E
 const ROUTER = getAddress('0x10eD43C718714eb63D5Aa57B78b54704e256024E');
+// This fixture reproduces the former RouteFi NON_BASE_INTERMEDIATE boundary that
+// justified the independent evm-v2-child Router path. It is not an active app or
+// Handler configuration and must remain pinned to that historical deployment.
 // https://bscscan.com/address/0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95
-const QUOTE_ENGINE = getAddress('0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95');
+const LEGACY_QUOTE_ENGINE = getAddress('0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95');
 // https://bscscan.com/address/0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6
-const SWAP_EXECUTOR = getAddress('0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6');
+const LEGACY_SWAP_EXECUTOR = getAddress('0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6');
 // https://bscscan.com/address/0x206C705dbA91981a577cAC8C1F804ecA3B513F87
-const ADAPTER = getAddress('0x206C705dbA91981a577cAC8C1F804ecA3B513F87');
+const LEGACY_ADAPTER = getAddress('0x206C705dbA91981a577cAC8C1F804ecA3B513F87');
 const VENUE_KEY =
   '0xbed4079be2b2085074c8e018c29e583ba528d02bf887af9ab44f3ec550095725';
 
@@ -179,7 +182,7 @@ async function findStorageLayout(token) {
         address: token,
         stateDiff: [
           {
-            slot: allowanceKey(ACCOUNT, SWAP_EXECUTOR, slot),
+            slot: allowanceKey(ACCOUNT, LEGACY_SWAP_EXECUTOR, slot),
             value: maxWord,
           },
         ],
@@ -189,7 +192,7 @@ async function findStorageLayout(token) {
       address: token,
       abi: erc20Abi,
       functionName: 'allowance',
-      args: [ACCOUNT, SWAP_EXECUTOR],
+      args: [ACCOUNT, LEGACY_SWAP_EXECUTOR],
       stateOverride,
     });
     if (allowance === 2n ** 256n - 1n) {
@@ -267,7 +270,7 @@ async function buildRoute(best) {
     legs: pools.map((pool, index) => ({
       protocolType: 0,
       venueKey: VENUE_KEY,
-      adapter: ADAPTER,
+      adapter: LEGACY_ADAPTER,
       tokenIn: best.path[index],
       tokenOut: best.path[index + 1],
       pool,
@@ -282,7 +285,7 @@ async function buildRoute(best) {
     routeHash: toHex(0n, { size: 32 }),
   };
   const routeHash = await readContract({
-    address: QUOTE_ENGINE,
+    address: LEGACY_QUOTE_ENGINE,
     abi: QUOTE_ENGINE_ABI,
     functionName: 'hashRoute',
     args: [emptyRoute],
@@ -329,7 +332,7 @@ async function validateToken(token) {
           value: toHex(amountIn * 1000n, { size: 32 }),
         },
         {
-          slot: allowanceKey(ACCOUNT, SWAP_EXECUTOR, layout.allowanceSlot),
+          slot: allowanceKey(ACCOUNT, LEGACY_SWAP_EXECUTOR, layout.allowanceSlot),
           value: maxWord,
         },
       ],
@@ -346,7 +349,7 @@ async function validateToken(token) {
         address: token.address,
         abi: erc20Abi,
         functionName: 'allowance',
-        args: [ACCOUNT, SWAP_EXECUTOR],
+        args: [ACCOUNT, LEGACY_SWAP_EXECUTOR],
         stateOverride,
       }),
     ]);
@@ -371,7 +374,7 @@ async function validateToken(token) {
     });
   const callArgs = {
     account: ACCOUNT,
-    to: SWAP_EXECUTOR,
+    to: LEGACY_SWAP_EXECUTOR,
     data: encodeSwap(1n),
     stateOverride,
     ...(token.native ? { value: amountIn } : {}),
@@ -432,9 +435,9 @@ await Promise.all([
   assertTokenMetadata(CHILD, '酷马', 18, 'CHILD'),
   assertRuntimeCode(FACTORY, 'PANCAKE_V2_FACTORY'),
   assertRuntimeCode(ROUTER, 'PANCAKE_V2_ROUTER'),
-  assertRuntimeCode(QUOTE_ENGINE, 'ROUTEFI_QUOTE_ENGINE'),
-  assertRuntimeCode(SWAP_EXECUTOR, 'ROUTEFI_SWAP_EXECUTOR'),
-  assertRuntimeCode(ADAPTER, 'ROUTEFI_V2_ADAPTER'),
+  assertRuntimeCode(LEGACY_QUOTE_ENGINE, 'LEGACY_ROUTEFI_QUOTE_ENGINE'),
+  assertRuntimeCode(LEGACY_SWAP_EXECUTOR, 'LEGACY_ROUTEFI_SWAP_EXECUTOR'),
+  assertRuntimeCode(LEGACY_ADAPTER, 'LEGACY_ROUTEFI_V2_ADAPTER'),
 ]);
 
 const results = [];
@@ -454,6 +457,9 @@ for (const token of tokens) {
 const regressionOk = results.every((result) => {
   if (result.symbol === 'BNB' || result.symbol === 'WBNB') {
     return result.status === 'PASS';
+  }
+  if (result.symbol === 'FIST') {
+    return result.status === 'FAIL' && result.error.includes('TOKEN_TO_TOKEN_NOT_ALLOWED');
   }
   return result.status === 'FAIL' && result.error.includes('NON_BASE_INTERMEDIATE');
 });

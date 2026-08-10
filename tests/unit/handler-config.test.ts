@@ -85,8 +85,8 @@ describe('handler config', () => {
     expect(getHandlerAddress(196)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
     expect(getHandlerAddress(4663)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
     expect(getHandlerRouteFiContracts(56)).toEqual({
-      quoteEngine: '0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95',
-      swapExecutor: '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
+      quoteEngine: '0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad',
+      swapExecutor: '0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396',
     });
     expect(getHandlerRouteFiContracts(8453)).toEqual({
       quoteEngine: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',

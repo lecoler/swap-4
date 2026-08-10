@@ -114,8 +114,8 @@ pnpm run validate:handler:bsc:v2-usd-price
 
 | 名称 | BSC 地址 / 数值 |
 | --- | --- |
-| QuoteEngine 调用参数 | `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95`（当前 BSC 前端配置；不固化进 Handler runtime） |
-| SwapExecutor 调用参数 | `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`（当前 BSC 前端配置；不固化进 Handler runtime） |
+| QuoteEngine 调用参数 | `0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad`（当前 BSC 前端配置；不固化进 Handler runtime） |
+| SwapExecutor 调用参数 | `0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396`（当前 BSC 前端配置及 approve spender；不固化进 Handler runtime） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | BNB/USD Chainlink | `0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE` |
 | Uniswap V4 StateView | `0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4` |
@@ -191,6 +191,25 @@ BNB 样本资金来源：
 测税结果是 Handler 合约视角，不等于用户 EOA 真实交易视角。遇到合约地址限制、白名单、黑名单、冷却期、反机器人、最大钱包或最大交易额规则时，结果只适合作为前端参考展示。
 
 ## 方法实测记录
+
+2026-08-11 对当前参数化 Handler、QuoteEngine
+`0x68e4DeA4fEFaed2c55BD0fDb74A03bE1c263ffad` 与 SwapExecutor
+`0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396` 完成 BSC 主网只读兼容验收：
+
+- 两个新地址的 EIP-55 校验通过；QuoteEngine runtime 为 `18266` bytes、hash 为
+  `0x02773e31d343e9f59afc9d27909ab8d0847d941180ec113b6f9d9593488515d0`，
+  SwapExecutor runtime 为 `22224` bytes、hash 为
+  `0x1348497860deb5349f63ad8d3c1a89d82f42a684ccd342bc0eba6553a668464c`。
+  两个公共 RPC 返回一致结果，且两个地址的 EIP-1967 implementation/admin/beacon 槽均为空。
+- WBNB/USDT Exact Input、Exact Output、Route hash 与 SwapExecutor 两个固定路线方法 selector
+  均通过双 RPC 只读验证；Handler 价格、KELL 两腿买卖测税和 USDT 零税门禁通过，未签名、
+  未广播交易。
+- 旧 LUCiC 样本在新 SwapExecutor 上只完成买入阶段、卖出阶段不可执行，因此当前 live
+  Handler 门禁改用双向可执行的 KELL 两腿税币样本；该调整不改变 Handler runtime 或前端
+  降级规则，实际提交仍由最终 Gas 预估兜底。
+- 新授权、交易和 Handler 调用参数只使用当前 SwapExecutor；旧
+  `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` 仅保留在授权管理中，用于发现和撤销历史
+  allowance，不再参与新授权或交易构造。
 
 2026-07-20 对当前参数化 Handler `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` 与新 QuoteEngine `0x704E7698a6E50C896ED1b320dE1d9eFb14C81e95` 完成 BSC 主网只读兼容验收：
 

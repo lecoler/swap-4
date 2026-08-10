@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-08-10
+更新时间：2026-08-11
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -120,7 +120,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
 | 钱包交易 | `domains/wallet/transactions.ts`、`transaction-preflight.ts`、`gas-limit-policy.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts`、`approval-transaction.ts`；RouteFi、V2 Child 与内盘授权 calldata 统一由 `approval-transaction.ts` 构造，普通单笔授权/Swap 共享同一精确 payload Gas 预检与纯 20% 缓冲策略，RouteFi 已准备 gasLimit 时直接复用 |
 | Swap Allowance | `domains/wallet/swap-approval-mode.ts`、`swap-allowance-snapshot.ts`、`swap-approval-submissions.ts`、`allowance.ts`；精准/无限策略、带 revision 的上下文快照、事件/周期刷新及独立授权 pending 只服务 Swap，不复用或兼容已删除的旧 `allowance-readiness` |
-| 授权管理 | `domains/wallet/approval-spender-registry.ts`、`features/swap/approval-management/**`；spender 注册、增量代币扫描、非零 allowance 列表、撤销确认与 pending 恢复均在用户打开弹层后加载 |
+| 授权管理 | `domains/wallet/approval-spender-registry.ts`、`features/swap/approval-management/**`；spender 注册、增量代币扫描、非零 allowance 列表、撤销确认与 pending 恢复均在用户打开弹层后加载；BSC 必须同时扫描当前 RouteFi SwapExecutor 与旧 `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`，两者统一显示“MuskSwap交由路由”，旧地址只允许撤销历史 allowance，不得进入新授权或提交 |
 | 通知与历史 | `domains/tx/**`、`domains/history/trade-history.ts` |
 
 ### Swap 稳定规则
