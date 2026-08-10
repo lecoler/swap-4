@@ -1404,7 +1404,7 @@ describe('SwapPage quote timing', () => {
     expect(button.className).toContain('swap-cta-warning');
   });
 
-  it('uses the warning CTA color when the estimated price impact reaches 5%', async () => {
+  it('uses the warning CTA color when the estimated price impact reaches 10%', async () => {
     handlerPricesMock.mockResolvedValue({
       [bnb.address.toLowerCase()]: 400,
       [usdt.address.toLowerCase()]: 1,

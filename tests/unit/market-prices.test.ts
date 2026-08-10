@@ -56,8 +56,8 @@ describe('market prices', () => {
 
   it.each([
     [undefined, undefined, false],
-    [499, 'medium', false],
-    [500, 'high', true],
+    [999, 'medium', false],
+    [1000, 'high', true],
   ] as const)(
     'treats %s bps as level %s with high-impact warning %s',
     (bps, level, warning) => {

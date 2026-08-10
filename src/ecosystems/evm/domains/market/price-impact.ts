@@ -1,4 +1,4 @@
-export const HIGH_PRICE_IMPACT_BPS = 500;
+export const HIGH_PRICE_IMPACT_BPS = 1000;
 
 export function formatPriceImpactBps(bps: number | undefined): string {
   if (bps === undefined) return '';
