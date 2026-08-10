@@ -33,6 +33,12 @@
           fallback.href = '/flex-gap-fallback.css';
           document.head.appendChild(fallback);
         }
+
+        const markPointerInput = () => document.documentElement.classList.add('pointer-input');
+        const markKeyboardInput = () => document.documentElement.classList.remove('pointer-input');
+        document.addEventListener('touchstart', markPointerInput, true);
+        document.addEventListener('mousedown', markPointerInput, true);
+        document.addEventListener('keydown', markKeyboardInput, true);
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

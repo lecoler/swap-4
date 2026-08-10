@@ -171,20 +171,24 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 启动能力检测失败页保留升级与缺失能力提示，并本地展示 12px 的系统、
   浏览器/WebView、语言、时区、屏幕和原始 User-Agent 诊断信息；识别结果不上传，
   也不参与支持判断。
+- 旧移动 WebView 的共享弹层现统一跟随 `visualViewport` 的宽、高和横纵偏移：
+  bottom sheet 使用百分比宽度贴合可视底边并完整从底部进入，公告显式保持中央定位；
+  触摸/鼠标焦点通过输入方式状态移除不跟随圆角的矩形 outline，键盘焦点提示保持不变。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
   当前预算和测量方法见 [`performance-budget.md`](performance-budget.md)。
 - `.env` 与所有秘密文件不得被读取或输出；生产构建同时扫描内部 RPC 与调试
   标记。详细安全边界见 [`project-rules.md`](project-rules.md)。
 
-### 2026-08-07 仓库验证快照
+### 2026-08-10 仓库验证快照
 
-- `pnpm run check` 通过：264 个测试文件、1824 个单元/组件测试全部通过；
+- `pnpm run check:full` 通过：264 个测试文件、1840 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
-  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1041 个模块。
-- `pnpm run test:e2e` 通过：35 个 Chromium 用例全部通过，其中旧设备专项覆盖
-  360×740、390×844、768×900 与 1280×900 四组视口。此前新增功能使用连接
-  TokenPocket 的本地页面完成 Swap 与 Liquidity 可视化检查，未触发真实钱包的
-  添加代币请求。
+  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1048 个模块。
+- `pnpm run test:e2e` 通过：37 个 Chromium 用例全部通过；旧设备专项 9 项覆盖
+  360×568、360×740、390×844、768×900 与 1280×900，并验证 bottom sheet
+  底边、公告居中、遮罩覆盖及圆角触摸焦点。另以 Control Chrome 在 390×844
+  本地生产预览中核对设置弹层为 390×639、底边 844，公告中心偏差小于 0.01px；
+  未连接钱包、未切换网络，也未触发签名或链上请求。
 - Native Wrap、Native Unwrap、Exact Output 提交和“提交后写入交易历史”
   四个历史失败已修复：BSC E2E RPC 补齐 `eth_estimateGas`，RouteFi 原生币输入
   独立等待后台 Gas Price readiness，钱包连接启用默认 Gas 刷新时立即重启共享

@@ -1,6 +1,6 @@
 # 旧设备前端兼容规范
 
-更新时间：2026-08-08
+更新时间：2026-08-10
 
 本规范用于在开发阶段主动发现旧移动浏览器的视觉和交互退化，不再依赖用户逐项反馈。兼容策略以渐进增强、语义状态和自动化门禁为主，不使用 UA 判断，也不为单一机型复制业务组件。
 
@@ -17,14 +17,14 @@
 - 图标优先复用现有 SVG、CSS mask 或组件；使用 `mask` / `mask-image` 时，必须在同一规则内同时声明 `-webkit-mask` / `-webkit-mask-image`。
 - 关键选中态必须同时具备语义状态（如 `aria-pressed`、`aria-selected`、`aria-checked`）和静态颜色或主题令牌。全站 CSS 禁止 `color-mix()`、`oklch()`、`lab()` 等高版本颜色函数；透明色统一使用传统逗号语法 `rgba(var(--*-rgb), alpha)`，主题间的混合色统一维护为浅色/深色静态令牌。
 - 关键布局不得依赖 `:has()`、`:is()`、`:where()`、容器查询或级联层。弹层滚动锁、居中和占位切换使用显式 DOM 状态、组件生命周期或普通选择器。
-- `dvh`、`svh`、`lvh` 声明前必须提供同属性的 `vh` 或固定尺寸回退；软键盘场景继续以 `visualViewport` 作为运行时约束。
+- `dvh`、`svh`、`lvh` 声明前必须提供同属性的 `vh` 或固定尺寸回退；共享 `BaseDialog` 统一同步 `visualViewport` 的宽、高及横纵偏移，移动端遮罩和面板以可视视口及百分比宽度定位，业务弹层不得继续使用 `100vw` 自行猜测内嵌浏览器可视区域。
 - `overflow: clip` 前必须提供 `hidden` 等旧引擎回退；`backdrop-filter` 必须同时声明 `-webkit-backdrop-filter`。
 - flex 容器使用 `gap` 时必须同步声明 `--legacy-flex-row-gap` / `--legacy-flex-column-gap`，并登记到 `public/flex-gap-fallback.css`。启动时以布局能力检测添加 `.no-flex-gap` 并按需加载该样式，为 Chrome/WebView 80 和 Safari 14 使用子项外边距回退；不得用 UA 字符串判断，也不得把 fallback 并回首屏 CSS。
 - 不使用 `aspect-ratio`、`inset` 简写、inline/block 逻辑方向属性、`overflow-wrap: anywhere`、独立 `translate` / `scale` / `rotate` 等超出基线的语法。分别改用固定/响应式尺寸、`top/right/bottom/left`、物理方向长属性、`overflow-wrap: break-word` + `word-break: break-word` 和传统 `transform`。
-- `appearance` 必须与 `-webkit-appearance` 同规则配对。按钮先以 `:focus` 提供基础描边，再用 `:not(:focus-visible)` 在支持的新浏览器收窄，旧浏览器不得因不识别 `:focus-visible` 而失去键盘焦点提示。
+- `appearance` 必须与 `-webkit-appearance` 同规则配对。按钮先以 `:focus` 提供基础描边，再用 `:not(:focus-visible)` 在支持的新浏览器收窄；启动脚本用 `.pointer-input` 区分触摸/鼠标与键盘输入，触摸后的程序化焦点恢复不得出现不跟随圆角的矩形 outline，任意键盘输入必须先恢复旧内核基础焦点描边。
 - `:focus-visible` 只能独立成规则，不能与 hover、active 或 ARIA 状态放在同一个逗号选择器列表；否则不支持该伪类的旧内核会丢弃整条规则。`user-select` 必须同步提供 `-webkit-user-select`。
 - Header Logo、Header 主题按钮和兑换币种切换按钮属于首屏关键控件，其背景、边框和阴影必须由静态主题令牌表达，避免部分移动 WebView 把未识别颜色解析为 `currentColor`，形成异常黑色、金色或青色光晕。
-- 共享弹层统一由 `BaseDialog` 显式切换根节点状态类来锁定根节点和 body 滚动并管理焦点；业务弹层不得各自实现滚动锁。
+- 共享弹层统一由 `BaseDialog` 显式切换根节点状态类来锁定根节点和 body 滚动、管理焦点及同步 `visualViewport`；移动端普通弹层使用完整的底部进入动画并贴合可视视口底边，公告通过显式 centered placement 保持屏幕中央，业务弹层不得各自实现定位或滚动锁。
 - 网络选择弹层的面板使用纵向 flex 收缩，列表区域使用 `min-height: 0`、`overflow-y: auto` 与旧 WebKit 惯性滚动；页面和遮罩继续保持锁定，不能让列表按内容高度溢出后被面板裁切。
 - 可点击图标的命中区域与视觉图形分离：按钮负责固定尺寸和居中，图标本体使用绝对尺寸；不得依赖字体字形的基线来对齐关闭、设置、主题或公告图标。
 
@@ -37,6 +37,7 @@
 - 任意 CSS 使用高版本颜色/数学函数、现代长度单位、现代 at-rule、现代选择器、逻辑方向/比例/独立变换/滚动条等禁用属性或 `overflow-wrap: anywhere`；
 - flex `gap` 缺少静态间距变量，或对应选择器未按 row/column/wrap 正确登记到全站旧内核 fallback；
 - `button:focus` 被直接清除且没有基础焦点回退；
+- `index.html` 缺少触摸/鼠标与键盘输入方式切换，导致旧内核触摸焦点显示矩形 outline；
 - `:focus-visible` 与旧内核可识别的 hover/状态选择器混写，或 `user-select` 缺少 WebKit 配对；
 - 带 `active` / `selected` 状态的按钮缺少 ARIA 状态，或 switch 缺少 `aria-checked`。
 
@@ -54,7 +55,7 @@
 | 768×900 | 平板与窄桌面边界 |
 | 1280×900 | 桌面基线 |
 
-每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、关闭图标中心、选中态语义和背景滚动锁；另以 360×568 短视口检查网络选择列表由弹层 body 独立滚动且最后一个网络可达。360×740 浅色主题保留像素截图基线，390×844 额外检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
+每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、移动端底部贴合、关闭图标中心、选中态语义和背景滚动锁；390×844 额外检查公告中央定位、遮罩覆盖、币种按钮与设置开关的圆角触摸焦点，360×568 短视口检查网络选择列表由弹层 body 独立滚动且最后一个网络可达。360×740 浅色主题保留像素截图基线，390×844 同时检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
 
 ```powershell
 pnpm run check:css-compat

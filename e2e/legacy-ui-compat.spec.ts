@@ -69,6 +69,12 @@ for (const viewport of [
     expect(panelBox!.y).toBeGreaterThanOrEqual(-1);
     expect(panelBox!.x + panelBox!.width).toBeLessThanOrEqual(viewport.width + 1);
     expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(viewport.height + 1);
+    if (viewport.width <= 640) {
+      expect(panelBox!.x).toBeCloseTo(0, 1);
+      expect(panelBox!.width).toBeCloseTo(viewport.width, 1);
+      expect(panelBox!.y + panelBox!.height).toBeCloseTo(viewport.height, 1);
+      await expect(panel).toHaveCSS('animation-name', 'dialogSheetSlideUp');
+    }
     expect(Math.abs(
       closeBox!.x + closeBox!.width / 2 - (closeIconBox!.x + closeIconBox!.width / 2),
     )).toBeLessThanOrEqual(1);
@@ -81,6 +87,57 @@ for (const viewport of [
     await expect(page.locator('body')).not.toHaveCSS('overflow', 'hidden');
   });
 }
+
+test('mobile centered dialogs and pointer focus states keep their intended shape', async ({ page }) => {
+  const viewport = { width: 390, height: 844 };
+  await page.setViewportSize(viewport);
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await installMockWallet(page);
+  await page.goto('/');
+
+  await page.getByRole('button', { name: announcementButtonName }).click();
+  const announcementBackdrop = page.locator('.dialog-backdrop-centered');
+  const announcementPanel = announcementBackdrop.locator('.announcement-dialog');
+  await expect(announcementPanel).toBeVisible();
+  const [backdropBox, announcementBox] = await Promise.all([
+    announcementBackdrop.boundingBox(),
+    announcementPanel.boundingBox(),
+  ]);
+  expect(backdropBox).not.toBeNull();
+  expect(announcementBox).not.toBeNull();
+  expect(backdropBox!.x).toBeCloseTo(0, 1);
+  expect(backdropBox!.y).toBeCloseTo(0, 1);
+  expect(backdropBox!.width).toBeCloseTo(viewport.width, 1);
+  expect(backdropBox!.height).toBeCloseTo(viewport.height, 1);
+  expect(announcementBox!.x + announcementBox!.width / 2).toBeCloseTo(viewport.width / 2, 1);
+  expect(announcementBox!.y + announcementBox!.height / 2).toBeCloseTo(viewport.height / 2, 1);
+  await announcementBackdrop.getByRole('button', { name: /关闭|Close/ }).click();
+
+  const tokenButton = page.locator('.token-button').first();
+  await tokenButton.click();
+  const tokenDialog = page.locator('.token-dialog');
+  await expect(tokenDialog).toBeVisible();
+  await tokenDialog.locator('.dialog-close-button').click();
+  await expect(tokenButton).toBeFocused();
+
+  const tokenButtonStyle = await tokenButton.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { borderRadius: style.borderRadius, outlineStyle: style.outlineStyle };
+  });
+  await expect(page.locator('html')).toHaveClass(/pointer-input/);
+  expect(tokenButtonStyle.outlineStyle).toBe('none');
+  expect(Number.parseFloat(tokenButtonStyle.borderRadius)).toBeGreaterThan(0);
+
+  await page.getByRole('button', { name: settingsButtonName }).click();
+  const themeSwitch = page.getByRole('switch', { name: /深色模式|Dark mode/ });
+  await themeSwitch.click();
+  const themeSwitchStyle = await themeSwitch.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { borderRadius: style.borderRadius, outlineStyle: style.outlineStyle };
+  });
+  expect(themeSwitchStyle.outlineStyle).toBe('none');
+  expect(Number.parseFloat(themeSwitchStyle.borderRadius)).toBeGreaterThan(0);
+});
 
 test('mobile settings visual contract remains stable', async ({ page }) => {
   await page.setViewportSize({ width: 360, height: 740 });

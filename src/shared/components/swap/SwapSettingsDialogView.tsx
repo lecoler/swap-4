@@ -98,21 +98,18 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
     if (!props.open) return;
     const visualViewport = window.visualViewport;
     const customInput = customInputRef.current;
-    const backdrop = customInput?.closest<HTMLElement>('.dialog-backdrop');
-    if (!visualViewport || !customInput || !backdrop) return;
-    const syncVisualViewport = () => {
-      backdrop.style.setProperty('--dialog-viewport-height', `${visualViewport.height}px`);
-      backdrop.style.setProperty('--dialog-viewport-top', `${visualViewport.offsetTop}px`);
+    if (!visualViewport || !customInput) return;
+    const keepCustomInputVisible = () => {
       if (document.activeElement === customInput) {
         customInput.scrollIntoView?.({ block: 'center', inline: 'nearest' });
       }
     };
-    syncVisualViewport();
-    visualViewport.addEventListener('resize', syncVisualViewport);
-    visualViewport.addEventListener('scroll', syncVisualViewport);
+    keepCustomInputVisible();
+    visualViewport.addEventListener('resize', keepCustomInputVisible);
+    visualViewport.addEventListener('scroll', keepCustomInputVisible);
     return () => {
-      visualViewport.removeEventListener('resize', syncVisualViewport);
-      visualViewport.removeEventListener('scroll', syncVisualViewport);
+      visualViewport.removeEventListener('resize', keepCustomInputVisible);
+      visualViewport.removeEventListener('scroll', keepCustomInputVisible);
     };
   }, [props.open]);
 

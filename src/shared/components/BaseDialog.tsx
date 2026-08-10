@@ -16,6 +16,7 @@ interface BaseDialogProps {
   headerActions?: ComponentChildren;
   initialFocusRef?: RefObject<HTMLElement>;
   focusPanelOnOpen?: boolean;
+  mobilePlacement?: 'sheet' | 'center';
   footer?: ComponentChildren;
   children: ComponentChildren;
   onClose: () => void;
@@ -24,6 +25,7 @@ interface BaseDialogProps {
 export function BaseDialog(props: BaseDialogProps) {
   const previousFocusRef = useRef<HTMLElement | null>(null);
   const initialFocusRef = useRef(props.initialFocusRef);
+  const backdropRef = useRef<HTMLDivElement>(null);
   const panelRef = useRef<HTMLDivElement>(null);
   const focusPanelOnOpenRef = useRef(props.focusPanelOnOpen);
   const onCloseRef = useRef(props.onClose);
@@ -55,6 +57,28 @@ export function BaseDialog(props: BaseDialogProps) {
     };
   }, [props.open]);
 
+  useEffect(() => {
+    if (!props.open) return;
+    const backdrop = backdropRef.current;
+    const visualViewport = window.visualViewport;
+    if (!backdrop || !visualViewport) return;
+
+    const syncVisualViewport = () => {
+      backdrop.style.setProperty('--dialog-viewport-height', `${visualViewport.height}px`);
+      backdrop.style.setProperty('--dialog-viewport-width', `${visualViewport.width}px`);
+      backdrop.style.setProperty('--dialog-viewport-top', `${visualViewport.offsetTop}px`);
+      backdrop.style.setProperty('--dialog-viewport-left', `${visualViewport.offsetLeft}px`);
+    };
+
+    syncVisualViewport();
+    visualViewport.addEventListener('resize', syncVisualViewport);
+    visualViewport.addEventListener('scroll', syncVisualViewport);
+    return () => {
+      visualViewport.removeEventListener('resize', syncVisualViewport);
+      visualViewport.removeEventListener('scroll', syncVisualViewport);
+    };
+  }, [props.open]);
+
   if (!props.open) return null;
 
   const closeFromBackdrop = () => {
@@ -63,7 +87,8 @@ export function BaseDialog(props: BaseDialogProps) {
 
   return (
     <div
-      class="dialog-backdrop"
+      ref={backdropRef}
+      class={`dialog-backdrop${props.mobilePlacement === 'center' ? ' dialog-backdrop-centered' : ''}`}
       role="dialog"
       aria-label={props.ariaLabel ?? props.title}
       aria-modal="true"

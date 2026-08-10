@@ -62,9 +62,9 @@
 - Header 使用 `/logo.webp` + 文本 wordmark；桌面不设固定最大宽度，PC/移动端均保持 sticky。
 - 根横向裁切使用 `overflow-x: clip`，避免产生会破坏 sticky/fixed 的滚动容器。
 - 移动端底部导航主体高度固定为 49px，并额外叠加 `safe-area-inset-bottom`；导航项保留 44px 触控高度，选中态只改变文字和图标颜色，不显示背景或边框；页面内容 padding 必须计入导航和安全区，所有底部 sheet 和 modal 位于导航之上。
-- 移动端交易设置弹层由共享 `SwapSettingsDialogView` 同步 `visualViewport.height/offsetTop`，键盘造成可视视口变化时收缩 bottom sheet，并通过 `.dialog-body` 把自定义滑点输入框滚动到可视区域中部；EVM 与 Solana 设置入口必须复用该实现，不要各自复制键盘高度计算，也不要用固定底部留白猜测键盘尺寸。
+- 所有移动端弹层由共享 `BaseDialog` 同步 `visualViewport.height/width/offsetTop/offsetLeft`，遮罩按真实可视视口定位、bottom sheet 使用百分比宽度贴合底边；公告只通过 `mobilePlacement="center"` 覆盖为中央面板。`SwapSettingsDialogView` 仅在键盘改变可视视口时把自定义滑点输入框滚动到 `.dialog-body` 可见区域中部；EVM 与 Solana 入口不得复制视口计算，也不得用 `100vw` 或固定底部留白猜测内嵌浏览器尺寸。
 - 移动端网络选择弹层必须保持 `BaseDialog` 的纵向 flex 面板结构，并让 `.network-selection-body` 使用 `min-height: 0`、纵向 overflow 和旧 WebKit 惯性滚动；360×568 短视口下最后一个网络仍须可滚动到可见区域，不能把滚动交给已锁定的页面或遮罩层。
-- 设置档位必须用 `aria-pressed`、开关必须用 `aria-checked` 驱动基础选中态；背景、描边、滑块和位移直接使用基础 CSS 与主题 token。全站禁止 `color-mix()` 等高版本颜色函数，透明度使用 `rgba(var(--*-rgb), alpha)`，主题混合色在全局 `tokens.css` 或对应异步功能 CSS 中成对维护 `--legacy-mix-*` 静态令牌。flex 容器新增或覆盖 `gap` 时必须同步维护两项 `--legacy-flex-*-gap` 并登记旧内核 fallback；`:focus-visible` 必须独立成规则，不能与 hover/选中态共用选择器列表。
+- 设置档位必须用 `aria-pressed`、开关必须用 `aria-checked` 驱动基础选中态；背景、描边、滑块和位移直接使用基础 CSS 与主题 token。触摸/鼠标输入由启动脚本添加 `.pointer-input`，关闭弹层恢复焦点时清除旧 WebView 的矩形 outline；键盘事件会移除该状态并保留基础焦点提示。全站禁止 `color-mix()` 等高版本颜色函数，透明度使用 `rgba(var(--*-rgb), alpha)`，主题混合色在全局 `tokens.css` 或对应异步功能 CSS 中成对维护 `--legacy-mix-*` 静态令牌。flex 容器新增或覆盖 `gap` 时必须同步维护两项 `--legacy-flex-*-gap` 并登记旧内核 fallback；`:focus-visible` 必须独立成规则，不能与 hover/选中态共用选择器列表。
 - 榜单 PC/移动端均为三列；移动端隐藏摘要和详情文案，由整卡透明语义按钮打开详情。购买按钮使用 panel/白色背景、主色文字和描边。调整榜单 CSS 异步边界时必须同时迁移对应 media query，并用 CSS 顺序回归测试保护移动端覆盖优先级。
 - 交易记录的长金额只允许单元格内部横向滚动，不产生页面级横向溢出；浅色主题正文对比度保持至少 4.5:1。
 

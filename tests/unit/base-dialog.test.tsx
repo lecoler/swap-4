@@ -27,6 +27,51 @@ describe('BaseDialog', () => {
     expect(document.documentElement.classList.contains('dialog-open')).toBe(false);
   });
 
+  it('keeps every shared dialog inside the current visual viewport', () => {
+    const originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const viewportState = Object.assign(new EventTarget(), {
+      height: 468,
+      width: 352,
+      offsetTop: 12,
+      offsetLeft: 4,
+    });
+    const visualViewport = viewportState as unknown as VisualViewport;
+    const removeEventListener = vi.spyOn(viewportState, 'removeEventListener');
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
+
+    try {
+      const { unmount } = render(
+        <BaseDialog open title="测试弹层" onClose={vi.fn()}>
+          内容
+        </BaseDialog>,
+      );
+      const backdrop = screen.getByRole('dialog', { name: '测试弹层' });
+
+      expect(backdrop.style.getPropertyValue('--dialog-viewport-height')).toBe('468px');
+      expect(backdrop.style.getPropertyValue('--dialog-viewport-width')).toBe('352px');
+      expect(backdrop.style.getPropertyValue('--dialog-viewport-top')).toBe('12px');
+      expect(backdrop.style.getPropertyValue('--dialog-viewport-left')).toBe('4px');
+
+      viewportState.height = 420;
+      viewportState.width = 340;
+      viewportState.offsetTop = 18;
+      viewportState.offsetLeft = 7;
+      viewportState.dispatchEvent(new Event('scroll'));
+
+      expect(backdrop.style.getPropertyValue('--dialog-viewport-height')).toBe('420px');
+      expect(backdrop.style.getPropertyValue('--dialog-viewport-width')).toBe('340px');
+      expect(backdrop.style.getPropertyValue('--dialog-viewport-top')).toBe('18px');
+      expect(backdrop.style.getPropertyValue('--dialog-viewport-left')).toBe('7px');
+
+      unmount();
+      expect(removeEventListener).toHaveBeenCalledWith('resize', expect.any(Function));
+      expect(removeEventListener).toHaveBeenCalledWith('scroll', expect.any(Function));
+    } finally {
+      if (originalVisualViewport) Object.defineProperty(window, 'visualViewport', originalVisualViewport);
+      else Reflect.deleteProperty(window, 'visualViewport');
+    }
+  });
+
   it('closes when the backdrop is clicked', () => {
     const onClose = vi.fn();
     render(
@@ -133,6 +178,13 @@ describe('BaseDialog', () => {
       /\.dialog-close-button:hover\s*\{[^}]*transform:\s*none;/s,
     );
     expect(componentCss).toMatch(/button:focus-visible:not\(:disabled\)\s*\{[^}]*transform:\s*none;/s);
+  });
+
+  it('uses viewport-relative mobile sheets and suppresses old-engine pointer outlines', () => {
+    expect(componentCss).toMatch(/@keyframes dialogSheetSlideUp\s*\{[^}]*transform:\s*translateY\(100%\);/s);
+    expect(componentCss).toMatch(/\.dialog-backdrop\.dialog-backdrop-centered\s*\{[^}]*align-items:\s*center;/s);
+    expect(componentCss).toMatch(/\.dialog-backdrop\s*\{[^}]*left:\s*var\(--dialog-viewport-left, 0px\);[^}]*right:\s*auto;[^}]*width:\s*var\(--dialog-viewport-width, 100%\);/s);
+    expect(componentCss).toMatch(/html\.pointer-input button:focus:not\(:disabled\)[\s\S]*?outline:\s*0;/);
   });
 
   it('can hide the visual title without removing the accessible dialog name', () => {

@@ -1455,6 +1455,17 @@ html[data-theme='dark'] .brand-title {
   }
 }
 
+@keyframes dialogSheetSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(100%);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
 @keyframes panelPop {
   from {
     opacity: 0;
@@ -2708,21 +2719,29 @@ html.dialog-open body {
     bottom: auto;
     height: var(--dialog-viewport-height, 100vh);
     height: var(--dialog-viewport-height, 100dvh);
+    left: var(--dialog-viewport-left, 0px);
     padding: 0;
+    right: auto;
     top: var(--dialog-viewport-top, 0px);
+    width: 100%;
+    width: var(--dialog-viewport-width, 100%);
+  }
+
+  .dialog-backdrop.dialog-backdrop-centered {
+    align-items: center;
   }
 
   .dialog {
-    animation: sheetSlideUp var(--motion-normal);
+    animation: dialogSheetSlideUp var(--motion-normal);
     border-radius: 18px 18px 0 0;
     max-height: 85vh;
     max-height: 85dvh;
     max-height: min(85vh, calc(var(--dialog-viewport-height, 100vh) - 8px));
     max-height: min(85dvh, calc(var(--dialog-viewport-height, 100dvh) - 8px));
-    max-width: 100vw;
+    max-width: 100%;
     min-width: 0;
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
-    width: 100vw;
+    width: 100%;
   }
 
   .dialog-body,
@@ -2845,6 +2864,14 @@ a:focus:not(:focus-visible),
 [role='button']:focus:not(:focus-visible),
 [role='switch']:focus:not(:focus-visible),
 [tabindex='0']:focus:not(:focus-visible) {
+  outline: 0;
+}
+
+html.pointer-input button:focus:not(:disabled),
+html.pointer-input a:focus,
+html.pointer-input [role='button']:focus,
+html.pointer-input [role='switch']:focus,
+html.pointer-input [tabindex='0']:focus {
   outline: 0;
 }
 
@@ -3339,8 +3366,8 @@ button:focus-visible:not(:disabled) {
     border-radius: 18px 18px 0 0;
     border-right: 0;
     margin: 0;
-    max-width: 100vw;
-    width: 100vw;
+    max-width: 100%;
+    width: 100%;
   }
 }
 

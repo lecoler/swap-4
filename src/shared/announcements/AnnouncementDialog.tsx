@@ -23,6 +23,7 @@ export function AnnouncementDialog(props: AnnouncementDialogProps) {
       bodyClassName="announcement-dialog-body"
       closeOnBackdrop={false}
       focusPanelOnOpen
+      mobilePlacement="center"
       onClose={props.onClose}
     >
       {props.loading ? (

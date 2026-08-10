@@ -1,9 +1,13 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import {
   checkCssSource,
   checkTsxSource,
   findFlexGapRequirements,
 } from '../../scripts/lib/css-compat.mjs';
+
+const indexSource = readFileSync(resolve(process.cwd(), 'index.html'), 'utf8');
 
 describe('CSS compatibility gate', () => {
   it('requires vendor pairs and dynamic viewport fallbacks', () => {
@@ -99,6 +103,14 @@ describe('CSS compatibility gate', () => {
       'focus-fallback',
       'selector-list-fallback',
     ]);
+  });
+
+  it('keeps the pointer and keyboard modality bootstrap for old focus engines', () => {
+    expect(indexSource).toContain("classList.add('pointer-input')");
+    expect(indexSource).toContain("classList.remove('pointer-input')");
+    expect(indexSource).toContain("addEventListener('touchstart'");
+    expect(indexSource).toContain("addEventListener('mousedown'");
+    expect(indexSource).toContain("addEventListener('keydown'");
   });
 
   it('rejects modern at-rules', () => {

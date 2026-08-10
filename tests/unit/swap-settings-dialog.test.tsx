@@ -139,7 +139,9 @@ describe('SwapSettingsDialog', () => {
     const originalScrollIntoView = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollIntoView');
     const visualViewport = Object.assign(new EventTarget(), {
       height: 468,
+      width: 352,
       offsetTop: 12,
+      offsetLeft: 4,
     }) as unknown as VisualViewport;
     const scrollIntoView = vi.fn();
     Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
@@ -152,7 +154,9 @@ describe('SwapSettingsDialog', () => {
 
     const backdrop = screen.getByRole('dialog', { name: '设置' });
     expect(backdrop.style.getPropertyValue('--dialog-viewport-height')).toBe('468px');
+    expect(backdrop.style.getPropertyValue('--dialog-viewport-width')).toBe('352px');
     expect(backdrop.style.getPropertyValue('--dialog-viewport-top')).toBe('12px');
+    expect(backdrop.style.getPropertyValue('--dialog-viewport-left')).toBe('4px');
     expect(scrollIntoView).toHaveBeenLastCalledWith({ block: 'center', inline: 'nearest' });
 
     unmount();

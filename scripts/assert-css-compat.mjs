@@ -106,6 +106,23 @@ for (const marker of [
   }
 }
 
+for (const marker of [
+  "classList.add('pointer-input')",
+  "classList.remove('pointer-input')",
+  "addEventListener('touchstart'",
+  "addEventListener('mousedown'",
+  "addEventListener('keydown'",
+]) {
+  if (!indexSource.includes(marker)) {
+    violations.push({
+      file: 'index.html',
+      line: 1,
+      rule: 'focus-modality-bootstrap',
+      message: `旧内核焦点输入方式检测缺少 ${JSON.stringify(marker)}`,
+    });
+  }
+}
+
 if (violations.length > 0) {
   console.error('CSS/交互状态兼容检查失败：');
   for (const violation of violations) {

@@ -111,6 +111,8 @@ describe('announcement UI', () => {
     const mobileStyles = announcementCss.slice(announcementCss.indexOf('@media (max-width: 640px)'));
     expect(mobileStyles).toMatch(/\.announcement-dialog\s*\{[^}]*align-self:\s*center;/s);
     expect(mobileStyles).toMatch(/\.announcement-dialog\s*\{[^}]*animation:\s*panelPop[^}]*border-radius:\s*18px;/s);
+    expect(mobileStyles).toMatch(/\.announcement-dialog\s*\{[^}]*width:\s*calc\(100% - 20px\);/s);
+    expect(mobileStyles).not.toMatch(/\.announcement-dialog\s*\{[^}]*100vw/s);
     expect(mobileStyles).toMatch(/\.announcement-dialog::before\s*\{[^}]*display:\s*none;/s);
   });
 
@@ -156,6 +158,7 @@ describe('announcement UI', () => {
     );
 
     const dialog = screen.getByRole('dialog', { name: 'MuskSwap 动态' });
+    expect(dialog.classList.contains('dialog-backdrop-centered')).toBe(true);
     fireEvent.click(dialog);
     expect(onClose).not.toHaveBeenCalled();
     expect(screen.getByText('2026.07.22').getAttribute('title')).toBe('2026/07/22 10:30');
