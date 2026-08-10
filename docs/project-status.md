@@ -206,7 +206,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-10 仓库验证快照
 
-- `pnpm run check:full` 通过：265 个测试文件、1851 个单元/组件测试全部通过；
+- `pnpm run check:full` 通过：265 个测试文件、1852 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1048 个模块。
 - `pnpm run test:e2e` 通过：43 个 Chromium 用例全部通过；旧设备专项 12 项覆盖
@@ -225,7 +225,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   最终贴合 568px 可视底边。本轮又在 390×844 局域网开发入口确认节目单详情命中层与
   卡片宽高仅相差 2px 边框且点击后详情立即可见；选币弹层 body 为 615/3101px，panel
   尾部 19px 只包含既有 18px padding 与边框，panel outline 为 `none`，无应用来源控制台
-  错误。验证期间未切换网络，也未触发签名、交易或链上写入。
+  错误。慢报价回归还在 390×844 下确认金额标签加载环由真实 14×14px `border-box`
+  元素绘制、2px 圆环边框正常且没有伪元素；Control Chrome 在同视口的本地入口复核
+  得到相同尺寸和 `spin` 动画，未发现应用来源控制台错误。验证期间未切换网络，也未触发
+  签名、交易或链上写入。
 - Native Wrap、Native Unwrap、Exact Output 提交和“提交后写入交易历史”
   四个历史失败已修复：BSC E2E RPC 补齐 `eth_estimateGas`，RouteFi 原生币输入
   独立等待后台 Gas Price readiness，钱包连接启用默认 Gas 刷新时立即重启共享

@@ -82,6 +82,22 @@ describe('theme', () => {
     expect(reducedMotionBlock).toMatch(/\.transaction-records-metric-skeleton,[\s\S]*?animation:\s*tokenRankingPulse 1\.4s/);
   });
 
+  it('draws the amount quote spinner on a fixed real element for legacy WebViews', () => {
+    const css = readStyle('components.css');
+    const spinnerRule = css.match(/\.input-spinner\s*{[^}]+}/)?.[0] ?? '';
+    const reducedMotionBlock = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+
+    expect(spinnerRule).toContain('animation: spin var(--loading-spin-duration) linear infinite;');
+    expect(spinnerRule).toContain('border: 2px solid var(--line);');
+    expect(spinnerRule).toContain('border-radius: 999px;');
+    expect(spinnerRule).toContain('border-top-color: var(--accent);');
+    expect(spinnerRule).toContain('box-sizing: border-box;');
+    expect(spinnerRule).toContain('height: 14px;');
+    expect(spinnerRule).toContain('width: 14px;');
+    expect(css).not.toContain('.input-spinner::before');
+    expect(reducedMotionBlock).toMatch(/\.input-spinner,[\s\S]*?animation-duration:\s*var\(--loading-spin-duration\)/);
+  });
+
   it('centers the branded runtime loader against the viewport', () => {
     const css = readStyle('components.css');
     const loaderRule = css.match(/\.network-pending-runtime-loader\s*{[^}]+}/)?.[0] ?? '';

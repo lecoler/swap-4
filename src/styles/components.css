@@ -1389,27 +1389,18 @@ html[data-theme='dark'] .brand-title {
 }
 
 .input-spinner {
+  animation: spin var(--loading-spin-duration) linear infinite;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  border-top-color: var(--accent);
+  box-sizing: border-box;
   display: inline-block;
   flex: 0 0 14px;
   height: 14px;
   line-height: 0;
   min-height: 14px;
   min-width: 14px;
-  position: relative;
   width: 14px;
-}
-
-.input-spinner::before {
-  animation: spin var(--loading-spin-duration) linear infinite;
-  border: 2px solid var(--line);
-  border-radius: 999px;
-  border-top-color: var(--accent);
-  bottom: 0;
-  content: '';
-  left: 0;
-  position: absolute;
-  right: 0;
-  top: 0;
 }
 
 .amount-refresh-loading {
@@ -3399,7 +3390,7 @@ button:focus-visible:not(:disabled) {
   }
 
   .risk-indicator-loading .risk-indicator-icon,
-  .input-spinner::before,
+  .input-spinner,
   .loading-inline {
     /* 功能性 loading 始终保留原动画，确保状态反馈不会被系统偏好静默禁用。 */
     animation-duration: var(--loading-spin-duration) !important;
