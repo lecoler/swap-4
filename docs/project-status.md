@@ -172,8 +172,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   浏览器/WebView、语言、时区、屏幕和原始 User-Agent 诊断信息；识别结果不上传，
   也不参与支持判断。模块入口之前现另有 ES5 经典启动监控和静态诊断页：不支持
   ES Modules、入口语法/资源失败、App 动态导入失败或 12 秒启动超时均会直接显示
-  原有升级提示及本机信息，不再因 `Unexpected token '='` 留下空白 `#app`；正常
-  页面完成渲染后监控即卸载。
+  原有升级提示及本机信息，不再因 `Unexpected token '='` 留下空白 `#app`。此前
+  `Application module failed to load` 会吞掉 App 分块的原始异常；现已区分动态导入
+  与首次渲染失败并显示异常名称和消息。旧 HTML 引用已删除 hash 分块或临时网络失败
+  时，同一标签页会自动刷新一次；成功后清除标记，连续失败则停留在诊断页而不循环。
+  正常页面完成渲染后监控即卸载。
 - 旧移动 WebView 的共享弹层现统一跟随 `visualViewport` 的宽、高和横纵偏移：
   bottom sheet 使用百分比宽度贴合可视底边并完整从底部进入，公告显式保持中央定位；
   触摸/鼠标焦点通过输入方式状态移除不跟随圆角的矩形 outline，键盘焦点提示保持不变。
@@ -190,10 +193,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - `pnpm run check:full` 通过：265 个测试文件、1846 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1048 个模块。
-- `pnpm run test:e2e` 通过：38 个 Chromium 用例全部通过；旧设备专项 9 项覆盖
+- `pnpm run test:e2e` 通过：40 个 Chromium 用例全部通过；旧设备专项 11 项覆盖
   360×568、360×740、390×844、768×900 与 1280×900，并验证 bottom sheet
   底边、公告居中、遮罩覆盖及圆角触摸焦点；入口语法错误专项会注入
-  `Unexpected token '='` 并确认静态诊断页可见。另以 Control Chrome 在 390×844
+  `Unexpected token '='` 并确认静态诊断页可见，App 分块专项还会核对原始语法错误
+  及首个 hash 分块 404 后的一次性自动恢复。另以 Control Chrome 在 390×844
   本地生产预览中核对设置弹层为 390×639、底边 844，公告中心偏差小于 0.01px；
   本次同时确认正常入口已移除隐藏 fallback、App 完整挂载且控制台无错误。
   未连接钱包、未切换网络，也未触发签名或链上请求。

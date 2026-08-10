@@ -4,6 +4,8 @@ const REQUIRED_STARTUP_MARKERS = [
   'showStartupFailure',
   'Module script failed to load',
   'Application entry timeout',
+  'vite:preloadError',
+  'preloadReloadKey',
 ];
 
 const REQUIRED_BUILD_TARGET = 'es2020';

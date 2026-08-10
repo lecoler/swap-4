@@ -75,6 +75,7 @@
         var startupFallback = document.getElementById('startup-browser-fallback');
         var startupFinished = false;
         var startupTimer = 0;
+        var preloadReloadKey = 'w.startup.preloadReload.v1';
 
         function setStartupText(id, value) {
           var element = document.getElementById(id);
@@ -118,6 +119,37 @@
             return 'Unknown';
           }
           return 'Unknown';
+        }
+
+        function readStartupErrorMessage(reason) {
+          if (reason && reason.message) return String(reason.message);
+          return reason ? String(reason) : '';
+        }
+
+        function formatStartupError(prefix, reason) {
+          var name = reason && reason.name ? String(reason.name) : '';
+          var message = readStartupErrorMessage(reason);
+          var detail = message;
+          if (name && message && message.indexOf(name + ':') !== 0) detail = name + ': ' + message;
+          if (!detail) detail = name;
+          if (detail.length > 500) detail = detail.slice(0, 499) + '…';
+          return detail ? prefix + ': ' + detail : prefix;
+        }
+
+        function tryReloadAfterPreloadError(reason) {
+          var message = readStartupErrorMessage(reason);
+          var isResourceFailure = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload CSS|Load failed/i.test(message);
+          if (!isResourceFailure) return false;
+          try {
+            if (!window.sessionStorage || window.sessionStorage.getItem(preloadReloadKey) === '1') {
+              return false;
+            }
+            window.sessionStorage.setItem(preloadReloadKey, '1');
+            window.location.reload();
+            return true;
+          } catch (error) {
+            return false;
+          }
         }
 
         function fillStartupDiagnostics(reason) {
@@ -165,8 +197,14 @@
         function markStartupReady() {
           startupFinished = true;
           if (startupTimer) window.clearTimeout(startupTimer);
+          try {
+            if (window.sessionStorage) window.sessionStorage.removeItem(preloadReloadKey);
+          } catch (error) {
+            // Storage can be unavailable in restricted wallet WebViews.
+          }
           window.removeEventListener('error', handleStartupError, true);
           window.removeEventListener('unhandledrejection', handleStartupRejection, false);
+          window.removeEventListener('vite:preloadError', handleVitePreloadError, false);
         }
 
         function handleStartupError(event) {
@@ -187,8 +225,17 @@
           var reason = event && event.reason;
           var message = reason && reason.message ? String(reason.message) : String(reason || '');
           if (/SyntaxError|Unexpected token|module script|dynamically imported module/i.test(message)) {
-            showStartupFailure(message || 'Application module failed to load');
+            showStartupFailure(formatStartupError('应用模块加载失败', reason));
           }
+        }
+
+        function handleVitePreloadError(event) {
+          var reason = event && event.payload;
+          if (tryReloadAfterPreloadError(reason)) {
+            if (event && event.preventDefault) event.preventDefault();
+            return;
+          }
+          showStartupFailure(formatStartupError('应用模块资源加载失败', reason));
         }
 
         window.__MUSKSWAP_STARTUP__ = {
@@ -197,6 +244,7 @@
         };
         window.addEventListener('error', handleStartupError, true);
         window.addEventListener('unhandledrejection', handleStartupRejection, false);
+        window.addEventListener('vite:preloadError', handleVitePreloadError, false);
 
         var moduleProbe = document.createElement('script');
         if (!('noModule' in moduleProbe)) {

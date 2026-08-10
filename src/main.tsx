@@ -7,6 +7,18 @@ interface StartupBridge {
   ready: () => void;
 }
 
+function formatStartupFailure(label: string, reason: unknown): string {
+  if (typeof reason === 'string') return reason ? `${label}: ${reason}` : label;
+  if (!reason || typeof reason !== 'object') return label;
+  const error = reason as { message?: unknown; name?: unknown };
+  const name = typeof error.name === 'string' ? error.name : '';
+  const message = typeof error.message === 'string' ? error.message : '';
+  const detail = name && message && !message.startsWith(`${name}:`)
+    ? `${name}: ${message}`
+    : message || name;
+  return detail ? `${label}: ${detail.slice(0, 500)}` : label;
+}
+
 const startupBridge = (
   window as Window & { __MUSKSWAP_STARTUP__?: StartupBridge }
 ).__MUSKSWAP_STARTUP__;
@@ -41,11 +53,22 @@ if (!supportReport.supported) {
     .catch(() => undefined);
 } else {
   // 通过能力检测后再加载业务模块，避免不支持 BigInt 的内核提前解析业务代码导致白屏。
-  void import('./app/App')
-    .then(({ App }) => {
-      root.textContent = '';
-      render(<App />, root);
-      startupBridge?.ready();
-    })
-    .catch(() => startupBridge?.fail('Application module failed to load'));
+  void import('./app/App').then(
+    ({ App }) => {
+      const useEnglish = navigator.language.toLowerCase().startsWith('en');
+      const renderFailureLabel = useEnglish ? 'Application rendering failed' : '应用首次渲染失败';
+      try {
+        root.textContent = '';
+        render(<App />, root);
+        startupBridge?.ready();
+      } catch (error) {
+        startupBridge?.fail(formatStartupFailure(renderFailureLabel, error));
+      }
+    },
+    (error: unknown) => {
+      const useEnglish = navigator.language.toLowerCase().startsWith('en');
+      const moduleFailureLabel = useEnglish ? 'Application module load failed' : '应用模块加载失败';
+      startupBridge?.fail(formatStartupFailure(moduleFailureLabel, error));
+    },
+  );
 }
