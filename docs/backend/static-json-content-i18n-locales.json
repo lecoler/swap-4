@@ -1,0 +1,51 @@
+{
+  "schemaVersion": 1,
+  "defaultLocale": "en-US",
+  "locales": [
+    {
+      "tag": "en-US",
+      "languageCode": "en",
+      "regionCode": "US",
+      "displayName": "英语（美国）",
+      "nativeName": "English",
+      "required": true,
+      "sortOrder": 10
+    },
+    {
+      "tag": "zh-CN",
+      "languageCode": "zh",
+      "regionCode": "CN",
+      "displayName": "简体中文",
+      "nativeName": "简体中文",
+      "required": false,
+      "sortOrder": 20
+    },
+    {
+      "tag": "zh-TW",
+      "languageCode": "zh",
+      "regionCode": "TW",
+      "displayName": "繁体中文",
+      "nativeName": "繁體中文",
+      "required": false,
+      "sortOrder": 30
+    },
+    {
+      "tag": "ko-KR",
+      "languageCode": "ko",
+      "regionCode": "KR",
+      "displayName": "韩语",
+      "nativeName": "한국어",
+      "required": false,
+      "sortOrder": 40
+    },
+    {
+      "tag": "ja-JP",
+      "languageCode": "ja",
+      "regionCode": "JP",
+      "displayName": "日语",
+      "nativeName": "日本語",
+      "required": false,
+      "sortOrder": 50
+    }
+  ]
+}
