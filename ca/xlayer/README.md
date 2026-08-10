@@ -38,12 +38,15 @@ Handler Profile 已加入前端生产网络入口。
 
 RouteFi 合约不固化在 Handler runtime。当前候选验证使用：
 
-- QuoteEngine：`0x63b97Dd0166818ca02105D61700D006d6dA64279`
+- QuoteEngine：`0xbbFD4A75e1248618aA80005C901dbA91C02f4354`
 - SwapExecutor：`0xADf8b491D43E0Fce4596927427c51d263D4B61cb`
 
-地址、runtime、固定区块、Oracle、Sequencer、五个 V2、官方 Uniswap V3
-Factory/Router/Quoter/PositionManager、RouteFi Adapter 和 Algebra 证据见
-[`../../scripts/fixtures/xlayer-mainnet-evidence.json`](../../scripts/fixtures/xlayer-mainnet-evidence.json)。
+当前 QuoteEngine 已在 X Layer 官方 RPC 与 OKX RPC 完成 runtime、非代理槽、
+Exact Input、Exact Output 和 route hash 只读验证。地址、Oracle、Sequencer、
+五个 V2、官方 Uniswap V3 Factory/Router/Quoter/PositionManager、RouteFi
+Adapter 和 Algebra 的历史固定区块证据见
+[`../../scripts/fixtures/xlayer-mainnet-evidence.json`](../../scripts/fixtures/xlayer-mainnet-evidence.json)；
+其中 QuoteEngine 项是区块 `67430000` 的历史快照，不作为当前 Profile 地址源。
 
 ## 候选门禁
 

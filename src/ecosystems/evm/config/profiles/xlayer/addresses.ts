@@ -7,8 +7,12 @@ export {
   X_LAYER_WETH_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
 } from '../../chain-addresses';
+// User-provided RouteFi QuoteEngine. Verified on X Layer chain 196 through
+// https://web3.okx.com/zh-hans/explorer/x-layer/evm/address/0xbbFD4A75e1248618aA80005C901dbA91C02f4354
+// and X Layer/OKX RPC endpoints near block 67598767: 13,777-byte runtime,
+// empty EIP-1967 proxy slots, Exact Input/Output and route hashing all passed.
 export const X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS =
-  '0x63b97Dd0166818ca02105D61700D006d6dA64279' as const;
+  '0xbbFD4A75e1248618aA80005C901dbA91C02f4354' as const;
 export const X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS =
   '0xADf8b491D43E0Fce4596927427c51d263D4B61cb' as const;
 // Verified on X Layer:

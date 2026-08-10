@@ -100,7 +100,7 @@ describe('RouteFi Onchain config', () => {
       chainId: 196,
       chainName: 'X Layer',
       contracts: {
-        quoteEngine: '0x63b97Dd0166818ca02105D61700D006d6dA64279',
+        quoteEngine: '0xbbFD4A75e1248618aA80005C901dbA91C02f4354',
         swapExecutor: '0xADf8b491D43E0Fce4596927427c51d263D4B61cb',
       },
       defaultSlippageBps: 100,

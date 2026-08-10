@@ -354,7 +354,7 @@ describe('handler prices', () => {
       abi: handlerInternalAnchorPriceAbi,
       data: call.mock.calls[0][0].data,
     }).args).toEqual([
-      '0x63b97Dd0166818ca02105D61700D006d6dA64279',
+      '0xbbFD4A75e1248618aA80005C901dbA91C02f4354',
       [xLayerUsdc.address],
     ]);
     expect(buildHandlerPriceContextKey(196)).toBe(

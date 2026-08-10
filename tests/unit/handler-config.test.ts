@@ -105,7 +105,7 @@ describe('handler config', () => {
       swapExecutor: '0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e',
     });
     expect(getHandlerRouteFiContracts(196)).toEqual({
-      quoteEngine: '0x63b97Dd0166818ca02105D61700D006d6dA64279',
+      quoteEngine: '0xbbFD4A75e1248618aA80005C901dbA91C02f4354',
       swapExecutor: '0xADf8b491D43E0Fce4596927427c51d263D4B61cb',
     });
     expect(getHandlerRouteFiContracts(4663)).toEqual({
