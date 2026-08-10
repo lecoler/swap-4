@@ -32,11 +32,29 @@ describe('startup compatibility gate', () => {
 
   it('requires the documented production target', () => {
     const unsupportedTarget = viteConfigSource.replace(
-      "target: 'es2020'",
-      "target: 'esnext'",
+      /(\bbuild\s*:\s*\{\s*target\s*:\s*["'])es2020/,
+      '$1esnext',
     );
 
     expect(checkStartupCompatibility(indexSource, unsupportedTarget))
       .toEqual(expect.arrayContaining([expect.objectContaining({ rule: 'build-target' })]));
+  });
+
+  it.each([
+    [
+      'development source transform',
+      /(\besbuild\s*:\s*\{\s*target\s*:\s*["'])es2020/,
+      'development-target',
+    ],
+    [
+      'dependency prebundle',
+      /(\besbuildOptions\s*:\s*\{\s*target\s*:\s*["'])es2020/,
+      'dependency-target',
+    ],
+  ])('requires the documented %s target', (_name, pattern, rule) => {
+    const unsupportedTarget = viteConfigSource.replace(pattern, '$1esnext');
+
+    expect(checkStartupCompatibility(indexSource, unsupportedTarget))
+      .toEqual(expect.arrayContaining([expect.objectContaining({ rule })]));
   });
 });

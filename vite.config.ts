@@ -201,8 +201,16 @@ export default defineConfig(async ({ command, mode }) => {
         buffer: 'buffer/',
       },
     },
+    // Vite 开发服务器默认按 esnext 提供源码；旧 WebView 会在业务模块中的 `??=` 处解析失败。
+    // 与生产构建保持同一语法基线，便于直接用局域网开发地址进行旧设备联调。
+    esbuild: {
+      target: 'es2020',
+    },
     optimizeDeps: {
       include: ['buffer'],
+      esbuildOptions: {
+        target: 'es2020',
+      },
     },
     server: {
       host: '0.0.0.0',

@@ -6,9 +6,23 @@ const REQUIRED_STARTUP_MARKERS = [
   'Application entry timeout',
   'vite:preloadError',
   'preloadReloadKey',
+  'clearStartupTimeout',
 ];
 
 const REQUIRED_BUILD_TARGET = 'es2020';
+
+const REQUIRED_TARGETS = [
+  {
+    pattern: /\besbuild\s*:\s*\{\s*target\s*:\s*["']es2020["']/,
+    rule: 'development-target',
+    description: '开发源码转换',
+  },
+  {
+    pattern: /\boptimizeDeps\s*:\s*\{[\s\S]*?\besbuildOptions\s*:\s*\{\s*target\s*:\s*["']es2020["']/,
+    rule: 'dependency-target',
+    description: '开发依赖预构建',
+  },
+];
 
 const FORBIDDEN_CLASSIC_SCRIPT_SYNTAX = [
   { pattern: /=>/, description: 'arrow function' },
@@ -68,6 +82,17 @@ export function checkStartupCompatibility(indexSource, viteConfigSource) {
           message: `经典启动脚本包含旧 WebView 无法解析的 ${description}`,
         });
       }
+    }
+  }
+
+  for (const target of REQUIRED_TARGETS) {
+    if (!target.pattern.test(viteConfigSource)) {
+      violations.push({
+        file: 'vite.config.ts',
+        line: 1,
+        rule: target.rule,
+        message: `${target.description}目标必须保持项目兼容基线：${REQUIRED_BUILD_TARGET}`,
+      });
     }
   }
 

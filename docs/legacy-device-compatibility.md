@@ -9,9 +9,9 @@
 - Android Chrome / System WebView 80 及以上。
 - iOS Safari / WKWebView 14 及以上。
 - 当前稳定版 Chrome、Edge、Safari。
-- JavaScript 业务模块构建目标保持 ES2020/BigInt；低于上述基线的浏览器只保证页面可安全失败，不承诺完整交易能力。Vite 不会替项目转换 `index.html` 中的经典内联脚本，因此模块入口之前的启动脚本必须保持 ES5 可解析语法，不能使用箭头函数、`const`/`let`、默认参数、可选链、模板字符串等现代语法。
+- JavaScript 业务模块的 Vite 开发源码转换、开发依赖预构建和生产构建目标统一保持 ES2020/BigInt；低于上述基线的浏览器只保证页面可安全失败，不承诺完整交易能力。Vite 开发服务器默认按 `esnext` 提供源码，旧 WebView 可能直接在 `??=` 等语法处解析失败，因此三个目标不得只配置生产构建。Vite 也不会替项目转换 `index.html` 中的经典内联脚本，模块入口之前的启动脚本必须保持 ES5 可解析语法，不能使用箭头函数、`const`/`let`、默认参数、可选链、模板字符串等现代语法。
 - 启动能力检测失败时必须保留独立的升级提示、缺失能力与 12px 本机诊断信息。系统、浏览器/WebView、语言、时区、屏幕和原始 User-Agent 仅在页面本地展示，不上传；User-Agent 识别只能标注运行环境供反馈排查，不得参与支持判断或交易逻辑。
-- `#app` 必须预置默认隐藏的静态启动失败页。经典启动脚本在不支持 ES Modules、入口脚本语法/网络加载失败或 12 秒内未完成首屏挂载时直接显示该页面；`main.tsx` 只有在升级提示或业务 App 已安全呈现后才关闭启动监控。运行时能力检测不能替代这一解析阶段保护。App 动态导入与首次渲染必须分别捕获，并把原始异常名称和消息写入“启动失败原因”，不得再用 `Application module failed to load` 之类固定文案吞掉真实原因。
+- `#app` 必须预置默认隐藏的静态启动失败页。经典启动脚本在不支持 ES Modules、入口脚本语法/网络加载失败或 12 秒内未完成首屏挂载时直接显示该页面；任何具体启动错误一经显示就必须取消超时计时器，不能稍后被 `Application entry timeout` 覆盖。`main.tsx` 只有在升级提示或业务 App 已安全呈现后才关闭启动监控。运行时能力检测不能替代这一解析阶段保护。App 动态导入与首次渲染必须分别捕获，并把原始异常名称和消息写入“启动失败原因”，不得再用 `Application module failed to load` 之类固定文案吞掉真实原因。
 - Vite 动态依赖预加载失败时监听 `vite:preloadError` 并保留 `event.payload`。对旧 HTML 引用已删除 hash 文件、临时网络中断等资源型错误，同一标签页只自动刷新一次；成功启动后清除重试标记，第二次仍失败则停止自动刷新并显示原始错误，严禁形成刷新循环。语法错误和首次渲染异常不自动刷新。
 
 ## 关键视觉与交互契约
@@ -41,7 +41,7 @@
 - `button:focus` 被直接清除且没有基础焦点回退；
 - `index.html` 缺少触摸/鼠标与键盘输入方式切换，导致旧内核触摸焦点显示矩形 outline；
 - `index.html` 经典启动脚本使用旧 WebView 无法解析的现代 JavaScript，或缺失静态白屏降级、启动桥接、模块加载失败和超时保护；
-- Vite 生产模块构建目标偏离项目固定的 ES2020/BigInt 基线；
+- Vite 开发源码、开发依赖预构建或生产模块构建目标偏离项目固定的 ES2020/BigInt 基线；
 - `:focus-visible` 与旧内核可识别的 hover/状态选择器混写，或 `user-select` 缺少 WebKit 配对；
 - 带 `active` / `selected` 状态的按钮缺少 ARIA 状态，或 switch 缺少 `aria-checked`。
 
@@ -68,7 +68,7 @@ pnpm exec playwright test e2e/legacy-ui-compat.spec.ts
 
 发布前仍执行 `pnpm run check:full`。真实旧机或云真机用于补充验证 WebView 厂商差异，但不能替代上述静态门禁和视口回归。
 
-`e2e/unsupported-browser.spec.ts` 另会把生产入口或 App 动态分块替换为可稳定触发 `Unexpected token '='` 的无效模块，确认错误名称和消息会进入静态诊断页；同时模拟首个 App hash 分块返回 404，确认页面只自动刷新一次、随后恢复并清除重试标记，而不是留下空白 `#app` 或形成刷新循环。
+`e2e/unsupported-browser.spec.ts` 另会把生产入口或 App 动态分块替换为可稳定触发 `Unexpected token '='` 的无效模块，确认错误名称和消息会进入静态诊断页，且经过启动超时窗口后仍保持原始原因；同时模拟首个 App hash 分块返回 404，确认页面只自动刷新一次、随后恢复并清除重试标记，而不是留下空白 `#app` 或形成刷新循环。
 
 ## 新增 UI 检查清单
 

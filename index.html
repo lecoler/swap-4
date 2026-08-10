@@ -74,6 +74,7 @@
         var appRoot = document.getElementById('app');
         var startupFallback = document.getElementById('startup-browser-fallback');
         var startupFinished = false;
+        var startupFailureShown = false;
         var startupTimer = 0;
         var preloadReloadKey = 'w.startup.preloadReload.v1';
 
@@ -170,10 +171,18 @@
           setStartupText('startup-diagnostic-user-agent', userAgent);
         }
 
+        function clearStartupTimeout() {
+          if (!startupTimer) return;
+          window.clearTimeout(startupTimer);
+          startupTimer = 0;
+        }
+
         function showStartupFailure(reason) {
           var language = navigator.language || navigator.browserLanguage || '';
           var useEnglish = language.toLowerCase().indexOf('en') === 0;
           if (startupFinished || !startupFallback || !appRoot) return;
+          startupFailureShown = true;
+          clearStartupTimeout();
           if (startupFallback.parentNode !== appRoot) {
             appRoot.innerHTML = '';
             appRoot.appendChild(startupFallback);
@@ -196,7 +205,7 @@
 
         function markStartupReady() {
           startupFinished = true;
-          if (startupTimer) window.clearTimeout(startupTimer);
+          clearStartupTimeout();
           try {
             if (window.sessionStorage) window.sessionStorage.removeItem(preloadReloadKey);
           } catch (error) {
@@ -283,9 +292,11 @@
         var startupTimeout = typeof configuredTimeout === 'number' && configuredTimeout > 0
           ? configuredTimeout
           : 12000;
-        startupTimer = window.setTimeout(function () {
-          showStartupFailure('Application entry timeout');
-        }, startupTimeout);
+        if (!startupFailureShown) {
+          startupTimer = window.setTimeout(function () {
+            showStartupFailure('Application entry timeout');
+          }, startupTimeout);
+        }
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

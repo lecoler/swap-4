@@ -17,7 +17,7 @@ Solana 报价仍保持核心同步依赖；只有排行榜购买、交易历史�
 
 | 资源 | gzip | 预算/结论 |
 | --- | ---: | --- |
-| `index.html` | 3,899B / 3.81KiB | 内含 ES5 启动监控、Vite 分块失败的一次性刷新恢复和默认隐藏的静态诊断页；正常启动不新增请求或进入可见布局，只有动态资源加载失败时才至多自动刷新一次，并在连续失败时展示原始异常 |
+| `index.html` | 3,944B / 3.85KiB | 内含 ES5 启动监控、Vite 分块失败的一次性刷新恢复和默认隐藏的静态诊断页；正常启动不新增请求或进入可见布局，具体失败会取消超时计时器，只有动态资源加载失败时才至多自动刷新一次，并在连续失败时展示原始异常 |
 | `App-*.js` | 7,838B / 7.65KiB | App 壳只包含七条已接入 EVM 链的最小 descriptor、同步注入提示和异步探测入口；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态核心语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
 | `App` 静态闭包 | 15,650B / 15.28KiB | 2 个 chunk，`<1KiB` chunk 为 0 |
 | `injected-network-monitor-*.js` | 1,774B / 1.73KiB | 首轮异步加载并承载 1500ms 注入轮询、EIP-6963 观察及无授权网络探测；不进入 App/Solana 静态闭包 |
@@ -135,7 +135,8 @@ runtime 语言包由 `locale-loader` 直接动态导入，不再先下载
 
 ## 稳定加载边界
 
-- `index.html` 的经典启动脚本不参与 Vite 转译，只允许 ES5 可解析语法；静态失败页、原始异常格式化及 `vite:preloadError` 一次性刷新恢复均保留在 HTML 内，不能拆到可能自身加载或解析失败的异步 chunk。自动刷新使用标签页级标记防止循环，正常 App 挂载后立即清除。
+- Vite 开发源码转换、开发依赖预构建和生产构建目标统一为 ES2020；生产 `build.target` 继续覆盖顶层开发转换设置，现有生产语法基线和业务加载边界不变。旧设备通过局域网开发地址联调时，不再收到开发服务器原样输出的 `??=`。
+- `index.html` 的经典启动脚本不参与 Vite 转译，只允许 ES5 可解析语法；静态失败页、原始异常格式化及 `vite:preloadError` 一次性刷新恢复均保留在 HTML 内，不能拆到可能自身加载或解析失败的异步 chunk。自动刷新使用标签页级标记防止循环，具体启动失败会立即取消超时计时器，正常 App 挂载后立即清除。
 - `src/app/**` 不静态 import `src/ecosystems/evm/**` 或 `src/ecosystems/solana/**`。
 - AppShell 只通过动态 import 分发 `EvmShell` / `SolanaShell`；Solana SDK、Buffer shim、生态 endpoint 和 RPC 不进入 App chunk。
 - Vite 保持 `onlyExplicitManualChunks`；EVM vendor 分为 `evm-viem` 和

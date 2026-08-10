@@ -58,6 +58,10 @@ test('startup syntax errors fall back to diagnostics instead of a blank page', a
 });
 
 test('application chunk syntax errors expose the original failure detail', async ({ page }) => {
+  await page.addInitScript(() => {
+    (window as Window & { __MUSKSWAP_STARTUP_TIMEOUT_MS__?: number })
+      .__MUSKSWAP_STARTUP_TIMEOUT_MS__ = 100;
+  });
   await page.route(/\/assets\/App-[^/]+\.js(?:\?.*)?$/, async (route) => {
     await route.fulfill({
       body: 'var broken = function () = {};',
@@ -73,6 +77,8 @@ test('application chunk syntax errors expose the original failure detail', async
   await expect(page.locator('#startup-diagnostic-reason'))
     .toContainText(/Application module (?:resource )?load failed|应用模块(?:资源)?加载失败/);
   await expect(page.locator('#startup-diagnostic-reason')).toContainText(/SyntaxError|Unexpected token/);
+  await page.waitForTimeout(250);
+  await expect(page.locator('#startup-diagnostic-reason')).not.toHaveText('Application entry timeout');
 });
 
 test('a stale application chunk triggers one automatic refresh and recovers', async ({ page }) => {
