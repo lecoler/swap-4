@@ -255,14 +255,15 @@ describe('SwapPanel', () => {
   });
 
   it('replaces waiting loading with an insufficient-balance block once the balance resolves', async () => {
+    const onSubmit = vi.fn();
     render(
       <SwapPanel
         chainId={56}
         tokenIn={token}
         tokenOut={token}
-        payAmount="2"
+        payAmount="1"
         receiveAmount="1"
-        payBalance="1"
+        payBalance="0"
         walletConnected
         quoteAction={{ status: 'ready' }}
         submitAttemptPhase="waitingDependencies"
@@ -274,13 +275,15 @@ describe('SwapPanel', () => {
         onSwitchTokens={vi.fn()}
         onSettings={vi.fn()}
         onQuickAmount={vi.fn()}
-        onSubmit={vi.fn()}
+        onSubmit={onSubmit}
       />,
     );
 
     const button = await screen.findByRole('button', { name: '余额不足' }) as HTMLButtonElement;
     expect(button.disabled).toBe(true);
     expect(button.getAttribute('aria-busy')).toBeNull();
+    fireEvent.click(button);
+    expect(onSubmit).not.toHaveBeenCalled();
   });
 
   it('renders independent approval and trade actions for ordinary ERC-20 input', async () => {

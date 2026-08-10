@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { SwapApprovalPlan } from '../../src/ecosystems/evm/domains/wallet/swap-approval-mode';
 import {
+  hasInsufficientSwapBalance,
   resolveSwapAction,
   type SwapActionInput,
 } from '../../src/ecosystems/evm/features/swap/tx/swap-action-model';
@@ -81,8 +82,8 @@ describe('resolveSwapAction', () => {
 
   it('lets a resolved insufficient balance stop a waiting submit session', () => {
     expect(resolveSwapAction(readyInput({
-      payAmount: '2',
-      payBalance: '1.5',
+      payAmount: '1',
+      payBalance: '0',
       submitAttemptPhase: 'waitingDependencies',
     }))).toMatchObject({ kind: 'blocked', label: 'Insufficient balance', disabled: true });
   });
@@ -114,6 +115,7 @@ describe('resolveSwapAction', () => {
     [{ payAmount: '' }, 'Enter amount'],
     [{ payAmount: '0' }, 'Enter amount'],
     [{ payAmount: '0.0.1212' }, 'Invalid amount'],
+    [{ payAmount: '1', payBalance: '0' }, 'Insufficient balance'],
     [{ payAmount: '2', payBalance: '1.5' }, 'Insufficient balance'],
   ] satisfies Array<[Partial<SwapActionInput>, string]>)('blocks invalid form state %#', (overrides, label) => {
     expect(resolveSwapAction(readyInput(overrides))).toMatchObject({ kind: 'blocked', label, disabled: true });
@@ -146,6 +148,26 @@ describe('resolveSwapAction', () => {
       submitAttemptPhase,
     })).kind).toBe(kind);
   });
+});
+
+describe('hasInsufficientSwapBalance', () => {
+  it.each(['0', '0.0', '0.000000', '.0'])(
+    'treats a formatted zero balance (%s) as insufficient for a positive amount',
+    (balance) => {
+      expect(hasInsufficientSwapBalance('0.0000001', balance)).toBe(true);
+    },
+  );
+
+  it('allows an amount exactly equal to the resolved balance', () => {
+    expect(hasInsufficientSwapBalance('1', '1.0000')).toBe(false);
+  });
+
+  it.each([undefined, '', '--'])(
+    'does not mislabel an unavailable balance (%s) as insufficient',
+    (balance) => {
+      expect(hasInsufficientSwapBalance('1', balance)).toBe(false);
+    },
+  );
 });
 
 describe('deriveQuoteActionSnapshot', () => {

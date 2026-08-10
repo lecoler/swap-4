@@ -19,6 +19,7 @@ import type {
 interface MockRouteFiOptions {
   previewDelayMs?: number;
   finalDelayMs?: number;
+  nativeBalance?: bigint;
   onRpcPayload?: (requests: readonly JsonRpcRequest[], isBatch: boolean) => void;
   onQuoteResponse?: () => void;
 }
@@ -53,6 +54,10 @@ const USD_PRICE_X18 = 1_000_000_000_000_000_000n;
 const MOCK_POOL_ID = `0x${'12'.repeat(32)}` as const;
 const MOCK_HOOKS = '0x7777777777777777777777777777777777777777';
 const handlerMockAbi = [...handlerDetectAbi, ...handlerPriceAbi] as const;
+
+function nativeBalance(options: MockRouteFiOptions): bigint {
+  return options.nativeBalance ?? MOCK_BALANCE;
+}
 
 const MULTICALL3_AGGREGATE3_ABI = [
   {
@@ -253,7 +258,7 @@ async function handleEthCall(call: Record<string, unknown>, options: MockRouteFi
 
   if (to === MULTICALL3_ADDRESS.toLowerCase()) {
     if (data.startsWith('0x82ad56cb')) return encodeMulticallResults(data, options);
-    if (data.startsWith('0x4d2301cc')) return uint256Word(MOCK_BALANCE);
+    if (data.startsWith('0x4d2301cc')) return uint256Word(nativeBalance(options));
     return encodeLegacyMulticallBalances();
   }
 
@@ -313,7 +318,7 @@ async function handleRpcRequest(request: JsonRpcRequest, options: MockRouteFiOpt
   if (request.method === 'eth_call') {
     result = await handleEthCall((request.params?.[0] as Record<string, unknown> | undefined) ?? {}, options);
   } else if (request.method === 'eth_getBalance') {
-    result = `0x${MOCK_BALANCE.toString(16)}`;
+    result = `0x${nativeBalance(options).toString(16)}`;
   } else if (request.method === 'eth_estimateGas') {
     result = '0x30d40';
   } else if (request.method === 'eth_gasPrice') {

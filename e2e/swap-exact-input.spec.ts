@@ -48,6 +48,22 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   });
 });
 
+test('a resolved zero input balance disables the swap and never submits a transaction', async ({ page }) => {
+  await installMockWallet(page);
+  await mockRouteFi(page, { nativeBalance: 0n });
+  await mockGeckoTerminal(page);
+  await mockGoPlus(page);
+
+  await page.goto('/');
+  await connectMockWallet(page);
+  await page.getByLabel('支付').fill('1');
+
+  await expect(page.getByLabel('接收')).toHaveValue('0.99');
+  await expect(page.locator('.swap-cta')).toHaveText('余额不足');
+  await expect(page.locator('.swap-cta')).toBeDisabled();
+  await expect.poll(async () => (await getMockWalletTransactions(page)).length).toBe(0);
+});
+
 test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
   await mockRouteFi(page);

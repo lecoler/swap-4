@@ -162,7 +162,7 @@ describe('useSwapSubmit', () => {
     const setStatus = vi.fn();
     const input = readyRouteFiInput({
       balanceReady: true,
-      payBalance: '0.5',
+      payBalance: '0',
       setStatus,
     });
     render(<Harness input={input} />);

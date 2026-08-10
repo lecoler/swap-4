@@ -79,15 +79,20 @@ export interface SwapActionInput {
 
 type ParsedAmount = { whole: string; fraction: string };
 
-function parsePositiveDecimal(value: string): ParsedAmount | 'empty' | 'invalid' {
+function parseDecimal(value: string): ParsedAmount | 'empty' | 'invalid' {
   const trimmed = value.trim();
   if (!trimmed) return 'empty';
   if (!/^(?:\d+(?:\.\d*)?|\.\d+)$/.test(trimmed)) return 'invalid';
   const [rawWhole = '0', rawFraction = ''] = trimmed.split('.');
   const whole = rawWhole.replace(/^0+(?=\d)/, '') || '0';
   const fraction = rawFraction.replace(/0+$/, '');
-  if (whole === '0' && !fraction) return 'empty';
   return { whole, fraction };
+}
+
+function parsePositiveDecimal(value: string): ParsedAmount | 'empty' | 'invalid' {
+  const parsed = parseDecimal(value);
+  if (parsed === 'empty' || parsed === 'invalid') return parsed;
+  return parsed.whole === '0' && !parsed.fraction ? 'empty' : parsed;
 }
 
 function isGreaterDecimal(left: ParsedAmount, right: ParsedAmount): boolean {
@@ -100,7 +105,9 @@ function isGreaterDecimal(left: ParsedAmount, right: ParsedAmount): boolean {
 export function hasInsufficientSwapBalance(amount: string, balance: string | undefined): boolean {
   if (balance === undefined) return false;
   const parsedAmount = parsePositiveDecimal(amount);
-  const parsedBalance = parsePositiveDecimal(balance);
+  // Zero is a resolved balance, not an empty/loading state. Keep the positive-only
+  // parser for user input, but accept non-negative zero for the wallet balance.
+  const parsedBalance = parseDecimal(balance);
   if (
     parsedAmount === 'empty'
     || parsedAmount === 'invalid'

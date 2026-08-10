@@ -57,7 +57,7 @@ describe('waitForExistingSubmitReadiness', () => {
     } as unknown as UseSwapSubmitInput;
 
     const waiting = waitForExistingSubmitReadiness(() => input, Date.now() + 1_000);
-    input.payBalance = '0.5';
+    input.payBalance = '0';
     input.balanceReady = true;
     await vi.advanceTimersByTimeAsync(16);
 
