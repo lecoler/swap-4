@@ -187,6 +187,12 @@ describe('BaseDialog', () => {
     expect(componentCss).toMatch(/html\.pointer-input button:focus:not\(:disabled\)[\s\S]*?outline:\s*0;/);
   });
 
+  it('gives tall dialog content an explicit legacy-safe scrolling flex area', () => {
+    expect(componentCss).toMatch(
+      /\.dialog-body\s*\{[^}]*-webkit-overflow-scrolling:\s*touch;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto;[^}]*touch-action:\s*pan-y;/s,
+    );
+  });
+
   it('can hide the visual title without removing the accessible dialog name', () => {
     render(
       <BaseDialog open title="代币详情" hideTitle onClose={vi.fn()}>

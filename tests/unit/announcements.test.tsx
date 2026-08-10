@@ -120,8 +120,8 @@ describe('announcement UI', () => {
     expect(announcementCss).toMatch(/\.announcement-dialog\s*\{[^}]*max-height:\s*60vh;[^}]*max-height:\s*60dvh;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog:focus\s*\{[^}]*outline:\s*0;/s);
     expect(announcementCss).toMatch(/\.announcement-dialog-body\s*\{[^}]*padding:\s*6px 0;/s);
-    expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group\s*\{[^}]*margin-left:\s*5\.5px;/s);
-    expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group::before\s*\{[^}]*width:\s*5px;[^}]*height:\s*32px;[^}]*background:\s*var\(--accent\);[^}]*content:\s*'';/s);
+    expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group\s*\{[^}]*--w-gap:\s*0;[^}]*margin-left:\s*5\.5px;/s);
+    expect(announcementCss).toMatch(/\.announcement-dialog \.dialog-title-group::before\s*\{[^}]*width:\s*5px;[^}]*height:\s*32px;[^}]*background:\s*var\(--accent\);[^}]*content:\s*'';[^}]*margin-right:\s*8px;/s);
     expect(announcementCss).toMatch(/\.announcement-timeline::before\s*\{[^}]*top:\s*10px;[^}]*background:\s*var\(--line\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-item\s*\{[^}]*grid-template-columns:\s*24px minmax\(0, 1fr\);/s);
     expect(announcementCss).toMatch(/\.announcement-timeline-item:first-child:not\(:last-child\) \.announcement-timeline-rail::after\s*\{[^}]*top:\s*10px;[^}]*bottom:\s*-10px;[^}]*left:\s*8px;[^}]*width:\s*2px;[^}]*background:\s*var\(--accent\);/s);

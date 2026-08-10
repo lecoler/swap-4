@@ -111,6 +111,11 @@ test('mobile centered dialogs and pointer focus states keep their intended shape
   expect(backdropBox!.height).toBeCloseTo(viewport.height, 1);
   expect(announcementBox!.x + announcementBox!.width / 2).toBeCloseTo(viewport.width / 2, 1);
   expect(announcementBox!.y + announcementBox!.height / 2).toBeCloseTo(viewport.height / 2, 1);
+  const announcementTitleSpacing = await announcementPanel.locator('.dialog-title-group').evaluate((element) => ({
+    gap: getComputedStyle(element).gap,
+    barMarginRight: getComputedStyle(element, '::before').marginRight,
+  }));
+  expect(announcementTitleSpacing).toEqual({ gap: '0px', barMarginRight: '8px' });
   await announcementBackdrop.getByRole('button', { name: /关闭|Close/ }).click();
 
   const tokenButton = page.locator('.token-button').first();
@@ -213,6 +218,99 @@ test('mobile network selector keeps the last networks reachable inside the dialo
 
   await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
   await expect(lastNetwork).toBeInViewport();
+});
+
+test('mobile token selector keeps long token lists scrollable inside the shared dialog body', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 568 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await installMockWallet(page);
+  await page.goto('/');
+
+  await page.locator('.token-button').first().click();
+  const dialog = page.locator('.token-dialog');
+  const body = dialog.locator('.dialog-body');
+  await expect(dialog).toBeVisible();
+
+  const initialMetrics = await body.evaluate((element) => ({
+    clientHeight: element.clientHeight,
+    scrollHeight: element.scrollHeight,
+    flexGrow: getComputedStyle(element).flexGrow,
+    overflowY: getComputedStyle(element).overflowY,
+  }));
+  expect(initialMetrics.clientHeight).toBeGreaterThan(0);
+  expect(initialMetrics.scrollHeight).toBeGreaterThan(initialMetrics.clientHeight);
+  expect(initialMetrics.flexGrow).toBe('1');
+  expect(initialMetrics.overflowY).toBe('auto');
+
+  await body.hover();
+  await page.mouse.wheel(0, initialMetrics.scrollHeight);
+  await expect.poll(() => body.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+});
+
+test('mobile topbar remains attached to the visual top while the page scrolls', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 568 });
+  await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
+  await installMockWallet(page);
+  await page.goto('/');
+
+  const topbar = page.locator('.topbar');
+  await expect(topbar).toBeVisible();
+  await expect(page.locator('.token-ranking-panel')).toBeVisible();
+  const pageMetrics = await page.evaluate(() => ({
+    clientHeight: document.documentElement.clientHeight,
+    scrollHeight: document.documentElement.scrollHeight,
+  }));
+  expect(pageMetrics.scrollHeight).toBeGreaterThan(pageMetrics.clientHeight);
+  await page.locator('.swap-panel').hover();
+  await page.mouse.wheel(0, 900);
+  await expect.poll(() => page.evaluate(() => window.scrollY)).toBeGreaterThan(0);
+  await expect.poll(async () => (await topbar.boundingBox())?.y ?? Number.POSITIVE_INFINITY)
+    .toBeLessThanOrEqual(1);
+});
+
+test('mobile lineup details remain usable when the optional portal chunk fails', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });
+  await installMockWallet(page);
+  await page.addInitScript(() => {
+    const version = '2026-08-10.e2e.1';
+    localStorage.setItem('w.staticData.tokenRanking.v2:56', JSON.stringify({
+      schemaVersion: 2,
+      entry: {
+        version,
+        hash: 'a'.repeat(64),
+        url: `/data/token-ranking/56.${'a'.repeat(64)}.json`,
+      },
+      payload: {
+        schemaVersion: 1,
+        chainId: 56,
+        version,
+        updatedAt: '2026-08-10T00:00:00Z',
+        items: [{
+          address: '0x55d398326f99059ff775485246999027b3197955',
+          logoUrl: `/data/token-icons/56/${'b'.repeat(64)}.png`,
+          symbol: 'USDT',
+          status: 'launched',
+          description: 'Portal failure fallback details.',
+          visible: true,
+        }],
+      },
+    }));
+  });
+  await page.route(/\/assets\/tooltip-portal-[^/]+\.js$/, (route) => route.abort());
+  await page.goto('/');
+
+  const summary = page.locator('.token-ranking-summary').first();
+  await expect(summary).toBeVisible({ timeout: 15_000 });
+  const portalFailure = page.waitForEvent('requestfailed', {
+    predicate: (request) => /\/assets\/tooltip-portal-[^/]+\.js$/.test(request.url()),
+  });
+  await summary.click();
+  await portalFailure;
+
+  const details = page.locator('.token-ranking-detail-dialog');
+  await expect(details).toBeVisible();
+  await expect(details.locator('.token-ranking-description-panel')).toBeVisible();
 });
 
 test('loads the flex-gap fallback only when the layout capability probe fails', async ({ page }) => {

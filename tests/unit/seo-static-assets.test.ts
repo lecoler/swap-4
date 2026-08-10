@@ -80,7 +80,11 @@ describe('domain-neutral SEO static assets', () => {
     const baseStyles = readFileSync(resolve(process.cwd(), 'src/styles/base.css'), 'utf8');
     const baseTopbar = styles.slice(styles.indexOf('.topbar'), styles.indexOf('.brand'));
 
-    expect(baseStyles).toMatch(/html,\s*body,\s*#app\s*\{[^}]*overflow-x:\s*clip;/s);
+    const sharedRootRule = baseStyles.match(/html,\s*body,\s*#app\s*\{[^}]*\}/s)?.[0] ?? '';
+    const htmlRootRule = baseStyles.match(/html\s*\{[^}]*\}/s)?.[0] ?? '';
+    expect(sharedRootRule).not.toContain('overflow-x');
+    expect(htmlRootRule).toContain('overflow-x: hidden;');
+    expect(htmlRootRule).toContain('overflow-x: clip;');
     expect(baseTopbar).not.toContain('max-width: 1120px');
     expect(styles).toMatch(
       /@media \(min-width:\s*861px\)[\s\S]*?\.topbar\s*\{[^}]*max-width:\s*none;[^}]*width:\s*calc\(100% - 16px\);/s,

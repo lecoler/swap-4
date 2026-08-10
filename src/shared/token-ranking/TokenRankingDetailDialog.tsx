@@ -116,7 +116,7 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
     };
   }, [item, portalRenderer]);
 
-  if (!item || !portalRenderer || typeof document === 'undefined') return null;
+  if (!item || typeof document === 'undefined') return null;
 
   const dialog: ComponentChildren = (
     <BaseDialog
@@ -162,7 +162,9 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
     </BaseDialog>
   );
 
-  return portalRenderer(dialog, document.body);
+  // 旧 WebView 或弱网下 portal chunk 可能加载较慢/失败；先就地展示，成功后再挂到 body。
+  // 这样首次点击始终有反馈，同时正常路径仍保持独立 portal 的层叠上下文。
+  return portalRenderer ? portalRenderer(dialog, document.body) : dialog;
 }
 
 function translateStatus(status: ActiveStaticTokenRankingItem['status']): string {

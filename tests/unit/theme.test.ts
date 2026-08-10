@@ -91,7 +91,9 @@ describe('theme', () => {
     expect(loaderRule).toContain('left: 0;');
     expect(loaderRule).toContain('right: 0;');
     expect(loaderRule).toContain('top: 0;');
-    expect(loaderRule).toContain('place-items: center;');
+    expect(loaderRule).toContain('align-items: center;');
+    expect(loaderRule).toContain('display: flex;');
+    expect(loaderRule).toContain('justify-content: center;');
   });
 
   it('lets compact mobile select menus expand to the full option width', () => {

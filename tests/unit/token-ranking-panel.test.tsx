@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { TokenRankingPanel } from '../../src/shared/token-ranking/TokenRankingPanel';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
@@ -103,8 +103,11 @@ describe('TokenRankingPanel', () => {
     expect(card.querySelector('.token-ranking-status')).toBeTruthy();
     summary.focus();
     fireEvent.click(summary);
-    const dialog = await screen.findByRole('dialog', { name: /USDT details|USDT 详情/ });
-    expect(dialog.parentElement).toBe(document.body);
+    expect(screen.getByRole('dialog', { name: /USDT details|USDT 详情/ })).toBeTruthy();
+    await waitFor(() => expect(
+      screen.getByRole('dialog', { name: /USDT details|USDT 详情/ }).parentElement,
+    ).toBe(document.body));
+    const dialog = screen.getByRole('dialog', { name: /USDT details|USDT 详情/ });
     expect(card.contains(dialog)).toBe(false);
     expect(within(dialog).getByText(item.description)).toBeTruthy();
     const titleGroup = dialog.querySelector<HTMLElement>('.dialog-title-group')!;

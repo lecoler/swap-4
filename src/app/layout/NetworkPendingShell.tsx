@@ -118,12 +118,13 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
             <span class="app-button-content w-truncate">{t('Select network')}</span>
           </button>
         </div>
-        {props.runtimeLoading ? (
-          <div class="network-pending-runtime-loader">
-            <BrandLoader ariaLabel={t('Loading trading interface')} />
-          </div>
-        ) : null}
       </section>
+
+      {props.runtimeLoading ? (
+        <div class="network-pending-runtime-loader">
+          <BrandLoader ariaLabel={t('Loading trading interface')} />
+        </div>
+      ) : null}
 
       {props.runtimeLoading ? null : (
         <NetworkSelectionDialog

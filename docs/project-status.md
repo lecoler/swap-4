@@ -184,6 +184,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 旧移动 WebView 的共享弹层现统一跟随 `visualViewport` 的宽、高和横纵偏移：
   bottom sheet 使用百分比宽度贴合可视底边并完整从底部进入，公告显式保持中央定位；
   触摸/鼠标焦点通过输入方式状态移除不跟随圆角的矩形 outline，键盘焦点提示保持不变。
+- 第二轮旧设备回归已补齐五类降级：公告标题竖线使用不依赖 flex gap 的固定 8px 间距；
+  所有共享弹层 body 显式成为可触摸滚动的 flex 区域，代币/风险等超高内容不再撑出视口；
+  榜单详情在 portal chunk 较慢或失败时仍立即显示；横向裁切只保留在 `html`，移动 Header
+  恢复 sticky；品牌 M loader 移出主卡 grid，并以 fixed + flex 相对视口居中。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
   当前预算和测量方法见 [`performance-budget.md`](performance-budget.md)。
 - CSS/交互兼容门禁现同时解析经典启动脚本并拒绝箭头函数、现代声明、默认参数、
@@ -194,18 +198,20 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-10 仓库验证快照
 
-- `pnpm run check:full` 通过：265 个测试文件、1848 个单元/组件测试全部通过；
+- `pnpm run check:full` 通过：265 个测试文件、1849 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1048 个模块。
-- `pnpm run test:e2e` 通过：40 个 Chromium 用例全部通过；旧设备专项 11 项覆盖
+- `pnpm run test:e2e` 通过：43 个 Chromium 用例全部通过；旧设备专项 12 项覆盖
   360×568、360×740、390×844、768×900 与 1280×900，并验证 bottom sheet
-  底边、公告居中、遮罩覆盖及圆角触摸焦点；入口语法错误专项会注入
+  底边、公告居中/标题间距、代币长列表滚动、sticky Header、portal 加载失败降级、
+  遮罩覆盖及圆角触摸焦点；入口语法错误专项会注入
   `Unexpected token '='` 并确认静态诊断页可见且不会被超时原因覆盖，App 分块专项
   还会核对原始语法错误及首个 hash 分块 404 后的一次性自动恢复。另以 Control Chrome 在 390×844
   本地生产预览中核对设置弹层为 390×639、底边 844，公告中心偏差小于 0.01px；
   本次同时确认正常入口已移除隐藏 fallback、App 完整挂载且控制台无错误。局域网
   开发入口还确认 AppShell 源码响应不再包含 `??=`，正常 App 壳可见、诊断页未显示且
-  控制台无错误。
+  控制台无错误。本轮通过 Control Chrome 复核公告、节目单详情与选币弹层均可打开，
+  页面触摸滚动可用；未触发签名、交易或链上写入。
   未连接钱包、未切换网络，也未触发签名或链上请求。
 - Native Wrap、Native Unwrap、Exact Output 提交和“提交后写入交易历史”
   四个历史失败已修复：BSC E2E RPC 补齐 `eth_estimateGas`，RouteFi 原生币输入

@@ -2150,9 +2150,12 @@ html.dialog-open body {
 }
 
 .dialog-body {
+  -webkit-overflow-scrolling: touch;
+  flex: 1 1 auto;
   min-height: 0;
-  overflow: auto;
   overflow-x: hidden;
+  overflow-y: auto;
+  touch-action: pan-y;
   width: 100%;
 }
 
@@ -3127,10 +3130,6 @@ button:focus-visible:not(:disabled) {
   }
 }
 
-.network-pending-shell {
-  position: relative;
-}
-
 .network-pending-layout {
   position: relative;
   width: 100%;
@@ -3138,15 +3137,16 @@ button:focus-visible:not(:disabled) {
 }
 
 .network-pending-runtime-loader {
+  align-items: center;
   bottom: 0;
+  display: flex;
+  justify-content: center;
   left: 0;
+  pointer-events: none;
   position: fixed;
   right: 0;
   top: 0;
   z-index: 4;
-  display: grid;
-  place-items: center;
-  pointer-events: none;
 }
 
 .network-pending-runtime-loader .brand-loader {

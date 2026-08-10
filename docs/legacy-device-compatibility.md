@@ -20,14 +20,14 @@
 - 关键选中态必须同时具备语义状态（如 `aria-pressed`、`aria-selected`、`aria-checked`）和静态颜色或主题令牌。全站 CSS 禁止 `color-mix()`、`oklch()`、`lab()` 等高版本颜色函数；透明色统一使用传统逗号语法 `rgba(var(--*-rgb), alpha)`，主题间的混合色统一维护为浅色/深色静态令牌。
 - 关键布局不得依赖 `:has()`、`:is()`、`:where()`、容器查询或级联层。弹层滚动锁、居中和占位切换使用显式 DOM 状态、组件生命周期或普通选择器。
 - `dvh`、`svh`、`lvh` 声明前必须提供同属性的 `vh` 或固定尺寸回退；共享 `BaseDialog` 统一同步 `visualViewport` 的宽、高及横纵偏移，移动端遮罩和面板以可视视口及百分比宽度定位，业务弹层不得继续使用 `100vw` 自行猜测内嵌浏览器可视区域。
-- `overflow: clip` 前必须提供 `hidden` 等旧引擎回退；`backdrop-filter` 必须同时声明 `-webkit-backdrop-filter`。
-- flex 容器使用 `gap` 时必须同步声明 `--legacy-flex-row-gap` / `--legacy-flex-column-gap`，并登记到 `public/flex-gap-fallback.css`。启动时以布局能力检测添加 `.no-flex-gap` 并按需加载该样式，为 Chrome/WebView 80 和 Safari 14 使用子项外边距回退；不得用 UA 字符串判断，也不得把 fallback 并回首屏 CSS。
+- `overflow: clip` 前必须提供 `hidden` 等旧引擎回退；根横向裁切只由 `html` 承担，不能同时给 `body` / `#app` 创建非视口滚动容器，以免旧内核中的 sticky Header 失效。`backdrop-filter` 必须同时声明 `-webkit-backdrop-filter`。
+- flex 容器使用 `gap` 时必须同步声明 `--legacy-flex-row-gap` / `--legacy-flex-column-gap`，并登记到 `public/flex-gap-fallback.css`。启动时以布局能力检测添加 `.no-flex-gap` 并按需加载该样式，为 Chrome/WebView 80 和 Safari 14 使用子项外边距回退；不得用 UA 字符串判断，也不得把 fallback 并回首屏 CSS。伪元素不是 fallback 的实际子项，标题竖线等装饰与正文之间必须使用明确的物理 margin，并把该局部 flex gap 归零，避免新旧内核出现零间距或双重间距。
 - 不使用 `aspect-ratio`、`inset` 简写、inline/block 逻辑方向属性、`overflow-wrap: anywhere`、独立 `translate` / `scale` / `rotate` 等超出基线的语法。分别改用固定/响应式尺寸、`top/right/bottom/left`、物理方向长属性、`overflow-wrap: break-word` + `word-break: break-word` 和传统 `transform`。
 - `appearance` 必须与 `-webkit-appearance` 同规则配对。按钮先以 `:focus` 提供基础描边，再用 `:not(:focus-visible)` 在支持的新浏览器收窄；启动脚本用 `.pointer-input` 区分触摸/鼠标与键盘输入，触摸后的程序化焦点恢复不得出现不跟随圆角的矩形 outline，任意键盘输入必须先恢复旧内核基础焦点描边。
 - `:focus-visible` 只能独立成规则，不能与 hover、active 或 ARIA 状态放在同一个逗号选择器列表；否则不支持该伪类的旧内核会丢弃整条规则。`user-select` 必须同步提供 `-webkit-user-select`。
 - Header Logo、Header 主题按钮和兑换币种切换按钮属于首屏关键控件，其背景、边框和阴影必须由静态主题令牌表达，避免部分移动 WebView 把未识别颜色解析为 `currentColor`，形成异常黑色、金色或青色光晕。
 - 共享弹层统一由 `BaseDialog` 显式切换根节点状态类来锁定根节点和 body 滚动、管理焦点及同步 `visualViewport`；移动端普通弹层使用完整的底部进入动画并贴合可视视口底边，公告通过显式 centered placement 保持屏幕中央，业务弹层不得各自实现定位或滚动锁。
-- 网络选择弹层的面板使用纵向 flex 收缩，列表区域使用 `min-height: 0`、`overflow-y: auto` 与旧 WebKit 惯性滚动；页面和遮罩继续保持锁定，不能让列表按内容高度溢出后被面板裁切。
+- 所有共享弹层的 `.dialog-body` 必须显式使用 `flex: 1 1 auto`、`min-height: 0`、`overflow-y: auto`、`touch-action: pan-y` 与旧 WebKit 惯性滚动，不能依赖旧 flex 引擎对默认 `flex: 0 1 auto` 的隐式收缩。网络、代币、风险等长列表只在该区域滑动，页面、遮罩、标题和关闭按钮保持固定。
 - 可点击图标的命中区域与视觉图形分离：按钮负责固定尺寸和居中，图标本体使用绝对尺寸；不得依赖字体字形的基线来对齐关闭、设置、主题或公告图标。
 
 ## 自动化门禁
@@ -59,7 +59,7 @@
 | 768×900 | 平板与窄桌面边界 |
 | 1280×900 | 桌面基线 |
 
-每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、移动端底部贴合、关闭图标中心、选中态语义和背景滚动锁；390×844 额外检查公告中央定位、遮罩覆盖、币种按钮与设置开关的圆角触摸焦点，360×568 短视口检查网络选择列表由弹层 body 独立滚动且最后一个网络可达。360×740 浅色主题保留像素截图基线，390×844 同时检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
+每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、移动端底部贴合、关闭图标中心、选中态语义和背景滚动锁；390×844 额外检查公告中央定位、标题竖线固定间距、遮罩覆盖、币种按钮与设置开关的圆角触摸焦点，360×568 短视口检查网络/代币长列表由弹层 body 独立滚动、页面滚动后的 sticky Header，并模拟榜单 portal chunk 失败时详情仍能显示。360×740 浅色主题保留像素截图基线，390×844 同时检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
 
 ```powershell
 pnpm run check:css-compat

@@ -13,6 +13,7 @@
 }
 
 .announcement-dialog .dialog-title-group {
+  --w-gap: 0;
   margin-left: 5.5px;
 }
 
@@ -23,6 +24,7 @@
   border-radius: 999px;
   background: var(--accent);
   content: '';
+  margin-right: 8px;
 }
 
 .announcement-status {
