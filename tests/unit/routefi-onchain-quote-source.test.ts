@@ -194,11 +194,11 @@ describe('RouteFiOnchainQuoteSource', () => {
       inputToken: baseEth,
       outputToken: baseUsdc,
       payAmount: '0.001',
-      feeConfigVersion: '1',
+      feeConfigVersion: '2',
     }), { requestKey: 'base-exact-in' });
 
     expect(publicClient.simulateContract).toHaveBeenCalledWith(expect.objectContaining({
-      address: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
+      address: '0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1',
       functionName: 'quoteBestExactInput',
     }));
     expect(result).toMatchObject({

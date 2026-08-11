@@ -1,6 +1,6 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-08-11
+更新时间：2026-08-12
 
 本文描述 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Robinhood 七条已接入 EVM 链的普通 Swap 有效实现，以及各链 Handler 的安全边界；Robinhood 的当前发布状态单独以 [`project-status.md`](project-status.md) 为准。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
@@ -25,8 +25,8 @@
 | 网络 | Chain ID | QuoteEngine | SwapExecutor / ApprovalSpender | Handler |
 | --- | ---: | --- | --- | --- |
 | BSC Mainnet | `56` | `0x2c4d3753396133b928115d3f77E5E616bCB93eAa` | `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
-| Base Mainnet | `8453` | `0xad063692b5BfcB2482008af0736Fc3479622E5c8` | `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3` | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` |
-| Ethereum Mainnet | `1` | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | `0xA0307F12D66F114465fFAE0De33041E22587812B` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
+| Base Mainnet | `8453` | `0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1` | `0xF497cD44341ECeb9127d5B63cf0823e34A7724F0` | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` |
+| Ethereum Mainnet | `1` | `0x8d0E9B200739D102EdDfcBA77cb1d702ed8D1032` | `0xE017950655792c18DA965De44394BB19eDa3d309` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
 | Arbitrum One | `42161` | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | `0xa8215C372E9647834F6Ef22C33D5F58BBf97bC59` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 | PGP | `860621` | `0x297322d895026FAEf94f3C0d2581685cBA470a8A` | `0x4e5F22A5f904DA446113D6F489169fc488F523D4` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 | X Layer | `196` | `0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59` | `0xA9924b503955c82e665415c03Fd8BE4D0B4efB37` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
@@ -34,7 +34,9 @@
 
 新授权和交易只使用当前链 Profile 的 SwapExecutor。授权管理额外保留 BSC 实际发布过的旧
 `0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc`、
-`0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`，以及本次迁移前的 Arbitrum
+`0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`，以及本次迁移前的 Base
+`0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3`、Ethereum
+`0xA0307F12D66F114465fFAE0De33041E22587812B`、Arbitrum
 `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`、PGP
 `0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e`、X Layer
 `0xADf8b491D43E0Fce4596927427c51d263D4B61cb`。当前与旧地址统一显示为
@@ -42,9 +44,9 @@
 授权或交易构造。未实际发布的 BSC 候选 SwapExecutor
 `0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396` 不进入授权管理扫描范围。
 
-七条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps。交易 deadline 统一复用 `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 `1200` 秒（20 分钟），不复用链级询价 freshness。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离；本次 Arbitrum、PGP、X Layer 合约迁移把各自 `feeConfigVersion` 从 `1` 提升到 `2`，并把 Handler 价格缓存身份绑定当前 QuoteEngine，避免复用旧部署缓存。
+七条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps。交易 deadline 统一复用 `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 `1200` 秒（20 分钟），不复用链级询价 freshness。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离；Base、Ethereum、Arbitrum、PGP、X Layer 的最近一次合约迁移均已把各自 `feeConfigVersion` 从 `1` 提升到 `2`，并把 Handler 价格缓存身份绑定当前 QuoteEngine，避免复用旧部署缓存。
 
-本次 Arbitrum、PGP 与 X Layer RouteFi 地址均由用户提供并由用户确认；依照迁移要求，仓库未对新地址执行链上复核，ABI 保持不变。X Layer 的历史固定区块证据仅对应此前部署和既有 Adapter，不作为当前 QuoteEngine/SwapExecutor 的验证结论。其官方 Uniswap V3
+当前 Base 与 Ethereum，以及最近一次 Arbitrum、PGP 与 X Layer 迁移使用的 RouteFi 地址均由用户提供并由用户确认；依照迁移要求，仓库未对这些新地址执行链上复核，并沿用既有 ABI。X Layer 的历史固定区块证据仅对应此前部署和既有 Adapter，不作为当前 QuoteEngine/SwapExecutor 的验证结论。其官方 Uniswap V3
 Swap venue 使用 Adapter `0x9e097dCE445dA9F267993789252Df48cfBffADc6`。Factory、SwapRouter02、
 QuoterV2 与 NonfungiblePositionManager 以
 [Uniswap 官方 X Layer 部署表](https://developers.uniswap.org/docs/protocols/v3/deployments/v3-xlayer-deployments)

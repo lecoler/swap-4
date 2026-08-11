@@ -11,7 +11,7 @@
 - Chainlink ETH/USD：`0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`，8 decimals，最大陈旧时间 `3600` 秒。
 - Ethereum 是 L1，不依赖 Sequencer Uptime Feed；`_isSequencerReady()` 保留为显式、纯函数的 L1 通过分支。
 - QuoteEngine 与 SwapExecutor 不固化进 runtime。现价方法由前端传入 QuoteEngine 与 token 列表；测税方法由前端传入 `RouteFiContracts` 与固定 Route，并检查非零地址和 runtime code。
-- 当前前端 RouteFi Profile 传入 QuoteEngine `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` 与 SwapExecutor `0xA0307F12D66F114465fFAE0De33041E22587812B`；二者保持为调用参数，不改变已部署 Handler runtime。
+- 当前前端 RouteFi Profile 传入 QuoteEngine `0x8d0E9B200739D102EdDfcBA77cb1d702ed8D1032` 与 SwapExecutor `0xE017950655792c18DA965De44394BB19eDa3d309`；二者由用户提供并确认，本次迁移未在仓库内重新执行链上复核，仍只作为调用参数，不改变已部署 Handler runtime。
 - 固定测税样本为 `0.0001 ETH`；部署后由用户决定并执行充值，验证脚本不会充值。
 - 现价对每个非 ETH/WETH token 使用约 10 美元等值 WETH 独立调用 `quoteBestExactInput(WETH -> token)`。完整 Route 可读 V2/V3 spot 时返回 `POOL_SPOT`；V4/未知 spot 或池读取失败但 Quote 成功时按探测输入/输出返回 `QUOTE_ESTIMATE`。两者都仅用于展示。
 - Quote/spot 偏差只保留为诊断，不再作为拒绝正价格的阈值。

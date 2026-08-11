@@ -60,8 +60,8 @@ const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
 const V2_PATH_PARAMETERS = parseAbiParameters('address[] path');
 const V3_PATH_PARAMETERS = parseAbiParameters('bytes path');
 const ROUTEFI_CONTRACTS = {
-  quoteEngine: '0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417',
-  swapExecutor: '0xA0307F12D66F114465fFAE0De33041E22587812B',
+  quoteEngine: '0x8d0E9B200739D102EdDfcBA77cb1d702ed8D1032',
+  swapExecutor: '0xE017950655792c18DA965De44394BB19eDa3d309',
 };
 const harnessAbi = parseAbi([
   'function runAll() payable returns (bool)',

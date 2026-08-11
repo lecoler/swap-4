@@ -218,7 +218,7 @@ describe('handler prices', () => {
     });
     expect(decoded.functionName).toBe('getTokenPrices');
     expect(decoded.args).toEqual([
-      '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
+      '0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1',
       [baseToken.address],
     ]);
   });
@@ -366,13 +366,16 @@ describe('handler prices', () => {
 
   it('uses the Handler schema and QuoteEngine identity regardless of user quote changes', async () => {
     expect(buildHandlerPriceContextKey(8453)).toBe(
-      'base-handler-v2-internal-anchor:0xad063692b5bfcb2482008af0736fc3479622e5c8',
+      'base-handler-v2-internal-anchor:0xfe9a402b9684f0b1899ccc47c9a064b2d09cefd1',
     );
     expect(buildHandlerPriceContextKey(8453, {
       sourceId: 'routefi',
       requestKey: 'unrelated-user-route',
     } as QuoteResult)).toBe(
-      'base-handler-v2-internal-anchor:0xad063692b5bfcb2482008af0736fc3479622e5c8',
+      'base-handler-v2-internal-anchor:0xfe9a402b9684f0b1899ccc47c9a064b2d09cefd1',
+    );
+    expect(buildHandlerPriceContextKey(1)).toBe(
+      'ethereum-handler-v2-internal-anchor:0x8d0e9b200739d102eddfcba77cb1d702ed8d1032',
     );
 
     const call = vi.fn().mockResolvedValue({

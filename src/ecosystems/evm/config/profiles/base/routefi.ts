@@ -4,8 +4,8 @@ import { EVM_SWAP_TRANSACTION_POLICY } from '../../swap-transaction-policy';
 export const BASE_ROUTEFI_PROFILE = {
   chainId: 8453,
   contracts: {
-    quoteEngine: '0xad063692b5BfcB2482008af0736Fc3479622E5c8',
-    swapExecutor: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
+    quoteEngine: '0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1',
+    swapExecutor: '0xF497cD44341ECeb9127d5B63cf0823e34A7724F0',
   },
   defaultSlippageBps: 100,
   defaultDeadlineSeconds: EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds,

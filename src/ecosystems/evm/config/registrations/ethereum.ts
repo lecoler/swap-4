@@ -7,7 +7,7 @@ export const ETHEREUM_EVM_CHAIN_REGISTRATION = {
     descriptor: getEvmChainDescriptor(1),
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     expectedBlockTimeMs: 12_000,
-    feeConfigVersion: '1',
+    feeConfigVersion: '2',
     explorer: { url: 'https://etherscan.io' },
     wrappedNative: {
       symbol: 'WETH',

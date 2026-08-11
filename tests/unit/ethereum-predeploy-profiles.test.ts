@@ -78,8 +78,8 @@ describe('Ethereum pre-activation profiles', () => {
     expect(ETHEREUM_ROUTEFI_PROFILE).toMatchObject({
       chainId: 1,
       contracts: {
-        quoteEngine: '0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417',
-        swapExecutor: '0xA0307F12D66F114465fFAE0De33041E22587812B',
+        quoteEngine: '0x8d0E9B200739D102EdDfcBA77cb1d702ed8D1032',
+        swapExecutor: '0xE017950655792c18DA965De44394BB19eDa3d309',
       },
       defaultSlippageBps: 100,
       defaultDeadlineSeconds: 1_200,

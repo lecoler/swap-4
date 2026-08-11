@@ -4,6 +4,7 @@
 
 ## 当前能力
 
+- 当前前端 RouteFi Profile 传入 QuoteEngine `0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1` 与 SwapExecutor `0xF497cD44341ECeb9127d5B63cf0823e34A7724F0`；二者由用户提供并确认，本次迁移未在仓库内重新执行链上复核，仍只作为调用参数，不改变已部署 Handler runtime。
 - `Handler.sol`
   - `getTokenPrices(address quoteEngine, address[] tokens)`：QuoteEngine 由前端按当前 Base RouteFi Profile 显式传入，合约不保存任何 RouteFi 地址。方法通过普通 `call` 执行 QuoteEngine，前端只允许使用 direct `eth_call`。
   - ETH/WETH 直接返回 Chainlink ETH/USD；其他 token 使用约 10 美元等值 WETH 执行独立 `quoteBestExactInput(WETH -> token)`，因此现价不再依赖用户当前交易 Route 或方向。

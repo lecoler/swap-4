@@ -7,7 +7,7 @@ export const BASE_EVM_CHAIN_REGISTRATION = {
     descriptor: getEvmChainDescriptor(8453),
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     expectedBlockTimeMs: 2_000,
-    feeConfigVersion: '1',
+    feeConfigVersion: '2',
     explorer: {
       url: 'https://basescan.org',
       iconSrc: '/assets/chains/basescan-favicon.webp',

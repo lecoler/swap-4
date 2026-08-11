@@ -57,9 +57,19 @@ describe('approval spender registry', () => {
 
   it.each([
     {
+      chainId: 1,
+      current: '0xE017950655792c18DA965De44394BB19eDa3d309',
+      previous: '0xA0307F12D66F114465fFAE0De33041E22587812B',
+    },
+    {
       chainId: 196,
       current: '0xA9924b503955c82e665415c03Fd8BE4D0B4efB37',
       previous: '0xADf8b491D43E0Fce4596927427c51d263D4B61cb',
+    },
+    {
+      chainId: 8453,
+      current: '0xF497cD44341ECeb9127d5B63cf0823e34A7724F0',
+      previous: '0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3',
     },
     {
       chainId: 42161,

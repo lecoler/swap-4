@@ -51,8 +51,8 @@ await validateInternalAnchorPrice({
   sequencerFeed: getAddress(
     '0xBCF85224fc0756B9Fa45aA7892530B47e10b6433',
   ),
-  // Project RouteFi deployment, verified by the existing Base gates.
-  quoteEngine: getAddress('0xad063692b5BfcB2482008af0736Fc3479622E5c8'),
+  // Current RouteFi deployment supplied and confirmed by the user.
+  quoteEngine: getAddress('0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1'),
   // State-override-only validation addresses; never used as deployments.
   testHandler: getAddress('0x1000000000000000000000000000000000008453'),
   testQuoteEngine: getAddress(
