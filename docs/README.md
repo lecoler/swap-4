@@ -1,11 +1,12 @@
 # W 文档入口
 
-更新时间：2026-08-10
+更新时间：2026-08-11
 
 本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付
 契约。Robinhood Chain 主网接入计划已经完成实现并删除，稳定结论已归入当前规则、
-状态和专项规范；当前只保留 EVM Swap 内嵌持仓收益模块这一份
-尚未实施的讨论计划。旧计划和已完成清单原文由 Git 历史保存，不再作为当前事实源。
+状态和专项规范；当前保留 EVM Swap 内嵌持仓收益模块讨论计划、静态 JSON 文本国际化
+v2 前端接入计划，以及一份有明确触发条件的后续清理待办。旧计划和已完成清单原文由
+Git 历史保存，不再作为当前事实源。
 
 ## 推荐阅读顺序
 
@@ -24,6 +25,7 @@
 | --- | --- | --- |
 | 项目治理 | [`project-rules.md`](project-rules.md) | 长期边界与禁止恢复的方向 |
 | 项目治理 | [`project-status.md`](project-status.md) | 当前生产状态、功能范围与验收结论 |
+| 项目治理 | [`todos.md`](todos.md) | 有明确触发条件、暂不能执行的后续清理事项 |
 | 前端开发 | [`frontend-reuse-guide.md`](frontend-reuse-guide.md) | 目录、共享组件、hooks、工具与交易流程索引 |
 | 前端开发 | [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md) | App、EVM、Solana 与 shared 的加载边界 |
 | 前端开发 | [`performance-budget.md`](performance-budget.md) | 当前构建基线、性能预算和测量方法 |
@@ -33,11 +35,13 @@
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
+| 开发计划 | [`plans/static-json-content-i18n-v2-frontend-integration-plan.md`](plans/static-json-content-i18n-v2-frontend-integration-plan.md) | Ranking 与 Announcements 静态文本国际化 v2 前端读取、兼容和展示计划 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
 | 安全记录 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署与 funded 门禁记录 |
 | 后端交付 | [`backend/README.md`](backend/README.md) | 后端交付入口 |
 | 后端交付 | [`backend/static-json-data-backend-integration.md`](backend/static-json-data-backend-integration.md) | Manifest、Token List、Ranking、Banner 与公告发布契约 |
+| 后端交付 | [`backend/static-json-content-i18n-v2.md`](backend/static-json-content-i18n-v2.md) | Ranking 与 Announcements 静态文本国际化 v2 接口和数据契约 |
 | 后端交付 | [`backend/token-list-v2-routing.md`](backend/token-list-v2-routing.md) | EVM Token List `v2Routing` 字段、校验、发布与回滚契约 |
 
 ## 本次整理后的目录状态
@@ -45,9 +49,12 @@
 - `plans/` 中的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币和
   Robinhood Chain 主网接入计划均已完成并删除；稳定结论已归入
   当前规则、状态和专项规范。
-- `plans/` 当前只保留尚未实施的
-  [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)；
-  该文档仍是初步讨论，不代表生产能力。
+- `plans/` 当前保留尚未实施的
+  [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)
+  与
+  [`static-json-content-i18n-v2-frontend-integration-plan.md`](plans/static-json-content-i18n-v2-frontend-integration-plan.md)；
+  两者均不代表生产能力。
+- `todos.md` 当前只登记静态文本 v1 兼容清理；未满足条目中的版本和数据条件前不得执行。
 - `manual-verification/` 当前只保留 Robinhood 的真实写入与生产发布验收项；代码实现
   完成不等同于仓库已经取得外部签名交易和线上发布证据。
 - 公告后端增量计划已被统一静态 JSON 发布契约吸收并删除。
@@ -60,6 +67,8 @@
 - 功能状态变化时直接更新 `project-status.md`，不要建立逐任务完成流水。
 - `plans/` 只用于用户明确要求保留且尚未实施的计划；完成后删除计划并把稳定
   结论归入当前文档。
+- `todos.md` 只记录已有明确触发条件、当前尚不能执行的清理事项；条件满足并完成清理后
+  删除对应条目。
 - 自动化无法覆盖的真实钱包、真实 App、链上写入或真实样本验收统一进入
   `manual-verification/`；完成后删除清单并汇总结论。
 - 新增共享组件、hook、工具或流程入口时更新 `frontend-reuse-guide.md`。
