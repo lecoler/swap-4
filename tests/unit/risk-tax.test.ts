@@ -48,13 +48,14 @@ const token: Token = {
 };
 
 describe('third-party risk tax', () => {
-  it('normalizes fraction and percent values, then rounds their mean upward', () => {
-    expect(resolveThirdPartyTokenTaxBps(risk({ goPlus: '0.0501', honeypot: '7' }), 'buy')).toBe(601);
+  it('normalizes fraction and percent values, then uses the highest valid source', () => {
+    expect(resolveThirdPartyTokenTaxBps(risk({ goPlus: '0.0501', honeypot: '7' }), 'buy')).toBe(700);
   });
 
   it('keeps zero tax valid and uses a single available source', () => {
     expect(resolveThirdPartyTokenTaxBps(risk({ goPlus: '0', honeypot: undefined }), 'sell')).toBe(0);
     expect(resolveThirdPartyTokenTaxBps(risk({ goPlus: undefined, honeypot: '2.5' }), 'sell')).toBe(250);
+    expect(resolveThirdPartyTokenTaxBps(risk({ goPlus: '0', honeypot: '2.5' }), 'sell')).toBe(250);
   });
 
   it('rejects invalid ranges and a failed Honeypot simulation', () => {
@@ -64,6 +65,6 @@ describe('third-party risk tax', () => {
 
   it('combines tokenIn sell tax with tokenOut buy tax and treats common tokens as zero', () => {
     expect(resolveThirdPartyPairTaxBps({ tokenIn: bnb, tokenOut: token, tokenOutRisk: risk({ goPlus: '0.02', honeypot: '4' }) }))
-      .toMatchObject({ buyTaxBps: 300, sellTaxBps: 300 });
+      .toMatchObject({ buyTaxBps: 400, sellTaxBps: 400 });
   });
 });

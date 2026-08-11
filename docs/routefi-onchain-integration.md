@@ -133,7 +133,7 @@ Handler 能力按链拆分，配置入口为 `handler-config.ts`。GoPlus/Honeyp
 - BSC 的 Infinity/Uniswap V4 与 Robinhood 的 Uniswap V4 不伪造反向 adapterData，使用受链级协议白名单约束的 Handler independent-route 测税。
 - Custom Router、Native Bridge、未知协议或不支持的 route shape 不借 independent-route 掩盖错误。
 - evidence 独立保存在 `w.handlerTaxCache.v1`：完整成功或至少含一个有效阶段测量的部分结果均保留 1 小时 trusted、6 小时 bootstrap、30 天 display-only；没有任何有效阶段测量的失败只做 15 秒内存负缓存。观测税率按 bps 向上取整，避免代币整数截断低估执行保护。
-- 自动滑点优先级为：当前方向 Handler fresh 实测 > GoPlus/Honeypot 有效方向平均 > 已保存手动滑点。超过 10% 只切换 warning 样式，不额外阻止提交。
+- 自动滑点优先级为：当前方向 Handler fresh 实测 > GoPlus/Honeypot 有效方向最高值 > 已保存手动滑点。第三方来源先分别规范化为 bps，买卖方向独立取最高有效值；超过 10% 只切换 warning 样式，不额外阻止提交。
 - 提交时可等待 selection 已启动的同一测税 Promise；无可用测税结果时沿用当前第三方/手动候补，不能重复测税或用“税率尚未确认”永久阻断。
 
 Base/Ethereum/Arbitrum/PGP/X Layer 测税采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。固定预充值样本为 Base/Ethereum/Arbitrum `0.0001 ETH`、PGP `10 PGA`、X Layer `0.001 OKB`。锚定价格不绑定用户交易 routeHash，而以 chain、token、Handler schema 和 QuoteEngine identity 隔离缓存；这五条链均不调用 `detectTokenPoolTypes`。

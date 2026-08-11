@@ -28,7 +28,7 @@ export function resolveThirdPartyTokenTaxBps(
     .map((source) => parseSourceTaxBps(source, direction))
     .filter((value): value is number => value !== undefined);
   if (!values.length) return undefined;
-  return Math.ceil(values.reduce((total, value) => total + value, 0) / values.length);
+  return Math.max(...values);
 }
 
 function resolveTokenDirectionTax(input: {
