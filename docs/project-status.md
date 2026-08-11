@@ -191,9 +191,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   生产构建现统一使用 ES2020 目标。该调整不改变现有生产目标，也不新增运行时兼容包。
 - 旧移动 WebView 的共享弹层现统一在首帧绘制前跟随 `visualViewport` 的宽、高和横纵偏移，
   后续视口事件按动画帧合并并跳过未变化值：bottom sheet 使用百分比宽度贴合可视底边并
-  默认只让首次挂载的 panel 从下方 20px 短距离进入；稳定选币壳使用不改变透明度的纯
-  `transform` 从已同步的可视视口高度之外完整进入一次，位移不再依赖 panel 高度，内部选择/管理切换不重播；公告显式
-  保持中央定位，设置软键盘适配仅在聚焦输入框实际越界时滚动；
+  默认只让首次挂载的 panel 从下方 20px 短距离进入。稳定选币壳采用渐进路径：现代浏览器
+  从已同步的可视视口高度执行一次 transform 入场；命中 `.no-flex-gap` 的旧移动内核改用纵向
+  flex 主轴贴底，panel 禁用 transform，等待两帧预绘制后才把负 `margin-bottom` 过渡到 0，
+  避开复杂子层的错位合成。内部选择/管理切换不重播；公告显式保持中央定位，设置软键盘适配仅在聚焦输入框实际越界时滚动；
   结构 panel 的程序化焦点统一移除 UA outline，触摸/鼠标控件焦点通过输入方式状态
   移除不跟随圆角的矩形描边，真实交互控件的键盘焦点提示保持不变。
 - EVM 与 Solana 的选择/管理代币流程现共用一个同步 `TokenDialogShell`；该组件是现有
@@ -201,8 +202,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   可滚动 body 与加载反馈，Selector 和管理内容继续异步加载；宽度和 padding 等首帧几何已从
   `dialog-extras` 提前到基础 CSS，生产异步样式到达时不再二次改写 panel。两种视图以
   单一语义状态原子切换并复用同一个 panel/body DOM，切换时重置 body `scrollTop`，不再卸载
-  弹层、重播入场动画或短暂释放根滚动锁。`BaseDialog` 的滚动锁按 owner 计数，其他并存弹层
-  尚未关闭时不会误移除 `dialog-open`。
+  弹层、重置旧内核的两帧准备状态、重播入场动画或短暂释放根滚动锁。`BaseDialog` 的滚动锁
+  按 owner 计数，其他并存弹层尚未关闭时不会误移除 `dialog-open`。
 - 旧设备回归已补齐公告标题固定 8px 物理间距、Header 钱包地址固定展示后三位省略号与
   末四位、榜单详情 portal 降级/延迟成功连续性和 sticky Header。榜单详情一次打开期间
   固定渲染目标，renderer 到达后只供下一次打开直接挂到 `document.body`，不再卸载重建并
@@ -224,7 +225,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-11 仓库验证快照
 
-- `pnpm run check:full` 通过：265 个测试文件、1875 个单元/组件测试全部通过；
+- `pnpm run check:full` 通过：265 个测试文件、1876 个单元/组件测试全部通过；
   lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
   泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1049 个模块。
 - `pnpm run test:e2e` 通过：46 个 Chromium 用例全部通过；旧设备专项 14 项覆盖
@@ -257,14 +258,15 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   body 均归零且搜索框恢复可见；关闭后 dialog 计数归零、滚动锁释放。本次只切换本地预览的
   显示网络，未连接钱包、签名、提交交易或执行链上写入；正常动效由显式 `no-preference` 的
   Playwright 用例验证，避免受本机 reduced-motion 设置影响。
-- 本轮继续以 Control Chrome 在 430×932 本地开发环境复核选币首开：共享 backdrop 的
-  可视视口变量为 `430px × 932px`，panel 最终 bottom 与可视视口底边同为 `932px`，运行日志无
-  warning/error；panel 使用 `tokenSheetSlideUp`，关键帧起点改为
-  `translateY(var(--dialog-viewport-height, 100vh))` 并显式归零，不再以会随 lazy 内容高度变化的
-  `translateY(100%)` 作为位移。显式 `no-preference` 的 Chromium
-  回归在阻塞 Selector/Manage chunk 时把动画固定到起点，确认 932px 入场位移精确等于可视视口高度且
-  不小于 panel 高度；切换仍持续复用同一 panel。榜单 portal 延迟场景继续确认首次详情位于
-  ranking panel 层叠上下文之外、底部导航不是遮罩区域的最上层命中节点。
+- 本轮通过 ADB 在用户提供的 vivo V2156FA（Android 11、TokenPocket 2.24.0、System WebView
+  83.0.4103.106）访问局域网 3000 端口复现并逐帧核对：固定视口距离的 panel transform 虽然
+  计算值正确，复杂子层仍会提前按错误或最终坐标绘制，因此出现“从中部飞起再落底”的视觉错位。
+  修复后该设备由既有能力检测命中 `.no-flex-gap`，选币 panel 不再执行 transform，遮罩按纵向
+  flex 主轴贴底，并在完整预绘制两帧后以 `margin-bottom` 从屏幕底边之外进入。200ms ADB 录屏
+  逐帧确认 panel 与子内容始终同向从底部移动；选择器切到管理视图时继续复用同一贴底容器，
+  不重新播放入场。现代 Chromium 的显式 `no-preference` 回归仍确认 transform 起点等于可视视口
+  高度且不小于 panel 高度；测试期间未连接钱包、签名、提交交易或执行链上写入。榜单 portal
+  延迟场景继续确认首次详情位于 ranking panel 层叠上下文之外、底部导航不是遮罩区域的最上层命中节点。
 - 本轮以 Control Chrome 在 390×844 本地生产预览确认共享移动 panel 的边界为
   `left=0 / right=390 / width=390`；生产 E2E 在榜单 portal 延迟场景进一步确认首次就地详情和下次
   `document.body` portal 详情均为 390px 全宽，榜单专属异步 CSS 不再覆盖 `BaseDialog` 的响应式几何。

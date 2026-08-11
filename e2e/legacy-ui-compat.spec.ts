@@ -310,7 +310,8 @@ test('mobile token selector keeps one anchored shell while lazy views load and s
   const panel = selectorDialog.locator('.dialog-panel');
   await expect(panel).toBeVisible();
   await expect(selectorDialog.locator('.token-dialog-loading-state')).toBeVisible();
-  await expect(panel).toHaveCSS('animation-name', 'tokenSheetSlideUp');
+  await expect(panel).toHaveClass(/token-dialog-flow-entry-ready/);
+  await expect(panel).toHaveCSS('animation-name', 'dialogSheetSlideUp');
   await expect(panel).toHaveCSS('padding-top', '18px');
   const entryMetrics = await panel.evaluate(async (element) => {
     const animation = element.getAnimations()[0];

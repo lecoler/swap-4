@@ -250,22 +250,33 @@ describe('BaseDialog', () => {
     expect(componentCss).toMatch(/button:focus-visible:not\(:disabled\)\s*\{[^}]*transform:\s*none;/s);
   });
 
-  it('uses viewport-relative mobile sheets and suppresses old-engine pointer outlines', () => {
-    expect(componentCss).toMatch(/@keyframes dialogSheetSlideUp\s*\{[^}]*transform:\s*translateY\(20px\);/s);
+  it('stages mobile token sheets without transforming their complex legacy compositor tree', () => {
     expect(componentCss).toMatch(
-      /@keyframes tokenSheetSlideUp\s*\{\s*from\s*\{[^}]*transform:\s*translateY\(var\(--dialog-viewport-height, 100vh\)\);[^}]*\}\s*to\s*\{[^}]*transform:\s*translateY\(0\);/s,
-    );
-    expect(componentCss).not.toMatch(
-      /@keyframes tokenSheetSlideUp\s*\{[^}]*transform:\s*translateY\(100%\);/s,
+      /@keyframes dialogSheetSlideUp\s*\{[^}]*transform:\s*translateY\(var\(--dialog-sheet-entry-offset, 20px\)\);/s,
     );
     expect(componentCss).toMatch(
       /(?:^|\n)\.dialog\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*min-height:\s*0;/s,
     );
     expect(componentCss).toMatch(/animation:\s*dialogSheetSlideUp var\(--motion-normal\) both;/);
-    expect(componentCss).toMatch(/\.dialog\.token-dialog-flow\s*\{[^}]*animation-name:\s*tokenSheetSlideUp;/s);
+    expect(componentCss).toMatch(
+      /\.dialog\.token-dialog-flow\s*\{[^}]*--dialog-sheet-entry-offset:\s*var\(--dialog-viewport-height, 100vh\);/s,
+    );
+    expect(componentCss).toMatch(
+      /html\.no-flex-gap \.dialog\.token-dialog-flow\s*\{[^}]*animation-name:\s*none;[^}]*margin-bottom:\s*-100vh;[^}]*transition:\s*margin-bottom var\(--motion-normal\);/s,
+    );
+    expect(componentCss).toMatch(
+      /html\.no-flex-gap \.dialog\.token-dialog-flow-entry-ready\s*\{[^}]*margin-bottom:\s*0;/s,
+    );
     expect(componentCss).toMatch(/\.token-dialog\s*\{[^}]*max-width:\s*460px;[^}]*padding:\s*18px;/s);
     expect(dialogExtrasCss).not.toMatch(/(?:^|\n)\.token-dialog\s*\{/);
+    expect(componentCss).toMatch(/@media \(max-width: 640px\)[\s\S]*?\.dialog-backdrop\s*\{[^}]*align-items:\s*flex-end;/s);
     expect(componentCss).toMatch(/\.dialog-backdrop\.dialog-backdrop-centered\s*\{[^}]*align-items:\s*center;/s);
+    expect(componentCss).toMatch(
+      /html\.no-flex-gap \.dialog-backdrop\s*\{[^}]*flex-direction:\s*column;[^}]*justify-content:\s*flex-end;/s,
+    );
+    expect(componentCss).toMatch(
+      /html\.no-flex-gap \.dialog-backdrop\.dialog-backdrop-centered\s*\{[^}]*justify-content:\s*center;/s,
+    );
     expect(componentCss).toMatch(/\.dialog-backdrop\s*\{[^}]*left:\s*var\(--dialog-viewport-left, 0px\);[^}]*right:\s*auto;[^}]*width:\s*var\(--dialog-viewport-width, 100%\);/s);
     expect(componentCss).toMatch(/\.dialog-panel:focus\s*\{[^}]*outline:\s*0;/s);
     expect(componentCss).toMatch(/html\.pointer-input button:focus:not\(:disabled\)[\s\S]*?outline:\s*0;/);

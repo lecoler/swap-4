@@ -1449,16 +1449,7 @@ html[data-theme='dark'] .brand-title {
 
 @keyframes dialogSheetSlideUp {
   from {
-    transform: translateY(20px);
-  }
-}
-
-@keyframes tokenSheetSlideUp {
-  from {
-    transform: translateY(var(--dialog-viewport-height, 100vh));
-  }
-  to {
-    transform: translateY(0);
+    transform: translateY(var(--dialog-sheet-entry-offset, 20px));
   }
 }
 
@@ -2750,6 +2741,15 @@ html.dialog-open body {
     align-items: center;
   }
 
+  html.no-flex-gap .dialog-backdrop {
+    flex-direction: column;
+    justify-content: flex-end;
+  }
+
+  html.no-flex-gap .dialog-backdrop.dialog-backdrop-centered {
+    justify-content: center;
+  }
+
   .dialog {
     animation: dialogSheetSlideUp var(--motion-normal) both;
     border-radius: 18px 18px 0 0;
@@ -2762,7 +2762,17 @@ html.dialog-open body {
   }
 
   .dialog.token-dialog-flow {
-    animation-name: tokenSheetSlideUp;
+    --dialog-sheet-entry-offset: var(--dialog-viewport-height, 100vh);
+  }
+
+  html.no-flex-gap .dialog.token-dialog-flow {
+    animation-name: none;
+    margin-bottom: -100vh;
+    transition: margin-bottom var(--motion-normal);
+  }
+
+  html.no-flex-gap .dialog.token-dialog-flow-entry-ready {
+    margin-bottom: 0;
   }
 
   .dialog-body {
@@ -2801,49 +2811,10 @@ html.dialog-open body {
     align-items: center;
   }
 
-  .wallet-title-line {
-    min-width: 0;
-  }
-
-  .wallet-detail-row {
-    display: grid;
-    gap: 4px 10px;
-    grid-template-columns: minmax(0, 1fr) auto;
-  }
-
-  .detail-value {
-    min-width: 0;
-  }
-
   .trade-history-row-head,
   .trade-history-meta,
   .trade-history-amounts {
     flex-wrap: wrap;
-  }
-
-  .trade-history-hash {
-    justify-content: flex-start;
-    width: 100%;
-  }
-
-  .chart-headline {
-    display: grid;
-    gap: 8px;
-  }
-
-  .chart-stats {
-    align-items: start;
-    grid-template-columns: repeat(3, minmax(0, 1fr));
-    justify-items: start;
-  }
-
-  .chart-stage {
-    min-height: 300px;
-    padding: 8px;
-  }
-
-  .kline-chart {
-    height: 300px;
   }
 
   .dialog-panel::before {
@@ -2856,9 +2827,6 @@ html.dialog-open body {
     width: 42px;
   }
 
-  .token-dialog-footer {
-    grid-template-columns: 1fr;
-  }
 }
 
 button {

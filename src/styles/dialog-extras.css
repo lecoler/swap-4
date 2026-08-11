@@ -2403,6 +2403,49 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 @media (max-width: 640px) {
+  .chart-headline {
+    display: grid;
+    gap: 8px;
+  }
+
+  .chart-stats {
+    align-items: start;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    justify-items: start;
+  }
+
+  .chart-stage {
+    min-height: 300px;
+    padding: 8px;
+  }
+
+  .kline-chart {
+    height: 300px;
+  }
+
+  .wallet-title-line {
+    min-width: 0;
+  }
+
+  .wallet-detail-row {
+    display: grid;
+    gap: 4px 10px;
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .detail-value {
+    min-width: 0;
+  }
+
+  .trade-history-hash {
+    justify-content: flex-start;
+    width: 100%;
+  }
+
+  .token-dialog-footer {
+    grid-template-columns: 1fr;
+  }
+
   .approval-management-record {
     align-items: stretch;
     flex-direction: column;

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { act, fireEvent, render, screen } from '@testing-library/preact';
 import { createRef } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -215,5 +215,40 @@ describe('shared token dialog UI', () => {
 
     expect(screen.getByRole('dialog', { name: '选择支付代币' })).toBeTruthy();
     expect(screen.getByRole('status', { name: /代币/ })).toBeTruthy();
+  });
+
+  it('waits for two animation frames before starting the mobile token-sheet entry', () => {
+    const frameCallbacks: FrameRequestCallback[] = [];
+    const requestFrameSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
+      frameCallbacks.push(callback);
+      return frameCallbacks.length;
+    });
+
+    try {
+      const { unmount } = render(
+        <TokenDialogShell
+          open
+          mode="select"
+          title="选择支付代币"
+          loading
+          managedTokenCount={0}
+          onClose={vi.fn()}
+        >
+          {null}
+        </TokenDialogShell>,
+      );
+
+      const panel = screen.getByRole('dialog', { name: '选择支付代币' }).querySelector<HTMLElement>('.dialog-panel');
+      expect(panel?.classList.contains('token-dialog-flow-entry-ready')).toBe(false);
+
+      act(() => frameCallbacks.shift()?.(0));
+      expect(panel?.classList.contains('token-dialog-flow-entry-ready')).toBe(false);
+
+      act(() => frameCallbacks.shift()?.(16));
+      expect(panel?.classList.contains('token-dialog-flow-entry-ready')).toBe(true);
+      unmount();
+    } finally {
+      requestFrameSpy.mockRestore();
+    }
   });
 });
