@@ -138,10 +138,10 @@ describe('domain-neutral SEO static assets', () => {
     );
     expect(styles).toContain('.token-ranking-internal-badge');
     expect(styles).toMatch(
-      /\.token-ranking-detail-info-card\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*overflow:\s*hidden;/s,
+      /\.token-ranking-detail-info-card\s*\{[^}]*background:[^}]*border:[^}]*border-radius:[^}]*flex:\s*0 0 auto;[^}]*min-height:\s*50px;[^}]*overflow:\s*hidden;/s,
     );
     expect(styles).toMatch(
-      /\.token-ranking-detail-info-row\s*\{[^}]*grid-template-columns:\s*32px minmax\(0, 1fr\) auto;[^}]*min-height:\s*48px;/s,
+      /\.token-ranking-detail-info-row\s*\{[^}]*display:\s*flex;[^}]*flex:\s*0 0 auto;[^}]*min-height:\s*48px;/s,
     );
     expect(styles).toMatch(
       /\.token-ranking-detail-info-icon\s*\{[^}]*height:\s*24px;[^}]*width:\s*24px;/s,

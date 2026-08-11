@@ -213,13 +213,14 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   不再受该 panel 的 `z-index: 1` 层叠上下文限制或被移动底部导航覆盖。详情 panel 同时删除了业务 CSS
   重复的 `calc(100vw - 32px)` 宽度限制：桌面继承 `BaseDialog` 的 520px 上限，移动首次就地与后续 portal 均铺满可视视口宽度。榜单移动整卡命中层现使用明确的
   100% 宽高、传统物理定位及触摸行为，避免旧内核把空按钮计算成不可点击区域。详情移动高度现只按
-  `230px + 信息行数 × 48px` 计算并以 600px 封顶，body 改用普通 block 流，信息卡和说明框不再被剩余空间拉伸。
+  `230px + 信息行数 × 48px` 计算并以 600px 封顶，body 改用普通 block 流；信息行使用传统 flex，信息卡按
+  `2px + 信息行数 × 48px` 保留最小高度，既不被剩余空间拉伸，也不会在移动端被压缩隐藏。
   Chrome/WebView 80–83 的长 bottom sheet 通过固定 panel 内的 body flex 滚动保持标题固定，
   固定短内容使用按结构收紧的数值目标；品牌 M loader 已成为
   pending shell 同级 fixed 层，并以 `left/top: 50%` 与传统 transform 相对视口定位，
   不再嵌在带 filter 的壳层中，也不依赖旧内核的 fixed stretch + flex 计算。
-- 设置弹层不再套用 `tall`：EVM 依据 Gas 档位是否换行、可见开关和授权入口计算 349–580px 的稳定目标，
-  Solana 固定为 350px，较矮视口仍由 Base 以 `H - 8px` 裁切并让 body 滚动。默认交易速度容器的外层阴影已移除，
+- 设置弹层不再套用 `tall`：EVM 与 Solana 共用 600px 固定移动目标，较矮视口仍由 Base 以 `H - 8px`
+  裁切并让 body 滚动。默认交易速度和滑点上限容器的外层阴影均已移除，
   选中项的主题色内描边保持不变。钱包选择按选项数量封顶 560px，钱包详情固定 340px，撤销授权确认固定 460px；
   网络、选币、历史、图表和风险等变量长内容继续使用共享档位。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
@@ -240,14 +241,14 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   `dialogHeightOpen` 首帧后确认 frame 高度为 0、固定 panel 高度为 792px、panel transform 为
   `none`，结束后 frame 高度仍为 792px 且 panel 精确贴合可视底边。390×844 的 `tall` 目标为
   717px，360×568 的 `.no-flex-gap` 路径目标为 482px；两条路径使用同一 frame/panel/flex 结构，
-  不再存在选币专用动画分支；同一 390×844 回归中，完整 EVM 设置弹层按可见区块取得 576px 目标。
+  不再存在选币专用动画分支；同一 390×844 回归中，EVM 设置弹层取得固定 600px 目标。
 - 旧设备专项继续验证长代币/网络列表只在 `.dialog-body` 内滚动、标题与关闭按钮固定，
   Selector 与管理视图切换期间复用同一 backdrop/frame/panel/body 节点、滚动归零且根锁不断开；
   center 弹层不执行 height/transform 位移动画，榜单详情首次降级与后续 body portal 均保持移动端
   全宽并高于底部导航。所有生产 `BaseDialog` 调用均已由 TypeScript 强制声明稳定高度档位或业务数值目标。
-- 当前生产基线为 App 8,360B、App 静态闭包 16,105B、SwapPage 21,635B、EvmShell 7,805B、
-  EvmShell 静态闭包 28,459B、SolanaShell 15,521B、Solana 静态闭包 37,760B、初始 CSS
-  11,645B gzip；全部继续满足既有硬门禁。
+- 当前生产基线为 App 8,361B、App 静态闭包 16,105B、SwapPage 21,638B、EvmShell 7,807B、
+  EvmShell 静态闭包 28,463B、SolanaShell 15,508B、Solana 静态闭包 37,752B、初始 CSS
+  11,644B gzip；全部继续满足既有硬门禁。
 - 此前在 vivo V2156FA（Android 11、TokenPocket 2.24.0、System WebView 83.0.4103.106）的 ADB
   逐帧证据已确认旧 panel transform 会让复杂子层按错误坐标提前合成。本轮最终结构已完整删除
   panel transform、负 margin、两帧准备状态与 `.no-flex-gap` dialog 特例；但设备在最终录屏前从

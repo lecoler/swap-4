@@ -38,6 +38,7 @@ const DETAIL_ICON_SRC: Record<DetailInfoKind, string> = {
 const DETAIL_DIALOG_FIXED_MOBILE_HEIGHT = 230;
 const DETAIL_DIALOG_INFO_ROW_HEIGHT = 48;
 const DETAIL_DIALOG_MAX_MOBILE_HEIGHT = 600;
+const DETAIL_INFO_CARD_BORDER_HEIGHT = 2;
 
 interface DetailInfoRowProps {
   kind: DetailInfoKind;
@@ -142,6 +143,8 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
     DETAIL_DIALOG_MAX_MOBILE_HEIGHT,
     DETAIL_DIALOG_FIXED_MOBILE_HEIGHT + detailInfoRowCount * DETAIL_DIALOG_INFO_ROW_HEIGHT,
   );
+  const detailInfoCardMinHeight = DETAIL_INFO_CARD_BORDER_HEIGHT
+    + detailInfoRowCount * DETAIL_DIALOG_INFO_ROW_HEIGHT;
 
   const dialog: ComponentChildren = (
     <BaseDialog
@@ -157,7 +160,10 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
       <span class={`token-ranking-detail-status-badge token-ranking-status token-ranking-status-${item.status}`}>
         {translateStatus(item.status)}
       </span>
-      <div class="token-ranking-detail-info-card">
+      <div
+        class="token-ranking-detail-info-card"
+        style={{ minHeight: `${detailInfoCardMinHeight}px` }}
+      >
         <DetailInfoRow
           kind="contract"
           label={t('Contract address')}

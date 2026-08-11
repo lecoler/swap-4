@@ -1309,9 +1309,7 @@ html[data-theme='dark'] .explorer-link-icon {
   background: linear-gradient(180deg, rgba(var(--panel-rgb), 0.88), var(--control-bg));
   border: 1px solid var(--line);
   border-radius: 18px;
-  box-shadow:
-    inset 0 1px 0 rgba(var(--text-rgb), 0.08),
-    0 10px 28px rgba(var(--shadow-rgb), 0.18);
+  box-shadow: none;
   display: grid;
   gap: 4px;
   grid-template-columns: repeat(5, minmax(0, 1fr));
@@ -1322,7 +1320,6 @@ html[data-theme='dark'] .explorer-link-icon {
 /* gas 档位文案会随语言变长，使用内容宽度并允许整组自动换行。 */
 .gas-speed-control {
   align-items: stretch;
-  box-shadow: none;
   display: flex;
   flex-wrap: wrap;
   --legacy-flex-row-gap: 6px;

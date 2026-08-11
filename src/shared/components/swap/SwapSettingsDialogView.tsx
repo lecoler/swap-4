@@ -34,7 +34,6 @@ export interface SwapSettingsToggleView {
 
 interface SwapSettingsDialogViewProps {
   open: boolean;
-  mobileHeight: number;
   themeMode: ThemeMode;
   slippageBps: number;
   autoSlippageEnabled?: boolean;
@@ -49,6 +48,7 @@ interface SwapSettingsDialogViewProps {
   onAutoSlippageChange?: (enabled: boolean) => void;
 }
 
+const SETTINGS_DIALOG_MOBILE_HEIGHT = 600;
 const presetSlippageBps = [50, 100, 500];
 
 function formatSlippagePercent(bps: number): string {
@@ -136,7 +136,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
       title={t('Settings')}
       closeLabel={t('Close settings')}
       panelClassName="swap-settings-dialog"
-      mobileHeight={props.mobileHeight}
+      mobileHeight={SETTINGS_DIALOG_MOBILE_HEIGHT}
       onClose={props.onClose}
     >
       {props.speedSetting ? (

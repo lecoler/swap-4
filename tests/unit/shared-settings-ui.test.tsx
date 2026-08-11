@@ -13,7 +13,6 @@ describe('shared settings UI', () => {
     render(
       <SwapSettingsDialogView
         open
-        mobileHeight={350}
         themeMode="light"
         slippageBps={100}
         speedSetting={{
@@ -33,6 +32,7 @@ describe('shared settings UI', () => {
       />,
     );
 
+    expect(screen.getByRole('dialog').style.getPropertyValue('--dialog-target-height')).toBe('600px');
     fireEvent.click(screen.getByRole('button', { name: '快速' }));
     fireEvent.click(screen.getByRole('button', { name: '0.5%' }));
     fireEvent.click(screen.getByRole('switch', { name: '深色模式' }));
@@ -57,7 +57,6 @@ describe('shared settings UI', () => {
       <SwapSettingsDialogView
         {...legacyProps}
         open
-        mobileHeight={350}
         themeMode="light"
         slippageBps={100}
         onClose={vi.fn()}

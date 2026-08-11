@@ -175,6 +175,7 @@ describe('theme', () => {
     expect(css).toMatch(/\.setting-switch\[aria-checked='true'\],[^}]*background:\s*var\(--accent\);/s);
     expect(css).toMatch(/\.setting-switch-thumb\s*\{[^}]*background:\s*#ffffff;[^}]*border:\s*1px solid rgba/s);
     expect(css).toMatch(/\.gas-speed-control,[\s\S]*?\.slippage-control\s*\{[^}]*background:\s*var\(--control-bg\);[^}]*background:\s*linear-gradient/s);
+    expect(css).toMatch(/\.gas-speed-control,[\s\S]*?\.slippage-control\s*\{[^}]*box-shadow:\s*none;/s);
     expect(css).toMatch(/\.gas-speed-option\[aria-pressed='true'\],[\s\S]*?\.slippage-custom\.active\s*\{[^}]*background:\s*var\(--control-bg-strong\);[^}]*box-shadow:\s*inset 0 0 0 2px var\(--accent\);/s);
   });
 

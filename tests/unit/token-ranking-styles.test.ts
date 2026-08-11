@@ -52,7 +52,14 @@ describe('token ranking styles', () => {
       /\.token-ranking-detail-body\s*\{[^}]*display:\s*block;/s,
     );
     expect(rankingCss).toMatch(
-      /\.token-ranking-detail-info-card\s*\{[^}]*margin-bottom:\s*10px;/s,
+      /\.token-ranking-detail-info-card\s*\{[^}]*flex:\s*0 0 auto;[^}]*margin-bottom:\s*10px;[^}]*min-height:\s*50px;/s,
     );
+    expect(rankingCss).toMatch(
+      /\.token-ranking-detail-info-row\s*\{[^}]*display:\s*flex;[^}]*flex:\s*0 0 auto;[^}]*min-height:\s*48px;/s,
+    );
+    expect(rankingCss).toMatch(
+      /\.token-ranking-detail-info-content\s*\{[^}]*display:\s*block;[^}]*flex:\s*1 1 auto;/s,
+    );
+    expect(rankingCss).not.toMatch(/\.token-ranking-detail-info-(?:row|content)\s*\{[^}]*display:\s*grid;/s);
   });
 });

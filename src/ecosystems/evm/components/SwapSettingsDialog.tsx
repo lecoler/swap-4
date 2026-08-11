@@ -34,38 +34,11 @@ interface SwapSettingsDialogProps {
   onOpenApprovalManagement?: () => void;
 }
 
-const SETTINGS_BASE_MOBILE_HEIGHT = 349;
-const SETTINGS_WRAPPED_SPEED_ROW_HEIGHT = 47;
-const SETTINGS_TOGGLE_ROW_HEIGHT = 46;
-const SETTINGS_MANAGEMENT_ENTRY_HEIGHT = 42;
-const SETTINGS_MAX_MOBILE_HEIGHT = 580;
-
-function getSettingsMobileHeight(props: SwapSettingsDialogProps): number {
-  const wrappedSpeedRowHeight = props.gasOptions.length > 4
-    ? SETTINGS_WRAPPED_SPEED_ROW_HEIGHT
-    : 0;
-  const toggleRowCount = Number(Boolean(props.onGasSavingChange))
-    + Number(Boolean(props.onExpertModeChange))
-    + Number(Boolean(props.onPreciseApprovalChange));
-  const managementEntryHeight = props.onOpenApprovalManagement
-    ? SETTINGS_MANAGEMENT_ENTRY_HEIGHT
-    : 0;
-
-  return Math.min(
-    SETTINGS_MAX_MOBILE_HEIGHT,
-    SETTINGS_BASE_MOBILE_HEIGHT
-      + wrappedSpeedRowHeight
-      + toggleRowCount * SETTINGS_TOGGLE_ROW_HEIGHT
-      + managementEntryHeight,
-  );
-}
-
 export function SwapSettingsDialog(props: SwapSettingsDialogProps) {
   const preciseApprovalChecked = props.preciseApprovalEnabled !== false;
   return (
     <SwapSettingsDialogView
       open={props.open}
-      mobileHeight={getSettingsMobileHeight(props)}
       themeMode={props.themeMode}
       slippageBps={props.slippageBps}
       autoSlippageEnabled={props.autoSlippageEnabled}

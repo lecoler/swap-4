@@ -183,6 +183,7 @@ test('mobile settings visual contract remains stable', async ({ page }) => {
   const dialog = await openSettings(page);
 
   await expect(dialog.locator('.gas-speed-control')).toHaveCSS('box-shadow', 'none');
+  await expect(dialog.locator('.slippage-control')).toHaveCSS('box-shadow', 'none');
   await expect(dialog.locator('.dialog-panel')).toHaveScreenshot('settings-mobile-light.png', {
     animations: 'disabled',
   });
@@ -463,7 +464,7 @@ test('mobile dialogs keep their first frame and node stable during normal motion
   expect(JSON.parse(initialViewport ?? '{}')).toEqual({
     height: '844px',
     left: '0px',
-    targetHeight: '576px',
+    targetHeight: '600px',
     top: '0px',
     width: '390px',
   });
@@ -501,6 +502,7 @@ test('mobile dialogs keep their first frame and node stable during normal motion
   ]);
   expect(infoCardBox).not.toBeNull();
   expect(descriptionBox).not.toBeNull();
+  expect(infoCardBox!.height).toBeGreaterThanOrEqual(50);
   expect(infoCardBox!.height).toBeLessThanOrEqual(52);
   expect(descriptionBox!.y - (infoCardBox!.y + infoCardBox!.height)).toBeCloseTo(10, 0);
   await detailsBackdrop.evaluate((element) => element.setAttribute('data-e2e-dialog-instance', 'first'));

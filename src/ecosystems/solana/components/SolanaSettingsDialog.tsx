@@ -24,13 +24,10 @@ const priorityOptions: Array<{ key: SolanaPriorityLevel; label: string }> = [
   { key: 'veryHigh', label: 'veryHigh' },
 ];
 
-const SOLANA_SETTINGS_MOBILE_HEIGHT = 350;
-
 export function SolanaSettingsDialog(props: SolanaSettingsDialogProps) {
   return (
     <SwapSettingsDialogView
       open={props.open}
-      mobileHeight={SOLANA_SETTINGS_MOBILE_HEIGHT}
       themeMode={props.themeMode}
       slippageBps={props.slippageBps}
       autoSlippageEnabled={props.autoSlippageEnabled}

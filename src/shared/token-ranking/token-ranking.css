@@ -387,15 +387,16 @@ html[data-theme='dark'] {
   background: rgba(var(--panel-2-rgb), 0.7);
   border: 1px solid var(--line);
   border-radius: var(--radius);
+  flex: 0 0 auto;
   margin-bottom: 10px;
+  min-height: 50px;
   overflow: hidden;
 }
 
 .token-ranking-detail-info-row {
   align-items: center;
-  display: grid;
-  gap: 10px;
-  grid-template-columns: 32px minmax(0, 1fr) auto;
+  display: flex;
+  flex: 0 0 auto;
   min-height: 48px;
   padding: 6px 10px;
 }
@@ -407,24 +408,27 @@ html[data-theme='dark'] {
 
 .token-ranking-detail-info-icon {
   display: block;
+  flex: 0 0 24px;
   height: 24px;
-  justify-self: center;
+  margin-right: 10px;
   object-fit: contain;
   width: 24px;
 }
 
 .token-ranking-detail-info-content {
   color: var(--text);
-  display: grid;
-  gap: 2px;
+  display: block;
+  flex: 1 1 auto;
   min-width: 0;
   padding: 2px 0;
 }
 
 .token-ranking-detail-info-label {
   color: var(--muted);
+  display: block;
   font-size: 11px;
   line-height: 1.2;
+  margin-bottom: 2px;
 }
 
 .token-ranking-detail-info-value {
@@ -445,10 +449,11 @@ html[data-theme='dark'] {
 .token-ranking-detail-info-actions {
   align-items: center;
   display: inline-flex;
+  flex: 0 0 auto;
   --legacy-flex-row-gap: 2px;
   --legacy-flex-column-gap: 2px;
   gap: 2px;
-  justify-self: end;
+  margin-left: 10px;
 }
 
 .token-ranking-detail-open-link {
@@ -732,9 +737,15 @@ html[data-theme='dark'] {
 
 @media (max-width: 640px) {
   .token-ranking-detail-info-row {
-    gap: 8px;
-    grid-template-columns: 28px minmax(0, 1fr) auto;
     padding: 6px 8px;
+  }
+
+  .token-ranking-detail-info-icon {
+    margin-right: 8px;
+  }
+
+  .token-ranking-detail-info-actions {
+    margin-left: 8px;
   }
 
   .token-ranking-detail-info-row[data-kind='contract'] .token-ranking-detail-info-value {

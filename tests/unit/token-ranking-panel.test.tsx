@@ -127,6 +127,7 @@ describe('TokenRankingPanel', () => {
 
     const infoCard = dialog.querySelector<HTMLElement>('.token-ranking-detail-info-card')!;
     expect(infoCard).toBeTruthy();
+    expect(infoCard.style.minHeight).toBe('242px');
     expect(infoCard.querySelectorAll('.token-ranking-detail-info-row')).toHaveLength(5);
     expect(infoCard.querySelector('[data-kind="contract"] a')).toBeNull();
     expect(within(infoCard).getAllByRole('button')).toHaveLength(5);
