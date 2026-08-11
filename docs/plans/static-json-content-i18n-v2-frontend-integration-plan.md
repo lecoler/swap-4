@@ -165,6 +165,14 @@ loader 和公告阅读状态，不新建第二套请求或缓存流程。
 4. 验证无效远端数据仍按现有策略恢复 last-known-good。
 5. 验证后置 feature chunk、首屏加载和现有交易页面无回归。
 
+### 阶段四：本地模拟验收
+
+1. 复用现有 `/testResources/**` 只读映射准备 v1/v2 本地静态 JSON，不新增 mock 服务。
+2. 使用 `VITE_STATIC_DATA_BASE_URL=/testResources` 启动开发服务器，确认页面实际经过
+   Manifest、内容 hash、parser、缓存和组件展示完整链路。
+3. 使用 Chrome 检查五种语言、英文回退、v1 兼容、资源独立升级和语言切换网络行为。
+4. 本地模拟验收全部通过后，才视为前端开发完成。
+
 本计划不包含数据发布或发布顺序的执行工作；“前端先更新”只作为保留 v1 兼容分支的
 输入条件。
 
@@ -203,13 +211,73 @@ pnpm run test:unit
 pnpm run build
 ```
 
-## 8. 旧版兼容清理
+## 8. 本地模拟 JSON 验收
+
+前端实现完成后必须复用仓库已有的本地静态数据能力进行页面级验收，不能只以 parser
+单元测试或组件测试作为完成依据。
+
+### 8.1 复用现有能力
+
+- Vite 开发服务器已有 `w-static-data-fixtures` 插件，会把
+  `tests/fixtures/static-data/**` 只读映射到 `/testResources/**`。
+- `VITE_STATIC_DATA_BASE_URL=/testResources` 只在开发服务器生效；生产构建继续忽略该
+  变量，并从当前部署站点根路径读取静态数据。
+- 不恢复 `public/testResources`，不把测试 Manifest、JSON 或图片加入生产构建，也不为
+  本次验收新增第二套静态数据 client 或 mock server。
+
+### 8.2 Fixture 准备
+
+在 `tests/fixtures/static-data` 中保留现有 v1 样本，并增加可由 Manifest 指向的 v2
+Ranking 与 Announcements 内容对象。v2 样本至少包含：
+
+- `en-US`、`zh-CN`、`zh-TW`、`ko-KR`、`ja-JP` 五种正文。
+- 至少一个缺少当前非英文语言的 item，用于验证 `en-US` 回退。
+- 包含 LF 换行、空行、Emoji 和非拉丁文字的纯文本。
+- BSC v2 Ranking、Solana v1 Ranking 与 v2 Announcements 的混合组合，用于确认各链和
+  各资源可以独立升级。
+
+每份内容 JSON 必须使用 UTF-8、无 BOM 和 LF；按最终响应字节重新计算 SHA-256，以
+内容寻址格式命名文件，并同步更新 fixture `manifest.json` 的 `version/hash/url`。v1
+内容文件继续保留，供兼容测试和切换旧格式场景使用。
+
+### 8.3 启动方式
+
+使用 PowerShell 在当前开发进程显式启用 fixture：
+
+```powershell
+$env:VITE_STATIC_DATA_BASE_URL = '/testResources'
+pnpm run dev
+```
+
+浏览器网络面板必须能够看到 `/testResources/manifest.json` 以及
+`/testResources/data/**` 请求。切换 fixture 场景前使用新的浏览器上下文或清理本地站点
+存储，避免旧 last-known-good 和公告已读记录掩盖本轮结果。
+
+### 8.4 页面验收矩阵
+
+使用 Control Chrome 在桌面和移动端视口完成以下检查：
+
+1. v1 Ranking 继续显示 `description`，v1 Announcement 继续显示 `content`。
+2. v2 BSC 榜单卡片和详情弹层在五种界面语言下显示对应正文。
+3. v2 公告弹层在五种语言下显示对应正文，换行、空行与 Emoji 保持正确。
+4. 当前语言缺失时，榜单与公告均显示 `en-US`，不出现空白、`undefined` 或原始 object。
+5. 同一 Manifest 中 v1/v2 资源混合时，EVM、Solana 榜单与全局公告各自正常显示。
+6. 已加载 v2 内容后切换语言，正文立即更新；网络面板不新增 Manifest、Ranking 或
+   Announcements JSON 请求。
+7. 公告切换语言后 ID、排序和已读状态不变；重新打开铃铛仍显示当前语言正文。
+8. 刷新榜单、冷启动和 last-known-good 恢复继续遵守现有缓存行为。
+9. 移动端长文本自然换行且只在既有弹层内容区滚动，不产生横向滚动或遮挡。
+
+验收结果需在本次开发交付摘要中记录所用 fixture 版本、覆盖语言、桌面/移动端结果及
+关键网络观察；该记录只证明前端本地读取与展示通过，不包含任何数据发布操作。
+
+## 9. 旧版兼容清理
 
 本次不得删除 v1 `description/content` 类型和解析分支。兼容版本运行 1–2 个后续稳定
 版本并确认 v2 数据全面可用后，再处理清理；对应提醒和前置条件记录在
 [`STATIC-I18N-V1-COMPAT`](../todos.md#static-i18n-v1-compat)，不在本次接入中执行。
 
-## 9. 完成标准
+## 10. 完成标准
 
 - [ ] Ranking 与 Announcements 均能按自身 `schemaVersion` 读取 v1/v2 数据。
 - [ ] v2 正文严格执行“当前 locale → `en-US`”回退。
@@ -217,5 +285,6 @@ pnpm run build
 - [ ] EVM/Solana 榜单及全局公告均展示正确的本地化正文。
 - [ ] 语言切换不触发静态 JSON 重取，不改变缓存和公告阅读状态。
 - [ ] 现有 hash 校验、last-known-good 与后置 feature 边界无回归。
+- [ ] 已通过 `/testResources/**` 完成桌面和移动端本地模拟 JSON 验收，并记录验收结果。
 - [ ] 本次没有加入任何后台管理或数据发布实现。
 - [ ] lint、i18n 检查、单元测试和生产构建通过。
