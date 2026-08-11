@@ -241,6 +241,7 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
         open={props.open}
         title={t('Confirm revoke approval')}
         closeDisabled={revokeLoading}
+        mobileHeight="standard"
         onClose={() => setConfirmRecord(undefined)}
       >
         <div class="approval-confirmation">
@@ -276,6 +277,7 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
       open={props.open}
       title={t('Approval management')}
       panelClassName="approval-management-dialog"
+      mobileHeight="tall"
       leadingAction={props.onBack ? (
         <button class="icon-button" type="button" aria-label={t('Back to settings')} onClick={props.onBack}>
           <svg class="back-chevron-icon" viewBox="0 0 24 24" aria-hidden="true" focusable="false">

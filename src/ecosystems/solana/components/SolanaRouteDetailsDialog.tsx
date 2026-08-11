@@ -84,6 +84,7 @@ export function SolanaRouteDetailsDialog(props: SolanaRouteDetailsDialogProps) {
       title={t('Advanced Route Details')}
       closeLabel={t('Close')}
       panelClassName="route-details-dialog routefi-advanced-route-dialog solana-route-details-dialog"
+      mobileHeight="standard"
       onClose={props.onClose}
     >
       {props.routePlan?.length ? (

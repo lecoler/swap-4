@@ -17,13 +17,28 @@ interface BaseDialogProps {
   initialFocusRef?: RefObject<HTMLElement>;
   bodyRef?: RefObject<HTMLDivElement>;
   focusPanelOnOpen?: boolean;
-  mobilePlacement?: 'sheet' | 'center';
+  mobileHeight: 'compact' | 'standard' | 'tall';
+  mobilePlacement?: 'bottom' | 'center';
   footer?: ComponentChildren;
   children: ComponentChildren;
   onClose: () => void;
 }
 
 const activeDialogLocks = new Set<object>();
+
+function getMobileDialogHeight(
+  viewportHeight: number,
+  placement: BaseDialogProps['mobilePlacement'],
+  profile: BaseDialogProps['mobileHeight'],
+): number {
+  const availableHeight = Math.max(0, Math.floor(viewportHeight - 8));
+  if (placement === 'center') {
+    return Math.min(560, Math.floor(viewportHeight * 0.6), availableHeight);
+  }
+  if (profile === 'compact') return Math.min(420, availableHeight);
+  if (profile === 'tall') return Math.min(Math.floor(viewportHeight * 0.85), availableHeight);
+  return Math.min(600, Math.floor(viewportHeight * 0.75), availableHeight);
+}
 
 function acquireDialogLock(owner: object): void {
   activeDialogLocks.add(owner);
@@ -58,7 +73,7 @@ export function BaseDialog(props: BaseDialogProps) {
     previousFocusRef.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     const timeout = window.setTimeout(() => {
       const target = focusPanelOnOpenRef.current ? panelRef.current : initialFocusRef.current?.current;
-      target?.focus();
+      target?.focus({ preventScroll: true });
     }, 0);
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === 'Escape' && !closeDisabledRef.current) onCloseRef.current();
@@ -70,20 +85,17 @@ export function BaseDialog(props: BaseDialogProps) {
       if (style.getPropertyValue(property) !== value) style.setProperty(property, value);
     };
     const syncVisualViewport = () => {
-      if (!visualViewport) return;
-      const viewportHeight = visualViewport.height;
+      const viewportHeight = visualViewport?.height ?? window.innerHeight;
+      const viewportWidth = visualViewport?.width ?? window.innerWidth;
       setViewportProperty('--dialog-viewport-height', `${viewportHeight}px`);
-      setViewportProperty('--dialog-viewport-width', `${visualViewport.width}px`);
-      setViewportProperty('--dialog-viewport-top', `${visualViewport.offsetTop}px`);
-      setViewportProperty('--dialog-viewport-left', `${visualViewport.offsetLeft}px`);
-      setViewportProperty(
-        '--dialog-sheet-body-max-height',
-        `${Math.max(0, Math.floor(viewportHeight * 0.85 - 96))}px`,
-      );
-      setViewportProperty(
-        '--dialog-centered-body-max-height',
-        `${Math.max(0, Math.floor(viewportHeight * 0.6 - 80))}px`,
-      );
+      setViewportProperty('--dialog-viewport-width', `${viewportWidth}px`);
+      setViewportProperty('--dialog-viewport-top', `${visualViewport?.offsetTop ?? 0}px`);
+      setViewportProperty('--dialog-viewport-left', `${visualViewport?.offsetLeft ?? 0}px`);
+      setViewportProperty('--dialog-target-height', `${getMobileDialogHeight(
+        viewportHeight,
+        props.mobilePlacement,
+        props.mobileHeight,
+      )}px`);
     };
     const scheduleVisualViewportSync = () => {
       if (scheduledFrame) return;
@@ -97,12 +109,14 @@ export function BaseDialog(props: BaseDialogProps) {
     syncVisualViewport();
     visualViewport?.addEventListener('resize', scheduleVisualViewportSync);
     visualViewport?.addEventListener('scroll', scheduleVisualViewportSync);
+    if (!visualViewport) window.addEventListener('resize', scheduleVisualViewportSync);
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.clearTimeout(timeout);
       window.removeEventListener('keydown', onKeyDown);
       visualViewport?.removeEventListener('resize', scheduleVisualViewportSync);
       visualViewport?.removeEventListener('scroll', scheduleVisualViewportSync);
+      if (!visualViewport) window.removeEventListener('resize', scheduleVisualViewportSync);
       if (scheduledFrame) cancelAnimationFrame(scheduledFrame);
       // 仅最后一个共享弹层关闭时解锁并恢复焦点，避免弹层交接期间误解锁页面。
       if (releaseDialogLock(dialogLockOwnerRef.current)) previousFocusRef.current?.focus();
@@ -124,35 +138,37 @@ export function BaseDialog(props: BaseDialogProps) {
       aria-modal="true"
       onClick={closeFromBackdrop}
     >
-      <div
-        ref={panelRef}
-        class={`dialog dialog-panel ${props.panelClassName ?? ''}`}
-        tabIndex={props.focusPanelOnOpen ? -1 : undefined}
-        onClick={(event) => event.stopPropagation()}
-      >
-        <div class={`dialog-header w-row-between ${props.hideTitle ? 'dialog-header-title-hidden' : ''}`}>
-          {props.hideTitle ? null : (
-            <div class="dialog-title-group w-row">
-              {props.leadingAction}
-              <h2>{props.title}</h2>
-            </div>
-          )}
-          <div class="dialog-header-actions w-row">
-            {props.headerActions}
-            {props.closeDisabled ? null : (
-              <button
-                class="icon-button dialog-close-button"
-                type="button"
-                aria-label={props.closeLabel ?? t('Close')}
-                onClick={props.onClose}
-              >
-                <span class="close-icon" aria-hidden="true" />
-              </button>
+      <div class="dialog-motion-frame">
+        <div
+          ref={panelRef}
+          class={`dialog dialog-panel ${props.panelClassName ?? ''}`}
+          tabIndex={props.focusPanelOnOpen ? -1 : undefined}
+          onClick={(event) => event.stopPropagation()}
+        >
+          <div class={`dialog-header w-row-between ${props.hideTitle ? 'dialog-header-title-hidden' : ''}`}>
+            {props.hideTitle ? null : (
+              <div class="dialog-title-group w-row">
+                {props.leadingAction}
+                <h2>{props.title}</h2>
+              </div>
             )}
+            <div class="dialog-header-actions w-row">
+              {props.headerActions}
+              {props.closeDisabled ? null : (
+                <button
+                  class="icon-button dialog-close-button"
+                  type="button"
+                  aria-label={props.closeLabel ?? t('Close')}
+                  onClick={props.onClose}
+                >
+                  <span class="close-icon" aria-hidden="true" />
+                </button>
+              )}
+            </div>
           </div>
+          <div ref={props.bodyRef} class={`dialog-body ${props.bodyClassName ?? ''}`}>{props.children}</div>
+          {props.footer ? <div class="dialog-footer">{props.footer}</div> : null}
         </div>
-        <div ref={props.bodyRef} class={`dialog-body ${props.bodyClassName ?? ''}`}>{props.children}</div>
-        {props.footer ? <div class="dialog-footer">{props.footer}</div> : null}
       </div>
     </div>
   );

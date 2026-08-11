@@ -30,6 +30,7 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
       title={t('History')}
       closeLabel={t('Close history')}
       panelClassName="trade-history-dialog"
+      mobileHeight="tall"
       onClose={props.onClose}
       headerActions={
         props.records.length ? (

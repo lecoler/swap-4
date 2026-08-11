@@ -101,6 +101,7 @@ export function RouteFiAdvancedRouteDialog(props: RouteFiAdvancedRouteDialogProp
       open={props.open}
       title={t('Advanced Route Details')}
       panelClassName="routefi-advanced-route-dialog"
+      mobileHeight="standard"
       onClose={props.onClose}
     >
       <div class="routefi-route-summary">

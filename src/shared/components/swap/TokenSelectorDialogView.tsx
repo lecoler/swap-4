@@ -238,6 +238,7 @@ export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
       closeLabel={t('Close token selector')}
       panelClassName="token-dialog"
       focusPanelOnOpen
+      mobileHeight="tall"
       onClose={props.onClose}
       headerActions={
         <button class="icon-button" type="button" aria-label={t('Manage Tokens')} onClick={props.onManage}>

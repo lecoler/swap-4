@@ -172,9 +172,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   纳入统一兼容门禁。
 - flex `gap` 使用运行时布局能力检测；不支持的内核添加 `.no-flex-gap` 并按需加载
   公共 fallback 样式恢复行/列间距，不占用现代浏览器首屏 CSS；Chrome/WebView 83
-  仍依赖该文件，不能删除。其移动弹层规则现直接限制 body 最大高度并保留自然
-  flex/height，不再强制 panel 满高或把 body 高度归零，从而同时保证长内容内部滚动和
-  短内容后不出现空白占位。所有 flex 间距及媒体查询覆盖必须同步兼容变量，门禁同时
+  仍依赖该文件，不能删除。弹层已经使用显式固定 panel 高度和传统 flex，不再需要
+  fallback 改写 dialog 的高度或 body 增长语义；该文件只恢复不支持 flex gap 的子项间距。
+  所有 flex 间距及媒体查询覆盖必须同步兼容变量，门禁同时
   核对能力检测入口、选择器登记和间距轴。
 - 启动能力检测失败页保留升级与缺失能力提示，并本地展示 12px 的系统、
   浏览器/WebView、语言、时区、屏幕和原始 User-Agent 诊断信息；识别结果不上传，
@@ -190,19 +190,21 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   开发服务器默认 `esnext` 原样输出业务模块中的 `??=`；开发源码转换、依赖预构建与
   生产构建现统一使用 ES2020 目标。该调整不改变现有生产目标，也不新增运行时兼容包。
 - 旧移动 WebView 的共享弹层现统一在首帧绘制前跟随 `visualViewport` 的宽、高和横纵偏移，
-  后续视口事件按动画帧合并并跳过未变化值：bottom sheet 使用百分比宽度贴合可视底边并
-  默认只让首次挂载的 panel 从下方 20px 短距离进入。稳定选币壳采用渐进路径：现代浏览器
-  从已同步的可视视口高度执行一次 transform 入场；命中 `.no-flex-gap` 的旧移动内核改用纵向
-  flex 主轴贴底，panel 禁用 transform，等待两帧预绘制后才把负 `margin-bottom` 过渡到 0，
-  避开复杂子层的错位合成。内部选择/管理切换不重播；公告显式保持中央定位，设置软键盘适配仅在聚焦输入框实际越界时滚动；
+  后续视口事件按动画帧合并并跳过未变化值。所有生产弹层均显式选择 `compact`、`standard`
+  或 `tall` 固定高度档位；bottom sheet 使用外层 motion frame 以 200ms linear 将 height 从 0
+  展开到目标像素高度，内部 panel 从首帧起即保持最终高度并被 frame 裁切。panel 和业务内容
+  不执行 transform、margin 或自身 height 动画，也不读取真实内容高度；Base 的面板结构只用
+  传统 flex，不使用 CSS Grid。公告显式保持固定高度中央定位并只淡入，设置软键盘适配仅在聚焦输入框实际越界时滚动；
   结构 panel 的程序化焦点统一移除 UA outline，触摸/鼠标控件焦点通过输入方式状态
-  移除不跟随圆角的矩形描边，真实交互控件的键盘焦点提示保持不变。
+  移除不跟随圆角的矩形描边，打开时使用 `preventScroll` 避免浏览器滚动尚在裁切中的 panel，
+  真实交互控件的键盘焦点提示保持不变。
 - EVM 与 Solana 的选择/管理代币流程现共用一个同步 `TokenDialogShell`；该组件是现有
   `BaseDialog` 的生命周期壳，不是另写的弹层基础。首次点击先稳定挂载 header、有限高度的
   可滚动 body 与加载反馈，Selector 和管理内容继续异步加载；宽度和 padding 等首帧几何已从
   `dialog-extras` 提前到基础 CSS，生产异步样式到达时不再二次改写 panel。两种视图以
   单一语义状态原子切换并复用同一个 panel/body DOM，切换时重置 body `scrollTop`，不再卸载
-  弹层、重置旧内核的两帧准备状态、重播入场动画或短暂释放根滚动锁。`BaseDialog` 的滚动锁
+  弹层、维护任何选币专用动画状态、重播入场动画或短暂释放根滚动锁；选币与其他长弹层一样
+  只声明 Base 的 `tall` 档位。`BaseDialog` 的滚动锁
   按 owner 计数，其他并存弹层尚未关闭时不会误移除 `dialog-open`。
 - 旧设备回归已补齐公告标题固定 8px 物理间距、Header 钱包地址固定展示后三位省略号与
   末四位、榜单详情 portal 降级/延迟成功连续性和 sticky Header。榜单详情一次打开期间
@@ -211,8 +213,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   不再受该 panel 的 `z-index: 1` 层叠上下文限制或被移动底部导航覆盖。详情 panel 同时删除了业务 CSS
   重复的 `calc(100vw - 32px)` 宽度限制：桌面继承 `BaseDialog` 的 520px 上限，移动首次就地与后续 portal 均铺满可视视口宽度。榜单移动整卡命中层现使用明确的
   100% 宽高、传统物理定位及触摸行为，避免旧内核把空按钮计算成不可点击区域。
-  Chrome/WebView 80–83 的长 bottom sheet 通过 body 可视最大高度保持标题固定，短弹层
-  保留自然高度；品牌 M loader 已成为
+  Chrome/WebView 80–83 的长 bottom sheet 通过固定 panel 内的 body flex 滚动保持标题固定，
+  短内容按调用方档位保留稳定空间；品牌 M loader 已成为
   pending shell 同级 fixed 层，并以 `left/top: 50%` 与传统 transform 相对视口定位，
   不再嵌在带 filter 的壳层中，也不依赖旧内核的 fixed stretch + flex 计算。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
@@ -225,51 +227,26 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-11 仓库验证快照
 
-- `pnpm run check:full` 通过：265 个测试文件、1876 个单元/组件测试全部通过；
-  lint、RPC 配置、i18n、TypeScript、静态资源、CSS 兼容、生产构建、内部 RPC
-  泄漏、生产日志和首屏 runtime 边界门禁均通过，生产构建转换 1049 个模块。
-- `pnpm run test:e2e` 通过：46 个 Chromium 用例全部通过；旧设备专项 14 项覆盖
-  360×568、360×740、390×844、768×900 与 1280×900，并验证 bottom sheet
-  底边、旧 flex 内核自然 panel/body 最大高度与无尾部空白、公告居中/标题间距、
-  代币长列表滚动、Selector/管理内容分块受控延迟时外壳即时可见且 panel/body 节点连续、
-  切换后滚动归零与根锁持续、sticky Header、正常动效首帧视口变量、延迟 portal 成功时节点连续性、
-  整卡物理坐标点击与 portal 加载失败降级、
-  遮罩覆盖及圆角触摸焦点；入口语法错误专项会注入
-  `Unexpected token '='` 并确认静态诊断页可见且不会被超时原因覆盖，App 分块专项
-  还会核对原始语法错误及首个 hash 分块 404 后的一次性自动恢复。另以 Control Chrome 在 390×844
-  本地生产预览中核对设置弹层为 390×639、底边 844，四项 `visualViewport` 变量在可见时均已
-  精确写入；同一弹层动态切换到 360×568 后为 360×482.8、底边 568，视口变量、body 最大高度和
-  根滚动锁同步更新，关闭后弹层计数归零且滚动锁释放。正常动效连续性由未启用 reduced motion 的
-  Chromium 回归单独保护。正常入口仍已确认移除隐藏 fallback，且 App 完整挂载。局域网
-  开发入口还确认 AppShell 源码响应不再包含 `??=`，正常 App 壳可见、诊断页未显示且
-  控制台无错误。本轮通过 Control Chrome 在 360×568 本地入口复核：Header 地址精确显示
-  `...0eda`；公告中心横纵偏差均小于 0.01px 且不存在缓存来源提示；代币弹层 body 为
-  381/3101px、风险弹层 body 为 385/676px，均由 `overflow-y: auto` 提供独立滚动且面板
-  最终贴合 568px 可视底边。本轮又在 390×844 局域网开发入口确认节目单详情命中层与
-  卡片宽高仅相差 2px 边框且点击后详情立即可见；选币弹层 body 为 615/3101px，panel
-  尾部 19px 只包含既有 18px padding 与边框，panel outline 为 `none`，无应用来源控制台
-  错误。慢报价回归还在 390×844 下确认金额标签加载环由真实 14×14px `border-box`
-  元素绘制、2px 圆环边框正常且没有伪元素；Control Chrome 在同视口的本地入口复核
-  得到相同尺寸和 `spin` 动画，未发现应用来源控制台错误。上述慢报价验证期间未切换网络，
-  也未触发签名、交易或链上写入。本次选币修复另以 Control Chrome 在 430×932 的本地生产
-  预览复核：BSC 长列表 panel 顶/底为 140.8125/933px（底部 1px 为边框舍入），搜索框位于
-  222.8125–270.8125px 且完整在屏内；body 为 690/21332px、`overflow-y: auto`，真实滚轮操作
-  可滚到 620px。切到管理代币及返回选择器期间始终只有一个 dialog，根滚动锁持续存在，
-  body 均归零且搜索框恢复可见；关闭后 dialog 计数归零、滚动锁释放。本次只切换本地预览的
-  显示网络，未连接钱包、签名、提交交易或执行链上写入；正常动效由显式 `no-preference` 的
-  Playwright 用例验证，避免受本机 reduced-motion 设置影响。
-- 本轮通过 ADB 在用户提供的 vivo V2156FA（Android 11、TokenPocket 2.24.0、System WebView
-  83.0.4103.106）访问局域网 3000 端口复现并逐帧核对：固定视口距离的 panel transform 虽然
-  计算值正确，复杂子层仍会提前按错误或最终坐标绘制，因此出现“从中部飞起再落底”的视觉错位。
-  修复后该设备由既有能力检测命中 `.no-flex-gap`，选币 panel 不再执行 transform，遮罩按纵向
-  flex 主轴贴底，并在完整预绘制两帧后以 `margin-bottom` 从屏幕底边之外进入。200ms ADB 录屏
-  逐帧确认 panel 与子内容始终同向从底部移动；选择器切到管理视图时继续复用同一贴底容器，
-  不重新播放入场。现代 Chromium 的显式 `no-preference` 回归仍确认 transform 起点等于可视视口
-  高度且不小于 panel 高度；测试期间未连接钱包、签名、提交交易或执行链上写入。榜单 portal
-  延迟场景继续确认首次详情位于 ranking panel 层叠上下文之外、底部导航不是遮罩区域的最上层命中节点。
-- 本轮以 Control Chrome 在 390×844 本地生产预览确认共享移动 panel 的边界为
-  `left=0 / right=390 / width=390`；生产 E2E 在榜单 portal 延迟场景进一步确认首次就地详情和下次
-  `document.body` portal 详情均为 390px 全宽，榜单专属异步 CSS 不再覆盖 `BaseDialog` 的响应式几何。
+- `pnpm run check` 通过：265 个测试文件、1877 个单元/组件测试全部通过；lint、RPC 配置、
+  i18n、TypeScript、静态资源、CSS 兼容、生产构建、flex-gap 产物、内部 RPC 泄漏、生产日志和
+  首屏 runtime 边界门禁均通过，Vite 7.3.6 转换 1049 个模块。
+- `pnpm run test:e2e` 通过：46 个 Chromium 用例全部通过；其中旧设备专项 14 项覆盖
+  360×568、360×740、390×844、768×900 与 1280×900。正常动效用例在 430×932 暂停
+  `dialogHeightOpen` 首帧后确认 frame 高度为 0、固定 panel 高度为 792px、panel transform 为
+  `none`，结束后 frame 高度仍为 792px 且 panel 精确贴合可视底边。390×844 的 `tall` 目标为
+  717px，360×568 的 `.no-flex-gap` 路径目标为 482px；两条路径使用同一 frame/panel/flex 结构，
+  不再存在选币专用动画分支。
+- 旧设备专项继续验证长代币/网络列表只在 `.dialog-body` 内滚动、标题与关闭按钮固定，
+  Selector 与管理视图切换期间复用同一 backdrop/frame/panel/body 节点、滚动归零且根锁不断开；
+  center 弹层不执行 height/transform 位移动画，榜单详情首次降级与后续 body portal 均保持移动端
+  全宽并高于底部导航。所有 17 处生产 `BaseDialog` 调用均已由 TypeScript 强制声明固定高度档位。
+- 当前生产基线为 App 8,343B、App 静态闭包 16,084B、SwapPage 21,627B、EvmShell 7,811B、
+  EvmShell 静态闭包 28,441B、SolanaShell 15,517B、Solana 静态闭包 37,723B、初始 CSS
+  11,645B gzip；全部继续满足既有硬门禁。
+- 此前在 vivo V2156FA（Android 11、TokenPocket 2.24.0、System WebView 83.0.4103.106）的 ADB
+  逐帧证据已确认旧 panel transform 会让复杂子层按错误坐标提前合成。本轮最终结构已完整删除
+  panel transform、负 margin、两帧准备状态与 `.no-flex-gap` dialog 特例；但设备在最终录屏前从
+  ADB 和 Windows 设备列表中断开，因此本快照不把重构后的真机复测标记为已通过，待设备重新连接后补录。
 - 本轮 Control Chrome 继续以真实 BSC `USDT -> 自定义代币` 报价复核 CTA：价格影响约
   `-21.4%` 时，按钮保持可交易、命中 `swap-cta-warning` 并显示“价格影响较高，继续交易”；
   临时把手动滑点调整为 `12.5%` 后显示“交易风险较高，继续交易”，恢复自动滑点后重新

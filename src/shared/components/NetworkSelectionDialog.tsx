@@ -39,6 +39,7 @@ export function NetworkSelectionDialog(props: NetworkSelectionDialogProps) {
       bodyClassName="network-selection-body"
       closeOnBackdrop={!props.disabled}
       closeDisabled={props.disabled}
+      mobileHeight="tall"
       onClose={props.onClose}
     >
       <div class="network-kind-list network-selection-list" role="list">

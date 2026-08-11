@@ -1,5 +1,5 @@
 import type { ComponentChildren } from 'preact';
-import { useLayoutEffect, useRef, useState } from 'preact/hooks';
+import { useLayoutEffect, useRef } from 'preact/hooks';
 import { t } from '../../i18n';
 import { BaseDialog } from '../BaseDialog';
 import { BrandLoader } from '../BrandLoader';
@@ -22,25 +22,7 @@ interface TokenDialogShellProps {
 
 export function TokenDialogShell(props: TokenDialogShellProps) {
   const bodyRef = useRef<HTMLDivElement>(null);
-  const [entryReady, setEntryReady] = useState(false);
   const manageMode = props.mode === 'manage';
-
-  useLayoutEffect(() => {
-    if (!props.open) {
-      setEntryReady(false);
-      return;
-    }
-
-    // 旧 WebView 先绘制完整的离屏布局，再通过外边距入场，避开 transform 下复杂子层错位合成。
-    let secondFrame = 0;
-    const firstFrame = requestAnimationFrame(() => {
-      secondFrame = requestAnimationFrame(() => setEntryReady(true));
-    });
-    return () => {
-      cancelAnimationFrame(firstFrame);
-      if (secondFrame) cancelAnimationFrame(secondFrame);
-    };
-  }, [props.open]);
 
   useLayoutEffect(() => {
     if (!props.open || !bodyRef.current) return;
@@ -53,9 +35,10 @@ export function TokenDialogShell(props: TokenDialogShellProps) {
       open={props.open}
       title={manageMode ? t('Manage Tokens') : props.title}
       closeLabel={t('Close token selector')}
-      panelClassName={`token-dialog token-dialog-flow${entryReady ? ' token-dialog-flow-entry-ready' : ''}${manageMode ? ' manage-token-dialog' : ''}`}
+      panelClassName={`token-dialog${manageMode ? ' manage-token-dialog' : ''}`}
       bodyRef={bodyRef}
       focusPanelOnOpen
+      mobileHeight="tall"
       onClose={props.onClose}
       leadingAction={
         manageMode && props.onBack ? (
@@ -86,7 +69,7 @@ export function TokenDialogShell(props: TokenDialogShellProps) {
           style={{
             alignItems: 'center',
             display: 'flex',
-            height: 'var(--dialog-sheet-body-max-height, calc(85vh - 96px))',
+            height: '100%',
             justifyContent: 'center',
             minHeight: 0,
           }}

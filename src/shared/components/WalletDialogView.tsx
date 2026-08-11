@@ -29,6 +29,7 @@ export function WalletDialogView(props: WalletDialogViewProps) {
       title={props.title ?? t('Connect Wallet')}
       closeLabel={props.closeLabel ?? t('Close')}
       panelClassName="wallet-dialog"
+      mobileHeight="compact"
       headerActions={props.onReselectNetwork ? (
         <button
           class="button secondary dialog-title-action network-reselect-action"

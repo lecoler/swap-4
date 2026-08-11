@@ -29,6 +29,7 @@ export function WalletDetailsDialogView(props: WalletDetailsDialogViewProps) {
       title={props.title ?? t('Wallet Details')}
       closeLabel={props.closeLabel ?? t('Close')}
       panelClassName="wallet-details-dialog"
+      mobileHeight="compact"
       onClose={props.onClose}
     >
       <div class="wallet-details-card">

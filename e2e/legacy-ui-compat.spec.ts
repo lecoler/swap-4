@@ -82,6 +82,7 @@ for (const viewport of [
     await page.getByRole('button', { name: settingsButtonName }).click();
     const dialog = page.getByRole('dialog', { name: settingsButtonName });
     const panel = dialog.locator('.dialog-panel');
+    const motionFrame = dialog.locator('.dialog-motion-frame');
     await expect(panel).toBeVisible();
     await expect(dialog.locator('[aria-pressed="true"]').first()).toBeVisible();
 
@@ -101,7 +102,8 @@ for (const viewport of [
       expect(panelBox!.x).toBeCloseTo(0, 1);
       expect(panelBox!.width).toBeCloseTo(viewport.width, 1);
       expect(panelBox!.y + panelBox!.height).toBeCloseTo(viewport.height, 1);
-      await expect(panel).toHaveCSS('animation-name', 'dialogSheetSlideUp');
+      await expect(motionFrame).toHaveCSS('animation-name', 'dialogHeightOpen');
+      await expect(panel).toHaveCSS('animation-name', 'none');
     }
     expect(Math.abs(
       closeBox!.x + closeBox!.width / 2 - (closeIconBox!.x + closeIconBox!.width / 2),
@@ -308,36 +310,50 @@ test('mobile token selector keeps one anchored shell while lazy views load and s
 
   const selectorDialog = page.getByRole('dialog', { name: /选择支付代币|Select pay token/ });
   const panel = selectorDialog.locator('.dialog-panel');
+  const motionFrame = selectorDialog.locator('.dialog-motion-frame');
   await expect(panel).toBeVisible();
   await expect(selectorDialog.locator('.token-dialog-loading-state')).toBeVisible();
-  await expect(panel).toHaveClass(/token-dialog-flow-entry-ready/);
-  await expect(panel).toHaveCSS('animation-name', 'dialogSheetSlideUp');
+  await expect(panel).not.toHaveClass(/token-dialog-flow/);
+  await expect(motionFrame).toHaveCSS('animation-name', 'dialogHeightOpen');
+  await expect(panel).toHaveCSS('animation-name', 'none');
   await expect(panel).toHaveCSS('padding-top', '18px');
-  const entryMetrics = await panel.evaluate(async (element) => {
+  const entryMetrics = await motionFrame.evaluate(async (element) => {
     const animation = element.getAnimations()[0];
     if (!animation) return null;
     animation.pause();
     animation.currentTime = 0;
     await new Promise(requestAnimationFrame);
-    const transform = getComputedStyle(element).transform;
-    const translateY = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
+    const panel = element.querySelector<HTMLElement>('.dialog-panel')!;
     const backdrop = element.parentElement!;
     const backdropRect = backdrop.getBoundingClientRect();
-    const backdropHeight = backdropRect.height;
-    const panelHeight = element.getBoundingClientRect().height;
+    const frameHeightAtStart = element.getBoundingClientRect().height;
+    const panelRectAtStart = panel.getBoundingClientRect();
     const backdropAlignItems = getComputedStyle(backdrop).alignItems;
+    const panelTransform = getComputedStyle(panel).transform;
+    const targetHeight = getComputedStyle(backdrop).getPropertyValue('--dialog-target-height');
     animation.finish();
+    await new Promise(requestAnimationFrame);
+    const frameRectAtEnd = element.getBoundingClientRect();
+    const panelRectAtEnd = panel.getBoundingClientRect();
     return {
       backdropAlignItems,
-      backdropHeight,
-      panelHeight,
-      translateY,
+      backdropBottom: backdropRect.bottom,
+      frameHeightAtEnd: frameRectAtEnd.height,
+      frameHeightAtStart,
+      panelBottomAtEnd: panelRectAtEnd.bottom,
+      panelHeight: panelRectAtStart.height,
+      panelTransform,
+      targetHeight,
     };
   });
   expect(entryMetrics).not.toBeNull();
   expect(entryMetrics!.backdropAlignItems).toBe('flex-end');
-  expect(entryMetrics!.translateY).toBeCloseTo(entryMetrics!.backdropHeight, 0);
-  expect(entryMetrics!.translateY).toBeGreaterThanOrEqual(entryMetrics!.panelHeight);
+  expect(entryMetrics!.targetHeight).toBe('792px');
+  expect(entryMetrics!.frameHeightAtStart).toBeCloseTo(0, 0);
+  expect(entryMetrics!.panelHeight).toBeCloseTo(792, 0);
+  expect(entryMetrics!.panelTransform).toBe('none');
+  expect(entryMetrics!.frameHeightAtEnd).toBeCloseTo(792, 0);
+  expect(entryMetrics!.panelBottomAtEnd).toBeCloseTo(entryMetrics!.backdropBottom, 0);
   await panel.evaluate((element) => element.setAttribute('data-e2e-token-shell', 'stable'));
   await expect(page.locator('html')).toHaveClass(/dialog-open/);
 
@@ -426,6 +442,7 @@ test('mobile dialogs keep their first frame and node stable during normal motion
       document.documentElement.dataset.e2eInitialDialogViewport = JSON.stringify({
         height: dialog.style.getPropertyValue('--dialog-viewport-height'),
         left: dialog.style.getPropertyValue('--dialog-viewport-left'),
+        targetHeight: dialog.style.getPropertyValue('--dialog-target-height'),
         top: dialog.style.getPropertyValue('--dialog-viewport-top'),
         width: dialog.style.getPropertyValue('--dialog-viewport-width'),
       });
@@ -441,11 +458,14 @@ test('mobile dialogs keep their first frame and node stable during normal motion
   expect(JSON.parse(initialViewport ?? '{}')).toEqual({
     height: '844px',
     left: '0px',
+    targetHeight: '717px',
     top: '0px',
     width: '390px',
   });
-  await expect(settingsPanel).toHaveCSS('animation-name', 'dialogSheetSlideUp');
-  const animationDuration = await settingsPanel.evaluate((element) => (
+  const settingsMotionFrame = settingsDialog.locator('.dialog-motion-frame');
+  await expect(settingsMotionFrame).toHaveCSS('animation-name', 'dialogHeightOpen');
+  await expect(settingsPanel).toHaveCSS('animation-name', 'none');
+  const animationDuration = await settingsMotionFrame.evaluate((element) => (
     Number.parseFloat(getComputedStyle(element).animationDuration) * 1000
   ));
   expect(animationDuration).toBeGreaterThanOrEqual(100);
@@ -571,6 +591,8 @@ test('loads the flex-gap fallback only when the layout capability probe fails', 
       bodyScrollHeight: bodyElement.scrollHeight,
       bodyBottom: bodyRect.bottom,
       flexBasis: style.flexBasis,
+      flexGrow: style.flexGrow,
+      frameHeight: panelElement.parentElement!.getBoundingClientRect().height,
       panelBottom: panelRect.bottom,
       panelHeight: panelRect.height,
       panelPaddingBottom: Number.parseFloat(panelStyle.paddingBottom),
@@ -579,7 +601,9 @@ test('loads the flex-gap fallback only when the layout capability probe fails', 
   expect(initialMetrics.bodyClientHeight).toBeGreaterThan(0);
   expect(initialMetrics.bodyScrollHeight).toBeGreaterThan(initialMetrics.bodyClientHeight);
   expect(initialMetrics.flexBasis).toBe('auto');
-  expect(initialMetrics.panelHeight).toBeLessThanOrEqual(568);
+  expect(initialMetrics.flexGrow).toBe('1');
+  expect(initialMetrics.frameHeight).toBeCloseTo(482, 0);
+  expect(initialMetrics.panelHeight).toBeCloseTo(482, 0);
   expect(initialMetrics.panelBottom).toBeCloseTo(568, 0);
   expect(initialMetrics.panelBottom - initialMetrics.bodyBottom)
     .toBeLessThanOrEqual(initialMetrics.panelPaddingBottom + 2);

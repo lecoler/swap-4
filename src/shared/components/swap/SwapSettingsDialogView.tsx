@@ -135,6 +135,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
       title={t('Settings')}
       closeLabel={t('Close settings')}
       panelClassName="swap-settings-dialog"
+      mobileHeight="tall"
       onClose={props.onClose}
     >
       {props.speedSetting ? (

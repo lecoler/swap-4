@@ -56,6 +56,7 @@ export function ManageTokensDialogView(props: ManageTokensDialogViewProps) {
       title={t('Manage Tokens')}
       closeLabel={t('Close token selector')}
       panelClassName="manage-token-dialog"
+      mobileHeight="tall"
       onClose={props.onClose}
       leadingAction={
         props.onBack ? (

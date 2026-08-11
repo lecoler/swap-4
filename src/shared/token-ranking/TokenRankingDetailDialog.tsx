@@ -137,6 +137,7 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
       leadingAction={<img src={item.logoUrl} alt="" class="token-ranking-detail-logo" />}
       panelClassName="token-ranking-detail-dialog"
       bodyClassName="token-ranking-detail-body"
+      mobileHeight="standard"
       onClose={props.onClose}
     >
       <span class={`token-ranking-detail-status-badge token-ranking-status token-ranking-status-${item.status}`}>

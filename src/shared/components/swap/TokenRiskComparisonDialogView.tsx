@@ -325,6 +325,7 @@ export function TokenRiskComparisonDialogView(props: TokenRiskComparisonDialogVi
       title={t('Risk Check')}
       closeLabel={t('Close risk check')}
       panelClassName="token-risk-dialog"
+      mobileHeight="tall"
       onClose={props.onClose}
       headerActions={
         props.onRefresh ? (

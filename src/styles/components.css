@@ -1447,9 +1447,9 @@ html[data-theme='dark'] .brand-title {
   }
 }
 
-@keyframes dialogSheetSlideUp {
+@keyframes dialogHeightOpen {
   from {
-    transform: translateY(var(--dialog-sheet-entry-offset, 20px));
+    height: 0;
   }
 }
 
@@ -2052,17 +2052,26 @@ html.dialog-open body {
   overflow: hidden !important;
 }
 
+.dialog-motion-frame {
+  min-height: 0;
+  min-width: 0;
+  transition: none;
+  width: 100%;
+}
+
 .dialog {
   animation: panelPop var(--motion-normal);
   background: var(--panel-elevated);
   display: flex;
   flex-direction: column;
+  margin: 0 auto;
   max-height: min(720px, 92vh);
   max-width: min(520px, calc(100vw - 32px));
   min-height: 0;
   min-width: 0;
   overflow: hidden;
   padding: 16px;
+  transition: none;
   width: 100%;
 }
 
@@ -2108,13 +2117,14 @@ html.dialog-open body {
 .dialog-close-button {
   -webkit-appearance: none;
   appearance: none;
+  align-items: center;
   align-self: center;
-  display: grid;
+  display: flex;
   flex: 0 0 36px;
+  justify-content: center;
   line-height: 0;
   margin: 0;
   padding: 0;
-  place-items: center;
 }
 
 .dialog-close-button:hover {
@@ -2741,50 +2751,35 @@ html.dialog-open body {
     align-items: center;
   }
 
-  html.no-flex-gap .dialog-backdrop {
-    flex-direction: column;
-    justify-content: flex-end;
+  .dialog-motion-frame {
+    animation: dialogHeightOpen 200ms linear both;
+    height: var(--dialog-target-height, calc(100vh - 8px));
+    max-width: 100%;
+    overflow: hidden;
   }
 
-  html.no-flex-gap .dialog-backdrop.dialog-backdrop-centered {
-    justify-content: center;
-  }
-
-  .dialog {
-    animation: dialogSheetSlideUp var(--motion-normal) both;
+  .dialog-motion-frame > .dialog {
+    animation: none;
     border-radius: 18px 18px 0 0;
-    max-height: 85vh;
-    max-height: 85dvh;
-    max-height: min(85vh, calc(var(--dialog-viewport-height, 100vh) - 8px));
-    max-height: min(85dvh, calc(var(--dialog-viewport-height, 100dvh) - 8px));
+    height: var(--dialog-target-height, calc(100vh - 8px));
+    margin: 0 auto;
+    max-height: none;
     max-width: 100%;
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
   }
 
-  .dialog.token-dialog-flow {
-    --dialog-sheet-entry-offset: var(--dialog-viewport-height, 100vh);
+  .dialog-backdrop-centered .dialog-motion-frame {
+    animation: none;
   }
 
-  html.no-flex-gap .dialog.token-dialog-flow {
-    animation-name: none;
-    margin-bottom: -100vh;
-    transition: margin-bottom var(--motion-normal);
-  }
-
-  html.no-flex-gap .dialog.token-dialog-flow-entry-ready {
-    margin-bottom: 0;
+  .dialog-backdrop-centered .dialog-motion-frame > .dialog {
+    animation: dialogFadeIn 200ms linear both;
+    border-radius: 18px;
   }
 
   .dialog-body {
-    max-height: calc(85vh - 96px);
-    max-height: var(--dialog-sheet-body-max-height, calc(85vh - 96px));
     scroll-padding-bottom: 16px;
     scroll-padding-top: 16px;
-  }
-
-  .dialog-backdrop-centered .dialog-body {
-    max-height: calc(60vh - 80px);
-    max-height: var(--dialog-centered-body-max-height, calc(60vh - 80px));
   }
 
   .dialog-header h2 {

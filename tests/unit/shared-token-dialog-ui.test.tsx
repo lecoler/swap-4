@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen } from '@testing-library/preact';
 import { createRef } from 'preact';
 import { describe, expect, it, vi } from 'vitest';
 import {
@@ -217,38 +217,25 @@ describe('shared token dialog UI', () => {
     expect(screen.getByRole('status', { name: /代币/ })).toBeTruthy();
   });
 
-  it('waits for two animation frames before starting the mobile token-sheet entry', () => {
-    const frameCallbacks: FrameRequestCallback[] = [];
-    const requestFrameSpy = vi.spyOn(window, 'requestAnimationFrame').mockImplementation((callback) => {
-      frameCallbacks.push(callback);
-      return frameCallbacks.length;
-    });
+  it('delegates token-sheet entry to the same fixed-height base frame as other dialogs', () => {
+    render(
+      <TokenDialogShell
+        open
+        mode="select"
+        title="选择支付代币"
+        loading
+        managedTokenCount={0}
+        onClose={vi.fn()}
+      >
+        {null}
+      </TokenDialogShell>,
+    );
 
-    try {
-      const { unmount } = render(
-        <TokenDialogShell
-          open
-          mode="select"
-          title="选择支付代币"
-          loading
-          managedTokenCount={0}
-          onClose={vi.fn()}
-        >
-          {null}
-        </TokenDialogShell>,
-      );
-
-      const panel = screen.getByRole('dialog', { name: '选择支付代币' }).querySelector<HTMLElement>('.dialog-panel');
-      expect(panel?.classList.contains('token-dialog-flow-entry-ready')).toBe(false);
-
-      act(() => frameCallbacks.shift()?.(0));
-      expect(panel?.classList.contains('token-dialog-flow-entry-ready')).toBe(false);
-
-      act(() => frameCallbacks.shift()?.(16));
-      expect(panel?.classList.contains('token-dialog-flow-entry-ready')).toBe(true);
-      unmount();
-    } finally {
-      requestFrameSpy.mockRestore();
-    }
+    const dialog = screen.getByRole('dialog', { name: '选择支付代币' });
+    const panel = dialog.querySelector<HTMLElement>('.dialog-panel');
+    expect(dialog.querySelector('.dialog-motion-frame')).toBeTruthy();
+    expect(dialog.style.getPropertyValue('--dialog-target-height')).not.toBe('');
+    expect(panel?.classList.contains('token-dialog')).toBe(true);
+    expect(panel?.className).not.toContain('token-dialog-flow');
   });
 });

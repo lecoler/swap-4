@@ -112,6 +112,7 @@ export function SwapChartDialogView(props: SwapChartDialogViewProps) {
       title={t('K-Line')}
       closeLabel={t('Close K-line chart')}
       panelClassName="chart-dialog"
+      mobileHeight="tall"
       onClose={props.onClose}
     >
       <div class="chart-headline">
