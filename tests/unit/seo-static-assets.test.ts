@@ -158,6 +158,9 @@ describe('domain-neutral SEO static assets', () => {
     expect(styles).toMatch(
       /\.token-ranking-detail-dialog \.dialog-header\s*\{[^}]*padding-top:\s*8px;/s,
     );
+    expect(styles).not.toMatch(
+      /\.token-ranking-detail-dialog\s*\{[^}]*max-width:/s,
+    );
     expect(styles).toMatch(
       /\.token-ranking-detail-dialog \.dialog-header h2\s*\{[^}]*font-size:\s*16px;[^}]*line-height:\s*20px;[^}]*-webkit-line-clamp:\s*2;/s,
     );

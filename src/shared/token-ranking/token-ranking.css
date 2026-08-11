@@ -345,7 +345,6 @@ html[data-theme='dark'] {
 }
 
 .token-ranking-detail-dialog {
-  max-width: min(520px, calc(100vw - 32px));
   position: relative;
 }
 

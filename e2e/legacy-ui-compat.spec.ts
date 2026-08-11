@@ -435,6 +435,9 @@ test('mobile dialogs keep their first frame and node stable during normal motion
 
   const detailsBackdrop = page.getByRole('dialog', { name: /USDT details|USDT 详情/ });
   await expect(detailsBackdrop).toBeVisible();
+  const detailsPanel = detailsBackdrop.locator('.token-ranking-detail-dialog');
+  await expect(detailsPanel).toHaveCSS('max-width', '100%');
+  await expect(detailsPanel).toHaveCSS('width', '390px');
   await detailsBackdrop.evaluate((element) => element.setAttribute('data-e2e-dialog-instance', 'first'));
   expect(await detailsBackdrop.evaluate((element) => element.parentElement === document.body)).toBe(false);
   expect(await detailsBackdrop.evaluate((element) => element.closest('.token-ranking-panel') === null)).toBe(true);
@@ -464,6 +467,7 @@ test('mobile dialogs keep their first frame and node stable during normal motion
   await expect.poll(() => nextDetailsBackdrop.evaluate((element) => (
     element.parentElement === document.body
   ))).toBe(true);
+  await expect(nextDetailsBackdrop.locator('.token-ranking-detail-dialog')).toHaveCSS('width', '390px');
 });
 
 test('mobile lineup details remain usable when the optional portal chunk fails', async ({ page }) => {

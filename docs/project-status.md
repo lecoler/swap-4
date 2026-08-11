@@ -207,7 +207,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   末四位、榜单详情 portal 降级/延迟成功连续性和 sticky Header。榜单详情一次打开期间
   固定渲染目标，renderer 到达后只供下一次打开直接挂到 `document.body`，不再卸载重建并
   重播动画；首次就地降级继续复用 `BaseDialog`，但已移到 `.token-ranking-panel` 的同级，
-  不再受该 panel 的 `z-index: 1` 层叠上下文限制或被移动底部导航覆盖。榜单移动整卡命中层现使用明确的
+  不再受该 panel 的 `z-index: 1` 层叠上下文限制或被移动底部导航覆盖。详情 panel 同时删除了业务 CSS
+  重复的 `calc(100vw - 32px)` 宽度限制：桌面继承 `BaseDialog` 的 520px 上限，移动首次就地与后续 portal 均铺满可视视口宽度。榜单移动整卡命中层现使用明确的
   100% 宽高、传统物理定位及触摸行为，避免旧内核把空按钮计算成不可点击区域。
   Chrome/WebView 80–83 的长 bottom sheet 通过 body 可视最大高度保持标题固定，短弹层
   保留自然高度；品牌 M loader 已成为
@@ -262,6 +263,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   `18px 18px 16px`（底部由共享 safe-area 规则覆盖）。显式 `no-preference` 的 Chromium
   回归同时阻塞 Selector/Manage chunk，确认切换持续复用同一 panel，并在榜单 portal 延迟场景
   验证首次详情位于 ranking panel 层叠上下文之外、底部导航不是遮罩区域的最上层命中节点。
+- 本轮以 Control Chrome 在 390×844 本地生产预览确认共享移动 panel 的边界为
+  `left=0 / right=390 / width=390`；生产 E2E 在榜单 portal 延迟场景进一步确认首次就地详情和下次
+  `document.body` portal 详情均为 390px 全宽，榜单专属异步 CSS 不再覆盖 `BaseDialog` 的响应式几何。
 - 本轮 Control Chrome 继续以真实 BSC `USDT -> 自定义代币` 报价复核 CTA：价格影响约
   `-21.4%` 时，按钮保持可交易、命中 `swap-cta-warning` 并显示“价格影响较高，继续交易”；
   临时把手动滑点调整为 `12.5%` 后显示“交易风险较高，继续交易”，恢复自动滑点后重新
