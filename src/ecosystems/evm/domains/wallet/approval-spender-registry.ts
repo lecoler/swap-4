@@ -26,6 +26,7 @@ export interface ApprovalSpenderDescriptor {
 const BSC_MUSKSWAP_V2_ROUTER = '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4';
 // Retained only for discovering and revoking approvals granted before the BSC RouteFi migration.
 const BSC_LEGACY_ROUTEFI_SWAP_EXECUTORS = [
+  '0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc',
   '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
 ] as const satisfies readonly Address[];
 
@@ -53,7 +54,7 @@ export async function loadApprovalSpenderRegistry(
 ): Promise<ApprovalSpenderDescriptor[]> {
   const profiles = await loadEvmChainFeatureProfiles(chainId, ['routeFi', 'liquidity']);
   const spenders = new Map<string, ApprovalSpenderDescriptor>();
-  const routeFiLabel = chainId === 56 ? 'MuskSwap交由路由' : 'MuskSwap交易路由';
+  const routeFiLabel = 'MuskSwap交易路由';
   addSpender(spenders, chainId, profiles.routeFi?.contracts.swapExecutor, {
     scope: 'swap',
     kind: 'routefi-swap-executor',

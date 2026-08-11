@@ -19,10 +19,10 @@ const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org
 const HANDLER_ADDRESS = process.env.PRICE_HANDLER_ADDRESS;
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
-// User-provided BSC deployments; verified against runtime bytecode and read-only RouteFi calls.
+// User-confirmed BSC deployments; local EIP-55 validation passed.
 const ROUTEFI_CONTRACTS = {
-  quoteEngine: '0x3FE06729DCD5C5511816CeA7D70D9b1158197280',
-  swapExecutor: '0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc',
+  quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
+  swapExecutor: '0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9',
 };
 const QUOTE_ENGINE = ROUTEFI_CONTRACTS.quoteEngine;
 const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';

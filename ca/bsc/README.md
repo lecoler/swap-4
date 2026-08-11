@@ -114,8 +114,8 @@ pnpm run validate:handler:bsc:v2-usd-price
 
 | 名称 | BSC 地址 / 数值 |
 | --- | --- |
-| QuoteEngine 调用参数 | `0x3FE06729DCD5C5511816CeA7D70D9b1158197280`（当前 BSC 前端配置；不固化进 Handler runtime） |
-| SwapExecutor 调用参数 | `0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc`（当前 BSC 前端配置及 approve spender；不固化进 Handler runtime） |
+| QuoteEngine 调用参数 | `0x2c4d3753396133b928115d3f77E5E616bCB93eAa`（当前 BSC 前端配置；不固化进 Handler runtime） |
+| SwapExecutor 调用参数 | `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9`（当前 BSC 前端配置及 approve spender；不固化进 Handler runtime） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | BNB/USD Chainlink | `0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE` |
 | Uniswap V4 StateView | `0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4` |
@@ -192,6 +192,17 @@ BNB 样本资金来源：
 
 ## 方法实测记录
 
+2026-08-11 按已由用户确认的 BSC 部署完成活动配置切换：
+
+- 当前 QuoteEngine 为 `0x2c4d3753396133b928115d3f77E5E616bCB93eAa`，当前
+  SwapExecutor / approve spender 为 `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9`；两者本地
+  EIP-55 校验通过。按本次要求未重复执行链上 bytecode、询价或交易模拟确认。
+- 前端 RouteFi、Handler 价格/测税调用参数、开发验证脚本和回归断言已原子更新；Handler
+  runtime 仍保持参数化，不需要因本次地址切换重新部署。
+- 授权管理统一显示“MuskSwap交易路由”，活动地址用于新授权；实际发布过的旧
+  `0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc` 与
+  `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` 仅用于发现和撤销历史 allowance。
+
 2026-08-11 对当前参数化 Handler、QuoteEngine
 `0x3FE06729DCD5C5511816CeA7D70D9b1158197280` 与 SwapExecutor
 `0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc` 完成 BSC 主网只读兼容验收：
@@ -204,7 +215,7 @@ BNB 样本资金来源：
 - WBNB/USDT Exact Input、Exact Output、Route hash 与 SwapExecutor 两个固定路线方法 selector
   均通过双 RPC 只读验证；Handler 价格、KELL 两腿买卖测税和 USDT 零税门禁通过，未签名、
   未广播交易。
-- 新授权、交易和 Handler 调用参数只使用当前 SwapExecutor；实际发布过的旧
+- 当时的新授权、交易和 Handler 调用参数只使用该次 SwapExecutor；实际发布过的旧
   `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` 继续仅在授权管理中用于发现和撤销历史
   allowance。未实际发布的候选 `0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396`
   不进入授权管理扫描范围。

@@ -129,7 +129,7 @@ describe('RouteFiOnchainQuoteSource', () => {
 
     expect(publicClient.simulateContract).toHaveBeenCalledWith(
       expect.objectContaining({
-        address: '0x3FE06729DCD5C5511816CeA7D70D9b1158197280',
+        address: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
         functionName: 'quoteBestExactInput',
         args: [
           expect.objectContaining({
