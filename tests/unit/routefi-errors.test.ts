@@ -1,8 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { encodeErrorResult } from 'viem';
+import { encodeErrorResult, keccak256, stringToHex, type Abi } from 'viem';
+import routeFiContractErrors from '../../docs/RouteFiContractErrors.json';
 import { friendlyError, RouteFiError } from '../../src/ecosystems/evm/domains/routefi/errors';
 import { decodeQuoteReason } from '../../src/ecosystems/evm/domains/routefi/onchain/errors';
-import { resolveRouteFiContractError } from '../../src/ecosystems/evm/domains/routefi/onchain/contract-error';
+import {
+  resolveRouteFiContractError,
+  type RouteFiContractErrorAction,
+} from '../../src/ecosystems/evm/domains/routefi/onchain/contract-error';
 import { AggregateReadItemError } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
 
 const standardRevertAbi = [
@@ -22,10 +26,73 @@ const commonErc20ErrorAbi = [
   },
 ] as const;
 
-const routeFiCustomErrorAbi = [
-  { type: 'error', name: 'ZeroAmount', inputs: [] },
-  { type: 'error', name: 'VenueSwapDisabled', inputs: [] },
-] as const;
+const routeFiCustomErrorAbi = routeFiContractErrors as Abi;
+
+interface RouteFiCustomErrorCase {
+  errorName: string
+  code: string
+  action: RouteFiContractErrorAction
+  args?: readonly unknown[]
+}
+
+const routeFiCustomErrorCases: readonly RouteFiCustomErrorCase[] = [
+  { errorName: 'ZeroAddress', code: 'ZERO_ADDRESS', action: 'report_config' },
+  { errorName: 'EmptySettlementBaseSet', code: 'EMPTY_SETTLEMENT_BASE_SET', action: 'report_config' },
+  { errorName: 'TooManyRoutingTokens', code: 'TOO_MANY_ROUTING_TOKENS', action: 'report_config' },
+  {
+    errorName: 'SettlementBaseCannotBeDisabled',
+    code: 'SETTLEMENT_BASE_CANNOT_BE_DISABLED',
+    action: 'report_config',
+  },
+  { errorName: 'TokenHasNoCode', code: 'TOKEN_HAS_NO_CODE', action: 'report_config' },
+  {
+    errorName: 'SettlementTokenManagedAutomatically',
+    code: 'SETTLEMENT_TOKEN_MANAGED_AUTOMATICALLY',
+    action: 'report_config',
+  },
+  {
+    errorName: 'TooManyAdditionalRoutingTokens',
+    code: 'TOO_MANY_ADDITIONAL_ROUTING_TOKENS',
+    action: 'report_config',
+  },
+  { errorName: 'ZeroAmount', code: 'ZERO_AMOUNT_IN', action: 'do_not_retry' },
+  { errorName: 'InvalidCandidateLimit', code: 'INVALID_CANDIDATE_LIMIT', action: 'report_config' },
+  { errorName: 'UnsupportedFeeMode', code: 'FEE_MODE_UNSUPPORTED', action: 'report_config' },
+  { errorName: 'FastDiscoveryNotReady', code: 'FAST_DISCOVERY_NOT_READY', action: 'retry_later' },
+  { errorName: 'NativeTransferFailed', code: 'NATIVE_TRANSFER_FAILED', action: 'change_pair' },
+  { errorName: 'CustomRouterDisabled', code: 'CUSTOM_ROUTER_DISABLED', action: 'change_pair' },
+  { errorName: 'NonRoutingIntermediate', code: 'NON_ROUTING_INTERMEDIATE', action: 'refresh_quote' },
+  {
+    errorName: 'NonSettlementBaseBaseIntermediate',
+    code: 'NON_SETTLEMENT_BASE_BASE_INTERMEDIATE',
+    action: 'refresh_quote',
+  },
+  {
+    errorName: 'SettlementFeePointMissing',
+    code: 'SETTLEMENT_FEE_POINT_MISSING',
+    action: 'refresh_quote',
+  },
+  {
+    errorName: 'TokenToTokenExactOutputUnsupported',
+    code: 'TOKEN_TO_TOKEN_EXACT_OUTPUT_UNSUPPORTED',
+    action: 'use_exact_input',
+  },
+  { errorName: 'InvalidBaseBridge', code: 'INVALID_BASE_BRIDGE', action: 'report_config' },
+  {
+    errorName: 'UnsupportedThreeHopExactOutput',
+    code: 'UNSUPPORTED_THREE_HOP_EXACT_OUTPUT',
+    action: 'use_exact_input',
+  },
+  { errorName: 'VenueQuoteDisabled', code: 'VENUE_QUOTE_DISABLED', action: 'retry_later' },
+  { errorName: 'VenueSwapDisabled', code: 'VENUE_SWAP_DISABLED', action: 'refresh_quote' },
+  { errorName: 'RegistryHasNoCode', code: 'REGISTRY_HAS_NO_CODE', action: 'report_config' },
+  {
+    errorName: 'UnapprovedSettlementBase',
+    code: 'UNAPPROVED_SETTLEMENT_BASE',
+    action: 'refresh_quote',
+    args: ['0x1111111111111111111111111111111111111111'],
+  },
+];
 
 function bytes32Text(text: string): `0x${string}` {
   return `0x${[...text].map((char) => char.charCodeAt(0).toString(16).padStart(2, '0')).join('').padEnd(64, '0')}`;
@@ -222,16 +289,30 @@ describe('friendlyError', () => {
     })).toBe('授权额度已变化，请重新授权代币。');
   });
 
-  it.each([
-    ['ZeroAmount', '请输入大于 0 的兑换数量。'],
-    ['VenueSwapDisabled', '当前交易市场已暂停交易，请稍后重试。'],
-  ] as const)('decodes RouteFi custom error %s', (errorName, expected) => {
-    const data = encodeErrorResult({ abi: routeFiCustomErrorAbi, errorName });
-    expect(friendlyError({
-      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
-      cause: { code: 3, data },
-    })).toBe(expected);
+  it('keeps the documented RouteFi custom-error list covered by the decoder tests', () => {
+    expect(routeFiContractErrors.map(({ name }) => name)).toEqual(
+      routeFiCustomErrorCases.map(({ errorName }) => errorName),
+    );
   });
+
+  it.each(routeFiCustomErrorCases)(
+    'decodes documented RouteFi custom error $errorName',
+    ({ errorName, code, action, args }) => {
+      const data = encodeErrorResult({ abi: routeFiCustomErrorAbi, errorName, args });
+      const resolution = resolveRouteFiContractError({
+        message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+        cause: { code: 3, data },
+      });
+
+      expect(resolution).toMatchObject({ code, action, selector: data.slice(0, 10) });
+      expect(resolution?.message).toBeTruthy();
+      expect(resolution?.message).not.toContain('0x1111111111111111111111111111111111111111');
+      expect(friendlyError({
+        message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+        cause: { code: 3, data },
+      })).toBe(resolution?.message);
+    },
+  );
 
   it('does not expose transaction arguments when an RPC gives no safe failure reason', () => {
     expect(friendlyError({
@@ -244,6 +325,8 @@ describe('friendlyError', () => {
 
   it.each([
     ['ONCHAIN_V2:INSUFFICIENT_OUTPUT', '实际到账数量低于最低保护值，交易已取消，请重新报价。'],
+    ['ONCHAIN_SR02_V3:POOL_NOT_INITIALIZED', '当前交易路线已更新或不可用，请重新报价。'],
+    ['ONCHAIN_ALGEBRA:POOL_NOT_FOUND', '当前交易路线已更新或不可用，请重新报价。'],
     ['SAFE_ERC20_TRANSFER_FROM', '支付代币扣款失败，请检查余额和授权额度。'],
     ['ROUTE_HASH_MISMATCH', '当前交易路线已更新或不可用，请重新报价。'],
   ])('normalizes RouteFi execution reason %s', (reason, expected) => {
@@ -322,11 +405,11 @@ describe('friendlyError', () => {
   });
 
   it.each([
-    ['0x43ceea6f992e31816a133068657288eeeaff1b411bf054da0fac97f082e78649', 'NATIVE_LANE_PAUSED'],
-    ['0xd4d22412d03220aa70219850fa3af5fa5a9d588a080fb1c788eee96f63009872', 'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL'],
-    ['0xa580c248ace569dffbbb19d9b73358c325d85f76cb45a7719869dac8696e4684', 'PROVEN_BELOW_FLOOR'],
-  ])('decodes documented hashed quote reason %s', (reason, expected) => {
-    expect(decodeQuoteReason(reason)).toBe(expected);
+    'NATIVE_LANE_PAUSED',
+    'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL',
+    'PROVEN_BELOW_FLOOR',
+  ])('decodes the keccak hash of documented quote reason %s', (reason) => {
+    expect(decodeQuoteReason(keccak256(stringToHex(reason)))).toBe(reason);
   });
 
   it('returns a unified localized result and recovery action for contract reasons', () => {

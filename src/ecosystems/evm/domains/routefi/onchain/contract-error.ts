@@ -38,17 +38,33 @@ const STANDARD_ERROR_ABI = [
 ] as const;
 
 const ROUTEFI_CUSTOM_ERROR_ABI = [
+  { type: 'error', name: 'ZeroAddress', inputs: [] },
+  { type: 'error', name: 'EmptySettlementBaseSet', inputs: [] },
+  { type: 'error', name: 'TooManyRoutingTokens', inputs: [] },
+  { type: 'error', name: 'SettlementBaseCannotBeDisabled', inputs: [] },
+  { type: 'error', name: 'TokenHasNoCode', inputs: [] },
+  { type: 'error', name: 'SettlementTokenManagedAutomatically', inputs: [] },
+  { type: 'error', name: 'TooManyAdditionalRoutingTokens', inputs: [] },
   { type: 'error', name: 'ZeroAmount', inputs: [] },
-  { type: 'error', name: 'InvalidBaseBridge', inputs: [] },
-  { type: 'error', name: 'UnsupportedThreeHopExactOutput', inputs: [] },
+  { type: 'error', name: 'InvalidCandidateLimit', inputs: [] },
   { type: 'error', name: 'UnsupportedFeeMode', inputs: [] },
   { type: 'error', name: 'FastDiscoveryNotReady', inputs: [] },
-  { type: 'error', name: 'InvalidCandidateLimit', inputs: [] },
   { type: 'error', name: 'NativeTransferFailed', inputs: [] },
-  { type: 'error', name: 'ZeroAddress', inputs: [] },
   { type: 'error', name: 'CustomRouterDisabled', inputs: [] },
+  { type: 'error', name: 'NonRoutingIntermediate', inputs: [] },
+  { type: 'error', name: 'NonSettlementBaseBaseIntermediate', inputs: [] },
+  { type: 'error', name: 'SettlementFeePointMissing', inputs: [] },
+  { type: 'error', name: 'TokenToTokenExactOutputUnsupported', inputs: [] },
+  { type: 'error', name: 'InvalidBaseBridge', inputs: [] },
+  { type: 'error', name: 'UnsupportedThreeHopExactOutput', inputs: [] },
   { type: 'error', name: 'VenueQuoteDisabled', inputs: [] },
   { type: 'error', name: 'VenueSwapDisabled', inputs: [] },
+  { type: 'error', name: 'RegistryHasNoCode', inputs: [] },
+  {
+    type: 'error',
+    name: 'UnapprovedSettlementBase',
+    inputs: [{ name: 'token', type: 'address' }],
+  },
   {
     type: 'error',
     name: 'UnsupportedTokenBehavior',
@@ -131,11 +147,11 @@ const CONTRACT_ERROR_ABI = [
 ] as const;
 
 const HASHED_QUOTE_REASONS: Record<string, string> = {
-  '0x43ceea6f992e31816a133068657288eeeaff1b411bf054da0fac97f082e78649':
+  '0x43ce0ebf65a41b7263ea995e4c54fd0ab9532e52f845498ec528148081a08649':
     'NATIVE_LANE_PAUSED',
-  '0xd4d22412d03220aa70219850fa3af5fa5a9d588a080fb1c788eee96f63009872':
+  '0xd4d2e16de5753f9b05c02c6f9716f15a9f5a476b36c166c9ccd8e560e5229872':
     'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL',
-  '0xa580c248ace569dffbbb19d9b73358c325d85f76cb45a7719869dac8696e4684':
+  '0xa580154c86daabc824f6c4764423eb81cbf037e9cc411446c5a31d0af9844684':
     'PROVEN_BELOW_FLOOR',
 };
 
@@ -317,6 +333,57 @@ const CONTRACT_ERROR_SPECS = {
     messageKey: 'A required contract address is invalid. Try again later.',
     action: 'report_config',
   },
+  EMPTY_SETTLEMENT_BASE_SET: {
+    messageKey: 'The settlement-base configuration is empty. Try again later.',
+    action: 'report_config',
+  },
+  TOO_MANY_ROUTING_TOKENS: {
+    messageKey: 'The routing-token configuration exceeds the contract limit. Try again later.',
+    action: 'report_config',
+  },
+  SETTLEMENT_BASE_CANNOT_BE_DISABLED: {
+    messageKey: 'A required settlement token cannot be disabled. Try again later.',
+    action: 'report_config',
+  },
+  TOKEN_HAS_NO_CODE: {
+    messageKey: 'A configured routing token is not a contract. Try again later.',
+    action: 'report_config',
+  },
+  SETTLEMENT_TOKEN_MANAGED_AUTOMATICALLY: {
+    messageKey: 'This settlement token is managed automatically and cannot be changed manually.',
+    action: 'report_config',
+  },
+  TOO_MANY_ADDITIONAL_ROUTING_TOKENS: {
+    messageKey:
+      'The additional routing-token configuration exceeds the contract limit. Try again later.',
+    action: 'report_config',
+  },
+  NON_ROUTING_INTERMEDIATE: {
+    messageKey: 'The route contains an unapproved intermediate token. Request a fresh quote.',
+    action: 'refresh_quote',
+  },
+  NON_SETTLEMENT_BASE_BASE_INTERMEDIATE: {
+    messageKey:
+      'The settlement-token route contains an invalid intermediate token. Request a fresh quote.',
+    action: 'refresh_quote',
+  },
+  SETTLEMENT_FEE_POINT_MISSING: {
+    messageKey: 'The route has no valid settlement fee point. Request a fresh quote.',
+    action: 'refresh_quote',
+  },
+  TOKEN_TO_TOKEN_EXACT_OUTPUT_UNSUPPORTED: {
+    messageKey:
+      'Token-to-token routes do not support exact-output swaps. Switch back to entering the pay amount.',
+    action: 'use_exact_input',
+  },
+  REGISTRY_HAS_NO_CODE: {
+    messageKey: 'The RouteFi registry contract is unavailable. Try again later.',
+    action: 'report_config',
+  },
+  UNAPPROVED_SETTLEMENT_BASE: {
+    messageKey: 'The route uses an unapproved settlement token. Request a fresh quote.',
+    action: 'refresh_quote',
+  },
   INVALID_CANDIDATE_LIMIT: {
     messageKey: 'The quote configuration is invalid. Try again later.',
     action: 'report_config',
@@ -412,6 +479,12 @@ const CONTRACT_ERROR_SPECS = {
 } as const satisfies Record<string, ContractErrorSpec>;
 
 const CUSTOM_ERROR_CODES: Record<string, string> = {
+  EmptySettlementBaseSet: 'EMPTY_SETTLEMENT_BASE_SET',
+  TooManyRoutingTokens: 'TOO_MANY_ROUTING_TOKENS',
+  SettlementBaseCannotBeDisabled: 'SETTLEMENT_BASE_CANNOT_BE_DISABLED',
+  TokenHasNoCode: 'TOKEN_HAS_NO_CODE',
+  SettlementTokenManagedAutomatically: 'SETTLEMENT_TOKEN_MANAGED_AUTOMATICALLY',
+  TooManyAdditionalRoutingTokens: 'TOO_MANY_ADDITIONAL_ROUTING_TOKENS',
   ZeroAmount: 'ZERO_AMOUNT_IN',
   InvalidBaseBridge: 'INVALID_BASE_BRIDGE',
   UnsupportedThreeHopExactOutput: 'UNSUPPORTED_THREE_HOP_EXACT_OUTPUT',
@@ -420,6 +493,12 @@ const CUSTOM_ERROR_CODES: Record<string, string> = {
   InvalidCandidateLimit: 'INVALID_CANDIDATE_LIMIT',
   NativeTransferFailed: 'NATIVE_TRANSFER_FAILED',
   ZeroAddress: 'ZERO_ADDRESS',
+  NonRoutingIntermediate: 'NON_ROUTING_INTERMEDIATE',
+  NonSettlementBaseBaseIntermediate: 'NON_SETTLEMENT_BASE_BASE_INTERMEDIATE',
+  SettlementFeePointMissing: 'SETTLEMENT_FEE_POINT_MISSING',
+  TokenToTokenExactOutputUnsupported: 'TOKEN_TO_TOKEN_EXACT_OUTPUT_UNSUPPORTED',
+  RegistryHasNoCode: 'REGISTRY_HAS_NO_CODE',
+  UnapprovedSettlementBase: 'UNAPPROVED_SETTLEMENT_BASE',
   VenueSwapDisabled: 'VENUE_SWAP_DISABLED',
   UnsupportedTokenBehavior: 'UNSUPPORTED_TOKEN_BEHAVIOR',
   UnsupportedSwapPath: 'UNSUPPORTED_SWAP_PATH',
@@ -451,6 +530,12 @@ const CUSTOM_ERROR_CODES: Record<string, string> = {
 const ERROR_CODE_ALIASES: Record<string, string> = {
   ZERO_AMOUNT: 'ZERO_AMOUNT_IN',
   ZEROAMOUNT: 'ZERO_AMOUNT_IN',
+  EMPTYSETTLEMENTBASESET: 'EMPTY_SETTLEMENT_BASE_SET',
+  TOOMANYROUTINGTOKENS: 'TOO_MANY_ROUTING_TOKENS',
+  SETTLEMENTBASECANNOTBEDISABLED: 'SETTLEMENT_BASE_CANNOT_BE_DISABLED',
+  TOKENHASNOCODE: 'TOKEN_HAS_NO_CODE',
+  SETTLEMENTTOKENMANAGEDAUTOMATICALLY: 'SETTLEMENT_TOKEN_MANAGED_AUTOMATICALLY',
+  TOOMANYADDITIONALROUTINGTOKENS: 'TOO_MANY_ADDITIONAL_ROUTING_TOKENS',
   INVALIDBASEBRIDGE: 'INVALID_BASE_BRIDGE',
   UNSUPPORTEDTHREEHOPEXACTOUTPUT: 'UNSUPPORTED_THREE_HOP_EXACT_OUTPUT',
   UNSUPPORTEDFEEMODE: 'FEE_MODE_UNSUPPORTED',
@@ -458,6 +543,12 @@ const ERROR_CODE_ALIASES: Record<string, string> = {
   INVALIDCANDIDATELIMIT: 'INVALID_CANDIDATE_LIMIT',
   NATIVETRANSFERFAILED: 'NATIVE_TRANSFER_FAILED',
   ZEROADDRESS: 'ZERO_ADDRESS',
+  NONROUTINGINTERMEDIATE: 'NON_ROUTING_INTERMEDIATE',
+  NONSETTLEMENTBASEBASEINTERMEDIATE: 'NON_SETTLEMENT_BASE_BASE_INTERMEDIATE',
+  SETTLEMENTFEEPOINTMISSING: 'SETTLEMENT_FEE_POINT_MISSING',
+  TOKENTOTOKENEXACTOUTPUTUNSUPPORTED: 'TOKEN_TO_TOKEN_EXACT_OUTPUT_UNSUPPORTED',
+  REGISTRYHASNOCODE: 'REGISTRY_HAS_NO_CODE',
+  UNAPPROVEDSETTLEMENTBASE: 'UNAPPROVED_SETTLEMENT_BASE',
   VENUESWAPDISABLED: 'VENUE_SWAP_DISABLED',
   UNSUPPORTEDTOKENBEHAVIOR: 'UNSUPPORTED_TOKEN_BEHAVIOR',
   UNSUPPORTEDSWAPPATH: 'UNSUPPORTED_SWAP_PATH',
@@ -472,7 +563,8 @@ const ROUTE_ERROR_PATTERN =
 const DELTA_ERROR_PATTERN =
   /^(?:BAD_INPUT_DELTA|BAD_OUTPUT_DELTA|BAD_BALANCE_DELTA|BAD_LEG_BALANCE_DELTA|BAD_RECIPIENT_DELTA|BAD_ADAPTER_DELTA|BAD_NATIVE_DELTA|ZERO_LEG_OUTPUT|BALANCE_DECREASED|BALANCE_OF_FAILED|OUTPUT_BALANCE_DECREASED|OUTPUT_BALANCEOF_FAILED|OUTPUT_DELTA_EXCEEDS_BALANCE|DELTA_OVERFLOW|UNEXPECTED_INPUT_DELTA|EXACT_OUTPUT_UNDERPAY|EXACT_OUTPUT_OVERPAY)$/;
 
-const ADAPTER_PREFIX_PATTERN = /^(?:ONCHAIN_(?:V2_PAIR|V2|V3|UNIV3|INF|UNIV4)):/i;
+const ADAPTER_PREFIX_PATTERN =
+  /^(?:ONCHAIN_(?:V2_PAIR|SR02_V3|ALGEBRA|UNIV4|UNIV3|INF|V2|V3)):/i;
 const HEX_DATA_PATTERN = /^0x[0-9a-fA-F]+$/;
 const MAX_REASON_LENGTH = 240;
 
