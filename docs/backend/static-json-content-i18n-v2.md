@@ -1,9 +1,9 @@
-# 后端静态文本 JSON 国际化 v2 迭代契约
+# 后端静态文本 JSON 国际化 v2 接口与数据契约
 
 更新时间：2026-08-11
 
-状态：待后端实现。本文完整定义本次需要遵守的静态发布约束、本地语言对照表、
-榜单与公告国际化数据、发布校验和静态 JSON v2 输出，不依赖其他交付文档。
+状态：待后端实现。本文只定义本次增量涉及的管理接口字段、数据格式、校验规则、
+静态 JSON v2 输出和兼容要求；不规定后端内部架构、存储方式、代码组织或实现步骤。
 
 ## 1. 目标与范围
 
@@ -41,17 +41,13 @@
   `hash` 必须指向同一份最终响应字节。
 - Token Ranking JSON 不超过 4 MiB；Announcements JSON 不超过 512 KiB，最多
   30 条并按 13 位 Unix 毫秒字符串 `id` 从大到小排列。
-- 发布顺序固定为：校验源数据、序列化并计算 hash、上传不可变内容对象、重新下载
-  核对字节/hash/响应头、读取当前 Manifest 与 ETag、只合并目标 entry、使用
-  `If-Match` 条件写入、从真实访问入口复核。
-- Manifest 条件写入冲突时重新读取、合并和校验，禁止无条件覆盖。回滚也只替换目标
-  entry，并生成新的 Manifest revision，不恢复整份旧 Manifest。
+- 发布或回滚后只能改变目标资源 entry，其他链和其他资源 entry 必须保持不变；每次
+  Manifest 变更必须生成新的 `revision/updatedAt`。
 
 ## 3. 本地语言对照表
 
-本次不新增语言目录接口。后端将本节对照表作为版本化的本地只读配置，由现有后台
-管理和发布工具直接读取；运行时不请求外部语言服务。本节内嵌的完整映射是本期语言
-集合的事实源，不依赖其他语言对照表文件。
+本次不新增语言目录接口。本节内嵌的完整映射是本期支持语言的事实源，管理端的语言
+选择项及接口校验均以该映射为准，不请求外部语言服务。
 
 对照表顶层直接使用 `tag: 原生名称`，不增加其他字段。完整内容如下：
 
@@ -89,12 +85,7 @@
 - key 是 IETF BCP 47 语言标签，value 是该语言的原生名称。
 - 本期固定支持上述 26 个语言标签；实际支持范围以本节映射为准。
 - `en-US` 必须存在，是唯一必填正文和默认回退语言；其他语言正文均可选。
-- 内容编辑和发布校验只接受对照表中存在的 tag；语言选择列表按 JSON 中的顺序展示。
-- 后端本地配置缺失、顶层不是 object、key/value 不是非空字符串或缺少 `en-US` 时，
-  可以保存草稿，但必须阻止预发布校验、dry-run 和正式发布。
-- 新增语言时，按 BCP 47 核对 tag 后同时更新本节映射与后端本地配置，不修改接口，
-  也不升级 Ranking/Announcements schema。
-- 移除语言前必须先清理所有草稿中的对应 key，避免静默丢弃正文。
+- 内容编辑和接口校验只接受对照表中存在的 tag。
 
 后台内容表单按需添加语言输入框：
 
@@ -105,14 +96,22 @@
 - `en-US` 输入框不可删除；可选语言输入框允许删除，删除后保存时不输出对应 key。
 - 编辑已有内容时，只显示 `en-US` 和该内容已经保存的语言输入框。其他语言仍由
   “添加语言”按钮按需加入。
-- 发布数据只包含已添加且正文非空的语言项，不自动翻译、复制或补全其他语言。
+- 接口数据只包含已添加且正文非空的语言项，不自动翻译、复制或补全其他语言。
 
 语言标签参考 [RFC 5646](https://www.rfc-editor.org/info/rfc5646/) 和
 [IANA Language Subtag Registry](https://www.iana.org/assignments/language-subtags-tags-extensions/language-subtags-tags-extensions.xhtml)。
 
-## 4. 后台内容字段
+## 4. 管理接口字段
 
-既有榜单和公告草稿、保存、校验及发布接口保持原路径，只替换对应正文 DTO：
+既有榜单和公告管理接口的路径、HTTP Method、鉴权方式及外层响应结构保持不变，正文
+字段按下表升级：
+
+| 资源 | v1 字段 | v2 字段 | v2 类型 |
+| --- | --- | --- | --- |
+| Token Ranking item | `description` | `descriptionI18n` | `LocalizedText` |
+| Announcement item | `content` | `contentI18n` | `LocalizedText` |
+
+`LocalizedText` 定义如下：
 
 ```ts
 type LocalizedText = Record<string, string>;
@@ -126,12 +125,23 @@ interface AnnouncementDraft {
 }
 ```
 
-草稿保存允许暂时缺少 `en-US`，但必须保留明确的未完成状态。预发布校验、dry-run 和
-正式发布必须包含有效 `en-US`。其他语言完全可选；未填写时不输出该 key，不得输出
-`null`、空字符串或只包含空白的字符串。
+请求示例：
 
-现有旧正文可在后台内部迁移期保留，但不得自动当作英文，也不得由发布器自动翻译或
-复制到 `en-US`。管理员完成英文内容后才允许该资源发布 v2。
+```json
+{
+  "descriptionI18n": {
+    "en-US": "Required English description",
+    "zh-CN": "可选的简体中文描述"
+  }
+}
+```
+
+- 保存草稿时 `LocalizedText` 允许是空 object，也允许暂时缺少 `en-US`。
+- 未填写的语言不得出现在 object 中；value 不接受 `null`、空字符串或仅含空白的字符串。
+- 管理接口响应使用相同字段和数据结构，不返回未填写的语言 key。
+- 预发布校验、dry-run 和正式发布必须包含有效 `en-US`，其他语言均可选。
+- v2 请求、响应及静态 JSON 不使用旧 `description/content` 字段，也不输出新旧混合结构。
+- 旧内容必须由管理员补充 `en-US` 后才能发布为 v2；旧正文不得自动复制为英文。
 
 ## 5. Token Ranking v2 输出
 
@@ -196,65 +206,78 @@ v2 item 不再输出旧 `content`。同一公告的所有语言共用一个 `id`
 `id` 必须严格匹配 `^\d{13}$` 且列表内唯一；`publishedAt` 使用北京时间
 `YYYY/MM/DD HH:mm`，并与 `id` 对应的 Unix 毫秒时间一致。
 按现有公告不可变规则，新增、修改或删除任一语言正文都视为新公告，必须生成新的
-`id/publishedAt`、payload `version/hash/url` 和 Manifest revision。
+`id/publishedAt`、payload `version/hash/url` 和 Manifest revision。编辑已有公告时，
+当前快照中的新 item 替换旧 item；除非管理员明确执行“新增公告”，否则不同时保留
+修改前后的两条公告。
 
 ## 7. 校验与错误
 
-### 7.1 国际化对象
+### 7.1 静态 payload
 
 - `schemaVersion` 必须为 `2`，`defaultLocale` 必须严格等于 `en-US`。
-- 国际化对象必须是普通 JSON object，至少包含 `en-US`。
+- Token Ranking JSON 不超过 4 MiB。
+- Announcements JSON 不超过 512 KiB，最多 30 条并按 `id` 从大到小排列。
+
+### 7.2 `LocalizedText`
+
+- 必须是 JSON object，不接受 array、string、number、boolean 或 `null`。
+- 已发布的静态 JSON 至少包含有效 `en-US`；草稿允许使用空 object 或缺少 `en-US`。
 - 每个 key 必须存在于本地语言对照表，大小写必须与对照表完全一致。
 - 每个 value 必须是 UTF-8 纯文本，trim 后 1–4000 字符；允许 LF 换行与 Emoji，
   不允许 HTML。
 - 可选语言缺失合法；如果 key 已存在，则其 value 必须完整通过校验。
-- key 不得重复，序列化时按本地对照表顺序稳定输出，确保相同业务数据产生稳定字节。
+- key 不得重复；不得输出未填写语言的 key。
 
-Token Ranking JSON 继续遵守 4 MiB 上限，Announcements JSON 继续遵守 512 KiB 上限。
-语言数量不硬编码，但受本地对照表和最终 payload 字节上限约束。
-
-### 7.2 稳定错误代码
+### 7.3 稳定错误代码
 
 | 错误代码 | 场景 |
 | --- | --- |
+| `I18N_OBJECT_INVALID` | 国际化字段不是 JSON object |
 | `I18N_DEFAULT_LOCALE_MISSING` | 缺少有效 `en-US` |
-| `I18N_LOCALE_INVALID` | 标签格式或注册信息无效 |
-| `I18N_LOCALE_NOT_LISTED` | 使用了本地对照表中不存在的标签 |
+| `I18N_LOCALE_INVALID` | key 不是有效 BCP 47 标签 |
+| `I18N_LOCALE_NOT_LISTED` | key 格式有效，但不在第 3 节语言对照表中 |
+| `I18N_TEXT_TYPE_INVALID` | value 不是 string |
 | `I18N_TEXT_EMPTY` | 已提供 key 的正文为空 |
 | `I18N_TEXT_TOO_LONG` | 单语言正文超过 4000 字符 |
 | `I18N_HTML_NOT_ALLOWED` | 正文包含禁止的 HTML |
 | `I18N_PAYLOAD_TOO_LARGE` | 最终 JSON 超过资源字节上限 |
 
-校验错误至少返回 `code`、精确字段 `path` 和可读 `message`。缺少可选语言不是错误。
+HTTP 状态码和外层错误结构沿用既有管理接口规范。国际化校验错误至少包含以下数据：
 
-## 8. 版本、发布和迁移
+```json
+{
+  "code": "I18N_DEFAULT_LOCALE_MISSING",
+  "path": "descriptionI18n.en-US",
+  "message": "en-US is required before publishing"
+}
+```
 
-1. 先把第 3 节语言对照表作为只读配置纳入后端版本控制，并完成本地读取、DTO、校验
-   和发布工具的 v2 能力；此时继续提供现有 v1 payload。
-2. 消费端完成 v1/v2 兼容发布后，管理员人工补齐每条内容的 `en-US`。
-3. 逐链对 Token Ranking 执行 v2 dry-run 和发布；各链允许在迁移期间分别处于 v1
-   或 v2。
-4. Announcements 独立完成 v2 dry-run 和发布。
-5. v2 JSON 不携带 `description` 或 `content` 兼容字段。旧消费端解析失败时由其现有
-   last-known-good 或非关键功能降级处理，后端不得为此生成混合 schema。
-6. 任意语言内容变化继续生成新内容对象并通过条件写入更新对应 Manifest entry；
-   不修改其他资源 entry。
-7. 回滚只能指向通过当前验证且消费端仍支持的历史 payload。迁移期至少保留一个
-   可用 v1 和一个可用 v2 内容对象，全面切换后将可回滚基线更新为 v2。
+缺少可选语言不是错误。
+
+## 8. 版本与兼容要求
+
+- Token Ranking 各链与 Announcements 可以分别处于 v1 或 v2，以各自 payload 的
+  `schemaVersion` 为准。
+- 首次发布 v2 前，使用方必须已经支持本契约中的 v2 数据格式。
+- v2 JSON 只使用 `descriptionI18n/contentI18n`，不得携带旧字段或新旧混合结构。
+- 任一国际化正文变化必须生成新的 payload `version/hash/url` 和 Manifest revision，
+  且只能更新对应资源 entry。
+- 回滚目标必须是使用方仍支持且通过当前数据校验的完整 v1 或 v2 payload。
 
 ## 9. 后端验收清单
 
-- [ ] 本地对照表是包含 26 项的 `tag: 原生名称` 映射，且只有 `en-US` 正文必填。
-- [ ] 对照表缺失或损坏会阻止发布，不会发起外部语言目录请求。
+- [ ] 第 3 节包含完整的 26 项 `tag: 原生名称` 映射，且只有 `en-US` 正文必填。
+- [ ] 既有管理接口路径、Method、鉴权和外层响应结构未改变。
+- [ ] Ranking 与 Announcement 管理接口分别使用 `descriptionI18n/contentI18n`。
 - [ ] 新建内容默认只显示英文输入框，其他语言通过“添加语言”按钮逐项添加。
 - [ ] 编辑内容只显示英文和已有语言，不会一次性生成全部语言输入框。
 - [ ] 已添加语言不会重复出现，英文不可删除，可选语言删除后不再输出对应 key。
-- [ ] 无效标签、未登记标签、空正文、超长正文和缺失英文均被正确拒绝。
+- [ ] 非 object、无效标签、未登记标签、非字符串、空正文、超长正文和缺失英文均按
+      本文错误码返回。
 - [ ] 草稿允许不完整，dry-run 和正式发布阻止缺少英文的内容。
 - [ ] 后台没有机器翻译、正文复制或自动补全行为。
 - [ ] Ranking v2 只输出 `descriptionI18n`，Announcement v2 只输出 `contentI18n`。
 - [ ] 仅包含 `en-US` 的 v2 payload 可以正常发布。
-- [ ] 新增一个有效对照表语言不需要修改 Ranking/Announcement schema。
-- [ ] v2 hash、不可变 URL、Manifest 条件合并、verify 和局部回滚继续通过。
-- [ ] 任一公告语言变化都会生成新公告 ID，列表仍按 ID 倒序且不超过 30 条。
-- [ ] 内容发布继续使用现有权限校验、Manifest 并发保护和审计记录。
+- [ ] 任一公告语言变化都会生成新公告 ID 并替换旧 item，列表仍按 ID 倒序且不超过
+      30 条。
+- [ ] v2 内容对象、响应头、大小、Manifest entry 和局部回滚符合本文要求。
