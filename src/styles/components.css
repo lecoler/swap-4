@@ -1455,7 +1455,10 @@ html[data-theme='dark'] .brand-title {
 
 @keyframes tokenSheetSlideUp {
   from {
-    transform: translateY(100%);
+    transform: translateY(var(--dialog-viewport-height, 100vh));
+  }
+  to {
+    transform: translateY(0);
   }
 }
 
@@ -2061,8 +2064,11 @@ html.dialog-open body {
 .dialog {
   animation: panelPop var(--motion-normal);
   background: var(--panel-elevated);
+  display: flex;
+  flex-direction: column;
   max-height: min(720px, 92vh);
   max-width: min(520px, calc(100vw - 32px));
+  min-height: 0;
   min-width: 0;
   overflow: hidden;
   padding: 16px;
@@ -2072,14 +2078,7 @@ html.dialog-open body {
 /* 选币壳层会早于异步业务 CSS 挂载；几何必须在首帧样式中就稳定。 */
 .token-dialog {
   max-width: 460px;
-  min-width: 0;
   padding: 18px;
-}
-
-.dialog-panel {
-  display: flex;
-  flex-direction: column;
-  min-height: 0;
 }
 
 /* panel 只作为程序化焦点锚点；真实交互控件继续保留各自的键盘焦点提示。 */
@@ -2159,10 +2158,10 @@ html.dialog-open body {
   -webkit-overflow-scrolling: touch;
   flex: 1 1 auto;
   min-height: 0;
+  min-width: 0;
   overflow-x: hidden;
   overflow-y: auto;
   touch-action: pan-y;
-  width: 100%;
 }
 
 .dialog-body::-webkit-scrollbar {
@@ -2744,7 +2743,6 @@ html.dialog-open body {
     padding: 0;
     right: auto;
     top: var(--dialog-viewport-top, 0px);
-    width: 100%;
     width: var(--dialog-viewport-width, 100%);
   }
 
@@ -2760,18 +2758,11 @@ html.dialog-open body {
     max-height: min(85vh, calc(var(--dialog-viewport-height, 100vh) - 8px));
     max-height: min(85dvh, calc(var(--dialog-viewport-height, 100dvh) - 8px));
     max-width: 100%;
-    min-width: 0;
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
-    width: 100%;
   }
 
   .dialog.token-dialog-flow {
     animation-name: tokenSheetSlideUp;
-  }
-
-  .dialog-body {
-    max-width: 100%;
-    min-width: 0;
   }
 
   .dialog-body {

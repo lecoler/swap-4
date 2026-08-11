@@ -21,7 +21,7 @@ Solana 报价仍保持核心同步依赖；选币弹层外壳同步存在以保�
 | `App-*.js` | 8,234B / 8.04KiB | App 壳只包含七条已接入 EVM 链的最小 descriptor、同步注入提示和异步探测入口；品牌 Loading 内并行协调生态 runtime、当前路由组件、当前生态核心语言包与 quick RPC，不包含链级 Profile 或业务 runtime |
 | `App` 静态闭包 | 15,976B / 15.60KiB | 3 个 chunk，`<1KiB` chunk 为 0 |
 | `injected-network-monitor-*.js` | 1,787B / 1.75KiB | 首轮异步加载并承载 1500ms 注入轮询、EIP-6963 观察及无授权网络探测；不进入 App/Solana 静态闭包 |
-| `index-*.css` | 11,773B / 11.50KiB | 满足 11.5KiB 硬门禁；共享弹层有限 body 高度、旧 WebView 滚动、sticky 修复，以及稳定选币壳在异步样式前所需的最小几何与单次底部入场关键帧保留在基础 CSS，榜单和公告样式仍为异步 CSS |
+| `index-*.css` | 11,773B / 11.50KiB | 满足 11.5KiB 硬门禁；共享弹层有限 body 高度、旧 WebView 滚动、sticky 修复，以及稳定选币壳在异步样式前所需的最小几何与按可视视口固定距离执行的单次底部入场关键帧保留在基础 CSS，榜单和公告样式仍为异步 CSS |
 | `token-ranking-feature-*.css` | 2,691B / 2.63KiB | 包含榜单基础样式、刷新按钮与完整响应式覆盖，详情 panel 不再重复限宽，只在榜单 feature 加载后请求 |
 | `SiteFooter-*.js/css` | 1,374B / 1.34KiB；1,103B / 1.08KiB | EVM 主内容 ready 后 1600ms 的 delayed idle 再加载；壳层预留 80/84px 高度，避免 Footer 到达时推动内容 |
 | `dialog-extras-*.css` | 6,630B / 6.47KiB | 包含授权管理桌面/移动布局并保持异步加载；选币壳首帧几何已移到基础 CSS，避免生产分块到达后改写面板，整体仍低于 8KiB 建议值 |

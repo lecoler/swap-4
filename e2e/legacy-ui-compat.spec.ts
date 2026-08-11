@@ -312,6 +312,31 @@ test('mobile token selector keeps one anchored shell while lazy views load and s
   await expect(selectorDialog.locator('.token-dialog-loading-state')).toBeVisible();
   await expect(panel).toHaveCSS('animation-name', 'tokenSheetSlideUp');
   await expect(panel).toHaveCSS('padding-top', '18px');
+  const entryMetrics = await panel.evaluate(async (element) => {
+    const animation = element.getAnimations()[0];
+    if (!animation) return null;
+    animation.pause();
+    animation.currentTime = 0;
+    await new Promise(requestAnimationFrame);
+    const transform = getComputedStyle(element).transform;
+    const translateY = transform === 'none' ? 0 : new DOMMatrixReadOnly(transform).m42;
+    const backdrop = element.parentElement!;
+    const backdropRect = backdrop.getBoundingClientRect();
+    const backdropHeight = backdropRect.height;
+    const panelHeight = element.getBoundingClientRect().height;
+    const backdropAlignItems = getComputedStyle(backdrop).alignItems;
+    animation.finish();
+    return {
+      backdropAlignItems,
+      backdropHeight,
+      panelHeight,
+      translateY,
+    };
+  });
+  expect(entryMetrics).not.toBeNull();
+  expect(entryMetrics!.backdropAlignItems).toBe('flex-end');
+  expect(entryMetrics!.translateY).toBeCloseTo(entryMetrics!.backdropHeight, 0);
+  expect(entryMetrics!.translateY).toBeGreaterThanOrEqual(entryMetrics!.panelHeight);
   await panel.evaluate((element) => element.setAttribute('data-e2e-token-shell', 'stable'));
   await expect(page.locator('html')).toHaveClass(/dialog-open/);
 

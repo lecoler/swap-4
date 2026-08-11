@@ -192,7 +192,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 旧移动 WebView 的共享弹层现统一在首帧绘制前跟随 `visualViewport` 的宽、高和横纵偏移，
   后续视口事件按动画帧合并并跳过未变化值：bottom sheet 使用百分比宽度贴合可视底边并
   默认只让首次挂载的 panel 从下方 20px 短距离进入；稳定选币壳使用不改变透明度的纯
-  `transform` 从 `translateY(100%)` 完整进入一次，内部选择/管理切换不重播；公告显式
+  `transform` 从已同步的可视视口高度之外完整进入一次，位移不再依赖 panel 高度，内部选择/管理切换不重播；公告显式
   保持中央定位，设置软键盘适配仅在聚焦输入框实际越界时滚动；
   结构 panel 的程序化焦点统一移除 UA outline，触摸/鼠标控件焦点通过输入方式状态
   移除不跟随圆角的矩形描边，真实交互控件的键盘焦点提示保持不变。
@@ -257,12 +257,14 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   body 均归零且搜索框恢复可见；关闭后 dialog 计数归零、滚动锁释放。本次只切换本地预览的
   显示网络，未连接钱包、签名、提交交易或执行链上写入；正常动效由显式 `no-preference` 的
   Playwright 用例验证，避免受本机 reduced-motion 设置影响。
-- 本轮继续以 Control Chrome 在 430×932 本地生产预览复核选币首开：在异步
-  `dialog-extras` 尚未请求时基础样式已存在最终选币几何；构建后 panel 使用
-  `tokenSheetSlideUp`，关键帧起点为 `translateY(100%)`，最终 padding 为
-  `18px 18px 16px`（底部由共享 safe-area 规则覆盖）。显式 `no-preference` 的 Chromium
-  回归同时阻塞 Selector/Manage chunk，确认切换持续复用同一 panel，并在榜单 portal 延迟场景
-  验证首次详情位于 ranking panel 层叠上下文之外、底部导航不是遮罩区域的最上层命中节点。
+- 本轮继续以 Control Chrome 在 430×932 本地开发环境复核选币首开：共享 backdrop 的
+  可视视口变量为 `430px × 932px`，panel 最终 bottom 与可视视口底边同为 `932px`，运行日志无
+  warning/error；panel 使用 `tokenSheetSlideUp`，关键帧起点改为
+  `translateY(var(--dialog-viewport-height, 100vh))` 并显式归零，不再以会随 lazy 内容高度变化的
+  `translateY(100%)` 作为位移。显式 `no-preference` 的 Chromium
+  回归在阻塞 Selector/Manage chunk 时把动画固定到起点，确认 932px 入场位移精确等于可视视口高度且
+  不小于 panel 高度；切换仍持续复用同一 panel。榜单 portal 延迟场景继续确认首次详情位于
+  ranking panel 层叠上下文之外、底部导航不是遮罩区域的最上层命中节点。
 - 本轮以 Control Chrome 在 390×844 本地生产预览确认共享移动 panel 的边界为
   `left=0 / right=390 / width=390`；生产 E2E 在榜单 portal 延迟场景进一步确认首次就地详情和下次
   `document.body` portal 详情均为 390px 全宽，榜单专属异步 CSS 不再覆盖 `BaseDialog` 的响应式几何。

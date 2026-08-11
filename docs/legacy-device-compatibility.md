@@ -26,7 +26,7 @@
 - `appearance` 必须与 `-webkit-appearance` 同规则配对。按钮先以 `:focus` 提供基础描边，再用 `:not(:focus-visible)` 在支持的新浏览器收窄；启动脚本用 `.pointer-input` 区分触摸/鼠标与键盘输入，触摸后的程序化焦点恢复不得出现不跟随圆角的矩形 outline，任意键盘输入必须先恢复旧内核基础焦点描边。共享 `.dialog-panel` 只是程序化焦点锚点，必须统一清除 UA outline；弹层内按钮、链接、输入框等真实交互控件仍保留键盘焦点提示。
 - `:focus-visible` 只能独立成规则，不能与 hover、active 或 ARIA 状态放在同一个逗号选择器列表；否则不支持该伪类的旧内核会丢弃整条规则。`user-select` 必须同步提供 `-webkit-user-select`。
 - Header Logo、Header 主题按钮和兑换币种切换按钮属于首屏关键控件，其背景、边框和阴影必须由静态主题令牌表达，避免部分移动 WebView 把未识别颜色解析为 `currentColor`，形成异常黑色、金色或青色光晕。
-- 共享弹层统一由 `BaseDialog` 以多实例引用计数切换根节点状态类，锁定根节点和 body 滚动、管理焦点及同步 `visualViewport`；移动端普通弹层只在整次打开的首个容器节点播放 20px 短距离进入动画并贴合可视视口底边，内部视图切换不得卸载面板或重播动画。公告通过显式 centered placement 保持屏幕中央，业务弹层不得各自实现定位或滚动锁。
+- 共享弹层统一由 `BaseDialog` 以多实例引用计数切换根节点状态类，锁定根节点和 body 滚动、管理焦点及同步 `visualViewport`；移动端普通弹层只在整次打开的首个容器节点播放 20px 短距离进入动画并贴合可视视口底边，内部视图切换不得卸载面板或重播动画。选币稳定壳的完整底部入场使用首帧已同步的可视视口高度作为固定 transform 起点，不得让位移百分比依赖异步内容决定的 panel 高度。公告通过显式 centered placement 保持屏幕中央，业务弹层不得各自实现定位或滚动锁。
 - 所有共享弹层的 `.dialog-body` 在现代布局下必须显式使用 `flex: 1 1 auto`、`min-height: 0`、按 `visualViewport` 计算的最大高度、`overflow-y: auto`、`touch-action: pan-y` 与旧 WebKit 惯性滚动。Chrome/WebView 80–83 不支持 flex gap，命中 `.no-flex-gap` 时直接给 body 使用 `flex: 0 1 auto`、`height: auto` 和同一可视视口最大高度：短弹层按内容自然收起，网络、代币、风险等长列表只在 body 内滑动，页面、遮罩、标题和关闭按钮保持固定。禁止给 panel 强制固定高度或给 body 设置零高度，这两种写法会在旧 flex 内核产生底部空白占位。
 - 可点击图标的命中区域与视觉图形分离：按钮负责固定尺寸和居中，图标本体使用绝对尺寸；不得依赖字体字形的基线来对齐关闭、设置、主题或公告图标。
 - 金额框标签旁的报价加载环和钱包 Logo 外侧的添加代币 busy 环必须直接绘制在固定宽高、`border-box` 的真实元素上，并由该元素自身执行传统 `transform` 动画；不得依赖空伪元素的绝对拉伸尺寸。部分 Chrome/System WebView 80–83 会把后者退化成单个边框色点，无法表达加载状态。
@@ -53,7 +53,7 @@
 | 弹层点击后先闪退一次再完整显示，滑动或软键盘变化时掉帧 | `visualViewport` 在首帧绘制后才写入尺寸，resize/scroll 每次事件都同步触发布局；榜单详情又在 portal chunk 到达时从页面内迁移到 `body`，导致 `BaseDialog` 卸载重建并重新播放动画 | `BaseDialog` 在 layout effect 中完成首帧视口和滚动锁同步，后续事件以 `requestAnimationFrame` 合并并只写变化值；榜单详情一次打开期间固定渲染目标，renderer 到达后只供下一次打开直接使用，禁止动效中途迁移 |
 | 榜单刚开启后的首次详情弹层被底部导航盖住 | portal renderer 尚未到达时，兼容弹层嵌套在带 `position/z-index` 的 `.token-ranking-panel` 层叠上下文；子节点的 `z-index: 100` 无法越过根层级 `z-index: 35` 的移动导航 | 详情继续复用 `BaseDialog`，但首次就地降级作为榜单 panel 的同级节点渲染；仍立即展示、整次打开不迁移，下一次可直接 portal 到 `body` |
 | 榜单详情在移动端左右各留 16px，没有铺满可视宽度 | 榜单异步 CSS 为详情 panel 重复声明 `max-width: calc(100vw - 32px)`，后加载时覆盖了 `BaseDialog` 的移动全宽规则，且 `100vw` 不等于部分内嵌浏览器的可视视口 | 删除业务 panel 的宽度限制；桌面继承 `BaseDialog` 的 520px 上限，移动则继承其 `visualViewport` 宽度和 `width/max-width: 100%`，首次就地与后续 portal 路径保持一致 |
-| 打开选币时先空白，选择与管理互切时面板飞动、搜索框越出顶部或页面突然解锁 | 选择器和管理器各自等待 lazy chunk 后才挂载独立 `BaseDialog`，交接会销毁/新建面板、重播动画；稳定壳先于生产异步 CSS 绘制时，宽度和 padding 又被迟到的 `dialog-extras` 二次改写；旧实例 cleanup 还会移除新实例刚写入的根滚动锁，复用滚动容器时未归零 `scrollTop` | Swap 入口同步挂载复用 `BaseDialog` 的 `TokenDialogShell`，把首帧几何提前到基础 CSS，并用无透明度变化的纯 `transform` 从屏幕底部完整进入一次；选择/管理使用原子模式状态、复用同一 panel 并归零 body 滚动，内部切换不重播；共享锁按 owner 计数，仅最后一个弹层关闭时释放 |
+| 打开选币时先空白，选择与管理互切时面板飞动、搜索框越出顶部或页面突然解锁 | 选择器和管理器各自等待 lazy chunk 后才挂载独立 `BaseDialog`，交接会销毁/新建面板、重播动画；稳定壳先于生产异步 CSS 绘制时，宽度和 padding 又被迟到的 `dialog-extras` 二次改写；专用关键帧若使用 panel 相对的 `translateY(100%)`，lazy Loading 与真实长列表换入时旧 WebView 会按变化后的 panel 高度重算合成位移，看起来先从屏幕中部飞起再落回底边；旧实例 cleanup 还会移除新实例刚写入的根滚动锁，复用滚动容器时未归零 `scrollTop` | Swap 入口同步挂载复用 `BaseDialog` 的 `TokenDialogShell`，把首帧几何提前到基础 CSS，并用已同步的可视视口高度作为纯 `transform` 固定起点、显式归零终点，从屏幕底部之外完整进入一次；选择/管理使用原子模式状态、复用同一 panel 并归零 body 滚动，内部切换不重播；共享锁按 owner 计数，仅最后一个弹层关闭时释放 |
 | Header 钱包地址显示为 `....x...`，而不是预期的 `...xxxx` | 依赖 CSS ellipsis 在极窄容器中裁剪完整地址，结果受字体、宽度和旧布局引擎影响 | 移动端标签在数据层确定性生成 `...${address.slice(-4)}`；CSS 只负责容器，不负责业务字符串截断 |
 | 首屏按钮出现异常黑色、金色或青色光晕 | 旧内核无法解析现代颜色函数或部分声明，回退为 `currentColor` | 关键首屏控件只使用浅色/深色静态主题令牌和传统 `rgba()`；不在关键状态上依赖现代颜色计算 |
 | 旧设备仍加载到更新前的 flex-gap 修复 | fallback 曾以固定公共文件名发布，浏览器或 CDN 长缓存继续命中旧内容 | fallback 只保留源码文件，生产构建按内容 SHA-256 输出 `flex-gap-fallback-<hash>.css` 并替换 HTML 占位符；禁止恢复无 hash 的 `public` 副本 |
@@ -71,7 +71,7 @@
 
 - 启动语法、静态诊断、单次资源刷新和 flex-gap 能力检测：`index.html`、`vite.config.ts`、`scripts/lib/startup-compat.mjs`。
 - 弹层定位、首帧可视视口同步、事件合帧、多实例滚动锁、焦点恢复和长内容滚动：`src/shared/components/BaseDialog.tsx` 与共享 dialog 样式。
-- Swap 选币/管理的同步占位、单容器生命周期、首帧底部入场、模式切换与滚动归零：`src/shared/components/swap/TokenDialogShell.tsx`；它内部直接渲染现有 `BaseDialog`，不是新的弹层基础，生态选择器和管理器只以 `embedded` 内容挂入该容器，不能再嵌套第二个 `BaseDialog`。
+- Swap 选币/管理的同步占位、单容器生命周期、按可视视口固定距离的首帧底部入场、模式切换与滚动归零：`src/shared/components/swap/TokenDialogShell.tsx`；它内部直接渲染现有 `BaseDialog`，不是新的弹层基础，生态选择器和管理器只以 `embedded` 内容挂入该容器，不能再嵌套第二个 `BaseDialog`。
 - 旧 flex gap 回退源码：`src/styles/flex-gap-fallback.css`；业务 CSS 声明兼容变量，构建脚本负责生成内容 hash 产物。
 - 空白页面与整块区域加载：`src/shared/components/BrandLoader.tsx`；紧凑字段继续使用已有 `LoadingInline` 或真实 spinner。
 - Header 移动端钱包文本和共享首屏控件：`src/ecosystems/evm/layout/AppHeader.tsx`、`src/shared/components/AppHeaderView.tsx`。
@@ -83,7 +83,7 @@
 
 1. 先保存首个控制台错误、静态诊断页信息、主题、实际 CSS 视口和复现动作；不要只记录后续超时文案，也不要根据 UA 直接下结论。
 2. 按“入口是否解析 → App 是否挂载 → 可视视口/滚动容器 → CSS 声明是否被整条丢弃 → 点击命中/portal → 业务状态模型”的顺序分类。
-3. 在当前 Chrome 和 360×568、360×740、390×844、430×932 视口重放；弹层至少有一组使用正常动效，不能全部用 reduced motion 掩盖首帧问题；flex 间距问题还要强制进入 `.no-flex-gap`，动态分块问题要分别模拟延迟成功和加载失败。选币流程还必须延迟 TokenSelector/Manage chunk，确认同步壳首帧已有最终 padding、从屏幕底部完整进入、搜索框可见、panel 节点身份和根滚动锁在互切期间连续；榜单首开要在 portal 延迟时确认详情不处于 ranking panel 层叠上下文且底部导航没有成为命中顶层，并确认首次就地和下次 portal 打开都与可视视口等宽。
+3. 在当前 Chrome 和 360×568、360×740、390×844、430×932 视口重放；弹层至少有一组使用正常动效，不能全部用 reduced motion 掩盖首帧问题；flex 间距问题还要强制进入 `.no-flex-gap`，动态分块问题要分别模拟延迟成功和加载失败。选币流程还必须延迟 TokenSelector/Manage chunk，确认同步壳首帧已有最终 padding、关键帧起始位移等于可视视口高度且不小于 panel 高度、从屏幕底部之外完整进入、搜索框可见、panel 节点身份和根滚动锁在互切期间连续；榜单首开要在 portal 延迟时确认详情不处于 ranking panel 层叠上下文且底部导航没有成为命中顶层，并确认首次就地和下次 portal 打开都与可视视口等宽。
 4. 优先修改上述共享入口；只有确认行为属于单一业务组件时才做局部调整，并保持桌面端和现代浏览器路径不变。
 5. CSS 按“旧声明在前、渐进增强在后”的顺序编写；避免让旧内核不认识的伪类与基础规则共享逗号选择器。
 6. 至少补一层直接根因测试和一层用户可见回归。业务状态问题还必须覆盖提交前门禁，不能只断言按钮文字。
@@ -129,7 +129,7 @@ pnpm run check:full
 | 768×900 | 平板与窄桌面边界 |
 | 1280×900 | 桌面基线 |
 
-每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、移动端底部贴合、关闭图标中心、选中态语义和背景滚动锁；390×844 额外以正常动效检查共享弹层在首次 DOM 可见时已经写入全部可视视口变量，并在延迟 portal 成功时核对同一次打开的节点身份、可见性和渲染父级保持不变，下一次打开才直接进入 `body`；同一场景还确认榜单首次就地详情位于 ranking panel 层叠上下文之外，底部导航不是遮罩区域的最上层命中节点。430×932 会分别阻塞 TokenSelector 与 Manage chunk，确认壳层立即可见、首帧已有最终 padding、使用从底部完整进入的专用关键帧、搜索框留在视口内、选择/管理/返回始终复用同一 panel、body 滚动归零且 `dialog-open` 不丢失。390×844 还检查公告中央定位、标题竖线固定间距、遮罩覆盖、币种按钮与设置开关的圆角触摸焦点，并在慢报价用例核对标签加载环由真实 14×14px `border-box` 元素绘制；360×568 短视口检查网络/代币长列表由弹层 body 独立滚动、页面滚动后的 sticky Header，并模拟榜单 portal chunk 失败时从整卡物理坐标点击仍能显示详情；flex-gap 探测失败场景还会验证开发环境按源码 URL 加载 fallback、panel 不被强制拉高、body 后无额外空白、长内容可滚动和标题固定。360×740 浅色主题保留像素截图基线，390×844 同时检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
+每个视口检查公告图标 mask、Header Logo、主题按钮、币种切换按钮尺寸、弹层边界、移动端底部贴合、关闭图标中心、选中态语义和背景滚动锁；390×844 额外以正常动效检查共享弹层在首次 DOM 可见时已经写入全部可视视口变量，并在延迟 portal 成功时核对同一次打开的节点身份、可见性和渲染父级保持不变，下一次打开才直接进入 `body`；同一场景还确认榜单首次就地详情位于 ranking panel 层叠上下文之外，底部导航不是遮罩区域的最上层命中节点。430×932 会分别阻塞 TokenSelector 与 Manage chunk，确认壳层立即可见、首帧已有最终 padding、专用关键帧使用可视视口固定入场距离且完整位于底边之外、搜索框留在视口内、选择/管理/返回始终复用同一 panel、body 滚动归零且 `dialog-open` 不丢失。390×844 还检查公告中央定位、标题竖线固定间距、遮罩覆盖、币种按钮与设置开关的圆角触摸焦点，并在慢报价用例核对标签加载环由真实 14×14px `border-box` 元素绘制；360×568 短视口检查网络/代币长列表由弹层 body 独立滚动、页面滚动后的 sticky Header，并模拟榜单 portal chunk 失败时从整卡物理坐标点击仍能显示详情；flex-gap 探测失败场景还会验证开发环境按源码 URL 加载 fallback、panel 不被强制拉高、body 后无额外空白、长内容可滚动和标题固定。360×740 浅色主题保留像素截图基线，390×844 同时检查三个首屏控件的深色主题静态令牌。涉及 Header、弹层、主题、选中控件、底部面板或响应式断点的改动，至少执行：
 
 ```powershell
 pnpm run check:css-compat

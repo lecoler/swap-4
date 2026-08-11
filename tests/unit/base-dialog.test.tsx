@@ -252,8 +252,15 @@ describe('BaseDialog', () => {
 
   it('uses viewport-relative mobile sheets and suppresses old-engine pointer outlines', () => {
     expect(componentCss).toMatch(/@keyframes dialogSheetSlideUp\s*\{[^}]*transform:\s*translateY\(20px\);/s);
-    expect(componentCss).toMatch(/@keyframes tokenSheetSlideUp\s*\{[^}]*transform:\s*translateY\(100%\);/s);
-    expect(componentCss).toMatch(/\.dialog-panel\s*\{[^}]*min-height:\s*0;/s);
+    expect(componentCss).toMatch(
+      /@keyframes tokenSheetSlideUp\s*\{\s*from\s*\{[^}]*transform:\s*translateY\(var\(--dialog-viewport-height, 100vh\)\);[^}]*\}\s*to\s*\{[^}]*transform:\s*translateY\(0\);/s,
+    );
+    expect(componentCss).not.toMatch(
+      /@keyframes tokenSheetSlideUp\s*\{[^}]*transform:\s*translateY\(100%\);/s,
+    );
+    expect(componentCss).toMatch(
+      /(?:^|\n)\.dialog\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*min-height:\s*0;/s,
+    );
     expect(componentCss).toMatch(/animation:\s*dialogSheetSlideUp var\(--motion-normal\) both;/);
     expect(componentCss).toMatch(/\.dialog\.token-dialog-flow\s*\{[^}]*animation-name:\s*tokenSheetSlideUp;/s);
     expect(componentCss).toMatch(/\.token-dialog\s*\{[^}]*max-width:\s*460px;[^}]*padding:\s*18px;/s);
@@ -266,7 +273,7 @@ describe('BaseDialog', () => {
 
   it('gives tall dialog content an explicit legacy-safe scrolling flex area', () => {
     expect(componentCss).toMatch(
-      /\.dialog-body\s*\{[^}]*-webkit-overflow-scrolling:\s*touch;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto;[^}]*touch-action:\s*pan-y;/s,
+      /\.dialog-body\s*\{[^}]*-webkit-overflow-scrolling:\s*touch;[^}]*flex:\s*1 1 auto;[^}]*min-height:\s*0;[^}]*min-width:\s*0;[^}]*overflow-x:\s*hidden;[^}]*overflow-y:\s*auto;[^}]*touch-action:\s*pan-y;/s,
     );
     expect(flexGapFallbackCss).not.toMatch(
       /html\.no-flex-gap \.dialog-backdrop:not\(\.dialog-backdrop-centered\) \.dialog-panel\s*\{[^}]*height:/s,
