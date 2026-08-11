@@ -1,7 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
-import { BaseDialog } from '../components/BaseDialog';
 import { CopyIconButton } from '../components/CopyIconButton';
+import { MobileDragExpandableBaseDialog } from '../components/MobileDragExpandableBaseDialog';
 import { t } from '../i18n';
 import type { ActiveStaticTokenRankingItem } from '../static-data';
 import { buildQQGroupLink } from './qq-group-link';
@@ -147,7 +147,7 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
     + detailInfoRowCount * DETAIL_DIALOG_INFO_ROW_HEIGHT;
 
   const dialog: ComponentChildren = (
-    <BaseDialog
+    <MobileDragExpandableBaseDialog
       open
       title={title}
       ariaLabel={t('{{symbol}} details', { symbol: item.symbol })}
@@ -155,6 +155,7 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
       panelClassName="token-ranking-detail-dialog"
       bodyClassName="token-ranking-detail-body"
       mobileHeight={detailDialogMobileHeight}
+      mobileDragExpandMaxHeight={DETAIL_DIALOG_MAX_MOBILE_HEIGHT}
       onClose={props.onClose}
     >
       <span class={`token-ranking-detail-status-badge token-ranking-status token-ranking-status-${item.status}`}>
@@ -191,7 +192,7 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
       <div class="token-ranking-description token-ranking-description-panel">
         <p>{item.description.trim() || t('No token introduction')}</p>
       </div>
-    </BaseDialog>
+    </MobileDragExpandableBaseDialog>
   );
 
   // 旧 WebView 或弱网下 portal chunk 可能加载较慢/失败；当前打开保持就地展示。

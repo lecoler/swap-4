@@ -537,6 +537,69 @@ test('mobile dialogs keep their first frame and node stable during normal motion
   await expect(nextDetailsBackdrop.locator('.token-ranking-detail-dialog')).toHaveCSS('width', '390px');
 });
 
+test('mobile lineup details expand by drag without exceeding the visual viewport', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 568 });
+  await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'no-preference' });
+  await installMockWallet(page);
+  await seedTokenRanking(page, Array.from({ length: 48 }, (_, index) => (
+    `Expandable lineup detail line ${index + 1}.`
+  )).join('\n'));
+  await page.goto('/');
+
+  const summary = page.locator('.token-ranking-summary').first();
+  await expect(summary).toBeVisible({ timeout: 15_000 });
+  await summary.click();
+
+  const detailsBackdrop = page.getByRole('dialog', { name: /USDT details|USDT 详情/ });
+  const detailsPanel = detailsBackdrop.locator('.token-ranking-detail-dialog');
+  const detailsBody = detailsBackdrop.locator('.dialog-body');
+  await expect(detailsBackdrop).toHaveAttribute('data-dialog-drag-expand-ready', 'true');
+  await expect(detailsBackdrop).toHaveAttribute('data-dialog-entry-complete', 'true');
+  await expect.poll(() => detailsBackdrop.evaluate((element) => (
+    element.style.getPropertyValue('--dialog-max-height')
+  ))).toBe('560px');
+  await expect(detailsPanel).toHaveCSS('height', '278px');
+  await expect(detailsPanel).toHaveCSS('max-height', '560px');
+
+  const bodyBox = await detailsBody.boundingBox();
+  expect(bodyBox).not.toBeNull();
+  const startY = bodyBox!.y + Math.max(24, bodyBox!.height - 24);
+  await detailsBody.dispatchEvent('pointerdown', {
+    bubbles: true,
+    button: 0,
+    clientX: 195,
+    clientY: startY,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: 'touch',
+  });
+  await detailsBody.dispatchEvent('pointermove', {
+    bubbles: true,
+    button: 0,
+    clientX: 195,
+    clientY: 0,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: 'touch',
+  });
+  await detailsBody.dispatchEvent('pointerup', {
+    bubbles: true,
+    button: 0,
+    clientX: 195,
+    clientY: 0,
+    isPrimary: true,
+    pointerId: 1,
+    pointerType: 'touch',
+  });
+
+  await expect(detailsBackdrop).toHaveAttribute('data-dialog-expanded', 'true');
+  await expect(detailsPanel).toHaveCSS('height', '560px');
+  const panelBox = await detailsPanel.boundingBox();
+  expect(panelBox).not.toBeNull();
+  expect(panelBox!.height).toBeLessThanOrEqual(560);
+  expect(panelBox!.y + panelBox!.height).toBeLessThanOrEqual(568);
+});
+
 test('mobile lineup details remain usable when the optional portal chunk fails', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'light', reducedMotion: 'reduce' });

@@ -2,7 +2,7 @@ import type { ComponentChildren, RefObject } from 'preact';
 import { useLayoutEffect, useRef } from 'preact/hooks';
 import { t } from '../i18n';
 
-interface BaseDialogProps {
+export interface BaseDialogProps {
   open: boolean;
   title: string;
   ariaLabel?: string;

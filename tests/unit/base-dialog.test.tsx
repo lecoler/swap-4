@@ -1,15 +1,20 @@
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { createRef } from 'preact';
 import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { BaseDialog } from '../../src/shared/components/BaseDialog';
+import { MobileDragExpandableBaseDialog } from '../../src/shared/components/MobileDragExpandableBaseDialog';
 
 const componentCss = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
 const dialogExtrasCss = readFileSync(resolve(process.cwd(), 'src/styles/dialog-extras.css'), 'utf8');
 const baseDialogSource = readFileSync(
   resolve(process.cwd(), 'src/shared/components/BaseDialog.tsx'),
+  'utf8',
+);
+const dragExpandSource = readFileSync(
+  resolve(process.cwd(), 'src/shared/components/mobile-dialog-drag-expand.ts'),
   'utf8',
 );
 const flexGapFallbackCss = readFileSync(
@@ -180,6 +185,91 @@ describe('BaseDialog', () => {
     }
   });
 
+  it('measures one expanded height after entry and caps drag expansion to the visual viewport', async () => {
+    const originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
+    const originalPointerEvent = Object.getOwnPropertyDescriptor(window, 'PointerEvent');
+    const viewportState = Object.assign(new EventTarget(), {
+      height: 568,
+      width: 390,
+      offsetTop: 0,
+      offsetLeft: 0,
+    });
+    const visualViewport = viewportState as unknown as VisualViewport;
+    Object.defineProperty(window, 'visualViewport', { configurable: true, value: visualViewport });
+    Object.defineProperty(window, 'PointerEvent', { configurable: true, value: undefined });
+
+    const rendered = render(
+      <MobileDragExpandableBaseDialog
+        open
+        title="可拉伸弹层"
+        mobileHeight={278}
+        mobileDragExpandMaxHeight={600}
+        onClose={vi.fn()}
+      >
+        长内容
+      </MobileDragExpandableBaseDialog>,
+    );
+
+    try {
+      const dialog = screen.getByRole('dialog', { name: '可拉伸弹层' });
+      const frame = dialog.querySelector<HTMLElement>('.dialog-motion-frame')!;
+      const panel = dialog.querySelector<HTMLElement>('.dialog-panel')!;
+      const body = dialog.querySelector<HTMLElement>('.dialog-body')!;
+      Object.defineProperty(panel, 'clientHeight', { configurable: true, value: 278 });
+      Object.defineProperty(body, 'clientHeight', { configurable: true, value: 180 });
+      Object.defineProperty(body, 'scrollHeight', { configurable: true, value: 700 });
+
+      await waitFor(() => expect(dialog.dataset.dialogDragExpandReady).toBe('true'));
+      fireEvent.animationEnd(frame, { animationName: 'dialogHeightOpen' });
+
+      await waitFor(() => {
+        expect(dialog.style.getPropertyValue('--dialog-max-height')).toBe('560px');
+      });
+      expect(dialog.style.getPropertyValue('--dialog-target-height')).toBe('278px');
+      expect(dialog.style.getPropertyValue('--dialog-current-height')).toBe('278px');
+      expect(dialog.dataset.dialogExpandable).toBe('true');
+
+      fireEvent.touchStart(body, {
+        touches: [{ identifier: 1, clientX: 100, clientY: 500, target: body }],
+      });
+      fireEvent.touchMove(window, {
+        touches: [{ identifier: 1, clientX: 100, clientY: 300, target: body }],
+      });
+      fireEvent.touchEnd(window, { touches: [] });
+      await waitFor(() => {
+        expect(dialog.style.getPropertyValue('--dialog-current-height')).toBe('478px');
+      });
+
+      fireEvent.touchStart(body, {
+        touches: [{ identifier: 1, clientX: 100, clientY: 500, target: body }],
+      });
+      fireEvent.touchMove(window, {
+        touches: [{ identifier: 1, clientX: 100, clientY: 0, target: body }],
+      });
+      fireEvent.touchEnd(window, { touches: [] });
+      await waitFor(() => {
+        expect(dialog.style.getPropertyValue('--dialog-current-height')).toBe('560px');
+      });
+      expect(dialog.dataset.dialogExpanded).toBe('true');
+      expect(dialog.dataset.dialogExpandable).toBe('false');
+
+      viewportState.height = 420;
+      viewportState.dispatchEvent(new Event('resize'));
+      await waitFor(() => {
+        expect(dialog.style.getPropertyValue('--dialog-max-height')).toBe('412px');
+        expect(dialog.style.getPropertyValue('--dialog-current-height')).toBe('412px');
+      });
+      expect(dragExpandSource.match(/scrollHeight/g)).toHaveLength(1);
+      expect(dragExpandSource).not.toMatch(/ResizeObserver|getBoundingClientRect|offsetHeight/);
+    } finally {
+      rendered.unmount();
+      if (originalVisualViewport) Object.defineProperty(window, 'visualViewport', originalVisualViewport);
+      else Reflect.deleteProperty(window, 'visualViewport');
+      if (originalPointerEvent) Object.defineProperty(window, 'PointerEvent', originalPointerEvent);
+      else Reflect.deleteProperty(window, 'PointerEvent');
+    }
+  });
+
   it('closes when the backdrop is clicked', () => {
     const onClose = vi.fn();
     render(
@@ -299,15 +389,21 @@ describe('BaseDialog', () => {
       /(?:^|\n)\.dialog\s*\{[^}]*display:\s*flex;[^}]*flex-direction:\s*column;[^}]*min-height:\s*0;/s,
     );
     expect(componentCss).toMatch(
-      /@media \(max-width: 640px\)[\s\S]*?\.dialog-motion-frame\s*\{[^}]*animation:\s*dialogHeightOpen 200ms linear both;[^}]*height:\s*var\(--dialog-target-height,[^}]*overflow:\s*hidden;/s,
+      /@media \(max-width: 640px\)[\s\S]*?\.dialog-motion-frame\s*\{[^}]*animation:\s*dialogHeightOpen 200ms linear both;[^}]*height:\s*var\(--dialog-current-height,[^}]*max-height:\s*var\(--dialog-max-height,[^}]*overflow:\s*hidden;/s,
     );
     expect(componentCss).toMatch(/\.dialog-motion-frame\s*\{[^}]*transition:\s*none;/s);
     expect(componentCss).toMatch(
-      /@media \(max-width: 640px\)[\s\S]*?\.dialog-motion-frame > \.dialog\s*\{[^}]*animation:\s*none;[^}]*height:\s*var\(--dialog-target-height,[^}]*max-height:\s*var\(--dialog-target-height,/s,
+      /@media \(max-width: 640px\)[\s\S]*?\.dialog-motion-frame > \.dialog\s*\{[^}]*animation:\s*none;[^}]*height:\s*var\(--dialog-current-height,[^}]*max-height:\s*var\(--dialog-max-height,/s,
     );
     expect(componentCss).toMatch(/(?:^|\n)\.dialog\s*\{[^}]*transition:\s*none;/s);
     expect(componentCss).toMatch(
       /\.dialog-backdrop-centered \.dialog-motion-frame\s*\{[^}]*animation:\s*none;/s,
+    );
+    expect(componentCss).toMatch(
+      /\.dialog-backdrop\[data-dialog-entry-complete='true'\] \.dialog-motion-frame\s*\{[^}]*animation:\s*none;/s,
+    );
+    expect(componentCss).toMatch(
+      /\.dialog-backdrop\[data-dialog-expandable='true'\] \.dialog-body\s*\{[^}]*touch-action:\s*none;/s,
     );
     expect(componentCss).not.toMatch(/dialogSheetSlideUp|dialog-sheet-entry-offset|token-dialog-flow-entry-ready/);
     expect(componentCss).toMatch(/\.token-dialog\s*\{[^}]*max-width:\s*460px;[^}]*padding:\s*18px;/s);

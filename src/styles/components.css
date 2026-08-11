@@ -2753,7 +2753,8 @@ html.dialog-open body {
 
   .dialog-motion-frame {
     animation: dialogHeightOpen 200ms linear both;
-    height: var(--dialog-target-height, calc(100vh - 8px));
+    height: var(--dialog-current-height, var(--dialog-target-height, calc(100vh - 8px)));
+    max-height: var(--dialog-max-height, var(--dialog-target-height, calc(100vh - 8px)));
     max-width: 100%;
     overflow: hidden;
   }
@@ -2761,11 +2762,19 @@ html.dialog-open body {
   .dialog-motion-frame > .dialog {
     animation: none;
     border-radius: 18px 18px 0 0;
-    height: var(--dialog-target-height, calc(100vh - 8px));
+    height: var(--dialog-current-height, var(--dialog-target-height, calc(100vh - 8px)));
     margin: 0 auto;
-    max-height: var(--dialog-target-height, calc(100vh - 8px));
+    max-height: var(--dialog-max-height, var(--dialog-target-height, calc(100vh - 8px)));
     max-width: 100%;
     padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  }
+
+  .dialog-backdrop[data-dialog-entry-complete='true'] .dialog-motion-frame {
+    animation: none;
+  }
+
+  .dialog-backdrop[data-dialog-expandable='true'] .dialog-body {
+    touch-action: none;
   }
 
   .dialog-backdrop-centered .dialog-motion-frame {
