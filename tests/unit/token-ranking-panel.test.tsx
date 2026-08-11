@@ -106,6 +106,7 @@ describe('TokenRankingPanel', () => {
     const dialog = screen.getByRole('dialog', { name: /USDT details|USDT 详情/ });
     const inlineParent = dialog.parentElement;
     expect(inlineParent).not.toBe(document.body);
+    expect(container.querySelector('.token-ranking-panel')?.contains(dialog)).toBe(false);
     await act(async () => {
       await import('../../src/shared/components/tooltip-portal');
       await Promise.resolve();

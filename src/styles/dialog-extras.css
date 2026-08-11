@@ -167,12 +167,6 @@ html[data-theme='dark'] .explorer-link-icon {
   fill: var(--explorer-swoosh);
 }
 
-.token-dialog {
-  max-width: 460px;
-  min-width: 0;
-  padding: 18px;
-}
-
 .manage-token-dialog {
   max-width: 460px;
 }

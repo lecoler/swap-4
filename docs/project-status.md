@@ -191,19 +191,23 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   生产构建现统一使用 ES2020 目标。该调整不改变现有生产目标，也不新增运行时兼容包。
 - 旧移动 WebView 的共享弹层现统一在首帧绘制前跟随 `visualViewport` 的宽、高和横纵偏移，
   后续视口事件按动画帧合并并跳过未变化值：bottom sheet 使用百分比宽度贴合可视底边并
-  只让首次挂载的 panel 从下方 20px 短距离进入，避免长面板整屏位移和透明度闪烁；公告显式
+  默认只让首次挂载的 panel 从下方 20px 短距离进入；稳定选币壳使用不改变透明度的纯
+  `transform` 从 `translateY(100%)` 完整进入一次，内部选择/管理切换不重播；公告显式
   保持中央定位，设置软键盘适配仅在聚焦输入框实际越界时滚动；
   结构 panel 的程序化焦点统一移除 UA outline，触摸/鼠标控件焦点通过输入方式状态
   移除不跟随圆角的矩形描边，真实交互控件的键盘焦点提示保持不变。
-- EVM 与 Solana 的选择/管理代币流程现共用一个同步 `TokenDialogShell`：首次点击先稳定挂载
-  header、有限高度的可滚动 body 与加载反馈，Selector 和管理内容继续异步加载；两种视图以
+- EVM 与 Solana 的选择/管理代币流程现共用一个同步 `TokenDialogShell`；该组件是现有
+  `BaseDialog` 的生命周期壳，不是另写的弹层基础。首次点击先稳定挂载 header、有限高度的
+  可滚动 body 与加载反馈，Selector 和管理内容继续异步加载；宽度和 padding 等首帧几何已从
+  `dialog-extras` 提前到基础 CSS，生产异步样式到达时不再二次改写 panel。两种视图以
   单一语义状态原子切换并复用同一个 panel/body DOM，切换时重置 body `scrollTop`，不再卸载
   弹层、重播入场动画或短暂释放根滚动锁。`BaseDialog` 的滚动锁按 owner 计数，其他并存弹层
   尚未关闭时不会误移除 `dialog-open`。
 - 旧设备回归已补齐公告标题固定 8px 物理间距、Header 钱包地址固定展示后三位省略号与
   末四位、榜单详情 portal 降级/延迟成功连续性和 sticky Header。榜单详情一次打开期间
   固定渲染目标，renderer 到达后只供下一次打开直接挂到 `document.body`，不再卸载重建并
-  重播动画；榜单移动整卡命中层现使用明确的
+  重播动画；首次就地降级继续复用 `BaseDialog`，但已移到 `.token-ranking-panel` 的同级，
+  不再受该 panel 的 `z-index: 1` 层叠上下文限制或被移动底部导航覆盖。榜单移动整卡命中层现使用明确的
   100% 宽高、传统物理定位及触摸行为，避免旧内核把空按钮计算成不可点击区域。
   Chrome/WebView 80–83 的长 bottom sheet 通过 body 可视最大高度保持标题固定，短弹层
   保留自然高度；品牌 M loader 已成为
@@ -252,6 +256,12 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   body 均归零且搜索框恢复可见；关闭后 dialog 计数归零、滚动锁释放。本次只切换本地预览的
   显示网络，未连接钱包、签名、提交交易或执行链上写入；正常动效由显式 `no-preference` 的
   Playwright 用例验证，避免受本机 reduced-motion 设置影响。
+- 本轮继续以 Control Chrome 在 430×932 本地生产预览复核选币首开：在异步
+  `dialog-extras` 尚未请求时基础样式已存在最终选币几何；构建后 panel 使用
+  `tokenSheetSlideUp`，关键帧起点为 `translateY(100%)`，最终 padding 为
+  `18px 18px 16px`（底部由共享 safe-area 规则覆盖）。显式 `no-preference` 的 Chromium
+  回归同时阻塞 Selector/Manage chunk，确认切换持续复用同一 panel，并在榜单 portal 延迟场景
+  验证首次详情位于 ranking panel 层叠上下文之外、底部导航不是遮罩区域的最上层命中节点。
 - 本轮 Control Chrome 继续以真实 BSC `USDT -> 自定义代币` 报价复核 CTA：价格影响约
   `-21.4%` 时，按钮保持可交易、命中 `swap-cta-warning` 并显示“价格影响较高，继续交易”；
   临时把手动滑点调整为 `12.5%` 后显示“交易风险较高，继续交易”，恢复自动滑点后重新

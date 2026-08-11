@@ -7,6 +7,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { BaseDialog } from '../../src/shared/components/BaseDialog';
 
 const componentCss = readFileSync(resolve(process.cwd(), 'src/styles/components.css'), 'utf8');
+const dialogExtrasCss = readFileSync(resolve(process.cwd(), 'src/styles/dialog-extras.css'), 'utf8');
 const flexGapFallbackCss = readFileSync(
   resolve(process.cwd(), 'src/styles/flex-gap-fallback.css'),
   'utf8',
@@ -251,8 +252,12 @@ describe('BaseDialog', () => {
 
   it('uses viewport-relative mobile sheets and suppresses old-engine pointer outlines', () => {
     expect(componentCss).toMatch(/@keyframes dialogSheetSlideUp\s*\{[^}]*transform:\s*translateY\(20px\);/s);
+    expect(componentCss).toMatch(/@keyframes tokenSheetSlideUp\s*\{[^}]*transform:\s*translateY\(100%\);/s);
     expect(componentCss).toMatch(/\.dialog-panel\s*\{[^}]*min-height:\s*0;/s);
     expect(componentCss).toMatch(/animation:\s*dialogSheetSlideUp var\(--motion-normal\) both;/);
+    expect(componentCss).toMatch(/\.dialog\.token-dialog-flow\s*\{[^}]*animation-name:\s*tokenSheetSlideUp;/s);
+    expect(componentCss).toMatch(/\.token-dialog\s*\{[^}]*max-width:\s*460px;[^}]*padding:\s*18px;/s);
+    expect(dialogExtrasCss).not.toMatch(/(?:^|\n)\.token-dialog\s*\{/);
     expect(componentCss).toMatch(/\.dialog-backdrop\.dialog-backdrop-centered\s*\{[^}]*align-items:\s*center;/s);
     expect(componentCss).toMatch(/\.dialog-backdrop\s*\{[^}]*left:\s*var\(--dialog-viewport-left, 0px\);[^}]*right:\s*auto;[^}]*width:\s*var\(--dialog-viewport-width, 100%\);/s);
     expect(componentCss).toMatch(/\.dialog-panel:focus\s*\{[^}]*outline:\s*0;/s);

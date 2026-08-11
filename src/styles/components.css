@@ -1453,6 +1453,12 @@ html[data-theme='dark'] .brand-title {
   }
 }
 
+@keyframes tokenSheetSlideUp {
+  from {
+    transform: translateY(100%);
+  }
+}
+
 @keyframes panelPop {
   from {
     opacity: 0;
@@ -2061,6 +2067,13 @@ html.dialog-open body {
   overflow: hidden;
   padding: 16px;
   width: 100%;
+}
+
+/* 选币壳层会早于异步业务 CSS 挂载；几何必须在首帧样式中就稳定。 */
+.token-dialog {
+  max-width: 460px;
+  min-width: 0;
+  padding: 18px;
 }
 
 .dialog-panel {
@@ -2752,15 +2765,11 @@ html.dialog-open body {
     width: 100%;
   }
 
-  .dialog-body,
-  .token-dialog,
-  .manage-token-dialog,
-  .network-dialog,
-  .swap-settings-dialog,
-  .wallet-dialog,
-  .wallet-details-dialog,
-  .trade-history-dialog,
-  .chart-dialog {
+  .dialog.token-dialog-flow {
+    animation-name: tokenSheetSlideUp;
+  }
+
+  .dialog-body {
     max-width: 100%;
     min-width: 0;
   }

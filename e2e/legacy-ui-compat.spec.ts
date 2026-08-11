@@ -310,6 +310,8 @@ test('mobile token selector keeps one anchored shell while lazy views load and s
   const panel = selectorDialog.locator('.dialog-panel');
   await expect(panel).toBeVisible();
   await expect(selectorDialog.locator('.token-dialog-loading-state')).toBeVisible();
+  await expect(panel).toHaveCSS('animation-name', 'tokenSheetSlideUp');
+  await expect(panel).toHaveCSS('padding-top', '18px');
   await panel.evaluate((element) => element.setAttribute('data-e2e-token-shell', 'stable'));
   await expect(page.locator('html')).toHaveClass(/dialog-open/);
 
@@ -435,6 +437,12 @@ test('mobile dialogs keep their first frame and node stable during normal motion
   await expect(detailsBackdrop).toBeVisible();
   await detailsBackdrop.evaluate((element) => element.setAttribute('data-e2e-dialog-instance', 'first'));
   expect(await detailsBackdrop.evaluate((element) => element.parentElement === document.body)).toBe(false);
+  expect(await detailsBackdrop.evaluate((element) => element.closest('.token-ranking-panel') === null)).toBe(true);
+  expect(await page.locator('.mobile-bottom-nav').evaluate((nav) => {
+    const rect = nav.getBoundingClientRect();
+    const topElement = document.elementFromPoint(rect.left + rect.width / 2, rect.top + 2);
+    return topElement !== nav && !nav.contains(topElement);
+  })).toBe(true);
 
   const portalResponse = page.waitForResponse((response) => (
     /\/assets\/tooltip-portal-[^/]+\.js$/.test(response.url())
