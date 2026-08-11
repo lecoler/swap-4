@@ -22,6 +22,8 @@ export interface WalletDetailsDialogViewProps {
   onDisconnect: () => void;
 }
 
+const WALLET_DETAILS_MOBILE_HEIGHT = 340;
+
 export function WalletDetailsDialogView(props: WalletDetailsDialogViewProps) {
   return (
     <BaseDialog
@@ -29,7 +31,7 @@ export function WalletDetailsDialogView(props: WalletDetailsDialogViewProps) {
       title={props.title ?? t('Wallet Details')}
       closeLabel={props.closeLabel ?? t('Close')}
       panelClassName="wallet-details-dialog"
-      mobileHeight="compact"
+      mobileHeight={WALLET_DETAILS_MOBILE_HEIGHT}
       onClose={props.onClose}
     >
       <div class="wallet-details-card">

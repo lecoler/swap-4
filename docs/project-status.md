@@ -190,9 +190,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   开发服务器默认 `esnext` 原样输出业务模块中的 `??=`；开发源码转换、依赖预构建与
   生产构建现统一使用 ES2020 目标。该调整不改变现有生产目标，也不新增运行时兼容包。
 - 旧移动 WebView 的共享弹层现统一在首帧绘制前跟随 `visualViewport` 的宽、高和横纵偏移，
-  后续视口事件按动画帧合并并跳过未变化值。所有生产弹层均显式选择 `compact`、`standard`
-  或 `tall` 固定高度档位；bottom sheet 使用外层 motion frame 以 200ms linear 将 height 从 0
-  展开到目标像素高度，内部 panel 从首帧起即保持最终高度并被 frame 裁切。panel 和业务内容
+  后续视口事件按动画帧合并并跳过未变化值。变量长内容显式选择 `compact`、`standard`
+  或 `tall` 档位，固定内容则按业务区块或数据项数量声明像素高度和可选上限；bottom sheet 使用外层 motion frame 以 200ms linear 将 height 从 0
+  展开到目标像素高度，内部 panel 从首帧起即保持相同 height/max-height 并被 frame 裁切。panel 和业务内容
   不执行 transform、margin 或自身 height 动画，也不读取真实内容高度；Base 的面板结构只用
   传统 flex，不使用 CSS Grid。公告显式保持固定高度中央定位并只淡入，设置软键盘适配仅在聚焦输入框实际越界时滚动；
   结构 panel 的程序化焦点统一移除 UA outline，触摸/鼠标控件焦点通过输入方式状态
@@ -212,11 +212,16 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   重播动画；首次就地降级继续复用 `BaseDialog`，但已移到 `.token-ranking-panel` 的同级，
   不再受该 panel 的 `z-index: 1` 层叠上下文限制或被移动底部导航覆盖。详情 panel 同时删除了业务 CSS
   重复的 `calc(100vw - 32px)` 宽度限制：桌面继承 `BaseDialog` 的 520px 上限，移动首次就地与后续 portal 均铺满可视视口宽度。榜单移动整卡命中层现使用明确的
-  100% 宽高、传统物理定位及触摸行为，避免旧内核把空按钮计算成不可点击区域。
+  100% 宽高、传统物理定位及触摸行为，避免旧内核把空按钮计算成不可点击区域。详情移动高度现只按
+  `230px + 信息行数 × 48px` 计算并以 600px 封顶，body 改用普通 block 流，信息卡和说明框不再被剩余空间拉伸。
   Chrome/WebView 80–83 的长 bottom sheet 通过固定 panel 内的 body flex 滚动保持标题固定，
-  短内容按调用方档位保留稳定空间；品牌 M loader 已成为
+  固定短内容使用按结构收紧的数值目标；品牌 M loader 已成为
   pending shell 同级 fixed 层，并以 `left/top: 50%` 与传统 transform 相对视口定位，
   不再嵌在带 filter 的壳层中，也不依赖旧内核的 fixed stretch + flex 计算。
+- 设置弹层不再套用 `tall`：EVM 依据 Gas 档位是否换行、可见开关和授权入口计算 349–580px 的稳定目标，
+  Solana 固定为 350px，较矮视口仍由 Base 以 `H - 8px` 裁切并让 body 滚动。默认交易速度容器的外层阴影已移除，
+  选中项的主题色内描边保持不变。钱包选择按选项数量封顶 560px，钱包详情固定 340px，撤销授权确认固定 460px；
+  网络、选币、历史、图表和风险等变量长内容继续使用共享档位。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
   当前预算和测量方法见 [`performance-budget.md`](performance-budget.md)。
 - CSS/交互兼容门禁现同时解析经典启动脚本并拒绝箭头函数、现代声明、默认参数、
@@ -227,7 +232,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-11 仓库验证快照
 
-- `pnpm run check` 通过：265 个测试文件、1877 个单元/组件测试全部通过；lint、RPC 配置、
+- `pnpm run check` 通过：265 个测试文件、1878 个单元/组件测试全部通过；lint、RPC 配置、
   i18n、TypeScript、静态资源、CSS 兼容、生产构建、flex-gap 产物、内部 RPC 泄漏、生产日志和
   首屏 runtime 边界门禁均通过，Vite 7.3.6 转换 1049 个模块。
 - `pnpm run test:e2e` 通过：46 个 Chromium 用例全部通过；其中旧设备专项 14 项覆盖
@@ -235,13 +240,13 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   `dialogHeightOpen` 首帧后确认 frame 高度为 0、固定 panel 高度为 792px、panel transform 为
   `none`，结束后 frame 高度仍为 792px 且 panel 精确贴合可视底边。390×844 的 `tall` 目标为
   717px，360×568 的 `.no-flex-gap` 路径目标为 482px；两条路径使用同一 frame/panel/flex 结构，
-  不再存在选币专用动画分支。
+  不再存在选币专用动画分支；同一 390×844 回归中，完整 EVM 设置弹层按可见区块取得 576px 目标。
 - 旧设备专项继续验证长代币/网络列表只在 `.dialog-body` 内滚动、标题与关闭按钮固定，
   Selector 与管理视图切换期间复用同一 backdrop/frame/panel/body 节点、滚动归零且根锁不断开；
   center 弹层不执行 height/transform 位移动画，榜单详情首次降级与后续 body portal 均保持移动端
-  全宽并高于底部导航。所有 17 处生产 `BaseDialog` 调用均已由 TypeScript 强制声明固定高度档位。
-- 当前生产基线为 App 8,343B、App 静态闭包 16,084B、SwapPage 21,627B、EvmShell 7,811B、
-  EvmShell 静态闭包 28,441B、SolanaShell 15,517B、Solana 静态闭包 37,723B、初始 CSS
+  全宽并高于底部导航。所有生产 `BaseDialog` 调用均已由 TypeScript 强制声明稳定高度档位或业务数值目标。
+- 当前生产基线为 App 8,360B、App 静态闭包 16,105B、SwapPage 21,635B、EvmShell 7,805B、
+  EvmShell 静态闭包 28,459B、SolanaShell 15,521B、Solana 静态闭包 37,760B、初始 CSS
   11,645B gzip；全部继续满足既有硬门禁。
 - 此前在 vivo V2156FA（Android 11、TokenPocket 2.24.0、System WebView 83.0.4103.106）的 ADB
   逐帧证据已确认旧 panel transform 会让复杂子层按错误坐标提前合成。本轮最终结构已完整删除

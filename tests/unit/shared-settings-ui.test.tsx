@@ -13,6 +13,7 @@ describe('shared settings UI', () => {
     render(
       <SwapSettingsDialogView
         open
+        mobileHeight={350}
         themeMode="light"
         slippageBps={100}
         speedSetting={{
@@ -56,6 +57,7 @@ describe('shared settings UI', () => {
       <SwapSettingsDialogView
         {...legacyProps}
         open
+        mobileHeight={350}
         themeMode="light"
         slippageBps={100}
         onClose={vi.fn()}

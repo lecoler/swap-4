@@ -29,6 +29,7 @@ interface ApprovalManagementDialogProps {
 }
 
 const PAGE_SIZE = 20;
+const APPROVAL_CONFIRMATION_MOBILE_HEIGHT = 460;
 
 function shortAddress(address: string): string {
   return `${address.slice(0, 8)}…${address.slice(-6)}`;
@@ -241,7 +242,7 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
         open={props.open}
         title={t('Confirm revoke approval')}
         closeDisabled={revokeLoading}
-        mobileHeight="standard"
+        mobileHeight={APPROVAL_CONFIRMATION_MOBILE_HEIGHT}
         onClose={() => setConfirmRecord(undefined)}
       >
         <div class="approval-confirmation">

@@ -35,6 +35,10 @@ const DETAIL_ICON_SRC: Record<DetailInfoKind, string> = {
   other: '/assets/icons/token-ranking-detail/other-link.webp',
 };
 
+const DETAIL_DIALOG_FIXED_MOBILE_HEIGHT = 230;
+const DETAIL_DIALOG_INFO_ROW_HEIGHT = 48;
+const DETAIL_DIALOG_MAX_MOBILE_HEIGHT = 600;
+
 interface DetailInfoRowProps {
   kind: DetailInfoKind;
   label: string;
@@ -129,6 +133,16 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
 
   if (!item || typeof document === 'undefined') return null;
 
+  const detailInfoRowCount = 1
+    + (item.twitterUrls?.length ?? 0)
+    + (item.telegramUrls?.length ?? 0)
+    + (item.qqGroups?.length ?? 0)
+    + (item.otherUrls?.length ?? 0);
+  const detailDialogMobileHeight = Math.min(
+    DETAIL_DIALOG_MAX_MOBILE_HEIGHT,
+    DETAIL_DIALOG_FIXED_MOBILE_HEIGHT + detailInfoRowCount * DETAIL_DIALOG_INFO_ROW_HEIGHT,
+  );
+
   const dialog: ComponentChildren = (
     <BaseDialog
       open
@@ -137,7 +151,7 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
       leadingAction={<img src={item.logoUrl} alt="" class="token-ranking-detail-logo" />}
       panelClassName="token-ranking-detail-dialog"
       bodyClassName="token-ranking-detail-body"
-      mobileHeight="standard"
+      mobileHeight={detailDialogMobileHeight}
       onClose={props.onClose}
     >
       <span class={`token-ranking-detail-status-badge token-ranking-status token-ranking-status-${item.status}`}>

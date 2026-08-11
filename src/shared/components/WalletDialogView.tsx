@@ -22,14 +22,26 @@ export interface WalletDialogViewProps {
   onSelect: (option: WalletOptionView) => void;
 }
 
+const WALLET_DIALOG_FIRST_OPTION_HEIGHT = 206;
+const WALLET_DIALOG_ADDITIONAL_OPTION_HEIGHT = 94;
+const WALLET_DIALOG_NOTE_HEIGHT = 31;
+const WALLET_DIALOG_MAX_MOBILE_HEIGHT = 560;
+
 export function WalletDialogView(props: WalletDialogViewProps) {
+  const walletDialogMobileHeight = Math.min(
+    WALLET_DIALOG_MAX_MOBILE_HEIGHT,
+    WALLET_DIALOG_FIRST_OPTION_HEIGHT
+      + Math.max(0, props.options.length - 1) * WALLET_DIALOG_ADDITIONAL_OPTION_HEIGHT
+      + (props.note ? WALLET_DIALOG_NOTE_HEIGHT : 0),
+  );
+
   return (
     <BaseDialog
       open={props.open}
       title={props.title ?? t('Connect Wallet')}
       closeLabel={props.closeLabel ?? t('Close')}
       panelClassName="wallet-dialog"
-      mobileHeight="compact"
+      mobileHeight={walletDialogMobileHeight}
       headerActions={props.onReselectNetwork ? (
         <button
           class="button secondary dialog-title-action network-reselect-action"

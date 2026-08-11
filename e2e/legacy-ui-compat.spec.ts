@@ -182,6 +182,7 @@ test('mobile settings visual contract remains stable', async ({ page }) => {
 
   const dialog = await openSettings(page);
 
+  await expect(dialog.locator('.gas-speed-control')).toHaveCSS('box-shadow', 'none');
   await expect(dialog.locator('.dialog-panel')).toHaveScreenshot('settings-mobile-light.png', {
     animations: 'disabled',
   });
@@ -262,6 +263,9 @@ test('mobile token selector keeps long token lists scrollable inside the shared 
   const dialog = page.locator('.token-dialog');
   const body = dialog.locator('.dialog-body');
   await expect(dialog).toBeVisible();
+  await expect.poll(() => body.evaluate((element) => (
+    element.scrollHeight > element.clientHeight
+  ))).toBe(true);
 
   const initialMetrics = await body.evaluate((element) => ({
     clientHeight: element.clientHeight,
@@ -437,7 +441,8 @@ test('mobile dialogs keep their first frame and node stable during normal motion
 
   await page.evaluate(() => {
     const observer = new MutationObserver(() => {
-      const dialog = document.querySelector<HTMLElement>('.dialog-backdrop');
+      const dialog = document.querySelector<HTMLElement>('.swap-settings-dialog')
+        ?.closest<HTMLElement>('.dialog-backdrop');
       if (!dialog) return;
       document.documentElement.dataset.e2eInitialDialogViewport = JSON.stringify({
         height: dialog.style.getPropertyValue('--dialog-viewport-height'),
@@ -458,7 +463,7 @@ test('mobile dialogs keep their first frame and node stable during normal motion
   expect(JSON.parse(initialViewport ?? '{}')).toEqual({
     height: '844px',
     left: '0px',
-    targetHeight: '717px',
+    targetHeight: '576px',
     top: '0px',
     width: '390px',
   });
@@ -484,6 +489,20 @@ test('mobile dialogs keep their first frame and node stable during normal motion
   const detailsPanel = detailsBackdrop.locator('.token-ranking-detail-dialog');
   await expect(detailsPanel).toHaveCSS('max-width', '100%');
   await expect(detailsPanel).toHaveCSS('width', '390px');
+  await expect(detailsPanel).toHaveCSS('height', '278px');
+  await expect(detailsPanel).toHaveCSS('max-height', '278px');
+  const detailsMotionFrame = detailsBackdrop.locator('.dialog-motion-frame');
+  await expect.poll(() => detailsMotionFrame.evaluate((element) => (
+    element.getAnimations().every((animation) => animation.playState === 'finished')
+  ))).toBe(true);
+  const [infoCardBox, descriptionBox] = await Promise.all([
+    detailsPanel.locator('.token-ranking-detail-info-card').boundingBox(),
+    detailsPanel.locator('.token-ranking-description-panel').boundingBox(),
+  ]);
+  expect(infoCardBox).not.toBeNull();
+  expect(descriptionBox).not.toBeNull();
+  expect(infoCardBox!.height).toBeLessThanOrEqual(52);
+  expect(descriptionBox!.y - (infoCardBox!.y + infoCardBox!.height)).toBeCloseTo(10, 0);
   await detailsBackdrop.evaluate((element) => element.setAttribute('data-e2e-dialog-instance', 'first'));
   expect(await detailsBackdrop.evaluate((element) => element.parentElement === document.body)).toBe(false);
   expect(await detailsBackdrop.evaluate((element) => element.closest('.token-ranking-panel') === null)).toBe(true);

@@ -44,4 +44,15 @@ describe('token ranking styles', () => {
     );
     expect(mobileRules).not.toMatch(/\.token-ranking-summary\s*\{[^}]*height:\s*auto;/s);
   });
+
+  it('keeps detail cards at their natural height inside the fixed panel', () => {
+    const rankingCss = readCss('src/shared/token-ranking/token-ranking.css');
+
+    expect(rankingCss).toMatch(
+      /\.token-ranking-detail-body\s*\{[^}]*display:\s*block;/s,
+    );
+    expect(rankingCss).toMatch(
+      /\.token-ranking-detail-info-card\s*\{[^}]*margin-bottom:\s*10px;/s,
+    );
+  });
 });

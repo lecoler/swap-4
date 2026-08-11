@@ -34,6 +34,7 @@ export interface SwapSettingsToggleView {
 
 interface SwapSettingsDialogViewProps {
   open: boolean;
+  mobileHeight: number;
   themeMode: ThemeMode;
   slippageBps: number;
   autoSlippageEnabled?: boolean;
@@ -135,7 +136,7 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
       title={t('Settings')}
       closeLabel={t('Close settings')}
       panelClassName="swap-settings-dialog"
-      mobileHeight="tall"
+      mobileHeight={props.mobileHeight}
       onClose={props.onClose}
     >
       {props.speedSetting ? (

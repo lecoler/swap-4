@@ -144,7 +144,7 @@ describe('BaseDialog', () => {
     }
   });
 
-  it('resolves fixed mobile heights from declared profiles without measuring content', () => {
+  it('resolves preset and explicit mobile heights without measuring content', () => {
     const originalVisualViewport = Object.getOwnPropertyDescriptor(window, 'visualViewport');
     const visualViewport = Object.assign(new EventTarget(), {
       height: 800,
@@ -160,6 +160,8 @@ describe('BaseDialog', () => {
           <BaseDialog open title="紧凑" mobileHeight="compact" onClose={vi.fn()}>内容</BaseDialog>
           <BaseDialog open title="标准" mobileHeight="standard" onClose={vi.fn()}>内容</BaseDialog>
           <BaseDialog open title="高屏" mobileHeight="tall" onClose={vi.fn()}>内容</BaseDialog>
+          <BaseDialog open title="指定高度" mobileHeight={580} onClose={vi.fn()}>内容</BaseDialog>
+          <BaseDialog open title="视口上限" mobileHeight={900} onClose={vi.fn()}>内容</BaseDialog>
           <BaseDialog open title="居中" mobileHeight="tall" mobilePlacement="center" onClose={vi.fn()}>内容</BaseDialog>
         </>,
       );
@@ -167,6 +169,8 @@ describe('BaseDialog', () => {
       expect(screen.getByRole('dialog', { name: '紧凑' }).style.getPropertyValue('--dialog-target-height')).toBe('420px');
       expect(screen.getByRole('dialog', { name: '标准' }).style.getPropertyValue('--dialog-target-height')).toBe('600px');
       expect(screen.getByRole('dialog', { name: '高屏' }).style.getPropertyValue('--dialog-target-height')).toBe('680px');
+      expect(screen.getByRole('dialog', { name: '指定高度' }).style.getPropertyValue('--dialog-target-height')).toBe('580px');
+      expect(screen.getByRole('dialog', { name: '视口上限' }).style.getPropertyValue('--dialog-target-height')).toBe('792px');
       expect(screen.getByRole('dialog', { name: '居中' }).style.getPropertyValue('--dialog-target-height')).toBe('480px');
       expect(baseDialogSource).not.toMatch(/scrollHeight|offsetHeight|getBoundingClientRect|ResizeObserver/);
       unmount();
@@ -299,7 +303,7 @@ describe('BaseDialog', () => {
     );
     expect(componentCss).toMatch(/\.dialog-motion-frame\s*\{[^}]*transition:\s*none;/s);
     expect(componentCss).toMatch(
-      /@media \(max-width: 640px\)[\s\S]*?\.dialog-motion-frame > \.dialog\s*\{[^}]*animation:\s*none;[^}]*height:\s*var\(--dialog-target-height,[^}]*max-height:\s*none;/s,
+      /@media \(max-width: 640px\)[\s\S]*?\.dialog-motion-frame > \.dialog\s*\{[^}]*animation:\s*none;[^}]*height:\s*var\(--dialog-target-height,[^}]*max-height:\s*var\(--dialog-target-height,/s,
     );
     expect(componentCss).toMatch(/(?:^|\n)\.dialog\s*\{[^}]*transition:\s*none;/s);
     expect(componentCss).toMatch(

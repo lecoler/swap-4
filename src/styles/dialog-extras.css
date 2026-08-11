@@ -1322,6 +1322,7 @@ html[data-theme='dark'] .explorer-link-icon {
 /* gas 档位文案会随语言变长，使用内容宽度并允许整组自动换行。 */
 .gas-speed-control {
   align-items: stretch;
+  box-shadow: none;
   display: flex;
   flex-wrap: wrap;
   --legacy-flex-row-gap: 6px;

@@ -17,7 +17,7 @@ interface BaseDialogProps {
   initialFocusRef?: RefObject<HTMLElement>;
   bodyRef?: RefObject<HTMLDivElement>;
   focusPanelOnOpen?: boolean;
-  mobileHeight: 'compact' | 'standard' | 'tall';
+  mobileHeight: 'compact' | 'standard' | 'tall' | number;
   mobilePlacement?: 'bottom' | 'center';
   footer?: ComponentChildren;
   children: ComponentChildren;
@@ -34,6 +34,9 @@ function getMobileDialogHeight(
   const availableHeight = Math.max(0, Math.floor(viewportHeight - 8));
   if (placement === 'center') {
     return Math.min(560, Math.floor(viewportHeight * 0.6), availableHeight);
+  }
+  if (typeof profile === 'number') {
+    return Math.min(Math.max(0, Math.floor(profile)), availableHeight);
   }
   if (profile === 'compact') return Math.min(420, availableHeight);
   if (profile === 'tall') return Math.min(Math.floor(viewportHeight * 0.85), availableHeight);
