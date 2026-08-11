@@ -282,10 +282,12 @@ describe('handler prices', () => {
       abi: handlerInternalAnchorPriceAbi,
       data: call.mock.calls[0][0].data,
     }).args).toEqual([
-      '0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c',
+      '0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417',
       [arbitrumToken.address.toLowerCase()],
     ]);
-    expect(buildHandlerPriceContextKey(42161)).toBe('arbitrum-handler-v1-internal-anchor');
+    expect(buildHandlerPriceContextKey(42161)).toBe(
+      'arbitrum-handler-v1-internal-anchor:0xdc7c03c7b00441564b47c59e1d2381e7f3e9b417',
+    );
   });
 
   it('calls the funded PGP stable-anchor Handler with the PGP QuoteEngine', async () => {
@@ -317,11 +319,11 @@ describe('handler prices', () => {
       abi: handlerInternalAnchorPriceAbi,
       data: call.mock.calls[0][0].data,
     }).args).toEqual([
-      '0x432A4BA28D7330317423A7F6f908557b6cFFDF1b',
+      '0x297322d895026FAEf94f3C0d2581685cBA470a8A',
       [pgpFist.address],
     ]);
     expect(buildHandlerPriceContextKey(860621)).toBe(
-      'pgp-handler-v1-stable-anchor',
+      'pgp-handler-v1-stable-anchor:0x297322d895026faef94f3c0d2581685cba470a8a',
     );
   });
 
@@ -354,20 +356,24 @@ describe('handler prices', () => {
       abi: handlerInternalAnchorPriceAbi,
       data: call.mock.calls[0][0].data,
     }).args).toEqual([
-      '0xbbFD4A75e1248618aA80005C901dbA91C02f4354',
+      '0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59',
       [xLayerUsdc.address],
     ]);
     expect(buildHandlerPriceContextKey(196)).toBe(
-      'xlayer-handler-v1-internal-anchor',
+      'xlayer-handler-v1-internal-anchor:0x0cbc299fa9df8a955119484ddccdaa8139662a59',
     );
   });
 
-  it('uses the Handler schema as stable price context regardless of user quote changes', async () => {
-    expect(buildHandlerPriceContextKey(8453)).toBe('base-handler-v2-internal-anchor');
+  it('uses the Handler schema and QuoteEngine identity regardless of user quote changes', async () => {
+    expect(buildHandlerPriceContextKey(8453)).toBe(
+      'base-handler-v2-internal-anchor:0xad063692b5bfcb2482008af0736fc3479622e5c8',
+    );
     expect(buildHandlerPriceContextKey(8453, {
       sourceId: 'routefi',
       requestKey: 'unrelated-user-route',
-    } as QuoteResult)).toBe('base-handler-v2-internal-anchor');
+    } as QuoteResult)).toBe(
+      'base-handler-v2-internal-anchor:0xad063692b5bfcb2482008af0736fc3479622e5c8',
+    );
 
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({

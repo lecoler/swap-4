@@ -20,10 +20,9 @@
 - 所有价格只允许前端展示，不得用于 Swap `minOut`、结算、清算、授权或
   任何资金安全决策。
 
-## 已验证依赖
+## 链级依赖
 
-以下地址均已通过 EIP-55、PGP Explorer 与三个独立 RPC 的非空 runtime
-核验：
+除当前 RouteFi 合约外，以下链级依赖已通过 EIP-55、PGP Explorer 与三个独立 RPC 的非空 runtime 核验：
 
 - WPGA：`0x1369a5f999618607bB0bb92892Ef69e2233F88f8`
 - FIST：`0x800E5c441b84a3E809E2ec922BeEE9f32f954B11`
@@ -31,8 +30,10 @@
 - BTCD implementation：`0x0F0c7369887fB5d87f097803EBd9f73c34239E3a`
 - BTCD ProxyAdmin：`0x6dc683EC0259f58E0a7f66D3C97aa01Bc5511BF1`
 - PGPSwap V2 Factory：`0x0f7A4EBDA3E4b70493Bc7b10E77299E4A0eF8681`
-- RouteFi QuoteEngine：`0x432A4BA28D7330317423A7F6f908557b6cFFDF1b`
-- RouteFi SwapExecutor：`0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e`
+- RouteFi QuoteEngine：`0x297322d895026FAEf94f3C0d2581685cBA470a8A`
+- RouteFi SwapExecutor：`0x4e5F22A5f904DA446113D6F489169fc488F523D4`
+
+当前 RouteFi 地址由用户提供并由用户确认；依照迁移要求，本次未在仓库中重新执行链上验证。
 
 独立复核入口统一使用 `https://pgp.elastos.io/address/<完整地址>`。BTCD
 Proxy 的当前 implementation 和 admin 还会由验证脚本通过 ProxyAdmin

@@ -7,7 +7,7 @@ export const ARBITRUM_EVM_CHAIN_REGISTRATION = {
     descriptor: getEvmChainDescriptor(42161),
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     expectedBlockTimeMs: 250,
-    feeConfigVersion: '1',
+    feeConfigVersion: '2',
     explorer: {
       url: 'https://arbiscan.io',
       iconSrc: '/assets/chains/arbitrum.svg',

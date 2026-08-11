@@ -24,11 +24,18 @@ export interface ApprovalSpenderDescriptor {
 
 // Verified BSC BscRouter runtime: https://bscscan.com/address/0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4#code
 const BSC_MUSKSWAP_V2_ROUTER = '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4';
-// Retained only for discovering and revoking approvals granted before the BSC RouteFi migration.
-const BSC_LEGACY_ROUTEFI_SWAP_EXECUTORS = [
-  '0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc',
-  '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
-] as const satisfies readonly Address[];
+// Retained only for discovering and revoking approvals granted before RouteFi migrations.
+const LEGACY_ROUTEFI_SWAP_EXECUTORS: Readonly<
+  Partial<Record<number, readonly Address[]>>
+> = {
+  56: [
+    '0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc',
+    '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
+  ],
+  196: ['0xADf8b491D43E0Fce4596927427c51d263D4B61cb'],
+  42161: ['0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36'],
+  860621: ['0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e'],
+};
 
 function addSpender(
   map: Map<string, ApprovalSpenderDescriptor>,
@@ -60,14 +67,14 @@ export async function loadApprovalSpenderRegistry(
     kind: 'routefi-swap-executor',
     label: routeFiLabel,
   });
+  for (const address of LEGACY_ROUTEFI_SWAP_EXECUTORS[chainId] ?? []) {
+    addSpender(spenders, chainId, address, {
+      scope: 'swap',
+      kind: 'routefi-swap-executor',
+      label: routeFiLabel,
+    });
+  }
   if (chainId === 56) {
-    for (const address of BSC_LEGACY_ROUTEFI_SWAP_EXECUTORS) {
-      addSpender(spenders, chainId, address, {
-        scope: 'swap',
-        kind: 'routefi-swap-executor',
-        label: routeFiLabel,
-      });
-    }
     addSpender(spenders, chainId, BSC_MUSKSWAP_V2_ROUTER, {
       scope: 'swap',
       kind: 'v2-swap-router',

@@ -5,12 +5,12 @@ export {
   ARBITRUM_WETH_ADDRESS,
 } from '../../chain-addresses';
 
-// User-provided RouteFi deployment verified on Arbitrum One:
-// https://arbiscan.io/address/0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c
+// User-provided and user-verified RouteFi deployment. Per the migration request,
+// this replacement is intentionally not re-verified onchain in this repository.
 export const ARBITRUM_ROUTEFI_QUOTE_ENGINE_ADDRESS =
-  '0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c';
+  '0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417';
 export const ARBITRUM_ROUTEFI_SWAP_EXECUTOR_ADDRESS =
-  '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36';
+  '0xa8215C372E9647834F6Ef22C33D5F58BBf97bC59';
 
 // Verified on Uniswap's official Arbitrum deployment pages.
 export const ARBITRUM_UNISWAP_V2_FACTORY_ADDRESS =

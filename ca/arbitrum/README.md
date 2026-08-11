@@ -24,10 +24,10 @@
 
 RouteFi 合约不固化在 Handler runtime：
 
-- QuoteEngine：`0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c`（用户提供；[Arbiscan](https://arbiscan.io/address/0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c)）
-- SwapExecutor：`0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`
+- QuoteEngine：`0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417`
+- SwapExecutor：`0xa8215C372E9647834F6Ef22C33D5F58BBf97bC59`
 
-2026-07-24 对新 QuoteEngine 完成 EIP-55、PublicNode/Arbitrum 官方 RPC runtime、EIP-1967 非代理槽、Exact Input/Exact Output/hashRoute、internal-anchor 价格与真实余额 funded 三阶段测税复核。runtime 为 `13,777` bytes，hash 为 `0x6ab8ac66ff030e8252867d79211e5bec5db0b473a4159f026c8155a4597fb41e`；本次配置切换未签名或广播交易。
+以上新地址由用户提供并由用户确认；依照迁移要求，本次未在仓库中重新执行链上验证。2026-07-24 的 runtime、EIP-1967、Exact Input/Exact Output/hashRoute、internal-anchor 价格与 funded 三阶段测税复核结论仅对应此前 QuoteEngine `0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c`，不作为当前地址的验证结论。
 
 ## 编译与候选门禁
 

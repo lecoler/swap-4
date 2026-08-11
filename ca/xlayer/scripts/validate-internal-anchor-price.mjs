@@ -34,7 +34,7 @@ const validationConfig = {
   sequencerFeed: getAddress(
     '0x45c2b8C204568A03Dc7A2E32B71D67Fe97F908A9',
   ),
-  quoteEngine: getAddress('0xbbFD4A75e1248618aA80005C901dbA91C02f4354'),
+  quoteEngine: getAddress('0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59'),
   // State-override-only validation addresses; never used as deployments.
   testHandler: getAddress('0x1000000000000000000000000000000000000196'),
   testQuoteEngine: getAddress(

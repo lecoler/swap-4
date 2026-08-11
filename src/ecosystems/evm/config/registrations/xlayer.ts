@@ -7,7 +7,7 @@ export const X_LAYER_EVM_CHAIN_REGISTRATION = {
     descriptor: getEvmChainDescriptor(196),
     nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
     expectedBlockTimeMs: 1_000,
-    feeConfigVersion: '1',
+    feeConfigVersion: '2',
     explorer: {
       url: 'https://www.oklink.com/zh-hans/x-layer/evm',
       iconSrc: '/assets/chains/xlayer.webp',

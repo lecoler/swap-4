@@ -7,7 +7,7 @@ export const PGP_EVM_CHAIN_REGISTRATION = {
     descriptor: getEvmChainDescriptor(860621),
     nativeCurrency: { name: 'PGA', symbol: 'PGA', decimals: 18 },
     expectedBlockTimeMs: 3_000,
-    feeConfigVersion: '1',
+    feeConfigVersion: '2',
     explorer: {
       url: 'https://pgp.elastos.io',
       iconSrc: '/assets/chains/pgp.svg',

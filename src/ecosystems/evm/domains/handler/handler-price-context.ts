@@ -1,5 +1,5 @@
 import type { QuoteResult } from '../quotes/quote-source';
-import { getHandlerCapabilities } from './handler-config';
+import { getHandlerCapabilities, getHandlerRouteFiContracts } from './handler-config';
 
 export function buildHandlerPriceContextKey(
   chainId: number,
@@ -7,5 +7,8 @@ export function buildHandlerPriceContextKey(
 ): string {
   const profile = getHandlerCapabilities(chainId);
   if (!profile) return 'handler-unconfigured';
-  return profile.schemaVersion;
+  const quoteEngine = getHandlerRouteFiContracts(chainId)?.quoteEngine;
+  return quoteEngine
+    ? `${profile.schemaVersion}:${quoteEngine.toLowerCase()}`
+    : profile.schemaVersion;
 }

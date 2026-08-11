@@ -21,7 +21,7 @@ const ADDRESSES = {
   wpga: getAddress('0x1369a5f999618607bB0bb92892Ef69e2233F88f8'),
   fist: getAddress('0x800E5c441b84a3E809E2ec922BeEE9f32f954B11'),
   btcd: getAddress('0xF9BF836FEd97a9c9Bfe4D4c28316b9400C59Cc6B'),
-  quoteEngine: getAddress('0x432A4BA28D7330317423A7F6f908557b6cFFDF1b'),
+  quoteEngine: getAddress('0x297322d895026FAEf94f3C0d2581685cBA470a8A'),
   factory: getAddress('0x0f7A4EBDA3E4b70493Bc7b10E77299E4A0eF8681'),
   btcdImplementation: getAddress('0x0F0c7369887fB5d87f097803EBd9f73c34239E3a'),
   btcdProxyAdmin: getAddress('0x6dc683EC0259f58E0a7f66D3C97aa01Bc5511BF1'),

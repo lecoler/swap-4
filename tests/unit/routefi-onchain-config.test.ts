@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import { FeeMode, inferOnchainFeeMode, isBaseToken } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import {
@@ -72,12 +72,13 @@ describe('RouteFi Onchain config', () => {
       chainId: 42161,
       chainName: 'Arbitrum One',
       contracts: {
-        quoteEngine: '0x7Df448A6b2633F58c0F47EF54eF186A8ca184D9c',
-        swapExecutor: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
+        quoteEngine: '0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417',
+        swapExecutor: '0xa8215C372E9647834F6Ef22C33D5F58BBf97bC59',
       },
       defaultSlippageBps: 100,
       defaultDeadlineSeconds: 1_200,
     });
+    expect(getChain(42161).feeConfigVersion).toBe('2');
   });
 
   it('returns the enabled PGP QuoteEngine and SwapExecutor config', () => {
@@ -86,12 +87,13 @@ describe('RouteFi Onchain config', () => {
       chainId: 860621,
       chainName: 'PGP',
       contracts: {
-        quoteEngine: '0x432A4BA28D7330317423A7F6f908557b6cFFDF1b',
-        swapExecutor: '0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e',
+        quoteEngine: '0x297322d895026FAEf94f3C0d2581685cBA470a8A',
+        swapExecutor: '0x4e5F22A5f904DA446113D6F489169fc488F523D4',
       },
       defaultSlippageBps: 100,
       defaultDeadlineSeconds: 1_200,
     });
+    expect(getChain(860621).feeConfigVersion).toBe('2');
   });
 
   it('returns the enabled X Layer QuoteEngine and SwapExecutor config', () => {
@@ -100,12 +102,13 @@ describe('RouteFi Onchain config', () => {
       chainId: 196,
       chainName: 'X Layer',
       contracts: {
-        quoteEngine: '0xbbFD4A75e1248618aA80005C901dbA91C02f4354',
-        swapExecutor: '0xADf8b491D43E0Fce4596927427c51d263D4B61cb',
+        quoteEngine: '0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59',
+        swapExecutor: '0xA9924b503955c82e665415c03Fd8BE4D0B4efB37',
       },
       defaultSlippageBps: 100,
       defaultDeadlineSeconds: 1_200,
     });
+    expect(getChain(196).feeConfigVersion).toBe('2');
   });
 
   it('returns the enabled Robinhood QuoteEngine and SwapExecutor config', () => {

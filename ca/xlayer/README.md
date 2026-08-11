@@ -36,13 +36,14 @@ Handler Profile 已加入前端生产网络入口。
   - 恢复宽限期：`3,600s`
 - Handler 测税样本：`0.001 OKB`
 
-RouteFi 合约不固化在 Handler runtime。当前候选验证使用：
+RouteFi 合约不固化在 Handler runtime。当前前端 Profile 使用：
 
-- QuoteEngine：`0xbbFD4A75e1248618aA80005C901dbA91C02f4354`
-- SwapExecutor：`0xADf8b491D43E0Fce4596927427c51d263D4B61cb`
+- QuoteEngine：`0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59`
+- SwapExecutor：`0xA9924b503955c82e665415c03Fd8BE4D0B4efB37`
 
-当前 QuoteEngine 已在 X Layer 官方 RPC 与 OKX RPC 完成 runtime、非代理槽、
-Exact Input、Exact Output 和 route hash 只读验证。地址、Oracle、Sequencer、
+以上新地址由用户提供并由用户确认；依照迁移要求，本次未在仓库中重新执行链上验证。
+此前 QuoteEngine `0xbbFD4A75e1248618aA80005C901dbA91C02f4354` 的 runtime、非代理槽、
+Exact Input、Exact Output 和 route hash 只读验证，以及 Oracle、Sequencer、
 五个 V2、官方 Uniswap V3 Factory/Router/Quoter/PositionManager、RouteFi
 Adapter 和 Algebra 的历史固定区块证据见
 [`../../scripts/fixtures/xlayer-mainnet-evidence.json`](../../scripts/fixtures/xlayer-mainnet-evidence.json)；

@@ -54,4 +54,44 @@ describe('approval spender registry', () => {
     expect(registry.some((item) => item.roles.some((role) => role.kind === 'liquidity-v2-router'))).toBe(true);
     expect(registry.some((item) => item.roles.some((role) => role.kind === 'liquidity-v3-position-manager'))).toBe(true);
   });
+
+  it.each([
+    {
+      chainId: 196,
+      current: '0xA9924b503955c82e665415c03Fd8BE4D0B4efB37',
+      previous: '0xADf8b491D43E0Fce4596927427c51d263D4B61cb',
+    },
+    {
+      chainId: 42161,
+      current: '0xa8215C372E9647834F6Ef22C33D5F58BBf97bC59',
+      previous: '0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36',
+    },
+    {
+      chainId: 860621,
+      current: '0x4e5F22A5f904DA446113D6F489169fc488F523D4',
+      previous: '0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e',
+    },
+  ])('loads current and previous RouteFi spenders on chain $chainId', async ({
+    chainId,
+    current,
+    previous,
+  }) => {
+    const registry = await loadApprovalSpenderRegistry(chainId);
+    const routeFiSpenders = registry.filter((item) => (
+      item.roles.some((role) => role.kind === 'routefi-swap-executor')
+    ));
+
+    expect(routeFiSpenders).toHaveLength(2);
+    expect(routeFiSpenders).toEqual(expect.arrayContaining([
+      expect.objectContaining({ chainId, address: current }),
+      expect.objectContaining({ chainId, address: previous }),
+    ]));
+    for (const spender of routeFiSpenders) {
+      expect(spender.roles).toContainEqual({
+        scope: 'swap',
+        kind: 'routefi-swap-executor',
+        label: 'MuskSwap交易路由',
+      });
+    }
+  });
 });
