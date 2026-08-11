@@ -2,8 +2,11 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CopyIconButton } from '../components/CopyIconButton';
 import { MobileDragExpandableBaseDialog } from '../components/MobileDragExpandableBaseDialog';
-import { t } from '../i18n';
-import type { ActiveStaticTokenRankingItem } from '../static-data';
+import { t, type Locale } from '../i18n';
+import {
+  resolveTokenRankingDescription,
+  type ActiveStaticTokenRankingItem,
+} from '../static-data';
 import { buildQQGroupLink } from './qq-group-link';
 
 type DialogPortalRenderer = typeof import('../components/tooltip-portal').renderDialogPortal;
@@ -22,6 +25,7 @@ function loadDialogPortalRenderer(): Promise<DialogPortalRenderer> {
 
 interface TokenRankingDetailDialogProps {
   item?: ActiveStaticTokenRankingItem;
+  locale: Locale;
   onClose: () => void;
 }
 
@@ -134,6 +138,8 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
 
   if (!item || typeof document === 'undefined') return null;
 
+  const description = resolveTokenRankingDescription(item, props.locale);
+
   const detailInfoRowCount = 1
     + (item.twitterUrls?.length ?? 0)
     + (item.telegramUrls?.length ?? 0)
@@ -190,7 +196,7 @@ export function TokenRankingDetailDialog(props: TokenRankingDetailDialogProps) {
         <ExternalInfoRows kind="other" label={t('Other link')} urls={item.otherUrls} />
       </div>
       <div class="token-ranking-description token-ranking-description-panel">
-        <p>{item.description.trim() || t('No token introduction')}</p>
+        <p>{description || t('No token introduction')}</p>
       </div>
     </MobileDragExpandableBaseDialog>
   );

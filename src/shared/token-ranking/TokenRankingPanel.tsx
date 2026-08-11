@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import type { Ref } from 'preact';
-import { t } from '../i18n';
+import { t, type Locale } from '../i18n';
 import type { ActiveStaticTokenRankingItem } from '../static-data';
 import { TokenRankingCard } from './TokenRankingCard';
 import { TokenRankingDetailDialog } from './TokenRankingDetailDialog';
@@ -8,6 +8,7 @@ import './token-ranking.css';
 
 export interface TokenRankingPanelProps {
   items: ActiveStaticTokenRankingItem[];
+  locale?: Locale;
   loading: boolean;
   error?: string;
   onRetry: () => void;
@@ -54,6 +55,7 @@ export function TokenRankingPanel(props: TokenRankingPanelProps) {
             {props.items.map((item) => (
               <TokenRankingCard
                 item={item}
+                locale={props.locale ?? 'en-US'}
                 key={item.address}
                 onOpenDetails={() => setSelectedItem(item)}
                 onBuy={() => props.onBuy(item)}
@@ -62,7 +64,11 @@ export function TokenRankingPanel(props: TokenRankingPanelProps) {
           </div>
         )}
       </section>
-      <TokenRankingDetailDialog item={selectedItem} onClose={() => setSelectedItem(undefined)} />
+      <TokenRankingDetailDialog
+        item={selectedItem}
+        locale={props.locale ?? 'en-US'}
+        onClose={() => setSelectedItem(undefined)}
+      />
     </>
   );
 }

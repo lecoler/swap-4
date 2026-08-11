@@ -1,2 +1,3 @@
 public/testResources/**/*.json -text
+tests/fixtures/static-data/**/*.json -text
 *.sol text eol=lf

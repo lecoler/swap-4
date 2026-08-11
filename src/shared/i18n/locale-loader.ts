@@ -8,6 +8,8 @@ const allLocaleMessageModules: LocaleMessageModule[] = ['app', 'evm', 'solana', 
 const appLoaders: Partial<Record<Locale, () => Promise<LocaleMessages>>> = {
   'zh-CN': () => import('./locales/zh-CN-app').then((module) => module.zhCNApp),
   'zh-TW': () => import('./locales/zh-TW-app').then((module) => module.zhTWApp),
+  'ko-KR': () => import('./locales/ko-KR-app').then((module) => module.koKRApp),
+  'ja-JP': () => import('./locales/ja-JP-app').then((module) => module.jaJPApp),
 };
 
 type RuntimeLocaleMessageModule = Exclude<LocaleMessageModule, 'app'>;
@@ -24,6 +26,16 @@ const runtimeLoaders: Partial<
     evm: () => import('./locales/zh-TW-evm').then((module) => module.zhTWEvm),
     solana: () => import('./locales/zh-TW-solana').then((module) => module.zhTWSolana),
     liquidity: () => import('./locales/zh-TW-liquidity').then((module) => module.zhTWLiquidity),
+  },
+  'ko-KR': {
+    evm: () => import('./locales/ko-KR-evm').then((module) => module.koKREvm),
+    solana: () => import('./locales/ko-KR-solana').then((module) => module.koKRSolana),
+    liquidity: () => import('./locales/ko-KR-liquidity').then((module) => module.koKRLiquidity),
+  },
+  'ja-JP': {
+    evm: () => import('./locales/ja-JP-evm').then((module) => module.jaJPEvm),
+    solana: () => import('./locales/ja-JP-solana').then((module) => module.jaJPSolana),
+    liquidity: () => import('./locales/ja-JP-liquidity').then((module) => module.jaJPLiquidity),
   },
 };
 

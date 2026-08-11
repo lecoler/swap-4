@@ -6,6 +6,7 @@ import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { ThemeMode } from '../../../../../shared/theme/theme';
+import type { Locale } from '../../../../../shared/i18n';
 
 export interface SwapAsyncContext {
   quoteKey: string;
@@ -16,6 +17,7 @@ export interface SwapAsyncContext {
 
 export interface SwapPageProps {
   chainId: number;
+  locale?: Locale;
   wallet?: WalletState;
   onWalletChange: (wallet: WalletState) => void;
   connectWallet: () => Promise<WalletState>;

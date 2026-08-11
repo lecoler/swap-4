@@ -147,6 +147,7 @@ describe('announcement UI', () => {
     const { container } = render(
       <AnnouncementDialog
         open
+        locale="zh-CN"
         loading={false}
         payload={payload}
         source="fresh"
@@ -170,6 +171,7 @@ describe('announcement UI', () => {
     const { container, rerender } = render(
       <AnnouncementDialog
         open
+        locale="zh-CN"
         loading={false}
         payload={payload}
         source="stale"
@@ -186,6 +188,7 @@ describe('announcement UI', () => {
     rerender(
       <AnnouncementDialog
         open
+        locale="zh-CN"
         loading={false}
         source="unavailable"
         error="Failed to load announcements"
@@ -197,6 +200,37 @@ describe('announcement UI', () => {
 
     expect(screen.getByRole('alert').textContent).toContain('公告加载失败');
     expect(container.querySelector('.announcement-timeline')).toBeNull();
+  });
+
+  it('updates v2 announcement text when locale changes and falls back to English', () => {
+    const localizedPayload: AnnouncementsPayload = {
+      schemaVersion: 2,
+      defaultLocale: 'en-US',
+      version: entry.version,
+      updatedAt: payload.updatedAt,
+      announcements: [{
+        id: payload.announcements[0]!.id,
+        contentI18n: {
+          'en-US': 'English announcement content',
+          'ja-JP': '日本語のお知らせ本文',
+        },
+        publishedAt: payload.announcements[0]!.publishedAt,
+      }],
+    };
+    const props = {
+      open: true,
+      loading: false,
+      payload: localizedPayload,
+      source: 'fresh' as const,
+      onClose: vi.fn(),
+      onRetry: vi.fn(),
+      onViewed: vi.fn(),
+    };
+    const { rerender } = render(<AnnouncementDialog {...props} locale="ja-JP" />);
+
+    expect(screen.getByText('日本語のお知らせ本文')).toBeTruthy();
+    rerender(<AnnouncementDialog {...props} locale="ko-KR" />);
+    expect(screen.getByText('English announcement content')).toBeTruthy();
   });
 
   it('renders the bell entry and opens through its click handler', () => {

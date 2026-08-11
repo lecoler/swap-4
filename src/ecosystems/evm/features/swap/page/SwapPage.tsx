@@ -2016,6 +2016,7 @@ export function SwapPage(props: SwapPageProps) {
         {rankingVisible && TokenRankingPanel ? (
           <TokenRankingPanel
             items={rankingItems}
+            locale={props.locale ?? 'en-US'}
             loading={rankingLoading}
             error={rankingError}
             onRetry={() => setRankingRetry((current) => current + 1)}

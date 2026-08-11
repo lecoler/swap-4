@@ -30,6 +30,7 @@ const result = {
 
 function Harness(props: { ready: boolean; blocked?: boolean }) {
   const announcement = useAnnouncementController({
+    locale: 'zh-CN',
     firstScreenContentReady: props.ready,
     blockingModalOpen: props.blocked ?? false,
   });
@@ -125,7 +126,7 @@ describe('announcement controller', () => {
     render(
       <>
         <AnnouncementBellButton onClick={vi.fn()} />
-        <AnnouncementControllerHost idle blocked request={0} />
+        <AnnouncementControllerHost locale="zh-CN" idle blocked request={0} />
       </>,
     );
     await act(async () => {

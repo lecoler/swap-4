@@ -195,8 +195,9 @@ const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
   'announcement-feature',
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
-// 稳定代币弹层壳、语义状态与共享滚动锁合计约 0.7KiB，仍禁止业务 runtime 回流。
-const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 36.875 * 1024;
+// 稳定代币弹层壳、语义状态、共享滚动锁及韩/日动态语言包分发元数据均属首屏必要壳层；
+// 仍禁止 Selector 业务内容、SDK 或其他业务 runtime 回流。
+const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 37.25 * 1024;
 const SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES = 24 * 1024;
 const INITIAL_CSS_MAX_GZIP_BYTES = 11.5 * 1024;
 const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
@@ -541,7 +542,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && solanaStaticClosureGzipBytes > SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] Solana static closure exceeded the 36.875KB gzip budget.');
+    console.error('[first-screen-runtime] Solana static closure exceeded the 37.25KB gzip budget.');
     process.exit(1);
   }
   if (STRICT && (!initialCssAsset || initialCssGzipBytes > INITIAL_CSS_MAX_GZIP_BYTES)) {

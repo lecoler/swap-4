@@ -2,7 +2,7 @@ export const USER_PREFERENCES_STORAGE_KEY = 'w.userPreferences.v2';
 
 export interface UserPreferences {
   schemaVersion: 2;
-  appearance: { theme?: 'light' | 'dark'; locale?: 'en-US' | 'zh-CN' | 'zh-TW' };
+  appearance: { theme?: 'light' | 'dark'; locale?: 'en-US' | 'zh-CN' | 'zh-TW' | 'ko-KR' | 'ja-JP' };
   navigation: { networkKind?: 'evm' | 'solana'; selectedEvmChainId?: number };
   swap: {
     slippageBps?: number;

@@ -28,12 +28,14 @@ describe('i18n', () => {
     const storage = { getItem: vi.fn(() => null) };
     expect(getStoredLocale(storage, 'zh-CN')).toBe('zh-CN');
     expect(getStoredLocale(storage, 'zh-TW')).toBe('zh-TW');
+    expect(getStoredLocale(storage, 'ko-KR')).toBe('ko-KR');
+    expect(getStoredLocale(storage, 'ja-JP')).toBe('ja-JP');
     expect(getStoredLocale(storage, 'en-US')).toBe('en-US');
   });
 
   it('uses key-only English mode when navigator language is unsupported', () => {
     const storage = { getItem: vi.fn(() => null) };
-    expect(getStoredLocale(storage, 'ja-JP')).toBe('en-US');
+    expect(getStoredLocale(storage, 'fr-FR')).toBe('en-US');
     expect(getStoredLocale(storage, 'en-GB')).toBe('en-US');
     expect(resolveNavigatorLocale(null)).toBe('en-US');
   });
@@ -107,6 +109,16 @@ describe('i18n', () => {
     expect(t('Swap', undefined, 'zh-TW')).toBe('交易');
     expect(t('Swap', undefined, 'en-US')).toBe('Swap');
     expect(t('Confirm Swap', undefined, 'zh-TW')).toBe('確認交易');
+  });
+
+  it('loads Korean and Japanese locale modules on demand', async () => {
+    await loadLocaleMessages('ko-KR');
+    await loadLocaleMessages('ja-JP');
+
+    expect(t('Connect Wallet', undefined, 'ko-KR')).toBe('지갑 연결');
+    expect(t('Connect Wallet', undefined, 'ja-JP')).toBe('ウォレットを接続する');
+    expect(t('Swap', undefined, 'ko-KR')).toBe('스왑');
+    expect(t('Swap', undefined, 'ja-JP')).toBe('スワップ');
   });
 
   it('keeps simple V3 liquidity add copy translated when locale pack is loaded', async () => {

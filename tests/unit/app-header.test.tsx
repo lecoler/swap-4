@@ -75,6 +75,8 @@ describe('AppHeader', () => {
     );
 
     fireEvent.click(screen.getByRole('button', { name: '语言' }));
+    expect(screen.getByRole('option', { name: '한국어' })).toBeTruthy();
+    expect(screen.getByRole('option', { name: '日本語' })).toBeTruthy();
     fireEvent.click(screen.getByRole('option', { name: '繁體中文' }));
 
     expect(onLocaleChange).toHaveBeenCalledWith('zh-TW');

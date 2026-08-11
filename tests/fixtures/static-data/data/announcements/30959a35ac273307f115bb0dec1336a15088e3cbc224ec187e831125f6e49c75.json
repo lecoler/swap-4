@@ -1,0 +1,56 @@
+{
+  "schemaVersion": 2,
+  "version": "2026-08-11.i18n-v2.1",
+  "updatedAt": "2026-08-11T12:00:00Z",
+  "announcements": [
+    {
+      "id": "1784721900000",
+      "publishedAt": "2026/07/22 20:05",
+      "contentI18n": {
+        "en-US": "📣 MuskSwap v2 long announcement\n\nThe second paragraph verifies line breaks, long-text scrolling, and Emoji 🚀.\n\nMobile content should wrap without horizontal overflow. ✅",
+        "zh-CN": "📣 MuskSwap v2 长公告\n\n第二段用于验证换行、长文本滚动和 Emoji 🚀。\n\n移动端正文应自然换行，不产生横向溢出。✅",
+        "zh-TW": "📣 MuskSwap v2 長公告\n\n第二段用於驗證換行、長文字捲動和 Emoji 🚀。\n\n行動端正文應自然換行，不產生水平溢出。✅",
+        "ko-KR": "📣 MuskSwap v2 긴 공지\n\n두 번째 단락은 줄바꿈, 긴 텍스트 스크롤 및 Emoji 🚀를 확인합니다.\n\n모바일 본문은 가로 넘침 없이 자연스럽게 줄바꿈되어야 합니다. ✅",
+        "ja-JP": "📣 MuskSwap v2 の長いお知らせ\n\n2 番目の段落では、改行、長文スクロール、Emoji 🚀 を確認します。\n\nモバイル本文は横方向にはみ出さず、自然に折り返されます。✅",
+        "it-IT": "Testo mantenuto come chiave sconosciuta del front."
+      }
+    },
+    {
+      "id": "1784720580000",
+      "publishedAt": "2026/07/22 19:43",
+      "contentI18n": {
+        "en-US": "Announcement v2 English fallback content. 🎉",
+        "zh-CN": "公告 v2 简体中文内容。🎉"
+      }
+    },
+    {
+      "id": "1784687400000",
+      "publishedAt": "2026/07/22 10:30",
+      "contentI18n": {
+        "en-US": null,
+        "ja-JP": 77,
+        "fr-FR": "Cette annonce vérifie une chaîne vide."
+      }
+    },
+    {
+      "id": "1784628000000",
+      "publishedAt": "2026/07/21 18:00",
+      "content": "LEGACY ANNOUNCEMENT MUST BE IGNORED",
+      "contentI18n": {
+        "en-US": "Announcement v2 new English content. 🔔",
+        "zh-CN": "公告 v2 新版简体中文内容。🔔",
+        "ja-JP": "お知らせ v2 の新しい日本語本文です。🔔"
+      }
+    },
+    {
+      "id": "1784510100000",
+      "publishedAt": "2026/07/20 09:15",
+      "contentI18n": {
+        "en-US": "Announcement v2 English content with an unknown locale key. ✨",
+        "zh-CN": "公告 v2 简体中文内容，包含未知语言键。✨",
+        "pt-BR": "Conteúdo preservado em uma chave desconhecida do front. ✨"
+      }
+    }
+  ],
+  "defaultLocale": "en-US"
+}

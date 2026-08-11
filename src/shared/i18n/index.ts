@@ -12,7 +12,11 @@ let activeLocale: Locale = DEFAULT_LOCALE;
 export type { Locale, LocaleMessages };
 
 export function isSupportedLocale(value: string | null | undefined): value is Locale {
-  return value === 'en-US' || value === 'zh-CN' || value === 'zh-TW';
+  return value === 'en-US'
+    || value === 'zh-CN'
+    || value === 'zh-TW'
+    || value === 'ko-KR'
+    || value === 'ja-JP';
 }
 
 function readNavigatorLanguage(): string | undefined {

@@ -6,9 +6,11 @@ import {
 } from './schema';
 import type {
   StaticResourceEntry,
+  StaticLocalizedText,
   StaticToken,
   StaticTokenV2Routing,
-  StaticTokenRankingItem,
+  StaticTokenRankingItemV1,
+  StaticTokenRankingItemV2,
   TokenListPayload,
   TokenRankingPayload,
 } from './types';
@@ -130,21 +132,25 @@ function isSafeHttpsUrl(value: string, allowedHosts?: ReadonlySet<string>): bool
   }
 }
 
-function parseRankingItem(value: unknown, chainId: number): StaticTokenRankingItem {
-  const input = record(value, 'rankingItem');
-  exactKeys(input, [
-    'address',
-    'logoUrl',
-    'symbol',
-    'status',
-    'description',
-    'visible',
-    'isInternal',
-    'twitterUrls',
-    'telegramUrls',
-    'qqGroups',
-    'otherUrls',
-  ], 'rankingItem');
+const RANKING_ITEM_BASE_KEYS = [
+  'address',
+  'logoUrl',
+  'symbol',
+  'status',
+  'visible',
+  'isInternal',
+  'twitterUrls',
+  'telegramUrls',
+  'qqGroups',
+  'otherUrls',
+] as const;
+
+type ParsedRankingItemBase = Omit<StaticTokenRankingItemV1, 'description' | 'descriptionI18n'>;
+
+function parseRankingItemBase(
+  input: Record<string, unknown>,
+  chainId: number,
+): ParsedRankingItemBase {
   const address = string(input.address, 'rankingItem.address', 1, 64).trim();
   if (chainId > 0 && (!EVM_ADDRESS_PATTERN.test(address) || /^0x0{40}$/i.test(address))) {
     throw new Error('rankingItem.address is invalid');
@@ -159,8 +165,6 @@ function parseRankingItem(value: unknown, chainId: number): StaticTokenRankingIt
   if (!['pending_launch', 'launched', 'presale'].includes(String(input.status))) {
     throw new Error('rankingItem.status is invalid');
   }
-  const description = string(input.description, 'rankingItem.description', 1, 4000).trim();
-  if (!description) throw new Error('rankingItem.description is invalid');
   if (typeof input.visible !== 'boolean') throw new Error('rankingItem.visible must be boolean');
   if (input.isInternal !== undefined && typeof input.isInternal !== 'boolean') {
     throw new Error('rankingItem.isInternal must be boolean');
@@ -183,8 +187,7 @@ function parseRankingItem(value: unknown, chainId: number): StaticTokenRankingIt
     address,
     logoUrl,
     symbol,
-    status: input.status as StaticTokenRankingItem['status'],
-    description,
+    status: input.status as StaticTokenRankingItemV1['status'],
     visible: input.visible,
     ...(input.isInternal === undefined ? {} : { isInternal: input.isInternal }),
     ...(twitterUrls === undefined ? {} : { twitterUrls }),
@@ -192,6 +195,41 @@ function parseRankingItem(value: unknown, chainId: number): StaticTokenRankingIt
     ...(qqGroups === undefined ? {} : { qqGroups }),
     ...(otherUrls === undefined ? {} : { otherUrls }),
   };
+}
+
+function parseLocalizedText(value: unknown): StaticLocalizedText | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
+  return { ...(value as Record<string, unknown>) };
+}
+
+function parseRankingItemV1(value: unknown, chainId: number): StaticTokenRankingItemV1 {
+  const input = record(value, 'rankingItem');
+  exactKeys(input, [...RANKING_ITEM_BASE_KEYS, 'description'], 'rankingItem');
+  const description = string(input.description, 'rankingItem.description', 1, 4000).trim();
+  if (!description) throw new Error('rankingItem.description is invalid');
+  return { ...parseRankingItemBase(input, chainId), description };
+}
+
+function parseRankingItemV2(value: unknown, chainId: number): StaticTokenRankingItemV2 {
+  const input = record(value, 'rankingItem');
+  exactKeys(input, [...RANKING_ITEM_BASE_KEYS, 'description', 'descriptionI18n'], 'rankingItem');
+  const descriptionI18n = parseLocalizedText(input.descriptionI18n);
+  return {
+    ...parseRankingItemBase(input, chainId),
+    ...(descriptionI18n === undefined ? {} : { descriptionI18n }),
+  };
+}
+
+function assertUniqueRankingAddresses(
+  items: ReadonlyArray<{ address: string }>,
+  chainId: number,
+): void {
+  const seen = new Set<string>();
+  for (const item of items) {
+    const key = chainId > 0 ? item.address.toLowerCase() : item.address;
+    if (seen.has(key)) throw new Error('tokenRanking contains duplicate addresses');
+    seen.add(key);
+  }
 }
 
 export function parseTokenListPayload(
@@ -237,24 +275,36 @@ export function parseTokenRankingPayload(
   expected: { chainId: number; entry: StaticResourceEntry },
 ): TokenRankingPayload {
   const input = record(value, 'tokenRanking');
-  exactKeys(input, ['schemaVersion', 'chainId', 'version', 'updatedAt', 'items'], 'tokenRanking');
-  if (input.schemaVersion !== 1) throw new Error('tokenRanking.schemaVersion must be 1');
+  if (input.schemaVersion !== 1 && input.schemaVersion !== 2) {
+    throw new Error('tokenRanking.schemaVersion must be 1 or 2');
+  }
+  exactKeys(
+    input,
+    input.schemaVersion === 1
+      ? ['schemaVersion', 'chainId', 'version', 'updatedAt', 'items']
+      : ['schemaVersion', 'defaultLocale', 'chainId', 'version', 'updatedAt', 'items'],
+    'tokenRanking',
+  );
   if (input.chainId !== expected.chainId) throw new Error('tokenRanking.chainId mismatch');
   const version = string(input.version, 'tokenRanking.version', 1, 40);
   if (version !== expected.entry.version) throw new Error('tokenRanking.version mismatch');
   if (!Array.isArray(input.items) || input.items.length > 1_000) throw new Error('tokenRanking.items is invalid');
-  const items = input.items.map((item) => parseRankingItem(item, expected.chainId));
-  const seen = new Set<string>();
-  for (const item of items) {
-    const key = expected.chainId > 0 ? item.address.toLowerCase() : item.address;
-    if (seen.has(key)) throw new Error('tokenRanking contains duplicate addresses');
-    seen.add(key);
+  const updatedAt = timestamp(input.updatedAt, 'tokenRanking.updatedAt');
+  if (input.schemaVersion === 1) {
+    const items = input.items.map((item) => parseRankingItemV1(item, expected.chainId));
+    assertUniqueRankingAddresses(items, expected.chainId);
+    return { schemaVersion: 1, chainId: expected.chainId, version, updatedAt, items };
   }
+  const items = input.items.map((item) => parseRankingItemV2(item, expected.chainId));
+  assertUniqueRankingAddresses(items, expected.chainId);
   return {
-    schemaVersion: 1,
+    schemaVersion: 2,
+    ...(Object.prototype.hasOwnProperty.call(input, 'defaultLocale')
+      ? { defaultLocale: input.defaultLocale }
+      : {}),
     chainId: expected.chainId,
     version,
-    updatedAt: timestamp(input.updatedAt, 'tokenRanking.updatedAt'),
+    updatedAt,
     items,
   };
 }

@@ -224,7 +224,8 @@ describe('static token ranking data', () => {
           symbol: 'QLM',
           status: 'launched',
         });
-        expect(ranking.items[0]?.description).toContain('代币名称:QLM');
+        expect(ranking).toMatchObject({ schemaVersion: 2, defaultLocale: 'en-US' });
+        expect(ranking.items[0]?.descriptionI18n?.['zh-CN']).toContain('QLM v2 简体中文描述');
         expect(ranking.items.some((item) => item.symbol === 'FIST')).toBe(true);
         const internalItems = ranking.items.filter((item) => item.isInternal === true);
         expect(internalItems.length).toBeGreaterThanOrEqual(3);

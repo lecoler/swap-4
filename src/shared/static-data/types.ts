@@ -58,12 +58,13 @@ export interface TokenListPayload {
 
 export type StaticTokenRankingStatus = 'pending_launch' | 'launched' | 'presale';
 
-export interface StaticTokenRankingItem {
+export type StaticLocalizedText = Readonly<Record<string, unknown>>;
+
+interface StaticTokenRankingItemBase {
   address: string;
   logoUrl: string;
   symbol: string;
   status: StaticTokenRankingStatus;
-  description: string;
   visible: boolean;
   isInternal?: boolean;
   twitterUrls?: string[];
@@ -72,17 +73,44 @@ export interface StaticTokenRankingItem {
   otherUrls?: string[];
 }
 
-export interface TokenRankingPayload {
-  schemaVersion: 1;
+export interface StaticTokenRankingItemV1 extends StaticTokenRankingItemBase {
+  description: string;
+  descriptionI18n?: never;
+}
+
+export interface StaticTokenRankingItemV2 extends StaticTokenRankingItemBase {
+  description?: never;
+  descriptionI18n?: StaticLocalizedText;
+}
+
+export type StaticTokenRankingItem = StaticTokenRankingItemV1 | StaticTokenRankingItemV2;
+
+interface TokenRankingPayloadBase {
   chainId: number;
   version: string;
   updatedAt: string;
-  items: StaticTokenRankingItem[];
 }
 
-export interface ActiveStaticTokenRankingItem extends Omit<StaticTokenRankingItem, 'logoUrl'> {
+export interface TokenRankingPayloadV1 extends TokenRankingPayloadBase {
+  schemaVersion: 1;
+  items: StaticTokenRankingItemV1[];
+}
+
+export interface TokenRankingPayloadV2 extends TokenRankingPayloadBase {
+  schemaVersion: 2;
+  defaultLocale?: unknown;
+  items: StaticTokenRankingItemV2[];
+}
+
+export type TokenRankingPayload = TokenRankingPayloadV1 | TokenRankingPayloadV2;
+
+interface ActiveStaticTokenRankingItemBase extends Omit<StaticTokenRankingItemBase, 'logoUrl'> {
   logoUrl: string;
 }
+
+export type ActiveStaticTokenRankingItem =
+  | (ActiveStaticTokenRankingItemBase & Pick<StaticTokenRankingItemV1, 'description' | 'descriptionI18n'>)
+  | (ActiveStaticTokenRankingItemBase & Pick<StaticTokenRankingItemV2, 'description' | 'descriptionI18n'>);
 
 export interface BannersPayload {
   schemaVersion: 1;
@@ -91,18 +119,40 @@ export interface BannersPayload {
   banners: StaticBanner[];
 }
 
-export interface StaticAnnouncement {
+interface StaticAnnouncementBase {
   id: string;
-  content: string;
   publishedAt: string;
 }
 
-export interface AnnouncementsPayload {
-  schemaVersion: number;
+export interface StaticAnnouncementV1 extends StaticAnnouncementBase {
+  content: string;
+  contentI18n?: never;
+}
+
+export interface StaticAnnouncementV2 extends StaticAnnouncementBase {
+  content?: never;
+  contentI18n?: StaticLocalizedText;
+}
+
+export type StaticAnnouncement = StaticAnnouncementV1 | StaticAnnouncementV2;
+
+interface AnnouncementsPayloadBase {
   version: string;
   updatedAt: string;
-  announcements: StaticAnnouncement[];
 }
+
+export interface AnnouncementsPayloadV1 extends AnnouncementsPayloadBase {
+  schemaVersion: 1;
+  announcements: StaticAnnouncementV1[];
+}
+
+export interface AnnouncementsPayloadV2 extends AnnouncementsPayloadBase {
+  schemaVersion: 2;
+  defaultLocale?: unknown;
+  announcements: StaticAnnouncementV2[];
+}
+
+export type AnnouncementsPayload = AnnouncementsPayloadV1 | AnnouncementsPayloadV2;
 
 export interface ActiveStaticBanner extends Omit<StaticBanner, 'imageUrl'> {
   imageUrl: string;

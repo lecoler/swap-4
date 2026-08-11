@@ -194,6 +194,44 @@ describe('TokenRankingPanel', () => {
     expect(dialog.querySelector('.token-ranking-description p')?.textContent).toBe(description);
   });
 
+  it('updates v2 ranking text from locale state and falls back to English without reloading data', async () => {
+    const localizedItem: ActiveStaticTokenRankingItem = {
+      address: item.address,
+      logoUrl: item.logoUrl,
+      symbol: item.symbol,
+      status: item.status,
+      visible: item.visible,
+      descriptionI18n: {
+        'en-US': 'English ranking introduction',
+        'ja-JP': '日本語のランキング紹介',
+      },
+    };
+    const { rerender } = render(
+      <TokenRankingPanel
+        items={[localizedItem]}
+        locale="ja-JP"
+        loading={false}
+        onRetry={vi.fn()}
+        onBuy={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('日本語のランキング紹介')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /View USDT details|查看 USDT 详情|USDT.*詳細/ }));
+    expect((await screen.findByRole('dialog')).textContent).toContain('日本語のランキング紹介');
+
+    rerender(
+      <TokenRankingPanel
+        items={[localizedItem]}
+        locale="ko-KR"
+        loading={false}
+        onRetry={vi.fn()}
+        onBuy={vi.fn()}
+      />,
+    );
+    expect(screen.getAllByText('English ranking introduction').length).toBeGreaterThanOrEqual(1);
+  });
+
   it('falls back to a token avatar and a defensive details label', () => {
     render(
       <TokenRankingPanel

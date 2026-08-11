@@ -1,7 +1,7 @@
 {
   "schemaVersion": 2,
-  "revision": "2026-07-27.token-schema-test.1",
-  "updatedAt": "2026-07-27T10:00:00Z",
+  "revision": "2026-08-11.static-i18n-v2.1",
+  "updatedAt": "2026-08-11T12:00:00Z",
   "resources": {
     "tokenLists": {
       "56": {
@@ -17,14 +17,14 @@
     },
     "tokenRankings": {
       "56": {
-        "version": "2026-07-13.internal-test.1",
-        "hash": "6b80c63a8c45ea09bcb0a2f1466635b98038d1c2a98c184b4aeedfa11de020f7",
-        "url": "/data/token-ranking/56.6b80c63a8c45ea09bcb0a2f1466635b98038d1c2a98c184b4aeedfa11de020f7.json"
+        "version": "2026-08-11.i18n-v2.1",
+        "hash": "72db267ac970e661745c87cf92a3d0469fe51bec5a2950f7f612cc18d85b991c",
+        "url": "/data/token-ranking/56.72db267ac970e661745c87cf92a3d0469fe51bec5a2950f7f612cc18d85b991c.json"
       },
       "-1": {
-        "version": "2026-07-12.ranking-test.2",
-        "hash": "8af39d7a094ab9233aac34e3c1d1a56e0916ccbf6c79eee487f28ac8131ff7c6",
-        "url": "/data/token-ranking/-1.8af39d7a094ab9233aac34e3c1d1a56e0916ccbf6c79eee487f28ac8131ff7c6.json"
+        "version": "2026-08-11.i18n-v2.1",
+        "hash": "528dd30e0770f0830ea3474bbbc4240aafce329547313577bf997030e860b8b4",
+        "url": "/data/token-ranking/-1.528dd30e0770f0830ea3474bbbc4240aafce329547313577bf997030e860b8b4.json"
       }
     },
     "banners": {
@@ -33,9 +33,9 @@
       "url": "/data/banners/df05696c35b53fdc62155dcc55ec9e406b6d92437a1d9efa04173c1850c50a5e.json"
     },
     "announcements": {
-      "version": "2026-07-22.announcement-test.3",
-      "hash": "f1a7ea174c65bdd43b78612a677a9ac9c10dab8d62e480b88261e686181b5933",
-      "url": "/data/announcements/f1a7ea174c65bdd43b78612a677a9ac9c10dab8d62e480b88261e686181b5933.json"
+      "version": "2026-08-11.i18n-v2.1",
+      "hash": "30959a35ac273307f115bb0dec1336a15088e3cbc224ec187e831125f6e49c75",
+      "url": "/data/announcements/30959a35ac273307f115bb0dec1336a15088e3cbc224ec187e831125f6e49c75.json"
     }
   }
 }

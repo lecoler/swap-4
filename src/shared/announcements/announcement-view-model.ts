@@ -1,7 +1,8 @@
 import type { ComponentType } from 'preact';
+import type { Locale } from '../i18n';
 import type { AnnouncementsPayload, StaticDataSource } from '../static-data/types';
 
-export interface AnnouncementDialogProps {
+export interface AnnouncementDialogStateProps {
   open: boolean;
   loading: boolean;
   payload?: AnnouncementsPayload;
@@ -12,10 +13,14 @@ export interface AnnouncementDialogProps {
   onViewed: (latestId: string) => void;
 }
 
+export interface AnnouncementDialogProps extends AnnouncementDialogStateProps {
+  locale: Locale;
+}
+
 export type AnnouncementDialogComponent = ComponentType<AnnouncementDialogProps>;
 
 export interface AnnouncementSessionSnapshot {
-  dialogProps: AnnouncementDialogProps;
+  dialogProps: AnnouncementDialogStateProps;
   unread: boolean;
   loading: boolean;
 }

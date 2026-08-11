@@ -14,7 +14,7 @@ import {
   useFirstScreenIdleReady,
   useNearViewportReady,
 } from '../../../shared/hooks/use-first-screen-idle-ready';
-import { t } from '../../../shared/i18n';
+import { t, type Locale } from '../../../shared/i18n';
 import type { RefreshTask } from '../../../shared/scheduler/global-refresh-scheduler';
 import { ANNOUNCEMENT_IDLE_MIN_DELAY_MS } from '../../../shared/scheduler/idle-timing';
 import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
@@ -42,6 +42,7 @@ import { formatSolanaPriceImpactPercent } from '../components/solana-price-impac
 import { toSolanaRiskView, toSolanaSwapTokenView } from '../components/solana-swap-page-adapters';
 
 interface SolanaSwapPageProps {
+  locale?: Locale;
   walletAddress?: string;
   provider?: SolanaWalletProvider;
   connection?: Connection;
@@ -1176,6 +1177,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         <TokenRankingPanel
           viewportRef={rankingViewport.targetRef}
           items={rankingItems}
+          locale={props.locale ?? 'en-US'}
           loading={rankingLoading}
           error={rankingError}
           onRetry={() => setRankingRetry((current) => current + 1)}

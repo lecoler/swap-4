@@ -487,6 +487,7 @@ export function SolanaShell(props: SolanaShellProps) {
         )
       ) : (
         <SolanaSwapPage
+          locale={locale}
           walletAddress={wallet?.address}
           provider={wallet?.provider}
           getConnection={loadSolanaConnection}
@@ -556,6 +557,7 @@ export function SolanaShell(props: SolanaShellProps) {
       {TxToastView ? <TxToastView notifications={txNotifications} onDismiss={dismissNotification} /> : null}
       {AnnouncementControllerHost ? (
         <AnnouncementControllerHost
+          locale={locale}
           idle={announcementIdleReady}
           blocked={blockingModalOpen}
           request={announcementOpenRequest}

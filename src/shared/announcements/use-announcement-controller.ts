@@ -1,21 +1,24 @@
 import { h } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
 import { useFirstScreenIdleReady } from '../hooks/use-first-screen-idle-ready';
-import { t } from '../i18n';
+import { t, type Locale } from '../i18n';
 import type {
   AnnouncementDialogComponent,
   AnnouncementDialogProps,
+  AnnouncementDialogStateProps,
   AnnouncementSession,
   AnnouncementSessionSnapshot,
 } from './announcement-view-model';
 
 interface UseAnnouncementControllerOptions {
+  locale: Locale;
   firstScreenContentReady: boolean;
   blockingModalOpen: boolean;
   autoLoadReady?: boolean;
 }
 
 export interface AnnouncementControllerHostProps {
+  locale: Locale;
   idle: boolean;
   blocked: boolean;
   request: number;
@@ -34,7 +37,7 @@ interface AnnouncementFeatureBridge {
   getAnnouncementSession: () => AnnouncementSession;
 }
 
-const EMPTY_DIALOG_PROPS: AnnouncementDialogProps = {
+const EMPTY_DIALOG_PROPS: AnnouncementDialogStateProps = {
   open: false,
   loading: false,
   onClose: () => undefined,
@@ -106,7 +109,7 @@ export function useAnnouncementController(options: UseAnnouncementControllerOpti
 
   return {
     Dialog: currentDialog,
-    dialogProps: currentSnapshot.dialogProps,
+    dialogProps: { ...currentSnapshot.dialogProps, locale: options.locale },
     unread: currentSnapshot.unread,
     loading: currentSnapshot.loading,
     openFromHeader,
@@ -115,6 +118,7 @@ export function useAnnouncementController(options: UseAnnouncementControllerOpti
 
 export function AnnouncementControllerHost(props: AnnouncementControllerHostProps) {
   const announcement = useAnnouncementController({
+    locale: props.locale,
     firstScreenContentReady: false,
     autoLoadReady: props.idle,
     blockingModalOpen: props.blocked,
@@ -128,7 +132,7 @@ export function AnnouncementControllerHost(props: AnnouncementControllerHostProp
       element.setAttribute('aria-label', label);
       element.setAttribute('title', label);
     });
-  }, [announcement.unread]);
+  }, [announcement.unread, props.locale]);
   useEffect(() => {
     if (props.request > 0) announcement.openFromHeader();
   }, [props.request]);

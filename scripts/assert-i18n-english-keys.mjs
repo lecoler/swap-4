@@ -20,6 +20,20 @@ const LOCALE_FILES = {
     ['solana', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-solana.ts'), 'zhTWSolana'],
     ['liquidity', path.join(SRC_DIR, 'shared/i18n/locales/zh-TW-liquidity.ts'), 'zhTWLiquidity'],
   ],
+  'ko-KR': [
+    ['app', path.join(SRC_DIR, 'shared/i18n/locales/ko-KR-app.ts'), 'koKRApp'],
+    ['evm', path.join(SRC_DIR, 'shared/i18n/locales/ko-KR-evm.ts'), 'koKREvm'],
+    ['evm-deferred', path.join(SRC_DIR, 'shared/i18n/locales/ko-KR-evm-deferred.ts'), 'koKREvmDeferred'],
+    ['solana', path.join(SRC_DIR, 'shared/i18n/locales/ko-KR-solana.ts'), 'koKRSolana'],
+    ['liquidity', path.join(SRC_DIR, 'shared/i18n/locales/ko-KR-liquidity.ts'), 'koKRLiquidity'],
+  ],
+  'ja-JP': [
+    ['app', path.join(SRC_DIR, 'shared/i18n/locales/ja-JP-app.ts'), 'jaJPApp'],
+    ['evm', path.join(SRC_DIR, 'shared/i18n/locales/ja-JP-evm.ts'), 'jaJPEvm'],
+    ['evm-deferred', path.join(SRC_DIR, 'shared/i18n/locales/ja-JP-evm-deferred.ts'), 'jaJPEvmDeferred'],
+    ['solana', path.join(SRC_DIR, 'shared/i18n/locales/ja-JP-solana.ts'), 'jaJPSolana'],
+    ['liquidity', path.join(SRC_DIR, 'shared/i18n/locales/ja-JP-liquidity.ts'), 'jaJPLiquidity'],
+  ],
 };
 
 const ALLOWED_DYNAMIC_CALLS = [

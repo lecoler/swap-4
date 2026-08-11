@@ -2,6 +2,7 @@ import { useEffect } from 'preact/hooks';
 import { BaseDialog } from '../components/BaseDialog';
 import { BrandLoader } from '../components/BrandLoader';
 import { t } from '../i18n';
+import { resolveAnnouncementContent } from '../static-data';
 import type { AnnouncementDialogProps } from './announcement-view-model';
 
 function displayPublishedAt(value: string): string {
@@ -56,7 +57,9 @@ export function AnnouncementDialog(props: AnnouncementDialogProps) {
                 >
                   {displayPublishedAt(announcement.publishedAt)}
                 </time>
-                <p class="announcement-content">{announcement.content}</p>
+                <p class="announcement-content">
+                  {resolveAnnouncementContent(announcement, props.locale)}
+                </p>
               </article>
             </li>
           ))}

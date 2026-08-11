@@ -600,6 +600,7 @@ export function EvmShell(props: EvmShellProps) {
       return SwapPage && featureProfilesReady ? (
         <SwapPage
           chainId={chainId}
+          locale={locale}
           wallet={wallet}
           onWalletChange={setWallet}
           connectWallet={connectWallet}
@@ -714,6 +715,7 @@ export function EvmShell(props: EvmShellProps) {
       {TxToast ? <TxToast /> : null}
       {AnnouncementControllerHost ? (
         <AnnouncementControllerHost
+          locale={locale}
           idle={announcementIdleReady}
           blocked={blockingModalOpen}
           request={announcementOpenRequest}

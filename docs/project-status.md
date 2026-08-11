@@ -35,8 +35,9 @@
 ## 发布与验收结论
 
 此前文档中保留的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币
-路由、Robinhood 主网接入和公告后端计划均已实施；完成计划已从
-`plans/` 删除。用户已于 2026-08-04 确认既有逐链人工验收清单完成且结果无误。
+路由、Robinhood 主网接入、公告后端和静态 JSON 文本国际化 v2 前端计划均已实施；
+完成计划已从 `plans/` 删除。静态文本国际化后端 v2 数据契约仍单独标记为待后端实现。
+用户已于 2026-08-04 确认既有逐链人工验收清单完成且结果无误。
 Robinhood 当前人工清单见
 [`manual-verification/robinhood-mainnet.md`](manual-verification/robinhood-mainnet.md)，
 只追踪尚未写入仓库的真实签名交易与生产发布证据，不再代表代码实现未完成。当前另有
@@ -143,10 +144,37 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - Solana 使用独立按需 runtime，支持注入钱包、代币与余额、报价和提交、
   SOL/WSOL、Token-2022、自定义 Mint、风险、K 线和本地历史。
 - 静态数据已接入 Manifest、Token List、Token Ranking、Banner、Announcements、
-  SHA-256 校验、last-known-good 缓存、内容寻址发布和回滚。公告当前由统一静态
-  JSON 契约维护，不再存在待实施后端增量。生产客户端以当前部署站点 origin
-  读取 `/manifest.json` 与 `/data/**`，同一份构建产物不再固化静态数据域名；
-  远端失败但缓存非空时直接展示缓存正文，只有缓存为空时显示加载失败。
+  SHA-256 校验、last-known-good 缓存、内容寻址发布和回滚。Ranking/Announcements
+  前端现已按各自 `schemaVersion` 同时兼容 v1 旧正文和 v2 国际化 map，正文按当前
+  界面语言、`en-US`、空字符串依次回退；后端 v2 数据契约仍处于待后端实现状态，
+  生产数据尚未据此宣称完成升级。生产客户端以当前部署站点 origin 读取
+  `/manifest.json` 与 `/data/**`，同一份构建产物不再固化静态数据域名；远端失败但
+  缓存非空时直接展示缓存正文，只有缓存为空时显示加载失败。
+- 界面语言现支持简体中文、繁体中文、English、한국어、日本語；韩语和日语沿现有
+  app/EVM/EVM deferred/Solana/Liquidity 动态语言包边界加载，继续复用
+  `w.userPreferences.v2`。Ranking 卡片、详情和全局公告会随语言立即重算正文，不改变
+  公告 ID、缓存 key 或静态数据请求路径。
+- v1 Fixture 兼容验收使用 Manifest revision
+  `2026-07-27.token-schema-test.1`：BSC Ranking
+  `2026-07-13.internal-test.1` / `6b80c63a8c45ea09bcb0a2f1466635b98038d1c2a98c184b4aeedfa11de020f7`，
+  Solana Ranking `2026-07-12.ranking-test.2` /
+  `8af39d7a094ab9233aac34e3c1d1a56e0916ccbf6c79eee487f28ac8131ff7c6`，
+  Announcements `2026-07-22.announcement-test.3` /
+  `f1a7ea174c65bdd43b78612a677a9ac9c10dab8d62e480b88261e686181b5933`。
+  Control Chrome 在 1440×900 与 390×844 下确认 EVM/Solana 旧正文、榜单详情、长公告、
+  换行和 Emoji 均正常，移动端弹层无横向溢出。
+- 当前本地 Fixture 已原地升级到 Manifest revision
+  `2026-08-11.static-i18n-v2.1`；三份资源 version 均为
+  `2026-08-11.i18n-v2.1`，BSC Ranking hash 为
+  `72db267ac970e661745c87cf92a3d0469fe51bec5a2950f7f612cc18d85b991c`，
+  Solana Ranking hash 为
+  `528dd30e0770f0830ea3474bbbc4240aafce329547313577bf997030e860b8b4`，
+  Announcements hash 为
+  `30959a35ac273307f115bb0dec1336a15088e3cbc224ec187e831125f6e49c75`。
+  Control Chrome 已通过 v2 冷加载、保留 v1 缓存读取新 hash、EVM 现有榜单刷新入口、
+  Solana 自动加载、五语言正文、英文/空字符串回退、未知 key、新旧字段并存、长文本
+  移动端滚动和无横向溢出；语言切换前后观察到的 `/testResources/**` 资源清单不变，
+  两个验收 origin 均无应用来源控制台错误。Fixture hash 与 parser 另由单元测试校验。
 - 品牌 Loading 不预取 Banner feature、Manifest 或远端 Banner JSON。EVM Swap
   页面挂载后加载 Banner feature 并恢复 last-known-good 缓存；Solana 还需等待
   Banner 接近视口。远端 Manifest/payload 在主要内容就绪后至少 2000ms 的

@@ -1,0 +1,57 @@
+{
+  "schemaVersion": 2,
+  "chainId": -1,
+  "version": "2026-08-11.i18n-v2.1",
+  "updatedAt": "2026-08-11T12:00:00Z",
+  "items": [
+    {
+      "address": "So11111111111111111111111111111111111111112",
+      "logoUrl": "/data/token-icons/-1/023d4fba346594c590813e7d01f4b8b3ea1f20c4ba2d4fc501c478a99b131382.png",
+      "symbol": "WSOL",
+      "status": "launched",
+      "visible": true,
+      "twitterUrls": [
+        "https://x.com/solana"
+      ],
+      "description": "LEGACY SOLANA DESCRIPTION MUST BE IGNORED",
+      "descriptionI18n": {
+        "en-US": "Wrapped SOL v2 English description.\n\nSecond line with Emoji ☀️",
+        "zh-CN": "Wrapped SOL v2 简体中文描述。\n\n第二行与 Emoji ☀️",
+        "zh-TW": "Wrapped SOL v2 繁體中文描述。\n\n第二行與 Emoji ☀️",
+        "ko-KR": "Wrapped SOL v2 한국어 설명입니다.\n\n두 번째 줄과 Emoji ☀️",
+        "ja-JP": "Wrapped SOL v2 日本語の説明です。\n\n2 行目と Emoji ☀️",
+        "es-ES": "Descripción conservada para una clave desconocida del front."
+      }
+    },
+    {
+      "address": "Es9vMFrzaCERmJfrF4H2FYD4KCoNkY11McCe8BenwNYB",
+      "logoUrl": "/data/token-icons/-1/065ef170081acc4a68dc451b8d21a0d7f389043475b7cc1b0b9acc3baab98e1c.png",
+      "symbol": "USDT",
+      "status": "launched",
+      "visible": true,
+      "telegramUrls": [
+        "https://t.me/MuskSwapFinance"
+      ],
+      "descriptionI18n": {
+        "en-US": "Solana USDT v2 English fallback description.",
+        "zh-CN": "Solana USDT v2 简体中文描述。"
+      }
+    },
+    {
+      "address": "EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v",
+      "logoUrl": "/data/token-icons/-1/b73e01976cec284437106a975def73c1531ced768592021fd21b6f93678cefc0.png",
+      "symbol": "USDC",
+      "status": "launched",
+      "visible": true,
+      "otherUrls": [
+        "https://example.com/usdc-test"
+      ],
+      "descriptionI18n": {
+        "en-US": "",
+        "ko-KR": 9,
+        "de-DE": "Diese unbekannte Sprache bleibt erhalten."
+      }
+    }
+  ],
+  "defaultLocale": "en-US"
+}

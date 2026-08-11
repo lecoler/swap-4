@@ -1,6 +1,9 @@
-import { t } from '../i18n';
+import { t, type Locale } from '../i18n';
 import { CopyIconButton } from '../components/CopyIconButton';
-import type { ActiveStaticTokenRankingItem } from '../static-data';
+import {
+  resolveTokenRankingDescription,
+  type ActiveStaticTokenRankingItem,
+} from '../static-data';
 import { DeferredTokenImage } from './DeferredTokenImage';
 
 function translateStatus(status: ActiveStaticTokenRankingItem['status']): string {
@@ -19,12 +22,13 @@ function buildSummary(description: string): string {
 
 interface TokenRankingCardProps {
   item: ActiveStaticTokenRankingItem;
+  locale: Locale;
   onOpenDetails: () => void;
   onBuy: () => void;
 }
 
 export function TokenRankingCard(props: TokenRankingCardProps) {
-  const summary = buildSummary(props.item.description);
+  const summary = buildSummary(resolveTokenRankingDescription(props.item, props.locale));
 
   return (
     <article class="token-ranking-card">
