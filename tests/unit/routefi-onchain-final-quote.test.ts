@@ -197,6 +197,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       quote: quoteResult(raw),
       inputToken: usdt,
       account,
+      baseSlippageBps: 100,
       publicClient: client,
       allowanceMode: 'cache-only',
       now: () => nowMs,
@@ -217,6 +218,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       quote: quoteResult(raw),
       inputToken: usdt,
       account,
+      baseSlippageBps: 100,
       publicClient: client,
       allowanceMode: 'cache-only',
     })).rejects.toThrow('ROUTEFI_ALLOWANCE_NOT_READY');
@@ -232,6 +234,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       quote: quoteResult(raw),
       inputToken: bnb,
       account,
+      baseSlippageBps: 100,
       publicClient: client,
       now: () => nowMs,
     });
@@ -287,6 +290,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       quote: quoteResult(baseRaw),
       inputToken: baseUsdc,
       account,
+      baseSlippageBps: 100,
       publicClient: publicClient(0n),
       now: () => nowMs,
     });
@@ -307,6 +311,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       inputToken: bnb,
       account,
       recipient,
+      baseSlippageBps: 100,
       publicClient: publicClient(0n),
       now: () => nowMs,
     });
@@ -354,6 +359,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       quote: quoteResult(raw),
       inputToken: usdt,
       account,
+      baseSlippageBps: 100,
       publicClient: client,
       now: () => nowMs,
     });
@@ -381,6 +387,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       inputToken: usdt,
       account,
       approvalMode: 'exact',
+      baseSlippageBps: 100,
       publicClient: publicClient(10n),
       now: () => nowMs,
     });
@@ -424,6 +431,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       inputToken: ethereumUsdt,
       account,
       approvalMode: 'exact',
+      baseSlippageBps: 100,
       publicClient: publicClient(10n),
       now: () => nowMs,
     });
@@ -553,6 +561,7 @@ describe('buildRouteFiOnchainFinalQuote', () => {
       quote: quoteResult(raw),
       inputToken: bnb,
       account,
+      baseSlippageBps: 100,
       publicClient: publicClient(0n),
       now: () => nowMs,
     });
@@ -656,8 +665,8 @@ describe('buildRouteFiOnchainFinalQuote', () => {
     expect(finalQuote.needApprove).toBe(false);
   });
 
-  it('requires explicit base slippage for FST exact-input final quotes', async () => {
-    const raw = withFstRoute(rawQuote());
+  it('requires explicit base slippage for exact-input final quotes', async () => {
+    const raw = rawQuote();
     await expect(buildRouteFiOnchainFinalQuote({
       chainId: 56,
       quote: quoteResult(raw),

@@ -7,6 +7,7 @@ import type {
 } from './types';
 import { bufferEvmGasLimit } from '../../wallet/gas-limit-policy';
 import { grossUpRouteFiExactOutput } from './exact-output-compat';
+import { computeExactInputAmountOutMin } from '../../quotes/exact-input-min-receive';
 
 const BPS_DENOMINATOR = 10_000n;
 const FST_SWAP_VENUE_KEY = routeFiVenueKey('FST_SWAP').toLowerCase();
@@ -27,10 +28,6 @@ export function resolveRouteFiSubmitSlippageBps(route: RouteFiOnchainRoute, user
     throw new Error('ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH');
   }
   return resolved;
-}
-
-export function computeRouteFiMinOut(amountOut: bigint, slippageBps: number): bigint {
-  return (amountOut * (BPS_DENOMINATOR - BigInt(slippageBps))) / BPS_DENOMINATOR;
 }
 
 export function bufferRouteFiGasLimit(estimatedGas: bigint): bigint {
@@ -78,14 +75,11 @@ export function resolveRouteFiSubmissionBounds(input: {
     };
   }
 
-  const fstRoute = routeHasFstSwapVenue(input.quote.route);
-  if (fstRoute && input.baseSlippageBps === undefined) throw new Error('ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED');
-  const amountOutMin = fstRoute
-    ? computeRouteFiMinOut(
-        input.quote.amountOut,
-        resolveRouteFiSubmitSlippageBps(input.quote.route, input.baseSlippageBps as number),
-      )
-    : input.quote.amountOutMin;
+  if (input.baseSlippageBps === undefined) throw new Error('ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED');
+  const amountOutMin = computeExactInputAmountOutMin(
+    input.quote.amountOut,
+    resolveRouteFiSubmitSlippageBps(input.quote.route, input.baseSlippageBps),
+  );
   return {
     amountOutMin,
     maxAmountIn: input.quote.maxAmountIn,

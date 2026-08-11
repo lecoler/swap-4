@@ -22,6 +22,7 @@ import { decimalToUnits } from '../../../../shared/amount';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
+import { computeExactInputAmountOutMin } from './exact-input-min-receive';
 import {
   buildRouteFiBestRefreshAmountKey,
   buildRouteFiRouteCacheContext,
@@ -302,12 +303,19 @@ export function buildRouteFiQuoteResultFromRaw(input: {
   if (!config.enabled) throw new QuoteUnsupportedError(config.reason);
   const routeLabel = buildRouteFiRouteLabel(input.quote.route.legs, config);
   const routeProtocols = buildRouteFiProtocolLabels(input.quote.route.legs, config);
+  const displayedAmountOutMin = input.context.quoteSide === 'exactIn'
+    ? computeExactInputAmountOutMin(
+        input.quote.amountOut,
+        input.context.slippageBps,
+      )
+    : undefined;
   const preview = buildOnchainPreview(
     input.requestKey,
     previewRequest,
     input.quote,
     routeLabel,
     routeProtocols,
+    displayedAmountOutMin,
     exactOutputCompatibility,
   );
   const raw: RouteFiOnchainRawQuote = {
@@ -328,7 +336,7 @@ export function buildRouteFiQuoteResultFromRaw(input: {
     routeLabel,
     routeTokens: buildRouteTokens(input.quote.route, params),
     dexType: routeLabel,
-    minReceiveAmount: input.context.quoteSide === 'exactIn' ? input.quote.amountOutMin.toString() : undefined,
+    minReceiveAmount: displayedAmountOutMin?.toString(),
     maxPayAmount: input.context.quoteSide === 'exactOut' && !exactOutputCompatibility
       ? input.quote.maxAmountIn.toString()
       : undefined,
@@ -369,6 +377,7 @@ function buildOnchainPreview(
   quote: RouteFiOnchainQuoteResult,
   routeLabel: string,
   routeProtocols: string[],
+  displayedAmountOutMin?: bigint,
   exactOutputCompatibility?: RouteFiExactOutputCompatibility,
 ): PreviewQuote {
   const exactInput = request.quoteSide === 'EXACT_INPUT';
@@ -377,7 +386,7 @@ function buildOnchainPreview(
     routeSnapshotKey: quote.route.routeHash,
     quoteSide: request.quoteSide,
     expectedAmountOut: exactInput ? quote.amountOut.toString() : undefined,
-    amountOutMin: exactInput ? quote.amountOutMin.toString() : undefined,
+    amountOutMin: exactInput ? displayedAmountOutMin?.toString() : undefined,
     requiredAmountIn: exactInput
       ? quote.amountIn.toString()
       : exactOutputCompatibility

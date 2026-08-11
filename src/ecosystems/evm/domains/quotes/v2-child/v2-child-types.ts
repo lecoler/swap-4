@@ -10,7 +10,7 @@ export function resolveV2ExecutionSlippageBps(
     throw new Error('V2_SLIPPAGE_OUT_OF_RANGE');
   }
   const executionSlippageBps = displayedSlippageBps + V2_EXECUTION_BUFFER_BPS;
-  if (executionSlippageBps > 10_000) {
+  if (executionSlippageBps >= 10_000) {
     throw new Error('V2_SLIPPAGE_OUT_OF_RANGE');
   }
   return executionSlippageBps;

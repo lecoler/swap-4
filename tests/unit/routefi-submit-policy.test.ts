@@ -3,7 +3,6 @@ import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mo
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import {
   bufferRouteFiGasLimit,
-  computeRouteFiMinOut,
   resolveRouteFiSubmissionBounds,
   resolveRouteFiSubmitSlippageBps,
   routeHasFstSwapVenue,
@@ -63,7 +62,6 @@ describe('RouteFi submit policy', () => {
 
   it('recomputes exact-input minOut from amountOut with additive slippage', () => {
     const params: QuoteParams = { tokenIn, tokenOut, amountIn: 1_000n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT };
-    expect(computeRouteFiMinOut(1_000n, 1_100)).toBe(890n);
     expect(resolveRouteFiSubmissionBounds({ params, quote: quote(route('FST_SWAP')), baseSlippageBps: 100 })).toEqual({
       amountOutMin: 890n,
       maxAmountIn: 1_050n,
@@ -115,9 +113,11 @@ describe('RouteFi submit policy', () => {
     })).toThrow('ROUTEFI_EXACT_OUTPUT_COMPATIBILITY_INVALID');
   });
 
-  it('keeps non-FST quote bounds unchanged', () => {
+  it('recomputes non-FST exact-input minOut locally instead of trusting the contract field', () => {
     const params: QuoteParams = { tokenIn, tokenOut, amountIn: 1_000n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT };
-    expect(resolveRouteFiSubmissionBounds({ params, quote: quote(route('PANCAKE_V2')), baseSlippageBps: 100 })).toEqual({
+    const result = quote(route('PANCAKE_V2'));
+    result.amountOutMin = 900n;
+    expect(resolveRouteFiSubmissionBounds({ params, quote: result, baseSlippageBps: 100 })).toEqual({
       amountOutMin: 990n,
       maxAmountIn: 1_050n,
       requiredInput: 1_000n,
@@ -132,11 +132,15 @@ describe('RouteFi submit policy', () => {
     expect(() => resolveRouteFiSubmitSlippageBps(route('FST_SWAP'), 9_000)).toThrow('ROUTEFI_SUBMIT_SLIPPAGE_TOO_HIGH');
   });
 
-  it('requires explicit base slippage only for FST exact-input', () => {
+  it('requires explicit base slippage for every RouteFi exact-input route', () => {
     const exactIn: QuoteParams = { tokenIn, tokenOut, amountIn: 1_000n, amountOut: 0n, feeMode: FeeMode.FROM_INPUT };
     const exactOut: QuoteParams = { tokenIn, tokenOut, amountIn: 0n, amountOut: 1_000n, feeMode: FeeMode.FROM_OUTPUT };
     const fstQuote = quote(route('FST_SWAP'));
     expect(() => resolveRouteFiSubmissionBounds({ params: exactIn, quote: fstQuote })).toThrow('ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED');
+    expect(() => resolveRouteFiSubmissionBounds({
+      params: exactIn,
+      quote: quote(route('PANCAKE_V2')),
+    })).toThrow('ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED');
     expect(resolveRouteFiSubmissionBounds({ params: exactOut, quote: fstQuote }).maxAmountIn).toBe(1_050n);
   });
 });

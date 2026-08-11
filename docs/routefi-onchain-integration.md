@@ -67,7 +67,7 @@ NonfungiblePositionManager。
 - `FROM_OUTPUT=1`：token -> base，以及 Handler 卖出测税。
 - `FROM_OUTPUT_CONVERT=2` 当前不支持。
 
-至少一侧为非常用代币时，输入框中的 RouteFi 预估值按方向应用 0.8% UI-only 偏移；该值不能生成 executable key、授权金额、保护金额或 calldata。税币 Exact Output 兼容模式的固定支付额是实际执行金额，不属于预估值，输入框与详情均展示原始固定值，不应用该偏移。
+至少一侧为非常用代币时，输入框中的 RouteFi 预估值按方向应用 0.8% UI-only 偏移；该值不能生成 executable key、授权金额、保护金额、最小接收公式的输入或 calldata。税币 Exact Output 兼容模式的固定支付额是实际执行金额，不属于预估值，输入框与详情均展示原始固定值，不应用该偏移。
 
 ## 询价与路径刷新
 
@@ -103,9 +103,10 @@ Base/Ethereum/Arbitrum/X Layer/Robinhood internal-anchor Handler，以及采用 
 Exact Input：
 
 1. 通过 `quoteBestExactInput` 或已有 Route 的 `quoteRouteExactInput` 得到成功 quote。
-2. ERC-20 在没有历史偏好时默认关闭精准授权，仅 allowance 不足时授权 `uint256.max`；已有用户保留既有设置。开启精准授权后，`required <= allowance <= required + floor(required / 10)` 时复用，区间外向 `SwapExecutor` 覆盖 required。
-3. 使用同一固定 Route 调用 `swapExactInputWithRoute`；原生币输入时 `value=amountIn`。
-4. `FST_SWAP` venue 的最终保护金额按当前代码追加专用保护，UI 滑点值本身不改变。
+2. 设 quote 原始 `amountOut=Q`、当前有效 UI 滑点为 `S` bps，交易详情和普通 RouteFi 最终保护值统一由前端计算 `floor(Q × (10000 - S) / 10000)`；计算使用 `bigint` 并向下取整。QuoteEngine 返回的 `quote.amountOutMin` 只保留在 raw quote 中供诊断，不能进入 Exact Input 详情或 calldata。
+3. 若固定 Route 含 `FST_SWAP`，只在最终 calldata 使用 `S + 1000 BPS` 重算保护值；交易详情仍显示第 2 项共享结果。该缓冲不与 V2 的 100 BPS 叠加。
+4. ERC-20 在没有历史偏好时默认关闭精准授权，仅 allowance 不足时授权 `uint256.max`；已有用户保留既有设置。开启精准授权后，`required <= allowance <= required + floor(required / 10)` 时复用，区间外向 `SwapExecutor` 覆盖 required。
+5. 使用同一固定 Route 调用 `swapExactInputWithRoute`；原生币输入时 `value=amountIn`。
 
 Exact Output：
 

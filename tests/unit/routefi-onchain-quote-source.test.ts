@@ -148,7 +148,7 @@ describe('RouteFiOnchainQuoteSource', () => {
       requestKey: 'k1',
       inputAmount: '1000000000000000000',
       outputAmount: '300000000000000000000',
-      minReceiveAmount: '297000000000000000000',
+      minReceiveAmount: '297750000000000000000',
       routeLabel: 'V3-like',
       dexType: 'V3-like',
     });
@@ -156,7 +156,7 @@ describe('RouteFiOnchainQuoteSource', () => {
       previewQuoteId: 'onchain-k1',
       quoteSide: 'EXACT_INPUT',
       expectedAmountOut: '300000000000000000000',
-      amountOutMin: '297000000000000000000',
+      amountOutMin: '297750000000000000000',
       routeSnapshotKey: routeHash,
       route: {
         label: 'V3-like',
@@ -205,7 +205,12 @@ describe('RouteFiOnchainQuoteSource', () => {
       routeLabel: 'Uniswap V3',
       dexType: 'Uniswap V3',
       outputAmount: '1929382',
+      minReceiveAmount: '1914911',
+      preview: {
+        amountOutMin: '1914911',
+      },
     });
+    expect((result.raw as RouteFiOnchainRawQuote).quote.amountOutMin).toBe(1_910_088n);
   });
 
   it('reuses the discovered route with quoteRoute for later amount updates', async () => {

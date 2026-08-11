@@ -14,6 +14,7 @@ import type {
   QuoteSource,
 } from '../quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../quote-source';
+import { computeExactInputAmountOutMin } from '../exact-input-min-receive';
 import { V2_ROUTING_HANDLER_ABI } from './v2-routing-abi';
 import {
   resolveV2ExecutionSlippageBps,
@@ -94,10 +95,10 @@ function validateV2Quote(input: {
   const uniquePath = new Set(path.map((address) => address.toLowerCase()));
   const quotedAmountIn = amounts[0];
   const quotedAmountOut = amounts[amounts.length - 1];
-  const bps = BigInt(request.executionSlippageBps);
   const expectedAmountOutMin = exactInput && quotedAmountOut !== undefined
-    ? (quotedAmountOut * (BPS_DENOMINATOR - bps)) / BPS_DENOMINATOR
+    ? computeExactInputAmountOutMin(quotedAmountOut, request.executionSlippageBps)
     : 0n;
+  const bps = BigInt(request.executionSlippageBps);
   const expectedAmountInMax = !exactInput && quotedAmountIn !== undefined
     ? (
         quotedAmountIn * (BPS_DENOMINATOR + bps)
@@ -307,6 +308,12 @@ export class V2ChildQuoteSource implements QuoteSource {
       throw new Error(`V2_ROUTING_STATUS_${quote.status}`);
     }
     validateV2Quote({ quote, request });
+    const displayedAmountOutMin = exactInput
+      ? computeExactInputAmountOutMin(
+          quote.swap.quotedAmountOut,
+          context.slippageBps,
+        )
+      : undefined;
     await setV2ChildRouteCacheEntry({
       context: cacheContext,
       path: quote.swap.path,
@@ -346,7 +353,7 @@ export class V2ChildQuoteSource implements QuoteSource {
       expectedAmountOut: exactInput
         ? quote.swap.quotedAmountOut.toString()
         : undefined,
-      amountOutMin: exactInput ? quote.swap.amountOutMin.toString() : undefined,
+      amountOutMin: displayedAmountOutMin?.toString(),
       requiredAmountIn: exactInput
         ? quote.swap.quotedAmountIn.toString()
         : undefined,
@@ -385,7 +392,7 @@ export class V2ChildQuoteSource implements QuoteSource {
       routeTokens,
       dexType: routeLabel,
       minReceiveAmount: exactInput
-        ? quote.swap.amountOutMin.toString()
+        ? displayedAmountOutMin?.toString()
         : undefined,
       maxPayAmount: exactInput ? undefined : quote.swap.amountInMax.toString(),
       previewRequest,

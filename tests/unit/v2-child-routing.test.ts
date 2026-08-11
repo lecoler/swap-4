@@ -123,6 +123,9 @@ describe('evm-v2-child routing', () => {
   it('adds the private 100 BPS buffer only to V2 execution slippage', () => {
     expect(resolveV2ExecutionSlippageBps(100)).toBe(200);
     expect(resolveV2ExecutionSlippageBps(250)).toBe(350);
+    expect(() => resolveV2ExecutionSlippageBps(9_900)).toThrow(
+      'V2_SLIPPAGE_OUT_OF_RANGE',
+    );
     expect(() => resolveV2ExecutionSlippageBps(9_901)).toThrow(
       'V2_SLIPPAGE_OUT_OF_RANGE',
     );

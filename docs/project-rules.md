@@ -44,8 +44,10 @@
    RouteFi 之前；其他普通 Swap 仍遵守 RouteFi 规则。Router 地址只能来自当前 Token List
    revision，同一地址必须贯穿 quote/allowance/Gas estimate/transaction。该模式私有的
    `executionSlippageBps` 固定为“UI 当前显示滑点 + 100 BPS”：自动滑点现有 100 BPS 继续
-   显示在 UI，进入该模式后确认再次叠加 100 BPS；RouteFi、内盘、Native Wrap、Liquidity
-   和其他来源不得套用该私有执行缓冲。deadline 统一复用 EVM
+   显示在 UI，进入该模式后确认再次叠加 100 BPS。交易详情的最小接收量只使用 UI 当前
+   显示滑点按共享 Exact Input 公式计算，额外 100 BPS 仅进入 Handler 返回并由最终 V2
+   calldata 使用；RouteFi、内盘、Native Wrap、Liquidity 和其他来源不得套用该私有执行缓冲。
+   deadline 统一复用 EVM
    `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 1200 秒（20 分钟），不得复用询价
    freshness，也不增加 V2 私有配置。第一版 Exact Input 使用
    `SupportingFeeOnTransferTokens` 方法族，Exact Output
@@ -101,6 +103,7 @@
 - 每条 EVM 链的 RouteFi base token 必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 当前为 `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST`，Base 为 `ETH / WETH / USDC / EURC`，Ethereum 为 `ETH / WETH / USDC / USDT / DAI`，Arbitrum One 为 `ETH / WETH / USDC / USD₮0 / DAI`，PGP 为 `PGA / WPGA / FIST / BTCD`，X Layer 为 `OKB / WOKB / USDT / USD₮0`，Robinhood 为 `ETH / WETH / USDG`；X Layer 默认币对固定为 `OKB -> USDT`，USDC 与 WETH 不再作为 X Layer common token。不得在 RouteFi config、feeMode、UI 或文档中维护第二份地址/符号列表。后续调整常用代币时，选币约束、feeMode 和 RouteFi base 判断必须自动同步。
 - EVM 与 Solana Swap K 线统一只展示一个目标代币的 USD 价格，不得恢复上下币图表切换或把当前 Swap 两侧展示成图表交易对。若只有一侧为非常用代币则选择该侧；两侧同为常用或同为非常用时选择下方输出代币，缺少输出币时才回退输入币。EVM 必须复用 `isCommonToken()`，Solana 必须复用 `isSolanaCommonToken()`，不得复制常用币名单。GeckoTerminal 池发现只查询目标代币并按 `h24_volume_usd_desc` 选择首个合法池；OHLCV 使用目标代币在池中的 base/quote 方向和 `currency=usd`，对手币只作为内部池关系，不进入图表标题、统计或空状态文案。
 - RouteFi 的 0.8% UI-only 预估偏移只用于至少一侧为非常用代币的兑换；两侧均为 common token 时必须展示链上原始预估值。该判断同样复用 `common-tokens.ts`，不得维护第二份豁免列表。税币 Exact Output 兼容模式的 `requiredAmountIn` 已是实际冻结支付额，不再是价格估算，输入框与“固定支付数量”必须展示原始值，不得应用 0.8% 偏移。
+- RouteFi 与 `evm-v2-child` 的 Exact Input 交易详情必须共享同一最小接收公式：设成功报价的原始 `quotedAmountOut=Q`、UI 当前有效滑点为 `S` bps，则 `amountOutMin=floor(Q × (10000 - S) / 10000)`；全程使用 `bigint` 整数运算。RouteFi QuoteEngine 返回的 `quote.amountOutMin` 只保留为原始诊断数据，不得用于 Exact Input 的详情或最终交易；普通 RouteFi calldata 直接使用共享结果，含 `FST_SWAP` 的 Route 仅在最终 calldata 把执行滑点改为 `S + 1000 BPS`。V2 Handler 仍按 `S + 100 BPS` 生成私有执行保护值并由 Router calldata 使用，但详情只显示共享结果。V2 与 FST 来源互斥，两个额外缓冲不得叠加；非常用 RouteFi 代币的 0.8% 输入框展示偏移不得进入 `Q`、共享公式或 calldata。Exact Output、税币 Exact Output 兼容、内盘与 Native Wrap 保持各自现有规则。
 - RouteFi Exact Output 的税币兼容执行必须由所有复用同一 EVM runtime 的已接入链共享，不得增加逐链分支。仅当前交易方向所需的每个税率组成均有对应 `statusBits` 完成位、`freshness=fresh`、`readiness=trusted-exact`，且合计满足 `0 < buyTaxBps < 10000` 时启用；整体模拟允许因当前方向不消费的后续阶段失败，缺少当前方向 BUY/SELL 完成位、税率值或可信新鲜度时仍不得启用。Handler 观测税率统一使用 `ceil((expected - actual) × 10000 / expected)`，避免代币整数截断把保护税率低估 1 bps。用户原始接收量 `N` 仍是 quote-side 身份与硬 `amountOutMin`，QuoteEngine 目标使用 `ceil(N × 10000 / (10000 - buyTaxBps))`，询价滑点只传市场缓冲；所得 `maxAmountIn` 冻结为 Exact Input 的 `amountIn`、原生币 `value` 和 required allowance，并按同一固定 Route 调用 `swapExactInputWithRoute`。自动模式的市场缓冲固定为额外 100 bps，手动模式使用用户手动滑点，税率不得重复计入；零税、第三方、bootstrap、display-only、stale、当前方向不完整或 unavailable evidence 不得生成兼容 calldata。税率、市场缓冲、原始接收量必须进入 quote、Route、executable 与 submit identity，变化后旧快照不得提交；交易详情在兼容模式显示“固定支付数量”，原生 Exact Output 仍显示“最大支付数量”。最终 `eth_estimateGas` 保留硬执行兜底，任何 0.8% 展示偏移不得进入上述计算。
 - EVM Swap 用户主动选币后必须至少保留一侧当前链常用代币；若新选择导致两侧均为非常用代币，保留用户刚选中的代币，并把另一侧重置为当前链默认主币。唯一 V2 例外是当前链 `v2RoutingHandler.status=deployed`、交易对恰好只有一侧携带 `v2Routing`，且另一侧地址直接存在于该子币 `additionalBaseAddresses`：此时允许非常用母币与子币直接组成双向交易对，并允许按同一规则恢复历史币对；不得扩展到无已部署 Handler 的链、未配置母币、两个 V2 子币、递归母币或其他模式。历史非法缓存按链回退：BSC 为 `BNB -> USDT`，Base 与 Ethereum 为 `ETH -> USDC`；内盘识别后的实际募集币校正不受该 RouteFi 选币约束覆盖。
 - FourMeme 与 Flap 内盘的实际募集币地址必须分别取自 `_tokenInfos` 和 `getTokenV7`，不得维护或恢复前端静态募集币白名单。合约募集币优先复用当前合并代币列表；列表不存在时必须只读核验 ERC-20 非空 symbol 与 `0..255` 整数 decimals，作为当前页面会话的临时代币加入选择器并显示“内盘”，不得写入自定义代币存储；正式列表后来提供同地址时必须由正式 metadata 覆盖并移除临时标签。FourMeme / Flap 不得为非原生募集币池构造 `BNB -> 募集币 -> 内盘代币` 一键购买路线；用户选中的另一侧与合约实际募集币不一致（包括选择 BNB）时，初始化必须自动切换为实际募集币。合约实际募集币为 BNB/WBNB 的原生池仍按原生支付直接交易，实际募集币直买、卖出、OpenFour 与其他 SwapMode 保持原行为。上下币换向必须先失效上一方向的内盘 match 与初始化状态；只有 `match.isSell` 对应的主代币仍位于当前输入或输出侧时才能生成初始化 key，过期方向不得把募集币写入主代币侧或形成两侧同币。

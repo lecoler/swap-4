@@ -113,6 +113,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   价格，钱包直接向同一 Router 授权与提交。该模式与 RouteFi 分包、缓存、报价、
   allowance 和错误状态相互隔离。路径中的中性 `V2` 协议当前仅在视觉层临时复用
   PancakeSwap V2 图标，协议无障碍标签与实际 Router 语义仍保持中性。
+- RouteFi 与 `evm-v2-child` 的 Exact Input 交易详情现统一按报价原始输出和 UI 有效
+  滑点在前端向下取整计算最小接收量，不再采用 RouteFi QuoteEngine 返回的保护值。
+  普通 RouteFi 上链使用同一结果；FST Route 的额外 1000 BPS、V2 的额外 100 BPS
+  只进入各自最终 calldata，互不叠加。RouteFi 非常用代币的 0.8% 仍仅影响输入框展示。
 - EVM 代币选择支持常用、远程、自定义和榜单来源，地址展示使用 EIP-55；
   历史币对、余额、metadata、风险、K 线和交易缓存均按链及完整上下文隔离。
 - X Layer 常用代币固定为 OKB、WOKB、USDT 与 USD₮0，默认币对为
