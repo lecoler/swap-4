@@ -8,8 +8,8 @@
 Robinhood 已到第 9 步强制停点，旧 Handler 主币尚未提取。其余六链的旧部署快照、V2
 候选、离线精度/安全门禁、部署与充值预览工具、native-only 旧余额提取工具均已准备完成。
 BSC、Base、Ethereum、Arbitrum One 与 PGP V2 均已部署、按固定金额充值并通过真实余额
-验收，尚未切换前端；X Layer 尚未发送部署或充值交易。下一步为生成 X Layer 部署预览，
-并按每笔单独确认门槛等待用户确认。批量提取源码锁继续保持关闭。
+验收，尚未切换前端；X Layer V2 已部署并通过充值前只读验收，尚未充值。下一步为生成
+X Layer 精确充值预览，并按每笔单独确认门槛等待用户确认。批量提取源码锁继续保持关闭。
 
 关联资料：
 
@@ -179,6 +179,18 @@ Robinhood 回归样本固定为用户提供的
   三阶段结果为 `statusBits = 7`、`failedStage = 0`，全部 `eth_call` 前后余额保持精确
   `10000000000000000000 wei`。
 - 当前仍未修改正式 deployment/profile，未提取旧 Handler 主币。
+
+### 0.8 X Layer V2 部署记录（2026-08-12）
+
+- 用户确认部署预览哈希
+  `0x1932505976ce2e365a6c596a942670301b9541c0e36d408d4cecbeaa84da5dd7` 后，X Layer V2
+  已部署到 `0xd8E86f547dfD20328536F80db59aAE73D800037E`；部署交易为
+  `0x7ecaa2f0bbebd3e0dc0f15c49f61880845d4ea2fc13df3a720115000379e74fc`，区块
+  `67762002`。
+- 已确认 chain ID 196、直接创建且 value 为零、部署账户/immutable owner 一致、
+  creation/runtime 与本地固定编译产物一致、runtime 17,486 bytes、EIP-1967 implementation/
+  admin/beacon 三槽均为零，充值前余额为零；owner 空余额提取和非 owner 提取均按预期回滚。
+- 当前未发送 X Layer 充值、未修改正式 deployment/profile、未提取旧 Handler 主币。
 
 ## 1. 范围与非目标
 

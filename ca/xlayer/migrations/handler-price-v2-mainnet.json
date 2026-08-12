@@ -14,7 +14,18 @@
     "snapshotBlock": "67756519",
     "snapshotAt": "2026-08-12T17:09:10+08:00"
   },
-  "newHandler": null,
+  "newHandler": {
+    "address": "0xd8E86f547dfD20328536F80db59aAE73D800037E",
+    "deploymentTxHash": "0x7ecaa2f0bbebd3e0dc0f15c49f61880845d4ea2fc13df3a720115000379e74fc",
+    "deploymentBlock": "67762002",
+    "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "creationHash": "0x68e5213e569f078f1a93e730f898f999a15bb7cdb01b48af88f6a6f275f1bbc5",
+    "runtimeHash": "0xa35b3093f40a0895e84247654e61970ad52eb47ae19cf5311717b6484516873e",
+    "runtimeBytes": 17486,
+    "sourceSha256": "b514a07e837981ffb575d4e0d103074ec381b96d0fc8a750d2d39fb30bf9388a",
+    "fundingTxHash": null,
+    "fundedAmountWei": null
+  },
   "frontendSwitch": null,
   "withdrawal": {
     "status": "not-ready",
