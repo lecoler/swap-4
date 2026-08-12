@@ -36,14 +36,34 @@ const DEPLOYMENT_FILE = path.join(
   'deployments',
   'arbitrum-one-mainnet.json',
 );
+const MIGRATION_FILE = path.join(
+  ROOT,
+  'ca',
+  'arbitrum',
+  'migrations',
+  'handler-price-v2-mainnet.json',
+);
 const TEST_HARNESS = '0x3000000000000000000000000000000000042161';
 const TEST_CALLER = '0x4000000000000000000000000000000000042161';
 const TEST_HANDLER = '0x5000000000000000000000000000000000042161';
 const TEST_OWNER = '0x6000000000000000000000000000000000042161';
 const EXPECTED_OWNER = '0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1';
-const DEPLOYMENT_RECORD = JSON.parse(
-  fs.readFileSync(DEPLOYMENT_FILE, 'utf8'),
-);
+const VALIDATE_MIGRATION = process.argv.includes('--migration-candidate');
+const MIGRATION_RECORD = VALIDATE_MIGRATION
+  ? JSON.parse(fs.readFileSync(MIGRATION_FILE, 'utf8'))
+  : null;
+if (VALIDATE_MIGRATION && !MIGRATION_RECORD?.newHandler) {
+  throw new Error('Arbitrum Handler V2 migration has no recorded new Handler');
+}
+const DEPLOYMENT_RECORD = VALIDATE_MIGRATION
+  ? {
+      schemaVersion: 1,
+      chainId: MIGRATION_RECORD.chainId,
+      handlerAddress: MIGRATION_RECORD.newHandler.address,
+      deploymentTxHash: MIGRATION_RECORD.newHandler.deploymentTxHash,
+      fundingTxHash: MIGRATION_RECORD.newHandler.fundingTxHash,
+    }
+  : JSON.parse(fs.readFileSync(DEPLOYMENT_FILE, 'utf8'));
 const DEPLOYED_HANDLER = DEPLOYMENT_RECORD.handlerAddress
   ? getAddress(DEPLOYMENT_RECORD.handlerAddress)
   : null;
@@ -390,6 +410,12 @@ function loadPublicNodeEndpoint() {
   };
 }
 
+function loadDeploymentEndpoint() {
+  return VALIDATE_MIGRATION
+    ? { id: 'h42161-official', url: 'https://arb1.arbitrum.io/rpc' }
+    : loadPublicNodeEndpoint();
+}
+
 function getEip1967Slot(label) {
   return toHex(BigInt(keccak256(stringToHex(label))) - 1n, { size: 32 });
 }
@@ -669,7 +695,7 @@ async function validateDeployedHandler(handler) {
       'Arbitrum Handler deployment record must contain a valid fundingTxHash',
     );
   }
-  const endpoint = loadPublicNodeEndpoint();
+  const endpoint = loadDeploymentEndpoint();
   const client = createPublicClient({
     chain: arbitrum,
     transport: http(endpoint.url, { batch: false, timeout: 30_000 }),
@@ -904,6 +930,41 @@ async function validateLiveRoutedTax(handler, deployment) {
   };
 }
 
+async function validateLiveDeployedPrice(handler, deployment) {
+  if (!HANDLER_UNDER_TEST || !deployment.funded) return null;
+  const endpoint = loadPublicNodeEndpoint();
+  const client = createPublicClient({
+    chain: arbitrum,
+    transport: http(endpoint.url, { batch: false, timeout: 30_000 }),
+  });
+  const balanceBefore = await client.getBalance({ address: HANDLER_UNDER_TEST });
+  const data = encodeFunctionData({
+    abi: handler.abi,
+    functionName: 'getTokenPricesV2',
+    args: [ROUTEFI_CONTRACTS.quoteEngine, [WETH]],
+  });
+  const result = await client.call({ to: HANDLER_UNDER_TEST, data });
+  assert(result.data, 'live deployed V2 price returned no data');
+  const prices = decodeFunctionResult({
+    abi: handler.abi,
+    functionName: 'getTokenPricesV2',
+    data: result.data,
+  });
+  const price = prices[0];
+  assert(price, 'live deployed V2 price result is empty');
+  assert(Number(price.status) === 1, `live deployed V2 price status is ${price.status}`);
+  assert(price.priceUsdMantissa > 0n, 'live deployed V2 price mantissa is zero');
+  const balanceAfter = await client.getBalance({ address: HANDLER_UNDER_TEST });
+  assert(
+    balanceBefore === deployment.balance && balanceAfter === balanceBefore,
+    'live deployed V2 price eth_call must preserve its on-chain balance',
+  );
+  console.log(
+    `Live Arbitrum V2 WETH price: mantissa=${price.priceUsdMantissa}, exponent10=${price.priceUsdExponent10}`,
+  );
+  return price;
+}
+
 async function main() {
   assert(
     !(VALIDATE_CANDIDATE && REQUIRE_FUNDED),
@@ -914,6 +975,7 @@ async function main() {
   await validateVerifiedArbitrumAddresses();
   const deployment = await validateDeployedHandler(compiled.handler);
   await validateRuntime(compiled.harness);
+  await validateLiveDeployedPrice(compiled.handler, deployment);
   const routedTax = await validateLiveRoutedTax(compiled.handler, deployment);
   assert(
     routedTax.statusBits === 7 && routedTax.failedStage === 0,

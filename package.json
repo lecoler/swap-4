@@ -90,6 +90,7 @@
     "validate:handler:arbitrum:price:candidate": "node ca/arbitrum/scripts/validate-internal-anchor-price.mjs",
     "validate:handler:arbitrum:security": "node ca/arbitrum/scripts/validate-handler-security.mjs",
     "validate:handler:arbitrum:security:candidate": "node ca/arbitrum/scripts/validate-handler-security.mjs --candidate",
+    "validate:handler:arbitrum:migration": "node ca/arbitrum/scripts/validate-handler-security.mjs --migration-candidate --require-funded",
     "validate:handler:arbitrum:funded": "node ca/arbitrum/scripts/validate-handler-security.mjs --require-funded",
     "validate:handler:arbitrum": "pnpm run validate:handler:arbitrum:price && pnpm run validate:handler:arbitrum:security",
     "validate:handler:pgp:price:candidate": "node ca/pgp/scripts/validate-stable-anchor-price.mjs",
