@@ -55,8 +55,8 @@ const EXPECTED_RUNTIME_HASHES = {
   wpga: '0x4d9d7b943857ebe84e4314e07d65e515231b67e96bcd8875c2746f4b7a226774',
   fist: '0xfcb1a15ed8a9e0a5b70b84850f4b8aadbed3305a5b49acc1c5e0ba2568739633',
   btcd: '0x4d9be648c5bf39973670d9f8b481d5d0b971e6a2db2deccc6b98cde21c5dd83e',
-  quoteEngine: '0xca25e7615a64fcc402f45f12a3dcaef68835a86746fc6c88c26015297ec6a675',
-  swapExecutor: '0xad65c88f2f4d3655d38aaa278453c015bba1eb2d8d58bc0af4747a06dce04303',
+  quoteEngine: '0x70bddded4e1914c9f2cb7b27d44e532730cc0e42ce4d19875ae332af05229e2d',
+  swapExecutor: '0xbaebbdb702858d7a67cfd369385fed2859c71c07d3cb2533743813648231c4a1',
   factory: '0x792d12f6b0dea14e408c4bc3678819d7c1474e41784a2d37cbae0ee9ba1fa258',
   btcdImplementation: '0xf50260f0c525b3576932d0b425010404587127f47f9650284cc282ddefc10612',
   btcdProxyAdmin: '0x4e8a5693ecb0da4b8382ea10c4a2de307f3aefc5e894324ea538d420ee085cbc',
@@ -584,6 +584,7 @@ assert(findAbiFunction(handler.abi, 'owner'), 'owner() is missing');
 assert(findAbiFunction(handler.abi, 'withdrawAllNative'), 'native withdrawal is missing');
 assert(findAbiFunction(handler.abi, 'withdrawAllToken'), 'token withdrawal is missing');
 assert(findAbiFunction(handler.abi, 'getTokenPrices'), 'stable-anchor price entry is missing');
+assert(findAbiFunction(handler.abi, 'getTokenPricesV2'), 'scientific price V2 entry is missing');
 assert(
   findAbiFunction(handler.abi, 'simulateTokenTaxesWithRoutes'),
   'routed tax entry is missing',

@@ -5,9 +5,10 @@
 状态：用户已于 2026-08-12 明确要求先以 Robinhood 作为单链试点。Robinhood V2 已部署、
 按固定金额充值并通过真实余额门禁；前端地址、科学计数 ABI、schema/cache 与回归测试均已
 切换完成，切换 commit `1c92a751b84766e8414c0a1857f556ccf557a638` 已写入迁移快照。
-当前已到第 9 步强制停点：旧 Handler 主币尚未提取，等待用户明确命令；其余六链仍等待。
-Robinhood 待提取任务已登记到
-`scripts/tmp/withdraw-old-handler-native-batch.mjs`，批量执行源码锁保持关闭。
+Robinhood 已到第 9 步强制停点，旧 Handler 主币尚未提取。其余六链的旧部署快照、V2
+候选、离线精度/安全门禁、部署与充值预览工具、native-only 旧余额提取工具均已准备完成；
+正式前端 profile 仍保持旧地址，尚未发送六链部署或充值交易。下一步为逐链生成新鲜部署
+预览，并按每笔单独确认门槛等待用户确认。批量提取源码锁继续保持关闭。
 
 关联资料：
 
@@ -49,6 +50,32 @@ Robinhood 回归样本固定为用户提供的
 `decimals = 0` 的 Monkey ERC-20；旧 Handler 对其返回 unavailable/0，而 Robinhood V2
 候选的只读 state override 已返回 `OK` 且非零科学计数价格。价格本身会随池状态变化，
 测试只锁定“有效正值不再被截断为 0”，不锁死某个行情数值。
+
+### 0.2 其余六链准备记录（2026-08-12）
+
+以下工作均未读取 `.env`、未签名、未广播交易：
+
+- 已为 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 分别创建不可被正式 deployment
+  manifest 覆盖的 `migrations/handler-price-v2-mainnet.json`，固化旧地址、owner、runtime
+  哈希、快照余额与区块。BSC 原 deployment manifest 未保留创建交易和区块，迁移快照明确
+  记录为 `null`，没有猜测补写。
+- 六份 Handler 均新增 `getTokenPricesV2` 和标准化的 18 位有效数字 + `int32` 十进制指数；
+  旧 ABI 继续保留。BSC 保留 `PriceRequest.kind` 和内盘分支，不与另外五链强行共用参数结构。
+- BSC 原 FullMath 实现补上必需的 `unchecked` 模 2^256 运算边界；否则极端储备比例会在
+  512 位乘除拼接阶段回滚，恰好破坏本次超低价兼容目标。
+- 公共候选门禁已覆盖 `decimals = 0`、低于 `1e-18 USD`、批量单项隔离、旧 ABI 降级、
+  ABI 形状和 EIP-170。候选 runtime 分别为：BSC 20,793、Base 17,333、Ethereum
+  16,941、Arbitrum 17,384、PGP 19,438、X Layer 17,486 bytes。
+- 各链既有安全/测税 harness 均已通过。BSC 验证器已适配当前 RouteFi Infinity/Uniswap V4
+  反向配对路径；PGP 验证器已同步当前 QuoteEngine/SwapExecutor runtime 指纹；X Layer 在
+  不加载私有 RPC 环境变量时使用两个公开 RPC 完成独立验证。
+- `ca/shared/handler-migration/` 提供统一且逐链受限的编译、部署预览、精确确认与充值预览；
+  `scripts/tmp/withdraw-old-handler-native.mjs` 只允许 frozen old Handler 的主币模式，默认仅
+  预览，并在前端切换完成前拒绝执行。
+- 前端已经加入 BSC 科学计数 V2 的 ABI/解码预备分支，但 BSC 及其余五链 profile 的
+  `priceFormat` 和地址尚未切换，因此生产构建仍只让 Robinhood 调用 V2。
+- 离线验证结果：lint、TypeScript、1,936 个单测、Handler 价格专项 14 个用例、生产构建、
+  完整 E2E 47 个用例、六链 V2 精度 harness 与六链 Handler 安全/测税候选门禁均通过。
 
 ## 1. 范围与非目标
 

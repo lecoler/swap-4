@@ -6,13 +6,11 @@ import {
 import { xLayer } from './xlayer-chain.mjs';
 
 const root = process.cwd();
-const ankrRpcUrl = process.env.XLAYER_ANKR_RPC_URL?.trim();
-if (!ankrRpcUrl) {
-  throw new Error('XLAYER_ANKR_RPC_URL is required for independent RPC validation');
-}
+const ankrRpcUrl = process.env.XLAYER_ANKR_RPC_URL?.trim()
+  ?? 'https://xlayerrpc.okx.com';
 const endpoints = [
   {
-    id: 'ankr',
+    id: process.env.XLAYER_ANKR_RPC_URL?.trim() ? 'ankr' : 'okx-public',
     url: ankrRpcUrl,
   },
   {

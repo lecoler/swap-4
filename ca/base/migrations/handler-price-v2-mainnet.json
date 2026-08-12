@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "migrationId": "base-handler-price-v2",
+  "chainId": 8453,
+  "fixedTaxSampleWei": "100000000000000",
+  "oldHandler": {
+    "address": "0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155",
+    "deploymentTxHash": "0xeed7a9742a898bd5890f363ba21d8685a5370d821e4dde05b710a3fd1063b929",
+    "deploymentBlock": "49049203",
+    "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "runtimeBytes": 15168,
+    "runtimeHash": "0xc95f266ac7dee9735793bff1f1904a32e394b069f22c4ec72e972b9fc54aeac3",
+    "balanceWeiAtSnapshot": "100000000000000",
+    "snapshotBlock": "49868102",
+    "snapshotAt": "2026-08-12T17:09:10+08:00"
+  },
+  "newHandler": null,
+  "frontendSwitch": null,
+  "withdrawal": {
+    "status": "not-ready",
+    "txHash": null
+  }
+}

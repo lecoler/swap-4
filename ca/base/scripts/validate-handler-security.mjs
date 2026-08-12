@@ -256,6 +256,7 @@ function findAbiItem(abi, type, name) {
 function validateHandlerArtifact(handler) {
   for (const functionName of [
     'getTokenPrices',
+    'getTokenPricesV2',
     'simulateTokenTaxesWithRoutes',
     'withdrawAllNative',
     'withdrawAllToken',

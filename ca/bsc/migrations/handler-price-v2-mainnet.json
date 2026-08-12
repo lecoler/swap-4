@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "migrationId": "bsc-handler-price-v2",
+  "chainId": 56,
+  "fixedTaxSampleWei": "1000000000000000",
+  "oldHandler": {
+    "address": "0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48",
+    "deploymentTxHash": null,
+    "deploymentBlock": null,
+    "deploymentRecordNote": "The existing immutable deployment manifest did not retain the creation transaction hash or block.",
+    "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "runtimeBytes": 17417,
+    "runtimeHash": "0xb6190e89654c504f21dd2b020a152812d22ca7f6061ce12a5014eb60b3143ea8",
+    "balanceWeiAtSnapshot": "2000000000000000",
+    "snapshotBlock": "115477532",
+    "snapshotAt": "2026-08-12T17:09:10+08:00"
+  },
+  "newHandler": null,
+  "frontendSwitch": null,
+  "withdrawal": {
+    "status": "not-ready",
+    "txHash": null
+  }
+}

@@ -101,6 +101,17 @@ contract Handler {
         uint256 quoteSpotDeviationBps;
     }
 
+    /// @dev Positive USD prices use normalized scientific notation so values
+    /// below 1e-18 USD never collapse to a false zero. For successful results:
+    /// priceUsd = priceUsdMantissa * 10 ** priceUsdExponent10.
+    struct PriceResultV2 {
+        PriceStatus status;
+        PriceSource source;
+        uint256 priceUsdMantissa;
+        int32 priceUsdExponent10;
+        uint256 quoteSpotDeviationBps;
+    }
+
     struct TaxExecutionPlan {
         RouteFiRoute buyRoute;
         RouteFiRoute sellRoute;
@@ -178,6 +189,9 @@ contract Handler {
     uint8 private constant STAGE_TRANSFER = 3;
 
     uint256 private constant ONE_X18 = 1e18;
+    uint256 private constant PRICE_MANTISSA_MIN = 1e17;
+    uint256 private constant PRICE_MANTISSA_BASE = 1e18;
+    uint8 private constant PRICE_MANTISSA_DIGITS = 18;
     uint256 private constant Q96 = 0x1000000000000000000000000;
     uint256 private constant PREFUNDED_TAX_SIMULATION_AMOUNT = 0.0001 ether;
     uint256 private constant ARBITRUM_ONE_CHAIN_ID = 42161;
@@ -296,7 +310,43 @@ contract Handler {
         }
         (bool oracleOk, uint256 ethUsdX18) = _readEthUsdX18();
         for (uint256 i = 0; i < tokens.length; i += 1) {
-            results[i] = _priceOf(
+            results[i] = _toLegacyPriceResult(
+                _priceOfV2(
+                    quoteEngine,
+                    tokens[i],
+                    oracleOk,
+                    ethUsdX18
+                )
+            );
+        }
+    }
+
+    /// @notice Returns display-only Token/USD prices in normalized scientific
+    /// notation. RouteFi addresses remain caller-supplied parameters.
+    function getTokenPricesV2(
+        address quoteEngine,
+        address[] calldata tokens
+    ) external returns (PriceResultV2[] memory results) {
+        _validateQuoteEngine(quoteEngine);
+        if (tokens.length > MAX_BATCH_SIZE) revert TooManyBatchItems();
+
+        results = new PriceResultV2[](tokens.length);
+        if (tokens.length == 0) return results;
+        if (!_isSequencerReady()) {
+            for (uint256 i = 0; i < tokens.length; i += 1) {
+                results[i] = _resultV2(
+                    PriceStatus.SEQUENCER_UNAVAILABLE,
+                    PriceSource.NONE,
+                    0,
+                    0,
+                    0
+                );
+            }
+            return results;
+        }
+        (bool oracleOk, uint256 ethUsdX18) = _readEthUsdX18();
+        for (uint256 i = 0; i < tokens.length; i += 1) {
+            results[i] = _priceOfV2(
                 quoteEngine,
                 tokens[i],
                 oracleOk,
@@ -352,32 +402,49 @@ contract Handler {
         _simulateTokenTaxes(routeFi, request.base, plan);
     }
 
-    function _priceOf(
+    function _priceOfV2(
         address quoteEngine,
         address token,
         bool oracleOk,
         uint256 ethUsdX18
-    ) private returns (PriceResult memory) {
+    ) private returns (PriceResultV2 memory) {
         if (!oracleOk) {
-            return _result(
+            return _resultV2(
                 PriceStatus.ORACLE_UNAVAILABLE,
                 PriceSource.NONE,
+                0,
                 0,
                 0
             );
         }
         if (token == ZERO_ADDRESS || token == WETH) {
-            return _result(
+            (
+                bool anchorPriceOk,
+                uint256 anchorMantissa,
+                int32 anchorExponent10
+            ) = _scientificFromInteger(ethUsdX18, -18);
+            if (!anchorPriceOk) {
+                return _resultV2(
+                    PriceStatus.ORACLE_UNAVAILABLE,
+                    PriceSource.NONE,
+                    0,
+                    0,
+                    0
+                );
+            }
+            return _resultV2(
                 PriceStatus.OK,
                 PriceSource.ORACLE,
-                ethUsdX18,
+                anchorMantissa,
+                anchorExponent10,
                 0
             );
         }
         if (token.code.length == 0) {
-            return _result(
+            return _resultV2(
                 PriceStatus.INVALID_REQUEST,
                 PriceSource.NONE,
+                0,
                 0,
                 0
             );
@@ -385,9 +452,10 @@ contract Handler {
 
         (bool decimalsOk, uint8 tokenDecimals) = _readDecimals(token);
         if (!decimalsOk) {
-            return _result(
+            return _resultV2(
                 PriceStatus.POOL_READ_FAILED,
                 PriceSource.NONE,
+                0,
                 0,
                 0
             );
@@ -399,9 +467,10 @@ contract Handler {
             ethUsdX18
         );
         if (probeAmountIn == 0) {
-            return _result(
+            return _resultV2(
                 PriceStatus.ORACLE_UNAVAILABLE,
                 PriceSource.NONE,
+                0,
                 0,
                 0
             );
@@ -422,9 +491,10 @@ contract Handler {
                 || quote.amountIn != probeAmountIn
                 || quote.amountOut == 0
         ) {
-            return _result(
+            return _resultV2(
                 PriceStatus.UNAVAILABLE,
                 PriceSource.NONE,
+                0,
                 0,
                 0
             );
@@ -433,9 +503,30 @@ contract Handler {
             !_hasValidStructure(quote.route, WETH, token)
                 || !_hasValidRouteHash(quoteEngine, quote.route)
         ) {
-            return _result(
+            return _resultV2(
                 PriceStatus.INVALID_ROUTE,
                 PriceSource.NONE,
+                0,
+                0,
+                0
+            );
+        }
+
+        (
+            bool quotePriceOk,
+            uint256 quotePriceMantissa,
+            int32 quotePriceExponent10
+        ) = _priceFromQuote(
+            ethUsdX18,
+            quote.amountIn,
+            quote.amountOut,
+            tokenDecimals
+        );
+        if (!quotePriceOk) {
+            return _resultV2(
+                PriceStatus.UNAVAILABLE,
+                PriceSource.NONE,
+                0,
                 0,
                 0
             );
@@ -447,15 +538,12 @@ contract Handler {
             18,
             tokenDecimals
         );
-        uint256 quotePriceUsdX18 = _priceFromAnchorRate(
-            ethUsdX18,
-            quoteOutPerInX18
-        );
-        if (quotePriceUsdX18 == 0) {
-            return _result(
-                PriceStatus.UNAVAILABLE,
-                PriceSource.NONE,
-                0,
+        if (quoteOutPerInX18 == 0) {
+            return _resultV2(
+                PriceStatus.OK,
+                PriceSource.QUOTE_ESTIMATE,
+                quotePriceMantissa,
+                quotePriceExponent10,
                 0
             );
         }
@@ -481,30 +569,41 @@ contract Handler {
         }
 
         if (!spotAvailable) {
-            return _result(
+            return _resultV2(
                 PriceStatus.OK,
                 PriceSource.QUOTE_ESTIMATE,
-                quotePriceUsdX18,
+                quotePriceMantissa,
+                quotePriceExponent10,
                 0
             );
         }
 
         uint256 deviationBps =
             _absDiffBps(routeOutPerInX18, quoteOutPerInX18);
-        uint256 priceUsdX18 =
-            _priceFromAnchorRate(ethUsdX18, routeOutPerInX18);
-        if (priceUsdX18 == 0) {
-            return _result(
+        (
+            bool spotPriceOk,
+            uint256 spotPriceMantissa,
+            int32 spotPriceExponent10
+        ) = _scientificFromMulDiv(
+            ethUsdX18,
+            1,
+            routeOutPerInX18,
+            0
+        );
+        if (!spotPriceOk) {
+            return _resultV2(
                 PriceStatus.OK,
                 PriceSource.QUOTE_ESTIMATE,
-                quotePriceUsdX18,
+                quotePriceMantissa,
+                quotePriceExponent10,
                 0
             );
         }
-        return _result(
+        return _resultV2(
             PriceStatus.OK,
             PriceSource.POOL_SPOT,
-            priceUsdX18,
+            spotPriceMantissa,
+            spotPriceExponent10,
             deviationBps
         );
     }
@@ -1422,19 +1521,158 @@ contract Handler {
         });
     }
 
-    function _priceFromAnchorRate(
-        uint256 anchorUsdX18,
-        uint256 tokenPerAnchorX18
-    ) private pure returns (uint256) {
-        uint256 priceUsdX18 =
-            _mulDiv(anchorUsdX18, ONE_X18, tokenPerAnchorX18);
+    function _resultV2(
+        PriceStatus status,
+        PriceSource source,
+        uint256 priceUsdMantissa,
+        int32 priceUsdExponent10,
+        uint256 deviationBps
+    ) private pure returns (PriceResultV2 memory) {
+        return PriceResultV2({
+            status: status,
+            source: source,
+            priceUsdMantissa: priceUsdMantissa,
+            priceUsdExponent10: priceUsdExponent10,
+            quoteSpotDeviationBps: deviationBps
+        });
+    }
+
+    function _toLegacyPriceResult(
+        PriceResultV2 memory resultV2
+    ) private pure returns (PriceResult memory) {
+        if (resultV2.status != PriceStatus.OK) {
+            return _result(
+                resultV2.status,
+                resultV2.source,
+                0,
+                resultV2.quoteSpotDeviationBps
+            );
+        }
+        uint256 priceUsdX18 = _scientificToX18(
+            resultV2.priceUsdMantissa,
+            resultV2.priceUsdExponent10
+        );
         if (
             priceUsdX18 == 0
                 || priceUsdX18 > uint256(type(int256).max)
         ) {
-            return 0;
+            return _result(
+                PriceStatus.UNAVAILABLE,
+                PriceSource.NONE,
+                0,
+                0
+            );
         }
-        return priceUsdX18;
+        return _result(
+            PriceStatus.OK,
+            resultV2.source,
+            priceUsdX18,
+            resultV2.quoteSpotDeviationBps
+        );
+    }
+
+    function _priceFromQuote(
+        uint256 anchorUsdX18,
+        uint256 amountIn,
+        uint256 amountOut,
+        uint8 tokenDecimals
+    ) private pure returns (bool, uint256, int32) {
+        int32 exponentAdjustment = int32(uint32(tokenDecimals)) - 36;
+        return _scientificFromMulDiv(
+            anchorUsdX18,
+            amountIn,
+            amountOut,
+            exponentAdjustment
+        );
+    }
+
+    function _scientificFromInteger(
+        uint256 value,
+        int32 exponentAdjustment
+    ) private pure returns (bool, uint256, int32) {
+        if (value == 0) return (false, 0, 0);
+        uint8 digits = _decimalDigits(value);
+        uint256 mantissa;
+        int32 exponent10 = exponentAdjustment;
+        if (digits > PRICE_MANTISSA_DIGITS) {
+            uint8 shift = digits - PRICE_MANTISSA_DIGITS;
+            mantissa = value / _pow10(shift);
+            exponent10 += int32(uint32(shift));
+        } else if (digits < PRICE_MANTISSA_DIGITS) {
+            uint8 shift = PRICE_MANTISSA_DIGITS - digits;
+            mantissa = value * _pow10(shift);
+            exponent10 -= int32(uint32(shift));
+        } else {
+            mantissa = value;
+        }
+        return (true, mantissa, exponent10);
+    }
+
+    function _scientificFromMulDiv(
+        uint256 left,
+        uint256 right,
+        uint256 denominator,
+        int32 exponentAdjustment
+    ) private pure returns (bool, uint256, int32) {
+        if (left == 0 || right == 0 || denominator == 0) {
+            return (false, 0, 0);
+        }
+        (bool leftOk, uint256 leftMantissa, int32 leftExponent) =
+            _scientificFromInteger(left, 0);
+        (bool rightOk, uint256 rightMantissa, int32 rightExponent) =
+            _scientificFromInteger(right, 0);
+        (
+            bool denominatorOk,
+            uint256 denominatorMantissa,
+            int32 denominatorExponent
+        ) = _scientificFromInteger(denominator, 0);
+        if (!leftOk || !rightOk || !denominatorOk) {
+            return (false, 0, 0);
+        }
+
+        uint256 mantissa = _mulDiv(
+            leftMantissa,
+            rightMantissa,
+            denominatorMantissa
+        );
+        if (mantissa == 0) return (false, 0, 0);
+        int32 exponent10 = leftExponent + rightExponent
+            - denominatorExponent + exponentAdjustment;
+        while (mantissa < PRICE_MANTISSA_MIN) {
+            mantissa *= 10;
+            exponent10 -= 1;
+        }
+        while (mantissa >= PRICE_MANTISSA_BASE) {
+            mantissa /= 10;
+            exponent10 += 1;
+        }
+        return (true, mantissa, exponent10);
+    }
+
+    function _scientificToX18(
+        uint256 mantissa,
+        int32 exponent10
+    ) private pure returns (uint256) {
+        if (mantissa == 0) return 0;
+        int256 scaleExponent = int256(exponent10) + 18;
+        if (scaleExponent >= 0) {
+            if (scaleExponent > 77) return 0;
+            uint256 scale = _pow10(uint8(uint256(scaleExponent)));
+            if (mantissa > type(uint256).max / scale) return 0;
+            return mantissa * scale;
+        }
+        uint256 divisorExponent = uint256(-scaleExponent);
+        if (divisorExponent > 77) return 0;
+        return mantissa / _pow10(uint8(divisorExponent));
+    }
+
+    function _decimalDigits(
+        uint256 value
+    ) private pure returns (uint8 digits) {
+        while (value > 0) {
+            digits += 1;
+            value /= 10;
+        }
     }
 
     function _absDiffBps(

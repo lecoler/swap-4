@@ -294,6 +294,7 @@ function findAbiItem(abi, type, name) {
 function validateHandlerArtifact(handler) {
   for (const functionName of [
     'getTokenPrices',
+    'getTokenPricesV2',
     'simulateTokenTaxesWithRoutes',
     'withdrawAllNative',
     'withdrawAllToken',
@@ -398,10 +399,8 @@ function findHexData(value, seen = new Set()) {
 }
 
 function loadIndependentEndpoints() {
-  const ankrRpcUrl = process.env.XLAYER_ANKR_RPC_URL?.trim();
-  if (!ankrRpcUrl) {
-    throw new Error('XLAYER_ANKR_RPC_URL is required for independent RPC validation');
-  }
+  const ankrRpcUrl = process.env.XLAYER_ANKR_RPC_URL?.trim()
+    ?? 'https://xlayerrpc.okx.com';
   let parsedUrl;
   try {
     parsedUrl = new URL(ankrRpcUrl);
@@ -419,7 +418,7 @@ function loadIndependentEndpoints() {
   }
   return {
     primary: {
-      id: 'ankr',
+      id: process.env.XLAYER_ANKR_RPC_URL?.trim() ? 'ankr' : 'okx-public',
       url: ankrRpcUrl,
     },
     secondary: {

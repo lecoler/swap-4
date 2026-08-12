@@ -123,6 +123,53 @@ const QUOTE_ENGINE_ABI = [
     outputs: [{ name: 'result', type: 'tuple', components: QUOTE_RESULT_COMPONENTS }],
   },
 ];
+const INFINITY_ADAPTER_PARAMETERS = [
+  {
+    name: 'pool',
+    type: 'tuple',
+    components: [
+      { name: 'poolId', type: 'bytes32' },
+      { name: 'venueKey', type: 'bytes32' },
+      { name: 'poolManager', type: 'address' },
+      { name: 'currency0', type: 'address' },
+      { name: 'currency1', type: 'address' },
+      { name: 'hooks', type: 'address' },
+      { name: 'fee', type: 'uint24' },
+      { name: 'tickSpacing', type: 'int24' },
+      { name: 'parameters', type: 'bytes32' },
+      { name: 'hookData', type: 'bytes' },
+      { name: 'hookDataHash', type: 'bytes32' },
+      { name: 'quoteEnabled', type: 'bool' },
+      { name: 'swapEnabled', type: 'bool' },
+      { name: 'hookStatus', type: 'uint8' },
+      { name: 'extraData', type: 'bytes' },
+    ],
+  },
+  { name: 'zeroForOne', type: 'bool' },
+];
+const UNISWAP_V4_ADAPTER_PARAMETERS = [
+  {
+    name: 'pool',
+    type: 'tuple',
+    components: [
+      { name: 'poolId', type: 'bytes32' },
+      { name: 'venueKey', type: 'bytes32' },
+      { name: 'poolManager', type: 'address' },
+      { name: 'currency0', type: 'address' },
+      { name: 'currency1', type: 'address' },
+      { name: 'fee', type: 'uint24' },
+      { name: 'tickSpacing', type: 'int24' },
+      { name: 'hooks', type: 'address' },
+      { name: 'hookData', type: 'bytes' },
+      { name: 'hookDataHash', type: 'bytes32' },
+      { name: 'quoteEnabled', type: 'bool' },
+      { name: 'swapEnabled', type: 'bool' },
+      { name: 'hookStatus', type: 'uint8' },
+      { name: 'extraData', type: 'bytes' },
+    ],
+  },
+  { name: 'zeroForOne', type: 'bool' },
+];
 
 const MOCK_SOURCE = `
 // SPDX-License-Identifier: MIT
@@ -343,6 +390,10 @@ function findAbiItem(abi, type, name) {
 }
 
 function validateAbi(compiled) {
+  assert(
+    findAbiItem(compiled.handler.abi, 'function', 'getTokenPricesV2'),
+    'getTokenPricesV2 ABI missing',
+  );
   const internalCall = findAbiItem(compiled.handler.abi, 'function', 'simulateTokenTaxes');
   const routedCall = findAbiItem(compiled.handler.abi, 'function', 'simulateTokenTaxesWithRoutes');
   assert(internalCall, 'simulateTokenTaxes ABI missing');
@@ -844,6 +895,29 @@ function reverseLiveAdapterData(leg) {
       [{ name: 'path', type: 'bytes' }],
       [`0x${raw.slice(46)}${raw.slice(40, 46)}${raw.slice(0, 40)}`],
     );
+  }
+  if (Number(leg.protocolType) === 2) {
+    const [pool, zeroForOne] = decodeAbiParameters(
+      INFINITY_ADAPTER_PARAMETERS,
+      leg.adapterData,
+    );
+    return encodeAbiParameters(
+      INFINITY_ADAPTER_PARAMETERS,
+      [pool, !zeroForOne],
+    );
+  }
+  if (Number(leg.protocolType) === 4) {
+    const [pool, zeroForOne] = decodeAbiParameters(
+      UNISWAP_V4_ADAPTER_PARAMETERS,
+      leg.adapterData,
+    );
+    return encodeAbiParameters(
+      UNISWAP_V4_ADAPTER_PARAMETERS,
+      [pool, !zeroForOne],
+    );
+  }
+  if (Number(leg.protocolType) === 5) {
+    return leg.adapterData;
   }
   throw new Error(`unsupported paired tax protocol: ${leg.protocolType}`);
 }

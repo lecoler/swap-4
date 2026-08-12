@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "migrationId": "arbitrum-handler-price-v2",
+  "chainId": 42161,
+  "fixedTaxSampleWei": "100000000000000",
+  "oldHandler": {
+    "address": "0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17",
+    "deploymentTxHash": "0x6d5802443df992189588b89d58bc5b9d2f6eb7602647badfefefd8208bc32f98",
+    "deploymentBlock": "487200166",
+    "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "runtimeBytes": 15219,
+    "runtimeHash": "0xa451250b21ab88d1e0fa2e6547bc6301e740896d14495a2f0217cf8bfe660ff6",
+    "balanceWeiAtSnapshot": "100000000000000",
+    "snapshotBlock": "493717322",
+    "snapshotAt": "2026-08-12T17:09:10+08:00"
+  },
+  "newHandler": null,
+  "frontendSwitch": null,
+  "withdrawal": {
+    "status": "not-ready",
+    "txHash": null
+  }
+}

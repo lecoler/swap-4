@@ -6,6 +6,7 @@ import type { Token } from '../routefi/types';
 import { queueReadMulticall } from '../rpc/read-multicall';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import { handlerInternalAnchorPriceAbi } from './handler-internal-anchor-price-abi';
+import { handlerLegacyScientificPriceAbi } from './handler-legacy-scientific-price-abi';
 import { handlerPriceAbi } from './handler-price-abi';
 import { handlerScientificPriceAbi } from './handler-scientific-price-abi';
 import {
@@ -132,9 +133,12 @@ function decodeHandlerInternalAnchorPrices(input: {
 function decodeHandlerScientificPrices(input: {
   tokens: readonly Token[];
   returnData: Hex;
+  legacy?: boolean;
 }): Record<string, number> {
   const decoded = decodeFunctionResult({
-    abi: handlerScientificPriceAbi,
+    abi: input.legacy
+      ? handlerLegacyScientificPriceAbi
+      : handlerScientificPriceAbi,
     functionName: 'getTokenPricesV2',
     data: input.returnData,
   }) as readonly HandlerScientificPriceResult[];
@@ -184,16 +188,21 @@ export function buildHandlerPriceReadItem(input: {
   const tokens = uniqueTokens(input.tokens);
   const requests = buildHandlerPriceRequests(tokens, input.poolKinds);
   if (!requests.length) return undefined;
+  const scientificPrice = handlerUsesScientificPrice(input.chainId);
   return {
     id: input.id ?? 'handler.price',
     target: handlerAddress,
     allowFailure: input.allowFailure ?? true,
     callData: encodeFunctionData({
-      abi: handlerPriceAbi,
-      functionName: 'getTokenPrices',
+      abi: scientificPrice
+        ? handlerLegacyScientificPriceAbi
+        : handlerPriceAbi,
+      functionName: scientificPrice ? 'getTokenPricesV2' : 'getTokenPrices',
       args: [routeFi, requests],
     }),
-    decode: (returnData) => decodeHandlerTokenPrices({ tokens, returnData }),
+    decode: (returnData) => scientificPrice
+      ? decodeHandlerScientificPrices({ tokens, returnData, legacy: true })
+      : decodeHandlerTokenPrices({ tokens, returnData }),
   };
 }
 
@@ -251,8 +260,12 @@ async function loadHandlerTokenPrices(input: {
     }));
   }
   const data = encodeFunctionData({
-    abi: handlerPriceAbi,
-    functionName: 'getTokenPrices',
+    abi: handlerUsesScientificPrice(input.chainId)
+      ? handlerLegacyScientificPriceAbi
+      : handlerPriceAbi,
+    functionName: handlerUsesScientificPrice(input.chainId)
+      ? 'getTokenPricesV2'
+      : 'getTokenPrices',
     args: [routeFi, requests],
   });
   const responseData = input.client
@@ -263,7 +276,13 @@ async function loadHandlerTokenPrices(input: {
         callData: data,
       })).returnData;
   if (!responseData || responseData === '0x') return {};
-  const output = decodeHandlerTokenPrices({ tokens, returnData: responseData });
+  const output = handlerUsesScientificPrice(input.chainId)
+    ? decodeHandlerScientificPrices({
+        tokens,
+        returnData: responseData,
+        legacy: true,
+      })
+    : decodeHandlerTokenPrices({ tokens, returnData: responseData });
   if (__DEV_EVENT_LOG__) {
     logDevEvent('handler-price', 'prices:end', () => ({
       chainId: input.chainId,

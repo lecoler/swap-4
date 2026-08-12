@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "migrationId": "ethereum-handler-price-v2",
+  "chainId": 1,
+  "fixedTaxSampleWei": "100000000000000",
+  "oldHandler": {
+    "address": "0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042",
+    "deploymentTxHash": "0xb9703769732dc52e36415d812489c029c5c8cdacbfafc3e8c1c3614bf5740c2f",
+    "deploymentBlock": "25601925",
+    "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "runtimeBytes": 14894,
+    "runtimeHash": "0xa2d25a399b547199c42423e7e23b90145c1cfed09c439bd43dd0d0864da01a61",
+    "balanceWeiAtSnapshot": "100000000000000",
+    "snapshotBlock": "25737907",
+    "snapshotAt": "2026-08-12T17:09:10+08:00"
+  },
+  "newHandler": null,
+  "frontendSwitch": null,
+  "withdrawal": {
+    "status": "not-ready",
+    "txHash": null
+  }
+}

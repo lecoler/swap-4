@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "migrationId": "pgp-handler-price-v2",
+  "chainId": 860621,
+  "fixedTaxSampleWei": "10000000000000000000",
+  "oldHandler": {
+    "address": "0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17",
+    "deploymentTxHash": "0x204cd8ea6b57814ad904472460856363b3a60bb83bc4f0ef739d3e75ff2aeb18",
+    "deploymentBlock": "7418249",
+    "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "runtimeBytes": 17211,
+    "runtimeHash": "0x54d221dbb339819e59156c8f4146696a747c4dda2acaa1c418062e84ac563d42",
+    "balanceWeiAtSnapshot": "10000000000000000000",
+    "snapshotBlock": "7944647",
+    "snapshotAt": "2026-08-12T17:09:10+08:00"
+  },
+  "newHandler": null,
+  "frontendSwitch": null,
+  "withdrawal": {
+    "status": "not-ready",
+    "txHash": null
+  }
+}
