@@ -4,6 +4,7 @@ import {
   getDefaultStaticDataPersistentCache,
   persistStaticDataCache,
   readStaticDataCacheWithLegacy,
+  staticDataCacheActiveKeys,
   type StaticDataPersistentCache,
 } from './persistent-cache';
 import { combineSignal, waitForRetry } from './request-runtime';
@@ -93,7 +94,12 @@ async function readCache(context: AnnouncementResourceContext): Promise<CachedAn
   }
 }
 
-function persistCacheLater(context: AnnouncementResourceContext, value: CachedAnnouncements): void {
+function persistCacheLater(
+  context: AnnouncementResourceContext,
+  value: CachedAnnouncements,
+  manifest: StaticDataManifest,
+  valueByteLength: number,
+): void {
   MEMORY_CACHE.set(context.loadManifest, value);
   const persist = () => {
     void persistStaticDataCache({
@@ -102,6 +108,11 @@ function persistCacheLater(context: AnnouncementResourceContext, value: CachedAn
       legacyKey: ANNOUNCEMENT_LEGACY_CACHE_KEY,
       legacyStorage: context.storage,
       value,
+      writeOptions: {
+        valueByteLength,
+        activeKeys: staticDataCacheActiveKeys(manifest),
+        protectedKeys: [ANNOUNCEMENT_CACHE_KEY],
+      },
     });
   };
   if (typeof globalThis.requestIdleCallback === 'function') {
@@ -115,7 +126,7 @@ async function requestAnnouncements(
   context: AnnouncementResourceContext,
   entry: StaticResourceEntry,
   signal?: AbortSignal,
-): Promise<AnnouncementsPayload> {
+): Promise<{ payload: AnnouncementsPayload; valueByteLength: number }> {
   if (!context.baseUrl) throw new Error('Static data is disabled');
   const request = combineSignal(signal, context.requestTimeoutMs);
   try {
@@ -126,7 +137,10 @@ async function requestAnnouncements(
     });
     const bytes = await readBytes(response);
     if (await sha256Hex(bytes) !== entry.hash) throw new Error('Announcement payload hash mismatch');
-    return parseAnnouncementsPayload(JSON.parse(decodeUtf8(bytes)) as unknown, { entry });
+    return {
+      payload: parseAnnouncementsPayload(JSON.parse(decodeUtf8(bytes)) as unknown, { entry }),
+      valueByteLength: bytes.byteLength,
+    };
   } finally {
     request.cleanup();
   }
@@ -164,8 +178,8 @@ export async function getAnnouncements(
 
   const attempt = async (): Promise<StaticDataResult<AnnouncementsPayload>> => {
     try {
-      const payload = await requestAnnouncements(context, entry, options.signal);
-      persistCacheLater(context, { schemaVersion: 1, entry, payload });
+      const { payload, valueByteLength } = await requestAnnouncements(context, entry, options.signal);
+      persistCacheLater(context, { schemaVersion: 1, entry, payload }, manifest, valueByteLength);
       return { data: payload, source: 'fresh', revision: manifest.revision, version: entry.version, hash: entry.hash };
     } catch (error) {
       if (options.signal?.aborted) throw error;

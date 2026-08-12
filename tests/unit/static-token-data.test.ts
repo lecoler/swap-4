@@ -167,6 +167,11 @@ describe('static token data', () => {
     await vi.waitFor(() => {
       expect(persistent.values.get('token-list:56')).toMatchObject({ entry: { hash } });
     });
+    expect(persistent.writes[persistent.writes.length - 1]?.options).toEqual({
+      valueByteLength: payloadBytes.byteLength,
+      activeKeys: ['token-list:56'],
+      protectedKeys: ['token-list:56', 'token-ranking:56'],
+    });
     expect([...values.keys()].some((key) => key.includes(encodeURIComponent('/testResources')))).toBe(false);
     await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'cached', data: payload });
     expect(fetcher).toHaveBeenCalledTimes(2);

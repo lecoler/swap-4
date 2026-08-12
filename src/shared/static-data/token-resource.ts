@@ -3,6 +3,8 @@ import {
   getDefaultStaticDataPersistentCache,
   persistStaticDataCache,
   readStaticDataCacheWithLegacy,
+  staticDataCacheActiveKeys,
+  staticDataCacheProtectedChainKeys,
   type StaticDataPersistentCache,
 } from './persistent-cache';
 import { parseTokenListPayload, parseTokenRankingPayload } from './token-schema';
@@ -135,6 +137,8 @@ function writeTokenListCache(
   context: TokenResourceContext,
   chainId: number,
   value: CachedTokenList,
+  manifest: StaticDataManifest,
+  valueByteLength: number,
 ): void {
   const key = tokenListCacheKey(chainId);
   writeMemoryCache(context, key, value);
@@ -144,6 +148,11 @@ function writeTokenListCache(
     legacyKey: tokenListLegacyCacheKey(chainId),
     legacyStorage: context.storage,
     value,
+    writeOptions: {
+      valueByteLength,
+      activeKeys: staticDataCacheActiveKeys(manifest),
+      protectedKeys: staticDataCacheProtectedChainKeys(chainId),
+    },
   });
 }
 
@@ -186,6 +195,8 @@ function writeTokenRankingCache(
   context: TokenResourceContext,
   chainId: number,
   value: CachedTokenRanking,
+  manifest: StaticDataManifest,
+  valueByteLength: number,
 ): void {
   const key = tokenRankingCacheKey(chainId);
   writeMemoryCache(context, key, value);
@@ -195,6 +206,11 @@ function writeTokenRankingCache(
     legacyKey: tokenRankingLegacyCacheKey(chainId),
     legacyStorage: context.storage,
     value,
+    writeOptions: {
+      valueByteLength,
+      activeKeys: staticDataCacheActiveKeys(manifest),
+      protectedKeys: staticDataCacheProtectedChainKeys(chainId),
+    },
   });
 }
 
@@ -246,7 +262,13 @@ export async function getTokenList(
         const payloadBytes = await context.readBytes(payloadResponse, TOKEN_LIST_MAX_BYTES);
         if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token list payload hash mismatch');
         const payload = parseTokenListPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
-        writeTokenListCache(context, chainId, { schemaVersion: 2, entry, payload });
+        writeTokenListCache(
+          context,
+          chainId,
+          { schemaVersion: 2, entry, payload },
+          manifest,
+          payloadBytes.byteLength,
+        );
         return {
           data: payload,
           source: 'fresh',
@@ -315,7 +337,13 @@ export async function getTokenRanking(
         const payloadBytes = await context.readBytes(payloadResponse, TOKEN_RANKING_MAX_BYTES);
         if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token ranking payload hash mismatch');
         const payload = parseTokenRankingPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
-        writeTokenRankingCache(context, chainId, { schemaVersion: 2, entry, payload });
+        writeTokenRankingCache(
+          context,
+          chainId,
+          { schemaVersion: 2, entry, payload },
+          manifest,
+          payloadBytes.byteLength,
+        );
         return {
           data: payload,
           source: 'fresh',

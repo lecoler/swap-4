@@ -274,6 +274,10 @@ describe('static data client request scheduling', () => {
     await vi.runAllTimersAsync();
     expect(write).toHaveBeenCalledWith('announcements', expect.objectContaining({
       payload: expect.objectContaining({ announcements: expect.any(Array) }),
+    }), expect.objectContaining({
+      activeKeys: expect.arrayContaining(['announcements']),
+      protectedKeys: ['announcements'],
+      valueByteLength: fixture.announcementBytes.byteLength,
     }));
     expect(setItem).not.toHaveBeenCalled();
   });

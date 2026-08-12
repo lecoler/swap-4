@@ -157,6 +157,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - Token List、Token Ranking 与 Announcements 的 last-known-good 已迁入独立
   IndexedDB `w.staticDataCache.v1/resources`，新网络结果不再占用 localStorage；每个
   static-data client 保留内存热层，IndexedDB 不可用时继续以会话内存和网络工作。
+  数据库内部 schema 已升级为 2，并使用 `resourceMetadata` 维护近似字节数和 LRU 时间；
+  Token List/Ranking 各最多缓存 16 条链、公告固定一条，合计采用 32 MiB 软上限。
+  超限清理优先移除当前 Manifest 外的数据，再移除最久未使用的非当前链整份快照，
+  不截断单份业务列表；当前链两类记录与本次写入 key 始终受保护。
   旧 localStorage 三类 key 只读迁移保留 3 个后续稳定版本，校验和 IDB 事务成功后才删除；
   到期清理由 `STATIC-DATA-IDB-V1-LOCALSTORAGE-MIGRATION` 待办提醒。
 - 界面语言现支持简体中文、繁体中文、English、한국어、日本語；韩语和日语沿现有

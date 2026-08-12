@@ -161,6 +161,11 @@ describe('static token ranking data', () => {
     await vi.waitFor(() => {
       expect(persistent.values.get('token-ranking:56')).toMatchObject({ entry: { hash } });
     });
+    expect(persistent.writes[persistent.writes.length - 1]?.options).toEqual({
+      valueByteLength: payloadBytes.byteLength,
+      activeKeys: ['token-ranking:56'],
+      protectedKeys: ['token-list:56', 'token-ranking:56'],
+    });
 
     const cachedClient = createStaticDataClient({
       baseUrl: '/testResources',
