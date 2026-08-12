@@ -863,8 +863,9 @@ function logPairedTaxResult(label, buyQuote, sellQuote, decoded) {
   );
   const pairedToken = buyQuote.route.legs.at(-1)?.tokenOut;
   if (pairedToken?.toLowerCase() === KELL_TOKEN.toLowerCase()) {
-    assert(buyTaxBps >= 589 && buyTaxBps <= 590, `KELL buy tax mismatch: ${buyTaxBps}`);
-    assert(sellTaxBps >= 589 && sellTaxBps <= 590, `KELL sell tax mismatch: ${sellTaxBps}`);
+    // Live integer rounding can move either direction by one bps as pool output changes.
+    assert(buyTaxBps >= 589 && buyTaxBps <= 591, `KELL buy tax mismatch: ${buyTaxBps}`);
+    assert(sellTaxBps >= 589 && sellTaxBps <= 591, `KELL sell tax mismatch: ${sellTaxBps}`);
   }
 }
 

@@ -2,13 +2,14 @@ import type { EvmHandlerProfile } from '../../chain-registration';
 
 /**
  * Verified Arbitrum One deployment:
- * https://arbiscan.io/address/0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17
+ * https://arbiscan.io/address/0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3
  */
 export const ARBITRUM_HANDLER_PROFILE = {
   chainId: 42161,
-  address: '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
-  schemaVersion: 'arbitrum-handler-v1-internal-anchor',
+  address: '0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3',
+  schemaVersion: 'arbitrum-handler-v2-scientific-price',
   priceMode: 'internal-anchor',
+  priceFormat: 'usd-scientific-v2',
   poolDetection: false,
   routedTax: true,
   independentTax: false,

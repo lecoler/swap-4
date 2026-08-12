@@ -13,10 +13,10 @@ export const X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS =
   '0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59' as const;
 export const X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS =
   '0xA9924b503955c82e665415c03Fd8BE4D0B4efB37' as const;
-// Verified on X Layer:
-// https://web3.okx.com/zh-hans/explorer/x-layer/evm/address/0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17
+// Funded price V2 Handler verified by two independent X Layer RPCs:
+// https://www.oklink.com/x-layer/address/0xd8E86f547dfD20328536F80db59aAE73D800037E
 export const X_LAYER_HANDLER_ADDRESS =
-  '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17' as const;
+  '0xd8E86f547dfD20328536F80db59aAE73D800037E' as const;
 export const X_LAYER_POTATOSWAP_VENUE_KEY =
   '0xe1fff7275702fb7bdb38dec4d3e55fae9e8bcc7a7f1da9e828819f75bee600cb' as const;
 // Verified from the X Layer QuoteEngine route at block 66190226:

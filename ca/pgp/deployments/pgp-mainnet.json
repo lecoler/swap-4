@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
   "chainId": 860621,
-  "handlerAddress": "0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17",
-  "deploymentTxHash": "0x204cd8ea6b57814ad904472460856363b3a60bb83bc4f0ef739d3e75ff2aeb18",
-  "fundingTxHash": "0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4"
+  "handlerAddress": "0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3",
+  "deploymentTxHash": "0xdd4ff97eec7896b7107c4a22272df301baa3baee86922ee39f26f280ae2c27d9",
+  "fundingTxHash": "0x75573a4f34835a8e02e406e0e27498e7ef5b454760aa5ee8f4cfe56e00e9b52f"
 }

@@ -45,9 +45,10 @@ describe('Arbitrum One production profiles', () => {
   it('uses the funded and verified Handler deployment record atomically', () => {
     expect(ARBITRUM_HANDLER_PROFILE).toMatchObject({
       chainId: 42161,
-      address: '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
-      schemaVersion: 'arbitrum-handler-v1-internal-anchor',
+      address: '0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3',
+      schemaVersion: 'arbitrum-handler-v2-scientific-price',
       priceMode: 'internal-anchor',
+      priceFormat: 'usd-scientific-v2',
       poolDetection: false,
       routedTax: true,
       independentTax: false,
@@ -57,8 +58,8 @@ describe('Arbitrum One production profiles', () => {
       schemaVersion: 1,
       chainId: 42161,
       handlerAddress: ARBITRUM_HANDLER_PROFILE.address,
-      deploymentTxHash: '0x6d5802443df992189588b89d58bc5b9d2f6eb7602647badfefefd8208bc32f98',
-      fundingTxHash: '0x29f2ff0d22a2d098b4da4504de9c39044eaa9e380064674a9704a684e5bf80a3',
+      deploymentTxHash: '0x5f4d61a4a86a4688927784c622d67a285177cc8bfdde0cd81d00b47c6e28cc2a',
+      fundingTxHash: '0xd4495eae4c4ede3f8ccf241755c702d52560484152d67866499c211bed9858ac',
     });
   });
 

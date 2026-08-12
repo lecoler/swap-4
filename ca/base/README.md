@@ -1,12 +1,12 @@
 # Base Handler
 
-本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。internal-anchor Handler 已部署至 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`，充值固定 `0.0001 ETH` 测税样本并完成前端生产切换。
+本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。科学计数价格 V2 Handler 已部署至 `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`，充值固定 `0.0001 ETH` 测税样本并完成前端生产切换；旧 Handler 仅保留在迁移快照中，尚未提取主币。
 
 ## 当前能力
 
 - 当前前端 RouteFi Profile 传入 QuoteEngine `0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1` 与 SwapExecutor `0xF497cD44341ECeb9127d5B63cf0823e34A7724F0`；二者由用户提供并确认，本次迁移未在仓库内重新执行链上复核，仍只作为调用参数，不改变已部署 Handler runtime。
 - `Handler.sol`
-  - `getTokenPrices(address quoteEngine, address[] tokens)`：QuoteEngine 由前端按当前 Base RouteFi Profile 显式传入，合约不保存任何 RouteFi 地址。方法通过普通 `call` 执行 QuoteEngine，前端只允许使用 direct `eth_call`。
+  - `getTokenPricesV2(address quoteEngine, address[] tokens)`：QuoteEngine 由前端按当前 Base RouteFi Profile 显式传入，合约不保存任何 RouteFi 地址；返回 `mantissa × 10^exponent10` 科学计数价格。旧 `getTokenPrices` 仅保留回滚兼容。方法通过普通 `call` 执行 QuoteEngine，前端只允许使用 direct `eth_call`。
   - ETH/WETH 直接返回 Chainlink ETH/USD；其他 token 使用约 10 美元等值 WETH 执行独立 `quoteBestExactInput(WETH -> token)`，因此现价不再依赖用户当前交易 Route 或方向。
   - 完整 Route 的 leg 都能读取 V2/V3 pool spot 时返回 `POOL_SPOT`，计算为 `ETH/USD ÷ tokenPerWETH`。V4、Infinity、Custom Router、Native Bridge 或池读取失败但 Quote 有合法正输出时，使用探测 `amountIn/amountOut` 返回 `QUOTE_ESTIMATE` 近似展示价。
   - `quoteSpotDeviationBps` 只作为 `POOL_SPOT` 诊断值，不再因为偏差超过固定阈值拒绝正价格。`QUOTE_ESTIMATE` 的偏差字段固定为 0，避免伪造不存在的 spot 比较。
@@ -18,8 +18,8 @@
   - 不包含 `detectTokenPoolTypes`，Base 前端不得发起该读取。
 - `deployments/base-mainnet.json`
   - 版本化、外置的 Base Handler 部署记录。
-  - 当前已验收地址为 `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`。
-  - 部署交易为 `0xeed7a9742a898bd5890f363ba21d8685a5370d821e4dde05b710a3fd1063b929`，充值交易为 `0xea086c521f127689a5394cdc516816c407e0e745470b6a6787a193cbcc8d48c6`。
+  - 当前已验收地址为 `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`。
+  - 部署交易为 `0xe8cdf20533359340da83fd09300c06322daa7fbc9475dfb141f778c7d0d6ca0d`，充值交易为 `0x903e791cff04dc86e2ef945985ce914a97fdce2d3bb5f553992020d986acfcd4`。
   - Handler 地址不从 `.env` 读取，也不与前端 Handler 配置共用同一个文件。
   - 前端已在独立 `handler-config.ts` 配置同一已验收地址；两份配置仍保持独立来源。
 - `.env.example`
@@ -87,20 +87,20 @@ pnpm run withdraw:handler:base -- --token <代币地址> --confirm-token <同一
 - 预期网络：`Base Mainnet / chainId 8453`。
 - 预期部署账户与 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
 - 构造参数：无。
-- 源码 SHA-256：`6a359dec8ea0e71fb5211b0b99df509998f643ecddc24eb24b5deb2dea7f2664`。
-- creation bytecode：`15,247 bytes`，Keccak-256 `0x65af8a8ebafb54ce11cc3e7ba3155c718e10af8524535f280e23eff5bf3c9541`。
-- 注入上述 owner 后的预期 runtime：`15,168 bytes`，Keccak-256 `0xc95f266ac7dee9735793bff1f1904a32e394b069f22c4ec72e972b9fc54aeac3`。
+- 源码 SHA-256：`1017d8a107b724d78753eb24fea17d1ce6173fe1cecc4e83cb3842f103fd85eb`。
+- creation bytecode：`17,412 bytes`，Keccak-256 `0xf69e63f873ca535b6b708d9e33e1176898cb466b5b7254178dce9bfda2ba16d7`。
+- 注入上述 owner 后的预期 runtime：`17,333 bytes`，Keccak-256 `0x1536a600885dc7297254faf5e247374595efc994270c8bb7045ec21185e7dc7b`。
 - 编译：Solidity `0.8.34`、optimizer enabled、runs `200`、`viaIR=true`、`metadata.appendCBOR=false`。
 
 ## 当前只读结论
 
-- 当前源码已通过 Base PublicNode state override 只读门禁：ETH/WETH 使用 `ORACLE`，USDC/EURC 使用 `POOL_SPOT`，模拟 V4 路线使用 `QUOTE_ESTIMATE`；零地址/无 runtime QuoteEngine、无 runtime token、Oracle stale、Sequencer down 和超过 20 项批次均按预期拒绝或逐项隔离。
-- 已验收部署地址：`0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155`；部署交易 `0xeed7a9742a898bd5890f363ba21d8685a5370d821e4dde05b710a3fd1063b929`，receipt success。
+- 当前源码已通过 Base PublicNode state override 只读门禁：科学计数 V2 下 ETH/WETH 使用 `ORACLE`，USDC/EURC 使用 `POOL_SPOT`，模拟 V4 路线使用 `QUOTE_ESTIMATE`；零地址/无 runtime QuoteEngine、无 runtime token、Oracle stale、Sequencer down 和超过 20 项批次均按预期拒绝或逐项隔离。
+- 已验收部署地址：`0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`；部署交易 `0xe8cdf20533359340da83fd09300c06322daa7fbc9475dfb141f778c7d0d6ca0d`，receipt success。
 - 部署交易为该地址的直接合约创建，发送方与 immutable owner 均为 `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`；creation input 长度和 hash、链上 runtime 长度和 hash 均与本地候选完全一致。
 - EIP-1967 implementation、admin、beacon 三个槽均为零，确认不是代理；链上余额已只读确认为固定样本 `0.0001 ETH`。
-- 当前 internal-anchor Handler 的 creation/runtime 为 `15,247 / 15,168 bytes`，低于 EIP-170 的 `24,576 bytes` 上限。
+- 当前科学计数 internal-anchor Handler 的 creation/runtime 为 `17,412 / 17,333 bytes`，低于 EIP-170 的 `24,576 bytes` 上限。
 - 合约对真实 USDC/EURC 独立执行内部 WETH 锚定寻路并优先返回池现货比例；EURC 当前 Quote/spot 诊断偏差超过旧 `1000 bps` 阈值时仍返回 `POOL_SPOT`，符合“偏差仅诊断、不拒绝正价格”的规则。
 - Base Sequencer Uptime Feed 已通过 Base 官方 RPC 与 PublicNode 的 proxy/runtime/round/aggregator 校验；Sequencer-down 状态覆盖返回 `SEQUENCER_UNAVAILABLE` 和零价格。
 - 部署后 USDC 的 `0.0001 ETH` V2/V3 direct-reverse 向量已使用合约真实预充值余额通过买入、卖出、转账三阶段 `eth_call`，`statusBits=7`、`failedStage=0`，调用前后链上余额保持 `0.0001 ETH`。
 - 部署后提款只读门禁确认：owner 在零余额时返回 `NoNativeToWithdraw`，非 owner 返回 `Unauthorized`；临时余额覆盖下 owner 成功、非 owner 仍返回 `Unauthorized`，真实链上余额未改变。
-- 充值交易 `0xea086c521f127689a5394cdc516816c407e0e745470b6a6787a193cbcc8d48c6` 已成功向新 Handler 转入精确 `0.0001 ETH`；部署前、部署后、充值余额与前端接入门禁均已通过。后续不得自动追加充值或提高样本上限，资产提取仍必须走本目录的人工确认脚本。
+- 充值交易 `0x903e791cff04dc86e2ef945985ce914a97fdce2d3bb5f553992020d986acfcd4` 已成功向当前 Handler 转入精确 `0.0001 ETH`；部署前、部署后、充值余额与前端科学计数 ABI 接入门禁均已通过。后续不得自动追加充值或提高样本上限，旧 Handler 主币提取必须等待用户统一命令。

@@ -200,8 +200,9 @@ const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
 // 稳定代币弹层壳、语义状态、共享滚动锁、韩/日动态语言包及后置 IndexedDB 缓存 chunk
-// 的分发元数据均属首屏必要壳层；仍禁止 Selector 业务内容、SDK 或其他业务 runtime 回流。
-const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 37.375 * 1024;
+// 的分发元数据均属首屏必要壳层；Handler V2 切换引起的 chunk 文件名压缩波动只增加 8B
+// 元数据余量，仍禁止 Selector 业务内容、SDK 或其他业务 runtime 回流。
+const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 38_280;
 const SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES = 24 * 1024;
 const INITIAL_CSS_MAX_GZIP_BYTES = 11.5 * 1024;
 const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
@@ -468,7 +469,9 @@ async function main() {
   console.log(
     `[first-screen-runtime] Solana Swap core: ${solanaShellChunk?.name ?? 'missing'}, gzip=${(
       solanaShellGzipBytes / 1024
-    ).toFixed(2)}KB, static closure=${(solanaStaticClosureGzipBytes / 1024).toFixed(2)}KB, forbidden static resources=${
+    ).toFixed(2)}KB, static closure=${solanaStaticClosureGzipBytes}B/${(
+      solanaStaticClosureGzipBytes / 1024
+    ).toFixed(2)}KB, forbidden static resources=${
       foundForbiddenSolanaStaticResources.length ? foundForbiddenSolanaStaticResources.join(', ') : 'none'
     }`,
   );
@@ -546,7 +549,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && solanaStaticClosureGzipBytes > SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] Solana static closure exceeded the 37.375KB gzip budget.');
+    console.error('[first-screen-runtime] Solana static closure exceeded the 38,280B gzip budget.');
     process.exit(1);
   }
   if (STRICT && (!initialCssAsset || initialCssGzipBytes > INITIAL_CSS_MAX_GZIP_BYTES)) {

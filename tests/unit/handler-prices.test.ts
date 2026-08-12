@@ -1,7 +1,6 @@
 import { decodeFunctionData, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { handlerInternalAnchorPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-internal-anchor-price-abi';
-import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
+import { handlerLegacyScientificPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-legacy-scientific-price-abi';
 import { handlerScientificPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-scientific-price-abi';
 import {
   buildHandlerPriceRequests,
@@ -94,12 +93,27 @@ describe('handler prices', () => {
     ]);
   });
 
-  it('calls the legacy BSC Handler and decodes USD X18 prices', async () => {
+  it('calls the BSC price V2 Handler and decodes scientific USD prices', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerPriceAbi,
-        functionName: 'getTokenPrices',
-        result: [25_000_000_000_000_000n, 1_500_000_000_000_000_000n],
+        abi: handlerLegacyScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
+        result: [
+          {
+            status: HandlerPriceStatus.Ok,
+            source: HandlerInternalAnchorPriceSource.PoolSpot,
+            priceUsdMantissa: 25n,
+            priceUsdExponent10: -3,
+            quoteSpotDeviationBps: 0n,
+          },
+          {
+            status: HandlerPriceStatus.Ok,
+            source: HandlerInternalAnchorPriceSource.PoolSpot,
+            priceUsdMantissa: 15n,
+            priceUsdExponent10: -1,
+            quoteSpotDeviationBps: 0n,
+          },
+        ],
       }),
     });
 
@@ -114,8 +128,12 @@ describe('handler prices', () => {
     });
 
     expect(call).toHaveBeenCalledOnce();
-    expect(call.mock.calls[0][0].to).toBe('0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48');
-    const decoded = decodeFunctionData({ abi: handlerPriceAbi, data: call.mock.calls[0][0].data });
+    expect(call.mock.calls[0][0].to).toBe('0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8');
+    const decoded = decodeFunctionData({
+      abi: handlerLegacyScientificPriceAbi,
+      data: call.mock.calls[0][0].data,
+    });
+    expect(decoded.functionName).toBe('getTokenPricesV2');
     expect(decoded.args[0]).toEqual({
       quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
       swapExecutor: '0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9',
@@ -129,9 +147,15 @@ describe('handler prices', () => {
     const debug = vi.spyOn(console, 'debug').mockImplementation(() => undefined);
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerPriceAbi,
-        functionName: 'getTokenPrices',
-        result: [1_500_000_000_000_000_000n],
+        abi: handlerLegacyScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
+        result: [{
+          status: HandlerPriceStatus.Ok,
+          source: HandlerInternalAnchorPriceSource.PoolSpot,
+          priceUsdMantissa: 15n,
+          priceUsdExponent10: -1,
+          quoteSpotDeviationBps: 0n,
+        }],
       }),
     });
 
@@ -157,9 +181,15 @@ describe('handler prices', () => {
   it('deduplicates concurrent legacy price requests', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerPriceAbi,
-        functionName: 'getTokenPrices',
-        result: [1_000_000_000_000_000_000n],
+        abi: handlerLegacyScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
+        result: [{
+          status: HandlerPriceStatus.Ok,
+          source: HandlerInternalAnchorPriceSource.PoolSpot,
+          priceUsdMantissa: 1n,
+          priceUsdExponent10: 0,
+          quoteSpotDeviationBps: 0n,
+        }],
       }),
     });
     const input = {
@@ -176,9 +206,15 @@ describe('handler prices', () => {
   it('keeps legacy in-flight requests separate when pool kinds differ', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerPriceAbi,
-        functionName: 'getTokenPrices',
-        result: [1_000_000_000_000_000_000n],
+        abi: handlerLegacyScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
+        result: [{
+          status: HandlerPriceStatus.Ok,
+          source: HandlerInternalAnchorPriceSource.PoolSpot,
+          priceUsdMantissa: 1n,
+          priceUsdExponent10: 0,
+          quoteSpotDeviationBps: 0n,
+        }],
       }),
     });
 
@@ -202,12 +238,13 @@ describe('handler prices', () => {
   it('calls the Base internal-anchor Handler without depending on the user quote route', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerInternalAnchorPriceAbi,
-        functionName: 'getTokenPrices',
+        abi: handlerScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
         result: [{
           status: HandlerPriceStatus.Ok,
           source: HandlerInternalAnchorPriceSource.PoolSpot,
-          priceUsdX18: 613_735_846_526_120n,
+          priceUsdMantissa: 61_373_584_652_612n,
+          priceUsdExponent10: -17,
           quoteSpotDeviationBps: 20n,
         }],
       }),
@@ -220,12 +257,12 @@ describe('handler prices', () => {
     });
 
     expect(prices[baseToken.address.toLowerCase()]).toBe(0.00061373584652612);
-    expect(call.mock.calls[0][0].to).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
+    expect(call.mock.calls[0][0].to).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
     const decoded = decodeFunctionData({
-      abi: handlerInternalAnchorPriceAbi,
+      abi: handlerScientificPriceAbi,
       data: call.mock.calls[0][0].data,
     });
-    expect(decoded.functionName).toBe('getTokenPrices');
+    expect(decoded.functionName).toBe('getTokenPricesV2');
     expect(decoded.args).toEqual([
       '0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1',
       [baseToken.address],
@@ -235,19 +272,21 @@ describe('handler prices', () => {
   it('publishes PoolSpot and QuoteEstimate sources but ignores non-OK items', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerInternalAnchorPriceAbi,
-        functionName: 'getTokenPrices',
+        abi: handlerScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
         result: [
           {
             status: HandlerPriceStatus.Ok,
             source: HandlerInternalAnchorPriceSource.QuoteEstimate,
-            priceUsdX18: 2_500_000_000_000_000_000n,
+            priceUsdMantissa: 25n,
+            priceUsdExponent10: -1,
             quoteSpotDeviationBps: 0n,
           },
           {
             status: HandlerPriceStatus.OracleUnavailable,
             source: HandlerInternalAnchorPriceSource.None,
-            priceUsdX18: 0n,
+            priceUsdMantissa: 0n,
+            priceUsdExponent10: 0,
             quoteSpotDeviationBps: 0n,
           },
         ],
@@ -266,12 +305,13 @@ describe('handler prices', () => {
   it('calls the Arbitrum Handler with only the current QuoteEngine and token list', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerInternalAnchorPriceAbi,
-        functionName: 'getTokenPrices',
+        abi: handlerScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
         result: [{
           status: HandlerPriceStatus.Ok,
           source: HandlerInternalAnchorPriceSource.QuoteEstimate,
-          priceUsdX18: 750_000_000_000_000_000n,
+          priceUsdMantissa: 75n,
+          priceUsdExponent10: -2,
           quoteSpotDeviationBps: 12n,
         }],
       }),
@@ -286,28 +326,29 @@ describe('handler prices', () => {
       [arbitrumToken.address.toLowerCase()]: 0.75,
     });
 
-    expect(call.mock.calls[0][0].to).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(call.mock.calls[0][0].to).toBe('0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3');
     expect(decodeFunctionData({
-      abi: handlerInternalAnchorPriceAbi,
+      abi: handlerScientificPriceAbi,
       data: call.mock.calls[0][0].data,
     }).args).toEqual([
       '0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417',
       [arbitrumToken.address.toLowerCase()],
     ]);
     expect(buildHandlerPriceContextKey(42161)).toBe(
-      'arbitrum-handler-v1-internal-anchor:0xdc7c03c7b00441564b47c59e1d2381e7f3e9b417',
+      'arbitrum-handler-v2-scientific-price:0xdc7c03c7b00441564b47c59e1d2381e7f3e9b417',
     );
   });
 
   it('calls the funded PGP stable-anchor Handler with the PGP QuoteEngine', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerInternalAnchorPriceAbi,
-        functionName: 'getTokenPrices',
+        abi: handlerScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
         result: [{
           status: HandlerPriceStatus.Ok,
           source: HandlerInternalAnchorPriceSource.PoolSpot,
-          priceUsdX18: 318_000_000_000_000_000n,
+          priceUsdMantissa: 318n,
+          priceUsdExponent10: -3,
           quoteSpotDeviationBps: 15n,
         }],
       }),
@@ -322,29 +363,30 @@ describe('handler prices', () => {
     });
 
     expect(call.mock.calls[0][0].to).toBe(
-      '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
+      '0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3',
     );
     expect(decodeFunctionData({
-      abi: handlerInternalAnchorPriceAbi,
+      abi: handlerScientificPriceAbi,
       data: call.mock.calls[0][0].data,
     }).args).toEqual([
       '0x297322d895026FAEf94f3C0d2581685cBA470a8A',
       [pgpFist.address],
     ]);
     expect(buildHandlerPriceContextKey(860621)).toBe(
-      'pgp-handler-v1-stable-anchor:0x297322d895026faef94f3c0d2581685cba470a8a',
+      'pgp-handler-v2-scientific-price:0x297322d895026faef94f3c0d2581685cba470a8a',
     );
   });
 
   it('calls the funded X Layer internal-anchor Handler with the X Layer QuoteEngine', async () => {
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerInternalAnchorPriceAbi,
-        functionName: 'getTokenPrices',
+        abi: handlerScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
         result: [{
           status: HandlerPriceStatus.Ok,
           source: HandlerInternalAnchorPriceSource.QuoteEstimate,
-          priceUsdX18: 1_000_000_000_000_000_000n,
+          priceUsdMantissa: 1n,
+          priceUsdExponent10: 0,
           quoteSpotDeviationBps: 4n,
         }],
       }),
@@ -359,17 +401,17 @@ describe('handler prices', () => {
     });
 
     expect(call.mock.calls[0][0].to).toBe(
-      '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
+      '0xd8E86f547dfD20328536F80db59aAE73D800037E',
     );
     expect(decodeFunctionData({
-      abi: handlerInternalAnchorPriceAbi,
+      abi: handlerScientificPriceAbi,
       data: call.mock.calls[0][0].data,
     }).args).toEqual([
       '0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59',
       [xLayerUsdc.address],
     ]);
     expect(buildHandlerPriceContextKey(196)).toBe(
-      'xlayer-handler-v1-internal-anchor:0x0cbc299fa9df8a955119484ddccdaa8139662a59',
+      'xlayer-handler-v2-scientific-price:0x0cbc299fa9df8a955119484ddccdaa8139662a59',
     );
   });
 
@@ -422,26 +464,27 @@ describe('handler prices', () => {
 
   it('uses the Handler schema and QuoteEngine identity regardless of user quote changes', async () => {
     expect(buildHandlerPriceContextKey(8453)).toBe(
-      'base-handler-v2-internal-anchor:0xfe9a402b9684f0b1899ccc47c9a064b2d09cefd1',
+      'base-handler-v3-scientific-price:0xfe9a402b9684f0b1899ccc47c9a064b2d09cefd1',
     );
     expect(buildHandlerPriceContextKey(8453, {
       sourceId: 'routefi',
       requestKey: 'unrelated-user-route',
     } as QuoteResult)).toBe(
-      'base-handler-v2-internal-anchor:0xfe9a402b9684f0b1899ccc47c9a064b2d09cefd1',
+      'base-handler-v3-scientific-price:0xfe9a402b9684f0b1899ccc47c9a064b2d09cefd1',
     );
     expect(buildHandlerPriceContextKey(1)).toBe(
-      'ethereum-handler-v2-internal-anchor:0x8d0e9b200739d102eddfcba77cb1d702ed8d1032',
+      'ethereum-handler-v3-scientific-price:0x8d0e9b200739d102eddfcba77cb1d702ed8d1032',
     );
 
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({
-        abi: handlerInternalAnchorPriceAbi,
-        functionName: 'getTokenPrices',
+        abi: handlerScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
         result: [{
           status: HandlerPriceStatus.Ok,
           source: HandlerInternalAnchorPriceSource.PoolSpot,
-          priceUsdX18: 1_000_000_000_000_000_000n,
+          priceUsdMantissa: 1n,
+          priceUsdExponent10: 0,
           quoteSpotDeviationBps: 0n,
         }],
       }),

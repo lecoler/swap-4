@@ -23,6 +23,6 @@ export const PGP_V2_ROUTER_ADDRESS = '0x3F67bDFB5003723e70bf18C7F6239814a2437bA8
 // Explorer source: https://pgp.elastos.io/address/0x9e30E95C73df41d26a21609bbfD387A7b84759Cc
 export const PGP_WPGA_FIST_PAIR_ADDRESS =
   '0x9e30E95C73df41d26a21609bbfD387A7b84759Cc';
-// Funded production Handler verified against local creation/runtime and three PGP RPCs.
-// Explorer source: https://pgp.elastos.io/address/0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17
-export const PGP_HANDLER_ADDRESS = '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17';
+// Funded price V2 Handler verified against local creation/runtime and three PGP RPCs.
+// Explorer source: https://pgp.elastos.io/address/0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3
+export const PGP_HANDLER_ADDRESS = '0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3';

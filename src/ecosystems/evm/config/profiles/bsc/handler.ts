@@ -2,9 +2,10 @@ import type { EvmHandlerProfile } from '../../chain-registration';
 
 export const BSC_HANDLER_PROFILE = {
   chainId: 56,
-  address: '0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48',
-  schemaVersion: 'bsc-handler-v1',
+  address: '0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8',
+  schemaVersion: 'bsc-handler-v2-scientific-price',
   priceMode: 'legacy',
+  priceFormat: 'usd-scientific-v2',
   poolDetection: true,
   routedTax: true,
   independentTax: true,

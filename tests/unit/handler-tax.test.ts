@@ -270,7 +270,7 @@ describe('handler tax simulation', () => {
     });
 
     const [handlerCall] = handlerCallsFromClient(call);
-    expect(handlerCall?.target).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
+    expect(handlerCall?.target).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
     expect(decodeFunctionData({ abi: handlerTaxAbi, data: handlerCall!.callData }).functionName)
       .toBe('simulateTokenTaxesWithRoutes');
     expect(result[baseToken.address.toLowerCase()]).toMatchObject({
@@ -304,7 +304,7 @@ describe('handler tax simulation', () => {
 
     expect(call).toHaveBeenCalledOnce();
     expect(call.mock.calls[0][0]).toMatchObject({
-      to: '0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48',
+      to: '0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8',
       value: 0n,
     });
     const decoded = decodeFunctionData({ abi: handlerTaxAbi, data: call.mock.calls[0][0].data });

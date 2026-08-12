@@ -1,20 +1,21 @@
 # X Layer Handler
 
 本目录保存 X Layer 主网（Chain ID `196`）的 RouteFi internal-anchor
-Handler 候选、部署记录与只读验证工具。Handler 已由用户部署至
-`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`，部署交易为
-[`0xd5e850da…e1d3e40`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0xd5e850da1a909197a577f2fac528f73fcb5cfddb5f6f54077e87fa0e8e1d3e40)。
-双 RPC 已验证 receipt、creation/runtime、immutable owner 与非代理槽。
-充值交易
-[`0xb646bdc…799b05f`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0xb646bdc216700921d1b49adab133090a96f84cb96b1cfba1da633e541799b05f)
-已验证为 owner 发出的空 calldata 精确 `0.001 OKB` 转账。双 RPC 真实余额
-三阶段测税均返回 `statusBits=7`、`failedStage=0`，调用前后余额不变。
-Handler Profile 已加入前端生产网络入口。
+Handler、部署记录与只读验证工具。当前 V2 Handler 已部署至
+`0xd8E86f547dfD20328536F80db59aAE73D800037E`，部署交易为
+[`0x7ecaa2f0…379e74fc`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0x7ecaa2f0bbebd3e0dc0f15c49f61880845d4ea2fc13df3a720115000379e74fc)，
+区块 `67762002`。双 RPC 已验证 receipt、creation/runtime、immutable owner
+与非代理槽。充值交易
+[`0x20933d53…386bd3eb`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0x20933d53c67bc22e4ff8e00cebcf10da7a3cd3ac652b119c892ea2b6386bd3eb)
+已验证为 owner 发出的空 calldata 精确 `0.001 OKB` 转账。双 RPC 的科学
+计数现价与真实余额三阶段测税均通过，调用前后余额不变。前端生产入口已
+切换到 V2；旧 Handler 主币仍保留，等待用户明确提取命令。
 
 ## 行为边界
 
-- `getTokenPrices(address quoteEngine, address[] tokens)`：QuoteEngine 由前端
-  当前链 Profile 显式传入，Handler 不保存 RouteFi 地址。
+- `getTokenPricesV2(address quoteEngine, address[] tokens)` 返回 18 位有效数字的
+  `mantissa + exponent + status` 科学计数现价；QuoteEngine 由前端当前链
+  Profile 显式传入，Handler 不保存 RouteFi 地址。旧 `getTokenPrices` 仅为兼容入口。
 - OKB/WOKB 直接使用 Chainlink OKB/USD；其他代币以约 10 美元等值 WOKB
   独立询价。
 - V2/已支持 spot reader 的完整路径（包括官方 Uniswap V3 单池路径）返回
@@ -49,7 +50,7 @@ Adapter 和 Algebra 的历史固定区块证据见
 [`../../scripts/fixtures/xlayer-mainnet-evidence.json`](../../scripts/fixtures/xlayer-mainnet-evidence.json)；
 其中 QuoteEngine 项是区块 `67430000` 的历史快照，不作为当前 Profile 地址源。
 
-## 候选门禁
+## 编译与验收门禁
 
 编译固定使用 Solidity `0.8.34`、optimizer runs `200`、`viaIR=true`、
 `metadata.appendCBOR=false`，构造参数为空且 `owner` 为部署发送者。
@@ -57,13 +58,20 @@ Adapter 和 Algebra 的历史固定区块证据见
 ```bash
 XLAYER_ANKR_RPC_URL=<private-ankr-url> pnpm run validate:handler:xlayer:price:candidate
 XLAYER_ANKR_RPC_URL=<private-ankr-url> pnpm run validate:handler:xlayer:security:candidate
+pnpm run validate:handler:xlayer:migration
+pnpm run validate:handler:xlayer
 pnpm run test:handler:xlayer-withdraw
 ```
 
 验证脚本只使用 `eth_call`、状态覆盖和只读 RPC，不签名、不部署、不充值、
 不广播交易。部署地址、部署/充值 hash、owner、creation/runtime、非代理
-槽、双 RPC 与真实余额三阶段测税门禁均已通过；生产入口仍须等待其余
-X Layer 自动化、性能与人工验收门禁。
+槽、双 RPC、科学计数现价与真实余额三阶段测税门禁均已通过。当前 V2
+源码 SHA-256 为
+`b514a07e837981ffb575d4e0d103074ec381b96d0fc8a750d2d39fb30bf9388a`，
+creation 为 17,564 bytes（Keccak-256
+`0x68e5213e569f078f1a93e730f898f999a15bb7cdb01b48af88f6a6f275f1bbc5`），
+runtime 为 17,486 bytes（Keccak-256
+`0xa35b3093f40a0895e84247654e61970ad52eb47ae19cf5311717b6484516873e`）。
 
 提款脚本属于真实链上写入，必须显式选择 `--native` 或 `--token`，并独立
 确认 Handler/token 地址。私钥和 RPC 只从被 Git 忽略的

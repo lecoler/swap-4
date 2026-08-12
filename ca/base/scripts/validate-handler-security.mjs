@@ -393,7 +393,6 @@ function loadPublicNodeEndpoint() {
 }
 
 function loadDeploymentEndpoint() {
-  if (!VALIDATE_MIGRATION) return loadPublicNodeEndpoint();
   const config = JSON.parse(fs.readFileSync(RPC_CONFIG_FILE, 'utf8'));
   const nodes = config.chains?.['8453']?.httpNodes ?? [];
   const endpoint = nodes.find(

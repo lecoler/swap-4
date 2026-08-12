@@ -411,9 +411,7 @@ function loadPublicNodeEndpoint() {
 }
 
 function loadDeploymentEndpoint() {
-  return VALIDATE_MIGRATION
-    ? { id: 'h42161-official', url: 'https://arb1.arbitrum.io/rpc' }
-    : loadPublicNodeEndpoint();
+  return { id: 'h42161-official', url: 'https://arb1.arbitrum.io/rpc' };
 }
 
 function getEip1967Slot(label) {

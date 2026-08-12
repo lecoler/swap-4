@@ -4,15 +4,16 @@
   "network": "BSC Mainnet",
   "contractName": "Handler",
   "sourcePath": "ca/bsc/Handler.sol",
-  "handlerAddress": "0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48",
+  "handlerAddress": "0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8",
   "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
-  "deploymentTxHash": null,
-  "deploymentBlock": null,
-  "runtimeBytes": 17417,
-  "runtimeKeccak256": "0xb6190e89654c504f21dd2b020a152812d22ca7f6061ce12a5014eb60b3143ea8",
+  "deploymentTxHash": "0xf832fc517065c3fe9cacc7111d2fec361d0d3a72c89b7f252962f3f8f4a78329",
+  "deploymentBlock": 115483748,
+  "fundingTxHash": "0xc762b5407da2bc09e47e31ce129f171d39015b25caa158d6c9fe90e41d72df23",
+  "runtimeBytes": 20793,
+  "runtimeKeccak256": "0xa095dbed26f44d11f8e4fe9a91f567018771242e7cf911d7dc8488e68b21cbcf",
   "sourceMigration": {
-    "from": "contracts/Handler.sol",
-    "sourceBehaviorChanged": false,
-    "redeployed": false
+    "from": "ca/bsc/migrations/handler-price-v2-mainnet.json",
+    "sourceBehaviorChanged": true,
+    "redeployed": true
   }
 }

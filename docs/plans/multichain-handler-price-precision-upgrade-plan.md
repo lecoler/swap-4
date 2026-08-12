@@ -2,14 +2,12 @@
 
 更新时间：2026-08-12
 
-状态：用户已于 2026-08-12 明确要求先以 Robinhood 作为单链试点。Robinhood V2 已部署、
-按固定金额充值并通过真实余额门禁；前端地址、科学计数 ABI、schema/cache 与回归测试均已
-切换完成，切换 commit `1c92a751b84766e8414c0a1857f556ccf557a638` 已写入迁移快照。
-Robinhood 已到第 9 步强制停点，旧 Handler 主币尚未提取。其余六链的旧部署快照、V2
-候选、离线精度/安全门禁、部署与充值预览工具、native-only 旧余额提取工具均已准备完成。
-BSC、Base、Ethereum、Arbitrum One、PGP 与 X Layer V2 均已部署、按固定金额充值并通过
-真实余额验收，尚未切换前端。下一步为统一切换这六条链的正式 deployment/profile、ABI、
-解码与验证入口，并完成前端回归。批量提取源码锁继续保持关闭。
+状态：七条链的 Handler V2 均已部署、按各自固定样本额充值，并通过真实余额现价、测税与
+安全门禁。Robinhood 的前端切换 commit 为
+`1c92a751b84766e8414c0a1857f556ccf557a638`；BSC、Base、Ethereum、Arbitrum One、PGP
+与 X Layer 的正式 deployment/profile、科学计数 ABI、解码和 schema/cache 也已统一切换，
+正在完成最终回归与切换提交。所有旧 Handler 主币均未提取；流程已进入第 9 步强制停点，
+批量提取源码锁继续保持关闭，必须等待用户明确的统一执行命令。
 
 关联资料：
 
@@ -73,8 +71,8 @@ Robinhood 回归样本固定为用户提供的
 - `ca/shared/handler-migration/` 提供统一且逐链受限的编译、部署预览、精确确认与充值预览；
   `scripts/tmp/withdraw-old-handler-native.mjs` 只允许 frozen old Handler 的主币模式，默认仅
   预览，并在前端切换完成前拒绝执行。
-- 前端已经加入 BSC 科学计数 V2 的 ABI/解码预备分支，但 BSC 及其余五链 profile 的
-  `priceFormat` 和地址尚未切换，因此生产构建仍只让 Robinhood 调用 V2。
+- 前端先加入了 BSC 科学计数 V2 的 ABI/解码预备分支，并在六链均完成部署、充值与真实
+  余额验收后，统一切换 BSC 及其余五链的 `priceFormat`、地址和 schema/cache。
 - 离线验证结果：lint、TypeScript、1,936 个单测、Handler 价格专项 14 个用例、生产构建、
   完整 E2E 47 个用例、六链 V2 精度 harness 与六链 Handler 安全/测税候选门禁均通过。
 
@@ -97,7 +95,7 @@ Robinhood 回归样本固定为用户提供的
 - 两个独立公开 RPC 均确认余额为 `1000000000000000 wei`；真实余额下内部/指定路由买卖
   阶段均成功，KELL 样本买卖税均约为 590 bps，全部 `eth_call` 前后合约余额保持不变；
   两个 RPC 的 V2 RouteFi 与三个内盘现价均返回有效非零值。
-- 当前仍未修改正式 deployment/profile，未提取旧 Handler 主币。
+- 正式 deployment/profile 已切换到 V2；旧 Handler 主币未提取。
 
 ### 0.4 Base V2 部署记录（2026-08-12）
 
@@ -117,7 +115,7 @@ Robinhood 回归样本固定为用户提供的
   `49870010` 转入精确 `0.0001 ETH`。
 - Base PublicNode 的完整部署/充值封装、runtime/owner/非代理、Sequencer、真实余额 routed tax
   与调用前后余额不变门禁，以及 Base 官方 RPC 的 WETH V2 科学计数现价均通过。
-- 当前仍未修改正式 deployment/profile，未提取旧 Handler 主币。
+- 正式 deployment/profile 已切换到 V2；旧 Handler 主币未提取。
 
 ### 0.5 Ethereum V2 部署记录（2026-08-12）
 
@@ -136,7 +134,7 @@ Robinhood 回归样本固定为用户提供的
 - 真实预充值余额下，WETH 科学计数现价返回 `status = OK` 且 mantissa 非零；RouteFi
   买入、卖出、转账三个测税阶段全部完成（`statusBits = 7`、`failedStage = 0`），全部
   `eth_call` 前后合约余额保持不变。
-- 当前仍未修改正式 deployment/profile，未提取旧 Handler 主币。
+- 正式 deployment/profile 已切换到 V2；旧 Handler 主币未提取。
 
 ### 0.6 Arbitrum One V2 部署记录（2026-08-12）
 
@@ -158,7 +156,7 @@ Robinhood 回归样本固定为用户提供的
 - Arbitrum 官方 RPC 已验证部署/充值交易封装与精确余额，独立 PublicNode 已验证 WETH
   科学计数现价有效；RouteFi 买入、卖出、转账三个测税阶段全部完成（`statusBits = 7`、
   `failedStage = 0`），全部 `eth_call` 前后合约余额保持不变。
-- 当前仍未修改正式 deployment/profile，未提取旧 Handler 主币。
+- 正式 deployment/profile 已切换到 V2；旧 Handler 主币未提取。
 
 ### 0.7 PGP V2 部署记录（2026-08-12）
 
@@ -178,7 +176,7 @@ Robinhood 回归样本固定为用户提供的
   均通过部署/充值封装、runtime/owner/非代理、科学计数现价与真实余额测税验收；RouteFi
   三阶段结果为 `statusBits = 7`、`failedStage = 0`，全部 `eth_call` 前后余额保持精确
   `10000000000000000000 wei`。
-- 当前仍未修改正式 deployment/profile，未提取旧 Handler 主币。
+- 正式 deployment/profile 已切换到 V2；旧 Handler 主币未提取。
 
 ### 0.8 X Layer V2 部署记录（2026-08-12）
 
@@ -198,7 +196,20 @@ Robinhood 回归样本固定为用户提供的
   为 `15`、空 calldata、目标地址与金额完全一致，合约余额为 `1000000000000000 wei`。
 - 两个公开 RPC 的内部锚定现价门禁均通过；真实余额下 RouteFi 买入、卖出、转账三个测税
   阶段全部完成（`statusBits = 7`、`failedStage = 0`），全部 `eth_call` 前后合约余额保持不变。
-- 当前仍未修改正式 deployment/profile，未提取旧 Handler 主币。
+- 正式 deployment/profile 已切换到 V2；旧 Handler 主币未提取。
+
+### 0.9 六链前端统一切换记录（2026-08-12）
+
+- BSC、Base、Ethereum、Arbitrum One、PGP 与 X Layer 的活动 Handler 地址已由各自旧地址
+  切换到本计划 0.3–0.8 节记录的 V2 地址；正式 deployment manifest 与链级 README 同步更新。
+- 六链 `priceFormat` 均切换为 `usd-scientific-v2`，前端按链选择对应的科学计数 ABI：BSC
+  保留 `RouteFiContracts + PriceRequest[]` 入参，其余链继续使用 internal-anchor 入参。
+- 每条链均提升独立 schema/cache 版本，避免旧 USD X18 缓存被 V2 解码路径误用；Handler
+  测税 ABI、RouteFi 参数、交易合约与 approve spender 均未改变。
+- 配置、价格解码、测税目标地址及链级 profile 回归已同步更新。切换 commit 将在完成全部
+  类型、单测、构建、E2E 与只读链上复核后写入六份迁移快照。
+- 六份迁移快照的提款状态只会进入 `pending-user-command`；本次不会预览、签名或广播任何
+  旧 Handler 提取交易。
 
 ## 1. 范围与非目标
 

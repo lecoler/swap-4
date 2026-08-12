@@ -1,7 +1,7 @@
 import { decodeFunctionData, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getHandlerAddress } from '../../src/ecosystems/evm/domains/handler/handler-config';
-import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
+import { handlerLegacyScientificPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-legacy-scientific-price-abi';
 import { clearHandlerRouteFiPriceFallbackStateForTests } from '../../src/ecosystems/evm/domains/handler/handler-routefi-price-fallback';
 import { HandlerTokenPriceClient } from '../../src/ecosystems/evm/domains/handler/handler-token-price-client';
 import { clearHandlerPriceState } from '../../src/ecosystems/evm/domains/handler/handler-prices';
@@ -75,6 +75,22 @@ function rpcError(request: { id: number }, data: string): Response {
   }), { status: 200 });
 }
 
+function encodedHandlerPrices(
+  prices: readonly { mantissa: bigint; exponent10: number; available?: boolean }[],
+): `0x${string}` {
+  return encodeFunctionResult({
+    abi: handlerLegacyScientificPriceAbi,
+    functionName: 'getTokenPricesV2',
+    result: prices.map((price) => ({
+      status: price.available === false ? 0 : 1,
+      source: price.available === false ? 0 : 1,
+      priceUsdMantissa: price.mantissa,
+      priceUsdExponent10: price.exponent10,
+      quoteSpotDeviationBps: 0n,
+    })),
+  });
+}
+
 describe('HandlerTokenPriceClient', () => {
   beforeEach(() => {
     clearHandlerPriceState();
@@ -91,11 +107,7 @@ describe('HandlerTokenPriceClient', () => {
   });
 
   it('sends Handler price as a direct eth_call instead of a single-item Multicall3', async () => {
-    const encodedPrices = encodeFunctionResult({
-      abi: handlerPriceAbi,
-      functionName: 'getTokenPrices',
-      result: [1_500_000_000_000_000_000n],
-    });
+    const encodedPrices = encodedHandlerPrices([{ mantissa: 15n, exponent10: -1 }]);
     const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
       const payload = JSON.parse(String(init?.body));
       const requests = Array.isArray(payload) ? payload : [payload];
@@ -127,7 +139,11 @@ describe('HandlerTokenPriceClient', () => {
     expect(Array.isArray(requestBody)).toBe(false);
     expect(requestBody.method).toBe('eth_call');
     expect(requestBody.params[0].to).toBe(getHandlerAddress(56));
-    const decoded = decodeFunctionData({ abi: handlerPriceAbi, data: requestBody.params[0].data });
+    const decoded = decodeFunctionData({
+      abi: handlerLegacyScientificPriceAbi,
+      data: requestBody.params[0].data,
+    });
+    expect(decoded.functionName).toBe('getTokenPricesV2');
     expect(decoded.args[0]).toEqual({
       quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
       swapExecutor: '0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9',
@@ -135,11 +151,10 @@ describe('HandlerTokenPriceClient', () => {
   });
 
   it('recovers a zero Handler price from direct QuoteEngine failover', async () => {
-    const zeroPrice = encodeFunctionResult({
-      abi: handlerPriceAbi,
-      functionName: 'getTokenPrices',
-      result: [570_000_000_000_000_000_000n, 0n],
-    });
+    const zeroPrice = encodedHandlerPrices([
+      { mantissa: 570n, exponent10: 0 },
+      { mantissa: 0n, exponent10: 0, available: false },
+    ]);
     const firstUrl = 'https://handler-limited.test/';
     const secondUrl = 'https://handler-compatible.test/';
     setSelectedRpcEndpointsForTests(56, [
@@ -193,11 +208,9 @@ describe('HandlerTokenPriceClient', () => {
   });
 
   it('uses a direct QuoteEngine price and avoids repeating fallback/reference reads inside the cache window', async () => {
-    const zeroPrice = encodeFunctionResult({
-      abi: handlerPriceAbi,
-      functionName: 'getTokenPrices',
-      result: [0n],
-    });
+    const zeroPrice = encodedHandlerPrices([
+      { mantissa: 0n, exponent10: 0, available: false },
+    ]);
     const firstUrl = 'https://handler-no-route.test/';
     const secondUrl = 'https://handler-unused.test/';
     setSelectedRpcEndpointsForTests(56, [
@@ -227,14 +240,13 @@ describe('HandlerTokenPriceClient', () => {
       if (request.params[0].to.toLowerCase() === routeFiConfig.contracts.quoteEngine.toLowerCase()) {
         return rpcResponse(request, encodedRouteFiQuote());
       }
-      const decoded = decodeFunctionData({ abi: handlerPriceAbi, data: request.params[0].data });
+      const decoded = decodeFunctionData({
+        abi: handlerLegacyScientificPriceAbi,
+        data: request.params[0].data,
+      });
       const handlerToken = decoded.args[1][0]?.token.toLowerCase();
       return rpcResponse(request, handlerToken === nativeToken.address
-        ? encodeFunctionResult({
-            abi: handlerPriceAbi,
-            functionName: 'getTokenPrices',
-            result: [570_000_000_000_000_000_000n],
-          })
+        ? encodedHandlerPrices([{ mantissa: 570n, exponent10: 0 }])
         : zeroPrice);
     }));
 

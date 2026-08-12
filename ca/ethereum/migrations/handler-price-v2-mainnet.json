@@ -28,7 +28,7 @@
   },
   "frontendSwitch": null,
   "withdrawal": {
-    "status": "not-ready",
+    "status": "pending-user-command",
     "txHash": null
   }
 }

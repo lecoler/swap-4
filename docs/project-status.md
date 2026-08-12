@@ -47,12 +47,12 @@ Robinhood 当前人工清单见
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
-| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48`；独立 V2 Routing Handler `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | 生产启用；既有自动化和真实钱包验收记录通过 |
-| Base（8453） | RouteFi；Uniswap V2/V3 Liquidity | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
-| Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
-| Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
-| PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
-| X Layer（196） | RouteFi（含官方 Uniswap V3）；Uniswap V2/V3、PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；官方 Uniswap V3 配置与双 RPC 只读门禁通过，真实钱包写入待回归 |
+| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
+| Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
+| Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
+| Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
+| PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、三 RPC 真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
+| X Layer（196） | RouteFi（含官方 Uniswap V3）；Uniswap V2/V3、PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity；科学计数现价 V2 | `0xd8E86f547dfD20328536F80db59aAE73D800037E` | 价格 V2 已部署、固定充值、双 RPC 真实余额门禁与前端切换通过；旧 Handler 余额尚未提取，真实钱包写入待回归 |
 | Robinhood（4663） | 已实现：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity、科学计数现价 V2 | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` | V2 部署、固定充值、真实余额门禁与前端切换通过；旧 V1 余额尚未提取，当前生产发布证据单独待记录 |
 | Solana | 独立 Swap runtime、钱包连接、Token-2022、风险与交易记录 | 不适用 | 生产启用；既有自动化和真实钱包验收记录通过 |
 

@@ -7,8 +7,9 @@ import {
 export const X_LAYER_HANDLER_PROFILE = {
   chainId: X_LAYER_CHAIN_ID,
   address: X_LAYER_HANDLER_ADDRESS,
-  schemaVersion: 'xlayer-handler-v1-internal-anchor',
+  schemaVersion: 'xlayer-handler-v2-scientific-price',
   priceMode: 'internal-anchor',
+  priceFormat: 'usd-scientific-v2',
   poolDetection: false,
   routedTax: true,
   independentTax: false,

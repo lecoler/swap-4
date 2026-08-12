@@ -1,10 +1,10 @@
 # PGP Handler
 
 本目录包含 PGP 主网（Chain ID `860621`）专用的 BTCD stable-anchor Handler、
-部署前后只读验证、部署记录与资产提取工具。Handler 已部署并收到精确
-`10 PGA`，充值交易、真实余额及买入/卖出/转账三阶段测税已通过三个 RPC
-验收；前端生产入口已于 2026-07-25 原子启用，真实钱包写入仍按独立人工
-清单逐笔验收。
+部署前后只读验证、部署记录与资产提取工具。当前 V2 Handler 已部署并收到
+精确 `10 PGA`，科学计数现价、真实余额及买入/卖出/转账三阶段测税已通过
+三个 RPC 验收，前端生产入口已切换到 V2。旧 Handler 仅保留在迁移快照中，
+其主币尚未提取，必须等待用户明确命令。
 
 ## 信任边界
 
@@ -41,9 +41,10 @@ Proxy 的当前 implementation 和 admin 还会由验证脚本通过 ProxyAdmin
 
 ## 能力与安全约束
 
-- `getTokenPrices` 复用现有 internal-anchor ABI；BTCD 固定返回
-  `1e18 USD X18`，PGA/WPGA 返回主锚池价格，其他 token 使用约 10 USD
-  等值 WPGA 独立寻路并优先采用完整 V2/V3 pool spot。
+- `getTokenPricesV2` 复用 internal-anchor 入参并返回 18 位有效数字的
+  `mantissa + exponent + status` 科学计数价格；BTCD 固定为 1 USD，PGA/WPGA
+  返回主锚池价格，其他 token 使用约 10 USD 等值 WPGA 独立寻路并优先采用
+  完整 V2/V3 pool spot。旧 `getTokenPrices` 仅为兼容入口。
 - `simulateTokenTaxesWithRoutes` 只接受严格同池、逐腿反向的 V2/V3 Route。
   不提供 independent-route 测税，也不提供 BSC pool detection。
 - 无 `msg.value` 的测税固定消费 Handler 预充值的 `10 PGA` 样本；余额
@@ -66,13 +67,13 @@ pnpm run test:handler:pgp-withdraw
 `evmVersion=paris`、`metadata.appendCBOR=false`。`paris` 是显式兼容门禁，
 避免生成 PGP 当前执行层不支持的更新 opcode。
 
-当前生产指纹：
+当前 V2 生产指纹：
 
-- 源码 SHA-256：`310893b4aca8b76ed1f4d5a4f3c5c02f408256d8ee16b41042f9f89997d1ff3c`
-- creation：17,294 bytes，
-  Keccak-256 `0x70f0004232605fc1658b7241984931f7d57239563ba06e0818cca0a2a85b1889`
-- runtime：17,211 bytes，
-  Keccak-256 `0xa916503f103a4c57fe26b59f8717603bdf5b77c9ad169b9c67fed876ff19d69c`
+- 源码 SHA-256：`a10827b3cf6840a34f4df1a339f765e9c1d80cacf64133a98881ef9368319a47`
+- creation：19,521 bytes，
+  Keccak-256 `0x608b8b686ee2532f3738dbcc1b03973436b76be94718aa8444106a95c06ec579`
+- runtime：19,438 bytes，
+  Keccak-256 `0x8ed700ea758998dcf94ea900937dc27edef000b000a44da9ebb43dbc12dd7874`
 - EIP-170：通过，低于 24,576-byte 上限。
 
 验证报告只写入 `.tmp/`。脚本仅使用 `eth_call`、`eth_getCode`、
@@ -80,36 +81,36 @@ pnpm run test:handler:pgp-withdraw
 
 ## 已验收部署
 
-- Handler：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
+- Handler：`0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3`
 - 部署交易：
-  `0x204cd8ea6b57814ad904472460856363b3a60bb83bc4f0ef739d3e75ff2aeb18`
+  `0xdd4ff97eec7896b7107c4a22272df301baa3baee86922ee39f26f280ae2c27d9`
+- 部署区块：`7946364`
 - immutable owner / deployer：
   `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`
-- 部署时间：2026-07-25 00:37:09（北京时间）
-- creation：17,294 bytes，
-  Keccak-256 `0x70f0004232605fc1658b7241984931f7d57239563ba06e0818cca0a2a85b1889`
-- 注入 owner 后的 runtime：17,211 bytes，
-  Keccak-256 `0x54d221dbb339819e59156c8f4146696a747c4dda2acaa1c418062e84ac563d42`
+- creation：19,521 bytes，
+  Keccak-256 `0x608b8b686ee2532f3738dbcc1b03973436b76be94718aa8444106a95c06ec579`
+- 注入 owner 后的 runtime：19,438 bytes，
+  Keccak-256 `0x8ed700ea758998dcf94ea900937dc27edef000b000a44da9ebb43dbc12dd7874`
 - 三个 PGP RPC 对交易、receipt、runtime、owner、余额和 EIP-1967
   implementation/admin/beacon 零槽的结果一致；地址也可由 deployer nonce 0
   精确推导。
 - PGP Explorer API 确认交易成功、创建地址和 creator 一致。
 
-部署地址与 Arbitrum Handler 恰好相同，是同一个 owner 在两条链上使用
-相同 nonce 进行 CREATE 部署产生的链级地址重合；两条链的交易、runtime
+当前部署地址与 Arbitrum V2 Handler 恰好相同，是同一个 owner 在两条链上
+使用相同 nonce 进行 CREATE 部署产生的链级地址重合；两条链的交易、runtime
 和配置仍分别验证、分别记录，不能跨链替代。
 
 ## 已验收充值
 
 - 充值交易：
-  `0x527fb937aa7604e23f1a9b2439ea5af7c1d836cc86354c01f4b53559377decd4`
+  `0x75573a4f34835a8e02e406e0e27498e7ef5b454760aa5ee8f4cfe56e00e9b52f`
 - 充值发送方：
   `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`
 - 收款 Handler：
-  `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
+  `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3`
 - 交易为 `input=0x` 的 Native PGA 转账，金额与 Handler 当前余额均精确为
   `10000000000000000000 wei`（`10 PGA`）。
-- 三个 RPC 均返回成功 receipt、相同交易字段与 17,211-byte Handler
+- 三个 RPC 均返回成功 receipt、相同交易字段与 19,438-byte Handler
   runtime；真实余额 FIST 买入、反向卖出、转账三阶段返回
   `statusBits=7`、`failedStage=0`，调用前后链上余额保持不变。
 

@@ -2,7 +2,7 @@
 
 本目录是 BSC 唯一活跃的 Remix 合约 Workspace：
 
-- `Handler.sol`：现有价格、池识别与测税合约，源码无行为迁移，生产地址不变。
+- `Handler.sol`：价格、池识别与测税合约；当前 V2 增加科学计数现价并已完成生产迁移。
 - `V2RoutingHandler.sol`：独立、无状态、只读的 V2 子币寻路与 reserve spot 合约；已完成主网部署和部署后验收。
 - `artifacts/`：Remix 自动生成的平铺产物，不移动、不重命名。
 - `deployments/`：两个合约各自独立的部署事实记录。
@@ -58,16 +58,26 @@ pnpm run validate:handler:bsc:v2-usd-price
 
 ## BSC 主网部署记录
 
-下列 Handler 是当前前端启用版本。它包含 FourMeme / OpenFour / Flap 内盘 USD 换算修复，并通过 `RouteFiContracts` 调用参数接收 QuoteEngine 与 SwapExecutor，不再把 RouteFi 地址固化在 runtime 内。
+下列 Handler 是当前前端启用的精度 V2 版本。它保留 FourMeme / OpenFour / Flap 内盘 USD 换算，通过 `RouteFiContracts` 调用参数接收 QuoteEngine 与 SwapExecutor，并新增不会在极小价格下过早截断的科学计数现价返回。
+
+| 项目 | 值 |
+| --- | --- |
+| Handler 地址 | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` |
+| Owner | `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` |
+| 部署交易 | `0xf832fc517065c3fe9cacc7111d2fec361d0d3a72c89b7f252962f3f8f4a78329`，BSC block `115483748` |
+| 充值交易 | `0xc762b5407da2bc09e47e31ce129f171d39015b25caa158d6c9fe90e41d72df23`，精确转入 `0.001 BNB` |
+| Runtime | `20793` bytes；链上 hash `0xa095dbed26f44d11f8e4fe9a91f567018771242e7cf911d7dc8488e68b21cbcf`；与当前源码 `0.8.34 + viaIR + runs=200` 的固定编译结果一致 |
+| 验证时间 | `2026-08-12` |
+| 验证结果 | EIP-55、非空 runtime、EIP-1967 implementation/admin/beacon 均为空、owner、精确 `0.001 BNB` 余额、RouteFi 与三个内盘科学计数现价、internal/routed 测税、owner/非 owner 提款 `eth_call` 全部通过 |
+| 前端状态 | Handler 地址、科学计数 ABI、解码和缓存 schema 已原子切换；旧 Handler 主币尚未提取 |
+
+### 上一个 USD X18 生产部署
 
 | 项目 | 值 |
 | --- | --- |
 | Handler 地址 | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
-| Owner | `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` |
-| Runtime | `17417` bytes；链上 hash `0xb6190e89654c504f21dd2b020a152812d22ca7f6061ce12a5014eb60b3143ea8`；去除 Solidity metadata 后的 `17364` bytes 可执行 runtime 与当前源码 `0.8.34 + viaIR + runs=200` 编译并填入 owner immutable 的结果完全一致 |
-| 验证时间 | `2026-07-17` |
-| 验证结果 | EIP-55、非空 runtime、EIP-1967 implementation/admin/beacon 均为空、owner、`0.002 BNB` 余额、RouteFi 与三个内盘 USD 价格、internal/routed 测税、owner/非 owner 提款 `eth_call` 全部通过；未广播交易 |
-| 前端状态 | Handler 地址、ABI、RouteFi 调用参数和测税缓存 schema 已原子切换 |
+| Runtime | `17417` bytes；链上 hash `0xb6190e89654c504f21dd2b020a152812d22ca7f6061ce12a5014eb60b3143ea8` |
+| 历史状态 | 已停用；旧 Handler 主币保留，等待用户明确提取命令 |
 
 ### 上一个固化 RouteFi 地址的部署
 
@@ -138,8 +148,8 @@ pnpm run validate:handler:bsc:v2-usd-price
 
 ## 价格口径
 
-- `getTokenPrices(RouteFiContracts, PriceRequest[])` 在 ABI 上是 `nonpayable`，不是 `view`；前端和脚本必须用 `eth_call` / `client.call` 读取，不要发送真实交易。原因是 RouteFi `QuoteEngine.quoteBestExactInput` 在 EVM `STATICCALL` 上下文下会失败。
-- `getTokenPrices` 返回 `int256[]`，每个价格都是 USD X18。
+- `getTokenPricesV2(RouteFiContracts, PriceRequest[])` 在 ABI 上是 `nonpayable`，不是 `view`；前端和脚本必须用 `eth_call` / `client.call` 读取，不要发送真实交易。原因是 RouteFi `QuoteEngine.quoteBestExactInput` 在 EVM `STATICCALL` 上下文下会失败。
+- `getTokenPricesV2` 返回 18 位有效数字的 `mantissa + exponent + status` 科学计数价格；旧 `getTokenPrices` 的 USD X18 返回只作为兼容入口。
 - `price > 0` 表示 `1 token = price / 1e18 USD`。
 - `price == 0` 表示暂无可用现价、查询失败、协议不支持、oracle 异常或内盘现价字段不可用。
 - RouteFi 分支使用 Chainlink BNB/USD 生成约 `$10` 的 WBNB 探针，在 `eth_call` 临时执行中调用 `QuoteEngine.quoteBestExactInput(WBNB -> token)` 获取 route，再读取 route 每段 V2/V3/V4/Infinity 池子状态计算 spot USD X18 参考价。
@@ -167,7 +177,7 @@ BNB 样本资金来源：
 
 `buyMinOut` 和 `sellMinOut` 不要传 `0`。固定路线 swap 需要有效保护边界；如果只是做宽松测税，可以传最小正数 `1`，避免最小接收限制本身导致买入或卖出阶段失败。
 
-当前主网 Handler 已转入 `0.002 BNB`，覆盖固定 `0.001 BNB` 测税样本额；`eth_call` 不会消耗该余额，余额不足时买入阶段会失败并通过 `TaxSimulationResult` 返回“模拟失败”。
+当前主网 Handler 已精确转入 `0.001 BNB` 固定测税样本额；`eth_call` 不会消耗该余额，余额不足时买入阶段会失败并通过 `TaxSimulationResult` 返回“模拟失败”。
 
 ## BNB 提取
 

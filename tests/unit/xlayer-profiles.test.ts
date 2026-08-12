@@ -149,8 +149,9 @@ describe('X Layer production profiles', () => {
     expect(X_LAYER_HANDLER_PROFILE).toEqual({
       chainId: X_LAYER_CHAIN_ID,
       address: X_LAYER_HANDLER_ADDRESS,
-      schemaVersion: 'xlayer-handler-v1-internal-anchor',
+      schemaVersion: 'xlayer-handler-v2-scientific-price',
       priceMode: 'internal-anchor',
+      priceFormat: 'usd-scientific-v2',
       poolDetection: false,
       routedTax: true,
       independentTax: false,
@@ -241,7 +242,7 @@ describe('X Layer production profiles', () => {
       chainId: X_LAYER_CHAIN_ID,
       handlerAddress: X_LAYER_HANDLER_ADDRESS,
       fundingTxHash:
-        '0xb646bdc216700921d1b49adab133090a96f84cb96b1cfba1da633e541799b05f',
+        '0x20933d53c67bc22e4ff8e00cebcf10da7a3cd3ac652b119c892ea2b6386bd3eb',
     });
   });
 });

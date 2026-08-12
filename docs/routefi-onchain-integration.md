@@ -11,7 +11,7 @@
 | 询价 | 前端直连 `QuoteEngine`；`quoteBestExactInput/Output` 发现 Route，`quoteRouteExactInput/Output` 按固定 Route 更新数量 |
 | 交易 | 用户钱包直接调用 `SwapExecutor`；Handler 不接收用户交易，但 fresh `trusted-exact` 方向税率可生成下述 Exact Output 兼容执行快照 |
 | 授权 | ERC-20 向 `SwapExecutor` 授权；新用户默认无限授权，已有用户保留既有设置，可在设置中切换精准授权 |
-| 测税与价格 | BSC Handler 提供池类型、legacy 价格与分级测税；Base/Ethereum/Arbitrum/PGP/X Layer/Robinhood Handler 提供链级锚定展示价格与 routed tax，Robinhood 额外允许受限 V4 independent-route；价格永远只展示，只有 fresh `trusted-exact` 方向税率可参与 Exact Output 兼容快照 |
+| 测税与价格 | BSC Handler 提供池类型、科学计数展示价格与分级测税；Base/Ethereum/Arbitrum/PGP/X Layer/Robinhood Handler 提供链级锚定科学计数展示价格与 routed tax，Robinhood 额外允许受限 V4 independent-route；价格永远只展示，只有 fresh `trusted-exact` 方向税率可参与 Exact Output 兼容快照 |
 | 可用网络 | 仓库 RouteFi 配置并启用 BSC Mainnet、Base Mainnet、Ethereum Mainnet、Arbitrum One、PGP、X Layer 与 Robinhood |
 | Native Wrap | `native <-> wrappedNative` 直接调用 WETH9 `deposit/withdraw`，不进入 RouteFi |
 | 后端 | 不依赖自建报价、签名或 token list 后端 |
@@ -24,12 +24,12 @@
 
 | 网络 | Chain ID | QuoteEngine | SwapExecutor / ApprovalSpender | Handler |
 | --- | ---: | --- | --- | --- |
-| BSC Mainnet | `56` | `0x2c4d3753396133b928115d3f77E5E616bCB93eAa` | `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9` | `0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48` |
-| Base Mainnet | `8453` | `0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1` | `0xF497cD44341ECeb9127d5B63cf0823e34A7724F0` | `0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155` |
-| Ethereum Mainnet | `1` | `0x8d0E9B200739D102EdDfcBA77cb1d702ed8D1032` | `0xE017950655792c18DA965De44394BB19eDa3d309` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
-| Arbitrum One | `42161` | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | `0xa8215C372E9647834F6Ef22C33D5F58BBf97bC59` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
-| PGP | `860621` | `0x297322d895026FAEf94f3C0d2581685cBA470a8A` | `0x4e5F22A5f904DA446113D6F489169fc488F523D4` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
-| X Layer | `196` | `0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59` | `0xA9924b503955c82e665415c03Fd8BE4D0B4efB37` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
+| BSC Mainnet | `56` | `0x2c4d3753396133b928115d3f77E5E616bCB93eAa` | `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9` | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` |
+| Base Mainnet | `8453` | `0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1` | `0xF497cD44341ECeb9127d5B63cf0823e34A7724F0` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
+| Ethereum Mainnet | `1` | `0x8d0E9B200739D102EdDfcBA77cb1d702ed8D1032` | `0xE017950655792c18DA965De44394BB19eDa3d309` | `0xE1710aFa506B405F99A8c6800087a63aab00148D` |
+| Arbitrum One | `42161` | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | `0xa8215C372E9647834F6Ef22C33D5F58BBf97bC59` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` |
+| PGP | `860621` | `0x297322d895026FAEf94f3C0d2581685cBA470a8A` | `0x4e5F22A5f904DA446113D6F489169fc488F523D4` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` |
+| X Layer | `196` | `0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59` | `0xA9924b503955c82e665415c03Fd8BE4D0B4efB37` | `0xd8E86f547dfD20328536F80db59aAE73D800037E` |
 | Robinhood | `4663` | `0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433` | `0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f` | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` |
 
 新授权和交易只使用当前链 Profile 的 SwapExecutor。授权管理额外保留 BSC 实际发布过的旧
@@ -88,7 +88,7 @@ RouteFi quote 与 Handler price 是普通合批的例外：两者使用独立 di
 
 Base/Ethereum/Arbitrum/X Layer/Robinhood internal-anchor Handler，以及采用 BTCD 固定 1 USD 信任锚的 PGP stable-anchor Handler，均把现价覆盖与用户当前交易 Route 解耦：
 
-1. Base/Ethereum/Arbitrum/PGP/X Layer 前端调用 `getTokenPrices(address quoteEngine, address[] tokens)`；Robinhood 精度 V2 调用 `getTokenPricesV2(address quoteEngine, address[] tokens)`。QuoteEngine 地址均来自当前链 RouteFi Profile；Handler runtime 不保存 QuoteEngine、SwapExecutor 或其他 RouteFi 地址。
+1. 七条链前端统一调用科学计数现价 V2。Base/Ethereum/Arbitrum/PGP/X Layer/Robinhood 使用 `getTokenPricesV2(address quoteEngine, address[] tokens)`；BSC 保留带 `PriceRequest[]` 的链级输入结构，但同样调用 `getTokenPricesV2(RouteFiContracts, PriceRequest[])`。QuoteEngine 地址均来自当前链 RouteFi Profile；Handler runtime 不保存 QuoteEngine、SwapExecutor 或其他 RouteFi 地址。
 2. Solidity 方法因 QuoteEngine 不能在 STATICCALL 上下文工作而声明为 nonpayable，但前端只能通过 direct `eth_call` 调用，不能发送交易。
 3. Base/Ethereum/Arbitrum/Robinhood 以 ETH/WETH、X Layer 以 OKB/WOKB 作为 Oracle 锚；PGP 以 BTCD 固定 1 USD 作为显式信任锚。其他 token 通过独立 RouteFi Route 估值。
 4. 完整 Route 的 V2/V3 pool spot 可读时返回 `POOL_SPOT`；V4、Infinity、Custom Router、Native Bridge 或池读取失败但 Quote 正常时，按探测输入/输出返回 `QUOTE_ESTIMATE`。
@@ -96,7 +96,7 @@ Base/Ethereum/Arbitrum/X Layer/Robinhood internal-anchor Handler，以及采用 
 6. Quote/spot 偏差只作为 `POOL_SPOT` 的诊断数据，不再因为超过固定阈值而把正价格改为不可用。
 7. QuoteEngine/SwapExecutor 仍由调用方传入测税方法的 `RouteFiContracts`；价格与测税都不在 Handler 内维护 RouteFi 地址。
 
-六条锚定价格 Profile 已切换到对应 Handler ABI。Robinhood 通过链级 `priceFormat = usd-scientific-v2` 解码 `mantissa × 10^exponent10`，避免小于 `1e-18 USD` 的正价格被旧 X18 ABI 截断为零；其他尚未迁移链继续使用 X18。价格调用只传当前链 QuoteEngine，不传 SwapExecutor、用户交易 Route、方向或金额；涉及测税的 `simulateTokenTaxesWithRoutes` 仍由调用方传入完整 `RouteFiContracts`。后续部署切换必须同步更新 Handler 地址、价格 ABI、schema/cache key 和调用参数，禁止新旧 ABI 与地址交叉使用。
+七条链的当前 Handler Profile 均以 `priceFormat = usd-scientific-v2` 解码 `mantissa × 10^exponent10`，避免小于 `1e-18 USD` 的正价格被旧 X18 ABI 截断为零。非 BSC 价格调用只传当前链 QuoteEngine；BSC 额外沿用既有 pool kind 与 `RouteFiContracts` 输入，但所有链都不传用户交易 Route、方向或金额。涉及测税的 `simulateTokenTaxesWithRoutes` 仍由调用方传入完整 `RouteFiContracts`。旧地址与旧 X18 ABI 只保留在迁移快照中；地址、价格 ABI、schema/cache key 和调用参数必须保持原子一致。
 
 ## Exact Input / Exact Output
 
@@ -178,11 +178,13 @@ BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚�
 | Handler 价格 | `pnpm run validate:handler-price` |
 | Handler 税率与反向路线 | `pnpm run validate:handler-tax` |
 | Base Handler 价格与安全 | `pnpm run validate:handler:base` |
+| Ethereum Handler 价格与安全 | `pnpm run validate:handler:ethereum` |
+| Arbitrum Handler 价格与安全 | `pnpm run validate:handler:arbitrum` |
+| PGP Handler 价格与安全 | `pnpm run validate:handler:pgp` |
+| X Layer Handler 价格与安全 | `pnpm run validate:handler:xlayer` |
 | 自动化回归 | `pnpm run check` |
 | BSC 真实钱包交易 | 用户已于 2026-07-22 确认完成小额真实交易闭环人工验收；仓库不保存账户和交易临时快照 |
-| Base Handler 门禁 | 2026-07-24 已完成 internal-anchor 新部署指纹、真实 `0.0001 ETH` 预充值余额、内部寻路价格、routed tax、Oracle/Sequencer 与跨 RPC 只读验收；未由验证脚本发送交易 |
-| PGP Handler 门禁 | 已完成部署指纹、真实 `10 PGA` 预充值余额、stable-anchor 价格、routed tax 与跨 RPC 只读验收；未由验证脚本发送交易 |
-| X Layer Handler 门禁 | 2026-07-25 已完成部署指纹、真实 `0.001 OKB` 预充值余额、internal-anchor 价格、routed tax 与跨 RPC 只读验收；未由验证脚本发送交易 |
+| 七链 Handler V2 门禁 | 2026-08-12 已完成七链科学计数 V2 部署指纹、固定预充值余额、链级锚定价格、routed tax 与适用的跨 RPC 只读验收；旧 Handler 主币仍冻结，等待用户明确提取命令 |
 | 其余生产 EVM 链人工验收 | 用户已于 2026-08-04 确认 Base、Ethereum、Arbitrum One、PGP 与 X Layer 的现有真实钱包、授权、Swap、Gas、RPC 回退和跨链隔离清单全部通过 |
 
 验证脚本输出、单个 token 可交易性、价格、税率和池状态都具有时效性，不写回长期文档。

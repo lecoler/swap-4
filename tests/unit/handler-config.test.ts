@@ -23,42 +23,42 @@ import { createHandlerPublicClient } from '../../src/ecosystems/evm/domains/hand
 describe('handler config', () => {
   it('keeps the deployed BSC Handler address checksummed and complete', () => {
     const address = getHandlerAddress(56);
-    expect(address).toBe('0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48');
+    expect(address).toBe('0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
 
   it('keeps the deployed Base Handler address checksummed and complete', () => {
     const address = getHandlerAddress(8453);
-    expect(address).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
+    expect(address).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
 
   it('keeps the deployed Ethereum Handler address checksummed and complete', () => {
     const address = getHandlerAddress(1);
-    expect(address).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
+    expect(address).toBe('0xE1710aFa506B405F99A8c6800087a63aab00148D');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
 
   it('keeps the deployed Arbitrum Handler address checksummed and complete', () => {
     const address = getHandlerAddress(42161);
-    expect(address).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(address).toBe('0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
 
   it('keeps the funded PGP Handler address checksummed and complete', () => {
     const address = getHandlerAddress(860621);
-    expect(address).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(address).toBe('0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
 
   it('keeps the funded X Layer Handler address checksummed and complete', () => {
     const address = getHandlerAddress(196);
-    expect(address).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(address).toBe('0xd8E86f547dfD20328536F80db59aAE73D800037E');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
@@ -78,12 +78,12 @@ describe('handler config', () => {
     expect(isHandlerSupportedChain(860621)).toBe(true);
     expect(isHandlerSupportedChain(196)).toBe(true);
     expect(isHandlerSupportedChain(4663)).toBe(true);
-    expect(getHandlerAddress(56)).toBe('0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48');
-    expect(getHandlerAddress(8453)).toBe('0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155');
-    expect(getHandlerAddress(1)).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
-    expect(getHandlerAddress(42161)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
-    expect(getHandlerAddress(860621)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
-    expect(getHandlerAddress(196)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(getHandlerAddress(56)).toBe('0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8');
+    expect(getHandlerAddress(8453)).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
+    expect(getHandlerAddress(1)).toBe('0xE1710aFa506B405F99A8c6800087a63aab00148D');
+    expect(getHandlerAddress(42161)).toBe('0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3');
+    expect(getHandlerAddress(860621)).toBe('0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3');
+    expect(getHandlerAddress(196)).toBe('0xd8E86f547dfD20328536F80db59aAE73D800037E');
     expect(getHandlerAddress(4663)).toBe('0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1');
     expect(getHandlerRouteFiContracts(56)).toEqual({
       quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
@@ -124,24 +124,31 @@ describe('handler config', () => {
     expect(getHandlerTaxSampleWei(196)).toBe(1_000_000_000_000_000n);
     expect(getHandlerTaxSampleWei(4663)).toBe(100_000_000_000_000n);
     expect(HANDLER_TAX_MIN_OUT).toBe(1n);
-    expect(getHandlerCapabilities(8453)?.schemaVersion).toBe('base-handler-v2-internal-anchor');
+    expect(getHandlerCapabilities(56)?.schemaVersion).toBe('bsc-handler-v2-scientific-price');
+    expect(handlerUsesScientificPrice(56)).toBe(true);
+    expect(getHandlerCapabilities(8453)?.schemaVersion).toBe('base-handler-v3-scientific-price');
     expect(handlerSupportsInternalAnchorPrice(8453)).toBe(true);
+    expect(handlerUsesScientificPrice(8453)).toBe(true);
     expect(handlerSupportsPoolDetection(8453)).toBe(false);
     expect(handlerSupportsIndependentTax(8453)).toBe(false);
-    expect(getHandlerCapabilities(1)?.schemaVersion).toBe('ethereum-handler-v2-internal-anchor');
+    expect(getHandlerCapabilities(1)?.schemaVersion).toBe('ethereum-handler-v3-scientific-price');
     expect(handlerSupportsInternalAnchorPrice(1)).toBe(true);
+    expect(handlerUsesScientificPrice(1)).toBe(true);
     expect(handlerSupportsPoolDetection(1)).toBe(false);
     expect(handlerSupportsIndependentTax(1)).toBe(false);
-    expect(getHandlerCapabilities(42161)?.schemaVersion).toBe('arbitrum-handler-v1-internal-anchor');
+    expect(getHandlerCapabilities(42161)?.schemaVersion).toBe('arbitrum-handler-v2-scientific-price');
     expect(handlerSupportsInternalAnchorPrice(42161)).toBe(true);
+    expect(handlerUsesScientificPrice(42161)).toBe(true);
     expect(handlerSupportsPoolDetection(42161)).toBe(false);
     expect(handlerSupportsIndependentTax(42161)).toBe(false);
-    expect(getHandlerCapabilities(860621)?.schemaVersion).toBe('pgp-handler-v1-stable-anchor');
+    expect(getHandlerCapabilities(860621)?.schemaVersion).toBe('pgp-handler-v2-scientific-price');
     expect(handlerSupportsInternalAnchorPrice(860621)).toBe(true);
+    expect(handlerUsesScientificPrice(860621)).toBe(true);
     expect(handlerSupportsPoolDetection(860621)).toBe(false);
     expect(handlerSupportsIndependentTax(860621)).toBe(false);
-    expect(getHandlerCapabilities(196)?.schemaVersion).toBe('xlayer-handler-v1-internal-anchor');
+    expect(getHandlerCapabilities(196)?.schemaVersion).toBe('xlayer-handler-v2-scientific-price');
     expect(handlerSupportsInternalAnchorPrice(196)).toBe(true);
+    expect(handlerUsesScientificPrice(196)).toBe(true);
     expect(handlerSupportsPoolDetection(196)).toBe(false);
     expect(handlerSupportsIndependentTax(196)).toBe(false);
     expect(getHandlerCapabilities(4663)?.schemaVersion).toBe(
@@ -149,7 +156,6 @@ describe('handler config', () => {
     );
     expect(handlerSupportsInternalAnchorPrice(4663)).toBe(true);
     expect(handlerUsesScientificPrice(4663)).toBe(true);
-    expect(handlerUsesScientificPrice(8453)).toBe(false);
     expect(handlerSupportsPoolDetection(4663)).toBe(false);
     expect(handlerSupportsIndependentTax(4663)).toBe(true);
     expect(getHandlerIndependentTaxProtocolTypes(4663)).toEqual([4]);

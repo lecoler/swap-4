@@ -4,7 +4,7 @@ import { MULTICALL3_ADDRESS, ZERO_ADDRESS } from '../../src/ecosystems/evm/confi
 import { loadEvmChainFeatureProfiles } from '../../src/ecosystems/evm/config/chain-feature-profiles';
 import { getRpcHttpUrls, getRpcNodeConfig } from '../../src/ecosystems/evm/config/node';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
-import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
+import { handlerLegacyScientificPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-legacy-scientific-price-abi';
 import { getHandlerAddress } from '../../src/ecosystems/evm/domains/handler/handler-config';
 import { ERC20_ABI, QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
@@ -50,10 +50,9 @@ const EMPTY_BYTES32 = `0x${'0'.repeat(64)}` as const;
 const ROUTE_HASH = `0x${'ab'.repeat(32)}` as const;
 const MOCK_BALANCE = 1_000_000_000_000_000_000_000n;
 const MAX_ALLOWANCE = (1n << 256n) - 1n;
-const USD_PRICE_X18 = 1_000_000_000_000_000_000n;
 const MOCK_POOL_ID = `0x${'12'.repeat(32)}` as const;
 const MOCK_HOOKS = '0x7777777777777777777777777777777777777777';
-const handlerMockAbi = [...handlerDetectAbi, ...handlerPriceAbi] as const;
+const handlerMockAbi = [...handlerDetectAbi, ...handlerLegacyScientificPriceAbi] as const;
 
 function nativeBalance(options: MockRouteFiOptions): bigint {
   return options.nativeBalance ?? MOCK_BALANCE;
@@ -221,12 +220,18 @@ function encodeHandlerPrices(data: `0x${string}`): `0x${string}` {
       result: tokens.map(() => 0n),
     });
   }
-  if (decoded.functionName === 'getTokenPrices') {
+  if (decoded.functionName === 'getTokenPricesV2') {
     const [, requests] = decoded.args;
     return encodeFunctionResult({
-      abi: handlerPriceAbi,
-      functionName: 'getTokenPrices',
-      result: requests.map(() => USD_PRICE_X18),
+      abi: handlerLegacyScientificPriceAbi,
+      functionName: 'getTokenPricesV2',
+      result: requests.map(() => ({
+        status: 1,
+        source: 1,
+        priceUsdMantissa: 1n,
+        priceUsdExponent10: 0,
+        quoteSpotDeviationBps: 0n,
+      })),
     });
   }
   return '0x';

@@ -2,13 +2,14 @@ import type { EvmHandlerProfile } from '../../chain-registration';
 
 /**
  * Ethereum Mainnet deployment:
- * https://etherscan.io/address/0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042
+ * https://etherscan.io/address/0xE1710aFa506B405F99A8c6800087a63aab00148D
  */
 export const ETHEREUM_HANDLER_PROFILE = {
   chainId: 1,
-  address: '0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042',
-  schemaVersion: 'ethereum-handler-v2-internal-anchor',
+  address: '0xE1710aFa506B405F99A8c6800087a63aab00148D',
+  schemaVersion: 'ethereum-handler-v3-scientific-price',
   priceMode: 'internal-anchor',
+  priceFormat: 'usd-scientific-v2',
   poolDetection: false,
   routedTax: true,
   independentTax: false,

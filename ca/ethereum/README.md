@@ -2,7 +2,7 @@
 
 本目录是 Ethereum Mainnet（Chain ID `1`）的 RouteFi Handler。当前源码候选由 Base Handler 按链级常量最小改造，采用 internal-anchor 展示价格、严格反向 V2/V3 Route 测税、owner 提款与调用方 RouteFi 合约运行时代码检查。
 
-当前状态：internal-anchor Handler 已部署至 `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`，部署交易为 `0xb9703769732dc52e36415d812489c029c5c8cdacbfafc3e8c1c3614bf5740c2f`。receipt、creation/runtime 指纹、immutable owner、EIP-1967 代理槽、内部 WETH 锚定价格与 state override 三阶段测税均已通过。充值交易 `0x444e76ee5501a660a84883b60e43f666ada3d05ff2dc639aa77341f14522e797` 已转入精确 `0.0001 ETH`，funded 门禁确认真实余额测税前后不变，前端生产 Profile 已原子切换到新地址、internal-anchor ABI 与 v2 schema。
+当前状态：科学计数 internal-anchor V2 Handler 已部署至 `0xE1710aFa506B405F99A8c6800087a63aab00148D`，部署交易为 `0xc45a6025a361c03d4a4cd65d1852faa8b21501822c4b69d5b8096fd33fb1b941`。receipt、creation/runtime 指纹、immutable owner、EIP-1967 代理槽、内部 WETH 锚定价格与真实余额三阶段测税均已通过。充值交易 `0x36ad293dbda8dc7803ebdf87985b170e02065dff41402ce470bb7a21c71bdfc0` 已转入精确 `0.0001 ETH`，前端生产 Profile 已原子切换到新地址、`getTokenPricesV2` 与科学计数 schema；旧 Handler 主币尚未提取。
 
 ## 链级差异
 
@@ -10,7 +10,7 @@
 - WETH：`0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2`。
 - Chainlink ETH/USD：`0x5f4eC3Df9cbd43714FE2740f5E3616155c5b8419`，8 decimals，最大陈旧时间 `3600` 秒。
 - Ethereum 是 L1，不依赖 Sequencer Uptime Feed；`_isSequencerReady()` 保留为显式、纯函数的 L1 通过分支。
-- QuoteEngine 与 SwapExecutor 不固化进 runtime。现价方法由前端传入 QuoteEngine 与 token 列表；测税方法由前端传入 `RouteFiContracts` 与固定 Route，并检查非零地址和 runtime code。
+- QuoteEngine 与 SwapExecutor 不固化进 runtime。当前前端通过 `getTokenPricesV2` 传入 QuoteEngine 与 token 列表并解码科学计数价格；旧 X18 方法仅保留回滚兼容。测税方法由前端传入 `RouteFiContracts` 与固定 Route，并检查非零地址和 runtime code。
 - 当前前端 RouteFi Profile 传入 QuoteEngine `0x8d0E9B200739D102EdDfcBA77cb1d702ed8D1032` 与 SwapExecutor `0xE017950655792c18DA965De44394BB19eDa3d309`；二者由用户提供并确认，本次迁移未在仓库内重新执行链上复核，仍只作为调用参数，不改变已部署 Handler runtime。
 - 固定测税样本为 `0.0001 ETH`；部署后由用户决定并执行充值，验证脚本不会充值。
 - 现价对每个非 ETH/WETH token 使用约 10 美元等值 WETH 独立调用 `quoteBestExactInput(WETH -> token)`。完整 Route 可读 V2/V3 spot 时返回 `POOL_SPOT`；V4/未知 spot 或池读取失败但 Quote 成功时按探测输入/输出返回 `QUOTE_ESTIMATE`。两者都仅用于展示。
@@ -25,9 +25,9 @@
 - optimizer：enabled，runs `200`。
 - `viaIR=true`。
 - `metadata.appendCBOR=false`。
-- 源码 SHA-256：`5652963a4b32e0034c222a5d6ccdc4cafb0f9da5bc0a8bda2f111bdc09945a1f`。
-- creation bytecode：`14,972 bytes`，Keccak-256 `0x8ebd1fb6ec34e2567cbd76bd2e90eb1e62e3455eed0d4641b0bc95424881fe60`。
-- 注入预期 owner 后的 runtime：`14,894 bytes`，Keccak-256 `0xa2d25a399b547199c42423e7e23b90145c1cfed09c439bd43dd0d0864da01a61`。
+- 源码 SHA-256：`6031a5fa4754aa87037a2dcf923fed2520cf21f3ad81395a4ab991b8d5825178`。
+- creation bytecode：`17,019 bytes`，Keccak-256 `0xbe7cd698366dfd68fac63694df98637549b1e759c63133ba614b3414cb807326`。
+- 注入预期 owner 后的 runtime：`16,941 bytes`，Keccak-256 `0x512909476c4396699d2191e6660218956b12e054d3deba23fe1b8e67eac33bc0`。
 
 任何源码、编译器、optimizer、viaIR、metadata 或部署账户变化都会改变指纹，必须重新执行全部部署前验证。
 
@@ -56,10 +56,10 @@ pnpm run validate:handler:ethereum
 
 ## 已完成的用户部署
 
-1. Ethereum Mainnet Handler：`0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`。
-2. 部署交易：`0xb9703769732dc52e36415d812489c029c5c8cdacbfafc3e8c1c3614bf5740c2f`。
+1. Ethereum Mainnet Handler：`0xE1710aFa506B405F99A8c6800087a63aab00148D`。
+2. 部署交易：`0xc45a6025a361c03d4a4cd65d1852faa8b21501822c4b69d5b8096fd33fb1b941`。
 3. 部署账户及 immutable owner：`0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
-4. 用户充值交易：`0x444e76ee5501a660a84883b60e43f666ada3d05ff2dc639aa77341f14522e797`，金额精确为 `0.0001 ETH`。
+4. 用户充值交易：`0x36ad293dbda8dc7803ebdf87985b170e02065dff41402ce470bb7a21c71bdfc0`，金额精确为 `0.0001 ETH`。
 5. `pnpm run validate:handler:ethereum:funded` 已通过；验证脚本没有签名或广播交易。
 
 ## 部署后提款
