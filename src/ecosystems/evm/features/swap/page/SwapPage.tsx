@@ -1537,7 +1537,13 @@ export function SwapPage(props: SwapPageProps) {
 
   const buyRankingToken = async (item: ActiveStaticTokenRankingItem) => {
     const { resolveEvmRankingPurchasePair } = await import('../core/ranking-purchase');
-    const pair = resolveEvmRankingPurchasePair({ chainId, address: item.address, tokens });
+    const pair = resolveEvmRankingPurchasePair({
+      chainId,
+      address: item.address,
+      tokens,
+      currentTokenIn: tokenIn,
+      currentTokenOut: tokenOut,
+    });
     if (!pair) {
       setError(t('This ranked token is unavailable on the current network.'));
       return;

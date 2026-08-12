@@ -3051,7 +3051,7 @@ describe('SwapPage quote timing', () => {
     expect(onOpenHistory).toHaveBeenCalledOnce();
   });
 
-  it('loads BSC rankings and resets quick purchase to BNB without submitting', async () => {
+  it('loads BSC rankings and keeps the upper common token for quick purchase without submitting', async () => {
     const tokenListRuntime = await import('../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime');
     const refreshTokenList = vi.spyOn(tokenListRuntime, 'refreshIfChanged').mockResolvedValue(initialTokenList(56));
     const rankedUsd1: ActiveStaticTokenRankingItem = {
@@ -3063,6 +3063,7 @@ describe('SwapPage quote timing', () => {
       visible: true,
     };
     tokenRankingRuntimeMock.load.mockResolvedValue([rankedUsd1]);
+    storeTokenSelection(56, usdt, usdc);
     vi.stubGlobal('fetch', createFetchMock());
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
     await flushEffects();
@@ -3081,9 +3082,10 @@ describe('SwapPage quote timing', () => {
     })));
     fireEvent.click(await screen.findByRole('button', { name: /Buy USD1 now|立即购买 USD1/ }));
 
-    expect(screen.getByRole('button', { name: 'BNB' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
     expect(await screen.findByRole('button', { name: 'USD1' })).toBeTruthy();
     expect((screen.getByLabelText(/支付|Pay/) as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText(/接收|Receive/) as HTMLInputElement).value).toBe('');
     expect(submitSwapTx).not.toHaveBeenCalled();
     await flushDynamicImports();
     await flushEffects();
