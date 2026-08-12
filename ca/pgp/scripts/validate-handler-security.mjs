@@ -15,17 +15,22 @@ import {
   parseAbiParameters,
 } from 'viem';
 
-import { readPgpHandlerDeployment } from './handler-deployment-config.mjs';
+import {
+  parsePgpHandlerDeployment,
+  readPgpHandlerDeployment,
+} from './handler-deployment-config.mjs';
 
 const ROOT = process.cwd();
 const HANDLER_SOURCE_PATH = 'ca/pgp/Handler.sol';
 const HARNESS_SOURCE_PATH = 'ca/pgp/test/HandlerValidationHarness.sol';
+const MIGRATION_SOURCE_PATH = 'ca/pgp/migrations/handler-price-v2-mainnet.json';
 const RPC_URL = process.env.PGP_RPC_URL ?? 'https://pgpnode.pgachain.org';
 const CHAIN_ID = 860621;
 const TEST_HARNESS = getAddress('0x4000000000000000000000000000000000000001');
 const TEST_CALLER = getAddress('0x5000000000000000000000000000000000000001');
 const TEST_PROBE = getAddress('0x6000000000000000000000000000000000000001');
 const CANDIDATE_ONLY = process.argv.includes('--candidate');
+const VALIDATE_MIGRATION = process.argv.includes('--migration-candidate');
 const REQUIRE_FUNDED = process.argv.includes('--require-funded');
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}`;
@@ -261,7 +266,22 @@ function patchImmutableOwner(handler, owner) {
 
 async function validateDeployment(handler, creation) {
   if (CANDIDATE_ONLY) return null;
-  const deployment = readPgpHandlerDeployment();
+  let deployment;
+  if (VALIDATE_MIGRATION) {
+    const migration = JSON.parse(
+      await readFile(path.join(ROOT, MIGRATION_SOURCE_PATH), 'utf8'),
+    );
+    assert(migration.newHandler, 'PGP Handler V2 migration has no recorded new Handler');
+    deployment = parsePgpHandlerDeployment({
+      schemaVersion: 1,
+      chainId: migration.chainId,
+      handlerAddress: migration.newHandler.address,
+      deploymentTxHash: migration.newHandler.deploymentTxHash,
+      fundingTxHash: migration.newHandler.fundingTxHash,
+    });
+  } else {
+    deployment = readPgpHandlerDeployment();
+  }
   assert(
     deployment.handlerAddress,
     'PGP Handler deployment record is empty; use --candidate before deployment',
@@ -362,7 +382,41 @@ async function validateDeployment(handler, creation) {
     'deployed stable-anchor price matrix failed',
   );
 
+  const priceV2Data = encodeFunctionData({
+    abi: handler.abi,
+    functionName: 'getTokenPricesV2',
+    args: [
+      EXPECTED_DEPENDENCIES.quoteEngine,
+      [ZERO_ADDRESS, EXPECTED_DEPENDENCIES.btcd],
+    ],
+  });
+  const priceV2Result = await rpc('eth_call', [
+    { from: TEST_CALLER, to: deployment.handlerAddress, data: priceV2Data },
+    'latest',
+  ]);
+  const pricesV2 = decodeFunctionResult({
+    abi: handler.abi,
+    functionName: 'getTokenPricesV2',
+    data: priceV2Result,
+  });
+  assert(
+    pricesV2.length === 2
+      && Number(pricesV2[0].status) === 1
+      && pricesV2[0].priceUsdMantissa > 0n
+      && Number(pricesV2[1].status) === 1
+      && pricesV2[1].priceUsdMantissa > 0n,
+    'deployed scientific stable-anchor price matrix failed',
+  );
+
+  const balanceAfterPrice = BigInt(
+    await rpc('eth_getBalance', [deployment.handlerAddress, 'latest']),
+  );
+
   const balance = BigInt(balanceHex);
+  assert(
+    balanceAfterPrice === balance,
+    'deployed Handler price eth_call changed its on-chain balance',
+  );
   const funded = deployment.fundingTxHash !== null;
   if (funded) {
     const [fundingTransaction, fundingReceipt] = await Promise.all([
@@ -409,6 +463,7 @@ async function validateDeployment(handler, creation) {
     runtimeHash: keccak256(runtime),
     nonProxy: true,
     stableAnchorPricePassed: true,
+    scientificPricePassed: true,
   };
 }
 
@@ -576,8 +631,8 @@ const harnessRuntime = `0x${harness.evm.deployedBytecode.object}`;
 
 assert(Number(await rpc('eth_chainId', [])) === CHAIN_ID, 'unexpected PGP chain ID');
 assert(
-  !(CANDIDATE_ONLY && REQUIRE_FUNDED),
-  '--candidate cannot be combined with --require-funded',
+  !(CANDIDATE_ONLY && (REQUIRE_FUNDED || VALIDATE_MIGRATION)),
+  '--candidate cannot be combined with funded or migration validation',
 );
 assert((runtime.length - 2) / 2 <= 24_576, 'Handler exceeds EIP-170 runtime limit');
 assert(findAbiFunction(handler.abi, 'owner'), 'owner() is missing');

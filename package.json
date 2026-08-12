@@ -96,6 +96,7 @@
     "validate:handler:pgp:price:candidate": "node ca/pgp/scripts/validate-stable-anchor-price.mjs",
     "validate:handler:pgp:security:candidate": "node ca/pgp/scripts/validate-handler-security.mjs --candidate",
     "validate:handler:pgp:security": "node ca/pgp/scripts/validate-handler-security.mjs",
+    "validate:handler:pgp:migration": "node ca/pgp/scripts/validate-handler-security.mjs --migration-candidate --require-funded",
     "validate:handler:pgp:funded": "node ca/pgp/scripts/validate-handler-security.mjs --require-funded",
     "validate:handler:pgp": "pnpm run validate:handler:pgp:price:candidate && pnpm run validate:handler:pgp:funded",
     "validate:handler:xlayer:price:candidate": "node ca/xlayer/scripts/validate-internal-anchor-price.mjs",

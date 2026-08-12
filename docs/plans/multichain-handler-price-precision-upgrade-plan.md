@@ -7,10 +7,9 @@
 切换完成，切换 commit `1c92a751b84766e8414c0a1857f556ccf557a638` 已写入迁移快照。
 Robinhood 已到第 9 步强制停点，旧 Handler 主币尚未提取。其余六链的旧部署快照、V2
 候选、离线精度/安全门禁、部署与充值预览工具、native-only 旧余额提取工具均已准备完成。
-BSC、Base、Ethereum 与 Arbitrum One V2 均已部署、按固定金额充值并通过真实余额验收，
-尚未切换前端；PGP V2 已部署并通过充值前只读验收，尚未充值；X Layer 尚未发送部署或
-充值交易。下一步为生成 PGP 精确充值预览，并按每笔单独确认门槛等待用户确认。批量提取
-源码锁继续保持关闭。
+BSC、Base、Ethereum、Arbitrum One 与 PGP V2 均已部署、按固定金额充值并通过真实余额
+验收，尚未切换前端；X Layer 尚未发送部署或充值交易。下一步为生成 X Layer 部署预览，
+并按每笔单独确认门槛等待用户确认。批量提取源码锁继续保持关闭。
 
 关联资料：
 
@@ -171,7 +170,15 @@ Robinhood 回归样本固定为用户提供的
 - 已确认 chain ID 860621、直接创建且 value 为零、部署账户/immutable owner 一致、
   creation/runtime 与本地固定编译产物一致、runtime 19,438 bytes、EIP-1967 implementation/
   admin/beacon 三槽均为零，充值前余额为零；owner 空余额提取和非 owner 提取均按预期回滚。
-- 当前未发送 PGP 充值、未修改正式 deployment/profile、未提取旧 Handler 主币。
+- 用户确认充值预览哈希
+  `0x23215d98aa31aaec76dcec7cc90f7e3c17786db11cd74bfd1a9faec922b0a050` 后，已通过交易
+  `0x75573a4f34835a8e02e406e0e27498e7ef5b454760aa5ee8f4cfe56e00e9b52f` 在区块
+  `7946410` 转入精确 `10 PGA`。
+- `pgpnode.pgachain.org`、`api.elastos.io/pg` 与 `newpgp.battlechicken.cn` 三个独立 RPC
+  均通过部署/充值封装、runtime/owner/非代理、科学计数现价与真实余额测税验收；RouteFi
+  三阶段结果为 `statusBits = 7`、`failedStage = 0`，全部 `eth_call` 前后余额保持精确
+  `10000000000000000000 wei`。
+- 当前仍未修改正式 deployment/profile，未提取旧 Handler 主币。
 
 ## 1. 范围与非目标
 
