@@ -9,6 +9,7 @@ import { watchAsset } from 'viem/actions';
 import { getChain, toViemChain, ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import type { Token } from '../routefi/types';
+import { hasValidWalletWatchAssetMetadata } from './watch-asset-validation';
 import type { WalletState } from './wallet-types';
 
 export type WalletWatchAssetErrorReason =
@@ -109,18 +110,6 @@ export function normalizeWalletAssetImage(
   return undefined;
 }
 
-function hasValidTokenMetadata(token: Token): boolean {
-  const symbol = token.symbol.trim();
-  return (
-    symbol === token.symbol
-    && Array.from(symbol).length > 0
-    && Array.from(symbol).length <= 11
-    && Number.isInteger(token.decimals)
-    && token.decimals >= 0
-    && token.decimals <= 36
-  );
-}
-
 function hasContractCode(code: unknown): code is Hex {
   return typeof code === 'string' && /^0x[0-9a-fA-F]+$/.test(code) && !/^0x0*$/.test(code);
 }
@@ -138,7 +127,7 @@ export async function requestWalletWatchAsset(
   } catch {
     return { status: 'error', reason: 'invalid-token' };
   }
-  if (address.toLowerCase() === ZERO_ADDRESS || !hasValidTokenMetadata(input.token)) {
+  if (address.toLowerCase() === ZERO_ADDRESS || !hasValidWalletWatchAssetMetadata(input.token)) {
     return { status: 'error', reason: 'invalid-token' };
   }
 

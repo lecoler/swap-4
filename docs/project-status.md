@@ -83,7 +83,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - EVM Swap 与 Liquidity 添加金额框会在 ERC-20 余额左侧显示当前连接钱包的
   真实 Logo；点击前校验链、地址、metadata 与公共 RPC 合约代码，再通过
   `wallet_watchAsset` 请求钱包添加代币。原生币不显示、错链时不自动切链，
-  该请求不签名、不消耗 Gas，也不伪造无法可靠读取的“已添加”状态。
+  该请求不签名、不消耗 Gas，也不伪造无法可靠读取的“已添加”状态。symbol 已放宽为最多
+  64 个 Unicode 字符，长于旧建议的 11 字符仍保持链上原值交由钱包确认。
 - 主题、语言、网络、交易设置、榜单和钱包提示统一写入版本化用户偏好；账户、
   pending 交易、历史和 RPC 健康状态使用独立生命周期记录。
 

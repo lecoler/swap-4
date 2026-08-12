@@ -80,6 +80,21 @@ describe('useWalletWatchAsset', () => {
     expect(mocks.publicRequest).not.toHaveBeenCalled();
   });
 
+  it('allows a valid symbol longer than 11 characters and rejects only the defensive cap', () => {
+    const { rerender } = render(
+      <Harness wallet={wallet} token={{ ...token, symbol: 'Matthew Coin' }} />,
+    );
+
+    const button = screen.getByRole('button', { name: '将 Matthew Coin 添加到 TokenPocket' });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+
+    rerender(<Harness wallet={wallet} token={{ ...token, symbol: 'A'.repeat(65) }} />);
+    const invalidButton = screen.getByRole('button', {
+      name: '代币信息无效，无法添加到钱包。',
+    });
+    expect((invalidButton as HTMLButtonElement).disabled).toBe(true);
+  });
+
   it('allows only one wallet prompt at a time and shows transient success feedback', async () => {
     let resolvePrompt: ((value: boolean) => void) | undefined;
     mocks.watchAsset.mockReturnValue(new Promise<boolean>((resolve) => {

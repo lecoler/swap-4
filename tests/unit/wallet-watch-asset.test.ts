@@ -74,6 +74,50 @@ describe('wallet watch asset runtime', () => {
     );
   });
 
+  it('forwards a symbol longer than 11 characters without truncating it', async () => {
+    const result = await requestWalletWatchAsset({
+      chainId: 56,
+      wallet,
+      token: { ...usdt, symbol: 'Matthew Coin' },
+    });
+
+    expect(result).toEqual({ status: 'added' });
+    expect(mocks.watchAsset).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        options: expect.objectContaining({ symbol: 'Matthew Coin' }),
+      }),
+    );
+  });
+
+  it('accepts exactly 64 Unicode code points at the defensive boundary', async () => {
+    const symbol = '🪙'.repeat(64);
+
+    await expect(requestWalletWatchAsset({
+      chainId: 56,
+      wallet,
+      token: { ...usdt, symbol },
+    })).resolves.toEqual({ status: 'added' });
+
+    expect(mocks.watchAsset).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        options: expect.objectContaining({ symbol }),
+      }),
+    );
+  });
+
+  it('rejects symbols beyond the defensive 64-character cap before RPC reads', async () => {
+    await expect(requestWalletWatchAsset({
+      chainId: 56,
+      wallet,
+      token: { ...usdt, symbol: '🪙'.repeat(65) },
+    })).resolves.toEqual({ status: 'error', reason: 'invalid-token' });
+
+    expect(mocks.publicRequest).not.toHaveBeenCalled();
+    expect(mocks.watchAsset).not.toHaveBeenCalled();
+  });
+
   it('does not open the wallet prompt when the address has no runtime bytecode', async () => {
     mocks.publicRequest.mockResolvedValue('0x');
 

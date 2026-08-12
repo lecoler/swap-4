@@ -8,6 +8,7 @@ import type {
   WalletWatchAssetErrorReason,
   WalletWatchAssetResult,
 } from './watch-asset-runtime';
+import { hasValidWalletWatchAssetMetadata } from './watch-asset-validation';
 import type { WalletState } from './wallet-types';
 
 type WatchAssetRuntime = typeof import('./watch-asset-runtime');
@@ -33,15 +34,9 @@ function tokenKey(token: Token): string {
 }
 
 function hasStructurallyValidTokenMetadata(token: Token): boolean {
-  const symbol = token.symbol.trim();
   return (
     /^0x[0-9a-fA-F]{40}$/.test(token.address)
-    && symbol === token.symbol
-    && Array.from(symbol).length > 0
-    && Array.from(symbol).length <= 11
-    && Number.isInteger(token.decimals)
-    && token.decimals >= 0
-    && token.decimals <= 36
+    && hasValidWalletWatchAssetMetadata(token)
   );
 }
 
