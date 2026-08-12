@@ -149,6 +149,9 @@ Robinhood 回归样本固定为用户提供的
 - 已确认 chain ID 42161、直接创建且 value 为零、部署账户/immutable owner 一致、
   creation/runtime 与本地固定编译产物一致、runtime 17,384 bytes、EIP-1967 implementation/
   admin/beacon 三槽均为零，充值前余额为零；owner 空余额提取和非 owner 提取均按预期回滚。
+- 首次执行充值时，Arbitrum 的动态 Gas 估算由预览时的 `25745` 漂移到 `25829`，精确预览
+  哈希门禁在签名和广播前拒绝执行，因此没有发生充值或扣款。充值工具随后改为先校验
+  120% 缓冲估算不超过固定 `30000` Gas，再使用该固定上限生成稳定预览和发送交易。
 - 当前未发送 Arbitrum One 充值、未修改正式 deployment/profile、未提取旧 Handler 主币。
 
 ## 1. 范围与非目标

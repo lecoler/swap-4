@@ -150,6 +150,80 @@ test('funding preview cannot call the wallet client', async () => {
   assert.equal(broadcasts, 0);
 });
 
+test('funding preview uses a fixed gas limit after validating the buffered estimate', async () => {
+  const currentMigration = migration({
+    address: newHandler,
+    deploymentTxHash: `0x${'33'.repeat(32)}`,
+    deploymentBlock: '3',
+    owner,
+    creationHash: keccak256('0x6001'),
+    runtimeHash: keccak256(newCode),
+    runtimeBytes: 2,
+    sourceSha256: '11'.repeat(32),
+    fundingTxHash: null,
+    fundedAmountWei: null,
+  });
+  const publicClient = {
+    getChainId: async () => config.chainId,
+    getBytecode: async () => newCode,
+    readContract: async () => owner,
+    getBalance: async ({ address }) => address === newHandler
+      ? 0n
+      : 1_000_000_000_000_000_000n,
+    getTransactionCount: async () => 8,
+    estimateFeesPerGas: async () => ({
+      maxFeePerGas: 2n,
+      maxPriorityFeePerGas: 1n,
+    }),
+    estimateGas: async () => 21_000n,
+  };
+  const result = await fundHandlerCandidate({
+    config: { ...config, fundingGasLimit: 30_000n },
+    env: { PRIVATE_KEY: privateKey },
+    migration: currentMigration,
+    publicClient,
+  });
+  assert.equal(result.preview.gasLimit, '30000');
+});
+
+test('funding preview rejects an estimate above its fixed gas limit', async () => {
+  const currentMigration = migration({
+    address: newHandler,
+    deploymentTxHash: `0x${'33'.repeat(32)}`,
+    deploymentBlock: '3',
+    owner,
+    creationHash: keccak256('0x6001'),
+    runtimeHash: keccak256(newCode),
+    runtimeBytes: 2,
+    sourceSha256: '11'.repeat(32),
+    fundingTxHash: null,
+    fundedAmountWei: null,
+  });
+  const publicClient = {
+    getChainId: async () => config.chainId,
+    getBytecode: async () => newCode,
+    readContract: async () => owner,
+    getBalance: async ({ address }) => address === newHandler
+      ? 0n
+      : 1_000_000_000_000_000_000n,
+    getTransactionCount: async () => 8,
+    estimateFeesPerGas: async () => ({
+      maxFeePerGas: 2n,
+      maxPriorityFeePerGas: 1n,
+    }),
+    estimateGas: async () => 26_000n,
+  };
+  await assert.rejects(
+    fundHandlerCandidate({
+      config: { ...config, fundingGasLimit: 30_000n },
+      env: { PRIVATE_KEY: privateKey },
+      migration: currentMigration,
+      publicClient,
+    }),
+    /buffered funding gas 31200 exceeds the fixed limit 30000/,
+  );
+});
+
 test('funding execution rejects missing exact confirmations', async () => {
   const currentMigration = migration({
     address: newHandler,

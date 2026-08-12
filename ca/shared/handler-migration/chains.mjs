@@ -85,6 +85,7 @@ const CONFIGS = Object.freeze({
     chainId: 42161,
     nativeSymbol: 'ETH',
     rpcUrl: 'https://arb1.arbitrum.io/rpc',
+    fundingGasLimit: 30_000n,
     withdrawFunction: 'withdrawAllNative',
     fee: Object.freeze({
       type: 'eip1559',

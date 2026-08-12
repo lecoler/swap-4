@@ -157,7 +157,13 @@ export async function fundHandlerCandidate({
     data: '0x',
     ...transactionFeeFields(config.fee),
   });
-  const gasLimit = (estimatedGas * 120n + 99n) / 100n;
+  const bufferedGas = (estimatedGas * 120n + 99n) / 100n;
+  if (config.fundingGasLimit && bufferedGas > config.fundingGasLimit) {
+    throw new Error(
+      `${config.name} buffered funding gas ${bufferedGas} exceeds the fixed limit ${config.fundingGasLimit}`,
+    );
+  }
+  const gasLimit = config.fundingGasLimit ?? bufferedGas;
   const fees = feePreview(config.fee, gasLimit);
   if (walletBalance <= amount + BigInt(fees.maxGasCostWei)) {
     throw new Error('Funding wallet cannot cover amount plus maximum gas');
