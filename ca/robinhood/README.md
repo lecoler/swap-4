@@ -68,6 +68,7 @@ PoolKey 注册后的真实联调使用 LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d2
 - 首次验收：receipt 成功、直接创建、value `0`、owner/creation/runtime 全部匹配，EIP-1967 implementation/admin/beacon 槽均为零，余额为零；Monkey V2 返回 `OK` 且非零。
 - 充值交易：[`0x5c6f9b74f4dbc1b323e9e4105ea25c769f621623cf7f9dab594b18588f16323c`](https://robinhoodchain.blockscout.com/tx/0x5c6f9b74f4dbc1b323e9e4105ea25c769f621623cf7f9dab594b18588f16323c)，区块 `34390558`。
 - 充值验收：owner 以空 calldata 直接转入 `100000000000000 wei`（`0.0001 ETH`）；receipt、目标地址、金额、runtime 与链上余额均匹配。
+- 前端切换：commit `1c92a751b84766e8414c0a1857f556ccf557a638`；当前 Profile 使用 `robinhood-handler-v2-scientific-price` 与 `usd-scientific-v2`。
 
 以下安全脚本默认只预览。它们仅让 Node 进程从 `ca/robinhood/.env` 使用私钥派生公开
 owner 地址，不会输出私钥或凭据 URL；没有 `--execute` 和完全匹配的新鲜 preview hash

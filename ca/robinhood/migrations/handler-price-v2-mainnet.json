@@ -26,7 +26,12 @@
     "fundingTxHash": "0x5c6f9b74f4dbc1b323e9e4105ea25c769f621623cf7f9dab594b18588f16323c",
     "fundedAmountWei": "100000000000000"
   },
-  "frontendSwitch": null,
+  "frontendSwitch": {
+    "status": "completed",
+    "commit": "1c92a751b84766e8414c0a1857f556ccf557a638",
+    "schemaVersion": "robinhood-handler-v2-scientific-price",
+    "switchedAt": "2026-08-12T16:50:49+08:00"
+  },
   "withdrawal": {
     "status": "pending-user-command",
     "txHash": null

@@ -22,6 +22,7 @@ Liquidity 与生产发布继续作为独立外部验收项记录。
 - 前端 Profile 使用 `robinhood-handler-v2-scientific-price` 与 `usd-scientific-v2`，调用
   `getTokenPricesV2`。零精度 Monkey `0x8156EDd920Be55E364B49Cb95d2b3327d16bEF60`
   返回 `OK`、`POOL_SPOT` 与非零科学计数价格，不再被旧 X18 返回格式截断为零；
+- 前端切换 commit：`1c92a751b84766e8414c0a1857f556ccf557a638`；
 - 旧 V1 Handler、部署与余额证据保留在迁移快照；本轮没有发送旧 Handler 提取交易。
 
 本次 V2 切换重新执行 `validate:handler:robinhood:price`、
