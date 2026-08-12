@@ -36,6 +36,7 @@
     "validate:handler:base:price:candidate": "node ca/base/scripts/validate-internal-anchor-price.mjs",
     "validate:handler:base:security": "node ca/base/scripts/validate-handler-security.mjs",
     "validate:handler:base:security:candidate": "node ca/base/scripts/validate-handler-security.mjs --candidate",
+    "validate:handler:base:migration": "node ca/base/scripts/validate-handler-security.mjs --migration-candidate --require-funded",
     "validate:handler:base:funded": "node ca/base/scripts/validate-handler-security.mjs --require-funded",
     "validate:handler:base": "pnpm run validate:handler:base:price && pnpm run validate:handler:base:security",
     "validate:handler:ethereum:price": "node ca/ethereum/scripts/validate-internal-anchor-price.mjs",

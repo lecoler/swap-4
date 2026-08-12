@@ -7,9 +7,9 @@
 切换完成，切换 commit `1c92a751b84766e8414c0a1857f556ccf557a638` 已写入迁移快照。
 Robinhood 已到第 9 步强制停点，旧 Handler 主币尚未提取。其余六链的旧部署快照、V2
 候选、离线精度/安全门禁、部署与充值预览工具、native-only 旧余额提取工具均已准备完成。
-BSC V2 已部署、按固定金额充值并通过双 RPC 真实余额验收，尚未切换前端；Base V2 已部署
-并通过充值前只读验收，尚未充值；另外四链尚未发送部署或充值交易。下一步为生成 Base
-精确充值预览，并按每笔单独确认门槛等待用户确认。批量提取源码锁继续保持关闭。
+BSC 与 Base V2 均已部署、按固定金额充值并通过真实余额验收，尚未切换前端；另外四链
+尚未发送部署或充值交易。下一步为生成 Ethereum 部署预览，并按每笔单独确认门槛等待
+用户确认。批量提取源码锁继续保持关闭。
 
 关联资料：
 
@@ -111,7 +111,13 @@ Robinhood 回归样本固定为用户提供的
 - 已确认直接创建且 value 为零、部署账户/immutable owner 一致、creation/runtime 与本地固定
   编译产物一致、runtime 17,333 bytes、EIP-1967 三槽均为零、充值前余额为零，owner 空余额
   提取和非 owner 提取均按预期回滚；WETH 的 V2 只读现价返回 `status = OK` 且 mantissa 非零。
-- 当前未发送 Base 充值、未修改正式 deployment/profile、未提取旧 Handler 主币。
+- 用户确认充值预览哈希
+  `0x81b7986296a92953c4757aeeb0483cf155c9dc136a58b872563fedd9701f7b80` 后，已通过交易
+  `0x903e791cff04dc86e2ef945985ce914a97fdce2d3bb5f553992020d986acfcd4` 在区块
+  `49870010` 转入精确 `0.0001 ETH`。
+- Base PublicNode 的完整部署/充值封装、runtime/owner/非代理、Sequencer、真实余额 routed tax
+  与调用前后余额不变门禁，以及 Base 官方 RPC 的 WETH V2 科学计数现价均通过。
+- 当前仍未修改正式 deployment/profile，未提取旧 Handler 主币。
 
 ## 1. 范围与非目标
 
