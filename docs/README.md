@@ -35,6 +35,7 @@ Git 历史保存，不再作为当前事实源。
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
+| 开发计划 | [`plans/multichain-handler-price-precision-upgrade-plan.md`](plans/multichain-handler-price-precision-upgrade-plan.md) | 七链 Handler 高精度现价、部署、预充值、前端切换与旧主币提取顺序 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
 | 安全记录 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署与 funded 门禁记录 |
@@ -49,8 +50,9 @@ Git 历史保存，不再作为当前事实源。
   Robinhood Chain 主网接入和静态 JSON 文本国际化 v2 前端计划均已完成并删除；稳定结论已归入
   当前规则、状态和专项规范。
 - `plans/` 当前保留尚未实施的
-  [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)，
-  该讨论稿不代表生产能力。
+  [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) 和
+  [`multichain-handler-price-precision-upgrade-plan.md`](plans/multichain-handler-price-precision-upgrade-plan.md)，
+  这些计划不代表生产能力，也不构成任何链上交易授权。
 - `todos.md` 当前登记静态文本 v1 与静态数据 IndexedDB 迁移兼容清理；未满足各条目中的版本和数据条件前不得执行。
 - `manual-verification/` 当前只保留 Robinhood 的真实写入与生产发布验收项；代码实现
   完成不等同于仓库已经取得外部签名交易和线上发布证据。

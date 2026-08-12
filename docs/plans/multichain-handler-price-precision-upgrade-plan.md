@@ -1,0 +1,347 @@
+# 七链 Handler 现价精度升级、部署与迁移计划
+
+更新时间：2026-08-12
+
+状态：方案已确认，等待用户后续明确下达执行命令；当前仅记录计划，尚未修改 Handler、
+前端、部署清单或提取脚本，尚未编译、部署、充值、切换前端或提取旧合约主币。
+
+关联资料：
+
+- [`../project-rules.md`](../project-rules.md)
+- [`../evm-chain-integration-standard.md`](../evm-chain-integration-standard.md)
+- [`../routefi-onchain-integration.md`](../routefi-onchain-integration.md)
+- [`../legacy-device-compatibility.md`](../legacy-device-compatibility.md)
+
+## 0. 最终结论与固定执行顺序
+
+本次迁移覆盖 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer、Robinhood 七条 EVM
+链，目标是升级 Handler 的 Token/USD 现价返回方式，彻底避免极小价格因过早压缩为
+`USD X18` 而被截断为 `0`。整个迁移必须严格按以下顺序执行：
+
+1. 固化七条链当前旧 Handler 地址、部署信息和固定预充值样本额。
+2. 准备并测试七条链旧 Handler 的主币提取调用，但绝不发送提取交易。
+3. 设计、实现并测试新的高精度现价 ABI；保留测税、权限与提取能力。
+4. 对七条链逐链编译、审查并部署新 Handler。
+5. 先验证新 Handler 的地址、链 ID、owner、字节码、非代理状态和只读现价能力。
+6. 按旧 Handler 合约设定的固定样本额，逐链给新 Handler 充值主币。
+7. 使用真实预充值余额完成现价、测税、安全与跨 RPC 验收，确认新 Handler 运行正常。
+8. 将前端七条链的 Handler 地址、ABI、解码、schema/cache 和验证脚本切换到新 Handler，
+   并完成类型、单测、构建、E2E 与真实页面回归。
+9. 前端确认已实际使用新 Handler 后立即停止，不提取旧 Handler 主币，等待用户明确命令。
+10. 收到用户明确提取命令后，再按链逐笔执行已准备的旧 Handler 主币提取脚本。
+
+第 8 步是不可省略的迁移门槛：不能出现“新合约验证完成，但前端仍使用旧合约，就先把
+旧合约余额提走”的状态。
+
+## 1. 范围与非目标
+
+### 1.1 本次范围
+
+| 链 | Chain ID | 主币 | 当前 Handler 源码 |
+| --- | ---: | --- | --- |
+| BSC | 56 | BNB | `ca/bsc/Handler.sol` |
+| Base | 8453 | ETH | `ca/base/Handler.sol` |
+| Ethereum | 1 | ETH | `ca/ethereum/Handler.sol` |
+| Arbitrum One | 42161 | ETH | `ca/arbitrum/Handler.sol` |
+| PGP | 860621 | PGA | `ca/pgp/Handler.sol` |
+| X Layer | 196 | OKB | `ca/xlayer/Handler.sol` |
+| Robinhood | 4663 | ETH | `ca/robinhood/Handler.sol` |
+
+### 1.2 明确不做
+
+- 不修改 RouteFi QuoteEngine、交易合约、approve spender 或授权管理配置。
+- 不改变交易报价、路由选择、minOut、滑点、授权和交易提交逻辑。
+- 不把 Handler 展示价格用于交易执行、安全判断、借贷、清算或授权金额。
+- 不更换 `.env`、不迁移私钥、不输出私钥或带密钥的 RPC URL。
+- 不在准备阶段调用旧 Handler 的主币或 ERC-20 提取方法。
+- 用户本次只要求未来提取旧 Handler 主币；旧 Handler 中可能存在的 ERC-20 不在执行范围，
+  如需提取必须另行明确授权。
+- 不顺手重构与本次精度迁移无关的前端或合约代码。
+
+## 2. 已锁定的预充值金额
+
+“充值金额同之前 Handler 合约里设定的值”解释为：新 Handler 的充值金额必须等于当前
+对应链 `Handler.sol` 中的 `PREFUNDED_TAX_SIMULATION_AMOUNT`，并与前端 Handler profile
+的 `taxSampleWei` 完全一致；不是复制旧合约地址在某个时刻可能多于样本额的总余额。
+
+| 链 | 合约固定样本额 | `taxSampleWei` | 新 Handler 充值金额 |
+| --- | ---: | ---: | ---: |
+| BSC | `0.001 ether` | `1_000_000_000_000_000` | `0.001 BNB` |
+| Base | `0.0001 ether` | `100_000_000_000_000` | `0.0001 ETH` |
+| Ethereum | `0.0001 ether` | `100_000_000_000_000` | `0.0001 ETH` |
+| Arbitrum One | `0.0001 ether` | `100_000_000_000_000` | `0.0001 ETH` |
+| PGP | `10 ether` | `10_000_000_000_000_000_000` | `10 PGA` |
+| X Layer | `0.001 ether` | `1_000_000_000_000_000` | `0.001 OKB` |
+| Robinhood | `0.0001 ether` | `100_000_000_000_000` | `0.0001 ETH` |
+
+执行时必须再次从源码和 profile 交叉读取这两个公开值。两者只要不一致，就停止充值并先
+修复配置；不得自行选一个值继续。Gas 由部署钱包另付，不能从上述目标充值金额中扣除。
+
+## 3. 密钥与交易安全边界
+
+### 3.1 `.env` 使用规则
+
+后续执行允许部署/充值进程通过 `node --env-file=ca/<chain>/.env` 在进程内加载私钥和
+RPC 配置，但人工与代理均不得读取或展示 `.env` 内容。具体禁止：
+
+- 禁止用 `Get-Content`、`type`、`rg`、编辑器预览或同类命令查看 `.env`。
+- 禁止输出 `process.env`、环境变量列表、私钥派生中间值或完整 RPC URL。
+- 禁止把私钥放进命令行参数、源文件、JSON、Markdown、日志、测试快照或 Git 提交。
+- 禁止把未脱敏的异常对象、签名请求或完整 calldata 直接打印到终端。
+- 私钥只在目标 Node 进程内用于签名；进程结束后不得写入临时文件或缓存。
+
+可以输出的审计信息仅限公开数据：链 ID、校验和地址、合约字节码哈希、交易哈希、区块号、
+金额、Gas 估算、receipt 状态和不含凭据的浏览器链接。
+
+### 3.2 每笔状态变更的硬门槛
+
+部署、充值和旧余额提取均为独立的链上状态变更。每一笔发送前都必须：
+
+1. 从 RPC 读取并核对实际 chain ID。
+2. 对所有地址执行 EIP-55 校验，确认目标地址存在预期字节码。
+3. 从链上读取旧/新 Handler 的 `owner()`，确认与本次签名账户一致。
+4. 显示目标链、发送方、接收方、方法、精确金额、Gas 估算和余额变化预期。
+5. 获得用户对该笔交易的明确确认；不能把一条链的确认复用到下一条链。
+6. 等待 receipt 成功并做链上回读后，才进入下一笔。
+
+任何 chain ID、owner、地址、字节码、余额、Gas 或 nonce 异常都必须停止，不能自动换链、
+自动重试发送或扩大授权范围。
+
+## 4. 迁移前先准备旧 Handler 主币提取
+
+### 4.1 必须先冻结旧部署身份
+
+现有 Base、Ethereum、Arbitrum、PGP、X Layer、Robinhood 提取脚本会读取各链可变的
+`deployments/*-mainnet.json`；前端/部署清单切换到新 Handler 后，该文件会指向新地址。
+因此在修改任何当前部署清单前，必须生成一份只包含公开信息的迁移快照，至少记录：
+
+- 链名和 chain ID；
+- 旧 Handler 的 EIP-55 地址；
+- 旧 Handler 部署交易哈希、runtime 哈希和 owner；
+- 当时主币余额和读取区块号；
+- 新 Handler 地址，部署完成前保持 `null`；
+- 后续前端切换 commit、充值交易哈希和最终提取交易哈希槽位。
+
+迁移快照一经审阅不得被新部署覆盖。提取脚本必须明确读取该快照的“旧 Handler”字段，
+不能继续把可变的当前部署地址当作旧地址。
+
+### 4.2 现有脚本需要加固后才算“准备完成”
+
+项目已有七条链的提取脚本与单测，但当前脚本在参数校验通过后会直接广播交易。因此只做
+代码审查或运行单元测试，绝不运行 `withdraw:*` 命令。加固目标为：
+
+- 默认只生成公开的预览摘要，不创建 wallet client、不签名、不广播。
+- 只有同时提供 `--execute` 和完全匹配的 `--confirm-handler <旧地址>` 才允许发送。
+- BSC 从当前 `.env` 中的可变 `HANDLER_ADDRESS/CONFIRM_WITHDRAW` 模式迁移为与其余链一致的
+  迁移快照 + 显式参数确认，避免前端切换后地址含义混乱。
+- 只允许 `--native`；本计划不调用 `--token`。
+- 提取接收地址固定为链上 `owner()`，不允许命令行覆盖。
+- 先估算 Gas，确认余额大于零，并在发送前再次读取余额和 nonce。
+- 单测必须证明：缺少 `--execute`、确认地址不匹配、owner 不匹配、chain ID 不匹配、余额为
+  零、字节码不匹配时均不会调用广播接口。
+
+加固后的待执行命令模板如下；这里只记录，不在准备阶段运行：
+
+```text
+pnpm run withdraw:handler-bnb -- --native --confirm-handler <BSC旧Handler> --execute
+pnpm run withdraw:handler:base -- --native --confirm-handler <Base旧Handler> --execute
+pnpm run withdraw:handler:ethereum -- --native --confirm-handler <Ethereum旧Handler> --execute
+pnpm run withdraw:handler:arbitrum -- --native --confirm-handler <Arbitrum旧Handler> --execute
+pnpm run withdraw:handler:pgp -- --native --confirm-handler <PGP旧Handler> --execute
+pnpm run withdraw:handler:xlayer -- --native --confirm-handler <XLayer旧Handler> --execute
+pnpm run withdraw:handler:robinhood -- --native --confirm-handler <Robinhood旧Handler> --execute
+```
+
+模板中的地址只能在执行时由已验真的迁移快照填入，不能手输猜测或从聊天记录复制。
+
+## 5. Handler 高精度现价设计
+
+### 5.1 问题边界
+
+现有内部锚定 Handler 在中间计算和 ABI 返回阶段使用 `priceUsdX18`。当真实价格小于
+`1e-18 USD` 时，即使池子和报价均有效，也可能在整数除法中变成 `0`。Robinhood 上
+`decimals = 0` 且价格约为 `5e-29 USD` 的代币是必须覆盖的回归样本。
+
+把精度从 X18 简单扩大到固定 X36 只能延后边界，不能彻底消除同类问题。因此新版本不得
+只用另一个固定小数位整数替换 X18。
+
+### 5.2 新 ABI 的必备性质
+
+建议新增 `getTokenPricesV2`，使用“无符号有效数字 `mantissa` + 有符号十进制指数
+`exponent10`”表示 USD 价格：
+
+```text
+priceUsd = mantissa × 10 ^ exponent10
+```
+
+最终 Solidity tuple/struct 名称可在实现审查时按现有风格确定，但必须满足：
+
+- 任何可由有效池状态计算出的正价格，返回的 `mantissa` 必须大于零。
+- 计算过程中先保留比例关系，使用有界的 full-precision `mulDiv`、约分和十进制归一化，
+  不得先转成 X18 再生成科学计数法。
+- 明确限定并测试 `mantissa` 有效位数、`exponent10` 范围、舍入方向和溢出行为。
+- 保留 `status`、`source`、`quoteSpotDeviationBps` 等现有质量信息；无效状态不能伪装成零价。
+- 旧 `getTokenPrices` 暂时保留用于回滚和部署对比，但新前端只消费 V2。
+- BSC 现有 `priceMode: legacy` 与另外六条链的 `internal-anchor` ABI 不同，必须分别适配，
+  不能通过强制共用旧参数结构破坏 BSC 的池类型和 RouteFi 参数校验。
+- ABI、返回值大小、每批最多 20 项的限制和 Gas 必须纳入测试。
+
+### 5.3 前端表示与展示规则
+
+- 解码后用 `bigint` 与十进制指数保存，缓存中不得转为 JavaScript `number`。
+- 格式化边界才生成普通小数或科学计数法；真实正价格不得显示成误导性的 `$0`。
+- 原有状态、来源和质量拒绝逻辑保持不变，只有 `status === OK` 的结果可展示为价格。
+- 升级 Handler schemaVersion 和价格缓存 schema；旧 X18 缓存不得命中新 V2 地址。
+- 价格继续只用于展示、排行榜、风险信息和未来持仓市值，不进入报价、minOut、授权或提交。
+
+## 6. 实现与离线验收
+
+在读取任何部署私钥之前完成以下工作：
+
+1. 为七份 Handler 实现 V2 价格返回和精度安全计算。
+2. 复用现有状态、来源、Oracle、Sequencer、RouteFi、V2/V3/V4 与质量检查逻辑。
+3. 更新各链 harness、安全验证脚本、ABI 形状断言和 runtime 大小门禁。
+4. 新增至少以下测试向量：
+   - `decimals = 0`、真实价格约 `5e-29 USD`，必须返回 `OK` 且 `mantissa > 0`；
+   - 6、8、9、18 decimals 的常规稳定币和普通代币；
+   - 极大/极小储备比例、反向 token 顺序、V2/V3/V4 路径；
+   - Oracle 失效、池读取失败、路由无效、质量偏差过大；
+   - 批量中单项失败不污染其他结果；
+   - 旧 ABI 回归与测税、owner、提取权限不变。
+5. 固定编译器和现有优化参数，保存 creation/runtime 哈希与 ABI diff。
+6. 完整运行合约单测、前端单测、TypeScript、lint 和构建；此阶段不加载 `.env`。
+
+只有离线门禁全部通过，才进入链上部署准备。
+
+## 7. 逐链部署与充值
+
+### 7.1 部署前检查
+
+为每条链生成独立的公开部署摘要，包含：
+
+- 目标链与 chain ID；
+- 预期部署账户地址及旧 Handler 链上 owner；
+- 编译器、optimizer、viaIR、creation/runtime 哈希和合约大小；
+- 预计部署 Gas、账户公开余额和 nonce；
+- 本链新 Handler 固定预充值样本额；
+- 本链 RouteFi QuoteEngine/SwapExecutor 参数只作为调用参数，不写入不可变错误地址。
+
+不得从一条链复制 nonce、Gas 或地址到另一条链。部署前通过只读 RPC 验证网络和余额，
+然后按第 3.2 节逐笔请求确认。
+
+### 7.2 新部署首次验收
+
+部署成功后、充值前先验证：
+
+- receipt 成功，`contractAddress` 与预计算/记录地址一致；
+- 链上 runtime 与本地编译产物（处理 immutable 后）一致；
+- `owner()` 是本次部署账户；
+- EIP-1967 等代理槽为空，本次仍为非代理部署；
+- 非 owner 无法提取，零余额提取按预期失败；
+- Oracle/Sequencer 与至少一个标准代币现价的只读调用正常；
+- 新 V2 对极小价格样本不再返回假零。
+
+任一项失败，不充值、不更新部署清单、不切前端。
+
+### 7.3 精确充值
+
+首次验收通过后，按第 2 节表格逐链转入精确金额。每条链单独发送、单独确认、单独等待
+receipt，禁止一键跨链批量广播。充值后必须回读新 Handler 主币余额，结果必须等于目标
+充值金额；如部署后已有意外余额，停止并解释差异，不能继续补到一个猜测值。
+
+### 7.4 真实余额门禁
+
+充值后使用真实余额而非 state override 完成：
+
+- 标准代币现价；
+- Robinhood 指定极小价格回归代币；
+- RouteFi routed tax 的买入、卖出、转账三阶段模拟；
+- 各链支持范围内的独立测税；
+- 多 RPC 一致性、Oracle/Sequencer、owner、提取权限和非代理检查；
+- 调用前后新 Handler 链上余额不变，证明 `eth_call` 没有真实消费预充值。
+
+七条链各自通过后，才可把新地址标记为“可接入前端”。
+
+## 8. 前端接入是提取旧余额前的强制步骤
+
+### 8.1 切换内容
+
+七条链新 Handler 均部署、充值并验收通过后，再一次性完成前端接入：
+
+1. 将新旧地址和部署交易记录写入各链迁移快照。
+2. 更新各链正式 deployment manifest 与 Handler profile 地址。
+3. 更新 ABI、V2 解码类型、价格客户端和错误/状态映射。
+4. 提升每条链 `schemaVersion` 与相关缓存版本，隔离旧 Handler/X18 缓存。
+5. 更新验证脚本中的部署指纹、owner、runtime、充值交易和预期地址。
+6. 保留旧 Handler 地址在迁移快照和回滚配置中，不覆盖、不丢失。
+
+除非用户另行要求，不做某条链先上线、其他链仍使用旧 ABI 的生产混合状态。
+
+### 8.2 前端验收
+
+至少完成：
+
+- TypeScript、lint、单元测试、生产构建和完整 E2E；
+- 七条链均确认网络请求目标为新 Handler；
+- 常规价格与升级前结果在允许误差内；
+- 极小正价格显示为非零小数或科学计数法；
+- 价格 unavailable/error 状态保持原有降级，不影响交易报价和提交；
+- 测税、风险检测、节目单、余额、授权、交易按钮状态和缓存切链无回归；
+- 生产构建中不再静态引用旧 Handler 作为当前地址。
+
+验收记录必须包含前端切换 commit、构建结果和每条链的新 Handler 地址，但不得包含任何
+环境变量或签名材料。
+
+## 9. 强制停点：等待用户提取命令
+
+第 8 节完成后，任务必须停在以下状态：
+
+- 前端已使用并验证新 Handler；
+- 新 Handler 已按固定样本额充值；
+- 旧 Handler 地址、余额和提取命令已冻结并复核；
+- 旧 Handler 主币仍在原合约中；
+- 没有发送任何旧 Handler 提取交易。
+
+此时向用户汇报七链部署、充值、验收和前端切换结果，并明确询问是否开始提取。未收到
+用户清晰的“开始提取”命令前，即使所有脚本和参数均已准备好，也不得执行第 10 节。
+
+## 10. 收到命令后的旧 Handler 主币提取
+
+1. 重新读取迁移快照、链上 chain ID、旧 Handler runtime、owner 和当前主币余额。
+2. 确认前端正式构建仍指向该链的新 Handler。
+3. 展示本链提取摘要并获得本链明确确认。
+4. 使用加固后的 `--native --confirm-handler <旧地址> --execute` 命令发送。
+5. 等待 receipt，确认旧 Handler 余额归零、owner 钱包收到扣除 Gas 规则下的相应资金。
+6. 把交易哈希、区块号、提取数量和结果写回公开迁移记录。
+7. 一条链完成后再询问是否继续下一条，禁止并行广播七条链提取。
+
+如果任何链的前端仍指向旧 Handler、旧地址字节码不匹配、owner 不一致或余额异常，该链
+必须跳过并停止排查，不能继续尝试其他提取方法。
+
+## 11. 回滚方案
+
+- 旧 Handler 在前端切换和新版本验收期间保持原余额，因此可通过恢复旧 profile 地址和
+  旧 ABI 快速回滚。
+- 新 Handler 不采用代理升级；有问题时不修改链上代码，部署修正版并重新走完整门禁。
+- 前端切换失败时只回滚前端地址/schema，不得提取旧余额。
+- 一旦某条链旧 Handler 主币已提取，该链的旧 Handler 测税能力可能不再完整；此后若需
+  回滚，必须先经过用户确认重新充值，不能自动操作。
+- 所有新旧地址、runtime 哈希、部署/充值/提取交易哈希和前端 commit 保留在公开迁移记录，
+  便于审计，绝不记录秘密。
+
+## 12. 完成标准
+
+只有同时满足以下条件，整个迁移才算完成：
+
+- 七条链 V2 精度测试和现有 Handler 安全/测税回归全部通过。
+- Robinhood 极小价格样本返回有效非零价格，其他链同类小数不再受固定 X18 下限影响。
+- 七个新 Handler 均为正确链上的非代理合约，owner、runtime 和部署 receipt 已验证。
+- 七个新 Handler 的真实主币余额分别等于第 2 节设定值。
+- 前端七链 profile、ABI、schema/cache 均已切到新 Handler，完整检查通过。
+- 旧 Handler 主币只在前端切换完成且用户明确下令后才被逐链提取。
+- `.env` 内容、私钥、带凭据 RPC URL 从未出现在终端输出、文档、Git diff 或日志中。
+
+## 13. 本计划自身不构成链上授权
+
+本文件只固定未来工作顺序、金额和安全边界。提交本文件不会授权任何部署、充值或提取
+交易。所有链上操作仍需在对应执行阶段由用户明确下令，并遵守逐笔确认与验收门槛。
