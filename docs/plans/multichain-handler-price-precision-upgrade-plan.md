@@ -6,9 +6,10 @@
 按固定金额充值并通过真实余额门禁；前端地址、科学计数 ABI、schema/cache 与回归测试均已
 切换完成，切换 commit `1c92a751b84766e8414c0a1857f556ccf557a638` 已写入迁移快照。
 Robinhood 已到第 9 步强制停点，旧 Handler 主币尚未提取。其余六链的旧部署快照、V2
-候选、离线精度/安全门禁、部署与充值预览工具、native-only 旧余额提取工具均已准备完成；
-正式前端 profile 仍保持旧地址，尚未发送六链部署或充值交易。下一步为逐链生成新鲜部署
-预览，并按每笔单独确认门槛等待用户确认。批量提取源码锁继续保持关闭。
+候选、离线精度/安全门禁、部署与充值预览工具、native-only 旧余额提取工具均已准备完成。
+BSC V2 已部署并通过充值前只读验收，尚未充值、尚未切换前端；另外五链尚未发送部署或
+充值交易。下一步为生成 BSC 精确充值预览，并按每笔单独确认门槛等待用户确认。批量提取
+源码锁继续保持关闭。
 
 关联资料：
 
@@ -76,6 +77,20 @@ Robinhood 回归样本固定为用户提供的
   `priceFormat` 和地址尚未切换，因此生产构建仍只让 Robinhood 调用 V2。
 - 离线验证结果：lint、TypeScript、1,936 个单测、Handler 价格专项 14 个用例、生产构建、
   完整 E2E 47 个用例、六链 V2 精度 harness 与六链 Handler 安全/测税候选门禁均通过。
+
+### 0.3 BSC V2 部署记录（2026-08-12）
+
+- 用户确认部署预览哈希
+  `0xdba5e419a8daa656309c101793200050fcfa6db1e523d5d3b6c1344a2ce19edf` 后，BSC V2
+  已部署到 `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；部署交易为
+  `0xf832fc517065c3fe9cacc7111d2fec361d0d3a72c89b7f252962f3f8f4a78329`，区块
+  `115483748`。
+- 已回读确认：chain ID 56、直接创建且 value 为零、部署账户/immutable owner 一致、
+  creation/runtime 与本地固定编译产物一致、runtime 20,793 bytes、EIP-1967 implementation/
+  admin/beacon 三槽均为零，充值前余额为零；owner 空余额提取和非 owner 提取均按预期回滚。
+- 部署后的 RouteFi、FourMeme、OpenFour、Flap 只读现价均正常；`getTokenPricesV2` 返回
+  `status = OK` 且 mantissa 非零。当前未发送充值、未修改正式 deployment/profile、未提取
+  旧 Handler 主币。
 
 ## 1. 范围与非目标
 

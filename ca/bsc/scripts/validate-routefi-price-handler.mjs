@@ -122,6 +122,7 @@ const v4StateAbi = parseAbi([
 ]);
 const handlerAbi = parseAbi([
   'function getTokenPrices((address quoteEngine,address swapExecutor) routeFi,(uint8 kind,address token)[] requests) returns (int256[] prices)',
+  'function getTokenPricesV2((address quoteEngine,address swapExecutor) routeFi,(uint8 kind,address token)[] requests) returns ((uint8 status,uint8 source,uint256 priceUsdMantissa,int32 priceUsdExponent10,uint256 quoteSpotDeviationBps)[] results)',
 ]);
 const fourMemeAbi = parseAbi([
   'function _tokenInfos(address token) view returns (address base,address quote,uint256 template,uint256 totalSupply,uint256 maxOffers,uint256 maxRaising,uint256 launchTime,uint256 offers,uint256 funds,uint256 lastPrice,uint256 K,uint256 T,uint256 status)',
@@ -353,12 +354,26 @@ async function validateRouteSpot(token, compiled) {
   const internalSamples = await validateHandlerRuntime(client, token, compiled.evm.deployedBytecode.object);
 
   if (HANDLER_ADDRESS) {
-    const prices = await call(client, HANDLER_ADDRESS, handlerAbi, 'getTokenPrices', [ROUTEFI_CONTRACTS, [
+    const requests = [
       { kind: 0, token },
       ...INTERNAL_PRICE_SAMPLES.map((sample) => ({ kind: sample.kind, token: sample.token })),
-    ]]);
+    ];
+    const [prices, scientificPrices] = await Promise.all([
+      call(client, HANDLER_ADDRESS, handlerAbi, 'getTokenPrices', [ROUTEFI_CONTRACTS, requests]),
+      call(client, HANDLER_ADDRESS, handlerAbi, 'getTokenPricesV2', [ROUTEFI_CONTRACTS, requests]),
+    ]);
     assert(prices[0] > 0n, 'deployed Handler RouteFi price returned zero');
+    const routeFiScientificPrice = scientificPrices[0];
+    const routeFiStatus = routeFiScientificPrice.status ?? routeFiScientificPrice[0];
+    const routeFiMantissa = routeFiScientificPrice.priceUsdMantissa ?? routeFiScientificPrice[2];
+    assert(routeFiStatus === 1, `deployed Handler V2 RouteFi price status is ${routeFiStatus}`);
+    assert(routeFiMantissa > 0n, 'deployed Handler V2 RouteFi price mantissa returned zero');
     console.log(`handler price USD X18: ${prices[0]}`);
+    console.log(
+      `handler V2 RouteFi price: mantissa=${routeFiMantissa} exponent10=${
+        routeFiScientificPrice.priceUsdExponent10 ?? routeFiScientificPrice[3]
+      }`,
+    );
     assertInternalHandlerPrices(prices, 1, internalSamples, 'deployed Handler');
   } else {
     console.log('handler price skipped: set PRICE_HANDLER_ADDRESS to compare deployed contract');

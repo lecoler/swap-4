@@ -8,6 +8,7 @@ import { deployHandlerCandidate } from './deploy-handler.mjs';
 import { fundHandlerCandidate } from './fund-handler.mjs';
 import { getHandlerMigrationChain } from './chains.mjs';
 import { parseHandlerMigration } from './migration-config.mjs';
+import { verifyHandlerDeployment } from './verify-handler-deployment.mjs';
 
 const config = getHandlerMigrationChain('base');
 const privateKey = `0x${'11'.repeat(32)}`;
@@ -162,5 +163,76 @@ test('funding execution rejects missing exact confirmations', async () => {
       migration: currentMigration,
     }),
     /requires chain, from, handler, amount, and preview confirmations/,
+  );
+});
+
+function deploymentVerificationFixture({ proxySlot = '0x0' } = {}) {
+  const artifact = {
+    abi: [{
+      type: 'function',
+      name: 'withdrawAllNative',
+      stateMutability: 'nonpayable',
+      inputs: [],
+      outputs: [],
+    }],
+    creation: '0x6001',
+    creationHash: keccak256('0x6001'),
+    runtimeBytes: 2,
+    runtimeHash: keccak256(newCode),
+    sourceSha256: '11'.repeat(32),
+  };
+  const transactionHash = `0x${'44'.repeat(32)}`;
+  const publicClient = {
+    getChainId: async () => config.chainId,
+    getTransaction: async () => ({
+      from: owner,
+      to: null,
+      value: 0n,
+      input: artifact.creation,
+    }),
+    getTransactionReceipt: async () => ({
+      status: 'success',
+      contractAddress: newHandler,
+      blockNumber: 4n,
+    }),
+    getBytecode: async () => newCode,
+    readContract: async () => owner,
+    getBalance: async () => 0n,
+    getStorageAt: async () => proxySlot,
+    call: async () => {
+      throw new Error('expected revert');
+    },
+  };
+  return { artifact, transactionHash, publicClient };
+}
+
+test('deployment verification checks direct creation, runtime, proxy slots and withdrawals', async () => {
+  const fixture = deploymentVerificationFixture();
+  const result = await verifyHandlerDeployment({
+    config,
+    handler: newHandler,
+    transactionHash: fixture.transactionHash,
+    migration: migration(),
+    publicClient: fixture.publicClient,
+    artifact: fixture.artifact,
+  });
+  assert.equal(result.handler, newHandler);
+  assert.equal(result.balanceWei, '0');
+  assert.equal(result.proxySlotsZero, true);
+  assert.equal(result.withdrawalGuardsVerified, true);
+});
+
+test('deployment verification rejects a non-zero EIP-1967 proxy slot', async () => {
+  const fixture = deploymentVerificationFixture({ proxySlot: '0x1' });
+  await assert.rejects(
+    verifyHandlerDeployment({
+      config,
+      handler: newHandler,
+      transactionHash: fixture.transactionHash,
+      migration: migration(),
+      publicClient: fixture.publicClient,
+      artifact: fixture.artifact,
+    }),
+    /non-zero EIP-1967 proxy slot/,
   );
 });
