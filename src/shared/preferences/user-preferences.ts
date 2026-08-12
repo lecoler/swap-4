@@ -17,7 +17,10 @@ export interface UserPreferences {
 }
 
 type ReadStorage = Pick<Storage, 'getItem'>;
-type WriteStorage = Pick<Storage, 'setItem'> & Partial<ReadStorage>;
+type WriteStorage = Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem' | 'removeItem'>>;
+type SimplePreferenceSection = 'appearance' | 'navigation' | 'swap' | 'ui' | 'walletHints';
+
+let pendingPreferenceWrite: readonly [object, UserPreferences] | undefined;
 
 function emptyPreferences(): UserPreferences {
   return { schemaVersion: 2, appearance: {}, navigation: {}, swap: {}, ui: {}, chainSettings: {}, walletHints: {} };
@@ -41,10 +44,22 @@ function defaultStorage(): Storage | undefined {
   return typeof localStorage === 'undefined' ? undefined : localStorage;
 }
 
+function schedulePreferenceWriteRecovery(storage: WriteStorage, error: unknown): void {
+  void import('../storage/local-storage-cache-recovery')
+    .then((module) => {
+      const pending = pendingPreferenceWrite;
+      if (pending?.[0] === storage && module.recoverUserPreferencesWrite(storage, pending[1], error)) {
+        pendingPreferenceWrite = undefined;
+      }
+    }, () => undefined);
+}
+
 export function readUserPreferences(storage: ReadStorage | undefined = defaultStorage()): UserPreferences {
   if (!storage) return emptyPreferences();
   try {
-    return parsePreferences(storage.getItem(USER_PREFERENCES_STORAGE_KEY));
+    return pendingPreferenceWrite?.[0] === storage
+      ? pendingPreferenceWrite[1]
+      : parsePreferences(storage.getItem(USER_PREFERENCES_STORAGE_KEY));
   } catch {
     return emptyPreferences();
   }
@@ -54,10 +69,14 @@ export function updateUserPreferences(update: (preferences: UserPreferences) => 
   if (!storage) return;
   const preferences = readUserPreferences(storage as ReadStorage);
   update(preferences);
-  storage.setItem(USER_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+  try {
+    storage.setItem(USER_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+    if (pendingPreferenceWrite?.[0] === storage) pendingPreferenceWrite = undefined;
+  } catch (error) {
+    pendingPreferenceWrite = [storage, preferences];
+    schedulePreferenceWriteRecovery(storage, error);
+  }
 }
-
-type SimplePreferenceSection = 'appearance' | 'navigation' | 'swap' | 'ui' | 'walletHints';
 
 export function setUserPreference<S extends SimplePreferenceSection, K extends keyof UserPreferences[S]>(
   section: S,

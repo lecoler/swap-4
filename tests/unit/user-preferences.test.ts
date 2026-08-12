@@ -1,5 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import {
+  USER_PREFERENCES_STORAGE_KEY,
   readUserPreferences,
   updateUserPreferences,
 } from '../../src/shared/preferences/user-preferences';
@@ -33,5 +34,82 @@ describe('user preferences', () => {
       swap: { autoSlippageEnabled: false },
     });
     expect(storage.length).toBe(1);
+  });
+
+  it('removes disposable caches and retries after a quota error without deleting user data', async () => {
+    const values = new Map<string, string>([
+      [USER_PREFERENCES_STORAGE_KEY, JSON.stringify({
+        schemaVersion: 2,
+        appearance: { unexpected: 'x'.repeat(10_000) },
+        navigation: {},
+        swap: {},
+        ui: {},
+        chainSettings: {},
+        walletHints: {},
+        unexpectedRoot: 'x'.repeat(10_000),
+      })],
+      ['w.staticData.tokenRanking.v2:56', 'x'.repeat(1_000)],
+      ['w.staticData.tokenList.v2:56', 'x'.repeat(500)],
+      ['w.customTokens.v1', '{"56":[]}'],
+      ['w:tx-history:56:0xabc', '[]'],
+    ]);
+    let quotaFailuresRemaining = 2;
+    const storage: Storage = {
+      get length() {
+        return values.size;
+      },
+      clear: () => values.clear(),
+      getItem: (key) => values.get(key) ?? null,
+      key: (index) => Array.from(values.keys())[index] ?? null,
+      removeItem: (key) => void values.delete(key),
+      setItem: vi.fn((key: string, value: string) => {
+        if (key === USER_PREFERENCES_STORAGE_KEY && quotaFailuresRemaining > 0) {
+          quotaFailuresRemaining -= 1;
+          throw new DOMException('quota', 'QuotaExceededError');
+        }
+        values.set(key, value);
+      }),
+    };
+
+    expect(() => updateUserPreferences((preferences) => {
+      preferences.appearance.theme = 'dark';
+    }, storage)).not.toThrow();
+    expect(readUserPreferences(storage).appearance.theme).toBe('dark');
+
+    await vi.waitFor(() => {
+      const raw = values.get(USER_PREFERENCES_STORAGE_KEY) ?? '';
+      expect(raw).not.toContain('unexpected');
+      expect(JSON.parse(raw)).toMatchObject({
+        appearance: { theme: 'dark' },
+      });
+    });
+    expect(values.has('w.staticData.tokenRanking.v2:56')).toBe(false);
+    expect(values.has('w.customTokens.v1')).toBe(true);
+    expect(values.has('w:tx-history:56:0xabc')).toBe(true);
+  });
+
+  it('keeps the newest preference state in memory when storage remains unavailable', async () => {
+    const storage: Storage = {
+      get length() {
+        return 0;
+      },
+      clear: () => undefined,
+      getItem: () => null,
+      key: () => null,
+      removeItem: () => undefined,
+      setItem: () => {
+        throw new DOMException('quota', 'QuotaExceededError');
+      },
+    };
+
+    expect(() => updateUserPreferences((preferences) => {
+      preferences.appearance.theme = 'dark';
+    }, storage)).not.toThrow();
+    updateUserPreferences((preferences) => {
+      preferences.appearance.locale = 'ja-JP';
+    }, storage);
+
+    expect(readUserPreferences(storage).appearance).toEqual({ theme: 'dark', locale: 'ja-JP' });
+    await Promise.resolve();
   });
 });

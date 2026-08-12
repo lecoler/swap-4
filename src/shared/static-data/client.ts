@@ -53,25 +53,6 @@ function cacheKey(): string {
   return 'w.staticData.banners.v2';
 }
 
-function removeLegacyStaticDataCaches(
-  storage: NonNullable<StaticBannerClientOptions['storage']>,
-  baseUrl: string | undefined,
-): void {
-  if (baseUrl === undefined) return;
-  try {
-    storage.removeItem(`w.staticData.banners.v1:${encodeURIComponent(baseUrl)}`);
-    if (typeof storage.key !== 'function' || typeof storage.length !== 'number') return;
-    for (let index = storage.length - 1; index >= 0; index -= 1) {
-      const key = storage.key(index);
-      if (key?.startsWith('w.staticData.banners.v1:') || key?.startsWith('w.staticData.tokenList.v1:') || key?.startsWith('w.staticData.tokenRanking.v1:')) {
-        storage.removeItem(key);
-      }
-    }
-  } catch {
-    // Legacy cache cleanup must not prevent fresh static-data requests.
-  }
-}
-
 async function readBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
   if (!response.ok) throw new Error(`HTTP ${response.status}`);
   const bytes = new Uint8Array(await response.arrayBuffer());
@@ -87,7 +68,11 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   const origin = options.origin ?? globalThis.location?.origin;
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
   const retryDelaysMs = options.retryDelaysMs ?? [1_000, 3_000, 10_000];
-  if (storage) removeLegacyStaticDataCaches(storage, baseUrl);
+  if (storage) {
+    void import('../storage/local-storage-cache-recovery')
+      .then(({ removeObsoleteLocalStorageCaches }) => removeObsoleteLocalStorageCaches(storage))
+      .catch(() => undefined);
+  }
   let manifestSnapshot: { data: StaticDataManifest; expiresAt: number } | undefined;
   let manifestRequest: Promise<StaticDataManifest> | undefined;
   let announcementMemoryCache: unknown;
