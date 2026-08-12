@@ -11,6 +11,7 @@ import { parseHandlerMigration } from './migration-config.mjs';
 import { verifyHandlerDeployment } from './verify-handler-deployment.mjs';
 
 const config = getHandlerMigrationChain('base');
+const verificationTestConfig = { ...config, priceProbe: undefined };
 const privateKey = `0x${'11'.repeat(32)}`;
 const owner = privateKeyToAccount(privateKey).address;
 const oldHandler = getAddress('0x1D3c328689298bdbFF6EA8DC6c9759b3906f6e10');
@@ -209,7 +210,7 @@ function deploymentVerificationFixture({ proxySlot = '0x0' } = {}) {
 test('deployment verification checks direct creation, runtime, proxy slots and withdrawals', async () => {
   const fixture = deploymentVerificationFixture();
   const result = await verifyHandlerDeployment({
-    config,
+    config: verificationTestConfig,
     handler: newHandler,
     transactionHash: fixture.transactionHash,
     migration: migration(),
@@ -226,7 +227,7 @@ test('deployment verification rejects a non-zero EIP-1967 proxy slot', async () 
   const fixture = deploymentVerificationFixture({ proxySlot: '0x1' });
   await assert.rejects(
     verifyHandlerDeployment({
-      config,
+      config: verificationTestConfig,
       handler: newHandler,
       transactionHash: fixture.transactionHash,
       migration: migration(),

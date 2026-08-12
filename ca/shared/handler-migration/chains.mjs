@@ -55,6 +55,10 @@ const CONFIGS = Object.freeze({
     nativeSymbol: 'ETH',
     rpcUrl: 'https://mainnet.base.org',
     withdrawFunction: 'withdrawAllNative',
+    priceProbe: Object.freeze({
+      quoteEngine: '0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1',
+      token: '0x4200000000000000000000000000000000000006',
+    }),
     fee: Object.freeze({
       type: 'eip1559',
       maxFeePerGas: 100_000_000n,

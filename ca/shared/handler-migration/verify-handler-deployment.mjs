@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 
 import {
   createPublicClient,
+  decodeFunctionResult,
   encodeFunctionData,
   getAddress,
   http,
@@ -19,6 +20,9 @@ import { readHandlerMigration } from './migration-config.mjs';
 import { sanitizeMigrationError, takeChainArgument } from './runtime.mjs';
 
 const ownerAbi = parseAbi(['function owner() view returns (address)']);
+const scientificPriceAbi = parseAbi([
+  'function getTokenPricesV2(address quoteEngine,address[] tokens) returns ((uint8 status,uint8 source,uint256 priceUsdMantissa,int32 priceUsdExponent10,uint256 quoteSpotDeviationBps)[] results)',
+]);
 const PROXY_SLOT_NAMES = Object.freeze([
   'eip1967.proxy.implementation',
   'eip1967.proxy.admin',
@@ -154,6 +158,45 @@ export async function verifyHandlerDeployment({
     () => publicClient.call({ account: owner, to: handler, data: withdrawData }),
     `${config.name} zero-balance owner native withdrawal`,
   );
+  let priceProbe = null;
+  if (config.priceProbe) {
+    const quoteEngine = getAddress(config.priceProbe.quoteEngine);
+    const token = getAddress(config.priceProbe.token);
+    const quoteEngineCode = await publicClient.getBytecode({ address: quoteEngine });
+    if (!quoteEngineCode || quoteEngineCode === '0x') {
+      throw new Error(`${config.name} price probe QuoteEngine has no runtime`);
+    }
+    const data = encodeFunctionData({
+      abi: scientificPriceAbi,
+      functionName: 'getTokenPricesV2',
+      args: [quoteEngine, [token]],
+    });
+    const callResult = await publicClient.call({ to: handler, data });
+    if (!callResult.data) {
+      throw new Error(`${config.name} Handler V2 price probe returned no data`);
+    }
+    const result = decodeFunctionResult({
+      abi: scientificPriceAbi,
+      functionName: 'getTokenPricesV2',
+      data: callResult.data,
+    });
+    const first = result[0];
+    if (!first || Number(first.status) !== 1 || first.priceUsdMantissa <= 0n) {
+      throw new Error(
+        `${config.name} Handler V2 price probe was unavailable or zero (status=${
+          first ? Number(first.status) : 'missing'
+        }, mantissa=${first?.priceUsdMantissa?.toString() ?? 'missing'})`,
+      );
+    }
+    priceProbe = {
+      quoteEngine,
+      token,
+      status: Number(first.status),
+      source: Number(first.source),
+      mantissa: first.priceUsdMantissa.toString(),
+      exponent10: Number(first.priceUsdExponent10),
+    };
+  }
   const result = {
     chainId,
     handler,
@@ -167,6 +210,7 @@ export async function verifyHandlerDeployment({
     balanceWei: balance.toString(),
     proxySlotsZero: true,
     withdrawalGuardsVerified: true,
+    priceProbe,
   };
   console.log(`Verified ${config.name} Handler deployment`);
   console.log(`Chain ID: ${chainId}`);
@@ -181,6 +225,12 @@ export async function verifyHandlerDeployment({
   console.log('Pre-funding balance: 0');
   console.log('EIP-1967 implementation/admin/beacon slots: zero');
   console.log('Owner and non-owner withdrawal guards: verified by eth_call');
+  if (priceProbe) {
+    console.log(`V2 price probe token: ${priceProbe.token}`);
+    console.log(
+      `V2 price probe: status=${priceProbe.status}, source=${priceProbe.source}, mantissa=${priceProbe.mantissa}, exponent10=${priceProbe.exponent10}`,
+    );
+  }
   return result;
 }
 
