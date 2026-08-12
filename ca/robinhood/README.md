@@ -1,6 +1,6 @@
 # Robinhood RouteFi Handler
 
-本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。生产前端当前仍使用已部署、已充值并通过真实 V4 与 funded 门禁的 V1 Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。价格 V2 候选已完成离线和 state override 门禁，但尚未部署、充值或切换前端。
+本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。生产前端当前仍使用已部署、已充值并通过真实 V4 与 funded 门禁的 V1 Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。价格 V2 已部署并完成首次只读验收，尚未充值或切换前端。
 
 ## 固定依赖
 
@@ -57,12 +57,15 @@ PoolKey 注册后的真实联调使用 LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d2
 
 ## 编译与候选指纹
 
-### 价格 V2 候选（尚未部署）
+### 价格 V2 部署（等待充值）
 
 - 源码 SHA-256：`e121376ece88b4c3deb3f726380ddc0f8d4b6ae0f35d1294e7ddd126da66ef4b`。
 - Creation bytecode：`20,856 bytes`，Keccak-256 `0x7169617a712d601c8c152e454b35da1939f629f37240e1d41b995ee6b24cbe1d`。
 - Runtime：`20,777 bytes`；注入预期 owner 后 Keccak-256 `0xc3f6c02bee0eb19b7bd06ce28f0b6bd6c3bde3ed02828eeb60e3a554f737e0e3`。
 - 最近一次只读部署估算：`4,583,301 gas`；20% 上限为 `5,499,962 gas`。Gas 与费率必须在真正发送前重新预览。
+- Handler：[`0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`](https://robinhoodchain.blockscout.com/address/0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1)。
+- 部署交易：[`0x8c5343f6d51b02ffc71092db8afdf4865663662f4ed2e62db5e1ef1addeb69b2`](https://robinhoodchain.blockscout.com/tx/0x8c5343f6d51b02ffc71092db8afdf4865663662f4ed2e62db5e1ef1addeb69b2)，区块 `34385235`。
+- 首次验收：receipt 成功、直接创建、value `0`、owner/creation/runtime 全部匹配，EIP-1967 implementation/admin/beacon 槽均为零，余额为零；Monkey V2 返回 `OK` 且非零。
 
 以下安全脚本默认只预览。它们仅让 Node 进程从 `ca/robinhood/.env` 使用私钥派生公开
 owner 地址，不会输出私钥或凭据 URL；没有 `--execute` 和完全匹配的新鲜 preview hash
