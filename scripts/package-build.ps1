@@ -14,7 +14,7 @@ try {
   }
 
   $timestamp = Get-Date -Format 'yyyyMMdd-HH-mm-ss'
-  $archiveName = "musk4-$timestamp.zip"
+  $archiveName = "视频-$timestamp.zip"
   $temporaryArchivePath = Join-Path $temporaryDirectory $archiveName
   $destinationArchivePath = Join-Path $destinationDirectory $archiveName
 
