@@ -14,6 +14,7 @@ import {
   handlerSupportsIndependentTaxProtocols,
   handlerSupportsPoolDetection,
   handlerSupportsInternalAnchorPrice,
+  handlerUsesScientificPrice,
   handlerSupportsV2Routing,
   isHandlerSupportedChain,
 } from '../../src/ecosystems/evm/domains/handler/handler-config';
@@ -64,7 +65,7 @@ describe('handler config', () => {
 
   it('keeps the deployed Robinhood Handler address checksummed and complete', () => {
     const address = getHandlerAddress(4663);
-    expect(address).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(address).toBe('0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
@@ -83,7 +84,7 @@ describe('handler config', () => {
     expect(getHandlerAddress(42161)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
     expect(getHandlerAddress(860621)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
     expect(getHandlerAddress(196)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
-    expect(getHandlerAddress(4663)).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(getHandlerAddress(4663)).toBe('0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1');
     expect(getHandlerRouteFiContracts(56)).toEqual({
       quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
       swapExecutor: '0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9',
@@ -144,9 +145,11 @@ describe('handler config', () => {
     expect(handlerSupportsPoolDetection(196)).toBe(false);
     expect(handlerSupportsIndependentTax(196)).toBe(false);
     expect(getHandlerCapabilities(4663)?.schemaVersion).toBe(
-      'robinhood-handler-v1-internal-anchor',
+      'robinhood-handler-v2-scientific-price',
     );
     expect(handlerSupportsInternalAnchorPrice(4663)).toBe(true);
+    expect(handlerUsesScientificPrice(4663)).toBe(true);
+    expect(handlerUsesScientificPrice(8453)).toBe(false);
     expect(handlerSupportsPoolDetection(4663)).toBe(false);
     expect(handlerSupportsIndependentTax(4663)).toBe(true);
     expect(getHandlerIndependentTaxProtocolTypes(4663)).toEqual([4]);

@@ -7,8 +7,9 @@ import {
 export const ROBINHOOD_HANDLER_PROFILE = {
   chainId: ROBINHOOD_CHAIN_ID,
   address: ROBINHOOD_HANDLER_ADDRESS,
-  schemaVersion: 'robinhood-handler-v1-internal-anchor',
+  schemaVersion: 'robinhood-handler-v2-scientific-price',
   priceMode: 'internal-anchor',
+  priceFormat: 'usd-scientific-v2',
   poolDetection: false,
   routedTax: true,
   independentTax: true,

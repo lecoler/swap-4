@@ -114,8 +114,9 @@ describe('Robinhood production profiles', () => {
     expect(ROBINHOOD_HANDLER_PROFILE).toEqual({
       chainId: ROBINHOOD_CHAIN_ID,
       address: ROBINHOOD_HANDLER_ADDRESS,
-      schemaVersion: 'robinhood-handler-v1-internal-anchor',
+      schemaVersion: 'robinhood-handler-v2-scientific-price',
       priceMode: 'internal-anchor',
+      priceFormat: 'usd-scientific-v2',
       poolDetection: false,
       routedTax: true,
       independentTax: true,
@@ -128,15 +129,9 @@ describe('Robinhood production profiles', () => {
       chainId: ROBINHOOD_CHAIN_ID,
       handlerAddress: ROBINHOOD_HANDLER_ADDRESS,
       deploymentTxHash:
-        '0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5',
+        '0x8c5343f6d51b02ffc71092db8afdf4865663662f4ed2e62db5e1ef1addeb69b2',
       fundingTxHash:
-        '0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d',
-      funding: {
-        kind: 'routefi-exact-output',
-        initiator: '0x489988D19a52A5a2f450F057F4ADEc9028a70edA',
-        requestedAmountWei: '300000000000000',
-        receivedAmountWei: '300000173103631',
-      },
+        '0x5c6f9b74f4dbc1b323e9e4105ea25c769f621623cf7f9dab594b18588f16323c',
     });
 
     const spenders = await loadApprovalSpenderRegistry(ROBINHOOD_CHAIN_ID);

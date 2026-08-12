@@ -30,7 +30,7 @@
 | Arbitrum One | `42161` | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | `0xa8215C372E9647834F6Ef22C33D5F58BBf97bC59` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 | PGP | `860621` | `0x297322d895026FAEf94f3C0d2581685cBA470a8A` | `0x4e5F22A5f904DA446113D6F489169fc488F523D4` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
 | X Layer | `196` | `0x0Cbc299fa9Df8A955119484dDCcDaA8139662A59` | `0xA9924b503955c82e665415c03Fd8BE4D0B4efB37` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
-| Robinhood | `4663` | `0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433` | `0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f` | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` |
+| Robinhood | `4663` | `0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433` | `0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f` | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` |
 
 新授权和交易只使用当前链 Profile 的 SwapExecutor。授权管理额外保留 BSC 实际发布过的旧
 `0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc`、
@@ -88,7 +88,7 @@ RouteFi quote 与 Handler price 是普通合批的例外：两者使用独立 di
 
 Base/Ethereum/Arbitrum/X Layer/Robinhood internal-anchor Handler，以及采用 BTCD 固定 1 USD 信任锚的 PGP stable-anchor Handler，均把现价覆盖与用户当前交易 Route 解耦：
 
-1. 前端调用 `getTokenPrices(address quoteEngine, address[] tokens)`，QuoteEngine 地址来自当前链 RouteFi Profile；Handler runtime 不保存 QuoteEngine、SwapExecutor 或其他 RouteFi 地址。
+1. Base/Ethereum/Arbitrum/PGP/X Layer 前端调用 `getTokenPrices(address quoteEngine, address[] tokens)`；Robinhood 精度 V2 调用 `getTokenPricesV2(address quoteEngine, address[] tokens)`。QuoteEngine 地址均来自当前链 RouteFi Profile；Handler runtime 不保存 QuoteEngine、SwapExecutor 或其他 RouteFi 地址。
 2. Solidity 方法因 QuoteEngine 不能在 STATICCALL 上下文工作而声明为 nonpayable，但前端只能通过 direct `eth_call` 调用，不能发送交易。
 3. Base/Ethereum/Arbitrum/Robinhood 以 ETH/WETH、X Layer 以 OKB/WOKB 作为 Oracle 锚；PGP 以 BTCD 固定 1 USD 作为显式信任锚。其他 token 通过独立 RouteFi Route 估值。
 4. 完整 Route 的 V2/V3 pool spot 可读时返回 `POOL_SPOT`；V4、Infinity、Custom Router、Native Bridge 或池读取失败但 Quote 正常时，按探测输入/输出返回 `QUOTE_ESTIMATE`。
@@ -96,7 +96,7 @@ Base/Ethereum/Arbitrum/X Layer/Robinhood internal-anchor Handler，以及采用 
 6. Quote/spot 偏差只作为 `POOL_SPOT` 的诊断数据，不再因为超过固定阈值而把正价格改为不可用。
 7. QuoteEngine/SwapExecutor 仍由调用方传入测税方法的 `RouteFiContracts`；价格与测税都不在 Handler 内维护 RouteFi 地址。
 
-六条锚定价格 Profile 已切换到对应 Handler ABI。前端调用 `getTokenPrices(quoteEngine, tokens)` 时只传当前链 QuoteEngine，不传 SwapExecutor、用户交易 Route、方向或金额；涉及测税的 `simulateTokenTaxesWithRoutes` 仍由调用方传入完整 `RouteFiContracts`。后续部署切换必须同步更新 Handler 地址、价格 ABI、schema/cache key 和调用参数，禁止新旧 ABI 与地址交叉使用。
+六条锚定价格 Profile 已切换到对应 Handler ABI。Robinhood 通过链级 `priceFormat = usd-scientific-v2` 解码 `mantissa × 10^exponent10`，避免小于 `1e-18 USD` 的正价格被旧 X18 ABI 截断为零；其他尚未迁移链继续使用 X18。价格调用只传当前链 QuoteEngine，不传 SwapExecutor、用户交易 Route、方向或金额；涉及测税的 `simulateTokenTaxesWithRoutes` 仍由调用方传入完整 `RouteFiContracts`。后续部署切换必须同步更新 Handler 地址、价格 ABI、schema/cache key 和调用参数，禁止新旧 ABI 与地址交叉使用。
 
 ## Exact Input / Exact Output
 

@@ -607,7 +607,7 @@ describe('handler tax simulation', () => {
 
     const [handlerCall] = handlerCallsFromClient(call);
     const decoded = decodeFunctionData({ abi: handlerTaxAbi, data: handlerCall.callData });
-    expect(handlerCall.target).toBe('0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17');
+    expect(handlerCall.target).toBe('0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1');
     expect(decoded.functionName).toBe('simulateTokenTaxes');
     expect(decoded.args[0]).toEqual({
       quoteEngine: '0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433',

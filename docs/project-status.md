@@ -26,11 +26,12 @@
 - 2026-08-05 BSC `evm-v2-child` 路径继续保留中性的 `V2` 协议值、标题和
   无障碍标签，仅在视觉资产映射层复用现有 PancakeSwap V2 图标；该调整不代表
   实际 Router、报价来源或交易逻辑变更。
-- Robinhood（4663）接入实现已完成 RPC、Handler 部署验收、Registry/Profile、
+- Robinhood（4663）接入实现已完成 RPC、Handler V2 部署验收、Registry/Profile、
   Exact Input/Output、V2/V3 Liquidity、静态数据缺失回退、自动化和本地 Chrome
   只读验收。QuoteEngine V4 PoolKey 已注册，真实 V4 Route、Gas、Handler 市价/测税和
-  `0.0003 ETH` funded 门禁已通过。代码实施计划已经收敛并删除；仓库尚未记录用户签名
-  写入和生产发布验收证据，因此当前生产部署范围仍单独标记。
+  V2 固定 `0.0001 ETH` funded 门禁已通过；前端已切换到科学计数价格 ABI，零精度 Monkey
+  极小正价格不再被 X18 截断为零。旧 V1 Handler 与余额继续冻结，等待用户明确提取命令。
+  仓库尚未记录用户签名写入和生产发布验收证据，因此当前生产部署范围仍单独标记。
 
 ## 发布与验收结论
 
@@ -52,7 +53,7 @@ Robinhood 当前人工清单见
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；生产与人工验收通过 |
 | X Layer（196） | RouteFi（含官方 Uniswap V3）；Uniswap V2/V3、PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 已部署、充值并通过 funded 门禁；官方 Uniswap V3 配置与双 RPC 只读门禁通过，真实钱包写入待回归 |
-| Robinhood（4663） | 已实现：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity | `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` | 实现、部署、V4、funded 与前端只读验收通过；当前生产发布证据单独待记录 |
+| Robinhood（4663） | 已实现：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity、科学计数现价 V2 | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` | V2 部署、固定充值、真实余额门禁与前端切换通过；旧 V1 余额尚未提取，当前生产发布证据单独待记录 |
 | Solana | 独立 Swap runtime、钱包连接、Token-2022、风险与交易记录 | 不适用 | 生产启用；既有自动化和真实钱包验收记录通过 |
 
 同一 Handler 地址出现在多条链时仍是不同网络上的独立部署，所有配置、缓存、

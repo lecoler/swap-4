@@ -2,8 +2,9 @@
 
 更新时间：2026-08-08
 
-状态：仓库接入实现已完成；前端、真实 V4 和 Handler funded 只读验收通过，真实签名写入
-与生产发布继续作为独立外部验收项记录。
+状态：仓库接入实现已完成；价格 V2 Handler 已部署、固定充值并切换前端，真实 V4、极小
+价格和 funded 只读验收通过。旧 V1 Handler 主币未提取，等待用户明确命令；真实签名 Swap/
+Liquidity 与生产发布继续作为独立外部验收项记录。
 
 本记录对应 chain ID `4663`。仓库执行者只进行了本地生产构建、浏览器交互和
 只读 RPC/`eth_call`，没有点击交易提交、调用钱包签名、广播交易、授权或发送资产。
@@ -11,7 +12,27 @@
 
 ## 已通过
 
-### Handler 部署
+### 价格 V2 迁移
+
+- 当前 Handler：[`0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`](https://robinhoodchain.blockscout.com/address/0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1)；
+- 部署交易：[`0x8c5343f6…b69b2`](https://robinhoodchain.blockscout.com/tx/0x8c5343f6d51b02ffc71092db8afdf4865663662f4ed2e62db5e1ef1addeb69b2)，区块 `34385235`；
+- 固定充值交易：[`0x5c6f9b74…323c`](https://robinhoodchain.blockscout.com/tx/0x5c6f9b74f4dbc1b323e9e4105ea25c769f621623cf7f9dab594b18588f16323c)，区块 `34390558`，空 calldata 直接到账 `100000000000000 wei`（`0.0001 ETH`）；
+- receipt、chain ID、owner、creation/runtime 指纹与 EIP-1967 空代理槽均通过回读；真实余额
+  funded 门禁完成 V2/V3 routed tax 与 V4 independent tax，调用前后余额保持不变；
+- 前端 Profile 使用 `robinhood-handler-v2-scientific-price` 与 `usd-scientific-v2`，调用
+  `getTokenPricesV2`。零精度 Monkey `0x8156EDd920Be55E364B49Cb95d2b3327d16bEF60`
+  返回 `OK`、`POOL_SPOT` 与非零科学计数价格，不再被旧 X18 返回格式截断为零；
+- 旧 V1 Handler、部署与余额证据保留在迁移快照；本轮没有发送旧 Handler 提取交易。
+
+本次 V2 切换重新执行 `validate:handler:robinhood:price`、
+`validate:handler:robinhood:funded`、`pnpm run check` 与完整 E2E：`269 files / 1936 tests`
+及 `47 E2E tests` 全部通过。链上同区块批量读取 ETH、WETH、Monkey、V2/V3/V4 样本和
+USDG，7 项均返回 `OK` 与正 mantissa；调用前后 V2 Handler 余额都为
+`100000000000000 wei`。独立候选脚本的本轮复跑仅因已配置 WSS 节点
+`s4663-913c` 握手失败而未完成；该节点问题没有改变官方 HTTP 上的部署、价格、真实余额
+测税或前端构建结论，后续单独复核。
+
+### V1 历史 Handler 部署
 
 - Handler：`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`
 - 部署交易：

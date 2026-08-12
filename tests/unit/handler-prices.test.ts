@@ -2,6 +2,7 @@ import { decodeFunctionData, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { handlerInternalAnchorPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-internal-anchor-price-abi';
 import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-price-abi';
+import { handlerScientificPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-scientific-price-abi';
 import {
   buildHandlerPriceRequests,
   clearHandlerPriceState,
@@ -64,6 +65,13 @@ const xLayerUsdc: Token = {
   address: '0x74b7F16337b8972027F6196A17a631aC6dE26d22',
   symbol: 'USDC',
   decimals: 6,
+};
+
+const robinhoodMonkey: Token = {
+  chainId: 4663,
+  address: '0x8156EDd920Be55E364B49Cb95d2b3327d16bEF60',
+  symbol: 'Monkey',
+  decimals: 0,
 };
 
 describe('handler prices', () => {
@@ -362,6 +370,46 @@ describe('handler prices', () => {
     ]);
     expect(buildHandlerPriceContextKey(196)).toBe(
       'xlayer-handler-v1-internal-anchor:0x0cbc299fa9df8a955119484ddccdaa8139662a59',
+    );
+  });
+
+  it('calls Robinhood price V2 and preserves a positive price below the X18 floor', async () => {
+    const call = vi.fn().mockResolvedValue({
+      data: encodeFunctionResult({
+        abi: handlerScientificPriceAbi,
+        functionName: 'getTokenPricesV2',
+        result: [{
+          status: HandlerPriceStatus.Ok,
+          source: HandlerInternalAnchorPriceSource.PoolSpot,
+          priceUsdMantissa: 108_946_943_865_998_164n,
+          priceUsdExponent10: -43,
+          quoteSpotDeviationBps: 9_989n,
+        }],
+      }),
+    });
+
+    await expect(getHandlerTokenPrices({
+      chainId: 4663,
+      tokens: [robinhoodMonkey],
+      client: { call },
+    })).resolves.toEqual({
+      [robinhoodMonkey.address.toLowerCase()]: 1.0894694386599816e-26,
+    });
+
+    expect(call.mock.calls[0][0].to).toBe(
+      '0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1',
+    );
+    const decoded = decodeFunctionData({
+      abi: handlerScientificPriceAbi,
+      data: call.mock.calls[0][0].data,
+    });
+    expect(decoded.functionName).toBe('getTokenPricesV2');
+    expect(decoded.args).toEqual([
+      '0xB283e38BD52551e9875ECFa29C6DfBA9c2E9a433',
+      [robinhoodMonkey.address],
+    ]);
+    expect(buildHandlerPriceContextKey(4663)).toBe(
+      'robinhood-handler-v2-scientific-price:0xb283e38bd52551e9875ecfa29c6dfba9c2e9a433',
     );
   });
 

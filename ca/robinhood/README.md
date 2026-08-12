@@ -1,6 +1,6 @@
 # Robinhood RouteFi Handler
 
-本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。生产前端当前仍使用已部署、已充值并通过真实 V4 与 funded 门禁的 V1 Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。价格 V2 已部署并完成首次只读验收，尚未充值或切换前端。
+本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。前端已切换到完成部署、固定充值与真实余额门禁的价格 V2 Handler `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`。旧 V1 Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 仅保留在迁移快照中供回滚与未来提取主币；当前未执行提取。
 
 ## 固定依赖
 
@@ -57,7 +57,7 @@ PoolKey 注册后的真实联调使用 LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d2
 
 ## 编译与候选指纹
 
-### 价格 V2 部署（等待充值）
+### 价格 V2 部署与充值
 
 - 源码 SHA-256：`e121376ece88b4c3deb3f726380ddc0f8d4b6ae0f35d1294e7ddd126da66ef4b`。
 - Creation bytecode：`20,856 bytes`，Keccak-256 `0x7169617a712d601c8c152e454b35da1939f629f37240e1d41b995ee6b24cbe1d`。
@@ -66,6 +66,8 @@ PoolKey 注册后的真实联调使用 LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d2
 - Handler：[`0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`](https://robinhoodchain.blockscout.com/address/0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1)。
 - 部署交易：[`0x8c5343f6d51b02ffc71092db8afdf4865663662f4ed2e62db5e1ef1addeb69b2`](https://robinhoodchain.blockscout.com/tx/0x8c5343f6d51b02ffc71092db8afdf4865663662f4ed2e62db5e1ef1addeb69b2)，区块 `34385235`。
 - 首次验收：receipt 成功、直接创建、value `0`、owner/creation/runtime 全部匹配，EIP-1967 implementation/admin/beacon 槽均为零，余额为零；Monkey V2 返回 `OK` 且非零。
+- 充值交易：[`0x5c6f9b74f4dbc1b323e9e4105ea25c769f621623cf7f9dab594b18588f16323c`](https://robinhoodchain.blockscout.com/tx/0x5c6f9b74f4dbc1b323e9e4105ea25c769f621623cf7f9dab594b18588f16323c)，区块 `34390558`。
+- 充值验收：owner 以空 calldata 直接转入 `100000000000000 wei`（`0.0001 ETH`）；receipt、目标地址、金额、runtime 与链上余额均匹配。
 
 以下安全脚本默认只预览。它们仅让 Node 进程从 `ca/robinhood/.env` 使用私钥派生公开
 owner 地址，不会输出私钥或凭据 URL；没有 `--execute` 和完全匹配的新鲜 preview hash
@@ -79,7 +81,7 @@ pnpm run preview:handler:robinhood:fund
 部署与充值必须分成两笔独立确认。新 Handler 的固定充值额为合约与前端 profile 共同锁定
 的 `100000000000000 wei`（`0.0001 ETH`），不是复制旧 Handler 当前的额外余额。
 
-### 当前 V1 生产指纹
+### V1 历史生产指纹
 
 - Solidity：`0.8.34`。
 - Optimizer：开启，runs `200`。
@@ -93,7 +95,7 @@ pnpm run preview:handler:robinhood:fund
 
 最近一次只读估算为 `4,184,879 gas`；候选脚本按 20% 余量给出 `5,021,855 gas`。当次建议最大费用为 `0.0378816 gwei`、理论最大成本约 `0.000190235902368 ETH`。Gas 和费率会随链状态变化，部署前必须重新运行 security candidate，并以钱包当时的预估和用户确认值为准。
 
-## 部署验收
+## V1 历史部署验收
 
 - Handler：[`0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`](https://robinhoodchain.blockscout.com/address/0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17)
 - 部署交易：[`0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5`](https://robinhoodchain.blockscout.com/tx/0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5)
@@ -114,21 +116,15 @@ pnpm run preview:handler:robinhood:fund
 2. 完成异常路径与回归验证。
 3. 生成生产包并完成线上无缓存验收与回滚点记录。
 
-部署后填写：
+当前部署清单：
 
 ```json
 {
   "schemaVersion": 1,
   "chainId": 4663,
-  "handlerAddress": "0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17",
-  "deploymentTxHash": "0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5",
-  "fundingTxHash": "0xae7b431a7a53a23c5a6b85b8f58c44595722f9836770bfb8404eb7c90b71045d",
-  "funding": {
-    "kind": "routefi-exact-output",
-    "initiator": "0x489988D19a52A5a2f450F057F4ADEc9028a70edA",
-    "requestedAmountWei": "300000000000000",
-    "receivedAmountWei": "300000173103631"
-  }
+  "handlerAddress": "0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1",
+  "deploymentTxHash": "0x8c5343f6d51b02ffc71092db8afdf4865663662f4ed2e62db5e1ef1addeb69b2",
+  "fundingTxHash": "0x5c6f9b74f4dbc1b323e9e4105ea25c769f621623cf7f9dab594b18588f16323c"
 }
 ```
 

@@ -14,10 +14,11 @@ export const ROBINHOOD_ROUTEFI_QUOTE_ENGINE_ADDRESS =
 export const ROBINHOOD_ROUTEFI_SWAP_EXECUTOR_ADDRESS =
   '0x3a8f6D20505b8E6fA57b30270eBd6dBD0764E46f' as const;
 
-// User-deployed Handler verified by deployment receipt and two independent RPCs:
-// https://robinhoodchain.blockscout.com/address/0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17
+// User-confirmed Handler Price V2 deployment, verified by receipt, runtime
+// fingerprint, owner, empty proxy slots, funded balance and Blockscout:
+// https://robinhoodchain.blockscout.com/address/0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1
 export const ROBINHOOD_HANDLER_ADDRESS =
-  '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17' as const;
+  '0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1' as const;
 
 // Official Uniswap V2 Robinhood deployment:
 // https://developers.uniswap.org/docs/protocols/v2/deployments
