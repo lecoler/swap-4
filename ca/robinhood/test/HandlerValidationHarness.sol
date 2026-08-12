@@ -34,6 +34,12 @@ contract MockRobinhoodToken {
     }
 }
 
+contract MockZeroDecimalToken {
+    function decimals() external pure returns (uint8) {
+        return 0;
+    }
+}
+
 contract MockFalseToken {
     function balanceOf(address) external pure returns (uint256) {
         return 1 ether;
@@ -114,6 +120,48 @@ contract MockRobinhoodQuoteEngine {
         result.amountOut = params.tokenIn == address(0)
             ? 1 ether
             : 0.00005 ether;
+        result.amountOutMin = 1;
+        result.candidateCount = 1;
+    }
+}
+
+contract MockUltraLowPriceQuoteEngine {
+    address private constant WETH =
+        0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73;
+
+    function hashRoute(
+        RouteFiRoute calldata route
+    ) external pure returns (bytes32) {
+        return keccak256(abi.encode(route));
+    }
+
+    function quoteBestExactInput(
+        QuoteParams calldata params,
+        uint16
+    ) external pure returns (QuoteResult memory result) {
+        RouteFiLeg[] memory legs = new RouteFiLeg[](1);
+        legs[0] = RouteFiLeg({
+            protocolType: 255,
+            venueKey: keccak256("ULTRA_LOW_PRICE_QUOTE"),
+            adapter: address(1),
+            tokenIn: WETH,
+            tokenOut: params.tokenOut,
+            pool: address(2),
+            fee: 0,
+            adapterData: bytes(""),
+            poolHops: 1
+        });
+        RouteFiRoute memory route = RouteFiRoute({
+            legs: legs,
+            poolHopCount: 1,
+            routeHash: bytes32(0)
+        });
+        route.routeHash = keccak256(abi.encode(route));
+
+        result.ok = params.tokenIn == WETH;
+        result.route = route;
+        result.amountIn = params.amountIn;
+        result.amountOut = 1e42;
         result.amountOutMin = 1;
         result.candidateCount = 1;
     }
@@ -289,6 +337,10 @@ contract HandlerValidationHarness {
         MockRobinhoodToken token = new MockRobinhoodToken();
         MockFalseToken falseToken = new MockFalseToken();
         MockRobinhoodQuoteEngine quoteEngine = new MockRobinhoodQuoteEngine();
+        MockUltraLowPriceQuoteEngine ultraLowPriceQuoteEngine =
+            new MockUltraLowPriceQuoteEngine();
+        MockZeroDecimalToken zeroDecimalToken =
+            new MockZeroDecimalToken();
         MockRobinhoodV4QuoteEngine v4QuoteEngine =
             new MockRobinhoodV4QuoteEngine();
         MockRobinhoodSwapExecutor swapExecutor =
@@ -332,6 +384,11 @@ contract HandlerValidationHarness {
             request
         );
         _validateV4Price(handler, v4QuoteEngine, V4_PRICE_TOKEN);
+        _validateUltraLowPrice(
+            handler,
+            ultraLowPriceQuoteEngine,
+            address(zeroDecimalToken)
+        );
         _validatePhantomSell(
             handler,
             quoteEngine,
@@ -394,6 +451,56 @@ contract HandlerValidationHarness {
             "V4_PRICE_SOURCE"
         );
         require(prices[0].priceUsdX18 > 0, "V4_PRICE_VALUE");
+
+        Handler.PriceResultV2[] memory pricesV2 =
+            handler.getTokenPricesV2(address(quoteEngine), tokens);
+        require(pricesV2.length == 1, "V4_PRICE_V2_LENGTH");
+        require(
+            pricesV2[0].status == Handler.PriceStatus.OK,
+            "V4_PRICE_V2_STATUS"
+        );
+        require(
+            pricesV2[0].priceUsdMantissa >= 1e17
+                && pricesV2[0].priceUsdMantissa < 1e18,
+            "V4_PRICE_V2_MANTISSA"
+        );
+    }
+
+    function _validateUltraLowPrice(
+        Handler handler,
+        MockUltraLowPriceQuoteEngine quoteEngine,
+        address token
+    ) private {
+        address[] memory tokens = new address[](1);
+        tokens[0] = token;
+        Handler.PriceResultV2[] memory prices =
+            handler.getTokenPricesV2(address(quoteEngine), tokens);
+        require(prices.length == 1, "LOW_PRICE_LENGTH");
+        require(
+            prices[0].status == Handler.PriceStatus.OK,
+            "LOW_PRICE_STATUS"
+        );
+        require(
+            prices[0].source == Handler.PriceSource.QUOTE_ESTIMATE,
+            "LOW_PRICE_SOURCE"
+        );
+        require(
+            prices[0].priceUsdMantissa >= 1e17
+                && prices[0].priceUsdMantissa < 1e18,
+            "LOW_PRICE_MANTISSA"
+        );
+        require(
+            prices[0].priceUsdExponent10 < -18,
+            "LOW_PRICE_EXPONENT"
+        );
+
+        Handler.PriceResult[] memory legacyPrices =
+            handler.getTokenPrices(address(quoteEngine), tokens);
+        require(
+            legacyPrices[0].status == Handler.PriceStatus.UNAVAILABLE
+                && legacyPrices[0].priceUsdX18 == 0,
+            "LOW_PRICE_LEGACY_COMPAT"
+        );
     }
 
     function decodeTaxResult(

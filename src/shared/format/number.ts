@@ -1,13 +1,24 @@
 const SUBSCRIPT_DIGITS = ['₀', '₁', '₂', '₃', '₄', '₅', '₆', '₇', '₈', '₉'];
 
 function trimTrailingZero(value: string): string {
-  return value.replace(/\.?0+$/, '');
+  if (!value.includes('.')) return value;
+  return value.replace(/0+$/, '').replace(/\.$/, '');
 }
 
-function expandScientificNotation(text: string, numeric: number): string {
+function expandScientificNotation(text: string): string {
   if (!/[eE]/.test(text)) return text;
-  // 第三方价格经常返回科学计数法；先展开成普通小数，才能正确计算前导 0 数量。
-  return trimTrailingZero(numeric.toFixed(40));
+  const match = text.match(/^([+-]?)(\d+)(?:\.(\d*))?[eE]([+-]?\d+)$/);
+  if (!match) return text;
+  const [, sign, integer, fraction = '', rawExponent] = match;
+  const digits = `${integer}${fraction}`;
+  const decimalIndex = integer.length + Number.parseInt(rawExponent, 10);
+  if (decimalIndex <= 0) {
+    return `${sign}0.${'0'.repeat(-decimalIndex)}${digits}`;
+  }
+  if (decimalIndex >= digits.length) {
+    return `${sign}${digits}${'0'.repeat(decimalIndex - digits.length)}`;
+  }
+  return `${sign}${digits.slice(0, decimalIndex)}.${digits.slice(decimalIndex)}`;
 }
 
 export function formatDisplayNumber(value: string | number | undefined, precision = 6): string | undefined {
@@ -20,7 +31,7 @@ export function formatDisplayNumber(value: string | number | undefined, precisio
   if (numeric === 0) return '0';
   if (numeric >= 1) return trimTrailingZero(numeric.toFixed(precision));
 
-  const decimalText = expandScientificNotation(text, numeric);
+  const decimalText = expandScientificNotation(text);
   const decimal = decimalText.split('.')[1] ?? '';
   if (decimal.length <= 3) return text;
 

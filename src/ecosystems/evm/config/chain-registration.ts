@@ -97,6 +97,7 @@ export interface EvmHandlerProfile<TChainId extends number = number> {
   readonly address: `0x${string}`;
   readonly schemaVersion: string;
   readonly priceMode: Exclude<EvmHandlerMode, 'none'>;
+  readonly priceFormat?: 'usd-x18' | 'usd-scientific-v2';
   readonly poolDetection: boolean;
   readonly routedTax: boolean;
   readonly independentTax: boolean;

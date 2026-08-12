@@ -18,6 +18,8 @@ await validateInternalAnchorPrice({
     '.tmp',
     'robinhood-handler-internal-anchor-latest.json',
   ),
+  priceFunctionName: 'getTokenPricesV2',
+  priceFormat: 'scientific-v2',
   rpcUrl: 'https://rpc.mainnet.chain.robinhood.com',
   // Robinhood Chain canonical WETH:
   // https://docs.robinhood.com/chain/contracts/
@@ -43,6 +45,15 @@ await validateInternalAnchorPrice({
     '0xF8BC08092C06dB6148114DCf82AF881F1085f92b',
   ),
   samples: [
+    {
+      label: '0-decimal ultra-low-price Monkey token',
+      // User-provided regression sample, verified as an ERC-20 with
+      // decimals=0 on Robinhood Blockscout:
+      // https://robinhoodchain.blockscout.com/address/0x8156EDd920Be55E364B49Cb95d2b3327d16bEF60
+      token: getAddress(
+        '0x8156EDd920Be55E364B49Cb95d2b3327d16bEF60',
+      ),
+    },
     {
       label: 'V2 regression token',
       token: getAddress(

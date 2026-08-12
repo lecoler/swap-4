@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "migrationId": "robinhood-handler-price-v2",
+  "chainId": 4663,
+  "fixedTaxSampleWei": "100000000000000",
+  "oldHandler": {
+    "address": "0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17",
+    "deploymentTxHash": "0x6b8c2d26afaca0aaae1eb8d7beacebd15a465c2c60fd5c0756739bebdcbc27a5",
+    "deploymentBlock": "30028438",
+    "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "runtimeBytes": 18740,
+    "runtimeHash": "0x59b63d4a8ca8a4c98b04e3e58e13f37b688d07a5a137f6748c52954aa5ecf653",
+    "balanceWeiAtSnapshot": "300000173103631",
+    "snapshotBlock": "34377923",
+    "snapshotAt": "2026-08-12T16:18:58+08:00"
+  },
+  "newHandler": null,
+  "frontendSwitch": null,
+  "withdrawal": {
+    "status": "pending-user-command",
+    "txHash": null
+  }
+}

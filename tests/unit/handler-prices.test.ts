@@ -5,6 +5,7 @@ import { handlerPriceAbi } from '../../src/ecosystems/evm/domains/handler/handle
 import {
   buildHandlerPriceRequests,
   clearHandlerPriceState,
+  decodeScientificUsdPrice,
   getHandlerTokenPrices,
 } from '../../src/ecosystems/evm/domains/handler/handler-prices';
 import { buildHandlerPriceContextKey } from '../../src/ecosystems/evm/domains/handler/handler-price-context';
@@ -362,6 +363,13 @@ describe('handler prices', () => {
     expect(buildHandlerPriceContextKey(196)).toBe(
       'xlayer-handler-v1-internal-anchor:0x0cbc299fa9df8a955119484ddccdaa8139662a59',
     );
+  });
+
+  it('decodes scientific Handler prices below the old USD X18 floor', () => {
+    expect(decodeScientificUsdPrice(108_946_943_865_998_164n, -43)).toBe(
+      1.0894694386599816e-26,
+    );
+    expect(decodeScientificUsdPrice(0n, -43)).toBeUndefined();
   });
 
   it('uses the Handler schema and QuoteEngine identity regardless of user quote changes', async () => {

@@ -7,11 +7,13 @@ import { queueReadMulticall } from '../rpc/read-multicall';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import { handlerInternalAnchorPriceAbi } from './handler-internal-anchor-price-abi';
 import { handlerPriceAbi } from './handler-price-abi';
+import { handlerScientificPriceAbi } from './handler-scientific-price-abi';
 import {
   getHandlerAddress,
   getHandlerRouteFiContracts,
   handlerSupportsInternalAnchorPrice,
   handlerSupportsLegacyPrice,
+  handlerUsesScientificPrice,
   isHandlerSupportedChain,
 } from './handler-config';
 import { buildHandlerPriceContextKey } from './handler-price-context';
@@ -19,6 +21,7 @@ import {
   HandlerPriceKind,
   HandlerPriceStatus,
   type HandlerInternalAnchorPriceResult,
+  type HandlerScientificPriceResult,
   type HandlerPoolKind,
   type HandlerPriceRequest,
 } from './handler-types';
@@ -74,6 +77,15 @@ function decodeUsdX18(value: bigint): number | undefined {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
 }
 
+export function decodeScientificUsdPrice(
+  mantissa: bigint,
+  exponent10: number,
+): number | undefined {
+  if (mantissa <= 0n || !Number.isInteger(exponent10)) return undefined;
+  const parsed = Number(`${mantissa.toString()}e${exponent10}`);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
+}
+
 function handlerPriceKindFromPoolKind(kind: HandlerPoolKind): HandlerPriceKind {
   if (kind === 'fourmeme') return HandlerPriceKind.FourMeme;
   if (kind === 'openfour') return HandlerPriceKind.OpenFour;
@@ -112,6 +124,28 @@ function decodeHandlerInternalAnchorPrices(input: {
     const result = decoded[index];
     if (Number(result?.status) !== HandlerPriceStatus.Ok) return;
     const price = decodeUsdX18(result?.priceUsdX18 ?? 0n);
+    if (price !== undefined) output[token.address.toLowerCase()] = price;
+  });
+  return output;
+}
+
+function decodeHandlerScientificPrices(input: {
+  tokens: readonly Token[];
+  returnData: Hex;
+}): Record<string, number> {
+  const decoded = decodeFunctionResult({
+    abi: handlerScientificPriceAbi,
+    functionName: 'getTokenPricesV2',
+    data: input.returnData,
+  }) as readonly HandlerScientificPriceResult[];
+  const output: Record<string, number> = {};
+  input.tokens.forEach((token, index) => {
+    const result = decoded[index];
+    if (Number(result?.status) !== HandlerPriceStatus.Ok) return;
+    const price = decodeScientificUsdPrice(
+      result?.priceUsdMantissa ?? 0n,
+      Number(result?.priceUsdExponent10),
+    );
     if (price !== undefined) output[token.address.toLowerCase()] = price;
   });
   return output;
@@ -251,9 +285,14 @@ async function loadHandlerInternalAnchorTokenPrices(input: {
   const routeFi = getHandlerRouteFiContracts(input.chainId);
   if (!handlerAddress || !routeFi) return {};
   const tokens = uniqueTokens(input.tokens);
+  const scientificPrice = handlerUsesScientificPrice(input.chainId);
   const data = encodeFunctionData({
-    abi: handlerInternalAnchorPriceAbi,
-    functionName: 'getTokenPrices',
+    abi: scientificPrice
+      ? handlerScientificPriceAbi
+      : handlerInternalAnchorPriceAbi,
+    functionName: scientificPrice
+      ? 'getTokenPricesV2'
+      : 'getTokenPrices',
     args: [routeFi.quoteEngine, tokens.map((token) => normalizeAddress(token.address))],
   });
   const startedAt = now();
@@ -274,7 +313,9 @@ async function loadHandlerInternalAnchorTokenPrices(input: {
             batch: false,
           }))).data;
   if (!responseData || responseData === '0x') return {};
-  const output = decodeHandlerInternalAnchorPrices({ tokens, returnData: responseData });
+  const output = scientificPrice
+    ? decodeHandlerScientificPrices({ tokens, returnData: responseData })
+    : decodeHandlerInternalAnchorPrices({ tokens, returnData: responseData });
   if (__DEV_EVENT_LOG__) {
     logDevEvent('handler-price', 'internal-anchor:end', () => ({
       chainId: input.chainId,

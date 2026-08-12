@@ -8,11 +8,13 @@ import {
   formatUnits,
   getAddress,
   http,
+  keccak256,
   parseAbi,
+  toHex,
 } from 'viem';
 import { privateKeyToAccount } from 'viem/accounts';
 
-import { readRobinhoodHandlerDeployment } from './handler-deployment-config.mjs';
+import { readRobinhoodHandlerMigration } from './handler-migration-config.mjs';
 import { robinhood } from './robinhood-chain.mjs';
 
 const handlerAbi = parseAbi([
@@ -45,6 +47,13 @@ function parseChecksummedAddress(value, label) {
   return address;
 }
 
+function sanitizeError(error) {
+  const message = error instanceof Error ? error.message : String(error);
+  return message
+    .replace(/https?:\/\/\S+/giu, '[redacted-url]')
+    .replace(/0x[0-9a-fA-F]{128,}/gu, '[redacted-calldata]');
+}
+
 export function parseWithdrawArguments(args) {
   const values = new Map();
   for (let index = 0; index < args.length; index += 1) {
@@ -53,10 +62,15 @@ export function parseWithdrawArguments(args) {
       values.set('native', true);
       continue;
     }
+    if (argument === '--execute') {
+      values.set('execute', true);
+      continue;
+    }
     if (
       argument === '--token'
         || argument === '--confirm-handler'
         || argument === '--confirm-token'
+        || argument === '--confirm-preview'
     ) {
       const value = args[index + 1];
       if (!value || value.startsWith('--')) {
@@ -78,12 +92,29 @@ export function parseWithdrawArguments(args) {
   if (typeof confirmHandler !== 'string') {
     throw new Error('--confirm-handler <address> is required');
   }
+  const execute = values.get('execute') === true;
+  const confirmPreview = values.get('confirm-preview');
+  if (execute && typeof confirmPreview !== 'string') {
+    throw new Error('--execute requires --confirm-preview <hash> from a fresh preview');
+  }
+  if (
+    confirmPreview !== undefined
+      && (typeof confirmPreview !== 'string'
+        || !/^0x[0-9a-fA-F]{64}$/.test(confirmPreview))
+  ) {
+    throw new Error('--confirm-preview must be a 32-byte hash');
+  }
 
   if (native) {
     if (values.has('confirm-token')) {
       throw new Error('--confirm-token is only valid with --token');
     }
-    return { mode: 'native', confirmHandler };
+    return {
+      mode: 'native',
+      confirmHandler,
+      execute,
+      confirmPreview: confirmPreview ?? null,
+    };
   }
 
   const token = parseChecksummedAddress(tokenValue, '--token');
@@ -91,13 +122,19 @@ export function parseWithdrawArguments(args) {
   if (confirmToken !== token) {
     throw new Error('--confirm-token must exactly match --token');
   }
-  return { mode: 'token', token, confirmHandler };
+  return {
+    mode: 'token',
+    token,
+    confirmHandler,
+    execute,
+    confirmPreview: confirmPreview ?? null,
+  };
 }
 
 export function readWithdrawConfig({
   env = process.env,
   args = process.argv.slice(2),
-  deployment = readRobinhoodHandlerDeployment(),
+  migration = readRobinhoodHandlerMigration(),
 } = {}) {
   const privateKey = requiredValue(env, 'PRIVATE_KEY');
   if (!/^0x[0-9a-fA-F]{64}$/.test(privateKey)) {
@@ -121,22 +158,30 @@ export function readWithdrawConfig({
     );
   }
 
-  if (!deployment.handlerAddress) {
+  const withdrawal = parseWithdrawArguments(args);
+  if (withdrawal.confirmHandler !== migration.oldHandler.address) {
     throw new Error(
-      'Robinhood Handler is not deployed; set deployments/robinhood-mainnet.json after deployment verification',
+      '--confirm-handler must exactly match the frozen old Handler migration record',
     );
   }
-  const withdrawal = parseWithdrawArguments(args);
-  if (withdrawal.confirmHandler !== deployment.handlerAddress) {
+  if (
+    withdrawal.execute
+      && migration.frontendSwitch?.status !== 'completed'
+  ) {
     throw new Error(
-      '--confirm-handler must exactly match deployments/robinhood-mainnet.json',
+      'Old Handler withdrawal is locked until the migration records a completed frontend switch',
     );
+  }
+  if (migration.withdrawal.status === 'completed') {
+    throw new Error('Old Robinhood Handler withdrawal is already recorded as completed');
   }
 
   return {
     privateKey,
     rpcUrl,
-    handlerAddress: deployment.handlerAddress,
+    handlerAddress: migration.oldHandler.address,
+    expectedOwner: migration.oldHandler.owner,
+    expectedRuntimeHash: migration.oldHandler.runtimeHash,
     withdrawal,
   };
 }
@@ -167,11 +212,14 @@ async function readTokenDetails(publicClient, token, handlerAddress) {
   return { balance, decimals, symbol: symbolResult };
 }
 
-export async function withdrawHandlerAssets(config = readWithdrawConfig()) {
+export async function withdrawHandlerAssets(
+  config = readWithdrawConfig(),
+  dependencies = {},
+) {
   const account = privateKeyToAccount(config.privateKey);
   const transport = http(config.rpcUrl, { batch: false });
-  const publicClient = createPublicClient({ chain: robinhood, transport });
-  const walletClient = createWalletClient({ account, chain: robinhood, transport });
+  const publicClient = dependencies.publicClient
+    ?? createPublicClient({ chain: robinhood, transport });
 
   const chainId = await publicClient.getChainId();
   if (chainId !== robinhood.id) {
@@ -181,6 +229,12 @@ export async function withdrawHandlerAssets(config = readWithdrawConfig()) {
   if (!code || code === '0x') {
     throw new Error(`No contract bytecode at ${config.handlerAddress} on Robinhood mainnet`);
   }
+  const runtimeHash = keccak256(code);
+  if (runtimeHash !== config.expectedRuntimeHash) {
+    throw new Error(
+      `Old Handler runtime hash mismatch: expected ${config.expectedRuntimeHash}, received ${runtimeHash}`,
+    );
+  }
   const owner = getAddress(
     await publicClient.readContract({
       address: config.handlerAddress,
@@ -188,7 +242,7 @@ export async function withdrawHandlerAssets(config = readWithdrawConfig()) {
       functionName: 'owner',
     }),
   );
-  if (owner !== account.address) {
+  if (owner !== config.expectedOwner || owner !== account.address) {
     throw new Error(`Wallet is not Handler owner. Wallet: ${account.address}; owner: ${owner}`);
   }
 
@@ -226,7 +280,80 @@ export async function withdrawHandlerAssets(config = readWithdrawConfig()) {
     functionName,
     args: functionArgs,
   });
-  const hash = await walletClient.writeContract(request);
+  const [estimatedGas, fees, nonce] = await Promise.all([
+    publicClient.estimateContractGas({
+      account,
+      address: config.handlerAddress,
+      abi: handlerAbi,
+      functionName,
+      args: functionArgs,
+    }),
+    publicClient.estimateFeesPerGas(),
+    publicClient.getTransactionCount({
+      address: account.address,
+      blockTag: 'pending',
+    }),
+  ]);
+  const gasLimit = (estimatedGas * 120n + 99n) / 100n;
+  const maxFeePerGas = fees.maxFeePerGas ?? await publicClient.getGasPrice();
+  const maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? 0n;
+  const preview = {
+    chainId,
+    from: account.address,
+    handler: config.handlerAddress,
+    owner,
+    mode: config.withdrawal.mode,
+    token: config.withdrawal.mode === 'token'
+      ? config.withdrawal.token
+      : null,
+    amountWei: withdrawn.toString(),
+    nonce,
+    gasLimit: gasLimit.toString(),
+    maxFeePerGas: maxFeePerGas.toString(),
+    maxPriorityFeePerGas: maxPriorityFeePerGas.toString(),
+  };
+  const previewHash = keccak256(toHex(JSON.stringify(preview)));
+  console.log(`Nonce: ${nonce}`);
+  console.log(`Gas limit: ${gasLimit}`);
+  console.log(`Maximum fee per gas: ${maxFeePerGas} wei`);
+  console.log(`Preview hash: ${previewHash}`);
+  if (!config.withdrawal.execute) {
+    console.log('Preview only. No signing or transaction broadcast performed.');
+    return {
+      preview,
+      previewHash,
+      transactionBroadcast: false,
+      withdrawn,
+    };
+  }
+  if (config.withdrawal.confirmPreview !== previewHash) {
+    throw new Error('Fresh withdrawal preview does not match --confirm-preview');
+  }
+
+  const currentAmount = config.withdrawal.mode === 'native'
+    ? await publicClient.getBalance({ address: config.handlerAddress })
+    : await publicClient.readContract({
+        address: config.withdrawal.token,
+        abi: tokenAbi,
+        functionName: 'balanceOf',
+        args: [config.handlerAddress],
+      });
+  const currentNonce = await publicClient.getTransactionCount({
+    address: account.address,
+    blockTag: 'pending',
+  });
+  if (currentAmount !== withdrawn || currentNonce !== nonce) {
+    throw new Error('Withdrawal balance or owner nonce changed after preview; rerun preview');
+  }
+  const walletClient = dependencies.walletClient
+    ?? createWalletClient({ account, chain: robinhood, transport });
+  const hash = await walletClient.writeContract({
+    ...request,
+    gas: gasLimit,
+    maxFeePerGas,
+    maxPriorityFeePerGas,
+    nonce,
+  });
   console.log(`Transaction submitted: ${hash}`);
 
   const receipt = await publicClient.waitForTransactionReceipt({ hash });
@@ -234,15 +361,21 @@ export async function withdrawHandlerAssets(config = readWithdrawConfig()) {
     throw new Error(`Withdrawal transaction reverted: ${hash}`);
   }
   console.log(`Transaction confirmed: ${hash}`);
-  return { hash, receipt, withdrawn };
+  return {
+    hash,
+    receipt,
+    withdrawn,
+    preview,
+    previewHash,
+    transactionBroadcast: true,
+  };
 }
 
 async function main() {
   try {
     await withdrawHandlerAssets();
   } catch (error) {
-    const message = error instanceof Error ? error.message : String(error);
-    console.error(`Withdrawal failed: ${message}`);
+    console.error(`Withdrawal failed: ${sanitizeError(error)}`);
     process.exitCode = 1;
   }
 }

@@ -34,6 +34,20 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function getPriceFunctionName(config) {
+  return config.priceFunctionName ?? 'getTokenPrices';
+}
+
+function getPriceValue(result, config) {
+  return config.priceFormat === 'scientific-v2'
+    ? result.priceUsdMantissa
+    : result.priceUsdX18;
+}
+
+function hasZeroPrice(result, config) {
+  return getPriceValue(result, config) === 0n;
+}
+
 function sanitizeError(error) {
   const message = error instanceof Error
     ? error.message
@@ -261,6 +275,7 @@ function compileCandidate(config) {
   );
   for (const functionName of [
     'getTokenPrices',
+    getPriceFunctionName(config),
     'simulateTokenTaxesWithRoutes',
     'withdrawAllNative',
     'withdrawAllToken',
@@ -306,7 +321,7 @@ async function callCandidate(
 ) {
   const data = encodeFunctionData({
     abi: artifact.abi,
-    functionName: 'getTokenPrices',
+    functionName: getPriceFunctionName(config),
     args: [quoteEngine, tokens],
   });
   const response = await client.call({
@@ -324,7 +339,7 @@ async function callCandidate(
   );
   return decodeFunctionResult({
     abi: artifact.abi,
-    functionName: 'getTokenPrices',
+    functionName: getPriceFunctionName(config),
     data: response.data,
   });
 }
@@ -353,7 +368,7 @@ async function findPassingGas(
         results.every(
           (result) =>
             Number(result.status) === STATUS_OK
-              && result.priceUsdX18 > 0n,
+              && getPriceValue(result, config) > 0n,
         )
       ) {
         return { gas, results };
@@ -369,12 +384,19 @@ async function findPassingGas(
   throw lastError;
 }
 
-function assertPositiveResult(result, allowedSources, label) {
+function assertPositiveResult(result, allowedSources, label, config) {
   assert(
     Number(result.status) === STATUS_OK,
     `${label} status=${result.status}`,
   );
-  assert(result.priceUsdX18 > 0n, `${label} returned zero price`);
+  assert(getPriceValue(result, config) > 0n, `${label} returned zero price`);
+  if (config.priceFormat === 'scientific-v2') {
+    assert(
+      result.priceUsdMantissa >= 100_000_000_000_000_000n
+        && result.priceUsdMantissa < 1_000_000_000_000_000_000n,
+      `${label} returned a non-normalized scientific mantissa`,
+    );
+  }
   assert(
     allowedSources.includes(Number(result.source)),
     `${label} source=${result.source}`,
@@ -427,6 +449,7 @@ async function runValidation(config) {
       anchorCall.results[index],
       [SOURCE_ORACLE],
       label,
+      config,
     );
   }
 
@@ -442,6 +465,7 @@ async function runValidation(config) {
       result,
       [SOURCE_POOL_SPOT, SOURCE_QUOTE_ESTIMATE],
       config.samples[index].label,
+      config,
     );
   });
 
@@ -462,6 +486,7 @@ async function runValidation(config) {
     fallbackCall.results[0],
     [SOURCE_QUOTE_ESTIMATE],
     'unsupported-spot quote fallback',
+    config,
   );
   assert(
     fallbackCall.results[0].quoteSpotDeviationBps === 0n,
@@ -484,7 +509,7 @@ async function runValidation(config) {
   );
   assert(
     Number(mismatchedAmountIn[0].status) === STATUS_UNAVAILABLE
-      && mismatchedAmountIn[0].priceUsdX18 === 0n,
+      && hasZeroPrice(mismatchedAmountIn[0], config),
     'mismatched quote amountIn was not rejected',
   );
 
@@ -504,7 +529,7 @@ async function runValidation(config) {
   );
   assert(
     Number(invalidToken[0].status) === STATUS_INVALID_REQUEST
-      && invalidToken[0].priceUsdX18 === 0n,
+      && hasZeroPrice(invalidToken[0], config),
     'empty-code token was not isolated as INVALID_REQUEST',
   );
 
@@ -525,7 +550,7 @@ async function runValidation(config) {
   );
   assert(
     Number(staleOracle[0].status) === STATUS_ORACLE_UNAVAILABLE
-      && staleOracle[0].priceUsdX18 === 0n,
+      && hasZeroPrice(staleOracle[0], config),
     'stale oracle did not return ORACLE_UNAVAILABLE',
   );
 
@@ -552,7 +577,7 @@ async function runValidation(config) {
     assert(
       Number(sequencerDown[0].status)
         === STATUS_SEQUENCER_UNAVAILABLE
-        && sequencerDown[0].priceUsdX18 === 0n,
+        && hasZeroPrice(sequencerDown[0], config),
       'sequencer-down vector did not return SEQUENCER_UNAVAILABLE',
     );
     const sequencerUninitialized = await callCandidate(
@@ -576,7 +601,7 @@ async function runValidation(config) {
     assert(
       Number(sequencerUninitialized[0].status)
         === STATUS_SEQUENCER_UNAVAILABLE
-        && sequencerUninitialized[0].priceUsdX18 === 0n,
+        && hasZeroPrice(sequencerUninitialized[0], config),
       'sequencer startedAt=0 vector did not return SEQUENCER_UNAVAILABLE',
     );
     sequencerVector = 'passed';
@@ -622,6 +647,8 @@ async function runValidation(config) {
     readOnly: true,
     transactionBroadcast: false,
     validationTarget: 'state-override-source-runtime',
+    priceFormat: config.priceFormat ?? 'usd-x18',
+    priceFunctionName: getPriceFunctionName(config),
     compiler: {
       version: '0.8.34',
       optimizerRuns: 200,
@@ -644,7 +671,17 @@ async function runValidation(config) {
       token: sample.token,
       status: Number(tokenCall.results[index].status),
       source: Number(tokenCall.results[index].source),
-      priceUsdX18: tokenCall.results[index].priceUsdX18.toString(),
+      ...(config.priceFormat === 'scientific-v2'
+        ? {
+            priceUsdMantissa:
+              tokenCall.results[index].priceUsdMantissa.toString(),
+            priceUsdExponent10:
+              Number(tokenCall.results[index].priceUsdExponent10),
+          }
+        : {
+            priceUsdX18:
+              tokenCall.results[index].priceUsdX18.toString(),
+          }),
       quoteSpotDeviationBps:
         tokenCall.results[index].quoteSpotDeviationBps.toString(),
     })),

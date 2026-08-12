@@ -43,6 +43,14 @@ export interface HandlerInternalAnchorPriceResult {
   quoteSpotDeviationBps: bigint;
 }
 
+export interface HandlerScientificPriceResult {
+  status: number;
+  source: number;
+  priceUsdMantissa: bigint;
+  priceUsdExponent10: number;
+  quoteSpotDeviationBps: bigint;
+}
+
 export interface HandlerQuoteParams {
   tokenIn: `0x${string}`;
   tokenOut: `0x${string}`;

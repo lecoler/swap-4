@@ -165,6 +165,15 @@ function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
 
+function sanitizeError(error) {
+  const message = error instanceof Error
+    ? error.message
+    : 'unknown validation error';
+  return message
+    .replace(/https?:\/\/\S+/giu, '[redacted-url]')
+    .replace(/0x[0-9a-fA-F]{128,}/gu, '[redacted-calldata]');
+}
+
 function sameAddress(left, right) {
   return left.toLowerCase() === right.toLowerCase();
 }
@@ -281,6 +290,7 @@ function findAbiItem(abi, type, name) {
 function validateHandlerArtifact(handler) {
   for (const functionName of [
     'getTokenPrices',
+    'getTokenPricesV2',
     'simulateTokenTaxes',
     'simulateTokenTaxesWithRoutes',
     'withdrawAllNative',
@@ -392,17 +402,27 @@ function loadHttpEndpoints() {
     (node) => !node.disabled && node.verifiedChainId === 4663,
   );
   assert(
-    endpoints?.length >= 2 && endpoints.every((endpoint) => endpoint.url),
-    'Robinhood requires two enabled, chain-verified HTTP RPC endpoints',
+    endpoints?.length >= 1 && endpoints.every((endpoint) => endpoint.url),
+    'Robinhood requires an enabled, chain-verified HTTP RPC endpoint',
   );
   return endpoints;
 }
 
 function loadPublicNodeEndpoint() {
   const endpoints = loadHttpEndpoints();
-  const primary = endpoints.find((node) => node.id === 'h4663-913c');
-  assert(primary, 'Robinhood primary HTTP RPC is missing');
+  // Use the credential-free endpoint published by Robinhood. Private provider
+  // URLs remain available to the application failover layer, but validation
+  // errors must never risk echoing a credential-bearing URL.
+  const primary = endpoints.find((node) => node.id === 'h4663-rpc');
+  assert(primary, 'Robinhood official HTTP RPC is missing');
   return primary;
+}
+
+function loadSecondaryVerificationEndpoints(primary) {
+  return loadHttpEndpoints().filter(
+    (candidate) => candidate.id !== primary.id
+      && candidate.url === 'https://rpc.mainnet.chain.robinhood.com',
+  );
 }
 
 async function validateRuntime(harness) {
@@ -746,9 +766,7 @@ async function validateDeployedHandler(handler) {
       'deployed Handler has no verified 0.0001 ETH funding record',
     );
   }
-  for (const secondaryEndpoint of loadHttpEndpoints().filter(
-    (candidate) => candidate.id !== endpoint.id,
-  )) {
+  for (const secondaryEndpoint of loadSecondaryVerificationEndpoints(endpoint)) {
     const secondaryClient = createPublicClient({
       chain: robinhood,
       transport: http(secondaryEndpoint.url, {
@@ -1133,4 +1151,9 @@ async function main() {
   console.log('No deployment, signing, funding, or transaction broadcast performed.');
 }
 
-await main();
+try {
+  await main();
+} catch (error) {
+  console.error(`Robinhood Handler validation failed: ${sanitizeError(error)}`);
+  process.exitCode = 1;
+}

@@ -1,6 +1,6 @@
 # Robinhood RouteFi Handler
 
-本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。当前状态为 **已部署、已充值并通过真实 V4 与 funded 门禁**。已验收 Handler 为 `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。
+本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。生产前端当前仍使用已部署、已充值并通过真实 V4 与 funded 门禁的 V1 Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17`。价格 V2 候选已完成离线和 state override 门禁，但尚未部署、充值或切换前端。
 
 ## 固定依赖
 
@@ -17,6 +17,7 @@ Handler 不存储 RouteFi 合约地址，每次调用由前端传入，并要求
 ## 功能边界
 
 - `getTokenPrices`：用 ETH/USD Oracle 建立美元锚点，优先从 V2/V3/V4 池状态计算 `POOL_SPOT`；池读取失败时降级为 `QUOTE_ESTIMATE`。
+- `getTokenPricesV2`：保留相同状态和来源，但用 `mantissa × 10^exponent10` 返回 USD 价格，避免小于 `1e-18 USD` 的真实正价格被 X18 截断为零；旧入口继续保留用于回滚兼容。
 - `simulateTokenTaxesWithRoutes`：用于可严格反转的 V2/V3 路线；校验结构、Route hash、canonical adapterData 和正反路线一致性。
 - `simulateTokenTaxes`：用于 Robinhood V4 路线，买入和卖出分别向 QuoteEngine 发现当前最优路线；前端只允许链 Profile 白名单中的 `protocolType = 4` 使用该入口。
 - 测税输入固定为 `0.0001 ETH`。返回通过 `TaxSimulationResult` revert 携带，整个买入、转账和卖出过程在 `eth_call` 中回滚。
@@ -31,6 +32,8 @@ pnpm run validate:robinhood:candidate
 pnpm run validate:handler:robinhood:price:candidate
 pnpm run validate:handler:robinhood:security:candidate
 pnpm run test:handler:robinhood-withdraw
+pnpm run test:handler:robinhood-deploy
+pnpm run test:handler:robinhood-fund
 ```
 
 候选验证仅执行编译、链上只读、`eth_call` 和 `stateOverride`，不会部署、签名、充值或广播交易。当前门禁已覆盖：
@@ -40,13 +43,40 @@ pnpm run test:handler:robinhood-withdraw
 - V2/V3 paired-route 与买入、转账、卖出三阶段测税；
 - V4 adapterData 解码、官方 PoolManager、官方 StateView、WETH/native 规范化、`POOL_SPOT` 和 independent-route；
 - owner、提款、恶意执行器、错误 sample、错误 Route 和余额回滚；
-- 双 RPC runtime、WETH/USDG 元数据、RouteFi V2/V3、EIP-1559、Batch、CORS 与 WSS。
+- 官方 RPC runtime、WETH/USDG 元数据、RouteFi V2/V3、EIP-1559、Batch、CORS 与 WSS；部署地址另以 Blockscout 交叉核验。
+
+价格 V2 的 Robinhood 专用回归样本为 Monkey
+`0x8156EDd920Be55E364B49Cb95d2b3327d16bEF60`（ERC-20，`decimals = 0`）。旧
+`getTokenPrices` 对该币返回 unavailable/0；V2 候选 state override 已返回 `OK`、规范化
+非零 mantissa 和负十进制指数。门禁不锁定随池状态变化的具体价格，只锁定“有效正值不能
+退化为零”。
 
 V4 稳定 fixture 使用真实 Robinhood 池：token `0xe934e36A439C94017B64a3FecE66AF12099aBF50`、pool ID `0xd33c8fd38b06e989cdbd4dffdefab71c4bdd415b24964c8d69e38ff35b068f92`、native/token、fee `10000`、tick spacing `200`。该池的 [Initialize 交易](https://robinhoodchain.blockscout.com/tx/0xd5c74c05e885ec3feed94ccbbc465ab91d687d7660692297011e49676f50e719) 与 StateView 非零 `sqrtPriceX96/liquidity` 用于保证离线回归稳定。
 
 PoolKey 注册后的真实联调使用 LEVCAT `0x02C2FaEdb05cc1dDd40738a975f57d217ad33ecc`。严格候选门禁取得 `[1, 4]` V3+V4 Route，SwapExecutor simulation 与 Gas 通过；已部署 Handler 返回 `POOL_SPOT` 正价格，并使用固定 `0.0001 ETH` state override 样本完成买入、转账、卖出三阶段，`statusBits = 7`、`failedStage = 0`。
 
 ## 编译与候选指纹
+
+### 价格 V2 候选（尚未部署）
+
+- 源码 SHA-256：`e121376ece88b4c3deb3f726380ddc0f8d4b6ae0f35d1294e7ddd126da66ef4b`。
+- Creation bytecode：`20,856 bytes`，Keccak-256 `0x7169617a712d601c8c152e454b35da1939f629f37240e1d41b995ee6b24cbe1d`。
+- Runtime：`20,777 bytes`；注入预期 owner 后 Keccak-256 `0xc3f6c02bee0eb19b7bd06ce28f0b6bd6c3bde3ed02828eeb60e3a554f737e0e3`。
+- 最近一次只读部署估算：`4,583,301 gas`；20% 上限为 `5,499,962 gas`。Gas 与费率必须在真正发送前重新预览。
+
+以下安全脚本默认只预览。它们仅让 Node 进程从 `ca/robinhood/.env` 使用私钥派生公开
+owner 地址，不会输出私钥或凭据 URL；没有 `--execute` 和完全匹配的新鲜 preview hash
+时不会创建钱包客户端或广播：
+
+```powershell
+pnpm run preview:handler:robinhood:deploy
+pnpm run preview:handler:robinhood:fund
+```
+
+部署与充值必须分成两笔独立确认。新 Handler 的固定充值额为合约与前端 profile 共同锁定
+的 `100000000000000 wei`（`0.0001 ETH`），不是复制旧 Handler 当前的额外余额。
+
+### 当前 V1 生产指纹
 
 - Solidity：`0.8.34`。
 - Optimizer：开启，runs `200`。
@@ -111,10 +141,15 @@ pnpm run validate:handler:robinhood
 
 ## Owner 资产提取
 
-先从 `.env.example` 创建本地 `.env`，只填写 RPC 和 owner 私钥。以下命令可能广播真实交易，只有在参数完整、chain ID、runtime、owner、余额和模拟全部通过后才会提交：
+先从 `.env.example` 创建本地 `.env`，只填写 RPC 和 owner 私钥。旧 Handler 身份固定读取
+`migrations/handler-price-v2-mainnet.json`，不再读取会被新部署覆盖的 current deployment
+记录。默认命令只生成预览；只有前端切换已记录完成、提供 `--execute`、旧 Handler 完整地址
+以及新鲜 preview hash 后才可能广播：
 
 ```powershell
-pnpm run withdraw:handler:robinhood -- --native --confirm-handler <Handler地址>
+pnpm run withdraw:handler:robinhood -- --native --confirm-handler <旧Handler地址>
 
-pnpm run withdraw:handler:robinhood -- --token <Token地址> --confirm-token <Token地址> --confirm-handler <Handler地址>
+pnpm run withdraw:handler:robinhood -- --native --confirm-handler <旧Handler地址> --execute --confirm-preview <预览哈希>
 ```
+
+本次迁移只授权未来提取旧 Handler 主币；ERC-20 提取不在范围内，必须另行明确授权。

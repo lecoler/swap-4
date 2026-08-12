@@ -54,6 +54,10 @@ export function handlerSupportsInternalAnchorPrice(chainId: number): boolean {
   return getHandlerCapabilities(chainId)?.priceMode === 'internal-anchor';
 }
 
+export function handlerUsesScientificPrice(chainId: number): boolean {
+  return getHandlerCapabilities(chainId)?.priceFormat === 'usd-scientific-v2';
+}
+
 export function handlerSupportsPoolDetection(chainId: number): boolean {
   return getHandlerCapabilities(chainId)?.poolDetection === true;
 }

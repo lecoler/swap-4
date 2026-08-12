@@ -10,6 +10,8 @@ describe('number format', () => {
   it('keeps readable sub-unit balances compact', () => {
     expect(formatBalanceAmount('0.123400000')).toBe('0.1234');
     expect(formatBalanceAmount('0.0000123456')).toBe('0.0₄123456');
+    expect(formatDisplayNumber(1.0894694386599816e-26)).toBe('0.0₂₅108946');
+    expect(formatDisplayNumber(1e-76)).toBe('0.0₇₅1');
   });
 
   it('handles zero, empty, and invalid values safely', () => {
