@@ -36,18 +36,36 @@ const DEPLOYMENT_FILE = path.join(
   'deployments',
   'x-layer-mainnet.json',
 );
+const MIGRATION_FILE = path.join(
+  ROOT,
+  'ca',
+  'xlayer',
+  'migrations',
+  'handler-price-v2-mainnet.json',
+);
 const TEST_HARNESS = '0x3000000000000000000000000000000000000196';
 const TEST_CALLER = '0x4000000000000000000000000000000000000196';
 const TEST_HANDLER = '0x5000000000000000000000000000000000000196';
 const TEST_OWNER = '0x6000000000000000000000000000000000000196';
 const EXPECTED_OWNER = '0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1';
-const DEPLOYMENT_RECORD = JSON.parse(
-  fs.readFileSync(DEPLOYMENT_FILE, 'utf8'),
-);
+const VALIDATE_CANDIDATE = process.argv.includes('--candidate');
+const VALIDATE_MIGRATION = process.argv.includes('--migration-candidate');
+const DEPLOYMENT_RECORD = VALIDATE_MIGRATION
+  ? (() => {
+      const migration = JSON.parse(fs.readFileSync(MIGRATION_FILE, 'utf8'));
+      assert(migration.newHandler, 'X Layer Handler V2 migration has no recorded new Handler');
+      return {
+        schemaVersion: 1,
+        chainId: migration.chainId,
+        handlerAddress: migration.newHandler.address,
+        deploymentTxHash: migration.newHandler.deploymentTxHash,
+        fundingTxHash: migration.newHandler.fundingTxHash,
+      };
+    })()
+  : JSON.parse(fs.readFileSync(DEPLOYMENT_FILE, 'utf8'));
 const DEPLOYED_HANDLER = DEPLOYMENT_RECORD.handlerAddress
   ? getAddress(DEPLOYMENT_RECORD.handlerAddress)
   : null;
-const VALIDATE_CANDIDATE = process.argv.includes('--candidate');
 const HANDLER_UNDER_TEST = VALIDATE_CANDIDATE ? null : DEPLOYED_HANDLER;
 const TEST_PROBE = '0x7a6f5c1000000000000000000000000000000000';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
@@ -943,8 +961,8 @@ async function validateLiveRoutedTax(handler, deployment) {
 
 async function main() {
   assert(
-    !(VALIDATE_CANDIDATE && REQUIRE_FUNDED),
-    '--candidate cannot be combined with --require-funded',
+    !(VALIDATE_CANDIDATE && (REQUIRE_FUNDED || VALIDATE_MIGRATION)),
+    '--candidate cannot be combined with --require-funded or --migration-candidate',
   );
   const compiled = compile();
   const artifact = validateHandlerArtifact(compiled.handler);

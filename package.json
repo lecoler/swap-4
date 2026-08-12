@@ -102,6 +102,7 @@
     "validate:handler:xlayer:price:candidate": "node ca/xlayer/scripts/validate-internal-anchor-price.mjs",
     "validate:handler:xlayer:security:candidate": "node ca/xlayer/scripts/validate-handler-security.mjs --candidate",
     "validate:handler:xlayer:security": "node ca/xlayer/scripts/validate-handler-security.mjs",
+    "validate:handler:xlayer:migration": "node ca/xlayer/scripts/validate-handler-security.mjs --migration-candidate --require-funded",
     "validate:handler:xlayer:funded": "node ca/xlayer/scripts/validate-handler-security.mjs --require-funded",
     "validate:handler:xlayer": "pnpm run validate:handler:xlayer:price:candidate && pnpm run validate:handler:xlayer:funded",
     "test:handler-withdraw": "pnpm run test:handler:bsc-withdraw",
