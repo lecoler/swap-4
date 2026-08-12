@@ -27,6 +27,7 @@ const tokenAbi = parseAbi([
   'function decimals() view returns (uint8)',
   'function symbol() view returns (string)',
 ]);
+const MAX_FEE_PER_GAS_CAP = 100_000_000n;
 
 function requiredValue(env, name) {
   const value = env[name]?.trim();
@@ -295,8 +296,14 @@ export async function withdrawHandlerAssets(
     }),
   ]);
   const gasLimit = (estimatedGas * 120n + 99n) / 100n;
-  const maxFeePerGas = fees.maxFeePerGas ?? await publicClient.getGasPrice();
-  const maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? 0n;
+  const requiredMaxFeePerGas = fees.maxFeePerGas ?? await publicClient.getGasPrice();
+  if (requiredMaxFeePerGas > MAX_FEE_PER_GAS_CAP) {
+    throw new Error(
+      `Current fee requirement ${requiredMaxFeePerGas} exceeds the fixed withdrawal cap ${MAX_FEE_PER_GAS_CAP}`,
+    );
+  }
+  const maxFeePerGas = MAX_FEE_PER_GAS_CAP;
+  const maxPriorityFeePerGas = 0n;
   const preview = {
     chainId,
     from: account.address,

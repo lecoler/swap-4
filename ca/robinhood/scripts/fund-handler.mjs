@@ -17,6 +17,7 @@ import { readRobinhoodHandlerMigration } from './handler-migration-config.mjs';
 import { robinhood } from './robinhood-chain.mjs';
 
 const OFFICIAL_RPC_URL = 'https://rpc.mainnet.chain.robinhood.com';
+const MAX_FEE_PER_GAS_CAP = 100_000_000n;
 const ownerAbi = parseAbi(['function owner() view returns (address)']);
 
 function requiredPrivateKey(env) {
@@ -167,8 +168,14 @@ export async function fundRobinhoodHandler({
     data: '0x',
   });
   const gasLimit = (estimatedGas * 120n + 99n) / 100n;
-  const maxFeePerGas = fees.maxFeePerGas ?? await publicClient.getGasPrice();
-  const maxPriorityFeePerGas = fees.maxPriorityFeePerGas ?? 0n;
+  const requiredMaxFeePerGas = fees.maxFeePerGas ?? await publicClient.getGasPrice();
+  if (requiredMaxFeePerGas > MAX_FEE_PER_GAS_CAP) {
+    throw new Error(
+      `Current fee requirement ${requiredMaxFeePerGas} exceeds the fixed funding cap ${MAX_FEE_PER_GAS_CAP}`,
+    );
+  }
+  const maxFeePerGas = MAX_FEE_PER_GAS_CAP;
+  const maxPriorityFeePerGas = 0n;
   const maxGasCostWei = gasLimit * maxFeePerGas;
   if (walletBalance <= amount + maxGasCostWei) {
     throw new Error('Funding wallet balance cannot cover amount plus maximum gas');
