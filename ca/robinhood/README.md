@@ -153,3 +153,7 @@ pnpm run withdraw:handler:robinhood -- --native --confirm-handler <旧Handler地
 ```
 
 本次迁移只授权未来提取旧 Handler 主币；ERC-20 提取不在范围内，必须另行明确授权。
+Robinhood native 待提取任务现已登记到
+`../../scripts/tmp/withdraw-old-handler-native-batch.mjs`。该总入口当前源码锁定，只记录
+Robinhood 为 ready；必须等其他六链完成同样迁移并取得用户统一执行命令后，才允许串行
+执行七链提取。

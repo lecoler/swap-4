@@ -143,6 +143,7 @@ VITE_STATIC_DATA_BASE_URL=/testResources
 | `test:handler:arbitrum-withdraw` | 测试 Arbitrum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
 | `test:handler:pgp-withdraw` | 测试 PGP 空/外部部署记录以及 PGA/ERC-20 提款脚本的双重地址确认保护。 |
 | `test:handler:xlayer-withdraw` | 测试 X Layer 空/外部部署记录以及 OKB/ERC-20 提款脚本的双重地址确认保护。 |
+| `test:handler-withdraw-batch` | 测试七链旧 Handler 主币暂存队列、Robinhood 完整地址、缺失链门禁、native-only 参数与批量执行源码锁。 |
 | `withdraw:handler-bnb` | 读取 `ca/bsc/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
 | `withdraw:handler:base` | 只从 `ca/base/.env` 读取 Base RPC 与 owner 私钥，从版本化外部部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后发送提款交易。 |
 | `withdraw:handler:ethereum` | 只从 `ca/ethereum/.env` 读取 Ethereum RPC 与 owner 私钥，从版本化部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后才允许发送提款交易。 |

@@ -76,6 +76,7 @@
     "test:handler:robinhood-withdraw": "node --test ca/robinhood/scripts/withdraw-handler-assets.test.mjs",
     "test:handler:robinhood-deploy": "node --test ca/robinhood/scripts/deploy-handler.test.mjs",
     "test:handler:robinhood-fund": "node --test ca/robinhood/scripts/fund-handler.test.mjs",
+    "test:handler-withdraw-batch": "node --test scripts/tmp/withdraw-old-handler-native-batch.test.mjs",
     "test:handler:arbitrum-withdraw": "node --test ca/arbitrum/scripts/withdraw-handler-assets.test.mjs",
     "test:handler:pgp-withdraw": "node --test ca/pgp/scripts/withdraw-handler-assets.test.mjs",
     "test:handler:xlayer-withdraw": "node --test ca/xlayer/scripts/withdraw-handler-assets.test.mjs",
