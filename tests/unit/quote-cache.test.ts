@@ -17,7 +17,7 @@ const baseRequest: PreviewRequest = {
   quoteSide: 'EXACT_INPUT',
   slippageBps: 50,
   feeMode: 'FROM_INPUT',
-  feeConfigVersion: '7',
+  feeConfigVersion: '8',
 };
 
 const preview: PreviewQuote = {
@@ -78,7 +78,7 @@ describe('quote cache', () => {
     });
     const changedSlippage = buildQuoteCacheKey({ ...baseRequest, slippageBps: 100 });
     const changedFeeMode = buildQuoteCacheKey({ ...baseRequest, feeMode: 'FROM_OUTPUT' });
-    const changedFeeVersion = buildQuoteCacheKey({ ...baseRequest, feeConfigVersion: '8' });
+    const changedFeeVersion = buildQuoteCacheKey({ ...baseRequest, feeConfigVersion: '9' });
     const changedChain = buildQuoteCacheKey({ ...baseRequest, chainId: 196 });
 
     expect(new Set([

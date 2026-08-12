@@ -46,7 +46,7 @@ function flapContext(overrides: Partial<QuoteRequestContext> = {}): QuoteRequest
     quoteSide: 'exactIn',
     slippageBps: 50,
     feeMode: 'FROM_INPUT',
-    feeConfigVersion: '7',
+    feeConfigVersion: '8',
     ...overrides,
   };
 }

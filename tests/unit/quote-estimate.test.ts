@@ -16,7 +16,7 @@ const exactInputRequest: PreviewRequest = {
   quoteSide: 'EXACT_INPUT',
   slippageBps: 50,
   feeMode: 'FROM_INPUT',
-  feeConfigVersion: '7',
+  feeConfigVersion: '8',
 };
 
 describe('quote estimate', () => {

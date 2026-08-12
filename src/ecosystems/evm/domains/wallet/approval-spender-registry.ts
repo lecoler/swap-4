@@ -29,6 +29,7 @@ const LEGACY_ROUTEFI_SWAP_EXECUTORS: Readonly<
   Partial<Record<number, readonly Address[]>>
 > = {
   56: [
+    '0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9',
     '0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc',
     '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
   ],

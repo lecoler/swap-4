@@ -17,7 +17,7 @@ const request: PreviewRequest = {
   quoteSide: 'EXACT_INPUT',
   slippageBps: 100,
   feeMode: 'FROM_OUTPUT',
-  feeConfigVersion: '7',
+  feeConfigVersion: '8',
 };
 
 function rate(updatedAt: number, amountOutUnits = '300'): QuoteRate {
@@ -53,7 +53,7 @@ describe('quote rate cache', () => {
     const base = buildQuoteRateCacheKey(request, 'routefi');
     expect(buildQuoteRateCacheKey({ ...request, feeMode: 'FROM_INPUT' }, 'routefi')).not.toBe(base);
     expect(buildQuoteRateCacheKey({ ...request, slippageBps: 500 }, 'routefi')).not.toBe(base);
-    expect(buildQuoteRateCacheKey({ ...request, feeConfigVersion: '8' }, 'routefi')).not.toBe(base);
+    expect(buildQuoteRateCacheKey({ ...request, feeConfigVersion: '9' }, 'routefi')).not.toBe(base);
     expect(buildQuoteRateCacheKey(request, 'fourmeme')).not.toBe(base);
   });
 

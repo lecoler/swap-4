@@ -87,7 +87,7 @@ describe('handler config', () => {
     expect(getHandlerAddress(4663)).toBe('0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1');
     expect(getHandlerRouteFiContracts(56)).toEqual({
       quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
-      swapExecutor: '0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9',
+      swapExecutor: '0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7',
     });
     expect(getHandlerRouteFiContracts(8453)).toEqual({
       quoteEngine: '0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1',
@@ -124,7 +124,7 @@ describe('handler config', () => {
     expect(getHandlerTaxSampleWei(196)).toBe(1_000_000_000_000_000n);
     expect(getHandlerTaxSampleWei(4663)).toBe(100_000_000_000_000n);
     expect(HANDLER_TAX_MIN_OUT).toBe(1n);
-    expect(getHandlerCapabilities(56)?.schemaVersion).toBe('bsc-handler-v2-scientific-price');
+    expect(getHandlerCapabilities(56)?.schemaVersion).toBe('bsc-handler-v3-scientific-price');
     expect(handlerUsesScientificPrice(56)).toBe(true);
     expect(getHandlerCapabilities(8453)?.schemaVersion).toBe('base-handler-v3-scientific-price');
     expect(handlerSupportsInternalAnchorPrice(8453)).toBe(true);

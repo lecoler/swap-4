@@ -125,7 +125,7 @@ pnpm run validate:handler:bsc:v2-usd-price
 | 名称 | BSC 地址 / 数值 |
 | --- | --- |
 | QuoteEngine 调用参数 | `0x2c4d3753396133b928115d3f77E5E616bCB93eAa`（当前 BSC 前端配置；不固化进 Handler runtime） |
-| SwapExecutor 调用参数 | `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9`（当前 BSC 前端配置及 approve spender；不固化进 Handler runtime） |
+| SwapExecutor 调用参数 | `0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7`（当前 BSC 前端配置及 approve spender；不固化进 Handler runtime） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | BNB/USD Chainlink | `0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE` |
 | Uniswap V4 StateView | `0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4` |
@@ -205,11 +205,12 @@ BNB 样本资金来源：
 2026-08-11 按已由用户确认的 BSC 部署完成活动配置切换：
 
 - 当前 QuoteEngine 为 `0x2c4d3753396133b928115d3f77E5E616bCB93eAa`，当前
-  SwapExecutor / approve spender 为 `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9`；两者本地
+  SwapExecutor / approve spender 为 `0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7`；两者本地
   EIP-55 校验通过。按本次要求未重复执行链上 bytecode、询价或交易模拟确认。
 - 前端 RouteFi、Handler 价格/测税调用参数、开发验证脚本和回归断言已原子更新；Handler
   runtime 仍保持参数化，不需要因本次地址切换重新部署。
 - 授权管理统一显示“MuskSwap交易路由”，活动地址用于新授权；实际发布过的旧
+  `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9`、
   `0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc` 与
   `0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6` 仅用于发现和撤销历史 allowance。
 

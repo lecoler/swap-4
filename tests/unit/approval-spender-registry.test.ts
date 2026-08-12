@@ -8,8 +8,17 @@ describe('approval spender registry', () => {
     const routeFiSpenders = registry.filter((item) => (
       item.roles.some((role) => role.kind === 'routefi-swap-executor')
     ));
-    expect(routeFiSpenders).toHaveLength(3);
+    expect(routeFiSpenders).toHaveLength(4);
     expect(routeFiSpenders).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        chainId: 56,
+        address: '0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7',
+        roles: expect.arrayContaining([{
+          scope: 'swap',
+          kind: 'routefi-swap-executor',
+          label: 'MuskSwap交易路由',
+        }]),
+      }),
       expect.objectContaining({
         chainId: 56,
         address: '0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9',

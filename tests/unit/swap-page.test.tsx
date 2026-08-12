@@ -386,7 +386,7 @@ function routeFiContextFromReadItem(item: { callData: `0x${string}` }, chainId: 
     quoteSide: exactIn ? 'exactIn' : 'exactOut',
     slippageBps,
     feeMode: 'FROM_INPUT',
-    feeConfigVersion: '7',
+    feeConfigVersion: '8',
   };
 }
 
@@ -698,7 +698,7 @@ async function mockAggregateReadPlan(input: {
           quoteSide: 'exactIn',
           slippageBps: 100,
           feeMode: 'FROM_INPUT',
-          feeConfigVersion: '7',
+          feeConfigVersion: '8',
         });
         const value = { token, buyQuote, reverseRoute, routeHash: reverseHash };
         items[item.id] = { success: true, returnData: '0x', value };
@@ -1793,7 +1793,7 @@ describe('SwapPage quote timing', () => {
       quoteSide: 'exactIn',
       slippageBps: 100,
       feeMode: 'FROM_INPUT',
-      feeConfigVersion: '7',
+      feeConfigVersion: '8',
     };
     const historyContext: QuoteRequestContext = {
       chainId: 56,
@@ -1804,7 +1804,7 @@ describe('SwapPage quote timing', () => {
       quoteSide: 'exactIn',
       slippageBps: 787,
       feeMode: 'FROM_INPUT',
-      feeConfigVersion: '7',
+      feeConfigVersion: '8',
     };
     const currentPairAmountOut = 300n * 10n ** 18n;
     const historyAmountOut = 250n * 10n ** 18n;

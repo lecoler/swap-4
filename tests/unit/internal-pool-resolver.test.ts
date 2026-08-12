@@ -53,7 +53,7 @@ function context(inputToken = candidateToken, outputToken = usdt): QuoteRequestC
     quoteSide: 'exactIn',
     slippageBps: 50,
     feeMode: 'FROM_INPUT',
-    feeConfigVersion: '7',
+    feeConfigVersion: '8',
   };
 }
 

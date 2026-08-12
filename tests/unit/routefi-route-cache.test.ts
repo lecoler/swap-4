@@ -22,7 +22,7 @@ const exactIn: RouteFiRouteCacheContext = {
   feeMode: 'FROM_INPUT',
   slippageBps: 100,
   quoteEngineId: '0x4444444444444444444444444444444444444444',
-  feeConfigVersion: '7',
+  feeConfigVersion: '8',
 };
 
 function quote(routeHash: `0x${string}`, amountOut = 100n, amountIn = 10n): RouteFiOnchainQuoteResult {
