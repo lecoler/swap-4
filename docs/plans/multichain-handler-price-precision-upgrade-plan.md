@@ -6,8 +6,9 @@
 安全门禁。Robinhood 的前端切换 commit 为
 `1c92a751b84766e8414c0a1857f556ccf557a638`；BSC、Base、Ethereum、Arbitrum One、PGP
 与 X Layer 的正式 deployment/profile、科学计数 ABI、解码和 schema/cache 也已统一切换，
-正在完成最终回归与切换提交。所有旧 Handler 主币均未提取；流程已进入第 9 步强制停点，
-批量提取源码锁继续保持关闭，必须等待用户明确的统一执行命令。
+完整回归通过，切换 commit 为 `7c50f95b86a68d87b38937914e79c296acd6489a`。所有旧 Handler
+主币均未提取；流程已完成第 8 步并停在第 9 步强制停点，批量提取源码锁继续保持关闭，
+必须等待用户明确的统一执行命令。
 
 关联资料：
 
@@ -206,10 +207,11 @@ Robinhood 回归样本固定为用户提供的
   保留 `RouteFiContracts + PriceRequest[]` 入参，其余链继续使用 internal-anchor 入参。
 - 每条链均提升独立 schema/cache 版本，避免旧 USD X18 缓存被 V2 解码路径误用；Handler
   测税 ABI、RouteFi 参数、交易合约与 approve spender 均未改变。
-- 配置、价格解码、测税目标地址及链级 profile 回归已同步更新。切换 commit 将在完成全部
-  类型、单测、构建、E2E 与只读链上复核后写入六份迁移快照。
-- 六份迁移快照的提款状态只会进入 `pending-user-command`；本次不会预览、签名或广播任何
-  旧 Handler 提取交易。
+- 配置、价格解码、测税目标地址及链级 profile 回归已同步更新；类型、单测、构建、完整
+  E2E 与只读链上复核均通过。切换 commit
+  `7c50f95b86a68d87b38937914e79c296acd6489a` 已写入六份迁移快照。
+- 六份迁移快照的提款状态均为 `pending-user-command`；本次未预览、签名或广播任何旧
+  Handler 提取交易。
 
 ## 1. 范围与非目标
 

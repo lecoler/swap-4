@@ -26,7 +26,12 @@
     "fundingTxHash": "0x903e791cff04dc86e2ef945985ce914a97fdce2d3bb5f553992020d986acfcd4",
     "fundedAmountWei": "100000000000000"
   },
-  "frontendSwitch": null,
+  "frontendSwitch": {
+    "status": "completed",
+    "commit": "7c50f95b86a68d87b38937914e79c296acd6489a",
+    "schemaVersion": "base-handler-v3-scientific-price",
+    "switchedAt": "2026-08-12T19:11:21+08:00"
+  },
   "withdrawal": {
     "status": "pending-user-command",
     "txHash": null

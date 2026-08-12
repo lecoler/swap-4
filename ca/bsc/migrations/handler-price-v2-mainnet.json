@@ -27,7 +27,12 @@
     "fundingTxHash": "0xc762b5407da2bc09e47e31ce129f171d39015b25caa158d6c9fe90e41d72df23",
     "fundedAmountWei": "1000000000000000"
   },
-  "frontendSwitch": null,
+  "frontendSwitch": {
+    "status": "completed",
+    "commit": "7c50f95b86a68d87b38937914e79c296acd6489a",
+    "schemaVersion": "bsc-handler-v2-scientific-price",
+    "switchedAt": "2026-08-12T19:11:21+08:00"
+  },
   "withdrawal": {
     "status": "pending-user-command",
     "txHash": null
