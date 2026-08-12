@@ -43,6 +43,7 @@
     "validate:handler:ethereum:price:candidate": "node ca/ethereum/scripts/validate-internal-anchor-price.mjs",
     "validate:handler:ethereum:security": "node ca/ethereum/scripts/validate-handler-security.mjs",
     "validate:handler:ethereum:security:candidate": "node ca/ethereum/scripts/validate-handler-security.mjs --candidate",
+    "validate:handler:ethereum:migration": "node ca/ethereum/scripts/validate-handler-security.mjs --migration-candidate --require-funded",
     "validate:handler:ethereum:funded": "node ca/ethereum/scripts/validate-handler-security.mjs --require-funded",
     "validate:handler:ethereum": "pnpm run validate:handler:ethereum:price && pnpm run validate:handler:ethereum:security",
     "validate:handler:robinhood:price": "node ca/robinhood/scripts/validate-internal-anchor-price.mjs",

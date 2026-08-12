@@ -23,8 +23,8 @@
     "runtimeHash": "0x512909476c4396699d2191e6660218956b12e054d3deba23fe1b8e67eac33bc0",
     "runtimeBytes": 16941,
     "sourceSha256": "6031a5fa4754aa87037a2dcf923fed2520cf21f3ad81395a4ab991b8d5825178",
-    "fundingTxHash": null,
-    "fundedAmountWei": null
+    "fundingTxHash": "0x36ad293dbda8dc7803ebdf87985b170e02065dff41402ce470bb7a21c71bdfc0",
+    "fundedAmountWei": "100000000000000"
   },
   "frontendSwitch": null,
   "withdrawal": {
