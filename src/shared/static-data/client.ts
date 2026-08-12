@@ -2,6 +2,7 @@ import { getStaticDataBaseUrl, normalizeStaticDataBaseUrl } from './config';
 import { decodeUtf8, sha256Hex } from './digest';
 import { parseBannersPayload, parseStaticDataManifest } from './schema';
 import { combineSignal, waitForRetry } from './request-runtime';
+import type { StaticDataPersistentCache } from './persistent-cache';
 import type {
   BannersPayload,
   AnnouncementsPayload,
@@ -44,6 +45,7 @@ export interface StaticBannerClientOptions {
   baseUrl?: string;
   fetcher?: typeof fetch;
   storage?: Pick<Storage, 'getItem' | 'setItem' | 'removeItem'> & Partial<Pick<Storage, 'key' | 'length'>>;
+  persistentCache?: StaticDataPersistentCache;
   origin?: string;
   requestTimeoutMs?: number;
   retryDelaysMs?: readonly number[];
@@ -75,7 +77,6 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   }
   let manifestSnapshot: { data: StaticDataManifest; expiresAt: number } | undefined;
   let manifestRequest: Promise<StaticDataManifest> | undefined;
-  let announcementMemoryCache: unknown;
 
   const requestManifest = async (): Promise<StaticDataManifest> => {
     if (baseUrl === undefined) throw new Error('Static data is disabled');
@@ -153,14 +154,11 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
         baseUrl,
         fetcher,
         storage,
+        persistentCache: options.persistentCache,
         origin,
         requestTimeoutMs,
         retryDelaysMs,
         loadManifest,
-        readMemoryCache: () => announcementMemoryCache,
-        writeMemoryCache: (value) => {
-          announcementMemoryCache = value;
-        },
       }, requestOptions);
     },
     async getTokenList(chainId, requestOptions = {}) {
@@ -181,6 +179,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
         baseUrl,
         fetcher,
         storage,
+        persistentCache: options.persistentCache,
         origin,
         requestTimeoutMs,
         loadManifest,
@@ -244,6 +243,7 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
         baseUrl,
         fetcher,
         storage,
+        persistentCache: options.persistentCache,
         origin,
         requestTimeoutMs,
         loadManifest,

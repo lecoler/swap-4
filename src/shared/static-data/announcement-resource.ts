@@ -1,5 +1,11 @@
 import { parseAnnouncementsPayload } from './announcement-schema';
 import { decodeUtf8, sha256Hex } from './digest';
+import {
+  getDefaultStaticDataPersistentCache,
+  persistStaticDataCache,
+  readStaticDataCacheWithLegacy,
+  type StaticDataPersistentCache,
+} from './persistent-cache';
 import { combineSignal, waitForRetry } from './request-runtime';
 import type {
   AnnouncementsPayload,
@@ -10,7 +16,8 @@ import type {
 import { resolveStaticDataUrl } from './url';
 
 const ANNOUNCEMENTS_MAX_BYTES = 512 * 1024;
-const ANNOUNCEMENT_CACHE_KEY = 'w.staticData.announcements.v1';
+const ANNOUNCEMENT_CACHE_KEY = 'announcements';
+const ANNOUNCEMENT_LEGACY_CACHE_KEY = 'w.staticData.announcements.v1';
 const EMPTY_ANNOUNCEMENTS: AnnouncementsPayload = {
   schemaVersion: 1,
   version: '',
@@ -24,6 +31,8 @@ interface CachedAnnouncements {
   payload: AnnouncementsPayload;
 }
 
+const MEMORY_CACHE = new WeakMap<object, CachedAnnouncements>();
+
 type AnnouncementStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
   & Partial<Pick<Storage, 'key' | 'length'>>;
 
@@ -31,12 +40,11 @@ export interface AnnouncementResourceContext {
   baseUrl?: string;
   fetcher: typeof fetch;
   storage?: AnnouncementStorage;
+  persistentCache?: StaticDataPersistentCache;
   origin?: string;
   requestTimeoutMs: number;
   retryDelaysMs: readonly number[];
   loadManifest: (signal?: AbortSignal) => Promise<StaticDataManifest>;
-  readMemoryCache: () => unknown;
-  writeMemoryCache: (value: unknown) => void;
 }
 
 export interface AnnouncementRequestOptions {
@@ -62,46 +70,39 @@ function parseCached(value: unknown): CachedAnnouncements {
   };
 }
 
-function removeLegacyCaches(storage: AnnouncementStorage): void {
-  try {
-    if (typeof storage.key !== 'function' || typeof storage.length !== 'number') return;
-    for (let index = storage.length - 1; index >= 0; index -= 1) {
-      const key = storage.key(index);
-      if (key?.startsWith('w.staticData.announcements.v1:')) storage.removeItem(key);
-    }
-  } catch {
-    // Cleanup failure must not affect announcement loading.
-  }
+function persistentCache(context: AnnouncementResourceContext): StaticDataPersistentCache {
+  return context.persistentCache ?? getDefaultStaticDataPersistentCache();
 }
 
-function readCache(context: AnnouncementResourceContext): CachedAnnouncements | undefined {
+async function readCache(context: AnnouncementResourceContext): Promise<CachedAnnouncements | undefined> {
   try {
-    const memory = context.readMemoryCache();
+    const memory = MEMORY_CACHE.get(context.loadManifest);
     if (memory) return parseCached(memory);
-    const raw = context.storage?.getItem(ANNOUNCEMENT_CACHE_KEY);
-    if (!raw) return undefined;
-    const cached = parseCached(JSON.parse(raw) as unknown);
-    context.writeMemoryCache(cached);
+    const cached = await readStaticDataCacheWithLegacy({
+      cache: persistentCache(context),
+      key: ANNOUNCEMENT_CACHE_KEY,
+      legacyKey: ANNOUNCEMENT_LEGACY_CACHE_KEY,
+      legacyStorage: context.storage,
+      parse: parseCached,
+    });
+    if (cached) MEMORY_CACHE.set(context.loadManifest, cached);
     return cached;
   } catch {
-    try {
-      context.storage?.removeItem(ANNOUNCEMENT_CACHE_KEY);
-    } catch {
-      // Invalid persistence is ignored when storage is unavailable.
-    }
+    MEMORY_CACHE.delete(context.loadManifest);
     return undefined;
   }
 }
 
 function persistCacheLater(context: AnnouncementResourceContext, value: CachedAnnouncements): void {
-  context.writeMemoryCache(value);
-  if (!context.storage) return;
+  MEMORY_CACHE.set(context.loadManifest, value);
   const persist = () => {
-    try {
-      context.storage?.setItem(ANNOUNCEMENT_CACHE_KEY, JSON.stringify(value));
-    } catch {
-      // The in-memory result remains usable when persistence is unavailable.
-    }
+    void persistStaticDataCache({
+      cache: persistentCache(context),
+      key: ANNOUNCEMENT_CACHE_KEY,
+      legacyKey: ANNOUNCEMENT_LEGACY_CACHE_KEY,
+      legacyStorage: context.storage,
+      value,
+    });
   };
   if (typeof globalThis.requestIdleCallback === 'function') {
     globalThis.requestIdleCallback(persist, { timeout: 2_000 });
@@ -136,14 +137,14 @@ export async function getAnnouncements(
   options: AnnouncementRequestOptions = {},
 ): Promise<StaticDataResult<AnnouncementsPayload>> {
   if (!context.baseUrl) return { data: EMPTY_ANNOUNCEMENTS, source: 'disabled' };
-  if (context.storage) removeLegacyCaches(context.storage);
+  const cachedPromise = readCache(context);
 
   let manifest: StaticDataManifest;
   try {
     manifest = await context.loadManifest(options.signal);
   } catch (error) {
     if (options.signal?.aborted) throw error;
-    const cached = readCache(context);
+    const cached = await cachedPromise;
     return cached
       ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
       : { data: EMPTY_ANNOUNCEMENTS, source: 'unavailable' };
@@ -151,7 +152,7 @@ export async function getAnnouncements(
 
   const entry = manifest.resources.announcements;
   if (!entry) return { data: EMPTY_ANNOUNCEMENTS, source: 'disabled', revision: manifest.revision };
-  const cached = readCache(context);
+  const cached = await cachedPromise;
   if (cached?.entry.hash === entry.hash) {
     return { data: cached.payload, source: 'cached', revision: manifest.revision, version: entry.version, hash: entry.hash };
   }

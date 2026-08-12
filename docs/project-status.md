@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-11
+更新时间：2026-08-12
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -154,6 +154,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   生产数据尚未据此宣称完成升级。生产客户端以当前部署站点 origin 读取
   `/manifest.json` 与 `/data/**`，同一份构建产物不再固化静态数据域名；远端失败但
   缓存非空时直接展示缓存正文，只有缓存为空时显示加载失败。
+- Token List、Token Ranking 与 Announcements 的 last-known-good 已迁入独立
+  IndexedDB `w.staticDataCache.v1/resources`，新网络结果不再占用 localStorage；每个
+  static-data client 保留内存热层，IndexedDB 不可用时继续以会话内存和网络工作。
+  旧 localStorage 三类 key 只读迁移保留 3 个后续稳定版本，校验和 IDB 事务成功后才删除；
+  到期清理由 `STATIC-DATA-IDB-V1-LOCALSTORAGE-MIGRATION` 待办提醒。
 - 界面语言现支持简体中文、繁体中文、English、한국어、日本語；韩语和日语沿现有
   app/EVM/EVM deferred/Solana/Liquidity 动态语言包边界加载，继续复用
   `w.userPreferences.v2`。Ranking 卡片、详情和全局公告会随语言立即重算正文，不改变

@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createStaticDataClient, sha256Hex } from '../../src/shared/static-data';
+import { createMemoryStaticDataCache } from './static-data-cache-test-adapter';
 
 const VERSION = '2026-07-19.static-client.1';
 
@@ -242,11 +243,13 @@ describe('static data client request scheduling', () => {
     await expect(client.getTokenRanking(56)).resolves.toMatchObject({ source: 'fresh' });
   });
 
-  it('returns fresh announcements before scheduling localStorage persistence', async () => {
+  it('returns fresh announcements before scheduling IndexedDB persistence', async () => {
     vi.useFakeTimers();
     const fixture = await makeFixture();
     const storage = storageAdapter();
     const setItem = vi.spyOn(storage, 'setItem');
+    const persistent = createMemoryStaticDataCache();
+    const write = vi.spyOn(persistent.cache, 'write');
     const receivers: unknown[] = [];
     const fetcher = vi.fn(function fetchFixture(this: unknown, input: RequestInfo | URL) {
       receivers.push(this);
@@ -259,15 +262,47 @@ describe('static data client request scheduling', () => {
       origin: 'https://app.example',
       fetcher,
       storage,
+      persistentCache: persistent.cache,
       retryDelaysMs: [],
     });
 
     await expect(client.getAnnouncements()).resolves.toMatchObject({ source: 'fresh' });
     expect(receivers).toEqual([undefined, undefined]);
-    expect(setItem).not.toHaveBeenCalledWith('w.staticData.announcements.v1', expect.any(String));
+    expect(write).not.toHaveBeenCalled();
+    expect(setItem).not.toHaveBeenCalled();
 
     await vi.runAllTimersAsync();
-    expect(setItem).toHaveBeenCalledWith('w.staticData.announcements.v1', expect.any(String));
+    expect(write).toHaveBeenCalledWith('announcements', expect.objectContaining({
+      payload: expect.objectContaining({ announcements: expect.any(Array) }),
+    }));
+    expect(setItem).not.toHaveBeenCalled();
+  });
+
+  it('migrates a valid announcement cache from localStorage before using it offline', async () => {
+    const fixture = await makeFixture();
+    const manifest = JSON.parse(new TextDecoder().decode(fixture.manifestBytes)) as {
+      resources: { announcements: unknown };
+    };
+    const payload = JSON.parse(new TextDecoder().decode(fixture.announcementBytes)) as unknown;
+    const storage = storageAdapter();
+    storage.setItem('w.staticData.announcements.v1', JSON.stringify({
+      schemaVersion: 1,
+      entry: manifest.resources.announcements,
+      payload,
+    }));
+    const persistent = createMemoryStaticDataCache();
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher: vi.fn().mockRejectedValue(new Error('offline')),
+      storage,
+      persistentCache: persistent.cache,
+      retryDelaysMs: [],
+    });
+
+    await expect(client.getAnnouncements()).resolves.toMatchObject({ source: 'stale', data: payload });
+    expect(storage.getItem('w.staticData.announcements.v1')).toBeNull();
+    expect(persistent.values.get('announcements')).toMatchObject({ payload });
   });
 
   it('retries a failed cold manifest request and succeeds on the next attempt', async () => {

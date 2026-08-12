@@ -9,6 +9,7 @@ import {
   selectVisibleTokenRankings,
   sha256Hex,
 } from '../../src/shared/static-data';
+import { createMemoryStaticDataCache } from './static-data-cache-test-adapter';
 
 function readFixtureBytes(filePath: string): Buffer {
   return Buffer.from(readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n'), 'utf8');
@@ -146,21 +147,27 @@ describe('static token ranking data', () => {
       setItem: (key, value) => values.set(key, value),
       removeItem: (key) => values.delete(key),
     };
+    const persistent = createMemoryStaticDataCache();
     const client = createStaticDataClient({
       baseUrl: '/testResources',
       origin: 'https://app.example',
       fetcher,
       storage,
+      persistentCache: persistent.cache,
     });
 
     await expect(client.getTokenRanking(56)).resolves.toMatchObject({ source: 'fresh', data: payload, hash });
     expect(fetcher).toHaveBeenCalledTimes(2);
+    await vi.waitFor(() => {
+      expect(persistent.values.get('token-ranking:56')).toMatchObject({ entry: { hash } });
+    });
 
     const cachedClient = createStaticDataClient({
       baseUrl: '/testResources',
       origin: 'https://app.example',
       fetcher: vi.fn(),
       storage,
+      persistentCache: persistent.cache,
     });
     await expect(cachedClient.getTokenRanking(56, { revalidate: false })).resolves.toMatchObject({
       source: 'cached',
@@ -181,11 +188,13 @@ describe('static token ranking data', () => {
     const values = new Map<string, string>([
       ['w.staticData.tokenRanking.v2:56', storageValue],
     ]);
+    const persistent = createMemoryStaticDataCache();
     const client = createStaticDataClient({
       baseUrl: '/testResources',
       origin: 'https://app.example',
       fetcher: vi.fn().mockRejectedValue(new Error('offline')),
       retryDelaysMs: [],
+      persistentCache: persistent.cache,
       storage: {
         getItem: (key) => values.get(key) ?? null,
         setItem: (key, value) => values.set(key, value),
@@ -194,6 +203,8 @@ describe('static token ranking data', () => {
     });
 
     await expect(client.getTokenRanking(56)).resolves.toMatchObject({ source: 'stale', data: payload });
+    expect(values.has('w.staticData.tokenRanking.v2:56')).toBe(false);
+    expect(persistent.values.get('token-ranking:56')).toMatchObject({ entry: { hash } });
     await expect(client.getTokenRanking(-1, { revalidate: false })).resolves.toMatchObject({
       source: 'cached',
       data: { chainId: -1, items: [] },

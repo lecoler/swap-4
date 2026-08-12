@@ -1,4 +1,10 @@
 import { decodeUtf8, sha256Hex } from './digest';
+import {
+  getDefaultStaticDataPersistentCache,
+  persistStaticDataCache,
+  readStaticDataCacheWithLegacy,
+  type StaticDataPersistentCache,
+} from './persistent-cache';
 import { parseTokenListPayload, parseTokenRankingPayload } from './token-schema';
 import type {
   StaticDataManifest,
@@ -12,6 +18,7 @@ import { resolveStaticDataUrl } from './url';
 const TOKEN_LIST_MAX_BYTES = 2 * 1024 * 1024;
 const TOKEN_RANKING_MAX_BYTES = 4 * 1024 * 1024;
 const EMPTY_UPDATED_AT = '1970-01-01T00:00:00Z';
+const MEMORY_CACHES = new WeakMap<object, Map<string, unknown>>();
 
 interface CachedTokenList {
   schemaVersion: 2;
@@ -37,6 +44,7 @@ export interface TokenResourceContext {
   baseUrl: string;
   fetcher: typeof fetch;
   storage?: TokenResourceStorage;
+  persistentCache?: StaticDataPersistentCache;
   origin?: string;
   requestTimeoutMs: number;
   loadManifest: (signal?: AbortSignal) => Promise<StaticDataManifest>;
@@ -51,76 +59,143 @@ export interface TokenResourceContext {
   ) => Promise<StaticDataResult<T>>;
 }
 
-function tokenListCacheKey(chainId: number): string {
+function tokenListLegacyCacheKey(chainId: number): string {
   return `w.staticData.tokenList.v2:${chainId}`;
 }
 
-function tokenRankingCacheKey(chainId: number): string {
+function tokenRankingLegacyCacheKey(chainId: number): string {
   return `w.staticData.tokenRanking.v2:${chainId}`;
 }
 
-function readTokenListCache(
-  storage: TokenResourceStorage | undefined,
+function tokenListCacheKey(chainId: number): string {
+  return `token-list:${chainId}`;
+}
+
+function tokenRankingCacheKey(chainId: number): string {
+  return `token-ranking:${chainId}`;
+}
+
+function persistentCache(context: TokenResourceContext): StaticDataPersistentCache {
+  return context.persistentCache ?? getDefaultStaticDataPersistentCache();
+}
+
+function readMemoryCache(context: TokenResourceContext, key: string): unknown {
+  return MEMORY_CACHES.get(context.loadManifest)?.get(key);
+}
+
+function writeMemoryCache(context: TokenResourceContext, key: string, value: unknown | undefined): void {
+  if (value === undefined) {
+    MEMORY_CACHES.get(context.loadManifest)?.delete(key);
+    return;
+  }
+  let cache = MEMORY_CACHES.get(context.loadManifest);
+  if (!cache) {
+    cache = new Map();
+    MEMORY_CACHES.set(context.loadManifest, cache);
+  }
+  cache.set(key, value);
+}
+
+async function readTokenListCache(
+  context: TokenResourceContext,
   chainId: number,
-): CachedTokenList | undefined {
-  if (!storage) return undefined;
+): Promise<CachedTokenList | undefined> {
   const key = tokenListCacheKey(chainId);
   try {
-    const raw = storage.getItem(key);
-    if (!raw) return undefined;
-    const cached = JSON.parse(raw) as CachedTokenList;
-    if (cached.schemaVersion !== 2) throw new Error('Invalid token list cache');
-    cached.payload = parseTokenListPayload(cached.payload, { chainId, entry: cached.entry });
+    const memory = readMemoryCache(context, key);
+    const cached = memory
+      ? parseCachedTokenList(memory, chainId)
+      : await readStaticDataCacheWithLegacy({
+        cache: persistentCache(context),
+        key,
+        legacyKey: tokenListLegacyCacheKey(chainId),
+        legacyStorage: context.storage,
+        parse: (value) => parseCachedTokenList(value, chainId),
+      });
+    if (cached) writeMemoryCache(context, key, cached);
     return cached;
   } catch {
-    storage.removeItem(key);
+    writeMemoryCache(context, key, undefined);
     return undefined;
   }
+}
+
+function parseCachedTokenList(value: unknown, chainId: number): CachedTokenList {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid token list cache');
+  const cached = value as CachedTokenList;
+  if (cached.schemaVersion !== 2 || !cached.entry) throw new Error('Invalid token list cache');
+  return {
+    schemaVersion: 2,
+    entry: cached.entry,
+    payload: parseTokenListPayload(cached.payload, { chainId, entry: cached.entry }),
+  };
 }
 
 function writeTokenListCache(
-  storage: TokenResourceStorage | undefined,
+  context: TokenResourceContext,
   chainId: number,
   value: CachedTokenList,
 ): void {
-  if (!storage) return;
-  try {
-    storage.setItem(tokenListCacheKey(chainId), JSON.stringify(value));
-  } catch {
-    // A valid network result remains usable when persistence is unavailable.
-  }
+  const key = tokenListCacheKey(chainId);
+  writeMemoryCache(context, key, value);
+  void persistStaticDataCache({
+    cache: persistentCache(context),
+    key,
+    legacyKey: tokenListLegacyCacheKey(chainId),
+    legacyStorage: context.storage,
+    value,
+  });
 }
 
-function readTokenRankingCache(
-  storage: TokenResourceStorage | undefined,
+async function readTokenRankingCache(
+  context: TokenResourceContext,
   chainId: number,
-): CachedTokenRanking | undefined {
-  if (!storage) return undefined;
+): Promise<CachedTokenRanking | undefined> {
   const key = tokenRankingCacheKey(chainId);
   try {
-    const raw = storage.getItem(key);
-    if (!raw) return undefined;
-    const cached = JSON.parse(raw) as CachedTokenRanking;
-    if (cached.schemaVersion !== 2) throw new Error('Invalid token ranking cache');
-    cached.payload = parseTokenRankingPayload(cached.payload, { chainId, entry: cached.entry });
+    const memory = readMemoryCache(context, key);
+    const cached = memory
+      ? parseCachedTokenRanking(memory, chainId)
+      : await readStaticDataCacheWithLegacy({
+        cache: persistentCache(context),
+        key,
+        legacyKey: tokenRankingLegacyCacheKey(chainId),
+        legacyStorage: context.storage,
+        parse: (value) => parseCachedTokenRanking(value, chainId),
+      });
+    if (cached) writeMemoryCache(context, key, cached);
     return cached;
   } catch {
-    storage.removeItem(key);
+    writeMemoryCache(context, key, undefined);
     return undefined;
   }
 }
 
+function parseCachedTokenRanking(value: unknown, chainId: number): CachedTokenRanking {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error('Invalid token ranking cache');
+  const cached = value as CachedTokenRanking;
+  if (cached.schemaVersion !== 2 || !cached.entry) throw new Error('Invalid token ranking cache');
+  return {
+    schemaVersion: 2,
+    entry: cached.entry,
+    payload: parseTokenRankingPayload(cached.payload, { chainId, entry: cached.entry }),
+  };
+}
+
 function writeTokenRankingCache(
-  storage: TokenResourceStorage | undefined,
+  context: TokenResourceContext,
   chainId: number,
   value: CachedTokenRanking,
 ): void {
-  if (!storage) return;
-  try {
-    storage.setItem(tokenRankingCacheKey(chainId), JSON.stringify(value));
-  } catch {
-    // A valid network result remains usable when persistence is unavailable.
-  }
+  const key = tokenRankingCacheKey(chainId);
+  writeMemoryCache(context, key, value);
+  void persistStaticDataCache({
+    cache: persistentCache(context),
+    key,
+    legacyKey: tokenRankingLegacyCacheKey(chainId),
+    legacyStorage: context.storage,
+    value,
+  });
 }
 
 export async function getTokenList(
@@ -135,15 +210,21 @@ export async function getTokenList(
     updatedAt: EMPTY_UPDATED_AT,
     tokens: [],
   };
-  const cached = readTokenListCache(context.storage, chainId);
+  const cachedPromise = readTokenListCache(context, chainId);
   if (options.revalidate === false) {
+    const cached = await cachedPromise;
     return cached
       ? { data: cached.payload, source: 'cached', version: cached.entry.version, hash: cached.entry.hash }
       : { data: empty, source: 'cached' };
   }
   return context.requestWithRetry(async () => {
+    let cached: CachedTokenList | undefined;
     try {
-      const manifest = await context.loadManifest(options.signal);
+      let manifest: StaticDataManifest;
+      [cached, manifest] = await Promise.all([
+        cachedPromise,
+        context.loadManifest(options.signal),
+      ]);
       const entry = manifest.resources.tokenLists?.[String(chainId)];
       if (!entry) throw new Error(`Token list is unavailable for chain ${chainId}`);
       if (cached?.entry.hash === entry.hash) {
@@ -165,7 +246,7 @@ export async function getTokenList(
         const payloadBytes = await context.readBytes(payloadResponse, TOKEN_LIST_MAX_BYTES);
         if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token list payload hash mismatch');
         const payload = parseTokenListPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
-        writeTokenListCache(context.storage, chainId, { schemaVersion: 2, entry, payload });
+        writeTokenListCache(context, chainId, { schemaVersion: 2, entry, payload });
         return {
           data: payload,
           source: 'fresh',
@@ -178,6 +259,7 @@ export async function getTokenList(
       }
     } catch (error) {
       if (options.signal?.aborted) throw error;
+      cached ??= await cachedPromise;
       return cached
         ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
         : { data: empty, source: 'unavailable' };
@@ -197,15 +279,21 @@ export async function getTokenRanking(
     updatedAt: EMPTY_UPDATED_AT,
     items: [],
   };
-  const cached = readTokenRankingCache(context.storage, chainId);
+  const cachedPromise = readTokenRankingCache(context, chainId);
   if (options.revalidate === false) {
+    const cached = await cachedPromise;
     return cached
       ? { data: cached.payload, source: 'cached', version: cached.entry.version, hash: cached.entry.hash }
       : { data: empty, source: 'cached' };
   }
   return context.requestWithRetry(async () => {
+    let cached: CachedTokenRanking | undefined;
     try {
-      const manifest = await context.loadManifest(options.signal);
+      let manifest: StaticDataManifest;
+      [cached, manifest] = await Promise.all([
+        cachedPromise,
+        context.loadManifest(options.signal),
+      ]);
       const entry = manifest.resources.tokenRankings?.[String(chainId)];
       if (!entry) throw new Error(`Token ranking is unavailable for chain ${chainId}`);
       if (!options.refreshPayload && cached?.entry.hash === entry.hash) {
@@ -227,7 +315,7 @@ export async function getTokenRanking(
         const payloadBytes = await context.readBytes(payloadResponse, TOKEN_RANKING_MAX_BYTES);
         if (await sha256Hex(payloadBytes) !== entry.hash) throw new Error('Token ranking payload hash mismatch');
         const payload = parseTokenRankingPayload(JSON.parse(decodeUtf8(payloadBytes)) as unknown, { chainId, entry });
-        writeTokenRankingCache(context.storage, chainId, { schemaVersion: 2, entry, payload });
+        writeTokenRankingCache(context, chainId, { schemaVersion: 2, entry, payload });
         return {
           data: payload,
           source: 'fresh',
@@ -240,6 +328,7 @@ export async function getTokenRanking(
       }
     } catch (error) {
       if (options.signal?.aborted) throw error;
+      cached ??= await cachedPromise;
       return cached
         ? { data: cached.payload, source: 'stale', version: cached.entry.version, hash: cached.entry.hash }
         : { data: empty, source: 'unavailable' };

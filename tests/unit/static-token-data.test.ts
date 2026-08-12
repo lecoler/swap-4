@@ -7,6 +7,7 @@ import {
   parseTokenListPayload,
   sha256Hex,
 } from '../../src/shared/static-data';
+import { createMemoryStaticDataCache } from './static-data-cache-test-adapter';
 
 function readFixtureBytes(filePath: string): Buffer {
   return Buffer.from(readFileSync(filePath, 'utf8').replace(/\r\n/g, '\n'), 'utf8');
@@ -151,17 +152,21 @@ describe('static token data', () => {
       setItem: (key, value) => values.set(key, value),
       removeItem: (key) => values.delete(key),
     };
+    const persistent = createMemoryStaticDataCache();
     const client = createStaticDataClient({
       baseUrl: '/testResources',
       origin: 'https://app.example',
       fetcher,
       storage,
+      persistentCache: persistent.cache,
     });
 
     await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh', data: payload });
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(values.has('w.staticData.tokenList.v2:56')).toBe(true);
-    expect(JSON.parse(values.get('w.staticData.tokenList.v2:56') ?? '{}').entry.hash).toBe(hash);
+    expect(values.has('w.staticData.tokenList.v2:56')).toBe(false);
+    await vi.waitFor(() => {
+      expect(persistent.values.get('token-list:56')).toMatchObject({ entry: { hash } });
+    });
     expect([...values.keys()].some((key) => key.includes(encodeURIComponent('/testResources')))).toBe(false);
     await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'cached', data: payload });
     expect(fetcher).toHaveBeenCalledTimes(2);
@@ -171,11 +176,43 @@ describe('static token data', () => {
       origin: 'https://app.example',
       fetcher: vi.fn(),
       storage,
+      persistentCache: persistent.cache,
     });
     await expect(cachedClient.getTokenList(56, { revalidate: false })).resolves.toMatchObject({
       source: 'cached',
       data: payload,
     });
+  });
+
+  it('starts the manifest request while the IndexedDB read is still pending', async () => {
+    const payload = makeRoutedTokenList();
+    const payloadBytes = new TextEncoder().encode(JSON.stringify(payload));
+    const hash = await sha256Hex(payloadBytes);
+    const manifestBytes = new TextEncoder().encode(JSON.stringify(makeManifest(hash)));
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(manifestBytes))
+      .mockResolvedValueOnce(new Response(payloadBytes));
+    let resolveRead: ((value: unknown | undefined) => void) | undefined;
+    const read = new Promise<unknown | undefined>((resolveReadPromise) => {
+      resolveRead = resolveReadPromise;
+    });
+    const client = createStaticDataClient({
+      baseUrl: '/testResources',
+      origin: 'https://app.example',
+      fetcher,
+      persistentCache: {
+        read: () => read,
+        write: () => Promise.resolve(true),
+        remove: () => Promise.resolve(),
+      },
+    });
+
+    const pending = client.getTokenList(56);
+    await vi.waitFor(() => expect(fetcher).toHaveBeenCalledTimes(1));
+    resolveRead?.(undefined);
+
+    await expect(pending).resolves.toMatchObject({ source: 'fresh', data: payload });
+    expect(fetcher).toHaveBeenCalledTimes(2);
   });
 
   it('keeps non-empty BSC and Solana token-list fixtures referenced by the manifest', async () => {
