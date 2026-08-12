@@ -357,6 +357,7 @@ function compileContract() {
     settings: {
       optimizer: { enabled: true, runs: 200 },
       viaIR: true,
+      metadata: { appendCBOR: false },
       outputSelection: {
         '*': {
           '*': [
@@ -458,15 +459,6 @@ function patchImmutableReferences(compiled, addressValue) {
     encodedAddress.copy(bytes, reference.start);
   }
   return `0x${bytes.toString('hex')}`;
-}
-
-function stripSolidityMetadata(bytecode) {
-  const bytes = Buffer.from(bytecode.slice(2), 'hex');
-  assert(bytes.length >= 2, 'runtime bytecode is too short');
-  const metadataLength = bytes.readUInt16BE(bytes.length - 2);
-  const executableLength = bytes.length - metadataLength - 2;
-  assert(executableLength > 0, `invalid Solidity metadata length ${metadataLength}`);
-  return `0x${bytes.subarray(0, executableLength).toString('hex')}`;
 }
 
 function findHexData(value, seen = new Set()) {
@@ -1074,8 +1066,8 @@ async function validateDeployedHandler(client, compiled) {
   const ownerResult = await client.call({ to: DEPLOYED_HANDLER, data: ownerCall });
   const owner = decodeFunctionResult({ abi: compiled.abi, functionName: 'owner', data: ownerResult.data });
   assert(owner.toLowerCase() === EXPECTED_HANDLER_OWNER.toLowerCase(), `deployed owner mismatch: ${owner}`);
-  const expectedRuntime = stripSolidityMetadata(patchImmutableReferences(compiled, owner));
-  const deployedRuntime = stripSolidityMetadata(code);
+  const expectedRuntime = patchImmutableReferences(compiled, owner);
+  const deployedRuntime = code;
   assert(deployedRuntime === expectedRuntime, 'deployed Handler executable runtime does not match current source');
   console.log(`deployed Handler executable runtime matches current source (${deployedRuntime.length / 2 - 1} bytes)`);
 
@@ -1139,6 +1131,12 @@ async function validateDeployedHandler(client, compiled) {
   console.log(`deployed routed tax result: ${routedResult.args.map(String).join(',')}`);
   logPairedTaxResult('deployed', buyQuote, sellQuote, routedResult);
   assert((routedBits & TAX_BUY) !== 0 && (routedBits & TAX_SELL) !== 0, 'deployed routed tax stages failed');
+  const balanceAfterCalls = await client.getBalance({ address: DEPLOYED_HANDLER });
+  assert(
+    balanceAfterCalls === balance,
+    `deployed Handler eth_call validation changed observed balance: ${balance}->${balanceAfterCalls}`,
+  );
+  console.log(`deployed Handler balance unchanged after eth_call validation: ${balanceAfterCalls}`);
   console.log(`deployed Handler tax, owner and withdrawal eth_call: ok (${DEPLOYED_HANDLER})`);
 }
 

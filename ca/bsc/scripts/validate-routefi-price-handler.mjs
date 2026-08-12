@@ -217,6 +217,7 @@ function compileContract() {
     settings: {
       optimizer: { enabled: true, runs: 200 },
       viaIR: true,
+      metadata: { appendCBOR: false },
       outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object'] } },
     },
   };
