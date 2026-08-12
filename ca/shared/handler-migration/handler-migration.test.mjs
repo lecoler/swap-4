@@ -44,6 +44,7 @@ function migration(newHandlerRecord = null) {
 
 test('deployment preview cannot call the wallet client', async () => {
   let broadcasts = 0;
+  let estimationGasCeiling;
   const nonce = 7;
   const artifact = {
     abi: [],
@@ -65,10 +66,15 @@ test('deployment preview cannot call the wallet client', async () => {
       maxFeePerGas: 2n,
       maxPriorityFeePerGas: 1n,
     }),
-    estimateGas: async () => 100n,
+    request: async ({ method, params }) => {
+      assert.equal(method, 'eth_estimateGas');
+      estimationGasCeiling = BigInt(params[0].gas);
+      return '0x64';
+    },
   };
+  const boundedConfig = { ...config, deploymentGasCeiling: 500n };
   const result = await deployHandlerCandidate({
-    config,
+    config: boundedConfig,
     env: { PRIVATE_KEY: privateKey },
     migration: migration(),
     publicClient,
@@ -81,6 +87,7 @@ test('deployment preview cannot call the wallet client', async () => {
   });
   assert.equal(result.transactionBroadcast, false);
   assert.equal(broadcasts, 0);
+  assert.equal(estimationGasCeiling, 500n);
   assert.equal(
     result.preview.predictedContract,
     getContractAddress({ from: owner, nonce: BigInt(nonce) }),

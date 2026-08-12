@@ -71,11 +71,12 @@ const CONFIGS = Object.freeze({
     chainId: 1,
     nativeSymbol: 'ETH',
     rpcUrl: 'https://ethereum-rpc.publicnode.com',
+    deploymentGasCeiling: 8_000_000n,
     withdrawFunction: 'withdrawAllNative',
     fee: Object.freeze({
       type: 'eip1559',
-      maxFeePerGas: 5_000_000_000n,
-      maxPriorityFeePerGas: 100_000_000n,
+      maxFeePerGas: 500_000_000n,
+      maxPriorityFeePerGas: 10_000_000n,
     }),
   }),
   arbitrum: chain({

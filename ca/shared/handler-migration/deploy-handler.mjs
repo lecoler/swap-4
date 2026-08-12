@@ -150,12 +150,37 @@ export async function deployHandlerCandidate({
     throw new Error(`Predicted deployment address already has code: ${predictedContract}`);
   }
   await assertNetworkFeeWithinCap(publicClient, config);
-  const estimatedGas = await publicClient.estimateGas({
-    account: account.address,
-    data: artifact.creation,
-    ...transactionFeeFields(config.fee),
-  });
+  const estimatedGas = config.deploymentGasCeiling
+    ? BigInt(await publicClient.request({
+        method: 'eth_estimateGas',
+        params: [{
+          from: account.address,
+          data: artifact.creation,
+          gas: toHex(config.deploymentGasCeiling),
+          ...(config.fee.type === 'legacy'
+            ? { gasPrice: toHex(config.fee.gasPrice) }
+            : {
+                maxFeePerGas: toHex(config.fee.maxFeePerGas),
+                maxPriorityFeePerGas: toHex(
+                  config.fee.maxPriorityFeePerGas,
+                ),
+              }),
+        }],
+      }))
+    : await publicClient.estimateGas({
+        account: account.address,
+        data: artifact.creation,
+        ...transactionFeeFields(config.fee),
+      });
   const gasLimit = (estimatedGas * 120n + 99n) / 100n;
+  if (
+    config.deploymentGasCeiling
+      && gasLimit > config.deploymentGasCeiling
+  ) {
+    throw new Error(
+      `${config.name} buffered deployment gas ${gasLimit} exceeds the fixed ceiling ${config.deploymentGasCeiling}`,
+    );
+  }
   const fees = feePreview(config.fee, gasLimit);
   const reserve = BigInt(migration.fixedTaxSampleWei);
   if (walletBalance <= BigInt(fees.maxGasCostWei) + reserve) {
