@@ -1,9 +1,9 @@
 # Handler 旧主币提取暂存区
 
 本目录暂存七链 Handler 现价精度迁移完成后才允许执行的旧 Handler 主币提取队列。七条链
-均已完成部署、充值、真实余额门禁和前端切换。2026-08-13 的首轮统一执行已完成 BSC、
-Base、Ethereum；Arbitrum 因实时 Gas 估算漂移导致 preview hash 失配，在签名前安全停止，
-PGP、X Layer、Robinhood 未触碰。执行源码锁已重新关闭，剩余四链必须重新确认新鲜预览。
+均已完成部署、充值、真实余额门禁和前端切换。2026-08-13 经用户确认后已按队列串行完成
+七条链的旧 Handler 主币提取；所有 receipt 均成功，七个旧 Handler 的主币余额均回读为
+零。公开交易信息已写回各链迁移记录，执行源码锁已重新关闭。
 
 入口：`withdraw-old-handler-native-batch.mjs`
 
@@ -25,5 +25,4 @@ PGP、X Layer、Robinhood 未触碰。执行源码锁已重新关闭，剩余四
 node scripts/tmp/withdraw-old-handler-native-batch.mjs --status
 ```
 
-当前文件本身不构成提取授权。只有七链新鲜预览全部通过、用户逐项确认预览后，才允许
-解除源码锁并由总入口串行广播；任一链失败都不得继续后续链。
+当前队列已完成，仅保留为审计记录；源码锁必须继续保持关闭，已完成任务不得再次广播。

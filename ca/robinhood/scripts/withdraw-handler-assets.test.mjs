@@ -61,6 +61,43 @@ test('preserves the optional funding transaction hash', () => {
   );
 });
 
+test('preserves completed withdrawal receipt audit fields', () => {
+  const completed = parseRobinhoodHandlerMigration({
+    schemaVersion: 1,
+    migrationId: 'robinhood-handler-price-v2',
+    chainId: 4663,
+    fixedTaxSampleWei: '100000000000000',
+    oldHandler: {
+      address: TEST_HANDLER,
+      deploymentTxHash: `0x${'22'.repeat(32)}`,
+      deploymentBlock: '1',
+      owner: TEST_OWNER,
+      runtimeBytes: 2,
+      runtimeHash: keccak256(TEST_CODE),
+      balanceWeiAtSnapshot: '100',
+      snapshotBlock: '2',
+      snapshotAt: '2026-08-12T16:18:58+08:00',
+    },
+    newHandler: null,
+    frontendSwitch: null,
+    withdrawal: {
+      status: 'completed',
+      txHash: `0x${'55'.repeat(32)}`,
+      blockNumber: '3',
+      amountWei: '100',
+      completedAt: '2026-08-13T09:30:00.000Z',
+    },
+  });
+
+  assert.deepEqual(completed.withdrawal, {
+    status: 'completed',
+    txHash: `0x${'55'.repeat(32)}`,
+    blockNumber: '3',
+    amountWei: '100',
+    completedAt: '2026-08-13T09:30:00.000Z',
+  });
+});
+
 test('preserves verified RouteFi exact-output funding metadata', () => {
   const fundingTxHash = `0x${'44'.repeat(32)}`;
   const funding = {

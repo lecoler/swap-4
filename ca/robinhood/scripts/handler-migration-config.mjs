@@ -193,8 +193,31 @@ export function parseRobinhoodHandlerMigration(value) {
   const withdrawalTxHash = value.withdrawal.txHash === null
     ? null
     : parseHash(value.withdrawal.txHash, 'Robinhood Handler withdrawal txHash');
-  if (value.withdrawal.status === 'completed' && !withdrawalTxHash) {
+  const withdrawalCompleted = value.withdrawal.status === 'completed';
+  if (withdrawalCompleted && !withdrawalTxHash) {
     throw new Error('Completed Robinhood Handler withdrawal requires txHash');
+  }
+  const withdrawalBlockNumber = withdrawalCompleted
+    ? parsePositiveDecimal(
+        value.withdrawal.blockNumber,
+        'Robinhood Handler withdrawal blockNumber',
+      )
+    : null;
+  const withdrawalAmountWei = withdrawalCompleted
+    ? parsePositiveDecimal(
+        value.withdrawal.amountWei,
+        'Robinhood Handler withdrawal amountWei',
+      )
+    : null;
+  const withdrawalCompletedAt = withdrawalCompleted
+    ? value.withdrawal.completedAt
+    : null;
+  if (
+    withdrawalCompleted
+      && (typeof withdrawalCompletedAt !== 'string'
+        || Number.isNaN(Date.parse(withdrawalCompletedAt)))
+  ) {
+    throw new Error('Robinhood Handler withdrawal completedAt must be an ISO date');
   }
 
   return {
@@ -208,6 +231,9 @@ export function parseRobinhoodHandlerMigration(value) {
     withdrawal: {
       status: value.withdrawal.status,
       txHash: withdrawalTxHash,
+      blockNumber: withdrawalBlockNumber,
+      amountWei: withdrawalAmountWei,
+      completedAt: withdrawalCompletedAt,
     },
   };
 }

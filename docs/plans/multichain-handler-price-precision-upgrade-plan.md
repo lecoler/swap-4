@@ -7,9 +7,9 @@
 `1c92a751b84766e8414c0a1857f556ccf557a638`；BSC、Base、Ethereum、Arbitrum One、PGP
 与 X Layer 的正式 deployment/profile、科学计数 ABI、解码和 schema/cache 也已统一切换，
 完整回归通过，切换 commit 为 `7c50f95b86a68d87b38937914e79c296acd6489a`。用户已在
-2026-08-13 明确确认七链统一提取；BSC、Base、Ethereum 已成功提取并链上回读归零。
-Arbitrum 在签名前因实时 Gas 估算改变导致 preview hash 失配而安全停止，PGP、X Layer、
-Robinhood 均未广播。批量执行源码锁已重新关闭，剩余四链等待新鲜预览的再次确认。
+2026-08-13 明确确认七链统一提取，并在首轮安全停止后再次确认剩余四链的新 preview hash。
+七条链现已全部成功提取，receipt 均成功且各旧 Handler 主币余额均已链上回读为零；批量
+执行源码锁已重新关闭，公开交易信息已写回各链迁移记录。
 
 关联资料：
 
@@ -214,25 +214,28 @@ Robinhood 回归样本固定为用户提供的
 - 六份迁移快照的提款状态均为 `pending-user-command`；本次未预览、签名或广播任何旧
   Handler 提取交易。
 
-### 0.10 七链旧 Handler 提取执行记录（2026-08-13，部分完成）
+### 0.10 七链旧 Handler 提取执行记录（2026-08-13，已完成）
 
 - 用户确认首轮七链完整预览后，总入口按 BSC、Base、Ethereum、Arbitrum、PGP、X Layer、
   Robinhood 顺序串行执行；私钥仅由对应 Node 子进程加载，未读取或输出 `.env` 内容。
-- BSC 旧 Handler 已提取 `2000000000000000 wei`，交易
-  `0xf7d3122816073f93a598866ef4cc1144b03167f5213dc0fa47d5d292c8d88076`，区块
-  `115671612`；receipt 成功且旧 Handler 余额回读为零。
-- Base 旧 Handler 已提取 `100000000000000 wei`，交易
-  `0x02cbd809e1b2d0a16aa1da17aa881ec88aaaa0e60db02315ab81f9efab0396df`，区块
-  `49911759`；receipt 成功且旧 Handler 余额回读为零。
-- Ethereum 旧 Handler 已提取 `100000000000000 wei`，交易
-  `0xcfc90cbe3c12b94f5dd6465cefc22807a61c972e918452615c44232dab0c7f7c`，区块
-  `25745164`；receipt 成功且旧 Handler 余额回读为零。
-- Arbitrum 广播前重新估算所得 Gas 上限从已确认预览的 `37042` 变为 `37094`，preview
-  hash 因而不匹配；安全门禁在创建钱包交易前终止。Arbitrum、PGP、X Layer、Robinhood
-  没有发送交易，批次没有越过失败链继续执行。
-- 为消除 L2 Gas 换算随区块漂移造成的预览不稳定，剩余提取统一先校验 120% 缓冲估算不
-  超过固定 `40000` Gas，再以该固定上限生成预览和交易。执行锁随后重新关闭，必须取得
-  剩余四链新 preview hash 的明确确认后才能继续。
+- 首轮在 Arbitrum 签名前检测到实时 Gas 估算漂移，preview hash 不匹配后安全停止，未触碰
+  后续三链。提取工具随后改为先校验 120% 缓冲估算不超过固定 `40000` Gas，再使用该上限
+  生成稳定预览；用户明确确认剩余四链的新 preview hash 后才继续执行。
+- 最终公开执行结果如下，所有 receipt 均为成功，且交易确认后对应旧 Handler 余额均回读为
+  `0 wei`：
+
+| 链 | 提取数量（wei） | 交易哈希 | 区块 |
+| --- | ---: | --- | ---: |
+| BSC | `2000000000000000` | `0xf7d3122816073f93a598866ef4cc1144b03167f5213dc0fa47d5d292c8d88076` | `115671612` |
+| Base | `100000000000000` | `0x02cbd809e1b2d0a16aa1da17aa881ec88aaaa0e60db02315ab81f9efab0396df` | `49911759` |
+| Ethereum | `100000000000000` | `0xcfc90cbe3c12b94f5dd6465cefc22807a61c972e918452615c44232dab0c7f7c` | `25745164` |
+| Arbitrum One | `100000000000000` | `0x48410de2ced0897f96ac512809fc0b182e2e65491ea01989d7186394d1d591cc` | `494065999` |
+| PGP | `10000000000000000000` | `0x03f55b6e9259abdfc8ea4d1fbc09109501d1570837de6005f99b5da4cab89ab9` | `7973850` |
+| X Layer | `1000000000000000` | `0x4c11088ab0d59da91ebafb206bfe8ac013b5756f6d3dccd7ffb7712266ef8454` | `67844350` |
+| Robinhood | `300000173103631` | `0x94834b1e88f71fdf5a3fccfa5e3014ad3789743889a32f66d8f6b53488cedb7b` | `35283800` |
+
+- 七份迁移记录均已更新为 `completed`，并保存交易哈希、区块号、提取数量和链上区块时间；
+  批量执行源码锁已恢复为关闭状态，已完成任务不会再次创建签名进程。
 
 ## 1. 范围与非目标
 

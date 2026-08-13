@@ -33,7 +33,10 @@
     "switchedAt": "2026-08-12T19:11:21+08:00"
   },
   "withdrawal": {
-    "status": "pending-user-command",
-    "txHash": null
+    "status": "completed",
+    "txHash": "0x4c11088ab0d59da91ebafb206bfe8ac013b5756f6d3dccd7ffb7712266ef8454",
+    "blockNumber": "67844350",
+    "amountWei": "1000000000000000",
+    "completedAt": "2026-08-13T09:29:46.000Z"
   }
 }
