@@ -19,3 +19,4 @@ src/ecosystems/evm/config/rpc-nodes.internal.local.json
 !public/logo.png
 !public/assets/**/*.png
 !public/testResources/**/*.png
+public/version.json
