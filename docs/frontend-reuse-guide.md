@@ -74,6 +74,7 @@
 | 能力 | 唯一入口 | 禁止事项 |
 | --- | --- | --- |
 | 开发日志 | `src/shared/debug/dev-event-log.ts` | 不在业务代码散落 console logger |
+| 发布打包与 Telegram 分发 | `scripts/package-build.ps1`、`scripts/update-release-version.mjs`、`scripts/distribute-release-telegram.mjs`、`scripts/lib/telegram-release.mjs` | `package:zip` 先校验本机 `.env.development` 的非 `VITE_` Bot 配置，再递增版本、构建、校验/移动 `视频-<版本>.zip` 并通过 `sendDocument` 上传；Git 增量范围只以发布目录的上次成功检查点为准，成功返回 message ID 后才原子推进。不得在 Vite 代码、命令参数、日志、ZIP 或检查点中暴露 Bot Token，也不得在上传失败时删除 ZIP或推进检查点 |
 | 周期调度 | `src/shared/scheduler/global-refresh-scheduler.ts` | 业务页面不得新增 setInterval/循环 timeout。`AppShell` 的首屏注入探测是壳层轻量例外：只能读取公开 provider/网络提示，以 1500ms 单一 interval 重试，并在当前生态 provider 探测成功、双生态选择已确认、用户手动选网或卸载时清理；仅有钱包缓存不算探测成功，不得借此启动生态业务轮询 |
 | 空闲调度 | `src/shared/scheduler/idle-timing.ts` | 不散落 requestIdleCallback fallback |
 | 首屏次要 runtime 门禁 | `src/shared/hooks/use-first-screen-idle-ready.ts` | `useFirstScreenIdleReady(enabled, minDelayMs)` 统一 idle/fallback 与最短延迟；EVM 依次在 800/1200/1600/2000/2400/2800ms 调度 token list、Seed、榜单、Banner 远端 revalidate/公告、余额预取和 full RPC，明确用户意图可提前加载；同文件提供接近视口门禁供 Solana Banner/榜单使用 |

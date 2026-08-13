@@ -54,15 +54,22 @@ describe('release version', () => {
     );
   });
 
-  it('updates the version before building and uses it in the archive filename', async () => {
+  it('checks Telegram config before updating, then builds and distributes the versioned archive', async () => {
     const script = await readFile(path.resolve('scripts/package-build.ps1'), 'utf8');
+    const configCheckIndex = script.indexOf('--check-config');
     const updateIndex = script.indexOf('& node $versionScriptPath');
     const buildIndex = script.indexOf('& pnpm run build');
+    const moveIndex = script.indexOf('Move-Item -LiteralPath $temporaryArchivePath');
+    const distributionIndex = script.lastIndexOf('$telegramDistributionScriptPath');
 
+    expect(configCheckIndex).toBeGreaterThan(-1);
+    expect(updateIndex).toBeGreaterThan(configCheckIndex);
     expect(updateIndex).toBeGreaterThan(-1);
     expect(buildIndex).toBeGreaterThan(updateIndex);
-    expect(script).toContain('$archiveName = "MuskSwap-$releaseVersion.zip"');
+    expect(script).toContain('$archiveName = "视频-$releaseVersion.zip"');
     expect(script).toContain("$archive.GetEntry('version.json')");
     expect(script).toContain('Archive version mismatch');
+    expect(distributionIndex).toBeGreaterThan(moveIndex);
+    expect(script).toContain("'.telegram-release-state.json'");
   });
 });

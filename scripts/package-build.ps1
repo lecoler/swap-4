@@ -4,10 +4,21 @@ $projectRoot = [System.IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..'))
 $distPath = Join-Path $projectRoot 'dist'
 $temporaryDirectory = Join-Path $projectRoot '.tmp\release-packages'
 $destinationDirectory = [System.IO.Path]::GetFullPath('D:\LAN Sharing\www\musk-4')
+$telegramEnvPath = Join-Path $projectRoot '.env.development'
+$telegramDistributionScriptPath = Join-Path $projectRoot 'scripts\distribute-release-telegram.mjs'
+$telegramStatePath = Join-Path $destinationDirectory '.telegram-release-state.json'
 $temporaryArchivePath = $null
 
 Push-Location $projectRoot
 try {
+  if (-not (Test-Path -LiteralPath $telegramEnvPath -PathType Leaf)) {
+    throw "Telegram distribution config was not found: $telegramEnvPath"
+  }
+  & node "--env-file=$telegramEnvPath" $telegramDistributionScriptPath --check-config
+  if ($LASTEXITCODE -ne 0) {
+    throw "Telegram distribution config check failed with exit code $LASTEXITCODE."
+  }
+
   $versionScriptPath = Join-Path $projectRoot 'scripts\update-release-version.mjs'
   $versionOutput = & node $versionScriptPath
   if ($LASTEXITCODE -ne 0) {
@@ -89,6 +100,14 @@ try {
   Move-Item -LiteralPath $temporaryArchivePath -Destination $destinationArchivePath
   $archiveInfo = Get-Item -LiteralPath $destinationArchivePath
   Write-Host "Package created: $($archiveInfo.FullName) ($($archiveInfo.Length) bytes)"
+
+  & node "--env-file=$telegramEnvPath" $telegramDistributionScriptPath `
+    --archive $archiveInfo.FullName `
+    --version $releaseVersion `
+    --state $telegramStatePath
+  if ($LASTEXITCODE -ne 0) {
+    throw "Telegram package distribution failed with exit code $LASTEXITCODE. The ZIP was kept at $($archiveInfo.FullName)."
+  }
 }
 catch {
   if ($null -ne $temporaryArchivePath -and (Test-Path -LiteralPath $temporaryArchivePath -PathType Leaf)) {

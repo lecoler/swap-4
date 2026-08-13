@@ -35,30 +35,43 @@ pnpm run package:zip
 
 `package:zip` 会先按打包机器本地日期更新 `public/version.json`：版本格式为
 `vyyyyMMdd.N`，同一天从 `1` 开始逐次递增，日期变化后重置为 `1`。随后执行完整生产
-构建，把产物压缩为 `MuskSwap-vyyyyMMdd.N.zip`，校验 ZIP 根目录的 `index.html` 与
-`version.json` 及其版本一致，再移动到 `D:\LAN Sharing\www\musk-4`。普通 `build` 只复制
-当前版本文件，不会递增版本；只有 `package:zip` 依赖 Windows PowerShell 和本机发布目录。
+构建，把产物压缩为 `视频-vyyyyMMdd.N.zip`，校验 ZIP 根目录的 `index.html` 与
+`version.json` 及其版本一致，再移动到 `D:\LAN Sharing\www\musk-4`，最后通过 Telegram
+Bot 把 ZIP 推送到指定频道。普通 `build` 只复制当前版本文件，不会递增版本；只有
+`package:zip` 依赖 Windows PowerShell、本机发布目录与 `.env.development` 中的 Bot 配置。
+
+Telegram 文件 caption 会按时间顺序列出“上次成功推送 Commit（不含）到当前 HEAD（含）”
+的短 Commit ID 与提交标题。成功后才把检查点写入发布目录的
+`.telegram-release-state.json`；上传失败时命令返回失败、保留已经生成的 ZIP 且不推进检查点。
+首次分发没有检查点，只附带最近 20 条提交作为基线。Telegram Bot API 的普通上传上限为
+50 MB，caption 超过 1024 字符时会明确标记并截断；未提交的工作区改动不会出现在更新说明中。
 
 生产产物固定部署在域名根路径 `/`。Web 服务器必须把 `/swap`、`/liquidity`、`/transactions` 及其尾斜杠形式回退到根目录 `index.html`，并在相同 origin 提供 `/manifest.json` 与 `/data/**`；Vite 资源统一使用 `/assets/**` 根路径，因此多个部署域名可共用同一份 ZIP，不得把产物直接挂在子目录。
 
 ## 环境变量
 
-生产构建不需要配置静态数据域名。只有本地开发需要改用远端数据源或测试 Fixture
-时，才从 `.env.example` 复制开发配置：
+生产构建不需要配置静态数据域名。本地开发覆盖和本机发布分发均通过
+`.env.development` 配置，可从 `.env.example` 复制所需字段：
 
 ```dotenv
 VITE_STATIC_DATA_BASE_URL=/testResources
+TELEGRAM_BOT_TOKEN=replace_with_botfather_token
+TELEGRAM_CHANNEL_ID=@replace_with_channel
 ```
 
 | 变量 | 是否必填 | 作用 |
 | --- | --- | --- |
 | `VITE_STATIC_DATA_BASE_URL` | 否 | 仅用于开发服务器配置静态数据根地址；未设置时禁用开发环境静态数据，可配置为 `/testResources` 或 HTTPS 远端地址。生产构建忽略该变量并始终使用当前部署站点 origin。 |
+| `TELEGRAM_BOT_TOKEN` | 仅 `package:zip` 必填 | BotFather 签发的 Bot Token；只由本机 Node 发布脚本读取，不得添加 `VITE_` 前缀。 |
+| `TELEGRAM_CHANNEL_ID` | 仅 `package:zip` 必填 | 目标频道的 `@channel_username` 或数字 Chat ID（通常为 `-100...`）；Bot 必须已加入频道并具备发布消息权限。 |
 
 开发覆盖地址支持 HTTPS 绝对 URL、同域根相对路径，以及 `http://localhost`、
 `http://127.0.0.1` 或 `http://[::1]`。地址不能包含用户名、密码、查询参数或 hash，
 末尾 `/` 会自动移除。
 
-所有 `VITE_` 变量都会被打入浏览器产物，禁止在其中填写私钥、Token、RPC 密钥或其他秘密。GoPlus 与 GeckoTerminal 使用代码内固定的公共 API 地址，不再通过环境变量覆盖。
+所有 `VITE_` 变量都会被打入浏览器产物，禁止在其中填写私钥、Token、RPC 密钥或其他秘密。
+Telegram Token 必须使用不带 `VITE_` 的名称，发布脚本不会输出 Token，也不会把它写入 ZIP、
+Git 检查点或前端构建。GoPlus 与 GeckoTerminal 使用代码内固定的公共 API 地址，不再通过环境变量覆盖。
 
 ## package.json 脚本
 
@@ -70,7 +83,7 @@ VITE_STATIC_DATA_BASE_URL=/testResources
 | --- | --- |
 | `dev` | 校验 RPC 配置后启动 Vite 开发服务器。 |
 | `build` | 执行静态资源与 CSS/交互兼容检查、TypeScript 检查、Vite 生产构建、flex-gap 内容 hash 产物校验、内部 RPC 泄漏扫描和严格首屏边界检查；产物保留在 `dist`，不生成 ZIP。 |
-| `package:zip` | 按本地日期递增 `public/version.json`，执行完整生产构建，以同一版本命名、校验 ZIP 并移动到发布目录。 |
+| `package:zip` | 校验 Telegram Bot 配置，按本地日期递增版本，执行完整生产构建，命名/校验 ZIP、移动到发布目录并推送到指定频道；只有全部推送成功才推进 Git 检查点。 |
 | `preview` | 在 `0.0.0.0` 启动 Vite 生产产物预览服务。 |
 | `measure:first-screen` | 使用 Playwright 测量首屏加载；默认访问 `http://127.0.0.1:4173/`，可用 `FIRST_SCREEN_URL` 覆盖，结果写入 `.tmp/first-screen-load-latest.json`。 |
 | `measure:first-quote` | 在 Fast/Slow 4G 与 CPU 限速下输入真实金额，测量首笔当前上下文报价、CTA 稳定时间及其与 Post-LCP 后台请求的重叠；可用 `FIRST_QUOTE_PROFILE`、`FIRST_QUOTE_RUNS` 定向执行，结果写入 `.tmp/first-quote-load-latest.json`。 |
