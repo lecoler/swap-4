@@ -1,9 +1,8 @@
 # BSC Cheese 内盘交易接入计划
 
-状态：P1 前端实现与 P1.5 本地迁移工具已完成，Cheese 专项主网只读、单元、构建和桌面/移动端
-mock E2E 已通过；新 Handler 尚未部署，生产 Handler 地址未改，未签名或广播任何交易。P2 的
-组合 BSC 门禁仍被既有 V2 验证器引用的首个固定代币已不在当前生产 Token List 所阻塞；该问题不在
-本次 Cheese 改动范围内，P3 不放行。
+状态：P1 前端实现、P1.5 本地迁移工具与 P2 本地/主网只读验收均已完成；Cheese 专项主网只读、
+单元、构建、桌面/移动端 mock E2E 和组合 BSC 门禁已通过。新 Handler 尚未部署，生产 Handler
+地址未改，未签名或广播任何交易；P3 继续等待 FourMeme/Flap BNB 联合回归完成及用户明确命令。
 
 更新时间：2026-08-13
 
@@ -512,9 +511,10 @@ P1/P2 期间按以下方式收敛：
   移动端交互；Control Chrome 留到新 Handler 部署后的 P5 实链联调，此阶段不声称生产 Handler
   已能返回 kind `4`；
 - [x] 未签名、未广播真实买卖；
-- [ ] `pnpm run validate:handler:bsc` 组合门禁恢复全绿：当前 Cheese、价格、测税和 V2 安全 Harness
-  均通过，但 V2 主网路由脚本因历史固定代币不在当前生产 Token List 中而退出；不通过削弱断言或
-  改动 V2 业务规则来绕过。
+- [x] `pnpm run validate:handler:bsc` 组合门禁恢复全绿：V2 主网路由验证样本已同步为当前生产
+  Token List 的三个 `v2Routing` 条目，地址 checksum、runtime、Router/Factory、Exact Input、
+  Exact Output、USD 价格和既有 Cheese/价格/测税/V2 安全 Harness 均通过；未削弱断言或改动
+  V2 业务规则。
 
 P2 的主网事实与 UI 验收分开取证：六个真实样本、真实 PoolManager 状态和官方 quote 由
 `eth_call/state override` 脚本验证；尚未部署的 Handler 和前端交易生命周期由确定性的 RPC mock

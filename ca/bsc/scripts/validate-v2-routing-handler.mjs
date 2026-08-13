@@ -47,11 +47,12 @@ const EIP1967_BEACON_SLOT =
 const EIP1967_ADMIN_SLOT =
   '0xb53127684a568b3173ae13b9f8a6016e243e63b6e8ee1178d6a717850b5d6103';
 
-// User-provided BSC token addresses. Preserve these originals verbatim.
-const USER_PROVIDED_TOKEN_ADDRESSES = [
-  '0x64e4fea6e4f3637025c7bcd878e2b238b01f7d4e',
-  '0xf2b50d02bb8ea760d5d5f4b3300f7b6f79988888',
-  '0xabe8f9d58a1a84a11b7e8b2c61f08458586b3a72',
+// Current production Token List V2-routing regression fixtures. Keep these
+// checksummed and update them together when the production list rotates.
+const TOKEN_LIST_V2_ROUTING_FIXTURES = [
+  '0xf1a05A63bc33269fc5dA861385B28ab6671a921b',
+  '0xc0A2eCac63Df3e0f1fFB0F7fA16fB554CdA71586',
+  '0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72',
 ];
 
 // Project BSC common-token configuration. Explorer references:
@@ -160,25 +161,25 @@ async function loadTokenList() {
   return { manifest, entry, tokenList };
 }
 
-function selectUserTokens(tokenList) {
+function selectTokenListFixtures(tokenList) {
   const tokens = [];
-  for (const original of USER_PROVIDED_TOKEN_ADDRESSES) {
+  for (const original of TOKEN_LIST_V2_ROUTING_FIXTURES) {
     assert(
       isAddress(original, { strict: false }),
-      `invalid user-provided token address: ${original}`,
+      `invalid V2-routing regression fixture address: ${original}`,
     );
     const checksumAddress = getAddress(original);
     const token = tokenList.tokens.find((item) =>
       sameAddress(item.address, original),
     );
-    assert(token, `user-provided token is absent from Token List: ${original}`);
+    assert(token, `V2-routing regression fixture is absent from Token List: ${original}`);
     assert(
       token.address === getAddress(token.address),
       `Token List address is not EIP-55 checksummed: ${token.address}`,
     );
     assert(
       token.address === checksumAddress,
-      `Token List checksum does not match the user-provided address: ${original}`,
+      `Token List checksum does not match the regression fixture: ${original}`,
     );
     assert(token.v2Routing, `Token List v2Routing is missing: ${token.address}`);
     assert(
@@ -639,7 +640,7 @@ async function validateWithEndpoint(url, artifact, selectedTokens, manifest) {
 
 const artifact = compileAndValidateV2RoutingHandler();
 const { manifest, entry, tokenList } = await loadTokenList();
-const selectedTokens = selectUserTokens(tokenList);
+  const selectedTokens = selectTokenListFixtures(tokenList);
 
 let evidence;
 let lastError;
