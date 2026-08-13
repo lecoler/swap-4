@@ -55,7 +55,8 @@ bytes；runtime hash 为
 Input/Output selector 均存在，EIP-1967 implementation/admin/beacon 三槽均为零。QuoteEngine
 保持不变。Handler 现价、测税与固定 Route 验证均通过；Cheese 新 Handler
 `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上只读验收，但
-尚未充值或写入当前 Profile，因此上表生产 Handler 地址不变。
+随后已固定充值 `0.001 BNB` 并通过 funded 测税验收。它尚未写入当前 Profile，因此上表生产
+Handler 地址不变。
 
 当前 Base 与 Ethereum，以及最近一次 Arbitrum、PGP 与 X Layer 迁移使用的 RouteFi 地址均由用户提供并由用户确认；依照迁移要求，仓库未对这些新地址执行链上复核，并沿用既有 ABI。X Layer 的历史固定区块证据仅对应此前部署和既有 Adapter，不作为当前 QuoteEngine/SwapExecutor 的验证结论。其官方 Uniswap V3
 Swap venue 使用 Adapter `0x9e097dCE445dA9F267993789252Df48cfBffADc6`。Factory、SwapRouter02、

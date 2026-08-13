@@ -17,8 +17,8 @@
   后端；静态数据通过内容寻址 JSON 发布。
 - BSC Cheese 内盘的前端、Handler kind `4`、统一迁移清单和部署前 mock/只读验收已完成；新 Handler
   `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上部署指纹、
-  owner、非代理槽、Cheese 六样本和既有池类型回归。它尚未充值或切换，当前生产 Handler 地址与
-  能力保持不变；P4 充值继续等待用户单独明确命令。
+  owner、非代理槽、Cheese 六样本和既有池类型回归，随后已固定充值 `0.001 BNB` 并通过真实余额、
+  价格和测税验收。它尚未切换，当前生产 Handler 地址与能力保持不变；P5 继续等待用户单独命令。
 - FourMeme / Flap 已实现募集币与 BNB 双向内盘结算：首次识别仍自动切实际募集币，之后允许显式
   选择 BNB，BNB 路径使用官方 Helper/Portal 单交易执行并在提交前重报价；Flap 全路径和 FourMeme
   原生桥接仅支持 Exact Input。实现不需要修改或部署 Handler，也未增加可见说明文案；用户已于
@@ -55,7 +55,7 @@ Robinhood 当前人工清单见
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
-| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 生产：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；已部署待启用 Cheese Handler：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算与主网小额钱包验收完成；Cheese P3 部署验收完成，新 Handler 尚未充值或切换，旧 Handler 余额未提取 |
+| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 生产：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；已部署并充值、待启用 Cheese Handler：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算与主网小额钱包验收完成；Cheese P3/P4 部署、充值及 funded 验收完成，新 Handler 尚未切换，旧 Handler 余额未提取 |
 | Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
@@ -325,7 +325,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - `pnpm run validate:handler:bsc` 全量 BSC 组合门禁通过；指定新地址的部署验证、Cheese deployed
   验证和价格验证通过。`pnpm run check` 通过 279 个测试文件、2014 个测试以及 lint、i18n、
   TypeScript、build、生产日志与首屏边界门禁。
-- P3 只完成部署和只读验收；没有执行 P4 充值、P5 前端切换、旧 Handler 提现或真实 Cheese 买卖。
+- P4 fresh preview 经用户单独确认后，交易
+  `0x3164f5a9ec0355b5de80c7f6609fc7f9c5cb1075ce66d408b5ecf781d391f58b` 在 BSC block
+  `115728638` 向新 Handler 精确转入 `0.001 BNB`；真实余额、RouteFi/内盘价格、KELL
+  internal/routed 测税和提款权限 `eth_call` 均通过，验收前后余额不变。
+- P3/P4 只完成部署、充值和只读验收；没有执行 P5 前端切换、旧 Handler 提现或真实 Cheese 买卖。
 
 ### 2026-08-13 发布版本验证快照
 

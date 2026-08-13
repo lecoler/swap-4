@@ -7,8 +7,8 @@
 稳定结论已归入当前规则、状态和复用说明；当前保留 EVM Swap 内嵌持仓收益模块、七链
 Handler 现价精度迁移尾项、BSC FourMeme / Flap 内盘 BNB 买卖，以及 BSC Cheese Handler
 接入开发计划。静态文本 v1、静态数据 IndexedDB 迁移仍是两项有明确触发条件的兼容清理待办。
-BSC Cheese 内盘已完成前端、迁移工具、部署前验收和 P3 新 Handler 部署；新地址已通过链上
-只读验收，但尚未充值或切换，生产 Handler 仍保持原地址。FourMeme / Flap BNB 双向内盘支持的
+BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handler 部署和 P4 固定充值；新地址已
+通过链上 funded 只读验收，但尚未切换，生产 Handler 仍保持原地址。FourMeme / Flap BNB 双向内盘支持的
 主网小额真实钱包验收也已由用户确认完成。旧计划和已完成清单原文由 Git 历史保存，不再作为
 当前事实源。
 

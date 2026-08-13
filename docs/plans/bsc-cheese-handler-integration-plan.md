@@ -1,9 +1,10 @@
 # BSC Cheese 内盘交易接入计划
 
-状态：P1 前端实现、P1.5 本地迁移工具、P2 本地/主网只读验收与 P3 新 Handler 部署均已完成。
+状态：P1 前端实现、P1.5 本地迁移工具、P2 本地/主网只读验收、P3 新 Handler 部署与 P4 固定充值
+均已完成。
 新 Handler `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已完成链上 runtime、owner、非代理槽、
-Cheese 六样本及既有池类型回归；尚未充值或切换，生产前端仍使用旧 Handler。P4 充值继续等待用户
-单独明确命令。
+Cheese 六样本、既有池类型及 funded 测税回归；尚未切换，生产前端仍使用旧 Handler。P5 前端
+切换和发布继续等待用户单独明确命令。
 
 更新时间：2026-08-14
 
@@ -555,13 +556,27 @@ P3 部署事实：
   假阴性；现已统一复用部署编译器并注入冻结 owner，修正后链上验证通过。该问题未影响已部署
   bytecode，部署脚本和独立部署验证器从一开始即使用正确的 owner-patched runtime。
 
-### P4：新 Handler 充值，单独等待用户命令
+### P4：新 Handler 充值，已完成（2026-08-14）
 
-- [ ] 部署验收通过且同一 BSC 清单已有新 Handler 后，只生成固定 BNB 充值 preview；
-- [ ] 部署许可不等于充值许可；
-- [ ] 用户再次明确确认后才充值并验证余额。
+- [x] 部署验收通过且同一 BSC 清单已有新 Handler 后，只生成固定 BNB 充值 preview；
+- [x] 部署许可不等于充值许可；
+- [x] 用户再次明确确认后才充值并验证余额。
 
 充值仅用于保持新 Handler 现有 RouteFi 测税能力，与 Cheese 用户交易资金无关。
+
+P4 充值事实：
+
+- fresh preview 锁定 BSC `56`、from `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`、目标
+  `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`、nonce `33`、金额
+  `1000000000000000 wei`、空 calldata 和 preview hash
+  `0x596988c69d8d15095dfab46b831907b8e7ccc925e7b4a61cdabe3a857f4c36ce`；
+- 用户看到 preview 后单独确认充值；交易
+  `0x3164f5a9ec0355b5de80c7f6609fc7f9c5cb1075ce66d408b5ecf781d391f58b` 已在 block
+  `115728638` 成功确认，精确转入 `0.001 BNB`；
+- 充值后真实余额为 `1000000000000000 wei`。Cheese deployed 六样本、RouteFi/内盘价格、KELL
+  internal/routed 双向测税、runtime/owner 和 owner/非 owner 提款 `eth_call` 均通过，所有只读验收
+  前后余额保持不变；
+- 本次没有执行 P5 前端切换、生产发布、旧 Handler 提现或真实 Cheese 买卖。
 
 ### P5：原子切换和稳定观察
 
@@ -640,13 +655,14 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
 - P2：已完成。Cheese 专项、全量单元、build、全量 E2E 与组合 `validate:handler:bsc` 均通过；
   V2 验证器样本已按当前生产 Token List 同步，未削弱断言或改变 V2 业务规则；
 - P3：已完成。新 Handler 已部署并通过部署指纹、owner、非代理槽、Cheese 六样本和既有模式只读
-  验收；统一清单已记录部署交易，新 Handler 余额仍为 `0`；
-- P4：技术前置条件是新 Handler 部署验收通过；充值需要用户单独命令，部署授权不自动包含充值；
+  验收；统一清单已记录部署交易；
+- P4：已完成。用户在 fresh preview 后单独确认，固定 `0.001 BNB` 充值、真实余额及 funded 测税
+  验收均通过；
 - P5：技术前置条件是部署和充值验收、实际新 Handler 本地浏览器联调、发布权限；生产切换需用户
   授权，并包含至少 24 小时稳定观察；
 - 当前缺少真实 ERC-20 募集池仅限制“主网实池证据”，不阻塞按池指定募集币的通用实现与发布；
 - 旧 Handler 提现不属于完成本计划的条件，也不会因稳定观察结束而自动执行。
 
-因此，当前停在 P3 已完成、P4 等待单独命令的边界。FourMeme/Flap BNB 双向支持仍复用生产
-Handler 的既有 kind `1/3` 检测；本次仅部署 Cheese 新 Handler，没有充值、生产切换或旧 Handler
-提现，也没有执行真实 Cheese 买卖。
+因此，当前停在 P4 已完成、P5 等待单独命令的边界。FourMeme/Flap BNB 双向支持仍复用生产
+Handler 的既有 kind `1/3` 检测；新 Handler 虽已部署并固定充值，但尚未进入生产 Profile。本次没有
+生产切换、旧 Handler 提现或真实 Cheese 买卖。
