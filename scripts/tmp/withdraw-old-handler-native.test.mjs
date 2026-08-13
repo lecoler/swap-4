@@ -70,7 +70,21 @@ test('native withdrawal defaults to preview and never broadcasts', async () => {
   });
   assert.equal(result.transactionBroadcast, false);
   assert.equal(result.preview.handler, oldHandler);
+  assert.equal(result.preview.gasLimit, '40000');
   assert.equal(broadcasts, 0);
+});
+
+test('native withdrawal rejects a buffered estimate above the fixed limit', async () => {
+  await assert.rejects(
+    withdrawOldHandlerNative({
+      config,
+      env: { PRIVATE_KEY: privateKey },
+      args: ['--native', '--confirm-handler', oldHandler],
+      migration: migration(),
+      publicClient: publicClient({ estimateGas: async () => 34_000n }),
+    }),
+    /Buffered withdrawal gas 40800 exceeds the fixed limit 40000/,
+  );
 });
 
 test('native withdrawal rejects chain, owner, runtime, and empty balance drift', async () => {

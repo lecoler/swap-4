@@ -301,20 +301,33 @@ function assertTaskFiles(task) {
   ) {
     throw new Error(`${task.key} current Handler is not consistently switched to V2`);
   }
-  if (
-    migration.frontendSwitch?.status !== 'completed'
-      || migration.withdrawal?.status !== 'pending-user-command'
-      || migration.withdrawal?.txHash !== null
-  ) {
+  if (migration.frontendSwitch?.status !== 'completed') {
+    throw new Error(`${task.key} frontend switch is not complete`);
+  }
+  const withdrawal = migration.withdrawal;
+  const pending = withdrawal?.status === 'pending-user-command'
+    && withdrawal.txHash === null;
+  const completed = withdrawal?.status === 'completed'
+    && PREVIEW_HASH_PATTERN.test(withdrawal.txHash ?? '')
+    && /^[1-9][0-9]*$/.test(withdrawal.blockNumber ?? '')
+    && /^[1-9][0-9]*$/.test(withdrawal.amountWei ?? '')
+    && typeof withdrawal.completedAt === 'string'
+    && !Number.isNaN(Date.parse(withdrawal.completedAt));
+  if (!pending && !completed) {
     throw new Error(`${task.key} withdrawal migration state is not ready`);
   }
+  return migration;
 }
 
 function runTask(task, options, spawn = spawnSync) {
-  assertTaskFiles(task);
+  const migration = assertTaskFiles(task);
   console.log(`Network: ${task.network} (${task.chainId})`);
   console.log(`Old Handler: ${task.oldHandler}`);
   console.log(`Asset: ${task.nativeSymbol}`);
+  if (migration.withdrawal.status === 'completed') {
+    console.log(`Already completed: ${migration.withdrawal.txHash}`);
+    return { skipped: true };
+  }
   const result = spawn(process.execPath, buildTaskProcessArgs(task, options), {
     cwd: repositoryRoot,
     stdio: 'inherit',
@@ -324,6 +337,7 @@ function runTask(task, options, spawn = spawnSync) {
   if (result.status !== 0) {
     throw new Error(`${task.key} withdrawal process exited with code ${result.status}`);
   }
+  return { skipped: false };
 }
 
 function printStatus(tasks, readiness) {
@@ -371,7 +385,13 @@ export function runBatch(
   if (options.confirmAllChains !== expectedConfirmation) {
     throw new Error(`--confirm-all-chains must exactly equal ${expectedConfirmation}`);
   }
-  for (const task of tasks) {
+  const pendingTasks = tasks.filter(
+    (task) => assertTaskFiles(task).withdrawal.status !== 'completed',
+  );
+  if (pendingTasks.length === 0) {
+    throw new Error('All seven old Handler native withdrawals are already completed');
+  }
+  for (const task of pendingTasks) {
     if (!options.previewHashes.has(task.key)) {
       throw new Error(`Missing fresh preview confirmation for ${task.key}`);
     }

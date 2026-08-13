@@ -46,6 +46,7 @@ const CONFIGS = Object.freeze({
     nativeSymbol: 'BNB',
     rpcUrl: 'https://bsc-dataseed.binance.org',
     withdrawFunction: 'withdrawAllBNB',
+    withdrawalGasLimit: 40_000n,
     fee: Object.freeze({ type: 'legacy', gasPrice: 100_000_000n }),
   }),
   base: chain({
@@ -55,6 +56,7 @@ const CONFIGS = Object.freeze({
     nativeSymbol: 'ETH',
     rpcUrl: 'https://mainnet.base.org',
     withdrawFunction: 'withdrawAllNative',
+    withdrawalGasLimit: 40_000n,
     priceProbe: Object.freeze({
       quoteEngine: '0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1',
       token: '0x4200000000000000000000000000000000000006',
@@ -73,6 +75,7 @@ const CONFIGS = Object.freeze({
     rpcUrl: 'https://ethereum-rpc.publicnode.com',
     deploymentGasCeiling: 8_000_000n,
     withdrawFunction: 'withdrawAllNative',
+    withdrawalGasLimit: 40_000n,
     fee: Object.freeze({
       type: 'eip1559',
       maxFeePerGas: 500_000_000n,
@@ -87,6 +90,7 @@ const CONFIGS = Object.freeze({
     rpcUrl: 'https://arb1.arbitrum.io/rpc',
     fundingGasLimit: 30_000n,
     withdrawFunction: 'withdrawAllNative',
+    withdrawalGasLimit: 40_000n,
     fee: Object.freeze({
       type: 'eip1559',
       maxFeePerGas: 100_000_000n,
@@ -100,6 +104,7 @@ const CONFIGS = Object.freeze({
     nativeSymbol: 'PGA',
     rpcUrl: 'https://pgpnode.pgachain.org',
     withdrawFunction: 'withdrawAllNative',
+    withdrawalGasLimit: 40_000n,
     fetchOptions: Object.freeze({
       headers: Object.freeze({ origin: 'https://app.muskswap.club' }),
     }),
@@ -113,6 +118,7 @@ const CONFIGS = Object.freeze({
     nativeSymbol: 'OKB',
     rpcUrl: 'https://rpc.xlayer.tech',
     withdrawFunction: 'withdrawAllNative',
+    withdrawalGasLimit: 40_000n,
     fee: Object.freeze({
       type: 'eip1559',
       maxFeePerGas: 100_000_000n,

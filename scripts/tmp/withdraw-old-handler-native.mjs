@@ -147,7 +147,13 @@ export async function withdrawOldHandlerNative({
     data,
     ...transactionFeeFields(config.fee),
   });
-  const gasLimit = (estimatedGas * 120n + 99n) / 100n;
+  const bufferedGas = (estimatedGas * 120n + 99n) / 100n;
+  if (config.withdrawalGasLimit && bufferedGas > config.withdrawalGasLimit) {
+    throw new Error(
+      `Buffered withdrawal gas ${bufferedGas} exceeds the fixed limit ${config.withdrawalGasLimit}`,
+    );
+  }
+  const gasLimit = config.withdrawalGasLimit ?? bufferedGas;
   const fees = feePreview(config.fee, gasLimit);
   const preview = {
     action: `withdraw-old-${config.slug}-handler-native`,

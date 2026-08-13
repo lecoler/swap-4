@@ -248,6 +248,28 @@ test('funding execution rejects missing exact confirmations', async () => {
   );
 });
 
+test('completed withdrawal records preserve the public receipt audit fields', () => {
+  const value = migration();
+  const txHash = `0x${'55'.repeat(32)}`;
+  const completed = parseHandlerMigration({
+    ...value,
+    withdrawal: {
+      status: 'completed',
+      txHash,
+      blockNumber: '10',
+      amountWei: '100',
+      completedAt: '2026-08-13T09:20:56.000Z',
+    },
+  }, config);
+  assert.deepEqual(completed.withdrawal, {
+    status: 'completed',
+    txHash,
+    blockNumber: '10',
+    amountWei: '100',
+    completedAt: '2026-08-13T09:20:56.000Z',
+  });
+});
+
 function deploymentVerificationFixture({ proxySlot = '0x0' } = {}) {
   const artifact = {
     abi: [{

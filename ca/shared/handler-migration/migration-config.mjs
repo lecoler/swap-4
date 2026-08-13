@@ -145,6 +145,24 @@ export function parseHandlerMigration(value, config) {
   const withdrawalTxHash = value.withdrawal.txHash === null
     ? null
     : hash(value.withdrawal.txHash, `${config.name} Handler withdrawal txHash`);
+  const withdrawalCompleted = value.withdrawal.status === 'completed';
+  if (withdrawalCompleted && !withdrawalTxHash) {
+    throw new Error(`${config.name} completed withdrawal requires txHash`);
+  }
+  const withdrawalBlockNumber = withdrawalCompleted
+    ? positiveDecimal(value.withdrawal.blockNumber, `${config.name} withdrawal blockNumber`)
+    : null;
+  const withdrawalAmountWei = withdrawalCompleted
+    ? positiveDecimal(value.withdrawal.amountWei, `${config.name} withdrawal amountWei`)
+    : null;
+  const withdrawalCompletedAt = withdrawalCompleted ? value.withdrawal.completedAt : null;
+  if (
+    withdrawalCompleted
+      && (typeof withdrawalCompletedAt !== 'string'
+        || Number.isNaN(Date.parse(withdrawalCompletedAt)))
+  ) {
+    throw new Error(`${config.name} withdrawal completedAt is invalid`);
+  }
   return {
     schemaVersion: 1,
     migrationId: value.migrationId,
@@ -156,6 +174,9 @@ export function parseHandlerMigration(value, config) {
     withdrawal: {
       status: value.withdrawal.status,
       txHash: withdrawalTxHash,
+      blockNumber: withdrawalBlockNumber,
+      amountWei: withdrawalAmountWei,
+      completedAt: withdrawalCompletedAt,
     },
   };
 }

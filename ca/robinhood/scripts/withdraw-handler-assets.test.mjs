@@ -260,6 +260,7 @@ test('defaults to a read-only preview without creating a wallet client', async (
   });
 
   assert.equal(result.transactionBroadcast, false);
+  assert.equal(result.preview.gasLimit, '40000');
   assert.equal(walletWrites, 0);
   assert.match(result.previewHash, /^0x[0-9a-f]{64}$/);
 });

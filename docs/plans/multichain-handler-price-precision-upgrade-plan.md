@@ -1,14 +1,15 @@
 # 七链 Handler 现价精度升级、部署与迁移计划
 
-更新时间：2026-08-12
+更新时间：2026-08-13
 
 状态：七条链的 Handler V2 均已部署、按各自固定样本额充值，并通过真实余额现价、测税与
 安全门禁。Robinhood 的前端切换 commit 为
 `1c92a751b84766e8414c0a1857f556ccf557a638`；BSC、Base、Ethereum、Arbitrum One、PGP
 与 X Layer 的正式 deployment/profile、科学计数 ABI、解码和 schema/cache 也已统一切换，
-完整回归通过，切换 commit 为 `7c50f95b86a68d87b38937914e79c296acd6489a`。所有旧 Handler
-主币均未提取；流程已完成第 8 步并停在第 9 步强制停点，批量提取源码锁继续保持关闭，
-必须等待用户明确的统一执行命令。
+完整回归通过，切换 commit 为 `7c50f95b86a68d87b38937914e79c296acd6489a`。用户已在
+2026-08-13 明确确认七链统一提取；BSC、Base、Ethereum 已成功提取并链上回读归零。
+Arbitrum 在签名前因实时 Gas 估算改变导致 preview hash 失配而安全停止，PGP、X Layer、
+Robinhood 均未广播。批量执行源码锁已重新关闭，剩余四链等待新鲜预览的再次确认。
 
 关联资料：
 
@@ -212,6 +213,26 @@ Robinhood 回归样本固定为用户提供的
   `7c50f95b86a68d87b38937914e79c296acd6489a` 已写入六份迁移快照。
 - 六份迁移快照的提款状态均为 `pending-user-command`；本次未预览、签名或广播任何旧
   Handler 提取交易。
+
+### 0.10 七链旧 Handler 提取执行记录（2026-08-13，部分完成）
+
+- 用户确认首轮七链完整预览后，总入口按 BSC、Base、Ethereum、Arbitrum、PGP、X Layer、
+  Robinhood 顺序串行执行；私钥仅由对应 Node 子进程加载，未读取或输出 `.env` 内容。
+- BSC 旧 Handler 已提取 `2000000000000000 wei`，交易
+  `0xf7d3122816073f93a598866ef4cc1144b03167f5213dc0fa47d5d292c8d88076`，区块
+  `115671612`；receipt 成功且旧 Handler 余额回读为零。
+- Base 旧 Handler 已提取 `100000000000000 wei`，交易
+  `0x02cbd809e1b2d0a16aa1da17aa881ec88aaaa0e60db02315ab81f9efab0396df`，区块
+  `49911759`；receipt 成功且旧 Handler 余额回读为零。
+- Ethereum 旧 Handler 已提取 `100000000000000 wei`，交易
+  `0xcfc90cbe3c12b94f5dd6465cefc22807a61c972e918452615c44232dab0c7f7c`，区块
+  `25745164`；receipt 成功且旧 Handler 余额回读为零。
+- Arbitrum 广播前重新估算所得 Gas 上限从已确认预览的 `37042` 变为 `37094`，preview
+  hash 因而不匹配；安全门禁在创建钱包交易前终止。Arbitrum、PGP、X Layer、Robinhood
+  没有发送交易，批次没有越过失败链继续执行。
+- 为消除 L2 Gas 换算随区块漂移造成的预览不稳定，剩余提取统一先校验 120% 缓冲估算不
+  超过固定 `40000` Gas，再以该固定上限生成预览和交易。执行锁随后重新关闭，必须取得
+  剩余四链新 preview hash 的明确确认后才能继续。
 
 ## 1. 范围与非目标
 
