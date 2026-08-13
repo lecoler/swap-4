@@ -50,8 +50,9 @@
 Robinhood 当前人工清单见
 [`manual-verification/robinhood-mainnet.md`](manual-verification/robinhood-mainnet.md)，
 只追踪尚未写入仓库的真实签名交易与生产发布证据，不再代表代码实现未完成。当前另有
-[`EVM Swap 内嵌持仓收益模块计划`](plans/evm-swap-holdings-profit-module-plan.md)
-初步讨论稿，尚未修改代码或生产配置。
+[`EVM Swap 内嵌持仓收益模块计划`](plans/evm-swap-holdings-profit-module-plan.md)和
+[`RouteFi 账户动态税与实际到账保护计划`](plans/evm-account-aware-dynamic-output-protection-plan.md)，
+均尚未修改对应业务代码或生产配置。
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |

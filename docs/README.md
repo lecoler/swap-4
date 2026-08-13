@@ -4,9 +4,10 @@
 
 本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付
 契约。Robinhood Chain 主网接入与静态 JSON 文本国际化 v2 前端计划已经完成实现并删除，
-稳定结论已归入当前规则、状态和复用说明；当前保留 EVM Swap 内嵌持仓收益模块、七链
-Handler 现价精度迁移尾项、BSC FourMeme / Flap 内盘 BNB 买卖，以及 BSC Cheese Handler
-接入开发计划。静态文本 v1、静态数据 IndexedDB 迁移仍是两项有明确触发条件的兼容清理待办。
+稳定结论已归入当前规则、状态和复用说明；当前保留 EVM Swap 内嵌持仓收益模块、RouteFi
+账户动态税与实际到账保护、七链 Handler 现价精度迁移尾项、BSC FourMeme / Flap 内盘 BNB
+买卖，以及 BSC Cheese Handler 接入开发计划。静态文本 v1、静态数据 IndexedDB 迁移仍是
+两项有明确触发条件的兼容清理待办。
 BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handler 部署和 P4 固定充值；新地址已
 通过链上 funded 只读验收，但尚未切换，生产 Handler 仍保持原地址。FourMeme / Flap BNB 双向内盘支持的
 主网小额真实钱包验收也已由用户确认完成。旧计划和已完成清单原文由 Git 历史保存，不再作为
@@ -39,6 +40,7 @@ BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handl
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
+| 开发计划 | [`plans/evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md) | RouteFi 用户态只读模拟、账户动态扣除、自动最低到账与授权顺序方案 |
 | 开发计划 | [`plans/multichain-handler-price-precision-upgrade-plan.md`](plans/multichain-handler-price-precision-upgrade-plan.md) | 七链 Handler 高精度现价、部署、预充值、前端切换与旧主币提取顺序 |
 | 开发计划 | [`plans/bsc-fourmeme-flap-native-bnb-trading-plan.md`](plans/bsc-fourmeme-flap-native-bnb-trading-plan.md) | BSC FourMeme / Flap 内盘募集币与 BNB 双向买卖、选币和单交易协议门槛 |
 | 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 池识别、Handler 现价、Exact Input、新旧 Handler 迁移、稳定窗口与旧余额门禁 |
@@ -57,6 +59,7 @@ BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handl
   当前规则、状态和专项规范。
 - `plans/` 当前保留尚未实施或仍有后续阶段的
   [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)、
+  [`evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md)、
   [`bsc-fourmeme-flap-native-bnb-trading-plan.md`](plans/bsc-fourmeme-flap-native-bnb-trading-plan.md)，
   [`bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md)，
   以及已经完成前端切换但仍停在旧主币提取强制停点的
