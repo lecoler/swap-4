@@ -28,6 +28,7 @@
     "validate:handler-price": "pnpm run validate:handler:bsc:price",
     "validate:handler-tax": "pnpm run validate:handler:bsc:security:candidate",
     "validate:handler:bsc:price": "node ca/bsc/scripts/validate-routefi-price-handler.mjs",
+    "validate:handler:bsc:cheese:candidate": "node ca/bsc/scripts/validate-cheese-handler.mjs",
     "validate:handler:bsc:security:candidate": "node ca/bsc/scripts/validate-handler-tax-routes-and-withdraw.mjs",
     "validate:handler:bsc:v2-routing": "node ca/bsc/scripts/validate-v2-routing-security.mjs && node ca/bsc/scripts/validate-v2-routing-handler.mjs",
     "validate:handler:bsc:v2-usd-price": "node ca/bsc/scripts/validate-v2-routing-handler.mjs",

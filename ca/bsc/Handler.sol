@@ -8,7 +8,8 @@ contract Handler {
         ROUTEFI,
         FOURMEME,
         OPENFOUR,
-        FLAP
+        FLAP,
+        CHEESE
     }
 
     enum PriceStatus {
@@ -33,6 +34,14 @@ contract Handler {
     struct PriceRequest {
         PriceKind kind;
         address token;
+    }
+
+    struct CheesePoolState {
+        address token;
+        address quoteToken;
+        uint256 reserveBase;
+        uint256 reserveQuote;
+        uint8 state;
     }
 
     /// @dev Positive USD prices use normalized scientific notation so values
@@ -191,6 +200,9 @@ contract Handler {
     address private constant OPENFOUR = 0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3;
     address private constant OPENFOUR_HELPER = 0x97DA82f56FEF1A0B974587a48135fa9dA2A4E905;
     address private constant FLAP = 0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0;
+    // CheesePad BSC PoolManager，已用 BscScan 字节码和主网只读调用核验：
+    // https://bscscan.com/address/0xD9CcE715619fA9082d21375B6B37A3a0d99138F4
+    address private constant CHEESE_POOL_MANAGER = 0xD9CcE715619fA9082d21375B6B37A3a0d99138F4;
 
     uint8 private constant FEE_MODE_FROM_INPUT = 0;
     uint8 private constant PROTOCOL_V2_LIKE = 0;
@@ -214,6 +226,7 @@ contract Handler {
     int256 private constant POOL_FOURMEME = 1;
     int256 private constant POOL_OPENFOUR = 2;
     int256 private constant POOL_FLAP = 3;
+    int256 private constant POOL_CHEESE = 4;
 
     uint8 private constant TAX_BUY = 1;
     uint8 private constant TAX_SELL = 2;
@@ -236,6 +249,9 @@ contract Handler {
         )
     );
     bytes4 private constant OWNER_SELECTOR = bytes4(keccak256("owner()"));
+    bytes4 private constant CONFIGURATOR_SELECTOR = bytes4(keccak256("configurator()"));
+    bytes4 private constant CHEESE_POOL_BY_TOKEN_SELECTOR =
+        bytes4(keccak256("getBondingCurvePoolByToken(address)"));
     bytes4 private constant OPENFOUR_TOKENS_SELECTOR = bytes4(keccak256("tokens(address)"));
     bytes4 private constant TOKEN_PHASE_SELECTOR = bytes4(keccak256("tokenPhase()"));
     bytes4 private constant BALANCE_OF_SELECTOR = bytes4(keccak256("balanceOf(address)"));
@@ -432,6 +448,9 @@ contract Handler {
         }
         if (request.kind == PriceKind.FLAP) {
             return _priceFlapV2(quoteEngine, request.token);
+        }
+        if (request.kind == PriceKind.CHEESE) {
+            return _priceCheeseV2(quoteEngine, request.token);
         }
         return _resultV2(
             PriceStatus.INVALID_REQUEST,
@@ -692,6 +711,43 @@ contract Handler {
         } catch {
             return _unavailablePriceV2();
         }
+    }
+
+    function _priceCheeseV2(
+        address quoteEngine,
+        address token
+    ) private returns (PriceResultV2 memory) {
+        (bool poolOk, CheesePoolState memory pool) = _readCheesePool(token);
+        if (
+            !poolOk
+                || pool.state != 0
+                || pool.reserveBase == 0
+                || pool.reserveQuote == 0
+        ) {
+            return _unavailablePriceV2();
+        }
+
+        (bool tokenDecimalsOk, uint8 tokenDecimals) = _readDecimals(token);
+        if (!tokenDecimalsOk) return _unavailablePriceV2();
+
+        uint8 quoteDecimals = 18;
+        if (pool.quoteToken != ZERO_ADDRESS && pool.quoteToken != WBNB) {
+            (bool quoteDecimalsOk, uint8 value) = _readDecimals(pool.quoteToken);
+            if (!quoteDecimalsOk) return _unavailablePriceV2();
+            quoteDecimals = value;
+        }
+
+        uint256 quotePriceX18 = _amountOutPerInX18(
+            pool.reserveBase,
+            pool.reserveQuote,
+            tokenDecimals,
+            quoteDecimals
+        );
+        return _quotePriceToUsdV2(
+            quoteEngine,
+            quotePriceX18,
+            pool.quoteToken
+        );
     }
 
     function _quotePriceToUsdV2(
@@ -1058,6 +1114,9 @@ contract Handler {
             if (ownerAddress == FLAP) return POOL_FLAP;
         }
 
+        (bool cheeseOk, CheesePoolState memory cheesePool) = _readCheesePool(token);
+        if (cheeseOk && cheesePool.state == 0) return POOL_CHEESE;
+
         if (_isOpenFourToken(token)) return POOL_OPENFOUR;
         return POOL_ROUTEFI;
     }
@@ -1112,6 +1171,68 @@ contract Handler {
         (bool ok, bytes memory data) = token.staticcall(abi.encodeWithSelector(OWNER_SELECTOR));
         if (!ok || data.length < 32) return (false, ZERO_ADDRESS);
         return (true, abi.decode(data, (address)));
+    }
+
+    function _readCheesePool(address token) private view returns (bool, CheesePoolState memory pool) {
+        (bool configuratorOk, bytes memory configuratorData) = token.staticcall(
+            abi.encodeWithSelector(CONFIGURATOR_SELECTOR)
+        );
+        if (!configuratorOk || configuratorData.length != 32) return (false, pool);
+
+        uint256 configuratorWord;
+        assembly {
+            configuratorWord := mload(add(configuratorData, 32))
+        }
+        if (
+            configuratorWord > type(uint160).max
+                || address(uint160(configuratorWord)) != CHEESE_POOL_MANAGER
+        ) {
+            return (false, pool);
+        }
+
+        (bool poolOk, bytes memory data) = CHEESE_POOL_MANAGER.staticcall(
+            abi.encodeWithSelector(CHEESE_POOL_BY_TOKEN_SELECTOR, token)
+        );
+        // 返回值是一个带动态 string 尾部的 17 字段 tuple：首字为 tuple offset，
+        // 这里只读取 token、quoteToken、两侧储备和 state，避免引入整段动态 ABI 解码。
+        if (!poolOk || data.length < 18 * 32) return (false, pool);
+
+        uint256 tupleOffset;
+        uint256 tokenWord;
+        uint256 quoteTokenWord;
+        uint256 reserveBase;
+        uint256 reserveQuote;
+        uint256 stateWord;
+        assembly {
+            tupleOffset := mload(add(data, 32))
+        }
+        if (tupleOffset != 32 || data.length < tupleOffset + 17 * 32) {
+            return (false, pool);
+        }
+        assembly {
+            let tupleStart := add(add(data, 32), tupleOffset)
+            tokenWord := mload(add(tupleStart, mul(2, 32)))
+            quoteTokenWord := mload(add(tupleStart, mul(3, 32)))
+            reserveBase := mload(add(tupleStart, mul(9, 32)))
+            reserveQuote := mload(add(tupleStart, mul(10, 32)))
+            stateWord := mload(add(tupleStart, mul(11, 32)))
+        }
+        if (
+            tokenWord > type(uint160).max
+                || quoteTokenWord > type(uint160).max
+                || stateWord > type(uint8).max
+        ) {
+            return (false, pool);
+        }
+
+        pool = CheesePoolState({
+            token: address(uint160(tokenWord)),
+            quoteToken: address(uint160(quoteTokenWord)),
+            reserveBase: reserveBase,
+            reserveQuote: reserveQuote,
+            state: uint8(stateWord)
+        });
+        return (pool.token == token, pool);
     }
 
     function _readDecimals(address token) private view returns (bool, uint8) {

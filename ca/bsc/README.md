@@ -2,7 +2,7 @@
 
 本目录是 BSC 唯一活跃的 Remix 合约 Workspace：
 
-- `Handler.sol`：价格、池识别与测税合约；当前 V2 增加科学计数现价并已完成生产迁移。
+- `Handler.sol`：价格、池识别与测税合约；当前工作区含尚未部署的 Cheese 本地候选。
 - `V2RoutingHandler.sol`：独立、无状态、只读的 V2 子币寻路与 reserve spot 合约；已完成主网部署和部署后验收。
 - `artifacts/`：Remix 自动生成的平铺产物，不移动、不重命名。
 - `deployments/`：两个合约各自独立的部署事实记录。
@@ -41,7 +41,7 @@ pnpm run validate:handler:bsc:v2-usd-price
 
 ## 现有 Handler
 
-`Handler` 是 BSC-only 的展示辅助合约，用于批量检测代币池子类型、批量读取 RouteFi / FourMeme / OpenFour / Flap 的参考现价，并通过 `eth_call/staticCall` 模拟目标 token 的买税、卖税和转账税。
+`Handler` 是 BSC-only 的展示辅助合约，用于批量检测代币池子类型、批量读取 RouteFi / FourMeme / OpenFour / Flap 的参考现价，并通过 `eth_call/staticCall` 模拟目标 token 的买税、卖税和转账税。当前源码在既有枚举尾部追加了尚未部署的 `CHEESE = 4` 池识别和储备 spot 现价候选。
 
 ## 部署文件
 
@@ -66,10 +66,21 @@ pnpm run validate:handler:bsc:v2-usd-price
 | Owner | `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` |
 | 部署交易 | `0xf832fc517065c3fe9cacc7111d2fec361d0d3a72c89b7f252962f3f8f4a78329`，BSC block `115483748` |
 | 充值交易 | `0xc762b5407da2bc09e47e31ce129f171d39015b25caa158d6c9fe90e41d72df23`，精确转入 `0.001 BNB` |
-| Runtime | `20793` bytes；链上 hash `0xa095dbed26f44d11f8e4fe9a91f567018771242e7cf911d7dc8488e68b21cbcf`；与当前源码 `0.8.34 + viaIR + runs=200` 的固定编译结果一致 |
+| Runtime | `20793` bytes；链上 hash `0xa095dbed26f44d11f8e4fe9a91f567018771242e7cf911d7dc8488e68b21cbcf`；对应 Cheese 候选加入前的生产源码快照 |
 | 验证时间 | `2026-08-12` |
 | 验证结果 | EIP-55、非空 runtime、EIP-1967 implementation/admin/beacon 均为空、owner、精确 `0.001 BNB` 余额、RouteFi 与三个内盘科学计数现价、internal/routed 测税、owner/非 owner 提款 `eth_call` 全部通过 |
 | 前端状态 | Handler 地址、科学计数 ABI、解码和缓存 schema 已原子切换；旧 Handler 主币尚未提取 |
+
+### Cheese 本地候选（未部署）
+
+当前 `Handler.sol` 的 `CHEESE = 4` 候选使用 token `configurator()` 加 PoolManager 池反查
+识别进行中池；已发射池回到 `ROUTEFI = 0`。候选 runtime 为 `21751` bytes。六个用户样本
+已在 BSC block `115678818` 通过地址、bytecode、池状态、税率、现价、买卖报价和编译后
+runtime state override 验证；四个进行中样本的 Handler USD 价格与同区块直接计算值偏差
+均为 `0 bps`，两个已发射样本均可取得 RouteFi 现价。
+
+该候选没有部署，当前生产地址和前端 ABI/schema 均未改变。详细边界与结果见
+[`../../docs/plans/bsc-cheese-handler-integration-plan.md`](../../docs/plans/bsc-cheese-handler-integration-plan.md)。
 
 ### 上一个 USD X18 生产部署
 
@@ -133,6 +144,7 @@ pnpm run validate:handler:bsc:v2-usd-price
 | OpenFour | `0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3` |
 | OpenFour Helper | `0x97DA82f56FEF1A0B974587a48135fa9dA2A4E905` |
 | Flap | `0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0` |
+| Cheese PoolManager（候选） | `0xD9CcE715619fA9082d21375B6B37A3a0d99138F4` |
 | 预充值测税样本额 | `0.001 BNB`（当前前端使用合约预充值余额路径） |
 
 当前源码、验证脚本和前端均已使用 `RouteFiContracts { quoteEngine, swapExecutor }` 调用参数；Handler 会在进入价格或测税逻辑前拒绝零地址与无 runtime code 的地址。后续只调整 RouteFi 地址时无需重新部署 Handler，但仍必须同步更新前端 RouteFi 配置并执行价格、internal/routed 测税门禁；如果 Handler ABI 或源码发生变化，则继续按地址、ABI、调用参数和缓存版本原子切换。
@@ -143,6 +155,7 @@ pnpm run validate:handler:bsc:v2-usd-price
 - 本目录验证脚本通过 solc standard-json 编译，配置同样是 `optimizer.enabled=true`、`runs=200`、`viaIR=true`。
 - `pnpm run validate:handler-tax` 会编译当前源码，并通过 BSC `eth_call` + state override 注入隔离的 QuoteEngine、fixed-route SwapExecutor 和 ERC20 边界合约，验证 RouteFi 地址门禁、内部询价、调用方提供 Route、三腿买卖 Route、五腿拒绝、卖出实际余额校准、Route 强校验以及 owner 提款权限。设置 `TAX_HANDLER_ADDRESS` 与 `EXPECTED_HANDLER_OWNER` 后，同一脚本会改为验证已部署地址且不广播交易。
 - `pnpm run validate:handler-price` 连接 BSC 主网真实 QuoteEngine、oracle 和池状态，除 RouteFi spot 外，还会对 FourMeme、OpenFour、Flap 样本执行编译后 runtime state override，断言内盘原始募集币价格已换算为 USD X18，而不是被直接当作 USD 返回。
+- `pnpm run validate:handler:bsc:cheese:candidate` 在固定区块读取六个 Cheese 样本，并用编译后 runtime state override 验证批量池识别、Cheese/RouteFi 现价和官方买卖预估；不部署、不签名、不广播交易。
 - 普通 solc-js `--bin --abi` 路径可能遇到 stack-too-deep，不作为部署验收方式。
 - `ca/bsc/remix.config.json` 只保存 Remix 编译设置，不锁定具体 solc 版本；Remix 里仍要手动确认 compiler 版本是 `0.8.34`。
 
@@ -156,6 +169,7 @@ pnpm run validate:handler:bsc:v2-usd-price
 - `protocolType=5=NATIVE_BRIDGE` 只在 `ZERO_ADDRESS <-> WBNB` 时按 `1e18` 处理；其他 token 对返回 0，避免异常 route 被误当作任意 token 1:1 价格。
 - V3-like 池读取 `slot0()` 时按 Pancake V3 兼容口径把 `feeProtocol` 解码为 `uint32`，避免 BSC Pancake V3 池在该字段高位非零时解码失败。
 - FourMeme `_tokenInfos.lastPrice`、OpenFour helper `lastPrice` 和 Flap `getTokenV7.price` 都是“每 token 的募集币价格 X18”，不是 USD。Handler 会先读取各池实际 quote asset；原生 BNB / WBNB 通过 Chainlink BNB/USD 换算，其他 quote asset 通过 RouteFi 取得 USD 参考价后再换算。quote asset 价格不可用时返回 0，禁止把原始值误标为 USD。
+- 尚未部署的 Cheese 分支从 PoolManager 的 `reserveQuote / reserveBase` 读取进行中池 spot，并沿用同一 quote asset 到 USD 的换算；官方 `quoteBuyBondingCurve` / `quoteSellBondingCurve` 仍是交易预估来源，Handler spot 不参与 minOut 或 calldata。
 
 ## 模拟测税
 
