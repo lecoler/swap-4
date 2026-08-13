@@ -1,5 +1,5 @@
 import { spawnSync } from 'node:child_process';
-import { existsSync } from 'node:fs';
+import { existsSync, readFileSync } from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -33,6 +33,126 @@ function exactChecksummedAddress(value, label) {
 
 export const READY_WITHDRAWALS = Object.freeze([
   Object.freeze({
+    key: 'bsc',
+    chainId: 56,
+    network: 'BSC Mainnet',
+    nativeSymbol: 'BNB',
+    oldHandler: exactChecksummedAddress(
+      '0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48',
+      'BSC old Handler',
+    ),
+    newHandler: exactChecksummedAddress(
+      '0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8',
+      'BSC current Handler',
+    ),
+    migrationRecord: 'ca/bsc/migrations/handler-price-v2-mainnet.json',
+    deploymentRecord: 'ca/bsc/deployments/bsc-handler-mainnet.json',
+    profileEvidence: 'src/ecosystems/evm/config/profiles/bsc/handler.ts',
+    envFile: 'ca/bsc/.env',
+    runner: 'scripts/tmp/withdraw-old-handler-native.mjs',
+    runnerArgs: Object.freeze(['--chain', 'bsc']),
+  }),
+  Object.freeze({
+    key: 'base',
+    chainId: 8453,
+    network: 'Base Mainnet',
+    nativeSymbol: 'ETH',
+    oldHandler: exactChecksummedAddress(
+      '0x8b163a5Da98d09e1eD2B4dB24740b4815f2aA155',
+      'Base old Handler',
+    ),
+    newHandler: exactChecksummedAddress(
+      '0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042',
+      'Base current Handler',
+    ),
+    migrationRecord: 'ca/base/migrations/handler-price-v2-mainnet.json',
+    deploymentRecord: 'ca/base/deployments/base-mainnet.json',
+    profileEvidence: 'src/ecosystems/evm/config/profiles/base/handler.ts',
+    envFile: 'ca/base/.env',
+    runner: 'scripts/tmp/withdraw-old-handler-native.mjs',
+    runnerArgs: Object.freeze(['--chain', 'base']),
+  }),
+  Object.freeze({
+    key: 'ethereum',
+    chainId: 1,
+    network: 'Ethereum Mainnet',
+    nativeSymbol: 'ETH',
+    oldHandler: exactChecksummedAddress(
+      '0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042',
+      'Ethereum old Handler',
+    ),
+    newHandler: exactChecksummedAddress(
+      '0xE1710aFa506B405F99A8c6800087a63aab00148D',
+      'Ethereum current Handler',
+    ),
+    migrationRecord: 'ca/ethereum/migrations/handler-price-v2-mainnet.json',
+    deploymentRecord: 'ca/ethereum/deployments/ethereum-mainnet.json',
+    profileEvidence: 'src/ecosystems/evm/config/profiles/ethereum/handler.ts',
+    envFile: 'ca/ethereum/.env',
+    runner: 'scripts/tmp/withdraw-old-handler-native.mjs',
+    runnerArgs: Object.freeze(['--chain', 'ethereum']),
+  }),
+  Object.freeze({
+    key: 'arbitrum',
+    chainId: 42161,
+    network: 'Arbitrum One',
+    nativeSymbol: 'ETH',
+    oldHandler: exactChecksummedAddress(
+      '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
+      'Arbitrum old Handler',
+    ),
+    newHandler: exactChecksummedAddress(
+      '0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3',
+      'Arbitrum current Handler',
+    ),
+    migrationRecord: 'ca/arbitrum/migrations/handler-price-v2-mainnet.json',
+    deploymentRecord: 'ca/arbitrum/deployments/arbitrum-one-mainnet.json',
+    profileEvidence: 'src/ecosystems/evm/config/profiles/arbitrum/handler.ts',
+    envFile: 'ca/arbitrum/.env',
+    runner: 'scripts/tmp/withdraw-old-handler-native.mjs',
+    runnerArgs: Object.freeze(['--chain', 'arbitrum']),
+  }),
+  Object.freeze({
+    key: 'pgp',
+    chainId: 860621,
+    network: 'PGP Mainnet',
+    nativeSymbol: 'PGA',
+    oldHandler: exactChecksummedAddress(
+      '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
+      'PGP old Handler',
+    ),
+    newHandler: exactChecksummedAddress(
+      '0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3',
+      'PGP current Handler',
+    ),
+    migrationRecord: 'ca/pgp/migrations/handler-price-v2-mainnet.json',
+    deploymentRecord: 'ca/pgp/deployments/pgp-mainnet.json',
+    profileEvidence: 'src/ecosystems/evm/config/profiles/pgp/addresses.ts',
+    envFile: 'ca/pgp/.env',
+    runner: 'scripts/tmp/withdraw-old-handler-native.mjs',
+    runnerArgs: Object.freeze(['--chain', 'pgp']),
+  }),
+  Object.freeze({
+    key: 'xlayer',
+    chainId: 196,
+    network: 'X Layer Mainnet',
+    nativeSymbol: 'OKB',
+    oldHandler: exactChecksummedAddress(
+      '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
+      'X Layer old Handler',
+    ),
+    newHandler: exactChecksummedAddress(
+      '0xd8E86f547dfD20328536F80db59aAE73D800037E',
+      'X Layer current Handler',
+    ),
+    migrationRecord: 'ca/xlayer/migrations/handler-price-v2-mainnet.json',
+    deploymentRecord: 'ca/xlayer/deployments/x-layer-mainnet.json',
+    profileEvidence: 'src/ecosystems/evm/config/profiles/xlayer/addresses.ts',
+    envFile: 'ca/xlayer/.env',
+    runner: 'scripts/tmp/withdraw-old-handler-native.mjs',
+    runnerArgs: Object.freeze(['--chain', 'xlayer']),
+  }),
+  Object.freeze({
     key: 'robinhood',
     chainId: 4663,
     network: 'Robinhood mainnet',
@@ -43,7 +163,13 @@ export const READY_WITHDRAWALS = Object.freeze([
       '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17',
       'Robinhood old Handler',
     ),
+    newHandler: exactChecksummedAddress(
+      '0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1',
+      'Robinhood current Handler',
+    ),
     migrationRecord: 'ca/robinhood/migrations/handler-price-v2-mainnet.json',
+    deploymentRecord: 'ca/robinhood/deployments/robinhood-mainnet.json',
+    profileEvidence: 'src/ecosystems/evm/config/profiles/robinhood/addresses.ts',
     envFile: 'ca/robinhood/.env',
     runner: 'ca/robinhood/scripts/withdraw-handler-assets.mjs',
   }),
@@ -126,6 +252,7 @@ export function buildTaskProcessArgs(task, { execute = false, previewHash = null
   const args = [
     `--env-file=${envFile}`,
     runner,
+    ...(task.runnerArgs ?? []),
     '--native',
     '--confirm-handler',
     task.oldHandler,
@@ -140,10 +267,46 @@ export function buildTaskProcessArgs(task, { execute = false, previewHash = null
 }
 
 function assertTaskFiles(task) {
-  for (const relativePath of [task.migrationRecord, task.envFile, task.runner]) {
+  for (const relativePath of [
+    task.migrationRecord,
+    task.deploymentRecord,
+    task.profileEvidence,
+    task.envFile,
+    task.runner,
+  ]) {
     if (!existsSync(path.resolve(repositoryRoot, relativePath))) {
       throw new Error(`Required ${task.key} withdrawal file is missing: ${relativePath}`);
     }
+  }
+  const migration = JSON.parse(
+    readFileSync(path.resolve(repositoryRoot, task.migrationRecord), 'utf8'),
+  );
+  const deployment = JSON.parse(
+    readFileSync(path.resolve(repositoryRoot, task.deploymentRecord), 'utf8'),
+  );
+  const profileEvidence = readFileSync(
+    path.resolve(repositoryRoot, task.profileEvidence),
+    'utf8',
+  );
+  if (migration.chainId !== task.chainId || deployment.chainId !== task.chainId) {
+    throw new Error(`${task.key} migration/deployment chain ID mismatch`);
+  }
+  if (migration.oldHandler?.address !== task.oldHandler) {
+    throw new Error(`${task.key} frozen old Handler mismatch`);
+  }
+  if (
+    migration.newHandler?.address !== task.newHandler
+      || deployment.handlerAddress !== task.newHandler
+      || !profileEvidence.includes(task.newHandler)
+  ) {
+    throw new Error(`${task.key} current Handler is not consistently switched to V2`);
+  }
+  if (
+    migration.frontendSwitch?.status !== 'completed'
+      || migration.withdrawal?.status !== 'pending-user-command'
+      || migration.withdrawal?.txHash !== null
+  ) {
+    throw new Error(`${task.key} withdrawal migration state is not ready`);
   }
 }
 

@@ -11,19 +11,30 @@ import {
 } from './withdraw-old-handler-native-batch.mjs';
 
 const ROBINHOOD_OLD_HANDLER = '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17';
+const BSC_OLD_HANDLER = '0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48';
 
-test('freezes the full checksummed Robinhood V1 Handler address', () => {
-  assert.equal(READY_WITHDRAWALS.length, 1);
-  assert.equal(READY_WITHDRAWALS[0].oldHandler, ROBINHOOD_OLD_HANDLER);
-  assert.equal(READY_WITHDRAWALS[0].oldHandler.length, 42);
+test('freezes all seven full checksummed V1 Handler addresses', () => {
+  assert.equal(READY_WITHDRAWALS.length, 7);
+  assert.deepEqual(READY_WITHDRAWALS.map((task) => task.key), [
+    'bsc',
+    'base',
+    'ethereum',
+    'arbitrum',
+    'pgp',
+    'xlayer',
+    'robinhood',
+  ]);
+  assert.equal(READY_WITHDRAWALS[0].oldHandler, BSC_OLD_HANDLER);
+  assert.equal(READY_WITHDRAWALS[6].oldHandler, ROBINHOOD_OLD_HANDLER);
+  assert.equal(READY_WITHDRAWALS.every((task) => task.oldHandler.length === 42), true);
 });
 
-test('reports Robinhood ready and keeps the other six chains pending', () => {
+test('reports all seven chain migrations ready', () => {
   assert.deepEqual(getBatchReadiness(), {
-    ready: false,
-    readyCount: 1,
+    ready: true,
+    readyCount: 7,
     requiredCount: 7,
-    missing: ['bsc', 'base', 'ethereum', 'arbitrum', 'pgp', 'xlayer'],
+    missing: [],
   });
 });
 
@@ -44,7 +55,9 @@ test('builds a native-only preview command without execution flags', () => {
   assert.equal(args.includes('--native'), true);
   assert.equal(args.includes('--token'), false);
   assert.equal(args.includes('--execute'), false);
-  assert.equal(args.at(-1), ROBINHOOD_OLD_HANDLER);
+  assert.equal(args.includes('--chain'), true);
+  assert.equal(args.includes('bsc'), true);
+  assert.equal(args.at(-1), BSC_OLD_HANDLER);
 });
 
 test('requires a fresh per-chain preview hash for executable child arguments', () => {
