@@ -62,7 +62,7 @@ export function buildFinalQuoteRequest(
     quoteSide: previewRequest.quoteSide,
     slippageBps: previewRequest.slippageBps,
     feeMode: previewRequest.feeMode,
-    feeConfigVersion: previewRequest.feeConfigVersion ?? '8',
+    feeConfigVersion: previewRequest.feeConfigVersion ?? '9',
     amountIn: previewRequest.amountIn,
     amountOutMin: preview.amountOutMin,
     user,

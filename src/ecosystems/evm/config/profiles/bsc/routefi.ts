@@ -1,10 +1,11 @@
 import type { EvmRouteFiProfile } from '../../chain-registration';
 import { EVM_SWAP_TRANSACTION_POLICY } from '../../swap-transaction-policy';
 
-// User-provided deployment; EIP-55 checksum and non-empty BSC runtime verified on 2026-08-13.
-// Explorer: https://bscscan.com/address/0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7
+// User-provided deployment; EIP-55 checksum, non-empty BSC runtime, fixed-route selectors,
+// and non-proxy EIP-1967 slots verified on 2026-08-13.
+// Explorer: https://bscscan.com/address/0x5676367988904FDc749ADC994686Bbb1DB2e2184
 export const BSC_ROUTEFI_SWAP_EXECUTOR_ADDRESS =
-  '0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7' as const;
+  '0x5676367988904FDc749ADC994686Bbb1DB2e2184' as const;
 
 export const BSC_ROUTEFI_PROFILE = {
   chainId: 56,

@@ -310,7 +310,7 @@ describe('handler tax simulation', () => {
     const decoded = decodeFunctionData({ abi: handlerTaxAbi, data: call.mock.calls[0][0].data });
     expect(decoded.args[0]).toEqual({
       quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
-      swapExecutor: '0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7',
+      swapExecutor: '0x5676367988904FDc749ADC994686Bbb1DB2e2184',
     });
     expect(result).toMatchObject({
       status: 'success',
@@ -520,7 +520,7 @@ describe('handler tax simulation', () => {
     expect(decoded.functionName).toBe('simulateTokenTaxesWithRoutes');
     expect(decoded.args[0]).toEqual({
       quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
-      swapExecutor: '0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7',
+      swapExecutor: '0x5676367988904FDc749ADC994686Bbb1DB2e2184',
     });
     const request = decoded.args[1] as { buyExpectedOut: bigint; base: { buyParams: { feeMode: number }; sellParams: { feeMode: number } } };
     expect(request.buyExpectedOut).toBe(1000n);

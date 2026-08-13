@@ -7,7 +7,7 @@ export const BSC_EVM_CHAIN_REGISTRATION = {
     descriptor: getEvmChainDescriptor(56),
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
     expectedBlockTimeMs: 450,
-    feeConfigVersion: '8',
+    feeConfigVersion: '9',
     explorer: { url: 'https://bscscan.com' },
     wrappedNative: {
       symbol: 'WBNB',

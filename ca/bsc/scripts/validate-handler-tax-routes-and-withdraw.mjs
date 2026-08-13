@@ -29,7 +29,7 @@ const WBNB = '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c';
 // User-confirmed BSC deployments; local EIP-55 validation passed.
 const ROUTEFI_CONTRACTS = {
   quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
-  swapExecutor: '0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7',
+  swapExecutor: '0x5676367988904FDc749ADC994686Bbb1DB2e2184',
 };
 const QUOTE_ENGINE = ROUTEFI_CONTRACTS.quoteEngine;
 const SWAP_EXECUTOR = ROUTEFI_CONTRACTS.swapExecutor;
@@ -863,9 +863,9 @@ function logPairedTaxResult(label, buyQuote, sellQuote, decoded) {
   );
   const pairedToken = buyQuote.route.legs.at(-1)?.tokenOut;
   if (pairedToken?.toLowerCase() === KELL_TOKEN.toLowerCase()) {
-    // Live route selection plus integer rounding can move the observed 590 bps tax by up to 2 bps.
-    assert(buyTaxBps >= 589 && buyTaxBps <= 592, `KELL buy tax mismatch: ${buyTaxBps}`);
-    assert(sellTaxBps >= 589 && sellTaxBps <= 592, `KELL sell tax mismatch: ${sellTaxBps}`);
+    // The current executor observes KELL's 3% tax; integer rounding yields 299/300 bps.
+    assert(buyTaxBps >= 299 && buyTaxBps <= 300, `KELL buy tax mismatch: ${buyTaxBps}`);
+    assert(sellTaxBps >= 299 && sellTaxBps <= 300, `KELL sell tax mismatch: ${sellTaxBps}`);
   }
 }
 

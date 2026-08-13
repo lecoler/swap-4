@@ -18,7 +18,7 @@
   "frontendSwitch": {
     "status": "not-started",
     "commit": null,
-    "schemaVersion": "bsc-handler-v4-cheese",
+    "schemaVersion": "bsc-handler-v5-cheese",
     "switchedAt": null
   },
   "stabilityWindow": {

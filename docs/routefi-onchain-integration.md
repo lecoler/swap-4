@@ -24,7 +24,7 @@
 
 | 网络 | Chain ID | QuoteEngine | SwapExecutor / ApprovalSpender | Handler |
 | --- | ---: | --- | --- | --- |
-| BSC Mainnet | `56` | `0x2c4d3753396133b928115d3f77E5E616bCB93eAa` | `0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7` | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` |
+| BSC Mainnet | `56` | `0x2c4d3753396133b928115d3f77E5E616bCB93eAa` | `0x5676367988904FDc749ADC994686Bbb1DB2e2184` | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` |
 | Base Mainnet | `8453` | `0xfE9A402B9684f0B1899CCc47C9A064B2D09CefD1` | `0xF497cD44341ECeb9127d5B63cf0823e34A7724F0` | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` |
 | Ethereum Mainnet | `1` | `0x8d0E9B200739D102EdDfcBA77cb1d702ed8D1032` | `0xE017950655792c18DA965De44394BB19eDa3d309` | `0xE1710aFa506B405F99A8c6800087a63aab00148D` |
 | Arbitrum One | `42161` | `0xdC7c03c7B00441564b47C59e1d2381e7f3E9B417` | `0xa8215C372E9647834F6Ef22C33D5F58BBf97bC59` | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` |
@@ -35,7 +35,8 @@
 新授权和交易只使用当前链 Profile 的 SwapExecutor。授权管理额外保留 BSC 实际发布过的旧
 `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9`、
 `0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc`、
-`0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`，以及本次迁移前的 Base
+`0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`、
+`0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7`，以及本次迁移前的 Base
 `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3`、Ethereum
 `0xA0307F12D66F114465fFAE0De33041E22587812B`、Arbitrum
 `0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`、PGP
@@ -45,7 +46,14 @@
 授权或交易构造。未实际发布的 BSC 候选 SwapExecutor
 `0xccb3bf1076c8CFe575D94D2AfA923fd0AB862396` 不进入授权管理扫描范围。
 
-七条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps。交易 deadline 统一复用 `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 `1200` 秒（20 分钟），不复用链级询价 freshness。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离；本次 BSC SwapExecutor 迁移已把 `feeConfigVersion` 从 `7` 提升到 `8`、Handler schema 从 `v2` 提升到 `v3`，避免复用旧交易合约上下文的 route、quote、价格或测税缓存。Base、Ethereum、Arbitrum、PGP、X Layer 的最近一次合约迁移均已把各自 `feeConfigVersion` 从 `1` 提升到 `2`，并把 Handler 价格缓存身份绑定当前 QuoteEngine。
+七条 EVM 链的 Native sentinel 均为 `0x0000000000000000000000000000000000000000`，RouteFi 配置滑点为 `100` bps。交易 deadline 统一复用 `EVM_SWAP_TRANSACTION_POLICY`，当前默认值为 `1200` 秒（20 分钟），不复用链级询价 freshness。各链的 fee 配置与 route/quote cache 按 Chain ID 隔离；本次 BSC SwapExecutor 迁移已把 `feeConfigVersion` 从 `8` 提升到 `9`、Handler schema 从 `v3` 提升到 `v4`，避免复用旧交易合约上下文的 route、quote、价格或测税缓存。Base、Ethereum、Arbitrum、PGP、X Layer 的最近一次合约迁移均已把各自 `feeConfigVersion` 从 `1` 提升到 `2`，并把 Handler 价格缓存身份绑定当前 QuoteEngine。
+
+当前 BSC QuoteEngine 与 SwapExecutor 均为用户提供地址。2026-08-13 已在 BNB Chain 官方
+公共 RPC 与独立 PublicNode 上复核新 SwapExecutor：两端 runtime 完全一致，为 `22647`
+bytes；runtime hash 为
+`0xfbcc4c9b7b9915b2d767f81cb23aa57d5243b20b3f501f3d9971883d6f1b5b47`，固定路线 Exact
+Input/Output selector 均存在，EIP-1967 implementation/admin/beacon 三槽均为零。QuoteEngine
+保持不变。Handler 现价、测税、固定 Route 与 Cheese 候选只读验证均通过；未发送任何链上交易。
 
 当前 Base 与 Ethereum，以及最近一次 Arbitrum、PGP 与 X Layer 迁移使用的 RouteFi 地址均由用户提供并由用户确认；依照迁移要求，仓库未对这些新地址执行链上复核，并沿用既有 ABI。X Layer 的历史固定区块证据仅对应此前部署和既有 Adapter，不作为当前 QuoteEngine/SwapExecutor 的验证结论。其官方 Uniswap V3
 Swap venue 使用 Adapter `0x9e097dCE445dA9F267993789252Df48cfBffADc6`。Factory、SwapRouter02、

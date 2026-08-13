@@ -48,7 +48,7 @@ import {
   setRouteFiRouteCacheEntry,
 } from '../../src/ecosystems/evm/features/swap/quote/routefi-route-cache';
 import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
-import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
@@ -386,7 +386,7 @@ function routeFiContextFromReadItem(item: { callData: `0x${string}` }, chainId: 
     quoteSide: exactIn ? 'exactIn' : 'exactOut',
     slippageBps,
     feeMode: 'FROM_INPUT',
-    feeConfigVersion: '8',
+    feeConfigVersion: getChain(chainId).feeConfigVersion,
   };
 }
 
@@ -698,7 +698,7 @@ async function mockAggregateReadPlan(input: {
           quoteSide: 'exactIn',
           slippageBps: 100,
           feeMode: 'FROM_INPUT',
-          feeConfigVersion: '8',
+          feeConfigVersion: getChain(input.chainId).feeConfigVersion,
         });
         const value = { token, buyQuote, reverseRoute, routeHash: reverseHash };
         items[item.id] = { success: true, returnData: '0x', value };
@@ -1793,7 +1793,7 @@ describe('SwapPage quote timing', () => {
       quoteSide: 'exactIn',
       slippageBps: 100,
       feeMode: 'FROM_INPUT',
-      feeConfigVersion: '8',
+      feeConfigVersion: getChain(56).feeConfigVersion,
     };
     const historyContext: QuoteRequestContext = {
       chainId: 56,
@@ -1804,7 +1804,7 @@ describe('SwapPage quote timing', () => {
       quoteSide: 'exactIn',
       slippageBps: 787,
       feeMode: 'FROM_INPUT',
-      feeConfigVersion: '8',
+      feeConfigVersion: getChain(56).feeConfigVersion,
     };
     const currentPairAmountOut = 300n * 10n ** 18n;
     const historyAmountOut = 250n * 10n ** 18n;

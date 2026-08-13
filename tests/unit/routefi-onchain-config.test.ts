@@ -31,12 +31,12 @@ describe('RouteFi Onchain config', () => {
       chainId: 56,
       contracts: {
         quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
-        swapExecutor: '0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7',
+        swapExecutor: '0x5676367988904FDc749ADC994686Bbb1DB2e2184',
       },
       defaultSlippageBps: 100,
       defaultDeadlineSeconds: 1_200,
     });
-    expect(getChain(56).feeConfigVersion).toBe('8');
+    expect(getChain(56).feeConfigVersion).toBe('9');
   });
 
   it('returns the enabled Ethereum QuoteEngine and SwapExecutor config', () => {

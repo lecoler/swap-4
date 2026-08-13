@@ -136,7 +136,7 @@ runtime state override 验证；四个进行中样本的 Handler USD 价格与�
 | 名称 | BSC 地址 / 数值 |
 | --- | --- |
 | QuoteEngine 调用参数 | `0x2c4d3753396133b928115d3f77E5E616bCB93eAa`（当前 BSC 前端配置；不固化进 Handler runtime） |
-| SwapExecutor 调用参数 | `0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7`（当前 BSC 前端配置及 approve spender；不固化进 Handler runtime） |
+| SwapExecutor 调用参数 | `0x5676367988904FDc749ADC994686Bbb1DB2e2184`（当前 BSC 前端配置及 approve spender；不固化进 Handler runtime） |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | BNB/USD Chainlink | `0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE` |
 | Uniswap V4 StateView | `0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4` |
@@ -216,9 +216,25 @@ BNB 样本资金来源：
 
 ## 方法实测记录
 
-2026-08-11 按已由用户确认的 BSC 部署完成活动配置切换：
+2026-08-13 按用户提供参数更新 BSC RouteFi 活动配置：
 
-- 当前 QuoteEngine 为 `0x2c4d3753396133b928115d3f77E5E616bCB93eAa`，当前
+- QuoteEngine 保持 `0x2c4d3753396133b928115d3f77E5E616bCB93eAa`；SwapExecutor 与 approve
+  spender 切换为 `0x5676367988904FDc749ADC994686Bbb1DB2e2184`。
+- 三个地址（QuoteEngine、新旧 SwapExecutor）的 EIP-55 校验均通过；BNB Chain 官方公共 RPC
+  与独立 PublicNode 返回的新 SwapExecutor runtime 完全一致，为 `22647` bytes，hash 为
+  `0xfbcc4c9b7b9915b2d767f81cb23aa57d5243b20b3f501f3d9971883d6f1b5b47`。固定路线 Exact
+  Input/Output selector 均存在，EIP-1967 implementation/admin/beacon 三槽均为空。
+- Handler 继续通过 `RouteFiContracts` 接收调用参数，无需重新部署；前端 Profile、Handler
+  价格/测税参数、验证脚本与缓存身份已同步切换。旧 SwapExecutor
+  `0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7` 与新地址均以“MuskSwap交易路由”进入授权管理，
+  旧地址只用于发现并撤销历史 allowance。
+- BSC Handler 的现价、测税、固定 Route 与 Cheese 候选验证均通过；新 SwapExecutor 下
+  KELL 双向测税结果为买入 `300` bps、卖出 `299` bps（整数舍入），USDT 双向均为 `0`
+  bps。全部验证均为只读调用或 state override，未签名、未广播链上交易。
+
+2026-08-11 按当时已由用户确认的 BSC 部署完成活动配置切换：
+
+- 当时 QuoteEngine 为 `0x2c4d3753396133b928115d3f77E5E616bCB93eAa`，当时
   SwapExecutor / approve spender 为 `0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7`；两者本地
   EIP-55 校验通过。按本次要求未重复执行链上 bytecode、询价或交易模拟确认。
 - 前端 RouteFi、Handler 价格/测税调用参数、开发验证脚本和回归断言已原子更新；Handler

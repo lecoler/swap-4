@@ -59,7 +59,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     key: 'bsc',
     name: 'BSC',
     geckoNetwork: 'bsc',
-    feeConfigVersion: '8',
+    feeConfigVersion: '9',
     expectedBlockTimeMs: 450,
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
     blockExplorerUrl: 'https://bscscan.com',
