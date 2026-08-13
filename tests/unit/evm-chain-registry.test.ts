@@ -117,7 +117,7 @@ describe('lazy typed EVM chain registry', () => {
           routeFi: true,
           handler: 'legacy',
           poolDetection: true,
-          internalPools: ['fourmeme', 'flap', 'openfour'],
+          internalPools: ['fourmeme', 'flap', 'openfour', 'cheese'],
           marketFallback: 'strict-pair',
         },
       },

@@ -1,6 +1,7 @@
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
+import type { CheeseRuntime } from '../../../domains/quotes/internal/cheese-quote-model';
 import type { Token } from '../../../domains/routefi/types';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
@@ -48,4 +49,5 @@ export interface InternalModeInitState {
   match: InternalPoolMatch;
   raisedToken: Token;
   openFourRuntime?: OpenFourRuntime;
+  cheeseRuntime?: CheeseRuntime;
 }

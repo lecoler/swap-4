@@ -24,7 +24,7 @@ export const BSC_EVM_CHAIN_REGISTRATION = {
       routeFi: true,
       handler: 'legacy',
       poolDetection: true,
-      internalPools: ['fourmeme', 'flap', 'openfour'],
+      internalPools: ['fourmeme', 'flap', 'openfour', 'cheese'],
       marketFallback: 'strict-pair',
       riskDetection: true,
       kline: true,

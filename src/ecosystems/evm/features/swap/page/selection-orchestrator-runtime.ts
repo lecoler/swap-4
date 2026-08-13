@@ -65,7 +65,7 @@ function isAbortError(error: unknown): boolean {
 }
 
 function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
-  return mode === 'fourmeme' || mode === 'flap' || mode === 'openfour';
+  return mode === 'fourmeme' || mode === 'flap' || mode === 'openfour' || mode === 'cheese';
 }
 
 function fallbackToRouteFi(input: SelectionOrchestratorRuntimeInput): void {

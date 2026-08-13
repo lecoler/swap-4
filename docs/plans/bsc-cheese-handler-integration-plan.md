@@ -1,7 +1,9 @@
 # BSC Cheese 内盘交易接入计划
 
-状态：范围与执行门槛已收敛；Handler 候选与 BSC 主网只读验证已通过，前端尚未接入，新 Handler
-尚未部署。P1/P2 当前没有已知外部阻塞，P3 及之后按阶段等待用户明确命令。
+状态：P1 前端实现与 P1.5 本地迁移工具已完成，Cheese 专项主网只读、单元、构建和桌面/移动端
+mock E2E 已通过；新 Handler 尚未部署，生产 Handler 地址未改，未签名或广播任何交易。P2 的
+组合 BSC 门禁仍被既有 V2 验证器引用的首个固定代币已不在当前生产 Token List 所阻塞；该问题不在
+本次 Cheese 改动范围内，P3 不放行。
 
 更新时间：2026-08-13
 
@@ -188,7 +190,7 @@ pnpm run validate:handler:bsc:cheese:candidate
 ```
 
 该命令只编译候选并执行 `eth_call` / state override，不读取私钥、不签名、不广播交易。
-2026-08-13 本次计划复核在 BSC block `115688834` 再次通过：runtime `21751` bytes、六样本
+2026-08-13 本次实施复核在 BSC block `115701508` 再次通过：runtime `21751` bytes、六样本
 `4/4/4/4/0/0`、既有模式 `1/2/3/0`、20 项批量检测/现价及双向官方 quote 均正常。
 
 ## 5. RPC 与数据流设计
@@ -478,38 +480,41 @@ P1/P2 期间按以下方式收敛：
 
 ### P1：前端实现，保持生产配置不变
 
-- [ ] 完成类型、BSC capability、resolver、共享 Cheese model、init runtime、quote source 和 lazy
+- [x] 完成类型、BSC capability、resolver、共享 Cheese model、init runtime、quote source 和 lazy
   mode；
-- [ ] 完成池指定募集币的自动归一化、未知 ERC-20 session metadata 和方向竞态保护；
-- [ ] 完成通用详情字段映射；
-- [ ] 完成原生/ERC-20 募集币买入、token 卖出、按输入资产 allowance 和 final trade；
-- [ ] 完成严格的 `AutoFinalizeAborted` 模拟回退和 Cheese 原生 MAX Gas profile；
-- [ ] 补齐所有显式分发点及穷尽检查；
-- [ ] 扩展 BSC Playwright RPC mock，使其能够返回 Handler kind `4`、Cheese pool/runtime、官方报价、
+- [x] 完成池指定募集币的自动归一化、未知 ERC-20 session metadata 和方向竞态保护；
+- [x] 完成通用详情字段映射；
+- [x] 完成原生/ERC-20 募集币买入、token 卖出、按输入资产 allowance 和 final trade；
+- [x] 完成严格的 `AutoFinalizeAborted` 模拟回退和 Cheese 原生 MAX Gas profile；
+- [x] 补齐所有显式分发点及穷尽检查；
+- [x] 扩展 BSC Playwright RPC mock，使其能够返回 Handler kind `4`、Cheese pool/runtime、官方报价、
   allowance、税率和 Gas 结果，供部署前 UI 全链路测试；
-- [ ] 不修改当前生产 Handler 地址。
+- [x] 未修改当前生产 Handler 地址。
 
 ### P1.5：BSC 迁移工具准备，只修改本地文件
 
-- [ ] 按 8.1 复用默认 BSC 迁移清单并初始化为 `bsc-handler-cheese-v1`；
-- [ ] 更新共享配置中的 BSC migration id，合并并移除重复的 Cheese 迁移清单，统一
+- [x] 按 8.1 复用默认 BSC 迁移清单并初始化为 `bsc-handler-cheese-v1`；
+- [x] 更新共享配置中的 BSC migration id，合并并移除重复的 Cheese 迁移清单，统一
   deploy/verify/fund/withdraw 的读取路径；
-- [ ] 为清单、迁移 id、旧 Handler、稳定观察门禁和各工具读取路径增加测试；
-- [ ] 不运行部署、充值或提现 execute，不修改其他链清单。
+- [x] 为清单、迁移 id、旧 Handler、稳定观察门禁和各工具读取路径增加测试；
+- [x] 未运行部署、充值或提现 execute，未修改其他链清单。
 
 ### P2：本地与主网只读验收
 
-- [ ] 单元测试、lint、i18n、build 全部通过；
-- [ ] 六个固定样本完成选币、价格、详情和双向官方报价；
-- [ ] 完成买入两种方法的模拟分支、原生/ERC-20 募集币分支、卖出 allowance 与 Gas 估算；当前
+- [x] 单元测试、lint、i18n、build 全部通过；
+- [x] 六个固定样本完成选币、价格、详情和双向官方报价；
+- [x] 完成买入两种方法的模拟分支、原生/ERC-20 募集币分支、卖出 allowance 与 Gas 估算；当前
   没有真实 ERC-20 募集池的分支使用 mock/state override，不伪造主网已验证结论；
-- [ ] 对 1%/2% 样本用 `eth_call` / state override 确认官方 quote、模拟到账与税率展示口径，
-  排除重复扣税；
-- [ ] 回归 FourMeme、OpenFour、Flap、RouteFi 和 V2 子币；
-- [ ] 部署前使用本地 `pnpm dev` 和扩展后的 BSC RPC mock/Playwright 验证 Cheese 完整 UI 的桌面、
+- [x] 对 1%/2% 样本用 `eth_call` / state override 确认官方 quote 与税率，并用共享 model 单测确认
+  官方 quote 作为唯一输出基数、不在前端重复扣税；
+- [x] FourMeme、OpenFour、Flap、RouteFi 和 V2 子币的全量单元测试及 49 项 E2E 回归通过；
+- [x] 使用扩展后的 BSC RPC mock/Playwright 验证 Cheese 完整 UI 的桌面、
   移动端交互；Control Chrome 留到新 Handler 部署后的 P5 实链联调，此阶段不声称生产 Handler
   已能返回 kind `4`；
-- [ ] 不签名、不广播真实买卖。
+- [x] 未签名、未广播真实买卖；
+- [ ] `pnpm run validate:handler:bsc` 组合门禁恢复全绿：当前 Cheese、价格、测税和 V2 安全 Harness
+  均通过，但 V2 主网路由脚本因历史固定代币不在当前生产 Token List 中而退出；不通过削弱断言或
+  改动 V2 业务规则来绕过。
 
 P2 的主网事实与 UI 验收分开取证：六个真实样本、真实 PoolManager 状态和官方 quote 由
 `eth_call/state override` 脚本验证；尚未部署的 Handler 和前端交易生命周期由确定性的 RPC mock
@@ -558,6 +563,8 @@ decimals、余额、calldata 和详情格式化 mock/state override 测试全部
 
 ```bash
 pnpm run validate:handler:bsc:cheese:candidate
+# 新 Handler 部署后使用；当前阶段不执行：
+pnpm run validate:handler:bsc:cheese -- --handler <EIP-55 新 Handler 地址>
 pnpm run validate:handler:bsc
 pnpm run lint
 pnpm run test:unit
@@ -610,8 +617,11 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
 
 ## 11. 当前阻塞判断与放行条件
 
-- P1/P1.5/P2：当前没有已知外部阻塞，可以连续完成开发、mock、state override、单测、lint、i18n、
-  build 和浏览器验收；
+- P1/P1.5：已完成；生产 Handler、其他链清单和所有链上状态均未修改；
+- P2：Cheese 专项、全量单元、build 与全量 E2E 已通过；组合 `validate:handler:bsc` 仍被既有 V2
+  验证器的 Token List 前置断言阻塞。失败地址为
+  `0x64e4fea6e4f3637025c7bcd878e2b238b01f7d4e`，脚本尚未执行到 V2 主网路由向量；这不是 Cheese
+  回归，但按门禁规则修复或由用户确认如何维护该 V2 样本前，P2 不标记整体完成；
 - P3：技术前置条件是 P2 全绿、BSC 清单一致、部署 owner 与当前 Handler owner 一致且钱包余额满足
   preview；真正部署仍以用户明确命令为放行条件；
 - P4：技术前置条件是新 Handler 部署验收通过；充值需要用户单独命令，部署授权不自动包含充值；
@@ -620,5 +630,5 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
 - 当前缺少真实 ERC-20 募集池仅限制“主网实池证据”，不阻塞按池指定募集币的通用实现与发布；
 - 旧 Handler 提现不属于完成本计划的条件，也不会因稳定观察结束而自动执行。
 
-因此，本计划可以完成，但不是无人值守的一次性执行：开发和只读验收可直接推进，部署、充值、生产
-切换分别等待用户命令，稳定观察按时间门禁完成。
+因此，当前已执行到 P2 并在组合门禁处停止。不得进入 P3；部署、充值、生产切换及旧 Handler
+提现仍分别等待用户明确命令。

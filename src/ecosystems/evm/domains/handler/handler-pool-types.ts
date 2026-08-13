@@ -33,6 +33,7 @@ export function handlerPoolKindFromValue(value: bigint | number): HandlerPoolKin
   if (numeric === 1) return 'fourmeme';
   if (numeric === 2) return 'openfour';
   if (numeric === 3) return 'flap';
+  if (numeric === 4) return 'cheese';
   return 'unknown';
 }
 
@@ -51,6 +52,7 @@ export function handlerPriceKindFromPoolKind(kind: HandlerPoolKind): HandlerPric
   if (kind === 'fourmeme') return PriceKind.FourMeme;
   if (kind === 'openfour') return PriceKind.OpenFour;
   if (kind === 'flap') return PriceKind.Flap;
+  if (kind === 'cheese') return PriceKind.Cheese;
   return PriceKind.RouteFi;
 }
 

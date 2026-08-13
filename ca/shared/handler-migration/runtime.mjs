@@ -1,5 +1,10 @@
 import { getHandlerMigrationChain } from './chains.mjs';
 
+export function handlerMigrationAction(config, operation) {
+  const migrationId = config.migrationId ?? `${config.slug}-handler-price-v2`;
+  return `${operation}-${migrationId}`;
+}
+
 export function sanitizeMigrationError(error) {
   const message = error instanceof Error ? error.message : String(error);
   return message

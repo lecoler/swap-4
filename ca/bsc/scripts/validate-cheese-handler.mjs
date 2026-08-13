@@ -128,6 +128,16 @@ const handlerAbi = parseAbi([
   'function getTokenPricesV2((address quoteEngine,address swapExecutor) routeFi,(uint8 kind,address token)[] requests) returns ((uint8 status,uint8 source,uint256 priceUsdMantissa,int32 priceUsdExponent10,uint256 quoteSpotDeviationBps)[] results)',
 ]);
 
+function parseArguments(args) {
+  if (!args.length) return { handler: null };
+  if (args.length !== 2 || args[0] !== '--handler') {
+    throw new Error('Usage: validate-cheese-handler.mjs [--handler <exact EIP-55 address>]');
+  }
+  const handler = getAddress(args[1]);
+  assert(handler === args[1], `--handler must use its exact EIP-55 checksum: ${handler}`);
+  return { handler };
+}
+
 function assert(condition, message) {
   if (!condition) throw new Error(message);
 }
@@ -352,33 +362,38 @@ async function inspectSample(client, sample, blockNumber) {
   };
 }
 
-async function callCandidate(client, runtimeObject, functionName, args, blockNumber) {
+async function callHandler(client, runtimeObject, handler, functionName, args, blockNumber) {
   const data = encodeFunctionData({ abi: handlerAbi, functionName, args });
   const result = await client.call({
-    to: CANDIDATE_HANDLER,
+    to: handler ?? CANDIDATE_HANDLER,
     data,
     blockNumber,
-    stateOverride: [{ address: CANDIDATE_HANDLER, code: `0x${runtimeObject}` }],
+    ...(handler ? {} : { stateOverride: [{ address: CANDIDATE_HANDLER, code: `0x${runtimeObject}` }] }),
   });
-  assert(result.data, `candidate Handler ${functionName} returned no data`);
+  assert(result.data, `${handler ? 'deployed' : 'candidate'} Handler ${functionName} returned no data`);
   return decodeFunctionResult({ abi: handlerAbi, functionName, data: result.data });
 }
 
-async function validateCandidateHandler(client, runtimeObject, samples, blockNumber) {
+async function validateHandler(client, runtimeObject, handler, samples, blockNumber) {
   const tokens = samples.map((sample) => sample.token);
-  const detected = await callCandidate(client, runtimeObject, 'detectTokenPoolTypes', [tokens], blockNumber);
+  const call = (functionName, args) => callHandler(
+    client,
+    runtimeObject,
+    handler,
+    functionName,
+    args,
+    blockNumber,
+  );
+  const detected = await call('detectTokenPoolTypes', [tokens]);
   const expectedPoolKinds = samples.map((sample) => (sample.expectedState === 0 ? 4 : 0));
   assert(
     detected.every((value, index) => Number(value) === expectedPoolKinds[index]),
     `Handler detection mismatch: got ${detected.join(',')}, expected ${expectedPoolKinds.join(',')}`,
   );
 
-  const existingPoolKinds = await callCandidate(
-    client,
-    runtimeObject,
+  const existingPoolKinds = await call(
     'detectTokenPoolTypes',
     [EXISTING_POOL_REGRESSION.map((sample) => sample.token)],
-    blockNumber,
   );
   assert(
     existingPoolKinds.every(
@@ -390,8 +405,8 @@ async function validateCandidateHandler(client, runtimeObject, samples, blockNum
   const activeSamples = samples.filter((sample) => sample.expectedState === 0);
   const activeRequests = activeSamples.map((sample) => ({ kind: 4, token: sample.token }));
   const [legacyPrices, scientificPrices, bnbUsdX18] = await Promise.all([
-    callCandidate(client, runtimeObject, 'getTokenPrices', [ROUTEFI_CONTRACTS, activeRequests], blockNumber),
-    callCandidate(client, runtimeObject, 'getTokenPricesV2', [ROUTEFI_CONTRACTS, activeRequests], blockNumber),
+    call('getTokenPrices', [ROUTEFI_CONTRACTS, activeRequests]),
+    call('getTokenPricesV2', [ROUTEFI_CONTRACTS, activeRequests]),
     readBnbUsdX18(client, blockNumber),
   ]);
 
@@ -413,12 +428,9 @@ async function validateCandidateHandler(client, runtimeObject, samples, blockNum
   }
 
   const launchedSamples = samples.filter((sample) => sample.expectedState !== 0);
-  const launchedCheeseResults = await callCandidate(
-    client,
-    runtimeObject,
+  const launchedCheeseResults = await call(
     'getTokenPricesV2',
     [ROUTEFI_CONTRACTS, launchedSamples.map((sample) => ({ kind: 4, token: sample.token }))],
-    blockNumber,
   );
   for (const [index, result] of launchedCheeseResults.entries()) {
     assert(
@@ -427,12 +439,9 @@ async function validateCandidateHandler(client, runtimeObject, samples, blockNum
     );
   }
 
-  const launchedRouteFiResults = await callCandidate(
-    client,
-    runtimeObject,
+  const launchedRouteFiResults = await call(
     'getTokenPricesV2',
     [ROUTEFI_CONTRACTS, launchedSamples.map((sample) => ({ kind: 0, token: sample.token }))],
-    blockNumber,
   );
   for (const [index, result] of launchedRouteFiResults.entries()) {
     const status = Number(tupleField(result, 'status', 0));
@@ -448,22 +457,16 @@ async function validateCandidateHandler(client, runtimeObject, samples, blockNum
     (_, index) => activeSamples[index % activeSamples.length],
   );
   const [maxBatchDetection, maxBatchPrices] = await Promise.all([
-    callCandidate(
-      client,
-      runtimeObject,
+    call(
       'detectTokenPoolTypes',
       [maxBatchSamples.map((sample) => sample.token)],
-      blockNumber,
     ),
-    callCandidate(
-      client,
-      runtimeObject,
+    call(
       'getTokenPricesV2',
       [
         ROUTEFI_CONTRACTS,
         maxBatchSamples.map((sample) => ({ kind: 4, token: sample.token })),
       ],
-      blockNumber,
     ),
   ]);
   assert(maxBatchDetection.every((value) => Number(value) === 4), '20-item Cheese detection batch failed');
@@ -479,11 +482,25 @@ async function validateCandidateHandler(client, runtimeObject, samples, blockNum
 }
 
 async function main() {
+  const { handler } = parseArguments(process.argv.slice(2));
   const runtimeObject = compileHandler();
   const client = createPublicClient({ chain: bsc, transport: http(BSC_RPC_URL) });
   const [chainId, blockNumber] = await Promise.all([client.getChainId(), client.getBlockNumber()]);
   assert(chainId === 56, `wrong RPC chain: expected 56, received ${chainId}`);
   assert(getAddress(CHEESE_POOL_MANAGER) === CHEESE_POOL_MANAGER, 'PoolManager checksum mismatch');
+  if (handler) {
+    const deployedCode = await client.getCode({ address: handler, blockNumber });
+    assert(deployedCode && deployedCode !== '0x', `deployed Handler ${handler} has no bytecode`);
+    assert(
+      (deployedCode.length - 2) / 2 === runtimeObject.length / 2,
+      `deployed Handler runtime size mismatch: ${(deployedCode.length - 2) / 2} != ${runtimeObject.length / 2}`,
+    );
+    assert(
+      keccak256(deployedCode) === keccak256(`0x${runtimeObject}`),
+      'deployed Handler runtime hash does not match the locally compiled candidate',
+    );
+    console.log(`deployed Handler target=${handler} runtime=${(deployedCode.length - 2) / 2} bytes`);
+  }
 
   const managerCode = await client.getCode({ address: CHEESE_POOL_MANAGER, blockNumber });
   assert(managerCode && managerCode !== '0x', 'Cheese PoolManager has no bytecode');
@@ -509,8 +526,10 @@ async function main() {
 
   const samples = [];
   for (const sample of SAMPLES) samples.push(await inspectSample(client, sample, blockNumber));
-  await validateCandidateHandler(client, runtimeObject, samples, blockNumber);
-  console.log('Cheese Handler candidate validation: PASS (read-only/state-override; no transaction broadcast)');
+  await validateHandler(client, runtimeObject, handler, samples, blockNumber);
+  console.log(handler
+    ? 'Cheese Handler deployed validation: PASS (read-only; no transaction broadcast)'
+    : 'Cheese Handler candidate validation: PASS (read-only/state-override; no transaction broadcast)');
 }
 
 main().catch((error) => {

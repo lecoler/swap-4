@@ -123,10 +123,12 @@ Git 检查点或前端构建。GoPlus 与 GeckoTerminal 使用代码内固定的
 | `validate:handler-price` | 编译并只读验证 RouteFi Handler 的价格能力和部署兼容性。 |
 | `validate:handler-tax` | 编译并验证 Handler 测税路线、提取接口及相关链上约束。 |
 | `validate:handler:bsc:price` | 从 `ca/bsc` 编译并只读验证现有 BSC Handler 的价格能力。 |
+| `validate:handler:bsc:cheese:candidate` | 编译 Cheese Handler 候选，并通过 BSC `eth_call/state override` 验证六个固定样本、kind `4`、科学计数现价和官方双向报价；不签名、不广播。 |
+| `validate:handler:bsc:cheese -- --handler <地址>` | 新 Handler 部署后，对指定 EIP-55 地址的真实 runtime 执行同一组 Cheese 只读验收。 |
 | `validate:handler:bsc:security:candidate` | 验证现有 BSC Handler 的 ABI、runtime、测税与提款安全向量；设置部署地址环境变量时同时核对链上可执行 runtime。 |
 | `validate:handler:bsc:v2-routing` | 编译独立 V2RoutingHandler，验证三个方法 ABI、runtime 大小、安全 Harness，并用当前 BSC Token List 试点代币执行 state-override 路由验证。 |
 | `validate:handler:bsc:v2-usd-price` | 用当前 BSC Token List、Router/Factory/Pair 和 BNB/USD Oracle 只读验证 V2 Token/USD reserve spot。 |
-| `validate:handler:bsc` | 顺序执行现有 BSC Handler 与独立 V2RoutingHandler 的全部部署前门禁；不签名、不广播。 |
+| `validate:handler:bsc` | 顺序执行现有 BSC Handler、Cheese 候选与独立 V2RoutingHandler 的全部部署前门禁；不签名、不广播。 |
 | `validate:pgp:candidate` | 只读验证三个 PGP RPC 的 CORS、Chain ID、Batch、legacy Gas、合约 runtime/codehash、BTCD ProxyAdmin、Factory/Pair、最低流动性和交叉偏差；不签名、不广播交易。 |
 | `validate:xlayer:candidate` | 使用 `XLAYER_ANKR_RPC_URL` 与 X Layer 官方 RPC 在固定区块复核地址、runtime、非代理槽、Token、RouteFi、五个 V2、官方 Uniswap V3 合约/四档费率/LP PositionManager、Oracle、Sequencer、Gas、CORS 与 Batch；不签名、不广播交易。 |
 | `validate:handler:base:price` | 编译 Base internal-anchor Handler，并通过 `eth_call/stateOverride` 验证内部寻路、pool spot 优先与 quote-estimate 回退。 |

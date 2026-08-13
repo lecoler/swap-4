@@ -19,6 +19,7 @@ import { readHandlerMigration } from './migration-config.mjs';
 import {
   assertNetworkFeeWithinCap,
   feePreview,
+  handlerMigrationAction,
   requiredPrivateKey,
   sanitizeMigrationError,
   takeChainArgument,
@@ -169,7 +170,7 @@ export async function fundHandlerCandidate({
     throw new Error('Funding wallet cannot cover amount plus maximum gas');
   }
   const preview = {
-    action: `fund-${config.slug}-handler-price-v2`,
+    action: handlerMigrationAction(config, 'fund'),
     chainId,
     network: config.name,
     from: account.address,
@@ -181,7 +182,7 @@ export async function fundHandlerCandidate({
     ...fees,
   };
   const previewHash = keccak256(toHex(JSON.stringify(preview)));
-  console.log(`Action: fund ${config.name} Handler price V2`);
+  console.log(`Action: fund ${config.name} Handler migration ${migration.migrationId}`);
   console.log(`Network / chain ID: ${config.name} / ${chainId}`);
   console.log(`From: ${account.address}`);
   console.log(`To Handler: ${migration.newHandler.address}`);

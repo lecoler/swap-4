@@ -18,6 +18,7 @@ describe('handler pool types', () => {
     expect(handlerPoolKindFromValue(1n)).toBe('fourmeme');
     expect(handlerPoolKindFromValue(2n)).toBe('openfour');
     expect(handlerPoolKindFromValue(3n)).toBe('flap');
+    expect(handlerPoolKindFromValue(4n)).toBe('cheese');
     expect(handlerPoolKindFromValue(99n)).toBe('unknown');
   });
 
@@ -26,6 +27,7 @@ describe('handler pool types', () => {
     expect(handlerPriceKindFromPoolKind('fourmeme')).toBe(HandlerPriceKind.FourMeme);
     expect(handlerPriceKindFromPoolKind('openfour')).toBe(HandlerPriceKind.OpenFour);
     expect(handlerPriceKindFromPoolKind('flap')).toBe(HandlerPriceKind.Flap);
+    expect(handlerPriceKindFromPoolKind('cheese')).toBe(HandlerPriceKind.Cheese);
     expect(handlerPriceKindFromPoolKind('unknown')).toBe(HandlerPriceKind.RouteFi);
   });
 

@@ -21,6 +21,7 @@ import { readHandlerMigration } from './migration-config.mjs';
 import {
   assertNetworkFeeWithinCap,
   feePreview,
+  handlerMigrationAction,
   requiredPrivateKey,
   sanitizeMigrationError,
   takeChainArgument,
@@ -187,7 +188,7 @@ export async function deployHandlerCandidate({
     throw new Error('Deployment wallet cannot cover maximum gas plus Handler funding reserve');
   }
   const preview = {
-    action: `deploy-${config.slug}-handler-price-v2`,
+    action: handlerMigrationAction(config, 'deploy'),
     chainId,
     network: config.name,
     from: account.address,
@@ -204,7 +205,7 @@ export async function deployHandlerCandidate({
     fixedFundingReservedWei: migration.fixedTaxSampleWei,
   };
   const previewHash = keccak256(toHex(JSON.stringify(preview)));
-  console.log(`Action: deploy ${config.name} Handler price V2`);
+  console.log(`Action: deploy ${config.name} Handler migration ${migration.migrationId}`);
   console.log(`Network / chain ID: ${config.name} / ${chainId}`);
   console.log(`From / owner: ${account.address}`);
   console.log(`Nonce: ${nonce}`);

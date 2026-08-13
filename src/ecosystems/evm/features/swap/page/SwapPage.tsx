@@ -827,9 +827,8 @@ export function SwapPage(props: SwapPageProps) {
     }),
     [activeInternalMatch, activeSwapMode, chainId, tokenIn, tokenOut, wallet?.account],
   );
-  // Flap 只支持 swap exact input，命中后锁定下方接收输入框。
-  const receiveInputReadonly = internalModeKind === 'flap'
-    || quoteResult?.sourceId === 'flap';
+  // Flap 与 Cheese 只支持 exact input，命中后锁定下方接收输入框。
+  const receiveInputReadonly = activeSwapMode === 'flap' || activeSwapMode === 'cheese';
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
     quoteResult,
@@ -981,6 +980,7 @@ export function SwapPage(props: SwapPageProps) {
     setExecutablePreviewKey,
     setFinalQuote,
     setInternalModeKind,
+    clearInit: setInternalModeInitState,
     setLastInternalQuoteResult,
     setPayAmount,
     setPayBalance,
@@ -996,6 +996,7 @@ export function SwapPage(props: SwapPageProps) {
     setReceiveAmount,
     setReceiveBalance,
     setStatus,
+    reselect: requestInteractiveSelectionWarmup,
   });
 
   useRouteFiRouteDiscoveryEffect({

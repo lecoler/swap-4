@@ -43,6 +43,7 @@ const CONFIGS = Object.freeze({
     slug: 'bsc',
     name: 'BSC',
     chainId: 56,
+    migrationId: 'bsc-handler-cheese-v1',
     nativeSymbol: 'BNB',
     rpcUrl: 'https://bsc-dataseed.binance.org',
     withdrawFunction: 'withdrawAllBNB',

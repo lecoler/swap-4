@@ -39,6 +39,14 @@ export function createDefaultQuoteSourceRegistry() {
       }),
     () =>
       createLazyQuoteSource({
+        id: 'cheese',
+        name: 'Cheese',
+        priority: 85,
+        supports: (context) => supportsInternalPool('cheese', context),
+        load: () => import('./internal/cheese-quote-source').then((module) => new module.CheeseQuoteSource()),
+      }),
+    () =>
+      createLazyQuoteSource({
         id: 'evm-v2-child',
         name: 'V2 Router',
         priority: 20,

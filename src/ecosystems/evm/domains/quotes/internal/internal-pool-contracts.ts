@@ -18,4 +18,10 @@ export const INTERNAL_POOL_CONTRACTS = {
       helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
     },
   },
+  cheese: {
+    56: {
+      // CheesePad BSC PoolManager，已通过官方前端产物、主网 runtime 和关键 selector 只读核验。
+      contract: '0xD9CcE715619fA9082d21375B6B37A3a0d99138F4',
+    },
+  },
 } as const;

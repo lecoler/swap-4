@@ -15,6 +15,9 @@
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
 - EVM 普通 Swap 使用 RouteFi Onchain V1，生产站点不依赖自建报价或签名
   后端；静态数据通过内容寻址 JSON 发布。
+- BSC Cheese 内盘的前端、Handler kind `4` 候选、统一迁移清单和部署前 mock/只读验收已完成；
+  当前生产 Handler 地址与能力保持不变，新 Handler 尚未部署、充值或切换。组合 BSC 门禁另被
+  既有 V2 验证器引用的固定代币不在当前生产 Token List 所阻塞，详见 Cheese 实施计划。
 - 2026-08-04 Honeypot 风险检测已兼容 GetPairs 成功返回空数组或没有当前链
   有效 pair 的代币：保留最高流动性 pair 优先路径，无 pair 时改为携带
   `chainID` 与 `forceSimulateLiquidity=true` 调用 IsHoneypot；pair 发现请求失败
@@ -47,7 +50,7 @@ Robinhood 当前人工清单见
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
-| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
+| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | 现有生产能力不变；Cheese 前端与新 Handler 候选已完成部署前实现，尚未部署、充值或切换，旧 Handler 余额未提取 |
 | Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
@@ -120,8 +123,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   独立授权成功后会以最新调度上下文刷新 executable quote，并等待新的 allowance
   decision 一并完成；期间显示“准备交易中”，失败可重试，不再回落或卡在旧的
   “检查授权中”状态。
-- BSC 保留 FourMeme、OpenFour、Flap 内盘直连模式；募集币、方向税率和可交易
-  状态以链上合约为事实源。Native 与 wrapped native 使用 WETH9 直连。
+- BSC 生产当前保留 FourMeme、OpenFour、Flap 内盘直连模式；Cheese Exact Input 的 BNB/ERC-20
+  募集币、官方报价、详情、授权和交易分支已在代码中完成，但只有未来新 Handler 返回 kind `4`
+  后才会进入。当前生产 Handler 不返回 kind `4`，因此本次代码提交不会提前启用 Cheese。
+  各内盘募集币、方向税率和可交易状态以链上合约为事实源。Native 与 wrapped native 使用 WETH9
+  直连；Cheese 例外地严格按池 `quoteToken` 匹配，非零 WBNB 仍按 ERC-20 处理。
 - BSC `evm-v2-child` 已完整启用：Token List `v2Routing` 提供 Router 与母币
   metadata，独立 V2 Routing Handler 负责寻路、固定路径刷新和 Token/USD 展示
   价格，钱包直接向同一 Router 授权与提交。该模式与 RouteFi 分包、缓存、报价、

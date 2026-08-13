@@ -7,6 +7,7 @@ export type SwapMode =
   | 'fourmeme'
   | 'flap'
   | 'openfour'
+  | 'cheese'
   | 'native-wrap'
   | 'evm-v2-child'
   | 'routefi';
@@ -28,7 +29,7 @@ export function resolveLocalSelectionContext(input: {
 function isInternalKind(
   kind: HandlerPoolKind | SwapMode | undefined,
 ): kind is Exclude<SwapMode, 'native-wrap' | 'evm-v2-child' | 'routefi'> {
-  return kind === 'fourmeme' || kind === 'flap' || kind === 'openfour';
+  return kind === 'fourmeme' || kind === 'flap' || kind === 'openfour' || kind === 'cheese';
 }
 
 export function resolveSelectionMode(input: {

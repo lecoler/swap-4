@@ -1,11 +1,28 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
 
+import { getHandlerMigrationChain } from '../../shared/handler-migration/chains.mjs';
 import { readHandlerMigration } from '../../shared/handler-migration/migration-config.mjs';
+import { handlerMigrationAction } from '../../shared/handler-migration/runtime.mjs';
 import { BSC_CHEESE_HANDLER_MIGRATION_CONFIG } from './cheese-handler-migration-config.mjs';
 import { withdrawCheeseOldHandlerBnb } from './withdraw-cheese-old-handler-bnb.mjs';
 
 test('Cheese migration freezes the current production Handler and keeps withdrawal locked', () => {
+  const sharedConfig = getHandlerMigrationChain('bsc');
+  assert.equal(BSC_CHEESE_HANDLER_MIGRATION_CONFIG.migrationFile, sharedConfig.migrationFile);
+  assert.equal(BSC_CHEESE_HANDLER_MIGRATION_CONFIG.migrationId, sharedConfig.migrationId);
+  assert.equal(
+    sharedConfig.migrationFile,
+    path.join(process.cwd(), 'ca', 'bsc', 'migrations', 'handler-price-v2-mainnet.json'),
+  );
+  assert.equal(
+    fs.existsSync(path.join(process.cwd(), 'ca', 'bsc', 'migrations', 'handler-cheese-mainnet.json')),
+    false,
+  );
+  assert.equal(handlerMigrationAction(sharedConfig, 'deploy'), 'deploy-bsc-handler-cheese-v1');
+  assert.equal(handlerMigrationAction(sharedConfig, 'fund'), 'fund-bsc-handler-cheese-v1');
   const migration = readHandlerMigration(BSC_CHEESE_HANDLER_MIGRATION_CONFIG);
   assert.equal(migration.migrationId, 'bsc-handler-cheese-v1');
   assert.equal(migration.chainId, 56);

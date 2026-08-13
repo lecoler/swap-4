@@ -69,6 +69,15 @@ describe('approval spender registry', () => {
       }]),
     }));
     expect(registry.some((item) => item.roles.some((role) => role.kind === 'internal-swap'))).toBe(true);
+    expect(registry).toContainEqual(expect.objectContaining({
+      chainId: 56,
+      address: '0xD9CcE715619fA9082d21375B6B37A3a0d99138F4',
+      roles: expect.arrayContaining([{
+        scope: 'swap',
+        kind: 'internal-swap',
+        label: 'Cheese',
+      }]),
+    }));
     expect(registry.some((item) => item.roles.some((role) => role.kind === 'liquidity-v2-router'))).toBe(true);
     expect(registry.some((item) => item.roles.some((role) => role.kind === 'liquidity-v3-position-manager'))).toBe(true);
   });

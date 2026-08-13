@@ -2,6 +2,7 @@ import { ZERO_ADDRESS } from '../../../config/chains';
 import { getFlapContracts } from '../../../domains/quotes/internal/flap-contracts';
 import { getFourMemeContracts } from '../../../domains/quotes/internal/fourmeme-contracts';
 import { getOpenFourContracts } from '../../../domains/quotes/internal/openfour-contracts';
+import { getCheeseContracts } from '../../../domains/quotes/internal/cheese-contracts';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { Address, Token } from '../../../domains/routefi/types';
 import {
@@ -16,7 +17,10 @@ function sameTokenAddress(a: string | undefined, b: string | undefined): boolean
 function internalModeSpender(chainId: number, mode: InternalPoolKind): Address | undefined {
   if (mode === 'fourmeme') return getFourMemeContracts(chainId)?.contract;
   if (mode === 'flap') return getFlapContracts(chainId)?.contract;
-  return getOpenFourContracts(chainId)?.contract;
+  if (mode === 'openfour') return getOpenFourContracts(chainId)?.contract;
+  if (mode === 'cheese') return getCheeseContracts(chainId)?.contract;
+  const exhaustive: never = mode;
+  return exhaustive;
 }
 
 export function writeInternalInitAllowance(input: {

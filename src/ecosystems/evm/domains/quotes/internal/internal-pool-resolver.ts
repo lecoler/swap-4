@@ -5,6 +5,9 @@ import { fourMemeInitAbi } from './fourmeme-init-abi';
 import { getOpenFourContracts } from './openfour-contracts';
 import { openFourInitAbi } from './openfour-init-abi';
 import { normalizeOpenFourRuntime, type OpenFourRuntime } from './openfour-mapper';
+import { getCheeseContracts } from './cheese-contracts';
+import { cheeseInitAbi } from './cheese-init-abi';
+import { requireTradeableCheeseRuntime } from './cheese-quote-model';
 import { createInternalPublicClient } from './internal-public-client';
 import { getWrappedNative } from '../../tokens/wrapped-native';
 import { isCommonToken } from '../../tokens/common-tokens';
@@ -39,7 +42,7 @@ function normalizeTokenPhase(value: unknown): number | undefined {
 }
 
 function isInternalHandlerKind(kind: HandlerPoolKind | undefined): kind is InternalPoolKind {
-  return kind === 'fourmeme' || kind === 'openfour' || kind === 'flap';
+  return kind === 'fourmeme' || kind === 'openfour' || kind === 'flap' || kind === 'cheese';
 }
 
 function isNativeWrappedEquivalent(chainId: number, left: string | undefined, right: string | undefined): boolean {
@@ -53,11 +56,24 @@ function isNativeWrappedEquivalent(chainId: number, left: string | undefined, ri
   );
 }
 
-function matchesSelectedRaisedToken(chainId: number, actualRaised: string, selectedQuoteToken: InternalPoolToken): boolean {
-  return sameAddress(actualRaised, selectedQuoteToken.address) || isNativeWrappedEquivalent(chainId, actualRaised, selectedQuoteToken.address);
+function matchesSelectedRaisedToken(
+  kind: InternalPoolKind,
+  chainId: number,
+  actualRaised: string,
+  selectedQuoteToken: InternalPoolToken,
+): boolean {
+  if (kind === 'cheese') return sameAddress(actualRaised, selectedQuoteToken.address);
+  return sameAddress(actualRaised, selectedQuoteToken.address)
+    || isNativeWrappedEquivalent(chainId, actualRaised, selectedQuoteToken.address);
 }
 
-function resolveDisplayedQuoteAsset(chainId: number, quoteAsset: string, selectedQuoteToken?: InternalPoolToken): `0x${string}` {
+function resolveDisplayedQuoteAsset(
+  kind: InternalPoolKind,
+  chainId: number,
+  quoteAsset: string,
+  selectedQuoteToken?: InternalPoolToken,
+): `0x${string}` {
+  if (kind === 'cheese') return quoteAsset.toLowerCase() as `0x${string}`;
   const wrapped = getWrappedNative(chainId);
   if (selectedQuoteToken && sameAddress(selectedQuoteToken.address, wrapped?.address)) {
     return selectedQuoteToken.address.toLowerCase() as `0x${string}`;
@@ -131,6 +147,19 @@ async function readRaisedTokenRuntime(
       };
     }
 
+    if (kind === 'cheese') {
+      const contracts = getCheeseContracts(chainId);
+      if (!contracts?.contract) return undefined;
+      const pool = await client.readContract({
+        address: contracts.contract,
+        abi: cheeseInitAbi,
+        functionName: 'getBondingCurvePoolByToken',
+        args: [mainTokenAddress as `0x${string}`],
+      });
+      const runtime = requireTradeableCheeseRuntime(pool, mainTokenAddress);
+      return { address: normalizeRaisedAddress(runtime.quoteToken) };
+    }
+
     const probe = await readOpenFourCandidate(chainId, mainTokenAddress);
     return probe?.runtime.quoteAsset
       ? { address: normalizeRaisedAddress(probe.runtime.quoteAsset) }
@@ -190,12 +219,12 @@ export async function resolveInternalPool(
   const runtime = await readRaisedTokenRuntime(kind, context.chainId, detected.mainToken.address);
   if (!runtime) return undefined;
 
-  if (!matchesSelectedRaisedToken(context.chainId, runtime.address, detected.quoteToken)) return undefined;
+  if (!matchesSelectedRaisedToken(kind, context.chainId, runtime.address, detected.quoteToken)) return undefined;
 
   return {
     kind,
     mainTokenAddress: detected.mainToken.address,
-    raisedTokenAddress: resolveDisplayedQuoteAsset(context.chainId, runtime.address, detected.quoteToken),
+    raisedTokenAddress: resolveDisplayedQuoteAsset(kind, context.chainId, runtime.address, detected.quoteToken),
     isSell: detected.mainSide === 'input',
   };
 }

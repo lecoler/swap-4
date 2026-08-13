@@ -16,6 +16,7 @@ export const NATIVE_MAX_GAS_LIMIT_BY_MODE: Readonly<Record<SwapMode, bigint>> = 
   fourmeme: 600_000n,
   openfour: 600_000n,
   flap: 600_000n,
+  cheese: 900_000n,
   routefi: 2_500_000n,
 };
 
@@ -45,7 +46,10 @@ export function buildNativeMaxGasProfileKey(input: {
 }
 
 export function resolveNativeMaxGasLimit(mode: SwapMode, profileKey: string): bigint {
-  return observedGasLimits.get(profileKey) ?? NATIVE_MAX_GAS_LIMIT_BY_MODE[mode];
+  const baseline = NATIVE_MAX_GAS_LIMIT_BY_MODE[mode];
+  const observed = observedGasLimits.get(profileKey);
+  if (mode === 'cheese') return observed && observed > baseline ? observed : baseline;
+  return observed ?? baseline;
 }
 
 export function recordNativeMaxObservedGasLimit(input: {

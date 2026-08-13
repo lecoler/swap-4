@@ -30,5 +30,6 @@ export function resolveQuoteReadyStatus(result: QuoteResult): SwapStatus {
   if (details.kind === 'fourmeme' && details.status !== undefined && details.status !== 0) return 'tradingUnavailable';
   if (details.kind === 'openfour' && details.status !== undefined && details.status !== 0) return 'tradingUnavailable';
   if (details.kind === 'flap' && details.status !== undefined && details.status !== 1) return 'tradingUnavailable';
+  if (details.kind === 'cheese' && details.status !== undefined && details.status !== 0) return 'tradingUnavailable';
   return 'previewReady';
 }

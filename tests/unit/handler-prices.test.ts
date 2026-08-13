@@ -31,6 +31,13 @@ const normal: Token = {
   decimals: 18,
 };
 
+const cheese: Token = {
+  chainId: 56,
+  address: '0x6977804f1b60068fd2f575bfd647a90739c36666',
+  symbol: 'CHEESE',
+  decimals: 18,
+};
+
 const baseToken: Token = {
   chainId: 8453,
   address: '0x2Ce1340F1d402aE75aFEb55003d7491645dB1857',
@@ -84,12 +91,14 @@ describe('handler prices', () => {
   });
 
   it('builds legacy price requests from Handler pool kinds', () => {
-    expect(buildHandlerPriceRequests([four, normal], {
+    expect(buildHandlerPriceRequests([four, normal, cheese], {
       [four.address]: 'fourmeme',
       [normal.address]: 'routefi',
+      [cheese.address]: 'cheese',
     })).toEqual([
       { kind: HandlerPriceKind.FourMeme, token: four.address },
       { kind: HandlerPriceKind.RouteFi, token: normal.address },
+      { kind: HandlerPriceKind.Cheese, token: cheese.address },
     ]);
   });
 

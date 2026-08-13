@@ -3,6 +3,7 @@ import { t } from '../../../../../shared/i18n';
 import type { Address, Token } from '../../../domains/routefi/types';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
+import type { CheeseRuntime } from '../../../domains/quotes/internal/cheese-quote-model';
 import {
   registerInternalListingToken,
   resolveInternalListingToken,
@@ -62,26 +63,36 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           import('./swap-internal-allowance'),
         ]);
         if (cancelled) return;
-        const plan = loadedMode.kind === 'fourmeme'
-          ? loadedMode.module.buildFourMemeInitPlan({
+        let plan;
+        if (loadedMode.kind === 'fourmeme') {
+          plan = loadedMode.module.buildFourMemeInitPlan({
               chainId: input.chainId,
               match,
               owner: input.owner,
               inputTokenAddress: tokenIn.address,
-            })
-          : loadedMode.kind === 'flap'
-            ? loadedMode.module.buildFlapInitPlan({
-                chainId: input.chainId,
-                match,
-                owner: input.owner,
-                inputTokenAddress: tokenIn.address,
-              })
-            : loadedMode.module.buildOpenFourInitPlan({
+            });
+        } else if (loadedMode.kind === 'flap') {
+          plan = loadedMode.module.buildFlapInitPlan({
                 chainId: input.chainId,
                 match,
                 owner: input.owner,
                 inputTokenAddress: tokenIn.address,
               });
+        } else if (loadedMode.kind === 'openfour') {
+          plan = loadedMode.module.buildOpenFourInitPlan({
+                chainId: input.chainId,
+                match,
+                owner: input.owner,
+                inputTokenAddress: tokenIn.address,
+              });
+        } else {
+          plan = loadedMode.module.buildCheeseInitPlan({
+            chainId: input.chainId,
+            match,
+            owner: input.owner,
+            inputTokenAddress: tokenIn.address,
+          });
+        }
         const init = await aggregateRuntime.executeAggregateReadPlan({
           chainId: input.chainId,
           source: `${mode}:init`,
@@ -89,6 +100,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         });
         if (cancelled) return;
         let openFourRuntime: OpenFourRuntime | undefined;
+        let cheeseRuntime: CheeseRuntime | undefined;
         let actualRaisedAddress: Address | undefined;
         if (mode === 'fourmeme') {
           const tokenInfo = init.values['fourmeme.tokenInfo'] as readonly unknown[] | undefined;
@@ -105,6 +117,14 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           if (!openFour.runtime?.exists || !openFour.runtime.quoteAsset) throw new Error(t('The current pair is not an OpenFour internal pool.'));
           openFourRuntime = openFour.runtime;
           actualRaisedAddress = openFour.runtime.quoteAsset;
+        }
+        if (loadedMode.kind === 'cheese') {
+          const cheese = loadedMode.module.buildCheeseInitContextFromAggregate({
+            match,
+            values: init.values,
+          });
+          cheeseRuntime = cheese.runtime;
+          actualRaisedAddress = cheese.quoteTokenAddress;
         }
         if (!actualRaisedAddress) throw new Error('INTERNAL_RAISED_TOKEN_MISSING');
 
@@ -127,8 +147,13 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         };
         addInternalListingToken(raisedToken);
 
-        if (!internalRaisedMatches(input.chainId, actualRaisedAddress, selectedRaisedToken)) {
-          const displayedRaisedAddress = resolveDisplayedInternalRaisedAddress(input.chainId, actualRaisedAddress, selectedRaisedToken);
+        if (!internalRaisedMatches(mode, input.chainId, actualRaisedAddress, selectedRaisedToken)) {
+          const displayedRaisedAddress = resolveDisplayedInternalRaisedAddress(
+            mode,
+            input.chainId,
+            actualRaisedAddress,
+            selectedRaisedToken,
+          );
           const displayedRaisedToken = displayedRaisedAddress && sameTokenAddress(displayedRaisedAddress, raisedToken.address)
             ? raisedToken
             : displayedRaisedAddress
@@ -140,6 +165,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
               : undefined;
           if (!cancelled && displayedRaisedToken) {
             input.resetQuoteAfterTokenChange();
+            if (mode === 'cheese') input.setActiveInternalMatch(undefined);
             addInternalListingToken(displayedRaisedToken);
             if (match.isSell) input.setTokenOut(displayedRaisedToken);
             else input.setTokenIn(displayedRaisedToken);
@@ -150,6 +176,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         const normalizedMatch: InternalPoolMatch = {
           ...match,
           raisedTokenAddress: resolveDisplayedInternalRaisedAddress(
+            mode,
             input.chainId,
             actualRaisedAddress,
             selectedRaisedToken,
@@ -170,6 +197,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           raisedToken,
         };
         if (mode === 'openfour') nextState.openFourRuntime = openFourRuntime;
+        if (mode === 'cheese') nextState.cheeseRuntime = cheeseRuntime;
         if (
           input.activeInternalMatch?.kind !== normalizedMatch.kind ||
           !sameTokenAddress(input.activeInternalMatch?.mainTokenAddress, normalizedMatch.mainTokenAddress) ||

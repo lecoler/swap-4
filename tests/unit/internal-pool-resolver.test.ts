@@ -97,6 +97,28 @@ function flapInfo(quoteTokenAddress: string, nativeToQuoteSwapEnabled = false) {
   };
 }
 
+function cheesePool(token: string, quoteToken: string, state = 0) {
+  return {
+    index: 1n,
+    owner: '0x1111111111111111111111111111111111111111',
+    token,
+    quoteToken,
+    fundManager: '0x2222222222222222222222222222222222222222',
+    router: '0x3333333333333333333333333333333333333333',
+    initialBase: 1n,
+    initialQuote: 1n,
+    totalSellingBase: 1n,
+    reserveBase: 1n,
+    reserveQuote: 1n,
+    state,
+    listedAt: 1n,
+    tokenType: 0,
+    vault: ZERO_ADDRESS,
+    vaultFactory: ZERO_ADDRESS,
+    poolDetails: '',
+  };
+}
+
 function mockHandlerKinds(kinds: Record<string, HandlerPoolKind>) {
   detectHandlerPoolTypesMock.mockResolvedValue(
     Object.fromEntries(Object.entries(kinds).map(([address, kind]) => [address.toLowerCase(), kind])),
@@ -291,6 +313,50 @@ describe('internal pool resolver', () => {
     mockOpenFourProbe(openToken.address, wbnb.address, 3);
 
     await expect(resolveInternalPool('openfour', context(openToken, usdt))).resolves.toBeUndefined();
+  });
+
+  it('detects an active Cheese pool with its exact native quote token', async () => {
+    const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
+    mockHandlerKinds({
+      [candidateToken.address]: 'cheese',
+    });
+    readContractMock.mockResolvedValue(cheesePool(candidateToken.address, ZERO_ADDRESS));
+
+    await expect(resolveInternalPool('cheese', context(bnb, candidateToken))).resolves.toEqual({
+      kind: 'cheese',
+      mainTokenAddress: candidateToken.address,
+      raisedTokenAddress: ZERO_ADDRESS,
+      isSell: false,
+    });
+    await expect(createDefaultQuoteSourceRegistry().select(context(bnb, candidateToken))).resolves.toMatchObject({
+      id: 'cheese',
+      name: 'Cheese',
+    });
+  });
+
+  it('does not treat Cheese WBNB quote pools as native BNB', async () => {
+    const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
+    mockHandlerKinds({
+      [candidateToken.address]: 'cheese',
+    });
+    readContractMock.mockResolvedValue(cheesePool(candidateToken.address, wbnb.address));
+
+    await expect(resolveInternalPool('cheese', context(bnb, candidateToken))).resolves.toBeUndefined();
+    await expect(resolveInternalPool('cheese', context(wbnb, candidateToken))).resolves.toEqual({
+      kind: 'cheese',
+      mainTokenAddress: candidateToken.address,
+      raisedTokenAddress: wbnb.address,
+      isSell: false,
+    });
+  });
+
+  it('rejects a launched Cheese pool even if Handler input is stale', async () => {
+    mockHandlerKinds({
+      [candidateToken.address]: 'cheese',
+    });
+    readContractMock.mockResolvedValue(cheesePool(candidateToken.address, usdt.address, 1));
+
+    await expect(resolveInternalPool('cheese', context(candidateToken, usdt))).resolves.toBeUndefined();
   });
 
 });

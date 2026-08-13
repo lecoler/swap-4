@@ -75,11 +75,14 @@ pnpm run validate:handler:bsc:v2-usd-price
 
 当前 `Handler.sol` 的 `CHEESE = 4` 候选使用 token `configurator()` 加 PoolManager 池反查
 识别进行中池；已发射池回到 `ROUTEFI = 0`。候选 runtime 为 `21751` bytes。六个用户样本
-已在 BSC block `115678818` 通过地址、bytecode、池状态、税率、现价、买卖报价和编译后
+已在 BSC block `115701508` 通过地址、bytecode、池状态、税率、现价、买卖报价和编译后
 runtime state override 验证；四个进行中样本的 Handler USD 价格与同区块直接计算值偏差
 均为 `0 bps`，两个已发射样本均可取得 RouteFi 现价。
 
-该候选没有部署，当前生产地址和前端 ABI/schema 均未改变。详细边界与结果见
+前端 Cheese Exact Input、池指定 BNB/ERC-20 募集币、官方报价、详情、授权、交易与严格
+`AutoFinalizeAborted` 预广播回退已完成，并保持按 mode 懒加载。默认 BSC 迁移清单已初始化为
+`bsc-handler-cheese-v1`，`newHandler` 仍为空，部署、充值、切换和旧 Handler 提现均未执行。
+该候选没有部署，当前生产地址和前端 Handler ABI/schema 均未改变。详细边界与结果见
 [`../../docs/plans/bsc-cheese-handler-integration-plan.md`](../../docs/plans/bsc-cheese-handler-integration-plan.md)。
 
 ### 上一个 USD X18 生产部署
@@ -156,6 +159,7 @@ runtime state override 验证；四个进行中样本的 Handler USD 价格与�
 - `pnpm run validate:handler-tax` 会编译当前源码，并通过 BSC `eth_call` + state override 注入隔离的 QuoteEngine、fixed-route SwapExecutor 和 ERC20 边界合约，验证 RouteFi 地址门禁、内部询价、调用方提供 Route、三腿买卖 Route、五腿拒绝、卖出实际余额校准、Route 强校验以及 owner 提款权限。设置 `TAX_HANDLER_ADDRESS` 与 `EXPECTED_HANDLER_OWNER` 后，同一脚本会改为验证已部署地址且不广播交易。
 - `pnpm run validate:handler-price` 连接 BSC 主网真实 QuoteEngine、oracle 和池状态，除 RouteFi spot 外，还会对 FourMeme、OpenFour、Flap 样本执行编译后 runtime state override，断言内盘原始募集币价格已换算为 USD X18，而不是被直接当作 USD 返回。
 - `pnpm run validate:handler:bsc:cheese:candidate` 在固定区块读取六个 Cheese 样本，并用编译后 runtime state override 验证批量池识别、Cheese/RouteFi 现价和官方买卖预估；不部署、不签名、不广播交易。
+- 新 Handler 部署后使用 `pnpm run validate:handler:bsc:cheese -- --handler <EIP-55 地址>` 对真实 runtime 执行同一组只读验收；当前未部署阶段不运行该命令。
 - 普通 solc-js `--bin --abi` 路径可能遇到 stack-too-deep，不作为部署验收方式。
 - `ca/bsc/remix.config.json` 只保存 Remix 编译设置，不锁定具体 solc 版本；Remix 里仍要手动确认 compiler 版本是 `0.8.34`。
 

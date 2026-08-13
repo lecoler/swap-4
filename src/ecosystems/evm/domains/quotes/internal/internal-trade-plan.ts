@@ -1,4 +1,4 @@
-import { encodeFunctionData } from 'viem';
+import { encodeFunctionData, toFunctionSelector } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
 import { t } from '../../../../../shared/i18n';
@@ -9,6 +9,9 @@ import { openFourTradeAbi } from './openfour-trade-abi';
 import type { FourMemeRawQuote } from './fourmeme-quote-source';
 import type { FlapRawQuote } from './flap-quote-source';
 import type { OpenFourRawQuote } from './openfour-quote-source';
+import { cheeseTradeAbi } from './cheese-trade-abi';
+import { getCheeseContracts } from './cheese-contracts';
+import type { CheeseRawQuote } from './cheese-quote-model';
 import type { QuoteResult } from '../quote-source';
 import {
   buildSwapAllowanceContextKey,
@@ -20,7 +23,9 @@ import {
 import { buildErc20ApprovalTransaction } from '../../wallet/approval-transaction';
 import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../wallet/swap-approval-mode';
 
-type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote;
+type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote | CheeseRawQuote;
+
+const AUTO_FINALIZE_ABORTED_SELECTOR = toFunctionSelector('AutoFinalizeAborted()');
 
 interface BuildInternalFinalQuoteOptions {
   chainId: number;
@@ -37,6 +42,34 @@ function isInternalRawQuote(value: unknown): value is InternalRawQuote {
 
 function isNativeToken(token: Token): boolean {
   return token.address.toLowerCase() === ZERO_ADDRESS;
+}
+
+function sameAddress(left: string, right: string): boolean {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
+function resolveCheeseTradeContract(
+  chainId: number,
+  raw: CheeseRawQuote,
+  inputToken: Token,
+): `0x${string}` {
+  const contracts = getCheeseContracts(chainId);
+  if (!contracts) throw new Error('CHEESE_UNSUPPORTED_CHAIN');
+  if (
+    inputToken.chainId !== chainId
+    || raw.quoteSide !== 'exactIn'
+    || raw.runtime.state !== 0
+    || !sameAddress(raw.runtime.token, raw.match.mainTokenAddress)
+    || !sameAddress(raw.runtime.quoteToken, raw.match.raisedTokenAddress)
+  ) {
+    throw new Error('CHEESE_TRADE_IDENTITY_CHANGED');
+  }
+
+  const expectedInput = raw.match.isSell ? raw.runtime.token : raw.runtime.quoteToken;
+  if (!sameAddress(inputToken.address, expectedInput)) {
+    throw new Error('CHEESE_INPUT_TOKEN_CHANGED');
+  }
+  return contracts.contract;
 }
 
 async function readAllowance(
@@ -165,17 +198,62 @@ function buildOpenFourSwapTx(raw: OpenFourRawQuote, inputToken: Token): TxPayloa
   };
 }
 
-function buildSwapTx(raw: InternalRawQuote, inputToken: Token): TxPayload {
+function buildCheeseSwapTx(
+  raw: CheeseRawQuote,
+  inputToken: Token,
+  tradeContract: `0x${string}`,
+): TxPayload {
+  if (raw.match.isSell) {
+    return {
+      to: tradeContract,
+      data: encodeFunctionData({
+        abi: cheeseTradeAbi,
+        functionName: 'sellBondingCurve',
+        args: [raw.runtime.fundManager, raw.inputAmount, raw.minOutputAmount],
+      }),
+    };
+  }
+
+  const args = [raw.runtime.fundManager, raw.inputAmount, raw.minOutputAmount] as const;
+  return {
+    to: tradeContract,
+    data: encodeFunctionData({
+      abi: cheeseTradeAbi,
+      functionName: 'buyBondingCurveAndGraduate',
+      args,
+    }),
+    value: isNativeToken(inputToken) ? raw.inputAmount.toString() : undefined,
+    estimateGasFallback: {
+      onRevertSelector: AUTO_FINALIZE_ABORTED_SELECTOR,
+      data: encodeFunctionData({
+        abi: cheeseTradeAbi,
+        functionName: 'buyBondingCurve',
+        args,
+      }),
+    },
+  };
+}
+
+function buildSwapTx(
+  raw: InternalRawQuote,
+  inputToken: Token,
+  cheeseTradeContract?: `0x${string}`,
+): TxPayload {
   if (raw.kind === 'fourmeme') return buildFourMemeSwapTx(raw, inputToken);
   if (raw.kind === 'openfour') return buildOpenFourSwapTx(raw, inputToken);
-  return buildFlapSwapTx(raw, inputToken);
+  if (raw.kind === 'flap') return buildFlapSwapTx(raw, inputToken);
+  if (!cheeseTradeContract) throw new Error('CHEESE_UNSUPPORTED_CHAIN');
+  return buildCheeseSwapTx(raw, inputToken, cheeseTradeContract);
 }
 
 export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOptions): Promise<FinalQuote> {
   const raw = options.quote.raw;
   if (!isInternalRawQuote(raw)) throw new Error(t('This quote source does not support the current trade.'));
 
-  const spender = raw.contracts.contract;
+  const cheeseTradeContract = raw.kind === 'cheese'
+    ? resolveCheeseTradeContract(options.chainId, raw, options.inputToken)
+    : undefined;
+  const spender = cheeseTradeContract ?? raw.contracts.contract;
   const inputAmount = raw.inputAmount;
   const allowanceSnapshot = await readAllowance(
     options.chainId,
@@ -226,6 +304,6 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
     },
     approveTxs: needApprove ? approveTxs : undefined,
     approveTx: approveTxs[0],
-    swapTx: buildSwapTx(raw, options.inputToken),
+    swapTx: buildSwapTx(raw, options.inputToken, cheeseTradeContract),
   };
 }

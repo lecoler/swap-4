@@ -110,4 +110,18 @@ describe('native MAX amount', () => {
 
     expect(resolveNativeMaxGasLimit('routefi', profileKey)).toBe(330_000n);
   });
+
+  it('keeps a 900k Cheese floor and only raises it for larger observations', () => {
+    const profileKey = buildNativeMaxGasProfileKey({
+      chainId: 56,
+      mode: 'cheese',
+      tokenIn: bnb,
+      tokenOut: token,
+    });
+
+    recordNativeMaxObservedGasLimit({ profileKey, gasLimit: 300_000n });
+    expect(resolveNativeMaxGasLimit('cheese', profileKey)).toBe(900_000n);
+    recordNativeMaxObservedGasLimit({ profileKey, gasLimit: 1_000_000n });
+    expect(resolveNativeMaxGasLimit('cheese', profileKey)).toBe(1_100_000n);
+  });
 });

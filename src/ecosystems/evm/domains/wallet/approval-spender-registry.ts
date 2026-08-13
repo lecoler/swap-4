@@ -3,6 +3,7 @@ import { loadEvmChainFeatureProfiles } from '../../config/chain-feature-profiles
 import { getFlapContracts } from '../quotes/internal/flap-contracts';
 import { getFourMemeContracts } from '../quotes/internal/fourmeme-contracts';
 import { getOpenFourContracts } from '../quotes/internal/openfour-contracts';
+import { getCheeseContracts } from '../quotes/internal/cheese-contracts';
 import type { Address } from '../routefi/types';
 
 export interface ApprovalSpenderRole {
@@ -90,6 +91,7 @@ export async function loadApprovalSpenderRegistry(
     ['FourMeme', getFourMemeContracts(chainId)?.contract],
     ['Flap', getFlapContracts(chainId)?.contract],
     ['OpenFour', getOpenFourContracts(chainId)?.contract],
+    ['Cheese', getCheeseContracts(chainId)?.contract],
   ] as const;
   for (const [label, address] of internal) {
     addSpender(spenders, chainId, address, {

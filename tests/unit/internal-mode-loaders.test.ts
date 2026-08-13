@@ -35,4 +35,14 @@ describe('internal mode loaders', () => {
     if (loaded.kind !== 'openfour') throw new Error('Expected openfour mode');
     expect(typeof loaded.module.buildOpenFourInitPlan).toBe('function');
   });
+
+  it('loads Cheese mode lazily', async () => {
+    clearInternalModeLoaderCacheForTests();
+    const loaded = await loadInternalMode('cheese');
+
+    expect(loaded.kind).toBe('cheese');
+    if (loaded.kind !== 'cheese') throw new Error('Expected Cheese mode');
+    expect(typeof loaded.module.buildCheeseInitPlan).toBe('function');
+    expect(typeof loaded.module.buildCheeseAmountRefreshPlan).toBe('function');
+  });
 });

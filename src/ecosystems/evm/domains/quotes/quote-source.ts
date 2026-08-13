@@ -7,7 +7,8 @@ export type QuoteSourceId =
   | 'routefi'
   | 'fourmeme'
   | 'openfour'
-  | 'flap';
+  | 'flap'
+  | 'cheese';
 export type QuoteSide = 'exactIn' | 'exactOut';
 
 export interface QuoteRequestContext {
@@ -31,7 +32,7 @@ export interface QuoteRequestOptions {
 }
 
 export interface InternalQuoteDetails {
-  kind: 'fourmeme' | 'flap' | 'openfour';
+  kind: 'fourmeme' | 'flap' | 'openfour' | 'cheese';
   status?: number;
   launchTime?: number;
   taxRateText?: string;

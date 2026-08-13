@@ -91,6 +91,7 @@ function handlerPriceKindFromPoolKind(kind: HandlerPoolKind): HandlerPriceKind {
   if (kind === 'fourmeme') return HandlerPriceKind.FourMeme;
   if (kind === 'openfour') return HandlerPriceKind.OpenFour;
   if (kind === 'flap') return HandlerPriceKind.Flap;
+  if (kind === 'cheese') return HandlerPriceKind.Cheese;
   return HandlerPriceKind.RouteFi;
 }
 

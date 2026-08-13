@@ -3,7 +3,7 @@ import type { Token } from '../domains/routefi/types';
 import type { GasSpeedPreset } from '../domains/wallet/gas-speed';
 import type { LiquidityDexConfig } from '../features/liquidity/types';
 
-export type InternalPoolKind = 'fourmeme' | 'flap' | 'openfour';
+export type InternalPoolKind = 'fourmeme' | 'flap' | 'openfour' | 'cheese';
 export type EvmHandlerMode = 'none' | 'legacy' | 'internal-anchor';
 export type EvmMarketFallbackPolicy = 'strict-pair' | 'highest-volume';
 

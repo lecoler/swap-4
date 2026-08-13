@@ -3,6 +3,7 @@ import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { resolveV2ExecutionSlippageBps } from '../../src/ecosystems/evm/domains/quotes/v2-child/v2-child-types';
 import {
   resolveLocalSelectionContext,
+  resolveInternalMatchFromPoolKinds,
   resolveSelectionMode,
 } from '../../src/ecosystems/evm/features/swap/orchestration/local-selection';
 import {
@@ -62,6 +63,27 @@ describe('evm-v2-child routing', () => {
       },
       v2RoutingEnabled: true,
     })).toBe('fourmeme');
+    expect(resolveSelectionMode({
+      local,
+      tokenIn: common,
+      tokenOut: child,
+      poolKinds: {
+        [common.address.toLowerCase()]: 'routefi',
+        [child.address.toLowerCase()]: 'cheese',
+      },
+      v2RoutingEnabled: true,
+    })).toBe('cheese');
+    expect(resolveInternalMatchFromPoolKinds({
+      mode: 'cheese',
+      tokenIn: common,
+      tokenOut: child,
+      poolKinds: { [child.address.toLowerCase()]: 'cheese' },
+    })).toEqual({
+      kind: 'cheese',
+      mainTokenAddress: child.address.toLowerCase(),
+      raisedTokenAddress: common.address,
+      isSell: false,
+    });
     expect(resolveSelectionMode({
       local,
       tokenIn: common,

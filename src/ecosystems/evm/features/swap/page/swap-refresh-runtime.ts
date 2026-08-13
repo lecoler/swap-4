@@ -11,10 +11,11 @@ import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import { setCachedPrices } from '../../../domains/market/price-cache';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
+import type { CheeseRuntime } from '../../../domains/quotes/internal/cheese-quote-model';
 import type { QuoteRequestContext, QuoteResult } from '../../../domains/quotes/quote-source';
 import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/quote-polling';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
-import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
+import { executeAggregateReadPlan, type AggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
@@ -150,6 +151,7 @@ export interface SwapRefreshEffectInput {
   setExecutablePreviewKey: Dispatch<StateUpdater<string>>;
   setFinalQuote: Dispatch<StateUpdater<FinalQuote | undefined>>;
   setInternalModeKind: Dispatch<StateUpdater<InternalPoolKind | undefined>>;
+  clearInit: Dispatch<StateUpdater<InternalModeInitState | undefined>>;
   setLastInternalQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
   setPayAmount: Dispatch<StateUpdater<string>>;
   setPayBalance: (balance: string | undefined) => void;
@@ -165,6 +167,7 @@ export interface SwapRefreshEffectInput {
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
+  reselect: () => void;
 }
 
 export async function runSwapAllowancePeriodicRefresh(
@@ -442,7 +445,7 @@ export async function runSwapRefreshRuntime(
       if (!input.internalModeInitState || input.internalModeInitState.key !== input.internalModeInitKey) return;
       const mode = input.internalModeInitState.match.kind;
       if (input.activeSwapMode !== mode) return;
-      if (mode === 'flap' && input.pollingQuoteContext.quoteSide === 'exactOut') return;
+      if ((mode === 'flap' || mode === 'cheese') && input.pollingQuoteContext.quoteSide === 'exactOut') return;
       const requestKey = input.currentQuoteKey;
       input.setQuotePollingActive(true);
       try {
@@ -453,22 +456,24 @@ export async function runSwapRefreshRuntime(
         const outputAmount = input.pollingQuoteContext.receiveAmount
           ? BigInt(decimalToUnits(input.pollingQuoteContext.receiveAmount, input.pollingQuoteContext.outputToken.decimals))
           : 0n;
-        const plan = loadedMode.kind === 'fourmeme'
-          ? loadedMode.module.buildFourMemeAmountRefreshPlan({
+        let plan: AggregateReadPlan;
+        if (loadedMode.kind === 'fourmeme') {
+          plan = loadedMode.module.buildFourMemeAmountRefreshPlan({
               chainId: input.chainId,
               match: input.internalModeInitState.match,
               quoteSide: input.pollingQuoteContext.quoteSide,
               inputAmount,
               outputAmount,
-            })
-          : loadedMode.kind === 'flap'
-            ? loadedMode.module.buildFlapAmountRefreshPlan({
+            });
+        } else if (loadedMode.kind === 'flap') {
+          plan = loadedMode.module.buildFlapAmountRefreshPlan({
                 chainId: input.chainId,
                 match: input.internalModeInitState.match,
                 inputAmount,
                 raisedTokenAddress: input.internalModeInitState.raisedToken.address,
-              })
-            : loadedMode.module.buildOpenFourAmountRefreshPlan({
+              });
+        } else if (loadedMode.kind === 'openfour') {
+          plan = loadedMode.module.buildOpenFourAmountRefreshPlan({
                 chainId: input.chainId,
                 match: input.internalModeInitState.match,
                 quoteSide: input.pollingQuoteContext.quoteSide,
@@ -476,36 +481,65 @@ export async function runSwapRefreshRuntime(
                 inputAmount,
                 outputAmount,
               });
+        } else {
+          if (!input.internalModeInitState.cheeseRuntime) throw new Error('CHEESE_RUNTIME_MISSING');
+          plan = loadedMode.module.buildCheeseAmountRefreshPlan({
+            chainId: input.chainId,
+            match: input.internalModeInitState.match,
+            runtime: input.internalModeInitState.cheeseRuntime,
+            inputAmount,
+          });
+        }
         const aggregate = await executeAggregateReadPlan({
           chainId: input.chainId,
           source: `${mode}:amount-refresh`,
           plan,
         });
-        const result = loadedMode.kind === 'fourmeme'
-          ? loadedMode.module.buildFourMemeQuoteResultFromAggregate({
+        let result: QuoteResult;
+        if (loadedMode.kind === 'fourmeme') {
+          result = loadedMode.module.buildFourMemeQuoteResultFromAggregate({
               context: input.pollingQuoteContext,
               requestKey,
               match: input.internalModeInitState.match,
               raisedToken: input.internalModeInitState.raisedToken,
               values: aggregate.values,
-            })
-          : loadedMode.kind === 'flap'
-            ? loadedMode.module.buildFlapQuoteResultFromAggregate({
+            });
+        } else if (loadedMode.kind === 'flap') {
+          result = loadedMode.module.buildFlapQuoteResultFromAggregate({
                 context: input.pollingQuoteContext,
                 requestKey,
                 match: input.internalModeInitState.match,
                 raisedToken: input.internalModeInitState.raisedToken,
                 values: aggregate.values,
-              })
-            : loadedMode.module.buildOpenFourQuoteResultFromAggregate({
+              });
+        } else if (loadedMode.kind === 'openfour') {
+          result = loadedMode.module.buildOpenFourQuoteResultFromAggregate({
                 context: input.pollingQuoteContext,
                 requestKey,
                 match: input.internalModeInitState.match,
                 runtime: input.internalModeInitState.openFourRuntime as OpenFourRuntime,
                 values: aggregate.values,
               });
+        } else {
+          result = loadedMode.module.buildCheeseQuoteResultFromAggregate({
+            context: input.pollingQuoteContext,
+            requestKey,
+            match: input.internalModeInitState.match,
+            raisedToken: input.internalModeInitState.raisedToken,
+            runtime: input.internalModeInitState.cheeseRuntime as CheeseRuntime,
+            values: aggregate.values,
+          });
+        }
         applyQuoteRefreshResult(result, requestKey);
       } catch (quoteError) {
+        if (
+          mode === 'cheese'
+          && quoteError instanceof Error
+          && /^(CHEESE_POOL_CHANGED|CHEESE_POOL_NOT_TRADEABLE|CHEESE_QUOTE_TOKEN_CHANGED)$/.test(quoteError.message)
+        ) {
+          input.clearInit(undefined);
+          input.reselect();
+        }
         resetUnavailableQuote(quoteError, requestKey);
       } finally {
         if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);

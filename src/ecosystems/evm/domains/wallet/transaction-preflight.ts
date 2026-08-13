@@ -26,6 +26,17 @@ function collectErrorText(error: unknown, depth = 0): string {
     .toLowerCase();
 }
 
+function containsRevertSelector(error: unknown, selector: `0x${string}`, depth = 0): boolean {
+  if (typeof error === 'string') return error.toLowerCase().startsWith(selector.toLowerCase());
+  if (!error || typeof error !== 'object' || depth > 8) return false;
+  const value = error as Record<string, unknown>;
+  return containsRevertSelector(value.data, selector, depth + 1)
+    || containsRevertSelector(value.raw, selector, depth + 1)
+    || containsRevertSelector(value.signature, selector, depth + 1)
+    || containsRevertSelector(value.cause, selector, depth + 1)
+    || containsRevertSelector(value.error, selector, depth + 1);
+}
+
 export function isEvmEstimateGasInfrastructureError(error: unknown): boolean {
   const text = collectErrorText(error);
   return /gas required exceeds allowance|gas cap|exceeds block gas limit|timeout|timed out|aborted|network|fetch failed|socket|connection|429|rate limit|too many requests|http 5\d\d|method not found|method is not supported|unsupported method|method does not exist|method is not available|missing trie node|header not found|state unavailable|rlp:\s*expected input list for types\.txdata/.test(text);
@@ -61,20 +72,34 @@ export async function prepareEvmTransactionForSubmission(
   state: WalletState,
   tx: TxPayload,
 ): Promise<TxPayload> {
-  if (resolveSubmittedGasLimit(tx)) return tx;
+  // Calldata 回退必须先模拟主方法；即使上游带了 gas，也不能跳过这项广播前判断。
+  if (resolveSubmittedGasLimit(tx) && !tx.estimateGasFallback) return tx;
 
-  const estimateInput = buildEstimateGasInput(state, tx);
+  const estimate = async (candidate: TxPayload): Promise<bigint> => {
+    const estimateInput = buildEstimateGasInput(state, candidate);
+    try {
+      return await createSelectedWalletPublicClient(state).estimateGas(estimateInput);
+    } catch (error) {
+      if (!isEvmEstimateGasInfrastructureError(error)) throw error;
+      return createPublicReadClient(state.chainId).estimateGas(estimateInput);
+    }
+  };
+
   let estimatedGas: bigint;
+  let selectedTx = tx;
   try {
-    estimatedGas = await createSelectedWalletPublicClient(state).estimateGas(estimateInput);
+    estimatedGas = await estimate(tx);
   } catch (error) {
-    if (!isEvmEstimateGasInfrastructureError(error)) throw error;
-    estimatedGas = await createPublicReadClient(state.chainId).estimateGas(estimateInput);
+    const fallback = tx.estimateGasFallback;
+    if (!fallback || !containsRevertSelector(error, fallback.onRevertSelector)) throw error;
+    selectedTx = { ...tx, data: fallback.data, estimateGasFallback: undefined };
+    estimatedGas = await estimate(selectedTx);
   }
 
-  const { gas: _gas, gasLimit: _gasLimit, ...baseTx } = tx;
+  const { gas: _gas, gasLimit: _gasLimit, estimateGasFallback: _fallback, ...baseTx } = selectedTx;
   void _gas;
   void _gasLimit;
+  void _fallback;
   return {
     ...baseTx,
     gas: bufferEvmGasLimit(estimatedGas).toString(),

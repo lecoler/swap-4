@@ -14,8 +14,14 @@ function isNativeWrappedEquivalent(chainId: number, left: string | undefined, ri
   );
 }
 
-export function resolveDisplayedInternalRaisedAddress(chainId: number, actualRaised: string | undefined, selectedRaised?: Token): Address | undefined {
+export function resolveDisplayedInternalRaisedAddress(
+  mode: InternalPoolKind,
+  chainId: number,
+  actualRaised: string | undefined,
+  selectedRaised?: Token,
+): Address | undefined {
   if (!actualRaised) return undefined;
+  if (mode === 'cheese') return actualRaised.toLowerCase() as Address;
   const wrapped = getWrappedNative(chainId);
   if (wrapped && selectedRaised && sameTokenAddress(selectedRaised.address, ZERO_ADDRESS) && sameTokenAddress(actualRaised, wrapped.address)) {
     return ZERO_ADDRESS as Address;
@@ -23,13 +29,19 @@ export function resolveDisplayedInternalRaisedAddress(chainId: number, actualRai
   return actualRaised.toLowerCase() as Address;
 }
 
-export function internalRaisedMatches(chainId: number, actualRaised: string | undefined, selectedRaised?: Token): boolean {
+export function internalRaisedMatches(
+  mode: InternalPoolKind,
+  chainId: number,
+  actualRaised: string | undefined,
+  selectedRaised?: Token,
+): boolean {
   if (!actualRaised || !selectedRaised) return false;
-  return sameTokenAddress(actualRaised, selectedRaised.address) || isNativeWrappedEquivalent(chainId, actualRaised, selectedRaised.address);
+  return sameTokenAddress(actualRaised, selectedRaised.address)
+    || (mode !== 'cheese' && isNativeWrappedEquivalent(chainId, actualRaised, selectedRaised.address));
 }
 
 export function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
-  return mode === 'fourmeme' || mode === 'flap' || mode === 'openfour';
+  return mode === 'fourmeme' || mode === 'flap' || mode === 'openfour' || mode === 'cheese';
 }
 
 export function buildInternalModeInitKey(input: {
