@@ -1,7 +1,19 @@
 import { useEffect, type Dispatch, type StateUpdater } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
+import { ZERO_ADDRESS } from '../../../config/chains';
 import type { Address, Token } from '../../../domains/routefi/types';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
+import {
+  buildInternalQuoteIntentKey,
+  buildInternalPoolSessionKey,
+  type InternalNativeCapabilities,
+  type InternalQuoteIntent,
+} from '../../../domains/quotes/internal/internal-pool-types';
+import {
+  internalDirection,
+  isInternalNativeAsset,
+  resolveInternalExecutionRoute,
+} from '../../../domains/quotes/internal/internal-execution';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { CheeseRuntime } from '../../../domains/quotes/internal/cheese-quote-model';
 import {
@@ -15,10 +27,13 @@ import { loadInternalMode } from './internal-mode-loaders';
 import { sameTokenAddress } from './swap-address-helpers';
 import {
   internalRaisedMatches,
-  isInternalSwapMode,
   resolveDisplayedInternalRaisedAddress,
 } from './swap-internal-mode-helpers';
-import type { InternalModeInitState } from './swap-page-types';
+import { isInternalSwapMode } from './swap-internal-mode-state';
+import type {
+  InternalModeInitState,
+  InternalSettlementPreferenceState,
+} from './swap-page-types';
 
 export interface InternalModeInitEffectInput {
   activeInternalMatch?: InternalPoolMatch;
@@ -29,11 +44,13 @@ export interface InternalModeInitEffectInput {
   tokenIn?: Token;
   tokenOut?: Token;
   tokens: Token[];
+  settlementPreferenceState?: InternalSettlementPreferenceState;
   activeAmountRef: { current: string };
   swapRefreshHandleRef: { current: RefreshTaskHandle | null };
   resetQuoteAfterTokenChange: () => void;
   setActiveInternalMatch: Dispatch<StateUpdater<InternalPoolMatch | undefined>>;
   setInternalModeInitState: Dispatch<StateUpdater<InternalModeInitState | undefined>>;
+  setSettlementPreferenceState: Dispatch<StateUpdater<InternalSettlementPreferenceState | undefined>>;
   setQuoteBlockingMessage: Dispatch<StateUpdater<string>>;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
   setTokenIn: Dispatch<StateUpdater<Token | undefined>>;
@@ -102,15 +119,39 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         let openFourRuntime: OpenFourRuntime | undefined;
         let cheeseRuntime: CheeseRuntime | undefined;
         let actualRaisedAddress: Address | undefined;
+        let capabilityRevision: string | undefined;
+        let nativeCapabilities: InternalNativeCapabilities | undefined;
         if (mode === 'fourmeme') {
           const tokenInfo = init.values['fourmeme.tokenInfo'] as readonly unknown[] | undefined;
           actualRaisedAddress = tokenInfo?.[1] as Address | undefined;
+          if (tokenInfo && loadedMode.kind === 'fourmeme') {
+            capabilityRevision = loadedMode.module.buildFourMemeCapabilityRevision({
+              chainId: input.chainId,
+              match,
+              tokenInfo: tokenInfo as Parameters<typeof loadedMode.module.buildFourMemeCapabilityRevision>[0]['tokenInfo'],
+            });
+          }
         }
         if (loadedMode.kind === 'flap') {
+          const flapTokenInfo = loadedMode.module.getFlapTokenInfoFromValue(
+            init.values['flap.getTokenV8Safe'],
+          );
+          if (flapTokenInfo.status !== 1) throw new Error('FLAP_NOT_TRADABLE');
           actualRaisedAddress = loadedMode.module.getFlapQuoteTokenAddressFromValue({
             match,
-            value: init.values['flap.getTokenV7'],
+            value: init.values['flap.getTokenV8Safe'],
           });
+          capabilityRevision = loadedMode.module.buildFlapCapabilityRevision({
+            chainId: input.chainId,
+            match,
+            tokenInfo: flapTokenInfo,
+          });
+          const nativeRaised = isInternalNativeAsset(input.chainId, actualRaisedAddress);
+          nativeCapabilities = {
+            buy: nativeRaised || flapTokenInfo.nativeToQuoteSwapEnabled,
+            sell: true,
+            revision: capabilityRevision,
+          };
         }
         if (loadedMode.kind === 'openfour') {
           const openFour = loadedMode.module.buildOpenFourInitContextFromAggregate(init.values);
@@ -127,6 +168,24 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           actualRaisedAddress = cheese.quoteTokenAddress;
         }
         if (!actualRaisedAddress) throw new Error('INTERNAL_RAISED_TOKEN_MISSING');
+
+        const sessionKey = buildInternalPoolSessionKey({
+          chainId: input.chainId,
+          kind: mode,
+          mainTokenAddress: match.mainTokenAddress,
+        });
+        const isNativeCapableMode = mode === 'fourmeme' || mode === 'flap';
+        const settlementPreference = isNativeCapableMode
+          && input.settlementPreferenceState?.sessionKey === sessionKey
+          ? input.settlementPreferenceState.preference
+          : 'raised';
+        if (mode === 'fourmeme') {
+          nativeCapabilities = {
+            buy: true,
+            sell: true,
+            revision: capabilityRevision ?? '',
+          };
+        }
 
         const selectedRaisedToken = match.isSell ? tokenOut : tokenIn;
         const raisedToken = await resolveInternalListingToken({
@@ -147,26 +206,56 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         };
         addInternalListingToken(raisedToken);
 
-        if (!internalRaisedMatches(mode, input.chainId, actualRaisedAddress, selectedRaisedToken)) {
-          const displayedRaisedAddress = resolveDisplayedInternalRaisedAddress(
-            mode,
-            input.chainId,
-            actualRaisedAddress,
-            selectedRaisedToken,
-          );
-          const displayedRaisedToken = displayedRaisedAddress && sameTokenAddress(displayedRaisedAddress, raisedToken.address)
-            ? raisedToken
-            : displayedRaisedAddress
-              ? await resolveInternalListingToken({
-                  chainId: input.chainId,
-                  address: displayedRaisedAddress,
-                  knownTokens: input.tokens,
-                })
-              : undefined;
+        const displayedRaisedAddress = resolveDisplayedInternalRaisedAddress(
+          mode,
+          input.chainId,
+          actualRaisedAddress,
+          selectedRaisedToken,
+        );
+        const displayedRaisedToken = displayedRaisedAddress && sameTokenAddress(displayedRaisedAddress, raisedToken.address)
+          ? raisedToken
+          : displayedRaisedAddress
+            ? await resolveInternalListingToken({
+                chainId: input.chainId,
+                address: displayedRaisedAddress,
+                knownTokens: input.tokens,
+              })
+            : undefined;
+        if (cancelled) return;
+        if (displayedRaisedToken) addInternalListingToken(displayedRaisedToken);
+
+        const nativeToken = isNativeCapableMode
+          ? await resolveInternalListingToken({
+              chainId: input.chainId,
+              address: ZERO_ADDRESS as Address,
+              knownTokens: input.tokens,
+            })
+          : undefined;
+        if (cancelled) return;
+        const direction = internalDirection(match.isSell);
+        const directionNativeEnabled = direction === 'sell'
+          ? nativeCapabilities?.sell === true
+          : nativeCapabilities?.buy === true;
+        const selectedNative = sameTokenAddress(selectedRaisedToken.address, ZERO_ADDRESS);
+        const actualRaisedIsNative = isInternalNativeAsset(input.chainId, actualRaisedAddress);
+        const keepExplicitNative = isNativeCapableMode
+          && settlementPreference === 'native'
+          && selectedNative
+          && directionNativeEnabled;
+        const selectedActualRaised = internalRaisedMatches(
+          mode,
+          input.chainId,
+          actualRaisedAddress,
+          selectedRaisedToken,
+        ) && (!actualRaisedIsNative || selectedNative);
+
+        if (!selectedActualRaised && !keepExplicitNative) {
           if (!cancelled && displayedRaisedToken) {
             input.resetQuoteAfterTokenChange();
             if (mode === 'cheese') input.setActiveInternalMatch(undefined);
-            addInternalListingToken(displayedRaisedToken);
+            if (isNativeCapableMode) {
+              input.setSettlementPreferenceState({ sessionKey, preference: 'raised' });
+            }
             if (match.isSell) input.setTokenOut(displayedRaisedToken);
             else input.setTokenIn(displayedRaisedToken);
             return;
@@ -175,12 +264,14 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
 
         const normalizedMatch: InternalPoolMatch = {
           ...match,
-          raisedTokenAddress: resolveDisplayedInternalRaisedAddress(
-            mode,
-            input.chainId,
-            actualRaisedAddress,
-            selectedRaisedToken,
-          ) ?? match.raisedTokenAddress,
+          raisedTokenAddress: isNativeCapableMode
+            ? actualRaisedAddress
+            : resolveDisplayedInternalRaisedAddress(
+                mode,
+                input.chainId,
+                actualRaisedAddress,
+                selectedRaisedToken,
+              ) ?? match.raisedTokenAddress,
         };
         allowanceRuntime.writeInternalInitAllowance({
           chainId: input.chainId,
@@ -196,6 +287,53 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           match: normalizedMatch,
           raisedToken,
         };
+        if (isNativeCapableMode && capabilityRevision && nativeCapabilities && displayedRaisedToken && nativeToken) {
+          const effectivePreference = keepExplicitNative ? 'native' : 'raised';
+          const executionRoute = resolveInternalExecutionRoute({
+            chainId: input.chainId,
+            kind: mode,
+            actualRaisedTokenAddress: actualRaisedAddress,
+            settlementPreference: effectivePreference,
+          });
+          nextState.actualRaisedTokenAddress = actualRaisedAddress;
+          nextState.settlementPreference = effectivePreference;
+          nextState.settlementToken = keepExplicitNative || actualRaisedIsNative
+            ? nativeToken
+            : displayedRaisedToken;
+          nextState.direction = direction;
+          nextState.executionRoute = executionRoute;
+          nextState.nativeCapabilities = nativeCapabilities;
+          nextState.sessionKey = sessionKey;
+          nextState.capabilityRevision = capabilityRevision;
+          const quoteIntent: InternalQuoteIntent = {
+            kind: mode,
+            mainTokenAddress: normalizedMatch.mainTokenAddress,
+            actualRaisedTokenAddress: actualRaisedAddress,
+            settlementPreference: effectivePreference,
+            direction,
+            executionRoute,
+            sessionKey,
+            capabilityRevision,
+          };
+          const mainToken = match.isSell ? tokenIn : tokenOut;
+          const directionNativeEnabled = direction === 'sell'
+            ? nativeCapabilities.sell
+            : nativeCapabilities.buy;
+          nextState.quoteIntent = quoteIntent;
+          nextState.quoteIntentKey = buildInternalQuoteIntentKey(quoteIntent);
+          nextState.nativeToken = nativeToken;
+          nextState.priorityTokens = [
+            mainToken,
+            directionNativeEnabled ? nativeToken : undefined,
+            displayedRaisedToken,
+          ].filter((token): token is Token => Boolean(token));
+          if (
+            input.settlementPreferenceState?.sessionKey !== sessionKey
+            || input.settlementPreferenceState.preference !== effectivePreference
+          ) {
+            input.setSettlementPreferenceState({ sessionKey, preference: effectivePreference });
+          }
+        }
         if (mode === 'openfour') nextState.openFourRuntime = openFourRuntime;
         if (mode === 'cheese') nextState.cheeseRuntime = cheeseRuntime;
         if (
@@ -231,6 +369,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
     input.chainId,
     input.internalModeInitKey,
     input.owner,
+    input.settlementPreferenceState,
     input.swapRefreshHandleRef,
     input.tokenIn,
     input.tokenOut,

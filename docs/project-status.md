@@ -16,8 +16,11 @@
 - EVM 普通 Swap 使用 RouteFi Onchain V1，生产站点不依赖自建报价或签名
   后端；静态数据通过内容寻址 JSON 发布。
 - BSC Cheese 内盘的前端、Handler kind `4` 候选、统一迁移清单和部署前 mock/只读验收已完成；
-  当前生产 Handler 地址与能力保持不变，新 Handler 尚未部署、充值或切换。组合 BSC 门禁另被
-  既有 V2 验证器引用的固定代币不在当前生产 Token List 所阻塞，详见 Cheese 实施计划。
+  组合 BSC 门禁已恢复全绿。当前生产 Handler 地址与能力保持不变，新 Handler 尚未部署、充值或
+  切换，仍须等待用户对 P3 的单独明确命令。
+- FourMeme / Flap 已实现募集币与 BNB 双向内盘结算：首次识别仍自动切实际募集币，之后允许显式
+  选择 BNB，BNB 路径使用官方 Helper/Portal 单交易执行并在提交前重报价；Flap 全路径和 FourMeme
+  原生桥接仅支持 Exact Input。实现不需要修改或部署 Handler，也未增加可见说明文案。
 - 2026-08-04 Honeypot 风险检测已兼容 GetPairs 成功返回空数组或没有当前链
   有效 pair 的代币：保留最高流动性 pair 优先路径，无 pair 时改为携带
   `chainID` 与 `forceSimulateLiquidity=true` 调用 IsHoneypot；pair 发现请求失败
@@ -50,7 +53,7 @@ Robinhood 当前人工清单见
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
-| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | 现有生产能力不变；Cheese 前端与新 Handler 候选已完成部署前实现，尚未部署、充值或切换，旧 Handler 余额未提取 |
+| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap 已实现募集币与官方单交易 BNB 双向结算；Cheese 前端与新 Handler 候选已完成部署前实现，尚未部署、充值或切换，旧 Handler 余额未提取 |
 | Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
@@ -123,7 +126,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   独立授权成功后会以最新调度上下文刷新 executable quote，并等待新的 allowance
   decision 一并完成；期间显示“准备交易中”，失败可重试，不再回落或卡在旧的
   “检查授权中”状态。
-- BSC 生产当前保留 FourMeme、OpenFour、Flap 内盘直连模式；Cheese Exact Input 的 BNB/ERC-20
+- BSC FourMeme、Flap 内盘支持实际募集币直连和官方单交易 BNB 双向结算；首次进入仍先归一化为
+  实际募集币，用户主动选 BNB 后才启用显式执行快照。FourMeme ERC-20 募集池通过官方 Helper
+  完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；Flap 与 FourMeme 原生桥接均
+  只支持 Exact Input。OpenFour 保持原行为。Cheese Exact Input 的 BNB/ERC-20
   募集币、官方报价、详情、授权和交易分支已在代码中完成，但只有未来新 Handler 返回 kind `4`
   后才会进入。当前生产 Handler 不返回 kind `4`，因此本次代码提交不会提前启用 Cheese。
   各内盘募集币、方向税率和可交易状态以链上合约为事实源。Native 与 wrapped native 使用 WETH9
@@ -305,9 +311,12 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 2026-08-13 发布版本验证快照
 
-- `pnpm run check` 通过：274 个测试文件、1966 个单元/组件测试全部通过；lint、RPC 配置、
+- `pnpm run check` 通过：279 个测试文件、2014 个单元/组件测试全部通过；lint、RPC 配置、
   i18n、TypeScript、静态资源、CSS 兼容、localStorage key 注册表、生产构建、flex-gap 产物、
-  内部 RPC 泄漏、生产日志和首屏 runtime 边界门禁均通过，Vite 7.3.6 转换 1077 个模块。
+  内部 RPC 泄漏、生产日志和首屏 runtime 边界门禁均通过，Vite 7.3.6 转换 1089 个模块。
+- `pnpm run test:e2e` 的 53 个 Chromium 用例全部通过，覆盖 Cheese、FourMeme 和 Flap 的
+  BSC 内盘 mock 买卖，以及普通兑换、跨链壳层和旧设备兼容回归；`pnpm run validate:handler:bsc`
+  的价格、税率、Cheese 候选和 V2 Routing 组合只读门禁全部通过。
 - 普通生产构建前后的 `public/version.json` 与 `dist/version.json` 均保持
   `v20260812.3`，确认不会错误递增。发布版本的本地日期递增/跨日重置、版本文件写入、
   Telegram 配置预检先于版本更新、更新先于构建、版本化 ZIP 文件名、ZIP 内版本校验以及
@@ -315,9 +324,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - Telegram 发布模块的 Git 增量范围、非祖先检查点拒绝、caption 截断、50 MB 联网前门禁、
   multipart `sendDocument`、API 错误脱敏和成功检查点持久化均通过 mock 测试。本次验证未执行
   `package:zip`，因此没有消耗正式版本号、写入外部发布目录或向真实 Telegram 频道发消息。
-- 当前 Bundle 基线为 SiteFooter JS 1,594B、App 8,776B、App 静态闭包 16,626B、
-  SwapPage 21,735B、EvmShell 8,108B、EvmShell 静态闭包 29,283B、SolanaShell 15,375B、
-  Solana 静态闭包 38,246B、初始 CSS 11,702B，全部通过既有预算。
+- 当前 Bundle 基线为 SiteFooter JS 1,596B、App 8,769B、App 静态闭包 16,618B、
+  SwapPage 21,861B、EvmShell 8,107B、EvmShell 静态闭包 29,276B、SolanaShell 15,382B、
+  Solana 静态闭包 38,254B、初始 CSS 11,702B，全部通过既有预算。
 
 ### 2026-08-13 存储配额修复验证快照
 

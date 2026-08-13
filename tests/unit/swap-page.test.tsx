@@ -648,8 +648,10 @@ async function mockAggregateReadPlan(input: {
       }
 
       if (item.id === 'fourmeme.trySell' || item.id === 'fourmeme.tryBuy') {
+        const tokenManager = getFourMemeContracts(input.chainId)?.contract;
+        if (!tokenManager) throw new Error('FourMeme contract must be configured for this test');
         const outputAmount = 300n * 10n ** 18n;
-        const value = [0n, 0n, outputAmount, 0n, 0n, 10n ** 18n];
+        const value = [tokenManager, usdt.address, outputAmount, 0n, 0n, 10n ** 18n];
         items[item.id] = { success: true, returnData: '0x', value };
         values[item.id] = value;
         continue;

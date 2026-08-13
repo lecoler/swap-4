@@ -2,6 +2,7 @@ import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource
 import { QuoteUnsupportedError } from '../quote-source';
 import { t } from '../../../../../shared/i18n';
 import { decimalToUnits } from '../../../../../shared/amount';
+import { ZERO_ADDRESS } from '../../../config/chains';
 import { getFlapContracts } from './flap-contracts';
 import { flapInitAbi } from './flap-init-abi';
 import { flapQuoteAbi } from './flap-quote-abi';
@@ -17,10 +18,21 @@ import { applySlippageValue } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
 import {
   buildInternalTaxDetails,
-  flapTokenTaxAbi,
   resolveFlapTokenTaxRates,
 } from './internal-token-tax';
-import type { InternalPoolMatch } from './internal-pool-types';
+import {
+  buildInternalCapabilityRevision,
+  internalDirection,
+  isNativeSettlementRoute,
+  requireInternalQuoteIntent,
+  resolveInternalExecutionRoute,
+} from './internal-execution';
+import type {
+  InternalExecutionRoute,
+  InternalPoolMatch,
+  InternalQuoteIntent,
+  InternalTradeDirection,
+} from './internal-pool-types';
 import { resolveInternalPool } from './internal-pool-resolver';
 
 export interface FlapRawQuote {
@@ -28,6 +40,16 @@ export interface FlapRawQuote {
   match: InternalPoolMatch;
   contracts: NonNullable<ReturnType<typeof getFlapContracts>>;
   tokenInfo: FlapTokenInfo;
+  intent: InternalQuoteIntent;
+  direction: InternalTradeDirection;
+  executionRoute: InternalExecutionRoute;
+  actualRaisedTokenAddress: `0x${string}`;
+  settlementTokenAddress: `0x${string}`;
+  contractInputTokenAddress: `0x${string}`;
+  contractOutputTokenAddress: `0x${string}`;
+  approvalSpender?: `0x${string}`;
+  swapTarget: `0x${string}`;
+  capabilityRevision: string;
   inputAmount: bigint;
   outputAmount: bigint;
   minOutputAmount: bigint;
@@ -43,6 +65,7 @@ export class FlapQuoteSource implements QuoteSource {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
+      internalIntent: context.internalIntent,
     }))?.kind === 'flap';
   }
 
@@ -51,6 +74,7 @@ export class FlapQuoteSource implements QuoteSource {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
+      internalIntent: context.internalIntent,
     });
     if (!match || match.kind !== 'flap') {
       throw new QuoteUnsupportedError(t('The current pair is not a Flap internal pool.'));
@@ -68,32 +92,63 @@ export class FlapQuoteSource implements QuoteSource {
       await client.readContract({
         address: contracts.contract,
         abi: flapInitAbi,
-        functionName: 'getTokenV7',
+        functionName: 'getTokenV8Safe',
         args: [match.mainTokenAddress],
       }),
     );
-    const quoteTokenAddress = resolveFlapContractQuoteToken(match, tokenInfo);
-    const [quotedOutputAmount, poolStateData] = await Promise.all([
-      client.readContract({
-        address: contracts.contract,
-        abi: flapQuoteAbi,
-        functionName: 'quoteExactInput',
-        args: [
-          {
-            inputToken: match.isSell ? match.mainTokenAddress : quoteTokenAddress,
-            outputToken: match.isSell ? quoteTokenAddress : match.mainTokenAddress,
-            inputAmount,
-          },
-        ],
-      }) as Promise<bigint>,
-      client.readContract({
-        address: match.mainTokenAddress,
-        abi: flapTokenTaxAbi,
-        functionName: 'getPoolStateData',
-      }).catch(() => undefined),
-    ]);
+    if (tokenInfo.status !== 1) throw new QuoteUnsupportedError(t('The current pair is not a Flap internal pool.'));
+    const actualRaisedTokenAddress = resolveFlapContractQuoteToken(match, tokenInfo);
+    const executionRoute = resolveInternalExecutionRoute({
+      chainId: context.chainId,
+      kind: 'flap',
+      actualRaisedTokenAddress,
+      settlementPreference: context.internalIntent?.settlementPreference ?? 'raised',
+    });
+    const capabilityRevision = buildInternalCapabilityRevision({
+      kind: 'flap',
+      contract: contracts.contract,
+      mainTokenAddress: match.mainTokenAddress,
+      actualRaisedTokenAddress,
+      status: tokenInfo.status,
+      templateOrVersion: tokenInfo.tokenVersion,
+      nativeToQuoteSwapEnabled: tokenInfo.nativeToQuoteSwapEnabled,
+      buyTaxRate: tokenInfo.buyTaxRate,
+      sellTaxRate: tokenInfo.sellTaxRate,
+    });
+    const intent = requireInternalQuoteIntent({
+      chainId: context.chainId,
+      intent: context.internalIntent,
+      kind: 'flap',
+      mainTokenAddress: match.mainTokenAddress,
+      actualRaisedTokenAddress,
+      direction: internalDirection(match.isSell),
+      executionRoute,
+      capabilityRevision,
+    });
+    if (executionRoute === 'flap-native-bridge' && !match.isSell && !tokenInfo.nativeToQuoteSwapEnabled) {
+      throw new QuoteUnsupportedError(t('The current pair is not a Flap internal pool.'));
+    }
+    const settlementContractToken = isNativeSettlementRoute(executionRoute)
+      ? ZERO_ADDRESS as `0x${string}`
+      : actualRaisedTokenAddress;
+    const contractInputTokenAddress = match.isSell ? match.mainTokenAddress : settlementContractToken;
+    const contractOutputTokenAddress = match.isSell ? settlementContractToken : match.mainTokenAddress;
+    const quotedOutputAmount = await client.readContract({
+      address: contracts.contract,
+      abi: flapQuoteAbi,
+      functionName: 'quoteExactInput',
+      args: [{
+        inputToken: contractInputTokenAddress,
+        outputToken: contractOutputTokenAddress,
+        inputAmount,
+      }],
+    }) as bigint;
+    if (quotedOutputAmount <= 0n) throw new QuoteUnsupportedError(t('Quote preview is unavailable. Please try again.'));
     const taxDetails = buildInternalTaxDetails(
-      resolveFlapTokenTaxRates({ fallbackTaxRate: tokenInfo.taxRate, poolStateData }),
+      resolveFlapTokenTaxRates({
+        buyTaxRate: tokenInfo.buyTaxRate,
+        sellTaxRate: tokenInfo.sellTaxRate,
+      }),
       match.isSell,
     );
     const amountOutMinValue = applySlippageValue(quotedOutputAmount, context.slippageBps);
@@ -104,6 +159,18 @@ export class FlapQuoteSource implements QuoteSource {
       match,
       contracts,
       tokenInfo,
+      intent,
+      direction: internalDirection(match.isSell),
+      executionRoute,
+      actualRaisedTokenAddress,
+      settlementTokenAddress: match.isSell ? context.outputToken.address : context.inputToken.address,
+      contractInputTokenAddress,
+      contractOutputTokenAddress,
+      approvalSpender: context.inputToken.address.toLowerCase() === ZERO_ADDRESS
+        ? undefined
+        : contracts.contract,
+      swapTarget: contracts.contract,
+      capabilityRevision,
       inputAmount,
       outputAmount: quotedOutputAmount,
       minOutputAmount: amountOutMinValue,
@@ -130,7 +197,9 @@ export class FlapQuoteSource implements QuoteSource {
         availableTokenAddress: match.mainTokenAddress,
         raisedAmount: tokenInfo.reserve.toString(),
         saleRaisedAmount: buildFlapSaleRaisedAmount(tokenInfo.reserve, tokenInfo.progress),
-        raisedSymbol: match.isSell ? context.outputToken.symbol : context.inputToken.symbol,
+        raisedSymbol: executionRoute === 'flap-native-bridge'
+          ? undefined
+          : match.isSell ? context.outputToken.symbol : context.inputToken.symbol,
         raisedTokenAddress: tokenInfo.quoteTokenAddress,
       },
       preview: {

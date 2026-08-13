@@ -1,5 +1,12 @@
 import type { TradeRecord } from '../../../domains/history/trade-history';
-import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
+import type {
+  InternalExecutionRoute,
+  InternalNativeCapabilities,
+  InternalPoolMatch,
+  InternalQuoteIntent,
+  InternalSettlementPreference,
+  InternalTradeDirection,
+} from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { CheeseRuntime } from '../../../domains/quotes/internal/cheese-quote-model';
 import type { Token } from '../../../domains/routefi/types';
@@ -48,6 +55,23 @@ export interface InternalModeInitState {
   key: string;
   match: InternalPoolMatch;
   raisedToken: Token;
+  actualRaisedTokenAddress?: `0x${string}`;
+  settlementPreference?: InternalSettlementPreference;
+  settlementToken?: Token;
+  direction?: InternalTradeDirection;
+  executionRoute?: InternalExecutionRoute;
+  nativeCapabilities?: InternalNativeCapabilities;
+  sessionKey?: string;
+  capabilityRevision?: string;
+  quoteIntent?: InternalQuoteIntent;
+  quoteIntentKey?: string;
+  priorityTokens?: Token[];
+  nativeToken?: Token;
   openFourRuntime?: OpenFourRuntime;
   cheeseRuntime?: CheeseRuntime;
+}
+
+export interface InternalSettlementPreferenceState {
+  sessionKey: string;
+  preference: InternalSettlementPreference;
 }

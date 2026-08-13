@@ -2,7 +2,7 @@ import { encodeFunctionData, toFunctionSelector } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
 import { t } from '../../../../../shared/i18n';
-import { fourMemeTradeAbi } from './fourmeme-trade-abi';
+import { fourMemeHelperTradeAbi, fourMemeTradeAbi } from './fourmeme-trade-abi';
 import { flapTradeAbi } from './flap-trade-abi';
 import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF } from './openfour-contracts';
 import { openFourTradeAbi } from './openfour-trade-abi';
@@ -46,6 +46,52 @@ function isNativeToken(token: Token): boolean {
 
 function sameAddress(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
+}
+
+function requireOfficialNativeTradeIdentity(
+  raw: FourMemeRawQuote | FlapRawQuote,
+  inputToken: Token,
+): void {
+  const nativeRoute = raw.executionRoute === 'native-direct'
+    || raw.executionRoute === 'fourmeme-native-bridge'
+    || raw.executionRoute === 'flap-native-bridge';
+  if (!nativeRoute) return;
+
+  const direction = raw.match.isSell ? 'sell' : 'buy';
+  const expectedInput = raw.match.isSell ? raw.match.mainTokenAddress : ZERO_ADDRESS;
+  if (
+    raw.direction !== direction
+    || raw.intent.kind !== raw.kind
+    || raw.intent.direction !== direction
+    || raw.intent.executionRoute !== raw.executionRoute
+    || (raw.executionRoute === 'native-direct' && raw.intent.settlementPreference !== 'raised')
+    || (raw.executionRoute !== 'native-direct' && raw.intent.settlementPreference !== 'native')
+    || raw.intent.capabilityRevision !== raw.capabilityRevision
+    || !sameAddress(raw.intent.mainTokenAddress, raw.match.mainTokenAddress)
+    || !sameAddress(raw.intent.actualRaisedTokenAddress, raw.actualRaisedTokenAddress)
+    || !sameAddress(raw.actualRaisedTokenAddress, raw.match.raisedTokenAddress)
+    || !sameAddress(raw.settlementTokenAddress, ZERO_ADDRESS)
+    || !sameAddress(inputToken.address, expectedInput)
+  ) throw new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED');
+
+  if (raw.kind === 'fourmeme') {
+    const expectedTarget = raw.executionRoute === 'fourmeme-native-bridge'
+      ? raw.contracts.helper
+      : raw.contracts.contract;
+    if (!sameAddress(raw.swapTarget, expectedTarget)) {
+      throw new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED');
+    }
+    return;
+  }
+
+  const expectedContractInput = raw.match.isSell ? raw.match.mainTokenAddress : ZERO_ADDRESS;
+  const expectedContractOutput = raw.match.isSell ? ZERO_ADDRESS : raw.match.mainTokenAddress;
+  if (
+    !sameAddress(raw.swapTarget, raw.contracts.contract)
+    || !sameAddress(raw.contractInputTokenAddress, expectedContractInput)
+    || !sameAddress(raw.contractOutputTokenAddress, expectedContractOutput)
+    || (raw.match.isSell && !sameAddress(raw.approvalSpender ?? '', raw.contracts.contract))
+  ) throw new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED');
 }
 
 function resolveCheeseTradeContract(
@@ -100,10 +146,33 @@ async function readAllowance(
 }
 
 function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayload {
+  if (raw.executionRoute === 'fourmeme-native-bridge') {
+    if (!raw.recipient) throw new Error('FOURMEME_RECIPIENT_MISSING');
+    if (raw.quoteSide !== 'exactIn') throw new Error('FOURMEME_NATIVE_EXACT_OUT_UNSUPPORTED');
+    if (raw.match.isSell) {
+      return {
+        to: raw.swapTarget,
+        data: encodeFunctionData({
+          abi: fourMemeHelperTradeAbi,
+          functionName: 'sellForEth',
+          args: [0n, raw.match.mainTokenAddress, raw.recipient, raw.recipient, raw.inputAmount, raw.minOutputAmount],
+        }),
+      };
+    }
+    return {
+      to: raw.swapTarget,
+      data: encodeFunctionData({
+        abi: fourMemeHelperTradeAbi,
+        functionName: 'buyWithEth',
+        args: [0n, raw.match.mainTokenAddress, raw.recipient, raw.inputAmount, raw.minOutputAmount],
+      }),
+      value: raw.inputAmount.toString(),
+    };
+  }
   if (raw.match.isSell) {
     // FourMeme 卖出合约只暴露 sellToken(amount,minFunds)，exactOut 由报价层把 inputAmount 扩为最大可支付量并锁定 minFunds。
     return {
-      to: raw.contracts.contract,
+      to: raw.swapTarget,
       data: encodeFunctionData({
         abi: fourMemeTradeAbi,
         functionName: 'sellToken',
@@ -114,7 +183,7 @@ function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayloa
 
   if (raw.quoteSide === 'exactOut') {
     return {
-      to: raw.contracts.contract,
+      to: raw.swapTarget,
       data: encodeFunctionData({
         abi: fourMemeTradeAbi,
         functionName: 'buyToken',
@@ -125,7 +194,7 @@ function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayloa
   }
 
   return {
-    to: raw.contracts.contract,
+    to: raw.swapTarget,
     data: encodeFunctionData({
       abi: fourMemeTradeAbi,
       functionName: 'buyTokenAMAP',
@@ -135,31 +204,25 @@ function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayloa
   };
 }
 
-function resolveFlapContractQuoteToken(raw: FlapRawQuote): `0x${string}` {
-  // Flap 内部按 quoteTokenAddress 识别 WBNB 等计价币；UI 的原生币 ZERO_ADDRESS 只用于 value 支付。
-  return (raw.tokenInfo.quoteTokenAddress || raw.match.raisedTokenAddress) as `0x${string}`;
-}
-
-function buildFlapSwapTx(raw: FlapRawQuote, inputToken: Token): TxPayload {
-  const quoteTokenAddress = resolveFlapContractQuoteToken(raw);
-  const inputAddress = raw.match.isSell ? raw.match.mainTokenAddress : quoteTokenAddress;
-  const outputAddress = raw.match.isSell ? quoteTokenAddress : raw.match.mainTokenAddress;
+function buildFlapSwapTx(raw: FlapRawQuote): TxPayload {
   return {
-    to: raw.contracts.contract,
+    to: raw.swapTarget,
     data: encodeFunctionData({
       abi: flapTradeAbi,
       functionName: 'swapExactInput',
       args: [
         {
-          inputToken: inputAddress,
-          outputToken: outputAddress,
+          inputToken: raw.contractInputTokenAddress,
+          outputToken: raw.contractOutputTokenAddress,
           inputAmount: raw.inputAmount,
           minOutputAmount: raw.minOutputAmount,
           permitData: '0x',
         },
       ],
     }),
-    value: isNativeToken(inputToken) ? raw.inputAmount.toString() : undefined,
+    value: sameAddress(raw.contractInputTokenAddress, ZERO_ADDRESS)
+      ? raw.inputAmount.toString()
+      : undefined,
   };
 }
 
@@ -241,7 +304,7 @@ function buildSwapTx(
 ): TxPayload {
   if (raw.kind === 'fourmeme') return buildFourMemeSwapTx(raw, inputToken);
   if (raw.kind === 'openfour') return buildOpenFourSwapTx(raw, inputToken);
-  if (raw.kind === 'flap') return buildFlapSwapTx(raw, inputToken);
+  if (raw.kind === 'flap') return buildFlapSwapTx(raw);
   if (!cheeseTradeContract) throw new Error('CHEESE_UNSUPPORTED_CHAIN');
   return buildCheeseSwapTx(raw, inputToken, cheeseTradeContract);
 }
@@ -250,10 +313,32 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
   const raw = options.quote.raw;
   if (!isInternalRawQuote(raw)) throw new Error(t('This quote source does not support the current trade.'));
 
+  if (raw.kind === 'fourmeme' || raw.kind === 'flap') {
+    requireOfficialNativeTradeIdentity(raw, options.inputToken);
+  }
+
   const cheeseTradeContract = raw.kind === 'cheese'
     ? resolveCheeseTradeContract(options.chainId, raw, options.inputToken)
     : undefined;
-  const spender = cheeseTradeContract ?? raw.contracts.contract;
+  const explicitSpender = raw.kind === 'fourmeme' || raw.kind === 'flap'
+    ? raw.approvalSpender
+    : undefined;
+  if (
+    raw.kind === 'fourmeme'
+    && raw.executionRoute === 'fourmeme-native-bridge'
+    && raw.match.isSell
+    && !raw.approvalSpender
+  ) throw new Error('FOURMEME_APPROVAL_SPENDER_MISSING');
+  const spender = cheeseTradeContract ?? explicitSpender ?? raw.contracts.contract;
+  if (
+    !isNativeToken(options.inputToken)
+    && (!spender || sameAddress(spender, ZERO_ADDRESS))
+  ) throw new Error('INTERNAL_APPROVAL_SPENDER_MISSING');
+  if (
+    raw.kind === 'fourmeme'
+    && raw.executionRoute === 'fourmeme-native-bridge'
+    && (!raw.recipient || !sameAddress(raw.recipient, options.account))
+  ) throw new Error('FOURMEME_RECIPIENT_CHANGED');
   const inputAmount = raw.inputAmount;
   const allowanceSnapshot = await readAllowance(
     options.chainId,

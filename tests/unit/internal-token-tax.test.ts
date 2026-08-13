@@ -30,10 +30,10 @@ describe('internal token tax', () => {
     })).toBeUndefined();
   });
 
-  it('prefers Flap current directional pool-state rates over the symmetric fallback', () => {
+  it('reads Flap V8Safe buy and sell rates as separate basis-point values', () => {
     const rates = resolveFlapTokenTaxRates({
-      fallbackTaxRate: 500n,
-      poolStateData: [0, 300n, 500n, 0n, 0n, 0n],
+      buyTaxRate: 300n,
+      sellTaxRate: 500n,
     });
 
     expect(rates).toEqual({
@@ -43,18 +43,10 @@ describe('internal token tax', () => {
     });
   });
 
-  it('falls back to Flap getTokenV7 taxRate when directional state is unavailable', () => {
-    expect(resolveFlapTokenTaxRates({ fallbackTaxRate: 100n })).toEqual({
-      buyTaxBps: 100,
-      sellTaxBps: 100,
-      transferTaxBps: 0,
-    });
-  });
-
   it('omits a tax row when the current contract rates are zero', () => {
     expect(resolveFlapTokenTaxRates({
-      fallbackTaxRate: 500n,
-      poolStateData: [0, 0n, 0n, 0n, 0n, 0n],
+      buyTaxRate: 0n,
+      sellTaxRate: 0n,
     })).toBeUndefined();
   });
 });

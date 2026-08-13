@@ -25,6 +25,7 @@ export function buildQuoteCacheKey(request: PreviewRequest): string {
     request.slippageBps,
     request.feeMode,
     request.feeConfigVersion ?? '',
+    request.internalIntentKey ?? '',
   ];
   parts.push(request.exactOutTaxBps ?? '');
   return parts.join('|');

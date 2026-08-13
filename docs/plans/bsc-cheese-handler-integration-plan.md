@@ -2,7 +2,7 @@
 
 状态：P1 前端实现、P1.5 本地迁移工具与 P2 本地/主网只读验收均已完成；Cheese 专项主网只读、
 单元、构建、桌面/移动端 mock E2E 和组合 BSC 门禁已通过。新 Handler 尚未部署，生产 Handler
-地址未改，未签名或广播任何交易；P3 继续等待 FourMeme/Flap BNB 联合回归完成及用户明确命令。
+地址未改，未签名或广播任何交易；FourMeme/Flap BNB 联合回归已完成，P3 仅继续等待用户明确命令。
 
 更新时间：2026-08-13
 
@@ -86,7 +86,7 @@ token 属于 Cheese，前端随后读取一次池资料并保存其中的 `fundM
 | 环节 | FourMeme 当前实现 | Flap 当前实现 | Cheese 设计 |
 | --- | --- | --- | --- |
 | Handler 池类型 | kind `1` | kind `3` | 在末尾追加 kind `4` |
-| 池资料来源 | TokenManager `_tokenInfos(token)` | Portal `getTokenV7(token)` | PoolManager `getBondingCurvePoolByToken(token)` |
+| 池资料来源 | TokenManager `_tokenInfos(token)` | Portal `getTokenV8Safe(token)` | PoolManager `getBondingCurvePoolByToken(token)` |
 | 实际募集币 | `_tokenInfos()[1]` | `quoteTokenAddress` | `pool.quoteToken` |
 | 报价入口 | Helper `tryBuy` / `trySell` | Portal `quoteExactInput` | PoolManager `quoteBuyBondingCurve` / `quoteSellBondingCurve` |
 | 可交易状态 | `status == 0` | `status == 1` | `state == 0` |
@@ -506,7 +506,7 @@ P1/P2 期间按以下方式收敛：
   没有真实 ERC-20 募集池的分支使用 mock/state override，不伪造主网已验证结论；
 - [x] 对 1%/2% 样本用 `eth_call` / state override 确认官方 quote 与税率，并用共享 model 单测确认
   官方 quote 作为唯一输出基数、不在前端重复扣税；
-- [x] FourMeme、OpenFour、Flap、RouteFi 和 V2 子币的全量单元测试及 49 项 E2E 回归通过；
+- [x] FourMeme、OpenFour、Flap、RouteFi 和 V2 子币的全量单元测试及全量 E2E 回归通过；
 - [x] 使用扩展后的 BSC RPC mock/Playwright 验证 Cheese 完整 UI 的桌面、
   移动端交互；Control Chrome 留到新 Handler 部署后的 P5 实链联调，此阶段不声称生产 Handler
   已能返回 kind `4`；
@@ -525,7 +525,7 @@ decimals、余额、calldata 和详情格式化 mock/state override 测试全部
 
 ### P3：新 Handler 部署，等待用户命令
 
-- [ ] P1/P2 完成后汇报代码和只读验收结果；
+- [x] P1/P2 完成后汇报代码和只读验收结果；
 - [ ] 先确认默认 BSC 清单为 `bsc-handler-cheese-v1`、`oldHandler` 是当前生产地址且
   `newHandler == null`，再运行现有 BSC 部署 preview；
 - [ ] preview 只读取 BSC 网络、owner、nonce、钱包余额、Gas 和预测地址，不签名、不广播；
@@ -618,10 +618,8 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
 ## 11. 当前阻塞判断与放行条件
 
 - P1/P1.5：已完成；生产 Handler、其他链清单和所有链上状态均未修改；
-- P2：Cheese 专项、全量单元、build 与全量 E2E 已通过；组合 `validate:handler:bsc` 仍被既有 V2
-  验证器的 Token List 前置断言阻塞。失败地址为
-  `0x64e4fea6e4f3637025c7bcd878e2b238b01f7d4e`，脚本尚未执行到 V2 主网路由向量；这不是 Cheese
-  回归，但按门禁规则修复或由用户确认如何维护该 V2 样本前，P2 不标记整体完成；
+- P2：已完成。Cheese 专项、全量单元、build、全量 E2E 与组合 `validate:handler:bsc` 均通过；
+  V2 验证器样本已按当前生产 Token List 同步，未削弱断言或改变 V2 业务规则；
 - P3：技术前置条件是 P2 全绿、BSC 清单一致、部署 owner 与当前 Handler owner 一致且钱包余额满足
   preview；真正部署仍以用户明确命令为放行条件；
 - P4：技术前置条件是新 Handler 部署验收通过；充值需要用户单独命令，部署授权不自动包含充值；
@@ -630,5 +628,6 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
 - 当前缺少真实 ERC-20 募集池仅限制“主网实池证据”，不阻塞按池指定募集币的通用实现与发布；
 - 旧 Handler 提现不属于完成本计划的条件，也不会因稳定观察结束而自动执行。
 
-因此，当前已执行到 P2 并在组合门禁处停止。不得进入 P3；部署、充值、生产切换及旧 Handler
-提现仍分别等待用户明确命令。
+因此，当前停在 P2 已完成、P3 等待命令的边界。FourMeme/Flap BNB 双向支持复用当前 Handler
+的既有 kind `1/3` 检测，不要求修改 Cheese 候选 Handler，也不会自动推进 P3；部署、充值、生产
+切换及旧 Handler 提现仍分别等待用户明确命令。

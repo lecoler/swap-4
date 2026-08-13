@@ -13,6 +13,7 @@ export interface SwapSubmitQuoteKeyInput {
   slippageBps: number;
   autoSlippageActive?: boolean;
   exactOutTaxBps?: number;
+  internalIntentKey?: string;
   tokenIn?: Token;
   tokenOut?: Token;
 }
@@ -33,6 +34,7 @@ export function buildExpectedSwapSubmitQuoteKey(input: SwapSubmitQuoteKeyInput):
       feeMode: inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address),
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       exactOutTaxBps: input.exactOutTaxBps,
+      internalIntentKey: input.internalIntentKey,
     }));
   } catch {
     return '';

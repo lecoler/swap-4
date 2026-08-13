@@ -1,5 +1,6 @@
 import { t } from '../../../../shared/i18n';
 import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../routefi/types';
+import type { InternalQuoteIntent } from './internal/internal-pool-types';
 
 export type QuoteSourceId =
   | 'native-wrap'
@@ -24,6 +25,8 @@ export interface QuoteRequestContext {
   feeConfigVersion?: string;
   /** 仅用于可信税率下的 RouteFi Exact Output 兼容执行。 */
   exactOutTaxBps?: number;
+  /** FourMeme / Flap 原生币路径必须绑定经过初始化确认的执行身份。 */
+  internalIntent?: InternalQuoteIntent;
 }
 
 export interface QuoteRequestOptions {

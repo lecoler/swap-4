@@ -11,6 +11,10 @@ import { handlerLegacyScientificPriceAbi } from '../../src/ecosystems/evm/domain
 import { cheeseInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/cheese-init-abi';
 import { cheeseQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/cheese-quote-abi';
 import { cheeseTokenTaxAbi } from '../../src/ecosystems/evm/domains/quotes/internal/cheese-token-tax';
+import { fourMemeInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-init-abi';
+import { fourMemeQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-quote-abi';
+import { flapInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-init-abi';
+import { flapQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-quote-abi';
 
 const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11';
 const USDT_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
@@ -26,6 +30,17 @@ const CHEESE_PROGRESS_SELECTOR = toFunctionSelector('bondingCurveProgressBps(add
 const CHEESE_TARGET_SELECTOR = toFunctionSelector('bondingCurveGraduationQuote(address)');
 const CHEESE_BUY_TAX_SELECTOR = toFunctionSelector('BUY_TAX_BPS()');
 const CHEESE_SELL_TAX_SELECTOR = toFunctionSelector('SELL_TAX_BPS()');
+const FOURMEME_TOKEN_MANAGER = '0x5c952063c7fc8610ffdb798152d69f0b9550762b';
+const FOURMEME_HELPER = '0xf251f83e40a78868fcfa3fa4599dad6494e46034';
+const FOURMEME_TOKEN_INFO_SELECTOR = toFunctionSelector('_tokenInfos(address)');
+const FOURMEME_CALC_TOKEN_OUT_SELECTOR = toFunctionSelector('calcTokenOut(address,uint256)');
+const FOURMEME_CALC_ETH_OUT_SELECTOR = toFunctionSelector('calcEthOut(address,uint256)');
+const FOURMEME_TRY_BUY_SELECTOR = toFunctionSelector('tryBuy(address,uint256,uint256)');
+const FOURMEME_TRY_SELL_SELECTOR = toFunctionSelector('trySell(address,uint256)');
+const FLAP_PORTAL = '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0';
+const FLAP_TOKEN_INFO_SELECTOR = toFunctionSelector('getTokenV8Safe(address)');
+const FLAP_QUOTE_EXACT_INPUT_SELECTOR = toFunctionSelector('quoteExactInput((address,address,uint256))');
+const ERC20_ALLOWANCE_SELECTOR = toFunctionSelector('allowance(address,address)');
 const MULTICALL3_AGGREGATE3_ABI = [
   {
     type: 'function',
@@ -68,8 +83,23 @@ export interface MockBscCheeseState {
   sellTaxBps?: bigint;
 }
 
+export interface MockBscFourMemeState {
+  token: `0x${string}`;
+  raisedToken?: `0x${string}`;
+  allowance?: bigint;
+}
+
+export interface MockBscFlapState {
+  token: `0x${string}`;
+  raisedToken?: `0x${string}`;
+  nativeToQuoteSwapEnabled?: boolean;
+  allowance?: bigint;
+}
+
 interface MockBscRpcOptions {
   cheese?: MockBscCheeseState;
+  fourMeme?: MockBscFourMemeState;
+  flap?: MockBscFlapState;
 }
 
 function cheesePoolResult(state: MockBscCheeseState) {
@@ -100,15 +130,22 @@ function mockCallReturnData(
   options: MockBscRpcOptions,
 ): `0x${string}` {
   const cheese = options.cheese;
-  if (cheese && callData.startsWith(HANDLER_DETECT_SELECTOR)) {
+  const fourMeme = options.fourMeme;
+  const flap = options.flap;
+  if ((cheese || fourMeme || flap) && callData.startsWith(HANDLER_DETECT_SELECTOR)) {
     const decoded = decodeFunctionData({ abi: handlerDetectAbi, data: callData as `0x${string}` });
     return encodeFunctionResult({
       abi: handlerDetectAbi,
       functionName: 'detectTokenPoolTypes',
-      result: decoded.args[0].map((token) => token.toLowerCase() === cheese.token.toLowerCase() ? 4n : 0n),
+      result: decoded.args[0].map((token) => {
+        if (cheese && token.toLowerCase() === cheese.token.toLowerCase()) return 4n;
+        if (fourMeme && token.toLowerCase() === fourMeme.token.toLowerCase()) return 1n;
+        if (flap && token.toLowerCase() === flap.token.toLowerCase()) return 3n;
+        return 0n;
+      }),
     });
   }
-  if (cheese && callData.startsWith(HANDLER_PRICE_SELECTOR)) {
+  if ((cheese || fourMeme || flap) && callData.startsWith(HANDLER_PRICE_SELECTOR)) {
     const decoded = decodeFunctionData({
       abi: handlerLegacyScientificPriceAbi,
       data: callData as `0x${string}`,
@@ -119,10 +156,112 @@ function mockCallReturnData(
       result: decoded.args[1].map((request) => ({
         status: 1,
         source: request.kind === 4 ? 2 : 1,
-        priceUsdMantissa: request.kind === 4 ? 6n : 600n,
-        priceUsdExponent10: request.kind === 4 ? -3 : 0,
+        priceUsdMantissa: request.kind === 4 ? 6n : request.kind === 1 ? 1n : 600n,
+        priceUsdExponent10: request.kind === 4 ? -3 : request.kind === 1 ? -4 : 0,
         quoteSpotDeviationBps: 0n,
       })),
+    });
+  }
+  if (flap && target === FLAP_PORTAL && callData.startsWith(FLAP_TOKEN_INFO_SELECTOR)) {
+    return encodeFunctionResult({
+      abi: flapInitAbi,
+      functionName: 'getTokenV8Safe',
+      result: {
+        status: 1,
+        reserve: 5_000_000n * 10n ** 18n,
+        circulatingSupply: 500_000_000n * 10n ** 18n,
+        price: 10n ** 18n,
+        tokenVersion: 0,
+        r: 1n,
+        h: 1n,
+        k: 1n,
+        dexSupplyThresh: 800_000_000n * 10n ** 18n,
+        quoteTokenAddress: flap.raisedToken ?? USDT_ADDRESS,
+        nativeToQuoteSwapEnabled: flap.nativeToQuoteSwapEnabled ?? true,
+        extensionID: `0x${'0'.repeat(64)}`,
+        buyTaxRate: 0n,
+        sellTaxRate: 0n,
+        pool: '0x0000000000000000000000000000000000000000',
+        progress: 5n * 10n ** 17n,
+        lpFeeProfile: 0,
+        dexId: 0,
+      },
+    });
+  }
+  if (flap && target === FLAP_PORTAL && callData.startsWith(FLAP_QUOTE_EXACT_INPUT_SELECTOR)) {
+    const decoded = decodeFunctionData({ abi: flapQuoteAbi, data: callData as `0x${string}` });
+    return encodeFunctionResult({
+      abi: flapQuoteAbi,
+      functionName: 'quoteExactInput',
+      result: decoded.args[0].inputAmount * 100_000n,
+    });
+  }
+  if (fourMeme && target === FOURMEME_TOKEN_MANAGER && callData.startsWith(FOURMEME_TOKEN_INFO_SELECTOR)) {
+    return encodeFunctionResult({
+      abi: fourMemeInitAbi,
+      functionName: '_tokenInfos',
+      result: [
+        fourMeme.token,
+        fourMeme.raisedToken ?? USDT_ADDRESS,
+        1n,
+        1_000_000_000n * 10n ** 18n,
+        800_000_000n * 10n ** 18n,
+        10_000_000n * 10n ** 18n,
+        1_700_000_000n,
+        500_000_000n * 10n ** 18n,
+        5_000_000n * 10n ** 18n,
+        10n ** 18n,
+        1n,
+        1n,
+        0n,
+      ],
+    });
+  }
+  if (fourMeme && target === FOURMEME_HELPER && callData.startsWith(FOURMEME_CALC_TOKEN_OUT_SELECTOR)) {
+    const decoded = decodeFunctionData({ abi: fourMemeQuoteAbi, data: callData as `0x${string}` });
+    return encodeFunctionResult({
+      abi: fourMemeQuoteAbi,
+      functionName: 'calcTokenOut',
+      result: decoded.args[1] * 1_000n,
+    });
+  }
+  if (fourMeme && target === FOURMEME_HELPER && callData.startsWith(FOURMEME_CALC_ETH_OUT_SELECTOR)) {
+    const decoded = decodeFunctionData({ abi: fourMemeQuoteAbi, data: callData as `0x${string}` });
+    return encodeFunctionResult({
+      abi: fourMemeQuoteAbi,
+      functionName: 'calcEthOut',
+      result: decoded.args[1] / 1_000n,
+    });
+  }
+  if (fourMeme && target === FOURMEME_HELPER && callData.startsWith(FOURMEME_TRY_BUY_SELECTOR)) {
+    const decoded = decodeFunctionData({ abi: fourMemeQuoteAbi, data: callData as `0x${string}` });
+    const funds = decoded.args[2] ?? 0n;
+    return encodeFunctionResult({
+      abi: fourMemeQuoteAbi,
+      functionName: 'tryBuy',
+      result: [
+        FOURMEME_TOKEN_MANAGER,
+        fourMeme.raisedToken ?? USDT_ADDRESS,
+        funds * 100n,
+        funds,
+        0n,
+        0n,
+        funds,
+        funds,
+      ],
+    });
+  }
+  if (fourMeme && target === FOURMEME_HELPER && callData.startsWith(FOURMEME_TRY_SELL_SELECTOR)) {
+    const decoded = decodeFunctionData({ abi: fourMemeQuoteAbi, data: callData as `0x${string}` });
+    return encodeFunctionResult({
+      abi: fourMemeQuoteAbi,
+      functionName: 'trySell',
+      result: [
+        FOURMEME_TOKEN_MANAGER,
+        fourMeme.raisedToken ?? USDT_ADDRESS,
+        decoded.args[1] / 100n,
+        0n,
+      ],
     });
   }
   if (cheese && target === CHEESE_POOL_MANAGER && callData.startsWith(CHEESE_POOL_SELECTOR)) {
@@ -172,12 +311,25 @@ function mockCallReturnData(
       result: cheese.sellTaxBps ?? 0n,
     });
   }
+  if (
+    callData.startsWith(ERC20_ALLOWANCE_SELECTOR)
+    && (
+      target === fourMeme?.token.toLowerCase()
+      || target === flap?.token.toLowerCase()
+    )
+  ) {
+    return uint256(fourMeme?.allowance ?? flap?.allowance ?? 0n);
+  }
   if (callData.startsWith('0x4d2301cc')) return uint256(10_000_000_000_000_000_000n);
   if (callData.startsWith('0x06fdde03')) return encodeAbiParameters([{ type: 'string' }], [cheese && target === cheese.token.toLowerCase() ? 'Cheese Token' : 'Cysic Token']);
   if (callData.startsWith('0x95d89b41')) return encodeAbiParameters([{ type: 'string' }], [cheese && target === cheese.token.toLowerCase() ? 'CHEESE' : 'CYS']);
   if (callData.startsWith('0x313ce567')) return uint256(18n);
   if (callData.startsWith('0x70a08231')) {
-    return target === USDT_ADDRESS || target === WBNB_ADDRESS || target === cheese?.token.toLowerCase()
+    return target === USDT_ADDRESS
+      || target === WBNB_ADDRESS
+      || target === cheese?.token.toLowerCase()
+      || target === fourMeme?.token.toLowerCase()
+      || target === flap?.token.toLowerCase()
       ? uint256(10_000_000_000_000_000_000n)
       : uint256(0n);
   }
@@ -223,7 +375,7 @@ export async function mockBscRpc(page: Page, options: MockBscRpcOptions = {}) {
     else if (request.method === 'eth_chainId') result = '0x38';
     else if (request.method === 'eth_blockNumber') result = '0x1';
     else if (request.method === 'eth_gasPrice') result = '0x3b9aca00';
-    if (request.method === 'eth_getCode' && options.cheese) result = '0x6000';
+    if (request.method === 'eth_getCode' && (options.cheese || options.fourMeme || options.flap)) result = '0x6000';
     return { jsonrpc: '2.0', id: request.id, result };
   };
 

@@ -21,23 +21,6 @@ export const fourMemeTokenTaxAbi = [
   },
 ] as const;
 
-export const flapTokenTaxAbi = [
-  {
-    inputs: [],
-    name: 'getPoolStateData',
-    outputs: [
-      { internalType: 'uint8', name: 'currentState', type: 'uint8' },
-      { internalType: 'uint16', name: 'currentBuyTaxRate', type: 'uint16' },
-      { internalType: 'uint16', name: 'currentSellTaxRate', type: 'uint16' },
-      { internalType: 'uint256', name: 'currentLiquidationThreshold', type: 'uint256' },
-      { internalType: 'uint256', name: 'currentTaxExpirationTime', type: 'uint256' },
-      { internalType: 'uint256', name: 'currentAntiFarmerExpirationTime', type: 'uint256' },
-    ],
-    stateMutability: 'view',
-    type: 'function',
-  },
-] as const;
-
 export interface InternalTokenTaxRates {
   buyTaxBps: number | null;
   sellTaxBps: number | null;
@@ -105,15 +88,12 @@ export function resolveFourMemeTokenTaxRates(input: {
 }
 
 export function resolveFlapTokenTaxRates(input: {
-  fallbackTaxRate: unknown;
-  poolStateData?: unknown;
+  buyTaxRate?: unknown;
+  sellTaxRate?: unknown;
 }): InternalTokenTaxRates | undefined {
-  const poolState = Array.isArray(input.poolStateData) ? input.poolStateData : undefined;
-  const hasDirectionalRates = Boolean(poolState && poolState.length >= 3);
-  const fallbackTaxBps = toBoundedBps(input.fallbackTaxRate);
   const rates: InternalTokenTaxRates = {
-    buyTaxBps: hasDirectionalRates ? toBoundedBps(poolState?.[1]) : fallbackTaxBps,
-    sellTaxBps: hasDirectionalRates ? toBoundedBps(poolState?.[2]) : fallbackTaxBps,
+    buyTaxBps: toBoundedBps(input.buyTaxRate),
+    sellTaxBps: toBoundedBps(input.sellTaxRate),
     transferTaxBps: 0,
   };
   return hasPositiveTax(rates) ? rates : undefined;

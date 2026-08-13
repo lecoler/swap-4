@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { createDefaultQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/default-quote-source-registry';
 import { resolveInternalPool } from '../../src/ecosystems/evm/domains/quotes/internal/internal-pool-resolver';
+import { buildInternalPoolSessionKey } from '../../src/ecosystems/evm/domains/quotes/internal/internal-pool-types';
 import type { HandlerPoolKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -81,7 +82,7 @@ function flapInfo(quoteTokenAddress: string, nativeToQuoteSwapEnabled = false) {
     reserve: 0n,
     circulatingSupply: 0n,
     price: 0n,
-    tokenVersion: 7,
+    tokenVersion: 8,
     r: 0n,
     h: 0n,
     k: 0n,
@@ -89,7 +90,8 @@ function flapInfo(quoteTokenAddress: string, nativeToQuoteSwapEnabled = false) {
     quoteTokenAddress,
     nativeToQuoteSwapEnabled,
     extensionID: ZERO_ADDRESS,
-    taxRate: 0n,
+    buyTaxRate: 0n,
+    sellTaxRate: 0n,
     pool: ZERO_ADDRESS,
     progress: 0n,
     lpFeeProfile: 0,
@@ -224,7 +226,7 @@ describe('internal pool resolver', () => {
     await expect(resolveInternalPool('flap', context(bnb, flapToken))).resolves.toEqual({
       kind: 'flap',
       mainTokenAddress: flapToken.address,
-      raisedTokenAddress: ZERO_ADDRESS,
+      raisedTokenAddress: wbnb.address,
       isSell: false,
     });
   });
@@ -239,6 +241,39 @@ describe('internal pool resolver', () => {
     readContractMock.mockResolvedValue(tokenInfo(candidateToken.address, raisedTokenAddress));
 
     await expect(resolveInternalPool('fourmeme', context(bnb, candidateToken))).resolves.toBeUndefined();
+  });
+
+  it('matches a FourMeme ERC20 raised-token pool after an explicit BNB selection', async () => {
+    const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436';
+    mockHandlerKinds({
+      [candidateToken.address]: 'fourmeme',
+    });
+    readContractMock.mockResolvedValue(tokenInfo(candidateToken.address, raisedTokenAddress));
+    const request = context(bnb, candidateToken);
+
+    await expect(resolveInternalPool('fourmeme', {
+      ...request,
+      internalIntent: {
+        kind: 'fourmeme',
+        mainTokenAddress: candidateToken.address,
+        actualRaisedTokenAddress: raisedTokenAddress,
+        settlementPreference: 'native',
+        direction: 'buy',
+        executionRoute: 'fourmeme-native-bridge',
+        sessionKey: buildInternalPoolSessionKey({
+          chainId: 56,
+          kind: 'fourmeme',
+          mainTokenAddress: candidateToken.address,
+        }),
+        capabilityRevision: 'current',
+      },
+    })).resolves.toEqual({
+      kind: 'fourmeme',
+      mainTokenAddress: candidateToken.address,
+      raisedTokenAddress,
+      isSell: false,
+    });
   });
 
   it('does not match BNB to a Flap non-native raised-token pool even when Portal bridging is enabled', async () => {
@@ -257,6 +292,45 @@ describe('internal pool resolver', () => {
     readContractMock.mockResolvedValue(flapInfo(raisedTokenAddress, true));
 
     await expect(resolveInternalPool('flap', context(bnb, flapToken))).resolves.toBeUndefined();
+  });
+
+  it('matches a Flap ERC20 raised-token pool after an explicit BNB selection', async () => {
+    const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
+    const flapToken: Token = {
+      chainId: 56,
+      address: '0xf2e5af875a262b50ed7724f3da903689239f7777',
+      symbol: 'GPU',
+      decimals: 18,
+    };
+    const raisedTokenAddress = '0x02fca66c1d1afb4e2a7884261eb00f63598a7436';
+    mockHandlerKinds({
+      [flapToken.address]: 'flap',
+    });
+    readContractMock.mockResolvedValue(flapInfo(raisedTokenAddress, true));
+    const request = context(bnb, flapToken);
+
+    await expect(resolveInternalPool('flap', {
+      ...request,
+      internalIntent: {
+        kind: 'flap',
+        mainTokenAddress: flapToken.address,
+        actualRaisedTokenAddress: raisedTokenAddress,
+        settlementPreference: 'native',
+        direction: 'buy',
+        executionRoute: 'flap-native-bridge',
+        sessionKey: buildInternalPoolSessionKey({
+          chainId: 56,
+          kind: 'flap',
+          mainTokenAddress: flapToken.address,
+        }),
+        capabilityRevision: 'current',
+      },
+    })).resolves.toEqual({
+      kind: 'flap',
+      mainTokenAddress: flapToken.address,
+      raisedTokenAddress,
+      isSell: false,
+    });
   });
 
   it('detects OpenFour when input is the main token and quoteAsset matches output token', async () => {

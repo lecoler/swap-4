@@ -13,7 +13,8 @@ export interface FlapTokenInfo {
   quoteTokenAddress: `0x${string}`;
   nativeToQuoteSwapEnabled: boolean;
   extensionID: `0x${string}`;
-  taxRate: bigint;
+  buyTaxRate: bigint;
+  sellTaxRate: bigint;
   pool: `0x${string}`;
   progress: bigint;
   lpFeeProfile: number;
@@ -36,6 +37,7 @@ export function normalizeFlapTokenInfo(value: unknown): FlapTokenInfo {
       boolean,
       `0x${string}`,
       bigint,
+      bigint,
       `0x${string}`,
       bigint,
       number,
@@ -54,7 +56,8 @@ export function normalizeFlapTokenInfo(value: unknown): FlapTokenInfo {
       quoteTokenAddress,
       nativeToQuoteSwapEnabled,
       extensionID,
-      taxRate,
+      buyTaxRate,
+      sellTaxRate,
       pool,
       progress,
       lpFeeProfile,
@@ -73,7 +76,8 @@ export function normalizeFlapTokenInfo(value: unknown): FlapTokenInfo {
       quoteTokenAddress,
       nativeToQuoteSwapEnabled,
       extensionID,
-      taxRate,
+      buyTaxRate,
+      sellTaxRate,
       pool,
       progress,
       lpFeeProfile: Number(lpFeeProfile),
@@ -92,7 +96,7 @@ export function resolveFlapContractQuoteToken(
 
 export function buildFlapProgressRate(progress: bigint): number {
   const base = 10n ** 18n;
-  // Flap getTokenV7.progress 是 X18 比例值；QuoteDetails 负责把 0-1 比例归一化成百分比展示。
+  // Flap getTokenV8Safe.progress 是 X18 比例值；QuoteDetails 负责把 0-1 比例归一化成百分比展示。
   const value = Number((progress * 1_000_000n) / base) / 1_000_000;
   return Math.max(0, Math.min(1, value));
 }

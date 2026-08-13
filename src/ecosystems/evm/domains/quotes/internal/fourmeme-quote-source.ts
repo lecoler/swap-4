@@ -1,7 +1,9 @@
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from '../quote-source';
+import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { QuoteUnsupportedError } from '../quote-source';
 import { t } from '../../../../../shared/i18n';
 import { decimalToUnits } from '../../../../../shared/amount';
+import { ZERO_ADDRESS } from '../../../config/chains';
 import { getFourMemeContracts } from './fourmeme-contracts';
 import { fourMemeInitAbi } from './fourmeme-init-abi';
 import { fourMemeQuoteAbi } from './fourmeme-quote-abi';
@@ -14,10 +16,23 @@ import {
   isFourMemeNewTaxToken,
   resolveFourMemeTokenTaxRates,
 } from './internal-token-tax';
-import type { InternalPoolMatch } from './internal-pool-types';
+import {
+  buildInternalCapabilityRevision,
+  internalDirection,
+  isNativeBridgeRoute,
+  requireInternalQuoteIntent,
+  resolveInternalExecutionRoute,
+  sameInternalAddress,
+} from './internal-execution';
+import type {
+  InternalExecutionRoute,
+  InternalPoolMatch,
+  InternalQuoteIntent,
+  InternalTradeDirection,
+} from './internal-pool-types';
 import { resolveInternalPool } from './internal-pool-resolver';
 
-type FourMemeTokenInfo = readonly [
+export type FourMemeTokenInfo = readonly [
   `0x${string}`,
   `0x${string}`,
   bigint,
@@ -39,6 +54,15 @@ export interface FourMemeRawQuote {
   match: InternalPoolMatch;
   contracts: NonNullable<ReturnType<typeof getFourMemeContracts>>;
   tokenInfo: FourMemeTokenInfo;
+  intent: InternalQuoteIntent;
+  direction: InternalTradeDirection;
+  executionRoute: InternalExecutionRoute;
+  actualRaisedTokenAddress: `0x${string}`;
+  settlementTokenAddress: `0x${string}`;
+  approvalSpender?: `0x${string}`;
+  swapTarget: `0x${string}`;
+  capabilityRevision: string;
+  recipient?: `0x${string}`;
   inputAmount: bigint;
   requiredInputAmount?: bigint;
   outputAmount: bigint;
@@ -46,9 +70,18 @@ export interface FourMemeRawQuote {
 }
 
 interface FourMemeQuotedAmounts {
-  tokenInfo: FourMemeTokenInfo;
   inputAmount: bigint;
   outputAmount: bigint;
+  approvalSpender?: `0x${string}`;
+}
+
+function requireHelperQuoteIdentity(
+  quote: readonly unknown[],
+  tokenInfo: FourMemeTokenInfo,
+): void {
+  if (!sameInternalAddress(quote[1] as string | undefined, tokenInfo[1])) {
+    throw new Error('FOURMEME_RAISED_TOKEN_CHANGED');
+  }
 }
 
 export class FourMemeQuoteSource implements QuoteSource {
@@ -61,6 +94,7 @@ export class FourMemeQuoteSource implements QuoteSource {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
+      internalIntent: context.internalIntent,
     }))?.kind === 'fourmeme';
   }
 
@@ -69,6 +103,7 @@ export class FourMemeQuoteSource implements QuoteSource {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
+      internalIntent: context.internalIntent,
     });
     if (!match || match.kind !== 'fourmeme') {
       throw new QuoteUnsupportedError(t('The current pair is not a FourMeme internal pool.'));
@@ -77,14 +112,48 @@ export class FourMemeQuoteSource implements QuoteSource {
     if (!contracts?.helper || !contracts.contract) throw new QuoteUnsupportedError(t('FourMeme helper is not configured for the current chain.'));
 
     const client = createInternalPublicClient(context.chainId);
-    const isExactOut = context.quoteSide === 'exactOut';
-    const quoted: FourMemeQuotedAmounts = isExactOut
-      ? await quoteExactOut(context, match, contracts, client)
-      : await quoteExactIn(context, match, contracts, client);
-    const tokenInfo = quoted.tokenInfo;
+    const tokenInfo = await client.readContract({
+      address: contracts.contract,
+      abi: fourMemeInitAbi,
+      functionName: '_tokenInfos',
+      args: [match.mainTokenAddress],
+    }) as FourMemeTokenInfo;
     if (tokenInfo[2] === 65536n) {
       throw new QuoteUnsupportedError(t('The current pair is not a FourMeme internal pool.'));
     }
+    const executionRoute = resolveInternalExecutionRoute({
+      chainId: context.chainId,
+      kind: 'fourmeme',
+      actualRaisedTokenAddress: tokenInfo[1],
+      settlementPreference: context.internalIntent?.settlementPreference ?? 'raised',
+    });
+    if (isNativeBridgeRoute(executionRoute) && context.quoteSide === 'exactOut') {
+      throw new QuoteUnsupportedError();
+    }
+    const capabilityRevision = buildInternalCapabilityRevision({
+      kind: 'fourmeme',
+      contract: contracts.contract,
+      helper: contracts.helper,
+      mainTokenAddress: match.mainTokenAddress,
+      actualRaisedTokenAddress: tokenInfo[1],
+      status: tokenInfo[12],
+      templateOrVersion: tokenInfo[2],
+    });
+    const intent = requireInternalQuoteIntent({
+      chainId: context.chainId,
+      intent: context.internalIntent,
+      kind: 'fourmeme',
+      mainTokenAddress: match.mainTokenAddress,
+      actualRaisedTokenAddress: tokenInfo[1],
+      direction: internalDirection(match.isSell),
+      executionRoute,
+      capabilityRevision,
+    });
+    const isExactOut = context.quoteSide === 'exactOut';
+    const quoted: FourMemeQuotedAmounts = isExactOut
+      ? await quoteExactOut(context, match, contracts, client, tokenInfo)
+      : await quoteExactIn(context, match, contracts, client, tokenInfo, executionRoute);
+    if (quoted.outputAmount <= 0n) throw new QuoteUnsupportedError(t('Quote preview is unavailable. Please try again.'));
     const amountOutMinValue = isExactOut ? quoted.outputAmount : applySlippageValue(quoted.outputAmount, context.slippageBps);
     const maxInputAmount = isExactOut ? applyMaxSlippageValue(quoted.inputAmount, context.slippageBps) : quoted.inputAmount;
     const taxDetails = buildInternalTaxDetails(
@@ -101,6 +170,17 @@ export class FourMemeQuoteSource implements QuoteSource {
       match,
       contracts,
       tokenInfo,
+      intent,
+      direction: internalDirection(match.isSell),
+      executionRoute,
+      actualRaisedTokenAddress: tokenInfo[1],
+      settlementTokenAddress: match.isSell ? context.outputToken.address : context.inputToken.address,
+      approvalSpender: context.inputToken.address.toLowerCase() === ZERO_ADDRESS
+        ? undefined
+        : quoted.approvalSpender ?? contracts.contract,
+      swapTarget: executionRoute === 'fourmeme-native-bridge' ? contracts.helper : contracts.contract,
+      capabilityRevision,
+      recipient: context.account,
       inputAmount: maxInputAmount,
       requiredInputAmount: isExactOut ? quoted.inputAmount : undefined,
       outputAmount: quoted.outputAmount,
@@ -130,7 +210,9 @@ export class FourMemeQuoteSource implements QuoteSource {
         availableTokenAddress: match.mainTokenAddress,
         raisedAmount: tokenInfo[8].toString(),
         saleRaisedAmount: tokenInfo[5].toString(),
-        raisedSymbol: match.isSell ? context.outputToken.symbol : context.inputToken.symbol,
+        raisedSymbol: isNativeBridgeRoute(executionRoute)
+          ? undefined
+          : match.isSell ? context.outputToken.symbol : context.inputToken.symbol,
         raisedTokenAddress: tokenInfo[1],
       },
       previewRequest: undefined,
@@ -180,33 +262,72 @@ async function quoteExactIn(
   match: InternalPoolMatch,
   contracts: NonNullable<ReturnType<typeof getFourMemeContracts>>,
   client: ReturnType<typeof createInternalPublicClient>,
+  tokenInfo: FourMemeTokenInfo,
+  executionRoute: InternalExecutionRoute,
 ): Promise<FourMemeQuotedAmounts> {
   const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
-  const [tokenInfo, quote] = await client.multicall({
-    allowFailure: false,
-    contracts: [
-      {
-        address: contracts.contract,
-        abi: fourMemeInitAbi,
-        functionName: '_tokenInfos',
-        args: [match.mainTokenAddress],
-      },
-      match.isSell
-        ? {
-            address: contracts.helper,
-            abi: fourMemeQuoteAbi,
-            functionName: 'trySell',
-            args: [match.mainTokenAddress, inputAmount],
-          }
-        : {
-            address: contracts.helper,
-            abi: fourMemeQuoteAbi,
-            functionName: 'tryBuy',
-            args: [match.mainTokenAddress, 0n, inputAmount],
-          },
-    ],
+  if (executionRoute === 'fourmeme-native-bridge' && !match.isSell) {
+    const raisedCall = await client.call({
+      to: contracts.helper,
+      data: encodeFunctionData({
+        abi: fourMemeQuoteAbi,
+        functionName: 'calcTokenOut',
+        args: [tokenInfo[1], inputAmount],
+      }),
+    });
+    if (!raisedCall.data) throw new QuoteUnsupportedError();
+    const raisedAmount = decodeFunctionResult({
+      abi: fourMemeQuoteAbi,
+      functionName: 'calcTokenOut',
+      data: raisedCall.data,
+    });
+    if (raisedAmount <= 0n) throw new QuoteUnsupportedError();
+    const quote = await client.readContract({
+      address: contracts.helper,
+      abi: fourMemeQuoteAbi,
+      functionName: 'tryBuy',
+      args: [match.mainTokenAddress, 0n, raisedAmount],
+    });
+    requireHelperQuoteIdentity(quote, tokenInfo);
+    return { inputAmount, outputAmount: quote[2], approvalSpender: quote[0] };
+  }
+
+  if (match.isSell) {
+    const quote = await client.readContract({
+      address: contracts.helper,
+      abi: fourMemeQuoteAbi,
+      functionName: 'trySell',
+      args: [match.mainTokenAddress, inputAmount],
+    });
+    requireHelperQuoteIdentity(quote, tokenInfo);
+    let outputAmount = quote[2];
+    if (executionRoute === 'fourmeme-native-bridge') {
+      const outputCall = await client.call({
+        to: contracts.helper,
+        data: encodeFunctionData({
+          abi: fourMemeQuoteAbi,
+          functionName: 'calcEthOut',
+          args: [quote[1], quote[2]],
+        }),
+      });
+      if (!outputCall.data) throw new QuoteUnsupportedError();
+      outputAmount = decodeFunctionResult({
+        abi: fourMemeQuoteAbi,
+        functionName: 'calcEthOut',
+        data: outputCall.data,
+      });
+    }
+    return { inputAmount, outputAmount, approvalSpender: quote[0] };
+  }
+
+  const quote = await client.readContract({
+    address: contracts.helper,
+    abi: fourMemeQuoteAbi,
+    functionName: 'tryBuy',
+    args: [match.mainTokenAddress, 0n, inputAmount],
   });
-  return { tokenInfo: tokenInfo as FourMemeTokenInfo, inputAmount, outputAmount: quote[2] };
+  requireHelperQuoteIdentity(quote, tokenInfo);
+  return { inputAmount, outputAmount: quote[2], approvalSpender: quote[0] };
 }
 
 async function quoteExactOut(
@@ -214,36 +335,21 @@ async function quoteExactOut(
   match: InternalPoolMatch,
   contracts: NonNullable<ReturnType<typeof getFourMemeContracts>>,
   client: ReturnType<typeof createInternalPublicClient>,
+  tokenInfo: FourMemeTokenInfo,
 ): Promise<FourMemeQuotedAmounts> {
   const outputAmount = BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals));
   if (match.isSell) {
-    const tokenInfo = (await client.readContract({
-      address: contracts.contract,
-      abi: fourMemeInitAbi,
-      functionName: '_tokenInfos',
-      args: [match.mainTokenAddress],
-    })) as FourMemeTokenInfo;
-    return { tokenInfo, inputAmount: quoteSellExactOutByPrice(outputAmount, tokenInfo[9]), outputAmount };
+    return { inputAmount: quoteSellExactOutByPrice(outputAmount, tokenInfo[9]), outputAmount };
   }
 
-  const [tokenInfo, quote] = await client.multicall({
-    allowFailure: false,
-    contracts: [
-      {
-        address: contracts.contract,
-        abi: fourMemeInitAbi,
-        functionName: '_tokenInfos',
-        args: [match.mainTokenAddress],
-      },
-      {
-        address: contracts.helper,
-        abi: fourMemeQuoteAbi,
-        functionName: 'tryBuy',
-        args: [match.mainTokenAddress, outputAmount, 0n],
-      },
-    ],
+  const quote = await client.readContract({
+    address: contracts.helper,
+    abi: fourMemeQuoteAbi,
+    functionName: 'tryBuy',
+    args: [match.mainTokenAddress, outputAmount, 0n],
   });
-  return { tokenInfo: tokenInfo as FourMemeTokenInfo, inputAmount: quote[5], outputAmount };
+  requireHelperQuoteIdentity(quote, tokenInfo);
+  return { inputAmount: quote[5], outputAmount, approvalSpender: quote[0] };
 }
 
 function buildProgressRate(saleAmount: bigint, availableAmount: bigint): number {

@@ -2,10 +2,10 @@
 
 更新时间：2026-08-13
 
-状态：产品交互方向和官方协议能力均已确认，尚未修改前端业务代码、ABI、类型或测试。
-FourMeme 与 Flap 都有官方单交易 BNB 买入/卖出能力；Flap ERC-20 募集池卖出 BNB 的
-原阻断项已由最新官方文档、生产 Portal 只读调用和官方线上页面交叉消除。本计划当前没有
-协议能力阻断项，可以进入实现；提交前链上重报价、spender 校验和回归测试仍是强制条件。
+状态：P1/P2 代码实现与自动化回归已完成，等待人工主网小额交易验收；未请求钱包签名、未广播
+交易，也未部署、充值或切换 Handler。FourMeme 与 Flap 的 BNB 路径均使用官方单交易能力，
+提交前重报价、spender/target 分离和 execution identity 门禁已经落地。本功能复用现有 Handler
+的池类型检测，不需要随 Cheese P3 更新 Handler 合约，可与 Cheese 的未来部署阶段独立推进。
 
 本计划只覆盖 BSC Mainnet（Chain ID `56`）上的 FourMeme 与 Flap 内盘交易。OpenFour、
 迁移到 DEX 后的交易、RouteFi 普通交易、其他 EVM 链和 Solana 均不在本次范围内。
@@ -642,13 +642,22 @@ pnpm run build
 
 ## 12. 文档收口
 
-当前 [`../project-rules.md`](../project-rules.md) 仍明确禁止 FourMeme / Flap 非原生募集池的
-BNB 一键购买，并要求不匹配时切回募集币。该规则代表当前生产事实，本计划阶段不修改。
+已同步 `project-rules.md`、`project-status.md` 和 `frontend-reuse-guide.md`：首次仍切实际募集币，
+只有初始化确认并携带显式 execution identity 后才允许 BNB 双向交易；Flap Exact Output 继续禁用，
+FourMeme 原生桥接 Exact Output 禁用；OpenFour 未纳入本功能。真实主网授权、买入和卖出仍需单独
+人工验收与用户逐项授权，本计划不会自动执行。
 
-业务代码实现、自动化回归和运行时门槛全部通过后，再同步：
+## 13. 实施结果（2026-08-13）
 
-1. 修改 `project-rules.md`，把原来的全面禁止改为“首次仍切募集币，只有用户主动选择且
-   官方单交易能力已确认时才允许 BNB 双向交易”；
-2. 在 `project-status.md` 记录实际启用的平台、方向和 Flap 能力边界；
-3. 如存在必须真实钱包验证的路径，更新 `manual-verification/`；
-4. 稳定结论归入长期文档后删除本计划，由 Git 历史保留实施过程。
+- [x] Flap 状态读取升级为 `getTokenV8Safe`，按方向使用 `buyTaxRate` / `sellTaxRate`；
+- [x] 增加实际募集币、结算偏好、方向、官方执行路线和 capability revision 的显式报价身份；
+- [x] 首次内盘识别仍自动切实际募集币，初始化后支持 BNB/募集币选择，常用币归一化 BNB，
+  非常用币交还原 pair policy；
+- [x] TokenSelector 支持只重排筛选结果的内盘优先代币，无搜索/自定义页签注入；
+- [x] FourMeme 完成 `calcTokenOut -> tryBuy -> buyWithEth` 与
+  `trySell -> calcEthOut -> sellForEth`，Helper target 与 TokenManager spender 分离；
+- [x] Flap 完成原生池与 ERC-20 募集池的 BNB 双向 Exact Input，Portal `permitData='0x'`；
+- [x] 实时报价、cache key、allowance readiness、final trade 与提交前重报价共享 execution identity；
+- [x] Cheese P2 组合门禁已修复并全绿；本功能未修改 Handler Solidity、部署清单或生产地址；
+- [x] TypeScript、lint、全量单元、i18n、build、BSC Handler 组合门禁与相关 E2E 回归通过；
+- [ ] FourMeme/Flap 主网小额真实钱包授权、买入、卖出与 receipt 验收，等待用户单独明确授权。

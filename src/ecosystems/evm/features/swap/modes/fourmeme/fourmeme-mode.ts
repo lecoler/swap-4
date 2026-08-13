@@ -1,6 +1,7 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance';
 import { t } from '../../../../../../shared/i18n';
+import { ZERO_ADDRESS } from '../../../../config/chains';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { getFourMemeContracts } from '../../../../domains/quotes/internal/fourmeme-contracts';
 import { fourMemeInitAbi } from '../../../../domains/quotes/internal/fourmeme-init-abi';
@@ -13,6 +14,15 @@ import {
   resolveFourMemeTokenTaxRates,
 } from '../../../../domains/quotes/internal/internal-token-tax';
 import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
+import type { InternalQuoteIntent } from '../../../../domains/quotes/internal/internal-pool-types';
+import {
+  buildInternalCapabilityRevision,
+  internalDirection,
+  isNativeBridgeRoute,
+  requireInternalQuoteIntent,
+  resolveInternalExecutionRoute,
+  sameInternalAddress,
+} from '../../../../domains/quotes/internal/internal-execution';
 import type { FourMemeRawQuote } from '../../../../domains/quotes/internal/fourmeme-quote-source';
 import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
@@ -31,6 +41,7 @@ export interface FourMemeAmountRefreshInput {
   quoteSide: 'exactIn' | 'exactOut';
   inputAmount: bigint;
   outputAmount: bigint;
+  intent?: InternalQuoteIntent;
 }
 
 function requireContracts(chainId: number): NonNullable<ReturnType<typeof getFourMemeContracts>> {
@@ -78,6 +89,44 @@ export function buildFourMemeInitPlan(input: FourMemeModeInput): AggregateReadPl
 export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput): AggregateReadPlan {
   const contracts = requireContracts(input.chainId);
   const items: AggregateReadItem<unknown>[] = [buildFourMemeTokenInfoItem(input)];
+  if (isNativeBridgeRoute(input.intent?.executionRoute ?? 'raised-direct')) {
+    if (input.quoteSide === 'exactOut') throw new Error('FOURMEME_NATIVE_EXACT_OUT_UNSUPPORTED');
+    if (input.match.isSell) {
+      items.push({
+        id: 'fourmeme.trySell',
+        target: contracts.helper,
+        allowFailure: false,
+        callData: encodeFunctionData({
+          abi: fourMemeQuoteAbi,
+          functionName: 'trySell',
+          args: [input.match.mainTokenAddress, input.inputAmount],
+        }),
+        decode: (returnData) => decodeFunctionResult({
+          abi: fourMemeQuoteAbi,
+          functionName: 'trySell',
+          data: returnData,
+        }),
+      });
+    } else {
+      items.push({
+        id: 'fourmeme.calcTokenOut',
+        target: contracts.helper,
+        allowFailure: false,
+        callData: encodeFunctionData({
+          abi: fourMemeQuoteAbi,
+          functionName: 'calcTokenOut',
+          args: [input.intent!.actualRaisedTokenAddress, input.inputAmount],
+        }),
+        decode: (returnData) => decodeFunctionResult({
+          abi: fourMemeQuoteAbi,
+          functionName: 'calcTokenOut',
+          data: returnData,
+        }),
+      });
+    }
+    items.push(...buildFourMemeTokenTaxItems(input.match));
+    return { items };
+  }
   if (input.match.isSell && input.quoteSide === 'exactOut') {
     items.push(...buildFourMemeTokenTaxItems(input.match));
     return { items };
@@ -123,6 +172,66 @@ export function buildFourMemeAmountRefreshPlan(input: FourMemeAmountRefreshInput
   });
   items.push(...buildFourMemeTokenTaxItems(input.match));
   return { items };
+}
+
+export function buildFourMemeNativeBridgeQuotePlan(input: {
+  chainId: number;
+  match: InternalPoolMatch;
+  direction: 'buy' | 'sell';
+  quoteTokenAddress: Address;
+  quoteAmount: bigint;
+}): AggregateReadPlan {
+  const contracts = requireContracts(input.chainId);
+  return {
+    items: [input.direction === 'buy'
+      ? {
+          id: 'fourmeme.bridgeTryBuy',
+          target: contracts.helper,
+          allowFailure: false,
+          callData: encodeFunctionData({
+            abi: fourMemeQuoteAbi,
+            functionName: 'tryBuy',
+            args: [input.match.mainTokenAddress, 0n, input.quoteAmount],
+          }),
+          decode: (returnData: `0x${string}`) => decodeFunctionResult({
+            abi: fourMemeQuoteAbi,
+            functionName: 'tryBuy',
+            data: returnData,
+          }),
+        }
+      : {
+          id: 'fourmeme.calcEthOut',
+          target: contracts.helper,
+          allowFailure: false,
+          callData: encodeFunctionData({
+            abi: fourMemeQuoteAbi,
+            functionName: 'calcEthOut',
+            args: [input.quoteTokenAddress, input.quoteAmount],
+          }),
+          decode: (returnData: `0x${string}`) => decodeFunctionResult({
+            abi: fourMemeQuoteAbi,
+            functionName: 'calcEthOut',
+            data: returnData,
+          }),
+        }],
+  };
+}
+
+export function buildFourMemeCapabilityRevision(input: {
+  chainId: number;
+  match: InternalPoolMatch;
+  tokenInfo: FourMemeRawQuote['tokenInfo'];
+}): string {
+  const contracts = requireContracts(input.chainId);
+  return buildInternalCapabilityRevision({
+    kind: 'fourmeme',
+    contract: contracts.contract,
+    helper: contracts.helper,
+    mainTokenAddress: input.match.mainTokenAddress,
+    actualRaisedTokenAddress: input.tokenInfo[1],
+    status: input.tokenInfo[12],
+    templateOrVersion: input.tokenInfo[2],
+  });
 }
 
 function buildFourMemeTokenTaxItems(match: InternalPoolMatch): AggregateReadItem<unknown>[] {
@@ -179,16 +288,51 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
   if (tokenInfo[1].toLowerCase() !== input.raisedToken.address.toLowerCase()) {
     throw new Error('FOURMEME_RAISED_TOKEN_CHANGED');
   }
+  const executionRoute = resolveInternalExecutionRoute({
+    chainId: input.context.chainId,
+    kind: 'fourmeme',
+    actualRaisedTokenAddress: tokenInfo[1],
+    settlementPreference: input.context.internalIntent?.settlementPreference ?? 'raised',
+  });
+  if (isNativeBridgeRoute(executionRoute) && input.context.quoteSide === 'exactOut') {
+    throw new Error('FOURMEME_NATIVE_EXACT_OUT_UNSUPPORTED');
+  }
+  const capabilityRevision = buildFourMemeCapabilityRevision({
+    chainId: input.context.chainId,
+    match: input.match,
+    tokenInfo,
+  });
+  const intent = requireInternalQuoteIntent({
+    chainId: input.context.chainId,
+    intent: input.context.internalIntent,
+    kind: 'fourmeme',
+    mainTokenAddress: input.match.mainTokenAddress,
+    actualRaisedTokenAddress: tokenInfo[1],
+    direction: internalDirection(input.match.isSell),
+    executionRoute,
+    capabilityRevision,
+  });
   const isExactOut = input.context.quoteSide === 'exactOut';
   const inputAmount = isExactOut
     ? input.match.isSell
       ? quoteSellExactOutByPrice(BigInt(decimalToUnits(input.context.receiveAmount, input.context.outputToken.decimals)), tokenInfo[9])
       : ((input.values['fourmeme.tryBuy'] as readonly unknown[] | undefined)?.[5] as bigint | undefined)
     : BigInt(decimalToUnits(input.context.payAmount, input.context.inputToken.decimals));
+  const bridgeTrySell = input.values['fourmeme.trySell'] as readonly unknown[] | undefined;
+  const directTryBuy = input.values['fourmeme.tryBuy'] as readonly unknown[] | undefined;
+  const bridgeTryBuy = input.values['fourmeme.bridgeTryBuy'] as readonly unknown[] | undefined;
+  if ([bridgeTrySell, directTryBuy, bridgeTryBuy].some((quote) => (
+    quote && !sameInternalAddress(quote[1] as string | undefined, tokenInfo[1])
+  ))) throw new Error('FOURMEME_RAISED_TOKEN_CHANGED');
   const outputAmount = isExactOut
     ? BigInt(decimalToUnits(input.context.receiveAmount, input.context.outputToken.decimals))
-    : ((input.values[input.match.isSell ? 'fourmeme.trySell' : 'fourmeme.tryBuy'] as readonly unknown[] | undefined)?.[2] as bigint | undefined);
+    : executionRoute === 'fourmeme-native-bridge'
+      ? input.match.isSell
+        ? input.values['fourmeme.calcEthOut'] as bigint | undefined
+        : bridgeTryBuy?.[2] as bigint | undefined
+      : ((input.values[input.match.isSell ? 'fourmeme.trySell' : 'fourmeme.tryBuy'] as readonly unknown[] | undefined)?.[2] as bigint | undefined);
   if (inputAmount === undefined || outputAmount === undefined) throw new Error(t('Quote preview is unavailable. Please try again.'));
+  if (outputAmount <= 0n) throw new Error(t('Quote preview is unavailable. Please try again.'));
 
   const amountOutMinValue = isExactOut ? outputAmount : applySlippageValue(outputAmount, input.context.slippageBps);
   const maxInputAmount = isExactOut ? applyMaxSlippageValue(inputAmount, input.context.slippageBps) : inputAmount;
@@ -209,6 +353,23 @@ export function buildFourMemeQuoteResultFromAggregate(input: {
     match: input.match,
     contracts,
     tokenInfo,
+    intent,
+    direction: internalDirection(input.match.isSell),
+    executionRoute,
+    actualRaisedTokenAddress: tokenInfo[1],
+    settlementTokenAddress: input.match.isSell
+      ? input.context.outputToken.address
+      : input.context.inputToken.address,
+    approvalSpender: input.context.inputToken.address.toLowerCase() === ZERO_ADDRESS
+      ? undefined
+      : input.match.isSell
+        ? executionRoute === 'fourmeme-native-bridge'
+          ? bridgeTrySell?.[0] as Address | undefined
+          : (bridgeTrySell?.[0] as Address | undefined) ?? contracts.contract
+        : (directTryBuy?.[0] as Address | undefined) ?? contracts.contract,
+    swapTarget: executionRoute === 'fourmeme-native-bridge' ? contracts.helper : contracts.contract,
+    capabilityRevision,
+    recipient: input.context.account,
     inputAmount: maxInputAmount,
     requiredInputAmount: isExactOut ? inputAmount : undefined,
     outputAmount,

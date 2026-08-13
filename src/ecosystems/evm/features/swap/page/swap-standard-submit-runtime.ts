@@ -284,7 +284,7 @@ export async function runExistingStandardSubmit(
       currentFinalQuote,
       { gasOverrides: currentGasOverrides() },
     );
-    recordSubmittedTrade(swapHash, undefined, currentFinalQuote.swapTx.to);
+    recordSubmittedTrade(swapHash, undefined, currentFinalQuote.approval?.spender);
     return true;
   }
 
@@ -345,7 +345,7 @@ export async function runQuotedStandardSubmit(
         );
         markApprovalStale(input.chainId, activeWallet.account, resolvedFinalQuote);
         if (result.swapHash) {
-          recordSubmittedTrade(result.swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
+          recordSubmittedTrade(result.swapHash, submissionSnapshot, resolvedFinalQuote.approval?.spender);
         } else {
           const title = t('Batch Transaction');
           notifyTxSubmitted({ chainId: input.chainId, title, description: result.batchId });
@@ -365,7 +365,9 @@ export async function runQuotedStandardSubmit(
             result.swapHash,
             undefined,
             undefined,
-            input.tokenIn ? { token: input.tokenIn.address, spender: resolvedFinalQuote.swapTx.to } : undefined,
+            input.tokenIn && resolvedFinalQuote.approval
+              ? { token: input.tokenIn.address, spender: resolvedFinalQuote.approval.spender }
+              : undefined,
           );
         }
         return;
@@ -392,5 +394,5 @@ export async function runQuotedStandardSubmit(
     resolvedFinalQuote,
     { gasOverrides: currentGasOverrides() },
   );
-  recordSubmittedTrade(swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
+  recordSubmittedTrade(swapHash, submissionSnapshot, resolvedFinalQuote.approval?.spender);
 }

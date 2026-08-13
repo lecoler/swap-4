@@ -63,7 +63,7 @@ describe('quote cache', () => {
     expect(getQuoteCacheTtlMs(196)).toBe(6_666);
   });
 
-  it('uses amount, side, token, slippage, fee mode, and fee version in the cache key', () => {
+  it('uses amount, side, token, slippage, fee mode, fee version, and internal intent in the cache key', () => {
     const key = buildQuoteCacheKey(baseRequest);
     const changedAmount = buildQuoteCacheKey({ ...baseRequest, amountIn: '2' });
     const changedSide = buildQuoteCacheKey({
@@ -80,6 +80,7 @@ describe('quote cache', () => {
     const changedFeeMode = buildQuoteCacheKey({ ...baseRequest, feeMode: 'FROM_OUTPUT' });
     const changedFeeVersion = buildQuoteCacheKey({ ...baseRequest, feeConfigVersion: '9' });
     const changedChain = buildQuoteCacheKey({ ...baseRequest, chainId: 196 });
+    const changedInternalIntent = buildQuoteCacheKey({ ...baseRequest, internalIntentKey: 'native-buy-revision-1' });
 
     expect(new Set([
       key,
@@ -90,7 +91,8 @@ describe('quote cache', () => {
       changedFeeMode,
       changedFeeVersion,
       changedChain,
-    ]).size).toBe(8);
+      changedInternalIntent,
+    ]).size).toBe(9);
   });
 
   it('binds compensated Exact Output tax and market slippage to the executable cache key', () => {

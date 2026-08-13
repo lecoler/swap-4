@@ -15,6 +15,7 @@ import { ZERO_ADDRESS } from '../../../config/chains';
 import { detectHandlerPoolTypes } from '../../handler/handler-pool-types';
 import type { HandlerPoolKind } from '../../handler/handler-types';
 import type { InternalPoolContext, InternalPoolKind, InternalPoolMatch, InternalPoolToken } from './internal-pool-types';
+import { isNativeIntentForDetectedPair } from './internal-execution';
 
 interface DetectedMainToken {
   kind: InternalPoolKind;
@@ -139,7 +140,7 @@ async function readRaisedTokenRuntime(
       const info = await client.readContract({
         address: contracts.contract,
         abi: flapInitAbi,
-        functionName: 'getTokenV7',
+        functionName: 'getTokenV8Safe',
         args: [mainTokenAddress as `0x${string}`],
       });
       return {
@@ -219,12 +220,24 @@ export async function resolveInternalPool(
   const runtime = await readRaisedTokenRuntime(kind, context.chainId, detected.mainToken.address);
   if (!runtime) return undefined;
 
-  if (!matchesSelectedRaisedToken(kind, context.chainId, runtime.address, detected.quoteToken)) return undefined;
+  const isSelectedRaised = matchesSelectedRaisedToken(kind, context.chainId, runtime.address, detected.quoteToken);
+  const isExplicitNative = isNativeIntentForDetectedPair({
+    chainId: context.chainId,
+    kind,
+    mainTokenAddress: detected.mainToken.address,
+    actualRaisedTokenAddress: runtime.address,
+    selectedQuoteTokenAddress: detected.quoteToken.address,
+    isSell: detected.mainSide === 'input',
+    intent: context.internalIntent,
+  });
+  if (!isSelectedRaised && !isExplicitNative) return undefined;
 
   return {
     kind,
     mainTokenAddress: detected.mainToken.address,
-    raisedTokenAddress: resolveDisplayedQuoteAsset(kind, context.chainId, runtime.address, detected.quoteToken),
+    raisedTokenAddress: kind === 'fourmeme' || kind === 'flap'
+      ? runtime.address.toLowerCase() as `0x${string}`
+      : resolveDisplayedQuoteAsset(kind, context.chainId, runtime.address, detected.quoteToken),
     isSell: detected.mainSide === 'input',
   };
 }

@@ -15,7 +15,10 @@ import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
 import { t } from '../../../../../shared/i18n';
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
+import {
+  type InternalPoolKind,
+  type InternalPoolMatch,
+} from '../../../domains/quotes/internal/internal-pool-types';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
 import { buildQuoteCacheKey, getCachedPreview, getCachedPreviewExpiresAt } from '../quote/quote-cache';
 import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../quote/quote-display';
@@ -33,7 +36,6 @@ import {
   isRouteFiOnchainEnabled,
   type EditedSide,
 } from '../core/quote-mode';
-import { applySwapTokenPairSelection } from '../core/swap-token-pair-policy';
 import {
   hasUnresolvedStoredTokenSelection,
   resolveStoredTokenSelection,
@@ -84,8 +86,9 @@ import { buildSwapAsyncContext } from './swap-async-context';
 import { sameTokenAddress } from './swap-address-helpers';
 import {
   buildInternalModeInitKey,
+  isInternalReceiveInputReadonly,
   isInternalSwapMode,
-} from './swap-internal-mode-helpers';
+} from './swap-internal-mode-state';
 import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
 import {
   resolveSwapAllowanceContext,
@@ -142,16 +145,26 @@ import {
 } from './auto-slippage';
 import type {
   InternalModeInitState,
+  InternalSettlementPreferenceState,
   SwapAsyncContext,
   SwapPageProps,
 } from './swap-page-types';
-
 let tokenSelectorPromise: Promise<typeof import('../../../components/TokenSelector')> | undefined;
+let internalTokenSelectionResolver:
+  | typeof import('./internal-token-selection-policy')['resolveInternalTokenSelectionAction']
+  | undefined;
 const loadTokenSelector = () => {
-  tokenSelectorPromise ??= import('../../../components/TokenSelector').catch((error) => {
-    tokenSelectorPromise = undefined;
-    throw error;
-  });
+  tokenSelectorPromise ??= Promise.all([
+    import('../../../components/TokenSelector'),
+    import('./internal-token-selection-policy'),
+  ]).then(([module, selectionPolicy]) => {
+    internalTokenSelectionResolver = selectionPolicy.resolveInternalTokenSelectionAction;
+    return module;
+  }).catch((error) => {
+      tokenSelectorPromise = undefined;
+      internalTokenSelectionResolver = undefined;
+      throw error;
+    });
   return tokenSelectorPromise.then((module) => module.TokenSelector);
 };
 const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
@@ -340,6 +353,8 @@ export function SwapPage(props: SwapPageProps) {
   }, [activeSwapMode, recipientAddress]);
   const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
   const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
+  const [internalSettlementPreferenceState, setInternalSettlementPreferenceState] =
+    useState<InternalSettlementPreferenceState>();
   const [prices, setPrices] = useState<Record<string, number>>({});
   const [priceRefreshKey, setPriceRefreshKey] = useState(0);
   const [handlerTaxDetails, setHandlerTaxDetails] = useState<HandlerTaxResult | null>(null);
@@ -673,6 +688,23 @@ export function SwapPage(props: SwapPageProps) {
     return () => window.clearTimeout(timeout);
   }, [previewExpiresAt]);
   const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
+  const internalModeInitKey = useMemo(
+    () => buildInternalModeInitKey({
+      chainId,
+      mode: activeSwapMode,
+      match: activeInternalMatch,
+      tokenIn,
+      tokenOut,
+      owner: wallet?.account,
+    }),
+    [activeInternalMatch, activeSwapMode, chainId, tokenIn, tokenOut, wallet?.account],
+  );
+  const currentInternalInitState = internalModeInitState?.key === internalModeInitKey
+    ? internalModeInitState
+    : undefined;
+  const internalQuoteIntent = currentInternalInitState?.quoteIntent;
+  const internalModePriorityTokens = currentInternalInitState?.priorityTokens;
+  const internalIntentKey = currentInternalInitState?.quoteIntentKey ?? '';
   const quoteDisplay = deriveQuoteDisplayState({
     hasActiveAmount,
     hasPreview: Boolean(preview),
@@ -739,6 +771,7 @@ export function SwapPage(props: SwapPageProps) {
       feeConfigVersion: getChain(chainId).feeConfigVersion,
       exactOutTaxBps,
       account: wallet?.account,
+      internalIntent: internalQuoteIntent,
     };
   }, [
     activeSwapMode,
@@ -746,6 +779,7 @@ export function SwapPage(props: SwapPageProps) {
     editedSide,
     exactOutTaxBps,
     hasActiveAmount,
+    internalQuoteIntent,
     payAmount,
     receiveAmount,
     quoteSlippageBps,
@@ -816,19 +850,11 @@ export function SwapPage(props: SwapPageProps) {
       balanceRefreshKey,
     ].join(':');
   }, [balanceRefreshKey, chainId, tokenIn, tokenOut, wallet]);
-  const internalModeInitKey = useMemo(
-    () => buildInternalModeInitKey({
-      chainId,
-      mode: activeSwapMode,
-      match: activeInternalMatch,
-      tokenIn,
-      tokenOut,
-      owner: wallet?.account,
-    }),
-    [activeInternalMatch, activeSwapMode, chainId, tokenIn, tokenOut, wallet?.account],
+  // Flap、Cheese 和 FourMeme 原生桥接只支持 exact input，命中后锁定下方接收输入框。
+  const receiveInputReadonly = isInternalReceiveInputReadonly(
+    activeSwapMode,
+    internalQuoteIntent?.executionRoute,
   );
-  // Flap 与 Cheese 只支持 exact input，命中后锁定下方接收输入框。
-  const receiveInputReadonly = activeSwapMode === 'flap' || activeSwapMode === 'cheese';
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
     quoteResult,
@@ -1259,6 +1285,7 @@ export function SwapPage(props: SwapPageProps) {
         feeMode,
         feeConfigVersion: getChain(chainId).feeConfigVersion,
         exactOutTaxBps,
+        internalIntentKey,
       });
     } catch (requestError) {
       setStatus('quoteUnavailable');
@@ -1320,6 +1347,7 @@ export function SwapPage(props: SwapPageProps) {
     chainId,
     editedSide,
     exactOutTaxBps,
+    internalIntentKey,
     internalModeKind,
     receiveInputReadonly,
     quoteSlippageBps,
@@ -1422,6 +1450,8 @@ export function SwapPage(props: SwapPageProps) {
     slippageBps: effectiveSlippageBps,
     autoSlippageActive,
     exactOutTaxBps,
+    internalIntent: internalQuoteIntent,
+    internalIntentKey,
     taxKey: selectionTaxTokens.length && (autoSlippageEnabled || editedSide === 'receive')
       ? selectionTaxRoutesKey
       : undefined,
@@ -1568,37 +1598,50 @@ export function SwapPage(props: SwapPageProps) {
     nativeMaxRequestRef.current += 1;
     nativeMaxSnapshotRef.current = '';
     tokenSelectionTouchedRef.current = true;
+    const selection = side && internalTokenSelectionResolver
+      ? internalTokenSelectionResolver({
+          chainId,
+          activeSwapMode,
+          initState: currentInternalInitState,
+          side,
+          selectedToken: token,
+          tokenIn,
+          tokenOut,
+          availableTokens: tokens,
+          editedSide,
+          payAmount,
+          receiveAmount,
+        })
+      : undefined;
+    const effectiveToken = selection?.effectiveToken ?? token;
+    if (selection?.preference && currentInternalInitState?.sessionKey) {
+      setInternalSettlementPreferenceState({
+        sessionKey: currentInternalInitState.sessionKey,
+        preference: selection.preference,
+      });
+    } else if (selection?.clearPreference) {
+      setInternalSettlementPreferenceState(undefined);
+      setActiveInternalMatch(undefined);
+      setInternalModeInitState(undefined);
+    }
     resetQuoteAfterTokenChange();
-    if (wallet && selectedBalance !== undefined) {
-      const selectedBalanceKey = `${wallet.account.toLowerCase()}:${balanceTokenKey(token)}`;
+    if (wallet && selectedBalance !== undefined && sameTokenAddress(effectiveToken.address, token.address)) {
+      const selectedBalanceKey = `${wallet.account.toLowerCase()}:${balanceTokenKey(effectiveToken)}`;
       setBalancesByToken((current) => ({ ...current, [selectedBalanceKey]: selectedBalance }));
     }
-    if (side) {
-      const nextPair = applySwapTokenPairSelection({
-        chainId,
-        current: { first: tokenIn, second: tokenOut },
-        side: side === 'pay' ? 'first' : 'second',
-        selectedToken: token,
-        availableTokens: tokens,
-      });
-      const bothSidesChanged =
-        !sameTokenAddress(tokenIn?.address, nextPair.first?.address) &&
-        !sameTokenAddress(tokenOut?.address, nextPair.second?.address);
+    if (selection) {
+      const { nextPair } = selection;
       setTokenIn(nextPair.first);
       setTokenOut(nextPair.second);
-      if (nextPair.autoReplacedOpposite || bothSidesChanged) {
+      if (selection.clearAmounts) {
         clearAmountsAfterSelectionRef.current = true;
         setPayAmount('');
         setReceiveAmount('');
         setEditedSide('pay');
-      } else if (editedSide === 'pay') {
-        setPayAmount(nextPair.first
-          ? limitDecimalPlaces(payAmount, nextPair.first.decimals)
-          : payAmount);
-      } else {
-        setReceiveAmount(nextPair.second
-          ? limitDecimalPlaces(receiveAmount, nextPair.second.decimals)
-          : receiveAmount);
+      } else if (selection.nextPayAmount !== undefined) {
+        setPayAmount(selection.nextPayAmount);
+      } else if (selection.nextReceiveAmount !== undefined) {
+        setReceiveAmount(selection.nextReceiveAmount);
       }
     }
     setTokenDialogState(null);
@@ -1852,11 +1895,13 @@ export function SwapPage(props: SwapPageProps) {
           tokenIn={tokenIn}
           tokenOut={tokenOut}
           tokens={tokens}
+          settlementPreferenceState={internalSettlementPreferenceState}
           activeAmountRef={activeAmountRef}
           swapRefreshHandleRef={swapRefreshHandleRef}
           resetQuoteAfterTokenChange={resetQuoteAfterTokenChange}
           setActiveInternalMatch={setActiveInternalMatch}
           setInternalModeInitState={setInternalModeInitState}
+          setSettlementPreferenceState={setInternalSettlementPreferenceState}
           setQuoteBlockingMessage={setQuoteBlockingMessage}
           setStatus={setStatus}
           setTokenIn={setTokenIn}
@@ -2055,6 +2100,7 @@ export function SwapPage(props: SwapPageProps) {
             walletAccount={wallet?.account}
             selectedToken={selectorSide === 'pay' ? tokenIn : tokenOut}
             tokens={tokens}
+            priorityTokens={internalModePriorityTokens}
             onClose={() => setTokenDialogState(null)}
             onSelect={selectToken}
             onImportToken={importToken}

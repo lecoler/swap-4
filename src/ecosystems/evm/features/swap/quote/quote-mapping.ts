@@ -20,6 +20,7 @@ export interface BuildPreviewInput {
   feeMode: FeeMode;
   feeConfigVersion?: string;
   exactOutTaxBps?: number;
+  internalIntentKey?: string;
   user?: `0x${string}`;
 }
 
@@ -33,6 +34,7 @@ export function buildPreviewRequest(input: BuildPreviewInput): PreviewRequest {
     feeMode: input.feeMode,
     feeConfigVersion: input.feeConfigVersion,
     exactOutTaxBps: input.exactOutTaxBps,
+    internalIntentKey: input.internalIntentKey,
     user: input.user,
   };
 
@@ -65,6 +67,7 @@ export function buildFinalQuoteRequest(
     feeConfigVersion: previewRequest.feeConfigVersion ?? '9',
     amountIn: previewRequest.amountIn,
     amountOutMin: preview.amountOutMin,
+    internalIntentKey: previewRequest.internalIntentKey,
     user,
     recipient: user,
     deadline: String(Math.floor(Date.now() / 1000) + 10 * 60),

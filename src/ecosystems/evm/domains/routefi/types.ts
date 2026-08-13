@@ -48,6 +48,7 @@ export interface PreviewRequest {
   feeMode: FeeMode;
   feeConfigVersion?: string;
   exactOutTaxBps?: number;
+  internalIntentKey?: string;
   user?: Address;
 }
 

@@ -206,6 +206,7 @@ export default defineConfig(async ({ command, mode }) => {
   const productionSwapRuntimeHelperModules = [
     '/src/shared/debug/dev-event-log.ts',
     '/src/ecosystems/evm/features/swap/quote/swap-quote-timing.ts',
+    '/src/ecosystems/evm/features/swap/page/swap-internal-mode-state.ts',
   ];
   const evmChainProfileDirectories = [
     ['/config/profiles/bsc/', 'evm-profile-bsc'],

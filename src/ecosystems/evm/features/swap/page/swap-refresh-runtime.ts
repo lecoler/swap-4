@@ -53,7 +53,7 @@ import {
 } from '../quote/swap-quote-timing';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapTokenAccountContext } from './swap-async-context';
-import { isInternalSwapMode } from './swap-internal-mode-helpers';
+import { isInternalSwapMode } from './swap-internal-mode-state';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import type { SwapStatus } from '../tx/swap-status';
@@ -445,7 +445,14 @@ export async function runSwapRefreshRuntime(
       if (!input.internalModeInitState || input.internalModeInitState.key !== input.internalModeInitKey) return;
       const mode = input.internalModeInitState.match.kind;
       if (input.activeSwapMode !== mode) return;
-      if ((mode === 'flap' || mode === 'cheese') && input.pollingQuoteContext.quoteSide === 'exactOut') return;
+      const internalIntent = input.pollingQuoteContext.internalIntent;
+      if ((mode === 'fourmeme' || mode === 'flap') && !internalIntent) return;
+      if (
+        (mode === 'flap'
+          || mode === 'cheese'
+          || internalIntent?.executionRoute === 'fourmeme-native-bridge')
+        && input.pollingQuoteContext.quoteSide === 'exactOut'
+      ) return;
       const requestKey = input.currentQuoteKey;
       input.setQuotePollingActive(true);
       try {
@@ -459,28 +466,29 @@ export async function runSwapRefreshRuntime(
         let plan: AggregateReadPlan;
         if (loadedMode.kind === 'fourmeme') {
           plan = loadedMode.module.buildFourMemeAmountRefreshPlan({
-              chainId: input.chainId,
-              match: input.internalModeInitState.match,
-              quoteSide: input.pollingQuoteContext.quoteSide,
-              inputAmount,
-              outputAmount,
-            });
+            chainId: input.chainId,
+            match: input.internalModeInitState.match,
+            quoteSide: input.pollingQuoteContext.quoteSide,
+            inputAmount,
+            outputAmount,
+            intent: internalIntent!,
+          });
         } else if (loadedMode.kind === 'flap') {
           plan = loadedMode.module.buildFlapAmountRefreshPlan({
-                chainId: input.chainId,
-                match: input.internalModeInitState.match,
-                inputAmount,
-                raisedTokenAddress: input.internalModeInitState.raisedToken.address,
-              });
+            chainId: input.chainId,
+            match: input.internalModeInitState.match,
+            inputAmount,
+            intent: internalIntent!,
+          });
         } else if (loadedMode.kind === 'openfour') {
           plan = loadedMode.module.buildOpenFourAmountRefreshPlan({
-                chainId: input.chainId,
-                match: input.internalModeInitState.match,
-                quoteSide: input.pollingQuoteContext.quoteSide,
-                trader: input.pollingQuoteContext.account,
-                inputAmount,
-                outputAmount,
-              });
+            chainId: input.chainId,
+            match: input.internalModeInitState.match,
+            quoteSide: input.pollingQuoteContext.quoteSide,
+            trader: input.pollingQuoteContext.account,
+            inputAmount,
+            outputAmount,
+          });
         } else {
           if (!input.internalModeInitState.cheeseRuntime) throw new Error('CHEESE_RUNTIME_MISSING');
           plan = loadedMode.module.buildCheeseAmountRefreshPlan({
@@ -495,6 +503,32 @@ export async function runSwapRefreshRuntime(
           source: `${mode}:amount-refresh`,
           plan,
         });
+        let aggregateValues = aggregate.values;
+        if (loadedMode.kind === 'fourmeme' && internalIntent?.executionRoute === 'fourmeme-native-bridge') {
+          const trySell = aggregate.values['fourmeme.trySell'] as readonly unknown[] | undefined;
+          const quoteTokenAddress = input.internalModeInitState.raisedToken.address;
+          const quoteAmount = input.internalModeInitState.match.isSell
+            ? trySell?.[2]
+            : aggregate.values['fourmeme.calcTokenOut'];
+          if (
+            typeof quoteAmount !== 'bigint'
+            || quoteAmount <= 0n
+            || (input.internalModeInitState.match.isSell
+              && String(trySell?.[1]).toLowerCase() !== quoteTokenAddress.toLowerCase())
+          ) throw new Error('FOURMEME_NATIVE_QUOTE_UNAVAILABLE');
+          const bridgeAggregate = await executeAggregateReadPlan({
+            chainId: input.chainId,
+            source: `${mode}:native-bridge-refresh`,
+            plan: loadedMode.module.buildFourMemeNativeBridgeQuotePlan({
+              chainId: input.chainId,
+              match: input.internalModeInitState.match,
+              direction: input.internalModeInitState.match.isSell ? 'sell' : 'buy',
+              quoteTokenAddress,
+              quoteAmount,
+            }),
+          });
+          aggregateValues = { ...aggregate.values, ...bridgeAggregate.values };
+        }
         let result: QuoteResult;
         if (loadedMode.kind === 'fourmeme') {
           result = loadedMode.module.buildFourMemeQuoteResultFromAggregate({
@@ -502,7 +536,7 @@ export async function runSwapRefreshRuntime(
               requestKey,
               match: input.internalModeInitState.match,
               raisedToken: input.internalModeInitState.raisedToken,
-              values: aggregate.values,
+              values: aggregateValues,
             });
         } else if (loadedMode.kind === 'flap') {
           result = loadedMode.module.buildFlapQuoteResultFromAggregate({
@@ -510,7 +544,7 @@ export async function runSwapRefreshRuntime(
                 requestKey,
                 match: input.internalModeInitState.match,
                 raisedToken: input.internalModeInitState.raisedToken,
-                values: aggregate.values,
+                values: aggregateValues,
               });
         } else if (loadedMode.kind === 'openfour') {
           result = loadedMode.module.buildOpenFourQuoteResultFromAggregate({
@@ -536,6 +570,14 @@ export async function runSwapRefreshRuntime(
           mode === 'cheese'
           && quoteError instanceof Error
           && /^(CHEESE_POOL_CHANGED|CHEESE_POOL_NOT_TRADEABLE|CHEESE_QUOTE_TOKEN_CHANGED)$/.test(quoteError.message)
+        ) {
+          input.clearInit(undefined);
+          input.reselect();
+        }
+        if (
+          (mode === 'fourmeme' || mode === 'flap')
+          && quoteError instanceof Error
+          && /(INTERNAL_EXECUTION_IDENTITY_CHANGED|RAISED_TOKEN_CHANGED|NATIVE_BUY_DISABLED)/.test(quoteError.message)
         ) {
           input.clearInit(undefined);
           input.reselect();

@@ -31,7 +31,7 @@ import { sameSwapAsyncContext } from './swap-async-context';
 import { nativeWrapRouteFallback, nativeWrapTxTitle } from './swap-native-wrap-helpers';
 import { resolveQuoteReadyStatus, toSourceQuoteSide } from './swap-quote-status-helpers';
 import { previewInput, previewOutput } from './swap-display-helpers';
-import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
+import type { InternalPoolKind, InternalQuoteIntent } from '../../../domains/quotes/internal/internal-pool-types';
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
@@ -105,6 +105,8 @@ export interface UseSwapSubmitInput {
   slippageBps: number;
   autoSlippageActive?: boolean;
   exactOutTaxBps?: number;
+  internalIntent?: InternalQuoteIntent;
+  internalIntentKey?: string;
   taxKey?: string;
   status: SwapStatus;
   tokenIn?: Token;
@@ -218,6 +220,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       feeMode: inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address),
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       exactOutTaxBps: input.exactOutTaxBps,
+      internalIntentKey: input.internalIntentKey,
       user,
     });
   };
@@ -240,6 +243,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
         feeMode: request.feeMode,
         feeConfigVersion: getChain(input.chainId).feeConfigVersion,
         exactOutTaxBps: input.exactOutTaxBps,
+        internalIntent: input.internalIntent,
       },
       { requestKey: quoteKey },
     );
@@ -409,6 +413,20 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       recordSubmittedTrade,
       markSwapSubmittedSuccess,
     };
+    if (input.activeSwapMode === 'fourmeme' || input.activeSwapMode === 'flap') {
+      const refreshedInternal = await refreshExecutablePreview(activeWallet.account);
+      if (refreshedInternal.quoteResult.sourceId !== input.activeSwapMode) {
+        throw new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED');
+      }
+      await standardRuntime.runQuotedStandardSubmit({
+        ...standardDependencies,
+        refreshed: {
+          preview: refreshedInternal.preview,
+          quoteResult: refreshedInternal.quoteResult,
+        },
+      });
+      return;
+    }
     if (await standardRuntime.runExistingStandardSubmit(standardDependencies)) return;
 
     const refreshed = input.isPreviewFresh

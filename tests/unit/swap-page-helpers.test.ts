@@ -5,7 +5,10 @@ import {
 } from '../../src/ecosystems/evm/features/swap/page/swap-tax-token-helpers';
 import { buildTokenListSignature } from '../../src/ecosystems/evm/features/swap/page/swap-token-list-runtime';
 import { sameTokenAddress } from '../../src/ecosystems/evm/features/swap/page/swap-address-helpers';
-import { buildInternalModeInitKey } from '../../src/ecosystems/evm/features/swap/page/swap-internal-mode-helpers';
+import {
+  buildInternalModeInitKey,
+  isInternalReceiveInputReadonly,
+} from '../../src/ecosystems/evm/features/swap/page/swap-internal-mode-state';
 import {
   scheduleSelectionOrchestrator,
   scheduleSelectionOrchestratorIdle,
@@ -101,6 +104,13 @@ describe('swap page helpers', () => {
       tokenIn: tokenA,
       tokenOut: tokenB,
     })).toBe('');
+  });
+
+  it('keeps receive input read-only for exact-input-only internal routes', () => {
+    expect(isInternalReceiveInputReadonly('flap')).toBe(true);
+    expect(isInternalReceiveInputReadonly('cheese')).toBe(true);
+    expect(isInternalReceiveInputReadonly('fourmeme', 'fourmeme-native-bridge')).toBe(true);
+    expect(isInternalReceiveInputReadonly('fourmeme', 'raised-direct')).toBe(false);
   });
 
   it('delays selection orchestrator until first screen idle min delay passes', async () => {

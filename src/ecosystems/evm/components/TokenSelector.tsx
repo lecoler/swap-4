@@ -29,6 +29,7 @@ export interface TokenSelectorProps {
   chainId: number;
   walletAccount?: `0x${string}`;
   selectedToken?: Token;
+  priorityTokens?: Token[];
   tokens: Token[];
   open: boolean;
   onClose: () => void;
@@ -51,13 +52,24 @@ type ImportPreview =
 
 type TokenSectionFilter = 'all' | 'custom';
 
-function pinSelectedToken(tokens: Token[], selectedToken: Token | undefined): Token[] {
-  if (!selectedToken) return tokens;
-  const selectedKey = tokenKey(selectedToken);
-  const selected = tokens.find((token) => tokenKey(token) === selectedKey);
-  if (!selected) return tokens;
-  // 已选代币置顶，但不复制一份，避免列表里出现重复项。
-  return [selected, ...tokens.filter((token) => tokenKey(token) !== selectedKey)];
+export function pinPriorityTokens(
+  tokens: Token[],
+  selectedToken: Token | undefined,
+  priorityTokens: Token[] = [],
+): Token[] {
+  const available = new Map(tokens.map((token) => [tokenKey(token), token]));
+  const pinned: Token[] = [];
+  const pinnedKeys = new Set<string>();
+  for (const token of [selectedToken, ...priorityTokens]) {
+    if (!token) continue;
+    const key = tokenKey(token);
+    const matched = available.get(key);
+    if (!matched || pinnedKeys.has(key)) continue;
+    pinned.push(matched);
+    pinnedKeys.add(key);
+  }
+  if (!pinned.length) return tokens;
+  return [...pinned, ...tokens.filter((token) => !pinnedKeys.has(tokenKey(token)))];
 }
 
 function hasInvalidMixedCaseChecksum(value: string): boolean {
@@ -112,8 +124,8 @@ export function TokenSelector(props: TokenSelectorProps) {
     [balanceSnapshot.balances, filteredTokens],
   );
   const visibleTokens = useMemo(() => {
-    return pinSelectedToken(sortedTokens, props.selectedToken);
-  }, [props.selectedToken, sortedTokens]);
+    return pinPriorityTokens(sortedTokens, props.selectedToken, props.priorityTokens);
+  }, [props.priorityTokens, props.selectedToken, sortedTokens]);
   const exactAddressExists = useMemo(
     () => selectorTokens.some((token) => token.address.toLowerCase() === normalizedQuery.toLowerCase()),
     [selectorTokens, normalizedQuery],

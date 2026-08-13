@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
+import { pinPriorityTokens, TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 import type { CustomTokenImportProbeResult } from '../../src/ecosystems/evm/domains/tokens/custom-token-import-probe';
 
@@ -113,6 +113,34 @@ describe('TokenSelector', () => {
     expect(nativeRow?.textContent).toContain('Native Token');
     expect(nativeRow?.textContent).not.toContain('0x0000...00000000');
     expect(nativeRow?.querySelector('.copy-icon-button')).toBeNull();
+  });
+
+  it('pins selected and internal priority tokens without duplicating addresses', () => {
+    const mainToken: Token = {
+      chainId: 56,
+      address: '0x2222222222222222222222222222222222222222',
+      symbol: 'MAIN',
+      decimals: 18,
+    };
+    const tokens = [custom, usdt, mainToken, bnb];
+
+    expect(pinPriorityTokens(tokens, usdt, [mainToken, bnb, usdt]).map((token) => token.symbol)).toEqual([
+      'USDT',
+      'MAIN',
+      'BNB',
+      'W',
+    ]);
+  });
+
+  it('does not inject a priority token that was removed by search filtering', () => {
+    const { container } = renderSelector({ priorityTokens: [bnb, usdt] });
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });
+
+    const listedSymbols = Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
+      (node) => node.textContent,
+    );
+    expect(listedSymbols).toEqual(['W']);
   });
 
   it('shows, exposes, and copies the checksum address without changing token identity', async () => {

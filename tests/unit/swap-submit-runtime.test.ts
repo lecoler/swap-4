@@ -666,4 +666,64 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(prepareRouteFiTransactionMock).not.toHaveBeenCalled();
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
   });
+
+  it('always re-quotes FourMeme with the current execution intent before submitting', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'fourmeme-refreshed',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+    };
+    const internalIntent = {
+      kind: 'fourmeme' as const,
+      mainTokenAddress: usdt.address,
+      actualRaisedTokenAddress: '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const,
+      settlementPreference: 'native' as const,
+      direction: 'buy' as const,
+      executionRoute: 'fourmeme-native-bridge' as const,
+      sessionKey: `56:fourmeme:${usdt.address}`,
+      capabilityRevision: 'revision-2',
+    };
+    const refreshedQuote: QuoteResult = {
+      sourceId: 'fourmeme',
+      requestKey: 'refreshed',
+      inputAmount: '1',
+      outputAmount: '100',
+      routeLabel: 'FourMeme',
+      routeTokens: [bnb.address, usdt.address],
+      preview,
+      raw: { kind: 'fourmeme' },
+    } as QuoteResult;
+    const finalQuote: FinalQuote = {
+      finalQuoteId: 'fourmeme-refreshed-final',
+      needApprove: false,
+      swapTx,
+    };
+    requestQuoteFromRegistryMock.mockResolvedValueOnce(refreshedQuote);
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    submitSwapTxMock.mockResolvedValueOnce(`0x${'4'.repeat(64)}`);
+
+    await runSwapSubmit(buildInput({
+      activeSwapMode: 'fourmeme',
+      isPreviewFresh: true,
+      preview,
+      quoteResult: refreshedQuote,
+      finalQuote,
+      internalIntent,
+      internalIntentKey: [
+        internalIntent.kind,
+        internalIntent.mainTokenAddress,
+        internalIntent.actualRaisedTokenAddress,
+        internalIntent.settlementPreference,
+        internalIntent.direction,
+        internalIntent.executionRoute,
+        internalIntent.sessionKey,
+        internalIntent.capabilityRevision,
+      ].join(':'),
+    }));
+
+    expect(requestQuoteFromRegistryMock).toHaveBeenCalledOnce();
+    expect(requestQuoteFromRegistryMock.mock.calls[0]?.[1]).toMatchObject({ internalIntent });
+    expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({ quote: refreshedQuote }));
+    expect(submitSwapTxMock).toHaveBeenCalledOnce();
+  });
 });

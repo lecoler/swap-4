@@ -19,7 +19,7 @@ const match: InternalPoolMatch = {
 };
 
 describe('flap mode', () => {
-  it('builds init aggregate3 with getTokenV7 and optional allowance', () => {
+  it('builds init aggregate3 with getTokenV8Safe and optional allowance', () => {
     const plan = buildFlapInitPlan({
       chainId: 56,
       match,
@@ -28,12 +28,12 @@ describe('flap mode', () => {
     });
 
     expect(plan.items.map((item) => item.id)).toEqual([
-      'flap.getTokenV7',
+      'flap.getTokenV8Safe',
       `allowance.0x2222222222222222222222222222222222222222.${getFlapContracts(56)?.contract.toLowerCase()}`,
     ]);
   });
 
-  it('builds amount refresh with quote and optional directional tax state', () => {
+  it('builds amount refresh with the V8 token snapshot and exact-input quote', () => {
     const plan = buildFlapAmountRefreshPlan({
       chainId: 56,
       match,
@@ -42,11 +42,9 @@ describe('flap mode', () => {
     });
 
     expect(plan.items.map((item) => item.id)).toEqual([
-      'flap.getTokenV7',
+      'flap.getTokenV8Safe',
       'flap.quoteExactInput',
-      'flap.poolStateData',
     ]);
-    expect(plan.items[2].allowFailure).toBe(true);
   });
 
   it('uses the contract-discovered raised token for a Portal quote', () => {
@@ -114,7 +112,8 @@ describe('flap mode', () => {
       quoteTokenAddress: raisedToken.address,
       nativeToQuoteSwapEnabled: true,
       extensionID: `0x${'0'.repeat(64)}` as `0x${string}`,
-      taxRate: 500n,
+      buyTaxRate: 300n,
+      sellTaxRate: 500n,
       pool: '0x0000000000000000000000000000000000000000',
       progress: 1n,
       lpFeeProfile: 0,
@@ -127,9 +126,8 @@ describe('flap mode', () => {
       match,
       raisedToken,
       values: {
-        'flap.getTokenV7': tokenInfo,
+        'flap.getTokenV8Safe': tokenInfo,
         'flap.quoteExactInput': 10n * 10n ** 18n,
-        'flap.poolStateData': [0, 300n, 500n, 0n, 0n, 0n],
       },
     });
 

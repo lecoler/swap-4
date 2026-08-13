@@ -2,6 +2,26 @@ export const fourMemeQuoteAbi = [
   {
     inputs: [
       { internalType: 'address', name: 'token', type: 'address' },
+      { internalType: 'uint256', name: 'amountEth', type: 'uint256' },
+    ],
+    name: 'calcTokenOut',
+    outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
+    inputs: [
+      { internalType: 'address', name: 'token', type: 'address' },
+      { internalType: 'uint256', name: 'amountToken', type: 'uint256' },
+    ],
+    name: 'calcEthOut',
+    outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
+    stateMutability: 'nonpayable',
+    type: 'function',
+  },
+  {
+    inputs: [
+      { internalType: 'address', name: 'token', type: 'address' },
       { internalType: 'uint256', name: 'amount', type: 'uint256' },
       { internalType: 'uint256', name: 'funds', type: 'uint256' },
     ],

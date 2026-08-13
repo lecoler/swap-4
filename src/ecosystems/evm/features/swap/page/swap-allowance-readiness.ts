@@ -16,8 +16,11 @@ export function quoteAllowanceSpender(quote: QuoteResult): Address | undefined {
     return spender && isAddress(spender) ? spender : undefined;
   }
 
-  const raw = quote.raw as { contracts?: { contract?: unknown } } | undefined;
-  const spender = raw?.contracts?.contract;
+  const raw = quote.raw as {
+    approvalSpender?: unknown;
+    contracts?: { contract?: unknown };
+  } | undefined;
+  const spender = raw?.approvalSpender ?? raw?.contracts?.contract;
   return typeof spender === 'string' && isAddress(spender) ? spender : undefined;
 }
 
