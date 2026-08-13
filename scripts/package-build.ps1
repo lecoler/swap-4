@@ -39,7 +39,7 @@ try {
     throw "Build version mismatch: expected $releaseVersion, received $distVersion."
   }
 
-  $archiveName = "MuskSwap-$releaseVersion.zip"
+  $archiveName = "视频-$releaseVersion.zip"
   $temporaryArchivePath = Join-Path $temporaryDirectory $archiveName
   $destinationArchivePath = Join-Path $destinationDirectory $archiveName
 
