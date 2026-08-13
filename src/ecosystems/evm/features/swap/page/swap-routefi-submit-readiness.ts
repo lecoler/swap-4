@@ -89,7 +89,13 @@ export async function preparePostApprovalRouteFiSubmit(
     if (routeFiSubmitContextKey(current) !== expectedContextKey) return false;
     // receipt 后不仅要等 executable quote，还要等同一 allowance revision 派生出的
     // final decision。否则 controller 会先结束，旧 required plan 会再次覆盖 CTA。
-    if (current.allowanceReady !== false && current.finalQuote) return true;
+    const accountProtectionReady = current.submitIntent !== 'swap'
+      || !current.accountProtectionRequired
+      || (
+        current.accountProtectionReady !== false
+        && (current.accountProtectionExpiresAt === undefined || current.accountProtectionExpiresAt > Date.now())
+      );
+    if (current.allowanceReady !== false && accountProtectionReady && current.finalQuote) return true;
     await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
   }
 

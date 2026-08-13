@@ -37,7 +37,6 @@ import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { SwapAsyncContext } from './swap-page-types';
 import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
-import { AUTO_SLIPPAGE_EXTRA_BPS } from './auto-slippage';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import {
   HandledRouteFiSubmitError,
@@ -103,6 +102,13 @@ export interface UseSwapSubmitInput {
   receiveAmount: string;
   selectedGasSpeed: import('../../../domains/wallet/gas-speed').GasSpeedKey;
   slippageBps: number;
+  quoteSlippageBps?: number;
+  accountProtectionRequired?: boolean;
+  accountProtectionReady?: boolean;
+  accountProtectionExpiresAt?: number;
+  accountProtectionIdentity?: string;
+  accountProtectionSource?: string;
+  latestAccountAwareOutputIdentityRef?: { current: string };
   autoSlippageActive?: boolean;
   exactOutTaxBps?: number;
   internalIntent?: InternalQuoteIntent;
@@ -214,9 +220,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       payAmount: input.payAmount,
       receiveAmount: input.receiveAmount,
       quoteSide,
-      slippageBps: input.exactOutTaxBps !== undefined && input.autoSlippageActive
-        ? AUTO_SLIPPAGE_EXTRA_BPS
-        : input.slippageBps,
+      slippageBps: input.quoteSlippageBps ?? input.slippageBps,
       feeMode: inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address),
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       exactOutTaxBps: input.exactOutTaxBps,
@@ -381,6 +385,19 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
     const routeFiKnown = input.quoteResult?.sourceId === 'routefi'
       || input.finalQuote?.finalQuoteId.startsWith('onchain-');
     if (routeFiKnown) {
+      const protectionCurrent = !input.accountProtectionRequired || (
+        input.accountProtectionReady !== false
+        && Boolean(input.accountProtectionIdentity)
+        && input.latestAccountAwareOutputIdentityRef?.current === input.accountProtectionIdentity
+        && (input.accountProtectionExpiresAt === undefined || input.accountProtectionExpiresAt > Date.now())
+      );
+      if (!protectionCurrent) {
+        input.setFinalQuote(undefined);
+        input.setExecutablePreviewKey('');
+        input.setStatus('previewLoading');
+        input.requestExecutableQuoteRefresh();
+        return;
+      }
       const expectedQuoteKey = buildExpectedSwapSubmitQuoteKey(input);
       const initialRefreshed = Boolean(expectedQuoteKey)
         && input.currentQuoteKey === expectedQuoteKey
@@ -449,6 +466,14 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       },
     });
   } catch (submitError) {
+    if (submitError instanceof Error && submitError.message === 'ROUTEFI_ACCOUNT_OUTPUT_STALE') {
+      input.setFinalQuote(undefined);
+      input.setExecutablePreviewKey('');
+      input.setStatus('previewLoading');
+      input.setError('');
+      input.requestExecutableQuoteRefresh();
+      return;
+    }
     if (submitError instanceof HandledRouteFiSubmitError) {
       if (submitError.message === 'ROUTEFI_APPROVE_REVERTED' && input.wallet && input.tokenIn) {
         const spender = routeFiSpender(input.quoteResult);

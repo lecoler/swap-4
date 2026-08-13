@@ -168,4 +168,13 @@ export const jaJPEvm: LocaleMessages = {
   "Enter a valid ERC-20 contract address.": "有効な ERC-20 契約アドレスを入力してください。",
   "Native tokens do not need ERC20 metadata reads.": "ネイティブ トークンには ERC20 メタデータの読み取りは必要ありません。",
   "Token symbol could not be read.": "トークンシンボルを読み取れませんでした。",
+  "Simulating actual received amount": "実際の受取額をシミュレーション中",
+  "Execute trade with {{slippage}}% slippage": "{{slippage}}% のスリッページで取引を実行",
+  "Automatic slippage source": "自動スリッページの算出元",
+  "Account simulation": "アカウントシミュレーション",
+  "Existing automatic calculation": "既存の自動計算",
+  "Manual fallback": "手動スリッページへのフォールバック",
+  "Account dynamic deduction": "アカウント動的控除",
+  "The simulated actual received amount is zero. This trade has been blocked.": "シミュレーションされた実際の受取額がゼロのため、取引をブロックしました。",
+  "The required automatic slippage exceeds 80%. This trade has been blocked.": "必要な自動スリッページが 80% を超えるため、取引をブロックしました。",
 };

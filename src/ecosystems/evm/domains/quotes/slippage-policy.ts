@@ -1,0 +1,1 @@
+export const AUTO_SLIPPAGE_EXTRA_BPS = 100;

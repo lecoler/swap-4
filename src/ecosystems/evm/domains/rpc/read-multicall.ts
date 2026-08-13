@@ -44,7 +44,14 @@ export interface ReadMulticallResult {
 }
 
 export interface ReadMulticallClient {
-  call(input: { to: `0x${string}`; data: Hex; batch?: boolean }): Promise<{ data?: Hex }>;
+  call(input: {
+    to: `0x${string}`;
+    data: Hex;
+    account?: `0x${string}`;
+    value?: bigint;
+    gas?: bigint;
+    batch?: boolean;
+  }): Promise<{ data?: Hex }>;
 }
 
 export interface ReadMulticallLogContext {

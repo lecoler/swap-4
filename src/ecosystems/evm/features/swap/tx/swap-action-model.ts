@@ -52,7 +52,8 @@ export type SwapBlockReason =
   | 'tradingUnavailable'
   | 'rateLimited'
   | 'quoteError'
-  | 'allowanceChecking';
+  | 'allowanceChecking'
+  | 'outputProtection';
 
 export type SwapAction =
   | { kind: 'connectWallet'; label: string; disabled: false; warning: boolean }
@@ -76,6 +77,7 @@ export interface SwapActionInput {
   gasPriceReady?: boolean;
   capabilityReady?: boolean;
   recipientReady?: boolean;
+  protectionBlockedMessage?: string;
   text: SwapActionText;
   warning?: SwapCtaWarningReason;
 }
@@ -170,6 +172,9 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   if (input.recipientReady === false) return blocked('invalidRecipient', input.text.invalidRecipient);
   if (hasInsufficientSwapBalance(input.payAmount, input.payBalance)) {
     return blocked('insufficientBalance', input.text.insufficientBalance);
+  }
+  if (input.protectionBlockedMessage) {
+    return blocked('outputProtection', input.protectionBlockedMessage);
   }
   if (activeAttempt) return activeAttempt;
 

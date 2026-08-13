@@ -12,6 +12,8 @@ import { Tooltip } from '../../../shared/components/Tooltip';
 import { HelpCircleIcon } from '../../../shared/components/HelpCircleIcon';
 import { t } from '../../../shared/i18n';
 import { SwapTradeDetailsView, type SwapTradeDetailsRowView } from '../../../shared/components/swap';
+import { computeExactInputAmountOutMin } from '../domains/quotes/exact-input-min-receive';
+import { isRouteFiOnchainRawQuote } from '../domains/routefi/onchain/quote-shape';
 
 interface QuoteDetailsProps {
   chainId?: number;
@@ -24,6 +26,8 @@ interface QuoteDetailsProps {
   priceRefreshKey?: number;
   slippageBps: number;
   slippageAuto?: boolean;
+  autoSlippageSource?: 'account-simulation' | 'legacy-auto' | 'manual-fallback' | 'manual';
+  accountDynamicDeductionBps?: number;
   routeFiState?: readonly [exactInput: boolean, loading: boolean];
   internalDetails?: InternalQuoteDetails;
   taxDetails?: HandlerTaxResult | null;
@@ -164,7 +168,27 @@ function hasRouteFiRouteDetails(quoteResult: QuoteResult | undefined, preview: P
 }
 
 export function QuoteDetails(props: QuoteDetailsProps) {
-  const { preview, tokenIn, tokenOut } = props;
+  const { tokenIn, tokenOut } = props;
+  let { preview } = props;
+  if (
+    preview
+    && props.quoteResult?.sourceId === 'routefi'
+    && isRouteFiOnchainRawQuote(props.quoteResult.raw)
+    && props.quoteResult.raw.params.amountIn > 0n
+    && props.quoteResult.raw.params.amountOut === 0n
+  ) {
+    try {
+      preview = {
+        ...preview,
+        amountOutMin: computeExactInputAmountOutMin(
+          props.quoteResult.raw.quote.amountOut,
+          props.slippageBps,
+        ).toString(),
+      };
+    } catch {
+      // Keep the source preview when the raw quote is malformed.
+    }
+  }
   const [priceSide, setPriceSide] = useState<'in' | 'out'>('out');
   const minReceived =
     preview?.amountOutMin && tokenOut
@@ -227,6 +251,25 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const showRouteDetails = Boolean(props.onOpenRouteDetails && hasRouteFiRouteDetails(props.quoteResult, preview));
   const hasRoutePath = Boolean(preview?.route?.path?.length);
   const detailRows: SwapTradeDetailsRowView[] = [];
+  if (props.autoSlippageSource && props.autoSlippageSource !== 'manual') {
+    const sourceText = props.autoSlippageSource === 'account-simulation'
+      ? t('Account simulation')
+      : props.autoSlippageSource === 'legacy-auto'
+        ? t('Existing automatic calculation')
+        : t('Manual fallback');
+    detailRows.push({
+      id: 'auto-slippage-source',
+      label: t('Automatic slippage source'),
+      value: sourceText,
+    });
+  }
+  if (props.accountDynamicDeductionBps !== undefined) {
+    detailRows.push({
+      id: 'account-dynamic-deduction',
+      label: t('Account dynamic deduction'),
+      value: formatPercentFromBps(props.accountDynamicDeductionBps),
+    });
+  }
   if (availableText) {
     detailRows.push({ id: 'available-for-sale', label: t('Available for sale'), value: availableText });
   }

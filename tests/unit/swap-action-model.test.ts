@@ -110,6 +110,16 @@ describe('resolveSwapAction', () => {
     }))).toMatchObject({ kind: 'blocked', label: 'Swap', disabled: true });
   });
 
+  it('blocks a trade whose account simulation exceeds the protection limit', () => {
+    expect(resolveSwapAction(readyInput({
+      protectionBlockedMessage: 'Automatic slippage exceeds 80%',
+    }))).toMatchObject({
+      kind: 'blocked',
+      reason: 'outputProtection',
+      label: 'Automatic slippage exceeds 80%',
+    });
+  });
+
   it.each([
     ['slippage', 1],
     ['price impact', 2],

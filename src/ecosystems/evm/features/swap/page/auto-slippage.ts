@@ -1,8 +1,10 @@
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { clampSlippageBps } from '../../../../../shared/settings/slippage';
 import { readUserPreferences, setUserPreference } from '../../../../../shared/preferences/user-preferences';
+import type { AccountAwareOutputResolution } from '../../../domains/routefi/onchain/account-aware-output';
+import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
 
-export const AUTO_SLIPPAGE_EXTRA_BPS = 100;
+export { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
 export const SWAP_WARNING_SLIPPAGE_BPS = 1000;
 
 type AutoSlippageStorage = Pick<Storage, 'getItem' | 'setItem'>;
@@ -31,6 +33,69 @@ export function storeAutoSlippageEnabled(enabled: boolean, storage?: AutoSlippag
 export interface AutoSlippageState {
   slippageBps: number;
   available: boolean;
+}
+
+export type EffectiveSlippageSource =
+  | 'account-simulation'
+  | 'legacy-auto'
+  | 'manual-fallback'
+  | 'manual';
+
+export interface EffectiveSlippageResolution {
+  slippageBps: number;
+  source: EffectiveSlippageSource;
+  autoPreferenceEnabled: boolean;
+  accountSimulationVerified: boolean;
+}
+
+export function resolveEffectiveSlippage(input: {
+  autoSlippageEnabled: boolean;
+  manualSlippageBps: number;
+  legacyAuto: AutoSlippageState;
+  accountOutput: AccountAwareOutputResolution;
+}): EffectiveSlippageResolution {
+  if (!input.autoSlippageEnabled) {
+    return {
+      slippageBps: input.manualSlippageBps,
+      source: 'manual',
+      autoPreferenceEnabled: false,
+      accountSimulationVerified: false,
+    };
+  }
+  const accountSnapshot = input.accountOutput.status === 'ready'
+    ? input.accountOutput.snapshot
+    : input.accountOutput.status === 'pending'
+      ? input.accountOutput.lastKnownGood
+      : undefined;
+  if (accountSnapshot) {
+    return {
+      slippageBps: accountSnapshot.accountAutoSlippageBps,
+      source: 'account-simulation',
+      autoPreferenceEnabled: true,
+      accountSimulationVerified: input.accountOutput.status === 'ready',
+    };
+  }
+  if (input.legacyAuto.available) {
+    return {
+      slippageBps: input.legacyAuto.slippageBps,
+      source: 'legacy-auto',
+      autoPreferenceEnabled: true,
+      accountSimulationVerified: false,
+    };
+  }
+  return {
+    slippageBps: input.manualSlippageBps,
+    source: 'manual-fallback',
+    autoPreferenceEnabled: true,
+    accountSimulationVerified: false,
+  };
+}
+
+export function formatSlippagePercentFromBps(bps: number): string {
+  const value = bps / 100;
+  return Number.isInteger(value)
+    ? value.toFixed(0)
+    : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '');
 }
 
 export function resolveAutoSlippageState(input: {

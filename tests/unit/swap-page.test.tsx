@@ -55,6 +55,7 @@ import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/
 import { clearNativeMaxGasBudgetForTests } from '../../src/ecosystems/evm/features/swap/core/native-max-amount';
 import { storeExpertModeEnabled } from '../../src/ecosystems/evm/features/swap/page/expert-mode';
 import { BSC_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/tokens';
+import type { AccountAwareOutputRequest } from '../../src/ecosystems/evm/domains/routefi/onchain/account-aware-output';
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
   loadCached: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
@@ -84,6 +85,7 @@ const handlerPoolTypesMock = vi.hoisted(() => ({
 
 const handlerPricesMock = vi.hoisted(() => vi.fn());
 const aggregateReadPlanMock = vi.hoisted(() => vi.fn());
+const accountOutputSimulationMock = vi.hoisted(() => ({ simulate: vi.fn() }));
 const routeFiSubmitMocks = vi.hoisted(() => ({
   prepareTransaction: vi.fn(async ({ tx }: { tx: FinalQuote['swapTx'] }) => ({ ...tx, gas: '240000', gasPrice: '5000000000' })),
   submitAtomicBatch: vi.fn(async () => ({ batchId: 'routefi_batch_1' })),
@@ -151,6 +153,10 @@ vi.mock('../../src/ecosystems/evm/domains/rpc/aggregate-read-plan', async (impor
 
 vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/final-quote', () => ({
   buildRouteFiOnchainFinalQuote: vi.fn(),
+}));
+
+vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/account-aware-output-simulation', () => ({
+  simulateAccountAwareOutput: accountOutputSimulationMock.simulate,
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-final-quote', () => ({
@@ -845,6 +851,12 @@ describe('SwapPage quote timing', () => {
     vi.mocked(executeAggregateReadPlan).mockImplementation(mockAggregateReadPlan);
     vi.mocked(buildRouteFiOnchainFinalQuote).mockReset();
     mockRouteFiFinalQuote();
+    accountOutputSimulationMock.simulate.mockReset();
+    accountOutputSimulationMock.simulate.mockImplementation(async (request: AccountAwareOutputRequest) => ({
+      status: 'unavailable' as const,
+      identity: request.identity,
+      retryAt: Date.now() + 15_000,
+    }));
     vi.mocked(buildNativeWrapFinalQuote).mockReset();
     mockNativeWrapFinalQuote();
     vi.mocked(buildInternalFinalQuote).mockReset();
@@ -2541,7 +2553,7 @@ describe('SwapPage quote timing', () => {
     expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
   });
 
-  it('shows a single trade action when EIP-5792 batch mode is available', async () => {
+  it('keeps approval separate when account simulation must run after EIP-5792 approval', async () => {
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(true);
     const spender = primeWbnbAllowance();
     const approvalFinalQuote: FinalQuote = {
@@ -2575,8 +2587,8 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(200);
     await advanceTimersAndFlush(200);
 
-    expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
-    expect(document.querySelector('.swap-separated-actions')).toBeNull();
+    expect(screen.getByRole('button', { name: '授权 WBNB' })).toBeTruthy();
+    expect(document.querySelector('.swap-separated-actions')).toBeTruthy();
     expect(routeFiSubmitMocks.submitAtomicBatch).not.toHaveBeenCalled();
     expect(routeFiSubmitMocks.prepareTransaction).not.toHaveBeenCalled();
     expect(submitApproveTx).not.toHaveBeenCalled();
@@ -2695,11 +2707,64 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
-    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalled());
-    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce();
+    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2));
     await advanceTimersAndFlush(2_400);
 
-    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce();
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
+  });
+
+  it('feeds a successful account simulation into auto slippage without changing the seed quote key', async () => {
+    accountOutputSimulationMock.simulate.mockImplementation(async (request: AccountAwareOutputRequest) => {
+      const raw = request.quote.raw as {
+        config: { contracts: { swapExecutor: `0x${string}` } };
+        params: { tokenIn: `0x${string}`; tokenOut: `0x${string}`; amountIn: bigint; feeMode: number };
+        quote: { route: { routeHash: `0x${string}` } };
+      };
+      return {
+        status: 'ready' as const,
+        snapshot: {
+          schemaVersion: 1 as const,
+          identity: request.identity,
+          chainId: request.chainId,
+          account: request.account,
+          swapExecutor: raw.config.contracts.swapExecutor,
+          tokenIn: raw.params.tokenIn,
+          tokenOut: raw.params.tokenOut,
+          amountIn: raw.params.amountIn.toString(),
+          feeMode: raw.params.feeMode,
+          routeHash: raw.quote.route.routeHash,
+          recipient: request.recipient,
+          seedQuoteKey: request.quote.requestKey,
+          feeConfigVersion: getChain(request.chainId).feeConfigVersion,
+          allowanceContextKey: request.allowanceContextKey,
+          allowanceRevision: request.allowanceRevision,
+          quotedAmountOut: request.quotedAmountOut.toString(),
+          simulatedAmountOut: (request.quotedAmountOut * 85n / 100n).toString(),
+          dynamicDeductionBps: 1_500,
+          marketBufferBps: 100,
+          accountAutoSlippageBps: 1_600,
+          createdAt: Date.now(),
+          expiresAt: Date.now() + 15_000,
+        },
+      };
+    });
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt]));
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+    await advanceSwapRefreshTick();
+
+    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledWith(
+      expect.objectContaining({ baseSlippageBps: 1_600 }),
+    ));
+    expect(accountOutputSimulationMock.simulate).toHaveBeenCalledOnce();
+    expect(previewCalls().every(([, context]) => context.slippageBps === 100)).toBe(true);
+    expect(await screen.findByText('账户动态扣除')).toBeTruthy();
+    expect(screen.getByText('15%')).toBeTruthy();
+    expect(screen.getByText('账户模拟')).toBeTruthy();
   });
 
   it('keeps cached allowance readiness while the amount-specific quote is changing', async () => {
@@ -2738,6 +2803,7 @@ describe('SwapPage quote timing', () => {
     };
     vi.mocked(buildRouteFiOnchainFinalQuote)
       .mockResolvedValueOnce(stalePrecheckFinalQuote)
+      .mockResolvedValueOnce(stalePrecheckFinalQuote)
       .mockResolvedValueOnce(freshSubmitFinalQuote);
     const fetcher = createFetchMock([bnb, usdt]);
     vi.stubGlobal('fetch', fetcher);
@@ -2749,7 +2815,7 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
-    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledOnce());
+    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2));
     fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
 
@@ -2760,7 +2826,7 @@ describe('SwapPage quote timing', () => {
         swapTx: { ...freshSubmitFinalQuote.swapTx, gas: '240000', gasPrice: '5000000000' },
       },
     ));
-    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(3);
   });
 
   it('shows the approve button proactively for internal quotes when gas saving is off', async () => {

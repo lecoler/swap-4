@@ -4,6 +4,7 @@ import {
   getStoredAutoSlippageEnabled,
   resolveAutoSlippageBps,
   resolveAutoSlippageState,
+  resolveEffectiveSlippage,
   storeAutoSlippageEnabled,
 } from '../../src/ecosystems/evm/features/swap/page/auto-slippage';
 
@@ -175,5 +176,44 @@ describe('auto slippage', () => {
 
   it('reports auto slippage unavailable when no tax source exists', () => {
     expect(resolveAutoSlippageState({ fallbackBps: 500 })).toEqual({ slippageBps: 500, available: false });
+  });
+
+  it('prefers account simulation, then legacy auto, then the stored manual fallback', () => {
+    const legacy = { slippageBps: 350, available: true };
+    expect(resolveEffectiveSlippage({
+      autoSlippageEnabled: true,
+      manualSlippageBps: 50,
+      legacyAuto: legacy,
+      accountOutput: {
+        status: 'ready',
+        snapshot: { accountAutoSlippageBps: 1_201 } as never,
+      },
+    })).toMatchObject({ slippageBps: 1_201, source: 'account-simulation' });
+    expect(resolveEffectiveSlippage({
+      autoSlippageEnabled: true,
+      manualSlippageBps: 50,
+      legacyAuto: legacy,
+      accountOutput: {
+        status: 'pending',
+        identity: 'x',
+        lastKnownGood: { accountAutoSlippageBps: 1_201 } as never,
+      },
+    })).toMatchObject({
+      slippageBps: 1_201,
+      source: 'account-simulation',
+      accountSimulationVerified: false,
+    });
+    expect(resolveEffectiveSlippage({
+      autoSlippageEnabled: true,
+      manualSlippageBps: 50,
+      legacyAuto: legacy,
+      accountOutput: { status: 'unavailable', identity: 'x' },
+    })).toMatchObject({ slippageBps: 350, source: 'legacy-auto' });
+    expect(resolveEffectiveSlippage({
+      autoSlippageEnabled: true,
+      manualSlippageBps: 50,
+      legacyAuto: { slippageBps: 50, available: false },
+      accountOutput: { status: 'unavailable', identity: 'x' },
+    })).toMatchObject({ slippageBps: 50, source: 'manual-fallback' });
   });
 });

@@ -11,6 +11,35 @@ const token: Token = {
 };
 
 describe('SwapPanel', () => {
+  it('keeps the explicit manual-fallback slippage label ahead of warning copy', async () => {
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        payBalance="2"
+        receiveAmount="1"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        submitText="以 0.5% 滑点执行交易"
+        preserveSubmitTextOnWarning
+        submitWarning={1}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: '以 0.5% 滑点执行交易' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '滑点较高，继续交易' })).toBeNull();
+  });
+
   it('renders themed chart and token ranking tools independently', () => {
     const onOpenChart = vi.fn();
     const onToggleRanking = vi.fn();

@@ -70,8 +70,10 @@ interface SwapPanelProps {
   details?: ComponentChildren;
   recipientField?: ComponentChildren;
   recipientReady?: boolean;
+  protectionBlockedMessage?: string;
   showDetails?: boolean;
   submitText?: string;
+  preserveSubmitTextOnWarning?: boolean;
   submitWarning?: SwapCtaWarningReason;
   onOpenChart?: () => void;
   onOpenHistory?: () => void;
@@ -133,6 +135,7 @@ export function SwapPanel(props: SwapPanelProps) {
     gasPriceReady: props.gasPriceReady,
     capabilityReady: props.capabilityReady,
     recipientReady: props.recipientReady,
+    protectionBlockedMessage: props.protectionBlockedMessage,
     submitAttemptPhase,
     submitText: props.submitText,
     warning: props.submitWarning,
@@ -147,6 +150,7 @@ export function SwapPanel(props: SwapPanelProps) {
   ) : SwapSubmitAction ? (
     <SwapSubmitAction
       input={submitInput}
+      preserveSubmitTextOnWarning={props.preserveSubmitTextOnWarning}
       onSubmit={props.onSubmit}
       approval={props.approvalState ?? { kind: 'not-applicable' }}
       allowanceFlowEnabled={props.allowanceFlowEnabled !== false}

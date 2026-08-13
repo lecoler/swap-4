@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import {
   classifyRouteFiRpcFailure,
+  callRouteFiRpcWithFailover,
   clearRouteFiQuoteRpcStateForTests,
   createRouteFiQuoteRpcClient,
 } from '../../src/ecosystems/evm/domains/routefi/onchain/quote-rpc-client';
@@ -166,6 +167,33 @@ describe('RouteFi quote RPC client', () => {
     expect(classifyRouteFiRpcFailure({ code: 3, message: 'execution reverted', data: '0x08c379a0' }))
       .toBe('business');
     expect(classifyRouteFiRpcFailure(new Error('request timeout'))).toBe('transient');
+  });
+
+  it('forwards account, native value and explicit gas through a direct non-batched eth_call', async () => {
+    const only = endpoint('routefi-account-call', 'https://routefi-account-call.example');
+    setSelectedRpcEndpointsForTests(CHAIN_ID, [only]);
+    let payload: { method?: string; params?: Array<Record<string, string>> } | undefined;
+    vi.stubGlobal('fetch', vi.fn(async (_url: string | URL | Request, init?: RequestInit) => {
+      payload = JSON.parse(String(init?.body));
+      return rpcResponse(payload as { id: number }, '0x1234');
+    }));
+
+    await callRouteFiRpcWithFailover(CHAIN_ID, {
+      to: QUOTE_ENGINE,
+      data: '0xabcd',
+      account: '0x1111111111111111111111111111111111111111',
+      value: 100n,
+      gas: 12_000_000n,
+    });
+
+    expect(payload?.method).toBe('eth_call');
+    expect(payload?.params?.[0]).toMatchObject({
+      to: QUOTE_ENGINE,
+      data: '0xabcd',
+      from: '0x1111111111111111111111111111111111111111',
+      value: '0x64',
+      gas: '0xb71b00',
+    });
   });
 
   it('retries viem RPC transport errors but not deterministic contract reverts', () => {

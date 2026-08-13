@@ -2,42 +2,26 @@ import { ZERO_ADDRESS } from '../../config/chains';
 import type { Address, TxPayload } from '../routefi/types';
 import { readErc20Allowance } from './allowance';
 import type { AllowanceReadClient } from './allowance';
-import type { SwapApprovalMode } from './swap-approval-mode';
 import { decodeFunctionData, erc20Abi } from 'viem';
 import { MAX_UINT256_APPROVAL } from './approval';
+import type { SwapApprovalMode } from './swap-approval-mode';
+import {
+  buildSwapAllowanceContextKey,
+  normalizeSwapAllowanceContext,
+  type SwapAllowanceContext,
+  type SwapAllowanceSnapshot,
+} from './swap-allowance-model';
 
-export interface SwapAllowanceContext {
-  chainId: number;
-  account: Address;
-  token: Address;
-  spender: Address;
-  contextRevision?: string;
-}
-
-export type SwapAllowanceSnapshot =
-  | (SwapAllowanceContext & {
-      status: 'ready';
-      allowance: bigint;
-      revision: number;
-      observedAt: number;
-    })
-  | (SwapAllowanceContext & {
-      status: 'stale';
-      revision: number;
-      invalidatedAt: number;
-    })
-  | (SwapAllowanceContext & {
-      status: 'unknown';
-      revision: number;
-      reason: 'missing' | 'read-failed';
-    });
-
-export interface SwapApprovalDecisionKey extends SwapAllowanceContext {
-  sourceId: string;
-  snapshotRevision: number;
-  mode: SwapApprovalMode;
-  requiredAmount: bigint;
-}
+export {
+  buildSwapAllowanceContextKey,
+  buildSwapApprovalDecisionKey,
+  buildSwapTradeContextKey,
+} from './swap-allowance-model';
+export type {
+  SwapAllowanceContext,
+  SwapAllowanceSnapshot,
+  SwapApprovalDecisionKey,
+} from './swap-allowance-model';
 
 type AllowanceReader = (context: SwapAllowanceContext) => Promise<bigint>;
 
@@ -48,59 +32,6 @@ const inFlight = new Map<string, {
   force: boolean;
   promise: Promise<SwapAllowanceSnapshot>;
 }>();
-
-function normalizeAddress(value: Address): Address {
-  return value.toLowerCase() as Address;
-}
-
-function normalizeContext(context: SwapAllowanceContext): SwapAllowanceContext {
-  return {
-    chainId: context.chainId,
-    account: normalizeAddress(context.account),
-    token: normalizeAddress(context.token),
-    spender: normalizeAddress(context.spender),
-    contextRevision: context.contextRevision || '1',
-  };
-}
-
-export function buildSwapAllowanceContextKey(context: SwapAllowanceContext): string {
-  const normalized = normalizeContext(context);
-  return [
-    normalized.chainId,
-    normalized.account,
-    normalized.token,
-    normalized.spender,
-    normalized.contextRevision,
-  ].join(':');
-}
-
-export function buildSwapApprovalDecisionKey(input: SwapApprovalDecisionKey): string {
-  return [
-    buildSwapAllowanceContextKey(input),
-    input.sourceId,
-    input.mode,
-    input.requiredAmount.toString(),
-    input.snapshotRevision,
-  ].join(':');
-}
-
-export function buildSwapTradeContextKey(input: {
-  approvalDecisionKey: string;
-  tokenOut: Address;
-  quoteSide: string;
-  recipient: Address;
-  slippageBps: number;
-  executableKey: string;
-}): string {
-  return [
-    input.approvalDecisionKey,
-    input.tokenOut.toLowerCase(),
-    input.quoteSide,
-    input.recipient.toLowerCase(),
-    input.slippageBps,
-    input.executableKey,
-  ].join(':');
-}
 
 function storeSnapshot(key: string, snapshot: SwapAllowanceSnapshot): SwapAllowanceSnapshot {
   snapshots.set(key, snapshot);
@@ -134,7 +65,7 @@ export function clearSwapAllowanceSnapshots(): void {
 }
 
 export function getSwapAllowanceSnapshot(context: SwapAllowanceContext): SwapAllowanceSnapshot {
-  const normalized = normalizeContext(context);
+  const normalized = normalizeSwapAllowanceContext(context);
   return snapshots.get(buildSwapAllowanceContextKey(normalized)) ?? {
     ...normalized,
     status: 'unknown',
@@ -146,7 +77,7 @@ export function getSwapAllowanceSnapshot(context: SwapAllowanceContext): SwapAll
 export function writeSwapAllowanceSnapshot(
   context: SwapAllowanceContext & { allowance: bigint; observedAt?: number },
 ): SwapAllowanceSnapshot {
-  const normalized = normalizeContext(context);
+  const normalized = normalizeSwapAllowanceContext(context);
   const key = buildSwapAllowanceContextKey(normalized);
   const snapshot: SwapAllowanceSnapshot = {
     ...normalized,
@@ -159,7 +90,7 @@ export function writeSwapAllowanceSnapshot(
 }
 
 export function markSwapAllowanceSnapshotStale(context: SwapAllowanceContext): SwapAllowanceSnapshot {
-  const normalized = normalizeContext(context);
+  const normalized = normalizeSwapAllowanceContext(context);
   const key = buildSwapAllowanceContextKey(normalized);
   const snapshot: SwapAllowanceSnapshot = {
     ...normalized,
@@ -174,7 +105,7 @@ export function writeSwapAllowanceUnknown(
   context: SwapAllowanceContext,
   reason: 'missing' | 'read-failed' = 'read-failed',
 ): SwapAllowanceSnapshot {
-  const normalized = normalizeContext(context);
+  const normalized = normalizeSwapAllowanceContext(context);
   const key = buildSwapAllowanceContextKey(normalized);
   const snapshot: SwapAllowanceSnapshot = {
     ...normalized,
@@ -201,7 +132,7 @@ async function readSnapshot(input: SwapAllowanceContext & {
   force: boolean;
   quiet?: boolean;
 }): Promise<SwapAllowanceSnapshot> {
-  const context = normalizeContext(input);
+  const context = normalizeSwapAllowanceContext(input);
   if (context.token === ZERO_ADDRESS) {
     return writeSwapAllowanceSnapshot({ ...context, allowance: 0n });
   }
@@ -301,7 +232,7 @@ export function allowanceContextFromApproveTx(input: {
     const decoded = decodeFunctionData({ abi: erc20Abi, data: input.approveTx.data });
     if (decoded.functionName !== 'approve') return undefined;
     const [spender] = decoded.args;
-    return normalizeContext({
+    return normalizeSwapAllowanceContext({
       chainId: input.chainId,
       account: input.account,
       token: input.approveTx.to,

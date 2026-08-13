@@ -574,6 +574,26 @@ describe('QuoteDetails', () => {
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
   });
 
+  it('explains account-simulated automatic slippage separately from the legacy tax pills', () => {
+    const { container } = render(
+      <QuoteDetails
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={1201}
+        slippageAuto
+        autoSlippageSource="account-simulation"
+        accountDynamicDeductionBps={1101}
+        routeFiState={[true, false]}
+      />,
+    );
+    const text = container.textContent ?? '';
+    expect(text).toContain('自动滑点来源');
+    expect(text).toContain('账户模拟');
+    expect(text).toContain('账户动态扣除');
+    expect(text).toContain('11.01%');
+    expect(text).toContain('12.01%（自动）');
+  });
+
   it('labels the compensated Exact Output input as fixed instead of maximum', () => {
     const { container } = render(
       <QuoteDetails

@@ -83,12 +83,21 @@ function clearCapabilityFailure(endpoint: RuntimeRpcEndpoint): void {
 
 async function callRouteFiEndpoint(
   endpoint: RuntimeRpcEndpoint,
-  input: { to: `0x${string}`; data: Hex },
+  input: {
+    to: `0x${string}`;
+    data: Hex;
+    account?: `0x${string}`;
+    value?: bigint;
+    gas?: bigint;
+  },
 ): Promise<{ data?: Hex; latencyMs: number }> {
   const startedAt = now();
   const response = await createPublicReadEndpointClient(endpoint).call({
     to: input.to,
     data: input.data,
+    account: input.account,
+    value: input.value,
+    gas: input.gas,
     batch: false,
   });
   if (!response.data || response.data === '0x') throw new Error('ROUTEFI_RPC_EMPTY_RESULT');
@@ -97,7 +106,13 @@ async function callRouteFiEndpoint(
 
 export async function callRouteFiRpcWithFailover(
   chainId: number,
-  input: { to: `0x${string}`; data: Hex },
+  input: {
+    to: `0x${string}`;
+    data: Hex;
+    account?: `0x${string}`;
+    value?: bigint;
+    gas?: bigint;
+  },
   options: RouteFiRpcFailoverOptions = {},
 ): Promise<{ data?: Hex }> {
   const endpoints = availableEndpoints(chainId);

@@ -5,11 +5,18 @@ import type { UseSwapSubmitInput } from './swap-submit-runtime';
 const READINESS_POLL_INTERVAL_MS = 16;
 
 function readinessReady(input: UseSwapSubmitInput): boolean {
+  const accountProtectionReady = input.submitIntent !== 'swap'
+    || !input.accountProtectionRequired
+    || (
+      input.accountProtectionReady !== false
+      && (input.accountProtectionExpiresAt === undefined || input.accountProtectionExpiresAt > Date.now())
+    );
   return [
     input.balanceReady,
     input.allowanceReady,
     input.capabilityReady,
     input.gasPriceReady,
+    accountProtectionReady,
   ].every((value) => value !== false);
 }
 

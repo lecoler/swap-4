@@ -168,4 +168,13 @@ export const zhTWEvm: LocaleMessages = {
   "Enter a valid ERC-20 contract address.": "請輸入有效的 ERC-20 合約地址。",
   "Native tokens do not need ERC20 metadata reads.": "原生幣不需要讀取 ERC20 元資料。",
   "Token symbol could not be read.": "無法讀取代幣符號。",
+  "Simulating actual received amount": "正在模擬實際到帳",
+  "Execute trade with {{slippage}}% slippage": "以 {{slippage}}% 滑點執行交易",
+  "Automatic slippage source": "自動滑點來源",
+  "Account simulation": "帳戶模擬",
+  "Existing automatic calculation": "現有自動計算",
+  "Manual fallback": "手動滑點備援",
+  "Account dynamic deduction": "帳戶動態扣除",
+  "The simulated actual received amount is zero. This trade has been blocked.": "模擬實際到帳為零，已阻止本次交易。",
+  "The required automatic slippage exceeds 80%. This trade has been blocked.": "所需自動滑點超過 80%，已阻止本次交易。",
 };

@@ -65,4 +65,26 @@ describe('waitForExistingSubmitReadiness', () => {
     expect(input.setStatus).toHaveBeenCalledWith('previewReady');
     expect(input.setError).toHaveBeenCalledWith('');
   });
+
+  it('waits for account protection only for the swap intent', async () => {
+    vi.useFakeTimers();
+    const input = {
+      submitIntent: 'swap',
+      accountProtectionRequired: true,
+      accountProtectionReady: false,
+      payAmount: '1',
+      payBalance: '2',
+      setStatus: vi.fn(),
+      setError: vi.fn(),
+    } as unknown as UseSwapSubmitInput;
+    const waiting = waitForExistingSubmitReadiness(() => input, Date.now() + 1_000);
+    input.accountProtectionReady = true;
+    input.accountProtectionExpiresAt = Date.now() + 1_000;
+    await vi.advanceTimersByTimeAsync(16);
+    await expect(waiting).resolves.toBe(true);
+
+    input.submitIntent = 'approve';
+    input.accountProtectionReady = false;
+    await expect(waitForExistingSubmitReadiness(() => input, Date.now() + 1_000)).resolves.toBe(true);
+  });
 });

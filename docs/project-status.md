@@ -54,7 +54,10 @@ Robinhood 当前人工清单见
 只追踪尚未写入仓库的真实签名交易与生产发布证据，不再代表代码实现未完成。当前另有
 [`EVM Swap 内嵌持仓收益模块计划`](plans/evm-swap-holdings-profit-module-plan.md)和
 [`RouteFi 账户动态税与实际到账保护计划`](plans/evm-account-aware-dynamic-output-protection-plan.md)，
-均尚未修改对应业务代码或生产配置。
+前者尚未修改对应业务代码；后者已完成 BSC RouteFi Exact Input 首期前端实现、自动化验证和
+本地真实网页只读样本：样本代币卖出到 USDT、输入 `1`/`100` 时均得到 `11.08%` 账户动态扣除
+与 `12.08%` 自动滑点，未弹签名、未发送交易；生产发布、授权后重验及真实小额交易验收待执行，
+且未修改合约、ABI 或生产地址配置。
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
@@ -148,6 +151,13 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   滑点在前端向下取整计算最小接收量，不再采用 RouteFi QuoteEngine 返回的保护值。
   普通 RouteFi 上链使用同一结果；FST Route 的额外 1000 BPS、V2 的额外 100 BPS
   只进入各自最终 calldata，互不叠加。RouteFi 非常用代币的 0.8% 仍仅影响输入框展示。
+- BSC RouteFi Exact Input 自动模式已接入当前钱包账户的只读实际到账模拟：后台使用同一
+  SwapExecutor/Route/金额/recipient 和诊断性 `userMinOut=1` 得到 `A`，以报价 `Q` 与 `A`
+  的向上取整差值加 100 bps 生成 effective 自动滑点；seed slippage 继续维持 quote/Route key，
+  最小接收与 FST 执行缓冲仍复用原统一公式和 submit policy。模拟只在自动模式、余额和现有
+  allowance snapshot 就绪时执行，结果只存内存并绑定完整身份；失败回退既有自动，再失败回退
+  已保存手动值并由 CTA 明示百分比。授权不足先走现有分步授权和 receipt 后复查，不使用当前
+  交易的 approve+swap 原子批次。真实 BSC 样本网页验收和生产发布尚未记录。
 - EVM 代币选择支持常用、远程、自定义和榜单来源，地址展示使用 EIP-55；
   历史币对、余额、metadata、风险、K 线和交易缓存均按链及完整上下文隔离。
 - X Layer 常用代币固定为 OKB、WOKB、USDT 与 USD₮0，默认币对为

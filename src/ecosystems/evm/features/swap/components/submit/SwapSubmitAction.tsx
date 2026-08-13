@@ -35,6 +35,7 @@ function warningSubmitLabel(
 
 export function SwapSubmitAction(props: {
   input: Omit<SwapActionInput, 'text'> & { submitText?: string };
+  preserveSubmitTextOnWarning?: boolean;
   onSubmit: () => void;
   approval: SwapApprovalUiState;
   allowanceFlowEnabled: boolean;
@@ -96,7 +97,9 @@ export function SwapSubmitAction(props: {
     case 'submitIntent':
       return (
         <SubmitIntentButton
-          label={warningSubmitLabel(input.warning, action.label)}
+          label={props.preserveSubmitTextOnWarning
+            ? action.label
+            : warningSubmitLabel(input.warning, action.label)}
           warning={action.warning}
           onClick={props.onSubmit}
         />

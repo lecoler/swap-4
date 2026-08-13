@@ -120,6 +120,34 @@ Exact Input：
 4. ERC-20 在没有历史偏好时默认关闭精准授权，仅 allowance 不足时授权 `uint256.max`；已有用户保留既有设置。开启精准授权后，`required <= allowance <= required + floor(required / 10)` 时复用，区间外向 `SwapExecutor` 覆盖 required。
 5. 使用同一固定 Route 调用 `swapExactInputWithRoute`；原生币输入时 `value=amountIn`。
 
+### BSC 账户实际到账自动滑点（首期）
+
+仅在 BSC（56）RouteFi Exact Input 且用户开启自动滑点时，报价准备阶段会复用当前 executable
+quote 和 allowance snapshot，在现有 Swap refresh lane 中动态加载账户模拟：以当前连接账户为
+`from`，复用正式 `swapExactInputWithRoute` calldata、SwapExecutor、Route、金额、fee mode、
+recipient 和原生币 value，只把诊断性 `userMinOut` 设为 `1`，并通过公共 RPC 执行一次
+`batch:false` 的 `eth_call`。该调用显式限制为 `12,000,000` gas，不持有钱包发送能力，也不应
+弹出签名。
+
+设固定 Route 原始报价为 `Q`、模拟返回实际到账为 `A`：动态扣除使用
+`ceil(max(0,Q-A)×10000/Q)`，再加 100 bps 市场缓冲，得到本次账户模拟自动滑点。模拟模块只
+返回 bps；详情与 FinalQuote 继续调用共享 Exact Input 最小接收公式，FST Route 的执行专用
+1000 bps 仍只由 `resolveRouteFiSubmissionBounds()` 应用一次。报价与 Route key 使用模拟前的
+seed slippage，账户结果只重建 FinalQuote，禁止形成滑点反馈重报价。
+
+结果只保存在内存，并绑定 chain、account、SwapExecutor、token、amount、fee mode、routeHash、
+recipient、seed quote、配置版本、allowance context/revision 与 `Q`。有效期为
+`clamp(2×expectedBlockTime,15s,30s)`；上下文或 allowance revision 变化、到期后必须重试，旧
+响应不能提交。`A=0` 或所需自动滑点超过 80% 时阻止本次交易；其他失败回退既有自动滑点，
+既有来源也不可用时使用已保存手动值，并在 CTA 显示实际执行百分比。额度不足时先走现有分步
+授权、等待 receipt 并复查 allowance，之后才模拟；此交易不使用 `[approve, swap]` 原子批次，
+但不更改 Gas Saving 偏好。
+
+2026-08-14 本地真实网页基线：样本
+`0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a` 卖出到 USDT，当前连接钱包输入 `1`/`100`
+均得到 `11.08%` 动态扣除与 `12.08%` 有效自动滑点（同期旧自动值 `7.97%`）。只读模拟未弹
+签名、未发送交易；freshness 重验期间仅保留 last-known-good 展示，提交仍等待新快照。
+
 Exact Output：
 
 - 使用方向匹配的 `quoteBestExactOutput/quoteRouteExactOutput`。
@@ -135,7 +163,7 @@ Exact Output：
 - 点击按钮同步进入 loading；选币或导入代币刚清空旧 `quoteResult` 时按当前 Swap mode 识别 RouteFi，并由同一次点击等待匹配的 executable snapshot 后继续；current quote、executable snapshot 和 quote result 必须再次匹配当前 key。
 - 输入余额、allowance snapshot、钱包批量能力和 Gas Price 在后台提前准备；已有展示估算时，按钮可先接收提交意图并在同一 session 等待既有余额、capability 和 Gas 读取。按钮事件只消费 ready 且与当前 chain/account/token/spender/revision/mode/required 匹配的 allowance snapshot，不在点击路径新增 allowance RPC；快照 stale/unknown 时交易 CTA 保持禁用并触发后台刷新。精准授权或有限额度随 Handler 当前价共享 scheduler tick、在独立周期 lane 中安静核对，`uint256.max` 无限额度跳过周期读取；额度未变化只更新时间，不触发 quote 或 Handler 额外执行，receipt 终态、撤销授权、Gas Saving 切换和页面恢复才显式刷新。Gas Saving 关闭时，单按钮/授权布局统一由 `resolveSwapCtaModel()` 决定：仅在其他表单硬门禁通过且计划确实需要授权时显示授权布局；需要 reset 时为上二下一的三按钮布局，否则授权与交易左右并排。同一 chain/account/pair/side/amount/mode/spender 上下文的 allowance 短暂刷新保留已确认的 required plan 并禁用为检查态，不得闪退到单交易按钮或把交易按钮文案改成授权；上下文变化立即丢弃旧计划。allowance 满足后布局收敛回单交易按钮。普通路径只发送当前 `resetApproval`、`approve` 或 `swap` intent 对应的一笔交易，授权 receipt 后真实复查且不自动发起 Swap；其余依赖同样不得在点击阶段重复读取。
 - 非批量路径只执行携带冻结 gasPrice 的 `eth_estimateGas`，成功后以 120% gasLimit 请求钱包发送。GasCap、超时、限流和网络错误可使用公共 RPC fallback；确定性合约 revert 不换节点。Quote reason、Gas 预估和提交 revert 统一由 `routefi/onchain/contract-error.ts` 解析：支持 ASCII/keccak bytes32 reason、`ONCHAIN_V2_PAIR/SR02_V3/ALGEBRA/UNIV4/UNIV3/INF/V2/V3` adapter 前缀、Solidity `Error(string)`/`Panic(uint256)`、RouteFi 与代币 custom error、ERC-6093/SafeERC20，以及钱包常见 `data.originalError` / `rpcError` / `innerError` 嵌套；并输出当前语言消息及恢复动作。RouteFi 自定义错误 ABI 以 [`RouteFiContractErrors.json`](RouteFiContractErrors.json) 的 23 项清单为基准，生产解码器保留既有兼容错误，单测必须逐项编码后验证 code、action 和 selector；keccak bytes32 映射必须由原始 reason 字符串计算验证，禁止手抄散列值。无法识别 ABI 时至少展示 custom error selector，带参数的错误不得在用户文案中泄露 token 地址或 calldata；空 revert、GasCap、out-of-gas、Gas Price、限流、超时、网络、节点状态和非法参数再由 RPC 层分别提示，不再统一降级成“Gas 预估失败，请重试”。合约说明中的额外 `simulateContract` 不进入当前点击快路径，最终 `eth_estimateGas` 仍是唯一可执行校验。
-- Gas Saving 开启、需要改写 allowance 且 EIP-5792 atomic capability ready 时，直接提交 `[approve(0)?, approve(required|max)?, swap]`，不增加额外授权确认；没有授权步骤时继续走普通单笔 Swap，批量 gas 由钱包管理。
+- Gas Saving 开启、需要改写 allowance 且 EIP-5792 atomic capability ready 时，通常直接提交 `[approve(0)?, approve(required|max)?, swap]`；BSC 账户实际到账模拟需要看到已生效 allowance，因此当前交易必须改走既有分步授权，receipt 与 allowance 复查后再模拟，不改变持久化偏好。没有授权步骤时继续走普通单笔 Swap，批量 gas 由钱包管理。
 - approve/batch tracking 按 chainId + wallet 恢复；独立授权 pending 还按 token/spender/step 隔离，最多保留 20 条且 24 小时过期。只有拿到 hash 后才持久化，只有明确 receipt/status 终态才能标记成功或失败并复查真实 allowance。
 - 币对、账户或 quote key 变化时，旧 calldata 不得发送。
 - “接收地址”模式的自定义 recipient 不参与询价或 Route 缓存；只在 FinalQuote/calldata、readiness 与提交上下文中使用。输入变化会递增请求身份并清除旧 FinalQuote，防止 A→B→A 的迟到结果回写。地址使用 viem checksum 规范化、禁止零地址；sender/from、allowance owner 与输入资产仍为连接钱包，exact input/output、授权后重建、普通发送和 EIP-5792 swap call 必须使用同一捕获 recipient。
@@ -150,7 +178,7 @@ Handler 能力按链拆分，配置入口为 `handler-config.ts`。GoPlus/Honeyp
 - BSC 的 Infinity/Uniswap V4 与 Robinhood 的 Uniswap V4 不伪造反向 adapterData，使用受链级协议白名单约束的 Handler independent-route 测税。
 - Custom Router、Native Bridge、未知协议或不支持的 route shape 不借 independent-route 掩盖错误。
 - evidence 独立保存在 `w.handlerTaxCache.v1`：完整成功或至少含一个有效阶段测量的部分结果均保留 1 小时 trusted、6 小时 bootstrap、30 天 display-only；没有任何有效阶段测量的失败只做 15 秒内存负缓存。观测税率按 bps 向上取整，避免代币整数截断低估执行保护。
-- 自动滑点优先级为：当前方向 Handler fresh 实测 > GoPlus/Honeypot 有效方向最高值 > 已保存手动滑点。第三方来源先分别规范化为 bps，买卖方向独立取最高有效值；超过 10% 只切换 warning 样式，不额外阻止提交。
+- BSC RouteFi Exact Input 自动模式优先级为：账户实际到账模拟 > 既有自动计算 > 已保存手动值。这里的既有自动计算仍按当前方向 Handler fresh 实测 > GoPlus/Honeypot 有效方向最高值；第三方来源先分别规范化为 bps，买卖方向独立取最高有效值。账户模拟成功后不得重复叠加这些税率。其他链、Exact Output 和模拟不适用场景继续使用既有优先级。超过 10% 只切换 warning 样式，不额外阻止提交；账户模拟结果超过共享 80% 上限则硬阻止。
 - 提交时可等待 selection 已启动的同一测税 Promise；无可用测税结果时沿用当前第三方/手动候补，不能重复测税或用“税率尚未确认”永久阻断。
 
 Base/Ethereum/Arbitrum/PGP/X Layer 测税采用更窄的能力边界：只接受 V2/V3 单池 leg 的逐腿同池直接反转买卖 Route，不提供 `simulateTokenTaxes` independent-route 入口；其他 route family 统一不可用并沿用现有第三方/手动候补。固定预充值样本为 Base/Ethereum/Arbitrum `0.0001 ETH`、PGP `10 PGA`、X Layer `0.001 OKB`。锚定价格不绑定用户交易 routeHash，而以 chain、token、Handler schema 和 QuoteEngine identity 隔离缓存；这五条链均不调用 `detectTokenPoolTypes`。

@@ -43,7 +43,7 @@ import {
 } from '../core/token-selection';
 import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { SwapStatus } from '../tx/swap-status';
-import type { SwapCtaWarningReason } from '../tx/swap-action-model';
+import { hasInsufficientSwapBalance, type SwapCtaWarningReason } from '../tx/swap-action-model';
 import { deriveQuoteActionSnapshot } from '../tx/swap-quote-action-snapshot';
 import {
   clearCustomTokens,
@@ -61,6 +61,12 @@ import {
   writeSwapApprovalMode,
   type SwapApprovalMode,
 } from '../../../domains/wallet/swap-approval-mode';
+import type { SwapAllowanceSnapshot } from '../../../domains/wallet/swap-allowance-model';
+import type {
+  AccountAwareOutputRequest,
+  AccountAwareOutputResolution,
+  AccountAwareOutputState,
+} from '../../../domains/routefi/onchain/account-aware-output';
 import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
 import { TokenDialogShell } from '../../../../../shared/components/swap/TokenDialogShell';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
@@ -139,7 +145,9 @@ import { isSubmitAttemptLoading } from '../tx/swap-submit-attempt';
 import {
   AUTO_SLIPPAGE_EXTRA_BPS,
   getStoredAutoSlippageEnabled,
+  formatSlippagePercentFromBps,
   resolveAutoSlippageState,
+  resolveEffectiveSlippage,
   SWAP_WARNING_SLIPPAGE_BPS,
   storeAutoSlippageEnabled,
 } from './auto-slippage';
@@ -240,6 +248,20 @@ const loadRouteFiSubmitTrackingEffectHost = () =>
 const loadHandlerTaxEffectHost = () =>
   import('./use-handler-tax-effect').then((module) => module.HandlerTaxEffectHost);
 
+interface AccountAwareOutputDerivedState {
+  scopeKey: string;
+  quote?: QuoteResult;
+  request?: AccountAwareOutputRequest;
+  resolution: AccountAwareOutputResolution;
+  resolutionKey: string;
+}
+
+const INELIGIBLE_ACCOUNT_OUTPUT: AccountAwareOutputDerivedState = {
+  scopeKey: '',
+  resolution: { status: 'ineligible' },
+  resolutionKey: 'ineligible',
+};
+
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
   const walletWatchAsset = useWalletWatchAsset({ chainId, wallet });
@@ -284,6 +306,9 @@ export function SwapPage(props: SwapPageProps) {
   const [quotePollingActive, setQuotePollingActive] = useState(false);
   const [, setQuoteFreshnessRevision] = useState(0);
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
+  const [accountAwareOutputState, setAccountAwareOutputState] = useState<AccountAwareOutputState>({ status: 'idle' });
+  const [accountAwareOutputDerived, setAccountAwareOutputDerived] = useState(INELIGIBLE_ACCOUNT_OUTPUT);
+  const [accountAwareOutputFreshnessRevision, setAccountAwareOutputFreshnessRevision] = useState(0);
   const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
   const [v2SelectionRevision, setV2Revision] = useState(0);
@@ -441,8 +466,10 @@ export function SwapPage(props: SwapPageProps) {
   const readinessPrecheckKeyRef = useRef('');
   const [readinessPrecheckReadyKey, setReadinessPrecheckReadyKey] = useState('');
   const [allowanceSnapshotRevision, setAllowanceSnapshotRevision] = useState(0);
+  const [allowanceSnapshot, setAllowanceSnapshot] = useState<SwapAllowanceSnapshot>();
   const handlerTaxRunKeyRef = useRef('');
   const latestSwapStatusRef = useRef<SwapStatus>('idle');
+  const latestAccountAwareOutputIdentityRef = useRef('');
   const latestSwapAsyncContextRef = useRef<SwapAsyncContext>(
     buildSwapAsyncContext({ quoteKey: '', tokenIn: undefined, tokenOut: undefined, account: undefined }),
   );
@@ -713,25 +740,113 @@ export function SwapPage(props: SwapPageProps) {
     isLoading: status === 'previewLoading',
     hasError: Boolean(error || quoteBlockingMessage),
   });
+  const allowanceReadinessKey = useMemo(() => resolveSwapAllowanceReadinessKey({
+    chainId,
+    owner: wallet?.account,
+    token: tokenIn,
+    quote: quoteResult,
+    previousReadyKey: readinessPrecheckReadyKey,
+  }), [chainId, quoteResult, readinessPrecheckReadyKey, tokenIn, wallet?.account]);
+  const allowanceContext = useMemo(() => resolveSwapAllowanceContext({
+    chainId,
+    owner: wallet?.account,
+    token: tokenIn,
+    quote: quoteResult,
+  }), [chainId, quoteResult, tokenIn, wallet?.account]);
   const autoInternalTaxRateText =
     quoteResult?.internalDetails?.taxRateText ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
   const thirdPartyTaxBps = activeSwapMode === 'routefi' && tokenIn && tokenOut
     ? resolveThirdPartyPairTaxBps({ tokenIn, tokenOut, tokenInRisk, tokenOutRisk }).buyTaxBps
     : undefined;
-  const autoSlippageState = resolveAutoSlippageState({
+  const legacyAutoSlippageState = resolveAutoSlippageState({
     fallbackBps: manualSlippageBps,
     currentHandlerTaxDetails: handlerTaxDetails,
     thirdPartyTaxBps,
     internalTaxRateText: autoInternalTaxRateText,
   });
-  const autoSlippageActive = autoSlippageEnabled && autoSlippageState.available;
-  const effectiveSlippageBps = autoSlippageActive ? autoSlippageState.slippageBps : manualSlippageBps;
+  const seedAutoSlippageActive = autoSlippageEnabled && legacyAutoSlippageState.available;
+  const seedSlippageBps = seedAutoSlippageActive
+    ? legacyAutoSlippageState.slippageBps
+    : manualSlippageBps;
   const exactOutTaxBps = editedSide === 'receive'
     ? handlerTaxDetails?.trustedBuyTaxBps
     : undefined;
-  const quoteSlippageBps = exactOutTaxBps !== undefined && autoSlippageActive
+  const quoteSlippageBps = exactOutTaxBps !== undefined && seedAutoSlippageActive
     ? AUTO_SLIPPAGE_EXTRA_BPS
-    : effectiveSlippageBps;
+    : seedSlippageBps;
+  const accountAwareOutputPotential = Boolean(
+    autoSlippageEnabled
+    && chainId === 56
+    && wallet?.chainId === chainId
+    && wallet.account
+    && editedSide === 'pay'
+    && currentQuoteKey
+    && currentQuoteKey === executablePreviewKey
+    && quoteResult?.sourceId === 'routefi'
+    && quoteResult.requestKey === currentQuoteKey
+    && tokenIn
+    && tokenOut
+    && payBalance !== undefined
+    && !hasInsufficientSwapBalance(payAmount, payBalance),
+  );
+  const accountAwareOutputScopeKey = [
+    autoSlippageEnabled ? 1 : 0,
+    chainId,
+    wallet?.chainId ?? '',
+    wallet?.account?.toLowerCase() ?? '',
+    effectiveRecipient?.toLowerCase() ?? '',
+    editedSide,
+    currentQuoteKey,
+    executablePreviewKey,
+    quoteResult?.sourceId ?? '',
+    quoteResult?.requestKey ?? '',
+    tokenIn?.address.toLowerCase() ?? '',
+    tokenOut?.address.toLowerCase() ?? '',
+    payAmount,
+    payBalance ?? '',
+    allowanceReadinessKey,
+    allowanceSnapshot?.status ?? '',
+    allowanceSnapshot?.revision ?? '',
+    allowanceSnapshot?.status === 'ready' ? allowanceSnapshot.allowance.toString() : '',
+  ].join(':');
+  const accountAwareOutputDerivedCurrent = accountAwareOutputDerived.scopeKey === accountAwareOutputScopeKey
+    && accountAwareOutputDerived.quote === quoteResult;
+  const accountAwareOutputRequest = accountAwareOutputDerivedCurrent
+    ? accountAwareOutputDerived.request
+    : undefined;
+  latestAccountAwareOutputIdentityRef.current = accountAwareOutputRequest?.identity ?? '';
+  const accountAwareOutputResolution: AccountAwareOutputResolution = accountAwareOutputDerivedCurrent
+    ? accountAwareOutputDerived.resolution
+    : accountAwareOutputPotential
+      ? { status: 'pending', identity: accountAwareOutputScopeKey }
+      : { status: 'ineligible' };
+  const accountAwareOutputKey = accountAwareOutputDerivedCurrent
+    ? accountAwareOutputDerived.resolutionKey
+    : accountAwareOutputPotential
+      ? `pending:${accountAwareOutputScopeKey}`
+      : 'ineligible';
+  const effectiveSlippage = resolveEffectiveSlippage({
+    autoSlippageEnabled,
+    manualSlippageBps,
+    legacyAuto: legacyAutoSlippageState,
+    accountOutput: accountAwareOutputResolution,
+  });
+  const effectiveSlippageBps = effectiveSlippage.slippageBps;
+  const autoSlippageActive = effectiveSlippage.source === 'account-simulation'
+    || effectiveSlippage.source === 'legacy-auto';
+  useEffect(() => {
+    const deadline = accountAwareOutputState.status === 'ready'
+      ? accountAwareOutputState.snapshot.expiresAt
+      : accountAwareOutputState.status === 'unavailable' || accountAwareOutputState.status === 'blocked'
+        ? accountAwareOutputState.retryAt
+        : undefined;
+    if (!deadline) return undefined;
+    const timeout = window.setTimeout(
+      () => setAccountAwareOutputFreshnessRevision((revision) => revision + 1),
+      Math.max(0, deadline - Date.now() + 1),
+    );
+    return () => window.clearTimeout(timeout);
+  }, [accountAwareOutputState]);
   const valuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     return calculateUsdValuation({
@@ -810,36 +925,29 @@ export function SwapPage(props: SwapPageProps) {
       approvalAmount,
       approvalMode,
       allowanceSnapshotRevision,
+      effectiveSlippageBps,
+      effectiveSlippage.source,
+      accountAwareOutputKey,
     ];
     if (effectiveRecipient) keyParts.push(effectiveRecipient.toLowerCase(), recipientRequestIdRef.current);
     return keyParts.join(':');
   }, [
     chainId,
     approvalMode,
+    accountAwareOutputKey,
     allowanceSnapshotRevision,
     currentQuoteKey,
     executablePreviewKey,
     expertRecipientActive,
     effectiveRecipient,
+    effectiveSlippage.source,
+    effectiveSlippageBps,
     quoteResult,
     status,
     tokenIn,
     tokenOut,
     wallet,
   ]);
-  const allowanceReadinessKey = useMemo(() => resolveSwapAllowanceReadinessKey({
-    chainId,
-    owner: wallet?.account,
-    token: tokenIn,
-    quote: quoteResult,
-    previousReadyKey: readinessPrecheckReadyKey,
-  }), [chainId, quoteResult, readinessPrecheckReadyKey, tokenIn, wallet?.account]);
-  const allowanceContext = useMemo(() => resolveSwapAllowanceContext({
-    chainId,
-    owner: wallet?.account,
-    token: tokenIn,
-    quote: quoteResult,
-  }), [chainId, quoteResult, tokenIn, wallet?.account]);
   const balanceDirtyKey = useMemo(() => {
     if (!wallet || (!tokenIn && !tokenOut)) return '';
     return [
@@ -903,7 +1011,36 @@ export function SwapPage(props: SwapPageProps) {
   const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
   const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
   const nativeWrapPair = displayQuoteResult?.sourceId === 'native-wrap' ? nativeWrapSelection : undefined;
-  const submitText = nativeWrapSubmitText(nativeWrapPair, tokenIn);
+  const accountProtectionRequired = accountAwareOutputDerivedCurrent
+    ? Boolean(accountAwareOutputRequest)
+    : accountAwareOutputPotential;
+  const accountProtectionReady = accountProtectionRequired
+    ? accountAwareOutputResolution.status === 'ready'
+      || accountAwareOutputResolution.status === 'unavailable'
+    : undefined;
+  const accountProtectionExpiresAt = accountAwareOutputResolution.status === 'ready'
+    ? accountAwareOutputResolution.snapshot.expiresAt
+    : accountAwareOutputState.status === 'unavailable'
+      && accountAwareOutputState.identity === accountAwareOutputRequest?.identity
+      ? accountAwareOutputState.retryAt
+      : undefined;
+  const accountProtectionBlockedMessage = accountAwareOutputResolution.status === 'blocked'
+    ? accountAwareOutputResolution.reason === 'zero-output'
+      ? t('The simulated actual received amount is zero. This trade has been blocked.')
+      : t('The required automatic slippage exceeds 80%. This trade has been blocked.')
+    : undefined;
+  const accountOutputSimulating = Boolean(
+    accountAwareOutputRequest?.allowanceReady
+    && accountAwareOutputRequest.allowanceSufficient
+    && accountAwareOutputResolution.status === 'pending',
+  );
+  const manualFallbackSubmitText = effectiveSlippage.source === 'manual-fallback'
+    ? t('Execute trade with {{slippage}}% slippage', {
+        slippage: formatSlippagePercentFromBps(effectiveSlippageBps),
+      })
+    : undefined;
+  const submitText = nativeWrapSubmitText(nativeWrapPair, tokenIn)
+    ?? (accountOutputSimulating ? t('Simulating actual received amount') : manualFallbackSubmitText);
   const selectionPoolTypeTokens = useMemo(
     () => uniqueNonCommonHandlerTokens([tokenIn, tokenOut]),
     [tokenIn, tokenOut],
@@ -970,6 +1107,8 @@ export function SwapPage(props: SwapPageProps) {
     allowanceRefreshIntervalMs: Math.max(getChainRefreshIntervalMs(chainId), 15_000),
     balanceDirtyKey,
     baseSlippageBps: effectiveSlippageBps,
+    accountAwareOutputRequest,
+    accountAwareOutputResolution,
     chainId,
     currentQuoteKey,
     estimatedQuoteActive,
@@ -996,6 +1135,7 @@ export function SwapPage(props: SwapPageProps) {
     balanceDirtyKeyRef,
     latestSwapAsyncContextRef,
     latestSwapStatusRef,
+    latestAccountAwareOutputIdentityRef,
     submitAttemptRef: submitAttempt.current,
     pendingSwapRefreshRunKeyRef,
     readinessPrecheckKeyRef,
@@ -1022,6 +1162,7 @@ export function SwapPage(props: SwapPageProps) {
     setReceiveAmount,
     setReceiveBalance,
     setStatus,
+    setAccountAwareOutputState,
     reselect: requestInteractiveSelectionWarmup,
   });
 
@@ -1037,6 +1178,7 @@ export function SwapPage(props: SwapPageProps) {
     const nextBps = clampSlippageBps(bps);
     clearQuoteBlockingMessage();
     setAutoSlippageEnabled(false);
+    setAccountAwareOutputState({ status: 'idle' });
     storeAutoSlippageEnabled(false);
     setManualSlippageBps(nextBps);
     storeSlippageBps(nextBps);
@@ -1045,6 +1187,7 @@ export function SwapPage(props: SwapPageProps) {
 
   function updateAutoSlippageEnabled(enabled: boolean): void {
     clearQuoteBlockingMessage();
+    setAccountAwareOutputState({ status: 'idle' });
     setAutoSlippageEnabled(enabled);
     storeAutoSlippageEnabled(enabled);
     requestInteractiveSelectionWarmup();
@@ -1182,7 +1325,7 @@ export function SwapPage(props: SwapPageProps) {
     selectionTaxRoutesKey,
     selectionTaxReverseRouteCacheRef,
     balanceDirtyKey,
-    slippageBps: effectiveSlippageBps,
+    slippageBps: seedSlippageBps,
     activeAmountRef,
     balanceDirtyKeyRef,
     setActiveSwapMode,
@@ -1390,8 +1533,13 @@ export function SwapPage(props: SwapPageProps) {
     && readinessPrecheckReadyKey === allowanceReadinessKey,
   );
   const allowanceBatchPath = Boolean(
-    finalQuote?.needApprove && batchSettings.gasSavingEnabled && batchSettings.gasSavingSupported,
+    finalQuote?.needApprove
+      && batchSettings.gasSavingEnabled
+      && batchSettings.gasSavingSupported
+      && !accountProtectionRequired,
   );
+  const atomicApprovalBatchEligible = batchSettings.gasSavingEnabled
+    && !(accountProtectionRequired && Boolean(finalQuote?.needApprove));
   const routeFiGasPriceReadinessActive = Boolean(
     hasActiveAmount
     && activeSwapMode === 'routefi',
@@ -1419,7 +1567,7 @@ export function SwapPage(props: SwapPageProps) {
   const { submit, preload: preloadSubmit } = useSwapSubmit({
     activeSwapMode,
     approvalMode,
-    batchGasSavingEnabled: batchSettings.gasSavingEnabled,
+    batchGasSavingEnabled: atomicApprovalBatchEligible,
     atomicBatchSupported: batchSettings.gasSavingSupported,
     routeFiRecipient: effectiveRecipient,
     routeFiRecipientRequired: expertRecipientActive,
@@ -1448,6 +1596,13 @@ export function SwapPage(props: SwapPageProps) {
     receiveAmount,
     selectedGasSpeed: gasSettings.selectedGasSpeed,
     slippageBps: effectiveSlippageBps,
+    quoteSlippageBps,
+    accountProtectionRequired,
+    accountProtectionReady,
+    accountProtectionExpiresAt,
+    accountProtectionIdentity: accountAwareOutputRequest?.identity,
+    accountProtectionSource: effectiveSlippage.source,
+    latestAccountAwareOutputIdentityRef,
     autoSlippageActive,
     exactOutTaxBps,
     internalIntent: internalQuoteIntent,
@@ -1868,7 +2023,28 @@ export function SwapPage(props: SwapPageProps) {
           enabled={hasActiveAmount && Boolean(wallet)}
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           wallet={wallet}
+          accountOutput={{
+            scopeKey: accountAwareOutputScopeKey,
+            freshnessRevision: accountAwareOutputFreshnessRevision,
+            state: accountAwareOutputState,
+            enabled: autoSlippageEnabled,
+            chainId,
+            walletChainId: wallet?.chainId,
+            account: wallet?.account,
+            recipient: effectiveRecipient,
+            editedSide,
+            currentQuoteKey,
+            executablePreviewKey,
+            quote: quoteResult,
+            inputToken: tokenIn,
+            outputToken: tokenOut,
+            balanceReady: payBalance !== undefined,
+            balanceSufficient: !hasInsufficientSwapBalance(payAmount, payBalance),
+            allowanceSnapshot,
+          }}
+          onAccountOutput={setAccountAwareOutputDerived}
           onSnapshot={(snapshot) => {
+            setAllowanceSnapshot(snapshot);
             if (snapshot.status !== 'ready') {
               setReadinessPrecheckReadyKey('');
               setFinalQuote(undefined);
@@ -1878,6 +2054,7 @@ export function SwapPage(props: SwapPageProps) {
             setReadinessPrecheckReadyKey(allowanceReadinessKey);
           }}
           onExplicitInvalidation={() => {
+            setAllowanceSnapshot(undefined);
             readinessPrecheckKeyRef.current = '';
             setReadinessPrecheckReadyKey('');
             setFinalQuote(undefined);
@@ -1946,6 +2123,7 @@ export function SwapPage(props: SwapPageProps) {
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
           receiveReadonly={receiveInputReadonly}
           submitText={submitText}
+          preserveSubmitTextOnWarning={Boolean(manualFallbackSubmitText)}
           submitWarning={(
             +(effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS)
             + (+isHighPriceImpact(valuation?.estimatedImpactBps) * 2)
@@ -1966,10 +2144,11 @@ export function SwapPage(props: SwapPageProps) {
           submitIntent={submitAttempt.state.phase === 'idle' ? undefined : submitAttempt.state.intent}
           approvalState={approvalState}
           allowanceFlowEnabled={!nativeWrapSelection}
-          gasSavingEnabled={batchSettings.gasSavingEnabled}
+          gasSavingEnabled={atomicApprovalBatchEligible}
           error={quoteBlockingMessage ? '' : error}
           quoteBlockingMessage={quoteBlockingMessage}
           balanceReady={balanceReady}
+          protectionBlockedMessage={accountProtectionBlockedMessage}
           allowanceReady={allowanceReadinessActive ? swapAllowanceReady : undefined}
           capabilityReady={allowanceReadinessActive ? !batchSettings.gasSavingChecking : undefined}
           gasPriceReady={routeFiGasPriceReadinessActive
@@ -2057,6 +2236,12 @@ export function SwapPage(props: SwapPageProps) {
                 priceRefreshKey={priceRefreshKey}
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageActive}
+                autoSlippageSource={effectiveSlippage.source}
+                accountDynamicDeductionBps={accountAwareOutputResolution.status === 'ready'
+                  ? accountAwareOutputResolution.snapshot.dynamicDeductionBps
+                  : accountAwareOutputResolution.status === 'pending'
+                    ? accountAwareOutputResolution.lastKnownGood?.dynamicDeductionBps
+                    : undefined}
                 routeFiState={activeSwapMode === 'routefi' ? [editedSide === 'pay', status === 'previewLoading'] : undefined}
                 internalDetails={displayQuoteResult?.internalDetails}
                 taxDetails={handlerTaxDetails}

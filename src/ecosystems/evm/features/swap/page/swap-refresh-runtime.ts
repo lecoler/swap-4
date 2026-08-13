@@ -61,6 +61,11 @@ import { shouldPauseQuoteForSubmitAttempt, type SubmitAttemptState } from '../tx
 import { loadInternalMode } from './internal-mode-loaders';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { InternalModeInitState, SwapAsyncContext, SwapPairBalanceResult } from './swap-page-types';
+import type {
+  AccountAwareOutputRequest,
+  AccountAwareOutputResolution,
+  AccountAwareOutputState,
+} from '../../../domains/routefi/onchain/account-aware-output';
 
 const handlerPriceClient = new HandlerTokenPriceClient();
 const allowancePeriodicCheckedAt = new Map<string, number>();
@@ -133,6 +138,8 @@ export interface SwapRefreshEffectInput {
   readinessPrecheckKey: string;
   routeFiRecipient?: `0x${string}`;
   baseSlippageBps: number;
+  accountAwareOutputRequest?: AccountAwareOutputRequest;
+  accountAwareOutputResolution: AccountAwareOutputResolution;
   status: SwapStatus;
   tokenIn?: Token;
   tokenOut?: Token;
@@ -141,6 +148,7 @@ export interface SwapRefreshEffectInput {
   balanceDirtyKeyRef: { current: string };
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
   latestSwapStatusRef: { current: SwapStatus };
+  latestAccountAwareOutputIdentityRef: { current: string };
   submitAttemptRef: { current: SubmitAttemptState };
   pendingSwapRefreshRunKeyRef: { current: string };
   readinessPrecheckKeyRef: { current: string };
@@ -167,6 +175,7 @@ export interface SwapRefreshEffectInput {
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
+  setAccountAwareOutputState: Dispatch<StateUpdater<AccountAwareOutputState>>;
   reselect: () => void;
 }
 
@@ -619,6 +628,14 @@ export async function runSwapRefreshRuntime(
         account: input.wallet.account,
       });
       try {
+        if (
+          input.accountAwareOutputRequest
+          && input.accountAwareOutputResolution.status === 'blocked'
+        ) {
+          input.setFinalQuote(undefined);
+          input.setReadinessPrecheckReadyKey(input.allowanceReadinessKey);
+          return;
+        }
         const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
         const nextFinalQuote = await buildFinalQuoteForSource({
           chainId: input.chainId,
@@ -647,6 +664,44 @@ export async function runSwapRefreshRuntime(
           && !routeFiRefreshInFlight) {
           // 内盘 source 首次确认时可能触发一次模式切换重报价；等 previewReady 恢复后再执行同一个预检 key。
           if (input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
+          return;
+        }
+        const accountRequest = input.accountAwareOutputRequest;
+        if (accountRequest && nextFinalQuote.needApprove) {
+          input.setAccountAwareOutputState((current) => (
+            current.status === 'waiting-allowance' && current.identity === accountRequest.identity
+              ? current
+              : { status: 'waiting-allowance', identity: accountRequest.identity }
+          ));
+        } else if (
+          accountRequest
+          && input.accountAwareOutputResolution.status === 'pending'
+          && accountRequest.allowanceReady
+          && accountRequest.allowanceSufficient
+        ) {
+          input.setFinalQuote(undefined);
+          input.setAccountAwareOutputState((current) => ({
+            status: 'simulating',
+            identity: accountRequest.identity,
+            startedAt: Date.now(),
+            lastKnownGood: current.status === 'ready'
+              && current.snapshot.identity === accountRequest.identity
+              ? current.snapshot
+              : current.status === 'simulating'
+                && current.identity === accountRequest.identity
+                ? current.lastKnownGood
+                : undefined,
+          }));
+          const { simulateAccountAwareOutput } = await import(
+            '../../../domains/routefi/onchain/account-aware-output-simulation',
+          );
+          const outcome = await simulateAccountAwareOutput(accountRequest);
+          if (
+            control.isStopped()
+            || input.latestAccountAwareOutputIdentityRef.current !== accountRequest.identity
+            || !sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current)
+          ) return;
+          input.setAccountAwareOutputState(outcome);
           return;
         }
         input.setFinalQuote(nextFinalQuote);

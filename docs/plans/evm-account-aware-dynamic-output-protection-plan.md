@@ -2,8 +2,8 @@
 
 更新时间：2026-08-14
 
-状态：方案与现有能力复用审计已完成并等待实施；尚未修改前端业务代码、合约、ABI、测试或
-生产配置。
+状态：首期前端实现、自动化验证及 BSC 本地真实网页只读样本已通过；生产构建发布验收、
+授权后重验和后续逐链扩展待执行。本次未修改合约、ABI 或生产地址配置。
 
 首期范围：先在 BSC Mainnet（Chain ID `56`）完成 RouteFi Exact Input，实现保持现有
 EVM RouteFi runtime 共享；BSC 验收稳定后再按 chain、SwapExecutor 与 Route-family 只读能力
@@ -640,19 +640,19 @@ CTA 文案仍遵守既有优先级：连接钱包、切换网络、余额不足�
 
 ## 11. 预计代码落点
 
-复用审计后，首期只计划新增两个 domain 文件；文件名可按实施时实际结构微调：
+复用审计后，首期核心能力仍只有“请求/计算模型”和“懒加载只读模拟”两项。实际实现为避免
+把 viem/RPC runtime 带回 SwapPage 静态闭包，并避免 FinalQuote 与模拟之间产生循环依赖，按
+轻重边界拆分：
 
 ```text
 src/ecosystems/evm/domains/routefi/onchain/
-├─ account-aware-output-simulation.ts   # 构造并执行只读 Swap eth_call
-└─ account-aware-auto-slippage.ts       # Q/A 差值与自动滑点 bps 纯计算
+├─ account-aware-output.ts              # eligibility、identity、快照和 Q/A 纯计算
+├─ account-aware-output-simulation.ts   # 懒加载，只构造并执行 Swap eth_call
+└─ quote-shape.ts                       # FinalQuote 与模拟共享的轻量 raw quote guard
 ```
 
-模拟请求/结果类型、identity/digest 与小型 in-flight 容器优先与
-`account-aware-output-simulation.ts` 就近维护。不得预先创建
-`account-aware-output-identity.ts`、`account-aware-output-types.ts`、
-`account-aware-output-runtime.ts` 或 `use-account-aware-output-effect.ts`；只有实施中出现明确的
-单一职责和复用方后才允许拆分。
+未新增 `use-account-aware-output-effect.ts`、allowance reader 或第二套提交状态机。轻量模型由
+页面和自动滑点 resolver 复用，RPC/in-flight 只存在于 refresh runtime 动态加载的模拟文件中。
 
 现有位置的计划变化：
 
@@ -880,7 +880,7 @@ Handler/第三方自动滑点和现有 FinalQuote，不回滚数据库、不迁�
 
 ## 16. 文档维护
 
-本计划处于未实施状态，不应在 `project-status.md` 宣称功能已上线。实施完成后：
+本计划已完成首期代码实施，但在 BSC 真实网页只读样本验收前不宣称生产上线。当前维护规则：
 
 1. 把用户态模拟、快照身份、授权顺序和安全上限写入 `project-rules.md`。
 2. 更新 `routefi-onchain-integration.md` 的 Exact Input 构造和 Handler 能力边界。
@@ -889,4 +889,36 @@ Handler/第三方自动滑点和现有 FinalQuote，不回滚数据库、不迁�
 4. 在 `project-status.md` 记录已启用链和真实验收结论。
 5. 如首笔报价或 bundle 基线变化，更新 `performance-budget.md` 最近一次可复现结果。
 6. 自动化无法覆盖的真实钱包验证写入 `manual-verification/`，完成后汇总结论并删除清单。
-7. 全部实施和验收完成后删除本计划，由 Git 历史保留设计过程。
+7. BSC 真实网页样本与发布验收完成后删除本计划，由 Git 历史保留设计过程。
+
+## 17. 2026-08-14 实施记录
+
+已完成：
+
+- 账户模拟复用正式 calldata 构造、现有 ABI、RouteFi RPC failover、allowance snapshot/revision、
+  FinalQuote、refresh lane、SubmitAttempt 与单一 CTA，不存在平行授权或提交实现。
+- 模拟固定使用当前账户、recipient、Route、金额、fee mode、原生币 value、显式
+  `12,000,000` gas、`batch:false` 与诊断性 `userMinOut=1`；结果只派生 bps，不直接写
+  `amountOutMin`。
+- seed slippage 继续生成 quote/Route key；账户模拟只更新 effective slippage、FinalQuote、详情
+  与提交保护身份，因此不会因模拟结果再次发现 Route。
+- 额度不足时继续使用原授权按钮与 receipt 恢复，当前交易禁用 `[approve, swap]` 原子批次；
+  用户的 Gas Saving 偏好不被改写。
+- 快照 freshness 取 `clamp(2 × expectedBlockTime, 15s, 30s)`。15 秒下限避免 BSC 配置中的极短
+  区块时间令模拟结果在 UI/钱包交互前即失效；到期或 15 秒负结果冷却结束后由同一 refresh
+  lane 重试。
+- 自动优先级为“账户模拟 → 既有自动 → 已保存手动值”；最后一级 CTA 显示
+  “以 XXX% 滑点执行交易”。动态扣除与来源在交易详情中可见。
+- 自动化覆盖纯计算、边界、eligibility、诊断 calldata/RPC 参数、来源降级、FinalQuote/CTA、
+  allowance 后两阶段准备、seed/effective 分离和提交 readiness。
+
+本地真实网页已使用 BSC 样本
+`0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a` 卖出到 USDT 验证：当前连接钱包在输入
+`1` 与 `100` 时均显示账户动态扣除 `11.08%`、账户模拟自动滑点 `12.08%`，来源为“账户模拟”，
+高滑点 warning 正常；全程未弹签名、未发送交易，页面无项目自身 console error。15 秒 freshness
+到期重验期间继续显示同 identity 的 last-known-good `12.08%`，但提交 readiness 保持失效，重验
+完成后才恢复可执行，避免 UI 暂时回落到旧 `7.97%`。
+
+仍待发布前人工验收：生产构建复核、recipient 变化、自动开关、需要新授权时的“授权确认 →
+重模拟 → Swap”以及用户另行授权的真实小额交易。剩余清单见
+`docs/manual-verification/bsc-account-aware-output.md`。

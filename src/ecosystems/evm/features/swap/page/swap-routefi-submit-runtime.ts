@@ -129,6 +129,14 @@ export async function runRouteFiSubmitRuntime({
     if (!sameSwapAsyncContext(submitContext, input.latestSwapAsyncContextRef.current)) {
       throw new Error('ROUTEFI_SUBMIT_CONTEXT_CHANGED');
     }
+    if (input.accountProtectionRequired && (
+      input.accountProtectionReady === false
+      || !input.accountProtectionIdentity
+      || input.latestAccountAwareOutputIdentityRef?.current !== input.accountProtectionIdentity
+      || (input.accountProtectionExpiresAt !== undefined && input.accountProtectionExpiresAt <= Date.now())
+    )) {
+      throw new Error('ROUTEFI_ACCOUNT_OUTPUT_STALE');
+    }
   };
 
   if (initialRefreshed.quoteResult.sourceId !== 'routefi') throw new Error('ROUTEFI_SOURCE_CHANGED');
@@ -464,6 +472,8 @@ export async function runRouteFiSubmitRuntime({
                 recipient: submitRecipient ?? activeWallet.account,
                 slippageBps: input.slippageBps,
                 executableKey: submitContext.quoteKey,
+                protectionSource: input.accountProtectionSource,
+                protectionDigest: input.accountProtectionIdentity,
               }),
               createdAt,
             });

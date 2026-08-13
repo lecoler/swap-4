@@ -8,6 +8,10 @@ Robinhood 主网接入的仓库实现已经完成，前端、真实 V4 及 Handl
 当前仍有不属于代码实施的真实 Swap、Liquidity 和生产发布证据等待用户配合，见
 [`robinhood-mainnet.md`](robinhood-mainnet.md)。
 
+BSC 账户动态自动滑点已通过本地真实网页只读样本，剩余生产构建、recipient、自动开关、
+授权后重验和真实小额交易见
+[`bsc-account-aware-output.md`](bsc-account-aware-output.md)。
+
 用户已确认此前文档中 Base、Ethereum、Arbitrum One、PGP、X Layer 以及
 BSC V2 子母代币路由相关的页面、钱包、Gas、Swap、授权、流动性、异常恢复、
 RPC 回退和跨链状态隔离清单均已完成，结果无误。稳定结论已汇总到

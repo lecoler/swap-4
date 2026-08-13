@@ -3,7 +3,7 @@ import type { Token } from '../../../domains/routefi/types';
 import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide, type EditedSide } from '../core/quote-mode';
 import { buildQuoteCacheKey } from '../quote/quote-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
-import { AUTO_SLIPPAGE_EXTRA_BPS } from './auto-slippage';
+import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
 
 export interface SwapSubmitQuoteKeyInput {
   chainId: number;
@@ -11,6 +11,7 @@ export interface SwapSubmitQuoteKeyInput {
   payAmount: string;
   receiveAmount: string;
   slippageBps: number;
+  quoteSlippageBps?: number;
   autoSlippageActive?: boolean;
   exactOutTaxBps?: number;
   internalIntentKey?: string;
@@ -30,7 +31,7 @@ export function buildExpectedSwapSubmitQuoteKey(input: SwapSubmitQuoteKeyInput):
       quoteSide: quoteSideFromEditedSide(input.editedSide),
       slippageBps: input.exactOutTaxBps !== undefined && input.autoSlippageActive
         ? AUTO_SLIPPAGE_EXTRA_BPS
-        : input.slippageBps,
+        : input.quoteSlippageBps ?? input.slippageBps,
       feeMode: inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address),
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       exactOutTaxBps: input.exactOutTaxBps,

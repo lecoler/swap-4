@@ -16,6 +16,7 @@ import {
 import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../wallet/swap-approval-mode';
 import { buildErc20ApprovalTransaction } from '../../wallet/approval-transaction';
 import { resolveRouteFiSubmissionBounds } from './submit-policy';
+import { isRouteFiOnchainRawQuote } from './quote-shape';
 
 interface BuildRouteFiOnchainFinalQuoteOptions {
   chainId: number;
@@ -34,21 +35,15 @@ function isNativeToken(token: Token): boolean {
   return token.address.toLowerCase() === ZERO_ADDRESS;
 }
 
-function isRouteFiOnchainRawQuote(value: unknown): value is RouteFiOnchainRawQuote {
-  if (!value || typeof value !== 'object') return false;
-  const raw = value as Partial<RouteFiOnchainRawQuote>;
-  return Boolean(raw.config?.enabled && raw.params && raw.quote?.route && Array.isArray(raw.quote.route.legs));
-}
-
 function isExactOutput(params: QuoteParams): boolean {
   return params.amountIn === 0n && params.amountOut > 0n;
 }
 
-function getDeadline(raw: RouteFiOnchainRawQuote, now: () => number): bigint {
+export function getRouteFiDeadline(raw: RouteFiOnchainRawQuote, now: () => number): bigint {
   return BigInt(Math.floor(now() / 1000) + raw.config.defaultDeadlineSeconds);
 }
 
-function buildSwapTx(
+export function buildRouteFiSwapTx(
   raw: RouteFiOnchainRawQuote,
   inputToken: Token,
   recipient: `0x${string}`,
@@ -144,7 +139,7 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     buildErc20ApprovalTransaction(options.inputToken.address, spender, amount)
   ));
   const needApprove = approveTxs.length > 0;
-  const deadline = getDeadline(raw, options.now ?? Date.now);
+  const deadline = getRouteFiDeadline(raw, options.now ?? Date.now);
   const allowanceContext = {
     chainId: options.chainId,
     account: options.account,
@@ -176,7 +171,7 @@ export async function buildRouteFiOnchainFinalQuote(options: BuildRouteFiOnchain
     },
     approveTxs: needApprove ? approveTxs : undefined,
     approveTx: approveTxs[0],
-    swapTx: buildSwapTx(raw, options.inputToken, recipient, deadline, bounds),
+    swapTx: buildRouteFiSwapTx(raw, options.inputToken, recipient, deadline, bounds),
     expiresAt: new Date(Number(deadline) * 1000).toISOString(),
   };
 }
