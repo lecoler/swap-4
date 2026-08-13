@@ -27,13 +27,17 @@ pnpm run build
 
 构建会依次完成静态资源预算、CSS/交互兼容、TypeScript、Vite、内部 RPC 泄漏和首屏 runtime 边界检查，并将生产产物保留在 `dist`；该命令不会自动生成或移动 ZIP。
 
-需要发布压缩包时，应先完成构建，再显式执行：
+需要发布压缩包时，直接执行：
 
 ```bash
 pnpm run package:zip
 ```
 
-`package:zip` 不会重新构建，只会把当前 `dist` 压缩为 `musk4-yyyyMMdd-HH-mm-ss.zip`，校验 ZIP 根目录存在 `index.html`，然后移动到 `D:\LAN Sharing\www\musk-4`。只有这一步依赖 Windows PowerShell 和本机发布目录。
+`package:zip` 会先按打包机器本地日期更新 `public/version.json`：版本格式为
+`vyyyyMMdd.N`，同一天从 `1` 开始逐次递增，日期变化后重置为 `1`。随后执行完整生产
+构建，把产物压缩为 `MuskSwap-vyyyyMMdd.N.zip`，校验 ZIP 根目录的 `index.html` 与
+`version.json` 及其版本一致，再移动到 `D:\LAN Sharing\www\musk-4`。普通 `build` 只复制
+当前版本文件，不会递增版本；只有 `package:zip` 依赖 Windows PowerShell 和本机发布目录。
 
 生产产物固定部署在域名根路径 `/`。Web 服务器必须把 `/swap`、`/liquidity`、`/transactions` 及其尾斜杠形式回退到根目录 `index.html`，并在相同 origin 提供 `/manifest.json` 与 `/data/**`；Vite 资源统一使用 `/assets/**` 根路径，因此多个部署域名可共用同一份 ZIP，不得把产物直接挂在子目录。
 
@@ -66,7 +70,7 @@ VITE_STATIC_DATA_BASE_URL=/testResources
 | --- | --- |
 | `dev` | 校验 RPC 配置后启动 Vite 开发服务器。 |
 | `build` | 执行静态资源与 CSS/交互兼容检查、TypeScript 检查、Vite 生产构建、flex-gap 内容 hash 产物校验、内部 RPC 泄漏扫描和严格首屏边界检查；产物保留在 `dist`，不生成 ZIP。 |
-| `package:zip` | 不重新构建，只把当前 `dist` 压缩、校验并移动到发布目录。 |
+| `package:zip` | 按本地日期递增 `public/version.json`，执行完整生产构建，以同一版本命名、校验 ZIP 并移动到发布目录。 |
 | `preview` | 在 `0.0.0.0` 启动 Vite 生产产物预览服务。 |
 | `measure:first-screen` | 使用 Playwright 测量首屏加载；默认访问 `http://127.0.0.1:4173/`，可用 `FIRST_SCREEN_URL` 覆盖，结果写入 `.tmp/first-screen-load-latest.json`。 |
 | `measure:first-quote` | 在 Fast/Slow 4G 与 CPU 限速下输入真实金额，测量首笔当前上下文报价、CTA 稳定时间及其与 Post-LCP 后台请求的重叠；可用 `FIRST_QUOTE_PROFILE`、`FIRST_QUOTE_RUNS` 定向执行，结果写入 `.tmp/first-quote-load-latest.json`。 |

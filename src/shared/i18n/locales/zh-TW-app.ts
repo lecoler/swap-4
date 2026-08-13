@@ -87,6 +87,7 @@ export const zhTWApp: LocaleMessages = {
   "Status": "狀態",
   "Latency": "延遲",
   "Node": "節點",
+  "Version": "版本",
   "Lightning-fast": "閃電",
   "Very fast": "飛快",
   "Acceptable": "一般",

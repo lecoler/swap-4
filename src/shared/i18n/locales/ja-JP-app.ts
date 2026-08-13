@@ -87,6 +87,7 @@ export const jaJPApp: LocaleMessages = {
   "Status": "ステータス",
   "Latency": "レイテンシー",
   "Node": "ノード",
+  "Version": "バージョン",
   "Lightning-fast": "超高速",
   "Very fast": "非常に速い",
   "Acceptable": "許容できる",

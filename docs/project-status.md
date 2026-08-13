@@ -88,6 +88,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   64 个 Unicode 字符，长于旧建议的 11 字符仍保持链上原值交由钱包确认。
 - 主题、语言、网络、交易设置、榜单和钱包提示统一写入版本化用户偏好；账户、
   pending 交易、历史和 RPC 健康状态使用独立生命周期记录。
+- EVM Footer 的右侧节点摘要继续只展示延迟与短 ID；首次打开节点详情时额外从
+  `/version.json` 无缓存读取并展示网站“版本”。发布版本由 `pnpm package:zip` 按打包机
+  本地日期维护为 `vyyyyMMdd.N`，同日递增、跨日重置，并以同一版本命名发布 ZIP；普通
+  生产构建不会改变版本。
 - EVM/Solana 钱包连接成功后先更新界面并关闭选择弹层，再于下一帧保存钱包类型提示；
   本地持久化失败不会把已成功的 provider 连接判成失败。连接按钮在请求期间禁止重复点击，
   provider 失败会保留弹层并显示可重试反馈；Solana 连接也不再等待 RPC Connection 预热。
@@ -290,6 +294,19 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   开发源码、开发依赖预构建和生产构建的 ES2020 目标及静态白屏降级标记。
 - `.env` 与所有秘密文件不得被读取或输出；生产构建同时扫描内部 RPC 与调试
   标记。详细安全边界见 [`project-rules.md`](project-rules.md)。
+
+### 2026-08-13 发布版本验证快照
+
+- `pnpm run check` 通过：273 个测试文件、1958 个单元/组件测试全部通过；lint、RPC 配置、
+  i18n、TypeScript、静态资源、CSS 兼容、localStorage key 注册表、生产构建、flex-gap 产物、
+  内部 RPC 泄漏、生产日志和首屏 runtime 边界门禁均通过，Vite 7.3.6 转换 1077 个模块。
+- 普通生产构建前后的 `public/version.json` 与 `dist/version.json` 均保持
+  `v20260812.3`，确认不会错误递增。发布版本的本地日期递增/跨日重置、版本文件写入、
+  更新先于构建、版本化 ZIP 文件名和 ZIP 内版本校验已有自动化测试；PowerShell 发布脚本
+  语法检查通过。本次验证未执行 `package:zip`，因此没有消耗正式版本号或写入外部发布目录。
+- 当前 Bundle 基线为 SiteFooter JS 1,594B、App 8,776B、App 静态闭包 16,626B、
+  SwapPage 21,735B、EvmShell 8,108B、EvmShell 静态闭包 29,283B、SolanaShell 15,375B、
+  Solana 静态闭包 38,246B、初始 CSS 11,702B，全部通过既有预算。
 
 ### 2026-08-13 存储配额修复验证快照
 

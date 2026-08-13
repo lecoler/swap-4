@@ -1,5 +1,6 @@
-import { useState } from 'preact/hooks';
+import { useRef, useState } from 'preact/hooks';
 import { t } from '../i18n';
+import { loadSiteVersion } from '../release/site-version';
 import './site-footer.css';
 
 interface CommunityLink {
@@ -83,7 +84,11 @@ function CommunityIcon(props: CommunityLink) {
   );
 }
 
-function NodeTooltipContent(props: { status: SiteFooterNodeStatus; speed: ResolvedNodeSpeed }) {
+function NodeTooltipContent(props: {
+  status: SiteFooterNodeStatus;
+  speed: ResolvedNodeSpeed;
+  version?: string;
+}) {
   const latency = props.status.latencyMs === undefined ? '--' : `${Math.round(props.status.latencyMs)} ms`;
   return (
     <span class="site-footer-node-details">
@@ -98,6 +103,10 @@ function NodeTooltipContent(props: { status: SiteFooterNodeStatus; speed: Resolv
       <span class="site-footer-node-row">
         <span>{t('Node')}</span>
         <span class="site-footer-node-id">{props.status.id ?? '--'}</span>
+      </span>
+      <span class="site-footer-node-row">
+        <span>{t('Version')}</span>
+        <span class="site-footer-node-id">{props.version ?? '--'}</span>
       </span>
     </span>
   );
@@ -115,9 +124,15 @@ export function SiteFooter(props: SiteFooterProps) {
   const currentYear = new Date().getFullYear();
   const [Tooltip, setTooltip] = useState<TooltipComponent>();
   const [tooltipAutoOpen, setTooltipAutoOpen] = useState(false);
+  const [siteVersion, setSiteVersion] = useState<string>();
+  const versionRequestStartedRef = useRef(false);
 
   const requestTooltip = (autoOpen: boolean) => {
     setTooltipAutoOpen(autoOpen);
+    if (!versionRequestStartedRef.current) {
+      versionRequestStartedRef.current = true;
+      void loadSiteVersion().then(setSiteVersion);
+    }
     if (Tooltip) return;
     void loadTooltipComponent()
       .then((component) => setTooltip(() => component))
@@ -155,7 +170,13 @@ export function SiteFooter(props: SiteFooterProps) {
                   placement="top-end"
                   touchBehavior="toggle"
                   label={t('Current node')}
-                  content={<NodeTooltipContent status={props.nodeStatus} speed={speed} />}
+                  content={(
+                    <NodeTooltipContent
+                      status={props.nodeStatus}
+                      speed={speed}
+                      version={siteVersion}
+                    />
+                  )}
                 >
                   <span class={`site-footer-node-dot ${speed.key}`} aria-hidden="true" />
                   <span class="site-footer-node-summary">{resolveNodeSummary(props.nodeStatus, speed)}</span>

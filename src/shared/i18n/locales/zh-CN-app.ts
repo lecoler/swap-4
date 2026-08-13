@@ -87,6 +87,7 @@ export const zhCNApp: LocaleMessages = {
   "Status": "状态",
   "Latency": "延迟",
   "Node": "节点",
+  "Version": "版本",
   "Lightning-fast": "闪电",
   "Very fast": "飞快",
   "Acceptable": "一般",

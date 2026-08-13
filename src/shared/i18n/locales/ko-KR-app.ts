@@ -87,6 +87,7 @@ export const koKRApp: LocaleMessages = {
   "Status": "상태",
   "Latency": "대기 시간",
   "Node": "노드",
+  "Version": "버전",
   "Lightning-fast": "번개처럼 빠른",
   "Very fast": "매우 빠르다",
   "Acceptable": "허용됨",
