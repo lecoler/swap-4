@@ -1,6 +1,7 @@
 # BSC Cheese 内盘交易接入计划
 
-状态：范围已收敛；Handler 候选与 BSC 主网只读验证已通过，前端尚未接入，新 Handler 尚未部署。
+状态：范围与执行门槛已收敛；Handler 候选与 BSC 主网只读验证已通过，前端尚未接入，新 Handler
+尚未部署。P1/P2 当前没有已知外部阻塞，P3 及之后按阶段等待用户明确命令。
 
 更新时间：2026-08-13
 
@@ -435,7 +436,34 @@ MAX 金额计算必须先预留 Gas 再作为 `value`，并分别覆盖普通 bu
    时只使当前 quote 失效并触发重新 selection，不在报价函数内直接猜测 RouteFi；
 7. 新 Handler 地址、kind `4` 映射和缓存 schema 必须在同一生产提交原子切换；schema 使用
    `bsc-handler-v5-cheese`，不复用已被 RouteFi SwapExecutor 迁移占用的 `v4`；
-8. 切换前保留当前 Handler 地址和前端配置作为回滚点。
+8. 切换前保留当前 Handler 地址和前端配置作为回滚点；
+9. 本次只复用 BSC 自己已经执行完成的迁移清单，不读取、不修改 Base、Ethereum、Arbitrum 等
+   其他链的迁移清单。
+
+### 8.1 BSC 迁移清单只保留一个事实源
+
+现有共享部署、验收和充值工具在 `--chain bsc` 下固定读取
+`ca/bsc/migrations/handler-price-v2-mainnet.json`。该 BSC 清单对应的上一轮迁移已经执行完成，用户已
+确认其内容可以被本次 Cheese 迁移直接复用；文件名中的 `price-v2` 只作为历史路径保留，不再代表
+本次迁移名称。
+
+P1/P2 期间按以下方式收敛：
+
+1. 以 `ca/bsc/migrations/handler-price-v2-mainnet.json` 作为本次唯一活动迁移清单，把内容初始化为
+   `migrationId = bsc-handler-cheese-v1`、`chainId = 56`、当前生产 Handler 为 `oldHandler`、
+   `newHandler = null`、前端 schema 为 `bsc-handler-v5-cheese`；
+2. 将当前 `ca/bsc/migrations/handler-cheese-mainnet.json` 中已经整理好的 Cheese 初始状态合并到
+   上述默认 BSC 清单，确认所有读取方切换完成后移除该重复文件，避免部署和提现分别更新两个清单；
+3. 将共享 `chains.mjs` 的 BSC `migrationId` 更新为 `bsc-handler-cheese-v1`，否则通用解析器仍会按
+   已完成的 `bsc-handler-price-v2` 拒绝新清单；`cheese-handler-migration-config.mjs` 只额外保留
+   24 小时稳定观察门禁，不再覆盖 `migrationFile`；
+4. 增加只读/fixture 测试，断言 deploy、verify、fund 和未来的 Cheese 旧 Handler 提现工具读取的是
+   同一个 `bsc-handler-cheese-v1` 清单，并且 preview 中的迁移标识不会继续误报成上一轮 Price V2；
+5. 上一轮 BSC 迁移记录由 Git 历史保留，不另行复制到 Base 或其他链文件，也不在本任务清理其他链
+   的已完成清单。
+
+清单复用只是本地部署工具准备，不代表获得部署、充值、切换或提现权限。任何带 `--execute` 的命令
+仍然只能在对应阶段收到用户明确命令后运行。
 
 ## 9. 开发、验证与上线阶段
 
@@ -457,7 +485,17 @@ MAX 金额计算必须先预留 Gas 再作为 `value`，并分别覆盖普通 bu
 - [ ] 完成原生/ERC-20 募集币买入、token 卖出、按输入资产 allowance 和 final trade；
 - [ ] 完成严格的 `AutoFinalizeAborted` 模拟回退和 Cheese 原生 MAX Gas profile；
 - [ ] 补齐所有显式分发点及穷尽检查；
+- [ ] 扩展 BSC Playwright RPC mock，使其能够返回 Handler kind `4`、Cheese pool/runtime、官方报价、
+  allowance、税率和 Gas 结果，供部署前 UI 全链路测试；
 - [ ] 不修改当前生产 Handler 地址。
+
+### P1.5：BSC 迁移工具准备，只修改本地文件
+
+- [ ] 按 8.1 复用默认 BSC 迁移清单并初始化为 `bsc-handler-cheese-v1`；
+- [ ] 更新共享配置中的 BSC migration id，合并并移除重复的 Cheese 迁移清单，统一
+  deploy/verify/fund/withdraw 的读取路径；
+- [ ] 为清单、迁移 id、旧 Handler、稳定观察门禁和各工具读取路径增加测试；
+- [ ] 不运行部署、充值或提现 execute，不修改其他链清单。
 
 ### P2：本地与主网只读验收
 
@@ -468,19 +506,34 @@ MAX 金额计算必须先预留 Gas 再作为 `value`，并分别覆盖普通 bu
 - [ ] 对 1%/2% 样本用 `eth_call` / state override 确认官方 quote、模拟到账与税率展示口径，
   排除重复扣税；
 - [ ] 回归 FourMeme、OpenFour、Flap、RouteFi 和 V2 子币；
-- [ ] 使用本地 `pnpm dev` 和 Control Chrome 验证桌面、移动端；
+- [ ] 部署前使用本地 `pnpm dev` 和扩展后的 BSC RPC mock/Playwright 验证 Cheese 完整 UI 的桌面、
+  移动端交互；Control Chrome 留到新 Handler 部署后的 P5 实链联调，此阶段不声称生产 Handler
+  已能返回 kind `4`；
 - [ ] 不签名、不广播真实买卖。
+
+P2 的主网事实与 UI 验收分开取证：六个真实样本、真实 PoolManager 状态和官方 quote 由
+`eth_call/state override` 脚本验证；尚未部署的 Handler 和前端交易生命周期由确定性的 RPC mock
+验证。当前没有活跃 ERC-20 募集池不是发布阻塞，只要 ERC-20 分支的 allowance、`value=0`、
+decimals、余额、calldata 和详情格式化 mock/state override 测试全部通过；未来出现真实池时补充
+主网样本。相反，税率发生重复扣减、非 `AutoFinalizeAborted` 也触发买入回退、既有模式回归失败，
+均属于 P2 阻塞，修复前不能进入 P3。
 
 ### P3：新 Handler 部署，等待用户命令
 
 - [ ] P1/P2 完成后汇报代码和只读验收结果；
-- [ ] 只生成部署 preview，不自动部署；
-- [ ] 用户明确确认后才部署新 Handler；
-- [ ] 部署后验证 chainId、地址、owner、runtime、关键 selector、六样本和既有模式回归。
+- [ ] 先确认默认 BSC 清单为 `bsc-handler-cheese-v1`、`oldHandler` 是当前生产地址且
+  `newHandler == null`，再运行现有 BSC 部署 preview；
+- [ ] preview 只读取 BSC 网络、owner、nonce、钱包余额、Gas 和预测地址，不签名、不广播；
+- [ ] preview 必须确认 owner 钱包能够覆盖最大部署 Gas 与后续固定充值预留；余额不足时停止；
+- [ ] 用户在看到新鲜 preview 后明确下达部署命令，才允许使用同一次 preview 生成的 chain、from、
+  predicted contract、creation hash 和 preview hash 确认项执行部署；
+- [ ] 部署后把结果写入同一个 BSC 清单，并验证 chainId、地址、owner、creation/runtime、关键
+  selector、六样本和既有模式回归；
+- [ ] 此阶段前端生产配置仍指向旧 Handler。
 
 ### P4：新 Handler 充值，单独等待用户命令
 
-- [ ] 部署验收通过后只生成固定 BNB 充值 preview；
+- [ ] 部署验收通过且同一 BSC 清单已有新 Handler 后，只生成固定 BNB 充值 preview；
 - [ ] 部署许可不等于充值许可；
 - [ ] 用户再次明确确认后才充值并验证余额。
 
@@ -488,8 +541,10 @@ MAX 金额计算必须先预留 Gas 再作为 `value`，并分别覆盖普通 bu
 
 ### P5：原子切换和稳定观察
 
-- [ ] 新 Handler 已部署、验收和充值后，再切换 Handler address、kind `4` 前端能力及
-  `bsc-handler-v5-cheese` schema；
+- [ ] 新 Handler 已部署、验收和充值后，在待发布代码中原子切换 Handler address、kind `4` 前端
+  能力及 `bsc-handler-v5-cheese` schema；
+- [ ] 发布前先运行本地 `pnpm dev`，使用实际新 Handler 地址完成 Control Chrome 桌面/移动端只读
+  联调；若新地址检测、价格或官方报价失败，不发布；
 - [ ] 构建和发布后执行生产只读回归；
 - [ ] 至少观察 24 小时；出现识别、价格、报价或既有功能回归时立即恢复旧 Handler profile；
 - [ ] 观察期间当前生产 Handler 的 BNB 保持不动。
@@ -508,7 +563,12 @@ pnpm run lint
 pnpm run test:unit
 pnpm run check:i18n
 pnpm run build
+pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
 ```
+
+`e2e/bsc-cheese-internal.spec.ts` 在 P1 新增，使用 RPC mock，不连接钱包签名或广播交易。部署 preview、
+部署 execute、充值 preview、充值 execute 和生产发布不属于上述自动化命令；它们必须逐阶段执行，
+且 execute/发布只在用户对应阶段明确授权后进行。
 
 新增单测至少覆盖：
 
@@ -547,3 +607,18 @@ pnpm run build
 - selection、swap direction 和 submit quote key 的现有竞态测试。
 
 真实部署、充值和买卖均不属于自动化测试，必须在执行当次获得用户明确授权。
+
+## 11. 当前阻塞判断与放行条件
+
+- P1/P1.5/P2：当前没有已知外部阻塞，可以连续完成开发、mock、state override、单测、lint、i18n、
+  build 和浏览器验收；
+- P3：技术前置条件是 P2 全绿、BSC 清单一致、部署 owner 与当前 Handler owner 一致且钱包余额满足
+  preview；真正部署仍以用户明确命令为放行条件；
+- P4：技术前置条件是新 Handler 部署验收通过；充值需要用户单独命令，部署授权不自动包含充值；
+- P5：技术前置条件是部署和充值验收、实际新 Handler 本地浏览器联调、发布权限；生产切换需用户
+  授权，并包含至少 24 小时稳定观察；
+- 当前缺少真实 ERC-20 募集池仅限制“主网实池证据”，不阻塞按池指定募集币的通用实现与发布；
+- 旧 Handler 提现不属于完成本计划的条件，也不会因稳定观察结束而自动执行。
+
+因此，本计划可以完成，但不是无人值守的一次性执行：开发和只读验收可直接推进，部署、充值、生产
+切换分别等待用户命令，稳定观察按时间门禁完成。
