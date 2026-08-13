@@ -304,7 +304,7 @@ describe('handler tax simulation', () => {
 
     expect(call).toHaveBeenCalledOnce();
     expect(call.mock.calls[0][0]).toMatchObject({
-      to: '0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8',
+      to: '0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309',
       value: 0n,
     });
     const decoded = decodeFunctionData({ abi: handlerTaxAbi, data: call.mock.calls[0][0].data });

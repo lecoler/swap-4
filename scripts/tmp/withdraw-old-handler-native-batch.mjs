@@ -38,11 +38,11 @@ export const READY_WITHDRAWALS = Object.freeze([
     network: 'BSC Mainnet',
     nativeSymbol: 'BNB',
     oldHandler: exactChecksummedAddress(
-      '0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48',
+      '0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8',
       'BSC old Handler',
     ),
     newHandler: exactChecksummedAddress(
-      '0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8',
+      '0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309',
       'BSC current Handler',
     ),
     migrationRecord: 'ca/bsc/migrations/handler-price-v2-mainnet.json',

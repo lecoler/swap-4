@@ -11,9 +11,9 @@ import {
 } from './withdraw-old-handler-native-batch.mjs';
 
 const ROBINHOOD_OLD_HANDLER = '0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17';
-const BSC_OLD_HANDLER = '0x8D0cB8a0d169f0f5425d882Ede7bA230B5927A48';
+const BSC_OLD_HANDLER = '0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8';
 
-test('freezes all seven full checksummed V1 Handler addresses', () => {
+test('freezes all seven full checksummed old Handler addresses', () => {
   assert.equal(READY_WITHDRAWALS.length, 7);
   assert.deepEqual(READY_WITHDRAWALS.map((task) => task.key), [
     'bsc',

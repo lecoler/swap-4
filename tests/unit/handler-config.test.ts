@@ -23,7 +23,7 @@ import { createHandlerPublicClient } from '../../src/ecosystems/evm/domains/hand
 describe('handler config', () => {
   it('keeps the deployed BSC Handler address checksummed and complete', () => {
     const address = getHandlerAddress(56);
-    expect(address).toBe('0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8');
+    expect(address).toBe('0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309');
     expect(address).toHaveLength(42);
     expect(getAddress(address!)).toBe(address);
   });
@@ -78,7 +78,7 @@ describe('handler config', () => {
     expect(isHandlerSupportedChain(860621)).toBe(true);
     expect(isHandlerSupportedChain(196)).toBe(true);
     expect(isHandlerSupportedChain(4663)).toBe(true);
-    expect(getHandlerAddress(56)).toBe('0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8');
+    expect(getHandlerAddress(56)).toBe('0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309');
     expect(getHandlerAddress(8453)).toBe('0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042');
     expect(getHandlerAddress(1)).toBe('0xE1710aFa506B405F99A8c6800087a63aab00148D');
     expect(getHandlerAddress(42161)).toBe('0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3');
@@ -124,7 +124,7 @@ describe('handler config', () => {
     expect(getHandlerTaxSampleWei(196)).toBe(1_000_000_000_000_000n);
     expect(getHandlerTaxSampleWei(4663)).toBe(100_000_000_000_000n);
     expect(HANDLER_TAX_MIN_OUT).toBe(1n);
-    expect(getHandlerCapabilities(56)?.schemaVersion).toBe('bsc-handler-v4-scientific-price');
+    expect(getHandlerCapabilities(56)?.schemaVersion).toBe('bsc-handler-v5-cheese');
     expect(handlerUsesScientificPrice(56)).toBe(true);
     expect(getHandlerCapabilities(8453)?.schemaVersion).toBe('base-handler-v3-scientific-price');
     expect(handlerSupportsInternalAnchorPrice(8453)).toBe(true);
