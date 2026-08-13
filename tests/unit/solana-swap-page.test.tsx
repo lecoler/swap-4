@@ -7,7 +7,7 @@ import {
   resolveStoredSolanaTokenSelection,
   storeSolanaTokenSelection,
 } from '../../src/ecosystems/solana/domains/token-selection';
-import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/custom-tokens';
+import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/custom-token-writer';
 import { clearSolanaPriceCache } from '../../src/ecosystems/solana/domains/price';
 import { SOLANA_QUOTE_URL, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
@@ -235,7 +235,7 @@ describe('SolanaSwapPage', () => {
   });
 
   it('waits for stored custom token restore before the first balance RPC read', async () => {
-    writeSolanaCustomTokens(localStorage, walletAddress, [customToken]);
+    await writeSolanaCustomTokens(localStorage, walletAddress, [customToken]);
     const connection = createConnection();
     renderSolanaSwapPage(connection);
 
@@ -251,7 +251,7 @@ describe('SolanaSwapPage', () => {
 
   it('restores the last Solana swap token pair before falling back to defaults', async () => {
     const [, wsol] = getSolanaCommonTokens();
-    writeSolanaCustomTokens(localStorage, walletAddress, [customToken]);
+    await writeSolanaCustomTokens(localStorage, walletAddress, [customToken]);
     storeSolanaTokenSelection(customToken, wsol, localStorage, walletAddress);
     const connection = createConnection();
     const rendered = renderSolanaSwapPage(connection);

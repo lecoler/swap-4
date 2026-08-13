@@ -1,7 +1,8 @@
 import { getAddress, isHash } from 'viem';
 import type { Address } from '../../../domains/routefi/types';
+import { pendingApprovalRevocationsKey } from '../../../../../shared/storage/local-storage-evm-keys';
+import { writeLocalStorageValue } from '../../../../../shared/storage/local-storage-cache-recovery';
 
-const STORAGE_PREFIX = 'w.pendingApprovalRevocations.v1';
 const MAX_RECORDS = 20;
 const TTL_MS = 24 * 60 * 60 * 1000;
 
@@ -19,7 +20,7 @@ function storage(): Storage | undefined {
 }
 
 function key(chainId: number, account: Address): string {
-  return `${STORAGE_PREFIX}:${chainId}:${account.toLowerCase()}`;
+  return pendingApprovalRevocationsKey(chainId, account);
 }
 
 function isEntry(value: unknown, chainId: number, account: Address): value is PendingApprovalRevocation {
@@ -52,7 +53,7 @@ export function readPendingApprovalRevocations(
       .filter((entry): entry is PendingApprovalRevocation => isEntry(entry, chainId, account))
       .filter((entry) => now - entry.createdAt <= TTL_MS)
       .slice(0, MAX_RECORDS);
-    if (valid.length !== parsed.length) target.setItem(key(chainId, account), JSON.stringify(valid));
+    if (valid.length !== parsed.length) writeLocalStorageValue(target, key(chainId, account), JSON.stringify(valid));
     return valid;
   } catch {
     return [];
@@ -70,7 +71,7 @@ export function savePendingApprovalRevocation(entry: PendingApprovalRevocation):
     )),
   ].slice(0, MAX_RECORDS);
   try {
-    target.setItem(key(entry.chainId, entry.account), JSON.stringify(next));
+    writeLocalStorageValue(target, key(entry.chainId, entry.account), JSON.stringify(next));
   } catch {
     // Storage failure must not affect the already submitted transaction.
   }
@@ -89,7 +90,7 @@ export function removePendingApprovalRevocation(
     || item.spender.toLowerCase() !== spender.toLowerCase()
   ));
   try {
-    target.setItem(key(chainId, account), JSON.stringify(next));
+    writeLocalStorageValue(target, key(chainId, account), JSON.stringify(next));
   } catch {
     // Ignore storage failures.
   }

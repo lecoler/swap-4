@@ -1,6 +1,12 @@
 import { describe, expect, it, vi } from 'vitest';
 import { readWalletConnection } from '../../src/ecosystems/evm/domains/wallet/eip1193';
-import { clearStoredWalletId, getStoredWalletId, storeWalletId } from '../../src/ecosystems/evm/domains/wallet/wallet-persistence';
+import {
+  clearStoredWalletId,
+  getStoredWalletId,
+  storeWalletConnectionHint,
+  storeWalletId,
+} from '../../src/ecosystems/evm/domains/wallet/wallet-persistence';
+import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
 import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 describe('wallet persistence', () => {
@@ -18,6 +24,28 @@ describe('wallet persistence', () => {
     localStorage.setItem('w:last-wallet-id', 'unknown');
 
     expect(getStoredWalletId()).toBeUndefined();
+  });
+
+  it('persists wallet and chain hints in one preference write', () => {
+    const values = new Map<string, string>();
+    const storage: Storage = {
+      get length() {
+        return values.size;
+      },
+      clear: () => values.clear(),
+      getItem: (key) => values.get(key) ?? null,
+      key: (index) => Array.from(values.keys())[index] ?? null,
+      removeItem: (key) => void values.delete(key),
+      setItem: vi.fn((key, value) => void values.set(key, value)),
+    };
+
+    storeWalletConnectionHint('metamask', 56, storage);
+
+    expect(storage.setItem).toHaveBeenCalledOnce();
+    expect(readUserPreferences(storage)).toMatchObject({
+      navigation: { selectedEvmChainId: 56 },
+      walletHints: { lastEvmWalletId: 'metamask' },
+    });
   });
 
   it('silently restores authorized accounts without requesting permission', async () => {

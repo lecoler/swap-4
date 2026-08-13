@@ -6,7 +6,7 @@
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "pnpm run check:rpc-config && vite",
-    "build": "pnpm run check:static-assets && pnpm run check:css-compat && tsc --noEmit && vite build && pnpm run check:flex-gap-build && pnpm run check:internal-rpc-leak && pnpm run check:first-screen-runtime",
+    "build": "pnpm run check:static-assets && pnpm run check:css-compat && pnpm run check:storage-keys && tsc --noEmit && vite build && pnpm run check:flex-gap-build && pnpm run check:internal-rpc-leak && pnpm run check:first-screen-runtime",
     "package:zip": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/package-build.ps1",
     "preview": "vite preview --host 0.0.0.0",
     "measure:first-screen": "node scripts/measure-first-screen.mjs",
@@ -23,6 +23,7 @@
     "check:internal-rpc-leak": "node scripts/assert-no-internal-rpc-leak.mjs",
     "check:static-assets": "node scripts/assert-static-image-budget.mjs",
     "check:css-compat": "node scripts/assert-css-compat.mjs",
+    "check:storage-keys": "node scripts/assert-local-storage-key-registry.mjs",
     "check:flex-gap-build": "node scripts/assert-flex-gap-fallback-build.mjs",
     "validate:handler-price": "pnpm run validate:handler:bsc:price",
     "validate:handler-tax": "pnpm run validate:handler:bsc:security:candidate",

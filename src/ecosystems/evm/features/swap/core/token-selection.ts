@@ -2,7 +2,7 @@ import type { Token } from '../../../domains/routefi/types';
 import { resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { isAllowedStoredSwapPair } from './swap-token-pair-policy';
 
-const selectionKey = (chainId: number) => `w.swapTokens.v1:${chainId}`;
+const selectionKey = (chainId: number) => 'w.swapTokens.v1:' + chainId;
 
 interface StoredTokenSelection {
   tokenIn: string;
@@ -36,10 +36,14 @@ export function storeTokenSelection(
   tokenOut: Token,
   storage?: Storage,
 ): void {
-  resolveStorage(storage)?.setItem(
-    selectionKey(chainId),
-    JSON.stringify({ tokenIn: normalizeAddress(tokenIn.address), tokenOut: normalizeAddress(tokenOut.address) }),
-  );
+  try {
+    resolveStorage(storage)?.setItem(
+      selectionKey(chainId),
+      JSON.stringify({ tokenIn: normalizeAddress(tokenIn.address), tokenOut: normalizeAddress(tokenOut.address) }),
+    );
+  } catch {
+    // Selection is disposable and falls back to the current in-memory pair.
+  }
 }
 
 export function hasUnresolvedStoredTokenSelection(

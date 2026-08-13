@@ -21,6 +21,7 @@ import {
 } from '../domains/wallet/token-balances';
 import { TokenAvatar } from './TokenAvatar';
 import { TokenAddressLine } from './TokenAddressLine';
+import type { StorageWriteResult } from '../../../shared/storage/local-storage-cache-recovery';
 
 export interface TokenSelectorProps {
   title: string;
@@ -32,7 +33,7 @@ export interface TokenSelectorProps {
   open: boolean;
   onClose: () => void;
   onSelect: (token: Token, balance?: string) => void;
-  onImportToken: (token: Token) => void;
+  onImportToken: (token: Token) => StorageWriteResult | void | Promise<StorageWriteResult | void>;
   onManage: () => void;
   resolveImportToken?: (chainId: number, address: `0x${string}`, options?: ResolveTokenMetadataOptions) => Promise<Token>;
   resolveImportProbe?: (
@@ -77,6 +78,8 @@ export function TokenSelector(props: TokenSelectorProps) {
   const [sectionFilter, setSectionFilter] = useState<TokenSectionFilter>('all');
   const [balanceRevision, setBalanceRevision] = useState(0);
   const [importPreview, setImportPreview] = useState<ImportPreview>({ status: 'idle' });
+  const [importSaving, setImportSaving] = useState(false);
+  const [importSaveError, setImportSaveError] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const normalizedQuery = query.trim();
   const selectorTokens = useMemo(() => mergeCommonTokens(props.chainId, props.tokens), [props.chainId, props.tokens]);
@@ -126,6 +129,8 @@ export function TokenSelector(props: TokenSelectorProps) {
     if (!props.open) return;
     setQuery('');
     setSectionFilter('all');
+    setImportSaving(false);
+    setImportSaveError('');
   }, [props.open]);
 
   useEffect(() => subscribeTokenBalanceCache(() => setBalanceRevision((value) => value + 1)), []);
@@ -174,13 +179,29 @@ export function TokenSelector(props: TokenSelectorProps) {
     selectorTokens,
   ]);
 
-  const selectImportedToken = (result: CustomTokenImportProbeResult) => {
+  const selectImportedToken = async (result: CustomTokenImportProbeResult) => {
+    if (importSaving) return;
     const token = withChecksumAddress(result.token);
     const balance = props.walletAccount
       ? (balanceSnapshot.balances[tokenKey(token)] ?? result.balance)?.formatted
       : undefined;
-    props.onImportToken(token);
-    props.onSelect({ ...token, imported: true, importedAt: Date.now() }, balance);
+    setImportSaving(true);
+    setImportSaveError('');
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+    try {
+      const saved = await props.onImportToken(token);
+      if (saved && !saved.ok) {
+        setImportSaveError(saved.reason === 'quota'
+          ? t('Browser storage is full. Clear some site data and try again.')
+          : t('Unable to save this token. Try again.'));
+        return;
+      }
+      props.onSelect({ ...token, imported: true, importedAt: Date.now() }, balance);
+    } catch {
+      setImportSaveError(t('Unable to save this token. Try again.'));
+    } finally {
+      setImportSaving(false);
+    }
   };
 
   const toTokenView = (
@@ -217,7 +238,9 @@ export function TokenSelector(props: TokenSelectorProps) {
     return {
       status: 'resolved',
       token: toTokenView(importPreview.result.token, { balance: importPreview.result.balance }),
-      onImport: () => selectImportedToken(importPreview.result),
+      saving: importSaving,
+      errorMessage: importSaveError,
+      onImport: () => void selectImportedToken(importPreview.result),
     };
   };
 
@@ -241,7 +264,10 @@ export function TokenSelector(props: TokenSelectorProps) {
       }}
       noResults={shouldShowNoResults}
       noResultsMessage={!normalizedQuery && sectionFilter === 'custom' ? t('No custom tokens yet') : undefined}
-      onQuery={setQuery}
+      onQuery={(value) => {
+        setQuery(value);
+        setImportSaveError('');
+      }}
       onClose={props.onClose}
       onManage={props.onManage}
     />

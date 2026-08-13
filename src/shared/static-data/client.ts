@@ -13,6 +13,7 @@ import type {
   TokenRankingPayload,
 } from './types';
 import { resolveStaticDataUrl } from './url';
+import { LOCAL_STORAGE_KEYS } from '../storage/local-storage-keys';
 
 const MANIFEST_MAX_BYTES = 128 * 1024;
 const BANNERS_MAX_BYTES = 512 * 1024;
@@ -52,7 +53,7 @@ export interface StaticBannerClientOptions {
 }
 
 function cacheKey(): string {
-  return 'w.staticData.banners.v2';
+  return LOCAL_STORAGE_KEYS.staticBanners;
 }
 
 async function readBytes(response: Response, maxBytes: number): Promise<Uint8Array> {
@@ -70,11 +71,6 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
   const origin = options.origin ?? globalThis.location?.origin;
   const requestTimeoutMs = options.requestTimeoutMs ?? REQUEST_TIMEOUT_MS;
   const retryDelaysMs = options.retryDelaysMs ?? [1_000, 3_000, 10_000];
-  if (storage) {
-    void import('../storage/local-storage-cache-recovery')
-      .then(({ removeObsoleteLocalStorageCaches }) => removeObsoleteLocalStorageCaches(storage))
-      .catch(() => undefined);
-  }
   let manifestSnapshot: { data: StaticDataManifest; expiresAt: number } | undefined;
   let manifestRequest: Promise<StaticDataManifest> | undefined;
 

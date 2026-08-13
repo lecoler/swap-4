@@ -6,6 +6,7 @@ import {
   type TokenSelectorTokenRowView,
 } from '../../../shared/components/swap';
 import { formatBalanceAmount } from '../../../shared/format/number';
+import { t } from '../../../shared/i18n';
 import { getSolanaTokenIdentityKey, isSolanaPublicKey } from '../domains/address';
 import {
   getSolanaCommonTokens,
@@ -16,6 +17,7 @@ import { resolveSolanaTokenSelection } from '../domains/token-selector-model';
 import type { SolanaTokenBalanceInfo } from '../domains/token-selection';
 import type { SolanaToken } from '../domains/types';
 import { solanaAddressLine, SolanaTokenAvatar } from './solana-ui-adapters';
+import type { StorageWriteResult } from '../../../shared/storage/local-storage-cache-recovery';
 
 interface SolanaTokenSelectorProps {
   open: boolean;
@@ -28,7 +30,7 @@ interface SolanaTokenSelectorProps {
   balances?: Record<string, SolanaTokenBalanceInfo>;
   onClose: () => void;
   onSelect: (token: SolanaToken) => void;
-  onImportToken: (token: SolanaToken) => void;
+  onImportToken: (token: SolanaToken) => StorageWriteResult | void | Promise<StorageWriteResult | void>;
   onManage: () => void;
 }
 
@@ -45,6 +47,8 @@ function tokenKey(token: SolanaToken): string {
 export function SolanaTokenSelector(props: SolanaTokenSelectorProps) {
   const [query, setQuery] = useState('');
   const [importPreview, setImportPreview] = useState<ImportPreview>({ status: 'idle' });
+  const [importSaving, setImportSaving] = useState(false);
+  const [importSaveError, setImportSaveError] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
   const normalizedQuery = query.trim();
   const selectorTokens = useMemo(
@@ -64,7 +68,10 @@ export function SolanaTokenSelector(props: SolanaTokenSelectorProps) {
   const canPreviewImport = isSolanaPublicKey(normalizedQuery) && !exactMintExists;
 
   useEffect(() => {
-    if (props.open) setQuery('');
+    if (!props.open) return;
+    setQuery('');
+    setImportSaving(false);
+    setImportSaveError('');
   }, [props.open]);
 
   useEffect(() => {
@@ -108,14 +115,33 @@ export function SolanaTokenSelector(props: SolanaTokenSelectorProps) {
     if (!canPreviewImport || importPreview.status === 'idle') return { status: 'hidden' };
     if (importPreview.status === 'loading') return { status: 'loading' };
     if (importPreview.status === 'error') return { status: 'error' };
+    const selectImportedToken = async () => {
+      if (importSaving) return;
+      const imported = { ...importPreview.token, imported: true, importedAt: Date.now() };
+      setImportSaving(true);
+      setImportSaveError('');
+      await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+      try {
+        const saved = await props.onImportToken(imported);
+        if (saved && !saved.ok) {
+          setImportSaveError(saved.reason === 'quota'
+            ? t('Browser storage is full. Clear some site data and try again.')
+            : t('Unable to save this token. Try again.'));
+          return;
+        }
+        props.onSelect(imported);
+      } catch {
+        setImportSaveError(t('Unable to save this token. Try again.'));
+      } finally {
+        setImportSaving(false);
+      }
+    };
     return {
       status: 'resolved',
       token: toTokenView(importPreview.token),
-      onImport: () => {
-        const imported = { ...importPreview.token, imported: true, importedAt: Date.now() };
-        props.onImportToken(imported);
-        props.onSelect(imported);
-      },
+      saving: importSaving,
+      errorMessage: importSaveError,
+      onImport: () => void selectImportedToken(),
     };
   };
 
@@ -130,7 +156,10 @@ export function SolanaTokenSelector(props: SolanaTokenSelectorProps) {
       tokens={visibleTokens.map((token) => toTokenView(token))}
       importPreview={importPreviewView()}
       noResults={visibleTokens.length === 0 && !canPreviewImport}
-      onQuery={setQuery}
+      onQuery={(value) => {
+        setQuery(value);
+        setImportSaveError('');
+      }}
       onClose={props.onClose}
       onManage={props.onManage}
     />

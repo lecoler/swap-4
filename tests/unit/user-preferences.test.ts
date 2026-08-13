@@ -51,9 +51,9 @@ describe('user preferences', () => {
       ['w.staticData.tokenRanking.v2:56', 'x'.repeat(1_000)],
       ['w.staticData.tokenList.v2:56', 'x'.repeat(500)],
       ['w.customTokens.v1', '{"56":[]}'],
-      ['w:tx-history:56:0xabc', '[]'],
+      ['w:tx-history:56:0x1111111111111111111111111111111111111111', '[]'],
     ]);
-    let quotaFailuresRemaining = 2;
+    const quotaLimit = 300;
     const storage: Storage = {
       get length() {
         return values.size;
@@ -63,10 +63,11 @@ describe('user preferences', () => {
       key: (index) => Array.from(values.keys())[index] ?? null,
       removeItem: (key) => void values.delete(key),
       setItem: vi.fn((key: string, value: string) => {
-        if (key === USER_PREFERENCES_STORAGE_KEY && quotaFailuresRemaining > 0) {
-          quotaFailuresRemaining -= 1;
-          throw new DOMException('quota', 'QuotaExceededError');
-        }
+        const size = Array.from(values.entries()).reduce(
+          (total, [storedKey, storedValue]) => total + (storedKey === key ? 0 : storedValue.length),
+          value.length,
+        );
+        if (size > quotaLimit) throw new DOMException('quota', 'QuotaExceededError');
         values.set(key, value);
       }),
     };
@@ -85,7 +86,7 @@ describe('user preferences', () => {
     });
     expect(values.has('w.staticData.tokenRanking.v2:56')).toBe(false);
     expect(values.has('w.customTokens.v1')).toBe(true);
-    expect(values.has('w:tx-history:56:0xabc')).toBe(true);
+    expect(values.has('w:tx-history:56:0x1111111111111111111111111111111111111111')).toBe(true);
   });
 
   it('keeps the newest preference state in memory when storage remains unavailable', async () => {

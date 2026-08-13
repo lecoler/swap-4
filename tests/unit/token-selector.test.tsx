@@ -253,9 +253,44 @@ describe('TokenSelector', () => {
     expect(screen.queryByText('未找到代币')).toBeNull();
     expect(screen.getByText('0x2222...22222222')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '导入' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
 
     expect(onImportToken).toHaveBeenCalledOnce();
     expect(onSelect).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+  });
+
+  it('keeps the selector open and reports a quota error when import persistence fails', async () => {
+    vi.useFakeTimers();
+    const onSelect = vi.fn();
+    renderSelector({
+      onSelect,
+      onImportToken: vi.fn(() => ({ ok: false as const, reason: 'quota' as const })),
+      resolveImportToken: vi.fn(async (): Promise<Token> => ({
+        chainId: 56,
+        address: '0x2222222222222222222222222222222222222222',
+        symbol: 'NEW',
+        name: 'New Token',
+        decimals: 18,
+      })),
+    });
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), {
+      target: { value: '0x2222222222222222222222222222222222222222' },
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(300);
+    });
+    fireEvent.click(screen.getByRole('button', { name: '导入' }));
+    expect(screen.getByRole('button', { name: '正在保存...' })).toBeTruthy();
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+
+    expect(screen.getByRole('alert').textContent).toContain('浏览器存储空间已满');
+    expect(onSelect).not.toHaveBeenCalled();
     vi.useRealTimers();
   });
 
@@ -295,6 +330,9 @@ describe('TokenSelector', () => {
     );
     expect(screen.getByTitle(checksumAddress).textContent).toBe('0x55d3...B3197955');
     fireEvent.click(screen.getByRole('button', { name: '导入' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
     expect(onImportToken).toHaveBeenCalledWith(expect.objectContaining({ address: checksumAddress }));
     vi.useRealTimers();
   });
@@ -352,6 +390,9 @@ describe('TokenSelector', () => {
 
     expect(screen.getByText('4.2')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: '导入' }));
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
 
     expect(onSelect).toHaveBeenCalledWith(expect.objectContaining({ symbol: 'NEW', imported: true }), '4.2');
     vi.useRealTimers();

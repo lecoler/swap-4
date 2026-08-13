@@ -22,7 +22,7 @@ import { getSolanaTokenIdentityKey } from '../domains/address';
 import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
 import { loadSolanaSdkModule } from '../domains/sdk-runtime';
 import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
-import { readSolanaCustomTokens, writeSolanaCustomTokens } from '../domains/custom-tokens';
+import { readSolanaCustomTokens } from '../domains/custom-tokens';
 import { getSolanaTokenList, isSolanaCommonToken } from '../domains/token-list';
 import { isSolanaToken2022MintLite } from '../domains/mint-program';
 import {
@@ -83,6 +83,9 @@ const loadSolanaSwapChartDialog = () =>
 const loadSolanaRouteDetailsDialog = () =>
   import('../components/SolanaRouteDetailsDialog').then((module) => module.SolanaRouteDetailsDialog);
 const loadSolanaTradeDetails = () => import('../components/SolanaTradeDetails').then((module) => module.SolanaTradeDetails);
+const writeSolanaCustomTokens = async (storage: Storage, account: string, tokens: SolanaToken[]) => (
+  (await import('../domains/custom-token-writer')).writeSolanaCustomTokens(storage, account, tokens)
+);
 type BannerFeature = typeof import('../../../shared/components/swap/banner-feature');
 type TokenRankingFeature = typeof import('../../../shared/token-ranking/token-ranking-feature');
 type SolanaRankingPurchaseRuntime = typeof import('../domains/ranking-purchase');
@@ -969,24 +972,26 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     setReceiveAmount('');
   };
 
-  const importToken = (token: SolanaToken) => {
-    if (!props.walletAddress) return;
-    const next = writeSolanaCustomTokens(localStorage, props.walletAddress, [
+  const importToken = async (token: SolanaToken) => {
+    if (!props.walletAddress) return { ok: false as const, reason: 'unavailable' as const };
+    const result = await writeSolanaCustomTokens(localStorage, props.walletAddress, [
       token,
       ...importedTokens.filter((item) => tokenKey(item) !== tokenKey(token)),
     ]);
-    setImportedTokens(next);
+    if (result.ok) setImportedTokens(result.tokens);
+    return result;
   };
 
-  const removeImportedToken = (token: SolanaToken) => {
+  const removeImportedToken = async (token: SolanaToken) => {
     if (!props.walletAddress) return;
-    const next = writeSolanaCustomTokens(localStorage, props.walletAddress, importedTokens.filter((item) => tokenKey(item) !== tokenKey(token)));
-    setImportedTokens(next);
+    const result = await writeSolanaCustomTokens(localStorage, props.walletAddress, importedTokens.filter((item) => tokenKey(item) !== tokenKey(token)));
+    if (result.ok) setImportedTokens(result.tokens);
   };
 
-  const clearImportedTokens = () => {
+  const clearImportedTokens = async () => {
     if (!props.walletAddress) return;
-    setImportedTokens(writeSolanaCustomTokens(localStorage, props.walletAddress, []));
+    const result = await writeSolanaCustomTokens(localStorage, props.walletAddress, []);
+    if (result.ok) setImportedTokens(result.tokens);
   };
 
   const submit = async () => {

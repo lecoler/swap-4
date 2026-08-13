@@ -23,7 +23,13 @@ export type TokenImportPreviewView =
   | { status: 'hidden' | 'idle' }
   | { status: 'loading' }
   | { status: 'error'; message?: string }
-  | { status: 'resolved'; token: TokenSelectorTokenRowView; onImport: () => void };
+  | {
+      status: 'resolved';
+      token: TokenSelectorTokenRowView;
+      saving?: boolean;
+      errorMessage?: string;
+      onImport: () => void;
+    };
 
 export interface TokenSelectorSectionTabView {
   id: string;
@@ -103,23 +109,33 @@ function renderImportPreview(importPreview: TokenImportPreviewView) {
   }
   if (importPreview.status !== 'resolved') return null;
   return (
-    <div class="token-import-row">
-      {importPreview.token.avatar}
-      <span class="token-meta">
-        <strong>{importPreview.token.symbol}</strong>
-        {importPreview.token.addressLine}
-      </span>
-      <span class="token-import-actions">
-        {importPreview.token.balance !== undefined || importPreview.token.balanceLoading ? (
-          <span class="token-balance">
-            {importPreview.token.balanceLoading ? <LoadingInline label={t('Loading balance')} /> : importPreview.token.balance}
-          </span>
-        ) : null}
-        <button class="button primary token-row-action" type="button" onClick={importPreview.onImport}>
-          {t('Import')}
-        </button>
-      </span>
-    </div>
+    <>
+      <div class="token-import-row">
+        {importPreview.token.avatar}
+        <span class="token-meta">
+          <strong>{importPreview.token.symbol}</strong>
+          {importPreview.token.addressLine}
+        </span>
+        <span class="token-import-actions">
+          {importPreview.token.balance !== undefined || importPreview.token.balanceLoading ? (
+            <span class="token-balance">
+              {importPreview.token.balanceLoading ? <LoadingInline label={t('Loading balance')} /> : importPreview.token.balance}
+            </span>
+          ) : null}
+          <button
+            class="button primary token-row-action"
+            type="button"
+            disabled={importPreview.saving}
+            onClick={importPreview.onImport}
+          >
+            {importPreview.saving ? t('Saving...') : t('Import')}
+          </button>
+        </span>
+      </div>
+      {importPreview.errorMessage ? (
+        <div class="token-import-error" role="alert">{importPreview.errorMessage}</div>
+      ) : null}
+    </>
   );
 }
 

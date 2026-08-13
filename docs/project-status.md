@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-12
+更新时间：2026-08-13
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -88,6 +88,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   64 个 Unicode 字符，长于旧建议的 11 字符仍保持链上原值交由钱包确认。
 - 主题、语言、网络、交易设置、榜单和钱包提示统一写入版本化用户偏好；账户、
   pending 交易、历史和 RPC 健康状态使用独立生命周期记录。
+- EVM/Solana 钱包连接成功后先更新界面并关闭选择弹层，再于下一帧保存钱包类型提示；
+  本地持久化失败不会把已成功的 provider 连接判成失败。连接按钮在请求期间禁止重复点击，
+  provider 失败会保留弹层并显示可重试反馈；Solana 连接也不再等待 RPC Connection 预热。
 
 ### EVM Swap
 
@@ -163,11 +166,19 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   IndexedDB `w.staticDataCache.v1/resources`，新网络结果不再占用 localStorage；每个
   static-data client 保留内存热层，IndexedDB 不可用时继续以会话内存和网络工作。
   数据库内部 schema 已升级为 2，并使用 `resourceMetadata` 维护近似字节数和 LRU 时间；
-  Token List/Ranking 各最多缓存 16 条链、公告固定一条，合计采用 32 MiB 软上限。
+  Token List/Ranking 各最多缓存 16 条链；公告使用一个快照记录承载最多 30 项内容，
+  三类数据合计采用 32 MiB 软上限。
   超限清理优先移除当前 Manifest 外的数据，再移除最久未使用的非当前链整份快照，
   不截断单份业务列表；当前链两类记录与本次写入 key 始终受保护。
   旧 localStorage 三类 key 只读迁移保留 3 个后续稳定版本，校验和 IDB 事务成功后才删除；
   到期清理由 `STATIC-DATA-IDB-V1-LOCALSTORAGE-MIGRATION` 待办提醒。
+- 首屏启动时会与 App 模块并行加载存储维护逻辑，并按集中注册表严格清理 localStorage：
+  只保留当前项目精确 key 和通过支持链、地址格式校验的动态 key，其他同源历史 key
+  逐项删除且不调用 `clear()`；并行窗口内的用户写入仍由同一套按需恢复逻辑兜底。
+  清理后执行最小写入探测；配额仍不足时依次回收迁移静态缓存、Banner、token metadata
+  和代币选择，偏好、自定义代币、交易历史及 pending 记录始终受保护。写入配额恢复在
+  用户操作时也会复用同一策略；偏好写失败时保留会话最新值，自定义代币导入失败会
+  停留在弹层并反馈。
 - 界面语言现支持简体中文、繁体中文、English、한국어、日本語；韩语和日语沿现有
   app/EVM/EVM deferred/Solana/Liquidity 动态语言包边界加载，继续复用
   `w.userPreferences.v2`。Ranking 卡片、详情和全局公告会随语言立即重算正文，不改变
@@ -279,6 +290,18 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   开发源码、开发依赖预构建和生产构建的 ES2020 目标及静态白屏降级标记。
 - `.env` 与所有秘密文件不得被读取或输出；生产构建同时扫描内部 RPC 与调试
   标记。详细安全边界见 [`project-rules.md`](project-rules.md)。
+
+### 2026-08-13 存储配额修复验证快照
+
+- `pnpm run check` 通过：271 个测试文件、1951 个单元/组件测试全部通过；lint、RPC 配置、
+  i18n、TypeScript、静态资源、CSS 兼容、localStorage key 注册表、生产构建、flex-gap 产物、
+  内部 RPC 泄漏、生产日志和首屏 runtime 边界门禁均通过，Vite 7.3.6 转换 1076 个模块。
+- 当前生产基线为 App 8,770B、App 静态闭包 16,619B、SwapPage 21,751B、EvmShell 8,105B、
+  EvmShell 静态闭包 29,272B、SolanaShell 15,375B、Solana 静态闭包 38,247B、初始 CSS
+  11,702B gzip；全部满足现有硬门禁。
+- Control Chrome 在用户 Chrome 的本地 3000 端口页面完成重载、钱包选择弹层与代币选择弹层
+  冒烟验证；页面可正常恢复到兑换主界面，应用来源控制台无错误。观察到的错误仅来自
+  Immersive Translate 扩展自身的版本不匹配，不属于项目代码。
 
 ### 2026-08-11 仓库验证快照
 

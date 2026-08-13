@@ -24,11 +24,13 @@ export function useLiquidityTokenRegistry(chainId: number) {
   }, [chainId]);
 
   const importToken = (token: Token) => {
-    const nextCustomTokens = saveCustomToken(token);
+    const result = saveCustomToken(token);
+    if (!result.ok) return result;
     setTokens((currentTokens) => {
       const baseTokens = currentTokens.filter((item) => !item.imported);
-      return buildTokenRegistry(chainId, baseTokens, nextCustomTokens).tokens;
+      return buildTokenRegistry(chainId, baseTokens, result.tokens).tokens;
     });
+    return result;
   };
 
   return { tokens, importToken };

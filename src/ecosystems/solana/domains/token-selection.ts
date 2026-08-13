@@ -19,9 +19,9 @@ interface StoredSolanaTokenSelection {
   receiveMint: string;
 }
 
-const selectionKey = (account?: string) => account
-  ? `w.solana.swapTokens.v1:${SOLANA_CHAIN_ID}:${account}`
-  : `w.solana.swapTokens.v1:${SOLANA_CHAIN_ID}`;
+const selectionKey = (account?: string) => 'w.solana.swapTokens.v1:'
+  + SOLANA_CHAIN_ID
+  + (account ? `:${account}` : '');
 
 function key(value: string): string {
   return getSolanaTokenIdentityKey(value);
@@ -75,10 +75,14 @@ export function storeSolanaTokenSelection(
   storage?: Storage,
   account?: string,
 ): void {
-  resolveStorage(storage)?.setItem(
-    selectionKey(account),
-    JSON.stringify({ payMint: key(payToken.mint), receiveMint: key(receiveToken.mint) }),
-  );
+  try {
+    resolveStorage(storage)?.setItem(
+      selectionKey(account),
+      JSON.stringify({ payMint: key(payToken.mint), receiveMint: key(receiveToken.mint) }),
+    );
+  } catch {
+    // Selection is disposable and falls back to the current in-memory pair.
+  }
 }
 
 export function resolveStoredSolanaTokenSelection(

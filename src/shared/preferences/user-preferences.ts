@@ -17,10 +17,11 @@ export interface UserPreferences {
 }
 
 type ReadStorage = Pick<Storage, 'getItem'>;
-type WriteStorage = Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem' | 'removeItem'>>;
+type WriteStorage = Pick<Storage, 'setItem'>
+  & Partial<Pick<Storage, 'getItem' | 'key' | 'length' | 'removeItem'>>;
 type SimplePreferenceSection = 'appearance' | 'navigation' | 'swap' | 'ui' | 'walletHints';
 
-let pendingPreferenceWrite: readonly [object, UserPreferences] | undefined;
+let pendingPreferenceWrite: readonly [object, UserPreferences, string] | undefined;
 
 function emptyPreferences(): UserPreferences {
   return { schemaVersion: 2, appearance: {}, navigation: {}, swap: {}, ui: {}, chainSettings: {}, walletHints: {} };
@@ -44,16 +45,6 @@ function defaultStorage(): Storage | undefined {
   return typeof localStorage === 'undefined' ? undefined : localStorage;
 }
 
-function schedulePreferenceWriteRecovery(storage: WriteStorage, error: unknown): void {
-  void import('../storage/local-storage-cache-recovery')
-    .then((module) => {
-      const pending = pendingPreferenceWrite;
-      if (pending?.[0] === storage && module.recoverUserPreferencesWrite(storage, pending[1], error)) {
-        pendingPreferenceWrite = undefined;
-      }
-    }, () => undefined);
-}
-
 export function readUserPreferences(storage: ReadStorage | undefined = defaultStorage()): UserPreferences {
   if (!storage) return emptyPreferences();
   try {
@@ -65,16 +56,24 @@ export function readUserPreferences(storage: ReadStorage | undefined = defaultSt
   }
 }
 
-export function updateUserPreferences(update: (preferences: UserPreferences) => void, storage: WriteStorage | undefined = defaultStorage()): void {
+export function updateUserPreferences(
+  update: (preferences: UserPreferences) => void,
+  storage: WriteStorage | undefined = defaultStorage(),
+): void {
   if (!storage) return;
   const preferences = readUserPreferences(storage as ReadStorage);
   update(preferences);
+  const serialized = JSON.stringify(preferences);
   try {
-    storage.setItem(USER_PREFERENCES_STORAGE_KEY, JSON.stringify(preferences));
+    storage.setItem(USER_PREFERENCES_STORAGE_KEY, serialized);
     if (pendingPreferenceWrite?.[0] === storage) pendingPreferenceWrite = undefined;
   } catch (error) {
-    pendingPreferenceWrite = [storage, preferences];
-    schedulePreferenceWriteRecovery(storage, error);
+    pendingPreferenceWrite = [storage, preferences, serialized];
+    void import('../storage/local-storage-cache-recovery').then(({ recoverUserPreferencesWrite }) => {
+      const pending = pendingPreferenceWrite;
+      if (pending?.[0] === storage
+        && recoverUserPreferencesWrite(storage as Storage, pending[2], error).ok) pendingPreferenceWrite = undefined;
+    }, () => undefined);
   }
 }
 

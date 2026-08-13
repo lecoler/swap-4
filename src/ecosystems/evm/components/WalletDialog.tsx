@@ -12,6 +12,8 @@ interface WalletDialogProps {
   onClose: () => void;
   onReselectNetwork: () => void;
   onSelect: (wallet: WalletTarget) => void;
+  connectingWalletId?: WalletId;
+  error?: string;
 }
 
 export function WalletDialog(props: WalletDialogProps) {
@@ -41,6 +43,8 @@ export function WalletDialog(props: WalletDialogProps) {
       closeLabel={t('Close')}
       reselectNetworkLabel={t('Reselect network')}
       options={options}
+      pendingOptionId={props.connectingWalletId}
+      error={props.error}
       note={t('Make sure you are using a trusted wallet environment.')}
       onClose={props.onClose}
       onReselectNetwork={props.onReselectNetwork}

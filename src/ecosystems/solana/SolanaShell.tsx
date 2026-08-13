@@ -8,7 +8,6 @@ import { t, type Locale, getStoredLocale, setLocale } from '../../shared/i18n';
 import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
 import { AppHeaderView } from '../../shared/components/AppHeaderView';
-import type { WalletOptionView } from '../../shared/components/WalletDialogView';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
 import { useFirstScreenIdleReady } from '../../shared/hooks/use-first-screen-idle-ready';
 import { ANNOUNCEMENT_IDLE_MIN_DELAY_MS } from '../../shared/scheduler/idle-timing';
@@ -45,7 +44,7 @@ const SOLANA_NAV_ROUTES = NAV_ROUTES.filter((route) => route.id === 'swap' || ro
 const SOLANA_LOCALE_MODULES = ['app', 'solana'] as const;
 const loadNetworkSelectionDialog = () =>
   import('../../shared/components/NetworkSelectionDialog').then((module) => module.NetworkSelectionDialog);
-const loadWalletDialogView = () => import('../../shared/components/WalletDialogView').then((module) => module.WalletDialogView);
+const loadSolanaWalletDialog = () => import('./components/SolanaWalletDialog').then((module) => module.SolanaWalletDialog);
 const loadWalletDetailsDialogView = () =>
   import('../../shared/components/WalletDetailsDialogView').then((module) => module.WalletDetailsDialogView);
 const loadTradeHistoryDialogView = () =>
@@ -86,81 +85,13 @@ function solanaRouteFromLocation(pathname: string): AppRoute {
   return SOLANA_NAV_ROUTES.find((item) => item.id === route.id) ?? SOLANA_NAV_ROUTES[0]!;
 }
 
-const SOLANA_WALLET_CATALOG: Array<Pick<SolanaWalletProviderInfo, 'id' | 'label'> & { descriptionKey: string; iconSrc: string }> = [
-  {
-    id: 'phantom',
-    label: 'Phantom',
-    iconSrc: '/assets/wallets/solana/phantom.svg',
-    descriptionKey: 'Phantom Solana wallet provider',
-  },
-  {
-    id: 'backpack',
-    label: 'Backpack',
-    iconSrc: '/assets/wallets/solana/backpack.png',
-    descriptionKey: 'Backpack multichain wallet',
-  },
-  {
-    id: 'solflare',
-    label: 'Solflare',
-    iconSrc: '/assets/wallets/solana/solflare.svg',
-    descriptionKey: 'Solflare Solana wallet',
-  },
-  {
-    id: 'tokenpocket',
-    label: 'TokenPocket',
-    iconSrc: '/assets/wallets/solana/tokenpocket.svg',
-    descriptionKey: 'TokenPocket Solana wallet',
-  },
-  {
-    id: 'trust',
-    label: 'Trust Wallet',
-    iconSrc: '/assets/wallets/solana/trust.svg',
-    descriptionKey: 'Trust Wallet Solana connection',
-  },
-  {
-    id: 'coinbase',
-    label: 'Coinbase Wallet',
-    iconSrc: '/assets/wallets/solana/coinbase.svg',
-    descriptionKey: 'Coinbase Wallet Standard provider',
-  },
-  {
-    id: 'bitget',
-    label: 'Bitget',
-    iconSrc: '/assets/wallets/solana/bitget.svg',
-    descriptionKey: 'Bitget Wallet Solana provider',
-  },
-  {
-    id: 'injected',
-    label: 'Solana Wallet',
-    iconSrc: '/assets/wallets/injected.svg',
-    descriptionKey: 'Generic Solana injected provider',
-  },
-];
-
 function compactSolanaAddress(address: string): string {
   return `${address.slice(0, 4)}...${address.slice(-4)}`;
 }
 
-function solanaWalletCatalogOption(
-  item: Pick<SolanaWalletProviderInfo, 'id' | 'label'> & { descriptionKey: string; iconSrc: string },
-  provider?: SolanaWalletProviderInfo,
-): WalletOptionView {
-  return {
-    id: item.id,
-    label: provider?.label ?? item.label,
-    iconSrc: item.iconSrc,
-    detected: Boolean(provider),
-    description: t(item.descriptionKey),
-  };
-}
-
-function buildSolanaWalletOptions(providers: SolanaWalletProviderInfo[]): WalletOptionView[] {
-  const providerById = new Map(providers.map((provider) => [provider.id, provider]));
-  return SOLANA_WALLET_CATALOG.map((wallet) => solanaWalletCatalogOption(wallet, providerById.get(wallet.id)));
-}
-
 function solanaWalletIconSrc(id: SolanaWalletProviderInfo['id']): string {
-  return SOLANA_WALLET_CATALOG.find((wallet) => wallet.id === id)?.iconSrc ?? '/assets/wallets/injected.svg';
+  if (id === 'injected') return '/assets/wallets/injected.svg';
+  return `/assets/wallets/solana/${id}.${id === 'backpack' ? 'png' : 'svg'}`;
 }
 
 export function SolanaShell(props: SolanaShellProps) {
@@ -181,7 +112,7 @@ export function SolanaShell(props: SolanaShellProps) {
   const [announcementOpenRequest, setAnnouncementOpenRequest] = useState(0);
   const manualDisconnectRef = useRef(false);
   const NetworkSelectionDialog = useLazyComponent(networkOpen, loadNetworkSelectionDialog);
-  const WalletDialogView = useLazyComponent(walletOpen, loadWalletDialogView);
+  const SolanaWalletDialog = useLazyComponent(walletOpen, loadSolanaWalletDialog);
   const WalletDetailsDialogView = useLazyComponent(walletDetailsOpen, loadWalletDetailsDialogView);
   const TradeHistoryDialogView = useLazyComponent(historyOpen, loadTradeHistoryDialogView);
   const TxToastView = useLazyComponent(txNotifications.length > 0, loadTxToastView);
@@ -249,14 +180,13 @@ export function SolanaShell(props: SolanaShellProps) {
     setWalletOpen(true);
   };
 
-  const selectWallet = async (option: WalletOptionView) => {
-    const provider = providers.find((item) => item.id === option.id);
-    if (!provider) return;
+  const selectWallet = async (provider: SolanaWalletProviderInfo) => {
     manualDisconnectRef.current = false;
-    const [nextWallet] = await Promise.all([connectSolanaWallet(provider), loadSolanaConnection()]);
-    storeSolanaWalletId(provider.id);
+    const nextWallet = await connectSolanaWallet(provider);
     setWallet(nextWallet);
     setWalletOpen(false);
+    void loadSolanaConnection().catch(() => undefined);
+    window.setTimeout(() => storeSolanaWalletId(provider.id), 0);
   };
 
   const disconnect = () => {
@@ -512,17 +442,16 @@ export function SolanaShell(props: SolanaShellProps) {
           onSelect={selectNetwork}
         />
       ) : null}
-      {WalletDialogView ? (
-        <WalletDialogView
+      {SolanaWalletDialog ? (
+        <SolanaWalletDialog
           open={walletOpen}
-          options={buildSolanaWalletOptions(providers)}
-          note={t('Make sure you are using a trusted wallet environment.')}
+          providers={providers}
           onClose={() => setWalletOpen(false)}
           onReselectNetwork={() => {
             setWalletOpen(false);
             setNetworkOpen(true);
           }}
-          onSelect={(option) => void selectWallet(option)}
+          onSelect={selectWallet}
         />
       ) : null}
       {WalletDetailsDialogView && wallet ? (

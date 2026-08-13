@@ -7,8 +7,12 @@ import type { TradeRecord } from './domains/history/trade-history';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
 import { loadLocaleMessages, type LocaleMessageModule } from '../../shared/i18n/locale-loader';
 import { applyTheme, getStoredTheme, storeTheme, type ThemeMode } from '../../shared/theme/theme';
-import { clearStoredWalletId, getStoredWalletId, storeWalletId } from './domains/wallet/wallet-persistence';
-import type { WalletState, WalletTarget } from './domains/wallet/wallet-types';
+import {
+  clearStoredWalletId,
+  getStoredWalletId,
+  storeWalletConnectionHint,
+} from './domains/wallet/wallet-persistence';
+import type { WalletId, WalletState, WalletTarget } from './domains/wallet/wallet-types';
 import { readWalletChainId } from './domains/wallet/wallet-network';
 import { useLazyComponent } from '../../shared/hooks/useLazyComponent';
 import { BrandLoader } from '../../shared/components/BrandLoader';
@@ -158,6 +162,8 @@ export function EvmShell(props: EvmShellProps) {
   const [wallet, setWallet] = useState<WalletState>();
   const [detectedWalletNetwork, setDetectedWalletNetwork] = useState<Pick<WalletState, 'chainId' | 'provider'>>();
   const [walletOpen, setWalletOpen] = useState(false);
+  const [connectingWalletId, setConnectingWalletId] = useState<WalletId>();
+  const [walletConnectionError, setWalletConnectionError] = useState('');
   const [walletDetailsOpen, setWalletDetailsOpen] = useState(false);
   const [networkOpen, setNetworkOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
@@ -178,6 +184,7 @@ export function EvmShell(props: EvmShellProps) {
   });
   const [, setLocaleRevision] = useState(0);
   const promptedMismatchKeyRef = useRef<string>();
+  const walletConnectionRequestRef = useRef<Promise<WalletState>>();
   const mismatchDialogAutoOpenedRef = useRef(false);
   const { notifications: txNotifications } = useTxNotifications();
   const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
@@ -477,21 +484,38 @@ export function EvmShell(props: EvmShellProps) {
     });
   };
 
-  const connectWallet = async (selected?: WalletTarget): Promise<WalletState> => {
-    const walletRuntime = await loadWalletSessionRuntime();
-    const detected = selected ? wallets : await walletRuntime.refreshWalletTargets();
-    setWallets(detected);
-    const target = selected ?? detected[0];
-    if (!target) throw new Error(walletRuntime.getWalletLaunchGuidance('injected'));
-    const nextWallet = await walletRuntime.requestWalletConnection(target.provider, target.id);
-    storeWalletId(nextWallet.walletId);
-    setWallet(nextWallet);
-    if (isSelectableChainId(nextWallet.chainId)) {
-      storeChainId(nextWallet.chainId);
-      setChainId(nextWallet.chainId);
-    }
-    setWalletOpen(false);
-    return nextWallet;
+  const connectWallet = (selected?: WalletTarget): Promise<WalletState> => {
+    if (walletConnectionRequestRef.current) return walletConnectionRequestRef.current;
+    setConnectingWalletId(selected?.id);
+    setWalletConnectionError('');
+    const request = (async () => {
+      try {
+        const walletRuntime = await loadWalletSessionRuntime();
+        const detected = selected ? wallets : await walletRuntime.refreshWalletTargets();
+        setWallets(detected);
+        const target = selected ?? detected[0];
+        if (!target) throw new Error(walletRuntime.getWalletLaunchGuidance('injected'));
+        if (!selected) setConnectingWalletId(target.id);
+        const nextWallet = await walletRuntime.requestWalletConnection(target.provider, target.id);
+        setWallet(nextWallet);
+        const nextChainId = isSelectableChainId(nextWallet.chainId) ? nextWallet.chainId : undefined;
+        if (nextChainId !== undefined) setChainId(nextChainId);
+        setWalletOpen(false);
+        const persistConnectionHint = () => {
+          storeWalletConnectionHint(nextWallet.walletId, nextChainId);
+        };
+        window.setTimeout(persistConnectionHint, 0);
+        return nextWallet;
+      } catch (error) {
+        setWalletConnectionError(t('Wallet connection failed. Try again.'));
+        throw error;
+      } finally {
+        setConnectingWalletId(undefined);
+        walletConnectionRequestRef.current = undefined;
+      }
+    })();
+    walletConnectionRequestRef.current = request;
+    return request;
   };
 
   const openWalletDialog = () => {
@@ -499,6 +523,7 @@ export function EvmShell(props: EvmShellProps) {
       setWalletDetailsOpen(true);
       return;
     }
+    setWalletConnectionError('');
     setWalletOpen(true);
     void loadWalletSessionRuntime()
       .then(async (walletRuntime) => {
@@ -691,9 +716,11 @@ export function EvmShell(props: EvmShellProps) {
         <WalletDialog
           open={walletOpen}
           wallets={wallets}
+          connectingWalletId={connectingWalletId}
+          error={walletConnectionError}
           onClose={() => setWalletOpen(false)}
           onReselectNetwork={reselectNetworkFromWallet}
-          onSelect={(target) => void connectWallet(target)}
+          onSelect={(target) => void connectWallet(target).catch(() => undefined)}
         />
       ) : null}
       {WalletDetailsDialog ? (

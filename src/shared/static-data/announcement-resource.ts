@@ -15,10 +15,11 @@ import type {
   StaticResourceEntry,
 } from './types';
 import { resolveStaticDataUrl } from './url';
+import { LOCAL_STORAGE_KEYS } from '../storage/local-storage-keys';
 
 const ANNOUNCEMENTS_MAX_BYTES = 512 * 1024;
 const ANNOUNCEMENT_CACHE_KEY = 'announcements';
-const ANNOUNCEMENT_LEGACY_CACHE_KEY = 'w.staticData.announcements.v1';
+const ANNOUNCEMENT_LEGACY_CACHE_KEY = LOCAL_STORAGE_KEYS.legacyStaticAnnouncements;
 const EMPTY_ANNOUNCEMENTS: AnnouncementsPayload = {
   schemaVersion: 1,
   version: '',

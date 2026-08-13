@@ -1605,8 +1605,11 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const importToken = (token: Token) => {
-    const next = saveCustomToken(token);
-    setTokens(buildTokenRegistry(chainId, tokens.filter((item) => !item.imported), next).tokens);
+    const result = saveCustomToken(token);
+    if (result.ok) {
+      setTokens(buildTokenRegistry(chainId, tokens.filter((item) => !item.imported), result.tokens).tokens);
+    }
+    return result;
   };
 
   const refreshTokensAfterCustomChange = (nextCustomTokens: Token[]) => {
@@ -1615,12 +1618,13 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const removeToken = (token: Token) => {
-    const next = removeCustomToken(chainId, token.address);
-    refreshTokensAfterCustomChange(next);
+    const result = removeCustomToken(chainId, token.address);
+    if (result.ok) refreshTokensAfterCustomChange(result.tokens);
   };
 
   const clearTokens = () => {
-    clearCustomTokens(chainId);
+    const result = clearCustomTokens(chainId);
+    if (!result.ok) return;
     // 清空自定义代币后保留当前基础代币列表，避免管理动作意外回退到最小 fallback 列表。
     refreshTokensAfterCustomChange([]);
   };

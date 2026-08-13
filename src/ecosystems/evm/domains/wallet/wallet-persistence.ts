@@ -1,5 +1,9 @@
 import type { WalletId } from './wallet-types';
-import { readUserPreferences, setUserPreference } from '../../../../shared/preferences/user-preferences';
+import {
+  readUserPreferences,
+  setUserPreference,
+  updateUserPreferences,
+} from '../../../../shared/preferences/user-preferences';
 
 const WALLET_IDS: WalletId[] = ['metamask', 'tokenpocket', 'okx', 'binance', 'gate', 'injected'];
 
@@ -27,4 +31,15 @@ export function clearStoredWalletId(
   storage: Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>> = localStorage,
 ): void {
   setUserPreference('walletHints', 'lastEvmWalletId', undefined, storage);
+}
+
+export function storeWalletConnectionHint(
+  walletId: WalletId,
+  chainId: number | undefined,
+  storage: Pick<Storage, 'setItem'> & Partial<Pick<Storage, 'getItem'>> = localStorage,
+): void {
+  updateUserPreferences((preferences) => {
+    preferences.walletHints.lastEvmWalletId = walletId;
+    if (chainId !== undefined) preferences.navigation.selectedEvmChainId = chainId;
+  }, storage);
 }

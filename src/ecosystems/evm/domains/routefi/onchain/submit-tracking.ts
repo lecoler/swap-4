@@ -1,5 +1,7 @@
 import type { TradeRecord } from '../../history/trade-history';
 import type { TxPayload } from '../types';
+import { routefiSubmissionKey } from '../../../../../shared/storage/local-storage-evm-keys';
+import { writeLocalStorageValue } from '../../../../../shared/storage/local-storage-cache-recovery';
 
 const MAX_PENDING_SUBMISSIONS = 20;
 const PENDING_SUBMISSION_TTL_MS = 24 * 60 * 60 * 1000;
@@ -83,7 +85,7 @@ function isPendingEntry(value: unknown, chainId: number, wallet: string): value 
 }
 
 export function pendingRouteFiSubmissionKey(chainId: number, wallet: string): string {
-  return `w.routefiSubmission.v1:${chainId}:${wallet.toLowerCase()}`;
+  return routefiSubmissionKey(chainId, wallet);
 }
 
 export function readPendingRouteFiSubmissions(
@@ -102,7 +104,7 @@ export function readPendingRouteFiSubmissions(
       .filter((entry) => now - entry.createdAt <= PENDING_SUBMISSION_TTL_MS)
       .sort((left, right) => right.createdAt - left.createdAt)
       .slice(0, MAX_PENDING_SUBMISSIONS);
-    if (valid.length !== parsed.length) store.setItem(key, JSON.stringify(valid));
+    if (valid.length !== parsed.length) writeLocalStorageValue(store, key, JSON.stringify(valid));
     return valid;
   } catch {
     return [];
@@ -118,14 +120,14 @@ export function savePendingRouteFiSubmission(entry: PendingRouteFiSubmission): v
   ]
     .sort((left, right) => right.createdAt - left.createdAt)
     .slice(0, MAX_PENDING_SUBMISSIONS);
-  store.setItem(pendingRouteFiSubmissionKey(entry.chainId, entry.wallet), JSON.stringify(next));
+  writeLocalStorageValue(store, pendingRouteFiSubmissionKey(entry.chainId, entry.wallet), JSON.stringify(next));
 }
 
 export function removePendingRouteFiSubmission(chainId: number, wallet: string, id: string): void {
   const store = storage();
   if (!store) return;
   const next = readPendingRouteFiSubmissions(chainId, wallet).filter((entry) => entry.id !== id);
-  store.setItem(pendingRouteFiSubmissionKey(chainId, wallet), JSON.stringify(next));
+  writeLocalStorageValue(store, pendingRouteFiSubmissionKey(chainId, wallet), JSON.stringify(next));
 }
 
 export function findPendingRouteFiApproval(

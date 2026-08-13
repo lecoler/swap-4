@@ -1,4 +1,6 @@
-import { SOLANA_CHAIN_ID, SOLANA_EXPLORER_URL } from './config';
+import { SOLANA_EXPLORER_URL } from './config';
+import { solanaTradeHistoryKey } from '../../../shared/storage/local-storage-solana-keys';
+import { writeLocalStorageValue } from '../../../shared/storage/local-storage-cache-recovery';
 
 export type SolanaHistoryType = 'swap' | 'wrap' | 'unwrap';
 export type SolanaHistoryStatus = 'submitted' | 'success' | 'failed';
@@ -21,7 +23,7 @@ export interface SolanaTradeRecord {
 const MAX_HISTORY_RECORDS = 50;
 
 function historyKey(wallet: string): string {
-  return `w:solana-tx-history:${SOLANA_CHAIN_ID}:${wallet}`;
+  return solanaTradeHistoryKey(wallet);
 }
 
 export function solanaExplorerTxUrl(signature: string): string {
@@ -41,13 +43,13 @@ export function readSolanaTradeHistory(wallet: string, storage: Pick<Storage, 'g
 
 export function writeSolanaTradeRecord(
   record: SolanaTradeRecord,
-  storage: Pick<Storage, 'getItem' | 'setItem'> = localStorage,
+  storage: Storage = localStorage,
 ): SolanaTradeRecord[] {
   const next = [
     record,
     ...readSolanaTradeHistory(record.wallet, storage).filter((item) => item.id !== record.id),
   ].slice(0, MAX_HISTORY_RECORDS);
-  storage.setItem(historyKey(record.wallet), JSON.stringify(next));
+  writeLocalStorageValue(storage, historyKey(record.wallet), JSON.stringify(next));
   return next;
 }
 

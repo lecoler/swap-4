@@ -16,6 +16,7 @@ import type {
   TokenRankingPayload,
 } from './types';
 import { resolveStaticDataUrl } from './url';
+import { legacyStaticTokenListKey, legacyStaticTokenRankingKey } from '../storage/local-storage-evm-keys';
 
 const TOKEN_LIST_MAX_BYTES = 2 * 1024 * 1024;
 const TOKEN_RANKING_MAX_BYTES = 4 * 1024 * 1024;
@@ -62,11 +63,11 @@ export interface TokenResourceContext {
 }
 
 function tokenListLegacyCacheKey(chainId: number): string {
-  return `w.staticData.tokenList.v2:${chainId}`;
+  return legacyStaticTokenListKey(chainId);
 }
 
 function tokenRankingLegacyCacheKey(chainId: number): string {
-  return `w.staticData.tokenRanking.v2:${chainId}`;
+  return legacyStaticTokenRankingKey(chainId);
 }
 
 function tokenListCacheKey(chainId: number): string {

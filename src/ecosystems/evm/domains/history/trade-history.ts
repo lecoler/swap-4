@@ -1,4 +1,6 @@
 import type { RiskSeverity } from '../risk/token-risk';
+import { evmTradeHistoryKey } from '../../../../shared/storage/local-storage-evm-keys';
+import { writeLocalStorageValue } from '../../../../shared/storage/local-storage-cache-recovery';
 
 export type TradeStatus = 'submitted' | 'success' | 'failed';
 export type TxHistoryType =
@@ -39,7 +41,7 @@ function storage(): Storage | null {
 }
 
 export function tradeHistoryKey(chainId: number, wallet: string): string {
-  return `w:tx-history:${chainId}:${wallet.toLowerCase()}`;
+  return evmTradeHistoryKey(chainId, wallet);
 }
 
 export function readTradeHistory(chainId: number, wallet: string): TradeRecord[] {
@@ -62,7 +64,7 @@ export function saveTradeRecord(record: TradeRecord): TradeRecord[] {
     ...readTradeHistory(record.chainId, record.wallet).filter((item) => item.id !== record.id),
   ].slice(0, MAX_HISTORY_RECORDS);
   // 交易记录只保存非敏感展示数据，并按钱包地址与链隔离。
-  store?.setItem(tradeHistoryKey(record.chainId, record.wallet), JSON.stringify(next));
+  if (store) writeLocalStorageValue(store, tradeHistoryKey(record.chainId, record.wallet), JSON.stringify(next));
   return next;
 }
 

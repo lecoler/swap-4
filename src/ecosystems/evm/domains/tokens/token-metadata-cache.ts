@@ -1,4 +1,6 @@
 import type { Address } from '../routefi/types';
+import { tokenMetadataKey } from '../../../../shared/storage/local-storage-evm-keys';
+import { writeLocalStorageValue } from '../../../../shared/storage/local-storage-cache-recovery';
 
 export interface CachedTokenMetadata {
   chainId: number;
@@ -21,10 +23,7 @@ interface StoredChainTokenMetadata {
 export const TOKEN_METADATA_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const TOKEN_METADATA_MAX_ENTRIES_PER_CHAIN = 256;
 
-const STORAGE_PREFIX = 'w.tokenMetadata.v2';
-const LEGACY_STORAGE_PREFIX = 'w.tokenMetadata.v1:';
 const memoryCache = new Map<string, CachedTokenMetadata>();
-const cleanedLegacyStorages = new WeakSet<object>();
 
 function defaultStorage(): Storage | undefined {
   return typeof localStorage === 'undefined' ? undefined : localStorage;
@@ -35,7 +34,7 @@ function cacheKey(chainId: number, address: string): string {
 }
 
 function storageKey(chainId: number): string {
-  return `${STORAGE_PREFIX}:${chainId}`;
+  return tokenMetadataKey(chainId);
 }
 
 function isFresh(metadata: Pick<CachedTokenMetadata, 'updatedAt'>, now: number): boolean {
@@ -77,19 +76,6 @@ function parseChainCache(raw: string | null, chainId: number): StoredChainTokenM
   }
 }
 
-function cleanLegacyStorage(storage: Storage): void {
-  if (cleanedLegacyStorages.has(storage)) return;
-  try {
-    for (let index = storage.length - 1; index >= 0; index -= 1) {
-      const key = storage.key(index);
-      if (key?.startsWith(LEGACY_STORAGE_PREFIX)) storage.removeItem(key);
-    }
-    cleanedLegacyStorages.add(storage);
-  } catch {
-    // Legacy records are disposable and can be retried on the next cache access.
-  }
-}
-
 function pruneItems(items: Record<string, StoredTokenMetadata>, now: number): Record<string, StoredTokenMetadata> {
   return Object.fromEntries(
     Object.entries(items)
@@ -100,11 +86,11 @@ function pruneItems(items: Record<string, StoredTokenMetadata>, now: number): Re
 }
 
 function writeChainCache(storage: Storage, chainId: number, items: Record<string, StoredTokenMetadata>): void {
-  try {
-    storage.setItem(storageKey(chainId), JSON.stringify({ schemaVersion: 2, chainId, items } satisfies StoredChainTokenMetadata));
-  } catch {
-    // In-memory metadata remains usable when persistence is unavailable.
-  }
+  writeLocalStorageValue(
+    storage,
+    storageKey(chainId),
+    JSON.stringify({ schemaVersion: 2, chainId, items } satisfies StoredChainTokenMetadata),
+  );
 }
 
 export function getCachedTokenMetadata(
@@ -119,7 +105,6 @@ export function getCachedTokenMetadata(
   if (memory) memoryCache.delete(key);
   if (!storage) return undefined;
 
-  cleanLegacyStorage(storage);
   const chainCache = parseChainCache(storage.getItem(storageKey(chainId)), chainId);
   const normalizedAddress = address.toLowerCase() as Address;
   const stored = chainCache.items[normalizedAddress];
@@ -150,7 +135,6 @@ export function setCachedTokenMetadataBatch(
   }
   if (!storage) return;
 
-  cleanLegacyStorage(storage);
   for (const [chainId, chainItems] of byChain) {
     const chainCache = parseChainCache(storage.getItem(storageKey(chainId)), chainId);
     for (const { address, chainId: _chainId, ...metadata } of chainItems) {
@@ -173,6 +157,6 @@ export function clearTokenMetadataCache(storage: Storage | undefined = defaultSt
   if (!storage) return;
   for (let index = storage.length - 1; index >= 0; index -= 1) {
     const key = storage.key(index);
-    if (key?.startsWith(STORAGE_PREFIX) || key?.startsWith(LEGACY_STORAGE_PREFIX)) storage.removeItem(key);
+    if (key && tokenMetadataKey(Number(key.slice(key.lastIndexOf(':') + 1))) === key) storage.removeItem(key);
   }
 }

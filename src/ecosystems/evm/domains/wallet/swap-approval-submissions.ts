@@ -1,7 +1,8 @@
 import type { Address, TxPayload } from '../routefi/types';
 import type { SwapApprovalMode } from './swap-approval-mode';
+import { swapApprovalSubmissionKey } from '../../../../shared/storage/local-storage-evm-keys';
+import { writeLocalStorageValue } from '../../../../shared/storage/local-storage-cache-recovery';
 
-const STORAGE_PREFIX = 'w.swapApprovalSubmission.v1';
 const TTL_MS = 24 * 60 * 60 * 1000;
 const MAX_PENDING = 20;
 
@@ -24,15 +25,30 @@ export interface PendingSwapApprovalSubmission {
   createdAt: number;
 }
 
-type StorageLike = Pick<Storage, 'getItem' | 'setItem'>;
+type StorageLike = Pick<Storage, 'getItem' | 'setItem'>
+  & Partial<Pick<Storage, 'key' | 'length' | 'removeItem'>>;
 
 function storageKey(chainId: number, account: Address): string {
-  return `${STORAGE_PREFIX}:${chainId}:${account.toLowerCase()}`;
+  return swapApprovalSubmissionKey(chainId, account);
 }
 
 function resolveStorage(storage?: StorageLike): StorageLike | undefined {
   if (storage) return storage;
   return typeof localStorage === 'undefined' ? undefined : localStorage;
+}
+
+function persist(store: StorageLike, key: string, value: string): void {
+  if (typeof store.key === 'function'
+    && typeof store.length === 'number'
+    && typeof store.removeItem === 'function') {
+    writeLocalStorageValue(store as Storage, key, value);
+    return;
+  }
+  try {
+    store.setItem(key, value);
+  } catch {
+    // Storage failure must not affect an already submitted wallet transaction.
+  }
 }
 
 function isAddress(value: unknown): value is Address {
@@ -111,11 +127,7 @@ export function savePendingSwapApprovalSubmission(
   ]
     .sort((left, right) => right.createdAt - left.createdAt)
     .slice(0, MAX_PENDING);
-  try {
-    store.setItem(storageKey(entry.chainId, entry.account), JSON.stringify(next));
-  } catch {
-    // localStorage failure must not block an already submitted wallet transaction.
-  }
+  persist(store, storageKey(entry.chainId, entry.account), JSON.stringify(next));
 }
 
 export function removePendingSwapApprovalSubmission(
@@ -128,11 +140,7 @@ export function removePendingSwapApprovalSubmission(
   if (!store) return;
   const next = readPendingSwapApprovalSubmissions(chainId, account, store)
     .filter((entry) => entry.txHash.toLowerCase() !== txHash.toLowerCase());
-  try {
-    store.setItem(storageKey(chainId, account), JSON.stringify(next));
-  } catch {
-    // Best effort cleanup only.
-  }
+  persist(store, storageKey(chainId, account), JSON.stringify(next));
 }
 
 export function findPendingSwapApprovalStep(

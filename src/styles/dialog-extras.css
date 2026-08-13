@@ -538,6 +538,13 @@ html[data-theme='dark'] .explorer-link-icon {
   min-width: 0;
 }
 
+.token-import-error {
+  color: var(--danger);
+  font-size: 12px;
+  line-height: 1.4;
+  padding: 4px 8px 0;
+}
+
 .token-import-hint {
   background: var(--control-bg);
   border: 1px dashed var(--accent);
@@ -1440,7 +1447,16 @@ html[data-theme='dark'] .explorer-link-icon {
 .slippage-hint.danger {
   background: rgba(var(--danger-rgb), 0.12);
   color: var(--danger);
-}.wallet-note {
+}
+
+.wallet-error {
+  background: rgba(var(--danger-rgb), 0.1);
+  border: 1px solid rgba(var(--danger-rgb), 0.3);
+  color: var(--danger);
+  padding: 8px 10px;
+}
+
+.wallet-note {
   background: var(--panel-2);
   border: 1px solid var(--line);
   border-radius: var(--radius);

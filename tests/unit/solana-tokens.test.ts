@@ -12,8 +12,8 @@ import {
 } from '../../src/ecosystems/solana/domains/token-import';
 import {
   readSolanaCustomTokens,
-  writeSolanaCustomTokens,
 } from '../../src/ecosystems/solana/domains/custom-tokens';
+import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/custom-token-writer';
 import {
   applySolanaTokenPairSelection,
   resolveStoredSolanaTokenSelection,
@@ -141,10 +141,10 @@ describe('solana tokens', () => {
     expect(sorted.map((token) => token.symbol)).toEqual(['IMP', 'USDT', 'USDC', 'NEW', 'SOL', 'WSOL']);
   });
 
-  it('persists custom tokens by Solana wallet and chain id without touching EVM keys', () => {
+  it('persists custom tokens by Solana wallet and chain id without touching EVM keys', async () => {
     localStorage.clear();
     localStorage.setItem('w.customTokens.v1', JSON.stringify({ 56: [{ symbol: 'EVM' }] }));
-    writeSolanaCustomTokens(localStorage, 'wallet-a', [imported]);
+    await writeSolanaCustomTokens(localStorage, 'wallet-a', [imported]);
 
     expect(readSolanaCustomTokens(localStorage, 'wallet-a')).toHaveLength(1);
     expect(readSolanaCustomTokens(localStorage, 'wallet-b')).toEqual([]);
