@@ -10,15 +10,14 @@
 
 1. 新 Handler 批量识别仍在 Cheese 曲线中的 token，并提供 USD 展示现价；
 2. 前端根据 Handler 返回的池类型进入 Cheese 模式；
-3. 支持 BNB 精准输入买入 Cheese token；
-4. 支持 Cheese token 精准输入卖出 BNB；
+3. 支持使用该内盘池指定的募集币精准输入买入 Cheese token；
+4. 支持 Cheese token 精准输入卖出为该内盘池指定的募集币；
 5. 复用现有内盘的交易详情、授权、Gas、提交、pending 和 receipt 生命周期；
 6. Cheese 已发射后自动退出 Cheese 模式，重新走 RouteFi。
 
 本期明确不做：
 
 - 不接入 Robinhood；
-- 不支持 ERC-20 募集币买入；
 - 不支持 Exact Output；
 - 不修改 FourMeme、OpenFour、Flap、RouteFi 或 `evm-v2-child` 的既有交易规则；
 - 不执行部署、充值、生产切换或真实 Cheese 买卖；这些链上动作均需用户在对应阶段另行明确授权；
@@ -78,10 +77,19 @@ PoolManager 的接口分成两类：
 token 属于 Cheese，前端随后读取一次池资料并保存其中的 `fundManager`，后续官方报价和交易都用
 这个值。
 
-## 3. 当前 BSC 募集币结论
+## 3. 募集币规则与当前 BSC 快照
 
-PoolManager ABI 为不同 `quoteToken` 预留了曲线配置，但“平台允许的 ERC-20 币种”不等于“当前
-Cheese 曲线已经启用 ERC-20 募集币”。
+每个 Cheese 内盘实际使用的募集币只能以
+`getBondingCurvePoolByToken(mainToken).quoteToken` 为准，前端和 Handler 都不得固定写成 BNB：
+
+- `quoteToken` 为零地址时，募集币是 BSC 原生 BNB；
+- `quoteToken` 为非零地址时，募集币是该地址对应的 ERC-20；即使该地址是 WBNB，也按 ERC-20
+  处理，不能擅自替换成原生 BNB；
+- 买卖币对必须是 `quoteToken -> Cheese token` 或 `Cheese token -> quoteToken`；
+- 不在 Cheese 交易前后自动拼接 RouteFi，把用户选择的其他币兑换成募集币。
+
+PoolManager ABI 为不同 `quoteToken` 提供独立曲线配置。“平台允许的 ERC-20 币种”不代表当前
+已经存在对应的活跃曲线池，但实现不能据此把募集币写死为 BNB。
 
 在 BSC block `115686016` 的只读快照中：
 
@@ -90,15 +98,16 @@ Cheese 曲线已经启用 ERC-20 募集币”。
 - 当时全部 `352` 个 bonding-curve 池的 `quoteToken` 都是原生币零地址，没有 ERC-20
   募集池。
 
-因此本期交易范围固定为：
+以上只是当前主网样本状态，不是产品或代码中的固定限制。本期按池指定募集币实现：
 
 ```text
-BNB -> Cheese token
-Cheese token -> BNB
+pool.quoteToken -> Cheese token
+Cheese token -> pool.quoteToken
 ```
 
-若未来链上出现 ERC-20 募集池，前端本期必须明确显示暂不支持，不能把它误当 BNB 池，也不能
-自动走 RouteFi 拼接购买。届时再作为独立需求增加 ERC-20 买入授权与交易验证。
+当前六个样本覆盖原生 BNB 分支；ERC-20 募集币分支必须通过 mock/state override 单测验证
+allowance、`value=0`、decimals、余额与 calldata。未来出现真实 ERC-20 募集池时，再补一条主网
+只读样本回归，不需要改变交易模型。
 
 ## 4. 已验证的链上事实
 
@@ -112,6 +121,8 @@ Cheese token -> BNB
   FourMeme/OpenFour/Flap/RouteFi 回归仍为 `1/2/3/0`。
 - 四个进行中样本的 Handler USD spot 与同区块储备价格乘 BNB/USD 一致；实际成交预估仍来自
   PoolManager 官方 quote，Handler spot 不参与 `minOut` 或 calldata。
+- Handler 的 Cheese 现价实现读取池返回的真实 `quoteToken`：原生 BNB 使用 BNB/USD，ERC-20
+  募集币使用现有 quote-token/USD 换算，不把募集币固定为 BNB。
 
 固定回归样本：
 
@@ -152,13 +163,14 @@ pnpm run validate:handler:bsc:cheese:candidate
 首次命中 kind `4` 后执行一次 Cheese init 聚合读取：
 
 - `getBondingCurvePoolByToken(mainToken)`；
-- 卖出方向需要时读取 token 对 PoolManager 的 allowance。
+- 输入资产为 ERC-20 时，读取该输入资产对 PoolManager 的 allowance。
 
 init 必须确认：
 
 - `pool.token == mainToken`；
 - `pool.state == 0`；
-- `pool.quoteToken` 为原生 BNB 零地址；
+- `pool.quoteToken` 与用户选择的募集币一致；零地址只匹配原生 BNB，非零地址精确匹配对应
+  ERC-20；
 - `fundManager` 非零。
 
 通过后把 `pool.index`、`fundManager`、`token`、`quoteToken` 和 `state` 保存为 Cheese runtime。
@@ -196,6 +208,7 @@ init 必须确认：
 
 - PoolManager 地址只登记 BSC 已验证地址；
 - init mapper 生成包含 `fundManager` 的窄 runtime；
+- resolver 使用池返回的真实 `quoteToken` 匹配募集币，不维护 BNB 或 ERC-20 募集币白名单；
 - amount refresh 使用官方 Exact Input quote；
 - final trade 使用 Cheese 自己的 calldata；
 - lazy loader 保证 Cheese 代码不会进入其他链的首屏路径。
@@ -225,33 +238,40 @@ init 必须确认：
 | 买卖税 | token 可选税率方法；读取失败只隐藏税率，不阻断官方报价 |
 | 最小接收 | `floor(officialQuote * (10000 - slippageBps) / 10000)` |
 
+募集数量、募集目标、报价和余额统一使用池指定 `quoteToken` 的 decimals 与 symbol 格式化；不得
+按 BNB 的 18 位精度或符号写死。
+
 税率只用于详情展示和经验证的自动滑点语义，不能再次从 PoolManager 官方 quote 中重复扣除。
 
 ## 7. Exact Input 交易设计
 
-### 7.1 BNB 买入
+### 7.1 使用池指定募集币买入
 
 - target：Cheese PoolManager；
 - 参数中的池标识：init 保存的 `fundManager`；
-- `amountIn` 与交易 `value` 都使用用户输入的 BNB 数量；
+- `amountIn` 使用用户输入的募集币数量；
 - `minTokensOut` 由官方 quote 和用户滑点计算；
 - 按 Cheese 官方前端语义优先构建 `buyBondingCurveAndGraduate`；若提交前模拟明确返回
   `AutoFinalizeAborted`，才在未广播任何交易的前提下改用 `buyBondingCurve` 并重新估算 Gas；
-- BNB 不需要 ERC-20 allowance。
+- 当 `quoteToken` 为零地址时，输入资产必须是 BNB，交易 `value=amountIn`，不需要募集币
+  allowance；
+- 当 `quoteToken` 为非零地址时，输入资产必须是该 ERC-20，approve spender 为 PoolManager，
+  交易 `value=0`，复用现有精准/无限授权及 reset 流程。
 
-### 7.2 token 卖出 BNB
+### 7.2 token 卖出为池指定募集币
 
 - approve spender 与交易 target 都是 Cheese PoolManager；
-- allowance 不足时复用现有精准/无限授权及 reset 流程；
+- Cheese token allowance 不足时复用现有精准/无限授权及 reset 流程；
 - 调用 `sellBondingCurve(fundManager, baseIn, minQuoteOut)`；
-- `value` 为空。
+- `value=0`；PoolManager 按池的 `quoteToken` 返回原生 BNB 或对应 ERC-20。
 
 ### 7.3 共同限制
 
 - Cheese 模式只接受 Exact Input，接收金额输入框设为只读；
 - 自定义接收地址禁用；
+- 用户选中的非 Cheese 一侧必须与池指定募集币一致，不接受任意币种代付，也不自动换币；
 - quote、交易计划和 executable identity 必须包含 chain、main token、fund manager、方向、
-  input amount、official quote、slippage 和池状态快照；
+  quote token、input amount、official quote、slippage 和池状态快照；
 - 点击提交前继续使用现有 Gas 估算和余额门禁；旧 quote 或已发射状态不得提交。
 
 ## 8. 对现有功能的隔离措施
@@ -272,13 +292,13 @@ init 必须确认：
 - [x] 确认 BSC PoolManager、官方 ABI、六个样本和池状态；
 - [x] Handler 追加 kind `4`、Cheese 检测和 USD spot；
 - [x] 六样本、20 项批次及既有四类池 state override 回归通过；
-- [x] 确认当前 BSC Cheese 曲线只启用原生 BNB 募集池。
+- [x] 确认募集币由池的 `quoteToken` 指定；当前主网曲线快照只启用原生 BNB，但实现不写死。
 
 ### P1：前端实现，保持生产配置不变
 
 - [ ] 完成类型、BSC capability、resolver、init runtime、quote source 和 lazy mode；
 - [ ] 完成通用详情字段映射；
-- [ ] 完成 BNB 买入、token 卖出、allowance 和 final trade；
+- [ ] 完成原生/ERC-20 募集币买入、token 卖出、按输入资产 allowance 和 final trade；
 - [ ] 补齐所有显式分发点及穷尽检查；
 - [ ] 不修改当前生产 Handler 地址。
 
@@ -286,7 +306,7 @@ init 必须确认：
 
 - [ ] 单元测试、lint、i18n、build 全部通过；
 - [ ] 六个固定样本完成选币、价格、详情和双向官方报价；
-- [ ] 完成买入两种方法的模拟分支、卖出 allowance 与 Gas 估算；
+- [ ] 完成买入两种方法的模拟分支、原生/ERC-20 募集币分支、卖出 allowance 与 Gas 估算；
 - [ ] 回归 FourMeme、OpenFour、Flap、RouteFi 和 V2 子币；
 - [ ] 使用本地 `pnpm dev` 和 Control Chrome 验证桌面、移动端；
 - [ ] 不签名、不广播真实买卖。
@@ -336,8 +356,10 @@ pnpm run build
 - Handler 返回 `4` 后才进入 Cheese，返回 `0` 进入 RouteFi；
 - init 读取并缓存 `fundManager`，amount refresh 使用同一值；
 - fund manager、quote token 或 state 漂移时旧 quote 失效；
-- 仅 BNB quote token 可交易，ERC-20 quote pool 明确拒绝；
-- BNB 买入与 token 卖出 calldata、target、spender、value 和 `minOut`；
+- 池返回的真实 quote token 匹配，错误募集币币对明确拒绝；
+- 原生募集币买入的 calldata、`value=amountIn` 和免授权路径；
+- ERC-20 募集币买入的 calldata、`value=0`、PoolManager spender 和 allowance 路径；
+- token 卖出为原生/ERC-20 募集币时的 calldata、target、spender 和 `minOut`；
 - `buyBondingCurveAndGraduate` 的模拟失败回退，不在回退前广播；
 - Exact Output、自定义接收地址与陈旧报价禁止提交；
 - 0%/1%/2% 税率展示不重复影响官方 quote；
