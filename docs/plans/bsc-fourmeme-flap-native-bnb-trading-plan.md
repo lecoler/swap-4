@@ -1,11 +1,11 @@
 # BSC FourMeme / Flap 内盘 BNB 买卖支持计划
 
-更新时间：2026-08-12
+更新时间：2026-08-13
 
-状态：产品交互方向已确认，尚未修改前端业务代码、ABI、类型或测试。FourMeme 的官方
-BNB 买入与卖出接口已经确认；Flap 的 BNB 买入以及原生募集池卖出 BNB 已确认，ERC-20
-募集池卖出 BNB 仍缺少官方接口说明，必须先通过本计划第 2 节的协议门槛，整个计划才可
-进入完整实施和完成状态。
+状态：产品交互方向和官方协议能力均已确认，尚未修改前端业务代码、ABI、类型或测试。
+FourMeme 与 Flap 都有官方单交易 BNB 买入/卖出能力；Flap ERC-20 募集池卖出 BNB 的
+原阻断项已由最新官方文档、生产 Portal 只读调用和官方线上页面交叉消除。本计划当前没有
+协议能力阻断项，可以进入实现；提交前链上重报价、spender 校验和回归测试仍是强制条件。
 
 本计划只覆盖 BSC Mainnet（Chain ID `56`）上的 FourMeme 与 Flap 内盘交易。OpenFour、
 迁移到 DEX 后的交易、RouteFi 普通交易、其他 EVM 链和 Solana 均不在本次范围内。
@@ -16,9 +16,13 @@ BNB 买入与卖出接口已经确认；Flap 的 BNB 买入以及原生募集池
 - [`../project-status.md`](../project-status.md)
 - [`../frontend-reuse-guide.md`](../frontend-reuse-guide.md)
 - [`../ecosystem-runtime-boundary.md`](../ecosystem-runtime-boundary.md)
-- [FourMeme Protocol Integration](https://four-meme.gitbook.io/four.meme/brand/protocol-integration)
+- [FourMeme Protocol Integration](https://four-meme.gitbook.io/four.meme/openfour/protocol-integration)
 - [Flap Trade Tokens](https://docs.flap.sh/flap/developers/wallet-and-terminal-and-bot-developers/trade-tokens)
+- [Flap Inspect A Token](https://docs.flap.sh/flap/developers/wallet-and-terminal-and-bot-developers/inspect-a-token)
+- [Flap Deployed Contract Addresses](https://docs.flap.sh/flap/developers/deployed-contract-addresses)
 - [Flap 官方 Portal 接口](https://github.com/flap-sh/FlapVaultExample/blob/main/src/flap/IPortal.sol)
+- [FourMeme 官方线上站](https://four.meme/)
+- [Flap 官方线上站](https://flap.sh/)
 
 ## 0. 最终目标
 
@@ -51,7 +55,7 @@ BNB 买入不需要 ERC-20 授权。卖出 BNB 的输入资产是内盘 ERC-20�
 首次检测到 FourMeme 或 Flap 内盘币时，必须继续执行当前规则：
 
 1. 使用 Handler 确认内盘平台和主代币；
-2. 从 FourMeme `_tokenInfos` 或 Flap `getTokenV7` 读取链上实际募集币；
+2. 从 FourMeme `_tokenInfos` 或 Flap `getTokenV8Safe` 读取链上实际募集币；
 3. 进入内盘模式；
 4. 无论当前另一侧是 BNB、常用币还是其他代币，都先把另一侧切换为实际募集币；
 5. 完成初始化后才能开放用户主动选择 BNB。
@@ -127,7 +131,7 @@ readiness 和 executable snapshot，再按新方向重新构建，不能复用�
 - 报价失败、余额不足、授权、提交和链上错误继续复用现有状态与国际化文案；
 - 协议能力不足时不展示不可执行选项，而不是新增一条解释文案。
 
-## 2. 官方协议能力与强制门槛
+## 2. 官方协议能力、核验结果与运行时门槛
 
 ### 2.1 FourMeme
 
@@ -143,43 +147,79 @@ FourMeme 最新官方集成文档和 Helper3 ABI 已明确提供：
 为原生币的池继续走现有 TokenManager 直连路径，不调用只适用于 ERC-20 募集池的 Helper
 桥接方法。
 
-ABI 名称和参数已经确认，但在实现前仍应使用官方生产 Helper 做只读样本复核：确认
-`calcTokenOut` / `calcEthOut` 的输入资产与输出资产口径、`trySell` 返回的 TokenManager，
-以及 `sellForEth` 实际要求的 ERC-20 spender。复核失败时停止该路径，不能根据交易 target
-猜测授权对象。
+最新官方 API 文档同时确认 Helper3 支持 TokenManager V1/V2，并提供四个 `sellForEth`
+重载。本计划使用不带第三方费率、可显式指定 `from` 和 `to` 的重载：
+
+```solidity
+sellForEth(
+  uint256 origin,
+  address token,
+  address from,
+  address to,
+  uint256 amount,
+  uint256 minFunds
+)
+```
+
+官方文档要求卖出前向管理该币的 TokenManager 授权；生产 Helper 的当前实现也会调用该
+TokenManager 的 `sellToken(uint256,address,address,address,uint256,uint256)`。因此已经
+确认：交易 target 是 Helper，内盘币 approval spender 是 `trySell` 实时返回的
+TokenManager，两者不能混用。
+
+2026-08-13 对生产 Helper 的只读样本复核已通过：项目配置地址与官方文档一致、合约
+bytecode 非空；仍在曲线中的真实 USDT 募集池样本可由 `trySell` 返回非零募集币结果和
+实际 TokenManager，再由 `calcEthOut(returnedQuote, funds)` 返回非零最终 BNB。实现时必须
+校验 `trySell.returnedQuote === actualRaisedToken`，并以返回值而非硬编码地址作为
+`calcEthOut` 参数和 spender 事实源。
+
+2026-07-02 版文档还补充了新 TaxToken（token8）识别规则，历史版本同时包含 X Mode 与
+AntiSniperFeeMode 约束。新增 BNB 路径必须继续复用当前项目已有的 X Mode 拒绝和 token8
+方向税率读取，报价以 Helper 的 `tryBuy` / `trySell` 结果为准，不自行绕过或重算这些模式。
 
 ### 2.2 Flap
 
-Flap 官方 `quoteExactInput` / `swapExactInput` 明确支持：
+Flap 最新官方交易文档和 `quoteExactInput` / `swapExactInput` 明确支持：
 
 - 原生募集池：BNB 买入以及内盘币卖出到 BNB；
 - ERC-20 募集池：当 `nativeToQuoteSwapEnabled` 为真时，用 BNB 买入内盘币；
+- ERC-20 募集池：内盘币直接卖出到 BNB；官方特别说明该能力不会在 Flap 自身 UI 中
+  提供，但属于 Portal 对外支持场景；
 - 所有上述交易均为 Exact Input，最终输出由 `minOutputAmount` 保护。
 
-截至 2026-08-12，官方文档没有明确说明 ERC-20 募集池可以把内盘币在同一笔交易中卖成
-BNB，也没有提供 `quoteToNativeSwapEnabled` 或等价的反向能力字段。现有
-`nativeToQuoteSwapEnabled` 只能作为买入能力依据，不能根据“理论上池子可反向兑换”就
-自行扩展为卖出能力。
+ERC-20 募集池卖出 BNB 的参数已经明确为 `inputToken=mainToken`、
+`outputToken=address(0)`。官方没有提供 `quoteToNativeSwapEnabled` 独立字段，因此卖出
+能力不能错误复用买入用的 `nativeToQuoteSwapEnabled` 判断；生产 Portal 的当前部署能力
+与每次 `quoteExactInput(mainToken -> address(0))` 成功且输出非零，才共同构成卖出事实。
 
-### 2.3 Flap ERC-20 募集池卖出 BNB 的发布门槛
+官方 GitHub `IPortal.sol` 的场景注释目前只列出了 ERC-20 募集池的 BNB 买入，漏列了反向
+卖出；但接口本身允许任一侧使用 `address(0)`，最新 Trade Tokens 页面明确写出直接卖成
+BNB，生产 Portal 的只读报价也已成功。该注释遗漏不是阻断项，集成依据以更明确的交易
+文档、当前部署和运行时只读报价三者为准。
 
-实施业务代码前，必须至少取得以下一种权威依据：
+Flap BNB 主网官方 Portal 当前标注为 `v5.14.16`。BSC 最新集成应把现有
+`getTokenV7` 升级为官方推荐的 `getTokenV8Safe`：它在 BNB 主网可用，枚举字段以 `uint8`
+返回，并分别提供 `buyTaxRate` / `sellTaxRate`，可避免新增枚举值导致 ABI 解码失败，也
+不能再用 V7 的单一 `taxRate` 代替非对称税率。
 
-1. Flap 官方文档或官方接口明确补充 ERC-20 募集池的 native-output 卖出场景；或
-2. 当前生产 Portal 的已验证源码明确实现 quote-token 到 native 的同交易转换，并给出
-   可判定的版本或能力条件。
+### 2.3 生产只读验证结论
 
-取得权威依据后还必须完成只读验证：
+2026-08-13 的检查均为只读调用，没有请求钱包签名或广播交易：
 
-1. 选择仍处于 bonding-curve 状态的真实 ERC-20 募集池样本；
-2. 以“内盘币输入、原生币输出”调用 `quoteExactInput`，确认返回非零且语义为最终 BNB；
-3. 在不广播交易的前提下验证 `swapExactInput` calldata、spender、permit/allowance、
-   `value` 和最终最小接收保护；
-4. 确认能力关闭、池状态变化或 Portal 版本不支持时会确定性失败，而不是把募集币金额
-   误标成 BNB；
-5. 把确认后的能力事实加入代码、单测和本文，再开放对应方向。
+| 平台 | 官方资料结论 | 官方线上站结论 | BSC 生产只读结论 | 阻断状态 |
+| --- | --- | --- | --- | --- |
+| FourMeme | 2026-07-02 API 文档及 Helper3 ABI 明确包含 `buyWithEth`、四个 `sellForEth` 重载、`trySell` 与 `calcEthOut` | 活跃 ERC-20 募集池页面仍只显示实际募集币；这只是官方前端取舍，不限制集成 API | 区块 `115694678`：Helper、样本币、返回的 TokenManager 和募集币均有 bytecode；`trySell` 与 `calcEthOut` 均返回非零结果 | 已消除 |
+| Flap | 最新 Trade Tokens 明确写明 ERC-20 募集池可直接卖成 BNB，并说明自身 UI 不提供该入口 | 活跃 ERC-20 募集池可用 BNB 买入；卖出页只展示募集币，与文档描述一致 | 区块 `115694546`：官方 `v5.14.16` Portal 和样本币均有 bytecode；`getTokenV8Safe` 状态仍在曲线中，`quoteExactInput(mainToken -> address(0), 1e18)` 返回非零 BNB | 已消除 |
 
-如果该门槛失败，本计划不得用以下方式兜底：
+以上只读结果用于确认方案可执行，不应固化样本币地址、样本金额或区块号为生产判断。
+实现后的每次报价和提交前重报价仍必须：
+
+1. 重新读取内盘状态、实际募集币和 TokenManager/Portal 身份；
+2. 以用户实际 exact-input 金额执行官方只读报价，要求最终输出非零；
+3. 重新构建并校验 calldata、spender、`value` 和最终 `minOutputAmount`；
+4. 任一能力、池状态、地址或 quote identity 变化时使旧 executable snapshot 失效；
+5. 失败时保持 fail closed，不得把中间募集币金额标成 BNB，也不得回退到 RouteFi 两笔交易。
+
+仍然禁止以下兜底方式：
 
 - 先卖募集币、再调用 RouteFi；
 - 发送两笔 Swap；
@@ -187,9 +227,15 @@ BNB，也没有提供 `quoteToNativeSwapEnabled` 或等价的反向能力字段�
 - 调用未记录在官方资料中的猜测参数；
 - 把募集币输出在 UI 中伪装成 BNB。
 
-门槛失败时应停止 Flap ERC-20 募集池的 BNB 卖出实施，并由产品重新选择“允许两笔交易、
-新增受审计聚合合约、等待官方支持、或缩小支持范围”之一。本计划不能在未确认的情况下
-标记为完成。
+### 2.4 旧 Git 实现的参考边界
+
+- `5f456ff2` 曾实现链上募集币读取及 FourMeme/Flap 的 BNB 单交易买入，可复用其模式识别
+  和 native-input 设计思路；该提交没有 BNB 卖出实现。
+- `85ed1b95` 曾为非原生募集池加入固定外部 Router fallback，已不符合“只用官方合约、
+  不引入第三方 Router”的本次约束，不得恢复。
+- `47090985` 删除了非原生募集池 BNB 一键买入，说明当前生产禁止规则是有意回退，不应
+  直接 cherry-pick 旧实现；应按本计划重新接入官方最新 ABI、双向 execution identity 和
+  回归测试。
 
 ## 3. 状态与类型设计
 
@@ -253,7 +299,12 @@ interface InternalModeInitState {
 - FourMeme 原生募集池：原生直连双向能力；
 - Flap 原生募集池：原生直连双向能力；
 - Flap ERC-20 募集池买入：`nativeToQuoteSwapEnabled`；
-- Flap ERC-20 募集池卖出：只能使用第 2.3 节确认后的独立判断，不能复用买入标志猜测。
+- Flap ERC-20 募集池卖出：当前官方 BSC Portal revision 加运行时
+  `quoteExactInput(mainToken -> address(0))` 成功且输出非零；不能复用买入标志猜测。
+
+Flap 能力快照还必须来自 `getTokenV8Safe`，并保留独立 `buyTaxRate` / `sellTaxRate`。当前
+代码的 `getTokenV7.taxRate` 只能作为改造前的生产现状，不能继续作为本功能实现后的税率
+事实源。
 
 ### 3.3 报价与提交身份
 
@@ -364,18 +415,20 @@ interface InternalQuoteIntent {
 
 报价顺序：
 
-1. `trySell(mainToken, mainTokenInput)` 得到扣除内盘交易费用后的募集币结果；
-2. `calcEthOut(actualRaisedToken, raisedOutput)` 估算最终 BNB 输出；
-3. 只对最终 BNB 输出应用一次当前有效滑点；
-4. 使用可显式指定 `from` 与 `to` 的 `sellForEth` 官方重载；
-5. `from` 和 BNB 接收地址都固定为当前钱包；
-6. 交易不携带 `value`；
-7. 不设置第三方费率或第三方 fee recipient。
+1. `trySell(mainToken, mainTokenInput)` 得到 `tokenManager`、`quote` 以及扣除内盘交易费用
+   后的募集币结果；
+2. 校验 `quote` 与初始化时的 `actualRaisedToken` 一致；
+3. `calcEthOut(quote, raisedOutput)` 估算最终 BNB 输出；
+4. 只对最终 BNB 输出应用一次当前有效滑点；
+5. 使用可显式指定 `from` 与 `to` 的 `sellForEth` 官方重载；
+6. `from` 和 BNB 接收地址都固定为当前钱包；
+7. 交易不携带 `value`；
+8. 不设置第三方费率或第三方 fee recipient。
 
-卖出授权的 spender 不能简单等于交易 `to`。BNB 卖出交易发给 Helper，但内盘币可能由
-Helper 查询到的实际 TokenManager 拉取。最终 `RawQuote` 应显式携带
-`approvalSpender`，优先使用 `trySell` 返回的 TokenManager，并在提交前再次校验；不能把
-Helper 地址误当作 ERC-20 spender。
+卖出授权的 spender 不能简单等于交易 `to`。BNB 卖出交易发给 Helper，但内盘币由
+`trySell` 返回的实际 TokenManager 拉取。最终 `RawQuote` 必须显式携带
+`approvalSpender=tokenManager`，并在提交前再次执行 `trySell` 校验；不能把 Helper 地址
+误当作 ERC-20 spender。
 
 ## 6. Flap 执行设计
 
@@ -390,7 +443,7 @@ Helper 地址误当作 ERC-20 spender。
 
 ### 6.2 ERC-20 募集池的 BNB 买入
 
-只有 `getTokenV7.nativeToQuoteSwapEnabled` 为真时启用：
+只有 `getTokenV8Safe.nativeToQuoteSwapEnabled` 为真时启用：
 
 1. `quoteExactInput` 使用原生币输入、内盘币输出；
 2. `swapExactInput` 使用同一方向；
@@ -403,14 +456,23 @@ Helper 地址误当作 ERC-20 spender。
 
 ### 6.3 ERC-20 募集池的 BNB 卖出
 
-只有第 2.3 节通过后才补入具体 calldata。确认后的目标形状应为：
+使用官方已经确认的 exact-input 参数：
 
-- 内盘币作为 exact input；
-- 原生币作为最终 output；
-- `minOutputAmount` 保护最终 BNB；
-- 交易不携带 `value`；
-- 内盘币 spender 为当前 Portal；
-- `permitData` 默认保持为空，继续走项目现有 allowance 流程。
+```ts
+{
+  inputToken: mainTokenAddress,
+  outputToken: zeroAddress,
+  inputAmount: mainTokenInput,
+  minOutputAmount: finalMinBnbOut,
+  permitData: '0x',
+}
+```
+
+- 报价与提交前重报价均调用 `quoteExactInput`，输出必须是非零最终 BNB；
+- 交易调用同一 Portal 的 `swapExactInput`，不携带 `value`；
+- `minOutputAmount` 只按最终 BNB 报价计算一次；
+- 内盘币 spender 为当前官方 Portal；
+- Portal 地址、token status、实际募集币或 quote identity 改变时旧报价立即失效。
 
 不能为了减少授权交易，默认加入一次额外 EIP-712 permit 签名。这样会把“授权 + 交易”
 交互变成“消息签名 + 交易”，并破坏项目现有统一 allowance readiness。若钱包已存在足额
@@ -470,7 +532,8 @@ calldata。最终交易继续执行现有 Gas 估算；真实钱包签名和广�
 | 严格解析 | `domains/quotes/internal/internal-pool-resolver.ts` | 只有显式 internal intent 才接受非原生池 BNB |
 | FourMeme ABI | `fourmeme-quote-abi.ts`、`fourmeme-trade-abi.ts` | 补充官方 calc、BNB 买入和卖出重载 |
 | FourMeme 报价 | `fourmeme-mode.ts`、`fourmeme-quote-source.ts` | 双向原生桥接报价和最终 BNB 口径 |
-| Flap 报价 | `flap-mode.ts`、`flap-quote-source.ts` | 能力受控的原生输入/输出报价 |
+| Flap 状态与 ABI | `flap-init-abi.ts`、`flap-quote-model.ts`、`flap-quote-abi.ts` | 升级 `getTokenV8Safe`，拆分买卖税率，补齐原生输出参数 |
+| Flap 报价 | `flap-mode.ts`、`flap-quote-source.ts` | 能力受控的原生输入/输出 Exact Input 报价 |
 | 交易计划 | `internal-trade-plan.ts` | target/spender 分离、value、min output 和 allowance |
 | 实时报价 | `features/swap/page/swap-refresh-runtime.ts` | aggregate 使用 execution intent |
 | 提交重报价 | `features/swap/page/swap-submit-runtime.ts` | registry 重报价复用同一 execution snapshot |
@@ -482,14 +545,14 @@ calldata。最终交易继续执行现有 Gas 估算；真实钱包签名和广�
 
 ## 9. 实施顺序
 
-1. 完成 FourMeme Helper 资产口径/授权对象复核，以及 Flap ERC-20 募集池卖出 BNB 的
-   官方能力确认和只读门槛。
-2. 固化 `settlement preference + direction + execution route` 类型与 quote identity。
-3. 分离内盘候选检测、首次募集币归一化和显式 BNB 可执行解析。
-4. 实现方向无关的非内盘侧选币策略与三个代币置顶。
-5. 补齐 FourMeme Helper ABI、双向报价和 BNB 买卖交易计划。
-6. 实现 Flap 原生募集池双向路径和 ERC-20 募集池受控 BNB 买入。
-7. 在第 1 步通过后实现 Flap ERC-20 募集池 BNB 卖出。
+1. 把第 2.3 节已经完成的官方能力、地址、资产口径和 spender 结论固化为 ABI fixture 与
+   只读回归测试，不把样本币或区块号写入生产逻辑。
+2. 将 BSC Flap 状态读取升级到 `getTokenV8Safe`，拆分买卖税率，并先跑现有 Flap 回归。
+3. 固化 `settlement preference + direction + execution route` 类型与 quote identity。
+4. 分离内盘候选检测、首次募集币归一化和显式 BNB 可执行解析。
+5. 实现方向无关的非内盘侧选币策略与三个代币置顶。
+6. 补齐 FourMeme Helper ABI、双向报价和 BNB 买卖交易计划。
+7. 实现 Flap 原生募集池和 ERC-20 募集池的双向 BNB Exact Input 路径。
 8. 统一实时 aggregate、quote source、提交重报价、allowance 与 Gas 估算身份。
 9. 补全单元测试、E2E 和 Control Chrome 本地交互验证。
 10. 全部回归通过后更新长期规则、项目状态和人工主网验证清单。
@@ -523,6 +586,7 @@ calldata。最终交易继续执行现有 Gas 估算；真实钱包签名和广�
 - ERC-20 募集池 BNB 卖出按 `trySell -> calcEthOut -> sellForEth` 构建。
 - BNB 卖出不携带 `value`，最终 BNB min output 正确。
 - BNB 卖出的交易 target 是 Helper，approval spender 是实际 TokenManager。
+- `trySell` 返回的 quote、初始化募集币或 TokenManager 任一变化时旧 quote/allowance 失效。
 - `from` 与 BNB recipient 均为当前钱包，不携带第三方 fee 配置。
 - 原生募集池继续走 direct route，不误调用 ERC-20 Helper 桥接方法。
 - native bridge 买卖都拒绝 Exact Output，募集币 direct 行为保持原样。
@@ -532,8 +596,12 @@ calldata。最终交易继续执行现有 Gas 估算；真实钱包签名和广�
 - 原生募集池买入和卖出分别使用正确的原生输入/输出与 `value`。
 - ERC-20 募集池只在买入能力开启时接受 BNB 输入。
 - 买入能力在提交前关闭时旧报价不可提交。
-- ERC-20 募集池 BNB 卖出测试只能在第 2.3 节门槛通过后加入生产路径。
+- ERC-20 募集池 BNB 卖出使用 `mainToken -> address(0)` 的 `quoteExactInput` 与
+  `swapExactInput`，`value=0`，最终 BNB min output 正确。
+- ERC-20 募集池卖出 BNB 不复用 `nativeToQuoteSwapEnabled` 作为反向能力标志；报价失败、
+  返回零值或状态变化时必须 fail closed。
 - 卖出使用内盘币 allowance，`permitData` 默认为空且不拉起额外消息签名。
+- `getTokenV8Safe` 的 `buyTaxRate` / `sellTaxRate` 分方向进入报价详情和执行 identity。
 - Exact Output 在所有 Flap 路径继续明确不可执行。
 
 ### 10.5 一致性与回归
@@ -577,7 +645,7 @@ pnpm run build
 当前 [`../project-rules.md`](../project-rules.md) 仍明确禁止 FourMeme / Flap 非原生募集池的
 BNB 一键购买，并要求不匹配时切回募集币。该规则代表当前生产事实，本计划阶段不修改。
 
-业务代码实现、自动化回归和协议门槛全部通过后，再同步：
+业务代码实现、自动化回归和运行时门槛全部通过后，再同步：
 
 1. 修改 `project-rules.md`，把原来的全面禁止改为“首次仍切募集币，只有用户主动选择且
    官方单交易能力已确认时才允许 BNB 双向交易”；
