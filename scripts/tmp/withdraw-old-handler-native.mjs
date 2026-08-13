@@ -93,6 +93,13 @@ export async function withdrawOldHandlerNative({
       'Withdrawal execution is locked until deployment, funding, validation, and frontend switch are complete',
     );
   }
+  if (
+    operation.execute
+      && config.requiresStabilityGate
+      && migration.stabilityWindow?.status !== 'completed'
+  ) {
+    throw new Error('Withdrawal execution is locked until the recorded stability window is complete');
+  }
   const account = privateKeyToAccount(requiredPrivateKey(env));
   if (account.address !== migration.oldHandler.owner) {
     throw new Error('Signing account does not match frozen old Handler owner');
@@ -156,7 +163,8 @@ export async function withdrawOldHandlerNative({
   const gasLimit = config.withdrawalGasLimit ?? bufferedGas;
   const fees = feePreview(config.fee, gasLimit);
   const preview = {
-    action: `withdraw-old-${config.slug}-handler-native`,
+    action: `withdraw-old-${migration.migrationId}-native`,
+    migrationId: migration.migrationId,
     chainId,
     network: config.name,
     from: account.address,

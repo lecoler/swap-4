@@ -37,6 +37,62 @@ function positiveDecimal(value, label, { optional = false } = {}) {
   return value;
 }
 
+function optionalIsoDate(value, label) {
+  if (value === null) return null;
+  if (typeof value !== 'string' || Number.isNaN(Date.parse(value))) {
+    throw new Error(`${label} must be an ISO date or null`);
+  }
+  return value;
+}
+
+function parseStabilityWindow(value, config) {
+  if (value === undefined || value === null) return null;
+  assertObject(value, `${config.name} Handler stabilityWindow`);
+  if (!['not-started', 'observing', 'completed'].includes(value.status)) {
+    throw new Error(`${config.name} Handler stabilityWindow status is invalid`);
+  }
+  if (!Number.isInteger(value.minimumHours) || value.minimumHours <= 0) {
+    throw new Error(`${config.name} Handler stabilityWindow minimumHours is invalid`);
+  }
+  const startedAt = optionalIsoDate(
+    value.startedAt,
+    `${config.name} Handler stabilityWindow startedAt`,
+  );
+  const completedAt = optionalIsoDate(
+    value.completedAt,
+    `${config.name} Handler stabilityWindow completedAt`,
+  );
+  const evidenceCommit = value.evidenceCommit;
+  if (
+    evidenceCommit !== null
+      && (typeof evidenceCommit !== 'string' || !/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/.test(evidenceCommit))
+  ) {
+    throw new Error(`${config.name} Handler stabilityWindow evidenceCommit is invalid`);
+  }
+  if (value.status === 'not-started' && (startedAt !== null || completedAt !== null || evidenceCommit !== null)) {
+    throw new Error(`${config.name} Handler stabilityWindow has evidence before observation starts`);
+  }
+  if (value.status === 'observing' && (startedAt === null || completedAt !== null || evidenceCommit !== null)) {
+    throw new Error(`${config.name} Handler observing stabilityWindow is invalid`);
+  }
+  if (value.status === 'completed') {
+    if (startedAt === null || completedAt === null || evidenceCommit === null) {
+      throw new Error(`${config.name} completed stabilityWindow requires timestamps and evidenceCommit`);
+    }
+    const elapsedMs = Date.parse(completedAt) - Date.parse(startedAt);
+    if (elapsedMs < value.minimumHours * 60 * 60 * 1000) {
+      throw new Error(`${config.name} Handler stabilityWindow completed before minimumHours elapsed`);
+    }
+  }
+  return {
+    status: value.status,
+    minimumHours: value.minimumHours,
+    startedAt,
+    completedAt,
+    evidenceCommit,
+  };
+}
+
 function parseNewHandler(value, config) {
   if (value === null) return null;
   assertObject(value, `${config.name} new Handler`);
@@ -91,7 +147,8 @@ export function parseHandlerMigration(value, config) {
   if (value.schemaVersion !== 1) {
     throw new Error(`${config.name} Handler migration schemaVersion must be 1`);
   }
-  if (value.migrationId !== `${config.slug}-handler-price-v2`) {
+  const expectedMigrationId = config.migrationId ?? `${config.slug}-handler-price-v2`;
+  if (value.migrationId !== expectedMigrationId) {
     throw new Error(`${config.name} Handler migrationId is invalid`);
   }
   if (value.chainId !== config.chainId) {
@@ -171,6 +228,7 @@ export function parseHandlerMigration(value, config) {
     oldHandler,
     newHandler: parseNewHandler(value.newHandler, config),
     frontendSwitch: value.frontendSwitch ?? null,
+    stabilityWindow: parseStabilityWindow(value.stabilityWindow, config),
     withdrawal: {
       status: value.withdrawal.status,
       txHash: withdrawalTxHash,

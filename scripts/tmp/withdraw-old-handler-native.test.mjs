@@ -14,7 +14,11 @@ const owner = privateKeyToAccount(privateKey).address;
 const oldHandler = getAddress('0x1D3c328689298bdbFF6EA8DC6c9759b3906f6e10');
 const oldCode = '0x6000';
 
-function migration({ frontendSwitch = null, status = 'not-ready' } = {}) {
+function migration({
+  frontendSwitch = null,
+  status = 'not-ready',
+  stabilityWindow = null,
+} = {}) {
   return parseHandlerMigration({
     schemaVersion: 1,
     migrationId: 'base-handler-price-v2',
@@ -33,6 +37,7 @@ function migration({ frontendSwitch = null, status = 'not-ready' } = {}) {
     },
     newHandler: null,
     frontendSwitch,
+    stabilityWindow,
     withdrawal: { status, txHash: null },
   }, config);
 }
@@ -149,6 +154,43 @@ test('execution stays locked before frontend switch and fresh preview confirmati
       },
     }),
     /locked until deployment, funding, validation, and frontend switch/,
+  );
+  assert.equal(broadcasts, 0);
+});
+
+test('execution stays locked while a required stability window is incomplete', async () => {
+  let broadcasts = 0;
+  await assert.rejects(
+    withdrawOldHandlerNative({
+      config: { ...config, requiresStabilityGate: true },
+      env: { PRIVATE_KEY: privateKey },
+      args: [
+        '--native',
+        '--confirm-handler',
+        oldHandler,
+        '--execute',
+        '--confirm-preview',
+        `0x${'33'.repeat(32)}`,
+      ],
+      migration: migration({
+        frontendSwitch: { status: 'completed' },
+        status: 'pending-user-command',
+        stabilityWindow: {
+          status: 'observing',
+          minimumHours: 24,
+          startedAt: '2026-08-13T10:00:00.000Z',
+          completedAt: null,
+          evidenceCommit: null,
+        },
+      }),
+      publicClient: publicClient(),
+      walletClient: {
+        sendTransaction: async () => {
+          broadcasts += 1;
+        },
+      },
+    }),
+    /stability window is complete/,
   );
   assert.equal(broadcasts, 0);
 });

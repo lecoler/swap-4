@@ -40,7 +40,7 @@ Handler 接入开发计划；静态
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
 | 开发计划 | [`plans/multichain-handler-price-precision-upgrade-plan.md`](plans/multichain-handler-price-precision-upgrade-plan.md) | 七链 Handler 高精度现价、部署、预充值、前端切换与旧主币提取顺序 |
 | 开发计划 | [`plans/bsc-fourmeme-flap-native-bnb-trading-plan.md`](plans/bsc-fourmeme-flap-native-bnb-trading-plan.md) | BSC FourMeme / Flap 内盘募集币与 BNB 双向买卖、选币和单交易协议门槛 |
-| 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 池识别、Handler 现价、交易预估、详情复用边界与本地验证结果 |
+| 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 池识别、Handler 现价、Exact Input、新旧 Handler 迁移、稳定窗口与旧余额门禁 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
 | 安全记录 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署与 funded 门禁记录 |
