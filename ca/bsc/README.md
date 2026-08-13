@@ -2,7 +2,8 @@
 
 本目录是 BSC 唯一活跃的 Remix 合约 Workspace：
 
-- `Handler.sol`：价格、池识别与测税合约；当前工作区含尚未部署的 Cheese 本地候选。
+- `Handler.sol`：价格、池识别与测税合约；当前工作区对应已部署但尚未充值、尚未由前端启用的
+  Cheese 新 Handler。
 - `V2RoutingHandler.sol`：独立、无状态、只读的 V2 子币寻路与 reserve spot 合约；已完成主网部署和部署后验收。
 - `artifacts/`：Remix 自动生成的平铺产物，不移动、不重命名。
 - `deployments/`：两个合约各自独立的部署事实记录。
@@ -71,18 +72,24 @@ pnpm run validate:handler:bsc:v2-usd-price
 | 验证结果 | EIP-55、非空 runtime、EIP-1967 implementation/admin/beacon 均为空、owner、精确 `0.001 BNB` 余额、RouteFi 与三个内盘科学计数现价、internal/routed 测税、owner/非 owner 提款 `eth_call` 全部通过 |
 | 前端状态 | Handler 地址、科学计数 ABI、解码和缓存 schema 已原子切换；旧 Handler 主币尚未提取 |
 
-### Cheese 本地候选（未部署）
+### Cheese 新 Handler（已部署，未充值、未切换）
 
-当前 `Handler.sol` 的 `CHEESE = 4` 候选使用 token `configurator()` 加 PoolManager 池反查
+当前 `Handler.sol` 的 `CHEESE = 4` 实现使用 token `configurator()` 加 PoolManager 池反查
 识别进行中池；已发射池回到 `ROUTEFI = 0`。候选 runtime 为 `21751` bytes。六个用户样本
 已在 BSC block `115701508` 通过地址、bytecode、池状态、税率、现价、买卖报价和编译后
 runtime state override 验证；四个进行中样本的 Handler USD 价格与同区块直接计算值偏差
 均为 `0 bps`，两个已发射样本均可取得 RouteFi 现价。
 
+2026-08-14，新 Handler 已由 owner `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1` 直接部署到
+`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；部署交易为
+`0xab7862bdce66ffc676ce0fde1d10340f9a0954d841a132393c9e421ea15bb4db`，BSC block
+`115725662`。creation/runtime、immutable owner、EIP-1967 三槽、零余额、提款权限、Cheese 六样本、
+20 项批次和既有 FourMeme/OpenFour/Flap/RouteFi 池类型回归均通过。
+
 前端 Cheese Exact Input、池指定 BNB/ERC-20 募集币、官方报价、详情、授权、交易与严格
-`AutoFinalizeAborted` 预广播回退已完成，并保持按 mode 懒加载。默认 BSC 迁移清单已初始化为
-`bsc-handler-cheese-v1`，`newHandler` 仍为空，部署、充值、切换和旧 Handler 提现均未执行。
-该候选没有部署，当前生产地址和前端 Handler ABI/schema 均未改变。详细边界与结果见
+`AutoFinalizeAborted` 预广播回退已完成，并保持按 mode 懒加载。默认 BSC 迁移清单
+`bsc-handler-cheese-v1` 已记录上述部署事实；充值、生产切换和旧 Handler 提现均未执行。当前生产
+地址、前端 Handler ABI/schema 均未改变。详细边界与结果见
 [`../../docs/plans/bsc-cheese-handler-integration-plan.md`](../../docs/plans/bsc-cheese-handler-integration-plan.md)。
 
 ### 上一个 USD X18 生产部署

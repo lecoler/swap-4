@@ -1,11 +1,11 @@
 # BSC FourMeme / Flap 内盘 BNB 买卖支持计划
 
-更新时间：2026-08-13
+更新时间：2026-08-14
 
-状态：P1/P2 代码实现与自动化回归已完成，等待人工主网小额交易验收；未请求钱包签名、未广播
-交易，也未部署、充值或切换 Handler。FourMeme 与 Flap 的 BNB 路径均使用官方单交易能力，
-提交前重报价、spender/target 分离和 execution identity 门禁已经落地。本功能复用现有 Handler
-的池类型检测，不需要随 Cheese P3 更新 Handler 合约，可与 Cheese 的未来部署阶段独立推进。
+状态：P1/P2 代码实现、自动化回归和主网小额真实钱包验收均已完成；用户于 2026-08-13 确认
+FourMeme/Flap 授权、买入、卖出与 receipt 验收无误。FourMeme 与 Flap 的 BNB 路径均使用官方
+单交易能力，提交前重报价、spender/target 分离和 execution identity 门禁已经落地。本功能复用
+现有 Handler 的池类型检测，不依赖 Cheese Handler 部署或生产切换。
 
 本计划只覆盖 BSC Mainnet（Chain ID `56`）上的 FourMeme 与 Flap 内盘交易。OpenFour、
 迁移到 DEX 后的交易、RouteFi 普通交易、其他 EVM 链和 Solana 均不在本次范围内。
@@ -660,4 +660,5 @@ FourMeme 原生桥接 Exact Output 禁用；OpenFour 未纳入本功能。真实
 - [x] 实时报价、cache key、allowance readiness、final trade 与提交前重报价共享 execution identity；
 - [x] Cheese P2 组合门禁已修复并全绿；本功能未修改 Handler Solidity、部署清单或生产地址；
 - [x] TypeScript、lint、全量单元、i18n、build、BSC Handler 组合门禁与相关 E2E 回归通过；
-- [ ] FourMeme/Flap 主网小额真实钱包授权、买入、卖出与 receipt 验收，等待用户单独明确授权。
+- [x] FourMeme/Flap 主网小额真实钱包授权、买入、卖出与 receipt 验收；用户于 2026-08-13
+  确认验收无误，仓库不保存钱包账户、签名或临时交易快照。

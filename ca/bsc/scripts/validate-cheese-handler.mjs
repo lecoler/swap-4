@@ -1,6 +1,3 @@
-import { execFileSync } from 'node:child_process';
-import fs from 'node:fs';
-import path from 'node:path';
 import {
   createPublicClient,
   decodeFunctionResult,
@@ -13,8 +10,11 @@ import {
 } from 'viem';
 import { bsc } from 'viem/chains';
 
-const ROOT = process.cwd();
-const HANDLER_FILE = path.join(ROOT, 'ca', 'bsc', 'Handler.sol');
+import { getHandlerMigrationChain } from '../../shared/handler-migration/chains.mjs';
+import { compileHandlerCandidate } from '../../shared/handler-migration/compile-handler.mjs';
+import { readHandlerMigration } from '../../shared/handler-migration/migration-config.mjs';
+
+const HANDLER_MIGRATION_CONFIG = getHandlerMigrationChain('bsc');
 const BSC_RPC_URL = process.env.BSC_RPC_URL || 'https://bsc-dataseed.binance.org';
 
 const BNB_USD_ORACLE = '0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE';
@@ -175,34 +175,19 @@ function quoteOutPerTokenX18(reserveBase, reserveQuote, baseDecimals, quoteDecim
 }
 
 function compileHandler() {
-  const source = fs.readFileSync(HANDLER_FILE, 'utf8');
-  const input = {
-    language: 'Solidity',
-    sources: { 'ca/bsc/Handler.sol': { content: source } },
-    settings: {
-      optimizer: { enabled: true, runs: 200 },
-      viaIR: true,
-      metadata: { appendCBOR: false },
-      outputSelection: { '*': { '*': ['evm.bytecode.object', 'evm.deployedBytecode.object'] } },
-    },
-  };
-  const output = execFileSync('cmd.exe', ['/c', 'npx solc@0.8.34 --standard-json'], {
-    input: JSON.stringify(input),
-    encoding: 'utf8',
-    maxBuffer: 64 * 1024 * 1024,
+  const migration = readHandlerMigration(HANDLER_MIGRATION_CONFIG);
+  const artifact = compileHandlerCandidate(HANDLER_MIGRATION_CONFIG, {
+    ownerAddress: migration.oldHandler.owner,
   });
-  const parsed = JSON.parse(output.slice(output.indexOf('{')));
-  for (const entry of parsed.errors || []) {
-    const message = entry.formattedMessage || entry.message;
-    if (entry.severity === 'error') throw new Error(message);
-    console.warn(message);
-  }
-  const compiled = parsed.contracts['ca/bsc/Handler.sol'].Handler;
-  const creationBytes = compiled.evm.bytecode.object.length / 2;
-  const runtimeBytes = compiled.evm.deployedBytecode.object.length / 2;
-  assert(runtimeBytes <= 23_500, `Handler runtime ${runtimeBytes} bytes exceeds project warning line`);
-  console.log(`Handler compile: creation=${creationBytes} bytes, runtime=${runtimeBytes} bytes`);
-  return compiled.evm.deployedBytecode.object;
+  assert(artifact.runtime, 'Handler owner-patched runtime is unavailable');
+  assert(
+    artifact.runtimeBytes <= 23_500,
+    `Handler runtime ${artifact.runtimeBytes} bytes exceeds project warning line`,
+  );
+  console.log(
+    `Handler compile: creation=${artifact.creationBytes} bytes, runtime=${artifact.runtimeBytes} bytes`,
+  );
+  return artifact.runtime.slice(2);
 }
 
 async function readContract(client, address, abi, functionName, args, blockNumber) {

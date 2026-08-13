@@ -1,15 +1,16 @@
 # W 文档入口
 
-更新时间：2026-08-13
+更新时间：2026-08-14
 
 本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付
 契约。Robinhood Chain 主网接入与静态 JSON 文本国际化 v2 前端计划已经完成实现并删除，
 稳定结论已归入当前规则、状态和复用说明；当前保留 EVM Swap 内嵌持仓收益模块、七链
 Handler 现价精度迁移尾项、BSC FourMeme / Flap 内盘 BNB 买卖，以及 BSC Cheese Handler
 接入开发计划。静态文本 v1、静态数据 IndexedDB 迁移仍是两项有明确触发条件的兼容清理待办。
-BSC Cheese 内盘已完成前端、迁移工具、Handler 候选与部署前只读/mock 验收，生产 Handler
-尚未部署或切换；组合 BSC 门禁仍有一项既有 V2 Token List 前置断言待处理。旧计划和已完成
-清单原文由 Git 历史保存，不再作为当前事实源。
+BSC Cheese 内盘已完成前端、迁移工具、部署前验收和 P3 新 Handler 部署；新地址已通过链上
+只读验收，但尚未充值或切换，生产 Handler 仍保持原地址。FourMeme / Flap BNB 双向内盘支持的
+主网小额真实钱包验收也已由用户确认完成。旧计划和已完成清单原文由 Git 历史保存，不再作为
+当前事实源。
 
 ## 推荐阅读顺序
 
@@ -54,7 +55,7 @@ BSC Cheese 内盘已完成前端、迁移工具、Handler 候选与部署前只�
 - `plans/` 中的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币、
   Robinhood Chain 主网接入和静态 JSON 文本国际化 v2 前端计划均已完成并删除；稳定结论已归入
   当前规则、状态和专项规范。
-- `plans/` 当前保留尚未实施的
+- `plans/` 当前保留尚未实施或仍有后续阶段的
   [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)、
   [`bsc-fourmeme-flap-native-bnb-trading-plan.md`](plans/bsc-fourmeme-flap-native-bnb-trading-plan.md)，
   [`bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md)，

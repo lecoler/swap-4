@@ -31,7 +31,18 @@ test('Cheese migration freezes the current production Handler and keeps withdraw
     '0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8',
   );
   assert.equal(migration.oldHandler.balanceWeiAtSnapshot, '1000000000000000');
-  assert.equal(migration.newHandler, null);
+  assert.deepEqual(migration.newHandler, {
+    address: '0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309',
+    deploymentTxHash: '0xab7862bdce66ffc676ce0fde1d10340f9a0954d841a132393c9e421ea15bb4db',
+    deploymentBlock: '115725662',
+    owner: '0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1',
+    creationHash: '0x424ce3ed3fc75133e3a0ebe71b954b9936f72b49cf41c0a2ce2002550b9e77b5',
+    runtimeHash: '0x0eac32670997e473c890a9cf2fa51ccadf1b1a699dc38fbc480717ed9bca5411',
+    runtimeBytes: 21751,
+    sourceSha256: '26a2494476e8e1b3a8357f87fc418ba6db0a035d039131948c469c695c90a0d2',
+    fundingTxHash: null,
+    fundedAmountWei: null,
+  });
   assert.equal(migration.frontendSwitch.status, 'not-started');
   assert.deepEqual(migration.stabilityWindow, {
     status: 'not-started',

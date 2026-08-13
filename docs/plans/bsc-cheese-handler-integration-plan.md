@@ -1,10 +1,11 @@
 # BSC Cheese 内盘交易接入计划
 
-状态：P1 前端实现、P1.5 本地迁移工具与 P2 本地/主网只读验收均已完成；Cheese 专项主网只读、
-单元、构建、桌面/移动端 mock E2E 和组合 BSC 门禁已通过。新 Handler 尚未部署，生产 Handler
-地址未改，未签名或广播任何交易；FourMeme/Flap BNB 联合回归已完成，P3 仅继续等待用户明确命令。
+状态：P1 前端实现、P1.5 本地迁移工具、P2 本地/主网只读验收与 P3 新 Handler 部署均已完成。
+新 Handler `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已完成链上 runtime、owner、非代理槽、
+Cheese 六样本及既有池类型回归；尚未充值或切换，生产前端仍使用旧 Handler。P4 充值继续等待用户
+单独明确命令。
 
-更新时间：2026-08-13
+更新时间：2026-08-14
 
 ## 1. 本期目标
 
@@ -22,7 +23,8 @@
 - 不接入 Robinhood；
 - 不支持 Exact Output；
 - 不修改 FourMeme、OpenFour、Flap、RouteFi 或 `evm-v2-child` 的既有交易规则；
-- 不执行部署、充值、生产切换或真实 Cheese 买卖；这些链上动作均需用户在对应阶段另行明确授权；
+- 部署、充值、生产切换和真实 Cheese 买卖必须逐阶段另行明确授权；P3 部署已按独立授权完成，
+  不代表获得 P4 充值、P5 切换或真实 Cheese 买卖权限；
 - 不提取当前生产 Handler 的 BNB。旧 Handler 提现不属于本计划，已准备的脚本保持不调用，未来只按用户新的明确命令处理。
 
 ## 2. Handler 与前端分别负责什么
@@ -523,18 +525,35 @@ decimals、余额、calldata 和详情格式化 mock/state override 测试全部
 主网样本。相反，税率发生重复扣减、非 `AutoFinalizeAborted` 也触发买入回退、既有模式回归失败，
 均属于 P2 阻塞，修复前不能进入 P3。
 
-### P3：新 Handler 部署，等待用户命令
+### P3：新 Handler 部署，已完成（2026-08-14）
 
 - [x] P1/P2 完成后汇报代码和只读验收结果；
-- [ ] 先确认默认 BSC 清单为 `bsc-handler-cheese-v1`、`oldHandler` 是当前生产地址且
+- [x] 先确认默认 BSC 清单为 `bsc-handler-cheese-v1`、`oldHandler` 是当前生产地址且
   `newHandler == null`，再运行现有 BSC 部署 preview；
-- [ ] preview 只读取 BSC 网络、owner、nonce、钱包余额、Gas 和预测地址，不签名、不广播；
-- [ ] preview 必须确认 owner 钱包能够覆盖最大部署 Gas 与后续固定充值预留；余额不足时停止；
-- [ ] 用户在看到新鲜 preview 后明确下达部署命令，才允许使用同一次 preview 生成的 chain、from、
+- [x] preview 只读取 BSC 网络、owner、nonce、钱包余额、Gas 和预测地址，不签名、不广播；
+- [x] preview 必须确认 owner 钱包能够覆盖最大部署 Gas 与后续固定充值预留；余额不足时停止；
+- [x] 用户在看到新鲜 preview 后明确下达部署命令，才允许使用同一次 preview 生成的 chain、from、
   predicted contract、creation hash 和 preview hash 确认项执行部署；
-- [ ] 部署后把结果写入同一个 BSC 清单，并验证 chainId、地址、owner、creation/runtime、关键
+- [x] 部署后把结果写入同一个 BSC 清单，并验证 chainId、地址、owner、creation/runtime、关键
   selector、六样本和既有模式回归；
-- [ ] 此阶段前端生产配置仍指向旧 Handler。
+- [x] 此阶段前端生产配置仍指向旧 Handler。
+
+P3 部署事实：
+
+- preview 使用 BSC `56`、owner `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`、nonce `32`，
+  预测地址为 `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；最大部署 Gas 成本
+  `0.0005752692 BNB`，同时保留 P4 固定充值所需 `0.001 BNB`；
+- 部署交易 `0xab7862bdce66ffc676ce0fde1d10340f9a0954d841a132393c9e421ea15bb4db`
+  已在 block `115725662` 成功确认，部署 value 为 `0`；
+- creation hash 为 `0x424ce3ed3fc75133e3a0ebe71b954b9936f72b49cf41c0a2ce2002550b9e77b5`，
+  runtime 为 `21751` bytes，hash 为
+  `0x0eac32670997e473c890a9cf2fa51ccadf1b1a699dc38fbc480717ed9bca5411`；
+- 部署后验证确认 immutable owner、EIP-1967 implementation/admin/beacon 三槽、零余额和提款权限
+  门禁均符合预期；Cheese 六样本返回 `4/4/4/4/0/0`，FourMeme/OpenFour/Flap/RouteFi 回归返回
+  `1/2/3/0`，20 项批次与关键 PoolManager selector facet 全部通过；
+- 部署后专项验证器原先会把未注入 immutable owner 的 runtime 模板与链上 runtime 直接比较，产生
+  假阴性；现已统一复用部署编译器并注入冻结 owner，修正后链上验证通过。该问题未影响已部署
+  bytecode，部署脚本和独立部署验证器从一开始即使用正确的 owner-patched runtime。
 
 ### P4：新 Handler 充值，单独等待用户命令
 
@@ -620,14 +639,14 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
 - P1/P1.5：已完成；生产 Handler、其他链清单和所有链上状态均未修改；
 - P2：已完成。Cheese 专项、全量单元、build、全量 E2E 与组合 `validate:handler:bsc` 均通过；
   V2 验证器样本已按当前生产 Token List 同步，未削弱断言或改变 V2 业务规则；
-- P3：技术前置条件是 P2 全绿、BSC 清单一致、部署 owner 与当前 Handler owner 一致且钱包余额满足
-  preview；真正部署仍以用户明确命令为放行条件；
+- P3：已完成。新 Handler 已部署并通过部署指纹、owner、非代理槽、Cheese 六样本和既有模式只读
+  验收；统一清单已记录部署交易，新 Handler 余额仍为 `0`；
 - P4：技术前置条件是新 Handler 部署验收通过；充值需要用户单独命令，部署授权不自动包含充值；
 - P5：技术前置条件是部署和充值验收、实际新 Handler 本地浏览器联调、发布权限；生产切换需用户
   授权，并包含至少 24 小时稳定观察；
 - 当前缺少真实 ERC-20 募集池仅限制“主网实池证据”，不阻塞按池指定募集币的通用实现与发布；
 - 旧 Handler 提现不属于完成本计划的条件，也不会因稳定观察结束而自动执行。
 
-因此，当前停在 P2 已完成、P3 等待命令的边界。FourMeme/Flap BNB 双向支持复用当前 Handler
-的既有 kind `1/3` 检测，不要求修改 Cheese 候选 Handler，也不会自动推进 P3；部署、充值、生产
-切换及旧 Handler 提现仍分别等待用户明确命令。
+因此，当前停在 P3 已完成、P4 等待单独命令的边界。FourMeme/Flap BNB 双向支持仍复用生产
+Handler 的既有 kind `1/3` 检测；本次仅部署 Cheese 新 Handler，没有充值、生产切换或旧 Handler
+提现，也没有执行真实 Cheese 买卖。

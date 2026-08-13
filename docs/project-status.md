@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-13
+更新时间：2026-08-14
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -15,12 +15,14 @@
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
 - EVM 普通 Swap 使用 RouteFi Onchain V1，生产站点不依赖自建报价或签名
   后端；静态数据通过内容寻址 JSON 发布。
-- BSC Cheese 内盘的前端、Handler kind `4` 候选、统一迁移清单和部署前 mock/只读验收已完成；
-  组合 BSC 门禁已恢复全绿。当前生产 Handler 地址与能力保持不变，新 Handler 尚未部署、充值或
-  切换，仍须等待用户对 P3 的单独明确命令。
+- BSC Cheese 内盘的前端、Handler kind `4`、统一迁移清单和部署前 mock/只读验收已完成；新 Handler
+  `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上部署指纹、
+  owner、非代理槽、Cheese 六样本和既有池类型回归。它尚未充值或切换，当前生产 Handler 地址与
+  能力保持不变；P4 充值继续等待用户单独明确命令。
 - FourMeme / Flap 已实现募集币与 BNB 双向内盘结算：首次识别仍自动切实际募集币，之后允许显式
   选择 BNB，BNB 路径使用官方 Helper/Portal 单交易执行并在提交前重报价；Flap 全路径和 FourMeme
-  原生桥接仅支持 Exact Input。实现不需要修改或部署 Handler，也未增加可见说明文案。
+  原生桥接仅支持 Exact Input。实现不需要修改或部署 Handler，也未增加可见说明文案；用户已于
+  2026-08-13 确认主网小额真实钱包授权、买入、卖出与 receipt 验收无误。
 - 2026-08-04 Honeypot 风险检测已兼容 GetPairs 成功返回空数组或没有当前链
   有效 pair 的代币：保留最高流动性 pair 优先路径，无 pair 时改为携带
   `chainID` 与 `forceSimulateLiquidity=true` 调用 IsHoneypot；pair 发现请求失败
@@ -53,7 +55,7 @@ Robinhood 当前人工清单见
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
-| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler `0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap 已实现募集币与官方单交易 BNB 双向结算；Cheese 前端与新 Handler 候选已完成部署前实现，尚未部署、充值或切换，旧 Handler 余额未提取 |
+| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 生产：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；已部署待启用 Cheese Handler：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算与主网小额钱包验收完成；Cheese P3 部署验收完成，新 Handler 尚未充值或切换，旧 Handler 余额未提取 |
 | Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
@@ -308,6 +310,22 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   开发源码、开发依赖预构建和生产构建的 ES2020 目标及静态白屏降级标记。
 - `.env` 与所有秘密文件不得被读取或输出；生产构建同时扫描内部 RPC 与调试
   标记。详细安全边界见 [`project-rules.md`](project-rules.md)。
+
+### 2026-08-14 BSC Cheese Handler P3 部署快照
+
+- 用户确认 fresh preview 后，新 Handler `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`
+  通过交易 `0xab7862bdce66ffc676ce0fde1d10340f9a0954d841a132393c9e421ea15bb4db`
+  部署于 BSC block `115725662`，部署 value 为 `0`；owner 仍为
+  `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`。
+- 独立部署验证确认 creation/runtime 与当前源码一致，runtime 为 `21751` bytes，EIP-1967
+  implementation/admin/beacon 三槽为零，部署后余额为零，owner/非 owner 提款门禁符合预期。
+- 新地址上的 Cheese 六样本、关键 PoolManager selector、20 项批次和既有
+  FourMeme/OpenFour/Flap/RouteFi 池类型回归均通过；专项验证器同时修复了 immutable owner
+  runtime 模板比较的假阴性，并改为复用部署编译器。
+- `pnpm run validate:handler:bsc` 全量 BSC 组合门禁通过；指定新地址的部署验证、Cheese deployed
+  验证和价格验证通过。`pnpm run check` 通过 279 个测试文件、2014 个测试以及 lint、i18n、
+  TypeScript、build、生产日志与首屏边界门禁。
+- P3 只完成部署和只读验收；没有执行 P4 充值、P5 前端切换、旧 Handler 提现或真实 Cheese 买卖。
 
 ### 2026-08-13 发布版本验证快照
 

@@ -1,6 +1,6 @@
 # RouteFi Onchain 接入规范
 
-更新时间：2026-08-13
+更新时间：2026-08-14
 
 本文描述 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Robinhood 七条已接入 EVM 链的普通 Swap 有效实现，以及各链 Handler 的安全边界；Robinhood 的当前发布状态单独以 [`project-status.md`](project-status.md) 为准。旧 Java API、Fast Swap、迁移过程和单次链上排查快照不再保留；历史实现请查 Git。路线协议与池字段见 [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md)。
 
@@ -53,7 +53,9 @@
 bytes；runtime hash 为
 `0xfbcc4c9b7b9915b2d767f81cb23aa57d5243b20b3f501f3d9971883d6f1b5b47`，固定路线 Exact
 Input/Output selector 均存在，EIP-1967 implementation/admin/beacon 三槽均为零。QuoteEngine
-保持不变。Handler 现价、测税、固定 Route 与 Cheese 候选只读验证均通过；未发送任何链上交易。
+保持不变。Handler 现价、测税与固定 Route 验证均通过；Cheese 新 Handler
+`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上只读验收，但
+尚未充值或写入当前 Profile，因此上表生产 Handler 地址不变。
 
 当前 Base 与 Ethereum，以及最近一次 Arbitrum、PGP 与 X Layer 迁移使用的 RouteFi 地址均由用户提供并由用户确认；依照迁移要求，仓库未对这些新地址执行链上复核，并沿用既有 ABI。X Layer 的历史固定区块证据仅对应此前部署和既有 Adapter，不作为当前 QuoteEngine/SwapExecutor 的验证结论。其官方 Uniswap V3
 Swap venue 使用 Adapter `0x9e097dCE445dA9F267993789252Df48cfBffADc6`。Factory、SwapRouter02、
