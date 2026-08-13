@@ -18,7 +18,9 @@
 - BSC Cheese 内盘的前端、Handler kind `4`、统一迁移清单和部署前 mock/只读验收已完成；新 Handler
   `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上部署指纹、
   owner、非代理槽、Cheese 六样本和既有池类型回归，随后已固定充值 `0.001 BNB` 并通过真实余额、
-  价格和测税验收。它尚未切换，当前生产 Handler 地址与能力保持不变；P5 继续等待用户单独命令。
+  价格和测税验收。仓库 Handler Profile 已原子切换到该地址及 `bsc-handler-v5-cheese` 缓存身份；
+  本地 Control Chrome 已使用真实 BSC RPC 完成 Cheesepad 买入、卖出、详情和移动端只读联调。
+  正式发布、发布后生产回归和 24 小时稳定观察尚未执行。
 - FourMeme / Flap 已实现募集币与 BNB 双向内盘结算：首次识别仍自动切实际募集币，之后允许显式
   选择 BNB，BNB 路径使用官方 Helper/Portal 单交易执行并在提交前重报价；Flap 全路径和 FourMeme
   原生桥接仅支持 Exact Input。实现不需要修改或部署 Handler，也未增加可见说明文案；用户已于
@@ -56,7 +58,7 @@ Robinhood 当前人工清单见
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
-| BSC（56） | RouteFi、FourMeme/OpenFour/Flap、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 生产：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；已部署并充值、待启用 Cheese Handler：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算与主网小额钱包验收完成；Cheese P3/P4 部署、充值及 funded 验收完成，新 Handler 尚未切换，旧 Handler 余额未提取 |
+| BSC（56） | RouteFi、FourMeme/OpenFour/Flap/Cheese、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 当前仓库 Profile：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；回滚/待提取旧 Handler：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算与主网小额钱包验收完成；Cheese 新 Handler 已部署、充值、切入仓库配置并通过本地真实 RPC 桌面/移动端验收；正式发布和 24 小时观察待执行，旧 Handler 余额未提取 |
 | Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
@@ -133,8 +135,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   实际募集币，用户主动选 BNB 后才启用显式执行快照。FourMeme ERC-20 募集池通过官方 Helper
   完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；Flap 与 FourMeme 原生桥接均
   只支持 Exact Input。OpenFour 保持原行为。Cheese Exact Input 的 BNB/ERC-20
-  募集币、官方报价、详情、授权和交易分支已在代码中完成，但只有未来新 Handler 返回 kind `4`
-  后才会进入。当前生产 Handler 不返回 kind `4`，因此本次代码提交不会提前启用 Cheese。
+  募集币、官方报价、详情、授权和交易分支已在代码中完成；当前仓库 Handler Profile 已能返回
+  kind `4` 并进入 Cheese，正式发布证据仍待记录。
   各内盘募集币、方向税率和可交易状态以链上合约为事实源。Native 与 wrapped native 使用 WETH9
   直连；Cheese 例外地严格按池 `quoteToken` 匹配，非零 WBNB 仍按 ERC-20 处理。
 - BSC `evm-v2-child` 已完整启用：Token List `v2Routing` 提供 Router 与母币
@@ -330,7 +332,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   `0x3164f5a9ec0355b5de80c7f6609fc7f9c5cb1075ce66d408b5ecf781d391f58b` 在 BSC block
   `115728638` 向新 Handler 精确转入 `0.001 BNB`；真实余额、RouteFi/内盘价格、KELL
   internal/routed 测税和提款权限 `eth_call` 均通过，验收前后余额不变。
-- P3/P4 只完成部署、充值和只读验收；没有执行 P5 前端切换、旧 Handler 提现或真实 Cheese 买卖。
+- P3/P4 阶段只完成部署、充值和只读验收；P5 随后已完成待发布 Profile 切换和本地真实 RPC
+  联调，但仍未执行正式发布、旧 Handler 提现或真实 Cheese 买卖。
 
 ### 2026-08-13 发布版本验证快照
 

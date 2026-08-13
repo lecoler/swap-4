@@ -27,10 +27,10 @@
     "fundedAmountWei": "1000000000000000"
   },
   "frontendSwitch": {
-    "status": "not-started",
-    "commit": null,
+    "status": "completed",
+    "commit": "a0bacc86ba9aeb3f79c4c2a305bddc93da24d4a0",
     "schemaVersion": "bsc-handler-v5-cheese",
-    "switchedAt": null
+    "switchedAt": "2026-08-14T00:46:57+08:00"
   },
   "stabilityWindow": {
     "status": "not-started",

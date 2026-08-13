@@ -9,7 +9,7 @@ import { handlerMigrationAction } from '../../shared/handler-migration/runtime.m
 import { BSC_CHEESE_HANDLER_MIGRATION_CONFIG } from './cheese-handler-migration-config.mjs';
 import { withdrawCheeseOldHandlerBnb } from './withdraw-cheese-old-handler-bnb.mjs';
 
-test('Cheese migration freezes the current production Handler and keeps withdrawal locked', () => {
+test('Cheese migration records the frontend switch and keeps withdrawal locked', () => {
   const sharedConfig = getHandlerMigrationChain('bsc');
   assert.equal(BSC_CHEESE_HANDLER_MIGRATION_CONFIG.migrationFile, sharedConfig.migrationFile);
   assert.equal(BSC_CHEESE_HANDLER_MIGRATION_CONFIG.migrationId, sharedConfig.migrationId);
@@ -43,7 +43,12 @@ test('Cheese migration freezes the current production Handler and keeps withdraw
     fundingTxHash: '0x3164f5a9ec0355b5de80c7f6609fc7f9c5cb1075ce66d408b5ecf781d391f58b',
     fundedAmountWei: '1000000000000000',
   });
-  assert.equal(migration.frontendSwitch.status, 'not-started');
+  assert.deepEqual(migration.frontendSwitch, {
+    status: 'completed',
+    commit: 'a0bacc86ba9aeb3f79c4c2a305bddc93da24d4a0',
+    schemaVersion: 'bsc-handler-v5-cheese',
+    switchedAt: '2026-08-14T00:46:57+08:00',
+  });
   assert.deepEqual(migration.stabilityWindow, {
     status: 'not-started',
     minimumHours: 24,

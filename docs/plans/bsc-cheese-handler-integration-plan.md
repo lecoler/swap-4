@@ -1,10 +1,10 @@
 # BSC Cheese 内盘交易接入计划
 
-状态：P1 前端实现、P1.5 本地迁移工具、P2 本地/主网只读验收、P3 新 Handler 部署与 P4 固定充值
-均已完成。
+状态：P1 前端实现、P1.5 本地迁移工具、P2 本地/主网只读验收、P3 新 Handler 部署、P4 固定充值，
+以及 P5 待发布 Profile 原子切换与本地真实 RPC 浏览器联调均已完成。
 新 Handler `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已完成链上 runtime、owner、非代理槽、
-Cheese 六样本、既有池类型及 funded 测税回归；尚未切换，生产前端仍使用旧 Handler。P5 前端
-切换和发布继续等待用户单独明确命令。
+Cheese 六样本、既有池类型及 funded 测税回归，并已写入当前仓库 Profile。正式发布、发布后
+生产回归和 24 小时稳定观察仍待执行。
 
 更新时间：2026-08-14
 
@@ -24,9 +24,9 @@ Cheese 六样本、既有池类型及 funded 测税回归；尚未切换，生�
 - 不接入 Robinhood；
 - 不支持 Exact Output；
 - 不修改 FourMeme、OpenFour、Flap、RouteFi 或 `evm-v2-child` 的既有交易规则；
-- 部署、充值、生产切换和真实 Cheese 买卖必须逐阶段另行明确授权；P3 部署已按独立授权完成，
-  不代表获得 P4 充值、P5 切换或真实 Cheese 买卖权限；
-- 不提取当前生产 Handler 的 BNB。旧 Handler 提现不属于本计划，已准备的脚本保持不调用，未来只按用户新的明确命令处理。
+- 部署、充值、前端切换、正式发布和真实 Cheese 买卖必须逐阶段另行明确授权；P3 部署、P4 充值及
+  P5 待发布 Profile 切换均已分别取得授权，不代表获得正式发布或真实 Cheese 买卖权限；
+- 不提取切换前旧 Handler 的 BNB。旧 Handler 提现不属于本计划，已准备的脚本保持不调用，未来只按用户新的明确命令处理。
 
 ## 2. Handler 与前端分别负责什么
 
@@ -163,11 +163,11 @@ metadata 读取只在未知 ERC-20 首次进入时发生，不进入每轮报价
 
 - BSC Cheese PoolManager：`0xD9CcE715619fA9082d21375B6B37A3a0d99138F4`；地址来自
   Cheese 官方前端产物，EIP-55、主网 runtime 和关键 selector facet 已只读验证。
-- 当前生产 Handler：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；在新 Handler
-  完成部署验收并由用户批准切换前保持不变。
-- 候选 Handler 使用 Solidity `0.8.34`、optimizer runs `200`、`viaIR`、无 CBOR metadata；
+- 切换前生产 Handler：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；当前仓库 Profile
+  已切换到 `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`。
+- 当前 Handler 使用 Solidity `0.8.34`、optimizer runs `200`、`viaIR`、无 CBOR metadata；
   runtime 为 `21751` bytes，低于 EIP-170 的 `24576` bytes 上限。
-- 候选对四个进行中样本返回 kind `4`，对两个已发射样本返回 kind `0`；既有
+- 当前 Handler 对四个进行中样本返回 kind `4`，对两个已发射样本返回 kind `0`；既有
   FourMeme/OpenFour/Flap/RouteFi 回归仍为 `1/2/3/0`。
 - 四个进行中样本的 Handler USD spot 与同区块储备价格乘 BNB/USD 一致；实际成交预估仍来自
   PoolManager 官方 quote，Handler spot 不参与 `minOut` 或 calldata。
@@ -580,13 +580,30 @@ P4 充值事实：
 
 ### P5：原子切换和稳定观察
 
-- [ ] 新 Handler 已部署、验收和充值后，在待发布代码中原子切换 Handler address、kind `4` 前端
+- [x] 新 Handler 已部署、验收和充值后，在待发布代码中原子切换 Handler address、kind `4` 前端
   能力及 `bsc-handler-v5-cheese` schema；
-- [ ] 发布前先运行本地 `pnpm dev`，使用实际新 Handler 地址完成 Control Chrome 桌面/移动端只读
+- [x] 发布前先运行本地 `pnpm dev`，使用实际新 Handler 地址完成 Control Chrome 桌面/移动端只读
   联调；若新地址检测、价格或官方报价失败，不发布；
-- [ ] 构建和发布后执行生产只读回归；
+- [x] 完整 `pnpm run check`、生产构建及 Cheese 专项 Playwright 回归通过；
+- [ ] 正式发布后执行生产只读回归；
 - [ ] 至少观察 24 小时；出现识别、价格、报价或既有功能回归时立即恢复旧 Handler profile；
-- [ ] 观察期间当前生产 Handler 的 BNB 保持不动。
+- [x] 当前阶段旧 Handler 的 BNB 保持不动，提取脚本与执行门禁原样保留。
+
+P5 当前事实（2026-08-14）：
+
+- 原子切换提交为 `a0bacc86ba9aeb3f79c4c2a305bddc93da24d4a0`；当前 Profile、正式 deployment
+  manifest 和测试断言统一指向 `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`，缓存身份为
+  `bsc-handler-v5-cheese`；
+- deployed Cheese 验证在真实 BSC 快照返回四个进行中样本 kind `4`、两个已发射样本 kind `0`，
+  FourMeme/OpenFour/Flap/RouteFi 回归为 `1/2/3/0`；六样本价格、官方买卖报价及 20 项批次通过；
+- 本地 `pnpm dev` + Control Chrome 使用真实公共 RPC 导入 Cheesepad
+  `0xC1ECb71022d432f2DAdF40851784769491df6666`：BNB 买入和 Cheesepad 卖出均进入
+  `data-swap-mode="cheese"` 并返回非零官方报价，1%/1% 税率、进度、剩余可售、已募集、最小接收和
+  双向路径均正常；接收输入保持只读，符合 Cheese 仅支持 Exact Input 的边界；
+- 桌面端与 `390 × 844` 移动端布局均可见且浏览器无 warning/error；未连接钱包、未请求签名、未广播
+  买卖或提现交易；
+- 迁移清单已记录仓库前端切换完成，但稳定观察仍为 `not-started`、提现仍为 `not-ready`，批量提取
+  `BATCH_EXECUTION_ENABLED` 保持 `false`。正式发布和发布后 24 小时观察需后续独立执行。
 
 本计划到稳定观察结束即完成。旧 Handler 提现必须作为未来独立任务，等待用户新的明确命令，
 不得由本计划中的任何阶段自动触发。
@@ -658,11 +675,11 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
   验收；统一清单已记录部署交易；
 - P4：已完成。用户在 fresh preview 后单独确认，固定 `0.001 BNB` 充值、真实余额及 funded 测税
   验收均通过；
-- P5：技术前置条件是部署和充值验收、实际新 Handler 本地浏览器联调、发布权限；生产切换需用户
-  授权，并包含至少 24 小时稳定观察；
+- P5：待发布代码的地址/schema 原子切换、实际新 Handler 本地浏览器联调、完整自动化和生产构建
+  已完成；尚待正式发布、发布后生产只读回归及至少 24 小时稳定观察；
 - 当前缺少真实 ERC-20 募集池仅限制“主网实池证据”，不阻塞按池指定募集币的通用实现与发布；
 - 旧 Handler 提现不属于完成本计划的条件，也不会因稳定观察结束而自动执行。
 
-因此，当前停在 P4 已完成、P5 等待单独命令的边界。FourMeme/Flap BNB 双向支持仍复用生产
-Handler 的既有 kind `1/3` 检测；新 Handler 虽已部署并固定充值，但尚未进入生产 Profile。本次没有
-生产切换、旧 Handler 提现或真实 Cheese 买卖。
+因此，当前停在 P5 的“仓库配置已切换并通过发布前实链联调”边界。FourMeme/Flap BNB 双向支持
+已用新 Handler 的既有 kind `1/3` 回归确认；新 Handler 已进入待发布 Profile，但尚无正式发布和
+24 小时观察证据。本次没有执行旧 Handler 提现或真实 Cheese 买卖。
