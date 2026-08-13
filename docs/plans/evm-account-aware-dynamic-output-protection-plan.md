@@ -25,21 +25,34 @@ Handler。统一解法是：在用户输入金额、固定 Route、余额和 all
 `eth_call`。调用使用实际交易参数，但把诊断性 `userMinOut` 设为 `1`，直接取得该账户在
 当前链上状态下的模拟实际到账 `A`。
 
-最终保护不再使用“Handler 税率 + 1%”简单相加，而是：
+只读模拟成功后只产出新的“账户模拟自动滑点”，不直接产出或覆盖 `amountOutMin`。最终
+最小接收仍严格复用项目现有 Exact Input 统一公式。计算关系为：
 
 ```text
 Q = 当前固定 Route 的正常报价
 A = 当前钱包通过同一 SwapExecutor、同一 Route、同一金额得到的模拟实际到账
 B = 市场波动缓冲，自动模式首期仍为 100 bps
 
-保护基准 = min(Q, A)
-amountOutMin = floor(保护基准 × (10000 - B) / 10000)
 账户动态扣除 bps = ceil(max(0, Q - A) × 10000 / Q)
-综合自动保护 bps = ceil((Q - amountOutMin) × 10000 / Q)
+账户模拟自动滑点 bps = 账户动态扣除 bps + B
+最终有效滑点 S = 按“账户模拟 → 现有自动滑点 → 用户手动值”三级优先级选出的 bps
+amountOutMin = floor(Q × (10000 - S) / 10000)
 ```
 
-执行 calldata 直接使用计算所得的精确 `amountOutMin`；综合自动保护 bps 只用于界面展示、
-风险状态和快照身份，禁止再从四舍五入后的百分比反推 `amountOutMin`。
+账户模拟结果直接更新当前运行态自动滑点 `S`；随后由现有
+`calculateExactInputMinReceive(Q, S)`（以实施时实际函数名为准）统一计算并展示
+`amountOutMin`。模拟模块本身不得保存 `amountOutMin`，也不得绕过现有最小接收公式直接向
+calldata 注入一个保护值。
+
+只有用户开启“自动滑点”时才允许启动账户只读模拟。自动模式的完整优先级为：
+
+1. 账户只读模拟成功：使用账户模拟自动滑点。
+2. 账户模拟不适用或失败：回退到当前 Handler / GoPlus / Honeypot / 内盘税率组成的既有
+   自动滑点逻辑。
+3. 账户模拟与既有自动滑点均不可用：保持自动偏好开启，但本次使用用户已保存的手动滑点；
+   交易按钮明确显示“以 XXX% 滑点执行交易”。
+
+用户关闭自动滑点后，不启动账户模拟，也不消费历史模拟结果，直接使用用户手动滑点。
 
 该方案可以覆盖按持仓成本、持仓时间、账户余额、卖出次数、输入金额区间、黑白名单或
 接收地址动态变化的扣除逻辑，不需要事先知道这些机制的名称或公式。它反映的是模拟区块
@@ -65,7 +78,8 @@ Handler 在本方案中继续承担：
 - 账户模拟暂不适用时的展示候补；
 - 现价、池类型和既有链级能力。
 
-Handler 结果不再作为符合本计划触发条件的 Exact Input 最终 `amountOutMin` 唯一依据。
+Handler 结果不再作为符合本计划触发条件时的第一自动滑点来源，但仍是账户模拟失败后的既有
+自动滑点候补；它不直接决定最终 `amountOutMin`，最终值始终由统一公式根据有效滑点计算。
 
 ### 1.2 BSC 已验证样本
 
@@ -79,28 +93,34 @@ Route 进行只读验证，观测到：
 ```text
 正常 Route 报价 Q       = 0.004017420529767761
 账户模拟实际到账 A     = 0.003575482428334170
-账户动态扣除            ≈ 11.00%
-A 再保留 1% 市场缓冲后 = 0.003539727604050828
-综合自动保护            ≈ 11.90%
+账户动态扣除（向上取整）= 11.01%
+账户模拟自动滑点        = 12.01%
+统一公式计算最小接收    = 0.003534928324142652
 ```
 
-同一时段用 `1` 枚和当时全部余额交叉验证，综合自动保护均约为 `11.89%`。这只是该钱包、
-该金额范围和当时链上状态的验收记录，不应硬编码为代币静态税率或回归测试固定结果。
+同一时段用 `1` 枚和当时全部余额交叉验证，账户动态扣除仍约为 `11%`，按新规则得到的账户
+模拟自动滑点约为 `12%`。这只是该钱包、该金额范围和当时链上状态的验收记录，不应硬编码
+为代币静态税率或回归测试固定结果。
 
 ## 2. 目标与非目标
 
 ### 2.1 首期目标
 
-1. 对 BSC RouteFi Exact Input 的自定义/税币交易，以当前连接账户模拟真实到账。
+1. 对 BSC RouteFi Exact Input 中所有满足执行前置条件的代币，以当前连接账户模拟真实到账；
+   不再先按 common token、自定义代币或已有税率证据分类。
 2. 不配置代币白名单、函数选择器或专属计算公式即可覆盖账户动态扣除。
-3. 自动模式使用模拟实际到账生成最终 `amountOutMin`，避免重复叠加 Handler 税率。
+3. 自动模式使用模拟实际到账生成账户模拟自动滑点，再由现有统一公式计算最终
+   `amountOutMin`，避免重复叠加 Handler 税率。
 4. 金额、账户、链、Route、recipient、fee mode 或 allowance 变化后，旧结果不能提交。
 5. 模拟在报价准备阶段后台执行；点击按钮只消费已准备快照，不新增独立 `eth_call`。
 6. 首次授权时先完成授权并等待 receipt，再模拟实际到账，然后才开放 Swap。
 7. 保留最终 `eth_estimateGas` 作为发送前的链上可执行门禁。
-8. 模拟失败时不静默把 `amountOutMin` 降为零，也不把 Handler 的低税率伪装成已验证结果。
-9. 对动态扣除、市场缓冲和综合自动保护分别建模，避免 UI 把全部损耗误称为市场滑点。
-10. 不改变普通代币、手动滑点、内盘、V2 子币、Native Wrap 和 Liquidity 行为。
+8. 只有自动模式启动模拟；关闭自动模式后不发起、续用或展示账户模拟结果。
+9. 模拟失败明确回退既有自动滑点；既有自动来源也不可用时回退已保存手动值，并用 CTA
+   明示实际执行滑点。
+10. 模拟失败时不把 `amountOutMin` 降为零，也不把 Handler 候补伪装成账户模拟结果。
+11. 对动态扣除、市场缓冲、有效自动滑点和来源分别建模，UI 必须能解释当前值来自何处。
+12. 不改变普通代币、内盘、V2 子币、Native Wrap 和 Liquidity 的现有执行规则。
 
 ### 2.2 首期非目标
 
@@ -114,7 +134,7 @@ A 再保留 1% 市场缓冲后 = 0.003539727604050828
 - 不把 `userMinOut=1` 的诊断 calldata 暴露给任何发送交易路径。
 - 不在首期为 RouteFi Exact Output 实现多次金额求解；动态税 Exact Output 继续提示用户改用
   Exact Input，不能错误复用首期快照。
-- 不把本次 BSC 样本的 `11.90%` 写成固定配置。
+- 不把本次 BSC 样本的 `12.01%` 写成固定配置。
 
 ## 3. 为什么不采用“合约内逐档尝试”
 
@@ -145,16 +165,16 @@ userMinOut <= 实际到账 → success
 
 1. 当前来源为 `routefi`。
 2. 当前为 Exact Input，即用户主动输入支付数量。
-3. 钱包已连接且网络与页面 chain 一致。
-4. `amountIn > 0`，当前固定 Route 和 executable quote 已存在。
-5. 自动滑点已开启。
-6. 当前币对至少一侧不是当前链 common token，或者 Handler/第三方在当前方向报告正税率。
-7. 输入余额已解析且足够。
-8. ERC-20 输入的 allowance 已足够；Native 输入不需要 allowance，但必须具有足够余额。
+3. 自动滑点已开启；这是启动模拟的硬前置条件。
+4. 钱包已连接且网络与页面 chain 一致。
+5. `amountIn > 0`，当前固定 Route 和 executable quote 已存在。
+6. 输入余额已解析且足够。
+7. ERC-20 输入的 allowance 已足够；Native 输入不需要 allowance，但必须具有足够余额。
 
-第 6 条使未知自定义代币即使 Handler 测得 `0%` 也会进入模拟，从而避免再次依赖“先识别
-税种”。两侧均为受信 common token 且没有税率证据时继续使用现有轻量路径，避免给主流币
-交易增加无意义 RPC。
+只要满足上述条件，common token、自定义代币、Handler 报告零税或缺少第三方税率证据都应
+尝试同一账户模拟。这样账户模拟才能成为 RouteFi Exact Input 自动模式的第一事实来源，而不是
+再次依赖“先识别税币”。额外 RPC 成本通过 debounce、in-flight 共享、latest-wins、短 freshness
+和首期链级 capability 控制，不能通过跳过主流代币来改变功能语义。
 
 ### 4.2 不适用范围
 
@@ -210,21 +230,19 @@ SwapExecutor 已把最终输出作为返回值，首期不增加新 ABI。
 
 ### 5.3 计算规则
 
-建议新增纯函数：
+建议新增只负责派生自动滑点的纯函数：
 
 ```ts
-interface AccountAwareProtectionInput {
+interface AccountAwareAutoSlippageInput {
   quotedAmountOut: bigint;
   simulatedAmountOut: bigint;
   marketBufferBps: number;
-  maxProtectionBps: number;
+  maxSlippageBps: number;
 }
 
-interface AccountAwareProtectionResult {
-  protectedBaseline: bigint;
-  amountOutMin: bigint;
+interface AccountAwareAutoSlippageResult {
   dynamicDeductionBps: number;
-  effectiveProtectionBps: number;
+  accountAutoSlippageBps: number;
   exceedsMaximum: boolean;
 }
 ```
@@ -232,14 +250,43 @@ interface AccountAwareProtectionResult {
 计算要求：
 
 1. `quotedAmountOut <= 0` 或 `simulatedAmountOut <= 0` 直接不可执行。
-2. `protectedBaseline = min(quotedAmountOut, simulatedAmountOut)`，不依赖模拟中的额外奖励。
-3. `amountOutMin` 向下取整，为实际保护边界。
-4. 动态扣除和综合保护 bps 向上取整，避免展示与风险判断低估 1 bps。
-5. 执行始终使用 `amountOutMin` bigint，禁止用 bps 再算一次。
-6. 模拟值已经包含全部实际税费，不得再叠加 Handler、GoPlus、Honeypot 或 0.8% UI 偏移。
-7. 自动市场缓冲首期复用 `AUTO_SLIPPAGE_EXTRA_BPS = 100`。
-8. 综合保护超过现有 `MAX_SLIPPAGE_BPS = 8000` 时不做 clamp 后继续交易，而是标记
+2. `A >= Q` 时动态扣除为 `0`，不能把额外模拟收益反向变成负滑点。
+3. 动态扣除 bps 向上取整，避免展示与风险判断低估 1 bps。
+4. `accountAutoSlippageBps = dynamicDeductionBps + AUTO_SLIPPAGE_EXTRA_BPS`，首期额外缓冲
+   继续使用 `100 bps`。
+5. 模拟值已经包含全部实际税费；模拟成功后不得再叠加 Handler、GoPlus、Honeypot、内盘
+   税率或 `0.8%` UI 偏移。
+6. 模拟计算函数只返回 bps，不返回 `amountOutMin`。
+7. 最终 `amountOutMin` 必须由现有 Exact Input 统一函数按 `Q` 和最终有效 `S` 使用 bigint
+   向下取整，UI 与 calldata 共享同一结果。
+8. 账户模拟自动滑点超过现有 `MAX_SLIPPAGE_BPS = 8000` 时不做 clamp 后继续交易，而是标记
    `exceedsMaximum` 并阻止自动提交。
+
+自动滑点来源必须由单一解析器决定，禁止页面、FinalQuote 和 CTA 各自实现一套优先级：
+
+```ts
+type EffectiveSlippageSource =
+  | 'account-simulation'
+  | 'legacy-auto'
+  | 'manual-fallback'
+  | 'manual';
+
+interface EffectiveSlippageResolution {
+  slippageBps: number;
+  source: EffectiveSlippageSource;
+  autoPreferenceEnabled: boolean;
+  accountSimulationVerified: boolean;
+}
+```
+
+解析规则：
+
+1. 自动关闭：直接返回用户手动值和 `manual`，不得启动账户模拟。
+2. 自动开启且账户模拟 ready：返回 `accountAutoSlippageBps` 和 `account-simulation`。
+3. 账户模拟失败/不适用，且当前 `resolveAutoSlippageState(...).available=true`：返回既有自动
+   值和 `legacy-auto`。
+4. 两级自动来源均不可用：返回已保存手动值和 `manual-fallback`；不把自动开关持久化为关闭。
+5. `manual-fallback` 是明确的降级状态，不得伪装成自动计算成功。
 
 ## 6. 快照与身份隔离
 
@@ -263,10 +310,9 @@ interface AccountAwareOutputSnapshot {
   allowanceRevision: number;
   quotedAmountOut: string;
   simulatedAmountOut: string;
-  protectedAmountOutMin: string;
   dynamicDeductionBps: number;
   marketBufferBps: number;
-  effectiveProtectionBps: number;
+  accountAutoSlippageBps: number;
   observedBlockNumber?: string;
   createdAt: number;
 }
@@ -277,6 +323,7 @@ interface AccountAwareOutputSnapshot {
 ```text
 chainId + account + swapExecutor + tokenIn + tokenOut + amountIn + feeMode
 + routeHash + recipient + quoteKey + feeConfigVersion + allowanceRevision
++ accountAutoSlippageBps
 ```
 
 失效规则：
@@ -289,6 +336,7 @@ chainId + account + swapExecutor + tokenIn + tokenOut + amountIn + feeMode
   并在最终 `eth_estimateGas` 前要求当前 identity 完全一致。
 - stale 快照可短暂保留为低强调展示，但不得生成 calldata 或开放最终提交。
 - 不写入 IndexedDB/localStorage，刷新页面后重新模拟。
+- 自动滑点关闭时立即使快照失效并取消其写回资格；重新开启后必须重新模拟。
 
 ## 7. 报价、模拟与提交状态机
 
@@ -311,26 +359,27 @@ blocked
 
 | 状态 | 行为 |
 | --- | --- |
-| `idle/ineligible` | 继续现有普通流程 |
+| `idle/ineligible` | 不发起账户模拟；自动模式继续解析既有自动滑点或手动候补 |
 | `waiting_quote` | 等待同上下文固定 Route/executable quote |
 | `waiting_balance` | 不模拟，不允许越过余额门禁 |
 | `waiting_allowance` | 只开放现有授权动作，不构造 Swap |
 | `simulating` | 显示“正在模拟实际到账”，提交意图可等待当前 in-flight |
-| `ready` | 生成带动态 `amountOutMin` 的 FinalQuote |
+| `ready` | 发布账户模拟自动滑点，由统一公式生成 FinalQuote |
 | `stale` | 后台重新模拟，旧值不能提交 |
-| `unavailable` | 自动保护不可验证；保留错误与重试，不静默回退 |
-| `blocked` | 实际到账为零、综合保护超 80% 或确定性高风险错误 |
+| `unavailable` | 账户模拟不可用；立即解析既有自动滑点，仍不可用则使用手动候补 |
+| `blocked` | 模拟成功但实际到账为零，或账户模拟自动滑点超过 80% |
 
 ### 7.2 正常 allowance 已满足
 
 ```text
 用户输入金额
-  → 现有 debounce/固定 Route quote
+  → 现有自动滑点先形成 seed slippage，并完成 debounce/固定 Route quote
   → 余额与 allowance readiness
   → 后台用户上下文 eth_call
-  → 计算 amountOutMin
+  → 计算 accountAutoSlippageBps
   → 生成 AccountAwareOutputSnapshot
-  → FinalQuote 直接消费 protectedAmountOutMin
+  → 有效滑点来源切换为 account-simulation
+  → 现有统一公式按 Q 和有效滑点生成 amountOutMin / FinalQuote
   → 用户点击后只消费现有快照
   → 最终 eth_estimateGas
   → 钱包发送真实 Swap
@@ -345,7 +394,8 @@ blocked
 3. 用户明确签署授权并等待 receipt success。
 4. 强制复查 allowance，revision 更新。
 5. 自动开始账户实际到账模拟。
-6. 模拟 ready 后才开放 Swap。
+6. 模拟成功则采用账户模拟自动滑点；模拟失败则完成既有自动/手动候补解析。
+7. 有效滑点来源明确且 FinalQuote ready 后开放 Swap。
 
 只要本次交易需要账户模拟且当前额度不足，就不能把 `[approve, swap]` 直接组成 EIP-5792
 原子批次，因为批准前无法可靠模拟批准后的用户态 Swap。该情形首期降级为“先授权、再模拟、
@@ -357,17 +407,21 @@ blocked
 
 - `ready`：立即消费同 identity 快照。
 - `simulating`：记录提交意图，只等待已经启动的 promise；ready 后自动继续同一次提交会话。
-- `stale/unavailable`：触发现有后台 refresh revision，点击会话等待后台重新注册的任务。
+- `stale`：触发现有后台 refresh revision，点击会话等待后台重新注册的任务。
+- `unavailable`：不无限等待模拟；立即按“既有自动滑点 → 手动候补”完成本次来源解析。
 - identity 变化：取消提交意图，不能让旧响应继续。
 
 ### 7.5 手动滑点
 
-用户明确关闭自动滑点后，不得用模拟值覆盖手动设置：
+用户明确关闭自动滑点后，不得启动账户模拟或用模拟值覆盖手动设置：
 
-- 可继续在后台模拟并显示“当前账户预计动态扣除”，供风险判断。
-- 手动 `amountOutMin` 高于模拟可实现到账时，显示“当前手动滑点可能不足”。
+- 自动开关关闭时取消尚未开始的调度，并让已有 in-flight 响应失去写回资格。
+- 页面不展示旧账户模拟值，直接以用户保存/本次选择的手动滑点生成报价和最小接收。
 - 不自动增大用户手动滑点，不替用户确认高风险交易。
 - 最终仍由 `eth_estimateGas` 阻止不可执行参数。
+
+当自动开关仍开启，但账户模拟和既有自动滑点都失败时，使用用户已保存的手动值只是本次
+运行态候补，不修改用户偏好。此时来源为 `manual-fallback`，CTA 必须明确显示实际滑点。
 
 ### 7.6 Exact Output
 
@@ -389,17 +443,19 @@ blocked
 
 调度要求：
 
-1. 复用现有金额输入 100ms trailing debounce，不为每次键盘事件立即请求。
-2. 只有固定 Route、余额和 allowance ready 后才动态加载模拟 runtime。
-3. 同 identity 共享 in-flight promise；不同金额只保留 latest-wins，迟到响应丢弃。
-4. 每个 chain/account 同时最多一个账户模拟；新请求可取代旧结果，但不让旧结果回写。
-5. Handler 当前价 tick 不应无条件重启模拟；只有执行 quote/Route、identity 或 freshness 到期时
+1. 只有自动滑点开关开启时才允许加载和调用模拟 runtime；手动模式的模拟网络请求数必须为零。
+2. 复用现有金额输入 100ms trailing debounce，不为每次键盘事件立即请求。
+3. 只有固定 Route、余额和 allowance ready 后才动态加载模拟 runtime。
+4. 同 identity 共享 in-flight promise；不同金额只保留 latest-wins，迟到响应丢弃。
+5. 每个 chain/account 同时最多一个账户模拟；新请求可取代旧结果，但不让旧结果回写。
+6. Handler 当前价 tick 不应无条件重启模拟；只有执行 quote/Route、identity 或 freshness 到期时
    才刷新。
-6. 页面不可见、金额无效、模式切换或进入钱包签名阶段时暂停新模拟。
-7. transport fallback 串行执行，不向多个 RPC 并发泄露同一未签名交易意图。
-8. last-known-good 只用于同 identity 的短暂展示，不能延长执行 freshness。
-9. 新 runtime 通过现有 EVM lazy 边界加载，不得静态进入 App 壳、Solana 或首屏品牌 chunk。
-10. 实施后重新测量首笔报价与 CTA ready 时间；账户模拟不计入基础 Route 报价首字节，但应单独
+7. 页面不可见、金额无效、自动模式关闭或进入钱包签名阶段时暂停新模拟；自动模式关闭还要
+   递增 revision，禁止已发请求回写。
+8. transport fallback 串行执行，不向多个 RPC 并发泄露同一未签名交易意图。
+9. last-known-good 只用于同 identity、自动模式仍开启时的短暂展示，不能延长执行 freshness。
+10. 新 runtime 通过现有 EVM lazy 边界加载，不得静态进入 App 壳、Solana 或首屏品牌 chunk。
+11. 实施后重新测量首笔报价与 CTA ready 时间；账户模拟不计入基础 Route 报价首字节，但应单独
     记录 `quote-ready → account-simulation-ready` 延迟。
 
 建议新增性能观测字段，只进入本地测量和测试，不写生产日志：
@@ -420,11 +476,12 @@ accountSimulationOutcome
 
 | 字段 | 展示规则 |
 | --- | --- |
-| 滑点 | `11.90%（自动）`；取综合自动保护，不再展示 Handler 基础税 + 1% |
+| 滑点 | 模拟成功显示 `12.01%（自动）`；该值就是当前有效自动滑点 |
+| 自动滑点来源 | 账户模拟、现有自动计算或手动候补；至少在 Tooltip/状态中可区分，不能伪装来源 |
 | 税率 | 保留现有 Handler/第三方买、卖、转税率 pills，不把它们伪装成用户态最终税率 |
-| 账户动态扣除 | 模拟 ready 后显示本次方向的实际差值，如 `11.00%` |
+| 账户动态扣除 | 模拟 ready 后显示本次方向的实际差值，如 `11.01%` |
 | 市场波动保护 | 需要说明时显示 `1.00%`，可放 Tooltip，避免重复占行 |
-| 最小接收数量 | 直接展示快照的 `protectedAmountOutMin` |
+| 最小接收数量 | 使用现有统一公式按正常报价和当前有效滑点计算，不直接读取模拟快照 |
 | 状态 | 模拟中显示小型 loading，不清空已有正常报价和路径 |
 
 `账户动态扣除` 是“正常 Route 报价与用户模拟实际到账的差”，可能包含多种代币机制，不能
@@ -433,11 +490,19 @@ accountSimulationOutcome
 ### 9.2 CTA
 
 - `simulating`：显示“正在模拟实际到账”。
-- 综合自动保护达到现有 10% 告警阈值：复用 warning 背景和“滑点较高，继续交易”。
+- 账户模拟失败但既有自动滑点可用：使用既有 CTA 规则，不要求用户再次点击。
+- 两级自动来源都不可用、正在使用 `manual-fallback`，且不存在更高优先级状态时：按钮文案
+  必须为“以 XXX% 滑点执行交易”，其中 `XXX%` 来自用户已保存手动值的现有格式化函数，
+  例如“以 0.5% 滑点执行交易”。
+- 当前有效滑点达到现有 10% 告警阈值：复用 warning 背景；账户模拟/既有自动来源继续使用
+  “滑点较高，继续交易”，`manual-fallback` 仍显示明确滑点值的文案。
 - 超过 80%：禁用并显示“动态扣除过高，无法建立最低保护”。
-- 模拟确定性失败：展示统一解析后的短错误，不暴露 RPC URL、完整 calldata 或内部地址。
-- 模拟 transport 失败：保留重试入口和已有报价，不显示虚假 `0%`。
+- 模拟确定性或 transport 失败：记录统一分类，不暴露 RPC URL、完整 calldata 或内部地址；
+  UI 立即进入既有自动/手动候补，不显示虚假 `0%` 或永久卡在 loading。
 - allowance 不足：继续优先显示现有授权 CTA，不被模拟状态覆盖。
+
+CTA 文案仍遵守既有优先级：连接钱包、切换网络、余额不足、授权、报价/模拟中、提交中和硬
+错误均高于 `manual-fallback` 文案；只有交易已经可执行时才显示“以 XXX% 滑点执行交易”。
 
 ### 9.3 设置与偏好
 
@@ -445,6 +510,8 @@ accountSimulationOutcome
 - 账户模拟得出的 bps 不写入用户手动滑点偏好。
 - 切换到手动模式后，用户原来保存的手动值保持不变。
 - 重新开启自动模式时重新模拟，不复用上次账户或金额结果。
+- `manual-fallback` 只改变本次运行态有效滑点，不关闭持久化自动开关；后续金额、Route 或
+  freshness 变化仍可重新尝试账户模拟。
 
 ## 10. 错误与安全边界
 
@@ -453,22 +520,28 @@ accountSimulationOutcome
 | 余额不足 | 立即停止，不模拟、不估 Gas |
 | allowance 不足 | 先授权；禁止 approve+swap 动态模拟批次 |
 | `simulatedAmountOut = 0` | 标记 blocked，不允许 `minOut=0` |
-| 综合保护 > 80% | 标记 blocked，不通过 clamp 静默放行 |
-| `INSUFFICIENT_OUTPUT` 且诊断 minOut 已为 1 | 视为无有效输出或 Route 异常，不继续降低 |
-| 代币/adapter 确定性 revert | 使用现有 RouteFi 合约错误解析，不换 RPC |
-| 网络、超时、限流、GasCap | 按现有 endpoint 顺序串行 fallback |
-| 返回 ABI 无法解码 | 当前链/版本能力 unavailable，禁止自动保护 |
+| 账户模拟自动滑点 > 80% | 标记 blocked，不通过 clamp 或较低候补值静默放行 |
+| `INSUFFICIENT_OUTPUT` 且诊断 minOut 已为 1 | 不继续降低诊断值；标记 unavailable 并回退既有自动逻辑 |
+| 其他代币/adapter 确定性 revert | 使用现有错误解析且不换 RPC；账户模拟 unavailable，回退既有自动逻辑 |
+| 网络、超时、限流、GasCap | endpoint 串行 fallback 全失败后，回退既有自动逻辑 |
+| 返回 ABI 无法解码 | 当前链/版本能力 unavailable，回退既有自动逻辑 |
 | recipient 变化 | 旧快照立即失效并重新模拟 |
 | 账户或网络变化 | 取消 in-flight 结果写回和提交意图 |
 | 模拟后链上状态变化 | 短 freshness + 1% 缓冲 + 最终 `eth_estimateGas` |
-| 用户切换手动滑点 | 不覆盖其设置，只给出账户模拟风险提示 |
+| 用户切换手动滑点 | 取消/忽略账户模拟，直接使用用户手动值 |
+| 既有自动滑点也 unavailable | 使用用户手动值并显示“以 XXX% 滑点执行交易” |
+
+除“成功解码但实际到账为零”或“成功结果推导出的自动滑点超过 80%”外，所有只读模拟错误都
+归入 `unavailable` 并执行降级，不得因为 RPC/ABI/合约 revert 把可由现有逻辑继续尝试的交易
+直接锁死。降级后的真实交易仍必须通过最终 `eth_estimateGas`，因此回退不等于保证成交。
 
 实现必须从类型上隔离模拟与发送：
 
 - 模拟模块只依赖只读 RPC 接口。
 - 不接受 Wallet Client、`sendTransaction` 回调或签名函数。
 - 诊断 `userMinOut=1` 只在模拟模块内部构造，不能进入 `FinalQuote.swapTx`。
-- FinalQuote 必须校验 `protectedAmountOutMin > 0`，并验证其来自同 identity ready 快照。
+- 模拟模块只发布账户自动滑点 bps；FinalQuote 必须使用统一 Exact Input 公式计算
+  `amountOutMin > 0`，并验证有效滑点来源、数值和 identity 一致。
 - 测试必须断言模拟流程从不调用 `eth_sendTransaction`、`wallet_sendCalls` 或签名方法。
 
 ## 11. 预计代码落点
@@ -478,7 +551,7 @@ accountSimulationOutcome
 ```text
 src/ecosystems/evm/domains/routefi/onchain/
 ├─ account-aware-output-simulation.ts   # 构造并执行只读 Swap eth_call
-├─ account-aware-output-protection.ts   # bigint 保护值纯计算
+├─ account-aware-auto-slippage.ts       # Q/A 差值与自动滑点 bps 纯计算
 ├─ account-aware-output-identity.ts     # 快照 key、匹配和失效
 └─ account-aware-output-types.ts        # 状态与快照类型
 
@@ -491,42 +564,49 @@ src/ecosystems/evm/features/swap/page/
 
 | 位置 | 计划变化 |
 | --- | --- |
-| `auto-slippage.ts` | 区分市场缓冲、Handler fallback 与账户模拟综合保护 |
+| `auto-slippage.ts` | 建立账户模拟、既有自动、手动候补和手动模式的唯一来源解析器 |
 | `routefi-onchain-quote-source.ts` | 暴露稳定的 quote/Route identity，不形成滑点反馈循环 |
-| `swap-refresh-runtime.ts` | 在 quote、余额、allowance ready 后调度模拟 |
-| `swap-routefi-submit-readiness.ts` | 把账户模拟 ready/stale 纳入 CTA readiness |
-| `final-quote.ts` | Exact Input 优先消费精确 `protectedAmountOutMin` |
-| `swap-submit-quote-key.ts` | 纳入账户模拟 revision/digest，避免旧快照提交 |
-| `swap-routefi-submit-runtime.ts` | 点击只消费 ready 快照，最终保留 `eth_estimateGas` |
-| `QuoteDetails.tsx` | 展示账户动态扣除和综合自动保护 |
-| i18n | 增加模拟中、动态扣除、超上限、手动不足等英文 key 与全部语言翻译 |
+| `swap-refresh-runtime.ts` | 仅在自动开启且 quote、余额、allowance ready 后调度模拟 |
+| `swap-routefi-submit-readiness.ts` | 等待模拟结果或完成两级 fallback，不把 unavailable 变成永久门禁 |
+| `final-quote.ts` | 继续用统一公式消费 `quotedAmountOut + effectiveSlippageBps` |
+| `swap-submit-quote-key.ts` | 纳入有效滑点来源、数值与模拟 revision/digest，避免旧快照提交 |
+| `swap-routefi-submit-runtime.ts` | 点击消费已解析滑点状态，最终保留 `eth_estimateGas` |
+| `QuoteDetails.tsx` | 展示账户动态扣除、有效自动滑点和来源 |
+| CTA/i18n | 增加“以 XXX% 滑点执行交易”模板及模拟/降级相关全部语言翻译 |
 
 ### 11.1 避免滑点反馈循环
 
-账户模拟的综合保护值依赖当前 Route 报价，不能再把该综合值作为新的 Route 发现输入导致
-反复报价。实现需要明确区分：
+账户模拟自动滑点依赖当前 Route 报价，不能把派生出的新滑点再次当作 Route 发现输入而无限
+触发“报价 → 模拟 → 改滑点 → 报价”。实现需要明确区分：
 
 ```text
-marketSlippageBps          # Quote/Route 的市场缓冲，自动模式为 100
-effectiveProtectionBps     # 根据 Q、A、buffer 得到的展示与风险值
-protectedAmountOutMin      # FinalQuote 真正使用的 bigint
+seedSlippageBps            # 取得固定 Route/Q 时使用的既有自动值或手动候补
+accountAutoSlippageBps     # 根据 Q、A 和 100 bps 得出的账户模拟自动滑点
+effectiveSlippageBps       # 按三级来源解析后，页面和执行共同使用的滑点
+amountOutMin               # 统一公式根据 Q/effectiveSlippageBps 计算
 ```
 
-Route/quote identity 使用 market buffer；最终执行 identity 再加入账户模拟 digest。模拟值变化
-只能更新 FinalQuote，不得无条件触发新的 `quoteBest*` 循环。
+现有自动滑点解析器先给出 `seedSlippageBps`，用于获得固定 Route 和基准报价 `Q`；账户模拟
+成功后把 `accountAutoSlippageBps` 发布为新的运行态有效自动滑点，但保持本轮 Route/Q 冻结，
+只让统一公式重建 FinalQuote。最终执行 identity 同时加入 seed quote key、有效滑点来源/数值和
+账户模拟 digest。只有金额、Route、账户等真实 identity 变化才重新报价与模拟，不能仅因模拟
+发布了新滑点而再次调用 `quoteBest*`。若某个 adapter 的 Route 发现确实依赖最终滑点，则该
+adapter 在完成单独的有界重报价设计前不得启用本能力。
 
 ## 12. 测试计划
 
 ### 12.1 纯计算单元测试
 
 - `Q = A` 时只剩 1% 市场缓冲。
-- 普通税币只扣基础税时，使用复合后的准确综合保护，不简单相加。
-- BSC 样本数据计算得到约 `11.90%` 和精确 `amountOutMin`。
-- `A > Q` 时保护基准最多使用 `Q`。
+- 普通税币只扣基础税时，账户动态扣除 bps 与 100 bps 按新自动滑点规则相加。
+- BSC 样本数据得到 `11.01%` 动态扣除、`12.01%` 自动滑点，并由统一公式得到
+  `0.003534928324142652` 最小接收。
+- `A > Q` 时动态扣除为零，账户模拟自动滑点为 1%。
 - `A = 0`、`Q = 0` 被拒绝。
-- bigint floor/ceil 边界不会低估 1 bps。
-- 综合保护恰好 80% 可进入既有高风险流程；超过 80% 被阻止。
+- 动态扣除 ceil 与最终最小接收 floor 边界不会低估保护。
+- 账户模拟自动滑点恰好 80% 可进入既有高风险流程；超过 80% 被阻止。
 - Handler 税率不会在模拟结果上重复叠加。
+- 模拟失败优先使用 `legacy-auto`；其 `available=false` 时使用 `manual-fallback`。
 
 ### 12.2 身份与状态机测试
 
@@ -535,6 +615,7 @@ Route/quote identity 使用 market buffer；最终执行 identity 再加入账�
 - 相同 identity 共享 in-flight，不重复请求。
 - 快速输入 `1 → 10 → 100` 只有最后结果可以写回。
 - 页面隐藏、切模式和断开钱包会停止新请求。
+- 自动滑点关闭时从不发起 `eth_call`，已有响应也不能写回；重新开启后发起新模拟。
 - stale 值可以展示但不能构建 FinalQuote。
 - 点击发生在 simulating 时只等待已有任务，不新增 RPC。
 
@@ -544,6 +625,7 @@ Route/quote identity 使用 market buffer；最终执行 identity 再加入账�
 - 不进入 Multicall/Batch，不调用任何钱包发送接口。
 - transport/GasCap 可串行 fallback，确定性 revert 不换节点。
 - ABI 解码失败、空 revert、token custom error 和 RouteFi error 正确分类。
+- 模拟失败后进入既有自动逻辑；既有自动也不可用时进入手动候补，不永久 loading。
 - allowance 不足不会启动必失败模拟。
 - Native input 带正确 `value`，ERC-20 input 的 `value=0`。
 
@@ -553,7 +635,8 @@ Route/quote identity 使用 market buffer；最终执行 identity 再加入账�
 - ready 后滑点、动态扣除和最小接收一致。
 - 10% 阈值复用现有 warning CTA。
 - 自动/手动切换不会覆盖手动偏好。
-- FinalQuote 使用快照 bigint，不使用格式化百分比反算。
+- `manual-fallback` 可执行时显示“以 0.5% 滑点执行交易”等实际值，且高优先级 CTA 可覆盖它。
+- FinalQuote 使用解析后的原始 bps 和统一 bigint 公式，不从格式化百分比反算。
 - 最终 `eth_estimateGas` 仍执行，失败不拉起钱包。
 - 需要新授权时不会发起 `[approve, swap]` 动态税批次。
 
@@ -565,19 +648,21 @@ Route/quote identity 使用 market buffer；最终执行 identity 再加入账�
 2. 连接具有样本余额和 allowance 的测试钱包。
 3. 分别输入小额、中额和 MAX，确认无需配置公式即可得到账户动态保护。
 4. 确认只读模拟不弹钱包、不产生交易 hash、不改变余额与 allowance。
-5. 确认模拟值随账户/价格状态变化，而不是写死 `11.90%`。
+5. 确认模拟值随账户/价格状态变化，而不是写死 `12.01%`。
 6. 确认 `amountOutMin` 与界面最小接收完全一致。
-7. 在用户另行明确授权真实小额交易后，验证最终 `eth_estimateGas` 和实际 receipt；只读计划
+7. 关闭自动滑点后确认不再产生账户模拟请求；模拟故障时依次验证既有自动和手动候补。
+8. 在用户另行明确授权真实小额交易后，验证最终 `eth_estimateGas` 和实际 receipt；只读计划
    本身不构成发送交易授权。
 
 ## 13. 实施顺序
 
 ### P0：规则与计算
 
-1. 增加类型、identity 和 bigint 保护计算纯函数。
-2. 明确 market buffer 与 effective protection 的双层语义。
-3. 完成纯计算、上限和 identity 单测。
-4. 更新 `project-rules.md`，为报价准备阶段增加受控的用户态 Swap `eth_call` 例外；点击
+1. 增加类型、identity 和账户自动滑点计算纯函数。
+2. 扩展现有自动滑点解析器，固化三级自动来源与手动模式语义。
+3. 明确 seed slippage、account auto slippage 与 effective slippage 的边界。
+4. 完成纯计算、来源降级、上限和 identity 单测。
+5. 更新 `project-rules.md`，为报价准备阶段增加受控的用户态 Swap `eth_call` 例外；点击
    路径仍禁止新增独立读取。
 
 ### P1：BSC 只读 runtime
@@ -589,15 +674,16 @@ Route/quote identity 使用 market buffer；最终执行 identity 再加入账�
 
 ### P2：FinalQuote 与 CTA
 
-1. FinalQuote 消费 `protectedAmountOutMin`。
-2. 提交 identity 纳入账户模拟 digest。
-3. 模拟中点击只等待已启动任务。
-4. 动态税需授权时拆分 approve 与 swap，禁止不可靠批次。
-5. 保留最终 `eth_estimateGas` 和现有错误恢复动作。
+1. FinalQuote 消费统一解析后的 `effectiveSlippageBps`，并复用现有最小接收公式。
+2. 提交 identity 纳入滑点来源、数值与账户模拟 digest。
+3. 模拟中点击只等待已启动任务；失败后自动完成两级 fallback。
+4. 接入 `manual-fallback` CTA 实际滑点文案与既有状态优先级。
+5. 动态税需授权时拆分 approve 与 swap，禁止不可靠批次。
+6. 保留最终 `eth_estimateGas` 和现有错误恢复动作。
 
 ### P3：UI、i18n 与性能
 
-1. 展示账户动态扣除、综合自动保护和精确最小接收。
+1. 展示账户动态扣除、有效自动滑点、来源和统一公式计算的最小接收。
 2. 接入 10% warning 与 80% hard limit。
 3. 完成全部语言 key、组件测试、移动端和旧设备回归。
 4. 测量首笔报价、模拟附加延迟、bundle 和首屏 runtime。
@@ -612,14 +698,19 @@ Route/quote identity 使用 market buffer；最终执行 identity 再加入账�
 ## 14. 验收标准
 
 - [ ] 未配置样本代币地址或利润税公式，也能按当前钱包算出动态到账。
-- [ ] BSC 已验证样本在相近链上状态下显示约 11.9%，而不是现有 7.97%。
+- [ ] BSC 已验证样本在相近链上状态下得出约 12.01% 的账户模拟自动滑点，而不是现有
+      7.97%。
 - [ ] 模拟结果随账户、金额、Route 和 recipient 变化，旧结果不能提交。
-- [ ] 自动 `amountOutMin` 直接来自模拟到账和 1% buffer，无 Handler 税率重复叠加。
+- [ ] 模拟模块只产出自动滑点 bps；`amountOutMin` 继续由正常报价、有效滑点和现有统一公式
+      生成，无 Handler 税率重复叠加。
 - [ ] 模拟不弹钱包、不产生交易、不改变余额/allowance。
+- [ ] 只有自动滑点开启时才发起账户模拟；切到手动后请求停止且迟到结果不能写回。
 - [ ] 首次授权严格执行“授权确认 → 模拟 → Swap”。
 - [ ] 点击路径不新增余额、allowance、Gas Price 或独立模拟 RPC。
-- [ ] 综合保护超过 10% 使用 warning；超过 80% 阻止自动提交。
-- [ ] 模拟失败不会把 minOut 降为零或伪装为已验证自动滑点。
+- [ ] 当前有效滑点超过 10% 使用 warning；账户模拟值超过 80% 阻止自动提交。
+- [ ] 模拟失败回退既有自动滑点；其也 unavailable 时使用已保存手动值，CTA 显示
+      “以 XXX% 滑点执行交易”。
+- [ ] 降级不会把 minOut 降为零，不把既有自动或手动候补伪装成账户模拟成功。
 - [ ] 普通 common-token、手动滑点、内盘、V2 子币、Wrap 和 Liquidity 无回归。
 - [ ] 最终 `eth_estimateGas`、错误解析和钱包确认边界保持有效。
 - [ ] lint、单测、构建、RPC 配置、i18n、首屏边界与相关 E2E 全部通过。
@@ -635,9 +726,10 @@ Route/quote identity 使用 market buffer；最终执行 identity 再加入账�
 | allowance 不足无法模拟 | 先授权并等 receipt，不使用未知 state override |
 | 恶意代币返回极低到账 | 0 输出和 >80% hard block，不自动放宽到底 |
 | 返回值不等于 recipient 增量 | 每链 capability 验收，不通过则不启用 |
-| 派生滑点触发报价循环 | market buffer 与 effective protection 分离 |
+| 派生滑点触发报价循环 | seed/effective slippage 分离，冻结本轮 Route/Q，只重建 FinalQuote |
 | 高频输入压垮 RPC | trailing debounce、单账户单 in-flight、旧响应丢弃 |
 | 新 runtime 影响首屏 | EVM Quote 后 lazy import，执行 bundle/首屏门禁 |
+| 模拟与既有自动均失败 | 使用已保存手动值，保留自动偏好并用 CTA 明示本次执行滑点 |
 
 回滚以链级 capability flag 为单位：关闭账户模拟后恢复当前 Handler/第三方自动滑点和现有
 FinalQuote，不回滚数据库、不迁移用户偏好、不更换合约地址。由于本方案不部署新合约，也不

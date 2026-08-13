@@ -40,7 +40,7 @@ BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handl
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
-| 开发计划 | [`plans/evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md) | RouteFi 用户态只读模拟、账户动态扣除、自动最低到账与授权顺序方案 |
+| 开发计划 | [`plans/evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md) | RouteFi 用户态只读模拟、账户动态自动滑点、三级降级与授权顺序方案 |
 | 开发计划 | [`plans/multichain-handler-price-precision-upgrade-plan.md`](plans/multichain-handler-price-precision-upgrade-plan.md) | 七链 Handler 高精度现价、部署、预充值、前端切换与旧主币提取顺序 |
 | 开发计划 | [`plans/bsc-fourmeme-flap-native-bnb-trading-plan.md`](plans/bsc-fourmeme-flap-native-bnb-trading-plan.md) | BSC FourMeme / Flap 内盘募集币与 BNB 双向买卖、选币和单交易协议门槛 |
 | 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 池识别、Handler 现价、Exact Input、新旧 Handler 迁移、稳定窗口与旧余额门禁 |
