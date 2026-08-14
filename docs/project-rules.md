@@ -180,6 +180,8 @@
 
 ## 维护要求
 
+- BSC RouteFi 账户实际到账模拟按 chain/account scope 单飞；活跃请求完成后只允许当时最新的 queued identity 发起下一次 RPC，其他已过时等待请求返回 unavailable。普通 RouteFi Swap 因 stale quote 完成刷新后，提交控制器必须在同一 deadline 内等待刷新后身份对应的账户 protection 等既有依赖，再重试 runtime；该门禁不得扩展到 `resetApproval` 或 `approve`。
+- allowance 安静核对与 receipt/lifecycle 强制刷新碰撞时，无论安静读取发生在 stale 标记之前还是之后，强制刷新都必须等待其退出后再做一次上链读取；不得把安静读取写入的 ready snapshot 当作 receipt 终态。
 - 修改品牌、项目边界、报价职责或流动性范围前，必须先更新本文档，再同步 `docs/project-status.md`、`docs/frontend-reuse-guide.md` 和相关专项文档。
 - 进行中规则完成实现后，从“已确认但待实现”移入“固定规则”，并同步 `project-status.md`、对应专项文档和计划清理；不得长期保留“待实现”与“已上线”两套描述，也不要另建逐任务完成流水。
 - 发现旧计划或 TODO 与本文档冲突时，优先清理或标记废弃，避免后续误执行。

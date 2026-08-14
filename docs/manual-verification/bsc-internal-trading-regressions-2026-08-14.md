@@ -31,13 +31,13 @@
   规范化为 BNB。不可交易提示使用当前主代币 symbol，例如 `此OPEN暂不可交易。`，不再暴露
   OpenFour 协议名。
 - OpenFour 报价与最终交易绑定 Core、Tool、主代币、实际募集币、方向、执行路线、capability
-  revision、spender、target 和账户；身份漂移时 fail closed。
+  revision、spender、target 和账户；点击提交时必须重新报价并复核该身份，身份漂移时 fail closed。
 - BNB 已经是当前结算币时，再选择会被归一化为 BNB 的其他常用币属于 no-op，不清空现有报价，
   也不重启内盘初始化或询价。
 - 内盘主代币与当前会话实际募集币均可不是全局常用币；页面询价和点击提交后的强制重新报价必须
   使用同一内盘 fee mode，不得重新调用 RouteFi token-to-token 门禁。
-- allowance 安静核对与授权 receipt 强制复查并发时，如果 receipt 已使旧 revision stale，强制复查
-  必须等待旧读取退出后重新上链读取；不得把被丢弃的静默结果当成 receipt 复查完成，从而让 CTA
+- allowance 安静核对与授权 receipt 强制复查并发时，无论安静读取发生在 stale 标记之前还是之后，强制复查
+  都必须等待旧读取退出后重新上链读取；不得把静默结果当成 receipt 复查完成，从而让 CTA
   停留在“已提交，等待确认”或“检查授权中”。
 - 内盘授权在广播前由钱包取消时必须复用 EVM 共享拒签恢复：即使 `4001` 被包装在通用 JSON-RPC
   错误内，也不得写入 pending，必须释放 `SubmitAttempt` 并保留当前可执行报价、恢复授权按钮。

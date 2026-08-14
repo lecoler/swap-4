@@ -108,9 +108,14 @@ export async function runSwapSubmitController(
       : await readiness.prepareRouteFiQuoteSubmit(getCurrent, refreshDeadline);
     if (refreshed) {
       if (!approvalFlow) {
+        const dependencyReadiness = await import('./swap-submit-readiness');
+        if (!await dependencyReadiness.waitForExistingSubmitReadiness(getCurrent, refreshDeadline)) {
+          session.transition(session.sessionId, 'failed');
+          return;
+        }
         session.transition(session.sessionId, 'buildingTransaction');
         lastRuntimeStatus = getCurrent().status;
-        await runtime.runSwapSubmit({
+        const retryOutcome = await runtime.runSwapSubmit({
           ...getCurrent(),
           setStatus,
           recoverHandlerTaxAfterGasFailure: async () => {
@@ -118,6 +123,10 @@ export async function runSwapSubmitController(
             return taxCoordinator.recoverHandlerTaxAfterGasFailure(getCurrent);
           },
         });
+        if (retryOutcome === 'user-rejected') {
+          session.complete(session.sessionId);
+          return;
+        }
       } else {
         setStatus(getCurrent().finalQuote?.needApprove ? 'approveReady' : 'readyToSwap');
       }

@@ -150,18 +150,22 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   RouteFi 独立授权成功后继续回到统一控制器，以最新调度上下文刷新 executable quote，并等待新的
   allowance decision 一并完成。内盘等 standard 来源在 receipt 后不再清空当前 executable quote，
   而是强制复查 allowance、直接按最新 revision 重建共享 FinalQuote 并开放下一步，避免无意义的同 key
-  报价等待耗尽 15 秒。receipt 强制复查与周期静默核对并发时，旧 revision 的读取结果会被丢弃并立即
-  补做一次真实 allowance 读取；receipt 同时接受公共 RPC 和钱包 Provider 的只读终态。RouteFi、
+  报价等待耗尽 15 秒。receipt 强制复查与周期静默核对并发时，无论静默读取开始于 stale 标记之前还是
+  之后，都等待其退出并补做一次真实 allowance 读取；receipt 同时接受公共 RPC 和钱包 Provider 的只读终态。RouteFi、
   standard/内盘以及两类 pending 恢复现已共同复用钱包 Provider 优先、公共 RPC 失败回退的 receipt 后
   allowance 收敛入口，避免精准授权覆盖成功后因公共节点滞后继续读取旧的过量额度；两类来源原有的
   post-approval readiness 与同 quote FinalQuote 重建状态机仍保持隔离。
 - RouteFi 精准“更新授权”现与账户实际到账 protection 解耦：`resetApproval/approve` 在授权上下文 ready 后
   直接进入 Gas 预估和钱包请求，不再因 swap-only protection identity 刷新而空转返回；`swap` intent 仍保留
   原 protection 门禁。自动化回归同时覆盖“授权必须发送”和“stale protection 不得放行 Swap”。
+- RouteFi 账户实际到账模拟现在按 chain/account scope 单飞，活跃请求结束后只执行最新 queued identity；
+  stale quote 刷新完成后，提交控制器会在原 deadline 内等待新身份对应的账户 protection 等已有依赖再重试，
+  避免 CTA 卡在准备态。该调整不进入授权 intent。
 - BSC FourMeme、Flap 内盘支持实际募集币直连和官方单交易 BNB 双向结算；首次进入仍先归一化为
   实际募集币，用户主动选 BNB 后才启用显式执行快照。FourMeme ERC-20 募集池通过官方 Helper
   完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；Flap 与 FourMeme 原生桥接均
-  只支持 Exact Input。OpenFour 保持原行为。Cheese Exact Input 的 BNB/ERC-20
+  只支持 Exact Input。OpenFour 仅为 wrapped-native 募集池提供原生结算，报价与提交前重报价都校验
+  Core/Tool/账户/路线 execution identity，并在买入路径执行 Vault 转账只读探针。Cheese Exact Input 的 BNB/ERC-20
   募集币、官方报价、详情、授权和交易分支已在代码中完成；当前仓库 Handler Profile 已能返回
   kind `4` 并进入 Cheese，正式发布证据仍待记录。
   各内盘募集币、方向税率和可交易状态以链上合约为事实源。Native 与 wrapped native 使用 WETH9

@@ -266,6 +266,57 @@ describe('account-aware automatic slippage', () => {
     await expect(second).resolves.toMatchObject({ status: 'ready' });
   });
 
+  it('skips stale queued simulations and runs only the latest request for a scope', async () => {
+    type RpcResponse = Awaited<ReturnType<typeof callRouteFiRpcWithFailover>>;
+    let resolveFirst!: (value: RpcResponse) => void;
+    let resolveLatest!: (value: RpcResponse) => void;
+    vi.mocked(callRouteFiRpcWithFailover)
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveFirst = resolve; }))
+      .mockImplementationOnce(() => new Promise((resolve) => { resolveLatest = resolve; }))
+      .mockResolvedValue({
+        data: encodeFunctionResult({
+          abi: SWAP_EXECUTOR_ABI,
+          functionName: 'swapExactInputWithRoute',
+          result: 2_700n,
+        }),
+      });
+
+    const first = simulateAccountAwareOutput(request(rawQuote(1_000n)));
+    const staleQueued = simulateAccountAwareOutput(request(rawQuote(2_000n)));
+    const latest = simulateAccountAwareOutput(request(rawQuote(3_000n)));
+    expect(callRouteFiRpcWithFailover).toHaveBeenCalledTimes(1);
+
+    resolveFirst({
+      data: encodeFunctionResult({
+        abi: SWAP_EXECUTOR_ABI,
+        functionName: 'swapExactInputWithRoute',
+        result: 900n,
+      }),
+    });
+    await first;
+    await vi.waitFor(() => expect(callRouteFiRpcWithFailover).toHaveBeenCalledTimes(2));
+
+    resolveLatest({
+      data: encodeFunctionResult({
+        abi: SWAP_EXECUTOR_ABI,
+        functionName: 'swapExactInputWithRoute',
+        result: 2_700n,
+      }),
+    });
+    await expect(staleQueued).resolves.toMatchObject({
+      status: 'unavailable',
+      identity: request(rawQuote(2_000n)).identity,
+    });
+    await expect(latest).resolves.toMatchObject({
+      status: 'ready',
+      snapshot: {
+        quotedAmountOut: '3000',
+        simulatedAmountOut: '2700',
+      },
+    });
+    expect(callRouteFiRpcWithFailover).toHaveBeenCalledTimes(2);
+  });
+
   it('keeps an expired snapshot available while the same identity revalidates', () => {
     const current = request();
     expect(resolveAccountAwareOutputState(current, {

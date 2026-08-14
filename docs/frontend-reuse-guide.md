@@ -201,6 +201,8 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 
 ## 维护规则
 
+- `account-aware-output-simulation.ts` 以 chain/account scope 单飞，并只运行活跃请求结束时最新的 queued identity；RouteFi stale quote 刷新后，提交控制器还要在原 deadline 内等待新身份对应的账户 protection 等既有依赖再重试。该等待只约束 Swap，不得拦截精准授权的 `resetApproval` / `approve` 钱包请求。
+- allowance receipt 强制刷新不得消费与其碰撞的安静核对结果：不论安静读取开始于 stale 标记之前还是之后，都要在旧读取退出后补做一次链上读取，再以新 revision 收敛 CTA。
 - 新共享入口只记录“能力、唯一入口、关键边界”，不要复制实现细节和阶段性验收过程。
 - 文件移动或能力移除时同步修正本索引；需要真实钱包、真实 App、链上写入或真实样本的候选验收放入 `manual-verification/`，不要写在复用指南里。
 - 新增依赖、SDK、大 ABI、图片或 manualChunks 变更后执行 build 和首屏边界检查。

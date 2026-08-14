@@ -211,6 +211,30 @@ describe('useSwapSubmit', () => {
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
   });
 
+  it('waits for refreshed account protection before retrying a RouteFi submit', async () => {
+    runSwapSubmitMock.mockReset();
+    const input = readyRouteFiInput({
+      accountProtectionRequired: true,
+      accountProtectionReady: true,
+    });
+    runSwapSubmitMock
+      .mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+        input.accountProtectionReady = false;
+        runtimeInput.setStatus('previewLoading');
+      })
+      .mockResolvedValueOnce(undefined);
+    render(<Harness input={input} />);
+
+    fireEvent.click(screen.getByText('submit'));
+
+    await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
+    await new Promise((resolve) => window.setTimeout(resolve, 40));
+    expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
+
+    input.accountProtectionReady = true;
+    await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(2));
+  });
+
   it('starts a fresh quote wait window after a confirmed approval', async () => {
     let now = 1_000;
     const nowSpy = vi.spyOn(Date, 'now').mockImplementation(() => now);

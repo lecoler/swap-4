@@ -436,7 +436,11 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       recordSubmittedTrade,
       markSwapSubmittedSuccess,
     };
-    if (input.activeSwapMode === 'fourmeme' || input.activeSwapMode === 'flap') {
+    if (
+      input.activeSwapMode === 'fourmeme'
+      || input.activeSwapMode === 'flap'
+      || input.activeSwapMode === 'openfour'
+    ) {
       const refreshedInternal = await refreshExecutablePreview(activeWallet.account);
       if (refreshedInternal.quoteResult.sourceId !== input.activeSwapMode) {
         throw new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED');

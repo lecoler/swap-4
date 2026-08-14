@@ -147,15 +147,14 @@ FourMeme 最新官方集成文档和 Helper3 ABI 已明确提供：
 为原生币的池继续走现有 TokenManager 直连路径，不调用只适用于 ERC-20 募集池的 Helper
 桥接方法。
 
-最新官方 API 文档同时确认 Helper3 支持 TokenManager V1/V2，并提供四个 `sellForEth`
-重载。本计划使用不带第三方费率、可显式指定 `from` 和 `to` 的重载：
+最新官方 API 文档同时确认 Helper3 支持 TokenManager V1/V2，并提供多个 `sellForEth`
+重载。2026-08-14 对生产 Helper 复核确认六参数 `from/to` 重载回滚 `TO`，因此实现固定使用
+不带第三方费率的官方四参数重载：
 
 ```solidity
 sellForEth(
   uint256 origin,
   address token,
-  address from,
-  address to,
   uint256 amount,
   uint256 minFunds
 )
@@ -420,8 +419,8 @@ interface InternalQuoteIntent {
 2. 校验 `quote` 与初始化时的 `actualRaisedToken` 一致；
 3. `calcEthOut(quote, raisedOutput)` 估算最终 BNB 输出；
 4. 只对最终 BNB 输出应用一次当前有效滑点；
-5. 使用可显式指定 `from` 与 `to` 的 `sellForEth` 官方重载；
-6. `from` 和 BNB 接收地址都固定为当前钱包；
+5. 使用生产只读复核通过的四参数 `sellForEth(origin, token, amount, minFunds)` 官方重载；
+6. Helper 从交易发送账户拉取代币，并把 BNB 返回交易发送账户；
 7. 交易不携带 `value`；
 8. 不设置第三方费率或第三方 fee recipient。
 
@@ -644,7 +643,8 @@ pnpm run build
 
 已同步 `project-rules.md`、`project-status.md` 和 `frontend-reuse-guide.md`：首次仍切实际募集币，
 只有初始化确认并携带显式 execution identity 后才允许 BNB 双向交易；Flap Exact Output 继续禁用，
-FourMeme 原生桥接 Exact Output 禁用；OpenFour 未纳入本功能。真实主网授权、买入和卖出仍需单独
+FourMeme 原生桥接 Exact Output 禁用；OpenFour 未纳入 2026-08-13 的原始功能范围，后续于
+2026-08-14 另行补充 wrapped-native 结算、execution identity 与转账探针。真实主网授权、买入和卖出仍需单独
 人工验收与用户逐项授权，本计划不会自动执行。
 
 ## 13. 实施结果（2026-08-13）

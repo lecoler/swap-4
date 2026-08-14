@@ -916,4 +916,69 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({ quote: refreshedQuote }));
     expect(submitSwapTxMock).toHaveBeenCalledOnce();
   });
+
+  it('revalidates the OpenFour execution identity before submitting a cached trade', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'openfour-stale',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+    };
+    const internalIntent = {
+      kind: 'openfour' as const,
+      mainTokenAddress: fourMemeMain.address,
+      actualRaisedTokenAddress: fourMemeRaised.address,
+      settlementPreference: 'raised' as const,
+      direction: 'sell' as const,
+      executionRoute: 'raised-direct' as const,
+      sessionKey: `56:openfour:${fourMemeMain.address}`,
+      capabilityRevision: 'openfour-revision-1',
+    };
+    const staleQuote: QuoteResult = {
+      sourceId: 'openfour',
+      requestKey: 'openfour-stale-key',
+      inputAmount: '1',
+      outputAmount: '100',
+      routeLabel: 'OpenFour',
+      routeTokens: [fourMemeMain.address, fourMemeRaised.address],
+      preview,
+      raw: { kind: 'openfour' },
+    } as QuoteResult;
+    const staleFinalQuote: FinalQuote = {
+      finalQuoteId: 'openfour-stale-final',
+      needApprove: false,
+      swapTx,
+    };
+    requestQuoteFromRegistryMock.mockRejectedValueOnce(new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED'));
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(staleFinalQuote);
+    submitSwapTxMock.mockResolvedValueOnce(`0x${'5'.repeat(64)}`);
+    const setStatus = vi.fn();
+
+    await runSwapSubmit(buildInput({
+      activeSwapMode: 'openfour',
+      isPreviewFresh: true,
+      preview,
+      quoteResult: staleQuote,
+      finalQuote: staleFinalQuote,
+      status: 'readyToSwap',
+      tokenIn: fourMemeMain,
+      tokenOut: fourMemeRaised,
+      internalIntent,
+      internalIntentKey: [
+        internalIntent.kind,
+        internalIntent.mainTokenAddress,
+        internalIntent.actualRaisedTokenAddress,
+        internalIntent.settlementPreference,
+        internalIntent.direction,
+        internalIntent.executionRoute,
+        internalIntent.sessionKey,
+        internalIntent.capabilityRevision,
+      ].join(':'),
+      setStatus,
+    }));
+
+    expect(requestQuoteFromRegistryMock).toHaveBeenCalledOnce();
+    expect(buildFinalQuoteForSourceMock).not.toHaveBeenCalled();
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenLastCalledWith('error');
+  });
 });

@@ -29,6 +29,7 @@ const snapshots = new Map<string, SwapAllowanceSnapshot>();
 const listeners = new Set<(contextKey: string, snapshot: SwapAllowanceSnapshot) => void>();
 const inFlight = new Map<string, {
   revision: number;
+  quiet: boolean;
   promise: Promise<SwapAllowanceSnapshot>;
 }>();
 
@@ -143,6 +144,9 @@ async function readSnapshot(input: SwapAllowanceContext & {
     if (!input.force) return pending.promise;
     try {
       await pending.promise;
+      if (!input.quiet && pending.quiet) {
+        return readSnapshot(input);
+      }
       const current = snapshots.get(key);
       if (current?.status === 'ready') return current;
     } catch {
@@ -200,7 +204,7 @@ async function readSnapshot(input: SwapAllowanceContext & {
     .finally(() => {
       if (inFlight.get(key)?.revision === revision) inFlight.delete(key);
     });
-  inFlight.set(key, { revision, promise });
+  inFlight.set(key, { revision, quiet: input.quiet === true, promise });
   return promise;
 }
 

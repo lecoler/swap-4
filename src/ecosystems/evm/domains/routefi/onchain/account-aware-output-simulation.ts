@@ -27,6 +27,7 @@ const inFlightByScope = new Map<string, {
   identity: string;
   promise: Promise<AccountAwareOutputSimulationOutcome>;
 }>();
+const latestIdentityByScope = new Map<string, string>();
 
 function freshnessMs(chainId: number): number {
   const chain = getChain(chainId);
@@ -125,6 +126,7 @@ export async function simulateAccountAwareOutput(
   request: AccountAwareOutputRequest,
   now: () => number = Date.now,
 ): Promise<AccountAwareOutputSimulationOutcome> {
+  latestIdentityByScope.set(request.scopeKey, request.identity);
   // 同一 chain/account 只允许一个账户模拟。等待期间可能有更新的 identity 抢先入队，
   // 因此必须重新检查 map，不能在第一次 await 后直接覆盖仍在执行的请求。
   while (true) {
@@ -132,10 +134,20 @@ export async function simulateAccountAwareOutput(
     if (!current) break;
     if (current.identity === request.identity) return current.promise;
     await current.promise.catch(() => undefined);
+    if (latestIdentityByScope.get(request.scopeKey) !== request.identity) {
+      return {
+        status: 'unavailable',
+        identity: request.identity,
+        retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS,
+      };
+    }
   }
   const promise = executeAccountAwareOutputSimulation(request, now).finally(() => {
     if (inFlightByScope.get(request.scopeKey)?.promise === promise) {
       inFlightByScope.delete(request.scopeKey);
+    }
+    if (latestIdentityByScope.get(request.scopeKey) === request.identity) {
+      latestIdentityByScope.delete(request.scopeKey);
     }
   });
   inFlightByScope.set(request.scopeKey, { identity: request.identity, promise });
@@ -144,4 +156,5 @@ export async function simulateAccountAwareOutput(
 
 export function clearAccountAwareOutputSimulationForTests(): void {
   inFlightByScope.clear();
+  latestIdentityByScope.clear();
 }

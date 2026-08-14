@@ -160,6 +160,42 @@ describe('swap allowance snapshot', () => {
     });
   });
 
+  it('reruns a receipt refresh when a quiet read starts after invalidation', async () => {
+    await ensureSwapAllowanceSnapshot({
+      ...context,
+      read: async () => 0n,
+    });
+    markSwapAllowanceSnapshotStale(context);
+
+    let resolveQuietRead: ((allowance: bigint) => void) | undefined;
+    const quietRead = vi.fn(() => new Promise<bigint>((resolve) => {
+      resolveQuietRead = resolve;
+    }));
+    const pendingQuietRefresh = refreshSwapAllowanceSnapshotQuietly({
+      ...context,
+      read: quietRead,
+    });
+    await vi.waitFor(() => expect(quietRead).toHaveBeenCalledOnce());
+
+    const receiptRead = vi.fn(async () => 100n);
+    const receiptRefresh = refreshSwapAllowanceSnapshot({
+      ...context,
+      read: receiptRead,
+    });
+    resolveQuietRead?.(0n);
+
+    await pendingQuietRefresh;
+    await expect(receiptRefresh).resolves.toMatchObject({
+      status: 'ready',
+      allowance: 100n,
+    });
+    expect(receiptRead).toHaveBeenCalledOnce();
+    expect(getSwapAllowanceSnapshot(context)).toMatchObject({
+      status: 'ready',
+      allowance: 100n,
+    });
+  });
+
   it('can reconcile a confirmed approval through the selected wallet provider', async () => {
     const readContract = vi.fn(async () => 456n);
     const snapshot = await refreshSwapAllowanceFromApproveTx({
