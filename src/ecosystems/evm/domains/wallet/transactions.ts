@@ -21,6 +21,80 @@ export interface SubmittedTxReceipt {
   status: 'success' | 'reverted';
 }
 
+const WALLET_RECEIPT_POLL_INTERVAL_MS = 1_200;
+
+function parseWalletReceipt(value: unknown): SubmittedTxReceipt | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const status = (value as { status?: unknown }).status;
+  if (status === '0x1' || status === '0x01' || status === 1 || status === 1n || status === 'success') {
+    return { status: 'success' };
+  }
+  if (status === '0x0' || status === '0x00' || status === 0 || status === 0n || status === 'reverted') {
+    return { status: 'reverted' };
+  }
+  return undefined;
+}
+
+async function readWalletReceipt(
+  state: WalletState,
+  hash: `0x${string}`,
+): Promise<SubmittedTxReceipt | undefined> {
+  const receipt = await state.provider.request<unknown>({
+    method: 'eth_getTransactionReceipt',
+    params: [hash],
+  });
+  return parseWalletReceipt(receipt);
+}
+
+function pollWalletReceipt(
+  state: WalletState,
+  hash: `0x${string}`,
+): { promise: Promise<SubmittedTxReceipt>; cancel: () => void } {
+  let cancelled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const promise = new Promise<SubmittedTxReceipt>((resolve, reject) => {
+    const poll = async () => {
+      if (cancelled) return;
+      try {
+        const receipt = await readWalletReceipt(state, hash);
+        if (receipt) {
+          resolve(receipt);
+          return;
+        }
+      } catch (error) {
+        reject(error);
+        return;
+      }
+      if (!cancelled) timer = setTimeout(() => void poll(), WALLET_RECEIPT_POLL_INTERVAL_MS);
+    };
+    void poll();
+  });
+  return {
+    promise,
+    cancel: () => {
+      cancelled = true;
+      if (timer !== undefined) clearTimeout(timer);
+    },
+  };
+}
+
+function firstSuccessfulReceipt(
+  publicReceipt: Promise<SubmittedTxReceipt>,
+  walletReceipt: Promise<SubmittedTxReceipt>,
+): Promise<SubmittedTxReceipt> {
+  return new Promise((resolve, reject) => {
+    let failures = 0;
+    let latestError: unknown;
+    const rejected = (error: unknown) => {
+      failures += 1;
+      latestError = error;
+      if (failures === 2) reject(latestError);
+    };
+    publicReceipt.then(resolve, rejected);
+    walletReceipt.then(resolve, rejected);
+  });
+}
+
 async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitTxOptions = {}): Promise<`0x${string}`> {
   const resolvedTx = applyGasOverridesToTx(tx, options.gasOverrides ?? {});
   const transactionType = getChain(state.chainId).transactionType;
@@ -111,5 +185,20 @@ export async function submitBatchedFinalQuote(
 export async function waitForSubmittedTxReceipt(state: WalletState, hash: unknown): Promise<SubmittedTxReceipt> {
   const txHash = normalizeEvmTxHash(hash);
   const client = createPublicReadClient(state.chainId);
-  return client.waitForTransactionReceipt({ hash: txHash });
+  try {
+    const walletReceipt = await readWalletReceipt(state, txHash);
+    if (walletReceipt) return walletReceipt;
+  } catch {
+    return client.waitForTransactionReceipt({ hash: txHash });
+  }
+
+  const walletPolling = pollWalletReceipt(state, txHash);
+  try {
+    return await firstSuccessfulReceipt(
+      client.waitForTransactionReceipt({ hash: txHash }),
+      walletPolling.promise,
+    );
+  } finally {
+    walletPolling.cancel();
+  }
 }

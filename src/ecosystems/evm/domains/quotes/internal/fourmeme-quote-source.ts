@@ -241,7 +241,9 @@ async function readFourMemeTokenTaxRates(
   tokenAddress: `0x${string}`,
   template: bigint,
 ) {
-  if (!isFourMemeNewTaxToken(template)) return undefined;
+  if (!isFourMemeNewTaxToken(template)) {
+    return resolveFourMemeTokenTaxRates({ template, buyRate: undefined, sellRate: undefined });
+  }
   const [buyRate, sellRate] = await Promise.all([
     client.readContract({
       address: tokenAddress,

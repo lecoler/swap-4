@@ -80,11 +80,19 @@ export async function runSwapSubmitController(
       }
     : currentRuntimeInput;
   const outcome = await runtime.runSwapSubmit(runtimeInput);
+  if (outcome === 'user-rejected') {
+    session.complete(session.sessionId);
+    return;
+  }
   if (outcome === 'tax-retry') {
     taxCoordinator ??= await import('./swap-handler-tax-submit');
     const expectedContextKey = taxCoordinator.handlerTaxSubmitContextKey(getCurrent());
     if (await taxCoordinator.refreshAndWaitForExecutableHandlerTaxQuote(getCurrent, expectedContextKey)) {
-      await runtime.runSwapSubmit({ ...getCurrent(), setStatus });
+      const retryOutcome = await runtime.runSwapSubmit({ ...getCurrent(), setStatus });
+      if (retryOutcome === 'user-rejected') {
+        session.complete(session.sessionId);
+        return;
+      }
     } else {
       session.transition(session.sessionId, 'failed');
       return;
@@ -117,6 +125,21 @@ export async function runSwapSubmitController(
       session.transition(session.sessionId, 'failed');
       return;
     }
+  }
+
+  if (!routeFiSubmit && approvalFlow && lastRuntimeStatus === 'previewLoading') {
+    session.transition(session.sessionId, 'waitingDependencies');
+    const readiness = await import('./swap-submit-readiness');
+    const refreshed = await readiness.preparePostApprovalSwapSubmit(
+      getCurrent,
+      currentQuoteResult?.sourceId,
+      Date.now() + readiness.POST_APPROVAL_SUBMIT_WAIT_MS,
+    );
+    if (!refreshed) {
+      session.transition(session.sessionId, 'failed');
+      return;
+    }
+    setStatus(getCurrent().finalQuote?.needApprove ? 'approveReady' : 'readyToSwap');
   }
 
   if (

@@ -9,6 +9,7 @@ import {
 } from '../../src/ecosystems/evm/features/swap/page/swap-handler-tax-submit';
 import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { SubmitAttemptController } from '../../src/ecosystems/evm/features/swap/page/use-swap-submit-attempt';
 
 const runSwapSubmitMock = vi.hoisted(() => vi.fn());
 const waitForHandlerTaxMock = vi.hoisted(() => vi.fn());
@@ -301,6 +302,64 @@ describe('useSwapSubmit', () => {
     };
 
     await waitFor(() => expect(setStatus).toHaveBeenCalledWith('readyToSwap'));
+    expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('uses the shared post-approval readiness flow for an internal quote', async () => {
+    runSwapSubmitMock.mockReset();
+    const quoteKey = taxQuoteKey(100);
+    const setStatus = vi.fn();
+    const requestExecutableQuoteRefresh = vi.fn((expectedQuoteKey?: string) => {
+      input.currentQuoteKey = expectedQuoteKey ?? '';
+      input.executablePreviewKey = expectedQuoteKey ?? '';
+      input.preview = { previewQuoteId: 'fourmeme-refreshed', quoteSide: 'EXACT_INPUT' };
+      input.quoteResult = {
+        sourceId: 'fourmeme',
+        requestKey: expectedQuoteKey,
+      } as UseSwapSubmitInput['quoteResult'];
+      input.allowanceReady = true;
+      input.finalQuote = {
+        finalQuoteId: 'fourmeme-post-approval-ready',
+        needApprove: false,
+        swapTx: { to: usdt.address, data: '0x1234' },
+      };
+    });
+    const input = readyRouteFiInput({
+      activeSwapMode: 'fourmeme',
+      quoteResult: {
+        sourceId: 'fourmeme',
+        requestKey: quoteKey,
+      } as UseSwapSubmitInput['quoteResult'],
+      setStatus,
+      requestExecutableQuoteRefresh,
+    });
+    runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+      runtimeInput.setStatus('approvalPending');
+      input.currentQuoteKey = '';
+      input.executablePreviewKey = '';
+      input.preview = undefined;
+      input.finalQuote = undefined;
+      runtimeInput.setStatus('previewLoading');
+    });
+    const complete = vi.fn();
+    const attempt: SubmitAttemptController = {
+      state: { phase: 'waitingDependencies', intent: 'approve', sessionId: 1, intentKey: 'four', startedAt: 1 },
+      current: { current: { phase: 'waitingDependencies', intent: 'approve', sessionId: 1, intentKey: 'four', startedAt: 1 } },
+      start: vi.fn(() => 1),
+      transition: vi.fn(),
+      complete,
+    };
+    function InternalAttemptHarness() {
+      const { submit } = useSwapSubmit(input, attempt);
+      return <button type="button" onClick={() => submit('approve')}>internal-submit</button>;
+    }
+    render(<InternalAttemptHarness />);
+
+    fireEvent.click(screen.getByText('internal-submit'));
+
+    await waitFor(() => expect(requestExecutableQuoteRefresh).toHaveBeenCalledWith(quoteKey));
+    await waitFor(() => expect(setStatus).toHaveBeenCalledWith('readyToSwap'));
+    await waitFor(() => expect(complete).toHaveBeenCalledWith(1));
     expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
   });
 

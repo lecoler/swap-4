@@ -158,7 +158,9 @@ export async function preloadSwapSubmitDependencies(): Promise<void> {
   ]);
 }
 
-export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | 'tax-retry'> {
+export type SwapSubmitOutcome = void | 'tax-retry' | 'user-rejected';
+
+export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubmitOutcome> {
   const currentGasOverrides = (): GasSpeedOverrides => (
     input.gasPriceWei ? { gasPrice: input.gasPriceWei } : {}
   );
@@ -479,7 +481,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
         description: message,
         status: 'failed',
       });
-      return;
+      return 'user-rejected';
     }
     if (submitError instanceof Error && submitError.message === 'ROUTEFI_ACCOUNT_OUTPUT_STALE') {
       input.setFinalQuote(undefined);

@@ -296,7 +296,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     prepareRouteFiTransactionMock.mockResolvedValueOnce({ ...swapTx, gas: '240000' });
     submitSwapTxMock.mockRejectedValueOnce({ code: 4001, message: 'User rejected the request.' });
 
-    await runSwapSubmit(buildInput({
+    const outcome = await runSwapSubmit(buildInput({
       quoteResult: quote,
       preview,
       routeFiRecipient: wallet.account,
@@ -306,6 +306,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     }));
 
     expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({ recipient: wallet.account }));
+    expect(outcome).toBe('user-rejected');
     expect(setStatus).toHaveBeenLastCalledWith('previewReady');
     expect(setError).toHaveBeenLastCalledWith('用户已取消');
   });
@@ -349,7 +350,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       },
     });
 
-    await runSwapSubmit(buildInput({
+    const outcome = await runSwapSubmit(buildInput({
       activeSwapMode: 'fourmeme',
       currentQuoteKey: quote.requestKey,
       executablePreviewKey: quote.requestKey,
@@ -366,8 +367,71 @@ describe('swap submit runtime RouteFi fast path', () => {
     }));
 
     expect(setStatus).toHaveBeenCalledWith('approving');
+    expect(outcome).toBe('user-rejected');
     expect(setStatus).toHaveBeenLastCalledWith('previewReady');
     expect(setError).toHaveBeenLastCalledWith('用户已取消');
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
+  });
+
+  it('hands a confirmed internal approval back to the shared quote readiness flow', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'fourmeme-approved-preview',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+    };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setExecutablePreviewKey = vi.fn();
+    const setFinalQuote = vi.fn();
+    const setStatus = vi.fn();
+    const input = buildInput({
+      activeSwapMode: 'fourmeme',
+      isPreviewFresh: true,
+      preview,
+      requestExecutableQuoteRefresh,
+      setExecutablePreviewKey,
+      setFinalQuote,
+      setStatus,
+      status: 'approveReady',
+      submitIntent: 'approve',
+      tokenIn: fourMemeMain,
+      tokenOut: fourMemeRaised,
+    });
+    const quote: QuoteResult = {
+      sourceId: 'fourmeme',
+      requestKey: input.currentQuoteKey,
+      inputAmount: '1',
+      outputAmount: '100',
+      routeLabel: 'FourMeme',
+      routeTokens: [fourMemeMain.address, fourMemeRaised.address],
+      preview,
+      raw: { kind: 'fourmeme' },
+    } as QuoteResult;
+    const approvalQuote: FinalQuote = {
+      finalQuoteId: 'fourmeme-approved-final',
+      needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approveTx: { to: fourMemeMain.address, data: '0x1234' },
+      swapTx,
+    };
+    input.quoteResult = quote;
+    input.finalQuote = approvalQuote;
+    input.latestSwapAsyncContextRef.current = {
+      quoteKey: input.currentQuoteKey,
+      tokenInAddress: fourMemeMain.address.toLowerCase(),
+      tokenOutAddress: fourMemeRaised.address.toLowerCase(),
+      account: wallet.account.toLowerCase(),
+    };
+    requestQuoteFromRegistryMock.mockResolvedValueOnce(quote);
+    buildFinalQuoteForSourceMock.mockResolvedValue(approvalQuote);
+
+    await runSwapSubmit(input);
+
+    expect(submitApproveTxMock).toHaveBeenCalledOnce();
+    expect(waitForSubmittedTxReceiptMock).toHaveBeenCalledOnce();
+    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
+    expect(setFinalQuote).toHaveBeenLastCalledWith(undefined);
+    expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
 

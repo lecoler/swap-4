@@ -29,6 +29,10 @@
   滑点、FourMeme Helper 无 `TO` 的卖出重载，以及 OpenFour wrapped-native 的 BNB 买卖身份门禁。
   OpenFour ERC-20 quoteAsset 仍只允许实际募集币；买入前新增 Vault 主代币只读转账探针，用于提前
   拦截报价成功但实际会在 `SafeERC20` 转出阶段回滚的异常池。
+- 2026-08-14 FourMeme 常规模板的直接报价与提交前重报价已补齐协议确认的买入、卖出、转账 0 税，
+  与首轮聚合报价保持一致且不调用 New TaxToken 专属税率 ABI。内盘普通交易被钱包取消后会明确结束
+  当前提交会话并在新报价收敛后恢复交易按钮；内盘授权 receipt 后与 RouteFi 共用同一 post-approval
+  readiness，并增加钱包 Provider 与公共 RPC 并行确认，避免单个公共节点落后时卡在等待授权确认。
 - 2026-08-14 已用 BSC 主网只读调用确认 Cheese 样本
   `0x6977804F1B60068Fd2F575BfD647a90739c36666` 与
   `0xD012eb2C6bae391DF55cce8Fdd3D642311d66666` 均为 `tokenType == 0` 无税模板。此类模板没有税率
@@ -141,10 +145,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - RouteFi 报价与 Handler 当前价是两个独立 direct `eth_call` 调度任务。提交前
   统一校验余额、allowance、Gas、钱包能力、当前链和报价身份；普通授权、需要
   reset 的授权、EIP-5792 原子批量和 receipt 后复查共享同一 readiness 模型。
-  独立授权成功后会以最新调度上下文刷新 executable quote，并等待新的 allowance
-  decision 一并完成；期间显示“准备交易中”，失败可重试，不再回落或卡在旧的
-  “检查授权中”状态。receipt 强制复查与周期静默核对并发时，旧 revision 的读取结果会被
-  丢弃并立即补做一次真实 allowance 读取，不再让成功授权停在 pending/checking。
+  RouteFi 与内盘等 standard 来源的独立授权成功后都会先回到统一控制器，以最新调度上下文刷新
+  executable quote，并等待新的 allowance decision 一并完成；期间显示“准备交易中”，失败可重试，
+  不再回落或卡在旧的“检查授权中”状态。receipt 强制复查与周期静默核对并发时，旧 revision 的读取结果会被
+  丢弃并立即补做一次真实 allowance 读取；receipt 同时接受公共 RPC 和钱包 Provider 的只读终态，
+  不再让成功授权停在 pending/checking。
 - BSC FourMeme、Flap 内盘支持实际募集币直连和官方单交易 BNB 双向结算；首次进入仍先归一化为
   实际募集币，用户主动选 BNB 后才启用显式执行快照。FourMeme ERC-20 募集池通过官方 Helper
   完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；Flap 与 FourMeme 原生桥接均

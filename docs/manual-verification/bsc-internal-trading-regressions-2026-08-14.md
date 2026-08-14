@@ -21,7 +21,7 @@
 | --- | --- | --- |
 | Cheese `0x6977804F1B60068Fd2F575BfD647a90739c36666` | BSC 主网 PoolManager 返回进行中、`tokenType == 0`、原生 BNB 募集；合约未暴露税率方法 | 识别为协议已确认的 0 税模板；不调用税率 ABI、不展示 0% 税率行，自动滑点继续按 0 税加公共缓冲计算 |
 | Cheese `0xD012eb2C6bae391DF55cce8Fdd3D642311d66666` | BSC 主网 PoolManager 返回进行中、`tokenType == 0`、原生 BNB 募集；合约未暴露税率方法 | 与其他 Cheese 无税模板使用同一规范化路径；税率方法不存在不再显示为测税失败 |
-| FourMeme `0xaa9a88884b7C743DBe8BD6337d230bd89aCF4444` | 常规曲线代币，方向税为已知 `0` | 不展示 0% 税率行；自动滑点按 0 税加公共缓冲计算 |
+| FourMeme `0xaa9a88884b7C743DBe8BD6337d230bd89aCF4444` | 常规曲线代币，方向税为已知 `0` | 聚合报价、直接报价与提交前重报价都保留买入/卖出/转账 0 税，不调用 New TaxToken 税率 ABI；不展示 0% 税率行，自动滑点按 0 税加公共缓冲计算 |
 | OpenFour `0xD328bd0d511E711C66D5A4a99C6BaEd350a2fFFf` | Helper 报价成功，但真实 Vault 对主代币的 `transfer` 只读调用回滚，Core 买入随之报 `SafeERC20: low-level call failed` | 初始化买入时用真实 Vault 做最小单位只读转账探针；失败后沿用现有不可交易状态，不进入授权/提交 |
 | FourMeme `0x21eE0d0262C1255F23D3138aA7Dec6551948fFFF` | 合约 bytecode 与 checksum 有效，实际募集币为 `0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436`；六参数 Helper 卖出重载回滚 `TO`，四参数官方重载只读模拟成功 | 切换为四参数重载，spender 仍是 `trySell` 返回的 TokenManager，交易 target 仍是 Helper；提交前重新报价沿用内盘 `FROM_INPUT`，不再误入 RouteFi 常用币门禁 |
 
@@ -41,6 +41,13 @@
   停留在“已提交，等待确认”或“检查授权中”。
 - 内盘授权在广播前由钱包取消时必须复用 EVM 共享拒签恢复：即使 `4001` 被包装在通用 JSON-RPC
   错误内，也不得写入 pending，必须释放 `SubmitAttempt` 并保留当前可执行报价、恢复授权按钮。
+- 内盘普通交易在广播前由钱包取消时遵守同一恢复约束：`runSwapSubmit()` 返回明确的
+  `user-rejected` 结果，控制器结束当前 `SubmitAttempt`；后续同上下文报价收敛后交易按钮必须恢复，
+  不得保留“交易提交中”禁用态。
+- 内盘授权成功 receipt 后不得在 standard runtime 内自行维护第二套授权按钮状态；必须交回共享
+  post-approval readiness，按原 source 等待 executable quote、allowance snapshot 与 final decision。
+  receipt 读取同时监听钱包 Provider 和选中公共 RPC 的只读结果，任一先返回可信终态即可解除
+  “已提交，等待确认”。
 - Cheese 池类型图标使用 `/assets/pools/cheesepad.webp`，尺寸 `64×64`，满足静态图片预算。
 - Cheese 仅对 `tokenType == 3` 加入可失败的买卖税率读取；其他 token type 必须直接投影为已知
   0 税。税币两项读取均失败时保持 unavailable 并隐藏税率，不得伪装为已确认 0 税。

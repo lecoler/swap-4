@@ -139,6 +139,19 @@ export async function runExistingStandardSubmit(
         )
       : undefined;
     const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
+    const handOffPostApprovalRefresh = async (approveTx: FinalQuote['approveTx']) => {
+      await refreshSwapAllowanceFromApproveTx({
+        chainId: input.chainId,
+        account: activeWallet.account,
+        approveTx,
+      }).catch(() => undefined);
+      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return;
+      input.setFinalQuote(undefined);
+      input.setExecutablePreviewKey('');
+      input.setStatus('previewLoading');
+      // 与 RouteFi 一致：返回 controller 切到 waitingDependencies 后，再由共享
+      // post-approval readiness 发起同上下文报价和 allowance/final decision 重建。
+    };
     if (existingPending) {
       input.setStatus('approvalPending');
       const receipt = await waitForSubmittedTxReceipt(activeWallet, existingPending.txHash);
@@ -151,13 +164,8 @@ export async function runExistingStandardSubmit(
         removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, existingPending.txHash);
         throw new Error('SWAP_APPROVE_REVERTED');
       }
-      await refreshSwapAllowanceFromApproveTx({
-        chainId: input.chainId,
-        account: activeWallet.account,
-        approveTx: existingPending.tx,
-      });
       removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, existingPending.txHash);
-      input.setStatus('previewReady');
+      await handOffPostApprovalRefresh(existingPending.tx);
       return true;
     }
     let submittedApprovalHash: `0x${string}` | undefined;
@@ -243,31 +251,7 @@ export async function runExistingStandardSubmit(
       });
       removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, approveHash);
     }
-    await refreshSwapAllowanceFromApproveTx({
-      chainId: input.chainId,
-      account: activeWallet.account,
-      approveTx: selectedApprovalTx,
-    });
-    if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return true;
-
-    const { approveTx: _approvedTx, approveTxs: _approvedTxs, ...approvedFinalQuote } = currentFinalQuote;
-    let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
-    if (input.quoteResult && input.tokenIn && input.tokenOut) {
-      const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
-      const recheckedFinalQuote = await buildFinalQuoteForSource({
-        chainId: input.chainId,
-        quote: input.quoteResult,
-        inputToken: input.tokenIn,
-        outputToken: input.tokenOut,
-        account: activeWallet.account,
-        approvalMode: input.approvalMode,
-        allowanceMode: 'cache-only',
-      });
-      nextFinalQuote = recheckedFinalQuote;
-    }
-    if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return true;
-    input.setFinalQuote(nextFinalQuote);
-    input.setStatus(nextFinalQuote.needApprove ? 'approveReady' : 'readyToSwap');
+    await handOffPostApprovalRefresh(selectedApprovalTx);
     return true;
   }
 

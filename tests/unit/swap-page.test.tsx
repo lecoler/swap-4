@@ -3020,6 +3020,76 @@ describe('SwapPage quote timing', () => {
     expect(screen.queryByRole('button', { name: '授权已提交，等待确认' })).toBeNull();
   });
 
+  it('restores the internal trade action when the wallet cancels before broadcasting', async () => {
+    const internalSpender = getFourMemeContracts(56)?.contract;
+    if (!internalSpender) throw new Error('BSC FourMeme contract must be configured for this test');
+    mockInternalFinalQuote(defaultFinalQuote);
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => ({
+      ...mockQuoteResult(context, options.requestKey),
+      sourceId: 'fourmeme',
+      routeLabel: 'FourMeme',
+      raw: {
+        kind: 'fourmeme',
+        contracts: { contract: internalSpender },
+      },
+      internalDetails: {
+        kind: 'fourmeme',
+        progressRate: 30,
+        status: 0,
+      },
+    }));
+    vi.mocked(executeAggregateReadPlan).mockImplementation(async (input) => {
+      const result = await mockAggregateReadPlan(input);
+      for (const [id, item] of Object.entries(result.items)) {
+        if (!id.startsWith('allowance.')) continue;
+        item.value = 10n ** 30n;
+        result.values[id] = 10n ** 30n;
+      }
+      return result;
+    });
+    vi.mocked(submitSwapTx).mockRejectedValueOnce({
+      code: -32603,
+      message: 'Internal JSON-RPC error.',
+      data: {
+        originalError: {
+          code: 4001,
+          message: 'Request cancelled by user',
+        },
+      },
+    });
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, usdt, taxedToken);
+    handlerPoolTypesMock.detect.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: 'fourmeme',
+    });
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, taxedToken]));
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(0);
+    fireEvent.click(screen.getByRole('button', { name: '交易' }));
+    await flushDynamicImports();
+    await flushEffects();
+    await advanceTimersAndFlush(0);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(0);
+
+    expect(submitSwapTx).toHaveBeenCalledOnce();
+    const tradeButton = screen.getByRole('button', { name: '交易' }) as HTMLButtonElement;
+    expect(tradeButton.disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: '交易提交中' })).toBeNull();
+  });
+
   it('keeps the internal token and raised token on opposite sides during rapid switches', async () => {
     saveCustomToken(taxedToken);
     storeTokenSelection(56, taxedToken, usdt);

@@ -185,6 +185,37 @@ describe('FourMemeQuoteSource', () => {
     });
   });
 
+  it('keeps regular FourMeme tokens as a confirmed zero-tax quote', async () => {
+    readContractMock.mockImplementation(async ({ functionName }) => {
+      if (functionName === '_tokenInfos') {
+        return [ZERO_ADDRESS, usdt.address, 1n, 0n, 1000n, 0n, 0n, 500n, 0n, 0n, 0n, 0n, 0n];
+      }
+      if (functionName === 'trySell') {
+        return [getFourMemeContracts(56)!.contract, usdt.address, 10n * 10n ** 18n, 0n];
+      }
+      throw new Error(`unexpected ${functionName}`);
+    });
+
+    const quote = await new FourMemeQuoteSource().quote(
+      fourContext(),
+      { requestKey: 'four-regular-zero-tax' },
+    );
+
+    expect(quote.internalDetails).toMatchObject({
+      taxRateText: undefined,
+      autoSlippageTaxRateText: '0',
+      buyTaxBps: 0,
+      sellTaxBps: 0,
+      transferTaxBps: 0,
+    });
+    expect(readContractMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ functionName: 'feeRateBuy' }),
+    );
+    expect(readContractMock).not.toHaveBeenCalledWith(
+      expect.objectContaining({ functionName: 'feeRateSell' }),
+    );
+  });
+
   it('rejects a helper quote whose raised-token identity changed', async () => {
     readContractMock.mockImplementation(async ({ functionName }) => {
       if (functionName === '_tokenInfos') {
