@@ -57,13 +57,15 @@
   Exact Input/Output、V2/V3 Liquidity、静态数据缺失回退、自动化和本地 Chrome
   只读验收。QuoteEngine V4 PoolKey 已注册，真实 V4 Route、Gas、Handler 市价/测税和
   V2 固定 `0.0001 ETH` funded 门禁已通过；前端已切换到科学计数价格 ABI，零精度 Monkey
-  极小正价格不再被 X18 截断为零。旧 V1 Handler 与余额继续冻结，等待用户明确提取命令。
+  极小正价格不再被 X18 截断为零。旧 V1 Handler 主币已于 2026-08-13 完成提取并回读为零，
+  历史地址只保留在迁移记录中审计。
   仓库尚未记录用户签名写入和生产发布验收证据，因此当前生产部署范围仍单独标记。
 
 ## 发布与验收结论
 
-此前文档中保留的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币
-路由、Robinhood 主网接入、公告后端和静态 JSON 文本国际化 v2 前端计划均已实施；
+此前文档中保留的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币路由、
+Robinhood 主网接入、七链 Handler 现价精度迁移、FourMeme / Flap BNB 双向内盘、公告后端和
+静态 JSON 文本国际化 v2 前端计划均已实施；
 完成计划已从 `plans/` 删除。静态文本国际化后端 v2 数据契约仍单独标记为待后端实现。
 用户已于 2026-08-04 确认既有逐链人工验收清单完成且结果无误。
 Robinhood 当前人工清单见
@@ -80,12 +82,12 @@ Robinhood 当前人工清单见
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
 | BSC（56） | RouteFi、FourMeme/OpenFour/Flap/Cheese、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 当前仓库 Profile：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；回滚/待提取旧 Handler：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算与主网小额钱包验收完成；Cheese 新 Handler 已部署、充值、切入仓库配置并通过本地真实 RPC 桌面/移动端验收；正式发布和 24 小时观察待执行，旧 Handler 余额未提取 |
-| Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
-| Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
-| Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
-| PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、三 RPC 真实余额门禁与前端切换通过；旧 Handler 余额尚未提取 |
-| X Layer（196） | RouteFi（含官方 Uniswap V3）；Uniswap V2/V3、PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity；科学计数现价 V2 | `0xd8E86f547dfD20328536F80db59aAE73D800037E` | 价格 V2 已部署、固定充值、双 RPC 真实余额门禁与前端切换通过；旧 Handler 余额尚未提取，真实钱包写入待回归 |
-| Robinhood（4663） | 已实现：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity、科学计数现价 V2 | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` | V2 部署、固定充值、真实余额门禁与前端切换通过；旧 V1 余额尚未提取，当前生产发布证据单独待记录 |
+| Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
+| Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
+| Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
+| PGP（860621） | RouteFi、Type-0 legacy 钱包提交；PGPSwap V2 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、三 RPC 真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
+| X Layer（196） | RouteFi（含官方 Uniswap V3）；Uniswap V2/V3、PotatoSwap/DYORSwap/XLS/OKIE V2 Liquidity；科学计数现价 V2 | `0xd8E86f547dfD20328536F80db59aAE73D800037E` | 价格 V2 已部署、固定充值、双 RPC 真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零，真实钱包写入待回归 |
+| Robinhood（4663） | 已实现：RouteFi V2/V3/V4、Exact Input/Output、Uniswap V2/V3 Liquidity、科学计数现价 V2 | `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1` | V2 部署、固定充值、真实余额门禁与前端切换通过；旧 V1 主币已提取并回读为零，当前生产发布证据单独待记录 |
 | Solana | 独立 Swap runtime、钱包连接、Token-2022、风险与交易记录 | 不适用 | 生产启用；既有自动化和真实钱包验收记录通过 |
 
 同一 Handler 地址出现在多条链时仍是不同网络上的独立部署，所有配置、缓存、
@@ -358,6 +360,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   网络、选币、历史、图表和风险等变量长内容继续使用共享档位。
 - 首屏、首次报价、Bundle、RPC、各链 Handler 与静态资源均有独立脚本门禁；
   当前预算和测量方法见 [`performance-budget.md`](performance-budget.md)。
+- 生产 `build` 固定先执行完整单元/组件测试；新增功能必须同步增加覆盖主要路径和关键边界的测试，
+  缺陷修复必须增加回归用例。浏览器交互、响应式布局和跨页面流程继续由 `check:full` 的 E2E 补充。
 - CSS/交互兼容门禁现同时解析经典启动脚本并拒绝箭头函数、现代声明、默认参数、
   可选链、模板字符串、BigInt 字面量等旧 WebView 无法解析的语法，同时固定 Vite
   开发源码、开发依赖预构建和生产构建的 ES2020 目标及静态白屏降级标记。

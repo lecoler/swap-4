@@ -1,6 +1,6 @@
 # Robinhood RouteFi Handler
 
-本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。前端已切换到完成部署、固定充值与真实余额门禁的价格 V2 Handler `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`。旧 V1 Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 仅保留在迁移快照中供回滚与未来提取主币；当前未执行提取。
+本目录包含 Robinhood（Chain ID `4663`）专用的 RouteFi Handler、候选验证、部署记录和资产提取工具。前端已切换到完成部署、固定充值与真实余额门禁的价格 V2 Handler `0x75F3b572816b0f3519E8f10243a3eF2c4d2D39d1`。旧 V1 Handler `0xF8E8bbb159D552Af62A1085Ae18F90d70F7c8D17` 的主币已于 2026-08-13 提取并回读为零，历史地址仅保留在迁移快照中审计。
 
 ## 固定依赖
 
@@ -152,8 +152,7 @@ pnpm run withdraw:handler:robinhood -- --native --confirm-handler <旧Handler地
 pnpm run withdraw:handler:robinhood -- --native --confirm-handler <旧Handler地址> --execute --confirm-preview <预览哈希>
 ```
 
-本次迁移只授权未来提取旧 Handler 主币；ERC-20 提取不在范围内，必须另行明确授权。
-Robinhood native 待提取任务现已登记到
-`../../scripts/tmp/withdraw-old-handler-native-batch.mjs`。该总入口当前源码锁定，只记录
-Robinhood 为 ready；必须等其他六链完成同样迁移并取得用户统一执行命令后，才允许串行
-执行七链提取。
+旧 Handler 主币提取已通过交易
+`0x94834b1e88f71fdf5a3fccfa5e3014ad3789743889a32f66d8f6b53488cedb7b` 完成并回读为零；
+迁移记录只作为审计事实，已完成任务不得再次广播。ERC-20 提取从未包含在该次授权中，任何新的
+资产操作仍必须另行取得明确授权。

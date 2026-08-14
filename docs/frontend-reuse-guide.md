@@ -19,6 +19,7 @@
 - WebStorm 当前代码格式是项目格式事实源；`eslint.config.js` 只固化与现有格式一致且不会冲突的空格、分号、尾逗号、JSX 引号等规则，不使用 ESLint 重排 WebStorm 的续行缩进或统一业务文案引号。
 - `pnpm run lint` 检查全项目 JavaScript、TypeScript 与 TSX；`pnpm run lint:fix` 仅修复 ESLint 可安全处理的格式问题。
 - `pnpm run check` 已包含 lint，新增代码不得通过禁用整类规则绕过检查。
+- 新功能必须与单元/组件测试一同交付，缺陷修复必须补充对应回归用例；浏览器交互、响应式布局和跨页面流程按风险追加 E2E。`pnpm run build` 会先执行完整 `test:unit`，因此任何既有功能回归都会在生产构建前阻断。
 
 ## 目录边界
 

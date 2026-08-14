@@ -2,7 +2,7 @@
 
 本目录是 Ethereum Mainnet（Chain ID `1`）的 RouteFi Handler。当前源码候选由 Base Handler 按链级常量最小改造，采用 internal-anchor 展示价格、严格反向 V2/V3 Route 测税、owner 提款与调用方 RouteFi 合约运行时代码检查。
 
-当前状态：科学计数 internal-anchor V2 Handler 已部署至 `0xE1710aFa506B405F99A8c6800087a63aab00148D`，部署交易为 `0xc45a6025a361c03d4a4cd65d1852faa8b21501822c4b69d5b8096fd33fb1b941`。receipt、creation/runtime 指纹、immutable owner、EIP-1967 代理槽、内部 WETH 锚定价格与真实余额三阶段测税均已通过。充值交易 `0x36ad293dbda8dc7803ebdf87985b170e02065dff41402ce470bb7a21c71bdfc0` 已转入精确 `0.0001 ETH`，前端生产 Profile 已原子切换到新地址、`getTokenPricesV2` 与科学计数 schema；旧 Handler 主币尚未提取。
+当前状态：科学计数 internal-anchor V2 Handler 已部署至 `0xE1710aFa506B405F99A8c6800087a63aab00148D`，部署交易为 `0xc45a6025a361c03d4a4cd65d1852faa8b21501822c4b69d5b8096fd33fb1b941`。receipt、creation/runtime 指纹、immutable owner、EIP-1967 代理槽、内部 WETH 锚定价格与真实余额三阶段测税均已通过。充值交易 `0x36ad293dbda8dc7803ebdf87985b170e02065dff41402ce470bb7a21c71bdfc0` 已转入精确 `0.0001 ETH`，前端生产 Profile 已原子切换到新地址、`getTokenPricesV2` 与科学计数 schema；上一版 Handler 主币已于 2026-08-13 提取并回读为零。
 
 ## 链级差异
 

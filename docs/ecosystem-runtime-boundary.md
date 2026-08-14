@@ -50,7 +50,7 @@
 
 - `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、七条可选 EVM 链的 RPC、RouteFi/Handler 合约、链级常用 token 地址、静态数据配置/Manifest/cache/banner 路径、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
 - 同一检查会拒绝 `dist/index.html` 中的 `./` 相对资源路径，保证根路径部署及尾斜杠 SPA 路由统一从 `/assets/**` 加载静态资源。
-- 同一脚本会把 `SwapPage-*.js` 限制在 `20KB + 1280B` gzip；新增 128B 只用于税币 Exact Output 的 tax/market 可执行身份。脚本继续沿静态 import 图禁止 `evm-viem`、`read-multicall`、`public-read-client`、`aggregate-read-plan` 和 BSC 内盘初始化 effect；内盘初始化 host 只在 selection 确认内盘模式后动态挂载，地址校验仍保持异步加载。
+- 同一脚本会把 `SwapPage-*.js` 限制在 `20KiB + 3840B`（24,320B）gzip；新增静态预算只允许承载税币 Exact Output 与账户实际到账保护的轻量身份/readiness 接线。脚本继续沿静态 import 图禁止 `evm-viem`、`read-multicall`、`public-read-client`、`aggregate-read-plan` 和 BSC 内盘初始化 effect；内盘初始化 host 只在 selection 确认内盘模式后动态挂载，地址校验仍保持异步加载。
 - 同一脚本要求生产构建恰好生成 `evm-viem` 与 `evm-crypto` 两个 vendor
   chunk，组合 gzip 不超过 75KiB。
 - `pnpm run report:evm-runtime-experiments` 用 programmatic Vite build 比较

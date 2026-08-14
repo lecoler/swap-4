@@ -1,6 +1,6 @@
 # Base Handler
 
-本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。科学计数价格 V2 Handler 已部署至 `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`，充值固定 `0.0001 ETH` 测税样本并完成前端生产切换；旧 Handler 仅保留在迁移快照中，尚未提取主币。
+本目录包含 Base 主网专用 Handler 源码、部署前后只读验证、外部部署地址记录和资产提取工具。科学计数价格 V2 Handler 已部署至 `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042`，充值固定 `0.0001 ETH` 测税样本并完成前端生产切换；上一版 Handler 主币已于 2026-08-13 提取并回读为零，历史地址仅保留在迁移快照中审计。
 
 ## 当前能力
 
@@ -103,4 +103,4 @@ pnpm run withdraw:handler:base -- --token <代币地址> --confirm-token <同一
 - Base Sequencer Uptime Feed 已通过 Base 官方 RPC 与 PublicNode 的 proxy/runtime/round/aggregator 校验；Sequencer-down 状态覆盖返回 `SEQUENCER_UNAVAILABLE` 和零价格。
 - 部署后 USDC 的 `0.0001 ETH` V2/V3 direct-reverse 向量已使用合约真实预充值余额通过买入、卖出、转账三阶段 `eth_call`，`statusBits=7`、`failedStage=0`，调用前后链上余额保持 `0.0001 ETH`。
 - 部署后提款只读门禁确认：owner 在零余额时返回 `NoNativeToWithdraw`，非 owner 返回 `Unauthorized`；临时余额覆盖下 owner 成功、非 owner 仍返回 `Unauthorized`，真实链上余额未改变。
-- 充值交易 `0x903e791cff04dc86e2ef945985ce914a97fdce2d3bb5f553992020d986acfcd4` 已成功向当前 Handler 转入精确 `0.0001 ETH`；部署前、部署后、充值余额与前端科学计数 ABI 接入门禁均已通过。后续不得自动追加充值或提高样本上限，旧 Handler 主币提取必须等待用户统一命令。
+- 充值交易 `0x903e791cff04dc86e2ef945985ce914a97fdce2d3bb5f553992020d986acfcd4` 已成功向当前 Handler 转入精确 `0.0001 ETH`；部署前、部署后、充值余额与前端科学计数 ABI 接入门禁均已通过。后续不得自动追加充值或提高样本上限；上一版 Handler 提取已经完成，不得再次广播。

@@ -6,7 +6,7 @@
   "packageManager": "pnpm@11.9.0",
   "scripts": {
     "dev": "pnpm run check:rpc-config && vite",
-    "build": "pnpm run check:static-assets && pnpm run check:css-compat && pnpm run check:storage-keys && tsc --noEmit && vite build && pnpm run check:flex-gap-build && pnpm run check:internal-rpc-leak && pnpm run check:first-screen-runtime",
+    "build": "pnpm run test:unit && pnpm run check:static-assets && pnpm run check:css-compat && pnpm run check:storage-keys && tsc --noEmit && vite build && pnpm run check:flex-gap-build && pnpm run check:internal-rpc-leak && pnpm run check:first-screen-runtime",
     "package:zip": "powershell -NoProfile -ExecutionPolicy Bypass -File ./scripts/package-build.ps1",
     "preview": "vite preview --host 0.0.0.0",
     "measure:first-screen": "node scripts/measure-first-screen.mjs",
@@ -137,7 +137,7 @@
     "check:prod-logs": "node scripts/assert-no-dev-event-log.mjs",
     "check:i18n": "node scripts/assert-i18n-english-keys.mjs",
     "check:first-screen-runtime": "node scripts/assert-first-screen-runtime-boundary.mjs --strict",
-    "check": "pnpm run lint && pnpm run test:unit && pnpm run check:rpc-config && pnpm run check:i18n && pnpm run build && pnpm run check:prod-logs",
+    "check": "pnpm run lint && pnpm run check:rpc-config && pnpm run check:i18n && pnpm run build && pnpm run check:prod-logs",
     "check:full": "pnpm run check && pnpm run test:e2e"
   },
   "dependencies": {

@@ -1,6 +1,6 @@
 # Arbitrum One Handler
 
-本目录保存 Arbitrum One（Chain ID `42161`）的 RouteFi internal-anchor Handler、部署记录与只读验证工具。科学计数价格 V2 Handler `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` 已部署、精确充值 `0.0001 ETH` 并通过 funded 门禁；前端生产 Profile 使用同一已验收地址，旧 Handler 主币尚未提取。
+本目录保存 Arbitrum One（Chain ID `42161`）的 RouteFi internal-anchor Handler、部署记录与只读验证工具。科学计数价格 V2 Handler `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` 已部署、精确充值 `0.0001 ETH` 并通过 funded 门禁；前端生产 Profile 使用同一已验收地址，上一版 Handler 主币已于 2026-08-13 提取并回读为零。
 
 ## 行为边界
 

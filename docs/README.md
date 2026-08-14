@@ -2,16 +2,17 @@
 
 更新时间：2026-08-14
 
-本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付
-契约。Robinhood Chain 主网接入与静态 JSON 文本国际化 v2 前端计划已经完成实现并删除，
-稳定结论已归入当前规则、状态和复用说明；当前保留 EVM Swap 内嵌持仓收益模块、RouteFi
-账户动态税与实际到账保护、七链 Handler 现价精度迁移尾项、BSC FourMeme / Flap 内盘 BNB
-买卖，以及 BSC Cheese Handler 接入开发计划。静态文本 v1、静态数据 IndexedDB 迁移仍是
-两项有明确触发条件的兼容清理待办。
-BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handler 部署和 P4 固定充值；新地址已
-通过链上 funded 只读验收，但尚未切换，生产 Handler 仍保持原地址。FourMeme / Flap BNB 双向内盘支持的
-主网小额真实钱包验收也已由用户确认完成。旧计划和已完成清单原文由 Git 历史保存，不再作为
-当前事实源。
+本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付契约。已经完成的
+Robinhood、静态 JSON 文本国际化 v2、七链 Handler 现价精度迁移及 FourMeme / Flap BNB 双向内盘
+计划均已删除，稳定结论归入当前规则、状态和复用说明；当前只保留 EVM Swap 内嵌持仓收益模块、
+RouteFi 账户动态税与实际到账保护，以及尚待正式发布和稳定观察的 BSC Cheese Handler 计划。
+静态文本 v1、静态数据 IndexedDB 迁移仍是两项有明确触发条件的兼容清理待办。
+
+BSC Cheese 新 Handler `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已完成部署、固定充值、
+funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器联调；正式发布、发布后回归与 24 小时
+稳定观察尚未执行。切换前 Handler `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` 的主币仍未提取，
+提取只能在用户基于当次新鲜预览明确授权后独立执行。旧计划和已完成清单原文由 Git 历史保存，
+不再作为当前事实源。
 
 ## 推荐阅读顺序
 
@@ -28,7 +29,7 @@ BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handl
 
 | 分类 | 文档 | 用途 |
 | --- | --- | --- |
-| 项目治理 | [`project-rules.md`](project-rules.md) | 长期边界与禁止恢复的方向 |
+| 项目治理 | [`project-rules.md`](project-rules.md) | 当前有效的长期边界、测试与维护规则 |
 | 项目治理 | [`project-status.md`](project-status.md) | 当前生产状态、功能范围与验收结论 |
 | 项目治理 | [`todos.md`](todos.md) | 有明确触发条件、暂不能执行的后续清理事项 |
 | 前端开发 | [`frontend-reuse-guide.md`](frontend-reuse-guide.md) | 目录、共享组件、hooks、工具与交易流程索引 |
@@ -41,9 +42,7 @@ BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handl
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
 | 开发计划 | [`plans/evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md) | RouteFi 用户态只读模拟、账户动态自动滑点、三级降级与授权顺序方案 |
-| 开发计划 | [`plans/multichain-handler-price-precision-upgrade-plan.md`](plans/multichain-handler-price-precision-upgrade-plan.md) | 七链 Handler 高精度现价、部署、预充值、前端切换与旧主币提取顺序 |
-| 开发计划 | [`plans/bsc-fourmeme-flap-native-bnb-trading-plan.md`](plans/bsc-fourmeme-flap-native-bnb-trading-plan.md) | BSC FourMeme / Flap 内盘募集币与 BNB 双向买卖、选币和单交易协议门槛 |
-| 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 池识别、Handler 现价、Exact Input、新旧 Handler 迁移、稳定窗口与旧余额门禁 |
+| 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 当前实现边界、正式发布与稳定观察剩余事项，以及旧 Handler 独立提取边界 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
 | 安全记录 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署与 funded 门禁记录 |
@@ -52,22 +51,21 @@ BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handl
 | 后端交付 | [`backend/static-json-content-i18n-v2.md`](backend/static-json-content-i18n-v2.md) | Ranking 与 Announcements 静态文本国际化 v2 接口和数据契约 |
 | 后端交付 | [`backend/token-list-v2-routing.md`](backend/token-list-v2-routing.md) | EVM Token List `v2Routing` 字段、校验、发布与回滚契约 |
 
-## 本次整理后的目录状态
+## 当前目录状态
 
-- `plans/` 中的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币、
-  Robinhood Chain 主网接入和静态 JSON 文本国际化 v2 前端计划均已完成并删除；稳定结论已归入
-  当前规则、状态和专项规范。
+- `plans/` 中的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币、Robinhood Chain、
+  静态 JSON 文本国际化 v2、七链 Handler 现价精度迁移及 FourMeme / Flap BNB 双向内盘计划均已
+  完成并删除；稳定结论已归入当前规则、状态和专项规范。
 - `plans/` 当前保留尚未实施或仍有后续阶段的
   [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)、
   [`evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md)、
-  [`bsc-fourmeme-flap-native-bnb-trading-plan.md`](plans/bsc-fourmeme-flap-native-bnb-trading-plan.md)，
-  [`bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md)，
-  以及已经完成前端切换但仍停在旧主币提取强制停点的
-  [`multichain-handler-price-precision-upgrade-plan.md`](plans/multichain-handler-price-precision-upgrade-plan.md)。
+  以及仍待正式发布与稳定观察的
+  [`bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md)。
   这些计划不代表未记录的生产能力，也不构成任何链上交易授权。
 - `todos.md` 当前登记静态文本 v1 与静态数据 IndexedDB 迁移兼容清理；未满足各条目中的版本和数据条件前不得执行。
-- `manual-verification/` 当前只保留 Robinhood 的真实写入与生产发布验收项；代码实现
-  完成不等同于仓库已经取得外部签名交易和线上发布证据。
+- `manual-verification/` 当前保留 Robinhood 的真实写入与生产发布验收，以及 BSC 账户动态自动滑点
+  的剩余生产构建、recipient、自动开关、授权后重验和真实小额交易项目；已完成的 BSC 内盘只读
+  回归记录已归入当前规则和状态。代码实现完成不等同于仓库已经取得外部签名交易和线上发布证据。
 - 公告后端增量计划已被统一静态 JSON 发布契约吸收并删除。
 - Token List `v2Routing` 文档由一次性升级说明收敛为持续发布契约。
 
@@ -83,7 +81,11 @@ BSC Cheese 内盘已完成前端、迁移工具、部署前验收、P3 新 Handl
 - 自动化无法覆盖的真实钱包、真实 App、链上写入或真实样本验收统一进入
   `manual-verification/`；完成后删除清单并汇总结论。
 - 新增共享组件、hook、工具或流程入口时更新 `frontend-reuse-guide.md`。
+- 每个新增功能必须同步增加单元/组件测试，缺陷修复必须增加回归测试；浏览器交互或跨页面流程按风险
+  增加 E2E。`pnpm run build` 固定先执行完整 `test:unit`，测试失败不得继续生产构建。
 - 旧设备问题确认根因并修复后，必须把可复用故障模式、共享落点和新增门禁归入
   `legacy-device-compatibility.md`，不得只在任务总结或 `project-status.md` 留一次性记录。
 - 性能文档只保留最近一次可复现结果，历史测量从 Git 或本地 `.tmp` 查询。
 - 直接交付后端的当前契约只放在 `backend/`，已完成的增量计划不长期保留。
+- 文档只保留当前规则、事实与待办；功能完成或约束对象消失时，同一任务内清理对应计划、清单、
+  索引和历史负向提醒，过程与旧措辞统一从 Git 追溯。

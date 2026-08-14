@@ -9,7 +9,7 @@ Handler、部署记录与只读验证工具。当前 V2 Handler 已部署至
 [`0x20933d53…386bd3eb`](https://web3.okx.com/zh-hans/explorer/x-layer/evm/tx/0x20933d53c67bc22e4ff8e00cebcf10da7a3cd3ac652b119c892ea2b6386bd3eb)
 已验证为 owner 发出的空 calldata 精确 `0.001 OKB` 转账。双 RPC 的科学
 计数现价与真实余额三阶段测税均通过，调用前后余额不变。前端生产入口已
-切换到 V2；旧 Handler 主币仍保留，等待用户明确提取命令。
+切换到 V2；上一版 Handler 主币已于 2026-08-13 提取并回读为零。
 
 ## 行为边界
 

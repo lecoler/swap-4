@@ -25,7 +25,7 @@ pnpm run dev
 pnpm run build
 ```
 
-构建会依次完成静态资源预算、CSS/交互兼容、TypeScript、Vite、内部 RPC 泄漏和首屏 runtime 边界检查，并将生产产物保留在 `dist`；该命令不会自动生成或移动 ZIP。
+构建会先运行完整单元/组件回归，再依次完成静态资源预算、CSS/交互兼容、TypeScript、Vite、内部 RPC 泄漏和首屏 runtime 边界检查，并将生产产物保留在 `dist`；任一测试或门禁失败都会停止构建。该命令不会自动生成或移动 ZIP。
 
 需要发布压缩包时，直接执行：
 
@@ -82,7 +82,7 @@ Git 检查点或前端构建。GoPlus 与 GeckoTerminal 使用代码内固定的
 | 脚本 | 作用 |
 | --- | --- |
 | `dev` | 校验 RPC 配置后启动 Vite 开发服务器。 |
-| `build` | 执行静态资源与 CSS/交互兼容检查、TypeScript 检查、Vite 生产构建、flex-gap 内容 hash 产物校验、内部 RPC 泄漏扫描和严格首屏边界检查；产物保留在 `dist`，不生成 ZIP。 |
+| `build` | 先执行全部单元/组件测试，再执行静态资源与 CSS/交互兼容检查、TypeScript 检查、Vite 生产构建、flex-gap 内容 hash 产物校验、内部 RPC 泄漏扫描和严格首屏边界检查；产物保留在 `dist`，不生成 ZIP。 |
 | `package:zip` | 校验 Telegram Bot 配置，按本地日期递增版本，执行完整生产构建，命名/校验 ZIP、移动到发布目录并推送到指定频道；只有全部推送成功才推进 Git 检查点。 |
 | `preview` | 在 `0.0.0.0` 启动 Vite 生产产物预览服务。 |
 | `measure:first-screen` | 使用 Playwright 测量首屏加载；默认访问 `http://127.0.0.1:4173/`，可用 `FIRST_SCREEN_URL` 覆盖，结果写入 `.tmp/first-screen-load-latest.json`。 |
@@ -113,7 +113,7 @@ Git 检查点或前端构建。GoPlus 与 GeckoTerminal 使用代码内固定的
 | `check:prod-logs` | 扫描构建产物，阻止开发日志和调试标记进入生产包。 |
 | `check:i18n` | 校验英文 key 及简中、繁中翻译模块的一致性。 |
 | `check:first-screen-runtime` | 严格校验首屏 chunk、CSS、SDK 和跨生态静态依赖预算。 |
-| `check` | 依次执行 lint、单元测试、RPC、国际化、生产构建及生产日志检查；不会生成或移动 ZIP。 |
+| `check` | 依次执行 lint、RPC、国际化、生产构建及生产日志检查；单元/组件测试由 `build` 统一执行一次，不会重复运行，也不会生成或移动 ZIP。 |
 | `check:full` | 在 `check` 基础上继续运行全部 E2E 测试，作为发布前完整门禁。 |
 
 ### Handler 合约工具
@@ -162,7 +162,7 @@ Git 检查点或前端构建。GoPlus 与 GeckoTerminal 使用代码内固定的
 | `test:handler:arbitrum-withdraw` | 测试 Arbitrum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
 | `test:handler:pgp-withdraw` | 测试 PGP 空/外部部署记录以及 PGA/ERC-20 提款脚本的双重地址确认保护。 |
 | `test:handler:xlayer-withdraw` | 测试 X Layer 空/外部部署记录以及 OKB/ERC-20 提款脚本的双重地址确认保护。 |
-| `test:handler-withdraw-batch` | 测试七链旧 Handler 主币暂存队列、Robinhood 完整地址、缺失链门禁、native-only 参数与批量执行源码锁。 |
+| `test:handler-withdraw-batch` | 测试 Handler 旧主币暂存队列、BSC Cheese 待提取项、其余已完成迁移记录、native-only 参数与批量执行源码锁。 |
 | `withdraw:handler-bnb` | 读取 `ca/bsc/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
 | `withdraw:handler:base` | 只从 `ca/base/.env` 读取 Base RPC 与 owner 私钥，从版本化外部部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后发送提款交易。 |
 | `withdraw:handler:ethereum` | 只从 `ca/ethereum/.env` 读取 Ethereum RPC 与 owner 私钥，从版本化部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后才允许发送提款交易。 |

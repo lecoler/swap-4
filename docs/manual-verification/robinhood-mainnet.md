@@ -3,8 +3,8 @@
 更新时间：2026-08-08
 
 状态：仓库接入实现已完成；价格 V2 Handler 已部署、固定充值并切换前端，真实 V4、极小
-价格和 funded 只读验收通过。旧 V1 Handler 主币未提取，等待用户明确命令；真实签名 Swap/
-Liquidity 与生产发布继续作为独立外部验收项记录。
+价格和 funded 只读验收通过。旧 V1 Handler 主币已提取并回读为零；真实签名 Swap/Liquidity
+与生产发布继续作为独立外部验收项记录。
 
 本记录对应 chain ID `4663`。仓库执行者只进行了本地生产构建、浏览器交互和
 只读 RPC/`eth_call`，没有点击交易提交、调用钱包签名、广播交易、授权或发送资产。
@@ -23,7 +23,8 @@ Liquidity 与生产发布继续作为独立外部验收项记录。
   `getTokenPricesV2`。零精度 Monkey `0x8156EDd920Be55E364B49Cb95d2b3327d16bEF60`
   返回 `OK`、`POOL_SPOT` 与非零科学计数价格，不再被旧 X18 返回格式截断为零；
 - 前端切换 commit：`1c92a751b84766e8414c0a1857f556ccf557a638`；
-- 旧 V1 Handler、部署与余额证据保留在迁移快照；本轮没有发送旧 Handler 提取交易。
+- 旧 V1 Handler、部署与余额证据保留在迁移快照；主币已于 2026-08-13 通过交易
+  `0x94834b1e88f71fdf5a3fccfa5e3014ad3789743889a32f66d8f6b53488cedb7b` 提取并回读为零。
 
 本次 V2 切换重新执行 `validate:handler:robinhood:price`、
 `validate:handler:robinhood:funded`、`pnpm run check` 与完整 E2E：`269 files / 1936 tests`
