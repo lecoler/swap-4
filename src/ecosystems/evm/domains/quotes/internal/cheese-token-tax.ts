@@ -1,5 +1,6 @@
 import type { InternalTokenTaxRates } from './internal-token-tax';
 
+const CHEESE_TAX_TOKEN_TYPE = 3;
 const MAX_TAX_BPS = 10_000;
 
 export const cheeseTokenTaxAbi = [
@@ -27,13 +28,24 @@ function toTaxBps(value: unknown): number | null {
     : null;
 }
 
+export function isCheeseTaxTokenType(tokenType: number): boolean {
+  return tokenType === CHEESE_TAX_TOKEN_TYPE;
+}
+
 export function resolveCheeseTokenTaxRates(input: {
+  tokenType: number;
   buyTaxBps: unknown;
   sellTaxBps: unknown;
-}): InternalTokenTaxRates {
-  return {
+}): InternalTokenTaxRates | undefined {
+  if (!isCheeseTaxTokenType(input.tokenType)) {
+    // Non-tax Cheese templates do not expose the optional tax ABI. The revert is a known 0-tax path.
+    return { buyTaxBps: 0, sellTaxBps: 0, transferTaxBps: 0 };
+  }
+
+  const rates: InternalTokenTaxRates = {
     buyTaxBps: toTaxBps(input.buyTaxBps),
     sellTaxBps: toTaxBps(input.sellTaxBps),
     transferTaxBps: 0,
   };
+  return rates.buyTaxBps !== null || rates.sellTaxBps !== null ? rates : undefined;
 }

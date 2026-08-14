@@ -9,7 +9,7 @@ import {
   requireTradeableCheeseRuntime,
 } from './cheese-quote-model';
 import { cheeseQuoteAbi } from './cheese-quote-abi';
-import { cheeseTokenTaxAbi } from './cheese-token-tax';
+import { cheeseTokenTaxAbi, isCheeseTaxTokenType } from './cheese-token-tax';
 import { resolveInternalPool } from './internal-pool-resolver';
 import { createInternalPublicClient } from './internal-public-client';
 
@@ -57,7 +57,7 @@ export class CheeseQuoteSource implements QuoteSource {
     }
     const inputAmount = BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals));
     const quoteFunction = match.isSell ? 'quoteSellBondingCurve' : 'quoteBuyBondingCurve';
-    const taxReads = runtime.tokenType === 3
+    const taxReads = isCheeseTaxTokenType(runtime.tokenType)
       ? Promise.all([
           client.readContract({
             address: runtime.token,

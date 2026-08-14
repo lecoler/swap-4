@@ -29,6 +29,11 @@
   滑点、FourMeme Helper 无 `TO` 的卖出重载，以及 OpenFour wrapped-native 的 BNB 买卖身份门禁。
   OpenFour ERC-20 quoteAsset 仍只允许实际募集币；买入前新增 Vault 主代币只读转账探针，用于提前
   拦截报价成功但实际会在 `SafeERC20` 转出阶段回滚的异常池。
+- 2026-08-14 已用 BSC 主网只读调用确认 Cheese 样本
+  `0x6977804F1B60068Fd2F575BfD647a90739c36666` 与
+  `0xD012eb2C6bae391DF55cce8Fdd3D642311d66666` 均为 `tokenType == 0` 无税模板。此类模板没有税率
+  ABI 属于正常能力边界，前端现统一记录为已知 0 税、隐藏 0 税率行并保持自动滑点生效；仅
+  `tokenType == 3` 读取可选的买卖税率。
 - 2026-08-04 Honeypot 风险检测已兼容 GetPairs 成功返回空数组或没有当前链
   有效 pair 的代币：保留最高流动性 pair 优先路径，无 pair 时改为携带
   `chainID` 与 `forceSimulateLiquidity=true` 调用 IsHoneypot；pair 发现请求失败

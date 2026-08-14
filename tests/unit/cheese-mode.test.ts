@@ -16,7 +16,7 @@ import {
 
 const mainToken: Token = {
   chainId: 56,
-  address: '0x6977804f1b60068fd2f575bfd647a90739c36666',
+  address: '0x6977804F1B60068Fd2F575BfD647a90739c36666',
   symbol: 'CHEESE',
   decimals: 18,
 };
@@ -124,6 +124,31 @@ describe('Cheese mode', () => {
       inputAmount: 1n,
     });
     expect(noTaxPlan.items).toHaveLength(4);
+  });
+
+  it('keeps a non-tax Cheese template as confirmed zero tax for automatic slippage', () => {
+    const quote = buildCheeseQuoteResultFromAggregate({
+      context: context(bnb),
+      requestKey: 'cheese-zero-tax-buy',
+      match: match(),
+      raisedToken: bnb,
+      runtime: runtime(),
+      values: {
+        'cheese.pool': pool(),
+        'cheese.quoteExactInput': 1_000n,
+        'cheese.progressBps': 4_500n,
+        'cheese.graduationQuote': 1_000n,
+      },
+    });
+
+    expect(quote.internalDetails).toMatchObject({
+      kind: 'cheese',
+      taxRateText: undefined,
+      autoSlippageTaxRateText: '0',
+      buyTaxBps: 0,
+      sellTaxBps: 0,
+      transferTaxBps: 0,
+    });
   });
 
   it('maps official quote and pool fields into the shared internal details without deducting tax twice', () => {

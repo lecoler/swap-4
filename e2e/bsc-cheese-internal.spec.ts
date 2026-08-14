@@ -8,18 +8,34 @@ import { connectMockWallet, getMockWalletTransactions, installMockWallet } from 
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const CHEESE_TOKEN = '0xC1ECb71022d432f2DAdF40851784769491df6666';
+// User-provided BSC sample, verified against the Cheese PoolManager and BSC mainnet RPC on 2026-08-14.
+const CHEESE_ZERO_TAX_TOKEN = '0x6977804F1B60068Fd2F575BfD647a90739c36666';
 const CHEESE_POOL_MANAGER = '0xD9CcE715619fA9082d21375B6B37A3a0d99138F4';
 
-async function setupCheesePage(page: Page, viewport: { width: number; height: number }) {
+async function setupCheesePage(
+  page: Page,
+  viewport: { width: number; height: number },
+  cheese: {
+    token: `0x${string}`;
+    tokenType: number;
+    buyTaxBps?: bigint;
+    sellTaxBps?: bigint;
+  } = {
+    token: CHEESE_TOKEN,
+    tokenType: 3,
+    buyTaxBps: 100n,
+    sellTaxBps: 100n,
+  },
+) {
   await page.setViewportSize(viewport);
   await installMockWallet(page, { mockRpc: false });
   await mockBscRpc(page, {
     cheese: {
-      token: CHEESE_TOKEN,
+      token: cheese.token,
       quoteToken: ZERO_ADDRESS,
-      tokenType: 3,
-      buyTaxBps: 100n,
-      sellTaxBps: 100n,
+      tokenType: cheese.tokenType,
+      buyTaxBps: cheese.buyTaxBps,
+      sellTaxBps: cheese.sellTaxBps,
     },
   });
   await mockGeckoTerminal(page);
@@ -43,7 +59,7 @@ async function setupCheesePage(page: Page, viewport: { width: number; height: nu
       'w.swapTokens.v1:56',
       JSON.stringify({ tokenIn: native, tokenOut: token.toLowerCase() }),
     );
-  }, [CHEESE_TOKEN, ZERO_ADDRESS]);
+  }, [cheese.token, ZERO_ADDRESS]);
   await page.goto('/');
   await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
   await page.getByLabel('支付').fill('0.001');
@@ -82,4 +98,15 @@ test('BSC Cheese internal details remain usable on a mobile viewport', async ({ 
   await expect(page.getByRole('strong').filter({ hasText: /^50%$/ })).toBeVisible();
   await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
   await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
+});
+
+test('BSC Cheese non-tax templates keep automatic slippage active without a tax row', async ({ page }) => {
+  await setupCheesePage(
+    page,
+    { width: 1280, height: 900 },
+    { token: CHEESE_ZERO_TAX_TOKEN, tokenType: 0 },
+  );
+
+  await expect(page.getByText('1%（自动）')).toBeVisible();
+  await expect(page.locator('.tax-pill')).toHaveCount(0);
 });

@@ -4,6 +4,7 @@ import {
   resolveFlapTokenTaxRates,
   resolveFourMemeTokenTaxRates,
 } from '../../src/ecosystems/evm/domains/quotes/internal/internal-token-tax';
+import { resolveCheeseTokenTaxRates } from '../../src/ecosystems/evm/domains/quotes/internal/cheese-token-tax';
 
 describe('internal token tax', () => {
   it('reads FourMeme token8 buy and sell percentage units as separate basis-point rates', () => {
@@ -72,5 +73,35 @@ describe('internal token tax', () => {
 
   it('keeps unknown tax reads distinct from a confirmed zero rate', () => {
     expect(resolveFlapTokenTaxRates({})).toBeUndefined();
+  });
+
+  it('marks Cheese non-tax templates as a known zero-tax path', () => {
+    const rates = resolveCheeseTokenTaxRates({
+      tokenType: 0,
+      buyTaxBps: undefined,
+      sellTaxBps: undefined,
+    });
+
+    expect(rates).toEqual({ buyTaxBps: 0, sellTaxBps: 0, transferTaxBps: 0 });
+    expect(buildInternalTaxDetails(rates, false)).toMatchObject({
+      taxRateText: undefined,
+      autoSlippageTaxRateText: '0',
+      buyTaxBps: 0,
+      sellTaxBps: 0,
+      transferTaxBps: 0,
+    });
+  });
+
+  it('keeps failed Cheese tax-token reads distinct from a confirmed zero rate', () => {
+    expect(resolveCheeseTokenTaxRates({
+      tokenType: 3,
+      buyTaxBps: undefined,
+      sellTaxBps: undefined,
+    })).toBeUndefined();
+    expect(resolveCheeseTokenTaxRates({
+      tokenType: 3,
+      buyTaxBps: 100n,
+      sellTaxBps: 200n,
+    })).toEqual({ buyTaxBps: 100, sellTaxBps: 200, transferTaxBps: 0 });
   });
 });

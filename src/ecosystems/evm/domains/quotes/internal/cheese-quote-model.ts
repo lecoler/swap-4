@@ -236,12 +236,11 @@ export function buildCheeseQuoteResult(input: {
   const minOutputAmount = applySlippageValue(input.quotedOutputAmount, input.context.slippageBps);
   const routeLabel = buildCheeseRouteLabel();
   const currentRuntime = toCheeseRuntime(pool);
-  const taxDetails = currentRuntime.tokenType === 3
-    ? buildInternalTaxDetails(resolveCheeseTokenTaxRates({
-        buyTaxBps: input.buyTaxBps,
-        sellTaxBps: input.sellTaxBps,
-      }), input.match.isSell)
-    : {};
+  const taxDetails = buildInternalTaxDetails(resolveCheeseTokenTaxRates({
+    tokenType: currentRuntime.tokenType,
+    buyTaxBps: input.buyTaxBps,
+    sellTaxBps: input.sellTaxBps,
+  }), input.match.isSell);
   const mainToken = mainTokenFromContext(input.context, input.match);
   const internalDetails: InternalQuoteDetails = {
     kind: 'cheese',

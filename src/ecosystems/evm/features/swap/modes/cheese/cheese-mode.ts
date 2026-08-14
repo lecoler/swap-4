@@ -8,7 +8,10 @@ import {
   type CheeseRuntime,
 } from '../../../../domains/quotes/internal/cheese-quote-model';
 import { cheeseQuoteAbi } from '../../../../domains/quotes/internal/cheese-quote-abi';
-import { cheeseTokenTaxAbi } from '../../../../domains/quotes/internal/cheese-token-tax';
+import {
+  cheeseTokenTaxAbi,
+  isCheeseTaxTokenType,
+} from '../../../../domains/quotes/internal/cheese-token-tax';
 import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
 import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
@@ -155,7 +158,7 @@ export function buildCheeseAmountRefreshPlan(input: CheeseAmountRefreshInput): A
       id: 'cheese.graduationQuote',
     }),
   ];
-  if (input.runtime.tokenType === 3) {
+  if (isCheeseTaxTokenType(input.runtime.tokenType)) {
     items.push(
       buildCheeseTaxItem({
         runtime: input.runtime,

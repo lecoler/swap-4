@@ -355,15 +355,17 @@ Handler 负责批量识别和展示 spot，不替代 PoolManager 的成交 quote
 | 可售数量 | `max(reserveBase - max(initialBase - totalSellingBase, 0), 0)` |
 | 已募集数量 | `max(reserveQuote - initialQuote, 0)` |
 | 募集目标 | `bondingCurveGraduationQuote(fundManager)` |
-| 买卖税 | 已验证税币的 `BUY_TAX_BPS` / `SELL_TAX_BPS`；读取失败只隐藏税率 |
+| 买卖税 | `tokenType == 3` 使用 `BUY_TAX_BPS` / `SELL_TAX_BPS`；其他模板确认为 0 税；读取失败只隐藏税率 |
 | 最小接收 | `floor(officialQuote * (10000 - slippageBps) / 10000)` |
 
 募集数量、募集目标、报价和余额统一使用池指定 `quoteToken` 的 decimals 与 symbol 格式化；不得
 按 BNB 的 18 位精度或符号写死。
 
-当前样本中 `tokenType == 3` 对应税币，amount plan 只为该类型加入可失败税率读取；无税类型不为
-每轮报价增加两次无意义调用。详情只展示正税率，买入显示 buy tax、卖出显示 sell tax，并把方向
-税率交给现有自动滑点策略。PoolManager 官方 quote 始终是输出基数，不能手工再扣一次税；实现前
+已验证模板中 `tokenType == 3` 对应税币，amount plan 只为该类型加入可失败税率读取；两个读取都
+失败时保持 unavailable 并隐藏税率。`tokenType != 3` 是协议已确认的无税模板，不发起该模板并未
+暴露的 `BUY_TAX_BPS` / `SELL_TAX_BPS` 调用；这类方法不存在或直接回滚属于预期能力边界，必须
+规范化为买入、卖出、转账税均为“已知 0”，而不是测税失败。详情继续隐藏 0 税率行，但已知 0
+必须交给现有自动滑点策略。PoolManager 官方 quote 始终是输出基数，不能手工再扣一次税；实现前
 需要用 1%/2% 固定样本的 `eth_call` 模拟确认官方 quote 与最终到账口径，若发现税已完全计入，
 只保留展示而不重复扩大扣减。
 
@@ -509,6 +511,9 @@ P1/P2 期间按以下方式收敛：
   没有真实 ERC-20 募集池的分支使用 mock/state override，不伪造主网已验证结论；
 - [x] 对 1%/2% 样本用 `eth_call` / state override 确认官方 quote 与税率，并用共享 model 单测确认
   官方 quote 作为唯一输出基数、不在前端重复扣税；
+- [x] 对 `tokenType == 0` 的 `0x6977804F1B60068Fd2F575BfD647a90739c36666` 与
+  `0xD012eb2C6bae391DF55cce8Fdd3D642311d66666` 完成 BSC 主网只读复核，确认税率方法不存在是无税
+  模板的预期行为；共享 model、自动滑点和 Playwright 均按已知 0 税回归；
 - [x] FourMeme、OpenFour、Flap、RouteFi 和 V2 子币的全量单元测试及全量 E2E 回归通过；
 - [x] 使用扩展后的 BSC RPC mock/Playwright 验证 Cheese 完整 UI 的桌面、
   移动端交互；Control Chrome 留到新 Handler 部署后的 P5 实链联调，此阶段不声称生产 Handler
@@ -640,7 +645,8 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
   写缓存，新币对重跑 init 后才写；
 - 快速换向、切币、切链时旧 match/init/quote 立即失效，迟到结果不能覆盖新方向；
 - fund manager、quote token 或 state 漂移时旧 quote 失效；
-- pool/quote/progress/target 任一核心调用失败则报价失败，税率可选调用失败只隐藏税率；
+- pool/quote/progress/target 任一核心调用失败则报价失败；`tokenType == 3` 的税率可选调用失败只
+  隐藏税率，其他 token type 不发起税率调用并直接提供已知 0 税；
 - mode aggregate 与 registry quote source 使用同一 pool normalizer、详情公式和 raw quote identity；
 - 原生募集币买入的 calldata、`value=amountIn` 和免授权路径；
 - ERC-20 募集币买入的 calldata、`value=0`、PoolManager spender 和 allowance 路径；
@@ -650,7 +656,7 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
 - Cheese 原生 MAX 预算、observed gas 更新和 Gas 预留后 `value`；
 - Exact Output、自定义接收地址与陈旧报价禁止提交；
 - 详情进度、可售量、已募集量、目标及 quote token decimals/symbol 的格式化；
-- 0%/1%/2% 买卖方向税率、可选读取失败和不重复扣减官方 quote；
+- 0%/1%/2% 买卖方向税率、无税模板缺少税率 ABI、税币可选读取失败和不重复扣减官方 quote；
 - `resolveQuoteReadyStatus` 仅接受 Cheese `state == 0`；
 - quote source、mode loader 和 approval spender registry 均显式注册 Cheese；
 - FourMeme/OpenFour/Flap/RouteFi/V2 子币行为保持不变。
