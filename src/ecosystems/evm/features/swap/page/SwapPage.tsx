@@ -1029,18 +1029,13 @@ export function SwapPage(props: SwapPageProps) {
       ? t('The simulated actual received amount is zero. This trade has been blocked.')
       : t('The required automatic slippage exceeds 80%. This trade has been blocked.')
     : undefined;
-  const accountOutputSimulating = Boolean(
-    accountAwareOutputRequest?.allowanceReady
-    && accountAwareOutputRequest.allowanceSufficient
-    && accountAwareOutputResolution.status === 'pending',
-  );
   const manualFallbackSubmitText = effectiveSlippage.source === 'manual-fallback'
     ? t('Execute trade with {{slippage}}% slippage', {
         slippage: formatSlippagePercentFromBps(effectiveSlippageBps),
       })
     : undefined;
   const submitText = nativeWrapSubmitText(nativeWrapPair, tokenIn)
-    ?? (accountOutputSimulating ? t('Simulating actual received amount') : manualFallbackSubmitText);
+    ?? manualFallbackSubmitText;
   const selectionPoolTypeTokens = useMemo(
     () => uniqueNonCommonHandlerTokens([tokenIn, tokenOut]),
     [tokenIn, tokenOut],
@@ -2236,12 +2231,6 @@ export function SwapPage(props: SwapPageProps) {
                 priceRefreshKey={priceRefreshKey}
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageActive}
-                autoSlippageSource={effectiveSlippage.source}
-                accountDynamicDeductionBps={accountAwareOutputResolution.status === 'ready'
-                  ? accountAwareOutputResolution.snapshot.dynamicDeductionBps
-                  : accountAwareOutputResolution.status === 'pending'
-                    ? accountAwareOutputResolution.lastKnownGood?.dynamicDeductionBps
-                    : undefined}
                 routeFiState={activeSwapMode === 'routefi' ? [editedSide === 'pay', status === 'previewLoading'] : undefined}
                 internalDetails={displayQuoteResult?.internalDetails}
                 taxDetails={handlerTaxDetails}

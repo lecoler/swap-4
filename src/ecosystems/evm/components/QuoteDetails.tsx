@@ -26,8 +26,6 @@ interface QuoteDetailsProps {
   priceRefreshKey?: number;
   slippageBps: number;
   slippageAuto?: boolean;
-  autoSlippageSource?: 'account-simulation' | 'legacy-auto' | 'manual-fallback' | 'manual';
-  accountDynamicDeductionBps?: number;
   routeFiState?: readonly [exactInput: boolean, loading: boolean];
   internalDetails?: InternalQuoteDetails;
   taxDetails?: HandlerTaxResult | null;
@@ -251,25 +249,6 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const showRouteDetails = Boolean(props.onOpenRouteDetails && hasRouteFiRouteDetails(props.quoteResult, preview));
   const hasRoutePath = Boolean(preview?.route?.path?.length);
   const detailRows: SwapTradeDetailsRowView[] = [];
-  if (props.autoSlippageSource && props.autoSlippageSource !== 'manual') {
-    const sourceText = props.autoSlippageSource === 'account-simulation'
-      ? t('Account simulation')
-      : props.autoSlippageSource === 'legacy-auto'
-        ? t('Existing automatic calculation')
-        : t('Manual fallback');
-    detailRows.push({
-      id: 'auto-slippage-source',
-      label: t('Automatic slippage source'),
-      value: sourceText,
-    });
-  }
-  if (props.accountDynamicDeductionBps !== undefined) {
-    detailRows.push({
-      id: 'account-dynamic-deduction',
-      label: t('Account dynamic deduction'),
-      value: formatPercentFromBps(props.accountDynamicDeductionBps),
-    });
-  }
   if (availableText) {
     detailRows.push({ id: 'available-for-sale', label: t('Available for sale'), value: availableText });
   }

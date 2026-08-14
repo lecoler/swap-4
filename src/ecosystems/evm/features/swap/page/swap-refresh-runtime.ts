@@ -679,7 +679,9 @@ export async function runSwapRefreshRuntime(
           && accountRequest.allowanceReady
           && accountRequest.allowanceSufficient
         ) {
-          input.setFinalQuote(undefined);
+          // 首次模拟没有可执行保护值时才清空；同一 identity 的 freshness 重验继续保留
+          // last-known-good 派生的 FinalQuote，避免后台刷新引起按钮和详情抖动。
+          if (!input.accountAwareOutputResolution.lastKnownGood) input.setFinalQuote(undefined);
           input.setAccountAwareOutputState((current) => ({
             status: 'simulating',
             identity: accountRequest.identity,

@@ -137,16 +137,25 @@ seed slippage，账户结果只重建 FinalQuote，禁止形成滑点反馈重�
 
 结果只保存在内存，并绑定 chain、account、SwapExecutor、token、amount、fee mode、routeHash、
 recipient、seed quote、配置版本、allowance context/revision 与 `Q`。有效期为
-`clamp(2×expectedBlockTime,15s,30s)`；上下文或 allowance revision 变化、到期后必须重试，旧
-响应不能提交。`A=0` 或所需自动滑点超过 80% 时阻止本次交易；其他失败回退既有自动滑点，
+`clamp(2×expectedBlockTime,15s,30s)`；同 identity 到期后继续显示 last-known-good 滑点并保留
+其已派生 FinalQuote，后台静默重验，不把 CTA 切换为模拟 loading；用户主动提交仍等待 fresh
+快照。上下文或 allowance revision 变化必须立即丢弃旧值并重试，旧响应不能提交。交易详情只
+显示最终有效滑点和最小接收，不展示自动滑点来源或账户动态扣除。`A=0` 或所需自动滑点超过
+80% 时阻止本次交易；其他失败回退既有自动滑点，
 既有来源也不可用时使用已保存手动值，并在 CTA 显示实际执行百分比。额度不足时先走现有分步
 授权、等待 receipt 并复查 allowance，之后才模拟；此交易不使用 `[approve, swap]` 原子批次，
 但不更改 Gas Saving 偏好。
 
 2026-08-14 本地真实网页基线：样本
 `0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a` 卖出到 USDT，当前连接钱包输入 `1`/`100`
-均得到 `11.08%` 动态扣除与 `12.08%` 有效自动滑点（同期旧自动值 `7.97%`）。只读模拟未弹
-签名、未发送交易；freshness 重验期间仅保留 last-known-good 展示，提交仍等待新快照。
+内部计算均得到 `11.08%` 动态扣除与 `12.08%` 有效自动滑点（同期旧自动值 `7.97%`）。界面只
+显示最终 `12.08%（自动）`；只读模拟未弹签名、未发送交易。freshness 重验期间保留同 identity
+的 last-known-good 展示和普通 CTA，提交仍等待新快照。
+
+同日静默刷新改动回归时，当前链上结果为 `12.49%（自动）`；连续 18 秒、每 500ms 共 36 次
+采样均保持既有“滑点较高，继续交易”CTA，未显示模拟 loading，详情没有来源或动态扣除项，
+项目自身 console error 为零。该动态数值会随账户与链上状态变化，验收重点是同 identity 的
+展示和 CTA 在后台重验期间保持稳定。
 
 Exact Output：
 

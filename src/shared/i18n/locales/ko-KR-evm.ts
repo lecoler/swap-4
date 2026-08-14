@@ -168,13 +168,7 @@ export const koKREvm: LocaleMessages = {
   "Enter a valid ERC-20 contract address.": "유효한 ERC-20 계약 주소를 입력하세요.",
   "Native tokens do not need ERC20 metadata reads.": "기본 토큰에는 ERC20 메타데이터 읽기가 필요하지 않습니다.",
   "Token symbol could not be read.": "토큰 기호를 읽을 수 없습니다.",
-  "Simulating actual received amount": "실제 수령액 시뮬레이션 중",
   "Execute trade with {{slippage}}% slippage": "{{slippage}}% 슬리피지로 거래 실행",
-  "Automatic slippage source": "자동 슬리피지 출처",
-  "Account simulation": "계정 시뮬레이션",
-  "Existing automatic calculation": "기존 자동 계산",
-  "Manual fallback": "수동 슬리피지 대체",
-  "Account dynamic deduction": "계정 동적 공제",
   "The simulated actual received amount is zero. This trade has been blocked.": "시뮬레이션된 실제 수령액이 0이어서 거래가 차단되었습니다.",
   "The required automatic slippage exceeds 80%. This trade has been blocked.": "필요한 자동 슬리피지가 80%를 초과하여 거래가 차단되었습니다.",
 };

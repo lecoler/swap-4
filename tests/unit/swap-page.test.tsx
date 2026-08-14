@@ -2762,9 +2762,9 @@ describe('SwapPage quote timing', () => {
     ));
     expect(accountOutputSimulationMock.simulate).toHaveBeenCalledOnce();
     expect(previewCalls().every(([, context]) => context.slippageBps === 100)).toBe(true);
-    expect(await screen.findByText('账户动态扣除')).toBeTruthy();
-    expect(screen.getByText('15%')).toBeTruthy();
-    expect(screen.getByText('账户模拟')).toBeTruthy();
+    expect(screen.queryByText('正在模拟实际到账')).toBeNull();
+    expect(screen.queryByText('自动滑点来源')).toBeNull();
+    expect(screen.queryByText('账户动态扣除')).toBeNull();
   });
 
   it('keeps cached allowance readiness while the amount-specific quote is changing', async () => {
