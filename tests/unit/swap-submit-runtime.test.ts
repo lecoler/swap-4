@@ -648,13 +648,16 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(setError).toHaveBeenCalledWith('最终报价无效，请重新报价。');
   });
 
-  it('hands quote refresh back to the controller after a successful approval', async () => {
+  it('reconciles a successful precise RouteFi approval through the wallet provider before quote refresh', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
     const quote = routeFiQuote(executableQuoteKey, preview);
+    const preciseApproval = approvalMetadata([{ kind: 'approve', amount: 1n }]);
+    preciseApproval.decision.plan.currentAllowance = 2n;
+    preciseApproval.decision.plan.reason = 'exceeds-precision-range';
     const approvalQuote: FinalQuote = {
       finalQuoteId: 'onchain-fixed-route-quote-key',
       needApprove: true,
-      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approval: preciseApproval,
       approveTx: { to: usdt.address, data: '0x1234' },
       swapTx,
     };
@@ -689,6 +692,9 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
     expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
+    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledWith(expect.objectContaining({
+      client: { id: 'wallet-public-client' },
+    }));
   });
 
   it('submits at most one ordinary approval per attempt before refreshing the quote', async () => {

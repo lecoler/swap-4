@@ -18,6 +18,10 @@ vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/batch-submit', () => (
   waitForRouteFiAtomicBatchStatus: waitForBatchMock,
 }));
 
+vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-client', () => ({
+  createSelectedWalletPublicClient: () => ({ id: 'wallet-public-client' }),
+}));
+
 vi.mock('../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot', () => ({
   refreshSwapAllowanceSnapshot: refreshAllowanceMock,
   refreshSwapAllowanceFromApproveTx: writeAllowanceMock,
@@ -86,6 +90,9 @@ describe('useRouteFiSubmitTracking', () => {
       status: 'success',
     }));
     expect(writeAllowanceMock).toHaveBeenCalledOnce();
+    expect(writeAllowanceMock).toHaveBeenCalledWith(expect.objectContaining({
+      client: { id: 'wallet-public-client' },
+    }));
   });
 
   it('keeps transport failures pending and completes a batch independently of quote context', async () => {

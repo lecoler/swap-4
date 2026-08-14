@@ -151,7 +151,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   allowance decision 一并完成。内盘等 standard 来源在 receipt 后不再清空当前 executable quote，
   而是强制复查 allowance、直接按最新 revision 重建共享 FinalQuote 并开放下一步，避免无意义的同 key
   报价等待耗尽 15 秒。receipt 强制复查与周期静默核对并发时，旧 revision 的读取结果会被丢弃并立即
-  补做一次真实 allowance 读取；receipt 同时接受公共 RPC 和钱包 Provider 的只读终态。
+  补做一次真实 allowance 读取；receipt 同时接受公共 RPC 和钱包 Provider 的只读终态。RouteFi、
+  standard/内盘以及两类 pending 恢复现已共同复用钱包 Provider 优先、公共 RPC 失败回退的 receipt 后
+  allowance 收敛入口，避免精准授权覆盖成功后因公共节点滞后继续读取旧的过量额度；两类来源原有的
+  post-approval readiness 与同 quote FinalQuote 重建状态机仍保持隔离。
 - BSC FourMeme、Flap 内盘支持实际募集币直连和官方单交易 BNB 双向结算；首次进入仍先归一化为
   实际募集币，用户主动选 BNB 后才启用显式执行快照。FourMeme ERC-20 募集池通过官方 Helper
   完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；Flap 与 FourMeme 原生桥接均

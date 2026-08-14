@@ -10,11 +10,9 @@ import {
   notifyTxSubmitted,
   notifyTxSuccess,
 } from '../../../domains/tx/tx-notifications';
-import {
-  refreshSwapAllowanceFromApproveTx,
-  refreshSwapAllowanceSnapshot,
-} from '../../../domains/wallet/swap-allowance-snapshot';
+import { refreshSwapAllowanceSnapshot } from '../../../domains/wallet/swap-allowance-snapshot';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import { refreshPostApprovalAllowance } from './swap-post-approval-allowance';
 import type { UseRouteFiSubmitTrackingInput } from './use-routefi-submit-tracking';
 
 function restoreSubmitted(entry: PendingRouteFiSubmission, onTradeRecorded?: (record: TradeRecord) => void): void {
@@ -42,11 +40,7 @@ async function trackApproval(
       onTradeRecorded?.({ ...entry.record, status: 'failed' });
     } else {
       notifyTxSuccess(entry.id);
-      await refreshSwapAllowanceFromApproveTx({
-        chainId: entry.chainId,
-        account: entry.wallet,
-        approveTx: entry.approveTx,
-      });
+      await refreshPostApprovalAllowance({ wallet, approveTx: entry.approveTx });
       onTradeRecorded?.({ ...entry.record, status: 'success' });
     }
     removePendingRouteFiSubmission(entry.chainId, entry.wallet, entry.id);

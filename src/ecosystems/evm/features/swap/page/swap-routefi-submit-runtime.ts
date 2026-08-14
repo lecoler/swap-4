@@ -33,6 +33,7 @@ import {
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import { buildRouteFiRouteCacheContext, claimRouteFiRoute } from '../quote/routefi-route-cache';
 import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
+import { refreshPostApprovalAllowance } from './swap-post-approval-allowance';
 import { toSourceQuoteSide } from './swap-quote-status-helpers';
 import {
   buildNativeMaxGasProfileKey,
@@ -337,9 +338,8 @@ export async function runRouteFiSubmitRuntime({
               );
               throw new HandledRouteFiSubmitError('ROUTEFI_APPROVE_REVERTED', 'error');
             }
-            await refreshSwapAllowanceFromApproveTx({
-              chainId: input.chainId,
-              account: activeWallet.account,
+            await refreshPostApprovalAllowance({
+              wallet: activeWallet,
               approveTx: existingGenericApproval.tx,
             });
             removePendingSwapApprovalSubmission(
@@ -385,9 +385,8 @@ export async function runRouteFiSubmitRuntime({
           }
           notifyTxSuccess(existingApproval.id);
           input.onTradeRecorded?.({ ...existingApproval.record, status: 'success' });
-          await refreshSwapAllowanceFromApproveTx({
-            chainId: input.chainId,
-            account: activeWallet.account,
+          await refreshPostApprovalAllowance({
+            wallet: activeWallet,
             approveTx: existingApproval.approveTx,
           });
           removePendingRouteFiSubmission(input.chainId, activeWallet.account, existingApproval.id);
@@ -492,9 +491,8 @@ export async function runRouteFiSubmitRuntime({
             }
             notifyTxSuccess(id);
             input.onTradeRecorded?.({ ...record, status: 'success' });
-            await refreshSwapAllowanceFromApproveTx({
-              chainId: input.chainId,
-              account: activeWallet.account,
+            await refreshPostApprovalAllowance({
+              wallet: activeWallet,
               approveTx: preparedApproveTx,
             });
             removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, approveHash);

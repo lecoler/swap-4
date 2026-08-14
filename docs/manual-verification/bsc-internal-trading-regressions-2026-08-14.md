@@ -44,8 +44,8 @@
 - 内盘普通交易在广播前由钱包取消时遵守同一恢复约束：`runSwapSubmit()` 返回明确的
   `user-rejected` 结果，控制器结束当前 `SubmitAttempt`；后续同上下文报价收敛后交易按钮必须恢复，
   不得保留“交易提交中”禁用态。
-- 内盘授权成功 receipt 后由 standard runtime 优先通过选中钱包 Provider 强制复查 allowance（钱包不支持只读
-  `eth_call` 时回退公共读取通道），并以当前同上下文 executable quote
+- 内盘授权成功 receipt 后由 standard runtime 复用 `refreshPostApprovalAllowance()`，优先通过选中钱包
+  Provider 强制复查 allowance（钱包不支持只读 `eth_call` 时回退公共读取通道），并以当前同上下文 executable quote
   和最新 snapshot revision 重建共享 FinalQuote，直接收敛为下一授权步骤或可交易状态；不得清空 quote
   后套用 RouteFi 的 15 秒 post-approval 报价等待，也不得维护第二套按钮状态机。receipt 读取同时监听
   钱包 Provider 和选中公共 RPC 的只读结果，任一先返回可信终态即可解除“已提交，等待确认”。

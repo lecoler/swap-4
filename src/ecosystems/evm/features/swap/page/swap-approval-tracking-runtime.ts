@@ -8,6 +8,7 @@ import { refreshSwapAllowanceFromApproveTx } from '../../../domains/wallet/swap-
 import { waitForSubmittedTxReceipt } from '../../../domains/wallet/transactions';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { t } from '../../../../../shared/i18n';
+import { refreshPostApprovalAllowance } from './swap-post-approval-allowance';
 
 export async function trackPendingSwapApprovals(input: {
   wallet: WalletState;
@@ -54,11 +55,7 @@ export async function trackPendingSwapApprovals(input: {
         input.onTradeRecorded?.({ ...record, status: 'failed' });
         return;
       }
-      await refreshSwapAllowanceFromApproveTx({
-        chainId: entry.chainId,
-        account: entry.account,
-        approveTx: entry.tx,
-      });
+      await refreshPostApprovalAllowance({ wallet: input.wallet, approveTx: entry.tx });
       removePendingSwapApprovalSubmission(entry.chainId, entry.account, entry.txHash);
       notifyTxSuccess(id, { txHash: entry.txHash });
       input.onTradeRecorded?.({ ...record, status: 'success' });

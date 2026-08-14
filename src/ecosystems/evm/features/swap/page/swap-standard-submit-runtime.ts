@@ -15,9 +15,9 @@ import {
 } from '../../../domains/wallet/swap-approval-submissions';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { loadAtomicBatchSupport } from '../../../domains/wallet/wallet-capabilities-cache';
-import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
+import { refreshPostApprovalAllowance } from './swap-post-approval-allowance';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 
 interface SubmittedTradeSnapshot {
@@ -141,22 +141,7 @@ export async function runExistingStandardSubmit(
       : undefined;
     const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
     const settlePostApprovalState = async (approveTx: FinalQuote['approveTx']) => {
-      const allowanceRefreshInput = {
-        chainId: input.chainId,
-        account: activeWallet.account,
-        approveTx,
-      };
-      try {
-        // receipt 可能由钱包 Provider 先于公共 RPC 观察到；随后优先在同一 Provider
-        // 读取 allowance，避免公共节点尚未追上区块时又得到授权前的旧值。
-        await refreshSwapAllowanceFromApproveTx({
-          ...allowanceRefreshInput,
-          client: createSelectedWalletPublicClient(activeWallet),
-        });
-      } catch {
-        // 个别钱包不代理只读 eth_call 时仍回退项目公共读取通道。
-        await refreshSwapAllowanceFromApproveTx(allowanceRefreshInput);
-      }
+      await refreshPostApprovalAllowance({ wallet: activeWallet, approveTx });
       if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return;
 
       const { approveTx: _approvedTx, approveTxs: _approvedTxs, ...approvedFinalQuote } = currentFinalQuote;
