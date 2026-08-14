@@ -155,6 +155,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   standard/内盘以及两类 pending 恢复现已共同复用钱包 Provider 优先、公共 RPC 失败回退的 receipt 后
   allowance 收敛入口，避免精准授权覆盖成功后因公共节点滞后继续读取旧的过量额度；两类来源原有的
   post-approval readiness 与同 quote FinalQuote 重建状态机仍保持隔离。
+- RouteFi 精准“更新授权”现与账户实际到账 protection 解耦：`resetApproval/approve` 在授权上下文 ready 后
+  直接进入 Gas 预估和钱包请求，不再因 swap-only protection identity 刷新而空转返回；`swap` intent 仍保留
+  原 protection 门禁。自动化回归同时覆盖“授权必须发送”和“stale protection 不得放行 Swap”。
 - BSC FourMeme、Flap 内盘支持实际募集币直连和官方单交易 BNB 双向结算；首次进入仍先归一化为
   实际募集币，用户主动选 BNB 后才启用显式执行快照。FourMeme ERC-20 募集池通过官方 Helper
   完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；Flap 与 FourMeme 原生桥接均

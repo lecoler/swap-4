@@ -389,7 +389,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
     const routeFiKnown = input.quoteResult?.sourceId === 'routefi'
       || input.finalQuote?.finalQuoteId.startsWith('onchain-');
     if (routeFiKnown) {
-      const protectionCurrent = !input.accountProtectionRequired || (
+      // 精准/重置授权只依赖当前报价给出的 token、spender 与 required amount；
+      // account-aware output 是 Swap calldata 的保护证据，不能阻断独立授权 intent。
+      const protectionCurrent = (input.submitIntent ?? 'swap') !== 'swap'
+        || !input.accountProtectionRequired || (
         input.accountProtectionReady !== false
         && Boolean(input.accountProtectionIdentity)
         && input.latestAccountAwareOutputIdentityRef?.current === input.accountProtectionIdentity

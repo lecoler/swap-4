@@ -120,6 +120,7 @@ export async function runRouteFiSubmitRuntime({
   const submitRecipient = input.routeFiRecipient;
   const inputToken = input.tokenIn;
   const outputToken = input.tokenOut;
+  const submitIntent = input.submitIntent ?? 'swap';
   const submitContext = buildSwapAsyncContext({
     quoteKey: input.currentQuoteKey,
     tokenIn: inputToken,
@@ -130,7 +131,7 @@ export async function runRouteFiSubmitRuntime({
     if (!sameSwapAsyncContext(submitContext, input.latestSwapAsyncContextRef.current)) {
       throw new Error('ROUTEFI_SUBMIT_CONTEXT_CHANGED');
     }
-    if (input.accountProtectionRequired && (
+    if (submitIntent === 'swap' && input.accountProtectionRequired && (
       input.accountProtectionReady === false
       || !input.accountProtectionIdentity
       || input.latestAccountAwareOutputIdentityRef?.current !== input.accountProtectionIdentity
@@ -183,8 +184,6 @@ export async function runRouteFiSubmitRuntime({
       receiveAmount: input.receiveAmount,
     };
     input.setFinalQuote(resolvedFinalQuote);
-    const submitIntent = input.submitIntent ?? 'swap';
-
     const rebuildAfterApproval = async () => {
       assertCurrentRouteFiContext();
       input.setFinalQuote(undefined);

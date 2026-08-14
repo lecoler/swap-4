@@ -261,6 +261,32 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(input.requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
+  it('still blocks a RouteFi swap while its account-aware output protection is stale', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setStatus = vi.fn();
+
+    await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      requestExecutableQuoteRefresh,
+      setStatus,
+      submitIntent: 'swap',
+      accountProtectionRequired: true,
+      accountProtectionReady: false,
+      accountProtectionIdentity: 'stale-account-output',
+      latestAccountAwareOutputIdentityRef: { current: 'new-account-output' },
+    }));
+
+    expect(buildFinalQuoteForSourceMock).not.toHaveBeenCalled();
+    expect(prepareRouteFiTransactionMock).not.toHaveBeenCalled();
+    expect(submitApproveTxMock).not.toHaveBeenCalled();
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+  });
+
   it('uses the latest same-context executable quote after its freshness window expires', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);
@@ -648,7 +674,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(setError).toHaveBeenCalledWith('最终报价无效，请重新报价。');
   });
 
-  it('reconciles a successful precise RouteFi approval through the wallet provider before quote refresh', async () => {
+  it('opens the precise RouteFi approval request even while swap-only account protection is stale', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
     const quote = routeFiQuote(executableQuoteKey, preview);
     const preciseApproval = approvalMetadata([{ kind: 'approve', amount: 1n }]);
@@ -676,6 +702,10 @@ describe('swap submit runtime RouteFi fast path', () => {
       requestExecutableQuoteRefresh,
       setStatus,
       submitIntent: 'approve',
+      accountProtectionRequired: true,
+      accountProtectionReady: false,
+      accountProtectionIdentity: 'stale-account-output',
+      latestAccountAwareOutputIdentityRef: { current: 'new-account-output' },
       latestSwapAsyncContextRef: {
         current: {
           quoteKey: reverseExecutableQuoteKey,
@@ -688,6 +718,10 @@ describe('swap submit runtime RouteFi fast path', () => {
 
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
+      tx: approvalQuote.approveTx,
+    }));
+    expect(submitApproveTxMock).toHaveBeenCalledOnce();
     expect(setStatus).toHaveBeenCalledWith('approvalPending');
     expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();

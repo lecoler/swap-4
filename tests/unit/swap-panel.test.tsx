@@ -365,6 +365,52 @@ describe('SwapPanel', () => {
     expect(onApprove).toHaveBeenCalledOnce();
   });
 
+  it('routes the precise update-approval CTA to the approval submit handler', async () => {
+    const onApprove = vi.fn();
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        receiveAmount="2"
+        payBalance="10"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        allowanceReady
+        approvalState={{
+          kind: 'required',
+          refreshing: false,
+          plan: {
+            kind: 'approve',
+            strategy: 'direct',
+            status: 'action-required',
+            reason: 'exceeds-precision-range',
+            currentAllowance: 200n,
+            requiredAmount: 100n,
+            targetAmount: 100n,
+            steps: [{ kind: 'approve', amount: 100n }],
+            approvalAmounts: [100n],
+          },
+        }}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+        onApprove={onApprove}
+      />,
+    );
+
+    const updateApproval = await screen.findByRole('button', { name: '更新授权 W' });
+    fireEvent.click(updateApproval);
+
+    expect(onApprove).toHaveBeenCalledOnce();
+  });
+
   it('uses the two-row three-button layout only when reset is actually required', async () => {
     const ethereumUsdt: Token = {
       chainId: 1,
