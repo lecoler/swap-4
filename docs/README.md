@@ -43,7 +43,7 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 录入、能力校验、测速与故障切换 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
-| 合约参考 | [`references/bsc-internal-market-aggregator/README.md`](references/bsc-internal-market-aggregator/README.md) | BSC 内盘聚合地址、ABI、结构、解释优先级与交接验证记录 |
+| 合约参考 | [`references/bsc-internal-market-aggregator/README.md`](references/bsc-internal-market-aggregator/README.md) | BSC 内盘聚合地址来源、ABI、结构、解释优先级与五样本主网只读验证记录 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
 | 开发计划 | [`plans/evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md) | RouteFi 用户态只读模拟、账户动态自动滑点、三级降级与授权顺序方案 |
 | 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 当前实现边界、正式发布与稳定观察剩余事项，以及旧 Handler 独立提取边界 |

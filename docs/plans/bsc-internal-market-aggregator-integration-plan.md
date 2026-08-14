@@ -2,8 +2,8 @@
 
 更新时间：2026-08-14
 
-状态：计划与稳定参考资料已按 2026-08-14 审查结论修订，尚未修改前端业务代码、链级配置、
-缓存 schema、授权注册表或测试。
+状态：计划与稳定参考资料已按 2026-08-14 五个用户样本的 BSC 主网只读结果修订；询价、固定 Route
+和 Executor `eth_call` 可行性已验证，尚未修改前端业务代码、链级配置、缓存 schema、授权注册表或测试。
 
 首版范围：在 BSC Mainnet（Chain ID `56`）只接入“四个官方内盘的 Exact Input 聚合买入”，
 支持当前 BSC 常用代币和目标内盘链上实际募集币作为支付币。现有 FourMeme、OpenFour、Flap、
@@ -81,13 +81,21 @@ token 遇到临时无路线/RPC 不可用时只显示当前币对无可用路线
 
 ## 2. 合约与 ABI 事实
 
-以下地址由用户提供，已按 BSC Mainnet（Chain ID `56`）校验 checksum 和非空 runtime code：
+用户明确提供并已按 BSC Mainnet（Chain ID `56`）校验 checksum 和非空 runtime code 的入口合约：
 
 | 角色 | 地址 | 前端用途 |
 | --- | --- | --- |
 | 内盘聚合询价合约 | `0xD50E39f91DBEB9C0b017DB359F3497A23E841BE2` | 路线发现、固定路线询价、Route hash |
 | 内盘聚合交易合约 | `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F` | 提交固定路线交易；普通 ERC-20 approval spender |
-| 内盘 Adapter | `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323` | 构造四个平台共同使用的内盘 leg |
+
+另有一个 Route 编码依赖需要单独说明：
+
+| 角色 | 地址 | 来源与采用依据 |
+| --- | --- | --- |
+| 内盘 Adapter | `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323` | **不是用户提供地址**；最初来自已清理临时资料的候选值，现已通过五个用户样本、四个平台、双 RPC 的固定 Route 询价及 Executor 只读模拟验证 |
+
+该验证只证明当前 QuoteEngine/Executor 接受并使用此 Adapter，不扩展解释其所有权、源码来源或
+“官方”身份。旧临时资料中的其他内部组件地址没有用户确认，也未进入本轮验证，不作为前端配置。
 
 前端首版只需要以下 ABI：
 
@@ -112,13 +120,35 @@ SwapExecutor
 `quoteDiagnosticsExactInput` 只允许进入开发诊断脚本，不进入正常用户报价链路。Exact Output 和
 `swapBest*` 方法不加入首版生产 ABI，避免误用和增加动态 chunk。
 
-`QuoteResult.amountOutMin` 仍需按 ABI 解码，但用户已确认它是聚合合约内部固定 10% 容差；当前只读
-样本也表现为固定约 `floor(amountOut * 9000 / 10000)`。该字段不是用户在 UI 选择的滑点保护，生产
+`QuoteResult.amountOutMin` 仍需按 ABI 解码，但用户已确认它是聚合合约内部固定 10% 容差；当前五个
+样本的固定路线只读结果均精确等于 `floor(amountOut * 9000 / 10000)`。该字段不是用户在 UI 选择的滑点保护，生产
 逻辑不得校验、展示、缓存或提交它，统一使用第 9.2 节的本地 helper 结果。
 
 稳定参考目录中的原始 JSON 只作为交接查询、最小 ABI 提取和 selector 测试输入。生产代码应提取
 最小 `as const` ABI，并采用与功能一致的文件名，例如
 `bsc-internal-aggregator-quote-abi.ts`，不能从 `docs/` 运行时导入 JSON。
+
+### 2.1 已完成的主网只读可行性基线
+
+2026-08-14 使用用户提供的五个真实代币做了 RPC 读取、固定路线询价和 Executor `eth_call`；没有读取
+钱包、签名、授权、广播或持久化链上状态。完整记录见
+[`../references/bsc-internal-market-aggregator/README.md`](../references/bsc-internal-market-aggregator/README.md#9-2026-08-14-bsc-主网只读验证)。
+
+| 平台/样本 | 用户提供地址 | 当时官方 runtime 读取到的募集边界 | 已通过的 common-token 路线 |
+| --- | --- | --- | --- |
+| FourMeme 样本一 | `0x21eE0d0262C1255F23D3138aA7Dec6551948fFFF` | NVDAB | BNB → 普通段 → NVDAB → 内盘代币 |
+| Cheese | `0xC1ECb71022d432f2DAdF40851784769491df6666` | Native BNB / Route 内 WBNB | USDT → 普通段 → WBNB → 内盘代币 |
+| FourMeme 样本二 | `0xaa9a88884b7C743DBe8BD6337d230bd89aCF4444` | USDT | BNB → 普通段 → USDT → 内盘代币 |
+| Flap | `0x324DCF77801ACe7a3449417946398F0D33a97777` | Native BNB / Route 内 WBNB | USDT → 普通段 → WBNB → 内盘代币 |
+| OpenFour | `0x8ac3cb3497731272dfbd5ca7b7f8cfde8eeaffff` | NVDAB | BNB → 普通段 → NVDAB → 内盘代币 |
+
+固定区块 `115908078` 上，两个 BNB Chain 公共 RPC 对五条完整 Route 返回逐字节一致结果：均
+`ok = true`、`amountOut > 0`，最后一段均为对应 venue 的 `protocolType = 7` 和本节 Adapter。两个节点
+最新状态上的五组 Native BNB `swapExactInputWithRoute` 只读模拟也全部成功，并接受项目本地 1% 滑点
+生成的 99% `userMinOut`。
+
+该基线解除方案层面的询价和只读执行可行性阻塞，但不是前端实现、ERC-20 授权、proof-required
+OpenFour 或真实交易验收。样本募集币只是当时链上状态，生产代码仍必须通过现有官方 runtime 动态读取。
 
 ## 3. 平台映射与路线常量
 
@@ -455,6 +485,11 @@ quote、allowance decision、FinalQuote 和 calldata 失效；但只改变滑点
         QuoteResult + preview + executable snapshot
 ```
 
+只读实测已排除“让 `quoteBestExactInput(common token → main token)` 自动发现完整内盘路线”的方案：
+BNB、WBNB、USDT 直接询价到五个样本主代币时返回 `ok = false`、`reason = NO_ROUTE` 和空 Route。
+因此图中的 `quoteBestExactInput` 终点必须是官方 runtime 读取并规范化后的
+`settlementRouteToken`，内盘 leg 必须由前端显式追加。
+
 实现时不能用一个 `normalizedInput` 同时表示三个含义，必须显式派生：
 
 ```ts
@@ -498,6 +533,7 @@ BNB 与 WBNB 的资产身份不同，但仅当 `settlementRouteToken` 是 canoni
 2. 使用 `{ tokenIn: quoteParamTokenIn, tokenOut: settlementRouteToken, amountIn, amountOut: 0n,
    feeMode: 0 }` 调用 `quoteBestExactInput(route input → settlement route token)` 发现前半段普通路线；
    Native BNB 的发现请求仍以零地址表达外部输入，返回 Route 的第一段必须是 WBNB。
+   不得把 `tokenOut` 换成内盘主代币；当前五样本实测该调用会返回 `NO_ROUTE`，不能作为降级分支。
 3. 只消费返回的 Route；发现阶段和完整报价返回的合约 `amountOutMin` 都不作为用户保护。
 4. 校验发现 Route：
    - `ok == true`；
@@ -532,7 +568,9 @@ BNB 与 WBNB 的资产身份不同，但仅当 `settlementRouteToken` 是 canoni
 - `feeToken` 为零地址或 Route 上合法的输入/结算资产；
 - 不接受超过 ABI `uint8/uint16/uint24` 边界的值。
 
-任何断言失败都按前端配置或 ABI 不一致处理，不尝试其他交易入口。
+任何断言失败都按前端配置或 ABI 不一致处理，不尝试其他交易入口。若只有单个 RPC 返回无 revert data
+的通用 `execution reverted`，先归类为节点兼容性候选错误；只读 smoke 应在同一固定区块使用第二个
+兼容 RPC 交叉复核，产品请求仍遵守有限重试与失败隔离，不能无限切换节点。
 
 ## 9. 报价运行时
 
@@ -965,7 +1003,8 @@ RPC、不访问 UI state。`QuoteDetails` 只渲染 mapper 结果，不能成为
 
 ### 16.1 单元测试
 
-- 三个前端直接使用的合约地址保持完整 checksum。
+- 两个用户提供入口合约和一个经只读验证的 Adapter 地址分别保持完整 checksum，并用测试固定其来源
+  分类，禁止再把 Adapter 标记成用户提供地址。
 - 两份稳定参考 ABI JSON 可解析；QuoteEngine/Executor 最小 ABI selector 与参考文件或固定 selector
   snapshot 一致，生产 runtime 不导入 `docs/`。
 - 四个平台 venueKey、protocol type、adapter、pool、fee、poolHops 正确。
@@ -980,6 +1019,8 @@ RPC、不访问 UI state。`QuoteDetails` 只渲染 mapper 结果，不能成为
 - 路线首尾、相邻边界、hopCount、唯一内盘 leg 和 hash 校验。
 - 拒绝双内盘、内盘 leg 不在末尾、main token 错误、venue 错误和 hash 错误。
 - `quoteBestExactInput` 只用于发现普通段，最终金额只取 `quoteRouteExactInput`。
+- BNB/WBNB/USDT 直接 `quoteBestExactInput` 到内盘主代币返回 `NO_ROUTE` 时，不得把空 Route 当成
+  Adapter 不可用，也不得绕过“普通段 → 显式内盘 leg → 完整 Route 重报价”流程。
 - 合约 raw `amountOutMin` 固定为 `amountOut` 的 90% 时，UI/FinalQuote 在 `S = 100bps` 下都得到
   `floor(amountOut * 9900 / 10000)`；不得显示或提交 90% 值。
 - 合约 raw `amountOutMin = 0` 或 `> amountOut` 时，只要 `ok=true` 且 `amountOut>0` 仍可按本地公式
@@ -1027,6 +1068,10 @@ RPC、不访问 UI state。`QuoteDetails` 只渲染 mapper 结果，不能成为
 无需机械复制 32 套实现，可用 `it.each` 驱动同一 Route invariant。每个平台还必须有一个失败 fixture，
 OpenFour额外覆盖 proof 分支。
 
+五个用户样本应作为链上 smoke fixture 的地址来源，并各自配套固定的 mock 响应；募集币、状态和 Route
+不得在单元测试中通过实时 RPC 获取。OpenFour 地址保留用户给出的原始小写形式作为输入 fixture，进入
+生产配置或 Route 比较前再使用项目现有地址规范化方式处理。
+
 ### 16.3 组件与 E2E
 
 1. 连接 BSC mock 钱包，选择 USDT → Cheese 内盘币。
@@ -1052,7 +1097,19 @@ E2E 使用 mock RPC 和 mock 钱包，不广播真实交易。
 
 ### 16.4 BSC 只读 smoke
 
-独立开发脚本覆盖：
+2026-08-14 已完成的方案基线：
+
+- 五个用户样本均完成“实际募集币直达内盘 leg”和“common token 普通段 + 内盘 leg”的固定 Route
+  询价，结果均 `ok = true` 且正输出；
+- 固定区块 `115908078` 上，`https://bsc-dataseed.bnbchain.org` 与
+  `https://bsc-dataseed.binance.org` 对五条完整 Route 返回逐字节一致结果；
+- 两个节点最新状态上的五个 Native BNB `swapExactInputWithRoute` 只读模拟均成功，返回量与同节点报价
+  一致；`userMinOut` 使用项目本地 1% 滑点的 99% 值，没有采用合约 raw 90% 值；
+- `https://bsc.publicnode.com` 对同类高开销调用返回过无原因 revert，已确认不能用单一节点失败推翻
+  两个兼容节点的固定区块成功结果；
+- 全程仅使用 RPC 读取/`eth_call`，没有签名、授权、广播或持久化状态。
+
+实现后的独立开发脚本仍须覆盖：
 
 - BNB、WBNB、ETH、USDT、USDC、USD1、FIST → 一个真实 Cheese 样本；
 - USDT → FourMeme、OpenFour、Flap、Cheese 各一个真实样本；
@@ -1060,7 +1117,7 @@ E2E 使用 mock RPC 和 mock 钱包，不广播真实交易。
 - 分别记录 Native BNB QuoteParams 零地址/Route WBNB 与 WBNB ERC-20 语义；至少覆盖一个 Native
   募集池和一个 ERC-20 募集池，确认直接/普通段分支正确；
 - 同一 `amountOut` 用 1% 本地滑点得到 99% `amountOutMin`，并确认未采用合约固定 90% 值；
-- 两个公共 RPC 返回一致结构；
+- 两个兼容公共 RPC 在同一固定区块返回一致结构；记录节点、区块号和区块哈希；
 - 脚本只执行 `eth_call`，不读取钱包、不签名、不授权、不广播。
 
 公共 RPC smoke 不进入普通 `pnpm run build`，避免外部节点波动阻断确定性构建；可以作为发布前显式命令。
