@@ -1,7 +1,6 @@
 import { t } from '../../../../../shared/i18n';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
-import { preparePostApprovalSwapSubmit } from './swap-submit-readiness';
 
 export const ROUTEFI_SUBMIT_WAIT_MS = 15_000;
 
@@ -70,5 +69,38 @@ export async function preparePostApprovalRouteFiSubmit(
   getCurrent: () => UseSwapSubmitInput,
   deadline = Date.now() + ROUTEFI_SUBMIT_WAIT_MS,
 ): Promise<boolean> {
-  return preparePostApprovalSwapSubmit(getCurrent, 'routefi', deadline);
+  const initial = getCurrent();
+  const expectedContextKey = routeFiSubmitContextKey(initial);
+  const quoteReady = await waitForExecutableRouteFiQuote(
+    getCurrent,
+    expectedContextKey,
+    deadline,
+  );
+  if (!quoteReady) {
+    if (routeFiSubmitContextKey(getCurrent()) === expectedContextKey) {
+      getCurrent().setStatus('previewReady');
+      getCurrent().setError(t('Latest quote refresh timed out. Please retry.'));
+    }
+    return false;
+  }
+
+  while (Date.now() < deadline) {
+    const current = getCurrent();
+    if (routeFiSubmitContextKey(current) !== expectedContextKey) return false;
+    // RouteFi 的可执行报价与 receipt 后 allowance/final decision 是两个连续阶段。
+    // 报价一旦通过同上下文校验就应被本次提交会话认领，避免后续静默刷新清空
+    // 瞬时 quote 状态后反复重启第一阶段并最终耗尽等待窗口。
+    const accountProtectionReady = current.submitIntent !== 'swap'
+      || !current.accountProtectionRequired
+      || current.accountProtectionReady !== false;
+    if (current.allowanceReady !== false && accountProtectionReady && current.finalQuote) return true;
+    await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
+  }
+
+  const current = getCurrent();
+  if (routeFiSubmitContextKey(current) === expectedContextKey) {
+    current.setStatus('previewReady');
+    current.setError(t('Trade preparation timed out. Please retry.'));
+  }
+  return false;
 }

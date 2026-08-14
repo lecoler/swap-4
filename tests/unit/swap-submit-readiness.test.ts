@@ -1,6 +1,23 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { preparePostApprovalRouteFiSubmit } from '../../src/ecosystems/evm/features/swap/page/swap-routefi-submit-readiness';
+import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
 import type { UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
 import { waitForExistingSubmitReadiness } from '../../src/ecosystems/evm/features/swap/page/swap-submit-readiness';
+
+const bnb: Token = {
+  chainId: 56,
+  address: '0x0000000000000000000000000000000000000000',
+  symbol: 'BNB',
+  decimals: 18,
+};
+
+const usdt: Token = {
+  chainId: 56,
+  address: '0x55d398326f99059ff775485246999027b3197955',
+  symbol: 'USDT',
+  decimals: 18,
+};
 
 afterEach(() => {
   vi.useRealTimers();
@@ -85,5 +102,57 @@ describe('waitForExistingSubmitReadiness', () => {
     input.submitIntent = 'approve';
     input.accountProtectionReady = false;
     await expect(waitForExistingSubmitReadiness(() => input, Date.now() + 1_000)).resolves.toBe(true);
+  });
+});
+
+describe('preparePostApprovalRouteFiSubmit', () => {
+  it('keeps a confirmed refreshed quote while the allowance decision rebuilds', async () => {
+    vi.useFakeTimers();
+    const input = {
+      activeSwapMode: 'routefi',
+      chainId: 56,
+      editedSide: 'pay',
+      payAmount: '1',
+      receiveAmount: '2',
+      slippageBps: 100,
+      tokenIn: usdt,
+      tokenOut: bnb,
+      wallet: {} as UseSwapSubmitInput['wallet'],
+      currentQuoteKey: '',
+      executablePreviewKey: '',
+      preview: undefined,
+      quoteResult: undefined,
+      allowanceReady: false,
+      finalQuote: undefined,
+      setStatus: vi.fn(),
+      setError: vi.fn(),
+      requestExecutableQuoteRefresh: vi.fn(),
+    } as unknown as UseSwapSubmitInput;
+    const quoteKey = buildExpectedSwapSubmitQuoteKey(input);
+    input.requestExecutableQuoteRefresh = vi.fn(() => {
+      input.currentQuoteKey = quoteKey;
+      input.executablePreviewKey = quoteKey;
+      input.preview = { previewQuoteId: 'post-approval', quoteSide: 'EXACT_INPUT' };
+      input.quoteResult = { sourceId: 'routefi', requestKey: quoteKey } as UseSwapSubmitInput['quoteResult'];
+    });
+
+    const waiting = preparePostApprovalRouteFiSubmit(() => input, Date.now() + 96);
+    await vi.advanceTimersByTimeAsync(16);
+
+    input.currentQuoteKey = '';
+    input.executablePreviewKey = '';
+    input.preview = undefined;
+    input.quoteResult = undefined;
+    input.allowanceReady = true;
+    input.finalQuote = {
+      finalQuoteId: 'post-approval-ready',
+      needApprove: false,
+      swapTx: { to: usdt.address, data: '0x1234' },
+    };
+    await vi.advanceTimersByTimeAsync(96);
+
+    await expect(waiting).resolves.toBe(true);
+    expect(input.requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(input.setError).not.toHaveBeenCalled();
   });
 });
