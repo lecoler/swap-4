@@ -180,6 +180,10 @@ Exact Input 的 `QuoteParams.amountOut` 固定为 `0`。`feeMode` 使用聚合�
 }
 ```
 
+前端展示不能把整条聚合路线压成一个协议标签。每个普通 leg 按 `protocolType + venueKey` 投影既有池类型，
+唯一 `protocolType=7` leg 按其平台投影 FourMeme/OpenFour/Flap/Cheese；协议数组必须与 Route legs 保持
+同长度、同顺序，供共享兑换路径组件把图标放到正确箭头。该展示映射不把本模块归类为 RouteFi。
+
 `pool` 是内盘主代币地址，不是 DEX pair。OpenFour 只有在项目现有 runtime 明确不需要 anti-sniper proof
 时才可编码空 proof；本轮 OpenFour 样本读取到 `antiSniperEnabled = false`，因此只验证了空 proof 路径。
 需要 proof 但拿不到合法值时仍必须 fail closed。

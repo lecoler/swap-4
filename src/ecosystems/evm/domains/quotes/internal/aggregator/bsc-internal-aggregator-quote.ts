@@ -22,6 +22,8 @@ import {
 import { loadBscInternalAggregatorDetails } from './bsc-internal-aggregator-details';
 import {
   appendBscInternalMarketLeg,
+  bscInternalAggregatorPlatformLabel,
+  buildBscInternalAggregatorProtocolLabels,
   buildBscInternalOnlyRoute,
   projectBscInternalAggregatorRouteTokens,
   validateBscInternalOnlyRoute,
@@ -385,13 +387,6 @@ function executableIdentity(input: {
   ].join('|');
 }
 
-function platformLabel(kind: BscInternalAggregatorIntent['kind']): string {
-  if (kind === 'fourmeme') return 'FourMeme';
-  if (kind === 'openfour') return 'OpenFour';
-  if (kind === 'flap') return 'Flap';
-  return 'Cheese';
-}
-
 export async function tryQuoteBscInternalAggregator(input: {
   context: QuoteRequestContext;
   requestKey: string;
@@ -510,9 +505,10 @@ export async function tryQuoteBscInternalAggregator(input: {
       .find((token) => sameAddress(token.address, quote.feeToken))?.symbol;
   }
   const routeLabel = t('Internal market aggregate · {{platform}}', {
-    platform: platformLabel(intent.kind),
+    platform: bscInternalAggregatorPlatformLabel(intent.kind),
   });
   const routeTokens = projectBscInternalAggregatorRouteTokens(route);
+  const routeProtocols = buildBscInternalAggregatorProtocolLabels(route, intent);
   const expiresAt = new Date(raw.quotedAt + QUOTE_TTL_MS).toISOString();
   return {
     sourceId: intent.kind,
@@ -533,7 +529,7 @@ export async function tryQuoteBscInternalAggregator(input: {
       route: {
         label: routeLabel,
         path: routeTokens,
-        protocols: [routeLabel],
+        protocols: routeProtocols,
       },
       source: intent.kind,
       cacheStatus: cacheEntry ? 'hit' : 'miss',

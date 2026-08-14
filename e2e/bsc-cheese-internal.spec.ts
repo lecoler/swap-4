@@ -73,7 +73,9 @@ test('BSC Cheese internal buy reuses shared details and submits aggregator fixed
   await page.locator('.token-button').first().click();
   const pairDialog = page.getByRole('dialog', { name: '选择支付代币' });
   await expect(pairDialog.getByRole('tab', { name: '币对' })).toHaveAttribute('aria-selected', 'true');
-  await expect(pairDialog.getByText('常用代币')).toHaveCount(0);
+  await expect(pairDialog.getByRole('tab')).toHaveText(['全部代币', '自定义', '币对']);
+  await expect(pairDialog.getByText('常用代币')).toBeVisible();
+  await expect(pairDialog.getByRole('button', { name: 'BNB BNB', exact: true })).toBeVisible();
   await expect(pairDialog.locator('.token-list .token-symbol-line strong')).toHaveText(['CHEESE', 'BNB']);
   await page.keyboard.press('Escape');
 
@@ -82,6 +84,8 @@ test('BSC Cheese internal buy reuses shared details and submits aggregator fixed
   await expect(page.getByText('已募集数量')).toBeVisible();
   await expect(page.getByText('最小接收数量')).toBeVisible();
   await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
+  await expect(page.locator('.route-hop-badge')).toHaveAttribute('title', 'Cheese');
+  await expect(page.locator('.route-hop-badge img')).toHaveAttribute('src', '/assets/pools/cheesepad.webp');
 
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toHaveText('交易');
@@ -159,6 +163,12 @@ test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 agg
   await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).not.toHaveValue('');
+  const buyRouteBadges = page.locator('.route-hop-badge');
+  await expect(buyRouteBadges).toHaveCount(2);
+  await expect(buyRouteBadges.nth(0)).toHaveAttribute('title', 'Pancake V3');
+  await expect(buyRouteBadges.nth(0).locator('img')).toHaveAttribute('src', '/assets/pools/pancakev3.webp');
+  await expect(buyRouteBadges.nth(1)).toHaveAttribute('title', 'Cheese');
+  await expect(buyRouteBadges.nth(1).locator('img')).toHaveAttribute('src', '/assets/pools/cheesepad.webp');
 
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toHaveText('交易');
@@ -237,6 +247,12 @@ test('BSC Cheese sells the internal token to USDT through an internal-first aggr
   await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).not.toHaveValue('');
+  const sellRouteBadges = page.locator('.route-hop-badge');
+  await expect(sellRouteBadges).toHaveCount(2);
+  await expect(sellRouteBadges.nth(0)).toHaveAttribute('title', 'Cheese');
+  await expect(sellRouteBadges.nth(0).locator('img')).toHaveAttribute('src', '/assets/pools/cheesepad.webp');
+  await expect(sellRouteBadges.nth(1)).toHaveAttribute('title', 'Pancake V3');
+  await expect(sellRouteBadges.nth(1).locator('img')).toHaveAttribute('src', '/assets/pools/pancakev3.webp');
 
   await connectMockWallet(page);
   await page.locator('.swap-cta').click();

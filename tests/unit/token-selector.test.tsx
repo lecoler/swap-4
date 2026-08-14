@@ -117,7 +117,7 @@ describe('TokenSelector', () => {
     expect(nativeRow?.querySelector('.copy-icon-button')).toBeNull();
   });
 
-  it('内盘币对默认只显示主币和实际募集币，并保持主币在前', () => {
+  it('内盘币对标签位于自定义右侧，默认显示主币、募集币与常用代币入口', () => {
     const mainToken: Token = {
       chainId: 56,
       address: '0x2222222222222222222222222222222222222222',
@@ -132,7 +132,13 @@ describe('TokenSelector', () => {
 
     const pairTab = screen.getByRole('tab', { name: '币对' });
     expect(pairTab.getAttribute('aria-selected')).toBe('true');
-    expect(screen.queryByText('常用代币')).toBeNull();
+    expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      '全部代币',
+      '自定义',
+      '币对',
+    ]);
+    expect(screen.getByText('常用代币')).toBeTruthy();
+    expect(screen.getByRole('button', { name: /^BNB/ })).toBeTruthy();
     expect(Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
       (node) => node.textContent,
     )).toEqual(['MAIN', 'USDT']);

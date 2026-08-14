@@ -119,8 +119,8 @@ export function TokenSelector(props: TokenSelectorProps) {
   }, [normalizedQuery, pairTokens, sectionFilter, selectorTokens]);
   const filteredTokens = useMemo(() => filterTokens(sectionTokens, query), [query, sectionTokens]);
   const commonTokens = useMemo(
-    () => sectionFilter === 'pair' ? [] : getPopularTokens(selectorTokens, props.chainId),
-    [props.chainId, sectionFilter, selectorTokens],
+    () => getPopularTokens(selectorTokens, props.chainId),
+    [props.chainId, selectorTokens],
   );
   const sortedTokens = useMemo(
     () => sectionFilter === 'pair'
@@ -283,9 +283,9 @@ export function TokenSelector(props: TokenSelectorProps) {
       sectionTabs={{
         activeId: sectionFilter,
         items: [
-          ...(hasPairSection ? [{ id: 'pair', label: t('Pair') }] : []),
           { id: 'all', label: t('All Tokens') },
           { id: 'custom', label: t('Custom') },
+          ...(hasPairSection ? [{ id: 'pair', label: t('Pair') }] : []),
         ],
         onSelect: (id) => {
           sectionSelectionTouchedRef.current = true;

@@ -17,6 +17,7 @@ import { flapInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fl
 import { flapQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-quote-abi';
 import { BSC_INTERNAL_AGGREGATOR_QUOTE_ABI } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-quote-abi';
 import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
+import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 
 const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
@@ -166,7 +167,7 @@ function mockCallReturnData(
     const route = {
       legs: [{
         protocolType: 1,
-        venueKey: `0x${'cd'.repeat(32)}` as const,
+        venueKey: routeFiVenueKey('PANCAKE_V3'),
         adapter: '0x7777777777777777777777777777777777777777' as const,
         tokenIn: params.tokenIn.toLowerCase() === ZERO_ADDRESS
           ? WBNB_ADDRESS as `0x${string}`

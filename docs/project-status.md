@@ -31,7 +31,9 @@
   Executor `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`。该能力与 RouteFi Profile、缓存和交易合约隔离。
   链上探针确认所有含内盘 leg 的聚合 Exact Output 当前不可用；FourMeme/OpenFour 仅保留实际募集币
   官方直连 Exact Output，Flap/Cheese 与 common-token 聚合路径锁定接收端。内盘选币弹层已取消置顶，
-  新增默认打开的“币对”标签，只展示当前主代币和实际募集币。独立 Route cache、latest-wins、后台 seed、
+  新增位于“自定义”右侧且默认打开的“币对”标签；主列表展示当前主代币和实际募集币，同时保留常用代币
+  快捷入口。兑换路径已按完整 Route leg 顺序显示普通池和 FourMeme/OpenFour/Flap/Cheese 内盘池图标。
+  独立 Route cache、latest-wins、后台 seed、
   本地最小接收重投影、官方同币对受限回退、授权管理、固定 Route FinalQuote、单元测试、mock E2E 和
   主网只读 smoke 均已接入。2026-08-15 双 RPC 在共同区块 `115938048`（哈希
   `0x92706fc6e629fbda4b9ecf88b157ca92763720ff31ada5d72ddbdb90bd08e342`）对 25 组买卖 common/实际募集币

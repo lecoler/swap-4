@@ -11,8 +11,10 @@ import {
 } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-intent';
 import {
   appendBscInternalMarketLeg,
+  buildBscInternalAggregatorProtocolLabels,
   validateBscInternalAggregatorRoute,
 } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-route';
+import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 
 const main = '0x1111111111111111111111111111111111111111' as const;
 const raised = '0x2222222222222222222222222222222222222222' as const;
@@ -106,8 +108,8 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     const route = appendBscInternalMarketLeg({
       intent,
       ordinaryLegs: [{
-        protocolType: 2,
-        venueKey: `0x${'34'.repeat(32)}`,
+        protocolType: 1,
+        venueKey: routeFiVenueKey('PANCAKE_V3'),
         adapter: '0x3333333333333333333333333333333333333333',
         tokenIn: usdt,
         tokenOut: raised,
@@ -118,7 +120,11 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
       }],
     });
 
-    expect(route.legs.map((leg) => leg.protocolType)).toEqual([2, 7]);
+    expect(route.legs.map((leg) => leg.protocolType)).toEqual([1, 7]);
+    expect(buildBscInternalAggregatorProtocolLabels(route, intent)).toEqual([
+      'Pancake V3',
+      'Flap',
+    ]);
     expect(route.poolHopCount).toBe(2);
     expect(() => appendBscInternalMarketLeg({
       intent,
@@ -221,8 +227,8 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     const route = appendBscInternalMarketLeg({
       intent,
       ordinaryLegs: [{
-        protocolType: 2,
-        venueKey: `0x${'34'.repeat(32)}`,
+        protocolType: 1,
+        venueKey: routeFiVenueKey('PANCAKE_V3'),
         adapter: '0x3333333333333333333333333333333333333333',
         tokenIn: raised,
         tokenOut: usdt,
@@ -234,9 +240,19 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     });
 
     expect(intent.direction).toBe('sell');
-    expect(route.legs.map((leg) => leg.protocolType)).toEqual([7, 2]);
+    expect(route.legs.map((leg) => leg.protocolType)).toEqual([7, 1]);
     expect(route.legs[0]).toMatchObject({ tokenIn: main, tokenOut: raised });
     expect(route.legs[1]).toMatchObject({ tokenIn: raised, tokenOut: usdt });
+    expect(buildBscInternalAggregatorProtocolLabels(route, intent)).toEqual([
+      kind === 'fourmeme'
+        ? 'FourMeme'
+        : kind === 'openfour'
+          ? 'OpenFour'
+          : kind === 'flap'
+            ? 'Flap'
+            : 'Cheese',
+      'Pancake V3',
+    ]);
     expect(validateBscInternalAggregatorRoute(route, intent)).toBe(route);
   });
 
