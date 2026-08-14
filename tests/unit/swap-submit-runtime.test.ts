@@ -62,6 +62,18 @@ const usdt: Token = {
   symbol: 'USDT',
   decimals: 18,
 };
+const fourMemeMain: Token = {
+  chainId: 56,
+  address: '0x21eE0d0262C1255F23D3138aA7Dec6551948fFFF',
+  symbol: 'Z',
+  decimals: 18,
+};
+const fourMemeRaised: Token = {
+  chainId: 56,
+  address: '0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436',
+  symbol: 'NVDAB',
+  decimals: 18,
+};
 const wallet: WalletState = {
   walletId: 'metamask',
   account: '0x1111111111111111111111111111111111111111',
@@ -667,7 +679,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
   });
 
-  it('always re-quotes FourMeme with the current execution intent before submitting', async () => {
+  it('re-quotes a FourMeme main/raised pair without applying the RouteFi common-token gate', async () => {
     const preview: PreviewQuote = {
       previewQuoteId: 'fourmeme-refreshed',
       quoteSide: 'EXACT_INPUT',
@@ -675,12 +687,12 @@ describe('swap submit runtime RouteFi fast path', () => {
     };
     const internalIntent = {
       kind: 'fourmeme' as const,
-      mainTokenAddress: usdt.address,
-      actualRaisedTokenAddress: '0x02fca66c1d1afb4e2a7884261eb00f63598a7436' as const,
-      settlementPreference: 'native' as const,
-      direction: 'buy' as const,
-      executionRoute: 'fourmeme-native-bridge' as const,
-      sessionKey: `56:fourmeme:${usdt.address}`,
+      mainTokenAddress: fourMemeMain.address,
+      actualRaisedTokenAddress: fourMemeRaised.address,
+      settlementPreference: 'raised' as const,
+      direction: 'sell' as const,
+      executionRoute: 'raised-direct' as const,
+      sessionKey: `56:fourmeme:${fourMemeMain.address}`,
       capabilityRevision: 'revision-2',
     };
     const refreshedQuote: QuoteResult = {
@@ -689,7 +701,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       inputAmount: '1',
       outputAmount: '100',
       routeLabel: 'FourMeme',
-      routeTokens: [bnb.address, usdt.address],
+      routeTokens: [fourMemeMain.address, fourMemeRaised.address],
       preview,
       raw: { kind: 'fourmeme' },
     } as QuoteResult;
@@ -708,6 +720,8 @@ describe('swap submit runtime RouteFi fast path', () => {
       preview,
       quoteResult: refreshedQuote,
       finalQuote,
+      tokenIn: fourMemeMain,
+      tokenOut: fourMemeRaised,
       internalIntent,
       internalIntentKey: [
         internalIntent.kind,

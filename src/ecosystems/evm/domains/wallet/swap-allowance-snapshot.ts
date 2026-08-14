@@ -29,7 +29,6 @@ const snapshots = new Map<string, SwapAllowanceSnapshot>();
 const listeners = new Set<(contextKey: string, snapshot: SwapAllowanceSnapshot) => void>();
 const inFlight = new Map<string, {
   revision: number;
-  force: boolean;
   promise: Promise<SwapAllowanceSnapshot>;
 }>();
 
@@ -141,12 +140,16 @@ async function readSnapshot(input: SwapAllowanceContext & {
   if (!input.force && existing?.status === 'ready') return existing;
   const pending = inFlight.get(key);
   if (pending) {
-    if (!input.force || pending.force) return pending.promise;
+    if (!input.force) return pending.promise;
     try {
       await pending.promise;
+      const current = snapshots.get(key);
+      if (current?.status === 'ready') return current;
     } catch {
-      // An explicit lifecycle refresh must still run after an older preload failed.
+      // An explicit lifecycle refresh must still run after an older read failed.
     }
+    // Receipt/lifecycle invalidation may make an older quiet read discard its result.
+    // A forced caller must then perform a new read instead of consuming the stale snapshot.
     return readSnapshot(input);
   }
 
@@ -197,7 +200,7 @@ async function readSnapshot(input: SwapAllowanceContext & {
     .finally(() => {
       if (inFlight.get(key)?.revision === revision) inFlight.delete(key);
     });
-  inFlight.set(key, { revision, force: input.force, promise });
+  inFlight.set(key, { revision, promise });
   return promise;
 }
 

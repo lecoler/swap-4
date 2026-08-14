@@ -212,6 +212,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
   const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
     if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
     const quoteSide = quoteSideFromEditedSide(input.editedSide);
+    const feeMode = input.activeSwapMode === 'routefi'
+      ? inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address)
+      : 'FROM_INPUT';
     return buildPreviewRequest({
       chainId: input.chainId,
       tokenIn: input.tokenIn,
@@ -220,7 +223,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       receiveAmount: input.receiveAmount,
       quoteSide,
       slippageBps: input.quoteSlippageBps ?? input.slippageBps,
-      feeMode: inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address),
+      feeMode,
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       exactOutTaxBps: input.exactOutTaxBps,
       internalIntentKey: input.internalIntentKey,

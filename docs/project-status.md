@@ -138,7 +138,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   reset 的授权、EIP-5792 原子批量和 receipt 后复查共享同一 readiness 模型。
   独立授权成功后会以最新调度上下文刷新 executable quote，并等待新的 allowance
   decision 一并完成；期间显示“准备交易中”，失败可重试，不再回落或卡在旧的
-  “检查授权中”状态。
+  “检查授权中”状态。receipt 强制复查与周期静默核对并发时，旧 revision 的读取结果会被
+  丢弃并立即补做一次真实 allowance 读取，不再让成功授权停在 pending/checking。
 - BSC FourMeme、Flap 内盘支持实际募集币直连和官方单交易 BNB 双向结算；首次进入仍先归一化为
   实际募集币，用户主动选 BNB 后才启用显式执行快照。FourMeme ERC-20 募集池通过官方 Helper
   完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；Flap 与 FourMeme 原生桥接均
@@ -146,7 +147,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   募集币、官方报价、详情、授权和交易分支已在代码中完成；当前仓库 Handler Profile 已能返回
   kind `4` 并进入 Cheese，正式发布证据仍待记录。
   各内盘募集币、方向税率和可交易状态以链上合约为事实源。Native 与 wrapped native 使用 WETH9
-  直连；Cheese 例外地严格按池 `quoteToken` 匹配，非零 WBNB 仍按 ERC-20 处理。
+  直连；Cheese 例外地严格按池 `quoteToken` 匹配，非零 WBNB 仍按 ERC-20 处理。内盘主币与
+  实际募集币均非常用币时，提交前重新报价继续使用内盘 fee mode，不再触发 RouteFi 的常用币门禁。
 - BSC `evm-v2-child` 已完整启用：Token List `v2Routing` 提供 Router 与母币
   metadata，独立 V2 Routing Handler 负责寻路、固定路径刷新和 Token/USD 展示
   价格，钱包直接向同一 Router 授权与提交。该模式与 RouteFi 分包、缓存、报价、

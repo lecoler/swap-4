@@ -123,6 +123,41 @@ describe('swap allowance snapshot', () => {
     });
   });
 
+  it('reruns a forced receipt refresh when an older quiet read was invalidated', async () => {
+    await ensureSwapAllowanceSnapshot({
+      ...context,
+      read: async () => 0n,
+    });
+    let resolveQuietRead: ((allowance: bigint) => void) | undefined;
+    const quietRead = vi.fn(() => new Promise<bigint>((resolve) => {
+      resolveQuietRead = resolve;
+    }));
+    const pendingQuietRefresh = refreshSwapAllowanceSnapshotQuietly({
+      ...context,
+      read: quietRead,
+    });
+    await vi.waitFor(() => expect(quietRead).toHaveBeenCalledOnce());
+
+    markSwapAllowanceSnapshotStale(context);
+    const receiptRead = vi.fn(async () => 100n);
+    const receiptRefresh = refreshSwapAllowanceSnapshot({
+      ...context,
+      read: receiptRead,
+    });
+    resolveQuietRead?.(0n);
+
+    await expect(receiptRefresh).resolves.toMatchObject({
+      status: 'ready',
+      allowance: 100n,
+    });
+    await pendingQuietRefresh;
+    expect(receiptRead).toHaveBeenCalledOnce();
+    expect(getSwapAllowanceSnapshot(context)).toMatchObject({
+      status: 'ready',
+      allowance: 100n,
+    });
+  });
+
   it('only removes confirmed MAX unlimited allowance from periodic polling', () => {
     const finite = {
       ...context,
