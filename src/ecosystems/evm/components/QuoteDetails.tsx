@@ -52,15 +52,15 @@ function parseTaxRateTextBps(value: string | undefined): number | null {
 
 function buildInternalTaxResult(details: InternalQuoteDetails | undefined): HandlerTaxResult | undefined {
   const fallbackRateBps = parseTaxRateTextBps(details?.taxRateText);
+  const directionalRates = details
+    ? [details.buyTaxBps, details.sellTaxBps, details.transferTaxBps]
+      .filter((value): value is number | null => value !== undefined)
+    : [];
   const hasDirectionalRates = Boolean(
-    details
-    && (
-      details.buyTaxBps !== undefined
-      || details.sellTaxBps !== undefined
-      || details.transferTaxBps !== undefined
-    ),
+    directionalRates.length,
   );
   if (!hasDirectionalRates && fallbackRateBps === null) return undefined;
+  if (fallbackRateBps === null && directionalRates.every((value) => value === 0)) return undefined;
   return {
     status: 'success',
     buyTaxBps: details?.buyTaxBps !== undefined ? details.buyTaxBps : fallbackRateBps,

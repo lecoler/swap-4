@@ -632,6 +632,29 @@ describe('QuoteDetails', () => {
     expect(text).toContain('转0%');
   });
 
+  it('does not render a tax row for a confirmed zero-tax internal trade', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{ previewQuoteId: 'pq_zero_tax', quoteSide: 'EXACT_INPUT' }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        internalDetails={{
+          kind: 'fourmeme',
+          autoSlippageTaxRateText: '0',
+          buyTaxBps: 0,
+          sellTaxBps: 0,
+          transferTaxBps: 0,
+        }}
+        slippageBps={100}
+        slippageAuto
+      />,
+    );
+
+    expect(container.textContent).toContain('1%（自动）');
+    expect(container.textContent).not.toContain('税率');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(0);
+  });
+
   it('renders a price refresh progress ring with the polling interval', () => {
     const { container } = render(
       <QuoteDetails

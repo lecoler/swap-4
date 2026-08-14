@@ -29,7 +29,7 @@ export interface InternalTokenTaxRates {
 
 type InternalTaxDetails = Pick<
   InternalQuoteDetails,
-  'taxRateText' | 'buyTaxBps' | 'sellTaxBps' | 'transferTaxBps'
+  'taxRateText' | 'autoSlippageTaxRateText' | 'buyTaxBps' | 'sellTaxBps' | 'transferTaxBps'
 >;
 
 function toBoundedBps(value: unknown): number | null {
@@ -45,8 +45,8 @@ function percentUnitsToBps(value: unknown): number | null {
   return percent * 100;
 }
 
-function hasPositiveTax(rates: InternalTokenTaxRates): boolean {
-  return (rates.buyTaxBps ?? 0) > 0 || (rates.sellTaxBps ?? 0) > 0;
+function hasKnownDirectionalTax(rates: InternalTokenTaxRates): boolean {
+  return rates.buyTaxBps !== null || rates.sellTaxBps !== null;
 }
 
 function formatTaxRateText(bps: number): string {
@@ -57,10 +57,13 @@ export function buildInternalTaxDetails(
   rates: InternalTokenTaxRates | undefined,
   isSell: boolean,
 ): InternalTaxDetails {
-  if (!rates || !hasPositiveTax(rates)) return {};
+  if (!rates) return {};
   const currentTaxBps = isSell ? rates.sellTaxBps : rates.buyTaxBps;
   return {
-    taxRateText: currentTaxBps === null ? undefined : formatTaxRateText(currentTaxBps),
+    taxRateText: currentTaxBps === null || currentTaxBps <= 0
+      ? undefined
+      : formatTaxRateText(currentTaxBps),
+    autoSlippageTaxRateText: currentTaxBps === null ? undefined : formatTaxRateText(currentTaxBps),
     buyTaxBps: rates.buyTaxBps,
     sellTaxBps: rates.sellTaxBps,
     transferTaxBps: rates.transferTaxBps,
@@ -76,7 +79,10 @@ export function resolveFourMemeTokenTaxRates(input: {
   buyRate: unknown;
   sellRate: unknown;
 }): InternalTokenTaxRates | undefined {
-  if (!isFourMemeNewTaxToken(input.template)) return undefined;
+  if (!isFourMemeNewTaxToken(input.template)) {
+    // FourMeme 常规代币在内盘曲线阶段没有方向税；0 是已知值，不是“测税失败”。
+    return { buyTaxBps: 0, sellTaxBps: 0, transferTaxBps: 0 };
+  }
 
   const rates: InternalTokenTaxRates = {
     // FourMeme token8 exposes whole percentage units (1/3/5/10), unlike Flap's basis points.
@@ -84,7 +90,7 @@ export function resolveFourMemeTokenTaxRates(input: {
     sellTaxBps: percentUnitsToBps(input.sellRate),
     transferTaxBps: 0,
   };
-  return hasPositiveTax(rates) ? rates : undefined;
+  return hasKnownDirectionalTax(rates) ? rates : undefined;
 }
 
 export function resolveFlapTokenTaxRates(input: {
@@ -96,5 +102,5 @@ export function resolveFlapTokenTaxRates(input: {
     sellTaxBps: toBoundedBps(input.sellTaxRate),
     transferTaxBps: 0,
   };
-  return hasPositiveTax(rates) ? rates : undefined;
+  return hasKnownDirectionalTax(rates) ? rates : undefined;
 }

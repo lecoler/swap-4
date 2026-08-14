@@ -25,7 +25,7 @@ export interface InternalNativeCapabilities {
 }
 
 export interface InternalQuoteIntent {
-  kind: 'fourmeme' | 'flap';
+  kind: 'fourmeme' | 'flap' | 'openfour';
   mainTokenAddress: `0x${string}`;
   actualRaisedTokenAddress: `0x${string}`;
   settlementPreference: InternalSettlementPreference;

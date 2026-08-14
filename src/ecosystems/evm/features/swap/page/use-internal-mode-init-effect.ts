@@ -158,6 +158,17 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           if (!openFour.runtime?.exists || !openFour.runtime.quoteAsset) throw new Error(t('The current pair is not an OpenFour internal pool.'));
           openFourRuntime = openFour.runtime;
           actualRaisedAddress = openFour.runtime.quoteAsset;
+          capabilityRevision = loadedMode.module.buildOpenFourCapabilityRevision({
+            chainId: input.chainId,
+            match,
+            runtime: openFour.runtime,
+          });
+          const nativeRaised = isInternalNativeAsset(input.chainId, actualRaisedAddress);
+          nativeCapabilities = {
+            buy: nativeRaised,
+            sell: nativeRaised,
+            revision: capabilityRevision,
+          };
         }
         if (loadedMode.kind === 'cheese') {
           const cheese = loadedMode.module.buildCheeseInitContextFromAggregate({
@@ -174,8 +185,8 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           kind: mode,
           mainTokenAddress: match.mainTokenAddress,
         });
-        const isNativeCapableMode = mode === 'fourmeme' || mode === 'flap';
-        const settlementPreference = isNativeCapableMode
+        const hasSettlementSelection = mode === 'fourmeme' || mode === 'flap' || mode === 'openfour';
+        const settlementPreference = hasSettlementSelection
           && input.settlementPreferenceState?.sessionKey === sessionKey
           ? input.settlementPreferenceState.preference
           : 'raised';
@@ -224,7 +235,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         if (cancelled) return;
         if (displayedRaisedToken) addInternalListingToken(displayedRaisedToken);
 
-        const nativeToken = isNativeCapableMode
+        const nativeToken = hasSettlementSelection
           ? await resolveInternalListingToken({
               chainId: input.chainId,
               address: ZERO_ADDRESS as Address,
@@ -238,7 +249,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           : nativeCapabilities?.buy === true;
         const selectedNative = sameTokenAddress(selectedRaisedToken.address, ZERO_ADDRESS);
         const actualRaisedIsNative = isInternalNativeAsset(input.chainId, actualRaisedAddress);
-        const keepExplicitNative = isNativeCapableMode
+        const keepExplicitNative = hasSettlementSelection
           && settlementPreference === 'native'
           && selectedNative
           && directionNativeEnabled;
@@ -253,7 +264,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           if (!cancelled && displayedRaisedToken) {
             input.resetQuoteAfterTokenChange();
             if (mode === 'cheese') input.setActiveInternalMatch(undefined);
-            if (isNativeCapableMode) {
+            if (hasSettlementSelection) {
               input.setSettlementPreferenceState({ sessionKey, preference: 'raised' });
             }
             if (match.isSell) input.setTokenOut(displayedRaisedToken);
@@ -262,9 +273,28 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           }
         }
 
+        // Normalize the visible settlement token before probing OpenFour's Vault.
+        // A broken pool should still enter internal mode with its real quote asset,
+        // then fail closed before any approval or transaction can be submitted.
+        if (
+          loadedMode.kind === 'openfour'
+          && !match.isSell
+          && input.owner
+          && openFourRuntime?.token
+          && openFourRuntime.vault
+        ) {
+          await loadedMode.module.assertOpenFourBuyTransferable({
+            chainId: input.chainId,
+            token: openFourRuntime.token,
+            vault: openFourRuntime.vault,
+            recipient: input.owner,
+          });
+          if (cancelled) return;
+        }
+
         const normalizedMatch: InternalPoolMatch = {
           ...match,
-          raisedTokenAddress: isNativeCapableMode
+          raisedTokenAddress: hasSettlementSelection
             ? actualRaisedAddress
             : resolveDisplayedInternalRaisedAddress(
                 mode,
@@ -287,8 +317,8 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           match: normalizedMatch,
           raisedToken,
         };
-        if (isNativeCapableMode && capabilityRevision && nativeCapabilities && displayedRaisedToken && nativeToken) {
-          const effectivePreference = keepExplicitNative ? 'native' : 'raised';
+        if (hasSettlementSelection && capabilityRevision && nativeCapabilities && displayedRaisedToken && nativeToken) {
+          const effectivePreference = keepExplicitNative && !actualRaisedIsNative ? 'native' : 'raised';
           const executionRoute = resolveInternalExecutionRoute({
             chainId: input.chainId,
             kind: mode,
@@ -297,7 +327,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           });
           nextState.actualRaisedTokenAddress = actualRaisedAddress;
           nextState.settlementPreference = effectivePreference;
-          nextState.settlementToken = keepExplicitNative || actualRaisedIsNative
+          nextState.settlementToken = (keepExplicitNative && !actualRaisedIsNative) || actualRaisedIsNative
             ? nativeToken
             : displayedRaisedToken;
           nextState.direction = direction;

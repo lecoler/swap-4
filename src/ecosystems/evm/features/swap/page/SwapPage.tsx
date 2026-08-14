@@ -760,7 +760,10 @@ export function SwapPage(props: SwapPageProps) {
     quote: quoteResult,
   }), [chainId, quoteResult, tokenIn, wallet?.account]);
   const autoInternalTaxRateText =
-    quoteResult?.internalDetails?.taxRateText ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
+    quoteResult?.internalDetails?.autoSlippageTaxRateText
+    ?? lastInternalQuoteResult?.internalDetails?.autoSlippageTaxRateText
+    ?? quoteResult?.internalDetails?.taxRateText
+    ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
   const thirdPartyTaxBps = activeSwapMode === 'routefi' && tokenIn && tokenOut
     ? resolveThirdPartyPairTaxBps({ tokenIn, tokenOut, tokenInRisk, tokenOutRisk }).buyTaxBps
     : undefined;
@@ -1770,6 +1773,16 @@ export function SwapPage(props: SwapPageProps) {
         })
       : undefined;
     const effectiveToken = selection?.effectiveToken ?? token;
+    const unchangedInternalSelection = selection
+      && !selection.pairChanged
+      && (
+        !selection.preference
+        || selection.preference === currentInternalInitState?.settlementPreference
+      );
+    if (unchangedInternalSelection) {
+      setTokenDialogState(null);
+      return;
+    }
     if (selection?.preference && currentInternalInitState?.sessionKey) {
       setInternalSettlementPreferenceState({
         sessionKey: currentInternalInitState.sessionKey,

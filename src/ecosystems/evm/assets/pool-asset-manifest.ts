@@ -15,6 +15,7 @@ const poolAssets: Record<string, AssetInfo> = {
   likwidDex: { label: 'Likwid Dex', src: '/assets/pools/likwid-dex.webp' },
   fourmeme: { label: 'FourMeme', src: '/assets/pools/fourmemev2.webp' },
   flap: { label: 'Flap', src: '/assets/pools/flap.png' },
+  cheese: { label: 'Cheese', src: '/assets/pools/cheesepad.webp' },
   pgpswap: { label: 'PGPSwap V2', src: '/assets/pools/pgpswap.webp' },
   potatoswap: { label: 'PotatoSwap V2', src: '/assets/pools/potatoswap.webp' },
   dyorswap: { label: 'DYORSwap V2', src: '/assets/pools/dyorswap.webp' },
@@ -42,6 +43,7 @@ export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   }
   if (normalized.includes('likwiddex') || normalized.includes('likwid')) return poolAssets.likwidDex;
   if (normalized.includes('openfour')) return poolAssets.openfour;
+  if (normalized.includes('cheese')) return poolAssets.cheese;
   if (normalized.includes('four') || normalized.includes('fourmeme')) return poolAssets.fourmeme;
   if (normalized.includes('flap')) return poolAssets.flap;
   if (normalized.includes('pgpswap')) return poolAssets.pgpswap;

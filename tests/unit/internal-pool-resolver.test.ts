@@ -369,7 +369,7 @@ describe('internal pool resolver', () => {
     await expect(resolveInternalPool('openfour', context(bnb, openToken))).resolves.toEqual({
       kind: 'openfour',
       mainTokenAddress: openToken.address,
-      raisedTokenAddress: ZERO_ADDRESS,
+      raisedTokenAddress: wbnb.address,
       isSell: false,
     });
   });

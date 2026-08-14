@@ -21,17 +21,18 @@ export function isInternalNativeAsset(chainId: number, address: string | undefin
 
 export function resolveInternalExecutionRoute(input: {
   chainId: number;
-  kind: 'fourmeme' | 'flap';
+  kind: 'fourmeme' | 'flap' | 'openfour';
   actualRaisedTokenAddress: string;
   settlementPreference: InternalSettlementPreference;
 }): InternalExecutionRoute {
   if (isInternalNativeAsset(input.chainId, input.actualRaisedTokenAddress)) return 'native-direct';
   if (input.settlementPreference === 'raised') return 'raised-direct';
+  if (input.kind === 'openfour') throw new Error('OPENFOUR_NATIVE_QUOTE_ASSET_REQUIRED');
   return input.kind === 'fourmeme' ? 'fourmeme-native-bridge' : 'flap-native-bridge';
 }
 
 export function buildInternalCapabilityRevision(input: {
-  kind: 'fourmeme' | 'flap';
+  kind: 'fourmeme' | 'flap' | 'openfour';
   contract: string;
   helper?: string;
   mainTokenAddress: string;
@@ -59,7 +60,7 @@ export function buildInternalCapabilityRevision(input: {
 export function requireInternalQuoteIntent(input: {
   chainId: number;
   intent?: InternalQuoteIntent;
-  kind: 'fourmeme' | 'flap';
+  kind: 'fourmeme' | 'flap' | 'openfour';
   mainTokenAddress: `0x${string}`;
   actualRaisedTokenAddress: `0x${string}`;
   direction: InternalTradeDirection;

@@ -34,13 +34,31 @@ function hasV2ChildBaseAnchor(chainId: number, pair: TokenPairSelection): boolea
   );
 }
 
-function hasAllowedAnchor(chainId: number, pair: TokenPairSelection): boolean {
+function hasAdditionalAnchor(
+  pair: TokenPairSelection,
+  additionalAnchorAddresses: readonly string[] | undefined,
+): boolean {
+  if (!additionalAnchorAddresses?.length) return false;
+  const addresses = new Set(additionalAnchorAddresses.map((address) => address.toLowerCase()));
+  return Boolean(
+    (pair.first && addresses.has(pair.first.address.toLowerCase()))
+    || (pair.second && addresses.has(pair.second.address.toLowerCase())),
+  );
+}
+
+function hasAllowedAnchor(
+  chainId: number,
+  pair: TokenPairSelection,
+  additionalAnchorAddresses?: readonly string[],
+): boolean {
   const hasDeployedV2RoutingHandler =
     getLoadedEvmFeatureProfiles(chainId).handlerProfile?.v2RoutingHandler?.status === 'deployed';
   const v2ChildCount = Number(Boolean(pair.first?.v2Routing)) + Number(Boolean(pair.second?.v2Routing));
   if (hasDeployedV2RoutingHandler && v2ChildCount > 1) return false;
 
-  return hasCommonAnchor(pair) || hasV2ChildBaseAnchor(chainId, pair);
+  return hasCommonAnchor(pair)
+    || hasV2ChildBaseAnchor(chainId, pair)
+    || hasAdditionalAnchor(pair, additionalAnchorAddresses);
 }
 
 export function isAllowedStoredSwapPair(chainId: number, pair: TokenPairSelection): boolean {
@@ -54,9 +72,13 @@ export function applySwapTokenPairSelection(input: {
   side: TokenPairSide;
   selectedToken: Token;
   availableTokens: readonly Token[];
+  additionalAnchorAddresses?: readonly string[];
 }): SwapTokenPairPolicyResult {
   const selectedPair = applyTokenPairSelection(input.current, input.side, input.selectedToken);
-  if (!getRouteFiOnchainConfig(input.chainId).enabled || hasAllowedAnchor(input.chainId, selectedPair)) {
+  if (
+    !getRouteFiOnchainConfig(input.chainId).enabled
+    || hasAllowedAnchor(input.chainId, selectedPair, input.additionalAnchorAddresses)
+  ) {
     return { ...selectedPair, autoReplacedOpposite: false };
   }
 

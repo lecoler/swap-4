@@ -118,6 +118,7 @@ describe('asset manifest', () => {
     expect(getPoolAsset('Likwid Dex')?.src).toBe('/assets/pools/likwid-dex.webp');
     expect(getPoolAsset('FourMeme')?.src).toBe('/assets/pools/fourmemev2.webp');
     expect(getPoolAsset('Flap')?.src).toBe('/assets/pools/flap.png');
+    expect(getPoolAsset('Cheese')?.src).toBe('/assets/pools/cheesepad.webp');
     expect(getPoolAsset('PGPSwap V2')?.src).toBe('/assets/pools/pgpswap.webp');
     expect(getPoolAsset('PotatoSwap V2')?.src).toBe('/assets/pools/potatoswap.webp');
     expect(getPoolAsset('DYORSwap V2')?.src).toBe('/assets/pools/dyorswap.webp');

@@ -20,14 +20,29 @@ describe('internal token tax', () => {
     });
     expect(buildInternalTaxDetails(rates, false).taxRateText).toBe('1');
     expect(buildInternalTaxDetails(rates, true).taxRateText).toBe('5');
+    expect(buildInternalTaxDetails(rates, false).autoSlippageTaxRateText).toBe('1');
   });
 
-  it('does not treat regular FourMeme tokens as tax tokens even when getters return data', () => {
+  it('marks regular FourMeme internal trades as a known zero-tax path', () => {
     expect(resolveFourMemeTokenTaxRates({
       template: 1n,
       buyRate: 5n,
       sellRate: 5n,
-    })).toBeUndefined();
+    })).toEqual({
+      buyTaxBps: 0,
+      sellTaxBps: 0,
+      transferTaxBps: 0,
+    });
+    expect(buildInternalTaxDetails(resolveFourMemeTokenTaxRates({
+      template: 1n,
+      buyRate: undefined,
+      sellRate: undefined,
+    }), false)).toMatchObject({
+      taxRateText: undefined,
+      autoSlippageTaxRateText: '0',
+      buyTaxBps: 0,
+      sellTaxBps: 0,
+    });
   });
 
   it('reads Flap V8Safe buy and sell rates as separate basis-point values', () => {
@@ -43,10 +58,19 @@ describe('internal token tax', () => {
     });
   });
 
-  it('omits a tax row when the current contract rates are zero', () => {
-    expect(resolveFlapTokenTaxRates({
+  it('keeps known zero rates for auto slippage while omitting the visible tax row', () => {
+    const rates = resolveFlapTokenTaxRates({
       buyTaxRate: 0n,
       sellTaxRate: 0n,
-    })).toBeUndefined();
+    });
+    expect(rates).toEqual({ buyTaxBps: 0, sellTaxBps: 0, transferTaxBps: 0 });
+    expect(buildInternalTaxDetails(rates, false)).toMatchObject({
+      taxRateText: undefined,
+      autoSlippageTaxRateText: '0',
+    });
+  });
+
+  it('keeps unknown tax reads distinct from a confirmed zero rate', () => {
+    expect(resolveFlapTokenTaxRates({})).toBeUndefined();
   });
 });

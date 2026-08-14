@@ -1,0 +1,39 @@
+# BSC 内盘交易回归核验（2026-08-14）
+
+本记录覆盖 Cheese、FourMeme 与 OpenFour 的本轮修复。链上检查只使用 `eth_call`、读取和
+`eth_estimateGas` 等只读能力，没有请求钱包签名，也没有广播交易。
+
+## 官方能力边界
+
+- FourMeme 以 2026-07-02 官方 `TokenManagerHelper3.abi` 为准。生产 Helper 对
+  `sellForEth(origin, token, from, to, amount, minFunds)` 回滚 `TO`，官方同时提供的
+  `sellForEth(origin, token, amount, minFunds)` 在相同账户、代币、金额和授权下只读模拟成功，
+  因此前端固定使用后者。
+- OpenFour 以官方 `openfour-docs/integration-guide.md` 为准：仅当
+  `quoteAsset == wrappedNative` 时可用 `msg.value` 购买，并在卖出时用 `options bit0 = 0`
+  接收 BNB。ERC-20 quoteAsset 不存在由 Core 完成 BNB 到募集币转换的官方路径。
+- 内盘实际募集币由平台合约运行时读取，并只在当前内盘会话中作为选币合法锚点；不改写全局
+  common token 清单。
+
+## 主网样本结论
+
+| 样本 | 只读结果 | 前端处理 |
+| --- | --- | --- |
+| FourMeme `0xaa9a88884b7C743DBe8BD6337d230bd89aCF4444` | 常规曲线代币，方向税为已知 `0` | 不展示 0% 税率行；自动滑点按 0 税加公共缓冲计算 |
+| OpenFour `0xD328bd0d511E711C66D5A4a99C6BaEd350a2fFFf` | Helper 报价成功，但真实 Vault 对主代币的 `transfer` 只读调用回滚，Core 买入随之报 `SafeERC20: low-level call failed` | 初始化买入时用真实 Vault 做最小单位只读转账探针；失败后沿用现有不可交易状态，不进入授权/提交 |
+| FourMeme `0x21eE0d0262C1255F23D3138aA7Dec6551948fFFF` | 六参数 Helper 卖出重载回滚 `TO`；四参数官方重载只读模拟成功 | 切换为四参数重载，spender 仍是 `trySell` 返回的 TokenManager，交易 target 仍是 Helper |
+
+## 回归门禁
+
+- OpenFour 的 `InternalPoolMatch.raisedTokenAddress` 保留链上实际 quoteAsset；WBNB 只在展示和支付侧
+  规范化为 BNB。
+- OpenFour 报价与最终交易绑定 Core、Tool、主代币、实际募集币、方向、执行路线、capability
+  revision、spender、target 和账户；身份漂移时 fail closed。
+- BNB 已经是当前结算币时，再选择会被归一化为 BNB 的其他常用币属于 no-op，不清空现有报价，
+  也不重启内盘初始化或询价。
+- Cheese 池类型图标使用 `/assets/pools/cheesepad.webp`，尺寸 `64×64`，满足静态图片预算。
+
+官方资料：
+
+- [FourMeme Protocol Integration](https://four-meme.gitbook.io/four.meme/openfour/protocol-integration)
+- [OpenFour Integration Guide](https://github.com/four-meme-community/openfour-docs/blob/main/integration-guide.md)

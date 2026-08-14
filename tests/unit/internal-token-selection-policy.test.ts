@@ -202,6 +202,94 @@ describe('internal token selection policy', () => {
     expect(action.preference).toBe('native');
     expect(action.clearAmounts).toBe(false);
     expect(action.nextPayAmount).toBe('1');
+    expect(action.pairChanged).toBe(true);
+  });
+
+  it('marks normalization to the already selected BNB as a no-op', () => {
+    const state = initState({ settlementPreference: 'native', settlementToken: bnb });
+    const action = resolveInternalTokenSelectionAction({
+      chainId: 56,
+      activeSwapMode: 'fourmeme',
+      initState: state,
+      side: 'pay',
+      selectedToken: usdt,
+      tokenIn: bnb,
+      tokenOut: mainToken,
+      availableTokens: [bnb, usdt, raisedToken, mainToken],
+      editedSide: 'pay',
+      payAmount: '1',
+      receiveAmount: '2',
+    });
+
+    expect(action.effectiveToken).toBe(bnb);
+    expect(action.preference).toBe('native');
+    expect(action.pairChanged).toBe(false);
+  });
+
+  it('treats the active internal raised token as an allowed pair anchor', () => {
+    const action = resolveInternalTokenSelectionAction({
+      chainId: 56,
+      activeSwapMode: 'fourmeme',
+      initState: initState(),
+      side: 'receive',
+      selectedToken: uncommonToken,
+      tokenIn: raisedToken,
+      tokenOut: mainToken,
+      availableTokens: [bnb, raisedToken, mainToken, uncommonToken],
+      editedSide: 'pay',
+      payAmount: '1',
+      receiveAmount: '2',
+    });
+
+    expect(action.nextPair).toMatchObject({ first: raisedToken, second: uncommonToken });
+    expect(action.nextPair.autoReplacedOpposite).toBe(false);
+    expect(action.clearPreference).toBe(true);
+  });
+
+  it('supports OpenFour selection but only exposes BNB for WBNB quote pools', () => {
+    const openFourState = initState({
+      match: {
+        kind: 'openfour',
+        mainTokenAddress: mainToken.address,
+        raisedTokenAddress: raisedToken.address,
+        isSell: false,
+      },
+      nativeCapabilities: { buy: false, sell: false, revision: 'revision' },
+      sessionKey: '56:openfour:0x1111111111111111111111111111111111111111',
+    });
+    expect(resolveInternalTokenSelection({
+      chainId: 56,
+      activeSwapMode: 'openfour',
+      initState: openFourState,
+      side: 'pay',
+      selectedToken: bnb,
+      tokenIn: raisedToken,
+      tokenOut: mainToken,
+    })).toEqual({ handled: true, token: raisedToken, preference: 'raised' });
+
+    const nativeOpenFourState = initState({
+      match: {
+        kind: 'openfour',
+        mainTokenAddress: mainToken.address,
+        raisedTokenAddress: wbnb.address,
+        isSell: false,
+      },
+      raisedToken: wbnb,
+      actualRaisedTokenAddress: wbnb.address,
+      settlementToken: bnb,
+      executionRoute: 'native-direct',
+      nativeCapabilities: { buy: true, sell: true, revision: 'revision' },
+      sessionKey: '56:openfour:0x1111111111111111111111111111111111111111',
+    });
+    expect(resolveInternalTokenSelection({
+      chainId: 56,
+      activeSwapMode: 'openfour',
+      initState: nativeOpenFourState,
+      side: 'pay',
+      selectedToken: usdt,
+      tokenIn: bnb,
+      tokenOut: mainToken,
+    })).toEqual({ handled: true, token: bnb, preference: 'raised' });
   });
 
   it('preserves an uncommon selection while the existing pair policy replaces the internal token', () => {

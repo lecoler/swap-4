@@ -15,6 +15,11 @@ describe('internal mode quote-token matching', () => {
     expect(resolveDisplayedInternalRaisedAddress('flap', 56, wbnb, bnb)).toBe(ZERO_ADDRESS);
   });
 
+  it('normalizes OpenFour WBNB quote assets to native BNB', () => {
+    expect(internalRaisedMatches('openfour', 56, wbnb, bnb)).toBe(true);
+    expect(resolveDisplayedInternalRaisedAddress('openfour', 56, wbnb)).toBe(ZERO_ADDRESS);
+  });
+
   it('requires exact quote-token identity for Cheese', () => {
     expect(internalRaisedMatches('cheese', 56, wbnb, bnb)).toBe(false);
     expect(resolveDisplayedInternalRaisedAddress('cheese', 56, wbnb, bnb)).toBe(wbnb);

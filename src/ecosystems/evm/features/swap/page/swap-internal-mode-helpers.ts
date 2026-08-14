@@ -28,6 +28,7 @@ export function resolveDisplayedInternalRaisedAddress(
     && (
       mode === 'fourmeme'
       || mode === 'flap'
+      || mode === 'openfour'
       || sameTokenAddress(selectedRaised?.address, ZERO_ADDRESS)
     )
   ) {

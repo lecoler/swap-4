@@ -25,7 +25,7 @@ export interface QuoteRequestContext {
   feeConfigVersion?: string;
   /** 仅用于可信税率下的 RouteFi Exact Output 兼容执行。 */
   exactOutTaxBps?: number;
-  /** FourMeme / Flap 原生币路径必须绑定经过初始化确认的执行身份。 */
+  /** FourMeme / Flap / OpenFour 原生币路径必须绑定经过初始化确认的执行身份。 */
   internalIntent?: InternalQuoteIntent;
 }
 
@@ -39,6 +39,8 @@ export interface InternalQuoteDetails {
   status?: number;
   launchTime?: number;
   taxRateText?: string;
+  /** 已确认的方向税率，允许为 0；仅供自动滑点使用，不强制渲染 0% 税率行。 */
+  autoSlippageTaxRateText?: string;
   buyTaxBps?: number | null;
   sellTaxBps?: number | null;
   transferTaxBps?: number | null;

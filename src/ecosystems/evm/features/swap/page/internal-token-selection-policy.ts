@@ -32,7 +32,11 @@ export function resolveInternalTokenSelection(input: {
   const state = input.initState;
   if (
     !state
-    || (input.activeSwapMode !== 'fourmeme' && input.activeSwapMode !== 'flap')
+    || (
+      input.activeSwapMode !== 'fourmeme'
+      && input.activeSwapMode !== 'flap'
+      && input.activeSwapMode !== 'openfour'
+    )
     || state.match.kind !== input.activeSwapMode
     || !state.sessionKey
     || !state.actualRaisedTokenAddress
@@ -72,7 +76,11 @@ export function resolveInternalTokenSelection(input: {
   const isNative = sameTokenAddress(input.selectedToken.address, ZERO_ADDRESS);
   if (isNative || isCommonToken(input.selectedToken)) {
     if (nativeEnabled && state.nativeToken) {
-      return { handled: true, token: state.nativeToken, preference: 'native' };
+      return {
+        handled: true,
+        token: state.nativeToken,
+        preference: state.executionRoute === 'native-direct' ? 'raised' : 'native',
+      };
     }
     return { handled: true, token: state.raisedToken, preference: 'raised' };
   }
@@ -101,7 +109,12 @@ export function resolveInternalTokenSelectionAction(input: {
     side: input.side === 'pay' ? 'first' : 'second',
     selectedToken: effectiveToken,
     availableTokens: input.availableTokens,
+    additionalAnchorAddresses: input.initState?.actualRaisedTokenAddress
+      ? [input.initState.actualRaisedTokenAddress]
+      : undefined,
   });
+  const pairChanged = !sameTokenAddress(input.tokenIn?.address, nextPair.first?.address)
+    || !sameTokenAddress(input.tokenOut?.address, nextPair.second?.address);
   const bothSidesChanged = !sameTokenAddress(input.tokenIn?.address, nextPair.first?.address)
     && !sameTokenAddress(input.tokenOut?.address, nextPair.second?.address);
   const clearAmounts = nextPair.autoReplacedOpposite
@@ -112,6 +125,7 @@ export function resolveInternalTokenSelectionAction(input: {
     nextPair,
     preference: internalSelection.handled ? internalSelection.preference : undefined,
     clearPreference: !internalSelection.handled && internalSelection.clearPreference,
+    pairChanged,
     clearAmounts,
     nextPayAmount: !clearAmounts && input.editedSide === 'pay' && nextPair.first
       ? limitDecimalPlaces(input.payAmount, nextPair.first.decimals)

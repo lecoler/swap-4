@@ -6,7 +6,7 @@ import { buildOpenFourAmountRefreshPlan, buildOpenFourInitPlan } from '../../src
 const match: InternalPoolMatch = {
   kind: 'openfour',
   mainTokenAddress: '0x3333333333333333333333333333333333333333',
-  raisedTokenAddress: '0x0000000000000000000000000000000000000000',
+  raisedTokenAddress: '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c',
   isSell: false,
 };
 

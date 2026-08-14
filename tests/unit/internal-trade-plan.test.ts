@@ -9,6 +9,7 @@ import {
   fourMemeTradeAbi,
 } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-trade-abi';
 import { openFourTradeAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-trade-abi';
+import { buildOpenFourCapabilityRevision } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-mapper';
 import { ERC20_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -79,6 +80,61 @@ function nativeIdentity(input: {
         mainTokenAddress: input.mainTokenAddress,
       }),
       capabilityRevision: input.capabilityRevision,
+    },
+  };
+}
+
+function openFourIdentity(input: {
+  direction: 'buy' | 'sell';
+  actualRaisedTokenAddress: `0x${string}`;
+}) {
+  const contracts = {
+    contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3' as const,
+    helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905' as const,
+  };
+  const match = {
+    kind: 'openfour' as const,
+    mainTokenAddress: openToken.address,
+    raisedTokenAddress: input.actualRaisedTokenAddress,
+    isSell: input.direction === 'sell',
+  };
+  const runtime = {
+    presetId: 1n,
+    token: openToken.address,
+    quoteAsset: input.actualRaisedTokenAddress,
+    vault: '0x8888888888888888888888888888888888888888' as const,
+    exists: true,
+    paused: false,
+  };
+  const capabilityRevision = buildOpenFourCapabilityRevision({ chainId: 56, match, runtime });
+  const executionRoute = input.actualRaisedTokenAddress.toLowerCase() === wbnb.address.toLowerCase()
+    ? 'native-direct' as const
+    : 'raised-direct' as const;
+  return {
+    contracts,
+    match,
+    runtime,
+    direction: input.direction,
+    actualRaisedTokenAddress: input.actualRaisedTokenAddress,
+    settlementTokenAddress: executionRoute === 'native-direct' ? ZERO_ADDRESS : input.actualRaisedTokenAddress,
+    executionRoute,
+    capabilityRevision,
+    swapTarget: contracts.contract,
+    approvalSpender: contracts.contract,
+    recipient: account,
+    intent: {
+      kind: 'openfour' as const,
+      mainTokenAddress: openToken.address,
+      actualRaisedTokenAddress: input.actualRaisedTokenAddress,
+      settlementPreference: 'raised' as const,
+      direction: input.direction,
+      executionRoute,
+      sessionKey: buildInternalPoolSessionKey({
+        chainId: 56,
+        kind: 'openfour',
+        mainTokenAddress: openToken.address,
+      }),
+      capabilityRevision,
     },
   };
 }
@@ -346,7 +402,7 @@ describe('buildInternalFinalQuote', () => {
     expect(decoded.functionName).toBe('sellForEth');
     expect(decoded.args?.[0]).toBe(0n);
     expect((decoded.args?.[1] as string).toLowerCase()).toBe(fourToken.address);
-    expect(decoded.args?.slice(2)).toEqual([account, account, 100n, 88n]);
+    expect(decoded.args?.slice(2)).toEqual([100n, 88n]);
   });
 
   it('builds approval and Flap swap transaction when ERC20 allowance is insufficient', async () => {
@@ -620,17 +676,7 @@ describe('buildInternalFinalQuote', () => {
       raw: {
         kind: 'openfour',
         quoteSide: 'exactIn',
-        match: {
-          kind: 'openfour',
-          mainTokenAddress: openToken.address,
-          raisedTokenAddress: bnb.address,
-          isSell: false,
-        },
-        contracts: {
-          contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
-          helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
-        },
-        runtime: {} as unknown,
+        ...openFourIdentity({ direction: 'buy', actualRaisedTokenAddress: wbnb.address }),
         snapshot: {} as unknown,
         estimate: {} as unknown,
         inputAmount: 100n,
@@ -658,17 +704,7 @@ describe('buildInternalFinalQuote', () => {
       raw: {
         kind: 'openfour',
         quoteSide: 'exactOut',
-        match: {
-          kind: 'openfour',
-          mainTokenAddress: openToken.address,
-          raisedTokenAddress: bnb.address,
-          isSell: false,
-        },
-        contracts: {
-          contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
-          helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
-        },
-        runtime: {} as unknown,
+        ...openFourIdentity({ direction: 'buy', actualRaisedTokenAddress: wbnb.address }),
         snapshot: {} as unknown,
         estimate: {} as unknown,
         inputAmount: 105n,
@@ -698,17 +734,7 @@ describe('buildInternalFinalQuote', () => {
       raw: {
         kind: 'openfour',
         quoteSide: 'exactIn',
-        match: {
-          kind: 'openfour',
-          mainTokenAddress: openToken.address,
-          raisedTokenAddress: usdt.address,
-          isSell: true,
-        },
-        contracts: {
-          contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
-          helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
-        },
-        runtime: {} as unknown,
+        ...openFourIdentity({ direction: 'sell', actualRaisedTokenAddress: usdt.address }),
         snapshot: {} as unknown,
         estimate: {} as unknown,
         inputAmount: 100n,
@@ -747,17 +773,7 @@ describe('buildInternalFinalQuote', () => {
       raw: {
         kind: 'openfour',
         quoteSide: 'exactOut',
-        match: {
-          kind: 'openfour',
-          mainTokenAddress: openToken.address,
-          raisedTokenAddress: usdt.address,
-          isSell: true,
-        },
-        contracts: {
-          contract: '0xebe7b6c1089d9f72ad07f34e36d898e44e5e27f3',
-          helper: '0x97da82f56fef1a0b974587a48135fa9da2a4e905',
-        },
-        runtime: {} as unknown,
+        ...openFourIdentity({ direction: 'sell', actualRaisedTokenAddress: usdt.address }),
         snapshot: {} as unknown,
         estimate: {} as unknown,
         inputAmount: 105n,

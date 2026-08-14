@@ -9,6 +9,8 @@ import { openFourTradeAbi } from './openfour-trade-abi';
 import type { FourMemeRawQuote } from './fourmeme-quote-source';
 import type { FlapRawQuote } from './flap-quote-source';
 import type { OpenFourRawQuote } from './openfour-quote-source';
+import { buildOpenFourCapabilityRevision } from './openfour-mapper';
+import { resolveInternalExecutionRoute } from './internal-execution';
 import { cheeseTradeAbi } from './cheese-trade-abi';
 import { getCheeseContracts } from './cheese-contracts';
 import type { CheeseRawQuote } from './cheese-quote-model';
@@ -94,6 +96,53 @@ function requireOfficialNativeTradeIdentity(
   ) throw new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED');
 }
 
+function requireOpenFourTradeIdentity(
+  chainId: number,
+  raw: OpenFourRawQuote,
+  inputToken: Token,
+  account: `0x${string}`,
+): void {
+  const direction = raw.match.isSell ? 'sell' : 'buy';
+  const expectedRoute = resolveInternalExecutionRoute({
+    chainId,
+    kind: 'openfour',
+    actualRaisedTokenAddress: raw.actualRaisedTokenAddress,
+    settlementPreference: 'raised',
+  });
+  const expectedSettlement = expectedRoute === 'native-direct'
+    ? ZERO_ADDRESS
+    : raw.actualRaisedTokenAddress;
+  const expectedInput = raw.match.isSell
+    ? raw.match.mainTokenAddress
+    : expectedSettlement;
+  const expectedCapabilityRevision = buildOpenFourCapabilityRevision({
+    chainId,
+    match: raw.match,
+    runtime: raw.runtime,
+  });
+  if (
+    raw.direction !== direction
+    || raw.executionRoute !== expectedRoute
+    || raw.intent.kind !== 'openfour'
+    || raw.intent.direction !== direction
+    || raw.intent.executionRoute !== expectedRoute
+    || raw.intent.settlementPreference !== 'raised'
+    || raw.intent.capabilityRevision !== raw.capabilityRevision
+    || raw.capabilityRevision !== expectedCapabilityRevision
+    || !sameAddress(raw.intent.mainTokenAddress, raw.match.mainTokenAddress)
+    || !sameAddress(raw.intent.actualRaisedTokenAddress, raw.actualRaisedTokenAddress)
+    || !sameAddress(raw.match.raisedTokenAddress, raw.actualRaisedTokenAddress)
+    || !sameAddress(raw.runtime.token ?? '', raw.match.mainTokenAddress)
+    || !sameAddress(raw.runtime.quoteAsset ?? '', raw.actualRaisedTokenAddress)
+    || !sameAddress(raw.settlementTokenAddress, expectedSettlement)
+    || !sameAddress(raw.swapTarget, raw.contracts.contract)
+    || !sameAddress(raw.approvalSpender, raw.contracts.contract)
+    || !sameAddress(inputToken.address, expectedInput)
+    || !raw.recipient
+    || !sameAddress(raw.recipient, account)
+  ) throw new Error('OPENFOUR_EXECUTION_IDENTITY_CHANGED');
+}
+
 function resolveCheeseTradeContract(
   chainId: number,
   raw: CheeseRawQuote,
@@ -155,7 +204,9 @@ function buildFourMemeSwapTx(raw: FourMemeRawQuote, inputToken: Token): TxPayloa
         data: encodeFunctionData({
           abi: fourMemeHelperTradeAbi,
           functionName: 'sellForEth',
-          args: [0n, raw.match.mainTokenAddress, raw.recipient, raw.recipient, raw.inputAmount, raw.minOutputAmount],
+          // 当前生产 Helper 的显式 from/to 重载会对普通钱包回滚 `TO`；
+          // 官方无费率重载以 msg.sender 同时作为来源和 BNB 接收方。
+          args: [0n, raw.match.mainTokenAddress, raw.inputAmount, raw.minOutputAmount],
         }),
       };
     }
@@ -316,11 +367,14 @@ export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOp
   if (raw.kind === 'fourmeme' || raw.kind === 'flap') {
     requireOfficialNativeTradeIdentity(raw, options.inputToken);
   }
+  if (raw.kind === 'openfour') {
+    requireOpenFourTradeIdentity(options.chainId, raw, options.inputToken, options.account);
+  }
 
   const cheeseTradeContract = raw.kind === 'cheese'
     ? resolveCheeseTradeContract(options.chainId, raw, options.inputToken)
     : undefined;
-  const explicitSpender = raw.kind === 'fourmeme' || raw.kind === 'flap'
+  const explicitSpender = raw.kind === 'fourmeme' || raw.kind === 'flap' || raw.kind === 'openfour'
     ? raw.approvalSpender
     : undefined;
   if (

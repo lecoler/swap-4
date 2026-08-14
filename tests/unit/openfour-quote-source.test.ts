@@ -7,6 +7,7 @@ import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const readContractMock = vi.hoisted(() => vi.fn());
 const multicallMock = vi.hoisted(() => vi.fn());
+const callMock = vi.hoisted(() => vi.fn());
 const handlerReadContractMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../src/ecosystems/evm/domains/handler/handler-client', () => ({
@@ -19,6 +20,7 @@ vi.mock('../../src/ecosystems/evm/domains/quotes/internal/internal-public-client
   createInternalPublicClient: () => ({
     readContract: readContractMock,
     multicall: multicallMock,
+    call: callMock,
   }),
 }));
 
@@ -104,6 +106,8 @@ describe('OpenFourQuoteSource', () => {
     clearHandlerPoolTypeCache();
     readContractMock.mockReset();
     multicallMock.mockReset();
+    callMock.mockReset();
+    callMock.mockResolvedValue({ data: '0x' });
     handlerReadContractMock.mockReset();
     handlerReadContractMock.mockResolvedValue([2n]);
   });
@@ -141,6 +145,14 @@ describe('OpenFourQuoteSource', () => {
     expect(quote.maxPayAmount).toBe('1005');
     expect(quote.preview?.quoteSide).toBe('EXACT_OUTPUT');
     expect(readContractMock).toHaveBeenCalledWith(expect.objectContaining({ functionName: 'estimateBuy' }));
+  });
+
+  it('rejects a buy when the real Vault cannot transfer the OpenFour token', async () => {
+    mockOpenFour();
+    callMock.mockRejectedValueOnce(new Error('SafeERC20: low-level call failed'));
+
+    await expect(new OpenFourQuoteSource().quote(context(), { requestKey: 'blocked-transfer' }))
+      .rejects.toThrow(/OpenFour/);
   });
 
   it('quotes OpenFour sell exactIn through estimateSell', async () => {

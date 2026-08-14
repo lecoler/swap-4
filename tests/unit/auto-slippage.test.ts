@@ -65,6 +65,13 @@ describe('auto slippage', () => {
     expect(resolveAutoSlippageBps({ fallbackBps: 50, internalTaxRateText: '2%' })).toBe(300);
   });
 
+  it('treats a confirmed zero internal tax as available auto slippage', () => {
+    expect(resolveAutoSlippageState({
+      fallbackBps: 50,
+      internalTaxRateText: '0',
+    })).toEqual({ slippageBps: AUTO_SLIPPAGE_EXTRA_BPS, available: true });
+  });
+
   it('clamps auto slippage to max slippage', () => {
     expect(
       resolveAutoSlippageBps({

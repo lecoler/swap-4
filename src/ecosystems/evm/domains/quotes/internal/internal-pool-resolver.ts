@@ -235,7 +235,7 @@ export async function resolveInternalPool(
   return {
     kind,
     mainTokenAddress: detected.mainToken.address,
-    raisedTokenAddress: kind === 'fourmeme' || kind === 'flap'
+    raisedTokenAddress: kind === 'fourmeme' || kind === 'flap' || kind === 'openfour'
       ? runtime.address.toLowerCase() as `0x${string}`
       : resolveDisplayedQuoteAsset(kind, context.chainId, runtime.address, detected.quoteToken),
     isSell: detected.mainSide === 'input',

@@ -9,6 +9,7 @@ import { openFourInitAbi } from '../../../../domains/quotes/internal/openfour-in
 import { openFourQuoteAbi } from '../../../../domains/quotes/internal/openfour-quote-abi';
 import {
   buildOpenFourRouteLabel,
+  buildOpenFourExecutionIdentity,
   calculateOpenFourEstimateFeeRate,
   calculateOpenFourProgressRate,
   normalizeOpenFourEstimate,
@@ -22,6 +23,9 @@ import type { OpenFourRawQuote } from '../../../../domains/quotes/internal/openf
 import type { QuoteRequestContext, QuoteResult } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
 import type { Address } from '../../../../domains/routefi/types';
+
+export { buildOpenFourCapabilityRevision } from '../../../../domains/quotes/internal/openfour-mapper';
+export { assertOpenFourBuyTransferable } from '../../../../domains/quotes/internal/openfour-transfer-liveness';
 
 export interface OpenFourModeInput {
   chainId: number;
@@ -234,6 +238,12 @@ export function buildOpenFourQuoteResultFromAggregate(input: {
   const routeLabel = buildOpenFourRouteLabel(input.match);
   const quoteToken = input.match.isSell ? input.context.outputToken : input.context.inputToken;
   const status = input.runtime.paused || !snapshot.available || outputAmount <= 0n || estimate.tokenAmount <= 0n ? 1 : 0;
+  const executionIdentity = buildOpenFourExecutionIdentity({
+    chainId: input.context.chainId,
+    match: input.match,
+    runtime: input.runtime,
+    intent: input.context.internalIntent,
+  });
   const raw: OpenFourRawQuote = {
     kind: 'openfour',
     quoteSide: input.context.quoteSide,
@@ -242,6 +252,8 @@ export function buildOpenFourQuoteResultFromAggregate(input: {
     runtime: input.runtime,
     snapshot,
     estimate,
+    ...executionIdentity,
+    recipient: input.context.account,
     inputAmount: rawInputAmount,
     requiredInputAmount: isExactOut ? inputAmount : undefined,
     outputAmount,

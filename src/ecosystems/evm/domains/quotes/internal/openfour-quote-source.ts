@@ -4,13 +4,19 @@ import { decimalToUnits } from '../../../../../shared/amount';
 import { QuoteUnsupportedError, type QuoteRequestContext, type QuoteRequestOptions, type QuoteResult, type QuoteSource } from '../quote-source';
 import { applyMaxSlippageValue, applySlippageValue, quoteSellExactOutByPrice } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
-import type { InternalPoolMatch } from './internal-pool-types';
+import type {
+  InternalExecutionRoute,
+  InternalPoolMatch,
+  InternalQuoteIntent,
+  InternalTradeDirection,
+} from './internal-pool-types';
 import { resolveInternalPool } from './internal-pool-resolver';
 import { OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF, getOpenFourContracts } from './openfour-contracts';
 import { openFourInitAbi } from './openfour-init-abi';
 import { openFourQuoteAbi } from './openfour-quote-abi';
 import {
   buildOpenFourRouteLabel,
+  buildOpenFourExecutionIdentity,
   calculateOpenFourEstimateFeeRate,
   calculateOpenFourProgressRate,
   normalizeOpenFourEstimate,
@@ -20,6 +26,7 @@ import {
   type OpenFourRuntime,
   type OpenFourSnapshot,
 } from './openfour-mapper';
+import { assertOpenFourBuyTransferable } from './openfour-transfer-liveness';
 
 export interface OpenFourRawQuote {
   kind: 'openfour';
@@ -29,6 +36,15 @@ export interface OpenFourRawQuote {
   runtime: OpenFourRuntime;
   snapshot: OpenFourSnapshot;
   estimate: OpenFourEstimate;
+  intent: InternalQuoteIntent;
+  direction: InternalTradeDirection;
+  executionRoute: InternalExecutionRoute;
+  actualRaisedTokenAddress: `0x${string}`;
+  settlementTokenAddress: `0x${string}`;
+  capabilityRevision: string;
+  swapTarget: `0x${string}`;
+  approvalSpender: `0x${string}`;
+  recipient?: `0x${string}`;
   inputAmount: bigint;
   requiredInputAmount?: bigint;
   outputAmount: bigint;
@@ -82,6 +98,15 @@ export class OpenFourQuoteSource implements QuoteSource {
     const snapshot = normalizeOpenFourSnapshot(snapshotRaw);
     if (!runtime?.exists || !runtime.quoteAsset || !snapshot) throw new QuoteUnsupportedError(t('The current pair is not an OpenFour internal pool.'));
 
+    if (!match.isSell && context.account && runtime.token && runtime.vault) {
+      await assertOpenFourBuyTransferable({
+        chainId: context.chainId,
+        token: runtime.token,
+        vault: runtime.vault,
+        recipient: context.account,
+      });
+    }
+
     const quoted = await quoteOpenFourEstimate(context, match, contracts, client, snapshot);
     const isExactOut = context.quoteSide === 'exactOut';
     const minOutputAmount = isExactOut ? quoted.outputAmount : applySlippageValue(quoted.outputAmount, context.slippageBps);
@@ -90,6 +115,12 @@ export class OpenFourQuoteSource implements QuoteSource {
     const routeLabel = buildOpenFourRouteLabel(match);
     const quoteToken = match.isSell ? context.outputToken : context.inputToken;
     const status = runtime.paused || !snapshot.available || quoted.outputAmount <= 0n || quoted.estimate.tokenAmount <= 0n ? 1 : 0;
+    const executionIdentity = buildOpenFourExecutionIdentity({
+      chainId: context.chainId,
+      match,
+      runtime,
+      intent: context.internalIntent,
+    });
     const raw: OpenFourRawQuote = {
       kind: 'openfour',
       quoteSide: context.quoteSide,
@@ -98,6 +129,8 @@ export class OpenFourQuoteSource implements QuoteSource {
       runtime,
       snapshot,
       estimate: quoted.estimate,
+      ...executionIdentity,
+      recipient: context.account,
       inputAmount: rawInputAmount,
       requiredInputAmount: isExactOut ? quoted.inputAmount : undefined,
       outputAmount: quoted.outputAmount,
