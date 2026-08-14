@@ -26,6 +26,7 @@ import {
   loadEvmChainFeatureProfiles,
   type EvmFeatureProfileKey,
 } from './config/chain-feature-profiles';
+import type { EvmRoutePreloadResult } from './evm-route-bootstrap';
 
 const importSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
 type SwapPageComponent = Awaited<ReturnType<typeof importSwapPage>>;
@@ -73,6 +74,22 @@ const loadTransactionRecordsPage = () => {
     });
   return transactionRecordsPagePromise;
 };
+
+export function primeInitialEvmRoute(result: EvmRoutePreloadResult): void {
+  if (result.id === 'liquidity') {
+    loadedLiquidityPage = result.component;
+    liquidityPagePromise = Promise.resolve(result.component);
+    return;
+  }
+  if (result.id === 'transactions') {
+    loadedTransactionRecordsPage = result.component;
+    transactionRecordsPagePromise = Promise.resolve(result.component);
+    return;
+  }
+  loadedSwapPage = result.component;
+  swapPagePromise = Promise.resolve(result.component);
+}
+
 const loadNetworkDialog = () => import('./components/NetworkDialog').then((module) => module.NetworkDialog);
 const loadWalletDialog = () => import('./components/WalletDialog').then((module) => module.WalletDialog);
 const loadWalletDetailsDialog = () =>
@@ -105,37 +122,6 @@ function featureProfilesForRoute(route: AppRoute): readonly EvmFeatureProfileKey
   if (route.id === 'swap') return SWAP_FEATURE_PROFILES;
   if (route.id === 'liquidity') return LIQUIDITY_FEATURE_PROFILES;
   return [];
-}
-
-export async function preloadInitialEvmRoute(
-  pathname: string,
-  initialChainId?: number,
-  preloadFeatureProfiles = true,
-): Promise<void> {
-  const route = routeFromLocation(pathname);
-  const requiredFeatureProfiles = featureProfilesForRoute(route);
-  const featureProfilesPromise = preloadFeatureProfiles && requiredFeatureProfiles.length > 0
-    ? loadEvmChainFeatureProfiles(resolveInitialChainId(initialChainId), requiredFeatureProfiles)
-    : Promise.resolve();
-  if (route.id === 'liquidity') {
-    await Promise.all([loadLiquidityPage(), featureProfilesPromise]);
-    return;
-  }
-  if (route.id === 'transactions') {
-    await Promise.all([loadTransactionRecordsPage(), featureProfilesPromise]);
-    return;
-  }
-  await Promise.all([loadSwapPage(), featureProfilesPromise]);
-}
-
-if (typeof window !== 'undefined' && routeFromLocation(window.location.pathname).id === 'swap') {
-  void loadSwapPage();
-  if (import.meta.env.MODE !== 'test') {
-    void loadEvmChainFeatureProfiles(
-      resolveInitialChainId(undefined),
-      SWAP_FEATURE_PROFILES,
-    ).catch(() => undefined);
-  }
 }
 
 interface EvmShellProps {

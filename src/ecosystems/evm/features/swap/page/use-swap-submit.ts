@@ -1,6 +1,6 @@
 import { useCallback, useRef } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
-import type { UseSwapSubmitInput } from './swap-submit-runtime';
+import type { SwapSubmitPreloadMode, UseSwapSubmitInput } from './swap-submit-runtime';
 import type { SubmitAttemptController } from './use-swap-submit-attempt';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 
@@ -27,8 +27,15 @@ export function useSwapSubmit(input: UseSwapSubmitInput, attempt?: SubmitAttempt
   inputRef.current = input;
 
   const preload = useCallback(async () => {
-    const runtime = await loadSwapSubmitRuntime();
-    await runtime.preloadSwapSubmitDependencies();
+    const currentInput = inputRef.current;
+    const mode: SwapSubmitPreloadMode = currentInput.quoteResult?.sourceId === 'routefi'
+      || currentInput.activeSwapMode === 'routefi'
+      ? 'routefi'
+      : 'standard';
+    const runtimePromise = loadSwapSubmitRuntime();
+    const controllerPromise = import('./swap-submit-controller');
+    const dependenciesPromise = runtimePromise.then((runtime) => runtime.preloadSwapSubmitDependencies(mode));
+    await Promise.all([controllerPromise, dependenciesPromise]);
   }, []);
 
   const submit = async (intentOrEvent?: SwapSubmitIntent | Event) => {

@@ -45,8 +45,11 @@ function loadEvmShell(
     evmShellModulePromise = undefined;
     throw error;
   });
-  return evmShellModulePromise.then(async (module) => {
-    await module.preloadInitialEvmRoute(pathname, initialChainId, preloadFeatureProfiles);
+  const routePromise = import('../../ecosystems/evm/evm-route-bootstrap').then((module) => (
+    module.preloadInitialEvmRoute(pathname, initialChainId, preloadFeatureProfiles)
+  ));
+  return Promise.all([evmShellModulePromise, routePromise]).then(([module, route]) => {
+    module.primeInitialEvmRoute(route);
     return module.EvmShell;
   });
 }

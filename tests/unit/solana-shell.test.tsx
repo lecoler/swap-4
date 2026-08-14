@@ -17,6 +17,10 @@ vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
   ),
 }));
 
+vi.mock('../../src/shared/components/SiteFooter', () => ({
+  SiteFooter: () => <footer data-testid="solana-site-footer">footer</footer>,
+}));
+
 const publicKey = { toBase58: () => '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgZGH' };
 
 describe('SolanaShell', () => {
@@ -48,6 +52,15 @@ describe('SolanaShell', () => {
     expect(screen.getByRole('button', { name: '连接钱包' })).toBeTruthy();
     expect(screen.getByRole('heading', { name: /Swap tokens|兑换/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: '选择网络' })).toBeTruthy();
+  });
+
+  it('reserves the footer slot without loading secondary footer content during startup', async () => {
+    const { container } = render(<SolanaShell />);
+
+    await vi.dynamicImportSettled();
+
+    expect(container.querySelector('.site-footer-slot')).toBeTruthy();
+    expect(screen.queryByTestId('solana-site-footer')).toBeNull();
   });
 
   it('persists theme changes from the Solana header action', () => {

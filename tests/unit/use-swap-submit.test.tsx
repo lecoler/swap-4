@@ -12,6 +12,7 @@ import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { SubmitAttemptController } from '../../src/ecosystems/evm/features/swap/page/use-swap-submit-attempt';
 
 const runSwapSubmitMock = vi.hoisted(() => vi.fn());
+const preloadSwapSubmitDependenciesMock = vi.hoisted(() => vi.fn(async () => undefined));
 const waitForHandlerTaxMock = vi.hoisted(() => vi.fn());
 
 const bnb: Token = {
@@ -63,6 +64,7 @@ function readyRouteFiInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwap
 }
 
 vi.mock('../../src/ecosystems/evm/features/swap/page/swap-submit-runtime', () => ({
+  preloadSwapSubmitDependencies: preloadSwapSubmitDependenciesMock,
   runSwapSubmit: runSwapSubmitMock,
 }));
 vi.mock('../../src/ecosystems/evm/features/swap/page/handler-tax-runtime', () => ({
@@ -73,6 +75,11 @@ vi.mock('../../src/ecosystems/evm/features/swap/page/handler-tax-runtime', () =>
 function Harness({ input }: { input: UseSwapSubmitInput }) {
   const { submit } = useSwapSubmit(input);
   return <button type="button" onClick={submit}>submit</button>;
+}
+
+function PreloadHarness({ input }: { input: UseSwapSubmitInput }) {
+  const { preload } = useSwapSubmit(input);
+  return <button type="button" onClick={() => void preload()}>preload</button>;
 }
 
 function TaxWaitHarness() {
@@ -112,6 +119,32 @@ function TaxWaitHarness() {
 }
 
 describe('useSwapSubmit', () => {
+  it('preloads only the RouteFi submit path for a RouteFi quote', async () => {
+    preloadSwapSubmitDependenciesMock.mockClear();
+    render(<PreloadHarness input={readyRouteFiInput()} />);
+
+    fireEvent.click(screen.getByText('preload'));
+
+    await waitFor(() => expect(preloadSwapSubmitDependenciesMock).toHaveBeenCalledWith('routefi'));
+  });
+
+  it('preloads only the standard submit path for an internal quote', async () => {
+    preloadSwapSubmitDependenciesMock.mockClear();
+    const quoteKey = taxQuoteKey(100);
+    const input = readyRouteFiInput({
+      activeSwapMode: 'fourmeme',
+      quoteResult: {
+        sourceId: 'fourmeme',
+        requestKey: quoteKey,
+      } as UseSwapSubmitInput['quoteResult'],
+    });
+    render(<PreloadHarness input={input} />);
+
+    fireEvent.click(screen.getByText('preload'));
+
+    await waitFor(() => expect(preloadSwapSubmitDependenciesMock).toHaveBeenCalledWith('standard'));
+  });
+
   it('synchronously blocks duplicate RouteFi submits and releases the lock in finally', async () => {
     let resolveFirst: (() => void) | undefined;
     runSwapSubmitMock.mockReset();

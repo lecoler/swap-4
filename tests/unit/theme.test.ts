@@ -71,15 +71,27 @@ describe('theme', () => {
   it('keeps the original functional loading animations when reduced motion is enabled', () => {
     const css = readStyle('components.css');
     const reducedMotionBlock = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+    const tokenRankingCss = readFileSync(
+      resolve(process.cwd(), 'src/shared/token-ranking/token-ranking.css'),
+      'utf8',
+    );
+    const transactionRecordsCss = readFileSync(
+      resolve(process.cwd(), 'src/shared/transaction-records/transaction-records.css'),
+      'utf8',
+    );
 
     expect(css).not.toContain('mLoaderReducedPulse');
     expect(reducedMotionBlock).toMatch(/\.swap-banner-sheen\s*{[^}]*animation:\s*bannerShimmer 2\.6s/);
     expect(reducedMotionBlock).toMatch(/\.m-loader-pulse,[\s\S]*?animation:\s*mLoaderRace 1\.7s/);
     expect(reducedMotionBlock).toMatch(/\.m-loader-dot\s*{[^}]*animation:\s*mLoaderDot 1\.7s/);
     expect(reducedMotionBlock).toMatch(/\.brand-loader-meter::before\s*{[^}]*animation:\s*mLoaderMeter 1\.7s/);
-    expect(reducedMotionBlock).toMatch(/\.token-ranking-refresh-button\.is-loading[^}]*animation:\s*spin/);
-    expect(reducedMotionBlock).toMatch(/\.token-ranking-skeleton span\s*{[^}]*animation:\s*tokenRankingPulse 1\.35s/);
-    expect(reducedMotionBlock).toMatch(/\.transaction-records-metric-skeleton,[\s\S]*?animation:\s*tokenRankingPulse 1\.4s/);
+    expect(reducedMotionBlock).not.toContain('.token-ranking-refresh-button');
+    expect(reducedMotionBlock).not.toContain('.transaction-records-metric-skeleton');
+    expect(tokenRankingCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.token-ranking-refresh-button\.is-loading[^}]*animation:\s*spin/);
+    expect(tokenRankingCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.token-ranking-skeleton span\s*{[^}]*animation:\s*tokenRankingPulse 1\.35s/);
+    expect(transactionRecordsCss).toContain('@keyframes transactionRecordsPulse');
+    expect(transactionRecordsCss).not.toContain('tokenRankingPulse');
+    expect(transactionRecordsCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.transaction-records-metric-skeleton,[\s\S]*?animation:\s*transactionRecordsPulse 1\.4s/);
   });
 
   it('draws the amount quote spinner on a fixed real element for legacy WebViews', () => {

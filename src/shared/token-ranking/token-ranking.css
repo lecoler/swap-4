@@ -757,3 +757,13 @@ html[data-theme='dark'] {
     padding: 10px;
   }
 }
+
+@media (prefers-reduced-motion: reduce) {
+  .token-ranking-refresh-button.is-loading .token-ranking-refresh-icon {
+    animation: spin var(--loading-spin-duration) linear infinite !important;
+  }
+
+  .token-ranking-skeleton span {
+    animation: tokenRankingPulse 1.35s ease-in-out infinite !important;
+  }
+}

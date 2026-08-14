@@ -21,10 +21,9 @@ import { parseSolanaUnits, formatSolanaUnits } from '../domains/amount';
 import { getSolanaTokenIdentityKey } from '../domains/address';
 import { SOLANA_CHAIN_ID, SOL_NATIVE_TOKEN_ID, WSOL_MINT } from '../domains/config';
 import { loadSolanaSdkModule } from '../domains/sdk-runtime';
-import { fetchSolanaQuote, type SolanaQuoteRequest } from '../domains/quote';
+import type { SolanaQuoteRequest } from '../domains/quote';
 import { readSolanaCustomTokens } from '../domains/custom-tokens';
 import { getSolanaTokenList, isSolanaCommonToken } from '../domains/token-list';
-import { isSolanaToken2022MintLite } from '../domains/mint-program';
 import {
   applySolanaTokenPairSelection,
   resolveStoredSolanaTokenSelection,
@@ -92,6 +91,8 @@ type SolanaRankingPurchaseRuntime = typeof import('../domains/ranking-purchase')
 let bannerFeaturePromise: Promise<BannerFeature> | undefined;
 let tokenRankingFeaturePromise: Promise<TokenRankingFeature> | undefined;
 let solanaRankingPurchaseRuntimePromise: Promise<SolanaRankingPurchaseRuntime> | undefined;
+const loadSolanaQuoteRuntime = () => import('../domains/quote');
+const preloadSolanaQuoteRuntime = () => loadSolanaQuoteRuntime().catch(() => undefined);
 
 function loadBannerFeature(): Promise<BannerFeature> {
   bannerFeaturePromise ??= import('../../../shared/components/swap/banner-feature').catch((error) => {
@@ -696,7 +697,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
 
     let active = true;
     for (const token of unresolvedTokens) {
-      void isSolanaToken2022MintLite(token.mint)
+      void import('../domains/mint-program')
+        .then((runtime) => runtime.isSolanaToken2022MintLite(token.mint))
         .then((isToken2022) => {
           if (!active) return;
           const enrich = (current: SolanaToken | undefined) => (
@@ -752,7 +754,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     if (mode === 'initial') setQuoteError('');
 
     try {
-      const trade = await fetchSolanaQuote(active.request);
+      const runtime = await loadSolanaQuoteRuntime();
+      const trade = await runtime.fetchSolanaQuote(active.request);
       if (quoteRequestRef.current?.key !== requestKey) return;
       quoteRef.current = trade;
       quoteKeyRef.current = requestKey;
@@ -1096,6 +1099,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           risk: toSolanaRiskView(payRisk, payToken ? riskLoadingByMint[payToken.mint] : false),
           readonly: unwrapsFullWsolBalance,
           onAmount: setPayAmount,
+          onAmountIntent: preloadSolanaQuoteRuntime,
           onToken: () => setTokenDialogState({ mode: 'select', side: 'pay' }),
           onTokenIntent: preloadTokenSelector,
           onOpenRisk: () => setRiskSide('pay'),

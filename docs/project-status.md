@@ -108,6 +108,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - App、EVM、Solana 与 shared runtime 按生态拆分；EVM Registration、Gas、
   Token、RouteFi、Handler 和 Liquidity Profile 按链动态加载，不把其他链配置
   静态带入首屏。
+- 进入 EVM 时 App 会同时启动 EvmShell、当前路由页面与当前链 Profile；路由完成后先写入壳层缓存再首渲染，消除了先下载 EvmShell、再发现页面/Profile 的串行等待。提示性预加载只热身页面，不猜测未确认链的 Profile。
 - EVM 支持 EIP-6963/EIP-1193 注入钱包发现、连接恢复、切链与加链。首屏未发现
   provider 时会保留提示页并每 1500ms 继续探测，EIP-6963 公告、钱包初始化、页面
   恢复和手动重试可立即触发；当前进入生态的 provider 探测成功或双生态选择已确认后
@@ -122,7 +123,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   64 个 Unicode 字符，长于旧建议的 11 字符仍保持链上原值交由钱包确认。
 - 主题、语言、网络、交易设置、榜单和钱包提示统一写入版本化用户偏好；账户、
   pending 交易、历史和 RPC 健康状态使用独立生命周期记录。
-- EVM Footer 的右侧节点摘要继续只展示延迟与短 ID；首次打开节点详情时额外从
+- EVM Footer 在主内容后 1600ms、Solana Footer 在主内容后 2000ms idle 加载，两者都预留固定高度避免布局跳动。EVM Footer 的右侧节点摘要继续只展示延迟与短 ID；首次打开节点详情时额外从
   `/version.json` 无缓存读取并展示网站“版本”。发布版本由 `pnpm package:zip` 按打包机
   本地日期维护为 `vyyyyMMdd.N`，同日递增、跨日重置，并生成 `视频-<版本>.zip`；普通
   生产构建不会改变版本。ZIP 校验并移动后由本机 Telegram Bot 推送到指定频道，caption
@@ -159,6 +160,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   standard/内盘以及两类 pending 恢复现已共同复用钱包 Provider 优先、公共 RPC 失败回退的 receipt 后
   allowance 收敛入口，避免精准授权覆盖成功后因公共节点滞后继续读取旧的过量额度；两类来源原有的
   post-approval readiness 与同 quote FinalQuote 重建状态机仍保持隔离。
+- 提交模块不再在首笔报价期间抢跑；只有钱包、当前 executable quote 与 freshness 同时就绪后才预取控制器和共享入口，并按当前来源只加载 RouteFi 或 standard 一套执行 runtime。正式点击仍保留动态加载兜底。
 - RouteFi 精准“更新授权”现与账户实际到账 protection 解耦：`resetApproval/approve` 在授权上下文 ready 后
   直接进入 Gas 预估和钱包请求，不再因 swap-only protection identity 刷新而空转返回；`swap` intent 仍保留
   原 protection 门禁。自动化回归同时覆盖“授权必须发送”和“stale protection 不得放行 Swap”。
@@ -230,6 +232,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 - Solana 使用独立按需 runtime，支持注入钱包、代币与余额、报价和提交、
   SOL/WSOL、Token-2022、自定义 Mint、风险、K 线和本地历史。
+- Solana 报价模块在金额输入意图时预取，但不会提前发请求；真实报价仍等待有效金额和 350ms debounce。非常用 Mint 的 Token-2022 owner 检测同样只在选中后加载，不再进入 Solana 首屏静态闭包。
 - 静态数据已接入 Manifest、Token List、Token Ranking、Banner、Announcements、
   SHA-256 校验、last-known-good 缓存、内容寻址发布和回滚。Ranking/Announcements
   前端现已按各自 `schemaVersion` 同时兼容 v1 旧正文和 v2 国际化 map，正文按当前
@@ -389,73 +392,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - P3/P4 阶段只完成部署、充值和只读验收；P5 随后已完成待发布 Profile 切换和本地真实 RPC
   联调，但仍未执行正式发布、旧 Handler 提现或真实 Cheese 买卖。
 
-### 2026-08-13 发布版本验证快照
+### 当前质量与性能基线
 
-- `pnpm run check` 通过：279 个测试文件、2014 个单元/组件测试全部通过；lint、RPC 配置、
-  i18n、TypeScript、静态资源、CSS 兼容、localStorage key 注册表、生产构建、flex-gap 产物、
-  内部 RPC 泄漏、生产日志和首屏 runtime 边界门禁均通过，Vite 7.3.6 转换 1089 个模块。
-- `pnpm run test:e2e` 的 53 个 Chromium 用例全部通过，覆盖 Cheese、FourMeme 和 Flap 的
-  BSC 内盘 mock 买卖，以及普通兑换、跨链壳层和旧设备兼容回归；`pnpm run validate:handler:bsc`
-  的价格、税率、Cheese 候选和 V2 Routing 组合只读门禁全部通过。
-- 普通生产构建前后的 `public/version.json` 与 `dist/version.json` 均保持
-  `v20260812.3`，确认不会错误递增。发布版本的本地日期递增/跨日重置、版本文件写入、
-  Telegram 配置预检先于版本更新、更新先于构建、版本化 ZIP 文件名、ZIP 内版本校验以及
-  移动后分发顺序均有自动化测试；PowerShell 发布脚本语法检查通过。
-- Telegram 发布模块的 Git 增量范围、非祖先检查点拒绝、caption 截断、50 MB 联网前门禁、
-  multipart `sendDocument`、API 错误脱敏和成功检查点持久化均通过 mock 测试。本次验证未执行
-  `package:zip`，因此没有消耗正式版本号、写入外部发布目录或向真实 Telegram 频道发消息。
-- 当前 Bundle 基线为 SiteFooter JS 1,596B、App 8,769B、App 静态闭包 16,618B、
-  SwapPage 21,861B、EvmShell 8,107B、EvmShell 静态闭包 29,276B、SolanaShell 15,382B、
-  Solana 静态闭包 38,254B、初始 CSS 11,702B，全部通过既有预算。
-
-### 2026-08-13 存储配额修复验证快照
-
-- `pnpm run check` 通过：271 个测试文件、1951 个单元/组件测试全部通过；lint、RPC 配置、
-  i18n、TypeScript、静态资源、CSS 兼容、localStorage key 注册表、生产构建、flex-gap 产物、
-  内部 RPC 泄漏、生产日志和首屏 runtime 边界门禁均通过，Vite 7.3.6 转换 1076 个模块。
-- 当前生产基线为 App 8,770B、App 静态闭包 16,619B、SwapPage 21,751B、EvmShell 8,105B、
-  EvmShell 静态闭包 29,272B、SolanaShell 15,375B、Solana 静态闭包 38,247B、初始 CSS
-  11,702B gzip；全部满足现有硬门禁。
-- Control Chrome 在用户 Chrome 的本地 3000 端口页面完成重载、钱包选择弹层与代币选择弹层
-  冒烟验证；页面可正常恢复到兑换主界面，应用来源控制台无错误。观察到的错误仅来自
-  Immersive Translate 扩展自身的版本不匹配，不属于项目代码。
-
-### 2026-08-11 仓库验证快照
-
-- `pnpm run check` 通过：265 个测试文件、1879 个单元/组件测试全部通过；lint、RPC 配置、
-  i18n、TypeScript、静态资源、CSS 兼容、生产构建、flex-gap 产物、内部 RPC 泄漏、生产日志和
-  首屏 runtime 边界门禁均通过，Vite 7.3.6 转换 1051 个模块。
-- `pnpm run test:e2e` 通过：47 个 Chromium 用例全部通过；其中旧设备专项 15 项覆盖
-  360×568、360×740、390×568、390×844、768×900 与 1280×900。正常动效用例在 430×932 暂停
-  `dialogHeightOpen` 首帧后确认 frame 高度为 0、固定 panel 高度为 792px、panel transform 为
-  `none`，结束后 frame 高度仍为 792px 且 panel 精确贴合可视底边。390×844 的 `tall` 目标为
-  717px，360×568 的 `.no-flex-gap` 路径目标为 482px；两条路径使用同一 frame/panel/flex 结构，
-  不再存在选币专用动画分支；同一 390×844 回归中，EVM 设置弹层取得固定 600px 目标。
-- 旧设备专项继续验证长代币/网络列表只在 `.dialog-body` 内滚动、标题与关闭按钮固定，
-  Selector 与管理视图切换期间复用同一 backdrop/frame/panel/body 节点、滚动归零且根锁不断开；
-  center 弹层不执行 height/transform 位移动画，榜单详情首次降级与后续 body portal 均保持移动端
-  全宽并高于底部导航。新增 390×568 用例确认 48 行长详情完成入场和单次测量后仍停在 278px，
-  展开上限为 560px；向上拖动后高度到达 560px，panel 底边仍不超过可视视口。所有生产
-  `BaseDialog` 调用均已由 TypeScript 强制声明稳定高度档位或业务数值目标。
-- 当前生产基线为 App 8,362B、App 静态闭包 16,106B、SwapPage 21,628B、EvmShell 7,811B、
-  EvmShell 静态闭包 28,465B、SolanaShell 15,518B、Solana 静态闭包 37,760B、初始 CSS
-  11,702B gzip；全部继续满足既有硬门禁。
-- 此前在 vivo V2156FA（Android 11、TokenPocket 2.24.0、System WebView 83.0.4103.106）的 ADB
-  逐帧证据已确认旧 panel transform 会让复杂子层按错误坐标提前合成。本轮最终结构已完整删除
-  panel transform、负 margin、两帧准备状态与 `.no-flex-gap` dialog 特例；但设备在最终录屏前从
-  ADB 和 Windows 设备列表中断开，因此本快照不把重构后的真机复测标记为已通过，待设备重新连接后补录。
-- 本轮 Control Chrome 使用用户已打开的本地 3000 端口页面复核真实榜单数据：390×568 下
-  `Asian games` 详情入场后初始/当前高度均为 326px，测量只写入 560px 展开上限，panel 底边为
-  568px；把视口收窄到 390×420 后上限自动重夹到 412px、panel 底边为 420px。页面未出现应用来源
-  控制台错误；实际向上拖动到上限的手势路径由生产构建 E2E 覆盖。
-- 零输入币余额已加入独立 E2E 回归：余额解析完成为 `0` 时 CTA 必须显示并禁用为
-  “余额不足”，同时由提交前门禁保证不进入交易构造或钱包请求；该问题属于全设备业务
-  状态缺陷，不再误归类为旧 WebView 样式问题。
-- Native Wrap、Native Unwrap、Exact Output 提交和“提交后写入交易历史”
-  四个历史失败已修复：BSC E2E RPC 补齐 `eth_estimateGas`，RouteFi 原生币输入
-  独立等待后台 Gas Price readiness，钱包连接启用默认 Gas 刷新时立即重启共享
-  调度任务。这些用例使用记录交易请求并返回固定哈希的 mock 钱包，不执行真实
-  钱包签名或链上广播。
+- 自动化质量门禁以 `pnpm run check` / `pnpm run check:full` 为唯一当前结果；旧日期的重复测试数量、Bundle 数值和浏览器快照不再保留在本文，历史证据从 Git 查询。
+- 2026-08-14 Bundle 基线：App 8,955B、App 静态闭包 16,805B、EvmShell 6,666B、SwapPage 24,173B、SwapPage 静态闭包 67,219B、SolanaShell 14,799B、Solana 静态闭包 38,167B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。详细请求数、分包实验和复现命令统一见 [`performance-budget.md`](performance-budget.md)。
+- 本轮 `pnpm run check:full` 已通过：284 个单元/组件测试文件、2073 项测试与 54 项 Chromium E2E 全部通过，lint、TypeScript、生产构建及首屏 runtime 等门禁均通过。
 
 ## 当前事实源
 
