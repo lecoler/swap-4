@@ -310,6 +310,67 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(setError).toHaveBeenLastCalledWith('用户已取消');
   });
 
+  it('releases an internal approval when a JSON-RPC wrapper hides the wallet cancellation', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'fourmeme-approval-preview',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+    };
+    const quote: QuoteResult = {
+      sourceId: 'fourmeme',
+      requestKey: 'fourmeme-approval-quote',
+      inputAmount: '1',
+      outputAmount: '100',
+      routeLabel: 'FourMeme',
+      routeTokens: [fourMemeMain.address, fourMemeRaised.address],
+      preview,
+      raw: { kind: 'fourmeme' },
+    } as QuoteResult;
+    const approvalQuote: FinalQuote = {
+      finalQuoteId: 'fourmeme-approval-final',
+      needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approveTx: { to: fourMemeMain.address, data: '0x1234' },
+      swapTx,
+    };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setStatus = vi.fn();
+    const setError = vi.fn();
+    requestQuoteFromRegistryMock.mockResolvedValueOnce(quote);
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(approvalQuote);
+    submitApproveTxMock.mockRejectedValueOnce({
+      code: -32603,
+      message: 'Internal JSON-RPC error.',
+      data: {
+        originalError: {
+          code: 4001,
+          message: 'Request cancelled by user',
+        },
+      },
+    });
+
+    await runSwapSubmit(buildInput({
+      activeSwapMode: 'fourmeme',
+      currentQuoteKey: quote.requestKey,
+      executablePreviewKey: quote.requestKey,
+      finalQuote: approvalQuote,
+      isPreviewFresh: true,
+      quoteResult: quote,
+      preview,
+      requestExecutableQuoteRefresh,
+      setStatus,
+      setError,
+      submitIntent: 'approve',
+      tokenIn: fourMemeMain,
+      tokenOut: fourMemeRaised,
+    }));
+
+    expect(setStatus).toHaveBeenCalledWith('approving');
+    expect(setStatus).toHaveBeenLastCalledWith('previewReady');
+    expect(setError).toHaveBeenLastCalledWith('用户已取消');
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
+  });
+
   it('refreshes the submitted token allowance in the background after the swap receipt succeeds', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);

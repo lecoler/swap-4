@@ -2947,6 +2947,79 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
   });
 
+  it('restores the internal approval action when the wallet cancels before broadcasting', async () => {
+    const internalSpender = getFourMemeContracts(56)?.contract;
+    if (!internalSpender) throw new Error('BSC FourMeme contract must be configured for this test');
+    const approvalFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_internal_approval_cancelled',
+      needApprove: true,
+      approval: approvalMetadata(taxedToken, internalSpender),
+      approveTx: {
+        to: taxedToken.address,
+        data: '0x1234',
+      },
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+    mockInternalFinalQuote(approvalFinalQuote);
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => ({
+      ...mockQuoteResult(context, options.requestKey),
+      sourceId: 'fourmeme',
+      routeLabel: 'FourMeme',
+      raw: {
+        kind: 'fourmeme',
+        contracts: { contract: internalSpender },
+      },
+      internalDetails: {
+        kind: 'fourmeme',
+        progressRate: 30,
+        status: 0,
+      },
+    }));
+    vi.mocked(submitApproveTx).mockRejectedValueOnce({
+      code: -32603,
+      message: 'Internal JSON-RPC error.',
+      data: {
+        originalError: {
+          code: 4001,
+          message: 'Request cancelled by user',
+        },
+      },
+    });
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, taxedToken, usdt);
+    handlerPoolTypesMock.detect.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: 'fourmeme',
+    });
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, taxedToken]));
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(0);
+    fireEvent.click(screen.getByRole('button', { name: '授权 TAX' }));
+    await flushDynamicImports();
+    await flushEffects();
+    await advanceTimersAndFlush(0);
+    expect(submitApproveTx).toHaveBeenCalledOnce();
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(0);
+
+    const approvalButton = screen.getByRole('button', { name: '授权 TAX' }) as HTMLButtonElement;
+    expect(approvalButton.disabled).toBe(false);
+    expect(screen.queryByRole('button', { name: '授权已提交，等待确认' })).toBeNull();
+  });
+
   it('keeps the internal token and raised token on opposite sides during rapid switches', async () => {
     saveCustomToken(taxedToken);
     storeTokenSelection(56, taxedToken, usdt);

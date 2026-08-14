@@ -170,6 +170,6 @@ export const jaJPEvmDeferred: LocaleMessages = {
   "The selected token is not the quote token of this Cheese pool.": "選択したトークンはこの Cheese プールの見積通貨ではありません。",
   "The current pair is not an OpenFour internal pool.": "現在のペアは OpenFour 内部プールではありません。",
   "OpenFour contracts are not configured for the current chain.": "OpenFour コントラクトは現在のチェーン用に構成されていません。",
-  "OpenFour trading is currently unavailable.": "OpenFour 取引は現在利用できません。",
+  "This {{symbol}} is currently unavailable for trading.": "この{{symbol}}は現在取引できません。",
   "Pool type detection failed. Using the standard quote mode.": "プールタイプの検出に失敗しました。標準の見積モードを使用します。",
 };

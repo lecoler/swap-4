@@ -170,6 +170,6 @@ export const koKREvmDeferred: LocaleMessages = {
   "The selected token is not the quote token of this Cheese pool.": "선택한 토큰은 이 Cheese 풀의 견적 토큰이 아닙니다.",
   "The current pair is not an OpenFour internal pool.": "현재 쌍은 OpenFour 내부 풀이 아닙니다.",
   "OpenFour contracts are not configured for the current chain.": "OpenFour 계약은 현재 체인에 대해 구성되지 않았습니다.",
-  "OpenFour trading is currently unavailable.": "현재 OpenFour 거래를 이용할 수 없습니다.",
+  "This {{symbol}} is currently unavailable for trading.": "이 {{symbol}} 토큰은 현재 거래할 수 없습니다.",
   "Pool type detection failed. Using the standard quote mode.": "풀 유형 감지에 실패했습니다. 표준 견적 모드를 사용합니다.",
 };

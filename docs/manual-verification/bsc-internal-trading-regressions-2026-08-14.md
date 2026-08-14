@@ -28,7 +28,8 @@
 ## 回归门禁
 
 - OpenFour 的 `InternalPoolMatch.raisedTokenAddress` 保留链上实际 quoteAsset；WBNB 只在展示和支付侧
-  规范化为 BNB。
+  规范化为 BNB。不可交易提示使用当前主代币 symbol，例如 `此OPEN暂不可交易。`，不再暴露
+  OpenFour 协议名。
 - OpenFour 报价与最终交易绑定 Core、Tool、主代币、实际募集币、方向、执行路线、capability
   revision、spender、target 和账户；身份漂移时 fail closed。
 - BNB 已经是当前结算币时，再选择会被归一化为 BNB 的其他常用币属于 no-op，不清空现有报价，
@@ -38,6 +39,8 @@
 - allowance 安静核对与授权 receipt 强制复查并发时，如果 receipt 已使旧 revision stale，强制复查
   必须等待旧读取退出后重新上链读取；不得把被丢弃的静默结果当成 receipt 复查完成，从而让 CTA
   停留在“已提交，等待确认”或“检查授权中”。
+- 内盘授权在广播前由钱包取消时必须复用 EVM 共享拒签恢复：即使 `4001` 被包装在通用 JSON-RPC
+  错误内，也不得写入 pending，必须释放 `SubmitAttempt` 并保留当前可执行报价、恢复授权按钮。
 - Cheese 池类型图标使用 `/assets/pools/cheesepad.webp`，尺寸 `64×64`，满足静态图片预算。
 - Cheese 仅对 `tokenType == 3` 加入可失败的买卖税率读取；其他 token type 必须直接投影为已知
   0 税。税币两项读取均失败时保持 unavailable 并隐藏税率，不得伪装为已确认 0 税。

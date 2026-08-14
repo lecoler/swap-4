@@ -102,6 +102,7 @@ export class OpenFourQuoteSource implements QuoteSource {
       await assertOpenFourBuyTransferable({
         chainId: context.chainId,
         token: runtime.token,
+        tokenSymbol: context.outputToken.symbol,
         vault: runtime.vault,
         recipient: context.account,
       });
@@ -189,6 +190,10 @@ async function quoteOpenFourEstimate(
   snapshot?: OpenFourSnapshot,
 ): Promise<{ estimate: OpenFourEstimate; inputAmount: bigint; outputAmount: bigint }> {
   const trader = context.account ?? ZERO_ADDRESS;
+  const mainTokenSymbol = match.isSell ? context.inputToken.symbol : context.outputToken.symbol;
+  const tradingUnavailableMessage = () => t('This {{symbol}} is currently unavailable for trading.', {
+    symbol: mainTokenSymbol,
+  });
   if (match.isSell) {
     if (context.quoteSide === 'exactOut') {
       const outputAmount = BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals));
@@ -213,7 +218,7 @@ async function quoteOpenFourEstimate(
       functionName: 'estimateSell',
       args: [match.mainTokenAddress, trader, inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
     }));
-    if (!estimate) throw new QuoteUnsupportedError(t('OpenFour trading is currently unavailable.'));
+    if (!estimate) throw new QuoteUnsupportedError(tradingUnavailableMessage());
     return { estimate, inputAmount, outputAmount: estimate.userReceives };
   }
 
@@ -225,7 +230,7 @@ async function quoteOpenFourEstimate(
       functionName: 'estimateBuy',
       args: [match.mainTokenAddress, trader, outputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
     }));
-    if (!estimate) throw new QuoteUnsupportedError(t('OpenFour trading is currently unavailable.'));
+    if (!estimate) throw new QuoteUnsupportedError(tradingUnavailableMessage());
     return { estimate, inputAmount: estimate.userPays, outputAmount };
   }
 
@@ -236,6 +241,6 @@ async function quoteOpenFourEstimate(
     functionName: 'estimateBuyByBudget',
     args: [match.mainTokenAddress, trader, inputAmount, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF],
   }));
-  if (!estimate) throw new QuoteUnsupportedError(t('OpenFour trading is currently unavailable.'));
+  if (!estimate) throw new QuoteUnsupportedError(tradingUnavailableMessage());
   return { estimate, inputAmount, outputAmount: estimate.tokenAmount };
 }

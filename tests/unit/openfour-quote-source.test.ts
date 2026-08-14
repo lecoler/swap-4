@@ -152,7 +152,7 @@ describe('OpenFourQuoteSource', () => {
     callMock.mockRejectedValueOnce(new Error('SafeERC20: low-level call failed'));
 
     await expect(new OpenFourQuoteSource().quote(context(), { requestKey: 'blocked-transfer' }))
-      .rejects.toThrow(/OpenFour/);
+      .rejects.toThrow('此OPEN暂不可交易。');
   });
 
   it('quotes OpenFour sell exactIn through estimateSell', async () => {

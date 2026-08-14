@@ -30,6 +30,22 @@ describe('formatOnChainError', () => {
     expect(formatOnChainError(error)).toBe('用户已取消');
   });
 
+  it('detects wallet rejection hidden by a generic JSON-RPC wrapper', () => {
+    const error = {
+      code: -32603,
+      message: 'Internal JSON-RPC error.',
+      data: {
+        originalError: {
+          code: 4001,
+          message: 'Request cancelled by user',
+        },
+      },
+    };
+
+    expect(isUserRejectedError(error)).toBe(true);
+    expect(formatOnChainError(error)).toBe('用户已取消');
+  });
+
   it('keeps non-wallet errors readable', () => {
     expect(formatOnChainError(new Error('insufficient funds'))).toBe('insufficient funds');
   });

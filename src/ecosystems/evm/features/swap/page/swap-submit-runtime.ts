@@ -467,6 +467,20 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       },
     });
   } catch (submitError) {
+    if (isUserRejectedError(submitError)) {
+      const message = friendlyError(submitError);
+      // 所有 EVM 来源共用这一恢复入口。钱包在广播前取消不产生 pending 事实，
+      // 也不能先被 RouteFi/RPC 错误分类拦截而留下未释放的 SubmitAttempt。
+      input.setStatus('previewReady');
+      input.setError(message);
+      notifyTx({
+        chainId: input.chainId,
+        title: t('On-chain Request Failed'),
+        description: message,
+        status: 'failed',
+      });
+      return;
+    }
     if (submitError instanceof Error && submitError.message === 'ROUTEFI_ACCOUNT_OUTPUT_STALE') {
       input.setFinalQuote(undefined);
       input.setExecutablePreviewKey('');
@@ -553,9 +567,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
       }
     }
     const message = friendlyError(effectiveSubmitError);
-    // Wallet cancellation is recoverable: keep the executable quote available and
-    // release the submit attempt instead of turning the CTA into a persistent error.
-    input.setStatus(isUserRejectedError(effectiveSubmitError) ? 'previewReady' : 'error');
+    input.setStatus('error');
     input.setError(message);
     notifyTx({
       chainId: input.chainId,

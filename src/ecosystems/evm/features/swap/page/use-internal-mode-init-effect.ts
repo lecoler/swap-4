@@ -286,6 +286,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           await loadedMode.module.assertOpenFourBuyTransferable({
             chainId: input.chainId,
             token: openFourRuntime.token,
+            tokenSymbol: tokenOut.symbol,
             vault: openFourRuntime.vault,
             recipient: input.owner,
           });

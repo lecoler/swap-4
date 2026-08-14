@@ -23,6 +23,7 @@ const openFourTransferProbeAbi = [
 export async function assertOpenFourBuyTransferable(input: {
   chainId: number;
   token: Address;
+  tokenSymbol: string;
   vault: Address;
   recipient: Address;
 }): Promise<void> {
@@ -45,6 +46,8 @@ export async function assertOpenFourBuyTransferable(input: {
       if (!transferred) throw new Error('OPENFOUR_TOKEN_TRANSFER_RETURNED_FALSE');
     }
   } catch {
-    throw new Error(t('OpenFour trading is currently unavailable.'));
+    throw new Error(t('This {{symbol}} is currently unavailable for trading.', {
+      symbol: input.tokenSymbol,
+    }));
   }
 }

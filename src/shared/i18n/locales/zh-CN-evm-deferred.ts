@@ -170,6 +170,6 @@ export const zhCNEvmDeferred: LocaleMessages = {
   "The selected token is not the quote token of this Cheese pool.": "所选代币不是该 Cheese 内盘的募集币。",
   "The current pair is not an OpenFour internal pool.": "当前交易对不是 OpenFour 内盘。",
   "OpenFour contracts are not configured for the current chain.": "当前链未配置 OpenFour 合约。",
-  "OpenFour trading is currently unavailable.": "OpenFour 当前暂不可交易。",
+  "This {{symbol}} is currently unavailable for trading.": "此{{symbol}}暂不可交易。",
   "Pool type detection failed. Using the standard quote mode.": "池子类型检测失败，已切换为标准报价模式。",
 };
