@@ -1202,6 +1202,34 @@ export function SwapPage(props: SwapPageProps) {
     setQuoteBlockingMessage('');
   }
 
+  function resetAmountsAfterApprovalModeChange(): void {
+    // 精准/无限授权对应不同的 required amount 决策，切换时不能让旧金额、旧报价或
+    // 尚未完成的原生币 MAX 计算跨模式回填。
+    nativeMaxRequestRef.current += 1;
+    nativeMaxSnapshotRef.current = '';
+    latestSwapAsyncContextRef.current = buildSwapAsyncContext({
+      quoteKey: '',
+      tokenIn,
+      tokenOut,
+      account: wallet?.account,
+    });
+    pendingSwapRefreshRunKeyRef.current = '';
+    quoteInputBurstRef.current = undefined;
+    setEditedSide('pay');
+    setPayAmount('');
+    setReceiveAmount('');
+    setStatus('idle');
+    setPreview(undefined);
+    setQuoteResult(undefined);
+    setPreviewKey('');
+    setCurrentQuoteKey('');
+    setExecutablePreviewKey('');
+    setEstimatedQuoteActive(false);
+    setFinalQuote(undefined);
+    setError('');
+    clearQuoteBlockingMessage();
+  }
+
   function requestInteractiveSelectionWarmup(): void {
     setSelectionIntentRevision((revision) => revision + 1);
   }
@@ -2356,8 +2384,7 @@ export function SwapPage(props: SwapPageProps) {
             writeSwapApprovalMode(nextMode);
             readinessPrecheckKeyRef.current = '';
             setReadinessPrecheckReadyKey('');
-            setFinalQuote(undefined);
-            if (['approveReady', 'readyToSwap'].includes(status)) setStatus('previewReady');
+            resetAmountsAfterApprovalModeChange();
           }}
           onOpenApprovalManagement={() => {
             if (!wallet) return;

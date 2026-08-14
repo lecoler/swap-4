@@ -1511,6 +1511,41 @@ describe('SwapPage quote timing', () => {
     expect((await screen.findByRole('button', { name: '快速 (6)' })).className).toContain('active');
   });
 
+  it('clears both amount inputs whenever precise approval mode changes', async () => {
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    const payInput = screen.getByLabelText('支付') as HTMLInputElement;
+    const receiveInput = screen.getByLabelText('接收') as HTMLInputElement;
+    fireEvent.input(payInput, { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    expect(payInput.value).toBe('1');
+    expect(receiveInput.value).not.toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const preciseApprovalSwitch = await screen.findByRole('switch', { name: '精准授权' });
+    fireEvent.click(preciseApprovalSwitch);
+
+    expect(preciseApprovalSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(payInput.value).toBe('');
+    expect(receiveInput.value).toBe('');
+    expect(readUserPreferences().swap.approvalMode).toBe('exact');
+
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+    fireEvent.input(payInput, { target: { value: '2' } });
+    await advanceTimersAndFlush(200);
+    expect(payInput.value).toBe('2');
+    expect(receiveInput.value).not.toBe('');
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(screen.getByRole('switch', { name: '精准授权' }));
+
+    expect(payInput.value).toBe('');
+    expect(receiveInput.value).toBe('');
+    expect(readUserPreferences().swap.approvalMode).toBe('unlimited');
+  });
+
   it('reserves gas when MAX uses the native BNB balance', async () => {
     vi.mocked(readTokenBalance).mockResolvedValue('0.003001019');
     vi.mocked(readTokenBalancesInfoQueuedMulticall).mockImplementation(async (_owner, balanceTokens) =>
@@ -3114,6 +3149,17 @@ describe('SwapPage quote timing', () => {
     fireEvent.click(screen.getByRole('switch', { name: '精准授权' }));
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
     await flushEffects();
+    await advanceTimersAndFlush(0);
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
+    expect(screen.getByRole('button', { name: '输入金额' })).toBeTruthy();
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
     await advanceTimersAndFlush(0);
 
     const tradeButton = screen.getByRole('button', { name: /交易/ }) as HTMLButtonElement;
