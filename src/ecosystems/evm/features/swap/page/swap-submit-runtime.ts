@@ -149,11 +149,15 @@ export interface UseSwapSubmitInput {
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
 }
 
-export async function preloadSwapSubmitDependencies(): Promise<void> {
+export type SwapSubmitPreloadMode = 'routefi' | 'standard';
+
+export async function preloadSwapSubmitDependencies(mode: SwapSubmitPreloadMode): Promise<void> {
+  const submitRuntimePromise = mode === 'routefi'
+    ? import('./swap-routefi-submit-runtime')
+    : import('./swap-standard-submit-runtime');
   await Promise.all([
     loadFinalQuoteRuntime(),
-    import('./swap-routefi-submit-runtime'),
-    import('./swap-standard-submit-runtime'),
+    submitRuntimePromise,
     import('../../../domains/wallet/transactions'),
   ]);
 }

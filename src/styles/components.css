@@ -3398,16 +3398,4 @@ button:focus-visible:not(:disabled) {
     animation: mLoaderMeter 1.7s cubic-bezier(0.65, 0, 0.35, 1) infinite !important;
   }
 
-  .token-ranking-refresh-button.is-loading .token-ranking-refresh-icon {
-    animation: spin var(--loading-spin-duration) linear infinite !important;
-  }
-
-  .token-ranking-skeleton span {
-    animation: tokenRankingPulse 1.35s ease-in-out infinite !important;
-  }
-
-  .transaction-records-metric-skeleton,
-  .transaction-records-skeleton-row span {
-    animation: tokenRankingPulse 1.4s ease-in-out infinite !important;
-  }
 }

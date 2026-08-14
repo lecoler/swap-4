@@ -117,7 +117,6 @@ export function SolanaShell(props: SolanaShellProps) {
   const TradeHistoryDialogView = useLazyComponent(historyOpen, loadTradeHistoryDialogView);
   const TxToastView = useLazyComponent(txNotifications.length > 0, loadTxToastView);
   const TransactionRecordsPage = useLazyComponent(activeRoute.id === 'transactions', loadTransactionRecordsPage);
-  const SiteFooter = useLazyComponent(true, loadSiteFooter);
   const primaryContentReady = activeRoute.id === 'swap'
     ? primaryStaticContentReady
     : Boolean(TransactionRecordsPage);
@@ -130,6 +129,7 @@ export function SolanaShell(props: SolanaShellProps) {
     primaryContentReady,
     ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
   );
+  const SiteFooter = useLazyComponent(announcementIdleReady, loadSiteFooter);
   const AnnouncementControllerHost = useLazyComponent(
     announcementIdleReady || announcementOpenRequest > 0,
     loadAnnouncementControllerHost,
@@ -430,7 +430,9 @@ export function SolanaShell(props: SolanaShellProps) {
           onBlockingModalChange={setPageBlockingModalOpen}
         />
       )}
-      {SiteFooter ? <SiteFooter /> : null}
+      <div class="site-footer-slot">
+        {SiteFooter ? <SiteFooter /> : null}
+      </div>
       {NetworkSelectionDialog ? (
         <NetworkSelectionDialog
           open={networkOpen}

@@ -1672,10 +1672,19 @@ export function SwapPage(props: SwapPageProps) {
     setStatus,
   }, submitAttempt);
 
+  const submitPreloadReady = Boolean(
+    wallet
+    && hasActiveAmount
+    && isPreviewFresh
+    && quoteResult
+    && currentQuoteKey
+    && executablePreviewKey === currentQuoteKey,
+  );
+
   useEffect(() => {
-    if (!wallet || !hasActiveAmount || activeSwapMode !== 'routefi') return;
-    void preloadSubmit();
-  }, [activeSwapMode, hasActiveAmount, preloadSubmit, wallet]);
+    if (!submitPreloadReady) return;
+    void preloadSubmit().catch(() => undefined);
+  }, [preloadSubmit, submitPreloadReady]);
 
   useEffect(() => {
     if (settingsOpen && wallet) void gasSettings.refreshDefaultGasPrice();

@@ -34,6 +34,16 @@ vi.mock('../../src/shared/static-data/token-ranking-runtime', () => ({
   loadActiveTokenRankings: tokenRankingRuntimeMock.load,
 }));
 
+const solanaQuoteRuntimeMock = vi.hoisted(() => ({
+  loaded: vi.fn(),
+}));
+
+vi.mock('../../src/ecosystems/solana/domains/quote', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/solana/domains/quote')>();
+  solanaQuoteRuntimeMock.loaded();
+  return actual;
+});
+
 vi.mock('../../src/ecosystems/solana/domains/wrap', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/ecosystems/solana/domains/wrap')>();
   const { Transaction } = await import('@solana/web3.js');
@@ -133,12 +143,30 @@ describe('SolanaSwapPage', () => {
     solanaStaticDataMock.refresh.mockReset().mockResolvedValue([]);
     tokenRankingRuntimeMock.loadCached.mockReset().mockResolvedValue([]);
     tokenRankingRuntimeMock.load.mockReset().mockResolvedValue([]);
+    solanaQuoteRuntimeMock.loaded.mockClear();
   });
 
   afterEach(() => {
     globalRefreshScheduler.clearTasks();
     vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('warms the quote runtime on amount intent without starting a quote request', async () => {
+    const fetcher = vi.fn(async (_input: RequestInfo | URL) => new Response(JSON.stringify(quoteResponse())));
+    vi.stubGlobal('fetch', fetcher);
+    renderSolanaSwapPage();
+    const amountInput = document.querySelector<HTMLInputElement>('input[name="solana-swap-pay-amount"]');
+
+    expect(amountInput).toBeTruthy();
+    expect(solanaQuoteRuntimeMock.loaded).not.toHaveBeenCalled();
+    fireEvent.pointerDown(amountInput!);
+    await act(async () => {
+      await vi.dynamicImportSettled();
+    });
+
+    expect(solanaQuoteRuntimeMock.loaded).toHaveBeenCalledOnce();
+    expect(fetcher.mock.calls.some(([input]) => String(input).startsWith(SOLANA_QUOTE_URL))).toBe(false);
   });
 
   it('renders the shared banner loading slot above the Solana swap card', async () => {
