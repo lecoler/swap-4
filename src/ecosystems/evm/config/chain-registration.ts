@@ -81,6 +81,24 @@ export interface EvmRouteFiProfile<TChainId extends number = number> {
   readonly unknownVenueLabel?: string;
 }
 
+export interface EvmInternalMarketAggregatorProfile<TChainId extends number = number> {
+  readonly chainId: TChainId;
+  readonly enabled: boolean;
+  readonly abiVersion: 'bsc-internal-market-v1';
+  readonly configVersion: string;
+  readonly contracts: {
+    readonly quoteEngine: `0x${string}`;
+    readonly swapExecutor: `0x${string}`;
+    readonly approvalSpender: `0x${string}`;
+    readonly internalMarketAdapter: `0x${string}`;
+  };
+  readonly protocolType: 7;
+  readonly venues: Readonly<Record<InternalPoolKind, {
+    readonly venueKey: `0x${string}`;
+    readonly adapterDataMode: 'empty' | 'openfour-options-proof';
+  }>>;
+}
+
 export type EvmV2RoutingHandlerProfile =
   | {
     readonly status: 'planned';
@@ -118,6 +136,7 @@ export interface EvmChainFeatureLoaders {
   readonly tokens: EvmChainFeatureLoader<EvmTokenProfile>;
   readonly gas: EvmChainFeatureLoader<EvmGasProfile>;
   readonly routeFi?: EvmChainFeatureLoader<EvmRouteFiProfile>;
+  readonly internalMarketAggregator?: EvmChainFeatureLoader<EvmInternalMarketAggregatorProfile>;
   readonly liquidity: EvmChainFeatureLoader<EvmLiquidityProfile>;
   readonly internalPools?: EvmChainFeatureLoader;
   readonly handlerProfile?: EvmChainFeatureLoader<EvmHandlerProfile>;

@@ -1,6 +1,6 @@
 # BSC 内盘聚合合约参考（V1）
 
-更新时间：2026-08-14
+更新时间：2026-08-15
 
 用途：保存 BSC 内盘聚合询价与交易合约的已确认事实、ABI 结构、只读主网验证结果和前端解释规则，
 供开发、测试和排障查询。本页不是功能上线声明；前端实现范围与发布门禁以
@@ -237,7 +237,8 @@ FourMeme 曲线代币的官方直连卖出授权继续按项目现有 Helper/Man
 
 Route 缓存边界：
 
-- 只保存已经过结构校验的固定 Route 和必要上下文；
+- 只保存已经过结构校验的固定 Route、必要上下文和非执行基线金额；其中募集币基线只供 OpenFour
+  官方 helper 恢复费用率详情；
 - 不保存最终报价、raw/local `amountOutMin`、recipient、allowance、calldata 或 deadline；
 - cache hit 后仍按当前金额执行 `quoteRouteExactInput()`；
 - 后台静默发现只更新下一次可用 Route，不改变已 claim 的提交快照。
@@ -314,3 +315,30 @@ Route 缓存边界：
 6. Native BNB 不授权；ERC-20 只授权给用户提供的 SwapExecutor。
 7. 当前只读验证足以解除“合约是否能询价/模拟执行”的方案阻塞，但代码实现后仍需确定性测试、完整
    common-token smoke、页面回归及用户另行授权的小额真实交易验收。
+
+## 11. 2026-08-15 实现后只读 smoke
+
+仓库脚本 `pnpm run validate:bsc:internal-aggregator` 已使用生产最小 ABI、链级 Profile 与官方平台
+runtime 完成实现后复核。脚本只允许 `eth_blockNumber`、`eth_getBlockByNumber`、`eth_getCode`、
+`eth_call` 等只读方法，检测到签名、approve、发送交易或其他写方法会直接失败；本轮写入计数为 `0`。
+
+本轮使用两个兼容 BSC RPC 的共同最新区块 `115917468`，区块哈希为
+`0xd8de1ef7af3d8ae9649d021aad84f32f527c3726868b9e2512cdce9baa8b1431`。验证矩阵共 15 组：
+
+- BNB、WBNB、ETH、USDT、USDC、USD1、FIST 分别买入 Cheese 样本；
+- USDT 分别买入 FourMeme、OpenFour、Flap 样本；
+- 用户提供的五个样本分别使用其链上实际募集币直买。
+
+15 组在两个节点上均得到结构和数值一致的成功结果：`ok=true`、正 `amountOut`、完整 Route hash、
+唯一末尾 `protocolType=7` 内盘 leg、平台 venue/Adapter/边界一致；Native BNB 使用零地址 QuoteParams 与
+WBNB Route 边界，ERC-20 保持实际 token 地址。合约 raw `amountOutMin` 继续等于 90%，脚本同时验证项目
+本地 1% 公式为 99%，生产前端不消费 raw 值。
+
+2026-08-14 的固定历史区块 `115908078` 在 2026-08-15 已被所用公共端点裁剪，返回
+`missing trie node`，无法继续作为每次联网 smoke 的强制历史状态。脚本仍优先尝试该历史基线；当且仅当
+所有候选端点都明确缺少历史状态时，才退到两个节点的共同最新区块，并记录区块号、哈希和
+`recent-common-fallback` 模式。该退化只影响可复现区块选择，不降低“双 RPC、同区块、逐结果一致、零写入”
+门禁，也不得把历史状态裁剪误判为聚合合约业务失败。
+
+该结果完成了完整 common-token 与实际募集币的自动只读验收；仍不等于真实 ERC-20 approve、钱包签名、
+交易广播、receipt 或生产站点发布验收。

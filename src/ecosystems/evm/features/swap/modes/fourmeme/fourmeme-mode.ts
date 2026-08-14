@@ -33,6 +33,7 @@ export interface FourMemeModeInput {
   match: InternalPoolMatch;
   owner?: Address;
   inputTokenAddress?: Address;
+  approvalSpender?: Address;
 }
 
 export interface FourMemeAmountRefreshInput {
@@ -79,7 +80,7 @@ export function buildFourMemeInitPlan(input: FourMemeModeInput): AggregateReadPl
   const allowance = buildAllowanceReadItem({
     token: input.inputTokenAddress,
     owner: input.owner,
-    spender: contracts.contract,
+    spender: input.approvalSpender ?? contracts.contract,
     allowFailure: true,
   });
   if (allowance) items.push(allowance);

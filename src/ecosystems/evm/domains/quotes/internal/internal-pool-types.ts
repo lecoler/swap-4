@@ -1,5 +1,6 @@
 import type { Token } from '../../routefi/types';
 import type { InternalPoolKind } from '../../../config/chain-registration';
+import type { BscInternalAggregatorIntent } from './aggregator/bsc-internal-aggregator-types';
 
 export type { InternalPoolKind } from '../../../config/chain-registration';
 
@@ -64,4 +65,5 @@ export interface InternalPoolContext {
   inputToken: InternalPoolToken;
   outputToken: InternalPoolToken;
   internalIntent?: InternalQuoteIntent;
+  internalAggregatorIntent?: BscInternalAggregatorIntent;
 }

@@ -62,6 +62,7 @@ export class OpenFourQuoteSource implements QuoteSource {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
+      internalAggregatorIntent: context.internalAggregatorIntent,
     }))?.kind === 'openfour';
   }
 
@@ -70,8 +71,17 @@ export class OpenFourQuoteSource implements QuoteSource {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
+      internalAggregatorIntent: context.internalAggregatorIntent,
     });
     if (!match || match.kind !== 'openfour') throw new QuoteUnsupportedError(t('The current pair is not an OpenFour internal pool.'));
+    const { quoteBscInternalAggregatorOrOfficialFallback } = await import('./aggregator/bsc-internal-aggregator-quote');
+    const aggregated = await quoteBscInternalAggregatorOrOfficialFallback({
+      context,
+      requestKey: options.requestKey,
+      match,
+      signal: options.signal,
+    });
+    if (aggregated) return aggregated;
 
     const contracts = getOpenFourContracts(context.chainId);
     if (!contracts?.contract || !contracts.helper) throw new QuoteUnsupportedError(t('OpenFour contracts are not configured for the current chain.'));

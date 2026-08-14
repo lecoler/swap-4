@@ -23,6 +23,7 @@ export class CheeseQuoteSource implements QuoteSource {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
+      internalAggregatorIntent: context.internalAggregatorIntent,
     }))?.kind === 'cheese';
   }
 
@@ -34,10 +35,19 @@ export class CheeseQuoteSource implements QuoteSource {
       chainId: context.chainId,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
+      internalAggregatorIntent: context.internalAggregatorIntent,
     });
     if (!match || match.kind !== 'cheese') {
       throw new QuoteUnsupportedError(t('The current pair is not a Cheese internal pool.'));
     }
+    const { quoteBscInternalAggregatorOrOfficialFallback } = await import('./aggregator/bsc-internal-aggregator-quote');
+    const aggregated = await quoteBscInternalAggregatorOrOfficialFallback({
+      context,
+      requestKey: options.requestKey,
+      match,
+      signal: options.signal,
+    });
+    if (aggregated) return aggregated;
     const contracts = getCheeseContracts(context.chainId);
     if (!contracts?.contract) {
       throw new QuoteUnsupportedError(t('Cheese contract is not configured for the current chain.'));

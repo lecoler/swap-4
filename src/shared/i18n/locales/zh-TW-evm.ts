@@ -171,4 +171,10 @@ export const zhTWEvm: LocaleMessages = {
   "Execute trade with {{slippage}}% slippage": "以 {{slippage}}% 滑點執行交易",
   "The simulated actual received amount is zero. This trade has been blocked.": "模擬實際到帳為零，已阻止本次交易。",
   "The required automatic slippage exceeds 80%. This trade has been blocked.": "所需自動滑點超過 80%，已阻止本次交易。",
+  "Internal market aggregate · {{platform}}": "內盤聚合 · {{platform}}",
+  "Aggregator fee": "聚合交易費",
+  "No internal-market aggregation route is available for this token pair.": "目前幣對暫無可用的內盤聚合路線。",
+  "This OpenFour pool requires proof data and cannot use aggregation yet.": "此 OpenFour 池需要 proof 資料，暫時無法使用聚合交易。",
+  "The internal-market aggregation configuration changed. Refresh and try again.": "內盤聚合設定已變更，請重新整理後再試。",
+  "The internal-market aggregation quote is unavailable. Please try again.": "內盤聚合詢價暫時無法使用，請再試一次。",
 };

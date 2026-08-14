@@ -62,7 +62,10 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
     chainId: input.chainId,
     quote: input.quote,
     inputToken: input.inputToken,
+    outputToken: input.outputToken,
     account: input.account,
+    recipient: input.recipient,
+    baseSlippageBps: input.baseSlippageBps,
     approvalMode: input.approvalMode,
     allowanceMode: input.allowanceMode,
   });

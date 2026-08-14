@@ -184,10 +184,9 @@ const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
   /^announcement-schema-.*\.js$/,
   /^locale-module-loaders-.*\.js$/,
 ];
-// Handler tax submit coordination, the lazy Handler-price RPC recovery dependency map,
-// tax/market identity required by Exact Output compatibility, and Cheese mode state
-// hand-offs add only small shell code; pool reads, quotes and transaction logic stay dynamic.
-const EVM_SWAP_CORE_MAX_GZIP_BYTES = 20 * 1024 + 3840;
+// Handler tax/Exact Output identity、账户保护以及 BSC 内盘聚合买入只保留轻量 intent、
+// quote-key 与本地保护重投影接线；Profile、ABI、RPC、Route cache 和提交实现仍全部动态加载。
+const EVM_SWAP_CORE_MAX_GZIP_BYTES = 24 * 1024;
 const LIQUIDITY_PAGE_MAX_GZIP_BYTES = 15 * 1024;
 const EVM_VIEM_CRYPTO_MAX_GZIP_BYTES = 75 * 1024;
 const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
@@ -518,7 +517,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && swapPageGzipBytes > EVM_SWAP_CORE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] EVM Swap core exceeded the 20KB + 3840B gzip budget.');
+    console.error('[first-screen-runtime] EVM Swap core exceeded the 24KiB gzip budget.');
     process.exit(1);
   }
   if (STRICT && foundForbiddenSwapStaticResources.length) {

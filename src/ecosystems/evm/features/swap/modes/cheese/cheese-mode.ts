@@ -22,6 +22,7 @@ export interface CheeseModeInput {
   match: InternalPoolMatch;
   owner?: Address;
   inputTokenAddress?: Address;
+  approvalSpender?: Address;
 }
 
 export interface CheeseAmountRefreshInput {
@@ -69,7 +70,7 @@ export function buildCheeseInitPlan(input: CheeseModeInput): AggregateReadPlan {
   const allowance = buildAllowanceReadItem({
     token: input.inputTokenAddress,
     owner: input.owner,
-    spender: contracts.contract,
+    spender: input.approvalSpender ?? contracts.contract,
     allowFailure: true,
   });
   if (allowance) items.push(allowance);

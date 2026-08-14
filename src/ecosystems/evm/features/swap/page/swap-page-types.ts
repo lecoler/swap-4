@@ -15,6 +15,7 @@ import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { ThemeMode } from '../../../../../shared/theme/theme';
 import type { Locale } from '../../../../../shared/i18n';
+import type { BscInternalAggregatorIntent } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
 
 export interface SwapAsyncContext {
   quoteKey: string;
@@ -69,6 +70,8 @@ export interface InternalModeInitState {
   nativeToken?: Token;
   openFourRuntime?: OpenFourRuntime;
   cheeseRuntime?: CheeseRuntime;
+  aggregatorIntent?: BscInternalAggregatorIntent;
+  aggregatorIntentKey?: string;
 }
 
 export interface InternalSettlementPreferenceState {

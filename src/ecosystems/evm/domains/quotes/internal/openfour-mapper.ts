@@ -24,6 +24,7 @@ export interface OpenFourRuntime {
   vault?: Address;
   exists: boolean;
   paused: boolean;
+  antiSniperEnabled?: boolean;
 }
 
 export interface OpenFourSnapshot {
@@ -74,6 +75,7 @@ export function buildOpenFourCapabilityRevision(input: {
     actualRaisedTokenAddress: input.runtime.quoteAsset,
     status: input.runtime.paused ? 1 : 0,
     templateOrVersion: input.runtime.presetId ?? 0n,
+    nativeToQuoteSwapEnabled: !input.runtime.antiSniperEnabled,
   });
 }
 
@@ -152,6 +154,7 @@ export function normalizeOpenFourRuntime(value: unknown): OpenFourRuntime | unde
     vault: tupleValue<Address>(value, 'vault', 10),
     exists: Boolean(tupleValue<boolean>(value, 'exists', 17)),
     paused: Boolean(tupleValue<boolean>(value, 'paused', 18)),
+    antiSniperEnabled: Boolean(tupleValue<boolean>(value, 'antiSniperEnabled', 19)),
   };
 }
 

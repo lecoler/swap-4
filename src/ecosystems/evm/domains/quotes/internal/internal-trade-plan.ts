@@ -33,9 +33,12 @@ interface BuildInternalFinalQuoteOptions {
   chainId: number;
   quote: QuoteResult;
   inputToken: Token;
+  outputToken?: Token;
   account: `0x${string}`;
   approvalMode?: SwapApprovalMode;
   allowanceMode?: 'refresh-if-needed' | 'cache-only' | 'force';
+  baseSlippageBps?: number;
+  recipient?: `0x${string}`;
 }
 
 function isInternalRawQuote(value: unknown): value is InternalRawQuote {
@@ -362,6 +365,27 @@ function buildSwapTx(
 
 export async function buildInternalFinalQuote(options: BuildInternalFinalQuoteOptions): Promise<FinalQuote> {
   const raw = options.quote.raw;
+  if (
+    raw
+    && typeof raw === 'object'
+    && (raw as { executionProvider?: unknown }).executionProvider === 'bsc-internal-aggregator-v1'
+  ) {
+    if (!options.outputToken) throw new Error('BSC_INTERNAL_AGGREGATOR_OUTPUT_TOKEN_MISSING');
+    const { buildBscInternalAggregatorFinalQuote } = await import(
+      './aggregator/bsc-internal-aggregator-final-quote',
+    );
+    return buildBscInternalAggregatorFinalQuote({
+      chainId: options.chainId,
+      quote: options.quote,
+      inputToken: options.inputToken,
+      outputToken: options.outputToken,
+      account: options.account,
+      recipient: options.recipient,
+      effectiveSlippageBps: options.baseSlippageBps,
+      approvalMode: options.approvalMode,
+      allowanceMode: options.allowanceMode,
+    });
+  }
   if (!isInternalRawQuote(raw)) throw new Error(t('This quote source does not support the current trade.'));
 
   if (raw.kind === 'fourmeme' || raw.kind === 'flap') {

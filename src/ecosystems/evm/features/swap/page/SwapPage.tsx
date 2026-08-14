@@ -736,8 +736,13 @@ export function SwapPage(props: SwapPageProps) {
     ? internalModeInitState
     : undefined;
   const internalQuoteIntent = currentInternalInitState?.quoteIntent;
+  const internalAggregatorIntent = editedSide === 'pay'
+    ? currentInternalInitState?.aggregatorIntent
+    : undefined;
   const internalModePriorityTokens = currentInternalInitState?.priorityTokens;
-  const internalIntentKey = currentInternalInitState?.quoteIntentKey ?? '';
+  const internalIntentKey = editedSide === 'pay' && currentInternalInitState?.aggregatorIntentKey
+    || currentInternalInitState?.quoteIntentKey
+    || '';
   const quoteDisplay = deriveQuoteDisplayState({
     hasActiveAmount,
     hasPreview: Boolean(preview),
@@ -848,6 +853,9 @@ export function SwapPage(props: SwapPageProps) {
     accountOutput: accountAwareOutputResolution,
   });
   const effectiveSlippageBps = effectiveSlippage.slippageBps;
+  const quoteRequestSlippageBps = internalAggregatorIntent
+    ? effectiveSlippageBps
+    : quoteSlippageBps;
   const autoSlippageActive = effectiveSlippage.source === 'account-simulation'
     || effectiveSlippage.source === 'legacy-auto';
   useEffect(() => {
@@ -897,12 +905,13 @@ export function SwapPage(props: SwapPageProps) {
       payAmount,
       receiveAmount,
       quoteSide: toSourceQuoteSide(quoteSide),
-      slippageBps: quoteSlippageBps,
+      slippageBps: quoteRequestSlippageBps,
       feeMode,
       feeConfigVersion: getChain(chainId).feeConfigVersion,
       exactOutTaxBps,
       account: wallet?.account,
       internalIntent: internalQuoteIntent,
+      internalAggregatorIntent,
     };
   }, [
     activeSwapMode,
@@ -911,9 +920,10 @@ export function SwapPage(props: SwapPageProps) {
     exactOutTaxBps,
     hasActiveAmount,
     internalQuoteIntent,
+    internalAggregatorIntent,
     payAmount,
     receiveAmount,
-    quoteSlippageBps,
+    quoteRequestSlippageBps,
     routeFiFeeModePolicy,
     tokenIn,
     tokenOut,
@@ -1396,6 +1406,8 @@ export function SwapPage(props: SwapPageProps) {
   }, [activeSwapMode, chainId, selectionPoolKindReadyKey, selectionPoolTypeKey, tokenIn, wallet?.account]);
 
   useEffect(() => {
+    const previousQuoteResult = quoteResult;
+    pendingSwapRefreshRunKeyRef.current = '';
     setFinalQuote(undefined);
     // 金额变化只释放 amount-specific 预检运行 key；稳定 allowance readiness 继续按 owner/token/spender 复用。
     readinessPrecheckKeyRef.current = '';
@@ -1405,7 +1417,6 @@ export function SwapPage(props: SwapPageProps) {
     setQuoteResult(undefined);
 
     if (!tokenIn || !tokenOut) {
-      pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
     if (receiveInputReadonly && editedSide === 'receive') {
@@ -1413,19 +1424,15 @@ export function SwapPage(props: SwapPageProps) {
       setPreview(undefined);
       setReceiveAmount('');
       setEstimatedQuoteActive(false);
-      pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
     if (!activeAmount || Number(activeAmount) <= 0) {
       quoteInputBurstRef.current = undefined;
       setStatus('idle');
       setPreview(undefined);
-      setQuoteResult(undefined);
       setPreviewKey('');
       setCurrentQuoteKey('');
-      setExecutablePreviewKey('');
       setEstimatedQuoteActive(false);
-      pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
 
@@ -1440,10 +1447,8 @@ export function SwapPage(props: SwapPageProps) {
       setPreview(undefined);
       setPreviewKey('');
       setCurrentQuoteKey('');
-      setExecutablePreviewKey('');
       setEstimatedQuoteActive(false);
       setQuoteBlockingMessage(t('At least one side of the trading pair must be a common token.'));
-      pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
 
@@ -1457,7 +1462,7 @@ export function SwapPage(props: SwapPageProps) {
         payAmount,
         receiveAmount,
         quoteSide,
-        slippageBps: quoteSlippageBps,
+        slippageBps: quoteRequestSlippageBps,
         feeMode,
         feeConfigVersion: getChain(chainId).feeConfigVersion,
         exactOutTaxBps,
@@ -1468,16 +1473,55 @@ export function SwapPage(props: SwapPageProps) {
       setPreview(undefined);
       setPreviewKey('');
       setCurrentQuoteKey('');
-      setExecutablePreviewKey('');
       setEstimatedQuoteActive(false);
       setQuoteBlockingMessage(
         requestError instanceof Error ? requestError.message : t('Enter a valid number'),
       );
-      pendingSwapRefreshRunKeyRef.current = '';
       return;
     }
     const quoteKey = buildQuoteCacheKey(request);
     setCurrentQuoteKey(quoteKey);
+
+    const projectionCandidate = previousQuoteResult?.raw as {
+      executionProvider?: string;
+      effectiveSlippageBps?: number;
+    } | undefined;
+    if (
+      internalAggregatorIntent
+      && projectionCandidate?.executionProvider === 'bsc-internal-aggregator-v1'
+      && projectionCandidate.effectiveSlippageBps !== quoteRequestSlippageBps
+    ) {
+      let cancelled = false;
+      const refreshAfterProjectionFailure = () => {
+        if (!cancelled) requestExecutableQuoteRefresh(quoteKey);
+      };
+      void preloadSwapRefreshRuntime()
+        .then(({ reprojectFreshBscInternalAggregatorQuote }) => {
+          if (cancelled) return;
+          const locallyReprojected = reprojectFreshBscInternalAggregatorQuote({
+            quote: previousQuoteResult,
+            requestKey: quoteKey,
+            amountIn: request.amountIn,
+            slippageBps: quoteRequestSlippageBps,
+            inputTokenAddress: tokenIn.address,
+            outputTokenAddress: tokenOut.address,
+            account: wallet?.account,
+            intent: internalAggregatorIntent,
+          });
+          if (!locallyReprojected?.preview) {
+            refreshAfterProjectionFailure();
+            return;
+          }
+          setQuoteResult(locallyReprojected);
+          setPreview(locallyReprojected.preview);
+          setPreviewKey(quoteKey);
+          setExecutablePreviewKey(quoteKey);
+        })
+        .catch(refreshAfterProjectionFailure);
+      return () => {
+        cancelled = true;
+      };
+    }
 
     let cancelled = false;
     setStatus('previewLoading');
@@ -1524,13 +1568,15 @@ export function SwapPage(props: SwapPageProps) {
     editedSide,
     exactOutTaxBps,
     internalIntentKey,
+    internalAggregatorIntent,
     internalModeKind,
     receiveInputReadonly,
-    quoteSlippageBps,
+    quoteRequestSlippageBps,
     routeFiFeeModePolicy,
     tokenIn,
     tokenOut,
     v2SelectionRevision,
+    wallet?.account,
   ]);
 
   function requestExecutableQuoteRefresh(expectedQuoteKey?: string): void {
@@ -1629,7 +1675,7 @@ export function SwapPage(props: SwapPageProps) {
     receiveAmount,
     selectedGasSpeed: gasSettings.selectedGasSpeed,
     slippageBps: effectiveSlippageBps,
-    quoteSlippageBps,
+    quoteSlippageBps: quoteRequestSlippageBps,
     accountProtectionRequired,
     accountProtectionReady,
     accountProtectionIdentity: accountAwareOutputRequest?.identity,
@@ -1638,6 +1684,7 @@ export function SwapPage(props: SwapPageProps) {
     autoSlippageActive,
     exactOutTaxBps,
     internalIntent: internalQuoteIntent,
+    internalAggregatorIntent,
     internalIntentKey,
     taxKey: selectionTaxTokens.length && (autoSlippageEnabled || editedSide === 'receive')
       ? selectionTaxRoutesKey
@@ -2118,6 +2165,7 @@ export function SwapPage(props: SwapPageProps) {
           activeInternalMatch={activeInternalMatch}
           activeSwapMode={activeSwapMode}
           chainId={chainId}
+          quoteSide={editedSide === 'pay' ? 'exactIn' : 'exactOut'}
           internalModeInitKey={internalModeInitKey}
           owner={wallet?.account}
           tokenIn={tokenIn}

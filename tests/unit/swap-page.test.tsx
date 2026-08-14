@@ -167,6 +167,12 @@ vi.mock('../../src/ecosystems/evm/domains/quotes/internal/internal-trade-plan', 
   buildInternalFinalQuote: vi.fn(),
 }));
 
+// 该文件覆盖既有 SwapPage/官方内盘状态机；聚合执行提供方由独立单元测试与 E2E 覆盖，
+// 避免这里的通用 RPC fixture 被生产环境默认开启的 BSC 聚合路径改写。
+vi.mock('../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-config', () => ({
+  loadBscInternalAggregatorProfile: vi.fn(async () => undefined),
+}));
+
 vi.mock('../../src/ecosystems/evm/domains/wallet/balances', () => ({
   readTokenBalance: vi.fn(async () => '10'),
   readTokenBalancesInfoQueuedMulticall: vi.fn(async (_owner, tokens) =>

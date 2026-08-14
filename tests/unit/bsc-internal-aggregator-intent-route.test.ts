@@ -1,0 +1,221 @@
+import { describe, expect, it } from 'vitest';
+import { keccak256 } from 'viem';
+import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
+import { BSC_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/tokens';
+import { BSC_WBNB_ADDRESS } from '../../src/ecosystems/evm/config/chain-addresses';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import {
+  buildBscInternalAggregatorIntent,
+  buildBscInternalAggregatorIntentKey,
+} from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-intent';
+import {
+  appendBscInternalMarketLeg,
+  validateBscInternalAggregatorRoute,
+} from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-route';
+
+const main = '0x1111111111111111111111111111111111111111' as const;
+const raised = '0x2222222222222222222222222222222222222222' as const;
+const adapter = BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.internalMarketAdapter;
+
+function token(address: `0x${string}`, symbol: string): Token {
+  return { chainId: 56, address, symbol, name: symbol, decimals: 18 };
+}
+
+describe('BSC 内盘聚合 intent 与 Route', () => {
+  const platforms = ['fourmeme', 'openfour', 'flap', 'cheese'] as const;
+
+  it('分别保留 Native QuoteParams 零地址与 Route WBNB 边界', () => {
+    const intent = buildBscInternalAggregatorIntent({
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind: 'cheese', mainTokenAddress: main, raisedTokenAddress: ZERO_ADDRESS, isSell: false },
+      selectedInputToken: token(ZERO_ADDRESS, 'BNB'),
+      actualRaisedTokenAddress: ZERO_ADDRESS,
+      capabilityRevision: 'cheese:revision',
+      quoteSide: 'exactIn',
+    });
+
+    expect(intent).toMatchObject({
+      nativeIn: true,
+      quoteParamTokenInAddress: ZERO_ADDRESS,
+      routeInputTokenAddress: BSC_WBNB_ADDRESS,
+      settlementRouteTokenAddress: BSC_WBNB_ADDRESS,
+    });
+    expect(buildBscInternalAggregatorIntentKey(intent)).toContain('bsc-internal-aggregator-v1');
+  });
+
+  it('OpenFour 开启 proof 要求时 fail closed，关闭时编码 options/proof', () => {
+    const base = {
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind: 'openfour' as const, mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+      selectedInputToken: token(raised, 'RAISED'),
+      actualRaisedTokenAddress: raised,
+      capabilityRevision: 'openfour:revision',
+      quoteSide: 'exactIn' as const,
+    };
+    expect(() => buildBscInternalAggregatorIntent({
+      ...base,
+      openFourAntiSniperEnabled: true,
+    })).toThrow('BSC_INTERNAL_AGGREGATOR_OPENFOUR_PROOF_REQUIRED');
+    const intent = buildBscInternalAggregatorIntent({
+      ...base,
+      openFourAntiSniperEnabled: false,
+    });
+    expect(intent?.adapterData).not.toBe('0x');
+    expect(intent?.adapterDataHash).toBe(keccak256(intent!.adapterData));
+  });
+
+  it('直接募集币 Route 只包含一个末尾内盘 leg', () => {
+    const intent = buildBscInternalAggregatorIntent({
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+      selectedInputToken: token(raised, 'RAISED'),
+      actualRaisedTokenAddress: raised,
+      capabilityRevision: 'fourmeme:revision',
+      quoteSide: 'exactIn',
+    })!;
+    const unhashed = appendBscInternalMarketLeg({ intent });
+    const route = { ...unhashed, routeHash: `0x${'12'.repeat(32)}` as const };
+
+    expect(route.legs).toHaveLength(1);
+    expect(route.legs[0]).toMatchObject({
+      protocolType: 7,
+      adapter,
+      tokenIn: raised,
+      tokenOut: main,
+      pool: main,
+      poolHops: 1,
+    });
+    expect(validateBscInternalAggregatorRoute(route, intent)).toBe(route);
+  });
+
+  it('common-token Route 校验普通段并只在末尾追加一个内盘 leg', () => {
+    const usdt = '0x55d398326f99059ff775485246999027b3197955' as const;
+    const intent = buildBscInternalAggregatorIntent({
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind: 'flap', mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+      selectedInputToken: token(usdt, 'USDT'),
+      actualRaisedTokenAddress: raised,
+      capabilityRevision: 'flap:revision',
+      quoteSide: 'exactIn',
+    })!;
+    const route = appendBscInternalMarketLeg({
+      intent,
+      ordinaryLegs: [{
+        protocolType: 2,
+        venueKey: `0x${'34'.repeat(32)}`,
+        adapter: '0x3333333333333333333333333333333333333333',
+        tokenIn: usdt,
+        tokenOut: raised,
+        pool: '0x4444444444444444444444444444444444444444',
+        fee: 2_500,
+        adapterData: '0x',
+        poolHops: 1,
+      }],
+    });
+
+    expect(route.legs.map((leg) => leg.protocolType)).toEqual([2, 7]);
+    expect(route.poolHopCount).toBe(2);
+    expect(() => appendBscInternalMarketLeg({
+      intent,
+      ordinaryLegs: [{ ...route.legs[0]!, tokenOut: main }],
+    })).toThrow();
+  });
+
+  it.each(platforms)('%s 覆盖全部 common token 与实际募集币的 Exact Input Route invariant', (kind) => {
+    const inputs = [
+      ...BSC_TOKEN_PROFILE.commonTokens,
+      token(raised, 'ACTUAL_RAISED'),
+    ];
+    expect(BSC_TOKEN_PROFILE.commonTokens.map((item) => item.symbol)).toEqual([
+      'BNB',
+      'WBNB',
+      'ETH',
+      'USDT',
+      'USDC',
+      'USD1',
+      'FIST',
+    ]);
+
+    for (const selectedInputToken of inputs) {
+      const intent = buildBscInternalAggregatorIntent({
+        profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+        match: { kind, mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+        selectedInputToken,
+        actualRaisedTokenAddress: raised,
+        capabilityRevision: `${kind}:revision`,
+        quoteSide: 'exactIn',
+        openFourAntiSniperEnabled: kind === 'openfour' ? false : undefined,
+      });
+      expect(intent, `${kind}:${selectedInputToken.symbol}`).toBeDefined();
+      const direct = intent!.routeInputTokenAddress.toLowerCase()
+        === intent!.settlementRouteTokenAddress.toLowerCase();
+      const ordinaryLegs = direct ? undefined : [{
+        protocolType: 2,
+        venueKey: `0x${'34'.repeat(32)}` as const,
+        adapter: '0x3333333333333333333333333333333333333333' as const,
+        tokenIn: intent!.routeInputTokenAddress,
+        tokenOut: intent!.settlementRouteTokenAddress,
+        pool: '0x4444444444444444444444444444444444444444' as const,
+        fee: 2_500,
+        adapterData: '0x' as const,
+        poolHops: 1,
+      }];
+      const unhashed = appendBscInternalMarketLeg({ intent: intent!, ordinaryLegs });
+      const route = { ...unhashed, routeHash: `0x${'56'.repeat(32)}` as const };
+      const finalLeg = route.legs[route.legs.length - 1]!;
+
+      expect(validateBscInternalAggregatorRoute(route, intent!)).toBe(route);
+      expect(route.legs).toHaveLength(direct ? 1 : 2);
+      expect(finalLeg).toMatchObject({
+        protocolType: 7,
+        venueKey: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.venues[kind].venueKey,
+        adapter,
+        tokenIn: raised,
+        tokenOut: main,
+        pool: main,
+        fee: 0,
+        poolHops: 1,
+      });
+      expect(finalLeg.adapterData === '0x').toBe(kind !== 'openfour');
+    }
+  });
+
+  it.each(platforms)('%s 拒绝 venueKey 被篡改的内盘末段', (kind) => {
+    const intent = buildBscInternalAggregatorIntent({
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind, mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+      selectedInputToken: token(raised, 'RAISED'),
+      actualRaisedTokenAddress: raised,
+      capabilityRevision: `${kind}:revision`,
+      quoteSide: 'exactIn',
+      openFourAntiSniperEnabled: kind === 'openfour' ? false : undefined,
+    })!;
+    const route = appendBscInternalMarketLeg({ intent });
+    const invalid = {
+      ...route,
+      legs: [{ ...route.legs[0]!, venueKey: `0x${'ff'.repeat(32)}` as const }],
+      routeHash: `0x${'12'.repeat(32)}` as const,
+    };
+    expect(() => validateBscInternalAggregatorRoute(invalid, intent)).toThrow();
+  });
+
+  it('卖出与 Exact Output 不创建聚合 intent', () => {
+    const base = {
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      selectedInputToken: token(raised, 'RAISED'),
+      actualRaisedTokenAddress: raised,
+      capabilityRevision: 'revision',
+    };
+    expect(buildBscInternalAggregatorIntent({
+      ...base,
+      match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: true },
+      quoteSide: 'exactIn',
+    })).toBeUndefined();
+    expect(buildBscInternalAggregatorIntent({
+      ...base,
+      match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+      quoteSide: 'exactOut',
+    })).toBeUndefined();
+  });
+});

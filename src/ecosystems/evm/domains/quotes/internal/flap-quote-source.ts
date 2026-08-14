@@ -66,6 +66,7 @@ export class FlapQuoteSource implements QuoteSource {
       inputToken: context.inputToken,
       outputToken: context.outputToken,
       internalIntent: context.internalIntent,
+      internalAggregatorIntent: context.internalAggregatorIntent,
     }))?.kind === 'flap';
   }
 
@@ -75,6 +76,7 @@ export class FlapQuoteSource implements QuoteSource {
       inputToken: context.inputToken,
       outputToken: context.outputToken,
       internalIntent: context.internalIntent,
+      internalAggregatorIntent: context.internalAggregatorIntent,
     });
     if (!match || match.kind !== 'flap') {
       throw new QuoteUnsupportedError(t('The current pair is not a Flap internal pool.'));
@@ -128,6 +130,14 @@ export class FlapQuoteSource implements QuoteSource {
     if (executionRoute === 'flap-native-bridge' && !match.isSell && !tokenInfo.nativeToQuoteSwapEnabled) {
       throw new QuoteUnsupportedError(t('The current pair is not a Flap internal pool.'));
     }
+    const { quoteBscInternalAggregatorOrOfficialFallback } = await import('./aggregator/bsc-internal-aggregator-quote');
+    const aggregated = await quoteBscInternalAggregatorOrOfficialFallback({
+      context,
+      requestKey: options.requestKey,
+      match,
+      signal: options.signal,
+    });
+    if (aggregated) return aggregated;
     const settlementContractToken = isNativeSettlementRoute(executionRoute)
       ? ZERO_ADDRESS as `0x${string}`
       : actualRaisedTokenAddress;

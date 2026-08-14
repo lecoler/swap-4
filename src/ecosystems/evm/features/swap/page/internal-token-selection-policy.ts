@@ -31,6 +31,44 @@ export function resolveInternalTokenSelection(input: {
 }): InternalTokenSelectionDecision {
   const state = input.initState;
   if (
+    state?.aggregatorIntent
+    && state.match.kind === input.activeSwapMode
+    && !state.match.isSell
+  ) {
+    const displayedMain = input.tokenOut;
+    if (!sameTokenAddress(displayedMain?.address, state.match.mainTokenAddress)) {
+      return { handled: false, clearPreference: true };
+    }
+    if (input.side === 'receive') {
+      return {
+        handled: false,
+        clearPreference: !sameTokenAddress(input.selectedToken.address, state.match.mainTokenAddress),
+      };
+    }
+    if (
+      isCommonToken(input.selectedToken)
+      || internalRaisedMatches(
+        state.match.kind,
+        input.chainId,
+        state.aggregatorIntent.actualRaisedTokenAddress,
+        input.selectedToken,
+      )
+    ) {
+      const selectedNative = sameTokenAddress(input.selectedToken.address, ZERO_ADDRESS);
+      const actualRaisedIsNative = sameTokenAddress(
+        state.aggregatorIntent.actualRaisedTokenAddress,
+        ZERO_ADDRESS,
+      );
+      return {
+        handled: true,
+        token: input.selectedToken,
+        preference: selectedNative && !actualRaisedIsNative && state.nativeCapabilities?.buy
+          ? 'native'
+          : 'raised',
+      };
+    }
+  }
+  if (
     !state
     || (
       input.activeSwapMode !== 'fourmeme'

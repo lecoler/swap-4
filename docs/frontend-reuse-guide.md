@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-08-14
+更新时间：2026-08-15
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -117,6 +117,8 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | RouteFi 路线展示 | `protocol-label.ts`、`adapter-data.ts`、`route-details.ts` |
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
+| BSC 内盘聚合 | `domains/quotes/internal/aggregator/**`、`config/profiles/bsc/internal-market-aggregator.ts`、`page/bsc-internal-aggregator-route-refresh-runtime.ts`；四个平台 mode 内复用同一 Exact Input intent/Route/client/final quote，重 ABI、RPC 与缓存实现保持动态，不得并入 RouteFi domain |
+| BSC 内盘聚合 Route 缓存 | `features/swap/quote/bsc-internal-aggregator-route-cache.ts`、`swap-cache-database.ts`；复用 `w.swapCache.v2` 的独立 `bsc-internal-aggregator/routes` store，只保存固定 Route、能力身份与非执行基线（募集币基线仅供 OpenFour 官方 helper 恢复费用率），前台 latest-wins、后台低优先级 seed 和失败退避共用一个上下文 generation |
 | EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/chain-feature-profiles.ts`、`config/registrations/*`、`config/profiles/*`、`orchestration/chain-capabilities/*`；App 只消费最小描述，EVM 路由先通过 `loadEvmChainFeatureProfiles(chainId, keys)` 加载当前链所需 Gas/Token/RouteFi/Handler/Liquidity Profile，feature 再按 capability 加载策略实现。新增 selectable EVM 链必须按 [`docs/evm-chain-integration-standard.md`](evm-chain-integration-standard.md) 补齐 Registry、必需 Profile、Handler 和 selection loader，未知链不得回退 BSC；`poolDetection=false` 的标准 EVM 链必须复用 RouteFi-only selection，不得加载 BSC 内盘编排；标准 EVM 链共用页面和 V2/V3 Adapter，只把真实差异放入 Profile/capability |
 | Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供。生产 ABI/价格按 BSC detect/legacy-price、Base/Ethereum internal-anchor-price 异步拆分；切换部署时必须原子更新地址、ABI、schema/cache key 与调用参数 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot；GetPairs 成功返回合法数组但无当前链有效 pair 时改用 `forceSimulateLiquidity=true` 且不传 pair，HTTP/结构错误继续作为数据源失败 |
@@ -124,11 +126,12 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 价格影响 | `domains/market/price-impact.ts` | 金额框与 Swap 编排共享纯计算，不得为复用 helper 静态导入完整 UI 组件 |
 | 钱包交易 | `domains/wallet/transactions.ts`、`transaction-preflight.ts`、`gas-limit-policy.ts`、`tx-batch.ts`、`tx-gas.ts`、`tx-hash.ts`、`approval-transaction.ts`；RouteFi、V2 Child 与内盘授权 calldata 统一由 `approval-transaction.ts` 构造，普通单笔授权/Swap 共享同一精确 payload Gas 预检与纯 20% 缓冲策略，RouteFi 已准备 gasLimit 时直接复用；已广播交易的 receipt 同时监听公共 RPC 与钱包 Provider 的只读结果，先确认的终态统一返回 |
 | Swap Allowance | `domains/wallet/swap-approval-mode.ts`、`swap-allowance-snapshot.ts`、`swap-approval-submissions.ts`、`allowance.ts`；精准/无限策略、带 revision 的上下文快照、事件/周期刷新及独立授权 pending 只服务 Swap，不复用或兼容已删除的旧 `allowance-readiness` |
-| 授权管理 | `domains/wallet/approval-spender-registry.ts`、`features/swap/approval-management/**`；spender 注册、增量代币扫描、非零 allowance 列表、撤销确认与 pending 恢复均在用户打开弹层后加载；BSC 官方内盘扫描 FourMeme V1/V2 Manager、OpenFour Core、Flap Portal 与 Cheese PoolManager，独立聚合、询价或辅助合约不自动归入；当前 RouteFi SwapExecutor 由 Profile 自动注册，BSC 额外扫描实际发布过的旧 `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9`、`0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc`、`0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`、`0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7`，Base/Ethereum/Arbitrum/PGP/X Layer 分别额外扫描最近一次迁移前的 `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3`、`0xA0307F12D66F114465fFAE0De33041E22587812B`、`0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`、`0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e`、`0xADf8b491D43E0Fce4596927427c51d263D4B61cb`，统一显示“MuskSwap交易路由”；旧地址只允许撤销历史 allowance，不得进入新授权或提交 |
+| 授权管理 | `domains/wallet/approval-spender-registry.ts`、`features/swap/approval-management/**`；spender 注册、增量代币扫描、非零 allowance 列表、撤销确认与 pending 恢复均在用户打开弹层后加载；BSC 官方内盘扫描 FourMeme V1/V2 Manager、OpenFour Core、Flap Portal 与 Cheese PoolManager，内盘聚合 Executor `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F` 以独立角色扫描，QuoteEngine、Adapter 与其他辅助合约不自动归入；当前 RouteFi SwapExecutor 由 Profile 自动注册，BSC 额外扫描实际发布过的旧 `0x7DFF5d775C1cAf95797F465fc09E1982F87a59e9`、`0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc`、`0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6`、`0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7`，Base/Ethereum/Arbitrum/PGP/X Layer 分别额外扫描最近一次迁移前的 `0x351D9bD045917cF41DC9BEbb14fdB0cE9b76e4c3`、`0xA0307F12D66F114465fFAE0De33041E22587812B`、`0x4fF8077C12DAF666555C5f7d0a2f2BbC13F88a36`、`0xa08a53d67AD7e5Ede12EE0De8c583D567dF4779e`、`0xADf8b491D43E0Fce4596927427c51d263D4B61cb`，统一显示“MuskSwap交易路由”；旧地址只允许撤销历史 allowance，不得进入新授权或提交 |
 | 通知与历史 | `domains/tx/**`、`domains/history/trade-history.ts` |
 
 ### Swap 稳定规则
 
+- BSC FourMeme/OpenFour/Flap/Cheese 聚合买入不得新增顶层 mode；`InternalModeInitState.aggregatorIntent` 只在 Profile enabled、买入 Exact Input、输入为 common token/实际募集币且平台能力完整时建立。选币层在该 intent 存在时保留 common token，quote source 先尝试聚合并只对同币对官方直连做受限回退。固定 Route、raw quote 与 FinalQuote 通过 provider、账户、平台、Route hash、capability/config revision 和保护 identity 贯穿；滑点变化通过 `bsc-internal-aggregator-protection-projection.ts` 复用共享最小接收公式，不重新采用合约 raw 90% 值。卖出/Exact Output、OpenFour proof-required、其他链和普通 RouteFi 不得消费该 intent。
 - EVM RouteFi 至少一侧是当前链 common token；已部署 `evm-v2-child` 的唯一选币例外允许一个 V2 子币与其直接 `additionalBaseAddresses` 母币组成双向交易对，主动选币与历史恢复共用该判断，不扩展到未配置母币、两个子币、递归母币或其他模式。非法持久化币对按链回退 BSC 的 BNB/USDT 或 Base/Ethereum 的 ETH/USDC。
 - EVM 选币和自定义代币管理统一通过 `components/TokenAddressLine.tsx` 把有效非原生地址转换为 EIP-55 后再省略展示、写入完整 `title` 并复制完整值；`tokenKey()`、搜索、去重和缓存继续使用小写 identity。未知导入地址的全小写形式可规范化，混合大小写形式必须先通过 checksum；shared `TokenAddressLineView` 只渲染生态层提供的地址，Solana mint 不参与 EIP-55 处理。
 - EVM `TokenSelector` 通过 shared `TokenSelectorDialogView` 的可选 `sectionTabs` 投影“全部代币 / 自定义”筛选；自定义集合以生态层 `token.imported` 为唯一判断，搜索保持全列表语义，弹层重开恢复全部代币。选中标签固定为 12px 并显示主题色下划线，未选中标签固定为 11px。shared view 只负责 tab/tabpanel、键盘切换和渲染，不得导入 EVM token 类型；Solana 未传 `sectionTabs` 时继续显示原“全部代币”标题。Swap 页面必须通过 `TokenDialogShell` 使用 `embedded` view，选择/管理互切不创建第二个 dialog；standalone 模式只留给不共享该会话的入口。
@@ -192,6 +195,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | RouteFi 指定 token 买卖路线 | `node scripts/verify-routefi-token-routes.mjs`；结果是时效性快照，不提交长期报告 |
 | Handler 价格 | `pnpm run validate:handler-price` |
 | Handler 测税/反向路线 | `pnpm run validate:handler-tax` |
+| BSC 内盘聚合只读矩阵 | `pnpm run validate:bsc:internal-aggregator`；双 RPC 同区块检查 15 组 Route/金额/边界，脚本禁止钱包与链上写入 |
 | Base Handler 价格与安全 | `pnpm run validate:handler:base` |
 | Ethereum Handler 价格、安全与真实预充值门禁 | `pnpm run validate:handler:ethereum:funded` |
 | 单元、i18n、构建与首屏边界 | `pnpm run check` |

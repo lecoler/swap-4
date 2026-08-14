@@ -201,6 +201,43 @@ export function buildCheeseProgressRate(progressBps: bigint): number {
   return Number(bounded) / 100;
 }
 
+export function buildCheeseInternalDetails(input: {
+  match: InternalPoolMatch;
+  mainToken: Token;
+  raisedToken?: Token;
+  runtime: CheeseRuntime;
+  poolValue: unknown;
+  progressBps: unknown;
+  graduationQuote: unknown;
+  buyTaxBps?: unknown;
+  sellTaxBps?: unknown;
+}): InternalQuoteDetails {
+  const pool = normalizeCheesePool(input.poolValue);
+  assertCheeseRuntimeFresh(pool, input.runtime);
+  if (typeof input.progressBps !== 'bigint' || typeof input.graduationQuote !== 'bigint') {
+    throw new Error('CHEESE_DETAILS_UNAVAILABLE');
+  }
+  const taxDetails = buildInternalTaxDetails(resolveCheeseTokenTaxRates({
+    tokenType: input.runtime.tokenType,
+    buyTaxBps: input.buyTaxBps,
+    sellTaxBps: input.sellTaxBps,
+  }), input.match.isSell);
+  return {
+    kind: 'cheese',
+    status: pool.state,
+    launchTime: safeTimestamp(pool.listedAt),
+    ...taxDetails,
+    progressRate: buildCheeseProgressRate(input.progressBps),
+    availableAmount: cheeseAvailableAmount(pool).toString(),
+    availableSymbol: input.mainToken.symbol,
+    availableTokenAddress: pool.token,
+    raisedAmount: cheeseRaisedAmount(pool).toString(),
+    saleRaisedAmount: input.graduationQuote.toString(),
+    raisedSymbol: input.raisedToken?.symbol,
+    raisedTokenAddress: pool.quoteToken,
+  };
+}
+
 export function buildCheeseRouteLabel(): string {
   return 'Cheese';
 }
@@ -236,26 +273,18 @@ export function buildCheeseQuoteResult(input: {
   const minOutputAmount = applySlippageValue(input.quotedOutputAmount, input.context.slippageBps);
   const routeLabel = buildCheeseRouteLabel();
   const currentRuntime = toCheeseRuntime(pool);
-  const taxDetails = buildInternalTaxDetails(resolveCheeseTokenTaxRates({
-    tokenType: currentRuntime.tokenType,
+  const mainToken = mainTokenFromContext(input.context, input.match);
+  const internalDetails = buildCheeseInternalDetails({
+    match: input.match,
+    mainToken,
+    raisedToken: input.raisedToken,
+    runtime: currentRuntime,
+    poolValue: input.poolValue,
+    progressBps: input.progressBps,
+    graduationQuote: input.graduationQuote,
     buyTaxBps: input.buyTaxBps,
     sellTaxBps: input.sellTaxBps,
-  }), input.match.isSell);
-  const mainToken = mainTokenFromContext(input.context, input.match);
-  const internalDetails: InternalQuoteDetails = {
-    kind: 'cheese',
-    status: pool.state,
-    launchTime: safeTimestamp(pool.listedAt),
-    ...taxDetails,
-    progressRate: buildCheeseProgressRate(input.progressBps),
-    availableAmount: cheeseAvailableAmount(pool).toString(),
-    availableSymbol: mainToken.symbol,
-    availableTokenAddress: pool.token,
-    raisedAmount: cheeseRaisedAmount(pool).toString(),
-    saleRaisedAmount: input.graduationQuote.toString(),
-    raisedSymbol: input.raisedToken.symbol,
-    raisedTokenAddress: pool.quoteToken,
-  };
+  });
   const raw: CheeseRawQuote = {
     kind: 'cheese',
     quoteSide: 'exactIn',

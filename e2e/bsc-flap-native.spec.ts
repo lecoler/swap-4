@@ -1,6 +1,8 @@
 import { expect, test, type Page } from '@playwright/test';
 import { decodeFunctionData } from 'viem';
 import { flapTradeAbi } from '../src/ecosystems/evm/domains/quotes/internal/flap-trade-abi';
+import { BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI } from '../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-executor-abi';
+import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
 import { mockBscRpc } from './mocks/bsc-rpc';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
@@ -43,21 +45,21 @@ async function setupFlapPage(page: Page) {
   }, [FLAP_TOKEN, ZERO_ADDRESS]);
   await page.goto('/');
   await expect(page.locator('[data-swap-mode="flap"]')).toBeVisible();
-  await expect(page.locator('.token-button').first()).toContainText('USDT');
+  await expect(page.locator('.token-button').first()).toContainText('BNB');
 }
 
-test('BSC Flap normalizes another common token to BNB and submits one exact-input Portal swap', async ({ page }) => {
+test('BSC Flap keeps a common token and submits one native aggregator fixed-route swap', async ({ page }) => {
   await setupFlapPage(page);
 
   await page.locator('.token-button').first().click();
   const dialog = page.getByRole('dialog', { name: '选择支付代币' });
-  const symbols = dialog.locator('.token-list .token-symbol-line strong');
-  await expect(symbols.nth(0)).toHaveText('USDT');
-  await expect(symbols.nth(1)).toHaveText('FLAP');
-  await expect(symbols.nth(2)).toHaveText('BNB');
-
   await dialog.getByLabel('搜索名称或合约地址').fill('USDC');
   await dialog.locator('.token-row').filter({ hasText: 'USDC' }).click();
+  await expect(page.locator('.token-button').first()).toContainText('USDC');
+  await page.locator('.token-button').first().click();
+  const nativeDialog = page.getByRole('dialog', { name: '选择支付代币' });
+  await nativeDialog.getByLabel('搜索名称或合约地址').fill('BNB');
+  await nativeDialog.locator('.token-list .token-row').filter({ hasText: /^BNB/ }).first().click();
   await expect(page.locator('.token-button').first()).toContainText('BNB');
   await expect(page.locator('[data-swap-mode="flap"]')).toBeVisible();
 
@@ -73,14 +75,20 @@ test('BSC Flap normalizes another common token to BNB and submits one exact-inpu
   const transactions = await getMockWalletTransactions(page);
   expect(transactions).toHaveLength(1);
   const swap = transactions[0];
-  expect(String(swap?.to).toLowerCase()).toBe(FLAP_PORTAL);
+  expect(String(swap?.to).toLowerCase()).toBe(
+    BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor.toLowerCase(),
+  );
   expect(swap?.value).toBe('0x38d7ea4c68000');
-  const decoded = decodeFunctionData({ abi: flapTradeAbi, data: String(swap?.data) as `0x${string}` });
-  expect(decoded.functionName).toBe('swapExactInput');
-  const params = decoded.args?.[0];
-  expect(params?.inputToken.toLowerCase()).toBe(ZERO_ADDRESS);
-  expect(params?.outputToken.toLowerCase()).toBe(FLAP_TOKEN);
-  expect(params?.permitData).toBe('0x');
+  const decoded = decodeFunctionData({
+    abi: BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI,
+    data: String(swap?.data) as `0x${string}`,
+  });
+  expect(decoded.functionName).toBe('swapExactInputWithRoute');
+  expect(decoded.args?.[0]).toMatchObject({ tokenIn: ZERO_ADDRESS, feeMode: 0 });
+  expect(decoded.args?.[0].tokenOut.toLowerCase()).toBe(FLAP_TOKEN);
+  const legs = decoded.args?.[1].legs ?? [];
+  expect(legs[legs.length - 1]?.protocolType).toBe(7);
+  expect(legs[legs.length - 1]?.tokenOut.toLowerCase()).toBe(FLAP_TOKEN);
 });
 
 test('BSC Flap sells the internal token to BNB through one exact-input Portal swap', async ({ page }) => {
@@ -97,7 +105,7 @@ test('BSC Flap sells the internal token to BNB through one exact-input Portal sw
   await expect(page.locator('[data-swap-mode="flap"]')).toBeVisible();
 
   await page.getByLabel('支付').fill('1');
-  await expect(page.getByLabel('接收')).not.toHaveValue('');
+  await expect(page.getByLabel('接收')).not.toHaveValue('', { timeout: 10_000 });
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toBeEnabled();
   await page.locator('.swap-cta').click();

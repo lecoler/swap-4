@@ -35,6 +35,7 @@
     "validate:handler:bsc:v2-usd-price": "node ca/bsc/scripts/validate-v2-routing-handler.mjs",
     "validate:handler:bsc": "pnpm run validate:handler:bsc:price && pnpm run validate:handler:bsc:security:candidate && pnpm run validate:handler:bsc:cheese:candidate && pnpm run validate:handler:bsc:v2-routing && pnpm run validate:handler:bsc:v2-usd-price",
     "validate:bsc:v2-child-routes": "node scripts/dev/validate-bsc-v2-child-common-tokens.mjs",
+    "validate:bsc:internal-aggregator": "node scripts/dev/validate-bsc-internal-market-aggregator.mjs",
     "validate:handler:base:price": "node ca/base/scripts/validate-internal-anchor-price.mjs",
     "validate:handler:base:price:candidate": "node ca/base/scripts/validate-internal-anchor-price.mjs",
     "validate:handler:base:security": "node ca/base/scripts/validate-handler-security.mjs",

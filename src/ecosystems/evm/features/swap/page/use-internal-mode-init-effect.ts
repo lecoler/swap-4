@@ -34,11 +34,13 @@ import type {
   InternalModeInitState,
   InternalSettlementPreferenceState,
 } from './swap-page-types';
+import type { BscInternalAggregatorProfile } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
 
 export interface InternalModeInitEffectInput {
   activeInternalMatch?: InternalPoolMatch;
   activeSwapMode: SwapMode;
   chainId: number;
+  quoteSide: 'exactIn' | 'exactOut';
   internalModeInitKey: string;
   owner?: Address;
   tokenIn?: Token;
@@ -74,12 +76,20 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
 
     const runInternalInit = async () => {
       try {
-        const [loadedMode, aggregateRuntime, allowanceRuntime] = await Promise.all([
+        const [loadedMode, aggregateRuntime, allowanceRuntime, aggregatorProfile] = await Promise.all([
           loadInternalMode(mode),
           import('../../../domains/rpc/aggregate-read-plan'),
           import('./swap-internal-allowance'),
+          import('../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-config')
+            .then((module) => module.loadBscInternalAggregatorProfile(input.chainId))
+            .catch(() => undefined),
         ]);
         if (cancelled) return;
+        const aggregatorApprovalSpender = aggregatorProfile?.enabled
+          && !match.isSell
+          && input.quoteSide === 'exactIn'
+          ? aggregatorProfile.contracts.approvalSpender
+          : undefined;
         let plan;
         if (loadedMode.kind === 'fourmeme') {
           plan = loadedMode.module.buildFourMemeInitPlan({
@@ -87,6 +97,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
               match,
               owner: input.owner,
               inputTokenAddress: tokenIn.address,
+              approvalSpender: aggregatorApprovalSpender,
             });
         } else if (loadedMode.kind === 'flap') {
           plan = loadedMode.module.buildFlapInitPlan({
@@ -94,6 +105,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
                 match,
                 owner: input.owner,
                 inputTokenAddress: tokenIn.address,
+                approvalSpender: aggregatorApprovalSpender,
               });
         } else if (loadedMode.kind === 'openfour') {
           plan = loadedMode.module.buildOpenFourInitPlan({
@@ -101,6 +113,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
                 match,
                 owner: input.owner,
                 inputTokenAddress: tokenIn.address,
+                approvalSpender: aggregatorApprovalSpender,
               });
         } else {
           plan = loadedMode.module.buildCheeseInitPlan({
@@ -108,6 +121,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
             match,
             owner: input.owner,
             inputTokenAddress: tokenIn.address,
+            approvalSpender: aggregatorApprovalSpender,
           });
         }
         const init = await aggregateRuntime.executeAggregateReadPlan({
@@ -177,6 +191,13 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           });
           cheeseRuntime = cheese.runtime;
           actualRaisedAddress = cheese.quoteTokenAddress;
+          const { buildBscInternalAggregatorCheeseCapabilityRevision } = await import(
+            '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-details',
+          );
+          capabilityRevision = buildBscInternalAggregatorCheeseCapabilityRevision({
+            match,
+            runtime: cheese.runtime,
+          });
         }
         if (!actualRaisedAddress) throw new Error('INTERNAL_RAISED_TOKEN_MISSING');
 
@@ -249,10 +270,15 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           : nativeCapabilities?.buy === true;
         const selectedNative = sameTokenAddress(selectedRaisedToken.address, ZERO_ADDRESS);
         const actualRaisedIsNative = isInternalNativeAsset(input.chainId, actualRaisedAddress);
-        const keepExplicitNative = hasSettlementSelection
-          && settlementPreference === 'native'
+        const preserveAggregatorNativeSelection = aggregatorProfile?.enabled === true
+          && input.quoteSide === 'exactIn'
           && selectedNative
+          && !actualRaisedIsNative
           && directionNativeEnabled;
+        const keepExplicitNative = hasSettlementSelection
+          && selectedNative
+          && directionNativeEnabled
+          && (settlementPreference === 'native' || preserveAggregatorNativeSelection);
         const selectedActualRaised = internalRaisedMatches(
           mode,
           input.chainId,
@@ -260,7 +286,30 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           selectedRaisedToken,
         ) && (!actualRaisedIsNative || selectedNative);
 
-        if (!selectedActualRaised && !keepExplicitNative) {
+        let aggregatorIntent: InternalModeInitState['aggregatorIntent'];
+        if (aggregatorProfile?.enabled && capabilityRevision && !match.isSell && input.quoteSide === 'exactIn') {
+          try {
+            const { buildBscInternalAggregatorIntent } = await import(
+              '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent',
+            );
+            aggregatorIntent = buildBscInternalAggregatorIntent({
+              profile: aggregatorProfile as BscInternalAggregatorProfile,
+              match,
+              selectedInputToken: tokenIn,
+              actualRaisedTokenAddress: actualRaisedAddress,
+              capabilityRevision,
+              quoteSide: input.quoteSide,
+              openFourAntiSniperEnabled: openFourRuntime?.antiSniperEnabled,
+            });
+          } catch (aggregatorError) {
+            if (!(aggregatorError instanceof Error)
+              || aggregatorError.message !== 'BSC_INTERNAL_AGGREGATOR_OPENFOUR_PROOF_REQUIRED') {
+              throw aggregatorError;
+            }
+          }
+        }
+
+        if (!selectedActualRaised && !keepExplicitNative && !aggregatorIntent) {
           if (!cancelled && displayedRaisedToken) {
             input.resetQuoteAfterTokenChange();
             if (mode === 'cheese') input.setActiveInternalMatch(undefined);
@@ -311,6 +360,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           owner: input.owner,
           resultItems: init.items,
           values: init.values,
+          spenderOverride: aggregatorApprovalSpender,
         });
 
         const nextState: InternalModeInitState = {
@@ -318,8 +368,21 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           match: normalizedMatch,
           raisedToken,
         };
+        if (aggregatorIntent) {
+          const { buildBscInternalAggregatorIntentKey } = await import(
+            '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent',
+          );
+          nextState.aggregatorIntent = aggregatorIntent;
+          nextState.aggregatorIntentKey = buildBscInternalAggregatorIntentKey(aggregatorIntent);
+          nextState.priorityTokens = [
+            match.isSell ? tokenIn : tokenOut,
+            tokenIn,
+            raisedToken,
+          ];
+        }
         if (hasSettlementSelection && capabilityRevision && nativeCapabilities && displayedRaisedToken && nativeToken) {
-          const effectivePreference = keepExplicitNative && !actualRaisedIsNative ? 'native' : 'raised';
+          const useNativeSettlement = keepExplicitNative && !actualRaisedIsNative;
+          const effectivePreference = useNativeSettlement ? 'native' : 'raised';
           const executionRoute = resolveInternalExecutionRoute({
             chainId: input.chainId,
             kind: mode,
@@ -328,7 +391,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           });
           nextState.actualRaisedTokenAddress = actualRaisedAddress;
           nextState.settlementPreference = effectivePreference;
-          nextState.settlementToken = (keepExplicitNative && !actualRaisedIsNative) || actualRaisedIsNative
+          nextState.settlementToken = useNativeSettlement || actualRaisedIsNative
             ? nativeToken
             : displayedRaisedToken;
           nextState.direction = direction;
@@ -355,6 +418,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           nextState.nativeToken = nativeToken;
           nextState.priorityTokens = [
             mainToken,
+            aggregatorIntent ? tokenIn : undefined,
             directionNativeEnabled ? nativeToken : undefined,
             displayedRaisedToken,
           ].filter((token): token is Token => Boolean(token));
@@ -400,6 +464,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
     input.chainId,
     input.internalModeInitKey,
     input.owner,
+    input.quoteSide,
     input.settlementPreferenceState,
     input.swapRefreshHandleRef,
     input.tokenIn,

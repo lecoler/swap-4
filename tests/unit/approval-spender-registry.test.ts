@@ -87,6 +87,15 @@ describe('approval spender registry', () => {
         label,
       }]),
     }))));
+    expect(registry).toContainEqual(expect.objectContaining({
+      chainId: 56,
+      address: '0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F',
+      roles: expect.arrayContaining([{
+        scope: 'swap',
+        kind: 'internal-aggregator-swap-executor',
+        label: '内盘聚合交易',
+      }]),
+    }));
     expect(registry.some((item) => item.roles.some((role) => role.kind === 'liquidity-v2-router'))).toBe(true);
     expect(registry.some((item) => item.roles.some((role) => role.kind === 'liquidity-v3-position-manager'))).toBe(true);
   });

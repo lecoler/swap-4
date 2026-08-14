@@ -12,6 +12,7 @@ export interface ApprovalSpenderRole {
     | 'routefi-swap-executor'
     | 'v2-swap-router'
     | 'internal-swap'
+    | 'internal-aggregator-swap-executor'
     | 'liquidity-v2-router'
     | 'liquidity-v3-position-manager';
   label: string;
@@ -67,7 +68,10 @@ function addSpender(
 export async function loadApprovalSpenderRegistry(
   chainId: number,
 ): Promise<ApprovalSpenderDescriptor[]> {
-  const profiles = await loadEvmChainFeatureProfiles(chainId, ['routeFi', 'liquidity']);
+  const profileKeys = chainId === 56
+    ? ['routeFi', 'liquidity', 'internalMarketAggregator'] as const
+    : ['routeFi', 'liquidity'] as const;
+  const profiles = await loadEvmChainFeatureProfiles(chainId, profileKeys);
   const spenders = new Map<string, ApprovalSpenderDescriptor>();
   const routeFiLabel = 'MuskSwap交易路由';
   addSpender(spenders, chainId, profiles.routeFi?.contracts.swapExecutor, {
@@ -109,6 +113,18 @@ export async function loadApprovalSpenderRegistry(
       kind: 'internal-swap',
       label: 'FourMeme',
     });
+    if (profiles.internalMarketAggregator?.enabled) {
+      addSpender(
+        spenders,
+        chainId,
+        profiles.internalMarketAggregator.contracts.approvalSpender,
+        {
+          scope: 'swap',
+          kind: 'internal-aggregator-swap-executor',
+          label: '内盘聚合交易',
+        },
+      );
+    }
   }
 
   for (const dex of profiles.liquidity?.dexConfigs ?? []) {

@@ -95,6 +95,7 @@ export class FourMemeQuoteSource implements QuoteSource {
       inputToken: context.inputToken,
       outputToken: context.outputToken,
       internalIntent: context.internalIntent,
+      internalAggregatorIntent: context.internalAggregatorIntent,
     }))?.kind === 'fourmeme';
   }
 
@@ -104,6 +105,7 @@ export class FourMemeQuoteSource implements QuoteSource {
       inputToken: context.inputToken,
       outputToken: context.outputToken,
       internalIntent: context.internalIntent,
+      internalAggregatorIntent: context.internalAggregatorIntent,
     });
     if (!match || match.kind !== 'fourmeme') {
       throw new QuoteUnsupportedError(t('The current pair is not a FourMeme internal pool.'));
@@ -121,6 +123,14 @@ export class FourMemeQuoteSource implements QuoteSource {
     if (tokenInfo[2] === 65536n) {
       throw new QuoteUnsupportedError(t('The current pair is not a FourMeme internal pool.'));
     }
+    const { quoteBscInternalAggregatorOrOfficialFallback } = await import('./aggregator/bsc-internal-aggregator-quote');
+    const aggregated = await quoteBscInternalAggregatorOrOfficialFallback({
+      context,
+      requestKey: options.requestKey,
+      match,
+      signal: options.signal,
+    });
+    if (aggregated) return aggregated;
     const executionRoute = resolveInternalExecutionRoute({
       chainId: context.chainId,
       kind: 'fourmeme',

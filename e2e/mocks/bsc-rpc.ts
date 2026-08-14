@@ -15,8 +15,11 @@ import { fourMemeInitAbi } from '../../src/ecosystems/evm/domains/quotes/interna
 import { fourMemeQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-quote-abi';
 import { flapInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-init-abi';
 import { flapQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-quote-abi';
+import { BSC_INTERNAL_AGGREGATOR_QUOTE_ABI } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-quote-abi';
+import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
 
 const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11';
+const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const USDT_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
 const WBNB_ADDRESS = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
 const BSC_RPC_URLS = getRpcHttpUrls(56);
@@ -41,6 +44,18 @@ const FLAP_PORTAL = '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0';
 const FLAP_TOKEN_INFO_SELECTOR = toFunctionSelector('getTokenV8Safe(address)');
 const FLAP_QUOTE_EXACT_INPUT_SELECTOR = toFunctionSelector('quoteExactInput((address,address,uint256))');
 const ERC20_ALLOWANCE_SELECTOR = toFunctionSelector('allowance(address,address)');
+const ERC20_ALLOWANCE_ABI = [{
+  type: 'function',
+  name: 'allowance',
+  stateMutability: 'view',
+  inputs: [{ name: 'owner', type: 'address' }, { name: 'spender', type: 'address' }],
+  outputs: [{ name: '', type: 'uint256' }],
+}] as const;
+const INTERNAL_AGGREGATOR_QUOTE_ENGINE = BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.quoteEngine.toLowerCase();
+const INTERNAL_AGGREGATOR_HASH_ROUTE_SELECTOR = toFunctionSelector(BSC_INTERNAL_AGGREGATOR_QUOTE_ABI[0]);
+const INTERNAL_AGGREGATOR_QUOTE_BEST_SELECTOR = toFunctionSelector(BSC_INTERNAL_AGGREGATOR_QUOTE_ABI[1]);
+const INTERNAL_AGGREGATOR_QUOTE_ROUTE_SELECTOR = toFunctionSelector(BSC_INTERNAL_AGGREGATOR_QUOTE_ABI[2]);
+const INTERNAL_AGGREGATOR_ROUTE_HASH = `0x${'ab'.repeat(32)}` as const;
 const MULTICALL3_AGGREGATE3_ABI = [
   {
     type: 'function',
@@ -100,6 +115,8 @@ interface MockBscRpcOptions {
   cheese?: MockBscCheeseState;
   fourMeme?: MockBscFourMemeState;
   flap?: MockBscFlapState;
+  allowance?: bigint;
+  expectedAllowanceSpender?: `0x${string}`;
 }
 
 function cheesePoolResult(state: MockBscCheeseState) {
@@ -132,6 +149,84 @@ function mockCallReturnData(
   const cheese = options.cheese;
   const fourMeme = options.fourMeme;
   const flap = options.flap;
+  if (target === INTERNAL_AGGREGATOR_QUOTE_ENGINE && callData.startsWith(INTERNAL_AGGREGATOR_HASH_ROUTE_SELECTOR)) {
+    return encodeFunctionResult({
+      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
+      functionName: 'hashRoute',
+      result: INTERNAL_AGGREGATOR_ROUTE_HASH,
+    });
+  }
+  if (target === INTERNAL_AGGREGATOR_QUOTE_ENGINE && callData.startsWith(INTERNAL_AGGREGATOR_QUOTE_BEST_SELECTOR)) {
+    const decoded = decodeFunctionData({
+      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
+      data: callData as `0x${string}`,
+    });
+    if (decoded.functionName !== 'quoteBestExactInput') throw new Error('Unexpected aggregator quote function');
+    const params = decoded.args[0];
+    const route = {
+      legs: [{
+        protocolType: 1,
+        venueKey: `0x${'cd'.repeat(32)}` as const,
+        adapter: '0x7777777777777777777777777777777777777777' as const,
+        tokenIn: params.tokenIn.toLowerCase() === ZERO_ADDRESS
+          ? WBNB_ADDRESS as `0x${string}`
+          : params.tokenIn,
+        tokenOut: params.tokenOut,
+        pool: '0x8888888888888888888888888888888888888888' as const,
+        fee: 2_500,
+        adapterData: '0x' as const,
+        poolHops: 1,
+      }],
+      poolHopCount: 1,
+      routeHash: INTERNAL_AGGREGATOR_ROUTE_HASH,
+    };
+    const amountOut = params.amountIn * 10n;
+    return encodeFunctionResult({
+      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
+      functionName: 'quoteBestExactInput',
+      result: {
+        ok: true,
+        route,
+        amountIn: params.amountIn,
+        amountOut,
+        amountOutMin: amountOut * 9n / 10n,
+        requiredAmountIn: 0n,
+        maxAmountIn: 0n,
+        feeAmount: 0n,
+        feeToken: ZERO_ADDRESS,
+        candidateCount: 1n,
+        failedCandidateCount: 0n,
+        reason: `0x${'00'.repeat(32)}`,
+      },
+    });
+  }
+  if (target === INTERNAL_AGGREGATOR_QUOTE_ENGINE && callData.startsWith(INTERNAL_AGGREGATOR_QUOTE_ROUTE_SELECTOR)) {
+    const decoded = decodeFunctionData({
+      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
+      data: callData as `0x${string}`,
+    });
+    if (decoded.functionName !== 'quoteRouteExactInput') throw new Error('Unexpected aggregator route function');
+    const [params, route] = decoded.args;
+    const amountOut = params.amountIn * 100_000n;
+    return encodeFunctionResult({
+      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
+      functionName: 'quoteRouteExactInput',
+      result: {
+        ok: true,
+        route,
+        amountIn: params.amountIn,
+        amountOut,
+        amountOutMin: amountOut * 9n / 10n,
+        requiredAmountIn: 0n,
+        maxAmountIn: 0n,
+        feeAmount: 0n,
+        feeToken: ZERO_ADDRESS,
+        candidateCount: 1n,
+        failedCandidateCount: 0n,
+        reason: `0x${'00'.repeat(32)}`,
+      },
+    });
+  }
   if ((cheese || fourMeme || flap) && callData.startsWith(HANDLER_DETECT_SELECTOR)) {
     const decoded = decodeFunctionData({ abi: handlerDetectAbi, data: callData as `0x${string}` });
     return encodeFunctionResult({
@@ -311,12 +406,20 @@ function mockCallReturnData(
       result: cheese.sellTaxBps ?? 0n,
     });
   }
+  if (callData.startsWith(ERC20_ALLOWANCE_SELECTOR) && options.allowance !== undefined) {
+    const decoded = decodeFunctionData({
+      abi: ERC20_ALLOWANCE_ABI,
+      data: callData as `0x${string}`,
+    });
+    if (
+      options.expectedAllowanceSpender
+      && decoded.args[1].toLowerCase() !== options.expectedAllowanceSpender.toLowerCase()
+    ) throw new Error(`Unexpected allowance spender ${decoded.args[1]}`);
+    return uint256(options.allowance);
+  }
   if (
     callData.startsWith(ERC20_ALLOWANCE_SELECTOR)
-    && (
-      target === fourMeme?.token.toLowerCase()
-      || target === flap?.token.toLowerCase()
-    )
+    && (target === fourMeme?.token.toLowerCase() || target === flap?.token.toLowerCase())
   ) {
     return uint256(fourMeme?.allowance ?? flap?.allowance ?? 0n);
   }

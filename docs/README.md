@@ -1,12 +1,12 @@
 # W 文档入口
 
-更新时间：2026-08-14
+更新时间：2026-08-15
 
 本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付契约。已经完成的
 Robinhood、静态 JSON 文本国际化 v2、七链 Handler 现价精度迁移及 FourMeme / Flap BNB 双向内盘
 计划均已删除，稳定结论归入当前规则、状态和复用说明；当前只保留 EVM Swap 内嵌持仓收益模块、
-RouteFi 账户动态税与实际到账保护、尚待正式发布和稳定观察的 BSC Cheese Handler，以及尚未实施的
-BSC 内盘聚合询价与交易接入计划。
+RouteFi 账户动态税与实际到账保护、尚待正式发布和稳定观察的 BSC Cheese Handler，以及已完成代码与
+只读验证、尚待真实钱包小额交易验收的 BSC 内盘聚合询价与交易接入。
 静态文本 v1、静态数据 IndexedDB 迁移仍是两项有明确触发条件的兼容清理待办。
 
 BSC Cheese 新 Handler `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已完成部署、固定充值、
@@ -47,7 +47,7 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
 | 开发计划 | [`plans/evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md) | RouteFi 用户态只读模拟、账户动态自动滑点、三级降级与授权顺序方案 |
 | 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 当前实现边界、正式发布与稳定观察剩余事项，以及旧 Handler 独立提取边界 |
-| 开发计划 | [`plans/bsc-internal-market-aggregator-integration-plan.md`](plans/bsc-internal-market-aggregator-integration-plan.md) | BSC 四内盘 Exact Input 聚合买入、独立 Route 缓存、授权与提交方案 |
+| 实施验收 | [`plans/bsc-internal-market-aggregator-integration-plan.md`](plans/bsc-internal-market-aggregator-integration-plan.md) | BSC 四内盘 Exact Input 聚合买入的已实现架构、自动化/只读结果与剩余真实钱包验收 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
 | 安全记录 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署与 funded 门禁记录 |
@@ -64,7 +64,7 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 - `plans/` 当前保留尚未实施或仍有后续阶段的
   [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)、
   [`evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md)、
-  尚未实施的
+  已完成代码与只读验证、仍待真实钱包小额交易验收的
   [`bsc-internal-market-aggregator-integration-plan.md`](plans/bsc-internal-market-aggregator-integration-plan.md)，
   以及仍待正式发布与稳定观察的
   [`bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md)。
@@ -72,9 +72,9 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 - `references/` 保存当前仍有查询价值的合约地址、ABI、结构与交接证据；它只描述技术资料，不代替
   `project-status.md` 的上线状态，也不构成实现或链上写入授权。
 - `todos.md` 当前登记静态文本 v1 与静态数据 IndexedDB 迁移兼容清理；未满足各条目中的版本和数据条件前不得执行。
-- `manual-verification/` 当前保留 Robinhood 的真实写入与生产发布验收，以及 BSC 账户动态自动滑点
-  的剩余生产构建、recipient、自动开关、授权后重验和真实小额交易项目；已完成的 BSC 内盘只读
-  回归记录已归入当前规则和状态。代码实现完成不等同于仓库已经取得外部签名交易和线上发布证据。
+- `manual-verification/` 当前保留 Robinhood 的真实写入与生产发布验收、BSC 账户动态自动滑点的剩余
+  验收，以及 BSC 内盘聚合的真实授权、固定 Route 交易、receipt 与撤销项目；已完成的双 RPC 只读
+  结果归入参考资料和当前状态。代码实现完成不等同于仓库已经取得外部签名交易和线上发布证据。
 - 公告后端增量计划已被统一静态 JSON 发布契约吸收并删除。
 - Token List `v2Routing` 文档由一次性升级说明收敛为持续发布契约。
 

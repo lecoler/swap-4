@@ -16,6 +16,7 @@ import { detectHandlerPoolTypes } from '../../handler/handler-pool-types';
 import type { HandlerPoolKind } from '../../handler/handler-types';
 import type { InternalPoolContext, InternalPoolKind, InternalPoolMatch, InternalPoolToken } from './internal-pool-types';
 import { isNativeIntentForDetectedPair } from './internal-execution';
+import { isBscInternalAggregatorIntentForPair } from './aggregator/bsc-internal-aggregator-intent';
 
 interface DetectedMainToken {
   kind: InternalPoolKind;
@@ -230,7 +231,15 @@ export async function resolveInternalPool(
     isSell: detected.mainSide === 'input',
     intent: context.internalIntent,
   });
-  if (!isSelectedRaised && !isExplicitNative) return undefined;
+  const isAggregatorBuy = detected.mainSide === 'output' && isBscInternalAggregatorIntentForPair({
+    intent: context.internalAggregatorIntent,
+    chainId: context.chainId,
+    kind,
+    mainTokenAddress: detected.mainToken.address,
+    actualRaisedTokenAddress: runtime.address,
+    selectedInputTokenAddress: detected.quoteToken.address,
+  });
+  if (!isSelectedRaised && !isExplicitNative && !isAggregatorBuy) return undefined;
 
   return {
     kind,

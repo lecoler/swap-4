@@ -32,6 +32,7 @@ export interface FlapModeInput {
   match: InternalPoolMatch;
   owner?: Address;
   inputTokenAddress?: Address;
+  approvalSpender?: Address;
 }
 
 export interface FlapAmountRefreshInput {
@@ -77,7 +78,7 @@ export function buildFlapInitPlan(input: FlapModeInput): AggregateReadPlan {
   const allowance = buildAllowanceReadItem({
     token: input.inputTokenAddress,
     owner: input.owner,
-    spender: contracts.contract,
+    spender: input.approvalSpender ?? contracts.contract,
     allowFailure: true,
   });
   if (allowance) items.push(allowance);

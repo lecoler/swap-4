@@ -1,11 +1,13 @@
 export const SWAP_CACHE_DB_NAME = 'w.swapCache.v2';
 export const SWAP_CACHE_ROUTEFI_STORE = 'routefi';
 export const SWAP_CACHE_V2_CHILD_STORE = 'v2-child';
+export const SWAP_CACHE_BSC_INTERNAL_AGGREGATOR_STORE = 'bsc-internal-aggregator';
 
-const DATABASE_VERSION = 1;
+export const SWAP_CACHE_DATABASE_VERSION = 2;
 const STORE_NAMES = [
   SWAP_CACHE_ROUTEFI_STORE,
   SWAP_CACHE_V2_CHILD_STORE,
+  SWAP_CACHE_BSC_INTERNAL_AGGREGATOR_STORE,
 ] as const;
 
 let databasePromise: Promise<IDBDatabase | undefined> | undefined;
@@ -34,7 +36,8 @@ export function getSwapCacheDatabase(): Promise<IDBDatabase | undefined> {
       resolve(undefined);
       return;
     }
-    const request = indexedDB.open(SWAP_CACHE_DB_NAME, DATABASE_VERSION);
+    let abandoned = false;
+    const request = indexedDB.open(SWAP_CACHE_DB_NAME, SWAP_CACHE_DATABASE_VERSION);
     request.onupgradeneeded = () => {
       const database = request.result;
       for (const storeName of STORE_NAMES) {
@@ -45,6 +48,10 @@ export function getSwapCacheDatabase(): Promise<IDBDatabase | undefined> {
     };
     request.onsuccess = async () => {
       const database = request.result;
+      if (abandoned) {
+        database.close();
+        return;
+      }
       database.onversionchange = () => database.close();
       try {
         const transaction = database.transaction(
@@ -62,7 +69,10 @@ export function getSwapCacheDatabase(): Promise<IDBDatabase | undefined> {
       }
     };
     request.onerror = () => resolve(undefined);
-    request.onblocked = () => resolve(undefined);
+    request.onblocked = () => {
+      abandoned = true;
+      resolve(undefined);
+    };
   });
   return databasePromise;
 }

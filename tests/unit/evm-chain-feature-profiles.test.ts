@@ -5,6 +5,7 @@ import type {
   EvmChainRegistration,
   EvmGasProfile,
   EvmHandlerProfile,
+  EvmInternalMarketAggregatorProfile,
   EvmLiquidityProfile,
   EvmRouteFiProfile,
   EvmTokenProfile,
@@ -23,17 +24,19 @@ interface CompleteProfileSet {
   liquidity: EvmLiquidityProfile;
   routeFi?: EvmRouteFiProfile;
   handler?: EvmHandlerProfile;
+  internalMarketAggregator?: EvmInternalMarketAggregatorProfile;
 }
 
 async function loadCompleteProfileSet(registration: EvmChainRegistration<number>): Promise<CompleteProfileSet> {
-  const [gas, tokens, liquidity, routeFi, handler] = await Promise.all([
+  const [gas, tokens, liquidity, routeFi, handler, internalMarketAggregator] = await Promise.all([
     registration.loaders.gas(),
     registration.loaders.tokens(),
     registration.loaders.liquidity(),
     registration.loaders.routeFi?.(),
     registration.loaders.handlerProfile?.(),
+    registration.loaders.internalMarketAggregator?.(),
   ]);
-  return { gas, tokens, liquidity, routeFi, handler };
+  return { gas, tokens, liquidity, routeFi, handler, internalMarketAggregator };
 }
 
 function expectValidAddress(address: string): void {
@@ -56,6 +59,7 @@ function assertCompleteRegistration(
   expect(Boolean(registration.loaders.handlerProfile)).toBe(registration.core.capabilities.handler !== 'none');
   expect(Boolean(registration.loaders.handlerStrategy)).toBe(registration.core.capabilities.handler !== 'none');
   expect(Boolean(profiles.handler)).toBe(registration.core.capabilities.handler !== 'none');
+  expect(Boolean(profiles.internalMarketAggregator)).toBe(Boolean(registration.loaders.internalMarketAggregator));
 
   expect(registration.core.nativeCurrency.decimals).toBeGreaterThanOrEqual(0);
   expect(registration.core.nativeCurrency.decimals).toBeLessThanOrEqual(255);
@@ -80,6 +84,13 @@ function assertCompleteRegistration(
     expect(profiles.handler.priceMode).toBe(registration.core.capabilities.handler);
     expect(profiles.handler.poolDetection).toBe(registration.core.capabilities.poolDetection);
     expectValidAddress(profiles.handler.address);
+  }
+  if (profiles.internalMarketAggregator) {
+    expect(profiles.internalMarketAggregator.chainId).toBe(chainId);
+    expectValidAddress(profiles.internalMarketAggregator.contracts.quoteEngine);
+    expectValidAddress(profiles.internalMarketAggregator.contracts.swapExecutor);
+    expectValidAddress(profiles.internalMarketAggregator.contracts.approvalSpender);
+    expectValidAddress(profiles.internalMarketAggregator.contracts.internalMarketAdapter);
   }
 
   expect(profiles.liquidity.dexConfigs.some((config) => config.enabled && config.dexType.endsWith('-v2'))).toBe(true);
@@ -109,6 +120,7 @@ describe('EVM chain feature profile completeness', () => {
     expect(registration.core.wrappedNative).toEqual(legacyChain.wrappedNative);
     expect(registration.core.rpcPolicy.endpointSource).toBe('rpc-json');
     expect(getRpcNodeConfig(chainId).httpNodes.length).toBeGreaterThan(0);
+    expect('internalMarketAggregator' in registration.loaders).toBe(chainId === 56);
   });
 
   it('accepts a test-only RouteFi plus standard V2/V3 registration without production registration', async () => {

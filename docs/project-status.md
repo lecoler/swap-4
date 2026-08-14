@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-14
+更新时间：2026-08-15
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -25,13 +25,26 @@
   选择 BNB，BNB 路径使用官方 Helper/Portal 单交易执行并在提交前重报价；Flap 全路径和 FourMeme
   原生桥接仅支持 Exact Input。实现不需要修改或部署 Handler，也未增加可见说明文案；用户已于
   2026-08-13 确认主网小额真实钱包授权、买入、卖出与 receipt 验收无误。
+- BSC 四内盘 Exact Input 聚合买入已在独立分支完成前端实现并启用链级 Profile：FourMeme、OpenFour、
+  Flap、Cheese 可保留 BNB/WBNB/ETH/USDT/USDC/USD1/FIST 或链上实际募集币作为支付币，普通段与唯一
+  内盘末段使用固定 Route 询价，交易目标及 ERC-20 spender 为聚合 Executor
+  `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`。该能力与 RouteFi Profile、缓存和交易合约隔离；卖出与
+  Exact Output 仍走官方平台能力。独立 Route cache、latest-wins、后台 seed、本地最小接收重投影、
+  官方同币对受限回退、授权管理、固定 Route FinalQuote、单元测试、mock E2E 和主网只读 smoke 均已接入。
+  2026-08-15 双 RPC 在共同区块 `115917468`（哈希
+  `0xd8de1ef7af3d8ae9649d021aad84f32f527c3726868b9e2512cdce9baa8b1431`）对 15 组 common/实际募集币
+  路线得到一致成功结果，全程链上写入为 0；尚未执行需要用户钱包签名的小额真实授权与交易，也未代表
+  已发布到生产站点。Control Chrome 已在 1440×900 和 390×844 完成 BSC、USDT → Cheesepad
+  选币保持、主交易区和移动端无横向溢出的只读页面复核；当次浏览器会话的 BSC 公共节点不可用，
+  因此没有把该次页面会话记为实时询价通过；链上可行性以上述双 RPC 只读 smoke 为准。
 - 2026-08-14 内盘回归已补齐 Cheese 官方图标、常用币归一化 no-op、募集币动态 pair anchor、0 税自动
   滑点、FourMeme Helper 无 `TO` 的卖出重载，以及 OpenFour wrapped-native 的 BNB 买卖身份门禁。
   OpenFour ERC-20 quoteAsset 仍只允许实际募集币；买入前新增 Vault 主代币只读转账探针，用于提前
   拦截报价成功但实际会在 `SafeERC20` 转出阶段回滚的异常池。
 - BSC 授权管理当前扫描官方内盘实际 ERC-20 spender：FourMeme V1/V2 Manager、OpenFour Core、
-  Flap Portal 与 Cheese PoolManager；聚合询价/交易合约不在本次收录范围。零 allowance 不展示，
-  历史非零授权仍可在统一弹层中复查并撤销。
+  Flap Portal 与 Cheese PoolManager，并以独立角色扫描内盘聚合 Executor
+  `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`；聚合 QuoteEngine 与 Adapter 不承担用户 ERC-20
+  spender，不进入列表。零 allowance 不展示，历史非零授权仍可在统一弹层中复查并撤销。
 - 2026-08-14 FourMeme 常规模板的直接报价与提交前重报价已补齐协议确认的买入、卖出、转账 0 税，
   与首轮聚合报价保持一致且不调用 New TaxToken 专属税率 ABI。内盘普通交易被钱包取消后会明确结束
   当前提交会话并恢复交易按钮；内盘授权 receipt 后由 standard runtime 强制复查 allowance，并直接以
@@ -138,6 +151,12 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### EVM Swap
 
+- BSC 内盘聚合是 FourMeme/OpenFour/Flap/Cheese mode 内的独立执行提供方，不是 RouteFi venue 或新的
+  顶层 SwapMode。只处理买入 Exact Input：直接募集币构造单内盘 leg，其他 BSC common token 先复用
+  QuoteEngine 发现普通结算段，再追加唯一 `protocolType=7` 内盘 leg；cache hit 按当前金额固定 Route
+  重报价，最多每 30 秒后台静默重发现。原生 BNB 使用零地址参数、WBNB Route 边界与交易 `value`，
+  ERC-20 allowance/交易统一绑定聚合 Executor。合约 raw 90% `amountOutMin` 不进入 UI 或 calldata，
+  页面滑点变化和提交前快照统一使用共享本地公式；其他 common-token 聚合失败不会进入 RouteFi 或静默改币。
 - 六条当前生产 EVM 链以及已完成实现的 Robinhood 普通兑换均由前端直连 RouteFi QuoteEngine
   询价，再按固定 Route 调用 SwapExecutor；支持 Exact Input、Exact Output、固定路径
   刷新、链级 RPC 故障切换和可执行快照。
@@ -398,8 +417,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 ### 当前质量与性能基线
 
 - 自动化质量门禁以 `pnpm run check` / `pnpm run check:full` 为唯一当前结果；旧日期的重复测试数量、Bundle 数值和浏览器快照不再保留在本文，历史证据从 Git 查询。
-- 2026-08-14 Bundle 基线：App 8,955B、App 静态闭包 16,805B、EvmShell 6,666B、SwapPage 24,173B、SwapPage 静态闭包 67,219B、SolanaShell 14,799B、Solana 静态闭包 38,167B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。详细请求数、分包实验和复现命令统一见 [`performance-budget.md`](performance-budget.md)。
-- 本轮 `pnpm run check:full` 已通过：284 个单元/组件测试文件、2073 项测试与 54 项 Chromium E2E 全部通过，lint、TypeScript、生产构建及首屏 runtime 等门禁均通过。
+- 2026-08-15 Bundle 基线：App 8,960B、App 静态闭包 16,806B、EvmShell 6,657B、SwapPage 24,407B、SwapPage 静态闭包 67,450B、SolanaShell 14,792B、Solana 静态闭包 38,159B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。BSC 内盘聚合的 Profile、ABI、RPC、Route cache、allowance 与提交实现均未进入 SwapPage 静态闭包；详细分包与复现命令见 [`performance-budget.md`](performance-budget.md)。
+- 本轮 `pnpm run check:full` 已通过：292 个单元/组件测试文件、2113 项测试与 55 项 Chromium E2E 全部通过，lint、TypeScript、生产构建及首屏 runtime 等门禁均通过。
 
 ## 当前事实源
 

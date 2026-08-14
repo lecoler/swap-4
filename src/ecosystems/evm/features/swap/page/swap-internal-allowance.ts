@@ -30,9 +30,10 @@ export function writeInternalInitAllowance(input: {
   owner?: Address;
   resultItems: Record<string, { success: boolean }>;
   values: Record<string, unknown>;
+  spenderOverride?: Address;
 }): void {
   if (!input.token || !input.owner || sameTokenAddress(input.token.address, ZERO_ADDRESS)) return;
-  const spender = internalModeSpender(input.chainId, input.mode);
+  const spender = input.spenderOverride ?? internalModeSpender(input.chainId, input.mode);
   if (!spender) return;
   const id = `allowance.${input.token.address.toLowerCase()}.${spender.toLowerCase()}`;
   const item = input.resultItems[id];

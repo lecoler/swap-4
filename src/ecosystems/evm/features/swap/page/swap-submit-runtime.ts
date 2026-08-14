@@ -32,6 +32,7 @@ import { nativeWrapRouteFallback, nativeWrapTxTitle } from './swap-native-wrap-h
 import { resolveQuoteReadyStatus, toSourceQuoteSide } from './swap-quote-status-helpers';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import type { InternalPoolKind, InternalQuoteIntent } from '../../../domains/quotes/internal/internal-pool-types';
+import type { BscInternalAggregatorIntent } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
@@ -111,6 +112,7 @@ export interface UseSwapSubmitInput {
   autoSlippageActive?: boolean;
   exactOutTaxBps?: number;
   internalIntent?: InternalQuoteIntent;
+  internalAggregatorIntent?: BscInternalAggregatorIntent;
   internalIntentKey?: string;
   taxKey?: string;
   status: SwapStatus;
@@ -256,6 +258,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         feeConfigVersion: getChain(input.chainId).feeConfigVersion,
         exactOutTaxBps: input.exactOutTaxBps,
         internalIntent: input.internalIntent,
+        internalAggregatorIntent: input.internalAggregatorIntent,
       },
       { requestKey: quoteKey },
     );

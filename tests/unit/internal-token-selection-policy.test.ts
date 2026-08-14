@@ -119,6 +119,44 @@ describe('internal token selection policy', () => {
     });
   });
 
+  it('聚合买入启用后保留 common token 选择', () => {
+    const state = initState({
+      aggregatorIntent: {
+        provider: 'bsc-internal-aggregator-v1',
+        chainId: 56,
+        kind: 'fourmeme',
+        direction: 'buy',
+        quoteSide: 'exactIn',
+        selectedInputTokenAddress: raisedToken.address,
+        nativeIn: false,
+        quoteParamTokenInAddress: raisedToken.address,
+        routeInputTokenAddress: raisedToken.address,
+        mainTokenAddress: mainToken.address,
+        actualRaisedTokenAddress: raisedToken.address,
+        settlementRouteTokenAddress: raisedToken.address,
+        venueKey: `0x${'11'.repeat(32)}`,
+        adapterAddress: '0x3333333333333333333333333333333333333333',
+        adapterData: '0x',
+        adapterDataHash: `0x${'22'.repeat(32)}`,
+        quoteEngineAddress: '0x4444444444444444444444444444444444444444',
+        swapExecutorAddress: '0x5555555555555555555555555555555555555555',
+        capabilityRevision: 'revision',
+        configVersion: 'v1',
+      },
+    });
+
+    expect(resolve(usdt, state)).toEqual({
+      handled: true,
+      token: usdt,
+      preference: 'raised',
+    });
+    expect(resolve(bnb, state)).toEqual({
+      handled: true,
+      token: bnb,
+      preference: 'native',
+    });
+  });
+
   it('hands an uncommon token back to the existing pair policy and clears the session preference', () => {
     expect(resolve(uncommonToken)).toEqual({
       handled: false,

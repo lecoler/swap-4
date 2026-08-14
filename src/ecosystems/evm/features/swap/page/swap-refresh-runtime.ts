@@ -66,6 +66,7 @@ import type {
   AccountAwareOutputResolution,
   AccountAwareOutputState,
 } from '../../../domains/routefi/onchain/account-aware-output';
+export { reprojectFreshBscInternalAggregatorQuote } from './bsc-internal-aggregator-protection-projection';
 
 const handlerPriceClient = new HandlerTokenPriceClient();
 const allowancePeriodicCheckedAt = new Map<string, number>();
@@ -465,6 +466,24 @@ export async function runSwapRefreshRuntime(
       const requestKey = input.currentQuoteKey;
       input.setQuotePollingActive(true);
       try {
+        if (input.pollingQuoteContext.internalAggregatorIntent) {
+          const { refreshBscInternalAggregatorQuote } = await import(
+            './bsc-internal-aggregator-route-refresh-runtime',
+          );
+          try {
+            const result = await refreshBscInternalAggregatorQuote({
+              context: input.pollingQuoteContext,
+              match: input.internalModeInitState.match,
+              requestKey,
+            });
+            applyQuoteRefreshResult(result, requestKey);
+            return;
+          } catch (error) {
+            if (!(error instanceof Error && error.message === 'BSC_INTERNAL_AGGREGATOR_OFFICIAL_FALLBACK')) {
+              throw error;
+            }
+          }
+        }
         const loadedMode = await loadInternalMode(mode);
         const inputAmount = input.pollingQuoteContext.payAmount
           ? BigInt(decimalToUnits(input.pollingQuoteContext.payAmount, input.pollingQuoteContext.inputToken.decimals))
@@ -591,7 +610,12 @@ export async function runSwapRefreshRuntime(
           input.clearInit(undefined);
           input.reselect();
         }
-        resetUnavailableQuote(quoteError, requestKey);
+        const displayError = input.pollingQuoteContext?.internalAggregatorIntent
+            ? new Error((await import(
+              '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-errors',
+            )).friendlyBscInternalAggregatorError(quoteError))
+          : quoteError;
+        resetUnavailableQuote(displayError, requestKey);
       } finally {
         if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
       }

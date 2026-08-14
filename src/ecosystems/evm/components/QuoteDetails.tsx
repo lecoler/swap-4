@@ -246,6 +246,27 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     raisedToken,
     props.internalDetails?.raisedSymbol,
   );
+  const aggregatorFeeToken = findToken(
+    props.tokens,
+    props.internalDetails?.aggregatorFeeTokenAddress,
+    tokenIn,
+    tokenOut,
+  );
+  const aggregatorFeeAmount = props.internalDetails?.aggregatorFeeAmount;
+  const hasAggregatorFee = (() => {
+    try {
+      return aggregatorFeeAmount !== undefined && BigInt(aggregatorFeeAmount) > 0n;
+    } catch {
+      return false;
+    }
+  })();
+  const aggregatorFeeText = hasAggregatorFee
+    ? formatTokenUnits(
+        aggregatorFeeAmount,
+        aggregatorFeeToken,
+        props.internalDetails?.aggregatorFeeSymbol,
+      )
+    : undefined;
   const showRouteDetails = Boolean(props.onOpenRouteDetails && hasRouteFiRouteDetails(props.quoteResult, preview));
   const hasRoutePath = Boolean(preview?.route?.path?.length);
   const detailRows: SwapTradeDetailsRowView[] = [];
@@ -258,6 +279,9 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       label: t('Raised amount'),
       value: saleRaisedText ? `${raisedText} / ${saleRaisedText}` : raisedText,
     });
+  }
+  if (aggregatorFeeText) {
+    detailRows.push({ id: 'internal-aggregator-fee', label: t('Aggregator fee'), value: aggregatorFeeText });
   }
   if (limitRow) {
     detailRows.push({ id: 'quote-limit', label: limitRow.label, value: limitRow.value });

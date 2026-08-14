@@ -1,6 +1,6 @@
 # 人工验收入口
 
-更新时间：2026-08-08
+更新时间：2026-08-15
 
 ## 当前状态
 
@@ -11,6 +11,10 @@ Robinhood 主网接入的仓库实现已经完成，前端、真实 V4 及 Handl
 BSC 账户动态自动滑点已通过本地真实网页只读样本，剩余生产构建、recipient、自动开关、
 授权后重验和真实小额交易见
 [`bsc-account-aware-output.md`](bsc-account-aware-output.md)。
+
+BSC 四内盘 Exact Input 聚合买入已完成代码、mock E2E 与双 RPC 只读 smoke；真实授权、固定 Route
+交易、receipt 与授权撤销仍需用户逐次明确批准，见
+[`bsc-internal-market-aggregator.md`](bsc-internal-market-aggregator.md)。
 
 用户已确认此前文档中 Base、Ethereum、Arbitrum One、PGP、X Layer 以及
 BSC V2 子母代币路由相关的页面、钱包、Gas、Swap、授权、流动性、异常恢复、

@@ -32,6 +32,7 @@ export interface OpenFourModeInput {
   match: InternalPoolMatch;
   owner?: Address;
   inputTokenAddress?: Address;
+  approvalSpender?: Address;
 }
 
 export interface OpenFourAmountRefreshInput {
@@ -109,7 +110,7 @@ export function buildOpenFourInitPlan(input: OpenFourModeInput): AggregateReadPl
   const allowance = buildAllowanceReadItem({
     token: input.inputTokenAddress,
     owner: input.owner,
-    spender: contracts.contract,
+    spender: input.approvalSpender ?? contracts.contract,
     allowFailure: true,
   });
   if (allowance) items.push(allowance);

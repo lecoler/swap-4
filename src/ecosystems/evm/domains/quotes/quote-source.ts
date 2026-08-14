@@ -1,6 +1,7 @@
 import { t } from '../../../../shared/i18n';
 import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../routefi/types';
 import type { InternalQuoteIntent } from './internal/internal-pool-types';
+import type { BscInternalAggregatorIntent } from './internal/aggregator/bsc-internal-aggregator-types';
 
 export type QuoteSourceId =
   | 'native-wrap'
@@ -27,6 +28,8 @@ export interface QuoteRequestContext {
   exactOutTaxBps?: number;
   /** FourMeme / Flap / OpenFour 原生币路径必须绑定经过初始化确认的执行身份。 */
   internalIntent?: InternalQuoteIntent;
+  /** BSC 内盘 Exact Input 聚合买入的独立执行身份。 */
+  internalAggregatorIntent?: BscInternalAggregatorIntent;
 }
 
 export interface QuoteRequestOptions {
@@ -52,6 +55,9 @@ export interface InternalQuoteDetails {
   raisedSymbol?: string;
   raisedTokenAddress?: string;
   saleRaisedAmount?: string;
+  aggregatorFeeAmount?: string;
+  aggregatorFeeTokenAddress?: string;
+  aggregatorFeeSymbol?: string;
 }
 
 export interface QuoteResult {
