@@ -25,6 +25,9 @@ export interface ApprovalSpenderDescriptor {
 
 // Verified BSC BscRouter runtime: https://bscscan.com/address/0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4#code
 const BSC_MUSKSWAP_V2_ROUTER = '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4';
+// Official Four.meme V1 Manager; V1 curve tokens can still retain ERC-20 allowances here.
+// Verified on BscScan: https://bscscan.com/address/0xEC4549caDcE5DA21Df6E6422d448034B5233bFbC#code
+const BSC_FOURMEME_V1_MANAGER = '0xEC4549caDcE5DA21Df6E6422d448034B5233bFbC';
 // Retained only for discovering and revoking approvals granted before RouteFi migrations.
 const LEGACY_ROUTEFI_SWAP_EXECUTORS: Readonly<
   Partial<Record<number, readonly Address[]>>
@@ -98,6 +101,13 @@ export async function loadApprovalSpenderRegistry(
       scope: 'swap',
       kind: 'internal-swap',
       label,
+    });
+  }
+  if (chainId === 56) {
+    addSpender(spenders, chainId, BSC_FOURMEME_V1_MANAGER, {
+      scope: 'swap',
+      kind: 'internal-swap',
+      label: 'FourMeme',
     });
   }
 

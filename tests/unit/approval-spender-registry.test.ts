@@ -68,16 +68,25 @@ describe('approval spender registry', () => {
         label: 'MuskSwap V2交易路由',
       }]),
     }));
-    expect(registry.some((item) => item.roles.some((role) => role.kind === 'internal-swap'))).toBe(true);
-    expect(registry).toContainEqual(expect.objectContaining({
+    const internalSpenders = registry.filter((item) => (
+      item.roles.some((role) => role.kind === 'internal-swap')
+    ));
+    expect(internalSpenders).toHaveLength(5);
+    expect(internalSpenders).toEqual(expect.arrayContaining([
+      ['0xEC4549caDcE5DA21Df6E6422d448034B5233bFbC', 'FourMeme'],
+      ['0x5c952063c7fc8610FFDB798152D69F0B9550762b', 'FourMeme'],
+      ['0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3', 'OpenFour'],
+      ['0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0', 'Flap'],
+      ['0xD9CcE715619fA9082d21375B6B37A3a0d99138F4', 'Cheese'],
+    ].map(([address, label]) => expect.objectContaining({
       chainId: 56,
-      address: '0xD9CcE715619fA9082d21375B6B37A3a0d99138F4',
+      address,
       roles: expect.arrayContaining([{
         scope: 'swap',
         kind: 'internal-swap',
-        label: 'Cheese',
+        label,
       }]),
-    }));
+    }))));
     expect(registry.some((item) => item.roles.some((role) => role.kind === 'liquidity-v2-router'))).toBe(true);
     expect(registry.some((item) => item.roles.some((role) => role.kind === 'liquidity-v3-position-manager'))).toBe(true);
   });

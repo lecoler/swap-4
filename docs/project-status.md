@@ -29,6 +29,9 @@
   滑点、FourMeme Helper 无 `TO` 的卖出重载，以及 OpenFour wrapped-native 的 BNB 买卖身份门禁。
   OpenFour ERC-20 quoteAsset 仍只允许实际募集币；买入前新增 Vault 主代币只读转账探针，用于提前
   拦截报价成功但实际会在 `SafeERC20` 转出阶段回滚的异常池。
+- BSC 授权管理当前扫描官方内盘实际 ERC-20 spender：FourMeme V1/V2 Manager、OpenFour Core、
+  Flap Portal 与 Cheese PoolManager；聚合询价/交易合约不在本次收录范围。零 allowance 不展示，
+  历史非零授权仍可在统一弹层中复查并撤销。
 - 2026-08-14 FourMeme 常规模板的直接报价与提交前重报价已补齐协议确认的买入、卖出、转账 0 税，
   与首轮聚合报价保持一致且不调用 New TaxToken 专属税率 ABI。内盘普通交易被钱包取消后会明确结束
   当前提交会话并恢复交易按钮；内盘授权 receipt 后由 standard runtime 强制复查 allowance，并直接以
