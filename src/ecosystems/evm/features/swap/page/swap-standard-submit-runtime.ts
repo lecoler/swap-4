@@ -15,6 +15,7 @@ import {
 } from '../../../domains/wallet/swap-approval-submissions';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { loadAtomicBatchSupport } from '../../../domains/wallet/wallet-capabilities-cache';
+import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
@@ -139,18 +140,44 @@ export async function runExistingStandardSubmit(
         )
       : undefined;
     const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
-    const handOffPostApprovalRefresh = async (approveTx: FinalQuote['approveTx']) => {
-      await refreshSwapAllowanceFromApproveTx({
+    const settlePostApprovalState = async (approveTx: FinalQuote['approveTx']) => {
+      const allowanceRefreshInput = {
         chainId: input.chainId,
         account: activeWallet.account,
         approveTx,
-      }).catch(() => undefined);
+      };
+      try {
+        // receipt 可能由钱包 Provider 先于公共 RPC 观察到；随后优先在同一 Provider
+        // 读取 allowance，避免公共节点尚未追上区块时又得到授权前的旧值。
+        await refreshSwapAllowanceFromApproveTx({
+          ...allowanceRefreshInput,
+          client: createSelectedWalletPublicClient(activeWallet),
+        });
+      } catch {
+        // 个别钱包不代理只读 eth_call 时仍回退项目公共读取通道。
+        await refreshSwapAllowanceFromApproveTx(allowanceRefreshInput);
+      }
       if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return;
-      input.setFinalQuote(undefined);
-      input.setExecutablePreviewKey('');
-      input.setStatus('previewLoading');
-      // 与 RouteFi 一致：返回 controller 切到 waitingDependencies 后，再由共享
-      // post-approval readiness 发起同上下文报价和 allowance/final decision 重建。
+
+      const { approveTx: _approvedTx, approveTxs: _approvedTxs, ...approvedFinalQuote } = currentFinalQuote;
+      let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
+      if (input.quoteResult && input.tokenIn && input.tokenOut) {
+        const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
+        nextFinalQuote = await buildFinalQuoteForSource({
+          chainId: input.chainId,
+          quote: input.quoteResult,
+          inputToken: input.tokenIn,
+          outputToken: input.tokenOut,
+          account: activeWallet.account,
+          approvalMode: input.approvalMode,
+          allowanceMode: 'cache-only',
+        });
+      }
+      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return;
+      // Standard/内盘已经拿到 receipt 并强制复查 allowance，无需清空同一份可执行报价
+      // 再等待一次异步 quote scheduler；直接用最新 allowance revision 重建按钮决策。
+      input.setFinalQuote(nextFinalQuote);
+      input.setStatus(nextFinalQuote.needApprove ? 'approveReady' : 'readyToSwap');
     };
     if (existingPending) {
       input.setStatus('approvalPending');
@@ -165,7 +192,7 @@ export async function runExistingStandardSubmit(
         throw new Error('SWAP_APPROVE_REVERTED');
       }
       removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, existingPending.txHash);
-      await handOffPostApprovalRefresh(existingPending.tx);
+      await settlePostApprovalState(existingPending.tx);
       return true;
     }
     let submittedApprovalHash: `0x${string}` | undefined;
@@ -251,7 +278,7 @@ export async function runExistingStandardSubmit(
       });
       removePendingSwapApprovalSubmission(input.chainId, activeWallet.account, approveHash);
     }
-    await handOffPostApprovalRefresh(selectedApprovalTx);
+    await settlePostApprovalState(selectedApprovalTx);
     return true;
   }
 

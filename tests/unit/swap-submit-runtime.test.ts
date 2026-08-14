@@ -373,7 +373,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
 
-  it('hands a confirmed internal approval back to the shared quote readiness flow', async () => {
+  it('rebuilds the FourMeme final quote immediately after approval confirmation', async () => {
     const preview: PreviewQuote = {
       previewQuoteId: 'fourmeme-approved-preview',
       quoteSide: 'EXACT_INPUT',
@@ -413,6 +413,12 @@ describe('swap submit runtime RouteFi fast path', () => {
       approveTx: { to: fourMemeMain.address, data: '0x1234' },
       swapTx,
     };
+    const approvedQuote: FinalQuote = {
+      finalQuoteId: 'fourmeme-approved-final',
+      needApprove: false,
+      approval: approvalMetadata([]),
+      swapTx,
+    };
     input.quoteResult = quote;
     input.finalQuote = approvalQuote;
     input.latestSwapAsyncContextRef.current = {
@@ -422,16 +428,21 @@ describe('swap submit runtime RouteFi fast path', () => {
       account: wallet.account.toLowerCase(),
     };
     requestQuoteFromRegistryMock.mockResolvedValueOnce(quote);
-    buildFinalQuoteForSourceMock.mockResolvedValue(approvalQuote);
+    buildFinalQuoteForSourceMock.mockImplementation(async () => (
+      refreshApprovedAllowanceFromTxMock.mock.calls.length ? approvedQuote : approvalQuote
+    ));
 
     await runSwapSubmit(input);
 
     expect(submitApproveTxMock).toHaveBeenCalledOnce();
     expect(waitForSubmittedTxReceiptMock).toHaveBeenCalledOnce();
-    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
-    expect(setFinalQuote).toHaveBeenLastCalledWith(undefined);
-    expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
-    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledWith(expect.objectContaining({
+      client: { id: 'wallet-public-client' },
+    }));
+    expect(setFinalQuote).toHaveBeenLastCalledWith(approvedQuote);
+    expect(setExecutablePreviewKey).not.toHaveBeenCalledWith('');
+    expect(setExecutablePreviewKey).toHaveBeenCalledOnce();
+    expect(setStatus).toHaveBeenLastCalledWith('readyToSwap');
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
 

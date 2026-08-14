@@ -127,21 +127,6 @@ export async function runSwapSubmitController(
     }
   }
 
-  if (!routeFiSubmit && approvalFlow && lastRuntimeStatus === 'previewLoading') {
-    session.transition(session.sessionId, 'waitingDependencies');
-    const readiness = await import('./swap-submit-readiness');
-    const refreshed = await readiness.preparePostApprovalSwapSubmit(
-      getCurrent,
-      currentQuoteResult?.sourceId,
-      Date.now() + readiness.POST_APPROVAL_SUBMIT_WAIT_MS,
-    );
-    if (!refreshed) {
-      session.transition(session.sessionId, 'failed');
-      return;
-    }
-    setStatus(getCurrent().finalQuote?.needApprove ? 'approveReady' : 'readyToSwap');
-  }
-
   if (
     lastRuntimeStatus === 'idle'
     || lastRuntimeStatus === 'previewReady'

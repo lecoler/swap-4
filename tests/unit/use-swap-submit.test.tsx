@@ -305,25 +305,11 @@ describe('useSwapSubmit', () => {
     expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the shared post-approval readiness flow for an internal quote', async () => {
+  it('completes a confirmed internal approval without entering RouteFi quote readiness', async () => {
     runSwapSubmitMock.mockReset();
     const quoteKey = taxQuoteKey(100);
     const setStatus = vi.fn();
-    const requestExecutableQuoteRefresh = vi.fn((expectedQuoteKey?: string) => {
-      input.currentQuoteKey = expectedQuoteKey ?? '';
-      input.executablePreviewKey = expectedQuoteKey ?? '';
-      input.preview = { previewQuoteId: 'fourmeme-refreshed', quoteSide: 'EXACT_INPUT' };
-      input.quoteResult = {
-        sourceId: 'fourmeme',
-        requestKey: expectedQuoteKey,
-      } as UseSwapSubmitInput['quoteResult'];
-      input.allowanceReady = true;
-      input.finalQuote = {
-        finalQuoteId: 'fourmeme-post-approval-ready',
-        needApprove: false,
-        swapTx: { to: usdt.address, data: '0x1234' },
-      };
-    });
+    const requestExecutableQuoteRefresh = vi.fn();
     const input = readyRouteFiInput({
       activeSwapMode: 'fourmeme',
       quoteResult: {
@@ -335,11 +321,7 @@ describe('useSwapSubmit', () => {
     });
     runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
       runtimeInput.setStatus('approvalPending');
-      input.currentQuoteKey = '';
-      input.executablePreviewKey = '';
-      input.preview = undefined;
-      input.finalQuote = undefined;
-      runtimeInput.setStatus('previewLoading');
+      runtimeInput.setStatus('readyToSwap');
     });
     const complete = vi.fn();
     const attempt: SubmitAttemptController = {
@@ -357,9 +339,9 @@ describe('useSwapSubmit', () => {
 
     fireEvent.click(screen.getByText('internal-submit'));
 
-    await waitFor(() => expect(requestExecutableQuoteRefresh).toHaveBeenCalledWith(quoteKey));
     await waitFor(() => expect(setStatus).toHaveBeenCalledWith('readyToSwap'));
     await waitFor(() => expect(complete).toHaveBeenCalledWith(1));
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
     expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
   });
 

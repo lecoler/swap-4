@@ -251,8 +251,9 @@ export async function refreshSwapAllowanceFromApproveTx(input: {
   account: Address;
   approveTx?: TxPayload;
   read?: AllowanceReader;
+  client?: AllowanceReadClient;
 }): Promise<SwapAllowanceSnapshot | undefined> {
   const context = allowanceContextFromApproveTx(input);
   if (!context) return undefined;
-  return refreshSwapAllowanceSnapshot({ ...context, read: input.read });
+  return refreshSwapAllowanceSnapshot({ ...context, read: input.read, client: input.client });
 }

@@ -5,12 +5,14 @@ import {
   ensureSwapAllowanceSnapshot,
   getSwapAllowanceSnapshot,
   markSwapAllowanceSnapshotStale,
+  refreshSwapAllowanceFromApproveTx,
   refreshSwapAllowanceSnapshot,
   refreshSwapAllowanceSnapshotQuietly,
   shouldPeriodicallyRefreshSwapAllowance,
   subscribeSwapAllowanceSnapshots,
 } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
 import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
+import { buildErc20ApprovalTransaction } from '../../src/ecosystems/evm/domains/wallet/approval-transaction';
 
 const context = {
   chainId: 56,
@@ -156,6 +158,23 @@ describe('swap allowance snapshot', () => {
       status: 'ready',
       allowance: 100n,
     });
+  });
+
+  it('can reconcile a confirmed approval through the selected wallet provider', async () => {
+    const readContract = vi.fn(async () => 456n);
+    const snapshot = await refreshSwapAllowanceFromApproveTx({
+      chainId: context.chainId,
+      account: context.account,
+      approveTx: buildErc20ApprovalTransaction(context.token, context.spender, 456n),
+      client: { readContract },
+    });
+
+    expect(readContract).toHaveBeenCalledWith(expect.objectContaining({
+      address: context.token,
+      functionName: 'allowance',
+      args: [context.account, context.spender],
+    }));
+    expect(snapshot).toMatchObject({ status: 'ready', allowance: 456n });
   });
 
   it('only removes confirmed MAX unlimited allowance from periodic polling', () => {

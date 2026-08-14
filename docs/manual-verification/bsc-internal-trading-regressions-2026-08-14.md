@@ -44,10 +44,13 @@
 - 内盘普通交易在广播前由钱包取消时遵守同一恢复约束：`runSwapSubmit()` 返回明确的
   `user-rejected` 结果，控制器结束当前 `SubmitAttempt`；后续同上下文报价收敛后交易按钮必须恢复，
   不得保留“交易提交中”禁用态。
-- 内盘授权成功 receipt 后不得在 standard runtime 内自行维护第二套授权按钮状态；必须交回共享
-  post-approval readiness，按原 source 等待 executable quote、allowance snapshot 与 final decision。
-  receipt 读取同时监听钱包 Provider 和选中公共 RPC 的只读结果，任一先返回可信终态即可解除
-  “已提交，等待确认”。
+- 内盘授权成功 receipt 后由 standard runtime 优先通过选中钱包 Provider 强制复查 allowance（钱包不支持只读
+  `eth_call` 时回退公共读取通道），并以当前同上下文 executable quote
+  和最新 snapshot revision 重建共享 FinalQuote，直接收敛为下一授权步骤或可交易状态；不得清空 quote
+  后套用 RouteFi 的 15 秒 post-approval 报价等待，也不得维护第二套按钮状态机。receipt 读取同时监听
+  钱包 Provider 和选中公共 RPC 的只读结果，任一先返回可信终态即可解除“已提交，等待确认”。
+- FourMeme 授权成功的回归测试必须确认 executable quote 未被清空、FinalQuote 已使用授权后的 allowance
+  重建、CTA 回到可交易状态，且没有触发 `requestExecutableQuoteRefresh()` 或“交易准备超时”。
 - Cheese 池类型图标使用 `/assets/pools/cheesepad.webp`，尺寸 `64×64`，满足静态图片预算。
 - Cheese 仅对 `tokenType == 3` 加入可失败的买卖税率读取；其他 token type 必须直接投影为已知
   0 税。税币两项读取均失败时保持 unavailable 并隐藏税率，不得伪装为已确认 0 税。
