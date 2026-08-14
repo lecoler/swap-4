@@ -2,7 +2,8 @@
 
 更新时间：2026-08-14
 
-状态：计划已完成，尚未修改前端业务代码、链级配置、授权注册表或测试。
+状态：计划已按 2026-08-14 审查结论修订，尚未修改前端业务代码、链级配置、缓存 schema、
+授权注册表或测试。
 
 首版建议：在 BSC Mainnet（Chain ID `56`）只接入“四个官方内盘的 Exact Input 聚合买入”，
 支持当前 BSC 常用代币和目标内盘链上实际募集币作为支付币；现有 FourMeme、OpenFour、Flap、
@@ -39,6 +40,10 @@ Cheese 官方直连卖出、Exact Output 能力和其他链行为保持不变。
 Exact Input、聚合器已启用且输入币受支持”的组合增加例外，卖出、Exact Output 和聚合器关闭时
 继续执行现有归一化规则。稳定验收后再把该例外写入长期规则。
 
+另一个实施期文档差异是：当前 `project-rules.md` 只登记 `w.swapCache.v2` 的 `routefi` 与
+`v2-child` 两个 store。本计划采纳独立聚合 Route 持久化后，新增 store 的数据库升级、向前兼容测试
+和长期规则更新必须在同一实现阶段完成；在此之前它只是计划，不得把第三个 store 记为已上线。
+
 ## 1. 首版目标与非目标
 
 ### 1.1 首版目标
@@ -46,13 +51,17 @@ Exact Input、聚合器已启用且输入币受支持”的组合增加例外，
 1. 支持 BSC 当前四种内盘：FourMeme、OpenFour、Flap、Cheese。
 2. 支持当前 BSC common token：BNB、WBNB、ETH、USDT、USDC、USD1、FIST。
 3. 支持每个内盘链上解析出的实际募集币，即使该币不在 common token 列表中。
-4. 输入为实际募集币或其 Native/Wrapped 等价资产时构造单内盘 leg。
+4. 输入的 Route 边界与实际募集币规范化后的结算边界相等时构造单内盘 leg。
 5. 输入为其他常用币时构造“常用币到实际募集币的普通兑换 legs + 内盘 leg”。
 6. 只使用 Exact Input，用户固定支付数量，最终交易使用完整固定路线。
 7. 原生 BNB 支付不授权；ERC-20 支付统一授权给聚合交易合约。
 8. 继续复用现有内盘详情、税率、自动滑点、余额、allowance、Gas、CTA 和 receipt 状态机。
 9. 聚合询价失败不得污染现有报价、切换到其他平台或进入普通 RouteFi。
 10. 保留官方直连交易作为现有能力和受限回退路径，确保功能关闭后能完整恢复当前行为。
+11. Route 采用独立缓存和 stale-while-revalidate：优先用已验证固定 Route 快速询价，后台静默发现并
+    刷新更合适的 Route；不缓存最终成交金额或交易 calldata。
+12. 合约返回的 `amountOutMin` 是合约内部固定 10% 容差，不作为前端用户保护；预览和提交统一复用
+    项目现有 `computeExactInputAmountOutMin()` 按本地有效滑点计算。
 
 ### 1.2 首版非目标
 
@@ -61,10 +70,10 @@ Exact Input、聚合器已启用且输入币受支持”的组合增加例外，
 - 不调用 `swapBestExactInput`；交易必须复用前端已经询价确认的固定 Route。
 - 不支持两个内盘代币之间的聚合交易。
 - 不开放内盘自定义 recipient；首版 recipient 固定为当前连接账户。
-- 不引入后端报价、签名、Relayer、数据库或新依赖。
+- 不引入后端报价、签名、Relayer、服务端数据库或新依赖；只扩展项目现有浏览器 IndexedDB。
 - 不改造官方内盘合约、Handler 或链上聚合合约。
 - 不把 common token 地址复制成第二份静态名单。
-- 不把聚合询价结果写入现有 RouteFi IndexedDB 路线缓存。
+- 不复用或写入现有 RouteFi cache/store/key；聚合 Route 使用独立缓存命名空间和 schema。
 - 不在本计划阶段发送授权、交易、部署或其他链上写入。
 
 ## 2. 合约与 ABI 事实
@@ -99,6 +108,10 @@ SwapExecutor
 
 `quoteDiagnosticsExactInput` 只允许进入开发诊断脚本，不进入正常用户报价链路。Exact Output 和
 `swapBest*` 方法不加入首版生产 ABI，避免误用和增加动态 chunk。
+
+`QuoteResult.amountOutMin` 仍需按 ABI 解码，但用户已确认它是聚合合约内部固定 10% 容差；当前只读
+样本也表现为固定约 `floor(amountOut * 9000 / 10000)`。该字段不是用户在 UI 选择的滑点保护，生产
+逻辑不得校验、展示、缓存或提交它，统一使用第 9.2 节的本地 helper 结果。
 
 原始 JSON 文件只作为交接与测试输入。生产代码应提取最小 `as const` ABI，并采用与功能一致的
 文件名，例如 `bsc-internal-aggregator-quote-abi.ts`，不能从 `docs/tmp` 运行时导入 JSON。
@@ -249,12 +262,18 @@ interface BscInternalAggregatorRawQuote {
   executionProvider: 'bsc-internal-aggregator-v1';
   kind: 'fourmeme' | 'openfour' | 'flap' | 'cheese';
   match: InternalPoolMatch;
-  inputToken: Address;
+  selectedInputToken: Address;
+  nativeIn: boolean;
+  quoteParamTokenIn: Address;
+  routeInputToken: Address;
   mainToken: Address;
   actualRaisedToken: Address;
+  settlementRouteToken: Address;
   params: BscInternalAggregatorQuoteParams;
   route: BscInternalAggregatorRoute;
   quote: BscInternalAggregatorQuoteResult;
+  effectiveSlippageBps: number;
+  previewAmountOutMin: bigint;
   quoteEngine: Address;
   swapExecutor: Address;
   approvalSpender: Address;
@@ -284,11 +303,18 @@ src/ecosystems/evm/domains/quotes/internal/aggregator/
 ├─ bsc-internal-aggregator-final-quote.ts
 ├─ bsc-internal-aggregator-details.ts
 └─ bsc-internal-aggregator-errors.ts
+
+src/ecosystems/evm/features/swap/quote/
+└─ bsc-internal-aggregator-route-cache.ts
+
+src/ecosystems/evm/features/swap/page/
+└─ bsc-internal-aggregator-route-refresh-runtime.ts
 ```
 
 文件可在实施时按实际依赖合并，但必须保持聚合合约 ABI、Route builder、quote client 和 final quote
 不进入 `domains/routefi/onchain/**`。项目历史上的通用 `Token`、`QuoteResult`、`FinalQuote` 类型当前仍位于
-`domains/routefi/types.ts`，首版允许 type-only 复用，不为本功能做无关类型搬迁。
+`domains/routefi/types.ts`，首版允许 type-only 复用，不为本功能做无关类型搬迁。Route 纯校验留在
+domain；IndexedDB、single-flight 和页面调度留在 feature/runtime 层，避免给纯领域模块引入浏览器副作用。
 
 ### 6.4 链级 Profile
 
@@ -311,7 +337,6 @@ interface EvmInternalMarketAggregatorProfile<TChainId extends number = number> {
     venueKey: Hex;
     adapterDataMode: 'empty' | 'openfour-options-proof';
   }>;
-  defaultDeadlineSeconds: 1200;
 }
 ```
 
@@ -320,6 +345,8 @@ interface EvmInternalMarketAggregatorProfile<TChainId extends number = number> {
 - `approvalSpender` 首版必须与 `swapExecutor` 相同，但保留独立字段并在测试中断言，避免未来
   交易 target 与 spender 分离时错误复用。
 - common token 只调用 `isCommonToken()` / `getCommonTokens()` 判断，不写入 Profile。
+- deadline 不进入聚合 Profile，统一读取 `EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds`，避免
+  与项目级 EVM 交易策略形成第二份配置。
 - 支持开关先以 `enabled: false` 合入，再在只读联调通过的启用提交中切为 `true`。
 
 ## 7. 聚合 Intent 与身份
@@ -333,11 +360,16 @@ interface BscInternalAggregatorIntent {
   kind: InternalPoolKind;
   direction: 'buy';
   quoteSide: 'exactIn';
-  inputTokenAddress: Address;
+  selectedInputTokenAddress: Address;
+  nativeIn: boolean;
+  quoteParamTokenInAddress: Address;
+  routeInputTokenAddress: Address;
   mainTokenAddress: Address;
   actualRaisedTokenAddress: Address;
+  settlementRouteTokenAddress: Address;
   venueKey: Hex;
   adapterAddress: Address;
+  adapterDataHash: Hex;
   quoteEngineAddress: Address;
   swapExecutorAddress: Address;
   capabilityRevision: string;
@@ -345,19 +377,25 @@ interface BscInternalAggregatorIntent {
 }
 ```
 
-身份 key 至少包含：
+必须拆分两类身份，避免 UI 滑点变化错误触发 Route 重发现：
+
+1. **Route cache identity**：描述 Route 的结构上下文，不包含 `amountIn` 和 `slippageBps`；详见 9.5。
+2. **Executable quote identity**：描述当前可展示、可提交的金额与保护参数，至少包含：
 
 ```text
 chainId
 + account（存在时）
 + platform kind
-+ input token
++ selected input / nativeIn
++ QuoteParams input / Route input
 + main token
 + actual raised token
++ settlement Route token
 + amountIn
 + slippageBps
 + venueKey
 + adapter
++ adapterData hash / proof revision
 + QuoteEngine
 + SwapExecutor
 + platform capability revision
@@ -365,9 +403,10 @@ chainId
 + routeHash（路线生成后）
 ```
 
-币种、金额、方向、账户、链、平台能力、合约地址、滑点或 Route hash 任一变化都必须让旧报价、
-allowance decision、FinalQuote 和 calldata 失效。Native BNB 与 WBNB 即使 Route 内部边界相同，
-也必须通过 `nativeIn` 或原始输入地址保持不同执行身份。
+币种、金额、方向、账户、链、平台能力、合约地址、滑点或 Route hash 任一变化都必须让旧 executable
+quote、allowance decision、FinalQuote 和 calldata 失效；但只改变滑点时保留当前 Route，并基于最新
+`amountOut` 立即重算本地 `amountOutMin`，不重新执行 `quoteBestExactInput()`。Native BNB 与 WBNB
+即使 Route 内部边界相同，也必须通过 `nativeIn` 或原始输入地址保持不同执行身份。
 
 ## 8. 路线构造
 
@@ -380,14 +419,17 @@ allowance decision、FinalQuote 和 calldata 失效。Native BNB 与 WBNB 即使
 取得 platform / main token / actual raised token
         │
         ▼
-判断输入类型与聚合 eligibility
+派生三种地址语义：QuoteParams / Route 边界 / 资产身份
         │
-        ├─ BNB/WBNB/actual raised ──► 构造单个内盘 leg
+        ▼
+判断 routeInputToken 是否等于 settlementRouteToken
         │
-        └─ 其他 BSC common token
+        ├─ 相等 ─────────────────────► 构造单个内盘 leg
+        │
+        └─ 不相等且输入为 BSC common token
                     │
                     ▼
-        quoteBestExactInput(input → actual raised)
+        quoteBestExactInput(route input → settlement route token)
                     │
                     ▼
         校验普通 legs 并追加内盘 leg
@@ -399,35 +441,58 @@ allowance decision、FinalQuote 和 calldata 失效。Native BNB 与 WBNB 即使
       quoteRouteExactInput(full fixed route)
                     │
                     ▼
-       QuoteResult + preview + executable snapshot
+        QuoteResult + preview + executable snapshot
 ```
+
+实现时不能用一个 `normalizedInput` 同时表示三个含义，必须显式派生：
+
+```ts
+const nativeIn = isNativeAsset(selectedInput);
+const quoteParamTokenIn = nativeIn ? ZERO_ADDRESS : selectedInput.address;
+const routeInputToken = nativeIn ? canonicalWrappedNative : selectedInput.address;
+const settlementRouteToken = isZeroAddress(actualRaisedToken)
+  ? canonicalWrappedNative
+  : actualRaisedToken;
+```
+
+- `selectedInput` / `nativeIn`：决定 UI 资产身份、`value` 和 allowance；
+- `quoteParamTokenIn`：进入完整 QuoteParams，Native BNB 必须传零地址；
+- `routeInputToken`：进入 Route 第一段，Native BNB 必须使用 canonical WBNB；
+- `actualRaisedToken`：保留官方内盘返回的链上原始募集币语义，可能是零地址；
+- `settlementRouteToken`：进入普通路线末端和内盘 leg 起点，零地址募集币映射为 canonical WBNB。
 
 ### 8.2 直接募集币路线
 
-当规范化后的输入地址等于实际募集币时：
+只有 `routeInputToken === settlementRouteToken` 时才是直接募集币路线：
 
 1. 构造一个内盘 leg。
 2. `poolHopCount` 按 leg 的 `poolHops` 求和，当前为 `1`。
 3. 以零 `routeHash` 构造 hash 输入，通过合约 `hashRoute()` 取得最终 hash。
 4. 使用完整 hash 后的 Route 调用 `quoteRouteExactInput()`。
 
-BNB 与 WBNB 的资产身份不同，但当实际募集币是 canonical WBNB 时都可以形成单内盘 leg：
+BNB 与 WBNB 的资产身份不同，但仅当 `settlementRouteToken` 是 canonical WBNB 时都可以形成
+单内盘 leg：
 
 - BNB：Route token 使用 WBNB，交易携带 `value = amountIn`；
 - WBNB：Route token 使用 WBNB，交易不携带 value，需要 ERC-20 allowance。
 
+如果目标内盘的实际募集币是 USDT 等 ERC-20，BNB/WBNB 都不属于直接路线，必须先经过普通
+兑换 legs 到该 ERC-20，再追加内盘 leg。不能因为输入是 BNB/WBNB 就跳过募集币边界。
+
 ### 8.3 common token 聚合路线
 
-当输入是 common token 且不等于实际募集币时：
+当输入是 common token 且 `routeInputToken !== settlementRouteToken` 时：
 
-1. 规范化 Native 输入为 WBNB，仅用于 Route 边界。
-2. 调用 `quoteBestExactInput(input → actualRaised)` 发现前半段普通路线。
-3. 只消费返回的 Route，不把发现阶段的 `amountOutMin` 当最终用户保护。
+1. 按 8.1 分别生成 `quoteParamTokenIn`、`routeInputToken` 和 `settlementRouteToken`。
+2. 使用 `{ tokenIn: quoteParamTokenIn, tokenOut: settlementRouteToken, amountIn, amountOut: 0n,
+   feeMode: 0 }` 调用 `quoteBestExactInput(route input → settlement route token)` 发现前半段普通路线；
+   Native BNB 的发现请求仍以零地址表达外部输入，返回 Route 的第一段必须是 WBNB。
+3. 只消费返回的 Route；发现阶段和完整报价返回的合约 `amountOutMin` 都不作为用户保护。
 4. 校验发现 Route：
    - `ok == true`；
    - legs 非空；
-   - 第一段 `tokenIn` 等于规范化输入；
-   - 最后一段 `tokenOut` 等于实际募集币；
+   - 第一段 `tokenIn` 等于 `routeInputToken`；
+   - 最后一段 `tokenOut` 等于 `settlementRouteToken`；
    - 不包含 `protocolType = 7`；
    - 每段地址、`poolHops`、`adapterData` 和数量范围合法；
    - Route 中不存在主代币或第二个内盘边界。
@@ -435,7 +500,7 @@ BNB 与 WBNB 的资产身份不同，但当实际募集币是 canonical WBNB 时
 6. `poolHopCount = sum(legs.poolHops)`，使用 bigint/number 边界检查后写入 `uint8`。
 7. 调用 `hashRoute()` 生成完整 Route hash。
 8. 使用原始用户 `amountIn` 对完整固定 Route 调用 `quoteRouteExactInput()`。
-9. 最终只信任完整 Route 的 `amountOut/amountOutMin/feeAmount/feeToken/reason`。
+9. 最终只消费完整 Route 的 `amountOut/feeAmount/feeToken/reason`；合约 `amountOutMin` 解码后忽略。
 
 首版选择调用链上 `hashRoute()`，不猜测或复制缺失的本地 hash 实现。后续如果要减少一次 RPC，
 必须先获得准确 hash 规则，并用四平台真实 Route 做“本地 hash == 链上 hash”逐项测试后再替换。
@@ -444,15 +509,15 @@ BNB 与 WBNB 的资产身份不同，但当实际募集币是 canonical WBNB 时
 
 完整 Route 进入 UI 或 FinalQuote 前必须再次断言：
 
-- 第一个 token 与本次输入规范化地址一致；
+- QuoteParams 的 `tokenIn` 与 `quoteParamTokenIn` 一致，Route 第一个 token 与 `routeInputToken` 一致；
 - 最后一个 token 是当前 main token；
 - 相邻 leg 的 `tokenOut == next.tokenIn`；
 - 恰好存在一个 `protocolType = 7`，并且位于最后一段；
-- 内盘 leg 的 venue、adapter、pool、main token 和 actual raised token 与 intent 完全一致；
+- 内盘 leg 的 venue、adapter、pool、main token 和 `settlementRouteToken` 与 intent 完全一致；
 - `routeHash` 等于本次 `hashRoute()` 返回值；
 - `quote.ok == true` 且 `quote.route.routeHash` 与请求 Route 一致；
 - `quote.amountIn` 与本次 Exact Input 金额一致；
-- `amountOut > 0` 且 `amountOutMin <= amountOut`；
+- `amountOut > 0`；合约 `amountOutMin` 无论为固定 90%、零或大于 `amountOut` 都不参与有效性判断；
 - `feeToken` 为零地址或 Route 上合法的输入/结算资产；
 - 不接受超过 ABI `uint8/uint16/uint24` 边界的值。
 
@@ -485,7 +550,7 @@ Exact Input 请求固定为：
 
 ```ts
 {
-  tokenIn: normalizedInput,
+  tokenIn: nativeIn ? ZERO_ADDRESS : selectedInput.address,
   tokenOut: mainToken,
   amountIn,
   amountOut: 0n,
@@ -493,9 +558,29 @@ Exact Input 请求固定为：
 }
 ```
 
+Native BNB 的 QuoteParams `tokenIn` 必须是零地址，而 Route 第一段 `tokenIn` 必须是 canonical
+WBNB；ERC-20（包括 WBNB）两处都使用该 ERC-20 地址。不得把 Route 规范化地址回填给 Native
+QuoteParams，否则会与随交易发送的 `msg.value` 冲突。
+
 `slippageBps` 使用当前 UI 已解析的有效滑点。税率仍由现有内盘自动滑点管线计算，不能在聚合
-client 中再次叠加。完整 Route 返回的 `amountOutMin` 直接进入 preview；提交前重新询价后，
-最新 `amountOutMin` 进入 `userMinOut`。
+client 中再次叠加。ABI 要求的 `slippageBps` 仍传给合约以保持调用兼容，但合约返回的
+`amountOutMin` 是内部固定 10% 容差，必须完全忽略，不能进入 preview、cache、有效性判断或
+`userMinOut`。
+
+前端统一复用现有中性 helper：
+
+```ts
+const amountOutMin = computeExactInputAmountOutMin(
+  quote.amountOut,
+  effectiveSlippageBps,
+);
+// floor(amountOut * (10_000 - effectiveSlippageBps) / 10_000)
+```
+
+必须直接导入 `domains/quotes/exact-input-min-receive.ts`，不能在聚合模块复制公式。自动/手动滑点
+最终都先汇入现有 `effectiveSlippageBps`；聚合模块只计算一次，不额外叠加合约内部 10%。
+`amountOut > 0`、`effectiveSlippageBps` 为 `0..9999` 的安全整数且计算结果大于零，继续由该 helper
+统一校验；失败按无效本地保护参数处理，不回退到合约原始值。
 
 ### 9.3 平台详情合并
 
@@ -517,8 +602,71 @@ client 中再次叠加。完整 Route 返回的 `amountOutMin` 直接进入 prev
 - 旧 RPC 无法真正取消时，只丢弃迟到结果，不允许覆盖新金额、新币种或新账户。
 - 页面隐藏、提交阶段、切链和切 mode 继续沿用现有暂停规则。
 - 相同请求进行中只允许一条聚合 promise；新请求只保留最新 queued identity。
-- 聚合路线不写入 RouteFi cache；首版也不新增 IndexedDB。
+- 用户报价与后台 Route 发现分成 `user` / `seed` 优先级；用户请求可 supersede 尚未开始的 seed，
+  seed 不得阻塞用户请求。
 - 报价 freshness 沿用当前内盘刷新节奏，不用 transaction deadline 充当 freshness。
+
+### 9.5 独立 Route 缓存
+
+可以参考 RouteFi 已有“内存 + IndexedDB、单飞、latest-wins、后台发现”的实现方式，但只复用
+中性的数据库 helper 和调度思想，不能复用 RouteFi 的 entry 类型、cache key、对象仓库、品牌或
+业务函数。新增 `bsc-internal-aggregator` 独立 object store，并把 `w.swapCache.v2` 数据库版本从
+`1` 升到 `2`；升级只创建新 store，不删除或重写已有 `routefi`、`v2-child` 数据。
+
+Route cache key 至少包含：
+
+```text
+schema version
++ chainId(56)
++ platform kind
++ selected input identity / nativeIn
++ quoteParamTokenIn
++ routeInputToken
++ main token
++ actual raised token
++ settlementRouteToken
++ venueKey / adapter / adapterDataHash
++ QuoteEngine / SwapExecutor
++ protocol type / fee mode / exactIn
++ platform capability revision
++ aggregator config version
++ OpenFour proof revision or account（仅 proof 与账户绑定时）
+```
+
+key **不包含** `amountIn`、`slippageBps`、recipient、allowance、deadline 或 `routeHash`。金额可能影响
+最优 Route，因此 cache hit 只能提供候选固定 Route，仍必须用当前金额执行
+`quoteRouteExactInput()`；滑点只影响本地 `amountOutMin`，不应触发 Route 失效或重发现。
+
+每条 entry 只保存：已完成最终校验的完整 Route（含 hash）、基线 `amountIn/amountOut`、上下文、
+`updatedAt/lastUsedAt` 和刷新退避状态。禁止保存或复用最终 `amountOutMin`、最终报价、recipient、
+账户 allowance、calldata、deadline 或可提交交易。首版最多保留 64 条，30 天未使用即清理；IndexedDB
+不可用时自动降级为当前会话内存缓存。OpenFour proof 若是一次性、短时或不可证明可复用，则对应
+Route 只能使用内存缓存或直接禁用缓存，不得把 proof Route 持久化。
+
+读取缓存后仍需执行 8.4 的 Route/context/hash 边界校验。以下情况删除 entry 并重新发现：schema、
+Profile/config/capability、合约地址、venue/adapter、proof revision、main token、募集币或 Route 边界变化，
+以及固定 Route 出现确定性无效/revert。timeout、限流或临时 RPC 故障不删除已验证 Route。
+
+### 9.6 stale-while-revalidate 与静默刷新
+
+报价链路按以下顺序执行：
+
+1. **cache hit**：校验缓存 Route，立即用当前 `amountIn` 做一次固定 Route 报价，按本地滑点计算
+   `amountOutMin` 并恢复可交互 UI；不能直接展示基线金额。
+2. **cache miss（直接路线）**：构造单内盘 leg、链上 hash、固定 Route 报价并写入独立 cache；直接
+   Route 是确定性的，无需周期性 `quoteBestExactInput()`。
+3. **cache miss（common-token 路线）**：发现普通段、追加内盘 leg、hash、完整固定 Route 报价并缓存。
+4. **后台刷新**：common-token cache hit 展示成功后，以约 100ms debounce 启动低优先级 seed；仅在
+   页面可见、当前币对/金额仍有效且未提交时运行，同一 context 最多每 30 秒发现一次。
+5. seed 执行 `quoteBestExactInput()`，随后完成普通段校验、追加内盘 leg、`hashRoute()` 和当前金额的
+   `quoteRouteExactInput()`。只有所有步骤成功且 request identity 仍为最新时，才原子替换 cache 和
+   当前 raw quote；替换过程中不切回 loading、不闪烁 CTA。
+6. seed 失败时保留当前仍在 freshness 内的固定 Route 报价，不向用户弹出后台错误；没有可用报价或
+   当前报价过期时，才按正常错误链路展示失败。
+
+同一个 context 的用户报价和 seed 都必须 single-flight；新用户请求优先并 supersede 旧 seed。cache
+更新不能修改已经发出的 raw quote。进入提交前重报价后冻结/claim 当次 Route snapshot，直到该次提交
+完成或退出；后台发现的新 Route 只供下一次 snapshot 使用，避免构造 calldata 期间换路。
 
 ## 10. FinalQuote、授权与交易
 
@@ -534,7 +682,12 @@ client 中再次叠加。完整 Route 返回的 `amountOutMin` 直接进入 prev
 4. QuoteEngine、Executor、spender、adapter 和 venue 与当前 Profile 一致；
 5. 报价是 Exact Input 且没有过期；
 6. recipient 等于当前连接账户；
-7. Native/Wrapped 身份与 `value` 一致。
+7. `quoteParamTokenIn`、`routeInputToken`、Native/Wrapped 身份与 `value` 一致；
+8. raw quote 的 `effectiveSlippageBps` 与当前提交保护身份一致。
+
+提交前重报价必须用冻结的最新固定 Route 重新取得 `amountOut`，随后再次调用
+`computeExactInputAmountOutMin(latestAmountOut, effectiveSlippageBps)`。不能复用 UI 格式化字符串、
+旧 preview 值或合约返回的 `amountOutMin`。
 
 ### 10.2 allowance
 
@@ -576,9 +729,12 @@ spender override，或在聚合候选时跳过错误的官方 allowance item，�
 swapExactInputWithRoute(
   params,
   route,
-  quote.amountOutMin,
+  computeExactInputAmountOutMin(
+    quote.amountOut,
+    effectiveSlippageBps,
+  ),
   connectedAccount,
-  nowSeconds + EVM_SWAP_TRANSACTION_POLICY.deadlineSeconds,
+  nowSeconds + EVM_SWAP_TRANSACTION_POLICY.defaultDeadlineSeconds,
 )
 ```
 
@@ -624,23 +780,33 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 - `routeTokens` 根据完整 legs 投影并去除相邻重复地址；
 - 已知 token 使用当前 Registry symbol，未知中间资产使用省略地址且完整地址进入 `title`；
 - RoutePath 可以复用公共展示组件，但不得让中性协议值变成 RouteFi 品牌；
-- 最小接收量直接显示完整 Route 的 `amountOutMin`；
+- 聚合 raw quote 的 `sourceId` 仍是 `fourmeme/openfour/flap/cheese`，不能依赖 `QuoteDetails` 当前仅对
+  RouteFi 的特殊分支重算最小接收；聚合 details/preview mapper 必须显式调用
+  `computeExactInputAmountOutMin(quote.amountOut, effectiveSlippageBps)`；
+- 最小接收显示本地 `previewAmountOutMin`，不显示或回退到合约原始 `amountOutMin`；
 - 聚合费用只在 `feeAmount > 0` 时显示，并按 `feeToken` decimals 格式化；
 - 平台税与聚合费用分行展示；
 - common-token 聚合买入时只允许支付侧主动编辑；
 - 加载、无路线、过期和错误继续使用现有固定高度区域，避免报价切换造成布局跳动。
+
+用户切换手动/自动滑点时，在当前 Route 与 `amountOut` 仍有效的前提下只更新 protection identity 和
+本地最小接收；不得显示 loading、清空 Route 或触发 `quoteBestExactInput()`。提交仍以提交前最新重报价
+结果重新计算一次，UI preview 只用于展示，不能直接作为 calldata 来源。
 
 ## 13. 加载与性能边界
 
 1. 聚合 Profile、ABI、client、Route builder 和 error map 只在 BSC 内盘买入候选出现后动态加载。
 2. 不进入 `App`、`EvmShell`、普通 RouteFi、Liquidity、Solana 或其他链首屏静态闭包。
 3. 选币但金额为空时只完成现有内盘初始化，不发聚合 QuoteEngine 请求。
-4. common-token 路线存在顺序依赖，预期最多三阶段只读调用：发现 Route → hash Route → 完整 Route 报价。
-5. 实际募集币直连预期最多两阶段：hash Route → 完整 Route 报价。
-6. 平台详情读取与路线发现可并行，但 hash 和完整报价必须等待前一步结果。
-7. 首版不持久化聚合 Route；金额会影响最优路线，不能按币对盲目复用旧 Route。
-8. 不因为 Profile 预取提前请求 QuoteEngine、RPC、token metadata 或 allowance。
-9. 实施前后使用 `report:bundle` 和首屏门禁确认聚合 chunk 没有进入初始闭包。
+4. common-token cache miss 的前台冷路径最多三阶段：发现 Route → hash Route → 完整 Route 报价。
+5. common-token cache hit 的前台热路径只做一次完整固定 Route 报价；后台 seed 的“发现 → hash → 固定
+   Route 报价”不阻塞 UI，也不与同 context 用户请求并发争抢。
+6. 直接路线 cache miss 最多两阶段：hash Route → 完整 Route 报价；cache hit 只做一次固定 Route 报价。
+7. 平台详情读取与前台 Route 工作可并行，但单条 Route 的 hash 和完整报价必须等待前一步结果。
+8. cache 只复用 Route，不复用基线金额；每次展示和提交都必须按当前 `amountIn` 固定 Route 重报价。
+9. IndexedDB hydration、持久化失败和后台 seed 不阻塞有效报价；不可用时回退会话内存。
+10. 不因为 Profile 预取提前请求 QuoteEngine、RPC、token metadata、cache hydration 或 allowance。
+11. 实施前后使用 `report:bundle` 和首屏门禁确认聚合、cache 与 DB upgrade 代码没有进入初始闭包。
 
 ## 14. 预计修改位置
 
@@ -648,8 +814,11 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 | --- | --- |
 | `config/chain-registration.ts` | 增加聚合 Profile/能力类型，不改 RouteFi Profile |
 | `config/registrations/bsc.ts` | BSC-only lazy loader 与能力开关 |
-| `config/profiles/bsc/internal-market-aggregator.ts` | 地址、版本、adapter、venue 和 deadline |
-| `domains/quotes/internal/aggregator/**` | 最小 ABI、类型、intent、Route、quote、final quote、错误 |
+| `config/profiles/bsc/internal-market-aggregator.ts` | 地址、版本、adapter 和 venue；deadline 读取全局 EVM 策略 |
+| `domains/quotes/internal/aggregator/**` | 最小 ABI、类型、intent、Route、quote、final quote、详情和错误 |
+| `features/swap/quote/bsc-internal-aggregator-route-cache.ts` | 独立 Route 内存/IndexedDB cache 与 user/seed single-flight |
+| `features/swap/page/bsc-internal-aggregator-route-refresh-runtime.ts` | 低优先级静默发现、暂停、节流与 latest-wins 接线 |
+| `features/swap/quote/swap-cache-database.ts` | DB 版本向前升级并新增独立 `bsc-internal-aggregator` store；保留现有 store |
 | `domains/quotes/internal/internal-pool-types.ts` | 新增独立 aggregator intent 类型与 key |
 | `domains/quotes/quote-source.ts` | QuoteRequestContext 可选聚合 intent；sourceId 不新增 |
 | 四个平台 quote source/mode | 聚合 helper 接线；详情读取与官方金额报价解耦 |
@@ -659,10 +828,11 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 | `swap-internal-allowance.ts` | spender override 或跳过错误官方 allowance 预读 |
 | `internal-trade-plan.ts` | 按 provider 委派聚合 final quote builder |
 | `swap-allowance-readiness.ts` | 验证 raw quote 显式聚合 spender；尽量不新增分支 |
-| `QuoteDetails` view model | 聚合路线与费用投影，不增加专属 DOM |
+| `domains/quotes/exact-input-min-receive.ts` | 直接复用，不复制或修改统一 `amountOutMin` 公式 |
+| `QuoteDetails` view model | 聚合 mapper 提供本地最小接收、路线与费用投影，不增加专属 DOM |
 | `approval-spender-registry.ts` | 启用时新增独立聚合 Executor role |
 | i18n | 聚合来源、Exact Input 限制、Route/配置错误文案 |
-| tests / e2e | 路线、报价、授权、提交、回退和回归矩阵 |
+| tests / e2e | 地址语义、路线、缓存/静默刷新、本地最小接收、授权、提交、回退和回归矩阵 |
 
 ## 15. 分阶段实施
 
@@ -678,14 +848,17 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 
 ### 阶段二：Route builder 与 quote client
 
-1. 实现 Native/Wrapped 规范化和直接内盘 leg。
+1. 实现 `selectedInput/quoteParamTokenIn/routeInputToken/settlementRouteToken` 分离和直接内盘 leg。
 2. 实现普通路线校验、内盘 leg 追加和 hop 汇总。
 3. 实现链上 `hashRoute()`。
 4. 实现 `quoteBestExactInput()` 发现前半段路线。
 5. 实现 `quoteRouteExactInput()` 完整报价和最终断言。
-6. 实现 reason/error 分类、AbortSignal 和 latest-wins 单飞。
+6. 接入 `computeExactInputAmountOutMin()`，明确丢弃合约 `amountOutMin`。
+7. 为 `w.swapCache.v2` 增加独立 store、Route cache、LRU/清理、内存降级和迁移测试。
+8. 实现 reason/error 分类、AbortSignal 和 user/seed latest-wins 单飞。
 
-完成标准：固定 fixture 可为四个平台和全部 common token 生成确定的完整 Route，错误 Route 全部被拒绝。
+完成标准：固定 fixture 可为四个平台和全部 common token 生成确定的完整 Route，错误 Route 全部被拒绝；
+既有 RouteFi/V2 Child cache 数据在数据库升级后仍可读取。
 
 ### 阶段三：内盘初始化、选币与报价接线
 
@@ -695,6 +868,7 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 4. 解耦平台详情与官方金额，聚合金额成为唯一事实。
 5. 保留 sourceId/platform mode identity 和现有自动滑点。
 6. 实现受限官方直连回退。
+7. 接入 cache hit 快速固定 Route 报价、100ms debounce/30s 静默 Route 发现与无闪烁原子替换。
 
 完成标准：输入常用币时不再被自动替换，卖出与现有 Exact Output 行为不变。
 
@@ -703,7 +877,8 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 1. 实现聚合 final quote builder。
 2. raw quote 显式绑定 Executor spender。
 3. 修正 init allowance 预读，避免读取官方 spender 后误判已就绪。
-4. 构造 `swapExactInputWithRoute` calldata 和 Native value。
+4. 提交前按最新 `amountOut + effectiveSlippageBps` 重算 `userMinOut`，构造
+   `swapExactInputWithRoute` calldata 和 Native value。
 5. 接入精准/无限授权、EIP-5792、Gas 和 receipt。
 6. 在功能启用提交中把 Executor 以独立角色加入授权管理。
 
@@ -711,7 +886,7 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 
 ### 阶段五：详情、错误、E2E 与启用
 
-1. 投影 RoutePath、最小接收、聚合费用和平台详情。
+1. 投影 RoutePath、本地计算的最小接收、聚合费用和平台详情。
 2. 补齐简中、繁中、英文、日文、韩文文案。
 3. 完成单元、组件和 mock E2E。
 4. 在两个公共 BSC RPC 上执行只读 smoke matrix。
@@ -730,21 +905,37 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 - 四个平台 venueKey、protocol type、adapter、pool、fee、poolHops 正确。
 - FourMeme/Flap/Cheese `adapterData = 0x`。
 - OpenFour 空 proof 与需要 proof 的 fail-closed 分支。
-- BNB 与 WBNB Route 地址相同但 native identity、value、allowance 不同。
-- 实际募集币生成单 leg；其他 common token 生成普通 legs + 最后内盘 leg。
+- Native BNB 的 QuoteParams `tokenIn = ZERO_ADDRESS`、Route 首段为 WBNB、`value = amountIn` 且无
+  allowance；WBNB 的 params/Route 都为 WBNB、`value = 0` 且需要 allowance。
+- Native BNB 若错误使用 WBNB QuoteParams 并携带 value，fixture 必须被前端一致性校验拒绝。
+- 输入与 `settlementRouteToken` 相同才生成单 leg；BNB/WBNB 买入 ERC-20 募集币必须生成普通 legs
+  + 最后内盘 leg，不能误走直接分支。
+- 官方募集币为零地址时，保留 `actualRaisedToken = ZERO_ADDRESS`，但 Route 结算边界统一为 WBNB。
 - 路线首尾、相邻边界、hopCount、唯一内盘 leg 和 hash 校验。
 - 拒绝双内盘、内盘 leg 不在末尾、main token 错误、venue 错误和 hash 错误。
 - `quoteBestExactInput` 只用于发现普通段，最终金额只取 `quoteRouteExactInput`。
-- `ok=false`、零输出、`amountOutMin > amountOut` 和未知 reason 正确失败。
-- Quote identity 覆盖链、账户、币、金额、滑点、平台、募集币、capability、合约和 Route hash。
+- 合约 raw `amountOutMin` 固定为 `amountOut` 的 90% 时，UI/FinalQuote 在 `S = 100bps` 下都得到
+  `floor(amountOut * 9900 / 10000)`；不得显示或提交 90% 值。
+- 合约 raw `amountOutMin = 0` 或 `> amountOut` 时，只要 `ok=true` 且 `amountOut>0` 仍可按本地公式
+  生成有效结果；`ok=false`、零输出和未知 reason 仍正确失败。
+- 自动与手动滑点都只应用一次本地公式，不额外叠加合约固定 10% 容差。
+- Route cache identity 不含金额/滑点；executable identity 覆盖链、账户、币、金额、滑点、平台、
+  募集币、capability、合约和 Route hash。
+- 只改滑点立即重算本地最小接收，不执行 Route 重发现；提交前重报价使用最新 raw `amountOut`
+  和最新有效滑点重新计算 `userMinOut`。
 - 迟到结果、切币、切链、切账户和切方向不会写入当前状态。
+- cache miss/hit、DB v1 → v2 非破坏升级、LRU/30 天清理、IndexedDB 失败内存回退正确。
+- RouteFi、V2 Child 与聚合 store/key 完全隔离，升级和聚合清理不影响既有记录。
+- cache hit 仍固定 Route 重报价，不直接显示 baseline；config/capability/proof/hash 变化正确失效。
+- 后台 seed 100ms debounce、30s 节流、single-flight、user 优先 supersede、隐藏/提交暂停和失败静默。
+- seed 成功只在最新 identity 下原子替换，不出现 loading/CTA 闪烁，也不修改已 claim 的提交 Route。
 - common-token 买入保留选择；卖出和 Exact Output 继续当前归一化。
 - 聚合失败只在真实直连币对回退，不进入 RouteFi。
 - 平台详情与税率保留，聚合金额不被官方金额覆盖。
 - feeAmount 为零时隐藏，非零时按 feeToken decimals 展示。
 - Native BNB 不生成 approve；ERC-20 spender 和 required amount 正确。
 - 精准授权、无限授权、reset plan 与 allowance revision 正确。
-- FinalQuote 拒绝 stale route/config/capability/recipient。
+- FinalQuote 拒绝 stale route/config/capability/recipient/slippage，并使用全局 EVM deadline 策略。
 - 官方 FourMeme Manager、OpenFour、Flap、Cheese 卖出回归不变。
 - 聚合 Executor 在启用时以独立授权管理角色出现，QuoteEngine/Adapter 不出现。
 
@@ -765,7 +956,8 @@ OpenFour额外覆盖 proof 分支。
 
 1. 连接 BSC mock 钱包，选择 USDT → Cheese 内盘币。
 2. 输入金额后保持 USDT，不自动改为 BNB/募集币。
-3. 页面显示聚合 Route、最小接收、平台详情和独立费用。
+3. 页面显示聚合 Route、本地滑点公式计算的最小接收、平台详情和独立费用；合约固定 90% 最小值
+   不得出现在 UI。
 4. allowance 不足时显示现有授权布局，spender 为聚合 Executor。
 5. 授权 receipt 后复查 allowance 并保留同一 executable quote。
 6. Swap 请求 target、data、value、recipient、deadline 与 fixture 一致。
@@ -775,6 +967,8 @@ OpenFour额外覆盖 proof 分支。
 10. 聚合无路线时不进入 RouteFi、不自动切币。
 11. 卖出继续调用官方平台合约。
 12. 切换其他链后不下载聚合 chunk、不出现聚合文案或 spender。
+13. 第二次进入相同上下文先用 cache Route 完成固定路线报价，后台刷新不显示 loading、不禁用 CTA。
+14. 后台发现 Route 更新时只原子替换最新请求；提交期间保持当前 Route/calldata 不变。
 
 E2E 使用 mock RPC 和 mock 钱包，不广播真实交易。
 
@@ -785,6 +979,9 @@ E2E 使用 mock RPC 和 mock 钱包，不广播真实交易。
 - BNB、WBNB、ETH、USDT、USDC、USD1、FIST → 一个真实 Cheese 样本；
 - USDT → FourMeme、OpenFour、Flap、Cheese 各一个真实样本；
 - 每条路线校验 `ok`、Route hash、末段 venue、唯一内盘 leg、正输出和 fee；
+- 分别记录 Native BNB QuoteParams 零地址/Route WBNB 与 WBNB ERC-20 语义；至少覆盖一个 Native
+  募集池和一个 ERC-20 募集池，确认直接/普通段分支正确；
+- 同一 `amountOut` 用 1% 本地滑点得到 99% `amountOutMin`，并确认未采用合约固定 90% 值；
 - 两个公共 RPC 返回一致结构；
 - 脚本只执行 `eth_call`，不读取钱包、不签名、不授权、不广播。
 
@@ -816,18 +1013,26 @@ pnpm run check:full
 - [ ] UI 和文档不把聚合买入标记为 RouteFi。
 - [ ] 四个平台都可用 common token 和实际募集币完成 Exact Input 询价。
 - [ ] common token 选择保持不变，不再强制归一化。
+- [ ] Native BNB 在 QuoteParams 使用零地址、Route 使用 WBNB、交易发送 value 且不授权；WBNB 使用
+      ERC-20 语义，二者不会混用。
 - [ ] 完整 Route 恰好包含一个末尾内盘 leg。
 - [ ] Route hash、平台、adapter、main token 和募集币在报价与提交之间完全一致。
-- [ ] 聚合询价金额、最小接收和费用正确展示。
+- [ ] 聚合询价金额和费用正确展示；最小接收统一由
+      `computeExactInputAmountOutMin(amountOut, effectiveSlippageBps)` 生成，合约固定 10% 容差不进入
+      preview、校验或 calldata。
 - [ ] 现有平台进度、税率和自动滑点继续工作。
 - [ ] Native BNB 不授权；ERC-20 只授权给聚合 Executor。
 - [ ] 聚合 Executor 以独立角色进入授权管理，官方五个内盘 spender 继续保留。
 - [ ] `swapExactInputWithRoute` 使用提交前最新固定 Route，不调用 `swapBest*`。
+- [ ] 聚合 Route cache 使用独立 store/key，cache hit 仍按当前金额固定 Route 重报价，现有 RouteFi 和
+      V2 Child 缓存不受影响。
+- [ ] common-token Route 在后台静默刷新；用户请求优先、迟到结果丢弃、失败不闪烁或清空有效报价，
+      提交中的 Route snapshot 不被替换。
 - [ ] Exact Output 和卖出不进入聚合器。
 - [ ] 聚合失败不进入普通 RouteFi，也不静默改币。
 - [ ] 用户拒签、RPC 故障、allowance receipt 和 pending 恢复沿用共享状态机。
 - [ ] 其他链、普通 Swap、V2 Child、Native Wrap、Liquidity 和 Solana 回归通过。
-- [ ] 聚合 runtime 未进入首屏静态闭包，bundle 与请求数门禁通过。
+- [ ] 聚合 runtime、cache 和 IndexedDB upgrade 未进入首屏静态闭包，bundle 与前台请求数门禁通过。
 - [ ] `pnpm run check:full` 全部通过。
 
 ## 18. 发布与回滚
@@ -859,9 +1064,11 @@ pnpm run check:full
 本计划处于未实施状态，不能据此在 `project-status.md` 宣称功能已经上线。完成实现和验收后：
 
 1. 在 `project-rules.md` 增加 BSC common-token 内盘聚合买入例外、Exact Input、固定 Route、
-   spender、失败隔离和回滚规则。
+   本地 `amountOutMin`、独立 Route cache/静默刷新、spender、失败隔离和回滚规则；同时把
+   `w.swapCache.v2` 的第三个兼容 store 与非破坏升级要求登记清楚。
 2. 在 `project-status.md` 记录实际启用状态、验证矩阵和真实交易验收结论。
-3. 在 `frontend-reuse-guide.md` 登记 aggregator domain、mode 内执行提供方、allowance 与提交接线。
+3. 在 `frontend-reuse-guide.md` 登记 aggregator domain、mode 内执行提供方、cache/refresh、统一最小
+   接收 helper、allowance 与提交接线。
 4. 在授权管理规则中把聚合 Executor 与官方内盘 spender 明确区分。
 5. 如果首屏或 bundle 基线发生变化，更新 `performance-budget.md` 的可复现结果。
 6. 稳定规则完成迁移后删除本计划，由 Git 历史保留实施过程。
@@ -883,8 +1090,10 @@ pnpm run check:full
 | Native BNB | Route 内 WBNB，交易携带 value，不授权 |
 | recipient | 当前连接账户 |
 | deadline | 复用现有 1200 秒 EVM 策略 |
+| `amountOutMin` | 忽略合约固定 10% 容差；复用 `computeExactInputAmountOutMin()` 按本地有效滑点计算 |
 | 费用 | 使用合约返回值，显示为聚合交易费，不套用 RouteFi UI 偏移 |
-| Route 缓存 | 首版不持久化 |
+| Route 缓存 | 独立内存 + `w.swapCache.v2/bsc-internal-aggregator`；只缓存 Route，不缓存最终报价/交易 |
+| Route 刷新 | cache hit 前台固定 Route 重报价；common-token Route 后台 100ms debounce、最多每 30s 静默发现 |
 | 授权管理 | 功能启用时以独立聚合角色收录 Executor |
 | 失败回退 | 仅真实官方直连币对可回退；不得进入 RouteFi |
 | 合约源码 | 非前端门禁 |
