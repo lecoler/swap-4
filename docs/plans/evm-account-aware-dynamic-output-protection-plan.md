@@ -135,13 +135,13 @@ Route 进行只读验证，观测到：
 3. 自动模式使用模拟实际到账生成账户模拟自动滑点，再由现有统一公式与 submit policy 计算
    展示/执行 `amountOutMin`，避免重复叠加 Handler 税率或 FST 执行缓冲。
 4. 金额、账户、链、Route、recipient、fee mode 或 allowance 变化后，旧结果不能提交。
-5. 模拟在报价准备阶段后台执行；点击按钮不新增独立 `eth_call`，快照尚未 fresh 时只等待已启动
-   任务。
+5. 模拟在报价准备阶段后台执行；点击按钮不新增独立 `eth_call`。兼容执行上下文已有成功缓存时直接
+   提交并静默刷新，首次模拟没有缓存时才等待已启动任务。
 6. 首次授权时先完成授权并等待 receipt，再模拟实际到账，然后才开放 Swap。
 7. 保留最终 `eth_estimateGas` 作为发送前的链上可执行门禁。
 8. 只有自动模式启动模拟；关闭自动模式后不发起、续用或展示账户模拟结果。
-9. 模拟失败明确回退既有自动滑点；既有自动来源也不可用时回退已保存手动值，并用 CTA
-   明示实际执行滑点。
+9. 当前 identity 从未成功模拟时，失败明确回退既有自动滑点；既有自动来源也不可用时回退已
+   保存手动值，并用 CTA 明示实际执行滑点。已有成功缓存的临时重验失败继续使用缓存。
 10. 模拟失败时不把 `amountOutMin` 降为零，也不把 Handler 候补伪装成账户模拟结果。
 11. 对动态扣除、市场缓冲、有效自动滑点和来源分别建模；交易详情只展示最终有效滑点与最小
     接收，内部来源和动态扣除不单独占行。
@@ -181,7 +181,7 @@ Route 进行只读验证，观测到：
 | 报价/执行 identity | `swap-submit-quote-key.ts`、`swap-async-context.ts`、`swap-allowance-snapshot.ts` 中的 `buildSwapTradeContextKey()` | quote identity 继续绑定 seed slippage；最小扩展现有 trade context key 纳入 protection source/revision/digest，不创建平行提交 identity |
 | 余额门禁 | 现有 Swap `payBalance`、`balanceReady` 与 readiness precheck | 只消费同上下文余额快照；不在模拟或点击阶段新增余额读取 |
 | 调度与竞态 | `use-swap-refresh-effect.ts`、`swap-refresh-runtime.ts`、`globalRefreshScheduler`、`swap-async-context.ts` | 增加一个模拟 dirty/ready key 和 in-flight；复用 visibility、latest-wins、现有 100ms 输入 debounce 与上下文取消 |
-| 提交会话 | `tx/swap-submit-attempt.ts`、`use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts` | 把账户模拟状态接入现有 waitingDependencies；点击只等待已启动任务，不新增提交状态机 |
+| 提交会话 | `tx/swap-submit-attempt.ts`、`use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts` | 把账户模拟状态接入现有 waitingDependencies；兼容执行上下文有缓存时直接提交，无缓存时只等待已启动任务，不新增提交状态机 |
 | CTA | `components/submit/SwapSubmitAction.tsx`、`SwapPanel.tsx`、现有 action model | 复用单一语义按钮与 `submitText` 通道；账户模拟保持后台静默，仅手动候补扩展实际滑点文案，不新建按钮组件 |
 | Gas 与错误 | `submit-precheck.ts`、`contract-error.ts`、`errors.ts` | 继续使用最终 `eth_estimateGas`、20% GasLimit 缓冲、确定性错误解析和基础设施 fallback |
 | 交易发送与跟踪 | `swap-routefi-submit-runtime.ts`、`submit-tracking.ts`、通知/历史模块 | 不改变真实发送与记录边界；模拟模块从类型上不能持有 wallet send 能力 |
@@ -347,8 +347,10 @@ interface EffectiveSlippageResolution {
 解析规则：
 
 1. 自动关闭：直接返回用户手动值和 `manual`，不得启动账户模拟。
-2. 自动开启且账户模拟 ready：返回 `accountAutoSlippageBps` 和 `account-simulation`。
-3. 账户模拟失败/不适用，且当前 `resolveAutoSlippageState(...).available=true`：返回既有自动
+2. 自动开启且账户模拟 ready，或兼容执行上下文正在/等待重验且存在 last-known-good：返回
+   `accountAutoSlippageBps` 和 `account-simulation`。
+3. 当前 identity 没有成功缓存、账户模拟失败/不适用，且当前
+   `resolveAutoSlippageState(...).available=true`：返回既有自动
    值和 `legacy-auto`。
 4. 两级自动来源均不可用：返回已保存手动值和 `manual-fallback`；不把自动开关持久化为关闭。
 5. `manual-fallback` 是明确的降级状态，不得伪装成自动计算成功。
@@ -390,7 +392,7 @@ interface AccountAwareOutputSnapshot {
 chainId + account + swapExecutor + tokenIn + tokenOut + amountIn + feeMode
 + routeHash + recipient + seedQuoteKey + feeConfigVersion
 + allowanceContextKey + allowanceRevision
-+ accountAutoSlippageBps
++ quotedAmountOut
 ```
 
 `allowanceContextKey` 和 `allowanceRevision` 必须直接取当前 ready 的
@@ -402,11 +404,16 @@ Native 输入沿用现有“无需 allowance”的分支，并使用稳定的 na
 
 - 切链、切账户、切币、换向、金额变化、Route 变化、recipient 变化立即失效。
 - allowance mode/revision、fee mode/config 或 SwapExecutor identity 变化立即失效。
-- 页面隐藏可停止刷新，但过期快照不得在恢复后直接提交。
+- 只有固定 Route 报价刷新导致 `quotedAmountOut` 变化、其余账户/金额/Route/recipient/allowance
+  上下文均一致时，可把旧快照降级为 last-known-good bps；必须按当前 quote 重建 FinalQuote，旧
+  snapshot identity 不能冒充新结果。
+- 页面隐藏可停止刷新；恢复后兼容执行上下文的 last-known-good 可继续提交，同时由原 refresh lane
+  静默重验。
 - 快照 freshness 建议使用当前链现有 executable freshness；同时最多跨一个新区块。若实现时
   无法无额外轮询取得可靠 block number，则使用 `2 × expectedBlockTimeMs` 且上限 30 秒，
   并在最终 `eth_estimateGas` 前要求当前 identity 完全一致。
-- stale 快照可短暂保留为低强调展示，但不得生成 calldata 或开放最终提交。
+- stale 快照只在 identity 完全一致时保留，可继续驱动 effective slippage、已派生 FinalQuote 和
+  最终提交；identity/allowance revision 变化必须立即失效。
 - 不写入 IndexedDB/localStorage，刷新页面后重新模拟。
 - 自动滑点关闭时立即使快照失效并取消其写回资格；重新开启后必须重新模拟。
 
@@ -435,10 +442,10 @@ blocked
 | `waiting_quote` | 等待同上下文固定 Route/executable quote |
 | `waiting_balance` | 不模拟，不允许越过余额门禁 |
 | `waiting_allowance` | 只开放现有授权动作，不构造 Swap |
-| `simulating` | 后台执行，不改写交易按钮或详情文案；提交意图可等待当前 in-flight |
+| `simulating` | 后台执行，不改写交易按钮或详情文案；有 last-known-good 时可直接提交，无缓存时等待当前 in-flight |
 | `ready` | 发布账户模拟自动滑点，由统一公式生成 FinalQuote |
-| `stale` | 同 identity 保留 last-known-good 滑点和已派生 FinalQuote，后台静默重验；旧值不能提交 |
-| `unavailable` | 账户模拟不可用；立即解析既有自动滑点，仍不可用则使用手动候补 |
+| `stale` | 兼容执行上下文保留 last-known-good bps，后台静默重验并允许用当前 quote 重建后提交 |
+| `unavailable` | 有兼容执行上下文 last-known-good 时继续使用并按冷却重试；从未成功时才解析既有自动/手动候补 |
 | `blocked` | 模拟成功但实际到账为零，或账户模拟自动滑点超过 80% |
 
 ### 7.2 正常 allowance 已满足
@@ -490,11 +497,14 @@ approve+swap 原子合并”的前置条件，且授权完成后不得自动替�
 
 按钮点击不得创建新的模拟 RPC：
 
-- `ready`：立即消费同 identity 快照。
-- `simulating`：记录提交意图，只等待已经启动的 promise；ready 后自动继续同一次提交会话。
-- `stale`：触发现有后台 refresh revision，点击会话等待后台重新注册的任务。
-- `unavailable`：不无限等待模拟；立即按“既有自动滑点 → 手动候补”完成本次来源解析。
-- identity 变化：取消提交意图，不能让旧响应继续。
+- `ready`：立即消费当前执行上下文快照。
+- `simulating`：有兼容执行上下文 last-known-good 时立即消费缓存；首次模拟没有缓存时只等待已经启动的
+  promise，ready 后自动继续同一次提交会话。
+- `stale`：触发现有后台 refresh revision，但点击会话直接消费兼容执行上下文缓存，不等待最新快照。
+- `unavailable`：有兼容执行上下文 last-known-good 时继续消费缓存并按冷却重试；没有成功缓存时才立即按
+  “既有自动滑点 → 手动候补”完成本次来源解析。
+- 账户、金额、Route、recipient 或 allowance 上下文变化：取消提交意图，不能让旧响应继续；
+  固定 Route 仅 `Q` 变化时允许复用 bps，但必须按当前 quote 重建 FinalQuote。
 
 上述等待必须接入现有 `SubmitAttempt.waitingDependencies` 和
 `swap-submit-readiness.ts`。页面不得新增 `simulationSubmitting` 一类并行提交状态，也不得在
@@ -548,8 +558,10 @@ scheduler、第二套 visibility listener 或独立页面 effect 状态机。
 7. 页面不可见、金额无效、自动模式关闭或进入钱包签名阶段时暂停新模拟；自动模式关闭还要
    递增 revision，禁止已发请求回写。
 8. transport fallback 串行执行，不向多个 RPC 并发泄露同一未签名交易意图。
-9. last-known-good 只用于同 identity、自动模式仍开启时的短暂展示和保持已派生 FinalQuote，
-   不能延长执行 freshness；后台重验不得改变普通 CTA 文案。
+9. last-known-good 只用于兼容执行上下文、自动模式仍开启时的展示和提交；fixed Route 仅 `Q`
+   刷新时必须按当前 quote 重建 FinalQuote。freshness 到期只触发后台重验，不再作为提交门禁。
+   账户、金额、Route、recipient 或 allowance revision 变化仍立即失效，最终
+   `eth_estimateGas` 继续承担发送前链上可执行校验；后台重验不得改变普通 CTA 文案。
 10. 新增的 domain 模拟函数由现有 `swap-refresh-runtime` lazy 边界加载，不得静态进入 App 壳、
     Solana 或首屏品牌 chunk；不增加独立 hook/runtime 入口。
 11. 实施后重新测量首笔报价与 CTA ready 时间；账户模拟不计入基础 Route 报价首字节，但应单独
@@ -576,16 +588,18 @@ accountSimulationOutcome
 | 滑点 | 模拟成功显示 `12.01%（自动）`；该值就是当前有效自动滑点 |
 | 税率 | 保留现有 Handler/第三方买、卖、转税率 pills，不把它们伪装成用户态最终税率 |
 | 最小接收数量 | 使用现有共享公式按正常报价和当前有效滑点计算，不直接读取模拟快照；FST 的执行专用额外缓冲仍只存在于最终 calldata |
-| 状态 | 首次模拟和 freshness 重验均在后台进行，不在交易按钮或详情中显示模拟 loading；同 identity 重验保持 last-known-good 展示 |
+| 状态 | 首次模拟和 freshness 重验均在后台进行，不在交易按钮或详情中显示模拟 loading；兼容执行上下文重验保持 last-known-good 展示 |
 
 内部仍分别维护来源、账户动态扣除和市场缓冲，用于计算、降级、提交 identity 与诊断；这些字段
 不在交易详情展示，也不能统一命名为“利润税”。
 
 ### 9.2 CTA
 
-- `simulating`：保持既有普通 CTA 文案，不因后台模拟自动切换 loading；用户主动提交后仍可由
-  既有 `waitingDependencies` 等待已启动任务。
-- 账户模拟失败但既有自动滑点可用：使用既有 CTA 规则，不要求用户再次点击。
+- `simulating`：保持既有普通 CTA 文案，不因后台模拟自动切换 loading；有兼容执行上下文
+  last-known-good 时用户主动提交直接消费缓存，没有缓存时才由既有 `waitingDependencies` 等待
+  已启动任务。
+- 当前 identity 没有成功缓存、账户模拟失败但既有自动滑点可用：使用既有 CTA 规则，不要求
+  用户再次点击；已有缓存的重验失败继续使用账户模拟 CTA。
 - 两级自动来源都不可用、正在使用 `manual-fallback`，且不存在更高优先级状态时：按钮文案
   必须为“以 XXX% 滑点执行交易”，其中 `XXX%` 来自用户已保存手动值的现有格式化函数，
   例如“以 0.5% 滑点执行交易”。
@@ -593,7 +607,8 @@ accountSimulationOutcome
   “滑点较高，继续交易”，`manual-fallback` 仍显示明确滑点值的文案。
 - 超过 80%：禁用并显示“动态扣除过高，无法建立最低保护”。
 - 模拟确定性或 transport 失败：记录统一分类，不暴露 RPC URL、完整 calldata 或内部地址；
-  UI 立即进入既有自动/手动候补，不显示虚假 `0%` 或永久卡在 loading。
+  没有成功缓存时 UI 立即进入既有自动/手动候补；已有兼容执行上下文缓存时继续使用，不显示
+  虚假 `0%` 或永久卡在 loading。
 - allowance 不足：继续优先显示现有授权 CTA，不被模拟状态覆盖。
 
 CTA 文案仍遵守既有优先级：连接钱包、切换网络、余额不足、授权、报价、提交中和硬
@@ -616,10 +631,10 @@ CTA 文案仍遵守既有优先级：连接钱包、切换网络、余额不足�
 | allowance 不足 | 复用现有分步授权；仅当前需授权后模拟的 context 禁止 approve+swap 原子批次 |
 | `simulatedAmountOut = 0` | 标记 blocked，不允许 `minOut=0` |
 | 账户模拟自动滑点 > 80% | 标记 blocked，不通过 clamp 或较低候补值静默放行 |
-| `INSUFFICIENT_OUTPUT` 且诊断 minOut 已为 1 | 不继续降低诊断值；标记 unavailable 并回退既有自动逻辑 |
-| 其他代币/adapter 确定性 revert | 使用现有错误解析且不换 RPC；账户模拟 unavailable，回退既有自动逻辑 |
-| 网络、超时、限流、GasCap | endpoint 串行 fallback 全失败后，回退既有自动逻辑 |
-| 返回 ABI 无法解码 | 当前链/版本能力 unavailable，回退既有自动逻辑 |
+| `INSUFFICIENT_OUTPUT` 且诊断 minOut 已为 1 | 不继续降低诊断值；标记 unavailable；有兼容执行上下文缓存则保留，否则回退既有自动逻辑 |
+| 其他代币/adapter 确定性 revert | 使用现有错误解析且不换 RPC；账户模拟 unavailable；有兼容执行上下文缓存则保留，否则回退 |
+| 网络、超时、限流、GasCap | endpoint 串行 fallback 全失败后，有兼容执行上下文缓存则保留，否则回退既有自动逻辑 |
+| 返回 ABI 无法解码 | 当前链/版本能力 unavailable；有兼容执行上下文缓存则保留，否则回退既有自动逻辑 |
 | recipient 变化 | 旧快照立即失效并重新模拟 |
 | 账户或网络变化 | 取消 in-flight 结果写回和提交意图 |
 | 模拟后链上状态变化 | 短 freshness + 1% 缓冲 + 最终 `eth_estimateGas` |
@@ -627,7 +642,8 @@ CTA 文案仍遵守既有优先级：连接钱包、切换网络、余额不足�
 | 既有自动滑点也 unavailable | 使用用户手动值并显示“以 XXX% 滑点执行交易” |
 
 除“成功解码但实际到账为零”或“成功结果推导出的自动滑点超过 80%”外，所有只读模拟错误都
-归入 `unavailable` 并执行降级，不得因为 RPC/ABI/合约 revert 把可由现有逻辑继续尝试的交易
+归入 `unavailable`；兼容执行上下文有 last-known-good 时继续使用缓存，没有时才执行降级。不得因为
+RPC/ABI/合约 revert 把可由现有逻辑继续尝试的交易
 直接锁死。降级后的真实交易仍必须通过最终 `eth_estimateGas`，因此回退不等于保证成交。
 
 实现必须从类型上隔离模拟与发送：
@@ -728,7 +744,8 @@ RPC 与 Q/A 纯计算的专属测试文件。不得为 allowance、CTA 或提交
 - 动态扣除 ceil 与最终最小接收 floor 边界不会低估保护。
 - 账户模拟自动滑点恰好 80% 可进入既有高风险流程；超过 80% 被阻止。
 - Handler 税率不会在模拟结果上重复叠加。
-- 模拟失败优先使用 `legacy-auto`；其 `available=false` 时使用 `manual-fallback`。
+- 当前 identity 从未成功模拟时，模拟失败优先使用 `legacy-auto`；其 `available=false` 时使用
+  `manual-fallback`。已有 last-known-good 时不得降级。
 - 普通 Route 的 calldata 最小接收使用 `S`；FST Route 仍只由现有 submit policy 使用
   `S + 1000 bps`，模拟模块不重复叠加。
 
@@ -740,8 +757,9 @@ RPC 与 Q/A 纯计算的专属测试文件。不得为 allowance、CTA 或提交
 - 快速输入 `1 → 10 → 100` 只有最后结果可以写回。
 - 页面隐藏、切模式和断开钱包会停止新请求。
 - 自动滑点关闭时从不发起 `eth_call`，已有响应也不能写回；重新开启后发起新模拟。
-- stale 值可以展示并保留同 identity 已派生的 FinalQuote，但不能提交；重验完成后按新值重建。
-- 点击发生在 simulating 时只等待已有任务，不新增 RPC。
+- stale 值可以展示；兼容执行上下文直接按当前 quote 重建 FinalQuote 并提交，重验完成后按新值
+  再次重建。
+- 点击发生在 simulating 时，有 last-known-good 则直接提交，否则只等待已有任务；两者都不新增 RPC。
 - 账户模拟直接复用现有 allowance context/revision；金额变化只比较 raw allowance，不新增读取。
 
 ### 12.3 RPC 与错误测试
@@ -750,7 +768,8 @@ RPC 与 Q/A 纯计算的专属测试文件。不得为 allowance、CTA 或提交
 - 不进入 Multicall/Batch，不调用任何钱包发送接口。
 - transport/GasCap 可串行 fallback，确定性 revert 不换节点。
 - ABI 解码失败、空 revert、token custom error 和 RouteFi error 正确分类。
-- 模拟失败后进入既有自动逻辑；既有自动也不可用时进入手动候补，不永久 loading。
+- 没有成功缓存时，模拟失败后进入既有自动逻辑；既有自动也不可用时进入手动候补，不永久
+  loading。已有兼容执行上下文 last-known-good 时，暂时失败继续使用缓存。
 - allowance 不足不会启动必失败模拟。
 - Native input 带正确 `value`，ERC-20 input 的 `value=0`。
 
@@ -849,8 +868,11 @@ RPC 与 Q/A 纯计算的专属测试文件。不得为 allowance、CTA 或提交
       模拟流程没有额外 allowance RPC 或第二份授权状态机。
 - [ ] 点击路径不新增余额、allowance、Gas Price 或独立模拟 RPC。
 - [ ] 当前有效滑点超过 10% 使用 warning；账户模拟值超过 80% 阻止自动提交。
-- [ ] 模拟失败回退既有自动滑点；其也 unavailable 时使用已保存手动值，CTA 显示
-      “以 XXX% 滑点执行交易”。
+- [ ] 兼容执行上下文已成功模拟后，freshness 到期、fixed Route `Q` 刷新或暂时失败继续使用缓存，
+      按当前 quote 重建 FinalQuote 且提交不等待新模拟快照；
+      identity/allowance revision 变化和新 blocked 结果仍立即失效。
+- [ ] 当前 identity 从未成功模拟时，失败回退既有自动滑点；其也 unavailable 时使用已保存手动
+      值，CTA 显示“以 XXX% 滑点执行交易”。
 - [ ] 降级不会把 minOut 降为零，不把既有自动或手动候补伪装成账户模拟成功。
 - [ ] 普通 common-token、手动滑点、内盘、V2 子币、Wrap 和 Liquidity 无回归。
 - [ ] 账户模拟值发布后不改变 seed quote key、不重新触发 Route 发现；旧 simulation digest 不能
@@ -917,13 +939,18 @@ Handler/第三方自动滑点和现有 FinalQuote，不回滚数据库、不迁�
 `0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a` 卖出到 USDT 验证：当前连接钱包在输入
 `1` 与 `100` 时内部账户动态扣除均为 `11.08%`，界面显示账户模拟自动滑点 `12.08%`，高滑点
 warning 正常；全程未弹签名、未发送交易，页面无项目自身 console error。15 秒 freshness 到期
-重验期间继续显示同 identity 的 last-known-good `12.08%` 并保持普通 CTA，后台静默刷新；提交
-readiness 仍等待 fresh 快照，避免 UI 暂时回落到旧 `7.97%` 或频繁显示模拟 loading。
+重验期间继续显示兼容执行上下文的 last-known-good `12.08%` 并保持普通 CTA，后台静默刷新；
+提交 readiness 直接消费缓存，不等待最新快照，也不回落到旧 `7.97%` 或频繁显示模拟 loading。
 
 本次静默刷新改动完成后再次用同一网页与输入 `1` 回归，当前链上结果为 `12.49%（自动）`；
 连续 18 秒、每 500ms 共 36 次采样均保持“滑点较高，继续交易”，未出现模拟 loading，详情中
 没有来源或动态扣除项，项目自身 console error 为零。数值随账户和链上状态变化，不作为固定
-断言；自动化与人工验收固定断言的是 last-known-good、CTA 稳定性和 fresh 提交门禁。
+断言；自动化与人工验收固定断言的是 last-known-good、CTA 稳定性、兼容执行上下文缓存可提交、
+固定 Route 仅 `Q` 刷新时按当前 quote 重建 FinalQuote，以及关键执行上下文变化后的严格失效门禁。
+
+本次缓存提交修正后，同一页面输入 `1` 的新结果在 `12.55%`、`12.53%` 间随成功重验正常更新；
+连续 37 秒共 74 次采样未出现 Handler `7.97%` 回退，交易按钮始终 enabled 且保持高滑点 CTA，
+没有模拟 loading、详情诊断项或项目自身 console error。浏览器回归未点击交易按钮、未拉起钱包。
 
 仍待发布前人工验收：生产构建复核、recipient 变化、自动开关、需要新授权时的“授权确认 →
 重模拟 → Swap”以及用户另行授权的真实小额交易。剩余清单见

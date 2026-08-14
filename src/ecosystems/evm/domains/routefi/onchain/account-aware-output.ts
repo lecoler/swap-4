@@ -59,7 +59,12 @@ export type AccountAwareOutputState =
       lastKnownGood?: AccountAwareOutputSnapshot;
     }
   | { status: 'ready'; snapshot: AccountAwareOutputSnapshot }
-  | { status: 'unavailable'; identity: string; retryAt: number }
+  | {
+      status: 'unavailable';
+      identity: string;
+      retryAt: number;
+      lastKnownGood?: AccountAwareOutputSnapshot;
+    }
   | {
       status: 'blocked';
       identity: string;
@@ -74,7 +79,11 @@ export type AccountAwareOutputResolution =
   | { status: 'pending'; identity: string; lastKnownGood?: AccountAwareOutputSnapshot }
   | { status: 'waiting-allowance'; identity: string }
   | { status: 'ready'; snapshot: AccountAwareOutputSnapshot }
-  | { status: 'unavailable'; identity: string }
+  | {
+      status: 'unavailable';
+      identity: string;
+      lastKnownGood?: AccountAwareOutputSnapshot;
+    }
   | Extract<AccountAwareOutputState, { status: 'blocked' }>;
 
 export interface AccountAwareAutoSlippageResult {
@@ -212,6 +221,27 @@ export function buildAccountAwareOutputRequest(input: {
   };
 }
 
+export function isAccountAwareOutputSnapshotCompatible(
+  request: AccountAwareOutputRequest,
+  snapshot: AccountAwareOutputSnapshot,
+): boolean {
+  if (!isRouteFiOnchainRawQuote(request.quote.raw)) return false;
+  const raw = request.quote.raw;
+  return snapshot.chainId === request.chainId
+    && normalize(snapshot.account) === normalize(request.account)
+    && normalize(snapshot.swapExecutor) === normalize(raw.config.contracts.swapExecutor)
+    && normalize(snapshot.tokenIn) === normalize(raw.params.tokenIn)
+    && normalize(snapshot.tokenOut) === normalize(raw.params.tokenOut)
+    && snapshot.amountIn === raw.params.amountIn.toString()
+    && snapshot.feeMode === raw.params.feeMode
+    && normalize(snapshot.routeHash) === normalize(raw.quote.route.routeHash)
+    && normalize(snapshot.recipient) === normalize(request.recipient)
+    && snapshot.seedQuoteKey === request.quote.requestKey
+    && snapshot.feeConfigVersion === getChain(request.chainId).feeConfigVersion
+    && snapshot.allowanceContextKey === request.allowanceContextKey
+    && snapshot.allowanceRevision === request.allowanceRevision;
+}
+
 export function resolveAccountAwareOutputState(
   request: AccountAwareOutputRequest | undefined,
   state: AccountAwareOutputState,
@@ -224,14 +254,34 @@ export function resolveAccountAwareOutputState(
       : {
           status: 'pending',
           identity: request.identity,
-          // 只用于重验期间稳定展示；提交 readiness 仍把 pending 视为不可执行。
+          // 兼容执行上下文的 stale-while-revalidate 快照继续用于展示、FinalQuote 和提交；
+          // 新结果只在重验完成后替换它。
           lastKnownGood: state.snapshot,
         };
   }
+  if (
+    state.status === 'ready'
+    && isAccountAwareOutputSnapshotCompatible(request, state.snapshot)
+  ) {
+    return {
+      status: 'pending',
+      identity: request.identity,
+      lastKnownGood: state.snapshot,
+    };
+  }
   if (state.status === 'unavailable' && state.identity === request.identity) {
+    const lastKnownGood = state.lastKnownGood
+      && isAccountAwareOutputSnapshotCompatible(request, state.lastKnownGood)
+      ? state.lastKnownGood
+      : undefined;
+    if (!lastKnownGood) {
+      return state.retryAt > now
+        ? { status: 'unavailable', identity: request.identity }
+        : { status: 'pending', identity: request.identity };
+    }
     return state.retryAt > now
-      ? { status: 'unavailable', identity: request.identity }
-      : { status: 'pending', identity: request.identity };
+      ? { status: 'unavailable', identity: request.identity, lastKnownGood }
+      : { status: 'pending', identity: request.identity, lastKnownGood };
   }
   if (state.status === 'blocked' && state.identity === request.identity) {
     return state.retryAt > now
@@ -239,10 +289,14 @@ export function resolveAccountAwareOutputState(
       : { status: 'pending', identity: request.identity };
   }
   if (state.status === 'simulating' && state.identity === request.identity) {
+    const lastKnownGood = state.lastKnownGood
+      && isAccountAwareOutputSnapshotCompatible(request, state.lastKnownGood)
+      ? state.lastKnownGood
+      : undefined;
     return {
       status: 'pending',
       identity: request.identity,
-      lastKnownGood: state.lastKnownGood,
+      lastKnownGood,
     };
   }
   if (state.status === 'waiting-allowance' && state.identity === request.identity) return state;
@@ -254,13 +308,17 @@ export function accountAwareOutputResolutionKey(resolution: AccountAwareOutputRe
     case 'ready':
       return `ready:${resolution.snapshot.identity}:${resolution.snapshot.accountAutoSlippageBps}`;
     case 'unavailable':
-      return `unavailable:${resolution.identity}`;
+      return resolution.lastKnownGood
+        ? `unavailable:${resolution.identity}:${resolution.lastKnownGood.accountAutoSlippageBps}`
+        : `unavailable:${resolution.identity}`;
     case 'blocked':
       return `blocked:${resolution.identity}:${resolution.reason}`;
     case 'waiting-allowance':
       return `pending:${resolution.identity}`;
     case 'pending':
-      return `pending:${resolution.identity}`;
+      return resolution.lastKnownGood
+        ? `pending:${resolution.identity}:${resolution.lastKnownGood.accountAutoSlippageBps}`
+        : `pending:${resolution.identity}`;
     default:
       return 'ineligible';
   }

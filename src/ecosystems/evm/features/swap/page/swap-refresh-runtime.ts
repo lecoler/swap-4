@@ -679,21 +679,25 @@ export async function runSwapRefreshRuntime(
           && accountRequest.allowanceReady
           && accountRequest.allowanceSufficient
         ) {
-          // 首次模拟没有可执行保护值时才清空；同一 identity 的 freshness 重验继续保留
-          // last-known-good 派生的 FinalQuote，避免后台刷新引起按钮和详情抖动。
+          // 首次模拟没有可执行保护值时才清空；兼容执行上下文的 freshness / Q 重验
+          // 继续保留 last-known-good 派生值，避免后台刷新引起按钮和详情抖动。
           if (!input.accountAwareOutputResolution.lastKnownGood) input.setFinalQuote(undefined);
-          input.setAccountAwareOutputState((current) => ({
-            status: 'simulating',
-            identity: accountRequest.identity,
-            startedAt: Date.now(),
-            lastKnownGood: current.status === 'ready'
+          const lastKnownGood = input.accountAwareOutputResolution.lastKnownGood;
+          input.setAccountAwareOutputState((current) => {
+            const currentLastKnownGood = current.status === 'ready'
               && current.snapshot.identity === accountRequest.identity
               ? current.snapshot
-              : current.status === 'simulating'
+              : (current.status === 'simulating' || current.status === 'unavailable')
                 && current.identity === accountRequest.identity
                 ? current.lastKnownGood
-                : undefined,
-          }));
+                : undefined;
+            return {
+              status: 'simulating',
+              identity: accountRequest.identity,
+              startedAt: Date.now(),
+              lastKnownGood: lastKnownGood ?? currentLastKnownGood,
+            };
+          });
           const { simulateAccountAwareOutput } = await import(
             '../../../domains/routefi/onchain/account-aware-output-simulation',
           );
@@ -703,7 +707,11 @@ export async function runSwapRefreshRuntime(
             || input.latestAccountAwareOutputIdentityRef.current !== accountRequest.identity
             || !sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current)
           ) return;
-          input.setAccountAwareOutputState(outcome);
+          input.setAccountAwareOutputState(
+            outcome.status === 'unavailable' && lastKnownGood
+              ? { ...outcome, lastKnownGood }
+              : outcome,
+          );
           return;
         }
         input.setFinalQuote(nextFinalQuote);

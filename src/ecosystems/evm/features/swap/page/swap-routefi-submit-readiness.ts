@@ -91,10 +91,7 @@ export async function preparePostApprovalRouteFiSubmit(
     // final decision。否则 controller 会先结束，旧 required plan 会再次覆盖 CTA。
     const accountProtectionReady = current.submitIntent !== 'swap'
       || !current.accountProtectionRequired
-      || (
-        current.accountProtectionReady !== false
-        && (current.accountProtectionExpiresAt === undefined || current.accountProtectionExpiresAt > Date.now())
-      );
+      || current.accountProtectionReady !== false;
     if (current.allowanceReady !== false && accountProtectionReady && current.finalQuote) return true;
     await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
   }

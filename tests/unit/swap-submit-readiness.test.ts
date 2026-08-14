@@ -66,7 +66,7 @@ describe('waitForExistingSubmitReadiness', () => {
     expect(input.setError).toHaveBeenCalledWith('');
   });
 
-  it('waits for account protection only for the swap intent', async () => {
+  it('waits only until account protection has one usable snapshot for the swap intent', async () => {
     vi.useFakeTimers();
     const input = {
       submitIntent: 'swap',
@@ -79,7 +79,6 @@ describe('waitForExistingSubmitReadiness', () => {
     } as unknown as UseSwapSubmitInput;
     const waiting = waitForExistingSubmitReadiness(() => input, Date.now() + 1_000);
     input.accountProtectionReady = true;
-    input.accountProtectionExpiresAt = Date.now() + 1_000;
     await vi.advanceTimersByTimeAsync(16);
     await expect(waiting).resolves.toBe(true);
 

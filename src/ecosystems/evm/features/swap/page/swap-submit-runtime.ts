@@ -105,7 +105,6 @@ export interface UseSwapSubmitInput {
   quoteSlippageBps?: number;
   accountProtectionRequired?: boolean;
   accountProtectionReady?: boolean;
-  accountProtectionExpiresAt?: number;
   accountProtectionIdentity?: string;
   accountProtectionSource?: string;
   latestAccountAwareOutputIdentityRef?: { current: string };
@@ -389,7 +388,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<void | '
         input.accountProtectionReady !== false
         && Boolean(input.accountProtectionIdentity)
         && input.latestAccountAwareOutputIdentityRef?.current === input.accountProtectionIdentity
-        && (input.accountProtectionExpiresAt === undefined || input.accountProtectionExpiresAt > Date.now())
       );
       if (!protectionCurrent) {
         input.setFinalQuote(undefined);

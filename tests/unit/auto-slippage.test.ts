@@ -207,6 +207,20 @@ describe('auto slippage', () => {
       autoSlippageEnabled: true,
       manualSlippageBps: 50,
       legacyAuto: legacy,
+      accountOutput: {
+        status: 'unavailable',
+        identity: 'x',
+        lastKnownGood: { accountAutoSlippageBps: 1_201 } as never,
+      },
+    })).toMatchObject({
+      slippageBps: 1_201,
+      source: 'account-simulation',
+      accountSimulationVerified: false,
+    });
+    expect(resolveEffectiveSlippage({
+      autoSlippageEnabled: true,
+      manualSlippageBps: 50,
+      legacyAuto: legacy,
       accountOutput: { status: 'unavailable', identity: 'x' },
     })).toMatchObject({ slippageBps: 350, source: 'legacy-auto' });
     expect(resolveEffectiveSlippage({

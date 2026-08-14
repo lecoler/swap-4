@@ -156,11 +156,15 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   SwapExecutor/Route/金额/recipient 和诊断性 `userMinOut=1` 得到 `A`，以报价 `Q` 与 `A`
   的向上取整差值加 100 bps 生成 effective 自动滑点；seed slippage 继续维持 quote/Route key，
   最小接收与 FST 执行缓冲仍复用原统一公式和 submit policy。模拟只在自动模式、余额和现有
-  allowance snapshot 就绪时执行，结果只存内存并绑定完整身份；失败回退既有自动，再失败回退
-  已保存手动值并由 CTA 明示百分比。授权不足先走现有分步授权和 receipt 后复查，不使用当前
-  交易的 approve+swap 原子批次。同 identity freshness 到期后保留 last-known-good 滑点和已派生
-  FinalQuote，在后台静默重验，不改变普通交易按钮；详情只显示有效滑点和最小接收，不展示
-  模拟来源或账户动态扣除。本地真实 BSC 静默刷新回归已记录；生产发布、授权后重验和真实小额
+  allowance snapshot 就绪时执行，结果只存内存并绑定完整身份；从未成功模拟时失败回退既有
+  自动，再失败回退已保存手动值并由 CTA 明示百分比。授权不足先走现有分步授权和 receipt 后
+  复查，不使用当前交易的 approve+swap 原子批次。相同交易上下文 freshness 到期、固定 Route 的
+  `Q` 刷新或重验暂时不可用时保留 last-known-good bps，在后台静默重验且允许直接提交；提交按
+  当前 quote 重建 FinalQuote，不等待最新模拟快照、不回滚 Handler，也不改变普通交易按钮；
+  账户/金额/Route/recipient/allowance revision 变化和新 blocked 结果仍立即
+  失效。详情只显示有效滑点和最小接收，不展示模拟来源或账户动态扣除。本地真实 BSC 静默刷新
+  回归已记录。本次修正后的 37 秒/74 次网页采样未出现 Handler 回退，CTA 始终 enabled；生产
+  发布、授权后重验和真实小额
   交易仍待验收。
 - EVM 代币选择支持常用、远程、自定义和榜单来源，地址展示使用 EIP-55；
   历史币对、余额、metadata、风险、K 线和交易缓存均按链及完整上下文隔离。

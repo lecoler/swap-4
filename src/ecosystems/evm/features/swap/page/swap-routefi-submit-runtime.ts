@@ -133,7 +133,6 @@ export async function runRouteFiSubmitRuntime({
       input.accountProtectionReady === false
       || !input.accountProtectionIdentity
       || input.latestAccountAwareOutputIdentityRef?.current !== input.accountProtectionIdentity
-      || (input.accountProtectionExpiresAt !== undefined && input.accountProtectionExpiresAt <= Date.now())
     )) {
       throw new Error('ROUTEFI_ACCOUNT_OUTPUT_STALE');
     }

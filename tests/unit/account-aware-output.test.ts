@@ -3,12 +3,14 @@ import {
   encodeFunctionResult,
 } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { SWAP_EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import {
   buildAccountAwareOutputRequest,
   computeAccountAwareAutoSlippage,
   resolveAccountAwareOutputState,
+  type AccountAwareOutputRequest,
+  type AccountAwareOutputSnapshot,
 } from '../../src/ecosystems/evm/domains/routefi/onchain/account-aware-output';
 import {
   clearAccountAwareOutputSimulationForTests,
@@ -117,6 +119,38 @@ function request(raw = rawQuote()) {
   });
   if (!result) throw new Error('Expected account-aware request');
   return result;
+}
+
+function snapshot(
+  current: AccountAwareOutputRequest,
+  overrides: Partial<AccountAwareOutputSnapshot> = {},
+): AccountAwareOutputSnapshot {
+  const raw = current.quote.raw as RouteFiOnchainRawQuote;
+  return {
+    schemaVersion: 1,
+    identity: current.identity,
+    chainId: current.chainId,
+    account: current.account,
+    swapExecutor: raw.config.contracts.swapExecutor,
+    tokenIn: raw.params.tokenIn,
+    tokenOut: raw.params.tokenOut,
+    amountIn: raw.params.amountIn.toString(),
+    feeMode: raw.params.feeMode,
+    routeHash: raw.quote.route.routeHash,
+    recipient: current.recipient,
+    seedQuoteKey: current.quote.requestKey,
+    feeConfigVersion: getChain(current.chainId).feeConfigVersion,
+    allowanceContextKey: current.allowanceContextKey,
+    allowanceRevision: current.allowanceRevision,
+    quotedAmountOut: current.quotedAmountOut.toString(),
+    simulatedAmountOut: '850',
+    dynamicDeductionBps: 1_500,
+    marketBufferBps: 100,
+    accountAutoSlippageBps: 1_600,
+    createdAt: 1,
+    expiresAt: 10,
+    ...overrides,
+  };
 }
 
 beforeEach(() => {
@@ -232,34 +266,11 @@ describe('account-aware automatic slippage', () => {
     await expect(second).resolves.toMatchObject({ status: 'ready' });
   });
 
-  it('does not consume an expired snapshot for the same identity', () => {
+  it('keeps an expired snapshot available while the same identity revalidates', () => {
     const current = request();
     expect(resolveAccountAwareOutputState(current, {
       status: 'ready',
-      snapshot: {
-        schemaVersion: 1,
-        identity: current.identity,
-        chainId: 56,
-        account,
-        swapExecutor: (current.quote.raw as RouteFiOnchainRawQuote).config.contracts.swapExecutor,
-        tokenIn: ZERO_ADDRESS,
-        tokenOut: tokenOutAddress,
-        amountIn: '100',
-        feeMode: FeeMode.FROM_INPUT,
-        routeHash,
-        recipient,
-        seedQuoteKey: 'quote-key',
-        feeConfigVersion: '1',
-        allowanceContextKey: current.allowanceContextKey,
-        allowanceRevision: 0,
-        quotedAmountOut: '1000',
-        simulatedAmountOut: '850',
-        dynamicDeductionBps: 1_500,
-        marketBufferBps: 100,
-        accountAutoSlippageBps: 1_600,
-        createdAt: 1,
-        expiresAt: 10,
-      },
+      snapshot: snapshot(current),
     }, 11)).toMatchObject({
       status: 'pending',
       identity: current.identity,
@@ -269,11 +280,7 @@ describe('account-aware automatic slippage', () => {
 
   it('keeps the previous display snapshot while the same identity is revalidating', () => {
     const current = request();
-    const previous = {
-      schemaVersion: 1 as const,
-      identity: current.identity,
-      accountAutoSlippageBps: 1_600,
-    } as never;
+    const previous = snapshot(current);
     expect(resolveAccountAwareOutputState(current, {
       status: 'simulating',
       identity: current.identity,
@@ -283,6 +290,64 @@ describe('account-aware automatic slippage', () => {
       status: 'pending',
       identity: current.identity,
       lastKnownGood: { accountAutoSlippageBps: 1_600 },
+    });
+  });
+
+  it('keeps the last successful snapshot when a background refresh is temporarily unavailable', () => {
+    const current = request();
+    const previous = snapshot(current);
+    const unavailable = {
+      status: 'unavailable' as const,
+      identity: current.identity,
+      retryAt: 100,
+      lastKnownGood: previous,
+    };
+
+    expect(resolveAccountAwareOutputState(current, unavailable, 50)).toMatchObject({
+      status: 'unavailable',
+      identity: current.identity,
+      lastKnownGood: { accountAutoSlippageBps: 1_600 },
+    });
+    expect(resolveAccountAwareOutputState(current, unavailable, 101)).toMatchObject({
+      status: 'pending',
+      identity: current.identity,
+      lastKnownGood: { accountAutoSlippageBps: 1_600 },
+    });
+  });
+
+  it('keeps the cached slippage while the same route refreshes its quoted output', () => {
+    const previousRequest = request(rawQuote(1_000n));
+    const refreshedRequest = request(rawQuote(1_100n));
+    expect(refreshedRequest.identity).not.toBe(previousRequest.identity);
+
+    expect(resolveAccountAwareOutputState(refreshedRequest, {
+      status: 'ready',
+      snapshot: snapshot(previousRequest),
+    })).toMatchObject({
+      status: 'pending',
+      identity: refreshedRequest.identity,
+      lastKnownGood: {
+        quotedAmountOut: '1000',
+        accountAutoSlippageBps: 1_600,
+      },
+    });
+  });
+
+  it('drops the cached slippage when the fixed route changes', () => {
+    const previousRequest = request(rawQuote(1_000n));
+    const refreshedRaw = rawQuote(1_100n);
+    refreshedRaw.quote.route = {
+      ...refreshedRaw.quote.route,
+      routeHash: `0x${'b'.repeat(64)}`,
+    };
+    const refreshedRequest = request(refreshedRaw);
+
+    expect(resolveAccountAwareOutputState(refreshedRequest, {
+      status: 'ready',
+      snapshot: snapshot(previousRequest),
+    })).toEqual({
+      status: 'pending',
+      identity: refreshedRequest.identity,
     });
   });
 });

@@ -64,7 +64,7 @@ export function resolveEffectiveSlippage(input: {
   }
   const accountSnapshot = input.accountOutput.status === 'ready'
     ? input.accountOutput.snapshot
-    : input.accountOutput.status === 'pending'
+    : input.accountOutput.status === 'pending' || input.accountOutput.status === 'unavailable'
       ? input.accountOutput.lastKnownGood
       : undefined;
   if (accountSnapshot) {

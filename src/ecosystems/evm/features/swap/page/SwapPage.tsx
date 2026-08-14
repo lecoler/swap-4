@@ -262,6 +262,12 @@ const INELIGIBLE_ACCOUNT_OUTPUT: AccountAwareOutputDerivedState = {
   resolutionKey: 'ineligible',
 };
 
+function hasAccountAwareOutputCache(resolution: AccountAwareOutputResolution): boolean {
+  return resolution.status === 'ready'
+    || (resolution.status === 'pending' || resolution.status === 'unavailable')
+      && Boolean(resolution.lastKnownGood);
+}
+
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
   const walletWatchAsset = useWalletWatchAsset({ chainId, wallet });
@@ -809,8 +815,13 @@ export function SwapPage(props: SwapPageProps) {
     allowanceSnapshot?.revision ?? '',
     allowanceSnapshot?.status === 'ready' ? allowanceSnapshot.allowance.toString() : '',
   ].join(':');
-  const accountAwareOutputDerivedCurrent = accountAwareOutputDerived.scopeKey === accountAwareOutputScopeKey
+  const accountAwareOutputDerivedScoped = accountAwareOutputDerived.scopeKey === accountAwareOutputScopeKey;
+  const accountAwareOutputDerivedCurrent = accountAwareOutputDerivedScoped
     && accountAwareOutputDerived.quote === quoteResult;
+  const accountAwareOutputScopedCache = accountAwareOutputDerivedScoped
+    && hasAccountAwareOutputCache(accountAwareOutputDerived.resolution)
+    ? accountAwareOutputDerived
+    : undefined;
   const accountAwareOutputRequest = accountAwareOutputDerivedCurrent
     ? accountAwareOutputDerived.request
     : undefined;
@@ -818,12 +829,14 @@ export function SwapPage(props: SwapPageProps) {
   const accountAwareOutputResolution: AccountAwareOutputResolution = accountAwareOutputDerivedCurrent
     ? accountAwareOutputDerived.resolution
     : accountAwareOutputPotential
-      ? { status: 'pending', identity: accountAwareOutputScopeKey }
+      ? accountAwareOutputScopedCache?.resolution
+        ?? { status: 'pending', identity: accountAwareOutputScopeKey }
       : { status: 'ineligible' };
   const accountAwareOutputKey = accountAwareOutputDerivedCurrent
     ? accountAwareOutputDerived.resolutionKey
     : accountAwareOutputPotential
-      ? `pending:${accountAwareOutputScopeKey}`
+      ? accountAwareOutputScopedCache?.resolutionKey
+        ?? `pending:${accountAwareOutputScopeKey}`
       : 'ineligible';
   const effectiveSlippage = resolveEffectiveSlippage({
     autoSlippageEnabled,
@@ -1015,15 +1028,9 @@ export function SwapPage(props: SwapPageProps) {
     ? Boolean(accountAwareOutputRequest)
     : accountAwareOutputPotential;
   const accountProtectionReady = accountProtectionRequired
-    ? accountAwareOutputResolution.status === 'ready'
+    ? effectiveSlippage.source === 'account-simulation'
       || accountAwareOutputResolution.status === 'unavailable'
     : undefined;
-  const accountProtectionExpiresAt = accountAwareOutputResolution.status === 'ready'
-    ? accountAwareOutputResolution.snapshot.expiresAt
-    : accountAwareOutputState.status === 'unavailable'
-      && accountAwareOutputState.identity === accountAwareOutputRequest?.identity
-      ? accountAwareOutputState.retryAt
-      : undefined;
   const accountProtectionBlockedMessage = accountAwareOutputResolution.status === 'blocked'
     ? accountAwareOutputResolution.reason === 'zero-output'
       ? t('The simulated actual received amount is zero. This trade has been blocked.')
@@ -1594,7 +1601,6 @@ export function SwapPage(props: SwapPageProps) {
     quoteSlippageBps,
     accountProtectionRequired,
     accountProtectionReady,
-    accountProtectionExpiresAt,
     accountProtectionIdentity: accountAwareOutputRequest?.identity,
     accountProtectionSource: effectiveSlippage.source,
     latestAccountAwareOutputIdentityRef,
