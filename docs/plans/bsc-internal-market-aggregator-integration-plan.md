@@ -2,21 +2,22 @@
 
 更新时间：2026-08-14
 
-状态：计划已按 2026-08-14 审查结论修订，尚未修改前端业务代码、链级配置、缓存 schema、
-授权注册表或测试。
+状态：计划与稳定参考资料已按 2026-08-14 审查结论修订，尚未修改前端业务代码、链级配置、
+缓存 schema、授权注册表或测试。
 
-首版建议：在 BSC Mainnet（Chain ID `56`）只接入“四个官方内盘的 Exact Input 聚合买入”，
-支持当前 BSC 常用代币和目标内盘链上实际募集币作为支付币；现有 FourMeme、OpenFour、Flap、
-Cheese 官方直连卖出、Exact Output 能力和其他链行为保持不变。
+首版范围：在 BSC Mainnet（Chain ID `56`）只接入“四个官方内盘的 Exact Input 聚合买入”，
+支持当前 BSC 常用代币和目标内盘链上实际募集币作为支付币。现有 FourMeme、OpenFour、Flap、
+Cheese 官方直连卖出保持不变；Exact Output 只保留各平台当前已经支持的官方路径，Flap、Cheese
+继续明确不支持，任何平台都不得进入聚合 Exact Output。
 
 关联资料：
 
 - [`../project-rules.md`](../project-rules.md)
 - [`../project-status.md`](../project-status.md)
 - [`../frontend-reuse-guide.md`](../frontend-reuse-guide.md)
-- [`../tmp/bsc-internal-markets-v1-2026-08-14.md`](../tmp/bsc-internal-markets-v1-2026-08-14.md)
-- [`../tmp/RouteFiOnchainQuoteEngineV1.json`](../tmp/RouteFiOnchainQuoteEngineV1.json)
-- [`../tmp/RouteFiOnchainSwapExecutorV1.json`](../tmp/RouteFiOnchainSwapExecutorV1.json)
+- [`../references/bsc-internal-market-aggregator/README.md`](../references/bsc-internal-market-aggregator/README.md)
+- [`../references/bsc-internal-market-aggregator/quote-engine-v1.abi.json`](../references/bsc-internal-market-aggregator/quote-engine-v1.abi.json)
+- [`../references/bsc-internal-market-aggregator/swap-executor-v1.abi.json`](../references/bsc-internal-market-aggregator/swap-executor-v1.abi.json)
 
 ## 0. 结论与领域边界
 
@@ -37,8 +38,10 @@ Cheese 官方直连卖出、Exact Output 能力和其他链行为保持不变。
 
 当前规则与新需求存在一处明确冲突：现有规则要求内盘中选择其他常用币时归一化为 BNB 或
 实际募集币；新功能要求保留用户选择的常用币并直接完成聚合买入。实施时只对“BSC、买入、
-Exact Input、聚合器已启用且输入币受支持”的组合增加例外，卖出、Exact Output 和聚合器关闭时
-继续执行现有归一化规则。稳定验收后再把该例外写入长期规则。
+Exact Input、聚合 Profile 在初始化时已启用且输入币受支持”的组合增加例外。Profile 未启用、
+已关闭后重新初始化、卖出或 Exact Output 继续执行现有归一化规则；已经按启用状态保留的 common
+token 遇到临时无路线/RPC 不可用时只显示当前币对无可用路线，不得在同一会话中静默改币。
+稳定验收后再把该例外写入长期规则。
 
 另一个实施期文档差异是：当前 `project-rules.md` 只登记 `w.swapCache.v2` 的 `routefi` 与
 `v2-child` 两个 store。本计划采纳独立聚合 Route 持久化后，新增 store 的数据库升级、向前兼容测试
@@ -113,8 +116,9 @@ SwapExecutor
 样本也表现为固定约 `floor(amountOut * 9000 / 10000)`。该字段不是用户在 UI 选择的滑点保护，生产
 逻辑不得校验、展示、缓存或提交它，统一使用第 9.2 节的本地 helper 结果。
 
-原始 JSON 文件只作为交接与测试输入。生产代码应提取最小 `as const` ABI，并采用与功能一致的
-文件名，例如 `bsc-internal-aggregator-quote-abi.ts`，不能从 `docs/tmp` 运行时导入 JSON。
+稳定参考目录中的原始 JSON 只作为交接查询、最小 ABI 提取和 selector 测试输入。生产代码应提取
+最小 `as const` ABI，并采用与功能一致的文件名，例如
+`bsc-internal-aggregator-quote-abi.ts`，不能从 `docs/` 运行时导入 JSON。
 
 ## 3. 平台映射与路线常量
 
@@ -198,7 +202,8 @@ AND internal token is active / unpaused / not migrated
 AND OpenFour proof requirement is satisfiable
 ```
 
-任一条件不满足时不得尝试聚合。卖出和现有 Exact Output 自动继续使用官方直连逻辑。
+任一条件不满足时不得尝试聚合。卖出继续使用官方直连；Exact Output 仅在当前平台本就支持时进入
+既有官方路径，Flap、Cheese 返回现有“不支持 Exact Output”状态，且都不得发起聚合 RPC。
 
 ### 5.2 选币行为
 
@@ -208,7 +213,10 @@ AND OpenFour proof requirement is satisfiable
 - 切换为卖出时立即失效聚合 intent、Route、allowance 和 executable snapshot。
 - 切换到接收侧主动编辑时，若当前是 common-token 聚合买入，显示“内盘聚合买入仅支持固定支付数量”，
   不静默改币、不调用 Exact Output。
-- 聚合器关闭或不可用时，不把已经选择的 common token 静默替换成其他资产；当前请求显示无可用路线。
+- Profile 在初始化前未启用，或关闭后触发新一轮初始化时，不进入聚合选币例外，继续执行当前
+  BNB/实际募集币归一化规则。
+- Profile 已启用且 common token 已按聚合条件保留后，临时无路线、RPC 故障或后台刷新失败不得静默
+  替换资产；当前请求保留可见币对并显示无可用路线或最近一次仍新鲜的报价。
 
 ### 5.3 报价与详情
 
@@ -227,8 +235,9 @@ AND OpenFour proof requirement is satisfiable
 | --- | --- |
 | 输入为实际募集币或现有官方 Native 路线，聚合暂时不可用 | 可回退当前官方直连报价，保持同一可见币对 |
 | 输入为其他 common token，聚合无路线 | 显示无可用路线，不切币、不进入 RouteFi |
+| Profile 在初始化前未启用，或关闭后重新初始化 | 不进入聚合选币例外，沿用当前 BNB/实际募集币归一化 |
 | 卖出 | 始终使用当前官方直连 |
-| Exact Output | 继续当前官方能力；common-token 聚合场景明确不支持 |
+| Exact Output | 聚合器一律不处理；只保留平台现有官方能力，Flap/Cheese 明确不支持 |
 | OpenFour 需要 proof 但 proof 不可用 | fail closed，不使用空 proof |
 | 内盘已迁移 | 退出内盘模式，沿用当前公开池处理规则 |
 
@@ -278,14 +287,16 @@ interface BscInternalAggregatorRawQuote {
   swapExecutor: Address;
   approvalSpender: Address;
   configVersion: string;
-  identity: string;
+  routeCacheIdentity: string;
+  executableIdentity: string;
+  quotedAt: number;
 }
 ```
 
 现有官方 raw quote 不必一次性重构。`buildInternalFinalQuote()` 首先判断
 `executionProvider`：聚合 raw quote 动态加载独立 final quote builder；其余继续走现有官方逻辑。
 
-### 6.3 建议目录
+### 6.3 目录规划
 
 ```text
 src/ecosystems/evm/config/profiles/bsc/
@@ -318,7 +329,7 @@ domain；IndexedDB、single-flight 和页面调度留在 feature/runtime 层，�
 
 ### 6.4 链级 Profile
 
-建议增加可按需加载的 BSC 聚合 Profile：
+增加可按需加载的 BSC 聚合 Profile：
 
 ```ts
 interface EvmInternalMarketAggregatorProfile<TChainId extends number = number> {
@@ -597,21 +608,46 @@ const amountOutMin = computeExactInputAmountOutMin(
 
 ### 9.4 调度与 latest-wins
 
-- 继续由现有 Swap refresh lane 调度，不创建第二个 React effect 或轮询器。
+- `use-swap-refresh-effect.ts` 继续作为唯一的 Swap 报价调度入口，只使用现有
+  `globalRefreshScheduler` 的 `swap-refresh:*` 注册，不新增第二个 React effect、scheduler task、
+  `setInterval` 或领域层 timer。
+- `swap-refresh-runtime.ts` 的现有 `refreshInternalAggregate()` 按 provider 动态加载聚合 refresh helper；
+  前台 cache Route 重报价和低优先级 Route seed 都从这条 lane 发起，不另建页面状态机。
 - 每个阶段开始和结束都检查 `AbortSignal` 与 request identity。
 - 旧 RPC 无法真正取消时，只丢弃迟到结果，不允许覆盖新金额、新币种或新账户。
 - 页面隐藏、提交阶段、切链和切 mode 继续沿用现有暂停规则。
 - 相同请求进行中只允许一条聚合 promise；新请求只保留最新 queued identity。
 - 用户报价与后台 Route 发现分成 `user` / `seed` 优先级；用户请求可 supersede 尚未开始的 seed，
   seed 不得阻塞用户请求。
+- 首次用户报价已经经过现有输入 debounce。cache hit 成功应用报价后，由同一次 runtime 登记 seed；
+  聚合 helper 只维护每个 context 的 pending/debounce/cooldown 时间戳和 user/seed single-flight，连续
+  identity 变化合并为最后一次，不能再创建一个 100ms 定时器。未到可运行条件的 seed 留给下一次
+  现有 `swap-refresh` tick 或用户触发的同 lane refresh。
 - 报价 freshness 沿用当前内盘刷新节奏，不用 transaction deadline 充当 freshness。
 
 ### 9.5 独立 Route 缓存
 
 可以参考 RouteFi 已有“内存 + IndexedDB、单飞、latest-wins、后台发现”的实现方式，但只复用
 中性的数据库 helper 和调度思想，不能复用 RouteFi 的 entry 类型、cache key、对象仓库、品牌或
-业务函数。新增 `bsc-internal-aggregator` 独立 object store，并把 `w.swapCache.v2` 数据库版本从
-`1` 升到 `2`；升级只创建新 store，不删除或重写已有 `routefi`、`v2-child` 数据。
+业务函数。持久化约定固定为：
+
+```text
+database: w.swapCache.v2
+database version: 2
+object store: bsc-internal-aggregator
+record id: routes
+aggregator entry schema version: 1
+```
+
+`swap-cache-database.ts` 必须继续作为唯一数据库 opener，把版本从 `1` 升到 `2`；升级只补建
+`bsc-internal-aggregator` store，不删除、重写或搬迁现有 `routefi/routes`、`v2-child/routes`。聚合
+cache 不得自行竞争 `indexedDB.open()` 或 schema 升级。
+
+共享数据库连接成功后继续执行一次 BigInt structured-clone probe；聚合 `routes` 单记录的 mutation
+必须携带单调 revision，并通过单 writer promise queue 串行提交，较旧 revision 不能覆盖较新内存状态。
+多标签页收到 `versionchange` 时关闭旧连接；`blocked`、open、probe、transaction 或持久化失败时降级为
+当前会话内存，不阻塞有效询价，不调用 `deleteDatabase()`，也不清空/重建现有 store。失败后只在后续
+安全 hydration 或新页面会话重试，不能在报价热路径循环 reopen。
 
 Route cache key 至少包含：
 
@@ -637,11 +673,13 @@ key **不包含** `amountIn`、`slippageBps`、recipient、allowance、deadline 
 最优 Route，因此 cache hit 只能提供候选固定 Route，仍必须用当前金额执行
 `quoteRouteExactInput()`；滑点只影响本地 `amountOutMin`，不应触发 Route 失效或重发现。
 
-每条 entry 只保存：已完成最终校验的完整 Route（含 hash）、基线 `amountIn/amountOut`、上下文、
-`updatedAt/lastUsedAt` 和刷新退避状态。禁止保存或复用最终 `amountOutMin`、最终报价、recipient、
-账户 allowance、calldata、deadline 或可提交交易。首版最多保留 64 条，30 天未使用即清理；IndexedDB
-不可用时自动降级为当前会话内存缓存。OpenFour proof 若是一次性、短时或不可证明可复用，则对应
-Route 只能使用内存缓存或直接禁用缓存，不得把 proof Route 持久化。
+每条 entry 只保存：entry schema version、已完成最终校验的完整 Route（含 hash）、基线
+`amountIn/amountOut`、上下文、`updatedAt/lastUsedAt` 和刷新退避状态。禁止保存或复用最终
+`amountOutMin`、最终报价、recipient、账户 allowance、calldata、deadline 或可提交交易。首版最多
+保留 64 条，30 天未使用即清理；无效 schema/config/Route/BigInt 的清理只能修改聚合 store 的
+`routes` 记录，不得触碰其他 store。IndexedDB 不可用时自动降级为当前会话内存缓存。OpenFour proof
+若是一次性、短时或不可证明可复用，则对应 Route 只能使用内存缓存或直接禁用缓存，不得把 proof
+Route 持久化。
 
 读取缓存后仍需执行 8.4 的 Route/context/hash 边界校验。以下情况删除 entry 并重新发现：schema、
 Profile/config/capability、合约地址、venue/adapter、proof revision、main token、募集币或 Route 边界变化，
@@ -656,17 +694,20 @@ Profile/config/capability、合约地址、venue/adapter、proof revision、main
 2. **cache miss（直接路线）**：构造单内盘 leg、链上 hash、固定 Route 报价并写入独立 cache；直接
    Route 是确定性的，无需周期性 `quoteBestExactInput()`。
 3. **cache miss（common-token 路线）**：发现普通段、追加内盘 leg、hash、完整固定 Route 报价并缓存。
-4. **后台刷新**：common-token cache hit 展示成功后，以约 100ms debounce 启动低优先级 seed；仅在
-   页面可见、当前币对/金额仍有效且未提交时运行，同一 context 最多每 30 秒发现一次。
+4. **后台刷新**：common-token cache hit 展示成功后，在同一次 `refreshInternalAggregate()` runtime 中
+   登记低优先级 seed；复用已经完成的输入 debounce，不新增 timer。seed 仅在页面可见、当前币对/金额
+   仍有效且未提交时运行，同一 context 最多每 30 秒发现一次。
 5. seed 执行 `quoteBestExactInput()`，随后完成普通段校验、追加内盘 leg、`hashRoute()` 和当前金额的
    `quoteRouteExactInput()`。只有所有步骤成功且 request identity 仍为最新时，才原子替换 cache 和
    当前 raw quote；替换过程中不切回 loading、不闪烁 CTA。
 6. seed 失败时保留当前仍在 freshness 内的固定 Route 报价，不向用户弹出后台错误；没有可用报价或
    当前报价过期时，才按正常错误链路展示失败。
 
-同一个 context 的用户报价和 seed 都必须 single-flight；新用户请求优先并 supersede 旧 seed。cache
-更新不能修改已经发出的 raw quote。进入提交前重报价后冻结/claim 当次 Route snapshot，直到该次提交
-完成或退出；后台发现的新 Route 只供下一次 snapshot 使用，避免构造 calldata 期间换路。
+同一个 context 的用户报价和 seed 都必须 single-flight；新用户请求优先并 supersede 旧 seed。
+`bsc-internal-aggregator-route-refresh-runtime.ts` 只能作为 `swap-refresh-runtime.ts` 调用的无 UI helper，
+不得注册自己的 effect 或 scheduler。cache 更新不能修改已经 claim 的提交 raw quote；进入提交前重报价
+后冻结当次 Route snapshot，直到该次提交完成或退出，后台发现的新 Route 只供下一次 snapshot 使用，
+避免构造 calldata 期间换路。
 
 ## 10. FinalQuote、授权与交易
 
@@ -713,7 +754,7 @@ spender override，或在聚合候选时跳过错误的官方 allowance item，�
 
 聚合功能正式启用的同一提交中，再将 Executor 加入授权管理：
 
-- 新 role kind：建议 `internal-aggregator-swap-executor`；
+- 新 role kind：`internal-aggregator-swap-executor`；
 - label：`内盘聚合交易`；
 - scope：`swap`；
 - 地址：`0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`；
@@ -753,7 +794,7 @@ swapExactInputWithRoute(
 聚合器新增独立错误映射，不调用 `resolveRouteFiContractError()` 解释业务错误。允许复用共享的
 RPC、网络、限流、用户拒签和 Gas 分类纯函数。
 
-建议错误分类：
+错误分类：
 
 | 分类 | 示例 | UI/恢复动作 |
 | --- | --- | --- |
@@ -789,9 +830,22 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 - common-token 聚合买入时只允许支付侧主动编辑；
 - 加载、无路线、过期和错误继续使用现有固定高度区域，避免报价切换造成布局跳动。
 
-用户切换手动/自动滑点时，在当前 Route 与 `amountOut` 仍有效的前提下只更新 protection identity 和
-本地最小接收；不得显示 loading、清空 Route 或触发 `quoteBestExactInput()`。提交仍以提交前最新重报价
-结果重新计算一次，UI preview 只用于展示，不能直接作为 calldata 来源。
+新增纯函数 `reprojectBscInternalAggregatorProtection()`（最终命名可按 domain 现有模式调整），输入最近
+一次有效 raw `amountOut`、已校验 Route snapshot、quote freshness、当前
+`effectiveSlippageBps` 和 executable identity 上下文，输出新的 preview 与 protection identity，不读取
+RPC、不访问 UI state。`QuoteDetails` 只渲染 mapper 结果，不能成为 source-specific 重算的事实源。
+
+用户切换手动/自动滑点时按以下状态路径处理：
+
+1. 当前 Route/raw quote 仍在 freshness 内时，同步调用该纯函数更新 `previewAmountOutMin` 和 executable
+   quote identity，并让旧 `FinalQuote` 失效；保留 raw `amountOut`、Route、现有状态和 CTA。
+2. 不显示 loading、不清空 Route，也不因滑点变化调用 `quoteBestExactInput()`；通过现有
+   `swap-refresh` lane 安排一次普通固定 Route 重报价，确认新 protection identity 下的金额。
+3. raw quote 已过期时不做本地伪续期，进入现有固定 Route 刷新状态；仍不触发仅由滑点导致的最优
+   Route 重发现。
+4. `swap-final-quote-runtime.ts` 必须把当前 `effectiveSlippageBps` 显式传给聚合 builder；
+   `swap-standard-submit-runtime.ts` 在提交会话中校验同一 protection identity，并使用冻结 Route 的提交前
+   最新重报价重新计算 `userMinOut`。UI preview 不能直接成为 calldata 来源。
 
 ## 13. 加载与性能边界
 
@@ -817,8 +871,13 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 | `config/profiles/bsc/internal-market-aggregator.ts` | 地址、版本、adapter 和 venue；deadline 读取全局 EVM 策略 |
 | `domains/quotes/internal/aggregator/**` | 最小 ABI、类型、intent、Route、quote、final quote、详情和错误 |
 | `features/swap/quote/bsc-internal-aggregator-route-cache.ts` | 独立 Route 内存/IndexedDB cache 与 user/seed single-flight |
-| `features/swap/page/bsc-internal-aggregator-route-refresh-runtime.ts` | 低优先级静默发现、暂停、节流与 latest-wins 接线 |
+| `features/swap/page/bsc-internal-aggregator-route-refresh-runtime.ts` | 供现有 refresh runtime 调用的低优先级 seed helper；不得自建 effect/scheduler |
 | `features/swap/quote/swap-cache-database.ts` | DB 版本向前升级并新增独立 `bsc-internal-aggregator` store；保留现有 store |
+| `features/swap/page/use-swap-refresh-effect.ts` | 保持唯一 `swap-refresh:*` scheduler 注册，补充聚合 context/dependency 接线 |
+| `features/swap/page/swap-refresh-runtime.ts` | 在现有 `refreshInternalAggregate()` 中接入前台固定 Route 重报价和后台 seed |
+| `features/swap/page/swap-final-quote-runtime.ts` | 向聚合 builder 传递当前有效滑点并校验 protection identity |
+| `features/swap/page/swap-standard-submit-runtime.ts` | 提交会话复核聚合 protection/Route snapshot，不新增点击阶段读取 |
+| `features/swap/page/SwapPage.tsx`（仅现有 props/identity 接线确有需要时） | 传递聚合状态；不得新增第二套报价状态机或 timer |
 | `domains/quotes/internal/internal-pool-types.ts` | 新增独立 aggregator intent 类型与 key |
 | `domains/quotes/quote-source.ts` | QuoteRequestContext 可选聚合 intent；sourceId 不新增 |
 | 四个平台 quote source/mode | 聚合 helper 接线；详情读取与官方金额报价解耦 |
@@ -829,17 +888,17 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 | `internal-trade-plan.ts` | 按 provider 委派聚合 final quote builder |
 | `swap-allowance-readiness.ts` | 验证 raw quote 显式聚合 spender；尽量不新增分支 |
 | `domains/quotes/exact-input-min-receive.ts` | 直接复用，不复制或修改统一 `amountOutMin` 公式 |
-| `QuoteDetails` view model | 聚合 mapper 提供本地最小接收、路线与费用投影，不增加专属 DOM |
+| `components/QuoteDetails.tsx` | 只渲染聚合 mapper 提供的本地最小接收、路线与费用，不在组件内重算 |
 | `approval-spender-registry.ts` | 启用时新增独立聚合 Executor role |
 | i18n | 聚合来源、Exact Input 限制、Route/配置错误文案 |
-| tests / e2e | 地址语义、路线、缓存/静默刷新、本地最小接收、授权、提交、回退和回归矩阵 |
+| tests / e2e | 稳定 ABI fixture、地址语义、路线、缓存/静默刷新、本地重投影、授权、提交、回退和回归矩阵 |
 
 ## 15. 分阶段实施
 
 ### 阶段一：配置、最小 ABI 与纯类型
 
 1. 建立 BSC-only Profile，初始 `enabled: false`。
-2. 从两份交接 JSON 提取首版最小 ABI。
+2. 从 `docs/references/bsc-internal-market-aggregator/` 的两份稳定交接 JSON 提取首版最小 ABI。
 3. 定义独立 params、leg、route、quote result、raw quote 和 intent 类型。
 4. 定义四个平台 venue 常量和 OpenFour adapterData encoder。
 5. 增加 checksum、地址完整性、ABI selector 和 Profile lazy-load 测试。
@@ -854,7 +913,9 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 4. 实现 `quoteBestExactInput()` 发现前半段路线。
 5. 实现 `quoteRouteExactInput()` 完整报价和最终断言。
 6. 接入 `computeExactInputAmountOutMin()`，明确丢弃合约 `amountOutMin`。
-7. 为 `w.swapCache.v2` 增加独立 store、Route cache、LRU/清理、内存降级和迁移测试。
+7. 把共享 `w.swapCache.v2` 从版本 1 非破坏升级到 2，增加独立
+   `bsc-internal-aggregator/routes`、entry schema v1、revision + 单 writer queue、LRU/定向清理、
+   BigInt probe、`versionchange/blocked` 内存降级和迁移测试。
 8. 实现 reason/error 分类、AbortSignal 和 user/seed latest-wins 单飞。
 
 完成标准：固定 fixture 可为四个平台和全部 common token 生成确定的完整 Route，错误 Route 全部被拒绝；
@@ -863,21 +924,25 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 ### 阶段三：内盘初始化、选币与报价接线
 
 1. 扩展 `InternalModeInitState` 和 quote context，加入聚合 intent。
-2. 只在买入 Exact Input 保留 common-token 选择。
+2. 只在 Profile 初始化时已启用的买入 Exact Input 保留 common-token 选择；关闭后新初始化恢复当前
+   归一化，启用后的临时报价故障只保留币对并显示无路线。
 3. 四个平台 source 共用同一聚合 helper。
 4. 解耦平台详情与官方金额，聚合金额成为唯一事实。
 5. 保留 sourceId/platform mode identity 和现有自动滑点。
 6. 实现受限官方直连回退。
-7. 接入 cache hit 快速固定 Route 报价、100ms debounce/30s 静默 Route 发现与无闪烁原子替换。
+7. 在现有 `use-swap-refresh-effect.ts` / `swap-refresh-runtime.ts` lane 接入 cache hit 固定 Route 报价、
+   复用输入 debounce 的低优先级 seed、30s context cooldown 与无闪烁原子替换，不新增 effect/poller。
 
-完成标准：输入常用币时不再被自动替换，卖出与现有 Exact Output 行为不变。
+完成标准：Profile 启用的聚合买入输入常用币时不再被自动替换；卖出保持官方直连，Exact Output
+不进入聚合器，Flap/Cheese 继续明确不支持。
 
 ### 阶段四：FinalQuote、allowance 与提交
 
 1. 实现聚合 final quote builder。
 2. raw quote 显式绑定 Executor spender。
 3. 修正 init allowance 预读，避免读取官方 spender 后误判已就绪。
-4. 提交前按最新 `amountOut + effectiveSlippageBps` 重算 `userMinOut`，构造
+4. 实现滑点变化的纯本地 protection 重投影、FinalQuote 失效与固定 Route 后台确认；提交前按最新
+   `amountOut + effectiveSlippageBps` 重算 `userMinOut`，构造
    `swapExactInputWithRoute` calldata 和 Native value。
 5. 接入精准/无限授权、EIP-5792、Gas 和 receipt。
 6. 在功能启用提交中把 Executor 以独立角色加入授权管理。
@@ -901,7 +966,8 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 ### 16.1 单元测试
 
 - 三个前端直接使用的合约地址保持完整 checksum。
-- QuoteEngine/Executor 最小 ABI selector 与交接 JSON 一致。
+- 两份稳定参考 ABI JSON 可解析；QuoteEngine/Executor 最小 ABI selector 与参考文件或固定 selector
+  snapshot 一致，生产 runtime 不导入 `docs/`。
 - 四个平台 venueKey、protocol type、adapter、pool、fee、poolHops 正确。
 - FourMeme/Flap/Cheese `adapterData = 0x`。
 - OpenFour 空 proof 与需要 proof 的 fail-closed 分支。
@@ -921,15 +987,24 @@ RPC URL 或钱包请求。`quoteDiagnosticsExactInput` 仅在开发工具或显�
 - 自动与手动滑点都只应用一次本地公式，不额外叠加合约固定 10% 容差。
 - Route cache identity 不含金额/滑点；executable identity 覆盖链、账户、币、金额、滑点、平台、
   募集币、capability、合约和 Route hash。
-- 只改滑点立即重算本地最小接收，不执行 Route 重发现；提交前重报价使用最新 raw `amountOut`
-  和最新有效滑点重新计算 `userMinOut`。
+- 只改滑点通过纯函数同步重投影本地最小接收和 executable identity，旧 FinalQuote 失效但不进入
+  loading、不清 Route、不执行 Route 重发现；现有 refresh lane 只做固定 Route 确认，提交前重报价使用
+  最新 raw `amountOut` 和最新有效滑点重新计算 `userMinOut`。
 - 迟到结果、切币、切链、切账户和切方向不会写入当前状态。
-- cache miss/hit、DB v1 → v2 非破坏升级、LRU/30 天清理、IndexedDB 失败内存回退正确。
-- RouteFi、V2 Child 与聚合 store/key 完全隔离，升级和聚合清理不影响既有记录。
+- cache miss/hit、DB v1 → v2 非破坏升级、entry schema v1、LRU/30 天定向清理、BigInt probe 和
+  IndexedDB 失败内存回退正确。
+- 从含 `routefi/routes`、`v2-child/routes` 的 v1 数据库升级后原记录仍可读；聚合 store/key、revision
+  和 single-writer 顺序隔离，旧 revision 不覆盖新状态，聚合无效数据清理不影响既有记录。
+- 多标签页 `versionchange` 会关闭旧连接；`blocked`/open/probe/transaction 失败不阻断报价、不删除
+  数据库、不在热路径循环重开，并在安全的后续 hydration/新会话才重试。
 - cache hit 仍固定 Route 重报价，不直接显示 baseline；config/capability/proof/hash 变化正确失效。
-- 后台 seed 100ms debounce、30s 节流、single-flight、user 优先 supersede、隐藏/提交暂停和失败静默。
+- 后台 seed 复用现有输入 debounce、30s context cooldown、single-flight、user 优先 supersede、
+  隐藏/提交暂停和失败静默；聚合代码不产生第二个 effect、scheduler task 或 timer。
 - seed 成功只在最新 identity 下原子替换，不出现 loading/CTA 闪烁，也不修改已 claim 的提交 Route。
-- common-token 买入保留选择；卖出和 Exact Output 继续当前归一化。
+- Profile 启用时 common-token 买入保留选择，临时无路线不改币；Profile 未启用/关闭后重新初始化、
+  卖出和 Exact Output 继续当前归一化。
+- Flap/Cheese Exact Output 保持不支持且聚合 RPC 调用数为零；其他平台只保留原有官方 Exact Output
+  行为，不新增聚合路径。
 - 聚合失败只在真实直连币对回退，不进入 RouteFi。
 - 平台详情与税率保留，聚合金额不被官方金额覆盖。
 - feeAmount 为零时隐藏，非零时按 feeToken decimals 展示。
@@ -963,12 +1038,15 @@ OpenFour额外覆盖 proof 分支。
 6. Swap 请求 target、data、value、recipient、deadline 与 fixture 一致。
 7. BNB 输入不出现授权，交易携带正确 value。
 8. 用户拒签恢复 CTA，不清空当前报价。
-9. Exact Output 显示不支持且不调用聚合 RPC。
+9. common-token 聚合场景的 Exact Output 显示不支持且不调用聚合 RPC；Flap/Cheese 继续显示官方现有
+   不支持状态，FourMeme/OpenFour 原有官方行为不变。
 10. 聚合无路线时不进入 RouteFi、不自动切币。
 11. 卖出继续调用官方平台合约。
 12. 切换其他链后不下载聚合 chunk、不出现聚合文案或 spender。
 13. 第二次进入相同上下文先用 cache Route 完成固定路线报价，后台刷新不显示 loading、不禁用 CTA。
 14. 后台发现 Route 更新时只原子替换最新请求；提交期间保持当前 Route/calldata 不变。
+15. Profile 未启用或关闭后重新初始化时恢复现有选币归一化；Profile 启用后的临时 RPC/no-route
+    失败保留用户 common token，不发生静默切币。
 
 E2E 使用 mock RPC 和 mock 钱包，不广播真实交易。
 
@@ -1012,7 +1090,7 @@ pnpm run check:full
 - [ ] 聚合模块不修改或调用当前 RouteFi Profile/Quote source/Executor。
 - [ ] UI 和文档不把聚合买入标记为 RouteFi。
 - [ ] 四个平台都可用 common token 和实际募集币完成 Exact Input 询价。
-- [ ] common token 选择保持不变，不再强制归一化。
+- [ ] Profile 启用且满足聚合买入条件时 common token 选择保持不变，不再强制归一化。
 - [ ] Native BNB 在 QuoteParams 使用零地址、Route 使用 WBNB、交易发送 value 且不授权；WBNB 使用
       ERC-20 语义，二者不会混用。
 - [ ] 完整 Route 恰好包含一个末尾内盘 leg。
@@ -1026,9 +1104,12 @@ pnpm run check:full
 - [ ] `swapExactInputWithRoute` 使用提交前最新固定 Route，不调用 `swapBest*`。
 - [ ] 聚合 Route cache 使用独立 store/key，cache hit 仍按当前金额固定 Route 重报价，现有 RouteFi 和
       V2 Child 缓存不受影响。
+- [ ] `w.swapCache.v2` 从 v1 到 v2 的升级保留既有两个 store/record；聚合 record 使用 entry schema、
+      revision + single writer，BigInt/`versionchange`/`blocked` 失败安全降级且不删除数据库。
 - [ ] common-token Route 在后台静默刷新；用户请求优先、迟到结果丢弃、失败不闪烁或清空有效报价，
-      提交中的 Route snapshot 不被替换。
-- [ ] Exact Output 和卖出不进入聚合器。
+      提交中的 Route snapshot 不被替换，且不新增第二个 effect/scheduler/timer。
+- [ ] Exact Output 和卖出不进入聚合器；Flap/Cheese Exact Output 继续明确不支持，其他官方路径不变。
+- [ ] Profile 未启用/关闭后重新初始化沿用当前选币归一化；启用后的临时无路线不静默改币。
 - [ ] 聚合失败不进入普通 RouteFi，也不静默改币。
 - [ ] 用户拒签、RPC 故障、allowance receipt 和 pending 恢复沿用共享状态机。
 - [ ] 其他链、普通 Swap、V2 Child、Native Wrap、Liquidity 和 Solana 回归通过。
@@ -1053,7 +1134,9 @@ pnpm run check:full
 回滚只需要把 BSC 聚合 Profile `enabled` 关闭：
 
 - 四个平台 mode、官方报价和官方卖出逻辑仍在；
-- common-token 聚合买入停止，选币恢复当前归一化规则；
+- common-token 聚合买入停止；开关生效导致 config/capability revision 变化后，下一次内盘初始化或页面
+  重载恢复当前选币归一化规则。旧 intent 立即失效，但同一进行中的请求不得把已显示 common token
+  静默改成其他资产；
 - 不修改、不暂停任何链上合约；
 - 不切换 RouteFi 地址；
 - 已产生的聚合 Executor allowance 仍由授权管理显示并允许用户撤销；
@@ -1071,7 +1154,10 @@ pnpm run check:full
    接收 helper、allowance 与提交接线。
 4. 在授权管理规则中把聚合 Executor 与官方内盘 spender 明确区分。
 5. 如果首屏或 bundle 基线发生变化，更新 `performance-budget.md` 的可复现结果。
-6. 稳定规则完成迁移后删除本计划，由 Git 历史保留实施过程。
+6. 合约地址、ABI 和结构事实继续维护在
+   `docs/references/bsc-internal-market-aggregator/`；功能状态不得写进参考资料代替
+   `project-status.md`。
+7. 稳定规则完成迁移后删除本计划，由 Git 历史保留实施过程。
 
 ## 20. 实施前固定决定
 
@@ -1083,7 +1169,9 @@ pnpm run check:full
 | 平台 | FourMeme、OpenFour、Flap、Cheese |
 | 方向 | 只聚合买入；卖出保持官方直连 |
 | 报价类型 | Exact Input |
+| Exact Output | 聚合器一律不处理；Flap/Cheese 保持不支持，其他平台只保留现有官方能力 |
 | 输入币 | 当前 BSC common token + 链上实际募集币 |
+| 选币开关生命周期 | 未启用/关闭后新初始化沿用当前归一化；启用后的临时故障保留币对不静默改币 |
 | Route | 前端显式构造，链上 `hashRoute`，完整固定 Route 重报价 |
 | 交易入口 | `swapExactInputWithRoute` |
 | ERC-20 spender | `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F` |
@@ -1092,8 +1180,8 @@ pnpm run check:full
 | deadline | 复用现有 1200 秒 EVM 策略 |
 | `amountOutMin` | 忽略合约固定 10% 容差；复用 `computeExactInputAmountOutMin()` 按本地有效滑点计算 |
 | 费用 | 使用合约返回值，显示为聚合交易费，不套用 RouteFi UI 偏移 |
-| Route 缓存 | 独立内存 + `w.swapCache.v2/bsc-internal-aggregator`；只缓存 Route，不缓存最终报价/交易 |
-| Route 刷新 | cache hit 前台固定 Route 重报价；common-token Route 后台 100ms debounce、最多每 30s 静默发现 |
+| Route 缓存 | 独立内存 + `w.swapCache.v2/bsc-internal-aggregator/routes`；DB v2、entry schema v1，只缓存 Route |
+| Route 刷新 | cache hit 前台固定 Route 重报价；同一 Swap refresh lane 登记 seed，最多每 30s 静默发现 |
 | 授权管理 | 功能启用时以独立聚合角色收录 Executor |
 | 失败回退 | 仅真实官方直连币对可回退；不得进入 RouteFi |
 | 合约源码 | 非前端门禁 |

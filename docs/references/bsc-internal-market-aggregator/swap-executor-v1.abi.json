@@ -1,0 +1,434 @@
+[
+    {
+        "type":  "function",
+        "name":  "feeBps",
+        "inputs":  [
+
+                   ],
+        "outputs":  [
+                        {
+                            "name":  "",
+                            "type":  "uint16",
+                            "internalType":  "uint16"
+                        }
+                    ],
+        "stateMutability":  "view"
+    },
+    {
+        "type":  "function",
+        "name":  "feeRecipient",
+        "inputs":  [
+
+                   ],
+        "outputs":  [
+                        {
+                            "name":  "",
+                            "type":  "address",
+                            "internalType":  "address"
+                        }
+                    ],
+        "stateMutability":  "view"
+    },
+    {
+        "type":  "function",
+        "name":  "swapBestExactInput",
+        "inputs":  [
+                       {
+                           "name":  "params",
+                           "type":  "tuple",
+                           "internalType":  "struct RouteFiOnchainTypes.QuoteParams",
+                           "components":  [
+                                              {
+                                                  "name":  "tokenIn",
+                                                  "type":  "address",
+                                                  "internalType":  "address"
+                                              },
+                                              {
+                                                  "name":  "tokenOut",
+                                                  "type":  "address",
+                                                  "internalType":  "address"
+                                              },
+                                              {
+                                                  "name":  "amountIn",
+                                                  "type":  "uint256",
+                                                  "internalType":  "uint256"
+                                              },
+                                              {
+                                                  "name":  "amountOut",
+                                                  "type":  "uint256",
+                                                  "internalType":  "uint256"
+                                              },
+                                              {
+                                                  "name":  "feeMode",
+                                                  "type":  "uint8",
+                                                  "internalType":  "enum RouteFiOnchainTypes.FeeMode"
+                                              }
+                                          ]
+                       },
+                       {
+                           "name":  "userMinOut",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       },
+                       {
+                           "name":  "recipient",
+                           "type":  "address",
+                           "internalType":  "address"
+                       },
+                       {
+                           "name":  "deadline",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       }
+                   ],
+        "outputs":  [
+                        {
+                            "name":  "amountOut",
+                            "type":  "uint256",
+                            "internalType":  "uint256"
+                        }
+                    ],
+        "stateMutability":  "payable"
+    },
+    {
+        "type":  "function",
+        "name":  "swapBestExactOutput",
+        "inputs":  [
+                       {
+                           "name":  "params",
+                           "type":  "tuple",
+                           "internalType":  "struct RouteFiOnchainTypes.QuoteParams",
+                           "components":  [
+                                              {
+                                                  "name":  "tokenIn",
+                                                  "type":  "address",
+                                                  "internalType":  "address"
+                                              },
+                                              {
+                                                  "name":  "tokenOut",
+                                                  "type":  "address",
+                                                  "internalType":  "address"
+                                              },
+                                              {
+                                                  "name":  "amountIn",
+                                                  "type":  "uint256",
+                                                  "internalType":  "uint256"
+                                              },
+                                              {
+                                                  "name":  "amountOut",
+                                                  "type":  "uint256",
+                                                  "internalType":  "uint256"
+                                              },
+                                              {
+                                                  "name":  "feeMode",
+                                                  "type":  "uint8",
+                                                  "internalType":  "enum RouteFiOnchainTypes.FeeMode"
+                                              }
+                                          ]
+                       },
+                       {
+                           "name":  "requestedAmountOut",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       },
+                       {
+                           "name":  "maxAmountIn",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       },
+                       {
+                           "name":  "recipient",
+                           "type":  "address",
+                           "internalType":  "address"
+                       },
+                       {
+                           "name":  "deadline",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       }
+                   ],
+        "outputs":  [
+                        {
+                            "name":  "amountInUsed",
+                            "type":  "uint256",
+                            "internalType":  "uint256"
+                        },
+                        {
+                            "name":  "amountOut",
+                            "type":  "uint256",
+                            "internalType":  "uint256"
+                        }
+                    ],
+        "stateMutability":  "payable"
+    },
+    {
+        "type":  "function",
+        "name":  "swapExactInputWithRoute",
+        "inputs":  [
+                       {
+                           "name":  "params",
+                           "type":  "tuple",
+                           "internalType":  "struct RouteFiOnchainTypes.QuoteParams",
+                           "components":  [
+                                              {
+                                                  "name":  "tokenIn",
+                                                  "type":  "address",
+                                                  "internalType":  "address"
+                                              },
+                                              {
+                                                  "name":  "tokenOut",
+                                                  "type":  "address",
+                                                  "internalType":  "address"
+                                              },
+                                              {
+                                                  "name":  "amountIn",
+                                                  "type":  "uint256",
+                                                  "internalType":  "uint256"
+                                              },
+                                              {
+                                                  "name":  "amountOut",
+                                                  "type":  "uint256",
+                                                  "internalType":  "uint256"
+                                              },
+                                              {
+                                                  "name":  "feeMode",
+                                                  "type":  "uint8",
+                                                  "internalType":  "enum RouteFiOnchainTypes.FeeMode"
+                                              }
+                                          ]
+                       },
+                       {
+                           "name":  "route",
+                           "type":  "tuple",
+                           "internalType":  "struct RouteFiOnchainTypes.Route",
+                           "components":  [
+                                              {
+                                                  "name":  "legs",
+                                                  "type":  "tuple[]",
+                                                  "internalType":  "struct RouteFiOnchainTypes.Leg[]",
+                                                  "components":  [
+                                                                     {
+                                                                         "name":  "protocolType",
+                                                                         "type":  "uint8",
+                                                                         "internalType":  "uint8"
+                                                                     },
+                                                                     {
+                                                                         "name":  "venueKey",
+                                                                         "type":  "bytes32",
+                                                                         "internalType":  "bytes32"
+                                                                     },
+                                                                     {
+                                                                         "name":  "adapter",
+                                                                         "type":  "address",
+                                                                         "internalType":  "address"
+                                                                     },
+                                                                     {
+                                                                         "name":  "tokenIn",
+                                                                         "type":  "address",
+                                                                         "internalType":  "address"
+                                                                     },
+                                                                     {
+                                                                         "name":  "tokenOut",
+                                                                         "type":  "address",
+                                                                         "internalType":  "address"
+                                                                     },
+                                                                     {
+                                                                         "name":  "pool",
+                                                                         "type":  "address",
+                                                                         "internalType":  "address"
+                                                                     },
+                                                                     {
+                                                                         "name":  "fee",
+                                                                         "type":  "uint24",
+                                                                         "internalType":  "uint24"
+                                                                     },
+                                                                     {
+                                                                         "name":  "adapterData",
+                                                                         "type":  "bytes",
+                                                                         "internalType":  "bytes"
+                                                                     },
+                                                                     {
+                                                                         "name":  "poolHops",
+                                                                         "type":  "uint8",
+                                                                         "internalType":  "uint8"
+                                                                     }
+                                                                 ]
+                                              },
+                                              {
+                                                  "name":  "poolHopCount",
+                                                  "type":  "uint8",
+                                                  "internalType":  "uint8"
+                                              },
+                                              {
+                                                  "name":  "routeHash",
+                                                  "type":  "bytes32",
+                                                  "internalType":  "bytes32"
+                                              }
+                                          ]
+                       },
+                       {
+                           "name":  "userMinOut",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       },
+                       {
+                           "name":  "recipient",
+                           "type":  "address",
+                           "internalType":  "address"
+                       },
+                       {
+                           "name":  "deadline",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       }
+                   ],
+        "outputs":  [
+                        {
+                            "name":  "amountOut",
+                            "type":  "uint256",
+                            "internalType":  "uint256"
+                        }
+                    ],
+        "stateMutability":  "payable"
+    },
+    {
+        "type":  "function",
+        "name":  "swapExactOutputWithRoute",
+        "inputs":  [
+                       {
+                           "name":  "params",
+                           "type":  "tuple",
+                           "internalType":  "struct RouteFiOnchainTypes.QuoteParams",
+                           "components":  [
+                                              {
+                                                  "name":  "tokenIn",
+                                                  "type":  "address",
+                                                  "internalType":  "address"
+                                              },
+                                              {
+                                                  "name":  "tokenOut",
+                                                  "type":  "address",
+                                                  "internalType":  "address"
+                                              },
+                                              {
+                                                  "name":  "amountIn",
+                                                  "type":  "uint256",
+                                                  "internalType":  "uint256"
+                                              },
+                                              {
+                                                  "name":  "amountOut",
+                                                  "type":  "uint256",
+                                                  "internalType":  "uint256"
+                                              },
+                                              {
+                                                  "name":  "feeMode",
+                                                  "type":  "uint8",
+                                                  "internalType":  "enum RouteFiOnchainTypes.FeeMode"
+                                              }
+                                          ]
+                       },
+                       {
+                           "name":  "route",
+                           "type":  "tuple",
+                           "internalType":  "struct RouteFiOnchainTypes.Route",
+                           "components":  [
+                                              {
+                                                  "name":  "legs",
+                                                  "type":  "tuple[]",
+                                                  "internalType":  "struct RouteFiOnchainTypes.Leg[]",
+                                                  "components":  [
+                                                                     {
+                                                                         "name":  "protocolType",
+                                                                         "type":  "uint8",
+                                                                         "internalType":  "uint8"
+                                                                     },
+                                                                     {
+                                                                         "name":  "venueKey",
+                                                                         "type":  "bytes32",
+                                                                         "internalType":  "bytes32"
+                                                                     },
+                                                                     {
+                                                                         "name":  "adapter",
+                                                                         "type":  "address",
+                                                                         "internalType":  "address"
+                                                                     },
+                                                                     {
+                                                                         "name":  "tokenIn",
+                                                                         "type":  "address",
+                                                                         "internalType":  "address"
+                                                                     },
+                                                                     {
+                                                                         "name":  "tokenOut",
+                                                                         "type":  "address",
+                                                                         "internalType":  "address"
+                                                                     },
+                                                                     {
+                                                                         "name":  "pool",
+                                                                         "type":  "address",
+                                                                         "internalType":  "address"
+                                                                     },
+                                                                     {
+                                                                         "name":  "fee",
+                                                                         "type":  "uint24",
+                                                                         "internalType":  "uint24"
+                                                                     },
+                                                                     {
+                                                                         "name":  "adapterData",
+                                                                         "type":  "bytes",
+                                                                         "internalType":  "bytes"
+                                                                     },
+                                                                     {
+                                                                         "name":  "poolHops",
+                                                                         "type":  "uint8",
+                                                                         "internalType":  "uint8"
+                                                                     }
+                                                                 ]
+                                              },
+                                              {
+                                                  "name":  "poolHopCount",
+                                                  "type":  "uint8",
+                                                  "internalType":  "uint8"
+                                              },
+                                              {
+                                                  "name":  "routeHash",
+                                                  "type":  "bytes32",
+                                                  "internalType":  "bytes32"
+                                              }
+                                          ]
+                       },
+                       {
+                           "name":  "requestedAmountOut",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       },
+                       {
+                           "name":  "maxAmountIn",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       },
+                       {
+                           "name":  "recipient",
+                           "type":  "address",
+                           "internalType":  "address"
+                       },
+                       {
+                           "name":  "deadline",
+                           "type":  "uint256",
+                           "internalType":  "uint256"
+                       }
+                   ],
+        "outputs":  [
+                        {
+                            "name":  "amountInUsed",
+                            "type":  "uint256",
+                            "internalType":  "uint256"
+                        },
+                        {
+                            "name":  "amountOut",
+                            "type":  "uint256",
+                            "internalType":  "uint256"
+                        }
+                    ],
+        "stateMutability":  "payable"
+    }
+]

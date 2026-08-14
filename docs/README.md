@@ -5,7 +5,8 @@
 本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付契约。已经完成的
 Robinhood、静态 JSON 文本国际化 v2、七链 Handler 现价精度迁移及 FourMeme / Flap BNB 双向内盘
 计划均已删除，稳定结论归入当前规则、状态和复用说明；当前只保留 EVM Swap 内嵌持仓收益模块、
-RouteFi 账户动态税与实际到账保护，以及尚待正式发布和稳定观察的 BSC Cheese Handler 计划。
+RouteFi 账户动态税与实际到账保护、尚待正式发布和稳定观察的 BSC Cheese Handler，以及尚未实施的
+BSC 内盘聚合询价与交易接入计划。
 静态文本 v1、静态数据 IndexedDB 迁移仍是两项有明确触发条件的兼容清理待办。
 
 BSC Cheese 新 Handler `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已完成部署、固定充值、
@@ -21,7 +22,9 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 3. [`frontend-reuse-guide.md`](frontend-reuse-guide.md) 与
    [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md)：前端目录、
    共享能力和运行时边界。
-4. 按业务读取对应专项规范；新增 EVM 链时从
+4. 按业务读取对应专项规范或 `plans/` 中的当前计划；查询尚未实现功能的合约地址、ABI 与结构事实时
+   使用 `references/`，不要把参考资料当作上线状态。
+5. 新增 EVM 链时从
    [`evm-chain-integration-standard.md`](evm-chain-integration-standard.md)
    开始。
 
@@ -40,9 +43,11 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 | 前端开发 | [`rpc-node-management.md`](rpc-node-management.md) | EVM RPC 录入、能力校验、测速与故障切换 |
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
+| 合约参考 | [`references/bsc-internal-market-aggregator/README.md`](references/bsc-internal-market-aggregator/README.md) | BSC 内盘聚合地址、ABI、结构、解释优先级与交接验证记录 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
 | 开发计划 | [`plans/evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md) | RouteFi 用户态只读模拟、账户动态自动滑点、三级降级与授权顺序方案 |
 | 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 当前实现边界、正式发布与稳定观察剩余事项，以及旧 Handler 独立提取边界 |
+| 开发计划 | [`plans/bsc-internal-market-aggregator-integration-plan.md`](plans/bsc-internal-market-aggregator-integration-plan.md) | BSC 四内盘 Exact Input 聚合买入、独立 Route 缓存、授权与提交方案 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
 | 安全记录 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署与 funded 门禁记录 |
@@ -59,9 +64,13 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 - `plans/` 当前保留尚未实施或仍有后续阶段的
   [`evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md)、
   [`evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md)、
+  尚未实施的
+  [`bsc-internal-market-aggregator-integration-plan.md`](plans/bsc-internal-market-aggregator-integration-plan.md)，
   以及仍待正式发布与稳定观察的
   [`bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md)。
   这些计划不代表未记录的生产能力，也不构成任何链上交易授权。
+- `references/` 保存当前仍有查询价值的合约地址、ABI、结构与交接证据；它只描述技术资料，不代替
+  `project-status.md` 的上线状态，也不构成实现或链上写入授权。
 - `todos.md` 当前登记静态文本 v1 与静态数据 IndexedDB 迁移兼容清理；未满足各条目中的版本和数据条件前不得执行。
 - `manual-verification/` 当前保留 Robinhood 的真实写入与生产发布验收，以及 BSC 账户动态自动滑点
   的剩余生产构建、recipient、自动开关、授权后重验和真实小额交易项目；已完成的 BSC 内盘只读
@@ -76,6 +85,8 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 - 功能状态变化时直接更新 `project-status.md`，不要建立逐任务完成流水。
 - `plans/` 只用于用户明确要求保留且尚未实施的计划；完成后删除计划并把稳定
   结论归入当前文档。
+- `references/` 只保存当前可复用的外部/合约事实与原始 ABI；业务决定写入规则或计划，功能状态写入
+  `project-status.md`。资料失效或被新版替代时，同一任务内更新索引并清理旧版本。
 - `todos.md` 只记录已有明确触发条件、当前尚不能执行的清理事项；条件满足并完成清理后
   删除对应条目。
 - 自动化无法覆盖的真实钱包、真实 App、链上写入或真实样本验收统一进入
