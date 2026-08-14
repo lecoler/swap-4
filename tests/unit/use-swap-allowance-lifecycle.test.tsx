@@ -106,4 +106,24 @@ describe('useSwapAllowanceLifecycle', () => {
     expect(onExplicitInvalidation).toHaveBeenCalledTimes(1);
     expect(allowanceRuntime.markStale).toHaveBeenCalledWith(context);
   });
+
+  it('does not invalidate allowance when a visible wallet popup only blurs and refocuses the page', async () => {
+    const onExplicitInvalidation = vi.fn();
+    render(
+      <LifecycleProbe
+        gasSavingEnabled={false}
+        onExplicitInvalidation={onExplicitInvalidation}
+      />,
+    );
+    await vi.dynamicImportSettled();
+
+    window.dispatchEvent(new Event('blur'));
+    window.dispatchEvent(new Event('focus'));
+    await Promise.resolve();
+
+    expect(document.visibilityState).toBe('visible');
+    expect(onExplicitInvalidation).not.toHaveBeenCalled();
+    expect(allowanceRuntime.markStale).not.toHaveBeenCalled();
+    expect(allowanceRuntime.refresh).not.toHaveBeenCalled();
+  });
 });

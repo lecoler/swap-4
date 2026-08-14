@@ -34,7 +34,9 @@
   当前提交会话并恢复交易按钮；内盘授权 receipt 后由 standard runtime 强制复查 allowance，并直接以
   当前 executable quote 和最新 revision 重建 FinalQuote，不再因同 key 重报价未收敛而报“交易准备超时”。
   receipt 仍由钱包 Provider 与公共 RPC 并行确认，避免单个公共节点落后时卡在等待授权确认；RouteFi
-  保持原有独立 post-approval readiness，不受本次内盘修复影响。
+  保持原有独立 post-approval readiness，不受本次内盘修复影响。钱包扩展弹窗仅造成 visible 页面
+  `blur/focus` 时不再误触 allowance 后台恢复刷新，精准授权拒签后关闭该模式可直接按新决策继续交易；
+  真实页面 `hidden -> visible` 与 BFCache 恢复仍保留强制复查。
 - 2026-08-14 已用 BSC 主网只读调用确认 Cheese 样本
   `0x6977804F1B60068Fd2F575BfD647a90739c36666` 与
   `0xD012eb2C6bae391DF55cce8Fdd3D642311d66666` 均为 `tokenType == 0` 无税模板。此类模板没有税率

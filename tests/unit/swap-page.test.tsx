@@ -3020,6 +3020,115 @@ describe('SwapPage quote timing', () => {
     expect(screen.queryByRole('button', { name: '授权已提交，等待确认' })).toBeNull();
   });
 
+  it('submits an internal trade after a cancelled precise approval is disabled', async () => {
+    const internalSpender = getFourMemeContracts(56)?.contract;
+    if (!internalSpender) throw new Error('BSC FourMeme contract must be configured for this test');
+    const exactApproval = approvalMetadata(taxedToken, internalSpender);
+    exactApproval.mode = 'exact';
+    exactApproval.decision.plan.reason = 'exceeds-precision-range';
+    exactApproval.decision.plan.currentAllowance = 2n;
+    const exactFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_internal_precise_cancelled',
+      needApprove: true,
+      approval: exactApproval,
+      approveTx: {
+        to: taxedToken.address,
+        data: '0x1234',
+      },
+      swapTx: {
+        to: internalSpender,
+        data: '0x5678',
+      },
+    };
+    const unlimitedApproval = approvalMetadata(taxedToken, internalSpender, []);
+    unlimitedApproval.decision.plan.currentAllowance = 2n;
+    const unlimitedFinalQuote: FinalQuote = {
+      finalQuoteId: 'fq_internal_unlimited_satisfied',
+      needApprove: false,
+      approval: unlimitedApproval,
+      swapTx: {
+        to: internalSpender,
+        data: '0x5678',
+      },
+    };
+    vi.mocked(buildInternalFinalQuote).mockImplementation(async (options) => (
+      options.approvalMode === 'exact' ? exactFinalQuote : unlimitedFinalQuote
+    ));
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => ({
+      ...mockQuoteResult(context, options.requestKey),
+      sourceId: 'fourmeme',
+      routeLabel: 'FourMeme',
+      raw: {
+        kind: 'fourmeme',
+        contracts: { contract: internalSpender },
+      },
+      internalDetails: {
+        kind: 'fourmeme',
+        progressRate: 30,
+        status: 0,
+      },
+    }));
+    vi.mocked(submitApproveTx).mockRejectedValueOnce({
+      code: 4001,
+      message: 'User rejected the request.',
+    });
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, taxedToken, usdt);
+    handlerPoolTypesMock.detect.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: 'fourmeme',
+    });
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, taxedToken]));
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    const preciseApprovalSwitch = await screen.findByRole('switch', { name: '精准授权' });
+    fireEvent.click(preciseApprovalSwitch);
+    expect(preciseApprovalSwitch.getAttribute('aria-checked')).toBe('true');
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(0);
+    expect(buildInternalFinalQuote).toHaveBeenCalledWith(expect.objectContaining({ approvalMode: 'exact' }));
+    window.dispatchEvent(new Event('blur'));
+    fireEvent.click(screen.getByRole('button', { name: /授权 TAX/ }));
+    await flushDynamicImports();
+    await flushEffects();
+    await advanceTimersAndFlush(0);
+    expect(submitApproveTx).toHaveBeenCalledOnce();
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(1_500);
+    await advanceTimersAndFlush(0);
+    expect((screen.getByRole('button', { name: /授权 TAX/ }) as HTMLButtonElement).disabled).toBe(false);
+    window.dispatchEvent(new Event('focus'));
+    await flushEffects();
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(screen.getByRole('switch', { name: '精准授权' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+    await flushEffects();
+    await advanceTimersAndFlush(0);
+
+    const tradeButton = screen.getByRole('button', { name: /交易/ }) as HTMLButtonElement;
+    expect(tradeButton.disabled).toBe(false);
+    fireEvent.click(tradeButton);
+    await flushDynamicImports();
+    await flushEffects();
+    await advanceTimersAndFlush(15_100);
+
+    expect(screen.queryByText('交易准备超时，请重试。')).toBeNull();
+    expect(buildInternalFinalQuote).toHaveBeenCalledWith(expect.objectContaining({ approvalMode: 'unlimited' }));
+    expect(submitApproveTx).toHaveBeenCalledOnce();
+    expect(submitSwapTx).toHaveBeenCalledOnce();
+  });
+
   it('restores the internal trade action when the wallet cancels before broadcasting', async () => {
     const internalSpender = getFourMemeContracts(56)?.contract;
     if (!internalSpender) throw new Error('BSC FourMeme contract must be configured for this test');

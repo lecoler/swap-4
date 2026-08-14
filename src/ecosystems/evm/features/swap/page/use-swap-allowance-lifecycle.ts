@@ -105,10 +105,12 @@ export function useSwapAllowanceLifecycle(input: UseSwapAllowanceLifecycleInput)
       if (event.persisted) refreshAfterResume();
     };
     const onBlur = () => {
-      backgrounded = true;
+      // 钱包扩展弹窗会让当前窗口失焦，但页面本身仍处于 visible。此时授权事实
+      // 没有因为拒签而变化，不能把 allowance 标成 stale 并打断紧接着的提交。
+      if (document.visibilityState === 'hidden') backgrounded = true;
     };
     const onFocus = () => {
-      if (!backgrounded) return;
+      if (!backgrounded || document.visibilityState === 'hidden') return;
       backgrounded = false;
       refreshAfterResume();
     };
