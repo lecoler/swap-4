@@ -2,6 +2,7 @@ import { useEffect, type Dispatch, type StateUpdater } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { Address, Token } from '../../../domains/routefi/types';
+import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import {
   buildInternalQuoteIntentKey,
@@ -86,7 +87,6 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         ]);
         if (cancelled) return;
         const aggregatorApprovalSpender = aggregatorProfile?.enabled
-          && !match.isSell
           && input.quoteSide === 'exactIn'
           ? aggregatorProfile.contracts.approvalSpender
           : undefined;
@@ -285,9 +285,14 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           actualRaisedAddress,
           selectedRaisedToken,
         ) && (!actualRaisedIsNative || selectedNative);
+        const aggregatorExactInputEnabled = Boolean(
+          aggregatorProfile?.enabled
+          && capabilityRevision
+          && (mode !== 'openfour' || openFourRuntime?.antiSniperEnabled === false),
+        );
 
         let aggregatorIntent: InternalModeInitState['aggregatorIntent'];
-        if (aggregatorProfile?.enabled && capabilityRevision && !match.isSell && input.quoteSide === 'exactIn') {
+        if (aggregatorProfile?.enabled && capabilityRevision && input.quoteSide === 'exactIn') {
           try {
             const { buildBscInternalAggregatorIntent } = await import(
               '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent',
@@ -295,7 +300,8 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
             aggregatorIntent = buildBscInternalAggregatorIntent({
               profile: aggregatorProfile as BscInternalAggregatorProfile,
               match,
-              selectedInputToken: tokenIn,
+              inputToken: tokenIn,
+              outputToken: tokenOut,
               actualRaisedTokenAddress: actualRaisedAddress,
               capabilityRevision,
               quoteSide: input.quoteSide,
@@ -309,7 +315,12 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           }
         }
 
-        if (!selectedActualRaised && !keepExplicitNative && !aggregatorIntent) {
+        if (
+          !selectedActualRaised
+          && !keepExplicitNative
+          && !aggregatorIntent
+          && !(aggregatorExactInputEnabled && isCommonToken(selectedRaisedToken))
+        ) {
           if (!cancelled && displayedRaisedToken) {
             input.resetQuoteAfterTokenChange();
             if (mode === 'cheese') input.setActiveInternalMatch(undefined);
@@ -367,6 +378,9 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           key: input.internalModeInitKey,
           match: normalizedMatch,
           raisedToken,
+          actualRaisedTokenAddress: actualRaisedAddress,
+          aggregatorExactInputEnabled,
+          aggregatorRouteRequiresOrdinaryLeg: aggregatorExactInputEnabled && !selectedActualRaised,
         };
         if (aggregatorIntent) {
           const { buildBscInternalAggregatorIntentKey } = await import(
@@ -374,11 +388,6 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           );
           nextState.aggregatorIntent = aggregatorIntent;
           nextState.aggregatorIntentKey = buildBscInternalAggregatorIntentKey(aggregatorIntent);
-          nextState.priorityTokens = [
-            match.isSell ? tokenIn : tokenOut,
-            tokenIn,
-            raisedToken,
-          ];
         }
         if (hasSettlementSelection && capabilityRevision && nativeCapabilities && displayedRaisedToken && nativeToken) {
           const useNativeSettlement = keepExplicitNative && !actualRaisedIsNative;
@@ -389,7 +398,6 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
             actualRaisedTokenAddress: actualRaisedAddress,
             settlementPreference: effectivePreference,
           });
-          nextState.actualRaisedTokenAddress = actualRaisedAddress;
           nextState.settlementPreference = effectivePreference;
           nextState.settlementToken = useNativeSettlement || actualRaisedIsNative
             ? nativeToken
@@ -409,19 +417,9 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
             sessionKey,
             capabilityRevision,
           };
-          const mainToken = match.isSell ? tokenIn : tokenOut;
-          const directionNativeEnabled = direction === 'sell'
-            ? nativeCapabilities.sell
-            : nativeCapabilities.buy;
           nextState.quoteIntent = quoteIntent;
           nextState.quoteIntentKey = buildInternalQuoteIntentKey(quoteIntent);
           nextState.nativeToken = nativeToken;
-          nextState.priorityTokens = [
-            mainToken,
-            aggregatorIntent ? tokenIn : undefined,
-            directionNativeEnabled ? nativeToken : undefined,
-            displayedRaisedToken,
-          ].filter((token): token is Token => Boolean(token));
           if (
             input.settlementPreferenceState?.sessionKey !== sessionKey
             || input.settlementPreferenceState.preference !== effectivePreference

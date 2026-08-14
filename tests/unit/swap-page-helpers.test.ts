@@ -111,6 +111,8 @@ describe('swap page helpers', () => {
     expect(isInternalReceiveInputReadonly('cheese')).toBe(true);
     expect(isInternalReceiveInputReadonly('fourmeme', 'fourmeme-native-bridge')).toBe(true);
     expect(isInternalReceiveInputReadonly('fourmeme', 'raised-direct')).toBe(false);
+    expect(isInternalReceiveInputReadonly('fourmeme', 'raised-direct', true)).toBe(true);
+    expect(isInternalReceiveInputReadonly('openfour', 'raised-direct', true)).toBe(true);
   });
 
   it('delays selection orchestrator until first screen idle min delay passes', async () => {

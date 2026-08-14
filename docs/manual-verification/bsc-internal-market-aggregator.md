@@ -7,12 +7,12 @@
 
 ## 已完成的只读页面复核
 
-- Control Chrome 在 1440×900 与 390×844 视口下打开本地生产构建，切换 BSC 并选择
-  USDT → Cheesepad（`0xC1ECb71022d432f2DAdF40851784769491df6666`）。
-- 输入 `0.001` 后支付币保持 USDT，没有静默改为 BNB 或募集币；移动端主交易区、支付/
-  接收区和 CTA 可见，页面无横向溢出。
-- 当次 Chrome 会话的 BSC 公共节点报不可用，因此没有把该次页面会话记为实时询价通过。
-  合约可行性由 `pnpm run validate:bsc:internal-aggregator` 的双 RPC、15 组只读矩阵独立验证。
+- Control Chrome 在默认桌面视口与 390×844 视口下打开本地生产构建并切换 BSC；普通模式选币
+  弹层只显示“全部代币/自定义”，没有错误显示仅属于内盘模式的“币对”。
+- 移动端主交易区、支付/接收区和 CTA 可见，页面无横向溢出；当次会话控制台无 error。
+- 当次 Chrome 会话的 BSC 公共节点报不可用，因此没有把内盘识别、默认“币对”、Exact Output
+  输入锁定或页面询价记为实时 RPC 验证通过。这些交互由 56 项 Chromium mock E2E 覆盖，合约可行性由
+  `pnpm run validate:bsc:internal-aggregator` 的双 RPC、25 组买卖只读矩阵独立验证。
 - 本次没有连接钱包、签名、授权或广播交易。
 
 ## 前置条件
@@ -32,9 +32,13 @@
    receipt 后 allowance 真实复查完成，再由用户主动点击交易，不能自动提交。
 3. FourMeme、OpenFour、Flap 各选择一个已通过只读 smoke 的样本，至少完成连接钱包前的页面报价、
    Route 详情、平台进度/税率和 Gas 可执行性复核；如用户批准扩大真实写入范围，再逐笔发送最小金额。
-4. 卖出与 Exact Output 回归：确认不进入聚合 Executor；Flap/Cheese 继续显示不支持 Exact Output，
-   FourMeme/OpenFour 保持各自现有官方行为。
-5. 在授权管理撤销本轮非零 ERC-20 allowance，receipt 后复查为 0；若用户选择保留授权，必须明确记录。
+4. 内盘主代币卖出为一个 common token：确认交易进入聚合 Executor、内盘 leg 位于 Route 首位、
+   主代币 approve spender 只为 Executor，原生 BNB 输出时交易不携带 `value`。
+5. Exact Output 回归：FourMeme/OpenFour 只在实际募集币官方直连时保留接收端输入且不进入聚合 Executor；
+   Flap/Cheese 与所有 common-token 聚合币对继续锁定接收端。
+6. 选币回归：内盘模式每次打开默认“币对”，只列主代币与实际募集币；普通模式不显示该标签，“全部代币”
+   不再置顶内盘币、募集币或 BNB。
+7. 在授权管理撤销本轮非零 ERC-20 allowance，receipt 后复查为 0；若用户选择保留授权，必须明确记录。
 
 ## 通过标准与记录
 

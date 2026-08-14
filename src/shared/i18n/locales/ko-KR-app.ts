@@ -185,6 +185,7 @@ export const koKRApp: LocaleMessages = {
   "Close token selector": "토큰 선택기 닫기",
   "Common Tokens": "일반 토큰",
   "All Tokens": "모든 토큰",
+  "Pair": "거래쌍",
   "Search Results": "검색결과",
   "Selected": "선택됨",
   "Import": "가져오기",

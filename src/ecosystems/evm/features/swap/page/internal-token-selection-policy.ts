@@ -14,6 +14,7 @@ export type InternalTokenSelectionDecision =
       handled: true;
       token: Token;
       preference: 'raised' | 'native';
+      requiresExactInput?: boolean;
     }
   | {
       handled: false;
@@ -31,15 +32,16 @@ export function resolveInternalTokenSelection(input: {
 }): InternalTokenSelectionDecision {
   const state = input.initState;
   if (
-    state?.aggregatorIntent
+    state?.aggregatorExactInputEnabled
+    && state.actualRaisedTokenAddress
     && state.match.kind === input.activeSwapMode
-    && !state.match.isSell
   ) {
-    const displayedMain = input.tokenOut;
+    const mainSide: EditedSide = state.match.isSell ? 'pay' : 'receive';
+    const displayedMain = mainSide === 'pay' ? input.tokenIn : input.tokenOut;
     if (!sameTokenAddress(displayedMain?.address, state.match.mainTokenAddress)) {
       return { handled: false, clearPreference: true };
     }
-    if (input.side === 'receive') {
+    if (input.side === mainSide) {
       return {
         handled: false,
         clearPreference: !sameTokenAddress(input.selectedToken.address, state.match.mainTokenAddress),
@@ -50,21 +52,30 @@ export function resolveInternalTokenSelection(input: {
       || internalRaisedMatches(
         state.match.kind,
         input.chainId,
-        state.aggregatorIntent.actualRaisedTokenAddress,
+        state.actualRaisedTokenAddress,
         input.selectedToken,
       )
     ) {
       const selectedNative = sameTokenAddress(input.selectedToken.address, ZERO_ADDRESS);
       const actualRaisedIsNative = sameTokenAddress(
-        state.aggregatorIntent.actualRaisedTokenAddress,
+        state.actualRaisedTokenAddress,
         ZERO_ADDRESS,
       );
+      const nativeEnabled = state.match.isSell
+        ? state.nativeCapabilities?.sell
+        : state.nativeCapabilities?.buy;
       return {
         handled: true,
         token: input.selectedToken,
-        preference: selectedNative && !actualRaisedIsNative && state.nativeCapabilities?.buy
+        preference: selectedNative && !actualRaisedIsNative && nativeEnabled
           ? 'native'
           : 'raised',
+        requiresExactInput: !internalRaisedMatches(
+          state.match.kind,
+          input.chainId,
+          state.actualRaisedTokenAddress,
+          input.selectedToken,
+        ),
       };
     }
   }
@@ -155,14 +166,18 @@ export function resolveInternalTokenSelectionAction(input: {
     || !sameTokenAddress(input.tokenOut?.address, nextPair.second?.address);
   const bothSidesChanged = !sameTokenAddress(input.tokenIn?.address, nextPair.first?.address)
     && !sameTokenAddress(input.tokenOut?.address, nextPair.second?.address);
+  const forceExactInput = internalSelection.handled
+    && internalSelection.requiresExactInput === true;
   const clearAmounts = nextPair.autoReplacedOpposite
-    || bothSidesChanged;
+    || bothSidesChanged
+    || (forceExactInput && input.editedSide === 'receive');
 
   return {
     effectiveToken,
     nextPair,
     preference: internalSelection.handled ? internalSelection.preference : undefined,
     clearPreference: !internalSelection.handled && internalSelection.clearPreference,
+    forceExactInput,
     pairChanged,
     clearAmounts,
     nextPayAmount: !clearAmounts && input.editedSide === 'pay' && nextPair.first

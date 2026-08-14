@@ -28,7 +28,8 @@ function context(selectedInputToken: Token, actualRaisedTokenAddress: `0x${strin
     internalAggregatorIntent: buildBscInternalAggregatorIntent({
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
       match,
-      selectedInputToken,
+      inputToken: selectedInputToken,
+      outputToken: token(main, 'MAIN'),
       actualRaisedTokenAddress,
       capabilityRevision: 'revision',
       quoteSide: 'exactIn',
@@ -56,6 +57,46 @@ describe('BSC 内盘聚合官方回退边界', () => {
       error: new Error('BSC_INTERNAL_AGGREGATOR_NO_SETTLEMENT_ROUTE'),
       context: context(token(usdt, 'USDT'), raised),
     })).toBe(false);
+  });
+
+  it('卖出到 common token 无路线时不回退，卖出到实际募集币时允许官方直连回退', () => {
+    const buildSellContext = (outputToken: Token): QuoteRequestContext => {
+      const match = {
+        kind: 'fourmeme' as const,
+        mainTokenAddress: main,
+        raisedTokenAddress: raised,
+        isSell: true,
+      };
+      return {
+        chainId: 56,
+        inputToken: token(main, 'MAIN'),
+        outputToken,
+        payAmount: '1',
+        receiveAmount: '',
+        quoteSide: 'exactIn',
+        slippageBps: 100,
+        feeMode: 'FROM_INPUT',
+        internalAggregatorIntent: buildBscInternalAggregatorIntent({
+          profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+          match,
+          inputToken: token(main, 'MAIN'),
+          outputToken,
+          actualRaisedTokenAddress: raised,
+          capabilityRevision: 'revision',
+          quoteSide: 'exactIn',
+        }),
+      };
+    };
+    const error = new Error('BSC_INTERNAL_AGGREGATOR_NO_SETTLEMENT_ROUTE');
+
+    expect(canFallbackBscInternalAggregatorToOfficial({
+      error,
+      context: buildSellContext(token(usdt, 'USDT')),
+    })).toBe(false);
+    expect(canFallbackBscInternalAggregatorToOfficial({
+      error,
+      context: buildSellContext(token(raised, 'RAISED')),
+    })).toBe(true);
   });
 
   it('身份/Route 构造错误和确定性 revert 均不得静默回退', () => {

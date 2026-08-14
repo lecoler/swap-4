@@ -70,6 +70,13 @@ async function setupCheesePage(
 test('BSC Cheese internal buy reuses shared details and submits aggregator fixed-route calldata', async ({ page }) => {
   await setupCheesePage(page, { width: 1280, height: 900 });
 
+  await page.locator('.token-button').first().click();
+  const pairDialog = page.getByRole('dialog', { name: '选择支付代币' });
+  await expect(pairDialog.getByRole('tab', { name: '币对' })).toHaveAttribute('aria-selected', 'true');
+  await expect(pairDialog.getByText('常用代币')).toHaveCount(0);
+  await expect(pairDialog.locator('.token-list .token-symbol-line strong')).toHaveText(['CHEESE', 'BNB']);
+  await page.keyboard.press('Escape');
+
   await expect(page.getByRole('strong').filter({ hasText: /^50%$/ })).toBeVisible();
   await expect(page.getByText('剩余可售')).toBeVisible();
   await expect(page.getByText('已募集数量')).toBeVisible();
@@ -145,6 +152,7 @@ test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 agg
 
   await page.locator('.token-button').first().click();
   const dialog = page.getByRole('dialog', { name: '选择支付代币' });
+  await dialog.getByRole('tab', { name: '全部代币' }).click();
   await dialog.getByLabel('搜索名称或合约地址').fill('USDT');
   await dialog.locator('.token-row').filter({ hasText: 'USDT' }).click();
   await expect(page.locator('.token-button').first()).toContainText('USDT');
@@ -181,6 +189,82 @@ test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 agg
     protocolType: 7,
     tokenOut: CHEESE_TOKEN,
   });
+});
+
+test('BSC Cheese sells the internal token to USDT through an internal-first aggregate route', async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await installMockWallet(page, { mockRpc: false });
+  await mockBscRpc(page, {
+    cheese: {
+      token: CHEESE_TOKEN,
+      quoteToken: ZERO_ADDRESS,
+      tokenType: 3,
+      buyTaxBps: 100n,
+      sellTaxBps: 100n,
+    },
+    allowance: 2n ** 256n - 1n,
+    expectedAllowanceSpender: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor,
+  });
+  await mockGeckoTerminal(page);
+  await mockGoPlus(page);
+  await page.addInitScript(([token, native]) => {
+    window.localStorage.setItem('w.customTokens.v1', JSON.stringify({
+      56: [{
+        chainId: 56,
+        address: token.toLowerCase(),
+        symbol: 'CHEESE',
+        name: 'Cheese Token',
+        decimals: 18,
+        imported: true,
+        importedAt: 1_770_000_000_000,
+      }],
+    }));
+    window.localStorage.setItem(
+      'w.swapTokens.v1:56',
+      JSON.stringify({ tokenIn: token.toLowerCase(), tokenOut: native }),
+    );
+  }, [CHEESE_TOKEN, ZERO_ADDRESS]);
+  await page.goto('/');
+  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
+
+  await page.locator('.token-button').nth(1).click();
+  const dialog = page.getByRole('dialog', { name: '选择接收代币' });
+  await expect(dialog.getByRole('tab', { name: '币对' })).toHaveAttribute('aria-selected', 'true');
+  await dialog.getByRole('tab', { name: '全部代币' }).click();
+  await dialog.getByLabel('搜索名称或合约地址').fill('USDT');
+  await dialog.locator('.token-row').filter({ hasText: 'USDT' }).click();
+  await expect(page.locator('.token-button').nth(1)).toContainText('USDT');
+  await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
+  await page.getByLabel('支付').fill('1');
+  await expect(page.getByLabel('接收')).not.toHaveValue('');
+
+  await connectMockWallet(page);
+  await page.locator('.swap-cta').click();
+  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();
+
+  const transactions = await getMockWalletTransactions(page);
+  expect(transactions).toHaveLength(1);
+  const swap = transactions[0];
+  expect(String(swap?.to).toLowerCase()).toBe(
+    BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor.toLowerCase(),
+  );
+  expect(swap?.value).toBeUndefined();
+  const decoded = decodeFunctionData({
+    abi: BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI,
+    data: String(swap?.data) as `0x${string}`,
+  });
+  expect(decoded.args?.[0]).toMatchObject({
+    tokenIn: CHEESE_TOKEN,
+    amountIn: 1_000_000_000_000_000_000n,
+    amountOut: 0n,
+    feeMode: 0,
+  });
+  expect(decoded.args?.[0].tokenOut.toLowerCase()).toBe(USDT_ADDRESS);
+  expect(decoded.args?.[1].legs[0]).toMatchObject({
+    protocolType: 7,
+    tokenIn: CHEESE_TOKEN,
+  });
+  expect(decoded.args?.[1].legs[decoded.args[1].legs.length - 1].tokenOut.toLowerCase()).toBe(USDT_ADDRESS);
 });
 
 test('BSC Cheese internal details remain usable on a mobile viewport', async ({ page }) => {

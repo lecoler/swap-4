@@ -66,10 +66,11 @@ export interface InternalModeInitState {
   capabilityRevision?: string;
   quoteIntent?: InternalQuoteIntent;
   quoteIntentKey?: string;
-  priorityTokens?: Token[];
   nativeToken?: Token;
   openFourRuntime?: OpenFourRuntime;
   cheeseRuntime?: CheeseRuntime;
+  aggregatorExactInputEnabled?: boolean;
+  aggregatorRouteRequiresOrdinaryLeg?: boolean;
   aggregatorIntent?: BscInternalAggregatorIntent;
   aggregatorIntentKey?: string;
 }

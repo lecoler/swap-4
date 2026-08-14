@@ -28,7 +28,8 @@ function cacheFixture() {
   const intent = buildBscInternalAggregatorIntent({
     profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
     match: { kind: 'fourmeme' as const, mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
-    selectedInputToken: { chainId: 56, address: raised, symbol: 'R', name: 'R', decimals: 18 },
+    inputToken: { chainId: 56, address: raised, symbol: 'R', name: 'R', decimals: 18 },
+    outputToken: { chainId: 56, address: main, symbol: 'MAIN', name: 'MAIN', decimals: 18 },
     actualRaisedTokenAddress: raised,
     capabilityRevision: 'revision',
     quoteSide: 'exactIn',
@@ -61,7 +62,7 @@ describe('BSC 内盘聚合 Route cache', () => {
       baselineAmountIn: 1n,
       baselineAmountOut: 2n,
       baselineSettlementAmountIn: 3n,
-      entrySchemaVersion: 1,
+      entrySchemaVersion: 2,
     });
     expect(cached).not.toHaveProperty('amountOutMin');
     expect(cached).not.toHaveProperty('recipient');

@@ -22,7 +22,9 @@ import {
 import { loadBscInternalAggregatorDetails } from './bsc-internal-aggregator-details';
 import {
   appendBscInternalMarketLeg,
+  buildBscInternalOnlyRoute,
   projectBscInternalAggregatorRouteTokens,
+  validateBscInternalOnlyRoute,
   validateBscInternalAggregatorRoute,
 } from './bsc-internal-aggregator-route';
 import {
@@ -77,27 +79,28 @@ function assertContextIdentity(input: {
     || intent.chainId !== 56
     || intent.provider !== BSC_INTERNAL_AGGREGATOR_PROVIDER
     || context.quoteSide !== 'exactIn'
-    || match.isSell
     || intent.kind !== match.kind
-    || intent.direction !== 'buy'
+    || intent.direction !== (match.isSell ? 'sell' : 'buy')
     || intent.quoteSide !== 'exactIn'
     || context.inputToken.chainId !== 56
     || context.outputToken.chainId !== 56
     || !sameAddress(context.inputToken.address, intent.selectedInputTokenAddress)
-    || !sameAddress(context.outputToken.address, intent.mainTokenAddress)
+    || !sameAddress(context.outputToken.address, intent.selectedOutputTokenAddress)
     || !sameAddress(match.mainTokenAddress, intent.mainTokenAddress)
     || !sameAddress(match.raisedTokenAddress, intent.actualRaisedTokenAddress)
     || intent.nativeIn !== sameAddress(context.inputToken.address, ZERO_ADDRESS)
+    || intent.nativeOut !== sameAddress(context.outputToken.address, ZERO_ADDRESS)
   ) throw new Error('BSC_INTERNAL_AGGREGATOR_EXECUTION_IDENTITY_CHANGED');
 }
 
 function buildParams(
   intent: BscInternalAggregatorIntent,
   amountIn: bigint,
-  tokenOut = intent.mainTokenAddress,
+  tokenOut = intent.quoteParamTokenOutAddress,
+  tokenIn = intent.quoteParamTokenInAddress,
 ): BscInternalAggregatorQuoteParams {
   return {
-    tokenIn: intent.quoteParamTokenInAddress,
+    tokenIn,
     tokenOut,
     amountIn,
     amountOut: 0n,
@@ -124,8 +127,37 @@ export function assertSuccessfulBscInternalAggregatorQuote(input: {
     || input.quote.amountIn !== input.params.amountIn
     || input.quote.amountOut <= 0n
     || !sameAddress(input.params.tokenIn, input.intent.quoteParamTokenInAddress)
-    || !sameAddress(input.params.tokenOut, input.intent.mainTokenAddress)
+    || !sameAddress(input.params.tokenOut, input.intent.quoteParamTokenOutAddress)
   ) throw new Error('BSC_INTERNAL_AGGREGATOR_QUOTE_INVALID');
+  const feeToken = input.quote.feeToken;
+  if (
+    !sameAddress(feeToken, ZERO_ADDRESS)
+    && !input.route.legs.some((leg) => (
+      sameAddress(feeToken, leg.tokenIn) || sameAddress(feeToken, leg.tokenOut)
+    ))
+  ) throw new Error('BSC_INTERNAL_AGGREGATOR_FEE_TOKEN_INVALID');
+}
+
+function assertSuccessfulBscInternalAggregatorSellStage(input: {
+  quote: BscInternalAggregatorQuoteResult;
+  params: BscInternalAggregatorQuoteParams;
+  route: BscInternalAggregatorRoute;
+  intent: BscInternalAggregatorIntent;
+}): void {
+  if (!input.quote.ok) throw new Error('BSC_INTERNAL_AGGREGATOR_NO_INTERNAL_SELL_ROUTE');
+  if (input.quote.reason.toLowerCase() !== ZERO_BYTES32) {
+    throw new Error('BSC_INTERNAL_AGGREGATOR_QUOTE_REASON_UNEXPECTED');
+  }
+  validateBscInternalOnlyRoute(input.route, input.intent, input.route.routeHash);
+  validateBscInternalOnlyRoute(input.quote.route, input.intent, input.route.routeHash);
+  if (
+    input.intent.direction !== 'sell'
+    || input.params.amountIn <= 0n
+    || input.quote.amountIn !== input.params.amountIn
+    || input.quote.amountOut <= 0n
+    || !sameAddress(input.params.tokenIn, input.intent.mainTokenAddress)
+    || !sameAddress(input.params.tokenOut, input.intent.settlementRouteTokenAddress)
+  ) throw new Error('BSC_INTERNAL_AGGREGATOR_INTERNAL_SELL_QUOTE_INVALID');
   const feeToken = input.quote.feeToken;
   if (
     !sameAddress(feeToken, ZERO_ADDRESS)
@@ -166,12 +198,14 @@ async function discoverRouteAndQuote(input: {
 }> {
   assertNotAborted(input.signal);
   const direct = sameAddress(
-    input.intent.routeInputTokenAddress,
+    input.intent.direction === 'sell'
+      ? input.intent.routeOutputTokenAddress
+      : input.intent.routeInputTokenAddress,
     input.intent.settlementRouteTokenAddress,
   );
   let ordinaryLegs: BscInternalAggregatorRoute['legs'] | undefined;
   let settlementAmountIn = input.params.amountIn;
-  if (!direct) {
+  if (!direct && input.intent.direction === 'buy') {
     const discoveryParams = buildParams(
       input.intent,
       input.params.amountIn,
@@ -193,6 +227,61 @@ async function discoverRouteAndQuote(input: {
     ordinaryLegs = discovered.route.legs;
     settlementAmountIn = discovered.amountOut;
   }
+  if (!direct && input.intent.direction === 'sell') {
+    const internalUnhashedRoute = buildBscInternalOnlyRoute(input.intent);
+    const internalRouteHash = await hashBscInternalAggregatorRoute({
+      profile: input.profile,
+      route: internalUnhashedRoute,
+      account: input.account,
+      signal: input.signal,
+    });
+    const internalRoute = validateBscInternalOnlyRoute(
+      { ...internalUnhashedRoute, routeHash: internalRouteHash },
+      input.intent,
+      internalRouteHash,
+    );
+    const internalParams = buildParams(
+      input.intent,
+      input.params.amountIn,
+      input.intent.settlementRouteTokenAddress,
+      input.intent.mainTokenAddress,
+    );
+    const internalQuote = await quoteBscInternalAggregatorFixedRoute({
+      profile: input.profile,
+      params: internalParams,
+      route: internalRoute,
+      slippageBps: input.slippageBps,
+      account: input.account,
+      signal: input.signal,
+    });
+    assertSuccessfulBscInternalAggregatorSellStage({
+      quote: internalQuote,
+      params: internalParams,
+      route: internalRoute,
+      intent: input.intent,
+    });
+    settlementAmountIn = internalQuote.amountOut;
+    const discoveryParams = buildParams(
+      input.intent,
+      settlementAmountIn,
+      input.intent.quoteParamTokenOutAddress,
+      input.intent.settlementRouteTokenAddress,
+    );
+    const discovered = await quoteBestBscInternalAggregatorExactInput({
+      profile: input.profile,
+      params: discoveryParams,
+      slippageBps: input.slippageBps,
+      account: input.account,
+      signal: input.signal,
+    });
+    if (
+      !discovered.ok
+      || discovered.amountIn !== settlementAmountIn
+      || discovered.amountOut <= 0n
+      || !discovered.route.legs.length
+    ) throw new Error('BSC_INTERNAL_AGGREGATOR_NO_SETTLEMENT_ROUTE');
+    ordinaryLegs = discovered.route.legs;
+  }
   const unhashedRoute = appendBscInternalMarketLeg({ intent: input.intent, ordinaryLegs });
   const routeHash = await hashBscInternalAggregatorRoute({
     profile: input.profile,
@@ -206,6 +295,7 @@ async function discoverRouteAndQuote(input: {
     routeHash,
   );
   const quote = await quoteFixedRoute({ ...input, route });
+  if (direct && input.intent.direction === 'sell') settlementAmountIn = quote.amountOut;
   assertNotAborted(input.signal);
   if (input.shouldCommit?.() !== false) {
     await setBscInternalAggregatorRouteCacheEntry({
@@ -240,10 +330,12 @@ async function resolveRouteAndQuote(input: {
       const route = validateBscInternalAggregatorRoute(cached.route, input.intent, cached.route.routeHash);
       const quote = await quoteFixedRoute({ ...input, route });
       const settlementAmountIn = sameAddress(
-        input.intent.routeInputTokenAddress,
+        input.intent.direction === 'sell'
+          ? input.intent.routeOutputTokenAddress
+          : input.intent.routeInputTokenAddress,
         input.intent.settlementRouteTokenAddress,
       )
-        ? input.params.amountIn
+        ? (input.intent.direction === 'sell' ? quote.amountOut : input.params.amountIn)
         : ((cached.baselineSettlementAmountIn * input.params.amountIn) / cached.baselineAmountIn) || 1n;
       return { route, quote, settlementAmountIn, cacheEntry: cached };
     } catch (error) {
@@ -268,10 +360,16 @@ function executableIdentity(input: {
     input.intent.chainId,
     input.context.account?.toLowerCase() ?? '',
     input.intent.kind,
+    input.intent.direction,
+    input.intent.quoteSide,
     input.intent.selectedInputTokenAddress.toLowerCase(),
+    input.intent.selectedOutputTokenAddress.toLowerCase(),
     input.intent.nativeIn ? 1 : 0,
+    input.intent.nativeOut ? 1 : 0,
     input.intent.quoteParamTokenInAddress.toLowerCase(),
+    input.intent.quoteParamTokenOutAddress.toLowerCase(),
     input.intent.routeInputTokenAddress.toLowerCase(),
+    input.intent.routeOutputTokenAddress.toLowerCase(),
     input.intent.mainTokenAddress.toLowerCase(),
     input.intent.actualRaisedTokenAddress.toLowerCase(),
     input.intent.settlementRouteTokenAddress.toLowerCase(),
@@ -339,6 +437,7 @@ export async function tryQuoteBscInternalAggregator(input: {
     match: input.match,
     intent,
     settlementAmountIn: routePromise.then((resolved) => resolved.settlementAmountIn),
+    internalAmountIn: amountIn,
   });
   const [{ route, quote, cacheEntry }, internalDetails] = await Promise.all([
     routePromise,
@@ -375,9 +474,13 @@ export async function tryQuoteBscInternalAggregator(input: {
     match: input.match,
     intent,
     selectedInputToken: intent.selectedInputTokenAddress,
+    selectedOutputToken: intent.selectedOutputTokenAddress,
     nativeIn: intent.nativeIn,
+    nativeOut: intent.nativeOut,
     quoteParamTokenIn: intent.quoteParamTokenInAddress,
+    quoteParamTokenOut: intent.quoteParamTokenOutAddress,
     routeInputToken: intent.routeInputTokenAddress,
+    routeOutputToken: intent.routeOutputTokenAddress,
     mainToken: intent.mainTokenAddress,
     actualRaisedToken: intent.actualRaisedTokenAddress,
     settlementRouteToken: intent.settlementRouteTokenAddress,

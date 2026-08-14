@@ -13,8 +13,12 @@ export function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
 export function isInternalReceiveInputReadonly(
   mode: SwapMode,
   executionRoute?: InternalExecutionRoute,
+  aggregatorRouteRequiresOrdinaryLeg = false,
 ): boolean {
-  return mode === 'flap' || mode === 'cheese' || executionRoute === 'fourmeme-native-bridge';
+  return mode === 'flap'
+    || mode === 'cheese'
+    || executionRoute === 'fourmeme-native-bridge'
+    || aggregatorRouteRequiresOrdinaryLeg;
 }
 
 export function buildInternalModeInitKey(input: {

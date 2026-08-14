@@ -1,6 +1,5 @@
 import { expect, test, type Page } from '@playwright/test';
 import { decodeFunctionData } from 'viem';
-import { fourMemeHelperTradeAbi } from '../src/ecosystems/evm/domains/quotes/internal/fourmeme-trade-abi';
 import { BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI } from '../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-executor-abi';
 import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
 import { mockBscRpc } from './mocks/bsc-rpc';
@@ -10,7 +9,6 @@ import { connectMockWallet, getMockWalletTransactions, installMockWallet } from 
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const FOURMEME_TOKEN = '0x10e99a830a5f763a3fa16c27569ac86809964444';
-const FOURMEME_HELPER = '0xf251f83e40a78868fcfa3fa4599dad6494e46034';
 
 async function setupFourMemePage(page: Page) {
   await installMockWallet(page, { mockRpc: false });
@@ -52,11 +50,13 @@ test('BSC FourMeme keeps a common token and submits one native aggregator fixed-
 
   await page.locator('.token-button').first().click();
   const dialog = page.getByRole('dialog', { name: '选择支付代币' });
+  await dialog.getByRole('tab', { name: '全部代币' }).click();
   await dialog.getByLabel('搜索名称或合约地址').fill('USDC');
   await dialog.locator('.token-row').filter({ hasText: 'USDC' }).click();
   await expect(page.locator('.token-button').first()).toContainText('USDC');
   await page.locator('.token-button').first().click();
   const nativeDialog = page.getByRole('dialog', { name: '选择支付代币' });
+  await nativeDialog.getByRole('tab', { name: '全部代币' }).click();
   await nativeDialog.getByLabel('搜索名称或合约地址').fill('BNB');
   await nativeDialog.locator('.token-list .token-row').filter({ hasText: /^BNB/ }).first().click();
   await expect(page.locator('.token-button').first()).toContainText('BNB');
@@ -89,11 +89,12 @@ test('BSC FourMeme keeps a common token and submits one native aggregator fixed-
   expect(legs[legs.length - 1]?.tokenOut.toLowerCase()).toBe(FOURMEME_TOKEN);
 });
 
-test('BSC FourMeme sells the internal token to BNB through one official Helper swap', async ({ page }) => {
+test('BSC FourMeme sells the internal token to BNB through one aggregate fixed-route swap', async ({ page }) => {
   await setupFourMemePage(page);
 
   await page.locator('.token-button').first().click();
   const dialog = page.getByRole('dialog', { name: '选择支付代币' });
+  await dialog.getByRole('tab', { name: '全部代币' }).click();
   await dialog.getByLabel('搜索名称或合约地址').fill('BNB');
   await dialog.locator('.token-list .token-row').filter({ hasText: /^BNB/ }).first().click();
   await expect(page.locator('.token-button').first()).toContainText('BNB');
@@ -112,12 +113,17 @@ test('BSC FourMeme sells the internal token to BNB through one official Helper s
   const transactions = await getMockWalletTransactions(page);
   expect(transactions).toHaveLength(1);
   const swap = transactions[0];
-  expect(String(swap?.to).toLowerCase()).toBe(FOURMEME_HELPER);
+  expect(String(swap?.to).toLowerCase()).toBe(
+    BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor.toLowerCase(),
+  );
   expect(swap?.value).toBeUndefined();
   const decoded = decodeFunctionData({
-    abi: fourMemeHelperTradeAbi,
+    abi: BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI,
     data: String(swap?.data) as `0x${string}`,
   });
-  expect(decoded.functionName).toBe('sellForEth');
-  expect((decoded.args?.[1] as string).toLowerCase()).toBe(FOURMEME_TOKEN.toLowerCase());
+  expect(decoded.functionName).toBe('swapExactInputWithRoute');
+  expect(decoded.args?.[0].tokenIn.toLowerCase()).toBe(FOURMEME_TOKEN);
+  expect(decoded.args?.[0].tokenOut.toLowerCase()).toBe(ZERO_ADDRESS);
+  expect(decoded.args?.[1].legs[0]?.protocolType).toBe(7);
+  expect(decoded.args?.[1].legs[0]?.tokenIn.toLowerCase()).toBe(FOURMEME_TOKEN);
 });

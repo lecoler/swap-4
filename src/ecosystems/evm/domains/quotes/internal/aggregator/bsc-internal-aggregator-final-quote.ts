@@ -54,14 +54,16 @@ export async function buildBscInternalAggregatorFinalQuote(input: {
     || input.outputToken.chainId !== 56
     || input.quote.sourceId !== raw.kind
     || !sameAddress(input.inputToken.address, raw.selectedInputToken)
-    || !sameAddress(input.outputToken.address, raw.mainToken)
+    || !sameAddress(input.outputToken.address, raw.selectedOutputToken)
     || !sameAddress(recipient, input.account)
     || !sameAddress(raw.recipient ?? '', input.account)
     || raw.nativeIn !== isNative(input.inputToken)
+    || raw.nativeOut !== isNative(input.outputToken)
+    || raw.intent.direction !== (raw.match.isSell ? 'sell' : 'buy')
     || raw.params.amountIn <= 0n
     || raw.params.amountOut !== 0n
     || !sameAddress(raw.params.tokenIn, raw.quoteParamTokenIn)
-    || !sameAddress(raw.params.tokenOut, raw.mainToken)
+    || !sameAddress(raw.params.tokenOut, raw.quoteParamTokenOut)
     || raw.quote.amountIn !== raw.params.amountIn
     || raw.quote.amountOut <= 0n
     || raw.effectiveSlippageBps !== slippageBps

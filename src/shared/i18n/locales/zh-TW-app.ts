@@ -185,6 +185,7 @@ export const zhTWApp: LocaleMessages = {
   "Close token selector": "關閉選擇代幣",
   "Common Tokens": "常用代幣",
   "All Tokens": "全部代幣",
+  "Pair": "幣對",
   "Search Results": "搜尋結果",
   "Selected": "已選擇",
   "Import": "匯入",

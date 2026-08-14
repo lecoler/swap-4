@@ -12,7 +12,7 @@ import {
 } from './swap-cache-database';
 
 const RECORD_ID = 'routes';
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const MAX_ENTRIES = 64;
 const UNUSED_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
 const REFRESH_COOLDOWN_MS = 30_000;
@@ -22,10 +22,15 @@ export interface BscInternalAggregatorRouteCacheContext {
   key: string;
   chainId: 56;
   kind: BscInternalAggregatorIntent['kind'];
+  direction: BscInternalAggregatorIntent['direction'];
   selectedInputToken: string;
+  selectedOutputToken: string;
   nativeIn: boolean;
+  nativeOut: boolean;
   quoteParamTokenIn: string;
+  quoteParamTokenOut: string;
   routeInputToken: string;
+  routeOutputToken: string;
   mainToken: string;
   actualRaisedToken: string;
   settlementRouteToken: string;
@@ -46,7 +51,7 @@ export interface BscInternalAggregatorRouteCacheEntry extends BscInternalAggrega
   route: BscInternalAggregatorRoute;
   baselineAmountIn: bigint;
   baselineAmountOut: bigint;
-  /** Route 发现时进入末尾内盘 leg 的募集币数量，仅用于恢复平台详情/税率，不作为可执行报价。 */
+  /** Route 发现时内盘段与普通段之间的募集币数量，仅用于恢复平台详情/税率，不作为可执行报价。 */
   baselineSettlementAmountIn: bigint;
   updatedAt: number;
   lastUsedAt: number;
@@ -107,10 +112,15 @@ export function buildBscInternalAggregatorRouteCacheContext(
     key,
     chainId: 56,
     kind: intent.kind,
+    direction: intent.direction,
     selectedInputToken: normalize(intent.selectedInputTokenAddress),
+    selectedOutputToken: normalize(intent.selectedOutputTokenAddress),
     nativeIn: intent.nativeIn,
+    nativeOut: intent.nativeOut,
     quoteParamTokenIn: normalize(intent.quoteParamTokenInAddress),
+    quoteParamTokenOut: normalize(intent.quoteParamTokenOutAddress),
     routeInputToken: normalize(intent.routeInputTokenAddress),
+    routeOutputToken: normalize(intent.routeOutputTokenAddress),
     mainToken: normalize(intent.mainTokenAddress),
     actualRaisedToken: normalize(intent.actualRaisedTokenAddress),
     settlementRouteToken: normalize(intent.settlementRouteTokenAddress),
@@ -134,6 +144,7 @@ function isValidEntry(value: unknown): value is BscInternalAggregatorRouteCacheE
     && typeof entry.key === 'string'
     && entry.chainId === 56
     && typeof entry.kind === 'string'
+    && (entry.direction === 'buy' || entry.direction === 'sell')
     && typeof entry.route === 'object'
     && Array.isArray(entry.route?.legs)
     && entry.route.legs.length > 0

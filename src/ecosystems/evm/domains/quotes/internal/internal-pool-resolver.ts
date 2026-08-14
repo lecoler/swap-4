@@ -231,15 +231,17 @@ export async function resolveInternalPool(
     isSell: detected.mainSide === 'input',
     intent: context.internalIntent,
   });
-  const isAggregatorBuy = detected.mainSide === 'output' && isBscInternalAggregatorIntentForPair({
+  const aggregatorDirection = detected.mainSide === 'input' ? 'sell' : 'buy';
+  const isAggregatorPair = isBscInternalAggregatorIntentForPair({
     intent: context.internalAggregatorIntent,
     chainId: context.chainId,
     kind,
     mainTokenAddress: detected.mainToken.address,
     actualRaisedTokenAddress: runtime.address,
-    selectedInputTokenAddress: detected.quoteToken.address,
+    direction: aggregatorDirection,
+    selectedQuoteTokenAddress: detected.quoteToken.address,
   });
-  if (!isSelectedRaised && !isExplicitNative && !isAggregatorBuy) return undefined;
+  if (!isSelectedRaised && !isExplicitNative && !isAggregatorPair) return undefined;
 
   return {
     kind,

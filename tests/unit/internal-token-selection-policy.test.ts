@@ -121,6 +121,7 @@ describe('internal token selection policy', () => {
 
   it('聚合买入启用后保留 common token 选择', () => {
     const state = initState({
+      aggregatorExactInputEnabled: true,
       aggregatorIntent: {
         provider: 'bsc-internal-aggregator-v1',
         chainId: 56,
@@ -128,9 +129,13 @@ describe('internal token selection policy', () => {
         direction: 'buy',
         quoteSide: 'exactIn',
         selectedInputTokenAddress: raisedToken.address,
+        selectedOutputTokenAddress: mainToken.address,
         nativeIn: false,
+        nativeOut: false,
         quoteParamTokenInAddress: raisedToken.address,
+        quoteParamTokenOutAddress: mainToken.address,
         routeInputTokenAddress: raisedToken.address,
+        routeOutputTokenAddress: mainToken.address,
         mainTokenAddress: mainToken.address,
         actualRaisedTokenAddress: raisedToken.address,
         settlementRouteTokenAddress: raisedToken.address,
@@ -149,12 +154,46 @@ describe('internal token selection policy', () => {
       handled: true,
       token: usdt,
       preference: 'raised',
+      requiresExactInput: true,
     });
     expect(resolve(bnb, state)).toEqual({
       handled: true,
       token: bnb,
       preference: 'native',
+      requiresExactInput: true,
     });
+  });
+
+  it('聚合卖出保留 common token，并从 Exact Output 切回 Exact Input', () => {
+    const state = initState({
+      match: {
+        kind: 'fourmeme',
+        mainTokenAddress: mainToken.address,
+        raisedTokenAddress: raisedToken.address,
+        isSell: true,
+      },
+      direction: 'sell',
+      aggregatorExactInputEnabled: true,
+    });
+    const action = resolveInternalTokenSelectionAction({
+      chainId: 56,
+      activeSwapMode: 'fourmeme',
+      initState: state,
+      side: 'receive',
+      selectedToken: usdt,
+      tokenIn: mainToken,
+      tokenOut: raisedToken,
+      availableTokens: [bnb, usdt, raisedToken, mainToken],
+      editedSide: 'receive',
+      payAmount: '1',
+      receiveAmount: '2',
+    });
+
+    expect(action.effectiveToken).toBe(usdt);
+    expect(action.nextPair).toMatchObject({ first: mainToken, second: usdt });
+    expect(action.forceExactInput).toBe(true);
+    expect(action.clearAmounts).toBe(true);
+    expect(action.nextReceiveAmount).toBeUndefined();
   });
 
   it('hands an uncommon token back to the existing pair policy and clears the session preference', () => {

@@ -100,7 +100,7 @@ async function fourMemeDetails(input: DetailsInput): Promise<InternalQuoteDetail
     template: tokenInfo[2],
     buyRate,
     sellRate,
-  }), false);
+  }), input.match.isSell);
   return {
     kind: 'fourmeme',
     status: Number(tokenInfo[12]),
@@ -146,7 +146,7 @@ async function flapDetails(input: DetailsInput): Promise<InternalQuoteDetails> {
   const taxDetails = buildInternalTaxDetails(resolveFlapTokenTaxRates({
     buyTaxRate: tokenInfo.buyTaxRate,
     sellTaxRate: tokenInfo.sellTaxRate,
-  }), false);
+  }), input.match.isSell);
   return {
     kind: 'flap',
     status: Number(tokenInfo.status),
@@ -193,7 +193,7 @@ async function openFourDetails(input: DetailsInput): Promise<InternalQuoteDetail
     !sameInternalAddress(runtime.quoteAsset, input.intent.actualRaisedTokenAddress)
     || capabilityRevision !== input.intent.capabilityRevision
   ) throw new Error('BSC_INTERNAL_AGGREGATOR_CAPABILITY_CHANGED');
-  if (input.context.account && runtime.token && runtime.vault) {
+  if (input.intent.direction === 'buy' && input.context.account && runtime.token && runtime.vault) {
     await assertOpenFourBuyTransferable({
       chainId: 56,
       token: runtime.token,
@@ -203,16 +203,18 @@ async function openFourDetails(input: DetailsInput): Promise<InternalQuoteDetail
     });
   }
   let taxRateText: string | undefined;
-  const settlementAmountIn = await input.settlementAmountIn;
-  if (settlementAmountIn && settlementAmountIn > 0n) {
+  const detailAmount = input.intent.direction === 'sell'
+    ? input.internalAmountIn
+    : await input.settlementAmountIn;
+  if (detailAmount && detailAmount > 0n) {
     const estimate = normalizeOpenFourEstimate(await client.readContract({
       address: contracts.helper,
       abi: openFourQuoteAbi,
-      functionName: 'estimateBuyByBudget',
+      functionName: input.intent.direction === 'sell' ? 'estimateSell' : 'estimateBuyByBudget',
       args: [
         input.match.mainTokenAddress,
         input.context.account ?? '0x0000000000000000000000000000000000000000',
-        settlementAmountIn,
+        detailAmount,
         OPEN_FOUR_OPTIONS,
         OPEN_FOUR_PROOF,
       ],
@@ -314,6 +316,7 @@ interface DetailsInput {
   match: InternalPoolMatch;
   intent: BscInternalAggregatorIntent;
   settlementAmountIn?: Promise<bigint>;
+  internalAmountIn?: bigint;
 }
 
 export async function loadBscInternalAggregatorDetails(

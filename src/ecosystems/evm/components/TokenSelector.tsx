@@ -29,7 +29,7 @@ export interface TokenSelectorProps {
   chainId: number;
   walletAccount?: `0x${string}`;
   selectedToken?: Token;
-  priorityTokens?: Token[];
+  pairTokens?: readonly Token[];
   tokens: Token[];
   open: boolean;
   onClose: () => void;
@@ -50,27 +50,7 @@ type ImportPreview =
   | { status: 'resolved'; result: CustomTokenImportProbeResult }
   | { status: 'error' };
 
-type TokenSectionFilter = 'all' | 'custom';
-
-export function pinPriorityTokens(
-  tokens: Token[],
-  selectedToken: Token | undefined,
-  priorityTokens: Token[] = [],
-): Token[] {
-  const available = new Map(tokens.map((token) => [tokenKey(token), token]));
-  const pinned: Token[] = [];
-  const pinnedKeys = new Set<string>();
-  for (const token of [selectedToken, ...priorityTokens]) {
-    if (!token) continue;
-    const key = tokenKey(token);
-    const matched = available.get(key);
-    if (!matched || pinnedKeys.has(key)) continue;
-    pinned.push(matched);
-    pinnedKeys.add(key);
-  }
-  if (!pinned.length) return tokens;
-  return [...pinned, ...tokens.filter((token) => !pinnedKeys.has(tokenKey(token)))];
-}
+type TokenSectionFilter = 'pair' | 'all' | 'custom';
 
 function hasInvalidMixedCaseChecksum(value: string): boolean {
   if (!isHexAddress(value)) return false;
@@ -93,16 +73,35 @@ export function TokenSelector(props: TokenSelectorProps) {
   const [importSaving, setImportSaving] = useState(false);
   const [importSaveError, setImportSaveError] = useState('');
   const searchRef = useRef<HTMLInputElement>(null);
+  const wasOpenRef = useRef(false);
+  const sectionSelectionTouchedRef = useRef(false);
   const normalizedQuery = query.trim();
   const selectorTokens = useMemo(() => mergeCommonTokens(props.chainId, props.tokens), [props.chainId, props.tokens]);
+  const pairTokens = useMemo(() => {
+    if (!props.pairTokens?.length) return [];
+    const available = new Map(selectorTokens.map((token) => [tokenKey(token), token]));
+    const seen = new Set<string>();
+    const resolved: Token[] = [];
+    for (const token of props.pairTokens) {
+      if (token.chainId !== props.chainId) continue;
+      const key = tokenKey(token);
+      if (seen.has(key)) continue;
+      resolved.push(available.get(key) ?? token);
+      seen.add(key);
+    }
+    return resolved;
+  }, [props.chainId, props.pairTokens, selectorTokens]);
+  const hasPairSection = pairTokens.length > 0;
   const importPreviewToken = importPreview.status === 'resolved' ? importPreview.result.token : undefined;
   const balanceTokens = useMemo(
-    () => importPreviewToken
-      ? [...selectorTokens, importPreviewToken].filter(
+    () => {
+      const tokens = [...selectorTokens, ...pairTokens];
+      if (importPreviewToken) tokens.push(importPreviewToken);
+      return tokens.filter(
           (token, index, tokens) => tokens.findIndex((candidate) => tokenKey(candidate) === tokenKey(token)) === index,
-        )
-      : selectorTokens,
-    [importPreviewToken, selectorTokens],
+        );
+    },
+    [importPreviewToken, pairTokens, selectorTokens],
   );
   const balanceSnapshot = useMemo(
     () => props.walletAccount
@@ -111,21 +110,24 @@ export function TokenSelector(props: TokenSelectorProps) {
     [balanceRevision, props.walletAccount, balanceTokens],
   );
   const nativeLabel = 'Native Token';
-  const sectionTokens = useMemo(
-    () => sectionFilter === 'custom' && !normalizedQuery
-      ? selectorTokens.filter((token) => token.imported)
-      : selectorTokens,
-    [normalizedQuery, sectionFilter, selectorTokens],
-  );
+  const sectionTokens = useMemo(() => {
+    if (sectionFilter === 'pair') return pairTokens;
+    if (sectionFilter === 'custom' && !normalizedQuery) {
+      return selectorTokens.filter((token) => token.imported);
+    }
+    return selectorTokens;
+  }, [normalizedQuery, pairTokens, sectionFilter, selectorTokens]);
   const filteredTokens = useMemo(() => filterTokens(sectionTokens, query), [query, sectionTokens]);
-  const commonTokens = useMemo(() => getPopularTokens(selectorTokens, props.chainId), [props.chainId, selectorTokens]);
-  const sortedTokens = useMemo(
-    () => sortTokensForSelector(filteredTokens, balanceSnapshot.balances),
-    [balanceSnapshot.balances, filteredTokens],
+  const commonTokens = useMemo(
+    () => sectionFilter === 'pair' ? [] : getPopularTokens(selectorTokens, props.chainId),
+    [props.chainId, sectionFilter, selectorTokens],
   );
-  const visibleTokens = useMemo(() => {
-    return pinPriorityTokens(sortedTokens, props.selectedToken, props.priorityTokens);
-  }, [props.priorityTokens, props.selectedToken, sortedTokens]);
+  const sortedTokens = useMemo(
+    () => sectionFilter === 'pair'
+      ? filteredTokens
+      : sortTokensForSelector(filteredTokens, balanceSnapshot.balances),
+    [balanceSnapshot.balances, filteredTokens, sectionFilter],
+  );
   const exactAddressExists = useMemo(
     () => selectorTokens.some((token) => token.address.toLowerCase() === normalizedQuery.toLowerCase()),
     [selectorTokens, normalizedQuery],
@@ -134,21 +136,32 @@ export function TokenSelector(props: TokenSelectorProps) {
   const importAddress = !exactAddressExists && !invalidImportChecksum && isHexAddress(normalizedQuery)
     ? getAddress(normalizedQuery)
     : undefined;
-  const canPreviewImport = Boolean(importAddress);
-  const shouldShowNoResults = visibleTokens.length === 0 && !canPreviewImport && !invalidImportChecksum;
+  const canPreviewImport = sectionFilter !== 'pair' && Boolean(importAddress);
+  const shouldShowNoResults = sortedTokens.length === 0 && !canPreviewImport && !invalidImportChecksum;
 
   useEffect(() => {
+    const opened = props.open && !wasOpenRef.current;
+    wasOpenRef.current = props.open;
     if (!props.open) return;
-    setQuery('');
-    setSectionFilter('all');
-    setImportSaving(false);
-    setImportSaveError('');
-  }, [props.open]);
+    if (opened) {
+      sectionSelectionTouchedRef.current = false;
+      setQuery('');
+      setSectionFilter(hasPairSection ? 'pair' : 'all');
+      setImportSaving(false);
+      setImportSaveError('');
+      return;
+    }
+    if (!hasPairSection) {
+      setSectionFilter((current) => current === 'pair' ? 'all' : current);
+    } else if (!sectionSelectionTouchedRef.current) {
+      setSectionFilter('pair');
+    }
+  }, [hasPairSection, props.open]);
 
   useEffect(() => subscribeTokenBalanceCache(() => setBalanceRevision((value) => value + 1)), []);
 
   useEffect(() => {
-    if (!props.open || !importAddress) {
+    if (!props.open || !canPreviewImport || !importAddress) {
       setImportPreview({ status: 'idle' });
       return;
     }
@@ -182,6 +195,7 @@ export function TokenSelector(props: TokenSelectorProps) {
       window.clearTimeout(timeout);
     };
   }, [
+    canPreviewImport,
     importAddress,
     props.chainId,
     props.open,
@@ -264,15 +278,25 @@ export function TokenSelector(props: TokenSelectorProps) {
       query={query}
       searchRef={searchRef}
       commonTokens={commonTokens.map((token) => toTokenView(token, { common: true }))}
-      tokens={visibleTokens.map((token) => toTokenView(token))}
+      tokens={sortedTokens.map((token) => toTokenView(token))}
       importPreview={importPreviewView()}
       sectionTabs={{
         activeId: sectionFilter,
         items: [
+          ...(hasPairSection ? [{ id: 'pair', label: t('Pair') }] : []),
           { id: 'all', label: t('All Tokens') },
           { id: 'custom', label: t('Custom') },
         ],
-        onSelect: (id) => setSectionFilter(id === 'custom' ? 'custom' : 'all'),
+        onSelect: (id) => {
+          sectionSelectionTouchedRef.current = true;
+          setSectionFilter(
+            id === 'pair' && hasPairSection
+              ? 'pair'
+              : id === 'custom'
+                ? 'custom'
+                : 'all',
+          );
+        },
       }}
       noResults={shouldShowNoResults}
       noResultsMessage={!normalizedQuery && sectionFilter === 'custom' ? t('No custom tokens yet') : undefined}

@@ -24,17 +24,23 @@ const mainToken: Token = {
   decimals: 18,
 };
 
-function buildQuote(inputToken: Token, actualRaised: `0x${string}`): QuoteResult {
+function buildQuote(
+  inputToken: Token,
+  actualRaised: `0x${string}`,
+  outputToken: Token = mainToken,
+  isSell = false,
+): QuoteResult {
   const match = {
     kind: 'cheese' as const,
     mainTokenAddress: mainAddress,
     raisedTokenAddress: actualRaised,
-    isSell: false,
+    isSell,
   };
   const intent = buildBscInternalAggregatorIntent({
     profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
     match,
-    selectedInputToken: inputToken,
+    inputToken,
+    outputToken,
     actualRaisedTokenAddress: actualRaised,
     capabilityRevision: 'cheese:revision',
     quoteSide: 'exactIn',
@@ -45,7 +51,7 @@ function buildQuote(inputToken: Token, actualRaised: `0x${string}`): QuoteResult
   };
   const params = {
     tokenIn: intent.quoteParamTokenInAddress,
-    tokenOut: mainAddress,
+    tokenOut: intent.quoteParamTokenOutAddress,
     amountIn: 100n,
     amountOut: 0n,
     feeMode: 0 as const,
@@ -70,9 +76,13 @@ function buildQuote(inputToken: Token, actualRaised: `0x${string}`): QuoteResult
     match,
     intent,
     selectedInputToken: intent.selectedInputTokenAddress,
+    selectedOutputToken: intent.selectedOutputTokenAddress,
     nativeIn: intent.nativeIn,
+    nativeOut: intent.nativeOut,
     quoteParamTokenIn: intent.quoteParamTokenInAddress,
+    quoteParamTokenOut: intent.quoteParamTokenOutAddress,
     routeInputToken: intent.routeInputTokenAddress,
+    routeOutputToken: intent.routeOutputTokenAddress,
     mainToken: mainAddress,
     actualRaisedToken: actualRaised,
     settlementRouteToken: intent.settlementRouteTokenAddress,
@@ -101,7 +111,7 @@ function buildQuote(inputToken: Token, actualRaised: `0x${string}`): QuoteResult
     inputAmount: '100',
     outputAmount: '1000',
     routeLabel: '内盘聚合 · Cheese',
-    routeTokens: [inputToken.address, mainAddress],
+    routeTokens: [inputToken.address, outputToken.address],
     raw,
   };
 }
@@ -168,6 +178,51 @@ describe('BSC 内盘聚合 FinalQuote', () => {
       requiredAmount: 100n,
     });
     expect(finalQuote.swapTx.value).toBeUndefined();
+  });
+
+  it('卖出内盘币时授权主币，并把实际募集币作为 Executor 输出边界', async () => {
+    const raised: Token = {
+      chainId: 56,
+      address: '0x2222222222222222222222222222222222222222',
+      symbol: 'RAISED',
+      name: 'Raised',
+      decimals: 18,
+    };
+    writeSwapAllowanceSnapshot({
+      chainId: 56,
+      token: mainToken.address,
+      account,
+      spender: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.approvalSpender,
+      allowance: 0n,
+    });
+    const finalQuote = await buildBscInternalAggregatorFinalQuote({
+      chainId: 56,
+      quote: buildQuote(mainToken, raised.address, raised, true),
+      inputToken: mainToken,
+      outputToken: raised,
+      account,
+      effectiveSlippageBps: 100,
+      approvalMode: 'exact',
+      allowanceMode: 'cache-only',
+      now: () => 1_000_000,
+    });
+
+    expect(finalQuote.approval).toMatchObject({
+      token: mainToken.address,
+      spender: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor,
+      requiredAmount: 100n,
+    });
+    expect(finalQuote.swapTx.value).toBeUndefined();
+    const decoded = decodeFunctionData({
+      abi: BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI,
+      data: finalQuote.swapTx.data,
+    });
+    expect(decoded.functionName).toBe('swapExactInputWithRoute');
+    expect(decoded.args?.[0]).toMatchObject({
+      tokenIn: mainToken.address,
+      tokenOut: raised.address,
+      amountIn: 100n,
+    });
   });
 
   it('拒绝 recipient、滑点、capability 与 protection identity 过期', async () => {

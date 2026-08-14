@@ -102,7 +102,8 @@ describe('BSC 内盘聚合 RPC client', () => {
     const intent = buildBscInternalAggregatorIntent({
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
       match: { kind: 'cheese', mainTokenAddress: main, raisedTokenAddress: ZERO_ADDRESS, isSell: false },
-      selectedInputToken: { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', name: 'BNB', decimals: 18 },
+      inputToken: { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', name: 'BNB', decimals: 18 },
+      outputToken: { chainId: 56, address: main, symbol: 'MAIN', name: 'MAIN', decimals: 18 },
       actualRaisedTokenAddress: ZERO_ADDRESS,
       capabilityRevision: 'revision',
       quoteSide: 'exactIn',
@@ -134,7 +135,8 @@ describe('BSC 内盘聚合 RPC client', () => {
     const intent = buildBscInternalAggregatorIntent({
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
       match: { kind: 'cheese', mainTokenAddress: main, raisedTokenAddress: ZERO_ADDRESS, isSell: false },
-      selectedInputToken: { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', name: 'BNB', decimals: 18 },
+      inputToken: { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', name: 'BNB', decimals: 18 },
+      outputToken: { chainId: 56, address: main, symbol: 'MAIN', name: 'MAIN', decimals: 18 },
       actualRaisedTokenAddress: ZERO_ADDRESS,
       capabilityRevision: 'revision',
       quoteSide: 'exactIn',

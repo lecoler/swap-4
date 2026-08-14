@@ -47,7 +47,7 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
 | 开发计划 | [`plans/evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md) | RouteFi 用户态只读模拟、账户动态自动滑点、三级降级与授权顺序方案 |
 | 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 当前实现边界、正式发布与稳定观察剩余事项，以及旧 Handler 独立提取边界 |
-| 实施验收 | [`plans/bsc-internal-market-aggregator-integration-plan.md`](plans/bsc-internal-market-aggregator-integration-plan.md) | BSC 四内盘 Exact Input 聚合买入的已实现架构、自动化/只读结果与剩余真实钱包验收 |
+| 实施验收 | [`plans/bsc-internal-market-aggregator-integration-plan.md`](plans/bsc-internal-market-aggregator-integration-plan.md) | BSC 四内盘 Exact Input 聚合买卖、Exact Output 能力门禁、“币对”标签、自动化/只读结果与剩余真实钱包验收 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
 | 安全记录 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署与 funded 门禁记录 |

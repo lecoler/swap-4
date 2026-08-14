@@ -13,9 +13,13 @@ function sameIntent(left: BscInternalAggregatorIntent, right: BscInternalAggrega
     && left.direction === right.direction
     && left.quoteSide === right.quoteSide
     && left.nativeIn === right.nativeIn
+    && left.nativeOut === right.nativeOut
     && sameAddress(left.selectedInputTokenAddress, right.selectedInputTokenAddress)
+    && sameAddress(left.selectedOutputTokenAddress, right.selectedOutputTokenAddress)
     && sameAddress(left.quoteParamTokenInAddress, right.quoteParamTokenInAddress)
+    && sameAddress(left.quoteParamTokenOutAddress, right.quoteParamTokenOutAddress)
     && sameAddress(left.routeInputTokenAddress, right.routeInputTokenAddress)
+    && sameAddress(left.routeOutputTokenAddress, right.routeOutputTokenAddress)
     && sameAddress(left.mainTokenAddress, right.mainTokenAddress)
     && sameAddress(left.actualRaisedTokenAddress, right.actualRaisedTokenAddress)
     && sameAddress(left.settlementRouteTokenAddress, right.settlementRouteTokenAddress)
@@ -56,7 +60,7 @@ export function reprojectFreshBscInternalAggregatorQuote(input: {
     || !Number.isFinite(previewExpiry)
     || now >= previewExpiry
     || !sameAddress(raw.selectedInputToken, input.inputTokenAddress)
-    || !sameAddress(raw.mainToken, input.outputTokenAddress)
+    || !sameAddress(raw.selectedOutputToken, input.outputTokenAddress)
     || !sameAddress(raw.recipient, input.account)
     || raw.params?.amountIn.toString() !== input.amountIn
     || !raw.quote

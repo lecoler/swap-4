@@ -185,6 +185,7 @@ export const zhCNApp: LocaleMessages = {
   "Close token selector": "关闭选择代币",
   "Common Tokens": "常用代币",
   "All Tokens": "全部代币",
+  "Pair": "币对",
   "Search Results": "搜索结果",
   "Selected": "已选择",
   "Import": "导入",

@@ -41,6 +41,7 @@ test('pancake-style token selector supports search, balances, copy address, mana
   await expect(dialog.locator('.token-avatar-chain').first()).toBeVisible();
   const allTokensTab = dialog.getByRole('tab', { name: '全部代币' });
   const customTokensTab = dialog.getByRole('tab', { name: '自定义' });
+  await expect(dialog.getByRole('tab', { name: '币对' })).toHaveCount(0);
   await expect(allTokensTab).toHaveAttribute('aria-selected', 'true');
   await expect(allTokensTab).toHaveCSS('font-size', '12px');
   await expect(customTokensTab).toHaveCSS('font-size', '11px');

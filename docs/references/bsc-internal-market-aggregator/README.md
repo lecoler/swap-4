@@ -56,7 +56,7 @@
 | [`swap-executor-v1.abi.json`](swap-executor-v1.abi.json) | 用户提供的 SwapExecutor 完整 ABI | `C555C20461C8CFA6F024C69296BB570A92AB041A02412080A3F135BE9C6CFF8F` |
 
 原始 ABI 只用于查询、生成最小 ABI 和 selector/编码测试。生产代码不得从 `docs/` 运行时导入 JSON；
-应在聚合 domain 内提取仅包含首版方法的 `as const` ABI。
+应在聚合 domain 内提取仅包含当前生产方法的 `as const` ABI。
 
 ### 3.1 完整 ABI 暴露的方法
 
@@ -78,11 +78,14 @@ SwapExecutor：
 - `swapExactInputWithRoute`
 - `swapExactOutputWithRoute`
 
-ABI 存在 Exact Output selector 只说明合约接口暴露了入口，不能证明四个官方内盘都能完成端到端
-Exact Output。Flap 和 Cheese 当前官方能力明确不支持 Exact Output；首版聚合接入统一限定 Exact Input，
-不得调用 `quoteBestExactOutput`、`quoteRouteExactOutput` 或 `swapExactOutput*`。
+ABI 存在 Exact Output selector 只说明合约接口暴露了入口，不能证明含内盘 leg 的 Route 可完成
+Exact Output。2026-08-15 五样本只读探针确认：FourMeme/OpenFour 回滚
+`TokenToTokenExactOutputUnsupported()`，Flap/Cheese 回滚 `CustomRouterDisabled()`；普通
+`USDT -> WBNB` Exact Output 同期成功。因此当前聚合买入、卖出统一限定 Exact Input，不得调用
+`quoteBestExactOutput`、`quoteRouteExactOutput` 或 `swapExactOutput*` 处理内盘 Route。FourMeme、
+OpenFour 仅在实际募集币官方直连路径保留项目既有 Exact Output。
 
-### 3.2 首版生产方法
+### 3.2 当前生产方法
 
 ```text
 QuoteEngine
@@ -161,15 +164,15 @@ Exact Input 的 `QuoteParams.amountOut` 固定为 `0`。`feeMode` 使用聚合�
 | Flap | `0x201cecf05815d0e6dddbb4ce6128a3b982527e622bf5b026a7e1a5db3ec5e71a` | `0x` |
 | Cheese | `0x631cbfeb5774c37aa168cdcdbc162bff73e1e58d79286f9b669f7802316afa77` | `0x` |
 
-内盘 leg 固定为：
+内盘 leg 的共同字段固定，token 方向随交易方向变化：
 
 ```ts
 {
   protocolType: 7,
   venueKey,
   adapter: INTERNAL_MARKET_ADAPTER,
-  tokenIn: settlementRouteToken,
-  tokenOut: mainToken,
+  tokenIn: direction === 'buy' ? settlementRouteToken : mainToken,
+  tokenOut: direction === 'buy' ? mainToken : settlementRouteToken,
   pool: mainToken,
   fee: 0,
   adapterData,
@@ -186,7 +189,7 @@ Exact Input 的 `QuoteParams.amountOut` 固定为 `0`。`feeMode` 使用聚合�
 
 ## 6. 正确的询价组装方式
 
-### 6.1 实际募集币直买
+### 6.1 实际募集币直接买入
 
 当规范化后的输入 Route token 等于 `settlementRouteToken` 时：
 
@@ -209,20 +212,42 @@ Exact Input 的 `QuoteParams.amountOut` 固定为 `0`。`feeMode` 使用聚合�
 因此不能依赖 `quoteBestExactInput` 自动发现内盘。它只负责发现“common token → 实际募集币”的普通段，
 内盘 leg 必须由前端显式追加。
 
+### 6.3 实际募集币直接卖出
+
+当规范化后的输出 Route token 等于 `settlementRouteToken` 时：
+
+1. 构造 `mainToken -> settlementRouteToken` 的单内盘 leg；
+2. 调用 `hashRoute()` 写入完整 Route hash；
+3. 用用户主代币输入量调用 `quoteRouteExactInput()` 获取最终报价。
+
+### 6.4 common token 聚合卖出
+
+当输出 token 与实际募集币边界不相等时：
+
+1. 对单内盘 leg 执行 `hashRoute()` 和 `quoteRouteExactInput(mainToken -> settlementRouteToken)`，
+   得到真实中间输出；
+2. 用中间输出调用
+   `quoteBestExactInput(settlementRouteToken -> selected output)` 发现普通兑换段；
+3. 校验普通段不包含 `protocolType = 7`，并把内盘 leg 放在 Route 第一段；
+4. 对“内盘 leg + 普通 legs”重新 `hashRoute()`；
+5. 用用户原始主代币输入量调用 `quoteRouteExactInput()`，只消费该完整固定 Route 的最终报价。
+
 ## 7. Native、授权与提交语义
 
-- Native BNB：`QuoteParams.tokenIn` 使用零地址；Route 边界使用项目当前 BSC canonical WBNB；交易
-  `msg.value = amountIn`；不读取或发起 ERC-20 allowance。
+- Native BNB 输入：`QuoteParams.tokenIn` 使用零地址；Route 边界使用项目当前 BSC canonical WBNB；
+  交易 `msg.value = amountIn`；不读取或发起 ERC-20 allowance。
+- Native BNB 输出：`QuoteParams.tokenOut` 使用零地址；Route 边界使用 canonical WBNB；交易不携带
+  `value`，输入内盘主代币按 ERC-20 授权。
 - WBNB：QuoteParams 与 Route 都使用 WBNB 地址；`msg.value = 0`；按普通 ERC-20 授权。
 - 其他 ERC-20：普通 approval spender 是 SwapExecutor
   `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`。
 - QuoteEngine 和 Adapter 不是用户 ERC-20 spender，不得加入授权管理。
-- 首版 recipient 固定为当前连接账户；deadline 复用项目 EVM 全局交易策略。
+- recipient 固定为当前连接账户；deadline 复用项目 EVM 全局交易策略。
 - 最终只调用 `swapExactInputWithRoute`，其 `params`、Route、`userMinOut` 必须来自同一次提交前固定
   Route 重报价。
 
-FourMeme 曲线代币的官方直连卖出授权继续按项目现有 Helper/Manager 规则处理；它不属于首版聚合买入
-的 Executor allowance。
+聚合卖出的输入内盘主代币授权给聚合 Executor。FourMeme/OpenFour 实际募集币官方直连及其他受限
+回退仍按项目现有官方 spender 规则处理，不能与聚合 Executor allowance 混用。
 
 ## 8. 金额、滑点、费用与缓存
 
@@ -308,13 +333,15 @@ Route 缓存边界：
 
 1. `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323` 是经当前五样本只读验证的 Route 依赖，**不是用户提供的
    第三个合约地址**。
-2. `quoteBestExactInput` 只发现 common token 到实际募集币的普通段；前端显式追加唯一内盘 leg。
+2. `quoteBestExactInput` 只发现 common token 与实际募集币之间的普通段；前端显式构造唯一内盘 leg，
+   买入放在末尾、卖出放在首位。
 3. 完整 Route 必须 `hashRoute()` 后再用 `quoteRouteExactInput()` 报价，提交使用同一路线快照。
 4. 实际募集币与平台状态继续由现有官方内盘 runtime 动态读取。
 5. raw `amountOutMin` 固定 90% 只供诊断；UI、FinalQuote 和 calldata 使用项目共享本地公式。
 6. Native BNB 不授权；ERC-20 只授权给用户提供的 SwapExecutor。
-7. 当前只读验证足以解除“合约是否能询价/模拟执行”的方案阻塞，但代码实现后仍需确定性测试、完整
-   common-token smoke、页面回归及用户另行授权的小额真实交易验收。
+7. 所有含内盘 leg 的聚合 Exact Output 当前都不可用；FourMeme/OpenFour 只有实际募集币官方直连
+   Exact Output 得以保留，Flap/Cheese 与 common-token 聚合路径必须锁定接收端。
+8. 当前只读验证足以解除“合约是否能询价”的方案阻塞，但仍需用户另行授权的小额真实交易和生产发布验收。
 
 ## 11. 2026-08-15 实现后只读 smoke
 
@@ -322,17 +349,19 @@ Route 缓存边界：
 runtime 完成实现后复核。脚本只允许 `eth_blockNumber`、`eth_getBlockByNumber`、`eth_getCode`、
 `eth_call` 等只读方法，检测到签名、approve、发送交易或其他写方法会直接失败；本轮写入计数为 `0`。
 
-本轮使用两个兼容 BSC RPC 的共同最新区块 `115917468`，区块哈希为
-`0xd8de1ef7af3d8ae9649d021aad84f32f527c3726868b9e2512cdce9baa8b1431`。验证矩阵共 15 组：
+最新一轮使用两个兼容 BSC RPC 的共同区块 `115938048`，区块哈希为
+`0x92706fc6e629fbda4b9ecf88b157ca92763720ff31ada5d72ddbdb90bd08e342`。验证矩阵共 25 组：
 
 - BNB、WBNB、ETH、USDT、USDC、USD1、FIST 分别买入 Cheese 样本；
 - USDT 分别买入 FourMeme、OpenFour、Flap 样本；
-- 用户提供的五个样本分别使用其链上实际募集币直买。
+- 用户提供的五个样本分别使用其链上实际募集币直买；
+- 五个样本分别卖出到其链上实际募集币；
+- 五个样本分别卖出到 USDT common token。
 
-15 组在两个节点上均得到结构和数值一致的成功结果：`ok=true`、正 `amountOut`、完整 Route hash、
-唯一末尾 `protocolType=7` 内盘 leg、平台 venue/Adapter/边界一致；Native BNB 使用零地址 QuoteParams 与
-WBNB Route 边界，ERC-20 保持实际 token 地址。合约 raw `amountOutMin` 继续等于 90%，脚本同时验证项目
-本地 1% 公式为 99%，生产前端不消费 raw 值。
+25 组在两个节点上均得到结构和数值一致的成功结果：`ok=true`、正 `amountOut`、完整 Route hash、
+平台 venue/Adapter/边界一致；买入唯一 `protocolType=7` 内盘 leg 位于末尾，卖出位于首位。Native BNB
+使用零地址 QuoteParams 与 WBNB Route 边界，ERC-20 保持实际 token 地址。合约 raw `amountOutMin`
+继续等于 90%，脚本同时验证项目本地 1% 公式为 99%，生产前端不消费 raw 值。
 
 2026-08-14 的固定历史区块 `115908078` 在 2026-08-15 已被所用公共端点裁剪，返回
 `missing trie node`，无法继续作为每次联网 smoke 的强制历史状态。脚本仍优先尝试该历史基线；当且仅当
@@ -340,5 +369,5 @@ WBNB Route 边界，ERC-20 保持实际 token 地址。合约 raw `amountOutMin`
 `recent-common-fallback` 模式。该退化只影响可复现区块选择，不降低“双 RPC、同区块、逐结果一致、零写入”
 门禁，也不得把历史状态裁剪误判为聚合合约业务失败。
 
-该结果完成了完整 common-token 与实际募集币的自动只读验收；仍不等于真实 ERC-20 approve、钱包签名、
+该结果完成了当前买卖 common-token 与实际募集币矩阵的自动只读验收；仍不等于真实 ERC-20 approve、钱包签名、
 交易广播、receipt 或生产站点发布验收。

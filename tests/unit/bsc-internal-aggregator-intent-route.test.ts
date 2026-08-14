@@ -29,7 +29,8 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     const intent = buildBscInternalAggregatorIntent({
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
       match: { kind: 'cheese', mainTokenAddress: main, raisedTokenAddress: ZERO_ADDRESS, isSell: false },
-      selectedInputToken: token(ZERO_ADDRESS, 'BNB'),
+      inputToken: token(ZERO_ADDRESS, 'BNB'),
+      outputToken: token(main, 'MAIN'),
       actualRaisedTokenAddress: ZERO_ADDRESS,
       capabilityRevision: 'cheese:revision',
       quoteSide: 'exactIn',
@@ -48,7 +49,8 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     const base = {
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
       match: { kind: 'openfour' as const, mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
-      selectedInputToken: token(raised, 'RAISED'),
+      inputToken: token(raised, 'RAISED'),
+      outputToken: token(main, 'MAIN'),
       actualRaisedTokenAddress: raised,
       capabilityRevision: 'openfour:revision',
       quoteSide: 'exactIn' as const,
@@ -69,7 +71,8 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     const intent = buildBscInternalAggregatorIntent({
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
       match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
-      selectedInputToken: token(raised, 'RAISED'),
+      inputToken: token(raised, 'RAISED'),
+      outputToken: token(main, 'MAIN'),
       actualRaisedTokenAddress: raised,
       capabilityRevision: 'fourmeme:revision',
       quoteSide: 'exactIn',
@@ -94,7 +97,8 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     const intent = buildBscInternalAggregatorIntent({
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
       match: { kind: 'flap', mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
-      selectedInputToken: token(usdt, 'USDT'),
+      inputToken: token(usdt, 'USDT'),
+      outputToken: token(main, 'MAIN'),
       actualRaisedTokenAddress: raised,
       capabilityRevision: 'flap:revision',
       quoteSide: 'exactIn',
@@ -141,7 +145,8 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
       const intent = buildBscInternalAggregatorIntent({
         profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
         match: { kind, mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
-        selectedInputToken,
+        inputToken: selectedInputToken,
+        outputToken: token(main, 'MAIN'),
         actualRaisedTokenAddress: raised,
         capabilityRevision: `${kind}:revision`,
         quoteSide: 'exactIn',
@@ -185,7 +190,8 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     const intent = buildBscInternalAggregatorIntent({
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
       match: { kind, mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
-      selectedInputToken: token(raised, 'RAISED'),
+      inputToken: token(raised, 'RAISED'),
+      outputToken: token(main, 'MAIN'),
       actualRaisedTokenAddress: raised,
       capabilityRevision: `${kind}:revision`,
       quoteSide: 'exactIn',
@@ -200,21 +206,59 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     expect(() => validateBscInternalAggregatorRoute(invalid, intent)).toThrow();
   });
 
-  it('卖出与 Exact Output 不创建聚合 intent', () => {
+  it.each(platforms)('%s 卖出 common token 时将内盘 leg 放在路线首段', (kind) => {
+    const usdt = '0x55d398326f99059ff775485246999027b3197955' as const;
+    const intent = buildBscInternalAggregatorIntent({
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind, mainTokenAddress: main, raisedTokenAddress: raised, isSell: true },
+      inputToken: token(main, 'MAIN'),
+      outputToken: token(usdt, 'USDT'),
+      actualRaisedTokenAddress: raised,
+      capabilityRevision: `${kind}:revision`,
+      quoteSide: 'exactIn',
+      openFourAntiSniperEnabled: kind === 'openfour' ? false : undefined,
+    })!;
+    const route = appendBscInternalMarketLeg({
+      intent,
+      ordinaryLegs: [{
+        protocolType: 2,
+        venueKey: `0x${'34'.repeat(32)}`,
+        adapter: '0x3333333333333333333333333333333333333333',
+        tokenIn: raised,
+        tokenOut: usdt,
+        pool: '0x4444444444444444444444444444444444444444',
+        fee: 2_500,
+        adapterData: '0x',
+        poolHops: 1,
+      }],
+    });
+
+    expect(intent.direction).toBe('sell');
+    expect(route.legs.map((leg) => leg.protocolType)).toEqual([7, 2]);
+    expect(route.legs[0]).toMatchObject({ tokenIn: main, tokenOut: raised });
+    expect(route.legs[1]).toMatchObject({ tokenIn: raised, tokenOut: usdt });
+    expect(validateBscInternalAggregatorRoute(route, intent)).toBe(route);
+  });
+
+  it('卖出创建 Exact Input 聚合 intent，但 Exact Output 始终不创建', () => {
     const base = {
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
-      selectedInputToken: token(raised, 'RAISED'),
       actualRaisedTokenAddress: raised,
       capabilityRevision: 'revision',
     };
-    expect(buildBscInternalAggregatorIntent({
+    const sellIntent = buildBscInternalAggregatorIntent({
       ...base,
       match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: true },
+      inputToken: token(main, 'MAIN'),
+      outputToken: token(raised, 'RAISED'),
       quoteSide: 'exactIn',
-    })).toBeUndefined();
+    });
+    expect(sellIntent).toMatchObject({ direction: 'sell', quoteSide: 'exactIn' });
     expect(buildBscInternalAggregatorIntent({
       ...base,
       match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+      inputToken: token(raised, 'RAISED'),
+      outputToken: token(main, 'MAIN'),
       quoteSide: 'exactOut',
     })).toBeUndefined();
   });

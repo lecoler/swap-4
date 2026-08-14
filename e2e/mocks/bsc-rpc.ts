@@ -171,7 +171,9 @@ function mockCallReturnData(
         tokenIn: params.tokenIn.toLowerCase() === ZERO_ADDRESS
           ? WBNB_ADDRESS as `0x${string}`
           : params.tokenIn,
-        tokenOut: params.tokenOut,
+        tokenOut: params.tokenOut.toLowerCase() === ZERO_ADDRESS
+          ? WBNB_ADDRESS as `0x${string}`
+          : params.tokenOut,
         pool: '0x8888888888888888888888888888888888888888' as const,
         fee: 2_500,
         adapterData: '0x' as const,

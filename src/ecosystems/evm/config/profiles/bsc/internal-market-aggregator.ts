@@ -1,6 +1,6 @@
 import type { EvmInternalMarketAggregatorProfile } from '../../chain-registration';
 
-// 用户提供的 BSC 内盘聚合询价与交易入口；2026-08-15 已完成 15 组双 RPC 只读矩阵。
+// 用户提供的 BSC 内盘聚合询价与交易入口；2026-08-15 已完成 25 组双 RPC 买卖只读矩阵。
 export const BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE = {
   chainId: 56,
   enabled: true,

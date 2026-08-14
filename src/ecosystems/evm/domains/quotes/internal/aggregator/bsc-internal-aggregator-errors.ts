@@ -13,7 +13,7 @@ export function isBscInternalAggregatorFallbackError(error: unknown): boolean {
 }
 
 /**
- * 聚合失败只能在当前可见支付币本来就能走官方直连时回退。
+ * 聚合失败只能在当前可见边界币本来就能走官方直连时回退。
  * 其他 common token 必须保留币对并明确报无路线，不能静默换币。
  */
 export function canFallbackBscInternalAggregatorToOfficial(input: {
@@ -22,8 +22,11 @@ export function canFallbackBscInternalAggregatorToOfficial(input: {
 }): boolean {
   const intent = input.context.internalAggregatorIntent;
   if (!intent || !isBscInternalAggregatorFallbackError(input.error)) return false;
-  if (sameAddress(intent.selectedInputTokenAddress, intent.actualRaisedTokenAddress)) return true;
-  if (!sameAddress(intent.selectedInputTokenAddress, ZERO_ADDRESS)) return false;
+  const selectedBoundaryTokenAddress = intent.direction === 'buy'
+    ? intent.selectedInputTokenAddress
+    : intent.selectedOutputTokenAddress;
+  if (sameAddress(selectedBoundaryTokenAddress, intent.actualRaisedTokenAddress)) return true;
+  if (!sameAddress(selectedBoundaryTokenAddress, ZERO_ADDRESS)) return false;
   if (sameAddress(intent.actualRaisedTokenAddress, ZERO_ADDRESS)) return true;
   return input.context.internalIntent?.executionRoute === 'native-direct'
     || input.context.internalIntent?.executionRoute === 'fourmeme-native-bridge'

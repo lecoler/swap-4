@@ -40,7 +40,8 @@ export function buildBscInternalAggregatorAdapterData(input: {
 export function buildBscInternalAggregatorIntent(input: {
   profile: BscInternalAggregatorProfile;
   match: InternalPoolMatch;
-  selectedInputToken: Token;
+  inputToken: Token;
+  outputToken: Token;
   actualRaisedTokenAddress: `0x${string}`;
   capabilityRevision: string;
   quoteSide: 'exactIn' | 'exactOut';
@@ -49,17 +50,27 @@ export function buildBscInternalAggregatorIntent(input: {
   if (
     !input.profile.enabled
     || input.profile.chainId !== 56
-    || input.selectedInputToken.chainId !== 56
-    || input.match.isSell
+    || input.inputToken.chainId !== 56
+    || input.outputToken.chainId !== 56
     || input.quoteSide !== 'exactIn'
   ) return undefined;
 
-  const selectedInput = getAddress(input.selectedInputToken.address);
+  const direction = input.match.isSell ? 'sell' : 'buy';
+  const selectedInput = getAddress(input.inputToken.address);
+  const selectedOutput = getAddress(input.outputToken.address);
+  const mainToken = getAddress(input.match.mainTokenAddress);
+  if (
+    (direction === 'buy' && !sameAddress(selectedOutput, mainToken))
+    || (direction === 'sell' && !sameAddress(selectedInput, mainToken))
+  ) return undefined;
+
   const actualRaised = getAddress(input.actualRaisedTokenAddress);
-  const selectedRaised = sameAddress(selectedInput, actualRaised)
+  const selectedBoundaryToken = direction === 'buy' ? input.inputToken : input.outputToken;
+  const selectedBoundaryAddress = direction === 'buy' ? selectedInput : selectedOutput;
+  const selectedRaised = sameAddress(selectedBoundaryAddress, actualRaised)
     || (isNativeRaised(actualRaised)
-      && (isNative(selectedInput) || sameAddress(selectedInput, BSC_WBNB_ADDRESS)));
-  if (!selectedRaised && !isCommonToken(input.selectedInputToken)) return undefined;
+      && (isNative(selectedBoundaryAddress) || sameAddress(selectedBoundaryAddress, BSC_WBNB_ADDRESS)));
+  if (!selectedRaised && !isCommonToken(selectedBoundaryToken)) return undefined;
 
   const venue = input.profile.venues[input.match.kind];
   const adapterData = buildBscInternalAggregatorAdapterData({
@@ -67,17 +78,22 @@ export function buildBscInternalAggregatorIntent(input: {
     openFourAntiSniperEnabled: input.openFourAntiSniperEnabled,
   });
   const nativeIn = isNative(selectedInput);
+  const nativeOut = isNative(selectedOutput);
   return {
     provider: BSC_INTERNAL_AGGREGATOR_PROVIDER,
     chainId: 56,
     kind: input.match.kind,
-    direction: 'buy',
+    direction,
     quoteSide: 'exactIn',
     selectedInputTokenAddress: selectedInput,
+    selectedOutputTokenAddress: selectedOutput,
     nativeIn,
+    nativeOut,
     quoteParamTokenInAddress: nativeIn ? ZERO_ADDRESS : selectedInput,
+    quoteParamTokenOutAddress: nativeOut ? ZERO_ADDRESS : selectedOutput,
     routeInputTokenAddress: nativeIn ? BSC_WBNB_ADDRESS : selectedInput,
-    mainTokenAddress: getAddress(input.match.mainTokenAddress),
+    routeOutputTokenAddress: nativeOut ? BSC_WBNB_ADDRESS : selectedOutput,
+    mainTokenAddress: mainToken,
     actualRaisedTokenAddress: actualRaised,
     settlementRouteTokenAddress: isNative(actualRaised) ? BSC_WBNB_ADDRESS : actualRaised,
     venueKey: venue.venueKey,
@@ -102,9 +118,13 @@ export function buildBscInternalAggregatorIntentKey(
     intent.direction,
     intent.quoteSide,
     intent.selectedInputTokenAddress.toLowerCase(),
+    intent.selectedOutputTokenAddress.toLowerCase(),
     intent.nativeIn ? 1 : 0,
+    intent.nativeOut ? 1 : 0,
     intent.quoteParamTokenInAddress.toLowerCase(),
+    intent.quoteParamTokenOutAddress.toLowerCase(),
     intent.routeInputTokenAddress.toLowerCase(),
+    intent.routeOutputTokenAddress.toLowerCase(),
     intent.mainTokenAddress.toLowerCase(),
     intent.actualRaisedTokenAddress.toLowerCase(),
     intent.settlementRouteTokenAddress.toLowerCase(),
@@ -124,7 +144,8 @@ export function isBscInternalAggregatorIntentForPair(input: {
   kind: InternalPoolMatch['kind'];
   mainTokenAddress: string;
   actualRaisedTokenAddress: string;
-  selectedInputTokenAddress: string;
+  direction: BscInternalAggregatorIntent['direction'];
+  selectedQuoteTokenAddress: string;
 }): boolean {
   const intent = input.intent;
   return Boolean(
@@ -133,10 +154,13 @@ export function isBscInternalAggregatorIntentForPair(input: {
     && input.chainId === 56
     && intent.chainId === 56
     && intent.kind === input.kind
-    && intent.direction === 'buy'
+    && intent.direction === input.direction
     && intent.quoteSide === 'exactIn'
     && sameAddress(intent.mainTokenAddress, input.mainTokenAddress)
     && sameAddress(intent.actualRaisedTokenAddress, input.actualRaisedTokenAddress)
-    && sameAddress(intent.selectedInputTokenAddress, input.selectedInputTokenAddress),
+    && sameAddress(
+      intent.direction === 'buy' ? intent.selectedInputTokenAddress : intent.selectedOutputTokenAddress,
+      input.selectedQuoteTokenAddress,
+    ),
   );
 }

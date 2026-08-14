@@ -185,6 +185,7 @@ export const jaJPApp: LocaleMessages = {
   "Close token selector": "トークンセレクターを閉じる",
   "Common Tokens": "共通トークン",
   "All Tokens": "すべてのトークン",
+  "Pair": "通貨ペア",
   "Search Results": "検索結果",
   "Selected": "選択済み",
   "Import": "インポート",

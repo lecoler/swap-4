@@ -739,7 +739,15 @@ export function SwapPage(props: SwapPageProps) {
   const internalAggregatorIntent = editedSide === 'pay'
     ? currentInternalInitState?.aggregatorIntent
     : undefined;
-  const internalModePriorityTokens = currentInternalInitState?.priorityTokens;
+  const internalModePairTokens = useMemo(() => {
+    const state = currentInternalInitState;
+    if (!state || !isInternalSwapMode(activeSwapMode)) return undefined;
+    const mainToken = state.match.isSell ? tokenIn : tokenOut;
+    if (!mainToken || !sameTokenAddress(mainToken.address, state.match.mainTokenAddress)) return undefined;
+    return sameTokenAddress(mainToken.address, state.raisedToken.address)
+      ? [mainToken]
+      : [mainToken, state.raisedToken];
+  }, [activeSwapMode, currentInternalInitState, tokenIn, tokenOut]);
   const internalIntentKey = editedSide === 'pay' && currentInternalInitState?.aggregatorIntentKey
     || currentInternalInitState?.quoteIntentKey
     || '';
@@ -984,10 +992,13 @@ export function SwapPage(props: SwapPageProps) {
       balanceRefreshKey,
     ].join(':');
   }, [balanceRefreshKey, chainId, tokenIn, tokenOut, wallet]);
-  // Flap、Cheese 和 FourMeme 原生桥接只支持 exact input，命中后锁定下方接收输入框。
+  const aggregatorRouteRequiresOrdinaryLeg =
+    currentInternalInitState?.aggregatorRouteRequiresOrdinaryLeg === true;
+  // Flap、Cheese、FourMeme 原生桥接以及包含普通路由段的聚合交易仅支持 Exact Input。
   const receiveInputReadonly = isInternalReceiveInputReadonly(
     activeSwapMode,
     internalQuoteIntent?.executionRoute,
+    aggregatorRouteRequiresOrdinaryLeg,
   );
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
@@ -2378,7 +2389,7 @@ export function SwapPage(props: SwapPageProps) {
             walletAccount={wallet?.account}
             selectedToken={selectorSide === 'pay' ? tokenIn : tokenOut}
             tokens={tokens}
-            priorityTokens={internalModePriorityTokens}
+            pairTokens={internalModePairTokens}
             onClose={() => setTokenDialogState(null)}
             onSelect={selectToken}
             onImportToken={importToken}

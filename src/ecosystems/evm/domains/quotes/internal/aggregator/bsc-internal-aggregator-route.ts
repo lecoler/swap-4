@@ -34,12 +34,13 @@ function assertLegShape(leg: BscInternalAggregatorRouteLeg): void {
 export function buildBscInternalMarketLeg(
   intent: BscInternalAggregatorIntent,
 ): BscInternalAggregatorRouteLeg {
+  const isSell = intent.direction === 'sell';
   return {
     protocolType: 7,
     venueKey: intent.venueKey,
     adapter: getAddress(intent.adapterAddress),
-    tokenIn: getAddress(intent.settlementRouteTokenAddress),
-    tokenOut: getAddress(intent.mainTokenAddress),
+    tokenIn: getAddress(isSell ? intent.mainTokenAddress : intent.settlementRouteTokenAddress),
+    tokenOut: getAddress(isSell ? intent.settlementRouteTokenAddress : intent.mainTokenAddress),
     pool: getAddress(intent.mainTokenAddress),
     fee: 0,
     adapterData: intent.adapterData,
@@ -65,10 +66,16 @@ export function validateBscInternalAggregatorOrdinaryLegs(
       throw new Error('BSC_INTERNAL_AGGREGATOR_ROUTE_DISCONNECTED');
     }
   }
-  if (!sameAddress(normalized[0]!.tokenIn, intent.routeInputTokenAddress)) {
+  const expectedInput = intent.direction === 'sell'
+    ? intent.settlementRouteTokenAddress
+    : intent.routeInputTokenAddress;
+  const expectedOutput = intent.direction === 'sell'
+    ? intent.routeOutputTokenAddress
+    : intent.settlementRouteTokenAddress;
+  if (!sameAddress(normalized[0]!.tokenIn, expectedInput)) {
     throw new Error('BSC_INTERNAL_AGGREGATOR_ROUTE_INPUT_CHANGED');
   }
-  if (!sameAddress(normalized[normalized.length - 1]!.tokenOut, intent.settlementRouteTokenAddress)) {
+  if (!sameAddress(normalized[normalized.length - 1]!.tokenOut, expectedOutput)) {
     throw new Error('BSC_INTERNAL_AGGREGATOR_SETTLEMENT_CHANGED');
   }
   return normalized;
@@ -79,16 +86,59 @@ export function appendBscInternalMarketLeg(input: {
   ordinaryLegs?: readonly BscInternalAggregatorRouteLeg[];
 }): BscInternalAggregatorRoute {
   const direct = sameAddress(
-    input.intent.routeInputTokenAddress,
+    input.intent.direction === 'sell'
+      ? input.intent.routeOutputTokenAddress
+      : input.intent.routeInputTokenAddress,
     input.intent.settlementRouteTokenAddress,
   );
   const ordinaryLegs = direct
     ? []
     : validateBscInternalAggregatorOrdinaryLegs(input.ordinaryLegs ?? [], input.intent);
-  const legs = [...ordinaryLegs, buildBscInternalMarketLeg(input.intent)];
+  const internalLeg = buildBscInternalMarketLeg(input.intent);
+  const legs = input.intent.direction === 'sell'
+    ? [internalLeg, ...ordinaryLegs]
+    : [...ordinaryLegs, internalLeg];
   const poolHopCount = legs.reduce((sum, leg) => sum + leg.poolHops, 0);
   assertUint(poolHopCount, 255, 'POOL_HOP_COUNT');
   return { legs, poolHopCount, routeHash: EMPTY_ROUTE_HASH };
+}
+
+export function buildBscInternalOnlyRoute(
+  intent: BscInternalAggregatorIntent,
+): BscInternalAggregatorRoute {
+  return {
+    legs: [buildBscInternalMarketLeg(intent)],
+    poolHopCount: 1,
+    routeHash: EMPTY_ROUTE_HASH,
+  };
+}
+
+export function validateBscInternalOnlyRoute(
+  route: BscInternalAggregatorRoute,
+  intent: BscInternalAggregatorIntent,
+  expectedHash?: Hex,
+): BscInternalAggregatorRoute {
+  if (route.legs.length !== 1 || route.poolHopCount !== 1) {
+    throw new Error('BSC_INTERNAL_AGGREGATOR_INTERNAL_ONLY_ROUTE_INVALID');
+  }
+  const [actual] = route.legs;
+  const expected = buildBscInternalMarketLeg(intent);
+  assertLegShape(actual!);
+  if (
+    actual!.protocolType !== expected.protocolType
+    || !sameAddress(actual!.adapter, expected.adapter)
+    || !sameAddress(actual!.tokenIn, expected.tokenIn)
+    || !sameAddress(actual!.tokenOut, expected.tokenOut)
+    || !sameAddress(actual!.pool, expected.pool)
+    || actual!.venueKey.toLowerCase() !== expected.venueKey.toLowerCase()
+    || actual!.adapterData.toLowerCase() !== expected.adapterData.toLowerCase()
+    || actual!.fee !== expected.fee
+    || actual!.poolHops !== expected.poolHops
+    || !isHex(route.routeHash)
+    || route.routeHash.length !== 66
+    || (expectedHash && route.routeHash.toLowerCase() !== expectedHash.toLowerCase())
+  ) throw new Error('BSC_INTERNAL_AGGREGATOR_INTERNAL_ONLY_ROUTE_CHANGED');
+  return route;
 }
 
 export function validateBscInternalAggregatorRoute(
@@ -112,11 +162,18 @@ export function validateBscInternalAggregatorRoute(
     }
     if (leg.protocolType !== 7) return;
     internalCount += 1;
+    const expectedInternalIndex = intent.direction === 'sell' ? 0 : route.legs.length - 1;
+    const expectedInternalInput = intent.direction === 'sell'
+      ? intent.mainTokenAddress
+      : intent.settlementRouteTokenAddress;
+    const expectedInternalOutput = intent.direction === 'sell'
+      ? intent.settlementRouteTokenAddress
+      : intent.mainTokenAddress;
     if (
-      index !== route.legs.length - 1
+      index !== expectedInternalIndex
       || !sameAddress(leg.adapter, intent.adapterAddress)
-      || !sameAddress(leg.tokenIn, intent.settlementRouteTokenAddress)
-      || !sameAddress(leg.tokenOut, intent.mainTokenAddress)
+      || !sameAddress(leg.tokenIn, expectedInternalInput)
+      || !sameAddress(leg.tokenOut, expectedInternalOutput)
       || !sameAddress(leg.pool, intent.mainTokenAddress)
       || leg.venueKey.toLowerCase() !== intent.venueKey.toLowerCase()
       || leg.adapterData.toLowerCase() !== intent.adapterData.toLowerCase()
@@ -129,7 +186,7 @@ export function validateBscInternalAggregatorRoute(
   if (!sameAddress(route.legs[0]!.tokenIn, intent.routeInputTokenAddress)) {
     throw new Error('BSC_INTERNAL_AGGREGATOR_ROUTE_INPUT_CHANGED');
   }
-  if (!sameAddress(route.legs[route.legs.length - 1]!.tokenOut, intent.mainTokenAddress)) {
+  if (!sameAddress(route.legs[route.legs.length - 1]!.tokenOut, intent.routeOutputTokenAddress)) {
     throw new Error('BSC_INTERNAL_AGGREGATOR_ROUTE_OUTPUT_CHANGED');
   }
   if (expectedHash && route.routeHash.toLowerCase() !== expectedHash.toLowerCase()) {

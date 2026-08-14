@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { pinPriorityTokens, TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
+import { TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 import type { CustomTokenImportProbeResult } from '../../src/ecosystems/evm/domains/tokens/custom-token-import-probe';
 
@@ -73,7 +73,8 @@ describe('TokenSelector', () => {
     const listedSymbols = Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
       (node) => node.textContent,
     );
-    expect(listedSymbols[0]).toBe('BNB');
+    expect(listedSymbols[0]).toBe('W');
+    expect(listedSymbols).toContain('BNB');
     expect(listedSymbols).toContain('USDT');
   });
 
@@ -108,39 +109,74 @@ describe('TokenSelector', () => {
 
   it('shows the native token name instead of zero address and copy action', () => {
     const { container } = renderSelector();
-    const nativeRow = container.querySelector('.token-list .token-row');
+    const nativeRow = Array.from(container.querySelectorAll('.token-list .token-row'))
+      .find((row) => row.querySelector('strong')?.textContent === 'BNB');
 
     expect(nativeRow?.textContent).toContain('Native Token');
     expect(nativeRow?.textContent).not.toContain('0x0000...00000000');
     expect(nativeRow?.querySelector('.copy-icon-button')).toBeNull();
   });
 
-  it('pins selected and internal priority tokens without duplicating addresses', () => {
+  it('内盘币对默认只显示主币和实际募集币，并保持主币在前', () => {
     const mainToken: Token = {
       chainId: 56,
       address: '0x2222222222222222222222222222222222222222',
       symbol: 'MAIN',
       decimals: 18,
     };
-    const tokens = [custom, usdt, mainToken, bnb];
+    const { container } = renderSelector({
+      selectedToken: usdt,
+      tokens: [custom, usdt, mainToken, bnb],
+      pairTokens: [mainToken, usdt, mainToken],
+    });
 
-    expect(pinPriorityTokens(tokens, usdt, [mainToken, bnb, usdt]).map((token) => token.symbol)).toEqual([
-      'USDT',
-      'MAIN',
-      'BNB',
-      'W',
-    ]);
-  });
-
-  it('does not inject a priority token that was removed by search filtering', () => {
-    const { container } = renderSelector({ priorityTokens: [bnb, usdt] });
+    const pairTab = screen.getByRole('tab', { name: '币对' });
+    expect(pairTab.getAttribute('aria-selected')).toBe('true');
+    expect(screen.queryByText('常用代币')).toBeNull();
+    expect(Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
+      (node) => node.textContent,
+    )).toEqual(['MAIN', 'USDT']);
 
     fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });
 
-    const listedSymbols = Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
+    expect(container.querySelectorAll('.token-list .token-row')).toHaveLength(0);
+    expect(screen.getByText('未找到代币')).toBeTruthy();
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: '' } });
+    fireEvent.click(screen.getByRole('tab', { name: '全部代币' }));
+    expect(screen.getByText('常用代币')).toBeTruthy();
+    expect(Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
       (node) => node.textContent,
+    )).toContain('W');
+  });
+
+  it('币对异步就绪时不覆盖用户已经选择的全部代币标签', () => {
+    const mainToken: Token = {
+      chainId: 56,
+      address: '0x2222222222222222222222222222222222222222',
+      symbol: 'MAIN',
+      decimals: 18,
+    };
+    const rendered = renderSelector({ pairTokens: undefined });
+
+    fireEvent.click(screen.getByRole('tab', { name: '全部代币' }));
+    rendered.rerender(
+      <TokenSelector
+        title="选择支付代币"
+        open
+        chainId={56}
+        selectedToken={bnb}
+        tokens={[bnb, usdt, custom, mainToken]}
+        pairTokens={[mainToken, usdt]}
+        onClose={vi.fn()}
+        onSelect={vi.fn()}
+        onImportToken={vi.fn()}
+        onManage={vi.fn()}
+      />,
     );
-    expect(listedSymbols).toEqual(['W']);
+
+    expect(screen.getByRole('tab', { name: '全部代币' }).getAttribute('aria-selected')).toBe('true');
+    expect(screen.getByRole('tab', { name: '币对' }).getAttribute('aria-selected')).toBe('false');
   });
 
   it('shows, exposes, and copies the checksum address without changing token identity', async () => {

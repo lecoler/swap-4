@@ -122,6 +122,15 @@ function amountFor(token) {
   return 10n ** BigInt(token.decimals);
 }
 
+function tokenForAddress(address, symbol) {
+  const common = COMMON_TOKENS.find((token) => sameAddress(token.address, address));
+  return {
+    symbol,
+    address: getAddress(address),
+    decimals: common?.decimals ?? 18,
+  };
+}
+
 function adapterData(kind) {
   return kind === 'openfour'
     ? encodeAbiParameters([{ type: 'uint256' }, { type: 'bytes' }], [0n, '0x'])
@@ -181,16 +190,23 @@ function validateRoute(route, testCase) {
   if (!route.legs.length) throw new Error(`${testCase.id}: empty route`);
   const internalLegs = route.legs.filter((leg) => leg.protocolType === INTERNAL_PROTOCOL_TYPE);
   if (internalLegs.length !== 1) throw new Error(`${testCase.id}: internal leg count`);
-  const last = route.legs[route.legs.length - 1];
+  const internalIndex = testCase.direction === 'sell' ? 0 : route.legs.length - 1;
+  const internal = route.legs[internalIndex];
+  const expectedInternalInput = testCase.direction === 'sell'
+    ? testCase.sample.token
+    : testCase.settlementToken;
+  const expectedInternalOutput = testCase.direction === 'sell'
+    ? testCase.settlementToken
+    : testCase.sample.token;
   if (
-    last !== internalLegs[0]
-    || !sameAddress(last.adapter, INTERNAL_ADAPTER)
-    || !sameAddress(last.tokenIn, testCase.settlementToken)
-    || !sameAddress(last.tokenOut, testCase.sample.token)
-    || !sameAddress(last.pool, testCase.sample.token)
-    || last.venueKey.toLowerCase() !== VENUES[testCase.sample.kind]
-    || last.fee !== 0
-    || last.poolHops !== 1
+    internal !== internalLegs[0]
+    || !sameAddress(internal.adapter, INTERNAL_ADAPTER)
+    || !sameAddress(internal.tokenIn, expectedInternalInput)
+    || !sameAddress(internal.tokenOut, expectedInternalOutput)
+    || !sameAddress(internal.pool, testCase.sample.token)
+    || internal.venueKey.toLowerCase() !== VENUES[testCase.sample.kind]
+    || internal.fee !== 0
+    || internal.poolHops !== 1
   ) throw new Error(`${testCase.id}: internal leg mismatch`);
   const hops = route.legs.reduce((sum, leg) => sum + leg.poolHops, 0);
   if (hops !== route.poolHopCount) throw new Error(`${testCase.id}: hop count mismatch`);
@@ -202,19 +218,23 @@ function validateRoute(route, testCase) {
   if (!sameAddress(route.legs[0].tokenIn, testCase.routeInputToken)) {
     throw new Error(`${testCase.id}: route input mismatch`);
   }
+  if (!sameAddress(route.legs[route.legs.length - 1].tokenOut, testCase.routeOutputToken)) {
+    throw new Error(`${testCase.id}: route output mismatch`);
+  }
 }
 
 async function quoteCase(client, quoteAbi, testCase, blockNumber) {
   const amountIn = amountFor(testCase.inputToken);
   const params = {
     tokenIn: sameAddress(testCase.inputToken.address, ZERO_ADDRESS) ? ZERO_ADDRESS : testCase.inputToken.address,
-    tokenOut: testCase.sample.token,
+    tokenOut: sameAddress(testCase.outputToken.address, ZERO_ADDRESS) ? ZERO_ADDRESS : testCase.outputToken.address,
     amountIn,
     amountOut: 0n,
     feeMode: 0,
   };
   let ordinaryLegs = [];
-  if (!sameAddress(testCase.routeInputToken, testCase.settlementToken)) {
+  let settlementAmountIn = amountIn;
+  if (testCase.direction === 'buy' && !testCase.direct) {
     const discovery = normalizeQuote(await client.readContract({
       address: QUOTE_ENGINE,
       abi: quoteAbi,
@@ -229,21 +249,82 @@ async function quoteCase(client, quoteAbi, testCase, blockNumber) {
       throw new Error(`${testCase.id}: discovery unexpectedly contains internal leg`);
     }
     ordinaryLegs = discovery.route.legs;
+    settlementAmountIn = discovery.amountOut;
   }
   const internalLeg = {
     protocolType: INTERNAL_PROTOCOL_TYPE,
     venueKey: VENUES[testCase.sample.kind],
     adapter: INTERNAL_ADAPTER,
-    tokenIn: testCase.settlementToken,
-    tokenOut: testCase.sample.token,
+    tokenIn: testCase.direction === 'sell' ? testCase.sample.token : testCase.settlementToken,
+    tokenOut: testCase.direction === 'sell' ? testCase.settlementToken : testCase.sample.token,
     pool: testCase.sample.token,
     fee: 0,
     adapterData: adapterData(testCase.sample.kind),
     poolHops: 1,
   };
+  if (testCase.direction === 'sell' && !testCase.direct) {
+    const internalUnhashedRoute = {
+      legs: [internalLeg],
+      poolHopCount: 1,
+      routeHash: ZERO_BYTES32,
+    };
+    const internalRouteHash = await client.readContract({
+      address: QUOTE_ENGINE,
+      abi: quoteAbi,
+      functionName: 'hashRoute',
+      args: [internalUnhashedRoute],
+      blockNumber,
+    });
+    const internalRoute = { ...internalUnhashedRoute, routeHash: internalRouteHash };
+    validateRoute(internalRoute, {
+      ...testCase,
+      id: `${testCase.id}:internal-stage`,
+      routeOutputToken: testCase.settlementToken,
+    });
+    const internalQuote = normalizeQuote(await client.readContract({
+      address: QUOTE_ENGINE,
+      abi: quoteAbi,
+      functionName: 'quoteRouteExactInput',
+      args: [{
+        tokenIn: testCase.sample.token,
+        tokenOut: testCase.settlementToken,
+        amountIn,
+        amountOut: 0n,
+        feeMode: 0,
+      }, internalRoute, SLIPPAGE_BPS],
+      blockNumber,
+    }));
+    if (!internalQuote.ok || internalQuote.amountIn !== amountIn || internalQuote.amountOut <= 0n) {
+      throw new Error(`${testCase.id}: internal sell quote failed (${internalQuote.reason})`);
+    }
+    settlementAmountIn = internalQuote.amountOut;
+    const discovery = normalizeQuote(await client.readContract({
+      address: QUOTE_ENGINE,
+      abi: quoteAbi,
+      functionName: 'quoteBestExactInput',
+      args: [{
+        tokenIn: testCase.settlementToken,
+        tokenOut: params.tokenOut,
+        amountIn: settlementAmountIn,
+        amountOut: 0n,
+        feeMode: 0,
+      }, SLIPPAGE_BPS],
+      blockNumber,
+    }));
+    if (!discovery.ok || discovery.amountIn !== settlementAmountIn || discovery.amountOut <= 0n || !discovery.route.legs.length) {
+      throw new Error(`${testCase.id}: ordinary sell route discovery failed (${discovery.reason})`);
+    }
+    if (discovery.route.legs.some((leg) => leg.protocolType === INTERNAL_PROTOCOL_TYPE)) {
+      throw new Error(`${testCase.id}: sell discovery unexpectedly contains internal leg`);
+    }
+    ordinaryLegs = discovery.route.legs;
+  }
+  const legs = testCase.direction === 'sell'
+    ? [internalLeg, ...ordinaryLegs]
+    : [...ordinaryLegs, internalLeg];
   const unhashedRoute = {
-    legs: [...ordinaryLegs, internalLeg],
-    poolHopCount: [...ordinaryLegs, internalLeg].reduce((sum, leg) => sum + leg.poolHops, 0),
+    legs,
+    poolHopCount: legs.reduce((sum, leg) => sum + leg.poolHops, 0),
     routeHash: ZERO_BYTES32,
   };
   const routeHash = await client.readContract({
@@ -271,6 +352,7 @@ async function quoteCase(client, quoteAbi, testCase, blockNumber) {
     || quote.route.routeHash.toLowerCase() !== routeHash.toLowerCase()
     || !isAddress(quote.feeToken)
   ) throw new Error(`${testCase.id}: fixed route quote invalid (${quote.reason})`);
+  if (testCase.direction === 'sell' && testCase.direct) settlementAmountIn = quote.amountOut;
   const rawMin = quote.amountOut * 9_000n / 10_000n;
   const localMin = quote.amountOut * 9_900n / 10_000n;
   if (quote.amountOutMin !== rawMin || localMin === quote.amountOutMin) {
@@ -279,9 +361,13 @@ async function quoteCase(client, quoteAbi, testCase, blockNumber) {
   return {
     id: testCase.id,
     kind: testCase.sample.kind,
+    direction: testCase.direction,
     input: testCase.inputToken.symbol,
+    output: testCase.outputToken.symbol,
     inputMode: sameAddress(testCase.inputToken.address, ZERO_ADDRESS) ? 'native-zero-param/wbnb-route' : 'erc20',
-    branch: ordinaryLegs.length ? 'ordinary+internal' : 'direct-internal',
+    branch: ordinaryLegs.length
+      ? testCase.direction === 'sell' ? 'internal+ordinary' : 'ordinary+internal'
+      : 'direct-internal',
     actualRaisedToken: testCase.actualRaisedToken,
     settlementToken: testCase.settlementToken,
     routeHash,
@@ -292,6 +378,7 @@ async function quoteCase(client, quoteAbi, testCase, blockNumber) {
     localAmountOutMin: localMin,
     feeAmount: quote.feeAmount,
     feeToken: quote.feeToken,
+    settlementAmountIn,
   };
 }
 
@@ -313,36 +400,64 @@ async function validateNode(rpcUrl, quoteAbi, validationBlock) {
     runtime.set(sample.id, await readRuntime(client, sample, validationBlock.blockNumber));
   }
   const cheese = SAMPLES.find((sample) => sample.kind === 'cheese');
-  const cases = COMMON_TOKENS.map((inputToken) => ({ sample: cheese, inputToken }));
+  const cases = COMMON_TOKENS.map((inputToken) => ({
+    direction: 'buy',
+    sample: cheese,
+    inputToken,
+    outputToken: tokenForAddress(cheese.token, cheese.id),
+  }));
   for (const kind of ['fourmeme', 'openfour', 'flap']) {
+    const sample = SAMPLES.find((item) => item.kind === kind);
     cases.push({
-      sample: SAMPLES.find((sample) => sample.kind === kind),
+      direction: 'buy',
+      sample,
       inputToken: COMMON_TOKENS.find((token) => token.symbol === 'USDT'),
+      outputToken: sample ? tokenForAddress(sample.token, sample.id) : undefined,
     });
   }
   for (const sample of SAMPLES) {
     const actualRaisedToken = runtime.get(sample.id);
     cases.push({
+      direction: 'buy',
       sample,
       inputToken: {
         symbol: `${sample.id}:actual-raised`,
         address: actualRaisedToken,
         decimals: 18,
       },
+      outputToken: tokenForAddress(sample.token, sample.id),
+    });
+    cases.push({
+      direction: 'sell',
+      sample,
+      inputToken: tokenForAddress(sample.token, sample.id),
+      outputToken: tokenForAddress(actualRaisedToken, `${sample.id}:actual-raised`),
+    });
+    cases.push({
+      direction: 'sell',
+      sample,
+      inputToken: tokenForAddress(sample.token, sample.id),
+      outputToken: COMMON_TOKENS.find((token) => token.symbol === 'USDT'),
     });
   }
-  const normalizedCases = cases.map(({ sample, inputToken }, index) => {
-    if (!sample || !inputToken) throw new Error('smoke fixture is incomplete');
+  const normalizedCases = cases.map(({ direction, sample, inputToken, outputToken }, index) => {
+    if (!sample || !inputToken || !outputToken) throw new Error('smoke fixture is incomplete');
     const actualRaisedToken = runtime.get(sample.id);
     const settlementToken = sameAddress(actualRaisedToken, ZERO_ADDRESS) ? WBNB : actualRaisedToken;
     const routeInputToken = sameAddress(inputToken.address, ZERO_ADDRESS) ? WBNB : inputToken.address;
+    const routeOutputToken = sameAddress(outputToken.address, ZERO_ADDRESS) ? WBNB : outputToken.address;
+    const directBoundary = direction === 'sell' ? routeOutputToken : routeInputToken;
     return {
-      id: `${String(index + 1).padStart(2, '0')}:${inputToken.symbol}->${sample.id}`,
+      id: `${String(index + 1).padStart(2, '0')}:${inputToken.symbol}->${outputToken.symbol}`,
+      direction,
       sample,
       inputToken,
+      outputToken,
       actualRaisedToken,
       settlementToken,
       routeInputToken,
+      routeOutputToken,
+      direct: sameAddress(directBoundary, settlementToken),
     };
   });
   const results = [];

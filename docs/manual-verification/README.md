@@ -12,7 +12,8 @@ BSC 账户动态自动滑点已通过本地真实网页只读样本，剩余生�
 授权后重验和真实小额交易见
 [`bsc-account-aware-output.md`](bsc-account-aware-output.md)。
 
-BSC 四内盘 Exact Input 聚合买入已完成代码、mock E2E 与双 RPC 只读 smoke；真实授权、固定 Route
+BSC 四内盘 Exact Input 聚合买卖、Exact Output 能力门禁与“币对”选择已完成代码、mock E2E 与
+双 RPC 只读 smoke；真实授权、固定 Route
 交易、receipt 与授权撤销仍需用户逐次明确批准，见
 [`bsc-internal-market-aggregator.md`](bsc-internal-market-aggregator.md)。
 
