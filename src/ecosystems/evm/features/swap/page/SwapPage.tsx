@@ -2353,7 +2353,14 @@ export function SwapPage(props: SwapPageProps) {
                 priceRefreshKey={priceRefreshKey}
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageActive}
-                routeFiState={activeSwapMode === 'routefi' ? [editedSide === 'pay', status === 'previewLoading'] : undefined}
+                routeFiState={activeSwapMode === 'routefi'
+                  ? [
+                      editedSide === 'pay',
+                      status === 'previewLoading',
+                      legacyAutoSlippageState,
+                      accountAwareOutputResolution,
+                    ]
+                  : undefined}
                 internalDetails={displayQuoteResult?.internalDetails}
                 taxDetails={handlerTaxDetails}
                 taxLoading={handlerTaxLoading}

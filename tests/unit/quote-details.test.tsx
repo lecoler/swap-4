@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/preact';
+import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { QuoteDetails } from '../../src/ecosystems/evm/components/QuoteDetails';
@@ -610,6 +610,48 @@ describe('QuoteDetails', () => {
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
   });
 
+  it('shows account-simulated additional token tax directly below the tax row', async () => {
+    const { container, getByRole } = render(
+      <QuoteDetails
+        routeFiState={[
+          true,
+          false,
+          { slippageBps: 600, available: true },
+          {
+            status: 'ready',
+            snapshot: {
+              accountAutoSlippageBps: 1_201,
+              marketBufferBps: 100,
+            } as never,
+          },
+        ]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        taxDetails={{
+          status: 'success',
+          buyTaxBps: 500,
+          sellTaxBps: 200,
+          transferTaxBps: 0,
+          failedStage: 0,
+          statusBits: 7,
+        }}
+        slippageBps={1_201}
+        slippageAuto
+      />,
+    );
+    const text = container.textContent ?? '';
+
+    expect(text).toContain('代币附加税6.01%');
+    expect(text.indexOf('代币附加税')).toBeGreaterThan(text.indexOf('税率'));
+    const trigger = getByRole('button', { name: '代币附加税说明' });
+    fireEvent.focus(trigger);
+    await waitFor(() => {
+      expect(document.body.textContent).toContain(
+        '由此代币项目方收取，可能是根据盈利/持仓时间/交易金额/交易场景额外收取，实际税率可能动态变化，具体以代币项目方说明为准。',
+      );
+    });
+  });
+
   it('shows the effective automatic slippage without internal simulation diagnostics', () => {
     const { container } = render(
       <QuoteDetails
@@ -623,6 +665,7 @@ describe('QuoteDetails', () => {
     const text = container.textContent ?? '';
     expect(text).not.toContain('自动滑点来源');
     expect(text).not.toContain('账户动态扣除');
+    expect(text).not.toContain('代币附加税');
     expect(text).toContain('12.01%（自动）');
   });
 

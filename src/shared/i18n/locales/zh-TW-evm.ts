@@ -10,6 +10,9 @@ export const zhTWEvm: LocaleMessages = {
   "GoPlus": "GoPlus",
   "Honeypot": "Honeypot",
   "Tax": "稅率",
+  "Additional token tax": "代幣附加稅",
+  "Additional token tax info": "代幣附加稅說明",
+  "Charged by this token project. It may vary based on profit, holding period, trade amount, or trade scenario. The actual rate may change dynamically; refer to the token project documentation.": "由此代幣項目方收取，可能依據獲利／持有時間／交易金額／交易場景額外收取，實際稅率可能動態變化，具體以代幣項目方說明為準。",
   "Native token, no ERC20 contract risk.": "原生幣，無 ERC20 合約風險。",
   "Yes": "Yes",
   "No": "No",
@@ -177,4 +180,5 @@ export const zhTWEvm: LocaleMessages = {
   "This OpenFour pool requires proof data and cannot use aggregation yet.": "此 OpenFour 池需要 proof 資料，暫時無法使用聚合交易。",
   "The internal-market aggregation configuration changed. Refresh and try again.": "內盤聚合設定已變更，請重新整理後再試。",
   "The internal-market aggregation quote is unavailable. Switch to another pair and try again.": "內盤聚合詢價暫時無法使用，請切換其他幣對後再試。",
+  "The internal-market aggregation contract cannot execute this route because its downstream allowance is unavailable. Switch to another pair and try again.": "內盤聚合合約的下游授權不足，目前路線暫時無法執行，請切換其他幣對後再試。",
 };

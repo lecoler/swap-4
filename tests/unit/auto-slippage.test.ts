@@ -7,6 +7,7 @@ import {
   resolveEffectiveSlippage,
   storeAutoSlippageEnabled,
 } from '../../src/ecosystems/evm/features/swap/page/auto-slippage';
+import { resolveAdditionalTokenTaxBps } from '../../src/ecosystems/evm/components/additional-token-tax';
 
 describe('auto slippage', () => {
   it('uses current-direction Handler buy tax plus 1%', () => {
@@ -236,5 +237,46 @@ describe('auto slippage', () => {
       legacyAuto: { slippageBps: 50, available: false },
       accountOutput: { status: 'unavailable', identity: 'x' },
     })).toMatchObject({ slippageBps: 50, source: 'manual-fallback' });
+  });
+
+  it('shows only the account-simulated tax above the existing tax slippage', () => {
+    const snapshot = {
+      accountAutoSlippageBps: 1_201,
+      marketBufferBps: AUTO_SLIPPAGE_EXTRA_BPS,
+    } as never;
+
+    expect(resolveAdditionalTokenTaxBps({
+      legacyAuto: { slippageBps: 600, available: true },
+      accountOutput: { status: 'ready', snapshot },
+    })).toBe(601);
+    expect(resolveAdditionalTokenTaxBps({
+      legacyAuto: { slippageBps: 50, available: false },
+      accountOutput: { status: 'pending', identity: 'x', lastKnownGood: snapshot },
+    })).toBe(1_101);
+    expect(resolveAdditionalTokenTaxBps({
+      legacyAuto: { slippageBps: 1_500, available: true },
+      accountOutput: { status: 'unavailable', identity: 'x', lastKnownGood: snapshot },
+    })).toBe(0);
+  });
+
+  it('hides additional token tax until a successful read-only simulation exists', () => {
+    const legacyAuto = { slippageBps: 600, available: true };
+    expect(resolveAdditionalTokenTaxBps({
+      legacyAuto,
+      accountOutput: { status: 'ineligible' },
+    })).toBeUndefined();
+    expect(resolveAdditionalTokenTaxBps({
+      legacyAuto,
+      accountOutput: { status: 'pending', identity: 'x' },
+    })).toBeUndefined();
+    expect(resolveAdditionalTokenTaxBps({
+      legacyAuto,
+      accountOutput: {
+        status: 'blocked',
+        identity: 'x',
+        reason: 'zero-output',
+        retryAt: 1,
+      },
+    })).toBeUndefined();
   });
 });

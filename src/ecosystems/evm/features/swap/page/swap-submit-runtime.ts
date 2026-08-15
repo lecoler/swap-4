@@ -32,7 +32,10 @@ import { nativeWrapRouteFallback, nativeWrapTxTitle } from './swap-native-wrap-h
 import { resolveQuoteReadyStatus, toSourceQuoteSide } from './swap-quote-status-helpers';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import type { InternalPoolKind, InternalQuoteIntent } from '../../../domains/quotes/internal/internal-pool-types';
-import type { BscInternalAggregatorIntent } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
+import {
+  isBscInternalAggregatorRawQuote,
+  type BscInternalAggregatorIntent,
+} from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
@@ -296,6 +299,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
     }
     return;
   }
+  let submittedQuoteResult = input.quoteResult;
   try {
     let activeWallet = input.wallet;
     if (input.wallet.chainId !== input.chainId) {
@@ -452,6 +456,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       if (refreshedInternal.quoteResult.sourceId !== input.activeSwapMode) {
         throw new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED');
       }
+      submittedQuoteResult = refreshedInternal.quoteResult;
       await standardRuntime.runQuotedStandardSubmit({
         ...standardDependencies,
         refreshed: {
@@ -467,6 +472,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       ? { request: buildCurrentPreviewRequest(activeWallet.account), preview: input.preview as PreviewQuote, quoteResult: input.quoteResult }
       : await refreshExecutablePreview(activeWallet.account);
     if (!refreshed.quoteResult) throw new Error(t('Quote preview is unavailable. Please try again.'));
+    submittedQuoteResult = refreshed.quoteResult;
     if (refreshed.quoteResult.sourceId === 'routefi') {
       await submitRouteFi(refreshed as {
         request: ReturnType<typeof buildCurrentPreviewRequest>;
@@ -560,7 +566,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       if (nativeAllowanceMismatch) {
         input.requestExecutableQuoteRefresh();
       } else if (allowanceNotReady) {
-        const spender = input.quoteResult ? quoteAllowanceSpender(input.quoteResult) : undefined;
+        const spender = submittedQuoteResult ? quoteAllowanceSpender(submittedQuoteResult) : undefined;
         if (spender) {
           markSwapAllowanceSnapshotStale({
             chainId: input.chainId,
@@ -568,6 +574,30 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
             token: input.tokenIn.address,
             spender,
           });
+          const aggregatorRaw = submittedQuoteResult?.raw;
+          if (isBscInternalAggregatorRawQuote(aggregatorRaw)) {
+            const refreshedAllowance = await refreshSwapAllowanceSnapshot({
+              chainId: input.chainId,
+              account: owner,
+              token: input.tokenIn.address,
+              spender,
+            }).catch(() => undefined);
+            if (
+              refreshedAllowance?.status === 'ready'
+              && refreshedAllowance.allowance >= aggregatorRaw.params.amountIn
+            ) {
+              const message = t('The internal-market aggregation contract cannot execute this route because its downstream allowance is unavailable. Switch to another pair and try again.');
+              input.setStatus('error');
+              input.setError(message);
+              notifyTx({
+                chainId: input.chainId,
+                title: t('On-chain Request Failed'),
+                description: message,
+                status: 'failed',
+              });
+              return;
+            }
+          }
         }
         input.requestExecutableQuoteRefresh();
         input.setError('');

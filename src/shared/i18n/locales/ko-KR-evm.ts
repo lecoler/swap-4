@@ -10,6 +10,9 @@ export const koKREvm: LocaleMessages = {
   "GoPlus": "고플러스",
   "Honeypot": "허니팟",
   "Tax": "세금",
+  "Additional token tax": "토큰 추가세",
+  "Additional token tax info": "토큰 추가세 안내",
+  "Charged by this token project. It may vary based on profit, holding period, trade amount, or trade scenario. The actual rate may change dynamically; refer to the token project documentation.": "해당 토큰 프로젝트가 부과하며 수익, 보유 기간, 거래 금액 또는 거래 상황에 따라 추가로 부과될 수 있습니다. 실제 세율은 동적으로 변경될 수 있으므로 토큰 프로젝트의 안내를 확인하세요.",
   "Native token, no ERC20 contract risk.": "기본 토큰, ERC20 계약 위험이 없습니다.",
   "Yes": "예",
   "No": "아니요",
@@ -177,4 +180,5 @@ export const koKREvm: LocaleMessages = {
   "This OpenFour pool requires proof data and cannot use aggregation yet.": "이 OpenFour 풀은 proof 데이터가 필요하여 아직 집계 거래를 사용할 수 없습니다.",
   "The internal-market aggregation configuration changed. Refresh and try again.": "내부 시장 집계 구성이 변경되었습니다. 새로 고친 후 다시 시도하세요.",
   "The internal-market aggregation quote is unavailable. Switch to another pair and try again.": "내부 시장 집계 견적을 사용할 수 없습니다. 다른 페어로 전환한 후 다시 시도하세요.",
+  "The internal-market aggregation contract cannot execute this route because its downstream allowance is unavailable. Switch to another pair and try again.": "내부 시장 집계 계약의 하위 승인이 부족하여 이 경로를 실행할 수 없습니다. 다른 페어로 전환한 후 다시 시도하세요.",
 };

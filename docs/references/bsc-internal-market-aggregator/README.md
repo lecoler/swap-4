@@ -348,7 +348,9 @@ Route 缓存边界：
 6. Native BNB 不授权；ERC-20 只授权给用户提供的 SwapExecutor。
 7. 所有含内盘 leg 的聚合 Exact Output 当前都不可用；FourMeme/OpenFour 只有实际募集币官方直连
    Exact Output 得以保留，Flap/Cheese 与 common-token 聚合路径必须锁定接收端。
-8. 当前只读验证足以解除“合约是否能询价”的方案阻塞，但仍需用户另行授权的小额真实交易和生产发布验收。
+8. 当前只读验证足以解除“合约是否能询价”的方案阻塞，但不能证明所有 ERC-20 卖出路线均可执行；
+   第 12 节已记录一条当前卖出路线的下游 allowance 阻塞。修复后仍需用户另行授权的小额真实交易和
+   生产发布验收。
 
 ## 11. 2026-08-15 实现后只读 smoke
 
@@ -378,3 +380,20 @@ runtime 完成实现后复核。脚本只允许 `eth_blockNumber`、`eth_getBloc
 
 该结果完成了当前买卖 common-token 与实际募集币矩阵的自动只读验收；仍不等于真实 ERC-20 approve、钱包签名、
 交易广播、receipt 或生产站点发布验收。
+
+## 12. 2026-08-15 FourMeme 卖出执行预检
+
+用户报告内盘代币 `0xa342FAEe36756f318EEfAd8Fb52136Ca1f364444` 卖出到 USDT 时，交易按钮短暂
+loading 后恢复且没有钱包确认。Control Chrome 复现后，在 BSC 区块 `116049602` 使用页面当前固定 Route
+和已连接账户进行只读核对，结果如下：
+
+- 页面询价成功，完整路线为 `主代币 -> NVDAB -> USDC -> USDT`；
+- 账户主代币余额足够，且“账户 -> SwapExecutor” allowance 为 `uint256.max`；
+- 对 SwapExecutor 的同一交易执行 `eth_call`，`userMinOut=1`、按 1% 滑点计算的最小接收、按 80%
+  滑点计算的最小接收三种情况都回滚 `ERC20: insufficient allowance`；
+- SwapExecutor 对该路线内盘下游合约的相关 allowance 同期为 0。
+
+由此可排除“用户未授权 Executor”、前端最小接收过严和旧 Route 缓存三类原因。该错误发生在 Executor
+之后的下游调用，当前合约配置无法执行这条卖出路线。前端不得跳过确定性 Gas 预检去强行拉起钱包；
+当 allowance 类回滚发生时，应先强制复查用户到 Executor 的额度，额度足够则明确提示聚合下游授权失败并
+终止提交。聚合合约修复下游 allowance 后，仍须对同一路线重新执行只读预检和用户批准的小额交易验收。

@@ -604,6 +604,78 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 
+  it('surfaces an internal aggregator downstream allowance failure when the user allowance is sufficient', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'preview-internal-aggregator',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+    };
+    const quote = {
+      sourceId: 'fourmeme',
+      requestKey: executableQuoteKey,
+      inputAmount: '1',
+      outputAmount: '100',
+      routeLabel: 'Internal market aggregate · FourMeme',
+      routeTokens: [fourMemeMain.address, usdt.address],
+      preview,
+      raw: {
+        executionProvider: 'bsc-internal-aggregator-v1',
+        approvalSpender: swapTx.to,
+        params: { amountIn: 1n },
+      },
+    } as QuoteResult;
+    const finalQuote: FinalQuote = {
+      finalQuoteId: 'bsc-internal-aggregator-fourmeme',
+      needApprove: false,
+      swapTx,
+    };
+    const staleInputQuote = {
+      ...quote,
+      raw: {
+        executionProvider: 'bsc-internal-aggregator-v1',
+        approvalSpender: swapTx.to,
+        params: { amountIn: 3n },
+      },
+    } as QuoteResult;
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setError = vi.fn();
+    const setStatus = vi.fn();
+    requestQuoteFromRegistryMock.mockResolvedValueOnce(quote);
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    submitSwapTxMock.mockRejectedValueOnce({
+      message: 'EVM_ESTIMATE_GAS_FAILED',
+      cause: { details: 'execution reverted: ERC20: insufficient allowance' },
+    });
+    refreshAllowanceReadyMock.mockResolvedValueOnce({
+      status: 'ready',
+      allowance: 2n,
+      revision: 2,
+      observedAt: Date.now(),
+    } as never);
+
+    await runSwapSubmit(buildInput({
+      activeSwapMode: 'fourmeme',
+      quoteResult: staleInputQuote,
+      preview,
+      tokenIn: fourMemeMain,
+      tokenOut: usdt,
+      requestExecutableQuoteRefresh,
+      setError,
+      setStatus,
+    }));
+
+    expect(refreshAllowanceReadyMock).toHaveBeenCalledWith(expect.objectContaining({
+      account: wallet.account,
+      token: fourMemeMain.address,
+      spender: swapTx.to,
+    }));
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenLastCalledWith('error');
+    expect(setError).toHaveBeenLastCalledWith(
+      '内盘聚合合约的下游授权不足，当前路线暂不可执行，请切换其他币对进行重试。',
+    );
+  });
+
   it('does not estimate gas from a quote built with stale tax slippage', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote('old-slippage-key', preview);

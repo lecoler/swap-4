@@ -2,6 +2,8 @@ import type { PreviewQuote, Token } from '../domains/routefi/types';
 import '../../../styles/dialog-extras.css';
 import type { InternalQuoteDetails, QuoteResult } from '../domains/quotes/quote-source';
 import type { HandlerTaxResult } from '../domains/handler/handler-tax';
+import type { AccountAwareOutputResolution } from '../domains/routefi/onchain/account-aware-output';
+import type { AutoSlippageState } from '../features/swap/page/auto-slippage';
 import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/number';
 import { useEffect, useState } from 'preact/hooks';
 import { unitsToDecimal, trimDecimal } from '../../../shared/amount';
@@ -14,6 +16,7 @@ import { t } from '../../../shared/i18n';
 import { SwapTradeDetailsView, type SwapTradeDetailsRowView } from '../../../shared/components/swap';
 import { computeExactInputAmountOutMin } from '../domains/quotes/exact-input-min-receive';
 import { isRouteFiOnchainRawQuote } from '../domains/routefi/onchain/quote-shape';
+import { resolveAdditionalTokenTaxBps } from './additional-token-tax';
 
 interface QuoteDetailsProps {
   chainId?: number;
@@ -26,7 +29,12 @@ interface QuoteDetailsProps {
   priceRefreshKey?: number;
   slippageBps: number;
   slippageAuto?: boolean;
-  routeFiState?: readonly [exactInput: boolean, loading: boolean];
+  routeFiState?: readonly [
+    exactInput: boolean,
+    loading: boolean,
+    legacyAuto?: AutoSlippageState,
+    accountOutput?: AccountAwareOutputResolution,
+  ];
   internalDetails?: InternalQuoteDetails;
   taxDetails?: HandlerTaxResult | null;
   taxLoading?: boolean;
@@ -106,6 +114,21 @@ function HandlerTaxRateLabel() {
             <span class="tooltip-line">{t('For reference only')}</span>
           </>
         }
+      >
+        <HelpCircleIcon />
+      </Tooltip>
+    </span>
+  );
+}
+
+function AdditionalTokenTaxLabel() {
+  return (
+    <span class="detail-label-with-help">
+      <span>{t('Additional token tax')}</span>
+      <Tooltip
+        className="additional-token-tax-help"
+        label={t('Additional token tax info')}
+        content={t('Charged by this token project. It may vary based on profit, holding period, trade amount, or trade scenario. The actual rate may change dynamically; refer to the token project documentation.')}
       >
         <HelpCircleIcon />
       </Tooltip>
@@ -222,8 +245,20 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     : undefined;
   const showHandlerTax = Boolean(routeFi || props.taxLoading || props.taxDetails);
   const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails) : undefined;
+  const additionalTokenTaxBps = props.routeFiState?.[2] && props.routeFiState[3]
+    ? resolveAdditionalTokenTaxBps({
+        legacyAuto: props.routeFiState[2],
+        accountOutput: props.routeFiState[3],
+      })
+    : undefined;
   const hasTradeDetails = Boolean(preview || props.internalDetails);
-  const hasExpandedDetails = Boolean(routeFi || hasTradeDetails || showHandlerTax || internalTaxResult);
+  const hasExpandedDetails = Boolean(
+    routeFi
+    || hasTradeDetails
+    || showHandlerTax
+    || internalTaxResult
+    || additionalTokenTaxBps !== undefined,
+  );
   const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && preview?.route?.path?.length);
   const isNativeWrapQuote = props.quoteResult?.sourceId === 'native-wrap' || preview?.source === 'native-wrap';
   const routePathProtocols = routePathHasProtocolBadges ? preview?.route?.protocols : undefined;
@@ -287,7 +322,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     detailRows.push({ id: 'quote-limit', label: limitRow.label, value: limitRow.value });
   }
   const taxRows =
-    internalTaxResult || showHandlerTax ? (
+    internalTaxResult || showHandlerTax || additionalTokenTaxBps !== undefined ? (
       <>
         {internalTaxResult ? (
           <div class="detail-row">
@@ -306,6 +341,14 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                 loading={Boolean(props.taxLoading || (routeFiLoading && !props.taxDetails))}
                 showEmpty={routeFi}
               />
+            </strong>
+          </div>
+        ) : null}
+        {additionalTokenTaxBps !== undefined ? (
+          <div class="detail-row">
+            <AdditionalTokenTaxLabel />
+            <strong class="detail-value additional-token-tax-value">
+              {formatPercentFromBps(additionalTokenTaxBps)}
             </strong>
           </div>
         ) : null}

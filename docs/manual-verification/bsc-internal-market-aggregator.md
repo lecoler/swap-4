@@ -2,8 +2,9 @@
 
 更新时间：2026-08-15
 
-状态：真实钱包步骤未执行。代码、mock E2E 与双 RPC 只读 smoke 已通过；下列步骤包含真实授权和交易，
-必须由用户针对本轮测试钱包、金额和时间窗口另行明确批准后才能执行。
+状态：真实钱包签名与广播步骤未执行。代码、mock E2E 与双 RPC 询价 smoke 已通过；当前已确认一条
+FourMeme 主代币卖出到 USDT 的 Executor 下游 allowance 阻塞。下列步骤包含真实授权和交易，必须在
+聚合合约修复对应下游授权后，由用户针对本轮测试钱包、金额和时间窗口另行明确批准才能执行。
 
 ## 已完成的只读页面复核
 
@@ -13,7 +14,10 @@
 - 当次 Chrome 会话的 BSC 公共节点报不可用，因此没有把内盘识别、默认“币对”、Exact Output
   输入锁定或页面询价记为实时 RPC 验证通过。这些交互由 56 项 Chromium mock E2E 覆盖，合约可行性由
   `pnpm run validate:bsc:internal-aggregator` 的双 RPC、25 组买卖只读矩阵独立验证。
-- 本次没有连接钱包、签名、授权或广播交易。
+- 2026-08-15 使用用户已打开且已连接钱包的本地页面复现
+  `0xa342FAEe36756f318EEfAd8Fb52136Ca1f364444 -> USDT`：点击交易后约 5 秒回到可交易态且未拉起钱包。
+  同区块只读复核确认用户余额与“用户 → Executor”allowance 已满足，而 Executor 调用在多种
+  `userMinOut` 下均回滚 `ERC20: insufficient allowance`。本次未签名、未广播，也未改变链上状态。
 
 ## 前置条件
 
@@ -23,6 +27,8 @@
   `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`，不得把 QuoteEngine 或 Adapter 显示为 spender。
 - 每笔交易前记录当时输入币、目标平台、主代币、金额、Route path、最小接收、Gas 预估和钱包账户；
   不复用旧页面或过期 executable quote。
+- 聚合合约侧必须先修复当前卖出路径的下游 allowance，并使同账户/同路线 Executor `eth_call` 通过；
+  前端不得为了拉起钱包而跳过确定性失败的 Gas 预检。
 
 ## 最小验收矩阵
 
@@ -33,7 +39,8 @@
 3. FourMeme、OpenFour、Flap 各选择一个已通过只读 smoke 的样本，至少完成连接钱包前的页面报价、
    Route 详情、平台进度/税率和 Gas 可执行性复核；如用户批准扩大真实写入范围，再逐笔发送最小金额。
 4. 内盘主代币卖出为一个 common token：确认交易进入聚合 Executor、内盘 leg 位于 Route 首位、
-   主代币 approve spender 只为 Executor，原生 BNB 输出时交易不携带 `value`。
+   主代币 approve spender 只为 Executor，原生 BNB 输出时交易不携带 `value`；执行前先确认合约侧
+   下游 allowance 阻塞已经解除。
 5. Exact Output 回归：FourMeme/OpenFour 只在实际募集币官方直连时保留接收端输入且不进入聚合 Executor；
    Flap/Cheese 与所有 common-token 聚合币对继续锁定接收端。
 6. 选币回归：内盘模式标签顺序为“全部代币 / 自定义 / 币对”，每次打开默认“币对”；主列表只列主代币
@@ -46,6 +53,8 @@
 ## 通过标准与记录
 
 - 页面、钱包确认页和链上交易的 token、amount、target、spender、value、recipient、Route 与当前报价一致。
+- allowance 类 Gas 预检失败时，页面强制复查用户到 Executor 的真实额度；额度已满足则显示聚合下游
+  授权错误并退出 loading，不再无提示地回到可交易态。
 - 每个已发送 hash 的 receipt 成功；拒签、RPC 暂时失败和页面恢复不会产生重复交易或错误 allowance 状态。
 - 只在 `project-status.md` 记录日期、Commit、公开交易 hash 和结论；不保存账户秘密、签名或完整 calldata。
 - 全部完成后删除本清单并把稳定结论迁入长期规则/状态；未执行项保持明确，不得写成已上线。

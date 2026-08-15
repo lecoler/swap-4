@@ -309,6 +309,17 @@ swapExactInputWithRoute(params, route, userMinOut, recipient, deadline)
 
 任何身份变化都必须 fail closed，不能回退 `swapBest*` 或复用旧 calldata。
 
+Gas 预检若返回 allowance 类错误，不能直接假设是用户授权过期。提交入口必须强制回读当前
+`用户输入代币 -> Executor` allowance：真实不足时才让现有授权/重报价流程继续；若额度已经覆盖当前
+`amountIn`，则错误来自聚合 Executor 之后的下游执行，应明确提示并结束本次提交，不得清空错误后无限
+重报价，也不得绕过确定性回滚强行拉起钱包。
+
+2026-08-15 对 `0xa342FAEe36756f318EEfAd8Fb52136Ca1f364444 -> USDT` 的定向只读复核确认：
+页面与 QuoteEngine 能生成 `主代币 -> NVDAB -> USDC -> USDT` Route，当前钱包余额及用户到 Executor
+allowance 均满足，但区块 `116049602` 上的 Executor `eth_call` 在 `userMinOut=1`、1% 和 80% 三种
+保护值下都回滚 `ERC20: insufficient allowance`，且 Executor 对当前下游合约的相关 allowance 为 0。
+因此该路线当前存在合约侧下游授权阻塞；前端修复只负责准确终止和提示，成功交易仍依赖聚合合约侧修复。
+
 ## 10. 回退与错误隔离
 
 | 场景 | 行为 |
@@ -316,6 +327,7 @@ swapExactInputWithRoute(params, route, userMinOut, recipient, deadline)
 | 实际募集币或既有官方 Native 同币对，明确 no-route/unsupported/临时运输错误 | 可受限回退当前官方直连 |
 | common-token 聚合买入/卖出无路线 | 保留币对并显示不可用，不切币、不进 RouteFi |
 | Route 身份、边界、hash、配置或确定性合约错误 | fail closed，不回退 |
+| allowance 类预检失败且强制复查确认用户到 Executor 额度已满足 | 明确提示聚合下游授权/执行失败并结束提交，不静默重报价或拉起必然失败的钱包请求 |
 | OpenFour proof-required 且无合法 proof | fail closed |
 | Profile 关闭后新一轮初始化 | 停止聚合，按现有官方能力归一化 |
 | 内盘迁移 | 退出内盘 mode，交由现有公开池规则 |
@@ -364,6 +376,7 @@ swapExactInputWithRoute(params, route, userMinOut, recipient, deadline)
 - “币对”仅内盘显示、每次打开默认、顺序/去重、搜索自动切换全部和当前选择范围内置顶；
 - 可执行报价就绪时即使 allowance 等后台 readiness 尚未收敛也可接收提交意图，控制器仍必须等待依赖；
 - standard/内盘交易在钱包 Gas 预估阶段保持“交易准备中”，5 秒超时回退公共 RPC，只在实际发起钱包发送请求前进入“交易提交中”；
+- 聚合 allowance 类预检失败会强制复查用户到 Executor 的额度；额度已满足时显示下游授权错误且不请求重报价；
 - Cheese/FourMeme/Flap 买卖聚合 mock E2E 以及普通模式选择器回归。
 
 ### 12.2 BSC 只读 smoke
@@ -386,8 +399,9 @@ pnpm run validate:bsc:internal-aggregator
 - QuoteParams 的 native 零地址与 Route canonical WBNB 边界均通过；
 - raw 90% 与本地 1% 得到的 99% 分别验证，生产实现只消费本地结果。
 
-该 smoke 只有 RPC 读取和 `eth_call`，不读取钱包、不签名、不授权、不广播。它证明当前样本询价可行，
-不等于真实钱包交易验收。
+该 smoke 只有 RPC 读取和 `eth_call`，不读取钱包、不签名、不授权、不广播。25 组买卖结果验证的是
+QuoteEngine 询价与 Route 结构；Executor 只读执行基线只覆盖既有原生 BNB 买入样本，不能据此推断
+ERC-20 卖出可执行。第 9.3 节的定向预检已经确认当前样本卖出存在合约侧下游授权阻塞。
 
 ### 12.3 本地门禁
 
@@ -407,14 +421,14 @@ pnpm run check:full
 - i18n 五语言 key；
 - CSS、storage、静态资产和生产日志门禁；
 - Chromium 桌面与移动端；
-- Control Chrome 真实浏览器只读交互，不连接钱包、不发交易。
+- Control Chrome 真实浏览器只读交互；需要复现提交前错误时可复用用户已连接的钱包上下文，但不得签名、
+  确认钱包交易或广播。
 
-收尾结果：`pnpm run check:full` 已通过，包含 293 个单元/组件测试文件、2129 项测试、56 项
+收尾结果：`pnpm run check:full` 已通过，包含 293 个单元/组件测试文件、2133 项测试、56 项
 Chromium E2E、lint、TypeScript、生产构建、静态资源、CSS、storage、生产日志和首屏 runtime 门禁；
-SwapPage core 为 23.96 KiB gzip。Control Chrome 已在默认桌面视口与 390×844 视口完成本地生产构建
-只读复核：普通模式不显示“币对”，“全部代币”中当前 USDT 稳定置顶，移动端无横向溢出；默认网络桌面页面无
-console error。切换 BSC 后公共 RPC 不可用并记录了节点失败事件，因此内盘实时识别、默认“币对”和接收端锁定
-不冒充为真实 RPC 页面结论，分别由 56 项 mock E2E 和上述双 RPC 只读 smoke 覆盖。
+SwapPage core 为 24,566B gzip，仍位于 24 KiB 硬门禁内。Control Chrome 已在用户现有 BSC 页面复现
+指定 FourMeme 主代币卖出到 USDT 的问题；修复后提交预检失败会退出 loading、显示聚合下游授权错误，
+且不拉起钱包。原币对、输入 `1` 和自动滑点设置均保留，本轮没有签名、广播或链上写入。
 
 ## 13. 当前完成清单
 
@@ -427,12 +441,14 @@ console error。切换 BSC 后公共 RPC 不可用并记录了节点失败事件
 - [x] 聚合 Executor allowance、FinalQuote 与授权管理身份。
 - [x] 可执行报价的按钮可接收提交意图，allowance 等 readiness 继续由提交控制器安全等待。
 - [x] standard/内盘钱包 Gas 预估 5 秒超时回退，实际发起钱包请求时才标记“交易提交中”。
+- [x] allowance 类预检失败后复查用户到 Executor 额度，避免把下游授权错误误判为用户授权变化并无限重报价。
 - [x] “币对”标签位于“自定义”右侧、内盘默认标签、搜索切回全部、常用代币快捷入口、普通模式隐藏、当前选择范围内置顶。
 - [x] 聚合兑换路径按 Route leg 顺序显示普通池与对应内盘平台图标。
 - [x] 四平台纯逻辑与三平台浏览器流程测试。
 - [x] 25 组双 RPC、同区块、零写入只读 smoke。
 - [x] 最终 `pnpm run check:full` 与 Control Chrome 收尾结果写回本文。
 - [ ] 用户明确授权后的真实钱包小额交易验收。
+- [ ] 聚合合约修复卖出路径的下游 allowance，并重新通过当前样本 Executor 只读预检。
 - [ ] 生产发布、发布后回归与稳定观察。
 - [ ] 用户确认后合并 `master`。
 
