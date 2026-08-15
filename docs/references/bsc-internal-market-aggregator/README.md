@@ -412,6 +412,11 @@ loading 后恢复且没有钱包确认。最初只读预检看到用户已向 Ex
 卖出继续使用 Executor。配置版本与 Route cache schema 已提升，旧 spender 身份不能被复用。Control Chrome
 只读页面验证同一代币卖出 `1` 到 USDT 已得到报价和“授权 女大”CTA；没有点击授权、签名或广播。
 
+精准/重置授权属于独立 intent：当前 fresh executable 的账户、输入代币、路线 spender、required amount 与
+授权模式一致时，直接使用 readiness 已构建的授权计划，不为 approve 重新发现 Swap Route。授权 receipt
+确认后先强制回读 allowance，再废弃短有效期聚合报价并静默刷新；不得用已经过期的 raw quote 重建
+FinalQuote，也不得把 identity/protection 变化的内部控制码显示给用户。该刷新不会自动继续提交 Swap。
+
 原始临时资料 `docs/tmp/bsc-internal-markets-v1-2026-08-14.md` 在资料归档时未保留为仓库文件；本文作为其
 整理后的事实源补回 FourMeme V2 直接授权 TokenManager 的规则。后续 allowance 类预检必须复查“用户输入
 代币 -> 当前路线 approvalSpender”，不得写死 Executor；真实授权和交易仍需用户另行明确批准。

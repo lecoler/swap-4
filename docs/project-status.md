@@ -53,6 +53,12 @@
   询价在两个 BSC RPC 上各连续三次成功。页面的间歇性不可用来自快速改额时 100ms 后台 Route 发现与前台
   报价共用 single-flight lane，后台任务替换前台请求后又被错误映射为业务失败。现已隔离前后台优先级并把
   superseded 视为调度控制流；Control Chrome 快速 `0.0066 -> 0.0065` 复测保持最新报价和可用 CTA。
+- 2026-08-15 内盘聚合精准“更新授权”已与 Swap Route 重发现解耦：同一 fresh executable 上下文直接
+  消费已绑定账户、token、spender、required amount 与授权模式的计划，不再因点击授权时路线变化暴露
+  `BSC_INTERNAL_AGGREGATOR_EXECUTION_IDENTITY_CHANGED`。授权 receipt 后仍强制回读 allowance，但会废弃
+  已超出短有效期的聚合报价、释放提交会话并静默刷新 Route，不再用过期 raw quote 重建 FinalQuote；不会
+  自动继续交易。配置、执行或 protection 身份变化统一 fail closed 后刷新，不显示内部错误码。新增精准授权
+  与提交会话回归用例后，`pnpm run lint` 与 `pnpm run build` 均通过，当前为 293 个测试文件、2141 项测试。
 - 2026-08-14 内盘回归已补齐 Cheese 官方图标、常用币归一化 no-op、募集币动态 pair anchor、0 税自动
   滑点、FourMeme Helper 无 `TO` 的卖出重载，以及 OpenFour wrapped-native 的 BNB 买卖身份门禁。
   OpenFour ERC-20 quoteAsset 仍只允许实际募集币；买入前新增 Vault 主代币只读转账探针，用于提前
@@ -205,6 +211,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   standard/内盘以及两类 pending 恢复现已共同复用钱包 Provider 优先、公共 RPC 失败回退的 receipt 后
   allowance 收敛入口，避免精准授权覆盖成功后因公共节点滞后继续读取旧的过量额度；两类来源原有的
   post-approval readiness 与同 quote FinalQuote 重建状态机仍保持隔离。
+- 上述 standard 同 quote 重建只适用于官方直连内盘；BSC 内盘聚合的报价有效期短于常见钱包确认与
+  receipt 等待，现作为明确例外在 allowance 收敛后清空旧 executable quote，并由统一调度器刷新 Route。
 - 提交模块不再在首笔报价期间抢跑；只有钱包、当前 executable quote 与 freshness 同时就绪后才预取控制器和共享入口，并按当前来源只加载 RouteFi 或 standard 一套执行 runtime。正式点击仍保留动态加载兜底。
 - 可执行展示报价已经就绪时，allowance 后台读取不再把交易按钮长期置灰；点击只记录提交意图，统一控制器仍
   必须等待当前 allowance、余额、Gas 和钱包能力后才能构造或发送交易。standard/内盘交易在 Gas 预估和

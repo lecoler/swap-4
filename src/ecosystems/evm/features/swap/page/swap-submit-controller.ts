@@ -136,6 +136,13 @@ export async function runSwapSubmitController(
     }
   }
 
+  if (!routeFiSubmit && lastRuntimeStatus === 'previewLoading') {
+    // standard/内盘提交已明确要求刷新可执行报价时，先释放 submit attempt，
+    // 否则 quote scheduler 会一直被 buildingTransaction 阶段暂停。
+    session.complete(session.sessionId);
+    return;
+  }
+
   if (
     lastRuntimeStatus === 'idle'
     || lastRuntimeStatus === 'previewReady'

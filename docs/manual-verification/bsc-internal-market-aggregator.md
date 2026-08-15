@@ -51,7 +51,11 @@
    募集币或 BNB。
 7. 路径图标回归：实际募集币直连只显示当前内盘平台图标；common-token 买入按“普通池 → 内盘池”、
    卖出按“内盘池 → 普通池”逐跳显示，图标数量、顺序和每跳 token 边界一致。
-8. 在授权管理撤销本轮非零 ERC-20 allowance，receipt 后复查为 0；若用户选择保留授权，必须明确记录。
+8. 开启精准授权并制造当前 allowance 高于 required amount 的“更新授权”场景：按钮必须直接使用当前
+   fresh executable quote 已绑定的 token、spender 与 required amount 拉起钱包，不得先重发现 Swap Route，
+   也不得显示 `BSC_INTERNAL_AGGREGATOR_EXECUTION_IDENTITY_CHANGED`。receipt 后必须先复查 allowance，再
+   静默刷新聚合报价；刷新完成前不自动提交交易。
+9. 在授权管理撤销本轮非零 ERC-20 allowance，receipt 后复查为 0；若用户选择保留授权，必须明确记录。
 
 ## 通过标准与记录
 

@@ -76,6 +76,14 @@ function formatInternalAggregatorExecutionError(error: unknown): string {
   });
 }
 
+function isBscInternalAggregatorExecutionRefreshError(error: unknown): boolean {
+  return error instanceof Error && [
+    'BSC_INTERNAL_AGGREGATOR_CONFIG_CHANGED',
+    'BSC_INTERNAL_AGGREGATOR_EXECUTION_IDENTITY_CHANGED',
+    'BSC_INTERNAL_AGGREGATOR_PROTECTION_CHANGED',
+  ].includes(error.message);
+}
+
 let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
 
 function loadFinalQuoteRuntime() {
@@ -459,6 +467,10 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       markSwapSubmittedSuccess,
     };
     if (
+      standardRuntime.canSubmitExistingBscInternalAggregatorApproval(input)
+      && await standardRuntime.runExistingStandardSubmit(standardDependencies)
+    ) return;
+    if (
       input.activeSwapMode === 'fourmeme'
       || input.activeSwapMode === 'flap'
       || input.activeSwapMode === 'openfour'
@@ -513,6 +525,19 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         status: 'failed',
       });
       return 'user-rejected';
+    }
+    if (
+      isBscInternalAggregatorExecutionRefreshError(submitError)
+      && isBscInternalAggregatorRawQuote(submittedQuoteResult?.raw)
+    ) {
+      // identity/protection 变化属于重新获取可执行报价的控制流，不向用户暴露内部错误码。
+      // 钱包请求尚未发送或授权已完成时都只刷新 Route，不会自动继续提交交易。
+      input.setFinalQuote(undefined);
+      input.setExecutablePreviewKey('');
+      input.setStatus('previewLoading');
+      input.setError('');
+      input.requestExecutableQuoteRefresh(input.currentQuoteKey);
+      return;
     }
     if (submitError instanceof Error && submitError.message === 'ROUTEFI_ACCOUNT_OUTPUT_STALE') {
       input.setFinalQuote(undefined);

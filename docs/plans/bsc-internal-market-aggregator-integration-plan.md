@@ -450,6 +450,8 @@ SwapPage core 为 24,566B gzip，仍位于 24 KiB 硬门禁内。Control Chrome 
 - [x] 后台 Route 发现不再替换前台金额报价，superseded 调度结果不再清空最新报价。
 - [x] 合约 raw 90% 不进入 UI、保护或 calldata。
 - [x] route-specific allowance、FinalQuote 与授权管理身份；FourMeme V2 卖出使用 TokenManager2。
+- [x] 精准/重置授权直接消费同一 fresh executable 的授权计划；receipt 后复查 allowance 并刷新短有效期
+  聚合 Route，不用过期 raw quote 重建 FinalQuote，identity 变化只作为 fail-closed 刷新控制流。
 - [x] 可执行报价的按钮可接收提交意图，allowance 等 readiness 继续由提交控制器安全等待。
 - [x] standard/内盘钱包 Gas 预估 5 秒超时回退，实际发起钱包请求时才标记“交易提交中”。
 - [x] allowance 类预检失败后复查用户到当前路线 spender 的额度，避免把错误 spender 误判为合约下游故障。

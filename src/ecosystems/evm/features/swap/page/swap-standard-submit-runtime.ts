@@ -16,6 +16,7 @@ import {
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import { loadAtomicBatchSupport } from '../../../domains/wallet/wallet-capabilities-cache';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import { isBscInternalAggregatorRawQuote } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
 import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
 import { refreshPostApprovalAllowance } from './swap-post-approval-allowance';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
@@ -65,6 +66,49 @@ function markApprovalStale(
   });
 }
 
+function sameAddress(left: string, right: string): boolean {
+  return left.toLowerCase() === right.toLowerCase();
+}
+
+/**
+ * 独立授权只消费 readiness 已产出的 token/spender/required amount 决策，不需要为了
+ * approve 再发现一次可能变化的 Swap Route。这里仍完整绑定当前 quote、输入和账户，
+ * 避免把旧授权计划带到新的交易上下文。
+ */
+export function canSubmitExistingBscInternalAggregatorApproval(input: UseSwapSubmitInput): boolean {
+  const quote = input.quoteResult;
+  const raw = quote?.raw;
+  const finalQuote = input.finalQuote;
+  const approval = finalQuote?.approval;
+  if (
+    (input.submitIntent ?? 'swap') === 'swap'
+    || input.status !== 'approveReady'
+    || !input.isPreviewFresh
+    || !quote
+    || !isBscInternalAggregatorRawQuote(raw)
+    || !finalQuote?.needApprove
+    || !approval
+    || !input.tokenIn
+    || !input.tokenOut
+    || quote.requestKey !== input.currentQuoteKey
+    || input.executablePreviewKey !== input.currentQuoteKey
+    || approval.mode !== input.approvalMode
+    || approval.requiredAmount !== raw.params.amountIn
+    || !sameAddress(approval.token, input.tokenIn.address)
+    || !sameAddress(approval.token, raw.selectedInputToken)
+    || !sameAddress(approval.spender, raw.approvalSpender)
+  ) return false;
+  return sameSwapAsyncContext(
+    buildSwapAsyncContext({
+      quoteKey: input.currentQuoteKey,
+      tokenIn: input.tokenIn,
+      tokenOut: input.tokenOut,
+      account: input.wallet?.account,
+    }),
+    input.latestSwapAsyncContextRef.current,
+  );
+}
+
 export async function runExistingStandardSubmit(
   dependencies: StandardSubmitDependencies,
 ): Promise<boolean> {
@@ -79,6 +123,7 @@ export async function runExistingStandardSubmit(
 
   let currentFinalQuote = input.finalQuote;
   if (
+    !canSubmitExistingBscInternalAggregatorApproval(input) &&
     (input.status === 'approveReady' || input.status === 'readyToSwap')
     && input.quoteResult
     && input.tokenIn
@@ -91,6 +136,7 @@ export async function runExistingStandardSubmit(
       inputToken: input.tokenIn,
       outputToken: input.tokenOut,
       account: activeWallet.account,
+      baseSlippageBps: input.slippageBps,
       approvalMode: input.approvalMode,
       allowanceMode: 'cache-only',
     });
@@ -144,6 +190,17 @@ export async function runExistingStandardSubmit(
       await refreshPostApprovalAllowance({ wallet: activeWallet, approveTx });
       if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return;
 
+      if (isBscInternalAggregatorRawQuote(input.quoteResult?.raw)) {
+        // 聚合报价有效期短于一次钱包确认/上链等待的常见耗时。授权 receipt 后不能用
+        // 已过期 raw quote 重建 FinalQuote，否则会把正常授权结果误报为 identity changed。
+        // allowance 已强制回读；释放提交会话后按相同输入获取新的可执行 Route。
+        input.setFinalQuote(undefined);
+        input.setExecutablePreviewKey('');
+        input.setStatus('previewLoading');
+        input.requestExecutableQuoteRefresh(input.currentQuoteKey);
+        return;
+      }
+
       const { approveTx: _approvedTx, approveTxs: _approvedTxs, ...approvedFinalQuote } = currentFinalQuote;
       let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
       if (input.quoteResult && input.tokenIn && input.tokenOut) {
@@ -154,6 +211,7 @@ export async function runExistingStandardSubmit(
           inputToken: input.tokenIn,
           outputToken: input.tokenOut,
           account: activeWallet.account,
+          baseSlippageBps: input.slippageBps,
           approvalMode: input.approvalMode,
           allowanceMode: 'cache-only',
         });
@@ -312,6 +370,7 @@ export async function runQuotedStandardSubmit(
     inputToken: input.tokenIn,
     outputToken: input.tokenOut,
     account: activeWallet.account,
+    baseSlippageBps: input.slippageBps,
     approvalMode: input.approvalMode,
     allowanceMode: 'cache-only',
   });

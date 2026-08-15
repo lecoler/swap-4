@@ -402,6 +402,47 @@ describe('useSwapSubmit', () => {
     expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
   });
 
+  it('releases an internal submit attempt while its post-approval aggregator quote refreshes', async () => {
+    runSwapSubmitMock.mockReset();
+    const quoteKey = taxQuoteKey(100);
+    const setStatus = vi.fn();
+    const requestExecutableQuoteRefresh = vi.fn();
+    const input = readyRouteFiInput({
+      activeSwapMode: 'fourmeme',
+      quoteResult: {
+        sourceId: 'fourmeme',
+        requestKey: quoteKey,
+      } as UseSwapSubmitInput['quoteResult'],
+      setStatus,
+      requestExecutableQuoteRefresh,
+    });
+    runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+      runtimeInput.setStatus('approvalPending');
+      runtimeInput.setStatus('previewLoading');
+      runtimeInput.requestExecutableQuoteRefresh(runtimeInput.currentQuoteKey);
+    });
+    const complete = vi.fn();
+    const attempt: SubmitAttemptController = {
+      state: { phase: 'waitingDependencies', intent: 'approve', sessionId: 2, intentKey: 'aggregate', startedAt: 1 },
+      current: { current: { phase: 'waitingDependencies', intent: 'approve', sessionId: 2, intentKey: 'aggregate', startedAt: 1 } },
+      start: vi.fn(() => 2),
+      transition: vi.fn(),
+      complete,
+    };
+    function AggregatorAttemptHarness() {
+      const { submit } = useSwapSubmit(input, attempt);
+      return <button type="button" onClick={() => submit('approve')}>aggregator-approval</button>;
+    }
+    render(<AggregatorAttemptHarness />);
+
+    fireEvent.click(screen.getByText('aggregator-approval'));
+
+    await waitFor(() => expect(requestExecutableQuoteRefresh).toHaveBeenCalledWith(quoteKey));
+    await waitFor(() => expect(complete).toHaveBeenCalledWith(2));
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
+  });
+
   it('waits for the selection tax promise and then continues the same submit once', async () => {
     const trustedTax: HandlerTaxResult = {
       status: 'success',

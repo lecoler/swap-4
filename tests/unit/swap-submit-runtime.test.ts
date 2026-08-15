@@ -472,6 +472,74 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
 
+  it('uses the current precise aggregator approval and refreshes its expired route after receipt', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'aggregator-precise-approval-preview',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+      expiresAt: new Date(Date.now() + 15_000).toISOString(),
+    };
+    const approvalQuote: FinalQuote = {
+      finalQuoteId: 'bsc-internal-aggregator-fourmeme-approval',
+      needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approveTx: { to: usdt.address, data: '0x1234' },
+      swapTx,
+    };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setExecutablePreviewKey = vi.fn();
+    const setFinalQuote = vi.fn();
+    const setStatus = vi.fn();
+    const input = buildInput({
+      activeSwapMode: 'fourmeme',
+      finalQuote: approvalQuote,
+      isPreviewFresh: true,
+      preview,
+      requestExecutableQuoteRefresh,
+      setExecutablePreviewKey,
+      setFinalQuote,
+      setStatus,
+      status: 'approveReady',
+      submitIntent: 'approve',
+      tokenIn: usdt,
+      tokenOut: fourMemeMain,
+    });
+    const quote: QuoteResult = {
+      sourceId: 'fourmeme',
+      requestKey: input.currentQuoteKey,
+      inputAmount: '1',
+      outputAmount: '100',
+      routeLabel: 'Internal market aggregate · FourMeme',
+      routeTokens: [usdt.address, fourMemeMain.address],
+      preview,
+      raw: {
+        executionProvider: 'bsc-internal-aggregator-v1',
+        selectedInputToken: usdt.address,
+        approvalSpender: swapTx.to,
+        params: { amountIn: 1n },
+      },
+    } as QuoteResult;
+    input.quoteResult = quote;
+    input.latestSwapAsyncContextRef.current = {
+      quoteKey: input.currentQuoteKey,
+      tokenInAddress: usdt.address.toLowerCase(),
+      tokenOutAddress: fourMemeMain.address.toLowerCase(),
+      account: wallet.account.toLowerCase(),
+    };
+
+    await runSwapSubmit(input);
+
+    expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
+    expect(buildFinalQuoteForSourceMock).not.toHaveBeenCalled();
+    expect(submitApproveTxMock).toHaveBeenCalledOnce();
+    expect(waitForSubmittedTxReceiptMock).toHaveBeenCalledOnce();
+    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
+    expect(setFinalQuote).toHaveBeenLastCalledWith(undefined);
+    expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(requestExecutableQuoteRefresh).toHaveBeenCalledWith(input.currentQuoteKey);
+  });
+
   it('refreshes the submitted token allowance in the background after the swap receipt succeeds', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);
@@ -674,6 +742,52 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(setError).toHaveBeenLastCalledWith(
       'ERC20: insufficient allowance，当前路线暂不可执行，请切换其他币对进行重试。',
     );
+  });
+
+  it('refreshes an aggregator execution identity change instead of exposing its internal error code', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'aggregator-identity-refresh',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+    };
+    const quote = {
+      sourceId: 'fourmeme',
+      requestKey: executableQuoteKey,
+      inputAmount: '1',
+      outputAmount: '100',
+      routeLabel: 'Internal market aggregate · FourMeme',
+      routeTokens: [fourMemeMain.address, usdt.address],
+      preview,
+      raw: {
+        executionProvider: 'bsc-internal-aggregator-v1',
+        params: { amountIn: 1n },
+      },
+    } as QuoteResult;
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setError = vi.fn();
+    const setStatus = vi.fn();
+    requestQuoteFromRegistryMock.mockResolvedValueOnce(quote);
+    buildFinalQuoteForSourceMock.mockRejectedValueOnce(
+      new Error('BSC_INTERNAL_AGGREGATOR_EXECUTION_IDENTITY_CHANGED'),
+    );
+
+    await runSwapSubmit(buildInput({
+      activeSwapMode: 'fourmeme',
+      quoteResult: quote,
+      preview,
+      tokenIn: fourMemeMain,
+      tokenOut: usdt,
+      requestExecutableQuoteRefresh,
+      setError,
+      setStatus,
+    }));
+
+    expect(submitApproveTxMock).not.toHaveBeenCalled();
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(setError).toHaveBeenLastCalledWith('');
+    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(setError).not.toHaveBeenCalledWith('BSC_INTERNAL_AGGREGATOR_EXECUTION_IDENTITY_CHANGED');
   });
 
   it('does not estimate gas from a quote built with stale tax slippage', async () => {
