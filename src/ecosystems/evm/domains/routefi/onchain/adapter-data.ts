@@ -1,15 +1,56 @@
-import { decodeAbiParameters, parseAbiParameters } from 'viem';
+import { decodeAbiParameters } from 'viem';
 import type { Address } from '../types';
 import type { RouteFiOnchainRouteLeg } from './types';
 import { ProtocolType } from './protocol-label';
 
-const PANCAKE_INFINITY_ADAPTER_DATA = parseAbiParameters(
-  '(bytes32 poolId, bytes32 venueKey, address poolManager, address currency0, address currency1, address hooks, uint24 fee, int24 tickSpacing, bytes32 parameters, bytes hookData, bytes32 hookDataHash, bool quoteEnabled, bool swapEnabled, uint8 hookStatus, bytes extraData) pool, bool zeroForOne',
-);
+const PANCAKE_INFINITY_ADAPTER_DATA = [
+  {
+    type: 'tuple',
+    name: 'pool',
+    components: [
+      { type: 'bytes32', name: 'poolId' },
+      { type: 'bytes32', name: 'venueKey' },
+      { type: 'address', name: 'poolManager' },
+      { type: 'address', name: 'currency0' },
+      { type: 'address', name: 'currency1' },
+      { type: 'address', name: 'hooks' },
+      { type: 'uint24', name: 'fee' },
+      { type: 'int24', name: 'tickSpacing' },
+      { type: 'bytes32', name: 'parameters' },
+      { type: 'bytes', name: 'hookData' },
+      { type: 'bytes32', name: 'hookDataHash' },
+      { type: 'bool', name: 'quoteEnabled' },
+      { type: 'bool', name: 'swapEnabled' },
+      { type: 'uint8', name: 'hookStatus' },
+      { type: 'bytes', name: 'extraData' },
+    ],
+  },
+  { type: 'bool', name: 'zeroForOne' },
+] as const;
 
-const UNISWAP_V4_ADAPTER_DATA = parseAbiParameters(
-  '(bytes32 poolId, bytes32 venueKey, address poolManager, address currency0, address currency1, uint24 fee, int24 tickSpacing, address hooks, bytes hookData, bytes32 hookDataHash, bool quoteEnabled, bool swapEnabled, uint8 hookStatus, bytes extraData) pool, bool zeroForOne',
-);
+const UNISWAP_V4_ADAPTER_DATA = [
+  {
+    type: 'tuple',
+    name: 'pool',
+    components: [
+      { type: 'bytes32', name: 'poolId' },
+      { type: 'bytes32', name: 'venueKey' },
+      { type: 'address', name: 'poolManager' },
+      { type: 'address', name: 'currency0' },
+      { type: 'address', name: 'currency1' },
+      { type: 'uint24', name: 'fee' },
+      { type: 'int24', name: 'tickSpacing' },
+      { type: 'address', name: 'hooks' },
+      { type: 'bytes', name: 'hookData' },
+      { type: 'bytes32', name: 'hookDataHash' },
+      { type: 'bool', name: 'quoteEnabled' },
+      { type: 'bool', name: 'swapEnabled' },
+      { type: 'uint8', name: 'hookStatus' },
+      { type: 'bytes', name: 'extraData' },
+    ],
+  },
+  { type: 'bool', name: 'zeroForOne' },
+] as const;
 
 export interface RouteFiDecodedV4Pool {
   kind: 'pancake-infinity' | 'uniswap-v4';

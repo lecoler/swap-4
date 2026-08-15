@@ -4,6 +4,8 @@ import { preloadInitialEvmRoute } from '../../src/ecosystems/evm/evm-route-boots
 const bootstrapMocks = vi.hoisted(() => ({
   loadFeatureProfiles: vi.fn(async () => undefined),
   SwapPage: vi.fn(() => null),
+  LiquidityPage: vi.fn(() => null),
+  TransactionRecordsPage: vi.fn(() => null),
 }));
 
 vi.mock('../../src/ecosystems/evm/config/chain-feature-profiles', () => ({
@@ -12,6 +14,14 @@ vi.mock('../../src/ecosystems/evm/config/chain-feature-profiles', () => ({
 
 vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
   SwapPage: bootstrapMocks.SwapPage,
+}));
+
+vi.mock('../../src/ecosystems/evm/features/liquidity/page/LiquidityPage', () => ({
+  LiquidityPage: bootstrapMocks.LiquidityPage,
+}));
+
+vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
+  TransactionRecordsPage: bootstrapMocks.TransactionRecordsPage,
 }));
 
 describe('EVM route bootstrap', () => {
@@ -36,5 +46,39 @@ describe('EVM route bootstrap', () => {
       'routeFi',
       'handlerProfile',
     ]);
+  });
+
+  it('normalizes trailing slashes and unknown paths to the swap route', async () => {
+    await expect(preloadInitialEvmRoute('/swap/', 56, false)).resolves.toEqual({
+      id: 'swap',
+      component: bootstrapMocks.SwapPage,
+    });
+    await expect(preloadInitialEvmRoute('/unknown', 56, false)).resolves.toEqual({
+      id: 'swap',
+      component: bootstrapMocks.SwapPage,
+    });
+    expect(bootstrapMocks.loadFeatureProfiles).not.toHaveBeenCalled();
+  });
+
+  it('loads only the liquidity profiles for the detected liquidity route', async () => {
+    const result = await preloadInitialEvmRoute('/liquidity/', 8453, true);
+
+    expect(result).toEqual({ id: 'liquidity', component: bootstrapMocks.LiquidityPage });
+    expect(bootstrapMocks.loadFeatureProfiles).toHaveBeenCalledOnce();
+    expect(bootstrapMocks.loadFeatureProfiles).toHaveBeenCalledWith(8453, [
+      'tokens',
+      'gas',
+      'liquidity',
+    ]);
+  });
+
+  it('loads the transaction page without warming any feature profile', async () => {
+    const result = await preloadInitialEvmRoute('/transactions', 56, true);
+
+    expect(result).toEqual({
+      id: 'transactions',
+      component: bootstrapMocks.TransactionRecordsPage,
+    });
+    expect(bootstrapMocks.loadFeatureProfiles).not.toHaveBeenCalled();
   });
 });

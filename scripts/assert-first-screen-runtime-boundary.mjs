@@ -197,6 +197,10 @@ const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
   'InternalModeInitEffectHost',
   'announcement-feature',
 ];
+const FORBIDDEN_SUCCESS_QUOTE_ERROR_CHUNKS = [
+  /^errors-.*\.js$/,
+  /^bsc-internal-aggregator-errors-.*\.js$/,
+];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
 // 稳定代币弹层壳、语义状态、共享滚动锁、韩/日动态语言包及后置 IndexedDB 缓存 chunk
 // 的分发元数据均属首屏必要壳层；Handler V2、EVM 榜单快捷购买及 BSC RouteFi 缓存身份
@@ -250,6 +254,12 @@ function newestSwapPageChunk(files) {
 function newestLiquidityPageChunk(files) {
   return files
     .filter((file) => /^LiquidityPage-.*\.js$/.test(file.name))
+    .sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
+}
+
+function newestSwapRefreshRuntimeChunk(files) {
+  return files
+    .filter((file) => /^swap-refresh-runtime-.*\.js$/.test(file.name))
     .sort((left, right) => right.mtimeMs - left.mtimeMs)[0];
 }
 
@@ -381,6 +391,14 @@ async function main() {
   const foundForbiddenSwapStaticResources = FORBIDDEN_EVM_SWAP_STATIC_RESOURCES.filter((symbol) =>
     swapPageStaticImports.some((specifier) => specifier.includes(symbol)),
   );
+  const swapRefreshRuntimeChunk = newestSwapRefreshRuntimeChunk(files.filter((file) => file.isFile()));
+  const swapRefreshRuntimeStaticImports = await collectStaticChunkClosure(
+    swapRefreshRuntimeChunk,
+    files.filter((file) => file.isFile()),
+  );
+  const foundSuccessQuoteErrorChunks = swapRefreshRuntimeStaticImports.filter((fileName) =>
+    FORBIDDEN_SUCCESS_QUOTE_ERROR_CHUNKS.some((pattern) => pattern.test(fileName)),
+  );
   const liquidityPageChunk = newestLiquidityPageChunk(files.filter((file) => file.isFile()));
   const liquidityPageSource = liquidityPageChunk
     ? await readFile(path.join(ASSETS_DIR, liquidityPageChunk.name), 'utf8')
@@ -457,6 +475,11 @@ async function main() {
     }`,
   );
   console.log(
+    `[first-screen-runtime] Successful quote error chunks: ${
+      foundSuccessQuoteErrorChunks.length ? foundSuccessQuoteErrorChunks.join(', ') : 'deferred'
+    }`,
+  );
+  console.log(
     `[first-screen-runtime] EVM Liquidity page: ${liquidityPageChunk?.name ?? 'missing'}, gzip=${(
       liquidityPageGzipBytes / 1024
     ).toFixed(2)}KB`,
@@ -522,6 +545,10 @@ async function main() {
   }
   if (STRICT && foundForbiddenSwapStaticResources.length) {
     console.error('[first-screen-runtime] Heavy EVM read runtime leaked into SwapPage static imports.');
+    process.exit(1);
+  }
+  if (STRICT && (!swapRefreshRuntimeChunk || foundSuccessQuoteErrorChunks.length)) {
+    console.error('[first-screen-runtime] Quote error formatting leaked into the successful quote static closure.');
     process.exit(1);
   }
   if (STRICT && (!liquidityPageChunk || liquidityPageGzipBytes > LIQUIDITY_PAGE_MAX_GZIP_BYTES)) {

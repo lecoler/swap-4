@@ -68,9 +68,13 @@ describe('decodeRouteFiAdapterData', () => {
   it('decodes pancake infinity adapter data', () => {
     const decoded = decodeRouteFiAdapterData({ protocolType: 2, adapterData: encodePancakeInfinityAdapterData() });
 
-    expect(decoded).toMatchObject({
+    expect(decoded).toEqual({
       kind: 'pancake-infinity',
       poolId: '0x1111111111111111111111111111111111111111111111111111111111111111',
+      venueKey: routeFiVenueKey('PANCAKE_INFINITY'),
+      poolManager: '0x0000000000000000000000000000000000000001',
+      currency0: '0x0000000000000000000000000000000000000002',
+      currency1: '0x0000000000000000000000000000000000000003',
       hooks: '0x0000000000000000000000000000000000000004',
       fee: 2500,
       tickSpacing: 50,
@@ -84,9 +88,13 @@ describe('decodeRouteFiAdapterData', () => {
   it('decodes uniswap v4 adapter data', () => {
     const decoded = decodeRouteFiAdapterData({ protocolType: 4, adapterData: encodeUniswapV4AdapterData() });
 
-    expect(decoded).toMatchObject({
+    expect(decoded).toEqual({
       kind: 'uniswap-v4',
       poolId: '0x2222222222222222222222222222222222222222222222222222222222222222',
+      venueKey: routeFiVenueKey('UNISWAP_V4'),
+      poolManager: '0x0000000000000000000000000000000000000011',
+      currency0: '0x0000000000000000000000000000000000000012',
+      currency1: '0x0000000000000000000000000000000000000013',
       hooks: '0x0000000000000000000000000000000000000014',
       fee: 3000,
       tickSpacing: 60,

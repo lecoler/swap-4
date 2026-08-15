@@ -1,10 +1,10 @@
-import { decodeAbiParameters, encodeAbiParameters, parseAbiParameters } from 'viem';
+import { decodeAbiParameters, encodeAbiParameters } from 'viem';
 import { ProtocolType } from '../routefi/onchain/protocol-label';
 import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../routefi/onchain/types';
 
 const ZERO_ROUTE_HASH = `0x${'0'.repeat(64)}` as const;
-const V2_PATH_PARAMETERS = parseAbiParameters('address[] path');
-const V3_PATH_PARAMETERS = parseAbiParameters('bytes path');
+const V2_PATH_PARAMETERS = [{ type: 'address[]', name: 'path' }] as const;
+const V3_PATH_PARAMETERS = [{ type: 'bytes', name: 'path' }] as const;
 const V3_SINGLE_HOP_HEX_LENGTH = 86;
 const MAX_ROUTE_LEGS = 4;
 const HANDLER_TAX_SUPPORTED_PROTOCOLS = new Set<number>([

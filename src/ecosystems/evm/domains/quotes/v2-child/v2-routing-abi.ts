@@ -1,16 +1,198 @@
-import { parseAbi } from 'viem';
+import type { Abi } from 'viem';
 
-export const V2_ROUTING_HANDLER_ABI = parseAbi([
-  'function quoteBestV2Route((uint8 quoteKind,address router,address wrappedNative,address tokenIn,address tokenOut,uint256 amountSpecified,uint16 executionSlippageBps,bool nativeIn,bool nativeOut,address[] baseTokens) request) view returns ((uint8 status,(uint8 method,address router,uint256 quotedAmountIn,uint256 quotedAmountOut,uint256 amountIn,uint256 amountOut,uint256 amountOutMin,uint256 amountInMax,address[] path,uint256 value) swap,uint256[] amounts,uint256 candidateCount,uint256 failedCandidateCount) result)',
-  'function quoteV2Path((uint8 quoteKind,address router,uint256 amountSpecified,uint16 executionSlippageBps,address[] path) request) view returns ((uint8 status,uint256 quotedAmountIn,uint256 quotedAmountOut,uint256 amountOutMin,uint256 amountInMax,uint256[] amounts) result)',
-  'function getV2TokenUsdPrices((address router,(address token,uint8 decimals) targetToken,(address token,uint8 decimals)[] baseTokens)[] requests) view returns ((uint8 status,uint256 priceUsdX18,address[] path)[] results)',
-]);
+const V2_TOKEN_COMPONENTS = [
+  { type: 'address', name: 'token' },
+  { type: 'uint8', name: 'decimals' },
+] as const;
 
-export const V2_ROUTER_SWAP_ABI = parseAbi([
-  'function swapExactETHForTokensSupportingFeeOnTransferTokens(uint256 amountOutMin,address[] path,address to,uint256 deadline) payable',
-  'function swapExactTokensForETHSupportingFeeOnTransferTokens(uint256 amountIn,uint256 amountOutMin,address[] path,address to,uint256 deadline)',
-  'function swapExactTokensForTokensSupportingFeeOnTransferTokens(uint256 amountIn,uint256 amountOutMin,address[] path,address to,uint256 deadline)',
-  'function swapETHForExactTokens(uint256 amountOut,address[] path,address to,uint256 deadline) payable returns (uint256[] amounts)',
-  'function swapTokensForExactETH(uint256 amountOut,uint256 amountInMax,address[] path,address to,uint256 deadline) returns (uint256[] amounts)',
-  'function swapTokensForExactTokens(uint256 amountOut,uint256 amountInMax,address[] path,address to,uint256 deadline) returns (uint256[] amounts)',
-]);
+export const V2_ROUTING_HANDLER_ABI = [
+  {
+    type: 'function',
+    name: 'quoteBestV2Route',
+    stateMutability: 'view',
+    inputs: [
+      {
+        type: 'tuple',
+        name: 'request',
+        components: [
+          { type: 'uint8', name: 'quoteKind' },
+          { type: 'address', name: 'router' },
+          { type: 'address', name: 'wrappedNative' },
+          { type: 'address', name: 'tokenIn' },
+          { type: 'address', name: 'tokenOut' },
+          { type: 'uint256', name: 'amountSpecified' },
+          { type: 'uint16', name: 'executionSlippageBps' },
+          { type: 'bool', name: 'nativeIn' },
+          { type: 'bool', name: 'nativeOut' },
+          { type: 'address[]', name: 'baseTokens' },
+        ],
+      },
+    ],
+    outputs: [
+      {
+        type: 'tuple',
+        name: 'result',
+        components: [
+          { type: 'uint8', name: 'status' },
+          {
+            type: 'tuple',
+            name: 'swap',
+            components: [
+              { type: 'uint8', name: 'method' },
+              { type: 'address', name: 'router' },
+              { type: 'uint256', name: 'quotedAmountIn' },
+              { type: 'uint256', name: 'quotedAmountOut' },
+              { type: 'uint256', name: 'amountIn' },
+              { type: 'uint256', name: 'amountOut' },
+              { type: 'uint256', name: 'amountOutMin' },
+              { type: 'uint256', name: 'amountInMax' },
+              { type: 'address[]', name: 'path' },
+              { type: 'uint256', name: 'value' },
+            ],
+          },
+          { type: 'uint256[]', name: 'amounts' },
+          { type: 'uint256', name: 'candidateCount' },
+          { type: 'uint256', name: 'failedCandidateCount' },
+        ],
+      },
+    ],
+  },
+  {
+    type: 'function',
+    name: 'quoteV2Path',
+    stateMutability: 'view',
+    inputs: [
+      {
+        type: 'tuple',
+        name: 'request',
+        components: [
+          { type: 'uint8', name: 'quoteKind' },
+          { type: 'address', name: 'router' },
+          { type: 'uint256', name: 'amountSpecified' },
+          { type: 'uint16', name: 'executionSlippageBps' },
+          { type: 'address[]', name: 'path' },
+        ],
+      },
+    ],
+    outputs: [
+      {
+        type: 'tuple',
+        name: 'result',
+        components: [
+          { type: 'uint8', name: 'status' },
+          { type: 'uint256', name: 'quotedAmountIn' },
+          { type: 'uint256', name: 'quotedAmountOut' },
+          { type: 'uint256', name: 'amountOutMin' },
+          { type: 'uint256', name: 'amountInMax' },
+          { type: 'uint256[]', name: 'amounts' },
+        ],
+      },
+    ],
+  },
+  {
+    type: 'function',
+    name: 'getV2TokenUsdPrices',
+    stateMutability: 'view',
+    inputs: [
+      {
+        type: 'tuple[]',
+        name: 'requests',
+        components: [
+          { type: 'address', name: 'router' },
+          { type: 'tuple', name: 'targetToken', components: V2_TOKEN_COMPONENTS },
+          { type: 'tuple[]', name: 'baseTokens', components: V2_TOKEN_COMPONENTS },
+        ],
+      },
+    ],
+    outputs: [
+      {
+        type: 'tuple[]',
+        name: 'results',
+        components: [
+          { type: 'uint8', name: 'status' },
+          { type: 'uint256', name: 'priceUsdX18' },
+          { type: 'address[]', name: 'path' },
+        ],
+      },
+    ],
+  },
+] as const satisfies Abi;
+
+export const V2_ROUTER_SWAP_ABI = [
+  {
+    type: 'function',
+    name: 'swapExactETHForTokensSupportingFeeOnTransferTokens',
+    stateMutability: 'payable',
+    inputs: [
+      { type: 'uint256', name: 'amountOutMin' },
+      { type: 'address[]', name: 'path' },
+      { type: 'address', name: 'to' },
+      { type: 'uint256', name: 'deadline' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'swapExactTokensForETHSupportingFeeOnTransferTokens',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { type: 'uint256', name: 'amountIn' },
+      { type: 'uint256', name: 'amountOutMin' },
+      { type: 'address[]', name: 'path' },
+      { type: 'address', name: 'to' },
+      { type: 'uint256', name: 'deadline' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'swapExactTokensForTokensSupportingFeeOnTransferTokens',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { type: 'uint256', name: 'amountIn' },
+      { type: 'uint256', name: 'amountOutMin' },
+      { type: 'address[]', name: 'path' },
+      { type: 'address', name: 'to' },
+      { type: 'uint256', name: 'deadline' },
+    ],
+    outputs: [],
+  },
+  {
+    type: 'function',
+    name: 'swapETHForExactTokens',
+    stateMutability: 'payable',
+    inputs: [
+      { type: 'uint256', name: 'amountOut' },
+      { type: 'address[]', name: 'path' },
+      { type: 'address', name: 'to' },
+      { type: 'uint256', name: 'deadline' },
+    ],
+    outputs: [{ type: 'uint256[]', name: 'amounts' }],
+  },
+  {
+    type: 'function',
+    name: 'swapTokensForExactETH',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { type: 'uint256', name: 'amountOut' },
+      { type: 'uint256', name: 'amountInMax' },
+      { type: 'address[]', name: 'path' },
+      { type: 'address', name: 'to' },
+      { type: 'uint256', name: 'deadline' },
+    ],
+    outputs: [{ type: 'uint256[]', name: 'amounts' }],
+  },
+  {
+    type: 'function',
+    name: 'swapTokensForExactTokens',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { type: 'uint256', name: 'amountOut' },
+      { type: 'uint256', name: 'amountInMax' },
+      { type: 'address[]', name: 'path' },
+      { type: 'address', name: 'to' },
+      { type: 'uint256', name: 'deadline' },
+    ],
+    outputs: [{ type: 'uint256[]', name: 'amounts' }],
+  },
+] as const satisfies Abi;
