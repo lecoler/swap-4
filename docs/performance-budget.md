@@ -53,10 +53,14 @@ Vite 7.3.6 共转换 1113 个模块。
 | --- | ---: | --- |
 | 公开图片总量 | 159,966B / 156.22KiB | Robinhood 链图与 USDG 图标已转为本地 WebP；总量继续通过静态资源硬门禁 |
 | DEX/Pool 图标 | 27,231B / 26.59KiB | 统一按实际 16px 展示收敛到最长边 64px，相对上一基线减少 88,156B / 86.09KiB（76.40%） |
-| 启动钱包探测 | 0 个非当前链图请求 | 探测弹层保留网络名称、状态和固定尺寸占位，探测完成后才恢复真实图标；最新 X Layer profile 的探测阶段因此不再提前请求 6 张非当前链图 |
+| 启动钱包探测 | 8 个本地链图请求；原始 15,684B / 15.32KiB，preview 编码响应体 13,440B / 13.13KiB | 探测弹层立即展示全部链 Logo；图标保持同源、32×32 固定尺寸、eager 加载与异步解码，缓存命中时不重复传输 |
 | 图片尺寸门禁 | Pool 64px、Chain 96px、Token 112px | `check:static-assets` 同时约束格式、尺寸、字节、重复内容和未声明闲置资源，防止重新引入超出实际展示密度的大图 |
 | 静态数据连接 | 生产运行时使用当前站点 origin | Manifest、payload 与图片保持同源，不固化部署域名；HTML 不再输出无收益的同源 `preconnect` |
 | 金额输入意图 | EVM 并发预取 4 个既有 runtime；Solana 预取报价模块 | 只加载模块、不发报价或链上请求；Solana 实际报价仍等待有效金额与 350ms debounce。交易详情等待当前报价、明确失败或 12 秒保护上限后再加载，避免与首笔报价争用弱网带宽 |
+
+2026-08-15 对 `mobile-no-wallet-fast4g` 执行 1 次定向生产预览测量：8 张链图均在启动阶段发起，
+最晚于 1429ms 完成；首个 shell、FCP、LCP 分别为 574ms、1044ms、1388ms，无 forbidden local
+resource、console error 或横向溢出。该单样本只验证本次加载边界，不替代正式三次中位数基线。
 
 ### 主要异步业务页
 
@@ -131,7 +135,7 @@ Vite 7.3.6 共转换 1113 个模块。
 - EVM Footer 与节点状态 runtime 在主内容 ready 后 1600ms delayed idle 加载；Solana Footer 复用公告的 2000ms delayed-idle 信号，两条壳层都用固定高度 slot 保持布局。EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。共享 Tooltip、portal renderer 与 `/version.json` 均在首次用户意图时才加载或请求。当前严格预算口径为 SwapPage 24,537B/23.96KiB、SwapPage 静态闭包 67,594B/66.01KiB、LiquidityPage 12,674B/12.38KiB、SolanaShell 14,786B/14.44KiB、Solana 静态闭包 38,159B/37.26KiB、初始 CSS 11,632B/11.36KiB gzip。账户实际到账与内盘聚合的 Q/A、ABI、RPC、Route cache、allowance 和提交 runtime 保持后置，SwapPage 静态闭包未回流 viem/Multicall。提交预取只在钱包、当前 executable quote 和 freshness 同时就绪后启动，并按 RouteFi/standard 当前路径只加载一套执行 runtime；首笔报价窗口不再预取提交模块。
 - AppShell 可根据同步注入环境和已保存钱包做生态 chunk 预加载，该提示阶段不得请求 provider；无 provider 时不能仅凭陈旧网络偏好预加载生态 runtime。随后首屏探测只允许公开 `chainId`/无授权 `eth_chainId`，未发现 provider 时每 1500ms 读取一次轻量注入状态，不发账户、权限、签名、RPC 或静态数据请求；当前进入生态的 provider 探测成功、双生态选择已确认、用户手动选网或 Shell 卸载后立即停止，仅有已保存钱包不视为探测成功。
 - 生产静态数据 base 固定为根相对 `/`，运行时结合当前 `location.origin` 解析；同一份产物部署到不同根域名时必须请求各自站点的 Manifest 与 payload。HTML 不为同源静态数据生成 `preconnect`，也不得把 Manifest、Banner JSON 或图片本身改成无条件 preload 或增加第二份静态数据客户端。
-- 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成；钱包环境探测期间的禁用网络列表只渲染固定尺寸图标占位，不提前下载全部链图。
+- 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成；钱包环境探测期间的禁用网络列表立即加载全部本地链图，以 32×32 内在尺寸保持布局并使用异步解码，链图不参与生态 chunk 预加载或首屏就绪判定。
 - 品牌 Loading 不预取 Banner feature、Manifest 或远端 payload。EVM Swap 主卡挂载后动态加载 feature 并读取 last-known-good 缓存，Solana 还要等 Banner 接近视口；缓存 settled 与主内容 ready 后至少 2000ms 的 delayed idle 才执行远端 revalidate，活动图片使用 eager/high 优先级。EVM 主内容 ready 后依次把 token list revalidate、RouteFi Seed、榜单、Banner 远端 revalidate/公告、余额列表预取和 full RPC probe 分散到 800/1200/1600/2000/2400/2800ms 的 delayed-idle 窗口。存在首笔报价关键窗口时，榜单、公告、余额预取和 full RPC probe 延后至窗口结束后重新排期；用户打开选择器、展开榜单或点击公告仍立即提升对应 runtime 优先级。榜单图片统一使用币符占位、固定尺寸、接近真实视口后赋值、异步解码和最多2并发；Solana 的 Banner 展示与榜单 runtime/data 仍受接近视口门禁保护。
 - EVM token list 完成首批本地恢复后，在 secondary delayed idle 之后再次通过低优先级 idle 动态加载余额预取 runtime；若用户先打开选择器则立即触发。当前交易对、common token、导入币和榜单币优先，其余列表按 40 个 ERC-20 一批串行读取。选择器只订阅内存余额快照，打开弹层不重复发起整表请求；60 秒 fresh 缓存和 in-flight 去重用于吸收列表刷新与交互重入，成交确认后的交易对强制刷新不受缓存限制。
 - Swap Banner 的 Preact view 与轻量 Manifest/Banner client 归入独立 `banner-feature`，由 Swap 核心动态加载并使用独立轻量占位结构；Token List/榜单 parser、内存缓存与资源读取留在后置 `token-resource`，并与公告复用 `persistent-cache` IndexedDB chunk，同时继续复用同一份 60 秒 Manifest Promise/快照。业务组件直接导入所需 shared view，避免 shared swap barrel 把 Banner/K 线回流到核心图。

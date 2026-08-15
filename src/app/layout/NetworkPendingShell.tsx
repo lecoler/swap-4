@@ -127,7 +127,6 @@ export function NetworkPendingShell(props: NetworkPendingShellProps) {
             networks={getSelectableNetworks()}
             status={props.status}
             disabled={props.detecting}
-            deferIcons={props.detecting}
             onClose={() => {
               if (!props.detecting) setNetworkDialogOpen(false);
             }}

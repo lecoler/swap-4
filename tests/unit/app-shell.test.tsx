@@ -488,8 +488,11 @@ describe('AppShell network selection', () => {
     const solanaButton = within(dialog).getByRole('button', { name: /Solana/ });
     expect(bscButton.hasAttribute('disabled')).toBe(true);
     expect(solanaButton.hasAttribute('disabled')).toBe(true);
-    expect(dialog.querySelector('img.network-kind-icon')).toBeNull();
-    expect(dialog.querySelectorAll('.network-kind-icon-placeholder')).toHaveLength(8);
+    const icons = [...dialog.querySelectorAll<HTMLImageElement>('img.network-kind-icon')];
+    expect(icons).toHaveLength(8);
+    expect(bscButton.querySelector('img')?.getAttribute('src')).toBe('/assets/shared/bnb.png');
+    expect(solanaButton.querySelector('img')?.getAttribute('src')).toBe('/assets/chains/sol.svg');
+    expect(icons.every((icon) => icon.getAttribute('decoding') === 'async')).toBe(true);
     expect(dialog.querySelector('.network-selection-status-row .loading-inline')).toBeTruthy();
     expect(document.querySelector('.swap-probe-card')).toBeNull();
   });

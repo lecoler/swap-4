@@ -99,21 +99,27 @@ describe('NetworkSelectionDialog', () => {
     expect(onPreload).toHaveBeenNthCalledWith(1, networks[0]);
   });
 
-  it('keeps image requests deferred while a disabled startup probe is in progress', () => {
+  it('loads stable network icons while a disabled startup probe is in progress', () => {
     render(
       <NetworkSelectionDialog
         open
         networks={networks}
         disabled
-        deferIcons
         onClose={vi.fn()}
         onSelect={vi.fn()}
       />,
     );
 
     const dialog = screen.getByRole('dialog', { name: /Select network|选择网络/ });
-    expect(dialog.querySelector('img.network-kind-icon')).toBeNull();
-    expect(dialog.querySelectorAll('.network-kind-icon-placeholder')).toHaveLength(networks.length);
+    const icons = [...dialog.querySelectorAll<HTMLImageElement>('img.network-kind-icon')];
+    expect(icons).toHaveLength(networks.length);
+    expect(icons.map((icon) => icon.getAttribute('src'))).toEqual(networks.map((network) => network.iconSrc));
+    for (const icon of icons) {
+      expect(icon.getAttribute('width')).toBe('32');
+      expect(icon.getAttribute('height')).toBe('32');
+      expect(icon.getAttribute('decoding')).toBe('async');
+      expect(icon.getAttribute('loading')).toBe('eager');
+    }
   });
 
   it('keeps shared dialog keyboard and backdrop close behavior', () => {
