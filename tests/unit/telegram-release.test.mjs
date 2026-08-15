@@ -70,7 +70,7 @@ describe('Telegram release distribution', () => {
     expect(result.displayedCommitCount).toBeLessThan(commits.length);
   });
 
-  it('collects commits strictly after the last successful Telegram release', async () => {
+  it('collects commits after the last successful Telegram release with the newest first', async () => {
     const previousCommit = '1111111111111111111111111111111111111111';
     const currentCommit = '3333333333333333333333333333333333333333';
     const gitRunner = vi.fn()
@@ -79,8 +79,8 @@ describe('Telegram release distribution', () => {
       .mockResolvedValueOnce({
         exitCode: 0,
         stdout: [
-          '2222222222222222222222222222222222222222\tfeat: first change',
           `${currentCommit}\tfix: second change`,
+          '2222222222222222222222222222222222222222\tfeat: first change',
         ].join('\n'),
       });
 
@@ -92,8 +92,8 @@ describe('Telegram release distribution', () => {
 
     expect(result).toEqual({
       commits: [
-        { hash: '2222222222222222222222222222222222222222', subject: 'feat: first change' },
         { hash: currentCommit, subject: 'fix: second change' },
+        { hash: '2222222222222222222222222222222222222222', subject: 'feat: first change' },
       ],
       currentCommit,
       firstDistribution: false,
@@ -102,8 +102,33 @@ describe('Telegram release distribution', () => {
       'merge-base', '--is-ancestor', previousCommit, currentCommit,
     ], path.resolve('D:\\items\\swap-4'));
     expect(gitRunner).toHaveBeenNthCalledWith(3, [
-      'log', '--reverse', '--format=%H%x09%s', `${previousCommit}..${currentCommit}`,
+      'log', '--format=%H%x09%s', `${previousCommit}..${currentCommit}`,
     ], path.resolve('D:\\items\\swap-4'));
+  });
+
+  it('keeps the newest commit first when establishing the initial release baseline', async () => {
+    const currentCommit = '4444444444444444444444444444444444444444';
+    const previousCommit = '3333333333333333333333333333333333333333';
+    const gitRunner = vi.fn()
+      .mockResolvedValueOnce({ exitCode: 0, stdout: `${currentCommit}\n` })
+      .mockResolvedValueOnce({
+        exitCode: 0,
+        stdout: [
+          `${currentCommit}\tfix: newest change`,
+          `${previousCommit}\tfeat: older change`,
+        ].join('\n'),
+      });
+
+    const result = await collectGitReleaseContext({ gitRunner });
+
+    expect(result.commits).toEqual([
+      { hash: currentCommit, subject: 'fix: newest change' },
+      { hash: previousCommit, subject: 'feat: older change' },
+    ]);
+    expect(result.firstDistribution).toBe(true);
+    expect(gitRunner).toHaveBeenNthCalledWith(2, [
+      'log', '--max-count=20', '--format=%H%x09%s', currentCommit,
+    ], path.resolve(process.cwd()));
   });
 
   it('rejects a checkpoint that is no longer an ancestor of HEAD', async () => {

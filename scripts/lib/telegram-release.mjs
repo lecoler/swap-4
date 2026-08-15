@@ -228,7 +228,6 @@ export async function collectGitReleaseContext(input) {
     }
     const logResult = await gitRunner([
       'log',
-      '--reverse',
       '--format=%H%x09%s',
       `${previousCommit}..${currentCommit}`,
     ], cwd);
@@ -248,7 +247,7 @@ export async function collectGitReleaseContext(input) {
   ], cwd);
   if (logResult.exitCode !== 0) throw new Error('Unable to read the initial Git release history.');
   return {
-    commits: parseGitLog(logResult.stdout).reverse(),
+    commits: parseGitLog(logResult.stdout),
     currentCommit: currentCommit.toLowerCase(),
     firstDistribution: true,
   };

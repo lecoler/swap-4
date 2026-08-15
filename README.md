@@ -40,8 +40,8 @@ pnpm run package:zip
 Bot 把 ZIP 推送到指定频道。普通 `build` 只复制当前版本文件，不会递增版本；只有
 `package:zip` 依赖 Windows PowerShell、本机发布目录与 `.env.development` 中的 Bot 配置。
 
-Telegram 文件 caption 会按时间顺序列出“上次成功推送 Commit（不含）到当前 HEAD（含）”
-的短 Commit ID 与提交标题。成功后才把检查点写入发布目录的
+Telegram 文件 caption 会按 Git 日志倒序列出“上次成功推送 Commit（不含）到当前 HEAD（含）”
+的短 Commit ID 与提交标题，当前 HEAD 对应的最新提交始终位于最前面。成功后才把检查点写入发布目录的
 `.telegram-release-state.json`；上传失败时命令返回失败、保留已经生成的 ZIP 且不推进检查点。
 首次分发没有检查点，只附带最近 20 条提交作为基线。Telegram Bot API 的普通上传上限为
 50 MB，caption 超过 1024 字符时会明确标记并截断；未提交的工作区改动不会出现在更新说明中。

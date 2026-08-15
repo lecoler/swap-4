@@ -167,8 +167,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   `/version.json` 无缓存读取并展示网站“版本”。发布版本由 `pnpm package:zip` 按打包机
   本地日期维护为 `vyyyyMMdd.N`，同日递增、跨日重置，并生成 `视频-<版本>.zip`；普通
   生产构建不会改变版本。ZIP 校验并移动后由本机 Telegram Bot 推送到指定频道，caption
-  附带上次成功推送以来的 Git 提交标题；只有 Bot 返回有效 message ID 后才推进本地检查点，
-  上传失败保留 ZIP 并允许修复配置后重新发包。
+  按 Git 日志倒序附带上次成功推送以来的提交标题，当前 HEAD 的最新提交位于最前；只有 Bot
+  返回有效 message ID 后才推进本地检查点，
+  上传失败保留 ZIP 并允许修复配置后重新发包。增量与首次基线两条 Git 收集路径均已补充最新优先回归；
+  当前 `pnpm run lint` 与 `pnpm run build` 通过，293 个测试文件、2142 项测试通过。
 - EVM/Solana 钱包连接成功后先更新界面并关闭选择弹层，再于下一帧保存钱包类型提示；
   本地持久化失败不会把已成功的 provider 连接判成失败。连接按钮在请求期间禁止重复点击，
   provider 失败会保留弹层并显示可重试反馈；Solana 连接也不再等待 RPC Connection 预热。
