@@ -4,7 +4,6 @@ import type { ValuationResult } from '../../../domains/market/usd-valuation';
 import type { TokenRiskSummary } from '../../../domains/risk/token-risk-model';
 import type {
   QuoteActionSnapshot,
-  SwapActionInput,
   SwapCtaWarningReason,
 } from '../tx/swap-action-model';
 import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
@@ -16,7 +15,11 @@ import type {
   SwapTokenView,
   TokenBalanceActionView,
 } from '../../../../../shared/components/swap/types';
-import { formatPriceImpactBps, getPriceImpactLevel } from '../../../domains/market/price-impact';
+import {
+  formatPriceImpactBps,
+  getPriceImpactLevel,
+  getPriceImpactRiskCardTone,
+} from '../../../domains/market/price-impact';
 import { TokenAvatar } from '../../../components/TokenAvatar';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import { ConnectWalletButton } from '../../../../../shared/components/wallet/WalletActionButton';
@@ -24,18 +27,18 @@ import { Button } from '../../../../../shared/components/Button';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 import type { SwapApprovalUiState } from '../tx/swap-cta-model';
 
-let swapSubmitActionPromise: Promise<
-  (typeof import('./submit/SwapSubmitAction'))['SwapSubmitAction']
+let swapActionsPromise: Promise<
+  (typeof import('./SwapActions'))['default']
 > | undefined;
-const loadSwapSubmitAction = () => swapSubmitActionPromise ??= import('./submit/SwapSubmitAction').then(
-  (module) => module.SwapSubmitAction,
+const loadSwapActions = () => swapActionsPromise ??= import('./SwapActions').then(
+  (module) => module.default,
   (error) => {
-    swapSubmitActionPromise = undefined;
+    swapActionsPromise = undefined;
     throw error;
   },
 );
 
-interface SwapPanelProps {
+export interface SwapPanelProps {
   chainId: number;
   tokenIn?: Token;
   tokenOut?: Token;
@@ -121,46 +124,22 @@ function formatBalance(balance: string | undefined): string {
 }
 
 export function SwapPanel(props: SwapPanelProps) {
-  const SwapSubmitAction = useLazyComponent(props.walletConnected !== false, loadSwapSubmitAction);
-  const submitAttemptPhase = props.submitAttemptPhase ?? 'idle';
-  const submitInput: Omit<SwapActionInput, 'text'> & { submitText?: string } = {
-    quote: props.quoteAction,
-    tokenIn: props.tokenIn,
-    tokenOut: props.tokenOut,
-    payAmount: props.payAmount,
-    payBalance: props.payBalance,
-    walletConnected: props.walletConnected,
-    balanceReady: props.balanceReady,
-    allowanceReady: props.allowanceReady,
-    gasPriceReady: props.gasPriceReady,
-    capabilityReady: props.capabilityReady,
-    recipientReady: props.recipientReady,
-    protectionBlockedMessage: props.protectionBlockedMessage,
-    submitAttemptPhase,
-    submitText: props.submitText,
-    warning: props.submitWarning,
-  };
+  const valuation = props.valuation;
+  const priceImpactBps = valuation?.estimatedImpactBps;
+  const priceImpactRiskCardVisible = Boolean(getPriceImpactRiskCardTone(priceImpactBps));
+  const SwapActions = useLazyComponent(
+    props.walletConnected !== false || priceImpactRiskCardVisible,
+    loadSwapActions,
+  );
   const submitAction = props.walletConnected === false ? (
     <ConnectWalletButton
       presentation="swap"
       label={t('Please connect wallet first')}
-      warning={submitInput.warning as boolean | undefined}
+      warning={props.submitWarning as boolean | undefined}
       onClick={props.onSubmit}
     />
-  ) : SwapSubmitAction ? (
-    <SwapSubmitAction
-      input={submitInput}
-      priceImpactBps={props.valuation?.estimatedImpactBps}
-      preserveSubmitTextOnWarning={props.preserveSubmitTextOnWarning}
-      onSubmit={props.onSubmit}
-      approval={props.approvalState ?? { kind: 'not-applicable' }}
-      allowanceFlowEnabled={props.allowanceFlowEnabled !== false}
-      gasSavingEnabled={Boolean(props.gasSavingEnabled)}
-      submitIntent={props.submitIntent}
-      tokenSymbol={props.tokenIn?.symbol ?? ''}
-      onResetApproval={props.onResetApproval ?? props.onSubmit}
-      onApprove={props.onApprove ?? props.onSubmit}
-    />
+  ) : SwapActions ? (
+    <SwapActions panelProps={props} />
   ) : (
     <Button
       className="swap-cta"
@@ -185,7 +164,7 @@ export function SwapPanel(props: SwapPanelProps) {
         token: toSwapTokenView(props.tokenIn),
         balance: formatBalance(props.payBalance),
         balanceAction: props.payBalanceAction,
-        usdText: props.payAmount.trim() ? formatUsdAmount(props.valuation?.amountInUsd) : undefined,
+        usdText: props.payAmount.trim() ? formatUsdAmount(valuation?.amountInUsd) : undefined,
         risk: toSwapRiskView(props.tokenInRisk, props.tokenInRiskLoading),
         loading: props.payLoading,
         onAmount: props.onPayAmount,
@@ -202,9 +181,9 @@ export function SwapPanel(props: SwapPanelProps) {
         token: toSwapTokenView(props.tokenOut),
         balance: formatBalance(props.receiveBalance),
         balanceAction: props.receiveBalanceAction,
-        usdText: props.receiveAmount.trim() ? formatUsdAmount(props.valuation?.amountOutUsd) : undefined,
-        priceImpactText: props.receiveAmount.trim() ? formatPriceImpactBps(props.valuation?.estimatedImpactBps) : undefined,
-        priceImpactLevel: getPriceImpactLevel(props.valuation?.estimatedImpactBps),
+        usdText: props.receiveAmount.trim() ? formatUsdAmount(valuation?.amountOutUsd) : undefined,
+        priceImpactText: props.receiveAmount.trim() ? formatPriceImpactBps(priceImpactBps) : undefined,
+        priceImpactLevel: getPriceImpactLevel(priceImpactBps),
         risk: toSwapRiskView(props.tokenOutRisk, props.tokenOutRiskLoading),
         loading: props.receiveLoading,
         readonly: props.receiveReadonly,
@@ -219,6 +198,9 @@ export function SwapPanel(props: SwapPanelProps) {
       error={props.quoteBlockingMessage ? undefined : props.error}
       details={props.details}
       showDetails={props.showDetails}
+      riskNotice={SwapActions
+        ? <SwapActions valuation={valuation} />
+        : undefined}
       onSwitchTokens={props.onSwitchTokens}
       onSettings={props.onSettings}
       onOpenHistory={props.onOpenHistory}

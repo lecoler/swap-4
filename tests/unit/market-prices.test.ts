@@ -3,6 +3,7 @@ import { buildPriceCacheKey, clearPriceCache, getCachedPrices, PRICE_CACHE_TTL_M
 import {
   formatPriceImpactMagnitudeBps,
   getPriceImpactLevel,
+  getPriceImpactRiskCardTone,
   isHighPriceImpact,
   isSeverePriceImpact,
 } from '../../src/ecosystems/evm/domains/market/price-impact';
@@ -40,6 +41,7 @@ describe('market prices', () => {
 
     expect(result.amountInUsd).toBe(100);
     expect(result.amountOutUsd).toBe(90);
+    expect(result.estimatedValueShortfallUsd).toBe(10);
     expect(result.estimatedImpactBps).toBe(1000);
   });
 
@@ -56,6 +58,7 @@ describe('market prices', () => {
 
     expect(result.amountInUsd).toBe(50);
     expect(result.amountOutUsd).toBeUndefined();
+    expect(result.estimatedValueShortfallUsd).toBeUndefined();
     expect(result.estimatedImpactBps).toBeUndefined();
   });
 
@@ -78,6 +81,17 @@ describe('market prices', () => {
     [Number.POSITIVE_INFINITY, false],
   ] as const)('treats %s bps as severe price impact %s', (bps, severe) => {
     expect(isSeverePriceImpact(bps)).toBe(severe);
+  });
+
+  it.each([
+    [undefined, undefined],
+    [1000, undefined],
+    [1001, 'warning'],
+    [5000, 'warning'],
+    [5001, 'danger'],
+    [Number.POSITIVE_INFINITY, undefined],
+  ] as const)('maps %s bps to risk-card tone %s', (bps, tone) => {
+    expect(getPriceImpactRiskCardTone(bps)).toBe(tone);
   });
 
   it.each([

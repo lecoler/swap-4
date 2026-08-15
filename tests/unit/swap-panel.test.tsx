@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from '@testing-library/preact';
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { SwapPanel } from '../../src/ecosystems/evm/features/swap/components/SwapPanel';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -102,6 +102,123 @@ describe('SwapPanel', () => {
     const button = await screen.findByRole('button', { name: '余额不足' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
     expect(button.className).not.toContain('swap-cta-danger');
+  });
+
+  it('does not render a risk card when price impact is exactly 10%', async () => {
+    const { container } = render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="100"
+        payBalance="200"
+        receiveAmount="90"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        submitText="10% 边界按钮"
+        valuation={{
+          amountInUsd: 100,
+          amountOutUsd: 90,
+          estimatedValueShortfallUsd: 10,
+          estimatedImpactBps: 1000,
+        }}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: '10% 边界按钮' })).toBeTruthy();
+    expect(container.querySelector('.price-impact-risk-card')).toBeNull();
+  });
+
+  it('renders the value-shortfall warning immediately above the unchanged trade button', async () => {
+    const { container } = render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="100"
+        payBalance="200"
+        receiveAmount="75"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        submitText="现有交易按钮文案"
+        valuation={{
+          amountInUsd: 100,
+          amountOutUsd: 75,
+          estimatedValueShortfallUsd: 25,
+          estimatedImpactBps: 2500,
+        }}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('.price-impact-risk-card')).toBeTruthy();
+    });
+    const card = container.querySelector('.price-impact-risk-card');
+    const submitAction = container.querySelector('.swap-submit-action');
+    expect(card).toBeTruthy();
+    expect(card?.classList.contains('price-impact-risk-card-warning')).toBe(true);
+    expect(card?.textContent).toContain('价格影响过高（25%）');
+    expect(card?.textContent).toContain('预计少获得价值约 $25');
+    expect(card?.textContent).toContain('支付价值 $100，预计收到价值 $75');
+    expect(card?.nextElementSibling).toBe(submitAction);
+    expect(card?.querySelector('button, input, a')).toBeNull();
+    expect(await screen.findByRole('button', { name: '现有交易按钮文案' })).toBeTruthy();
+  });
+
+  it.each([
+    [5000, 'warning', '价格影响过高（50%）'],
+    [5001, 'danger', '价格影响极高（50.01%）'],
+  ] as const)('renders %s bps with the %s risk-card style', async (bps, tone, title) => {
+    const amountOutUsd = 100 - (bps / 100);
+    const { container } = render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="100"
+        payBalance="200"
+        receiveAmount={String(amountOutUsd)}
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        valuation={{
+          amountInUsd: 100,
+          amountOutUsd,
+          estimatedValueShortfallUsd: 100 - amountOutUsd,
+          estimatedImpactBps: bps,
+        }}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    await waitFor(() => {
+      expect(container.querySelector('.price-impact-risk-card')).toBeTruthy();
+    });
+    const card = container.querySelector('.price-impact-risk-card');
+    expect(card?.classList.contains(`price-impact-risk-card-${tone}`)).toBe(true);
+    expect(card?.textContent).toContain(title);
   });
 
   it('renders themed chart and token ranking tools independently', () => {

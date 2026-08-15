@@ -63,6 +63,7 @@ export interface SwapPanelViewProps {
   error?: string;
   details?: ComponentChildren;
   showDetails?: boolean;
+  riskNotice?: ComponentChildren;
   onSwitchTokens: () => void;
   onSettings?: () => void;
   onOpenHistory?: () => void;

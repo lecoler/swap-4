@@ -12,6 +12,7 @@ export interface ValuationInput {
 export interface ValuationResult {
   amountInUsd?: number;
   amountOutUsd?: number;
+  estimatedValueShortfallUsd?: number;
   estimatedImpactBps?: number;
 }
 
@@ -31,6 +32,7 @@ export function calculateUsdValuation(input: ValuationInput): ValuationResult {
     return { amountInUsd, amountOutUsd };
   }
 
-  const estimatedImpactBps = Math.max(0, Math.round(((amountInUsd - amountOutUsd) / amountInUsd) * 10_000));
-  return { amountInUsd, amountOutUsd, estimatedImpactBps };
+  const estimatedValueShortfallUsd = Math.max(0, amountInUsd - amountOutUsd);
+  const estimatedImpactBps = Math.round((estimatedValueShortfallUsd / amountInUsd) * 10_000);
+  return { amountInUsd, amountOutUsd, estimatedValueShortfallUsd, estimatedImpactBps };
 }

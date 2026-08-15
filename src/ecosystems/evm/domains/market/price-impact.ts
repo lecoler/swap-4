@@ -1,6 +1,8 @@
 export const HIGH_PRICE_IMPACT_BPS = 1000;
 export const SEVERE_PRICE_IMPACT_BPS = 5000;
 
+export type PriceImpactRiskCardTone = 'warning' | 'danger';
+
 function formatPercentMagnitude(value: number): string {
   const absValue = Math.abs(value);
   const text = Number.isInteger(absValue)
@@ -27,6 +29,13 @@ export function isHighPriceImpact(bps: number | undefined): boolean {
 
 export function isSeverePriceImpact(bps: number | undefined): boolean {
   return bps !== undefined && Number.isFinite(bps) && bps >= SEVERE_PRICE_IMPACT_BPS;
+}
+
+export function getPriceImpactRiskCardTone(
+  bps: number | undefined,
+): PriceImpactRiskCardTone | undefined {
+  if (bps === undefined || !Number.isFinite(bps) || bps <= HIGH_PRICE_IMPACT_BPS) return undefined;
+  return bps > SEVERE_PRICE_IMPACT_BPS ? 'danger' : 'warning';
 }
 
 export function getPriceImpactLevel(bps: number | undefined): 'low' | 'medium' | 'high' | undefined {

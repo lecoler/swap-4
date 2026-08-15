@@ -1,0 +1,68 @@
+.price-impact-risk-card {
+  background: rgba(var(--warn-rgb), 0.1);
+  border: 1px solid var(--warn);
+  border-color: rgba(var(--warn-rgb), 0.48);
+  border-radius: var(--radius);
+  color: var(--text);
+  margin-top: 10px;
+  padding: 11px 12px;
+}
+
+.price-impact-risk-card-danger {
+  background: rgba(var(--danger-rgb), 0.12);
+  border-color: var(--danger);
+  border-color: rgba(var(--danger-rgb), 0.56);
+}
+
+.price-impact-risk-card-title {
+  align-items: center;
+  color: var(--text);
+  display: flex;
+  font-size: 13px;
+  line-height: 1.25;
+  min-width: 0;
+}
+
+.price-impact-risk-card-icon {
+  color: var(--legacy-mix-warn-72-text-28);
+  fill: none;
+  flex: 0 0 auto;
+  height: 18px;
+  margin-right: 7px;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2;
+  width: 18px;
+}
+
+.price-impact-risk-card-danger .price-impact-risk-card-icon {
+  color: var(--legacy-mix-danger-76-text-24);
+}
+
+.price-impact-risk-card-loss,
+.price-impact-risk-card-comparison {
+  margin-bottom: 0;
+  margin-left: 25px;
+  margin-right: 0;
+}
+
+.price-impact-risk-card-loss {
+  font-size: 13px;
+  line-height: 1.4;
+  margin-top: 7px;
+}
+
+.price-impact-risk-card-loss strong {
+  color: var(--text);
+  font-size: 15px;
+  font-weight: 820;
+  white-space: nowrap;
+}
+
+.price-impact-risk-card-comparison {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1.4;
+  margin-top: 3px;
+}

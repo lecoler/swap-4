@@ -74,6 +74,7 @@ export function SwapPanelView(props: SwapPanelViewProps) {
       <div class={`swap-details-shell${showDetails ? ' expanded' : ''}`} aria-hidden={!showDetails}>
         <div class="swap-details-shell-inner">{detailsMounted ? props.details : null}</div>
       </div>
+      {props.riskNotice}
       <div class="swap-submit-action" aria-live="polite" aria-atomic="true">
         {props.submitAction}
       </div>
