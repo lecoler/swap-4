@@ -270,7 +270,8 @@ TokenManager2；其他当前聚合卖出授权给 Executor。FourMeme/OpenFour �
 - `userMinOut = floor(amountOut × (10000 - effectiveSlippageBps) / 10000)`，必须通过项目共享 helper
   使用 `bigint` 计算；
 - 手动/自动滑点只应用一次，不叠加合约内部固定 10% 容差；
-- `feeAmount/feeToken` 按每次合约返回值展示，不写死费率，也不套用 RouteFi UI 展示偏移。
+- `feeAmount/feeToken` 继续作为每次合约返回的报价与执行事实保留，但交易详情不展示“聚合交易费”；
+  不得因为隐藏该行而改写费用、报价金额、Route 或最终 calldata。
 
 Route 缓存边界：
 

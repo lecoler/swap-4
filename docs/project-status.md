@@ -189,7 +189,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   FourMeme V2 卖出使用 TokenManager2。合约 raw 90%
   `amountOutMin` 不进入 UI 或 calldata，页面滑点变化和提交前快照统一使用共享本地公式。所有聚合
   Exact Output 禁止；FourMeme/OpenFour 实际募集币官方直连能力保留，Flap/Cheese 与含普通段的聚合币对
-  锁定接收端。common-token 聚合失败不会进入 RouteFi 或静默改币。
+  锁定接收端。合约返回的 `feeAmount/feeToken` 继续参与既有报价与执行数据链路，但交易详情不再展示
+  “聚合交易费”。common-token 聚合失败不会进入 RouteFi 或静默改币。
 - 六条当前生产 EVM 链以及已完成实现的 Robinhood 普通兑换均由前端直连 RouteFi QuoteEngine
   询价，再按固定 Route 调用 SwapExecutor；支持 Exact Input、Exact Output、固定路径
   刷新、链级 RPC 故障切换和可执行快照。

@@ -176,7 +176,6 @@ export const jaJPEvm: LocaleMessages = {
   "The simulated actual received amount is zero. This trade has been blocked.": "シミュレーションされた実際の受取額がゼロのため、取引をブロックしました。",
   "The required automatic slippage exceeds 80%. This trade has been blocked.": "必要な自動スリッページが 80% を超えるため、取引をブロックしました。",
   "Internal market aggregate · {{platform}}": "内部市場アグリゲーション · {{platform}}",
-  "Aggregator fee": "アグリゲーター手数料",
   "No internal-market aggregation route is available for this token pair.": "このトークンペアで利用できる内部市場集約ルートはありません。",
   "This OpenFour pool requires proof data and cannot use aggregation yet.": "この OpenFour プールには proof データが必要なため、現在は集約取引を利用できません。",
   "The internal-market aggregation configuration changed. Refresh and try again.": "内部市場集約の設定が変更されました。更新して再試行してください。",

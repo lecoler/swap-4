@@ -520,7 +520,7 @@ describe('QuoteDetails', () => {
     expect(text).not.toContain('最大支付数量');
   });
 
-  it('shows a non-zero internal aggregator fee with fee-token decimals', () => {
+  it('does not expose the internal aggregator fee in trade details', () => {
     const { container } = render(
       <QuoteDetails
         tokenIn={usdt}
@@ -535,25 +535,8 @@ describe('QuoteDetails', () => {
       />,
     );
 
-    expect(container.textContent).toContain('聚合交易费');
-    expect(container.textContent).toContain('1 USDT');
-  });
-
-  it('does not render a zero internal aggregator fee row', () => {
-    const { container } = render(
-      <QuoteDetails
-        tokenIn={usdt}
-        tokenOut={worldCup}
-        internalDetails={{
-          kind: 'cheese',
-          aggregatorFeeAmount: '0',
-          aggregatorFeeTokenAddress: usdt.address,
-        }}
-        slippageBps={100}
-      />,
-    );
-
     expect(container.textContent).not.toContain('聚合交易费');
+    expect(container.textContent).not.toContain('1 USDT');
   });
 
   it('shows Handler tax simulation as a reference detail row', () => {
