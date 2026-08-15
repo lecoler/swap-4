@@ -2194,6 +2194,13 @@ export function SwapPage(props: SwapPageProps) {
           setTokenIn={setTokenIn}
           setTokenOut={setTokenOut}
           setTokens={setTokens}
+          routeDiscovery={{
+            currentQuoteKey,
+            match: currentInternalInitState?.match,
+            pollingQuoteContext,
+            quotePollingSubmitting,
+            onRouteChanged: requestExecutableQuoteRefresh,
+          }}
         />
       ) : null}
       <section

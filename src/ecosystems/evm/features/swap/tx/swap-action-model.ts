@@ -197,12 +197,11 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   }
 
   // Readiness is background work. Once the form and display quote are usable, the
-  // click represents submit intent and the controller waits for the existing work.
-  // Allowance is the exception: the trade action stays disabled until its current
-  // snapshot has resolved whether an approval step is required.
-  if (input.allowanceReady === false) return blocked('allowanceChecking', input.text.submit);
+  // click represents submit intent and the controller waits for balance, allowance,
+  // capability and gas work before it can build or send any transaction.
   const readinessPending = [
     input.balanceReady,
+    input.allowanceReady,
     input.gasPriceReady,
     input.capabilityReady,
   ].some((value) => value === false);

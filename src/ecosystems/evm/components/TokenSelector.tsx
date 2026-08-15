@@ -65,6 +65,14 @@ function withChecksumAddress(token: Token): Token {
   return address === token.address ? token : { ...token, address };
 }
 
+function pinSelectedToken(tokens: readonly Token[], selectedToken?: Token): Token[] {
+  if (!selectedToken) return [...tokens];
+  const selectedKey = tokenKey(selectedToken);
+  const selectedIndex = tokens.findIndex((token) => tokenKey(token) === selectedKey);
+  if (selectedIndex <= 0) return [...tokens];
+  return [tokens[selectedIndex]!, ...tokens.slice(0, selectedIndex), ...tokens.slice(selectedIndex + 1)];
+}
+
 export function TokenSelector(props: TokenSelectorProps) {
   const [query, setQuery] = useState('');
   const [sectionFilter, setSectionFilter] = useState<TokenSectionFilter>('all');
@@ -122,12 +130,12 @@ export function TokenSelector(props: TokenSelectorProps) {
     () => getPopularTokens(selectorTokens, props.chainId),
     [props.chainId, selectorTokens],
   );
-  const sortedTokens = useMemo(
-    () => sectionFilter === 'pair'
+  const sortedTokens = useMemo(() => {
+    const sectionSorted = sectionFilter === 'pair'
       ? filteredTokens
-      : sortTokensForSelector(filteredTokens, balanceSnapshot.balances),
-    [balanceSnapshot.balances, filteredTokens, sectionFilter],
-  );
+      : sortTokensForSelector(filteredTokens, balanceSnapshot.balances);
+    return pinSelectedToken(sectionSorted, props.selectedToken);
+  }, [balanceSnapshot.balances, filteredTokens, props.selectedToken, sectionFilter]);
   const exactAddressExists = useMemo(
     () => selectorTokens.some((token) => token.address.toLowerCase() === normalizedQuery.toLowerCase()),
     [selectorTokens, normalizedQuery],
@@ -301,6 +309,10 @@ export function TokenSelector(props: TokenSelectorProps) {
       noResults={shouldShowNoResults}
       noResultsMessage={!normalizedQuery && sectionFilter === 'custom' ? t('No custom tokens yet') : undefined}
       onQuery={(value) => {
+        if (value.trim() && sectionFilter === 'pair') {
+          sectionSelectionTouchedRef.current = true;
+          setSectionFilter('all');
+        }
         setQuery(value);
         setImportSaveError('');
       }}

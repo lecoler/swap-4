@@ -15,6 +15,7 @@ import {
 
 interface SubmitTxOptions {
   gasOverrides?: GasSpeedOverrides;
+  onWalletRequest?: () => void;
 }
 
 export interface SubmittedTxReceipt {
@@ -99,7 +100,7 @@ async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitT
   const resolvedTx = applyGasOverridesToTx(tx, options.gasOverrides ?? {});
   const transactionType = getChain(state.chainId).transactionType;
   if (transactionType === 'legacy') {
-    return sendLegacyWalletTransaction(state, resolvedTx);
+    return sendLegacyWalletTransaction(state, resolvedTx, options.onWalletRequest);
   }
 
   const preparedTx = await prepareEvmTransactionForSubmission(state, resolvedTx);
@@ -126,6 +127,7 @@ async function sendTxPayload(state: WalletState, tx: TxPayload, options: SubmitT
   } else if (gasPrice) {
     request.gasPrice = gasPrice;
   }
+  options.onWalletRequest?.();
   return normalizeEvmTxHash(await client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]));
 }
 

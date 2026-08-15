@@ -1,7 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
-import { canFallbackBscInternalAggregatorToOfficial } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-errors';
+import {
+  canFallbackBscInternalAggregatorToOfficial,
+  friendlyBscInternalAggregatorError,
+} from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-errors';
 import { buildBscInternalAggregatorIntent } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-intent';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -109,5 +112,10 @@ describe('BSC 内盘聚合官方回退边界', () => {
       error: new Error('execution reverted: INVALID_ADAPTER'),
       context: directContext,
     })).toBe(false);
+  });
+
+  it('通用询价失败提示用户切换其他币对重试', () => {
+    expect(friendlyBscInternalAggregatorError(new Error('UNKNOWN_QUOTE_FAILURE')))
+      .toBe('内盘聚合询价暂不可用，请切换其他币对进行重试。');
   });
 });

@@ -118,6 +118,7 @@ function toLegacyProviderRequest(
 export async function sendLegacyWalletTransaction(
   state: WalletState,
   transaction: LegacyWalletTransaction,
+  onWalletRequest?: () => void,
 ): Promise<`0x${string}`> {
   await assertEvmWalletChain(state);
   const gasPrice = await resolveLegacyGasPrice(state, transaction);
@@ -131,6 +132,7 @@ export async function sendLegacyWalletTransaction(
     gasPrice,
     nonce: toOptionalBigInt(transaction.nonce),
   };
+  onWalletRequest?.();
   const result = await state.provider.request({
     method: 'eth_sendTransaction',
     params: [toLegacyProviderRequest(state, resolvedTransaction)],

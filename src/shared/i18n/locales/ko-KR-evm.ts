@@ -176,5 +176,5 @@ export const koKREvm: LocaleMessages = {
   "No internal-market aggregation route is available for this token pair.": "이 토큰 쌍에 사용할 수 있는 내부 시장 집계 경로가 없습니다.",
   "This OpenFour pool requires proof data and cannot use aggregation yet.": "이 OpenFour 풀은 proof 데이터가 필요하여 아직 집계 거래를 사용할 수 없습니다.",
   "The internal-market aggregation configuration changed. Refresh and try again.": "내부 시장 집계 구성이 변경되었습니다. 새로 고친 후 다시 시도하세요.",
-  "The internal-market aggregation quote is unavailable. Please try again.": "내부 시장 집계 견적을 사용할 수 없습니다. 다시 시도하세요.",
+  "The internal-market aggregation quote is unavailable. Switch to another pair and try again.": "내부 시장 집계 견적을 사용할 수 없습니다. 다른 페어로 전환한 후 다시 시도하세요.",
 };

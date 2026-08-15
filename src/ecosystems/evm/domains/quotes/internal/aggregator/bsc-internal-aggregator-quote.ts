@@ -43,6 +43,7 @@ import { canFallbackBscInternalAggregatorToOfficial } from './bsc-internal-aggre
 import { reprojectBscInternalAggregatorProtection } from './bsc-internal-aggregator-protection';
 
 const QUOTE_TTL_MS = 15_000;
+const RECENT_ROUTE_DISCOVERY_REUSE_MS = 1_000;
 
 function sameAddress(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
@@ -349,6 +350,76 @@ async function resolveRouteAndQuote(input: {
     }
   }
   return discoverRouteAndQuote(input);
+}
+
+/**
+ * Re-discovers the best ordinary-market segment for the current amount.
+ *
+ * The foreground quote can immediately reuse a cached route, while this lane
+ * updates that route in the background. A successful latest discovery asks the
+ * page to quote the new cache entry again so the refreshed route is applied,
+ * rather than merely becoming available for the next amount change.
+ */
+export async function refreshBscInternalAggregatorBestRoute(input: {
+  context: QuoteRequestContext;
+  requestKey: string;
+  match: InternalPoolMatch;
+  signal?: AbortSignal;
+}): Promise<boolean> {
+  const intent = input.context.internalAggregatorIntent;
+  if (!intent) return false;
+  assertContextIdentity({ context: input.context, match: input.match, intent });
+  const routeBoundaryToken = intent.direction === 'sell'
+    ? intent.routeOutputTokenAddress
+    : intent.routeInputTokenAddress;
+  if (sameAddress(routeBoundaryToken, intent.settlementRouteTokenAddress)) return false;
+
+  const profile = await loadBscInternalAggregatorProfile(input.context.chainId);
+  if (!profile?.enabled) return false;
+  assertProfileIdentity(profile, intent);
+  const amountIn = BigInt(decimalToUnits(
+    input.context.payAmount,
+    input.context.inputToken.decimals,
+  ));
+  if (amountIn <= 0n) return false;
+  const cacheContext = buildBscInternalAggregatorRouteCacheContext(intent);
+  const cached = await getBscInternalAggregatorRouteCacheEntry(cacheContext);
+  // A cache miss is already doing foreground discovery. Do not enqueue a second
+  // discovery that would supersede its cache commit merely because it ran longer
+  // than the UI debounce.
+  if (!cached) return false;
+  if (
+    cached.baselineAmountIn === amountIn
+    && Date.now() - cached.updatedAt < RECENT_ROUTE_DISCOVERY_REUSE_MS
+  ) return false;
+
+  const params = buildParams(intent, amountIn);
+  const requestIdentity = [
+    input.requestKey,
+    amountIn.toString(),
+    input.context.slippageBps,
+    input.context.account?.toLowerCase() ?? '',
+    'best-route',
+  ].join('|');
+  const outcome = await runBscInternalAggregatorUserSingleFlight(
+    cacheContext,
+    requestIdentity,
+    async (isLatest) => {
+      await discoverRouteAndQuote({
+        profile,
+        intent,
+        params,
+        slippageBps: input.context.slippageBps,
+        account: input.context.account,
+        signal: input.signal,
+        cacheContext,
+        shouldCommit: isLatest,
+      });
+      return { latest: isLatest() };
+    },
+  );
+  assertNotAborted(input.signal);
+  return outcome.latest;
 }
 
 function executableIdentity(input: {

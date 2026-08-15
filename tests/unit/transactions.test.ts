@@ -90,6 +90,44 @@ describe('wallet transactions', () => {
     expect(sent).toHaveLength(2);
   });
 
+  it('only marks swap submission when the wallet request is about to open', async () => {
+    const order: string[] = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method }: { method: string }) => {
+        if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') {
+          order.push('estimate');
+          return '0x186a0' as T;
+        }
+        if (method === 'eth_sendTransaction') {
+          order.push('send');
+          return `0x${'7'.repeat(64)}` as T;
+        }
+        return null as T;
+      },
+    };
+    const wallet: WalletState = {
+      provider,
+      walletId: 'metamask',
+      account: '0x1111111111111111111111111111111111111111',
+      chainId: 56,
+    };
+    const quote: FinalQuote = {
+      finalQuoteId: 'wallet-request-phase',
+      needApprove: false,
+      swapTx: {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0x5678',
+      },
+    };
+
+    await expect(submitSwapTx(wallet, quote, {
+      onWalletRequest: () => order.push('wallet-request'),
+    })).resolves.toBe(`0x${'7'.repeat(64)}`);
+
+    expect(order).toEqual(['estimate', 'wallet-request', 'send']);
+  });
+
   it('broadcasts the simulated fallback calldata on BSC transactions', async () => {
     const sent: unknown[] = [];
     const estimatedData: unknown[] = [];

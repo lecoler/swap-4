@@ -7,7 +7,7 @@
 真实钱包 approve、签名、广播、receipt、生产发布或合并 `master`，不得把本分支表述为已经上线。
 
 本计划只保留当前实现、验收和剩余发布事项。阶段一的过程性方案、已被阶段二替代的“只聚合买入”、
-“卖出始终官方直连”和选币置顶规则均已清理，历史内容由 Git 保存。
+“卖出始终官方直连”和旧的内盘多代币优先排序均已清理，历史内容由 Git 保存。
 
 关联资料：
 
@@ -33,7 +33,7 @@
    复用项目现有基础设施。
 7. 内盘选币弹层增加位于“自定义”右侧的“币对”标签，主列表只展示当前内盘主代币和实际募集币，
    同时保留常用代币快捷入口；内盘模式每次打开默认该标签。
-8. 取消内盘对当前选择、BNB、募集币或内盘币的列表置顶。
+8. 不再对 BNB、募集币或内盘币建立内盘专属优先列表；当前已选择代币仍在其所属标签范围内置顶。
 
 ### 1.2 明确不做
 
@@ -238,12 +238,18 @@ deadline 或 calldata。cache hit 仍按当前输入金额固定 Route 重报价
 
 后台刷新复用现有 Swap refresh lane：
 
-- 最多每个上下文 30 秒 seed 一次；
-- user 请求优先于 seed；
+- cache hit 先按当前金额固定 Route 询价，金额稳定 100ms 后立即在独立后台 lane 发现当前金额最优 Route；
+- 后台发现成功后必须触发同一当前 quote key 重报价并应用新 Route，不能只写缓存留到下次金额变化；
+- 同一金额随后最多每 30 秒静默重发现一次；
+- user quote 与当前金额的 route discovery 均优先于低优先级 seed；
 - 同上下文 latest-wins，只允许最新 generation 写入；
-- 迟到 seed、旧金额、旧方向结果不得覆盖页面或缓存；
-- 失败采用冷却并保留仍有效报价，不新增 effect、poller 或 timer；
+- 迟到结果、旧金额、旧方向结果不得覆盖页面或缓存；
+- 失败保留仍有效的当前固定 Route；周期任务统一使用全局 refresh scheduler，不创建 `setInterval`；
 - 提交已 claim 的 Route/calldata 不被后台替换。
+
+Route 的 ABI 计数为 `uint8`。前端不设置三跳上限，允许四跳及更多 Route；只校验每 leg
+`poolHops` 和总 `poolHopCount` 都在 `1..255` 且与完整连续 Route 一致。实际可用跳数仍以 QuoteEngine
+返回的可执行 Route 和链上 Gas 为准。
 
 ## 8. 选币弹层与 Exact Output 输入
 
@@ -254,13 +260,15 @@ deadline 或 calldata。cache hit 仍按当前输入金额固定 Route 重报价
 - 每次打开内盘选币弹层默认“币对”；普通模式默认“全部代币”。
 - 内容按“当前主代币、实际募集币”排序并按地址去重。
 - “币对”未搜索时继续显示当前链常用代币快捷入口；主列表与搜索只覆盖上述两个 token，且不提供导入入口。
+- 在“币对”输入任意非空搜索词时立即切换到“全部代币”并执行全列表搜索；清空搜索后保持“全部代币”。
 - 切换“全部代币”后才能选择其他受支持 common token。
 - 退出内盘模式后不得保留“币对”标签或上次筛选状态。
 
-### 8.2 取消置顶
+### 8.2 当前选择置顶
 
-删除 `priorityTokens`、内盘优先列表和稳定置顶排序。“全部代币”继续按选择器既有余额/名称规则排序，
-当前选择、内盘币、BNB 和募集币均不额外置顶。
+删除 `priorityTokens` 和内盘专属优先列表。“全部代币”与“自定义”先沿用选择器既有排序，“币对”先沿用
+主代币/募集币顺序；随后只把当前已选择代币稳定移动到当前标签首位。若当前选择不属于该标签或不匹配
+搜索条件，则不得把它强行插入。
 
 ### 8.3 输入侧能力
 
@@ -326,9 +334,12 @@ swapExactInputWithRoute(params, route, userMinOut, recipient, deadline)
 | `*-final-quote.ts` | allowance、value、calldata 与提交身份 |
 | `*-details.ts` | 双向平台详情、税率和费用投影 |
 | `bsc-internal-aggregator-route-cache.ts` | schema v2 独立 Route cache |
-| `use-internal-mode-init-effect.ts` | actual raised、聚合能力、普通 leg 标记 |
+| `use-best-route-discovery-effect.ts` | 共享 100ms 防抖、全局 scheduler 与 current-key 门禁 |
+| `use-bsc-internal-aggregator-route-discovery-effect.ts` | 金额变更防抖、30 秒调度与当前 key 应用门禁 |
+| `bsc-internal-aggregator-route-discovery-runtime.ts` | 后台最优 Route 发现与动态加载边界 |
+| `use-internal-mode-init-effect.ts` / `InternalModeInitEffectHost.tsx` | actual raised、聚合能力、普通 leg 标记及动态路径发现宿主 |
 | `internal-token-selection-policy.ts` | common token 保留与 Exact Input 强制切换 |
-| `TokenSelector.tsx` | “币对”标签、无置顶排序 |
+| `TokenSelector.tsx` | “币对”搜索切回全部、当前选择按标签范围置顶 |
 | `SwapPage.tsx` | pairTokens、接收端只读能力接线 |
 | `approval-spender-registry.ts` | 独立聚合 Executor 扫描；本阶段无需改地址 |
 | `validate-bsc-internal-market-aggregator.mjs` | 双 RPC、同区块、零写入买卖矩阵 |
@@ -344,12 +355,15 @@ swapExactInputWithRoute(params, route, userMinOut, recipient, deadline)
 - 四平台买卖 intent、actual/common/native 边界；
 - 买入末尾、卖出首个内盘 leg；
 - 实际募集币直接路线和 common token 多段路线；
+- 四跳 Route 可通过完整不变量校验，不存在三跳前端上限；
 - Route 断链、重复内盘 leg、错误边界、hash/能力变化拒绝；
-- cache 方向隔离、schema v2、latest-wins、seed 与 stale 保护；
+- cache 方向隔离、schema v2、latest-wins、金额变化后台重发现、立即应用与 stale 保护；
 - 本地 `amountOutMin` 重投影，不消费 raw 90%；
 - FinalQuote 的 ERC-20 allowance、原生输入 value、原生输出无 value 和 calldata；
 - 所有聚合 Exact Output 拒绝及 FourMeme/OpenFour 官方直连 Exact Output 保留；
-- “币对”仅内盘显示、每次打开默认、顺序/去重/搜索、切换全部和取消置顶；
+- “币对”仅内盘显示、每次打开默认、顺序/去重、搜索自动切换全部和当前选择范围内置顶；
+- 可执行报价就绪时即使 allowance 等后台 readiness 尚未收敛也可接收提交意图，控制器仍必须等待依赖；
+- standard/内盘交易在钱包 Gas 预估阶段保持“交易准备中”，5 秒超时回退公共 RPC，只在实际发起钱包发送请求前进入“交易提交中”；
 - Cheese/FourMeme/Flap 买卖聚合 mock E2E 以及普通模式选择器回归。
 
 ### 12.2 BSC 只读 smoke
@@ -395,12 +409,12 @@ pnpm run check:full
 - Chromium 桌面与移动端；
 - Control Chrome 真实浏览器只读交互，不连接钱包、不发交易。
 
-收尾结果：`pnpm run check:full` 已通过，包含 292 个单元/组件测试文件、2120 项测试、56 项
+收尾结果：`pnpm run check:full` 已通过，包含 293 个单元/组件测试文件、2129 项测试、56 项
 Chromium E2E、lint、TypeScript、生产构建、静态资源、CSS、storage、生产日志和首屏 runtime 门禁；
-SwapPage core 为 23.93 KiB gzip。Control Chrome 已在默认桌面视口与 390×844 视口完成本地生产构建
-只读复核：普通模式不显示“币对”，移动端无横向溢出且控制台无 error。该次浏览器会话的 BSC 公共
-RPC 不可用，因此内盘实时识别、默认“币对”和接收端锁定不冒充为真实 RPC 页面结论，分别由 56 项
-mock E2E 和上述双 RPC 只读 smoke 覆盖。
+SwapPage core 为 23.96 KiB gzip。Control Chrome 已在默认桌面视口与 390×844 视口完成本地生产构建
+只读复核：普通模式不显示“币对”，“全部代币”中当前 USDT 稳定置顶，移动端无横向溢出；默认网络桌面页面无
+console error。切换 BSC 后公共 RPC 不可用并记录了节点失败事件，因此内盘实时识别、默认“币对”和接收端锁定
+不冒充为真实 RPC 页面结论，分别由 56 项 mock E2E 和上述双 RPC 只读 smoke 覆盖。
 
 ## 13. 当前完成清单
 
@@ -408,10 +422,12 @@ mock E2E 和上述双 RPC 只读 smoke 覆盖。
 - [x] 卖出为实际募集币和 common token。
 - [x] Native 输入/输出边界与 allowance/value 语义。
 - [x] 所有内盘聚合 Exact Output 禁止；FourMeme/OpenFour 官方直连能力保留。
-- [x] 独立 Route cache、后台静默 seed、方向和边界隔离。
+- [x] 独立 Route cache、金额变化后台静默重发现并应用、30 秒周期刷新、方向和边界隔离。
 - [x] 合约 raw 90% 不进入 UI、保护或 calldata。
 - [x] 聚合 Executor allowance、FinalQuote 与授权管理身份。
-- [x] “币对”标签位于“自定义”右侧、内盘默认标签、常用代币快捷入口、普通模式隐藏、取消置顶。
+- [x] 可执行报价的按钮可接收提交意图，allowance 等 readiness 继续由提交控制器安全等待。
+- [x] standard/内盘钱包 Gas 预估 5 秒超时回退，实际发起钱包请求时才标记“交易提交中”。
+- [x] “币对”标签位于“自定义”右侧、内盘默认标签、搜索切回全部、常用代币快捷入口、普通模式隐藏、当前选择范围内置顶。
 - [x] 聚合兑换路径按 Route leg 顺序显示普通池与对应内盘平台图标。
 - [x] 四平台纯逻辑与三平台浏览器流程测试。
 - [x] 25 组双 RPC、同区块、零写入只读 smoke。

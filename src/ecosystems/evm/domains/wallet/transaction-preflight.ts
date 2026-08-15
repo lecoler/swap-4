@@ -10,6 +10,28 @@ type EstimateGasInput = Parameters<
   ReturnType<typeof createSelectedWalletPublicClient>['estimateGas']
 >[0];
 
+export const EVM_WALLET_ESTIMATE_TIMEOUT_MS = 5_000;
+
+function withTimeout<T>(promise: Promise<T>, timeoutMs: number): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    const timeout = globalThis.setTimeout(() => {
+      const error = new Error('Wallet estimate gas timed out');
+      error.name = 'TimeoutError';
+      reject(error);
+    }, timeoutMs);
+    promise.then(
+      (value) => {
+        globalThis.clearTimeout(timeout);
+        resolve(value);
+      },
+      (error) => {
+        globalThis.clearTimeout(timeout);
+        reject(error);
+      },
+    );
+  });
+}
+
 function collectErrorText(error: unknown, depth = 0): string {
   if (typeof error === 'string') return error.toLowerCase();
   if (!error || typeof error !== 'object' || depth > 6) return '';
@@ -78,7 +100,10 @@ export async function prepareEvmTransactionForSubmission(
   const estimate = async (candidate: TxPayload): Promise<bigint> => {
     const estimateInput = buildEstimateGasInput(state, candidate);
     try {
-      return await createSelectedWalletPublicClient(state).estimateGas(estimateInput);
+      return await withTimeout(
+        createSelectedWalletPublicClient(state).estimateGas(estimateInput),
+        EVM_WALLET_ESTIMATE_TIMEOUT_MS,
+      );
     } catch (error) {
       if (!isEvmEstimateGasInfrastructureError(error)) throw error;
       return createPublicReadClient(state.chainId).estimateGas(estimateInput);

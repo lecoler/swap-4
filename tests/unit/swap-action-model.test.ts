@@ -104,10 +104,10 @@ describe('resolveSwapAction', () => {
     }))).toMatchObject({ kind: 'submitIntent', disabled: false });
   });
 
-  it('keeps trade disabled until allowance readiness resolves', () => {
+  it('keeps a confirmed display quote actionable while allowance readiness resolves', () => {
     expect(resolveSwapAction(readyInput({
       allowanceReady: false,
-    }))).toMatchObject({ kind: 'blocked', label: 'Swap', disabled: true });
+    }))).toMatchObject({ kind: 'submitIntent', label: 'Swap', disabled: false });
   });
 
   it('blocks a trade whose account simulation exceeds the protection limit', () => {
@@ -141,7 +141,7 @@ describe('resolveSwapAction', () => {
     expect(resolveSwapAction(readyInput({
       warning: 3,
       allowanceReady: false,
-    }))).toMatchObject({ kind: 'blocked', label: 'Swap', disabled: true });
+    }))).toMatchObject({ kind: 'submitIntent', label: 'Swap', disabled: false, warning: true });
     expect(resolveSwapAction(readyInput({
       warning: 3,
       submitAttemptPhase: 'waitingDependencies',

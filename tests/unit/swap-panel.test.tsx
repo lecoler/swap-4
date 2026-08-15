@@ -219,7 +219,7 @@ describe('SwapPanel', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('keeps write actions disabled while allowance readiness is pending', async () => {
+  it('accepts submit intent while background readiness checks are pending', async () => {
     const onSubmit = vi.fn();
     render(
       <SwapPanel
@@ -248,9 +248,9 @@ describe('SwapPanel', () => {
     );
 
     const button = await screen.findByRole('button', { name: '交易' }) as HTMLButtonElement;
-    expect(button.disabled).toBe(true);
+    expect(button.disabled).toBe(false);
     fireEvent.click(button);
-    expect(onSubmit).not.toHaveBeenCalled();
+    expect(onSubmit).toHaveBeenCalledTimes(1);
   });
 
   it('keeps preparing loading visible when a quote update changes the legacy status', () => {

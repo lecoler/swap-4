@@ -917,6 +917,53 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(submitSwapTxMock).toHaveBeenCalledOnce();
   });
 
+  it('keeps an internal trade in preparation until transaction preflight reaches the wallet request', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'internal-wallet-request-phase',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+    };
+    const quote: QuoteResult = {
+      sourceId: 'fourmeme',
+      requestKey: 'internal-wallet-request-key',
+      inputAmount: '1',
+      outputAmount: '100',
+      routeLabel: 'FourMeme',
+      routeTokens: [fourMemeMain.address, fourMemeRaised.address],
+      preview,
+      raw: { kind: 'fourmeme' },
+    } as QuoteResult;
+    const finalQuote: FinalQuote = {
+      finalQuoteId: 'internal-wallet-request-final',
+      needApprove: false,
+      swapTx,
+    };
+    const setStatus = vi.fn();
+    requestQuoteFromRegistryMock.mockResolvedValueOnce(quote);
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    submitSwapTxMock.mockImplementationOnce(async (_wallet, _finalQuote, options) => {
+      expect(setStatus).not.toHaveBeenCalledWith('swapSubmitting');
+      options.onWalletRequest();
+      expect(setStatus).toHaveBeenCalledWith('swapSubmitting');
+      return `0x${'6'.repeat(64)}`;
+    });
+
+    await runSwapSubmit(buildInput({
+      activeSwapMode: 'fourmeme',
+      currentQuoteKey: quote.requestKey,
+      executablePreviewKey: quote.requestKey,
+      finalQuote,
+      isPreviewFresh: true,
+      preview,
+      quoteResult: quote,
+      setStatus,
+      tokenIn: fourMemeMain,
+      tokenOut: fourMemeRaised,
+    }));
+
+    expect(submitSwapTxMock).toHaveBeenCalledOnce();
+  });
+
   it('revalidates the OpenFour execution identity before submitting a cached trade', async () => {
     const preview: PreviewQuote = {
       previewQuoteId: 'openfour-stale',

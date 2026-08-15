@@ -176,5 +176,5 @@ export const zhCNEvm: LocaleMessages = {
   "No internal-market aggregation route is available for this token pair.": "当前币对暂无可用的内盘聚合路线。",
   "This OpenFour pool requires proof data and cannot use aggregation yet.": "该 OpenFour 池需要 proof 数据，暂不能使用聚合交易。",
   "The internal-market aggregation configuration changed. Refresh and try again.": "内盘聚合配置已变化，请刷新后重试。",
-  "The internal-market aggregation quote is unavailable. Please try again.": "内盘聚合询价暂不可用，请重试。",
+  "The internal-market aggregation quote is unavailable. Switch to another pair and try again.": "内盘聚合询价暂不可用，请切换其他币对进行重试。",
 };

@@ -176,5 +176,5 @@ export const jaJPEvm: LocaleMessages = {
   "No internal-market aggregation route is available for this token pair.": "このトークンペアで利用できる内部市場集約ルートはありません。",
   "This OpenFour pool requires proof data and cannot use aggregation yet.": "この OpenFour プールには proof データが必要なため、現在は集約取引を利用できません。",
   "The internal-market aggregation configuration changed. Refresh and try again.": "内部市場集約の設定が変更されました。更新して再試行してください。",
-  "The internal-market aggregation quote is unavailable. Please try again.": "内部市場集約の見積もりを利用できません。再試行してください。",
+  "The internal-market aggregation quote is unavailable. Switch to another pair and try again.": "内部市場集約の見積もりを利用できません。別のペアに切り替えて再試行してください。",
 };

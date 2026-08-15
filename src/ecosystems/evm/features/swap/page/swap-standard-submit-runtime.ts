@@ -273,12 +273,14 @@ export async function runExistingStandardSubmit(
   }
 
   if (submitIntent === 'swap' && currentFinalQuote && !currentFinalQuote.needApprove) {
-    input.setStatus('swapSubmitting');
     const { submitSwapTx } = await import('../../../domains/wallet/transactions');
     const swapHash = await submitSwapTx(
       activeWallet,
       currentFinalQuote,
-      { gasOverrides: currentGasOverrides() },
+      {
+        gasOverrides: currentGasOverrides(),
+        onWalletRequest: () => input.setStatus('swapSubmitting'),
+      },
     );
     recordSubmittedTrade(swapHash, undefined, currentFinalQuote.approval?.spender);
     return true;
@@ -383,12 +385,14 @@ export async function runQuotedStandardSubmit(
     input.setStatus('readyToSwap');
     return;
   }
-  input.setStatus('swapSubmitting');
   const { submitSwapTx } = await import('../../../domains/wallet/transactions');
   const swapHash = await submitSwapTx(
     activeWallet,
     resolvedFinalQuote,
-    { gasOverrides: currentGasOverrides() },
+    {
+      gasOverrides: currentGasOverrides(),
+      onWalletRequest: () => input.setStatus('swapSubmitting'),
+    },
   );
   recordSubmittedTrade(swapHash, submissionSnapshot, resolvedFinalQuote.approval?.spender);
 }

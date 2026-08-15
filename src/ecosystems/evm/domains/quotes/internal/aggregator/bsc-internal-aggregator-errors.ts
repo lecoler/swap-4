@@ -47,5 +47,5 @@ export function friendlyBscInternalAggregatorError(error: unknown): string {
   if (/RPC|TIMEOUT|NETWORK|429/i.test(message)) {
     return t('The RPC node is temporarily unavailable. Switching nodes and retrying.');
   }
-  return t('The internal-market aggregation quote is unavailable. Please try again.');
+  return t('The internal-market aggregation quote is unavailable. Switch to another pair and try again.');
 }

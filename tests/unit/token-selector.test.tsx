@@ -73,7 +73,7 @@ describe('TokenSelector', () => {
     const listedSymbols = Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
       (node) => node.textContent,
     );
-    expect(listedSymbols[0]).toBe('W');
+    expect(listedSymbols[0]).toBe('BNB');
     expect(listedSymbols).toContain('BNB');
     expect(listedSymbols).toContain('USDT');
   });
@@ -141,15 +141,15 @@ describe('TokenSelector', () => {
     expect(screen.getByRole('button', { name: /^BNB/ })).toBeTruthy();
     expect(Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
       (node) => node.textContent,
-    )).toEqual(['MAIN', 'USDT']);
+    )).toEqual(['USDT', 'MAIN']);
 
     fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });
 
-    expect(container.querySelectorAll('.token-list .token-row')).toHaveLength(0);
-    expect(screen.getByText('未找到代币')).toBeTruthy();
+    expect(screen.queryByRole('tab')).toBeNull();
+    expect(container.querySelector('.token-list .token-symbol-line strong')?.textContent).toBe('W');
 
     fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: '' } });
-    fireEvent.click(screen.getByRole('tab', { name: '全部代币' }));
+    expect(screen.getByRole('tab', { name: '全部代币' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByText('常用代币')).toBeTruthy();
     expect(Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
       (node) => node.textContent,
@@ -183,6 +183,30 @@ describe('TokenSelector', () => {
 
     expect(screen.getByRole('tab', { name: '全部代币' }).getAttribute('aria-selected')).toBe('true');
     expect(screen.getByRole('tab', { name: '币对' }).getAttribute('aria-selected')).toBe('false');
+  });
+
+  it('只在当前标签范围内置顶已选择代币', () => {
+    const mainToken: Token = {
+      chainId: 56,
+      address: '0x2222222222222222222222222222222222222222',
+      symbol: 'MAIN',
+      decimals: 18,
+    };
+    const { container } = renderSelector({
+      selectedToken: custom,
+      tokens: [bnb, usdt, custom, mainToken],
+      pairTokens: [mainToken, usdt],
+    });
+
+    expect(Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
+      (node) => node.textContent,
+    )).toEqual(['MAIN', 'USDT']);
+
+    fireEvent.click(screen.getByRole('tab', { name: '全部代币' }));
+    expect(container.querySelector('.token-list .token-symbol-line strong')?.textContent).toBe('W');
+
+    fireEvent.click(screen.getByRole('tab', { name: '自定义' }));
+    expect(container.querySelector('.token-list .token-symbol-line strong')?.textContent).toBe('W');
   });
 
   it('shows, exposes, and copies the checksum address without changing token identity', async () => {

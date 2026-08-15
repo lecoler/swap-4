@@ -132,6 +132,41 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     })).toThrow();
   });
 
+  it('允许包含四跳及以上的聚合 Route，不设置三跳前端上限', () => {
+    const input = '0x55d398326f99059ff775485246999027b3197955' as const;
+    const middleA = '0x3333333333333333333333333333333333333333' as const;
+    const middleB = '0x4444444444444444444444444444444444444444' as const;
+    const intent = buildBscInternalAggregatorIntent({
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+      inputToken: token(input, 'USDT'),
+      outputToken: token(main, 'MAIN'),
+      actualRaisedTokenAddress: raised,
+      capabilityRevision: 'four-hop:revision',
+      quoteSide: 'exactIn',
+    })!;
+    const ordinaryLegs = [
+      { tokenIn: input, tokenOut: middleA },
+      { tokenIn: middleA, tokenOut: middleB },
+      { tokenIn: middleB, tokenOut: raised },
+    ].map((boundary, index) => ({
+      protocolType: index + 1,
+      venueKey: `0x${String(index + 1).padStart(2, '0').repeat(32)}` as `0x${string}`,
+      adapter: '0x5555555555555555555555555555555555555555' as const,
+      ...boundary,
+      pool: `0x${String(index + 6).repeat(40)}` as `0x${string}`,
+      fee: 2_500,
+      adapterData: '0x' as const,
+      poolHops: 1,
+    }));
+    const unhashed = appendBscInternalMarketLeg({ intent, ordinaryLegs });
+    const route = { ...unhashed, routeHash: `0x${'78'.repeat(32)}` as const };
+
+    expect(route.legs).toHaveLength(4);
+    expect(route.poolHopCount).toBe(4);
+    expect(validateBscInternalAggregatorRoute(route, intent)).toBe(route);
+  });
+
   it.each(platforms)('%s 覆盖全部 common token 与实际募集币的 Exact Input Route invariant', (kind) => {
     const inputs = [
       ...BSC_TOKEN_PROFILE.commonTokens,

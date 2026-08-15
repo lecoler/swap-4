@@ -270,7 +270,10 @@ Route 缓存边界：
   官方 helper 恢复费用率详情；
 - 不保存最终报价、raw/local `amountOutMin`、recipient、allowance、calldata 或 deadline；
 - cache hit 后仍按当前金额执行 `quoteRouteExactInput()`；
-- 后台静默发现只更新下一次可用 Route，不改变已 claim 的提交快照。
+- 金额稳定 100ms 后后台发现当前金额最优 Route，成功后立即触发同一当前 quote key 的固定 Route 重报价并
+  应用；迟到金额结果不得写回页面；
+- 同一金额随后最多每 30 秒静默重发现一次，且不改变已 claim 的提交快照；
+- 前端不设置三跳上限，四跳及更多 Route 按 ABI `uint8` 边界校验，总 `poolHopCount` 最大为 255。
 
 ## 9. 2026-08-14 BSC 主网只读验证
 

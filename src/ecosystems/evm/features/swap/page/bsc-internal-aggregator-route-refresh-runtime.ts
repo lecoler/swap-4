@@ -12,7 +12,7 @@ export async function refreshBscInternalAggregatorQuote(input: {
   );
   const result = await quoteBscInternalAggregatorOrOfficialFallback({
     ...input,
-    enableBackgroundSeed: true,
+    enableBackgroundSeed: false,
   });
   if (!result) throw new Error('BSC_INTERNAL_AGGREGATOR_OFFICIAL_FALLBACK');
   return result;

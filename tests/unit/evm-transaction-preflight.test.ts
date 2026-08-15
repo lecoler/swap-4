@@ -1,6 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { toFunctionSelector } from 'viem';
 import {
+  EVM_WALLET_ESTIMATE_TIMEOUT_MS,
   prepareEvmTransactionForSubmission,
 } from '../../src/ecosystems/evm/domains/wallet/transaction-preflight';
 import type {
@@ -70,6 +71,19 @@ describe('EVM transaction preflight', () => {
 
     expect(prepared.gas).toBe('240000');
     expect(publicReadClientMock.estimateGas).toHaveBeenCalledOnce();
+  });
+
+  it('falls back instead of waiting forever when the wallet estimate RPC stalls', async () => {
+    vi.useFakeTimers();
+    selectedReadClientMock.estimateGas.mockImplementationOnce(() => new Promise<bigint>(() => undefined));
+    publicReadClientMock.estimateGas.mockResolvedValueOnce(200_000n);
+    const preparedPromise = prepareEvmTransactionForSubmission(createWallet(), tx);
+
+    await vi.advanceTimersByTimeAsync(EVM_WALLET_ESTIMATE_TIMEOUT_MS);
+
+    await expect(preparedPromise).resolves.toEqual({ ...tx, gas: '240000' });
+    expect(publicReadClientMock.estimateGas).toHaveBeenCalledOnce();
+    vi.useRealTimers();
   });
 
   it('does not hide deterministic contract reverts behind another RPC', async () => {
