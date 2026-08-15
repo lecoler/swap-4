@@ -27,8 +27,8 @@ Token/USD 价格能力完成验证前不显示“我的持仓”。Solana 不纳
 | 项目 | 首版要求 |
 | --- | --- |
 | 模块位置 | 与“Musk节目单”共用 Swap 辅助区域，通过页签切换 |
-| 记录时机 | 复用现有“链上交易提示”的 receipt 状态逻辑，只有 `success` 后才持久化 |
-| 提交中状态 | 可以在当前页面会话临时保留价格上下文，但不提前写入持仓 |
+| 记录时机 | 复用现有“链上交易提示”的 receipt 状态逻辑，只在 `success` 回调中读取信息并持久化 |
+| `submitted` 阶段 | 持仓模块什么都不做：不记录、不缓存、不计算价格、不创建中间状态 |
 | 资产范围 | 只统计 ERC-20；Native 不展示、不记录、不参与汇总 |
 | Wrapped Native | 按普通 ERC-20 统计 |
 | 持仓余额 | 以当前链上余额为准 |
@@ -183,26 +183,25 @@ interface EvmHoldingsState {
 
 ### 3.3 本次买入价
 
-本次买入价来自该笔交易用于链上交易提示的最终可执行交易上下文：
+本次买入价只在 receipt `success` 回调执行时计算，直接使用现有链上交易提示流程在该回调
+中本来就能取得的交易信息和价格能力，不为持仓模块提前保存交易上下文：
 
-1. 优先使用上下文已有的输出代币 USD 单价。
-2. 没有直接单价时，使用“输入资产参考 USD 价值 ÷ 预期输出数量”。
-3. 两种方式都不可用时，可以记录代币和数量，但买入均价保持 unknown。
+1. 优先使用 `success` 回调当下可取得的输出代币 USD 单价。
+2. 没有直接单价，但回调已有输入资产参考 USD 价值和输出数量时，使用“输入资产参考
+   USD 价值 ÷ 输出数量”。
+3. 必要信息不可用时不补请求历史价格，买入均价保持 unknown。
 
-价格上下文只在当前会话临时保存。使用最终可执行报价数量即可；首版不解析 receipt 日志，
-也不用交易前后余额差修正税币实际到账。
+首版不解析 receipt 日志，也不用交易前后余额差修正税币实际到账；不能为了补齐这些信息
+在 `submitted` 阶段增加快照或缓存。
 
 ## 4. 链上确认后记录
 
 ### 4.1 流程
 
 ```text
-最终可执行交易上下文
-        │
-        ├─ 提交后仅临时保存价格上下文
-        ▼
 现有链上交易提示：submitted
         │
+        └─ 持仓模块不执行任何动作
         ▼
 receipt / batch 状态
         │
@@ -211,7 +210,10 @@ receipt / batch 状态
 success   failed / reverted / unknown
    │         └─ 不记录
    ▼
-交易提示更新为 success，同时写入买入价格
+在 success 回调当下取得交易信息和价格
+   │
+   ▼
+交易提示更新为 success，同时写入买入价格；信息不足则保持 unknown
 ```
 
 实现要求：
@@ -219,7 +221,9 @@ success   failed / reverted / unknown
 - 接在线上交易提示状态更新逻辑或紧邻的 receipt success 回调，不把业务写进
   `TxToastView` 渲染组件。
 - 用户关闭提示不能停止 receipt tracking，也不能阻止成功后的记录。
-- submitted、approval、未确认 batch、unknown、失败、reverted 和拒签均不写入。
+- `submitted` 阶段不得为持仓新增 localStorage、内存 Map、ref 快照、价格计算或额外请求。
+- approval、未确认 batch、unknown、失败、reverted 和拒签均不执行持仓记录。
+- `success` 回调缺少必要交易信息或价格时保持 unknown，不补建 submitted 中间状态。
 - 成功记录必须带实际交易哈希，并用 `recentConfirmationKeys` 去重。
 - 所有 Swap 来源共用同一个 success 入口，包括 RouteFi、`evm-v2-child`、FourMeme、
   OpenFour、Flap、Cheese、BSC 内盘聚合和 Native Wrap/Unwrap。
@@ -230,7 +234,7 @@ success   failed / reverted / unknown
 - Native 买入 ERC-20：只增加 ERC-20。
 - ERC-20 卖出为 Native：只减少 ERC-20。
 - ERC-20 兑换 ERC-20：减少输入币，同时增加输出币。
-- Wrap：按确认上下文中的 Native/USD 参考价增加 Wrapped Native。
+- Wrap：按 `success` 回调当下可取得的 Native/USD 参考价增加 Wrapped Native。
 - Unwrap：减少 Wrapped Native。
 - 自定义 recipient 不是当前钱包时，不增加输出币；输入币仍按卖出减少。
 - Native 自身永远不生成记录。
@@ -323,7 +327,8 @@ src/ecosystems/evm/features/swap/holdings/
 
 必测场景：
 
-- submitted 不写入，receipt success 后写入。
+- submitted 阶段不写入、不缓存、不计算价格，也不创建持仓中间状态；receipt success 后
+  才调用 recorder。
 - failed、reverted、unknown、approval 和拒签不写入。
 - 相同交易哈希重复 success 只处理一次。
 - 连续买入更新移动平均；部分卖出均价不变；全部卖出清空均价。
@@ -364,7 +369,7 @@ pnpm run measure:first-quote
 
 - BSC 可以切换“Musk节目单 / 我的持仓”，其他链不显示持仓页签。
 - Native 完全排除，Wrapped Native 正常统计。
-- 只有链上交易提示确认 success 后才记录买入价格。
+- submitted 阶段没有持仓动作，只有链上交易提示确认 success 后才读取并记录买入价格。
 - 连续买入可以看到移动平均买入价。
 - 链上余额、当前价、参考市值和参考浮盈亏按本计划展示。
 - 转出只减少数量，转入沿用均价，不统计已实现盈亏。
