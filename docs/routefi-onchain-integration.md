@@ -242,7 +242,7 @@ BSC Handler 嵌套 QuoteEngine 返回零价时，价格候补使用 BNB/USD 锚�
 | X Layer Handler 价格与安全 | `pnpm run validate:handler:xlayer` |
 | 自动化回归 | `pnpm run check` |
 | BSC 真实钱包交易 | 用户已于 2026-07-22 确认完成小额真实交易闭环人工验收；仓库不保存账户和交易临时快照 |
-| 七链 Handler V2 门禁 | 七链科学计数 V2 部署、充值、前端切换和原迁移旧 Handler 主币提取均已完成；BSC 于 2026-08-14 再切换到 Cheese Handler，紧邻上一版 `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` 的主币仍未提取，继续等待用户基于新鲜预览明确授权 |
+| 七链 Handler V2 门禁 | 七链科学计数 V2 部署、充值、前端切换和旧 Handler 主币提取均已完成；BSC 于 2026-08-14 再切换到 Cheese Handler，紧邻上一版 `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` 的 `0.001 BNB` 已于 2026-08-15 通过交易 `0x24650d74a85390e524e34566e9f402c157da247d35db8833ccae83c53fcf1536` 提取并回读为零 |
 | 其余生产 EVM 链人工验收 | 用户已于 2026-08-04 确认 Base、Ethereum、Arbitrum One、PGP 与 X Layer 的现有真实钱包、授权、Swap、Gas、RPC 回退和跨链隔离清单全部通过 |
 
 验证脚本输出、单个 token 可交易性、价格、税率和池状态都具有时效性，不写回长期文档。

@@ -20,7 +20,9 @@
   owner、非代理槽、Cheese 六样本和既有池类型回归，随后已固定充值 `0.001 BNB` 并通过真实余额、
   价格和测税验收。仓库 Handler Profile 已原子切换到该地址及 `bsc-handler-v5-cheese` 缓存身份；
   本地 Control Chrome 已使用真实 BSC RPC 完成 Cheesepad 买入、卖出、详情和移动端只读联调。
-  正式发布、发布后生产回归和 24 小时稳定观察尚未执行。
+  用户于 2026-08-15 确认自 `2026-08-14T00:46:57+08:00` 切换后稳定运行无异常；切换前 Handler
+  的 `0.001 BNB` 随后按独立新鲜预览提取并由双 RPC 回读为零。正式发布和发布后生产只读回归仍需
+  以独立外部证据为准。
 - FourMeme / Flap 已实现募集币与 BNB 双向内盘结算：首次识别仍自动切实际募集币，之后允许显式
   选择 BNB，BNB 路径使用官方 Helper/Portal 单交易执行并在提交前重报价；Flap 全路径和 FourMeme
   原生桥接仅支持 Exact Input。实现不需要修改或部署 Handler，也未增加可见说明文案；用户已于
@@ -58,7 +60,7 @@
   `BSC_INTERNAL_AGGREGATOR_EXECUTION_IDENTITY_CHANGED`。授权 receipt 后仍强制回读 allowance，但会废弃
   已超出短有效期的聚合报价、释放提交会话并静默刷新 Route，不再用过期 raw quote 重建 FinalQuote；不会
   自动继续交易。配置、执行或 protection 身份变化统一 fail closed 后刷新，不显示内部错误码。新增精准授权
-  与提交会话回归用例后，`pnpm run lint` 与 `pnpm run build` 均通过，当前为 293 个测试文件、2141 项测试。
+  与提交会话回归用例后，`pnpm run lint` 与 `pnpm run build` 均通过，当前为 293 个测试文件、2142 项测试。
 - 2026-08-14 内盘回归已补齐 Cheese 官方图标、常用币归一化 no-op、募集币动态 pair anchor、0 税自动
   滑点、FourMeme Helper 无 `TO` 的卖出重载，以及 OpenFour wrapped-native 的 BNB 买卖身份门禁。
   OpenFour ERC-20 quoteAsset 仍只允许实际募集币；买入前新增 Vault 主代币只读转账探针，用于提前
@@ -121,7 +123,7 @@ Robinhood 当前人工清单见
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
-| BSC（56） | RouteFi、FourMeme/OpenFour/Flap/Cheese、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 当前仓库 Profile：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；回滚/待提取旧 Handler：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算与主网小额钱包验收完成；Cheese 新 Handler 已部署、充值、切入仓库配置并通过本地真实 RPC 桌面/移动端验收；正式发布和 24 小时观察待执行，旧 Handler 余额未提取 |
+| BSC（56） | RouteFi、FourMeme/OpenFour/Flap/Cheese、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 当前仓库 Profile：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；已提取历史旧 Handler：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算与主网小额钱包验收完成；Cheese 新 Handler 已部署、充值并切入仓库配置，用户确认稳定期无异常；旧 Handler `0.001 BNB` 已提取并回读为零 |
 | Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
 | Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
@@ -450,13 +452,28 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   `0x3164f5a9ec0355b5de80c7f6609fc7f9c5cb1075ce66d408b5ecf781d391f58b` 在 BSC block
   `115728638` 向新 Handler 精确转入 `0.001 BNB`；真实余额、RouteFi/内盘价格、KELL
   internal/routed 测税和提款权限 `eth_call` 均通过，验收前后余额不变。
-- P3/P4 阶段只完成部署、充值和只读验收；P5 随后已完成待发布 Profile 切换和本地真实 RPC
-  联调，但仍未执行正式发布、旧 Handler 提现或真实 Cheese 买卖。
+- P3/P4 阶段只完成部署、充值和只读验收；P5 随后完成待发布 Profile 切换和本地真实 RPC
+  联调。旧 Handler 提现已于 2026-08-15 作为独立任务执行；真实 Cheese 买卖和正式发布证据仍未记录。
+
+### 2026-08-15 BSC Cheese 稳定确认与旧 Handler 提取
+
+- 用户确认从 `2026-08-14T00:46:57+08:00` 开始的稳定期运行无异常，迁移清单据此记录超过
+  24 小时的稳定窗口；该确认不替代正式发布或生产只读回归的独立证据。
+- 旧 Handler `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` 经双 RPC 核对 chainId `56`、owner、
+  runtime hash、`0.001 BNB` 余额及 EIP-1967 空代理槽，并由 owner 对 `withdrawAllBNB()` 完成
+  `eth_call` 模拟。用户确认的新鲜预览哈希为
+  `0x34bfbd4b4057bf963c1d889e6ac944ad1d1c7b4257d61089a4f2a9eba6687adc`。
+- 提取交易 `0x24650d74a85390e524e34566e9f402c157da247d35db8833ccae83c53fcf1536` 在 BSC block
+  `116066327` 成功确认：收款人为不可变 owner `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`，
+  提取 `0.001 BNB`，使用 `29,632` Gas，手续费 `0.0000029632 BNB`；两个独立 RPC 均回读旧
+  Handler 余额为零。迁移状态已锁定为 `completed`，不得再次广播。
 
 ### 当前质量与性能基线
 
 - 自动化质量门禁以 `pnpm run check` / `pnpm run check:full` 为唯一当前结果；旧日期的重复测试数量、Bundle 数值和浏览器快照不再保留在本文，历史证据从 Git 查询。
 - 2026-08-15 Bundle 基线：App 8,960B、App 静态闭包 16,806B、EvmShell 6,659B、SwapPage 24,566B、SwapPage 静态闭包 67,594B、SolanaShell 14,786B、Solana 静态闭包 38,159B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。BSC 内盘聚合的 Profile、ABI、RPC、Route cache、allowance 与提交实现均未进入 SwapPage 静态闭包；“代币交易附加税”计算保留在按需加载的 `QuoteDetails` chunk。详细分包与复现命令见 [`performance-budget.md`](performance-budget.md)。
+- 旧 Handler 提取记录更新后，`pnpm run check` 已通过：293 个单元/组件测试文件、2142 项测试、
+  lint、RPC/i18n/静态资源门禁、TypeScript、生产构建、首屏 runtime 与生产日志检查均无异常。
 - 本轮 `pnpm run check:full` 已通过：293 个单元/组件测试文件、2138 项测试与 56 项 Chromium E2E 全部通过，lint、TypeScript、生产构建及首屏 runtime 等门禁均通过。Control Chrome 已验证 FourMeme V2 主代币卖出到 USDT 会展示正确报价与“授权 女大”CTA，并验证快速 `0.0066 -> 0.0065 USDT` 买入指定 Flap 代币时最新报价及交易按钮保持可用、询价不可用文案不再出现；全程未点击授权、未签名、未广播、未改变链上状态。
 
 ## 当前事实源

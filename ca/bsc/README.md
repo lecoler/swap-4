@@ -70,7 +70,7 @@ pnpm run validate:handler:bsc:v2-usd-price
 | Runtime | `21751` bytes；链上 hash `0x0eac32670997e473c890a9cf2fa51ccadf1b1a699dc38fbc480717ed9bca5411` |
 | 验证时间 | `2026-08-14` |
 | 验证结果 | EIP-55、非空 runtime、EIP-1967 implementation/admin/beacon 均为空、owner、精确 `0.001 BNB` 余额、Cheese 六样本、既有池检测、RouteFi/内盘科学计数现价、internal/routed 测税和提款 `eth_call` 全部通过 |
-| 前端状态 | Handler 地址和 `bsc-handler-v5-cheese` 缓存 schema 已原子切换；旧 Handler 提取脚本保留且执行门禁未放开 |
+| 前端状态 | Handler 地址和 `bsc-handler-v5-cheese` 缓存 schema 已原子切换；用户已确认稳定期无异常，旧 Handler 提取已完成并锁定防重放 |
 
 ### Cheese 当前 Handler 验收记录
 
@@ -94,7 +94,9 @@ internal/routed 测税均通过，验证用 `eth_call` 未改变余额。
 前端 Cheese Exact Input、池指定 BNB/ERC-20 募集币、官方报价、详情、授权、交易与严格
 `AutoFinalizeAborted` 预广播回退已完成，并保持按 mode 懒加载。默认 BSC 迁移清单
 `bsc-handler-cheese-v1` 已记录上述部署与充值事实；当前前端 Profile 已切换到新地址和
-`bsc-handler-v5-cheese`，旧 Handler 提现未执行。详细边界与结果见
+`bsc-handler-v5-cheese`。用户于 2026-08-15 确认稳定期无异常后，旧 Handler 的 `0.001 BNB`
+已通过交易 `0x24650d74a85390e524e34566e9f402c157da247d35db8833ccae83c53fcf1536`
+在 BSC block `116066327` 提取至 owner，双 RPC 回读余额为零。详细边界与结果见
 [`../../docs/plans/bsc-cheese-handler-integration-plan.md`](../../docs/plans/bsc-cheese-handler-integration-plan.md)。
 
 ### 上一个科学计数精度 V2 生产部署
@@ -104,8 +106,9 @@ internal/routed 测税均通过，验证用 `eth_call` 未改变余额。
 | Handler 地址 | `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` |
 | 部署交易 | `0xf832fc517065c3fe9cacc7111d2fec361d0d3a72c89b7f252962f3f8f4a78329`，BSC block `115483748` |
 | 充值交易 | `0xc762b5407da2bc09e47e31ce129f171d39015b25caa158d6c9fe90e41d72df23`，精确转入 `0.001 BNB` |
+| 提取交易 | `0x24650d74a85390e524e34566e9f402c157da247d35db8833ccae83c53fcf1536`，BSC block `116066327`，提取 `0.001 BNB` 后余额为零 |
 | Runtime | `20793` bytes；链上 hash `0xa095dbed26f44d11f8e4fe9a91f567018771242e7cf911d7dc8488e68b21cbcf` |
-| 历史状态 | 已由 Cheese Handler 替换；余额保持不动，等待用户未来明确提取命令 |
+| 历史状态 | 已由 Cheese Handler 替换；主币提取完成，迁移记录为 `completed`，不得再次广播 |
 
 ### 上一个 USD X18 生产部署
 

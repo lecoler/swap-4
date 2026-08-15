@@ -1,12 +1,13 @@
 # BSC Cheese 内盘交易接入计划
 
 状态：P1 前端实现、P1.5 本地迁移工具、P2 本地/主网只读验收、P3 新 Handler 部署、P4 固定充值，
-以及 P5 待发布 Profile 原子切换与本地真实 RPC 浏览器联调均已完成。
+以及 P5 Profile 原子切换、本地真实 RPC 浏览器联调和 24 小时稳定确认均已完成。
 新 Handler `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已完成链上 runtime、owner、非代理槽、
-Cheese 六样本、既有池类型及 funded 测税回归，并已写入当前仓库 Profile。正式发布、发布后
-生产回归和 24 小时稳定观察仍待执行。
+Cheese 六样本、既有池类型及 funded 测税回归，并已写入当前仓库 Profile。用户于 2026-08-15
+确认切换后稳定运行无异常；旧 Handler 的 `0.001 BNB` 已按独立新鲜预览提取并回读为零。
+正式发布和发布后生产只读回归仍需以独立外部证据为准。
 
-更新时间：2026-08-14
+更新时间：2026-08-15
 
 ## 1. 本期目标
 
@@ -26,7 +27,8 @@ Cheese 六样本、既有池类型及 funded 测税回归，并已写入当前�
 - 不修改 FourMeme、OpenFour、Flap、RouteFi 或 `evm-v2-child` 的既有交易规则；
 - 部署、充值、前端切换、正式发布和真实 Cheese 买卖必须逐阶段另行明确授权；P3 部署、P4 充值及
   P5 待发布 Profile 切换均已分别取得授权，不代表获得正式发布或真实 Cheese 买卖权限；
-- 不提取切换前旧 Handler 的 BNB。旧 Handler 提现不属于本计划，已准备的脚本保持不调用，未来只按用户新的明确命令处理。
+- 不在本计划的部署、充值或切换阶段自动提取旧 Handler BNB。该事项已于 2026-08-15 在用户确认
+  当次完整新鲜预览后作为独立任务完成，不改变本计划原有授权边界。
 
 ## 2. Handler 与前端分别负责什么
 
@@ -164,7 +166,8 @@ metadata 读取只在未知 ERC-20 首次进入时发生，不进入每轮报价
 - BSC Cheese PoolManager：`0xD9CcE715619fA9082d21375B6B37A3a0d99138F4`；地址来自
   Cheese 官方前端产物，EIP-55、主网 runtime 和关键 selector facet 已只读验证。
 - 切换前生产 Handler：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；当前仓库 Profile
-  已切换到 `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`。
+  已切换到 `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`。旧地址的 `0.001 BNB`
+  已于 2026-08-15 提取，链上余额为零。
 - 当前 Handler 使用 Solidity `0.8.34`、optimizer runs `200`、`viaIR`、无 CBOR metadata；
   runtime 为 `21751` bytes，低于 EIP-170 的 `24576` bytes 上限。
 - 当前 Handler 对四个进行中样本返回 kind `4`，对两个已发射样本返回 kind `0`；既有
@@ -590,11 +593,12 @@ P4 充值事实：
 - [x] 发布前先运行本地 `pnpm dev`，使用实际新 Handler 地址完成 Control Chrome 桌面/移动端只读
   联调；若新地址检测、价格或官方报价失败，不发布；
 - [x] 完整 `pnpm run check`、生产构建及 Cheese 专项 Playwright 回归通过；
-- [ ] 正式发布后执行生产只读回归；
-- [ ] 至少观察 24 小时；出现识别、价格、报价或既有功能回归时立即恢复旧 Handler profile；
-- [x] 当前阶段旧 Handler 的 BNB 保持不动，提取脚本与执行门禁原样保留。
+- [ ] 正式发布后执行生产只读回归并记录独立外部证据；
+- [x] 从 `2026-08-14T00:46:57+08:00` 起观察至少 24 小时；用户于 2026-08-15 确认稳定运行
+  无异常；
+- [x] 稳定确认前旧 Handler BNB 保持不动；稳定确认后仅按独立新鲜预览和用户命令完成提取。
 
-P5 当前事实（2026-08-14）：
+P5 当前事实（更新至 2026-08-15）：
 
 - 原子切换提交为 `a0bacc86ba9aeb3f79c4c2a305bddc93da24d4a0`；当前 Profile、正式 deployment
   manifest 和测试断言统一指向 `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`，缓存身份为
@@ -607,11 +611,26 @@ P5 当前事实（2026-08-14）：
   双向路径均正常；接收输入保持只读，符合 Cheese 仅支持 Exact Input 的边界；
 - 桌面端与 `390 × 844` 移动端布局均可见且浏览器无 warning/error；未连接钱包、未请求签名、未广播
   买卖或提现交易；
-- 迁移清单已记录仓库前端切换完成，但稳定观察仍为 `not-started`、提现仍为 `not-ready`，批量提取
-  `BATCH_EXECUTION_ENABLED` 保持 `false`。正式发布和发布后 24 小时观察需后续独立执行。
+- 迁移清单已记录仓库前端切换和超过 24 小时的稳定窗口完成；用户确认稳定期无异常。正式发布和
+  发布后生产只读回归仍需独立外部证据，`BATCH_EXECUTION_ENABLED` 继续保持 `false`。
 
-本计划到稳定观察结束即完成。旧 Handler 提现必须作为未来独立任务，等待用户新的明确命令，
-不得由本计划中的任何阶段自动触发。
+旧 Handler 提现未由本计划任何阶段自动触发，而是在稳定确认后作为独立任务取得用户新命令并完成。
+
+### 独立收尾：旧 Handler 提取（2026-08-15）
+
+- 唯一目标为旧 Handler `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；新 Handler
+  `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 未被调用；
+- 两个独立 RPC 均确认 chainId `56`、owner
+  `0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1`、runtime hash
+  `0xa095dbed26f44d11f8e4fe9a91f567018771242e7cf911d7dc8488e68b21cbcf`、EIP-1967 三个空代理槽
+  和 `0.001 BNB` 余额；owner 发起的 `withdrawAllBNB()` 只读模拟成功；
+- 用户确认的预览哈希为
+  `0x34bfbd4b4057bf963c1d889e6ac944ad1d1c7b4257d61089a4f2a9eba6687adc`，预览锁定 nonce
+  `42`、Gas Limit `40,000` 和全部 `0.001 BNB` 转回不可变 owner；
+- 交易 `0x24650d74a85390e524e34566e9f402c157da247d35db8833ccae83c53fcf1536` 在 BSC block
+  `116066327` 成功确认，实际使用 `29,632` Gas、手续费 `0.0000029632 BNB`；两个独立 RPC
+  均回读旧 Handler 余额为零；
+- 清单 `withdrawal.status` 已锁定为 `completed`，脚本会在读取 signer 或调用 RPC 前拒绝再次执行。
 
 ## 10. 测试清单
 
@@ -681,11 +700,11 @@ pnpm exec playwright test e2e/bsc-cheese-internal.spec.ts --project=chromium
   验收；统一清单已记录部署交易；
 - P4：已完成。用户在 fresh preview 后单独确认，固定 `0.001 BNB` 充值、真实余额及 funded 测税
   验收均通过；
-- P5：待发布代码的地址/schema 原子切换、实际新 Handler 本地浏览器联调、完整自动化和生产构建
-  已完成；尚待正式发布、发布后生产只读回归及至少 24 小时稳定观察；
+- P5：地址/schema 原子切换、实际新 Handler 本地浏览器联调、完整自动化、生产构建和用户确认的
+  24 小时稳定窗口均已完成；正式发布及发布后生产只读回归仍需独立外部证据；
 - 当前缺少真实 ERC-20 募集池仅限制“主网实池证据”，不阻塞按池指定募集币的通用实现与发布；
-- 旧 Handler 提现不属于完成本计划的条件，也不会因稳定观察结束而自动执行。
+- 旧 Handler 提现不是本计划自动步骤；现已按独立新鲜预览和用户明确命令完成，完成记录不得重放。
 
-因此，当前停在 P5 的“仓库配置已切换并通过发布前实链联调”边界。FourMeme/Flap BNB 双向支持
-已用新 Handler 的既有 kind `1/3` 回归确认；新 Handler 已进入待发布 Profile，但尚无正式发布和
-24 小时观察证据。本次没有执行旧 Handler 提现或真实 Cheese 买卖。
+因此，当前实现、迁移、稳定确认和旧 Handler 独立提取均已收尾。FourMeme/Flap BNB 双向支持已用
+新 Handler 的既有 kind `1/3` 回归确认；尚缺的是正式发布和发布后生产只读回归的独立外部证据，
+真实 Cheese 买卖仍未执行。

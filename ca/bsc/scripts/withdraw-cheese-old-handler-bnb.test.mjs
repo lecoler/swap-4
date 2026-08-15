@@ -9,7 +9,7 @@ import { handlerMigrationAction } from '../../shared/handler-migration/runtime.m
 import { BSC_CHEESE_HANDLER_MIGRATION_CONFIG } from './cheese-handler-migration-config.mjs';
 import { withdrawCheeseOldHandlerBnb } from './withdraw-cheese-old-handler-bnb.mjs';
 
-test('Cheese migration records the frontend switch and keeps withdrawal locked', () => {
+test('Cheese migration records the completed stability window and old Handler withdrawal', () => {
   const sharedConfig = getHandlerMigrationChain('bsc');
   assert.equal(BSC_CHEESE_HANDLER_MIGRATION_CONFIG.migrationFile, sharedConfig.migrationFile);
   assert.equal(BSC_CHEESE_HANDLER_MIGRATION_CONFIG.migrationId, sharedConfig.migrationId);
@@ -50,17 +50,23 @@ test('Cheese migration records the frontend switch and keeps withdrawal locked',
     switchedAt: '2026-08-14T00:46:57+08:00',
   });
   assert.deepEqual(migration.stabilityWindow, {
-    status: 'not-started',
+    status: 'completed',
     minimumHours: 24,
-    startedAt: null,
-    completedAt: null,
-    evidenceCommit: null,
+    startedAt: '2026-08-14T00:46:57+08:00',
+    completedAt: '2026-08-15T18:42:03+08:00',
+    evidenceCommit: '1e66c88cd2d2614b063dd3ad55e3d6df95c839ff',
   });
-  assert.equal(migration.withdrawal.status, 'not-ready');
+  assert.deepEqual(migration.withdrawal, {
+    status: 'completed',
+    txHash: '0x24650d74a85390e524e34566e9f402c157da247d35db8833ccae83c53fcf1536',
+    blockNumber: '116066327',
+    amountWei: '1000000000000000',
+    completedAt: '2026-08-15T10:42:26.000Z',
+  });
   assert.equal(BSC_CHEESE_HANDLER_MIGRATION_CONFIG.requiresStabilityGate, true);
 });
 
-test('Cheese old Handler execution is locked before any signer or RPC is used', async () => {
+test('completed Cheese old Handler withdrawal cannot be broadcast again', async () => {
   await assert.rejects(
     withdrawCheeseOldHandlerBnb({
       env: {},
@@ -73,6 +79,6 @@ test('Cheese old Handler execution is locked before any signer or RPC is used', 
         `0x${'11'.repeat(32)}`,
       ],
     }),
-    /locked until deployment, funding, validation, and frontend switch/,
+    /withdrawal is already completed/,
   );
 });

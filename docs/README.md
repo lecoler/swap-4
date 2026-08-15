@@ -5,15 +5,17 @@
 本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付契约。已经完成的
 Robinhood、静态 JSON 文本国际化 v2、七链 Handler 现价精度迁移及 FourMeme / Flap BNB 双向内盘
 计划均已删除，稳定结论归入当前规则、状态和复用说明；当前只保留 EVM Swap 内嵌持仓收益模块、
-RouteFi 账户动态税与实际到账保护、尚待正式发布和稳定观察的 BSC Cheese Handler，以及已完成代码与
+RouteFi 账户动态税与实际到账保护、已完成切换稳定确认和旧 Handler 提取的 BSC Cheese Handler，以及已完成代码与
 只读验证、尚待真实钱包小额交易验收的 BSC 内盘聚合询价与交易接入。
 静态文本 v1、静态数据 IndexedDB 迁移仍是两项有明确触发条件的兼容清理待办。
 
 BSC Cheese 新 Handler `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已完成部署、固定充值、
-funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器联调；正式发布、发布后回归与 24 小时
-稳定观察尚未执行。切换前 Handler `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` 的主币仍未提取，
-提取只能在用户基于当次新鲜预览明确授权后独立执行。旧计划和已完成清单原文由 Git 历史保存，
-不再作为当前事实源。
+funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器联调；用户于 2026-08-15 确认自
+`2026-08-14T00:46:57+08:00` 切换后稳定运行无异常。切换前 Handler
+`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` 的 `0.001 BNB` 已按新鲜预览独立授权提取，交易
+`0x24650d74a85390e524e34566e9f402c157da247d35db8833ccae83c53fcf1536` 于 BSC block
+`116066327` 成功确认，双 RPC 回读余额为零。正式发布和发布后生产只读回归仍需以独立外部证据为准。
+旧计划和已完成清单原文由 Git 历史保存，不再作为当前事实源。
 
 ## 推荐阅读顺序
 
@@ -46,7 +48,7 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 | 合约参考 | [`references/bsc-internal-market-aggregator/README.md`](references/bsc-internal-market-aggregator/README.md) | BSC 内盘聚合地址来源、ABI、结构、解释优先级与五样本主网只读验证记录 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
 | 开发计划 | [`plans/evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md) | RouteFi 用户态只读模拟、账户动态自动滑点、三级降级与授权顺序方案 |
-| 开发计划 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 当前实现边界、正式发布与稳定观察剩余事项，以及旧 Handler 独立提取边界 |
+| 实施验收 | [`plans/bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md) | BSC Cheese 当前实现边界、稳定确认及旧 Handler 独立提取审计记录 |
 | 实施验收 | [`plans/bsc-internal-market-aggregator-integration-plan.md`](plans/bsc-internal-market-aggregator-integration-plan.md) | BSC 四内盘 Exact Input 聚合买卖、Exact Output 能力门禁、“币对”标签、自动化/只读结果与剩余真实钱包验收 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
@@ -66,7 +68,7 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
   [`evm-account-aware-dynamic-output-protection-plan.md`](plans/evm-account-aware-dynamic-output-protection-plan.md)、
   已完成代码与只读验证、仍待真实钱包小额交易验收的
   [`bsc-internal-market-aggregator-integration-plan.md`](plans/bsc-internal-market-aggregator-integration-plan.md)，
-  以及仍待正式发布与稳定观察的
+  以及已完成稳定确认和旧 Handler 独立提取、仍保留验收事实的
   [`bsc-cheese-handler-integration-plan.md`](plans/bsc-cheese-handler-integration-plan.md)。
   这些计划不代表未记录的生产能力，也不构成任何链上交易授权。
 - `references/` 保存当前仍有查询价值的合约地址、ABI、结构与交接证据；它只描述技术资料，不代替
