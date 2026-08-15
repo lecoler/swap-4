@@ -945,6 +945,26 @@ describe('SwapPage quote timing', () => {
     expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
+  it('keeps a retryable RPC quote failure non-blocking while preserving the current quote cycle', async () => {
+    vi.mocked(requestQuoteFromRegistry).mockRejectedValue({
+      name: 'RpcRequestError',
+      message: 'RPC Request failed. URL: https://rpc.example Request body: {"method":"eth_call"}',
+      cause: { name: 'HttpRequestError', status: 503 },
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+
+    expect(screen.getByText('RPC 节点暂时不可用，正在切换节点并重试。')).toBeTruthy();
+    const button = screen.getByRole('button', { name: '正在寻找最优交易路径' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(document.body.textContent).not.toContain('https://rpc.example');
+    expect(document.body.textContent).not.toContain('eth_call');
+  });
+
   it('replaces an empty RouteFi quote revert with a localized unavailable-route message', async () => {
     vi.mocked(requestQuoteFromRegistry).mockRejectedValue(new AggregateReadItemError({
       itemId: 'routefi.quote',
