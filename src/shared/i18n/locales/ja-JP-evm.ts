@@ -4,6 +4,7 @@ export const jaJPEvm: LocaleMessages = {
   "Swap": "スワップ",
   "High slippage, continue": "滑りが大きい、続行",
   "High price impact, continue": "価格への高い影響、継続",
+  "Price impact is as high as {{impact}}, trade with caution.": "価格への影響は{{impact}}に達しています。慎重に取引してください。",
   "High trade risk, continue": "高い貿易リスク、継続",
   "Close": "閉じる",
   "Loading": "読み込み中",

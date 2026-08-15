@@ -6,13 +6,19 @@ export function SwapActionButton(props: {
   disabled?: boolean;
   loading?: boolean;
   warning?: boolean;
+  danger?: boolean;
   onClick?: () => void;
   className?: string;
 }) {
   const label = typeof props.children === 'string' ? props.children : undefined;
+  const riskClass = props.danger
+    ? ' swap-cta-danger'
+    : props.warning
+      ? ' swap-cta-warning'
+      : '';
   return (
     <Button
-      className={`swap-cta${props.warning ? ' swap-cta-warning' : ''}${props.className ? ` ${props.className}` : ''}`}
+      className={`swap-cta${riskClass}${props.className ? ` ${props.className}` : ''}`}
       variant="primary"
       size="lg"
       block

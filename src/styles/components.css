@@ -1661,6 +1661,27 @@ html[data-theme='dark'] .brand-title {
   box-shadow: 0 14px 34px rgba(var(--warn-rgb), 0.28);
 }
 
+.swap-cta.swap-cta-danger {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: #1a0507;
+  padding-bottom: 10px;
+  padding-top: 10px;
+}
+
+.swap-cta-danger .app-button-content {
+  line-height: 1.2;
+  overflow: visible;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.swap-cta-danger:hover:not(:disabled) {
+  background: var(--danger);
+  box-shadow: 0 14px 34px rgba(var(--danger-rgb), 0.34);
+  filter: brightness(0.92);
+}
+
 .swap-cta:disabled {
   background: var(--line);
   border-color: var(--line);

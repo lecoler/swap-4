@@ -4,6 +4,7 @@ export const zhCNEvm: LocaleMessages = {
   "Swap": "交易",
   "High slippage, continue": "滑点较高，继续交易",
   "High price impact, continue": "价格影响较高，继续交易",
+  "Price impact is as high as {{impact}}, trade with caution.": "价格影响高达{{impact}}，请谨慎交易。",
   "High trade risk, continue": "交易风险较高，继续交易",
   "Close": "关闭",
   "Loading": "加载中",

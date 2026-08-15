@@ -1444,6 +1444,26 @@ describe('SwapPage quote timing', () => {
     expect(button.className).toContain('swap-cta-warning');
   });
 
+  it('uses an exact high-danger CTA when the estimated price impact reaches 50%', async () => {
+    handlerPricesMock.mockResolvedValue({
+      [bnb.address.toLowerCase()]: 600,
+      [usdt.address.toLowerCase()]: 1,
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await advanceTimersAndFlush(0);
+
+    expect(screen.getByLabelText('价格影响 -50%').textContent).toContain('-50%');
+    const button = await screen.findByRole('button', { name: '价格影响高达50%，请谨慎交易。' });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.className).toContain('swap-cta-danger');
+    expect(button.className).not.toContain('swap-cta-warning');
+  });
+
   it('uses a combined warning label when slippage and price impact are both high', async () => {
     handlerPricesMock.mockResolvedValue({
       [bnb.address.toLowerCase()]: 400,

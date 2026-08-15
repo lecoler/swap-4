@@ -40,6 +40,70 @@ describe('SwapPanel', () => {
     expect(screen.queryByRole('button', { name: '滑点较高，继续交易' })).toBeNull();
   });
 
+  it('elevates price impact at or above 50% to an exact high-danger CTA', async () => {
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        payBalance="2"
+        receiveAmount="1"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        valuation={{ estimatedImpactBps: 5125 }}
+        submitText="以 0.5% 滑点执行交易"
+        preserveSubmitTextOnWarning
+        submitWarning={3}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    const button = await screen.findByRole('button', {
+      name: '价格影响高达51.25%，请谨慎交易。',
+    });
+    expect((button as HTMLButtonElement).disabled).toBe(false);
+    expect(button.className).toContain('swap-cta-danger');
+    expect(button.className).not.toContain('swap-cta-warning');
+    expect(screen.queryByRole('button', { name: '以 0.5% 滑点执行交易' })).toBeNull();
+  });
+
+  it('keeps a hard balance gate ahead of the severe price-impact presentation', async () => {
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        payBalance="0"
+        receiveAmount="1"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        valuation={{ estimatedImpactBps: 5000 }}
+        submitWarning={2}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    const button = await screen.findByRole('button', { name: '余额不足' });
+    expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(button.className).not.toContain('swap-cta-danger');
+  });
+
   it('renders themed chart and token ranking tools independently', () => {
     const onOpenChart = vi.fn();
     const onToggleRanking = vi.fn();

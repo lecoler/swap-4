@@ -4,6 +4,7 @@ export const koKREvm: LocaleMessages = {
   "Swap": "스왑",
   "High slippage, continue": "높은 미끄러짐, 계속",
   "High price impact, continue": "높은 가격 영향, 계속",
+  "Price impact is as high as {{impact}}, trade with caution.": "가격 영향이 {{impact}}에 달합니다. 신중하게 거래하세요.",
   "High trade risk, continue": "높은 무역 위험, 계속",
   "Close": "닫기",
   "Loading": "로드 중",

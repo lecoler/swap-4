@@ -1,6 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import { buildPriceCacheKey, clearPriceCache, getCachedPrices, PRICE_CACHE_TTL_MS, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
-import { getPriceImpactLevel, isHighPriceImpact } from '../../src/ecosystems/evm/domains/market/price-impact';
+import {
+  formatPriceImpactMagnitudeBps,
+  getPriceImpactLevel,
+  isHighPriceImpact,
+  isSeverePriceImpact,
+} from '../../src/ecosystems/evm/domains/market/price-impact';
 import { calculateUsdValuation } from '../../src/ecosystems/evm/domains/market/usd-valuation';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
@@ -65,6 +70,23 @@ describe('market prices', () => {
       expect(isHighPriceImpact(bps)).toBe(warning);
     },
   );
+
+  it.each([
+    [4999, false],
+    [5000, true],
+    [10_000, true],
+    [Number.POSITIVE_INFINITY, false],
+  ] as const)('treats %s bps as severe price impact %s', (bps, severe) => {
+    expect(isSeverePriceImpact(bps)).toBe(severe);
+  });
+
+  it.each([
+    [5000, '50%'],
+    [5012, '50.12%'],
+    [10_000, '100%'],
+  ] as const)('formats %s bps as the CTA impact magnitude %s', (bps, text) => {
+    expect(formatPriceImpactMagnitudeBps(bps)).toBe(text);
+  });
 
   it('reuses cached token prices within the ttl', () => {
     clearPriceCache();

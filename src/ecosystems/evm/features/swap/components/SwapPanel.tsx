@@ -150,6 +150,7 @@ export function SwapPanel(props: SwapPanelProps) {
   ) : SwapSubmitAction ? (
     <SwapSubmitAction
       input={submitInput}
+      priceImpactBps={props.valuation?.estimatedImpactBps}
       preserveSubmitTextOnWarning={props.preserveSubmitTextOnWarning}
       onSubmit={props.onSubmit}
       approval={props.approvalState ?? { kind: 'not-applicable' }}

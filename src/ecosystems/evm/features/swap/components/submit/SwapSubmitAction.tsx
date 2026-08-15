@@ -16,6 +16,10 @@ import {
   type SwapApprovalUiState,
 } from '../../tx/swap-cta-model';
 import type { SwapSubmitIntent } from '../../tx/swap-submit-attempt';
+import {
+  formatPriceImpactMagnitudeBps,
+  isSeverePriceImpact,
+} from '../../../../domains/market/price-impact';
 
 function warningSubmitLabel(
   reason: SwapCtaWarningReason | undefined,
@@ -33,8 +37,16 @@ function warningSubmitLabel(
   }
 }
 
+function severePriceImpactSubmitLabel(priceImpactBps: number | undefined): string | undefined {
+  if (!isSeverePriceImpact(priceImpactBps)) return undefined;
+  const impact = formatPriceImpactMagnitudeBps(priceImpactBps);
+  if (!impact) return undefined;
+  return t('Price impact is as high as {{impact}}, trade with caution.', { impact });
+}
+
 export function SwapSubmitAction(props: {
   input: Omit<SwapActionInput, 'text'> & { submitText?: string };
+  priceImpactBps?: number;
   preserveSubmitTextOnWarning?: boolean;
   onSubmit: () => void;
   approval: SwapApprovalUiState;
@@ -89,6 +101,7 @@ export function SwapSubmitAction(props: {
     );
   }
   const { action } = model;
+  const severePriceImpactLabel = severePriceImpactSubmitLabel(props.priceImpactBps);
   switch (action.kind) {
     case 'connectWallet':
       return <ConnectWalletButton presentation="swap" label={t('Please connect wallet first')} warning={action.warning} onClick={props.onSubmit} />;
@@ -97,10 +110,11 @@ export function SwapSubmitAction(props: {
     case 'submitIntent':
       return (
         <SubmitIntentButton
-          label={props.preserveSubmitTextOnWarning
+          label={severePriceImpactLabel ?? (props.preserveSubmitTextOnWarning
             ? action.label
-            : warningSubmitLabel(input.warning, action.label)}
-          warning={action.warning}
+            : warningSubmitLabel(input.warning, action.label))}
+          warning={!severePriceImpactLabel && action.warning}
+          danger={Boolean(severePriceImpactLabel)}
           onClick={props.onSubmit}
         />
       );
