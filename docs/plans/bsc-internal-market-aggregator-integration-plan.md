@@ -327,7 +327,7 @@ allowance 均满足，但区块 `116049602` 上的 Executor `eth_call` 在 `user
 | 实际募集币或既有官方 Native 同币对，明确 no-route/unsupported/临时运输错误 | 可受限回退当前官方直连 |
 | common-token 聚合买入/卖出无路线 | 保留币对并显示不可用，不切币、不进 RouteFi |
 | Route 身份、边界、hash、配置或确定性合约错误 | fail closed，不回退 |
-| allowance 类预检失败且强制复查确认用户到 Executor 额度已满足 | 明确提示聚合下游授权/执行失败并结束提交，不静默重报价或拉起必然失败的钱包请求 |
+| allowance 类预检失败且强制复查确认用户到 Executor 额度已满足 | 展示已安全清洗的合约原始报错并追加切换币对建议后结束提交，不静默重报价或拉起必然失败的钱包请求 |
 | OpenFour proof-required 且无合法 proof | fail closed |
 | Profile 关闭后新一轮初始化 | 停止聚合，按现有官方能力归一化 |
 | 内盘迁移 | 退出内盘 mode，交由现有公开池规则 |
@@ -376,7 +376,7 @@ allowance 均满足，但区块 `116049602` 上的 Executor `eth_call` 在 `user
 - “币对”仅内盘显示、每次打开默认、顺序/去重、搜索自动切换全部和当前选择范围内置顶；
 - 可执行报价就绪时即使 allowance 等后台 readiness 尚未收敛也可接收提交意图，控制器仍必须等待依赖；
 - standard/内盘交易在钱包 Gas 预估阶段保持“交易准备中”，5 秒超时回退公共 RPC，只在实际发起钱包发送请求前进入“交易提交中”；
-- 聚合 allowance 类预检失败会强制复查用户到 Executor 的额度；额度已满足时显示下游授权错误且不请求重报价；
+- 聚合 allowance 类预检失败会强制复查用户到 Executor 的额度；额度已满足时显示合约原始报错与切换币对建议，且不请求重报价；
 - Cheese/FourMeme/Flap 买卖聚合 mock E2E 以及普通模式选择器回归。
 
 ### 12.2 BSC 只读 smoke
@@ -427,7 +427,8 @@ pnpm run check:full
 收尾结果：`pnpm run check:full` 已通过，包含 293 个单元/组件测试文件、2133 项测试、56 项
 Chromium E2E、lint、TypeScript、生产构建、静态资源、CSS、storage、生产日志和首屏 runtime 门禁；
 SwapPage core 为 24,566B gzip，仍位于 24 KiB 硬门禁内。Control Chrome 已在用户现有 BSC 页面复现
-指定 FourMeme 主代币卖出到 USDT 的问题；修复后提交预检失败会退出 loading、显示聚合下游授权错误，
+指定 FourMeme 主代币卖出到 USDT 的问题；修复后提交预检失败会退出 loading、显示合约原始报错
+`ERC20: insufficient allowance` 与切换币对建议，
 且不拉起钱包。原币对、输入 `1` 和自动滑点设置均保留，本轮没有签名、广播或链上写入。
 
 ## 13. 当前完成清单

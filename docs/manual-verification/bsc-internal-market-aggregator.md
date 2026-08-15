@@ -53,8 +53,9 @@ FourMeme 主代币卖出到 USDT 的 Executor 下游 allowance 阻塞。下列�
 ## 通过标准与记录
 
 - 页面、钱包确认页和链上交易的 token、amount、target、spender、value、recipient、Route 与当前报价一致。
-- allowance 类 Gas 预检失败时，页面强制复查用户到 Executor 的真实额度；额度已满足则显示聚合下游
-  授权错误并退出 loading，不再无提示地回到可交易态。
+- allowance 类 Gas 预检失败时，页面强制复查用户到 Executor 的真实额度；额度已满足则显示已安全清洗的
+  合约原始报错（当前样本为 `ERC20: insufficient allowance`）与切换币对建议并退出 loading，不再无提示地
+  回到可交易态。
 - 每个已发送 hash 的 receipt 成功；拒签、RPC 暂时失败和页面恢复不会产生重复交易或错误 allowance 状态。
 - 只在 `project-status.md` 记录日期、Commit、公开交易 hash 和结论；不保存账户秘密、签名或完整 calldata。
 - 全部完成后删除本清单并把稳定结论迁入长期规则/状态；未执行项保持明确，不得写成已上线。

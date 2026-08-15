@@ -8,6 +8,7 @@ import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mod
 import { formatOnChainError, isUserRejectedError } from '../../../../../shared/errors/onchain-error';
 import { t } from '../../../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
+import { resolveRouteFiContractError } from '../../../domains/routefi/onchain/contract-error';
 import { isRetryableRouteFiRpcError } from '../../../domains/routefi/onchain/rpc-error-policy';
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
@@ -63,6 +64,16 @@ function hasContractRevertEvidence(error: unknown, depth = 0): boolean {
   return ['message', 'shortMessage', 'details', 'cause', 'error'].some((key) => (
     hasContractRevertEvidence(value[key], depth + 1)
   ));
+}
+
+function formatInternalAggregatorExecutionError(error: unknown): string {
+  const contractError = resolveRouteFiContractError(error);
+  const reason = contractError?.rawReason
+    ?? contractError?.code
+    ?? formatOnChainError(error);
+  return t('{{reason}}, this route is currently unavailable. Switch to another pair and try again.', {
+    reason,
+  });
 }
 
 let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
@@ -586,7 +597,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
               refreshedAllowance?.status === 'ready'
               && refreshedAllowance.allowance >= aggregatorRaw.params.amountIn
             ) {
-              const message = t('The internal-market aggregation contract cannot execute this route because its downstream allowance is unavailable. Switch to another pair and try again.');
+              const message = formatInternalAggregatorExecutionError(submitError);
               input.setStatus('error');
               input.setError(message);
               notifyTx({

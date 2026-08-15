@@ -10,8 +10,8 @@ export const jaJPEvm: LocaleMessages = {
   "GoPlus": "ゴープラス",
   "Honeypot": "ハニーポット",
   "Tax": "税金",
-  "Additional token tax": "トークン追加税",
-  "Additional token tax info": "トークン追加税の説明",
+  "Additional token transaction tax": "トークン取引追加税",
+  "Additional token transaction tax info": "トークン取引追加税の説明",
   "Charged by this token project. It may vary based on profit, holding period, trade amount, or trade scenario. The actual rate may change dynamically; refer to the token project documentation.": "このトークンのプロジェクト側が徴収します。利益、保有期間、取引金額、取引状況などに応じて追加徴収される場合があり、実際の税率は動的に変化する可能性があります。詳細はトークンプロジェクトの説明をご確認ください。",
   "Native token, no ERC20 contract risk.": "ネイティブ トークンなので、ERC20 契約のリスクはありません。",
   "Yes": "はい",
@@ -180,5 +180,5 @@ export const jaJPEvm: LocaleMessages = {
   "This OpenFour pool requires proof data and cannot use aggregation yet.": "この OpenFour プールには proof データが必要なため、現在は集約取引を利用できません。",
   "The internal-market aggregation configuration changed. Refresh and try again.": "内部市場集約の設定が変更されました。更新して再試行してください。",
   "The internal-market aggregation quote is unavailable. Switch to another pair and try again.": "内部市場集約の見積もりを利用できません。別のペアに切り替えて再試行してください。",
-  "The internal-market aggregation contract cannot execute this route because its downstream allowance is unavailable. Switch to another pair and try again.": "内部市場集約コントラクトの下流承認が不足しているため、このルートを実行できません。別のペアに切り替えて再試行してください。",
+  "{{reason}}, this route is currently unavailable. Switch to another pair and try again.": "{{reason}} のため、このルートは現在実行できません。別のペアに切り替えて再試行してください。",
 };

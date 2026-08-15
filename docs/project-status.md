@@ -46,7 +46,7 @@
   `userMinOut=1`、按 1% 滑点还是按 80% 滑点，均回滚 `ERC20: insufficient allowance`；Executor 对
   当前内盘下游合约的相关 allowance 同期为 0。该问题不是页面滑点或 Route 缓存导致，而是当前聚合合约
   卖出路径的下游授权/执行阻塞。前端现会在 allowance 类预检失败后强制复查用户额度：用户额度已满足时
-  显示明确的下游授权错误并结束提交，不再静默清错、重报价后回到可交易态；聚合合约完成下游授权修复前，
+  显示已安全清洗的合约原始报错与切换币对建议并结束提交，不再静默清错、重报价后回到可交易态；聚合合约完成下游授权修复前，
   该路线仍不能安全拉起钱包确认或完成交易。
 - 2026-08-14 内盘回归已补齐 Cheese 官方图标、常用币归一化 no-op、募集币动态 pair anchor、0 税自动
   滑点、FourMeme Helper 无 `TO` 的卖出重载，以及 OpenFour wrapped-native 的 BNB 买卖身份门禁。
@@ -103,7 +103,7 @@ Robinhood 当前人工清单见
 前者尚未修改对应业务代码；后者已完成 BSC RouteFi Exact Input 首期前端实现、自动化验证和
 本地真实网页只读样本：样本代币卖出到 USDT、输入 `1`/`100` 时均得到 `11.08%` 账户动态扣除
 与 `12.08%` 自动滑点，未弹签名、未发送交易；当前交易详情在成功只读模拟快照存在时会于“税率”
-下方显示扣除既有模拟税率滑点后的“代币附加税”，不暴露来源、原始 Q/A 或账户动态扣除原值。
+下方显示扣除既有模拟税率滑点后的“代币交易附加税”，不暴露来源、原始 Q/A 或账户动态扣除原值。
 生产发布、授权后重验及真实小额交易验收待执行，
 且未修改合约、ABI 或生产地址配置。本次静默刷新回归的当前链上结果为 `12.49%（自动）`，
 连续 18 秒采样期间 CTA 与滑点展示稳定，项目自身 console error 为零。
@@ -240,7 +240,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   当前 quote 重建 FinalQuote，不等待最新模拟快照、不回滚 Handler，也不改变普通交易按钮；
   账户/金额/Route/recipient/allowance revision 变化和新 blocked 结果仍立即
   失效。详情不展示模拟来源、原始 Q/A 或账户动态扣除原值；成功快照（含同身份 last-known-good）
-  存在时在“税率”下方显示“代币附加税”，值为账户模拟自动滑点减既有模拟税率自动滑点，差值不小于 0；
+  存在时在“税率”下方显示“代币交易附加税”，值为账户模拟自动滑点减既有模拟税率自动滑点，差值不小于 0；
   blocked、从未成功或不适用时隐藏。本地真实 BSC 静默刷新回归已记录。本次修正前的 37 秒/74 次网页
   采样未出现 Handler 回退，CTA 始终 enabled；生产
   发布、授权后重验和真实小额
@@ -440,8 +440,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 ### 当前质量与性能基线
 
 - 自动化质量门禁以 `pnpm run check` / `pnpm run check:full` 为唯一当前结果；旧日期的重复测试数量、Bundle 数值和浏览器快照不再保留在本文，历史证据从 Git 查询。
-- 2026-08-15 Bundle 基线：App 8,960B、App 静态闭包 16,806B、EvmShell 6,659B、SwapPage 24,566B、SwapPage 静态闭包 67,594B、SolanaShell 14,786B、Solana 静态闭包 38,159B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。BSC 内盘聚合的 Profile、ABI、RPC、Route cache、allowance 与提交实现均未进入 SwapPage 静态闭包；“代币附加税”计算保留在按需加载的 `QuoteDetails` chunk。详细分包与复现命令见 [`performance-budget.md`](performance-budget.md)。
-- 本轮 `pnpm run check:full` 已通过：293 个单元/组件测试文件、2133 项测试与 56 项 Chromium E2E 全部通过，lint、TypeScript、生产构建及首屏 runtime 等门禁均通过。Control Chrome 已在用户现有 BSC 页面复现指定卖出问题，并验证修复后按钮会退出 loading、显示“内盘聚合合约的下游授权不足”且不拉起钱包；原币对、输入 `1` 和自动滑点设置均保留，未签名、未广播、未改变链上状态。
+- 2026-08-15 Bundle 基线：App 8,960B、App 静态闭包 16,806B、EvmShell 6,659B、SwapPage 24,566B、SwapPage 静态闭包 67,594B、SolanaShell 14,786B、Solana 静态闭包 38,159B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。BSC 内盘聚合的 Profile、ABI、RPC、Route cache、allowance 与提交实现均未进入 SwapPage 静态闭包；“代币交易附加税”计算保留在按需加载的 `QuoteDetails` chunk。详细分包与复现命令见 [`performance-budget.md`](performance-budget.md)。
+- 本轮 `pnpm run check:full` 已通过：293 个单元/组件测试文件、2133 项测试与 56 项 Chromium E2E 全部通过，lint、TypeScript、生产构建及首屏 runtime 等门禁均通过。Control Chrome 已在用户现有 BSC 页面复现指定卖出问题，并验证修复后按钮会退出 loading、显示合约原始报错 `ERC20: insufficient allowance` 及切换币对建议，且不拉起钱包；原币对、输入 `1` 和自动滑点设置均保留，未签名、未广播、未改变链上状态。
 
 ## 当前事实源
 

@@ -124,10 +124,10 @@ function HandlerTaxRateLabel() {
 function AdditionalTokenTaxLabel() {
   return (
     <span class="detail-label-with-help">
-      <span>{t('Additional token tax')}</span>
+      <span>{t('Additional token transaction tax')}</span>
       <Tooltip
         className="additional-token-tax-help"
-        label={t('Additional token tax info')}
+        label={t('Additional token transaction tax info')}
         content={t('Charged by this token project. It may vary based on profit, holding period, trade amount, or trade scenario. The actual rate may change dynamically; refer to the token project documentation.')}
       >
         <HelpCircleIcon />

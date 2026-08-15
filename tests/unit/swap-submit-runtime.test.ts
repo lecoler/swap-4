@@ -672,7 +672,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
     expect(setStatus).toHaveBeenLastCalledWith('error');
     expect(setError).toHaveBeenLastCalledWith(
-      '内盘聚合合约的下游授权不足，当前路线暂不可执行，请切换其他币对进行重试。',
+      'ERC20: insufficient allowance，当前路线暂不可执行，请切换其他币对进行重试。',
     );
   });
 

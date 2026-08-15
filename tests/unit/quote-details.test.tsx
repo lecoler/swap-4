@@ -641,9 +641,9 @@ describe('QuoteDetails', () => {
     );
     const text = container.textContent ?? '';
 
-    expect(text).toContain('代币附加税6.01%');
-    expect(text.indexOf('代币附加税')).toBeGreaterThan(text.indexOf('税率'));
-    const trigger = getByRole('button', { name: '代币附加税说明' });
+    expect(text).toContain('代币交易附加税6.01%');
+    expect(text.indexOf('代币交易附加税')).toBeGreaterThan(text.indexOf('税率'));
+    const trigger = getByRole('button', { name: '代币交易附加税说明' });
     fireEvent.focus(trigger);
     await waitFor(() => {
       expect(document.body.textContent).toContain(
@@ -665,7 +665,7 @@ describe('QuoteDetails', () => {
     const text = container.textContent ?? '';
     expect(text).not.toContain('自动滑点来源');
     expect(text).not.toContain('账户动态扣除');
-    expect(text).not.toContain('代币附加税');
+    expect(text).not.toContain('代币交易附加税');
     expect(text).toContain('12.01%（自动）');
   });
 
