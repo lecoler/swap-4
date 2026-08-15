@@ -45,6 +45,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           spellcheck={false}
           readOnly={props.readonly}
           value={props.amount}
+          onFocus={props.onAmountIntent}
           onPointerDown={props.onAmountIntent}
           onInput={(event) => {
             if (props.readonly) return;

@@ -142,6 +142,25 @@ describe('TokenAmountField', () => {
     expect(onAmountIntent).toHaveBeenCalledOnce();
   });
 
+  it('reports keyboard focus intent for quote warmup', () => {
+    const onAmountIntent = vi.fn();
+    const { getByRole } = render(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount=""
+        balance="1"
+        onAmount={vi.fn()}
+        onAmountIntent={onAmountIntent}
+        onToken={vi.fn()}
+      />,
+    );
+
+    fireEvent.focus(getByRole('textbox', { name: 'Pay' }));
+
+    expect(onAmountIntent).toHaveBeenCalledOnce();
+  });
+
   it('reports token selection intent for pointer, focus, and click fallback paths', () => {
     const onTokenIntent = vi.fn();
     const onToken = vi.fn();

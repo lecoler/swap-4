@@ -1,6 +1,6 @@
 # 生态运行时边界
 
-更新时间：2026-08-14
+更新时间：2026-08-16
 
 ## 启动顺序
 
@@ -10,7 +10,7 @@
    探测开始时可同步读取 provider 是否存在、保存的网络类型和 EVM 钱包 id，用于提前下载唯一可判断的生态入口；该提示阶段不调用 provider、不改变选择结果。随后监听 EIP-6963 公告、`ethereum#initialized`、`pageshow` 和页面恢复可见事件，并执行无授权网络探测。首次未发现钱包时显示 DApp 浏览器提示，但继续每 1500ms 轻量重试；当前进入生态的 provider 检测成功、双生态选择已确认、用户手动选择网络或 Shell 卸载后才停止轮询。仅凭已保存 EVM 钱包进入界面时仍继续等待真实 provider 注入；无 provider 且只有陈旧网络偏好时不预加载任何生态 runtime。
 4. 只有确认可进入 EVM 时，才同时动态加载 `EvmShell` 与 `evm-route-bootstrap`；后者直接启动当前路由页面与当前链 Feature Profile，完成后把页面组件注入壳层缓存。生态提示阶段可只热身页面，禁止在链尚未确认时猜测 Profile。
 5. 只有确认可进入 Solana 时，才动态 `import('../../ecosystems/solana/SolanaShell')`。动态导入失败时显示可重试的 Solana 界面加载失败状态，不把 chunk 加载失败误判为钱包或网络不支持。
-6. `SolanaShell` 首先渲染不依赖 SDK 的 Swap core；报价 runtime 在金额 `pointerdown` 或 350ms debounce 后加载，Token-2022 Mint owner 检测只在非常用 Mint 被选中后加载。`sdk-runtime.ts` 只在钱包恢复、余额读取或提交路径中先安装浏览器端 `Buffer` shim，再加载 Connection / `@solana/web3.js` 模块。周期刷新调度器只在用户输入金额后加载，不进入 Solana 传递静态图。
+6. `SolanaShell` 首先渲染不依赖 SDK 的 Swap core；报价 runtime 在金额 `pointerdown`、键盘 `focus` 或 350ms debounce 后加载，Token-2022 Mint owner 检测只在非常用 Mint 被选中后加载。`sdk-runtime.ts` 只在钱包恢复、余额读取或提交路径中先安装浏览器端 `Buffer` shim，再加载 Connection / `@solana/web3.js` 模块。周期刷新调度器只在用户输入金额后加载，不进入 Solana 传递静态图。
 
 ## 目录归属
 
@@ -40,6 +40,8 @@
 - 每次进入 EVM 或切换 EVM 网络都必须立即执行 quick RPC selection，并与目标链 Shell/Profile 加载并行；不得沿用上一条链的 active endpoint。EVM Swap 的后台启动窗口固定错开：token list revalidate 800ms、RouteFi Seed 1200ms、榜单 1600ms、Banner 远端 revalidate/公告 2000ms、余额列表预取 2400ms、full RPC probe 2800ms，均从主要静态内容 ready 后调度。打开或关闭选择器、展开/手动刷新榜单、点击公告或产生有效交互金额时必须绕过对应后台等待；Banner 与 token list 复用当前 Manifest entry，并只在无有效缓存或 entry hash 变化时请求内容 JSON，榜单手动刷新仍显式重取当前 token-ranking JSON。full RPC 必须等目标链主要内容与缓存 Banner settled 后进入 idle，未收到 settled 信号时只允许原有 8 秒兜底。
 - EVM Footer、节点状态订阅与 deferred EVM 文案在主内容 ready 后 1600ms delayed idle 加载；Solana Footer 复用主内容 ready 后的 2000ms 公告 idle 信号。两条壳层的 `.site-footer-slot` 都必须预留桌面 80px、移动 84px，避免次要资源到达时改变主内容几何。Footer 首次 hover/focus/touch 再加载 Tooltip 组件，Tooltip 真正打开时再加载 portal renderer。
 - EVM 提交 runtime 只在钱包已连接、当前 quote key 存在且 executable preview 仍 fresh 时预取，不得与首笔报价竞争。预取必须并发加载控制器和共享入口，并按当前来源只加载 RouteFi 或 standard 执行 runtime；正式点击仍保留动态加载兜底。
+- EVM 金额输入的 pointer down 与键盘 focus 都会幂等预热 Handler tax effect、Swap refresh、selection orchestrator 和 Route discovery 模块，但不得因此发报价或链上请求。`swap-refresh-runtime` 的正常报价静态闭包不得包含完整 RouteFi 或内盘聚合错误解释；错误模块只在失败分支动态加载，失败模块自身不可用时回退通用错误文案。
+- 固定的 Handler V2、Router V2、Handler tax 路径和 V4 adapter 参数使用 TypeScript 静态 ABI 常量，禁止恢复浏览器运行时 `parseAbi` / `parseAbiParameters`。其 selector、tuple 字段顺序、mutability 与真实 decode 样本必须有单元测试保护。
 - Liquidity 浏览、选币、查询和 position 状态不加载写入 runtime。添加、移除、领取或销毁提交时才动态加载授权、交易提交、通知与历史写入；V3 缺池初始化编码只在对应分支加载，完整链上错误字典只在失败路径加载。
 - 无已保存 EVM 钱包且暂未发现注入 provider 时，渲染“请用 DApp 浏览器访问”，但该状态不是永久判定；定时探测、EIP-6963 公告、钱包初始化、页面恢复或用户重试均可自动恢复。已发现 EVM provider 但暂时读不到 Chain ID 时仍进入 EVM，使用现有默认/保存链作为项目链并由钱包 runtime 后续同步，不能因钱包桥接响应慢而拦截。
 - Solana 注入只读取 provider 公开属性，不连接、不请求账户；识别顺序先看 `window.solana.name` / Wallet Standard 名称，再看官方或既有兼容 namespace：`window.phantom?.solana`、`window.backpack`、`window.solflare`、`window.trustwallet?.solana`、`window.coinbaseSolana`、`window.bitkeep?.solana`、`window.solana`。TokenPocket 按官方 Wallet Standard `name: "TokenPocket"` / `"TP Wallet"` 或旧 `isTokenPocket` 标记优先识别，再处理 Phantom 兼容标记，避免 TokenPocket 的 Phantom-compatible provider 被展示成 Phantom。上述钱包发现、连接、账号切换、签名/拒签及小额交易已由用户于 2026-07-21 确认完成人工验证。
@@ -51,7 +53,8 @@
 
 - `pnpm run check:first-screen-runtime` 会扫描生产构建中的 `dist/index.html`、入口 `index-*.js` 和 `App-*.js`，禁止 `EvmShell`、`SwapPage`、`evm-viem`、`evm-runtime`、`SolanaShellEntry`、`SolanaShell`、Solana SDK / endpoint、七条可选 EVM 链的 RPC、RouteFi/Handler 合约、链级常用 token 地址、静态数据配置/Manifest/cache/banner 路径、viem client 创建和交易历史等运行时标记进入首屏 preload / entry 图。
 - 同一检查会拒绝 `dist/index.html` 中的 `./` 相对资源路径，保证根路径部署及尾斜杠 SPA 路由统一从 `/assets/**` 加载静态资源。
-- 同一脚本会把 `SwapPage-*.js` 限制在 `20KiB + 3840B`（24,320B）gzip；新增静态预算只允许承载税币 Exact Output 与账户实际到账保护的轻量身份/readiness 接线。脚本继续沿静态 import 图禁止 `evm-viem`、`read-multicall`、`public-read-client`、`aggregate-read-plan` 和 BSC 内盘初始化 effect；内盘初始化 host 只在 selection 确认内盘模式后动态挂载，地址校验仍保持异步加载。
+- 同一脚本会把 `SwapPage-*.js` 限制在 24KiB（24,576B）gzip；新增静态预算只允许承载税币 Exact Output 与账户实际到账保护的轻量身份/readiness 接线。脚本继续沿静态 import 图禁止 `evm-viem`、`read-multicall`、`public-read-client`、`aggregate-read-plan` 和 BSC 内盘初始化 effect；内盘初始化 host 只在 selection 确认内盘模式后动态挂载，地址校验仍保持异步加载。
+- 同一脚本要求 `swap-refresh-runtime-*.js` 存在，并沿其静态 import 图禁止 `errors-*` 与 `bsc-internal-aggregator-errors-*`；错误解释只能作为失败路径的动态依赖。
 - 同一脚本要求生产构建恰好生成 `evm-viem` 与 `evm-crypto` 两个 vendor
   chunk，组合 gzip 不超过 75KiB。
 - `pnpm run report:evm-runtime-experiments` 用 programmatic Vite build 比较

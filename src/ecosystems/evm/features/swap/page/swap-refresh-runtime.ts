@@ -1,6 +1,4 @@
 import type { Dispatch, StateUpdater } from 'preact/hooks';
-import { friendlyError } from '../../../domains/routefi/errors';
-import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import { createRouteFiQuoteRpcClient } from '../../../domains/routefi/onchain/quote-rpc-client';
 import type { FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
@@ -28,6 +26,7 @@ import {
 } from '../../../domains/wallet/swap-allowance-snapshot';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
+import { t } from '../../../../../shared/i18n';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
@@ -72,6 +71,7 @@ const handlerPriceClient = new HandlerTokenPriceClient();
 const allowancePeriodicCheckedAt = new Map<string, number>();
 
 let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
+let routeFiErrorRuntimePromise: Promise<typeof import('../../../domains/routefi/errors')> | undefined;
 
 function loadFinalQuoteRuntime() {
   finalQuoteRuntimePromise ??= import('./swap-final-quote-runtime').catch((error) => {
@@ -79,6 +79,14 @@ function loadFinalQuoteRuntime() {
     throw error;
   });
   return finalQuoteRuntimePromise;
+}
+
+function loadRouteFiErrorRuntime() {
+  routeFiErrorRuntimePromise ??= import('../../../domains/routefi/errors').catch((error) => {
+    routeFiErrorRuntimePromise = undefined;
+    throw error;
+  });
+  return routeFiErrorRuntimePromise;
 }
 
 async function readSwapPairBalances(input: {
@@ -316,29 +324,45 @@ export async function runSwapRefreshRuntime(
       else input.setPayAmount(previewInput(result.preview, input.tokenIn, input.tokenOut));
     };
 
-    const resetUnavailableQuote = (quoteError: unknown, requestKey: string) => {
-      if (control.isStopped()) return;
-      if (!isCurrentQuoteContext(requestKey)) return;
-      if (shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) return;
-      if (input.latestSwapStatusRef.current !== 'previewLoading' && input.previewKey === requestKey) return;
-      if (__DEV_EVENT_LOG__ && getRouteFiOnchainErrorCode(quoteError) === 'TOKEN_TO_TOKEN_NOT_ALLOWED') {
-        logDevEvent(
-          'quote',
-          'routefi:TOKEN_TO_TOKEN_NOT_ALLOWED',
-          () => ({
-            code: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
-            chainId: input.chainId,
-            quoteSide: input.pollingQuoteContext?.quoteSide,
-            tokenIn: input.pollingQuoteContext?.inputToken.address ?? input.tokenIn?.address,
-            tokenOut: input.pollingQuoteContext?.outputToken.address ?? input.tokenOut?.address,
-            requestKey,
-            message: quoteError instanceof Error ? quoteError.message : String(quoteError),
-            error: quoteError,
-          }),
-          'error',
-        );
+    const canResetUnavailableQuote = (requestKey: string): boolean => {
+      if (control.isStopped()) return false;
+      if (!isCurrentQuoteContext(requestKey)) return false;
+      if (shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) return false;
+      if (input.latestSwapStatusRef.current !== 'previewLoading' && input.previewKey === requestKey) return false;
+      return true;
+    };
+
+    const resetUnavailableQuote = async (quoteError: unknown, requestKey: string) => {
+      if (!canResetUnavailableQuote(requestKey)) return;
+      let message: string;
+      try {
+        const { friendlyError } = await loadRouteFiErrorRuntime();
+        message = friendlyError(quoteError);
+      } catch {
+        message = t('Quote failed. Try again later.');
       }
-      const message = friendlyError(quoteError);
+      if (!canResetUnavailableQuote(requestKey)) return;
+      if (__DEV_EVENT_LOG__) {
+        const { getRouteFiOnchainErrorCode } = await import('../../../domains/routefi/onchain/errors');
+        if (!canResetUnavailableQuote(requestKey)) return;
+        if (getRouteFiOnchainErrorCode(quoteError) === 'TOKEN_TO_TOKEN_NOT_ALLOWED') {
+          logDevEvent(
+            'quote',
+            'routefi:TOKEN_TO_TOKEN_NOT_ALLOWED',
+            () => ({
+              code: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
+              chainId: input.chainId,
+              quoteSide: input.pollingQuoteContext?.quoteSide,
+              tokenIn: input.pollingQuoteContext?.inputToken.address ?? input.tokenIn?.address,
+              tokenOut: input.pollingQuoteContext?.outputToken.address ?? input.tokenOut?.address,
+              requestKey,
+              message: quoteError instanceof Error ? quoteError.message : String(quoteError),
+              error: quoteError,
+            }),
+            'error',
+          );
+        }
+      }
       if (isTransientQuoteError(quoteError)) {
         // 运输层抖动时保留 current key 和最后一次可展示报价，让独立刷新任务继续重试。
         // 旧报价不可执行，但成功的备用节点响应会在下一轮重新写回预览和交易状态。
@@ -444,7 +468,7 @@ export async function runSwapRefreshRuntime(
         });
         applyQuoteRefreshResult(result, requestKey);
       } catch (quoteError) {
-        resetUnavailableQuote(quoteError, requestKey);
+        await resetUnavailableQuote(quoteError, requestKey);
       } finally {
         if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
       }
@@ -619,7 +643,7 @@ export async function runSwapRefreshRuntime(
         const displayError = aggregatorErrors
             ? new Error(aggregatorErrors.friendlyBscInternalAggregatorError(quoteError))
           : quoteError;
-        resetUnavailableQuote(displayError, requestKey);
+        await resetUnavailableQuote(displayError, requestKey);
       } finally {
         if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
       }
@@ -638,7 +662,7 @@ export async function runSwapRefreshRuntime(
         applyQuoteRefreshResult(result, requestKey);
       } catch (quoteError) {
         if (isAbortError(quoteError)) return;
-        resetUnavailableQuote(quoteError, requestKey);
+        await resetUnavailableQuote(quoteError, requestKey);
       } finally {
         control.quoteControllerRef.current = undefined;
         if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
