@@ -3,9 +3,9 @@
 更新时间：2026-08-15
 
 用途：保存 BSC 内盘聚合询价与交易合约的已确认事实、ABI 结构、只读主网验证结果和前端解释规则，
-供开发、测试和排障查询。本页不是功能上线声明；前端实现范围与发布门禁以
-[`../../plans/bsc-internal-market-aggregator-integration-plan.md`](../../plans/bsc-internal-market-aggregator-integration-plan.md)
-为准。
+供开发、测试和排障查询。本页不是功能上线声明；当前实现边界、固定规则和发布状态分别以
+[`../../frontend-reuse-guide.md`](../../frontend-reuse-guide.md)、[`../../project-rules.md`](../../project-rules.md)
+和 [`../../project-status.md`](../../project-status.md) 为准。
 
 ## 1. 资料解释与优先级
 
@@ -359,8 +359,8 @@ Route 缓存边界：
    `0x5c952063c7fc8610FFDB798152D69F0B9550762b`，其余当前聚合 ERC-20 输入授权给用户提供的 SwapExecutor。
 7. 所有含内盘 leg 的聚合 Exact Output 当前都不可用；FourMeme/OpenFour 只有实际募集币官方直连
    Exact Output 得以保留，Flap/Cheese 与 common-token 聚合路径必须锁定接收端。
-8. 当前只读验证足以解除“合约是否能询价”的方案阻塞，但不能替代 route-specific spender、Gas、钱包与
-   receipt 验收；第 12 节记录 FourMeme V2 卖出 spender 的纠正，第 13 节记录指定小额询价竞态。
+8. 当前只读验证足以解除“合约是否能询价”的方案阻塞，但其证据类型不能替代 route-specific spender、Gas、
+   钱包与 receipt 验收；第 12 节记录 FourMeme V2 卖出 spender 的纠正，第 13 节记录指定小额询价竞态。
 
 ## 11. 2026-08-15 实现后只读 smoke
 
@@ -388,8 +388,9 @@ runtime 完成实现后复核。脚本只允许 `eth_blockNumber`、`eth_getBloc
 `recent-common-fallback` 模式。该退化只影响可复现区块选择，不降低“双 RPC、同区块、逐结果一致、零写入”
 门禁，也不得把历史状态裁剪误判为聚合合约业务失败。
 
-该结果完成了当前买卖 common-token 与实际募集币矩阵的自动只读验收；仍不等于真实 ERC-20 approve、钱包签名、
-交易广播、receipt 或生产站点发布验收。
+该结果完成了当前买卖 common-token 与实际募集币矩阵的自动只读验收；该轮 smoke 本身不等于真实
+ERC-20 approve、钱包签名、交易广播、receipt 或生产站点发布验收。后续完整人工与发布验收已由用户于
+2026-08-15 确认完成，当前状态见 `project-status.md`。
 
 ## 12. 2026-08-15 FourMeme V2 卖出 spender 纠正
 
@@ -419,7 +420,7 @@ FinalQuote，也不得把 identity/protection 变化的内部控制码显示给�
 
 原始临时资料 `docs/tmp/bsc-internal-markets-v1-2026-08-14.md` 在资料归档时未保留为仓库文件；本文作为其
 整理后的事实源补回 FourMeme V2 直接授权 TokenManager 的规则。后续 allowance 类预检必须复查“用户输入
-代币 -> 当前路线 approvalSpender”，不得写死 Executor；真实授权和交易仍需用户另行明确批准。
+代币 -> 当前路线 approvalSpender”，不得写死 Executor；任何新增真实授权或交易仍需用户针对当次操作明确批准。
 
 ## 13. 2026-08-15 指定 0.0065 USDT 询价复核
 

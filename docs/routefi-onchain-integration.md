@@ -56,7 +56,8 @@ Input/Output selector 均存在，EIP-1967 implementation/admin/beacon 三槽均
 保持不变。Handler 现价、测税与固定 Route 验证均通过；Cheese Handler
 `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署、固定充值
 `0.001 BNB` 并通过 funded 测税验收，现已与 `bsc-handler-v5-cheese` 缓存身份原子写入当前
-Profile。旧地址只保留在迁移记录和受门禁保护的待执行提取工具中。
+Profile。旧地址只保留在已完成迁移记录和受门禁保护的防重放工具中，其 `0.001 BNB` 已提取并由
+双 RPC 回读为零。
 
 当前 Base 与 Ethereum，以及最近一次 Arbitrum、PGP 与 X Layer 迁移使用的 RouteFi 地址均由用户提供并由用户确认；依照迁移要求，仓库未对这些新地址执行链上复核，并沿用既有 ABI。X Layer 的历史固定区块证据仅对应此前部署和既有 Adapter，不作为当前 QuoteEngine/SwapExecutor 的验证结论。其官方 Uniswap V3
 Swap venue 使用 Adapter `0x9e097dCE445dA9F267993789252Df48cfBffADc6`。Factory、SwapRouter02、
@@ -120,7 +121,7 @@ Exact Input：
 4. ERC-20 在没有历史偏好时默认关闭精准授权，仅 allowance 不足时授权 `uint256.max`；已有用户保留既有设置。开启精准授权后，`required <= allowance <= required + floor(required / 10)` 时复用，区间外向 `SwapExecutor` 覆盖 required。
 5. 使用同一固定 Route 调用 `swapExactInputWithRoute`；原生币输入时 `value=amountIn`。
 
-### BSC 账户实际到账自动滑点（首期）
+### BSC 账户实际到账自动滑点
 
 仅在 BSC（56）RouteFi Exact Input 且用户开启自动滑点时，报价准备阶段会复用当前 executable
 quote 和 allowance snapshot，在现有 Swap refresh lane 中动态加载账户模拟：以当前连接账户为
@@ -163,6 +164,9 @@ recipient、seed quote、配置版本、allowance context/revision 与 `Q`。有
 本次缓存提交修正后，同一页面输入 `1` 的新结果在 `12.55%`、`12.53%` 间随成功重验正常更新；
 连续 37 秒共 74 次采样未出现 Handler `7.97%` 回退，交易按钮始终 enabled 且保持高滑点 CTA，
 没有模拟 loading、详情诊断项或项目自身 console error。浏览器回归未点击交易按钮、未拉起钱包。
+
+用户于 2026-08-15 确认生产构建、recipient 与自动开关、授权后重验、真实小额交易和发布验收
+全部完成。仓库只保留当前行为结论，不保存测试账户、签名或临时交易载荷。
 
 Exact Output：
 

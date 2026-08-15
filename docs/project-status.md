@@ -21,8 +21,8 @@
   价格和测税验收。仓库 Handler Profile 已原子切换到该地址及 `bsc-handler-v5-cheese` 缓存身份；
   本地 Control Chrome 已使用真实 BSC RPC 完成 Cheesepad 买入、卖出、详情和移动端只读联调。
   用户于 2026-08-15 确认自 `2026-08-14T00:46:57+08:00` 切换后稳定运行无异常；切换前 Handler
-  的 `0.001 BNB` 随后按独立新鲜预览提取并由双 RPC 回读为零。正式发布和发布后生产只读回归仍需
-  以独立外部证据为准。
+  的 `0.001 BNB` 随后按独立新鲜预览提取并由双 RPC 回读为零。同日用户确认 Cheese Handler
+  接入计划及生产回归全部完成，计划已收口删除。
 - FourMeme / Flap 已实现募集币与 BNB 双向内盘结算：首次识别仍自动切实际募集币，之后允许显式
   选择 BNB，BNB 路径使用官方 Helper/Portal 单交易执行并在提交前重报价；Flap 全路径和 FourMeme
   原生桥接仅支持 Exact Input。实现不需要修改或部署 Handler，也未增加可见说明文案；用户已于
@@ -42,15 +42,15 @@
   本地最小接收重投影、官方同币对受限回退、授权管理、固定 Route FinalQuote、单元测试、mock E2E 和
   主网只读 smoke 均已接入。2026-08-15 双 RPC 在共同区块 `115938048`（哈希
   `0x92706fc6e629fbda4b9ecf88b157ca92763720ff31ada5d72ddbdb90bd08e342`）对 25 组买卖 common/实际募集币
-  路线得到一致成功结果，全程链上写入为 0；尚未执行需要用户钱包签名的小额真实授权与交易，也未发布到
-  生产站点。
+  路线得到一致成功结果，全程链上写入为 0。用户于 2026-08-15 确认后续真实钱包、生产发布与稳定性
+  验收均已完成；仓库不长期保存账户、签名或临时交易载荷。
 - 2026-08-15 针对 FourMeme 内盘代币 `0xa342FAEe36756f318EEfAd8Fb52136Ca1f364444 -> USDT`
   的真实页面故障已重新定位：此前把 Executor `ERC20: insufficient allowance` 误判为合约下游授权阻塞；
   两个独立 BSC RPC 的 `Helper3.trySell(token, 1e18)` 均返回 TokenManager2
   `0x5c952063c7fc8610FFDB798152D69F0B9550762b`，确认 FourMeme V2 要求用户直接授权官方 TokenManager。
   前端现把 route-specific spender 绑定到 intent、cache、allowance、FinalQuote 和授权 calldata，配置及缓存
   schema 已升级。Control Chrome 对同一代币输入 `1` 卖到 USDT 已成功展示完整路线和“授权 女大”CTA；
-  全程未点击授权、未签名或广播，真实小额交易仍待用户明确批准。
+  该次故障复现本身未点击授权、未签名或广播，后续聚合计划的真实钱包验收已由用户确认完成。
 - 2026-08-15 指定 `0.0065 USDT -> 0x6cB37895FCd588E1a4B812431Cb44435dD637777` 的合约
   询价在两个 BSC RPC 上各连续三次成功。页面的间歇性不可用来自快速改额时 100ms 后台 Route 发现与前台
   报价共用 single-flight lane，后台任务替换前台请求后又被错误映射为业务失败。现已隔离前后台优先级并把
@@ -104,26 +104,26 @@
 ## 发布与验收结论
 
 此前文档中保留的 Ethereum、Arbitrum One、PGP、X Layer、BSC V2 子母代币路由、
-Robinhood 主网接入、七链 Handler 现价精度迁移、FourMeme / Flap BNB 双向内盘、公告后端和
-静态 JSON 文本国际化 v2 前端计划均已实施；
+Robinhood 主网接入、七链 Handler 现价精度迁移、FourMeme / Flap BNB 双向内盘、BSC Cheese
+Handler、BSC 内盘聚合、RouteFi 账户动态税与实际到账保护、公告后端和静态 JSON 文本国际化 v2
+前端计划均已实施；
 完成计划已从 `plans/` 删除。静态文本国际化后端 v2 数据契约仍单独标记为待后端实现。
 用户已于 2026-08-04 确认既有逐链人工验收清单完成且结果无误。
 Robinhood 当前人工清单见
 [`manual-verification/robinhood-mainnet.md`](manual-verification/robinhood-mainnet.md)，
-只追踪尚未写入仓库的真实签名交易与生产发布证据，不再代表代码实现未完成。当前另有
-[`EVM Swap 内嵌持仓收益模块计划`](plans/evm-swap-holdings-profit-module-plan.md)和
-[`RouteFi 账户动态税与实际到账保护计划`](plans/evm-account-aware-dynamic-output-protection-plan.md)，
-前者尚未修改对应业务代码；后者已完成 BSC RouteFi Exact Input 首期前端实现、自动化验证和
-本地真实网页只读样本：样本代币卖出到 USDT、输入 `1`/`100` 时均得到 `11.08%` 账户动态扣除
-与 `12.08%` 自动滑点，未弹签名、未发送交易；当前交易详情在成功只读模拟快照存在时会于“税率”
-下方显示扣除既有模拟税率滑点后的“代币交易附加税”，不暴露来源、原始 Q/A 或账户动态扣除原值。
-生产发布、授权后重验及真实小额交易验收待执行，
-且未修改合约、ABI 或生产地址配置。本次静默刷新回归的当前链上结果为 `12.49%（自动）`，
-连续 18 秒采样期间 CTA 与滑点展示稳定，项目自身 console error 为零。
+只追踪尚未写入仓库的真实签名交易与生产发布证据，不再代表代码实现未完成。当前只保留
+[`EVM Swap 内嵌持仓收益模块计划`](plans/evm-swap-holdings-profit-module-plan.md)，尚未修改对应业务代码。
+RouteFi 账户动态税与实际到账保护已完成 BSC RouteFi Exact Input 前端实现、自动化和真实网页验收：
+样本代币卖出到 USDT、输入 `1`/`100` 时均得到 `11.08%` 账户动态扣除与 `12.08%` 自动滑点，未弹签名、
+未发送交易；交易详情在成功只读模拟快照存在时会于“税率”下方显示扣除既有模拟税率滑点后的
+“代币交易附加税”，不暴露来源、原始 Q/A 或账户动态扣除原值。用户于 2026-08-15 确认生产发布、
+授权后重验和真实小额交易验收全部完成；仓库未修改合约、ABI 或生产地址配置，也不保存账户、签名
+或临时交易载荷。本次静默刷新回归的当前链上结果为 `12.49%（自动）`，连续 18 秒采样期间 CTA 与
+滑点展示稳定，项目自身 console error 为零。
 
 | 网络 | 生产能力 | Handler | 当前结论 |
 | --- | --- | --- | --- |
-| BSC（56） | RouteFi、FourMeme/OpenFour/Flap/Cheese、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 当前仓库 Profile：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；已提取历史旧 Handler：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算与主网小额钱包验收完成；Cheese 新 Handler 已部署、充值并切入仓库配置，用户确认稳定期无异常；旧 Handler `0.001 BNB` 已提取并回读为零 |
+| BSC（56） | RouteFi、FourMeme/OpenFour/Flap/Cheese、内盘聚合、账户实际到账保护、Native Wrap、`evm-v2-child`；PancakeSwap/FST/Uniswap V2/V3 Liquidity；科学计数现价 V2 | 当前仓库 Profile：`0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309`；已提取历史旧 Handler：`0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8`；独立 V2 Routing Handler：`0xa270A777C2E834719b3311f929eDA4160F4AA7F8` | FourMeme/Flap BNB 双向结算、内盘聚合、账户实际到账保护与主网钱包验收完成；Cheese 新 Handler 已部署、充值并切入仓库配置，用户确认稳定期及生产回归无异常；旧 Handler `0.001 BNB` 已提取并回读为零 |
 | Base（8453） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x74e2E2B6e9213031Ee5f47aBB2c0828Eb3597042` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
 | Ethereum（1） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0xE1710aFa506B405F99A8c6800087a63aab00148D` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
 | Arbitrum One（42161） | RouteFi；Uniswap V2/V3 Liquidity；科学计数现价 V2 | `0x44A47a0e5Ddc5CDCBaC4Dbdd3259C3381D4E76f3` | 价格 V2 已部署、固定充值、真实余额门禁与前端切换通过；上一版 Handler 主币已提取并回读为零 |
@@ -234,7 +234,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   只支持 Exact Input。OpenFour 仅为 wrapped-native 募集池提供原生结算，报价与提交前重报价都校验
   Core/Tool/账户/路线 execution identity，并在买入路径执行 Vault 转账只读探针。Cheese Exact Input 的 BNB/ERC-20
   募集币、官方报价、详情、授权和交易分支已在代码中完成；当前仓库 Handler Profile 已能返回
-  kind `4` 并进入 Cheese，正式发布证据仍待记录。
+  kind `4` 并进入 Cheese，用户已确认发布与生产回归完成。
   各内盘募集币、方向税率和可交易状态以链上合约为事实源。Native 与 wrapped native 使用 WETH9
   直连；Cheese 例外地严格按池 `quoteToken` 匹配，非零 WBNB 仍按 ERC-20 处理。内盘主币与
   实际募集币均非常用币时，提交前重新报价继续使用内盘 fee mode，不再触发 RouteFi 的常用币门禁。
@@ -260,9 +260,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   失效。详情不展示模拟来源、原始 Q/A 或账户动态扣除原值；成功快照（含同身份 last-known-good）
   存在时在“税率”下方显示“代币交易附加税”，值为账户模拟自动滑点减既有模拟税率自动滑点，差值不小于 0；
   blocked、从未成功或不适用时隐藏。本地真实 BSC 静默刷新回归已记录。本次修正前的 37 秒/74 次网页
-  采样未出现 Handler 回退，CTA 始终 enabled；生产
-  发布、授权后重验和真实小额
-  交易仍待验收。
+  采样未出现 Handler 回退，CTA 始终 enabled；用户已确认生产发布、授权后重验和真实小额交易验收完成。
 - EVM 代币选择支持常用、远程、自定义和榜单来源，地址展示使用 EIP-55；
   历史币对、余额、metadata、风险、K 线和交易缓存均按链及完整上下文隔离。
 - X Layer 常用代币固定为 OKB、WOKB、USDT 与 USD₮0，默认币对为
@@ -452,13 +450,13 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   `0x3164f5a9ec0355b5de80c7f6609fc7f9c5cb1075ce66d408b5ecf781d391f58b` 在 BSC block
   `115728638` 向新 Handler 精确转入 `0.001 BNB`；真实余额、RouteFi/内盘价格、KELL
   internal/routed 测税和提款权限 `eth_call` 均通过，验收前后余额不变。
-- P3/P4 阶段只完成部署、充值和只读验收；P5 随后完成待发布 Profile 切换和本地真实 RPC
-  联调。旧 Handler 提现已于 2026-08-15 作为独立任务执行；真实 Cheese 买卖和正式发布证据仍未记录。
+- P3/P4 阶段完成部署、充值和只读验收；P5 随后完成 Profile 切换和本地真实 RPC 联调。旧 Handler
+  提现已于 2026-08-15 作为独立任务执行，用户同日确认完整计划及生产回归已经完成。
 
 ### 2026-08-15 BSC Cheese 稳定确认与旧 Handler 提取
 
 - 用户确认从 `2026-08-14T00:46:57+08:00` 开始的稳定期运行无异常，迁移清单据此记录超过
-  24 小时的稳定窗口；该确认不替代正式发布或生产只读回归的独立证据。
+  24 小时的稳定窗口；用户于 2026-08-15 进一步确认发布及生产只读回归完成。
 - 旧 Handler `0x0BD9D995703c0a28C355435Fe8daBbC6603b79E8` 经双 RPC 核对 chainId `56`、owner、
   runtime hash、`0.001 BNB` 余额及 EIP-1967 空代理槽，并由 owner 对 `withdrawAllBNB()` 完成
   `eth_call` 模拟。用户确认的新鲜预览哈希为

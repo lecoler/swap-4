@@ -1,6 +1,6 @@
 # MuskSwap
 
-MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base/Ethereum/Arbitrum/PGP/X Layer/Robinhood Handler 合约；仓库已接入七条 EVM 链的 Profile、RPC 与网络入口。Robinhood Chain 主网接入计划已经完成实现，当前尚未实施或仍有后续阶段的开发计划统一列在 [`docs/README.md`](docs/README.md)，其中包括 EVM Swap 内嵌持仓收益模块和 RouteFi 账户动态税与实际到账保护；各网络的当前生产发布与人工验收状态以 [`docs/project-status.md`](docs/project-status.md) 为准。生产站点不依赖自建报价或签名后端。
+MuskSwap 是使用 Preact、TypeScript 和 Vite 构建的静态 Web3 前端，当前包含 EVM、Solana 兑换、流动性管理、交易记录，以及按链维护的 BSC/Base/Ethereum/Arbitrum/PGP/X Layer/Robinhood Handler 合约；仓库已接入七条 EVM 链的 Profile、RPC 与网络入口。Robinhood Chain 主网接入计划已经完成实现，当前尚未实施的开发计划统一列在 [`docs/README.md`](docs/README.md)，目前为 EVM Swap 内嵌持仓收益模块；各网络的当前生产发布与人工验收状态以 [`docs/project-status.md`](docs/project-status.md) 为准。生产站点不依赖自建报价或签名后端。
 
 ## 本地开发
 
@@ -162,7 +162,7 @@ Git 检查点或前端构建。GoPlus 与 GeckoTerminal 使用代码内固定的
 | `test:handler:arbitrum-withdraw` | 测试 Arbitrum 外部部署地址配置以及 ETH/ERC-20 提款脚本保护。 |
 | `test:handler:pgp-withdraw` | 测试 PGP 空/外部部署记录以及 PGA/ERC-20 提款脚本的双重地址确认保护。 |
 | `test:handler:xlayer-withdraw` | 测试 X Layer 空/外部部署记录以及 OKB/ERC-20 提款脚本的双重地址确认保护。 |
-| `test:handler-withdraw-batch` | 测试 Handler 旧主币暂存队列、BSC Cheese 待提取项、其余已完成迁移记录、native-only 参数与批量执行源码锁。 |
+| `test:handler-withdraw-batch` | 测试 Handler 旧主币迁移记录、已完成的 BSC Cheese 提取项、native-only 参数、防重放状态与批量执行源码锁。 |
 | `withdraw:handler-bnb` | 读取 `ca/bsc/.env`，校验 BSC、合约、owner 和显式确认后发送 `withdrawAllBNB` 交易。该命令会产生真实链上写入，只能由合约 owner 谨慎执行。 |
 | `withdraw:handler:base` | 只从 `ca/base/.env` 读取 Base RPC 与 owner 私钥，从版本化外部部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后发送提款交易。 |
 | `withdraw:handler:ethereum` | 只从 `ca/ethereum/.env` 读取 Ethereum RPC 与 owner 私钥，从版本化部署记录读取 Handler 地址；完成链、bytecode、owner、余额与模拟校验后才允许发送提款交易。 |

@@ -42,7 +42,7 @@ pnpm run validate:handler:bsc:v2-usd-price
 
 ## 现有 Handler
 
-`Handler` 是 BSC-only 的展示辅助合约，用于批量检测代币池子类型、批量读取 RouteFi / FourMeme / OpenFour / Flap 的参考现价，并通过 `eth_call/staticCall` 模拟目标 token 的买税、卖税和转账税。当前源码在既有枚举尾部追加了尚未部署的 `CHEESE = 4` 池识别和储备 spot 现价候选。
+`Handler` 是 BSC-only 的展示辅助合约，用于批量检测代币池子类型、批量读取 RouteFi / FourMeme / OpenFour / Flap / Cheese 的参考现价，并通过 `eth_call/staticCall` 模拟目标 token 的买税、卖税和转账税。当前源码在既有枚举尾部追加的 `CHEESE = 4` 池识别和储备 spot 现价已部署并由前端启用。
 
 ## 部署文件
 
@@ -96,8 +96,9 @@ internal/routed 测税均通过，验证用 `eth_call` 未改变余额。
 `bsc-handler-cheese-v1` 已记录上述部署与充值事实；当前前端 Profile 已切换到新地址和
 `bsc-handler-v5-cheese`。用户于 2026-08-15 确认稳定期无异常后，旧 Handler 的 `0.001 BNB`
 已通过交易 `0x24650d74a85390e524e34566e9f402c157da247d35db8833ccae83c53fcf1536`
-在 BSC block `116066327` 提取至 owner，双 RPC 回读余额为零。详细边界与结果见
-[`../../docs/plans/bsc-cheese-handler-integration-plan.md`](../../docs/plans/bsc-cheese-handler-integration-plan.md)。
+在 BSC block `116066327` 提取至 owner，双 RPC 回读余额为零。当前边界与结果见
+[`../../docs/project-status.md`](../../docs/project-status.md) 和
+[`../../docs/routefi-onchain-integration.md`](../../docs/routefi-onchain-integration.md)。
 
 ### 上一个科学计数精度 V2 生产部署
 
