@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
 import { buildBscInternalAggregatorIntent } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-intent';
 import { appendBscInternalMarketLeg } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-route';
@@ -7,6 +7,7 @@ import {
   clearBscInternalAggregatorRouteCacheForTests,
   getBscInternalAggregatorRouteCacheEntry,
   requestBscInternalAggregatorSeed,
+  runBscInternalAggregatorBackgroundSingleFlight,
   runBscInternalAggregatorUserSingleFlight,
   setBscInternalAggregatorRouteCacheEntry,
 } from '../../src/ecosystems/evm/features/swap/quote/bsc-internal-aggregator-route-cache';
@@ -62,7 +63,8 @@ describe('BSC 内盘聚合 Route cache', () => {
       baselineAmountIn: 1n,
       baselineAmountOut: 2n,
       baselineSettlementAmountIn: 3n,
-      entrySchemaVersion: 2,
+      entrySchemaVersion: 3,
+      approvalSpender: context.approvalSpender,
     });
     expect(cached).not.toHaveProperty('amountOutMin');
     expect(cached).not.toHaveProperty('recipient');
@@ -94,6 +96,55 @@ describe('BSC 内盘聚合 Route cache', () => {
     expect(guards[1]?.()).toBe(true);
     latest.resolve('third');
     await expect(third).resolves.toBe('third');
+  });
+
+  it('前台报价占用 lane 时跳过后台发现，不得 supersede 当前金额请求', async () => {
+    const { context } = cacheFixture();
+    const foregroundDone = deferred<string>();
+    const foreground = runBscInternalAggregatorUserSingleFlight(
+      context,
+      'foreground:0.0065',
+      async () => foregroundDone.promise,
+    );
+    await Promise.resolve();
+    const backgroundTask = vi.fn(async () => 'background');
+
+    await expect(runBscInternalAggregatorBackgroundSingleFlight(
+      context,
+      'background:best-route',
+      backgroundTask,
+    )).resolves.toBeUndefined();
+    expect(backgroundTask).not.toHaveBeenCalled();
+
+    foregroundDone.resolve('foreground');
+    await expect(foreground).resolves.toBe('foreground');
+  });
+
+  it('后台发现先运行时，后续前台报价保留为 pending 且不会被第二个后台任务替换', async () => {
+    const { context } = cacheFixture();
+    const backgroundDone = deferred<string>();
+    const background = runBscInternalAggregatorBackgroundSingleFlight(
+      context,
+      'background:first',
+      async () => backgroundDone.promise,
+    );
+    await Promise.resolve();
+    const foreground = runBscInternalAggregatorUserSingleFlight(
+      context,
+      'foreground:0.0065',
+      async () => 'foreground',
+    );
+    const skippedTask = vi.fn(async () => 'background:second');
+
+    await expect(runBscInternalAggregatorBackgroundSingleFlight(
+      context,
+      'background:second',
+      skippedTask,
+    )).resolves.toBeUndefined();
+    expect(skippedTask).not.toHaveBeenCalled();
+    backgroundDone.resolve('background:first');
+    await expect(background).resolves.toBe('background:first');
+    await expect(foreground).resolves.toBe('foreground');
   });
 
   it('新用户请求 supersede 已运行 seed，迟到 seed 不再具备写入资格', async () => {

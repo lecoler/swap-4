@@ -8,6 +8,7 @@ import {
   deleteBscInternalAggregatorRouteCacheEntry,
   getBscInternalAggregatorRouteCacheEntry,
   requestBscInternalAggregatorSeed,
+  runBscInternalAggregatorBackgroundSingleFlight,
   runBscInternalAggregatorUserSingleFlight,
   setBscInternalAggregatorRouteCacheEntry,
   type BscInternalAggregatorRouteCacheContext,
@@ -41,6 +42,7 @@ import {
 } from './bsc-internal-aggregator-types';
 import { canFallbackBscInternalAggregatorToOfficial } from './bsc-internal-aggregator-errors';
 import { reprojectBscInternalAggregatorProtection } from './bsc-internal-aggregator-protection';
+import { resolveBscInternalAggregatorApprovalSpender } from './bsc-internal-aggregator-intent';
 
 const QUOTE_TTL_MS = 15_000;
 const RECENT_ROUTE_DISCOVERY_REUSE_MS = 1_000;
@@ -57,6 +59,11 @@ function assertProfileIdentity(
   profile: BscInternalAggregatorProfile,
   intent: BscInternalAggregatorIntent,
 ): void {
+  const approvalSpender = resolveBscInternalAggregatorApprovalSpender({
+    profile,
+    kind: intent.kind,
+    direction: intent.direction,
+  });
   if (
     !profile.enabled
     || profile.chainId !== 56
@@ -66,6 +73,7 @@ function assertProfileIdentity(
     || !sameAddress(profile.contracts.quoteEngine, intent.quoteEngineAddress)
     || !sameAddress(profile.contracts.swapExecutor, intent.swapExecutorAddress)
     || !sameAddress(profile.contracts.approvalSpender, intent.swapExecutorAddress)
+    || !sameAddress(approvalSpender, intent.approvalSpenderAddress)
     || !sameAddress(profile.contracts.internalMarketAdapter, intent.adapterAddress)
     || profile.venues[intent.kind].venueKey.toLowerCase() !== intent.venueKey.toLowerCase()
   ) throw new Error('BSC_INTERNAL_AGGREGATOR_CONFIG_CHANGED');
@@ -401,7 +409,7 @@ export async function refreshBscInternalAggregatorBestRoute(input: {
     input.context.account?.toLowerCase() ?? '',
     'best-route',
   ].join('|');
-  const outcome = await runBscInternalAggregatorUserSingleFlight(
+  const outcome = await runBscInternalAggregatorBackgroundSingleFlight(
     cacheContext,
     requestIdentity,
     async (isLatest) => {
@@ -419,7 +427,7 @@ export async function refreshBscInternalAggregatorBestRoute(input: {
     },
   );
   assertNotAborted(input.signal);
-  return outcome.latest;
+  return outcome?.latest === true;
 }
 
 function executableIdentity(input: {
@@ -452,6 +460,7 @@ function executableIdentity(input: {
     input.intent.adapterDataHash.toLowerCase(),
     input.intent.quoteEngineAddress.toLowerCase(),
     input.intent.swapExecutorAddress.toLowerCase(),
+    input.intent.approvalSpenderAddress.toLowerCase(),
     input.intent.capabilityRevision,
     input.intent.configVersion,
     input.route.routeHash.toLowerCase(),
@@ -557,7 +566,7 @@ export async function tryQuoteBscInternalAggregator(input: {
     previewAmountOutMin: localProtection.amountOutMin,
     quoteEngine: profile.contracts.quoteEngine,
     swapExecutor: profile.contracts.swapExecutor,
-    approvalSpender: profile.contracts.approvalSpender,
+    approvalSpender: intent.approvalSpenderAddress,
     adapter: profile.contracts.internalMarketAdapter,
     venueKey: intent.venueKey,
     adapterDataHash: intent.adapterDataHash,

@@ -12,7 +12,7 @@ import {
 } from './swap-cache-database';
 
 const RECORD_ID = 'routes';
-const SCHEMA_VERSION = 2;
+const SCHEMA_VERSION = 3;
 const MAX_ENTRIES = 64;
 const UNUSED_RETENTION_MS = 30 * 24 * 60 * 60 * 1_000;
 const REFRESH_COOLDOWN_MS = 30_000;
@@ -39,6 +39,7 @@ export interface BscInternalAggregatorRouteCacheContext {
   adapterDataHash: string;
   quoteEngine: string;
   swapExecutor: string;
+  approvalSpender: string;
   protocolType: 7;
   feeMode: 0;
   quoteSide: 'exactIn';
@@ -129,6 +130,7 @@ export function buildBscInternalAggregatorRouteCacheContext(
     adapterDataHash: normalize(intent.adapterDataHash),
     quoteEngine: normalize(intent.quoteEngineAddress),
     swapExecutor: normalize(intent.swapExecutorAddress),
+    approvalSpender: normalize(intent.approvalSpenderAddress),
     protocolType: 7,
     feeMode: 0,
     quoteSide: 'exactIn',
@@ -144,6 +146,7 @@ function isValidEntry(value: unknown): value is BscInternalAggregatorRouteCacheE
     && typeof entry.key === 'string'
     && entry.chainId === 56
     && typeof entry.kind === 'string'
+    && typeof entry.approvalSpender === 'string'
     && (entry.direction === 'buy' || entry.direction === 'sell')
     && typeof entry.route === 'object'
     && Array.isArray(entry.route?.legs)
@@ -319,6 +322,20 @@ export function runBscInternalAggregatorUserSingleFlight<T>(
     lane.pending = request;
   }
   return promise as Promise<T>;
+}
+
+/**
+ * 后台最优路线发现只能在用户报价 lane 空闲时启动，不能排队后替换当前金额的前台报价。
+ * 检查与占用在同一同步调用栈完成，避免 100ms 后台任务和金额输入刷新互相 supersede。
+ */
+export function runBscInternalAggregatorBackgroundSingleFlight<T>(
+  context: BscInternalAggregatorRouteCacheContext,
+  requestIdentity: string,
+  task: (isLatest: () => boolean) => Promise<T>,
+): Promise<T | undefined> {
+  const lane = userLanes.get(context.key);
+  if (lane?.active || lane?.pending) return Promise.resolve(undefined);
+  return runBscInternalAggregatorUserSingleFlight(context, requestIdentity, task);
 }
 
 function nextContextGeneration(contextKey: string): number {

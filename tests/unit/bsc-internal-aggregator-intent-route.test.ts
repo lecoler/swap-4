@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { keccak256 } from 'viem';
+import { getAddress, keccak256 } from 'viem';
 import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
 import { BSC_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/tokens';
 import { BSC_WBNB_ADDRESS } from '../../src/ecosystems/evm/config/chain-addresses';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import { getFourMemeContracts } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-contracts';
 import {
   buildBscInternalAggregatorIntent,
   buildBscInternalAggregatorIntentKey,
@@ -45,6 +46,40 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
       settlementRouteTokenAddress: BSC_WBNB_ADDRESS,
     });
     expect(buildBscInternalAggregatorIntentKey(intent)).toContain('bsc-internal-aggregator-v1');
+  });
+
+  it('FourMeme V2 卖出绑定官方 TokenManager，其余聚合输入继续绑定 Executor', () => {
+    const tokenManager = getAddress(getFourMemeContracts(56)!.contract);
+    const sellIntent = buildBscInternalAggregatorIntent({
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: true },
+      inputToken: token(main, 'MAIN'),
+      outputToken: token(raised, 'RAISED'),
+      actualRaisedTokenAddress: raised,
+      capabilityRevision: 'fourmeme:sell:revision',
+      quoteSide: 'exactIn',
+    })!;
+    const buyIntent = buildBscInternalAggregatorIntent({
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+      inputToken: token(raised, 'RAISED'),
+      outputToken: token(main, 'MAIN'),
+      actualRaisedTokenAddress: raised,
+      capabilityRevision: 'fourmeme:buy:revision',
+      quoteSide: 'exactIn',
+    })!;
+
+    expect(sellIntent.approvalSpenderAddress).toBe(tokenManager);
+    expect(buyIntent.approvalSpenderAddress).toBe(
+      BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor,
+    );
+    expect(buildBscInternalAggregatorIntentKey(sellIntent)).toContain(tokenManager.toLowerCase());
+    expect(buildBscInternalAggregatorIntentKey(sellIntent)).not.toBe(
+      buildBscInternalAggregatorIntentKey({
+        ...sellIntent,
+        approvalSpenderAddress: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor,
+      }),
+    );
   });
 
   it('OpenFour 开启 proof 要求时 fail closed，关闭时编码 options/proof', () => {

@@ -30,7 +30,11 @@
 | 角色 | 地址 | 前端用途 |
 | --- | --- | --- |
 | QuoteEngine | `0xD50E39f91DBEB9C0b017DB359F3497A23E841BE2` | 普通段路线发现、固定完整路线询价、Route hash |
-| SwapExecutor | `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F` | 固定路线交易 target；普通 ERC-20 approval spender |
+| SwapExecutor | `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F` | 所有聚合交易 target；common token 买入及非 FourMeme 卖出的默认 ERC-20 approval spender |
+
+FourMeme V2 聚合卖出的 approval spender 是官方 TokenManager2
+`0x5c952063c7fc8610FFDB798152D69F0B9550762b`；交易 target 仍为 SwapExecutor。该地址已在 BSC 官方
+内盘 spender 注册表中收录，不是新增聚合入口合约。
 
 2026-08-14 的 BSC 只读复核确认：两个地址 checksum 有效、均有非空 runtime code，大小分别为
 `19,079` 和 `23,821` bytes。
@@ -243,15 +247,19 @@ Exact Input 的 `QuoteParams.amountOut` 固定为 `0`。`feeMode` 使用聚合�
 - Native BNB 输出：`QuoteParams.tokenOut` 使用零地址；Route 边界使用 canonical WBNB；交易不携带
   `value`，输入内盘主代币按 ERC-20 授权。
 - WBNB：QuoteParams 与 Route 都使用 WBNB 地址；`msg.value = 0`；按普通 ERC-20 授权。
-- 其他 ERC-20：普通 approval spender 是 SwapExecutor
+- common token 买入及 OpenFour、Flap、Cheese 卖出：approval spender 是 SwapExecutor
   `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`。
+- FourMeme V2 卖出：approval spender 是官方 TokenManager2
+  `0x5c952063c7fc8610FFDB798152D69F0B9550762b`，交易 target 仍是聚合 SwapExecutor。该地址必须进入
+  intent、Route cache、allowance snapshot、FinalQuote 与提交身份，不能把交易 target 当成通用 spender。
 - QuoteEngine 和 Adapter 不是用户 ERC-20 spender，不得加入授权管理。
 - recipient 固定为当前连接账户；deadline 复用项目 EVM 全局交易策略。
 - 最终只调用 `swapExactInputWithRoute`，其 `params`、Route、`userMinOut` 必须来自同一次提交前固定
   Route 重报价。
 
-聚合卖出的输入内盘主代币授权给聚合 Executor。FourMeme/OpenFour 实际募集币官方直连及其他受限
-回退仍按项目现有官方 spender 规则处理，不能与聚合 Executor allowance 混用。
+聚合卖出的输入始终是内盘主代币，但 spender 取决于平台执行机制。FourMeme V2 聚合卖出直接授权给
+TokenManager2；其他当前聚合卖出授权给 Executor。FourMeme/OpenFour 实际募集币官方直连及其他受限
+回退仍按项目现有官方 spender 规则处理，不能与聚合路线的 allowance 混用。
 
 ## 8. 金额、滑点、费用与缓存
 
@@ -272,6 +280,8 @@ Route 缓存边界：
 - cache hit 后仍按当前金额执行 `quoteRouteExactInput()`；
 - 金额稳定 100ms 后后台发现当前金额最优 Route，成功后立即触发同一当前 quote key 的固定 Route 重报价并
   应用；迟到金额结果不得写回页面；
+- 后台 Route 发现只能在前台金额报价 lane 空闲时启动，不能排队、替换或取消当前金额的前台报价；被新金额
+  替换的调度请求属于控制流，不得映射为“内盘聚合询价暂不可用”或清空最新报价；
 - 同一金额随后最多每 30 秒静默重发现一次，且不改变已 claim 的提交快照；
 - 前端不设置三跳上限，四跳及更多 Route 按 ABI `uint8` 边界校验，总 `poolHopCount` 最大为 255。
 
@@ -345,12 +355,12 @@ Route 缓存边界：
 3. 完整 Route 必须 `hashRoute()` 后再用 `quoteRouteExactInput()` 报价，提交使用同一路线快照。
 4. 实际募集币与平台状态继续由现有官方内盘 runtime 动态读取。
 5. raw `amountOutMin` 固定 90% 只供诊断；UI、FinalQuote 和 calldata 使用项目共享本地公式。
-6. Native BNB 不授权；ERC-20 只授权给用户提供的 SwapExecutor。
+6. Native BNB 不授权；ERC-20 使用路线解析出的 spender。FourMeme V2 卖出授权给官方 TokenManager2
+   `0x5c952063c7fc8610FFDB798152D69F0B9550762b`，其余当前聚合 ERC-20 输入授权给用户提供的 SwapExecutor。
 7. 所有含内盘 leg 的聚合 Exact Output 当前都不可用；FourMeme/OpenFour 只有实际募集币官方直连
    Exact Output 得以保留，Flap/Cheese 与 common-token 聚合路径必须锁定接收端。
-8. 当前只读验证足以解除“合约是否能询价”的方案阻塞，但不能证明所有 ERC-20 卖出路线均可执行；
-   第 12 节已记录一条当前卖出路线的下游 allowance 阻塞。修复后仍需用户另行授权的小额真实交易和
-   生产发布验收。
+8. 当前只读验证足以解除“合约是否能询价”的方案阻塞，但不能替代 route-specific spender、Gas、钱包与
+   receipt 验收；第 12 节记录 FourMeme V2 卖出 spender 的纠正，第 13 节记录指定小额询价竞态。
 
 ## 11. 2026-08-15 实现后只读 smoke
 
@@ -381,20 +391,43 @@ runtime 完成实现后复核。脚本只允许 `eth_blockNumber`、`eth_getBloc
 该结果完成了当前买卖 common-token 与实际募集币矩阵的自动只读验收；仍不等于真实 ERC-20 approve、钱包签名、
 交易广播、receipt 或生产站点发布验收。
 
-## 12. 2026-08-15 FourMeme 卖出执行预检
+## 12. 2026-08-15 FourMeme V2 卖出 spender 纠正
 
 用户报告内盘代币 `0xa342FAEe36756f318EEfAd8Fb52136Ca1f364444` 卖出到 USDT 时，交易按钮短暂
-loading 后恢复且没有钱包确认。Control Chrome 复现后，在 BSC 区块 `116049602` 使用页面当前固定 Route
-和已连接账户进行只读核对，结果如下：
+loading 后恢复且没有钱包确认。最初只读预检看到用户已向 Executor 授权、Executor 调用回滚
+`ERC20: insufficient allowance`，曾误判为 Executor 的下游 allowance 阻塞。复核 FourMeme 官方直连实现
+和 Helper3 返回值后，确认根因是前端把交易 target 错当成了该路线的 approval spender：
 
 - 页面询价成功，完整路线为 `主代币 -> NVDAB -> USDC -> USDT`；
-- 账户主代币余额足够，且“账户 -> SwapExecutor” allowance 为 `uint256.max`；
-- 对 SwapExecutor 的同一交易执行 `eth_call`，`userMinOut=1`、按 1% 滑点计算的最小接收、按 80%
-  滑点计算的最小接收三种情况都回滚 `ERC20: insufficient allowance`；
-- SwapExecutor 对该路线内盘下游合约的相关 allowance 同期为 0。
+- BSC 两个独立 RPC 的只读 `Helper3.trySell(token, 1e18)` 均返回 TokenManager
+  `0x5c952063c7fc8610FFDB798152D69F0B9550762b` 和募集币
+  `0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436`；
+- FourMeme V2 的卖出由官方 TokenManager 从用户账户拉取主代币，因此用户必须直接授权该 TokenManager；
+  聚合 SwapExecutor 仍是最终交易 target，但不是这条卖出路线的 spender；
+- 先前“用户 -> Executor”为无限额度无法满足 TokenManager 的 `transferFrom`，所以
+  `ERC20: insufficient allowance` 与错误 spender 完全一致，不能据此要求聚合合约修改下游授权。
 
-由此可排除“用户未授权 Executor”、前端最小接收过严和旧 Route 缓存三类原因。该错误发生在 Executor
-之后的下游调用，当前合约配置无法执行这条卖出路线。前端不得跳过确定性 Gas 预检去强行拉起钱包；
-当 allowance 类回滚发生时，应先强制复查用户到 Executor 的额度，额度足够则展示已安全清洗的合约原始
-报错并追加切换币对建议，然后终止提交。聚合合约修复下游 allowance 后，仍须对同一路线重新执行只读
-预检和用户批准的小额交易验收。
+前端现按 `平台 + 方向` 解析 spender，并把它绑定到 intent、可执行报价、Route cache、allowance snapshot、
+授权 calldata 与 FinalQuote：FourMeme V2 聚合卖出使用 TokenManager2，common token 买入和其他当前聚合
+卖出继续使用 Executor。配置版本与 Route cache schema 已提升，旧 spender 身份不能被复用。Control Chrome
+只读页面验证同一代币卖出 `1` 到 USDT 已得到报价和“授权 女大”CTA；没有点击授权、签名或广播。
+
+原始临时资料 `docs/tmp/bsc-internal-markets-v1-2026-08-14.md` 在资料归档时未保留为仓库文件；本文作为其
+整理后的事实源补回 FourMeme V2 直接授权 TokenManager 的规则。后续 allowance 类预检必须复查“用户输入
+代币 -> 当前路线 approvalSpender”，不得写死 Executor；真实授权和交易仍需用户另行明确批准。
+
+## 13. 2026-08-15 指定 0.0065 USDT 询价复核
+
+对 `0.0065 USDT -> 0x6cB37895FCd588E1a4B812431Cb44435dD637777` 完成两层只读验证：
+
+- 两个独立 BSC RPC 的普通段发现与完整固定 Route 询价均成功；每个节点连续三次固定 Route 报价均返回
+  `ok=true`、三段 Route 和正 `amountOut`，说明金额、代币和聚合合约本身可询价；
+- Control Chrome 单次输入 `0.0065` 可展示约 `1425` 个目标代币、完整
+  `USDT -> Pancake V3 -> SPCXB -> Pancake V2 -> SKHYB -> Flap -> 目标代币` 路径并开放交易按钮；
+- 快速把金额从 `0.0066` 改回 `0.0065` 时可稳定复现“询价暂不可用”：100ms 后台最优 Route 发现与
+  前台金额报价共用 single-flight lane，后台任务会替换尚未完成的前台请求，而调度层又把
+  `BSC_INTERNAL_AGGREGATOR_REQUEST_SUPERSEDED` 错映射为业务询价失败；
+- 修复后后台发现仅在前台 lane 空闲时启动，superseded 只作为控制流退出。相同快速输入复测中交易按钮
+  保持可用，错误文案出现次数为 0，最新 `0.0065` 报价立即生效。
+
+本节所有链上与页面操作均为读取、询价或 `eth_call`，没有授权、签名、广播或状态写入。

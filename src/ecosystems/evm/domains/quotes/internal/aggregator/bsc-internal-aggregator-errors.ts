@@ -6,6 +6,11 @@ function sameAddress(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
 }
 
+export function isBscInternalAggregatorRequestSupersededError(error: unknown): boolean {
+  return error instanceof Error
+    && error.message === 'BSC_INTERNAL_AGGREGATOR_REQUEST_SUPERSEDED';
+}
+
 export function isBscInternalAggregatorFallbackError(error: unknown): boolean {
   const message = error instanceof Error ? error.message : String(error);
   return /NO_ROUTE|NO_SETTLEMENT_ROUTE|UNSUPPORTED|RPC|TIMEOUT|NETWORK|FETCH|429|RATE.?LIMIT|CONNECTION|TEMPORAR(?:Y|ILY)|UNAVAILABLE/i

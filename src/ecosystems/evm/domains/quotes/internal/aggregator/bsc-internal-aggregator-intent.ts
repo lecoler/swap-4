@@ -23,6 +23,17 @@ function isNativeRaised(address: string): boolean {
   return isNative(address) || sameAddress(address, BSC_WBNB_ADDRESS);
 }
 
+export function resolveBscInternalAggregatorApprovalSpender(input: {
+  profile: BscInternalAggregatorProfile;
+  kind: InternalPoolMatch['kind'];
+  direction: BscInternalAggregatorIntent['direction'];
+}): `0x${string}` {
+  const venueOverride = input.direction === 'sell'
+    ? input.profile.venues[input.kind].sellApprovalSpender
+    : undefined;
+  return getAddress(venueOverride ?? input.profile.contracts.approvalSpender);
+}
+
 export function buildBscInternalAggregatorAdapterData(input: {
   mode: 'empty' | 'openfour-options-proof';
   openFourAntiSniperEnabled?: boolean;
@@ -102,6 +113,11 @@ export function buildBscInternalAggregatorIntent(input: {
     adapterDataHash: keccak256(adapterData),
     quoteEngineAddress: getAddress(input.profile.contracts.quoteEngine),
     swapExecutorAddress: getAddress(input.profile.contracts.swapExecutor),
+    approvalSpenderAddress: resolveBscInternalAggregatorApprovalSpender({
+      profile: input.profile,
+      kind: input.match.kind,
+      direction,
+    }),
     capabilityRevision: input.capabilityRevision,
     configVersion: input.profile.configVersion,
   };
@@ -133,6 +149,7 @@ export function buildBscInternalAggregatorIntentKey(
     intent.adapterDataHash.toLowerCase(),
     intent.quoteEngineAddress.toLowerCase(),
     intent.swapExecutorAddress.toLowerCase(),
+    intent.approvalSpenderAddress.toLowerCase(),
     intent.capabilityRevision,
     intent.configVersion,
   ].join(':');

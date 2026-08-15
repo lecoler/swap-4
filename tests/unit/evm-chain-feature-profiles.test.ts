@@ -91,6 +91,9 @@ function assertCompleteRegistration(
     expectValidAddress(profiles.internalMarketAggregator.contracts.swapExecutor);
     expectValidAddress(profiles.internalMarketAggregator.contracts.approvalSpender);
     expectValidAddress(profiles.internalMarketAggregator.contracts.internalMarketAdapter);
+    for (const venue of Object.values(profiles.internalMarketAggregator.venues)) {
+      if (venue.sellApprovalSpender) expectValidAddress(venue.sellApprovalSpender);
+    }
   }
 
   expect(profiles.liquidity.dexConfigs.some((config) => config.enabled && config.dexType.endsWith('-v2'))).toBe(true);

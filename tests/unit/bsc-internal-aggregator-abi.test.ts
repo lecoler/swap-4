@@ -64,5 +64,8 @@ describe('BSC 内盘聚合最小 ABI', () => {
       expect(isAddress(address)).toBe(true);
       expect(getAddress(address)).toBe(address);
     }
+    const fourMemeSellSpender = BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.venues.fourmeme.sellApprovalSpender;
+    expect(fourMemeSellSpender).toBe('0x5c952063c7fc8610FFDB798152D69F0B9550762b');
+    expect(getAddress(fourMemeSellSpender!)).toBe(fourMemeSellSpender);
   });
 });

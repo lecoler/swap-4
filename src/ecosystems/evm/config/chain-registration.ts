@@ -96,6 +96,11 @@ export interface EvmInternalMarketAggregatorProfile<TChainId extends number = nu
   readonly venues: Readonly<Record<InternalPoolKind, {
     readonly venueKey: `0x${string}`;
     readonly adapterDataMode: 'empty' | 'openfour-options-proof';
+    /**
+     * 平台卖出流程要求用户直接授权给官方内盘合约时覆盖默认聚合 Executor。
+     * 未配置的平台继续使用 contracts.approvalSpender。
+     */
+    readonly sellApprovalSpender?: `0x${string}`;
   }>>;
 }
 

@@ -29,9 +29,10 @@ function buildQuote(
   actualRaised: `0x${string}`,
   outputToken: Token = mainToken,
   isSell = false,
+  kind: 'fourmeme' | 'cheese' = 'cheese',
 ): QuoteResult {
   const match = {
-    kind: 'cheese' as const,
+    kind,
     mainTokenAddress: mainAddress,
     raisedTokenAddress: actualRaised,
     isSell,
@@ -42,7 +43,7 @@ function buildQuote(
     inputToken,
     outputToken,
     actualRaisedTokenAddress: actualRaised,
-    capabilityRevision: 'cheese:revision',
+    capabilityRevision: `${kind}:revision`,
     quoteSide: 'exactIn',
   })!;
   const route = {
@@ -72,7 +73,7 @@ function buildQuote(
   };
   const raw: BscInternalAggregatorRawQuote = {
     executionProvider: 'bsc-internal-aggregator-v1',
-    kind: 'cheese',
+    kind,
     match,
     intent,
     selectedInputToken: intent.selectedInputTokenAddress,
@@ -93,7 +94,7 @@ function buildQuote(
     previewAmountOutMin: 990n,
     quoteEngine: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.quoteEngine,
     swapExecutor: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor,
-    approvalSpender: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.approvalSpender,
+    approvalSpender: intent.approvalSpenderAddress,
     adapter: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.internalMarketAdapter,
     venueKey: intent.venueKey,
     adapterDataHash: intent.adapterDataHash,
@@ -106,11 +107,11 @@ function buildQuote(
     quotedAt: 1_000_000,
   };
   return {
-    sourceId: 'cheese',
+    sourceId: kind,
     requestKey: 'request',
     inputAmount: '100',
     outputAmount: '1000',
-    routeLabel: '内盘聚合 · Cheese',
+    routeLabel: `内盘聚合 · ${kind === 'fourmeme' ? 'FourMeme' : 'Cheese'}`,
     routeTokens: [inputToken.address, outputToken.address],
     raw,
   };
@@ -223,6 +224,43 @@ describe('BSC 内盘聚合 FinalQuote', () => {
       tokenOut: raised.address,
       amountIn: 100n,
     });
+  });
+
+  it('FourMeme V2 聚合卖出只向官方 TokenManager 请求主代币 allowance', async () => {
+    const raised: Token = {
+      chainId: 56,
+      address: '0x2222222222222222222222222222222222222222',
+      symbol: 'RAISED',
+      name: 'Raised',
+      decimals: 18,
+    };
+    const tokenManager = BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.venues.fourmeme.sellApprovalSpender!;
+    writeSwapAllowanceSnapshot({
+      chainId: 56,
+      token: mainToken.address,
+      account,
+      spender: tokenManager,
+      allowance: 0n,
+    });
+    const finalQuote = await buildBscInternalAggregatorFinalQuote({
+      chainId: 56,
+      quote: buildQuote(mainToken, raised.address, raised, true, 'fourmeme'),
+      inputToken: mainToken,
+      outputToken: raised,
+      account,
+      effectiveSlippageBps: 100,
+      approvalMode: 'exact',
+      allowanceMode: 'cache-only',
+      now: () => 1_000_000,
+    });
+
+    expect(finalQuote.approval).toMatchObject({
+      token: mainToken.address,
+      spender: tokenManager,
+      requiredAmount: 100n,
+    });
+    expect(finalQuote.approveTx?.to).toBe(mainToken.address);
+    expect(finalQuote.swapTx.to).toBe(BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor);
   });
 
   it('拒绝 recipient、滑点、capability 与 protection identity 过期', async () => {

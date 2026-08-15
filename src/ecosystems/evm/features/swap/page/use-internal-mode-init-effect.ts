@@ -86,9 +86,17 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
             .catch(() => undefined),
         ]);
         if (cancelled) return;
-        const aggregatorApprovalSpender = aggregatorProfile?.enabled
+        const aggregatorIntentRuntime = aggregatorProfile?.enabled
           && input.quoteSide === 'exactIn'
-          ? aggregatorProfile.contracts.approvalSpender
+          ? await import('../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent')
+          : undefined;
+        if (cancelled) return;
+        const aggregatorApprovalSpender = aggregatorIntentRuntime && aggregatorProfile?.enabled
+          ? aggregatorIntentRuntime.resolveBscInternalAggregatorApprovalSpender({
+              profile: aggregatorProfile as BscInternalAggregatorProfile,
+              kind: match.kind,
+              direction: match.isSell ? 'sell' : 'buy',
+            })
           : undefined;
         let plan;
         if (loadedMode.kind === 'fourmeme') {
@@ -292,12 +300,9 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         );
 
         let aggregatorIntent: InternalModeInitState['aggregatorIntent'];
-        if (aggregatorProfile?.enabled && capabilityRevision && input.quoteSide === 'exactIn') {
+        if (aggregatorProfile?.enabled && aggregatorIntentRuntime && capabilityRevision && input.quoteSide === 'exactIn') {
           try {
-            const { buildBscInternalAggregatorIntent } = await import(
-              '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent',
-            );
-            aggregatorIntent = buildBscInternalAggregatorIntent({
+            aggregatorIntent = aggregatorIntentRuntime.buildBscInternalAggregatorIntent({
               profile: aggregatorProfile as BscInternalAggregatorProfile,
               match,
               inputToken: tokenIn,
@@ -383,11 +388,8 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           aggregatorRouteRequiresOrdinaryLeg: aggregatorExactInputEnabled && !selectedActualRaised,
         };
         if (aggregatorIntent) {
-          const { buildBscInternalAggregatorIntentKey } = await import(
-            '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent',
-          );
           nextState.aggregatorIntent = aggregatorIntent;
-          nextState.aggregatorIntentKey = buildBscInternalAggregatorIntentKey(aggregatorIntent);
+          nextState.aggregatorIntentKey = aggregatorIntentRuntime!.buildBscInternalAggregatorIntentKey(aggregatorIntent);
         }
         if (hasSettlementSelection && capabilityRevision && nativeCapabilities && displayedRaisedToken && nativeToken) {
           const useNativeSettlement = keepExplicitNative && !actualRaisedIsNative;

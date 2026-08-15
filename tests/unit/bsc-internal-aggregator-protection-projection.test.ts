@@ -64,7 +64,7 @@ function fixture() {
     previewAmountOutMin: 990n,
     quoteEngine: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.quoteEngine,
     swapExecutor: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor,
-    approvalSpender: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.approvalSpender,
+    approvalSpender: intent.approvalSpenderAddress,
     adapter: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.internalMarketAdapter,
     venueKey: intent.venueKey,
     adapterDataHash: intent.adapterDataHash,

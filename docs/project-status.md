@@ -27,8 +27,10 @@
   2026-08-13 确认主网小额真实钱包授权、买入、卖出与 receipt 验收无误。
 - BSC 四内盘聚合阶段二已在独立分支完成前端实现并启用链级 Profile：FourMeme、OpenFour、Flap、
   Cheese 支持 Exact Input 买入与卖出，非内盘侧可保留 BNB/WBNB/ETH/USDT/USDC/USD1/FIST 或链上
-  实际募集币。买入 Route 的唯一内盘 leg 位于末尾，卖出位于首位；交易目标及 ERC-20 spender 为聚合
-  Executor `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`。该能力与 RouteFi Profile、缓存和交易合约隔离。
+  实际募集币。买入 Route 的唯一内盘 leg 位于末尾，卖出位于首位；所有交易 target 为聚合 Executor
+  `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`，但 allowance spender 按路线解析：FourMeme V2 卖出直接
+  使用官方 TokenManager2 `0x5c952063c7fc8610FFDB798152D69F0B9550762b`，其他当前聚合 ERC-20 输入使用
+  Executor。该能力与 RouteFi Profile、缓存和交易合约隔离。
   链上探针确认所有含内盘 leg 的聚合 Exact Output 当前不可用；FourMeme/OpenFour 仅保留实际募集币
   官方直连 Exact Output，Flap/Cheese 与 common-token 聚合路径锁定接收端。内盘选币弹层已取消内盘专属优先列表，
   新增位于“自定义”右侧且默认打开的“币对”标签；主列表展示当前主代币和实际募集币，同时保留常用代币
@@ -41,13 +43,16 @@
   路线得到一致成功结果，全程链上写入为 0；尚未执行需要用户钱包签名的小额真实授权与交易，也未发布到
   生产站点。
 - 2026-08-15 针对 FourMeme 内盘代币 `0xa342FAEe36756f318EEfAd8Fb52136Ca1f364444 -> USDT`
-  的真实页面故障已定位：页面询价与三段 Route 成功，当前钱包输入余额充足且“用户 → 聚合 Executor”
-  allowance 为无限额度，但在区块 `116049602` 对同一 Executor 交易进行只读预检时，无论
-  `userMinOut=1`、按 1% 滑点还是按 80% 滑点，均回滚 `ERC20: insufficient allowance`；Executor 对
-  当前内盘下游合约的相关 allowance 同期为 0。该问题不是页面滑点或 Route 缓存导致，而是当前聚合合约
-  卖出路径的下游授权/执行阻塞。前端现会在 allowance 类预检失败后强制复查用户额度：用户额度已满足时
-  显示已安全清洗的合约原始报错与切换币对建议并结束提交，不再静默清错、重报价后回到可交易态；聚合合约完成下游授权修复前，
-  该路线仍不能安全拉起钱包确认或完成交易。
+  的真实页面故障已重新定位：此前把 Executor `ERC20: insufficient allowance` 误判为合约下游授权阻塞；
+  两个独立 BSC RPC 的 `Helper3.trySell(token, 1e18)` 均返回 TokenManager2
+  `0x5c952063c7fc8610FFDB798152D69F0B9550762b`，确认 FourMeme V2 要求用户直接授权官方 TokenManager。
+  前端现把 route-specific spender 绑定到 intent、cache、allowance、FinalQuote 和授权 calldata，配置及缓存
+  schema 已升级。Control Chrome 对同一代币输入 `1` 卖到 USDT 已成功展示完整路线和“授权 女大”CTA；
+  全程未点击授权、未签名或广播，真实小额交易仍待用户明确批准。
+- 2026-08-15 指定 `0.0065 USDT -> 0x6cB37895FCd588E1a4B812431Cb44435dD637777` 的合约
+  询价在两个 BSC RPC 上各连续三次成功。页面的间歇性不可用来自快速改额时 100ms 后台 Route 发现与前台
+  报价共用 single-flight lane，后台任务替换前台请求后又被错误映射为业务失败。现已隔离前后台优先级并把
+  superseded 视为调度控制流；Control Chrome 快速 `0.0066 -> 0.0065` 复测保持最新报价和可用 CTA。
 - 2026-08-14 内盘回归已补齐 Cheese 官方图标、常用币归一化 no-op、募集币动态 pair anchor、0 税自动
   滑点、FourMeme Helper 无 `TO` 的卖出重载，以及 OpenFour wrapped-native 的 BNB 买卖身份门禁。
   OpenFour ERC-20 quoteAsset 仍只允许实际募集币；买入前新增 Vault 主代币只读转账探针，用于提前
@@ -170,7 +175,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   重报价；金额稳定 100ms 后立即后台重发现当前金额最优 Route，成功后对当前 quote key 重报价并应用，
   随后最多每 30 秒静默重发现。前端不设三跳上限，当前按 ABI 接受总 `poolHopCount <= 255` 的四跳及更多
   连续 Route。原生 BNB 的 QuoteParams 使用零地址、Route 使用 WBNB；只有原生
-  输入携带交易 `value`，ERC-20 输入 allowance/交易统一绑定聚合 Executor。合约 raw 90%
+  输入携带交易 `value`；交易统一绑定聚合 Executor，ERC-20 allowance 则绑定路线解析出的 spender，
+  FourMeme V2 卖出使用 TokenManager2。合约 raw 90%
   `amountOutMin` 不进入 UI 或 calldata，页面滑点变化和提交前快照统一使用共享本地公式。所有聚合
   Exact Output 禁止；FourMeme/OpenFour 实际募集币官方直连能力保留，Flap/Cheese 与含普通段的聚合币对
   锁定接收端。common-token 聚合失败不会进入 RouteFi 或静默改币。
@@ -441,7 +447,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 - 自动化质量门禁以 `pnpm run check` / `pnpm run check:full` 为唯一当前结果；旧日期的重复测试数量、Bundle 数值和浏览器快照不再保留在本文，历史证据从 Git 查询。
 - 2026-08-15 Bundle 基线：App 8,960B、App 静态闭包 16,806B、EvmShell 6,659B、SwapPage 24,566B、SwapPage 静态闭包 67,594B、SolanaShell 14,786B、Solana 静态闭包 38,159B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。BSC 内盘聚合的 Profile、ABI、RPC、Route cache、allowance 与提交实现均未进入 SwapPage 静态闭包；“代币交易附加税”计算保留在按需加载的 `QuoteDetails` chunk。详细分包与复现命令见 [`performance-budget.md`](performance-budget.md)。
-- 本轮 `pnpm run check:full` 已通过：293 个单元/组件测试文件、2133 项测试与 56 项 Chromium E2E 全部通过，lint、TypeScript、生产构建及首屏 runtime 等门禁均通过。Control Chrome 已在用户现有 BSC 页面复现指定卖出问题，并验证修复后按钮会退出 loading、显示合约原始报错 `ERC20: insufficient allowance` 及切换币对建议，且不拉起钱包；原币对、输入 `1` 和自动滑点设置均保留，未签名、未广播、未改变链上状态。
+- 本轮 `pnpm run check:full` 已通过：293 个单元/组件测试文件、2138 项测试与 56 项 Chromium E2E 全部通过，lint、TypeScript、生产构建及首屏 runtime 等门禁均通过。Control Chrome 已验证 FourMeme V2 主代币卖出到 USDT 会展示正确报价与“授权 女大”CTA，并验证快速 `0.0066 -> 0.0065 USDT` 买入指定 Flap 代币时最新报价及交易按钮保持可用、询价不可用文案不再出现；全程未点击授权、未签名、未广播、未改变链上状态。
 
 ## 当前事实源
 

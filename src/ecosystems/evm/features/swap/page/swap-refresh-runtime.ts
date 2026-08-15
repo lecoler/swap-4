@@ -594,6 +594,12 @@ export async function runSwapRefreshRuntime(
         }
         applyQuoteRefreshResult(result, requestKey);
       } catch (quoteError) {
+        // 金额快速变化时，被最新前台报价替换的 pending 请求属于调度控制流，
+        // 不能映射为“询价不可用”并清空仍在排队的最新相同币对请求。
+        const aggregatorErrors = input.pollingQuoteContext?.internalAggregatorIntent
+          ? await import('../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-errors')
+          : undefined;
+        if (aggregatorErrors?.isBscInternalAggregatorRequestSupersededError(quoteError)) return;
         if (
           mode === 'cheese'
           && quoteError instanceof Error
@@ -610,10 +616,8 @@ export async function runSwapRefreshRuntime(
           input.clearInit(undefined);
           input.reselect();
         }
-        const displayError = input.pollingQuoteContext?.internalAggregatorIntent
-            ? new Error((await import(
-              '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-errors',
-            )).friendlyBscInternalAggregatorError(quoteError))
+        const displayError = aggregatorErrors
+            ? new Error(aggregatorErrors.friendlyBscInternalAggregatorError(quoteError))
           : quoteError;
         resetUnavailableQuote(displayError, requestKey);
       } finally {

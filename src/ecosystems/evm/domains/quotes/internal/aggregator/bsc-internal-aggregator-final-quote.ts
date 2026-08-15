@@ -18,6 +18,7 @@ import { BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI } from './bsc-internal-aggregator-
 import { validateBscInternalAggregatorRoute } from './bsc-internal-aggregator-route';
 import { isBscInternalAggregatorRawQuote } from './bsc-internal-aggregator-types';
 import { reprojectBscInternalAggregatorProtection } from './bsc-internal-aggregator-protection';
+import { resolveBscInternalAggregatorApprovalSpender } from './bsc-internal-aggregator-intent';
 
 function sameAddress(left: string, right: string): boolean {
   return left.toLowerCase() === right.toLowerCase();
@@ -47,6 +48,13 @@ export async function buildBscInternalAggregatorFinalQuote(input: {
   const recipient = input.recipient ?? input.account;
   const slippageBps = input.effectiveSlippageBps ?? raw.effectiveSlippageBps;
   const now = input.now ?? Date.now;
+  const approvalSpender = profile?.enabled
+    ? resolveBscInternalAggregatorApprovalSpender({
+        profile,
+        kind: raw.kind,
+        direction: raw.intent.direction,
+      })
+    : undefined;
   if (
     !profile?.enabled
     || input.chainId !== 56
@@ -71,7 +79,9 @@ export async function buildBscInternalAggregatorFinalQuote(input: {
     || profile.configVersion !== raw.configVersion
     || !sameAddress(profile.contracts.quoteEngine, raw.quoteEngine)
     || !sameAddress(profile.contracts.swapExecutor, raw.swapExecutor)
-    || !sameAddress(profile.contracts.approvalSpender, raw.approvalSpender)
+    || !approvalSpender
+    || !sameAddress(approvalSpender, raw.approvalSpender)
+    || !sameAddress(raw.intent.approvalSpenderAddress, raw.approvalSpender)
     || !sameAddress(profile.contracts.internalMarketAdapter, raw.adapter)
     || profile.venues[raw.kind].venueKey.toLowerCase() !== raw.venueKey.toLowerCase()
     || raw.capabilityRevision !== raw.intent.capabilityRevision

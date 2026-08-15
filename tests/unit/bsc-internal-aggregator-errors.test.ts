@@ -4,6 +4,7 @@ import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import {
   canFallbackBscInternalAggregatorToOfficial,
   friendlyBscInternalAggregatorError,
+  isBscInternalAggregatorRequestSupersededError,
 } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-errors';
 import { buildBscInternalAggregatorIntent } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-intent';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
@@ -117,5 +118,14 @@ describe('BSC 内盘聚合官方回退边界', () => {
   it('通用询价失败提示用户切换其他币对重试', () => {
     expect(friendlyBscInternalAggregatorError(new Error('UNKNOWN_QUOTE_FAILURE')))
       .toBe('内盘聚合询价暂不可用，请切换其他币对进行重试。');
+  });
+
+  it('金额调度 supersede 只作为控制流，不得映射为询价失败', () => {
+    expect(isBscInternalAggregatorRequestSupersededError(
+      new Error('BSC_INTERNAL_AGGREGATOR_REQUEST_SUPERSEDED'),
+    )).toBe(true);
+    expect(isBscInternalAggregatorRequestSupersededError(
+      new Error('BSC_INTERNAL_AGGREGATOR_NO_ROUTE'),
+    )).toBe(false);
   });
 });

@@ -5,7 +5,7 @@ export const BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE = {
   chainId: 56,
   enabled: true,
   abiVersion: 'bsc-internal-market-v1',
-  configVersion: 'bsc-internal-market-v1-2026-08-14',
+  configVersion: 'bsc-internal-market-v1-2026-08-15.1',
   contracts: {
     quoteEngine: '0xD50E39f91DBEB9C0b017DB359F3497A23E841BE2',
     swapExecutor: '0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F',
@@ -18,6 +18,8 @@ export const BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE = {
     fourmeme: {
       venueKey: '0x1194109d37095eec9216da62c7ee832726559c50d371c709efddaba80a1cb0a8',
       adapterDataMode: 'empty',
+      // Four.meme V2 卖出由 TokenManager2 从用户账户拉取主代币。
+      sellApprovalSpender: '0x5c952063c7fc8610FFDB798152D69F0B9550762b',
     },
     openfour: {
       venueKey: '0x73400a1b8d142e50760f0154ae7cf6d3738ba0e0f7449d6f1a1e520d19c36b5b',

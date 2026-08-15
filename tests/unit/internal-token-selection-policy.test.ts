@@ -145,6 +145,7 @@ describe('internal token selection policy', () => {
         adapterDataHash: `0x${'22'.repeat(32)}`,
         quoteEngineAddress: '0x4444444444444444444444444444444444444444',
         swapExecutorAddress: '0x5555555555555555555555555555555555555555',
+        approvalSpenderAddress: '0x5555555555555555555555555555555555555555',
         capabilityRevision: 'revision',
         configVersion: 'v1',
       },

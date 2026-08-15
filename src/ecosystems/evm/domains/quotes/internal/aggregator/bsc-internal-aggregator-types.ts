@@ -72,6 +72,7 @@ export interface BscInternalAggregatorIntent {
   adapterDataHash: Hex;
   quoteEngineAddress: Address;
   swapExecutorAddress: Address;
+  approvalSpenderAddress: Address;
   capabilityRevision: string;
   configVersion: string;
 }
