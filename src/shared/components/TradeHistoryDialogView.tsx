@@ -4,6 +4,7 @@ import { CopyIconButton } from './CopyIconButton';
 import { ExplorerIcon } from './ExplorerIcon';
 import { compactTxId, formatTradeTime, normalizeTxId } from '../tx/format';
 import type { TradeHistoryRecordView, TradeHistoryViewStatus } from '../tx/types';
+import { formatUsdAmount } from '../format/number';
 import '../../styles/dialog-extras.css';
 
 interface TradeHistoryDialogViewProps {
@@ -21,6 +22,19 @@ const statusKey: Record<TradeHistoryViewStatus, string> = {
 
 function hasSwapAmounts(record: TradeHistoryRecordView): boolean {
   return Boolean(record.tokenInSymbol && record.tokenOutSymbol);
+}
+
+function executionPriceLabel(record: TradeHistoryRecordView): string | undefined {
+  if (
+    record.status !== 'success'
+    || !record.executionPriceTokenSymbol
+    || (record.executionPriceSide !== 'buy' && record.executionPriceSide !== 'sell')
+    || typeof record.executionPriceUsd !== 'number'
+    || !Number.isFinite(record.executionPriceUsd)
+    || record.executionPriceUsd <= 0
+  ) return undefined;
+  const sideLabel = record.executionPriceSide === 'buy' ? t('Buy price') : t('Sell price');
+  return `${record.executionPriceTokenSymbol} ${sideLabel} ${formatUsdAmount(record.executionPriceUsd)}`;
 }
 
 export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
@@ -50,6 +64,7 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
           {props.records.map((record) => {
             const txId = normalizeTxId(record.txId);
             const txIdLabel = record.txIdLabel ?? (txId ? compactTxId(txId) : undefined);
+            const priceLabel = executionPriceLabel(record);
             return (
               <article class="trade-history-row" key={record.id}>
                 <div class="trade-history-row-head">
@@ -73,8 +88,11 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
                     {record.chainIconSrc ? <img class="asset-icon" src={record.chainIconSrc} alt="" /> : null}
                     {record.chainLabel}
                   </span>
-                  <span class="trade-history-route-meta">
-                    {record.routeContent ?? record.routeLabel ?? record.title ?? t('Swap')}
+                  <span class="trade-history-trade-meta">
+                    {priceLabel ? <span class="trade-history-execution-price">{priceLabel}</span> : null}
+                    <span class="trade-history-route-meta">
+                      {record.routeContent ?? record.routeLabel ?? record.title ?? t('Swap')}
+                    </span>
                   </span>
                 </div>
                 {record.recipient ? (

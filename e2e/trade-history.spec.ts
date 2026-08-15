@@ -44,3 +44,67 @@ test('submitted swaps are shown in the history dialog', async ({ page }) => {
     'https://bscscan.com/tx/0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
   );
 });
+
+test('confirmed execution prices appear before the pool icon while price-less records remain visible', async ({ page }) => {
+  await installMockWallet(page);
+  await mockRouteFi(page);
+  await mockGeckoTerminal(page);
+  await mockGoPlus(page);
+  const wallet = '0x1111111111111111111111111111111111111111';
+  await page.addInitScript(({ storageKey, records }) => {
+    localStorage.setItem(storageKey, JSON.stringify(records));
+  }, {
+    storageKey: `w:tx-history:56:${wallet}`,
+    records: [
+      {
+        id: 'priced-swap',
+        chainId: 56,
+        wallet,
+        type: 'swap',
+        status: 'success',
+        tokenInSymbol: 'USDT',
+        tokenOutSymbol: 'NVDAB',
+        amountIn: '1',
+        amountOut: '0.005033983',
+        executionPriceTokenSymbol: 'NVDAB',
+        executionPriceSide: 'buy',
+        executionPriceUsd: 198.65,
+        routeLabel: 'PancakeSwap V3',
+        txHash: `0x${'1'.repeat(64)}`,
+        createdAt: Date.UTC(2026, 7, 15, 12, 0, 0),
+      },
+      {
+        id: 'price-less-swap',
+        chainId: 56,
+        wallet,
+        type: 'swap',
+        status: 'success',
+        tokenInSymbol: 'USDT',
+        tokenOutSymbol: 'OTHER',
+        amountIn: '2',
+        amountOut: '3',
+        routeLabel: 'PancakeSwap V3',
+        txHash: `0x${'2'.repeat(64)}`,
+        createdAt: Date.UTC(2026, 7, 15, 11, 0, 0),
+      },
+    ],
+  });
+
+  await page.goto('/');
+  await connectMockWallet(page);
+  await page.getByRole('button', { name: '历史记录' }).click();
+
+  const dialog = page.getByRole('dialog', { name: '历史记录' });
+  const rows = dialog.locator('.trade-history-row');
+  await expect(rows).toHaveCount(2);
+  await expect(rows.nth(0).getByText('NVDAB 买入价 $198.65')).toBeVisible();
+  await expect(rows.nth(1).getByText('3 OTHER')).toBeVisible();
+  await expect(rows.nth(1).locator('.trade-history-execution-price')).toHaveCount(0);
+
+  const priceBox = await rows.nth(0).locator('.trade-history-execution-price').boundingBox();
+  const poolBox = await rows.nth(0).locator('.trade-history-route-meta').boundingBox();
+  expect(priceBox).not.toBeNull();
+  expect(poolBox).not.toBeNull();
+  if (!priceBox || !poolBox) throw new Error('Execution price or pool icon is not visible');
+  expect(priceBox.x + priceBox.width).toBeLessThanOrEqual(poolBox.x);
+});

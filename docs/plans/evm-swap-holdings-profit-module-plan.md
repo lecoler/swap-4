@@ -2,7 +2,7 @@
 
 更新时间：2026-08-15
 
-状态：产品口径已确认，尚未修改前端业务代码。
+状态：历史记录成交价格前置能力已实现；持仓面板、成本账本和收益展示尚未实现。
 
 首版只在 BSC Mainnet（Chain ID `56`）启用。其他 EVM 链和 Solana 暂不显示“我的持仓”。
 
@@ -14,8 +14,7 @@
 
 ## 1. 目标与范围
 
-核心目标是在 MuskSwap 交易完成链上确认后，记录输出 ERC-20 的参考买入价，并结合当前
-链上余额和现价展示轻量持仓分析。
+核心目标是复用成功历史记录中已经保存的成交买入价，结合当前链上余额和现价展示轻量持仓分析。
 
 首版口径：
 
@@ -120,8 +119,9 @@ interface EvmHoldingsState {
 1. `submitted`、approval、未确认 batch、unknown、failed、reverted 和拒签不执行持仓逻辑。
 2. `success` 后读取现有交易上下文中的输出代币、输出数量、当前钱包、recipient 和交易哈希。
 3. 输出为 Native，或显式 custom recipient 存在且不是当前钱包时，不记录买入价。
-4. 输出为 ERC-20 时，使用 success 阶段现有 Token/USD 价格能力取得参考买入价并更新均价。
-5. 价格或必要交易信息不可用时跳过本次更新，不补历史价格，也不创建待恢复记录。
+4. 输出为 ERC-20 且本次成功历史记录取得 `buy` 成交价格时，使用该
+   `executionPriceUsd` 更新均价；不得另取输出币当前现价冒充买入价。
+5. 成交价格或必要交易信息不可用时跳过本次更新，不补历史价格，也不创建待恢复记录。
 6. 使用交易哈希保证同一成功回调只处理一次。
 
 现有交易提示在隐藏后仍会继续跟踪 receipt；持仓逻辑复用该生命周期。所有现有 EVM Swap
@@ -177,6 +177,8 @@ calldata 或提交逻辑。
 
 - 现有余额缓存和交易后的强制余额刷新，不启动第二份整表扫描；
 - `HandlerTokenPriceClient`、`getV2ChildTokenPrices()` 及其价格缓存和 in-flight 去重；
+- `trade-execution-price.ts` 与 receipt success 后动态加载的
+  `trade-execution-price-runtime.ts`，不复制成交方向和价格公式；
 - 当前交易通知、receipt tracking 和 success 回调；
 - 现有国际化、主题、地址、代币头像和 Swap 币对选择能力。
 
@@ -195,6 +197,8 @@ calldata 或提交逻辑。
 - `src/ecosystems/evm/features/swap/holdings/`：持仓面板、数据控制器和样式。
 
 ## 5. 实施顺序
+
+现有历史成交价格能力是本计划的前置事实，不属于剩余实施项。后续顺序为：
 
 1. 实现有界存储、交易哈希去重和买入均价纯函数。
 2. 在现有 receipt success 边界接入 recorder。

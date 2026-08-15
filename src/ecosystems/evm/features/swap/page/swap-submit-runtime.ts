@@ -39,6 +39,7 @@ import {
 } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
+import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { SwapAsyncContext } from './swap-page-types';
 import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
@@ -85,6 +86,7 @@ function isBscInternalAggregatorExecutionRefreshError(error: unknown): boolean {
 }
 
 let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
+let tradeExecutionPriceRuntimePromise: Promise<typeof import('./trade-execution-price-runtime')> | undefined;
 
 function loadFinalQuoteRuntime() {
   finalQuoteRuntimePromise ??= import('./swap-final-quote-runtime').catch((error) => {
@@ -92,6 +94,14 @@ function loadFinalQuoteRuntime() {
     throw error;
   });
   return finalQuoteRuntimePromise;
+}
+
+function loadTradeExecutionPriceRuntime() {
+  tradeExecutionPriceRuntimePromise ??= import('./trade-execution-price-runtime').catch((error) => {
+    tradeExecutionPriceRuntimePromise = undefined;
+    throw error;
+  });
+  return tradeExecutionPriceRuntimePromise;
 }
 
 export interface UseSwapSubmitInput {
@@ -136,6 +146,7 @@ export interface UseSwapSubmitInput {
   internalIntent?: InternalQuoteIntent;
   internalAggregatorIntent?: BscInternalAggregatorIntent;
   internalIntentKey?: string;
+  selectionPoolKinds?: Record<string, HandlerPoolKind>;
   taxKey?: string;
   status: SwapStatus;
   tokenIn?: Token;
@@ -353,6 +364,55 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       };
     };
 
+    const enrichConfirmedTradeExecutionPrice = (
+      record: TradeRecord,
+      snapshot: SubmittedTradeSnapshot,
+    ) => {
+      if (
+        !input.onTradeRecorded
+        || record.status !== 'success'
+        || (record.type !== 'swap' && record.type !== 'batch')
+        || !input.tokenIn
+        || !input.tokenOut
+        || !record.amountIn
+        || !record.amountOut
+      ) return;
+
+      const tokenIn = input.tokenIn;
+      const tokenOut = input.tokenOut;
+      const amountIn = record.amountIn;
+      const amountOut = record.amountOut;
+      const onTradeRecorded = input.onTradeRecorded;
+      const additionalReferenceTokenAddresses = [
+        input.internalIntent?.actualRaisedTokenAddress,
+        input.internalAggregatorIntent?.actualRaisedTokenAddress,
+        snapshot.quoteResult?.internalDetails?.raisedTokenAddress,
+      ].filter((address): address is string => Boolean(address));
+      void loadTradeExecutionPriceRuntime()
+        .then((runtime) => runtime.resolveConfirmedTradeExecutionPrice({
+          chainId: input.chainId,
+          tokenIn,
+          tokenOut,
+          amountIn,
+          amountOut,
+          quoteResult: snapshot.quoteResult,
+          selectionPoolKinds: input.selectionPoolKinds,
+          additionalReferenceTokenAddresses,
+        }))
+        .then((executionPrice) => {
+          if (!executionPrice) return;
+          onTradeRecorded({
+            ...record,
+            executionPriceTokenSymbol: executionPrice.tokenSymbol,
+            executionPriceSide: executionPrice.side,
+            executionPriceUsd: executionPrice.priceUsd,
+          });
+        })
+        .catch(() => {
+          // 成交价格属于可选展示数据；读取失败不能影响已确认的历史记录。
+        });
+    };
+
     const recordSubmittedTrade = (
       swapHash: `0x${string}`,
       snapshot = currentTradeSnapshot(),
@@ -395,7 +455,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       };
       input.onTradeRecorded?.(submittedRecord);
       markSwapSubmittedSuccess(activeWallet, swapHash, notification.id, (status) => {
-        input.onTradeRecorded?.({ ...submittedRecord, status });
+        const settledRecord: TradeRecord = { ...submittedRecord, status };
+        input.onTradeRecorded?.(settledRecord);
+        if (status === 'success') enrichConfirmedTradeExecutionPrice(settledRecord, snapshot);
       }, input.tokenIn && allowanceSpender
         ? { token: input.tokenIn.address, spender: allowanceSpender }
         : undefined);
@@ -413,6 +475,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         loadFinalQuoteRuntime,
         submittedDisplayAmounts,
         recordSubmittedTrade,
+        enrichConfirmedTradeExecutionPrice,
         markSwapSubmittedSuccess,
       }));
 

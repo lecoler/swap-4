@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TradeRecord } from '../../src/ecosystems/evm/domains/history/trade-history';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
@@ -15,6 +16,7 @@ const submitRouteFiAtomicBatchMock = vi.hoisted(() => vi.fn());
 const waitForRouteFiAtomicBatchStatusMock = vi.hoisted(() => vi.fn());
 const refreshAllowanceReadyMock = vi.hoisted(() => vi.fn(async () => ({ status: 'ready' })));
 const refreshApprovedAllowanceFromTxMock = vi.hoisted(() => vi.fn(async () => ({ status: 'ready' })));
+const resolveConfirmedTradeExecutionPriceMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../src/ecosystems/evm/domains/quotes/quote-polling', () => ({
   requestQuoteFromRegistry: requestQuoteFromRegistryMock,
@@ -49,6 +51,9 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot', async
     refreshSwapAllowanceFromApproveTx: refreshApprovedAllowanceFromTxMock,
   };
 });
+vi.mock('../../src/ecosystems/evm/features/swap/page/trade-execution-price-runtime', () => ({
+  resolveConfirmedTradeExecutionPrice: resolveConfirmedTradeExecutionPriceMock,
+}));
 
 const bnb: Token = {
   chainId: 56,
@@ -238,6 +243,7 @@ describe('swap submit runtime RouteFi fast path', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     localStorage.clear();
+    resolveConfirmedTradeExecutionPriceMock.mockResolvedValue(undefined);
     waitForSubmittedTxReceiptMock.mockResolvedValue({ status: 'success' });
     waitForRouteFiAtomicBatchStatusMock.mockResolvedValue({ state: 'pending', batchId: 'batch_1' });
     submitApproveTxMock.mockImplementation(async (_wallet, quote, waitForReceipt) => {
@@ -574,6 +580,78 @@ describe('swap submit runtime RouteFi fast path', () => {
       token: usdt.address,
       spender: swapTx.to,
     });
+  });
+
+  it('records success immediately and only resolves the optional execution price after confirmation', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
+    const submittedHash = `0x${'7'.repeat(64)}` as const;
+    const onTradeRecorded = vi.fn();
+    let settleReceipt: ((status: 'success' | 'failed') => void) | undefined;
+    const triggerPostTxRefresh = vi.fn((_wallet, _hash, _notificationId, onReceiptStatus) => {
+      settleReceipt = onReceiptStatus;
+    });
+    resolveConfirmedTradeExecutionPriceMock.mockResolvedValueOnce({
+      tokenSymbol: 'USDT',
+      side: 'buy',
+      priceUsd: 0.998,
+    });
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockResolvedValueOnce({ ...swapTx, gas: '240000' });
+    submitSwapTxMock.mockResolvedValueOnce(submittedHash);
+
+    await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      onTradeRecorded,
+      triggerPostTxRefresh,
+    }));
+
+    expect(onTradeRecorded).toHaveBeenCalledTimes(1);
+    expect(onTradeRecorded).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'submitted' }));
+    expect(resolveConfirmedTradeExecutionPriceMock).not.toHaveBeenCalled();
+
+    settleReceipt?.('success');
+    expect(onTradeRecorded).toHaveBeenCalledTimes(2);
+    const confirmedRecord = onTradeRecorded.mock.calls[1]?.[0] as TradeRecord;
+    expect(confirmedRecord.status).toBe('success');
+    expect(confirmedRecord.executionPriceUsd).toBeUndefined();
+    await vi.waitFor(() => expect(resolveConfirmedTradeExecutionPriceMock).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(onTradeRecorded).toHaveBeenCalledTimes(3));
+    expect(onTradeRecorded).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'success',
+      executionPriceTokenSymbol: 'USDT',
+      executionPriceSide: 'buy',
+      executionPriceUsd: 0.998,
+    }));
+  });
+
+  it('keeps the confirmed history record visible when execution price lookup fails', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
+    const onTradeRecorded = vi.fn();
+    let settleReceipt: ((status: 'success' | 'failed') => void) | undefined;
+    const triggerPostTxRefresh = vi.fn((_wallet, _hash, _notificationId, onReceiptStatus) => {
+      settleReceipt = onReceiptStatus;
+    });
+    resolveConfirmedTradeExecutionPriceMock.mockRejectedValueOnce(new Error('price unavailable'));
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockResolvedValueOnce({ ...swapTx, gas: '240000' });
+    submitSwapTxMock.mockResolvedValueOnce(`0x${'8'.repeat(64)}`);
+
+    await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      onTradeRecorded,
+      triggerPostTxRefresh,
+    }));
+    settleReceipt?.('success');
+
+    await vi.waitFor(() => expect(resolveConfirmedTradeExecutionPriceMock).toHaveBeenCalledOnce());
+    expect(onTradeRecorded).toHaveBeenCalledTimes(2);
+    expect(onTradeRecorded).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'success' }));
   });
 
   it('does not send and refreshes readiness when estimateGas reveals stale execution state', async () => {
@@ -1039,6 +1117,53 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(submitRouteFiAtomicBatchMock).toHaveBeenCalledOnce();
     expect(prepareRouteFiTransactionMock).not.toHaveBeenCalled();
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
+  });
+
+  it('enriches a successful atomic swap batch after its wallet confirmation', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const approvalQuote: FinalQuote = {
+      finalQuoteId: 'onchain-fixed-route-quote-key',
+      needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approveTx: { to: usdt.address, data: '0x1234' },
+      swapTx,
+    };
+    const txHash = `0x${'9'.repeat(64)}` as const;
+    const onTradeRecorded = vi.fn();
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(approvalQuote);
+    submitRouteFiAtomicBatchMock.mockResolvedValueOnce({ batchId: 'batch_success' });
+    waitForRouteFiAtomicBatchStatusMock.mockResolvedValueOnce({
+      state: 'success',
+      batchId: 'batch_success',
+      txHash,
+    });
+    resolveConfirmedTradeExecutionPriceMock.mockResolvedValueOnce({
+      tokenSymbol: 'USDT',
+      side: 'buy',
+      priceUsd: 1.001,
+    });
+
+    await runSwapSubmit(buildInput({
+      isPreviewFresh: false,
+      quoteResult: quote,
+      preview,
+      batchGasSavingEnabled: true,
+      atomicBatchSupported: true,
+      onTradeRecorded,
+    }));
+
+    expect(onTradeRecorded).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'batch',
+      status: 'success',
+      txHash,
+    }));
+    await vi.waitFor(() => expect(resolveConfirmedTradeExecutionPriceMock).toHaveBeenCalledOnce());
+    await vi.waitFor(() => expect(onTradeRecorded).toHaveBeenCalledWith(expect.objectContaining({
+      type: 'batch',
+      status: 'success',
+      executionPriceUsd: 1.001,
+    })));
   });
 
   it('re-quotes a FourMeme main/raised pair without applying the RouteFi common-token gate', async () => {

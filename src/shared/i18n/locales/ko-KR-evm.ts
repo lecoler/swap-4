@@ -43,6 +43,8 @@ export const koKREvm: LocaleMessages = {
   "Checking": "확인 중",
   "Honeypot token": "허니팟 토큰",
   "History": "역사",
+  "Buy price": "매수가",
+  "Sell price": "매도가",
   "Wrap": "랩",
   "Unwrap": "포장 풀기",
   "Swap Transaction": "스왑 거래",

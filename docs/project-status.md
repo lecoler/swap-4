@@ -356,6 +356,12 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   toast 在创建或状态更新后显示 5 秒，悬停/聚焦时暂停，自动关闭只隐藏 UI。
   EVM 隐藏后的 submitted 交易收到 success/failed 更新会重新显示，不影响
   receipt 跟踪或 `/transactions` 按当前钱包和网络加载的真实记录。
+- EVM Swap 成功历史记录现可在池子类型图标左侧显示可选的“币种 + 买入价/卖出价 + USD
+  单价”。方向按 common token 与本次内盘实际募集币判定，两侧均为基准币时显示输出币买入价；
+  成交价使用历史展示数量和 receipt 确认时查询到的另一侧 Token/USD 价格折算，稳定币也不固定按
+  1 USD。价格仅在确认成功后异步写入，缺失或读取失败不影响原交易记录，旧记录保持无价格展示。
+- 本轮 `pnpm run check` 已通过 295 个单元/组件测试文件、2174 项测试及全部构建门禁；
+  `pnpm run test:e2e` 的 57 项 Chromium E2E 全部通过。
 
 ## 技术与质量状态
 

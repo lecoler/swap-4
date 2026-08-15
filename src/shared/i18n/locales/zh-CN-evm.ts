@@ -43,6 +43,8 @@ export const zhCNEvm: LocaleMessages = {
   "Checking": "检测中",
   "Honeypot token": "貔貅代币",
   "History": "历史记录",
+  "Buy price": "买入价",
+  "Sell price": "卖出价",
   "Wrap": "包装",
   "Unwrap": "解包",
   "Swap Transaction": "兑换交易",

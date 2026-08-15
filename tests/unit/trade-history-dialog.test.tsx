@@ -37,6 +37,50 @@ describe('TradeHistoryDialog', () => {
       'https://bscscan.com/tx/0x2222222222222222222222222222222222222222222222222222222222222222',
     );
     expect(screen.getByRole('button', { name: '复制交易哈希' })).toBeTruthy();
+    expect(container.querySelector('.trade-history-execution-price')).toBeNull();
+  });
+
+  it('renders a confirmed execution price immediately left of the pool type icon', () => {
+    const { container } = render(
+      <TradeHistoryDialog
+        open
+        records={[{
+          ...record,
+          status: 'success',
+          executionPriceTokenSymbol: 'USDT',
+          executionPriceSide: 'buy',
+          executionPriceUsd: 0.998,
+        }]}
+        onClose={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('USDT 买入价 $0.998')).toBeTruthy();
+    const meta = container.querySelector('.trade-history-trade-meta');
+    expect(meta?.children[0]?.classList.contains('trade-history-execution-price')).toBe(true);
+    expect(meta?.children[1]?.classList.contains('trade-history-route-meta')).toBe(true);
+  });
+
+  it('omits invalid execution price data without hiding the transaction record', () => {
+    const { container } = render(
+      <TradeHistoryDialog
+        open
+        records={[{
+          ...record,
+          status: 'success',
+          executionPriceTokenSymbol: 'USDT',
+          executionPriceSide: 'buy',
+          executionPriceUsd: Number.NaN,
+        }]}
+        onClose={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    expect(screen.getByText('1 BNB')).toBeTruthy();
+    expect(screen.getByText('300 USDT')).toBeTruthy();
+    expect(container.querySelector('.trade-history-execution-price')).toBeNull();
   });
 
   it('shows and copies an expert RouteFi recipient when present', () => {

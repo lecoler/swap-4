@@ -86,6 +86,22 @@ describe('trade history storage', () => {
     });
   });
 
+  it('persists optional execution price data without requiring it on older records', () => {
+    saveTradeRecord({
+      ...record,
+      status: 'success',
+      executionPriceTokenSymbol: 'USDT',
+      executionPriceSide: 'buy',
+      executionPriceUsd: 0.998,
+    });
+
+    expect(readTradeHistory(56, record.wallet)[0]).toMatchObject({
+      executionPriceTokenSymbol: 'USDT',
+      executionPriceSide: 'buy',
+      executionPriceUsd: 0.998,
+    });
+  });
+
   it('limits records to 50 items', () => {
     for (let index = 0; index < 55; index += 1) {
       saveTradeRecord({ ...record, id: `tx_${index}`, createdAt: index });

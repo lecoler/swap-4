@@ -1697,6 +1697,7 @@ export function SwapPage(props: SwapPageProps) {
     internalIntent: internalQuoteIntent,
     internalAggregatorIntent,
     internalIntentKey,
+    selectionPoolKinds,
     taxKey: selectionTaxTokens.length && (autoSlippageEnabled || editedSide === 'receive')
       ? selectionTaxRoutesKey
       : undefined,

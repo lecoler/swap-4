@@ -43,6 +43,8 @@ export const jaJPEvm: LocaleMessages = {
   "Checking": "チェック中",
   "Honeypot token": "ハニーポットトークン",
   "History": "歴史",
+  "Buy price": "購入価格",
+  "Sell price": "売却価格",
   "Wrap": "ラップ",
   "Unwrap": "包みを解く",
   "Swap Transaction": "スワップ取引",

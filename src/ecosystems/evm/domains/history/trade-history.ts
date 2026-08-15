@@ -1,4 +1,5 @@
 import type { RiskSeverity } from '../risk/token-risk';
+import type { TradeExecutionPriceSide } from './trade-execution-price';
 import { evmTradeHistoryKey } from '../../../../shared/storage/local-storage-evm-keys';
 import { writeLocalStorageValue } from '../../../../shared/storage/local-storage-cache-recovery';
 
@@ -26,6 +27,9 @@ export interface TradeRecord {
   tokenOutSymbol?: string;
   amountIn?: string;
   amountOut?: string;
+  executionPriceTokenSymbol?: string;
+  executionPriceSide?: TradeExecutionPriceSide;
+  executionPriceUsd?: number;
   routeLabel?: string;
   batchId?: string;
   txHash?: `0x${string}`;

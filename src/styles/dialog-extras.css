@@ -1527,6 +1527,17 @@ html[data-theme='dark'] .explorer-link-icon {
   font-size: 12px;
 }
 
+.trade-history-trade-meta {
+  flex-wrap: wrap;
+  justify-content: flex-end;
+}
+
+.trade-history-execution-price {
+  color: var(--text);
+  font-weight: 600;
+  white-space: nowrap;
+}
+
 .trade-history-meta span,
 .trade-history-hash {
   align-items: center;

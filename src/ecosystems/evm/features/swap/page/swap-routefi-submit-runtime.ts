@@ -97,6 +97,10 @@ interface RouteFiSubmitDependencies {
     snapshot: SubmittedTradeSnapshot,
     allowanceSpender?: Address,
   ) => void;
+  enrichConfirmedTradeExecutionPrice: (
+    record: TradeRecord,
+    snapshot: SubmittedTradeSnapshot,
+  ) => void;
   markSwapSubmittedSuccess: (
     activeWallet: WalletState,
     swapHash?: `0x${string}`,
@@ -113,6 +117,7 @@ export async function runRouteFiSubmitRuntime({
   loadFinalQuoteRuntime,
   submittedDisplayAmounts,
   recordSubmittedTrade,
+  enrichConfirmedTradeExecutionPrice,
   markSwapSubmittedSuccess,
 }: RouteFiSubmitDependencies): Promise<void> {
   if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
@@ -275,7 +280,9 @@ export async function runRouteFiSubmitRuntime({
         }
         if (result.state === 'success') {
           notifyTxSuccess(id, { txHash: result.txHash });
-          input.onTradeRecorded?.({ ...record, status: 'success', txHash: result.txHash });
+          const settledRecord: TradeRecord = { ...record, status: 'success', txHash: result.txHash };
+          input.onTradeRecorded?.(settledRecord);
+          enrichConfirmedTradeExecutionPrice(settledRecord, submissionSnapshot);
           removePendingRouteFiSubmission(input.chainId, activeWallet.account, id);
           markSwapSubmittedSuccess(activeWallet, result.txHash, undefined, undefined, {
             token: inputToken.address,

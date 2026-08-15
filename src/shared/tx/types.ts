@@ -28,6 +28,9 @@ export interface TradeHistoryRecordView {
   tokenOutSymbol?: string;
   amountIn?: string;
   amountOut?: string;
+  executionPriceTokenSymbol?: string;
+  executionPriceSide?: 'buy' | 'sell';
+  executionPriceUsd?: number;
   routeLabel?: string;
   routeContent?: ComponentChildren;
   chainLabel: string;
