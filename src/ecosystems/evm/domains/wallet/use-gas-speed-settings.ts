@@ -86,20 +86,15 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
 
   useEffect(() => {
     setSelectedGasSpeed(getStoredGasSpeedKey(input.chainId, input.storage));
+  }, [input.chainId, input.storage]);
+
+  useEffect(() => {
     setDefaultGasPriceWei(getCachedWalletGasPriceWei(input.wallet));
     setMinimumGasPriceWei(
       requiresMinimumGasPrice ? getCachedWalletBaseFeeWei(input.wallet) : undefined,
     );
     setGasLoading(false);
-  }, [input.chainId, input.storage, input.wallet, requiresMinimumGasPrice]);
-
-  useEffect(() => {
-    if (!input.wallet) {
-      setDefaultGasPriceWei(undefined);
-      setMinimumGasPriceWei(undefined);
-      setGasLoading(false);
-      return;
-    }
+    if (!input.wallet) return;
 
     const wallet = input.wallet;
     let active = true;

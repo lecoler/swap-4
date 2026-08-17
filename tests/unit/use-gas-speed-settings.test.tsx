@@ -195,6 +195,36 @@ describe('useGasSpeedSettings', () => {
     expect(document.body.textContent).toContain('|idle|fast');
   });
 
+  it('keeps the same-chain gas speed when the wallet context changes', async () => {
+    const storage = memoryStorage();
+    storeGasSpeedKey(56, 'lowest', storage);
+    const getItem = vi.spyOn(storage, 'getItem');
+    const provider = { request: vi.fn() as Eip1193Provider['request'] };
+    const wallet = createWallet(provider);
+    const { rerender } = render(
+      <Harness chainId={56} wallet={wallet} storage={storage} />,
+    );
+
+    await waitFor(() => expect(document.body.textContent).toContain('|idle|lowest'));
+    getItem.mockImplementation(() => {
+      throw new DOMException('temporarily unavailable', 'SecurityError');
+    });
+
+    rerender(
+      <Harness
+        chainId={56}
+        wallet={{
+          ...wallet,
+          account: '0x2222222222222222222222222222222222222222',
+        }}
+        storage={storage}
+      />,
+    );
+
+    await act(async () => undefined);
+    expect(document.body.textContent).toContain('|idle|lowest');
+  });
+
   it('blocks a selected Ethereum fixed price below the latest block base fee', async () => {
     installEvmChainProfilesForTest(
       ETHEREUM_EVM_CHAIN_REGISTRATION,

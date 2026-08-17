@@ -268,9 +268,11 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - X Layer 常用代币固定为 OKB、WOKB、USDT 与 USD₮0，默认币对为
   `OKB -> USDT`；USDC 与 WETH 不再作为该链 common token。
 - 自动滑点、手动滑点、交易速度、精准/无限授权、Gas Saving、自定义接收地址、
-  网络不一致、余额不足、钱包拒签和确定性 revert 均已接入统一交互与错误处理。钱包广播前取消
-  由 RouteFi、V2 子币、Native Wrap 和全部内盘共用的提交入口优先识别；嵌套在通用 JSON-RPC
-  错误中的 `4001` 也会释放 `SubmitAttempt` 并恢复可提交按钮，不再停在授权确认状态；
+  网络不一致、余额不足、钱包拒签和确定性 revert 均已接入统一交互与错误处理。
+  交易速度按链保存并由 Swap/Liquidity 共用；同一链的钱包连接、账户或 Provider 变化，以及默认
+  Gas/baseFee 刷新只更新费用数据，不再把“最低”等用户固定档位恢复成“默认”。
+  钱包广播前取消由 RouteFi、V2 子币、Native Wrap 和全部内盘共用的提交入口优先识别；嵌套在通用
+  JSON-RPC 错误中的 `4001` 也会释放 `SubmitAttempt` 并恢复可提交按钮，不再停在授权确认状态；
   有效滑点超过 10% 或价格影响达到 10% 时，可执行交易 CTA 使用 warning 背景，并按单一/组合原因
   显示“滑点较高，继续交易”“价格影响较高，继续交易”或“交易风险较高，继续交易”；价格影响达到
   或超过 50% 时进一步升级为高危红色，显示当前最多两位小数的“价格影响高达 XXX%，请谨慎交易。”。
