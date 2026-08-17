@@ -56,10 +56,31 @@ describe('TradeHistoryDialog', () => {
       />,
     );
 
-    expect(screen.getByText('USDT 买入价 $0.998')).toBeTruthy();
+    const price = screen.getByText('USDT 买入价 $0.998');
+    expect(price.classList.contains('trade-history-execution-price-buy')).toBe(true);
     const meta = container.querySelector('.trade-history-trade-meta');
     expect(meta?.children[0]?.classList.contains('trade-history-execution-price')).toBe(true);
     expect(meta?.children[1]?.classList.contains('trade-history-route-meta')).toBe(true);
+  });
+
+  it('uses the sell semantic color class for a confirmed sell price', () => {
+    render(
+      <TradeHistoryDialog
+        open
+        records={[{
+          ...record,
+          status: 'success',
+          executionPriceTokenSymbol: 'BNB',
+          executionPriceSide: 'sell',
+          executionPriceUsd: 300,
+        }]}
+        onClose={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    const price = screen.getByText('BNB 卖出价 $300');
+    expect(price.classList.contains('trade-history-execution-price-sell')).toBe(true);
   });
 
   it('omits invalid execution price data without hiding the transaction record', () => {

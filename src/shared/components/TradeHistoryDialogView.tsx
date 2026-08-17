@@ -89,7 +89,11 @@ export function TradeHistoryDialogView(props: TradeHistoryDialogViewProps) {
                     {record.chainLabel}
                   </span>
                   <span class="trade-history-trade-meta">
-                    {priceLabel ? <span class="trade-history-execution-price">{priceLabel}</span> : null}
+                    {priceLabel ? (
+                      <span class={`trade-history-execution-price trade-history-execution-price-${record.executionPriceSide}`}>
+                        {priceLabel}
+                      </span>
+                    ) : null}
                     <span class="trade-history-route-meta">
                       {record.routeContent ?? record.routeLabel ?? record.title ?? t('Swap')}
                     </span>

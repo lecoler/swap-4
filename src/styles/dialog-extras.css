@@ -1533,9 +1533,16 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .trade-history-execution-price {
-  color: var(--text);
   font-weight: 600;
   white-space: nowrap;
+}
+
+.trade-history-execution-price-buy {
+  color: var(--success);
+}
+
+.trade-history-execution-price-sell {
+  color: var(--danger);
 }
 
 .trade-history-meta span,

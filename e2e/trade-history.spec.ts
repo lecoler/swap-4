@@ -45,7 +45,7 @@ test('submitted swaps are shown in the history dialog', async ({ page }) => {
   );
 });
 
-test('confirmed execution prices appear before the pool icon while price-less records remain visible', async ({ page }) => {
+test('confirmed execution prices use buy and sell semantic colors while price-less records remain visible', async ({ page }) => {
   await installMockWallet(page);
   await mockRouteFi(page);
   await mockGeckoTerminal(page);
@@ -74,6 +74,23 @@ test('confirmed execution prices appear before the pool icon while price-less re
         createdAt: Date.UTC(2026, 7, 15, 12, 0, 0),
       },
       {
+        id: 'sell-priced-swap',
+        chainId: 56,
+        wallet,
+        type: 'swap',
+        status: 'success',
+        tokenInSymbol: 'NVDAB',
+        tokenOutSymbol: 'USDT',
+        amountIn: '0.005',
+        amountOut: '1',
+        executionPriceTokenSymbol: 'NVDAB',
+        executionPriceSide: 'sell',
+        executionPriceUsd: 200,
+        routeLabel: 'PancakeSwap V3',
+        txHash: `0x${'2'.repeat(64)}`,
+        createdAt: Date.UTC(2026, 7, 15, 11, 30, 0),
+      },
+      {
         id: 'price-less-swap',
         chainId: 56,
         wallet,
@@ -84,7 +101,7 @@ test('confirmed execution prices appear before the pool icon while price-less re
         amountIn: '2',
         amountOut: '3',
         routeLabel: 'PancakeSwap V3',
-        txHash: `0x${'2'.repeat(64)}`,
+        txHash: `0x${'3'.repeat(64)}`,
         createdAt: Date.UTC(2026, 7, 15, 11, 0, 0),
       },
     ],
@@ -96,12 +113,28 @@ test('confirmed execution prices appear before the pool icon while price-less re
 
   const dialog = page.getByRole('dialog', { name: '历史记录' });
   const rows = dialog.locator('.trade-history-row');
-  await expect(rows).toHaveCount(2);
-  await expect(rows.nth(0).getByText('NVDAB 买入价 $198.65')).toBeVisible();
-  await expect(rows.nth(1).getByText('3 OTHER')).toBeVisible();
-  await expect(rows.nth(1).locator('.trade-history-execution-price')).toHaveCount(0);
+  await expect(rows).toHaveCount(3);
+  const buyPrice = rows.nth(0).getByText('NVDAB 买入价 $198.65');
+  const sellPrice = rows.nth(1).getByText('NVDAB 卖出价 $200');
+  await expect(buyPrice).toBeVisible();
+  await expect(sellPrice).toBeVisible();
+  await expect(rows.nth(2).getByText('3 OTHER')).toBeVisible();
+  await expect(rows.nth(2).locator('.trade-history-execution-price')).toHaveCount(0);
 
-  const priceBox = await rows.nth(0).locator('.trade-history-execution-price').boundingBox();
+  const semanticColors = await page.evaluate(() => {
+    const probe = document.createElement('span');
+    document.body.append(probe);
+    probe.style.color = 'var(--success)';
+    const buy = getComputedStyle(probe).color;
+    probe.style.color = 'var(--danger)';
+    const sell = getComputedStyle(probe).color;
+    probe.remove();
+    return { buy, sell };
+  });
+  expect(await buyPrice.evaluate((element) => getComputedStyle(element).color)).toBe(semanticColors.buy);
+  expect(await sellPrice.evaluate((element) => getComputedStyle(element).color)).toBe(semanticColors.sell);
+
+  const priceBox = await buyPrice.boundingBox();
   const poolBox = await rows.nth(0).locator('.trade-history-route-meta').boundingBox();
   expect(priceBox).not.toBeNull();
   expect(poolBox).not.toBeNull();
