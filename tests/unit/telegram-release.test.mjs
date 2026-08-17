@@ -70,16 +70,56 @@ describe('Telegram release distribution', () => {
     expect(result.displayedCommitCount).toBeLessThan(commits.length);
   });
 
+  it('filters documentation commit types from the release caption', () => {
+    const result = buildTelegramReleaseCaption({
+      commits: [
+        { hash: '1111111111111111111111111111111111111111', subject: 'docs: update release guide' },
+        { hash: '2222222222222222222222222222222222222222', subject: 'doc(release)!: rewrite packaging notes' },
+        { hash: '3333333333333333333333333333333333333333', subject: '文档：整理历史计划' },
+        { hash: '4444444444444444444444444444444444444444', subject: 'feat: add release filter' },
+        { hash: '5555555555555555555555555555555555555555', subject: 'fix: keep docs links working' },
+      ],
+      firstDistribution: false,
+      version: 'v20260817.1',
+    });
+
+    expect(result.caption).toContain('更新内容（2 条 Git 提交）');
+    expect(result.caption).toContain('feat: add release filter');
+    expect(result.caption).toContain('fix: keep docs links working');
+    expect(result.caption).not.toContain('update release guide');
+    expect(result.caption).not.toContain('rewrite packaging notes');
+    expect(result.caption).not.toContain('整理历史计划');
+    expect(result.displayedCommitCount).toBe(2);
+  });
+
+  it('uses a neutral caption when all collected commits are documentation updates', () => {
+    const result = buildTelegramReleaseCaption({
+      commits: [
+        { hash: '1111111111111111111111111111111111111111', subject: 'docs: update release guide' },
+      ],
+      firstDistribution: false,
+      version: 'v20260817.1',
+    });
+
+    expect(result.caption).toContain('更新内容（0 条 Git 提交）');
+    expect(result.caption).toContain('本次暂无需要展示的功能更新');
+    expect(result.caption).not.toContain('update release guide');
+    expect(result.displayedCommitCount).toBe(0);
+  });
+
   it('collects commits after the last successful Telegram release with the newest first', async () => {
     const previousCommit = '1111111111111111111111111111111111111111';
-    const currentCommit = '3333333333333333333333333333333333333333';
+    const currentCommit = '4444444444444444444444444444444444444444';
+    const newestReleaseCommit = '3333333333333333333333333333333333333333';
     const gitRunner = vi.fn()
       .mockResolvedValueOnce({ exitCode: 0, stdout: `${currentCommit}\n` })
       .mockResolvedValueOnce({ exitCode: 0, stdout: '' })
       .mockResolvedValueOnce({
         exitCode: 0,
         stdout: [
-          `${currentCommit}\tfix: second change`,
+          `${currentCommit}\tdocs: newest documentation change`,
+          `${newestReleaseCommit}\tfix: second change`,
+          'aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\t文档：整理旧说明',
           '2222222222222222222222222222222222222222\tfeat: first change',
         ].join('\n'),
       });
@@ -92,7 +132,7 @@ describe('Telegram release distribution', () => {
 
     expect(result).toEqual({
       commits: [
-        { hash: currentCommit, subject: 'fix: second change' },
+        { hash: newestReleaseCommit, subject: 'fix: second change' },
         { hash: '2222222222222222222222222222222222222222', subject: 'feat: first change' },
       ],
       currentCommit,

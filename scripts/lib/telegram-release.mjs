@@ -13,6 +13,7 @@ const RELEASE_VERSION_PATTERN = /^v\d{8}\.[1-9]\d*$/;
 const FULL_COMMIT_PATTERN = /^[0-9a-f]{40}$/i;
 const BOT_TOKEN_PATTERN = /^\d+:[A-Za-z0-9_-]{20,}$/;
 const CHANNEL_ID_PATTERN = /^(?:-?\d+|@[A-Za-z][A-Za-z0-9_]{4,31})$/;
+const DOCUMENTATION_COMMIT_SUBJECT_PATTERN = /^(?:docs?|文档)(?:\([^()\r\n]+\))?!?(?:\s*[:：]\s*|\s+|$)/iu;
 
 function characterLength(value) {
   return Array.from(value).length;
@@ -52,6 +53,14 @@ function normalizeCommit(commit) {
   };
 }
 
+function isDocumentationCommit(commit) {
+  return DOCUMENTATION_COMMIT_SUBJECT_PATTERN.test(commit.subject);
+}
+
+function normalizeReleaseCommits(commits) {
+  return commits.map(normalizeCommit).filter((commit) => !isDocumentationCommit(commit));
+}
+
 function validateTelegramReleaseConfig(botToken, channelId) {
   if (!BOT_TOKEN_PATTERN.test(botToken)) {
     throw new Error('TELEGRAM_BOT_TOKEN is missing or invalid in .env.development.');
@@ -74,7 +83,7 @@ export function resolveTelegramReleaseConfig(environment) {
 
 export function buildTelegramReleaseCaption(input) {
   const version = requireReleaseVersion(input?.version);
-  const commits = Array.isArray(input?.commits) ? input.commits.map(normalizeCommit) : [];
+  const commits = Array.isArray(input?.commits) ? normalizeReleaseCommits(input.commits) : [];
   const firstDistribution = input?.firstDistribution === true;
   const heading = firstDistribution
     ? `首次 Telegram 分发，最近 ${commits.length} 条 Git 提交：`
@@ -82,7 +91,7 @@ export function buildTelegramReleaseCaption(input) {
   const baseLines = [`视频 ${version}`, '', heading];
 
   if (commits.length === 0) {
-    const caption = [...baseLines, '• 当前 HEAD 与上次成功发包一致'].join('\n');
+    const caption = [...baseLines, '• 本次暂无需要展示的功能更新'].join('\n');
     return { caption, displayedCommitCount: 0, truncated: false };
   }
 
@@ -201,7 +210,7 @@ function parseGitLog(source) {
       hash: line.slice(0, separatorIndex),
       subject: line.slice(separatorIndex + 1),
     });
-  });
+  }).filter((commit) => !isDocumentationCommit(commit));
 }
 
 export async function collectGitReleaseContext(input) {
