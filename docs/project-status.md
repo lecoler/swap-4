@@ -294,10 +294,12 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   Algebra V3 仍只作为 RouteFi Swap venue。
 - 已实现 pair/pool/position 查询、添加、移除、授权、V3 increase/decrease、
   collect、空仓位 burn、Gas 预估和链级 pending 状态隔离。
-- BSC PancakeSwap V2 的 BNB/代币池撤出已切换到 Router02 的
-  `removeLiquidityETHSupportingFeeOnTransferTokens`；50% 等部分撤出会按 Router 收到的实际代币
-  余额向用户转出，不再尝试按 pair burn 的税前返回值转出并因余额不足失败。ERC-20/ERC-20 池与
-  其他未核验 V2 Router 保持原有标准撤出方法。
+- 2026-08-17 已逐链读取 runtime bytecode，确认七条 EVM 链当前启用的 13 个 V2 Router 均包含
+  `removeLiquidityETHSupportingFeeOnTransferTokens` 选择器 `0xaf2979eb`：BSC 的 PancakeSwap、
+  FSTSwap、Uniswap，Base/Ethereum/Arbitrum One/Robinhood 的 Uniswap，PGP 的 PGPSwap，以及
+  X Layer 的 Uniswap、PotatoSwap、DYORSwap、XLS、OKIE。上述原生币/代币池撤出已统一切换到
+  该方法；50% 等部分撤出会按 Router 收到的实际代币余额向用户转出，不再尝试按 pair burn 的
+  税前返回值转出并因余额不足失败。ERC-20/ERC-20 池仍调用标准 `removeLiquidity`。
 - BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Robinhood 的流动性授权、
   V2/V3 添加或追加、移除、收益领取和空仓位销毁统一经过 Gas 安全提交边界。非原子批量写入
   会先用当前钱包 Provider 预估，基础设施故障按共享 preflight 回退公共 RPC，再把向上增加

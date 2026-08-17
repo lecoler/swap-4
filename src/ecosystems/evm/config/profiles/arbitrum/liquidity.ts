@@ -19,8 +19,9 @@ export const ARBITRUM_LIQUIDITY_PROFILE = {
       factory: ARBITRUM_UNISWAP_V2_FACTORY_ADDRESS,
       router: ARBITRUM_UNISWAP_V2_ROUTER_ADDRESS,
       wrappedNative: ARBITRUM_WETH_ADDRESS,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl: 'https://developers.uniswap.org/docs/protocols/v2/deployments',
-      verifiedAt: '2026-07-24',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'uniswap-v3',

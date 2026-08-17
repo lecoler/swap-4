@@ -29,9 +29,10 @@ export const X_LAYER_LIQUIDITY_PROFILE = {
       router: X_LAYER_UNISWAP_V2_ROUTER_ADDRESS,
       wrappedNative: X_LAYER_WOKB_ADDRESS,
       swapFeeBps: 30,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl:
         'https://www.oklink.com/x-layer/evm/address/0x182a927119d56008d921126764bf884221b10f59',
-      verifiedAt: '2026-07-25',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'uniswap-v3',
@@ -60,9 +61,10 @@ export const X_LAYER_LIQUIDITY_PROFILE = {
       router: X_LAYER_POTATOSWAP_V2_ROUTER_ADDRESS,
       wrappedNative: X_LAYER_WOKB_ADDRESS,
       swapFeeBps: 25,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl:
         'https://www.oklink.com/x-layer/evm/address/0xefeec38b53895d8228e2d63ae6e467c0ad6cd629',
-      verifiedAt: '2026-07-25',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'dyorswap-v2',
@@ -73,9 +75,10 @@ export const X_LAYER_LIQUIDITY_PROFILE = {
       router: X_LAYER_DYORSWAP_V2_ROUTER_ADDRESS,
       wrappedNative: X_LAYER_WOKB_ADDRESS,
       swapFeeBps: 30,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl:
         'https://www.oklink.com/x-layer/evm/address/0x7ccc1e278aca552a1280af2fd44920c645caad35',
-      verifiedAt: '2026-07-25',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'xls-v2',
@@ -86,9 +89,10 @@ export const X_LAYER_LIQUIDITY_PROFILE = {
       router: X_LAYER_XLS_V2_ROUTER_ADDRESS,
       wrappedNative: X_LAYER_WOKB_ADDRESS,
       swapFeeBps: 25,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl:
         'https://www.oklink.com/x-layer/evm/address/0x8c3ceabebc63294704eca5e6db025c7495a3fac1',
-      verifiedAt: '2026-07-25',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'okie-v2',
@@ -99,9 +103,10 @@ export const X_LAYER_LIQUIDITY_PROFILE = {
       router: X_LAYER_OKIE_V2_ROUTER_ADDRESS,
       wrappedNative: X_LAYER_WOKB_ADDRESS,
       swapFeeBps: 25,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl:
         'https://www.oklink.com/x-layer/evm/address/0x5b378bf43f63d6bd1623d28d984549240eb7422e',
-      verifiedAt: '2026-07-25',
+      verifiedAt: '2026-08-17',
     },
   ],
 } as const satisfies EvmLiquidityProfile<typeof X_LAYER_CHAIN_ID>;

@@ -13,8 +13,9 @@ export const BASE_LIQUIDITY_PROFILE = {
       factory: '0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6',
       router: '0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24',
       wrappedNative: BASE_WETH_ADDRESS,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl: 'https://docs.uniswap.org/contracts/v2/reference/smart-contracts/v2-deployments',
-      verifiedAt: '2026-07-22',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'uniswap-v3',

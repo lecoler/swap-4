@@ -42,8 +42,9 @@ export const BSC_LIQUIDITY_PROFILE = {
       factory: '0x9A272d734c5a0d7d84E0a892e891a553e8066dce',
       router: '0x1B6C9c20693afDE803B27F8782156c0f892ABC2d',
       wrappedNative: '0x0efb5FD2402A0967B92551d6AF54De148504A115',
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl: 'https://bscscan.com/address/0x9A272d734c5a0d7d84E0a892e891a553e8066dce#code',
-      verifiedAt: '2026-07-08',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'uniswap-v2',
@@ -53,8 +54,9 @@ export const BSC_LIQUIDITY_PROFILE = {
       factory: '0x8909Dc15e40173Ff4699343b6eB8132c65e18eC6',
       router: '0x4752ba5DBc23f44D87826276BF6Fd6b1C372aD24',
       wrappedNative: BSC_WBNB_ADDRESS,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl: 'https://docs.uniswap.org/contracts/v2/reference/smart-contracts/v2-deployments',
-      verifiedAt: '2026-06-06',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'uniswap-v3',

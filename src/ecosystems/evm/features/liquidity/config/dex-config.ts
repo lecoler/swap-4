@@ -26,8 +26,13 @@ export function assertLiquidityDexConfig(config: LiquidityDexConfig): void {
     if (!config.disabledReason) throw new Error(`Disabled liquidity config ${config.dexType} misses disabled reason`);
     return;
   }
-  if (config.dexType.endsWith('-v2') && (!config.factory || !config.router || !config.wrappedNative)) {
-    throw new Error(`V2 liquidity config ${config.dexType} misses factory/router/wrappedNative`);
+  if (config.dexType.endsWith('-v2')) {
+    if (!config.factory || !config.router || !config.wrappedNative) {
+      throw new Error(`V2 liquidity config ${config.dexType} misses factory/router/wrappedNative`);
+    }
+    if (typeof config.supportsFeeOnTransferNativeRemoval !== 'boolean') {
+      throw new Error(`V2 liquidity config ${config.dexType} misses native removal capability`);
+    }
   }
   if (
     config.dexType.endsWith('-v3') &&

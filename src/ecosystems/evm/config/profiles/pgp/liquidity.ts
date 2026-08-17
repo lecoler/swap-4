@@ -19,8 +19,9 @@ export const PGP_LIQUIDITY_PROFILE = {
       router: PGP_V2_ROUTER_ADDRESS,
       wrappedNative: PGP_WPGA_ADDRESS,
       swapFeeBps: 30,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl: 'https://pgp.elastos.io',
-      verifiedAt: '2026-07-24',
+      verifiedAt: '2026-08-17',
     },
   ],
 } as const satisfies EvmLiquidityProfile<typeof PGP_CHAIN_ID>;

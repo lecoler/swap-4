@@ -168,7 +168,7 @@ describe('V2LiquidityAdapter', () => {
     expect(String(decoded.args?.[0]).toLowerCase()).toBe(usdt.address);
   });
 
-  it('builds the Pancake V2 fee-on-transfer-safe native removal with selected share', async () => {
+  it('builds the configured fee-on-transfer-safe native removal with selected share', async () => {
     const adapter = createAdapter(createReadContractMock());
 
     const tx = await adapter.buildRemoveLiquidityTx({
@@ -190,12 +190,69 @@ describe('V2LiquidityAdapter', () => {
     expect(decoded.args?.[3]).toBe(49n);
   });
 
-  it('keeps the standard native removal for V2 configs without the fee-on-transfer capability', async () => {
+  it('builds the safe native removal for every verified EVM V2 profile', async () => {
+    const verifiedV2Profiles = [
+      [56, 'pancake-v2'],
+      [56, 'fstswap-v2'],
+      [56, 'uniswap-v2'],
+      [8453, 'uniswap-v2'],
+      [1, 'uniswap-v2'],
+      [42161, 'uniswap-v2'],
+      [860621, 'pgpswap-v2'],
+      [196, 'uniswap-v2'],
+      [196, 'potatoswap-v2'],
+      [196, 'dyorswap-v2'],
+      [196, 'xls-v2'],
+      [196, 'okie-v2'],
+      [4663, 'uniswap-v2'],
+    ] as const;
+
+    for (const [chainId, dexType] of verifiedV2Profiles) {
+      const config = getLiquidityDexConfig(chainId, dexType);
+      if (!config?.wrappedNative) throw new Error(`missing V2 config ${chainId}:${dexType}`);
+      const token: Token = {
+        chainId,
+        address: '0x1111111111111111111111111111111111111111',
+        symbol: 'TOKEN',
+        decimals: 18,
+      };
+      const native: Token = { chainId, address: ZERO_ADDRESS, symbol: 'NATIVE', decimals: 18 };
+      const readContract = createReadContractMock({
+        token0: config.wrappedNative,
+        token1: token.address,
+      });
+      const adapter = new V2LiquidityAdapter({
+        config,
+        client: {
+          call: createAggregateCallMock(readContract, v2PairAbi as unknown as Abi),
+          readContract: readContract as never,
+        },
+        now: () => 1_700_000_000_000,
+      });
+
+      const tx = await adapter.buildRemoveLiquidityTx({
+        chainId,
+        dexType,
+        tokenA: native,
+        tokenB: token,
+        account,
+        percentBps: 5000,
+        slippageBps: 100,
+      });
+
+      expect(tx.data.slice(0, 10), `${chainId}:${dexType}`).toBe('0xaf2979eb');
+      expect(decodeFunctionData({ abi: v2RouterAbi, data: tx.data }).functionName).toBe(
+        'removeLiquidityETHSupportingFeeOnTransferTokens',
+      );
+    }
+  });
+
+  it('keeps the standard native removal for a Router without the verified capability', async () => {
     const config = getLiquidityDexConfig(56, 'uniswap-v2');
     if (!config) throw new Error('missing BNB Chain Uniswap V2 config');
     const readContract = createReadContractMock();
     const adapter = new V2LiquidityAdapter({
-      config,
+      config: { ...config, supportsFeeOnTransferNativeRemoval: false },
       client: {
         call: createAggregateCallMock(readContract, v2PairAbi as unknown as Abi),
         readContract: readContract as never,
@@ -215,6 +272,33 @@ describe('V2LiquidityAdapter', () => {
 
     expect(decodeFunctionData({ abi: v2RouterAbi, data: tx.data }).functionName).toBe(
       'removeLiquidityETH',
+    );
+  });
+
+  it('keeps ERC-20/ERC-20 removal on removeLiquidity when the safe native capability is enabled', async () => {
+    const tokenB: Token = {
+      chainId: 56,
+      address: '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d',
+      symbol: 'USDC',
+      decimals: 18,
+    };
+    const adapter = createAdapter(createReadContractMock({
+      token0: usdt.address,
+      token1: tokenB.address,
+    }));
+
+    const tx = await adapter.buildRemoveLiquidityTx({
+      chainId: 56,
+      dexType: 'pancake-v2',
+      tokenA: usdt,
+      tokenB,
+      account,
+      percentBps: 5000,
+      slippageBps: 100,
+    });
+
+    expect(decodeFunctionData({ abi: v2RouterAbi, data: tx.data }).functionName).toBe(
+      'removeLiquidity',
     );
   });
 

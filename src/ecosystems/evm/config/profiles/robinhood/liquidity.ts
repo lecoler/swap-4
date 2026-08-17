@@ -20,8 +20,9 @@ export const ROBINHOOD_LIQUIDITY_PROFILE = {
       factory: ROBINHOOD_UNISWAP_V2_FACTORY_ADDRESS,
       router: ROBINHOOD_UNISWAP_V2_ROUTER_ADDRESS,
       wrappedNative: ROBINHOOD_WETH_ADDRESS,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl: 'https://developers.uniswap.org/docs/protocols/v2/deployments',
-      verifiedAt: '2026-08-07',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'uniswap-v3',

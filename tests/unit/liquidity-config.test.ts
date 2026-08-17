@@ -198,17 +198,25 @@ describe('liquidity dex config', () => {
     expect(bscUniswapV3?.feeTiers?.some((tier) => tier.fee === 3000 && tier.tickSpacing === 60)).toBe(true);
   });
 
-  it('enables fee-on-transfer-safe native removal only for PancakeSwap V2 on BNB Chain', () => {
-    const bscV2Configs = getLiquidityDexConfigs(56).filter((config) => config.dexType.endsWith('-v2'));
+  it('enables the onchain-verified fee-on-transfer-safe native removal on every V2 router', () => {
+    const v2Configs = LIQUIDITY_DEX_CONFIGS.filter((config) => config.dexType.endsWith('-v2'));
 
-    expect(bscV2Configs.find((config) => config.dexType === 'pancake-v2')).toMatchObject({
-      supportsFeeOnTransferNativeRemoval: true,
-    });
-    expect(
-      bscV2Configs
-        .filter((config) => config.dexType !== 'pancake-v2')
-        .every((config) => config.supportsFeeOnTransferNativeRemoval !== true),
-    ).toBe(true);
+    expect(v2Configs.map((config) => `${config.chainId}:${config.dexType}`)).toEqual([
+      '56:pancake-v2',
+      '56:fstswap-v2',
+      '56:uniswap-v2',
+      '8453:uniswap-v2',
+      '1:uniswap-v2',
+      '42161:uniswap-v2',
+      '860621:pgpswap-v2',
+      '196:uniswap-v2',
+      '196:potatoswap-v2',
+      '196:dyorswap-v2',
+      '196:xls-v2',
+      '196:okie-v2',
+      '4663:uniswap-v2',
+    ]);
+    expect(v2Configs.every((config) => config.supportsFeeOnTransferNativeRemoval === true)).toBe(true);
   });
 
   it('exposes FSTSwap V2 deployment on BNB Chain', () => {

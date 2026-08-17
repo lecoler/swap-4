@@ -19,8 +19,9 @@ export const ETHEREUM_LIQUIDITY_PROFILE = {
       factory: ETHEREUM_UNISWAP_V2_FACTORY_ADDRESS,
       router: ETHEREUM_UNISWAP_V2_ROUTER_ADDRESS,
       wrappedNative: ETHEREUM_WETH_ADDRESS,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl: 'https://docs.uniswap.org/contracts/v2/reference/smart-contracts/v2-deployments',
-      verifiedAt: '2026-07-24',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'uniswap-v3',
