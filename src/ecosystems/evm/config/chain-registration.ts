@@ -133,7 +133,7 @@ export interface EvmHandlerProfile<TChainId extends number = number> {
 export interface EvmLiquidityProfile<TChainId extends number = number> {
   readonly chainId: TChainId;
   readonly dexConfigs: readonly LiquidityDexConfig[];
-  readonly estimateContractGasBeforeSubmit: boolean;
+  readonly estimateContractGasBeforeSubmit: true;
 }
 
 export interface EvmChainFeatureLoaders {

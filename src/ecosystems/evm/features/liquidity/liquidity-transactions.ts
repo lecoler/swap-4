@@ -1,8 +1,5 @@
 import { encodeFunctionData, erc20Abi, type TransactionReceipt } from 'viem';
-import {
-  createSelectedWalletClient,
-  createSelectedWalletPublicClient,
-} from '../../domains/wallet/wallet-client';
+import { createSelectedWalletClient } from '../../domains/wallet/wallet-client';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from '../../domains/wallet/gas-overrides';
 import type { WalletState } from '../../domains/wallet/wallet-types';
 import { createPublicReadClient } from '../../domains/rpc/public-read-client';
@@ -14,6 +11,8 @@ import { resolveErc20ApprovalAmounts } from '../../domains/wallet/approval-polic
 import { isGasPriceBelowNetworkRequirementError } from '../../../../shared/errors/onchain-error';
 import { getChain } from '../../config/chains';
 import { sendLegacyWalletTransaction } from '../../domains/wallet/legacy-transaction';
+import type { TxPayload } from '../../domains/routefi/types';
+import { prepareEvmTransactionForSubmission } from '../../domains/wallet/transaction-preflight';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
 
@@ -29,9 +28,6 @@ export interface SubmitLiquidityTxOptions {
   refreshGasPriceWei?: () => Promise<string | undefined>;
 }
 
-const GAS_LIMIT_BUFFER_NUMERATOR = 120n;
-const GAS_LIMIT_BUFFER_DENOMINATOR = 100n;
-
 export async function resolveLiquidityGasOverrides(
   options: SubmitLiquidityTxOptions,
 ): Promise<GasSpeedOverrides> {
@@ -45,6 +41,19 @@ export async function resolveLiquidityGasOverrides(
   }
 }
 
+function toLiquidityTxPayload(tx: LiquidityTxPlan): TxPayload {
+  return {
+    to: tx.to,
+    data: tx.data,
+    value: tx.value?.toString(),
+    gas: tx.gas,
+    gasLimit: tx.gasLimit,
+    gasPrice: tx.gasPrice,
+    maxFeePerGas: tx.maxFeePerGas,
+    maxPriorityFeePerGas: tx.maxPriorityFeePerGas,
+  };
+}
+
 async function submitLiquidityTxOnce(
   state: WalletState,
   tx: LiquidityTxPlan,
@@ -56,16 +65,23 @@ async function submitLiquidityTxOnce(
     return sendLegacyWalletTransaction(state, resolvedTx);
   }
 
+  const txPayload = toLiquidityTxPayload(resolvedTx);
+  // 所有非批量流动性方法共用钱包优先、公共 RPC 基础设施回退和 20% GasLimit 余量。
+  const preparedTx = shouldEstimateLiquidityContractGas(state.chainId) && txPayload.data !== '0x'
+    ? await prepareEvmTransactionForSubmission(state, txPayload)
+    : txPayload;
   const client = createSelectedWalletClient(state);
   const request: Record<string, unknown> = {
     account: state.account,
-    to: resolvedTx.to,
-    data: resolvedTx.data,
-    value: resolvedTx.value,
+    to: preparedTx.to,
+    data: preparedTx.data,
+    value: toOptionalBigInt(preparedTx.value),
   };
-  const gasPrice = toOptionalBigInt(resolvedTx.gasPrice);
-  const maxFeePerGas = toOptionalBigInt(resolvedTx.maxFeePerGas);
-  const maxPriorityFeePerGas = toOptionalBigInt(resolvedTx.maxPriorityFeePerGas);
+  const gas = resolveSubmittedGasLimit(preparedTx);
+  const gasPrice = toOptionalBigInt(preparedTx.gasPrice);
+  const maxFeePerGas = toOptionalBigInt(preparedTx.maxFeePerGas);
+  const maxPriorityFeePerGas = toOptionalBigInt(preparedTx.maxPriorityFeePerGas);
+  if (gas) request.gas = gas;
   if (transactionType) {
     request.type = transactionType;
     request.chain = client.chain;
@@ -76,16 +92,6 @@ async function submitLiquidityTxOnce(
   } else if (gasPrice) {
     request.gasPrice = gasPrice;
   }
-  let gas = resolveSubmittedGasLimit(resolvedTx);
-  if (!gas && shouldEstimateLiquidityContractGas(state.chainId) && resolvedTx.data && resolvedTx.data !== '0x') {
-    // 估算必须携带最终费用参数，先在钱包弹层前拦截已低于新区块 baseFee 的快照。
-    const estimatedGas = await createSelectedWalletPublicClient(state).estimateGas(
-      request as Parameters<ReturnType<typeof createSelectedWalletPublicClient>['estimateGas']>[0],
-    );
-    gas = (estimatedGas * GAS_LIMIT_BUFFER_NUMERATOR + GAS_LIMIT_BUFFER_DENOMINATOR - 1n)
-      / GAS_LIMIT_BUFFER_DENOMINATOR;
-  }
-  if (gas) request.gas = gas;
   return normalizeEvmTxHash(await client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]));
 }
 

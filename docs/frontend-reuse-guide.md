@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-08-15
+更新时间：2026-08-17
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -170,9 +170,11 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 协议 adapter | `adapters/v2/**`、`adapters/v3/**`、`liquidity-adapter-registry.ts` |
 | V3 数学/UI | `math/ticks.ts`、`v3-price.ts`、`v3-auto-amounts.ts`、`components/V3SimpleRangeSelector.tsx` |
 
-只保留 V2/V3。当前链 `Liquidity Profile` 声明启用的 DEX，Registry 使用通用 V2/V3 Adapter base 创建实例，不再维护 Pancake/FSTSwap/Uniswap 空壳 wrapper。BSC 保留现有 PancakeSwap、FSTSwap、Uniswap V2/V3；Base/Ethereum 只注册 Uniswap V2/V3，adapter loader 必须显式接收 chainId，V3 费率顺序为 0.3%/0.05%/0.01%/1%。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
+只保留 V2/V3。当前链 `Liquidity Profile` 声明启用的 DEX，Registry 使用通用 V2/V3 Adapter base 创建实例，不再维护 Pancake/FSTSwap/Uniswap 空壳 wrapper。BSC 保留 PancakeSwap、FSTSwap、Uniswap V2/V3；Base、Ethereum、Arbitrum One 与 Robinhood 只注册 Uniswap V2/V3；PGP 只注册 PGPSwap V2；X Layer 注册 Uniswap V2/V3 与 PotatoSwap、DYORSwap、XLS、OKIE V2。adapter loader 必须显式接收 chainId，费率和默认项直接来自当前链 Profile。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
 
-流动性授权、添加、移除、收益领取、空仓位销毁及原子批量提交统一复用 `SubmitLiquidityTxOptions`：默认 Gas 档在每次钱包写请求前强制刷新 `eth_gasPrice`，使用 `wallet-gas-price.ts` 已上浮 3% 的完整 Wei；原子批次在 `wallet_sendCalls` 前刷新一次并给批次内每个 call 使用同一值。刷新失败时不沿用旧快照，交由钱包补全费用；固定档不查询并保持用户原值。
+流动性授权、V2/V3 添加或追加、移除、收益领取、空仓位销毁及原子批量提交统一复用 `SubmitLiquidityTxOptions`：默认 Gas 档在每次钱包写请求前强制刷新 `eth_gasPrice`，使用 `wallet-gas-price.ts` 已上浮 3% 的完整 Wei；原子批次在 `wallet_sendCalls` 前刷新一次并给批次内每个 call 使用同一值。刷新失败时不沿用旧快照，交由钱包补全费用；固定档不查询并保持用户原值。
+
+七条 EVM 链的非原子批量流动性写入必须统一进入 `prepareEvmTransactionForSubmission()`：优先使用当前钱包 Provider 的 `eth_estimateGas`，5 秒超时或方法、网络、限流等基础设施故障时回退当前公共 RPC，确定性合约 revert 不换节点；最终 GasLimit 向上增加 20%。PGP Type-0 由 legacy 提交入口复用同一预估策略。带 calldata 的授权、添加、追加、移除、领取和销毁不得保留 `21000`；EIP-5792 的 approve + add 原子批次继续交由钱包整批模拟，不能对 allowance 尚未生效的 add call 单独预估。
 
 新增或追加流动性的提交继续由 `liquidity-action-runtime.ts` 统一跟踪最终交易 receipt，并复用 `liquidity-page-helpers.ts` 的原生币、tick、百分比与授权代币符号规则；只有 receipt 成功才通过页面回调恢复当前查询上下文、切回管理页签并刷新池、仓位与余额，授权或广播阶段不能直接驱动页签状态。
 

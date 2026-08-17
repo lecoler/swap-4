@@ -3,18 +3,20 @@ import {
   assertLiquidityDexConfig,
   getEnabledLiquidityDexConfigs,
   getLiquidityDexConfigs,
+  shouldEstimateLiquidityContractGas,
 } from '../../src/ecosystems/evm/features/liquidity/config/dex-config';
 
-const LIQUIDITY_DEX_CONFIGS = [
-  ...getLiquidityDexConfigs(56),
-  ...getLiquidityDexConfigs(8453),
-  ...getLiquidityDexConfigs(1),
-  ...getLiquidityDexConfigs(42161),
-  ...getLiquidityDexConfigs(860621),
-  ...getLiquidityDexConfigs(196),
-];
+const EVM_LIQUIDITY_CHAIN_IDS = [56, 8453, 1, 42161, 860621, 196, 4663] as const;
+const LIQUIDITY_DEX_CONFIGS = EVM_LIQUIDITY_CHAIN_IDS.flatMap((chainId) =>
+  getLiquidityDexConfigs(chainId));
 
 describe('liquidity dex config', () => {
+  it('requires contract gas estimation on every supported EVM liquidity profile', () => {
+    EVM_LIQUIDITY_CHAIN_IDS.forEach((chainId) => {
+      expect(shouldEstimateLiquidityContractGas(chainId), `chain ${chainId}`).toBe(true);
+    });
+  });
+
   it('keeps source metadata for every config', () => {
     expect(LIQUIDITY_DEX_CONFIGS.length).toBeGreaterThan(0);
     LIQUIDITY_DEX_CONFIGS.forEach((config) => {

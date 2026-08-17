@@ -1,6 +1,6 @@
 # EVM 主网接入准则
 
-更新时间：2026-08-08
+更新时间：2026-08-17
 
 本文档以 Base Mainnet 的已落地架构为基准，规定后续 EVM 主网从参数收集、地址验证、Handler 候选、前端配置、加载边界到发布验收的统一流程。目标是让标准 EVM 链继续复用现有 Swap、RouteFi、Handler、Liquidity、钱包、交易记录和共享 UI，只增加当前链配置与无法抽象的真实差异。
 
@@ -121,7 +121,7 @@ routeFi:
   unknownVenueLabel: <中性回退文案>
 
 liquidity:
-  estimateContractGasBeforeSubmit: <true/false>
+  estimateContractGasBeforeSubmit: true
   dexes:
     - key: <唯一DEX key>
       label: <UI名称>
@@ -321,6 +321,7 @@ simulation 和 `eth_estimateGas`，不要求 V4 Exact Output。
 - V2-only 链允许 `feeTiers` 缺省；
 - V3 链必须按用户给定顺序展示 fee，默认项明确记录；
 - 完整性测试当前对 BSC/Base 同时存在 V2/V3 的断言，在引入 V2-only 链时要改为按该链实际 Profile 校验，不能强迫新链伪造 V3 配置。
+- `estimateContractGasBeforeSubmit` 固定为 `true`，类型层禁止单链关闭。授权、添加、追加、移除、领取和销毁等非原子批量 calldata 写入在钱包请求前统一预估并给 GasLimit 增加 20%；钱包 Provider 的基础设施故障使用共享公共 RPC 回退，确定性 revert 不换节点。EIP-5792 原子批次由钱包整批模拟，不对尚未生效 allowance 所依赖的单个 call 独立预估。
 
 每个 DEX 配置必须保存 `sourceUrl` 和 `verifiedAt`。授权目标只能是当前 DEX Router 或 PositionManager。
 

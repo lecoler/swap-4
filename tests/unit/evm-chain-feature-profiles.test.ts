@@ -177,7 +177,7 @@ describe('EVM chain feature profile completeness', () => {
         }),
         liquidity: async () => ({
           chainId,
-          estimateContractGasBeforeSubmit: false,
+          estimateContractGasBeforeSubmit: true,
           dexConfigs: [
             {
               chainId,

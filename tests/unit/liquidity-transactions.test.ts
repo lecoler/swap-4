@@ -1,3 +1,5 @@
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   resolveLiquidityGasOverrides,
@@ -6,6 +8,46 @@ import {
 } from '../../src/ecosystems/evm/features/liquidity/liquidity-transactions';
 import type { LiquidityTxPlan } from '../../src/ecosystems/evm/features/liquidity/types';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
+
+const LIQUIDITY_CONTRACT_ACTIONS = [
+  'ERC-20 approval',
+  'V2 add liquidity',
+  'V3 mint liquidity',
+  'V3 increase liquidity',
+  'V2 remove liquidity',
+  'V3 decrease liquidity',
+  'V3 collect yield',
+  'V3 burn empty position',
+] as const;
+
+const NON_LEGACY_EVM_LIQUIDITY_CHAINS = [
+  { name: 'BSC', chainId: 56, chainHex: '0x38' },
+  { name: 'Base', chainId: 8453, chainHex: '0x2105' },
+  { name: 'Ethereum', chainId: 1, chainHex: '0x1' },
+  { name: 'Arbitrum One', chainId: 42161, chainHex: '0xa4b1' },
+  { name: 'X Layer', chainId: 196, chainHex: '0xc4' },
+  { name: 'Robinhood', chainId: 4663, chainHex: '0x1237' },
+] as const;
+
+function createEstimatingProvider(chainHex: `0x${string}`, estimatedGas = '0x186a0') {
+  const estimated: unknown[] = [];
+  const sent: unknown[] = [];
+  const provider: Eip1193Provider = {
+    request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+      if (method === 'eth_chainId') return chainHex as T;
+      if (method === 'eth_estimateGas') {
+        estimated.push(Array.isArray(params) ? params[0] : params);
+        return estimatedGas as T;
+      }
+      if (method === 'eth_sendTransaction') {
+        sent.push(Array.isArray(params) ? params[0] : params);
+        return `0x${'9'.repeat(64)}` as T;
+      }
+      return null as T;
+    },
+  };
+  return { estimated, provider, sent };
+}
 
 function walletWithProvider(provider: Eip1193Provider): WalletState {
   return {
@@ -33,6 +75,20 @@ function pgpWalletWithProvider(provider: Eip1193Provider): WalletState {
 }
 
 describe('liquidity transactions', () => {
+  it('keeps all liquidity actions on the shared gas-aware submission boundary', () => {
+    const source = readFileSync(resolve(
+      process.cwd(),
+      'src/ecosystems/evm/features/liquidity/page/liquidity-action-runtime.ts',
+    ), 'utf8');
+
+    expect(source).not.toContain('eth_sendTransaction');
+    expect(source).not.toContain('.sendTransaction(');
+    expect(source).toContain('submitLiquidityApprovalTxs');
+    expect(source).toContain('submitLiquidityTxWithApprovals');
+    expect(source).toContain('submitLiquidityTxWithApprovalsAndWait');
+    expect(source).toContain('submitLiquidityTx');
+  });
+
   it('resolves a fresh default gas price for the next liquidity wallet request', async () => {
     let refreshCount = 0;
 
@@ -100,42 +156,52 @@ describe('liquidity transactions', () => {
     await expect(submitLiquidityTx(walletWithProvider(provider), tx)).resolves.toBe(`0x${'c'.repeat(64)}`);
   });
 
-  it('estimates and buffers BSC liquidity contract gas instead of submitting an unsafe 21000 limit', async () => {
-    const estimated: unknown[] = [];
-    const sent: unknown[] = [];
-    const provider: Eip1193Provider = {
-      request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
-        if (method === 'eth_chainId') return '0x38' as T;
-        if (method === 'eth_estimateGas') {
-          estimated.push(Array.isArray(params) ? params[0] : params);
-          return '0x186a0' as T;
-        }
-        if (method === 'eth_sendTransaction') {
-          sent.push(Array.isArray(params) ? params[0] : params);
-          return `0x${'9'.repeat(64)}` as T;
-        }
-        return null as T;
-      },
-    };
-    const tx: LiquidityTxPlan = {
-      to: '0x3333333333333333333333333333333333333333',
-      data: '0xabcd',
-      gas: '21000',
-      description: 'remove PancakeSwap V2 liquidity',
-    };
+  it.each(LIQUIDITY_CONTRACT_ACTIONS)(
+    'estimates and buffers BSC %s gas instead of submitting an unsafe 21000 limit',
+    async (description) => {
+      const { estimated, provider, sent } = createEstimatingProvider('0x38');
+      const tx: LiquidityTxPlan = {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0xabcd',
+        gas: '21000',
+        description,
+      };
 
-    await expect(submitLiquidityTx(walletWithProvider(provider), tx)).resolves.toBe(`0x${'9'.repeat(64)}`);
+      await expect(submitLiquidityTx(walletWithProvider(provider), tx)).resolves.toBe(`0x${'9'.repeat(64)}`);
 
-    expect(estimated).toEqual([
-      expect.objectContaining({
-        from: '0x1111111111111111111111111111111111111111',
-        to: tx.to,
-        data: tx.data,
-      }),
-    ]);
-    expect(sent[0]).toMatchObject({ gas: '0x1d4c0' });
-    expect(sent[0]).not.toMatchObject({ gas: '0x5208' });
-  });
+      expect(estimated).toEqual([
+        expect.objectContaining({
+          from: '0x1111111111111111111111111111111111111111',
+          to: tx.to,
+          data: tx.data,
+        }),
+      ]);
+      expect(sent[0]).toMatchObject({ gas: '0x1d4c0' });
+      expect(sent[0]).not.toMatchObject({ gas: '0x5208' });
+    },
+  );
+
+  it.each(NON_LEGACY_EVM_LIQUIDITY_CHAINS)(
+    'enforces the buffered contract gas policy on $name liquidity calls',
+    async ({ chainId, chainHex }) => {
+      const { estimated, provider, sent } = createEstimatingProvider(chainHex);
+      const tx: LiquidityTxPlan = {
+        to: '0x3333333333333333333333333333333333333333',
+        data: '0xabcd',
+        gasLimit: '21000',
+        description: 'liquidity contract action',
+      };
+
+      await expect(submitLiquidityTx({
+        ...walletWithProvider(provider),
+        chainId,
+      }, tx)).resolves.toBe(`0x${'9'.repeat(64)}`);
+
+      expect(estimated).toHaveLength(1);
+      expect(sent[0]).toMatchObject({ gas: '0x1d4c0' });
+      expect(sent[0]).not.toMatchObject({ gas: '0x5208' });
+    },
+  );
 
   it('sends PGP liquidity submissions with the complete Type-0 legacy fee shape', async () => {
     const sent: unknown[] = [];
@@ -177,6 +243,28 @@ describe('liquidity transactions', () => {
     expect(sent[0]).not.toHaveProperty('maxFeePerGas');
     expect(sent[0]).not.toHaveProperty('maxPriorityFeePerGas');
     expect(sent[0]).not.toHaveProperty('accessList');
+  });
+
+  it('re-estimates an unsafe 21000 limit before a PGP Type-0 liquidity submission', async () => {
+    const { estimated, provider, sent } = createEstimatingProvider('0xd21cd');
+    const tx: LiquidityTxPlan = {
+      to: '0x3333333333333333333333333333333333333333',
+      data: '0xabcd',
+      gas: '21000',
+      description: 'PGP liquidity contract action',
+    };
+
+    await expect(submitLiquidityTx(pgpWalletWithProvider(provider), tx, {
+      gasOverrides: { gasPrice: '25000000000' },
+    })).resolves.toBe(`0x${'9'.repeat(64)}`);
+
+    expect(estimated).toHaveLength(1);
+    expect(sent[0]).toMatchObject({
+      type: '0x0',
+      gas: '0x1d4c0',
+      selectedGas: expect.objectContaining({ gasLimit: '0x1d4c0' }),
+    });
+    expect(sent[0]).not.toMatchObject({ gas: '0x5208' });
   });
 
   it('estimates and buffers gas for Base liquidity contract calls', async () => {

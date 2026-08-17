@@ -292,9 +292,12 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   Algebra V3 仍只作为 RouteFi Swap venue。
 - 已实现 pair/pool/position 查询、添加、移除、授权、V3 increase/decrease、
   collect、空仓位 burn、Gas 预估和链级 pending 状态隔离。
-- BSC 流动性合约写入会在拉起钱包前通过当前钱包 Provider 预估 Gas，并把向上增加
-  20% 余量后的 GasLimit 显式交给钱包；带 calldata 的交易不会再由钱包按基础转账
-  `21000` Gas 提交。桌面端 `intrinsic gas too low` 与移动钱包的通用 RPC 包装错误由此在广播前消除。
+- BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 与 Robinhood 的流动性授权、
+  V2/V3 添加或追加、移除、收益领取和空仓位销毁统一经过 Gas 安全提交边界。非原子批量写入
+  会先用当前钱包 Provider 预估，基础设施故障按共享 preflight 回退公共 RPC，再把向上增加
+  20% 余量后的 GasLimit 显式交给钱包；PGP Type-0 使用同一预估结果组装 legacy 请求。
+  带 calldata 的交易不会再按基础转账 `21000` Gas 提交，Profile 类型也不允许单链关闭该策略；
+  approve + add 的 EIP-5792 原子批次仍由钱包整批模拟。
 - 新增或追加流动性的最终交易确认成功后，会自动回到“管理流动性”页签并刷新
   当前币对的池、仓位和余额；授权阶段、待确认或失败交易不会触发切换。
 
