@@ -30,6 +30,7 @@ export interface LiquidityDexConfig {
   factory?: `0x${string}`;
   router?: `0x${string}`;
   wrappedNative?: `0x${string}`;
+  supportsFeeOnTransferNativeRemoval?: boolean;
   positionManager?: `0x${string}`;
   feeTiers?: LiquidityFeeTier[];
   swapFeeBps?: number;

@@ -168,7 +168,7 @@ describe('V2LiquidityAdapter', () => {
     expect(String(decoded.args?.[0]).toLowerCase()).toBe(usdt.address);
   });
 
-  it('builds official router removeLiquidityETH tx with selected share', async () => {
+  it('builds the Pancake V2 fee-on-transfer-safe native removal with selected share', async () => {
     const adapter = createAdapter(createReadContractMock());
 
     const tx = await adapter.buildRemoveLiquidityTx({
@@ -182,11 +182,40 @@ describe('V2LiquidityAdapter', () => {
     });
     const decoded = decodeFunctionData({ abi: v2RouterAbi, data: tx.data });
 
-    expect(decoded.functionName).toBe('removeLiquidityETH');
+    expect(decoded.functionName).toBe('removeLiquidityETHSupportingFeeOnTransferTokens');
+    expect(tx.data.slice(0, 10)).toBe('0xaf2979eb');
     expect(String(decoded.args?.[0]).toLowerCase()).toBe(usdt.address);
     expect(decoded.args?.[1]).toBe(5n);
     expect(decoded.args?.[2]).toBe(99n);
     expect(decoded.args?.[3]).toBe(49n);
+  });
+
+  it('keeps the standard native removal for V2 configs without the fee-on-transfer capability', async () => {
+    const config = getLiquidityDexConfig(56, 'uniswap-v2');
+    if (!config) throw new Error('missing BNB Chain Uniswap V2 config');
+    const readContract = createReadContractMock();
+    const adapter = new V2LiquidityAdapter({
+      config,
+      client: {
+        call: createAggregateCallMock(readContract, v2PairAbi as unknown as Abi),
+        readContract: readContract as never,
+      },
+      now: () => 1_700_000_000_000,
+    });
+
+    const tx = await adapter.buildRemoveLiquidityTx({
+      chainId: 56,
+      dexType: 'uniswap-v2',
+      tokenA: bnb,
+      tokenB: usdt,
+      account,
+      percentBps: 5000,
+      slippageBps: 100,
+    });
+
+    expect(decodeFunctionData({ abi: v2RouterAbi, data: tx.data }).functionName).toBe(
+      'removeLiquidityETH',
+    );
   });
 
   it('uses the Base Router02 and WETH normalization for native liquidity', async () => {

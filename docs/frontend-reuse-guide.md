@@ -170,7 +170,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | 协议 adapter | `adapters/v2/**`、`adapters/v3/**`、`liquidity-adapter-registry.ts` |
 | V3 数学/UI | `math/ticks.ts`、`v3-price.ts`、`v3-auto-amounts.ts`、`components/V3SimpleRangeSelector.tsx` |
 
-只保留 V2/V3。当前链 `Liquidity Profile` 声明启用的 DEX，Registry 使用通用 V2/V3 Adapter base 创建实例，不再维护 Pancake/FSTSwap/Uniswap 空壳 wrapper。BSC 保留 PancakeSwap、FSTSwap、Uniswap V2/V3；Base、Ethereum、Arbitrum One 与 Robinhood 只注册 Uniswap V2/V3；PGP 只注册 PGPSwap V2；X Layer 注册 Uniswap V2/V3 与 PotatoSwap、DYORSwap、XLS、OKIE V2。adapter loader 必须显式接收 chainId，费率和默认项直接来自当前链 Profile。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
+只保留 V2/V3。当前链 `Liquidity Profile` 声明启用的 DEX，Registry 使用通用 V2/V3 Adapter base 创建实例，不再维护 Pancake/FSTSwap/Uniswap 空壳 wrapper。BSC 保留 PancakeSwap、FSTSwap、Uniswap V2/V3；Base、Ethereum、Arbitrum One 与 Robinhood 只注册 Uniswap V2/V3；PGP 只注册 PGPSwap V2；X Layer 注册 Uniswap V2/V3 与 PotatoSwap、DYORSwap、XLS、OKIE V2。adapter loader 必须显式接收 chainId，费率和默认项直接来自当前链 Profile。PancakeSwap V2 的原生币池由 Profile 的 `supportsFeeOnTransferNativeRemoval` 复用同一 V2 Adapter 构造 fee-on-transfer-safe 撤出 calldata；该能力只属于已核验 Router，不按 `-v2` 名称推断，ERC-20/ERC-20 池继续走标准 `removeLiquidity`。不要恢复 V4/Pancake Infinity adapter、Bin 输入、仓位发现、UI、测试或 TODO；Liquidity 的 DEX 范围不得用来裁剪 RouteFi Swap route。
 
 流动性授权、V2/V3 添加或追加、移除、收益领取、空仓位销毁及原子批量提交统一复用 `SubmitLiquidityTxOptions`：默认 Gas 档在每次钱包写请求前强制刷新 `eth_gasPrice`，使用 `wallet-gas-price.ts` 已上浮 3% 的完整 Wei；原子批次在 `wallet_sendCalls` 前刷新一次并给批次内每个 call 使用同一值。刷新失败时不沿用旧快照，交由钱包补全费用；固定档不查询并保持用户原值。
 

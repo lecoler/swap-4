@@ -319,6 +319,9 @@ simulation 和 `eth_estimateGas`，不要求 V4 Exact Output。
 - 不得复制 `v2-adapter-base.ts` 或 `v3-adapter-base.ts`；
 - 如果 ABI 或 position 语义不兼容，必须单独开发 Adapter 并评估 bundle；
 - V2-only 链允许 `feeTiers` 缺省；
+- V2 Router 若已核验 `removeLiquidityETHSupportingFeeOnTransferTokens`，可在单个 DEX Profile
+  显式开启 `supportsFeeOnTransferNativeRemoval`；不得根据 Router02 名称或 `-v2` dexType
+  自动推断。该能力只改变原生币/代币池撤出，ERC-20/ERC-20 仍使用 `removeLiquidity`；
 - V3 链必须按用户给定顺序展示 fee，默认项明确记录；
 - 完整性测试当前对 BSC/Base 同时存在 V2/V3 的断言，在引入 V2-only 链时要改为按该链实际 Profile 校验，不能强迫新链伪造 V3 配置。
 - `estimateContractGasBeforeSubmit` 固定为 `true`，类型层禁止单链关闭。授权、添加、追加、移除、领取和销毁等非原子批量 calldata 写入在钱包请求前统一预估并给 GasLimit 增加 20%；钱包 Provider 的基础设施故障使用共享公共 RPC 回退，确定性 revert 不换节点。EIP-5792 原子批次由钱包整批模拟，不对尚未生效 allowance 所依赖的单个 call 独立预估。

@@ -184,7 +184,9 @@ export class V2LiquidityAdapter implements LiquidityAdapter {
         to: this.config.router!,
         data: encodeFunctionData({
           abi: v2RouterAbi,
-          functionName: 'removeLiquidityETH',
+          functionName: this.config.supportsFeeOnTransferNativeRemoval
+            ? 'removeLiquidityETHSupportingFeeOnTransferTokens'
+            : 'removeLiquidityETH',
           args: [tokenAddress, liquidity, tokenMin, nativeMin, input.account, deadline(this.now)],
         }),
         description: `${this.config.label} remove liquidity`,

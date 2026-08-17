@@ -198,6 +198,19 @@ describe('liquidity dex config', () => {
     expect(bscUniswapV3?.feeTiers?.some((tier) => tier.fee === 3000 && tier.tickSpacing === 60)).toBe(true);
   });
 
+  it('enables fee-on-transfer-safe native removal only for PancakeSwap V2 on BNB Chain', () => {
+    const bscV2Configs = getLiquidityDexConfigs(56).filter((config) => config.dexType.endsWith('-v2'));
+
+    expect(bscV2Configs.find((config) => config.dexType === 'pancake-v2')).toMatchObject({
+      supportsFeeOnTransferNativeRemoval: true,
+    });
+    expect(
+      bscV2Configs
+        .filter((config) => config.dexType !== 'pancake-v2')
+        .every((config) => config.supportsFeeOnTransferNativeRemoval !== true),
+    ).toBe(true);
+  });
+
   it('exposes FSTSwap V2 deployment on BNB Chain', () => {
     const fstswapV2 = getLiquidityDexConfigs(56).find((config) => config.dexType === 'fstswap-v2');
 

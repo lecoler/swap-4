@@ -13,8 +13,9 @@ export const BSC_LIQUIDITY_PROFILE = {
       factory: '0xcA143Ce32Fe78f1f7019d7d551a6402fC5350c73',
       router: '0x10ED43C718714eb63d5aA57B78B54704E256024E',
       wrappedNative: BSC_WBNB_ADDRESS,
+      supportsFeeOnTransferNativeRemoval: true,
       sourceUrl: 'https://developer.pancakeswap.finance/contracts/v2/addresses',
-      verifiedAt: '2026-06-05',
+      verifiedAt: '2026-08-17',
     },
     {
       dexType: 'pancake-v3',
