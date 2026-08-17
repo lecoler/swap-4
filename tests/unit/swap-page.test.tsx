@@ -1545,7 +1545,7 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     expect(await screen.findByRole('button', { name: '默认 (0.1)' })).toBeTruthy();
-    fireEvent.click(screen.getByRole('button', { name: '快速 (6)' }));
+    fireEvent.click(screen.getByRole('button', { name: '快速 (1)' }));
     expect(readUserPreferences().chainSettings['56']?.gasSpeed).toBe('fast');
     first.unmount();
 
@@ -1554,7 +1554,7 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(1_000);
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
 
-    expect((await screen.findByRole('button', { name: '快速 (6)' })).className).toContain('active');
+    expect((await screen.findByRole('button', { name: '快速 (1)' })).className).toContain('active');
   });
 
   it('clears both amount inputs whenever precise approval mode changes', async () => {
@@ -1645,7 +1645,7 @@ describe('SwapPage quote timing', () => {
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).not.toBe('0.003001019');
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    fireEvent.click(await screen.findByRole('button', { name: '快速 (6)' }));
+    fireEvent.click(await screen.findByRole('button', { name: '快速 (1)' }));
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
   });
 
@@ -2661,7 +2661,7 @@ describe('SwapPage quote timing', () => {
     const gasSavingSwitch = await screen.findByRole('switch', { name: '节省 Gas' });
     await waitFor(() => expect((gasSavingSwitch as HTMLButtonElement).disabled).toBe(false));
     fireEvent.click(gasSavingSwitch);
-    fireEvent.click(await screen.findByRole('button', { name: '快速 (6)' }));
+    fireEvent.click(await screen.findByRole('button', { name: '快速 (1)' }));
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
@@ -3371,7 +3371,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
-    fireEvent.click(await screen.findByRole('button', { name: '快速 (6)' }));
+    fireEvent.click(await screen.findByRole('button', { name: '快速 (1)' }));
     fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });

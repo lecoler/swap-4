@@ -6,7 +6,7 @@ import type { TxPayload } from '../../src/ecosystems/evm/domains/routefi/types';
 describe('gas overrides', () => {
   it('resolves fixed gas speed to wei gasPrice', () => {
     expect(resolveGasSpeedOverrides({ chainId: 56, selectedGasSpeed: 'standard' })).toEqual({
-      gasPrice: '5000000000',
+      gasPrice: '500000000',
     });
   });
 
@@ -32,7 +32,7 @@ describe('gas overrides', () => {
 
   it('exposes explicit RouteFi gas-price readiness', () => {
     expect(resolveGasPriceWei({ chainId: 56, selectedGasSpeed: 'default' })).toBeUndefined();
-    expect(resolveGasPriceWei({ chainId: 56, selectedGasSpeed: 'standard' })).toBe('5000000000');
+    expect(resolveGasPriceWei({ chainId: 56, selectedGasSpeed: 'standard' })).toBe('500000000');
   });
 
   it('overrides existing fee fields without mixing legacy and EIP-1559 fees', () => {

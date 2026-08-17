@@ -25,11 +25,13 @@ describe('gas speed settings', () => {
     expect(options.map((option) => option.key)).toEqual(['default', 'lowest', 'standard', 'fast', 'instant']);
     expect(formatGasSpeedOptionLabel(options[0])).toBe('默认 (0.1)');
     expect(formatGasSpeedOptionLabel(options[1])).toBe('最低 (0.05)');
-    expect(formatGasSpeedOptionLabel(options[2])).toBe('标准 (5)');
-    expect(formatGasSpeedOptionLabel(options[3])).toBe('快速 (6)');
-    expect(formatGasSpeedOptionLabel(options[4])).toBe('即时 (7)');
+    expect(formatGasSpeedOptionLabel(options[2])).toBe('标准 (0.5)');
+    expect(formatGasSpeedOptionLabel(options[3])).toBe('快速 (1)');
+    expect(formatGasSpeedOptionLabel(options[4])).toBe('即时 (5)');
     expect(options[1].gasPriceWei).toBe('50000000');
-    expect(options[2].gasPriceWei).toBe('5000000000');
+    expect(options[2].gasPriceWei).toBe('500000000');
+    expect(options[3].gasPriceWei).toBe('1000000000');
+    expect(options[4].gasPriceWei).toBe('5000000000');
   });
 
   it('omits the default gas value when node query failed', () => {

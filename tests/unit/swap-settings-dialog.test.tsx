@@ -347,7 +347,7 @@ describe('SwapSettingsDialog', () => {
     expect(slippageGroup.compareDocumentPosition(darkModeSwitch) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
     expect(screen.getByRole('button', { name: '默认' })).toBeTruthy();
     expect(screen.getByRole('button', { name: '默认' }).getAttribute('aria-pressed')).toBe('false');
-    const fastOption = screen.getByRole('button', { name: '快速 (6)' });
+    const fastOption = screen.getByRole('button', { name: '快速 (1)' });
     expect(fastOption.className).toContain('active');
     expect(fastOption.getAttribute('aria-pressed')).toBe('true');
 
