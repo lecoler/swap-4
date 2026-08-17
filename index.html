@@ -37,7 +37,7 @@
           </div>
           <dl class="unsupported-diagnostics-list">
             <div class="unsupported-diagnostics-row">
-              <dt>启动失败原因</dt>
+              <dt id="startup-diagnostic-reason-label">启动失败原因</dt>
               <dd id="startup-diagnostic-reason">--</dd>
             </div>
             <div class="unsupported-diagnostics-row">
@@ -75,7 +75,11 @@
         var startupFallback = document.getElementById('startup-browser-fallback');
         var startupFinished = false;
         var startupFailureShown = false;
+        var startupSlowLoadingShown = false;
         var startupTimer = 0;
+        var startupResourceObserver = null;
+        var startupPendingResources = {};
+        var startupResourceSequence = 0;
         var preloadReloadKey = 'w.startup.preloadReload.v1';
 
         function setStartupText(id, value) {
@@ -177,12 +181,166 @@
           startupTimer = 0;
         }
 
+        function getStartupResourceUrl(element) {
+          if (!element || element.nodeType !== 1) return '';
+          if (element.tagName === 'SCRIPT' && element.getAttribute('src')) {
+            return element.src || element.getAttribute('src');
+          }
+          if (element.tagName !== 'LINK' || !element.getAttribute('href')) return '';
+          var rel = String(element.getAttribute('rel') || '').toLowerCase();
+          var as = String(element.getAttribute('as') || '').toLowerCase();
+          if (rel === 'stylesheet' || rel === 'modulepreload') {
+            return element.href || element.getAttribute('href');
+          }
+          if (rel === 'preload' && (as === 'script' || as === 'style')) {
+            return element.href || element.getAttribute('href');
+          }
+          return '';
+        }
+
+        function formatStartupResourcePath(url) {
+          var anchor = document.createElement('a');
+          anchor.href = url;
+          return anchor.pathname || String(url).split('?')[0] || 'Unknown';
+        }
+
+        function getPendingStartupResourceText(useEnglish) {
+          var entries = [];
+          var paths = [];
+          var seenPaths = {};
+          var key;
+          for (key in startupPendingResources) {
+            if (Object.prototype.hasOwnProperty.call(startupPendingResources, key)) {
+              entries.push(startupPendingResources[key]);
+            }
+          }
+          entries.sort(function (left, right) {
+            return left.startedAt - right.startedAt;
+          });
+          for (var index = 0; index < entries.length; index += 1) {
+            if (!seenPaths[entries[index].path]) {
+              seenPaths[entries[index].path] = true;
+              paths.push(entries[index].path);
+            }
+          }
+          var visiblePaths = paths.slice(0, 3);
+          var remaining = paths.length - visiblePaths.length;
+          var detail = visiblePaths.join('；');
+          if (remaining > 0) {
+            detail += useEnglish
+              ? '; and ' + remaining + ' more file(s)'
+              : '；以及另外 ' + remaining + ' 个文件';
+          }
+          if (!detail) {
+            detail = useEnglish
+              ? 'Application entry or a dependent file (exact file unavailable)'
+              : '应用入口或依赖文件（浏览器未提供具体文件）';
+          }
+          return useEnglish ? 'Still waiting for: ' + detail : '仍在等待：' + detail;
+        }
+
+        function refreshStartupSlowLoadingDiagnostics() {
+          if (!startupSlowLoadingShown || startupFinished || startupFailureShown) return;
+          var language = navigator.language || navigator.browserLanguage || '';
+          var useEnglish = language.toLowerCase().indexOf('en') === 0;
+          fillStartupDiagnostics(getPendingStartupResourceText(useEnglish));
+        }
+
+        function settleStartupResource(id) {
+          if (Object.prototype.hasOwnProperty.call(startupPendingResources, id)) {
+            delete startupPendingResources[id];
+            refreshStartupSlowLoadingDiagnostics();
+          }
+        }
+
+        function trackStartupResource(element) {
+          var url = getStartupResourceUrl(element);
+          if (!url || element.__muskSwapStartupTracked) return;
+          element.__muskSwapStartupTracked = true;
+          startupResourceSequence += 1;
+          var id = String(startupResourceSequence);
+          startupPendingResources[id] = {
+            path: formatStartupResourcePath(url),
+            startedAt: new Date().getTime()
+          };
+          element.addEventListener('load', function () {
+            settleStartupResource(id);
+          }, false);
+          element.addEventListener('error', function () {
+            settleStartupResource(id);
+          }, false);
+          refreshStartupSlowLoadingDiagnostics();
+        }
+
+        function scanStartupResources(root) {
+          if (!root) return;
+          trackStartupResource(root);
+          if (!root.querySelectorAll) return;
+          var resources = root.querySelectorAll(
+            'script[src],link[rel="stylesheet"],link[rel="modulepreload"],link[rel="preload"]'
+          );
+          for (var index = 0; index < resources.length; index += 1) {
+            trackStartupResource(resources[index]);
+          }
+        }
+
+        function startStartupResourceTracking() {
+          scanStartupResources(document.documentElement);
+          if (!window.MutationObserver) return;
+          startupResourceObserver = new MutationObserver(function (mutations) {
+            for (var mutationIndex = 0; mutationIndex < mutations.length; mutationIndex += 1) {
+              var addedNodes = mutations[mutationIndex].addedNodes;
+              for (var nodeIndex = 0; nodeIndex < addedNodes.length; nodeIndex += 1) {
+                scanStartupResources(addedNodes[nodeIndex]);
+              }
+            }
+          });
+          startupResourceObserver.observe(document.documentElement, {
+            childList: true,
+            subtree: true
+          });
+        }
+
+        function stopStartupResourceTracking() {
+          if (startupResourceObserver) startupResourceObserver.disconnect();
+          startupResourceObserver = null;
+          startupPendingResources = {};
+        }
+
+        function showStartupSlowLoading() {
+          var language = navigator.language || navigator.browserLanguage || '';
+          var useEnglish = language.toLowerCase().indexOf('en') === 0;
+          if (startupFinished || startupFailureShown || !startupFallback || !appRoot) return;
+          startupSlowLoadingShown = true;
+          startupTimer = 0;
+          startupFallback.removeAttribute('hidden');
+          startupFallback.setAttribute('role', 'status');
+          startupFallback.style.display = 'flex';
+          setStartupText(
+            'startup-browser-title',
+            useEnglish ? 'MuskSwap is still loading' : 'MuskSwap 仍在加载'
+          );
+          setStartupText(
+            'startup-browser-message',
+            useEnglish
+              ? 'Some application files are taking longer than expected. Switch between Wi-Fi and mobile data, then refresh to retry, or keep waiting. If no resource fails, MuskSwap will open automatically when loading finishes.'
+              : '部分应用文件加载时间较长。可切换 Wi-Fi 或移动网络后刷新重试，也可继续等待；若资源没有加载失败，加载完成后会自动进入 MuskSwap。'
+          );
+          setStartupText(
+            'startup-diagnostic-reason-label',
+            useEnglish ? 'File still loading' : '仍在加载的文件'
+          );
+          refreshStartupSlowLoadingDiagnostics();
+        }
+
         function showStartupFailure(reason) {
           var language = navigator.language || navigator.browserLanguage || '';
           var useEnglish = language.toLowerCase().indexOf('en') === 0;
           if (startupFinished || !startupFallback || !appRoot) return;
           startupFailureShown = true;
+          startupSlowLoadingShown = false;
           clearStartupTimeout();
+          stopStartupResourceTracking();
           if (startupFallback.parentNode !== appRoot) {
             appRoot.innerHTML = '';
             appRoot.appendChild(startupFallback);
@@ -200,12 +358,17 @@
               ? 'The browser may be outdated or an application resource failed to load. Upgrade it, refresh the page, or open MuskSwap in a supported wallet browser.'
               : '浏览器版本可能过低，或应用资源加载失败。请升级浏览器、刷新页面，或使用受支持的钱包内置浏览器打开。'
           );
+          setStartupText(
+            'startup-diagnostic-reason-label',
+            useEnglish ? 'Startup failure reason' : '启动失败原因'
+          );
           fillStartupDiagnostics(reason || 'Application entry failed');
         }
 
         function markStartupReady() {
           startupFinished = true;
           clearStartupTimeout();
+          stopStartupResourceTracking();
           try {
             if (window.sessionStorage) window.sessionStorage.removeItem(preloadReloadKey);
           } catch (error) {
@@ -254,6 +417,7 @@
         window.addEventListener('error', handleStartupError, true);
         window.addEventListener('unhandledrejection', handleStartupRejection, false);
         window.addEventListener('vite:preloadError', handleVitePreloadError, false);
+        startStartupResourceTracking();
 
         var moduleProbe = document.createElement('script');
         if (!('noModule' in moduleProbe)) {
@@ -291,10 +455,10 @@
         var configuredTimeout = window.__MUSKSWAP_STARTUP_TIMEOUT_MS__;
         var startupTimeout = typeof configuredTimeout === 'number' && configuredTimeout > 0
           ? configuredTimeout
-          : 12000;
+          : 60000;
         if (!startupFailureShown) {
           startupTimer = window.setTimeout(function () {
-            showStartupFailure('Application entry timeout');
+            showStartupSlowLoading();
           }, startupTimeout);
         }
       })();

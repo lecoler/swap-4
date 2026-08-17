@@ -50,7 +50,7 @@ test('startup syntax errors fall back to diagnostics instead of a blank page', a
   await expect(fallback).toContainText('Browser could not start MuskSwap');
   await expect(fallback.locator('.unsupported-diagnostics')).toHaveCSS('font-size', '12px');
   await expect(page.locator('#startup-diagnostic-reason'))
-    .toContainText(/Module script failed to load|Unexpected token|Application entry timeout/);
+    .toContainText(/Module script failed to load|Unexpected token/);
   await expect(page.locator('#startup-diagnostic-system')).toHaveText('Android 10');
   await expect(page.locator('#startup-diagnostic-browser'))
     .toHaveText('Android System WebView / Chromium 78.0.3904.62');
@@ -79,6 +79,35 @@ test('application chunk syntax errors expose the original failure detail', async
   await expect(page.locator('#startup-diagnostic-reason')).toContainText(/SyntaxError|Unexpected token/);
   await page.waitForTimeout(250);
   await expect(page.locator('#startup-diagnostic-reason')).not.toHaveText('Application entry timeout');
+});
+
+test('a slow application chunk stays pending, names the file, and recovers', async ({ page }) => {
+  let releaseAppChunk!: () => void;
+  const appChunkGate = new Promise<void>((resolve) => {
+    releaseAppChunk = resolve;
+  });
+  await page.addInitScript(() => {
+    (window as Window & { __MUSKSWAP_STARTUP_TIMEOUT_MS__?: number })
+      .__MUSKSWAP_STARTUP_TIMEOUT_MS__ = 100;
+  });
+  await page.route(/\/assets\/App-[^/]+\.js(?:\?.*)?$/, async (route) => {
+    await appChunkGate;
+    await route.continue();
+  });
+
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+
+  const fallback = page.locator('#startup-browser-fallback');
+  await expect(fallback).toBeVisible();
+  await expect(fallback).toHaveAttribute('role', 'status');
+  await expect(fallback).toContainText('MuskSwap is still loading');
+  await expect(fallback).toContainText('keep waiting');
+  await expect(page.locator('#startup-diagnostic-reason')).toContainText(/\/assets\/App-[^/]+\.js/);
+  await expect(fallback).not.toContainText('Browser could not start MuskSwap');
+
+  releaseAppChunk();
+  await expect(page.locator('#app .app-shell')).toBeVisible();
+  await expect(page.locator('#startup-browser-fallback')).toHaveCount(0);
 });
 
 test('a stale application chunk triggers one automatic refresh and recovers', async ({ page }) => {

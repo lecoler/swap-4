@@ -15,6 +15,13 @@ describe('startup compatibility gate', () => {
     expect(extractClassicInlineScripts(indexSource)).toHaveLength(1);
   });
 
+  it('treats the one-minute threshold as a recoverable slow-loading state', () => {
+    expect(indexSource).toContain(': 60000;');
+    expect(indexSource).toContain('showStartupSlowLoading();');
+    expect(indexSource).toContain('startupPendingResources');
+    expect(indexSource).not.toContain("showStartupFailure('Application entry timeout')");
+  });
+
   it.each([
     ['arrow function', 'var boot = () => true;'],
     ['default parameter', 'function boot(reason = "failed") {}'],
