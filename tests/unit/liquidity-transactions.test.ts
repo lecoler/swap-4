@@ -51,6 +51,7 @@ describe('liquidity transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'a'.repeat(64)}` as T;
@@ -85,6 +86,7 @@ describe('liquidity transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') return { transactionHash: `0x${'c'.repeat(64)}` } as T;
         return null as T;
       },
@@ -96,6 +98,43 @@ describe('liquidity transactions', () => {
     };
 
     await expect(submitLiquidityTx(walletWithProvider(provider), tx)).resolves.toBe(`0x${'c'.repeat(64)}`);
+  });
+
+  it('estimates and buffers BSC liquidity contract gas instead of submitting an unsafe 21000 limit', async () => {
+    const estimated: unknown[] = [];
+    const sent: unknown[] = [];
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') {
+          estimated.push(Array.isArray(params) ? params[0] : params);
+          return '0x186a0' as T;
+        }
+        if (method === 'eth_sendTransaction') {
+          sent.push(Array.isArray(params) ? params[0] : params);
+          return `0x${'9'.repeat(64)}` as T;
+        }
+        return null as T;
+      },
+    };
+    const tx: LiquidityTxPlan = {
+      to: '0x3333333333333333333333333333333333333333',
+      data: '0xabcd',
+      gas: '21000',
+      description: 'remove PancakeSwap V2 liquidity',
+    };
+
+    await expect(submitLiquidityTx(walletWithProvider(provider), tx)).resolves.toBe(`0x${'9'.repeat(64)}`);
+
+    expect(estimated).toEqual([
+      expect.objectContaining({
+        from: '0x1111111111111111111111111111111111111111',
+        to: tx.to,
+        data: tx.data,
+      }),
+    ]);
+    expect(sent[0]).toMatchObject({ gas: '0x1d4c0' });
+    expect(sent[0]).not.toMatchObject({ gas: '0x5208' });
   });
 
   it('sends PGP liquidity submissions with the complete Type-0 legacy fee shape', async () => {
@@ -213,6 +252,7 @@ describe('liquidity transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'b'.repeat(64)}` as T;

@@ -449,6 +449,7 @@ describe('LiquidityPage', () => {
         request: vi.fn(async ({ method }: { method: string }) => {
           if (method === 'eth_chainId') return '0x38';
           if (method === 'eth_gasPrice') return '0x3b9aca00';
+          if (method === 'eth_estimateGas') return '0x186a0';
           if (method === 'eth_sendTransaction') return txHash;
           return null;
         }),
@@ -792,6 +793,7 @@ describe('LiquidityPage', () => {
         if (method === 'eth_chainId') return '0x38';
         if (method === 'eth_gasPrice') return '0x3b9aca00';
         if (method === 'eth_call') return `0x${'f'.repeat(64)}`;
+        if (method === 'eth_estimateGas') return '0x186a0';
         if (method === 'eth_sendTransaction') return `0x${'d'.repeat(64)}`;
         if (method === 'wallet_getCapabilities') throw new Error('unsupported');
         return null;

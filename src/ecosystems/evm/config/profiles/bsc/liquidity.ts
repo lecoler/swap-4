@@ -3,7 +3,7 @@ import { BSC_WBNB_ADDRESS } from '../../chain-addresses';
 
 export const BSC_LIQUIDITY_PROFILE = {
   chainId: 56,
-  estimateContractGasBeforeSubmit: false,
+  estimateContractGasBeforeSubmit: true,
   dexConfigs: [
     {
       dexType: 'pancake-v2',

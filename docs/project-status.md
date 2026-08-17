@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-15
+更新时间：2026-08-17
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -292,6 +292,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   Algebra V3 仍只作为 RouteFi Swap venue。
 - 已实现 pair/pool/position 查询、添加、移除、授权、V3 increase/decrease、
   collect、空仓位 burn、Gas 预估和链级 pending 状态隔离。
+- BSC 流动性合约写入会在拉起钱包前通过当前钱包 Provider 预估 Gas，并把向上增加
+  20% 余量后的 GasLimit 显式交给钱包；带 calldata 的交易不会再由钱包按基础转账
+  `21000` Gas 提交。桌面端 `intrinsic gas too low` 与移动钱包的通用 RPC 包装错误由此在广播前消除。
 - 新增或追加流动性的最终交易确认成功后，会自动回到“管理流动性”页签并刷新
   当前币对的池、仓位和余额；授权阶段、待确认或失败交易不会触发切换。
 
