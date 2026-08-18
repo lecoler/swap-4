@@ -38,11 +38,25 @@ function collectErrorText(error: unknown, depth = 0): string {
   const value = error as {
     cause?: unknown;
     details?: unknown;
+    error?: unknown;
+    innerError?: unknown;
     message?: unknown;
     name?: unknown;
+    originalError?: unknown;
+    rpcError?: unknown;
     shortMessage?: unknown;
   };
-  return [value.name, value.message, value.shortMessage, value.details, collectErrorText(value.cause, depth + 1)]
+  return [
+    value.name,
+    value.message,
+    value.shortMessage,
+    value.details,
+    collectErrorText(value.cause, depth + 1),
+    collectErrorText(value.error, depth + 1),
+    collectErrorText(value.originalError, depth + 1),
+    collectErrorText(value.rpcError, depth + 1),
+    collectErrorText(value.innerError, depth + 1),
+  ]
     .filter((item): item is string => typeof item === 'string')
     .join(' ')
     .toLowerCase();
@@ -59,9 +73,59 @@ function containsRevertSelector(error: unknown, selector: `0x${string}`, depth =
     || containsRevertSelector(value.error, selector, depth + 1);
 }
 
+function containsNonEmptyRevertData(error: unknown, depth = 0): boolean {
+  if (typeof error === 'string') return /^0x[\da-f]{8,}$/iu.test(error.trim());
+  if (!error || typeof error !== 'object' || depth > 8) return false;
+  const value = error as Record<string, unknown>;
+  return containsNonEmptyRevertData(value.data, depth + 1)
+    || containsNonEmptyRevertData(value.raw, depth + 1)
+    || containsNonEmptyRevertData(value.signature, depth + 1)
+    || containsNonEmptyRevertData(value.cause, depth + 1)
+    || containsNonEmptyRevertData(value.error, depth + 1)
+    || containsNonEmptyRevertData(value.originalError, depth + 1)
+    || containsNonEmptyRevertData(value.rpcError, depth + 1)
+    || containsNonEmptyRevertData(value.innerError, depth + 1);
+}
+
+function containsExplicitRevertReason(error: unknown, depth = 0): boolean {
+  if (typeof error === 'string') {
+    const match = error.match(
+      /(?:execution reverted|reverted with(?: the following)? reason(?: string)?)\s*:\s*([^\r\n]+)/iu,
+    );
+    if (!match?.[1]) return false;
+    const reason = match[1].trim().replace(/^["']|["']$/gu, '');
+    return Boolean(
+      reason
+      && !/^0x0*$/iu.test(reason)
+      && !/^without (?:a )?reason(?: string)?\.?$/iu.test(reason),
+    );
+  }
+  if (!error || typeof error !== 'object' || depth > 8) return false;
+  const value = error as Record<string, unknown>;
+  return [
+    value.message,
+    value.shortMessage,
+    value.details,
+    value.reason,
+    value.cause,
+    value.error,
+    value.originalError,
+    value.rpcError,
+    value.innerError,
+  ].some((item) => containsExplicitRevertReason(item, depth + 1));
+}
+
+function isReasonlessContractRevert(error: unknown, text: string): boolean {
+  if (!/execution reverted|always failing transaction|reverted without (?:a )?reason/iu.test(text)) {
+    return false;
+  }
+  return !containsNonEmptyRevertData(error) && !containsExplicitRevertReason(error);
+}
+
 export function isEvmEstimateGasInfrastructureError(error: unknown): boolean {
   const text = collectErrorText(error);
-  return /gas required exceeds allowance|gas cap|exceeds block gas limit|timeout|timed out|aborted|network|fetch failed|socket|connection|429|rate limit|too many requests|http 5\d\d|method not found|method is not supported|unsupported method|method does not exist|method is not available|missing trie node|header not found|state unavailable|rlp:\s*expected input list for types\.txdata/.test(text);
+  return /gas required exceeds allowance|gas cap|exceeds block gas limit|timeout|timed out|aborted|network|fetch failed|socket|connection|429|rate limit|too many requests|http 5\d\d|method not found|method is not supported|unsupported method|method does not exist|method is not available|missing trie node|header not found|state unavailable|rlp:\s*expected input list for types\.txdata/.test(text)
+    || isReasonlessContractRevert(error, text);
 }
 
 export async function assertEvmWalletChain(state: WalletState): Promise<void> {

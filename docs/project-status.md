@@ -227,6 +227,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - RouteFi 精准“更新授权”现与账户实际到账 protection 解耦：`resetApproval/approve` 在授权上下文 ready 后
   直接进入 Gas 预估和钱包请求，不再因 swap-only protection identity 刷新而空转返回；`swap` intent 仍保留
   原 protection 门禁。自动化回归同时覆盖“授权必须发送”和“stale protection 不得放行 Swap”。
+- 钱包 Gas 预估返回无 reason 且无 revert data 的空回滚时，现通过公共 RPC 进行一次只读重验；非空确定性
+  回滚仍不切换节点。若重验恢复出 `INSUFFICIENT_OUTPUT`，界面会建议适当提高滑点或重新报价，不会静默
+  修改滑点或自动重提交易。
 - RouteFi 账户实际到账模拟现在按 chain/account scope 单飞，活跃请求结束后只执行最新 queued identity；
   stale quote 刷新完成后，提交控制器会在原 deadline 内等待新身份对应的账户 protection 等已有依赖再重试，
   避免 CTA 卡在准备态。该调整不进入授权 intent。

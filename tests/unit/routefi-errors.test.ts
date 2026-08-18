@@ -179,7 +179,7 @@ describe('friendlyError', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
       cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
-    })).toBe('实际到账数量低于最低保护值，交易已取消，请重新报价。');
+    })).toBe('实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。');
   });
 
   it.each([
@@ -324,7 +324,7 @@ describe('friendlyError', () => {
   });
 
   it.each([
-    ['ONCHAIN_V2:INSUFFICIENT_OUTPUT', '实际到账数量低于最低保护值，交易已取消，请重新报价。'],
+    ['ONCHAIN_V2:INSUFFICIENT_OUTPUT', '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。'],
     ['ONCHAIN_SR02_V3:POOL_NOT_INITIALIZED', '当前交易路线已更新或不可用，请重新报价。'],
     ['ONCHAIN_ALGEBRA:POOL_NOT_FOUND', '当前交易路线已更新或不可用，请重新报价。'],
     ['SAFE_ERC20_TRANSFER_FROM', '支付代币扣款失败，请检查余额和授权额度。'],

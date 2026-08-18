@@ -232,7 +232,7 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
     case 'REQUOTE_BELOW_MIN_OUT':
       return t('Price changed. Request a fresh quote.');
     case 'INSUFFICIENT_OUTPUT':
-      return t('Slippage is too low or the price changed. Try again.');
+      return t('The actual output is below the protected minimum. Increase slippage appropriately or request a fresh quote.');
     case 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE':
       return t('Insufficient token balance. Try again.');
     case 'ROUTEFI_INSUFFICIENT_GAS_BALANCE':

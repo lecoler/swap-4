@@ -97,6 +97,26 @@ describe('EVM transaction preflight', () => {
     expect(publicReadClientMock.estimateGas).not.toHaveBeenCalled();
   });
 
+  it('rechecks a reasonless wallet revert through the public RPC', async () => {
+    const emptyRevert = Object.assign(new Error('execution reverted'), { data: '0x' });
+    selectedReadClientMock.estimateGas.mockRejectedValueOnce(emptyRevert);
+    publicReadClientMock.estimateGas.mockResolvedValueOnce(200_000n);
+
+    const prepared = await prepareEvmTransactionForSubmission(createWallet(), tx);
+
+    expect(prepared.gas).toBe('240000');
+    expect(publicReadClientMock.estimateGas).toHaveBeenCalledOnce();
+  });
+
+  it('does not recheck a wallet revert that includes non-empty revert data', async () => {
+    const revertWithData = Object.assign(new Error('execution reverted'), { data: '0xdeadbeef' });
+    selectedReadClientMock.estimateGas.mockRejectedValueOnce(revertWithData);
+
+    await expect(prepareEvmTransactionForSubmission(createWallet(), tx))
+      .rejects.toThrow(/execution reverted/);
+    expect(publicReadClientMock.estimateGas).not.toHaveBeenCalled();
+  });
+
   it('uses an explicit calldata fallback only for the configured custom error selector', async () => {
     const selector = toFunctionSelector('AutoFinalizeAborted()');
     const customError = new Error('execution reverted') as Error & { raw: string };

@@ -105,6 +105,40 @@ describe('RouteFi submit precheck', () => {
     expect(fallbackEstimateGas).not.toHaveBeenCalled();
   });
 
+  it('rechecks a reasonless wallet revert through the public RPC fallback', async () => {
+    const client = fakeClient(Object.assign(new Error('execution reverted'), { data: '0x' }));
+    const fallbackEstimateGas = vi.fn(async () => 100_001n);
+
+    const prepared = await prepareRouteFiTransaction({
+      client,
+      account,
+      tx,
+      gasPriceWei: '50000000',
+      fallbackEstimateGas,
+    });
+
+    expect(fallbackEstimateGas).toHaveBeenCalledOnce();
+    expect(prepared).toEqual({ ...tx, gas: '120002', gasPrice: '50000000' });
+  });
+
+  it('surfaces a specific public RPC revert after a reasonless wallet revert', async () => {
+    const client = fakeClient(Object.assign(new Error('execution reverted'), { data: '0x' }));
+    const fallbackError = new Error('execution reverted: INSUFFICIENT_OUTPUT');
+    const fallbackEstimateGas = vi.fn(async () => { throw fallbackError; });
+
+    await expect(prepareRouteFiTransaction({
+      client,
+      account,
+      tx,
+      gasPriceWei: '50000000',
+      fallbackEstimateGas,
+    })).rejects.toMatchObject({
+      stage: 'estimate-gas',
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: fallbackError,
+    });
+  });
+
   it('logs structured estimateGas failure details without raw RPC data', async () => {
     const errorLog = vi.spyOn(console, 'error').mockImplementation(() => undefined);
     const rpcCause = Object.assign(new Error('intrinsic gas too low'), {

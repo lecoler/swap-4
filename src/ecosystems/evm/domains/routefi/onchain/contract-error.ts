@@ -238,7 +238,7 @@ const CONTRACT_ERROR_SPECS = {
   },
   INSUFFICIENT_OUTPUT: {
     messageKey:
-      'The actual output is below the protected minimum. The trade was cancelled. Request a fresh quote.',
+      'The actual output is below the protected minimum. Increase slippage appropriately or request a fresh quote.',
     action: 'refresh_quote',
   },
   REQUESTED_AMOUNT_OUT_NOT_MET: {
