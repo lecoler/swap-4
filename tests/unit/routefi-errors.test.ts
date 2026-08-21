@@ -350,6 +350,16 @@ describe('friendlyError', () => {
     })).toBe('Gas 预估时合约执行已回滚，但链上未返回具体原因。');
   });
 
+  it.each([
+    'execution reverted: execution reverted',
+    'execution reverted: revert',
+  ])('does not expose a generic wallet wrapper as a contract reason: %s', (details) => {
+    expect(friendlyError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { code: 3, details, data: '0x' },
+    })).toBe('Gas 预估时合约执行已回滚，但链上未返回具体原因。');
+  });
+
   it('does not confuse an RPC gas allowance limit with ERC20 allowance', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',

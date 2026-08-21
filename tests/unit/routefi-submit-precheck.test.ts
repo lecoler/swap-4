@@ -121,6 +121,26 @@ describe('RouteFi submit precheck', () => {
     expect(prepared).toEqual({ ...tx, gas: '120002', gasPrice: '50000000' });
   });
 
+  it.each([
+    'execution reverted: execution reverted',
+    'execution reverted: revert',
+    'VM execution error: revert',
+  ])('rechecks a generic wallet revert wrapper through the public RPC fallback: %s', async (message) => {
+    const client = fakeClient(Object.assign(new Error(message), { data: '0x' }));
+    const fallbackEstimateGas = vi.fn(async () => 100_001n);
+
+    const prepared = await prepareRouteFiTransaction({
+      client,
+      account,
+      tx,
+      gasPriceWei: '50000000',
+      fallbackEstimateGas,
+    });
+
+    expect(fallbackEstimateGas).toHaveBeenCalledOnce();
+    expect(prepared).toEqual({ ...tx, gas: '120002', gasPrice: '50000000' });
+  });
+
   it('surfaces a specific public RPC revert after a reasonless wallet revert', async () => {
     const client = fakeClient(Object.assign(new Error('execution reverted'), { data: '0x' }));
     const fallbackError = new Error('execution reverted: INSUFFICIENT_OUTPUT');

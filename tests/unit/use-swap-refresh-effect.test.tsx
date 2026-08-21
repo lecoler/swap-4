@@ -1,4 +1,5 @@
 import { cleanup, render } from '@testing-library/preact';
+import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -29,12 +30,21 @@ const PRICE_TOKEN: Token = {
 function Harness(props: {
   chainId?: number;
   hasPriceWork?: boolean;
+  isPreviewFresh?: boolean;
   pendingSwapRefreshRunKeyRef?: { current: string };
   quoteKey?: string;
   quoteRefreshRequestRevision?: number;
   refreshDefaultGasPrice?: () => Promise<string | undefined>;
   swapRefreshHandleRef?: { current: RefreshTaskHandle | null };
 }) {
+  const balanceDirtyKeyRef = useRef('');
+  const latestSwapAsyncContextRef = useRef({ quoteKey: '', account: '', tokenIn: '', tokenOut: '' });
+  const latestSwapStatusRef = useRef('idle' as const);
+  const submitAttemptRef = useRef({ phase: 'idle' as const, sessionId: 0, intentKey: '' });
+  const pendingSwapRefreshRunKeyRef = useRef('');
+  const pollingQuoteContextRef = useRef({} as SwapRefreshEffectInput['pollingQuoteContext']);
+  const readinessPrecheckKeyRef = useRef('');
+  const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   useSwapRefreshEffect({
     activePriceTokens: props.hasPriceWork ? [PRICE_TOKEN] : [],
     activeSwapMode: 'routefi',
@@ -46,23 +56,23 @@ function Harness(props: {
     estimatedQuoteActive: false,
     hasActiveAmount: true,
     internalModeInitKey: '',
-    isPreviewFresh: false,
+    isPreviewFresh: props.isPreviewFresh ?? false,
     previewKey: '',
     quotePollingSubmitting: false,
     quoteRefreshRequestRevision: props.quoteRefreshRequestRevision ?? 0,
-    pollingQuoteContext: props.quoteKey ? {} as SwapRefreshEffectInput['pollingQuoteContext'] : undefined,
+    pollingQuoteContext: props.quoteKey ? pollingQuoteContextRef.current : undefined,
     readinessPrecheckKey: '',
     status: 'idle',
     tokenPriceKey: props.hasPriceWork ? 'price-work' : '',
     refreshDefaultGasPrice: props.refreshDefaultGasPrice,
-    balanceDirtyKeyRef: { current: '' },
-    latestSwapAsyncContextRef: { current: { quoteKey: '', account: '', tokenIn: '', tokenOut: '' } },
-    latestSwapStatusRef: { current: 'idle' },
-    submitAttemptRef: { current: { phase: 'idle', sessionId: 0, intentKey: '' } },
-    pendingSwapRefreshRunKeyRef: props.pendingSwapRefreshRunKeyRef ?? { current: '' },
-    readinessPrecheckKeyRef: { current: '' },
+    balanceDirtyKeyRef,
+    latestSwapAsyncContextRef,
+    latestSwapStatusRef,
+    submitAttemptRef,
+    pendingSwapRefreshRunKeyRef: props.pendingSwapRefreshRunKeyRef ?? pendingSwapRefreshRunKeyRef,
+    readinessPrecheckKeyRef,
     setQuotePollingActive: vi.fn(),
-    swapRefreshHandleRef: props.swapRefreshHandleRef ?? { current: null },
+    swapRefreshHandleRef: props.swapRefreshHandleRef ?? swapRefreshHandleRef,
   } as unknown as SwapRefreshEffectInput);
   return null;
 }
@@ -186,5 +196,19 @@ describe('useSwapRefreshEffect default gas refresh', () => {
     expect(handles[0]?.runNow).not.toHaveBeenCalled();
     expect(handles[1]?.runNow).toHaveBeenCalledOnce();
     expect(pendingSwapRefreshRunKeyRef.current).toBe('');
+  });
+
+  it('does not replace the quote task only because display freshness expires', () => {
+    const view = render(<Harness quoteKey="quote-key" isPreviewFresh />);
+
+    expect(schedulerMock.register).toHaveBeenCalledTimes(1);
+    const handle = schedulerMock.register.mock.results[0]?.value as RefreshTaskHandle & {
+      unregister: ReturnType<typeof vi.fn>;
+    };
+
+    view.rerender(<Harness quoteKey="quote-key" isPreviewFresh={false} />);
+
+    expect(schedulerMock.register).toHaveBeenCalledTimes(1);
+    expect(handle.unregister).not.toHaveBeenCalled();
   });
 });

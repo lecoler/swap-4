@@ -248,23 +248,36 @@ export async function runSwapPriceRefreshRuntime(
   }
 }
 
+export function canRefreshSwapQuote(
+  input: Pick<
+    SwapRefreshEffectInput,
+    | 'currentQuoteKey'
+    | 'estimatedQuoteActive'
+    | 'hasActiveAmount'
+    | 'pollingQuoteContext'
+    | 'quotePollingSubmitting'
+    | 'status'
+  >,
+): boolean {
+  const quoteContextReady = input.hasActiveAmount
+    && Boolean(input.pollingQuoteContext && input.currentQuoteKey);
+  const initialQuoteReady = quoteContextReady && input.status === 'previewLoading';
+  return canPollQuote({
+    enabled: quoteContextReady,
+    pageVisible: true,
+    hasActiveAmount: input.hasActiveAmount,
+    inputIdle: quoteContextReady,
+    submitting: input.quotePollingSubmitting,
+    estimatedQuoteActive: initialQuoteReady ? false : input.estimatedQuoteActive,
+  });
+}
+
 export async function runSwapRefreshRuntime(
   input: SwapRefreshEffectInput,
   control: SwapRefreshRuntimeControl,
   options: { skipQuote?: boolean } = {},
 ): Promise<void> {
-    const quoteCanRefresh = () => {
-      const initialQuoteReady = input.hasActiveAmount && Boolean(input.currentQuoteKey) && input.status === 'previewLoading';
-      const quoteInputReady = input.isPreviewFresh || initialQuoteReady;
-      return canPollQuote({
-        enabled: quoteInputReady,
-        pageVisible: true,
-        hasActiveAmount: input.hasActiveAmount,
-        inputIdle: quoteInputReady,
-        submitting: input.quotePollingSubmitting,
-        estimatedQuoteActive: initialQuoteReady ? false : input.estimatedQuoteActive,
-      });
-    };
+    const quoteCanRefresh = () => canRefreshSwapQuote(input);
 
     const isCurrentQuoteContext = (requestKey: string) => sameSwapAsyncContext(
       buildSwapAsyncContext({

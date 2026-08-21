@@ -73,6 +73,7 @@ export async function runSwapSubmitController(
   const runtimeInput: UseSwapSubmitInput = routeFiSubmit
     ? {
         ...currentRuntimeInput,
+        routeFiQuoteRecoveryAttempt: 0,
         recoverHandlerTaxAfterGasFailure: async () => {
           taxCoordinator ??= await import('./swap-handler-tax-submit');
           return taxCoordinator.recoverHandlerTaxAfterGasFailure(getCurrent);
@@ -88,7 +89,11 @@ export async function runSwapSubmitController(
     taxCoordinator ??= await import('./swap-handler-tax-submit');
     const expectedContextKey = taxCoordinator.handlerTaxSubmitContextKey(getCurrent());
     if (await taxCoordinator.refreshAndWaitForExecutableHandlerTaxQuote(getCurrent, expectedContextKey)) {
-      const retryOutcome = await runtime.runSwapSubmit({ ...getCurrent(), setStatus });
+      const retryOutcome = await runtime.runSwapSubmit({
+        ...getCurrent(),
+        setStatus,
+        routeFiQuoteRecoveryAttempt: 0,
+      });
       if (retryOutcome === 'user-rejected') {
         session.complete(session.sessionId);
         return;
@@ -118,6 +123,7 @@ export async function runSwapSubmitController(
         const retryOutcome = await runtime.runSwapSubmit({
           ...getCurrent(),
           setStatus,
+          routeFiQuoteRecoveryAttempt: 1,
           recoverHandlerTaxAfterGasFailure: async () => {
             taxCoordinator ??= await import('./swap-handler-tax-submit');
             return taxCoordinator.recoverHandlerTaxAfterGasFailure(getCurrent);

@@ -618,6 +618,9 @@ function sanitizeReason(value: string): string | undefined {
   if (!compact || compact.length > MAX_REASON_LENGTH || HEX_DATA_PATTERN.test(compact)) {
     return undefined;
   }
+  if (/^(?:error|(?:execution|transaction) reverted|revert(?:ed)?|vm execution (?:error|reverted))[.!]?$/i.test(compact)) {
+    return undefined;
+  }
   if (/^(?:version\s*:\s*)?(?:viem|wagmi)@[\w.-]+[.!]?$/i.test(compact)) return undefined;
   if (
     /request arguments|signed transaction|raw transaction|(?:^|\s)(?:from|to|data|input|calldata)\s*:\s*0x|0x[0-9a-f]{64,}/i.test(

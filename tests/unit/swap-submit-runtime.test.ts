@@ -654,26 +654,70 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(onTradeRecorded).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'success' }));
   });
 
-  it('does not send and refreshes readiness when estimateGas reveals stale execution state', async () => {
+  it('requests one executable quote retry when estimateGas reveals stale execution state', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const requestExecutableQuoteRefresh = vi.fn();
+    const setError = vi.fn();
+    const setExecutablePreviewKey = vi.fn();
+    const setStatus = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
       cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
     });
 
-    await runSwapSubmit(buildInput({
+    const outcome = await runSwapSubmit(buildInput({
       isPreviewFresh: false,
       quoteResult: quote,
       preview,
       requestExecutableQuoteRefresh,
+      setError,
+      setExecutablePreviewKey,
+      setStatus,
     }));
 
+    expect(outcome).toBe('quote-retry');
     expect(submitSwapTxMock).not.toHaveBeenCalled();
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
+    expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(setError).toHaveBeenLastCalledWith('');
+    expect(requestExecutableQuoteRefresh).toHaveBeenCalledWith(executableQuoteKey);
+  });
+
+  it('surfaces a repeated stale execution failure without entering another automatic retry', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setError = vi.fn();
+    const setExecutablePreviewKey = vi.fn();
+    const setStatus = vi.fn();
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockRejectedValueOnce({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { details: 'execution reverted: INSUFFICIENT_OUTPUT' },
+    });
+
+    const outcome = await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      requestExecutableQuoteRefresh,
+      routeFiQuoteRecoveryAttempt: 1,
+      setError,
+      setExecutablePreviewKey,
+      setStatus,
+    }));
+
+    expect(outcome).toBeUndefined();
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(setExecutablePreviewKey).not.toHaveBeenCalledWith('');
+    expect(setStatus).toHaveBeenLastCalledWith('error');
+    expect(setError).toHaveBeenLastCalledWith(
+      '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
+    );
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
@@ -686,9 +730,12 @@ describe('swap submit runtime RouteFi fast path', () => {
     const setExecutablePreviewKey = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
-      name: 'RpcRequestError',
-      message: 'RPC Request failed.',
-      cause: { name: 'HttpRequestError', status: 503 },
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: {
+        name: 'RpcRequestError',
+        message: 'RPC Request failed.',
+        cause: { name: 'HttpRequestError', status: 503 },
+      },
     });
 
     await runSwapSubmit(buildInput({
@@ -703,6 +750,33 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
+  it('does not retry an ambiguous RPC error after the transaction reaches wallet submission', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setStatus = vi.fn();
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockResolvedValueOnce(swapTx);
+    submitSwapTxMock.mockRejectedValueOnce({
+      name: 'RpcRequestError',
+      message: 'RPC Request failed.',
+      cause: { name: 'HttpRequestError', status: 503 },
+    });
+
+    const outcome = await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      requestExecutableQuoteRefresh,
+      setStatus,
+    }));
+
+    expect(outcome).toBeUndefined();
+    expect(submitSwapTxMock).toHaveBeenCalledOnce();
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenLastCalledWith('error');
   });
 
   it('binds compensated Exact Output tax evidence to the expected submit quote key', () => {

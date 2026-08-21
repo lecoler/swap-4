@@ -87,17 +87,23 @@ function containsNonEmptyRevertData(error: unknown, depth = 0): boolean {
     || containsNonEmptyRevertData(value.innerError, depth + 1);
 }
 
+function isGenericRevertReason(reason: string): boolean {
+  return /^(?:error|(?:execution|transaction) reverted|revert(?:ed)?|vm execution (?:error|reverted))[.!]?$/iu
+    .test(reason.trim());
+}
+
 function containsExplicitRevertReason(error: unknown, depth = 0): boolean {
   if (typeof error === 'string') {
     const match = error.match(
-      /(?:execution reverted|reverted with(?: the following)? reason(?: string)?)\s*:\s*([^\r\n]+)/iu,
+      /(?:(?:execution|transaction) reverted|reverted with(?: the following)? reason(?: string)?|vm execution (?:error|reverted))\s*:\s*([^\r\n]+)/iu,
     );
     if (!match?.[1]) return false;
     const reason = match[1].trim().replace(/^["']|["']$/gu, '');
     return Boolean(
       reason
       && !/^0x0*$/iu.test(reason)
-      && !/^without (?:a )?reason(?: string)?\.?$/iu.test(reason),
+      && !/^without (?:a )?reason(?: string)?\.?$/iu.test(reason)
+      && !isGenericRevertReason(reason),
     );
   }
   if (!error || typeof error !== 'object' || depth > 8) return false;
@@ -116,7 +122,7 @@ function containsExplicitRevertReason(error: unknown, depth = 0): boolean {
 }
 
 function isReasonlessContractRevert(error: unknown, text: string): boolean {
-  if (!/execution reverted|always failing transaction|reverted without (?:a )?reason/iu.test(text)) {
+  if (!/(?:execution|transaction) reverted|always failing transaction|reverted without (?:a )?reason|vm execution (?:error|reverted)/iu.test(text)) {
     return false;
   }
   return !containsNonEmptyRevertData(error) && !containsExplicitRevertReason(error);

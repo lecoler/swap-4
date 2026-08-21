@@ -71,7 +71,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       runImmediately: false,
       skipIfInFlight: true,
       dependencyKey: () =>
-        `${input.currentQuoteKey}:${input.hasActiveAmount}:${input.isPreviewFresh}:${input.allowanceReadinessKey}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}:${input.quoteRefreshRequestRevision}:${input.latestAccountAwareOutputIdentityRef.current}`,
+        `${input.currentQuoteKey}:${input.hasActiveAmount}:${input.allowanceReadinessKey}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}:${input.quoteRefreshRequestRevision}:${input.latestAccountAwareOutputIdentityRef.current}`,
     });
     input.swapRefreshHandleRef.current = handle;
     if (input.currentQuoteKey && input.pendingSwapRefreshRunKeyRef.current === input.currentQuoteKey) {
@@ -103,7 +103,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.hasActiveAmount,
     input.internalModeInitKey,
     input.internalModeInitState,
-    input.isPreviewFresh,
     input.latestSwapAsyncContextRef,
     input.latestSwapStatusRef,
     input.submitAttemptRef,

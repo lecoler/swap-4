@@ -156,6 +156,7 @@ export interface UseSwapSubmitInput {
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
   clearQuoteBlockingMessage: () => void;
   recoverHandlerTaxAfterGasFailure?: () => Promise<boolean>;
+  routeFiQuoteRecoveryAttempt?: 0 | 1;
   requestExecutableQuoteRefresh: (expectedQuoteKey?: string) => void;
   triggerBalanceRefresh: () => void;
   connectWallet: () => Promise<WalletState>;
@@ -197,7 +198,7 @@ export async function preloadSwapSubmitDependencies(mode: SwapSubmitPreloadMode)
   ]);
 }
 
-export type SwapSubmitOutcome = void | 'tax-retry' | 'user-rejected';
+export type SwapSubmitOutcome = void | 'quote-retry' | 'tax-retry' | 'user-rejected';
 
 export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubmitOutcome> {
   const currentGasOverrides = (): GasSpeedOverrides => (
@@ -589,6 +590,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       });
       return 'user-rejected';
     }
+    const routeFiQuoteRecoveryAvailable = submittedQuoteResult?.sourceId === 'routefi'
+      && (input.submitIntent ?? 'swap') === 'swap'
+      && (input.routeFiQuoteRecoveryAttempt ?? 0) === 0;
     if (
       isBscInternalAggregatorExecutionRefreshError(submitError)
       && isBscInternalAggregatorRawQuote(submittedQuoteResult?.raw)
@@ -602,13 +606,17 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       input.requestExecutableQuoteRefresh(input.currentQuoteKey);
       return;
     }
-    if (submitError instanceof Error && submitError.message === 'ROUTEFI_ACCOUNT_OUTPUT_STALE') {
+    if (
+      routeFiQuoteRecoveryAvailable
+      && submitError instanceof Error
+      && submitError.message === 'ROUTEFI_ACCOUNT_OUTPUT_STALE'
+    ) {
       input.setFinalQuote(undefined);
       input.setExecutablePreviewKey('');
       input.setStatus('previewLoading');
       input.setError('');
       input.requestExecutableQuoteRefresh();
-      return;
+      return 'quote-retry';
     }
     if (submitError instanceof HandledRouteFiSubmitError) {
       if (submitError.message === 'ROUTEFI_APPROVE_REVERTED' && input.wallet && input.tokenIn) {
@@ -629,20 +637,25 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       return;
     }
     const routeFiCode = getRouteFiOnchainErrorCode(submitError);
+    // 只认 precheck 的顶层包装，避免把钱包发送阶段的模糊 RPC 错误自动重试成第二次签名。
+    const routeFiEstimateGasFailed = typeof submitError === 'object'
+      && submitError !== null
+      && (submitError as { message?: unknown }).message === 'ROUTEFI_ESTIMATE_GAS_FAILED';
     const allowanceNotReady = routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED'
       || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY'
       || (submitError instanceof Error && submitError.message === 'SWAP_ALLOWANCE_NOT_READY');
     if (
-      isRetryableRouteFiRpcError(submitError)
+      routeFiQuoteRecoveryAvailable
+      && isRetryableRouteFiRpcError(submitError)
       && !hasContractRevertEvidence(submitError)
-      && (routeFiCode === undefined || routeFiCode === 'ROUTEFI_ESTIMATE_GAS_FAILED')
+      && routeFiEstimateGasFailed
     ) {
       input.setFinalQuote(undefined);
       input.setExecutablePreviewKey('');
       input.setStatus('previewLoading');
       input.setError(friendlyError(submitError));
       input.requestExecutableQuoteRefresh();
-      return;
+      return 'quote-retry';
     }
     if (input.gasPriceBlocked) {
       input.setError(t('The configured gas price is below the current network requirement.'));
@@ -654,6 +667,18 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       await input.recoverHandlerTaxAfterGasFailure()
     ) {
       return 'tax-retry';
+    }
+    const contractResolution = routeFiQuoteRecoveryAvailable
+      && routeFiEstimateGasFailed
+      ? resolveRouteFiContractError(submitError)
+      : undefined;
+    if (contractResolution?.action === 'refresh_quote') {
+      input.setFinalQuote(undefined);
+      input.setExecutablePreviewKey('');
+      input.setStatus('previewLoading');
+      input.setError('');
+      input.requestExecutableQuoteRefresh(input.currentQuoteKey);
+      return 'quote-retry';
     }
     const nativeAllowanceMismatch = input.tokenIn?.address.toLowerCase() === ZERO_ADDRESS
       && (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY');

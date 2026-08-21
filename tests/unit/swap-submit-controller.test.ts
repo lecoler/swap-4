@@ -1,0 +1,76 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
+import { runSwapSubmitController } from '../../src/ecosystems/evm/features/swap/page/swap-submit-controller';
+
+const runSwapSubmitMock = vi.hoisted(() => vi.fn());
+const prepareRouteFiQuoteSubmitMock = vi.hoisted(() => vi.fn(async () => true));
+const preparePostApprovalRouteFiSubmitMock = vi.hoisted(() => vi.fn(async () => true));
+const waitForExistingSubmitReadinessMock = vi.hoisted(() => vi.fn(async () => true));
+
+vi.mock('../../src/ecosystems/evm/features/swap/page/swap-submit-runtime', () => ({
+  runSwapSubmit: runSwapSubmitMock,
+}));
+
+vi.mock('../../src/ecosystems/evm/features/swap/page/swap-routefi-submit-readiness', () => ({
+  ROUTEFI_SUBMIT_WAIT_MS: 15_000,
+  preparePostApprovalRouteFiSubmit: preparePostApprovalRouteFiSubmitMock,
+  prepareRouteFiQuoteSubmit: prepareRouteFiQuoteSubmitMock,
+}));
+
+vi.mock('../../src/ecosystems/evm/features/swap/page/swap-submit-readiness', () => ({
+  waitForExistingSubmitReadiness: waitForExistingSubmitReadinessMock,
+}));
+
+describe('RouteFi swap submit controller recovery', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    prepareRouteFiQuoteSubmitMock.mockResolvedValue(true);
+    preparePostApprovalRouteFiSubmitMock.mockResolvedValue(true);
+    waitForExistingSubmitReadinessMock.mockResolvedValue(true);
+  });
+
+  it('waits for a refreshed executable quote and retries the runtime only once', async () => {
+    const input = {
+      activeSwapMode: 'routefi',
+      finalQuote: { needApprove: false },
+      quoteResult: { sourceId: 'routefi' },
+      setStatus: vi.fn(),
+      status: 'previewReady',
+      taxKey: undefined,
+      wallet: { account: '0x1111111111111111111111111111111111111111' },
+    } as unknown as UseSwapSubmitInput;
+    input.setStatus = vi.fn((next) => {
+      input.status = typeof next === 'function' ? next(input.status) : next;
+    });
+    runSwapSubmitMock
+      .mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+        runtimeInput.setStatus('previewLoading');
+        return 'quote-retry';
+      })
+      .mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+        runtimeInput.setStatus('readyToSwap');
+        return undefined;
+      });
+    const transition = vi.fn();
+    const complete = vi.fn();
+
+    await runSwapSubmitController(() => input, {
+      sessionId: 7,
+      deadline: Date.now() + 15_000,
+      transition,
+      complete,
+    });
+
+    expect(runSwapSubmitMock).toHaveBeenCalledTimes(2);
+    expect(runSwapSubmitMock.mock.calls[0]?.[0]).toMatchObject({
+      routeFiQuoteRecoveryAttempt: 0,
+    });
+    expect(runSwapSubmitMock.mock.calls[1]?.[0]).toMatchObject({
+      routeFiQuoteRecoveryAttempt: 1,
+    });
+    expect(prepareRouteFiQuoteSubmitMock).toHaveBeenCalledTimes(2);
+    expect(waitForExistingSubmitReadinessMock).toHaveBeenCalledTimes(2);
+    expect(transition).toHaveBeenCalledWith(7, 'waitingDependencies');
+    expect(complete).toHaveBeenCalledWith(7);
+  });
+});
