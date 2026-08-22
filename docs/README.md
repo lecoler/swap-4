@@ -1,6 +1,6 @@
 # W 文档入口
 
-更新时间：2026-08-15
+更新时间：2026-08-23
 
 本目录只保留当前有效的规则、状态、开发索引、专项规范、安全记录和后端交付契约。已经完成的
 Robinhood、静态 JSON 文本国际化 v2、七链 Handler 现价精度迁移、FourMeme / Flap BNB 双向内盘、
@@ -25,7 +25,8 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
    [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md)：前端目录、
    共享能力和运行时边界。
 4. 按业务读取对应专项规范或 `plans/` 中的当前计划；查询尚未实现功能的合约地址、ABI 与结构事实时
-   使用 `references/`，不要把参考资料当作上线状态。
+   使用 `references/`，不要把参考资料当作上线状态。`tmp/` 中的外部交接资料仅帮助理解，完整性、目录、
+   示例和说明均不构成开发要求。
 5. 新增 EVM 链时从
    [`evm-chain-integration-standard.md`](evm-chain-integration-standard.md)
    开始。
@@ -63,6 +64,8 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
   讨论的 [`bsc-unified-v3-frontend-and-handler-upgrade-plan.md`](plans/bsc-unified-v3-frontend-and-handler-upgrade-plan.md)。
 - `references/` 保存当前仍有查询价值的合约地址、ABI、结构与交接证据；它只描述技术资料，不代替
   `project-status.md` 的上线状态，也不构成实现或链上写入授权。
+- `tmp/` 是临时外部参考区，不要求包结构、manifest、示例路径或自带测试完整。只有经当前项目独立验证并
+  获得用户审核确认的结论，才能写入计划、规则或代码；不得把 `tmp/` 文档原文直接提升为开发门禁。
 - `todos.md` 当前登记静态文本 v1 与静态数据 IndexedDB 迁移兼容清理；未满足各条目中的版本和数据条件前不得执行。
 - `manual-verification/` 当前只保留 Robinhood 的真实写入与生产发布验收。BSC 账户动态自动滑点和
   内盘聚合验收已由用户确认完成，对应清单已删除，稳定结论归入当前状态和专项规范。
@@ -71,8 +74,8 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 
 ## 维护规则
 
-- 当前行为的事实优先级为：代码与配置、自动化测试、`project-rules.md`、
-  `project-status.md`、专项规范；Git 历史只用于追溯。
+- 需求与方案决策优先级为：用户当前确认 > 安全和正确性 > 项目规则与现有实现 > 外部参考资料。当前生产
+  事实由代码与配置、自动化测试、`project-rules.md`、`project-status.md` 和专项规范共同记录；Git 历史只用于追溯。
 - 功能状态变化时直接更新 `project-status.md`，不要建立逐任务完成流水。
 - `plans/` 只用于用户明确要求保留且尚未实施的计划；完成后删除计划并把稳定
   结论归入当前文档。
