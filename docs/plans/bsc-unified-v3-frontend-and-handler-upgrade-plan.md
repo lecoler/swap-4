@@ -51,9 +51,15 @@ BSC 验证稳定后，其他 EVM 链分别建立升级计划，不在本轮同�
 | 失败处理 | 报价、模拟、授权、预执行或交易失败均直接展示错误，不跨系统回退 |
 | PoolClassifier | 任一关键检测异常、未知或冲突时，业务分类返回 `STANDARD`（普通币）；诊断信息可保留 |
 | `expectedUserAmountOut` | 相对账户实际动态税属于税前预估，但已含 V6 配置方向税和 Unified V3 当前 0.8% fee；不含用户 slippage |
-| Exact Input 展示 | 下方预估到账显示首选 plan 的 `expectedUserAmountOut`；最少到账使用 bundle minimum |
+| Exact Input 展示 | 下方预估到账以首选 plan 的 `expectedUserAmountOut` 为原始值并保留当前 UI-only 0.8% 偏移；通常最少到账使用 bundle minimum，FST 隐藏滑点下限按第 5.5 节隔离展示值与执行值 |
 | Exact Output | 直接使用 V3 Exact Output；最多支付使用 bundle maximum，不转成 Exact Input |
 | 30% 问题 | 合约不存在隐藏 30% 容差；只有传入 `slippageBps=3000` 才会形成 70% 下限 |
+| 代币快捷分组 | 选择代币弹层把现有“常用代币”改为快捷区默认 Tab，并在其右侧增加“热门代币”Tab；下方“全部代币/自定义/币对”分区保持原职责 |
+| 单侧代币限制 | BSC Unified 用户选择的交易对任意一侧至少命中常用代币、热门代币或子母币配置；按 `chainId + normalized address` 判断，不按用户从哪个 Tab 选择判断 |
+| FIST 分类 | BSC Unified 的 FIST 从常用代币移入热门代币；只调整新 BSC Unified token catalog，不修改其他 EVM 链配置 |
+| 预估输入框 0.8% | 保留当前非常用币报价的 UI-only 千分之八展示偏移及现有取整方向；不得写入原始报价、bundle 保护值或 calldata |
+| 子母币 1% | 删除旧子母币交易额外 100 BPS 执行上浮；不迁移到 Unified V3 |
+| FST_SWAP 最小滑点 | 若 V6 bundle 任一可执行 plan route 含 `venueKey == id("FST_SWAP")`，执行询价的 `slippageBps=max(用户界面滑点, 1000)`；这是 10% 下限而非再加 10%，且不反馈到 UI 滑点、预估数量或详情展示 |
 | 默认 spender | V6 Executor；旧 allowance 不继承，新旧 spender 不混用 |
 | FourMeme 卖出 | 仅向实际 Manager 精确授权本次数量；交易 target 仍为 V6 Executor |
 | 历史 spender | 继续展示，只允许用户主动撤销，不用于新授权或新交易 |
@@ -144,6 +150,7 @@ BSC Profile 必须原子包含：
 - 普通币、子母币、explicit internal、Exact Output 能力开关；
 - 三个辅助合约地址、ABI、前端适配器身份和 runtime/codehash；
 - 内盘 venue/Adapter 和必要的平台依赖身份；
+- BSC Unified 独立的常用代币、热门代币、子母币配置及各自 revision；
 - 新交易 spender 与历史仅撤销 spender 列表。
 
 ### 4.2 唯一执行流
@@ -173,8 +180,9 @@ Request 身份至少包含：
 ```text
 chainId / protocolVersion / quoteFacade / executor / quoteMethod
 tokenIn / tokenOut / quoteSide / userAmount
-payer / recipient / slippageBps
-tokenListRevision / parentChildHintsHash / internalCapabilityRevision
+payer / recipient / userSlippageBps / executionSlippageBps
+commonTokenRevision / hotTokenRevision / parentChildConfigRevision / parentChildHintsHash
+internalCapabilityRevision
 configVersion / abiVersion
 ```
 
@@ -185,8 +193,8 @@ approvalSpender / fourMemeManagerVersion
 bundleHash / validAfterBlock / validUntilBlock / deadline
 ```
 
-以下变化必须废弃旧 bundle：链、账户、recipient、token、方向、主动输入金额、slippage、Profile、ABI、
-config、子母币 hints、内盘能力、spender/Manager、区块窗或 deadline。
+以下变化必须废弃旧 bundle：链、账户、recipient、token、方向、主动输入金额、UI 滑点、执行滑点、Profile、
+ABI、config、常用/热门/子母币配置 revision、子母币 hints、内盘能力、spender/Manager、区块窗或 deadline。
 
 完整 request、bundle、calldata、Gas 和授权决策只保存在页面内存，不写入 localStorage/IndexedDB。旧 BSC
 旧 RouteFi route、旧子母币 path 和旧内盘 route 缓存不能生成 V3 executable。
@@ -195,7 +203,8 @@ config、子母币 hints、内盘能力、spender/Manager、区块窗或 deadlin
 
 `ok=true` 后仍必须校验：
 
-- request 与当前 UI、payer、recipient、slippage 完全一致；
+- request 与当前 payer、recipient、`executionSlippageBps` 完全一致；当前 UI 滑点与
+  `userSlippageBps` 一致，且二者符合第 5.5 节 FST 滑点决策；
 - plans 非空且不超过 3 个，不改变合约返回顺序；
 - bundle/plan/route hash 非零且结构合法；
 - route 端点、逐腿连续性和 hop 上限合法；
@@ -206,7 +215,74 @@ config、子母币 hints、内盘能力、spender/Manager、区块窗或 deadlin
 
 剩余不足 3 blocks 或 15 秒时提前重报。晚到响应执行 latest-wins 校验，不得覆盖新状态。
 
-### 5.3 三类交易
+### 5.3 代币选择、热门代币与交易对门禁
+
+#### 选择代币弹层
+
+- 将当前弹层顶部直接铺开的“常用代币”快捷列表改为 Tab 区，默认选中“常用代币”，其右侧新增“热门代币”；
+- 两个快捷 Tab 复用现有“全部代币/自定义”Tab 的交互、ARIA 语义、键盘焦点、激活态和测试模式，但它们与
+  下方“全部代币/自定义/币对”列表筛选是两个独立 Tab 组，不能把原有分区删掉或混为同一状态；
+- “常用代币”只展示 BSC Unified common catalog，“热门代币”只展示下表 hot catalog；切换只改变顶部快捷
+  token 列表，不改变搜索词、当前输入/输出侧或下方列表的筛选状态；
+- 热门代币在 BSC Unified 选择弹层中（含热门快捷项和下方列表）首版强制显示现有默认头像 fallback，不解析
+  地址/symbol 命中的专属资产；BSC FIST 虽已有旧资产 manifest，在该弹层内也必须显示默认头像，且不得为了本次
+  需求删除其旧资产影响其他界面。实现时传入明确的 default-avatar 策略，后续收到图片后再更新热门币资产配置，
+  不改变地址、分类或交易规则；
+- 地址匹配统一使用 `chainId=56 + normalized address`；展示 symbol 不能作为身份、去重或门禁依据。
+
+#### BSC Unified 热门代币清单
+
+下表地址和名称由用户提供；2026-08-23 已对全部地址完成 EIP-55 校验，并通过两个独立 BSC RPC 核对
+`chainId=56`、非空 runtime、ERC-20 `symbol/decimals` 和相同 runtime hash。它们仍属于 BSC Profile 配置，
+上线前按第 3.1 节重新核验。`XAUt`、`UUSD` 为 implementation-slot 代理，`SPCXB`、`SPYB`、`SKHYB`、
+`QQQB`、`NVDAB`、`AAPLB`、`TSLAB`、`MSFTB`、`HOODB`、`BABAB`、`GMEB` 为 beacon 代理；部署实现或
+beacon 变化必须提升 `hotTokenRevision`、清缓存并重新验收。
+
+| 顺序 | Symbol | BSC 地址 | Decimals | 首版头像 |
+| ---: | --- | --- | ---: | --- |
+| 1 | 1Piece | `0xF263cC32caED261A819713f3Dcc494A96c3e5111` | 18 | 默认头像 |
+| 2 | FIST | `0xC9882dEF23bc42D53895b8361D0b1EDC7570Bc6A` | 6 | 默认头像 |
+| 3 | SPCXB | `0xbe9D156892E55e7154BcD3cB0FEA677F9D3103E1` | 18 | 默认头像 |
+| 4 | SPYB | `0x7138b48df7D98D7e3cc221BfE7192D0a178182D8` | 18 | 默认头像 |
+| 5 | SKHYB | `0xCA750eF65f295BBECd685Abf54e82CAf297BDB61` | 18 | 默认头像 |
+| 6 | XAUt | `0x21cAef8A43163Eea865baeE23b9C2E327696A3bf` | 6 | 默认头像 |
+| 7 | QQQB | `0x205812CdBed920aFf76C6580abD681a46D11efc7` | 18 | 默认头像 |
+| 8 | NVDAB | `0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436` | 18 | 默认头像 |
+| 9 | AAPLB | `0x431a3BEE82E2ca41e49895CbECE5bB0F76A89b7A` | 18 | 默认头像 |
+| 10 | TSLAB | `0x5b1910eAaD6450E50f816082Aa078C41F10C292f` | 18 | 默认头像 |
+| 11 | UUSD | `0x61a10E8556BEd032eA176330e7F17D6a12a10000` | 18 | 默认头像 |
+| 12 | MSFTB | `0x80106cb3EAD06659A5ad19DF39D9b4733863B9b0` | 18 | 默认头像 |
+| 13 | HOODB | `0xA394dCEa3fd3847fD793afBFd163E2e3858B7c65` | 18 | 默认头像 |
+| 14 | BABAB | `0x4eF9d3062c7F6ebA4AAE4990c5036598C6eff4ec` | 18 | 默认头像 |
+| 15 | GMEB | `0x46cEeFDa28Dd7207059ed19B0acdc026955bb15C` | 18 | 默认头像 |
+| 16 | BTCB | `0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c` | 18 | 默认头像 |
+
+FIST 必须从 BSC Unified common catalog 删除，并只保留在 hot catalog，禁止同地址同时命中两个分组。旧 BSC
+体系及其他 EVM 链继续使用各自现有 token 配置，迁移切换前不得直接修改共享 common token 数据导致旁路行为变化。
+
+#### 交易对单侧门禁
+
+BSC Unified 用户选择的交易对必须满足：
+
+```text
+isAllowedPair(tokenIn, tokenOut) =
+  isAllowedAnchor(tokenIn) || isAllowedAnchor(tokenOut)
+
+isAllowedAnchor(token) =
+  isBscUnifiedCommon(token)
+  || isBscUnifiedHot(token)
+  || hasBscParentChildConfig(token)
+```
+
+- “子母币配置”指当前 BSC Token List 中可通过完整 schema 校验的配置，不要求用户恰好从“币对”Tab 选择；
+- 自定义导入或“全部代币”中选中的 token 不能仅凭来源绕过门禁；如果另一侧命中允许集合，则仍允许组成交易对；
+- 门禁在选币、翻转、URL/历史恢复和提交前统一执行；配置 revision 变化后立即重验，并使旧 bundle 失效；
+- 内盘 explicit route 内部经过的中间 token 不属于用户选择的交易对单侧；但 UI 中最终确定的 tokenIn/tokenOut
+  仍必须通过同一门禁，不设内盘绕过项；
+- 热门不等于常用。现有 0.8% UI-only 偏移仍按“是否常用”的原口径判断，因此 FIST 及其他热门币不会因为进入
+  hot catalog 自动获得 common 豁免。
+
+### 5.4 三类交易
 
 #### 普通币交易
 
@@ -245,19 +321,49 @@ config、子母币 hints、内盘能力、spender/Manager、区块窗或 deadlin
 `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323`，`pool` 必须是发行币合约。BSC WBNB 为
 `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c`。这些地址在生产 Profile 固化前仍须按第 3.1 节重新验证。
 
-### 5.4 展示、授权与提交
+### 5.5 展示、授权与提交
 
 | 场景 | 展示/保护 | allowance | transaction value |
 | --- | --- | --- | --- |
 | Exact Input | `plans[0].expectedUserAmountOut` / `bundle.minimumUserAmountOut` | ERC-20：`request.amountIn` | BNB：`request.amountIn`；ERC-20：0 |
 | Exact Output | `request.amountOut` / `plans[0].requiredAmountIn` / `bundle.maximumAmountIn` | ERC-20：`bundle.maximumAmountIn` | BNB：`bundle.maximumAmountIn`；ERC-20：0 |
 
-前端不得重复扣 Unified V3 fee、配置税、旧 FST 10%、旧子母币 100 BPS 或手工 tax gross-up。
+#### 预估数量输入框的 0.8% UI-only 偏移
+
+沿用当前 `ROUTEFI_DISPLAY_OFFSET_BPS=80` 的产品行为，但在新目录改用中性命名，不能继续以旧合约名表达业务：
+
+- 仅作用于被动侧预估输入框和当前既有适用范围；Exact Input 接收侧为
+  `ceil(rawExpected × 10080 / 10000)`，Exact Output 支付侧为
+  `floor(rawRequired × 9920 / 10000)`，保留项目当前 compensated Exact Output 的跳过条件；
+- `rawExpected/rawRequired`、交易详情、minimum/maximum、allowance、bundle 校验和 calldata 一律使用未偏移整数；
+- 该 0.8% 不是 slippage、税或手续费，不得写入 QuoteFacade 请求，也不得与 Simulator 结果相加；
+- FIST 移出 common 后按热门币处理；热门身份本身不豁免现有“非常用币”0.8% 展示偏移。
+
+#### 子母币与 FST_SWAP 执行滑点
+
+- 删除旧子母币 `displayedSlippageBps + 100`；Unified V3 子母币在无 FST route 时
+  `executionSlippageBps=userSlippageBps`；
+- 若报价 bundle 的任一可执行 plan `mainRoute` 含 `venueKey == id("FST_SWAP")`，则
+  `executionSlippageBps=max(userSlippageBps, 1000)`。例如 UI 为 1% 时执行使用 10%，UI 为 12% 时仍使用 12%；
+  禁止实现成 `userSlippageBps + 1000`；
+- V6 request 将 `slippageBps` 纳入 bundle 身份，不能在本地改写 minimum 或直接复用旧 bundle。若 UI 滑点低于
+  10%，先按 UI 值报价识别全部 plans；命中 FST 后废弃其执行资格，并以 1000 BPS 重新报价、重新校验，最终只
+  提交第二个 bundle；
+- V6 一个 request 只有一个 `slippageBps`，所以任一 plan 命中 FST 时，10% 下限会作用于该次重报的整个 bundle，
+  不能只修改某一个 plan。该 ABI 边界必须进入多 plan 验收；
+- FST 下限不得回写滑点设置、被动输入框或交易详情。用户可见的“预估接收”仍基于 raw expected 并仅叠加上面的
+  UI-only 0.8%；用户可见的“最少接收”使用最终 bundle 各 plan 的最小 raw expected，按
+  `floor(minExpected × (10000 - userSlippageBps) / 10000)` 计算并明确是界面值，实际 calldata 使用重报 bundle
+  的 `minimumUserAmountOut`。两者在 FST 且 UI 滑点低于 10% 时有意不同；
+- `FinalQuote` 必须同时保存 `userSlippageBps`、`executionSlippageBps`、`hasFstSwapVenue` 和最终 bundle hash，
+  但 UI/日志不得把隐藏执行下限伪装成用户设置。
+
+除上述已确认的 FST 执行下限外，前端不得重复扣 Unified V3 fee、配置税、子母币额外 BPS 或手工 tax gross-up。
 
 FourMeme 受限卖出要求 EOA 兼容路径；Manager 地址和版本必须进入 executable identity。Native 输出 recipient
 必须能接收 BNB；Exact Output 多余 BNB 由 Executor 退回 payer，拒收时整笔失败，不改走其他系统。
 
-### 5.5 旧 Route 缓存、预询价与本地性能验证
+### 5.6 旧 Route 缓存、预询价与本地性能验证
 
 #### 现有缓存能力的迁移结论
 
@@ -532,6 +638,7 @@ Simulator 地址、静态 ABI/解码器和部署验收的 runtime codehash 确�
 ### 阶段 1：V3 基础设施
 
 - BSC 独立 Profile、静态 ABI、类型、request builder、bundle validator；
+- BSC Unified 独立 common/hot/parent-child catalogs、revision 和地址归一化校验；
 - quote client、错误解码、RPC failover、latest-wins 和内存缓存；
 - FinalQuote builder、allowance/value/Gas 门禁。
 
@@ -539,9 +646,11 @@ Simulator 地址、静态 ABI/解码器和部署验收的 runtime codehash 确�
 
 ### 阶段 2：接管三类交易
 
+- 选择代币弹层的“常用代币/热门代币”快捷 Tab、默认头像和单侧交易对门禁；
 - 普通币交易；
 - 子母币交易（WithChildHints）；
 - 四内盘 explicit Exact Input；
+- 保留 0.8% UI-only 偏移，删除子母币 100 BPS，按第 5.5 节实现 FST 10% 最小执行滑点与重报；
 - 删除新链路对旧 V1、V2 Routing Handler、Router calldata 和平台官方执行的依赖。
 
 完成条件：三类模式均只生成 V3 FinalQuote，所有失败都停在当前系统并显示错误。
@@ -577,11 +686,23 @@ Simulator 地址、静态 ABI/解码器和部署验收的 runtime codehash 确�
 
 ### 8.1 功能矩阵
 
+代币选择与交易对门禁：
+
+- 顶部“常用代币/热门代币”默认态、切换、键盘/ARIA、移动端和搜索状态保持；
+- 16 个热门币顺序、地址、symbol、decimals、默认头像 fallback；FIST 只在热门分组出现；
+- 常用+任意、热门+任意、子母币配置+任意均可选；两侧均不在允许集合时阻断；
+- 从全部/自定义/币对、URL、历史恢复或翻转进入时均执行相同门禁，不能按 UI 来源绕过；
+- hot/common/parent-child revision 变化使旧 display cache、request 和 bundle 失效；
+- BSC 切换不改变其他 EVM 链常用代币、选择器和旧交易逻辑。
+
 普通币交易：
 
 - BNB/ERC-20、Exact Input/Output、token-to-token、Native/WBNB、单/多 hop；
 - plan 0/1/2 fallback 与全部失败；
 - expected/minimum/maximum、fee/配置税不重复扣减；
+- 0.8% 只改变被动输入框显示，不改变 raw expected/required、详情、保护值或 calldata；
+- FST route 在 UI 滑点 1%/10%/12% 下执行分别使用 10%/10%/12%，且 UI 设置和详情仍显示用户值；
+- FST 首报识别、1000 BPS 重报、最终 bundle identity、多 plan 任一命中及全部不命中；
 - 所有失败不调用 V1。
 
 子母币交易：
@@ -655,10 +776,11 @@ PoolClassifier 和 TokenPriceLens 的设计确认，但在决定前不得冻结 
 ## 10. 切换与回滚
 
 生产切换必须原子更新整个 BSC Profile：QuoteFacade、Executor、spender、ABI、配置、三个辅助合约、错误表、
-capability 和 cache identity。不能只替换某个地址。
+common/hot/parent-child catalogs 及 revision、capability 和 cache identity。不能只替换某个地址或先行改共享
+常用代币列表。
 
-回滚时恢复上一版完整 BSC Profile，清空全部 V3 bundle、pending FinalQuote 和授权决策；不得把 V3 bundle
-交给 V1，也不得自动迁移或撤销用户 allowance。
+回滚时恢复上一版完整 BSC Profile，清空全部 V3 bundle、display-only rate cache、pending FinalQuote 和授权
+决策；不得把 V3 bundle 交给 V1，也不得自动迁移或撤销用户 allowance。
 
 发布后观察 Quote reason、RPC transport、预执行/Gas revert、bundle live window、plan 使用率、授权失败和
 普通币/子母币/四内盘分来源成功率。日志不得记录私钥、RPC 密钥或敏感钱包数据。
