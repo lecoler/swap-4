@@ -36,6 +36,7 @@ BSC 验证稳定后，其他 EVM 链分别建立升级计划，不在本轮同�
 - 不把 `docs/tmp/` 的目录、manifest、示例或测试直接集成为生产依赖；
 - 不在 Simulator 内发现、选择或写死交易路由；
 - 不让 Simulator 处理四内盘税率；
+- Simulator 的询价放在合约内还是合约外暂不冻结，本轮计划不以任一方案作为开发前提；
 - 不在本阶段签名、部署或广播链上交易。
 
 ## 2. 已冻结的业务规则
@@ -57,7 +58,8 @@ BSC 验证稳定后，其他 EVM 链分别建立升级计划，不在本轮同�
 | FourMeme 卖出 | 仅向实际 Manager 精确授权本次数量；交易 target 仍为 V6 Executor |
 | 历史 spender | 继续展示，只允许用户主动撤销，不用于新授权或新交易 |
 | Simulator 范围 | 只处理普通币/子母币 Exact Input 的 A→B 币对方向残差，以及独立的单币转账税 |
-| Simulator 路径 | 为 Simulator 身份独立 best/WithChildHints 报价；不复用用户 bundle，不做用户路径指纹匹配 |
+| Simulator 路径 | 必须使用 Simulator 身份的独立 live bundle；不复用用户 bundle，不做用户路径指纹匹配；询价位于合约内还是合约外另行讨论 |
+| 单币转账税 recipient | 固定使用当前连接钱包，并进入请求与证据 identity；切换钱包立即失效 |
 | 最终预执行 | 最新钱包身份重报后，对完全相同的 `from/to/data/value` 先 `eth_call`，成功后再估算 Gas |
 | 回滚 | 只允许人工原子回滚整个 BSC Profile，不允许逐笔运行时回退 |
 
@@ -74,7 +76,18 @@ BSC 验证稳定后，其他 EVM 链分别建立升级计划，不在本轮同�
 | QuoteFacade | `0x2165A297b7b9b3Be8ACC003A2117FdB3a3D670D1` |
 | Executor / approve spender | `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
 
-### 3.2 报价与交易入口
+### 3.2 部署钱包与密钥边界
+
+后续 `ca/unified-v3/<chain>/` 辅助合约统一使用该目录 `.env` 中的 `PRIVATE_KEY` 对应钱包部署。执行规则固定为：
+
+- 禁止通过编辑器、终端、脚本或日志主动读取、回显、复制、检查或记录 `.env` 内容；只能由经过审查的部署进程
+  在内存中使用；
+- 部署脚本不得打印私钥、助记词、原始签名材料或包含密钥的异常对象；`.env*` 继续由根 `.gitignore` 排除；
+- 统一部署钱包只确定签名身份，不构成自动部署授权。每次部署、充值或其他签名交易仍须先生成不含密钥的预览，
+  再取得用户针对当次操作的明确确认；
+- 本地只读验证、编译和 state override 不加载该 `.env`；本计划整理过程也不读取其中任何内容。
+
+### 3.3 报价与交易入口
 
 | 模式 | 报价入口 | 交易入口 |
 | --- | --- | --- |
@@ -126,10 +139,10 @@ allowance 等协议无关基础设施，但不得从旧交易目录复用可执�
 BSC Profile 必须原子包含：
 
 - QuoteFacade、Executor、approval spender；
-- quote/executor/error ABI 与 schema version；
+- quote/executor/error ABI 与前端适配器身份；
 - routing/config/cache identity 和 `attemptGasLimit`；
 - 普通币、子母币、explicit internal、Exact Output 能力开关；
-- 三个辅助合约地址、ABI、Profile schema、runtime/codehash；
+- 三个辅助合约地址、ABI、前端适配器身份和 runtime/codehash；
 - 内盘 venue/Adapter 和必要的平台依赖身份；
 - 新交易 spender 与历史仅撤销 spender 列表。
 
@@ -243,6 +256,56 @@ config、子母币 hints、内盘能力、spender/Manager、区块窗或 deadlin
 
 FourMeme 受限卖出要求 EOA 兼容路径；Manager 地址和版本必须进入 executable identity。Native 输出 recipient
 必须能接收 BNB；Exact Output 多余 BNB 由 Executor 退回 payer，拒收时整笔失败，不改走其他系统。
+
+### 5.5 旧 Route 缓存、预询价与本地性能验证
+
+#### 现有缓存能力的迁移结论
+
+当前项目普通币缓存的核心是“缓存旧 `Route`，金额变化后调用旧 `quoteRouteExactInput/Output` 做固定路线重报价”，
+并用最近一次确认的 `amountIn/amountOut` 比例提供仅展示用的本地即时估算。新 QuoteFacade 没有普通币或子母币的
+`quoteRoute*` 等价入口，`quoteExplicitExactInputV2` 又只接受符合四内盘规范的 explicit route。因此：
+
+- 现有“缓存 route 后固定路线链上重报价”的执行优化在 Unified V3 中失效，不能原样迁移；
+- 旧普通币 route、旧子母币 path 和旧内盘 route 都不能构造新 bundle；旧缓存 key 已包含旧 QuoteEngine 地址，
+  新目录还必须使用独立 store/schema，确保不会误读；
+- 可以保留“最近确认比例立即填充输入框”的交互，但必须建立新的 display-only rate cache。其基线来自新报价首选
+  plan 的确认值，只显示 `estimated` 状态，不生成 minimum、maximum、bundle、calldata 或可提交状态；
+- 真正可执行状态仍必须等待当前钱包、recipient、金额和 slippage 的 fresh Unified V3 bundle；
+- 四内盘 explicit route 的构造素材可在新目录独立缓存，但每次仍须重新调用 `quoteExplicitExactInputV2`，返回
+  bundle 才是执行事实。
+
+#### 2026-08-23 本地速度对比
+
+使用两个项目既有公共 BSC RPC，在固定区块 `117487644`、`117487656` 对 `0.01 BNB → USDT`、`100 BPS`
+进行预热后各顺序采样 5 次；全部为本地 `eth_call`，未签名、未广播：
+
+| 调用 | RPC A 中位数 / P95 | RPC B 中位数 / P95 | 返回数据 |
+| --- | ---: | ---: | ---: |
+| 旧 best quote | 207.2 / 211.2 ms | 175.4 / 217.6 ms | 1,024 bytes |
+| 旧 cached fixed-route quote | 174.9 / 178.5 ms | 176.1 / 176.8 ms | 1,024 bytes |
+| 新 `quoteBestExactInputV2` | 215.0 / 253.2 ms | 211.5 / 233.7 ms | 5,152 bytes |
+
+该样例中新 best 相对旧 best 的中位数慢约 4%～21%，相对旧 fixed-route 慢约 20%～23%；主要可见差异是新
+bundle 返回 3 个 plans，响应体约为旧版 5 倍。`100 BPS` 下 `minimumUserAmountOut` 也精确等于最小 plan
+预计值的 99%，未出现 30% 隐藏容差。该数据只反映本机到公共 RPC 的小样本，不是生产 SLA；开发验收还要覆盖
+子母币、税币、内盘 explicit、多 plan 失败和慢 RPC。
+
+#### 预询价身份复用结论
+
+当前项目的 `routefi.seedQuote`/selection preparation 是无活动金额时的低优先级预询价，并从结果提取 display
+rate；旧 ABI 不绑定 payer/recipient。新 ABI 明确把二者写入 request 和 `bundleHash`。在上述两个固定区块，
+将同一 BNB→USDT 请求分别使用当前钱包身份和已部署合约地址作为 payer/recipient 时，route 顺序、
+`expectedUserAmountOut` 与 minimum 均一致，但三种 request 的 `bundleHash` 全部不同。这说明：
+
+- 对无账户税的 BNB/USDT，替换身份没有改变该次市场结果；但它仍产生完全不同的可执行 bundle；
+- 预询价若替换为 Simulator payer/recipient，只能供同一 Simulator 身份的后续流程使用，不能作为用户交易
+  bundle，也不能在提交前把 payer 改回用户；
+- 税币、黑白名单、recipient 余额差异或账户行为可能使 route/expected 也变化，不能用 BNB/USDT 的一致结果
+  推导所有代币都一致；
+- RPC 去重只允许合并“完整 request 身份完全相同”的调用。当前钱包交易与 Simulator 模拟必须保留两份独立
+  报价；不能靠替换现有预询价身份把两者压成一次 RPC；
+- 新版预询价仍可为当前钱包生成 display-only rate，但必须在已连接钱包后执行，并把 payer、recipient 和新
+  QuoteFacade 身份纳入 single-flight/cache key。Simulator 的询价位于合约内还是合约外继续留待专项讨论。
 
 ## 6. 辅助合约功能与逻辑核对清单
 
@@ -362,9 +425,10 @@ priceUsd = priceUsdMantissa × 10 ^ priceUsdExponent10
 - 新增内盘时发布 `TokenPriceLensV2` 或独立新 reader，并随 BSC Profile 原子切换；不得修改已部署 V1 行为；
 - 价格只用于 UI、详情和排序，不进入 `minOut`、授权、calldata 或链上清算逻辑。
 
-`priceSchemaVersion()` 不属于必要链上能力，本计划删除该函数。价格版本由合约名、ABI、runtime codehash 和
-BSC Unified V3 Profile 中的 `priceSchema` 原子确定；算法升级直接部署 V2 并切换 Profile。这样不会为了读取
-一个本可由配置表达的版本号增加 ABI 和一次链上调用。
+`priceSchemaVersion()` 不属于必要链上能力，本计划删除该函数，用户端也不增加每次查询前的版本 RPC。非代理
+合约的地址、与该地址一同发布的静态 ABI/解码器以及部署验收的 runtime codehash 已足以确定兼容性；算法升级
+直接部署新地址并随 BSC Profile 更新前端适配器。独立的 `priceSchema` 字段也不作为运行时门禁或请求参数，
+只有 display cache 自身的数据结构变更时才提升前端本地 cache schema 并清理旧数据。
 
 ### 6.4 `UnifiedV3TaxSimulatorV1`
 
@@ -375,28 +439,18 @@ BSC Unified V3 Profile 中的 `priceSchema` 原子确定；算法升级直接部
 | TS-01 | `simulatePairResidual(PairSimulationRequest)` | 模拟普通币/子母币 A→B Exact Input，返回币对方向未覆盖残差 |
 | TS-02 | `simulateTransferTax(TransferSimulationRequest)` | 对单个 token 做 Simulator→指定 recipient 转账，返回转账扣减 |
 
-建议 `PairSimulationRequest` 至少包含：
-
-```text
-executor / attemptGasLimit
-seedExactOutputRequest + seedExactOutputBundle   // A 为 ERC-20 时使用
-pairExactInputRequest + pairExactInputBundle     // 固定 A：A -> B
-```
-
-建议 `TransferSimulationRequest` 至少包含：
-
-```text
-executor / recipient / probeAmount
-seedExactOutputRequest + seedExactOutputBundle
-token
-```
+询价放在 Simulator 内还是外尚未冻结，因此 `PairSimulationRequest` 和 `TransferSimulationRequest` 的 bundle
+字段暂不进入 ABI 冻结清单。本节只冻结与两种实现都无关的业务输入：executor、attemptGasLimit、token/pair、
+probeAmount、当前钱包 recipient，以及子母币所需 hints/能力身份。最终 request 是否携带 seed/pair bundle，等
+专项讨论后再确定。
 
 #### TS-01：币对方向残差
 
 1. 只允许普通币和子母币 Exact Input；四内盘、Exact Output 用户交易不进入本函数。
-2. 前端为 Simulator 身份独立取得 live bundle：普通币使用 best，子母币使用当前有效 hints 的 WithChildHints。
+2. 必须为 Simulator 身份独立生成 live bundle：普通币使用 best，子母币使用当前有效 hints 的 WithChildHints；
+   生成动作位于合约内还是合约外暂不规定。
 3. 用户 bundle 绑定真实 payer，不能复用；Simulator 也不能指定用户 route 后替换 payer。
-4. A 为 BNB 时跳过 seed；A 为 ERC-20 时，前端先提供 BNB→固定 `probeAmountA` 的 Exact Output seed bundle。
+4. A 为 BNB 时跳过 seed；A 为 ERC-20 时，先生成 BNB→固定 `probeAmountA` 的 Exact Output seed bundle。
 5. Simulator 执行 seed，获得精确 A；只批准该数量，再执行 A→B Exact Input bundle。
 6. Executor 若从 plan 0 回退到 plan 1/2，读取实际 `usedPlanIndex`，并使用该 plan 的
    `expectedUserAmountOut`。
@@ -429,7 +483,7 @@ pairResidualBps =
 币对方向证据建议绑定：
 
 ```text
-chainId / simulatorAddress / simulatorSchema
+chainId / simulatorAddress
 executor / executionConfigVersion
 tokenIn / tokenOut / direction / amountBucket / probeAmount
 mode / parentChildHintsHash / tokenListRevision
@@ -452,31 +506,9 @@ taxBehaviorRevision(如可取得) / freshness
   error 一起回滚；不预充值、不保留 owner/提款入口，真实交易调用不属于产品路径；
 - 真实账户诊断成功时替代而不是叠加 Simulator 证据；最终同 calldata 预执行继续作为提交门禁。
 
-`simulatorSchemaVersion()` 同样不是必要链上函数，本计划删除。版本由合约名、ABI、runtime codehash 和 Profile
-中的 `simulatorSchema` 绑定；新算法部署 V2 并原子切换，缓存 identity 直接使用这些 Profile 字段。
-
-#### 是否把 Unified V3 询价放入 Simulator
-
-技术上可行：本地 state override 已验证辅助合约可以普通 `CALL` QuoteFacade，以自身作为 payer/recipient
-取得 bundle，并在同一调用中执行自身 bundle；报价的 `validAfterBlock` 为当前区块，因此不存在必须等待下一
-区块的问题。这样可以少一次“前端先为 Simulator 报价再提交 bundle”的往返，也天然避免用户/Simulator
-bundle 误用。
-
-但首版不建议内置询价，主要限制是总 Gas 和 RPC 可移植性：
-
-- 本地两个 RPC 的单次合约内 best quote 实测约 `9.45M～55.96M gas`，4 个混合查询累计约 `88.23M gas`；
-- 本轮复核的两个最新 BSC 区块 `117482303/117482304` 的 `gasLimit` 均为 `55M`；单次最坏报价样例已经略高于
-  该值，两个报价再加两次执行更不可能稳定落在这一门限内；
-- `attemptGasLimit=8M` 只限制 Executor 单个 plan 尝试，不限制报价搜索本身；
-- ERC-20 A→B 测税至少需要一次 BNB→A Exact Output seed quote、一次 A→B Exact Input quote，再加两次执行；
-- 子母币还要执行 WithChildHints 搜索。总调用很容易超过部分公共 RPC 的 `eth_call` gas cap、超时或响应限制；
-- Simulator 会被迫内置 QuoteFacade ABI、普通币/子母币分支、hints 校验和错误处理，扩大 runtime 与安全面；
-- 若将来错误地发送真实交易，链上成本也会非常高。
-
-结论：合约内询价不是被协议禁止，也不是必然超过 BSC 共识区块 Gas；但按照现有实测，它很可能超过部分 RPC
-阈值，无法作为稳定的多节点方案。首版继续由前端独立取得 Simulator bundle，合约只校验并执行。若用户希望
-改为内置询价，应先实现独立 prototype，对普通币、子母币、单/多 plan、两阶段 seed 的最坏 Gas 做双 RPC
-门禁，再决定是否替换首版方案。
+`simulatorSchemaVersion()` 同样不属于必要链上能力，本计划删除，用户端不做每次模拟前的版本 RPC。非代理
+Simulator 地址、静态 ABI/解码器和部署验收的 runtime codehash 确定兼容性；新算法部署新地址并随 Profile
+更新前端适配器。证据 cache 以 `simulatorAddress` 隔离即可，只有本地证据结构变化时才提升前端 cache schema。
 
 ### 6.5 不进入生产 Profile 的测试合约
 
@@ -517,6 +549,7 @@ bundle 误用。
 ### 阶段 3：开发辅助合约
 
 - 按第 6 节开发三个生产合约和 Harness；
+- `UnifiedV3TaxSimulatorV1` 只在询价位置专项讨论完成、request ABI 经用户确认后开始实现；
 - 编译、静态检查、单元测试、恶意依赖测试和 state override；
 - 部署候选地址后核验 receipt、runtime/codehash、权限、资产和代理槽。
 
@@ -608,15 +641,16 @@ pnpm run check:first-screen-runtime
 | --- | --- | --- |
 | Q1 | 是否确认第 6.1 节三个生产辅助合约的拆分 | 合约数量、ABI、Profile |
 | Q2 | 是否确认 `TokenPriceLensV1` 使用单 token ABI，由前端 JSON-RPC Batch 并发 | Gas、前端调用方式 |
-| Q3 | Simulator 首版继续由前端取得 bundle，还是先开发合约内询价 prototype 再决定 | Gas、RPC 稳定性、ABI |
-| Q4 | Simulator 金额档位、freshness、是否允许短期 last-known-good | 测税成本与动态税风险 |
-| Q5 | 币对残差、单币转账税与用户市场滑点的合并方式和上限 | 最终 `slippageBps` |
-| Q6 | 单币转账税 recipient 默认使用当前钱包是否确认 | 证据语义与缓存 identity |
-| Q7 | 真实账户动态税采用宽诊断 bundle 模拟还是直接阻断 | 账户特有税保护 |
-| Q8 | 内盘毕业/迁移后立即切 `STANDARD`、报状态错误还是等待 Token List revision | 模式切换 |
-| Q9 | fee 详情字段的 token/decimals 映射 | 详情与历史 |
-| Q10 | 是否解码 `ExecutionPlanSucceeded/Failed` 回填 plan、amountIn/out | 历史与统计 |
-| Q11 | EIP-5792 原子 approve+swap 如何满足最终同 calldata 预执行 | 批量钱包流程 |
+| Q3 | Simulator 金额档位、freshness、是否允许短期 last-known-good | 测税成本与动态税风险 |
+| Q4 | 币对残差、单币转账税与用户市场滑点的合并方式和上限 | 最终 `slippageBps` |
+| Q5 | 真实账户动态税采用宽诊断 bundle 模拟还是直接阻断 | 账户特有税保护 |
+| Q6 | 内盘毕业/迁移后立即切 `STANDARD`、报状态错误还是等待 Token List revision | 模式切换 |
+| Q7 | fee 详情字段的 token/decimals 映射 | 详情与历史 |
+| Q8 | 是否解码 `ExecutionPlanSucceeded/Failed` 回填 plan、amountIn/out | 历史与统计 |
+| Q9 | EIP-5792 原子 approve+swap 如何满足最终同 calldata 预执行 | 批量钱包流程 |
+
+Simulator 询价放在合约内还是合约外已按用户要求从当前待确认队列移出，后续单独开启专项讨论，不阻塞
+PoolClassifier 和 TokenPriceLens 的设计确认，但在决定前不得冻结 Simulator request ABI 或开始其生产实现。
 
 ## 10. 切换与回滚
 
