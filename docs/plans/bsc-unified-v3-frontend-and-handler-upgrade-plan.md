@@ -1,0 +1,607 @@
+# BSC Unified V3 询价、交易与 Handler 全量升级计划
+
+更新时间：2026-08-22
+
+状态：讨论稿；已确认总体接管范围，剩余产品与协议细节须逐项确认后才能进入实现。
+
+本文不是 `docs/tmp/README-START-HERE.md` 的照搬实现。`docs/tmp/` 只提供新合约能力、ABI、
+错误和部署事实；最终前端行为、缓存、Handler、回退及验收规则以本计划逐项确认后的结论为准。
+
+关联资料：
+
+- [`../project-rules.md`](../project-rules.md)
+- [`../project-status.md`](../project-status.md)
+- [`../frontend-reuse-guide.md`](../frontend-reuse-guide.md)
+- [`../ecosystem-runtime-boundary.md`](../ecosystem-runtime-boundary.md)
+- [`../routefi-onchain-integration.md`](../routefi-onchain-integration.md)
+- [`../backend/token-list-v2-routing.md`](../backend/token-list-v2-routing.md)
+- [`../tmp/README-START-HERE.md`](../tmp/README-START-HERE.md)
+- [`../tmp/bsc-unified-exact-output-v3-frontend-config.json`](../tmp/bsc-unified-exact-output-v3-frontend-config.json)
+- [`../tmp/abis/RouteFiBscUnifiedQuoteFacadeV3.json`](../tmp/abis/RouteFiBscUnifiedQuoteFacadeV3.json)
+- [`../tmp/abis/RouteFiBscUnifiedBundleExecutorV3.json`](../tmp/abis/RouteFiBscUnifiedBundleExecutorV3.json)
+
+## 1. 已确认目标
+
+首轮只升级 BSC Mainnet（Chain ID `56`）。BSC 验证和稳定运行完成后，其他 EVM 链再按各链
+独立计划陆续迁移，不在本轮提前修改其他链的 RouteFi ABI、Profile、缓存或交易行为。
+
+本轮 BSC Unified V3 必须完整接管以下三类询价与交易：
+
+1. 普通 RouteFi；
+2. FourMeme、OpenFour、Flap、Cheese 内盘聚合；
+3. 当前 `evm-v2-child` 子母币路由。
+
+BSC Handler 同步重新开发，不要求新 QuoteFacade/Executor 兼容当前 Handler 固化的 V1 selector。
+新 Handler 的前端 ABI、价格、测税和部署门禁属于本计划组成部分，不能把旧 Handler 地址直接配给
+V3 依赖后继续使用。
+
+本轮目标不是合并三个 UI SwapMode。现有模式识别、选币约束、交易详情、税率来源和内盘平台语义
+继续保留；统一的是底层询价、bundle、Executor、approval spender 和提交协议。
+
+## 2. 已核验的合约事实
+
+下列地址均为用户资料提供，并已于 2026-08-22 在 BSC Mainnet 使用两个公开 RPC 只读核验：
+
+| 角色 | 地址 | 核验结论 |
+| --- | --- | --- |
+| Unified V3 QuoteFacade | `0xEf35E793eb70Fa95BB0e88712f0D39f450e18452` | EIP-55 正确；runtime 非空；标准 EIP-1967 implementation/admin/beacon 槽为空 |
+| Unified V3 Executor / approval spender | `0xabCE82130773bA7D0329C8c59ed36C92c390577E` | EIP-55 正确；runtime 非空；标准 EIP-1967 槽为空；`paused=false` |
+
+只读核验还确认：
+
+- QuoteFacade runtime 为 5,078 bytes，codehash 为
+  `0x99cb8138d9dc86af75459952ab03c63f21ef4056ce79f1187a63f883eafc0b05`；
+- Executor runtime 为 9,347 bytes，codehash 为
+  `0x74416d68e0c094c459167414c79e0808317531273534de6b45398b2c1f78fa73`；
+- Executor 当前 `MIN_ATTEMPT_GAS=350000`、`MAX_ATTEMPT_GAS=8000000`、
+  `RESERVED_FALLBACK_GAS=250000`；
+- BNB/USDT 双方向 Exact Input、Exact Output 在两个 RPC 均成功返回三份固定方案；
+- BNB 输入的 `swapExactInputWithBundle` 和 `swapExactOutputWithBundle` 已使用完整
+  `from/to/data/value` 通过双 RPC `eth_call`，没有签名、广播或链上写入；
+- 开放交易
+  `0x1b84bf994ed7fb9e3f5d508f9a96d6b7cbf9343153596a6847dd6a3165ef6386`
+  receipt 成功，区块号为 `117239803`。
+
+这些结论只证明当前地址和已测普通样本可读、可执行，不替代子母币、四个内盘、税币、fallback plan、
+自定义 recipient 和真实钱包矩阵验收。地址、runtime 或配置 hash 发生变化时必须重新执行同等核验，
+不能沿用本节快照。
+
+## 3. 非目标与安全边界
+
+本轮不做：
+
+- 不修改 Base、Ethereum、Arbitrum One、PGP、X Layer、Robinhood 的现有 RouteFi 实现；
+- 不引入后端报价、签名服务、私钥托管或生产管理接口；
+- 不增加新框架或依赖，继续使用 Preact、TypeScript、Vite 和 viem；
+- 不重写 Swap 页面、CTA、交易详情、通知、历史和钱包状态机；
+- 不把完整 bundle、calldata、deadline、allowance 或可执行保护值写入 IndexedDB/localStorage；
+- 不在 QuoteFacade、Executor、新 Handler 未完成部署门禁前执行真实签名交易；
+- 不在用户未逐次明确确认时部署、充值、授权、签名或广播。
+
+新旧 Quote/Executor 的 request、route、bundle 和 calldata 不能在同一笔交易中混用。运行时不得在
+V3 提交失败后静默改用旧 V1 Executor；回滚只能作为版本级原子切换执行。
+
+## 4. 总体架构
+
+### 4.1 链级协议分流
+
+现有七链 RouteFi V1 共用类型和 ABI，不能为 BSC V3 全局替换。应在链级 Feature Profile 声明交易
+协议版本，例如：
+
+```text
+routefi-v1
+bsc-unified-v3
+```
+
+BSC V3 Profile 至少包含：
+
+- `quoteFacade`；
+- `executor`；
+- `approvalSpender`；
+- `abiVersion`；
+- `configVersion/cacheSchemaVersion`；
+- `attemptGasLimit`；
+- 普通、child hints、explicit internal 和 Exact Output 能力开关。
+
+`attemptGasLimit=8000000` 是 Executor 内部每个 plan 的尝试上限，不是钱包交易 `gasLimit`。
+前端仍必须对最终相同的 `from/to/data/value` 执行 `eth_estimateGas`，再复用项目统一的 20% 上浮。
+
+其他链 Profile 继续加载 V1 adapter。BSC V3 模块必须留在 BSC 动态业务闭包，不能进入 App、其他链
+Profile 或首屏静态依赖。
+
+### 4.2 统一执行提供方，保留业务模式
+
+建议新增稳定执行标识：
+
+```text
+routefi-bsc-unified-v3
+```
+
+它与现有 `sourceId`/SwapMode 分离：
+
+| 当前业务模式 | V3 询价入口 | V3 交易入口 |
+| --- | --- | --- |
+| 普通 RouteFi Exact Input | `quoteBestExactInputV2` | `swapExactInputWithBundle` |
+| 普通 RouteFi Exact Output | `quoteBestExactOutputV3` | `swapExactOutputWithBundle` |
+| `evm-v2-child` Exact Input | `quoteBestExactInputV2WithChildHints` | `swapExactInputWithBundle` |
+| `evm-v2-child` Exact Output | `quoteBestExactOutputV3WithChildHints` | `swapExactOutputWithBundle` |
+| 已识别内盘 Exact Input | `quoteExplicitExactInputV2` | `swapExactInputWithBundle` |
+| 内盘 Exact Output | 当前 V3 不支持，最终产品行为待确认 |
+
+普通 RouteFi、内盘和 child 仍可保留各自的 `sourceId`、详情模型和错误提示，但 raw quote 必须统一保存
+V3 request、bundle、调用方法、配置身份和执行提供方。FinalQuote 根据执行提供方进入唯一 V3 构建器，
+不能再分别生成旧 RouteFi、内盘 Executor 或 child Router calldata。
+
+### 4.3 建议目录边界
+
+建议新增：
+
+```text
+src/ecosystems/evm/domains/routefi/unified-v3/
+  abi.ts
+  types.ts
+  config.ts
+  request.ts
+  quote-client.ts
+  quote-validation.ts
+  quote-mapping.ts
+  bundle-identity.ts
+  final-quote.ts
+  contract-error.ts
+```
+
+现有 mode/orchestration 只负责选择应调用的 V3 报价方法和准备 child hints/explicit internal route，
+不得在页面或 hooks 中复制 ABI 编码、bundle 校验和 value 规则。
+
+完整 ABI 使用静态 TypeScript 常量或经过验证的 JSON 导入，禁止在浏览器运行时 `parseAbi`。首屏和错误
+解释仍遵守延迟加载边界，完整错误字典只能进入失败分支。
+
+## 5. V3 请求与可执行快照
+
+### 5.1 request 构造
+
+Exact Input request：
+
+```text
+tokenIn + tokenOut + amountIn + payer + recipient + slippageBps
+```
+
+Exact Output request：
+
+```text
+tokenIn + tokenOut + amountOut + payer + recipient + slippageBps
+```
+
+当前 V1 中 recipient 只进入 FinalQuote；BSC V3 必须改为询价身份的一部分。以下任一变化都必须废弃
+整份 request + bundle 并重新报价：
+
+- chain、QuoteFacade、Executor 或 ABI/config version；
+- tokenIn/tokenOut、quote side 或用户主动金额；
+- payer/account 或 recipient；
+- slippage；
+- token-list revision、child hints 或内盘 capability/config；
+- bundle block window、deadline 或配置 hash 失效。
+
+未连接钱包时没有可执行 payer/recipient。是否保留 display-only 报价，以及使用何种非执行身份，列为
+待确认项；任何 display-only quote 都不得生成 allowance、FinalQuote、Gas 预估或钱包请求。
+
+### 5.2 bundle 验证
+
+`ok=true` 不能单独代表可执行。进入 Preview/FinalQuote 前至少校验：
+
+- plans 非空且不超过合约支持上限；
+- request 与当前渲染身份完全一致；
+- bundleHash、planHash、routeHash 均为非零有效 bytes32；
+- `validAfterBlock <= validUntilBlock`，跨度不超过合约允许范围；
+- deadline 尚未到期；
+- Exact Input 的 `minimumUserAmountOut > 0`；
+- Exact Output 的 `requestedAmountOut` 与 request 一致，`maximumAmountIn > 0`；
+- 每个 plan 的 route 连续、端点正确、plan 输出/输入边界有效；
+- child/internal 返回必须与本次 hints 或 explicit route capability 一致。
+
+只读样本显示新 bundle 的 `validAfterBlock` 可能是报价区块的下一块。FinalQuote readiness 必须等待当前
+可靠 RPC block number 已达到 `validAfterBlock`；未开始不能向用户暴露为普通合约失败，也不能原样循环
+重报。到达 `validUntilBlock` 或 deadline 后立即废弃并重新报价。
+
+### 5.3 executable identity
+
+建议 V3 executable identity 至少包含：
+
+```text
+chainId
+executionProvider
+quoteFacade
+executor
+abiVersion/configVersion
+quoteMethod
+tokenIn/tokenOut
+quoteSide/amount
+payer/recipient
+slippageBps
+tokenListVersion
+childHintsHash/internalCapabilityRevision
+bundleHash
+validAfterBlock/validUntilBlock/deadline
+```
+
+晚到结果必须按 current quote key、最新请求 revision 和 executable identity 三重校验，禁止 A→B→A、
+切账户、切 recipient 或切配置后的旧 bundle 写回。
+
+## 6. 三类询价接管
+
+### 6.1 普通 RouteFi
+
+V3 不提供当前前端依赖的 `quoteRouteExactInput/quoteRouteExactOutput`。BSC 普通报价不能继续使用“低频
+发现 Route + 高频固定 Route 刷新”实现，需改为 bundle 生命周期：
+
+1. 当前上下文首次有效金额立即请求 best bundle；
+2. 金额、账户、recipient、滑点或配置改变时重新请求；
+3. 上下文不变时按最终确认的刷新策略更新 bundle；
+4. 旧 bundle 可在仍 live 时作为 last-known-good 展示，但不能跨身份生成新交易；
+5. transport failure 可保留当前仍 live bundle，确定性配置/业务失效必须清除。
+
+新 `quoteBest*` 搜索成本和 RPC Gas cap 尚未完成全矩阵测量，因此高频刷新间隔不能直接照搬 V1 的
+固定 Route 1.5 秒周期；需要在只读压测后确定。
+
+### 6.2 `evm-v2-child`
+
+Token List 的 `v2Routing.routerAddress` 与 `additionalBaseAddresses` 继续是前端配置事实源，但不再调用
+独立 V2 Routing Handler 生成 path，也不再向 Router 授权或直接发送 Router calldata。
+
+前端将当前 child token 配置规范化为：
+
+```text
+childToken
+router
+baseTokens
+```
+
+并调用 WithChildHints 方法。必须继续执行：
+
+- EIP-55、非零地址、同链和去重校验；
+- 排除端点、Native sentinel 和重复 base；
+- token-list revision 与 hint hash 绑定；
+- Router/Factory/WBNB 由 V3 合约白名单复核；
+- `BAD_CHILD_HINT`、`CHILD_HINT_BUDGET`、`CHILD_ROUTER_UNAPPROVED`、
+  `CHILD_PAIR_MISSING`、`NO_CHILD_ROUTE` 分别映射，不能统一显示“无流动性”。
+
+现有 `evm-v2-child` 的 UI mode、pair policy、价格展示和详情可以保留，执行保护必须改用 bundle 返回值，
+不得继续叠加旧 V2 Handler 私有的额外 100 BPS，除非后续通过新合约语义单独确认。
+
+### 6.3 内盘聚合
+
+FourMeme、OpenFour、Flap、Cheese 的识别、实际募集币、方向、税率读取、平台详情和 pair selector 继续
+复用现有实现。识别成功后由前端构造 V3 认可的 explicit route，再调用
+`quoteExplicitExactInputV2`。
+
+进入实现前，合约资料必须补全并用真实样本确认：
+
+- 四个平台当前 V3 venueKey；
+- V3 internal adapter 地址和 runtime/codehash；
+- 每个平台 adapterData 编码；
+- explicit route 的 routeHash 计算规范，或由新合约提供可信 hash/构造入口；
+- Native/WBNB 边界、pool 字段和 poolHops 规则；
+- FourMeme V2 用户直拉限制是否已由统一 Executor 完整处理；
+- V3 是否保证所有 ERC-20 输入只需授权统一 Executor。
+
+在这些事实缺失时，禁止调用旧内盘 QuoteEngine 的 `hashRoute` 后把结果拼进 V3 bundle，避免混用
+不同配置域。
+
+内盘保持 Exact Input。FourMeme/OpenFour 当前官方直连 Exact Output 和各平台官方 fallback 是否保留，
+属于待确认产品决策。
+
+## 7. 保护值、授权与 FinalQuote
+
+### 7.1 展示和提交边界
+
+Exact Input：
+
+- 预估到账：首选 plan 的 `expectedUserAmountOut`；
+- 最少到账：`bundle.minimumUserAmountOut`；
+- required input/allowance：`request.amountIn`；
+- 提交 `userMinOut=bundle.minimumUserAmountOut`。
+
+Exact Output：
+
+- 预计到账与最少到账：`request.amountOut`；
+- 预估支付：首选 plan 的 `requiredAmountIn`；
+- 最多支付、Native value 和 required allowance：`bundle.maximumAmountIn`；
+- 提交 `userMaxAmountIn=bundle.maximumAmountIn`。
+
+前端不得按旧 RouteFi、内盘或 child 公式二次修改已经绑定 bundle 的上下限。现有 FST 额外 1000 BPS、
+V2 Child 额外 100 BPS、税币 Exact Output 转 Exact Input 等兼容逻辑必须逐项重新确认，不能自动继承。
+
+### 7.2 统一 spender
+
+V3 接管的三类路径统一使用已验证 Executor
+`0xabCE82130773bA7D0329C8c59ed36C92c390577E` 作为 approval spender 和交易 target。
+
+- ERC-20 Exact Input 按 `request.amountIn` 判断 allowance；
+- ERC-20 Exact Output 按 `bundle.maximumAmountIn` 判断 allowance；
+- 精准/无限授权、USDT-like reset、allowance snapshot、receipt 后强制复查和 EIP-5792 能力继续复用；
+- BNB 输入不授权；
+- 新旧 spender allowance 不可互换。
+
+旧 RouteFi Executor、旧内盘聚合 Executor、child Router 和官方内盘 spender 的历史非零 allowance 是否
+继续作为“仅撤销”角色出现在授权管理中，列为待确认项。无论是否展示，升级不得自动发送撤销交易。
+
+### 7.3 value 与 Gas
+
+| 场景 | transaction value |
+| --- | --- |
+| Exact Input + BNB 输入 | `request.amountIn` |
+| Exact Input + ERC-20 输入 | `0` |
+| Exact Output + BNB 输入 | `bundle.maximumAmountIn` |
+| Exact Output + ERC-20 输入 | `0` |
+
+编码后必须使用最终完全相同的 `from/to/data/value` 执行 Gas 预估。`attemptGasLimit` 固定传入合约允许的
+8,000,000，但钱包 `gasLimit` 只能来自 `eth_estimateGas` 及共享上浮策略。GasCap、超时、429、网络、
+空响应和确定性 revert 继续按现有策略区分。
+
+## 8. BSC 新 Handler
+
+新 Handler 与前端 V3 必须作为同一迁移版本设计、部署和验收，但仍保持独立合约、独立地址和独立
+安全门禁。
+
+建议尽量保留前端已经稳定使用的顶层能力语义：
+
+- 科学计数 Token/USD 现价 V2；
+- pool kind 识别；
+- 买/卖/转账税 evidence；
+- owner、提款、funded 样本和只读安全 Harness；
+- 价格失败不阻断用户 Swap。
+
+但内部 RouteFi 交互必须重写为 V3 request/bundle，不能继续调用 V1 selector。新 Handler ABI 需在实现
+前单独确认，至少解决：
+
+1. 现价是否由 Handler 调用 QuoteFacade 的 V3 best quote，payer/recipient 使用何种稳定身份；
+2. route-aware 测税如何传递或生成 V3 bundle；
+3. Handler 测税和浏览器账户实际到账模拟的职责边界；
+4. FourMeme/OpenFour/Flap/Cheese 内盘税率继续由协议 ABI读取，还是部分交给 V3 模拟；
+5. child hints Token/USD 价格是否仍保留独立价格能力；
+6. QuoteFacade、Executor、Registry 等地址继续由前端传入还是由部署配置绑定；
+7. 新 ABI、Handler schema、cache key 和部署地址如何原子切换。
+
+新 Handler 未完成 checksum、runtime/codehash、owner、非代理、依赖、价格、测税、funded 和提款门禁前，
+不得切换生产 Profile。
+
+## 9. 账户实际到账、自动滑点与税币 Exact Output
+
+当前 BSC RouteFi Exact Input 会用旧 Executor、固定 Route 和 `userMinOut=1` 对实际钱包账户执行只读
+模拟，计算账户相关动态扣除。V3 bundle 会绑定 request、slippage、保护值和 hash，不能假定允许把
+`userMinOut` 改为 `1`。
+
+实现前必须在以下候选中确认一种：
+
+1. V3 提供或确认专用诊断调用，可安全读取实际到账；
+2. 使用高容差的独立诊断 request + bundle 做 `eth_call`，只产出 bps，再按最终有效滑点重新取得可执行
+   bundle；诊断 bundle 永不进入钱包；
+3. QuoteFacade 已明确保证按 payer/recipient 模拟账户相关税，并提供可验证证据；
+4. 由新 Handler 提供等价账户级能力。
+
+在真实税币矩阵证明等价前，不得删除或宣称无损替代当前账户实际到账保护。
+
+当前 fresh 正税率 Exact Output 会“补税报价后冻结为 Exact Input”。V3 Exact Output bundle 不能改造成
+Exact Input bundle，因此必须另行确认：
+
+- 直接采用 V3 Exact Output 的自适应重报价和 `maximumAmountIn`；或
+- 使用 V3 Exact Output 只计算目标，再重新取得独立 Exact Input bundle。
+
+该选择必须覆盖输入税、输出税、动态税、Native refund、80% 总滑点上限和用户展示口径。
+
+## 10. 缓存与刷新
+
+完整 request + bundle 只允许保存在当前页面内存。禁止持久化：
+
+- plans、planHash、bundleHash；
+- minimum/maximum、deadline、block window；
+- calldata、approval decision 或 Gas；
+- payer/recipient 相关可执行快照。
+
+现有 `w.swapCache.v2` 中 BSC RouteFi route、BSC 内盘聚合 route 和 V2 child path 不能生成 V3 executable。
+切换时必须提升 BSC 相关缓存身份，使旧记录只可丢弃或作为严格 display-only 历史基线；不得修改其他链
+V1 cache。
+
+可继续持久化的仅限不具备执行能力的展示数据，例如经过新 schema 隔离的 QuoteRate。是否保留 BSC V3
+display-only 缓存需在性能测量后决定；首版允许从空缓存启动以降低混用风险。
+
+刷新策略需通过真实 RPC 压测确定：
+
+- 首次报价、用户编辑和身份变化立即请求；
+- bundle 未开始时等待 block gate；
+- bundle live 期间允许 last-known-good 展示；
+- 接近 `validUntilBlock/deadline` 前后台刷新；
+- 页面隐藏时停止高频 best quote；
+- transport failure 不把 live bundle转换成“无流动性”；
+- 确定性 stale/config/bundle 错误立即清除并重报；
+- 同一身份请求 single-flight，旧请求 latest-wins 丢弃。
+
+## 11. 错误处理
+
+错误分为三层：
+
+1. QuoteFacade 正常返回 `ok=false + reason`；
+2. Executor/模块 custom error 或字符串 revert；
+3. RPC、钱包和网络基础设施错误。
+
+必须优先使用最终 Executor ABI 解码 custom error，并按恢复动作分类：
+
+- 重新报价：bundle/config/plan/输出变化；
+- 修复参数：request、value、recipient、hints；
+- 重新授权：真实 allowance 不足；
+- 停止提交并上报：收费、依赖、模块或配置异常；
+- 更换 RPC：超时、429、5xx、Gas cap、missing trie、空响应；
+- 不自动重试：用户拒签、明确余额不足、确定性 token block 或重复广播风险。
+
+`SEARCH_BUDGET_EXHAUSTED` 不能显示为“无流动性”；`AllPlansFailed` 也只表示固定计划执行失败，不能
+推断所有市场无流动性。错误日志不得包含私钥、RPC 凭据或秘密，但开发诊断应保留 chain、阶段、
+bundleHash、to、value、selector、原始错误 data、RPC marker 和时间。
+
+## 12. 实施阶段
+
+### 阶段 0：讨论与契约冻结
+
+- 逐项确认本文第 16 节问题；
+- 补齐 internal explicit route 与 child hints 规范；
+- 冻结新 Handler ABI；
+- 修正参考包状态和文件名不一致；
+- 保存当前 V1 单元、E2E、RPC 时延、首笔报价和 bundle 体积基线。
+
+### 阶段 1：V3 基础设施
+
+- 增加链级协议版本和 BSC V3 Profile；
+- 接入静态 ABI、类型、request builder、bundle validator、identity 与错误解码；
+- 建立 V3 只读 client、RPC failover 和测试 mock；
+- 确认 V3 模块不回流其他链及首屏。
+
+### 阶段 2：普通 RouteFi
+
+- Exact Input/Output 预览和 FinalQuote；
+- payer/recipient、block window、deadline、value、allowance、Gas；
+- quote polling、latest-wins、last-known-good 和错误恢复；
+- 新旧报价只读对比，不开放生产钱包提交。
+
+### 阶段 3：`evm-v2-child`
+
+- Token List → child hints 投影；
+- Exact Input/Output；
+- 移除新执行路径对 V2 Routing Handler、Router spender 和 Router calldata 的依赖；
+- 保留 mode、pair policy、详情和价格能力的必要语义。
+
+### 阶段 4：内盘聚合
+
+- 四平台 explicit route 构造与验证；
+- Exact Input 买卖、Native/ERC-20 边界和统一 spender；
+- 税率/详情/选币语义复用；
+- 明确官方直连和 Exact Output 产品边界。
+
+### 阶段 5：新 Handler 与税保护
+
+- 新 Handler 合约、Harness、部署和 funded 门禁；
+- 价格、pool kind、RouteFi 测税和内盘税率；
+- 账户实际到账与自动滑点迁移；
+- 税币 Exact Output 决策落地。
+
+### 阶段 6：原子切换与发布验收
+
+- 统一切换 QuoteFacade、Executor、spender、ABI、Handler、错误表和缓存身份；
+- 禁止新旧执行路径运行时自动竞价或失败回退；
+- 完整自动化、Control Chrome、双 RPC 和真实钱包小额矩阵；
+- 用户确认后才发布，并单独观察 BSC；
+- BSC 稳定后再为下一条链建立独立迁移计划。
+
+## 13. 自动化与只读验收矩阵
+
+至少覆盖：
+
+### 普通 RouteFi
+
+- BNB/ERC-20 Exact Input 买入、卖出；
+- BNB/ERC-20 Exact Output 买入、卖出；
+- token-to-token、Native/WBNB 边界、单 hop、多 hop、三份 fallback plan；
+- fallback plan 0 失败后 plan 1/2 成功及全部失败；
+- FST、V2、V3、Infinity、Uniswap V4 和混合 route。
+
+### `evm-v2-child`
+
+- child 为输入/输出两侧；
+- Exact Input/Output；
+- direct、单 Base、双 Base 路径；
+- hint 缺失、超预算、Router 未授权、Pair 不存在、无 child route；
+- token-list revision 和 Router 变化使旧 bundle 失效。
+
+### 内盘
+
+- FourMeme/OpenFour/Flap/Cheese 买入和卖出；
+- BNB、WBNB、稳定币和实际募集币；
+- 内盘 leg 首尾位置、唯一内盘 leg、adapterData 和 routeHash；
+- 迁移/毕业、暂停、税币、受限账户和不支持 Exact Output；
+- 官方直连/fallback（若最终决定保留）。
+
+### 身份、授权与提交
+
+- 未连接钱包、连接、账户切换、网络不一致；
+- 默认 recipient、自定义 recipient、recipient 改变后重报；
+- 精准授权、无限授权、reset、授权取消、receipt 后真实复查；
+- Exact Output allowance/value 使用 maximum；
+- Native refund 成功/失败；
+- block window 未开始、live、过期，deadline 过期；
+- Gas estimate 最终参数一致、20% 上浮、RPC fallback；
+- EIP-5792 分支不得对未生效 allowance 的 swap 单独做必然失败预估。
+
+### 错误与并发
+
+- 所有 V3 ABI custom error selector 编解码；
+- Quote reason 与 RPC transport error 分离；
+- 429、超时、5xx、Gas cap、空 response、多 endpoint failover；
+- latest-wins、A→B→A、切账户/recipient、迟到 bundle；
+- stale routing/venue config、bundle hash/plan hash 不一致；
+- 钱包拒签不自动重试或重复广播。
+
+## 14. 构建、浏览器与真实钱包门禁
+
+开发过程中至少持续运行相关 Vitest；阶段完成后执行：
+
+```bash
+pnpm run lint
+pnpm run test:unit
+pnpm run check
+pnpm run check:full
+pnpm run report:bundle
+pnpm run check:first-screen-runtime
+```
+
+Control Chrome 依次验证桌面、移动视口、慢 RPC、钱包拒签、账户/recipient 变化、授权后重建和错误展示。
+真实 BSC RPC 只读矩阵必须在至少两个独立 endpoint 同区块或相邻区块复核。
+
+真实签名验收必须由用户明确确认，按“小额 BNB Exact Input → 小额 ERC-20 授权/Exact Input → Exact
+Output → child → 四个内盘买卖”的受控顺序执行；每一步 receipt、余额、allowance 和交易历史均确认后
+再进入下一步。
+
+## 15. 切换与回滚
+
+生产切换必须原子包含：
+
+- BSC protocol version；
+- QuoteFacade、Executor、approval spender；
+- quote/executor/error ABI；
+- 新 Handler 地址、ABI 和 cache schema；
+- bundle/executable/cache identity；
+- approval registry 角色；
+- 文档与测试期望。
+
+回滚同样是版本级原子回滚：恢复上一版完整 BSC Profile 和 ABI，立即清空所有内存 V3 bundle、pending
+FinalQuote 和 V3 allowance decision。不得把 V3 bundle交给 V1，不得只回滚地址而保留 V3 ABI，也不得
+自动替用户撤销或迁移 allowance。
+
+发布后观察至少包括：Quote `ok=false` reason 分布、RPC transport failure、Gas estimate revert、
+BundleNotLive/expired、plan fallback 使用率、授权失败、Exact Input/Output 成功率和四内盘/child 分来源
+成功率。生产日志继续遵守隐私与 secret 边界。
+
+## 16. 尚待逐项确认
+
+以下问题按顺序讨论，确认后把答案直接写回对应章节并移除“待确认”状态：
+
+1. FourMeme/OpenFour 当前官方直连交易、FourMeme/OpenFour Exact Output 及内盘聚合失败 fallback 是否
+   保留，还是所有内盘交易只允许 Unified V3 Exact Input？
+2. 未连接钱包时是否仍要求展示 BSC 报价；若需要，display-only payer/recipient 采用什么规则？
+3. V3 账户实际到账保护采用专用诊断接口、高容差诊断 bundle、新 Handler，还是由 QuoteFacade 保证？
+4. 正税率 Exact Output 直接采用 V3 Exact Output，还是继续转换为独立 V3 Exact Input bundle？
+5. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
+6. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
+7. child hints 的 baseTokens 组成、数量上限和旧额外 100 BPS 是否继续保留？
+8. 四内盘 explicit route 的 venue/adapter/adapterData/routeHash 最终规范是什么？
+9. 历史旧 spender 是否继续在授权管理中作为“仅撤销”角色展示？
+10. Unified V3 `ok=false` 或执行失败时是否一律禁止自动回退旧 V1（本计划建议禁止）？
+
+## 17. 文档维护
+
+讨论阶段只维护本计划和 `docs/README.md` 入口，不把未实现能力写成当前生产状态。
+
+实施完成并通过验收后：
+
+- 更新 `project-rules.md`，用 V3 request/bundle 规则替代失效的 BSC V1/独立聚合/child 执行规则；
+- 更新 `project-status.md` 的 BSC 能力、Handler 和生产验收结论；
+- 更新 `routefi-onchain-integration.md`、`frontend-reuse-guide.md` 和运行时边界；
+- 将仍有查询价值的 V1/独立聚合资料移动或收敛到 references/，不得继续作为当前实现说明；
+- 删除本计划，由 Git 历史保留实施过程，稳定结论归入当前规则和专项规范。
