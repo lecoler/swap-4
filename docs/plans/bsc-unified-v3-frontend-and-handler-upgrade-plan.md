@@ -457,13 +457,30 @@ owner 合约承载全部能力，而由 BSC Profile 将下列只读/模拟能力
 价格能力与分类、测税分离，继续返回当前前端使用的科学计数 Token/USD 结果和逐项状态；单项失败返回
 不可用价格，不阻断 Swap。考虑当前四内盘定价规则基本稳定、后续主要是新增市场，建议采用：
 
-- `RouteFiPriceLensV1`：普通 RouteFi/必要 child 价格；
+- `RouteFiPriceLensV1`：普通 RouteFi 价格；每次只处理一个目标 token，前端以独立 JSON-RPC Batch
+  `eth_call` 并发，不在一个合约调用或 Multicall 中循环多次 Unified V3 best quote；
 - `CurrentInternalPriceLensV1`：冻结现有四内盘定价实现；
-- 后续每类新内盘增加实现同一结果 schema 的独立 reader，前端按 `kind -> reader` 分组批量查询；
+- 后续每类新内盘增加实现同一结果 schema 的独立 reader；只有不触发 Unified V3 搜索的低成本 reader
+  才允许小批量查询；
 - 不在链上引入可变模块注册表，也不为新增市场修改已冻结的四内盘 reader。
 
 如果最终部署成本要求合并，允许首版把前两者部署为一个版本化 `TokenPriceLensV1`，但 ABI 中仍应保持价格
 请求 `kind` 和逐项 status，未来新增市场时部署 V2 并原子切换，不能使用可变 delegatecall 插件。
+
+本地双 RPC 验证确认，Unified V3 能为普通 RouteFi 单 token 提供完整 `mainRoute`，足以继续读取 V2/V3、
+Infinity、Uniswap V4 池状态并计算零冲击 Token/USD spot；但不能把 `expectedUserAmountOut` 直接当现价，
+因为其包含报价金额的价格影响、费用及税币行为。Lens 对 QuoteFacade 的入口不得标记 Solidity `view`，应以
+普通 `CALL` 调用 nonpayable quote，外层仍由前端使用 `eth_call`。
+
+Unified V3 best quote 不适合作为单次链上批量价格源：同一固定区块实测单 token 内层调用约消耗
+9.5M～56.6M gas，四个混合样本累计约 89.3M；不同公共 RPC 的 `eth_call` gas cap 会导致批量调用失败、
+后续项返回 `NO_EXECUTABLE_ROUTE`，甚至让同区块候选 plan 集合不同。因此 ABI 应提供单 token 方法，逐项
+失败隔离由前端 JSON-RPC Batch 完成，不能保留当前 Handler“合约内循环最多 20 个 RouteFi 报价”的实现。
+
+当前活动 FourMeme/OpenFour/Flap 样本直接调用 `quoteBestExactInputV2` 均返回 `NO_EXECUTABLE_ROUTE`，证明
+内盘价格仍必须读取平台状态再用 BNB/USD 或募集币 USD 换算，不能退化为普通 best quote。child hints 使用
+现有项目样本时返回 `CHILD_ROUTER_UNAPPROVED`；资料包未提供已批准 child fixture，因此 child Token/USD
+是否能由 V3 route 计算仍是阻塞项，不能把这次失败解释为 WithChildHints 能力不存在。
 
 ### 9.3 `UnifiedV3TaxSimulatorV1`
 
@@ -537,6 +554,7 @@ Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验�
    schema/cache identity 和部署地址是什么？`quoteExplicitExactInputV2` 虽在 ABI 上接受通用 `Route`，但
    合约方需确认它能否把普通 RouteFi 和 child 最终 plan 的 `mainRoute` 按 Simulator 身份重新报价，而不只
    支持四内盘 explicit route。若不支持，是否提供“指定 route + 新 payer/recipient”的诊断报价入口？
+   价格 ABI 应冻结为单 token RouteFi 方法和独立低成本 internal reader，不能继续承诺 20 项 RouteFi 链上批量。
 4. **收费模式：** V3 request 没有当前前端的 `feeMode`。`feeAnchor`、`feeSettlement`、
    `sourceFeeAmount`、`expectedSettledFee`、`feeAmountOutMin` 分别使用什么 token/decimals，如何映射
    FROM_INPUT/FROM_OUTPUT/转换收费、详情和 cache identity？
@@ -550,7 +568,8 @@ Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验�
 8. **多 plan 不变量：** `plans[0]` 是否永远为首选？`minimumUserAmountOut` 是否为所有 plan 最低 min、
    `maximumAmountIn` 是否为所有 plan 最高 max？fallback 顺序是否必须原样保留？
 9. **child hints：** hint 数量、每个 baseTokens 数量、双侧 child 顺序/去重、WBNB/端点排除、白名单
-   和 `CHILD_HINT_BUDGET` 阈值是什么？旧额外 100 BPS 是否彻底删除？
+   和 `CHILD_HINT_BUDGET` 阈值是什么？旧额外 100 BPS 是否彻底删除？请提供至少一个当前 V3 已批准的
+   childToken/router/baseTokens 主网 fixture，用于验证 child Token/USD 的 route、spot reader 和 gas 上限。
 10. **内盘 explicit route：** 四平台的 venueKey、adapter/runtime/codehash、protocolType、pool、fee、
     adapterData、poolHops、routeHash 与 Native bridge 规范是什么？毕业币走普通 best quote 还是内盘错误？
 11. **错误机器表：** 请提供完整 `bytes32 reason -> 文案 -> 恢复动作`；当前 JSON 缺少 BAD_REQUEST、
@@ -751,6 +770,31 @@ Exact Output：
 
 309 bps 虽 `ok=true` 仍以 `InsufficientOutput()` 失败，310 bps 成功；普通 BNB/USDT Exact Output 则按
 requiredAmountIn 成交并退回多余 BNB。
+
+### 14.4 Unified V3 作为 TokenPriceLens 数据源
+
+2026-08-22 使用两个公开 BSC RPC 在固定区块 `117430707` 完成只读交叉验证，未签名、未广播：
+
+- QuoteFacade、Executor、测试调用合约、WBNB、BNB/USD Feed 和全部样本 runtime 在两 RPC 一致；
+- 使用约 10 USD 的 WBNB 探针和合约身份 payer/recipient，USDT、普通 RouteFi、动态税、输出税四个样本的
+  `quoteBestExactInputV2` 均成功，返回 1～3 个 plan，首选 route 的端点、1～3 legs 和 hash 完整；
+- V3 `mainRoute` 覆盖本次样本所需的 V2、V3、Infinity、Uniswap V4 protocolType，逐腿读取池状态计算 spot
+  在两 RPC 逐值一致；USDT spot 约 1.00034 USD，普通样本约 0.12962 USD；
+- 动态税样本的 quote-implied 价格约 0.00009493 USD，而 route spot 约 0.00006105 USD，相差约 35.7%，
+  证明价格 Lens 不能直接用 `expectedUserAmountOut` 代替零冲击现价；
+- 三个活动内盘样本走普通 best quote 均返回 `NO_EXECUTABLE_ROUTE`，仍需平台状态 reader；
+- 当前项目 child fixture 走 WithChildHints 返回 `CHILD_ROUTER_UNAPPROVED`，尚缺 V3 已批准 fixture；
+- 通过 state override 执行 1,077-byte 最小 Lens Probe，证明“Lens 普通 CALL QuoteFacade、外层 eth_call”
+  可行；单项内层 gas 约为 9.5M、12.6M、15.5M 和最高 56.6M；
+- 四个混合样本在一个 Lens 调用内累计约 89.3M gas；同区块一处 RPC 成功而另一处 RPC 因 gas cap
+  `Transaction creation failed`。重复 7/20 次 USDT 时，后续项还可能因剩余 gas 返回
+  `NO_EXECUTABLE_ROUTE`；高搜索成本普通样本在同区块、不同 RPC 默认 gas 预算下的首选 expected 也出现
+  约 0.0035% 差异。当前 BSC 最新块 gasLimit 同期为 55M。
+
+结论：Unified V3 满足“普通 RouteFi 单 token 路由发现 + route spot 数据”的功能需求，但不满足“一个
+TokenPriceLens 调用批量完成最多 20 个 Unified V3 搜索”的稳定性需求，也不能单独覆盖内盘和尚未验收的
+child。最终采用单 token RouteFi Lens + 前端 JSON-RPC Batch，以及独立 internal readers；任何单项失败只
+返回该项不可用，不阻断 Swap。
 
 ## 15. 文档维护
 
