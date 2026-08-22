@@ -193,9 +193,9 @@ tokenIn + tokenOut + amountOut + payer + recipient + slippageBps
 则在两个 RPC 都返回 `ok=true` 和三份 plans。因此零地址不能用于未连接钱包时的 V3 报价身份，结果也
 不是单一 RPC 节点异常。
 
-是否保留 display-only 报价，以及使用何种非零非执行身份，仍须确认；任何 display-only quote 都不得
-生成 allowance、FinalQuote、Gas 预估或钱包请求，钱包连接或账户改变后必须以真实 payer/recipient
-重新询价。
+已确认：未连接钱包时不进行任何 BSC V3 询价，不使用零地址、固定非零占位地址或历史 bundle 展示
+display-only 报价；到账区域显示连接钱包提示，提交 CTA 保持连接钱包语义。钱包断开后必须立即废弃
+内存中的 request、bundle 和可执行快照；钱包连接或账户改变后，使用真实 payer/recipient 发起全新询价。
 
 ### 5.2 bundle 验证
 
@@ -385,6 +385,11 @@ V3 接管的三类路径统一使用已验证 Executor
 
 ## 9. 账户实际到账、自动滑点与税币 Exact Output
 
+“账户实际到账保护”不等同于“最小接收值”。`minimumUserAmountOut`/`userMinOut` 是提交给合约的最终
+执行下限，实际输出低于该值时交易应回滚；账户实际到账保护是在生成该下限之前，识别 payer/recipient
+相关动态税、黑白名单或其他账户级扣除，并据此调整有效滑点、重新取得可执行 bundle，或在扣除过高时
+阻止交易。它最终会影响最小接收值，但本身是一层账户级探测和风控机制。
+
 当前 BSC RouteFi Exact Input 会用旧 Executor、固定 Route 和 `userMinOut=1` 对实际钱包账户执行只读
 模拟，计算账户相关动态扣除。V3 bundle 会绑定 request、slippage、保护值和 hash，不能假定允许把
 `userMinOut` 改为 `1`。
@@ -421,7 +426,8 @@ Exact Input bundle，因此必须另行确认：
 V1 cache。
 
 可继续持久化的仅限不具备执行能力的展示数据，例如经过新 schema 隔离的 QuoteRate。是否保留 BSC V3
-display-only 缓存需在性能测量后决定；首版允许从空缓存启动以降低混用风险。
+display-only 缓存需在性能测量后决定；即使后续保留，也不得在未连接钱包时作为报价展示。首版允许从
+空缓存启动以降低混用风险。
 
 刷新策略需通过真实 RPC 压测确定：
 
@@ -540,7 +546,7 @@ bundleHash、to、value、selector、原始错误 data、RPC marker 和时间。
 
 ### 身份、授权与提交
 
-- 未连接钱包、连接、账户切换、网络不一致；
+- 未连接钱包时不调用 V3、不展示缓存报价并提示连接；连接、断开、账户切换、网络不一致；
 - 默认 recipient、自定义 recipient、recipient 改变后重报；
 - 精准授权、无限授权、reset、授权取消、receipt 后真实复查；
 - Exact Output allowance/value 使用 maximum；
@@ -602,16 +608,15 @@ BundleNotLive/expired、plan fallback 使用率、授权失败、Exact Input/Out
 
 以下问题按顺序讨论，确认后把答案直接写回对应章节并移除“待确认”状态：
 
-1. 零地址已验证会返回 `BAD_REQUEST`。未连接钱包时，是停止 V3 询价并提示连接钱包，还是使用固定
-   非零身份只展示 display-only 报价并在连接后强制重报？
-2. V3 账户实际到账保护采用专用诊断接口、高容差诊断 bundle、新 Handler，还是由 QuoteFacade 保证？
-3. 正税率 Exact Output 直接采用 V3 Exact Output，还是继续转换为独立 V3 Exact Input bundle？
-4. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
-5. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
-6. child hints 的 baseTokens 组成、数量上限和旧额外 100 BPS 是否继续保留？
-7. 四内盘 explicit route 的 venue/adapter/adapterData/routeHash 最终规范是什么？
-8. 历史旧 spender 是否继续在授权管理中作为“仅撤销”角色展示？
-9. Unified V3 `ok=false` 或执行失败时是否一律禁止自动回退旧 V1（本计划建议禁止）？
+1. 是否要求保留现有“按真实钱包模拟账户级扣除并自动调整滑点”的能力；若要求，采用专用诊断接口、
+   高容差诊断 bundle、新 Handler，还是由 QuoteFacade 提供明确保证和可验证证据？
+2. 正税率 Exact Output 直接采用 V3 Exact Output，还是继续转换为独立 V3 Exact Input bundle？
+3. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
+4. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
+5. child hints 的 baseTokens 组成、数量上限和旧额外 100 BPS 是否继续保留？
+6. 四内盘 explicit route 的 venue/adapter/adapterData/routeHash 最终规范是什么？
+7. 历史旧 spender 是否继续在授权管理中作为“仅撤销”角色展示？
+8. Unified V3 `ok=false` 或执行失败时是否一律禁止自动回退旧 V1（本计划建议禁止）？
 
 ## 17. 文档维护
 
