@@ -1,0 +1,89 @@
+{
+  "schema": "routefi-bsc-unified-exact-output-v3-frontend-config",
+  "schemaVersion": 2,
+  "chainId": 56,
+  "status": "PRODUCTION_ENABLED_UNPAUSED_OBSERVING",
+  "productionAddressesPublished": true,
+  "directIntegration": {
+    "maySkipAllSupersededAddresses": true,
+    "confirmedCurrentFrontendVersion": "LEGACY_V1",
+    "confirmedCurrentFrontendExecutor": "0x5676367988904FDc749ADC994686Bbb1DB2e2184",
+    "previousUnifiedV3FrontendCode": "REPLACE_QUOTE_EXECUTOR_AND_APPROVAL_SPENDER_ADDRESSES_ONLY",
+    "legacyV1FrontendCode": "LOAD_FINAL_V3_ABIS_AND_MIGRATE_ROUTE_CALLS_TO_BUNDLE_CALLS",
+    "executionBundleV2FrontendCode": "KEEP_EXACT_INPUT_BUNDLE_INTEGRATION_AND_ADD_EXACT_OUTPUT_V3",
+    "oldAllowancesCarryOver": false
+  },
+  "currentFrontendLegacyV1": {
+    "quoteAddress": "0x2c4d3753396133b928115d3f77E5E616bCB93eAa",
+    "executorAddress": "0x5676367988904FDc749ADC994686Bbb1DB2e2184",
+    "approvalSpender": "0x5676367988904FDc749ADC994686Bbb1DB2e2184",
+    "paused": false,
+    "authorized": true,
+    "keepRunningAfterFrontendMigration": true,
+    "frontendMustStopCreatingNewV1QuotesAfterCutover": true
+  },
+  "legacyExecutionBundleV2": {
+    "quoteAddress": "0xE7b3273B95f2c65f5C7E0CFDed87870473EE6182",
+    "executorAddress": "0x70269295Cf707D8cA286F932c48C12d7862a7fde",
+    "paused": false,
+    "authorized": true,
+    "currentFrontendUsesThisVersion": false
+  },
+  "unifiedV3": {
+    "quoteAddress": "0xEf35E793eb70Fa95BB0e88712f0D39f450e18452",
+    "executorAddress": "0xabCE82130773bA7D0329C8c59ed36C92c390577E",
+    "approvalSpender": "0xabCE82130773bA7D0329C8c59ed36C92c390577E",
+    "quoteAddressStatus": "DEPLOYED_TWO_RPC_READBACK_PASS",
+    "executorAddressStatus": "DEPLOYED_AUTHORIZED_SIX_TOKEN_BIDIRECTIONAL_CANARY_PASS_PRODUCTION_ENABLED_UNPAUSED",
+    "approvalSpenderRule": "SAME_AS_UNIFIED_EXECUTOR",
+    "quoteAbi": "./abis/RouteFiBscUnifiedQuoteFacadeV3.json",
+    "executorAbi": "./abis/RouteFiBscUnifiedBundleExecutorV3.json",
+    "quoteBestExactInputSelector": "0x84a01563",
+    "quoteExactInputWithChildHintsSelector": "0xef27b8e7",
+    "quoteExplicitExactInputSelector": "0x2889c4ac",
+    "swapExactInputSelector": "0x2bd54815",
+    "quoteBestExactOutputSelector": "0x3e1b9ec2",
+    "quoteExactOutputWithChildHintsSelector": "0x4a669ebc",
+    "swapExactOutputSelector": "0x393381af",
+    "exactOutputAdaptiveRetry": "ON_INSUFFICIENT_OUTPUT_ONLY_WITHIN_USER_AND_SIGNED_MAXIMUM_AMOUNT_IN",
+    "attemptGasLimit": "8000000",
+    "maximumMainPoolHops": 4,
+    "maximumFallbackPlans": 3,
+    "bundleValidBlocks": 120,
+    "maximumBundleSpanBlocks": 160,
+    "deadlineSeconds": 180,
+    "nativeToken": "0x0000000000000000000000000000000000000000"
+  },
+  "productionActivation": {
+    "authorizedAt": "2026-08-21",
+    "transactionHash": "0x1b84bf994ed7fb9e3f5d508f9a96d6b7cbf9343153596a6847dd6a3165ef6386",
+    "blockNumber": 117239803,
+    "receiptStatus": 1,
+    "executorPaused": false,
+    "executorAuthorized": true,
+    "currentFrontendLegacyV1ExecutorAddress": "0x5676367988904FDc749ADC994686Bbb1DB2e2184",
+    "currentFrontendLegacyV1ExecutorPaused": false,
+    "currentFrontendLegacyV1ExecutorAuthorized": true,
+    "legacyExecutionBundleV2ExecutorAddress": "0x70269295Cf707D8cA286F932c48C12d7862a7fde",
+    "legacyExecutionBundleV2ExecutorPaused": false,
+    "legacyExecutionBundleV2ExecutorAuthorized": true,
+    "observation": "OBSERVING"
+  },
+  "capabilities": {
+    "exactInput": ["V2_SINGLE", "V3_SINGLE", "INFINITY_SINGLE", "UNIV4_SINGLE", "MIXED_MULTI_HOP"],
+    "exactOutput": ["V2_SINGLE", "V3_SINGLE", "INFINITY_SINGLE", "UNIV4_SINGLE", "MIXED_MULTI_HOP"],
+    "internalMarketExactInput": true,
+    "internalMarketExactOutput": false,
+    "singleUnifiedApprovalSpender": true
+  },
+  "supersededDarkExecutors": [
+    "0x552daA5d13825520B213d486792e7552BCF75E28",
+    "0xD3f68dd92A5171Dd4301Ffe0F41e622Bb7eBCCb8",
+    "0xb18c270423548c415F5171bDd1E7D35E5838920F",
+    "0xBE17B52DE361AfE98Ce657D47d64F4CeD010b944",
+    "0x107b237FC71E6d96e3E34F8Ab1EFf3D4c7055859",
+    "0x57d0fD45Ed16D3752850427a39e3ab10C2C94d88",
+    "0x4520232aA9320c7A1Ae8DDA932fDD15B89A6719a"
+  ],
+  "releaseGate": "PRODUCTION_ENABLED_FRONTEND_MAY_CUT_OVER_TO_UNIFIED_V3"
+}
