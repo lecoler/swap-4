@@ -1,12 +1,12 @@
-# BSC Unified V3 前端与 Handler 全量升级计划
+# BSC Frontend-Controlled Limits V6 前端与辅助合约全量升级计划
 
 更新时间：2026-08-22
 
-状态：方案重整版；总体范围和已确认产品规则已经冻结，协议细节与新辅助合约契约仍需按第 10 节逐项确认，
-确认完成前不进入生产实现。
+状态：V6 资料包、部署与核心执行协议已完成本地审查；总体范围和已确认产品规则已经冻结，剩余辅助合约、
+内盘 explicit route、税务残差和产品展示问题仍需按第 10 节逐项确认，确认完成前不进入生产实现。
 
-本文以当前项目实现为基线，不把 `docs/tmp/README-START-HERE.md` 直接视为开发要求。`docs/tmp/` 只用于
-核对新合约 ABI、部署地址、selector、错误和能力；最终前端行为以本文已确认规则为准。
+本文以当前项目实现为基线，不把 `docs/tmp/START_HERE.md` 直接视为开发要求。`docs/tmp/` 只用于核对
+新合约 ABI、部署地址、selector、错误和能力；最终前端行为以本文已确认规则为准。
 
 关联资料：
 
@@ -16,10 +16,15 @@
 - [`../ecosystem-runtime-boundary.md`](../ecosystem-runtime-boundary.md)
 - [`../routefi-onchain-integration.md`](../routefi-onchain-integration.md)
 - [`../backend/token-list-v2-routing.md`](../backend/token-list-v2-routing.md)
-- [`../tmp/README-START-HERE.md`](../tmp/README-START-HERE.md)
-- [`../tmp/bsc-unified-exact-output-v3-frontend-config.json`](../tmp/bsc-unified-exact-output-v3-frontend-config.json)
+- [`../tmp/START_HERE.md`](../tmp/START_HERE.md)
+- [`../tmp/bsc-frontend-limits-v6-handoff-zh-CN.md`](../tmp/bsc-frontend-limits-v6-handoff-zh-CN.md)
+- [`../tmp/bsc-frontend-limits-v6-contract-spec-zh-CN.md`](../tmp/bsc-frontend-limits-v6-contract-spec-zh-CN.md)
+- [`../tmp/bsc-frontend-limits-v6-frontend-config.json`](../tmp/bsc-frontend-limits-v6-frontend-config.json)
+- [`../tmp/bsc-frontend-limits-v6-runtime-profile.json`](../tmp/bsc-frontend-limits-v6-runtime-profile.json)
+- [`../tmp/manifest.json`](../tmp/manifest.json)
 - [`../tmp/abis/RouteFiBscUnifiedQuoteFacadeV3.json`](../tmp/abis/RouteFiBscUnifiedQuoteFacadeV3.json)
 - [`../tmp/abis/RouteFiBscUnifiedBundleExecutorV3.json`](../tmp/abis/RouteFiBscUnifiedBundleExecutorV3.json)
+- [`../tmp/abis/RouteFiBscV6MachineErrorMap.zh-CN.json`](../tmp/abis/RouteFiBscV6MachineErrorMap.zh-CN.json)
 
 ## 1. 方案结论
 
@@ -49,15 +54,18 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
 | Pool 分类降级 | 任一关键检测调用异常或结果冲突时，业务分类直接按 `ROUTEFI`；诊断信息可保留但不得阻断普通 V3 询价 |
 | 失败回退 | 普通、child、内盘均不回退旧 V1、旧 Router 或平台官方直连，直接展示解码后的错误 |
 | V3 多 plan | Executor 在同一笔 bundle 交易内依次尝试多个 plan 属合约内部执行，不是前端跨系统回退 |
-| `expectedUserAmountOut` | 税前预估值，不是 recipient 税后实际到账 |
-| Exact Input 最少到账 | 使用 `bundle.minimumUserAmountOut`，提交时作为 `userMinOut` |
+| `expectedUserAmountOut` | 已含 RouteFi 0.8% fee 和配置中的方向性 expected transfer tax，不含用户 slippage；仍不等于账户动态税后的保证到账 |
+| Exact Input 最少到账 | 每 plan 为 `floor(expected × (10000-slippageBps)/10000)`；bundle 取所有 plan 的最小值并作为 `userMinOut` |
 | Exact Output | 直接调用 `quoteBestExactOutputV3` / `swapExactOutputWithBundle`，不转为 Exact Input |
 | Exact Output 最多支付 | 使用 `bundle.maximumAmountIn`，同时作为 `userMaxAmountIn`、BNB value 和 ERC-20 allowance 上限 |
-| 统一新 spender | Unified V3 Executor；旧 allowance 不继承 |
+| 统一新 spender | `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4`；旧 allowance 不继承 |
 | 历史 spender | 继续在授权管理中显示，但只用于用户主动撤销，不得用于新授权或新交易 |
 | 自动撤销 | 升级不自动迁移或撤销任何 allowance |
-| 路径测税 | `UnifiedV3TaxSimulator` 测量所选 A→B 路径的综合执行扣减，用于 Exact Input 自动滑点保护，不宣称是 B 的纯买入税 |
+| 路径测税 | `UnifiedV3TaxSimulator` 测量 V6 expected 未覆盖的 A→B 路径执行残差，用于 Exact Input 自动滑点保护，不重复叠加已配置税，也不宣称是 B 的纯买入税 |
 | 测税路由 | Simulator 不写死路由、QuoteFacade、Executor、venue 或 adapter；由前端传入为 Simulator 身份单独取得且已生效的 V3 request/bundle |
+| payer / recipient | 执行时强制 `request.payer == msg.sender == 当前钱包`；recipient 可不同，Native recipient 必须可接收 BNB |
+| Native Exact Output 退款 | 多余 BNB 退回 `msg.sender`/payer；拒收时以 `NativeRefundFailed` 失败 |
+| 最终预执行 | 最新钱包身份重报后，对最终完全相同的 `from/to/data/value` 先 `eth_call`，成功后才能 `estimateGas` |
 | 回滚 | 只允许完整 BSC Profile 的人工版本级回滚，不允许运行时逐笔回退 |
 
 ### 1.3 目标执行流
@@ -68,7 +76,7 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
   -> 构造包含 payer、recipient、slippage 的 V3 request
   -> 调用对应 QuoteFacade 方法取得完整 bundle
   -> 校验身份、hash、配置、区块窗、deadline 和保护值
-  -> 如需税币诊断，先完成诊断并用最终有效滑点重新报价
+  -> 如需税币诊断，仅测 V6 expected 未覆盖的执行残差，并用最终有效滑点重新报价
   -> 检查对 Unified V3 Executor 的 allowance
   -> 构造唯一 FinalQuote 和最终 calldata/value
   -> 预执行 / Gas 门禁
@@ -83,11 +91,11 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
 | 能力 | 当前 BSC 实现 | Unified V3 目标 |
 | --- | --- | --- |
 | 普通 RouteFi | V1 best route + 固定 route 高频刷新；旧 Executor | V3 best bundle 生命周期；统一 Executor |
-| 普通 Exact Output 税币 | 正税率时转换为税补偿 Exact Input | 直接 V3 Exact Output，并按税率计算有效 gross-up 后重报 |
-| 账户实际到账 | 旧 route 使用 `userMinOut=1` 做账户只读模拟 | TaxSimulator 保护通用路径扣减；真实账户动态税仍需独立浏览器保护或阻断 |
+| 普通 Exact Output 税币 | 正税率时转换为税补偿 Exact Input | 直接 V3 Exact Output；配置税、fee、取整和保护由 V6 报价处理，前端不手工 gross-up |
+| 账户实际到账 | 旧 route 使用 `userMinOut=1` 做账户只读模拟 | TaxSimulator 保护 V6 expected 未覆盖残差；真实账户动态税仍需独立浏览器保护或阻断 |
 | child 路由 | 独立 V2 Routing Handler 选 path，向 Router 授权和提交 | Token List 投影 child hints，统一 QuoteFacade/Executor |
 | 内盘 | 独立聚合器，并保留部分平台官方执行能力 | explicit route + Unified V3；禁止官方 fallback |
-| 手续费 | request/cache/details 携带 `feeMode` | V3 request 不含 `feeMode`，需确认 plan fee 字段映射 |
+| 手续费 | request/cache/details 携带 `feeMode` | V6 expected 已计 RouteFi 0.8% fee；详情字段的 token/decimals 映射仍需确认 |
 | Handler | BSC Handler v5 + 独立 V2 Routing Handler | 拆分 PoolClassifier、价格 Lens、UnifiedV3TaxSimulator；前端 Profile 组合能力 |
 | executable cache | V1 route、child path、内盘 route 有各自缓存 | 完整 V3 request/bundle 仅保存在页面内存 |
 | 授权 | 多个 Executor、Router、平台 spender | 新交易统一授权 V3 Executor；历史 spender 只撤销 |
@@ -95,7 +103,7 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
 本轮不合并现有三个 UI SwapMode，不重写 Swap 页面、通知、历史或钱包状态机。模式识别、选币约束、
 平台详情和税率来源可复用，但底层报价、bundle、FinalQuote、spender 和提交协议统一到 V3。
 
-## 3. 已核验的合约与 ABI 基线
+## 3. 已核验的 V6 合约与 ABI 基线
 
 ### 3.1 地址与运行时
 
@@ -103,19 +111,20 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
 
 | 角色 | 地址 | 核验结论 |
 | --- | --- | --- |
-| Unified V3 QuoteFacade | `0xEf35E793eb70Fa95BB0e88712f0D39f450e18452` | EIP-55 正确；runtime 非空；标准 EIP-1967 implementation/admin/beacon 槽为空 |
-| Unified V3 Executor / approval spender | `0xabCE82130773bA7D0329C8c59ed36C92c390577E` | EIP-55 正确；runtime 非空；标准 EIP-1967 槽为空；`paused=false` |
+| V6 QuoteFacade | `0x2165A297b7b9b3Be8ACC003A2117FdB3a3D670D1` | EIP-55 正确；runtime 非空；标准 EIP-1967 implementation/admin/beacon 槽为空 |
+| V6 Executor / approval spender | `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` | EIP-55 正确；runtime 非空；标准 EIP-1967 槽为空；`paused=false`；Authorization Registry 已允许 |
 
 核验快照：
 
 - QuoteFacade runtime 5,078 bytes，codehash
-  `0x99cb8138d9dc86af75459952ab03c63f21ef4056ce79f1187a63f883eafc0b05`；
-- Executor runtime 9,347 bytes，codehash
-  `0x74416d68e0c094c459167414c79e0808317531273534de6b45398b2c1f78fa73`；
+  `0xb87751b55921a9b3ca6a476bba790ac2835232bf9b722cc7225bad3c23cc3680`；
+- Executor runtime 9,327 bytes，codehash
+  `0xefe2a04d0edbdcd1b4fcf317139147fcf9ca206e1ca21f3617ba8b026959e9fd`；
 - `MIN_ATTEMPT_GAS=350000`、`MAX_ATTEMPT_GAS=8000000`、`RESERVED_FALLBACK_GAS=250000`；
-- 开放交易
-  `0x1b84bf994ed7fb9e3f5d508f9a96d6b7cbf9343153596a6847dd6a3165ef6386`
-  receipt 成功，区块号 `117239803`。
+- `routingConfigVersion=1`；Exact Input config hash 为
+  `0x96b6ef58de1a464453a122d691080a73685e3d4f0b2c4b13f5acd3beeafd96f5`，Exact Output config hash 为
+  `0xec7408a038e5803d69820469ef47ffeddeda1acfd9d519c197894b4da16faa5c`；
+- 两个部署 receipt 与资料包 evidence 一致且成功；抽查四笔非 approval canary receipt 均一致且成功。
 
 地址、runtime、codehash 或配置 hash 变化后必须重新完成同等级核验，不得继续沿用本节快照。
 
@@ -142,7 +151,7 @@ Quote 方法虽为 `nonpayable`，前端必须通过 `eth_call`/viem 只读调�
 
 ### 4.1 BSC 链级协议隔离
 
-现有其他链继续使用 `routefi-v1`，BSC 新增独立协议版本 `bsc-unified-v3`。不能全局替换当前七链共用的
+现有其他链继续使用 `routefi-v1`，BSC 新增独立协议版本 `bsc-frontend-limits-v6`。不能全局替换当前七链共用的
 V1 类型和 ABI。
 
 BSC V3 Profile 至少包含：
@@ -162,7 +171,7 @@ V3 模块只进入 BSC 动态业务闭包，不能进入 App、其他链 Profile
 新增稳定执行标识：
 
 ```text
-routefi-bsc-unified-v3
+routefi-bsc-frontend-limits-v6
 ```
 
 业务 `sourceId` 仍可保留 `routefi`、`evm-v2-child`、FourMeme/OpenFour/Flap/Cheese，用于模式、详情与统计；
@@ -205,6 +214,8 @@ Exact Output request：
 tokenIn + tokenOut + amountOut + payer + recipient + slippageBps
 ```
 
+`slippageBps` 的 V6 合约范围为 `0..9999`；`10000` 等于零保护，会被拒绝。
+
 `payer` 使用当前连接钱包，默认 `recipient=payer`；自定义 recipient 进入报价身份。以下变化全部废弃旧
 request + bundle 并重新报价：
 
@@ -232,8 +243,13 @@ request + bundle 并重新报价：
 - route 连续、端点正确、每个 plan 输入/输出保护合法；
 - child/internal 响应与本次 hints/capability identity 一致。
 
-若当前可靠区块小于 `validAfterBlock`，FinalQuote 保持等待状态；窗口或 deadline 过期后清除并重报。窗口
-端点的精确包含关系仍由第 10 节确认。
+V6 已冻结以下机器不变量：最多 3 个 plans；`plans[0]` 是首选；Exact Input 按 expected 降序，child fallback
+需要时保留在最后；Exact Output 按 required input 升序；必须原样保持数组顺序。Exact Input 的 bundle minimum
+是所有 plan `userAmountOutMin` 的最小值，Exact Output 的 bundle maximum 是所有 plan `maxAmountIn` 的最大值。
+
+block window 和 deadline 均为闭区间：`validAfterBlock` 为报价块，`validUntilBlock=validAfterBlock+120`，
+deadline 通常为报价块时间戳加 180 秒，最大 span 为 160。若当前可靠区块小于 `validAfterBlock`，FinalQuote
+保持等待；剩余不足 3 blocks 或 15 秒时提前重报，任一闭区间越界后清除并重报。
 
 ### 5.3 executable identity
 
@@ -266,7 +282,7 @@ BSC 缓存 identity；其他链 V1 cache 不变。首版允许不保留 BSC disp
 
 刷新原则：首次有效输入和身份变化立即请求；上下文不变时按 bundle 生命周期刷新；页面隐藏时停止高频
 best quote；transport failure 可保留仍 live 的 last-known-good 展示；确定性 stale/config/bundle 错误立即
-清除；同一身份 single-flight，旧请求 latest-wins 丢弃。具体刷新间隔和提前量待确认。
+清除；同一身份 single-flight，旧请求 latest-wins 丢弃；剩余不足 3 blocks 或 15 秒时强制提前刷新。
 
 ## 6. 三类交易接管
 
@@ -290,7 +306,10 @@ childToken / router / baseTokens
 Router/Factory/WBNB 最终由 V3 白名单复核。旧 V2 Routing Handler、Router spender、path cache 和 Router
 calldata 不进入新执行链。
 
-child 保留 Exact Input 与 Exact Output。旧额外 100 BPS 暂不继承，最终是否删除以及 hint 预算见第 10 节。
+child 保留 Exact Input 与 Exact Output。V6 约束为 1～2 个 hints、每个 `baseTokens` 1～8 个、双侧笛卡尔积
+不超过 8、最多 4 个 pool hops、最多 3 个 plans；WBNB 可以保留，仍需去重并排除端点。空 hints 必须改走
+非 hints 报价入口。旧额外 100 BPS 已确定删除，前端不得再加；当前项目 child fixture 已在 V6 允许 Router 下
+成功返回一个由两段 V2 leg 组成的 plan，证明 RouteFi 接管和 route spot 数据路径可用。
 
 ### 6.3 FourMeme/OpenFour/Flap/Cheese 内盘
 
@@ -328,13 +347,14 @@ Classifier 可以附带 `CALL_FAILED`、`CONFLICT`、命中来源等诊断位供
 
 | 用途 | 字段 |
 | --- | --- |
-| 下方输入框税前预估到账 | `plans[0].expectedUserAmountOut` |
+| 下方输入框预估到账 | `plans[0].expectedUserAmountOut` |
 | 最少到账 | `bundle.minimumUserAmountOut` |
 | required input / allowance | `request.amountIn` |
 | Executor `userMinOut` | `bundle.minimumUserAmountOut` |
 
-`expectedUserAmountOut` 已确认是税前预估，不是 recipient 税后实际到账，不得宣称已包含买入税、卖出税、
-转账税或账户动态税。若 UI 直接展示该字段，必须采用税前预估口径；税后预估需要独立能力。
+`expectedUserAmountOut` 在 V6 中已包含 RouteFi 0.8% fee 和配置中的方向性 expected transfer tax，但不包含
+用户 `slippageBps`。它应作为下方输入框的正常“预估到账”展示值；仍不能宣称覆盖 payer/recipient 相关的
+盈利动态税、黑白名单或账户额度，也不是保证到账。
 
 前端不得在最终 bundle 上再叠加旧 FST 1000 BPS、child 100 BPS 或旧内盘公式。需要变化时，必须改变
 最终有效 `slippageBps` 并重新取得整份 bundle。
@@ -350,46 +370,41 @@ Classifier 可以附带 `CALL_FAILED`、`CONFLICT`、命中来源等诊断位供
 | BNB input value | `bundle.maximumAmountIn` |
 | ERC-20 required allowance | `bundle.maximumAmountIn` |
 
-正税率场景已确认直接采用 V3 Exact Output，不转换为 Exact Input。3% 输出扣除样本证明，300/309 bps
-虽然 Quote `ok=true`，执行仍失败；310 bps 才成功。输出税为 `t` 时，仅覆盖该输出扣除的 gross-up 为：
-
-```text
-ceil((1 / (1 - t) - 1) * 10000) bps
-```
-
-最终还需与输入税和市场滑点合并，并受 80% 总上限约束。税率来源和合并公式尚未冻结，属于实现阻塞项。
+正税率场景直接采用 V3 Exact Output，不转换为 Exact Input。V6 QuoteFacade 已负责配置税、RouteFi fee、
+取整和 `maximumAmountIn`；前端不得根据税率手工 gross-up，也不得把税率再次加进 `slippageBps`。账户动态税
+未必进入配置税，是否需要浏览器真实账户模拟或阻断仍是独立产品问题。
 
 ### 7.3 路径执行扣减与账户实际到账保护
 
 路径执行扣减、账户实际到账保护与最少到账不是同一概念：
 
-- `expectedUserAmountOut`：税前预估；
+- `expectedUserAmountOut`：已扣 V6 配置 fee/方向税、未扣用户 slippage 的预估；
 - `minimumUserAmountOut/userAmountOutMin`：由报价和滑点形成的合约执行下限；
-- A→B 路径执行扣减：Simulator 对所选 Exact Input 路径的税前预估与实际余额增量做比较，用于自动滑点；
+- A→B 路径执行残差：Simulator 对所选 Exact Input 路径的 V6 expected 与实际余额增量做比较，用于自动滑点；
 - 账户实际到账保护：识别 payer/recipient 动态税、黑白名单和转账限制，再决定有效滑点、重报或阻断。
 
 路径测税结果定义为：
 
 ```text
-pairExecutionDeductionBps =
+residualExecutionShortfallBps =
   ceil(max(0, expectedAmountOutOfUsedPlan - actualRecipientBalanceDelta)
        * 10000 / expectedAmountOutOfUsedPlan)
 ```
 
 `expectedAmountOutOfUsedPlan` 必须取 Simulator 实际成功 plan 的 `expectedUserAmountOut`，不能固定取
-`plans[0]`。该值会综合反映 A 输入/卖出扣减、中间币扣减和 B 接收/买入扣减，适合保护这条 A→B 路径，
-但不得在 UI、缓存或埋点中命名为“B 买入税”。负差额按 0 处理；取整方向必须向上，避免低估保护值。
+`plans[0]`。该值只反映 V6 expected 未覆盖的残余短缺；不能把 V6 已配置税再次加入滑点，也不得在 UI、
+缓存或埋点中命名为“B 买入税”。实际增量不低于 expected 时按 0 处理；取整方向向上，避免低估保护值。
 
 当前 V1 还会用固定 route、`userMinOut=1` 对真实账户做只读模拟。V3 bundle 绑定 request、slippage、保护值
 和 hash，不能直接照搬。Simulator 使用自身作为 payer/recipient，无法覆盖真实钱包相关的盈利动态税、
-白名单、黑名单或账户额度；因此它只提供通用路径自动滑点证据，账户相关风险仍由浏览器真实账户模拟或
-明确阻断策略处理。不得把税前字段或 Simulator 通用结果宣称为真实账户税后到账。
+白名单、黑名单或账户额度；因此它只提供通用路径残差证据，账户相关风险仍由浏览器真实账户模拟或明确
+阻断策略处理。不得把 expected 或 Simulator 通用结果宣称为真实账户保证到账。
 
 ## 8. 授权、提交与错误
 
 ### 8.1 统一 spender 与历史撤销
 
-新交易统一使用 `0xabCE82130773bA7D0329C8c59ed36C92c390577E` 作为 approval spender 和 target：
+新交易统一使用 `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` 作为 approval spender 和 target：
 
 - ERC-20 Exact Input 按 `request.amountIn` 检查 allowance；
 - ERC-20 Exact Output 按 `bundle.maximumAmountIn` 检查 allowance；
@@ -409,9 +424,9 @@ pairExecutionDeductionBps =
 | Exact Output + BNB | `bundle.maximumAmountIn` |
 | Exact Output + ERC-20 | `0` |
 
-最终完全相同的 `from/to/data/value` 需要完成提交门禁。当前项目以 `eth_estimateGas` 为主、基础设施错误时
-轮换公共 RPC，并对估算值上浮 20%；是否额外强制 `eth_call/simulateContract`、授权后重报和 EIP-5792
-例外仍待确认。
+最终必须使用当前钱包身份的最新报价，并对完全相同的 `from/to/data/value` 先执行 `eth_call`；成功后才能
+执行 `eth_estimateGas`，基础设施错误时轮换公共 RPC，并对估算值使用项目统一 20% 上浮策略。授权 receipt
+后旧 bundle 一律废弃并重报；EIP-5792 原子 approve+swap 在 allowance 尚未生效时如何满足最终 call 门禁仍待确认。
 
 ### 8.3 失败处理：显示错误，不跨系统回退
 
@@ -478,9 +493,9 @@ Unified V3 best quote 不适合作为单次链上批量价格源：同一固定�
 失败隔离由前端 JSON-RPC Batch 完成，不能保留当前 Handler“合约内循环最多 20 个 RouteFi 报价”的实现。
 
 当前活动 FourMeme/OpenFour/Flap 样本直接调用 `quoteBestExactInputV2` 均返回 `NO_EXECUTABLE_ROUTE`，证明
-内盘价格仍必须读取平台状态再用 BNB/USD 或募集币 USD 换算，不能退化为普通 best quote。child hints 使用
-现有项目样本时返回 `CHILD_ROUTER_UNAPPROVED`；资料包未提供已批准 child fixture，因此 child Token/USD
-是否能由 V3 route 计算仍是阻塞项，不能把这次失败解释为 WithChildHints 能力不存在。
+内盘价格仍必须读取平台状态再用 BNB/USD 或募集币 USD 换算，不能退化为普通 best quote。V6 允许 Router
+下，当前项目 child fixture 的 WithChildHints 报价已成功并返回连续的两段 V2 legs，child Token/USD 可复用
+普通 RouteFi 的 route spot reader；仍需在最终 PriceLens ABI 冻结后补齐正式合约 gas 门禁。
 
 ### 9.3 `UnifiedV3TaxSimulatorV1`
 
@@ -500,8 +515,8 @@ attemptGasLimit
 
 1. 从当前用户预览 bundle 的全部可执行 plan 提取并去重 `mainRoute.routeHash`，不能只测 `plans[0]`；
 2. 分别用相同 route 为 Simulator 身份重新取得 Exact Input 诊断 bundle；
-3. Simulator 逐条执行并返回成功 `planIndex`、route/bundle hash、税前预估和实际余额增量；
-4. 对可能被 Executor 尝试的 routes 取综合扣减上界，生成有效自动滑点后重新取得用户最终 bundle；
+3. Simulator 逐条执行并返回成功 `planIndex`、route/bundle hash、V6 expected 和实际余额增量；
+4. 对可能被 Executor 尝试的 routes 取未覆盖残差上界，生成有效自动滑点后重新取得用户最终 bundle；
 5. 若最终 bundle 的 routeHash 集合变化，则重新测新增路径并再次报价；设置有限轮次，仍不收敛时提示
    `TAX_ROUTE_CHANGED`，不得带着旧路径证据提交；
 6. 前端仅在 executor、token、amount、route identity 与当前用户最终 bundle 全部匹配时应用测税结果；
@@ -513,8 +528,8 @@ attemptGasLimit
 
 对 ERC-20 A，先用 Exact Output seed bundle 获得固定 `probeAmountA`，再只批准并投入该固定数量执行 A→B，
 以隔离 BNB→A 种子路径的扣减。A 为 BNB 时跳过 seed。若 A 无法 Exact Output seed，则返回
-`SEED_UNSUPPORTED`，不在 Simulator 长期预存任意代币。结果按第 7.3 节定义为整条 A→B 的综合执行扣减，
-服务于 Exact Input 自动滑点，不拆解或宣称单独的 B 买入税。
+`SEED_UNSUPPORTED`，不在 Simulator 长期预存任意代币。结果按第 7.3 节定义为整条 A→B 相对 V6 expected
+的未覆盖残差，服务于 Exact Input 自动滑点，不重复计算配置税，也不拆解或宣称单独的 B 买入税。
 
 单币转账税使用独立入口：seed 固定 token 数量后，向独立 `TaxProbeReceiver` 转账并比较余额增量。
 Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验其 runtime/codehash，不能接受页面或用户任意
@@ -542,53 +557,45 @@ Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验�
 
 ## 10. 剩余阻塞问题
 
-以下问题按实现依赖排序。确认后应把结论写回前述章节并从本节删除：
+### 10.1 V6 资料已解决的问题
 
-1. **税币诊断与有效滑点：** 已确定 Simulator 提供 A→B 综合执行扣减并保护 Exact Input 自动滑点；仍需
-   冻结“路径扣减 + 用户设置市场滑点”的合并/封顶公式、缓存有效期、重测阈值，以及真实账户动态税由
-   浏览器模拟还是直接阻断。Exact Output 的输入税、输出 tax gross-up、市场滑点合并公式、取整和 80%
-   上限也尚未冻结。
-2. **`behaviorFlags`：** 每一 bit 的完整定义是什么？当前同为 `behaviorFlags=7` 的样本既有 0% 差额，
-   也有约 30% 差额，前端不能自行猜测税币或直达语义。
-3. **辅助合约最终契约：** PoolClassifier、各价格 Lens、TaxSimulator 的 ABI、错误、batch/gas 上限、
-   schema/cache identity 和部署地址是什么？`quoteExplicitExactInputV2` 虽在 ABI 上接受通用 `Route`，但
-   合约方需确认它能否把普通 RouteFi 和 child 最终 plan 的 `mainRoute` 按 Simulator 身份重新报价，而不只
-   支持四内盘 explicit route。若不支持，是否提供“指定 route + 新 payer/recipient”的诊断报价入口？
-   价格 ABI 应冻结为单 token RouteFi 方法和独立低成本 internal reader，不能继续承诺 20 项 RouteFi 链上批量。
-4. **收费模式：** V3 request 没有当前前端的 `feeMode`。`feeAnchor`、`feeSettlement`、
-   `sourceFeeAmount`、`expectedSettledFee`、`feeAmountOutMin` 分别使用什么 token/decimals，如何映射
-   FROM_INPUT/FROM_OUTPUT/转换收费、详情和 cache identity？
-5. **配置身份与门禁：** `currentExecutionConfigHash()`、`currentExactOutputExecutionConfigHash()`、
-   `routingConfigVersion`、`venueConfigHash` 的关系、刷新和失效规则是什么？Executor authorization Registry、
-   Venue/TokenSafety 等依赖用什么地址和只读方法验证？
-6. **bundle 时间窗与刷新：** block window 是闭区间还是半开区间？`validUntilBlock` 当块是否可提交？
-   deadline 优先级、刷新间隔、提前块数/秒数和 RPC block skew 容差是什么？
-7. **预执行与授权：** 每笔 V3 是否强制 `eth_call/simulateContract`？顺序授权 receipt 后是否总是丢弃
-   bundle 重报？EIP-5792 approve+swap 如何处理未生效 allowance 的预估和钱包排队期间过期？
-8. **多 plan 不变量：** `plans[0]` 是否永远为首选？`minimumUserAmountOut` 是否为所有 plan 最低 min、
-   `maximumAmountIn` 是否为所有 plan 最高 max？fallback 顺序是否必须原样保留？
-9. **child hints：** hint 数量、每个 baseTokens 数量、双侧 child 顺序/去重、WBNB/端点排除、白名单
-   和 `CHILD_HINT_BUDGET` 阈值是什么？旧额外 100 BPS 是否彻底删除？请提供至少一个当前 V3 已批准的
-   childToken/router/baseTokens 主网 fixture，用于验证 child Token/USD 的 route、spot reader 和 gas 上限。
-10. **内盘 explicit route：** 四平台的 venueKey、adapter/runtime/codehash、protocolType、pool、fee、
-    adapterData、poolHops、routeHash 与 Native bridge 规范是什么？毕业币走普通 best quote 还是内盘错误？
-11. **错误机器表：** 请提供完整 `bytes32 reason -> 文案 -> 恢复动作`；当前 JSON 缺少 BAD_REQUEST、
-    NO_EXECUTABLE_ROUTE、SEARCH_BUDGET_EXHAUSTED 和 child reasons。未知 reason、AllPlansFailed、字符串
-    revert 如何展示和上报？
-12. **receipt 回填：** 是否必须解码 `ExecutionPlanSucceeded/Failed`，用 planIndex、amountIn、amountOut
-    更新历史、执行价和 fallback 统计？事件缺失、重复或 planHash 不匹配如何处理？
-13. **账户与 Native 退款：** 是否强制 `payer == msg.sender == 当前钱包`？自定义 recipient 的范围、
-    Exact Output 多余 BNB 退给 payer 还是 msg.sender、EIP-7702/合约钱包拒收退款如何处理？
-14. **资料包一致性：** manifest 的 START_HERE 文件名不存在，但现有 README hash 与记录相同；错误说明
-    标记 paused，机器配置和 README 标记生产已启用。请发布状态、文件名和 hash 一致的最终包。
+- `behaviorFlags`：bit 0=`V2_DIRECT_INPUT`、bit 1=`V2_REFRESH_RESERVES`、bit 2=`EMPTY_CODE_OUTPUT_FALLBACK`、
+  bit 3 保留且不得设置、bit 4=`INTERNAL_DIRECT_INPUT`；不得解释为税率或风险位；
+- 配置身份：Exact Input venue hash 必须匹配 `currentExecutionConfigHash`，Exact Output 匹配
+  `currentExactOutputExecutionConfigHash`，routing version 必须匹配 RoutingGraphRegistry；TokenSafety、
+  Behavior 或 ExpectedTax 变化不一定改变 config hash，因此提交前仍须刷新；
+- block/deadline 闭区间、120-block 报价窗口、160-block 最大 span、180 秒 deadline、3 blocks/15 秒提前刷新；
+- 最多 3 plans、首选/排序/fallback 顺序、bundle minimum/maximum 聚合规则；
+- child hints 数量、baseTokens 和笛卡尔积预算、pool hops、WBNB/端点处理以及删除额外 100 BPS；
+- `expectedUserAmountOut` 的 V6 语义、RouteFi 0.8% fee、配置方向税和禁止前端二次扣减；
+- payer/recipient、Native recipient、Exact Output 退款身份和 `NativeRefundFailed`；
+- 最终相同参数必须先 `eth_call` 再 `estimateGas`，不能仅因 EIP-7702/合约钱包存在 code 而拒绝；
+- Quote reason、Executor custom error 和 RPC transport error 的机器映射，transport failure 不得当作无路由；
+- `START_HERE.md`、发布状态、manifest 和 13 个文件 SHA-256 已一致，完整性测试通过。
+
+### 10.2 仍需逐项确认的问题
+
+1. **辅助合约最终契约：** PoolClassifier、各价格 Lens、TaxSimulator 的 ABI、错误、单项 gas 上限、
+   schema/cache identity 和部署地址是什么？`quoteExplicitExactInputV2` 能否把普通 RouteFi 与 child 的
+   `mainRoute` 按 Simulator 身份重新报价；若不能，需要“指定 route + 新 payer/recipient”的诊断入口。
+2. **税务残差与账户风险：** 冻结“V6 未覆盖残差 + 用户市场滑点”的合并/封顶、缓存有效期、重测阈值；
+   决定真实账户动态税由浏览器真实身份模拟还是直接阻断。不得把已配置 expected tax 或 0.8% fee 再叠加。
+3. **收费详情映射：** `feeAnchor`、`feeSettlement`、`sourceFeeAmount`、`expectedSettledFee`、
+   `feeAmountOutMin` 分别使用什么 token/decimals，以及如何映射现有详情、历史和 cache identity。
+4. **内盘 explicit route：** 四平台的 venueKey、adapter/runtime/codehash、protocolType、pool、fee、
+   adapterData、poolHops、routeHash 与 Native bridge 规范是什么？毕业币走普通 best quote 还是内盘错误？
+5. **receipt 回填：** 是否必须解码 `ExecutionPlanSucceeded/Failed`，用 planIndex、amountIn、amountOut 更新
+   历史、执行价和 fallback 统计；事件缺失、重复或 planHash 不匹配时如何处理。
+6. **授权与 EIP-5792：** 顺序授权 receipt 后已经确定必须废弃 bundle 重报；仍需确认原子 approve+swap 在
+   allowance 尚未生效、bundle 窗口有限时如何完成相同 calldata 的最终 `eth_call` 门禁。
 
 ## 11. 实施顺序
 
 ### 阶段 0：契约冻结与基线
 
 - 解决第 10 节阻塞问题；
-- 冻结 child/internal 规范、辅助合约 ABI、错误机器表和配置 identity；
-- 修正资料包一致性；
+- 冻结 internal 规范、辅助合约 ABI、税务残差策略和详情映射；
+- 保存并验证 V6 manifest、runtime profile、错误机器表和配置 identity；
 - 保存 V1 单元/E2E、RPC 时延、首笔报价、bundle/calldata 体积和构建体积基线。
 
 ### 阶段 1：V3 基础设施
@@ -623,10 +630,10 @@ Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验�
 ### 阶段 5：辅助合约与税保护
 
 - 开发 PoolClassifier、价格 Lens、UnifiedV3TaxSimulator、Harness、部署和 funded 门禁；
-- 接入默认 ROUTEFI 分类、分 reader 价格和 A→B 路径执行扣减；
+- 接入默认 ROUTEFI 分类、分 reader 价格和 A→B 未覆盖执行残差；
 - 使用前端所选 route 为 Simulator 身份生成独立 live bundle，不在 Simulator 内发现或写死路由；
 - 接入 Exact Input 自动滑点，并保留真实账户动态税的独立保护；
-- 税币 Exact Output 按最终税率公式 gross-up 后重报 V3 bundle。
+- Exact Output 直接消费 V6 报价保护值，不做前端税率 gross-up。
 
 ### 阶段 6：原子切换与发布
 
@@ -645,13 +652,14 @@ Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验�
 - token-to-token、Native/WBNB、单/多 hop、三 plan；
 - plan 0 失败、plan 1/2 成功，以及全部失败；
 - FST、V2、V3、Infinity、Uniswap V4、混合 route；
-- 税前展示、最少到账、税币阻断/gross-up。
+- V6 expected 展示、最少到账、配置税不二次扣减、账户动态税阻断。
 
 Child：
 
 - child 在输入/输出两侧，Exact Input/Output；
 - direct、单 Base、双 Base；
 - hint 缺失/超预算、Router 未授权、Pair 不存在、无 child route；
+- 已批准 Router fixture、双侧笛卡尔积、最多四 hops、旧 100 BPS 不再叠加；
 - token-list revision/Router 改变使旧 bundle 失效。
 
 内盘：
@@ -667,7 +675,7 @@ Child：
 - Classifier 单项/批量调用成功、依赖 revert、空返回、恶意返回和多平台结果冲突；
 - 上述异常的业务 `kind` 均为 `ROUTEFI`，且普通 V3 报价可继续；
 - RouteFi、现有四内盘与新增 reader 的科学计数价格、逐项失败隔离和 revision 失效；
-- A 为 BNB/ERC-20 的 A→B 路径测税、单币转账税和 `SEED_UNSUPPORTED`；
+- A 为 BNB/ERC-20 的 A→B 未覆盖残差、单币转账税和 `SEED_UNSUPPORTED`；
 - 多 plan 路径去重、plan 0 失败后 plan 1/2 成功、route 集合变化后的有限重测；
 - 外部 executor/bundle 身份错误、过期、token/amount 不连续、恶意重入和残留 allowance/余额；
 - Simulator 结果 routeHash 与最终用户 bundle 不匹配时禁止应用。
@@ -678,8 +686,8 @@ Child：
 - 默认/自定义 recipient 和 recipient 改变重报；
 - 精准/无限授权、reset、历史 spender 撤销、receipt 复查；
 - Exact Output allowance/value 使用 maximum；
-- block window、deadline、Native refund；
-- 最终参数预执行/Gas、RPC failover、EIP-5792；
+- block/deadline 闭区间、3 blocks/15 秒刷新、Native refund/拒收；
+- 最终相同参数先 `eth_call` 后 Gas 估算、RPC failover、EIP-5792；
 - 所有 reason/custom error/transport error；
 - latest-wins、A→B→A、迟到 bundle、拒签不重复广播；
 - 普通/child/内盘失败均不调用旧路径。
@@ -725,6 +733,9 @@ Exact Input/Output 成功率，以及普通/child/四内盘分来源成功率。
 
 所有验证均未签名、未广播、未改变主网状态；使用两个公开 BSC RPC 交叉复核。
 
+14.1～14.4 是上一份 Unified V3 部署的历史诊断，用于解释方案演进，不再作为当前 V6 字段语义或地址基线；
+当前部署结论以 14.5 为准。
+
 ### 14.1 未连接钱包零地址
 
 固定区块 `117391190`，`0.001 BNB -> USDT` Exact Input：payer/recipient 都为零地址时返回
@@ -742,8 +753,8 @@ Exact Input/Output 成功率，以及普通/child/四内盘分来源成功率。
 - BNB/USDT 对照中 expected 与 Executor 返回逐 wei 相等，不存在 30% 偏差；
 - 同为 `behaviorFlags=7` 的普通样本差额可为 0，因此 flag 语义不能由数值猜测。
 
-这些结果与 `expectedUserAmountOut` 已确认的税前语义一致，但仍不能解释特定路径约 30% 的保守差额，
-也不能证明 QuoteFacade 已覆盖账户动态税。
+这些结果只对应上一部署当时的字段语义和状态，不能解释特定路径约 30% 的保守差额，也不能证明
+QuoteFacade 已覆盖账户动态税；V6 已改变 expected 定义，不能沿用本节数值推导当前逻辑。
 
 ### 14.3 3% 输出扣除样本
 
@@ -783,7 +794,8 @@ requiredAmountIn 成交并退回多余 BNB。
 - 动态税样本的 quote-implied 价格约 0.00009493 USD，而 route spot 约 0.00006105 USD，相差约 35.7%，
   证明价格 Lens 不能直接用 `expectedUserAmountOut` 代替零冲击现价；
 - 三个活动内盘样本走普通 best quote 均返回 `NO_EXECUTABLE_ROUTE`，仍需平台状态 reader；
-- 当前项目 child fixture 走 WithChildHints 返回 `CHILD_ROUTER_UNAPPROVED`，尚缺 V3 已批准 fixture；
+- 上一部署中，当前项目 child fixture 走 WithChildHints 返回 `CHILD_ROUTER_UNAPPROVED`；该问题已由 V6
+  允许 Router 解决，见 14.5；
 - 通过 state override 执行 1,077-byte 最小 Lens Probe，证明“Lens 普通 CALL QuoteFacade、外层 eth_call”
   可行；单项内层 gas 约为 9.5M、12.6M、15.5M 和最高 56.6M；
 - 四个混合样本在一个 Lens 调用内累计约 89.3M gas；同区块一处 RPC 成功而另一处 RPC 因 gas cap
@@ -791,10 +803,30 @@ requiredAmountIn 成交并退回多余 BNB。
   `NO_EXECUTABLE_ROUTE`；高搜索成本普通样本在同区块、不同 RPC 默认 gas 预算下的首选 expected 也出现
   约 0.0035% 差异。当前 BSC 最新块 gasLimit 同期为 55M。
 
-结论：Unified V3 满足“普通 RouteFi 单 token 路由发现 + route spot 数据”的功能需求，但不满足“一个
-TokenPriceLens 调用批量完成最多 20 个 Unified V3 搜索”的稳定性需求，也不能单独覆盖内盘和尚未验收的
-child。最终采用单 token RouteFi Lens + 前端 JSON-RPC Batch，以及独立 internal readers；任何单项失败只
-返回该项不可用，不阻断 Swap。
+结论：Unified V3 ABI 家族满足“普通 RouteFi 单 token 路由发现 + route spot 数据”的功能需求，但不满足
+“一个 TokenPriceLens 调用批量完成最多 20 个搜索”的稳定性需求，也不能单独覆盖内盘。最终采用单 token
+RouteFi Lens + 前端 JSON-RPC Batch，以及独立 internal readers；任何单项失败只返回该项不可用，不阻断 Swap。
+
+### 14.5 Frontend-Controlled Limits V6 复核
+
+2026-08-22 对新资料包、用户提供地址和当前 BSC 状态完成只读复核：
+
+- `pnpm exec node --test docs/tmp/tests/package-integrity.test.mjs` 通过，13 个打包文件 hash 全部匹配；
+- QuoteFacade `0x2165A297b7b9b3Be8ACC003A2117FdB3a3D670D1` 与 Executor/spender
+  `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` 均通过 EIP-55、双 RPC runtime/codehash 和标准代理槽核验；
+- runtime profile 中列出的依赖在同一固定区块、两个 RPC 均有代码；Executor `paused=false` 且 Registry
+  authorization 为 true，配置 hash 与 routing version 均与 V6 包一致；
+- BNB→USDT Exact Input/Output 均返回 3 plans；Exact Input expected 降序、Exact Output required input
+  升序、逐 plan 保护公式、bundle min/max 聚合、120-block 闭区间和 config identity 全部符合 V6 文档；
+- 当前项目 child fixture 使用 V6 允许 Router 后成功返回一个 plan，route 是连续的两段 V2 leg，证明
+  WithChildHints 和 child TokenPriceLens route spot 数据源可用；
+- 动态税样本的 BNB→token Exact Input 报价及最终 Executor `eth_call` 在两个 RPC 均成功。首选 plan
+  `expectedUserAmountOut=10551640078656342806293`，实际输出 `10555157292015894920563`，实际约高于 expected
+  0.0333%；这与“expected 已包含配置方向税和 0.8% fee”一致，前端不得再额外扣所述约 7% 税率；
+- V6 PriceLens state-override 复测仍显示单项约 9.45M～55.96M gas，4 个混合查询约 88.23M；一处 RPC
+  对混合调用直接拒绝，20 项重复查询不能稳定完成。因此 V6 解决了 child route 可用性，但没有解决链上
+  RouteFi 批量搜索的 gas 可移植性，单 token Lens + JSON-RPC Batch 方案保持不变；
+- 两个部署 receipt 和四笔非 approval canary receipt 与 evidence 一致且成功；全程没有签名或广播交易。
 
 ## 15. 文档维护
 
