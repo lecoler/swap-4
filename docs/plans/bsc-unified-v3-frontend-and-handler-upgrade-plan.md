@@ -723,17 +723,80 @@ BundleNotLive/expired、plan fallback 使用率、授权失败、Exact Input/Out
 
 ## 16. 尚待逐项确认
 
-以下问题按顺序讨论，确认后把答案直接写回对应章节并移除“待确认”状态：
+2026-08-22 再次按当前 Preact/viem 前端实现逐项对照最终 QuoteFacade、Executor ABI、机器配置、
+错误表和 manifest。已确认五个报价 selector、两个交易 selector 均与 ABI 计算结果一致，Quote 与 Executor
+使用的 Exact Input/Exact Output request、bundle tuple 也完全一致；以下内容则无法仅凭 ABI 推断，或与
+当前实现存在必须先定责的差异。问题按阻塞顺序讨论，确认后把答案写回对应章节并移除“待确认”状态：
 
-1. 已测卖出动态盈利税样本的 V3 预估比执行返回低约 13%，买入样本的 V3 预估比钱包实际到账低约
-   30.14%，且买入时所述约 7% 税没有实际触发；另一买入样本实际短少 3%，Quote `ok=true` 但 1% 滑点
-   执行失败。是否继续保留账户模拟并据实重报 bundle；还是由 V3/新 Handler 提供通用税币诊断后再取消？
-2. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
-3. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
-4. child hints 的 baseTokens 组成、数量上限和旧额外 100 BPS 是否继续保留？
-5. 四内盘 explicit route 的 venue/adapter/adapterData/routeHash 最终规范是什么？
-6. 历史旧 spender 是否继续在授权管理中作为“仅撤销”角色展示？
-7. Unified V3 `ok=false` 或执行失败时是否一律禁止自动回退旧 V1（本计划建议禁止）？
+1. **税币诊断与有效滑点由谁负责？** 已测卖出动态盈利税样本的 V3 预估比执行返回低约 13%，买入
+   样本的 V3 预估比钱包实际到账低约 30.14%，且所述约 7% 买入税没有实际触发；另一买入样本实际
+   短少 3%，Quote `ok=true` 但基础 1% 滑点不可执行。最终是继续保留浏览器账户模拟，采用独立高容差
+   诊断 bundle 后重报最终 bundle，还是由新 Handler/V3 提供专用诊断？输入税、输出税、市场滑点同时
+   存在时 Exact Input 与 Exact Output 的合并公式、向上取整规则、失败阻断条件和 80% 总上限也需冻结。
+2. **`expectedUserAmountOut` 的产品保证是什么？** ABI 把它放在每个 `ExecutionPlanV2` 中，参考文档要求
+   用 `plans[0].expectedUserAmountOut` 展示预估到账，但本地样本已分别出现比 recipient 实际余额增量低
+   约 30.14% 和高 3% 的情况。请合约方明确它是池端理论值、Executor 端预估值还是 recipient 税后预估；
+   同时提供 `behaviorFlags` 每一 bit 的完整定义，确认前端能否据此判断直达、税币、受限账户或展示口径。
+3. **新 Handler 的最终职责和 ABI 是什么？** 需给出完整函数、tuple、错误、地址/依赖传入方式及部署
+   结构，并逐项确认 Token/USD 科学计数价格、pool kind、route-aware 买/卖/转账税、四内盘税、child
+   hints 价格能力的归属。特别需要解决未连接钱包仍需展示价格、但 V3 报价拒绝零 payer/recipient 的
+   身份选择；以及 QuoteFacade、Executor、Registry 是调用时传入、部署时绑定，还是由可验证 Registry
+   获取。若一个 Handler 无法满足 EIP-170，是否允许拆分价格/测税合约也需先确定。
+4. **V3 的收费模式如何映射当前前端？** 当前 RouteFi request/cache/details 明确携带 `feeMode` 和
+   `feeConfigVersion`，而 V3 两类 request 均没有 `feeMode`；plan 仅返回 `feeAnchor`、`feeSettlement`、
+   `sourceFeeAmount`、`expectedSettledFee`、`feeAmountOutMin`。需明确 V3 如何决定 FROM_INPUT、FROM_OUTPUT
+   或转换收费，各字段的 token/decimals 与展示含义，以及普通、child、内盘和 fallback plan 应使用哪份
+   手续费数据；否则无法稳定迁移报价 identity、详情和手续费显示。
+5. **配置身份和生产门禁如何读取？** Quote ABI 暴露 `currentExecutionConfigHash()` 与
+   `currentExactOutputExecutionConfigHash()`，bundle 另带 `routingConfigVersion`、`venueConfigHash`，但资料
+   没说明四者的对应关系、刷新时机和失效条件。请提供应进入 Profile/cache/executable identity 的最终
+   字段、轮询/事件策略，以及 Executor authorization Registry、Venue/TokenSafety 等关键依赖的地址和
+   只读门禁方法；前端不能只依赖资料文件中的 `authorized=true` 快照。
+6. **bundle 时间窗的精确边界和刷新策略是什么？** 需确认 `validAfterBlock`、`validUntilBlock` 是闭区间
+   还是半开区间，deadline 与区块窗谁优先，以及刚到 `validUntilBlock` 是否仍可提交。普通 best quote 在
+   金额不变时的刷新间隔、临近过期提前块数/秒数、页面后台恢复策略和 RPC block skew 容差也需给出；
+   不能直接继承当前固定 Route 的高频刷新。
+7. **最终预执行与授权流程采用什么门禁？** 当前项目普通提交主要依赖最终相同
+   `from/to/data/value` 的 `eth_estimateGas`，但税币测试已证明 Quote `ok=true` 不等于可执行。需确认每次
+   V3 提交是否额外强制一次 `eth_call`/`simulateContract`，失败时如何分类；顺序授权 receipt 后是否必须
+   丢弃旧 bundle 并重报；EIP-5792 的 approve+swap 原子批次因预估时 allowance 尚未生效，是否继续允许
+   跳过 swap 单独预估，以及钱包排队期间 bundle 过期如何处理。
+8. **多 plan 的排序和总保护值是否为合约稳定不变量？** 请确认 `plans[0]` 永远是首选最优方案，Exact
+   Input 的 `minimumUserAmountOut` 是否等于所有可尝试 plan 的最低 `userAmountOutMin`，Exact Output 的
+   `maximumAmountIn` 是否等于所有 plan 的最高 `maxAmountIn`，以及 fallback 顺序是否必须原样保留。
+   这些关系决定 UI 显示、allowance、BNB value 和本地响应校验，不能只根据当前样本推断。
+9. **child hints 的最终约束是什么？** 当前项目由 common tokens 与 `additionalBaseAddresses` 合并且没有
+   候选硬上限；V3 ABI 接收 hints 数组并可能同时覆盖输入、输出两侧 child。需明确 hint 数量、每个
+   `baseTokens` 数量、两侧 child 的顺序/去重、是否排除 WBNB/端点、Router/Factory/WBNB 白名单规则和
+   `CHILD_HINT_BUDGET` 的具体阈值；旧路径额外 100 BPS 是否彻底删除也需最终确认。
+10. **四内盘 explicit route 如何可信构造？** 需提供 FourMeme、OpenFour、Flap、Cheese 各自最终
+    `venueKey`、adapter 地址与 runtime/codehash、`protocolType`、`pool`、`fee`、`adapterData`、
+    `poolHops` 和 `routeHash` 规范，并确认前端只构造一个内盘 leg，还是还需拼普通 DEX/Native bridge
+    legs。还需确认毕业/迁移币应返回普通 best quote 还是确定性内盘错误；在规范到齐前不能复用旧
+    QuoteEngine 的 `hashRoute`。
+11. **Quote reason 和 Executor error 的最终机器映射在哪里？** `RouteFiErrorCatalog.zh-CN.json` 没有
+    `BAD_REQUEST`、`NO_EXECUTABLE_ROUTE`、`SEARCH_BUDGET_EXHAUSTED` 及 child reason，现仅在 Markdown
+    中列出部分值。请提供完整 `bytes32 reason -> 文案 -> 恢复动作` 的机器表，并确认未知 reason、
+    `AllPlansFailed(lastFailureSelector,lastFailureHash)` 以及字符串 revert 的上报/展示规则。
+12. **成交回执如何进入历史和监控？** 交易调用的 Solidity return values 无法从普通 receipt 直接读取，
+    Executor ABI 已提供 `ExecutionPlanSucceeded/Failed`。需确认前端是否必须解码成功事件，以
+    事件中的 `planIndex`、实际 `amountIn/amountOut` 回填交易历史和执行价，并用失败事件统计 fallback；同时
+    明确事件缺失、重复或未知 planHash 时是否把 receipt 视为异常。
+13. **payer、recipient 与 Native 退款的账户约束是什么？** 需确认前端是否必须强制
+    `request.payer == msg.sender == 当前钱包`、自定义 recipient 支持范围、Exact Output 多余 BNB 最终退给
+    payer 还是 msg.sender，以及 EIP-7702/智能合约钱包拒收退款时的产品处理；这些规则关系到
+    `BAD_REQUEST`、`BAD_RECIPIENT_DELTA` 和 `NativeRefundFailed`，ABI 本身没有说明。
+14. **历史 spender 是否继续展示？** 旧 RouteFi Executor、旧内盘聚合 Executor、child Router 和平台
+    官方 spender 的历史非零 allowance，是否继续在授权管理中作为“仅撤销”角色展示？无论结论如何，
+    升级都不会自动授权、迁移或撤销。
+15. **失败回退边界是否最终冻结？** 已确认内盘不得回退平台官方直连；还需确认普通 RouteFi 与 child
+    的 Unified V3 `ok=false`、预执行失败或链上执行失败也一律不得自动回退旧 V1/旧 Router。本计划建议
+    三类路径统一禁止运行时跨版本回退，只允许完整 BSC Profile 的人工版本级回滚。
+16. **最终资料包需先消除两处一致性问题。** manifest 声明的 START_HERE 路径
+    `bsc-v1-567636-to-unified-v3-frontend-migration-zh-CN.md` 在目录中不存在；现有
+    `README-START-HERE.md` 内容 hash 与 manifest 记录相同，应确认只是重命名还是缺包。另外错误说明首行
+    仍标为 `DARK_DEPLOYED_CANARY_PASS_PAUSED`，但机器配置和 README 标为生产已启用、未暂停；请合约方
+    发布状态一致、hash 可复核的最终包后再冻结实现基线。
 
 ## 17. 文档维护
 
