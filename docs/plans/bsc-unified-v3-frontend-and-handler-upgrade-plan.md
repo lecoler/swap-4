@@ -82,8 +82,10 @@ V3 依赖后继续使用。
 - 不在 QuoteFacade、Executor、新 Handler 未完成部署门禁前执行真实签名交易；
 - 不在用户未逐次明确确认时部署、充值、授权、签名或广播。
 
-新旧 Quote/Executor 的 request、route、bundle 和 calldata 不能在同一笔交易中混用。运行时不得在
-V3 提交失败后静默改用旧 V1 Executor；回滚只能作为版本级原子切换执行。
+新旧 Quote/Executor 的 request、route、bundle 和 calldata 不能在同一笔交易中混用。已确认：普通
+RouteFi、内盘和 child 任一 V3 报价、预执行或链上执行失败后，均不自动回退旧 V1、旧 Router 或平台
+官方直连，直接展示解码后的错误信息。用户修正条件或主动重试时必须重新报价；生产回滚只能作为
+完整 BSC Profile 的人工版本级原子切换执行。
 
 ## 4. 总体架构
 
@@ -314,10 +316,14 @@ bundle 自身包含多个固定 plans，仍按 V3 Executor 的合约语义依次
 
 Exact Input：
 
-- 预估到账：首选 plan 的 `expectedUserAmountOut`；
+- 税前预估到账：首选 plan 的 `expectedUserAmountOut`；
 - 最少到账：`bundle.minimumUserAmountOut`；
 - required input/allowance：`request.amountIn`；
 - 提交 `userMinOut=bundle.minimumUserAmountOut`。
+
+已确认 `expectedUserAmountOut` 是税前预估值，不是 recipient 的税后实际到账。页面如直接展示该字段，
+必须按税前预估口径标识；不得把它解释为已包含买入税、卖出税、转账税或账户动态税。税后实际到账
+估算和税币风控继续由第 9 节待确认的独立能力负责。
 
 Exact Output：
 
@@ -340,8 +346,9 @@ V3 接管的三类路径统一使用已验证 Executor
 - BNB 输入不授权；
 - 新旧 spender allowance 不可互换。
 
-旧 RouteFi Executor、旧内盘聚合 Executor、child Router 和官方内盘 spender 的历史非零 allowance 是否
-继续作为“仅撤销”角色出现在授权管理中，列为待确认项。无论是否展示，升级不得自动发送撤销交易。
+已确认：旧 RouteFi Executor、旧内盘聚合 Executor、child Router 和官方内盘 spender 继续作为历史
+“仅撤销”角色显示在授权管理中，供用户主动检查并撤销遗留 allowance；它们不得再用于新授权或新交易。
+升级不得自动发送撤销交易，撤销仍需用户逐笔明确确认。
 
 ### 7.3 value 与 Gas
 
@@ -390,6 +397,10 @@ V3 接管的三类路径统一使用已验证 Executor
 相关动态税、黑白名单或其他账户级扣除，并据此调整有效滑点、重新取得可执行 bundle，或在扣除过高时
 阻止交易。它最终会影响最小接收值，但本身是一层账户级探测和风控机制。
 
+合约方已确认 `ExecutionPlanV2.expectedUserAmountOut` 是税前预估数量。因此它只能作为税前报价基线，
+不能替代账户实际到账模拟，也不能据此断言 QuoteFacade 已把代币税计入报价；
+`minimumUserAmountOut`/`userAmountOutMin` 则是由该报价和滑点形成的执行保护值，同样不是税后预估字段。
+
 2026-08-22 已针对用户指定的真实动态盈利税样本做双 RPC 只读验证：payer/recipient 为
 `0x489988D19a52A5a2f450F057F4ADEc9028a70edA`，卖出 BSC 代币
 `0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a` 到 BNB。代币 EIP-55 正确、runtime 非空，钱包当前为
@@ -431,13 +442,10 @@ EIP-7702 delegation marker。整个过程不签名、不广播、不改变主网
 三档输入中，Executor 返回值均与钱包实际余额增量逐 wei 相等，故该区块、该钱包、该路径实际观察到的
 输出转账税为 `0%`；用户所述约 `7%` 买入税没有在本次样本中实际触发。与此同时，QuoteFacade 预估值均
 比实际到账低约 `30.14%`（反向表述为实际到账比预估高约 `43.13%`），且实际到账均高于最小接收值。
-因此可以确认当前 V3 报价已经覆盖约 `7%` 的买入税风险，但不能说它是在“准确扣除 7% 后报价”：当前
-保护明显更保守，约 `30.14%` 的差额也不能在缺少 `behaviorFlags=7` 语义说明时全部归因于代币税。
-
-该结果意味着前端无需再为了这个买入样本额外扩大滑点或二次扣除 7%，否则会重复保护；但约 30% 的保守
-预估会显著压低 UI 展示数量。最终接管前仍需由合约方确认该差额是否为预期设计，并决定接受此展示口径，
-还是让 QuoteFacade 的 `expectedUserAmountOut` 更接近账户实际到账、仅由 `minimumUserAmountOut` 承担执行
-下限保护。
+结合合约方确认的字段语义，不能再把该结果表述为 V3 报价“已经包含约 7% 买入税”：本次实际没有触发
+买入税，`expectedUserAmountOut` 又明确是税前预估。约 `30.14%` 差额说明该税前报价在此路径上仍明显
+低于实际成交，不能在缺少 `behaviorFlags=7` 定义时归因于代币税。前端不得因为这一例重复增加 7% 保护，
+也不能据此删除通用税后到账探测；页面若展示该字段，必须明确它是税前预估。
 
 合约方随后提出约 30% 差额可能由本地验证传入的 `slippageBps` 导致。2026-08-22 又在固定区块
 `117399052`、`0.001 BNB` 输入下，对 `0`、`100`、`3000`、`5000 bps` 做了双 RPC 报价及 Executor
@@ -573,6 +581,10 @@ display-only 缓存需在性能测量后决定；即使后续保留，也不得�
 - 停止提交并上报：收费、依赖、模块或配置异常；
 - 更换 RPC：超时、429、5xx、Gas cap、missing trie、空响应；
 - 不自动重试：用户拒签、明确余额不足、确定性 token block 或重复广播风险。
+
+已确认所有失败分支都不启动旧 V1、旧 child Router 或平台官方直连作为替代执行路径；Quote `ok=false`、
+预执行失败和链上执行失败均直接展示对应错误信息。上面的“重新报价/修复参数/重新授权/更换 RPC”只描述
+错误后的用户恢复动作，不代表静默自动回退；用户选择继续时必须基于当前 V3 Profile 重新构造有效请求。
 
 `SEARCH_BUDGET_EXHAUSTED` 不能显示为“无流动性”；`AllPlansFailed` 也只表示固定计划执行失败，不能
 推断所有市场无流动性。错误日志不得包含私钥、RPC 凭据或秘密，但开发诊断应保留 chain、阶段、
@@ -733,10 +745,10 @@ BundleNotLive/expired、plan fallback 使用率、授权失败、Exact Input/Out
    短少 3%，Quote `ok=true` 但基础 1% 滑点不可执行。最终是继续保留浏览器账户模拟，采用独立高容差
    诊断 bundle 后重报最终 bundle，还是由新 Handler/V3 提供专用诊断？输入税、输出税、市场滑点同时
    存在时 Exact Input 与 Exact Output 的合并公式、向上取整规则、失败阻断条件和 80% 总上限也需冻结。
-2. **`expectedUserAmountOut` 的产品保证是什么？** ABI 把它放在每个 `ExecutionPlanV2` 中，参考文档要求
-   用 `plans[0].expectedUserAmountOut` 展示预估到账，但本地样本已分别出现比 recipient 实际余额增量低
-   约 30.14% 和高 3% 的情况。请合约方明确它是池端理论值、Executor 端预估值还是 recipient 税后预估；
-   同时提供 `behaviorFlags` 每一 bit 的完整定义，确认前端能否据此判断直达、税币、受限账户或展示口径。
+2. **`behaviorFlags` 的合约定义是什么？** `expectedUserAmountOut` 已确认是税前预估值，但 ABI 仍未说明
+   `behaviorFlags` 每一 bit 的含义。请提供完整 bitmask 定义，并确认前端能否据此判断直达、税币、
+   受限账户或其他只读/展示行为；当前同为 `behaviorFlags=7` 的样本既有 0% 差额，也有约 30% 差额，
+   前端不能自行猜测。
 3. **新 Handler 的最终职责和 ABI 是什么？** 需给出完整函数、tuple、错误、地址/依赖传入方式及部署
    结构，并逐项确认 Token/USD 科学计数价格、pool kind、route-aware 买/卖/转账税、四内盘税、child
    hints 价格能力的归属。特别需要解决未连接钱包仍需展示价格、但 V3 报价拒绝零 payer/recipient 的
@@ -786,13 +798,7 @@ BundleNotLive/expired、plan fallback 使用率、授权失败、Exact Input/Out
     `request.payer == msg.sender == 当前钱包`、自定义 recipient 支持范围、Exact Output 多余 BNB 最终退给
     payer 还是 msg.sender，以及 EIP-7702/智能合约钱包拒收退款时的产品处理；这些规则关系到
     `BAD_REQUEST`、`BAD_RECIPIENT_DELTA` 和 `NativeRefundFailed`，ABI 本身没有说明。
-14. **历史 spender 是否继续展示？** 旧 RouteFi Executor、旧内盘聚合 Executor、child Router 和平台
-    官方 spender 的历史非零 allowance，是否继续在授权管理中作为“仅撤销”角色展示？无论结论如何，
-    升级都不会自动授权、迁移或撤销。
-15. **失败回退边界是否最终冻结？** 已确认内盘不得回退平台官方直连；还需确认普通 RouteFi 与 child
-    的 Unified V3 `ok=false`、预执行失败或链上执行失败也一律不得自动回退旧 V1/旧 Router。本计划建议
-    三类路径统一禁止运行时跨版本回退，只允许完整 BSC Profile 的人工版本级回滚。
-16. **最终资料包需先消除两处一致性问题。** manifest 声明的 START_HERE 路径
+14. **最终资料包需先消除两处一致性问题。** manifest 声明的 START_HERE 路径
     `bsc-v1-567636-to-unified-v3-frontend-migration-zh-CN.md` 在目录中不存在；现有
     `README-START-HERE.md` 内容 hash 与 manifest 记录相同，应确认只是重命名还是缺包。另外错误说明首行
     仍标为 `DARK_DEPLOYED_CANARY_PASS_PAUSED`，但机器配置和 README 标为生产已启用、未暂停；请合约方
