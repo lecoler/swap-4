@@ -471,6 +471,24 @@ EIP-7702 delegation marker。整个过程不签名、不广播、不改变主网
 进一步说明它不是前端统一传入 `slippageBps` 所造成的全局报价现象。`0.0001 BNB` 样本的 plan 0 同样
 返回 `behaviorFlags=7` 但差额仍为 `0%`，所以也不能仅凭 flag 数值解释约 30% 差额。
 
+同日继续用相同 payer/recipient 验证 BNB→`0xC6Bff31BbFa84d3c05AD61D8Ec47bE8B31517777`。
+该地址 EIP-55 正确，runtime 是 45 字节 EIP-1167 minimal proxy，implementation 为
+`0x024f18294970B5c76c0691b87f138A0317156422`；两个 RPC 均确认 proxy 与 implementation runtime
+非空且 codehash 一致。固定区块 `117401283` 的双 RPC 结果如下：
+
+| BNB 输入 | plan 0 `expectedUserAmountOut` | Executor 返回 | 相对预估短少 |
+| ---: | ---: | ---: | ---: |
+| `0.0001` | `25.248732996297951298` | `24.491271006409012760` | `3.00%` |
+| `0.001` | `252.485399946718372004` | `244.910837948316820844` | `3.00%` |
+| `0.01` | `2524.661014068204105822` | `2448.921183646157982648` | `3.00%` |
+
+三档金额均不存在约 30% 偏差，而是精确的 `3%` 短少。`slippageBps=299` 时三档只读执行均以
+`AllPlansFailed` 回滚，底层 selector `0xbb2875c3` 对应 `InsufficientOutput()`；`slippageBps=300` 时均
+成功且 Executor 返回仅比最小接收多 `1 wei`，`301` 和 `500 bps` 也成功。因此该样本的
+`expectedUserAmountOut` 是扣除 3% 前的预估，至少需要 300 bps 才能覆盖本次输出扣除；如果前端默认
+仅传 100 bps，报价虽为 `ok=true`，实际提交仍会全部失败。该结果需要纳入税币自动滑点/阻断矩阵，不能
+仅依据 QuoteFacade `ok=true` 判断 bundle 可执行。
+
 当前 BSC RouteFi Exact Input 会用旧 Executor、固定 Route 和 `userMinOut=1` 对实际钱包账户执行只读
 模拟，计算账户相关动态扣除。V3 bundle 会绑定 request、slippage、保护值和 hash，不能假定允许把
 `userMinOut` 改为 `1`。
@@ -690,8 +708,8 @@ BundleNotLive/expired、plan fallback 使用率、授权失败、Exact Input/Out
 以下问题按顺序讨论，确认后把答案直接写回对应章节并移除“待确认”状态：
 
 1. 已测卖出动态盈利税样本的 V3 预估比执行返回低约 13%，买入样本的 V3 预估比钱包实际到账低约
-   30.14%，且买入时所述约 7% 税没有实际触发。是否接受该保守展示口径并取消旧 V1 的额外账户模拟；
-   还是先要求合约解释 `behaviorFlags=7` 和约 30% 差额、让预估更贴近实际到账后再确认接管？
+   30.14%，且买入时所述约 7% 税没有实际触发；另一买入样本实际短少 3%，Quote `ok=true` 但 1% 滑点
+   执行失败。是否继续保留账户模拟并据实重报 bundle；还是由 V3/新 Handler 提供通用税币诊断后再取消？
 2. 正税率 Exact Output 直接采用 V3 Exact Output，还是继续转换为独立 V3 Exact Input bundle？
 3. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
 4. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
