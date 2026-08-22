@@ -60,6 +60,7 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
 | V3 多 plan | Executor 在同一笔 bundle 交易内依次尝试多个 plan 属合约内部执行，不是前端跨系统回退 |
 | `expectedUserAmountOut` | 已含 RouteFi 0.8% fee 和配置中的方向性 expected transfer tax，不含用户 slippage；仍不等于账户动态税后的保证到账 |
 | Exact Input 最少到账 | 每 plan 为 `floor(expected × (10000-slippageBps)/10000)`；bundle 取所有 plan 的最小值并作为 `userMinOut` |
+| 30% 容差 | 合约没有隐藏的固定 30% 容差；只有调用方传入 `slippageBps=3000` 才产生 70% 的 plan 下限，正常 `100` 只扣 1% |
 | Exact Output | 直接调用 `quoteBestExactOutputV3` / `swapExactOutputWithBundle`，不转为 Exact Input |
 | Exact Output 最多支付 | 使用 `bundle.maximumAmountIn`，同时作为 `userMaxAmountIn`、BNB value 和 ERC-20 allowance 上限 |
 | 默认新 spender | 普通、child、OpenFour/Flap/Cheese 内盘及普通买入使用 `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4`；旧 allowance 不继承 |
@@ -67,7 +68,7 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
 | 历史 spender | 继续在授权管理中显示，但只用于用户主动撤销，不得用于新授权或新交易 |
 | 自动撤销 | 升级不自动迁移或撤销任何 allowance |
 | 路径测税 | `UnifiedV3TaxSimulator` 测量 V6 expected 未覆盖的 A→B 路径执行残差，用于 Exact Input 自动滑点保护，不重复叠加已配置税，也不宣称是 B 的纯买入税 |
-| 测税路由 | Simulator 不写死路由、QuoteFacade、Executor、venue 或 adapter；由前端传入为 Simulator 身份单独取得且已生效的 V3 request/bundle |
+| 测税路由 | Simulator 不写死路由、QuoteFacade、Executor、venue 或 adapter；用户 bundle 不能复用。当前 ABI 又不能把普通/child 固定 route 换 payer 重报，必须新增诊断报价入口后才能严格复用用户路径 |
 | payer / recipient | 执行时强制 `request.payer == msg.sender == 当前钱包`；recipient 可不同，Native recipient 必须可接收 BNB |
 | Native Exact Output 退款 | 多余 BNB 退回 `msg.sender`/payer；拒收时以 `NativeRefundFailed` 失败 |
 | 最终预执行 | 最新钱包身份重报后，对最终完全相同的 `from/to/data/value` 先 `eth_call`，成功后才能 `estimateGas` |
@@ -109,10 +110,11 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
    RouteFi 0.8% fee 和配置方向税，不包含用户滑点。最少到账使用 `bundle.minimumUserAmountOut`。Exact Output
    显示 `request.amountOut` 和首选 plan 的 `requiredAmountIn`，最多支付使用 `bundle.maximumAmountIn`。
    前端不得再次扣税、fee、slippage、旧 FST 10% 或 child 100 BPS，也不得手工 tax gross-up。
-8. **执行可选税务诊断。** 只针对 V6 expected 未覆盖的 A→B 执行残差使用 TaxSimulator；以 Simulator
-   身份、复用前端报价路径重新取得独立 live bundle，并覆盖用户 bundle 可能执行的全部 plan。形成最终有效
-   滑点后重新获取用户 bundle；route 集合变化时有限重测，不能把配置税重复加入滑点。真实账户动态税仍按
-   第 10 节待确认策略执行。
+8. **执行可选税务诊断。** 只针对 V6 expected 未覆盖的 A→B 执行残差使用 TaxSimulator。Simulator 必须使用
+   自己作为 payer/recipient 的独立 live bundle；当前 ABI 的普通/child best quote 可以独立取得，但不能保证
+   与用户全部 plan 的 route 相同，`quoteExplicitExactInputV2` 也不能为普通/child 固定 route 重报。因此正式
+   接入前需要第 10 节所述诊断报价入口；否则 route 集合不完全一致时只能把测税标记为 unavailable。形成最终
+   有效滑点后重新获取用户 bundle，不能把配置税重复加入滑点。真实账户动态税仍按第 10 节待确认策略执行。
 9. **授权门禁。** ERC-20 Exact Input 按 `request.amountIn`、Exact Output 按
    `bundle.maximumAmountIn` 检查 allowance；默认 spender 是 V6 Executor，BNB 不授权。FourMeme 受限曲线币
    卖出例外：通过 Helper 获取实际版本/Manager，只向该 Manager 精确授权本次数量，交易 target 仍是 V6
@@ -135,7 +137,7 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
 | --- | --- | --- |
 | 普通 RouteFi | V1 best route + 固定 route 高频刷新；旧 Executor | V3 best bundle 生命周期；统一 Executor |
 | 普通 Exact Output 税币 | 正税率时转换为税补偿 Exact Input | 直接 V3 Exact Output；配置税、fee、取整和保护由 V6 报价处理，前端不手工 gross-up |
-| 账户实际到账 | 旧 route 使用 `userMinOut=1` 做账户只读模拟 | TaxSimulator 保护 V6 expected 未覆盖残差；真实账户动态税仍需独立浏览器保护或阻断 |
+| 账户实际到账 | 旧 route 使用 `userMinOut=1` 做账户只读模拟 | V6 拒绝该做法；TaxSimulator 只保护通用残差，真实账户需宽诊断 bundle 的浏览器模拟或阻断 |
 | child 路由 | 独立 V2 Routing Handler 选 path，向 Router 授权和提交 | Token List 投影 child hints，统一 QuoteFacade/Executor |
 | 内盘 | 独立聚合器，并保留部分平台官方执行能力 | explicit route + Unified V3；禁止官方 fallback |
 | 手续费 | request/cache/details 携带 `feeMode` | V6 expected 已计 RouteFi 0.8% fee；详情字段的 token/decimals 映射仍需确认 |
@@ -463,10 +465,13 @@ residualExecutionShortfallBps =
 `plans[0]`。该值只反映 V6 expected 未覆盖的残余短缺；不能把 V6 已配置税再次加入滑点，也不得在 UI、
 缓存或埋点中命名为“B 买入税”。实际增量不低于 expected 时按 0 处理；取整方向向上，避免低估保护值。
 
-当前 V1 还会用固定 route、`userMinOut=1` 对真实账户做只读模拟。V3 bundle 绑定 request、slippage、保护值
-和 hash，不能直接照搬。Simulator 使用自身作为 payer/recipient，无法覆盖真实钱包相关的盈利动态税、
-白名单、黑名单或账户额度；因此它只提供通用路径残差证据，账户相关风险仍由浏览器真实账户模拟或明确
-阻断策略处理。不得把 expected 或 Simulator 通用结果宣称为真实账户保证到账。
+当前 V1 会用固定 route、`userMinOut=1` 对真实账户做只读模拟，但 V6 本地实测把同一 bundle 的外层
+`userMinOut` 改成 `1` 会以 `InvalidBundle` 拒绝；只有传入 `bundle.minimumUserAmountOut` 才能执行。因此旧方式
+不能直接迁移。浏览器若继续做真实账户动态税诊断，需要先以明确的诊断滑点取得独立 bundle、使用该 bundle
+绑定的 minimum 做真实 `from` 的 `eth_call`，再按实际余额增量计算有效滑点并取得最终用户 bundle；诊断滑点
+上限、超过上限时阻断、route 变化重测和缓存策略仍需在第 10 节冻结。Simulator 使用自身作为 payer/recipient，
+无法覆盖真实钱包相关的盈利动态税、白名单、黑名单或账户额度，只能提供通用路径残差证据。不得把 expected
+或 Simulator 通用结果宣称为真实账户保证到账。
 
 ## 8. 授权、提交与错误
 
@@ -567,6 +572,12 @@ Unified V3 best quote 不适合作为单次链上批量价格源：同一固定�
 后续项返回 `NO_EXECUTABLE_ROUTE`，甚至让同区块候选 plan 集合不同。因此 ABI 应提供单 token 方法，逐项
 失败隔离由前端 JSON-RPC Batch 完成，不能保留当前 Handler“合约内循环最多 20 个 RouteFi 报价”的实现。
 
+2026-08-23 进一步用 state override 注入最小辅助合约验证：辅助合约以普通 `CALL` 嵌套调用 QuoteFacade，
+在两个 RPC、同一区块均成功返回 3 plans；从返回的单腿 V3 route 读取 pool runtime、非零 liquidity 和 slot0
+后可计算 spot，证明单 token `RouteFiPriceLensV1` 的调用方式可行。相反，当前已部署 Handler 仅把其旧
+`RouteFiContracts` 参数替换成 V6 地址时，RouteFi USDT 价格返回 `UNAVAILABLE/NONE/0`，说明不能只换地址，
+必须实现 V6 request/bundle ABI。报价返回的 `expectedUserAmountOut` 仍不得直接当作 spot。
+
 当前活动 FourMeme/OpenFour/Flap 样本直接调用 `quoteBestExactInputV2` 均返回 `NO_EXECUTABLE_ROUTE`，证明
 内盘价格仍必须读取平台状态再用 BNB/USD 或募集币 USD 换算，不能退化为普通 best quote。V6 允许 Router
 下，当前项目 child fixture 的 WithChildHints 报价已成功并返回连续的两段 V2 legs，child Token/USD 可复用
@@ -586,7 +597,13 @@ attemptGasLimit
 ```
 
 传入已生效 bundle 可以规避“合约内部现报价、但 `validAfterBlock` 尚未到达，无法在同一调用中执行”的问题。
-用户交易 bundle 绑定真实钱包身份，不能直接复用；必须为 Simulator 身份单独报价。推荐路径复用流程为：
+用户交易 bundle 绑定真实钱包身份，不能直接复用；本地把用户 bundle 经辅助合约转发给 Executor 时稳定以
+`InvalidBundle` 失败，必须为 Simulator 身份单独报价。
+
+当前 V6 还缺少严格路径复用能力：将普通 best quote 或 WithChildHints 返回的 `mainRoute` 换成 Simulator
+身份调用 `quoteExplicitExactInputV2`，两个 RPC 均返回 `NO_EXECUTABLE_ROUTE`。因此下面的路径复用流程是
+TaxSimulator 的目标协议，必须先由合约方增加“指定已有 route + 新 payer/recipient”的 Exact Input 诊断
+报价入口，或提供语义等价的已验证方法；不能基于现有 ABI 假装已经可用：
 
 1. 从当前用户预览 bundle 的全部可执行 plan 提取并去重 `mainRoute.routeHash`，不能只测 `plans[0]`；
 2. 分别用相同 route 为 Simulator 身份重新取得 Exact Input 诊断 bundle；
@@ -605,6 +622,11 @@ attemptGasLimit
 以隔离 BNB→A 种子路径的扣减。A 为 BNB 时跳过 seed。若 A 无法 Exact Output seed，则返回
 `SEED_UNSUPPORTED`，不在 Simulator 长期预存任意代币。结果按第 7.3 节定义为整条 A→B 相对 V6 expected
 的未覆盖残差，服务于 Exact Input 自动滑点，不重复计算配置税，也不拆解或宣称单独的 B 买入税。
+
+上述“Exact Output seed → 精确授权固定 A → A→B Exact Input → 余额增量测量”执行机制本身已经通过
+state override 只读验证：两个 RPC 上均完成 BNB→USDT 固定种子和 USDT→动态税样本的连续 V6 执行，Executor
+返回值与 Simulator 实际余额增量一致，调用结束未广播也未保留 allowance/余额。该结果只证明执行与测量
+机制可行，不解决前述普通/child 固定 route 重报缺口。
 
 单币转账税使用独立入口：seed 固定 token 数量后，向独立 `TaxProbeReceiver` 转账并比较余额增量。
 Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验其 runtime/codehash，不能接受页面或用户任意
@@ -635,11 +657,14 @@ Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验�
 本节只保留尚未解决、会影响实现或验收的事项；已经由 V6 资料冻结的规则均已并入第 1.3 节执行流和对应
 专项章节。
 
-1. **辅助合约最终契约：** PoolClassifier、各价格 Lens、TaxSimulator 的 ABI、错误、单项 gas 上限、
-   schema/cache identity 和部署地址是什么？`quoteExplicitExactInputV2` 能否把普通 RouteFi 与 child 的
-   `mainRoute` 按 Simulator 身份重新报价；若不能，需要“指定 route + 新 payer/recipient”的诊断入口。
+1. **辅助合约最终契约与诊断报价入口：** PoolClassifier、各价格 Lens、TaxSimulator 的 ABI、错误、单项
+   gas 上限、schema/cache identity 和部署地址是什么？已确认 `quoteExplicitExactInputV2` 不能把普通 RouteFi
+   或 child 的 `mainRoute` 按 Simulator 身份重新报价；合约方需要提供“指定 route + 新 payer/recipient”的
+   Exact Input 诊断入口，并明确普通、child、内盘与多 plan 的支持范围，否则严格路径测税不得上线。
 2. **税务残差与账户风险：** 冻结“V6 未覆盖残差 + 用户市场滑点”的合并/封顶、缓存有效期、重测阈值；
-   决定真实账户动态税由浏览器真实身份模拟还是直接阻断。不得把已配置 expected tax 或 0.8% fee 再叠加。
+   决定真实账户动态税采用“宽诊断滑点 bundle → 真实身份 `eth_call` → 最终滑点重报”还是直接阻断，并冻结
+   诊断滑点上限、失败语义与 route 变化策略。旧 `userMinOut=1` 已确认不可用；不得把已配置 expected tax 或
+   0.8% fee 再叠加。
 3. **收费详情映射：** `feeAnchor`、`feeSettlement`、`sourceFeeAmount`、`expectedSettledFee`、
    `feeAmountOutMin` 分别使用什么 token/decimals，以及如何映射现有详情、历史和 cache identity。
 4. **内盘毕业状态：** explicit route 结构已经冻结并通过本地双 RPC 报价验证；仍需确定平台 runtime 显示
@@ -697,7 +722,8 @@ Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验�
 
 - 开发 PoolClassifier、价格 Lens、UnifiedV3TaxSimulator、Harness、部署和 funded 门禁；
 - 接入默认 ROUTEFI 分类、分 reader 价格和 A→B 未覆盖执行残差；
-- 使用前端所选 route 为 Simulator 身份生成独立 live bundle，不在 Simulator 内发现或写死路由；
+- 合约方补齐指定 route 的诊断报价入口后，为 Simulator 身份生成独立 live bundle；不得复用用户 bundle，
+  也不得在 Simulator 内发现或写死路由；
 - 接入 Exact Input 自动滑点，并保留真实账户动态税的独立保护；
 - Exact Output 直接消费 V6 报价保护值，不做前端税率 gross-up。
 
@@ -831,6 +857,22 @@ BSC 状态完成两个公开 RPC 的只读交叉复核：
   16 个 explicit quote case/节点；全部 `ok=true`、返回一个 plan，本地规范 `routeHash` 与返回
   `mainRoute.routeHash` 逐值一致，普通段与内盘 leg 首尾连续且总 hops 为 1～3；
 - `internalMarketRoute.ts` 已通过独立 TypeScript `--noEmit` 类型检查；示例路径和校验和格式问题仍按第 10 节修正。
+- 固定区块 `117471817` 上再次用两个 RPC 复核 BNB→USDT：`slippageBps=0/100/3000` 的三组报价具有相同
+  route 和相同 `expectedUserAmountOut`，每个 plan 的 min 均严格满足公式；只有传入 `3000` 时才得到 70%
+  下限，合约不存在隐藏 30% 容差。零 payer 调用返回 `ok=false/BAD_REQUEST`；同一非零 payer 请求从 EOA 与
+  已部署合约地址调用的完整返回逐字节一致，说明报价调用者不必等于 payer；
+- state override 辅助合约可以嵌套取得以自身为 payer 的 V6 best quote，并成功执行自身 bundle；把真实用户
+  bundle 经辅助合约提交则以 `InvalidBundle` 失败。普通和 child 的现成 `mainRoute` 换 Simulator payer 调用
+  `quoteExplicitExactInputV2` 均返回 `NO_EXECUTABLE_ROUTE`，因此严格路径测税仍缺专用诊断报价入口；
+- 真实 payer 的 V6 Executor 只读模拟中，外层 `userMinOut=1` 返回 `InvalidBundle`，改用同一 bundle 绑定的
+  `minimumUserAmountOut` 后成功并返回实际 amountOut。旧 V1 动态滑点模拟不能原样复用，但以宽诊断 bundle
+  先模拟、再按实际结果取得最终 bundle 的机制可行；
+- 最小 TaxSimulator Harness 在两个 RPC 均完成 BNB→动态税样本、转账余额差，以及“BNB→固定 USDT Exact
+  Output seed → 精确授权 → USDT→样本 Exact Input”的连续测量；Executor 返回 amountOut 与余额增量一致。
+  当前样本的 V6 expected 已覆盖执行结果，残差和单币转账税均为 0，这不是对其他账户/路径零税的推断；
+- 最小 PriceLens Harness 嵌套 quote 成功，并从返回 V3 pool 的 runtime、非零 liquidity 和 slot0 算出 spot；
+  当前旧 Handler 仅替换为 V6 QuoteFacade/Executor 后，价格返回 `UNAVAILABLE/0`，测税在 BUY 阶段返回空结果，
+  证明辅助合约能力可重建，但不能复用旧 Handler ABI 或只更换地址。
 
 上一部署的零地址、动态税和 Exact Output 探针仅保留在 Git 历史中，不再混入当前 V6 计划或作为字段语义
 依据。
