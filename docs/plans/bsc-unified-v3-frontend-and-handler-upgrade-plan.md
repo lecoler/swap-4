@@ -1,9 +1,10 @@
 # BSC Frontend-Controlled Limits V6 前端与辅助合约全量升级计划
 
-更新时间：2026-08-22
+更新时间：2026-08-23
 
-状态：V6 资料包、部署与核心执行协议已完成本地审查；总体范围和已确认产品规则已经冻结，剩余辅助合约、
-内盘 explicit route、税务残差和产品展示问题仍需按第 10 节逐项确认，确认完成前不进入生产实现。
+状态：V6 部署、核心执行协议和四内盘 explicit route 已完成本地审查；总体范围和已确认产品规则已经冻结，
+剩余辅助合约、税务残差、毕业状态、产品展示和资料包集成问题仍需按第 10 节逐项确认，确认完成前不进入
+生产实现。
 
 本文以当前项目实现为基线，不把 `docs/tmp/START_HERE.md` 直接视为开发要求。`docs/tmp/` 只用于核对
 新合约 ABI、部署地址、selector、错误和能力；最终前端行为以本文已确认规则为准。
@@ -21,6 +22,9 @@
 - [`../tmp/bsc-frontend-limits-v6-contract-spec-zh-CN.md`](../tmp/bsc-frontend-limits-v6-contract-spec-zh-CN.md)
 - [`../tmp/bsc-frontend-limits-v6-frontend-config.json`](../tmp/bsc-frontend-limits-v6-frontend-config.json)
 - [`../tmp/bsc-frontend-limits-v6-runtime-profile.json`](../tmp/bsc-frontend-limits-v6-runtime-profile.json)
+- [`../tmp/bsc-frontend-limits-v6-internal-explicit-route-zh-CN.md`](../tmp/bsc-frontend-limits-v6-internal-explicit-route-zh-CN.md)
+- [`../tmp/bsc-frontend-limits-v6-internal-explicit-route-profile.json`](../tmp/bsc-frontend-limits-v6-internal-explicit-route-profile.json)
+- [`../tmp/internalMarketRoute.ts`](../tmp/internalMarketRoute.ts)
 - [`../tmp/manifest.json`](../tmp/manifest.json)
 - [`../tmp/abis/RouteFiBscUnifiedQuoteFacadeV3.json`](../tmp/abis/RouteFiBscUnifiedQuoteFacadeV3.json)
 - [`../tmp/abis/RouteFiBscUnifiedBundleExecutorV3.json`](../tmp/abis/RouteFiBscUnifiedBundleExecutorV3.json)
@@ -58,7 +62,8 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
 | Exact Input 最少到账 | 每 plan 为 `floor(expected × (10000-slippageBps)/10000)`；bundle 取所有 plan 的最小值并作为 `userMinOut` |
 | Exact Output | 直接调用 `quoteBestExactOutputV3` / `swapExactOutputWithBundle`，不转为 Exact Input |
 | Exact Output 最多支付 | 使用 `bundle.maximumAmountIn`，同时作为 `userMaxAmountIn`、BNB value 和 ERC-20 allowance 上限 |
-| 统一新 spender | `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4`；旧 allowance 不继承 |
+| 默认新 spender | 普通、child、OpenFour/Flap/Cheese 内盘及普通买入使用 `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4`；旧 allowance 不继承 |
+| FourMeme 卖出特例 | 受限曲线币卖出由 Helper 解析实际 Manager，仅对该 Manager 精确授权本次数量；交易 target 仍为 V6 Executor，不能无限授权，且该路径要求 EOA |
 | 历史 spender | 继续在授权管理中显示，但只用于用户主动撤销，不得用于新授权或新交易 |
 | 自动撤销 | 升级不自动迁移或撤销任何 allowance |
 | 路径测税 | `UnifiedV3TaxSimulator` 测量 V6 expected 未覆盖的 A→B 路径执行残差，用于 Exact Input 自动滑点保护，不重复叠加已配置税，也不宣称是 B 的纯买入税 |
@@ -77,22 +82,26 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
    `0x2165A297b7b9b3Be8ACC003A2117FdB3a3D670D1`、Executor/approval spender
    `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4`、ABI、错误表、runtime codehash、Registry authorization、
    routing version 和 Exact Input/Output config hash。任一身份或运行时门禁不匹配时禁用 BSC V6，不允许
-   局部使用新旧配置；发布构建还必须通过 manifest 中 13 个文件的 SHA-256 完整性检查。
+   局部使用新旧配置；发布构建还必须通过最终 manifest 的全文件 SHA-256 完整性检查。当前补充包尚未把
+   3 个 explicit route 文件纳入 manifest，见第 10 节，修正前不得把资料包视为完整发布输入。
 2. **钱包门禁。** 未连接钱包时不询价、不使用零地址或缓存 bundle，到账区域提示连接钱包。连接后使用当前
    钱包作为 `payer`，默认 `recipient=payer`；切账户、网络或 recipient 后立即清空 request、bundle 和
    FinalQuote。执行时必须满足 `request.payer == msg.sender == 当前钱包`。
 3. **分类交易模式。** 先读取 Token List 的 child 元数据；否则调用 PoolClassifier 识别已知内盘。检测异常、
    结果冲突或未知类型统一归类 `ROUTEFI`，继续普通 V6 询价；这是分类默认值，不是失败 fallback。
 4. **构造请求并选择报价入口。** `slippageBps` 只允许 `0..9999`。普通使用 best quote，child 使用
-   WithChildHints，四内盘使用 explicit Exact Input；内盘禁止 Exact Output 和下方输入框编辑。child 只传
-   1～2 个有效 hints，每个 1～8 个 baseTokens，双侧笛卡尔积不超过 8；空 hints 改走普通入口。
+   WithChildHints。四内盘先从平台 runtime 读取实际募集边界，再用普通 V6 best quote 发现所需普通段，买入
+   把唯一 `INTERNAL_MARKET` leg 放在末尾、卖出放在首位，计算规范 `routeHash` 后调用 explicit Exact Input；
+   内盘禁止 Exact Output 和下方输入框编辑。child 只传 1～2 个有效 hints，每个 1～8 个 baseTokens，双侧
+   笛卡尔积不超过 8；空 hints 改走普通入口。
 5. **取得并校验完整 bundle。** `ok=true` 后仍校验 request 身份、bundle/plan/route hash、路由连续性、最多
    3 plans、配置身份、routing version、区块窗、deadline 和保护值。Exact Input 的 `venueConfigHash` 必须
    匹配 `currentExecutionConfigHash()`，Exact Output 必须匹配 `currentExactOutputExecutionConfigHash()`，
    routing version 必须匹配 RoutingGraphRegistry。`behaviorFlags` bit 0/1/2/4 分别表示
    `V2_DIRECT_INPUT`、`V2_REFRESH_RESERVES`、`EMPTY_CODE_OUTPUT_FALLBACK`、`INTERNAL_DIRECT_INPUT`，bit 3
    保留且不得设置；这些位不参与税率、风险或报价计算。Exact Input 保持 expected 降序，Exact Output 保持
-   required input 升序，两者需要时都保留 child 最后 fallback；不得重排 plans。
+   required input 升序，两者需要时都保留 child 最后 fallback；不得重排 plans。explicit route 只是报价输入，
+   最终执行必须原样使用 QuoteFacade 返回的 bundle，不能把输入 route 自行拼进交易。
 6. **应用时间窗与配置刷新。** block/deadline 都按闭区间处理；标准报价窗为 120 blocks、deadline 为报价
    时间加 180 秒、最大 block span 为 160。剩余不足 3 blocks 或 15 秒立即重报。config hash 不覆盖全部
    TokenSafety、Behavior 和 ExpectedTax 变化，因此即使 hash 未变，提交前也必须重新取得最新报价。
@@ -105,8 +114,9 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
    滑点后重新获取用户 bundle；route 集合变化时有限重测，不能把配置税重复加入滑点。真实账户动态税仍按
    第 10 节待确认策略执行。
 9. **授权门禁。** ERC-20 Exact Input 按 `request.amountIn`、Exact Output 按
-   `bundle.maximumAmountIn` 检查对新 Executor 的 allowance；BNB 不授权。授权 receipt 后旧 bundle 必须废弃
-   并从第 4 步重报。历史 spender 只展示和撤销，不用于新授权或新交易。
+   `bundle.maximumAmountIn` 检查 allowance；默认 spender 是 V6 Executor，BNB 不授权。FourMeme 受限曲线币
+   卖出例外：通过 Helper 获取实际版本/Manager，只向该 Manager 精确授权本次数量，交易 target 仍是 V6
+   Executor。授权 receipt 后旧 bundle 必须废弃并从第 4 步重报。其余历史 spender 只展示和撤销。
 10. **构造唯一 FinalQuote。** Exact Input BNB value 为 `request.amountIn`；Exact Output BNB value 必须等于
     `bundle.maximumAmountIn`；ERC-20 输入 value 为 0。Native 输出 recipient 必须可接收 BNB；Exact Output
     多余 BNB 退给 `msg.sender`/payer，拒收以 `NativeRefundFailed` 原子回滚。
@@ -131,7 +141,7 @@ BSC 当前单体 Handler 不再原样升级，改为 `PoolClassifier`、价格 L
 | 手续费 | request/cache/details 携带 `feeMode` | V6 expected 已计 RouteFi 0.8% fee；详情字段的 token/decimals 映射仍需确认 |
 | Handler | BSC Handler v5 + 独立 V2 Routing Handler | 拆分 PoolClassifier、价格 Lens、UnifiedV3TaxSimulator；前端 Profile 组合能力 |
 | executable cache | V1 route、child path、内盘 route 有各自缓存 | 完整 V3 request/bundle 仅保存在页面内存 |
-| 授权 | 多个 Executor、Router、平台 spender | 新交易统一授权 V3 Executor；历史 spender 只撤销 |
+| 授权 | 多个 Executor、Router、平台 spender | 默认授权 V3 Executor；FourMeme 受限卖出精确授权实际 Manager；其余历史 spender 只撤销 |
 
 本轮不合并现有三个 UI SwapMode，不重写 Swap 页面、通知、历史或钱包状态机。模式识别、选币约束、
 平台详情和税率来源可复用，但底层报价、bundle、FinalQuote、spender 和提交协议统一到 V3。
@@ -294,6 +304,7 @@ abiVersion / configVersion / quoteMethod
 tokenIn / tokenOut / quoteSide / amount
 payer / recipient / slippageBps
 tokenListVersion / childHintsHash / internalCapabilityRevision
+approvalSpender / fourMemeManagerVersion
 bundleHash / validAfterBlock / validUntilBlock / deadline
 ```
 
@@ -358,8 +369,32 @@ child 保留 Exact Input 与 Exact Output。V6 约束为 1～2 个 hints、每�
 - 报价、bundle、预执行或交易失败后都不走平台官方直连；
 - V3 bundle 内部多 plan 尝试不视为平台 fallback。
 
-在 venueKey、adapter、adapterData、routeHash、Native/WBNB 和 poolHops 规范未冻结前，禁止复用旧内盘
-QuoteEngine 的 `hashRoute` 拼装 V3 数据。
+explicit route 已冻结为以下结构：
+
+- 四平台 `protocolType=7`、`fee=0`、内盘 leg `poolHops=1`，共同 Adapter 为
+  `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323`；`pool` 必须是当前内盘发行币合约，不能填 Pair、Manager、
+  Portal、Core、Router 或 fundManager；
+- FourMeme、OpenFour、Flap、Cheese 分别使用固定 venueKey
+  `0x1194109d37095eec9216da62c7ee832726559c50d371c709efddaba80a1cb0a8`、
+  `0x73400a1b8d142e50760f0154ae7cf6d3738ba0e0f7449d6f1a1e520d19c36b5b`、
+  `0x201cecf05815d0e6dddbb4ce6128a3b982527e622bf5b026a7e1a5db3ec5e71a`、
+  `0x631cbfeb5774c37aa168cdcdbc162bff73e1e58d79286f9b669f7802316afa77`；
+- FourMeme、Flap、Cheese 的 `adapterData=0x`；OpenFour 固定用
+  `abi.encode(uint256 options, bytes proof)`，无 proof 时规范值为 `abi.encode(0, bytes(""))`，不能与 `0x`
+  混用。proof 必须绑定本次 token、trader/Adapter 和 options；
+- route 必须有且只有一个内盘 leg、总 pool hops 不超过 4、逐腿连续；买入为“普通段 + 内盘 leg”，卖出为
+  “内盘 leg + 普通段”。普通段从当前 V6 best quote 的首选可执行 route 取得，再与内盘 leg 合成并重新计算
+  `routeHash`；不得把旧聚合器缓存 route 当成当前强制赢家；
+- `routeHash` 使用文档规定的逐腿 `abi.encode` fold，包含 adapterData hash 和所有零字段，禁止 packed encoding、
+  JSON hash 或把 venueKey 当 routeHash；
+- 外部 request 用零地址表示 BNB，route 内部边界使用 WBNB
+  `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c`。不增加 `NATIVE_BRIDGE` leg 或 pool hop，wrap/unwrap 由
+  Executor 处理；
+- QuoteFacade 返回的 bundle 是唯一执行事实，输入 `explicitRoute` 不能直接提交或自行替换 bundle 内 route。
+
+实际募集币及活动状态继续从平台合约动态读取。2026-08-23 在固定区块、两个 BSC RPC 对四个平台各完成
+单内盘直达、普通段混合买入、直达卖出和混合卖出四类报价，共 16 个 case/节点；全部 `ok=true`、返回一个
+plan，且返回 `mainRoute.routeHash` 与本地规范算法逐值一致。毕业状态切换规则仍见第 10 节。
 
 ### 6.4 PoolClassifier 的业务判定
 
@@ -435,9 +470,10 @@ residualExecutionShortfallBps =
 
 ## 8. 授权、提交与错误
 
-### 8.1 统一 spender 与历史撤销
+### 8.1 默认 spender、FourMeme 特例与历史撤销
 
-新交易统一使用 `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` 作为 approval spender 和 target：
+所有 V6 Swap 的交易 target 都是 `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4`。默认情况下它也是
+approval spender：
 
 - ERC-20 Exact Input 按 `request.amountIn` 检查 allowance；
 - ERC-20 Exact Output 按 `bundle.maximumAmountIn` 检查 allowance；
@@ -445,8 +481,14 @@ residualExecutionShortfallBps =
 - 精准/无限授权、USDT-like reset、allowance snapshot、receipt 后复查和 EIP-5792 能力继续复用；
 - 新旧 spender allowance 不可互换。
 
-旧 RouteFi Executor、旧内盘 Executor、child Router 和官方平台 spender 继续显示在授权管理中，但角色
-固定为“历史授权 / 仅撤销”。它们不得用于新授权或新交易；撤销需用户逐笔确认，升级不自动发送交易。
+FourMeme 受限曲线币卖出是唯一当前例外：先经 Helper 确定实际版本和 Manager，再只向该 Manager 精确授权
+本次 `request.amountIn`，不得无限授权；交易 target 仍是 V6 Executor，并要求 `tx.origin == payer`，智能账户
+不能假定兼容。Manager 地址、版本和 allowance 必须进入 executable identity；授权 receipt 后废弃旧 bundle、
+重新读取 Manager 并重新报价。
+
+除上述仍在生产路径中的 FourMeme Manager 外，旧 RouteFi Executor、旧内盘 Executor、child Router 和官方
+平台 spender 继续显示在授权管理中，但角色固定为“历史授权 / 仅撤销”。它们不得用于新授权或新交易；撤销
+需用户逐笔确认，升级不自动发送交易。
 
 ### 8.2 calldata、value 与 Gas
 
@@ -600,19 +642,23 @@ Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验�
    决定真实账户动态税由浏览器真实身份模拟还是直接阻断。不得把已配置 expected tax 或 0.8% fee 再叠加。
 3. **收费详情映射：** `feeAnchor`、`feeSettlement`、`sourceFeeAmount`、`expectedSettledFee`、
    `feeAmountOutMin` 分别使用什么 token/decimals，以及如何映射现有详情、历史和 cache identity。
-4. **内盘 explicit route：** 四平台的 venueKey、adapter/runtime/codehash、protocolType、pool、fee、
-   adapterData、poolHops、routeHash 与 Native bridge 规范是什么？毕业币走普通 best quote 还是内盘错误？
+4. **内盘毕业状态：** explicit route 结构已经冻结并通过本地双 RPC 报价验证；仍需确定平台 runtime 显示
+   毕业/迁移后，是立即切 `ROUTEFI` 普通 best quote、显示内盘状态错误，还是等待 Token List revision 后切换。
 5. **receipt 回填：** 是否必须解码 `ExecutionPlanSucceeded/Failed`，用 planIndex、amountIn、amountOut 更新
    历史、执行价和 fallback 统计；事件缺失、重复或 planHash 不匹配时如何处理。
 6. **授权与 EIP-5792：** 顺序授权 receipt 后已经确定必须废弃 bundle 重报；仍需确认原子 approve+swap 在
    allowance 尚未生效、bundle 窗口有限时如何完成相同 calldata 的最终 `eth_call` 门禁。
+7. **资料包集成：** 新增 explicit route 规范、profile 和示例共 3 个文件未进入 `manifest.json`，当前完整性
+   测试以 `unlisted or omitted package file` 失败；规范引用 `examples/internalMarketRoute.ts`，实际文件位于
+   `docs/tmp/internalMarketRoute.ts`，且 `START_HERE.md`/handoff 未建立入口。示例中的 WBNB/Adapter 常量还应
+   改为 EIP-55 校验和写法或在声明时 `getAddress()`。合约方需发布路径、hash 和清单一致的最终包。
 
 ## 11. 实施顺序
 
 ### 阶段 0：契约冻结与基线
 
 - 解决第 10 节阻塞问题；
-- 冻结 internal 规范、辅助合约 ABI、税务残差策略和详情映射；
+- 冻结辅助合约 ABI、税务残差策略、毕业状态和详情映射；
 - 保存并验证 V6 manifest、runtime profile、错误机器表和配置 identity；
 - 保存 V1 单元/E2E、RPC 时延、首笔报价、bundle/calldata 体积和构建体积基线。
 
@@ -639,8 +685,10 @@ Probe 地址可由 BSC Profile 作为参数传入，但生产前端必须校验�
 
 ### 阶段 4：四内盘
 
-- explicit route 构造和验证；
-- Exact Input 买卖、Native/ERC-20 与统一 spender；
+- 从平台 runtime 读取活动状态/实际募集币，复用 V6 best quote 普通段并构造唯一内盘 leg；
+- 接入固定 venue/Adapter/adapterData、最多四 hops、规范 routeHash 和 Native/WBNB 边界；
+- Exact Input 买卖、Native/ERC-20 与默认 V6 spender；
+- FourMeme 受限卖出按实际 Manager 精确授权，并保持 V6 Executor 为交易 target；
 - 保留税率/详情/选币语义；
 - 禁止到账输入和全部内盘 Exact Output；
 - 删除新链路对平台官方执行/fallback 的依赖。
@@ -684,7 +732,9 @@ Child：
 
 - FourMeme/OpenFour/Flap/Cheese 买卖；
 - BNB、WBNB、稳定币和实际募集币；
-- 唯一内盘 leg、adapterData、routeHash、毕业/暂停/税币/受限账户；
+- 四平台直达/普通段混合买入/直达卖出/混合卖出；唯一内盘 leg、总 hops≤4 和逐腿连续；
+- OpenFour canonical 空 proof/真实 proof、完整 routeHash fold、Native 边界不增加 bridge leg；
+- FourMeme 实际 Manager 精确授权、EOA 门禁，以及毕业/暂停/税币/受限账户；
 - 到账输入始终不可编辑，方向翻转仍为 Exact Input；
 - 所有失败均不触发平台官方直连。
 
@@ -709,6 +759,12 @@ Child：
 - 所有 reason/custom error/transport error；
 - latest-wins、A→B→A、迟到 bundle、拒签不重复广播；
 - 普通/child/内盘失败均不调用旧路径。
+
+资料包：
+
+- manifest 列出全部文件且 SHA-256 一致，`START_HERE`/handoff/示例路径可达；
+- `pnpm exec node --test docs/tmp/tests/package-integrity.test.mjs` 必须通过，不允许未列出文件；
+- Profile 和示例中的 BSC 地址使用 EIP-55 或在加载时统一 `getAddress()` 并拒绝非法地址。
 
 ### 12.2 工程门禁
 
@@ -749,10 +805,11 @@ Exact Input/Output 成功率，以及普通/child/四内盘分来源成功率。
 
 ## 14. 本地只读验证摘要
 
-所有验证均未签名、未广播、未改变主网状态。2026-08-22 对 V6 资料包、用户提供地址和当前 BSC 状态完成
-两个公开 RPC 的只读交叉复核：
+所有验证均未签名、未广播、未改变主网状态。2026-08-22～2026-08-23 对 V6 资料包、用户提供地址和当前
+BSC 状态完成两个公开 RPC 的只读交叉复核：
 
-- `pnpm exec node --test docs/tmp/tests/package-integrity.test.mjs` 通过，13 个打包文件 hash 全部匹配；
+- 原 13 文件资料包完整性测试曾通过；新增 3 个 explicit route 文件后，当前测试因它们未进入 manifest 而以
+  `unlisted or omitted package file` 失败。这是发布包集成问题，不影响下述链上只读功能验证，但必须在开发前修复；
 - QuoteFacade `0x2165A297b7b9b3Be8ACC003A2117FdB3a3D670D1` 与 Executor/spender
   `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` 均通过 EIP-55、双 RPC runtime/codehash 和标准代理槽核验；
 - runtime profile 中列出的依赖在同一固定区块、两个 RPC 均有代码；Executor `paused=false` 且 Registry
@@ -768,6 +825,12 @@ Exact Input/Output 成功率，以及普通/child/四内盘分来源成功率。
   对混合调用直接拒绝，20 项重复查询不能稳定完成。因此 V6 解决了 child route 可用性，但没有解决链上
   RouteFi 批量搜索的 gas 可移植性，单 token Lens + JSON-RPC Batch 方案保持不变；
 - 两个部署 receipt 和四笔非 approval canary receipt 与 evidence 一致且成功；全程没有签名或广播交易。
+- 固定区块 `117453443` 上，VenueRegistry、内盘 QuoteModule、共同 Adapter、WBNB 与四平台 runtime 在两个
+  RPC 的 bytecode/codehash 一致；QuoteModule 为 8,204 bytes、Adapter 为 14,514 bytes，hash 与补充 profile 一致；
+- FourMeme、OpenFour、Flap、Cheese 分别完成单内盘直达买入、普通段混合买入、直达卖出和混合卖出，共
+  16 个 explicit quote case/节点；全部 `ok=true`、返回一个 plan，本地规范 `routeHash` 与返回
+  `mainRoute.routeHash` 逐值一致，普通段与内盘 leg 首尾连续且总 hops 为 1～3；
+- `internalMarketRoute.ts` 已通过独立 TypeScript `--noEmit` 类型检查；示例路径和校验和格式问题仍按第 10 节修正。
 
 上一部署的零地址、动态税和 Exact Output 探针仅保留在 Git 历史中，不再混入当前 V6 计划或作为字段语义
 依据。
