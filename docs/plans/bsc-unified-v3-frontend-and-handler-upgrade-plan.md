@@ -439,6 +439,23 @@ EIP-7702 delegation marker。整个过程不签名、不广播、不改变主网
 还是让 QuoteFacade 的 `expectedUserAmountOut` 更接近账户实际到账、仅由 `minimumUserAmountOut` 承担执行
 下限保护。
 
+合约方随后提出约 30% 差额可能由本地验证传入的 `slippageBps` 导致。2026-08-22 又在固定区块
+`117399052`、`0.001 BNB` 输入下，对 `0`、`100`、`3000`、`5000 bps` 做了双 RPC 报价及 Executor
+只读执行对照，两个 RPC 结果完全一致：
+
+| `slippageBps` | plan 0 `expectedUserAmountOut` | plan 0 `userAmountOutMin` | bundle `minimumUserAmountOut` | Executor 返回 |
+| ---: | ---: | ---: | ---: | ---: |
+| `0` | `7522.927328840416398841` | `7522.927328840416398841` | `7257.703733489888234726` | `10767.160805066965815395` |
+| `100` | `7522.927328840416398841` | `7447.698055552012234852` | `7185.126696154989352378` | `10767.160805066965815395` |
+| `3000` | `7522.927328840416398841` | `5266.049130188291479188` | `5080.392613442921764308` | `10767.160805066965815395` |
+| `5000` | `7522.927328840416398841` | `3761.463664420208199420` | `3628.851866744944117363` | `10767.160805066965815395` |
+
+因此该说法与当前主网返回不符：原验证传入的是 `100 bps`（1%），不是 30%；改变 `slippageBps` 只会
+按比例改变每条 plan 的 `userAmountOutMin` 和 bundle 的 `minimumUserAmountOut`，不会改变 plan 0 的
+`expectedUserAmountOut`，也不会改变本次 plan 0 的 Executor 返回。即使 `slippageBps=0`，预估值仍比
+执行返回低约 `30.13%`。约 30% 差额不是前端传入滑点造成的，需要合约方从预估值计算、税币探测或
+`behaviorFlags=7` 的内部逻辑继续定位。
+
 当前 BSC RouteFi Exact Input 会用旧 Executor、固定 Route 和 `userMinOut=1` 对实际钱包账户执行只读
 模拟，计算账户相关动态扣除。V3 bundle 会绑定 request、slippage、保护值和 hash，不能假定允许把
 `userMinOut` 改为 `1`。
