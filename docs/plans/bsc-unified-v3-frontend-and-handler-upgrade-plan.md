@@ -503,13 +503,31 @@ EIP-7702 delegation marker。整个过程不签名、不广播、不改变主网
 
 在真实税币矩阵证明等价前，不得删除或宣称无损替代当前账户实际到账保护。
 
-当前 fresh 正税率 Exact Output 会“补税报价后冻结为 Exact Input”。V3 Exact Output bundle 不能改造成
-Exact Input bundle，因此必须另行确认：
+已确认：正税率场景直接采用 V3 Exact Output，不再转换成独立 Exact Input bundle。前端使用
+`quoteBestExactOutputV3` 的完整 request + bundle，提交 `swapExactOutputWithBundle`，并把
+`bundle.maximumAmountIn` 同时作为 `userMaxAmountIn` 和 BNB 输入场景的 transaction value。
 
-- 直接采用 V3 Exact Output 的自适应重报价和 `maximumAmountIn`；或
-- 使用 V3 Exact Output 只计算目标，再重新取得独立 Exact Input bundle。
+2026-08-22 使用上述 3% 买入扣除代币做了固定区块 `117402771`、双 RPC 只读验证。三档目标输出在
+`slippageBps=309` 时虽然报价均为 `ok=true`，执行仍以 `InsufficientOutput()` 失败；提高到 `310 bps`
+后均成功：
 
-该选择必须覆盖输入税、输出税、动态税、Native refund、80% 总滑点上限和用户展示口径。
+| `request.amountOut` | plan 0 `requiredAmountIn` | `maximumAmountIn`（310 bps） | Executor 输出 |
+| ---: | ---: | ---: | ---: |
+| `25` | `0.000097606097528727 BNB` | `0.000100631886552118 BNB` | `25.001749352860406372` |
+| `250` | `0.000976068310103849 BNB` | `0.001006326427717069 BNB` | `250.017435286012682033` |
+| `2500` | `0.009761416643332122 BNB` | `0.010064020559275418 BNB` | `2500.168528616293092781` |
+
+这证明 V3 Exact Output 的自适应重报价在最大输入足够时能够覆盖正税率并达到目标输出，但 QuoteFacade
+不会因 3% 输出扣除自动把 `slippageBps` 从 300 提高到所需的 gross-up 边界。3% 输出扣除对应的输入
+放大约为 `1 / (1 - 3%) - 1 = 3.0928%`，因此本样本需要向上取整到 `310 bps`；`100`、`300`、`309 bps`
+均不可执行。税币路径成功时会实际用完 `maximumAmountIn`，而 BNB→USDT 对照会按 plan 0
+`requiredAmountIn` 成交并退回多余 BNB。
+
+因此“直接采用 V3 Exact Output”的前提不是原样使用用户基础滑点，而是由现有账户测税或新 Handler
+先得到输入/输出税，再计算 Exact Output 有效 gross-up，使用该值重新取得最终 bundle。前端必须展示
+`requiredAmountIn` 为预估支付、`maximumAmountIn` 为最多支付，并在最终相同 calldata/value 上执行只读
+模拟或 Gas 预估；Quote `ok=true` 但 `InsufficientOutput` 时不得降低保护盲重试。有效 gross-up 仍必须受
+80% 总滑点上限约束。
 
 ## 10. 缓存与刷新
 
@@ -604,7 +622,7 @@ bundleHash、to、value、selector、原始错误 data、RPC marker 和时间。
 - 新 Handler 合约、Harness、部署和 funded 门禁；
 - 价格、pool kind、RouteFi 测税和内盘税率；
 - 账户实际到账与自动滑点迁移；
-- 税币 Exact Output 决策落地。
+- 税币直接采用 V3 Exact Output，并按输入/输出税计算有效 gross-up 后重新取得最终 bundle。
 
 ### 阶段 6：原子切换与发布验收
 
@@ -710,13 +728,12 @@ BundleNotLive/expired、plan fallback 使用率、授权失败、Exact Input/Out
 1. 已测卖出动态盈利税样本的 V3 预估比执行返回低约 13%，买入样本的 V3 预估比钱包实际到账低约
    30.14%，且买入时所述约 7% 税没有实际触发；另一买入样本实际短少 3%，Quote `ok=true` 但 1% 滑点
    执行失败。是否继续保留账户模拟并据实重报 bundle；还是由 V3/新 Handler 提供通用税币诊断后再取消？
-2. 正税率 Exact Output 直接采用 V3 Exact Output，还是继续转换为独立 V3 Exact Input bundle？
-3. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
-4. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
-5. child hints 的 baseTokens 组成、数量上限和旧额外 100 BPS 是否继续保留？
-6. 四内盘 explicit route 的 venue/adapter/adapterData/routeHash 最终规范是什么？
-7. 历史旧 spender 是否继续在授权管理中作为“仅撤销”角色展示？
-8. Unified V3 `ok=false` 或执行失败时是否一律禁止自动回退旧 V1（本计划建议禁止）？
+2. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
+3. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
+4. child hints 的 baseTokens 组成、数量上限和旧额外 100 BPS 是否继续保留？
+5. 四内盘 explicit route 的 venue/adapter/adapterData/routeHash 最终规范是什么？
+6. 历史旧 spender 是否继续在授权管理中作为“仅撤销”角色展示？
+7. Unified V3 `ok=false` 或执行失败时是否一律禁止自动回退旧 V1（本计划建议禁止）？
 
 ## 17. 文档维护
 
