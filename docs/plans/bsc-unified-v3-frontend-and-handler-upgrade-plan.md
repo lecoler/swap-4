@@ -38,6 +38,10 @@ V3 依赖后继续使用。
 本轮目标不是合并三个 UI SwapMode。现有模式识别、选币约束、交易详情、税率来源和内盘平台语义
 继续保留；统一的是底层询价、bundle、Executor、approval spender 和提交协议。
 
+已确认内盘产品边界：FourMeme、OpenFour、Flap、Cheese 的交易全部只走 Unified V3 内盘聚合；
+不在聚合询价或执行失败后回退各平台官方直连；内盘只支持 Exact Input，页面下方的到账数量输入框
+必须禁止用户输入，仅用于展示报价结果。
+
 ## 2. 已核验的合约事实
 
 下列地址均为用户资料提供，并已于 2026-08-22 在 BSC Mainnet 使用两个公开 RPC 只读核验：
@@ -126,7 +130,7 @@ routefi-bsc-unified-v3
 | `evm-v2-child` Exact Input | `quoteBestExactInputV2WithChildHints` | `swapExactInputWithBundle` |
 | `evm-v2-child` Exact Output | `quoteBestExactOutputV3WithChildHints` | `swapExactOutputWithBundle` |
 | 已识别内盘 Exact Input | `quoteExplicitExactInputV2` | `swapExactInputWithBundle` |
-| 内盘 Exact Output | 当前 V3 不支持，最终产品行为待确认 |
+| 内盘 Exact Output | 禁止；内盘模式只允许 Exact Input，下方到账数量输入框不可编辑 |
 
 普通 RouteFi、内盘和 child 仍可保留各自的 `sourceId`、详情模型和错误提示，但 raw quote 必须统一保存
 V3 request、bundle、调用方法、配置身份和执行提供方。FinalQuote 根据执行提供方进入唯一 V3 构建器，
@@ -182,8 +186,16 @@ tokenIn + tokenOut + amountOut + payer + recipient + slippageBps
 - token-list revision、child hints 或内盘 capability/config；
 - bundle block window、deadline 或配置 hash 失效。
 
-未连接钱包时没有可执行 payer/recipient。是否保留 display-only 报价，以及使用何种非执行身份，列为
-待确认项；任何 display-only quote 都不得生成 allowance、FinalQuote、Gas 预估或钱包请求。
+未连接钱包时没有可执行 payer/recipient。2026-08-22 已在固定区块 `117391190` 使用两个公开 BSC RPC
+验证 `0.001 BNB -> USDT` Exact Input：当 payer 和 recipient 都传完整零地址
+`0x0000000000000000000000000000000000000000` 时，QuoteFacade 调用本身不 revert，但返回
+`ok=false`、`reason=BAD_REQUEST`、空 plans、零保护值和零 bundleHash；同区块使用非零地址的对照请求
+则在两个 RPC 都返回 `ok=true` 和三份 plans。因此零地址不能用于未连接钱包时的 V3 报价身份，结果也
+不是单一 RPC 节点异常。
+
+是否保留 display-only 报价，以及使用何种非零非执行身份，仍须确认；任何 display-only quote 都不得
+生成 allowance、FinalQuote、Gas 预估或钱包请求，钱包连接或账户改变后必须以真实 payer/recipient
+重新询价。
 
 ### 5.2 bundle 验证
 
@@ -287,8 +299,14 @@ FourMeme、OpenFour、Flap、Cheese 的识别、实际募集币、方向、税�
 在这些事实缺失时，禁止调用旧内盘 QuoteEngine 的 `hashRoute` 后把结果拼进 V3 bundle，避免混用
 不同配置域。
 
-内盘保持 Exact Input。FourMeme/OpenFour 当前官方直连 Exact Output 和各平台官方 fallback 是否保留，
-属于待确认产品决策。
+内盘只允许 Exact Input。进入任一内盘模式时，页面下方的到账数量输入框必须为只读/禁用状态，不能
+通过编辑到账数量触发 Exact Output；若用户从其他模式携带了 Exact Output 编辑状态，切入内盘时必须
+切回上方支付数量驱动的 Exact Input，并清除不兼容的到账输入状态。兑换方向翻转后仍由新的上方支付
+数量驱动 Exact Input。
+
+FourMeme、OpenFour、Flap、Cheese 全部只走 Unified V3 内盘聚合。聚合询价失败、`ok=false`、bundle
+失效或执行失败时均不得自动改走平台官方直连；前端也不得为 bundle 额外拼接官方 fallback。若 V3
+bundle 自身包含多个固定 plans，仍按 V3 Executor 的合约语义依次尝试，这不属于官方直连 fallback。
 
 ## 7. 保护值、授权与 FinalQuote
 
@@ -473,7 +491,8 @@ bundleHash、to、value、selector、原始错误 data、RPC marker 和时间。
 - 四平台 explicit route 构造与验证；
 - Exact Input 买卖、Native/ERC-20 边界和统一 spender；
 - 税率/详情/选币语义复用；
-- 明确官方直连和 Exact Output 产品边界。
+- 禁止下方到账数量输入和所有内盘 Exact Output 入口；
+- 移除新路径对各平台官方直连及其失败 fallback 的依赖。
 
 ### 阶段 5：新 Handler 与税保护
 
@@ -516,7 +535,8 @@ bundleHash、to、value、selector、原始错误 data、RPC marker 和时间。
 - BNB、WBNB、稳定币和实际募集币；
 - 内盘 leg 首尾位置、唯一内盘 leg、adapterData 和 routeHash；
 - 迁移/毕业、暂停、税币、受限账户和不支持 Exact Output；
-- 官方直连/fallback（若最终决定保留）。
+- 下方到账数量输入框不可编辑，切入内盘及兑换方向翻转后始终保持 Exact Input；
+- 聚合失败、bundle 失效或执行失败时不触发平台官方直连/fallback。
 
 ### 身份、授权与提交
 
@@ -582,17 +602,16 @@ BundleNotLive/expired、plan fallback 使用率、授权失败、Exact Input/Out
 
 以下问题按顺序讨论，确认后把答案直接写回对应章节并移除“待确认”状态：
 
-1. FourMeme/OpenFour 当前官方直连交易、FourMeme/OpenFour Exact Output 及内盘聚合失败 fallback 是否
-   保留，还是所有内盘交易只允许 Unified V3 Exact Input？
-2. 未连接钱包时是否仍要求展示 BSC 报价；若需要，display-only payer/recipient 采用什么规则？
-3. V3 账户实际到账保护采用专用诊断接口、高容差诊断 bundle、新 Handler，还是由 QuoteFacade 保证？
-4. 正税率 Exact Output 直接采用 V3 Exact Output，还是继续转换为独立 V3 Exact Input bundle？
-5. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
-6. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
-7. child hints 的 baseTokens 组成、数量上限和旧额外 100 BPS 是否继续保留？
-8. 四内盘 explicit route 的 venue/adapter/adapterData/routeHash 最终规范是什么？
-9. 历史旧 spender 是否继续在授权管理中作为“仅撤销”角色展示？
-10. Unified V3 `ok=false` 或执行失败时是否一律禁止自动回退旧 V1（本计划建议禁止）？
+1. 零地址已验证会返回 `BAD_REQUEST`。未连接钱包时，是停止 V3 询价并提示连接钱包，还是使用固定
+   非零身份只展示 display-only 报价并在连接后强制重报？
+2. V3 账户实际到账保护采用专用诊断接口、高容差诊断 bundle、新 Handler，还是由 QuoteFacade 保证？
+3. 正税率 Exact Output 直接采用 V3 Exact Output，还是继续转换为独立 V3 Exact Input bundle？
+4. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
+5. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
+6. child hints 的 baseTokens 组成、数量上限和旧额外 100 BPS 是否继续保留？
+7. 四内盘 explicit route 的 venue/adapter/adapterData/routeHash 最终规范是什么？
+8. 历史旧 spender 是否继续在授权管理中作为“仅撤销”角色展示？
+9. Unified V3 `ok=false` 或执行失败时是否一律禁止自动回退旧 V1（本计划建议禁止）？
 
 ## 17. 文档维护
 
