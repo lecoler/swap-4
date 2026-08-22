@@ -456,6 +456,21 @@ EIP-7702 delegation marker。整个过程不签名、不广播、不改变主网
 执行返回低约 `30.13%`。约 30% 差额不是前端传入滑点造成的，需要合约方从预估值计算、税币探测或
 `behaviorFlags=7` 的内部逻辑继续定位。
 
+为排除普通 RouteFi 报价普遍存在同类偏差，2026-08-22 又使用同一 payer/recipient，在固定区块
+`117400646` 对 BNB→BSC USDT 做双 RPC 对照。QuoteFacade、Executor 和 USDT runtime 均非空且两个 RPC
+的 codehash、报价与只读执行结果一致：
+
+| BNB 输入 | `slippageBps` | plan 0 `expectedUserAmountOut` | Executor 返回 | 差额 |
+| ---: | ---: | ---: | ---: | ---: |
+| `0.0001` | `0` / `100` | `0.070114162050259014 USDT` | `0.070114162050259014 USDT` | `0%` |
+| `0.001` | `0` / `100` | `0.701051349534958410 USDT` | `0.701051349534958410 USDT` | `0%` |
+| `0.01` | `0` / `100` | `7.009741975705528445 USDT` | `7.009741975705528445 USDT` | `0%` |
+
+三档输入下 `expectedUserAmountOut` 与 plan 0 Executor 返回逐 wei 相等，`0` 与 `100 bps` 也不改变预估
+或执行返回，只改变最小接收字段。因此普通 BNB→USDT 不存在约 30% 偏差；前述偏差集中在目标税币路径，
+进一步说明它不是前端统一传入 `slippageBps` 所造成的全局报价现象。`0.0001 BNB` 样本的 plan 0 同样
+返回 `behaviorFlags=7` 但差额仍为 `0%`，所以也不能仅凭 flag 数值解释约 30% 差额。
+
 当前 BSC RouteFi Exact Input 会用旧 Executor、固定 Route 和 `userMinOut=1` 对实际钱包账户执行只读
 模拟，计算账户相关动态扣除。V3 bundle 会绑定 request、slippage、保护值和 hash，不能假定允许把
 `userMinOut` 改为 `1`。
