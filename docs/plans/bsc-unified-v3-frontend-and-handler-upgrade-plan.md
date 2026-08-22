@@ -390,6 +390,31 @@ V3 接管的三类路径统一使用已验证 Executor
 相关动态税、黑白名单或其他账户级扣除，并据此调整有效滑点、重新取得可执行 bundle，或在扣除过高时
 阻止交易。它最终会影响最小接收值，但本身是一层账户级探测和风控机制。
 
+2026-08-22 已针对用户指定的真实动态盈利税样本做双 RPC 只读验证：payer/recipient 为
+`0x489988D19a52A5a2f450F057F4ADEc9028a70edA`，卖出 BSC 代币
+`0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a` 到 BNB。代币 EIP-55 正确、runtime 非空，钱包当前为
+EIP-7702 delegated account，当前 delegation target 为
+`0x6C35Fbcf24E57E5aa2E3AA2CA82E052499D02CF8`，两个 RPC 均确认其 runtime 非空；钱包主网持币约
+`196.456284357321959367`，但对新 Executor 的 allowance 为 `0`。为避免任何主网授权，测试只在
+`eth_call` 的临时 state override 中模拟 allowance，不签名、不广播、不改变主网状态。
+
+分别以约 10%、50%、100% 持仓作为输入，并使用 1%/20% 滑点验证，两个 RPC 结果完全一致：V3 quote
+均为 `ok=true`、三份 plans，Executor plan 0 均模拟成功。1% 滑点下的代表结果如下：
+
+| 卖出数量 | QuoteFacade `expectedUserAmountOut` | Executor 实际返回 | 结果 |
+| --- | --- | --- | --- |
+| `19.645628435732195936` | `0.000001087313027796 BNB` | `0.000001249448750261 BNB` | 实际高于报价约 14.91% |
+| `98.228142178660979683` | `0.000005429713307438 BNB` | `0.000006238958884634 BNB` | 实际高于报价约 14.90% |
+| `196.456284357321959367` | `0.000010849430913429 BNB` | `0.000012463627240705 BNB` | 实际高于报价约 14.88% |
+
+换一种口径，V3 预估值比 Executor 实际返回低约 12.95%～12.98%，与该样本约 12% 动态盈利税处于同一
+量级；所有实际返回也均高于 1% 滑点 bundle 的 `minimumUserAmountOut`。按现有账户保护公式
+`ceil(max(0,Q-A)×10000/Q)`，因为 `A > Q`，本样本的额外账户动态扣除为 `0 bps`，无需再扩大滑点。
+
+但小额对照测试中，真实钱包和另一非零身份得到的数值报价相同，仅 request 绑定导致 bundleHash 不同。
+因此本次结果能够证明“该钱包、该代币、卖出 BNB”样本下 V3 报价足够保守并能保护最小到账，不能单凭
+这一例证明 QuoteFacade 对所有账户特有税、黑白名单和动态限制都具有通用账户级模拟能力。
+
 当前 BSC RouteFi Exact Input 会用旧 Executor、固定 Route 和 `userMinOut=1` 对实际钱包账户执行只读
 模拟，计算账户相关动态扣除。V3 bundle 会绑定 request、slippage、保护值和 hash，不能假定允许把
 `userMinOut` 改为 `1`。
@@ -608,8 +633,8 @@ BundleNotLive/expired、plan fallback 使用率、授权失败、Exact Input/Out
 
 以下问题按顺序讨论，确认后把答案直接写回对应章节并移除“待确认”状态：
 
-1. 是否要求保留现有“按真实钱包模拟账户级扣除并自动调整滑点”的能力；若要求，采用专用诊断接口、
-   高容差诊断 bundle、新 Handler，还是由 QuoteFacade 提供明确保证和可验证证据？
+1. 基于已测动态盈利税样本，是否确认 BSC V3 直接采用 bundle 的预估值和 `minimumUserAmountOut`，取消
+   旧 V1 的额外账户模拟；还是仍要求合约提供通用账户级保证或补充更多受限账户样本后再取消？
 2. 正税率 Exact Output 直接采用 V3 Exact Output，还是继续转换为独立 V3 Exact Input bundle？
 3. 新 Handler 对前端暴露的最终 ABI、地址传入方式、价格与测税职责是什么？
 4. V3 普通 best quote 在金额不变时使用什么刷新间隔和临近过期提前量？
