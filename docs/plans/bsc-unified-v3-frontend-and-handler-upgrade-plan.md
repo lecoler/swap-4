@@ -14,8 +14,8 @@ ABI、部署和示例，不是开发要求或发布门禁。
 
 首轮只升级 BSC Mainnet（Chain ID `56`），由同一套 Unified V3 报价与 Executor 接管：
 
-1. 普通 RouteFi；
-2. `evm-v2-child`；
+1. 普通币交易；
+2. 子母币交易；
 3. FourMeme、OpenFour、Flap、Cheese 内盘。
 
 BSC 验证稳定后，其他 EVM 链分别建立升级计划，不在本轮同步修改。
@@ -23,17 +23,16 @@ BSC 验证稳定后，其他 EVM 链分别建立升级计划，不在本轮同�
 ### 1.2 本轮交付
 
 - BSC 专属 Unified V3 Profile、ABI、类型和错误映射；
-- 普通、child、四内盘的统一报价、授权、预执行和提交链路；
-- 新辅助合约：`PoolClassifierV1`、`TokenPriceLensV1`、`UnifiedV3TaxSimulatorV1`、
-  `TaxProbeReceiverV1`；
+- 普通币、子母币、四内盘的统一报价、授权、预执行和提交链路；
+- 新辅助合约：`PoolClassifierV1`、`TokenPriceLensV1`、`UnifiedV3TaxSimulatorV1`；
 - 对应前端适配、单元测试、合约 Harness、双 RPC 验证和发布门禁；
 - 历史 spender 的仅撤销展示。
 
 ### 1.3 明确不做
 
-- 不修改其他链现有 RouteFi V1、Handler、ABI 或缓存；
+- 不修改其他链现有旧交易体系、Handler、ABI 或缓存；
 - 不合并或重写现有三个 UI SwapMode；
-- 不引入旧 V1、旧 child Router 或平台官方交易失败回退；
+- 不引入旧 V1、旧子母币 Router 或平台官方交易失败回退；
 - 不把 `docs/tmp/` 的目录、manifest、示例或测试直接集成为生产依赖；
 - 不在 Simulator 内发现、选择或写死交易路由；
 - 不让 Simulator 处理四内盘税率；
@@ -44,20 +43,20 @@ BSC 验证稳定后，其他 EVM 链分别建立升级计划，不在本轮同�
 | 主题 | 执行规则 |
 | --- | --- |
 | 未连接钱包 | 不进行 BSC V3 询价，不使用零地址或占位地址，不展示旧缓存报价；到账区域提示连接钱包 |
-| 普通 RouteFi | Exact Input 使用 V2 request/bundle；Exact Output 直接使用 V3 Exact Output |
-| child | 由 WithChildHints 接管；不再调用旧 V2 Routing Handler，不再直接提交 Router calldata |
+| 普通币交易 | Exact Input 使用 V2 request/bundle；Exact Output 直接使用 V3 Exact Output |
+| 子母币交易 | 由 WithChildHints 接管；不再调用旧 V2 Routing Handler，不再直接提交 Router calldata |
 | 四内盘 | 只走 Unified V3 explicit Exact Input；禁止 Exact Output，下方到账输入框不可编辑 |
 | 内盘税率 | 沿用项目现有的平台官方税率数据；不调用 Simulator。复用税率不等于允许官方交易 fallback |
 | 失败处理 | 报价、模拟、授权、预执行或交易失败均直接展示错误，不跨系统回退 |
-| PoolClassifier | 任一关键检测异常、未知或冲突时，业务分类返回 `ROUTEFI`；诊断信息可保留 |
-| `expectedUserAmountOut` | 相对账户实际动态税属于税前预估，但已含 V6 配置方向税和 RouteFi 0.8% fee；不含用户 slippage |
+| PoolClassifier | 任一关键检测异常、未知或冲突时，业务分类返回 `STANDARD`（普通币）；诊断信息可保留 |
+| `expectedUserAmountOut` | 相对账户实际动态税属于税前预估，但已含 V6 配置方向税和 Unified V3 当前 0.8% fee；不含用户 slippage |
 | Exact Input 展示 | 下方预估到账显示首选 plan 的 `expectedUserAmountOut`；最少到账使用 bundle minimum |
 | Exact Output | 直接使用 V3 Exact Output；最多支付使用 bundle maximum，不转成 Exact Input |
 | 30% 问题 | 合约不存在隐藏 30% 容差；只有传入 `slippageBps=3000` 才会形成 70% 下限 |
 | 默认 spender | V6 Executor；旧 allowance 不继承，新旧 spender 不混用 |
 | FourMeme 卖出 | 仅向实际 Manager 精确授权本次数量；交易 target 仍为 V6 Executor |
 | 历史 spender | 继续展示，只允许用户主动撤销，不用于新授权或新交易 |
-| Simulator 范围 | 只处理普通 RouteFi/child Exact Input 的 A→B 币对方向残差，以及独立的单币转账税 |
+| Simulator 范围 | 只处理普通币/子母币 Exact Input 的 A→B 币对方向残差，以及独立的单币转账税 |
 | Simulator 路径 | 为 Simulator 身份独立 best/WithChildHints 报价；不复用用户 bundle，不做用户路径指纹匹配 |
 | 最终预执行 | 最新钱包身份重报后，对完全相同的 `from/to/data/value` 先 `eth_call`，成功后再估算 Gas |
 | 回滚 | 只允许人工原子回滚整个 BSC Profile，不允许逐笔运行时回退 |
@@ -79,10 +78,10 @@ BSC 验证稳定后，其他 EVM 链分别建立升级计划，不在本轮同�
 
 | 模式 | 报价入口 | 交易入口 |
 | --- | --- | --- |
-| 普通 Exact Input | `quoteBestExactInputV2` | `swapExactInputWithBundle` |
-| 普通 Exact Output | `quoteBestExactOutputV3` | `swapExactOutputWithBundle` |
-| child Exact Input | `quoteBestExactInputV2WithChildHints` | `swapExactInputWithBundle` |
-| child Exact Output | `quoteBestExactOutputV3WithChildHints` | `swapExactOutputWithBundle` |
+| 普通币 Exact Input | `quoteBestExactInputV2` | `swapExactInputWithBundle` |
+| 普通币 Exact Output | `quoteBestExactOutputV3` | `swapExactOutputWithBundle` |
+| 子母币 Exact Input | `quoteBestExactInputV2WithChildHints` | `swapExactInputWithBundle` |
+| 子母币 Exact Output | `quoteBestExactOutputV3WithChildHints` | `swapExactOutputWithBundle` |
 | 内盘 Exact Input | `quoteExplicitExactInputV2` | `swapExactInputWithBundle` |
 | 内盘 Exact Output | 禁止 | 禁止 |
 
@@ -94,18 +93,43 @@ BSC 验证稳定后，其他 EVM 链分别建立升级计划，不在本轮同�
 
 ## 4. 目标架构与主执行流
 
-### 4.1 BSC 链级隔离
+### 4.1 Unified V3 独立目录与链级隔离
 
-BSC 新增独立协议版本 `routefi-bsc-frontend-limits-v6`。其他链继续使用当前实现，不能全局替换共用 V1 类型、
-ABI 或 Profile。
+新体系不能继续放在旧 `routefi` 或旧子母币目录下。首版建立以下独立根目录：
+
+```text
+src/ecosystems/evm/domains/unified-v3/
+  core/                 # ABI、类型、request/bundle、校验、错误、FinalQuote
+  chains/
+    bsc/                # BSC Profile、内盘 explicit route、子母币 hints、链级门禁
+
+ca/unified-v3/
+  bsc/                  # 三个生产辅助合约及 Harness
+```
+
+后续迁移其他 EVM 链时，只在 `chains/<chain>/` 和 `ca/unified-v3/<chain>/` 增加链级实现，公共协议能力进入
+`core/`。直到当前全部 EVM 链迁移完成并经过独立发布验收，才另行评估删除旧 `domains/routefi/`、旧
+Handler、旧 V2 Routing Handler 和旧缓存；BSC 首次切换不得提前删除或改写这些旧目录。
+
+新执行提供方使用 `evm-unified-v3`，BSC 通过链级 Profile 启用。旧 `routefi`、`evm-v2-child` 等字符串只允许
+保留在旧代码、旧缓存迁移和历史记录中；新目录的业务命名统一为：
+
+| 业务中文名 | 新代码标识 | 说明 |
+| --- | --- | --- |
+| 普通币交易 | `standard` / `STANDARD` | 既不是旧合约名，也不表示已经找到可执行路由 |
+| 子母币交易 | `parent-child` / `PARENT_CHILD` | ABI 固有字段 `childHints` 和方法名 WithChildHints 保持原样 |
+| 内盘交易 | `internal` / 具体平台 kind | FourMeme/OpenFour/Flap/Cheese |
+
+其他链继续使用当前实现，不能全局替换共用 V1 类型、ABI 或 Profile。新目录可以复用钱包、RPC、Token、
+allowance 等协议无关基础设施，但不得从旧交易目录复用可执行 route、ABI、缓存或提交构造器。
 
 BSC Profile 必须原子包含：
 
 - QuoteFacade、Executor、approval spender；
 - quote/executor/error ABI 与 schema version；
 - routing/config/cache identity 和 `attemptGasLimit`；
-- 普通、child、explicit internal、Exact Output 能力开关；
-- 四个辅助合约地址、ABI、schema、runtime/codehash；
+- 普通币、子母币、explicit internal、Exact Output 能力开关；
+- 三个辅助合约地址、ABI、Profile schema、runtime/codehash；
 - 内盘 venue/Adapter 和必要的平台依赖身份；
 - 新交易 spender 与历史仅撤销 spender 列表。
 
@@ -114,11 +138,11 @@ BSC Profile 必须原子包含：
 1. **加载 Profile：** 原子校验地址、runtime、ABI、配置和能力；失败时禁用 BSC V3，不能局部混用新旧配置。
 2. **钱包门禁：** 未连接不询价；连接后 `payer=当前钱包`、默认 `recipient=payer`。账户、网络或 recipient
    改变时清空 request、bundle 和 FinalQuote。
-3. **确定模式：** child 元数据优先；否则调用 PoolClassifier；异常、冲突和未知统一进入普通 `ROUTEFI`。
-4. **选择报价入口：** 普通 best、child WithChildHints、内盘 explicit Exact Input。
+3. **确定模式：** 子母币元数据优先；否则调用 PoolClassifier；异常、冲突和未知统一进入 `STANDARD` 普通币。
+4. **选择报价入口：** 普通币 best、子母币 WithChildHints、内盘 explicit Exact Input。
 5. **校验 bundle：** 校验 request 身份、plans、hash、route 连续性、配置身份、区块窗、deadline 和保护值。
 6. **映射展示：** Exact Input 显示 expected/minimum；Exact Output 显示 requested/required/maximum。
-7. **可选税务保护：** 内盘直接使用官方税率；普通/child Exact Input 可使用 Simulator 币对方向证据。
+7. **可选税务保护：** 内盘直接使用官方税率；普通币/子母币 Exact Input 可使用 Simulator 币对方向证据。
 8. **检查授权：** 默认向 V6 Executor；FourMeme 受限卖出按实际 Manager 精确授权。
 9. **授权后重报：** 授权 receipt 后废弃旧 bundle，从第 4 步重新报价。
 10. **生成 FinalQuote：** 唯一 target、calldata、value、allowance 和 executable identity。
@@ -137,7 +161,7 @@ Request 身份至少包含：
 chainId / protocolVersion / quoteFacade / executor / quoteMethod
 tokenIn / tokenOut / quoteSide / userAmount
 payer / recipient / slippageBps
-tokenListRevision / childHintsHash / internalCapabilityRevision
+tokenListRevision / parentChildHintsHash / internalCapabilityRevision
 configVersion / abiVersion
 ```
 
@@ -149,10 +173,10 @@ bundleHash / validAfterBlock / validUntilBlock / deadline
 ```
 
 以下变化必须废弃旧 bundle：链、账户、recipient、token、方向、主动输入金额、slippage、Profile、ABI、
-config、child hints、内盘能力、spender/Manager、区块窗或 deadline。
+config、子母币 hints、内盘能力、spender/Manager、区块窗或 deadline。
 
 完整 request、bundle、calldata、Gas 和授权决策只保存在页面内存，不写入 localStorage/IndexedDB。旧 BSC
-RouteFi route、child path 和内盘 route 缓存不能生成 V3 executable。
+旧 RouteFi route、旧子母币 path 和旧内盘 route 缓存不能生成 V3 executable。
 
 ### 5.2 Bundle 校验
 
@@ -164,22 +188,22 @@ RouteFi route、child path 和内盘 route 缓存不能生成 V3 executable。
 - route 端点、逐腿连续性和 hop 上限合法；
 - `validAfterBlock <= currentBlock <= validUntilBlock` 且 deadline 未过期；
 - Exact Input minimum 非零；Exact Output requested amount 和 maximum 合法；
-- child hints 或内盘 capability 与本次 identity 一致；
+- 子母币 hints 或内盘 capability 与本次 identity 一致；
 - Exact Input/Output config hash 与 routing version 匹配当前 Profile。
 
 剩余不足 3 blocks 或 15 秒时提前重报。晚到响应执行 latest-wins 校验，不得覆盖新状态。
 
 ### 5.3 三类交易
 
-#### 普通 RouteFi
+#### 普通币交易
 
 - Exact Input、Exact Output 均使用完整 best bundle 生命周期；
 - 删除 BSC 的“低频发现 route + 高频固定 route”执行方式；
 - 开发期可以只读对比 V1，生产不得竞价或混用。
 
-#### `evm-v2-child`
+#### 子母币交易
 
-- child 仍由 Token List `v2Routing` 元数据判定，不由 PoolClassifier 识别；
+- 子母币仍由 Token List `v2Routing` 元数据判定，不由 PoolClassifier 识别；
 - 前端将 router/baseTokens 投影为 1～2 个 hints；每个 1～8 个 baseTokens，双侧组合不超过 8；
 - 空 hints 改走普通入口；最多 4 pool hops、3 plans；
 - 删除旧 V2 Routing Handler、Router spender、path cache、Router calldata 和额外 100 BPS。
@@ -215,7 +239,7 @@ RouteFi route、child path 和内盘 route 缓存不能生成 V3 executable。
 | Exact Input | `plans[0].expectedUserAmountOut` / `bundle.minimumUserAmountOut` | ERC-20：`request.amountIn` | BNB：`request.amountIn`；ERC-20：0 |
 | Exact Output | `request.amountOut` / `plans[0].requiredAmountIn` / `bundle.maximumAmountIn` | ERC-20：`bundle.maximumAmountIn` | BNB：`bundle.maximumAmountIn`；ERC-20：0 |
 
-前端不得重复扣 RouteFi fee、配置税、旧 FST 10%、child 100 BPS 或手工 tax gross-up。
+前端不得重复扣 Unified V3 fee、配置税、旧 FST 10%、旧子母币 100 BPS 或手工 tax gross-up。
 
 FourMeme 受限卖出要求 EOA 兼容路径；Manager 地址和版本必须进入 executable identity。Native 输出 recipient
 必须能接收 BNB；Exact Output 多余 BNB 由 Executor 退回 payer，拒收时整笔失败，不改走其他系统。
@@ -228,10 +252,9 @@ FourMeme 受限卖出要求 EOA 兼容路径；Manager 地址和版本必须进�
 
 | 合约 | 生产职责 | 是否持有资产 | 是否参与交易路由选择 |
 | --- | --- | --- | --- |
-| `PoolClassifierV1` | 判断当前四类内盘；其余返回 ROUTEFI | 否 | 否 |
-| `TokenPriceLensV1` | 计算普通、child、当前四内盘 Token/USD 展示价格 | 否 | 只读取得价格所需 route，不决定用户交易 route |
-| `UnifiedV3TaxSimulatorV1` | 普通/child Exact Input 币对方向残差和单币转账税模拟 | 只在 `eth_call` 临时接收 `msg.value`，结果整体回滚 | 否 |
-| `TaxProbeReceiverV1` | 提供独立转账接收地址，供余额差测量 | 不应持久持有 | 否 |
+| `PoolClassifierV1` | 判断当前四类内盘；其余返回 `STANDARD` 普通币 | 否 | 否 |
+| `TokenPriceLensV1` | 计算普通币、子母币、当前四内盘 Token/USD 展示价格 | 否 | 只读取得价格所需 route，不决定用户交易 route |
+| `UnifiedV3TaxSimulatorV1` | 普通币/子母币 Exact Input 币对方向残差和单币转账税模拟 | 只在 `eth_call` 临时接收 `msg.value`，结果整体回滚 | 否 |
 
 ### 6.2 `PoolClassifierV1`
 
@@ -240,12 +263,11 @@ FourMeme 受限卖出要求 EOA 兼容路径；Manager 地址和版本必须进�
 | 编号 | 建议函数 | 功能 |
 | --- | --- | --- |
 | PC-01 | `classifyTokens(address[] tokens)` | 批量返回每个 token 的 `kind/quoteToken/state/diagnostics` |
-| PC-02 | `classifierRevision()` | 返回分类逻辑版本，进入前端缓存和 Profile identity |
 
 建议 `Classification` 至少包含：
 
 ```text
-kind: ROUTEFI | FOURMEME | OPENFOUR | FLAP | CHEESE
+kind: STANDARD | FOURMEME | OPENFOUR | FLAP | CHEESE
 quoteToken
 marketState
 diagnostics
@@ -253,22 +275,37 @@ diagnostics
 
 #### 分类逻辑
 
-1. Native、WBNB 和已知募集/报价币直接返回 `ROUTEFI`。
+1. Native、WBNB 和已知募集/报价币直接返回 `STANDARD`。
 2. FourMeme：读取 token owner/平台状态，完整匹配且仍处于内盘活动期才返回 `FOURMEME`。
 3. Flap：读取 token owner/平台状态，完整匹配且活动才返回 `FLAP`。
 4. Cheese：校验 configurator/PoolManager、token 对应 pool、pool token 和活动状态，完整一致才返回 `CHEESE`。
 5. OpenFour：校验平台 token 记录、quote asset、exists 和 phase，仍在内盘阶段才返回 `OPENFOUR`。
 6. 恰好一个平台可靠命中时返回该内盘类型；零命中、多个命中、调用 revert、短返回、异常字段或结果冲突
-   全部返回 `ROUTEFI`。
+   全部返回 `STANDARD`。
 7. `diagnostics` 可标记 `CALL_FAILED`、`MALFORMED_RETURN`、`CONFLICT`、`INACTIVE` 和命中来源，但不能改变
    第 6 条业务结果。
 
 #### 明确不负责
 
-- 不识别 child；child 由前端 Token List 优先判断；
-- 不证明普通 RouteFi 有流动性；普通 V3 报价才是最终判断；
+- 不识别子母币；子母币由前端 Token List 优先判断；
+- 不证明普通币有流动性；Unified V3 普通币报价才是最终判断；
 - 不报价、不算价格、不测税、不生成 route、不持有或授权代币；
 - 不返回会阻断普通询价的 `UNAVAILABLE/AMBIGUOUS` 业务类型。
+
+#### 先行本地验证结果
+
+项目已有可复用内盘样例，无需用户补充：FourMeme、OpenFour、Flap 各 1 个回归样例，Cheese 4 个活动样例、
+2 个已发射样例，以及 USDT 普通币对照样例。2026-08-23 使用现有 candidate runtime、state override 和两个
+BSC RPC 分别在区块 `117481818`、`117481865` 完成只读验证：
+
+- FourMeme/OpenFour/Flap 分别返回旧枚举 1/2/3；新契约对应映射为具体内盘 kind；
+- 4 个活动 Cheese 均返回旧枚举 4；2 个已发射 Cheese 均回到旧枚举 0，新契约对应 `STANDARD`；
+- USDT 对照返回旧枚举 0，新契约对应 `STANDARD`；
+- 20 项 Cheese 批量检测通过；全部调用未签名、未广播。
+
+该结果已经验证真实样例的正向识别、毕业后普通币归类和批量边界。`CALL_FAILED`、短返回、恶意返回及多平台
+冲突尚不能由现有生产样例自然制造，必须在 `PoolClassifierV1` ABI 冻结后用 mock/Harness 补齐，不能把本次
+样例通过解释为异常分支也已完成验证。
 
 ### 6.3 `TokenPriceLensV1`
 
@@ -277,12 +314,11 @@ diagnostics
 | 编号 | 建议函数 | 功能 |
 | --- | --- | --- |
 | TP-01 | `getTokenPriceV2(PriceRequest request)` | 单 token 返回科学计数 Token/USD 价格和逐项状态 |
-| TP-02 | `priceSchemaVersion()` | 返回价格 schema/算法版本，进入 Profile 与缓存 identity |
 
 建议 `PriceRequest` 至少包含：
 
 ```text
-kind / token / quoteFacade / childHints(仅 child 使用)
+kind / token / quoteFacade / childHints(仅子母币使用，字段名服从已部署 ABI)
 ```
 
 建议结果字段保持现有前端语义：
@@ -292,7 +328,7 @@ status / source / priceUsdMantissa / priceUsdExponent10 / quoteSpotDeviationBps 
 priceUsd = priceUsdMantissa × 10 ^ priceUsdExponent10
 ```
 
-#### 普通 RouteFi 价格逻辑
+#### 普通币价格逻辑
 
 1. 前端传入当前 Profile 的 QuoteFacade；Lens 校验非零地址和非空 runtime。
 2. Lens 使用自身地址作为非零 payer/recipient，对单个 token 调用 V6 best Exact Input 报价。
@@ -301,9 +337,9 @@ priceUsd = priceUsdMantissa × 10 ^ priceUsdExponent10
 5. `expectedUserAmountOut` 只用于报价完整性诊断，不能直接当市价，因为它包含金额冲击、fee 和配置税。
 6. QuoteFacade 为 `nonpayable`，Lens 内部使用普通 `CALL`；前端对 Lens 仍只使用 `eth_call`。
 
-#### child 价格逻辑
+#### 子母币价格逻辑
 
-1. child 由前端传入已校验 hints；Lens 不读取 Token List，也不自行发现 child。
+1. 子母币由前端传入已校验 hints；Lens 不读取 Token List，也不自行发现子母币。
 2. 使用 WithChildHints 取得单 token route，随后复用普通 route spot reader。
 3. hints 无效、Router 未授权或无 route 时返回逐项不可用状态，不影响 Swap 主报价。
 
@@ -314,7 +350,7 @@ priceUsd = priceUsdMantissa × 10 ^ priceUsdExponent10
 3. Flap：读取平台 token state 的 quote token/price。
 4. Cheese：读取活动 pool 的 base/quote reserves 和 decimals，计算 token/quote spot。
 5. 将 token/quote 与 quote token/USD 组合为 Token/USD：quote token 为 BNB/WBNB 时使用 BNB/USD 锚点，其他
-   募集币复用合约内普通 RouteFi price reader；内盘 token 本身不得退化为普通 best quote。
+   募集币复用合约内普通币 price reader；内盘 token 本身不得退化为普通 best quote。
 6. 任一外部调用失败、状态不活动、储备为零、decimals 非法或价格为零，只返回该项不可用。
 7. 内盘价格逻辑与内盘税率来源分离；本合约不提供交易税率。
 
@@ -326,15 +362,18 @@ priceUsd = priceUsdMantissa × 10 ^ priceUsdExponent10
 - 新增内盘时发布 `TokenPriceLensV2` 或独立新 reader，并随 BSC Profile 原子切换；不得修改已部署 V1 行为；
 - 价格只用于 UI、详情和排序，不进入 `minOut`、授权、calldata 或链上清算逻辑。
 
+`priceSchemaVersion()` 不属于必要链上能力，本计划删除该函数。价格版本由合约名、ABI、runtime codehash 和
+BSC Unified V3 Profile 中的 `priceSchema` 原子确定；算法升级直接部署 V2 并切换 Profile。这样不会为了读取
+一个本可由配置表达的版本号增加 ABI 和一次链上调用。
+
 ### 6.4 `UnifiedV3TaxSimulatorV1`
 
 #### 建议外部能力
 
 | 编号 | 建议函数 | 功能 |
 | --- | --- | --- |
-| TS-01 | `simulatePairResidual(PairSimulationRequest)` | 模拟普通/child A→B Exact Input，返回币对方向未覆盖残差 |
-| TS-02 | `simulateTransferTax(TransferSimulationRequest)` | 对单个 token 做 Simulator→Probe 转账，返回通用转账扣减 |
-| TS-03 | `simulatorSchemaVersion()` | 返回测税 schema/算法版本 |
+| TS-01 | `simulatePairResidual(PairSimulationRequest)` | 模拟普通币/子母币 A→B Exact Input，返回币对方向未覆盖残差 |
+| TS-02 | `simulateTransferTax(TransferSimulationRequest)` | 对单个 token 做 Simulator→指定 recipient 转账，返回转账扣减 |
 
 建议 `PairSimulationRequest` 至少包含：
 
@@ -347,15 +386,15 @@ pairExactInputRequest + pairExactInputBundle     // 固定 A：A -> B
 建议 `TransferSimulationRequest` 至少包含：
 
 ```text
-executor / probe / probeAmount
+executor / recipient / probeAmount
 seedExactOutputRequest + seedExactOutputBundle
 token
 ```
 
 #### TS-01：币对方向残差
 
-1. 只允许普通 RouteFi 和 child Exact Input；四内盘、Exact Output 用户交易不进入本函数。
-2. 前端为 Simulator 身份独立取得 live bundle：普通使用 best，child 使用当前有效 hints 的 WithChildHints。
+1. 只允许普通币和子母币 Exact Input；四内盘、Exact Output 用户交易不进入本函数。
+2. 前端为 Simulator 身份独立取得 live bundle：普通币使用 best，子母币使用当前有效 hints 的 WithChildHints。
 3. 用户 bundle 绑定真实 payer，不能复用；Simulator 也不能指定用户 route 后替换 payer。
 4. A 为 BNB 时跳过 seed；A 为 ERC-20 时，前端先提供 BNB→固定 `probeAmountA` 的 Exact Output seed bundle。
 5. Simulator 执行 seed，获得精确 A；只批准该数量，再执行 A→B Exact Input bundle。
@@ -378,9 +417,10 @@ pairResidualBps =
 #### TS-02：单币转账税
 
 1. 先通过 seed 获得固定 token 数量。
-2. 从 Simulator 向 Profile 固定的 `TaxProbeReceiverV1` 转账。
-3. 比较发送数量与 Probe 实际余额增量，向上取整得到 transfer BPS。
-4. 结果只代表 Simulator→Probe 的通用转账扣减，不代表用户账户动态税。
+2. 从 Simulator 向请求中绑定的非零 `recipient` 转账；前端默认使用当前已连接钱包，并将 recipient 纳入
+   证据 identity。
+3. 比较发送数量与 recipient 实际余额增量，向上取整得到 transfer BPS。
+4. 结果只代表 Simulator→该 recipient 的转账扣减，发送方仍是 Simulator，不能等同于任意账户间转账税。
 5. 单币转账税与 A→B 币对方向残差使用不同 schema、cache key 和有效期，不能直接相加造成重复保护。
 6. 四内盘不调用本函数；内盘继续使用平台官方税率数据。
 
@@ -392,7 +432,7 @@ pairResidualBps =
 chainId / simulatorAddress / simulatorSchema
 executor / executionConfigVersion
 tokenIn / tokenOut / direction / amountBucket / probeAmount
-mode / childHintsHash / tokenListRevision
+mode / parentChildHintsHash / tokenListRevision
 taxBehaviorRevision(如可取得) / freshness
 ```
 
@@ -412,21 +452,38 @@ taxBehaviorRevision(如可取得) / freshness
   error 一起回滚；不预充值、不保留 owner/提款入口，真实交易调用不属于产品路径；
 - 真实账户诊断成功时替代而不是叠加 Simulator 证据；最终同 calldata 预执行继续作为提交门禁。
 
-### 6.5 `TaxProbeReceiverV1`
+`simulatorSchemaVersion()` 同样不是必要链上函数，本计划删除。版本由合约名、ABI、runtime codehash 和 Profile
+中的 `simulatorSchema` 绑定；新算法部署 V2 并原子切换，缓存 identity 直接使用这些 Profile 字段。
 
-| 编号 | 功能/限制 |
-| --- | --- |
-| PR-01 | 只提供一个与 Simulator 不同的稳定接收地址，用于 ERC-20 `balanceOf` 差值测量 |
-| PR-02 | 不选择路由、不报价、不授权、不主动转账、不接收业务配置 |
-| PR-03 | 生产 Profile 固定地址、runtime/codehash；前端或用户不能临时传入任意 Probe |
-| PR-04 | 正常模拟必须整体回滚，Probe 不应持久收到 token；Harness 必须验证成功与失败均无残留 |
+#### 是否把 Unified V3 询价放入 Simulator
 
-### 6.6 不进入生产 Profile 的测试合约
+技术上可行：本地 state override 已验证辅助合约可以普通 `CALL` QuoteFacade，以自身作为 payer/recipient
+取得 bundle，并在同一调用中执行自身 bundle；报价的 `validAfterBlock` 为当前区块，因此不存在必须等待下一
+区块的问题。这样可以少一次“前端先为 Simulator 报价再提交 bundle”的往返，也天然避免用户/Simulator
+bundle 误用。
+
+但首版不建议内置询价，主要限制是总 Gas 和 RPC 可移植性：
+
+- 本地两个 RPC 的单次合约内 best quote 实测约 `9.45M～55.96M gas`，4 个混合查询累计约 `88.23M gas`；
+- 本轮复核的两个最新 BSC 区块 `117482303/117482304` 的 `gasLimit` 均为 `55M`；单次最坏报价样例已经略高于
+  该值，两个报价再加两次执行更不可能稳定落在这一门限内；
+- `attemptGasLimit=8M` 只限制 Executor 单个 plan 尝试，不限制报价搜索本身；
+- ERC-20 A→B 测税至少需要一次 BNB→A Exact Output seed quote、一次 A→B Exact Input quote，再加两次执行；
+- 子母币还要执行 WithChildHints 搜索。总调用很容易超过部分公共 RPC 的 `eth_call` gas cap、超时或响应限制；
+- Simulator 会被迫内置 QuoteFacade ABI、普通币/子母币分支、hints 校验和错误处理，扩大 runtime 与安全面；
+- 若将来错误地发送真实交易，链上成本也会非常高。
+
+结论：合约内询价不是被协议禁止，也不是必然超过 BSC 共识区块 Gas；但按照现有实测，它很可能超过部分 RPC
+阈值，无法作为稳定的多节点方案。首版继续由前端独立取得 Simulator bundle，合约只校验并执行。若用户希望
+改为内置询价，应先实现独立 prototype，对普通币、子母币、单/多 plan、两阶段 seed 的最坏 Gas 做双 RPC
+门禁，再决定是否替换首版方案。
+
+### 6.5 不进入生产 Profile 的测试合约
 
 - Classifier mock：revert、空返回、短返回、冲突和恶意返回；
 - Price Lens mock：无 route、超高 Gas、坏 decimals、零储备、异常 pool state；
 - Simulator mock：恶意 token、重入、错误 return、plan 0 失败/plan 1 成功、残留 allowance；
-- Refund/receiver mock：拒收 Native、异常 fallback；
+- Refund/recipient mock：拒收 Native、转账异常和账户差异；
 - 所有 Harness 只用于编译、单测、state override 和本地验证，不作为生产依赖。
 
 ## 7. 实施顺序与完成条件
@@ -450,8 +507,8 @@ taxBehaviorRevision(如可取得) / freshness
 
 ### 阶段 2：接管三类交易
 
-- 普通 RouteFi；
-- child WithChildHints；
+- 普通币交易；
+- 子母币交易（WithChildHints）；
 - 四内盘 explicit Exact Input；
 - 删除新链路对旧 V1、V2 Routing Handler、Router calldata 和平台官方执行的依赖。
 
@@ -459,7 +516,7 @@ taxBehaviorRevision(如可取得) / freshness
 
 ### 阶段 3：开发辅助合约
 
-- 按第 6 节开发四个生产合约和 Harness；
+- 按第 6 节开发三个生产合约和 Harness；
 - 编译、静态检查、单元测试、恶意依赖测试和 state override；
 - 部署候选地址后核验 receipt、runtime/codehash、权限、资产和代理槽。
 
@@ -467,9 +524,9 @@ taxBehaviorRevision(如可取得) / freshness
 
 ### 阶段 4：前端接入辅助能力
 
-- PoolClassifier 接入 child 优先、异常归 ROUTEFI 的模式决策；
+- PoolClassifier 接入子母币优先、异常归 `STANDARD` 的模式决策；
 - TokenPriceLens 接入单 token JSON-RPC Batch 和科学计数解码；
-- Simulator 接入普通/child Exact Input 自动滑点候选和单币转账税；
+- Simulator 接入普通币/子母币 Exact Input 自动滑点候选和单币转账税；
 - 内盘明确跳过 Simulator，继续消费官方税率数据；
 - 真实账户诊断与最终预执行按已确认策略接入。
 
@@ -487,16 +544,16 @@ taxBehaviorRevision(如可取得) / freshness
 
 ### 8.1 功能矩阵
 
-普通 RouteFi：
+普通币交易：
 
 - BNB/ERC-20、Exact Input/Output、token-to-token、Native/WBNB、单/多 hop；
 - plan 0/1/2 fallback 与全部失败；
 - expected/minimum/maximum、fee/配置税不重复扣减；
 - 所有失败不调用 V1。
 
-Child：
+子母币交易：
 
-- child 位于输入/输出两侧，Exact Input/Output，单/双 base；
+- 子母币位于输入/输出两侧，Exact Input/Output，单/双 base；
 - hints 缺失/超预算、Router 未授权、Pair 不存在和无 route；
 - token-list revision 变化使旧用户 bundle 失效；
 - 不使用旧 Router spender、path cache 或额外 100 BPS。
@@ -511,12 +568,12 @@ Child：
 
 辅助合约：
 
-- PC-01～PC-02：正常、revert、短返回、冲突均得到规定分类和 diagnostics；
-- TP-01～TP-02：普通、child、四内盘科学计数价格，单项失败隔离和 Gas cap；
-- TS-01～TS-03：BNB/ERC-20 seed、pair residual、transfer tax、plan fallback、临时 value 和完整回滚；
+- PC-01：正常、revert、短返回、冲突均得到规定分类和 diagnostics；
+- TP-01：普通币、子母币、四内盘科学计数价格，单项失败隔离和 Gas cap；
+- TS-01～TS-02：BNB/ERC-20 seed、pair residual、transfer tax、plan fallback、临时 value 和完整回滚；
 - 热门币 route/plan 变化不会仅因此使币对证据 unavailable；
 - route/bundle/plan 诊断字段不进入可复用证据 key；
-- PR-01～PR-04：固定 Probe 身份和成功/失败无余额残留；
+- 单币转账税的 recipient 绑定、成功/失败完整回滚和无余额残留；
 - 真实账户诊断成功时不叠加 Simulator 结果。
 
 身份、授权与提交：
@@ -543,29 +600,31 @@ pnpm run check:first-screen-runtime
 - Solidity 编译、ABI selector/tuple 对照、静态安全检查和 Harness；
 - 两个独立 BSC RPC 在同区块或相邻区块只读复核；
 - Control Chrome 桌面/移动、慢 RPC、拒签、账户变化、授权重建和错误展示；
-- 用户逐笔确认的小额真实签名顺序：普通 BNB → 普通 ERC-20 → Exact Output → child → 四内盘。
+- 用户逐笔确认的小额真实签名顺序：普通币 BNB → 普通币 ERC-20 → Exact Output → 子母币 → 四内盘。
 
 ## 9. 开发前待用户确认
 
 | 编号 | 待确认事项 | 影响 |
 | --- | --- | --- |
-| Q1 | 是否确认第 6.1 节四个生产辅助合约的拆分 | 合约数量、ABI、Profile |
+| Q1 | 是否确认第 6.1 节三个生产辅助合约的拆分 | 合约数量、ABI、Profile |
 | Q2 | 是否确认 `TokenPriceLensV1` 使用单 token ABI，由前端 JSON-RPC Batch 并发 | Gas、前端调用方式 |
-| Q3 | Simulator 金额档位、freshness、是否允许短期 last-known-good | 测税成本与动态税风险 |
-| Q4 | 币对残差、单币转账税与用户市场滑点的合并方式和上限 | 最终 `slippageBps` |
-| Q5 | 真实账户动态税采用宽诊断 bundle 模拟还是直接阻断 | 账户特有税保护 |
-| Q6 | 内盘毕业/迁移后立即切 ROUTEFI、报状态错误还是等待 Token List revision | 模式切换 |
-| Q7 | fee 详情字段的 token/decimals 映射 | 详情与历史 |
-| Q8 | 是否解码 `ExecutionPlanSucceeded/Failed` 回填 plan、amountIn/out | 历史与统计 |
-| Q9 | EIP-5792 原子 approve+swap 如何满足最终同 calldata 预执行 | 批量钱包流程 |
+| Q3 | Simulator 首版继续由前端取得 bundle，还是先开发合约内询价 prototype 再决定 | Gas、RPC 稳定性、ABI |
+| Q4 | Simulator 金额档位、freshness、是否允许短期 last-known-good | 测税成本与动态税风险 |
+| Q5 | 币对残差、单币转账税与用户市场滑点的合并方式和上限 | 最终 `slippageBps` |
+| Q6 | 单币转账税 recipient 默认使用当前钱包是否确认 | 证据语义与缓存 identity |
+| Q7 | 真实账户动态税采用宽诊断 bundle 模拟还是直接阻断 | 账户特有税保护 |
+| Q8 | 内盘毕业/迁移后立即切 `STANDARD`、报状态错误还是等待 Token List revision | 模式切换 |
+| Q9 | fee 详情字段的 token/decimals 映射 | 详情与历史 |
+| Q10 | 是否解码 `ExecutionPlanSucceeded/Failed` 回填 plan、amountIn/out | 历史与统计 |
+| Q11 | EIP-5792 原子 approve+swap 如何满足最终同 calldata 预执行 | 批量钱包流程 |
 
 ## 10. 切换与回滚
 
-生产切换必须原子更新整个 BSC Profile：QuoteFacade、Executor、spender、ABI、配置、四个辅助合约、错误表、
+生产切换必须原子更新整个 BSC Profile：QuoteFacade、Executor、spender、ABI、配置、三个辅助合约、错误表、
 capability 和 cache identity。不能只替换某个地址。
 
 回滚时恢复上一版完整 BSC Profile，清空全部 V3 bundle、pending FinalQuote 和授权决策；不得把 V3 bundle
 交给 V1，也不得自动迁移或撤销用户 allowance。
 
 发布后观察 Quote reason、RPC transport、预执行/Gas revert、bundle live window、plan 使用率、授权失败和
-普通/child/四内盘分来源成功率。日志不得记录私钥、RPC 密钥或敏感钱包数据。
+普通币/子母币/四内盘分来源成功率。日志不得记录私钥、RPC 密钥或敏感钱包数据。
