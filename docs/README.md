@@ -48,7 +48,7 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
 | 合约参考 | [`references/bsc-internal-market-aggregator/README.md`](references/bsc-internal-market-aggregator/README.md) | BSC 内盘聚合地址来源、ABI、结构、解释优先级与五样本主网只读验证记录 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
-| 开发计划 | [`plans/bsc-unified-v3-frontend-and-handler-upgrade-plan.md`](plans/bsc-unified-v3-frontend-and-handler-upgrade-plan.md) | BSC Unified V3 全量接管普通 RouteFi、内盘聚合、子母币、统一授权与新 Handler 的讨论方案 |
+| 开发计划 | [`plans/bsc-unified-v3-frontend-and-handler-upgrade-plan.md`](plans/bsc-unified-v3-frontend-and-handler-upgrade-plan.md) | BSC Unified V3 全量接管执行方案，以及拆分后辅助合约的功能、逻辑和核对清单 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
 | 安全记录 | [`audits/base-handler-predeploy-audit.md`](audits/base-handler-predeploy-audit.md) | Base Handler 安全发现、修复和残余风险 |
 | 安全记录 | [`audits/arbitrum-handler-predeploy-audit.md`](audits/arbitrum-handler-predeploy-audit.md) | Arbitrum One Handler 候选、部署与 funded 门禁记录 |
