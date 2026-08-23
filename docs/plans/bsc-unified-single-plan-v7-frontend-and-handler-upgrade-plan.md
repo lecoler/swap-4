@@ -476,7 +476,7 @@ classifyTokens(address[] tokens)
 只提供一个公开市价计算入口，不再增加“只使用外部路径且禁止内部询价”的第二入口：
 
 ```text
-getTokenPrices(PriceRequest[] requests) -> PriceResult[]
+getTokenPrices(address quoteFacade, PriceRequest[] requests) -> PriceResult[]
 
 PriceRequest = (kind, token, cachedRoute)
 PriceResult  = (
@@ -493,6 +493,11 @@ PriceResult  = (
 ```
 
 - `requests.length` 只能为 `1..2`，输入输出顺序固定；每项通过 self-call `try/catch` 隔离，单项失败不得抹掉另一项；
+- `quoteFacade` 由前端从当前原子校验通过的 BSC V7 Profile 按调用传入，同一批次只传一次；Lens 不把询价合约地址
+  写成 immutable/constant，不保存可变询价地址，也不为切换兼容 QuoteFacade 增加 owner setter、代理或链上 allowlist；
+- 入口必须先拒绝零地址和无 runtime code 的 `quoteFacade`；内部只按冻结的 V7 selector/tuple 发起调用，并对空返回、
+  畸形/超大 return data、route/adapterData 上限和 ABI decode 失败逐项 fail closed；外部地址不得获得资产、allowance 或
+  Lens 状态写入能力；
 - `cachedRoute` 允许为空；为空、结构不满足或池状态不可读时，该项内部调用一次
   `quoteBestExactInputV7(WBNB -> targetToken)`；
 - 入口因可能调用 `nonpayable` 的 V7 QuoteFacade 而同样为 `nonpayable`；前端只能用 direct `eth_call`、
@@ -503,6 +508,11 @@ PriceResult  = (
   只能返回 `QUOTE_ESTIMATE`，仍可返回诊断 route，但必须保持 `shouldUpdateCache=false`，避免下次重复命中无效路径；
 - 返回的 `discoveredRoute` 只是价格路径缓存候选，不是 V7 `ExecutionPlan`，不得生成 min/max、allowance、calldata、
   planHash 或可提交状态，也不得直接写入交易执行 plan cache。
+
+QuoteFacade 更换地址时，只要 `quoteBestExactInputV7` 的 selector、请求/返回 tuple、字段语义、协议枚举、routeHash 与
+`adapterData` 编码均保持兼容，前端只需原子更新 BSC Profile 的 `quoteFacade` 参数和缓存 identity，无需重新部署
+`TokenPriceLensV1`。仅函数名相同或 ABI JSON 表面可解码不足以判定兼容；任一上述结构或语义发生破坏性变化时，必须
+部署新版 Lens、升级 `abiAdapterRevision` 并原子切换 Profile，禁止让旧 Lens 猜测新格式。
 
 #### 6.4.2 普通币价格算法
 
@@ -550,7 +560,7 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 - 价格池状态沿用 BSC 当前约 `1500ms` 活跃刷新周期；路线 best 重发现固定为 `30s`。路线未到期时前端传
   `cachedRoute`；无缓存或到期时传空 route，令 Lens 内部 best 并把新 route 随价格返回；
 - provided route 在 30 秒内提前出现结构错误、完全撤池、零流动性或 pool read failure 时，不等到期，当前项立即
-  内部重发现；Profile/QuoteFacade/Lens/ABI revision 变化时删除对应缓存；
+  内部重发现；Profile/QuoteFacade/Lens/ABI revision 变化时切换到全新 cache identity，旧记录不得跨 identity 复用；
 - route 过期后的内部重发现若因 transport、timeout、429 或节点 gas cap 失败，前端保留 last-known-good 展示价格与
   旧缓存并按现有失败冷却重试，不把节点错误解释成无流动性；明确无 route 且旧池也不可用时才删除缓存并返回
   `UNAVAILABLE`；
@@ -662,6 +672,9 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 - PoolClassifier 正常、毕业、revert、短返回、恶意返回和冲突都按规则分类；
 - TokenPriceLens 必须覆盖双项批量、缓存 route 命中、空 route 内部 best、30 秒重发现、提前撤池、混合路径、
   quote fallback、Oracle/decimals/科学计数、逐项失败隔离，以及两条复杂路径同时内部 best 的 gas cap/耗时/返回数据；
+- TokenPriceLens 必须覆盖调用方传入 QuoteFacade：零地址、EOA、空/畸形/超大返回和不兼容 tuple 均失败隔离；两个
+  selector、tuple 与 route 语义兼容但地址不同的 QuoteFacade 必须能在不重部署 Lens 的情况下切换并重新分区缓存；
+  selector、字段或 `adapterData` 语义不兼容时必须由测试阻止旧 Lens/Profile 组合上线；
 - 价格 route 必须只写独立 price-route store，内部返回 route 不能进入交易执行 plan cache；高价格影响继续按实际
   输入/输出 USD 计算，不得把 `quoteSpotDeviationBps` 当作当前交易价格影响；
 - UnifiedTaxSimulator 的专项用例必须在第 6.5 节 ABI 和算法冻结后补入本节，不能把候选方案当作验收标准；
