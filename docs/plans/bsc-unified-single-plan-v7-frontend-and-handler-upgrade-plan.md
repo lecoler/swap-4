@@ -606,7 +606,7 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 | 合并边界 | 当前账户动态滑点证据优先；动态滑点不可用时才使用 Simulator，同一税项不得重复相加 |
 | 公开入口 | 同一合约提供路径税与单币转账税两个入口，不再沿用单一 flags 组合方法 |
 | 外部合约地址 | V7 QuoteFacade 与 Executor 均由前端按当前链 Profile 逐次传入并校验 runtime code；兼容 ABI 下更换地址无需重新部署 Simulator |
-| 模拟资金 | 沿用当前 Handler 的“小额预存主币 + `eth_call` value=0”机制，并提供受控救援；预存余额只作为模拟样本，不作为生产资金 |
+| 模拟资金 | 沿用当前 Handler 的链级样本配置与“小额预存主币 + `eth_call` value=0”机制，并提供受控救援；BSC 的充值额和单次样本额均固定为 `0.001 BNB`，后续其他 EVM 链迁移时沿用该链当前配置并单独验收；预存余额只作为模拟样本，不作为生产资金 |
 | 路径税方向 | 每次只模拟当前 A→B Exact Input，不执行反向 B→A；普通币与子母币统一显示 A→B 模拟税率 |
 | 内盘显示 | 现有“买/卖/转”去掉“转”，只为内盘保留平台官方买入税与卖出税显示；内盘不调用 Simulator |
 | 路径税流程 | 合约内部先询价并执行主币→A 取得实际样本 A；前端传入完整 A→B V7 plan 仅作为固定路径种子，Simulator 以实际 A 数量调用 `quoteCachedExactInputV7` 构建同路径新 plan，验证 routeHash 一致后执行；cached 失败直接返回路线不可用，不在 Simulator 内 best 换路 |
@@ -622,7 +622,6 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 
 | 编号 | 需要确认的问题 | 建议方案（尚未采纳） |
 | --- | --- | --- |
-| S10 | 是否把 `0.000001` 主币同时固定为所有 EVM 链的充值额和单次样本额 | 不建议跨链硬编码。当前项目已按链使用 BSC/XLayer `0.001`、Ethereum/Arbitrum/Base/Robinhood `0.0001`、PGP `10` 主币，说明主币价格和精度差异必须保留。建议每链 Profile 配置 `prefundAmount` 与 `sampleAmount`，BSC 的 `0.000001 BNB` 先用低 decimals、低税率和最小交易限制样本验证；输出原始数量不足以分辨目标 BPS 时返回 `SAMPLE_TOO_SMALL`，不得缓存为零税 |
 | S11 | 主币→A 内部询价如何同时覆盖普通币与子母币 | 建议允许前端从共享 Unified 缓存传入可选 `fundingSeedPlan`：命中时在合约内部 cached quote；普通币无 seed 时调用 `quoteBestExactInputV7`；子母币无 seed 时必须带前端链配置 hints 调用 `quoteChildExactInputV7`，不得误用普通 best 或在合约内写死子母关系 |
 | S13 | Simulator 结果缓存如何跨链隔离 | 沿用当前税缓存 freshness/last-known-good/失败冷却；路径残差 key 使用 `chainId/protocolVersion/quoteFacade/executor/simulator/tokenIn/tokenOut/routeHash/sampleAmount/slippage/profileRevision`，因 recipient 固定为 Simulator 而不绑定钱包；未来转账税 key 另加连接钱包 recipient 与 transferBps。各 EVM 链独立命名空间与淘汰 |
 | S14 | Simulator 无法取得结果时是否阻断交易 | 建议不阻断：仅标记该证据 unavailable，继续使用当前已有税源、动态滑点或用户滑点；实际交易失败仍直接提示，不做路径回退 |
