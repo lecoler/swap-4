@@ -48,7 +48,7 @@
 | 内盘税率 | 保留买/卖两项官方税率；不展示转账税，不调用 Simulator |
 | 普通/子母币税率 | 只展示 V7 未覆盖的额外残差百分比，不再重复展示 `A→B` 文案 |
 | 常用/热门代币 | 使用按代币简称自适应宽度的紧凑胶囊并随容器自然换行，不写死四等分；头像固定 `28×28px`，胶囊高度、间距与 `12px` 字号以头像尺寸协调；保持独立 Tab、热门清单和现有选择规则 |
-| 最终预执行 | 点击交易只执行最终 calldata 的 `eth_estimateGas`；不新增同 calldata 的额外 `eth_call` |
+| 最终预执行 | 点击交易只对最终 calldata 执行一次 `eth_estimateGas`；不新增同 calldata 的额外 `eth_call`，V7 预估失败后不切换公共 RPC、不刷新报价、不等待税率并重试，直接解析并展示该次失败 |
 | 授权不足 | 沿用当前项目精准/无限授权、必要时 `approve(0)`、EIP-7702/钱包原子调用能力与 receipt 后续流程 |
 | 失败处理 | 不执行任何交易回退，直接展示解析后的失败原因 |
 
@@ -224,7 +224,8 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - 普通/子母币税率行只显示残差百分比，不重复显示 `TokenIn→TokenOut`。
 - 内盘只显示买/卖官方税率。
 - 用户可见预估数量始终来自 V7 的 expected 值；保护值单独展示。
-- V7 合约 error、RPC error 和最终 gas estimate error 继续使用现有错误解析与节点 fallback；不切换交易协议。后台报价过期刷新成功只清除报价自身的瞬时错误，不得清除交易按钮下方已经展示的提交错误。
+- V7 税率模拟仅用于自动滑点来源，进行中、超时或失败均不得阻塞点击交易；当前可执行报价有效时直接进入最终 Gas 预估。
+- V7 合约 error、RPC error 和最终 gas estimate error 使用现有错误解析，但最终 `eth_estimateGas` 不执行节点 fallback 或自动报价/税率重试，也不切换交易协议。`PlanExecutionFailed(bytes4,bytes32)` 必须展示错误名、内部 selector 与 failure hash。后台报价过期刷新成功只清除报价自身的瞬时错误，不得清除交易按钮下方已经展示的提交错误。
 
 ## 7. 授权与提交
 

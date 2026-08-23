@@ -58,6 +58,7 @@ export const koKREvmDeferred: LocaleMessages = {
   "The DEX rejected the swap path. Request a new route.": "DEX가 스왑 경로를 거부했습니다. 새로운 경로를 요청하세요.",
   "The contract executed an invalid opcode and reverted.": "계약이 잘못된 opcode를 실행하고 되돌렸습니다.",
   "Contract execution reverted: {{reason}}": "계약 실행이 취소되었습니다: {{reason}}",
+  "Unified V7 returned PlanExecutionFailed (inner selector {{selector}}, failure hash {{hash}}).": "Unified V7이 PlanExecutionFailed를 반환했습니다(내부 선택기 {{selector}}, 실패 해시 {{hash}}).",
   "The contract failed an internal assertion (Panic {{code}}).": "계약이 내부 주장(Panic {{code}})에 실패했습니다.",
   "The contract encountered an arithmetic overflow or underflow (Panic {{code}}).": "계약에서 산술 오버플로 또는 언더플로(패닉 {{code}})가 발생했습니다.",
   "The contract attempted to divide by zero (Panic {{code}}).": "계약이 0으로 나누려고 시도했습니다(패닉 {{code}}).",

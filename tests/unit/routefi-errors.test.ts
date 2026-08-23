@@ -26,6 +26,15 @@ const commonErc20ErrorAbi = [
   },
 ] as const;
 
+const unifiedV7ErrorAbi = [{
+  type: 'error',
+  name: 'PlanExecutionFailed',
+  inputs: [
+    { name: 'failureSelector', type: 'bytes4' },
+    { name: 'failureHash', type: 'bytes32' },
+  ],
+}] as const;
+
 const routeFiCustomErrorAbi = routeFiContractErrors as Abi;
 
 interface RouteFiCustomErrorCase {
@@ -348,6 +357,30 @@ describe('friendlyError', () => {
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
       cause: { code: 3, details: 'execution reverted without a reason' },
     })).toBe('Gas 预估时合约执行已回滚，但链上未返回具体原因。');
+  });
+
+  it('decodes Unified V7 PlanExecutionFailed with its inner failure evidence', () => {
+    const data = encodeErrorResult({
+      abi: unifiedV7ErrorAbi,
+      errorName: 'PlanExecutionFailed',
+      args: [
+        '0x08c379a0',
+        '0xc412a252ab27dd03c75f409e26119246d94198012bc9628f43dd71a27eba2e47',
+      ],
+    });
+    const resolution = resolveRouteFiContractError({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { data },
+    });
+
+    expect(resolution).toMatchObject({
+      code: 'UNIFIED_V7_PLAN_EXECUTION_FAILED',
+      action: 'do_not_retry',
+      selector: data.slice(0, 10),
+    });
+    expect(resolution?.message).toContain('PlanExecutionFailed');
+    expect(resolution?.message).toContain('0x08c379a0');
+    expect(resolution?.message).toContain('0xc412a252ab27dd03c75f409e26119246d94198012bc9628f43dd71a27eba2e47');
   });
 
   it.each([

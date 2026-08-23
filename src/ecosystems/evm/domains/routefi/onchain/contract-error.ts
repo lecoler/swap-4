@@ -98,6 +98,17 @@ const TOKEN_CUSTOM_ERROR_ABI = [
   { type: 'error', name: 'SafeERC20FailedOperation', inputs: [{ name: 'token', type: 'address' }] },
 ] as const;
 
+const UNIFIED_V7_CUSTOM_ERROR_ABI = [
+  {
+    type: 'error',
+    name: 'PlanExecutionFailed',
+    inputs: [
+      { name: 'failureSelector', type: 'bytes4' },
+      { name: 'failureHash', type: 'bytes32' },
+    ],
+  },
+] as const;
+
 const ERC6093_ERROR_ABI = [
   {
     type: 'error',
@@ -143,6 +154,7 @@ const CONTRACT_ERROR_ABI = [
   ...STANDARD_ERROR_ABI,
   ...ROUTEFI_CUSTOM_ERROR_ABI,
   ...TOKEN_CUSTOM_ERROR_ABI,
+  ...UNIFIED_V7_CUSTOM_ERROR_ABI,
   ...ERC6093_ERROR_ABI,
 ] as const;
 
@@ -517,6 +529,7 @@ const CUSTOM_ERROR_CODES: Record<string, string> = {
   Blacklisted: 'TOKEN_ADDRESS_BLOCKED',
   BotAddress: 'TOKEN_ADDRESS_BLOCKED',
   SafeERC20FailedOperation: 'SAFE_ERC20_FAILED_OPERATION',
+  PlanExecutionFailed: 'UNIFIED_V7_PLAN_EXECUTION_FAILED',
   CustomRouterDisabled: 'CUSTOM_ROUTER_DISABLED',
   VenueQuoteDisabled: 'VENUE_QUOTE_DISABLED',
   ERC20InsufficientAllowance: 'TOKEN_ALLOWANCE_INSUFFICIENT',
@@ -880,6 +893,20 @@ function resolveDecodedError(
     return {
       code: `PANIC_${panicCode}`,
       message: formatPanicMessage(panicValue),
+      action: 'do_not_retry',
+      ...(data ? { selector: data.slice(0, 10) as `0x${string}` } : {}),
+    };
+  }
+
+  if (errorName === 'PlanExecutionFailed') {
+    const failureSelector = typeof args?.[0] === 'string' ? args[0] : 'unknown';
+    const failureHash = typeof args?.[1] === 'string' ? args[1] : 'unknown';
+    return {
+      code: 'UNIFIED_V7_PLAN_EXECUTION_FAILED',
+      message: t(
+        'Unified V7 returned PlanExecutionFailed (inner selector {{selector}}, failure hash {{hash}}).',
+        { selector: failureSelector, hash: failureHash },
+      ),
       action: 'do_not_retry',
       ...(data ? { selector: data.slice(0, 10) as `0x${string}` } : {}),
     };

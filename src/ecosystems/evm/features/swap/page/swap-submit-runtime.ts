@@ -13,6 +13,7 @@ import { isRetryableRouteFiRpcError } from '../../../domains/routefi/onchain/rpc
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
+import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
@@ -660,10 +661,13 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
     const routeFiEstimateGasFailed = typeof submitError === 'object'
       && submitError !== null
       && (submitError as { message?: unknown }).message === 'ROUTEFI_ESTIMATE_GAS_FAILED';
+    const unifiedV7EstimateGasFailed = routeFiEstimateGasFailed
+      && isUnifiedV7RawQuote(submittedQuoteResult?.raw);
     const allowanceNotReady = routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED'
       || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY'
       || (submitError instanceof Error && submitError.message === 'SWAP_ALLOWANCE_NOT_READY');
     if (
+      !unifiedV7EstimateGasFailed &&
       routeFiQuoteRecoveryAvailable
       && isRetryableRouteFiRpcError(submitError)
       && !hasContractRevertEvidence(submitError)
@@ -681,13 +685,14 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       return;
     }
     if (
+      !unifiedV7EstimateGasFailed &&
       input.recoverHandlerTaxAfterGasFailure &&
       (routeFiCode === 'INSUFFICIENT_OUTPUT' || routeFiCode === 'ROUTEFI_ESTIMATE_GAS_FAILED') &&
       await input.recoverHandlerTaxAfterGasFailure()
     ) {
       return 'tax-retry';
     }
-    const contractResolution = routeFiQuoteRecoveryAvailable
+    const contractResolution = routeFiQuoteRecoveryAvailable && !unifiedV7EstimateGasFailed
       && routeFiEstimateGasFailed
       ? resolveRouteFiContractError(submitError)
       : undefined;

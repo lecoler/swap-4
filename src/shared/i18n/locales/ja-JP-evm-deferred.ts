@@ -58,6 +58,7 @@ export const jaJPEvmDeferred: LocaleMessages = {
   "The DEX rejected the swap path. Request a new route.": "DEX はスワップ パスを拒否しました。新しいルートをリクエストします。",
   "The contract executed an invalid opcode and reverted.": "コントラクトが無効なオペコードを実行し、元に戻されました。",
   "Contract execution reverted: {{reason}}": "契約の実行が取り消されました: {{reason}}",
+  "Unified V7 returned PlanExecutionFailed (inner selector {{selector}}, failure hash {{hash}}).": "Unified V7 が PlanExecutionFailed を返しました（内部セレクター {{selector}}、失敗ハッシュ {{hash}}）。",
   "The contract failed an internal assertion (Panic {{code}}).": "コントラクトは内部アサーションに失敗しました (パニック {{code}})。",
   "The contract encountered an arithmetic overflow or underflow (Panic {{code}}).": "コントラクトで算術オーバーフローまたはアンダーフローが発生しました (パニック {{code}})。",
   "The contract attempted to divide by zero (Panic {{code}}).": "コントラクトはゼロで除算しようとしました (パニック {{code}})。",

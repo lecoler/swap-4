@@ -73,4 +73,37 @@ describe('RouteFi swap submit controller recovery', () => {
     expect(transition).toHaveBeenCalledWith(7, 'waitingDependencies');
     expect(complete).toHaveBeenCalledWith(7);
   });
+
+  it('does not block a Unified V7 submit on an in-flight tax measurement', async () => {
+    const input = {
+      activeSwapMode: 'routefi',
+      finalQuote: { needApprove: false },
+      quoteResult: {
+        sourceId: 'routefi',
+        raw: { kind: 'unified-single-plan-v7' },
+      },
+      setStatus: vi.fn(),
+      status: 'previewReady',
+      taxKey: 'pending-tax-key',
+      wallet: { account: '0x1111111111111111111111111111111111111111' },
+    } as unknown as UseSwapSubmitInput;
+    input.setStatus = vi.fn((next) => {
+      input.status = typeof next === 'function' ? next(input.status) : next;
+    });
+    runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+      runtimeInput.setStatus('error');
+      return undefined;
+    });
+
+    await runSwapSubmitController(() => input, {
+      sessionId: 8,
+      deadline: Date.now() + 15_000,
+      transition: vi.fn(),
+      complete: vi.fn(),
+    });
+
+    expect(prepareRouteFiQuoteSubmitMock).toHaveBeenCalledOnce();
+    expect(runSwapSubmitMock).toHaveBeenCalledOnce();
+    expect(runSwapSubmitMock.mock.calls[0]?.[0].recoverHandlerTaxAfterGasFailure).toBeUndefined();
+  });
 });

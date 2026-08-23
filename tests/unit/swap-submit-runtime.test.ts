@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { encodeErrorResult } from 'viem';
 import type { TradeRecord } from '../../src/ecosystems/evm/domains/history/trade-history';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -147,6 +148,13 @@ function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
       config: { enabled: true, contracts: { swapExecutor: swapTx.to } },
     },
   };
+}
+
+function unifiedV7Quote(key: string, preview: PreviewQuote): QuoteResult {
+  return {
+    ...routeFiQuote(key, preview),
+    raw: { kind: 'unified-single-plan-v7' },
+  } as QuoteResult;
 }
 
 function v2ChildQuote(key: string, preview: PreviewQuote): QuoteResult {
@@ -719,6 +727,55 @@ describe('swap submit runtime RouteFi fast path', () => {
       '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
     );
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+  });
+
+  it('surfaces a Unified V7 estimate failure immediately without quote or tax retry', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote = unifiedV7Quote(executableQuoteKey, preview);
+    const finalQuote: FinalQuote = { finalQuoteId: 'unified-v7-quote-key', needApprove: false, swapTx };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const recoverHandlerTaxAfterGasFailure = vi.fn(async () => true);
+    const setError = vi.fn();
+    const setStatus = vi.fn();
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    const revertData = encodeErrorResult({
+      abi: [{
+        type: 'error',
+        name: 'PlanExecutionFailed',
+        inputs: [
+          { name: 'failureSelector', type: 'bytes4' },
+          { name: 'failureHash', type: 'bytes32' },
+        ],
+      }],
+      errorName: 'PlanExecutionFailed',
+      args: [
+        '0x08c379a0',
+        '0xc412a252ab27dd03c75f409e26119246d94198012bc9628f43dd71a27eba2e47',
+      ],
+    });
+    prepareRouteFiTransactionMock.mockRejectedValueOnce({
+      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
+      cause: { data: revertData },
+    });
+
+    const outcome = await runSwapSubmit(buildInput({
+      quoteResult: quote,
+      preview,
+      recoverHandlerTaxAfterGasFailure,
+      requestExecutableQuoteRefresh,
+      setError,
+      setStatus,
+    }));
+
+    expect(outcome).toBeUndefined();
+    expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
+      fallbackEstimateGas: undefined,
+    }));
+    expect(recoverHandlerTaxAfterGasFailure).not.toHaveBeenCalled();
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenLastCalledWith('error');
+    expect(setError).toHaveBeenLastCalledWith(expect.stringContaining('PlanExecutionFailed'));
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 
   it('automatically refreshes the executable quote after a transient rpc failure', async () => {

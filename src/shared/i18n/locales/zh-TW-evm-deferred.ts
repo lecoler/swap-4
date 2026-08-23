@@ -58,6 +58,7 @@ export const zhTWEvmDeferred: LocaleMessages = {
   "The DEX rejected the swap path. Request a new route.": "DEX 拒絕了目前兌換路徑，請重新取得路線。",
   "The contract executed an invalid opcode and reverted.": "合約執行了無效指令並回滾。",
   "Contract execution reverted: {{reason}}": "合約執行已回滾：{{reason}}",
+  "Unified V7 returned PlanExecutionFailed (inner selector {{selector}}, failure hash {{hash}}).": "Unified V7 回傳 PlanExecutionFailed（內部選擇器 {{selector}}，失敗 Hash {{hash}}）。",
   "The contract failed an internal assertion (Panic {{code}}).": "合約內部斷言失敗（Panic {{code}}）。",
   "The contract encountered an arithmetic overflow or underflow (Panic {{code}}).": "合約發生算術溢位或下溢（Panic {{code}}）。",
   "The contract attempted to divide by zero (Panic {{code}}).": "合約嘗試除以零（Panic {{code}}）。",

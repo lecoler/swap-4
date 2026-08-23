@@ -150,6 +150,10 @@ export async function runRouteFiSubmitRuntime({
   assertCurrentRouteFiContext();
 
   const raw = initialRefreshed.quoteResult.raw as Partial<RouteFiOnchainRawQuote> | undefined;
+  const fallbackEstimateGas = isUnifiedV7RawQuote(initialRefreshed.quoteResult.raw)
+    ? undefined
+    : (estimateInput: RouteFiEstimateGasInput) =>
+        estimateRouteFiGasWithPublicFallback(input.chainId, estimateInput);
   const releaseRoute = raw?.quote?.route && !isUnifiedV7RawQuote(initialRefreshed.quoteResult.raw)
     ? claimRouteFiRoute(
         buildRouteFiRouteCacheContext({
@@ -407,8 +411,7 @@ export async function runRouteFiSubmitRuntime({
           account: activeWallet.account,
           tx: approvalTx,
           gasPriceWei: input.gasPriceWei ?? '',
-          fallbackEstimateGas: (estimateInput) =>
-            estimateRouteFiGasWithPublicFallback(input.chainId, estimateInput),
+          fallbackEstimateGas,
         });
         assertCurrentRouteFiContext();
         const preparedFinalQuote = {
@@ -523,8 +526,7 @@ export async function runRouteFiSubmitRuntime({
       account: activeWallet.account,
       tx: resolvedFinalQuote.swapTx,
       gasPriceWei: input.gasPriceWei ?? '',
-      fallbackEstimateGas: (estimateInput) =>
-        estimateRouteFiGasWithPublicFallback(input.chainId, estimateInput),
+      fallbackEstimateGas,
     });
     assertCurrentRouteFiContext();
     if (inputToken.address.toLowerCase() === ZERO_ADDRESS && preparedSwapTx.gas) {

@@ -1,6 +1,7 @@
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import type { SwapStatus } from '../tx/swap-status';
+import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 
 function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
   switch (status) {
@@ -34,9 +35,11 @@ export async function runSwapSubmitController(
   const routeFiSubmit = currentQuoteResult
     ? currentQuoteResult.sourceId === 'routefi'
     : getCurrent().activeSwapMode === 'routefi';
+  const unifiedV7Submit = isUnifiedV7RawQuote(currentQuoteResult?.raw);
   let taxCoordinator: typeof import('./swap-handler-tax-submit') | undefined;
   if (
     routeFiSubmit &&
+    !unifiedV7Submit &&
     getCurrent().taxKey !== undefined
   ) {
     taxCoordinator = await import('./swap-handler-tax-submit');
@@ -70,7 +73,7 @@ export async function runSwapSubmitController(
   };
   session.transition(session.sessionId, 'buildingTransaction');
   const currentRuntimeInput = { ...getCurrent(), setStatus };
-  const runtimeInput: UseSwapSubmitInput = routeFiSubmit
+  const runtimeInput: UseSwapSubmitInput = routeFiSubmit && !unifiedV7Submit
     ? {
         ...currentRuntimeInput,
         routeFiQuoteRecoveryAttempt: 0,
