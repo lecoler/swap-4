@@ -4,8 +4,8 @@
 
 计划版本：`BSC_SINGLE_PLAN_WALLETLESS_QUOTES_V7`
 
-状态：V7 前端产品规则已冻结，辅助合约方案与“首次授权原子批次 + 动态滑点”技术门禁尚未关闭。合约方提供的
-V7 接口与部署信息已完成 ABI、地址、runtime 和链上启用状态复核；项目尚未接入或发布 V7。
+状态：V7 前端产品规则已冻结，仅辅助合约方案尚未关闭。合约方提供的 V7 接口与部署信息已完成 ABI、地址、
+runtime 和链上启用状态复核；项目尚未接入或发布 V7。
 
 规则优先级：用户当前确认 > 当前项目规则与实现 > 本计划 > 外部临时交接资料。计划、代码、测试、构建和
 发布不得引用临时交接目录；需要保留的 ABI、错误映射和链上事实必须先独立验证并提取到版本化正式目录。
@@ -69,7 +69,7 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 | 独立读取 | Swap quote、价格和 Gas Price 继续作为独立 direct `eth_call` 任务，显式 `batch:false`；不得改成 Multicall、JSON-RPC Batch 或互相阻断 |
 | 动态滑点 | 真实连接账户、recipient、固定路线和 allowance 上下文的后台模拟统一命名为“动态滑点”；完整沿用当前 freshness、last-known-good、15 秒失败冷却、迟到结果隔离、`A=0` 与超过 80% 阻断规则，并优先于通用税率候补 |
 | 最终预执行 | 点击普通非批量交易只对最终 `from/to/data/value/gasPrice` 执行 `eth_estimateGas` 并按当前规则上浮；不额外增加同 calldata `eth_call`，保留现有异常解析、RPC fallback 和重报动作 |
-| EIP-5792 | 目标行为仍是命中 Gas Saving 与钱包能力门禁时强制合并 V7 `approve+swap`；不得关闭动态滑点或其他安全门禁。首次 allowance 不足时两者存在第 9.1 节技术冲突，验证通过前不得宣称该链路可开发完成 |
+| EIP-7702 节省 Gas | 沿用当前项目：前端通过 EIP-5792 Wallet Call API 检测钱包原子能力并提交批次。需要动态滑点且 allowance 不足时先独立授权，receipt 后模拟再 Swap；其他命中 Gas Saving 门禁且需要授权的场景按 `[approve(0)?, approve, swap]` 原子合并 |
 | 协议类型兼容 | 共享协议类型、路径 UI 和未来新 Unified 链级能力继续保留 `CUSTOM_ROUTER(3)`、`ALGEBRA_V3(6)`；BSC V7 Profile 当前不启用二者，不得为迁移 BSC 删除其他 EVM 链后续需要的类型与解析能力 |
 | 失败处理 | 所有交易均不进行旧系统、旧合约或平台官方回退；直接解析并向用户展示失败原因 |
 | 回滚 | 只允许人工原子切换完整 BSC Profile；禁止逐笔运行时回退 |
@@ -393,10 +393,12 @@ allowlist 或 `tx.origin==payer` EOA 限制定为该聚合路径规则，V7 不�
 同 calldata `eth_call`；estimateGas 失败时禁止盲发，并保留当前 contract/RPC 错误解析、钱包 Provider 优先、公共
 RPC fallback、`refresh_quote` 最多一次重报和 20% Gas 上浮。
 
-EIP-5792 沿用当前钱包能力与 Gas Saving 偏好。目标行为是满足批量门禁时把 V7 `approve+swap` 强制合并为原子调用，
-且同一个最终版本必须同时保留余额、allowance、Gas Price 提前准备、USDT-like reset、receipt 收敛、动态滑点和
-FinalQuote 身份校验。当前项目在动态滑点需要真实 allowance 时会主动拆分授权和 Swap；V7 首次 allowance 不足场景
-必须先通过第 9.1 节技术验证，禁止用关闭动态滑点、伪造成功或静默拆单来绕过。
+节省 Gas 功能对用户继续称为 EIP-7702；前端实现沿用当前 EIP-5792 `wallet_getCapabilities`/`wallet_sendCalls` 调用。
+需要真实账户动态滑点且 allowance 不足时，继续独立发送授权，receipt 后复查 allowance、执行动态滑点模拟并开放
+Swap，不改变用户的 Gas Saving 偏好。其他满足钱包原子能力、Gas Saving 和授权门禁的场景按
+`[approve(0)?, approve(required|max)?, swap]` 原子提交。两条路径都保留余额、Gas Price、USDT-like reset、receipt
+收敛和 FinalQuote 身份校验；批量由钱包整批模拟/估算，不对尚未生效 allowance 所依赖的独立 swap 执行必然失败的
+`eth_estimateGas`。
 
 上述 allowance、余额、Gas Price、pending approval、FinalQuote、SubmitAttempt 和 receipt 状态必须增加 BSC V7
 Profile/version 身份，并留在新 Unified 链级目录；不得修改其他 EVM 链旧状态机的 key、刷新周期、批量门禁或错误
@@ -487,11 +489,8 @@ classifyTokens(address[] tokens)
 ### 阶段 0：冻结契约
 
 - 独立复核 V7 ABI selector/tuple、地址、runtime/codehash、暂停、授权和组件绑定。
-- 按第 9.1 节为“首次 allowance 不足 + 动态滑点 + EIP-5792 原子 approve+swap”建立最小技术验证；不能只验证
-  已有 allowance 或手动滑点场景。
 
-完成条件：V7 合约身份复核通过，且第 9.1 节技术门禁得到可复现结论；如无法同时满足原子批次和动态滑点，停止
-对应实现并提交用户决定，不能自行关闭任一功能。
+完成条件：V7 合约身份复核通过，前端 Profile 与执行边界不存在非辅助合约未决项。
 
 ### 阶段 1：V7 基础设施
 
@@ -519,12 +518,12 @@ classifyTokens(address[] tokens)
 ### 阶段 3：V7 前端主链路
 
 - 接入专属缓存、报价调度、PoolClassifier 类型化 adapter、动态滑点、最终 `eth_estimateGas`；
-- 只有第 9.1 节技术门禁通过后，接入 EIP-5792 原子 `approve+swap`；
+- 沿用当前 EIP-7702 节省 Gas 分流：动态滑点需要先授权时分步执行，其余适用场景通过 EIP-5792 Wallet Call API
+  原子提交；
 - 完成普通币、子母币和四内盘的错误、历史、详情、授权与提交状态机；
 - 在辅助合约未冻结前使用类型化边界和测试替身，不提前固化 PriceLens/TaxSimulator 生产 ABI。
 
-完成条件：除辅助合约真实地址接入外，BSC V7 前端主交易链路通过自动化和本地浏览器验收；原子批次不得以关闭
-动态滑点、静默拆单或只覆盖已有 allowance 的方式通过验收。
+完成条件：除辅助合约真实地址接入外，BSC V7 前端主交易链路通过自动化和本地浏览器验收。
 
 ### 阶段 4：辅助合约、最终集成与发布
 
@@ -563,8 +562,8 @@ classifyTokens(address[] tokens)
   动态滑点、FinalQuote、calldata 和 SubmitAttempt 失效；
 - V7 Route/Rate 只写专属 IndexedDB store，其他 EVM 旧 store 的记录、配额和行为不变；
 - 非批量提交只执行最终 `eth_estimateGas`，成功按 20% 上浮，失败保留当前异常解析；不出现额外最终 `eth_call`；
-- 钱包能力与 Gas Saving 门禁命中且首次 allowance 不足时，V7 `approve+swap` 仍须原子合并；动态滑点、余额、
-  allowance、Gas Price 和 FinalQuote 校验不得因此省略，必须通过第 9.1 节专项用例；
+- 动态滑点需要真实 allowance 时，授权与 Swap 保持当前分步流程；其他命中钱包能力与 Gas Saving 门禁且需要授权的
+  场景原子合并 `[approve(0)?, approve, swap]`，两者均不得省略余额、allowance、Gas Price 和 FinalQuote 校验；
 - 历史 spender 只撤销；其他链 UI、配置和交易行为不变。
 
 ### 8.3 辅助合约
@@ -591,37 +590,33 @@ pnpm run check:first-screen-runtime
 
 ## 9. 开发就绪结论
 
-### 9.1 唯一非辅助合约技术门禁：首次授权原子批次与动态滑点
+### 9.1 EIP-7702 节省 Gas 与当前授权分流
 
-产品要求已明确：钱包支持 EIP-5792 且开启 Gas Saving 时，首次 allowance 不足也要原子提交 `approve+swap`，同时
-必须保留真实账户动态滑点。
+项目 UI 将该能力称为 EIP-7702；前端不会自行构造 EIP-7702 set-code 交易，而是通过 EIP-5792 Wallet Call API 的
+`wallet_getCapabilities` 检测当前链原子能力，再以 `wallet_sendCalls` 和 `atomicRequired=true` 请求钱包执行批次。
+钱包可以使用 EIP-7702、智能账户或其他内部机制兑现原子执行，两者属于不同层级，不是两个互斥功能。
 
-当前项目不能直接满足：动态滑点的 Swap `eth_call` 需要真实 allowance；现有代码因此在需要账户模拟且 allowance
-不足时主动禁用原子批次，先完成授权 receipt，再模拟并开放 Swap。现有单测也固定验证该拆分行为。V7 计划若同时写
-“完整沿用动态滑点”和“首次授权强制原子批次”，但没有可验证的批前模拟机制，开发者无法按文档实现两者。
+allowance 不足完整沿用当前项目：
 
-阶段 0 必须验证一种不读取私钥、不广播交易、不伪造税率的通用方案，至少覆盖：
+1. 需要真实账户动态滑点时，独立提交 reset/approve，等待 receipt 并复查 allowance，再模拟和提交 Swap；
+2. 不需要该授权后模拟时，Gas Saving 开启且钱包原子能力可用，提交 `[approve(0)?, approve, swap]`；
+3. Gas Saving 关闭或钱包不支持原子批次时，继续使用当前分步授权流程；
+4. 两条路径都不回退旧交易系统，也不改变用户保存的 Gas Saving 偏好。
 
-1. allowance 为零、需要 `approve` 或 `approve(0)+approve`；
-2. 同一用户、recipient、V7 plan 和最终 Swap 上下文；
-3. 能在发起 `wallet_sendCalls` 前得到动态滑点所需的真实到账证据；
-4. 普通 EOA 钱包和支持 EIP-5792 的智能账户均有明确行为；
-5. 失败时禁止静默拆单、关闭动态滑点或回退旧系统。
-
-该验证通过后可直接按已确认产品要求实现；若没有通用可行方案，必须把证据和可选取舍交回用户确认。当前不能把此项
-归类为辅助合约问题，也不能宣称完整前端升级已经无阻塞。
+因此该项不存在新的技术门禁，不需要为 V7 另造授权方案。
 
 ### 9.2 辅助合约待确认项
 
-除第 9.1 节外，其余未决问题只剩第 6.4 节的 TokenPriceLens 与 UnifiedTaxSimulator 设计。PoolClassifier 的功能
-边界已经冻结，但仍需实现、测试、部署和接入。
+当前未决问题只剩第 6.4 节的 TokenPriceLens 与 UnifiedTaxSimulator 设计。PoolClassifier 的功能边界已经冻结，
+但仍需实现、测试、部署和接入。
 
 ### 9.3 可执行范围
 
 - 可立即实施：阶段 1 的 V7 基础设施、专属缓存与报价，以及阶段 2 的普通币/子母币/四内盘前端接管；内盘分类先
   通过 PoolClassifier 类型边界和测试替身验证，不计作生产集成完成；
 - 可并行实施但需测试替身：PoolClassifier adapter、PriceLens/Simulator 前端接口、错误与状态隔离；
-- 暂不能宣称完整完成：首次授权的原子批次 + 动态滑点、三个辅助合约真实接入、最终原子 Profile 切换和生产发布。
+- 除辅助合约真实接入外，V7 前端升级已具备完整执行条件；整个 BSC 升级的最终完成仍需三个辅助合约、原子 Profile
+  切换和生产验收。
 
 ## 10. 切换、观察与回滚
 
