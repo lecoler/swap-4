@@ -36,7 +36,7 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 - 不修改其他 EVM 链现有交易、Handler、ABI、缓存或 Profile；
 - 不删除旧 `routefi`、旧子母币或旧 Handler 目录；
 - 不把 V6/V5/旧 V1 的 plan、bundle、allowance、calldata 或缓存与 V7 混用；
-- 不在报价、模拟或交易失败时自动切换旧合约或平台官方交易；
+- 不在第 9.3 节 Q13/Q14 确认前，把任何新增或删除失败回退的做法写入生产实现；
 - 不让 `TokenPriceLensV1` 在链上枚举 Factory 或搜索任意价格路径；
 - 不让 Simulator 处理内盘税率，也不在合约中写死内盘路由地址；
 - Simulator 在合约内询价还是复用外部 V7 plan 暂不冻结，决定前不实现生产 ABI；
@@ -47,14 +47,12 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 
 | 主题 | 执行规则 |
 | --- | --- |
-| 未连接钱包 | V7 合约虽然支持无钱包报价，但项目产品层仍不发起 BSC 报价、不展示旧缓存结果；到账区域提示连接钱包 |
+| 未连接钱包 | 仍调用 V7 报价方法并展示报价；报价 request 不含账户或 recipient。未连接时只生成 display/route 状态，不读取 allowance、不构建 FinalQuote 或可提交交易，CTA 提示连接钱包 |
 | V7 返回模型 | 每次成功只返回一个 `plan`；不存在 `plans[]`、`plans[0]`、bundle 或执行 fallback plan |
-| 普通币交易 | Exact Input 使用 V7 best/cached；Exact Output 直接使用 V7 Exact Output best/cached |
-| 子母币交易 | 使用 V7 child hints 接口；不再调用旧 V2 Routing Handler，不直接提交 Router calldata |
-| 四内盘 | 只使用 V7 explicit/cached internal Exact Input；禁止 Exact Output，下方到账输入框不可编辑 |
-| 内盘税率 | 沿用项目当前平台官方税率数据，不调用 Simulator；这不允许平台官方交易 fallback |
-| 缓存失效 | V7 cached quote 的指定失效 reason 只清除固定路线，并在同一 V7 模式完整寻路一次；完整寻路失败直接报错 |
-| 其他失败 | best/child/internal 报价、模拟、授权、预执行或交易失败直接展示错误，不跨系统回退 |
+| 普通币交易 | Exact Input 首次寻路调用 `quoteBestExactInputV7`、固定路线刷新调用 `quoteCachedExactInputV7`、交易调用 `swapExactInputV7`；Exact Output 依次使用 `quoteBestExactOutputV7`、`quoteCachedExactOutputV7`、`swapExactOutputV7` |
+| 子母币交易 | Exact Input 首次寻路调用 `quoteChildExactInputV7`、固定路线刷新调用 `quoteCachedExactInputV7`、交易调用 `swapExactInputV7`；Exact Output 依次使用 `quoteChildExactOutputV7`、`quoteCachedExactOutputV7`、`swapExactOutputV7`；不再调用旧 V2 Routing Handler 或直接提交 Router calldata |
+| 四内盘 | Exact Input 首次 explicit route 报价调用 `quoteInternalExactInputV7`、固定路线刷新调用 `quoteCachedInternalExactInputV7`、交易调用 `swapExactInputV7`；禁止 Exact Output，下方到账输入框不可编辑 |
+| 内盘税率 | 沿用项目当前平台官方税率数据，不调用 Simulator；失败时是否允许平台官方交易回退按第 9.3 节 Q14 开发前确认 |
 | PoolClassifier | 任一关键检测异常、未知或冲突时返回 `STANDARD`；diagnostics 只用于诊断 |
 | `expectedUserAmountOut` | 已含 V7 当前 fee 和 ExpectedTransferTaxRegistry 配置的方向预计税；不含钱包特有动态利润税和用户滑点，不再套旧最大税 30% 折扣 |
 | Exact Input 展示 | 原始预估使用 `plan.expectedUserAmountOut`；交易保护通常使用最新 `plan.userAmountOutMin`，并保留第 5.4 节 UI-only 0.8% 偏移 |
@@ -66,13 +64,10 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 | 子母币额外 1% | 删除旧子母币额外 100 BPS，不迁移到 V7 |
 | FST_SWAP | 单 plan 的 `executionPlan.mainRoute` 命中 FST_SWAP 时，执行 `slippageBps=max(用户滑点,1000)`；这是 10% 下限，不回写 UI |
 | 默认 spender | V7 Executor；旧 allowance 不继承，新旧 spender 不混用 |
-| FourMeme 卖出 | 未迁移曲线币只向 Helper 返回且在允许列表内的实际 TokenManager 精确授权本次数量；交易 target 仍为 V7 Executor |
+| FourMeme 卖出 | 沿用当前项目规则：FourMeme V2 卖出向官方 TokenManager2 `0x5c952063c7fc8610FFDB798152D69F0B9550762b` 授权；common token 买入及其他当前聚合卖出向 V7 Executor 授权；交易 target 始终为 V7 Executor |
 | 历史 spender | 继续展示并允许用户主动撤销；不得用于 V7 新授权或新交易 |
-| Simulator 范围 | 只处理普通币/子母币 Exact Input 的 A→B 方向残差，以及独立单币转账税；不处理内盘 |
-| Simulator 路径 | 不写死路线、不与用户路径做指纹匹配；V7 plan 的来源仍待专项确认 |
-| 单币转账税 recipient | 使用当前连接钱包，并纳入请求和证据 identity；切换钱包立即失效 |
 | 最终预执行 | 对最终完全相同的 `from/to/data/value` 先模拟，再估算外层 Gas，成功后才允许签名 |
-| 回滚 | 只允许人工原子切换完整 BSC Profile；禁止逐笔运行时回退 |
+| 回滚 | 人工回滚必须原子切换完整 BSC Profile；逐笔运行时失败处理与回退边界按第 9.3 节 Q14 开发前确认 |
 
 ## 3. V7 已确认合约基线
 
@@ -183,7 +178,7 @@ ca/unified/
 - Quote/Executor ABI、V7 tuple adapter、reason/custom error 映射；
 - 普通、子母币、内盘、Exact Output 和 cached quote 能力开关；
 - `attemptGasLimit` 范围与推荐值；
-- 内盘 venue、Adapter、平台依赖和 FourMeme Manager allowlist；
+- 内盘 venue、Adapter、平台依赖和 FourMeme V2 固定卖出 spender；
 - 三个辅助合约地址、ABI、runtime codehash 和前端适配器身份；
 - BSC Unified common/hot/parent-child catalog 及 revision；
 - V7 spender 与历史仅撤销 spender 列表；
@@ -192,10 +187,11 @@ ca/unified/
 ### 4.3 唯一执行流
 
 1. 加载并原子校验 BSC V7 Profile；失败时整个 V7 功能不可用。
-2. 未连接钱包时停止，不发报价；连接后默认 `recipient=当前钱包`。
+2. 未连接钱包也按当前模式发起 V7 best/cached 报价并展示结果，但只生成 display/route 状态；连接后才以
+   `recipient=当前钱包` 重建 allowance、FinalQuote、Gas 和可提交状态。
 3. 子母币配置优先；否则由 PoolClassifier 判断内盘，异常/冲突归 `STANDARD`。
 4. 根据模式和输入侧选择 best/child/internal Exact Input 或 best/child Exact Output。
-5. 若有同模式可用固定路线，先 cached quote；指定 stale reason 时清缓存并同模式完整寻路一次。
+5. 若有同模式可用固定路线，先 cached quote；cached 失败后的保留、清除与重找策略按第 9.3 节 Q13 开发前确认。
 6. 校验 `ok/plan/reason`、request、route 连续性、hash、hop、保护值和当前 Profile 身份。
 7. 映射 raw 展示值；只在 UI 层应用 0.8% 偏移。
 8. 命中 FST_SWAP 且用户滑点低于 10% 时，用 1000 BPS 对同一路线重新报价并替换完整 plan。
@@ -205,8 +201,8 @@ ca/unified/
 12. 对完全相同的 `from/to/data/value` 模拟、估算外层 Gas 并按项目规则上浮。
 13. 用户确认后签名；receipt 后刷新余额、allowance、历史和错误状态。
 
-除第 5 步“缓存失效后同模式完整寻路一次”外，任一步失败都停止当前流程，不切换旧 V6、旧 V1、旧 Router
-或平台官方执行。
+报价、模拟、授权、预执行或交易失败后的重试与回退边界统一按第 9.3 节 Q13/Q14 开发前确认；确认前不得把某一种
+失败策略固化到实现或验收。
 
 ## 5. 前端实现规则
 
@@ -222,14 +218,15 @@ parentChildHintsRevision|internalRouteRevision
 abiAdapterRevision
 ```
 
-V7 报价不绑定钱包或 recipient，因此账户/recipient 变化不需要销毁固定路线缓存；但项目未连接钱包时不使用它
-展示报价，账户变化后必须重新 cached quote、重建 allowance/value/FinalQuote，禁止直接提交旧交易状态。
+V7 报价不绑定钱包或 recipient，因此未连接钱包时仍可生成并展示 best/cached 报价，账户/recipient 变化也不需要
+销毁固定路线缓存；但未连接状态不得生成可执行交易，账户变化后必须重新 cached quote、重建
+allowance/value/FinalQuote，禁止直接提交旧交易状态。
 
 - 第一次进入币对、切换币对或固定路线失效时调用完整寻路；
 - 金额、滑点变化时调用 cached quote，不使用旧数量；
 - 每次 cached 成功必须以返回的新 plan 原子替换旧 plan；
 - `PLAN_STALE`、`FIXED_LEG_FAILED`、`INPUT_REQUOTE_FAILED`、`INSUFFICIENT_OUTPUT`、`BAD_REQUEST`
-  清路线并在相同模式完整寻路一次；
+  对路线缓存的影响与是否同模式完整重找，按第 9.3 节 Q13 冻结后的映射执行；
 - 普通 cached 方法不能接收含内盘 leg 的 plan；内盘必须使用 cached internal 方法；
 - V7 没有 3 秒过期、deadline 或 block window，不保留 V6 的提前 3 blocks/15 秒重报逻辑；
 - Executor 提交时只对同一路线实时重报价，不全局换池；实时失败则交易原子失败。
@@ -243,8 +240,8 @@ V7 报价不绑定钱包或 recipient，因此账户/recipient 变化不需要�
 
 - Exact Input/Output 均支持首次完整寻路和固定路线刷新；
 - V2/V3/Infinity/Uniswap V4 可以在同一连续 route 中混合；
-- 单 plan 执行失败直接报错，不存在 plan 0/1/2 fallback；
-- 开发期允许只读对比旧系统，生产不竞价、不双发、不运行时回退。
+- V7 单次成功结果内部不存在 plan 0/1/2 fallback；
+- 开发期允许只读对比旧系统；生产失败是否跨系统或回到旧/官方链路，按第 9.3 节 Q14 开发前确认。
 
 #### 子母币交易
 
@@ -263,7 +260,7 @@ V7 报价不绑定钱包或 recipient，因此账户/recipient 变化不需要�
 - 若用户端点不是内盘底池币，前端必须补齐内盘 leg 前后的标准 DEX legs；不能只提交孤立内盘 leg；
 - 外部 BNB 使用零地址，route 内使用 WBNB，不增加 Native bridge leg；
 - 报价成功后只使用返回的新 plan，原始 explicit route 不能直接交给 Executor；
-- internal cached 失败按第 5.1 节清路线并重新构建/完整报价；其他失败不调用平台官方交易。
+- internal cached 失败后的路线处理按第 9.3 节 Q13 确认；平台官方交易回退边界按 Q14 确认。
 
 共同内盘 leg：`protocolType=7`、`fee=0`、`poolHops=1`、`pool=内盘 token 合约`，Adapter 为
 `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323`，route 内 WBNB 为
@@ -358,13 +355,12 @@ feeAmountOutMin/feeRoute` 映射。
 
 ERC-20 输入 `msg.value=0`；原生 BNB 不 approve。Exact Output 未用 BNB 退给 `msg.sender`，不是 recipient。
 
-FourMeme 未迁移曲线币卖出是唯一授权例外：通过
-`0xF251F83e40a78868FcfA3FA4599Dad6494E46034.getTokenInfo(token)` 取得 Manager，只接受：
-
-- `0xEC4549caDcE5DA21Df6E6422d448034B5233bFbC`；
-- `0x5c952063c7fc8610FFDB798152D69F0B9550762b`。
-
-该卖出路径要求 EOA `tx.origin==payer`；智能合约钱包不能显示为保证可成交。其他交易仍授权 V7 Executor。
+FourMeme 授权沿用当前项目 `BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE` 与
+`resolveBscInternalAggregatorApprovalSpender()` 的规则：FourMeme V2 卖出固定向官方 TokenManager2
+`0x5c952063c7fc8610FFDB798152D69F0B9550762b` 授权；common token 买入以及 OpenFour、Flap、Cheese 当前聚合
+卖出向 V7 Executor 授权。无论 spender 为谁，Swap 交易 target 始终是 V7 Executor。spender 必须绑定 intent、
+route cache、allowance snapshot、FinalQuote 和提交 identity；变化时 fail closed。当前项目没有把动态 Helper Manager
+allowlist 或 `tx.origin==payer` EOA 限制定为该聚合路径规则，V7 不得自行新增。
 
 `attemptGasLimit` 合法范围 `350000..8000000`，首版传 `8000000`。它是内部尝试上限，不是外层交易 gasLimit；
 外层必须对最终 calldata/account/value 重新 `estimateGas`，再按项目既有规则上浮。estimateGas 失败时禁止盲发。
@@ -504,7 +500,8 @@ JSON-RPC Batch 并发，逐项隔离失败，不在一次 Multicall 中循环多
 | TS-02 | `simulateTransferTax` | Simulator 向当前钱包转账单币，计算转账扣减 |
 
 V7 quote 不再绑定 payer/recipient，因此从 ABI 上允许 Simulator 在合约内报价，也允许前端传入与 request 匹配的
-最新 V7 单 plan；但两种方案的 gas、信任边界和复用策略仍待专项确认。决定前只冻结以下业务逻辑：
+最新 V7 单 plan；但两种方案的 gas、信任边界和复用策略仍待专项确认。下列内容仅是待审候选，不是已冻结开发
+要求；范围、路径/指纹和单币转账 recipient 必须分别按第 9.3 节 Q15～Q17 开发前重新确认：
 
 1. 只处理普通币和子母币 Exact Input；内盘、用户 Exact Output 不进入 TS-01；
 2. A 为 ERC-20 时先用 BNB seed 获得固定 A；A 为 BNB 时跳过 seed；
@@ -526,7 +523,8 @@ standard|parent-child / parentChildHintsRevision
 taxBehaviorRevision(如有) / freshness
 ```
 
-金额档位、freshness、last-known-good、证据与用户滑点的合并上限，以及 V7 plan 在合约内外生成方式仍须用户确认。
+金额档位、freshness、last-known-good、证据与用户滑点的合并上限，以及 V7 plan 在合约内外生成方式同样仍须用户
+确认。Q15～Q17 未冻结前，不得据此实现生产 ABI、缓存 identity 或前端业务分支。
 
 ### 6.5 仅测试合约
 
@@ -564,9 +562,9 @@ taxBehaviorRevision(如有) / freshness
 - 子母币 V7 child/cached Exact Input/Output；
 - 四内盘 explicit/cached Exact Input；
 - 保留 UI-only 0.8%，删除子母币 1%，实现 FST 10% 最小执行滑点；
-- 新链路不依赖旧执行合约、旧 Router calldata 或平台官方执行。
+- 新链路不混用旧 plan、旧 Router calldata 或旧 allowance；失败回退边界在 Q14 确认后落地。
 
-完成条件：三类交易只生成 V7 FinalQuote，失败不跨系统。
+完成条件：三类交易只生成 V7 FinalQuote，并通过 Q13/Q14 最终确认的失败处理验收矩阵。
 
 ### 阶段 3：辅助合约
 
@@ -592,7 +590,7 @@ taxBehaviorRevision(如有) / freshness
 - 所有方法都处理单 plan，没有 `plans[0]`、bundle、meta、block window 或 deadline 残留；
 - 0/100/3000/9999 BPS 下 expected/required 与 min/max 关系正确，不出现旧 30% 最大税折扣；
 - best 与 cached 覆盖 BNB/ERC-20、token-to-token、单/多 hop、V2/V3/Infinity/V4 混合路径；
-- cached 新 plan 完整替换，五类 stale reason 清缓存并同模式重找一次；完整失败直接报错；
+- cached 新 plan 完整替换；五类 stale reason 的保留/清除/同模式重找及完整失败行为按 Q13 最终结论验收；
 - 固定区块对项目税币、代理币、单 hop 和复杂多 hop 样例各预热 1 次、正式至少 5 次，记录数量、gas、中位/P95；
 - 与旧普通报价、旧固定路线缓存和 LvSwap 完整/本地缓存报价分别对比，不能把本地估算冒充链上报价；
 - RPC gas cap/timeout/429 归类为 RPC 不可用，不显示无流动性。
@@ -604,8 +602,10 @@ taxBehaviorRevision(如有) / freshness
 - 普通与子母币 Exact Input/Output、Native/WBNB、授权后重报和单 plan 执行失败；
 - 0.8% 只改变被动输入框；FST 在 UI 1%/10%/12% 时执行 10%/10%/12%，UI 仍显示用户值；
 - 四内盘买卖、完整混合 explicit route、唯一内盘 leg、总 hops≤4、规范 routeHash；
-- FourMeme Manager 精确授权、EOA 限制；其他交易只授权 V7 Executor；
-- 未连接不报价；账户变化后 route cache 可保留但交易状态、allowance 和 FinalQuote 必须重建；
+- FourMeme V2 卖出固定授权 TokenManager2 `0x5c952063c7fc8610FFDB798152D69F0B9550762b`；common token
+  买入及其他当前聚合卖出授权 V7 Executor；所有 Swap 交易 target 均为 V7 Executor；
+- 未连接钱包仍能取得并展示 V7 报价，但不能生成 allowance、FinalQuote 或可提交状态；连接/切换账户后 route cache
+  可保留，交易状态、allowance 和 FinalQuote 必须重建；
 - 历史 spender 只撤销；其他链 UI、配置和交易行为不变。
 
 ### 8.3 辅助合约
@@ -638,9 +638,11 @@ pnpm run check:first-screen-runtime
 删除当前缓存、调度、价格、测税、自动滑点、授权、详情、历史或错误处理能力。若 V7 协议客观无法承载某项能力，
 必须明确列为覆盖缺口并取得用户批准，不能用“新版不支持”静默缩减功能。
 
-以下已经由用户明确确认的变化不属于待恢复项：未连接钱包不报价；所有失败不跨系统 fallback；内盘只做 Exact
-Input 且沿用平台官方税率；删除子母币额外 1%；FST_SWAP 改为最低执行滑点 10% 且不反馈 UI；保留 UI-only
-0.8% 偏移；历史 spender 只供撤销；新交易只使用 V7 Executor 或 FourMeme 已确认的 Manager 授权例外。
+以下已经由用户明确确认的变化不属于待恢复项：未连接钱包仍支持 V7 报价，但只生成 display/route 状态；内盘只做
+Exact Input 且沿用平台官方税率；删除子母币额外 1%；FST_SWAP 改为最低执行滑点 10% 且不反馈 UI；保留
+UI-only 0.8% 偏移；历史 spender 只供撤销；FourMeme V2 卖出沿用当前固定 TokenManager2 spender，其他当前聚合
+授权使用 V7 Executor，所有 Swap target 均为 V7 Executor。cached 失败、其他失败以及 Simulator 三项边界已经移回
+Q13～Q17，开发前必须重新确认。
 
 ### 9.1 当前项目能力保留清单
 
@@ -648,7 +650,7 @@ Input 且沿用平台官方税率；删除子母币额外 1%；FST_SWAP 改为�
 | --- | --- | --- | --- |
 | R1 | 普通交易低频 best 寻路、高频固定路线重报价，Route/Rate 进入独立 IndexedDB LRU；输入时先用最近确认 rate 做本地即时预估 | V3/V6 曾因没有固定路线入口删除该能力；V7 已重新提供 best/cached，但第 5.1 节只描述了内存 plan/display cache，没有冻结持久化、容量、hydrate 和降级语义 | 恢复当前 route cache、rate cache、LRU、IndexedDB 不可用时会话内存降级和 display-only 本地即时预估；V7 以 `quoteFacade + protocolVersion + mode + direction + routeHash/plan route` 建新 schema，绝不复用旧 route 作为 V7 executable |
 | R2 | best 寻路由币对/方向变化、100ms 金额触发和 30 秒后台任务协调；已有固定路线后按链级活跃周期刷新；Seed 与用户金额有优先级、latest-wins 和 pending 合并 | 当前 V7 计划只写“第一次 best、金额/滑点 cached”，会丢失现有调度、Seed 优先级、30 秒重发现和并发收敛规则 | 保留现有调度行为，只把旧 `quoteRoute*` 映射为 V7 cached；30 秒 best 发现新路线后必须原子替换 cache，但不得覆盖更新的用户金额响应 |
-| R3 | 无活动金额时的选择准备/预询价为当前币对预热 route 和 display rate，冷币对首个有效金额允许 leading quote | V3 钱包绑定和 V7“未连接不报价”讨论曾弱化预询价；V7 本身已不绑定 payer/recipient | 已连接钱包时保留 Seed 预热；未连接仍按已确认规则完全不报价。Seed 只能生成 route/display cache，不生成 allowance、FinalQuote 或可提交状态 |
+| R3 | 无活动金额时的选择准备/预询价为当前币对预热 route 和 display rate，冷币对首个有效金额允许 leading quote | V3 钱包绑定讨论曾弱化预询价；V7 本身不绑定 payer/recipient，且现在明确要求未连接钱包也报价 | 已连接和未连接都保留 Seed 预热与有效金额报价；未连接结果只能生成 route/display cache，不生成 allowance、FinalQuote 或可提交状态 |
 | R4 | Swap quote、Handler 当前价和默认 Gas Price 是独立调度任务；quote 与价格使用独立 direct `eth_call`、`batch:false`，失败互不阻断 | 第 6.3、阶段 4 写成 TokenPriceLens 使用 JSON-RPC Batch，与当前规则冲突 | 保留独立任务和 direct `eth_call`；Lens 即使采用单 token ABI，也由前端受控并发逐项调用，不使用 Multicall3、合约内循环或 JSON-RPC Batch。后续若要把 Lens 设为 BSC V7 特例，必须另行确认并更新项目规则 |
 | R5 | 当前 Handler 以约 10 美元 BNB 探针独立调用报价发现路线，再读 V2/V3/Infinity/V4 池状态计算税前零冲击 Token/USD；池读取失败但报价成功时返回 `QUOTE_ESTIMATE` | 当前 TokenPriceLens 被改成只能接收外部 path，失去无用户交易 plan 时独立发现池子和候补估值的能力 | 恢复独立价格发现入口：Lens 对单 token 内部调用一次 V7 best，只用 `mainRoute` 发现池子；正常结果继续来自池 spot，`expectedUserAmountOut` 仅作诊断/候补。可另保留“外部受控 path”快速入口，但不能成为获得市价的唯一入口 |
 | R6 | 价格返回科学计数 `mantissa × 10^exponent10`、source/status/deviation；普通币、子母币、四内盘逐项失败隔离，价格失败不阻断交易 | V7 计划保留科学计数和逐项状态，但未冻结与现有 source、quote fallback、错误隔离及刷新 UI 的兼容映射 | 保留现有前端价格结果语义和 UI；新 Lens 地址与静态 ABI 决定 schema，不增加每次调用的版本 RPC。单 token 合约 ABI 可替代旧批量 ABI，但前端聚合结果必须保持同等逐项状态和失败隔离 |
@@ -693,6 +695,11 @@ Input 且沿用平台官方税率；删除子母币额外 1%；FST_SWAP 改为�
 | Q10 | 内盘毕业后何时归 `STANDARD` | 默认沿用 PoolClassifier 实时状态：已可靠毕业立即归普通币；调用异常仍归普通币并由 V7 报价兜底，不等待 Token List | 模式切换 |
 | Q11 | fee 详情和历史是否记录 settlement-to-settlement 免收费原因 | 默认保留现有详情布局并增加实际 fee 字段映射；免收费原因只在有可靠 plan 证据时记录 | UI 与统计 |
 | Q12 | EIP-5792 approve+swap 如何与 V7 报价/账户模拟配合 | 保留用户 Gas Saving 偏好，但 BSC 当前需先完成 allowance 后重报及账户模拟；在能证明同批依赖模拟可靠前不把 V7 approve+swap 强制合并 | 批量钱包流程 |
+| Q13 | V7 cached quote 失败时，哪些 reason 保留路线、哪些清路线并完整重找，以及完整重找失败后如何处理 | 以当前项目为基线：transport/RPC 异常保留 Route 并在同次请求内切换 endpoint；只有确认的确定性路线失效才清 Route 并同模式重找。V7 reason 到上述类别的最终映射需开发前逐项确认 | 缓存生命周期、RPC failover、报价调度、错误 UI |
+| Q14 | best/child/internal 报价、模拟、授权、预执行或交易失败时，是否以及在哪些边界允许旧系统或平台官方回退 | 逐模式复核当前行为后冻结；当前普通交易不自动切旧执行系统，当前内盘仅“实际募集币/既有官方 Native 同币对”的 no-route、unsupported 或临时 transport 错误允许窄范围官方直连，common-token 内盘失败不回退。是否原样保留必须由用户开发前确认 | 执行流、错误动作、回滚 Profile、内盘覆盖率 |
+| Q15 | `UnifiedTaxSimulatorV1` 的生产范围：A→B residual、买/卖方向税、单币转账税分别保留哪些，是否继续排除内盘 | 默认保持当前买/卖/转详情能力，并把 A→B residual 作为自动滑点新增证据；内盘继续只消费平台官方税率。最终函数拆分与启用范围开发前确认 | Simulator ABI、详情、自动滑点、证据 schema |
+| Q16 | Simulator 路径来源、paired/independent 策略、是否使用 route/plan 指纹，以及是否在合约内询价 | 默认不以 routeHash/planHash 作为长期证据可用性的硬指纹；V2/V3 可逆路径沿用 paired-route，V4/Infinity/混合路径独立报价。plan 在合约内还是由前端传入继续按 Q5 一并确认 | Gas、缓存命中率、热门币路径变化、信任边界 |
+| Q17 | 单币转账税的 recipient 取当前连接钱包还是专用探针地址，切换账户如何使证据失效 | 默认使用当前连接钱包并绑定证据 identity，切换账户立即失效；仅作为候选，开发前重新确认 | Simulator ABI、隐私边界、缓存 identity、账户差异 |
 
 用户确认本节后，必须把结论前移并改写第 2、4～8 节对应执行规则，删除被结论取代的矛盾文字；第 9 节只保留
 仍未确认事项，不能让开发者在两套规则中自行选择。
@@ -702,9 +709,10 @@ Input 且沿用平台官方税率；删除子母币额外 1%；FST_SWAP 改为�
 生产切换必须原子更新 BSC Profile：V7 QuoteFacade、Executor、spender、ABI、错误、缓存 schema、catalog revision、
 内盘配置和三个辅助合约。不能只换地址，也不能先改共享常用代币影响其他链。
 
-旧 V6 只作为人工回滚的上一完整 Profile 和历史 allowance 撤销目标，不作为运行时 fallback。回滚时恢复上一版
-完整 Profile，清除全部 V7 plan/display/证据缓存、pending FinalQuote 和授权决策；不得把 V7 plan 交给 V6，
-也不得自动迁移或撤销用户 allowance。
+旧 V6 保留为人工回滚的上一完整 Profile 和历史 allowance 撤销目标；是否存在任何逐笔运行时 fallback 以及平台
+官方窄回退边界，按 Q14 开发前确认。无论 Q14 结论为何，回滚时都必须恢复上一版完整 Profile，清除全部 V7
+plan/display/证据缓存、pending FinalQuote 和授权决策；不得把 V7 plan 交给 V6，也不得自动迁移或撤销用户
+allowance。
 
 发布后观察 quote reason、RPC transport、best/cached 比例、cached stale 原因、estimateGas/receipt 失败、单 plan
 重报价失败、授权失败，以及普通币/子母币/四内盘分来源成功率。日志不得记录私钥、RPC 密钥或敏感钱包数据。
