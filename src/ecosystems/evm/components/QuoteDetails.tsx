@@ -285,8 +285,10 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const visibleAdditionalTokenTaxBps = additionalTokenTaxBps
     ?? (lastAdditionalTokenTax?.pairIdentity === pairIdentity ? lastAdditionalTokenTax.bps : undefined);
   const additionalTokenTaxLoading = visibleAdditionalTokenTaxBps === undefined
-    && (props.routeFiState?.[3]?.status === 'pending' || props.routeFiState?.[3]?.status === 'waiting-allowance');
-  const showAdditionalTokenTax = visibleAdditionalTokenTaxBps !== undefined || additionalTokenTaxLoading;
+    && props.routeFiState?.[3]?.status === 'pending';
+  const showAdditionalTokenTax = visibleAdditionalTokenTaxBps !== undefined
+    || additionalTokenTaxLoading
+    || Boolean(props.chainId === 56 && routeFi && quoteSide === 'EXACT_INPUT');
   const hasTradeDetails = Boolean(preview || props.internalDetails);
   const hasExpandedDetails = Boolean(
     routeFi
@@ -365,7 +367,9 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             <strong class="detail-value additional-token-tax-value">
               {visibleAdditionalTokenTaxBps !== undefined
                 ? formatPercentFromBps(visibleAdditionalTokenTaxBps)
-                : <LoadingInline label={t('Checking tax')} />}
+                : additionalTokenTaxLoading
+                  ? <LoadingInline label={t('Checking tax')} />
+                  : '--'}
             </strong>
           </div>
         ) : null}

@@ -704,6 +704,28 @@ describe('QuoteDetails', () => {
     expect(rendered.container.querySelectorAll('.additional-token-tax-value')).toHaveLength(1);
   });
 
+  it('keeps the additional tax row idle instead of loading while ERC-20 allowance is insufficient', () => {
+    const { container } = render(
+      <QuoteDetails
+        chainId={56}
+        routeFiState={[
+          true,
+          false,
+          { slippageBps: 600, available: true },
+          { status: 'waiting-allowance', identity: 'unapproved' },
+        ]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={600}
+        slippageAuto
+      />,
+    );
+
+    const value = container.querySelector('.additional-token-tax-value');
+    expect(value?.textContent).toBe('--');
+    expect(value?.querySelector('[role="status"]')).toBeNull();
+  });
+
   it('shows the effective automatic slippage without internal simulation diagnostics', () => {
     const { container } = render(
       <QuoteDetails

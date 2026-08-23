@@ -269,9 +269,11 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .common-token-row {
-  display: grid;
+  display: flex;
+  flex-wrap: wrap;
+  --legacy-flex-row-gap: 6px;
+  --legacy-flex-column-gap: 6px;
   gap: 6px;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
   padding: 0;
 }
@@ -283,16 +285,17 @@ html[data-theme='dark'] .explorer-link-icon {
   border-radius: 999px;
   color: var(--text);
   display: inline-flex;
+  flex: 0 1 auto;
   font-size: 11px;
   --legacy-flex-row-gap: 5px;
   --legacy-flex-column-gap: 5px;
   gap: 5px;
   justify-content: flex-start;
-  max-width: 100%;
-  min-width: 0;
+  max-width: 116px;
+  min-width: 74px;
   min-height: 34px;
-  padding: 0 6px;
-  width: 100%;
+  padding: 0 8px;
+  width: auto;
 }
 
 .common-token-chip .token-avatar.sm {

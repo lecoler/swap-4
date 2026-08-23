@@ -30,6 +30,7 @@ vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/quote-rpc-client', () 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const recipient = '0x2222222222222222222222222222222222222222' as const;
 const tokenOutAddress = '0x3333333333333333333333333333333333333333' as const;
+const tokenInAddress = '0x6666666666666666666666666666666666666666' as const;
 const routeHash = `0x${'a'.repeat(64)}` as const;
 const emptyBytes32 = `0x${'0'.repeat(64)}` as const;
 
@@ -43,6 +44,12 @@ const tokenOut: Token = {
   chainId: 56,
   address: tokenOutAddress,
   symbol: 'OUT',
+  decimals: 18,
+};
+const erc20TokenIn: Token = {
+  chainId: 56,
+  address: tokenInAddress,
+  symbol: 'IN',
   decimals: 18,
 };
 
@@ -99,6 +106,16 @@ function quote(raw = rawQuote()): QuoteResult {
     routeTokens: [raw.params.tokenIn, raw.params.tokenOut],
     raw,
   };
+}
+
+function erc20RawQuote(): RouteFiOnchainRawQuote {
+  const raw = rawQuote();
+  raw.params.tokenIn = tokenInAddress;
+  raw.quote.route.legs[0] = {
+    ...raw.quote.route.legs[0]!,
+    tokenIn: tokenInAddress,
+  };
+  return raw;
 }
 
 function request(raw = rawQuote()) {
@@ -204,6 +221,42 @@ describe('account-aware automatic slippage', () => {
       balanceReady: true,
       balanceSufficient: true,
     })).toBeUndefined();
+  });
+
+  it('skips ERC-20 account simulation until the current allowance is sufficient', () => {
+    const raw = erc20RawQuote();
+    const config = getRouteFiOnchainConfig(56);
+    if (!config.enabled) throw new Error('BSC RouteFi config missing');
+    const build = (allowance?: bigint) => buildAccountAwareOutputRequest({
+      enabled: true,
+      chainId: 56,
+      walletChainId: 56,
+      account,
+      recipient,
+      editedSide: 'pay',
+      currentQuoteKey: 'quote-key',
+      executablePreviewKey: 'quote-key',
+      quote: quote(raw),
+      inputToken: erc20TokenIn,
+      outputToken: tokenOut,
+      balanceReady: true,
+      balanceSufficient: true,
+      allowanceContextKey: 'allowance-context',
+      allowanceSnapshot: allowance === undefined ? undefined : {
+        chainId: 56,
+        account,
+        token: tokenInAddress,
+        spender: config.contracts.swapExecutor,
+        status: 'ready',
+        allowance,
+        revision: 1,
+        observedAt: 1,
+      },
+    });
+
+    expect(build()).toBeUndefined();
+    expect(build(99n)).toBeUndefined();
+    expect(build(100n)).toMatchObject({ allowanceReady: true, allowanceSufficient: true });
   });
 
   it('uses the final fixed route with diagnostic minOut=1 in a read-only account call', async () => {

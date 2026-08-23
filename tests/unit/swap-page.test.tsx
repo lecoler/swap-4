@@ -2637,7 +2637,7 @@ describe('SwapPage quote timing', () => {
     expect(hasDeprecatedRouteFiApiCall(fetcher)).toBe(false);
   });
 
-  it('keeps approval separate when account simulation must run after EIP-5792 approval', async () => {
+  it('keeps atomic approve plus swap available when insufficient allowance skips account simulation', async () => {
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(true);
     const spender = primeWbnbAllowance();
     const approvalFinalQuote: FinalQuote = {
@@ -2671,8 +2671,9 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(200);
     await advanceTimersAndFlush(200);
 
-    expect(screen.getByRole('button', { name: '授权 WBNB' })).toBeTruthy();
-    expect(document.querySelector('.swap-separated-actions')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: '授权 WBNB' })).toBeNull();
+    expect(document.querySelector('.swap-separated-actions')).toBeNull();
+    expect((screen.getByRole('button', { name: '交易' }) as HTMLButtonElement).disabled).toBe(false);
     expect(routeFiSubmitMocks.submitAtomicBatch).not.toHaveBeenCalled();
     expect(routeFiSubmitMocks.prepareTransaction).not.toHaveBeenCalled();
     expect(submitApproveTx).not.toHaveBeenCalled();

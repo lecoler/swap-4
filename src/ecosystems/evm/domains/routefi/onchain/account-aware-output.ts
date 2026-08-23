@@ -184,6 +184,9 @@ export function buildAccountAwareOutputRequest(input: {
   const allowanceSufficient = native || Boolean(
     snapshot?.status === 'ready' && snapshot.allowance >= raw.params.amountIn,
   );
+  // ERC-20 未完成足额授权时不能执行真实账户 eth_call。此时不创建账户动态模拟请求，
+  // 由上层直接采用独立 Simulator / 第三方税率，授权完成后再自动恢复账户模拟。
+  if (!allowanceReady || !allowanceSufficient) return undefined;
   const allowanceContextKey = native ? `${input.chainId}:${normalize(input.account)}:native` : input.allowanceContextKey!;
   const allowanceRevision = native ? 0 : snapshot?.revision ?? 0;
   const recipient = input.recipient ?? input.account;

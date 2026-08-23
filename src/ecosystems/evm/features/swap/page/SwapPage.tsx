@@ -873,7 +873,6 @@ export function SwapPage(props: SwapPageProps) {
       status === 'previewLoading'
       || handlerTaxLoading
       || accountAwareOutputResolution.status === 'pending'
-      || accountAwareOutputResolution.status === 'waiting-allowance'
     ),
   );
   const autoSlippageFailed = autoSlippageEnabled
