@@ -81,6 +81,8 @@ Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI a
 
 每次报价只接受并保存一个 plan。普通币和子母币必须原样执行合约返回的 plan；只有内盘允许前端按 BSC Profile 构建显式路线。
 
+`quoteChildExactInputV7` / `quoteChildExactOutputV7` 的 `hints[].baseTokens` 只允许传 Token List `v2Routing.additionalBaseAddresses` 中配置的母币候选，不得混入 WBNB、USDT 等常用桥接币；否则 V7 会返回 `CHILD_PAIR_MISSING`。固定路线刷新若返回该错误，仅表示当前缓存 plan 无法继续复用：前端必须删除缓存并立即回到对应的完整子母币询价。完整询价成功后继续开放交易按钮，禁止把缓存刷新错误展示成子母币无法询价。
+
 ## 4. 多链隔离与扩展设计
 
 ### 4.1 目录

@@ -6,7 +6,6 @@ import {
 } from 'viem';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { ZERO_ADDRESS } from '../../../../config/chains';
-import { getCommonTokens } from '../../../tokens/common-tokens';
 import type { Address, PreviewQuote, PreviewRequest } from '../../../routefi/types';
 import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../../routefi/onchain/types';
 import { createRouteFiQuoteRpcClient } from '../../../routefi/onchain/quote-rpc-client';
@@ -42,6 +41,17 @@ const DETERMINISTIC_ROUTE_FAILURES = new Set([
   'INPUT_REQUOTE_FAILED',
   'INSUFFICIENT_OUTPUT',
 ]);
+
+export function shouldRediscoverUnifiedV7Route(
+  mode: UnifiedTradeMode,
+  reason: string,
+): boolean {
+  return DETERMINISTIC_ROUTE_FAILURES.has(reason)
+    // V7 当前对子母币 plan 执行 quoteCachedExact* 时可能返回 CHILD_PAIR_MISSING，
+    // 但相同请求重新执行 quoteChildExact* 可以正常产出 plan。此时旧 plan 只可
+    // 视为不可复用，不能把缓存刷新错误升级成用户可见的“无法询价”。
+    || (mode === 'parent-child' && reason === 'CHILD_PAIR_MISSING');
+}
 
 type QuoteTuple<T> = readonly [boolean, T, `0x${string}`];
 
@@ -101,8 +111,9 @@ async function callQuote<T>(functionName: string, args: readonly unknown[]): Pro
   }) as QuoteTuple<T>;
 }
 
-function childHints(context: QuoteRequestContext): UnifiedChildRoutingHint[] {
-  const common = getCommonTokens(context.chainId).map((token) => getAddress(token.address));
+export function buildUnifiedV7ChildHints(
+  context: Pick<QuoteRequestContext, 'inputToken' | 'outputToken'>,
+): UnifiedChildRoutingHint[] {
   const excluded = new Set([
     ZERO_ADDRESS,
     context.inputToken.address.toLowerCase(),
@@ -114,10 +125,11 @@ function childHints(context: QuoteRequestContext): UnifiedChildRoutingHint[] {
     .map((token) => ({
       childToken: getAddress(token.address),
       router: getAddress(token.v2Routing!.routerAddress),
-      baseTokens: [...new Map([
-        ...common,
-        ...token.v2Routing!.additionalBaseAddresses.map(getAddress),
-      ].filter((address) => !excluded.has(address.toLowerCase()))
+      // V7 的 baseTokens 表示该子币对应的母币候选，不是通用路由桥接币列表。
+      // 混入 WBNB/USDT 等常用币会使 quoteChildExact* 直接返回 CHILD_PAIR_MISSING。
+      baseTokens: [...new Map(token.v2Routing!.additionalBaseAddresses
+        .map((address) => getAddress(address))
+        .filter((address) => !excluded.has(address.toLowerCase()))
         .map((address) => [address.toLowerCase(), address] as const)).values()].slice(0, 8),
     }));
 }
@@ -209,7 +221,7 @@ async function discover(
     args = [exactInput, await buildInternalRoute(context, exactInput)];
   } else if (mode === 'parent-child') {
     functionName = context.quoteSide === 'exactIn' ? 'quoteChildExactInputV7' : 'quoteChildExactOutputV7';
-    args = [request, childHints(context)];
+    args = [request, buildUnifiedV7ChildHints(context)];
   } else {
     functionName = context.quoteSide === 'exactIn' ? 'quoteBestExactInputV7' : 'quoteBestExactOutputV7';
     args = [request];
@@ -287,7 +299,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
         plan = await refreshCached(context, mode, request, cached.plan);
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
-        if (!DETERMINISTIC_ROUTE_FAILURES.has(reason)) throw error;
+        if (!shouldRediscoverUnifiedV7Route(mode, reason)) throw error;
         await deleteUnifiedRouteCache(identity);
         plan = await discover(context, mode, request);
         bestDiscoveredAt = Date.now();

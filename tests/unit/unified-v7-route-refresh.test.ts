@@ -1,0 +1,53 @@
+import { describe, expect, it } from 'vitest';
+import {
+  buildUnifiedV7ChildHints,
+  shouldRediscoverUnifiedV7Route,
+} from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
+import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+
+describe('Unified V7 route refresh fallback', () => {
+  it('passes only configured mother tokens to V7 child discovery', () => {
+    const context: Pick<QuoteRequestContext, 'inputToken' | 'outputToken'> = {
+      inputToken: {
+        chainId: 56,
+        address: '0x0000000000000000000000000000000000000000',
+        symbol: 'BNB',
+        name: 'BNB',
+        decimals: 18,
+      },
+      outputToken: {
+        chainId: 56,
+        address: '0xc0a2ecac63df3e0f1ffb0f7fa16fb554cda71586',
+        symbol: 'ZUZU',
+        name: 'ZUZU',
+        decimals: 18,
+        v2Routing: {
+          routerAddress: '0xc0e6eef914d7bb0d4e6f72bc64ed69383fdb06e4',
+          additionalBaseAddresses: ['0xbfdc0e91698b4f7252d5a8903e4682c5733460c5'],
+          tokenListVersion: 'test-child-v1',
+        },
+      },
+    };
+
+    expect(buildUnifiedV7ChildHints(context)).toEqual([{
+      childToken: '0xc0A2eCac63Df3e0f1fFB0F7fA16fB554CdA71586',
+      router: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4',
+      baseTokens: ['0xbfdc0e91698b4F7252d5a8903E4682c5733460C5'],
+    }]);
+  });
+
+  it('rediscovers a parent-child plan when cached refresh reports CHILD_PAIR_MISSING', () => {
+    expect(shouldRediscoverUnifiedV7Route('parent-child', 'CHILD_PAIR_MISSING')).toBe(true);
+  });
+
+  it('does not reinterpret CHILD_PAIR_MISSING for unrelated trade modes', () => {
+    expect(shouldRediscoverUnifiedV7Route('standard', 'CHILD_PAIR_MISSING')).toBe(false);
+    expect(shouldRediscoverUnifiedV7Route('internal', 'CHILD_PAIR_MISSING')).toBe(false);
+  });
+
+  it('keeps existing deterministic route rediscovery rules', () => {
+    expect(shouldRediscoverUnifiedV7Route('standard', 'PLAN_STALE')).toBe(true);
+    expect(shouldRediscoverUnifiedV7Route('parent-child', 'FIXED_LEG_FAILED')).toBe(true);
+    expect(shouldRediscoverUnifiedV7Route('parent-child', 'RPC_TIMEOUT')).toBe(false);
+  });
+});
