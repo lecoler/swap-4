@@ -624,7 +624,7 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 | --- | --- | --- |
 | S10 | 是否把 `0.000001` 主币同时固定为所有 EVM 链的充值额和单次样本额 | 不建议跨链硬编码。当前项目已按链使用 BSC/XLayer `0.001`、Ethereum/Arbitrum/Base/Robinhood `0.0001`、PGP `10` 主币，说明主币价格和精度差异必须保留。建议每链 Profile 配置 `prefundAmount` 与 `sampleAmount`，BSC 的 `0.000001 BNB` 先用低 decimals、低税率和最小交易限制样本验证；输出原始数量不足以分辨目标 BPS 时返回 `SAMPLE_TOO_SMALL`，不得缓存为零税 |
 | S11 | 主币→A 内部询价如何同时覆盖普通币与子母币 | 建议允许前端从共享 Unified 缓存传入可选 `fundingSeedPlan`：命中时在合约内部 cached quote；普通币无 seed 时调用 `quoteBestExactInputV7`；子母币无 seed 时必须带前端链配置 hints 调用 `quoteChildExactInputV7`，不得误用普通 best 或在合约内写死子母关系 |
-| S13 | Simulator 结果缓存如何跨链隔离 | 沿用当前税缓存 freshness/last-known-good/失败冷却，但 identity 增加 `chainId/protocolVersion/quoteFacade/executor/simulator/tokenIn/tokenOut/routeHash/amount/recipient`；各 EVM 链独立命名空间与淘汰 |
+| S13 | Simulator 结果缓存如何跨链隔离 | 沿用当前税缓存 freshness/last-known-good/失败冷却；路径残差 key 使用 `chainId/protocolVersion/quoteFacade/executor/simulator/tokenIn/tokenOut/routeHash/sampleAmount/slippage/profileRevision`，因 recipient 固定为 Simulator 而不绑定钱包；未来转账税 key 另加连接钱包 recipient 与 transferBps。各 EVM 链独立命名空间与淘汰 |
 | S14 | Simulator 无法取得结果时是否阻断交易 | 建议不阻断：仅标记该证据 unavailable，继续使用当前已有税源、动态滑点或用户滑点；实际交易失败仍直接提示，不做路径回退 |
 
 ### 6.6 测试与部署边界
