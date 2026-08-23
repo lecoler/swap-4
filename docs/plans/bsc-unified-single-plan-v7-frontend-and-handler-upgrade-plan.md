@@ -28,8 +28,9 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 - 普通币、子母币、四内盘的单 plan 报价、展示、授权、Gas 估算和提交链路；
 - V7 固定路线缓存报价与本地 display-only 预估缓存；
 - 新辅助合约：`PoolClassifierV1`、`TokenPriceLensV1`、`UnifiedTaxSimulatorV1`；
+- 三个辅助合约的测试先行实现、私有部署、公开部署记录，以及 Simulator 精确 `0.001 BNB` 充值和 funded 验收；
 - 代币选择弹层热门代币、交易对单侧门禁和历史 spender 撤销入口；
-- 单元测试、合约 Harness、双 RPC、Control Chrome 和小额真实交易验收。
+- 单元测试、合约 Harness、双 RPC、Control Chrome 和最终 calldata `eth_estimateGas` 验收；不广播用户 Swap。
 
 ### 1.3 明确不做
 
@@ -39,6 +40,28 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 - 不为 V7 普通币、子母币或任何内盘交易配置旧合约、旧 Router、其他系统或平台官方交易回退；
 - 不让 Simulator 处理内盘税率，也不在合约中写死内盘路由地址；
 - 不从临时交接目录导入 ABI、配置、示例或测试；删除临时资料不得影响计划、开发、构建和验收；
+- 不向 BscScan 或其他公开服务提交三个辅助合约的 Solidity source、metadata 或标准源码验证；
+- 不使用部署钱包广播用户 Swap、approve、撤销授权或辅助合约以外的交易；浏览器验收只做到最终
+  `eth_estimateGas`，不点击钱包确认、不广播真实 Swap。
+
+### 1.4 已授权的链上写入与密钥边界
+
+用户已授权在本计划测试门禁全部通过后，由本地部署三个 BSC 辅助合约，并只向
+`UnifiedTaxSimulatorV1` 精确充值 `0.001 BNB`。授权范围固定为三笔直接部署交易和一笔 Simulator 充值交易；目标
+链为 BSC Mainnet（Chain ID `56`），不得扩展到其他链、其他合约或其他金额。
+
+- 私钥只允许由部署/充值 Node 进程通过 `node --env-file=ca/.env` 注入并读取 `process.env.PRIVATE_KEY`；任何代理、
+  命令或脚本都不得打开、输出、复制、搜索、序列化或提交 `ca/.env` 内容；
+- `ca/.env` 已由根 `.gitignore` 的 `.env*` 规则覆盖。部署前后只检查 staged 文件名和仓库状态，不对该文件执行
+  `Get-Content`、`rg`、diff、日志采集或错误回显；
+- 按用户要求不读取、检查或打印部署钱包余额；余额不足只接受 RPC 的 insufficient-funds 失败并停止，不自动换钱包、
+  降低充值额或重试广播；
+- 写链前仍须先生成不含秘密的 fresh preview，绑定 chainId、由私钥派生但不泄密的部署地址、nonce、creation/runtime
+  hash、预测合约地址、gas estimate、fee cap、充值目标和金额。实际值与 preview 任一不一致即停止；
+- 当前授权只覆盖本计划冻结的三个 creation bytecode 和精确充值。若合约源码/constructor、部署顺序、目标地址、交易
+  数量、充值金额或链发生变化，必须重新生成测试与 preview，并再次取得用户确认后才能广播；
+- “不开源”指源码仅保留在当前本地项目中，不执行浏览器源码验证、不复制到公开仓库或构建产物。链上 bytecode、
+  必需前端 ABI、地址和交易记录本身公开可见，不能也不应伪装为秘密。
 
 ## 2. 已冻结的产品与安全规则
 
@@ -517,6 +540,24 @@ classifyTokens(address[] tokens)
 - `TokenPriceLensV1` 单项最多执行一次 V7 best，双项缓存路线均失效或同时到期时最坏允许累计两次；该最坏场景必须
   通过部署前 RPC gas cap、耗时和返回数据验收；Simulator 按第 6.5 节冻结的 cached/best/child 边界执行。
 
+BSC 辅助合约的链级依赖沿用当前 Handler 已运行配置，并在部署前重新核验。以下均为 2026-08-23 只读确认的 EIP-55
+地址和非空 runtime；可升级依赖同时记录当前 implementation：
+
+| 依赖 | BSC 地址 | 当前代理身份 |
+| --- | --- | --- |
+| WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` | 非 EIP-1967 |
+| BNB/USD Oracle | `0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE` | 非 EIP-1967 |
+| Uniswap V4 StateView | `0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4` | 非 EIP-1967 |
+| FourMeme | `0x5c952063c7fc8610FFDB798152D69F0B9550762b` | EIP-1967 implementation `0x86A0e2142698b2349e6F68740febF067c318558A` |
+| OpenFour | `0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3` | EIP-1967 implementation `0xD21efC319CABeC1FF298283966d78CBB4ecF9224` |
+| OpenFour Helper | `0x97DA82f56FEF1A0B974587a48135fa9dA2A4E905` | EIP-1967 implementation `0x271aB0dbf540Fdcd5EdEBb48A62921c826B62b3F` |
+| Flap | `0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0` | EIP-1967 implementation `0x223b3E6Cecec2E739f9AB40738AF1B6f0B223D1a` |
+| Cheese PoolManager | `0xD9CcE715619fA9082d21375B6B37A3a0d99138F4` | 非 EIP-1967；绑定当前 runtime codehash |
+
+部署记录和 BSC Profile 必须绑定上述 proxy/runtime/implementation identity。代理 implementation 改变时不得把旧验证
+结论继续用于新状态：PoolClassifier 按已冻结规则将不可靠检测归 `STANDARD`，价格结果归 unavailable 且不阻断交易，
+相关内盘生产接入需重新审核；禁止自动借用其他链地址。
+
 ### 6.4 `TokenPriceLensV1` 已冻结逻辑
 
 #### 6.4.1 唯一公开入口与返回语义
@@ -671,64 +712,154 @@ liquidity 只作为非零门禁。本计划不增加跨协议绝对 USD 深度�
   自动偏好或手动滑点值；
 - 该提示只描述自动税源全部不可用，不代表报价、Gas 或交易失败，不得改变 CTA 可执行性。
 
-### 6.6 测试与部署边界
+### 6.6 测试先行与样例基线
 
-- Harness 覆盖恶意 token、重入、错误 return、坏路径、错误 Registry、残留 allowance/value 和回滚；Harness 不进入
-  生产 Profile；
-- `ca/unified/bsc/` 的部署进程可以在用户明确批准部署后使用目录 `.env` 的 `PRIVATE_KEY`，但任何读取、日志、异常和
-  输出都不得回显或记录密钥；编译、单测和只读 RPC 验证不得加载 `.env`；
-- 每次部署、充值或写交易必须先输出不含秘密的预览并取得用户明确确认；部署完成后核验地址、runtime codehash、
-  ownership/权限和 Profile 原子绑定。
+辅助合约必须先写测试和固定 fixture，再写生产实现。测试文件先对缺失/占位实现呈红灯，随后才允许补实现；不得先写
+合约再反向迎合实现补断言。
+
+在 `ca/unified/bsc/test/fixtures/bsc-mainnet.json` 固化本次样例的 EIP-55 地址、样例类别、预期不变量、采样区块和来源，
+从下列现有版本化样例提取，不运行时导入旧脚本，也不引用临时目录：
+
+- `ca/bsc/scripts/validate-routefi-price-handler.mjs`：FourMeme、OpenFour、Flap 与普通币价格样例；
+- `ca/bsc/scripts/validate-cheese-handler.mjs`：六个 Cheese 状态/税率/精度样例及既有平台分类回归；
+- `ca/bsc/scripts/validate-handler-tax-routes-and-withdraw.mjs`：普通多跳税币、USDT 零税、余额差、回滚和提款边界；
+- `scripts/dev/validate-bsc-v2-child-common-tokens.mjs`：子母币、常用币、Native/WBNB 与固定路径样例；
+- `scripts/dev/quote-comparison/config.mjs`：单跳、多跳、V2/V3/Infinity/V4 混合路径与非常用精度样例。
+
+测试分为四层，前一层未通过不得进入后一层：
+
+1. Solidity Harness/单元测试：分类冲突、revert、短/畸形/超大返回、恶意 token、重入、坏 route/hash、错误
+   QuoteFacade/Executor、Oracle stale、0/36 decimals、512-bit 精度、回滚和救援权限；
+2. 编译后 runtime state override：在固定 BSC 区块注入候选 runtime，使用真实 V7/Oracle/池状态验证三个合约；
+   Simulator 仅在 override 状态中注入 `0.001 BNB`，不广播充值；
+3. 已部署未充值验证：双 RPC 核验 runtime/immutable/owner/非代理槽，并以 state override 重跑同一生产地址样例；
+4. 已部署已充值验证：只对 Simulator 使用真实 `0.001 BNB` 余额执行 direct `eth_call`，确认结果、自定义 error 回滚、
+   合约余额不变、token 余额为零且 allowance 无残留。
+
+PoolClassifier 必须覆盖四内盘活动/毕业/普通/冲突；PriceLens 必须覆盖单项/双项、缓存 Route、内部 V7 best、混合路径、
+撤池、Oracle/精度和 RPC gas cap；Simulator 必须覆盖普通币/子母币 A→B、同 routeHash cached 重报、零税/动态税、
+错误 seed、连接钱包转账税接口和全部失败状态。市场数值只断言同区块不变量或容差，不把易变报价写成永久常量。
+
+### 6.7 私有源码、部署脚本与记录
+
+在 `ca/unified/bsc/` 独立维护三个 production source、Harness、fixture、编译/验证/部署/充值脚本与部署记录。源码可提交
+到当前本地 Git 以保证可复现，但不得进入 `src/`、`public/`、前端 bundle、公开远端或区块浏览器验证服务；前端只
+提取最小 ABI。
+
+至少提供并先测试以下脚本：
+
+```text
+compile-helpers.mjs       # 无 .env；固定 solc/optimizer/viaIR/metadata 配置
+validate-helpers.mjs      # 无 .env；Harness、state override、双 RPC、gas/返回体积
+deploy-helpers.mjs        # 仅此脚本通过 ca/.env 使用 PRIVATE_KEY 部署三个合约
+verify-helpers.mjs        # 无 .env；receipt/creation/runtime/owner/immutable/非代理复核
+fund-simulator.mjs        # 仅此脚本通过 ca/.env 向 Simulator 精确充值
+```
+
+- 部署顺序固定为 `PoolClassifierV1` → `TokenPriceLensV1` → `UnifiedTaxSimulatorV1`，均为直接创建、非代理、constructor
+  value 为零；任一 receipt/地址/runtime 不匹配立即停止，禁止跳过失败项继续部署；
+- preview 与 execute 必须绑定 BSC chainId、派生部署地址、pending nonce 序列、三个 creation/runtime hash、预测地址、
+  每笔 `eth_estimateGas`、20% gas buffer 和当前项目 BSC legacy gas price cap `100000000 wei`；fresh network fee 超过
+  该 cap 时停止并重新确认，禁止脚本自动提价；按用户要求不请求或输出钱包余额；
+- creation/runtime 必须分别满足 EIP-3860/EIP-170；每个合约 20% 上浮后的 deployment gas 不得超过 `8,000,000`；
+- 仅 Simulator 保留 immutable owner/受控主币救援；PoolClassifier 和 PriceLens 不设置 owner setter、代理或可变依赖；
+- `ca/unified/bsc/deployments/bsc-mainnet.json` 只记录公开事实：compiler/settings/source hash、creation/runtime hash、
+  部署者地址、nonce、合约地址、交易 hash、区块、gas、immutable、proxy 槽、验证状态及 Simulator 充值记录；禁止记录
+  私钥、环境变量、RPC secret 或签名原文；
+- 部署完成后不调用任何 explorer source verification API；“不开源”不豁免本地 source/runtime 一致性、安全测试和
+  可复现编译门禁。
+
+### 6.8 充值与生产接入门禁
+
+三个已部署合约通过第 6.6 节未充值验证后，才允许充值：
+
+1. 只读确认目标为已记录且 codehash 完全匹配的 `UnifiedTaxSimulatorV1`，当前合约余额必须为零；
+2. 生成 fresh preview，固定 `chainId=56`、部署钱包、Simulator 完整 EIP-55 地址、`value=1000000000000000 wei`、
+   `data=0x`、nonce、gas estimate、20% buffer 和 fee cap；不查询部署钱包余额；
+3. 用户对 preview 的精确目标和金额确认后广播一次；receipt 失败或余额不等于精确 `0.001 BNB` 时立即停止；
+4. 充值后重跑双 RPC、真实余额 Simulator 样例、救援权限 `eth_call`、回滚/残留检查；不广播救援交易；
+5. 三个地址、runtime、辅助 ABI 和 Simulator 充值事实全部写入 BSC Unified Profile 后，才允许开始前端生产接入。
+
+PoolClassifier 和 TokenPriceLens 的主币余额必须始终为零。除上述 Simulator 精确充值外，不允许部署钱包发送其他 value，
+也不允许脚本自动补充余额；后续余额不足时先停止并重新验收，不自动广播第二笔充值。
 
 ## 7. 实施顺序
 
-### 阶段 0：生产基线复核
+### 阶段 0：生产基线、fixture 与红灯测试
 
-- 独立复核 V7 ABI selector/tuple、地址、runtime/codehash、暂停、授权和组件绑定。
+- 独立复核 V7 ABI selector/tuple、地址、runtime/codehash、暂停、授权和组件绑定；
+- 建立 `ca/unified/bsc/`、固定 compiler/settings、最小 V7 interface 和第 6.6 节 fixture manifest；
+- 先完成三个合约的 Harness、脚本单测、部署/充值脚本单测和预期失败测试；
+- 编译、测试和只读验证全程不得加载 `ca/.env`。
 
-完成条件：V7 合约身份复核通过，前端 Profile、三个辅助合约接口与执行边界均与本计划一致。
+完成条件：测试能够在缺失/错误实现上稳定失败，样例地址、区块、预期不变量与链级依赖全部通过 EIP-55/runtime
+复核，且全部产品与辅助合约规则仍与本计划冻结内容一致。
 
-### 阶段 1：V7 基础设施
+### 阶段 1：辅助合约实现与候选验证
+
+- 按第 6.2、6.4、6.5 节实现三个私有源码合约，不新增第四个合约；
+- 完成编译、静态安全检查、EIP-170/EIP-3860、Harness、恶意依赖、固定区块 state override、双 RPC、复杂混合路径
+  gas/耗时/返回体积和 source/runtime 可复现验证；
+- 完成编译/验证/部署/充值脚本及其参数、secret redaction、preview hash、重复广播保护测试。
+
+完成条件：候选 runtime 在全部 fixture 上通过；三个 source/ABI/creation/runtime hash 冻结；尚未读取 `ca/.env`、
+未签名、未部署、未充值。
+
+### 阶段 2：部署三个辅助合约
+
+- 先运行无密钥最终验证，再由 `deploy-helpers.mjs` 通过 `node --env-file=ca/.env` 仅使用 `PRIVATE_KEY` 派生部署者；
+- 生成包含三个预测地址的 fresh preview，按第 1.4、6.7 节复核后取得用户对精确 preview 的确认；
+- 按 PoolClassifier → TokenPriceLens → UnifiedTaxSimulator 顺序部署，每笔等待 receipt 并即时核验；
+- 写入公开部署记录，不执行 BscScan/source verification。
+
+完成条件：三个部署地址均通过双 RPC、creation/runtime、owner/immutable、EIP-1967 三槽和生产 ABI 验证；部署钱包
+余额未被读取或输出；Simulator 尚未充值。
+
+### 阶段 3：已部署样例验证与 Simulator 充值
+
+- 对三个真实部署地址用 state override 重跑全部样例，确认与候选 runtime 一致；
+- 全部通过后生成精确 `0.001 BNB` 充值 preview，用户确认精确 Simulator 地址和金额后广播一次；
+- 使用真实余额重跑 Simulator 普通币/子母币/转账税样例，核验主动回滚、余额保持、零 token/allowance 残留；
+- 原子形成三个地址、ABI、codehash、依赖 identity 与充值状态完整 BSC Helper Profile。
+
+完成条件：三个辅助合约功能、安全、部署与充值门禁全部通过，辅助合约阶段关闭后才进入前端升级。
+
+### 阶段 4：V7 前端基础设施
 
 - 新 Unified 目录、BSC Profile、V7 ABI/types、单 plan validator；
-- 从版本化 `docs/references/bsc-unified-single-plan-v7/` 审查并提取最小生产 ABI；禁止从临时目录或 `docs/`
-  运行时导入；
+- 从版本化 `docs/references/bsc-unified-single-plan-v7/` 提取最小生产 ABI；禁止从临时目录或 `docs/` 运行时导入；
 - quote client、reason/custom error、RPC failover、single-flight/latest-wins；
-- 跨链分区的 `unified-routes-v1`、`unified-rates-v1`、`unified-simulator-evidence-v1`、fixed-route plan cache、FinalQuote、
-  allowance/value/Gas builder；首期只启用 BSC 分区；
-- common/hot/parent-child catalog、revision 和地址归一化。
+- 跨链分区的 `unified-routes-v1`、`unified-rates-v1`、`unified-simulator-evidence-v1`、fixed-route plan cache、
+  FinalQuote、allowance/value/Gas builder；只启用 BSC 分区；
+- common/hot/parent-child catalog、revision、地址归一化和三个真实 Helper typed adapter。
 
-完成条件：普通 Exact Input/Output 只读完成 best/cached、展示、交易构建和 Gas 估算，尚不发送交易。
+完成条件：普通 Exact Input/Output 只读完成 best/cached、展示、交易构建和 Gas 估算，尚不发送用户交易。
 
-### 阶段 2：接管三类交易
+### 阶段 5：接管三类交易与完整前端链路
 
 - 常用/热门快捷 Tab、默认头像和单侧门禁；
-- 普通币 V7 best/cached Exact Input/Output；
-- 子母币 V7 child/cached Exact Input/Output；
-- 四内盘 explicit/cached Exact Input；
+- 普通币 V7 best/cached Exact Input/Output、子母币 child/cached Exact Input/Output、四内盘 explicit/cached Exact Input；
 - 保留 UI-only 0.8%，删除子母币 1%，实现 FST 10% 最小执行滑点；
+- 接入 Unified 缓存、报价调度、PoolClassifier、TokenPriceLens、动态滑点、Simulator、第三方兜底和最终
+  `eth_estimateGas`；
+- 沿用当前 EIP-7702 节省 Gas 分流、授权、错误、历史、详情和提交状态机；
 - 新链路不混用旧 plan、旧 Router calldata 或旧 allowance；所有失败不跨系统回退。
 
-完成条件：三类交易只生成 V7 FinalQuote；第 5.1 节路线缓存清理矩阵全部通过测试；所有失败只展示当前链路解析结果。
+完成条件：三类交易只生成 V7 FinalQuote，路线清理矩阵、Helper 证据优先级、授权/Gas 和其他 EVM legacy 回归全部
+通过自动化。
 
-### 阶段 3：V7 前端主链路
+### 阶段 6：浏览器验收、Gas 预执行与发布
 
-- 接入 Unified 缓存 BSC 分区、报价调度、PoolClassifier 类型化 adapter、动态滑点、最终 `eth_estimateGas`；
-- 沿用当前 EIP-7702 节省 Gas 分流：动态滑点需要先授权时分步执行，其余适用场景通过 EIP-5792 Wallet Call API
-  原子提交；
-- 完成普通币、子母币和四内盘的错误、历史、详情、授权与提交状态机；
-- 按第 6.4、6.5 节已冻结边界实现 PriceLens、Simulator 类型、缓存、测试替身和生产 ABI adapter。
+- 使用用户当前已打开的 Chrome 会话通过 Control Chrome 验收桌面/移动、未连接/已连接、切链、拒签、慢 RPC、
+  常用/热门、三种交易、动态滑点和错误状态；
+- 浏览器中不点击 approve/swap 钱包确认；使用本地 fixture 的最新 V7 plan 对 Native 输入及具备真实余额/allowance 的
+  ERC-20 样例执行最终 `eth_estimateGas`，并覆盖普通、Exact Output、子母币和四内盘；
+- approve+swap 钱包批次继续由现有 EIP-5792 能力与 batch 构建测试验证，不为尚未生效 allowance 的独立 swap 伪造
+  必然失败的 gas 估算；
+- 全部门禁通过后用户确认，原子切换整个 BSC V7 Profile；发布后只观察 BSC，稳定后再为其他 EVM 链创建独立迁移计划。
 
-完成条件：除辅助合约真实地址接入外，BSC V7 前端主交易链路通过自动化和本地浏览器验收。
-
-### 阶段 4：辅助合约、最终集成与发布
-
-- 直接按第 6.2、6.4、6.5 节开发三个辅助合约和 Harness；
-- 编译、静态检查、恶意依赖测试、state override、双 RPC 候选验证；用户批准后才部署并核验 runtime；
-- 接入真实分类、价格独立 direct `eth_call` 和 Simulator 证据；
-- 完成自动化、Control Chrome、慢 RPC、拒签、账户变化和小额真实钱包验收；
-- 用户确认后原子切换整个 BSC V7 Profile，发布后单独观察 BSC；
-- BSC 稳定后才为其他 EVM 链建立迁移任务。
+完成条件：本地测试样例的最终 calldata 在当前区块状态下 `eth_estimateGas` 成功，证明交易构建和当时链上执行前置条件
+成立；本轮不要求广播真实 Swap。该结果不能保证未来区块仍成交，提交前仍必须实时重报价和再次 estimateGas。
 
 ## 8. 验收门禁
 
@@ -785,6 +916,14 @@ liquidity 只作为非零门禁。本计划不增加跨协议绝对 USD 深度�
   用户主动手动模式、可访问文本和不阻断交易；
 - 已冻结的共同门禁必须覆盖：逐项失败隔离、价格不阻断交易、内盘不进入 Simulator、真实账户动态滑点不重复叠加、
   单币转账 recipient 账户隔离、单次调用 RPC gas cap，以及无余额/allowance/value 残留。
+- 测试必须先于实现提交；fixture、Harness、candidate state override、已部署未充值 state override 和已充值真实余额四层
+  结果使用同一 ABI/预期不变量；任何一层失败不得继续部署、充值或前端接入；
+- 三个部署必须顺序、receipt、预测地址、creation/runtime、immutable/owner、EIP-1967 三槽和双 RPC 一致；只有
+  Simulator 接收精确 `0.001 BNB`，另外两个余额为零；
+- deployment record 不含 secret，`ca/.env` 不出现在 staged files、日志、异常、构建物或部署记录；部署和充值脚本不
+  查询/输出部署钱包余额，不执行 explorer 源码验证，重复执行必须 fail closed；
+- 已充值 Simulator 的每个真实 `eth_call` 前后主币余额都保持 `0.001 BNB`，token 余额/allowance 为零；owner 救援只
+  做授权与 calldata/estimate 验证，不在本轮广播提款。
 
 ### 8.4 工程门禁
 
@@ -795,10 +934,16 @@ pnpm run check
 pnpm run check:full
 pnpm run report:bundle
 pnpm run check:first-screen-runtime
+pnpm run test:helpers:bsc
+pnpm run validate:helpers:bsc:candidate
+pnpm run verify:helpers:bsc:deployment
+pnpm run validate:helpers:bsc:funded
 ```
 
-还必须完成 Solidity 编译、ABI selector/tuple 对照、静态安全检查、Harness、两个独立 BSC RPC、Control Chrome
-桌面/移动和用户逐笔确认的小额真实签名。推荐真实顺序：普通 BNB → 普通 ERC-20 → Exact Output → 子母币 → 内盘。
+还必须完成 Solidity 编译、ABI selector/tuple 对照、静态安全检查、Harness、两个独立 BSC RPC 和 Control Chrome
+桌面/移动验收。真实签名仅限用户确认后的三笔辅助合约部署与一笔 Simulator 精确充值；不广播 approve、swap 或救援。
+交易验收顺序固定为：普通 BNB → 普通 ERC-20 → Exact Output → 子母币 → 四内盘；每项使用最新 plan 构建最终
+calldata 并执行适用的 `eth_estimateGas`，记录 chain/block/from/to/value/function/routeHash/gas 或结构化失败原因。
 
 对迁移注册表中的每条 legacy EVM 链增加回归断言：仍解析到原交易引擎，现有 token catalog、缓存 key、动态滑点、
 allowance/Gas Saving、错误和历史恢复行为不变；共享组件在未传 Unified 专用 props 时保持当前默认输出。
@@ -807,8 +952,9 @@ allowance/Gas Saving、错误和历史恢复行为不变；共享组件在未传
 
 ### 9.1 决策状态
 
-前端、三个辅助合约、缓存、授权、动态滑点、错误与回滚边界均已冻结，不存在仍需产品确认的执行规则。可以按第 7 节
-从基础设施、三类交易、辅助合约到生产接入完整实施，不需要在开发中自行补充新产品判断。
+前端、三个辅助合约、缓存、授权、动态滑点、错误、密钥使用、私有部署、充值与回滚边界均已冻结，不存在仍需产品
+确认的执行规则。必须按第 7 节先测试并完成辅助合约部署/充值，再开始完整 BSC V7 前端升级，不得调换阶段或在开发中
+自行补充新产品判断。
 
 ### 9.2 其他 EVM 链影响结论
 
@@ -818,9 +964,10 @@ allowance/Gas Saving、错误和历史恢复行为不变；共享组件在未传
 
 ### 9.3 剩余发布门禁
 
-剩余事项均为实现与验证，不是待确认需求：生产 ABI/address/codehash 复核、复杂混合路径的 RPC gas/返回体积测试、
-辅助合约安全测试与部署、前端自动化/浏览器验收、小额真实交易和 BSC Profile 原子切换。任一门禁失败只阻止 BSC
-Unified 发布，不得修改或切换其他 EVM 链。
+剩余事项均为实现与验证，不是待确认需求：测试先行、辅助合约实现与候选验证、三笔部署、一笔 Simulator 充值、完整
+前端升级、自动化/浏览器验收、最终 calldata `eth_estimateGas` 和 BSC Profile 原子切换。本轮不以真实 Swap receipt
+作为门禁；estimateGas 成功只证明当前区块状态下交易构建和执行前置条件成立，不构成未来区块必然成交承诺。任一门禁
+失败只阻止 BSC Unified 发布，不得修改或切换其他 EVM 链。
 
 ## 10. 切换、观察与回滚
 
