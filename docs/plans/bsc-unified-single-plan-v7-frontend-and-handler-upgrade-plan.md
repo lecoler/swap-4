@@ -4,8 +4,9 @@
 
 计划版本：`BSC_SINGLE_PLAN_WALLETLESS_QUOTES_V7`
 
-状态：V7 前端产品规则已冻结，仅辅助合约方案尚未关闭。合约方提供的 V7 接口与部署信息已完成 ABI、地址、
-runtime 和链上启用状态复核；项目尚未接入或发布 V7。
+状态：V7 前端产品规则、`PoolClassifierV1` 与 `TokenPriceLensV1` 方案已冻结，仅
+`UnifiedTaxSimulatorV1` 尚未关闭。合约方提供的 V7 接口与部署信息已完成 ABI、地址、runtime 和链上启用状态
+复核；项目尚未接入或发布 V7。
 
 规则优先级：用户当前确认 > 当前项目规则与实现 > 本计划 > 外部临时交接资料。计划、代码、测试、构建和
 发布不得引用临时交接目录；需要保留的 ABI、错误映射和链上事实必须先独立验证并提取到版本化正式目录。
@@ -431,7 +432,7 @@ Profile/version 身份，并留在新 Unified 链级目录；不得修改其他 
 | 合约 | 已确认职责 | 当前状态 |
 | --- | --- | --- |
 | `PoolClassifierV1` | 判断 FourMeme、OpenFour、Flap、Cheese 活动内盘；其余归普通币 | 功能边界已冻结，待实现与部署 |
-| `TokenPriceLensV1` | 提供 Token/USD 展示价格 | 路径来源、算法和 ABI 待确认 |
+| `TokenPriceLensV1` | 提供 Token/USD 展示价格与价格影响判断所需现价 | 单入口、缓存路线优先、V7 内部重发现和返回新路线已冻结，待实现与部署 |
 | `UnifiedTaxSimulatorV1` | 为普通币/子母币提供税率或残差证据 | 报价来源、测量范围和证据模型待确认 |
 
 辅助合约不持有生产资产，使用非代理部署；算法或 ABI 改变时部署新地址并原子更新 BSC Profile。不增加
@@ -457,25 +458,114 @@ classifyTokens(address[] tokens)
 
 ### 6.3 PriceLens 与 Simulator 已确认硬边界
 
-- 价格只用于 UI、详情和排序，不进入 min/max、授权、calldata、动态滑点或清算；价格失败不阻断交易；
-- 价格调用保持单 token、独立 direct `eth_call`、`batch:false`、前端受控并发和逐项失败隔离；
+- 价格只用于 UI、详情、排序和当前交易价格影响判断；允许沿用现有高价格影响警告与二次确认，但不进入 min/max、
+  授权、calldata、动态滑点、路径选择、Gas 估算或清算；价格失败不阻断交易；
+- 价格调用保持独立 direct `eth_call`、`batch:false`，单次只允许一至两个 token，并逐项失败隔离；
 - 内盘税率继续使用平台官方数据，Simulator 不处理内盘，也不在合约中写死内盘路由地址；
 - 普通币/子母币真实钱包动态滑点证据优先，辅助 Simulator 证据不得重复叠加；
 - 单币转账税 recipient 使用当前连接钱包；切换账户必须使对应证据失效；
 - BSC Profile 当前不启用 `CUSTOM_ROUTER(3)`、`ALGEBRA_V3(6)`，但共享协议枚举、解析和路径 UI 必须保留，供
   后续其他 EVM 链迁移使用；
-- 两个合约都不得在一次调用中循环执行多次高成本 V7 best 报价。
+- `TokenPriceLensV1` 单项最多执行一次 V7 best，双项缓存路线均失效或同时到期时最坏允许累计两次；该最坏场景必须
+  通过部署前 RPC gas cap、耗时和返回数据验收。Simulator 的内部报价边界仍待第 6.5 节确认。
 
-### 6.4 待用户最后确认的辅助合约问题
+### 6.4 `TokenPriceLensV1` 已冻结逻辑
+
+#### 6.4.1 唯一公开入口与返回语义
+
+只提供一个公开市价计算入口，不再增加“只使用外部路径且禁止内部询价”的第二入口：
+
+```text
+getTokenPrices(PriceRequest[] requests) -> PriceResult[]
+
+PriceRequest = (kind, token, cachedRoute)
+PriceResult  = (
+  status,
+  source,
+  priceUsdMantissa,
+  priceUsdExponent10,
+  hasQuoteComparison,
+  quoteSpotDeviationBps,
+  routeOrigin,
+  shouldUpdateCache,
+  discoveredRoute
+)
+```
+
+- `requests.length` 只能为 `1..2`，输入输出顺序固定；每项通过 self-call `try/catch` 隔离，单项失败不得抹掉另一项；
+- `cachedRoute` 允许为空；为空、结构不满足或池状态不可读时，该项内部调用一次
+  `quoteBestExactInputV7(WBNB -> targetToken)`；
+- 入口因可能调用 `nonpayable` 的 V7 QuoteFacade 而同样为 `nonpayable`；前端只能用 direct `eth_call`、
+  `batch:false`，不得广播真实交易，也不得进入 Multicall 或 JSON-RPC Batch；
+- `routeOrigin` 至少区分 `NONE`、`PROVIDED_CACHE`、`INTERNAL_V7`。缓存路径成功时不重复返回大体积 route；内部
+  重发现成功时设置 `shouldUpdateCache=true` 并返回新的 `mainRoute`；
+- `shouldUpdateCache=true` 仅用于新 route 已成功产出可复用 pool spot 的结果；如果新 route 的 pool reader 失败而
+  只能返回 `QUOTE_ESTIMATE`，仍可返回诊断 route，但必须保持 `shouldUpdateCache=false`，避免下次重复命中无效路径；
+- 返回的 `discoveredRoute` 只是价格路径缓存候选，不是 V7 `ExecutionPlan`，不得生成 min/max、allowance、calldata、
+  planHash 或可提交状态，也不得直接写入交易执行 plan cache。
+
+#### 6.4.2 普通币价格算法
+
+1. 严格读取 BNB/USD Oracle：正答案、有效 round、`answeredInRound >= roundId`、时间不得在未来且 stale 不超过
+   `3600` 秒；Native/BNB/WBNB 直接返回 Oracle 价格；
+2. 依据 Oracle 将固定 `$10` 换算为 WBNB 探测金额；内部重发现固定调用
+   `quoteBestExactInputV7({tokenIn:WBNB,tokenOut,amountIn:probe,slippageBps:100})`；
+3. 只取 `plan.mainRoute` 发现池拓扑，忽略 `feeRoute` 和执行保护值。provided route 必须包含 Native/WBNB 锚点与
+   目标 token；锚点可位于端点或连续 route 内部，只有具备 spot reader 的 leg 才允许正向或取倒数推导；
+4. 校验 route 非空、总 leg/hop 不超过 `4`、逐跳连续、routeHash、协议、venue、adapter、pool、fee、token 与
+   `adapterData`。V2/V3/Infinity/Uniswap V4 可组成完整混合路径；畸形、过大或无法精确解码的数据视为缓存不满足；
+5. V2 使用实时 reserves 比例；V3 使用实时 `sqrtPriceX96` 并要求 liquidity 非零；Infinity/V4 从相应状态读取器读取
+   `sqrtPriceX96/liquidity`。逐跳统一为人类精度 `outPerIn` 后累乘，再由 BNB/USD 锚点换算 Token/USD；
+6. V2 reserves 为零、集中流动性池 `sqrtPrice/liquidity` 为零、池 token 不匹配或任一 leg 读取失败时，provided
+   route 立即失效并触发该项内部 V7 best；Oracle、目标合约或 decimals 本身无效时内部寻路无补救作用，直接返回
+   对应状态；
+7. pool spot 是主价格来源。仅内部固定 `$10` 报价成功但新 route 的 spot reader 失败时，允许使用
+   `expectedUserAmountOut` 返回显式 `QUOTE_ESTIMATE`；不得使用用户实际大额交易报价冒充市场价；
+8. `quoteSpotDeviationBps` 只比较固定探测报价与 pool spot，必须配合 `hasQuoteComparison` 解读；它不是用户当前
+   交易的价格影响。当前交易价格影响仍由前端按实际 `amountInUsd/amountOutUsd` 沿用现有算法计算。
+
+池子深度只用于有效性与路径质量：V2 reserves 同时给出比例，V3/Infinity/V4 的 spot 来自 `sqrtPriceX96`，原始
+liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈值；完全撤池由实时状态读取立即发现，部分撤池、旧池仍
+可读但已非最佳等问题由第 6.4.4 节定期 best 重发现处理。
+
+#### 6.4.3 内盘与精度
+
+- FourMeme、OpenFour、Flap、Cheese 继续读取各平台官方 `lastPrice`、曲线状态或 reserves；内盘 token 本身不通过
+  V7 best 发现价格路径；
+- 内盘 quoteToken 为 BNB/WBNB 时直接乘 Oracle；为其他 token 时复用同一普通币锚定算法，provided route 实际绑定
+  quoteToken，必要时只为 quoteToken 内部执行一次 V7 best；
+- token decimals 支持 `0..36`，Oracle 先归一到 X18；逐跳运算使用 512-bit `mulDiv` 与有界十进制缩放，禁止直接
+  依赖可能上溢/下溢的普通 X18 连乘；
+- 最终价格统一返回 `priceUsdMantissa * 10^priceUsdExponent10` 的 18 位有效数字科学计数形式，必须覆盖零精度、
+  非 18 位精度、低于 `1e-18 USD` 和超大价格样本。
+
+#### 6.4.4 价格路径缓存与刷新
+
+- BSC V7 新建独立 `TokenPriceLens` price-route store；不得读取旧体系缓存，也不得与 V7 交易执行 plan cache、
+  display-only rate cache 混写；
+- 缓存至少绑定 `chainId/protocolVersion/quoteFacade/priceLens/anchorToken/targetToken/kind/abiAdapterRevision`，不绑定
+  钱包、recipient、用户金额或用户滑点；完整保存 V7 `mainRoute`，包括每条 leg 的 `adapterData`；
+- 分离 `lastUsedAt` 与 `lastBestDiscoveredAt`。每次实时池读取成功只能更新使用时间，不能延长路线发现时间；只有 V7
+  best 成功并返回新 route 才更新 `lastBestDiscoveredAt`；
+- 价格池状态沿用 BSC 当前约 `1500ms` 活跃刷新周期；路线 best 重发现固定为 `30s`。路线未到期时前端传
+  `cachedRoute`；无缓存或到期时传空 route，令 Lens 内部 best 并把新 route 随价格返回；
+- provided route 在 30 秒内提前出现结构错误、完全撤池、零流动性或 pool read failure 时，不等到期，当前项立即
+  内部重发现；Profile/QuoteFacade/Lens/ABI revision 变化时删除对应缓存；
+- route 过期后的内部重发现若因 transport、timeout、429 或节点 gas cap 失败，前端保留 last-known-good 展示价格与
+  旧缓存并按现有失败冷却重试，不把节点错误解释成无流动性；明确无 route 且旧池也不可用时才删除缓存并返回
+  `UNAVAILABLE`；
+- 双项同时到期允许一次调用内部执行两次 best，但必须在真实复杂混合路径上完成 Gas 验收；若达不到公共 RPC 门禁，
+  前端只错开两个 token 的 `lastBestDiscoveredAt`，不得删除双项 spot 批量入口或改变价格用途。
+
+### 6.5 待用户最后确认的辅助合约问题
 
 以下内容未冻结，不得提前实现生产 ABI、缓存 identity 或业务分支：
 
 | 合约 | 待确认事项 |
 | --- | --- |
-| `TokenPriceLensV1` | 价格路径由合约内 V7 best、前端传入路径或双入口提供；池 spot/quote fallback、科学计数结果、TWAP/多池/流动性门禁；V2/V3/Infinity/V4 混合路径和内盘价格换算的最终 ABI |
 | `UnifiedTaxSimulatorV1` | V7 plan 在合约内生成还是由前端传入；A→B residual、买/卖方向税、单币转账税的最终范围；paired/independent 路径、诊断滑点、金额档位、freshness、last-known-good、证据 key 与合并上限 |
 
-### 6.5 测试与部署边界
+### 6.6 测试与部署边界
 
 - Harness 覆盖恶意 token、重入、错误 return、坏路径、错误 Registry、残留 allowance/value 和回滚；Harness 不进入
   生产 Profile；
@@ -521,13 +611,14 @@ classifyTokens(address[] tokens)
 - 沿用当前 EIP-7702 节省 Gas 分流：动态滑点需要先授权时分步执行，其余适用场景通过 EIP-5792 Wallet Call API
   原子提交；
 - 完成普通币、子母币和四内盘的错误、历史、详情、授权与提交状态机；
-- 在辅助合约未冻结前使用类型化边界和测试替身，不提前固化 PriceLens/TaxSimulator 生产 ABI。
+- 按第 6.4 节已冻结边界实现 PriceLens 类型、价格路径缓存和测试替身；Simulator 未冻结前只保留类型化边界，不提前
+  固化其生产 ABI。
 
 完成条件：除辅助合约真实地址接入外，BSC V7 前端主交易链路通过自动化和本地浏览器验收。
 
 ### 阶段 4：辅助合约、最终集成与发布
 
-- 最后讨论并冻结第 6.4 节 PriceLens/TaxSimulator 逻辑；开发三个辅助合约和 Harness；
+- 直接按第 6.4 节开发 PriceLens；最后讨论并冻结第 6.5 节 Simulator 逻辑；开发三个辅助合约和 Harness；
 - 编译、静态检查、恶意依赖测试、state override、双 RPC 候选验证；用户批准后才部署并核验 runtime；
 - 接入真实分类、价格独立 direct `eth_call` 和 Simulator 证据；
 - 完成自动化、Control Chrome、慢 RPC、拒签、账户变化和小额真实钱包验收；
@@ -569,8 +660,11 @@ classifyTokens(address[] tokens)
 ### 8.3 辅助合约
 
 - PoolClassifier 正常、毕业、revert、短返回、恶意返回和冲突都按规则分类；
-- TokenPriceLens 与 UnifiedTaxSimulator 的专项用例必须在第 6.4 节 ABI 和算法冻结后补入本节，不能把候选方案当作
-  验收标准；
+- TokenPriceLens 必须覆盖双项批量、缓存 route 命中、空 route 内部 best、30 秒重发现、提前撤池、混合路径、
+  quote fallback、Oracle/decimals/科学计数、逐项失败隔离，以及两条复杂路径同时内部 best 的 gas cap/耗时/返回数据；
+- 价格 route 必须只写独立 price-route store，内部返回 route 不能进入交易执行 plan cache；高价格影响继续按实际
+  输入/输出 USD 计算，不得把 `quoteSpotDeviationBps` 当作当前交易价格影响；
+- UnifiedTaxSimulator 的专项用例必须在第 6.5 节 ABI 和算法冻结后补入本节，不能把候选方案当作验收标准；
 - 已冻结的共同门禁必须覆盖：逐项失败隔离、价格不阻断交易、内盘不进入 Simulator、真实账户动态滑点不重复叠加、
   单币转账 recipient 账户隔离、单次调用 RPC gas cap，以及无余额/allowance/value 残留。
 
@@ -607,14 +701,15 @@ allowance 不足完整沿用当前项目：
 
 ### 9.2 辅助合约待确认项
 
-当前未决问题只剩第 6.4 节的 TokenPriceLens 与 UnifiedTaxSimulator 设计。PoolClassifier 的功能边界已经冻结，
-但仍需实现、测试、部署和接入。
+当前辅助合约设计未决问题只剩第 6.5 节的 `UnifiedTaxSimulatorV1`。`PoolClassifierV1` 与 `TokenPriceLensV1` 的功能、
+算法和公开入口边界已经冻结，但仍需实现、测试、部署和接入。
 
 ### 9.3 可执行范围
 
 - 可立即实施：阶段 1 的 V7 基础设施、专属缓存与报价，以及阶段 2 的普通币/子母币/四内盘前端接管；内盘分类先
   通过 PoolClassifier 类型边界和测试替身验证，不计作生产集成完成；
-- 可并行实施但需测试替身：PoolClassifier adapter、PriceLens/Simulator 前端接口、错误与状态隔离；
+- 可并行实施：PoolClassifier adapter、PriceLens 单入口与独立 price-route store；Simulator 前端接口在最终冻结前只用
+  测试替身验证错误与状态隔离；
 - 除辅助合约真实接入外，V7 前端升级已具备完整执行条件；整个 BSC 升级的最终完成仍需三个辅助合约、原子 Profile
   切换和生产验收。
 
