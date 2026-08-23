@@ -597,6 +597,14 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 | 路由边界 | 不恢复旧 V3 Route 指纹匹配，不在合约内写死内盘或交易路由地址 |
 | 失败边界 | Simulator 失败不得触发旧系统、平台官方或其他交易路径回退 |
 | 合并边界 | 当前账户动态滑点证据优先，同一税项不得与 Simulator 重复相加 |
+| 公开入口 | 同一合约提供路径税与单币转账税两个入口，不再沿用单一 flags 组合方法 |
+| 外部合约地址 | V7 QuoteFacade 与 Executor 均由前端按当前链 Profile 逐次传入并校验 runtime code；兼容 ABI 下更换地址无需重新部署 Simulator |
+| 模拟资金 | 沿用当前 Handler 的“小额预存主币 + `eth_call` value=0”机制，并提供受控救援；预存余额只作为模拟样本，不作为生产资金 |
+| 路径税方向 | 每次只模拟当前 A→B Exact Input，不执行反向 B→A；普通币与子母币统一显示 A→B 模拟税率 |
+| 内盘显示 | 现有“买/卖/转”去掉“转”，只为内盘保留平台官方买入税与卖出税显示；内盘不调用 Simulator |
+| 路径税流程 | 合约内部先询价并执行主币→A 取得实际样本 A，再依据前端提供的 A→B 询价上下文执行 A→B，计算税率后主动回滚 |
+| 转账税流程 | 合约内部询价并执行主币→A，随后把样本 A 转账给当前连接钱包，按钱包余额增量计算转账税后主动回滚 |
+| 回滚返回 | 沿用当前 Handler 的自定义 error 携带结果并主动回滚，禁止留下兑换资产、allowance 或临时余额变化 |
 
 #### 6.5.2 未冻结事项与建议
 
@@ -604,22 +612,17 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 
 | 编号 | 需要确认的问题 | 建议方案（尚未采纳） |
 | --- | --- | --- |
-| S1 | 公开入口是沿用一个 flags 方法，还是拆开路径税与转账税 | 同一合约提供 `simulatePairExactInput`、`simulateTransferTax` 两个入口；两类模拟的资金、recipient 与结果语义不同，不用 flags 组合掩盖差异 |
-| S2 | V7 QuoteFacade 与 Executor 地址是写死、链上配置还是逐次传入 | 两个地址均由前端按当前链 profile 逐次传入，并验证 runtime code；兼容 ABI 下更换地址无需重部署 Simulator |
-| S3 | A→B 模拟所需 V7 plan 由前端还是合约生成 | 用户真实交易 plan 的金额通常不等于模拟样本，不能直接复用整份 plan。建议前端只传可选 `mainRoute`，Simulator 用实际样本金额调用 V7 cached quote 生成完整 plan；route 缺失或确定失效时才调用 best。是否允许两次内部询价必须先做复杂路径 gas cap 实测 |
-| S4 | 为模拟 A→B 而执行的 `BNB→A` 是否属于被测税率 | A 为 Native/WBNB 时直接使用原生样本；其他情况 `BNB→A` 只负责取得样本 A，不计入 A→B residual。以实际取得的 A 为 A→B 输入，避免把 A 的买入税重复计入目标路径 |
-| S5 | A→B 最终返回“买入税/卖出税”还是路径残差 | 返回 `pairResidualBps`、V7 预期到账和实际余额增量；比较 V7 已覆盖 fee/Registry 税后的预期值与实际到账，只输出未覆盖的正残差 |
-| S6 | 是否同时执行反向 B→A 以生成所谓卖出税 | 默认不做；每次只测当前 A→B Exact Input，反向交易由独立的 B→A 请求触发，避免一次模拟翻倍 gas |
+| S3 | 前端传入的 A→B “询价参数”具体是哪一层数据 | 主币→A 执行后才知道实际取得的 A，用户原交易 plan 的 `amountIn` 通常无法直接使用。建议前端传入完整 V7 cached plan 作为路线种子，Simulator 再以实际 A 数量调用 `quoteCachedExactInputV7` 生成可执行 plan；cached 确定失效时是否允许内部 best 仍需确认 |
+| S4 | 主币→A 阶段是否完全排除在 A→B 税率之外 | 建议排除；A 为 Native/WBNB 时直接使用主币样本，其他情况以主币→A 的实际到账作为 A→B 输入基数，只计算第二段 A→B 的综合路径税 |
+| S5 | A→B 税率使用什么无税基准 | `expectedUserAmountOut` 已包含 V7 fee 与 Registry 已知税，直接与实际到账比较只能得到“未覆盖残差”，不是完整路径税。需确认 UI 显示残差，还是要求合约另外取得税前/手续费前基准并返回完整 A→B 综合税率 |
 | S7 | 单币转账税使用多大样本、是否与路径模拟共用余额 | 独立取得目标币后沿用当前 Handler 的 10% 样本比例转给当前钱包；不与 A→B 样本余额共用，避免两项相互污染 |
-| S8 | 子母币的路径残差和转账税分别针对哪个 token | 路径残差按当前交易方向的最终接收币计算；转账税建议按当前输入币独立探测。需确认是否改为母币、子币或允许前端显式指定 |
-| S9 | 模拟所需原生币样本由谁提供 | 建议沿用当前 Handler 的“小额预存原生币 + `eth_call` value=0”方式，并设置受控救援；这只是模拟样本余额，不作为生产资金。若禁止预存，则只能依赖调用账户 value/余额或 RPC state override，钱包未连接与 RPC 兼容性会下降 |
+| S8 | 单币转账税在前端哪个位置使用 | 流程已明确测 A 的转账税，但内盘 UI 已移除“转”、普通币/子母币主展示改为 A→B 税率；需确认转账税是只供动态滑点/诊断，还是仍在其他详情位置展示 |
 | S10 | 样本金额与批量上限 | 建议通过链 profile 固定一个小额样本，一次只模拟一个方向，不在 Solidity 内做重型批量；前端按需并受控调度，避免 V7 内部询价和多次 swap 累加超过 RPC gas cap |
-| S11 | 结果正常 return，还是沿用当前 Handler 的自定义 error 回滚返回 | 沿用自定义 error 携带结果并主动回滚；即使调用被误发成真实交易，也不留下兑换资产、allowance 或临时余额变化 |
 | S12 | Simulator 与官方税、第三方税和动态滑点如何合并 | 动态滑点成功时以它为主；不可用时，同一方向的官方/第三方/Simulator 证据取最大可信值而非相加，再沿用当前保护缓冲与 80% 上限 |
 | S13 | Simulator 结果缓存如何跨链隔离 | 沿用当前税缓存 freshness/last-known-good/失败冷却，但 identity 增加 `chainId/protocolVersion/quoteFacade/executor/simulator/tokenIn/tokenOut/routeHash/amount/recipient`；各 EVM 链独立命名空间与淘汰 |
 | S14 | Simulator 无法取得结果时是否阻断交易 | 建议不阻断：仅标记该证据 unavailable，继续使用当前已有税源、动态滑点或用户滑点；实际交易失败仍直接提示，不做路径回退 |
 | S15 | 代币税依赖 `msg.sender`、持仓利润或白名单时，Simulator 合约身份与真实钱包不一致怎么办 | 明确把 Simulator 定位为通用候补证据，不能宣称等价于当前钱包；只要真实账户动态滑点可用就覆盖 Simulator，且缓存不得把 Simulator 结果标记成账户实测 |
-| S16 | A→B swap 的 recipient 使用 Simulator 自身还是当前连接钱包 | 建议直接使用当前连接钱包并以其余额增量计算实际到账，以覆盖接收端税；调用整体仍以自定义 error 回滚。若使用 Simulator 自身，结果只能代表合约接收者，可能低估或高估用户到账差 |
+| S16 | A→B swap 的 recipient 使用 Simulator、自定义接收地址还是当前连接钱包 | 建议使用当前交易实际 recipient，并以其余额增量计算到账；普通币支持自定义 recipient，因此不能固定为连接钱包。若使用 Simulator 自身，只能代表合约接收者 |
 
 ### 6.6 测试与部署边界
 
