@@ -4,9 +4,8 @@
 
 计划版本：`BSC_SINGLE_PLAN_WALLETLESS_QUOTES_V7`
 
-状态：V7 前端产品规则、`PoolClassifierV1` 与 `TokenPriceLensV1` 方案已冻结，仅
-`UnifiedTaxSimulatorV1` 尚未关闭。合约方提供的 V7 接口与部署信息已完成 ABI、地址、runtime 和链上启用状态
-复核；项目尚未接入或发布 V7。
+状态：V7 前端产品规则及 `PoolClassifierV1`、`TokenPriceLensV1`、`UnifiedTaxSimulatorV1` 三个辅助合约方案均已
+冻结。合约方提供的 V7 接口与部署信息已完成 ABI、地址、runtime 和链上启用状态复核；项目尚未接入或发布 V7。
 
 规则优先级：用户当前确认 > 当前项目规则与实现 > 本计划 > 外部临时交接资料。计划、代码、测试、构建和
 发布不得引用临时交接目录；需要保留的 ABI、错误映射和链上事实必须先独立验证并提取到版本化正式目录。
@@ -68,7 +67,7 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 | 缓存隔离 | 新建面向后续多 EVM 链迁移的 Unified Route/Rate IndexedDB store 与全新 record schema，首期只启用 BSC 分区；不读取、迁移、覆盖或淘汰其他 EVM 旧缓存，各链独立配额、淘汰与写入调度 |
 | 报价调度 | 保留当前 100ms 金额触发、30 秒 best 重发现、固定路线高频 cached 报价、Seed 优先级、single-flight、latest-wins 和 pending 合并；所有 key 加入 V7 Profile/version 身份 |
 | 独立读取 | Swap quote、价格和 Gas Price 继续作为独立 direct `eth_call` 任务，显式 `batch:false`；不得改成 Multicall、JSON-RPC Batch 或互相阻断 |
-| 动态滑点 | 真实连接账户、recipient、固定路线和 allowance 上下文的后台模拟统一命名为“动态滑点”；完整沿用当前 freshness、last-known-good、15 秒失败冷却、迟到结果隔离、`A=0` 与超过 80% 阻断规则，并优先于通用税率候补 |
+| 动态滑点 | 真实连接账户、recipient、固定路线和 allowance 上下文的后台模拟统一命名为“动态滑点”；完整沿用当前 freshness、last-known-good、15 秒失败冷却、迟到结果隔离、`A=0` 与超过 80% 阻断规则；自动来源优先级固定为动态滑点 → Simulator → 第三方，全部失败时使用已保存手动滑点且不阻断交易，滑点行显示 `xxx%（自动失败）` 并只将“（自动失败）”标红 |
 | 最终预执行 | 点击普通非批量交易只对最终 `from/to/data/value/gasPrice` 执行 `eth_estimateGas` 并按当前规则上浮；不额外增加同 calldata `eth_call`，保留现有异常解析、RPC fallback 和重报动作 |
 | EIP-7702 节省 Gas | 沿用当前项目：前端通过 EIP-5792 Wallet Call API 检测钱包原子能力并提交批次。需要动态滑点且 allowance 不足时先独立授权，receipt 后模拟再 Swap；其他命中 Gas Saving 门禁且需要授权的场景按 `[approve(0)?, approve, swap]` 原子合并 |
 | 协议类型兼容 | 共享协议类型、路径 UI 和未来新 Unified 链级能力继续保留 `CUSTOM_ROUTER(3)`、`ALGEBRA_V3(6)`；BSC V7 Profile 当前不启用二者，不得为迁移 BSC 删除其他 EVM 链后续需要的类型与解析能力 |
@@ -368,8 +367,8 @@ FST_SWAP 处理改为单 plan 语义：
 5. 不命中时 `executionSlippageBps=userSlippageBps`，禁止加法式额外 10%。
 
 当前以真实连接账户、recipient、固定路线、实际 allowance 和最终 Swap 上下文执行的后台账户模拟，统一对用户和代码
-业务层命名为“动态滑点”。该功能继续检测利润税、白名单、持仓时间等账户特有扣减，成功结果优先于 Handler、
-第三方或后续通用 Simulator 候补；只产出滑点证据，不改变 `expectedUserAmountOut`。交易详情继续按当前去重公式显示
+业务层命名为“动态滑点”。该功能继续检测利润税、白名单、持仓时间等账户特有扣减；自动来源严格按动态滑点、
+Simulator、第三方的顺序选择，只产出滑点证据，不改变 `expectedUserAmountOut`。交易详情继续按当前去重公式显示
 “代币交易附加税”，不得与 V7 configured tax、项目 fee、内盘税率或 UI-only 0.8% 重复叠加。快照 freshness、
 last-known-good、15 秒失败冷却、迟到结果隔离和阻断生命周期完整沿用当前项目：同 identity 到期时后台静默重验，
 短期失败保留最近成功值；账户、route、recipient、allowance、金额或 Profile 变化立即失效；新的 `A=0` 或动态滑点
@@ -444,7 +443,7 @@ Profile/version 身份，并留在新 Unified 链级目录；不得修改其他 
 | --- | --- | --- |
 | `PoolClassifierV1` | 判断 FourMeme、OpenFour、Flap、Cheese 活动内盘；其余归普通币 | 功能边界已冻结，待实现与部署 |
 | `TokenPriceLensV1` | 提供 Token/USD 展示价格与价格影响判断所需现价 | 单入口、缓存路线优先、V7 内部重发现和返回完整 seed plan 已冻结，待实现与部署 |
-| `UnifiedTaxSimulatorV1` | 为普通币/子母币提供税率或残差证据 | 报价来源、测量范围和证据模型待确认 |
+| `UnifiedTaxSimulatorV1` | 为普通币/子母币提供税率或残差证据 | 路径、样本、缓存、失败降级与 UI 语义均已冻结，待实现与部署 |
 
 辅助合约不持有生产资产，使用非代理部署；算法或 ABI 改变时部署新地址并原子更新 BSC Profile。不增加
 `TaxProbeReceiverV1`，也不增加每次用户调用都读取的 `priceSchemaVersion()` 或 `simulatorSchemaVersion()`。
@@ -478,7 +477,7 @@ classifyTokens(address[] tokens)
 - BSC Profile 当前不启用 `CUSTOM_ROUTER(3)`、`ALGEBRA_V3(6)`，但共享协议枚举、解析和路径 UI 必须保留，供
   后续其他 EVM 链迁移使用；
 - `TokenPriceLensV1` 单项最多执行一次 V7 best，双项缓存路线均失效或同时到期时最坏允许累计两次；该最坏场景必须
-  通过部署前 RPC gas cap、耗时和返回数据验收。Simulator 的内部报价边界仍待第 6.5 节确认。
+  通过部署前 RPC gas cap、耗时和返回数据验收；Simulator 按第 6.5 节冻结的 cached/best/child 边界执行。
 
 ### 6.4 `TokenPriceLensV1` 已冻结逻辑
 
@@ -591,7 +590,7 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 - 双项同时到期允许一次调用内部执行两次 best，但必须在真实复杂混合路径上完成 Gas 验收；若达不到公共 RPC 门禁，
   前端只错开两个 token 的 `lastBestDiscoveredAt`，不得删除双项 spot 批量入口或改变价格用途。
 
-### 6.5 `UnifiedTaxSimulatorV1` 待确认问题
+### 6.5 `UnifiedTaxSimulatorV1` 已冻结逻辑
 
 #### 6.5.1 已确认边界
 
@@ -615,16 +614,21 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 | 转账税流程 | 合约内部询价并执行主币→A，独立取实际 A 余额的 10% 转给当前连接钱包，按钱包余额增量计算转账税后主动回滚 |
 | 转账税接入 | 合约 ABI 与实现保留供后续功能使用，本次 BSC V7 前端升级不展示、不消费该结果，也不把它加入当前自动滑点 |
 | 回滚返回 | 沿用当前 Handler 的自定义 error 携带结果并主动回滚，禁止留下兑换资产、allowance 或临时余额变化 |
+| 主币→A 询价 | 前端可从共享 Unified 缓存传入 `fundingSeedPlan`：命中时合约内部 cached quote；普通币无 seed 时调用 `quoteBestExactInputV7`；子母币无 seed 时使用前端链配置 hints 调用 `quoteChildExactInputV7`；不得误用普通 best 或在合约内写死子母关系 |
+| 结果缓存 | 新建 Unified Simulator evidence 缓存并按链隔离；路径残差 key 包含 `chainId/protocolVersion/quoteFacade/executor/simulator/tokenIn/tokenOut/routeHash/sampleAmount/slippage/profileRevision`，recipient 固定为 Simulator 因而不绑定钱包；未来转账税 key 另加连接钱包 recipient 与 transferBps |
+| 缓存时效 | 沿用当前项目：可信 1 小时、启动候补 6 小时、仅展示 30 天、失败 15 秒、后台刷新冷却 30 秒；各链独立命名空间、配额和淘汰 |
+| 自动来源优先级 | 动态滑点（含同身份有效 last-known-good）→ Simulator 路径残差 → 第三方方向税；同一税项只消费一个来源，不相加 |
+| 全部自动来源失败 | 保持自动偏好开启，临时使用已保存手动滑点，不阻断交易；滑点详情显示 `xxx%（自动失败）`，数值保持原样，只将“（自动失败）”标红。自动来源恢复后立即恢复 `xxx%（自动）`；用户主动关闭自动滑点时只显示手动百分比，不显示失败后缀 |
+| 失败边界 | Simulator unavailable、路径失效或 RPC 失败不触发旧系统、平台官方或其他路径回退；A→B seed 失效时允许前端刷新当前 V7 plan 后重新模拟，仍失败则进入下一自动来源 |
 
-#### 6.5.2 未冻结事项与建议
+#### 6.5.2 UI 投影要求
 
-以下建议均须用户确认后才能进入 ABI、算法、缓存或验收标准：
-
-| 编号 | 需要确认的问题 | 建议方案（尚未采纳） |
-| --- | --- | --- |
-| S11 | 主币→A 内部询价如何同时覆盖普通币与子母币 | 建议允许前端从共享 Unified 缓存传入可选 `fundingSeedPlan`：命中时在合约内部 cached quote；普通币无 seed 时调用 `quoteBestExactInputV7`；子母币无 seed 时必须带前端链配置 hints 调用 `quoteChildExactInputV7`，不得误用普通 best 或在合约内写死子母关系 |
-| S13 | Simulator 结果缓存如何跨链隔离 | 沿用当前税缓存 freshness/last-known-good/失败冷却；路径残差 key 使用 `chainId/protocolVersion/quoteFacade/executor/simulator/tokenIn/tokenOut/routeHash/sampleAmount/slippage/profileRevision`，因 recipient 固定为 Simulator 而不绑定钱包；未来转账税 key 另加连接钱包 recipient 与 transferBps。各 EVM 链独立命名空间与淘汰 |
-| S14 | Simulator 无法取得结果时是否阻断交易 | 建议不阻断：仅标记该证据 unavailable，继续使用当前已有税源、动态滑点或用户滑点；实际交易失败仍直接提示，不做路径回退 |
+- `manual-fallback` 在新 Unified 前端中必须投影为独立的 `auto-failed-manual` 展示状态，不能等同于用户主动手动模式；
+- `SwapTradeDetailsView` 的百分比数值与“（自动失败）”必须拆成独立节点，失败后缀使用危险色 class，同时覆盖
+  `aria-label`/可访问文本和所有现有语言；不得把整个滑点数值染红；
+- 设置弹层继续保持自动选项为选中状态，并沿用“测税暂不可用，当前临时使用手动滑点”说明；不得修改用户保存的
+  自动偏好或手动滑点值；
+- 该提示只描述自动税源全部不可用，不代表报价、Gas 或交易失败，不得改变 CTA 可执行性。
 
 ### 6.6 测试与部署边界
 
@@ -672,14 +676,13 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 - 沿用当前 EIP-7702 节省 Gas 分流：动态滑点需要先授权时分步执行，其余适用场景通过 EIP-5792 Wallet Call API
   原子提交；
 - 完成普通币、子母币和四内盘的错误、历史、详情、授权与提交状态机；
-- 按第 6.4 节已冻结边界实现 PriceLens 类型、价格路径缓存和测试替身；Simulator 未冻结前只保留类型化边界，不提前
-  固化其生产 ABI。
+- 按第 6.4、6.5 节已冻结边界实现 PriceLens、Simulator 类型、缓存、测试替身和生产 ABI adapter。
 
 完成条件：除辅助合约真实地址接入外，BSC V7 前端主交易链路通过自动化和本地浏览器验收。
 
 ### 阶段 4：辅助合约、最终集成与发布
 
-- 直接按第 6.4 节开发 PriceLens；最后讨论并冻结第 6.5 节 Simulator 逻辑；开发三个辅助合约和 Harness；
+- 直接按第 6.2、6.4、6.5 节开发三个辅助合约和 Harness；
 - 编译、静态检查、恶意依赖测试、state override、双 RPC 候选验证；用户批准后才部署并核验 runtime；
 - 接入真实分类、价格独立 direct `eth_call` 和 Simulator 证据；
 - 完成自动化、Control Chrome、慢 RPC、拒签、账户变化和小额真实钱包验收；
@@ -732,7 +735,10 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
   `quoteSpotDeviationBps` 当作当前交易价格影响；
 - TokenPriceLens 必须覆盖单项/双项完整 seed plan 的 ABI 返回体积、RPC gas cap、缓存写入及 FinalQuote 隔离；固定
   `$10`、WBNB 与 100 BPS 的 plan 在金额、方向、Native/包装币或模式不匹配时必须拒绝直接执行并重新 cached quote；
-- UnifiedTaxSimulator 的专项用例必须在第 6.5 节 ABI 和算法冻结后补入本节，不能把候选方案当作验收标准；
+- UnifiedTaxSimulator 必须覆盖普通/子母币 funding seed、best/child 寻路、A→B 同 routeHash cached 重报、合约自身
+  recipient 余额差、0.001 BNB 样本、自定义 error 回滚、证据缓存跨链隔离、动态→Simulator→第三方→手动优先级；
+- 自动来源全部失败必须覆盖 `xxx%（自动失败）`、仅后缀危险色、设置弹层仍选中自动、手动数值回退、来源恢复、
+  用户主动手动模式、可访问文本和不阻断交易；
 - 已冻结的共同门禁必须覆盖：逐项失败隔离、价格不阻断交易、内盘不进入 Simulator、真实账户动态滑点不重复叠加、
   单币转账 recipient 账户隔离、单次调用 RPC gas cap，以及无余额/allowance/value 残留。
 
@@ -767,17 +773,16 @@ allowance 不足完整沿用当前项目：
 
 因此该项不存在新的技术门禁，不需要为 V7 另造授权方案。
 
-### 9.2 辅助合约待确认项
+### 9.2 辅助合约冻结结论
 
-当前辅助合约设计未决问题只剩第 6.5 节的 `UnifiedTaxSimulatorV1`。`PoolClassifierV1` 与 `TokenPriceLensV1` 的功能、
-算法和公开入口边界已经冻结，但仍需实现、测试、部署和接入。
+三个辅助合约的功能、算法、公开入口、缓存及失败边界均已冻结，不再存在产品规则待确认项；仍需按计划完成实现、
+复杂路径 Gas/返回体积验证、安全测试、部署和前端接入。
 
 ### 9.3 可执行范围
 
 - 可立即实施：阶段 1 的 V7 基础设施、跨链分区 Unified 缓存与报价，以及阶段 2 的普通币/子母币/四内盘前端接管；内盘分类先
   通过 PoolClassifier 类型边界和测试替身验证，不计作生产集成完成；
-- 可并行实施：PoolClassifier adapter、PriceLens 单入口与共享 Route/用途隔离缓存；Simulator 前端接口在最终冻结前只用
-  测试替身验证错误与状态隔离；
+- 可并行实施：PoolClassifier adapter、PriceLens 单入口与共享 Route/用途隔离缓存、Simulator 合约与跨链隔离证据缓存；
 - 除辅助合约真实接入外，V7 前端升级已具备完整执行条件；整个 BSC 升级的最终完成仍需三个辅助合约、原子 Profile
   切换和生产验收。
 
