@@ -25,8 +25,8 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
    [`ecosystem-runtime-boundary.md`](ecosystem-runtime-boundary.md)：前端目录、
    共享能力和运行时边界。
 4. 按业务读取对应专项规范或 `plans/` 中的当前计划；查询尚未实现功能的合约地址、ABI 与结构事实时
-   使用 `references/`，不要把参考资料当作上线状态。`tmp/` 中的外部交接资料仅帮助理解，完整性、目录、
-   示例和说明均不构成开发要求。
+   使用 `references/`，不要把参考资料当作上线状态。`tmp/` 中的外部交接资料仅帮助理解，不得被计划链接、
+   代码导入、测试、构建或发布流程引用；需要保留的事实和文件必须先验证并提取到版本化正式目录。
 5. 新增 EVM 链时从
    [`evm-chain-integration-standard.md`](evm-chain-integration-standard.md)
    开始。
@@ -47,6 +47,7 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
 | RouteFi | [`routefi-onchain-integration.md`](routefi-onchain-integration.md) | Onchain V1 询价、固定路线提交与 Handler 规则 |
 | RouteFi | [`routefi-protocol-pool-display.md`](routefi-protocol-pool-display.md) | Route leg、venue、pool 与 poolId 展示规则 |
 | 合约参考 | [`references/bsc-internal-market-aggregator/README.md`](references/bsc-internal-market-aggregator/README.md) | BSC 内盘聚合地址来源、ABI、结构、解释优先级与五样本主网只读验证记录 |
+| 合约参考 | [`references/bsc-unified-single-plan-v7/README.md`](references/bsc-unified-single-plan-v7/README.md) | BSC Unified Single Plan V7 已提取 ABI、错误映射、地址身份和使用边界 |
 | 开发计划 | [`plans/evm-swap-holdings-profit-module-plan.md`](plans/evm-swap-holdings-profit-module-plan.md) | EVM Swap 内嵌持仓、成本账本、收益估算与买卖联动方案 |
 | 开发计划 | [`plans/bsc-unified-single-plan-v7-frontend-and-handler-upgrade-plan.md`](plans/bsc-unified-single-plan-v7-frontend-and-handler-upgrade-plan.md) | BSC Unified Single Plan V7 全量接管方案，以及拆分后辅助合约的功能、逻辑和核对清单 |
 | 人工验收 | [`manual-verification/README.md`](manual-verification/README.md) | 当前人工验收状态与新增清单规则 |
@@ -64,8 +65,9 @@ funded 只读验收、仓库 Profile 原子切换和本地真实 RPC 浏览器�
   讨论的 [`bsc-unified-single-plan-v7-frontend-and-handler-upgrade-plan.md`](plans/bsc-unified-single-plan-v7-frontend-and-handler-upgrade-plan.md)。
 - `references/` 保存当前仍有查询价值的合约地址、ABI、结构与交接证据；它只描述技术资料，不代替
   `project-status.md` 的上线状态，也不构成实现或链上写入授权。
-- `tmp/` 是临时外部参考区，不要求包结构、manifest、示例路径或自带测试完整。只有经当前项目独立验证并
-  获得用户审核确认的结论，才能写入计划、规则或代码；不得把 `tmp/` 文档原文直接提升为开发门禁。
+- `tmp/` 是可随时删除且不进入 Git 的临时外部参考区。计划不得链接其中的文件，代码、测试、构建和发布不得
+  导入或读取它；需要保留的 ABI、配置、错误映射或事实必须先独立验证，复制或重写到 `references/`、正式源码
+  或测试 fixture，并取得用户审核确认。清空 `tmp/` 后仓库全部受支持流程必须继续可用。
 - `todos.md` 当前登记静态文本 v1 与静态数据 IndexedDB 迁移兼容清理；未满足各条目中的版本和数据条件前不得执行。
 - `manual-verification/` 当前只保留 Robinhood 的真实写入与生产发布验收。BSC 账户动态自动滑点和
   内盘聚合验收已由用户确认完成，对应清单已删除，稳定结论归入当前状态和专项规范。

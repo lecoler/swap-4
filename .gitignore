@@ -2,6 +2,7 @@
 .worktrees/
 .playwright-mcp/
 .tmp/
+docs/tmp/
 ca/base/.deps/
 ca/pgp/.deps/
 ca/pgp/artifacts/

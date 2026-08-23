@@ -419,8 +419,8 @@ loading 后恢复且没有钱包确认。最初只读预检看到用户已向 Ex
 确认后先强制回读 allowance，再废弃短有效期聚合报价并静默刷新；不得用已经过期的 raw quote 重建
 FinalQuote，也不得把 identity/protection 变化的内部控制码显示给用户。该刷新不会自动继续提交 Swap。
 
-原始临时资料 `docs/tmp/bsc-internal-markets-v1-2026-08-14.md` 在资料归档时未保留为仓库文件；本文作为其
-整理后的事实源补回 FourMeme V2 直接授权 TokenManager 的规则。后续 allowance 类预检必须复查“用户输入
+原始外部交接材料在资料归档时未保留为仓库文件；本文作为独立验证后的版本化事实源记录 FourMeme V2
+直接授权 TokenManager 的规则。后续 allowance 类预检必须复查“用户输入
 代币 -> 当前路线 approvalSpender”，不得写死 Executor；任何新增真实授权或交易仍需用户针对当次操作明确批准。
 
 ## 13. 2026-08-15 指定 0.0065 USDT 询价复核

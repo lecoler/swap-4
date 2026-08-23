@@ -4,11 +4,11 @@
 
 计划版本：`BSC_SINGLE_PLAN_WALLETLESS_QUOTES_V7`
 
-状态：开发前契约整理阶段。合约方提供的 V7 资料包已完成完整性、ABI、地址、runtime 和链上启用状态复核；
+状态：开发前契约整理阶段。合约方提供的 V7 接口与部署信息已完成 ABI、地址、runtime 和链上启用状态复核；
 项目尚未接入或发布 V7，不能把“合约已生产启用”表述为“项目升级完成”。
 
-规则优先级：用户当前确认 > 当前项目规则与实现 > 本计划 > `docs/tmp/` 参考资料。`docs/tmp/` 只用于理解
-V7 ABI、部署和示例，不是项目开发规范或发布门禁；其中与本计划冲突的建议不自动进入实现。
+规则优先级：用户当前确认 > 当前项目规则与实现 > 本计划 > 外部临时交接资料。计划、代码、测试、构建和
+发布不得引用临时交接目录；需要保留的 ABI、错误映射和链上事实必须先独立验证并提取到版本化正式目录。
 
 ## 1. 目标、范围与非目标
 
@@ -40,6 +40,7 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 - 不让 `TokenPriceLensV1` 在链上枚举 Factory 或搜索任意价格路径；
 - 不让 Simulator 处理内盘税率，也不在合约中写死内盘路由地址；
 - Simulator 在合约内询价还是复用外部 V7 plan 暂不冻结，决定前不实现生产 ABI；
+- 不从临时交接目录导入 ABI、配置、示例或测试；删除临时资料不得影响计划、开发、构建和验收；
 - 本计划整理不读取任何 `.env`，不签名、不部署、不充值、不广播交易。
 
 ## 2. 已冻结的产品与安全规则
@@ -89,12 +90,13 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 
 2026-08-23 本地复核结果：
 
-- 资料包 manifest 中 11 个文件的 SHA-256 全部匹配；
+- Quote/Executor ABI 和错误映射已按原始 SHA-256 提取到
+  `docs/references/bsc-unified-single-plan-v7/`，本计划不依赖临时交接文件；
 - 两个独立公共 BSC RPC 均返回 `chainId=56`；
 - 上述六个 V7 核心合约均为有效 EIP-55 地址、runtime 非空，runtime bytes/codehash 与主网证据一致；
 - QuoteFacade 四个 component getter 与表中模块一致；
 - V7 Executor `paused=false`，Registry `isExecutorAllowed(V7 Executor)=true`；
-- 资料包含 Exact Input、Exact Output 成功 Canary，但项目发布前仍须独立重做运行时和小额交易门禁。
+- 合约方提供了 Exact Input、Exact Output 成功 Canary；项目发布前仍须独立重做运行时和小额交易门禁。
 
 这些地址不是可热更新的散项。Profile 必须同时绑定地址、ABI、runtime codehash、错误适配器和缓存命名空间。
 
@@ -547,6 +549,8 @@ taxBehaviorRevision(如有) / freshness
 ### 阶段 1：V7 基础设施
 
 - 新 Unified 目录、BSC Profile、V7 ABI/types、单 plan validator；
+- 从版本化 `docs/references/bsc-unified-single-plan-v7/` 审查并提取最小生产 ABI；禁止从临时目录或 `docs/`
+  运行时导入；
 - quote client、reason/custom error、RPC failover、single-flight/latest-wins；
 - fixed-route plan cache、display-only rate cache、FinalQuote、allowance/value/Gas builder；
 - common/hot/parent-child catalog、revision 和地址归一化。
