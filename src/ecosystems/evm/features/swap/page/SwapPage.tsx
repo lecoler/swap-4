@@ -4,6 +4,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type StateUpdater,
 } from 'preact/hooks';
 import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
 import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
@@ -101,6 +102,7 @@ import {
   resolveSwapAllowanceReadinessKey,
   shouldPreloadRouteFiAllowance,
 } from './swap-allowance-readiness';
+import { resolveSwapSubmitCapabilityReady } from './swap-submit-capability';
 import {
   getRouteFiRouteFromQuoteResult,
   shouldPauseQuotePolling,
@@ -425,6 +427,11 @@ export function SwapPage(props: SwapPageProps) {
     getHoneypotClient,
   });
   const [error, setError] = useState('');
+  const transientQuoteErrorActiveRef = useRef(false);
+  const setActionError = useCallback((next: StateUpdater<string>) => {
+    transientQuoteErrorActiveRef.current = false;
+    setError(next);
+  }, []);
   const [quoteBlockingMessage, setQuoteBlockingMessage] = useState('');
   const [balancesByToken, setBalancesByToken] = useState<Record<string, string | undefined>>({});
   const payBalanceKey = wallet && tokenIn
@@ -1184,7 +1191,15 @@ export function SwapPage(props: SwapPageProps) {
     readinessPrecheckKeyRef,
     swapRefreshHandleRef,
     setCurrentQuoteKey,
-    setError,
+    clearTransientQuoteError: () => {
+      if (!transientQuoteErrorActiveRef.current) return;
+      transientQuoteErrorActiveRef.current = false;
+      setError('');
+    },
+    setTransientQuoteError: (next) => {
+      transientQuoteErrorActiveRef.current = true;
+      setError(next);
+    },
     setEstimatedQuoteActive,
     setExecutablePreviewKey,
     setFinalQuote,
@@ -1408,7 +1423,7 @@ export function SwapPage(props: SwapPageProps) {
     setV2Revision,
     setSelectionTaxRoutesByToken,
     setSelectionTaxRoutesReadyKey,
-    setError,
+    setError: setActionError,
     setPayBalance,
     setReceiveBalance,
     setQuoteRate,
@@ -1647,6 +1662,11 @@ export function SwapPage(props: SwapPageProps) {
   );
   const atomicApprovalBatchEligible = batchSettings.gasSavingEnabled
     && !(accountProtectionRequired && Boolean(finalQuote?.needApprove));
+  const submitCapabilityReady = resolveSwapSubmitCapabilityReady({
+    finalQuoteNeedApprove: Boolean(finalQuote?.needApprove),
+    atomicApprovalBatchEligible,
+    gasSavingChecking: batchSettings.gasSavingChecking,
+  });
   const routeFiGasPriceReadinessActive = Boolean(
     hasActiveAmount
     && activeSwapMode === 'routefi',
@@ -1680,7 +1700,9 @@ export function SwapPage(props: SwapPageProps) {
     routeFiRecipientRequired: expertRecipientActive,
     balanceReady,
     allowanceReady: allowanceReadinessActive ? swapAllowanceReady : undefined,
-    capabilityReady: allowanceReadinessActive ? !batchSettings.gasSavingChecking : undefined,
+    // 已有足额授权的普通/内盘交易不依赖钱包批量能力探测；否则钱包能力 RPC
+    // 一旦迟迟不返回，会把本可直接 estimateGas 的卖出交易拖到 15 秒超时。
+    capabilityReady: submitCapabilityReady,
     gasPriceReady: routeFiGasPriceReadinessActive
       ? allowanceBatchPath || gasSettings.gasPriceReady
       : undefined,
@@ -1733,7 +1755,7 @@ export function SwapPage(props: SwapPageProps) {
     triggerPostTxRefresh,
     setCurrentQuoteKey,
     setEditedSide,
-    setError,
+    setError: setActionError,
     setEstimatedQuoteActive,
     setExecutablePreviewKey,
     setFinalQuote,
@@ -2285,7 +2307,7 @@ export function SwapPage(props: SwapPageProps) {
           balanceReady={balanceReady}
           protectionBlockedMessage={accountProtectionBlockedMessage}
           allowanceReady={allowanceReadinessActive ? swapAllowanceReady : undefined}
-          capabilityReady={allowanceReadinessActive ? !batchSettings.gasSavingChecking : undefined}
+          capabilityReady={submitCapabilityReady}
           gasPriceReady={routeFiGasPriceReadinessActive
             ? allowanceBatchPath || gasSettings.gasPriceReady
             : undefined}

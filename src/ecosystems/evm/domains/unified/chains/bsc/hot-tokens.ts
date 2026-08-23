@@ -29,6 +29,12 @@ export function isBscUnifiedHotToken(address: string): boolean {
   return BSC_UNIFIED_HOT_TOKENS.some((token) => token.address === normalized);
 }
 
+export function shouldUseDefaultBscUnifiedHotTokenAvatar(address: string): boolean {
+  const normalized = address.toLowerCase();
+  return isBscUnifiedHotToken(normalized)
+    && normalized !== BSC_UNIFIED_HOT_TOKENS.find((token) => token.symbol === 'FIST')?.address;
+}
+
 export function isBscUnifiedOneSidedPairAllowed(
   tokenIn: string,
   tokenOut: string,

@@ -164,7 +164,8 @@ export interface SwapRefreshEffectInput {
   readinessPrecheckKeyRef: { current: string };
   swapRefreshHandleRef: { current: RefreshTaskHandle | null };
   setCurrentQuoteKey: Dispatch<StateUpdater<string>>;
-  setError: Dispatch<StateUpdater<string>>;
+  clearTransientQuoteError: () => void;
+  setTransientQuoteError: Dispatch<StateUpdater<string>>;
   setEstimatedQuoteActive: Dispatch<StateUpdater<boolean>>;
   setExecutablePreviewKey: Dispatch<StateUpdater<string>>;
   setFinalQuote: Dispatch<StateUpdater<FinalQuote | undefined>>;
@@ -298,7 +299,9 @@ export async function runSwapRefreshRuntime(
         || !isCurrentQuoteContext(requestKey)
       ) return;
       input.setQuoteBlockingMessage('');
-      input.setError('');
+      // 后台报价成功只能清理由报价请求自身产生的瞬时错误，不能覆盖用户刚刚
+      // 点击交易后得到的 estimateGas / 合约错误。
+      input.clearTransientQuoteError();
       setCachedPreview(input.chainId, requestKey, result.preview);
       input.setPreview(result.preview);
       input.setQuoteResult(result);
@@ -382,14 +385,14 @@ export async function runSwapRefreshRuntime(
         // 旧报价不可执行，但成功的备用节点响应会在下一轮重新写回预览和交易状态。
         input.setStatus('previewLoading');
         input.setQuoteBlockingMessage('');
-        input.setError(message);
+        input.setTransientQuoteError(message);
         input.setExecutablePreviewKey('');
         input.setFinalQuote(undefined);
         return;
       }
       input.setStatus('quoteUnavailable');
       input.setQuoteBlockingMessage(message);
-      input.setError('');
+      input.clearTransientQuoteError();
       input.setPreview(undefined);
       input.setQuoteResult(undefined);
       input.setLastInternalQuoteResult(undefined);

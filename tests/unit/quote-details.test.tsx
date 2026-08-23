@@ -593,7 +593,7 @@ describe('QuoteDetails', () => {
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(2);
   });
 
-  it('shows Unified V7 residual tax as one A→B path rate', () => {
+  it('shows Unified V7 residual tax as a value without repeating the token pair', () => {
     const { container } = render(
       <QuoteDetails
         preview={{
@@ -616,10 +616,11 @@ describe('QuoteDetails', () => {
       />,
     );
 
-    expect(container.textContent).toContain('BNB→World Cup3.75%');
+    expect(container.textContent).toContain('税率3.75%');
+    expect(container.textContent).not.toContain('BNB→World Cup');
     expect(container.textContent).not.toContain('卖');
     expect(container.textContent).not.toContain('转');
-    expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(0);
   });
 
   it('shows account-simulated additional token tax directly below the tax row', async () => {

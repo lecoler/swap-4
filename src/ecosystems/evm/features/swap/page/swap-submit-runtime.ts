@@ -28,7 +28,7 @@ import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
-import { sameSwapAsyncContext } from './swap-async-context';
+import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
 import { nativeWrapRouteFallback, nativeWrapTxTitle } from './swap-native-wrap-helpers';
 import { resolveQuoteReadyStatus, toSourceQuoteSide } from './swap-quote-status-helpers';
 import { previewInput, previewOutput } from './swap-display-helpers';
@@ -539,16 +539,35 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       || input.activeSwapMode === 'flap'
       || input.activeSwapMode === 'openfour'
     ) {
-      const refreshedInternal = await refreshExecutablePreview(activeWallet.account);
-      if (refreshedInternal.quoteResult.sourceId !== input.activeSwapMode) {
+      const currentInternal = input.isPreviewFresh
+        && input.preview
+        && input.quoteResult
+        && input.quoteResult.sourceId === input.activeSwapMode
+        && input.quoteResult.requestKey === input.currentQuoteKey
+        && input.executablePreviewKey === input.currentQuoteKey
+        && sameSwapAsyncContext(
+          buildSwapAsyncContext({
+            quoteKey: input.currentQuoteKey,
+            tokenIn: input.tokenIn,
+            tokenOut: input.tokenOut,
+            account: activeWallet.account,
+          }),
+          input.latestSwapAsyncContextRef.current,
+        )
+        ? { preview: input.preview, quoteResult: input.quoteResult }
+        : undefined;
+      // 内盘报价本身已经绑定当前账户和可执行 key 时直接复用。点击交易再重复询价
+      // 会把一次可直接 estimateGas 的卖出操作暴露给额外的 RPC 超时窗口。
+      const executableInternal = currentInternal ?? await refreshExecutablePreview(activeWallet.account);
+      if (executableInternal.quoteResult.sourceId !== input.activeSwapMode) {
         throw new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED');
       }
-      submittedQuoteResult = refreshedInternal.quoteResult;
+      submittedQuoteResult = executableInternal.quoteResult;
       await standardRuntime.runQuotedStandardSubmit({
         ...standardDependencies,
         refreshed: {
-          preview: refreshedInternal.preview,
-          quoteResult: refreshedInternal.quoteResult,
+          preview: executableInternal.preview,
+          quoteResult: executableInternal.quoteResult,
         },
       });
       return;

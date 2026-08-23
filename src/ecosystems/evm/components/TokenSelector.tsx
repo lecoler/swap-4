@@ -22,7 +22,11 @@ import {
 import { TokenAvatar } from './TokenAvatar';
 import { TokenAddressLine } from './TokenAddressLine';
 import type { StorageWriteResult } from '../../../shared/storage/local-storage-cache-recovery';
-import { getBscUnifiedHotTokens, isBscUnifiedHotToken } from '../domains/unified/chains/bsc/hot-tokens';
+import {
+  getBscUnifiedHotTokens,
+  isBscUnifiedHotToken,
+  shouldUseDefaultBscUnifiedHotTokenAvatar,
+} from '../domains/unified/chains/bsc/hot-tokens';
 
 export interface TokenSelectorProps {
   title: string;
@@ -302,7 +306,7 @@ export function TokenSelector(props: TokenSelectorProps) {
       searchRef={searchRef}
       commonTokens={quickTokens.map((token) => toTokenView(token, {
         common: true,
-        forceDefault: isBscUnifiedHotToken(token.address),
+        forceDefault: shouldUseDefaultBscUnifiedHotTokenAvatar(token.address),
       }))}
       quickTabs={hotTokens.length ? {
         activeId: quickFilter,

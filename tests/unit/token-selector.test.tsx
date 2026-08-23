@@ -117,6 +117,20 @@ describe('TokenSelector', () => {
     expect(nativeRow?.querySelector('.copy-icon-button')).toBeNull();
   });
 
+  it('keeps hot tokens in the full list and uses the local FIST avatar', () => {
+    const { container } = renderSelector({ tokens: [bnb, usdt] });
+    const listedSymbols = Array.from(container.querySelectorAll('.token-list .token-symbol-line strong')).map(
+      (node) => node.textContent,
+    );
+
+    expect(listedSymbols).toContain('1Piece');
+    expect(listedSymbols).toContain('FIST');
+
+    fireEvent.click(screen.getByRole('tab', { name: '热门代币' }));
+    const fistButton = screen.getByRole('button', { name: 'FISTFIST' });
+    expect(fistButton.querySelector('.token-avatar-image')?.getAttribute('src')).toBe('/assets/tokens/56/fist.webp');
+  });
+
   it('内盘币对标签位于自定义右侧，默认显示主币、募集币与常用代币入口', () => {
     const mainToken: Token = {
       chainId: 56,

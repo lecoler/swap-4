@@ -94,19 +94,15 @@ function TaxPills(props: {
   result?: HandlerTaxResult | null;
   loading?: boolean;
   showEmpty?: boolean;
-  pairLabel?: string;
+  valueOnly?: boolean;
   hideTransfer?: boolean;
 }) {
   if (!props.result && !props.showEmpty) return props.loading ? <LoadingInline label={t('Checking tax')} /> : null;
   const emptyValue = '-';
-  if (props.pairLabel) {
+  if (props.valueOnly) {
     return (
       <span class={`tax-pill-row${props.result?.status === 'failed' ? ' tax-pill-row-failed' : ''}`}>
-        <TaxPill
-          kind="buy"
-          label={props.pairLabel}
-          value={props.result ? formatOptionalTaxBps(props.result.buyTaxBps) : emptyValue}
-        />
+        <span>{props.result ? formatOptionalTaxBps(props.result.buyTaxBps) : emptyValue}</span>
         {props.loading ? <LoadingInline label={t('Checking tax')} /> : null}
       </span>
     );
@@ -353,9 +349,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                 result={props.taxDetails}
                 loading={Boolean(props.taxLoading || (routeFiLoading && !props.taxDetails))}
                 showEmpty={routeFi}
-                pairLabel={unifiedV7Quote && tokenIn && tokenOut
-                  ? `${tokenIn.symbol}→${tokenOut.symbol}`
-                  : undefined}
+                valueOnly={unifiedV7Quote && Boolean(tokenIn && tokenOut)}
               />
             </strong>
           </div>

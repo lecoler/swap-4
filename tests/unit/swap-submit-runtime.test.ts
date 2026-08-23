@@ -231,9 +231,9 @@ function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitI
   if (overrides.latestSwapAsyncContextRef === undefined) {
     input.latestSwapAsyncContextRef.current = {
       quoteKey: input.currentQuoteKey,
-      tokenInAddress: input.tokenIn?.address ?? '',
-      tokenOutAddress: input.tokenOut?.address ?? '',
-      account: input.wallet?.account ?? '',
+      tokenInAddress: input.tokenIn?.address.toLowerCase() ?? '',
+      tokenOutAddress: input.tokenOut?.address.toLowerCase() ?? '',
+      account: input.wallet?.account.toLowerCase() ?? '',
     };
   }
   return input;
@@ -242,6 +242,7 @@ function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitI
 describe('swap submit runtime RouteFi fast path', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    requestQuoteFromRegistryMock.mockReset();
     localStorage.clear();
     resolveConfirmedTradeExecutionPriceMock.mockResolvedValue(undefined);
     waitForSubmittedTxReceiptMock.mockResolvedValue({ status: 'success' });
@@ -472,8 +473,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       client: { id: 'wallet-public-client' },
     }));
     expect(setFinalQuote).toHaveBeenLastCalledWith(approvedQuote);
-    expect(setExecutablePreviewKey).not.toHaveBeenCalledWith('');
-    expect(setExecutablePreviewKey).toHaveBeenCalledOnce();
+    expect(setExecutablePreviewKey).not.toHaveBeenCalled();
     expect(setStatus).toHaveBeenLastCalledWith('readyToSwap');
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
@@ -1346,6 +1346,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       tokenOut: fourMemeRaised,
     }));
 
+    expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(submitSwapTxMock).toHaveBeenCalledOnce();
   });
 
