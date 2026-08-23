@@ -31,7 +31,6 @@ interface QuoteDetailsProps {
   slippageBps: number;
   slippageAuto?: boolean;
   slippageAutoFailed?: boolean;
-  slippageAutoLoading?: boolean;
   routeFiState?: readonly [
     exactInput: boolean,
     loading: boolean,
@@ -401,7 +400,6 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       showSlippage={!isNativeWrapQuote}
       slippageAuto={props.slippageAuto}
       slippageAutoFailed={props.slippageAutoFailed}
-      slippageAutoLoading={props.slippageAutoLoading}
       expanded={hasExpandedDetails}
       taxRows={taxRows}
       progress={

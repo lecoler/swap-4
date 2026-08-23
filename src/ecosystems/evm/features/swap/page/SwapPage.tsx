@@ -2372,7 +2372,6 @@ export function SwapPage(props: SwapPageProps) {
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
                 slippageAutoFailed={autoSlippageFailed}
-                slippageAutoLoading={autoSlippageLoading}
                 routeFiState={activeSwapMode === 'routefi'
                   ? [
                       editedSide === 'pay',

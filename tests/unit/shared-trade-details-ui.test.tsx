@@ -57,19 +57,18 @@ describe('SwapTradeDetailsView', () => {
     expect(container.textContent).not.toContain('5%');
   });
 
-  it('keeps the default automatic label while loading and only shows failure after loading ends', () => {
+  it('shows automatic state without a loading indicator and marks only the failure state', () => {
     const rendered = render(
       <SwapTradeDetailsView
         priceText="1 BNB = 700 USDT"
         slippageText="1%"
         slippageAuto
-        slippageAutoLoading
       />,
     );
 
     expect(rendered.container.textContent).toContain('1%（自动）');
     expect(rendered.container.querySelector('.detail-auto-mode.danger')).toBeNull();
-    expect(rendered.getByRole('status', { name: '加载中' })).toBeTruthy();
+    expect(rendered.queryByRole('status', { name: '加载中' })).toBeNull();
 
     rendered.rerender(
       <SwapTradeDetailsView
