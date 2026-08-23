@@ -2826,7 +2826,6 @@ html.dialog-open body {
   }
 
   .common-token-chip {
-    flex: 0 1 auto;
     justify-content: flex-start;
   }
 

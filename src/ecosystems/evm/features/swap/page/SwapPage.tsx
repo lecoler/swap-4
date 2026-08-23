@@ -866,6 +866,19 @@ export function SwapPage(props: SwapPageProps) {
     : quoteSlippageBps;
   const autoSlippageActive = effectiveSlippage.source === 'account-simulation'
     || effectiveSlippage.source === 'legacy-auto';
+  const autoSlippageLoading = Boolean(
+    autoSlippageEnabled
+    && hasActiveAmount
+    && (
+      status === 'previewLoading'
+      || handlerTaxLoading
+      || accountAwareOutputResolution.status === 'pending'
+      || accountAwareOutputResolution.status === 'waiting-allowance'
+    ),
+  );
+  const autoSlippageFailed = autoSlippageEnabled
+    && !autoSlippageLoading
+    && effectiveSlippage.source === 'manual-fallback';
   useEffect(() => {
     const deadline = accountAwareOutputState.status === 'ready'
       ? accountAwareOutputState.snapshot.expiresAt
@@ -2358,8 +2371,9 @@ export function SwapPage(props: SwapPageProps) {
                 priceRefreshIntervalMs={getChainRefreshIntervalMs(chainId)}
                 priceRefreshKey={priceRefreshKey}
                 slippageBps={effectiveSlippageBps}
-                slippageAuto={autoSlippageActive}
-                slippageAutoFailed={effectiveSlippage.source === 'manual-fallback'}
+                slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
+                slippageAutoFailed={autoSlippageFailed}
+                slippageAutoLoading={autoSlippageLoading}
                 routeFiState={activeSwapMode === 'routefi'
                   ? [
                       editedSide === 'pay',

@@ -125,4 +125,18 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(decoded.args?.[3]).toBe(1n);
     expect(decoded.args?.[4]).toBe(8_000_000n);
   });
+
+  it('keeps parent-child execution open so the final estimate can expose the executor error', () => {
+    const raw = { ...exactInputRaw(), mode: 'parent-child' as const };
+    const tx = buildUnifiedV7SwapTx(
+      raw,
+      { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 },
+      ACCOUNT,
+    );
+    const decoded = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, data: tx.data });
+
+    expect(decoded.functionName).toBe('swapExactInputV7');
+    expect(decoded.args?.[0]).toEqual(raw.request);
+    expect(decoded.args?.[1]).toEqual(raw.plan);
+  });
 });

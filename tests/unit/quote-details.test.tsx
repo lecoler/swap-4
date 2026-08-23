@@ -664,6 +664,46 @@ describe('QuoteDetails', () => {
     });
   });
 
+  it('keeps the additional token tax row stable during a background resimulation', async () => {
+    const readyResolution = {
+      status: 'ready' as const,
+      snapshot: {
+        accountAutoSlippageBps: 1_201,
+        marketBufferBps: 100,
+      } as never,
+    };
+    const rendered = render(
+      <QuoteDetails
+        routeFiState={[true, false, { slippageBps: 600, available: true }, readyResolution]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={1_201}
+        slippageAuto
+      />,
+    );
+    expect(rendered.container.textContent).toContain('代币交易附加税6.01%');
+
+    rendered.rerender(
+      <QuoteDetails
+        routeFiState={[
+          true,
+          true,
+          { slippageBps: 600, available: true },
+          { status: 'pending', identity: 'refreshing' },
+        ]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={1_201}
+        slippageAuto
+      />,
+    );
+
+    await waitFor(() => {
+      expect(rendered.container.textContent).toContain('代币交易附加税6.01%');
+    });
+    expect(rendered.container.querySelectorAll('.additional-token-tax-value')).toHaveLength(1);
+  });
+
   it('shows the effective automatic slippage without internal simulation diagnostics', () => {
     const { container } = render(
       <QuoteDetails

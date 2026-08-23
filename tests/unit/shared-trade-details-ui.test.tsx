@@ -56,4 +56,31 @@ describe('SwapTradeDetailsView', () => {
     expect(container.textContent).not.toContain('滑点');
     expect(container.textContent).not.toContain('5%');
   });
+
+  it('keeps the default automatic label while loading and only shows failure after loading ends', () => {
+    const rendered = render(
+      <SwapTradeDetailsView
+        priceText="1 BNB = 700 USDT"
+        slippageText="1%"
+        slippageAuto
+        slippageAutoLoading
+      />,
+    );
+
+    expect(rendered.container.textContent).toContain('1%（自动）');
+    expect(rendered.container.querySelector('.detail-auto-mode.danger')).toBeNull();
+    expect(rendered.getByRole('status', { name: '加载中' })).toBeTruthy();
+
+    rendered.rerender(
+      <SwapTradeDetailsView
+        priceText="1 BNB = 700 USDT"
+        slippageText="1%"
+        slippageAutoFailed
+      />,
+    );
+
+    expect(rendered.container.textContent).toContain('1%（自动失败）');
+    expect(rendered.container.querySelector('.detail-auto-mode:not(.danger)')).toBeNull();
+    expect(rendered.queryByRole('status', { name: '加载中' })).toBeNull();
+  });
 });

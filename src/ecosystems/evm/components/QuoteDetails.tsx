@@ -31,6 +31,7 @@ interface QuoteDetailsProps {
   slippageBps: number;
   slippageAuto?: boolean;
   slippageAutoFailed?: boolean;
+  slippageAutoLoading?: boolean;
   routeFiState?: readonly [
     exactInput: boolean,
     loading: boolean,
@@ -276,13 +277,23 @@ export function QuoteDetails(props: QuoteDetailsProps) {
         accountOutput: props.routeFiState[3],
       })
     : undefined;
+  const pairIdentity = `${props.chainId ?? ''}:${tokenIn?.address.toLowerCase() ?? ''}:${tokenOut?.address.toLowerCase() ?? ''}`;
+  const [lastAdditionalTokenTax, setLastAdditionalTokenTax] = useState<{
+    pairIdentity: string;
+    bps: number;
+  }>();
+  const visibleAdditionalTokenTaxBps = additionalTokenTaxBps
+    ?? (lastAdditionalTokenTax?.pairIdentity === pairIdentity ? lastAdditionalTokenTax.bps : undefined);
+  const additionalTokenTaxLoading = visibleAdditionalTokenTaxBps === undefined
+    && (props.routeFiState?.[3]?.status === 'pending' || props.routeFiState?.[3]?.status === 'waiting-allowance');
+  const showAdditionalTokenTax = visibleAdditionalTokenTaxBps !== undefined || additionalTokenTaxLoading;
   const hasTradeDetails = Boolean(preview || props.internalDetails);
   const hasExpandedDetails = Boolean(
     routeFi
     || hasTradeDetails
     || showHandlerTax
     || internalTaxResult
-    || additionalTokenTaxBps !== undefined,
+    || showAdditionalTokenTax,
   );
   const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && preview?.route?.path?.length);
   const isNativeWrapQuote = props.quoteResult?.sourceId === 'native-wrap' || preview?.source === 'native-wrap';
@@ -323,7 +334,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     detailRows.push({ id: 'quote-limit', label: limitRow.label, value: limitRow.value });
   }
   const taxRows =
-    internalTaxResult || showHandlerTax || additionalTokenTaxBps !== undefined ? (
+    internalTaxResult || showHandlerTax || showAdditionalTokenTax ? (
       <>
         {internalTaxResult ? (
           <div class="detail-row">
@@ -348,11 +359,13 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             </strong>
           </div>
         ) : null}
-        {additionalTokenTaxBps !== undefined ? (
+        {showAdditionalTokenTax ? (
           <div class="detail-row">
             <AdditionalTokenTaxLabel />
             <strong class="detail-value additional-token-tax-value">
-              {formatPercentFromBps(additionalTokenTaxBps)}
+              {visibleAdditionalTokenTaxBps !== undefined
+                ? formatPercentFromBps(visibleAdditionalTokenTaxBps)
+                : <LoadingInline label={t('Checking tax')} />}
             </strong>
           </div>
         ) : null}
@@ -362,6 +375,15 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   useEffect(() => {
     setPriceSide('out');
   }, [tokenIn?.address, tokenOut?.address]);
+
+  useEffect(() => {
+    if (additionalTokenTaxBps === undefined) return;
+    setLastAdditionalTokenTax((current) => (
+      current?.pairIdentity === pairIdentity && current.bps === additionalTokenTaxBps
+        ? current
+        : { pairIdentity, bps: additionalTokenTaxBps }
+    ));
+  }, [additionalTokenTaxBps, pairIdentity]);
 
   return (
     <SwapTradeDetailsView
@@ -375,6 +397,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       showSlippage={!isNativeWrapQuote}
       slippageAuto={props.slippageAuto}
       slippageAutoFailed={props.slippageAutoFailed}
+      slippageAutoLoading={props.slippageAutoLoading}
       expanded={hasExpandedDetails}
       taxRows={taxRows}
       progress={

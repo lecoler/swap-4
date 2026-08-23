@@ -1,5 +1,6 @@
 import type { ComponentChildren } from 'preact';
 import { t } from '../../i18n';
+import { LoadingInline } from '../LoadingInline';
 
 export interface SwapTradeDetailsRowView {
   id: string;
@@ -28,6 +29,7 @@ export interface SwapTradeDetailsViewProps {
   showSlippage?: boolean;
   slippageAuto?: boolean;
   slippageAutoFailed?: boolean;
+  slippageAutoLoading?: boolean;
   expanded?: boolean;
   taxRows?: ComponentChildren;
   progress?: SwapTradeDetailsProgressView;
@@ -70,8 +72,14 @@ export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
             <span>{t('Slippage')}</span>
             <strong class="detail-value">
               {props.slippageText}
-              {props.slippageAuto ? <span class="detail-auto-mode">{t('(Auto)')}</span> : null}
-              {props.slippageAutoFailed ? <span class="detail-auto-mode danger">{t('(Auto failed)')}</span> : null}
+              {props.slippageAutoFailed
+                ? <span class="detail-auto-mode danger">{t('(Auto failed)')}</span>
+                : props.slippageAuto
+                  ? <span class="detail-auto-mode">{t('(Auto)')}</span>
+                  : null}
+              {props.slippageAutoLoading && !props.slippageAutoFailed
+                ? <LoadingInline />
+                : null}
               {props.onEditSlippage ? (
                 <button class="detail-edit-button" type="button" aria-label={t('Edit max slippage')} onClick={props.onEditSlippage}>
                   <svg class="detail-edit-icon" viewBox="0 0 24 24" aria-hidden="true">

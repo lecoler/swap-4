@@ -269,11 +269,9 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .common-token-row {
-  display: flex;
-  flex-wrap: wrap;
-  --legacy-flex-row-gap: 8px;
-  --legacy-flex-column-gap: 8px;
-  gap: 8px;
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   margin: 0;
   padding: 0;
 }
@@ -285,14 +283,21 @@ html[data-theme='dark'] .explorer-link-icon {
   border-radius: 999px;
   color: var(--text);
   display: inline-flex;
-  flex: 0 1 auto;
-  --legacy-flex-row-gap: 8px;
-  --legacy-flex-column-gap: 8px;
-  gap: 8px;
+  font-size: 11px;
+  --legacy-flex-row-gap: 5px;
+  --legacy-flex-column-gap: 5px;
+  gap: 5px;
+  justify-content: flex-start;
   max-width: 100%;
   min-width: 0;
-  min-height: 40px;
-  padding: 0 10px;
+  min-height: 34px;
+  padding: 0 6px;
+  width: 100%;
+}
+
+.common-token-chip .token-avatar.sm {
+  height: 24px;
+  width: 24px;
 }
 
 .common-token-chip strong {
