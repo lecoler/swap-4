@@ -65,7 +65,7 @@ BSC 验收稳定后，其他 EVM 链分别在新 Unified 目录内增加链级�
 | 默认 spender | V7 Executor；旧 allowance 不继承，新旧 spender 不混用 |
 | FourMeme 卖出 | 沿用当前项目规则：FourMeme V2 卖出向官方 TokenManager2 `0x5c952063c7fc8610FFDB798152D69F0B9550762b` 授权；common token 买入及其他当前聚合卖出向 V7 Executor 授权；交易 target 始终为 V7 Executor |
 | 历史 spender | 继续展示并允许用户主动撤销；不得用于 V7 新授权或新交易 |
-| 缓存隔离 | BSC V7 Route/Rate 使用独立 IndexedDB object store 与全新 record schema；不读取、迁移、覆盖或淘汰其他 EVM 旧缓存 |
+| 缓存隔离 | 新建面向后续多 EVM 链迁移的 Unified Route/Rate IndexedDB store 与全新 record schema，首期只启用 BSC 分区；不读取、迁移、覆盖或淘汰其他 EVM 旧缓存，各链独立配额、淘汰与写入调度 |
 | 报价调度 | 保留当前 100ms 金额触发、30 秒 best 重发现、固定路线高频 cached 报价、Seed 优先级、single-flight、latest-wins 和 pending 合并；所有 key 加入 V7 Profile/version 身份 |
 | 独立读取 | Swap quote、价格和 Gas Price 继续作为独立 direct `eth_call` 任务，显式 `batch:false`；不得改成 Multicall、JSON-RPC Batch 或互相阻断 |
 | 动态滑点 | 真实连接账户、recipient、固定路线和 allowance 上下文的后台模拟统一命名为“动态滑点”；完整沿用当前 freshness、last-known-good、15 秒失败冷却、迟到结果隔离、`A=0` 与超过 80% 阻断规则，并优先于通用税率候补 |
@@ -207,10 +207,10 @@ ca/unified/
 
 ### 5.1 Plan 生命周期与固定路线缓存
 
-V7 plan cache key 至少包含：
+Unified Route/Rate cache identity 至少包含：
 
 ```text
-chainId / protocolVersion / quoteFacade / executor
+chainId / protocolFamily / protocolVersion / quoteFacade / executor
 tokenIn / tokenOut / exactInput|exactOutput
 standard|parent-child|internal
 parentChildHintsRevision|internalRouteRevision
@@ -221,10 +221,20 @@ V7 报价不绑定钱包或 recipient，因此未连接钱包时仍可生成并�
 销毁固定路线缓存；但未连接状态不得生成可执行交易，账户变化后必须重新 cached quote、重建
 allowance/value/FinalQuote，禁止直接提交旧交易状态。
 
-BSC V7 Route/Rate 持久化必须使用专属 IndexedDB object store 和全新 record schema。该 store 只接受
-`chainId=56 + protocolVersion=single-plan-v7 + quoteFacade + executor + mode` 身份，不读取或迁移当前
-`routefi`、`v2-child`、`bsc-internal-aggregator` 等旧 store，也不与其他 EVM 链共享 LRU 配额、writer queue 或淘汰。
-IndexedDB 不可用时只降级为当前会话内存，不得影响其他链缓存。
+Route/Rate 持久化必须使用新的 `Unified EVM Route/Rate Cache V1` object store 和全新 record schema。首期只启用
+`chainId=56 + protocolVersion=single-plan-v7` 分区；后续其他 EVM 链迁移时复用同一 schema 和调度实现，通过显式链
+profile 启用对应分区，不再为每条链重复设计缓存。该 store 不读取或迁移当前 `routefi`、`v2-child`、
+`bsc-internal-aggregator` 等旧 store。IndexedDB 不可用时只降级为当前会话内存，不得影响其他链缓存。
+
+- 每个 `chainId` 分区独立执行容量配额、LRU、淘汰统计、writer queue、pending 合并与 revision 失效，未来某条链的
+  高频报价不得挤占或污染其他链；
+- Route 拓扑允许在 V7 交易询价与 `TokenPriceLensV1` 之间共享；同一记录至少保存 `mainRoute`、`routeHash`、
+  `origin`、`lastUsedAt`、`lastPriceBestDiscoveredAt`、`lastExecutionQuoteAt`；
+- 共享 Route 数据但不共享执行资格：价格侧只需通过 `priceRoute` 校验；交易侧必须持有与金额、方向、模式、滑点及
+  profile 完全匹配的完整 `executionPlan`。PriceLens 回传的 Route 不得仅凭路径本身升级为可执行 plan；
+- Rate 使用独立 record kind 保存，只供 UI 展示和报价调度，永远不得作为交易执行凭据；
+- `quoteFacade / executor / protocolVersion / profileRevision / abiAdapterRevision` 任一变化均形成新 identity，禁止跨
+  identity 复用；当前 BSC 代码只访问 `chainId=56` 分区，禁止自动扫描或回退读取其他链及旧缓存。
 
 - 第一次进入币对、切换币对或固定路线失效时调用完整寻路；
 - 金额、滑点变化时调用 cached quote，不使用旧数量；
@@ -506,8 +516,8 @@ PriceResult  = (
   重发现成功时设置 `shouldUpdateCache=true` 并返回新的 `mainRoute`；
 - `shouldUpdateCache=true` 仅用于新 route 已成功产出可复用 pool spot 的结果；如果新 route 的 pool reader 失败而
   只能返回 `QUOTE_ESTIMATE`，仍可返回诊断 route，但必须保持 `shouldUpdateCache=false`，避免下次重复命中无效路径；
-- 返回的 `discoveredRoute` 只是价格路径缓存候选，不是 V7 `ExecutionPlan`，不得生成 min/max、allowance、calldata、
-  planHash 或可提交状态，也不得直接写入交易执行 plan cache。
+- 返回的 `discoveredRoute` 只是共享 Unified Route store 中的价格路径候选，不是 V7 `ExecutionPlan`，不得生成
+  min/max、allowance、calldata、planHash 或可提交状态；只有完整 V7 询价结果才允许更新可执行 plan 字段。
 
 QuoteFacade 更换地址时，只要 `quoteBestExactInputV7` 的 selector、请求/返回 tuple、字段语义、协议枚举、routeHash 与
 `adapterData` 编码均保持兼容，前端只需原子更新 BSC Profile 的 `quoteFacade` 参数和缓存 identity，无需重新部署
@@ -549,31 +559,67 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 - 最终价格统一返回 `priceUsdMantissa * 10^priceUsdExponent10` 的 18 位有效数字科学计数形式，必须覆盖零精度、
   非 18 位精度、低于 `1e-18 USD` 和超大价格样本。
 
-#### 6.4.4 价格路径缓存与刷新
+#### 6.4.4 共享 Unified Route 缓存与刷新
 
-- BSC V7 新建独立 `TokenPriceLens` price-route store；不得读取旧体系缓存，也不得与 V7 交易执行 plan cache、
-  display-only rate cache 混写；
-- 缓存至少绑定 `chainId/protocolVersion/quoteFacade/priceLens/anchorToken/targetToken/kind/abiAdapterRevision`，不绑定
-  钱包、recipient、用户金额或用户滑点；完整保存 V7 `mainRoute`，包括每条 leg 的 `adapterData`；
-- 分离 `lastUsedAt` 与 `lastBestDiscoveredAt`。每次实时池读取成功只能更新使用时间，不能延长路线发现时间；只有 V7
-  best 成功并返回新 route 才更新 `lastBestDiscoveredAt`；
+- `TokenPriceLensV1` 不建立第二套物理 price-route store；其 `cachedRoute` 与回传的 `discoveredRoute` 均读写第 5.1 节
+  定义的 `Unified EVM Route/Rate Cache V1`；旧体系缓存仍然完全隔离；
+- V7 前端交易询价返回的 `executionPlan.mainRoute` 在包含价格锚点与目标代币且通过当前链状态校验时，可直接作为
+  PriceLens 的价格路径候选；PriceLens 内部询价发现的 Route 也可写回同一 Route 拓扑记录；
+- 共享的是 Route 拓扑，不是执行资格：PriceLens Route 只能更新 `priceRoute` 数据；交易执行仍须另行取得、校验并
+  保存与当前请求完整匹配的 V7 `executionPlan`，不得由价格 Route 合成交易 plan；
+- 缓存至少绑定 `chainId/protocolFamily/protocolVersion/quoteFacade/executor/priceLens/anchorToken/targetToken/kind/
+  profileRevision/abiAdapterRevision`，不绑定钱包、recipient、用户金额或用户滑点；Route 拓扑完整保存 V7
+  `mainRoute`，包括每条 leg 的 `adapterData`；
+- 分离 `lastUsedAt`、`lastPriceBestDiscoveredAt` 与 `lastExecutionQuoteAt`。每次实时池读取成功只能更新使用时间，不能
+  延长路线发现时间；PriceLens 内部 V7 best 成功时更新 `lastPriceBestDiscoveredAt` 与 `origin=PRICE_LENS`，交易询价
+  成功时更新 `lastExecutionQuoteAt` 与 `origin=V7_QUOTE`；
 - 价格池状态沿用 BSC 当前约 `1500ms` 活跃刷新周期；路线 best 重发现固定为 `30s`。路线未到期时前端传
   `cachedRoute`；无缓存或到期时传空 route，令 Lens 内部 best 并把新 route 随价格返回；
 - provided route 在 30 秒内提前出现结构错误、完全撤池、零流动性或 pool read failure 时，不等到期，当前项立即
-  内部重发现；Profile/QuoteFacade/Lens/ABI revision 变化时切换到全新 cache identity，旧记录不得跨 identity 复用；
+  内部重发现；chain/Profile/QuoteFacade/Executor/Lens/ABI revision 变化时切换到全新 cache identity，记录不得跨链或
+  跨 identity 复用；
 - route 过期后的内部重发现若因 transport、timeout、429 或节点 gas cap 失败，前端保留 last-known-good 展示价格与
   旧缓存并按现有失败冷却重试，不把节点错误解释成无流动性；明确无 route 且旧池也不可用时才删除缓存并返回
   `UNAVAILABLE`；
 - 双项同时到期允许一次调用内部执行两次 best，但必须在真实复杂混合路径上完成 Gas 验收；若达不到公共 RPC 门禁，
   前端只错开两个 token 的 `lastBestDiscoveredAt`，不得删除双项 spot 批量入口或改变价格用途。
 
-### 6.5 待用户最后确认的辅助合约问题
+### 6.5 `UnifiedTaxSimulatorV1` 待确认问题
 
-以下内容未冻结，不得提前实现生产 ABI、缓存 identity 或业务分支：
+#### 6.5.1 已确认边界
 
-| 合约 | 待确认事项 |
+| 项目 | 已确认内容 |
 | --- | --- |
-| `UnifiedTaxSimulatorV1` | V7 plan 在合约内生成还是由前端传入；A→B residual、买/卖方向税、单币转账税的最终范围；paired/independent 路径、诊断滑点、金额档位、freshness、last-known-good、证据 key 与合并上限 |
+| 合约数量 | 三个辅助合约已足够，不新增第四个接收器或探针合约 |
+| 适用范围 | 只处理普通币与子母币；内盘不模拟，直接使用平台官方税率 |
+| 目标 | 为 A→B Exact Input 自动滑点提供路径维度残余税/实际到账差证据，不替代当前账户“动态滑点”主流程 |
+| 转账税 | 单币独立探测，recipient 使用当前连接钱包；账户变化必须使证据失效 |
+| 路由边界 | 不恢复旧 V3 Route 指纹匹配，不在合约内写死内盘或交易路由地址 |
+| 失败边界 | Simulator 失败不得触发旧系统、平台官方或其他交易路径回退 |
+| 合并边界 | 当前账户动态滑点证据优先，同一税项不得与 Simulator 重复相加 |
+
+#### 6.5.2 未冻结事项与建议
+
+以下建议均须用户确认后才能进入 ABI、算法、缓存或验收标准：
+
+| 编号 | 需要确认的问题 | 建议方案（尚未采纳） |
+| --- | --- | --- |
+| S1 | 公开入口是沿用一个 flags 方法，还是拆开路径税与转账税 | 同一合约提供 `simulatePairExactInput`、`simulateTransferTax` 两个入口；两类模拟的资金、recipient 与结果语义不同，不用 flags 组合掩盖差异 |
+| S2 | V7 QuoteFacade 与 Executor 地址是写死、链上配置还是逐次传入 | 两个地址均由前端按当前链 profile 逐次传入，并验证 runtime code；兼容 ABI 下更换地址无需重部署 Simulator |
+| S3 | A→B 模拟所需 V7 plan 由前端还是合约生成 | 用户真实交易 plan 的金额通常不等于模拟样本，不能直接复用整份 plan。建议前端只传可选 `mainRoute`，Simulator 用实际样本金额调用 V7 cached quote 生成完整 plan；route 缺失或确定失效时才调用 best。是否允许两次内部询价必须先做复杂路径 gas cap 实测 |
+| S4 | 为模拟 A→B 而执行的 `BNB→A` 是否属于被测税率 | A 为 Native/WBNB 时直接使用原生样本；其他情况 `BNB→A` 只负责取得样本 A，不计入 A→B residual。以实际取得的 A 为 A→B 输入，避免把 A 的买入税重复计入目标路径 |
+| S5 | A→B 最终返回“买入税/卖出税”还是路径残差 | 返回 `pairResidualBps`、V7 预期到账和实际余额增量；比较 V7 已覆盖 fee/Registry 税后的预期值与实际到账，只输出未覆盖的正残差 |
+| S6 | 是否同时执行反向 B→A 以生成所谓卖出税 | 默认不做；每次只测当前 A→B Exact Input，反向交易由独立的 B→A 请求触发，避免一次模拟翻倍 gas |
+| S7 | 单币转账税使用多大样本、是否与路径模拟共用余额 | 独立取得目标币后沿用当前 Handler 的 10% 样本比例转给当前钱包；不与 A→B 样本余额共用，避免两项相互污染 |
+| S8 | 子母币的路径残差和转账税分别针对哪个 token | 路径残差按当前交易方向的最终接收币计算；转账税建议按当前输入币独立探测。需确认是否改为母币、子币或允许前端显式指定 |
+| S9 | 模拟所需原生币样本由谁提供 | 建议沿用当前 Handler 的“小额预存原生币 + `eth_call` value=0”方式，并设置受控救援；这只是模拟样本余额，不作为生产资金。若禁止预存，则只能依赖调用账户 value/余额或 RPC state override，钱包未连接与 RPC 兼容性会下降 |
+| S10 | 样本金额与批量上限 | 建议通过链 profile 固定一个小额样本，一次只模拟一个方向，不在 Solidity 内做重型批量；前端按需并受控调度，避免 V7 内部询价和多次 swap 累加超过 RPC gas cap |
+| S11 | 结果正常 return，还是沿用当前 Handler 的自定义 error 回滚返回 | 沿用自定义 error 携带结果并主动回滚；即使调用被误发成真实交易，也不留下兑换资产、allowance 或临时余额变化 |
+| S12 | Simulator 与官方税、第三方税和动态滑点如何合并 | 动态滑点成功时以它为主；不可用时，同一方向的官方/第三方/Simulator 证据取最大可信值而非相加，再沿用当前保护缓冲与 80% 上限 |
+| S13 | Simulator 结果缓存如何跨链隔离 | 沿用当前税缓存 freshness/last-known-good/失败冷却，但 identity 增加 `chainId/protocolVersion/quoteFacade/executor/simulator/tokenIn/tokenOut/routeHash/amount/recipient`；各 EVM 链独立命名空间与淘汰 |
+| S14 | Simulator 无法取得结果时是否阻断交易 | 建议不阻断：仅标记该证据 unavailable，继续使用当前已有税源、动态滑点或用户滑点；实际交易失败仍直接提示，不做路径回退 |
+| S15 | 代币税依赖 `msg.sender`、持仓利润或白名单时，Simulator 合约身份与真实钱包不一致怎么办 | 明确把 Simulator 定位为通用候补证据，不能宣称等价于当前钱包；只要真实账户动态滑点可用就覆盖 Simulator，且缓存不得把 Simulator 结果标记成账户实测 |
+| S16 | A→B swap 的 recipient 使用 Simulator 自身还是当前连接钱包 | 建议直接使用当前连接钱包并以其余额增量计算实际到账，以覆盖接收端税；调用整体仍以自定义 error 回滚。若使用 Simulator 自身，结果只能代表合约接收者，可能低估或高估用户到账差 |
 
 ### 6.6 测试与部署边界
 
@@ -598,8 +644,8 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 - 从版本化 `docs/references/bsc-unified-single-plan-v7/` 审查并提取最小生产 ABI；禁止从临时目录或 `docs/`
   运行时导入；
 - quote client、reason/custom error、RPC failover、single-flight/latest-wins；
-- BSC V7 专属 IndexedDB object store、fixed-route plan cache、display-only rate cache、FinalQuote、
-  allowance/value/Gas builder；
+- 跨链分区的 Unified EVM IndexedDB store、fixed-route plan cache、display-only rate cache、FinalQuote、
+  allowance/value/Gas builder；首期只启用 BSC 分区；
 - common/hot/parent-child catalog、revision 和地址归一化。
 
 完成条件：普通 Exact Input/Output 只读完成 best/cached、展示、交易构建和 Gas 估算，尚不发送交易。
@@ -617,7 +663,7 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 
 ### 阶段 3：V7 前端主链路
 
-- 接入专属缓存、报价调度、PoolClassifier 类型化 adapter、动态滑点、最终 `eth_estimateGas`；
+- 接入 Unified 缓存 BSC 分区、报价调度、PoolClassifier 类型化 adapter、动态滑点、最终 `eth_estimateGas`；
 - 沿用当前 EIP-7702 节省 Gas 分流：动态滑点需要先授权时分步执行，其余适用场景通过 EIP-5792 Wallet Call API
   原子提交；
 - 完成普通币、子母币和四内盘的错误、历史、详情、授权与提交状态机；
@@ -661,7 +707,8 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
   可保留，交易状态、allowance 和 FinalQuote 必须重建；
 - 普通币自定义接收地址沿用当前交互和校验；子母币/内盘强制当前钱包。接收地址变化不触发重新寻路，但必须使
   动态滑点、FinalQuote、calldata 和 SubmitAttempt 失效；
-- V7 Route/Rate 只写专属 IndexedDB store，其他 EVM 旧 store 的记录、配额和行为不变；
+- V7 Route/Rate 只写新的 Unified EVM store，按 `chainId` 与合约/profile identity 隔离；其他 EVM 旧 store 的记录、
+  配额和行为不变，未来迁移链可复用新 schema 而不发生跨链污染；
 - 非批量提交只执行最终 `eth_estimateGas`，成功按 20% 上浮，失败保留当前异常解析；不出现额外最终 `eth_call`；
 - 动态滑点需要真实 allowance 时，授权与 Swap 保持当前分步流程；其他命中钱包能力与 Gas Saving 门禁且需要授权的
   场景原子合并 `[approve(0)?, approve, swap]`，两者均不得省略余额、allowance、Gas Price 和 FinalQuote 校验；
@@ -675,8 +722,9 @@ liquidity 只作为非零门禁。首版不增加跨协议绝对 USD 深度阈�
 - TokenPriceLens 必须覆盖调用方传入 QuoteFacade：零地址、EOA、空/畸形/超大返回和不兼容 tuple 均失败隔离；两个
   selector、tuple 与 route 语义兼容但地址不同的 QuoteFacade 必须能在不重部署 Lens 的情况下切换并重新分区缓存；
   selector、字段或 `adapterData` 语义不兼容时必须由测试阻止旧 Lens/Profile 组合上线；
-- 价格 route 必须只写独立 price-route store，内部返回 route 不能进入交易执行 plan cache；高价格影响继续按实际
-  输入/输出 USD 计算，不得把 `quoteSpotDeviationBps` 当作当前交易价格影响；
+- PriceLens 与交易询价可以共享 Unified Route 拓扑记录，但 PriceLens 回传 route 只能获得价格用途资格，不能凭此
+  生成或进入可执行 plan；高价格影响继续按实际输入/输出 USD 计算，不得把 `quoteSpotDeviationBps` 当作当前交易
+  价格影响；
 - UnifiedTaxSimulator 的专项用例必须在第 6.5 节 ABI 和算法冻结后补入本节，不能把候选方案当作验收标准；
 - 已冻结的共同门禁必须覆盖：逐项失败隔离、价格不阻断交易、内盘不进入 Simulator、真实账户动态滑点不重复叠加、
   单币转账 recipient 账户隔离、单次调用 RPC gas cap，以及无余额/allowance/value 残留。
@@ -719,9 +767,9 @@ allowance 不足完整沿用当前项目：
 
 ### 9.3 可执行范围
 
-- 可立即实施：阶段 1 的 V7 基础设施、专属缓存与报价，以及阶段 2 的普通币/子母币/四内盘前端接管；内盘分类先
+- 可立即实施：阶段 1 的 V7 基础设施、跨链分区 Unified 缓存与报价，以及阶段 2 的普通币/子母币/四内盘前端接管；内盘分类先
   通过 PoolClassifier 类型边界和测试替身验证，不计作生产集成完成；
-- 可并行实施：PoolClassifier adapter、PriceLens 单入口与独立 price-route store；Simulator 前端接口在最终冻结前只用
+- 可并行实施：PoolClassifier adapter、PriceLens 单入口与共享 Route/用途隔离缓存；Simulator 前端接口在最终冻结前只用
   测试替身验证错误与状态隔离；
 - 除辅助合约真实接入外，V7 前端升级已具备完整执行条件；整个 BSC 升级的最终完成仍需三个辅助合约、原子 Profile
   切换和生产验收。
