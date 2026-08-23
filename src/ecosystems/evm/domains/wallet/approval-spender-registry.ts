@@ -29,6 +29,7 @@ const BSC_MUSKSWAP_V2_ROUTER = '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4';
 // Official Four.meme V1 Manager; V1 curve tokens can still retain ERC-20 allowances here.
 // Verified on BscScan: https://bscscan.com/address/0xEC4549caDcE5DA21Df6E6422d448034B5233bFbC#code
 const BSC_FOURMEME_V1_MANAGER = '0xEC4549caDcE5DA21Df6E6422d448034B5233bFbC';
+const BSC_UNIFIED_V7_EXECUTOR = '0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755';
 // Retained only for discovering and revoking approvals granted before RouteFi migrations.
 const LEGACY_ROUTEFI_SWAP_EXECUTORS: Readonly<
   Partial<Record<number, readonly Address[]>>
@@ -38,6 +39,7 @@ const LEGACY_ROUTEFI_SWAP_EXECUTORS: Readonly<
     '0x9120704eC1BB8c4A003a6C4ff2F5121A185a62cc',
     '0xCdC4ed21b5C3E9E9524C886501fA323EA1726eD6',
     '0xFfb3342C7f9d652ba94dC3828dAe522A36833Be7',
+    '0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4',
   ],
   1: ['0xA0307F12D66F114465fFAE0De33041E22587812B'],
   196: ['0xADf8b491D43E0Fce4596927427c51d263D4B61cb'],
@@ -87,6 +89,11 @@ export async function loadApprovalSpenderRegistry(
     });
   }
   if (chainId === 56) {
+    addSpender(spenders, chainId, BSC_UNIFIED_V7_EXECUTOR, {
+      scope: 'swap',
+      kind: 'routefi-swap-executor',
+      label: routeFiLabel,
+    });
     addSpender(spenders, chainId, BSC_MUSKSWAP_V2_ROUTER, {
       scope: 'swap',
       kind: 'v2-swap-router',

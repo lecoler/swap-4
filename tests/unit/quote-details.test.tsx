@@ -588,9 +588,38 @@ describe('QuoteDetails', () => {
     expect(text).not.toContain('税费检测（参考）');
     expect(text).toContain('买2%');
     expect(text).toContain('卖2%');
-    expect(text).toContain('转0%');
+    expect(text).not.toContain('转0%');
     expect(container.querySelector('.tax-rate-help')).toBeNull();
-    expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(2);
+  });
+
+  it('shows Unified V7 residual tax as one A→B path rate', () => {
+    const { container } = render(
+      <QuoteDetails
+        preview={{
+          previewQuoteId: 'pq_unified_v7',
+          quoteSide: 'EXACT_INPUT',
+          source: 'unified-single-plan-v7',
+        }}
+        routeFiState={[true, false]}
+        tokenIn={bnb}
+        tokenOut={worldCup}
+        taxDetails={{
+          status: 'success',
+          buyTaxBps: 375,
+          sellTaxBps: null,
+          transferTaxBps: null,
+          failedStage: 0,
+          statusBits: 1,
+        }}
+        slippageBps={475}
+      />,
+    );
+
+    expect(container.textContent).toContain('BNB→World Cup3.75%');
+    expect(container.textContent).not.toContain('卖');
+    expect(container.textContent).not.toContain('转');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
   });
 
   it('shows account-simulated additional token tax directly below the tax row', async () => {
@@ -691,7 +720,7 @@ describe('QuoteDetails', () => {
 
     expect(text).toContain('买3%');
     expect(text).toContain('卖5%');
-    expect(text).toContain('转0%');
+    expect(text).not.toContain('转0%');
   });
 
   it('does not render a tax row for a confirmed zero-tax internal trade', () => {

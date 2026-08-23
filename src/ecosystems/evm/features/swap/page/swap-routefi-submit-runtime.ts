@@ -5,6 +5,7 @@ import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet
 import { t } from '../../../../../shared/i18n';
 import type { Address, PreviewQuote } from '../../../domains/routefi/types';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
+import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import {
   isRouteFiEstimateGasFallbackError,
   prepareRouteFiTransaction,
@@ -149,7 +150,7 @@ export async function runRouteFiSubmitRuntime({
   assertCurrentRouteFiContext();
 
   const raw = initialRefreshed.quoteResult.raw as Partial<RouteFiOnchainRawQuote> | undefined;
-  const releaseRoute = raw?.quote?.route
+  const releaseRoute = raw?.quote?.route && !isUnifiedV7RawQuote(initialRefreshed.quoteResult.raw)
     ? claimRouteFiRoute(
         buildRouteFiRouteCacheContext({
           chainId: input.chainId,

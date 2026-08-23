@@ -6,6 +6,8 @@ import type { Token } from '../../../domains/routefi/types';
 import type { HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { isCommonTokenPair } from '../../../domains/tokens/common-tokens';
+import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 
 let handlerTaxRuntimePromise: Promise<typeof import('./handler-tax-runtime')> | undefined;
@@ -88,10 +90,19 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       return undefined;
     }
 
-    const taxRoutesReady = Boolean(
+    const unifiedRuntime = isUnifiedSwapRuntime(input.chainId);
+    const unifiedRawQuote = input.quoteResult?.raw;
+    const unifiedV7 = isUnifiedV7RawQuote(unifiedRawQuote);
+    if (unifiedRuntime && !unifiedV7) {
+      input.handlerTaxRunKeyRef.current = '';
+      input.setHandlerTaxLoading(input.hasActiveAmount);
+      input.setHandlerTaxDetails(null);
+      return undefined;
+    }
+    const taxRoutesReady = unifiedV7 || Boolean(
       input.selectionTaxRoutesKey && input.selectionTaxRoutesReadyKey === input.selectionTaxRoutesKey,
     );
-    if (!input.selectionTaxRoutesKey) return undefined;
+    if (!input.selectionTaxRoutesKey && !unifiedV7) return undefined;
     if (!taxRoutesReady) {
       input.handlerTaxRunKeyRef.current = '';
       input.setHandlerTaxLoading(true);
@@ -104,6 +115,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       input.tokenIn.address.toLowerCase(),
       input.tokenOut.address.toLowerCase(),
       `routefi-init:${input.selectionTaxRoutesKey}`,
+      unifiedV7 ? unifiedRawQuote.executionPlan.mainRoute.routeHash.toLowerCase() : '',
     ].join(':');
     if (input.handlerTaxRunKeyRef.current === taxRunKey) return undefined;
 
@@ -123,6 +135,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
             selectionTaxRoutesKey: input.selectionTaxRoutesKey,
             selectionTaxRoutesReadyKey: input.selectionTaxRoutesReadyKey,
             preparedRoutesByToken: input.selectionTaxRoutesByToken,
+            quoteResult: input.quoteResult,
             onRefresh: (taxDetails) => {
               if (!cancelled) input.setHandlerTaxDetails(taxDetails);
             },
@@ -157,6 +170,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     input.selectionTaxRoutesByToken,
     input.selectionTaxRoutesKey,
     input.selectionTaxRoutesReadyKey,
+    input.quoteResult,
     input.tokenIn,
     input.tokenOut,
     input.wallet?.account,
@@ -206,6 +220,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
             account: input.wallet?.account,
             selectionTaxRoutesKey: input.selectionTaxRoutesKey,
             selectionTaxRoutesReadyKey: input.selectionTaxRoutesReadyKey,
+            quoteResult: input.quoteResult,
             onRefresh: (taxDetails) => {
               if (!cancelled) input.setHandlerTaxDetails(taxDetails);
             },

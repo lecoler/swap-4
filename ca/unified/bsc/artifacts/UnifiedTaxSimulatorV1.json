@@ -1,0 +1,946 @@
+{
+  "contractName": "UnifiedTaxSimulatorV1",
+  "abi": [
+    {
+      "inputs": [],
+      "stateMutability": "nonpayable",
+      "type": "constructor"
+    },
+    {
+      "inputs": [],
+      "name": "InvalidRequest",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "expectedUserAmountOut",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "actualUserAmountOut",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "uncoveredPathTaxBps",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "actualAmountInA",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "fundingRouteHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "pathRouteHash",
+          "type": "bytes32"
+        }
+      ],
+      "name": "PathTaxSimulationResult",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "RescueFailed",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint8",
+          "name": "stage",
+          "type": "uint8"
+        },
+        {
+          "internalType": "bytes4",
+          "name": "failureSelector",
+          "type": "bytes4"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "failureHash",
+          "type": "bytes32"
+        }
+      ],
+      "name": "SimulationUnavailable",
+      "type": "error"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "uint256",
+          "name": "transferSent",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "transferReceived",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "transferTaxBps",
+          "type": "uint256"
+        },
+        {
+          "internalType": "uint256",
+          "name": "actualAmountInA",
+          "type": "uint256"
+        },
+        {
+          "internalType": "bytes32",
+          "name": "fundingRouteHash",
+          "type": "bytes32"
+        },
+        {
+          "internalType": "address",
+          "name": "recipient",
+          "type": "address"
+        }
+      ],
+      "name": "TransferTaxSimulationResult",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "Unauthorized",
+      "type": "error"
+    },
+    {
+      "inputs": [],
+      "name": "NATIVE_SAMPLE_AMOUNT",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "TRANSFER_SAMPLE_BPS",
+      "outputs": [
+        {
+          "internalType": "uint256",
+          "name": "",
+          "type": "uint256"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [],
+      "name": "owner",
+      "outputs": [
+        {
+          "internalType": "address",
+          "name": "",
+          "type": "address"
+        }
+      ],
+      "stateMutability": "view",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address payable",
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "name": "rescueNative",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "internalType": "address",
+          "name": "token",
+          "type": "address"
+        },
+        {
+          "internalType": "address",
+          "name": "recipient",
+          "type": "address"
+        },
+        {
+          "internalType": "uint256",
+          "name": "amount",
+          "type": "uint256"
+        }
+      ],
+      "name": "rescueToken",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "address",
+              "name": "quoteFacade",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "executor",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "tokenIn",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "tokenOut",
+              "type": "address"
+            },
+            {
+              "internalType": "uint16",
+              "name": "slippageBps",
+              "type": "uint16"
+            },
+            {
+              "internalType": "enum UnifiedTaxSimulatorV1.FundingMode",
+              "name": "fundingMode",
+              "type": "uint8"
+            },
+            {
+              "components": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint8",
+                          "name": "protocolType",
+                          "type": "uint8"
+                        },
+                        {
+                          "internalType": "bytes32",
+                          "name": "venueKey",
+                          "type": "bytes32"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "adapter",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenIn",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenOut",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "pool",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "uint24",
+                          "name": "fee",
+                          "type": "uint24"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "adapterData",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "uint8",
+                          "name": "poolHops",
+                          "type": "uint8"
+                        }
+                      ],
+                      "internalType": "struct UnifiedV7Types.Leg[]",
+                      "name": "legs",
+                      "type": "tuple[]"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "poolHopCount",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "bytes32",
+                      "name": "routeHash",
+                      "type": "bytes32"
+                    }
+                  ],
+                  "internalType": "struct UnifiedV7Types.Route",
+                  "name": "mainRoute",
+                  "type": "tuple"
+                },
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint8",
+                          "name": "protocolType",
+                          "type": "uint8"
+                        },
+                        {
+                          "internalType": "bytes32",
+                          "name": "venueKey",
+                          "type": "bytes32"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "adapter",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenIn",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenOut",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "pool",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "uint24",
+                          "name": "fee",
+                          "type": "uint24"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "adapterData",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "uint8",
+                          "name": "poolHops",
+                          "type": "uint8"
+                        }
+                      ],
+                      "internalType": "struct UnifiedV7Types.Leg[]",
+                      "name": "legs",
+                      "type": "tuple[]"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "poolHopCount",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "bytes32",
+                      "name": "routeHash",
+                      "type": "bytes32"
+                    }
+                  ],
+                  "internalType": "struct UnifiedV7Types.Route",
+                  "name": "feeRoute",
+                  "type": "tuple"
+                },
+                {
+                  "internalType": "address",
+                  "name": "feeAnchor",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "feeSettlement",
+                  "type": "address"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "sourceFeeAmount",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "expectedUserAmountOut",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "userAmountOutMin",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "expectedSettledFee",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "feeAmountOutMin",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "behaviorFlags",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "planHash",
+                  "type": "bytes32"
+                }
+              ],
+              "internalType": "struct UnifiedV7Types.ExecutionPlan",
+              "name": "fundingSeedPlan",
+              "type": "tuple"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "address",
+                  "name": "childToken",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "router",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address[]",
+                  "name": "baseTokens",
+                  "type": "address[]"
+                }
+              ],
+              "internalType": "struct UnifiedV7Types.ChildRoutingHint[]",
+              "name": "fundingHints",
+              "type": "tuple[]"
+            },
+            {
+              "components": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint8",
+                          "name": "protocolType",
+                          "type": "uint8"
+                        },
+                        {
+                          "internalType": "bytes32",
+                          "name": "venueKey",
+                          "type": "bytes32"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "adapter",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenIn",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenOut",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "pool",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "uint24",
+                          "name": "fee",
+                          "type": "uint24"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "adapterData",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "uint8",
+                          "name": "poolHops",
+                          "type": "uint8"
+                        }
+                      ],
+                      "internalType": "struct UnifiedV7Types.Leg[]",
+                      "name": "legs",
+                      "type": "tuple[]"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "poolHopCount",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "bytes32",
+                      "name": "routeHash",
+                      "type": "bytes32"
+                    }
+                  ],
+                  "internalType": "struct UnifiedV7Types.Route",
+                  "name": "mainRoute",
+                  "type": "tuple"
+                },
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint8",
+                          "name": "protocolType",
+                          "type": "uint8"
+                        },
+                        {
+                          "internalType": "bytes32",
+                          "name": "venueKey",
+                          "type": "bytes32"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "adapter",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenIn",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenOut",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "pool",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "uint24",
+                          "name": "fee",
+                          "type": "uint24"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "adapterData",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "uint8",
+                          "name": "poolHops",
+                          "type": "uint8"
+                        }
+                      ],
+                      "internalType": "struct UnifiedV7Types.Leg[]",
+                      "name": "legs",
+                      "type": "tuple[]"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "poolHopCount",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "bytes32",
+                      "name": "routeHash",
+                      "type": "bytes32"
+                    }
+                  ],
+                  "internalType": "struct UnifiedV7Types.Route",
+                  "name": "feeRoute",
+                  "type": "tuple"
+                },
+                {
+                  "internalType": "address",
+                  "name": "feeAnchor",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "feeSettlement",
+                  "type": "address"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "sourceFeeAmount",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "expectedUserAmountOut",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "userAmountOutMin",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "expectedSettledFee",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "feeAmountOutMin",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "behaviorFlags",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "planHash",
+                  "type": "bytes32"
+                }
+              ],
+              "internalType": "struct UnifiedV7Types.ExecutionPlan",
+              "name": "pathSeedPlan",
+              "type": "tuple"
+            },
+            {
+              "internalType": "uint256",
+              "name": "attemptGasLimit",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct UnifiedTaxSimulatorV1.PathTaxRequest",
+          "name": "request",
+          "type": "tuple"
+        }
+      ],
+      "name": "simulatePathTax",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "inputs": [
+        {
+          "components": [
+            {
+              "internalType": "address",
+              "name": "quoteFacade",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "executor",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "token",
+              "type": "address"
+            },
+            {
+              "internalType": "address",
+              "name": "recipient",
+              "type": "address"
+            },
+            {
+              "internalType": "uint16",
+              "name": "slippageBps",
+              "type": "uint16"
+            },
+            {
+              "internalType": "enum UnifiedTaxSimulatorV1.FundingMode",
+              "name": "fundingMode",
+              "type": "uint8"
+            },
+            {
+              "components": [
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint8",
+                          "name": "protocolType",
+                          "type": "uint8"
+                        },
+                        {
+                          "internalType": "bytes32",
+                          "name": "venueKey",
+                          "type": "bytes32"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "adapter",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenIn",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenOut",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "pool",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "uint24",
+                          "name": "fee",
+                          "type": "uint24"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "adapterData",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "uint8",
+                          "name": "poolHops",
+                          "type": "uint8"
+                        }
+                      ],
+                      "internalType": "struct UnifiedV7Types.Leg[]",
+                      "name": "legs",
+                      "type": "tuple[]"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "poolHopCount",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "bytes32",
+                      "name": "routeHash",
+                      "type": "bytes32"
+                    }
+                  ],
+                  "internalType": "struct UnifiedV7Types.Route",
+                  "name": "mainRoute",
+                  "type": "tuple"
+                },
+                {
+                  "components": [
+                    {
+                      "components": [
+                        {
+                          "internalType": "uint8",
+                          "name": "protocolType",
+                          "type": "uint8"
+                        },
+                        {
+                          "internalType": "bytes32",
+                          "name": "venueKey",
+                          "type": "bytes32"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "adapter",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenIn",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "tokenOut",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "address",
+                          "name": "pool",
+                          "type": "address"
+                        },
+                        {
+                          "internalType": "uint24",
+                          "name": "fee",
+                          "type": "uint24"
+                        },
+                        {
+                          "internalType": "bytes",
+                          "name": "adapterData",
+                          "type": "bytes"
+                        },
+                        {
+                          "internalType": "uint8",
+                          "name": "poolHops",
+                          "type": "uint8"
+                        }
+                      ],
+                      "internalType": "struct UnifiedV7Types.Leg[]",
+                      "name": "legs",
+                      "type": "tuple[]"
+                    },
+                    {
+                      "internalType": "uint8",
+                      "name": "poolHopCount",
+                      "type": "uint8"
+                    },
+                    {
+                      "internalType": "bytes32",
+                      "name": "routeHash",
+                      "type": "bytes32"
+                    }
+                  ],
+                  "internalType": "struct UnifiedV7Types.Route",
+                  "name": "feeRoute",
+                  "type": "tuple"
+                },
+                {
+                  "internalType": "address",
+                  "name": "feeAnchor",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "feeSettlement",
+                  "type": "address"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "sourceFeeAmount",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "expectedUserAmountOut",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "userAmountOutMin",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "expectedSettledFee",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "feeAmountOutMin",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "uint256",
+                  "name": "behaviorFlags",
+                  "type": "uint256"
+                },
+                {
+                  "internalType": "bytes32",
+                  "name": "planHash",
+                  "type": "bytes32"
+                }
+              ],
+              "internalType": "struct UnifiedV7Types.ExecutionPlan",
+              "name": "fundingSeedPlan",
+              "type": "tuple"
+            },
+            {
+              "components": [
+                {
+                  "internalType": "address",
+                  "name": "childToken",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address",
+                  "name": "router",
+                  "type": "address"
+                },
+                {
+                  "internalType": "address[]",
+                  "name": "baseTokens",
+                  "type": "address[]"
+                }
+              ],
+              "internalType": "struct UnifiedV7Types.ChildRoutingHint[]",
+              "name": "fundingHints",
+              "type": "tuple[]"
+            },
+            {
+              "internalType": "uint256",
+              "name": "attemptGasLimit",
+              "type": "uint256"
+            }
+          ],
+          "internalType": "struct UnifiedTaxSimulatorV1.TransferTaxRequest",
+          "name": "request",
+          "type": "tuple"
+        }
+      ],
+      "name": "simulateTransferTax",
+      "outputs": [],
+      "stateMutability": "nonpayable",
+      "type": "function"
+    },
+    {
+      "stateMutability": "payable",
+      "type": "receive"
+    }
+  ],
+  "creation": "0x60a08060405234602f5733608052611c369081610034823960805181818160ac015281816107ae01526108190152f35b5f80fdfe6080604052600436101561001a575b3615610018575f80fd5b005b5f3560e01c80631291f79d146100895780632032000514610084578063226bb1da1461007f57806324ec500a1461007a5780632af8616a146100755780638da5cb5b146100705763e5711e8b0361000e576107ea565b610799565b610556565b61017f565b610163565b610142565b3461012d57604036600319011261012d576004356100a681610131565b602435907f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316330361011f576001600160a01b03168015610110575f80809381935af16100f961092e565b501561010157005b63b8eaf7a160e01b5f5260045ffd5b6341abc80160e01b5f5260045ffd5b6282b42960e81b5f5260045ffd5b5f80fd5b6001600160a01b0381160361012d57565b3461012d575f36600319011261012d57602060405166038d7ea4c680008152f35b3461012d575f36600319011261012d5760206040516103e88152f35b3461012d57602036600319011261012d576004356001600160401b03811161012d5780600401610140600319833603011261012d576101bd8161095d565b906101d560248401926101cf8461095d565b90610d35565b60448301916001600160a01b036101eb8461095d565b16158015610540575b801561050a575b80156104e7575b6101105761020f8261095d565b6102188261095d565b9461026d6102258661095d565b926084830193610234856109ca565b9061024160a486016109f7565b61024e60c487018a61096a565b9061025c60e488018b610995565b9490936101248901359d8e97610e14565b9690956102798161095d565b926102d460648201956102c26102976102918961095d565b926109ca565b916102b26102a36108e4565b6001600160a01b039099168952565b6001600160a01b03166020880152565b604086018a905261ffff166060860152565b6102ff6101046102e38961095d565b920191856102f96102f4858c61096a565b610cd4565b91611272565b9790159182156104da575b82156104cc575b82156104a4575b50506104865761033d8761032e6103419361095d565b6103378861095d565b906112f1565b1590565b6104685761038e9161037b918661037361036d6103676103608961095d565b3090611420565b9861095d565b92611471565b9230926114bf565b92909193610389309161095d565b611420565b9215801561045e575b61043a57505061040b92916103ab91610cf3565b60a082015190949093848610610419575f925b612710841161040f575b60409051015192604051968796630119392760e51b8852600488019260a094919796959260c0850198855260208501526040840152606083015260808201520152565b0390fd5b61271093506103c8565b6104348561042f61042a8983610cf3565b610d05565b6115db565b926103be565b6311cddcc960e11b5f5260036004526001600160e01b03191660245260445260645ffd5b5083831115610397565b6311cddcc960e11b5f9081526003600452602481905260445260645ffd5b6311cddcc960e11b5f9081526002600452602481905260445260645ffd5b60409192506104bb6104c191838b5101519461096a565b80610980565b013514155f80610318565b885160400151159250610311565b60a089015115925061030a565b506105026104fc6104bb61010487018561096a565b80610995565b905015610202565b506105148361095d565b61052f6105236064870161095d565b6001600160a01b031690565b6001600160a01b03909116146101fb565b506105506105236064860161095d565b156101f4565b3461012d57602036600319011261012d576004356001600160401b03811161012d5780600401610120600319833603011261012d576105948161095d565b906105a660248401926101cf8461095d565b60448301916001600160a01b036105bc8461095d565b16158015610783575b8015610766575b61011057816105e66105e06106339461095d565b9261095d565b6105ef8561095d565b916105fc608488016109ca565b61060860a489016109f7565b9061062461061960c48b018561096a565b9360e48b0190610995565b9590946101048b013597610e14565b91909261064a61064285610d1d565b612710900490565b92831561074957610671606461065f8561095d565b93019261066b8461095d565b90611420565b9261069161033d866106828461095d565b61068b8761095d565b9061163b565b610749576106a16106aa9161095d565b61066b8461095d565b8381106107495761040b936106be91610cf3565b94848610610732575f925b6127108411610728575b6106dc9061095d565b60405163641aa10360e11b8152600481019690965260248601969096526044850192909252606484019190915260848301526001600160a01b0390921660a482015290819060c4820190565b61271093506106d3565b6107438561042f61042a8983610cf3565b926106c9565b6311cddcc960e11b5f90815260048052602481905260445260645ffd5b506107736064850161095d565b6001600160a01b031630146105cc565b506107936105236064860161095d565b156105c5565b3461012d575f36600319011261012d576040517f00000000000000000000000000000000000000000000000000000000000000006001600160a01b03168152602090f35b35906107e882610131565b565b3461012d57606036600319011261012d5760043561080781610131565b60243561081381610131565b604435907f00000000000000000000000000000000000000000000000000000000000000006001600160a01b0316330361011f576001600160a01b0383161592831561087d575b831561086a575b50505061010157005b610874935061163b565b155f8080610861565b6001600160a01b03821615935061085a565b634e487b7160e01b5f52604160045260245ffd5b606081019081106001600160401b038211176108be57604052565b61088f565b90601f801991011681019081106001600160401b038211176108be57604052565b604051906107e86080836108c3565b604051906107e8610120836108c3565b604051906107e8610160836108c3565b6001600160401b0381116108be57601f01601f191660200190565b3d15610958573d9061093f82610913565b9161094d60405193846108c3565b82523d5f602084013e565b606090565b3561096781610131565b90565b90359061015e198136030182121561012d570190565b903590605e198136030182121561012d570190565b903590601e198136030182121561012d57018035906001600160401b03821161012d57602001918160051b3603831361012d57565b3561ffff8116810361012d5790565b600211156109e357565b634e487b7160e01b5f52602160045260245ffd5b35600281101561012d5790565b6001600160401b0381116108be5760051b60200190565b60ff81160361012d57565b35906107e882610a1b565b62ffffff81160361012d57565b35906107e882610a31565b81601f8201121561012d57803590610a6082610913565b92610a6e60405194856108c3565b8284526020838301011161012d57815f926020809301838601378301015290565b91909160608184031261012d5760405190610aa9826108a3565b819381356001600160401b03811161012d5782019080601f8301121561012d57813591610ad583610a04565b92610ae360405194856108c3565b80845260208085019160051b8301019183831161012d5760208101915b838310610b2b57505050505060409182918452610b1f60208201610a26565b60208501520135910152565b82356001600160401b03811161012d57820190610120828703601f19011261012d57610b556108f3565b90610b6260208401610a26565b825260408301356020830152610b7a606084016107dd565b6040830152610b8b608084016107dd565b6060830152610b9c60a084016107dd565b6080830152610bad60c084016107dd565b60a0830152610bbe60e08401610a3e565b60c0830152610100830135916001600160401b03831161012d57610bfc61012085610bf18b602080999881990101610a49565b60e085015201610a26565b610100820152815201920191610b00565b91906101608382031261012d57610c22610903565b9280356001600160401b03811161012d5782610c3f918301610a8f565b845260208101356001600160401b03811161012d5761014092610c63918301610a8f565b6020850152610c74604082016107dd565b6040850152610c85606082016107dd565b60608501526080810135608085015260a081013560a085015260c081013560c085015260e081013560e08501526101008101356101008501526101208101356101208501520135610140830152565b610967903690610c0d565b634e487b7160e01b5f52601160045260245ffd5b91908203918211610d0057565b610cdf565b906127108202918083046127101490151715610d0057565b906103e88202918083046103e81490151715610d0057565b6001600160a01b0381161591908215610d73575b8215610d69575b508115610d5f575b5061011057565b90503b155f610d58565b3b1591505f610d50565b6001600160a01b038216159250610d49565b60405190610d92826108a3565b5f604083606081528260208201520152565b6040519061016082018281106001600160401b038211176108be576040525f61014083610dcf610d85565b8152610dd9610d85565b60208201528260408201528260608201528260808201528260a08201528260c08201528260e082015282610100820152826101208201520152565b92919493989690979566038d7ea4c680004710610f4f576001600160a01b03861673bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c14610fb857610e8c9596979899610e5f6108e4565b5f81526001600160a01b038916602082015296879466038d7ea4c68000604087015261ffff166060860152565b610e94610da4565b50610ea26104fc8780610980565b159050610f86575050506102f9610eba933690610c0d565b95905b158015610f7a575b8015610f6d575b610f4f57610eff91610ef49187610eec610ee63088611420565b97611471565b9230926115a2565b929091933090611420565b92158015610f45575b610f21575050604091610f1a91610cf3565b9251015190565b6311cddcc960e11b5f5260016004526001600160e01b03191660245260445260645ffd5b5083831115610f08565b6311cddcc960e11b5f9081526001600452602481905260445260645ffd5b5060408651015115610ecc565b5060a086015115610ec5565b6001919392949550610f97816109d9565b03610fac57610fa593611746565b9590610ebd565b915050610fa5916116c4565b50505050505050915050610fcb306113b3565b5f806040516020810190630d0e30db60e41b825260048152610fee6024826108c3565b519066038d7ea4c6800073bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c5af19061101861092e565b50611022306113b3565b9115801561105d575b610f4f5761103891610cf3565b907f94d453fc79ae50d91a3050d6513a5cd923d805d422a04e1faefae8cb69f49da490565b508082111561102b565b80516001600160a01b039081168352602080830151909116908301526040808201519083015260609081015161ffff16910152565b805180835260209291819084018484015e5f828201840152601f01601f1916010190565b9060608101918051926060835283518091526080830190602060808260051b8601019501915f905b828210611113575050505060408161110b602083940151602086019060ff169052565b015191015290565b90919295602080600192607f198982030185526111c68a519161113981845160ff169052565b82840151818501526040808401516001600160a01b0316908201526060838101516001600160a01b0316908201526080838101516001600160a01b03169082015260a0838101516001600160a01b03169082015260c08381015162ffffff1690820152610100806111bb60e086015161012060e086015261012085019061109c565b94015160ff16910152565b9801920192019092916110e8565b90610140806112036111f1855161016086526101608601906110c0565b602086015185820360208701526110c0565b6040808601516001600160a01b031690850152936060818101516001600160a01b0316908501526080810151608085015260a081015160a085015260c081015160c085015260e081015160e0850152610100810151610100850152610120810151610120850152015191015290565b5f91908291826112be6112cc6112de9761128a610da4565b506040519283916112ad6020840197630922019160e31b89526024850190611067565b60a060a484015260c48301906111d4565b03601f1981018352826108c3565b51925af16112d861092e565b90611a65565b9091565b9081602091031261012d575190565b604051636eb1769f60e11b81523060048201526001600160a01b038316602482015290929190602081806044810103816001600160a01b0388165afa5f9181611382575b5061134257505050505f90565b8281101561137957151580611366575b61135f5761096792611bf8565b5050505f90565b5061137461033d8285611bba565b611352565b50505050600190565b6113a591925060203d6020116113ac575b61139d81836108c3565b8101906112e2565b905f611335565b503d611393565b6040516370a0823160e01b81526001600160a01b03909116600482015260208160248173bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c5afa5f91816113ff575b5061096757505f90565b61141991925060203d6020116113ac5761139d81836108c3565b905f6113f5565b6001600160a01b031690811561146b576040516370a0823160e01b81526001600160a01b03909116600482015290602090829060249082905afa5f91816113ff575061096757505f90565b90503190565b806109675750625b8d8090565b916114a6906114938460e09699989794611067565b61010060808501526101008401906111d4565b6001600160a01b0390961660a083015260c08201520152565b5f929593918380936114f182996112be849a6001604051958694602086019963069a511360e41b8b526024870161147e565b51925af16114fd61092e565b9080611596575b8061157b575b61156f5780516004811015611522575b50505f929190565b602082018051955092935091906001600160e01b0319851663bebc32b760e01b1480611564575b611558575b5020905f8061151a565b6024015193505f61154e565b506044831015611549565b50600192505f91508190565b5061158f60208251830101602083016112e2565b151561150a565b50602081511015611504565b5f9295939166038d7ea4c6800084936114f185996112be879a6001604051958694602086019963069a511360e41b8b526024870161147e565b806115e65750505f90565b5f198101908111610d00578115611606570460018101809111610d005790565b634e487b7160e01b5f52601260045260245ffd5b5190811515820361012d57565b9081602091031261012d576109679061161a565b60405163a9059cbb60e01b602082019081526001600160a01b03909316602482015260448101939093525f92839290839061167981606481016112be565b51925af161168561092e565b8161168e575090565b8091505180159182156116a057505090565b60208214925090826116b157505090565b6109679250602080918301019101611627565b5f80916112de936116d3610da4565b50826040516116f460208201936312e843db60e31b85526024830190611067565b608481526112cc60a4826108c3565b916020908281520191905f5b81811061171c5750505090565b909192602080600192863561173081610131565b848060a01b03168152019401910191909161170f565b929091611751610da4565b821561187557509060405191816020840194638f09c15560e01b865261177f60c48601916024870190611067565b60a060a48601525260e483019160e48160051b85010192825f90605e19813603015b8483106117ca57505050505050925f9283836112cc82956112de9803601f1981018352826108c3565b90919293949560e31988820301855286358281121561012d57830180356117f081610131565b6001600160a01b03168252602081013561180981610131565b6001600160a01b03166020830152604081013536829003601e190181121561012d5701602081359101906001600160401b03811161012d578060051b3603821361012d57611867602092839260608681604060019901520191611703565b9801969501930191906117a1565b9493505050505f9190565b51906107e882610a1b565b51906107e882610131565b51906107e882610a31565b81601f8201121561012d578051906118b882610913565b926118c660405194856108c3565b8284526020838301011161012d57815f9260208093018386015e8301015290565b91909160608184031261012d5760405190611901826108a3565b819381516001600160401b03811161012d5782019080601f8301121561012d5781519161192d83610a04565b9261193b60405194856108c3565b80845260208085019160051b8301019183831161012d5760208101915b8383106119835750505050506040918291845261197760208201611880565b60208501520151910152565b82516001600160401b03811161012d57820190610120828703601f19011261012d576119ad6108f3565b906119ba60208401611880565b8252604083015160208301526119d26060840161188b565b60408301526119e36080840161188b565b60608301526119f460a0840161188b565b6080830152611a0560c0840161188b565b60a0830152611a1660e08401611896565b60c0830152610100830151916001600160401b03831161012d57611a5461012085611a498b6020809998819901016118a1565b60e085015201611880565b610100820152815201920191611958565b919091611a70610da4565b90158015611bb1575b8015611ba4575b611b9e57508151820191602083019260608282031261012d57611aa56020830161161a565b9160408101516001600160401b03811161012d57810191610160908390031261012d57611ad0610903565b9460208301516001600160401b03811161012d57816020611af3928601016118e7565b86526040830151926001600160401b03841161012d57611b1d6101609260206060968401016118e7565b6020880152611b2d84820161188b565b6040880152611b3e6080820161188b565b8488015260a0810151608088015260c081015160a088015260e081015160c088015261010081015160e08801526101208101516101008801526101408101516101208801520151610140860152015181611b9757509190565b9050159190565b5f925090565b5062020000835111611a80565b50825115611a79565b60405163095ea7b360e01b602082019081526001600160a01b0390931660248201525f604480830182905282529283929183906116796064826108c3565b60405163095ea7b360e01b602082019081526001600160a01b03909316602482015260448101939093525f92839290839061167981606481016112be56",
+  "creationBytes": 7274,
+  "creationHash": "0x2c2be0659f1b022bfb9e6b2727567cc0e0b34e7a2a373b598bc02c000e21f971",
+  "runtime": "0x6080604052600436101561001a575b3615610018575f80fd5b005b5f3560e01c80631291f79d146100895780632032000514610084578063226bb1da1461007f57806324ec500a1461007a5780632af8616a146100755780638da5cb5b146100705763e5711e8b0361000e576107ea565b610799565b610556565b61017f565b610163565b610142565b3461012d57604036600319011261012d576004356100a681610131565b602435907f000000000000000000000000ad9ed10fac1926001fec9f84bf39625f671bd4d16001600160a01b0316330361011f576001600160a01b03168015610110575f80809381935af16100f961092e565b501561010157005b63b8eaf7a160e01b5f5260045ffd5b6341abc80160e01b5f5260045ffd5b6282b42960e81b5f5260045ffd5b5f80fd5b6001600160a01b0381160361012d57565b3461012d575f36600319011261012d57602060405166038d7ea4c680008152f35b3461012d575f36600319011261012d5760206040516103e88152f35b3461012d57602036600319011261012d576004356001600160401b03811161012d5780600401610140600319833603011261012d576101bd8161095d565b906101d560248401926101cf8461095d565b90610d35565b60448301916001600160a01b036101eb8461095d565b16158015610540575b801561050a575b80156104e7575b6101105761020f8261095d565b6102188261095d565b9461026d6102258661095d565b926084830193610234856109ca565b9061024160a486016109f7565b61024e60c487018a61096a565b9061025c60e488018b610995565b9490936101248901359d8e97610e14565b9690956102798161095d565b926102d460648201956102c26102976102918961095d565b926109ca565b916102b26102a36108e4565b6001600160a01b039099168952565b6001600160a01b03166020880152565b604086018a905261ffff166060860152565b6102ff6101046102e38961095d565b920191856102f96102f4858c61096a565b610cd4565b91611272565b9790159182156104da575b82156104cc575b82156104a4575b50506104865761033d8761032e6103419361095d565b6103378861095d565b906112f1565b1590565b6104685761038e9161037b918661037361036d6103676103608961095d565b3090611420565b9861095d565b92611471565b9230926114bf565b92909193610389309161095d565b611420565b9215801561045e575b61043a57505061040b92916103ab91610cf3565b60a082015190949093848610610419575f925b612710841161040f575b60409051015192604051968796630119392760e51b8852600488019260a094919796959260c0850198855260208501526040840152606083015260808201520152565b0390fd5b61271093506103c8565b6104348561042f61042a8983610cf3565b610d05565b6115db565b926103be565b6311cddcc960e11b5f5260036004526001600160e01b03191660245260445260645ffd5b5083831115610397565b6311cddcc960e11b5f9081526003600452602481905260445260645ffd5b6311cddcc960e11b5f9081526002600452602481905260445260645ffd5b60409192506104bb6104c191838b5101519461096a565b80610980565b013514155f80610318565b885160400151159250610311565b60a089015115925061030a565b506105026104fc6104bb61010487018561096a565b80610995565b905015610202565b506105148361095d565b61052f6105236064870161095d565b6001600160a01b031690565b6001600160a01b03909116146101fb565b506105506105236064860161095d565b156101f4565b3461012d57602036600319011261012d576004356001600160401b03811161012d5780600401610120600319833603011261012d576105948161095d565b906105a660248401926101cf8461095d565b60448301916001600160a01b036105bc8461095d565b16158015610783575b8015610766575b61011057816105e66105e06106339461095d565b9261095d565b6105ef8561095d565b916105fc608488016109ca565b61060860a489016109f7565b9061062461061960c48b018561096a565b9360e48b0190610995565b9590946101048b013597610e14565b91909261064a61064285610d1d565b612710900490565b92831561074957610671606461065f8561095d565b93019261066b8461095d565b90611420565b9261069161033d866106828461095d565b61068b8761095d565b9061163b565b610749576106a16106aa9161095d565b61066b8461095d565b8381106107495761040b936106be91610cf3565b94848610610732575f925b6127108411610728575b6106dc9061095d565b60405163641aa10360e11b8152600481019690965260248601969096526044850192909252606484019190915260848301526001600160a01b0390921660a482015290819060c4820190565b61271093506106d3565b6107438561042f61042a8983610cf3565b926106c9565b6311cddcc960e11b5f90815260048052602481905260445260645ffd5b506107736064850161095d565b6001600160a01b031630146105cc565b506107936105236064860161095d565b156105c5565b3461012d575f36600319011261012d576040517f000000000000000000000000ad9ed10fac1926001fec9f84bf39625f671bd4d16001600160a01b03168152602090f35b35906107e882610131565b565b3461012d57606036600319011261012d5760043561080781610131565b60243561081381610131565b604435907f000000000000000000000000ad9ed10fac1926001fec9f84bf39625f671bd4d16001600160a01b0316330361011f576001600160a01b0383161592831561087d575b831561086a575b50505061010157005b610874935061163b565b155f8080610861565b6001600160a01b03821615935061085a565b634e487b7160e01b5f52604160045260245ffd5b606081019081106001600160401b038211176108be57604052565b61088f565b90601f801991011681019081106001600160401b038211176108be57604052565b604051906107e86080836108c3565b604051906107e8610120836108c3565b604051906107e8610160836108c3565b6001600160401b0381116108be57601f01601f191660200190565b3d15610958573d9061093f82610913565b9161094d60405193846108c3565b82523d5f602084013e565b606090565b3561096781610131565b90565b90359061015e198136030182121561012d570190565b903590605e198136030182121561012d570190565b903590601e198136030182121561012d57018035906001600160401b03821161012d57602001918160051b3603831361012d57565b3561ffff8116810361012d5790565b600211156109e357565b634e487b7160e01b5f52602160045260245ffd5b35600281101561012d5790565b6001600160401b0381116108be5760051b60200190565b60ff81160361012d57565b35906107e882610a1b565b62ffffff81160361012d57565b35906107e882610a31565b81601f8201121561012d57803590610a6082610913565b92610a6e60405194856108c3565b8284526020838301011161012d57815f926020809301838601378301015290565b91909160608184031261012d5760405190610aa9826108a3565b819381356001600160401b03811161012d5782019080601f8301121561012d57813591610ad583610a04565b92610ae360405194856108c3565b80845260208085019160051b8301019183831161012d5760208101915b838310610b2b57505050505060409182918452610b1f60208201610a26565b60208501520135910152565b82356001600160401b03811161012d57820190610120828703601f19011261012d57610b556108f3565b90610b6260208401610a26565b825260408301356020830152610b7a606084016107dd565b6040830152610b8b608084016107dd565b6060830152610b9c60a084016107dd565b6080830152610bad60c084016107dd565b60a0830152610bbe60e08401610a3e565b60c0830152610100830135916001600160401b03831161012d57610bfc61012085610bf18b602080999881990101610a49565b60e085015201610a26565b610100820152815201920191610b00565b91906101608382031261012d57610c22610903565b9280356001600160401b03811161012d5782610c3f918301610a8f565b845260208101356001600160401b03811161012d5761014092610c63918301610a8f565b6020850152610c74604082016107dd565b6040850152610c85606082016107dd565b60608501526080810135608085015260a081013560a085015260c081013560c085015260e081013560e08501526101008101356101008501526101208101356101208501520135610140830152565b610967903690610c0d565b634e487b7160e01b5f52601160045260245ffd5b91908203918211610d0057565b610cdf565b906127108202918083046127101490151715610d0057565b906103e88202918083046103e81490151715610d0057565b6001600160a01b0381161591908215610d73575b8215610d69575b508115610d5f575b5061011057565b90503b155f610d58565b3b1591505f610d50565b6001600160a01b038216159250610d49565b60405190610d92826108a3565b5f604083606081528260208201520152565b6040519061016082018281106001600160401b038211176108be576040525f61014083610dcf610d85565b8152610dd9610d85565b60208201528260408201528260608201528260808201528260a08201528260c08201528260e082015282610100820152826101208201520152565b92919493989690979566038d7ea4c680004710610f4f576001600160a01b03861673bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c14610fb857610e8c9596979899610e5f6108e4565b5f81526001600160a01b038916602082015296879466038d7ea4c68000604087015261ffff166060860152565b610e94610da4565b50610ea26104fc8780610980565b159050610f86575050506102f9610eba933690610c0d565b95905b158015610f7a575b8015610f6d575b610f4f57610eff91610ef49187610eec610ee63088611420565b97611471565b9230926115a2565b929091933090611420565b92158015610f45575b610f21575050604091610f1a91610cf3565b9251015190565b6311cddcc960e11b5f5260016004526001600160e01b03191660245260445260645ffd5b5083831115610f08565b6311cddcc960e11b5f9081526001600452602481905260445260645ffd5b5060408651015115610ecc565b5060a086015115610ec5565b6001919392949550610f97816109d9565b03610fac57610fa593611746565b9590610ebd565b915050610fa5916116c4565b50505050505050915050610fcb306113b3565b5f806040516020810190630d0e30db60e41b825260048152610fee6024826108c3565b519066038d7ea4c6800073bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c5af19061101861092e565b50611022306113b3565b9115801561105d575b610f4f5761103891610cf3565b907f94d453fc79ae50d91a3050d6513a5cd923d805d422a04e1faefae8cb69f49da490565b508082111561102b565b80516001600160a01b039081168352602080830151909116908301526040808201519083015260609081015161ffff16910152565b805180835260209291819084018484015e5f828201840152601f01601f1916010190565b9060608101918051926060835283518091526080830190602060808260051b8601019501915f905b828210611113575050505060408161110b602083940151602086019060ff169052565b015191015290565b90919295602080600192607f198982030185526111c68a519161113981845160ff169052565b82840151818501526040808401516001600160a01b0316908201526060838101516001600160a01b0316908201526080838101516001600160a01b03169082015260a0838101516001600160a01b03169082015260c08381015162ffffff1690820152610100806111bb60e086015161012060e086015261012085019061109c565b94015160ff16910152565b9801920192019092916110e8565b90610140806112036111f1855161016086526101608601906110c0565b602086015185820360208701526110c0565b6040808601516001600160a01b031690850152936060818101516001600160a01b0316908501526080810151608085015260a081015160a085015260c081015160c085015260e081015160e0850152610100810151610100850152610120810151610120850152015191015290565b5f91908291826112be6112cc6112de9761128a610da4565b506040519283916112ad6020840197630922019160e31b89526024850190611067565b60a060a484015260c48301906111d4565b03601f1981018352826108c3565b51925af16112d861092e565b90611a65565b9091565b9081602091031261012d575190565b604051636eb1769f60e11b81523060048201526001600160a01b038316602482015290929190602081806044810103816001600160a01b0388165afa5f9181611382575b5061134257505050505f90565b8281101561137957151580611366575b61135f5761096792611bf8565b5050505f90565b5061137461033d8285611bba565b611352565b50505050600190565b6113a591925060203d6020116113ac575b61139d81836108c3565b8101906112e2565b905f611335565b503d611393565b6040516370a0823160e01b81526001600160a01b03909116600482015260208160248173bb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c5afa5f91816113ff575b5061096757505f90565b61141991925060203d6020116113ac5761139d81836108c3565b905f6113f5565b6001600160a01b031690811561146b576040516370a0823160e01b81526001600160a01b03909116600482015290602090829060249082905afa5f91816113ff575061096757505f90565b90503190565b806109675750625b8d8090565b916114a6906114938460e09699989794611067565b61010060808501526101008401906111d4565b6001600160a01b0390961660a083015260c08201520152565b5f929593918380936114f182996112be849a6001604051958694602086019963069a511360e41b8b526024870161147e565b51925af16114fd61092e565b9080611596575b8061157b575b61156f5780516004811015611522575b50505f929190565b602082018051955092935091906001600160e01b0319851663bebc32b760e01b1480611564575b611558575b5020905f8061151a565b6024015193505f61154e565b506044831015611549565b50600192505f91508190565b5061158f60208251830101602083016112e2565b151561150a565b50602081511015611504565b5f9295939166038d7ea4c6800084936114f185996112be879a6001604051958694602086019963069a511360e41b8b526024870161147e565b806115e65750505f90565b5f198101908111610d00578115611606570460018101809111610d005790565b634e487b7160e01b5f52601260045260245ffd5b5190811515820361012d57565b9081602091031261012d576109679061161a565b60405163a9059cbb60e01b602082019081526001600160a01b03909316602482015260448101939093525f92839290839061167981606481016112be565b51925af161168561092e565b8161168e575090565b8091505180159182156116a057505090565b60208214925090826116b157505090565b6109679250602080918301019101611627565b5f80916112de936116d3610da4565b50826040516116f460208201936312e843db60e31b85526024830190611067565b608481526112cc60a4826108c3565b916020908281520191905f5b81811061171c5750505090565b909192602080600192863561173081610131565b848060a01b03168152019401910191909161170f565b929091611751610da4565b821561187557509060405191816020840194638f09c15560e01b865261177f60c48601916024870190611067565b60a060a48601525260e483019160e48160051b85010192825f90605e19813603015b8483106117ca57505050505050925f9283836112cc82956112de9803601f1981018352826108c3565b90919293949560e31988820301855286358281121561012d57830180356117f081610131565b6001600160a01b03168252602081013561180981610131565b6001600160a01b03166020830152604081013536829003601e190181121561012d5701602081359101906001600160401b03811161012d578060051b3603821361012d57611867602092839260608681604060019901520191611703565b9801969501930191906117a1565b9493505050505f9190565b51906107e882610a1b565b51906107e882610131565b51906107e882610a31565b81601f8201121561012d578051906118b882610913565b926118c660405194856108c3565b8284526020838301011161012d57815f9260208093018386015e8301015290565b91909160608184031261012d5760405190611901826108a3565b819381516001600160401b03811161012d5782019080601f8301121561012d5781519161192d83610a04565b9261193b60405194856108c3565b80845260208085019160051b8301019183831161012d5760208101915b8383106119835750505050506040918291845261197760208201611880565b60208501520151910152565b82516001600160401b03811161012d57820190610120828703601f19011261012d576119ad6108f3565b906119ba60208401611880565b8252604083015160208301526119d26060840161188b565b60408301526119e36080840161188b565b60608301526119f460a0840161188b565b6080830152611a0560c0840161188b565b60a0830152611a1660e08401611896565b60c0830152610100830151916001600160401b03831161012d57611a5461012085611a498b6020809998819901016118a1565b60e085015201611880565b610100820152815201920191611958565b919091611a70610da4565b90158015611bb1575b8015611ba4575b611b9e57508151820191602083019260608282031261012d57611aa56020830161161a565b9160408101516001600160401b03811161012d57810191610160908390031261012d57611ad0610903565b9460208301516001600160401b03811161012d57816020611af3928601016118e7565b86526040830151926001600160401b03841161012d57611b1d6101609260206060968401016118e7565b6020880152611b2d84820161188b565b6040880152611b3e6080820161188b565b8488015260a0810151608088015260c081015160a088015260e081015160c088015261010081015160e08801526101208101516101008801526101408101516101208801520151610140860152015181611b9757509190565b9050159190565b5f925090565b5062020000835111611a80565b50825115611a79565b60405163095ea7b360e01b602082019081526001600160a01b0390931660248201525f604480830182905282529283929183906116796064826108c3565b60405163095ea7b360e01b602082019081526001600160a01b03909316602482015260448101939093525f92839290839061167981606481016112be56",
+  "runtimeBytes": 7222,
+  "runtimeHash": "0x61684abbf65737a1e140adb92500fd3884f5e74d1f32f36e58a9a62298e65144",
+  "runtimeTemplateHash": "0xd7c88ea3ebd2627cee6c8df7ab9635f25bf22fe32c463d4d0daa9c0b45128175",
+  "immutableReferences": {
+    "4237": [
+      {
+        "length": 32,
+        "start": 172
+      },
+      {
+        "length": 32,
+        "start": 1966
+      },
+      {
+        "length": 32,
+        "start": 2073
+      }
+    ]
+  },
+  "sourceSha256": "df1e6e3cb6d19a63d675d4091b6dfb4cc027548f9717081a0fb1ade5f60c916e",
+  "compiler": {
+    "version": "0.8.34",
+    "optimizerRuns": 200,
+    "viaIR": true,
+    "appendCBOR": false
+  }
+}

@@ -73,8 +73,7 @@ test('BSC Cheese internal buy reuses shared details and submits aggregator fixed
   await page.locator('.token-button').first().click();
   const pairDialog = page.getByRole('dialog', { name: '选择支付代币' });
   await expect(pairDialog.getByRole('tab', { name: '币对' })).toHaveAttribute('aria-selected', 'true');
-  await expect(pairDialog.getByRole('tab')).toHaveText(['全部代币', '自定义', '币对']);
-  await expect(pairDialog.getByText('常用代币')).toBeVisible();
+  await expect(pairDialog.getByRole('tab')).toHaveText(['常用代币', '热门代币', '全部代币', '自定义', '币对']);
   await expect(pairDialog.getByRole('button', { name: 'BNB BNB', exact: true })).toBeVisible();
   await expect(pairDialog.locator('.token-list .token-symbol-line strong')).toHaveText(['BNB', 'CHEESE']);
   await page.keyboard.press('Escape');

@@ -133,6 +133,8 @@ describe('TokenSelector', () => {
     const pairTab = screen.getByRole('tab', { name: '币对' });
     expect(pairTab.getAttribute('aria-selected')).toBe('true');
     expect(screen.getAllByRole('tab').map((tab) => tab.textContent)).toEqual([
+      '常用代币',
+      '热门代币',
       '全部代币',
       '自定义',
       '币对',

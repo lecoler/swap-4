@@ -55,6 +55,7 @@ import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/
 import { clearNativeMaxGasBudgetForTests } from '../../src/ecosystems/evm/features/swap/core/native-max-amount';
 import { storeExpertModeEnabled } from '../../src/ecosystems/evm/features/swap/page/expert-mode';
 import { BSC_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/tokens';
+import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
 import type { AccountAwareOutputRequest } from '../../src/ecosystems/evm/domains/routefi/onchain/account-aware-output';
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
@@ -369,7 +370,7 @@ function unitsToMockDecimal(value: bigint, decimals: number): string {
 
 function findMockToken(address: string): Token {
   const lower = address.toLowerCase();
-  return [bnb, usdt, wbnb, usdc, taxedToken, tokenA, tokenB, v2RoutedToken, ...BSC_TOKEN_PROFILE.commonTokens]
+  return [bnb, usdt, wbnb, usdc, taxedToken, tokenA, tokenB, v2RoutedToken, ...BSC_TOKEN_PROFILE.commonTokens, ...BSC_UNIFIED_HOT_TOKENS]
     .find((token) => token.address.toLowerCase() === lower) ?? {
     chainId: 56,
     address: lower as `0x${string}`,
@@ -1744,7 +1745,7 @@ describe('SwapPage quote timing', () => {
   });
 
   it('clamps a preserved exact-input amount to the newly selected pay token precision', async () => {
-    const fist = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'FIST');
+    const fist = BSC_UNIFIED_HOT_TOKENS.find((token) => token.symbol === 'FIST');
     if (!fist) throw new Error('expected the BSC FIST token fixture');
     vi.stubGlobal('fetch', createFetchMock());
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1756,6 +1757,7 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'BNB' }));
     const dialog = await screen.findByRole('dialog', { name: '选择支付代币' });
+    fireEvent.click(within(dialog).getByRole('tab', { name: '热门代币' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'FISTFIST' }));
     await flushEffects();
 
@@ -1771,7 +1773,7 @@ describe('SwapPage quote timing', () => {
   });
 
   it('clamps a preserved exact-output amount to the newly selected receive token precision', async () => {
-    const fist = BSC_TOKEN_PROFILE.commonTokens.find((token) => token.symbol === 'FIST');
+    const fist = BSC_UNIFIED_HOT_TOKENS.find((token) => token.symbol === 'FIST');
     if (!fist) throw new Error('expected the BSC FIST token fixture');
     vi.stubGlobal('fetch', createFetchMock());
     render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1783,6 +1785,7 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
     const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
+    fireEvent.click(within(dialog).getByRole('tab', { name: '热门代币' }));
     fireEvent.click(within(dialog).getByRole('button', { name: 'FISTFIST' }));
     await flushEffects();
 

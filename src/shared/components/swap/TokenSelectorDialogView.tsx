@@ -49,6 +49,7 @@ interface TokenSelectorDialogViewProps {
   query: string;
   searchRef?: RefObject<HTMLInputElement>;
   commonTokens: TokenSelectorTokenRowView[];
+  quickTabs?: TokenSelectorSectionTabsView;
   tokens: TokenSelectorTokenRowView[];
   importPreview: TokenImportPreviewView;
   sectionTabs?: TokenSelectorSectionTabsView;
@@ -194,7 +195,26 @@ export function TokenSelectorDialogView(props: TokenSelectorDialogViewProps) {
       </label>
       {!normalizedQuery && props.commonTokens.length ? (
         <section class="token-section">
-          <h3>{t('Common Tokens')}</h3>
+          {props.quickTabs ? (
+            <div class="token-section-tabs" role="tablist" aria-label={t('Common Tokens')}>
+              {props.quickTabs.items.map((tab) => {
+                const selected = tab.id === props.quickTabs?.activeId;
+                return (
+                  <button
+                    class="token-section-tab"
+                    key={tab.id}
+                    type="button"
+                    role="tab"
+                    aria-selected={selected}
+                    tabIndex={selected ? 0 : -1}
+                    onClick={() => props.quickTabs?.onSelect(tab.id)}
+                  >
+                    {tab.label}
+                  </button>
+                );
+              })}
+            </div>
+          ) : <h3>{t('Common Tokens')}</h3>}
           <div class="common-token-row">
             {props.commonTokens.map((token) => (
               <button class="common-token-chip" key={token.id} type="button" onClick={token.onSelect}>

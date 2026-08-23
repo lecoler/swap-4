@@ -5,6 +5,7 @@ import type { Token } from '../routefi/types';
 import { handlerSupportsInternalAnchorPrice } from './handler-config';
 import { getHandlerTokenPrices } from './handler-prices';
 import type { HandlerPoolKind } from './handler-types';
+import { isUnifiedSwapRuntime } from '../unified/core/chain-engine';
 
 function uniqueTokens(tokens: readonly Token[]): Token[] {
   return Array.from(new Map(tokens.map((token) => [token.address.toLowerCase(), token])).values());
@@ -29,6 +30,10 @@ export class HandlerTokenPriceClient {
     context?: { quoteResult?: QuoteResult },
   ): Promise<Record<string, number>> {
     const normalizedTokens = uniqueTokens(tokens);
+    if (isUnifiedSwapRuntime(chainId)) {
+      const { getBscUnifiedTokenPrices } = await import('../unified/chains/bsc/helper-client');
+      return getBscUnifiedTokenPrices({ tokens: normalizedTokens, poolKinds });
+    }
     if (context?.quoteResult?.sourceId === 'evm-v2-child') {
       const v2Tokens = normalizedTokens.filter((token) => token.v2Routing);
       const standardTokens = normalizedTokens.filter((token) => !token.v2Routing);

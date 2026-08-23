@@ -1,0 +1,96 @@
+{
+  "schemaVersion": 1,
+  "chainId": 56,
+  "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+  "compiler": {
+    "version": "0.8.34",
+    "optimizerRuns": 200,
+    "viaIR": true,
+    "appendCBOR": false
+  },
+  "contracts": {
+    "PoolClassifierV1": {
+      "name": "PoolClassifierV1",
+      "nonce": 43,
+      "predictedAddress": "0x0A42Dad2730072027E416fB744Acec54dDF969Aa",
+      "creationBytes": 3223,
+      "runtimeBytes": 3197,
+      "creationHash": "0xf8f4e64436d1c465341b1fbced9221d7088a2ee3b4fbe57a2a3491a8bc43db8f",
+      "runtimeHash": "0x686e2a97f67014b1256fd3f116fe41a91cadb64e6e21ec6671515fa9693fbb68",
+      "estimatedGas": "751685",
+      "bufferedGas": "902022",
+      "maxGasCostWei": "45101100000000",
+      "transactionHash": "0xe6d55953d955215bd7453b0eb80d567d41e57fa03270184acf290fa88b71bdaa",
+      "blockNumber": "117639055",
+      "gasUsed": "744608",
+      "effectiveGasPrice": "50000000",
+      "status": "success"
+    },
+    "TokenPriceLensV1": {
+      "name": "TokenPriceLensV1",
+      "nonce": 44,
+      "predictedAddress": "0xcdEc12779B698983a20E3E2022e0DEa7c840772D",
+      "creationBytes": 16459,
+      "runtimeBytes": 16433,
+      "creationHash": "0x227c4c34d97b78094448a886232541946bc371ea6005d7f79cbbacb96329efe9",
+      "runtimeHash": "0xb11b19b0f23086596907dcea5f2d33404e90fc5b0457ac41a19bedcbaf7a4972",
+      "estimatedGas": "3634378",
+      "bufferedGas": "4361253",
+      "maxGasCostWei": "218062650000000",
+      "transactionHash": "0x2c5fcffee72fac7295cb42409506d5e8feb6e1400c62a1b206deba89387b7fd1",
+      "blockNumber": "117639060",
+      "gasUsed": "3604603",
+      "effectiveGasPrice": "50000000",
+      "status": "success"
+    },
+    "UnifiedTaxSimulatorV1": {
+      "name": "UnifiedTaxSimulatorV1",
+      "nonce": 47,
+      "predictedAddress": "0x9a0Fa028a708923E08727f50936F6831C823F1C4",
+      "creationBytes": 7274,
+      "runtimeBytes": 7222,
+      "creationHash": "0x2c2be0659f1b022bfb9e6b2727567cc0e0b34e7a2a373b598bc02c000e21f971",
+      "runtimeHash": "0x61684abbf65737a1e140adb92500fd3884f5e74d1f32f36e58a9a62298e65144",
+      "estimatedGas": "1628126",
+      "bufferedGas": "1953751",
+      "transactionHash": "0x9bddcbae84b7c5ff11ee702ab21e2c6128628dc7deee37ef4efc3d80e45be80a",
+      "blockNumber": "117645757",
+      "gasUsed": "1614148",
+      "effectiveGasPrice": "50000000",
+      "status": "success"
+    }
+  },
+  "simulatorFunding": {
+    "amountWei": "1000000000000000",
+    "transactionHash": "0x07e836749dcd0cb91bd5f35ba361a3f7537a7a06786a93005124147763685c79",
+    "blockNumber": "117645762",
+    "gasUsed": "31357",
+    "effectiveGasPrice": "50000000",
+    "status": "success",
+    "source": "0x549a9a8d8BAbcFf54966206A7DEeE220c5914D3c"
+  },
+  "simulatorReplacements": [
+    {
+      "previous": {
+        "name": "UnifiedTaxSimulatorV1",
+        "nonce": 45,
+        "predictedAddress": "0x549a9a8d8BAbcFf54966206A7DEeE220c5914D3c",
+        "creationBytes": 6986,
+        "runtimeBytes": 6934,
+        "creationHash": "0x2ac127bd2da6cdcfc64b9e91a96b4978cdac9701ed0fb0bd07e8dc976d9b1f86",
+        "runtimeHash": "0xeae88a768c23894550ff493c28d124fa672ae3113b3b9f1db15f17e603a9babd",
+        "estimatedGas": "1565356",
+        "bufferedGas": "1878427",
+        "maxGasCostWei": "93921350000000",
+        "transactionHash": "0xa31d4961119d17b43317268d635a6d5fbbc94cff7a7a94e06de57ad8a59bce44",
+        "blockNumber": "117639066",
+        "gasUsed": "1551872",
+        "effectiveGasPrice": "50000000",
+        "status": "success"
+      },
+      "replacementAddress": "0x9a0Fa028a708923E08727f50936F6831C823F1C4",
+      "reason": "native-input funding uses direct WBNB wrapping",
+      "fundingMoveTransactionHash": "0x07e836749dcd0cb91bd5f35ba361a3f7537a7a06786a93005124147763685c79"
+    }
+  ]
+}

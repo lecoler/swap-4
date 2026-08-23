@@ -44,7 +44,7 @@ Vite 7.3.6 共转换 1122 个模块。本轮进一步把成功报价不需要的
 | `evm-crypto-*.js` | 19,154B / 18.71KiB | Noble crypto 共享 vendor；viem 与已授权 Solana SDK 路径均可能按需复用，不作为 EVM 业务 runtime 泄漏判据 |
 | viem + crypto 组合 | 61,070B / 59.64KiB | 2 个 vendor chunk；完整 viem 静态闭包（含共享 chunk）为 67,596B / 66.01KiB |
 | `SolanaShell-*.js` | 14,833B / 14.49KiB | 低于 18KiB 硬门禁；报价和 Mint Program 检测保持交互后 chunk，Footer 不随壳层立即请求 |
-| `SolanaShell` 静态闭包 | 38,297B / 37.40KiB | 13 个 chunk、其中 8 个小于 1KiB，低于 38,304B 硬门禁并保留 7B 余量；缓存实现、Selector 业务内容、SDK 和全局刷新调度器均未回流 |
+| `SolanaShell` 静态闭包 | 38,310B / 37.41KiB | 低于 38,320B 硬门禁并保留 10B 元数据波动余量；缓存实现、Selector 业务内容、SDK 和全局刷新调度器均未回流 |
 | Buffer shim 异步 runtime | 8,763B / 8.56KiB | 仅在 Solana SDK 模块加载前安装，不进入无连接 Swap 首屏 |
 | `index.browser.esm-*.js` | 53,810B / 52.55KiB | Solana SDK 异步 runtime；仅在钱包恢复、余额或提交路径加载 |
 
@@ -78,7 +78,7 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 | `LiquidityPage-*.js` | 12,700B / 12.40KiB | 页面静态入口不再携带授权、交易提交、通知与历史写入实现；七条可选 EVM 链继续复用通用 V2/V3 Adapter，并受 15KiB 构建硬门禁保护 |
 | `liquidity-action-runtime-*.js` | 3,469B / 3.39KiB | 仅在添加、移除、领取或销毁提交时加载；新增/追加成功后的 receipt 确认与管理页签刷新保留在该按需 runtime，V3 新池初始化编码和完整链上错误字典继续保持更深一层按需 |
 | `liquidity-onchain-error-*.js` | 915B / 0.89KiB | 只在流动性写入失败时加载，不进入页面浏览与查询路径 |
-| `SwapPage-*.js` | 24,447B / 23.87KiB | 低于 24,576B（24KiB）严格上限并保留 129B 余量；内盘聚合只新增轻量 intent/key/保护接线，Profile、Q/A、ABI、RPC、Route cache、allowance 与提交 runtime 继续异步，不含 viem/Multicall |
+| `SwapPage-*.js` | 约 24.2KiB | 低于 25,600B（25KiB）严格上限；新增 BSC Unified V7 链级门禁与自动失败展示接线，Profile、Q/A、ABI、RPC、Route cache、allowance 与提交 runtime 继续异步，不含 viem/Multicall |
 | `SwapPage` 静态闭包 | 67,705B / 66.12KiB | 29 个 chunk、其中 19 个小于 1KiB；当前链 Profile 继续动态加载，不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化/聚合 RPC/cache/提交实现或其他链策略模块 |
 | `swap-refresh-runtime-*.js` | 6,906B / 6.74KiB | 成功报价静态闭包不再包含 9,440B / 9.22KiB 的完整 RouteFi 错误解释；只在报价失败后动态加载，加载失败仍回退通用错误文案，严格构建门禁会阻止该错误 chunk 回流成功路径 |
 | `TokenSelector-*.js` | 3,631B / 3.55KiB | 选择器内容仍在首次打开后异步加载；导入操作等待显式持久化结果，失败时保留弹层并展示原因 |
@@ -99,11 +99,11 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 | `dialog-extras` CSS | 建议 `<= 8KB gzip` |
 | 单个异步弹层 | `<= 10KB gzip` |
 | 普通异步业务页 | `<= 15KiB gzip`；`LiquidityPage` 已纳入硬门禁 |
-| `SwapPage` 核心入口 | `24,576B`（`24KiB`）严格上限；当前 24,447B，余量 129B。新增预算只承载内盘聚合 intent/key/本地保护等轻量接线；实际 Q/A、ABI、RPC、缓存、allowance 和提交构造仍为独立后置 chunk |
+| `SwapPage` 核心入口 | `25,600B`（`25KiB`）严格上限；当前约 24.2KiB。新增预算只承载内盘聚合与 BSC Unified V7 的 intent/key/门禁/本地保护等轻量接线；实际 Q/A、ABI、RPC、缓存、allowance 和提交构造仍为独立后置 chunk |
 | `evm-viem` | 建议 `<= 90KiB gzip`，前提是不进入首屏 |
 | viem + crypto 组合 | 当前基线 `59.64KiB gzip`，受 `<= 75KiB` 构建硬门禁保护 |
 | `SolanaShell` 核心入口 | 硬上限 `18KB gzip`，静态图禁止 Solana SDK、余额和提交 runtime |
-| `SolanaShell` 传递静态图 | 硬上限 `38,304B gzip`；当前 38,297B，保留 7B 余量，仍禁止缓存实现、Selector 业务内容、SDK 或全局刷新调度器回流 |
+| `SolanaShell` 传递静态图 | 硬上限 `38,320B gzip`；当前 38,310B，保留 10B 元数据波动余量，仍禁止缓存实现、Selector 业务内容、SDK 或全局刷新调度器回流 |
 | Solana SDK 异步 runtime | 建议 `<= 60KB gzip`，前提是不进入无连接 Swap 首屏 |
 | 首屏关键图片 | 建议合计 `<= 35KB` |
 | Solana 常用代币图 | 硬上限合计 `24KB`；最大展示 48px，源图按 2x 像素密度收敛 |
@@ -249,12 +249,12 @@ Solana 常用代币图中，SOL/WSOL 共用 96×96 的 lossless WebP，USDC 共�
 - 发布前：`pnpm run check:full`。
 - 依赖或 SDK 变化：额外执行 `pnpm audit --audit-level moderate`。
 - manualChunks、dynamic import、App/ecosystem import 或异步 CSS 变化：执行 build、`report:evm-runtime-experiments`、`check:first-screen-runtime` 和首屏测量。
-- `check:first-screen-runtime` 同时对 `SwapPage` 执行 `24KiB` gzip 硬门禁、对 `LiquidityPage` 执行 15KiB 硬门禁，并检查 Swap 静态 import 是否回流 viem/Multicall；新增预算只允许承载税币 Exact Output、账户实际到账与 BSC 内盘聚合的轻量 identity/readiness/quote-key/本地保护接线，Q/A 计算、ABI、RPC、Route cache、allowance、recipient 地址校验和原生币 MAX 必须保持独立异步 chunk。
+- `check:first-screen-runtime` 同时对 `SwapPage` 执行 `25KiB` gzip 硬门禁、对 `LiquidityPage` 执行 15KiB 硬门禁，并检查 Swap 静态 import 是否回流 viem/Multicall；新增预算只允许承载税币 Exact Output、账户实际到账、BSC 内盘聚合及 Unified V7 链级门禁的轻量 identity/readiness/quote-key/本地保护接线，Q/A 计算、ABI、RPC、Route cache、allowance、recipient 地址校验和原生币 MAX 必须保持独立异步 chunk。
 - 同一门禁要求生产构建恰好保留 `evm-viem`、`evm-crypto` 两个 vendor
   chunk，组合 gzip 不超过 75KiB，阻止完整 decorated actions 或实验分包
   进入生产配置。
 - EVM 余额预取实现必须保持动态边界；`SwapPage` 静态图不得因为预取能力回流 `token-balances`、`balances`、viem 或 Multicall。构建产物应保留独立的 `token-list-balance-prefetch-runtime` 异步 chunk。
-- 同一门禁把 `SolanaShell` 限制在 18KB gzip、其传递静态图限制在 38,304B gzip；最后 10B 仅用于 Handler V2、EVM 榜单快捷购买及 BSC RouteFi 缓存身份更新引起的 chunk 文件名压缩波动，原有稳定选币外壳、语义状态和共享弹层锁边界保持不变，仍禁止缓存实现、Selector 业务内容、Solana SDK、余额、价格、提交 runtime 和全局刷新调度器回流；初始 CSS 同时受 11.5KB gzip 硬门禁保护。
+- 同一门禁把 `SolanaShell` 限制在 18KB gzip、其传递静态图限制在 38,320B gzip；最后 10B 仅用于 Handler V2、EVM 榜单快捷购买及 BSC Unified 缓存身份更新引起的 chunk 文件名压缩波动，原有稳定选币外壳、语义状态和共享弹层锁边界保持不变，仍禁止缓存实现、Selector 业务内容、Solana SDK、余额、价格、提交 runtime 和全局刷新调度器回流；初始 CSS 同时受 11.5KB gzip 硬门禁保护。
 - 同一门禁要求公告只生成一个 `announcement-feature-*.js` 后置业务分组，允许复用一个 `persistent-cache-*.js` 静态数据持久化 chunk，但拒绝 dialog/runtime/resource/schema 的额外碎片 chunk，并禁止公告数据 runtime、缓存 key、正文和时间线 CSS 回流 App、entry、EvmShell、SwapPage、SolanaShell 静态闭包或初始 CSS。
 - Solana 常用代币图片合计受 24KB 硬门禁保护，避免高分辨率源图再次进入默认币对或选币弹层。
 - `check:static-assets` 禁止 `public/testResources`，校验 PNG/JPEG/WebP/AVIF 的扩展名与文件签名、字节和尺寸预算，同时拒绝完全重复文件、缺失运行时引用及未声明的闲置图片；新增或替换公开图片时必须先通过该门禁。

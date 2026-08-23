@@ -37,7 +37,7 @@ const taxedToken: Token = {
   decimals: 18,
 };
 
-function HandlerTaxHarness(props: { quoteNonce: number; commonPair?: boolean }) {
+function HandlerTaxHarness(props: { quoteNonce: number; commonPair?: boolean; unifiedRouteHash?: `0x${string}` }) {
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<HandlerTaxResult | null>(null);
   const runKeyRef = useRef('');
@@ -50,9 +50,14 @@ function HandlerTaxHarness(props: { quoteNonce: number; commonPair?: boolean }) 
       outputAmount: '300000000000000000000',
       routeLabel: 'RouteFi',
       routeTokens: [bnb.address, tokenOut.address],
-      raw: { quoteNonce: props.quoteNonce },
+      raw: props.unifiedRouteHash
+        ? {
+            kind: 'unified-single-plan-v7',
+            executionPlan: { mainRoute: { routeHash: props.unifiedRouteHash } },
+          }
+        : { quoteNonce: props.quoteNonce },
     }),
-    [props.quoteNonce, tokenOut.address],
+    [props.quoteNonce, props.unifiedRouteHash, tokenOut.address],
   );
 
   useHandlerTaxEffect({
@@ -64,8 +69,8 @@ function HandlerTaxHarness(props: { quoteNonce: number; commonPair?: boolean }) 
     isPreviewFresh: true,
     quoteResult,
     selectionTaxRoutesByToken: {},
-    selectionTaxRoutesKey: '',
-    selectionTaxRoutesReadyKey: '',
+    selectionTaxRoutesKey: props.unifiedRouteHash ? 'unified-tax-route' : '',
+    selectionTaxRoutesReadyKey: props.unifiedRouteHash ? 'unified-tax-route' : '',
     tokenIn: bnb,
     tokenOut,
     wallet: {
@@ -143,5 +148,26 @@ describe('useHandlerTaxEffect', () => {
       await Promise.resolve();
     });
     expect(loadRouteFiPairHandlerTaxMock).not.toHaveBeenCalled();
+  });
+
+  it('re-runs Unified V7 tax simulation when the quoted route changes', async () => {
+    const routeA = `0x${'1'.repeat(64)}` as const;
+    const routeB = `0x${'2'.repeat(64)}` as const;
+    const { rerender } = render(<HandlerTaxHarness quoteNonce={1} unifiedRouteHash={routeA} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
+      await Promise.resolve();
+    });
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
+
+    rerender(<HandlerTaxHarness quoteNonce={2} unifiedRouteHash={routeB} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+    });
+
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(2);
   });
 });

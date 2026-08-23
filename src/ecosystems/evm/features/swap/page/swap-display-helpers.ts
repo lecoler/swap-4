@@ -14,7 +14,11 @@ export function routeFiDisplayAmount(
   tokenIn?: Token,
   tokenOut?: Token,
 ): string | undefined {
-  if (!value || quoteSource !== 'routefi-onchain' || isCommonTokenPair(tokenIn, tokenOut)) return value;
+  if (
+    !value
+    || (quoteSource !== 'routefi-onchain' && quoteSource !== 'unified-single-plan-v7')
+    || isCommonTokenPair(tokenIn, tokenOut)
+  ) return value;
   try {
     const raw = BigInt(value);
     if (raw <= 0n) return value;
@@ -35,7 +39,9 @@ export function previewOutput(preview: PreviewQuote | undefined, tokenIn: Token 
 
 export function previewInput(preview: PreviewQuote | undefined, tokenIn: Token | undefined, tokenOut: Token | undefined): string {
   const value = preview?.requiredAmountIn ?? preview?.maxAmountIn;
-  const compensatedExactOutput = preview?.quoteSide === 'EXACT_OUTPUT' && Boolean(preview.requiredAmountIn);
+  const compensatedExactOutput = preview?.source !== 'unified-single-plan-v7'
+    && preview?.quoteSide === 'EXACT_OUTPUT'
+    && Boolean(preview.requiredAmountIn);
   const displayValue = compensatedExactOutput
     ? value
     : routeFiDisplayAmount(value, preview?.source, 'pay', tokenIn, tokenOut);

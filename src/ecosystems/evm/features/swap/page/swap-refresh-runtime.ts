@@ -55,6 +55,7 @@ import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapToke
 import { isInternalSwapMode } from './swap-internal-mode-state';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import type { SwapStatus } from '../tx/swap-status';
 import { shouldPauseQuoteForSubmitAttempt, type SubmitAttemptState } from '../tx/swap-submit-attempt';
 import { loadInternalMode } from './internal-mode-loaders';
@@ -834,6 +835,7 @@ export async function runSwapRefreshRuntime(
       try {
         const useRouteFiDirectQuote = !options.skipQuote &&
           input.activeSwapMode === 'routefi' &&
+          !isUnifiedSwapRuntime(input.chainId) &&
           input.hasActiveAmount &&
           Boolean(input.pollingQuoteContext && input.currentQuoteKey);
         const useInternalAggregate = !options.skipQuote &&

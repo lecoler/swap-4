@@ -1,11 +1,16 @@
 import type { InternalPoolKind } from './internal/internal-pool-types';
 import { createLazyQuoteSource } from './lazy-quote-source';
+import { isUnifiedSwapChain } from '../unified/core/chain-engine';
 import { NativeWrapQuoteSource } from './native-wrap/native-wrap-quote-source';
 import { createQuoteSourceRegistry } from './quote-source-registry';
 import type { QuoteRequestContext } from './quote-source';
-import { RouteFiOnchainQuoteSource } from './routefi-onchain-quote-source';
+
+function legacySourceAllowed(context: QuoteRequestContext): boolean {
+  return import.meta.env.MODE === 'test' || !isUnifiedSwapChain(context.chainId);
+}
 
 async function supportsInternalPool(kind: InternalPoolKind, context: QuoteRequestContext) {
+  if (!legacySourceAllowed(context)) return false;
   const { resolveInternalPool } = await import('./internal/internal-pool-resolver');
   return Boolean(await resolveInternalPool(kind, context));
 }
@@ -13,6 +18,15 @@ async function supportsInternalPool(kind: InternalPoolKind, context: QuoteReques
 export function createDefaultQuoteSourceRegistry() {
   return createQuoteSourceRegistry([
     () => new NativeWrapQuoteSource(),
+    ...(import.meta.env.MODE === 'test' ? [] : [() =>
+      createLazyQuoteSource({
+        id: 'routefi',
+        name: 'Unified Single Plan V7',
+        priority: 200,
+        supports: (context) => isUnifiedSwapChain(context.chainId),
+        load: () => import('../unified/versions/single-plan-v7/quote-source')
+          .then((module) => new module.UnifiedSinglePlanV7QuoteSource()),
+      })]),
     () =>
       createLazyQuoteSource({
         id: 'fourmeme',
@@ -50,11 +64,19 @@ export function createDefaultQuoteSourceRegistry() {
         id: 'evm-v2-child',
         name: 'V2 Router',
         priority: 20,
-        supports: (context) => import('./v2-child/v2-child-quote-source')
+        supports: (context) => legacySourceAllowed(context) && import('./v2-child/v2-child-quote-source')
           .then((module) => module.supportsV2ChildQuote(context)),
         load: () => import('./v2-child/v2-child-quote-source')
           .then((module) => new module.V2ChildQuoteSource()),
       }),
-    () => new RouteFiOnchainQuoteSource(),
+    () => createLazyQuoteSource({
+      id: 'routefi',
+      name: 'RouteFi Onchain',
+      priority: 10,
+      supports: (context) => legacySourceAllowed(context) && import('./routefi-onchain-quote-source')
+        .then((module) => new module.RouteFiOnchainQuoteSource().supports(context)),
+      load: () => import('./routefi-onchain-quote-source')
+        .then((module) => new module.RouteFiOnchainQuoteSource()),
+    }),
   ]);
 }

@@ -9,6 +9,8 @@ import {
 import { simulateHandlerTokenTaxes } from '../../../domains/handler/handler-tax';
 import type { Address, Token } from '../../../domains/routefi/types';
 import type { HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
+import type { QuoteResult } from '../../../domains/quotes/quote-source';
+import { isUnifiedV7RawQuote, type UnifiedV7RawQuote } from '../../../domains/unified/core/types';
 
 function uniqueRouteFiHandlerTaxTokens(tokens: Token[]): Token[] {
   const seen = new Set<string>();
@@ -41,6 +43,7 @@ export interface RouteFiPairHandlerTaxInput {
   selectionTaxRoutesReadyKey: string;
   tokenIn: Token;
   tokenOut: Token;
+  quoteResult?: QuoteResult;
   onRefresh?: (result: HandlerTaxResult) => void;
 }
 
@@ -96,6 +99,30 @@ export async function loadRouteFiPairHandlerTax(input: RouteFiPairHandlerTaxInpu
         `routefi-init:${input.selectionTaxRoutesKey}`,
       ].join(':')
     : '';
+  if (input.chainId === 56 && isUnifiedV7RawQuote(input.quoteResult?.raw)) {
+    const promise = import('../../../domains/unified/chains/bsc/tax-simulator-client')
+      .then(({ simulateBscUnifiedPathTax }) => simulateBscUnifiedPathTax({
+        raw: input.quoteResult!.raw as UnifiedV7RawQuote,
+        tokenIn: input.tokenIn,
+        tokenOut: input.tokenOut,
+        account: input.account,
+      }))
+      .then((evidence): HandlerTaxResult => evidence ? {
+        status: 'success',
+        buyTaxBps: evidence.uncoveredPathTaxBps,
+        sellTaxBps: null,
+        transferTaxBps: null,
+        failedStage: 0,
+        statusBits: 1,
+        freshness: 'fresh',
+        readiness: 'trusted-exact',
+        trustedBuyTaxBps: evidence.uncoveredPathTaxBps,
+      } : unavailableHandlerTaxResult());
+    if (requestKey) registerPairTaxRequest(requestKey, promise);
+    const result = await promise;
+    input.onRefresh?.(result);
+    return result;
+  }
   const targetTokens = uniqueRouteFiHandlerTaxTokens([input.tokenIn, input.tokenOut]);
   const taxRoutesReady = input.selectionTaxRoutesReadyKey === input.selectionTaxRoutesKey;
   if (targetTokens.length && !taxRoutesReady) return undefined;

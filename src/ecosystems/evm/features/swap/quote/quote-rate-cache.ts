@@ -42,6 +42,19 @@ export function setCachedQuoteRate(key: string, rate: QuoteRate): void {
     if (!oldestKey) break;
     quoteRateCache.delete(oldestKey);
   }
+  if (rate.chainId === 56 && rate.quoteSource === 'unified-single-plan-v7') {
+    void Promise.all([
+      import('../../../domains/unified/core/rate-cache'),
+      import('../../../domains/unified/chains/bsc/profile'),
+    ]).then(([cache, profile]) => cache.setUnifiedRate({
+      chainId: 56,
+      protocolVersion: profile.BSC_UNIFIED_V7_PROFILE.protocolVersion,
+      profileRevision: profile.BSC_UNIFIED_V7_PROFILE.profileRevision,
+      tokenIn: rate.tokenIn,
+      tokenOut: rate.tokenOut,
+      quoteSide: rate.quoteSide,
+    }, rate)).catch(() => undefined);
+  }
 }
 
 export function clearQuoteRateCache(): void {

@@ -2,12 +2,18 @@ export const SWAP_CACHE_DB_NAME = 'w.swapCache.v2';
 export const SWAP_CACHE_ROUTEFI_STORE = 'routefi';
 export const SWAP_CACHE_V2_CHILD_STORE = 'v2-child';
 export const SWAP_CACHE_BSC_INTERNAL_AGGREGATOR_STORE = 'bsc-internal-aggregator';
+export const SWAP_CACHE_UNIFIED_ROUTES_STORE = 'unified-routes-v1';
+export const SWAP_CACHE_UNIFIED_RATES_STORE = 'unified-rates-v1';
+export const SWAP_CACHE_UNIFIED_SIMULATOR_EVIDENCE_STORE = 'unified-simulator-evidence-v1';
 
-export const SWAP_CACHE_DATABASE_VERSION = 2;
+export const SWAP_CACHE_DATABASE_VERSION = 3;
 const STORE_NAMES = [
   SWAP_CACHE_ROUTEFI_STORE,
   SWAP_CACHE_V2_CHILD_STORE,
   SWAP_CACHE_BSC_INTERNAL_AGGREGATOR_STORE,
+  SWAP_CACHE_UNIFIED_ROUTES_STORE,
+  SWAP_CACHE_UNIFIED_RATES_STORE,
+  SWAP_CACHE_UNIFIED_SIMULATOR_EVIDENCE_STORE,
 ] as const;
 
 let databasePromise: Promise<IDBDatabase | undefined> | undefined;

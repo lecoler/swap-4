@@ -1810,6 +1810,10 @@ html[data-theme='dark'] .brand-title {
   font-weight: 650;
 }
 
+.detail-auto-mode.danger {
+  color: var(--danger);
+}
+
 .detail-label-with-help {
   align-items: center;
   display: inline-flex;

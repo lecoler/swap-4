@@ -6,6 +6,11 @@ import { createHandlerPublicClient } from './handler-client';
 import { getHandlerAddress, handlerSupportsPoolDetection } from './handler-config';
 import type { HandlerPoolKind, HandlerPriceKind } from './handler-types';
 import { HandlerPriceKind as PriceKind } from './handler-types';
+import {
+  buildBscUnifiedPoolClassificationReadItem,
+  classifyBscUnifiedTokens,
+} from '../unified/chains/bsc/helper-client';
+import { isUnifiedSwapRuntime } from '../unified/core/chain-engine';
 
 type HandlerPoolClient = {
   readContract(input: {
@@ -66,6 +71,9 @@ export function buildHandlerDetectPoolTypesReadItem(input: {
   id?: string;
   allowFailure?: boolean;
 }): AggregateReadItem<Record<string, HandlerPoolKind>> | undefined {
+  if (isUnifiedSwapRuntime(input.chainId)) {
+    return buildBscUnifiedPoolClassificationReadItem(input);
+  }
   const handlerAddress = getHandlerAddress(input.chainId);
   if (!handlerAddress || !handlerSupportsPoolDetection(input.chainId) || !input.tokens.length) return undefined;
   const tokens = uniqueSortedAddresses(input.tokens);
@@ -129,6 +137,7 @@ async function loadHandlerPoolTypes(
   addresses: readonly `0x${string}`[],
   injectedClient?: HandlerPoolClient,
 ): Promise<Record<string, HandlerPoolKind>> {
+  if (isUnifiedSwapRuntime(chainId)) return classifyBscUnifiedTokens(addresses);
   const handlerAddress = getHandlerAddress(chainId);
   if (!handlerAddress || !addresses.length) return {};
   const client = injectedClient ?? createHandlerPublicClient(chainId);

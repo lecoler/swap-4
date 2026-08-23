@@ -894,7 +894,12 @@ export function SwapPage(props: SwapPageProps) {
   }, [tokenIn, tokenOut, payAmount, receiveAmount, preview, prices]);
   const routeFiFeeModePolicy = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
-    return resolveRouteFiQuoteFeeModePolicy(chainId, tokenIn.address, tokenOut.address);
+    return resolveRouteFiQuoteFeeModePolicy(
+      chainId,
+      tokenIn.address,
+      tokenOut.address,
+      Boolean(tokenIn.v2Routing || tokenOut.v2Routing),
+    );
   }, [chainId, tokenIn, tokenOut]);
   const pollingQuoteContext = useMemo(() => {
     if (!tokenIn || !tokenOut || !hasActiveAmount || !routeFiFeeModePolicy) return undefined;
@@ -2354,6 +2359,7 @@ export function SwapPage(props: SwapPageProps) {
                 priceRefreshKey={priceRefreshKey}
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageActive}
+                slippageAutoFailed={effectiveSlippage.source === 'manual-fallback'}
                 routeFiState={activeSwapMode === 'routefi'
                   ? [
                       editedSide === 'pay',

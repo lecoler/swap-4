@@ -1,0 +1,443 @@
+import {
+  decodeFunctionResult,
+  encodeFunctionData,
+  getAddress,
+  type Abi,
+} from 'viem';
+import { decimalToUnits } from '../../../../../../shared/amount';
+import { ZERO_ADDRESS } from '../../../../config/chains';
+import { getCommonTokens } from '../../../tokens/common-tokens';
+import type { Address, PreviewQuote, PreviewRequest } from '../../../routefi/types';
+import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../../routefi/onchain/types';
+import { createRouteFiQuoteRpcClient } from '../../../routefi/onchain/quote-rpc-client';
+import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../../../routefi/onchain/protocol-label';
+import { routeFiVenueKey } from '../../../routefi/onchain/protocol-label';
+import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from '../../../quotes/quote-source';
+import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../../../quotes/quote-source';
+import {
+  deleteUnifiedRouteCache,
+  getUnifiedRouteCache,
+  setUnifiedRouteCache,
+  type UnifiedRouteCacheIdentity,
+} from '../../core/route-cache';
+import type {
+  UnifiedChildRoutingHint,
+  UnifiedExactInputRequest,
+  UnifiedExactOutputPlan,
+  UnifiedExactOutputRequest,
+  UnifiedExecutionPlan,
+  UnifiedTradeMode,
+  UnifiedV7RawQuote,
+} from '../../core/types';
+import { BSC_UNIFIED_V7_PROFILE, isBscUnifiedV7Chain } from '../../chains/bsc/profile';
+import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
+import { hashUnifiedV7RouteLegs } from './route-hash';
+
+const QUOTE_GAS = 100_000_000n;
+const BEST_REDISCOVERY_INTERVAL_MS = 30_000;
+const FST_SWAP_VENUE_KEY = routeFiVenueKey('FST_SWAP').toLowerCase();
+const DETERMINISTIC_ROUTE_FAILURES = new Set([
+  'PLAN_STALE',
+  'FIXED_LEG_FAILED',
+  'INPUT_REQUOTE_FAILED',
+  'INSUFFICIENT_OUTPUT',
+]);
+
+type QuoteTuple<T> = readonly [boolean, T, `0x${string}`];
+
+function normalizeToken(address: Address): Address {
+  return getAddress(address === ZERO_ADDRESS ? BSC_UNIFIED_V7_PROFILE.wrappedNative : address);
+}
+
+function modeFor(context: QuoteRequestContext): UnifiedTradeMode {
+  if (context.internalAggregatorIntent) return 'internal';
+  if (context.inputToken.v2Routing || context.outputToken.v2Routing) return 'parent-child';
+  return 'standard';
+}
+
+function identityFor(context: QuoteRequestContext, mode: UnifiedTradeMode): UnifiedRouteCacheIdentity {
+  return {
+    chainId: context.chainId,
+    protocolVersion: BSC_UNIFIED_V7_PROFILE.protocolVersion,
+    quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+    executor: BSC_UNIFIED_V7_PROFILE.executor,
+    tokenIn: normalizeToken(context.inputToken.address),
+    tokenOut: normalizeToken(context.outputToken.address),
+    quoteSide: context.quoteSide,
+    mode,
+    profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
+    abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
+  };
+}
+
+function decodeReason(reason: `0x${string}`): string {
+  const body = reason.slice(2).replace(/(?:00)+$/, '');
+  if (!body) return 'QUOTE_FAILED';
+  try {
+    const bytes = Uint8Array.from(body.match(/.{1,2}/g) ?? [], (byte) => Number.parseInt(byte, 16));
+    return new TextDecoder().decode(bytes).replace(/[^\x20-\x7e]/g, '') || reason;
+  } catch {
+    return reason;
+  }
+}
+
+async function callQuote<T>(functionName: string, args: readonly unknown[]): Promise<QuoteTuple<T>> {
+  const data = encodeFunctionData({
+    abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as Abi,
+    functionName,
+    args,
+  });
+  const response = await createRouteFiQuoteRpcClient(56).call({
+    to: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+    data,
+    gas: QUOTE_GAS,
+    batch: false,
+  });
+  if (!response.data) throw new Error('UNIFIED_RPC_EMPTY_RESULT');
+  return decodeFunctionResult({
+    abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as Abi,
+    functionName,
+    data: response.data,
+  }) as QuoteTuple<T>;
+}
+
+function childHints(context: QuoteRequestContext): UnifiedChildRoutingHint[] {
+  const common = getCommonTokens(context.chainId).map((token) => getAddress(token.address));
+  const excluded = new Set([
+    ZERO_ADDRESS,
+    context.inputToken.address.toLowerCase(),
+    context.outputToken.address.toLowerCase(),
+  ]);
+  return [context.inputToken, context.outputToken]
+    .filter((token) => token.v2Routing)
+    .slice(0, 2)
+    .map((token) => ({
+      childToken: getAddress(token.address),
+      router: getAddress(token.v2Routing!.routerAddress),
+      baseTokens: [...new Map([
+        ...common,
+        ...token.v2Routing!.additionalBaseAddresses.map(getAddress),
+      ].filter((address) => !excluded.has(address.toLowerCase()))
+        .map((address) => [address.toLowerCase(), address] as const)).values()].slice(0, 8),
+    }));
+}
+
+function requestFor(context: QuoteRequestContext): UnifiedExactInputRequest | UnifiedExactOutputRequest {
+  if (!Number.isInteger(context.slippageBps) || context.slippageBps < 0 || context.slippageBps > 9999) {
+    throw new Error('UNIFIED_SLIPPAGE_OUT_OF_RANGE');
+  }
+  if (context.quoteSide === 'exactIn') {
+    return {
+      tokenIn: getAddress(context.inputToken.address),
+      tokenOut: getAddress(context.outputToken.address),
+      amountIn: BigInt(decimalToUnits(context.payAmount, context.inputToken.decimals)),
+      slippageBps: context.slippageBps,
+    };
+  }
+  return {
+    tokenIn: getAddress(context.inputToken.address),
+    tokenOut: getAddress(context.outputToken.address),
+    amountOut: BigInt(decimalToUnits(context.receiveAmount, context.outputToken.decimals)),
+    slippageBps: context.slippageBps,
+  };
+}
+
+async function discoverStandardSegment(
+  tokenIn: Address,
+  tokenOut: Address,
+  amountIn: bigint,
+): Promise<readonly RouteFiOnchainRouteLeg[]> {
+  if (tokenIn.toLowerCase() === tokenOut.toLowerCase()) return [];
+  const [ok, plan, reason] = await callQuote<UnifiedExecutionPlan>('quoteBestExactInputV7', [{
+    tokenIn,
+    tokenOut,
+    amountIn: amountIn > 0n ? amountIn : 1n,
+    slippageBps: BSC_UNIFIED_V7_PROFILE.defaultSlippageBps,
+  }]);
+  if (!ok || !plan.mainRoute.legs.length) throw new Error(decodeReason(reason));
+  return plan.mainRoute.legs;
+}
+
+async function buildInternalRoute(
+  context: QuoteRequestContext,
+  request: UnifiedExactInputRequest,
+): Promise<RouteFiOnchainRoute> {
+  const intent = context.internalAggregatorIntent;
+  if (!intent || context.quoteSide !== 'exactIn') throw new QuoteUnsupportedError('UNIFIED_INTERNAL_EXACT_INPUT_ONLY');
+  const routeIn = normalizeToken(intent.routeInputTokenAddress);
+  const routeOut = normalizeToken(intent.routeOutputTokenAddress);
+  const settlement = normalizeToken(intent.settlementRouteTokenAddress);
+  const main = normalizeToken(intent.mainTokenAddress);
+  const prefix = intent.direction === 'buy'
+    ? await discoverStandardSegment(routeIn, settlement, request.amountIn)
+    : [];
+  const internal: RouteFiOnchainRouteLeg = {
+    protocolType: 7,
+    venueKey: intent.venueKey,
+    adapter: intent.adapterAddress,
+    tokenIn: intent.direction === 'buy' ? settlement : main,
+    tokenOut: intent.direction === 'buy' ? main : settlement,
+    pool: main,
+    fee: 0,
+    adapterData: intent.adapterData,
+    poolHops: 1,
+  };
+  const settlementToken = getCommonTokens(56)
+    .find((token) => token.address.toLowerCase() === settlement.toLowerCase());
+  const suffix = intent.direction === 'sell'
+    ? await discoverStandardSegment(
+        settlement,
+        routeOut,
+        10n ** BigInt(settlementToken?.decimals ?? 18),
+      )
+    : [];
+  const legs = [...prefix, internal, ...suffix];
+  if (legs.length > 4) throw new Error('UNIFIED_INTERNAL_ROUTE_TOO_LONG');
+  return hashUnifiedV7RouteLegs(legs);
+}
+
+async function discover(
+  context: QuoteRequestContext,
+  mode: UnifiedTradeMode,
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+): Promise<UnifiedExecutionPlan | UnifiedExactOutputPlan> {
+  let functionName: string;
+  let args: readonly unknown[];
+  if (mode === 'internal') {
+    const exactInput = request as UnifiedExactInputRequest;
+    functionName = 'quoteInternalExactInputV7';
+    args = [exactInput, await buildInternalRoute(context, exactInput)];
+  } else if (mode === 'parent-child') {
+    functionName = context.quoteSide === 'exactIn' ? 'quoteChildExactInputV7' : 'quoteChildExactOutputV7';
+    args = [request, childHints(context)];
+  } else {
+    functionName = context.quoteSide === 'exactIn' ? 'quoteBestExactInputV7' : 'quoteBestExactOutputV7';
+    args = [request];
+  }
+  const [ok, plan, reason] = await callQuote<UnifiedExecutionPlan | UnifiedExactOutputPlan>(functionName, args);
+  if (!ok) throw new Error(decodeReason(reason));
+  return plan;
+}
+
+async function refreshCached(
+  context: QuoteRequestContext,
+  mode: UnifiedTradeMode,
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+  plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+): Promise<UnifiedExecutionPlan | UnifiedExactOutputPlan> {
+  const functionName = context.quoteSide === 'exactOut'
+    ? 'quoteCachedExactOutputV7'
+    : mode === 'internal' ? 'quoteCachedInternalExactInputV7' : 'quoteCachedExactInputV7';
+  const [ok, next, reason] = await callQuote<UnifiedExecutionPlan | UnifiedExactOutputPlan>(functionName, [request, plan]);
+  if (!ok) throw new Error(decodeReason(reason));
+  return next;
+}
+
+function executionPlan(
+  side: QuoteRequestContext['quoteSide'],
+  plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+): UnifiedExecutionPlan {
+  return side === 'exactIn'
+    ? plan as UnifiedExecutionPlan
+    : (plan as UnifiedExactOutputPlan).executionPlan;
+}
+
+function assertPlan(context: QuoteRequestContext, plan: UnifiedExecutionPlan | UnifiedExactOutputPlan): void {
+  const execution = executionPlan(context.quoteSide, plan);
+  if (!execution.mainRoute.legs.length || execution.mainRoute.poolHopCount <= 0) throw new Error('UNIFIED_ROUTE_INVALID');
+  if (execution.mainRoute.legs[0]?.tokenIn.toLowerCase() !== normalizeToken(context.inputToken.address).toLowerCase()) {
+    throw new Error('UNIFIED_ROUTE_INPUT_MISMATCH');
+  }
+  if (execution.mainRoute.legs[execution.mainRoute.legs.length - 1]?.tokenOut.toLowerCase()
+    !== normalizeToken(context.outputToken.address).toLowerCase()) {
+    throw new Error('UNIFIED_ROUTE_OUTPUT_MISMATCH');
+  }
+  if (context.quoteSide === 'exactIn') {
+    if (execution.expectedUserAmountOut <= 0n || execution.userAmountOutMin <= 0n) throw new Error('UNIFIED_OUTPUT_INVALID');
+  } else {
+    const exactOutput = plan as UnifiedExactOutputPlan;
+    if (exactOutput.requiredAmountIn <= 0n || exactOutput.maxAmountIn < exactOutput.requiredAmountIn) {
+      throw new Error('UNIFIED_INPUT_INVALID');
+    }
+  }
+}
+
+export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
+  readonly id = 'routefi' as const;
+  readonly name = 'Unified Single Plan V7';
+  readonly priority = 200;
+
+  supports(context: QuoteRequestContext): boolean {
+    return isBscUnifiedV7Chain(context.chainId)
+      && context.inputToken.address.toLowerCase() !== context.outputToken.address.toLowerCase()
+      && !(context.internalAggregatorIntent && context.quoteSide === 'exactOut');
+  }
+
+  async quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult> {
+    if (!this.supports(context)) throw new QuoteUnsupportedError();
+    if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
+    const mode = modeFor(context);
+    const request = requestFor(context);
+    const identity = identityFor(context, mode);
+    const cached = await getUnifiedRouteCache(identity);
+    let plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
+    let bestDiscoveredAt = cached?.lastPriceBestDiscoveredAt;
+    if (cached && Date.now() - (cached.lastPriceBestDiscoveredAt ?? 0) < BEST_REDISCOVERY_INTERVAL_MS) {
+      try {
+        plan = await refreshCached(context, mode, request, cached.plan);
+      } catch (error) {
+        const reason = error instanceof Error ? error.message : String(error);
+        if (!DETERMINISTIC_ROUTE_FAILURES.has(reason)) throw error;
+        await deleteUnifiedRouteCache(identity);
+        plan = await discover(context, mode, request);
+        bestDiscoveredAt = Date.now();
+      }
+    } else {
+      plan = await discover(context, mode, request);
+      bestDiscoveredAt = Date.now();
+    }
+    assertPlan(context, plan);
+    const visibleSlippageBps = request.slippageBps;
+    const currentExecution = executionPlan(context.quoteSide, plan);
+    if (
+      request.slippageBps < 1000
+      && currentExecution.mainRoute.legs.some((leg) => leg.venueKey.toLowerCase() === FST_SWAP_VENUE_KEY)
+    ) {
+      const protectedRequest = { ...request, slippageBps: 1000 };
+      plan = await refreshCached(context, mode, protectedRequest, plan);
+      assertPlan(context, plan);
+      Object.assign(request, protectedRequest);
+    }
+    const execution = executionPlan(context.quoteSide, plan);
+    await setUnifiedRouteCache({
+      identity,
+      plan,
+      routeHash: execution.mainRoute.routeHash,
+      origin: 'trade',
+      lastUsedAt: Date.now(),
+      lastPriceBestDiscoveredAt: bestDiscoveredAt,
+      lastExecutionQuoteAt: Date.now(),
+    });
+    return buildResult(context, options.requestKey, mode, request, plan, visibleSlippageBps);
+  }
+}
+
+function buildResult(
+  context: QuoteRequestContext,
+  requestKey: string,
+  mode: UnifiedTradeMode,
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+  plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+  visibleSlippageBps = request.slippageBps,
+): QuoteResult {
+  const exactInput = context.quoteSide === 'exactIn';
+  const execution = executionPlan(context.quoteSide, plan);
+  const exactOutput = exactInput ? undefined : plan as UnifiedExactOutputPlan;
+  const amountIn = exactInput ? (request as UnifiedExactInputRequest).amountIn : exactOutput!.requiredAmountIn;
+  const amountOut = exactInput ? execution.expectedUserAmountOut : (request as UnifiedExactOutputRequest).amountOut;
+  const displayAmountOutMin = exactInput
+    ? request.slippageBps === visibleSlippageBps
+      ? execution.userAmountOutMin
+      : amountOut * BigInt(10_000 - visibleSlippageBps) / 10_000n
+    : undefined;
+  const previewRequest: PreviewRequest = {
+    chainId: context.chainId,
+    tokenIn: request.tokenIn,
+    tokenOut: request.tokenOut,
+    quoteSide: toRouteFiQuoteSide(context.quoteSide),
+    slippageBps: visibleSlippageBps,
+    feeMode: 'FROM_OUTPUT_CONVERT',
+    feeConfigVersion: context.feeConfigVersion,
+    user: context.account,
+    ...(exactInput ? { amountIn: amountIn.toString() } : { amountOut: amountOut.toString() }),
+  };
+  const route = execution.mainRoute;
+  const routeTokens = route.legs.length
+    ? [route.legs[0]!.tokenIn, ...route.legs.map((leg) => leg.tokenOut)]
+    : [request.tokenIn, request.tokenOut];
+  const routeLabel = buildRouteFiRouteLabel(route.legs);
+  const preview: PreviewQuote = {
+    previewQuoteId: `unified-v7-${requestKey}`,
+    routeSnapshotKey: route.routeHash,
+    quoteSide: previewRequest.quoteSide,
+    expectedAmountOut: exactInput ? amountOut.toString() : undefined,
+    amountOutMin: displayAmountOutMin?.toString(),
+    requiredAmountIn: exactInput ? amountIn.toString() : exactOutput!.requiredAmountIn.toString(),
+    maxAmountIn: exactInput ? undefined : exactOutput!.maxAmountIn.toString(),
+    requestedAmountOut: exactInput ? undefined : amountOut.toString(),
+    rawExpectedAmountOut: exactInput ? amountOut.toString() : undefined,
+    route: {
+      label: routeLabel,
+      path: routeTokens,
+      protocols: buildRouteFiProtocolLabels(route.legs),
+      poolAddress: route.legs[0]?.pool,
+      legs: route.legs,
+    },
+    source: 'unified-single-plan-v7',
+  };
+  const raw: UnifiedV7RawQuote = {
+    kind: 'unified-single-plan-v7',
+    profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
+    abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
+    mode,
+    quoteSide: context.quoteSide,
+    quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+    executor: BSC_UNIFIED_V7_PROFILE.executor,
+    approvalSpender: context.internalAggregatorIntent?.kind === 'fourmeme'
+      && context.internalAggregatorIntent.direction === 'sell'
+      ? context.internalAggregatorIntent.approvalSpenderAddress
+      : BSC_UNIFIED_V7_PROFILE.executor,
+    request,
+    plan,
+    executionPlan: execution,
+    route,
+    quotedAt: Date.now(),
+    params: {
+      tokenIn: request.tokenIn,
+      tokenOut: request.tokenOut,
+      amountIn: exactInput ? amountIn : 0n,
+      amountOut: exactInput ? 0n : amountOut,
+      feeMode: 2,
+    },
+    quote: {
+      ok: true,
+      route,
+      amountIn,
+      amountOut,
+      amountOutMin: exactInput ? execution.userAmountOutMin : 0n,
+      requiredAmountIn: exactOutput?.requiredAmountIn ?? amountIn,
+      maxAmountIn: exactOutput?.maxAmountIn ?? amountIn,
+      feeAmount: execution.sourceFeeAmount,
+      feeToken: execution.feeAnchor,
+      candidateCount: 1n,
+      failedCandidateCount: 0n,
+      reason: `0x${'0'.repeat(64)}`,
+    },
+    config: {
+      enabled: true,
+      chainId: 56,
+      chainName: 'BNB Smart Chain',
+      nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+      contracts: {
+        quoteEngine: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+        swapExecutor: BSC_UNIFIED_V7_PROFILE.executor,
+      },
+      defaultSlippageBps: BSC_UNIFIED_V7_PROFILE.defaultSlippageBps,
+      defaultDeadlineSeconds: 0,
+    },
+  };
+  return {
+    sourceId: 'routefi',
+    requestKey,
+    inputAmount: amountIn.toString(),
+    outputAmount: amountOut.toString(),
+    routeLabel,
+    routeTokens,
+    dexType: routeLabel,
+    minReceiveAmount: displayAmountOutMin?.toString(),
+    maxPayAmount: exactOutput?.maxAmountIn.toString(),
+    previewRequest,
+    preview,
+    raw,
+  };
+}

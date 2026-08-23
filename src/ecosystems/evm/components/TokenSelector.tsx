@@ -22,6 +22,7 @@ import {
 import { TokenAvatar } from './TokenAvatar';
 import { TokenAddressLine } from './TokenAddressLine';
 import type { StorageWriteResult } from '../../../shared/storage/local-storage-cache-recovery';
+import { getBscUnifiedHotTokens, isBscUnifiedHotToken } from '../domains/unified/chains/bsc/hot-tokens';
 
 export interface TokenSelectorProps {
   title: string;
@@ -76,6 +77,7 @@ function pinSelectedToken(tokens: readonly Token[], selectedToken?: Token): Toke
 export function TokenSelector(props: TokenSelectorProps) {
   const [query, setQuery] = useState('');
   const [sectionFilter, setSectionFilter] = useState<TokenSectionFilter>('all');
+  const [quickFilter, setQuickFilter] = useState<'common' | 'hot'>('common');
   const [balanceRevision, setBalanceRevision] = useState(0);
   const [importPreview, setImportPreview] = useState<ImportPreview>({ status: 'idle' });
   const [importSaving, setImportSaving] = useState(false);
@@ -84,7 +86,11 @@ export function TokenSelector(props: TokenSelectorProps) {
   const wasOpenRef = useRef(false);
   const sectionSelectionTouchedRef = useRef(false);
   const normalizedQuery = query.trim();
-  const selectorTokens = useMemo(() => mergeCommonTokens(props.chainId, props.tokens), [props.chainId, props.tokens]);
+  const hotTokens = useMemo(() => getBscUnifiedHotTokens(props.chainId), [props.chainId]);
+  const selectorTokens = useMemo(() => {
+    const merged = mergeCommonTokens(props.chainId, [...props.tokens, ...hotTokens]);
+    return merged.filter((token, index) => merged.findIndex((candidate) => tokenKey(candidate) === tokenKey(token)) === index);
+  }, [hotTokens, props.chainId, props.tokens]);
   const pairTokens = useMemo(() => {
     if (!props.pairTokens?.length) return [];
     const available = new Map(selectorTokens.map((token) => [tokenKey(token), token]));
@@ -127,9 +133,12 @@ export function TokenSelector(props: TokenSelectorProps) {
   }, [normalizedQuery, pairTokens, sectionFilter, selectorTokens]);
   const filteredTokens = useMemo(() => filterTokens(sectionTokens, query), [query, sectionTokens]);
   const commonTokens = useMemo(
-    () => getPopularTokens(selectorTokens, props.chainId),
+    () => getPopularTokens(selectorTokens, props.chainId).filter((token) => (
+      props.chainId !== 56 || !isBscUnifiedHotToken(token.address)
+    )),
     [props.chainId, selectorTokens],
   );
+  const quickTokens = quickFilter === 'hot' && hotTokens.length ? hotTokens : commonTokens;
   const sortedTokens = useMemo(() => {
     const sectionSorted = sectionFilter === 'pair'
       ? filteredTokens
@@ -155,6 +164,7 @@ export function TokenSelector(props: TokenSelectorProps) {
       sectionSelectionTouchedRef.current = false;
       setQuery('');
       setSectionFilter(hasPairSection ? 'pair' : 'all');
+      setQuickFilter('common');
       setImportSaving(false);
       setImportSaveError('');
       return;
@@ -240,7 +250,7 @@ export function TokenSelector(props: TokenSelectorProps) {
 
   const toTokenView = (
     token: Token,
-    options: { common?: boolean; balance?: CustomTokenImportProbeResult['balance'] } = {},
+    options: { common?: boolean; forceDefault?: boolean; balance?: CustomTokenImportProbeResult['balance'] } = {},
   ): TokenSelectorTokenRowView => {
     const key = tokenKey(token);
     const balance = balanceSnapshot.balances[key] ?? options.balance;
@@ -254,7 +264,12 @@ export function TokenSelector(props: TokenSelectorProps) {
       imported: token.imported,
       internalListing: token.internalListing,
       selected,
-      avatar: <TokenAvatar token={token} size={options.common ? 'sm' : 'md'} showChainBadge={!options.common} />,
+      avatar: <TokenAvatar
+        token={token}
+        size={options.common ? 'sm' : 'md'}
+        showChainBadge={!options.common}
+        forceDefault={options.forceDefault}
+      />,
       addressLine: <TokenAddressLine address={token.address} nativeLabel={nativeLabel} />,
       balance: props.walletAccount ? balanceText : undefined,
       balanceLoading: props.walletAccount ? showBalanceLoading : false,
@@ -285,7 +300,18 @@ export function TokenSelector(props: TokenSelectorProps) {
       title={props.title}
       query={query}
       searchRef={searchRef}
-      commonTokens={commonTokens.map((token) => toTokenView(token, { common: true }))}
+      commonTokens={quickTokens.map((token) => toTokenView(token, {
+        common: true,
+        forceDefault: isBscUnifiedHotToken(token.address),
+      }))}
+      quickTabs={hotTokens.length ? {
+        activeId: quickFilter,
+        items: [
+          { id: 'common', label: t('Common Tokens') },
+          { id: 'hot', label: t('Hot Tokens') },
+        ],
+        onSelect: (id) => setQuickFilter(id === 'hot' ? 'hot' : 'common'),
+      } : undefined}
       tokens={sortedTokens.map((token) => toTokenView(token))}
       importPreview={importPreviewView()}
       sectionTabs={{

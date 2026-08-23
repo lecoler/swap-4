@@ -27,6 +27,7 @@ export interface SwapTradeDetailsViewProps {
   slippageText: string;
   showSlippage?: boolean;
   slippageAuto?: boolean;
+  slippageAutoFailed?: boolean;
   expanded?: boolean;
   taxRows?: ComponentChildren;
   progress?: SwapTradeDetailsProgressView;
@@ -70,6 +71,7 @@ export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
             <strong class="detail-value">
               {props.slippageText}
               {props.slippageAuto ? <span class="detail-auto-mode">{t('(Auto)')}</span> : null}
+              {props.slippageAutoFailed ? <span class="detail-auto-mode danger">{t('(Auto failed)')}</span> : null}
               {props.onEditSlippage ? (
                 <button class="detail-edit-button" type="button" aria-label={t('Edit max slippage')} onClick={props.onEditSlippage}>
                   <svg class="detail-edit-icon" viewBox="0 0 24 24" aria-hidden="true">

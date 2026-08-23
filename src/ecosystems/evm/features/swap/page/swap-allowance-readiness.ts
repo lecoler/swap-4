@@ -4,6 +4,7 @@ import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/ty
 import type { Address, Token } from '../../../domains/routefi/types';
 import type { SwapAllowanceContext } from '../../../domains/wallet/swap-allowance-snapshot';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
+import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 
 function isAddress(value: string): value is Address {
   return /^0x[0-9a-fA-F]{40}$/.test(value);
@@ -11,6 +12,7 @@ function isAddress(value: string): value is Address {
 
 export function quoteAllowanceSpender(quote: QuoteResult): Address | undefined {
   if (quote.sourceId === 'routefi') {
+    if (isUnifiedV7RawQuote(quote.raw)) return quote.raw.approvalSpender;
     const raw = quote.raw as Partial<RouteFiOnchainRawQuote> | undefined;
     const spender = raw?.config?.enabled ? raw.config.contracts.swapExecutor : undefined;
     return spender && isAddress(spender) ? spender : undefined;

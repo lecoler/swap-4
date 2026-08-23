@@ -4,6 +4,7 @@ import {
   isRouteFiOnchainEnabled,
 } from '../../../domains/routefi/onchain/fee-mode';
 import type { FeeMode, QuoteSide } from '../../../domains/routefi/types';
+import { isBscUnifiedOneSidedPairAllowed } from '../../../domains/unified/chains/bsc/hot-tokens';
 
 export type EditedSide = 'pay' | 'receive';
 export { isRouteFiOnchainEnabled };
@@ -27,6 +28,7 @@ export function resolveRouteFiQuoteFeeModePolicy(
   chainId: number,
   tokenIn: string,
   tokenOut: string,
+  hasParentChildConfig = false,
 ): RouteFiQuoteFeeModePolicy {
   try {
     return {
@@ -34,6 +36,9 @@ export function resolveRouteFiQuoteFeeModePolicy(
       feeMode: inferRouteFiQuoteFeeMode(chainId, tokenIn, tokenOut),
     };
   } catch (error) {
+    if (chainId === 56 && isBscUnifiedOneSidedPairAllowed(tokenIn, tokenOut, hasParentChildConfig)) {
+      return { allowed: true, feeMode: 'FROM_OUTPUT_CONVERT' };
+    }
     if (error instanceof Error && error.message === 'TOKEN_TO_TOKEN_NOT_ALLOWED') {
       return { allowed: false, reason: 'TOKEN_TO_TOKEN_NOT_ALLOWED' };
     }

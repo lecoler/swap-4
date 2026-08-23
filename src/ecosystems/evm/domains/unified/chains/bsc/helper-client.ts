@@ -1,0 +1,181 @@
+import {
+  decodeFunctionResult,
+  encodeFunctionData,
+  type Abi,
+  type Hex,
+} from 'viem';
+import type { AggregateReadItem } from '../../../rpc/aggregate-read-plan';
+import { createRouteFiQuoteRpcClient } from '../../../routefi/onchain/quote-rpc-client';
+import type { Token } from '../../../routefi/types';
+import type { HandlerPoolKind } from '../../../handler/handler-types';
+import {
+  getUnifiedRouteCache,
+  setUnifiedRouteCache,
+  type UnifiedRouteCacheIdentity,
+} from '../../core/route-cache';
+import type { UnifiedExecutionPlan } from '../../core/types';
+import type { RouteFiOnchainRoute as UnifiedRoute } from '../../../routefi/onchain/types';
+import {
+  BSC_POOL_CLASSIFIER_V1_ABI,
+  BSC_TOKEN_PRICE_LENS_V1_ABI,
+} from './helper-abi';
+import { BSC_UNIFIED_V7_PROFILE } from './profile';
+
+interface Classification {
+  kind: number;
+  quoteToken: `0x${string}`;
+  marketState: number;
+  diagnostics: bigint;
+}
+
+interface PriceResult {
+  status: number;
+  source: number;
+  priceUsdMantissa: bigint;
+  priceUsdExponent10: number;
+  hasQuoteComparison: boolean;
+  quoteSpotDeviationBps: bigint;
+  routeOrigin: number;
+  hasDiscoveredPlan: boolean;
+  priceRouteReusable: boolean;
+  discoveredPlan: UnifiedExecutionPlan;
+}
+
+const EMPTY_ROUTE: UnifiedRoute = {
+  legs: [],
+  poolHopCount: 0,
+  routeHash: `0x${'0'.repeat(64)}`,
+};
+
+function poolKind(value: number): HandlerPoolKind {
+  if (value === 1) return 'fourmeme';
+  if (value === 2) return 'openfour';
+  if (value === 3) return 'flap';
+  if (value === 4) return 'cheese';
+  return 'routefi';
+}
+
+function priceKind(value: HandlerPoolKind | undefined): number {
+  if (value === 'fourmeme') return 1;
+  if (value === 'openfour') return 2;
+  if (value === 'flap') return 3;
+  if (value === 'cheese') return 4;
+  return 0;
+}
+
+function scientificPrice(mantissa: bigint, exponent10: number): number | undefined {
+  if (mantissa <= 0n || !Number.isInteger(exponent10)) return undefined;
+  const value = Number(`${mantissa.toString()}e${exponent10}`);
+  return Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function routeIdentity(token: `0x${string}`): UnifiedRouteCacheIdentity {
+  return {
+    chainId: 56,
+    protocolVersion: BSC_UNIFIED_V7_PROFILE.protocolVersion,
+    quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+    executor: BSC_UNIFIED_V7_PROFILE.executor,
+    tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+    tokenOut: token,
+    quoteSide: 'exactIn',
+    mode: 'standard',
+    profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
+    abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
+  };
+}
+
+export function buildBscUnifiedPoolClassificationReadItem(input: {
+  tokens: readonly `0x${string}`[];
+  id?: string;
+  allowFailure?: boolean;
+}): AggregateReadItem<Record<string, HandlerPoolKind>> | undefined {
+  if (!input.tokens.length) return undefined;
+  const tokens = [...new Set(input.tokens.map((address) => address.toLowerCase() as `0x${string}`))].sort();
+  return {
+    id: input.id ?? 'handler.detectTokenPoolTypes',
+    target: BSC_UNIFIED_V7_PROFILE.helpers.poolClassifier,
+    allowFailure: input.allowFailure ?? true,
+    callData: encodeFunctionData({
+      abi: BSC_POOL_CLASSIFIER_V1_ABI,
+      functionName: 'classifyTokens',
+      args: [tokens],
+    }),
+    decode: (returnData: Hex) => {
+      const decoded = decodeFunctionResult({
+        abi: BSC_POOL_CLASSIFIER_V1_ABI,
+        functionName: 'classifyTokens',
+        data: returnData,
+      }) as readonly Classification[];
+      return Object.fromEntries(tokens.map((address, index) => [address, poolKind(decoded[index]?.kind ?? 0)]));
+    },
+  };
+}
+
+export async function classifyBscUnifiedTokens(
+  tokens: readonly `0x${string}`[],
+): Promise<Record<string, HandlerPoolKind>> {
+  const item = buildBscUnifiedPoolClassificationReadItem({ tokens, allowFailure: false });
+  if (!item) return {};
+  const response = await createRouteFiQuoteRpcClient(56).call({
+    to: item.target,
+    data: item.callData,
+    batch: false,
+  });
+  if (!response.data) return {};
+  return item.decode(response.data);
+}
+
+export async function getBscUnifiedTokenPrices(input: {
+  tokens: readonly Token[];
+  poolKinds?: Record<string, HandlerPoolKind>;
+}): Promise<Record<string, number>> {
+  const tokens = [...new Map(input.tokens.map((token) => [token.address.toLowerCase(), token])).values()].slice(0, 2);
+  if (!tokens.length) return {};
+  const requests = await Promise.all(tokens.map(async (token) => {
+    const address = token.address.toLowerCase() as `0x${string}`;
+    const kind = input.poolKinds?.[address];
+    const cached = kind === undefined || kind === 'routefi'
+      ? await getUnifiedRouteCache(routeIdentity(address))
+      : undefined;
+    return {
+      kind: priceKind(kind),
+      token: address,
+      cachedRoute: cached?.plan && 'mainRoute' in cached.plan ? cached.plan.mainRoute : EMPTY_ROUTE,
+    };
+  }));
+  const data = encodeFunctionData({
+    abi: BSC_TOKEN_PRICE_LENS_V1_ABI as Abi,
+    functionName: 'getTokenPrices',
+    args: [BSC_UNIFIED_V7_PROFILE.quoteFacade, requests],
+  });
+  const response = await createRouteFiQuoteRpcClient(56).call({
+    to: BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens,
+    data,
+    gas: 125_000_000n,
+    batch: false,
+  });
+  if (!response.data) return {};
+  const results = decodeFunctionResult({
+    abi: BSC_TOKEN_PRICE_LENS_V1_ABI as Abi,
+    functionName: 'getTokenPrices',
+    data: response.data,
+  }) as readonly PriceResult[];
+  const prices: Record<string, number> = {};
+  await Promise.all(results.map(async (result, index) => {
+    const token = tokens[index];
+    if (!token || result.status !== 1) return;
+    const value = scientificPrice(result.priceUsdMantissa, Number(result.priceUsdExponent10));
+    if (value !== undefined) prices[token.address.toLowerCase()] = value;
+    if (!result.hasDiscoveredPlan || !result.priceRouteReusable || !result.discoveredPlan?.mainRoute?.routeHash) return;
+    const identity = routeIdentity(token.address.toLowerCase() as `0x${string}`);
+    await setUnifiedRouteCache({
+      identity,
+      plan: result.discoveredPlan,
+      routeHash: result.discoveredPlan.mainRoute.routeHash,
+      origin: 'price-lens',
+      lastUsedAt: Date.now(),
+      lastPriceBestDiscoveredAt: Date.now(),
+    });
+  }));
+  return prices;
+}

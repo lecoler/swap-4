@@ -1,0 +1,27 @@
+{
+  "schemaVersion": 1,
+  "chainId": 56,
+  "nativeSampleWei": "1000000000000000",
+  "contracts": {
+    "quoteFacade": "0xA662F14536FAA0Ae87BBAD9e3697c8E74E055825",
+    "executor": "0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755",
+    "wrappedNative": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
+    "bnbUsdOracle": "0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE",
+    "uniswapV4StateView": "0xd13Dd3D6E93f276FAfc9Db9E6BB47C1180aeE0c4",
+    "fourMeme": "0x5c952063c7fc8610FFDB798152D69F0B9550762b",
+    "openFour": "0xebe7b6C1089D9F72aD07f34E36d898e44E5e27f3",
+    "openFourHelper": "0x97DA82f56FEF1A0B974587a48135fa9dA2A4E905",
+    "flap": "0xe2cE6ab80874Fa9Fa2aAE65D277Dd6B8e65C9De0",
+    "cheesePoolManager": "0xD9CcE715619fA9082d21375B6B37A3a0d99138F4"
+  },
+  "tokens": {
+    "usdt": { "address": "0x55d398326f99059fF775485246999027B3197955", "decimals": 18 },
+    "dynamicTax": { "address": "0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a", "decimals": 18 },
+    "ordinaryComplex": { "address": "0xC6Bff31BbFa84d3c05AD61D8Ec47bE8B31517777", "decimals": 18 },
+    "fourMeme": { "address": "0x36a3c3C4cE585467b267593e12c7cF72b04a4444", "kind": 1 },
+    "openFour": { "address": "0x8ac3Cb3497731272dfbd5CA7b7F8CfdE8EeafFff", "kind": 2 },
+    "flap": { "address": "0x324DCF77801ACe7a3449417946398F0D33a97777", "kind": 3 },
+    "cheese": { "address": "0xC1ECb71022d432f2DAdF40851784769491df6666", "kind": 4 },
+    "standard": { "address": "0x55d398326f99059fF775485246999027B3197955", "kind": 0 }
+  }
+}

@@ -186,7 +186,7 @@ const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
 ];
 // Handler tax/Exact Output identity、账户保护以及 BSC 内盘聚合买入只保留轻量 intent、
 // quote-key 与本地保护重投影接线；Profile、ABI、RPC、Route cache 和提交实现仍全部动态加载。
-const EVM_SWAP_CORE_MAX_GZIP_BYTES = 24 * 1024;
+const EVM_SWAP_CORE_MAX_GZIP_BYTES = 25 * 1024;
 const LIQUIDITY_PAGE_MAX_GZIP_BYTES = 15 * 1024;
 const EVM_VIEM_CRYPTO_MAX_GZIP_BYTES = 75 * 1024;
 const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
@@ -206,7 +206,7 @@ const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
 // 的分发元数据均属首屏必要壳层；Handler V2、EVM 榜单快捷购买及 BSC RouteFi 缓存身份
 // 更新引起的 chunk 文件名压缩波动累计只保留 10B 元数据余量，仍禁止 Selector 业务内容、
 // SDK 或其他业务 runtime 回流。
-const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 38_304;
+const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 38_320;
 const SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES = 24 * 1024;
 const INITIAL_CSS_MAX_GZIP_BYTES = 11.5 * 1024;
 const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
@@ -540,7 +540,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && swapPageGzipBytes > EVM_SWAP_CORE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] EVM Swap core exceeded the 24KiB gzip budget.');
+    console.error('[first-screen-runtime] EVM Swap core exceeded the 25KiB gzip budget.');
     process.exit(1);
   }
   if (STRICT && foundForbiddenSwapStaticResources.length) {
@@ -576,7 +576,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && solanaStaticClosureGzipBytes > SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] Solana static closure exceeded the 38,304B gzip budget.');
+    console.error('[first-screen-runtime] Solana static closure exceeded the 38,320B gzip budget.');
     process.exit(1);
   }
   if (STRICT && (!initialCssAsset || initialCssGzipBytes > INITIAL_CSS_MAX_GZIP_BYTES)) {

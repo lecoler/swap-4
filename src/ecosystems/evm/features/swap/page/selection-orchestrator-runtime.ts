@@ -26,6 +26,7 @@ import {
   type SelectionDisplayRateInput,
 } from './selection-display-rate';
 import type { InternalModeInitState } from './swap-page-types';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 
 export { loadRouteFiDisplayRateForSelection };
 export type { SelectionDisplayRateInput };
@@ -119,6 +120,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       input.chainId,
       tokenIn.address,
       tokenOut.address,
+      Boolean(tokenIn.v2Routing || tokenOut.v2Routing),
     );
     const persistedRoutePromise = feeModePolicy.allowed
       ? loadPersistedRouteFiDisplayRateForSelection({
@@ -184,6 +186,11 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       return;
     }
     if (!feeModePolicy.allowed) {
+      input.setSelectionTaxRoutesByToken({});
+      input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
+      return;
+    }
+    if (isUnifiedSwapRuntime(input.chainId)) {
       input.setSelectionTaxRoutesByToken({});
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
       return;

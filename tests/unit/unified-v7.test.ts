@@ -1,0 +1,128 @@
+import { decodeFunctionData } from 'viem';
+import { describe, expect, it } from 'vitest';
+import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { getEvmSwapEngine, isUnifiedSwapChain } from '../../src/ecosystems/evm/domains/unified/core/chain-engine';
+import { buildUnifiedRouteCacheKey } from '../../src/ecosystems/evm/domains/unified/core/route-cache';
+import type { UnifiedExecutionPlan, UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
+import { BSC_UNIFIED_HOT_TOKENS, getBscUnifiedHotTokens } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
+import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
+import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
+import { buildUnifiedV7SwapTx } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/final-quote';
+
+const ACCOUNT = '0x489988D19a52A5a2f450F057F4ADEc9028a70edA' as const;
+const USDT = '0x55d398326f99059fF775485246999027B3197955' as const;
+const ZERO_HASH = `0x${'0'.repeat(64)}` as const;
+const route = { legs: [], poolHopCount: 0, routeHash: ZERO_HASH };
+const plan: UnifiedExecutionPlan = {
+  mainRoute: route,
+  feeRoute: route,
+  feeAnchor: ZERO_ADDRESS,
+  feeSettlement: ZERO_ADDRESS,
+  sourceFeeAmount: 0n,
+  expectedUserAmountOut: 2n,
+  userAmountOutMin: 1n,
+  expectedSettledFee: 0n,
+  feeAmountOutMin: 0n,
+  behaviorFlags: 0n,
+  planHash: ZERO_HASH,
+};
+
+function exactInputRaw(): UnifiedV7RawQuote {
+  return {
+    kind: 'unified-single-plan-v7',
+    profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
+    abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
+    mode: 'standard',
+    quoteSide: 'exactIn',
+    quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+    executor: BSC_UNIFIED_V7_PROFILE.executor,
+    approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
+    request: { tokenIn: ZERO_ADDRESS, tokenOut: USDT, amountIn: 10n, slippageBps: 100 },
+    plan,
+    executionPlan: plan,
+    route,
+    quotedAt: 1,
+    params: { tokenIn: ZERO_ADDRESS, tokenOut: USDT, amountIn: 10n, amountOut: 2n, feeMode: 2 },
+    quote: {
+      ok: true,
+      route,
+      amountIn: 10n,
+      amountOut: 2n,
+      amountOutMin: 1n,
+      requiredAmountIn: 10n,
+      maxAmountIn: 10n,
+      feeAmount: 0n,
+      feeToken: ZERO_ADDRESS,
+      candidateCount: 1n,
+      failedCandidateCount: 0n,
+      reason: ZERO_HASH,
+    },
+    config: {
+      enabled: true,
+      chainId: 56,
+      chainName: 'BSC',
+      nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
+      contracts: {
+        quoteEngine: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+        swapExecutor: BSC_UNIFIED_V7_PROFILE.executor,
+      },
+      defaultSlippageBps: 100,
+      defaultDeadlineSeconds: 300,
+    },
+  };
+}
+
+describe('BSC Unified Single-Plan V7 isolation', () => {
+  it('only migrates BSC and leaves expansion slots for other EVM chains', () => {
+    expect(getEvmSwapEngine(56)).toBe('unified');
+    expect(isUnifiedSwapChain(56)).toBe(true);
+    for (const chainId of [1, 42161, 8453, 196, 202105]) {
+      expect(getEvmSwapEngine(chainId)).toBe('legacy');
+      expect(isUnifiedSwapChain(chainId)).toBe(false);
+    }
+  });
+
+  it('namespaces a route by chain, deployment, side, mode and adapter revisions', () => {
+    const identity = {
+      chainId: 56,
+      protocolVersion: BSC_UNIFIED_V7_PROFILE.protocolVersion,
+      quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+      executor: BSC_UNIFIED_V7_PROFILE.executor,
+      tokenIn: ZERO_ADDRESS as `0x${string}`,
+      tokenOut: USDT,
+      quoteSide: 'exactIn' as const,
+      mode: 'standard' as const,
+      profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
+      abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
+    };
+    const bscKey = buildUnifiedRouteCacheKey(identity);
+    expect(buildUnifiedRouteCacheKey({ ...identity, chainId: 8453 })).not.toBe(bscKey);
+    expect(buildUnifiedRouteCacheKey({ ...identity, quoteSide: 'exactOut' })).not.toBe(bscKey);
+    expect(buildUnifiedRouteCacheKey({ ...identity, mode: 'parent-child' })).not.toBe(bscKey);
+    expect(buildUnifiedRouteCacheKey({ ...identity, quoteFacade: ACCOUNT })).not.toBe(bscKey);
+  });
+
+  it('keeps the 16 verified hot tokens BSC-only and keeps FIST in hot tokens', () => {
+    expect(BSC_UNIFIED_HOT_TOKENS).toHaveLength(16);
+    expect(BSC_UNIFIED_HOT_TOKENS.find((token) => token.symbol === 'FIST')).toMatchObject({ decimals: 6 });
+    expect(getBscUnifiedHotTokens(1)).toEqual([]);
+  });
+
+  it('encodes the V7 executor with the exact returned plan and native value', () => {
+    const raw = exactInputRaw();
+    const tx = buildUnifiedV7SwapTx(
+      raw,
+      { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 },
+      ACCOUNT,
+    );
+    expect(tx.to).toBe(BSC_UNIFIED_V7_PROFILE.executor);
+    expect(tx.value).toBe('10');
+    const decoded = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, data: tx.data });
+    expect(decoded.functionName).toBe('swapExactInputV7');
+    expect(decoded.args?.[0]).toEqual(raw.request);
+    expect(decoded.args?.[1]).toEqual(raw.plan);
+    expect(decoded.args?.[2]).toBe(ACCOUNT);
+    expect(decoded.args?.[3]).toBe(1n);
+    expect(decoded.args?.[4]).toBe(8_000_000n);
+  });
+});

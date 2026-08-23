@@ -17,6 +17,7 @@ import { SwapTradeDetailsView, type SwapTradeDetailsRowView } from '../../../sha
 import { computeExactInputAmountOutMin } from '../domains/quotes/exact-input-min-receive';
 import { isRouteFiOnchainRawQuote } from '../domains/routefi/onchain/quote-shape';
 import { resolveAdditionalTokenTaxBps } from './additional-token-tax';
+import { isUnifiedSwapRuntime } from '../domains/unified/core/chain-engine';
 
 interface QuoteDetailsProps {
   chainId?: number;
@@ -29,6 +30,7 @@ interface QuoteDetailsProps {
   priceRefreshKey?: number;
   slippageBps: number;
   slippageAuto?: boolean;
+  slippageAutoFailed?: boolean;
   routeFiState?: readonly [
     exactInput: boolean,
     loading: boolean,
@@ -88,14 +90,34 @@ function TaxPill(props: { kind: 'buy' | 'sell' | 'transfer'; label: string; valu
   );
 }
 
-function TaxPills(props: { result?: HandlerTaxResult | null; loading?: boolean; showEmpty?: boolean }) {
+function TaxPills(props: {
+  result?: HandlerTaxResult | null;
+  loading?: boolean;
+  showEmpty?: boolean;
+  pairLabel?: string;
+  hideTransfer?: boolean;
+}) {
   if (!props.result && !props.showEmpty) return props.loading ? <LoadingInline label={t('Checking tax')} /> : null;
   const emptyValue = '-';
+  if (props.pairLabel) {
+    return (
+      <span class={`tax-pill-row${props.result?.status === 'failed' ? ' tax-pill-row-failed' : ''}`}>
+        <TaxPill
+          kind="buy"
+          label={props.pairLabel}
+          value={props.result ? formatOptionalTaxBps(props.result.buyTaxBps) : emptyValue}
+        />
+        {props.loading ? <LoadingInline label={t('Checking tax')} /> : null}
+      </span>
+    );
+  }
   return (
     <span class={`tax-pill-row${props.result?.status === 'failed' ? ' tax-pill-row-failed' : ''}`}>
       <TaxPill kind="buy" label={t('Buy')} value={props.result ? formatOptionalTaxBps(props.result.buyTaxBps) : emptyValue} />
       <TaxPill kind="sell" label={t('Sell')} value={props.result ? formatOptionalTaxBps(props.result.sellTaxBps) : emptyValue} />
-      <TaxPill kind="transfer" label={t('Transfer')} value={props.result ? formatOptionalTaxBps(props.result.transferTaxBps) : emptyValue} />
+      {!props.hideTransfer ? (
+        <TaxPill kind="transfer" label={t('Transfer')} value={props.result ? formatOptionalTaxBps(props.result.transferTaxBps) : emptyValue} />
+      ) : null}
       {props.loading ? <LoadingInline label={t('Checking tax')} /> : null}
     </span>
   );
@@ -245,6 +267,9 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     : undefined;
   const showHandlerTax = Boolean(routeFi || props.taxLoading || props.taxDetails);
   const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails) : undefined;
+  const unifiedV7Quote = (props.quoteResult?.raw as { kind?: string } | undefined)?.kind === 'unified-single-plan-v7'
+    || preview?.source === 'unified-single-plan-v7'
+    || (props.chainId !== undefined && isUnifiedSwapRuntime(props.chainId));
   const additionalTokenTaxBps = props.routeFiState?.[2] && props.routeFiState[3]
     ? resolveAdditionalTokenTaxBps({
         legacyAuto: props.routeFiState[2],
@@ -304,7 +329,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
           <div class="detail-row">
             <span>{t('Tax')}</span>
             <strong class="detail-value handler-tax-value">
-              <TaxPills result={internalTaxResult} />
+              <TaxPills result={internalTaxResult} hideTransfer />
             </strong>
           </div>
         ) : null}
@@ -316,6 +341,9 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                 result={props.taxDetails}
                 loading={Boolean(props.taxLoading || (routeFiLoading && !props.taxDetails))}
                 showEmpty={routeFi}
+                pairLabel={unifiedV7Quote && tokenIn && tokenOut
+                  ? `${tokenIn.symbol}→${tokenOut.symbol}`
+                  : undefined}
               />
             </strong>
           </div>
@@ -346,6 +374,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       slippageText={formatPercentFromBps(props.slippageBps)}
       showSlippage={!isNativeWrapQuote}
       slippageAuto={props.slippageAuto}
+      slippageAutoFailed={props.slippageAutoFailed}
       expanded={hasExpandedDetails}
       taxRows={taxRows}
       progress={

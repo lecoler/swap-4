@@ -1,0 +1,31 @@
+import type { Address } from '../../../routefi/types';
+
+export const BSC_UNIFIED_V7_PROFILE = {
+  chainId: 56,
+  protocolFamily: 'unified',
+  protocolVersion: 'single-plan-v7',
+  profileRevision: 'bsc-single-plan-v7-20260824',
+  abiAdapterRevision: 'single-plan-v7-r1',
+  quoteFacade: '0xA662F14536FAA0Ae87BBAD9e3697c8E74E055825' as Address,
+  executor: '0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755' as Address,
+  wrappedNative: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' as Address,
+  childRouter: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4' as Address,
+  internalAdapter: '0x720C2f2bB38844081B08DCFBCE70DBB3DC777323' as Address,
+  attemptGasLimit: 8_000_000n,
+  defaultSlippageBps: 100,
+  historicalSpenders: ['0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4'] as readonly Address[],
+  helpers: {
+    poolClassifier: '0x0A42Dad2730072027E416fB744Acec54dDF969Aa' as Address,
+    tokenPriceLens: '0xcdEc12779B698983a20E3E2022e0DEa7c840772D' as Address,
+    taxSimulator: '0x9a0Fa028a708923E08727f50936F6831C823F1C4' as Address,
+    runtimeHashes: {
+      poolClassifier: '0x686e2a97f67014b1256fd3f116fe41a91cadb64e6e21ec6671515fa9693fbb68',
+      tokenPriceLens: '0xb11b19b0f23086596907dcea5f2d33404e90fc5b0457ac41a19bedcbaf7a4972',
+      taxSimulator: '0x61684abbf65737a1e140adb92500fd3884f5e74d1f32f36e58a9a62298e65144',
+    },
+  },
+} as const;
+
+export function isBscUnifiedV7Chain(chainId: number): chainId is 56 {
+  return chainId === BSC_UNIFIED_V7_PROFILE.chainId;
+}
