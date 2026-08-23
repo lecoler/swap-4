@@ -389,7 +389,6 @@ export async function runQuotedStandardSubmit(
     if (
       submitIntent === 'swap'
       && input.batchGasSavingEnabled
-      && !resolvedFinalQuote.swapTx.estimateGasFallback
     ) {
       const batchSupported = await loadAtomicBatchSupport(activeWallet);
       if (batchSupported) {

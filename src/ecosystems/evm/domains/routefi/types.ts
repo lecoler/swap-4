@@ -90,11 +90,6 @@ export interface TxPayload {
   maxFeePerGas?: string;
   maxPriorityFeePerGas?: string;
   nonce?: string;
-  /** 仅在 gas 模拟返回指定自定义 error selector 时使用的预广播 calldata 回退。 */
-  estimateGasFallback?: {
-    onRevertSelector: `0x${string}`;
-    data: `0x${string}`;
-  };
 }
 
 export interface FinalQuote {

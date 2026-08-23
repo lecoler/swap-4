@@ -84,7 +84,7 @@ describe('Cheese final trade plan', () => {
     readAllowanceMock.mockReset();
   });
 
-  it('builds a native buy with the graduate method and an exact custom-error fallback', async () => {
+  it('builds a native buy with the graduate method as the only execution calldata', async () => {
     const finalQuote = await buildInternalFinalQuote({
       chainId: 56,
       quote: quote({ quoteToken: bnb, isSell: false }),
@@ -92,18 +92,12 @@ describe('Cheese final trade plan', () => {
       account,
     });
     const primary = decodeFunctionData({ abi: cheeseTradeAbi, data: finalQuote.swapTx.data });
-    const fallback = decodeFunctionData({
-      abi: cheeseTradeAbi,
-      data: finalQuote.swapTx.estimateGasFallback!.data,
-    });
 
     expect(finalQuote.needApprove).toBe(false);
     expect(finalQuote.swapTx.to).toBe(getCheeseContracts(56)?.contract);
     expect(finalQuote.swapTx.value).toBe('100');
     expect(primary.functionName).toBe('buyBondingCurveAndGraduate');
     expect(primary.args).toEqual([fundManager, 100n, 198n]);
-    expect(fallback.functionName).toBe('buyBondingCurve');
-    expect(fallback.args).toEqual([fundManager, 100n, 198n]);
   });
 
   it('approves the exact ERC20 quote token to PoolManager and sends no native value', async () => {
@@ -149,7 +143,6 @@ describe('Cheese final trade plan', () => {
     expect(finalQuote.needApprove).toBe(true);
     expect(finalQuote.approval?.spender).toBe(getCheeseContracts(56)?.contract);
     expect(finalQuote.swapTx.value).toBeUndefined();
-    expect(finalQuote.swapTx.estimateGasFallback).toBeUndefined();
     expect(trade.functionName).toBe('sellBondingCurve');
     expect(trade.args).toEqual([fundManager, 100n, 198n]);
   });

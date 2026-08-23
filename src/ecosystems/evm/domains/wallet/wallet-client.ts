@@ -27,11 +27,14 @@ export function createSelectedWalletClient(state: WalletState) {
   return Object.assign(client, actions) as SelectedWalletClient;
 }
 
-export function createSelectedWalletPublicClient(state: WalletState) {
+export function createSelectedWalletPublicClient(
+  state: WalletState,
+  transportOptions?: { retryCount?: number },
+) {
   const chain = toViemChain(getChain(state.chainId));
   const client = createClient({
     chain,
-    transport: custom(state.provider),
+    transport: custom(state.provider, transportOptions),
   });
   const actions: SelectedWalletPublicActions = {
     estimateGas: (parameters) => estimateGas(client, parameters),

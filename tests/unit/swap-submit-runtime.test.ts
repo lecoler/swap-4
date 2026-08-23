@@ -320,10 +320,10 @@ describe('swap submit runtime RouteFi fast path', () => {
       approvalMode: 'exact',
     }));
     expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
-      fallbackEstimateGas: expect.any(Function),
       gasPriceWei: '5000000000',
       tx: swapTx,
     }));
+    expect(prepareRouteFiTransactionMock.mock.calls[0]?.[0]).not.toHaveProperty('fallbackEstimateGas');
     expect(submitSwapTxMock).toHaveBeenCalledWith(wallet, { ...finalQuote, swapTx: preparedSwapTx });
   });
 
@@ -662,7 +662,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(onTradeRecorded).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'success' }));
   });
 
-  it('requests one executable quote retry when estimateGas reveals stale execution state', async () => {
+  it('surfaces a legacy RouteFi estimate failure without refreshing its quote', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
@@ -686,13 +686,15 @@ describe('swap submit runtime RouteFi fast path', () => {
       setStatus,
     }));
 
-    expect(outcome).toBe('quote-retry');
+    expect(outcome).toBeUndefined();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
-    expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
-    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
-    expect(setError).toHaveBeenLastCalledWith('');
-    expect(requestExecutableQuoteRefresh).toHaveBeenCalledWith(executableQuoteKey);
+    expect(setExecutablePreviewKey).not.toHaveBeenCalledWith('');
+    expect(setStatus).toHaveBeenLastCalledWith('error');
+    expect(setError).toHaveBeenLastCalledWith(
+      '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
+    );
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
 
   it('surfaces a repeated stale execution failure without entering another automatic retry', async () => {
@@ -726,7 +728,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(setError).toHaveBeenLastCalledWith(
       '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
     );
-    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
 
   it('surfaces a Unified V7 estimate failure immediately without quote or tax retry', async () => {
@@ -734,7 +736,6 @@ describe('swap submit runtime RouteFi fast path', () => {
     const quote = unifiedV7Quote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'unified-v7-quote-key', needApprove: false, swapTx };
     const requestExecutableQuoteRefresh = vi.fn();
-    const recoverHandlerTaxAfterGasFailure = vi.fn(async () => true);
     const setError = vi.fn();
     const setStatus = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
@@ -761,24 +762,20 @@ describe('swap submit runtime RouteFi fast path', () => {
     const outcome = await runSwapSubmit(buildInput({
       quoteResult: quote,
       preview,
-      recoverHandlerTaxAfterGasFailure,
       requestExecutableQuoteRefresh,
       setError,
       setStatus,
     }));
 
     expect(outcome).toBeUndefined();
-    expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
-      fallbackEstimateGas: undefined,
-    }));
-    expect(recoverHandlerTaxAfterGasFailure).not.toHaveBeenCalled();
+    expect(prepareRouteFiTransactionMock.mock.calls[0]?.[0]).not.toHaveProperty('fallbackEstimateGas');
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
     expect(setStatus).toHaveBeenLastCalledWith('error');
     expect(setError).toHaveBeenLastCalledWith(expect.stringContaining('PlanExecutionFailed'));
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 
-  it('automatically refreshes the executable quote after a transient rpc failure', async () => {
+  it('surfaces a transient estimate RPC failure without refreshing its quote', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
@@ -803,9 +800,9 @@ describe('swap submit runtime RouteFi fast path', () => {
       setExecutablePreviewKey,
     }));
 
-    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
-    expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
-    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(setStatus).toHaveBeenLastCalledWith('error');
+    expect(setExecutablePreviewKey).not.toHaveBeenCalledWith('');
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 
@@ -1017,11 +1014,12 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(input.requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
-  it('returns a single tax retry signal when an in-flight tax refresh changes execution readiness', async () => {
+  it('does not retry tax recovery after a gas estimation failure', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
-    const recoverHandlerTaxAfterGasFailure = vi.fn(async () => true);
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setStatus = vi.fn();
     const setError = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
@@ -1032,13 +1030,15 @@ describe('swap submit runtime RouteFi fast path', () => {
     const outcome = await runSwapSubmit(buildInput({
       quoteResult: quote,
       preview,
-      recoverHandlerTaxAfterGasFailure,
+      requestExecutableQuoteRefresh,
       setError,
+      setStatus,
     }));
 
-    expect(outcome).toBe('tax-retry');
-    expect(recoverHandlerTaxAfterGasFailure).toHaveBeenCalledOnce();
-    expect(setError).not.toHaveBeenCalledWith('Gas 预估失败，请重试。');
+    expect(outcome).toBeUndefined();
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenLastCalledWith('error');
+    expect(setError).toHaveBeenCalled();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 
@@ -1065,8 +1065,8 @@ describe('swap submit runtime RouteFi fast path', () => {
 
     expect(submitSwapTxMock).not.toHaveBeenCalled();
     expect(refreshAllowanceReadyMock).not.toHaveBeenCalled();
-    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
-    expect(setError).toHaveBeenCalledWith('最终报价无效，请重新报价。');
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
+    expect(setError).toHaveBeenCalled();
   });
 
   it('opens the precise RouteFi approval request even while swap-only account protection is stale', async () => {

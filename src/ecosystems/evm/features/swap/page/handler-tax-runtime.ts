@@ -47,33 +47,14 @@ export interface RouteFiPairHandlerTaxInput {
   onRefresh?: (result: HandlerTaxResult) => void;
 }
 
-interface PairTaxRequestState {
-  promise: Promise<HandlerTaxResult>;
-  pending: boolean;
-}
-
-const pairTaxRequests = new Map<string, PairTaxRequestState>();
+const pairTaxRequests = new Map<string, Promise<HandlerTaxResult>>();
 
 function registerPairTaxRequest(key: string, promise: Promise<HandlerTaxResult>): void {
-  const state: PairTaxRequestState = { promise, pending: true };
-  pairTaxRequests.set(key, state);
-  void promise.then(
-    () => {
-      if (pairTaxRequests.get(key) === state) state.pending = false;
-    },
-    () => {
-      if (pairTaxRequests.get(key) === state) state.pending = false;
-    },
-  );
+  pairTaxRequests.set(key, promise);
 }
 
 export function waitForRouteFiPairHandlerTax(requestKey: string): Promise<HandlerTaxResult> | undefined {
-  return pairTaxRequests.get(requestKey)?.promise;
-}
-
-export function waitForPendingRouteFiPairHandlerTax(requestKey: string): Promise<HandlerTaxResult> | undefined {
-  const state = pairTaxRequests.get(requestKey);
-  return state?.pending ? state.promise : undefined;
+  return pairTaxRequests.get(requestKey);
 }
 
 async function combineRouteFiPairTax(

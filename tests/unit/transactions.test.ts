@@ -128,10 +128,9 @@ describe('wallet transactions', () => {
     expect(order).toEqual(['estimate', 'wallet-request', 'send']);
   });
 
-  it('broadcasts the simulated fallback calldata on BSC transactions', async () => {
+  it('surfaces gas estimation failure without retrying alternate calldata', async () => {
     const sent: unknown[] = [];
     const estimatedData: unknown[] = [];
-    const selector = '0xdeadbeef' as const;
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
@@ -141,10 +140,7 @@ describe('wallet transactions', () => {
             ? (request as { data?: unknown }).data
             : undefined;
           estimatedData.push(data);
-          if (data === '0x1234') {
-            throw Object.assign(new Error('execution reverted'), { code: 3, data: `${selector}00` });
-          }
-          return '0x186a0' as T;
+          throw Object.assign(new Error('execution reverted'), { code: 3, data: '0xdeadbeef00' });
         }
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
@@ -165,14 +161,12 @@ describe('wallet transactions', () => {
       swapTx: {
         to: '0x3333333333333333333333333333333333333333',
         data: '0x1234',
-        estimateGasFallback: { onRevertSelector: selector, data: '0x5678' },
       },
     };
 
-    await expect(submitSwapTx(wallet, quote)).resolves.toBe(`0x${'4'.repeat(64)}`);
-    expect(estimatedData).toContain('0x1234');
-    expect(estimatedData).toContain('0x5678');
-    expect(sent).toEqual([expect.objectContaining({ data: '0x5678' })]);
+    await expect(submitSwapTx(wallet, quote)).rejects.toThrow('execution reverted');
+    expect(estimatedData).toEqual(['0x1234']);
+    expect(sent).toEqual([]);
   });
 
   it('does not force an unsafe 21000 gas limit for contract swap calls', async () => {

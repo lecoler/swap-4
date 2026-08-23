@@ -291,7 +291,7 @@ describe('liquidity transactions', () => {
     expect(sent[0]).toMatchObject({ gas: '0x3a980' });
   });
 
-  it('refreshes default gas and retries once when an Arbitrum base fee overtakes the snapshot', async () => {
+  it('surfaces an Arbitrum gas estimate failure without refreshing and retrying', async () => {
     const sent: unknown[] = [];
     const estimated: unknown[] = [];
     const provider: Eip1193Provider = {
@@ -300,12 +300,9 @@ describe('liquidity transactions', () => {
         if (method === 'eth_estimateGas') {
           const request = Array.isArray(params) ? params[0] : params;
           estimated.push(request);
-          if (refreshIndex === 1) {
-            throw new Error(
-              'max fee per gas less than block base fee: maxFeePerGas: 20140000 baseFee: 20540000',
-            );
-          }
-          return '0x30d40' as T;
+          throw new Error(
+            'max fee per gas less than block base fee: maxFeePerGas: 20140000 baseFee: 20540000',
+          );
         }
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
@@ -324,15 +321,12 @@ describe('liquidity transactions', () => {
 
     await expect(submitLiquidityTx(arbitrumWalletWithProvider(provider), tx, {
       refreshGasPriceWei: async () => refreshedGasPrices[refreshIndex++],
-    })).resolves.toBe(`0x${'e'.repeat(64)}`);
+    })).rejects.toThrow('max fee per gas less than block base fee');
 
-    expect(refreshIndex).toBe(2);
+    expect(refreshIndex).toBe(1);
+    expect(estimated).toHaveLength(1);
     expect(estimated[0]).toMatchObject({ gasPrice: '0x1334fe0' });
-    expect(estimated[estimated.length - 1]).toMatchObject({ gasPrice: '0x1406f40' });
-    expect(sent[0]).toMatchObject({
-      gasPrice: '0x1406f40',
-      gas: '0x3a980',
-    });
+    expect(sent).toEqual([]);
   });
 
   it('passes gas overrides through the approval wrapper when no approvals are needed', async () => {

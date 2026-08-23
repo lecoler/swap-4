@@ -12,7 +12,7 @@
 
 - 仅升级 BSC Mainnet（Chain ID `56`）。
 - Unified V7 接管普通币交易、子母币交易，以及 FourMeme、OpenFour、Flap、Cheese 内盘交易。
-- 其他 EVM 链继续使用现有交易、Handler、缓存、授权和提交体系。
+- 其他 EVM 链继续使用现有交易、Handler、缓存和授权体系；仅共享“Gas 预估失败不重试”提交规则，不切换其报价或交易实现。
 - BSC 稳定后，其他 EVM 链按链级 Profile 逐步迁入同一个 Unified 领域目录；全部迁移完成前不删除旧体系。
 
 ### 1.2 不做事项
@@ -21,7 +21,7 @@
 - 不让 `UnifiedTaxSimulatorV1` 处理内盘税率；内盘继续使用平台官方税率。
 - 不广播用户真实 swap、approve 或撤销授权交易；交易验收止于最终 `eth_estimateGas`。
 - 不公开验证三个辅助合约源码。
-- 不修改其他 EVM 链的运行路径或缓存数据。
+- 不修改其他 EVM 链的报价、交易路由或缓存数据；全 EVM 共用的 Gas 预估单次执行规则除外。
 
 ## 2. 已冻结的业务规则
 
@@ -48,7 +48,7 @@
 | 内盘税率 | 保留买/卖两项官方税率；不展示转账税，不调用 Simulator |
 | 普通/子母币税率 | 只展示 V7 未覆盖的额外残差百分比，不再重复展示 `A→B` 文案 |
 | 常用/热门代币 | 使用按代币简称自适应宽度的紧凑胶囊并随容器自然换行，不写死四等分；头像固定 `28×28px`，胶囊高度、间距与 `12px` 字号以头像尺寸协调；保持独立 Tab、热门清单和现有选择规则 |
-| 最终预执行 | 点击交易只对最终 calldata 执行一次 `eth_estimateGas`；不新增同 calldata 的额外 `eth_call`，V7 预估失败后不切换公共 RPC、不刷新报价、不等待税率并重试，直接解析并展示该次失败 |
+| 最终预执行 | 所有 EVM 链点击交易只对最终 calldata 执行一次 `eth_estimateGas`；不新增同 calldata 的额外 `eth_call`。授权或 Swap 的预估失败后均不切换公共 RPC、不替换 calldata、不刷新报价、不等待税率并重试，直接解析并展示该次失败 |
 | 授权不足 | 沿用当前项目精准/无限授权、必要时 `approve(0)`、EIP-7702/钱包原子调用能力与 receipt 后续流程 |
 | 失败处理 | 不执行任何交易回退，直接展示解析后的失败原因 |
 
@@ -225,14 +225,14 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - 内盘只显示买/卖官方税率。
 - 用户可见预估数量始终来自 V7 的 expected 值；保护值单独展示。
 - V7 税率模拟仅用于自动滑点来源，进行中、超时或失败均不得阻塞点击交易；当前可执行报价有效时直接进入最终 Gas 预估。
-- V7 合约 error、RPC error 和最终 gas estimate error 使用现有错误解析，但最终 `eth_estimateGas` 不执行节点 fallback 或自动报价/税率重试，也不切换交易协议。`PlanExecutionFailed(bytes4,bytes32)` 必须展示错误名、内部 selector 与 failure hash。后台报价过期刷新成功只清除报价自身的瞬时错误，不得清除交易按钮下方已经展示的提交错误。
+- V7 合约 error、RPC error 和最终 gas estimate error 使用现有错误解析。全 EVM 最终 `eth_estimateGas` 均不执行节点 fallback、替换 calldata 或自动报价/税率重试，也不切换交易协议。`PlanExecutionFailed(bytes4,bytes32)` 必须展示错误名、内部 selector 与 failure hash。后台报价过期刷新成功只清除报价自身的瞬时错误，不得清除交易按钮下方已经展示的提交错误。
 
 ## 7. 授权与提交
 
 - BSC Unified allowance key 加入 chain、Profile、owner、token、spender，不能读取旧 spender 快照作为 V7 已授权依据。
 - 授权不足时沿用当前项目逻辑：精准/无限授权、必要时 approve(0)、receipt 后刷新，再执行 swap。
 - 钱包支持原子调用且满足当前门禁时，允许 `[approve(0)?, approve, swap]` 合并；需要真实账户动态滑点时先完成独立授权，再模拟和 swap。
-- 点击交易前仅以最终 `from/to/data/value/gasPrice` 调用 `eth_estimateGas`；成功只代表当前区块状态下交易可估算，不广播交易。
+- 点击交易前仅以最终 `from/to/data/value/gasPrice` 调用一次 `eth_estimateGas`；该规则覆盖 BSC V7、其他 EVM 链、授权与 Swap。失败直接提示，不切换节点、不替换 calldata、不触发报价或税率重试；成功只代表当前区块状态下交易可估算，不广播交易。
 - 所有失败均停止当前交易并提示，不切换旧体系。
 
 ## 8. 已完成验证

@@ -1,4 +1,4 @@
-import { encodeFunctionData, toFunctionSelector } from 'viem';
+import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
 import { t } from '../../../../../shared/i18n';
@@ -26,8 +26,6 @@ import { buildErc20ApprovalTransaction } from '../../wallet/approval-transaction
 import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../wallet/swap-approval-mode';
 
 type InternalRawQuote = FourMemeRawQuote | FlapRawQuote | OpenFourRawQuote | CheeseRawQuote;
-
-const AUTO_FINALIZE_ABORTED_SELECTOR = toFunctionSelector('AutoFinalizeAborted()');
 
 interface BuildInternalFinalQuoteOptions {
   chainId: number;
@@ -340,14 +338,6 @@ function buildCheeseSwapTx(
       args,
     }),
     value: isNativeToken(inputToken) ? raw.inputAmount.toString() : undefined,
-    estimateGasFallback: {
-      onRevertSelector: AUTO_FINALIZE_ABORTED_SELECTOR,
-      data: encodeFunctionData({
-        abi: cheeseTradeAbi,
-        functionName: 'buyBondingCurve',
-        args,
-      }),
-    },
   };
 }
 

@@ -8,7 +8,6 @@ import { resolveSubmittedGasLimit, toOptionalBigInt } from '../../domains/wallet
 import type { LiquidityTxPlan } from './types';
 import { shouldEstimateLiquidityContractGas } from './config/dex-config';
 import { resolveErc20ApprovalAmounts } from '../../domains/wallet/approval-policy';
-import { isGasPriceBelowNetworkRequirementError } from '../../../../shared/errors/onchain-error';
 import { getChain } from '../../config/chains';
 import { sendLegacyWalletTransaction } from '../../domains/wallet/legacy-transaction';
 import type { TxPayload } from '../../domains/routefi/types';
@@ -66,7 +65,7 @@ async function submitLiquidityTxOnce(
   }
 
   const txPayload = toLiquidityTxPayload(resolvedTx);
-  // 所有非批量流动性方法共用钱包优先、公共 RPC 基础设施回退和 20% GasLimit 余量。
+  // 所有非批量流动性方法只使用选中钱包执行一次预估，并统一增加 20% GasLimit 余量。
   const preparedTx = shouldEstimateLiquidityContractGas(state.chainId) && txPayload.data !== '0x'
     ? await prepareEvmTransactionForSubmission(state, txPayload)
     : txPayload;
@@ -100,18 +99,11 @@ export async function submitLiquidityTx(
   tx: LiquidityTxPlan,
   options: SubmitLiquidityTxOptions = {},
 ): Promise<`0x${string}`> {
-  const submit = async () => submitLiquidityTxOnce(
+  return submitLiquidityTxOnce(
     state,
     tx,
     await resolveLiquidityGasOverrides(options),
   );
-  try {
-    return await submit();
-  } catch (error) {
-    if (!options.refreshGasPriceWei || !isGasPriceBelowNetworkRequirementError(error)) throw error;
-    // 明确的低 fee cap 表示首笔没有广播成功；刷新后只重试一次，避免重复交易风险。
-    return submit();
-  }
 }
 
 export function waitForLiquidityTxReceipt(

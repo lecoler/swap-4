@@ -1,7 +1,6 @@
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import type { TxPayload } from '../types';
 import { bufferRouteFiGasLimit } from './submit-policy';
-import { isEvmEstimateGasInfrastructureError } from '../../wallet/transaction-preflight';
 
 export type RouteFiSubmitPrecheckStage = 'gas-price' | 'estimate-gas';
 
@@ -33,7 +32,6 @@ export interface PrepareRouteFiTransactionInput {
   account: `0x${string}`;
   tx: TxPayload;
   gasPriceWei: string;
-  fallbackEstimateGas?: (input: RouteFiEstimateGasInput) => Promise<bigint>;
 }
 
 function txValue(tx: TxPayload): bigint {
@@ -69,10 +67,6 @@ function summarizeDevError(error: unknown, depth = 0): Record<string, unknown> {
   if (typeof value?.code === 'string' || typeof value?.code === 'number') summary.code = value.code;
   if (depth < 2 && value?.cause !== undefined) summary.cause = summarizeDevError(value.cause, depth + 1);
   return summary;
-}
-
-export function isRouteFiEstimateGasFallbackError(error: unknown): boolean {
-  return isEvmEstimateGasInfrastructureError(error);
 }
 
 export async function prepareRouteFiTransaction(input: PrepareRouteFiTransactionInput): Promise<TxPayload> {
@@ -112,22 +106,7 @@ export async function prepareRouteFiTransaction(input: PrepareRouteFiTransaction
         'error',
       );
     }
-    if (!input.fallbackEstimateGas || !isRouteFiEstimateGasFallbackError(error)) {
-      throw new RouteFiSubmitPrecheckError('estimate-gas', 'ROUTEFI_ESTIMATE_GAS_FAILED', error);
-    }
-    try {
-      estimatedGas = await input.fallbackEstimateGas(executionPayload);
-      if (__DEV_EVENT_LOG__) {
-        logDevEvent('routefi-submit', 'estimate-gas:fallback-success', () => ({
-          method: 'eth_estimateGas',
-          account: input.account,
-          to: input.tx.to,
-          selector: input.tx.data.slice(0, 10),
-        }));
-      }
-    } catch (fallbackError) {
-      throw new RouteFiSubmitPrecheckError('estimate-gas', 'ROUTEFI_ESTIMATE_GAS_FAILED', fallbackError);
-    }
+    throw new RouteFiSubmitPrecheckError('estimate-gas', 'ROUTEFI_ESTIMATE_GAS_FAILED', error);
   }
 
   return {

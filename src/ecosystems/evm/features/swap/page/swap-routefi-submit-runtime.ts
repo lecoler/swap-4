@@ -7,9 +7,7 @@ import type { Address, PreviewQuote } from '../../../domains/routefi/types';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
 import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import {
-  isRouteFiEstimateGasFallbackError,
   prepareRouteFiTransaction,
-  type RouteFiEstimateGasInput,
   type RouteFiSubmitPublicClient,
 } from '../../../domains/routefi/onchain/submit-precheck';
 import { submitRouteFiAtomicBatch, waitForRouteFiAtomicBatchStatus } from '../../../domains/routefi/onchain/batch-submit';
@@ -58,29 +56,7 @@ function routeFiTrackingId(kind: 'approval' | 'batch', chainId: number, referenc
 }
 
 function routeFiPublicClient(wallet: WalletState): RouteFiSubmitPublicClient {
-  return createSelectedWalletPublicClient(wallet) as unknown as RouteFiSubmitPublicClient;
-}
-
-async function estimateRouteFiGasWithPublicFallback(
-  chainId: number,
-  estimateInput: RouteFiEstimateGasInput,
-): Promise<bigint> {
-  const [{ createPublicReadEndpointClient }, { getSelectedRpcEndpoints }] = await Promise.all([
-    import('../../../domains/rpc/public-read-client'),
-    import('../../../domains/rpc/rpc-selector'),
-  ]);
-  const endpoints = getSelectedRpcEndpoints(chainId)
-    .filter((endpoint) => !endpoint.disabled && Boolean(endpoint.url));
-  let firstFailure: unknown;
-  for (const endpoint of endpoints) {
-    try {
-      return await createPublicReadEndpointClient(endpoint).estimateGas(estimateInput);
-    } catch (error) {
-      if (!isRouteFiEstimateGasFallbackError(error)) throw error;
-      firstFailure ??= error;
-    }
-  }
-  throw firstFailure ?? new Error(`No RPC endpoint is available for RouteFi gas estimation on chain ${chainId}`);
+  return createSelectedWalletPublicClient(wallet, { retryCount: 0 }) as unknown as RouteFiSubmitPublicClient;
 }
 
 interface RouteFiSubmitDependencies {
@@ -150,10 +126,6 @@ export async function runRouteFiSubmitRuntime({
   assertCurrentRouteFiContext();
 
   const raw = initialRefreshed.quoteResult.raw as Partial<RouteFiOnchainRawQuote> | undefined;
-  const fallbackEstimateGas = isUnifiedV7RawQuote(initialRefreshed.quoteResult.raw)
-    ? undefined
-    : (estimateInput: RouteFiEstimateGasInput) =>
-        estimateRouteFiGasWithPublicFallback(input.chainId, estimateInput);
   const releaseRoute = raw?.quote?.route && !isUnifiedV7RawQuote(initialRefreshed.quoteResult.raw)
     ? claimRouteFiRoute(
         buildRouteFiRouteCacheContext({
@@ -411,7 +383,6 @@ export async function runRouteFiSubmitRuntime({
           account: activeWallet.account,
           tx: approvalTx,
           gasPriceWei: input.gasPriceWei ?? '',
-          fallbackEstimateGas,
         });
         assertCurrentRouteFiContext();
         const preparedFinalQuote = {
@@ -526,7 +497,6 @@ export async function runRouteFiSubmitRuntime({
       account: activeWallet.account,
       tx: resolvedFinalQuote.swapTx,
       gasPriceWei: input.gasPriceWei ?? '',
-      fallbackEstimateGas,
     });
     assertCurrentRouteFiContext();
     if (inputToken.address.toLowerCase() === ZERO_ADDRESS && preparedSwapTx.gas) {

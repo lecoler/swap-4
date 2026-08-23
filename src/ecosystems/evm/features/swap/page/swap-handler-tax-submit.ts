@@ -1,10 +1,7 @@
 import { t } from '../../../../../shared/i18n';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax-rules';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
-import {
-  waitForPendingRouteFiPairHandlerTax,
-  waitForRouteFiPairHandlerTax,
-} from './handler-tax-runtime';
+import { waitForRouteFiPairHandlerTax } from './handler-tax-runtime';
 import {
   routeFiSubmitContextKey,
   ROUTEFI_SUBMIT_WAIT_MS,
@@ -112,33 +109,4 @@ export async function prepareHandlerTaxSubmit(
     getCurrent().setError(t('Latest quote refresh timed out. Please retry.'));
   }
   return ready;
-}
-
-export async function refreshAndWaitForExecutableHandlerTaxQuote(
-  getCurrent: () => UseSwapSubmitInput,
-  expectedContextKey: string,
-): Promise<boolean> {
-  const current = getCurrent();
-  if (handlerTaxSubmitContextKey(current) !== expectedContextKey) return false;
-  return waitForExecutableHandlerTaxQuote(getCurrent, expectedContextKey);
-}
-
-export async function recoverHandlerTaxAfterGasFailure(getCurrent: () => UseSwapSubmitInput): Promise<boolean> {
-  const current = getCurrent();
-  if (!current.taxKey) return false;
-  const pending = waitForPendingRouteFiPairHandlerTax(handlerTaxRequestKey(current));
-  if (!pending) return false;
-  const previousSlippageBps = current.slippageBps;
-  const refreshed = await pending.catch(() => undefined);
-  if (
-    !refreshed
-    || refreshed.readiness !== 'trusted-exact'
-    || refreshed.freshness !== 'fresh'
-    || refreshed.buyTaxBps === null
-  ) return false;
-  for (let index = 0; index < 15; index += 1) {
-    await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
-    if (getCurrent().slippageBps !== previousSlippageBps) return true;
-  }
-  return false;
 }

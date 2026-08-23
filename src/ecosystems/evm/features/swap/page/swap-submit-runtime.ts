@@ -9,11 +9,9 @@ import { formatOnChainError, isUserRejectedError } from '../../../../../shared/e
 import { t } from '../../../../../shared/i18n';
 import { friendlyError } from '../../../domains/routefi/errors';
 import { resolveRouteFiContractError } from '../../../domains/routefi/onchain/contract-error';
-import { isRetryableRouteFiRpcError } from '../../../domains/routefi/onchain/rpc-error-policy';
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
@@ -55,18 +53,6 @@ import {
 } from './swap-routefi-submit-runtime';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 import { quoteAllowanceSpender } from './swap-allowance-readiness';
-
-function hasContractRevertEvidence(error: unknown, depth = 0): boolean {
-  if (!error || depth > 6) return false;
-  if (typeof error === 'string') {
-    return /execution reverted|reverted with reason|insufficient allowance|insufficient output/i.test(error);
-  }
-  if (typeof error !== 'object') return false;
-  const value = error as Record<string, unknown>;
-  return ['message', 'shortMessage', 'details', 'cause', 'error'].some((key) => (
-    hasContractRevertEvidence(value[key], depth + 1)
-  ));
-}
 
 function formatInternalAggregatorExecutionError(error: unknown): string {
   const contractError = resolveRouteFiContractError(error);
@@ -156,7 +142,6 @@ export interface UseSwapSubmitInput {
   wallet?: WalletState;
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
   clearQuoteBlockingMessage: () => void;
-  recoverHandlerTaxAfterGasFailure?: () => Promise<boolean>;
   routeFiQuoteRecoveryAttempt?: 0 | 1;
   requestExecutableQuoteRefresh: (expectedQuoteKey?: string) => void;
   triggerBalanceRefresh: () => void;
@@ -199,7 +184,7 @@ export async function preloadSwapSubmitDependencies(mode: SwapSubmitPreloadMode)
   ]);
 }
 
-export type SwapSubmitOutcome = void | 'quote-retry' | 'tax-retry' | 'user-rejected';
+export type SwapSubmitOutcome = void | 'quote-retry' | 'user-rejected';
 
 export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubmitOutcome> {
   const currentGasOverrides = (): GasSpeedOverrides => (
@@ -661,48 +646,24 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
     const routeFiEstimateGasFailed = typeof submitError === 'object'
       && submitError !== null
       && (submitError as { message?: unknown }).message === 'ROUTEFI_ESTIMATE_GAS_FAILED';
-    const unifiedV7EstimateGasFailed = routeFiEstimateGasFailed
-      && isUnifiedV7RawQuote(submittedQuoteResult?.raw);
     const allowanceNotReady = routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED'
       || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY'
       || (submitError instanceof Error && submitError.message === 'SWAP_ALLOWANCE_NOT_READY');
-    if (
-      !unifiedV7EstimateGasFailed &&
-      routeFiQuoteRecoveryAvailable
-      && isRetryableRouteFiRpcError(submitError)
-      && !hasContractRevertEvidence(submitError)
-      && routeFiEstimateGasFailed
-    ) {
-      input.setFinalQuote(undefined);
-      input.setExecutablePreviewKey('');
-      input.setStatus('previewLoading');
-      input.setError(friendlyError(submitError));
-      input.requestExecutableQuoteRefresh();
-      return 'quote-retry';
-    }
     if (input.gasPriceBlocked) {
       input.setError(t('The configured gas price is below the current network requirement.'));
       return;
     }
-    if (
-      !unifiedV7EstimateGasFailed &&
-      input.recoverHandlerTaxAfterGasFailure &&
-      (routeFiCode === 'INSUFFICIENT_OUTPUT' || routeFiCode === 'ROUTEFI_ESTIMATE_GAS_FAILED') &&
-      await input.recoverHandlerTaxAfterGasFailure()
-    ) {
-      return 'tax-retry';
-    }
-    const contractResolution = routeFiQuoteRecoveryAvailable && !unifiedV7EstimateGasFailed
-      && routeFiEstimateGasFailed
-      ? resolveRouteFiContractError(submitError)
-      : undefined;
-    if (contractResolution?.action === 'refresh_quote') {
-      input.setFinalQuote(undefined);
-      input.setExecutablePreviewKey('');
-      input.setStatus('previewLoading');
-      input.setError('');
-      input.requestExecutableQuoteRefresh(input.currentQuoteKey);
-      return 'quote-retry';
+    if (routeFiEstimateGasFailed) {
+      const message = friendlyError(submitError);
+      input.setStatus('error');
+      input.setError(message);
+      notifyTx({
+        chainId: input.chainId,
+        title: t('On-chain Request Failed'),
+        description: message,
+        status: 'failed',
+      });
+      return;
     }
     const nativeAllowanceMismatch = input.tokenIn?.address.toLowerCase() === ZERO_ADDRESS
       && (routeFiCode === 'ROUTEFI_ALLOWANCE_CHANGED' || routeFiCode === 'ROUTEFI_ALLOWANCE_NOT_READY');

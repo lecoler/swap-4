@@ -73,14 +73,10 @@ export async function runSwapSubmitController(
   };
   session.transition(session.sessionId, 'buildingTransaction');
   const currentRuntimeInput = { ...getCurrent(), setStatus };
-  const runtimeInput: UseSwapSubmitInput = routeFiSubmit && !unifiedV7Submit
+  const runtimeInput: UseSwapSubmitInput = routeFiSubmit
     ? {
         ...currentRuntimeInput,
         routeFiQuoteRecoveryAttempt: 0,
-        recoverHandlerTaxAfterGasFailure: async () => {
-          taxCoordinator ??= await import('./swap-handler-tax-submit');
-          return taxCoordinator.recoverHandlerTaxAfterGasFailure(getCurrent);
-        },
       }
     : currentRuntimeInput;
   const outcome = await runtime.runSwapSubmit(runtimeInput);
@@ -88,25 +84,6 @@ export async function runSwapSubmitController(
     session.complete(session.sessionId);
     return;
   }
-  if (outcome === 'tax-retry') {
-    taxCoordinator ??= await import('./swap-handler-tax-submit');
-    const expectedContextKey = taxCoordinator.handlerTaxSubmitContextKey(getCurrent());
-    if (await taxCoordinator.refreshAndWaitForExecutableHandlerTaxQuote(getCurrent, expectedContextKey)) {
-      const retryOutcome = await runtime.runSwapSubmit({
-        ...getCurrent(),
-        setStatus,
-        routeFiQuoteRecoveryAttempt: 0,
-      });
-      if (retryOutcome === 'user-rejected') {
-        session.complete(session.sessionId);
-        return;
-      }
-    } else {
-      session.transition(session.sessionId, 'failed');
-      return;
-    }
-  }
-
   if (routeFiSubmit && lastRuntimeStatus === 'previewLoading') {
     session.transition(session.sessionId, 'waitingDependencies');
     const readiness = await import('./swap-routefi-submit-readiness');
@@ -127,10 +104,6 @@ export async function runSwapSubmitController(
           ...getCurrent(),
           setStatus,
           routeFiQuoteRecoveryAttempt: 1,
-          recoverHandlerTaxAfterGasFailure: async () => {
-            taxCoordinator ??= await import('./swap-handler-tax-submit');
-            return taxCoordinator.recoverHandlerTaxAfterGasFailure(getCurrent);
-          },
         });
         if (retryOutcome === 'user-rejected') {
           session.complete(session.sessionId);

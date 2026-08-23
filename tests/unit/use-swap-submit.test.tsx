@@ -69,7 +69,6 @@ vi.mock('../../src/ecosystems/evm/features/swap/page/swap-submit-runtime', () =>
 }));
 vi.mock('../../src/ecosystems/evm/features/swap/page/handler-tax-runtime', () => ({
   waitForRouteFiPairHandlerTax: waitForHandlerTaxMock,
-  waitForPendingRouteFiPairHandlerTax: vi.fn(),
 }));
 
 function Harness({ input }: { input: UseSwapSubmitInput }) {
