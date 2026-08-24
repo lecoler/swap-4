@@ -1,7 +1,18 @@
 import { fireEvent, render, waitFor } from '@testing-library/preact';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { QuoteDetails } from '../../src/ecosystems/evm/components/QuoteDetails';
+import {
+  buildRiskCacheKey,
+  clearRiskCache,
+  setCachedRisk,
+} from '../../src/ecosystems/evm/domains/risk/risk-cache';
+
+const simulateTransferTaxMock = vi.hoisted(() => vi.fn());
+
+vi.mock('../../src/ecosystems/evm/domains/unified/chains/bsc/tax-simulator-client', () => ({
+  simulateBscUnifiedTransferTax: simulateTransferTaxMock,
+}));
 
 const usdt: Token = {
   chainId: 56,
@@ -30,6 +41,11 @@ const worldCup: Token = {
   symbol: 'World Cup',
   decimals: 18,
 };
+
+beforeEach(() => {
+  simulateTransferTaxMock.mockReset();
+  clearRiskCache();
+});
 
 describe('QuoteDetails', () => {
   it('does not render valuation or estimated price impact rows in the detail list', () => {
@@ -593,15 +609,16 @@ describe('QuoteDetails', () => {
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(2);
   });
 
-  it('shows Unified V7 residual tax as a value without repeating the token pair', () => {
-    const { container } = render(
+  it('shows the Unified total tax and expands the independent tax evidence rows', async () => {
+    const { container, getByRole } = render(
       <QuoteDetails
+        chainId={56}
         preview={{
           previewQuoteId: 'pq_unified_v7',
           quoteSide: 'EXACT_INPUT',
           source: 'unified-single-plan-v7',
         }}
-        onchainState={[true, false]}
+        onchainState={[true, false, { slippageBps: 475, available: true }]}
         tokenIn={bnb}
         tokenOut={worldCup}
         taxDetails={{
@@ -613,14 +630,160 @@ describe('QuoteDetails', () => {
           statusBits: 1,
         }}
         slippageBps={475}
+        slippageAuto
       />,
     );
 
-    expect(container.textContent).toContain('税率3.75%');
-    expect(container.textContent).not.toContain('BNB→World Cup');
-    expect(container.textContent).not.toContain('卖');
-    expect(container.textContent).not.toContain('转');
-    expect(container.querySelectorAll('.tax-pill')).toHaveLength(0);
+    expect(container.textContent).toContain('总税率3.75%');
+    expect(getByRole('button', { name: '展开税率明细' }).getAttribute('aria-expanded')).toBe('false');
+    expect(container.querySelector('.unified-tax-breakdown')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(2);
+
+    fireEvent.click(getByRole('button', { name: '展开税率明细' }));
+
+    expect(getByRole('button', { name: '收起税率明细' }).getAttribute('aria-expanded')).toBe('true');
+    expect(container.querySelector('.unified-tax-breakdown')?.getAttribute('aria-hidden')).toBe('false');
+    expect(container.textContent).toContain('A → B3.75%');
+    expect(container.textContent).toContain('代币交易附加税--');
+    expect(container.textContent).toContain('A转不适用');
+    expect(container.textContent).toContain('B转-');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(2);
+
+    fireEvent.focus(getByRole('button', { name: '总税率说明' }));
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('A → B 此路径交易所需税率');
+    });
+  });
+
+  it('loads at most two wallet-recipient transfer taxes after the first expansion', async () => {
+    simulateTransferTaxMock
+      .mockResolvedValueOnce({ transferTaxBps: 25 })
+      .mockResolvedValueOnce(undefined);
+    const account = '0x5555555555555555555555555555555555555555' as const;
+    const raw = {
+      kind: 'unified-single-plan-v7',
+      profileRevision: 'bsc-v7-r3',
+      abiAdapterRevision: 'v7-r1',
+      mode: 'standard',
+      quoteFacade: '0x6666666666666666666666666666666666666666',
+      executor: '0x7777777777777777777777777777777777777777',
+      config: { chainId: 56 },
+    } as never;
+    setCachedRisk(buildRiskCacheKey(56, usdt.address), { buy_tax: '0', sell_tax: '0.03' });
+    setCachedRisk(buildRiskCacheKey(56, worldCup.address), { buy_tax: '0.01' });
+    const { container, getByRole } = render(
+      <QuoteDetails
+        account={account}
+        chainId={56}
+        preview={{ previewQuoteId: 'pq_transfer_tax', quoteSide: 'EXACT_INPUT', source: 'unified-single-plan-v7' }}
+        quoteResult={{
+          sourceId: 'routefi',
+          requestKey: 'unified-transfer-tax',
+          inputAmount: '100',
+          outputAmount: '90',
+          routeLabel: 'Unified V7',
+          routeTokens: [usdt.address, worldCup.address],
+          raw,
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        onchainState={[true, false]}
+        slippageBps={800}
+        slippageAuto
+      />,
+    );
+
+    expect(simulateTransferTaxMock).not.toHaveBeenCalled();
+    fireEvent.click(getByRole('button', { name: '展开税率明细' }));
+
+    await waitFor(() => expect(simulateTransferTaxMock).toHaveBeenCalledTimes(2));
+    await waitFor(() => {
+      expect(container.textContent).toContain('A买0%卖3%转0.25%');
+      expect(container.textContent).toContain('B买1%转-');
+    });
+    expect(simulateTransferTaxMock.mock.calls[0]?.[0]).toMatchObject({ recipient: account, account });
+
+    fireEvent.click(getByRole('button', { name: '收起税率明细' }));
+    fireEvent.click(getByRole('button', { name: '展开税率明细' }));
+    expect(simulateTransferTaxMock).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([
+    ['standard', 'exactIn', 'EXACT_INPUT'],
+    ['standard', 'exactOut', 'EXACT_OUTPUT'],
+    ['parent-child', 'exactIn', 'EXACT_INPUT'],
+    ['parent-child', 'exactOut', 'EXACT_OUTPUT'],
+  ] as const)('keeps the Unified breakdown available for %s %s', (mode, rawQuoteSide, previewQuoteSide) => {
+    const raw = {
+      kind: 'unified-single-plan-v7',
+      profileRevision: 'bsc-v7-r3',
+      abiAdapterRevision: 'v7-r1',
+      mode,
+      quoteSide: rawQuoteSide,
+      quoteFacade: '0x6666666666666666666666666666666666666666',
+      executor: '0x7777777777777777777777777777777777777777',
+    } as never;
+    const { container, getByRole } = render(
+      <QuoteDetails
+        chainId={56}
+        preview={{ previewQuoteId: `pq_${mode}_${rawQuoteSide}`, quoteSide: previewQuoteSide, source: 'unified-single-plan-v7' }}
+        quoteResult={{
+          sourceId: 'routefi',
+          requestKey: `unified-${mode}-${rawQuoteSide}`,
+          inputAmount: '100',
+          outputAmount: '90',
+          routeLabel: 'Unified V7',
+          routeTokens: [usdt.address, worldCup.address],
+          raw,
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        onchainState={[true, false, { slippageBps: 500, available: true }]}
+        slippageBps={500}
+        slippageAuto
+      />,
+    );
+
+    expect(container.textContent).toContain('总税率4%');
+    expect(getByRole('button', { name: '展开税率明细' })).toBeTruthy();
+  });
+
+  it.each([
+    [56, 'internal'],
+    [8453, 'standard'],
+  ] as const)('does not mount the BSC Unified breakdown outside its eligible boundary (%s, %s)', (chainId, mode) => {
+    const { container } = render(
+      <QuoteDetails
+        chainId={chainId}
+        preview={{ previewQuoteId: 'pq_excluded', quoteSide: 'EXACT_INPUT', source: 'unified-single-plan-v7' }}
+        quoteResult={{
+          sourceId: 'routefi',
+          requestKey: 'unified-excluded',
+          inputAmount: '100',
+          outputAmount: '90',
+          routeLabel: 'Unified V7',
+          routeTokens: [usdt.address, worldCup.address],
+          raw: {
+            kind: 'unified-single-plan-v7',
+            profileRevision: 'bsc-v7-r3',
+            abiAdapterRevision: 'v7-r1',
+            mode,
+            quoteSide: 'exactIn',
+            quoteFacade: '0x6666666666666666666666666666666666666666',
+            executor: '0x7777777777777777777777777777777777777777',
+          } as never,
+        }}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        onchainState={[true, false, { slippageBps: 500, available: true }]}
+        slippageBps={500}
+        slippageAuto
+      />,
+    );
+
+    expect(container.textContent).not.toContain('总税率');
+    expect(container.querySelector('.unified-tax-breakdown')).toBeNull();
+    expect(simulateTransferTaxMock).not.toHaveBeenCalled();
   });
 
   it('shows account-simulated additional token tax directly below the tax row', async () => {

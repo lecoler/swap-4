@@ -94,6 +94,27 @@ export const BSC_UNIFIED_TAX_SIMULATOR_V1_ABI = [
     outputs: [],
   },
   {
+    type: 'function',
+    name: 'simulateTransferTax',
+    stateMutability: 'nonpayable',
+    inputs: [{
+      type: 'tuple',
+      name: 'request',
+      components: [
+        { type: 'address', name: 'quoteFacade' },
+        { type: 'address', name: 'executor' },
+        { type: 'address', name: 'token' },
+        { type: 'address', name: 'recipient' },
+        { type: 'uint16', name: 'slippageBps' },
+        { type: 'uint8', name: 'fundingMode' },
+        { ...plan, name: 'fundingSeedPlan' },
+        hint,
+        { type: 'uint256', name: 'attemptGasLimit' },
+      ],
+    }],
+    outputs: [],
+  },
+  {
     type: 'error',
     name: 'PathTaxSimulationResult',
     inputs: [
@@ -103,6 +124,18 @@ export const BSC_UNIFIED_TAX_SIMULATOR_V1_ABI = [
       { type: 'uint256', name: 'actualAmountInA' },
       { type: 'bytes32', name: 'fundingRouteHash' },
       { type: 'bytes32', name: 'pathRouteHash' },
+    ],
+  },
+  {
+    type: 'error',
+    name: 'TransferTaxSimulationResult',
+    inputs: [
+      { type: 'uint256', name: 'transferSent' },
+      { type: 'uint256', name: 'transferReceived' },
+      { type: 'uint256', name: 'transferTaxBps' },
+      { type: 'uint256', name: 'actualAmountInA' },
+      { type: 'bytes32', name: 'fundingRouteHash' },
+      { type: 'address', name: 'recipient' },
     ],
   },
   {

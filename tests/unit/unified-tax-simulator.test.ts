@@ -10,7 +10,11 @@ import type {
   UnifiedExecutionPlan,
   UnifiedV7RawQuote,
 } from '../../src/ecosystems/evm/domains/unified/core/types';
-import { simulateBscUnifiedPathTax } from '../../src/ecosystems/evm/domains/unified/chains/bsc/tax-simulator-client';
+import {
+  clearBscUnifiedTransferTaxInFlightForTests,
+  simulateBscUnifiedPathTax,
+  simulateBscUnifiedTransferTax,
+} from '../../src/ecosystems/evm/domains/unified/chains/bsc/tax-simulator-client';
 import { BSC_UNIFIED_TAX_SIMULATOR_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
@@ -18,6 +22,8 @@ import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/ev
 const rpcCallMock = vi.hoisted(() => vi.fn());
 const readEvidenceMock = vi.hoisted(() => vi.fn());
 const writeEvidenceMock = vi.hoisted(() => vi.fn());
+const readTransferEvidenceMock = vi.hoisted(() => vi.fn());
+const writeTransferEvidenceMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../src/ecosystems/evm/domains/unified/core/rpc-client', () => ({
   createUnifiedQuoteRpcClient: vi.fn(() => ({ call: rpcCallMock })),
@@ -29,6 +35,15 @@ vi.mock('../../src/ecosystems/evm/domains/unified/core/simulator-evidence-cache'
   writeUnifiedSimulatorEvidence: writeEvidenceMock,
 }));
 
+vi.mock('../../src/ecosystems/evm/domains/unified/core/transfer-tax-evidence-cache', () => ({
+  buildUnifiedTransferTaxEvidenceKey: vi.fn((input) => [
+    input.token.toLowerCase(),
+    input.recipient.toLowerCase(),
+  ].join(':')),
+  readUnifiedTransferTaxEvidence: readTransferEvidenceMock,
+  writeUnifiedTransferTaxEvidence: writeTransferEvidenceMock,
+}));
+
 const TOKEN_IN = '0x1111111111111111111111111111111111111111' as const;
 const TOKEN_OUT = '0x2222222222222222222222222222222222222222' as const;
 const ADAPTER = '0x3333333333333333333333333333333333333333' as const;
@@ -36,6 +51,7 @@ const POOL = '0x4444444444444444444444444444444444444444' as const;
 const ROUTE_HASH = `0x${'a'.repeat(64)}` as const;
 const PLAN_HASH = `0x${'b'.repeat(64)}` as const;
 const ZERO_HASH = `0x${'0'.repeat(64)}` as const;
+const RECIPIENT = '0x5555555555555555555555555555555555555555' as const;
 
 const tokenIn: Token = { chainId: 56, address: TOKEN_IN, symbol: 'IN', decimals: 18 };
 const tokenOut: Token = { chainId: 56, address: TOKEN_OUT, symbol: 'OUT', decimals: 18 };
@@ -123,12 +139,91 @@ function exactOutputRaw(): UnifiedV7RawQuote {
 }
 
 beforeEach(() => {
+  clearBscUnifiedTransferTaxInFlightForTests();
   rpcCallMock.mockReset();
   readEvidenceMock.mockReset().mockResolvedValue(undefined);
   writeEvidenceMock.mockReset().mockResolvedValue(undefined);
+  readTransferEvidenceMock.mockReset().mockResolvedValue(undefined);
+  writeTransferEvidenceMock.mockReset().mockResolvedValue(undefined);
 });
 
 describe('BSC Unified tax simulator', () => {
+  it('encodes and decodes a wallet-recipient transfer-tax probe', async () => {
+    rpcCallMock.mockRejectedValueOnce({
+      data: encodeErrorResult({
+        abi: BSC_UNIFIED_TAX_SIMULATOR_V1_ABI,
+        errorName: 'TransferTaxSimulationResult',
+        args: [100n, 97n, 300n, 1_000n, ROUTE_HASH, RECIPIENT],
+      }),
+    });
+
+    await expect(simulateBscUnifiedTransferTax({
+      raw: exactOutputRaw(),
+      token: tokenOut,
+      recipient: RECIPIENT,
+      account: RECIPIENT,
+    })).resolves.toMatchObject({
+      transferSent: 100n,
+      transferReceived: 97n,
+      transferTaxBps: 300,
+      actualAmountInA: 1_000n,
+      fundingRouteHash: ROUTE_HASH,
+      recipient: RECIPIENT,
+    });
+
+    const decoded = decodeFunctionData({
+      abi: BSC_UNIFIED_TAX_SIMULATOR_V1_ABI,
+      data: rpcCallMock.mock.calls[0]![0].data,
+    });
+    expect(decoded.functionName).toBe('simulateTransferTax');
+    expect(decoded.args?.[0]).toMatchObject({
+      quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+      executor: BSC_UNIFIED_V7_PROFILE.executor,
+      token: TOKEN_OUT,
+      recipient: RECIPIENT,
+      slippageBps: 8_000,
+      fundingMode: 0,
+      attemptGasLimit: BSC_UNIFIED_V7_PROFILE.attemptGasLimit,
+    });
+    expect(writeTransferEvidenceMock).toHaveBeenCalledTimes(1);
+  });
+
+  it('skips native transfer probes without calling RPC', async () => {
+    await expect(simulateBscUnifiedTransferTax({
+      raw: exactOutputRaw(),
+      token: {
+        chainId: 56,
+        address: '0x0000000000000000000000000000000000000000',
+        symbol: 'BNB',
+        decimals: 18,
+      },
+      recipient: RECIPIENT,
+    })).resolves.toBeUndefined();
+    expect(rpcCallMock).not.toHaveBeenCalled();
+  });
+
+  it('deduplicates concurrent transfer probes with the same identity', async () => {
+    let rejectRpc: ((reason: unknown) => void) | undefined;
+    rpcCallMock.mockImplementationOnce(() => new Promise((_, reject) => {
+      rejectRpc = reject;
+    }));
+    const first = simulateBscUnifiedTransferTax({ raw: exactOutputRaw(), token: tokenOut, recipient: RECIPIENT });
+    const second = simulateBscUnifiedTransferTax({ raw: exactOutputRaw(), token: tokenOut, recipient: RECIPIENT });
+    await vi.waitFor(() => expect(rpcCallMock).toHaveBeenCalledTimes(1));
+    rejectRpc?.({
+      data: encodeErrorResult({
+        abi: BSC_UNIFIED_TAX_SIMULATOR_V1_ABI,
+        errorName: 'TransferTaxSimulationResult',
+        args: [100n, 100n, 0n, 1_000n, ROUTE_HASH, RECIPIENT],
+      }),
+    });
+    await expect(Promise.all([first, second])).resolves.toEqual([
+      expect.objectContaining({ transferTaxBps: 0 }),
+      expect.objectContaining({ transferTaxBps: 0 }),
+    ]);
+    expect(rpcCallMock).toHaveBeenCalledTimes(1);
+  });
+
   it('converts an Exact Output route into a same-route Exact Input probe before simulation', async () => {
     const probePlan = executionPlan(900n);
     rpcCallMock

@@ -2,7 +2,7 @@
 
 更新时间：2026-08-24
 计划版本：`BSC_SINGLE_PLAN_V7_20260824_R6`
-当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。内盘详情、静默周期刷新与 Cheese 新税率模板已补齐。普通币/子母币“总税率”折叠明细的产品规则已冻结，待按第 11 节实现和验收。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
+当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。内盘详情、静默周期刷新、Cheese 新税率模板，以及普通币/子母币“总税率”折叠明细均已实现并通过自动验收。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
 
@@ -438,3 +438,12 @@ interface UnifiedTokenTaxPillsView {
 - FourMeme、OpenFour、Flap、Cheese 继续只显示原有官方内盘税率，不出现“总税率”展开框，不新增 Simulator 调用。
 - Base、Ethereum、Arbitrum 等未迁移链不加载 BSC transfer-tax 客户端，不改变旧 RouteFi 税率 UI、缓存或请求次数。
 - `pnpm` Unit、E2E、TypeScript、ESLint、生产构建、bundle budget 和 `git diff --check` 全部通过。
+
+### 11.6 实施与验收结果（2026-08-24）
+
+1. 已新增独立税率 view model、共享 `TaxPill` 展示组件，以及普通币/子母币专用的“总税率”折叠明细；内盘继续使用原有官方税率结构，其他 EVM 链继续使用旧运行时结构。
+2. 已补齐 `UnifiedTaxSimulatorV1.simulateTransferTax` ABI、BSC Unified 客户端、in-flight 去重和独立 evidence key。首次展开最多并行探测 A/B 两币；缓存 identity 不绑定周期报价对象，过期重验期间保留旧值，并使用 latest-wins 防止跨账户、跨交易对回写。
+3. GoPlus 买卖税只复用现有风险缓存，不因展开重复请求；转账税只在 BSC Unified、已连接钱包、普通币/子母币并首次展开后通过 `eth_call` 加载，原生币不发请求。
+4. 已覆盖普通币和子母币 Exact Input/Output、内盘排除、其他链排除、GoPlus 缺失/零值、转账税失败隔离、最多两个请求、同 identity 复用、过期静默重验和迟到结果丢弃。
+5. 自动门禁全部通过：307 个 Unit 文件、2289 个 Unit 用例、58 个 Chromium E2E 用例、ESLint、TypeScript、生产构建、静态资源/CSS/storage/RPC/首屏边界检查和 `git diff --check` 均通过。
+6. 包体积门禁通过：EVM Swap core gzip 25,584 B（24.98 KiB，阈值 25 KiB），首屏 CSS gzip 11.43 KiB（阈值 11.5 KiB）；转账税客户端保持动态加载，不进入首屏静态依赖。

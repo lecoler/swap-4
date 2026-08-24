@@ -1,4 +1,4 @@
-import type { PreviewQuote, Token } from '../domains/routefi/types';
+import type { Address, PreviewQuote, Token } from '../domains/routefi/types';
 import '../../../styles/dialog-extras.css';
 import {
   isOnchainStandardQuoteSourceId,
@@ -21,10 +21,22 @@ import { SwapTradeDetailsView, type SwapTradeDetailsRowView } from '../../../sha
 import { computeExactInputAmountOutMin } from '../domains/quotes/exact-input-min-receive';
 import { isRouteFiOnchainRawQuote } from '../domains/routefi/onchain/quote-shape';
 import { resolveAdditionalTokenTaxBps } from './additional-token-tax';
-import { isUnifiedSwapRuntime } from '../domains/unified/core/chain-engine';
+import { isUnifiedV7RawQuote } from '../domains/unified/core/types';
+import { TaxPill } from './TaxPill';
+import {
+  buildUnifiedTaxBreakdownView,
+  resolveUnifiedAutomaticSlippageBps,
+  type UnifiedTokenGoPlusTaxView,
+  type UnifiedTokenTaxPillsView,
+} from './unified-tax-breakdown';
+import { useUnifiedTransferTaxes } from './use-unified-transfer-taxes';
+import { resolveGoPlusPayloadTaxBps } from '../domains/risk/goplus-tax';
+import { buildRiskCacheKey, getCachedRisk } from '../domains/risk/risk-cache';
+import { getChainRefreshIntervalMs } from '../config/chains';
 
 interface QuoteDetailsProps {
   chainId?: number;
+  account?: Address;
   preview?: PreviewQuote;
   tokenIn?: Token;
   tokenOut?: Token;
@@ -85,15 +97,6 @@ function buildInternalTaxResult(details: InternalQuoteDetails | undefined): Hand
   };
 }
 
-function TaxPill(props: { kind: 'buy' | 'sell' | 'transfer'; label: string; value: string }) {
-  return (
-    <span class={`tax-pill tax-pill-${props.kind}`}>
-      <span>{props.label}</span>
-      <strong>{props.value}</strong>
-    </span>
-  );
-}
-
 function TaxPills(props: {
   result?: HandlerTaxResult | null;
   loading?: boolean;
@@ -119,6 +122,30 @@ function TaxPills(props: {
         <TaxPill kind="transfer" label={t('Transfer')} value={props.result ? formatOptionalTaxBps(props.result.transferTaxBps) : emptyValue} />
       ) : null}
       {props.loading ? <LoadingInline label={t('Checking tax')} /> : null}
+    </span>
+  );
+}
+
+function UnifiedTokenTaxPills(props: { view: UnifiedTokenTaxPillsView }) {
+  return (
+    <span class="tax-pill-row unified-token-tax-pills">
+      {props.view.buyTaxBps !== undefined ? (
+        <TaxPill kind="buy" label={t('Buy')} value={formatPercentFromBps(props.view.buyTaxBps)} />
+      ) : null}
+      {props.view.sellTaxBps !== undefined ? (
+        <TaxPill kind="sell" label={t('Sell')} value={formatPercentFromBps(props.view.sellTaxBps)} />
+      ) : null}
+      <TaxPill
+        kind="transfer"
+        label={t('Transfer')}
+        value={props.view.transferNotApplicable
+          ? t('Not applicable')
+          : props.view.transferLoading
+            ? <LoadingInline label={t('Checking tax')} />
+            : props.view.transferTaxBps !== undefined
+              ? formatPercentFromBps(props.view.transferTaxBps)
+              : '-'}
+      />
     </span>
   );
 }
@@ -156,6 +183,31 @@ function AdditionalTokenTaxLabel() {
       </Tooltip>
     </span>
   );
+}
+
+function UnifiedTotalTaxLabel() {
+  return (
+    <span class="detail-label-with-help">
+      <span>{t('Total tax')}</span>
+      <Tooltip
+        className="unified-total-tax-help"
+        label={t('Total tax info')}
+        content={t('Required tax rate for this A → B path')}
+      >
+        <HelpCircleIcon />
+      </Tooltip>
+    </span>
+  );
+}
+
+function resolveGoPlusTaxView(chainId: number | undefined, token: Token | undefined): UnifiedTokenGoPlusTaxView | undefined {
+  if (chainId === undefined || !token) return undefined;
+  const payload = getCachedRisk(buildRiskCacheKey(chainId, token.address));
+  if (payload === undefined) return undefined;
+  return {
+    buyTaxBps: resolveGoPlusPayloadTaxBps(payload, 'buy'),
+    sellTaxBps: resolveGoPlusPayloadTaxBps(payload, 'sell'),
+  };
 }
 
 function formatUsdTokenPrice(price: number | null | undefined): string | undefined {
@@ -269,16 +321,22 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     : undefined;
   const showHandlerTax = Boolean(onchain || props.taxLoading || props.taxDetails);
   const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails) : undefined;
-  const unifiedV7Quote = (props.quoteResult?.raw as { kind?: string } | undefined)?.kind === 'unified-single-plan-v7'
-    || preview?.source === 'unified-single-plan-v7'
-    || (props.chainId !== undefined && isUnifiedSwapRuntime(props.chainId));
+  const unifiedRaw = isUnifiedV7RawQuote(props.quoteResult?.raw) ? props.quoteResult.raw : undefined;
+  const unifiedTaxEligible = Boolean(
+    props.chainId === 56
+    && tokenIn
+    && tokenOut
+    && (unifiedRaw
+      ? unifiedRaw.mode !== 'internal'
+      : preview?.source === 'unified-single-plan-v7' && !props.internalDetails),
+  );
   const additionalTokenTaxBps = props.onchainState?.[2] && props.onchainState[3]
     ? resolveAdditionalTokenTaxBps({
         legacyAuto: props.onchainState[2],
         accountOutput: props.onchainState[3],
       })
     : undefined;
-  const pairIdentity = `${props.chainId ?? ''}:${tokenIn?.address.toLowerCase() ?? ''}:${tokenOut?.address.toLowerCase() ?? ''}`;
+  const pairIdentity = `${props.chainId ?? ''}:${quoteSide}:${tokenIn?.address.toLowerCase() ?? ''}:${tokenOut?.address.toLowerCase() ?? ''}`;
   const [lastAdditionalTokenTax, setLastAdditionalTokenTax] = useState<{
     pairIdentity: string;
     bps: number;
@@ -290,6 +348,43 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const showAdditionalTokenTax = visibleAdditionalTokenTaxBps !== undefined
     || additionalTokenTaxLoading
     || Boolean(props.chainId === 56 && onchain && quoteSide === 'EXACT_INPUT');
+  const taxScopeIdentity = [
+    pairIdentity,
+    props.account?.toLowerCase() ?? '',
+    unifiedRaw?.profileRevision ?? '',
+    unifiedRaw?.abiAdapterRevision ?? '',
+    unifiedRaw?.mode ?? '',
+  ].join(':');
+  const [taxBreakdownState, setTaxBreakdownState] = useState({
+    identity: taxScopeIdentity,
+    expanded: false,
+  });
+  const taxBreakdownExpanded = taxBreakdownState.identity === taxScopeIdentity
+    && taxBreakdownState.expanded;
+  const transferTaxes = useUnifiedTransferTaxes({
+    enabled: unifiedTaxEligible && taxBreakdownExpanded,
+    chainId: props.chainId,
+    account: props.account,
+    raw: unifiedRaw,
+    tokenIn,
+    tokenOut,
+  });
+  const unifiedTaxBreakdown = buildUnifiedTaxBreakdownView({
+    automaticSlippageBps: resolveUnifiedAutomaticSlippageBps({
+      slippageBps: props.slippageBps,
+      autoActive: props.slippageAuto,
+      legacyAvailable: props.onchainState?.[2]?.available,
+      accountOutput: props.onchainState?.[3],
+    }),
+    pathTaxBps: props.taxDetails?.trustedBuyTaxBps
+      ?? props.taxDetails?.buyTaxBps
+      ?? undefined,
+    additionalTokenTaxBps: visibleAdditionalTokenTaxBps,
+    tokenInGoPlus: resolveGoPlusTaxView(props.chainId, tokenIn),
+    tokenOutGoPlus: resolveGoPlusTaxView(props.chainId, tokenOut),
+    tokenInTransfer: transferTaxes.tokenIn,
+    tokenOutTransfer: transferTaxes.tokenOut,
+  });
   const hasTradeDetails = Boolean(preview || props.internalDetails);
   const hasExpandedDetails = Boolean(
     onchain
@@ -302,6 +397,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const isNativeWrapQuote = props.quoteResult?.sourceId === 'native-wrap' || preview?.source === 'native-wrap';
   const routePathProtocols = routePathHasProtocolBadges ? preview?.route?.protocols : undefined;
   const priceToken = priceSide === 'in' ? tokenIn : tokenOut;
+  const priceRefreshIntervalMs = props.priceRefreshIntervalMs
+    ?? (props.chainId !== undefined ? getChainRefreshIntervalMs(props.chainId) : undefined);
   const usdPriceText = priceToken ? formatUsdTokenPrice(props.prices?.[priceToken.address.toLowerCase()]) : undefined;
   const priceText =
     usdPriceText ?? formatQuoteRatePrice(props.quoteResult, priceSide, tokenIn, tokenOut) ?? '--';
@@ -337,7 +434,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     detailRows.push({ id: 'quote-limit', label: limitRow.label, value: limitRow.value });
   }
   const taxRows =
-    internalTaxResult || showHandlerTax || showAdditionalTokenTax ? (
+    internalTaxResult || showHandlerTax || showAdditionalTokenTax || unifiedTaxEligible ? (
       <>
         {internalTaxResult ? (
           <div class="detail-row">
@@ -347,7 +444,74 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             </strong>
           </div>
         ) : null}
-        {showHandlerTax ? (
+        {unifiedTaxEligible ? (
+          <>
+            <div class="detail-row unified-tax-total-row">
+              <UnifiedTotalTaxLabel />
+              <strong class="detail-value unified-tax-total-value">
+                <span class="unified-tax-number">
+                  {unifiedTaxBreakdown.totalTaxBps !== undefined
+                    ? formatPercentFromBps(unifiedTaxBreakdown.totalTaxBps)
+                    : '--'}
+                </span>
+                <button
+                  class={`unified-tax-toggle${taxBreakdownExpanded ? ' expanded' : ''}`}
+                  type="button"
+                  aria-controls="unified-tax-breakdown"
+                  aria-expanded={taxBreakdownExpanded}
+                  aria-label={taxBreakdownExpanded ? t('Collapse tax details') : t('Expand tax details')}
+                  onClick={() => setTaxBreakdownState({
+                    identity: taxScopeIdentity,
+                    expanded: !taxBreakdownExpanded,
+                  })}
+                >
+                  <span class="chevron-icon" aria-hidden="true" />
+                </button>
+              </strong>
+            </div>
+            <div
+              class={`unified-tax-breakdown${taxBreakdownExpanded ? ' expanded' : ''}`}
+              id="unified-tax-breakdown"
+              aria-hidden={!taxBreakdownExpanded}
+              inert={!taxBreakdownExpanded}
+            >
+              <div class="unified-tax-breakdown-inner">
+                <div class="detail-row">
+                  <span>A → B</span>
+                  <strong class="unified-tax-number">
+                    {unifiedTaxBreakdown.pathTaxBps !== undefined
+                      ? formatPercentFromBps(unifiedTaxBreakdown.pathTaxBps)
+                      : props.taxLoading
+                        ? <LoadingInline label={t('Checking tax')} />
+                        : '--'}
+                  </strong>
+                </div>
+                <div class="detail-row">
+                  <AdditionalTokenTaxLabel />
+                  <strong class="detail-value additional-token-tax-value unified-tax-number">
+                    {unifiedTaxBreakdown.additionalTokenTaxBps !== undefined
+                      ? formatPercentFromBps(unifiedTaxBreakdown.additionalTokenTaxBps)
+                      : additionalTokenTaxLoading
+                        ? <LoadingInline label={t('Checking tax')} />
+                        : '--'}
+                  </strong>
+                </div>
+                <div class="detail-row unified-token-tax-row">
+                  <span>A</span>
+                  <strong class="detail-value handler-tax-value">
+                    <UnifiedTokenTaxPills view={unifiedTaxBreakdown.tokenIn} />
+                  </strong>
+                </div>
+                <div class="detail-row unified-token-tax-row">
+                  <span>B</span>
+                  <strong class="detail-value handler-tax-value">
+                    <UnifiedTokenTaxPills view={unifiedTaxBreakdown.tokenOut} />
+                  </strong>
+                </div>
+              </div>
+            </div>
+          </>
+        ) : showHandlerTax ? (
           <div class="detail-row">
             <HandlerTaxRateLabel />
             <strong class={`detail-value handler-tax-value${props.taxDetails?.status === 'failed' ? ' handler-tax-failed' : ''}`}>
@@ -355,12 +519,11 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                 result={props.taxDetails}
                 loading={Boolean(props.taxLoading || (onchainLoading && !props.taxDetails))}
                 showEmpty={onchain}
-                valueOnly={unifiedV7Quote && Boolean(tokenIn && tokenOut)}
               />
             </strong>
           </div>
         ) : null}
-        {showAdditionalTokenTax ? (
+        {!unifiedTaxEligible && showAdditionalTokenTax ? (
           <div class="detail-row">
             <AdditionalTokenTaxLabel />
             <strong class="detail-value additional-token-tax-value">
@@ -392,8 +555,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     <SwapTradeDetailsView
       priceText={priceToken ? <>1 {priceToken.symbol} = {priceValue}</> : onchainLoading ? <LoadingInline /> : '--'}
       priceRefresh={
-        props.priceRefreshIntervalMs && priceToken ? (
-          <PriceRefreshProgress key={props.priceRefreshKey ?? 0} intervalMs={props.priceRefreshIntervalMs} />
+        priceRefreshIntervalMs && priceToken ? (
+          <PriceRefreshProgress key={props.priceRefreshKey ?? 0} intervalMs={priceRefreshIntervalMs} />
         ) : undefined
       }
       slippageText={formatPercentFromBps(props.slippageBps)}

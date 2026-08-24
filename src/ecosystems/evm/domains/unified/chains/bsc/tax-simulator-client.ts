@@ -25,6 +25,12 @@ import {
   readUnifiedSimulatorEvidence,
   writeUnifiedSimulatorEvidence,
 } from '../../core/simulator-evidence-cache';
+import {
+  buildUnifiedTransferTaxEvidenceKey,
+  readUnifiedTransferTaxEvidence,
+  writeUnifiedTransferTaxEvidence,
+} from '../../core/transfer-tax-evidence-cache';
+import { UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS } from '../../versions/single-plan-v7/dynamic-slippage';
 
 export interface UnifiedPathTaxEvidence {
   expectedUserAmountOut: bigint;
@@ -35,8 +41,19 @@ export interface UnifiedPathTaxEvidence {
   pathRouteHash: Hex;
 }
 
+export interface UnifiedTransferTaxEvidence {
+  transferSent: bigint;
+  transferReceived: bigint;
+  transferTaxBps: number;
+  actualAmountInA: bigint;
+  fundingRouteHash: Hex;
+  recipient: `0x${string}`;
+}
+
 const ZERO_HASH = `0x${'0'.repeat(64)}` as Hex;
 const TAX_PROBE_QUOTE_GAS = 100_000_000n;
+const TRANSFER_TAX_CACHE_MAX_AGE_MS = 15_000;
+const transferTaxInFlight = new Map<string, Promise<UnifiedTransferTaxEvidence | undefined>>();
 const EMPTY_ROUTE: UnifiedRoute = { legs: [], poolHopCount: 0, routeHash: ZERO_HASH };
 const EMPTY_PLAN: UnifiedExecutionPlan = {
   mainRoute: EMPTY_ROUTE,
@@ -68,6 +85,17 @@ function childHints(token: Token): UnifiedChildRoutingHint[] {
     router: getAddress(token.v2Routing.routerAddress),
     baseTokens: bases,
   }];
+}
+
+function transferFundingRevision(token: Token): string {
+  const hints = childHints(token);
+  if (!hints.length) return 'sample-v1:0.001-native:10%-transfer:best';
+  const hintRevision = hints.map((routing) => [
+    routing.childToken.toLowerCase(),
+    routing.router.toLowerCase(),
+    routing.baseTokens.map((address) => address.toLowerCase()).join(','),
+  ].join(':')).join('|');
+  return `sample-v1:0.001-native:10%-transfer:child:${hintRevision}`;
 }
 
 function revertData(error: unknown): Hex | undefined {
@@ -204,4 +232,111 @@ export async function simulateBscUnifiedPathTax(input: {
     });
     return evidence;
   }
+}
+
+export async function simulateBscUnifiedTransferTax(input: {
+  raw: UnifiedV7RawQuote;
+  token: Token;
+  recipient: `0x${string}`;
+  account?: `0x${string}`;
+}): Promise<UnifiedTransferTaxEvidence | undefined> {
+  if (
+    input.raw.mode === 'internal'
+    || input.raw.config.chainId !== BSC_UNIFIED_V7_PROFILE.chainId
+    || input.token.address.toLowerCase() === ZERO_ADDRESS
+  ) return undefined;
+
+  const token = normalize(input.token.address);
+  const recipient = getAddress(input.recipient);
+  const cacheIdentity = {
+    chainId: BSC_UNIFIED_V7_PROFILE.chainId,
+    profileRevision: input.raw.profileRevision,
+    abiAdapterRevision: input.raw.abiAdapterRevision,
+    simulator: BSC_UNIFIED_V7_PROFILE.helpers.taxSimulator,
+    quoteFacade: getAddress(input.raw.quoteFacade),
+    executor: getAddress(input.raw.executor),
+    token,
+    recipient,
+    fundingRevision: transferFundingRevision(input.token),
+  };
+  const cacheKey = buildUnifiedTransferTaxEvidenceKey(cacheIdentity);
+  const inFlight = transferTaxInFlight.get(cacheKey);
+  if (inFlight) return inFlight;
+
+  const promise = (async () => {
+    const cached = await readUnifiedTransferTaxEvidence<UnifiedTransferTaxEvidence>(
+      cacheKey,
+      TRANSFER_TAX_CACHE_MAX_AGE_MS,
+    );
+    if (cached) return cached;
+
+    const data = encodeFunctionData({
+      abi: BSC_UNIFIED_TAX_SIMULATOR_V1_ABI as Abi,
+      functionName: 'simulateTransferTax',
+      args: [{
+        quoteFacade: cacheIdentity.quoteFacade,
+        executor: cacheIdentity.executor,
+        token,
+        recipient,
+        slippageBps: UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS,
+        fundingMode: input.token.v2Routing ? 1 : 0,
+        fundingSeedPlan: EMPTY_PLAN,
+        fundingHints: childHints(input.token),
+        attemptGasLimit: BSC_UNIFIED_V7_PROFILE.attemptGasLimit,
+      }],
+    });
+    try {
+      await createUnifiedQuoteRpcClient(BSC_UNIFIED_V7_PROFILE.chainId).call({
+        to: BSC_UNIFIED_V7_PROFILE.helpers.taxSimulator,
+        data,
+        account: input.account,
+        gas: 120_000_000n,
+        batch: false,
+      });
+      return undefined;
+    } catch (error) {
+      const encoded = revertData(error);
+      if (!encoded) return undefined;
+      try {
+        const decoded = decodeErrorResult({
+          abi: BSC_UNIFIED_TAX_SIMULATOR_V1_ABI as Abi,
+          data: encoded,
+        });
+        if (decoded.errorName !== 'TransferTaxSimulationResult') return undefined;
+        const args = decoded.args as readonly [bigint, bigint, bigint, bigint, Hex, `0x${string}`];
+        const tax = Number(args[2]);
+        if (
+          !Number.isSafeInteger(tax)
+          || tax < 0
+          || tax > 10_000
+          || getAddress(args[5]) !== recipient
+        ) return undefined;
+        const evidence: UnifiedTransferTaxEvidence = {
+          transferSent: args[0],
+          transferReceived: args[1],
+          transferTaxBps: tax,
+          actualAmountInA: args[3],
+          fundingRouteHash: args[4],
+          recipient,
+        };
+        await writeUnifiedTransferTaxEvidence({
+          ...cacheIdentity,
+          id: cacheKey,
+          observedAt: Date.now(),
+          evidence,
+        });
+        return evidence;
+      } catch {
+        return undefined;
+      }
+    }
+  })().finally(() => {
+    if (transferTaxInFlight.get(cacheKey) === promise) transferTaxInFlight.delete(cacheKey);
+  });
+  transferTaxInFlight.set(cacheKey, promise);
+  return promise;
+}
+
+export function clearBscUnifiedTransferTaxInFlightForTests(): void {
+  transferTaxInFlight.clear();
 }

@@ -2514,6 +2514,7 @@ export function SwapPage(props: SwapPageProps) {
           details={
             QuoteDetails ? (
               <QuoteDetails
+                account={wallet?.account}
                 preview={hasActiveAmount ? preview : undefined}
                 tokenIn={tokenIn}
                 tokenOut={tokenOut}
@@ -2521,7 +2522,6 @@ export function SwapPage(props: SwapPageProps) {
                 chainId={chainId}
                 prices={prices}
                 quoteResult={displayQuoteResult}
-                priceRefreshIntervalMs={getChainRefreshIntervalMs(chainId)}
                 priceRefreshKey={priceRefreshKey}
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
