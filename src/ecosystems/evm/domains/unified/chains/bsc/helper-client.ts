@@ -5,7 +5,6 @@ import {
   type Hex,
 } from 'viem';
 import type { AggregateReadItem } from '../../../rpc/aggregate-read-plan';
-import { createRouteFiQuoteRpcClient } from '../../../routefi/onchain/quote-rpc-client';
 import type { Token } from '../../../routefi/types';
 import type { HandlerPoolKind } from '../../../handler/handler-types';
 import {
@@ -13,6 +12,7 @@ import {
   setUnifiedRouteCache,
   type UnifiedRouteCacheIdentity,
 } from '../../core/route-cache';
+import { createUnifiedQuoteRpcClient } from '../../core/rpc-client';
 import type { UnifiedExecutionPlan } from '../../core/types';
 import type { RouteFiOnchainRoute as UnifiedRoute } from '../../../routefi/onchain/types';
 import {
@@ -116,7 +116,7 @@ export async function classifyBscUnifiedTokens(
 ): Promise<Record<string, HandlerPoolKind>> {
   const item = buildBscUnifiedPoolClassificationReadItem({ tokens, allowFailure: false });
   if (!item) return {};
-  const response = await createRouteFiQuoteRpcClient(56).call({
+  const response = await createUnifiedQuoteRpcClient(56).call({
     to: item.target,
     data: item.callData,
     batch: false,
@@ -148,7 +148,7 @@ export async function getBscUnifiedTokenPrices(input: {
     functionName: 'getTokenPrices',
     args: [BSC_UNIFIED_V7_PROFILE.quoteFacade, requests],
   });
-  const response = await createRouteFiQuoteRpcClient(56).call({
+  const response = await createUnifiedQuoteRpcClient(56).call({
     to: BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens,
     data,
     gas: 125_000_000n,

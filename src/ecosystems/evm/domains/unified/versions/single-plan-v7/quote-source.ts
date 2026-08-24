@@ -9,7 +9,6 @@ import { ZERO_ADDRESS } from '../../../../config/chains';
 import { getCommonTokens } from '../../../tokens/common-tokens';
 import type { Address, PreviewQuote, PreviewRequest } from '../../../routefi/types';
 import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../../routefi/onchain/types';
-import { createRouteFiQuoteRpcClient } from '../../../routefi/onchain/quote-rpc-client';
 import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../../../routefi/onchain/protocol-label';
 import { routeFiVenueKey } from '../../../routefi/onchain/protocol-label';
 import type {
@@ -27,6 +26,7 @@ import {
   setUnifiedRouteCache,
   type UnifiedRouteCacheIdentity,
 } from '../../core/route-cache';
+import { createUnifiedQuoteRpcClient } from '../../core/rpc-client';
 import type {
   UnifiedChildRoutingHint,
   UnifiedExactInputRequest,
@@ -121,7 +121,7 @@ async function callQuote<T>(functionName: string, args: readonly unknown[]): Pro
     functionName,
     args,
   });
-  const response = await createRouteFiQuoteRpcClient(56).call({
+  const response = await createUnifiedQuoteRpcClient(56).call({
     to: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     data,
     gas: QUOTE_GAS,

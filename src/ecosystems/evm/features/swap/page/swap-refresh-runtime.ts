@@ -66,6 +66,11 @@ import type {
   AccountAwareOutputResolution,
   AccountAwareOutputState,
 } from '../../../domains/routefi/onchain/account-aware-output';
+import type {
+  UnifiedDynamicSlippageRequest,
+  UnifiedDynamicSlippageResolution,
+  UnifiedDynamicSlippageState,
+} from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
 export { reprojectFreshBscInternalAggregatorQuote } from './bsc-internal-aggregator-protection-projection';
 
 const handlerPriceClient = new HandlerTokenPriceClient();
@@ -150,6 +155,8 @@ export interface SwapRefreshEffectInput {
   baseSlippageBps: number;
   accountAwareOutputRequest?: AccountAwareOutputRequest;
   accountAwareOutputResolution: AccountAwareOutputResolution;
+  unifiedDynamicSlippageRequest?: UnifiedDynamicSlippageRequest;
+  unifiedDynamicSlippageResolution: UnifiedDynamicSlippageResolution;
   status: SwapStatus;
   tokenIn?: Token;
   tokenOut?: Token;
@@ -159,6 +166,7 @@ export interface SwapRefreshEffectInput {
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
   latestSwapStatusRef: { current: SwapStatus };
   latestAccountAwareOutputIdentityRef: { current: string };
+  latestUnifiedDynamicSlippageIdentityRef: { current: string };
   submitAttemptRef: { current: SubmitAttemptState };
   pendingSwapRefreshRunKeyRef: { current: string };
   readinessPrecheckKeyRef: { current: string };
@@ -187,6 +195,7 @@ export interface SwapRefreshEffectInput {
   setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
   setAccountAwareOutputState: Dispatch<StateUpdater<AccountAwareOutputState>>;
+  setUnifiedDynamicSlippageState: Dispatch<StateUpdater<UnifiedDynamicSlippageState>>;
   reselect: () => void;
 }
 
@@ -737,8 +746,8 @@ export async function runSwapRefreshRuntime(
       });
       try {
         if (
-          input.accountAwareOutputRequest
-          && input.accountAwareOutputResolution.status === 'blocked'
+          (input.accountAwareOutputRequest && input.accountAwareOutputResolution.status === 'blocked')
+          || (input.unifiedDynamicSlippageRequest && input.unifiedDynamicSlippageResolution.status === 'blocked')
         ) {
           input.setFinalQuote(undefined);
           input.setReadinessPrecheckReadyKey(input.allowanceReadinessKey);
@@ -775,12 +784,49 @@ export async function runSwapRefreshRuntime(
           return;
         }
         const accountRequest = input.accountAwareOutputRequest;
+        const unifiedDynamicRequest = input.unifiedDynamicSlippageRequest;
         if (accountRequest && nextFinalQuote.needApprove) {
           input.setAccountAwareOutputState((current) => (
             current.status === 'waiting-allowance' && current.identity === accountRequest.identity
               ? current
               : { status: 'waiting-allowance', identity: accountRequest.identity }
           ));
+        } else if (
+          unifiedDynamicRequest
+          && input.unifiedDynamicSlippageResolution.status === 'pending'
+        ) {
+          if (!input.unifiedDynamicSlippageResolution.lastKnownGood) input.setFinalQuote(undefined);
+          const lastKnownGood = input.unifiedDynamicSlippageResolution.lastKnownGood;
+          input.setUnifiedDynamicSlippageState((current) => {
+            const currentLastKnownGood = current.status === 'ready'
+              && current.snapshot.identity === unifiedDynamicRequest.identity
+              ? current.snapshot
+              : (current.status === 'simulating' || current.status === 'unavailable')
+                && current.identity === unifiedDynamicRequest.identity
+                ? current.lastKnownGood
+                : undefined;
+            return {
+              status: 'simulating',
+              identity: unifiedDynamicRequest.identity,
+              startedAt: Date.now(),
+              lastKnownGood: lastKnownGood ?? currentLastKnownGood,
+            };
+          });
+          const { simulateUnifiedDynamicSlippage } = await import(
+            '../../../domains/unified/versions/single-plan-v7/dynamic-slippage-simulation',
+          );
+          const outcome = await simulateUnifiedDynamicSlippage(unifiedDynamicRequest);
+          if (
+            control.isStopped()
+            || input.latestUnifiedDynamicSlippageIdentityRef.current !== unifiedDynamicRequest.identity
+            || !sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current)
+          ) return;
+          input.setUnifiedDynamicSlippageState(
+            outcome.status === 'unavailable' && lastKnownGood
+              ? { ...outcome, lastKnownGood }
+              : outcome,
+          );
+          return;
         } else if (
           accountRequest
           && input.accountAwareOutputResolution.status === 'pending'

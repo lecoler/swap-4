@@ -2,7 +2,7 @@ import type { PreviewQuote, Token } from '../domains/routefi/types';
 import '../../../styles/dialog-extras.css';
 import type { InternalQuoteDetails, QuoteResult } from '../domains/quotes/quote-source';
 import type { HandlerTaxResult } from '../domains/handler/handler-tax';
-import type { AccountAwareOutputResolution } from '../domains/routefi/onchain/account-aware-output';
+import type { DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
 import type { AutoSlippageState } from '../features/swap/page/auto-slippage';
 import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/number';
 import { useEffect, useState } from 'preact/hooks';
@@ -35,7 +35,7 @@ interface QuoteDetailsProps {
     exactInput: boolean,
     loading: boolean,
     legacyAuto?: AutoSlippageState,
-    accountOutput?: AccountAwareOutputResolution,
+    accountOutput?: DynamicSlippageResolutionView,
   ];
   internalDetails?: InternalQuoteDetails;
   taxDetails?: HandlerTaxResult | null;

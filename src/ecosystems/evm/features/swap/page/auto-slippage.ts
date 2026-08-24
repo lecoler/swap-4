@@ -1,7 +1,7 @@
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { clampSlippageBps } from '../../../../../shared/settings/slippage';
 import { readUserPreferences, setUserPreference } from '../../../../../shared/preferences/user-preferences';
-import type { AccountAwareOutputResolution } from '../../../domains/routefi/onchain/account-aware-output';
+import type { DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
 
 export { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
@@ -52,7 +52,7 @@ export function resolveEffectiveSlippage(input: {
   autoSlippageEnabled: boolean;
   manualSlippageBps: number;
   legacyAuto: AutoSlippageState;
-  accountOutput: AccountAwareOutputResolution;
+  accountOutput: DynamicSlippageResolutionView;
 }): EffectiveSlippageResolution {
   if (!input.autoSlippageEnabled) {
     return {

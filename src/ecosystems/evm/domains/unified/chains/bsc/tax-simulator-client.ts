@@ -6,8 +6,8 @@ import {
   type Hex,
 } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
-import { createRouteFiQuoteRpcClient } from '../../../routefi/onchain/quote-rpc-client';
 import type { Token } from '../../../routefi/types';
+import { createUnifiedQuoteRpcClient } from '../../core/rpc-client';
 import type {
   UnifiedChildRoutingHint,
   UnifiedExecutionPlan,
@@ -115,7 +115,7 @@ export async function simulateBscUnifiedPathTax(input: {
     }],
   });
   try {
-    await createRouteFiQuoteRpcClient(56).call({
+    await createUnifiedQuoteRpcClient(56).call({
       to: BSC_UNIFIED_V7_PROFILE.helpers.taxSimulator,
       data,
       account: input.account,

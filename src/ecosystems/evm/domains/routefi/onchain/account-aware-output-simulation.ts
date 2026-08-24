@@ -8,9 +8,6 @@ import {
 } from './final-quote';
 import { isRouteFiOnchainRawQuote } from './quote-shape';
 import { callRouteFiRpcWithFailover } from './quote-rpc-client';
-import { isUnifiedV7RawQuote } from '../../unified/core/types';
-import { buildUnifiedV7SwapTx } from '../../unified/versions/single-plan-v7/final-quote';
-import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI } from '../../unified/versions/single-plan-v7/abi';
 import {
   computeAccountAwareAutoSlippage,
   type AccountAwareOutputRequest,
@@ -42,76 +39,6 @@ async function executeAccountAwareOutputSimulation(
   now: () => number,
 ): Promise<AccountAwareOutputSimulationOutcome> {
   try {
-    if (isUnifiedV7RawQuote(request.quote.raw)) {
-      const raw = request.quote.raw;
-      if (raw.quoteSide !== 'exactIn') {
-        return { status: 'unavailable', identity: request.identity, retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS };
-      }
-      const tx = buildUnifiedV7SwapTx(raw, request.inputToken, request.recipient, 1n);
-      const response = await callRouteFiRpcWithFailover(request.chainId, {
-        to: tx.to,
-        data: tx.data,
-        account: request.account,
-        value: tx.value ? BigInt(tx.value) : undefined,
-        gas: ACCOUNT_AWARE_OUTPUT_CALL_GAS,
-      });
-      if (!response.data || response.data === '0x') throw new Error('ACCOUNT_OUTPUT_EMPTY_RESULT');
-      const simulatedAmountOut = decodeFunctionResult({
-        abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI,
-        functionName: 'swapExactInputV7',
-        data: response.data,
-      });
-      if (typeof simulatedAmountOut !== 'bigint' || simulatedAmountOut <= 0n) {
-        return {
-          status: 'blocked',
-          identity: request.identity,
-          reason: 'zero-output',
-          retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS,
-        };
-      }
-      const result = computeAccountAwareAutoSlippage({
-        quotedAmountOut: request.quotedAmountOut,
-        simulatedAmountOut,
-      });
-      if (result.exceedsMaximum) {
-        return {
-          status: 'blocked',
-          identity: request.identity,
-          reason: 'slippage-too-high',
-          retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS,
-          dynamicDeductionBps: result.dynamicDeductionBps,
-          accountAutoSlippageBps: result.accountAutoSlippageBps,
-        };
-      }
-      const createdAt = now();
-      return {
-        status: 'ready',
-        snapshot: {
-          schemaVersion: 1,
-          identity: request.identity,
-          chainId: request.chainId,
-          account: request.account,
-          swapExecutor: raw.executor,
-          tokenIn: raw.request.tokenIn,
-          tokenOut: raw.request.tokenOut,
-          amountIn: ('amountIn' in raw.request ? raw.request.amountIn : 0n).toString(),
-          feeMode: 2,
-          routeHash: raw.executionPlan.mainRoute.routeHash,
-          recipient: request.recipient,
-          seedQuoteKey: request.quote.requestKey,
-          feeConfigVersion: getChain(request.chainId).feeConfigVersion,
-          allowanceContextKey: request.allowanceContextKey,
-          allowanceRevision: request.allowanceRevision,
-          quotedAmountOut: request.quotedAmountOut.toString(),
-          simulatedAmountOut: simulatedAmountOut.toString(),
-          dynamicDeductionBps: result.dynamicDeductionBps,
-          marketBufferBps: AUTO_SLIPPAGE_EXTRA_BPS,
-          accountAutoSlippageBps: result.accountAutoSlippageBps,
-          createdAt,
-          expiresAt: createdAt + freshnessMs(request.chainId),
-        },
-      };
-    }
     if (!isRouteFiOnchainRawQuote(request.quote.raw)) {
       return { status: 'unavailable', identity: request.identity, retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS };
     }

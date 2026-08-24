@@ -1,8 +1,8 @@
 # BSC Unified Single Plan V7 升级执行与验收基线
 
 更新时间：2026-08-24
-计划版本：`BSC_SINGLE_PLAN_V7_20260824_R3`
-当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 的报价、授权与交易地址已统一绑定当前 V7 Profile；内盘详情与 Cheese 新税率模板已补齐。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
+计划版本：`BSC_SINGLE_PLAN_V7_20260824_R4`
+当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 的报价、授权、交易地址、RPC client 和真实账户动态滑点均已从旧 RouteFi 状态机中隔离；内盘详情、静默周期刷新与 Cheese 新税率模板已补齐。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
 
@@ -42,7 +42,7 @@
 | FST_SWAP | `executionPlan.mainRoute` 命中时，实际报价/执行滑点下限为 1000 BPS；不回写 UI |
 | Spender | BSC Unified 所有普通币、子母币和内盘的新授权均使用当前 V7 Executor；交易 target 同样始终为当前 V7 Executor |
 | 历史 Spender | 继续展示且只用于撤销旧授权，不用于新授权或交易 |
-| 动态滑点 | 普通币和子母币优先级：足额授权后才执行真实账户动态模拟 > Simulator 残差 > 第三方 > 手动滑点；ERC-20 未授权或授权不足时跳过账户模拟，直接采用后续来源 |
+| 动态滑点 | 普通币和子母币优先级：足额授权后才执行 Unified 专用真实账户动态模拟 > Simulator 残差 > 第三方 > 手动滑点；ERC-20 未授权或授权不足时跳过账户模拟，直接采用后续来源；内盘始终不进入该模拟 |
 | 自动滑点状态 | 检测期间保持 `xxx%（自动）`，滑点行不显示加载动画；只有自动来源全部失败后才显示 `xxx%（自动失败）`，其中“（自动失败）”标红，并回退已保存的手动滑点且不阻塞交易 |
 | 附加税明细 | `代币交易附加税` 仅在真实账户模拟实际执行时显示行内加载；ERC-20 授权不足时固定显示 `--`，同一交易对后台重测时保留上次有效值，禁止移除整行造成布局抖动 |
 | 内盘税率 | 保留买/卖两项官方税率；不展示转账税，不调用 Simulator |
@@ -89,8 +89,8 @@ Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI a
 
 ```text
 src/ecosystems/evm/domains/unified/
-  core/                    # 链无关模型、缓存身份、证据缓存
-  versions/single-plan-v7/ # V7 ABI、tuple、报价与 FinalQuote 适配
+  core/                    # 链无关模型、缓存身份、证据缓存、Unified 独立 RPC client
+  versions/single-plan-v7/ # V7 ABI、tuple、报价、FinalQuote 与动态滑点模拟
   chains/bsc/              # BSC Profile、辅助合约、热门币与链级规则
 ```
 
@@ -112,6 +112,7 @@ src/ecosystems/evm/domains/unified/
 
 - Swap 报价、TokenPriceLens 和 Gas Price 继续是互不阻断的独立 RPC 任务。
 - 显式 `batch:false`，不改成 Multicall 或 JSON-RPC batch。
+- Unified 报价、辅助合约和真实账户模拟统一使用 `domains/unified/core/rpc-client.ts`，拥有独立 client、能力冷却和调用入口；不得 import、读写或复用旧 RouteFi quote/simulation client 的状态。
 - TokenPriceLens 返回的可复用 V7 route/plan 可写入同一 Unified、链隔离的 Route 缓存；写入前必须经过同一 Profile 和路线校验。
 
 ## 5. 辅助合约最终设计与部署
@@ -227,6 +228,8 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - 内盘只显示买/卖官方税率；Cheese `tokenType` 3、4 均读取官方 `BUY_TAX_BPS` / `SELL_TAX_BPS`，其他无该 ABI 的模板按既有规则处理。
 - 用户可见预估数量始终来自 V7 的 expected 值；保护值单独展示。
 - V7 税率模拟仅用于自动滑点来源，进行中、超时或失败均不得阻塞点击交易；当前可执行报价有效时直接进入最终 Gas 预估。
+- BSC Unified 真实账户动态滑点只处理普通币/子母币 Exact Input。它在足额授权后用当前 V7 plan 调用 `quoteCachedExactInputV7`，把诊断 `slippageBps` 固定为 8000 BPS，要求返回 route hash 不变，再以真实账户、实际 recipient、显式 gas 和 `userMinOut=1` 对该诊断 plan 调用 `swapExactInputV7` 的只读 `eth_call`。设诊断 plan 的 `expectedUserAmountOut=Q`、Executor 返回实际到账 `A`，自动值为 `ceil(max(0,Q-A)×10000/Q)+100 BPS`；`A=0` 或总值超过 80% 才阻断。
+- 诊断 plan 只存在内存，不写 UI、IndexedDB 或 Unified Route 缓存。得到有效滑点后，仅以同一 route 调用 `quoteCachedExactInputV7` 生成最终可执行 plan，不因滑点变化重新执行 best discovery。动态模拟 identity 绑定链/Profile/ABI/Facade/Executor/账户/币对/金额/route/recipient/allowance context+revision，但不绑定周期报价的 request key、`Q` 或 seed slippage；因此同 route 的后台预估数量刷新不会反复重启模拟或形成报价循环。
 - V7 报价的 1500ms 活跃刷新、3000ms 软刷新边界和 12000ms 硬过期边界均由 BSC `expectedBlockTimeMs` 派生；其他 EVM 链复用同一链级公式，不写死 BSC 毫秒值。软边界后保留报价并继续后台刷新，运输层失败在硬边界前静默保留当前 executable quote，只有硬过期才阻止旧报价提交。
 - BSC 内盘在 Unified runtime 中只经 `quoteInternalExactInputV7` 首次报价、`quoteCachedInternalExactInputV7` 固定路线刷新和 `swapExactInputV7` 执行；初始化阶段复用旧内盘模块的 venue/capability 描述时，必须先把 QuoteFacade、Executor、Spender 和 Adapter 重新绑定当前 V7 Profile。旧内盘聚合报价/执行 runtime 仅保留给未启用 Unified 的 legacy/test 环境，不能在 BSC production 竞争同一报价 lane。
 - V7 周期刷新短暂替换 quote 对象时，市价、税率和兑换路径必须保留同一交易上下文的最近有效快照，直到下一份相同上下文的 V7 报价写入；只有链、账户或币对变更才清空，禁止形成“税率变更 → 滑点变更 → 重报价”的循环。
@@ -281,6 +284,8 @@ QQQB `0x205812CdBed920aFf76C6580abD681a46D11efc7` → `0xd9D3dAd2EfeD7eE99F1363F
 - BNB→Cheese 样例 `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已在本地浏览器确认进入 `cheese` 模式，并展示官方买 1% / 卖 1%、募集进度和募集数量；不再退化成普通币详情。
 - 无钱包只读浏览器对 BNB→USDT 和 GrokBot 内盘各连续采样 8 秒，硬有效报价期间均未出现“报价确认中”；
   GrokBot 兑换路径和官方买 1% / 卖 1% 保持稳定。价格进度环 80/80 次采样均为无限循环动画。
+- 连接钱包后对普通币 `1 USDT→Marvin` 连续采样约 15 秒：状态持续为 `previewReady`，无 loading，自动滑点稳定为 4.01%、税率 3%、附加税 0.01%；周期预估数量变化未重启动态模拟。
+- 对用户复现样例 `USDT→0xAEf807fa99E1ac35AbEb9974d74BaD93184c7777` 连续采样约 12 秒：始终为 `previewReady`、CTA 为“交易”、无 loading；仅保留按链出块时间派生的静默金额周期报价，不再出现账户模拟引发的紧密刷新循环。
 - 内盘、普通币税率展示形态已分别验证。
 - 浏览器未点击真实交易确认。
 

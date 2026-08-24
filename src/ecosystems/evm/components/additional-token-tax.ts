@@ -1,4 +1,4 @@
-import type { AccountAwareOutputResolution } from '../domains/routefi/onchain/account-aware-output';
+import type { DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
 import type { AutoSlippageState } from '../features/swap/page/auto-slippage';
 
 /**
@@ -8,7 +8,7 @@ import type { AutoSlippageState } from '../features/swap/page/auto-slippage';
  */
 export function resolveAdditionalTokenTaxBps(input: {
   legacyAuto: AutoSlippageState;
-  accountOutput: AccountAwareOutputResolution;
+  accountOutput: DynamicSlippageResolutionView;
 }): number | undefined {
   const snapshot = input.accountOutput.status === 'ready'
     ? input.accountOutput.snapshot

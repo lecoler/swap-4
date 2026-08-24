@@ -68,7 +68,14 @@ import type {
   AccountAwareOutputResolution,
   AccountAwareOutputState,
 } from '../../../domains/routefi/onchain/account-aware-output';
+import type { DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
+import type {
+  UnifiedDynamicSlippageRequest,
+  UnifiedDynamicSlippageResolution,
+  UnifiedDynamicSlippageState,
+} from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
 import { TokenDialogShell } from '../../../../../shared/components/swap/TokenDialogShell';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
@@ -246,6 +253,8 @@ function loadTokenBalancePrefetchRuntime() {
 
 const loadSwapAllowanceLifecycleHost = () =>
   import('./SwapAllowanceLifecycleHost').then((module) => module.SwapAllowanceLifecycleHost);
+const loadUnifiedDynamicSlippageHost = () =>
+  import('./UnifiedDynamicSlippageHost').then((module) => module.UnifiedDynamicSlippageHost);
 const loadRouteFiSubmitTrackingEffectHost = () =>
   import('./use-routefi-submit-tracking').then((module) => module.RouteFiSubmitTrackingEffectHost);
 const loadHandlerTaxEffectHost = () =>
@@ -265,7 +274,21 @@ const INELIGIBLE_ACCOUNT_OUTPUT: AccountAwareOutputDerivedState = {
   resolutionKey: 'ineligible',
 };
 
-function hasAccountAwareOutputCache(resolution: AccountAwareOutputResolution): boolean {
+interface UnifiedDynamicSlippageDerivedState {
+  scopeKey: string;
+  quote?: QuoteResult;
+  request?: UnifiedDynamicSlippageRequest;
+  resolution: UnifiedDynamicSlippageResolution;
+  resolutionKey: string;
+}
+
+const INELIGIBLE_UNIFIED_DYNAMIC_SLIPPAGE: UnifiedDynamicSlippageDerivedState = {
+  scopeKey: '',
+  resolution: { status: 'ineligible' },
+  resolutionKey: 'ineligible',
+};
+
+function hasDynamicSlippageCache(resolution: DynamicSlippageResolutionView): boolean {
   return resolution.status === 'ready'
     || (resolution.status === 'pending' || resolution.status === 'unavailable')
       && Boolean(resolution.lastKnownGood);
@@ -318,6 +341,8 @@ export function SwapPage(props: SwapPageProps) {
   const [accountAwareOutputState, setAccountAwareOutputState] = useState<AccountAwareOutputState>({ status: 'idle' });
   const [accountAwareOutputDerived, setAccountAwareOutputDerived] = useState(INELIGIBLE_ACCOUNT_OUTPUT);
   const [accountAwareOutputFreshnessRevision, setAccountAwareOutputFreshnessRevision] = useState(0);
+  const [unifiedDynamicSlippageState, setUnifiedDynamicSlippageState] = useState<UnifiedDynamicSlippageState>({ status: 'idle' });
+  const [unifiedDynamicSlippageDerived, setUnifiedDynamicSlippageDerived] = useState(INELIGIBLE_UNIFIED_DYNAMIC_SLIPPAGE);
   const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
   const [v2SelectionRevision, setV2Revision] = useState(0);
@@ -484,6 +509,7 @@ export function SwapPage(props: SwapPageProps) {
   const handlerTaxRunKeyRef = useRef('');
   const latestSwapStatusRef = useRef<SwapStatus>('idle');
   const latestAccountAwareOutputIdentityRef = useRef('');
+  const latestUnifiedDynamicSlippageIdentityRef = useRef('');
   const latestSwapAsyncContextRef = useRef<SwapAsyncContext>(
     buildSwapAsyncContext({ quoteKey: '', tokenIn: undefined, tokenOut: undefined, account: undefined }),
   );
@@ -803,9 +829,9 @@ export function SwapPage(props: SwapPageProps) {
   const quoteSlippageBps = exactOutTaxBps !== undefined && seedAutoSlippageActive
     ? AUTO_SLIPPAGE_EXTRA_BPS
     : seedSlippageBps;
-  const accountAwareOutputPotential = Boolean(
+  const currentUnifiedRaw = isUnifiedV7RawQuote(quoteResult?.raw) ? quoteResult.raw : undefined;
+  const accountSimulationBasePotential = Boolean(
     autoSlippageEnabled
-    && chainId === 56
     && wallet?.chainId === chainId
     && wallet.account
     && editedSide === 'pay'
@@ -817,6 +843,10 @@ export function SwapPage(props: SwapPageProps) {
     && tokenOut
     && payBalance !== undefined
     && !hasInsufficientSwapBalance(payAmount, payBalance),
+  );
+  const accountAwareOutputPotential = Boolean(
+    accountSimulationBasePotential
+    && chainId === 56,
   );
   const accountAwareOutputScopeKey = [
     autoSlippageEnabled ? 1 : 0,
@@ -842,33 +872,78 @@ export function SwapPage(props: SwapPageProps) {
   const accountAwareOutputDerivedCurrent = accountAwareOutputDerivedScoped
     && accountAwareOutputDerived.quote === quoteResult;
   const accountAwareOutputScopedCache = accountAwareOutputDerivedScoped
-    && hasAccountAwareOutputCache(accountAwareOutputDerived.resolution)
+    && hasDynamicSlippageCache(accountAwareOutputDerived.resolution)
     ? accountAwareOutputDerived
     : undefined;
   const accountAwareOutputRequest = accountAwareOutputDerivedCurrent
     ? accountAwareOutputDerived.request
     : undefined;
   latestAccountAwareOutputIdentityRef.current = accountAwareOutputRequest?.identity ?? '';
-  const accountAwareOutputResolution: AccountAwareOutputResolution = accountAwareOutputDerivedCurrent
+  const legacyAccountAwareOutputResolution: AccountAwareOutputResolution = accountAwareOutputDerivedCurrent
     ? accountAwareOutputDerived.resolution
     : accountAwareOutputPotential
       ? accountAwareOutputScopedCache?.resolution
         ?? { status: 'pending', identity: accountAwareOutputScopeKey }
       : { status: 'ineligible' };
-  const accountAwareOutputKey = accountAwareOutputDerivedCurrent
+  const legacyAccountAwareOutputKey = accountAwareOutputDerivedCurrent
     ? accountAwareOutputDerived.resolutionKey
     : accountAwareOutputPotential
       ? accountAwareOutputScopedCache?.resolutionKey
         ?? `pending:${accountAwareOutputScopeKey}`
       : 'ineligible';
+
+  const derivedUnifiedRaw = isUnifiedV7RawQuote(unifiedDynamicSlippageDerived.quote?.raw)
+    ? unifiedDynamicSlippageDerived.quote.raw
+    : undefined;
+  const unifiedScopeRaw = currentUnifiedRaw ?? derivedUnifiedRaw;
+  const unifiedDynamicSlippageScopeKey = [
+    chainId,
+    wallet?.account?.toLowerCase() ?? '',
+    effectiveRecipient?.toLowerCase() ?? '',
+    tokenIn?.address.toLowerCase() ?? '',
+    tokenOut?.address.toLowerCase() ?? '',
+    payAmount,
+    allowanceSnapshot?.revision ?? '',
+    unifiedScopeRaw?.executionPlan.mainRoute.routeHash.toLowerCase() ?? '',
+  ].join(':');
+  const unifiedDynamicSlippageDerivedCurrent =
+    unifiedDynamicSlippageDerived.scopeKey === unifiedDynamicSlippageScopeKey;
+  const unifiedDynamicSlippageRequest = unifiedDynamicSlippageDerivedCurrent
+    ? unifiedDynamicSlippageDerived.request
+    : undefined;
+  latestUnifiedDynamicSlippageIdentityRef.current = unifiedDynamicSlippageRequest?.identity ?? '';
+  const unifiedDynamicRuntimeActive = Boolean(
+    isUnifiedSwapRuntime(chainId)
+    && activeSwapMode === 'routefi'
+    && editedSide === 'pay',
+  );
+  const unifiedDynamicSlippageResolution: UnifiedDynamicSlippageResolution =
+    unifiedDynamicSlippageDerivedCurrent
+      ? unifiedDynamicSlippageDerived.resolution
+      : { status: 'ineligible' };
+  const unifiedDynamicSlippageKey = unifiedDynamicSlippageDerivedCurrent
+    ? unifiedDynamicSlippageDerived.resolutionKey
+    : 'ineligible';
+  const dynamicSlippageResolution: DynamicSlippageResolutionView = unifiedDynamicRuntimeActive
+    ? unifiedDynamicSlippageResolution
+    : legacyAccountAwareOutputResolution;
+  const accountAwareOutputKey = unifiedDynamicRuntimeActive
+    ? unifiedDynamicSlippageKey
+    : legacyAccountAwareOutputKey;
+  const activeDynamicSlippageRequest = unifiedDynamicRuntimeActive
+    ? unifiedDynamicSlippageRequest
+    : accountAwareOutputRequest;
+  const latestDynamicSlippageIdentityRef = unifiedDynamicRuntimeActive
+    ? latestUnifiedDynamicSlippageIdentityRef
+    : latestAccountAwareOutputIdentityRef;
   const effectiveSlippage = resolveEffectiveSlippage({
     autoSlippageEnabled,
     manualSlippageBps,
     legacyAuto: legacyAutoSlippageState,
-    accountOutput: accountAwareOutputResolution,
+    accountOutput: dynamicSlippageResolution,
   });
   const effectiveSlippageBps = effectiveSlippage.slippageBps;
-  const quoteRequestSlippageBps = internalAggregatorIntent
+  const quoteRequestSlippageBps = internalAggregatorIntent || unifiedDynamicRuntimeActive
     ? effectiveSlippageBps
     : quoteSlippageBps;
   const autoSlippageActive = effectiveSlippage.source === 'account-simulation'
@@ -879,7 +954,7 @@ export function SwapPage(props: SwapPageProps) {
     && (
       status === 'previewLoading'
       || handlerTaxLoading
-      || accountAwareOutputResolution.status === 'pending'
+      || dynamicSlippageResolution.status === 'pending'
     ),
   );
   const autoSlippageFailed = autoSlippageEnabled
@@ -1065,6 +1140,10 @@ export function SwapPage(props: SwapPageProps) {
     Boolean(wallet),
     loadSwapAllowanceLifecycleHost,
   );
+  const UnifiedDynamicSlippageHost = useLazyComponent(
+    Boolean(wallet) && isUnifiedSwapRuntime(chainId),
+    loadUnifiedDynamicSlippageHost,
+  );
   const QuoteDetails = useLazyComponent(
     hasActiveAmount && !quoteCriticalWindowActive,
     loadQuoteDetails,
@@ -1072,15 +1151,21 @@ export function SwapPage(props: SwapPageProps) {
   const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
   const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
   const nativeWrapPair = displayQuoteResult?.sourceId === 'native-wrap' ? nativeWrapSelection : undefined;
-  const accountProtectionRequired = accountAwareOutputDerivedCurrent
-    ? Boolean(accountAwareOutputRequest)
+  const activeDynamicDerivedCurrent = unifiedDynamicRuntimeActive
+    ? unifiedDynamicSlippageDerivedCurrent
+    : accountAwareOutputDerivedCurrent;
+  const activeDynamicPotential = unifiedDynamicRuntimeActive
+    ? Boolean(unifiedDynamicSlippageRequest)
     : accountAwareOutputPotential;
+  const accountProtectionRequired = activeDynamicDerivedCurrent
+    ? Boolean(activeDynamicSlippageRequest)
+    : activeDynamicPotential;
   const accountProtectionReady = accountProtectionRequired
     ? effectiveSlippage.source === 'account-simulation'
-      || accountAwareOutputResolution.status === 'unavailable'
+      || dynamicSlippageResolution.status === 'unavailable'
     : undefined;
-  const accountProtectionBlockedMessage = accountAwareOutputResolution.status === 'blocked'
-    ? accountAwareOutputResolution.reason === 'zero-output'
+  const accountProtectionBlockedMessage = dynamicSlippageResolution.status === 'blocked'
+    ? dynamicSlippageResolution.reason === 'zero-output'
       ? t('The simulated actual received amount is zero. This trade has been blocked.')
       : t('The required automatic slippage exceeds 80%. This trade has been blocked.')
     : undefined;
@@ -1158,7 +1243,9 @@ export function SwapPage(props: SwapPageProps) {
     balanceDirtyKey,
     baseSlippageBps: effectiveSlippageBps,
     accountAwareOutputRequest,
-    accountAwareOutputResolution,
+    accountAwareOutputResolution: legacyAccountAwareOutputResolution,
+    unifiedDynamicSlippageRequest,
+    unifiedDynamicSlippageResolution,
     chainId,
     currentQuoteKey,
     estimatedQuoteActive,
@@ -1186,6 +1273,7 @@ export function SwapPage(props: SwapPageProps) {
     latestSwapAsyncContextRef,
     latestSwapStatusRef,
     latestAccountAwareOutputIdentityRef,
+    latestUnifiedDynamicSlippageIdentityRef,
     submitAttemptRef: submitAttempt.current,
     pendingSwapRefreshRunKeyRef,
     readinessPrecheckKeyRef,
@@ -1221,6 +1309,7 @@ export function SwapPage(props: SwapPageProps) {
     setReceiveBalance,
     setStatus,
     setAccountAwareOutputState,
+    setUnifiedDynamicSlippageState,
     reselect: requestInteractiveSelectionWarmup,
   });
 
@@ -1238,6 +1327,7 @@ export function SwapPage(props: SwapPageProps) {
     clearQuoteBlockingMessage();
     setAutoSlippageEnabled(false);
     setAccountAwareOutputState({ status: 'idle' });
+    setUnifiedDynamicSlippageState({ status: 'idle' });
     storeAutoSlippageEnabled(false);
     setManualSlippageBps(nextBps);
     storeSlippageBps(nextBps);
@@ -1247,6 +1337,7 @@ export function SwapPage(props: SwapPageProps) {
   function updateAutoSlippageEnabled(enabled: boolean): void {
     clearQuoteBlockingMessage();
     setAccountAwareOutputState({ status: 'idle' });
+    setUnifiedDynamicSlippageState({ status: 'idle' });
     setAutoSlippageEnabled(enabled);
     storeAutoSlippageEnabled(enabled);
     requestInteractiveSelectionWarmup();
@@ -1729,9 +1820,9 @@ export function SwapPage(props: SwapPageProps) {
     quoteSlippageBps: quoteRequestSlippageBps,
     accountProtectionRequired,
     accountProtectionReady,
-    accountProtectionIdentity: accountAwareOutputRequest?.identity,
+    accountProtectionIdentity: activeDynamicSlippageRequest?.identity,
     accountProtectionSource: effectiveSlippage.source,
-    latestAccountAwareOutputIdentityRef,
+    latestAccountAwareOutputIdentityRef: latestDynamicSlippageIdentityRef,
     autoSlippageActive,
     exactOutTaxBps,
     internalIntent: internalQuoteIntent,
@@ -2177,7 +2268,7 @@ export function SwapPage(props: SwapPageProps) {
             scopeKey: accountAwareOutputScopeKey,
             freshnessRevision: accountAwareOutputFreshnessRevision,
             state: accountAwareOutputState,
-            enabled: autoSlippageEnabled,
+            enabled: autoSlippageEnabled && !isUnifiedV7RawQuote(quoteResult?.raw),
             chainId,
             walletChainId: wallet?.chainId,
             account: wallet?.account,
@@ -2210,6 +2301,28 @@ export function SwapPage(props: SwapPageProps) {
             setFinalQuote(undefined);
           }}
           onTradeRecorded={props.onTradeRecorded}
+        />
+      ) : null}
+      {UnifiedDynamicSlippageHost && unifiedDynamicRuntimeActive ? (
+        <UnifiedDynamicSlippageHost
+          context={allowanceContext}
+          scopeKey={unifiedDynamicSlippageScopeKey}
+          state={unifiedDynamicSlippageState}
+          enabled={autoSlippageEnabled}
+          chainId={chainId}
+          walletChainId={wallet?.chainId}
+          account={wallet?.account}
+          recipient={effectiveRecipient}
+          editedSide={editedSide}
+          currentQuoteKey={currentQuoteKey}
+          executablePreviewKey={executablePreviewKey}
+          quote={quoteResult}
+          inputToken={tokenIn}
+          outputToken={tokenOut}
+          balanceReady={payBalance !== undefined}
+          balanceSufficient={!hasInsufficientSwapBalance(payAmount, payBalance)}
+          allowanceSnapshot={allowanceSnapshot}
+          onOutput={setUnifiedDynamicSlippageDerived}
         />
       ) : null}
       {InternalModeInitEffectHost ? (
@@ -2401,7 +2514,7 @@ export function SwapPage(props: SwapPageProps) {
                       editedSide === 'pay',
                       status === 'previewLoading',
                       legacyAutoSlippageState,
-                      accountAwareOutputResolution,
+                      dynamicSlippageResolution,
                     ]
                   : undefined}
                 internalDetails={displayQuoteResult?.internalDetails}

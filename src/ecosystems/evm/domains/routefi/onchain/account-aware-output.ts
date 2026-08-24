@@ -4,10 +4,10 @@ import type { SwapAllowanceSnapshot } from '../../wallet/swap-allowance-snapshot
 import type { Address, Token } from '../types';
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../quotes/slippage-policy';
 import { MAX_SLIPPAGE_BPS } from '../../../../../shared/settings/slippage';
+import { computeDynamicAutoSlippage } from '../../quotes/dynamic-slippage';
 import { isRouteFiOnchainRawQuote } from './quote-shape';
 
 const ACCOUNT_AWARE_OUTPUT_CHAIN_ID = 56;
-const BPS_DENOMINATOR = 10_000n;
 
 export interface AccountAwareOutputRequest {
   identity: string;
@@ -92,8 +92,10 @@ export interface AccountAwareAutoSlippageResult {
   exceedsMaximum: boolean;
 }
 
-function ceilDiv(numerator: bigint, denominator: bigint): bigint {
-  return (numerator + denominator - 1n) / denominator;
+function translatedAccountOutputError(message: string, cause: Error): Error {
+  const translated = new Error(message) as Error & { cause?: unknown };
+  translated.cause = cause;
+  return translated;
 }
 
 export function computeAccountAwareAutoSlippage(input: {
@@ -102,24 +104,21 @@ export function computeAccountAwareAutoSlippage(input: {
   marketBufferBps?: number;
   maxSlippageBps?: number;
 }): AccountAwareAutoSlippageResult {
-  if (input.quotedAmountOut <= 0n) throw new Error('ACCOUNT_OUTPUT_QUOTE_INVALID');
-  if (input.simulatedAmountOut <= 0n) throw new Error('ACCOUNT_OUTPUT_ZERO');
-  const deduction = input.simulatedAmountOut >= input.quotedAmountOut
-    ? 0n
-    : ceilDiv(
-        (input.quotedAmountOut - input.simulatedAmountOut) * BPS_DENOMINATOR,
-        input.quotedAmountOut,
-      );
-  const dynamicDeductionBps = Number(deduction);
-  const accountAutoSlippageBps = dynamicDeductionBps
-    + (input.marketBufferBps ?? AUTO_SLIPPAGE_EXTRA_BPS);
-  return {
-    dynamicDeductionBps,
-    accountAutoSlippageBps,
-    exceedsMaximum: accountAutoSlippageBps > (
-      input.maxSlippageBps ?? MAX_SLIPPAGE_BPS
-    ),
-  };
+  try {
+    return computeDynamicAutoSlippage({
+      ...input,
+      marketBufferBps: input.marketBufferBps ?? AUTO_SLIPPAGE_EXTRA_BPS,
+      maxSlippageBps: input.maxSlippageBps ?? MAX_SLIPPAGE_BPS,
+    });
+  } catch (error) {
+    if (error instanceof Error && error.message === 'DYNAMIC_SLIPPAGE_QUOTE_INVALID') {
+      throw translatedAccountOutputError('ACCOUNT_OUTPUT_QUOTE_INVALID', error);
+    }
+    if (error instanceof Error && error.message === 'DYNAMIC_SLIPPAGE_ZERO_OUTPUT') {
+      throw translatedAccountOutputError('ACCOUNT_OUTPUT_ZERO', error);
+    }
+    throw error;
+  }
 }
 
 function isNativeToken(token: Token): boolean {
