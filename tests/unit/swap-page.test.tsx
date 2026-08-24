@@ -57,6 +57,7 @@ import { storeExpertModeEnabled } from '../../src/ecosystems/evm/features/swap/p
 import { BSC_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/tokens';
 import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
 import type { AccountAwareOutputRequest } from '../../src/ecosystems/evm/domains/routefi/onchain/account-aware-output';
+import { clearPriceCache } from '../../src/ecosystems/evm/domains/market/price-cache';
 
 const tokenRankingRuntimeMock = vi.hoisted(() => ({
   loadCached: vi.fn(async () => [] as ActiveStaticTokenRankingItem[]),
@@ -811,6 +812,7 @@ describe('SwapPage quote timing', () => {
     clearNativeMaxGasBudgetForTests();
     clearQuoteCache();
     clearQuoteRateCache();
+    clearPriceCache();
     await clearRouteFiRouteCacheForTests();
     clearRouteFiSeedQuoteInFlight();
     vi.mocked(loadAtomicBatchSupport).mockClear();

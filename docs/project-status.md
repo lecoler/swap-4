@@ -20,6 +20,9 @@
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 30 秒 best discovery，不再挂载旧 RouteFi 路径发现。
   周期报价任务只随 chain、交易模式或 quote identity 变化而替换；readiness 使用独立即时任务且明确跳过报价，
   quote 结果、动态滑点和 allowance 状态变化不会重建周期任务。周期报价严格在上一次请求完成后按链间隔继续。
+  V7 测税按币对、账户与 `mainRoute.routeHash` 复用同一进行中请求，周期报价只更新预估数量且 Route 未变时
+  不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
+  以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
 - 2026-08-24 使用新 Executor 在 BSC 区块 `117739581` 复核 BNB→酷马子母币样例：
   `quoteChildExactInputV7` 成功，但最终 `eth_estimateGas` 仍返回

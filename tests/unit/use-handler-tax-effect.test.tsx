@@ -170,4 +170,42 @@ describe('useHandlerTaxEffect', () => {
 
     expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(2);
   });
+
+  it('keeps an in-flight Unified V7 tax simulation when only the periodic quote object changes', async () => {
+    let resolveTax!: (result: HandlerTaxResult) => void;
+    loadRouteFiPairHandlerTaxMock.mockReturnValueOnce(new Promise<HandlerTaxResult>((resolve) => {
+      resolveTax = resolve;
+    }));
+    const route = `0x${'3'.repeat(64)}` as const;
+    const { rerender } = render(<HandlerTaxHarness quoteNonce={1} unifiedRouteHash={route} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
+    });
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
+
+    rerender(<HandlerTaxHarness quoteNonce={2} unifiedRouteHash={route} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+    });
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('tax-loading').textContent).toBe('true');
+
+    await act(async () => {
+      resolveTax({
+        status: 'success',
+        buyTaxBps: 300,
+        sellTaxBps: null,
+        transferTaxBps: null,
+        failedStage: 0,
+        statusBits: 1,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('tax-loading').textContent).toBe('false');
+    expect(screen.getByTestId('tax-status').textContent).toBe('success');
+  });
 });

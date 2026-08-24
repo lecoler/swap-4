@@ -6,7 +6,7 @@ import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-
 import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
 import { buildHandlerPriceCacheKey } from '../../../domains/handler/handler-price-cache-key';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
-import { setCachedPrices } from '../../../domains/market/price-cache';
+import { getCachedPrices, setCachedPrices } from '../../../domains/market/price-cache';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { CheeseRuntime } from '../../../domains/quotes/internal/cheese-quote-model';
@@ -55,7 +55,7 @@ import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapToke
 import { isInternalSwapMode } from './swap-internal-mode-state';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { isUnifiedSwapChain, isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import type { SwapStatus } from '../tx/swap-status';
 import { shouldPauseQuoteForSubmitAttempt, type SubmitAttemptState } from '../tx/swap-submit-attempt';
 import { loadInternalMode } from './internal-mode-loaders';
@@ -226,16 +226,21 @@ export async function runSwapPriceRefreshRuntime(
   control: Pick<SwapRefreshRuntimeControl, 'isStopped'>,
 ): Promise<void> {
   if (!input.hasActiveAmount || !input.activePriceTokens.length || !input.tokenPriceKey) return;
+  // 报价按链出块周期刷新，但 USD 市价只用于 UI 和价格影响展示。命中新鲜缓存时
+  // 不再调用 PriceLens，避免同一条 V7 路径每个报价周期都重复询价并反写 Route 缓存。
+  const unifiedRuntime = isUnifiedSwapChain(input.chainId);
+  if (unifiedRuntime && getCachedPrices(input.tokenPriceKey)) return;
   try {
     input.setPriceRefreshKey((key) => key + 1);
     const quoteResult = input.quoteResult;
-    const priceContextKey = buildHandlerPriceContextKey(input.chainId, quoteResult);
-    const cacheKey = buildHandlerPriceCacheKey(
-      input.chainId,
-      input.activePriceTokens,
-      input.knownPricePoolKinds,
-      priceContextKey,
-    );
+    const cacheKey = unifiedRuntime
+      ? input.tokenPriceKey
+      : buildHandlerPriceCacheKey(
+          input.chainId,
+          input.activePriceTokens,
+          input.knownPricePoolKinds,
+          buildHandlerPriceContextKey(input.chainId, quoteResult),
+        );
     const nextPrices = await handlerPriceClient.getTokenPrices(
       input.chainId,
       input.activePriceTokens,

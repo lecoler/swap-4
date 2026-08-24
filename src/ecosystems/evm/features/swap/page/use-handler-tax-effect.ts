@@ -1,4 +1,4 @@
-import { useEffect } from 'preact/hooks';
+import { useEffect, useRef } from 'preact/hooks';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
@@ -68,90 +68,104 @@ export interface UseHandlerTaxEffectInput {
 }
 
 export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
-  useEffect(() => {
-    clearHandlerTaxState(input);
-  }, [input.chainId, input.tokenIn?.address, input.tokenOut?.address]);
+  const latestInputRef = useRef(input);
+  latestInputRef.current = input;
+  const tokenInAddress = input.tokenIn?.address.toLowerCase() ?? '';
+  const tokenOutAddress = input.tokenOut?.address.toLowerCase() ?? '';
+  const walletAccount = input.wallet?.account?.toLowerCase() ?? '';
+  const unifiedRawQuote = input.quoteResult?.raw;
+  const unifiedRouteHash = isUnifiedV7RawQuote(unifiedRawQuote)
+    ? unifiedRawQuote.executionPlan.mainRoute.routeHash.toLowerCase()
+    : '';
+  const routeFiQuoteIdentity = input.quoteResult?.sourceId === 'routefi'
+    ? `${input.quoteResult.sourceId}:${input.quoteResult.requestKey}`
+    : '';
 
   useEffect(() => {
-    if (input.activeSwapMode !== 'routefi' || !input.tokenIn || !input.tokenOut) {
-      clearHandlerTaxState(input);
+    clearHandlerTaxState(latestInputRef.current);
+  }, [input.chainId, tokenInAddress, tokenOutAddress]);
+
+  useEffect(() => {
+    const current = latestInputRef.current;
+    if (current.activeSwapMode !== 'routefi' || !current.tokenIn || !current.tokenOut) {
+      clearHandlerTaxState(current);
       return undefined;
     }
 
-    if (isCommonTokenPair(input.tokenIn, input.tokenOut)) {
-      input.handlerTaxRunKeyRef.current = [
-        input.chainId,
-        input.tokenIn.address.toLowerCase(),
-        input.tokenOut.address.toLowerCase(),
+    if (isCommonTokenPair(current.tokenIn, current.tokenOut)) {
+      current.handlerTaxRunKeyRef.current = [
+        current.chainId,
+        current.tokenIn.address.toLowerCase(),
+        current.tokenOut.address.toLowerCase(),
         'common-zero-tax',
       ].join(':');
-      input.setHandlerTaxLoading(false);
-      input.setHandlerTaxDetails(COMMON_PAIR_TAX_RESULT);
+      current.setHandlerTaxLoading(false);
+      current.setHandlerTaxDetails(COMMON_PAIR_TAX_RESULT);
       return undefined;
     }
 
-    const unifiedRuntime = isUnifiedSwapRuntime(input.chainId);
-    const unifiedRawQuote = input.quoteResult?.raw;
-    const unifiedV7 = isUnifiedV7RawQuote(unifiedRawQuote);
+    const currentRawQuote = current.quoteResult?.raw;
+    const unifiedRuntime = isUnifiedSwapRuntime(current.chainId);
+    const unifiedV7 = isUnifiedV7RawQuote(currentRawQuote);
     if (unifiedRuntime && !unifiedV7) {
-      input.handlerTaxRunKeyRef.current = '';
-      input.setHandlerTaxLoading(input.hasActiveAmount);
-      input.setHandlerTaxDetails(null);
+      current.handlerTaxRunKeyRef.current = '';
+      current.setHandlerTaxLoading(current.hasActiveAmount);
+      current.setHandlerTaxDetails(null);
       return undefined;
     }
     const taxRoutesReady = unifiedV7 || Boolean(
-      input.selectionTaxRoutesKey && input.selectionTaxRoutesReadyKey === input.selectionTaxRoutesKey,
+      current.selectionTaxRoutesKey && current.selectionTaxRoutesReadyKey === current.selectionTaxRoutesKey,
     );
-    if (!input.selectionTaxRoutesKey && !unifiedV7) return undefined;
+    if (!current.selectionTaxRoutesKey && !unifiedV7) return undefined;
     if (!taxRoutesReady) {
-      input.handlerTaxRunKeyRef.current = '';
-      input.setHandlerTaxLoading(true);
+      current.handlerTaxRunKeyRef.current = '';
+      current.setHandlerTaxLoading(true);
       return undefined;
     }
 
     const taxRunKey = [
-      input.chainId,
-      input.wallet?.account?.toLowerCase() ?? '',
-      input.tokenIn.address.toLowerCase(),
-      input.tokenOut.address.toLowerCase(),
-      `routefi-init:${input.selectionTaxRoutesKey}`,
-      unifiedV7 ? unifiedRawQuote.executionPlan.mainRoute.routeHash.toLowerCase() : '',
+      current.chainId,
+      current.wallet?.account?.toLowerCase() ?? '',
+      current.tokenIn.address.toLowerCase(),
+      current.tokenOut.address.toLowerCase(),
+      `routefi-init:${current.selectionTaxRoutesKey}`,
+      unifiedV7 ? currentRawQuote.executionPlan.mainRoute.routeHash.toLowerCase() : '',
     ].join(':');
-    if (input.handlerTaxRunKeyRef.current === taxRunKey) return undefined;
+    if (current.handlerTaxRunKeyRef.current === taxRunKey) return undefined;
 
     let cancelled = false;
     let completed = false;
-    input.handlerTaxRunKeyRef.current = taxRunKey;
-    input.setHandlerTaxLoading(true);
+    current.handlerTaxRunKeyRef.current = taxRunKey;
+    current.setHandlerTaxLoading(true);
 
     const runTax = () => {
       void loadHandlerTaxRuntime()
         .then((runtime) =>
           runtime.loadRouteFiPairHandlerTax({
-            chainId: input.chainId,
-            tokenIn: input.tokenIn as Token,
-            tokenOut: input.tokenOut as Token,
-            account: input.wallet?.account,
-            selectionTaxRoutesKey: input.selectionTaxRoutesKey,
-            selectionTaxRoutesReadyKey: input.selectionTaxRoutesReadyKey,
-            preparedRoutesByToken: input.selectionTaxRoutesByToken,
-            quoteResult: input.quoteResult,
+            chainId: current.chainId,
+            tokenIn: current.tokenIn as Token,
+            tokenOut: current.tokenOut as Token,
+            account: current.wallet?.account,
+            selectionTaxRoutesKey: current.selectionTaxRoutesKey,
+            selectionTaxRoutesReadyKey: current.selectionTaxRoutesReadyKey,
+            preparedRoutesByToken: current.selectionTaxRoutesByToken,
+            quoteResult: current.quoteResult,
             onRefresh: (taxDetails) => {
-              if (!cancelled) input.setHandlerTaxDetails(taxDetails);
+              if (!cancelled) current.setHandlerTaxDetails(taxDetails);
             },
           }),
         )
         .then((taxDetails) => {
           if (cancelled) return;
-          if (taxDetails) input.setHandlerTaxDetails(taxDetails);
+          if (taxDetails) current.setHandlerTaxDetails(taxDetails);
         })
         .catch(() => {
           if (cancelled) return;
-          input.setHandlerTaxDetails(failedHandlerTaxResult());
+          current.setHandlerTaxDetails(failedHandlerTaxResult());
         })
         .finally(() => {
           completed = true;
-          if (!cancelled) input.setHandlerTaxLoading(false);
+          if (!cancelled) current.setHandlerTaxLoading(false);
         });
     };
 
@@ -160,20 +174,19 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     return () => {
       cancelled = true;
       window.clearTimeout(timeout);
-      if (!completed && input.handlerTaxRunKeyRef.current === taxRunKey) {
-        input.handlerTaxRunKeyRef.current = '';
+      if (!completed && current.handlerTaxRunKeyRef.current === taxRunKey) {
+        current.handlerTaxRunKeyRef.current = '';
       }
     };
   }, [
     input.chainId,
     input.activeSwapMode,
-    input.selectionTaxRoutesByToken,
     input.selectionTaxRoutesKey,
     input.selectionTaxRoutesReadyKey,
-    input.quoteResult,
-    input.tokenIn,
-    input.tokenOut,
-    input.wallet?.account,
+    tokenInAddress,
+    tokenOutAddress,
+    unifiedRouteHash,
+    walletAccount,
   ]);
 
   useEffect(() => {
@@ -253,11 +266,11 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     input.currentQuoteKey,
     input.hasActiveAmount,
     input.isPreviewFresh,
-    input.quoteResult,
+    routeFiQuoteIdentity,
     input.selectionTaxRoutesKey,
-    input.tokenIn,
-    input.tokenOut,
-    input.wallet?.account,
+    tokenInAddress,
+    tokenOutAddress,
+    walletAccount,
   ]);
 }
 

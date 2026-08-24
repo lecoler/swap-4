@@ -1,16 +1,25 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import {
   canRefreshSwapQuote,
+  runSwapPriceRefreshRuntime,
   runSwapRefreshRuntime,
 } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
+import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
+const getTokenPricesMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../src/ecosystems/evm/domains/quotes/quote-polling', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/quotes/quote-polling')>();
   return { ...actual, requestQuoteFromRegistry: requestQuoteFromRegistryMock };
 });
+
+vi.mock('../../src/ecosystems/evm/domains/handler/handler-token-price-client', () => ({
+  HandlerTokenPriceClient: class {
+    getTokenPrices = getTokenPricesMock;
+  },
+}));
 
 type QuoteRefreshInput = Pick<
   SwapRefreshEffectInput,
@@ -195,5 +204,64 @@ describe('RouteFi swap quote refresh gate', () => {
     expect(input.setTransientQuoteError).toHaveBeenCalledOnce();
     expect(input.setExecutablePreviewKey).toHaveBeenCalledWith('');
     expect(input.setFinalQuote).toHaveBeenCalledWith(undefined);
+  });
+});
+
+describe('swap Handler price refresh', () => {
+  const token = {
+    chainId: 56,
+    address: '0x3333333333333333333333333333333333333333' as const,
+    symbol: 'TAX',
+    decimals: 18,
+  };
+
+  function buildPriceInput(): SwapRefreshEffectInput {
+    return {
+      chainId: 56,
+      hasActiveAmount: true,
+      activePriceTokens: [token],
+      tokenPriceKey: 'handler:56:price-key',
+      setPriceRefreshKey: vi.fn(),
+      setPrices: vi.fn(),
+    } as unknown as SwapRefreshEffectInput;
+  }
+
+  beforeEach(() => {
+    clearPriceCache();
+    getTokenPricesMock.mockReset();
+  });
+
+  it('does not repeat PriceLens requests while the UI price cache is fresh', async () => {
+    const input = buildPriceInput();
+    setCachedPrices(input.tokenPriceKey, { [token.address.toLowerCase()]: 1.23 });
+
+    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
+
+    expect(getTokenPricesMock).not.toHaveBeenCalled();
+    expect(input.setPriceRefreshKey).not.toHaveBeenCalled();
+    expect(input.setPrices).not.toHaveBeenCalled();
+  });
+
+  it('loads and caches Handler prices when no fresh UI price cache exists', async () => {
+    const input = buildPriceInput();
+    const prices = { [token.address.toLowerCase()]: 1.23 };
+    getTokenPricesMock.mockResolvedValueOnce(prices);
+
+    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
+    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
+
+    expect(getTokenPricesMock).toHaveBeenCalledTimes(1);
+    expect(input.setPriceRefreshKey).toHaveBeenCalledTimes(1);
+    expect(input.setPrices).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not change the existing Handler price refresh policy on non-Unified EVM chains', async () => {
+    const input = { ...buildPriceInput(), chainId: 1 };
+    setCachedPrices(input.tokenPriceKey, { [token.address.toLowerCase()]: 1.23 });
+    getTokenPricesMock.mockResolvedValueOnce({ [token.address.toLowerCase()]: 1.24 });
+
+    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
+
+    expect(getTokenPricesMock).toHaveBeenCalledOnce();
   });
 });
