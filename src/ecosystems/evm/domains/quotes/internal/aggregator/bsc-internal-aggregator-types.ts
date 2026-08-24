@@ -54,7 +54,7 @@ export interface BscInternalAggregatorIntent {
   chainId: 56;
   kind: InternalPoolKind;
   direction: 'buy' | 'sell';
-  quoteSide: 'exactIn';
+  quoteSide: 'exactIn' | 'exactOut';
   selectedInputTokenAddress: Address;
   selectedOutputTokenAddress: Address;
   nativeIn: boolean;

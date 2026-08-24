@@ -20,6 +20,7 @@ import type {
 } from '../../../quotes/quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../../../quotes/quote-source';
 import { loadBscInternalAggregatorDetails } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-details';
+import { buildBscInternalAggregatorProtocolLabels } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-route';
 import {
   deleteUnifiedRouteCache,
   getUnifiedRouteCache,
@@ -82,7 +83,9 @@ export function resolveUnifiedV7QuoteFunctionName(
     if (quoteSide === 'exactOut') return 'quoteCachedExactOutputV7';
     return mode === 'internal' ? 'quoteCachedInternalExactInputV7' : 'quoteCachedExactInputV7';
   }
-  if (mode === 'internal') return 'quoteInternalExactInputV7';
+  if (mode === 'internal') return quoteSide === 'exactIn'
+    ? 'quoteInternalExactInputV7'
+    : 'quoteInternalExactOutputV7';
   if (mode === 'parent-child') return quoteSide === 'exactIn'
     ? 'quoteChildExactInputV7'
     : 'quoteChildExactOutputV7';
@@ -174,11 +177,10 @@ function fallbackInternalDetails(context: QuoteRequestContext): InternalQuoteDet
 
 async function loadUnifiedV7InternalDetails(
   context: QuoteRequestContext,
-  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+  amountIn: bigint,
 ): Promise<InternalQuoteDetails | undefined> {
   const intent = context.internalAggregatorIntent;
-  if (!intent || context.quoteSide !== 'exactIn') return undefined;
-  const amountIn = (request as UnifiedExactInputRequest).amountIn;
+  if (!intent) return undefined;
   try {
     return await loadBscInternalAggregatorDetails({
       context,
@@ -237,16 +239,22 @@ async function discoverStandardSegment(
 
 async function buildInternalRoute(
   context: QuoteRequestContext,
-  request: UnifiedExactInputRequest,
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
 ): Promise<RouteFiOnchainRoute> {
   const intent = context.internalAggregatorIntent;
-  if (!intent || context.quoteSide !== 'exactIn') throw new QuoteUnsupportedError('UNIFIED_INTERNAL_EXACT_INPUT_ONLY');
+  if (!intent) throw new QuoteUnsupportedError('UNIFIED_INTERNAL_INTENT_MISSING');
   const routeIn = normalizeToken(intent.routeInputTokenAddress);
   const routeOut = normalizeToken(intent.routeOutputTokenAddress);
   const settlement = normalizeToken(intent.settlementRouteTokenAddress);
   const main = normalizeToken(intent.mainTokenAddress);
+  const exactOutputProbeUnit = 10n ** BigInt(context.inputToken.decimals);
+  const discoveryAmountIn = context.quoteSide === 'exactIn'
+    ? (request as UnifiedExactInputRequest).amountIn
+    : context.inputToken.address.toLowerCase() === ZERO_ADDRESS
+      ? exactOutputProbeUnit / 1000n
+      : exactOutputProbeUnit;
   const prefix = intent.direction === 'buy'
-    ? await discoverStandardSegment(routeIn, settlement, request.amountIn)
+    ? await discoverStandardSegment(routeIn, settlement, discoveryAmountIn)
     : [];
   const internal: RouteFiOnchainRouteLeg = {
     protocolType: 7,
@@ -281,8 +289,7 @@ async function discover(
   const functionName = resolveUnifiedV7QuoteFunctionName(mode, context.quoteSide, false);
   let args: readonly unknown[];
   if (mode === 'internal') {
-    const exactInput = request as UnifiedExactInputRequest;
-    args = [exactInput, await buildInternalRoute(context, exactInput)];
+    args = [request, await buildInternalRoute(context, request)];
   } else if (mode === 'parent-child') {
     args = [request, buildUnifiedV7ChildHints(context)];
   } else {
@@ -331,6 +338,16 @@ export function selectPreferredUnifiedV7Plan(
     : cachedPlan;
 }
 
+export function buildUnifiedV7ProtocolLabels(
+  mode: UnifiedTradeMode,
+  route: RouteFiOnchainRoute,
+  intent: QuoteRequestContext['internalAggregatorIntent'],
+): string[] {
+  return mode === 'internal' && intent
+    ? buildBscInternalAggregatorProtocolLabels(route, intent)
+    : buildRouteFiProtocolLabels(route.legs);
+}
+
 function assertPlan(context: QuoteRequestContext, plan: UnifiedExecutionPlan | UnifiedExactOutputPlan): void {
   const execution = executionPlan(context.quoteSide, plan);
   if (!execution.mainRoute.legs.length || execution.mainRoute.poolHopCount <= 0) throw new Error('UNIFIED_ROUTE_INVALID');
@@ -358,8 +375,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
 
   supports(context: QuoteRequestContext): boolean {
     return isBscUnifiedV7Chain(context.chainId)
-      && context.inputToken.address.toLowerCase() !== context.outputToken.address.toLowerCase()
-      && !(context.internalAggregatorIntent && context.quoteSide === 'exactOut');
+      && context.inputToken.address.toLowerCase() !== context.outputToken.address.toLowerCase();
   }
 
   async quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult> {
@@ -367,9 +383,6 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const mode = modeFor(context);
     const request = requestFor(context);
-    const internalDetailsPromise = mode === 'internal'
-      ? loadUnifiedV7InternalDetails(context, request)
-      : Promise.resolve(undefined);
     const identity = identityFor(context, mode);
     const cached = await getUnifiedRouteCache(identity);
     let plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
@@ -439,7 +452,12 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       lastPriceBestDiscoveredAt: bestDiscoveredAt,
       lastExecutionQuoteAt: Date.now(),
     });
-    const internalDetails = await internalDetailsPromise;
+    const internalAmountIn = context.quoteSide === 'exactIn'
+      ? (request as UnifiedExactInputRequest).amountIn
+      : (plan as UnifiedExactOutputPlan).requiredAmountIn;
+    const internalDetails = mode === 'internal'
+      ? await loadUnifiedV7InternalDetails(context, internalAmountIn)
+      : undefined;
     return buildResult(
       context,
       options.requestKey,
@@ -487,6 +505,7 @@ function buildResult(
     ? [route.legs[0]!.tokenIn, ...route.legs.map((leg) => leg.tokenOut)]
     : [request.tokenIn, request.tokenOut];
   const routeLabel = buildRouteFiRouteLabel(route.legs);
+  const routeProtocols = buildUnifiedV7ProtocolLabels(mode, route, context.internalAggregatorIntent);
   const preview: PreviewQuote = {
     previewQuoteId: `unified-v7-${requestKey}`,
     routeSnapshotKey: route.routeHash,
@@ -500,7 +519,7 @@ function buildResult(
     route: {
       label: routeLabel,
       path: routeTokens,
-      protocols: buildRouteFiProtocolLabels(route.legs),
+      protocols: routeProtocols,
       poolAddress: route.legs[0]?.pool,
       legs: route.legs,
     },

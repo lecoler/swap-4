@@ -3,10 +3,30 @@ import {
   buildUnifiedTaxBreakdownView,
   hasUnifiedTokenTaxPills,
   resolveUnifiedAutomaticSlippageBps,
+  resolveUnifiedAutomaticTaxSource,
   resolveUnifiedTotalTaxBps,
 } from '../../src/ecosystems/evm/components/unified-tax-breakdown';
 
 describe('Unified tax breakdown view model', () => {
+  it('identifies the effective automatic-tax evidence source for capsule coloring', () => {
+    expect(resolveUnifiedAutomaticTaxSource({
+      autoActive: true,
+      accountOutput: {
+        status: 'ready',
+        snapshot: { identity: 'account', marketBufferBps: 100, accountAutoSlippageBps: 801 },
+      },
+      simulatorAvailable: true,
+      legacyAvailable: true,
+    })).toBe('account-simulation');
+    expect(resolveUnifiedAutomaticTaxSource({ autoActive: true, simulatorAvailable: true }))
+      .toBe('unified-simulator');
+    expect(resolveUnifiedAutomaticTaxSource({ autoActive: true, legacyAvailable: true }))
+      .toBe('third-party');
+    expect(resolveUnifiedAutomaticTaxSource({ autoActive: true })).toBe('failed');
+    expect(resolveUnifiedAutomaticTaxSource({ autoActive: false, legacyAvailable: true }))
+      .toBe('manual');
+  });
+
   it('accepts account, simulator and third-party automatic sources but rejects manual fallback', () => {
     expect(resolveUnifiedAutomaticSlippageBps({
       slippageBps: 801,
@@ -94,6 +114,7 @@ describe('Unified tax breakdown view model', () => {
       transferLoading: false,
       transferUnavailable: true,
     });
+    expect(hasUnifiedTokenTaxPills(view.tokenOut)).toBe(false);
   });
 
   it('omits a token row only when it has no buy, sell, or transfer evidence', () => {
@@ -101,6 +122,6 @@ describe('Unified tax breakdown view model', () => {
     expect(hasUnifiedTokenTaxPills({ buyTaxBps: 0 })).toBe(true);
     expect(hasUnifiedTokenTaxPills({ transferTaxBps: 0 })).toBe(true);
     expect(hasUnifiedTokenTaxPills({ transferLoading: true })).toBe(true);
-    expect(hasUnifiedTokenTaxPills({ transferUnavailable: true })).toBe(true);
+    expect(hasUnifiedTokenTaxPills({ transferUnavailable: true })).toBe(false);
   });
 });

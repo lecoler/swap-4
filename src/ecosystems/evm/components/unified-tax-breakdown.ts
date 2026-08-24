@@ -22,6 +22,13 @@ export interface UnifiedTokenGoPlusTaxView {
   sellTaxBps?: number;
 }
 
+export type UnifiedAutomaticTaxSource =
+  | 'account-simulation'
+  | 'unified-simulator'
+  | 'third-party'
+  | 'failed'
+  | 'manual';
+
 export type UnifiedTransferTaxView =
   | { status: 'idle' }
   | { status: 'loading' }
@@ -50,6 +57,23 @@ export function resolveUnifiedAutomaticSlippageBps(input: {
   return input.legacyAvailable || hasAccountSnapshot ? input.slippageBps : undefined;
 }
 
+export function resolveUnifiedAutomaticTaxSource(input: {
+  autoActive?: boolean;
+  legacyAvailable?: boolean;
+  accountOutput?: DynamicSlippageResolutionView;
+  simulatorAvailable?: boolean;
+}): UnifiedAutomaticTaxSource {
+  if (!input.autoActive) return 'manual';
+  const accountOutput = input.accountOutput;
+  const hasAccountSnapshot = accountOutput?.status === 'ready'
+    || ((accountOutput?.status === 'pending' || accountOutput?.status === 'unavailable')
+      && Boolean(accountOutput.lastKnownGood));
+  if (hasAccountSnapshot) return 'account-simulation';
+  if (input.simulatorAvailable) return 'unified-simulator';
+  if (input.legacyAvailable) return 'third-party';
+  return 'failed';
+}
+
 function buildTokenTaxPills(
   goPlus: UnifiedTokenGoPlusTaxView | undefined,
   transfer: UnifiedTransferTaxView | undefined,
@@ -67,7 +91,7 @@ export function hasUnifiedTokenTaxPills(view: UnifiedTokenTaxPillsView): boolean
   return view.buyTaxBps !== undefined
     || view.sellTaxBps !== undefined
     || view.transferTaxBps !== undefined
-    || Boolean(view.transferLoading || view.transferUnavailable);
+    || Boolean(view.transferLoading);
 }
 
 export function buildUnifiedTaxBreakdownView(input: {

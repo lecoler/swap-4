@@ -91,13 +91,13 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
             .catch(() => undefined),
         ]);
         if (cancelled) return;
+        const unifiedRuntime = isBscUnifiedV7Chain(input.chainId)
+          && Boolean(aggregatorProfile?.enabled);
         const aggregatorIntentRuntime = aggregatorProfile?.enabled
-          && input.quoteSide === 'exactIn'
+          && (input.quoteSide === 'exactIn' || unifiedRuntime)
           ? await import('../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent')
           : undefined;
         if (cancelled) return;
-        const unifiedRuntime = isBscUnifiedV7Chain(input.chainId)
-          && Boolean(aggregatorProfile?.enabled);
         const aggregatorApprovalSpender = unifiedRuntime
           ? BSC_UNIFIED_V7_PROFILE.executor
           : aggregatorIntentRuntime && aggregatorProfile?.enabled
@@ -288,7 +288,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         const selectedNative = sameTokenAddress(selectedRaisedToken.address, ZERO_ADDRESS);
         const actualRaisedIsNative = isInternalNativeAsset(input.chainId, actualRaisedAddress);
         const preserveAggregatorNativeSelection = aggregatorProfile?.enabled === true
-          && input.quoteSide === 'exactIn'
+          && (input.quoteSide === 'exactIn' || unifiedRuntime)
           && selectedNative
           && !actualRaisedIsNative
           && directionNativeEnabled;
@@ -309,7 +309,12 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         );
 
         let aggregatorIntent: InternalModeInitState['aggregatorIntent'];
-        if (aggregatorProfile?.enabled && aggregatorIntentRuntime && capabilityRevision && input.quoteSide === 'exactIn') {
+        if (
+          aggregatorProfile?.enabled
+          && aggregatorIntentRuntime
+          && capabilityRevision
+          && (input.quoteSide === 'exactIn' || unifiedRuntime)
+        ) {
           try {
             aggregatorIntent = aggregatorIntentRuntime.buildBscInternalAggregatorIntent({
               profile: aggregatorProfile as BscInternalAggregatorProfile,
@@ -319,6 +324,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
               actualRaisedTokenAddress: actualRaisedAddress,
               capabilityRevision,
               quoteSide: input.quoteSide,
+              allowExactOutput: unifiedRuntime,
               openFourAntiSniperEnabled: openFourRuntime?.antiSniperEnabled,
             });
             if (aggregatorIntent && unifiedRuntime) {

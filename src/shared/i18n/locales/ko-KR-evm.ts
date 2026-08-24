@@ -21,7 +21,6 @@ export const koKREvm: LocaleMessages = {
   "Tax required for this path trade": "이 경로 거래에 필요한 세율",
   "Expand tax details": "세율 상세 펼치기",
   "Collapse tax details": "세율 상세 접기",
-  "Not applicable": "해당 없음",
   "Additional token transaction tax": "토큰 거래 추가세",
   "Additional token transaction tax info": "토큰 거래 추가세 안내",
   "Charged by this token project. It may vary based on profit, holding period, trade amount, or trade scenario. The actual rate may change dynamically; refer to the token project documentation.": "해당 토큰 프로젝트가 부과하며 수익, 보유 기간, 거래 금액 또는 거래 상황에 따라 추가로 부과될 수 있습니다. 실제 세율은 동적으로 변경될 수 있으므로 토큰 프로젝트의 안내를 확인하세요.",

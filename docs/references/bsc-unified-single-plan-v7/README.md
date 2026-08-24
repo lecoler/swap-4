@@ -9,13 +9,12 @@
 
 | 角色 | 已验证地址 |
 | --- | --- |
-| QuoteFacade | `0xA662F14536FAA0Ae87BBAD9e3697c8E74E055825` |
-| Executor / 默认 approve spender | `0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf` |
+| QuoteFacade | `0x20F72FB36d7259f860452DBCA7d0433c92A4121D` |
+| Executor / 默认 approve spender | `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899` |
 
-上述地址已通过 EIP-55、BSC 双公共 RPC 非空 runtime、runtime codehash、组件绑定、Executor 暂停状态和
-非代理槽复核。当前 Executor runtime 为 `9,493 bytes`，codehash 为
-`0xa977246d6040b7b7ea2518c1fcc7be618a4f1f5a7635348010fc347aab6a2464`。它们是合约方提供并由本项目
-独立只读验证的地址，不构成部署、授权或链上写入许可。
+上述地址由合约方提供、用户确认并完成 EIP-55 语法校验。项目已使用只读报价与最终 `eth_estimateGas`
+验证当前接口行为；这不构成部署、授权或链上写入许可。上一 Executor
+`0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf` 只保留在历史授权撤销清单中。
 
 ## 已提取文件
 
@@ -27,6 +26,11 @@
 
 这些文件只描述合约接口和错误事实，不决定项目产品行为。当前业务规则、缓存、钱包门禁、滑点、回退和辅助
 合约边界以当前升级计划及用户审核为准。
+
+当前 QuoteFacade 在既有 V7 tuple 基础上新增
+`quoteInternalExactOutputV7(ExactOutputRequestV7, Route)`，selector 为 `0x5eb4eebe`，返回结构与
+`quoteBestExactOutputV7` 一致。生产 ABI 在 `src` 中从已提交的 Exact Output request、显式 Route 和返回 tuple
+组合该增量，不依赖临时资料目录；FourMeme、OpenFour、Flap、Cheese 四类 fixture 均已通过报价和最终 Gas 预估。
 
 ## 使用边界
 

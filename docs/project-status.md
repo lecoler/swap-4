@@ -15,8 +15,8 @@
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
 - BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan V7 接管，其他 EVM 链继续使用各自现有
   RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。BSC QuoteFacade
-  保持 `0xA662F14536FAA0Ae87BBAD9e3697c8E74E055825`，当前交易与默认授权 Executor 为
-  `0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`，旧 Executor 只进入授权管理供撤销历史额度。
+  当前为 `0x20F72FB36d7259f860452DBCA7d0433c92A4121D`，交易与默认授权 Executor 为
+  `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899`，旧 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 30 秒 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
   A→B 到 B→A 的反推，也不从其他币对借用路线。30 秒重发现时会按当前金额并行复算缓存路线和 V7
@@ -29,21 +29,21 @@
   不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 V7 Profile revision 为 `bsc-single-plan-v7-20260824-r3`。普通币、子母币及内盘的
+- BSC Unified 当前 V7 Profile revision 为 `bsc-single-plan-v7-20260824-r4`。普通币、子母币及内盘的
   QuoteFacade、Executor、新授权 Spender 与 Adapter 身份均在进入 Unified runtime 时绑定当前 Profile；
   旧内盘聚合地址只保留在 legacy/test 与历史授权撤销范围，不再进入 BSC Unified 新报价、授权或交易。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
-- 2026-08-24 使用新 Executor 在 BSC 区块 `117739581` 复核 BNB→酷马子母币样例：
-  `quoteChildExactInputV7` 成功，但最终 `eth_estimateGas` 仍返回
-  `PlanExecutionFailed(Error(string), 0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee)`；
-  子母币入口继续开放并展示真实合约错误，不回退旧交易体系。
-- 2026-08-24 修复直接子母币 hint 把交易端点母币误删的问题。子币
-  `0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72` 与母币
-  `0x671ECbCb89EE3F85E2199294E723D309d98C4444` 双向报价已不再返回 `BAD_CHILD_HINT`，但当前
-  QuoteFacade 继续返回 `NO_CHILD_ROUTE`。在固定区块 `117767792` 使用与前端完全一致的 child hints，
-  双向及多档数量均可复现该结果；同一 Router 可读到直接池双向流动性，剩余问题归属 V7 合约寻路，
-  不是前端地址、母币提示或方向参数错误。
+  当前 QuoteFacade 新增 `quoteInternalExactOutputV7`；FourMeme、OpenFour、Flap、Cheese 四类主网样例均已
+  完成 Exact Output 报价与最终 Executor `eth_estimateGas`，BSC Unified 内盘接收框已开放输入；兑换路径会把
+  `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
+- 普通币与子母币“总税率”使用来源胶囊：真实账户动态模拟为绿色、Simulator 为蓝色、第三方兜底为橙色、
+  全部自动来源失败为红色，手动模式为中性灰；来源只控制展示，不反向修改报价、滑点或交易参数。
+- 2026-08-24 切换当前 r4 QuoteFacade / Executor 后重新运行 BNB→ZUZU 子母币只读样例，
+  `quoteChildExactInputV7` 当前直接返回 `CHILD_SPECIAL_OPERATOR_REQUIRED`，因此无法继续构建最终
+  Executor `eth_estimateGas`。旧 r3 合约曾出现的 `PlanExecutionFailed`、`NO_CHILD_ROUTE` 仅作为历史
+  诊断结论，不再代表当前 Profile 的验收结果。子母币入口继续开放并展示当前真实合约错误，不回退旧交易体系；
+  合约方修复后需重新运行子母币 quote + Executor estimate 门禁。
 - BSC Cheese 内盘的前端、Handler kind `4`、统一迁移清单和部署前 mock/只读验收已完成；新 Handler
   `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上部署指纹、
   owner、非代理槽、Cheese 六样本和既有池类型回归，随后已固定充值 `0.001 BNB` 并通过真实余额、
@@ -52,27 +52,6 @@
   用户于 2026-08-15 确认自 `2026-08-14T00:46:57+08:00` 切换后稳定运行无异常；切换前 Handler
   的 `0.001 BNB` 随后按独立新鲜预览提取并由双 RPC 回读为零。同日用户确认 Cheese Handler
   接入计划及生产回归全部完成，计划已收口删除。
-- FourMeme / Flap 已实现募集币与 BNB 双向内盘结算：首次识别仍自动切实际募集币，之后允许显式
-  选择 BNB，BNB 路径使用官方 Helper/Portal 单交易执行并在提交前重报价；Flap 全路径和 FourMeme
-  原生桥接仅支持 Exact Input。实现不需要修改或部署 Handler，也未增加可见说明文案；用户已于
-  2026-08-13 确认主网小额真实钱包授权、买入、卖出与 receipt 验收无误。
-- BSC 四内盘聚合阶段二已在独立分支完成前端实现并启用链级 Profile：FourMeme、OpenFour、Flap、
-  Cheese 支持 Exact Input 买入与卖出，非内盘侧可保留 BNB/WBNB/ETH/USDT/USDC/USD1/FIST 或链上
-  实际募集币。买入 Route 的唯一内盘 leg 位于末尾，卖出位于首位；所有交易 target 为聚合 Executor
-  `0xfAD2FA47f00398223e47c8c3c3b9737bAea34C8F`，但 allowance spender 按路线解析：FourMeme V2 卖出直接
-  使用官方 TokenManager2 `0x5c952063c7fc8610FFDB798152D69F0B9550762b`，其他当前聚合 ERC-20 输入使用
-  Executor。该能力与 RouteFi Profile、缓存和交易合约隔离。
-  链上探针确认所有含内盘 leg 的聚合 Exact Output 当前不可用；FourMeme/OpenFour 仅保留实际募集币
-  官方直连 Exact Output，Flap/Cheese 与 common-token 聚合路径锁定接收端。内盘选币弹层已取消内盘专属优先列表，
-  新增位于“自定义”右侧且默认打开的“币对”标签；主列表展示当前主代币和实际募集币，同时保留常用代币
-  快捷入口；当前已选择代币在所属标签内置顶，从“币对”开始搜索会自动切到“全部代币”。兑换路径已按完整
-  Route leg 顺序显示普通池和 FourMeme/OpenFour/Flap/Cheese 内盘池图标。
-  独立 Route cache、latest-wins、金额变化 100ms 后后台发现并立即应用当前最优 Route、30 秒周期刷新、
-  本地最小接收重投影、官方同币对受限回退、授权管理、固定 Route FinalQuote、单元测试、mock E2E 和
-  主网只读 smoke 均已接入。2026-08-15 双 RPC 在共同区块 `115938048`（哈希
-  `0x92706fc6e629fbda4b9ecf88b157ca92763720ff31ada5d72ddbdb90bd08e342`）对 25 组买卖 common/实际募集币
-  路线得到一致成功结果，全程链上写入为 0。用户于 2026-08-15 确认后续真实钱包、生产发布与稳定性
-  验收均已完成；仓库不长期保存账户、签名或临时交易载荷。
 - 2026-08-15 针对 FourMeme 内盘代币 `0xa342FAEe36756f318EEfAd8Fb52136Ca1f364444 -> USDT`
   的真实页面故障已重新定位：此前把 Executor `ERC20: insufficient allowance` 误判为合约下游授权阻塞；
   两个独立 BSC RPC 的 `Helper3.trySell(token, 1e18)` 均返回 TokenManager2

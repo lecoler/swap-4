@@ -24,6 +24,7 @@ export default defineConfig(
     'dist/',
     'coverage/',
     'node_modules/',
+    'node_modules_broken_*/',
     'playwright-report/',
     'test-results/',
     '.playwright-mcp/',

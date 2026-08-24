@@ -21,7 +21,6 @@ export const zhCNEvm: LocaleMessages = {
   "Tax required for this path trade": "此路径交易所需税率",
   "Expand tax details": "展开税率明细",
   "Collapse tax details": "收起税率明细",
-  "Not applicable": "不适用",
   "Additional token transaction tax": "代币交易附加税",
   "Additional token transaction tax info": "代币交易附加税说明",
   "Charged by this token project. It may vary based on profit, holding period, trade amount, or trade scenario. The actual rate may change dynamically; refer to the token project documentation.": "由此代币项目方收取，可能是根据盈利/持仓时间/交易金额/交易场景额外收取，实际税率可能动态变化，具体以代币项目方说明为准。",

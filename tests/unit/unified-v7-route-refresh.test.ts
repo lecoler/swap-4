@@ -1,10 +1,14 @@
+import { getAbiItem, toFunctionSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
 import {
+  buildUnifiedV7ProtocolLabels,
   buildUnifiedV7ChildHints,
   resolveUnifiedV7QuoteFunctionName,
   selectPreferredUnifiedV7Plan,
   shouldRediscoverUnifiedV7Route,
 } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
+import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
+import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type {
   UnifiedExactOutputPlan,
@@ -98,6 +102,47 @@ describe('Unified V7 route refresh fallback', () => {
       .toBe('quoteInternalExactInputV7');
     expect(resolveUnifiedV7QuoteFunctionName('internal', 'exactIn', true))
       .toBe('quoteCachedInternalExactInputV7');
+    expect(resolveUnifiedV7QuoteFunctionName('internal', 'exactOut', false))
+      .toBe('quoteInternalExactOutputV7');
+    expect(resolveUnifiedV7QuoteFunctionName('internal', 'exactOut', true))
+      .toBe('quoteCachedExactOutputV7');
+  });
+
+  it('locks the current explicit-route internal Exact Output selector', () => {
+    const item = getAbiItem({
+      abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+      name: 'quoteInternalExactOutputV7',
+    });
+    if (!item || item.type !== 'function') throw new Error('Exact Output ABI item missing');
+    expect(toFunctionSelector(item)).toBe('0x5eb4eebe');
+  });
+
+  it.each([
+    ['fourmeme', 'FourMeme'],
+    ['openfour', 'OpenFour'],
+    ['flap', 'Flap'],
+    ['cheese', 'Cheese'],
+  ] as const)('projects the %s venue name into the route protocol badges', (kind, label) => {
+    const tokenIn = '0x1111111111111111111111111111111111111111' as const;
+    const tokenOut = '0x2222222222222222222222222222222222222222' as const;
+    const route = {
+      legs: [{
+        protocolType: 7,
+        venueKey: routeFiVenueKey('FOUR_MEME'),
+        adapter: '0x3333333333333333333333333333333333333333' as const,
+        tokenIn,
+        tokenOut,
+        pool: tokenOut,
+        fee: 0,
+        adapterData: '0x' as const,
+        poolHops: 1,
+      }],
+      poolHopCount: 1,
+      routeHash: `0x${'11'.repeat(32)}` as const,
+    };
+    const intent = { kind } as QuoteRequestContext['internalAggregatorIntent'];
+
+    expect(buildUnifiedV7ProtocolLabels('internal', route, intent)).toEqual([label]);
   });
 
   it('keeps existing deterministic route rediscovery rules', () => {

@@ -27,6 +27,8 @@ import {
   buildUnifiedTaxBreakdownView,
   hasUnifiedTokenTaxPills,
   resolveUnifiedAutomaticSlippageBps,
+  resolveUnifiedAutomaticTaxSource,
+  type UnifiedAutomaticTaxSource,
   type UnifiedTokenTaxPillsView,
 } from './unified-tax-breakdown';
 import { useUnifiedTransferTaxes } from './use-unified-transfer-taxes';
@@ -215,6 +217,14 @@ function resolveGoPlusTaxView(risk: TokenRiskSummary | undefined) {
     : { buyTaxBps, sellTaxBps };
 }
 
+function unifiedTaxSourceColorClass(source: UnifiedAutomaticTaxSource): string {
+  if (source === 'account-simulation') return 'tax-pill tax-pill-buy';
+  if (source === 'unified-simulator') return 'tax-pill unified-tax-source-simulator';
+  if (source === 'third-party') return 'tax-pill tax-pill-transfer';
+  if (source === 'failed') return 'tax-pill tax-pill-sell';
+  return 'tax-pill unified-tax-source-manual';
+}
+
 function formatUsdTokenPrice(price: number | null | undefined): string | undefined {
   if (typeof price !== 'number' || !Number.isFinite(price)) return undefined;
   return formatUsdAmount(price);
@@ -390,6 +400,15 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     tokenInTransfer: transferTaxes.tokenIn,
     tokenOutTransfer: transferTaxes.tokenOut,
   });
+  const simulatorTaxBps = props.taxDetails?.freshness === 'stale'
+    ? undefined
+    : props.taxDetails?.trustedBuyTaxBps ?? props.taxDetails?.buyTaxBps ?? undefined;
+  const unifiedAutomaticTaxSource = resolveUnifiedAutomaticTaxSource({
+    autoActive: Boolean(props.slippageAuto || props.slippageAutoFailed),
+    legacyAvailable: props.onchainState?.[2]?.available,
+    accountOutput: props.onchainState?.[3],
+    simulatorAvailable: props.taxDetails?.status === 'success' && simulatorTaxBps !== undefined,
+  });
   const unifiedPathTaxLabel = `${tokenIn?.symbol ?? 'A'} → ${tokenOut?.symbol ?? 'B'}`;
   const showTokenInTaxPills = hasUnifiedTokenTaxPills(unifiedTaxBreakdown.tokenIn);
   const showTokenOutTaxPills = hasUnifiedTokenTaxPills(unifiedTaxBreakdown.tokenOut);
@@ -460,7 +479,10 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                 tokenOutSymbol={tokenOut?.symbol ?? 'B'}
               />
               <strong class="detail-value unified-tax-total-value">
-                <span class="unified-tax-number">
+                <span
+                  class={`unified-tax-number unified-tax-source-pill ${unifiedTaxSourceColorClass(unifiedAutomaticTaxSource)}`}
+                  data-tax-source={unifiedAutomaticTaxSource}
+                >
                   {unifiedTaxBreakdown.totalTaxBps !== undefined
                     ? formatPercentFromBps(unifiedTaxBreakdown.totalTaxBps)
                     : '--'}

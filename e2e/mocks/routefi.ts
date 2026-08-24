@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters, type Abi } from 'viem';
+import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters } from 'viem';
 import { MULTICALL3_ADDRESS, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { loadEvmChainFeatureProfiles } from '../../src/ecosystems/evm/config/chain-feature-profiles';
 import { getRpcHttpUrls, getRpcNodeConfig } from '../../src/ecosystems/evm/config/node';
@@ -17,7 +17,7 @@ import type {
   UnifiedExactOutputRequest,
   UnifiedExecutionPlan,
 } from '../../src/ecosystems/evm/domains/unified/core/types';
-import unifiedQuoteFacadeAbiJson from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abis/RouteFiBscSinglePlanQuoteFacadeV7.json' with { type: 'json' };
+import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { getCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 import type {
   QuoteParams,
@@ -44,7 +44,6 @@ await loadEvmChainFeatureProfiles(56, ['tokens', 'routeFi', 'handlerProfile']);
 const routeFiBscConfig = getRouteFiOnchainConfig(56);
 if (!routeFiBscConfig.enabled) throw new Error('BSC RouteFi Onchain mock requires enabled config');
 const bscConfig = routeFiBscConfig;
-const UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI = unifiedQuoteFacadeAbiJson as Abi;
 const usdtToken = getCommonTokens(56).find((token) => token.symbol === 'USDT');
 if (!usdtToken) throw new Error('BSC RouteFi Onchain mock requires USDT common token');
 const USDT_ADDRESS = usdtToken.address;
@@ -251,8 +250,12 @@ export function encodeMockUnifiedV7QuoteResult(
   const exactOutput = functionName.includes('ExactOutput');
   if (exactOutput) {
     const request = args[0] as UnifiedExactOutputRequest;
-    const cached = args[1] as UnifiedExactOutputPlan | undefined;
-    const route = cached?.executionPlan?.mainRoute ?? unifiedRouteForTokens(request.tokenIn, request.tokenOut);
+    const supplied = args[1] as UnifiedExactOutputPlan | RouteFiOnchainRoute | undefined;
+    const route = supplied && 'executionPlan' in supplied
+      ? supplied.executionPlan.mainRoute
+      : supplied && 'legs' in supplied
+        ? supplied
+        : unifiedRouteForTokens(request.tokenIn, request.tokenOut);
     const requiredAmountIn = scaleAmount(request.amountOut, 101n, 100n);
     const executionPlan = unifiedExecutionPlan({
       tokenIn: request.tokenIn,

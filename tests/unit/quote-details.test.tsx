@@ -649,9 +649,10 @@ describe('QuoteDetails', () => {
     );
 
     expect(container.textContent).toContain('总税率3.75%');
+    expect(container.querySelector('[data-tax-source="unified-simulator"]')).toBeTruthy();
     expect(getByRole('button', { name: '展开税率明细' }).getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('.unified-tax-breakdown')?.getAttribute('aria-hidden')).toBe('true');
-    expect(container.querySelectorAll('.tax-pill')).toHaveLength(0);
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
 
     fireEvent.click(getByRole('button', { name: '展开税率明细' }));
 
@@ -662,7 +663,7 @@ describe('QuoteDetails', () => {
     expect(container.textContent).not.toContain('转不适用');
     expect(container.textContent).not.toContain('World Cup转');
     expect(container.querySelectorAll('.unified-token-tax-row')).toHaveLength(0);
-    expect(container.querySelectorAll('.tax-pill')).toHaveLength(0);
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
 
     fireEvent.focus(getByRole('button', { name: '总税率说明' }));
     await waitFor(() => {

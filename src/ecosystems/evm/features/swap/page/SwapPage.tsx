@@ -305,6 +305,7 @@ function hasDynamicSlippageCache(resolution: DynamicSlippageResolutionView): boo
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
+  const unifiedRuntime = isUnifiedSwapRuntime(chainId);
   const walletWatchAsset = useWalletWatchAsset({ chainId, wallet });
   const coreCapabilities = getLoadedEvmCoreProfile(chainId)?.capabilities;
   const riskDetectionEnabled = coreCapabilities?.riskDetection !== false;
@@ -778,7 +779,8 @@ export function SwapPage(props: SwapPageProps) {
     ? internalModeInitState
     : undefined;
   const internalQuoteIntent = currentInternalInitState?.quoteIntent;
-  const internalAggregatorIntent = editedSide === 'pay'
+  const internalIntentEnabled = editedSide === 'pay' || unifiedRuntime;
+  const internalAggregatorIntent = internalIntentEnabled
     ? currentInternalInitState?.aggregatorIntent
     : undefined;
   const internalModePairTokens = useMemo(() => {
@@ -790,7 +792,8 @@ export function SwapPage(props: SwapPageProps) {
       ? [mainToken]
       : [mainToken, state.raisedToken];
   }, [activeSwapMode, currentInternalInitState, tokenIn, tokenOut]);
-  const internalIntentKey = editedSide === 'pay' && currentInternalInitState?.aggregatorIntentKey
+  const internalIntentKey = internalIntentEnabled
+    && currentInternalInitState?.aggregatorIntentKey
     || currentInternalInitState?.quoteIntentKey
     || '';
   const quoteDisplay = deriveQuoteDisplayState({
@@ -922,7 +925,7 @@ export function SwapPage(props: SwapPageProps) {
     : undefined;
   latestUnifiedDynamicSlippageIdentityRef.current = unifiedDynamicSlippageRequest?.identity ?? '';
   const unifiedDynamicRuntimeActive = Boolean(
-    isUnifiedSwapRuntime(chainId)
+    unifiedRuntime
     && activeSwapMode === 'unified'
     && editedSide === 'pay',
   );
@@ -1102,11 +1105,12 @@ export function SwapPage(props: SwapPageProps) {
   }, [balanceRefreshKey, chainId, tokenIn, tokenOut, wallet]);
   const aggregatorRouteRequiresOrdinaryLeg =
     currentInternalInitState?.aggregatorRouteRequiresOrdinaryLeg === true;
-  // Flap、Cheese、FourMeme 原生桥接以及包含普通路由段的聚合交易仅支持 Exact Input。
+  // BSC Unified V7 支持四类内盘 Exact Output；其他 EVM 链继续保持原有只读边界。
   const receiveInputReadonly = isInternalReceiveInputReadonly(
     activeSwapMode,
     internalQuoteIntent?.executionRoute,
     aggregatorRouteRequiresOrdinaryLeg,
+    unifiedRuntime,
   );
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
@@ -1146,7 +1150,7 @@ export function SwapPage(props: SwapPageProps) {
     loadOnchainSubmitTrackingEffectHost,
   );
   const RouteFiRouteDiscoveryEffectHost = useLazyComponent(
-    !isUnifiedSwapRuntime(chainId),
+    !unifiedRuntime,
     loadRouteFiRouteDiscoveryEffectHost,
   );
   const SwapAllowanceLifecycleHost = useLazyComponent(
@@ -1154,7 +1158,7 @@ export function SwapPage(props: SwapPageProps) {
     loadSwapAllowanceLifecycleHost,
   );
   const UnifiedDynamicSlippageHost = useLazyComponent(
-    Boolean(wallet) && isUnifiedSwapRuntime(chainId),
+    Boolean(wallet) && unifiedRuntime,
     loadUnifiedDynamicSlippageHost,
   );
   const QuoteDetails = useLazyComponent(
@@ -1389,7 +1393,7 @@ export function SwapPage(props: SwapPageProps) {
       preloadSwapRefreshRuntime(),
       preloadSelectionOrchestratorRuntime(chainId),
     ];
-    if (!isUnifiedSwapRuntime(chainId)) runtimePromises.push(preloadRouteFiRouteDiscovery());
+    if (!unifiedRuntime) runtimePromises.push(preloadRouteFiRouteDiscovery());
     void Promise.all(runtimePromises).catch(() => undefined);
   }
 
@@ -1930,7 +1934,7 @@ export function SwapPage(props: SwapPageProps) {
         });
       });
     }
-    if (!isUnifiedSwapRuntime(chainId)) void preloadRouteFiRouteDiscovery().catch(() => undefined);
+    if (!unifiedRuntime) void preloadRouteFiRouteDiscovery().catch(() => undefined);
     if (tokenSelectorRuntimePreloadPromise) return;
     const runtimePromises: Promise<unknown>[] = [
       loadTokenSelector(),
@@ -2366,7 +2370,7 @@ export function SwapPage(props: SwapPageProps) {
           setTokenOut={setTokenOut}
           setTokens={setTokens}
           routeDiscovery={{
-            enabled: !isUnifiedSwapRuntime(chainId),
+            enabled: !unifiedRuntime,
             currentQuoteKey,
             match: currentInternalInitState?.match,
             pollingQuoteContext,

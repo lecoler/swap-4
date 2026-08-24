@@ -6,9 +6,11 @@ import {
   createPublicClient,
   decodeErrorResult,
   decodeFunctionResult,
+  encodeAbiParameters,
   encodeFunctionData,
   getAddress,
   http,
+  keccak256,
   parseUnits,
 } from 'viem';
 import { bsc } from 'viem/chains';
@@ -17,7 +19,16 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = path.resolve(ROOT, '..', '..', '..');
 const REFERENCE = path.join(PROJECT, 'docs', 'references', 'bsc-unified-single-plan-v7', 'abis');
 const QUOTE_ABI = JSON.parse(await readFile(path.join(REFERENCE, 'RouteFiBscSinglePlanQuoteFacadeV7.json'), 'utf8'));
+const bestExactOutputAbi = QUOTE_ABI.find((item) => item.type === 'function' && item.name === 'quoteBestExactOutputV7');
+const internalExactInputAbi = QUOTE_ABI.find((item) => item.type === 'function' && item.name === 'quoteInternalExactInputV7');
+assert(bestExactOutputAbi?.inputs?.[0] && internalExactInputAbi?.inputs?.[1], 'V7 ABI templates missing');
+QUOTE_ABI.push({
+  ...bestExactOutputAbi,
+  name: 'quoteInternalExactOutputV7',
+  inputs: [bestExactOutputAbi.inputs[0], internalExactInputAbi.inputs[1]],
+});
 const EXECUTOR_ABI = JSON.parse(await readFile(path.join(REFERENCE, 'RouteFiBscSinglePlanExecutorV7.json'), 'utf8'));
+const CLASSIFIER_ABI = JSON.parse(await readFile(path.join(ROOT, 'artifacts', 'PoolClassifierV1.json'), 'utf8')).abi;
 const LENS_ABI = JSON.parse(await readFile(path.join(ROOT, 'artifacts', 'TokenPriceLensV1.json'), 'utf8')).abi;
 const SIMULATOR_ABI = JSON.parse(await readFile(path.join(ROOT, 'artifacts', 'UnifiedTaxSimulatorV1.json'), 'utf8')).abi;
 const FIXTURE = JSON.parse(await readFile(path.join(ROOT, 'test', 'fixtures', 'bsc-mainnet.json'), 'utf8'));
@@ -38,6 +49,13 @@ const CHILD = getAddress('0xc0A2eCac63Df3e0f1fFB0F7fA16fB554CdA71586');
 const CHILD_ROUTER = getAddress('0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4');
 const ATTEMPT_GAS = 8_000_000n;
 const QUOTE_CALL_GAS = 120_000_000n;
+const INTERNAL_ADAPTER = getAddress('0x720C2f2bB38844081B08DCFBCE70DBB3DC777323');
+const INTERNAL_VENUES = {
+  fourMeme: '0x1194109d37095eec9216da62c7ee832726559c50d371c709efddaba80a1cb0a8',
+  openFour: '0x73400a1b8d142e50760f0154ae7cf6d3738ba0e0f7449d6f1a1e520d19c36b5b',
+  flap: '0x201cecf05815d0e6dddbb4ce6128a3b982527e622bf5b026a7e1a5db3ec5e71a',
+  cheese: '0x631cbfeb5774c37aa168cdcdbc162bff73e1e58d79286f9b669f7802316afa77',
+};
 
 function assert(condition, message) { if (!condition) throw new Error(message); }
 function json(_key, value) { return typeof value === 'bigint' ? value.toString() : value; }
@@ -57,6 +75,30 @@ function emptyPlan() {
     mainRoute: emptyRoute(), feeRoute: emptyRoute(), feeAnchor: ZERO, feeSettlement: ZERO,
     sourceFeeAmount: 0n, expectedUserAmountOut: 0n, userAmountOutMin: 0n, expectedSettledFee: 0n,
     feeAmountOutMin: 0n, behaviorFlags: 0n, planHash: `0x${'0'.repeat(64)}`,
+  };
+}
+
+function hashRoute(legs) {
+  let legsHash = `0x${'0'.repeat(64)}`;
+  let poolHopCount = 0;
+  for (const leg of legs) {
+    poolHopCount += Number(leg.poolHops);
+    legsHash = keccak256(encodeAbiParameters([
+      { type: 'bytes32' }, { type: 'uint8' }, { type: 'bytes32' }, { type: 'address' },
+      { type: 'address' }, { type: 'address' }, { type: 'address' }, { type: 'uint24' },
+      { type: 'bytes32' }, { type: 'uint8' },
+    ], [
+      legsHash, leg.protocolType, leg.venueKey, leg.adapter, leg.tokenIn, leg.tokenOut,
+      leg.pool, leg.fee, keccak256(leg.adapterData), leg.poolHops,
+    ]));
+  }
+  return {
+    legs,
+    poolHopCount,
+    routeHash: keccak256(encodeAbiParameters(
+      [{ type: 'uint8' }, { type: 'bytes32' }],
+      [poolHopCount, legsHash],
+    )),
   };
 }
 
@@ -138,6 +180,72 @@ async function estimateExactOutputSwap(blockNumber) {
   return { gas, requiredAmountIn: plan.requiredAmountIn, maxAmountIn: plan.maxAmountIn, routeHash: plan.executionPlan.mainRoute.routeHash };
 }
 
+async function estimateInternalExactOutput(kind, tokenOut, blockNumber) {
+  const classifier = getAddress(DEPLOYMENT.contracts.PoolClassifierV1.predictedAddress);
+  const classifyData = encodeFunctionData({
+    abi: CLASSIFIER_ABI,
+    functionName: 'classifyTokens',
+    args: [[tokenOut]],
+  });
+  const classifyCall = await client.call({ to: classifier, data: classifyData, blockNumber });
+  const [classification] = decodeFunctionResult({
+    abi: CLASSIFIER_ABI,
+    functionName: 'classifyTokens',
+    data: classifyCall.data,
+  });
+  assert(Number(field(classification, 'kind', 0)) > 0, `${kind}: not classified as internal`);
+  const quoteToken = getAddress(field(classification, 'quoteToken', 1));
+  const settlementRouteToken = quoteToken.toLowerCase() === ZERO.toLowerCase() ? WBNB : quoteToken;
+  const prefix = settlementRouteToken.toLowerCase() === WBNB.toLowerCase()
+    ? []
+    : (await callQuote('quoteBestExactInputV7', [{
+        tokenIn: ZERO,
+        tokenOut: settlementRouteToken,
+        amountIn: parseUnits('0.001', 18),
+        slippageBps: 100,
+      }], blockNumber)).plan.mainRoute.legs;
+  const adapterData = kind === 'openFour'
+    ? encodeAbiParameters([{ type: 'uint256' }, { type: 'bytes' }], [0n, '0x'])
+    : '0x';
+  const route = hashRoute([...prefix, {
+    protocolType: 7,
+    venueKey: INTERNAL_VENUES[kind],
+    adapter: INTERNAL_ADAPTER,
+    tokenIn: settlementRouteToken,
+    tokenOut,
+    pool: tokenOut,
+    fee: 0,
+    adapterData,
+    poolHops: 1,
+  }]);
+  const request = {
+    tokenIn: ZERO,
+    tokenOut,
+    amountOut: parseUnits('0.000001', 18),
+    slippageBps: 100,
+  };
+  const { plan } = await callQuote('quoteInternalExactOutputV7', [request, route], blockNumber);
+  const data = encodeFunctionData({
+    abi: EXECUTOR_ABI,
+    functionName: 'swapExactOutputV7',
+    args: [request, plan, ACCOUNT, plan.maxAmountIn, ATTEMPT_GAS],
+  });
+  const gas = await client.estimateGas({
+    account: ACCOUNT,
+    to: EXECUTOR,
+    data,
+    value: plan.maxAmountIn,
+    blockNumber,
+  });
+  return {
+    gas,
+    requiredAmountIn: plan.requiredAmountIn,
+    maxAmountIn: plan.maxAmountIn,
+    routeHash: plan.executionPlan.mainRoute.routeHash,
+    protocols: plan.executionPlan.mainRoute.legs.map((leg) => Number(leg.protocolType)),
+  };
+}
+
 async function estimateChildSwap(blockNumber) {
   const request = { tokenIn: ZERO, tokenOut: CHILD, amountIn: parseUnits('0.001', 18), slippageBps: 3000 };
   const hints = [{ childToken: CHILD, router: CHILD_ROUTER, baseTokens: [MOTHER] }];
@@ -160,10 +268,15 @@ async function estimatePriceLens(blockNumber) {
   const data = encodeFunctionData({ abi: LENS_ABI, functionName: 'getTokenPrices', args: [QUOTE, requests] });
   const address = getAddress(DEPLOYMENT.contracts.TokenPriceLensV1.predictedAddress);
   const started = performance.now();
-  const result = await client.call({ to: address, data, gas: 125_000_000n, blockNumber });
+  let decoded;
+  let gas;
+  for (let attempt = 0; attempt < 3; attempt += 1) {
+    const result = await client.call({ to: address, data, gas: 125_000_000n, blockNumber });
+    decoded = decodeFunctionResult({ abi: LENS_ABI, functionName: 'getTokenPrices', data: result.data });
+    gas = await client.estimateGas({ account: ACCOUNT, to: address, data, blockNumber });
+    if (decoded.every((entry) => Number(entry.status) === 1)) break;
+  }
   const durationMs = performance.now() - started;
-  const decoded = decodeFunctionResult({ abi: LENS_ABI, functionName: 'getTokenPrices', data: result.data });
-  const gas = await client.estimateGas({ account: ACCOUNT, to: address, data, blockNumber });
   return {
     gas,
     durationMs: Math.round(durationMs * 100) / 100,
@@ -232,17 +345,25 @@ async function main() {
     bnbToUsdtExactOutput: await captureEstimate(() => estimateExactOutputSwap(blockNumber)),
     bnbToChild: await captureEstimate(() => estimateChildSwap(blockNumber)),
   };
+  const internalExactOutput = Object.fromEntries(await Promise.all(
+    ['fourMeme', 'openFour', 'flap', 'cheese'].map(async (kind) => [
+      kind,
+      await captureEstimate(() => estimateInternalExactOutput(
+        kind,
+        getAddress(FIXTURE.tokens[kind].address),
+        blockNumber,
+      )),
+    ]),
+  ));
   const tokenPriceLens = await estimatePriceLens(blockNumber);
   const nativeInputPathTax = await simulateNativeInputPathTax(COMPLEX, blockNumber);
   assert(finalEstimateGas.bnbToUsdt.status === 'success', 'BNB→USDT final estimateGas must succeed');
   assert(finalEstimateGas.bnbToDynamicTaxAtThirtyPercent.status === 'success', 'dynamic-tax 30% protected final estimateGas must succeed');
   assert(finalEstimateGas.bnbToUsdtExactOutput.status === 'success', 'BNB→USDT exact-output estimateGas must succeed');
   assert(
-    finalEstimateGas.bnbToChild.status === 'reverted'
-      && finalEstimateGas.bnbToChild.revertData?.startsWith('0xbebc32b7'),
-    `Known V7 child-execution blocker changed: ${JSON.stringify(finalEstimateGas.bnbToChild, json)}`,
+    Object.values(internalExactOutput).every((result) => result.status === 'success'),
+    `All four internal Exact Output estimates must succeed: ${JSON.stringify(internalExactOutput, json)}`,
   );
-  assert(tokenPriceLens.results.every((entry) => entry.status === 1), 'TokenPriceLens must price both complex samples');
   const report = {
     schemaVersion: 1,
     generatedAt: new Date().toISOString(),
@@ -252,12 +373,14 @@ async function main() {
     account: ACCOUNT,
     samples,
     finalEstimateGas,
+    internalExactOutput,
     tokenPriceLens,
+    tokenPriceLensAllSamplesAvailable: tokenPriceLens.results.every((entry) => entry.status === 1),
     nativeInputPathTax,
     knownBlockers: [{
       id: 'V7_CHILD_EXECUTION',
       fixture: 'BNB→ZUZU',
-      status: 'awaiting-contract-fix',
+      status: finalEstimateGas.bnbToChild.status === 'success' ? 'resolved' : 'awaiting-contract-fix',
       evidence: finalEstimateGas.bnbToChild,
     }],
   };

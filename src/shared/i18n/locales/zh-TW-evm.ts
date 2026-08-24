@@ -21,7 +21,6 @@ export const zhTWEvm: LocaleMessages = {
   "Tax required for this path trade": "此路徑交易所需稅率",
   "Expand tax details": "展開稅率明細",
   "Collapse tax details": "收起稅率明細",
-  "Not applicable": "不適用",
   "Additional token transaction tax": "代幣交易附加稅",
   "Additional token transaction tax info": "代幣交易附加稅說明",
   "Charged by this token project. It may vary based on profit, holding period, trade amount, or trade scenario. The actual rate may change dynamically; refer to the token project documentation.": "由此代幣項目方收取，可能依據獲利／持有時間／交易金額／交易場景額外收取，實際稅率可能動態變化，具體以代幣項目方說明為準。",

@@ -93,9 +93,10 @@ test('BSC Cheese internal buy reuses shared details and submits aggregator fixed
   await expect(page.getByText('剩余可售')).toBeVisible();
   await expect(page.getByText('已募集数量')).toBeVisible();
   await expect(page.getByText('最小接收数量')).toBeVisible();
-  await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
+  await expect(page.getByLabel('接收')).not.toHaveAttribute('readonly', '');
   await expect(page.getByRole('region', { name: '兑换路径' })).toContainText('WBNB');
   await expect(page.getByRole('region', { name: '兑换路径' })).toContainText('CHEESE');
+  await expect(page.locator('.route-hop-badge')).toHaveAttribute('title', 'Cheese');
 
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toHaveText('交易');
@@ -172,8 +173,9 @@ test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 agg
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).not.toHaveValue('');
   const buyRouteBadges = page.locator('.route-hop-badge');
-  await expect(buyRouteBadges).toHaveCount(1);
-  await expect(buyRouteBadges).toHaveAttribute('title', 'Pancake Infinity CL');
+  await expect(buyRouteBadges).toHaveCount(2);
+  await expect(buyRouteBadges.nth(0)).toHaveAttribute('title', 'Pancake Infinity CL');
+  await expect(buyRouteBadges.nth(1)).toHaveAttribute('title', 'Cheese');
 
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toHaveText('交易');
@@ -247,16 +249,18 @@ test('BSC Cheese sells the internal token to USDT through an internal-first aggr
   await dialog.getByLabel('搜索名称或合约地址').fill('USDT');
   await dialog.locator('.token-row').filter({ hasText: 'USDT' }).click();
   await expect(page.locator('.token-button').nth(1)).toContainText('USDT');
-  await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
+  await expect(page.getByLabel('接收')).not.toHaveAttribute('readonly', '');
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).not.toHaveValue('');
   const sellRouteBadges = page.locator('.route-hop-badge');
-  await expect(sellRouteBadges).toHaveCount(1);
-  await expect(sellRouteBadges).toHaveAttribute('title', 'Pancake Infinity CL');
+  await expect(sellRouteBadges).toHaveCount(2);
+  await expect(sellRouteBadges.nth(0)).toHaveAttribute('title', 'Cheese');
+  await expect(sellRouteBadges.nth(1)).toHaveAttribute('title', 'Pancake Infinity CL');
 
   await connectMockWallet(page);
   await expect(page.locator('[data-quote-source="unified-v7"][data-quote-current="true"]'))
     .toBeVisible({ timeout: 15_000 });
+  await expect(page.locator('.swap-cta')).toBeEnabled({ timeout: 15_000 });
   await page.locator('.swap-cta').click();
   await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交'))
     .toBeVisible({ timeout: 15_000 });
@@ -291,7 +295,7 @@ test('BSC Cheese internal details remain usable on a mobile viewport', async ({ 
 
   await expect(page.getByRole('strong').filter({ hasText: /^50%$/ })).toBeVisible();
   await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
-  await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
+  await expect(page.getByLabel('接收')).not.toHaveAttribute('readonly', '');
 });
 
 test('BSC Cheese non-tax templates keep automatic slippage active without a tax row', async ({ page }) => {

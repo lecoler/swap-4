@@ -56,6 +56,7 @@ export function buildBscInternalAggregatorIntent(input: {
   actualRaisedTokenAddress: `0x${string}`;
   capabilityRevision: string;
   quoteSide: 'exactIn' | 'exactOut';
+  allowExactOutput?: boolean;
   openFourAntiSniperEnabled?: boolean;
 }): BscInternalAggregatorIntent | undefined {
   if (
@@ -63,7 +64,7 @@ export function buildBscInternalAggregatorIntent(input: {
     || input.profile.chainId !== 56
     || input.inputToken.chainId !== 56
     || input.outputToken.chainId !== 56
-    || input.quoteSide !== 'exactIn'
+    || (input.quoteSide !== 'exactIn' && !input.allowExactOutput)
   ) return undefined;
 
   const direction = input.match.isSell ? 'sell' : 'buy';
@@ -95,7 +96,7 @@ export function buildBscInternalAggregatorIntent(input: {
     chainId: 56,
     kind: input.match.kind,
     direction,
-    quoteSide: 'exactIn',
+    quoteSide: input.quoteSide,
     selectedInputTokenAddress: selectedInput,
     selectedOutputTokenAddress: selectedOutput,
     nativeIn,

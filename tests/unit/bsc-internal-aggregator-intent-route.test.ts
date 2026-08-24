@@ -326,7 +326,7 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
     expect(validateBscInternalAggregatorRoute(route, intent)).toBe(route);
   });
 
-  it('卖出创建 Exact Input 聚合 intent，但 Exact Output 始终不创建', () => {
+  it('默认保持 Exact Input 边界，只有 Unified runtime 显式授权时创建 Exact Output intent', () => {
     const base = {
       profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
       actualRaisedTokenAddress: raised,
@@ -347,5 +347,13 @@ describe('BSC 内盘聚合 intent 与 Route', () => {
       outputToken: token(main, 'MAIN'),
       quoteSide: 'exactOut',
     })).toBeUndefined();
+    expect(buildBscInternalAggregatorIntent({
+      ...base,
+      match: { kind: 'fourmeme', mainTokenAddress: main, raisedTokenAddress: raised, isSell: false },
+      inputToken: token(raised, 'RAISED'),
+      outputToken: token(main, 'MAIN'),
+      quoteSide: 'exactOut',
+      allowExactOutput: true,
+    })).toMatchObject({ direction: 'buy', quoteSide: 'exactOut' });
   });
 });

@@ -14,7 +14,9 @@ export function isInternalReceiveInputReadonly(
   mode: SwapMode,
   executionRoute?: InternalExecutionRoute,
   aggregatorRouteRequiresOrdinaryLeg = false,
+  unifiedExactOutputEnabled?: boolean,
 ): boolean {
+  if (unifiedExactOutputEnabled && isInternalSwapMode(mode)) return false;
   return mode === 'flap'
     || mode === 'cheese'
     || executionRoute === 'fourmeme-native-bridge'
