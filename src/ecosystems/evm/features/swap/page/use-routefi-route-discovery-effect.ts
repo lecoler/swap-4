@@ -6,7 +6,7 @@ import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 export const ROUTEFI_ROUTE_DISCOVERY_DEBOUNCE_MS = 100;
 export const ROUTEFI_ROUTE_DISCOVERY_INTERVAL_MS = 30_000;
 
-interface RouteFiRouteDiscoveryEffectInput {
+export interface RouteFiRouteDiscoveryEffectInput {
   enabled: boolean;
   activeSwapMode: SwapMode;
   currentQuoteKey: string;
@@ -102,4 +102,9 @@ export function useRouteFiRouteDiscoveryEffect(input: RouteFiRouteDiscoveryEffec
     }, ROUTEFI_ROUTE_DISCOVERY_DEBOUNCE_MS);
     return () => window.clearTimeout(timeout);
   }, [enabled, input.currentQuoteKey]);
+}
+
+export function RouteFiRouteDiscoveryEffectHost(input: RouteFiRouteDiscoveryEffectInput) {
+  useRouteFiRouteDiscoveryEffect(input);
+  return null;
 }

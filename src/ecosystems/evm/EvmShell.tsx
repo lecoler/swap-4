@@ -27,6 +27,10 @@ import {
   type EvmFeatureProfileKey,
 } from './config/chain-feature-profiles';
 import type { EvmRoutePreloadResult } from './evm-route-bootstrap';
+import {
+  LIQUIDITY_FEATURE_PROFILES,
+  swapFeatureProfilesForChain,
+} from './feature-gates';
 
 const importSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
 type SwapPageComponent = Awaited<ReturnType<typeof importSwapPage>>;
@@ -115,11 +119,8 @@ const EVM_LIQUIDITY_DEFERRED_LOCALE_MODULES: LocaleMessageModule[] = ['liquidity
 const FULL_RPC_SELECTION_FALLBACK_DELAY_MS = 8_000;
 const FULL_RPC_SELECTION_IDLE_TIMEOUT_MS = 2_000;
 const FULL_RPC_SELECTION_MIN_DELAY_MS = 2_800;
-const SWAP_FEATURE_PROFILES = ['tokens', 'gas', 'routeFi', 'handlerProfile'] as const satisfies readonly EvmFeatureProfileKey[];
-const LIQUIDITY_FEATURE_PROFILES = ['tokens', 'gas', 'liquidity'] as const satisfies readonly EvmFeatureProfileKey[];
-
-function featureProfilesForRoute(route: AppRoute): readonly EvmFeatureProfileKey[] {
-  if (route.id === 'swap') return SWAP_FEATURE_PROFILES;
+function featureProfilesForRoute(route: AppRoute, chainId: number): readonly EvmFeatureProfileKey[] {
+  if (route.id === 'swap') return swapFeatureProfilesForChain(chainId);
   if (route.id === 'liquidity') return LIQUIDITY_FEATURE_PROFILES;
   return [];
 }
@@ -165,7 +166,7 @@ export function EvmShell(props: EvmShellProps) {
   const [featureProfilesReadyKey, setFeatureProfilesReadyKey] = useState(() => {
     const route = routeFromLocation(window.location.pathname);
     const resolvedChainId = resolveInitialChainId(props.initialChainId);
-    const keys = featureProfilesForRoute(route);
+    const keys = featureProfilesForRoute(route, resolvedChainId);
     return keys.length > 0 ? `${route.id}:${resolvedChainId}:${keys.join(',')}` : '';
   });
   const [, setLocaleRevision] = useState(0);
@@ -185,7 +186,7 @@ export function EvmShell(props: EvmShellProps) {
     loadedTransactionRecordsPage,
   );
   const TxToast = useLazyComponent(txNotifications.length > 0, loadTxToast);
-  const requiredFeatureProfiles = featureProfilesForRoute(activeRoute);
+  const requiredFeatureProfiles = featureProfilesForRoute(activeRoute, chainId);
   const featureProfileKey = `${activeRoute.id}:${chainId}:${requiredFeatureProfiles.join(',')}`;
   const featureProfilesReady = requiredFeatureProfiles.length === 0 || featureProfilesReadyKey === featureProfileKey;
 

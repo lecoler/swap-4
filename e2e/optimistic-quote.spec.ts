@@ -15,9 +15,9 @@ test('seed quote enables instant local estimates while confirmation is pending',
   await mockGoPlus(page);
 
   await page.goto('/');
-
+  await page.getByLabel('支付').fill('1');
   await seedQuoteReady;
-  await page.waitForTimeout(100);
+  await expect(page.getByLabel('接收')).toHaveValue('0.99');
   await page.getByLabel('支付').fill('2');
 
   await expect(page.getByLabel('接收')).toHaveValue('1.98', { timeout: 5000 });
@@ -38,9 +38,9 @@ test('estimated quote can be submitted after a silent exact refresh', async ({ p
 
   await page.goto('/');
   await connectMockWallet(page);
-
+  await page.getByLabel('支付').fill('1');
   await seedQuoteReady;
-  await page.waitForTimeout(100);
+  await expect(page.getByLabel('接收')).toHaveValue('0.99');
   await page.getByLabel('支付').fill('2');
 
   await expect(page.getByLabel('接收')).toHaveValue('1.98', { timeout: 300 });

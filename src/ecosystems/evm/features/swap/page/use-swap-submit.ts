@@ -3,6 +3,7 @@ import { t } from '../../../../../shared/i18n';
 import type { SwapSubmitPreloadMode, UseSwapSubmitInput } from './swap-submit-runtime';
 import type { SubmitAttemptController } from './use-swap-submit-attempt';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 
 let submitRuntimePromise: Promise<typeof import('./swap-submit-runtime')> | undefined;
 
@@ -28,10 +29,17 @@ export function useSwapSubmit(input: UseSwapSubmitInput, attempt?: SubmitAttempt
 
   const preload = useCallback(async () => {
     const currentInput = inputRef.current;
-    const mode: SwapSubmitPreloadMode = currentInput.quoteResult?.sourceId === 'routefi'
-      || currentInput.activeSwapMode === 'routefi'
-      ? 'routefi'
-      : 'standard';
+    const sourceId = currentInput.quoteResult?.sourceId;
+    const mode: SwapSubmitPreloadMode = isUnifiedSwapRuntime(currentInput.chainId)
+      && sourceId !== 'native-wrap'
+      ? 'unified'
+      : sourceId === 'unified-v7'
+      || (!sourceId && currentInput.activeSwapMode === 'unified')
+      ? 'unified'
+      : sourceId === 'routefi'
+        || (!sourceId && currentInput.activeSwapMode === 'routefi')
+        ? 'routefi'
+        : 'standard';
     const runtimePromise = loadSwapSubmitRuntime();
     const controllerPromise = import('./swap-submit-controller');
     const dependenciesPromise = runtimePromise.then((runtime) => runtime.preloadSwapSubmitDependencies(mode));

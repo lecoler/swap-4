@@ -1,4 +1,5 @@
 import type { Address } from '../../../routefi/types';
+import type { EvmUnifiedSwapProfile } from '../../../../config/chain-registration';
 
 export const BSC_UNIFIED_V7_PROFILE = {
   chainId: 56,
@@ -27,7 +28,7 @@ export const BSC_UNIFIED_V7_PROFILE = {
       taxSimulator: '0x61684abbf65737a1e140adb92500fd3884f5e74d1f32f36e58a9a62298e65144',
     },
   },
-} as const;
+} as const satisfies EvmUnifiedSwapProfile<56>;
 
 export function isBscUnifiedV7Chain(chainId: number): chainId is 56 {
   return chainId === BSC_UNIFIED_V7_PROFILE.chainId;

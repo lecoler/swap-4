@@ -9,6 +9,7 @@ import type {
   EvmLiquidityProfile,
   EvmRouteFiProfile,
   EvmTokenProfile,
+  EvmUnifiedSwapProfile,
 } from '../../src/ecosystems/evm/config/chain-registration';
 import { loadEvmChainRegistration } from '../../src/ecosystems/evm/config/chain-registry';
 import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
@@ -23,20 +24,22 @@ interface CompleteProfileSet {
   tokens: EvmTokenProfile;
   liquidity: EvmLiquidityProfile;
   routeFi?: EvmRouteFiProfile;
+  unified?: EvmUnifiedSwapProfile;
   handler?: EvmHandlerProfile;
   internalMarketAggregator?: EvmInternalMarketAggregatorProfile;
 }
 
 async function loadCompleteProfileSet(registration: EvmChainRegistration<number>): Promise<CompleteProfileSet> {
-  const [gas, tokens, liquidity, routeFi, handler, internalMarketAggregator] = await Promise.all([
+  const [gas, tokens, liquidity, routeFi, unified, handler, internalMarketAggregator] = await Promise.all([
     registration.loaders.gas(),
     registration.loaders.tokens(),
     registration.loaders.liquidity(),
     registration.loaders.routeFi?.(),
+    registration.loaders.unified?.(),
     registration.loaders.handlerProfile?.(),
     registration.loaders.internalMarketAggregator?.(),
   ]);
-  return { gas, tokens, liquidity, routeFi, handler, internalMarketAggregator };
+  return { gas, tokens, liquidity, routeFi, unified, handler, internalMarketAggregator };
 }
 
 function expectValidAddress(address: string): void {
@@ -56,6 +59,7 @@ function assertCompleteRegistration(
   expect(profiles.liquidity.chainId).toBe(chainId);
   expect(Boolean(registration.loaders.routeFi)).toBe(registration.core.capabilities.routeFi);
   expect(Boolean(profiles.routeFi)).toBe(registration.core.capabilities.routeFi);
+  expect(Boolean(profiles.unified)).toBe(Boolean(registration.loaders.unified));
   expect(Boolean(registration.loaders.handlerProfile)).toBe(registration.core.capabilities.handler !== 'none');
   expect(Boolean(registration.loaders.handlerStrategy)).toBe(registration.core.capabilities.handler !== 'none');
   expect(Boolean(profiles.handler)).toBe(registration.core.capabilities.handler !== 'none');
@@ -84,6 +88,17 @@ function assertCompleteRegistration(
     expect(profiles.handler.priceMode).toBe(registration.core.capabilities.handler);
     expect(profiles.handler.poolDetection).toBe(registration.core.capabilities.poolDetection);
     expectValidAddress(profiles.handler.address);
+  }
+  if (profiles.unified) {
+    expect(profiles.unified.protocolFamily).toBe('unified');
+    expect(profiles.unified.protocolVersion).not.toBe('');
+    expect(profiles.unified.profileRevision).not.toBe('');
+    expect(profiles.unified.abiAdapterRevision).not.toBe('');
+    expectValidAddress(profiles.unified.quoteFacade);
+    expectValidAddress(profiles.unified.executor);
+    expectValidAddress(profiles.unified.wrappedNative);
+    expectValidAddress(profiles.unified.childRouter);
+    expectValidAddress(profiles.unified.internalAdapter);
   }
   if (profiles.internalMarketAggregator) {
     expect(profiles.internalMarketAggregator.chainId).toBe(chainId);
@@ -124,6 +139,7 @@ describe('EVM chain feature profile completeness', () => {
     expect(registration.core.rpcPolicy.endpointSource).toBe('rpc-json');
     expect(getRpcNodeConfig(chainId).httpNodes.length).toBeGreaterThan(0);
     expect('internalMarketAggregator' in registration.loaders).toBe(chainId === 56);
+    expect('unified' in registration.loaders).toBe(chainId === 56);
   });
 
   it('accepts a test-only RouteFi plus standard V2/V3 registration without production registration', async () => {

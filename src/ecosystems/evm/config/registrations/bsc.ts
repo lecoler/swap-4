@@ -35,6 +35,8 @@ export const BSC_EVM_CHAIN_REGISTRATION = {
     tokens: () => import('../profiles/bsc/tokens').then((module) => module.BSC_TOKEN_PROFILE),
     gas: () => import('../profiles/bsc/gas').then((module) => module.BSC_GAS_PROFILE),
     routeFi: () => import('../profiles/bsc/routefi').then((module) => module.BSC_ROUTEFI_PROFILE),
+    unified: () => import('../../domains/unified/chains/bsc/profile')
+      .then((module) => module.BSC_UNIFIED_V7_PROFILE),
     internalMarketAggregator: () => import('../profiles/bsc/internal-market-aggregator')
       .then((module) => module.BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE),
     liquidity: () => import('../profiles/bsc/liquidity').then((module) => module.BSC_LIQUIDITY_PROFILE),

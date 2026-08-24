@@ -8,7 +8,6 @@ import {
   buildRouteFiRouteCacheContext,
   getRouteFiDisplayRateCacheEntry,
 } from '../quote/routefi-route-cache';
-import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 
 interface SelectionDisplayRateContextInput {
   chainId: number;
@@ -51,20 +50,6 @@ function buildSelectionDisplayRateContext(
 async function loadSelectionDisplayRate(
   input: SelectionDisplayRateContextInput,
 ): Promise<QuoteRate | undefined> {
-  if (isUnifiedSwapRuntime(input.chainId)) {
-    const [{ getUnifiedRate }, { BSC_UNIFIED_V7_PROFILE }] = await Promise.all([
-      import('../../../domains/unified/core/rate-cache'),
-      import('../../../domains/unified/chains/bsc/profile'),
-    ]);
-    return getUnifiedRate({
-      chainId: 56,
-      protocolVersion: BSC_UNIFIED_V7_PROFILE.protocolVersion,
-      profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
-      tokenIn: input.tokenIn.address,
-      tokenOut: input.tokenOut.address,
-      quoteSide: input.quoteSide === 'exactIn' ? 'EXACT_INPUT' : 'EXACT_OUTPUT',
-    });
-  }
   const context = buildSelectionDisplayRateContext(input);
   if (!context) return undefined;
   const entry = await getRouteFiDisplayRateCacheEntry(buildRouteFiRouteCacheContext(context));

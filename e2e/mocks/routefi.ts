@@ -1,5 +1,5 @@
 import type { Page } from '@playwright/test';
-import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters } from 'viem';
+import { decodeFunctionData, encodeAbiParameters, encodeFunctionResult, parseAbiParameters, type Abi } from 'viem';
 import { MULTICALL3_ADDRESS, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { loadEvmChainFeatureProfiles } from '../../src/ecosystems/evm/config/chain-feature-profiles';
 import { getRpcHttpUrls, getRpcNodeConfig } from '../../src/ecosystems/evm/config/node';
@@ -9,6 +9,15 @@ import { getHandlerAddress } from '../../src/ecosystems/evm/domains/handler/hand
 import { ERC20_ABI, QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
+import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
+import { BSC_TOKEN_PRICE_LENS_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
+import type {
+  UnifiedExactInputRequest,
+  UnifiedExactOutputPlan,
+  UnifiedExactOutputRequest,
+  UnifiedExecutionPlan,
+} from '../../src/ecosystems/evm/domains/unified/core/types';
+import unifiedQuoteFacadeAbiJson from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abis/RouteFiBscSinglePlanQuoteFacadeV7.json' with { type: 'json' };
 import { getCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 import type {
   QuoteParams,
@@ -35,6 +44,7 @@ await loadEvmChainFeatureProfiles(56, ['tokens', 'routeFi', 'handlerProfile']);
 const routeFiBscConfig = getRouteFiOnchainConfig(56);
 if (!routeFiBscConfig.enabled) throw new Error('BSC RouteFi Onchain mock requires enabled config');
 const bscConfig = routeFiBscConfig;
+const UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI = unifiedQuoteFacadeAbiJson as Abi;
 const usdtToken = getCommonTokens(56).find((token) => token.symbol === 'USDT');
 if (!usdtToken) throw new Error('BSC RouteFi Onchain mock requires USDT common token');
 const USDT_ADDRESS = usdtToken.address;
@@ -45,6 +55,8 @@ const BSC_WSS_URLS = (getRpcNodeConfig(56).wssNodes ?? [])
   .map((node) => node.url);
 const USDT = USDT_ADDRESS.toLowerCase();
 const QUOTE_ENGINE = bscConfig.contracts.quoteEngine.toLowerCase();
+const UNIFIED_QUOTE_FACADE = BSC_UNIFIED_V7_PROFILE.quoteFacade.toLowerCase();
+const UNIFIED_TOKEN_PRICE_LENS = BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens.toLowerCase();
 const HANDLER = getHandlerAddress(56)?.toLowerCase();
 const EMPTY_BYTES32 = `0x${'0'.repeat(64)}` as const;
 const ROUTE_HASH = `0x${'ab'.repeat(32)}` as const;
@@ -52,6 +64,11 @@ const MOCK_BALANCE = 1_000_000_000_000_000_000_000n;
 const MAX_ALLOWANCE = (1n << 256n) - 1n;
 const MOCK_POOL_ID = `0x${'12'.repeat(32)}` as const;
 const MOCK_HOOKS = '0x7777777777777777777777777777777777777777';
+const EMPTY_ROUTE: RouteFiOnchainRoute = {
+  legs: [],
+  poolHopCount: 0,
+  routeHash: EMPTY_BYTES32,
+};
 const handlerMockAbi = [...handlerDetectAbi, ...handlerLegacyScientificPriceAbi] as const;
 
 function nativeBalance(options: MockRouteFiOptions): bigint {
@@ -169,6 +186,136 @@ function quoteForParams(params: QuoteParams, exactInput: boolean): RouteFiOnchai
   };
 }
 
+function normalizeUnifiedToken(address: `0x${string}`): `0x${string}` {
+  return address.toLowerCase() === ZERO_ADDRESS
+    ? BSC_UNIFIED_V7_PROFILE.wrappedNative
+    : address;
+}
+
+function unifiedRouteForTokens(
+  tokenIn: `0x${string}`,
+  tokenOut: `0x${string}`,
+): RouteFiOnchainRoute {
+  return routeForParams({
+    tokenIn: normalizeUnifiedToken(tokenIn),
+    tokenOut: normalizeUnifiedToken(tokenOut),
+    amountIn: 1n,
+    amountOut: 0n,
+    feeMode: 0,
+  });
+}
+
+function unifiedAmountOut(
+  request: UnifiedExactInputRequest,
+  route: RouteFiOnchainRoute,
+  internalTokens: ReadonlySet<string>,
+): bigint {
+  const internalLeg = route.legs.find((leg) => leg.protocolType === 7);
+  if (!internalLeg) return scaleAmount(request.amountIn, 99n, 100n);
+  return internalTokens.has(request.tokenOut.toLowerCase())
+    ? request.amountIn * 100_000n
+    : request.amountIn / 100_000n;
+}
+
+function unifiedExecutionPlan(
+  request: UnifiedExactInputRequest,
+  route: RouteFiOnchainRoute,
+  amountOut?: bigint,
+  internalTokens: ReadonlySet<string> = new Set(),
+): UnifiedExecutionPlan {
+  const expectedAmountOut = amountOut ?? unifiedAmountOut(request, route, internalTokens);
+  return {
+    mainRoute: route,
+    feeRoute: EMPTY_ROUTE,
+    feeAnchor: ZERO_ADDRESS,
+    feeSettlement: ZERO_ADDRESS,
+    sourceFeeAmount: 0n,
+    expectedUserAmountOut: expectedAmountOut,
+    userAmountOutMin: scaleAmount(expectedAmountOut, 995n, 1000n),
+    expectedSettledFee: 0n,
+    feeAmountOutMin: 0n,
+    behaviorFlags: 0n,
+    planHash: ROUTE_HASH,
+  };
+}
+
+export function encodeMockUnifiedV7QuoteResult(
+  data: `0x${string}`,
+  options: { internalTokens?: readonly `0x${string}`[] } = {},
+): `0x${string}` {
+  const internalTokens = new Set((options.internalTokens ?? []).map((token) => token.toLowerCase()));
+  const decoded = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI, data });
+  const functionName = decoded.functionName;
+  if (!functionName.startsWith('quote')) return '0x';
+  const args = decoded.args as readonly unknown[];
+  const exactOutput = functionName.includes('ExactOutput');
+  if (exactOutput) {
+    const request = args[0] as UnifiedExactOutputRequest;
+    const cached = args[1] as UnifiedExactOutputPlan | undefined;
+    const route = cached?.executionPlan?.mainRoute ?? unifiedRouteForTokens(request.tokenIn, request.tokenOut);
+    const requiredAmountIn = scaleAmount(request.amountOut, 101n, 100n);
+    const executionPlan = unifiedExecutionPlan({
+      tokenIn: request.tokenIn,
+      tokenOut: request.tokenOut,
+      amountIn: requiredAmountIn,
+      slippageBps: request.slippageBps,
+    }, route, request.amountOut, internalTokens);
+    const plan: UnifiedExactOutputPlan = {
+      executionPlan,
+      requiredAmountIn,
+      maxAmountIn: scaleAmount(request.amountOut, 102n, 100n),
+      planHash: ROUTE_HASH,
+    };
+    return encodeFunctionResult({
+      abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+      functionName,
+      result: [true, plan, EMPTY_BYTES32],
+    });
+  }
+  const request = args[0] as UnifiedExactInputRequest;
+  const supplied = args[1] as UnifiedExecutionPlan | RouteFiOnchainRoute | undefined;
+  const route = supplied && 'mainRoute' in supplied
+    ? supplied.mainRoute
+    : supplied && 'legs' in supplied
+      ? supplied
+      : unifiedRouteForTokens(request.tokenIn, request.tokenOut);
+  return encodeFunctionResult({
+    abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+    functionName,
+    result: [true, unifiedExecutionPlan(request, route, undefined, internalTokens), EMPTY_BYTES32],
+  });
+}
+
+export function encodeMockUnifiedV7PriceLensResult(data: `0x${string}`): `0x${string}` {
+  const decoded = decodeFunctionData({ abi: BSC_TOKEN_PRICE_LENS_V1_ABI, data });
+  if (decoded.functionName !== 'getTokenPrices') return '0x';
+  const [, requests] = decoded.args;
+  return encodeFunctionResult({
+    abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
+    functionName: 'getTokenPrices',
+    result: requests.map((request) => {
+      return {
+        status: 1,
+        source: 1,
+        // 通用交易 E2E 使用等价 USD 市价，避免 mock 的 1:1 报价被价格影响门禁拦截。
+        priceUsdMantissa: 1n,
+        priceUsdExponent10: 0,
+        hasQuoteComparison: false,
+        quoteSpotDeviationBps: 0n,
+        routeOrigin: 0,
+        hasDiscoveredPlan: false,
+        priceRouteReusable: false,
+        discoveredPlan: unifiedExecutionPlan({
+          tokenIn: ZERO_ADDRESS,
+          tokenOut: request.token,
+          amountIn: 1n,
+          slippageBps: 50,
+        }, EMPTY_ROUTE, 1n),
+      };
+    }),
+  });
+}
+
 function encodeString(value: string): `0x${string}` {
   return encodeAbiParameters([{ type: 'string' }], [value]);
 }
@@ -268,6 +415,16 @@ async function handleEthCall(call: Record<string, unknown>, options: MockRouteFi
   }
 
   if (HANDLER && to === HANDLER) return encodeHandlerPrices(data);
+
+  if (to === UNIFIED_QUOTE_FACADE) {
+    if (options.previewDelayMs) await delay(options.previewDelayMs);
+    options.onQuoteResponse?.();
+    return encodeMockUnifiedV7QuoteResult(data);
+  }
+
+  if (to === UNIFIED_TOKEN_PRICE_LENS) {
+    return encodeMockUnifiedV7PriceLensResult(data);
+  }
 
   if (to === QUOTE_ENGINE) {
     if (options.previewDelayMs) await delay(options.previewDelayMs);

@@ -10,7 +10,11 @@ import { getCachedPrices, setCachedPrices } from '../../../domains/market/price-
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { CheeseRuntime } from '../../../domains/quotes/internal/cheese-quote-model';
-import type { QuoteRequestContext, QuoteResult } from '../../../domains/quotes/quote-source';
+import {
+  isOnchainStandardQuoteSourceId,
+  type QuoteRequestContext,
+  type QuoteResult,
+} from '../../../domains/quotes/quote-source';
 import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/quote-polling';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import { executeAggregateReadPlan, type AggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
@@ -151,7 +155,7 @@ export interface SwapRefreshEffectInput {
   allowanceContext?: SwapAllowanceContext;
   allowanceRefreshIntervalMs: number;
   readinessPrecheckKey: string;
-  routeFiRecipient?: `0x${string}`;
+  onchainRecipient?: `0x${string}`;
   baseSlippageBps: number;
   accountAwareOutputRequest?: AccountAwareOutputRequest;
   accountAwareOutputResolution: AccountAwareOutputResolution;
@@ -760,13 +764,13 @@ export async function runSwapRefreshRuntime(
           inputToken: input.tokenIn,
           outputToken: input.tokenOut,
           account: input.wallet.account,
-          recipient: input.quoteResult.sourceId === 'routefi' ? input.routeFiRecipient : undefined,
+          recipient: isOnchainStandardQuoteSourceId(input.quoteResult.sourceId) ? input.onchainRecipient : undefined,
           baseSlippageBps: input.baseSlippageBps,
-          routeFiPublicClient: input.quoteResult.sourceId === 'routefi'
+          routeFiPublicClient: isOnchainStandardQuoteSourceId(input.quoteResult.sourceId)
             ? createSelectedWalletPublicClient(input.wallet)
             : undefined,
           // RouteFi allowance 已在选币阶段预载；V2 子币和内盘在同一后台 readiness 中首次读取。
-          allowanceMode: input.quoteResult.sourceId === 'routefi' ? 'cache-only' : 'refresh-if-needed',
+          allowanceMode: isOnchainStandardQuoteSourceId(input.quoteResult.sourceId) ? 'cache-only' : 'refresh-if-needed',
           approvalMode: input.approvalMode,
         });
         if (control.isStopped() || input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey) return;
@@ -775,7 +779,7 @@ export async function runSwapRefreshRuntime(
           if (input.readinessPrecheckKeyRef.current === input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
           return;
         }
-        const routeFiRefreshInFlight = input.quoteResult.sourceId === 'routefi'
+        const routeFiRefreshInFlight = isOnchainStandardQuoteSourceId(input.quoteResult.sourceId)
           && input.latestSwapStatusRef.current === 'previewLoading';
         if (!['previewReady', 'approveReady', 'approvalPending', 'readyToSwap'].includes(input.latestSwapStatusRef.current)
           && !routeFiRefreshInFlight) {

@@ -5,14 +5,17 @@ import type { Address, Token } from '../../../domains/routefi/types';
 import type { SwapAllowanceContext } from '../../../domains/wallet/swap-allowance-snapshot';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
+import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
 
 function isAddress(value: string): value is Address {
   return /^0x[0-9a-fA-F]{40}$/.test(value);
 }
 
 export function quoteAllowanceSpender(quote: QuoteResult): Address | undefined {
+  if (quote.sourceId === 'unified-v7' && isUnifiedV7RawQuote(quote.raw)) {
+    return quote.raw.approvalSpender;
+  }
   if (quote.sourceId === 'routefi') {
-    if (isUnifiedV7RawQuote(quote.raw)) return quote.raw.approvalSpender;
     const raw = quote.raw as Partial<RouteFiOnchainRawQuote> | undefined;
     const spender = raw?.config?.enabled ? raw.config.contracts.swapExecutor : undefined;
     return spender && isAddress(spender) ? spender : undefined;
@@ -44,24 +47,24 @@ export function resolveSwapAllowanceContext(input: {
   };
 }
 
-interface RouteFiAllowancePreloadContext {
+interface OnchainAllowancePreloadContext {
   activeSwapMode: SwapMode;
   owner?: Address;
   token?: Token;
-  routeFiEnabled: boolean;
+  onchainEnabled: boolean;
   selectionPoolTypeKey: string;
   selectionPoolKindReadyKey: string;
 }
 
-export function shouldPreloadRouteFiAllowance(
-  input: RouteFiAllowancePreloadContext,
-): input is RouteFiAllowancePreloadContext & { owner: Address; token: Token } {
+export function shouldPreloadOnchainAllowance(
+  input: OnchainAllowancePreloadContext,
+): input is OnchainAllowancePreloadContext & { owner: Address; token: Token } {
   return Boolean(
     input.owner
     && input.token
     && input.token.address.toLowerCase() !== ZERO_ADDRESS
-    && input.activeSwapMode === 'routefi'
-    && input.routeFiEnabled
+    && isStandardOnchainSwapMode(input.activeSwapMode)
+    && input.onchainEnabled
     && input.selectionPoolKindReadyKey === input.selectionPoolTypeKey,
   );
 }

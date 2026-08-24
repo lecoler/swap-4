@@ -2,6 +2,9 @@ import type { UseSwapSubmitInput } from './swap-submit-runtime';
 import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import type { SwapStatus } from '../tx/swap-status';
 import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
+import { isOnchainStandardQuoteSourceId } from '../../../domains/quotes/quote-source';
+import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 
 function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
   switch (status) {
@@ -32,13 +35,17 @@ export async function runSwapSubmitController(
     return;
   }
   const currentQuoteResult = getCurrent().quoteResult;
-  const routeFiSubmit = currentQuoteResult
-    ? currentQuoteResult.sourceId === 'routefi'
-    : getCurrent().activeSwapMode === 'routefi';
-  const unifiedV7Submit = isUnifiedV7RawQuote(currentQuoteResult?.raw);
+  const unifiedRuntimeSubmit = isUnifiedSwapRuntime(getCurrent().chainId)
+    && currentQuoteResult?.sourceId !== 'native-wrap';
+  const onchainSubmit = unifiedRuntimeSubmit || (currentQuoteResult
+    ? isOnchainStandardQuoteSourceId(currentQuoteResult.sourceId)
+    : isStandardOnchainSwapMode(getCurrent().activeSwapMode));
+  // BSC 可能在用户点击时仍显示内盘初始估算，但实际提交必须先切换为
+  // Unified V7 可执行报价；这个过渡窗口不得误入旧 Handler 税率协调。
+  const unifiedV7Submit = unifiedRuntimeSubmit || isUnifiedV7RawQuote(currentQuoteResult?.raw);
   let taxCoordinator: typeof import('./swap-handler-tax-submit') | undefined;
   if (
-    routeFiSubmit &&
+    onchainSubmit &&
     !unifiedV7Submit &&
     getCurrent().taxKey !== undefined
   ) {
@@ -47,9 +54,9 @@ export async function runSwapSubmitController(
       session.transition(session.sessionId, 'failed');
       return;
     }
-  } else if (routeFiSubmit) {
-    const readiness = await import('./swap-routefi-submit-readiness');
-    if (!await readiness.prepareRouteFiQuoteSubmit(getCurrent, session.deadline)) {
+  } else if (onchainSubmit) {
+    const readiness = await import('./swap-onchain-submit-readiness');
+    if (!await readiness.prepareOnchainQuoteSubmit(getCurrent, session.deadline)) {
       session.transition(session.sessionId, 'failed');
       return;
     }
@@ -73,10 +80,10 @@ export async function runSwapSubmitController(
   };
   session.transition(session.sessionId, 'buildingTransaction');
   const currentRuntimeInput = { ...getCurrent(), setStatus };
-  const runtimeInput: UseSwapSubmitInput = routeFiSubmit
+  const runtimeInput: UseSwapSubmitInput = onchainSubmit
     ? {
         ...currentRuntimeInput,
-        routeFiQuoteRecoveryAttempt: 0,
+        onchainQuoteRecoveryAttempt: 0,
       }
     : currentRuntimeInput;
   const outcome = await runtime.runSwapSubmit(runtimeInput);
@@ -84,13 +91,13 @@ export async function runSwapSubmitController(
     session.complete(session.sessionId);
     return;
   }
-  if (routeFiSubmit && lastRuntimeStatus === 'previewLoading') {
+  if (onchainSubmit && lastRuntimeStatus === 'previewLoading') {
     session.transition(session.sessionId, 'waitingDependencies');
-    const readiness = await import('./swap-routefi-submit-readiness');
-    const refreshDeadline = Date.now() + readiness.ROUTEFI_SUBMIT_WAIT_MS;
+    const readiness = await import('./swap-onchain-submit-readiness');
+    const refreshDeadline = Date.now() + readiness.ONCHAIN_SUBMIT_WAIT_MS;
     const refreshed = approvalFlow
-      ? await readiness.preparePostApprovalRouteFiSubmit(getCurrent, refreshDeadline)
-      : await readiness.prepareRouteFiQuoteSubmit(getCurrent, refreshDeadline);
+      ? await readiness.preparePostApprovalOnchainSubmit(getCurrent, refreshDeadline)
+      : await readiness.prepareOnchainQuoteSubmit(getCurrent, refreshDeadline);
     if (refreshed) {
       if (!approvalFlow) {
         const dependencyReadiness = await import('./swap-submit-readiness');
@@ -103,7 +110,7 @@ export async function runSwapSubmitController(
         const retryOutcome = await runtime.runSwapSubmit({
           ...getCurrent(),
           setStatus,
-          routeFiQuoteRecoveryAttempt: 1,
+          onchainQuoteRecoveryAttempt: 1,
         });
         if (retryOutcome === 'user-rejected') {
           session.complete(session.sessionId);
@@ -118,7 +125,7 @@ export async function runSwapSubmitController(
     }
   }
 
-  if (!routeFiSubmit && lastRuntimeStatus === 'previewLoading') {
+  if (!onchainSubmit && lastRuntimeStatus === 'previewLoading') {
     // standard/内盘提交已明确要求刷新可执行报价时，先释放 submit attempt，
     // 否则 quote scheduler 会一直被 buildingTransaction 阶段暂停。
     session.complete(session.sessionId);

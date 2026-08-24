@@ -1,7 +1,6 @@
 import { expect, test } from '@playwright/test';
-import { decodeFunctionData } from 'viem';
-import { SWAP_EXECUTOR_ABI } from '../src/ecosystems/evm/domains/routefi/onchain/abi';
-import { FeeMode } from '../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
+import { decodeFunctionData, type Abi } from 'viem';
+import unifiedExecutorAbiJson from '../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abis/RouteFiBscSinglePlanExecutorV7.json' with { type: 'json' };
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
 import { mockRouteFi } from './mocks/routefi';
@@ -79,10 +78,13 @@ test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }
   await expect.poll(async () => (await getMockWalletTransactions(page)).length).toBe(1);
 
   const submitted = (await getMockWalletTransactions(page))[0];
-  const decoded = decodeFunctionData({ abi: SWAP_EXECUTOR_ABI, data: submitted.data as `0x${string}` });
-  expect(decoded.functionName).toBe('swapExactInputWithRoute');
-  expect(decoded.args?.[0]).toMatchObject({ feeMode: FeeMode.FROM_INPUT });
-  expect(decoded.args?.[1]).toMatchObject({ legs: expect.any(Array) });
+  const decoded = decodeFunctionData({
+    abi: unifiedExecutorAbiJson as Abi,
+    data: submitted.data as `0x${string}`,
+  });
+  expect(decoded.functionName).toBe('swapExactInputV7');
+  expect(decoded.args?.[0]).toMatchObject({ amountIn: 100n * 10n ** 18n });
+  expect(decoded.args?.[1]).toMatchObject({ mainRoute: { legs: expect.any(Array) } });
   expect(submitted).toMatchObject({
     gas: '0x3a980',
     gasPrice: '0x3d648d80',

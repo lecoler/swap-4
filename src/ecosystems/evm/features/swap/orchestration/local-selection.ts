@@ -2,6 +2,7 @@ import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import type { Token } from '../../../domains/routefi/types';
 import { getNativeWrapPair, type NativeWrapPair } from '../../../domains/tokens/wrapped-native';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 
 export type SwapMode =
   | 'fourmeme'
@@ -10,7 +11,18 @@ export type SwapMode =
   | 'cheese'
   | 'native-wrap'
   | 'evm-v2-child'
+  | 'unified'
   | 'routefi';
+
+export function standardSwapModeForChain(chainId: number): 'unified' | 'routefi' {
+  return isUnifiedSwapRuntime(chainId) ? 'unified' : 'routefi';
+}
+
+export function isStandardOnchainSwapMode(
+  mode: SwapMode,
+): mode is 'unified' | 'routefi' {
+  return mode === 'unified' || mode === 'routefi';
+}
 
 export interface LocalSelectionContext {
   readonly nativeWrapPair?: NativeWrapPair;
@@ -28,11 +40,12 @@ export function resolveLocalSelectionContext(input: {
 
 function isInternalKind(
   kind: HandlerPoolKind | SwapMode | undefined,
-): kind is Exclude<SwapMode, 'native-wrap' | 'evm-v2-child' | 'routefi'> {
+): kind is Exclude<SwapMode, 'native-wrap' | 'evm-v2-child' | 'unified' | 'routefi'> {
   return kind === 'fourmeme' || kind === 'flap' || kind === 'openfour' || kind === 'cheese';
 }
 
 export function resolveSelectionMode(input: {
+  chainId?: number;
   local: LocalSelectionContext;
   tokenIn: Token;
   tokenOut: Token;
@@ -47,7 +60,7 @@ export function resolveSelectionMode(input: {
   const v2ChildCount = [input.tokenIn, input.tokenOut]
     .filter((token) => token.v2Routing).length;
   if (input.v2RoutingEnabled && v2ChildCount > 0) return 'evm-v2-child';
-  return 'routefi';
+  return standardSwapModeForChain(input.chainId ?? input.tokenIn.chainId);
 }
 
 export function resolveInternalMatchFromPoolKinds(input: {

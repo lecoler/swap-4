@@ -128,13 +128,13 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-client', () => ({
   createSelectedWalletPublicClient: () => ({ id: 'wallet-public-client' }),
 }));
 
-vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/submit-precheck', () => ({
-  prepareRouteFiTransaction: routeFiSubmitMocks.prepareTransaction,
+vi.mock('../../src/ecosystems/evm/domains/wallet/onchain-submit-precheck', () => ({
+  prepareOnchainTransaction: routeFiSubmitMocks.prepareTransaction,
 }));
 
-vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/batch-submit', () => ({
-  submitRouteFiAtomicBatch: routeFiSubmitMocks.submitAtomicBatch,
-  waitForRouteFiAtomicBatchStatus: routeFiSubmitMocks.waitAtomicBatch,
+vi.mock('../../src/ecosystems/evm/domains/wallet/onchain-atomic-batch', () => ({
+  submitOnchainAtomicBatch: routeFiSubmitMocks.submitAtomicBatch,
+  waitForOnchainAtomicBatchStatus: routeFiSubmitMocks.waitAtomicBatch,
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/quotes/quote-polling', async (importOriginal) => {

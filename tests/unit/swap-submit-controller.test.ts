@@ -11,14 +11,18 @@ vi.mock('../../src/ecosystems/evm/features/swap/page/swap-submit-runtime', () =>
   runSwapSubmit: runSwapSubmitMock,
 }));
 
-vi.mock('../../src/ecosystems/evm/features/swap/page/swap-routefi-submit-readiness', () => ({
-  ROUTEFI_SUBMIT_WAIT_MS: 15_000,
-  preparePostApprovalRouteFiSubmit: preparePostApprovalRouteFiSubmitMock,
-  prepareRouteFiQuoteSubmit: prepareRouteFiQuoteSubmitMock,
+vi.mock('../../src/ecosystems/evm/features/swap/page/swap-onchain-submit-readiness', () => ({
+  ONCHAIN_SUBMIT_WAIT_MS: 15_000,
+  preparePostApprovalOnchainSubmit: preparePostApprovalRouteFiSubmitMock,
+  prepareOnchainQuoteSubmit: prepareRouteFiQuoteSubmitMock,
 }));
 
 vi.mock('../../src/ecosystems/evm/features/swap/page/swap-submit-readiness', () => ({
   waitForExistingSubmitReadiness: waitForExistingSubmitReadinessMock,
+}));
+
+vi.mock('../../src/ecosystems/evm/domains/unified/core/chain-engine', () => ({
+  isUnifiedSwapRuntime: (chainId: number) => chainId === 56,
 }));
 
 describe('RouteFi swap submit controller recovery', () => {
@@ -63,10 +67,10 @@ describe('RouteFi swap submit controller recovery', () => {
 
     expect(runSwapSubmitMock).toHaveBeenCalledTimes(2);
     expect(runSwapSubmitMock.mock.calls[0]?.[0]).toMatchObject({
-      routeFiQuoteRecoveryAttempt: 0,
+      onchainQuoteRecoveryAttempt: 0,
     });
     expect(runSwapSubmitMock.mock.calls[1]?.[0]).toMatchObject({
-      routeFiQuoteRecoveryAttempt: 1,
+      onchainQuoteRecoveryAttempt: 1,
     });
     expect(prepareRouteFiQuoteSubmitMock).toHaveBeenCalledTimes(2);
     expect(waitForExistingSubmitReadinessMock).toHaveBeenCalledTimes(2);
@@ -105,5 +109,41 @@ describe('RouteFi swap submit controller recovery', () => {
     expect(prepareRouteFiQuoteSubmitMock).toHaveBeenCalledOnce();
     expect(runSwapSubmitMock).toHaveBeenCalledOnce();
     expect(runSwapSubmitMock.mock.calls[0]?.[0].recoverHandlerTaxAfterGasFailure).toBeUndefined();
+  });
+
+  it('routes a transient BSC internal preview through Unified readiness instead of legacy tax coordination', async () => {
+    const input = {
+      activeSwapMode: 'fourmeme',
+      chainId: 56,
+      finalQuote: undefined,
+      quoteResult: {
+        sourceId: 'fourmeme',
+        raw: { kind: 'fourmeme' },
+      },
+      setStatus: vi.fn(),
+      status: 'previewReady',
+      taxKey: 'pending-tax-key',
+      wallet: { account: '0x1111111111111111111111111111111111111111' },
+    } as unknown as UseSwapSubmitInput;
+    input.setStatus = vi.fn((next) => {
+      input.status = typeof next === 'function' ? next(input.status) : next;
+    });
+    runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+      runtimeInput.setStatus('readyToSwap');
+      return undefined;
+    });
+
+    await runSwapSubmitController(() => input, {
+      sessionId: 9,
+      deadline: Date.now() + 15_000,
+      transition: vi.fn(),
+      complete: vi.fn(),
+    });
+
+    expect(prepareRouteFiQuoteSubmitMock).toHaveBeenCalledOnce();
+    expect(runSwapSubmitMock).toHaveBeenCalledOnce();
+    expect(runSwapSubmitMock.mock.calls[0]?.[0]).toMatchObject({
+      onchainQuoteRecoveryAttempt: 0,
+    });
   });
 });

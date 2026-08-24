@@ -1,5 +1,4 @@
 import { getLoadedEvmFeatureProfiles } from '../../../config/chain-feature-profiles';
-import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config';
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { isBscUnifiedHotToken } from '../../../domains/unified/chains/bsc/hot-tokens';
@@ -8,6 +7,7 @@ import {
   type TokenPairSelection,
   type TokenPairSide,
 } from '../../../domains/tokens/token-pair-selection';
+import { isStandardOnchainSwapEnabled } from './quote-mode';
 
 export interface SwapTokenPairPolicyResult extends TokenPairSelection {
   autoReplacedOpposite: boolean;
@@ -71,7 +71,7 @@ function hasAllowedAnchor(
 }
 
 export function isAllowedStoredSwapPair(chainId: number, pair: TokenPairSelection): boolean {
-  if (!getRouteFiOnchainConfig(chainId).enabled) return true;
+  if (!isStandardOnchainSwapEnabled(chainId)) return true;
   return Boolean(pair.first && pair.second && hasAllowedAnchor(chainId, pair));
 }
 
@@ -85,7 +85,7 @@ export function applySwapTokenPairSelection(input: {
 }): SwapTokenPairPolicyResult {
   const selectedPair = applyTokenPairSelection(input.current, input.side, input.selectedToken);
   if (
-    !getRouteFiOnchainConfig(input.chainId).enabled
+    !isStandardOnchainSwapEnabled(input.chainId)
     || hasAllowedAnchor(input.chainId, selectedPair, input.additionalAnchorAddresses)
   ) {
     return { ...selectedPair, autoReplacedOpposite: false };

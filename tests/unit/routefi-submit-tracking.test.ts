@@ -7,6 +7,11 @@ import {
   savePendingRouteFiSubmission,
   type PendingRouteFiSubmission,
 } from '../../src/ecosystems/evm/domains/routefi/onchain/submit-tracking';
+import {
+  pendingUnifiedSubmissionKey,
+  readPendingUnifiedSubmissions,
+  savePendingUnifiedSubmission,
+} from '../../src/ecosystems/evm/domains/unified/core/submit-tracking';
 
 const wallet = '0x1111111111111111111111111111111111111111' as const;
 
@@ -51,6 +56,17 @@ describe('RouteFi pending submission tracking', () => {
     expect(readPendingRouteFiSubmissions(56, wallet)).toEqual([entry]);
     expect(readPendingRouteFiSubmissions(1, wallet)).toEqual([]);
     expect(readPendingRouteFiSubmissions(56, '0x2222222222222222222222222222222222222222')).toEqual([]);
+  });
+
+  it('keeps Unified pending submissions isolated from the legacy RouteFi key', () => {
+    const entry = { ...batchEntry(), id: 'unified_batch_1', record: { ...batchEntry().record, id: 'unified_batch_1' } };
+    savePendingUnifiedSubmission(entry);
+
+    expect(pendingUnifiedSubmissionKey(56, wallet)).toBe(
+      'w.unifiedSubmission.v1:56:0x1111111111111111111111111111111111111111',
+    );
+    expect(readPendingUnifiedSubmissions(56, wallet)).toEqual([entry]);
+    expect(readPendingRouteFiSubmissions(56, wallet)).toEqual([]);
   });
 
   it('stores approval context and the submitted history snapshot', () => {

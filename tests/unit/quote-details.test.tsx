@@ -117,7 +117,7 @@ describe('QuoteDetails', () => {
   it('keeps all RouteFi rows visible while the quote is loading', () => {
     const { container } = render(
       <QuoteDetails
-        routeFiState={[true, true]}
+        onchainState={[true, true]}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={500}
@@ -142,7 +142,7 @@ describe('QuoteDetails', () => {
   it('keeps the RouteFi exact-output limit row visible while loading', () => {
     const { container } = render(
       <QuoteDetails
-        routeFiState={[false, true]}
+        onchainState={[false, true]}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={500}
@@ -156,7 +156,7 @@ describe('QuoteDetails', () => {
   it('shows stable empty RouteFi rows after loading ends without a quote', () => {
     const { container } = render(
       <QuoteDetails
-        routeFiState={[true, false]}
+        onchainState={[true, false]}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={500}
@@ -172,7 +172,7 @@ describe('QuoteDetails', () => {
   it('aligns the RouteFi path loader at the value edge', () => {
     const { container } = render(
       <QuoteDetails
-        routeFiState={[true, true]}
+        onchainState={[true, true]}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={500}
@@ -185,7 +185,7 @@ describe('QuoteDetails', () => {
   it('keeps available RouteFi values visible during a background quote refresh', () => {
     const { container } = render(
       <QuoteDetails
-        routeFiState={[true, true]}
+        onchainState={[true, true]}
         preview={{
           previewQuoteId: 'pq_cached',
           quoteSide: 'EXACT_INPUT',
@@ -601,7 +601,7 @@ describe('QuoteDetails', () => {
           quoteSide: 'EXACT_INPUT',
           source: 'unified-single-plan-v7',
         }}
-        routeFiState={[true, false]}
+        onchainState={[true, false]}
         tokenIn={bnb}
         tokenOut={worldCup}
         taxDetails={{
@@ -626,7 +626,7 @@ describe('QuoteDetails', () => {
   it('shows account-simulated additional token tax directly below the tax row', async () => {
     const { container, getByRole } = render(
       <QuoteDetails
-        routeFiState={[
+        onchainState={[
           true,
           false,
           { slippageBps: 600, available: true },
@@ -675,7 +675,7 @@ describe('QuoteDetails', () => {
     };
     const rendered = render(
       <QuoteDetails
-        routeFiState={[true, false, { slippageBps: 600, available: true }, readyResolution]}
+        onchainState={[true, false, { slippageBps: 600, available: true }, readyResolution]}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={1_201}
@@ -686,7 +686,7 @@ describe('QuoteDetails', () => {
 
     rendered.rerender(
       <QuoteDetails
-        routeFiState={[
+        onchainState={[
           true,
           true,
           { slippageBps: 600, available: true },
@@ -709,7 +709,7 @@ describe('QuoteDetails', () => {
     const { container } = render(
       <QuoteDetails
         chainId={56}
-        routeFiState={[
+        onchainState={[
           true,
           false,
           { slippageBps: 600, available: true },
@@ -734,7 +734,7 @@ describe('QuoteDetails', () => {
         tokenOut={worldCup}
         slippageBps={1201}
         slippageAuto
-        routeFiState={[true, false]}
+        onchainState={[true, false]}
       />,
     );
     const text = container.textContent ?? '';

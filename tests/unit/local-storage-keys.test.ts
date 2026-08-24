@@ -23,6 +23,7 @@ describe('localStorage key registry', () => {
     expect(isProjectLocalStorageKey(LOCAL_STORAGE_KEYS.userPreferences)).toBe(true);
     expect(isProjectLocalStorageKey(`w:tx-history:56:${EVM_ACCOUNT}`)).toBe(true);
     expect(isProjectLocalStorageKey(`w.routefiSubmission.v1:8453:${EVM_ACCOUNT}`)).toBe(true);
+    expect(isProjectLocalStorageKey(`w.unifiedSubmission.v1:56:${EVM_ACCOUNT}`)).toBe(true);
     expect(isProjectLocalStorageKey(`w.solana.swapTokens.v1:-1:${SOLANA_ACCOUNT}`)).toBe(true);
     expect(isProjectLocalStorageKey(`w:solana-tx-history:-1:${SOLANA_ACCOUNT}`)).toBe(true);
   });

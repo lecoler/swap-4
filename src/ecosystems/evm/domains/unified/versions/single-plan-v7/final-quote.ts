@@ -136,7 +136,7 @@ export async function buildUnifiedV7FinalQuote(
         allowanceContextKey: buildSwapAllowanceContextKey(allowanceContext),
         approvalDecisionKey: buildSwapApprovalDecisionKey({
           ...allowanceContext,
-          sourceId: 'routefi',
+          sourceId: 'unified-v7',
           snapshotRevision: snapshot.revision,
           mode,
           requiredAmount,

@@ -166,9 +166,7 @@ export function SolanaShell(props: SolanaShellProps) {
   }, [locale]);
 
   const refreshProviders = () => {
-    const nextProviders = detectSolanaProviders();
-    setProviders(nextProviders);
-    return nextProviders;
+    setProviders(detectSolanaProviders());
   };
 
   const openWallet = () => {

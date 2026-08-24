@@ -7,15 +7,24 @@ import type {
   EvmInternalMarketAggregatorProfile,
   EvmLiquidityProfile,
   EvmRouteFiProfile,
+  EvmUnifiedSwapProfile,
   EvmTokenProfile,
 } from './chain-registration';
 
-export type EvmFeatureProfileKey = 'tokens' | 'gas' | 'routeFi' | 'internalMarketAggregator' | 'handlerProfile' | 'liquidity';
+export type EvmFeatureProfileKey =
+  | 'tokens'
+  | 'gas'
+  | 'routeFi'
+  | 'unified'
+  | 'internalMarketAggregator'
+  | 'handlerProfile'
+  | 'liquidity';
 
 export interface EvmLoadedFeatureProfiles {
   readonly tokens?: EvmTokenProfile;
   readonly gas?: EvmGasProfile;
   readonly routeFi?: EvmRouteFiProfile;
+  readonly unified?: EvmUnifiedSwapProfile;
   readonly internalMarketAggregator?: EvmInternalMarketAggregatorProfile;
   readonly handlerProfile?: EvmHandlerProfile;
   readonly liquidity?: EvmLiquidityProfile;

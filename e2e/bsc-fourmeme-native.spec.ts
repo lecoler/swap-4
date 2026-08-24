@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { decodeFunctionData } from 'viem';
-import { BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI } from '../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-executor-abi';
-import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
+import { decodeFunctionData, type Abi } from 'viem';
+import unifiedExecutorAbiJson from '../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abis/RouteFiBscSinglePlanExecutorV7.json' with { type: 'json' };
+import { BSC_UNIFIED_V7_PROFILE } from '../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { mockBscRpc } from './mocks/bsc-rpc';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
@@ -9,6 +9,17 @@ import { connectMockWallet, getMockWalletTransactions, installMockWallet } from 
 
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
 const FOURMEME_TOKEN = '0x10e99a830a5f763a3fa16c27569ac86809964444';
+
+interface DecodedUnifiedExactInput {
+  functionName: string;
+  args: readonly [
+    { tokenIn: string; tokenOut: string; amountIn: bigint },
+    { mainRoute: { legs: Array<{ protocolType: number; tokenIn: string; tokenOut: string }> } },
+    string,
+    bigint,
+    bigint,
+  ];
+}
 
 async function setupFourMemePage(page: Page) {
   await installMockWallet(page, { mockRpc: false });
@@ -63,28 +74,29 @@ test('BSC FourMeme keeps a common token and submits one native aggregator fixed-
   await expect(page.locator('[data-swap-mode="fourmeme"]')).toBeVisible();
 
   await page.getByLabel('支付').fill('0.001');
-  await expect(page.getByLabel('接收')).toHaveValue('100');
+  await expect(page.getByLabel('接收')).toHaveValue('100.8');
 
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toBeEnabled();
   await page.locator('.swap-cta').click();
-  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();
+  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交'))
+    .toBeVisible({ timeout: 15_000 });
 
   const transactions = await getMockWalletTransactions(page);
   expect(transactions).toHaveLength(1);
   const swap = transactions[0];
   expect(String(swap?.to).toLowerCase()).toBe(
-    BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor.toLowerCase(),
+    BSC_UNIFIED_V7_PROFILE.executor.toLowerCase(),
   );
   expect(swap?.value).toBe('0x38d7ea4c68000');
   const decoded = decodeFunctionData({
-    abi: BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI,
+    abi: unifiedExecutorAbiJson as Abi,
     data: String(swap?.data) as `0x${string}`,
-  });
-  expect(decoded.functionName).toBe('swapExactInputWithRoute');
-  expect(decoded.args?.[0]).toMatchObject({ tokenIn: ZERO_ADDRESS, feeMode: 0 });
+  }) as unknown as DecodedUnifiedExactInput;
+  expect(decoded.functionName).toBe('swapExactInputV7');
+  expect(decoded.args?.[0]).toMatchObject({ tokenIn: ZERO_ADDRESS });
   expect(decoded.args?.[0].tokenOut.toLowerCase()).toBe(FOURMEME_TOKEN);
-  const legs = decoded.args?.[1].legs ?? [];
+  const legs = decoded.args?.[1].mainRoute.legs ?? [];
   expect(legs[legs.length - 1]?.protocolType).toBe(7);
   expect(legs[legs.length - 1]?.tokenOut.toLowerCase()).toBe(FOURMEME_TOKEN);
 });
@@ -106,24 +118,27 @@ test('BSC FourMeme sells the internal token to BNB through one aggregate fixed-r
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).not.toHaveValue('');
   await connectMockWallet(page);
+  await expect(page.locator('[data-quote-source="unified-v7"][data-quote-current="true"]'))
+    .toBeVisible({ timeout: 15_000 });
   await expect(page.locator('.swap-cta')).toBeEnabled();
   await page.locator('.swap-cta').click();
-  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();
+  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交'))
+    .toBeVisible({ timeout: 15_000 });
 
   const transactions = await getMockWalletTransactions(page);
   expect(transactions).toHaveLength(1);
   const swap = transactions[0];
   expect(String(swap?.to).toLowerCase()).toBe(
-    BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor.toLowerCase(),
+    BSC_UNIFIED_V7_PROFILE.executor.toLowerCase(),
   );
   expect(swap?.value).toBeUndefined();
   const decoded = decodeFunctionData({
-    abi: BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI,
+    abi: unifiedExecutorAbiJson as Abi,
     data: String(swap?.data) as `0x${string}`,
-  });
-  expect(decoded.functionName).toBe('swapExactInputWithRoute');
+  }) as unknown as DecodedUnifiedExactInput;
+  expect(decoded.functionName).toBe('swapExactInputV7');
   expect(decoded.args?.[0].tokenIn.toLowerCase()).toBe(FOURMEME_TOKEN);
   expect(decoded.args?.[0].tokenOut.toLowerCase()).toBe(ZERO_ADDRESS);
-  expect(decoded.args?.[1].legs[0]?.protocolType).toBe(7);
-  expect(decoded.args?.[1].legs[0]?.tokenIn.toLowerCase()).toBe(FOURMEME_TOKEN);
+  expect(decoded.args?.[1].mainRoute.legs[0]?.protocolType).toBe(7);
+  expect(decoded.args?.[1].mainRoute.legs[0]?.tokenIn.toLowerCase()).toBe(FOURMEME_TOKEN);
 });

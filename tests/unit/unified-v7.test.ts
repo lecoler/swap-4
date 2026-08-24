@@ -8,6 +8,7 @@ import { BSC_UNIFIED_HOT_TOKENS, getBscUnifiedHotTokens } from '../../src/ecosys
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { buildUnifiedV7SwapTx } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/final-quote';
+import { UnifiedSinglePlanV7QuoteSource } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
 
 const ACCOUNT = '0x489988D19a52A5a2f450F057F4ADEc9028a70edA' as const;
 const USDT = '0x55d398326f99059fF775485246999027B3197955' as const;
@@ -73,6 +74,10 @@ function exactInputRaw(): UnifiedV7RawQuote {
 }
 
 describe('BSC Unified Single-Plan V7 isolation', () => {
+  it('exposes a Unified identity instead of impersonating the legacy RouteFi source', () => {
+    expect(new UnifiedSinglePlanV7QuoteSource().id).toBe('unified-v7');
+  });
+
   it('only migrates BSC and leaves expansion slots for other EVM chains', () => {
     expect(getEvmSwapEngine(56)).toBe('unified');
     expect(isUnifiedSwapChain(56)).toBe(true);

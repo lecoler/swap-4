@@ -444,6 +444,29 @@ describe('lazy typed EVM chain registry', () => {
     }
   });
 
+  it('keeps the BSC Unified quote and submit entrypoints independent from legacy RouteFi runtime state', () => {
+    const entries = [
+      'src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source.ts',
+      'src/ecosystems/evm/features/swap/page/unified-selection-display-rate.ts',
+      'src/ecosystems/evm/features/swap/page/swap-unified-submit-runtime.ts',
+    ];
+    const forbiddenRuntimeFiles = [
+      '/domains/routefi/onchain/config.ts',
+      '/domains/routefi/onchain/quote-rpc-client.ts',
+      '/domains/routefi/onchain/submit-precheck.ts',
+      '/domains/routefi/onchain/batch-submit.ts',
+      '/domains/routefi/onchain/submit-tracking.ts',
+      '/features/swap/quote/routefi-route-cache.ts',
+    ];
+
+    for (const entry of entries) {
+      const files = normalizedProjectPaths(buildStaticDependencyGraph(entry).files);
+      for (const forbiddenFile of forbiddenRuntimeFiles) {
+        expect(files.some((filePath) => filePath.endsWith(forbiddenFile)), `${entry} -> ${forbiddenFile}`).toBe(false);
+      }
+    }
+  });
+
   it('keeps all chain profiles outside the production registry static graph', () => {
     const registryFiles = normalizedProjectPaths(
       buildStaticDependencyGraph('src/ecosystems/evm/config/chain-registry.ts').files,

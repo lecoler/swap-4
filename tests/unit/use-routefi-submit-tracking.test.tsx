@@ -14,8 +14,8 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
   waitForSubmittedTxReceipt: waitForReceiptMock,
 }));
 
-vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/batch-submit', () => ({
-  waitForRouteFiAtomicBatchStatus: waitForBatchMock,
+vi.mock('../../src/ecosystems/evm/domains/wallet/onchain-atomic-batch', () => ({
+  waitForOnchainAtomicBatchStatus: waitForBatchMock,
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-client', () => ({
