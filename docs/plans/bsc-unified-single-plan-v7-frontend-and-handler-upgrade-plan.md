@@ -1,8 +1,8 @@
 # BSC Unified Single Plan V7 升级执行与验收基线
 
 更新时间：2026-08-24
-计划版本：`BSC_SINGLE_PLAN_V7_20260824_R5`
-当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。内盘详情、静默周期刷新与 Cheese 新税率模板已补齐。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
+计划版本：`BSC_SINGLE_PLAN_V7_20260824_R6`
+当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。内盘详情、静默周期刷新与 Cheese 新税率模板已补齐。普通币/子母币“总税率”折叠明细的产品规则已冻结，待按第 11 节实现和验收。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
 
@@ -44,9 +44,10 @@
 | 历史 Spender | 继续展示且只用于撤销旧授权，不用于新授权或交易 |
 | 动态滑点 | 普通币和子母币优先级：足额授权后才执行 Unified 专用真实账户动态模拟 > Simulator 残差 > 第三方 > 手动滑点；ERC-20 未授权或授权不足时跳过账户模拟，直接采用后续来源；内盘始终不进入该模拟 |
 | 自动滑点状态 | 检测期间保持 `xxx%（自动）`，滑点行不显示加载动画；只有自动来源全部失败后才显示 `xxx%（自动失败）`，其中“（自动失败）”标红，并回退已保存的手动滑点且不阻塞交易 |
-| 附加税明细 | `代币交易附加税` 仅在真实账户模拟实际执行时显示行内加载；ERC-20 授权不足时固定显示 `--`，同一交易对后台重测时保留上次有效值，禁止移除整行造成布局抖动 |
+| 总税率 | 仅用于普通币和子母币；外层展示 `max(0, effectiveSlippageBps - AUTO_SLIPPAGE_EXTRA_BPS)`，且只接受 `account-simulation` 或 `legacy-auto` 自动来源。手动模式或 `manual-fallback` 显示 `--`，不得把手动滑点解释为税率。业务含义为当前自动保护机制最终采用的 A→B 路径所需税率，tooltip 固定为“A → B 此路径交易所需税率” |
+| 税率展开明细 | “总税率”最右侧使用展开按钮；展开框不显示分组子标题，按顺序显示 `A → B`、`代币交易附加税`、A 的买/卖/转、B 的买/卖/转。A/B 的买卖税来自 GoPlus，转账税来自 `UnifiedTaxSimulatorV1.simulateTransferTax`；内盘不得进入该折叠明细 |
+| 附加税明细 | `代币交易附加税` 表示真实账户动态模拟相对 Simulator/第三方基础自动税源额外发现的动态税，继续使用 `max(0, accountAutoSlippageBps - simulatedTaxSlippageBps)`；基础自动税源不可用时只扣同一 `AUTO_SLIPPAGE_EXTRA_BPS`。ERC-20 授权不足时固定显示 `--`，同一交易对后台重测时保留上次有效值，禁止移除整行造成布局抖动 |
 | 内盘税率 | 保留买/卖两项官方税率；不展示转账税，不调用 Simulator |
-| 普通/子母币税率 | 只展示 V7 未覆盖的额外残差百分比，不再重复展示 `A→B` 文案 |
 | 常用/热门代币 | 使用按代币简称自适应宽度的紧凑胶囊并随容器自然换行，不写死四等分；头像固定 `28×28px`，胶囊高度、间距与 `12px` 字号以头像尺寸协调；保持独立 Tab、热门清单和现有选择规则 |
 | 最终预执行 | 所有 EVM 链点击交易只对最终 calldata 执行一次 `eth_estimateGas`；不新增同 calldata 的额外 `eth_call`。授权或 Swap 的预估失败后均不切换公共 RPC、不替换 calldata、不刷新报价、不等待税率并重试，直接解析并展示该次失败 |
 | 授权不足 | 沿用当前项目精准/无限授权、必要时 `approve(0)`、EIP-7702/钱包原子调用能力与 receipt 后续流程 |
@@ -227,7 +228,10 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 
 ### 6.2 报价、税率与错误
 
-- 普通/子母币税率行只显示残差百分比，不重复显示 `TokenIn→TokenOut`。
+- 普通/子母币不再把 Simulator 残差直接作为外层税率行；外层统一显示“总税率”和展开按钮。总税率只从当前有效自动来源派生，数值扣除共享 `AUTO_SLIPPAGE_EXTRA_BPS` 市场缓冲，tooltip 固定为“A → B 此路径交易所需税率”。
+- 展开框直接复用交易详情项的一行一项布局，不显示“本次路径”“转账测试”“GoPlus 参考”等子标题；明细固定顺序为 `A → B`、`代币交易附加税`、A 税率胶囊、B 税率胶囊。
+- `A → B` 只显示 `UnifiedTaxSimulatorV1` 的 `uncoveredPathTaxBps`，不得替换成 GoPlus 或真实账户动态模拟结果；`代币交易附加税` 继续表示真实账户动态模拟相对基础自动税源新增的动态部分，二者不得合并或重复计算。
+- A/B 的“买/卖”只消费各自 GoPlus 结果，“转”只消费各自 `UnifiedTaxSimulatorV1.simulateTransferTax` 结果；买卖转胶囊复用内盘现有 `TaxPill` 视觉，不改变内盘税率数据和展示逻辑。GoPlus 无数据时隐藏对应买/卖胶囊，明确的 `0%` 必须显示；原生币转账显示“不适用”。
 - 用户编辑接收框进入 Exact Output 时，税率调度身份必须包含 quote side，禁止保留同币对、同路线先前 Exact Input 的旧显示；后台按当前 `requiredAmountIn` 对相同 route 调用 `quoteCachedExactInputV7` 生成 Exact Input probe，再交给 Simulator。probe 或 Simulator 不可用时才显示不可用状态，不得因 Exact Output 本身跳过测税而留下空值或旧值。
 - 内盘只显示买/卖官方税率；Cheese `tokenType` 3、4 均读取官方 `BUY_TAX_BPS` / `SELL_TAX_BPS`，其他无该 ABI 的模板按既有规则处理。
 - 用户可见预估数量始终来自 V7 的 expected 值；保护值单独展示。
@@ -249,6 +253,8 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - 所有失败均停止当前交易并提示，不切换旧体系。
 
 ## 8. 已完成验证
+
+本节记录 R5 升级基线；第 11 节税率折叠明细完成后必须重新执行相关 Unit、E2E、浏览器和构建门禁，旧截图或旧文案断言不能替代新增验收。
 
 ### 8.1 辅助合约
 
@@ -336,7 +342,99 @@ Token List 或缓存造成。
 3. Unified Route/Rate/Simulator stores 与旧表、其他链完全隔离。
 4. 普通币 Exact Input/Output 和四类内盘样例通过。
 5. 子母币上游阻断由合约方修复并通过第 9 节门禁。
-6. 完整 unit、lint、tsc、build、E2E 和 bundle budget 通过。
-7. `git diff --check` 通过；staged 文件中不存在 `.env`、私钥、临时资料或无关改动。
-8. 只提交本计划相关代码、测试、正式 ABI/地址和部署记录。
-9. 发布后观察 RPC 失败率、cached route 清除率、最终 estimate 失败率和不同交易模式占比；异常时只允许人工原子切换完整 BSC Profile。
+6. 普通币/子母币“总税率”折叠明细通过第 11 节全部验收项，内盘和其他 EVM 链展示无回归。
+7. 完整 unit、lint、tsc、build、E2E 和 bundle budget 通过。
+8. `git diff --check` 通过；staged 文件中不存在 `.env`、私钥、临时资料或无关改动。
+9. 只提交本计划相关代码、测试、正式 ABI/地址和部署记录。
+10. 发布后观察 RPC 失败率、cached route 清除率、最终 estimate 失败率和不同交易模式占比；异常时只允许人工原子切换完整 BSC Profile。
+
+## 11. 普通币/子母币税率折叠明细执行计划
+
+### 11.1 展示模型与业务语义
+
+新增只读税率明细 view model，组件不得临时拼装或伪造 `HandlerTaxResult`：
+
+```ts
+interface UnifiedTaxBreakdownView {
+  totalTaxBps?: number;
+  pathTaxBps?: number;
+  additionalTokenTaxBps?: number;
+  tokenIn: UnifiedTokenTaxPillsView;
+  tokenOut: UnifiedTokenTaxPillsView;
+}
+
+interface UnifiedTokenTaxPillsView {
+  buyTaxBps?: number;
+  sellTaxBps?: number;
+  transferTaxBps?: number;
+  transferNotApplicable?: boolean;
+  transferLoading?: boolean;
+}
+```
+
+字段来源必须固定：
+
+1. `totalTaxBps`：当前 `EffectiveSlippageResolution` 来源为 `account-simulation` 或 `legacy-auto` 时，计算 `max(0, slippageBps - AUTO_SLIPPAGE_EXTRA_BPS)`；来源为 `manual` 或 `manual-fallback` 时不可用。
+2. `pathTaxBps`：只读取当前 quote identity 对应的 `UnifiedTaxSimulatorV1` `uncoveredPathTaxBps`，即现有 `handlerTaxDetails.buyTaxBps/trustedBuyTaxBps` 的 Unified 投影。
+3. `additionalTokenTaxBps`：继续复用 `resolveAdditionalTokenTaxBps()`，不得改成 `pathTaxBps`、`dynamicDeductionBps` 或两者相加。
+4. A/B 买卖税：只读取各自 GoPlus 已规范化的 buy/sell bps；本功能不新增 Honeypot 展示，也不因为展开动作重复请求 GoPlus。
+5. A/B 转账税：只读取 `UnifiedTaxSimulatorV1.simulateTransferTax`；recipient 使用当前连接钱包。原生币不调用辅助合约并标记为“不适用”。
+
+“总税率”是自动保护机制当前采用的路径所需税率，不是四行明细之和；展开框中的数据来自不同检测方式，任何一项均不得反向修改报价、自动滑点优先级、最小接收值、calldata 或提交状态。
+
+### 11.2 辅助合约转账税客户端
+
+1. 在 BSC Unified helper 客户端内补齐 `simulateTransferTax` 只读调用和 `TransferTaxSimulationResult` 自定义错误解码，复用正式 ABI、当前 Profile 的 QuoteFacade、Executor、Simulator、attempt gas limit 和子母币 hints。
+2. A、B 为 ERC-20 时最多并行两个独立请求，使用 `Promise.allSettled` 隔离失败；单币失败不能抹除另一个币或已有路径税结果。
+3. 只在 BSC Unified 普通币/子母币、钱包已连接且用户首次展开明细后启动；内盘、其他链和原生币不得调用。关闭后重新展开优先复用新鲜 evidence，不重复请求。
+4. evidence identity 至少包含 chain、Profile/ABI revision、Simulator、QuoteFacade、Executor、token、recipient、固定样本配置和 child hints revision；不得绑定每 1500ms 更新的 `QuoteResult` 对象或 request key。
+5. 使用独立的 in-flight 去重和 latest-wins 门禁。同 identity 请求只执行一次；链、账户或 token pair 改变时忽略迟到结果，不得写回新交易对。
+6. 新鲜缓存沿用 Simulator evidence 的短期策略；后台过期重验期间保留同 identity 上一次成功值。失败只把当前单币显示为不可用，不阻塞报价、自动滑点、授权或交易。
+7. 所有请求继续使用 `eth_call`，不得广播交易、请求签名或从 `.env`/部署钱包读取任何信息。
+
+### 11.3 UI 结构与复用边界
+
+普通币/子母币交易详情目标结构：
+
+```text
+总税率  ⓘ                           8.00%  ⌄
+
+展开框：
+  A → B                              7.00%
+  代币交易附加税                     0.00%
+  A                    买 1.00%  卖 3.00%  转 0.00%
+  B                    买 1.00%  卖 3.00%  转 0.00%
+```
+
+执行规则：
+
+1. “总税率”复用外层交易详情行；标签右侧复用现有 `Tooltip + HelpCircleIcon`，内容必须精确为“A → B 此路径交易所需税率”。数值右侧新增独立 chevron 按钮，使用 `aria-expanded`、可访问名称和上下旋转状态。
+2. 展开框复用现有 `.detail-row` 间距、字体和左右对齐，不增加分组标题；展开状态只属于当前组件，chain/token pair 变化时自动收起。
+3. 将当前 `TaxPill`/`.tax-pill-row` 抽成纯展示复用入口，买、卖、转继续使用内盘现有绿色、红色、橙色视觉；内盘调用方式和 `HandlerTaxResult` 适配保持不变。
+4. A/B 行左侧只显示 `A`、`B`；右侧按“买、卖、转”顺序显示胶囊。GoPlus 缺失的买/卖胶囊不挂载，GoPlus 明确返回 `0` 时显示 `0%`；转账请求中显示现有行内 loading，失败显示 `-`，原生币显示“不适用”。
+5. `A → B`、`代币交易附加税`、A、B 四行容器保持稳定；相同 identity 刷新时只替换值，不卸载整行。百分比最多两位小数并使用稳定数字宽度，避免刷新抖动。
+6. 默认收起；收起状态不启动转账税请求。展开、收起和辅助数据加载不得改变 `quoteCriticalWindowActive`、报价轮询任务、Simulator 路径税 effect 或动态滑点 identity。
+
+### 11.4 实施顺序
+
+1. 先为总税率派生、来源门禁和 A/B 税率 view model 编写纯函数单元测试，再实现模型。
+2. 为 `simulateTransferTax` ABI 编码、自定义错误解码、原生币跳过、单币失败隔离、in-flight 去重和 stale response 门禁编写测试，再实现客户端和缓存。
+3. 抽取纯展示 TaxPill 复用入口，确保内盘快照和现有买卖税断言不变。
+4. 在 `QuoteDetails` 接入“总税率”外层行、tooltip、chevron 和四行展开框；移除普通币/子母币旧的独立“税率”“代币交易附加税”外层行，内盘原结构不变。
+5. 将现有 GoPlus tokenIn/tokenOut 结果、Simulator 路径 evidence、真实账户动态附加税和转账税 evidence 投影到 view model，不建立第二套自动滑点状态机。
+6. 完成 Unit、E2E、浏览器、类型、lint、构建和包体积门禁；全部通过后再提交。
+
+### 11.5 测试与验收门禁
+
+必须覆盖：
+
+- 总税率在 `account-simulation`、Simulator `legacy-auto`、第三方 `legacy-auto` 三类自动来源下分别正确扣除 `AUTO_SLIPPAGE_EXTRA_BPS`；手动模式和 `manual-fallback` 显示 `--`。
+- “A → B”只显示 Simulator 路径残差；“代币交易附加税”继续使用当前差值公式，两项为 `0%` 时均正常显示。
+- tooltip 文案逐字等于“A → B 此路径交易所需税率”；chevron 的展开状态、键盘操作和无障碍属性正确。
+- A/B 买卖转胶囊复用内盘颜色和尺寸；GoPlus 缺失、部分缺失、明确 `0%`、转账加载、转账失败、原生币“不适用”均符合规则。
+- 首次展开最多触发 A/B 两个转账税请求；同 identity 重复展开、1500ms 周期数量刷新和相同 Route 的 quote 对象替换不重复触发。
+- 切换 chain、账户或交易对后迟到结果不会覆盖新界面；后台重验不移除四行容器，不产生税率或报价抖动。
+- 普通币 Exact Input/Output、子母币 Exact Input/Output 的 mock 场景覆盖折叠明细；子母币合约侧已知失败仍按第 9 节展示原错误，不被税率请求覆盖。
+- FourMeme、OpenFour、Flap、Cheese 继续只显示原有官方内盘税率，不出现“总税率”展开框，不新增 Simulator 调用。
+- Base、Ethereum、Arbitrum 等未迁移链不加载 BSC transfer-tax 客户端，不改变旧 RouteFi 税率 UI、缓存或请求次数。
+- `pnpm` Unit、E2E、TypeScript、ESLint、生产构建、bundle budget 和 `git diff --check` 全部通过。
