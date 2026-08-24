@@ -37,7 +37,12 @@ const taxedToken: Token = {
   decimals: 18,
 };
 
-function HandlerTaxHarness(props: { quoteNonce: number; commonPair?: boolean; unifiedRouteHash?: `0x${string}` }) {
+function HandlerTaxHarness(props: {
+  quoteNonce: number;
+  commonPair?: boolean;
+  quoteAbsent?: boolean;
+  unifiedRouteHash?: `0x${string}`;
+}) {
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<HandlerTaxResult | null>(null);
   const runKeyRef = useRef('');
@@ -67,7 +72,7 @@ function HandlerTaxHarness(props: { quoteNonce: number; commonPair?: boolean; un
     handlerTaxRunKeyRef: runKeyRef,
     hasActiveAmount: true,
     isPreviewFresh: true,
-    quoteResult,
+    quoteResult: props.quoteAbsent ? undefined : quoteResult,
     selectionTaxRoutesByToken: {},
     selectionTaxRoutesKey: props.unifiedRouteHash ? 'unified-tax-route' : '',
     selectionTaxRoutesReadyKey: props.unifiedRouteHash ? 'unified-tax-route' : '',
@@ -207,5 +212,47 @@ describe('useHandlerTaxEffect', () => {
     });
     expect(screen.getByTestId('tax-loading').textContent).toBe('false');
     expect(screen.getByTestId('tax-status').textContent).toBe('success');
+  });
+
+  it('keeps Unified V7 tax state while the periodic quote refresh temporarily clears the quote object', async () => {
+    let resolveTax!: (result: HandlerTaxResult) => void;
+    loadRouteFiPairHandlerTaxMock.mockReturnValueOnce(new Promise<HandlerTaxResult>((resolve) => {
+      resolveTax = resolve;
+    }));
+    const route = `0x${'4'.repeat(64)}` as const;
+    const { rerender } = render(<HandlerTaxHarness quoteNonce={1} unifiedRouteHash={route} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
+    });
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
+
+    rerender(<HandlerTaxHarness quoteNonce={2} unifiedRouteHash={route} quoteAbsent />);
+    await flushEffects();
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
+
+    await act(async () => {
+      resolveTax({
+        status: 'success',
+        buyTaxBps: 300,
+        sellTaxBps: null,
+        transferTaxBps: null,
+        failedStage: 0,
+        statusBits: 1,
+      });
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('tax-loading').textContent).toBe('false');
+    expect(screen.getByTestId('tax-status').textContent).toBe('success');
+
+    rerender(<HandlerTaxHarness quoteNonce={3} unifiedRouteHash={route} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+    });
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
   });
 });

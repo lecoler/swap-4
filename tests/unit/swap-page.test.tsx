@@ -177,6 +177,7 @@ vi.mock('../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-interna
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/balances', () => ({
   readTokenBalance: vi.fn(async () => '10'),
+  readTokenBalanceInfo: vi.fn(async () => ({ raw: 10n, formatted: '10' })),
   readTokenBalancesInfoQueuedMulticall: vi.fn(async (_owner, tokens) =>
     Object.fromEntries(
       tokens.map((token: Token) => [`${token.chainId}:${token.address.toLowerCase()}`, { raw: 10n, formatted: '10' }]),

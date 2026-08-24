@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildUnifiedV7ChildHints,
+  resolveUnifiedV7QuoteFunctionName,
   shouldRediscoverUnifiedV7Route,
 } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
@@ -43,6 +44,13 @@ describe('Unified V7 route refresh fallback', () => {
   it('does not reinterpret CHILD_PAIR_MISSING for unrelated trade modes', () => {
     expect(shouldRediscoverUnifiedV7Route('standard', 'CHILD_PAIR_MISSING')).toBe(false);
     expect(shouldRediscoverUnifiedV7Route('internal', 'CHILD_PAIR_MISSING')).toBe(false);
+  });
+
+  it('uses Unified V7 quote methods for BSC internal markets', () => {
+    expect(resolveUnifiedV7QuoteFunctionName('internal', 'exactIn', false))
+      .toBe('quoteInternalExactInputV7');
+    expect(resolveUnifiedV7QuoteFunctionName('internal', 'exactIn', true))
+      .toBe('quoteCachedInternalExactInputV7');
   });
 
   it('keeps existing deterministic route rediscovery rules', () => {

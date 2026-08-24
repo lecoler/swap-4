@@ -66,6 +66,22 @@ function modeFor(context: QuoteRequestContext): UnifiedTradeMode {
   return 'standard';
 }
 
+export function resolveUnifiedV7QuoteFunctionName(
+  mode: UnifiedTradeMode,
+  quoteSide: QuoteRequestContext['quoteSide'],
+  cached: boolean,
+): string {
+  if (cached) {
+    if (quoteSide === 'exactOut') return 'quoteCachedExactOutputV7';
+    return mode === 'internal' ? 'quoteCachedInternalExactInputV7' : 'quoteCachedExactInputV7';
+  }
+  if (mode === 'internal') return 'quoteInternalExactInputV7';
+  if (mode === 'parent-child') return quoteSide === 'exactIn'
+    ? 'quoteChildExactInputV7'
+    : 'quoteChildExactOutputV7';
+  return quoteSide === 'exactIn' ? 'quoteBestExactInputV7' : 'quoteBestExactOutputV7';
+}
+
 function identityFor(context: QuoteRequestContext, mode: UnifiedTradeMode): UnifiedRouteCacheIdentity {
   return {
     chainId: context.chainId,
@@ -214,17 +230,14 @@ async function discover(
   mode: UnifiedTradeMode,
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
 ): Promise<UnifiedExecutionPlan | UnifiedExactOutputPlan> {
-  let functionName: string;
+  const functionName = resolveUnifiedV7QuoteFunctionName(mode, context.quoteSide, false);
   let args: readonly unknown[];
   if (mode === 'internal') {
     const exactInput = request as UnifiedExactInputRequest;
-    functionName = 'quoteInternalExactInputV7';
     args = [exactInput, await buildInternalRoute(context, exactInput)];
   } else if (mode === 'parent-child') {
-    functionName = context.quoteSide === 'exactIn' ? 'quoteChildExactInputV7' : 'quoteChildExactOutputV7';
     args = [request, buildUnifiedV7ChildHints(context)];
   } else {
-    functionName = context.quoteSide === 'exactIn' ? 'quoteBestExactInputV7' : 'quoteBestExactOutputV7';
     args = [request];
   }
   const [ok, plan, reason] = await callQuote<UnifiedExecutionPlan | UnifiedExactOutputPlan>(functionName, args);
@@ -238,9 +251,7 @@ async function refreshCached(
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
 ): Promise<UnifiedExecutionPlan | UnifiedExactOutputPlan> {
-  const functionName = context.quoteSide === 'exactOut'
-    ? 'quoteCachedExactOutputV7'
-    : mode === 'internal' ? 'quoteCachedInternalExactInputV7' : 'quoteCachedExactInputV7';
+  const functionName = resolveUnifiedV7QuoteFunctionName(mode, context.quoteSide, true);
   const [ok, next, reason] = await callQuote<UnifiedExecutionPlan | UnifiedExactOutputPlan>(functionName, [request, plan]);
   if (!ok) throw new Error(decodeReason(reason));
   return next;

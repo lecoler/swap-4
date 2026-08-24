@@ -2,6 +2,7 @@ import { getLoadedEvmFeatureProfiles } from '../../../config/chain-feature-profi
 import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config';
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
+import { isBscUnifiedHotToken } from '../../../domains/unified/chains/bsc/hot-tokens';
 import {
   applyTokenPairSelection,
   type TokenPairSelection,
@@ -14,6 +15,13 @@ export interface SwapTokenPairPolicyResult extends TokenPairSelection {
 
 function hasCommonAnchor(pair: TokenPairSelection): boolean {
   return isCommonToken(pair.first) || isCommonToken(pair.second);
+}
+
+function hasBscUnifiedHotAnchor(chainId: number, pair: TokenPairSelection): boolean {
+  return chainId === 56 && Boolean(
+    (pair.first && isBscUnifiedHotToken(pair.first.address))
+    || (pair.second && isBscUnifiedHotToken(pair.second.address)),
+  );
 }
 
 function hasV2ChildBaseAnchor(chainId: number, pair: TokenPairSelection): boolean {
@@ -57,6 +65,7 @@ function hasAllowedAnchor(
   if (hasDeployedV2RoutingHandler && v2ChildCount > 1) return false;
 
   return hasCommonAnchor(pair)
+    || hasBscUnifiedHotAnchor(chainId, pair)
     || hasV2ChildBaseAnchor(chainId, pair)
     || hasAdditionalAnchor(pair, additionalAnchorAddresses);
 }

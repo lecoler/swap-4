@@ -4,6 +4,7 @@ import {
   canRefreshSwapQuote,
   runSwapPriceRefreshRuntime,
   runSwapRefreshRuntime,
+  shouldUseLegacyInternalAggregate,
 } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
 
@@ -61,6 +62,21 @@ describe('RouteFi swap quote refresh gate', () => {
       status: 'previewLoading',
     }))).toBe(true);
     expect(canRefreshSwapQuote(buildInput({ estimatedQuoteActive: true }))).toBe(false);
+  });
+
+  it('uses the Unified quote source instead of the legacy internal aggregator on BSC Unified', () => {
+    const internalInput = {
+      activeSwapMode: 'fourmeme' as const,
+      chainId: 56,
+      currentQuoteKey: 'internal-key',
+      hasActiveAmount: true,
+      internalModeInitKey: 'internal-init',
+      internalModeInitState: { key: 'internal-init' },
+      pollingQuoteContext: {},
+    } as unknown as Parameters<typeof shouldUseLegacyInternalAggregate>[0];
+
+    expect(shouldUseLegacyInternalAggregate(internalInput, true)).toBe(false);
+    expect(shouldUseLegacyInternalAggregate(internalInput, false)).toBe(true);
   });
 
   it('keeps a hard-valid quote executable across transient background refresh failures', async () => {

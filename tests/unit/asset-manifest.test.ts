@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getChainAsset, getWalletAsset } from '../../src/ecosystems/evm/assets/asset-manifest';
 import { getPoolAsset } from '../../src/ecosystems/evm/assets/pool-asset-manifest';
 import { getTokenAsset } from '../../src/ecosystems/evm/assets/token-asset-manifest';
+import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
 
 describe('asset manifest', () => {
   it('returns supported chain assets and fallback chain assets', () => {
@@ -100,6 +101,31 @@ describe('asset manifest', () => {
       .toBe('/assets/shared/ethereum.png');
     expect(getTokenAsset(4663, '0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168').src)
       .toBe('/assets/tokens/4663/usdg.webp');
+  });
+
+  it('maps every BSC hot token to its permanent local avatar', () => {
+    const expectedPaths: Record<string, string> = {
+      '1Piece': '/assets/tokens/56/1piece.webp',
+      FIST: '/assets/tokens/56/fist.webp',
+      SPCXB: '/assets/tokens/56/spcxb.webp',
+      SPYB: '/assets/tokens/56/spyb.webp',
+      SKHYB: '/assets/tokens/56/skhyb.webp',
+      XAUt: '/assets/tokens/56/xaut.webp',
+      QQQB: '/assets/tokens/56/qqqb.webp',
+      NVDAB: '/assets/tokens/56/nvdab.webp',
+      AAPLB: '/assets/tokens/56/aaplb.webp',
+      TSLAB: '/assets/tokens/56/tslab.webp',
+      UUSD: '/assets/tokens/56/uusd.png',
+      MSFTB: '/assets/tokens/56/msftb.webp',
+      HOODB: '/assets/tokens/56/hoodb.webp',
+      BABAB: '/assets/tokens/56/babab.webp',
+      GMEB: '/assets/tokens/56/gmeb.webp',
+      BTCB: '/assets/tokens/56/btcb.webp',
+    };
+
+    for (const token of BSC_UNIFIED_HOT_TOKENS) {
+      expect(getTokenAsset(56, token.address).src).toBe(expectedPaths[token.symbol]);
+    }
   });
 
   it('returns wallet assets', () => {

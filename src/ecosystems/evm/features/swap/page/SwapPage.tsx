@@ -160,13 +160,13 @@ import type {
   SwapAsyncContext,
   SwapPageProps,
 } from './swap-page-types';
-let tokenSelectorPromise: Promise<typeof import('../../../components/TokenSelector')> | undefined;
+let tokenSelectorPromise: Promise<typeof import('../../../components/TokenSelectorWithBalances')> | undefined;
 let internalTokenSelectionResolver:
   | typeof import('./internal-token-selection-policy')['resolveInternalTokenSelectionAction']
   | undefined;
 const loadTokenSelector = () => {
   tokenSelectorPromise ??= Promise.all([
-    import('../../../components/TokenSelector'),
+    import('../../../components/TokenSelectorWithBalances'),
     import('./internal-token-selection-policy'),
   ]).then(([module, selectionPolicy]) => {
     internalTokenSelectionResolver = selectionPolicy.resolveInternalTokenSelectionAction;
@@ -176,7 +176,7 @@ const loadTokenSelector = () => {
       internalTokenSelectionResolver = undefined;
       throw error;
     });
-  return tokenSelectorPromise.then((module) => module.TokenSelector);
+  return tokenSelectorPromise.then((module) => module.TokenSelectorWithBalances);
 };
 const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
 const loadSwapSettingsDialog = () => import('../../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
@@ -2236,6 +2236,7 @@ export function SwapPage(props: SwapPageProps) {
           setTokenOut={setTokenOut}
           setTokens={setTokens}
           routeDiscovery={{
+            enabled: !isUnifiedSwapRuntime(chainId),
             currentQuoteKey,
             match: currentInternalInitState?.match,
             pollingQuoteContext,

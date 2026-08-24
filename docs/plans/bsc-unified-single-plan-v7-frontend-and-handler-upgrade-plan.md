@@ -198,26 +198,27 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - “常用代币”和“热门代币”使用同级 Tab；保留“全部代币”和“自定义”现有职责。
 - BSC Unified 单侧门禁：任意一侧至少属于常用代币、热门代币或子母币配置。
 - FIST 从 BSC Unified 常用代币移至热门代币，不影响其他链。
-- 16 个热门代币同时进入“热门代币”快捷区和“全部代币”列表；FIST 使用项目已有本地头像，其余热门代币暂用默认头像。
+- 16 个热门代币同时进入“热门代币”快捷区和“全部代币”列表，并在余额读取的 token 集合中一并加载；余额读失败显示现有不可用状态，不得永久显示 loading。
+- 热门代币头像只通过 `token-asset-manifest.ts` 按 `chainId=56 + address` 映射到 `public/assets/tokens/56/` 下的永久资源；未命中或加载失败才使用默认头像。不得在运行时依赖临时目录。
 
-| # | Symbol | Address |
-| ---: | --- | --- |
-| 1 | 1Piece | `0xF263cC32caED261A819713f3Dcc494A96c3e5111` |
-| 2 | FIST | `0xC9882dEF23bc42D53895b8361D0b1EDC7570Bc6A` |
-| 3 | SPCXB | `0xbe9D156892E55e7154BcD3cB0FEA677F9D3103E1` |
-| 4 | SPYB | `0x7138b48df7D98D7e3cc221BfE7192D0a178182D8` |
-| 5 | SKHYB | `0xCA750eF65f295BBECd685Abf54e82CAf297BDB61` |
-| 6 | XAUt | `0x21cAef8A43163Eea865baeE23b9C2E327696A3bf` |
-| 7 | QQQB | `0x205812CdBed920aFf76C6580abD681a46D11efc7` |
-| 8 | NVDAB | `0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436` |
-| 9 | AAPLB | `0x431a3BEE82E2ca41e49895CbECE5bB0F76A89b7A` |
-| 10 | TSLAB | `0x5b1910eAaD6450E50f816082Aa078C41F10C292f` |
-| 11 | UUSD | `0x61a10E8556BEd032eA176330e7F17D6a12a10000` |
-| 12 | MSFTB | `0x80106cb3EAD06659A5ad19DF39D9b4733863B9b0` |
-| 13 | HOODB | `0xA394dCEa3fd3847fD793afBFd163E2e3858B7c65` |
-| 14 | BABAB | `0x4eF9d3062c7F6ebA4AAE4990c5036598C6eff4ec` |
-| 15 | GMEB | `0x46cEeFDa28Dd7207059ed19B0acdc026955bb15C` |
-| 16 | BTCB | `0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c` |
+| # | Symbol | Address | 永久头像 |
+| ---: | --- | --- | --- |
+| 1 | 1Piece | `0xF263cC32caED261A819713f3Dcc494A96c3e5111` | `/assets/tokens/56/1piece.webp` |
+| 2 | FIST | `0xC9882dEF23bc42D53895b8361D0b1EDC7570Bc6A` | `/assets/tokens/56/fist.webp` |
+| 3 | SPCXB | `0xbe9D156892E55e7154BcD3cB0FEA677F9D3103E1` | `/assets/tokens/56/spcxb.webp` |
+| 4 | SPYB | `0x7138b48df7D98D7e3cc221BfE7192D0a178182D8` | `/assets/tokens/56/spyb.webp` |
+| 5 | SKHYB | `0xCA750eF65f295BBECd685Abf54e82CAf297BDB61` | `/assets/tokens/56/skhyb.webp` |
+| 6 | XAUt | `0x21cAef8A43163Eea865baeE23b9C2E327696A3bf` | `/assets/tokens/56/xaut.webp` |
+| 7 | QQQB | `0x205812CdBed920aFf76C6580abD681a46D11efc7` | `/assets/tokens/56/qqqb.webp` |
+| 8 | NVDAB | `0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436` | `/assets/tokens/56/nvdab.webp` |
+| 9 | AAPLB | `0x431a3BEE82E2ca41e49895CbECE5bB0F76A89b7A` | `/assets/tokens/56/aaplb.webp` |
+| 10 | TSLAB | `0x5b1910eAaD6450E50f816082Aa078C41F10C292f` | `/assets/tokens/56/tslab.webp` |
+| 11 | UUSD | `0x61a10E8556BEd032eA176330e7F17D6a12a10000` | `/assets/tokens/56/uusd.png` |
+| 12 | MSFTB | `0x80106cb3EAD06659A5ad19DF39D9b4733863B9b0` | `/assets/tokens/56/msftb.webp` |
+| 13 | HOODB | `0xA394dCEa3fd3847fD793afBFd163E2e3858B7c65` | `/assets/tokens/56/hoodb.webp` |
+| 14 | BABAB | `0x4eF9d3062c7F6ebA4AAE4990c5036598C6eff4ec` | `/assets/tokens/56/babab.webp` |
+| 15 | GMEB | `0x46cEeFDa28Dd7207059ed19B0acdc026955bb15C` | `/assets/tokens/56/gmeb.webp` |
+| 16 | BTCB | `0x7130d2A12B9BCbFAe4f2634d864A1Ee1Ce3Ead9c` | `/assets/tokens/56/btcb.webp` |
 
 ### 6.2 报价、税率与错误
 
@@ -226,6 +227,8 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - 用户可见预估数量始终来自 V7 的 expected 值；保护值单独展示。
 - V7 税率模拟仅用于自动滑点来源，进行中、超时或失败均不得阻塞点击交易；当前可执行报价有效时直接进入最终 Gas 预估。
 - V7 报价的 1500ms 活跃刷新、3000ms 软刷新边界和 12000ms 硬过期边界均由 BSC `expectedBlockTimeMs` 派生；其他 EVM 链复用同一链级公式，不写死 BSC 毫秒值。软边界后保留报价并继续后台刷新，运输层失败在硬边界前静默保留当前 executable quote，只有硬过期才阻止旧报价提交。
+- BSC 内盘在 Unified runtime 中只经 `quoteInternalExactInputV7` 首次报价、`quoteCachedInternalExactInputV7` 固定路线刷新和 `swapExactInputV7` 执行；旧内盘聚合报价/执行 runtime 仅保留给未启用 Unified 的 legacy/test 环境，不能在 BSC production 竞争同一报价 lane。
+- V7 周期刷新短暂替换 quote 对象时，市价、税率和兑换路径必须保留同一交易上下文的最近有效快照，直到下一份相同上下文的 V7 报价写入；只有链、账户或币对变更才清空，禁止形成“税率变更 → 滑点变更 → 重报价”的循环。
 - V7 合约 error、RPC error 和最终 gas estimate error 使用现有错误解析。全 EVM 最终 `eth_estimateGas` 均不执行节点 fallback、替换 calldata 或自动报价/税率重试，也不切换交易协议。`PlanExecutionFailed(bytes4,bytes32)` 必须展示错误名、内部 selector 与 failure hash。后台报价过期刷新成功只清除报价自身的瞬时错误，不得清除交易按钮下方已经展示的提交错误。
 
 ## 7. 授权与提交

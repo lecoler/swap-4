@@ -47,8 +47,9 @@ function context(payAmount: string): QuoteRequestContext {
   };
 }
 
-function Harness(props: { requestKey: string; submitting?: boolean }): null {
+function Harness(props: { enabled?: boolean; requestKey: string; submitting?: boolean }): null {
   useBscInternalAggregatorRouteDiscoveryEffect({
+    enabled: props.enabled,
     currentQuoteKey: props.requestKey,
     match,
     pollingQuoteContext: context(props.requestKey === 'quote-2' ? '2' : '1'),
@@ -102,6 +103,12 @@ describe('useBscInternalAggregatorRouteDiscoveryEffect', () => {
 
   it('交易准备或提交期间不启动后台路径发现', async () => {
     render(<Harness requestKey="quote-1" submitting />);
+    await advance(31_000);
+    expect(refreshBestRoute).not.toHaveBeenCalled();
+  });
+
+  it('Unified Runtime 禁用旧内盘路径发现', async () => {
+    render(<Harness requestKey="quote-1" enabled={false} />);
     await advance(31_000);
     expect(refreshBestRoute).not.toHaveBeenCalled();
   });

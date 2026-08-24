@@ -11,6 +11,7 @@ const usdt = '0x55d398326f99059ff775485246999027b3197955';
 const eth = '0x2170Ed0880ac9A755fd29B2688956BD959F933F8';
 const usd1 = '0x8d0d000ee44948fc98c9b98a4fa4921476f08b0d';
 const fist = '0xc9882def23bc42d53895b8361d0b1edc7570bc6a';
+const spyb = '0x7138b48df7d98d7e3cc221bfe7192d0a178182d8';
 const memeToken = '0x1111111111111111111111111111111111111111';
 const otherMemeToken = '0x2222222222222222222222222222222222222222';
 const baseUsdc = '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913';
@@ -199,6 +200,14 @@ describe('RouteFi Onchain config', () => {
     expect(resolveRouteFiQuoteFeeModePolicy(56, memeToken, fist)).toEqual({
       allowed: true,
       feeMode: 'FROM_OUTPUT',
+    });
+    expect(resolveRouteFiQuoteFeeModePolicy(56, memeToken, spyb)).toEqual({
+      allowed: true,
+      feeMode: 'FROM_OUTPUT_CONVERT',
+    });
+    expect(resolveRouteFiQuoteFeeModePolicy(1, memeToken, spyb)).toEqual({
+      allowed: false,
+      reason: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
     });
   });
 });

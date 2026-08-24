@@ -15,6 +15,7 @@ const usdt = token('USDT', '0x55d398326f99059ff775485246999027b3197955');
 const usdc = token('USDC', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d');
 const tokenA = token('A', '0x1111111111111111111111111111111111111111');
 const tokenB = token('B', '0x2222222222222222222222222222222222222222');
+const spyb = token('SPYB', '0x7138b48df7d98d7e3cc221bfe7192d0a178182d8');
 const v2Base = token('BASE', '0xbb73bb2505ac4643d5c0a99c2a1f34b3dfd09d11');
 const v2Child: Token = {
   ...token('CHILD', '0x64e4fea6e4f3637025c7bcd878e2b238b01f7d4e'),
@@ -43,6 +44,7 @@ const availableTokens = [
   usdc,
   tokenA,
   tokenB,
+  spyb,
   v2Base,
   v2Child,
   secondV2Child,
@@ -98,6 +100,17 @@ describe('swap token pair policy', () => {
       selectedToken: tokenA,
       availableTokens,
     })).toEqual({ first: tokenA, second: bnb, autoReplacedOpposite: false });
+  });
+
+  it('keeps a BSC hot token as the one-sided anchor', () => {
+    expect(applySwapTokenPairSelection({
+      chainId: 56,
+      current: { first: tokenA, second: bnb },
+      side: 'second',
+      selectedToken: spyb,
+      availableTokens,
+    })).toEqual({ first: tokenA, second: spyb, autoReplacedOpposite: false });
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: spyb })).toBe(true);
   });
 
   it('allows a configured V2 base token to remain opposite its child in both directions', () => {

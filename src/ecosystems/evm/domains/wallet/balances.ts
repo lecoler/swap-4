@@ -12,7 +12,9 @@ export interface TokenBalanceInfo {
   formatted: string;
 }
 
-const MULTICALL_BALANCE_CHUNK_SIZE = 40;
+// 选币弹层首屏需要尽快返回常用/热门资产。部分 BSC 公共节点会对较大的
+// aggregate3 payload 降速或丢弃，16 项既覆盖热门集合又能保持稳定的 RPC 响应。
+const MULTICALL_BALANCE_CHUNK_SIZE = 16;
 
 function createBalanceClient(chainId: number) {
   const chain = getChain(chainId);

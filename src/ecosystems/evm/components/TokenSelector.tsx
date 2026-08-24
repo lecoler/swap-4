@@ -25,7 +25,6 @@ import type { StorageWriteResult } from '../../../shared/storage/local-storage-c
 import {
   getBscUnifiedHotTokens,
   isBscUnifiedHotToken,
-  shouldUseDefaultBscUnifiedHotTokenAvatar,
 } from '../domains/unified/chains/bsc/hot-tokens';
 
 export interface TokenSelectorProps {
@@ -254,13 +253,15 @@ export function TokenSelector(props: TokenSelectorProps) {
 
   const toTokenView = (
     token: Token,
-    options: { common?: boolean; forceDefault?: boolean; balance?: CustomTokenImportProbeResult['balance'] } = {},
+    options: { common?: boolean; balance?: CustomTokenImportProbeResult['balance'] } = {},
   ): TokenSelectorTokenRowView => {
     const key = tokenKey(token);
     const balance = balanceSnapshot.balances[key] ?? options.balance;
     const balanceText = balance ? (formatBalanceAmount(balance.formatted) ?? '0') : undefined;
     const balanceState = balanceSnapshot.states[key];
-    const showBalanceLoading = !balance && (balanceState === 'loading' || balanceState === 'missing');
+    // missing 只表示尚未进入或已经结束读取，不能被当作永久 loading；否则失败或
+    // 被调度延后的代币会一直显示旋转状态。真正的 in-flight 才展示 loading。
+    const showBalanceLoading = !balance && balanceState === 'loading';
     const selected = Boolean(props.selectedToken && tokenKey(props.selectedToken) === tokenKey(token));
     return {
       id: tokenKey(token),
@@ -272,7 +273,6 @@ export function TokenSelector(props: TokenSelectorProps) {
         token={token}
         size={options.common ? 'sm' : 'md'}
         showChainBadge={!options.common}
-        forceDefault={options.forceDefault}
       />,
       addressLine: <TokenAddressLine address={token.address} nativeLabel={nativeLabel} />,
       balance: props.walletAccount ? balanceText : undefined,
@@ -304,10 +304,7 @@ export function TokenSelector(props: TokenSelectorProps) {
       title={props.title}
       query={query}
       searchRef={searchRef}
-      commonTokens={quickTokens.map((token) => toTokenView(token, {
-        common: true,
-        forceDefault: shouldUseDefaultBscUnifiedHotTokenAvatar(token.address),
-      }))}
+      commonTokens={quickTokens.map((token) => toTokenView(token, { common: true }))}
       quickTabs={hotTokens.length ? {
         activeId: quickFilter,
         items: [

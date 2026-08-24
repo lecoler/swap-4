@@ -6,6 +6,7 @@ export const BSC_INTERNAL_AGGREGATOR_ROUTE_DISCOVERY_DEBOUNCE_MS = 100;
 export const BSC_INTERNAL_AGGREGATOR_ROUTE_DISCOVERY_INTERVAL_MS = 30_000;
 
 export interface BscInternalAggregatorRouteDiscoveryEffectInput {
+  enabled?: boolean;
   currentQuoteKey: string;
   match?: InternalPoolMatch;
   pollingQuoteContext?: QuoteRequestContext;
@@ -28,7 +29,8 @@ export function preloadBscInternalAggregatorRouteDiscoveryRuntime() {
 export function useBscInternalAggregatorRouteDiscoveryEffect(
   input: BscInternalAggregatorRouteDiscoveryEffectInput,
 ): void {
-  const context = input.match && input.pollingQuoteContext?.internalAggregatorIntent
+  const enabled = input.enabled !== false;
+  const context = enabled && input.match && input.pollingQuoteContext?.internalAggregatorIntent
     ? { match: input.match, quote: input.pollingQuoteContext }
     : undefined;
   useBestRouteDiscoveryEffect({

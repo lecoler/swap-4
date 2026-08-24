@@ -4,6 +4,8 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
+import { getTokenSelectorBalanceTokens } from '../../src/ecosystems/evm/components/TokenSelectorWithBalances';
+import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 import type { CustomTokenImportProbeResult } from '../../src/ecosystems/evm/domains/tokens/custom-token-import-probe';
 
@@ -129,6 +131,22 @@ describe('TokenSelector', () => {
     fireEvent.click(screen.getByRole('tab', { name: '热门代币' }));
     const fistButton = screen.getByRole('button', { name: 'FISTFIST' });
     expect(fistButton.querySelector('.token-avatar-image')?.getAttribute('src')).toBe('/assets/tokens/56/fist.webp');
+  });
+
+  it('prefetches every BSC hot token balance when the selector opens', () => {
+    const balanceTokens = getTokenSelectorBalanceTokens(56, [bnb, usdt]);
+    const addresses = balanceTokens.map((token) => token.address.toLowerCase());
+    const uniqueAddresses = new Set(addresses);
+
+    expect(uniqueAddresses.size).toBe(addresses.length);
+    expect(addresses.slice(0, BSC_UNIFIED_HOT_TOKENS.length)).toEqual(
+      BSC_UNIFIED_HOT_TOKENS.map((token) => token.address),
+    );
+    for (const token of BSC_UNIFIED_HOT_TOKENS) {
+      expect(addresses).toContain(token.address);
+    }
+    expect(getTokenSelectorBalanceTokens(1, [bnb]).map((token) => token.address.toLowerCase()))
+      .not.toContain(BSC_UNIFIED_HOT_TOKENS[0]!.address);
   });
 
   it('内盘币对标签位于自定义右侧，默认显示主币、募集币与常用代币入口', () => {
@@ -301,6 +319,14 @@ describe('TokenSelector', () => {
     fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });
 
     await waitFor(() => expect(screen.getByRole('status', { name: '余额加载中' })).toBeTruthy());
+  });
+
+  it('does not present an unscheduled or failed balance as permanently loading', () => {
+    renderSelector({ walletAccount: '0x1111111111111111111111111111111111111111' });
+
+    fireEvent.input(screen.getByLabelText('搜索名称或合约地址'), { target: { value: 'custom' } });
+
+    expect(screen.queryByRole('status', { name: '余额加载中' })).toBeNull();
   });
 
   it('shows formatted wallet balance after loading finishes', async () => {

@@ -77,6 +77,16 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
   const unifiedRouteHash = isUnifiedV7RawQuote(unifiedRawQuote)
     ? unifiedRawQuote.executionPlan.mainRoute.routeHash.toLowerCase()
     : '';
+  // Unified 刷新会在写入下一份同币对报价前短暂清空 quoteResult。保留最近
+  // routeHash，避免税率结果 -> quote 滑点 -> 清空报价 -> 清空税率的反馈环。
+  // chain / 账户 / 币对变化时同步丢弃，绝不跨交易上下文复用。
+  const unifiedTaxContextKey = `${input.chainId}:${walletAccount}:${tokenInAddress}:${tokenOutAddress}`;
+  const latestUnifiedTaxRouteRef = useRef({ contextKey: unifiedTaxContextKey, routeHash: '' });
+  if (latestUnifiedTaxRouteRef.current.contextKey !== unifiedTaxContextKey) {
+    latestUnifiedTaxRouteRef.current = { contextKey: unifiedTaxContextKey, routeHash: '' };
+  }
+  if (unifiedRouteHash) latestUnifiedTaxRouteRef.current.routeHash = unifiedRouteHash;
+  const stableUnifiedRouteHash = unifiedRouteHash || latestUnifiedTaxRouteRef.current.routeHash;
   const routeFiQuoteIdentity = input.quoteResult?.sourceId === 'routefi'
     ? `${input.quoteResult.sourceId}:${input.quoteResult.requestKey}`
     : '';
@@ -108,6 +118,9 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     const unifiedRuntime = isUnifiedSwapRuntime(current.chainId);
     const unifiedV7 = isUnifiedV7RawQuote(currentRawQuote);
     if (unifiedRuntime && !unifiedV7) {
+      // 同一 Unified 上下文的周期刷新期间保留已完成或进行中的测税；新币对、
+      // 账户或链会在上方 context key 改变时清空 stableUnifiedRouteHash。
+      if (stableUnifiedRouteHash) return undefined;
       current.handlerTaxRunKeyRef.current = '';
       current.setHandlerTaxLoading(current.hasActiveAmount);
       current.setHandlerTaxDetails(null);
@@ -185,11 +198,14 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     input.selectionTaxRoutesReadyKey,
     tokenInAddress,
     tokenOutAddress,
-    unifiedRouteHash,
+    stableUnifiedRouteHash,
     walletAccount,
   ]);
 
   useEffect(() => {
+    // BSC Unified V7 只使用带 execution plan 的税率 Simulator；不能在报价
+    // 刷新间隙退回旧 Handler 路线准备流程并清空当前税率。
+    if (isUnifiedSwapRuntime(input.chainId)) return undefined;
     if (
       input.activeSwapMode !== 'routefi'
       || input.selectionTaxRoutesKey

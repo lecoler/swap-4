@@ -279,6 +279,26 @@ export function canRefreshSwapQuote(
   });
 }
 
+export function shouldUseLegacyInternalAggregate(
+  input: Pick<
+    SwapRefreshEffectInput,
+    | 'activeSwapMode'
+    | 'chainId'
+    | 'currentQuoteKey'
+    | 'hasActiveAmount'
+    | 'internalModeInitKey'
+    | 'internalModeInitState'
+    | 'pollingQuoteContext'
+  >,
+  unifiedRuntime = isUnifiedSwapRuntime(input.chainId),
+): boolean {
+  return !unifiedRuntime
+    && isInternalSwapMode(input.activeSwapMode)
+    && Boolean(input.internalModeInitState && input.internalModeInitState.key === input.internalModeInitKey)
+    && input.hasActiveAmount
+    && Boolean(input.pollingQuoteContext && input.currentQuoteKey);
+}
+
 export async function runSwapRefreshRuntime(
   input: SwapRefreshEffectInput,
   control: SwapRefreshRuntimeControl,
@@ -850,11 +870,8 @@ export async function runSwapRefreshRuntime(
           !isUnifiedSwapRuntime(input.chainId) &&
           input.hasActiveAmount &&
           Boolean(input.pollingQuoteContext && input.currentQuoteKey);
-        const useInternalAggregate = !options.skipQuote &&
-          isInternalSwapMode(input.activeSwapMode) &&
-          Boolean(input.internalModeInitState && input.internalModeInitState.key === input.internalModeInitKey) &&
-          input.hasActiveAmount &&
-          Boolean(input.pollingQuoteContext && input.currentQuoteKey);
+        const useInternalAggregate = !options.skipQuote
+          && shouldUseLegacyInternalAggregate(input);
         const results = await Promise.allSettled([
           options.skipQuote
             ? Promise.resolve()
