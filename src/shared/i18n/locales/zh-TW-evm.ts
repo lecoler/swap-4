@@ -18,7 +18,7 @@ export const zhTWEvm: LocaleMessages = {
   "Tax": "稅率",
   "Total tax": "總稅率",
   "Total tax info": "總稅率說明",
-  "Required tax rate for this A → B path": "A → B 此路徑交易所需稅率",
+  "Tax required for this path trade": "此路徑交易所需稅率",
   "Expand tax details": "展開稅率明細",
   "Collapse tax details": "收起稅率明細",
   "Not applicable": "不適用",

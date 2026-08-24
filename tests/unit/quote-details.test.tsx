@@ -637,21 +637,21 @@ describe('QuoteDetails', () => {
     expect(container.textContent).toContain('总税率3.75%');
     expect(getByRole('button', { name: '展开税率明细' }).getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('.unified-tax-breakdown')?.getAttribute('aria-hidden')).toBe('true');
-    expect(container.querySelectorAll('.tax-pill')).toHaveLength(2);
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
 
     fireEvent.click(getByRole('button', { name: '展开税率明细' }));
 
     expect(getByRole('button', { name: '收起税率明细' }).getAttribute('aria-expanded')).toBe('true');
     expect(container.querySelector('.unified-tax-breakdown')?.getAttribute('aria-hidden')).toBe('false');
-    expect(container.textContent).toContain('A → B3.75%');
+    expect(container.textContent).toContain('BNB → World Cup3.75%');
     expect(container.textContent).toContain('代币交易附加税--');
-    expect(container.textContent).toContain('A转不适用');
-    expect(container.textContent).toContain('B转-');
-    expect(container.querySelectorAll('.tax-pill')).toHaveLength(2);
+    expect(container.textContent).toContain('BNB转不适用');
+    expect(container.textContent).not.toContain('World Cup转');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
 
     fireEvent.focus(getByRole('button', { name: '总税率说明' }));
     await waitFor(() => {
-      expect(document.body.textContent).toContain('A → B 此路径交易所需税率');
+      expect(document.body.textContent).toContain('BNB → World Cup 此路径交易所需税率');
     });
   });
 
@@ -673,7 +673,6 @@ describe('QuoteDetails', () => {
     setCachedRisk(buildRiskCacheKey(56, worldCup.address), { buy_tax: '0.01' });
     const { container, getByRole } = render(
       <QuoteDetails
-        account={account}
         chainId={56}
         preview={{ previewQuoteId: 'pq_transfer_tax', quoteSide: 'EXACT_INPUT', source: 'unified-single-plan-v7' }}
         quoteResult={{
@@ -687,7 +686,7 @@ describe('QuoteDetails', () => {
         }}
         tokenIn={usdt}
         tokenOut={worldCup}
-        onchainState={[true, false]}
+        onchainState={[true, false, undefined, undefined, account]}
         slippageBps={800}
         slippageAuto
       />,
@@ -698,8 +697,8 @@ describe('QuoteDetails', () => {
 
     await waitFor(() => expect(simulateTransferTaxMock).toHaveBeenCalledTimes(2));
     await waitFor(() => {
-      expect(container.textContent).toContain('A买0%卖3%转0.25%');
-      expect(container.textContent).toContain('B买1%转-');
+      expect(container.textContent).toContain('USDT买0%卖3%转0.25%');
+      expect(container.textContent).toContain('World Cup买1%转-');
     });
     expect(simulateTransferTaxMock.mock.calls[0]?.[0]).toMatchObject({ recipient: account, account });
 
@@ -746,6 +745,7 @@ describe('QuoteDetails', () => {
 
     expect(container.textContent).toContain('总税率4%');
     expect(getByRole('button', { name: '展开税率明细' })).toBeTruthy();
+    expect(container.querySelectorAll('.unified-token-tax-row')).toHaveLength(0);
   });
 
   it.each([

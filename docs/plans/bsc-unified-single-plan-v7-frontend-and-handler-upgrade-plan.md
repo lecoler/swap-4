@@ -44,8 +44,8 @@
 | 历史 Spender | 继续展示且只用于撤销旧授权，不用于新授权或交易 |
 | 动态滑点 | 普通币和子母币优先级：足额授权后才执行 Unified 专用真实账户动态模拟 > Simulator 残差 > 第三方 > 手动滑点；ERC-20 未授权或授权不足时跳过账户模拟，直接采用后续来源；内盘始终不进入该模拟 |
 | 自动滑点状态 | 检测期间保持 `xxx%（自动）`，滑点行不显示加载动画；只有自动来源全部失败后才显示 `xxx%（自动失败）`，其中“（自动失败）”标红，并回退已保存的手动滑点且不阻塞交易 |
-| 总税率 | 仅用于普通币和子母币；外层展示 `max(0, effectiveSlippageBps - AUTO_SLIPPAGE_EXTRA_BPS)`，且只接受 `account-simulation` 或 `legacy-auto` 自动来源。手动模式或 `manual-fallback` 显示 `--`，不得把手动滑点解释为税率。业务含义为当前自动保护机制最终采用的 A→B 路径所需税率，tooltip 固定为“A → B 此路径交易所需税率” |
-| 税率展开明细 | “总税率”最右侧使用展开按钮；展开框不显示分组子标题，按顺序显示 `A → B`、`代币交易附加税`、A 的买/卖/转、B 的买/卖/转。A/B 的买卖税来自 GoPlus，转账税来自 `UnifiedTaxSimulatorV1.simulateTransferTax`；内盘不得进入该折叠明细 |
+| 总税率 | 仅用于普通币和子母币；外层展示 `max(0, effectiveSlippageBps - AUTO_SLIPPAGE_EXTRA_BPS)`，且只接受 `account-simulation` 或 `legacy-auto` 自动来源。手动模式或 `manual-fallback` 显示 `--`，不得把手动滑点解释为税率。业务含义为当前自动保护机制最终采用的上币→下币路径所需税率，tooltip 使用实际币符号组成“`上币符号 → 下币符号 此路径交易所需税率`” |
+| 税率展开明细 | “总税率”最右侧使用展开按钮；展开框不显示分组子标题，先显示实际币符号组成的路径和`代币交易附加税`，再按可用数据展示上币、下币的买/卖/转。买卖税来自 GoPlus，转账税来自 `UnifiedTaxSimulatorV1.simulateTransferTax`；某币无任何买/卖/转展示项时不渲染该币行；内盘不得进入该折叠明细 |
 | 附加税明细 | `代币交易附加税` 表示真实账户动态模拟相对 Simulator/第三方基础自动税源额外发现的动态税，继续使用 `max(0, accountAutoSlippageBps - simulatedTaxSlippageBps)`；基础自动税源不可用时只扣同一 `AUTO_SLIPPAGE_EXTRA_BPS`。ERC-20 授权不足时固定显示 `--`，同一交易对后台重测时保留上次有效值，禁止移除整行造成布局抖动 |
 | 内盘税率 | 保留买/卖两项官方税率；不展示转账税，不调用 Simulator |
 | 常用/热门代币 | 使用按代币简称自适应宽度的紧凑胶囊并随容器自然换行，不写死四等分；头像固定 `28×28px`，胶囊高度、间距与 `12px` 字号以头像尺寸协调；保持独立 Tab、热门清单和现有选择规则 |
@@ -228,8 +228,8 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 
 ### 6.2 报价、税率与错误
 
-- 普通/子母币不再把 Simulator 残差直接作为外层税率行；外层统一显示“总税率”和展开按钮。总税率只从当前有效自动来源派生，数值扣除共享 `AUTO_SLIPPAGE_EXTRA_BPS` 市场缓冲，tooltip 固定为“A → B 此路径交易所需税率”。
-- 展开框直接复用交易详情项的一行一项布局，不显示“本次路径”“转账测试”“GoPlus 参考”等子标题；明细固定顺序为 `A → B`、`代币交易附加税`、A 税率胶囊、B 税率胶囊。
+- 普通/子母币不再把 Simulator 残差直接作为外层税率行；外层统一显示“总税率”和展开按钮。总税率只从当前有效自动来源派生，数值扣除共享 `AUTO_SLIPPAGE_EXTRA_BPS` 市场缓冲，tooltip 使用实际上币、下币符号组成“`上币符号 → 下币符号 此路径交易所需税率`”。
+- 展开框直接复用交易详情项的一行一项布局，不显示“本次路径”“转账测试”“GoPlus 参考”等子标题；先显示实际币符号路径、`代币交易附加税`，再按可用数据展示上币、下币税率胶囊；某币没有任何买/卖/转展示项时不渲染该币行。
 - `A → B` 只显示 `UnifiedTaxSimulatorV1` 的 `uncoveredPathTaxBps`，不得替换成 GoPlus 或真实账户动态模拟结果；`代币交易附加税` 继续表示真实账户动态模拟相对基础自动税源新增的动态部分，二者不得合并或重复计算。
 - A/B 的“买/卖”只消费各自 GoPlus 结果，“转”只消费各自 `UnifiedTaxSimulatorV1.simulateTransferTax` 结果；买卖转胶囊复用内盘现有 `TaxPill` 视觉，不改变内盘税率数据和展示逻辑。GoPlus 无数据时隐藏对应买/卖胶囊，明确的 `0%` 必须显示；原生币转账显示“不适用”。
 - 用户编辑接收框进入 Exact Output 时，税率调度身份必须包含 quote side，禁止保留同币对、同路线先前 Exact Input 的旧显示；后台按当前 `requiredAmountIn` 对相同 route 调用 `quoteCachedExactInputV7` 生成 Exact Input probe，再交给 Simulator。probe 或 Simulator 不可用时才显示不可用状态，不得因 Exact Output 本身跳过测税而留下空值或旧值。
@@ -400,19 +400,19 @@ interface UnifiedTokenTaxPillsView {
 总税率  ⓘ                           8.00%  ⌄
 
 展开框：
-  A → B                              7.00%
+  上币符号 → 下币符号                 7.00%
   代币交易附加税                     0.00%
-  A                    买 1.00%  卖 3.00%  转 0.00%
-  B                    买 1.00%  卖 3.00%  转 0.00%
+  上币符号              买 1.00%  卖 3.00%  转 0.00%
+  下币符号              买 1.00%  卖 3.00%  转 0.00%
 ```
 
 执行规则：
 
-1. “总税率”复用外层交易详情行；标签右侧复用现有 `Tooltip + HelpCircleIcon`，内容必须精确为“A → B 此路径交易所需税率”。数值右侧新增独立 chevron 按钮，使用 `aria-expanded`、可访问名称和上下旋转状态。
+1. “总税率”复用外层交易详情行；标签右侧复用现有 `Tooltip + HelpCircleIcon`，内容必须使用当前实际币符号组成“`上币符号 → 下币符号 此路径交易所需税率`”。数值右侧新增独立 chevron 按钮，使用 `aria-expanded`、可访问名称和上下旋转状态。
 2. 展开框复用现有 `.detail-row` 间距、字体和左右对齐，不增加分组标题；展开状态只属于当前组件，chain/token pair 变化时自动收起。
 3. 将当前 `TaxPill`/`.tax-pill-row` 抽成纯展示复用入口，买、卖、转继续使用内盘现有绿色、红色、橙色视觉；内盘调用方式和 `HandlerTaxResult` 适配保持不变。
-4. A/B 行左侧只显示 `A`、`B`；右侧按“买、卖、转”顺序显示胶囊。GoPlus 缺失的买/卖胶囊不挂载，GoPlus 明确返回 `0` 时显示 `0%`；转账请求中显示现有行内 loading，失败显示 `-`，原生币显示“不适用”。
-5. `A → B`、`代币交易附加税`、A、B 四行容器保持稳定；相同 identity 刷新时只替换值，不卸载整行。百分比最多两位小数并使用稳定数字宽度，避免刷新抖动。
+4. 上币/下币行左侧显示各自实际币符号；右侧按“买、卖、转”顺序显示胶囊。GoPlus 缺失的买/卖胶囊不挂载，GoPlus 明确返回 `0` 时显示 `0%`；转账请求中显示现有行内 loading，失败显示 `-`，原生币显示“不适用”。某币没有任何可挂载的买/卖/转胶囊时，整行不渲染。
+5. 路径与`代币交易附加税`两行容器保持稳定；上币/下币行只在存在买/卖/转展示项时挂载。相同 identity 刷新时只替换已挂载行的值。百分比最多两位小数并使用稳定数字宽度，避免刷新抖动。
 6. 默认收起；收起状态不启动转账税请求。展开、收起和辅助数据加载不得改变 `quoteCriticalWindowActive`、报价轮询任务、Simulator 路径税 effect 或动态滑点 identity。
 
 ### 11.4 实施顺序
@@ -429,8 +429,9 @@ interface UnifiedTokenTaxPillsView {
 必须覆盖：
 
 - 总税率在 `account-simulation`、Simulator `legacy-auto`、第三方 `legacy-auto` 三类自动来源下分别正确扣除 `AUTO_SLIPPAGE_EXTRA_BPS`；手动模式和 `manual-fallback` 显示 `--`。
-- “A → B”只显示 Simulator 路径残差；“代币交易附加税”继续使用当前差值公式，两项为 `0%` 时均正常显示。
-- tooltip 文案逐字等于“A → B 此路径交易所需税率”；chevron 的展开状态、键盘操作和无障碍属性正确。
+- 实际“上币符号 → 下币符号”路径行只显示 Simulator 路径残差；“代币交易附加税”继续使用当前差值公式，两项为 `0%` 时均正常显示。
+- tooltip 使用当前上币、下币实际符号，后缀逐字等于“此路径交易所需税率”；chevron 的展开状态、键盘操作和无障碍属性正确。
+- 上币、下币行使用实际币符号；某币没有任何买/卖/转展示项时该币行不存在。
 - A/B 买卖转胶囊复用内盘颜色和尺寸；GoPlus 缺失、部分缺失、明确 `0%`、转账加载、转账失败、原生币“不适用”均符合规则。
 - 首次展开最多触发 A/B 两个转账税请求；同 identity 重复展开、1500ms 周期数量刷新和相同 Route 的 quote 对象替换不重复触发。
 - 切换 chain、账户或交易对后迟到结果不会覆盖新界面；后台重验不移除四行容器，不产生税率或报价抖动。
@@ -441,9 +442,9 @@ interface UnifiedTokenTaxPillsView {
 
 ### 11.6 实施与验收结果（2026-08-24）
 
-1. 已新增独立税率 view model、共享 `TaxPill` 展示组件，以及普通币/子母币专用的“总税率”折叠明细；内盘继续使用原有官方税率结构，其他 EVM 链继续使用旧运行时结构。
+1. 已新增独立税率 view model、共享 `TaxPill` 展示组件，以及普通币/子母币专用的“总税率”折叠明细；路径、tooltip 与币种行使用当前实际上币/下币符号，没有任何买/卖/转展示项的币种行不渲染；内盘继续使用原有官方税率结构，其他 EVM 链继续使用旧运行时结构。
 2. 已补齐 `UnifiedTaxSimulatorV1.simulateTransferTax` ABI、BSC Unified 客户端、in-flight 去重和独立 evidence key。首次展开最多并行探测 A/B 两币；缓存 identity 不绑定周期报价对象，过期重验期间保留旧值，并使用 latest-wins 防止跨账户、跨交易对回写。
 3. GoPlus 买卖税只复用现有风险缓存，不因展开重复请求；转账税只在 BSC Unified、已连接钱包、普通币/子母币并首次展开后通过 `eth_call` 加载，原生币不发请求。
 4. 已覆盖普通币和子母币 Exact Input/Output、内盘排除、其他链排除、GoPlus 缺失/零值、转账税失败隔离、最多两个请求、同 identity 复用、过期静默重验和迟到结果丢弃。
 5. 自动门禁全部通过：307 个 Unit 文件、2289 个 Unit 用例、58 个 Chromium E2E 用例、ESLint、TypeScript、生产构建、静态资源/CSS/storage/RPC/首屏边界检查和 `git diff --check` 均通过。
-6. 包体积门禁通过：EVM Swap core gzip 25,584 B（24.98 KiB，阈值 25 KiB），首屏 CSS gzip 11.43 KiB（阈值 11.5 KiB）；转账税客户端保持动态加载，不进入首屏静态依赖。
+6. 包体积门禁通过：EVM Swap core gzip 25,597 B（25.00 KiB，阈值 25 KiB），首屏 CSS gzip 11.43 KiB（阈值 11.5 KiB）；转账税客户端保持动态加载，不进入首屏静态依赖。

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildUnifiedTaxBreakdownView,
+  hasUnifiedTokenTaxPills,
   resolveUnifiedAutomaticSlippageBps,
   resolveUnifiedTotalTaxBps,
 } from '../../src/ecosystems/evm/components/unified-tax-breakdown';
@@ -65,6 +66,7 @@ describe('Unified tax breakdown view model', () => {
         transferTaxBps: 0,
         transferNotApplicable: false,
         transferLoading: false,
+        transferUnavailable: false,
       },
       tokenOut: {
         buyTaxBps: 0,
@@ -72,6 +74,7 @@ describe('Unified tax breakdown view model', () => {
         transferTaxBps: undefined,
         transferNotApplicable: false,
         transferLoading: true,
+        transferUnavailable: false,
       },
     });
   });
@@ -82,6 +85,17 @@ describe('Unified tax breakdown view model', () => {
       tokenOutTransfer: { status: 'unavailable' },
     });
     expect(view.tokenIn).toMatchObject({ transferNotApplicable: true, transferLoading: false });
-    expect(view.tokenOut).toMatchObject({ transferNotApplicable: false, transferLoading: false });
+    expect(view.tokenOut).toMatchObject({
+      transferNotApplicable: false,
+      transferLoading: false,
+      transferUnavailable: true,
+    });
+  });
+
+  it('omits a token row only when it has no buy, sell, or transfer evidence', () => {
+    expect(hasUnifiedTokenTaxPills({})).toBe(false);
+    expect(hasUnifiedTokenTaxPills({ buyTaxBps: 0 })).toBe(true);
+    expect(hasUnifiedTokenTaxPills({ transferTaxBps: 0 })).toBe(true);
+    expect(hasUnifiedTokenTaxPills({ transferUnavailable: true })).toBe(true);
   });
 });

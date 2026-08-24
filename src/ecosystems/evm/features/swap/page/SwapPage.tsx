@@ -2514,7 +2514,6 @@ export function SwapPage(props: SwapPageProps) {
           details={
             QuoteDetails ? (
               <QuoteDetails
-                account={wallet?.account}
                 preview={hasActiveAmount ? preview : undefined}
                 tokenIn={tokenIn}
                 tokenOut={tokenOut}
@@ -2532,6 +2531,7 @@ export function SwapPage(props: SwapPageProps) {
                       status === 'previewLoading',
                       legacyAutoSlippageState,
                       dynamicSlippageResolution,
+                      wallet?.account,
                     ]
                   : undefined}
                 internalDetails={displayQuoteResult?.internalDetails}
