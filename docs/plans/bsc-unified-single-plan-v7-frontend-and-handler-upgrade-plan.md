@@ -376,7 +376,7 @@ interface UnifiedTokenTaxPillsView {
 1. `totalTaxBps`：当前 `EffectiveSlippageResolution` 来源为 `account-simulation` 或 `legacy-auto` 时，计算 `max(0, slippageBps - AUTO_SLIPPAGE_EXTRA_BPS)`；来源为 `manual` 或 `manual-fallback` 时不可用。
 2. `pathTaxBps`：只读取当前 quote identity 对应的 `UnifiedTaxSimulatorV1` `uncoveredPathTaxBps`，即现有 `handlerTaxDetails.buyTaxBps/trustedBuyTaxBps` 的 Unified 投影。
 3. `additionalTokenTaxBps`：继续复用 `resolveAdditionalTokenTaxBps()`，不得改成 `pathTaxBps`、`dynamicDeductionBps` 或两者相加。
-4. A/B 买卖税：只读取各自 GoPlus 已规范化的 buy/sell bps；本功能不新增 Honeypot 展示，也不因为展开动作重复请求 GoPlus。
+4. A/B 买卖税：直接消费 `useTokenRisk` 已得到的响应式 GoPlus source，并规范化为 buy/sell bps；不得由展示组件二次读取短期原始缓存。本功能不新增 Honeypot 展示，也不因为展开动作重复请求 GoPlus。
 5. A/B 转账税：只读取 `UnifiedTaxSimulatorV1.simulateTransferTax`；recipient 使用当前连接钱包。原生币不调用辅助合约，其转账税不适用且整币种行不渲染。
 
 “总税率”是自动保护机制当前采用的路径所需税率，不是四行明细之和；展开框中的数据来自不同检测方式，任何一项均不得反向修改报价、自动滑点优先级、最小接收值、calldata 或提交状态。
@@ -443,7 +443,7 @@ interface UnifiedTokenTaxPillsView {
 
 1. 已新增独立税率 view model、共享 `TaxPill` 展示组件，以及普通币/子母币专用的“总税率”折叠明细；路径、tooltip 与币种行使用当前实际上币/下币符号，没有任何买/卖/转展示项或转账税不适用的原生币行不渲染；内盘继续使用原有官方税率结构，其他 EVM 链继续使用旧运行时结构。
 2. 已补齐 `UnifiedTaxSimulatorV1.simulateTransferTax` ABI、BSC Unified 客户端、in-flight 去重和独立 evidence key。首次展开最多并行探测 A/B 两币；缓存 identity 不绑定周期报价对象，过期重验期间保留旧值，并使用 latest-wins 防止跨账户、跨交易对回写。
-3. GoPlus 买卖税只复用现有风险缓存，不因展开重复请求；转账税只在 BSC Unified、已连接钱包、普通币/子母币并首次展开后通过 `eth_call` 加载，原生币不发请求。
+3. GoPlus 买卖税直接复用现有风险监测的响应式 GoPlus source，不在 `QuoteDetails` 二次读取原始缓存，也不因展开重复请求；转账税只在 BSC Unified、已连接钱包、普通币/子母币并首次展开后通过 `eth_call` 加载，原生币不发请求。
 4. 已覆盖普通币和子母币 Exact Input/Output、内盘排除、其他链排除、GoPlus 缺失/零值、转账税失败隔离、最多两个请求、同 identity 复用、过期静默重验和迟到结果丢弃。
-5. 自动门禁全部通过：307 个 Unit 文件、2290 个 Unit 用例、58 个 Chromium E2E 用例、ESLint、TypeScript、生产构建、静态资源/CSS/storage/RPC/首屏边界检查和 `git diff --check` 均通过。
-6. 包体积门禁通过：EVM Swap core gzip 25,585 B（24.99 KiB，阈值 25 KiB），首屏 CSS gzip 11.43 KiB（阈值 11.5 KiB）；转账税客户端保持动态加载，不进入首屏静态依赖。
+5. 自动门禁全部通过：307 个 Unit 文件、2291 个 Unit 用例、58 个 Chromium E2E 用例、ESLint、TypeScript、生产构建、静态资源/CSS/storage/RPC/首屏边界检查和 `git diff --check` 均通过。
+6. 包体积门禁通过：EVM Swap core gzip 25,594 B（24.99 KiB，阈值 25 KiB），首屏 CSS gzip 11.43 KiB（阈值 11.5 KiB）；转账税客户端保持动态加载，不进入首屏静态依赖。

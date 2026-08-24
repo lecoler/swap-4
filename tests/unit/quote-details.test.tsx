@@ -2,11 +2,7 @@ import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { QuoteDetails } from '../../src/ecosystems/evm/components/QuoteDetails';
-import {
-  buildRiskCacheKey,
-  clearRiskCache,
-  setCachedRisk,
-} from '../../src/ecosystems/evm/domains/risk/risk-cache';
+import type { TokenRiskSummary } from '../../src/ecosystems/evm/domains/risk/token-risk-model';
 
 const simulateTransferTaxMock = vi.hoisted(() => vi.fn());
 
@@ -42,9 +38,27 @@ const worldCup: Token = {
   decimals: 18,
 };
 
+function goPlusRisk(buyTax?: string, sellTax?: string): TokenRiskSummary {
+  return {
+    severity: 'low',
+    flags: [],
+    trusted: false,
+    items: [],
+    sources: [{
+      id: 'goplus',
+      status: 'success',
+      severity: 'low',
+      flags: [],
+      buyTax,
+      sellTax,
+      taxFormat: 'fraction',
+      items: [],
+    }],
+  };
+}
+
 beforeEach(() => {
   simulateTransferTaxMock.mockReset();
-  clearRiskCache();
 });
 
 describe('QuoteDetails', () => {
@@ -670,8 +684,6 @@ describe('QuoteDetails', () => {
       executor: '0x7777777777777777777777777777777777777777',
       config: { chainId: 56 },
     } as never;
-    setCachedRisk(buildRiskCacheKey(56, usdt.address), { buy_tax: '0', sell_tax: '0.03' });
-    setCachedRisk(buildRiskCacheKey(56, worldCup.address), { buy_tax: '0.01' });
     const { container, getByRole } = render(
       <QuoteDetails
         chainId={56}
@@ -687,7 +699,15 @@ describe('QuoteDetails', () => {
         }}
         tokenIn={usdt}
         tokenOut={worldCup}
-        onchainState={[true, false, undefined, undefined, account]}
+        onchainState={[
+          true,
+          false,
+          undefined,
+          undefined,
+          account,
+          goPlusRisk('0', '0.03'),
+          goPlusRisk('0.01'),
+        ]}
         slippageBps={800}
         slippageAuto
       />,

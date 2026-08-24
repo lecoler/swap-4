@@ -27,12 +27,11 @@ import {
   buildUnifiedTaxBreakdownView,
   hasUnifiedTokenTaxPills,
   resolveUnifiedAutomaticSlippageBps,
-  type UnifiedTokenGoPlusTaxView,
   type UnifiedTokenTaxPillsView,
 } from './unified-tax-breakdown';
 import { useUnifiedTransferTaxes } from './use-unified-transfer-taxes';
-import { resolveGoPlusPayloadTaxBps } from '../domains/risk/goplus-tax';
-import { buildRiskCacheKey, getCachedRisk } from '../domains/risk/risk-cache';
+import { resolveGoPlusTaxFractionBps } from '../domains/risk/goplus-tax';
+import type { TokenRiskSummary } from '../domains/risk/token-risk-model';
 import { getChainRefreshIntervalMs } from '../config/chains';
 
 interface QuoteDetailsProps {
@@ -53,6 +52,8 @@ interface QuoteDetailsProps {
     legacyAuto?: AutoSlippageState,
     accountOutput?: DynamicSlippageResolutionView,
     account?: Address,
+    tokenInRisk?: TokenRiskSummary,
+    tokenOutRisk?: TokenRiskSummary,
   ];
   internalDetails?: InternalQuoteDetails;
   taxDetails?: HandlerTaxResult | null;
@@ -204,14 +205,14 @@ function UnifiedTotalTaxLabel(props: { tokenInSymbol: string; tokenOutSymbol: st
   );
 }
 
-function resolveGoPlusTaxView(chainId: number | undefined, token: Token | undefined): UnifiedTokenGoPlusTaxView | undefined {
-  if (chainId === undefined || !token) return undefined;
-  const payload = getCachedRisk(buildRiskCacheKey(chainId, token.address));
-  if (payload === undefined) return undefined;
-  return {
-    buyTaxBps: resolveGoPlusPayloadTaxBps(payload, 'buy'),
-    sellTaxBps: resolveGoPlusPayloadTaxBps(payload, 'sell'),
-  };
+function resolveGoPlusTaxView(risk: TokenRiskSummary | undefined) {
+  const source = risk?.sources?.find((candidate) => candidate.id === 'goplus');
+  if (!source) return undefined;
+  const buyTaxBps = resolveGoPlusTaxFractionBps(source.buyTax);
+  const sellTaxBps = resolveGoPlusTaxFractionBps(source.sellTax);
+  return buyTaxBps === undefined && sellTaxBps === undefined
+    ? undefined
+    : { buyTaxBps, sellTaxBps };
 }
 
 function formatUsdTokenPrice(price: number | null | undefined): string | undefined {
@@ -384,8 +385,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       ?? props.taxDetails?.buyTaxBps
       ?? undefined,
     additionalTokenTaxBps: visibleAdditionalTokenTaxBps,
-    tokenInGoPlus: resolveGoPlusTaxView(props.chainId, tokenIn),
-    tokenOutGoPlus: resolveGoPlusTaxView(props.chainId, tokenOut),
+    tokenInGoPlus: resolveGoPlusTaxView(props.onchainState?.[5]),
+    tokenOutGoPlus: resolveGoPlusTaxView(props.onchainState?.[6]),
     tokenInTransfer: transferTaxes.tokenIn,
     tokenOutTransfer: transferTaxes.tokenOut,
   });

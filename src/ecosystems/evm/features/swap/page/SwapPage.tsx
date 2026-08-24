@@ -2532,6 +2532,8 @@ export function SwapPage(props: SwapPageProps) {
                       legacyAutoSlippageState,
                       dynamicSlippageResolution,
                       wallet?.account,
+                      tokenInRisk,
+                      tokenOutRisk,
                     ]
                   : undefined}
                 internalDetails={displayQuoteResult?.internalDetails}
