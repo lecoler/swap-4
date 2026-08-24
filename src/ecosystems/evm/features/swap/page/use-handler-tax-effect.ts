@@ -52,6 +52,7 @@ function clearHandlerTaxState(input: Pick<UseHandlerTaxEffectInput, 'handlerTaxR
 export interface UseHandlerTaxEffectInput {
   activeSwapMode: SwapMode;
   chainId: number;
+  quoteSide: 'exactIn' | 'exactOut';
   currentQuoteKey: string;
   handlerTaxRunKeyRef: { current: string };
   hasActiveAmount: boolean;
@@ -80,7 +81,13 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
   // Unified 刷新会在写入下一份同币对报价前短暂清空 quoteResult。保留最近
   // routeHash，避免税率结果 -> quote 滑点 -> 清空报价 -> 清空税率的反馈环。
   // chain / 账户 / 币对变化时同步丢弃，绝不跨交易上下文复用。
-  const unifiedTaxContextKey = `${input.chainId}:${walletAccount}:${tokenInAddress}:${tokenOutAddress}`;
+  const unifiedTaxContextKey = [
+    input.chainId,
+    walletAccount,
+    tokenInAddress,
+    tokenOutAddress,
+    input.quoteSide,
+  ].join(':');
   const latestUnifiedTaxRouteRef = useRef({ contextKey: unifiedTaxContextKey, routeHash: '' });
   if (latestUnifiedTaxRouteRef.current.contextKey !== unifiedTaxContextKey) {
     latestUnifiedTaxRouteRef.current = { contextKey: unifiedTaxContextKey, routeHash: '' };
@@ -141,6 +148,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       current.wallet?.account?.toLowerCase() ?? '',
       current.tokenIn.address.toLowerCase(),
       current.tokenOut.address.toLowerCase(),
+      current.quoteSide,
       `routefi-init:${current.selectionTaxRoutesKey}`,
       unifiedV7 ? currentRawQuote.executionPlan.mainRoute.routeHash.toLowerCase() : '',
     ].join(':');
@@ -196,6 +204,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     input.activeSwapMode,
     input.selectionTaxRoutesKey,
     input.selectionTaxRoutesReadyKey,
+    input.quoteSide,
     tokenInAddress,
     tokenOutAddress,
     stableUnifiedRouteHash,

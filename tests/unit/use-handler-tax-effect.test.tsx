@@ -41,6 +41,7 @@ function HandlerTaxHarness(props: {
   quoteNonce: number;
   commonPair?: boolean;
   quoteAbsent?: boolean;
+  quoteSide?: 'exactIn' | 'exactOut';
   unifiedRouteHash?: `0x${string}`;
 }) {
   const [loading, setLoading] = useState(false);
@@ -58,16 +59,18 @@ function HandlerTaxHarness(props: {
       raw: props.unifiedRouteHash
         ? {
             kind: 'unified-single-plan-v7',
+            quoteSide: props.quoteSide ?? 'exactIn',
             executionPlan: { mainRoute: { routeHash: props.unifiedRouteHash } },
           }
         : { quoteNonce: props.quoteNonce },
     }),
-    [props.quoteNonce, props.unifiedRouteHash, tokenOut.address],
+    [props.quoteNonce, props.quoteSide, props.unifiedRouteHash, tokenOut.address],
   );
 
   useHandlerTaxEffect({
     activeSwapMode: 'routefi',
     chainId: 56,
+    quoteSide: props.quoteSide ?? 'exactIn',
     currentQuoteKey: 'quote-key',
     handlerTaxRunKeyRef: runKeyRef,
     hasActiveAmount: true,
@@ -168,6 +171,28 @@ describe('useHandlerTaxEffect', () => {
     expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
 
     rerender(<HandlerTaxHarness quoteNonce={2} unifiedRouteHash={routeB} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+    });
+
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('re-runs Unified V7 tax simulation when the user switches to Exact Output on the same route', async () => {
+    const route = `0x${'5'.repeat(64)}` as const;
+    const { rerender } = render(
+      <HandlerTaxHarness quoteNonce={1} quoteSide="exactIn" unifiedRouteHash={route} />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
+      await Promise.resolve();
+    });
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
+
+    rerender(<HandlerTaxHarness quoteNonce={2} quoteSide="exactOut" unifiedRouteHash={route} />);
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
       await Promise.resolve();

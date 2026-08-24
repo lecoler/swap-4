@@ -162,16 +162,17 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 
 ### 5.3 UnifiedTaxSimulatorV1
 
-职责：只计算普通币/子母币 A→B Exact Input 综合路径中 V7 未覆盖的额外税率残差；另保留单币转账税方法供后续功能使用。内盘不调用本合约。
+职责：合约只执行普通币/子母币 A→B Exact Input 综合路径并计算 V7 未覆盖的额外税率残差；前端处于 Exact Output 时，先把当前同一路线规范化为 Exact Input probe 后再调用本合约。另保留单币转账税方法供后续功能使用。内盘不调用本合约。
 
 路径税流程：
 
 1. BSC 固定样本资金为 `0.001 BNB`。
 2. A 为 WBNB 时直接 `deposit()` 包装；A 为其他代币时内部执行 BNB→A V7 报价和交易。
-3. 使用前端传入的 A→B seed plan 调用 `quoteCachedExactInputV7`，只要求路线 hash 一致，不复用用户 amountIn。
-4. 以 Simulator 自身为 payer/recipient 执行 A→B。
-5. 对比 `expectedUserAmountOut` 与实际余额增量，计算综合路径未覆盖残差。
-6. 整个调用通过自定义 error 回滚并携带结果，链上资金和授权状态不发生变化。
+3. Exact Input 直接使用当前 A→B execution plan；Exact Output 则以前端报价的 `requiredAmountIn` 和 execution plan 调用 QuoteFacade `quoteCachedExactInputV7`，只接受 route hash 不变且输出有效的 Exact Input probe。该 probe 失败时本轮 Simulator 结果不可用，不得把 Exact Output plan 伪装成 Exact Input。
+4. Simulator 使用上述 Exact Input seed plan 在合约内部再次调用 `quoteCachedExactInputV7`，只要求路线 hash 一致，不复用用户原始 amountIn。
+5. 以 Simulator 自身为 payer/recipient 执行 A→B。
+6. 对比 `expectedUserAmountOut` 与实际余额增量，计算综合路径未覆盖残差。
+7. 整个调用通过自定义 error 回滚并携带结果，链上资金和授权状态不发生变化。
 
 转账税流程：内部获得 A 后，取 10% 样本转给当前连接钱包 recipient，按余额差计算税率，随后同样回滚。该结果本轮 UI 不使用。
 
@@ -225,6 +226,7 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 ### 6.2 报价、税率与错误
 
 - 普通/子母币税率行只显示残差百分比，不重复显示 `TokenIn→TokenOut`。
+- 用户编辑接收框进入 Exact Output 时，税率调度身份必须包含 quote side，禁止保留同币对、同路线先前 Exact Input 的旧显示；后台按当前 `requiredAmountIn` 对相同 route 调用 `quoteCachedExactInputV7` 生成 Exact Input probe，再交给 Simulator。probe 或 Simulator 不可用时才显示不可用状态，不得因 Exact Output 本身跳过测税而留下空值或旧值。
 - 内盘只显示买/卖官方税率；Cheese `tokenType` 3、4 均读取官方 `BUY_TAX_BPS` / `SELL_TAX_BPS`，其他无该 ABI 的模板按既有规则处理。
 - 用户可见预估数量始终来自 V7 的 expected 值；保护值单独展示。
 - V7 税率模拟仅用于自动滑点来源，进行中、超时或失败均不得阻塞点击交易；当前可执行报价有效时直接进入最终 Gas 预估。

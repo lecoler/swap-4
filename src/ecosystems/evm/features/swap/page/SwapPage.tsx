@@ -2243,6 +2243,7 @@ export function SwapPage(props: SwapPageProps) {
         <HandlerTaxEffectHost
           activeSwapMode={activeSwapMode}
           chainId={chainId}
+          quoteSide={editedSide === 'pay' ? 'exactIn' : 'exactOut'}
           currentQuoteKey={currentQuoteKey}
           handlerTaxRunKeyRef={handlerTaxRunKeyRef}
           hasActiveAmount={hasActiveAmount}

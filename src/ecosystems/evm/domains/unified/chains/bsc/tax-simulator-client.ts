@@ -1,4 +1,5 @@
 import {
+  decodeFunctionResult,
   decodeErrorResult,
   encodeFunctionData,
   getAddress,
@@ -10,12 +11,15 @@ import type { Token } from '../../../routefi/types';
 import { createUnifiedQuoteRpcClient } from '../../core/rpc-client';
 import type {
   UnifiedChildRoutingHint,
+  UnifiedExactInputRequest,
+  UnifiedExactOutputPlan,
   UnifiedExecutionPlan,
   UnifiedV7RawQuote,
 } from '../../core/types';
 import type { RouteFiOnchainRoute as UnifiedRoute } from '../../../routefi/onchain/types';
 import { BSC_UNIFIED_TAX_SIMULATOR_V1_ABI } from './helper-abi';
 import { BSC_UNIFIED_V7_PROFILE } from './profile';
+import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../versions/single-plan-v7/abi';
 import {
   buildUnifiedSimulatorEvidenceKey,
   readUnifiedSimulatorEvidence,
@@ -32,6 +36,7 @@ export interface UnifiedPathTaxEvidence {
 }
 
 const ZERO_HASH = `0x${'0'.repeat(64)}` as Hex;
+const TAX_PROBE_QUOTE_GAS = 100_000_000n;
 const EMPTY_ROUTE: UnifiedRoute = { legs: [], poolHopCount: 0, routeHash: ZERO_HASH };
 const EMPTY_PLAN: UnifiedExecutionPlan = {
   mainRoute: EMPTY_ROUTE,
@@ -80,13 +85,58 @@ function revertData(error: unknown): Hex | undefined {
   return undefined;
 }
 
+async function resolvePathSeedPlan(raw: UnifiedV7RawQuote): Promise<UnifiedExecutionPlan | undefined> {
+  if (raw.mode === 'internal') return undefined;
+  if (raw.quoteSide === 'exactIn') return raw.executionPlan;
+  const exactOutputPlan = raw.plan as UnifiedExactOutputPlan;
+  if (
+    !('amountOut' in raw.request)
+    || !('requiredAmountIn' in exactOutputPlan)
+    || exactOutputPlan.requiredAmountIn <= 0n
+  ) return undefined;
+
+  // UnifiedTaxSimulatorV1 始终模拟 Exact Input。用户编辑接收框时，先把
+  // Exact Output 的同一 mainRoute 以实际 requiredAmountIn 重报价成 Exact Input
+  // probe，再交给 Simulator；不得把 Exact Output execution plan 伪装成测税 plan。
+  const request: UnifiedExactInputRequest = {
+    tokenIn: raw.request.tokenIn,
+    tokenOut: raw.request.tokenOut,
+    amountIn: exactOutputPlan.requiredAmountIn,
+    slippageBps: raw.request.slippageBps,
+  };
+  const data = encodeFunctionData({
+    abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as Abi,
+    functionName: 'quoteCachedExactInputV7',
+    args: [request, raw.executionPlan],
+  });
+  const response = await createUnifiedQuoteRpcClient(56).call({
+    to: raw.quoteFacade,
+    data,
+    gas: TAX_PROBE_QUOTE_GAS,
+    batch: false,
+  });
+  if (!response.data || response.data === '0x') return undefined;
+  const [ok, plan] = decodeFunctionResult({
+    abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as Abi,
+    functionName: 'quoteCachedExactInputV7',
+    data: response.data,
+  }) as readonly [boolean, UnifiedExecutionPlan, Hex];
+  if (
+    !ok
+    || plan.expectedUserAmountOut <= 0n
+    || !plan.mainRoute.legs.length
+    || plan.mainRoute.routeHash.toLowerCase() !== raw.executionPlan.mainRoute.routeHash.toLowerCase()
+  ) return undefined;
+  return plan;
+}
+
 export async function simulateBscUnifiedPathTax(input: {
   raw: UnifiedV7RawQuote;
   tokenIn: Token;
   tokenOut: Token;
   account?: `0x${string}`;
 }): Promise<UnifiedPathTaxEvidence | undefined> {
-  if (input.raw.quoteSide !== 'exactIn' || input.raw.mode === 'internal') return undefined;
+  if (input.raw.mode === 'internal') return undefined;
   const cacheIdentity = {
     chainId: 56,
     profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
@@ -98,6 +148,13 @@ export async function simulateBscUnifiedPathTax(input: {
   const cacheKey = buildUnifiedSimulatorEvidenceKey(cacheIdentity);
   const cached = await readUnifiedSimulatorEvidence<UnifiedPathTaxEvidence>(cacheKey, 15_000);
   if (cached) return cached;
+  let pathSeedPlan: UnifiedExecutionPlan | undefined;
+  try {
+    pathSeedPlan = await resolvePathSeedPlan(input.raw);
+  } catch {
+    return undefined;
+  }
+  if (!pathSeedPlan) return undefined;
   const data = encodeFunctionData({
     abi: BSC_UNIFIED_TAX_SIMULATOR_V1_ABI as Abi,
     functionName: 'simulatePathTax',
@@ -110,7 +167,7 @@ export async function simulateBscUnifiedPathTax(input: {
       fundingMode: input.tokenIn.v2Routing ? 1 : 0,
       fundingSeedPlan: EMPTY_PLAN,
       fundingHints: childHints(input.tokenIn),
-      pathSeedPlan: input.raw.executionPlan,
+      pathSeedPlan,
       attemptGasLimit: BSC_UNIFIED_V7_PROFILE.attemptGasLimit,
     }],
   });
