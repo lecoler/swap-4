@@ -34,8 +34,9 @@ const context: QuoteRequestContext = {
   feeMode: 'FROM_INPUT',
 };
 
-function Harness(props: { requestKey: string; submitting?: boolean }): null {
+function Harness(props: { enabled?: boolean; requestKey: string; submitting?: boolean }): null {
   useRouteFiRouteDiscoveryEffect({
+    enabled: props.enabled ?? true,
     activeSwapMode: 'routefi',
     currentQuoteKey: props.requestKey,
     pollingQuoteContext: {
@@ -94,6 +95,12 @@ describe('useRouteFiRouteDiscoveryEffect', () => {
 
   it('does not run route discovery while a transaction is being prepared or sent', async () => {
     render(<Harness requestKey="quote-1" submitting />);
+    await advance(31_000);
+    expect(refreshRouteFiBestRoute).not.toHaveBeenCalled();
+  });
+
+  it('does not register legacy route discovery for a Unified chain', async () => {
+    render(<Harness enabled={false} requestKey="quote-1" />);
     await advance(31_000);
     expect(refreshRouteFiBestRoute).not.toHaveBeenCalled();
   });

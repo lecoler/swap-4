@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-21
+更新时间：2026-08-24
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -13,13 +13,18 @@
 - 当前生产发布范围包含 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 和
   Solana；仓库另已完成 Robinhood（4663）接入实现。七条 EVM 链共享按 Chain ID
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
-- EVM 普通 Swap 使用 RouteFi Onchain V1，生产站点不依赖自建报价或签名
-  后端；静态数据通过内容寻址 JSON 发布。
-- BSC RouteFi 周期报价已消除展示 freshness 到期后的停刷死区：调度器不再因过期重渲染卸载或中止
-  唯一在途 quote，同上下文 stale 报价继续后台刷新。Swap Gas 预估解析到路线/最低到账等
-  `refresh_quote` 动作时，同一提交会话会等待新 executable quote、账户 protection 与 readiness 后重建并
-  最多自动重试一次；通用钱包回滚包装在无有效 reason 和 revert data 时允许公共 RPC 复核，明确业务回滚
-  仍保持 fail closed。
+- BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan V7 接管，其他 EVM 链继续使用各自现有
+  RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。BSC QuoteFacade
+  保持 `0xA662F14536FAA0Ae87BBAD9e3697c8E74E055825`，当前交易与默认授权 Executor 为
+  `0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`，旧 Executor 只进入授权管理供撤销历史额度。
+- BSC Unified 周期报价只使用 V7 自身的 cached quote 与 30 秒 best discovery，不再挂载旧 RouteFi 路径发现。
+  周期报价任务只随 chain、交易模式或 quote identity 变化而替换；readiness 使用独立即时任务且明确跳过报价，
+  quote 结果、动态滑点和 allowance 状态变化不会重建周期任务。周期报价严格在上一次请求完成后按链间隔继续。
+  最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
+- 2026-08-24 使用新 Executor 在 BSC 区块 `117739581` 复核 BNB→酷马子母币样例：
+  `quoteChildExactInputV7` 成功，但最终 `eth_estimateGas` 仍返回
+  `PlanExecutionFailed(Error(string), 0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee)`；
+  子母币入口继续开放并展示真实合约错误，不回退旧交易体系。
 - BSC Cheese 内盘的前端、Handler kind `4`、统一迁移清单和部署前 mock/只读验收已完成；新 Handler
   `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上部署指纹、
   owner、非代理槽、Cheese 六样本和既有池类型回归，随后已固定充值 `0.001 BNB` 并通过真实余额、

@@ -3,7 +3,7 @@
   "chainId": 56,
   "version": "BSC_SINGLE_PLAN_V7",
   "quoteContract": "0xA662F14536FAA0Ae87BBAD9e3697c8E74E055825",
-  "executor": "0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755",
+  "executor": "0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf",
   "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 UTF-8/ASCII 解码；ok=true 时 reason 必须为 bytes32(0)",
   "quoteReasons": {
     "BAD_REQUEST": {

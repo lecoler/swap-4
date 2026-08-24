@@ -68,6 +68,7 @@ import type {
   AccountAwareOutputResolution,
   AccountAwareOutputState,
 } from '../../../domains/routefi/onchain/account-aware-output';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
 import { TokenDialogShell } from '../../../../../shared/components/swap/TokenDialogShell';
 import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
@@ -1225,6 +1226,7 @@ export function SwapPage(props: SwapPageProps) {
   });
 
   useRouteFiRouteDiscoveryEffect({
+    enabled: !isUnifiedSwapRuntime(chainId),
     activeSwapMode,
     currentQuoteKey,
     pollingQuoteContext,
@@ -1638,8 +1640,8 @@ export function SwapPage(props: SwapPageProps) {
       });
       setCurrentQuoteKey(expectedQuoteKey);
     }
-    // 强制让 refresh effect 以最新的 submit phase 和 quote 状态重新注册；旧 handle
-    // 可能在本次 state flush 中被卸载，不能再把唯一一次显式刷新交给它。
+    // 通过独立 revision 唤醒稳定注册的报价任务；任务在执行时读取最新状态，
+    // 避免状态刷新期间替换 scheduler handle 或重复建立报价周期。
     setQuoteRefreshRequestRevision((revision) => revision + 1);
   };
 

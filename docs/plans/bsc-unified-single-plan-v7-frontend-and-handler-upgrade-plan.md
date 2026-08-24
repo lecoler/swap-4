@@ -1,7 +1,7 @@
 # BSC Unified Single Plan V7 升级执行与验收基线
 
 更新时间：2026-08-24
-计划版本：`BSC_SINGLE_PLAN_V7_20260824`
+计划版本：`BSC_SINGLE_PLAN_V7_20260824_R2`
 当前状态：前端、三个辅助合约、部署与本地验证均已完成。子母币交易入口已按确认开放，可由连接钱包的用户走到最终 `eth_estimateGas` 并查看合约错误；“子母币交易 V7 Executor 执行失败”仍是正式生产验收阻断项。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
@@ -57,11 +57,11 @@
 | 角色 | 地址 |
 | --- | --- |
 | QuoteFacade | `0xA662F14536FAA0Ae87BBAD9e3697c8E74E055825` |
-| Executor / 默认 Spender | `0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755` |
+| Executor / 默认 Spender | `0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | 子母币 Router | `0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4` |
 | 内盘 Adapter | `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323` |
-| 历史 Spender | `0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
+| 历史 Spender | `0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755`、`0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
 | FourMeme TokenManager2 | `0x5c952063c7fc8610FFDB798152D69F0B9550762b` |
 
 Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor 和 runtime hash。地址或 ABI 变更必须切换完整 Profile，不能把新旧 plan、calldata、allowance 或缓存混用。
@@ -279,12 +279,13 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 
 ### 子母币 V7 Executor 上游失败
 
-当前生产 Token List 的三组子母币样例均表现为：
+当前生产子母币样例在新版 Executor 上复核仍表现为：
 
 - `quoteChildExactInputV7` 报价成功；
 - 使用返回 plan 调用 V7 Executor 最终 `eth_estimateGas` 失败；
 - 外层错误为 `PlanExecutionFailed`；
-- 内层为 `Error(string)`，failure hash 固定为 `0xc412a252ab27dd03c75f409e26119246d94198012bc9628f43dd71a27eba2e47`；
+- 内层为 `Error(string)`；2026-08-24 在区块 `117739581` 复核 BNB→酷马样例得到 failure hash
+  `0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee`；
 - 将滑点提高到 30% 或把 user min output 降为 1 仍相同，因此不是前端滑点或最小接收值造成。
 
 处理规则：

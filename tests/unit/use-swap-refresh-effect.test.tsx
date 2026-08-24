@@ -28,12 +28,14 @@ const PRICE_TOKEN: Token = {
 };
 
 function Harness(props: {
+  activeSwapMode?: SwapRefreshEffectInput['activeSwapMode'];
   chainId?: number;
   hasPriceWork?: boolean;
   isPreviewFresh?: boolean;
   pendingSwapRefreshRunKeyRef?: { current: string };
   quoteKey?: string;
   quoteRefreshRequestRevision?: number;
+  readinessPrecheckKey?: string;
   refreshDefaultGasPrice?: () => Promise<string | undefined>;
   swapRefreshHandleRef?: { current: RefreshTaskHandle | null };
 }) {
@@ -47,7 +49,7 @@ function Harness(props: {
   const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
   useSwapRefreshEffect({
     activePriceTokens: props.hasPriceWork ? [PRICE_TOKEN] : [],
-    activeSwapMode: 'routefi',
+    activeSwapMode: props.activeSwapMode ?? 'routefi',
     allowanceReadinessKey: '',
     balanceDirtyKey: '',
     baseSlippageBps: 50,
@@ -61,7 +63,7 @@ function Harness(props: {
     quotePollingSubmitting: false,
     quoteRefreshRequestRevision: props.quoteRefreshRequestRevision ?? 0,
     pollingQuoteContext: props.quoteKey ? pollingQuoteContextRef.current : undefined,
-    readinessPrecheckKey: '',
+    readinessPrecheckKey: props.readinessPrecheckKey ?? '',
     status: 'idle',
     tokenPriceKey: props.hasPriceWork ? 'price-work' : '',
     refreshDefaultGasPrice: props.refreshDefaultGasPrice,
@@ -157,7 +159,7 @@ describe('useSwapRefreshEffect default gas refresh', () => {
     expect(task.runImmediately).toBe(true);
   });
 
-  it('delivers an explicit quote refresh to the newly registered task after state changes', () => {
+  it('delivers an explicit quote refresh without replacing the registered task', () => {
     const pendingSwapRefreshRunKeyRef = { current: '' };
     const swapRefreshHandleRef: { current: RefreshTaskHandle | null } = { current: null };
     const handles: Array<RefreshTaskHandle & { runNow: ReturnType<typeof vi.fn> }> = [];
@@ -191,11 +193,32 @@ describe('useSwapRefreshEffect default gas refresh', () => {
       />,
     );
 
-    expect(handles).toHaveLength(2);
-    expect(handles[0]?.unregister).toHaveBeenCalledOnce();
-    expect(handles[0]?.runNow).not.toHaveBeenCalled();
-    expect(handles[1]?.runNow).toHaveBeenCalledOnce();
+    expect(handles).toHaveLength(1);
+    expect(handles[0]?.unregister).not.toHaveBeenCalled();
+    expect(handles[0]?.runNow).toHaveBeenCalledOnce();
     expect(pendingSwapRefreshRunKeyRef.current).toBe('');
+  });
+
+  it('keeps the quote task stable while readiness state changes', () => {
+    const view = render(<Harness quoteKey="quote-key" />);
+
+    expect(schedulerMock.register).toHaveBeenCalledTimes(1);
+    const handle = schedulerMock.register.mock.results[0]?.value as RefreshTaskHandle & {
+      runNow: ReturnType<typeof vi.fn>;
+      unregister: ReturnType<typeof vi.fn>;
+    };
+
+    view.rerender(<Harness quoteKey="quote-key" readinessPrecheckKey="readiness-1" />);
+
+    expect(schedulerMock.register).toHaveBeenCalledTimes(2);
+    const readinessTask = schedulerMock.register.mock.calls[1]?.[0] as RefreshTask;
+    const readinessHandle = schedulerMock.register.mock.results[1]?.value as RefreshTaskHandle & {
+      runNow: ReturnType<typeof vi.fn>;
+    };
+    expect(readinessTask.id).toContain('swap-readiness:56:quote-key:readiness-1');
+    expect(handle.unregister).not.toHaveBeenCalled();
+    expect(handle.runNow).not.toHaveBeenCalled();
+    expect(readinessHandle.runNow).toHaveBeenCalledOnce();
   });
 
   it('does not replace the quote task only because display freshness expires', () => {
@@ -210,5 +233,37 @@ describe('useSwapRefreshEffect default gas refresh', () => {
 
     expect(schedulerMock.register).toHaveBeenCalledTimes(1);
     expect(handle.unregister).not.toHaveBeenCalled();
+  });
+
+  it('replaces the quote task when the executable quote identity changes', () => {
+    const view = render(<Harness quoteKey="quote-key-a" />);
+
+    expect(schedulerMock.register).toHaveBeenCalledTimes(1);
+    const firstTask = schedulerMock.register.mock.calls[0]?.[0] as RefreshTask;
+    const firstHandle = schedulerMock.register.mock.results[0]?.value as RefreshTaskHandle & {
+      unregister: ReturnType<typeof vi.fn>;
+    };
+
+    view.rerender(<Harness quoteKey="quote-key-b" />);
+
+    expect(firstTask.id).toBe('swap-refresh:56:routefi:quote-key-a');
+    expect(firstHandle.unregister).toHaveBeenCalledOnce();
+    expect(schedulerMock.register).toHaveBeenCalledTimes(2);
+    const secondTask = schedulerMock.register.mock.calls[1]?.[0] as RefreshTask;
+    expect(secondTask.id).toBe('swap-refresh:56:routefi:quote-key-b');
+  });
+
+  it('replaces the quote task when route classification changes for the same pair', () => {
+    const view = render(<Harness quoteKey="quote-key" />);
+
+    const firstHandle = schedulerMock.register.mock.results[0]?.value as RefreshTaskHandle & {
+      unregister: ReturnType<typeof vi.fn>;
+    };
+    view.rerender(<Harness activeSwapMode="evm-v2-child" quoteKey="quote-key" />);
+
+    expect(firstHandle.unregister).toHaveBeenCalledOnce();
+    expect(schedulerMock.register).toHaveBeenCalledTimes(2);
+    const secondTask = schedulerMock.register.mock.calls[1]?.[0] as RefreshTask;
+    expect(secondTask.id).toBe('swap-refresh:56:evm-v2-child:quote-key');
   });
 });

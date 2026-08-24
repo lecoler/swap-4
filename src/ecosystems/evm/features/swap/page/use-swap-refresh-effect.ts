@@ -27,59 +27,60 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     || input.refreshDefaultGasPrice
     || input.allowanceContext,
   );
+  const hasQuoteRefreshRegistrationWork = Boolean(
+    input.hasActiveAmount && input.pollingQuoteContext && input.currentQuoteKey,
+  );
+
   useEffect(() => {
-    const hasPendingBalanceDirty = () => Boolean(input.balanceDirtyKey && input.balanceDirtyKeyRef.current !== input.balanceDirtyKey);
-    const hasPendingReadinessPrecheck = () => Boolean(input.readinessPrecheckKey && input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey);
-    const hasAmountRefreshWork = input.hasActiveAmount && Boolean(input.pollingQuoteContext && input.currentQuoteKey);
-    const hasSwapRefreshWork = () => hasAmountRefreshWork || hasPendingBalanceDirty() || hasPendingReadinessPrecheck();
+    if (!input.readinessPrecheckKey) input.readinessPrecheckKeyRef.current = '';
+    if (!input.balanceDirtyKey) input.balanceDirtyKeyRef.current = '';
+  }, [
+    input.balanceDirtyKey,
+    input.balanceDirtyKeyRef,
+    input.readinessPrecheckKey,
+    input.readinessPrecheckKeyRef,
+  ]);
 
-    // quote、授权预检和余额属于交易刷新；Handler 当前价使用下方独立调度器，互不等待。
-    if (!input.readinessPrecheckKey) {
-      input.readinessPrecheckKeyRef.current = '';
-    }
-    if (!input.balanceDirtyKey) {
-      input.balanceDirtyKeyRef.current = '';
-    }
-
-    if (!hasSwapRefreshWork()) return undefined;
+  useEffect(() => {
+    const hasAmountRefreshWork = () => {
+      const current = latestInput.current;
+      return current.hasActiveAmount && Boolean(current.pollingQuoteContext && current.currentQuoteKey);
+    };
+    if (!hasAmountRefreshWork()) return undefined;
 
     let stopped = false;
-    let skipQuoteOnNextRun = false;
     const quoteControllerRef: { current: AbortController | undefined } = { current: undefined };
 
     const runSwapRefresh = async () => {
       try {
         const runtime = await loadSwapRefreshRuntime();
         if (stopped) return;
-        const skipQuote = skipQuoteOnNextRun;
-        skipQuoteOnNextRun = false;
-        await runtime.runSwapRefreshRuntime(input, {
+        await runtime.runSwapRefreshRuntime(latestInput.current, {
           isStopped: () => stopped,
           quoteControllerRef,
-        }, { skipQuote });
+        }, { skipReadiness: true });
       } catch {
-        input.setQuotePollingActive(false);
+        latestInput.current.setQuotePollingActive(false);
       }
     };
 
     const handle = globalRefreshScheduler.register({
-      id: `swap-refresh:${input.chainId}:${input.currentQuoteKey || 'no-quote'}`,
+      id: `swap-refresh:${input.chainId}:${input.activeSwapMode}:${input.currentQuoteKey}`,
       intervalMs: getChainRefreshIntervalMs(input.chainId),
       run: runSwapRefresh,
-      enabled: hasSwapRefreshWork,
+      enabled: hasAmountRefreshWork,
       visibleOnly: true,
       runImmediately: false,
       skipIfInFlight: true,
-      dependencyKey: () =>
-        `${input.currentQuoteKey}:${input.hasActiveAmount}:${input.allowanceReadinessKey}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}:${input.quoteRefreshRequestRevision}:${input.latestAccountAwareOutputIdentityRef.current}`,
+      dependencyKey: () => {
+        const current = latestInput.current;
+        return `${current.chainId}:${current.currentQuoteKey}:${current.activeSwapMode}:${current.hasActiveAmount}`;
+      },
     });
     input.swapRefreshHandleRef.current = handle;
     if (input.currentQuoteKey && input.pendingSwapRefreshRunKeyRef.current === input.currentQuoteKey) {
       input.pendingSwapRefreshRunKeyRef.current = '';
       // 输入 debounce 到期但任务尚未注册时，注册完成后立即补跑首个 swap-refresh。
-      handle.runNow();
-    } else if (hasPendingReadinessPrecheck()) {
-      skipQuoteOnNextRun = true;
       handle.runNow();
     }
     return () => {
@@ -91,35 +92,71 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     };
   }, [
     input.activeSwapMode,
-    input.accountAwareOutputRequest,
-    input.approvalMode,
-    input.allowanceReadinessKey,
-    input.baseSlippageBps,
-    input.balanceDirtyKey,
-    input.balanceDirtyKeyRef,
     input.chainId,
     input.currentQuoteKey,
-    input.estimatedQuoteActive,
-    input.hasActiveAmount,
-    input.internalModeInitKey,
-    input.internalModeInitState,
-    input.latestSwapAsyncContextRef,
-    input.latestSwapStatusRef,
-    input.submitAttemptRef,
+    hasQuoteRefreshRegistrationWork,
     input.pendingSwapRefreshRunKeyRef,
-    input.pollingQuoteContext,
-    input.previewKey,
-    input.quotePollingSubmitting,
-    input.quoteRefreshRequestRevision,
-    input.quoteResult,
-    input.readinessPrecheckKey,
-    input.routeFiRecipient,
-    input.readinessPrecheckKeyRef,
-    input.status,
     input.swapRefreshHandleRef,
-    input.tokenIn,
-    input.tokenOut,
-    input.wallet,
+  ]);
+
+  useEffect(() => {
+    const current = latestInput.current;
+    if (!current.currentQuoteKey
+      || current.pendingSwapRefreshRunKeyRef.current !== current.currentQuoteKey) return;
+    const handle = current.swapRefreshHandleRef.current;
+    if (!handle) return;
+    current.pendingSwapRefreshRunKeyRef.current = '';
+    handle.runNow();
+  }, [input.currentQuoteKey, input.quoteRefreshRequestRevision]);
+
+  useEffect(() => {
+    if (!input.balanceDirtyKey && !input.readinessPrecheckKey) return undefined;
+    const readinessIdentity = `${input.currentQuoteKey}:${input.readinessPrecheckKey}:${input.balanceDirtyKey}`;
+    let stopped = false;
+    const quoteControllerRef: { current: AbortController | undefined } = { current: undefined };
+    const hasReadinessWork = () => {
+      const current = latestInput.current;
+      const currentIdentity = `${current.currentQuoteKey}:${current.readinessPrecheckKey}:${current.balanceDirtyKey}`;
+      return currentIdentity === readinessIdentity && Boolean(
+        (current.balanceDirtyKey && current.balanceDirtyKeyRef.current !== current.balanceDirtyKey)
+        || (current.readinessPrecheckKey
+          && current.readinessPrecheckKeyRef.current !== current.readinessPrecheckKey),
+      );
+    };
+    const runReadinessRefresh = async () => {
+      try {
+        const runtime = await loadSwapRefreshRuntime();
+        if (stopped) return;
+        const current = latestInput.current;
+        if (`${current.currentQuoteKey}:${current.readinessPrecheckKey}:${current.balanceDirtyKey}` !== readinessIdentity) return;
+        await runtime.runSwapRefreshRuntime(latestInput.current, {
+          isStopped: () => stopped,
+          quoteControllerRef,
+        }, { skipQuote: true });
+      } catch {
+        // readiness 失败由各自状态机保持最近可用值或等待下一次上下文变化。
+      }
+    };
+    const handle = globalRefreshScheduler.register({
+      id: `swap-readiness:${input.chainId}:${readinessIdentity}`,
+      intervalMs: getChainRefreshIntervalMs(input.chainId),
+      run: runReadinessRefresh,
+      enabled: hasReadinessWork,
+      visibleOnly: true,
+      runImmediately: false,
+      skipIfInFlight: true,
+      dependencyKey: () => readinessIdentity,
+    });
+    handle.runNow();
+    return () => {
+      stopped = true;
+      handle.unregister();
+    };
+  }, [
+    input.chainId,
+    input.balanceDirtyKey,
+    input.currentQuoteKey,
+    input.readinessPrecheckKey,
   ]);
 
   useEffect(() => {

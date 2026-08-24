@@ -7,6 +7,7 @@ export const ROUTEFI_ROUTE_DISCOVERY_DEBOUNCE_MS = 100;
 export const ROUTEFI_ROUTE_DISCOVERY_INTERVAL_MS = 30_000;
 
 interface RouteFiRouteDiscoveryEffectInput {
+  enabled: boolean;
   activeSwapMode: SwapMode;
   currentQuoteKey: string;
   pollingQuoteContext?: QuoteRequestContext;
@@ -28,7 +29,8 @@ export function useRouteFiRouteDiscoveryEffect(input: RouteFiRouteDiscoveryEffec
   const latestInputRef = useRef(input);
   const handleRef = useRef<ReturnType<typeof globalRefreshScheduler.register> | null>(null);
   latestInputRef.current = input;
-  const enabled = input.activeSwapMode === 'routefi'
+  const enabled = input.enabled
+    && input.activeSwapMode === 'routefi'
     && Boolean(input.currentQuoteKey && input.pollingQuoteContext);
 
   useEffect(() => {
@@ -42,6 +44,7 @@ export function useRouteFiRouteDiscoveryEffect(input: RouteFiRouteDiscoveryEffec
       const latest = latestInputRef.current;
       if (
         stopped
+        || !latest.enabled
         || latest.activeSwapMode !== 'routefi'
         || latest.quotePollingSubmitting
         || !latest.currentQuoteKey
@@ -67,7 +70,8 @@ export function useRouteFiRouteDiscoveryEffect(input: RouteFiRouteDiscoveryEffec
       run,
       enabled: () => {
         const latest = latestInputRef.current;
-        return latest.activeSwapMode === 'routefi'
+        return latest.enabled
+          && latest.activeSwapMode === 'routefi'
           && !latest.quotePollingSubmitting
           && Boolean(latest.currentQuoteKey && latest.pollingQuoteContext)
           && latest.currentQuoteKey === requestKey;

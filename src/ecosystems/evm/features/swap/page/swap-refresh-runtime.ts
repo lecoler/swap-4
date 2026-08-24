@@ -277,7 +277,7 @@ export function canRefreshSwapQuote(
 export async function runSwapRefreshRuntime(
   input: SwapRefreshEffectInput,
   control: SwapRefreshRuntimeControl,
-  options: { skipQuote?: boolean } = {},
+  options: { skipQuote?: boolean; skipReadiness?: boolean } = {},
 ): Promise<void> {
     const quoteCanRefresh = () => canRefreshSwapQuote(input);
 
@@ -854,8 +854,8 @@ export async function runSwapRefreshRuntime(
               : useInternalAggregate
                 ? refreshInternalAggregate()
                 : refreshQuote(),
-          refreshBalancesDirty(),
-          refreshReadinessPrecheck(),
+          options.skipReadiness ? Promise.resolve() : refreshBalancesDirty(),
+          options.skipReadiness ? Promise.resolve() : refreshReadinessPrecheck(),
         ]);
         if (__DEV_EVENT_LOG__) {
           logDevEvent('swap-refresh', 'tick:end', () => ({
