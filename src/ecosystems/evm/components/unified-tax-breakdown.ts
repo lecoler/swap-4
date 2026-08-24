@@ -5,7 +5,6 @@ export interface UnifiedTokenTaxPillsView {
   buyTaxBps?: number;
   sellTaxBps?: number;
   transferTaxBps?: number;
-  transferNotApplicable?: boolean;
   transferLoading?: boolean;
   transferUnavailable?: boolean;
 }
@@ -59,7 +58,6 @@ function buildTokenTaxPills(
     buyTaxBps: goPlus?.buyTaxBps,
     sellTaxBps: goPlus?.sellTaxBps,
     transferTaxBps: transfer?.status === 'ready' ? transfer.transferTaxBps : undefined,
-    transferNotApplicable: transfer?.status === 'not-applicable',
     transferLoading: transfer?.status === 'loading',
     transferUnavailable: transfer?.status === 'unavailable',
   };
@@ -69,7 +67,7 @@ export function hasUnifiedTokenTaxPills(view: UnifiedTokenTaxPillsView): boolean
   return view.buyTaxBps !== undefined
     || view.sellTaxBps !== undefined
     || view.transferTaxBps !== undefined
-    || Boolean(view.transferNotApplicable || view.transferLoading || view.transferUnavailable);
+    || Boolean(view.transferLoading || view.transferUnavailable);
 }
 
 export function buildUnifiedTaxBreakdownView(input: {

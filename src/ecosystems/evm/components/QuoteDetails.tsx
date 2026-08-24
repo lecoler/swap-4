@@ -129,7 +129,6 @@ function TaxPills(props: {
 
 function UnifiedTokenTaxPills(props: { view: UnifiedTokenTaxPillsView }) {
   const showTransfer = props.view.transferTaxBps !== undefined
-    || props.view.transferNotApplicable
     || props.view.transferLoading
     || props.view.transferUnavailable;
   return (
@@ -144,9 +143,7 @@ function UnifiedTokenTaxPills(props: { view: UnifiedTokenTaxPillsView }) {
         <TaxPill
           kind="transfer"
           label={t('Transfer')}
-          value={props.view.transferNotApplicable
-            ? t('Not applicable')
-            : props.view.transferLoading
+          value={props.view.transferLoading
               ? <LoadingInline label={t('Checking tax')} />
               : props.view.transferTaxBps !== undefined
                 ? formatPercentFromBps(props.view.transferTaxBps)

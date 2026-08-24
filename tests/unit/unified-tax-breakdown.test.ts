@@ -64,7 +64,6 @@ describe('Unified tax breakdown view model', () => {
         buyTaxBps: 100,
         sellTaxBps: 300,
         transferTaxBps: 0,
-        transferNotApplicable: false,
         transferLoading: false,
         transferUnavailable: false,
       },
@@ -72,21 +71,26 @@ describe('Unified tax breakdown view model', () => {
         buyTaxBps: 0,
         sellTaxBps: undefined,
         transferTaxBps: undefined,
-        transferNotApplicable: false,
         transferLoading: true,
         transferUnavailable: false,
       },
     });
   });
 
-  it('marks native transfer tax as not applicable without inventing buy or sell tax', () => {
+  it('omits the native-token row when transfer tax is not applicable', () => {
     const view = buildUnifiedTaxBreakdownView({
       tokenInTransfer: { status: 'not-applicable' },
       tokenOutTransfer: { status: 'unavailable' },
     });
-    expect(view.tokenIn).toMatchObject({ transferNotApplicable: true, transferLoading: false });
+    expect(view.tokenIn).toEqual({
+      buyTaxBps: undefined,
+      sellTaxBps: undefined,
+      transferTaxBps: undefined,
+      transferLoading: false,
+      transferUnavailable: false,
+    });
+    expect(hasUnifiedTokenTaxPills(view.tokenIn)).toBe(false);
     expect(view.tokenOut).toMatchObject({
-      transferNotApplicable: false,
       transferLoading: false,
       transferUnavailable: true,
     });
@@ -96,6 +100,7 @@ describe('Unified tax breakdown view model', () => {
     expect(hasUnifiedTokenTaxPills({})).toBe(false);
     expect(hasUnifiedTokenTaxPills({ buyTaxBps: 0 })).toBe(true);
     expect(hasUnifiedTokenTaxPills({ transferTaxBps: 0 })).toBe(true);
+    expect(hasUnifiedTokenTaxPills({ transferLoading: true })).toBe(true);
     expect(hasUnifiedTokenTaxPills({ transferUnavailable: true })).toBe(true);
   });
 });
