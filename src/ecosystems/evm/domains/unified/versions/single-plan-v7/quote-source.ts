@@ -355,17 +355,25 @@ export function selectPreferredUnifiedV7Plan(
 }
 
 function selectPreferredUnifiedV7Candidate(
-  side: QuoteRequestContext['quoteSide'],
+  context: QuoteRequestContext,
   left: UnifiedV7QuoteCandidate,
   right: UnifiedV7QuoteCandidate,
   developmentComparisons: UnifiedV7DiscardedQuoteComparison[],
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
 ): UnifiedExecutionPlan | UnifiedExactOutputPlan {
+  const side = context.quoteSide;
   const selectedPlan = selectPreferredUnifiedV7Plan(side, left.plan, right.plan);
   if (import.meta.env.DEV) {
     const selected = selectedPlan === left.plan ? left : right;
     const discarded = selectedPlan === left.plan ? right : left;
-    developmentComparisons.push({ side, selected, discarded, request });
+    developmentComparisons.push({
+      side,
+      selected,
+      discarded,
+      request,
+      inputToken: context.inputToken,
+      outputToken: context.outputToken,
+    });
   }
   return selectedPlan;
 }
@@ -442,7 +450,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
             assertQuoteRequestActive(options, cacheRequest);
             assertPlan(context, discovered);
             plan = selectPreferredUnifiedV7Candidate(
-              context.quoteSide,
+              context,
               { label: 'quoteCached 返回的新路径', plan },
               { label: 'V7 best discovery', plan: discovered },
               developmentComparisons,
@@ -483,7 +491,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       bestDiscoveredAt = rediscoveredAt;
       if (cachedOutcome.status === 'fulfilled' && discoveredOutcome.status === 'fulfilled') {
         plan = selectPreferredUnifiedV7Candidate(
-          context.quoteSide,
+          context,
           { label: '缓存固定路径', plan: cachedOutcome.value },
           { label: 'V7 best discovery', plan: discoveredOutcome.value },
           developmentComparisons,
@@ -527,7 +535,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
           assertQuoteRequestActive(options, cacheRequest);
           assertPlan(context, discovered);
           plan = selectPreferredUnifiedV7Candidate(
-            context.quoteSide,
+            context,
             { label: 'quoteCached 滑点保护路径', plan },
             { label: 'V7 best discovery', plan: discovered },
             developmentComparisons,
@@ -560,7 +568,6 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     }, { request: cacheRequest });
     if (cacheWrite !== 'committed') throw new DOMException('Aborted', 'AbortError');
     assertQuoteRequestActive(options, cacheRequest);
-    let developmentDiagnostic: string | undefined;
     if (import.meta.env.DEV) {
       const {
         buildUnifiedV7DiscardedQuoteDiagnostic,
@@ -570,7 +577,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
         .map(buildUnifiedV7DiscardedQuoteDiagnostic)
         .filter((message): message is string => Boolean(message))
         .join('\n\n') || undefined;
-      developmentDiagnostic = retainUnifiedV7DevelopmentDiagnostic(cacheRequest.key, nextDiagnostic);
+      retainUnifiedV7DevelopmentDiagnostic(cacheRequest.key, nextDiagnostic);
     }
     const result = buildResult(
       context,
@@ -581,9 +588,6 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       visibleSlippageBps,
       internalDetails,
     );
-    if (import.meta.env.DEV && developmentDiagnostic) {
-      result.developmentDiagnostic = developmentDiagnostic;
-    }
     return result;
   }
 }
