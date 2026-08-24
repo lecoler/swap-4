@@ -153,18 +153,35 @@ export function resolveSwapCtaModel(input: {
   if (postApprovalReadinessActive) {
     return { layout: 'single', action: baseAction };
   }
-  const independentApproval = Boolean(
+  const approvalApplicable = Boolean(
     input.action.tokenIn
     && input.action.tokenIn.address.toLowerCase() !== ZERO_ADDRESS
-    && input.allowanceFlowEnabled
-    && !input.gasSavingEnabled,
+    && input.allowanceFlowEnabled,
   );
+  const independentApproval = approvalApplicable && !input.gasSavingEnabled;
   const formAllowsApproval = baseAction.kind !== 'connectWallet'
     && (baseAction.kind !== 'blocked' || baseAction.reason === 'allowanceChecking')
     && baseAction.kind !== 'batchSubmitting'
     && baseAction.kind !== 'swapSubmitting'
     && (baseAction.kind !== 'preparing' || approvalIntentActive)
     && (baseAction.kind !== 'failed' || approvalIntentActive);
+
+  if (
+    approvalApplicable
+    && input.approval.kind === 'checking'
+    && baseAction.kind === 'submitIntent'
+  ) {
+    return {
+      layout: 'single',
+      action: {
+        kind: 'blocked',
+        reason: 'allowanceChecking',
+        label: input.action.text.allowanceChecking,
+        disabled: true,
+        warning: baseAction.warning,
+      },
+    };
+  }
 
   if (
     independentApproval

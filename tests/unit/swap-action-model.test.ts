@@ -35,6 +35,7 @@ const text = {
   tradingUnavailable: 'Unavailable',
   rateLimited: 'Too many requests',
   error: 'Quote failed',
+  allowanceChecking: 'Checking approval',
 };
 
 function readyInput(overrides: Partial<SwapActionInput> = {}): SwapActionInput {
@@ -104,9 +105,20 @@ describe('resolveSwapAction', () => {
     }))).toMatchObject({ kind: 'submitIntent', disabled: false });
   });
 
-  it('keeps a confirmed display quote actionable while allowance readiness resolves', () => {
+  it('blocks submit while allowance readiness resolves', () => {
     expect(resolveSwapAction(readyInput({
       allowanceReady: false,
+    }))).toMatchObject({
+      kind: 'blocked',
+      reason: 'allowanceChecking',
+      label: 'Checking approval',
+      disabled: true,
+    });
+  });
+
+  it('keeps native or non-allowance trades actionable when allowance readiness does not apply', () => {
+    expect(resolveSwapAction(readyInput({
+      allowanceReady: undefined,
     }))).toMatchObject({ kind: 'submitIntent', label: 'Swap', disabled: false });
   });
 
@@ -141,7 +153,13 @@ describe('resolveSwapAction', () => {
     expect(resolveSwapAction(readyInput({
       warning: 3,
       allowanceReady: false,
-    }))).toMatchObject({ kind: 'submitIntent', label: 'Swap', disabled: false, warning: true });
+    }))).toMatchObject({
+      kind: 'blocked',
+      reason: 'allowanceChecking',
+      label: 'Checking approval',
+      disabled: true,
+      warning: true,
+    });
     expect(resolveSwapAction(readyInput({
       warning: 3,
       submitAttemptPhase: 'waitingDependencies',
@@ -338,6 +356,48 @@ describe('resolveSwapCtaModel', () => {
         approval: { kind: 'checking' },
         trade: { kind: 'blocked' },
       },
+    });
+  });
+
+  it('keeps an ERC-20 trade blocked until its amount-specific approval decision is ready', () => {
+    expect(resolveSwapCtaModel({
+      action: readyInput({ allowanceReady: true }),
+      approval: { kind: 'checking' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
+    })).toMatchObject({
+      layout: 'single',
+      action: {
+        kind: 'blocked',
+        reason: 'allowanceChecking',
+        label: 'Checking approval',
+      },
+    });
+  });
+
+  it('also waits for the approval decision before an atomic approval batch', () => {
+    expect(resolveSwapCtaModel({
+      action: readyInput({ allowanceReady: true }),
+      approval: { kind: 'checking' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: true,
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'blocked', reason: 'allowanceChecking' },
+    });
+  });
+
+  it('does not apply approval-decision gating to native input', () => {
+    expect(resolveSwapCtaModel({
+      action: readyInput({
+        tokenIn: { ...token, address: '0x0000000000000000000000000000000000000000' },
+      }),
+      approval: { kind: 'checking' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'submitIntent' },
     });
   });
 

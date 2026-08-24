@@ -38,6 +38,7 @@ export interface SwapActionText {
   tradingUnavailable: string;
   rateLimited: string;
   error: string;
+  allowanceChecking: string;
 }
 
 export type SwapBlockReason =
@@ -196,9 +197,14 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
       break;
   }
 
+  if (input.allowanceReady === false) {
+    return blocked('allowanceChecking', input.text.allowanceChecking);
+  }
+
   // Readiness is background work. Once the form and display quote are usable, the
-  // click represents submit intent and the controller waits for balance, allowance,
-  // capability and gas work before it can build or send any transaction.
+  // click represents submit intent and the controller waits for balance, capability
+  // and gas work before it can build or send any transaction. Allowance is excluded:
+  // its decision controls the CTA layout and must resolve before the button is enabled.
   const readinessPending = [
     input.balanceReady,
     input.allowanceReady,

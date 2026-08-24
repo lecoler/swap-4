@@ -56,6 +56,7 @@ import { clearNativeMaxGasBudgetForTests } from '../../src/ecosystems/evm/featur
 import { storeExpertModeEnabled } from '../../src/ecosystems/evm/features/swap/page/expert-mode';
 import { BSC_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/tokens';
 import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
+import * as unifiedChainEngine from '../../src/ecosystems/evm/domains/unified/core/chain-engine';
 import type { AccountAwareOutputRequest } from '../../src/ecosystems/evm/domains/routefi/onchain/account-aware-output';
 import { clearPriceCache } from '../../src/ecosystems/evm/domains/market/price-cache';
 
@@ -66,6 +67,9 @@ const tokenRankingRuntimeMock = vi.hoisted(() => ({
 const tokenBalancePrefetchRuntimeMock = vi.hoisted(() => ({
   prefetch: vi.fn(async () => undefined),
 }));
+const allowancePreloadRuntimeMock = vi.hoisted(() => ({
+  preload: vi.fn(),
+}));
 
 vi.mock('../../src/shared/static-data/token-ranking-runtime', () => ({
   loadCachedActiveTokenRankings: tokenRankingRuntimeMock.loadCached,
@@ -75,6 +79,17 @@ vi.mock('../../src/shared/static-data/token-ranking-runtime', () => ({
 vi.mock('../../src/ecosystems/evm/domains/wallet/token-list-balance-prefetch-runtime', () => ({
   prefetchTokenListBalances: tokenBalancePrefetchRuntimeMock.prefetch,
 }));
+
+vi.mock('../../src/ecosystems/evm/features/swap/page/allowance-preload-runtime', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/features/swap/page/allowance-preload-runtime')>();
+  return {
+    ...actual,
+    preloadOnchainAllowance: async (input: Parameters<typeof actual.preloadOnchainAllowance>[0]) => {
+      allowancePreloadRuntimeMock.preload(input);
+      return actual.preloadOnchainAllowance(input);
+    },
+  };
+});
 
 const handlerTaxMock = vi.hoisted(() => ({
   simulate: vi.fn(),
@@ -807,6 +822,7 @@ describe('SwapPage quote timing', () => {
     tokenRankingRuntimeMock.loadCached.mockReset().mockResolvedValue([]);
     tokenRankingRuntimeMock.load.mockReset().mockResolvedValue([]);
     tokenBalancePrefetchRuntimeMock.prefetch.mockReset().mockResolvedValue(undefined);
+    allowancePreloadRuntimeMock.preload.mockReset();
     clearTxNotifications();
     clearTokenBalanceCache();
     clearSwapAllowanceSnapshots();
@@ -2799,6 +2815,24 @@ describe('SwapPage quote timing', () => {
     await advanceTimersAndFlush(2_400);
 
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
+  });
+
+  it('preloads the Unified fixed-spender allowance before a non-common token pool is classified', async () => {
+    vi.spyOn(unifiedChainEngine, 'isUnifiedSwapRuntime').mockReturnValue(true);
+    saveCustomToken(tokenA);
+    storeTokenSelection(56, tokenA, usdt);
+    vi.stubGlobal('fetch', createFetchMock([tokenA, usdt]));
+
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await flushDynamicImports();
+
+    expect(allowancePreloadRuntimeMock.preload).toHaveBeenCalledWith({
+      chainId: 56,
+      owner: wallet.account,
+      token: tokenA.address,
+    });
+    expect(handlerPoolTypesMock.detect).not.toHaveBeenCalled();
   });
 
   it('feeds a successful account simulation into auto slippage without changing the seed quote key', async () => {

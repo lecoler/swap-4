@@ -81,6 +81,7 @@ export function SwapSubmitAction(props: {
       tradingUnavailable: t('Trading unavailable'),
       rateLimited: t('Too many requests. Try again later.'),
       error: t('Transaction failed. Please retry.'),
+      allowanceChecking: t('Checking approval'),
     },
   };
   const model = resolveSwapCtaModel({
@@ -106,7 +107,13 @@ export function SwapSubmitAction(props: {
     case 'connectWallet':
       return <ConnectWalletButton presentation="swap" label={t('Please connect wallet first')} warning={action.warning} onClick={props.onSubmit} />;
     case 'blocked':
-      return <BlockedSwapButton label={action.label} warning={action.warning} />;
+      return (
+        <BlockedSwapButton
+          label={action.label}
+          warning={action.warning}
+          loading={action.reason === 'allowanceChecking'}
+        />
+      );
     case 'submitIntent':
       return (
         <SubmitIntentButton

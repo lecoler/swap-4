@@ -170,6 +170,22 @@ describe('theme', () => {
     expect(spinnerRule).toContain('border-top-color: var(--accent);');
   });
 
+  it('keeps one fixed CTA stage and uses compositor-friendly approval layout motion', () => {
+    const css = readFileSync(
+      resolve(__dirname, '../../src/ecosystems/evm/features/swap/components/swap-actions.css'),
+      'utf8',
+    );
+    const stageRule = css.match(/\.swap-cta-stage\s*{[^}]+}/)?.[0] ?? '';
+    const childRule = css.match(/\.swap-cta-stage > \.swap-cta,[\s\S]*?\.swap-cta-stage > \.swap-separated-actions\s*{[^}]+}/)?.[0] ?? '';
+    const reducedMotionBlock = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
+
+    expect(stageRule).toContain('min-height: 60px;');
+    expect(stageRule).toContain('position: relative;');
+    expect(childRule).toContain('animation: swapCtaLayoutEnter 180ms ease-out both;');
+    expect(css).toMatch(/@keyframes swapCtaLayoutEnter\s*{[\s\S]*?opacity:[\s\S]*?transform:/);
+    expect(reducedMotionBlock).toMatch(/\.swap-cta-stage > \.swap-cta,[\s\S]*?animation:\s*none;/);
+  });
+
   it('defines a compact themed header action without depending on dialog styles', () => {
     const componentsCss = readStyle('components.css');
     const dialogExtrasCss = readStyle('dialog-extras.css');

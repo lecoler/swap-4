@@ -400,7 +400,7 @@ describe('SwapPanel', () => {
     expect(onSubmit).not.toHaveBeenCalled();
   });
 
-  it('accepts submit intent while background readiness checks are pending', async () => {
+  it('blocks submit while allowance readiness is pending but keeps other readiness checks in the background', async () => {
     const onSubmit = vi.fn();
     render(
       <SwapPanel
@@ -414,6 +414,43 @@ describe('SwapPanel', () => {
         quoteAction={{ status: 'ready' }}
         balanceReady={false}
         allowanceReady={false}
+        approvalState={{ kind: 'checking' }}
+        capabilityReady={false}
+        gasPriceReady={false}
+        onOpenChart={vi.fn()}
+        onPayAmount={vi.fn()}
+        onReceiveAmount={vi.fn()}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={onSubmit}
+      />,
+    );
+
+    const button = await screen.findByRole('button', { name: '检查授权中' }) as HTMLButtonElement;
+    expect(button.disabled).toBe(true);
+    expect(button.getAttribute('aria-busy')).toBe('true');
+    fireEvent.click(button);
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it('keeps submit actionable when allowance is ready and only non-allowance readiness is pending', async () => {
+    const onSubmit = vi.fn();
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token}
+        tokenOut={token}
+        payAmount="1"
+        receiveAmount="2"
+        payBalance="10"
+        walletConnected
+        quoteAction={{ status: 'ready' }}
+        balanceReady={false}
+        allowanceReady
+        approvalState={{ kind: 'satisfied' }}
         capabilityReady={false}
         gasPriceReady={false}
         onOpenChart={vi.fn()}
@@ -690,6 +727,115 @@ describe('SwapPanel', () => {
     expect(document.querySelector('.swap-separated-actions-inline')).toBeTruthy();
     expect(screen.getByRole('button', { name: '请先授权' })).toBeTruthy();
     expect(screen.queryByRole('button', { name: '授权 W' })).toBeNull();
+  });
+
+  it('keeps one CTA stage while approval checking resolves into separate actions', async () => {
+    const commonProps = {
+      chainId: 56,
+      tokenIn: token,
+      tokenOut: token,
+      payAmount: '1',
+      receiveAmount: '2',
+      payBalance: '10',
+      walletConnected: true,
+      quoteAction: { status: 'ready' as const },
+      onPayAmount: vi.fn(),
+      onReceiveAmount: vi.fn(),
+      onSelectPayToken: vi.fn(),
+      onSelectReceiveToken: vi.fn(),
+      onSwitchTokens: vi.fn(),
+      onSettings: vi.fn(),
+      onQuickAmount: vi.fn(),
+      onSubmit: vi.fn(),
+    };
+    const view = render(
+      <SwapPanel
+        {...commonProps}
+        allowanceReady={false}
+        approvalState={{ kind: 'checking' }}
+      />,
+    );
+
+    const stage = await waitFor(() => {
+      const current = document.querySelector('.swap-cta-stage');
+      expect(current).toBeTruthy();
+      return current as HTMLElement;
+    });
+    expect(await screen.findByRole('button', { name: '检查授权中' })).toBeTruthy();
+
+    view.rerender(
+      <SwapPanel
+        {...commonProps}
+        allowanceReady
+        approvalState={{
+          kind: 'required',
+          refreshing: false,
+          plan: {
+            kind: 'approve',
+            strategy: 'direct',
+            status: 'action-required',
+            reason: 'insufficient',
+            currentAllowance: 0n,
+            requiredAmount: 100n,
+            targetAmount: 100n,
+            steps: [{ kind: 'approve', amount: 100n }],
+            approvalAmounts: [100n],
+          },
+        }}
+      />,
+    );
+
+    expect(await screen.findByRole('button', { name: '授权 W' })).toBeTruthy();
+    expect(document.querySelector('.swap-cta-stage')).toBe(stage);
+    expect(stage.querySelector('.swap-separated-actions-inline')).toBeTruthy();
+  });
+
+  it('keeps one CTA stage while approval checking resolves as satisfied', async () => {
+    const onSubmit = vi.fn();
+    const commonProps = {
+      chainId: 56,
+      tokenIn: token,
+      tokenOut: token,
+      payAmount: '1',
+      receiveAmount: '2',
+      payBalance: '10',
+      walletConnected: true,
+      quoteAction: { status: 'ready' as const },
+      onPayAmount: vi.fn(),
+      onReceiveAmount: vi.fn(),
+      onSelectPayToken: vi.fn(),
+      onSelectReceiveToken: vi.fn(),
+      onSwitchTokens: vi.fn(),
+      onSettings: vi.fn(),
+      onQuickAmount: vi.fn(),
+      onSubmit,
+    };
+    const view = render(
+      <SwapPanel
+        {...commonProps}
+        allowanceReady={false}
+        approvalState={{ kind: 'checking' }}
+      />,
+    );
+    const stage = await waitFor(() => {
+      const current = document.querySelector('.swap-cta-stage');
+      expect(current).toBeTruthy();
+      return current as HTMLElement;
+    });
+
+    view.rerender(
+      <SwapPanel
+        {...commonProps}
+        allowanceReady
+        approvalState={{ kind: 'satisfied' }}
+      />,
+    );
+
+    const trade = await screen.findByRole('button', { name: '交易' }) as HTMLButtonElement;
+    expect(document.querySelector('.swap-cta-stage')).toBe(stage);
+    expect(trade.disabled).toBe(false);
+    fireEvent.click(trade);
+    expect(onSubmit).toHaveBeenCalledOnce();
   });
 
   it.each([

@@ -39,6 +39,10 @@
   `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
 - 普通币与子母币“总税率”使用来源胶囊：真实账户动态模拟为绿色、Simulator 为蓝色、第三方兜底为橙色、
   全部自动来源失败为红色，手动模式为中性灰；来源只控制展示，不反向修改报价、滑点或交易参数。
+- EVM Swap 授权 CTA 已改为提前决策：Unified 固定 spender 在选中 ERC-20 后即预载 allowance，当前金额的
+  授权计划未完成前保持单一禁用/loading 的“检查授权中”，完成后在同一个固定高度 CTA 容器内切换为交易或
+  分步授权布局，不再等用户点击交易后突变。切换采用 180ms opacity/transform 动画并遵守减少动态效果；原生币、
+  其他后台余额/Gas/钱包能力等待及尚未迁移 EVM 链的 mode/pool 预载规则保持原行为。
 - 2026-08-24 切换当前 r4 QuoteFacade / Executor 后重新运行 BNB→ZUZU 子母币只读样例，
   `quoteChildExactInputV7` 当前直接返回 `CHILD_SPECIAL_OPERATOR_REQUIRED`，因此无法继续构建最终
   Executor `eth_estimateGas`。旧 r3 合约曾出现的 `PlanExecutionFailed`、`NO_CHILD_ROUTE` 仅作为历史

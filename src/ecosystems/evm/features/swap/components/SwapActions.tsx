@@ -3,6 +3,7 @@ import type { SwapActionInput } from '../tx/swap-action-model';
 import { PriceImpactRiskCard } from './PriceImpactRiskCard';
 import type { SwapPanelProps } from './SwapPanel';
 import { SwapSubmitAction } from './submit/SwapSubmitAction';
+import './swap-actions.css';
 
 type SwapActionsProps =
   | { panelProps: SwapPanelProps }

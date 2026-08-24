@@ -108,7 +108,6 @@ import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
 import {
   resolveSwapAllowanceContext,
   resolveSwapAllowanceReadinessKey,
-  shouldPreloadOnchainAllowance,
 } from './swap-allowance-readiness';
 import { resolveSwapSubmitCapabilityReady } from './swap-submit-capability';
 import {
@@ -1531,20 +1530,21 @@ export function SwapPage(props: SwapPageProps) {
   });
 
   useEffect(() => {
-    const allowanceContext = {
-      activeSwapMode,
-      owner: wallet?.account,
-      token: tokenIn,
-      onchainEnabled: isStandardOnchainSwapEnabled(chainId),
-      selectionPoolTypeKey,
-      selectionPoolKindReadyKey,
-    };
-    if (!shouldPreloadOnchainAllowance(allowanceContext)) return;
+    if (
+      !wallet
+      || !tokenIn
+      || tokenIn.address.toLowerCase() === ZERO_ADDRESS
+      || !isStandardOnchainSwapEnabled(chainId)
+      || (!unifiedRuntime && (
+        !isStandardOnchainSwapMode(activeSwapMode)
+        || selectionPoolKindReadyKey !== selectionPoolTypeKey
+      ))
+    ) return;
     void loadAllowancePreloadRuntime()
       .then((runtime) => runtime.preloadOnchainAllowance({
         chainId,
-        owner: allowanceContext.owner,
-        token: allowanceContext.token.address,
+        owner: wallet.account,
+        token: tokenIn.address,
       }))
       .catch(() => undefined);
   }, [activeSwapMode, chainId, selectionPoolKindReadyKey, selectionPoolTypeKey, tokenIn, wallet?.account]);
@@ -1772,7 +1772,10 @@ export function SwapPage(props: SwapPageProps) {
     hasActiveAmount
     && isStandardOnchainSwapMode(activeSwapMode),
   );
-  const approvalUiContextKey = currentQuoteKey && !nativeWrapSelection && allowanceReadinessKey
+  const approvalUiContextKey = currentQuoteKey
+    && !nativeWrapSelection
+    && finalQuote?.needApprove !== false
+    && allowanceReadinessKey
     ? currentQuoteKey + approvalMode + allowanceReadinessKey
     : '';
   const approvalState = useSwapApprovalUiState(

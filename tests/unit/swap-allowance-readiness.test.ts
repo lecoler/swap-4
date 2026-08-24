@@ -64,6 +64,22 @@ describe('swap allowance readiness key', () => {
     expect(shouldPreloadOnchainAllowance({ ...base, selectionPoolKindReadyKey: '' })).toBe(false);
   });
 
+  it('preloads a Unified profile spender before pool classification completes', () => {
+    const base = {
+      activeSwapMode: 'fourmeme' as const,
+      owner,
+      token,
+      onchainEnabled: true,
+      unified: true,
+      selectionPoolTypeKey: '56:pool',
+      selectionPoolKindReadyKey: '',
+    };
+
+    expect(shouldPreloadOnchainAllowance(base)).toBe(true);
+    expect(shouldPreloadOnchainAllowance({ ...base, unified: false })).toBe(false);
+    expect(shouldPreloadOnchainAllowance({ ...base, owner: undefined })).toBe(false);
+  });
+
   it('stays stable when only the quote amount and request key change', () => {
     const first = buildSwapAllowanceReadinessKey({ chainId: 56, owner, token, quote: quote('1') });
     const second = buildSwapAllowanceReadinessKey({ chainId: 56, owner, token, quote: quote('2') });

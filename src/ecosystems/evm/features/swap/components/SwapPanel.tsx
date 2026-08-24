@@ -193,7 +193,7 @@ export function SwapPanel(props: SwapPanelProps) {
         onTokenIntent: props.onTokenSelectorIntent,
         onOpenRisk: props.onOpenRisk ? () => props.onOpenRisk?.('out') : undefined,
       }}
-      submitAction={submitAction}
+      submitAction={<div className="swap-cta-stage">{submitAction}</div>}
       recipientField={props.recipientField}
       error={props.quoteBlockingMessage ? undefined : props.error}
       details={props.details}

@@ -52,6 +52,7 @@ interface OnchainAllowancePreloadContext {
   owner?: Address;
   token?: Token;
   onchainEnabled: boolean;
+  unified?: boolean;
   selectionPoolTypeKey: string;
   selectionPoolKindReadyKey: string;
 }
@@ -63,9 +64,11 @@ export function shouldPreloadOnchainAllowance(
     input.owner
     && input.token
     && input.token.address.toLowerCase() !== ZERO_ADDRESS
-    && isStandardOnchainSwapMode(input.activeSwapMode)
     && input.onchainEnabled
-    && input.selectionPoolKindReadyKey === input.selectionPoolTypeKey,
+    && (input.unified || (
+      isStandardOnchainSwapMode(input.activeSwapMode)
+      && input.selectionPoolKindReadyKey === input.selectionPoolTypeKey
+    )),
   );
 }
 
