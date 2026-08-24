@@ -36,6 +36,11 @@ import type {
   InternalSettlementPreferenceState,
 } from './swap-page-types';
 import type { BscInternalAggregatorProfile } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
+import {
+  BSC_UNIFIED_V7_PROFILE,
+  isBscUnifiedV7Chain,
+} from '../../../domains/unified/chains/bsc/profile';
+import { bindBscUnifiedV7InternalIntent } from '../../../domains/unified/chains/bsc/internal-intent';
 
 export interface InternalModeInitEffectInput {
   activeInternalMatch?: InternalPoolMatch;
@@ -91,13 +96,17 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           ? await import('../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent')
           : undefined;
         if (cancelled) return;
-        const aggregatorApprovalSpender = aggregatorIntentRuntime && aggregatorProfile?.enabled
-          ? aggregatorIntentRuntime.resolveBscInternalAggregatorApprovalSpender({
+        const unifiedRuntime = isBscUnifiedV7Chain(input.chainId)
+          && Boolean(aggregatorProfile?.enabled);
+        const aggregatorApprovalSpender = unifiedRuntime
+          ? BSC_UNIFIED_V7_PROFILE.executor
+          : aggregatorIntentRuntime && aggregatorProfile?.enabled
+            ? aggregatorIntentRuntime.resolveBscInternalAggregatorApprovalSpender({
               profile: aggregatorProfile as BscInternalAggregatorProfile,
               kind: match.kind,
               direction: match.isSell ? 'sell' : 'buy',
             })
-          : undefined;
+            : undefined;
         let plan;
         if (loadedMode.kind === 'fourmeme') {
           plan = loadedMode.module.buildFourMemeInitPlan({
@@ -312,6 +321,9 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
               quoteSide: input.quoteSide,
               openFourAntiSniperEnabled: openFourRuntime?.antiSniperEnabled,
             });
+            if (aggregatorIntent && unifiedRuntime) {
+              aggregatorIntent = bindBscUnifiedV7InternalIntent(aggregatorIntent);
+            }
           } catch (aggregatorError) {
             if (!(aggregatorError instanceof Error)
               || aggregatorError.message !== 'BSC_INTERNAL_AGGREGATOR_OPENFOUR_PROOF_REQUIRED') {

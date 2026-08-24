@@ -24,10 +24,19 @@
   不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
+- BSC Unified 当前 V7 Profile revision 为 `bsc-single-plan-v7-20260824-r3`。普通币、子母币及内盘的
+  QuoteFacade、Executor、新授权 Spender 与 Adapter 身份均在进入 Unified runtime 时绑定当前 Profile；
+  旧内盘聚合地址只保留在 legacy/test 与历史授权撤销范围，不再进入 BSC Unified 新报价、授权或交易。
+  内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
+  `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
 - 2026-08-24 使用新 Executor 在 BSC 区块 `117739581` 复核 BNB→酷马子母币样例：
   `quoteChildExactInputV7` 成功，但最终 `eth_estimateGas` 仍返回
   `PlanExecutionFailed(Error(string), 0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee)`；
   子母币入口继续开放并展示真实合约错误，不回退旧交易体系。
+- 2026-08-24 修复直接子母币 hint 把交易端点母币误删的问题。子币
+  `0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72` 与母币
+  `0x671ECbCb89EE3F85E2199294E723D309d98C4444` 双向报价已不再返回 `BAD_CHILD_HINT`，但当前
+  QuoteFacade 继续返回 `NO_CHILD_ROUTE`；同一 Router 可读到直接池双向流动性，剩余问题归属 V7 合约寻路。
 - BSC Cheese 内盘的前端、Handler kind `4`、统一迁移清单和部署前 mock/只读验收已完成；新 Handler
   `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上部署指纹、
   owner、非代理槽、Cheese 六样本和既有池类型回归，随后已固定充值 `0.001 BNB` 并通过真实余额、

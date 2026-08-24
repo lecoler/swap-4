@@ -4,7 +4,7 @@ export const BSC_UNIFIED_V7_PROFILE = {
   chainId: 56,
   protocolFamily: 'unified',
   protocolVersion: 'single-plan-v7',
-  profileRevision: 'bsc-single-plan-v7-20260824-r2',
+  profileRevision: 'bsc-single-plan-v7-20260824-r3',
   abiAdapterRevision: 'single-plan-v7-r1',
   quoteFacade: '0xA662F14536FAA0Ae87BBAD9e3697c8E74E055825' as Address,
   executor: '0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf' as Address,

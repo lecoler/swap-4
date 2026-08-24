@@ -1,6 +1,6 @@
 import type { InternalTokenTaxRates } from './internal-token-tax';
 
-const CHEESE_TAX_TOKEN_TYPE = 3;
+const CHEESE_TAX_TOKEN_TYPES = new Set([3, 4]);
 const MAX_TAX_BPS = 10_000;
 
 export const cheeseTokenTaxAbi = [
@@ -29,7 +29,7 @@ function toTaxBps(value: unknown): number | null {
 }
 
 export function isCheeseTaxTokenType(tokenType: number): boolean {
-  return tokenType === CHEESE_TAX_TOKEN_TYPE;
+  return CHEESE_TAX_TOKEN_TYPES.has(tokenType);
 }
 
 export function resolveCheeseTokenTaxRates(input: {

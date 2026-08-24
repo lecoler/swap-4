@@ -12,8 +12,15 @@ import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../../route
 import { createRouteFiQuoteRpcClient } from '../../../routefi/onchain/quote-rpc-client';
 import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../../../routefi/onchain/protocol-label';
 import { routeFiVenueKey } from '../../../routefi/onchain/protocol-label';
-import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from '../../../quotes/quote-source';
+import type {
+  InternalQuoteDetails,
+  QuoteRequestContext,
+  QuoteRequestOptions,
+  QuoteResult,
+  QuoteSource,
+} from '../../../quotes/quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../../../quotes/quote-source';
+import { loadBscInternalAggregatorDetails } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-details';
 import {
   deleteUnifiedRouteCache,
   getUnifiedRouteCache,
@@ -131,24 +138,65 @@ async function callQuote<T>(functionName: string, args: readonly unknown[]): Pro
 export function buildUnifiedV7ChildHints(
   context: Pick<QuoteRequestContext, 'inputToken' | 'outputToken'>,
 ): UnifiedChildRoutingHint[] {
-  const excluded = new Set([
-    ZERO_ADDRESS,
-    context.inputToken.address.toLowerCase(),
-    context.outputToken.address.toLowerCase(),
-  ]);
   return [context.inputToken, context.outputToken]
     .filter((token) => token.v2Routing)
     .slice(0, 2)
-    .map((token) => ({
-      childToken: getAddress(token.address),
-      router: getAddress(token.v2Routing!.routerAddress),
-      // V7 的 baseTokens 表示该子币对应的母币候选，不是通用路由桥接币列表。
-      // 混入 WBNB/USDT 等常用币会使 quoteChildExact* 直接返回 CHILD_PAIR_MISSING。
-      baseTokens: [...new Map(token.v2Routing!.additionalBaseAddresses
-        .map((address) => getAddress(address))
-        .filter((address) => !excluded.has(address.toLowerCase()))
-        .map((address) => [address.toLowerCase(), address] as const)).values()].slice(0, 8),
-    }));
+    .map((token) => {
+      const childAddress = token.address.toLowerCase();
+      return {
+        childToken: getAddress(token.address),
+        router: getAddress(token.v2Routing!.routerAddress),
+        // V7 的 baseTokens 是该子币配置的母币候选。母币本身可以是当前交易端点，
+        // 因此这里只排除 native sentinel 和子币自己，不能把 tokenIn/tokenOut 一并排除。
+        baseTokens: [...new Map(token.v2Routing!.additionalBaseAddresses
+          .map((address) => getAddress(address))
+          .filter((address) => address.toLowerCase() !== ZERO_ADDRESS
+            && address.toLowerCase() !== childAddress)
+          .map((address) => [address.toLowerCase(), address] as const)).values()].slice(0, 8),
+      };
+    });
+}
+
+function fallbackInternalDetails(context: QuoteRequestContext): InternalQuoteDetails | undefined {
+  const intent = context.internalAggregatorIntent;
+  if (!intent) return undefined;
+  const mainToken = intent.direction === 'sell' ? context.inputToken : context.outputToken;
+  const raisedToken = [context.inputToken, context.outputToken]
+    .find((token) => token.address.toLowerCase() === intent.actualRaisedTokenAddress.toLowerCase());
+  return {
+    kind: intent.kind,
+    availableSymbol: mainToken.symbol,
+    availableTokenAddress: intent.mainTokenAddress,
+    raisedSymbol: raisedToken?.symbol,
+    raisedTokenAddress: intent.actualRaisedTokenAddress,
+  };
+}
+
+async function loadUnifiedV7InternalDetails(
+  context: QuoteRequestContext,
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+): Promise<InternalQuoteDetails | undefined> {
+  const intent = context.internalAggregatorIntent;
+  if (!intent || context.quoteSide !== 'exactIn') return undefined;
+  const amountIn = (request as UnifiedExactInputRequest).amountIn;
+  try {
+    return await loadBscInternalAggregatorDetails({
+      context,
+      match: {
+        kind: intent.kind,
+        mainTokenAddress: intent.mainTokenAddress,
+        raisedTokenAddress: intent.actualRaisedTokenAddress,
+        isSell: intent.direction === 'sell',
+      },
+      intent,
+      internalAmountIn: amountIn,
+      // 只有 OpenFour 的展示费率依赖此样本值；主报价和执行始终仍由 V7 plan 决定。
+      settlementAmountIn: Promise.resolve(amountIn),
+    });
+  } catch {
+    // 详情读取失败不能把已经成功的 Unified 报价降级成普通币模式。
+    return fallbackInternalDetails(context);
+  }
 }
 
 function requestFor(context: QuoteRequestContext): UnifiedExactInputRequest | UnifiedExactOutputRequest {
@@ -302,6 +350,9 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const mode = modeFor(context);
     const request = requestFor(context);
+    const internalDetailsPromise = mode === 'internal'
+      ? loadUnifiedV7InternalDetails(context, request)
+      : Promise.resolve(undefined);
     const identity = identityFor(context, mode);
     const cached = await getUnifiedRouteCache(identity);
     let plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
@@ -342,7 +393,16 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       lastPriceBestDiscoveredAt: bestDiscoveredAt,
       lastExecutionQuoteAt: Date.now(),
     });
-    return buildResult(context, options.requestKey, mode, request, plan, visibleSlippageBps);
+    const internalDetails = await internalDetailsPromise;
+    return buildResult(
+      context,
+      options.requestKey,
+      mode,
+      request,
+      plan,
+      visibleSlippageBps,
+      internalDetails,
+    );
   }
 }
 
@@ -353,6 +413,7 @@ function buildResult(
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
   visibleSlippageBps = request.slippageBps,
+  internalDetails?: InternalQuoteDetails,
 ): QuoteResult {
   const exactInput = context.quoteSide === 'exactIn';
   const execution = executionPlan(context.quoteSide, plan);
@@ -407,10 +468,7 @@ function buildResult(
     quoteSide: context.quoteSide,
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
-    approvalSpender: context.internalAggregatorIntent?.kind === 'fourmeme'
-      && context.internalAggregatorIntent.direction === 'sell'
-      ? context.internalAggregatorIntent.approvalSpenderAddress
-      : BSC_UNIFIED_V7_PROFILE.executor,
+    approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
     request,
     plan,
     executionPlan: execution,
@@ -462,6 +520,7 @@ function buildResult(
     maxPayAmount: exactOutput?.maxAmountIn.toString(),
     previewRequest,
     preview,
+    internalDetails,
     raw,
   };
 }

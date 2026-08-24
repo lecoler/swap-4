@@ -37,6 +37,40 @@ describe('Unified V7 route refresh fallback', () => {
     }]);
   });
 
+  it('keeps a configured mother token when it is the opposite trade endpoint', () => {
+    const context: Pick<QuoteRequestContext, 'inputToken' | 'outputToken'> = {
+      inputToken: {
+        chainId: 56,
+        address: '0x671ECbCb89EE3F85E2199294E723D309d98C4444',
+        symbol: '哭哭马',
+        name: '哭哭马',
+        decimals: 18,
+      },
+      outputToken: {
+        chainId: 56,
+        address: '0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72',
+        symbol: '酷马',
+        name: '酷马',
+        decimals: 18,
+        v2Routing: {
+          routerAddress: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4',
+          additionalBaseAddresses: ['0x671ECbCb89EE3F85E2199294E723D309d98C4444'],
+          tokenListVersion: 'test-child-parent-v1',
+        },
+      },
+    };
+
+    expect(buildUnifiedV7ChildHints(context)[0]?.baseTokens).toEqual([
+      '0x671ECbCb89EE3F85E2199294E723D309d98C4444',
+    ]);
+    expect(buildUnifiedV7ChildHints({
+      inputToken: context.outputToken,
+      outputToken: context.inputToken,
+    })[0]?.baseTokens).toEqual([
+      '0x671ECbCb89EE3F85E2199294E723D309d98C4444',
+    ]);
+  });
+
   it('rediscovers a parent-child plan when cached refresh reports CHILD_PAIR_MISSING', () => {
     expect(shouldRediscoverUnifiedV7Route('parent-child', 'CHILD_PAIR_MISSING')).toBe(true);
   });

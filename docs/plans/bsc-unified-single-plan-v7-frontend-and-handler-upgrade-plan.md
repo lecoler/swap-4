@@ -1,8 +1,8 @@
 # BSC Unified Single Plan V7 升级执行与验收基线
 
 更新时间：2026-08-24
-计划版本：`BSC_SINGLE_PLAN_V7_20260824_R2`
-当前状态：前端、三个辅助合约、部署与本地验证均已完成。子母币交易入口已按确认开放，可由连接钱包的用户走到最终 `eth_estimateGas` 并查看合约错误；“子母币交易 V7 Executor 执行失败”仍是正式生产验收阻断项。
+计划版本：`BSC_SINGLE_PLAN_V7_20260824_R3`
+当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 的报价、授权与交易地址已统一绑定当前 V7 Profile；内盘详情与 Cheese 新税率模板已补齐。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
 
@@ -40,7 +40,7 @@
 | UI 预估偏移 | 保留当前非常用币被动输入框千分之八上浮，仅影响 UI |
 | 子母币额外 1% | 删除，不迁移到 V7 |
 | FST_SWAP | `executionPlan.mainRoute` 命中时，实际报价/执行滑点下限为 1000 BPS；不回写 UI |
-| Spender | 默认 V7 Executor；FourMeme V2 卖出继续使用项目现有官方 TokenManager2 授权规则；交易 target 始终为 V7 Executor |
+| Spender | BSC Unified 所有普通币、子母币和内盘的新授权均使用当前 V7 Executor；交易 target 同样始终为当前 V7 Executor |
 | 历史 Spender | 继续展示且只用于撤销旧授权，不用于新授权或交易 |
 | 动态滑点 | 普通币和子母币优先级：足额授权后才执行真实账户动态模拟 > Simulator 残差 > 第三方 > 手动滑点；ERC-20 未授权或授权不足时跳过账户模拟，直接采用后续来源 |
 | 自动滑点状态 | 检测期间保持 `xxx%（自动）`，滑点行不显示加载动画；只有自动来源全部失败后才显示 `xxx%（自动失败）`，其中“（自动失败）”标红，并回退已保存的手动滑点且不阻塞交易 |
@@ -81,7 +81,7 @@ Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI a
 
 每次报价只接受并保存一个 plan。普通币和子母币必须原样执行合约返回的 plan；只有内盘允许前端按 BSC Profile 构建显式路线。
 
-`quoteChildExactInputV7` / `quoteChildExactOutputV7` 的 `hints[].baseTokens` 只允许传 Token List `v2Routing.additionalBaseAddresses` 中配置的母币候选，不得混入 WBNB、USDT 等常用桥接币；否则 V7 会返回 `CHILD_PAIR_MISSING`。固定路线刷新若返回该错误，仅表示当前缓存 plan 无法继续复用：前端必须删除缓存并立即回到对应的完整子母币询价。完整询价成功后继续开放交易按钮，禁止把缓存刷新错误展示成子母币无法询价。
+`quoteChildExactInputV7` / `quoteChildExactOutputV7` 的 `hints[].baseTokens` 只允许传 Token List `v2Routing.additionalBaseAddresses` 中配置的母币候选，不得混入 WBNB、USDT 等常用桥接币。过滤时只移除零地址和子币自身；配置母币即使正好是本次交易的另一端也必须保留，否则会错误触发 `BAD_CHILD_HINT`。固定路线刷新若返回 `PLAN_STALE`、`FIXED_LEG_FAILED` 或 `CHILD_PAIR_MISSING`，前端只删除当前 Profile/币对的缓存并立即回到对应的完整子母币询价，不回退其他协议。
 
 ## 4. 多链隔离与扩展设计
 
@@ -104,7 +104,7 @@ src/ecosystems/evm/domains/unified/
 - 缓存 key 至少包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor、交易模式、Exact Input/Output、tokenIn、tokenOut。
 - 各链独立配额、淘汰、single-flight、pending 合并和写入调度。
 - 固定路线失败采用方案 B：仅删除当前 Unified 身份下的对应 Route，随后重新执行 V7 best discovery；不得清除其他链或旧体系缓存。
-- 保留现有 100ms 金额触发、30 秒 best 重发现、cached route 高频刷新、latest-wins 和 Seed 优先级。
+- 保留现有 100ms 金额触发、30 秒 best 重发现、cached route 高频刷新、latest-wins 和 Seed 优先级。用户改动金额后会静默触发新金额报价：30 秒窗口内使用当前最优缓存路线重算预估数量，达到窗口边界后同一报价任务执行完整 best discovery；不会因每次按键都重新枚举路径。
 - BSC Unified 的轮询刷新必须通过 V7 quote source；禁止复用旧 RouteFi `buildRouteFiAmountRefreshPlan`。本条已通过浏览器实测修复。
 
 ### 4.3 报价与价格请求
@@ -223,11 +223,11 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 ### 6.2 报价、税率与错误
 
 - 普通/子母币税率行只显示残差百分比，不重复显示 `TokenIn→TokenOut`。
-- 内盘只显示买/卖官方税率。
+- 内盘只显示买/卖官方税率；Cheese `tokenType` 3、4 均读取官方 `BUY_TAX_BPS` / `SELL_TAX_BPS`，其他无该 ABI 的模板按既有规则处理。
 - 用户可见预估数量始终来自 V7 的 expected 值；保护值单独展示。
 - V7 税率模拟仅用于自动滑点来源，进行中、超时或失败均不得阻塞点击交易；当前可执行报价有效时直接进入最终 Gas 预估。
 - V7 报价的 1500ms 活跃刷新、3000ms 软刷新边界和 12000ms 硬过期边界均由 BSC `expectedBlockTimeMs` 派生；其他 EVM 链复用同一链级公式，不写死 BSC 毫秒值。软边界后保留报价并继续后台刷新，运输层失败在硬边界前静默保留当前 executable quote，只有硬过期才阻止旧报价提交。
-- BSC 内盘在 Unified runtime 中只经 `quoteInternalExactInputV7` 首次报价、`quoteCachedInternalExactInputV7` 固定路线刷新和 `swapExactInputV7` 执行；旧内盘聚合报价/执行 runtime 仅保留给未启用 Unified 的 legacy/test 环境，不能在 BSC production 竞争同一报价 lane。
+- BSC 内盘在 Unified runtime 中只经 `quoteInternalExactInputV7` 首次报价、`quoteCachedInternalExactInputV7` 固定路线刷新和 `swapExactInputV7` 执行；初始化阶段复用旧内盘模块的 venue/capability 描述时，必须先把 QuoteFacade、Executor、Spender 和 Adapter 重新绑定当前 V7 Profile。旧内盘聚合报价/执行 runtime 仅保留给未启用 Unified 的 legacy/test 环境，不能在 BSC production 竞争同一报价 lane。
 - V7 周期刷新短暂替换 quote 对象时，市价、税率和兑换路径必须保留同一交易上下文的最近有效快照，直到下一份相同上下文的 V7 报价写入；只有链、账户或币对变更才清空，禁止形成“税率变更 → 滑点变更 → 重报价”的循环。
 - V7 合约 error、RPC error 和最终 gas estimate error 使用现有错误解析。全 EVM 最终 `eth_estimateGas` 均不执行节点 fallback、替换 calldata 或自动报价/税率重试，也不切换交易协议。`PlanExecutionFailed(bytes4,bytes32)` 必须展示错误名、内部 selector 与 failure hash。后台报价过期刷新成功只清除报价自身的瞬时错误，不得清除交易按钮下方已经展示的提交错误。
 
@@ -270,6 +270,7 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - BSC 普通币 V7 报价成功。
 - 热门代币 Tab 和 16 个热门代币可见；热门代币同时进入“全部代币”列表，FIST 使用本地头像。
 - `0.001 BNB→Marvin` 页面税率行仅展示 `3%`，动态滑点显示 4%，UI 与链上 Simulator 结果一致。
+- BNB→Cheese 样例 `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已在本地浏览器确认进入 `cheese` 模式，并展示官方买 1% / 卖 1%、募集进度和募集数量；不再退化成普通币详情。
 - 内盘、普通币税率展示形态已分别验证。
 - 浏览器未点击真实交易确认。
 
@@ -279,7 +280,7 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - E2E mode 保持 BSC legacy 只用于现有跨链回归夹具；production/development 仍启用 BSC Unified。
 - 构建产物不得包含私钥、`.env`、临时资料引用或辅助合约源码验证动作。
 
-## 9. 唯一发布阻断项
+## 9. 子母币合约侧发布阻断项
 
 ### 子母币 V7 Executor 上游失败
 
@@ -292,15 +293,21 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
   `0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee`；
 - 将滑点提高到 30% 或把 user min output 降为 1 仍相同，因此不是前端滑点或最小接收值造成。
 
+另一个直接子母币样例：子币 `0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72` 与母币
+`0x671ECbCb89EE3F85E2199294E723D309d98C4444` 双向交易。前端修复后发送的 hint 已保留配置母币，
+`BAD_CHILD_HINT` 不再出现；两个方向均由当前 QuoteFacade 返回 `NO_CHILD_ROUTE`。同一 Router 的
+`getAmountsOut` 可读取到双向直接池流动性，因此该剩余问题是 V7 QuoteFacade 未把合法直接子母池组装为
+可执行 plan，不是前端 hint、Token List 或缓存造成。
+
 处理规则：
 
 1. 保留当前 V7 子母币前端实现和自动验证样例。
 2. 开放子母币报价和交易按钮，点击后照常执行最终 `eth_estimateGas`，将解析后的合约错误直接展示给体验者。
 3. 不回退旧子母币 Router 或旧 Handler。
-4. 合约方修复后重新运行相同 quote + Executor `eth_estimateGas` 门禁。
+4. 合约方修复后重新运行 BNB→子币的 quote + Executor `eth_estimateGas` 门禁，以及直接子币↔母币双向 quote 门禁。
 5. 三组样例至少各有一个方向通过后，才视为通过正式生产验收。
 
-除该合约侧阻断外，本计划没有其他待确认产品规则；其余工作均已进入实现和自动验收状态。
+除上述同属 V7 子母币能力的合约侧阻断外，本计划没有其他待确认产品规则；其余工作均已进入实现和自动验收状态。
 
 ## 10. 提交与发布清单
 

@@ -6,7 +6,6 @@ import {
   type Hex,
 } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
-import { getCommonTokens } from '../../../tokens/common-tokens';
 import { createRouteFiQuoteRpcClient } from '../../../routefi/onchain/quote-rpc-client';
 import type { Token } from '../../../routefi/types';
 import type {
@@ -55,10 +54,9 @@ function normalize(address: `0x${string}`): `0x${string}` {
 function childHints(token: Token): UnifiedChildRoutingHint[] {
   if (!token.v2Routing) return [];
   const excluded = new Set([ZERO_ADDRESS, token.address.toLowerCase()]);
-  const bases = [...new Map([
-    ...getCommonTokens(56).map((item) => getAddress(item.address)),
-    ...token.v2Routing.additionalBaseAddresses.map(getAddress),
-  ].filter((address) => !excluded.has(address.toLowerCase()))
+  const bases = [...new Map(token.v2Routing.additionalBaseAddresses
+    .map(getAddress)
+    .filter((address) => !excluded.has(address.toLowerCase()))
     .map((address) => [address.toLowerCase(), address] as const)).values()].slice(0, 8);
   return [{
     childToken: getAddress(token.address),

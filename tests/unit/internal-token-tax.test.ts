@@ -104,4 +104,12 @@ describe('internal token tax', () => {
       sellTaxBps: 200n,
     })).toEqual({ buyTaxBps: 100, sellTaxBps: 200, transferTaxBps: 0 });
   });
+
+  it('recognizes the current Cheese token type 4 tax ABI', () => {
+    expect(resolveCheeseTokenTaxRates({
+      tokenType: 4,
+      buyTaxBps: 100n,
+      sellTaxBps: 100n,
+    })).toEqual({ buyTaxBps: 100, sellTaxBps: 100, transferTaxBps: 0 });
+  });
 });
