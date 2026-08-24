@@ -66,6 +66,7 @@ export async function runRouteFiOnlySelectionOrchestrator(
   }
   return {
     mode: resolveSelectionMode({
+      chainId: input.chainId,
       local,
       tokenIn: input.tokenIn,
       tokenOut: input.tokenOut,

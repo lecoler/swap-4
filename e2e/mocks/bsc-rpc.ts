@@ -18,6 +18,9 @@ import { flapQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/f
 import { BSC_INTERNAL_AGGREGATOR_QUOTE_ABI } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-quote-abi';
 import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
+import { BSC_POOL_CLASSIFIER_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
+import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
+import { encodeMockUnifiedV7PriceLensResult, encodeMockUnifiedV7QuoteResult } from './routefi';
 
 const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11';
 const ZERO_ADDRESS = '0x0000000000000000000000000000000000000000';
@@ -45,6 +48,10 @@ const FLAP_PORTAL = '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0';
 const FLAP_TOKEN_INFO_SELECTOR = toFunctionSelector('getTokenV8Safe(address)');
 const FLAP_QUOTE_EXACT_INPUT_SELECTOR = toFunctionSelector('quoteExactInput((address,address,uint256))');
 const ERC20_ALLOWANCE_SELECTOR = toFunctionSelector('allowance(address,address)');
+const POOL_CLASSIFIER_SELECTOR = toFunctionSelector(BSC_POOL_CLASSIFIER_V1_ABI[0]);
+const POOL_CLASSIFIER = BSC_UNIFIED_V7_PROFILE.helpers.poolClassifier.toLowerCase();
+const UNIFIED_QUOTE_FACADE = BSC_UNIFIED_V7_PROFILE.quoteFacade.toLowerCase();
+const UNIFIED_TOKEN_PRICE_LENS = BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens.toLowerCase();
 const ERC20_ALLOWANCE_ABI = [{
   type: 'function',
   name: 'allowance',
@@ -150,6 +157,46 @@ function mockCallReturnData(
   const cheese = options.cheese;
   const fourMeme = options.fourMeme;
   const flap = options.flap;
+  const internalTokens = [cheese?.token, fourMeme?.token, flap?.token]
+    .filter((token): token is `0x${string}` => Boolean(token));
+  if (target === UNIFIED_QUOTE_FACADE) {
+    return encodeMockUnifiedV7QuoteResult(callData as `0x${string}`, { internalTokens });
+  }
+  if (target === UNIFIED_TOKEN_PRICE_LENS) {
+    return encodeMockUnifiedV7PriceLensResult(callData as `0x${string}`);
+  }
+  if (target === POOL_CLASSIFIER && callData.startsWith(POOL_CLASSIFIER_SELECTOR)) {
+    const decoded = decodeFunctionData({
+      abi: BSC_POOL_CLASSIFIER_V1_ABI,
+      data: callData as `0x${string}`,
+    });
+    return encodeFunctionResult({
+      abi: BSC_POOL_CLASSIFIER_V1_ABI,
+      functionName: 'classifyTokens',
+      result: decoded.args[0].map((token) => {
+        const address = token.toLowerCase();
+        const kind = cheese && address === cheese.token.toLowerCase()
+          ? 4
+          : fourMeme && address === fourMeme.token.toLowerCase()
+            ? 1
+            : flap && address === flap.token.toLowerCase()
+              ? 3
+              : 0;
+        return {
+          kind,
+          quoteToken: kind === 4
+            ? cheese?.quoteToken ?? ZERO_ADDRESS
+            : kind === 1
+              ? fourMeme?.raisedToken ?? USDT_ADDRESS
+              : kind === 3
+                ? flap?.raisedToken ?? USDT_ADDRESS
+                : ZERO_ADDRESS,
+          marketState: kind ? 1 : 0,
+          diagnostics: 0n,
+        };
+      }),
+    });
+  }
   if (target === INTERNAL_AGGREGATOR_QUOTE_ENGINE && callData.startsWith(INTERNAL_AGGREGATOR_HASH_ROUTE_SELECTOR)) {
     return encodeFunctionResult({
       abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,

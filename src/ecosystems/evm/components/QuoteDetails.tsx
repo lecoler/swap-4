@@ -1,6 +1,10 @@
 import type { PreviewQuote, Token } from '../domains/routefi/types';
 import '../../../styles/dialog-extras.css';
-import type { InternalQuoteDetails, QuoteResult } from '../domains/quotes/quote-source';
+import {
+  isOnchainStandardQuoteSourceId,
+  type InternalQuoteDetails,
+  type QuoteResult,
+} from '../domains/quotes/quote-source';
 import type { HandlerTaxResult } from '../domains/handler/handler-tax';
 import type { DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
 import type { AutoSlippageState } from '../features/swap/page/auto-slippage';
@@ -31,7 +35,7 @@ interface QuoteDetailsProps {
   slippageBps: number;
   slippageAuto?: boolean;
   slippageAutoFailed?: boolean;
-  routeFiState?: readonly [
+  onchainState?: readonly [
     exactInput: boolean,
     loading: boolean,
     legacyAuto?: AutoSlippageState,
@@ -202,8 +206,10 @@ function formatTokenUnits(value: string | undefined, token: Token | undefined, f
   return `${formatted} ${token?.symbol ?? fallbackSymbol ?? ''}`.trim();
 }
 
-function hasRouteFiRouteDetails(quoteResult: QuoteResult | undefined, preview: PreviewQuote | undefined): boolean {
-  return quoteResult?.sourceId === 'routefi' && Array.isArray(preview?.route?.legs) && preview.route.legs.length > 0;
+function hasOnchainRouteDetails(quoteResult: QuoteResult | undefined, preview: PreviewQuote | undefined): boolean {
+  return isOnchainStandardQuoteSourceId(quoteResult?.sourceId)
+    && Array.isArray(preview?.route?.legs)
+    && preview.route.legs.length > 0;
 }
 
 export function QuoteDetails(props: QuoteDetailsProps) {
@@ -241,35 +247,35 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     preview?.requiredAmountIn && tokenIn
       ? `${trimDecimal(unitsToDecimal(preview.requiredAmountIn, tokenIn.decimals))} ${tokenIn.symbol}`
       : '--';
-  const routeFi = Boolean(props.routeFiState);
-  const quoteSide = preview?.quoteSide ?? (props.routeFiState?.[0] === false ? 'EXACT_OUTPUT' : 'EXACT_INPUT');
-  const routeFiLoading = Boolean(props.routeFiState?.[1]);
+  const onchain = Boolean(props.onchainState);
+  const quoteSide = preview?.quoteSide ?? (props.onchainState?.[0] === false ? 'EXACT_OUTPUT' : 'EXACT_INPUT');
+  const onchainLoading = Boolean(props.onchainState?.[1]);
   const compensatedExactOutput = quoteSide === 'EXACT_OUTPUT'
     && Boolean(preview?.requiredAmountIn);
   const limitValue = quoteSide === 'EXACT_OUTPUT'
     ? compensatedExactOutput ? fixedSpent : maxSpent
     : minReceived;
-  const limitRow = preview || routeFi
+  const limitRow = preview || onchain
     ? {
         label: quoteSide === 'EXACT_OUTPUT'
           ? compensatedExactOutput ? t('Fixed payment') : t('Maximum paid')
           : t('Minimum received'),
         value: limitValue !== '--'
           ? limitValue
-          : routeFiLoading
+          : onchainLoading
             ? <LoadingInline />
             : '--',
       }
     : undefined;
-  const showHandlerTax = Boolean(routeFi || props.taxLoading || props.taxDetails);
+  const showHandlerTax = Boolean(onchain || props.taxLoading || props.taxDetails);
   const internalTaxResult = !showHandlerTax ? buildInternalTaxResult(props.internalDetails) : undefined;
   const unifiedV7Quote = (props.quoteResult?.raw as { kind?: string } | undefined)?.kind === 'unified-single-plan-v7'
     || preview?.source === 'unified-single-plan-v7'
     || (props.chainId !== undefined && isUnifiedSwapRuntime(props.chainId));
-  const additionalTokenTaxBps = props.routeFiState?.[2] && props.routeFiState[3]
+  const additionalTokenTaxBps = props.onchainState?.[2] && props.onchainState[3]
     ? resolveAdditionalTokenTaxBps({
-        legacyAuto: props.routeFiState[2],
-        accountOutput: props.routeFiState[3],
+        legacyAuto: props.onchainState[2],
+        accountOutput: props.onchainState[3],
       })
     : undefined;
   const pairIdentity = `${props.chainId ?? ''}:${tokenIn?.address.toLowerCase() ?? ''}:${tokenOut?.address.toLowerCase() ?? ''}`;
@@ -280,13 +286,13 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const visibleAdditionalTokenTaxBps = additionalTokenTaxBps
     ?? (lastAdditionalTokenTax?.pairIdentity === pairIdentity ? lastAdditionalTokenTax.bps : undefined);
   const additionalTokenTaxLoading = visibleAdditionalTokenTaxBps === undefined
-    && props.routeFiState?.[3]?.status === 'pending';
+    && props.onchainState?.[3]?.status === 'pending';
   const showAdditionalTokenTax = visibleAdditionalTokenTaxBps !== undefined
     || additionalTokenTaxLoading
-    || Boolean(props.chainId === 56 && routeFi && quoteSide === 'EXACT_INPUT');
+    || Boolean(props.chainId === 56 && onchain && quoteSide === 'EXACT_INPUT');
   const hasTradeDetails = Boolean(preview || props.internalDetails);
   const hasExpandedDetails = Boolean(
-    routeFi
+    onchain
     || hasTradeDetails
     || showHandlerTax
     || internalTaxResult
@@ -299,7 +305,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const usdPriceText = priceToken ? formatUsdTokenPrice(props.prices?.[priceToken.address.toLowerCase()]) : undefined;
   const priceText =
     usdPriceText ?? formatQuoteRatePrice(props.quoteResult, priceSide, tokenIn, tokenOut) ?? '--';
-  const priceValue = priceText === '--' && routeFiLoading ? <LoadingInline /> : priceText;
+  const priceValue = priceText === '--' && onchainLoading ? <LoadingInline /> : priceText;
   const progressPercent = normalizeProgressPercent(props.internalDetails?.progressRate);
   const availableToken = findToken(props.tokens, props.internalDetails?.availableTokenAddress, tokenIn, tokenOut);
   const raisedToken = findToken(props.tokens, props.internalDetails?.raisedTokenAddress, tokenIn, tokenOut);
@@ -314,7 +320,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     raisedToken,
     props.internalDetails?.raisedSymbol,
   );
-  const showRouteDetails = Boolean(props.onOpenRouteDetails && hasRouteFiRouteDetails(props.quoteResult, preview));
+  const showRouteDetails = Boolean(props.onOpenRouteDetails && hasOnchainRouteDetails(props.quoteResult, preview));
   const hasRoutePath = Boolean(preview?.route?.path?.length);
   const detailRows: SwapTradeDetailsRowView[] = [];
   if (availableText) {
@@ -347,8 +353,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             <strong class={`detail-value handler-tax-value${props.taxDetails?.status === 'failed' ? ' handler-tax-failed' : ''}`}>
               <TaxPills
                 result={props.taxDetails}
-                loading={Boolean(props.taxLoading || (routeFiLoading && !props.taxDetails))}
-                showEmpty={routeFi}
+                loading={Boolean(props.taxLoading || (onchainLoading && !props.taxDetails))}
+                showEmpty={onchain}
                 valueOnly={unifiedV7Quote && Boolean(tokenIn && tokenOut)}
               />
             </strong>
@@ -384,7 +390,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
 
   return (
     <SwapTradeDetailsView
-      priceText={priceToken ? <>1 {priceToken.symbol} = {priceValue}</> : routeFiLoading ? <LoadingInline /> : '--'}
+      priceText={priceToken ? <>1 {priceToken.symbol} = {priceValue}</> : onchainLoading ? <LoadingInline /> : '--'}
       priceRefresh={
         props.priceRefreshIntervalMs && priceToken ? (
           <PriceRefreshProgress key={props.priceRefreshKey ?? 0} intervalMs={props.priceRefreshIntervalMs} />
@@ -403,10 +409,10 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       }
       rows={detailRows}
       route={
-        routeFi || hasTradeDetails
+        onchain || hasTradeDetails
           ? {
               label: t('Swap path'),
-              content: hasRoutePath || !routeFi
+              content: hasRoutePath || !onchain
                 ? (
                     <RoutePath
                       chainId={props.chainId}
@@ -417,7 +423,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
                       tokens={props.tokens}
                     />
                   )
-                : routeFiLoading
+                : onchainLoading
                   ? <LoadingInline />
                   : '--',
               onOpenDetails: showRouteDetails ? props.onOpenRouteDetails : undefined,

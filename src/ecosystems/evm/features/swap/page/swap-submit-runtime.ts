@@ -11,7 +11,7 @@ import { friendlyError } from '../../../domains/routefi/errors';
 import { resolveRouteFiContractError } from '../../../domains/routefi/onchain/contract-error';
 import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
-import type { QuoteResult } from '../../../domains/quotes/quote-source';
+import { isOnchainStandardQuoteSourceId, type QuoteResult } from '../../../domains/quotes/quote-source';
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
@@ -22,7 +22,7 @@ import {
 import { markBalanceStale } from '../../../domains/wallet/balance-readiness';
 import type { SwapStatus } from '../tx/swap-status';
 import type { EditedSide } from '../core/quote-mode';
-import { quoteSideFromEditedSide, resolveRouteFiQuoteFeeModePolicy } from '../core/quote-mode';
+import { quoteSideFromEditedSide, resolveOnchainQuoteFeeModePolicy } from '../core/quote-mode';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
@@ -43,16 +43,18 @@ import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import type { SwapAsyncContext } from './swap-page-types';
 import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
+import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
 import {
-  HandledRouteFiSubmitError,
-  routeFiSpender,
+  HandledOnchainSubmitError,
+  onchainSpender,
   type SubmittedAllowanceTarget,
-} from './swap-routefi-submit-shared';
+} from './swap-onchain-submit-shared';
 import {
   type SubmittedTradeSnapshot,
-} from './swap-routefi-submit-runtime';
+} from './swap-onchain-submit-runtime';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 import { quoteAllowanceSpender } from './swap-allowance-readiness';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 
 function formatInternalAggregatorExecutionError(error: unknown): string {
   const contractError = resolveRouteFiContractError(error);
@@ -102,8 +104,8 @@ export interface UseSwapSubmitInput {
   defaultGasPriceWei?: string;
   gasPriceWei?: string;
   atomicBatchSupported?: boolean;
-  routeFiRecipient?: Address;
-  routeFiRecipientRequired?: boolean;
+  onchainRecipient?: Address;
+  onchainRecipientRequired?: boolean;
   balanceReady?: boolean;
   allowanceReady?: boolean;
   capabilityReady?: boolean;
@@ -142,7 +144,7 @@ export interface UseSwapSubmitInput {
   wallet?: WalletState;
   latestSwapAsyncContextRef: { current: SwapAsyncContext };
   clearQuoteBlockingMessage: () => void;
-  routeFiQuoteRecoveryAttempt?: 0 | 1;
+  onchainQuoteRecoveryAttempt?: 0 | 1;
   requestExecutableQuoteRefresh: (expectedQuoteKey?: string) => void;
   triggerBalanceRefresh: () => void;
   connectWallet: () => Promise<WalletState>;
@@ -171,12 +173,14 @@ export interface UseSwapSubmitInput {
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
 }
 
-export type SwapSubmitPreloadMode = 'routefi' | 'standard';
+export type SwapSubmitPreloadMode = 'unified' | 'routefi' | 'standard';
 
 export async function preloadSwapSubmitDependencies(mode: SwapSubmitPreloadMode): Promise<void> {
-  const submitRuntimePromise = mode === 'routefi'
-    ? import('./swap-routefi-submit-runtime')
-    : import('./swap-standard-submit-runtime');
+  const submitRuntimePromise = mode === 'unified'
+    ? import('./swap-unified-submit-runtime')
+    : mode === 'routefi'
+      ? import('./swap-routefi-submit-runtime')
+      : import('./swap-standard-submit-runtime');
   await Promise.all([
     loadFinalQuoteRuntime(),
     submitRuntimePromise,
@@ -240,8 +244,11 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
   const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
     if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
     const quoteSide = quoteSideFromEditedSide(input.editedSide);
-    const feeModePolicy = input.activeSwapMode === 'routefi'
-      ? resolveRouteFiQuoteFeeModePolicy(
+    const feeModePolicy = (
+      isUnifiedSwapRuntime(input.chainId)
+      || isStandardOnchainSwapMode(input.activeSwapMode)
+    )
+      ? resolveOnchainQuoteFeeModePolicy(
           input.chainId,
           input.tokenIn.address,
           input.tokenOut.address,
@@ -427,7 +434,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         title,
         description: routeLabel,
         txHash: swapHash,
-        recipient: input.routeFiRecipient,
+        recipient: input.onchainRecipient,
       });
       const createdAt = Date.now();
       const submittedRecord: TradeRecord = {
@@ -444,7 +451,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         routeLabel,
         txHash: swapHash,
         riskSeverity: input.tokenOutRiskSeverity,
-        recipient: input.routeFiRecipient,
+        recipient: input.onchainRecipient,
         createdAt,
       };
       input.onTradeRecorded?.(submittedRecord);
@@ -457,12 +464,12 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         : undefined);
     };
 
-    const submitRouteFi = (initialRefreshed: {
+    const submitOnchain = (initialRefreshed: {
       request: ReturnType<typeof buildCurrentPreviewRequest>;
       preview: PreviewQuote;
       quoteResult: QuoteResult;
-    }) => import('./swap-routefi-submit-runtime').then(({ runRouteFiSubmitRuntime }) =>
-      runRouteFiSubmitRuntime({
+    }) => {
+      const dependencies = {
         input,
         activeWallet,
         initialRefreshed,
@@ -471,11 +478,22 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         recordSubmittedTrade,
         enrichConfirmedTradeExecutionPrice,
         markSwapSubmittedSuccess,
-      }));
+      };
+      if (initialRefreshed.quoteResult.sourceId === 'unified-v7') {
+        return import('./swap-unified-submit-runtime').then(({ runUnifiedSubmitRuntime }) =>
+          runUnifiedSubmitRuntime(dependencies));
+      }
+      if (initialRefreshed.quoteResult.sourceId === 'routefi') {
+        return import('./swap-routefi-submit-runtime').then(({ runRouteFiSubmitRuntime }) =>
+          runRouteFiSubmitRuntime(dependencies));
+      }
+      throw new Error('ONCHAIN_SOURCE_CHANGED');
+    };
 
-    const routeFiKnown = input.quoteResult?.sourceId === 'routefi'
-      || input.finalQuote?.finalQuoteId.startsWith('onchain-');
-    if (routeFiKnown) {
+    const onchainKnown = isOnchainStandardQuoteSourceId(input.quoteResult?.sourceId)
+      || (isStandardOnchainSwapMode(input.activeSwapMode)
+        && Boolean(input.finalQuote?.finalQuoteId.startsWith('onchain-')));
+    if (onchainKnown) {
       // 精准/重置授权只依赖当前报价给出的 token、spender 与 required amount；
       // account-aware output 是 Swap calldata 的保护证据，不能阻断独立授权 intent。
       const protectionCurrent = (input.submitIntent ?? 'swap') !== 'swap'
@@ -510,7 +528,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         input.requestExecutableQuoteRefresh(expectedQuoteKey);
         return;
       }
-      await submitRouteFi(initialRefreshed);
+      await submitOnchain(initialRefreshed);
       return;
     }
 
@@ -572,8 +590,8 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       : await refreshExecutablePreview(activeWallet.account);
     if (!refreshed.quoteResult) throw new Error(t('Quote preview is unavailable. Please try again.'));
     submittedQuoteResult = refreshed.quoteResult;
-    if (refreshed.quoteResult.sourceId === 'routefi') {
-      await submitRouteFi(refreshed as {
+    if (isOnchainStandardQuoteSourceId(refreshed.quoteResult.sourceId)) {
+      await submitOnchain(refreshed as {
         request: ReturnType<typeof buildCurrentPreviewRequest>;
         preview: PreviewQuote;
         quoteResult: QuoteResult;
@@ -602,9 +620,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       });
       return 'user-rejected';
     }
-    const routeFiQuoteRecoveryAvailable = submittedQuoteResult?.sourceId === 'routefi'
+    const routeFiQuoteRecoveryAvailable = isOnchainStandardQuoteSourceId(submittedQuoteResult?.sourceId)
       && (input.submitIntent ?? 'swap') === 'swap'
-      && (input.routeFiQuoteRecoveryAttempt ?? 0) === 0;
+      && (input.onchainQuoteRecoveryAttempt ?? 0) === 0;
     if (
       isBscInternalAggregatorExecutionRefreshError(submitError)
       && isBscInternalAggregatorRawQuote(submittedQuoteResult?.raw)
@@ -630,9 +648,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       input.requestExecutableQuoteRefresh();
       return 'quote-retry';
     }
-    if (submitError instanceof HandledRouteFiSubmitError) {
+    if (submitError instanceof HandledOnchainSubmitError) {
       if (submitError.message === 'ROUTEFI_APPROVE_REVERTED' && input.wallet && input.tokenIn) {
-        const spender = routeFiSpender(input.quoteResult);
+        const spender = onchainSpender(input.quoteResult);
         if (spender) {
           markSwapAllowanceSnapshotStale({
             chainId: input.chainId,

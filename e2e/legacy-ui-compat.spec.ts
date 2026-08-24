@@ -297,7 +297,7 @@ test('mobile token selector keeps one anchored shell while lazy views load and s
   const manageGate = new Promise<void>((resolve) => {
     releaseManage = resolve;
   });
-  await page.route(/\/assets\/TokenSelector-[^/]+\.js$/, async (route) => {
+  await page.route(/\/assets\/TokenSelector(?:WithBalances)?-[^/]+\.js$/, async (route) => {
     await selectorGate;
     await route.continue();
   });
@@ -308,7 +308,7 @@ test('mobile token selector keeps one anchored shell while lazy views load and s
   await page.goto('/');
 
   const selectorRequest = page.waitForRequest((request) => (
-    /\/assets\/TokenSelector-[^/]+\.js$/.test(request.url())
+    /\/assets\/TokenSelector(?:WithBalances)?-[^/]+\.js$/.test(request.url())
   ));
   await page.locator('.token-button').first().click();
   await selectorRequest;
@@ -363,7 +363,7 @@ test('mobile token selector keeps one anchored shell while lazy views load and s
   await expect(page.locator('html')).toHaveClass(/dialog-open/);
 
   const selectorResponse = page.waitForResponse((response) => (
-    /\/assets\/TokenSelector-[^/]+\.js$/.test(response.url())
+    /\/assets\/TokenSelector(?:WithBalances)?-[^/]+\.js$/.test(response.url())
   ));
   const manageRequest = page.waitForRequest((request) => (
     /\/assets\/ManageTokensDialog-[^/]+\.js$/.test(request.url())
@@ -662,6 +662,7 @@ test('loads the flex-gap fallback only when the layout capability probe fails', 
   const header = dialog.locator('.dialog-header');
   const body = dialog.locator('.dialog-body');
   await expect(dialog).toBeVisible();
+  await expect(dialog.locator('.token-row').first()).toBeVisible();
 
   const initialMetrics = await dialog.evaluate((root) => {
     const panelElement = root as HTMLElement;

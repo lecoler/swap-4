@@ -6,6 +6,7 @@ export const EVM_LOCAL_STORAGE_PREFIXES = {
   pendingApprovalRevocations: 'w.pendingApprovalRevocations.v1:',
   swapApprovalSubmission: 'w.swapApprovalSubmission.v1:',
   routefiSubmission: 'w.routefiSubmission.v1:',
+  unifiedSubmission: 'w.unifiedSubmission.v1:',
   tokenMetadata: 'w.tokenMetadata.v2:',
   legacyStaticTokenList: 'w.staticData.tokenList.v2:',
   legacyStaticTokenRanking: 'w.staticData.tokenRanking.v2:',
@@ -29,6 +30,10 @@ export function swapApprovalSubmissionKey(chainId: number, account: string): str
 
 export function routefiSubmissionKey(chainId: number, account: string): string {
   return `${EVM_LOCAL_STORAGE_PREFIXES.routefiSubmission}${chainId}:${account.toLowerCase()}`;
+}
+
+export function unifiedSubmissionKey(chainId: number, account: string): string {
+  return `${EVM_LOCAL_STORAGE_PREFIXES.unifiedSubmission}${chainId}:${account.toLowerCase()}`;
 }
 
 export function tokenMetadataKey(chainId: number): string {

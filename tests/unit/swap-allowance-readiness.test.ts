@@ -5,7 +5,7 @@ import {
   buildSwapAllowanceReadinessKey,
   resolveSwapAllowanceContext,
   resolveSwapAllowanceReadinessKey,
-  shouldPreloadRouteFiAllowance,
+  shouldPreloadOnchainAllowance,
 } from '../../src/ecosystems/evm/features/swap/page/swap-allowance-readiness';
 
 const owner = '0x1111111111111111111111111111111111111111' as const;
@@ -48,20 +48,20 @@ describe('swap allowance readiness key', () => {
       activeSwapMode: 'routefi' as const,
       owner,
       token,
-      routeFiEnabled: true,
+      onchainEnabled: true,
       selectionPoolTypeKey: '56:pool',
       selectionPoolKindReadyKey: '56:pool',
     };
 
-    expect(shouldPreloadRouteFiAllowance(base)).toBe(true);
-    expect(shouldPreloadRouteFiAllowance({ ...base, owner: undefined })).toBe(false);
-    expect(shouldPreloadRouteFiAllowance({
+    expect(shouldPreloadOnchainAllowance(base)).toBe(true);
+    expect(shouldPreloadOnchainAllowance({ ...base, owner: undefined })).toBe(false);
+    expect(shouldPreloadOnchainAllowance({
       ...base,
       token: { ...token, address: '0x0000000000000000000000000000000000000000' },
     })).toBe(false);
-    expect(shouldPreloadRouteFiAllowance({ ...base, activeSwapMode: 'fourmeme' })).toBe(false);
-    expect(shouldPreloadRouteFiAllowance({ ...base, routeFiEnabled: false })).toBe(false);
-    expect(shouldPreloadRouteFiAllowance({ ...base, selectionPoolKindReadyKey: '' })).toBe(false);
+    expect(shouldPreloadOnchainAllowance({ ...base, activeSwapMode: 'fourmeme' })).toBe(false);
+    expect(shouldPreloadOnchainAllowance({ ...base, onchainEnabled: false })).toBe(false);
+    expect(shouldPreloadOnchainAllowance({ ...base, selectionPoolKindReadyKey: '' })).toBe(false);
   });
 
   it('stays stable when only the quote amount and request key change', () => {

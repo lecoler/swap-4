@@ -1,9 +1,13 @@
 import type { QuoteResult, QuoteSide as SourceQuoteSide } from '../../../domains/quotes/quote-source';
 import type { RouteFiOnchainRawQuote, RouteFiOnchainRoute } from '../../../domains/routefi/onchain/types';
+import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import type { SwapStatus } from '../tx/swap-status';
 import { shouldPauseQuoteForSubmitAttempt, type SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 
-export function getRouteFiRouteFromQuoteResult(result?: QuoteResult): RouteFiOnchainRoute | undefined {
+export function getOnchainRouteFromQuoteResult(result?: QuoteResult): RouteFiOnchainRoute | undefined {
+  if (result?.sourceId === 'unified-v7' && isUnifiedV7RawQuote(result.raw)) {
+    return result.raw.executionPlan.mainRoute;
+  }
   if (result?.sourceId !== 'routefi') return undefined;
   const raw = result.raw as Partial<RouteFiOnchainRawQuote> | undefined;
   return raw?.quote?.route?.legs?.length ? raw.quote.route : undefined;

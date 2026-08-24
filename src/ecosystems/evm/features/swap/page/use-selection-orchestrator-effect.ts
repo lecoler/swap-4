@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { SelectionOrchestratorRuntimeInput } from './selection-orchestrator-runtime';
 import { scheduleSelectionOrchestrator } from './selection-idle';
+import { standardSwapModeForChain } from '../orchestration/local-selection';
 
 interface SelectionOrchestratorEffectInput extends Omit<SelectionOrchestratorRuntimeInput, 'isCancelled' | 'tokenIn' | 'tokenOut'> {
   tokenIn?: SelectionOrchestratorRuntimeInput['tokenIn'];
@@ -57,7 +58,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     if (hasActiveAmount) {
       // 历史 Rate 恢复不进入 selection 调度队列，切币后先恢复显示估算，再并行检测池类型与余额。
       void preloadSelectionOrchestratorRuntime(input.chainId)
-        .then((runtime) => runtime.loadRouteFiDisplayRateForSelection({
+        .then((runtime) => runtime.loadOnchainDisplayRateForSelection({
           chainId: input.chainId,
           tokenIn,
           tokenOut,
@@ -86,7 +87,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
         await runtime.runSelectionOrchestratorRuntime(runtimeInput);
       } catch {
         if (cancelled) return;
-        input.setActiveSwapMode('routefi');
+        input.setActiveSwapMode(standardSwapModeForChain(input.chainId));
         input.setActiveInternalMatch(undefined);
         input.setInternalModeInitState(undefined);
         input.setSelectionPoolKinds({});

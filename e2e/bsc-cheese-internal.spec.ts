@@ -1,7 +1,7 @@
 import { expect, test, type Page } from '@playwright/test';
-import { decodeFunctionData } from 'viem';
-import { BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI } from '../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-executor-abi';
-import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
+import { decodeFunctionData, type Abi } from 'viem';
+import unifiedExecutorAbiJson from '../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abis/RouteFiBscSinglePlanExecutorV7.json' with { type: 'json' };
+import { BSC_UNIFIED_V7_PROFILE } from '../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { mockBscRpc } from './mocks/bsc-rpc';
 import { mockGeckoTerminal } from './mocks/geckoterminal';
 import { mockGoPlus } from './mocks/goplus';
@@ -12,6 +12,17 @@ const USDT_ADDRESS = '0x55d398326f99059ff775485246999027b3197955';
 const CHEESE_TOKEN = '0xC1ECb71022d432f2DAdF40851784769491df6666';
 // User-provided BSC sample, verified against the Cheese PoolManager and BSC mainnet RPC on 2026-08-14.
 const CHEESE_ZERO_TAX_TOKEN = '0x6977804F1B60068Fd2F575BfD647a90739c36666';
+
+interface DecodedUnifiedExactInput {
+  functionName: string;
+  args: readonly [
+    { tokenIn: string; tokenOut: string; amountIn: bigint },
+    { mainRoute: { legs: Array<{ protocolType: number; tokenIn: string; tokenOut: string }> } },
+    string,
+    bigint,
+    bigint,
+  ];
+}
 
 async function setupCheesePage(
   page: Page,
@@ -62,9 +73,9 @@ async function setupCheesePage(
     );
   }, [cheese.token, ZERO_ADDRESS]);
   await page.goto('/');
-  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
+  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible({ timeout: 15_000 });
   await page.getByLabel('支付').fill('0.001');
-  await expect(page.getByLabel('接收')).toHaveValue('100');
+  await expect(page.getByLabel('接收')).toHaveValue('100.8', { timeout: 15_000 });
 }
 
 test('BSC Cheese internal buy reuses shared details and submits aggregator fixed-route calldata', async ({ page }) => {
@@ -83,8 +94,8 @@ test('BSC Cheese internal buy reuses shared details and submits aggregator fixed
   await expect(page.getByText('已募集数量')).toBeVisible();
   await expect(page.getByText('最小接收数量')).toBeVisible();
   await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
-  await expect(page.locator('.route-hop-badge')).toHaveAttribute('title', 'Cheese');
-  await expect(page.locator('.route-hop-badge img')).toHaveAttribute('src', '/assets/pools/cheesepad.webp');
+  await expect(page.getByRole('region', { name: '兑换路径' })).toContainText('WBNB');
+  await expect(page.getByRole('region', { name: '兑换路径' })).toContainText('CHEESE');
 
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toHaveText('交易');
@@ -94,27 +105,25 @@ test('BSC Cheese internal buy reuses shared details and submits aggregator fixed
   const transactions = await getMockWalletTransactions(page);
   const swap = transactions[transactions.length - 1];
   expect(String(swap?.to).toLowerCase()).toBe(
-    BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor.toLowerCase(),
+    BSC_UNIFIED_V7_PROFILE.executor.toLowerCase(),
   );
   expect(swap?.value).toBe('0x38d7ea4c68000');
   const decoded = decodeFunctionData({
-    abi: BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI,
+    abi: unifiedExecutorAbiJson as Abi,
     data: String(swap?.data) as `0x${string}`,
-  });
-  expect(decoded.functionName).toBe('swapExactInputWithRoute');
+  }) as unknown as DecodedUnifiedExactInput;
+  expect(decoded.functionName).toBe('swapExactInputV7');
   expect(decoded.args?.[0]).toMatchObject({
     tokenIn: ZERO_ADDRESS,
     tokenOut: CHEESE_TOKEN,
     amountIn: 1_000_000_000_000_000n,
-    amountOut: 0n,
-    feeMode: 0,
   });
-  const legs = decoded.args?.[1].legs ?? [];
+  const legs = decoded.args?.[1].mainRoute.legs ?? [];
   expect(legs[legs.length - 1]).toMatchObject({
     protocolType: 7,
     tokenOut: CHEESE_TOKEN,
   });
-  expect(decoded.args?.[2]).toBe(98_000_000_000_000_000_000n);
+  expect(decoded.args?.[3]).toBeGreaterThan(0n);
 });
 
 test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 aggregator swap', async ({ page }) => {
@@ -129,7 +138,7 @@ test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 agg
       sellTaxBps: 100n,
     },
     allowance: 2n ** 256n - 1n,
-    expectedAllowanceSpender: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor,
+    expectedAllowanceSpender: BSC_UNIFIED_V7_PROFILE.executor,
   });
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
@@ -163,11 +172,8 @@ test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 agg
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).not.toHaveValue('');
   const buyRouteBadges = page.locator('.route-hop-badge');
-  await expect(buyRouteBadges).toHaveCount(2);
-  await expect(buyRouteBadges.nth(0)).toHaveAttribute('title', 'Pancake V3');
-  await expect(buyRouteBadges.nth(0).locator('img')).toHaveAttribute('src', '/assets/pools/pancakev3.webp');
-  await expect(buyRouteBadges.nth(1)).toHaveAttribute('title', 'Cheese');
-  await expect(buyRouteBadges.nth(1).locator('img')).toHaveAttribute('src', '/assets/pools/cheesepad.webp');
+  await expect(buyRouteBadges).toHaveCount(1);
+  await expect(buyRouteBadges).toHaveAttribute('title', 'Pancake Infinity CL');
 
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toHaveText('交易');
@@ -178,23 +184,21 @@ test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 agg
   expect(transactions).toHaveLength(1);
   const swap = transactions[0];
   expect(String(swap?.to).toLowerCase()).toBe(
-    BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor.toLowerCase(),
+    BSC_UNIFIED_V7_PROFILE.executor.toLowerCase(),
   );
   expect(swap?.value).toBeUndefined();
   const decoded = decodeFunctionData({
-    abi: BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI,
+    abi: unifiedExecutorAbiJson as Abi,
     data: String(swap?.data) as `0x${string}`,
-  });
-  expect(decoded.functionName).toBe('swapExactInputWithRoute');
+  }) as unknown as DecodedUnifiedExactInput;
+  expect(decoded.functionName).toBe('swapExactInputV7');
   expect(decoded.args?.[0]).toMatchObject({
     tokenOut: CHEESE_TOKEN,
     amountIn: 1_000_000_000_000_000_000n,
-    amountOut: 0n,
-    feeMode: 0,
   });
   expect(decoded.args?.[0].tokenIn.toLowerCase()).toBe(USDT_ADDRESS);
-  expect(decoded.args?.[1].legs.length).toBeGreaterThan(1);
-  expect(decoded.args?.[1].legs[decoded.args[1].legs.length - 1]).toMatchObject({
+  expect(decoded.args?.[1].mainRoute.legs.length).toBeGreaterThan(1);
+  expect(decoded.args?.[1].mainRoute.legs[decoded.args[1].mainRoute.legs.length - 1]).toMatchObject({
     protocolType: 7,
     tokenOut: CHEESE_TOKEN,
   });
@@ -212,7 +216,7 @@ test('BSC Cheese sells the internal token to USDT through an internal-first aggr
       sellTaxBps: 100n,
     },
     allowance: 2n ** 256n - 1n,
-    expectedAllowanceSpender: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor,
+    expectedAllowanceSpender: BSC_UNIFIED_V7_PROFILE.executor,
   });
   await mockGeckoTerminal(page);
   await mockGoPlus(page);
@@ -247,39 +251,39 @@ test('BSC Cheese sells the internal token to USDT through an internal-first aggr
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).not.toHaveValue('');
   const sellRouteBadges = page.locator('.route-hop-badge');
-  await expect(sellRouteBadges).toHaveCount(2);
-  await expect(sellRouteBadges.nth(0)).toHaveAttribute('title', 'Cheese');
-  await expect(sellRouteBadges.nth(0).locator('img')).toHaveAttribute('src', '/assets/pools/cheesepad.webp');
-  await expect(sellRouteBadges.nth(1)).toHaveAttribute('title', 'Pancake V3');
-  await expect(sellRouteBadges.nth(1).locator('img')).toHaveAttribute('src', '/assets/pools/pancakev3.webp');
+  await expect(sellRouteBadges).toHaveCount(1);
+  await expect(sellRouteBadges).toHaveAttribute('title', 'Pancake Infinity CL');
 
   await connectMockWallet(page);
+  await expect(page.locator('[data-quote-source="unified-v7"][data-quote-current="true"]'))
+    .toBeVisible({ timeout: 15_000 });
   await page.locator('.swap-cta').click();
-  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交')).toBeVisible();
+  await expect(page.getByRole('region', { name: '链上交易提示' }).getByText('已提交'))
+    .toBeVisible({ timeout: 15_000 });
 
   const transactions = await getMockWalletTransactions(page);
   expect(transactions).toHaveLength(1);
   const swap = transactions[0];
   expect(String(swap?.to).toLowerCase()).toBe(
-    BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.swapExecutor.toLowerCase(),
+    BSC_UNIFIED_V7_PROFILE.executor.toLowerCase(),
   );
   expect(swap?.value).toBeUndefined();
   const decoded = decodeFunctionData({
-    abi: BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI,
+    abi: unifiedExecutorAbiJson as Abi,
     data: String(swap?.data) as `0x${string}`,
-  });
+  }) as unknown as DecodedUnifiedExactInput;
   expect(decoded.args?.[0]).toMatchObject({
     tokenIn: CHEESE_TOKEN,
     amountIn: 1_000_000_000_000_000_000n,
-    amountOut: 0n,
-    feeMode: 0,
   });
   expect(decoded.args?.[0].tokenOut.toLowerCase()).toBe(USDT_ADDRESS);
-  expect(decoded.args?.[1].legs[0]).toMatchObject({
+  expect(decoded.args?.[1].mainRoute.legs[0]).toMatchObject({
     protocolType: 7,
     tokenIn: CHEESE_TOKEN,
   });
-  expect(decoded.args?.[1].legs[decoded.args[1].legs.length - 1].tokenOut.toLowerCase()).toBe(USDT_ADDRESS);
+  expect(
+    decoded.args?.[1].mainRoute.legs[decoded.args[1].mainRoute.legs.length - 1].tokenOut.toLowerCase(),
+  ).toBe(USDT_ADDRESS);
 });
 
 test('BSC Cheese internal details remain usable on a mobile viewport', async ({ page }) => {

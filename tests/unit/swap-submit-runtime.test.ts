@@ -34,15 +34,15 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
 vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-client', () => ({
   createSelectedWalletPublicClient: () => ({ id: 'wallet-public-client' }),
 }));
-vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/submit-precheck', () => ({
-  prepareRouteFiTransaction: prepareRouteFiTransactionMock,
+vi.mock('../../src/ecosystems/evm/domains/wallet/onchain-submit-precheck', () => ({
+  prepareOnchainTransaction: prepareRouteFiTransactionMock,
 }));
 vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache', () => ({
   loadAtomicBatchSupport: vi.fn(async () => false),
 }));
-vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/batch-submit', () => ({
-  submitRouteFiAtomicBatch: submitRouteFiAtomicBatchMock,
-  waitForRouteFiAtomicBatchStatus: waitForRouteFiAtomicBatchStatusMock,
+vi.mock('../../src/ecosystems/evm/domains/wallet/onchain-atomic-batch', () => ({
+  submitOnchainAtomicBatch: submitRouteFiAtomicBatchMock,
+  waitForOnchainAtomicBatchStatus: waitForRouteFiAtomicBatchStatusMock,
 }));
 vi.mock('../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot')>();
@@ -153,6 +153,7 @@ function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
 function unifiedV7Quote(key: string, preview: PreviewQuote): QuoteResult {
   return {
     ...routeFiQuote(key, preview),
+    sourceId: 'unified-v7',
     raw: { kind: 'unified-single-plan-v7' },
   } as QuoteResult;
 }
@@ -340,8 +341,8 @@ describe('swap submit runtime RouteFi fast path', () => {
     const outcome = await runSwapSubmit(buildInput({
       quoteResult: quote,
       preview,
-      routeFiRecipient: wallet.account,
-      routeFiRecipientRequired: true,
+      onchainRecipient: wallet.account,
+      onchainRecipientRequired: true,
       setStatus,
       setError,
     }));
@@ -715,7 +716,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       quoteResult: quote,
       preview,
       requestExecutableQuoteRefresh,
-      routeFiQuoteRecoveryAttempt: 1,
+      onchainQuoteRecoveryAttempt: 1,
       setError,
       setExecutablePreviewKey,
       setStatus,
@@ -760,6 +761,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     });
 
     const outcome = await runSwapSubmit(buildInput({
+      activeSwapMode: 'unified',
       quoteResult: quote,
       preview,
       requestExecutableQuoteRefresh,

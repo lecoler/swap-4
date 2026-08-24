@@ -20,7 +20,7 @@ export function createDefaultQuoteSourceRegistry() {
     () => new NativeWrapQuoteSource(),
     ...(import.meta.env.MODE === 'test' ? [] : [() =>
       createLazyQuoteSource({
-        id: 'routefi',
+        id: 'unified-v7',
         name: 'Unified Single Plan V7',
         priority: 200,
         supports: (context) => isUnifiedSwapChain(context.chainId),

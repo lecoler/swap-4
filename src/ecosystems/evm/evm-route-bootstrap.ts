@@ -1,4 +1,8 @@
 import type { EvmFeatureProfileKey } from './config/chain-feature-profiles';
+import {
+  LIQUIDITY_FEATURE_PROFILES,
+  swapFeatureProfilesForChain,
+} from './feature-gates';
 
 type SwapPageComponent = typeof import('./pages/swap/SwapPage').SwapPage;
 type LiquidityPageComponent = typeof import('./pages/liquidity/LiquidityPage').LiquidityPage;
@@ -8,18 +12,6 @@ export type EvmRoutePreloadResult =
   | { id: 'swap'; component: SwapPageComponent }
   | { id: 'liquidity'; component: LiquidityPageComponent }
   | { id: 'transactions'; component: TransactionRecordsPageComponent };
-
-const SWAP_FEATURE_PROFILES = [
-  'tokens',
-  'gas',
-  'routeFi',
-  'handlerProfile',
-] as const satisfies readonly EvmFeatureProfileKey[];
-const LIQUIDITY_FEATURE_PROFILES = [
-  'tokens',
-  'gas',
-  'liquidity',
-] as const satisfies readonly EvmFeatureProfileKey[];
 
 let swapPagePromise: Promise<SwapPageComponent> | undefined;
 let liquidityPagePromise: Promise<LiquidityPageComponent> | undefined;
@@ -64,7 +56,7 @@ function loadTransactionRecordsPage() {
 
 async function loadFeatureProfiles(
   initialChainId: number | undefined,
-  profiles: readonly EvmFeatureProfileKey[],
+  routeId: EvmRoutePreloadResult['id'],
 ): Promise<void> {
   const [featureRuntime, chainPersistence, chainConfig] = await Promise.all([
     import('./config/chain-feature-profiles'),
@@ -75,6 +67,11 @@ async function loadFeatureProfiles(
   const chainId = initialChainId && chainConfig.isSelectableChainId(initialChainId)
     ? initialChainId
     : chainPersistence.readStoredChainId(chains);
+  const profiles: readonly EvmFeatureProfileKey[] = routeId === 'swap'
+    ? swapFeatureProfilesForChain(chainId)
+    : routeId === 'liquidity'
+      ? LIQUIDITY_FEATURE_PROFILES
+      : [];
   await featureRuntime.loadEvmChainFeatureProfiles(chainId, profiles);
 }
 
@@ -84,13 +81,8 @@ export async function preloadInitialEvmRoute(
   preloadFeatureProfiles = true,
 ): Promise<EvmRoutePreloadResult> {
   const routeId = initialRouteId(pathname);
-  const requiredFeatureProfiles = routeId === 'swap'
-    ? SWAP_FEATURE_PROFILES
-    : routeId === 'liquidity'
-      ? LIQUIDITY_FEATURE_PROFILES
-      : [];
-  const featureProfilesPromise = preloadFeatureProfiles && requiredFeatureProfiles.length > 0
-    ? loadFeatureProfiles(initialChainId, requiredFeatureProfiles)
+  const featureProfilesPromise = preloadFeatureProfiles && routeId !== 'transactions'
+    ? loadFeatureProfiles(initialChainId, routeId)
     : Promise.resolve();
 
   if (routeId === 'liquidity') {

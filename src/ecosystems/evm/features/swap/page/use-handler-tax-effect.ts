@@ -9,6 +9,7 @@ import { isCommonTokenPair } from '../../../domains/tokens/common-tokens';
 import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
+import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
 
 let handlerTaxRuntimePromise: Promise<typeof import('./handler-tax-runtime')> | undefined;
 
@@ -129,7 +130,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
 
   useEffect(() => {
     const current = latestInputRef.current;
-    if (current.activeSwapMode !== 'routefi' || !current.tokenIn || !current.tokenOut) {
+    if (!isStandardOnchainSwapMode(current.activeSwapMode) || !current.tokenIn || !current.tokenOut) {
       clearHandlerTaxState(current);
       return undefined;
     }

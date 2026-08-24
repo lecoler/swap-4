@@ -122,6 +122,7 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
   });
   const { poolKinds, warning } = poolSelection;
   const mode = resolveSelectionMode({
+    chainId: input.chainId,
     local,
     tokenIn: input.tokenIn,
     tokenOut: input.tokenOut,

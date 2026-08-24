@@ -10,7 +10,7 @@ import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quote
 import type { QuoteSide } from '../../../domains/quotes/quote-source';
 import type { Address, Token } from '../../../domains/routefi/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
-import { resolveRouteFiQuoteFeeModePolicy } from '../core/quote-mode';
+import { resolveOnchainQuoteFeeModePolicy } from '../core/quote-mode';
 import {
   type SwapMode,
 } from '../orchestration/swap-mode-orchestrator';
@@ -20,16 +20,33 @@ import {
   buildSwapQuoteTimingContextKey,
   recordSwapQuoteTiming,
 } from '../quote/swap-quote-timing';
-import {
-  loadPersistedRouteFiDisplayRateForSelection,
-  loadRouteFiDisplayRateForSelection,
-  type SelectionDisplayRateInput,
-} from './selection-display-rate';
+import type { SelectionDisplayRateInput } from './selection-display-rate';
 import type { InternalModeInitState } from './swap-page-types';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import {
+  isStandardOnchainSwapMode,
+  standardSwapModeForChain,
+} from '../orchestration/local-selection';
 
-export { loadRouteFiDisplayRateForSelection };
 export type { SelectionDisplayRateInput };
+
+export function loadOnchainDisplayRateForSelection(input: SelectionDisplayRateInput) {
+  return isUnifiedSwapRuntime(input.chainId)
+    ? import('./unified-selection-display-rate')
+        .then((runtime) => runtime.loadUnifiedDisplayRateForSelection(input))
+    : import('./selection-display-rate')
+        .then((runtime) => runtime.loadRouteFiDisplayRateForSelection(input));
+}
+
+function loadPersistedOnchainDisplayRateForSelection(
+  input: Omit<SelectionDisplayRateInput, 'activeAmount'>,
+) {
+  return isUnifiedSwapRuntime(input.chainId)
+    ? import('./unified-selection-display-rate')
+        .then((runtime) => runtime.loadUnifiedDisplayRateForSelection(input))
+    : import('./selection-display-rate')
+        .then((runtime) => runtime.loadPersistedRouteFiDisplayRateForSelection(input));
+}
 
 export interface SelectionOrchestratorRuntimeInput {
   activeAmountRef: { current: string };
@@ -70,7 +87,7 @@ function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
 }
 
 function fallbackToRouteFi(input: SelectionOrchestratorRuntimeInput): void {
-  input.setActiveSwapMode('routefi');
+  input.setActiveSwapMode(standardSwapModeForChain(input.chainId));
   input.setActiveInternalMatch(undefined);
   input.setInternalModeInitState(undefined);
   input.setSelectionPoolKinds({});
@@ -116,21 +133,21 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
   });
   try {
     const feeConfigVersion = getChain(input.chainId).feeConfigVersion;
-    const feeModePolicy = resolveRouteFiQuoteFeeModePolicy(
+    const feeModePolicy = resolveOnchainQuoteFeeModePolicy(
       input.chainId,
       tokenIn.address,
       tokenOut.address,
       Boolean(tokenIn.v2Routing || tokenOut.v2Routing),
     );
     const persistedRoutePromise = feeModePolicy.allowed
-      ? loadPersistedRouteFiDisplayRateForSelection({
-          chainId: input.chainId,
-          tokenIn,
-          tokenOut,
-          owner: input.owner,
-          quoteSide: input.quoteSide,
-          slippageBps: input.slippageBps,
-        }).catch(() => undefined)
+      ? loadPersistedOnchainDisplayRateForSelection({
+            chainId: input.chainId,
+            tokenIn,
+            tokenOut,
+            owner: input.owner,
+            quoteSide: input.quoteSide,
+            slippageBps: input.slippageBps,
+          }).catch(() => undefined)
       : Promise.resolve(undefined);
     void persistedRoutePromise.then((persistedRate) => {
       if (!persistedRate || input.isCancelled()) return;
@@ -156,7 +173,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     if (__DEV_EVENT_LOG__) {
       recordSwapQuoteTiming('selection:resolved', {
         contextKey: timingContextKey,
-        terminal: selection.mode !== 'routefi',
+        terminal: !isStandardOnchainSwapMode(selection.mode),
       });
     }
 
@@ -179,7 +196,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       if (input.balanceDirtyKey) input.balanceDirtyKeyRef.current = input.balanceDirtyKey;
     }
 
-    if (selection.mode !== 'routefi') {
+    if (!isStandardOnchainSwapMode(selection.mode)) {
       input.setQuoteRate(undefined);
       input.setSelectionTaxRoutesByToken({});
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
@@ -190,7 +207,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
       return;
     }
-    if (isUnifiedSwapRuntime(input.chainId)) {
+    if (selection.mode === 'unified') {
       input.setSelectionTaxRoutesByToken({});
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
       return;

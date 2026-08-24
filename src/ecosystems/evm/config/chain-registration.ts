@@ -81,6 +81,32 @@ export interface EvmRouteFiProfile<TChainId extends number = number> {
   readonly unknownVenueLabel?: string;
 }
 
+export interface EvmUnifiedSwapProfile<TChainId extends number = number> {
+  readonly chainId: TChainId;
+  readonly protocolFamily: 'unified';
+  readonly protocolVersion: string;
+  readonly profileRevision: string;
+  readonly abiAdapterRevision: string;
+  readonly quoteFacade: `0x${string}`;
+  readonly executor: `0x${string}`;
+  readonly wrappedNative: `0x${string}`;
+  readonly childRouter: `0x${string}`;
+  readonly internalAdapter: `0x${string}`;
+  readonly attemptGasLimit: bigint;
+  readonly defaultSlippageBps: number;
+  readonly historicalSpenders: readonly `0x${string}`[];
+  readonly helpers: {
+    readonly poolClassifier: `0x${string}`;
+    readonly tokenPriceLens: `0x${string}`;
+    readonly taxSimulator: `0x${string}`;
+    readonly runtimeHashes: {
+      readonly poolClassifier: `0x${string}`;
+      readonly tokenPriceLens: `0x${string}`;
+      readonly taxSimulator: `0x${string}`;
+    };
+  };
+}
+
 export interface EvmInternalMarketAggregatorProfile<TChainId extends number = number> {
   readonly chainId: TChainId;
   readonly enabled: boolean;
@@ -141,6 +167,7 @@ export interface EvmChainFeatureLoaders {
   readonly tokens: EvmChainFeatureLoader<EvmTokenProfile>;
   readonly gas: EvmChainFeatureLoader<EvmGasProfile>;
   readonly routeFi?: EvmChainFeatureLoader<EvmRouteFiProfile>;
+  readonly unified?: EvmChainFeatureLoader<EvmUnifiedSwapProfile>;
   readonly internalMarketAggregator?: EvmChainFeatureLoader<EvmInternalMarketAggregatorProfile>;
   readonly liquidity: EvmChainFeatureLoader<EvmLiquidityProfile>;
   readonly internalPools?: EvmChainFeatureLoader;

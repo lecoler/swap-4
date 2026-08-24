@@ -9,6 +9,7 @@ export type DevEventScope =
   | 'handler-price'
   | 'quote'
   | 'routefi-submit'
+  | 'onchain-submit'
   | 'allowance'
   | 'balance'
   | 'swap-quote-timing'

@@ -33,8 +33,8 @@ import { resolveQuoteRequestDelay, type QuoteInputBurstState } from '../quote/qu
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import {
   quoteSideFromEditedSide,
-  resolveRouteFiQuoteFeeModePolicy,
-  isRouteFiOnchainEnabled,
+  isStandardOnchainSwapEnabled,
+  resolveOnchainQuoteFeeModePolicy,
   type EditedSide,
 } from '../core/quote-mode';
 import {
@@ -108,11 +108,11 @@ import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
 import {
   resolveSwapAllowanceContext,
   resolveSwapAllowanceReadinessKey,
-  shouldPreloadRouteFiAllowance,
+  shouldPreloadOnchainAllowance,
 } from './swap-allowance-readiness';
 import { resolveSwapSubmitCapabilityReady } from './swap-submit-capability';
 import {
-  getRouteFiRouteFromQuoteResult,
+  getOnchainRouteFromQuoteResult,
   shouldPauseQuotePolling,
   toSourceQuoteSide,
 } from './swap-quote-status-helpers';
@@ -141,10 +141,6 @@ import {
   useSelectionOrchestratorEffect,
 } from './use-selection-orchestrator-effect';
 import {
-  preloadRouteFiRouteDiscoveryRuntime,
-  useRouteFiRouteDiscoveryEffect,
-} from './use-routefi-route-discovery-effect';
-import {
   preloadSwapRefreshRuntime,
   useSwapRefreshEffect,
 } from './use-swap-refresh-effect';
@@ -168,6 +164,15 @@ import type {
   SwapPageProps,
 } from './swap-page-types';
 let tokenSelectorPromise: Promise<typeof import('../../../components/TokenSelectorWithBalances')> | undefined;
+
+function standardSwapModeForChain(chainId: number): 'unified' | 'routefi' {
+  return isUnifiedSwapRuntime(chainId) ? 'unified' : 'routefi';
+}
+
+function isStandardOnchainSwapMode(mode: SwapMode): boolean {
+  return mode === 'unified' || mode === 'routefi';
+}
+
 let internalTokenSelectionResolver:
   | typeof import('./internal-token-selection-policy')['resolveInternalTokenSelectionAction']
   | undefined;
@@ -191,13 +196,17 @@ const loadApprovalManagementDialog = () => import('../approval-management/Approv
   .then((module) => module.ApprovalManagementDialog);
 const loadSwapChartDialog = () => import('../../../components/SwapChartDialog').then((module) => module.SwapChartDialog);
 const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').then((module) => module.TokenRiskDialog);
-const loadRouteFiAdvancedRouteDialog = () =>
-  import('../../../components/RouteFiAdvancedRouteDialog').then((module) => module.RouteFiAdvancedRouteDialog);
+const loadOnchainAdvancedRouteDialog = () =>
+  import('../../../components/OnchainAdvancedRouteDialog').then((module) => module.OnchainAdvancedRouteDialog);
 const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
 const loadRecipientField = () => import('../recipient/recipient-feature').then((module) => module.RecipientField);
 const loadAllowancePreloadRuntime = () => import('./allowance-preload-runtime');
 const loadInternalModeInitEffectHost = () =>
   import('./InternalModeInitEffectHost').then((module) => module.InternalModeInitEffectHost);
+const loadRouteFiRouteDiscoveryEffectHost = () =>
+  import('./use-routefi-route-discovery-effect').then((module) => module.RouteFiRouteDiscoveryEffectHost);
+const preloadRouteFiRouteDiscovery = () =>
+  import('./use-routefi-route-discovery-effect').then((module) => module.preloadRouteFiRouteDiscoveryRuntime());
 type BannerFeature = typeof import('../../../../../shared/components/swap/banner-feature');
 type TokenRankingFeature = typeof import('../../../../../shared/token-ranking/token-ranking-feature');
 let bannerFeaturePromise: Promise<BannerFeature> | undefined;
@@ -255,8 +264,8 @@ const loadSwapAllowanceLifecycleHost = () =>
   import('./SwapAllowanceLifecycleHost').then((module) => module.SwapAllowanceLifecycleHost);
 const loadUnifiedDynamicSlippageHost = () =>
   import('./UnifiedDynamicSlippageHost').then((module) => module.UnifiedDynamicSlippageHost);
-const loadRouteFiSubmitTrackingEffectHost = () =>
-  import('./use-routefi-submit-tracking').then((module) => module.RouteFiSubmitTrackingEffectHost);
+const loadOnchainSubmitTrackingEffectHost = () =>
+  import('./use-onchain-submit-tracking').then((module) => module.OnchainSubmitTrackingEffectHost);
 const loadHandlerTaxEffectHost = () =>
   import('./use-handler-tax-effect').then((module) => module.HandlerTaxEffectHost);
 
@@ -349,7 +358,7 @@ export function SwapPage(props: SwapPageProps) {
   const [selectionTaxRoutesByToken, setSelectionTaxRoutesByToken] = useState<Record<string, HandlerPreparedTaxRoutes>>({});
   const [selectionTaxRoutesReadyKey, setSelectionTaxRoutesReadyKey] = useState('');
   const selectionTaxReverseRouteCacheRef = useRef<HandlerTaxReverseRouteCache>(new Map());
-  const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>('routefi');
+  const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>(() => standardSwapModeForChain(chainId));
   const quoteCriticalAmount = editedSide === 'pay' ? payAmount : receiveAmount;
   const quoteContextCurrent = Boolean(
     currentQuoteKey
@@ -388,7 +397,7 @@ export function SwapPage(props: SwapPageProps) {
   const recipientRequestIdRef = useRef(0);
   const nativeWrapSelection = tokenIn && tokenOut ? getNativeWrapPair(chainId, tokenIn, tokenOut) : undefined;
   const expertRecipientActive = expertModeEnabled
-    && activeSwapMode === 'routefi'
+    && isStandardOnchainSwapMode(activeSwapMode)
     && !nativeWrapSelection;
   const effectiveRecipient = expertRecipientActive ? recipientAddress : undefined;
   const submitAttempt = useSwapSubmitAttempt({
@@ -408,7 +417,7 @@ export function SwapPage(props: SwapPageProps) {
     });
   }, []);
   useEffect(() => {
-    if (activeSwapMode !== 'routefi' && recipientAddress) setRecipientAddress(undefined);
+    if (!isStandardOnchainSwapMode(activeSwapMode) && recipientAddress) setRecipientAddress(undefined);
   }, [activeSwapMode, recipientAddress]);
   const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
   const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
@@ -560,7 +569,7 @@ export function SwapPage(props: SwapPageProps) {
     riskDetectionEnabled && Boolean(riskDialogSide),
     loadTokenRiskDialog,
   );
-  const RouteFiAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadRouteFiAdvancedRouteDialog);
+  const OnchainAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadOnchainAdvancedRouteDialog);
   const TokenRankingPanel = useLazyComponent(rankingVisible && tokenRankingRuntimeReady, loadTokenRankingPanel);
   const InternalModeInitEffectHost = useLazyComponent(
     isInternalSwapMode(activeSwapMode),
@@ -810,7 +819,7 @@ export function SwapPage(props: SwapPageProps) {
     ?? lastInternalQuoteResult?.internalDetails?.autoSlippageTaxRateText
     ?? quoteResult?.internalDetails?.taxRateText
     ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
-  const thirdPartyTaxBps = activeSwapMode === 'routefi' && tokenIn && tokenOut
+  const thirdPartyTaxBps = isStandardOnchainSwapMode(activeSwapMode) && tokenIn && tokenOut
     ? resolveThirdPartyPairTaxBps({ tokenIn, tokenOut, tokenInRisk, tokenOutRisk }).buyTaxBps
     : undefined;
   const legacyAutoSlippageState = resolveAutoSlippageState({
@@ -914,7 +923,7 @@ export function SwapPage(props: SwapPageProps) {
   latestUnifiedDynamicSlippageIdentityRef.current = unifiedDynamicSlippageRequest?.identity ?? '';
   const unifiedDynamicRuntimeActive = Boolean(
     isUnifiedSwapRuntime(chainId)
-    && activeSwapMode === 'routefi'
+    && activeSwapMode === 'unified'
     && editedSide === 'pay',
   );
   const unifiedDynamicSlippageResolution: UnifiedDynamicSlippageResolution =
@@ -986,9 +995,9 @@ export function SwapPage(props: SwapPageProps) {
       prices,
     });
   }, [tokenIn, tokenOut, payAmount, receiveAmount, preview, prices]);
-  const routeFiFeeModePolicy = useMemo(() => {
+  const onchainFeeModePolicy = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
-    return resolveRouteFiQuoteFeeModePolicy(
+    return resolveOnchainQuoteFeeModePolicy(
       chainId,
       tokenIn.address,
       tokenOut.address,
@@ -996,11 +1005,11 @@ export function SwapPage(props: SwapPageProps) {
     );
   }, [chainId, tokenIn, tokenOut]);
   const pollingQuoteContext = useMemo(() => {
-    if (!tokenIn || !tokenOut || !hasActiveAmount || !routeFiFeeModePolicy) return undefined;
+    if (!tokenIn || !tokenOut || !hasActiveAmount || !onchainFeeModePolicy) return undefined;
     const feeMode =
-      activeSwapMode === 'routefi'
-        ? routeFiFeeModePolicy.allowed
-          ? routeFiFeeModePolicy.feeMode
+      isStandardOnchainSwapMode(activeSwapMode)
+        ? onchainFeeModePolicy.allowed
+          ? onchainFeeModePolicy.feeMode
           : undefined
         : 'FROM_INPUT';
     if (!feeMode) return undefined;
@@ -1031,7 +1040,7 @@ export function SwapPage(props: SwapPageProps) {
     payAmount,
     receiveAmount,
     quoteRequestSlippageBps,
-    routeFiFeeModePolicy,
+    onchainFeeModePolicy,
     tokenIn,
     tokenOut,
     wallet?.account,
@@ -1132,9 +1141,13 @@ export function SwapPage(props: SwapPageProps) {
         .catch(() => undefined);
     },
   });
-  const RouteFiSubmitTrackingEffectHost = useLazyComponent(
+  const OnchainSubmitTrackingEffectHost = useLazyComponent(
     Boolean(wallet),
-    loadRouteFiSubmitTrackingEffectHost,
+    loadOnchainSubmitTrackingEffectHost,
+  );
+  const RouteFiRouteDiscoveryEffectHost = useLazyComponent(
+    !isUnifiedSwapRuntime(chainId),
+    loadRouteFiRouteDiscoveryEffectHost,
   );
   const SwapAllowanceLifecycleHost = useLazyComponent(
     Boolean(wallet),
@@ -1149,7 +1162,7 @@ export function SwapPage(props: SwapPageProps) {
     loadQuoteDetails,
   );
   const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
-  const routeDetailsRoute = getRouteFiRouteFromQuoteResult(displayQuoteResult);
+  const routeDetailsRoute = getOnchainRouteFromQuoteResult(displayQuoteResult);
   const nativeWrapPair = displayQuoteResult?.sourceId === 'native-wrap' ? nativeWrapSelection : undefined;
   const activeDynamicDerivedCurrent = unifiedDynamicRuntimeActive
     ? unifiedDynamicSlippageDerivedCurrent
@@ -1263,7 +1276,7 @@ export function SwapPage(props: SwapPageProps) {
       ? gasSettings.refreshDefaultGasPriceInBackground
       : undefined,
     readinessPrecheckKey,
-    routeFiRecipient: effectiveRecipient,
+    onchainRecipient: effectiveRecipient,
     status,
     tokenIn,
     tokenOut,
@@ -1311,15 +1324,6 @@ export function SwapPage(props: SwapPageProps) {
     setAccountAwareOutputState,
     setUnifiedDynamicSlippageState,
     reselect: requestInteractiveSelectionWarmup,
-  });
-
-  useRouteFiRouteDiscoveryEffect({
-    enabled: !isUnifiedSwapRuntime(chainId),
-    activeSwapMode,
-    currentQuoteKey,
-    pollingQuoteContext,
-    quotePollingSubmitting,
-    onRouteChanged: requestExecutableQuoteRefresh,
   });
 
   function updateManualSlippageBps(bps: number): void {
@@ -1380,12 +1384,13 @@ export function SwapPage(props: SwapPageProps) {
   }
 
   function preloadAmountInputRuntime(): void {
-    void Promise.all([
+    const runtimePromises: Promise<unknown>[] = [
       loadHandlerTaxEffectHost(),
       preloadSwapRefreshRuntime(),
       preloadSelectionOrchestratorRuntime(chainId),
-      preloadRouteFiRouteDiscoveryRuntime(),
-    ]).catch(() => undefined);
+    ];
+    if (!isUnifiedSwapRuntime(chainId)) runtimePromises.push(preloadRouteFiRouteDiscovery());
+    void Promise.all(runtimePromises).catch(() => undefined);
   }
 
   useEffect(() => {
@@ -1526,13 +1531,13 @@ export function SwapPage(props: SwapPageProps) {
       activeSwapMode,
       owner: wallet?.account,
       token: tokenIn,
-      routeFiEnabled: isRouteFiOnchainEnabled(chainId),
+      onchainEnabled: isStandardOnchainSwapEnabled(chainId),
       selectionPoolTypeKey,
       selectionPoolKindReadyKey,
     };
-    if (!shouldPreloadRouteFiAllowance(allowanceContext)) return;
+    if (!shouldPreloadOnchainAllowance(allowanceContext)) return;
     void loadAllowancePreloadRuntime()
-      .then((runtime) => runtime.preloadRouteFiAllowance({
+      .then((runtime) => runtime.preloadOnchainAllowance({
         chainId,
         owner: allowanceContext.owner,
         token: allowanceContext.token.address,
@@ -1572,9 +1577,9 @@ export function SwapPage(props: SwapPageProps) {
     }
 
     const feeMode =
-      activeSwapMode === 'routefi'
-        ? routeFiFeeModePolicy?.allowed
-          ? routeFiFeeModePolicy.feeMode
+      isStandardOnchainSwapMode(activeSwapMode)
+        ? onchainFeeModePolicy?.allowed
+          ? onchainFeeModePolicy.feeMode
           : undefined
         : 'FROM_INPUT';
     if (!feeMode) {
@@ -1707,7 +1712,7 @@ export function SwapPage(props: SwapPageProps) {
     internalModeKind,
     receiveInputReadonly,
     quoteRequestSlippageBps,
-    routeFiFeeModePolicy,
+    onchainFeeModePolicy,
     tokenIn,
     tokenOut,
     v2SelectionRevision,
@@ -1759,9 +1764,9 @@ export function SwapPage(props: SwapPageProps) {
     atomicApprovalBatchEligible,
     gasSavingChecking: batchSettings.gasSavingChecking,
   });
-  const routeFiGasPriceReadinessActive = Boolean(
+  const onchainGasPriceReadinessActive = Boolean(
     hasActiveAmount
-    && activeSwapMode === 'routefi',
+    && isStandardOnchainSwapMode(activeSwapMode),
   );
   const approvalUiContextKey = currentQuoteKey && !nativeWrapSelection && allowanceReadinessKey
     ? currentQuoteKey + approvalMode + allowanceReadinessKey
@@ -1788,14 +1793,14 @@ export function SwapPage(props: SwapPageProps) {
     approvalMode,
     batchGasSavingEnabled: atomicApprovalBatchEligible,
     atomicBatchSupported: batchSettings.gasSavingSupported,
-    routeFiRecipient: effectiveRecipient,
-    routeFiRecipientRequired: expertRecipientActive,
+    onchainRecipient: effectiveRecipient,
+    onchainRecipientRequired: expertRecipientActive,
     balanceReady,
     allowanceReady: allowanceReadinessActive ? swapAllowanceReady : undefined,
     // 已有足额授权的普通/内盘交易不依赖钱包批量能力探测；否则钱包能力 RPC
     // 一旦迟迟不返回，会把本可直接 estimateGas 的卖出交易拖到 15 秒超时。
     capabilityReady: submitCapabilityReady,
-    gasPriceReady: routeFiGasPriceReadinessActive
+    gasPriceReady: onchainGasPriceReadinessActive
       ? allowanceBatchPath || gasSettings.gasPriceReady
       : undefined,
     gasPriceBlocked: gasSettings.gasPriceBlocked,
@@ -1925,13 +1930,14 @@ export function SwapPage(props: SwapPageProps) {
         });
       });
     }
+    if (!isUnifiedSwapRuntime(chainId)) void preloadRouteFiRouteDiscovery().catch(() => undefined);
     if (tokenSelectorRuntimePreloadPromise) return;
-    tokenSelectorRuntimePreloadPromise = Promise.all([
+    const runtimePromises: Promise<unknown>[] = [
       loadTokenSelector(),
       loadSwapTokenListRuntime(),
       preloadSelectionOrchestratorRuntime(chainId),
-      preloadRouteFiRouteDiscoveryRuntime(),
-    ]).then(() => {
+    ];
+    tokenSelectorRuntimePreloadPromise = Promise.all(runtimePromises).then(() => {
       if (__DEV_EVENT_LOG__) {
         void import('../quote/swap-quote-timing').then((timing) => {
           timing.recordSwapQuoteTiming('quote-runtime:ready', {
@@ -2231,12 +2237,22 @@ export function SwapPage(props: SwapPageProps) {
 
   return (
     <>
-      {RouteFiSubmitTrackingEffectHost && wallet ? (
-        <RouteFiSubmitTrackingEffectHost
+      {OnchainSubmitTrackingEffectHost && wallet ? (
+        <OnchainSubmitTrackingEffectHost
           enabled={tokenListRevalidateReady}
           wallet={wallet}
           onTradeRecorded={props.onTradeRecorded}
           triggerPostTxRefresh={triggerPostTxRefresh}
+        />
+      ) : null}
+      {RouteFiRouteDiscoveryEffectHost ? (
+        <RouteFiRouteDiscoveryEffectHost
+          enabled
+          activeSwapMode={activeSwapMode}
+          currentQuoteKey={currentQuoteKey}
+          pollingQuoteContext={pollingQuoteContext}
+          quotePollingSubmitting={quotePollingSubmitting}
+          onRouteChanged={requestExecutableQuoteRefresh}
         />
       ) : null}
       {HandlerTaxEffectHost ? (
@@ -2424,7 +2440,7 @@ export function SwapPage(props: SwapPageProps) {
           protectionBlockedMessage={accountProtectionBlockedMessage}
           allowanceReady={allowanceReadinessActive ? swapAllowanceReady : undefined}
           capabilityReady={submitCapabilityReady}
-          gasPriceReady={routeFiGasPriceReadinessActive
+          gasPriceReady={onchainGasPriceReadinessActive
             ? allowanceBatchPath || gasSettings.gasPriceReady
             : undefined}
           valuation={valuation}
@@ -2510,7 +2526,7 @@ export function SwapPage(props: SwapPageProps) {
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
                 slippageAutoFailed={autoSlippageFailed}
-                routeFiState={activeSwapMode === 'routefi'
+                onchainState={isStandardOnchainSwapMode(activeSwapMode)
                   ? [
                       editedSide === 'pay',
                       status === 'previewLoading',
@@ -2664,8 +2680,8 @@ export function SwapPage(props: SwapPageProps) {
           onClose={() => setRiskDialogSide(undefined)}
         />
       ) : null}
-      {RouteFiAdvancedRouteDialog && routeDetailsRoute ? (
-        <RouteFiAdvancedRouteDialog
+      {OnchainAdvancedRouteDialog && routeDetailsRoute ? (
+        <OnchainAdvancedRouteDialog
           open={routeDetailsOpen}
           chainId={chainId}
           route={routeDetailsRoute}

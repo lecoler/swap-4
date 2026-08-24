@@ -5,7 +5,6 @@ const EVM_SWAP_ENGINE_BY_CHAIN: Readonly<Partial<Record<number, EvmSwapEngine>>>
 };
 
 export function getEvmSwapEngine(chainId: number): EvmSwapEngine {
-  if (chainId === 56 && import.meta.env.MODE === 'e2e') return 'legacy';
   return EVM_SWAP_ENGINE_BY_CHAIN[chainId] ?? 'legacy';
 }
 

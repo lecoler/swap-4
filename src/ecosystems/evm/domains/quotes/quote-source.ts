@@ -6,6 +6,7 @@ import type { BscInternalAggregatorIntent } from './internal/aggregator/bsc-inte
 export type QuoteSourceId =
   | 'native-wrap'
   | 'evm-v2-child'
+  | 'unified-v7'
   | 'routefi'
   | 'fourmeme'
   | 'openfour'
@@ -84,6 +85,12 @@ export interface QuoteSource {
   priority: number;
   supports(context: QuoteRequestContext): boolean | Promise<boolean>;
   quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult>;
+}
+
+export function isOnchainStandardQuoteSourceId(
+  sourceId: QuoteSourceId | undefined,
+): sourceId is 'unified-v7' | 'routefi' {
+  return sourceId === 'unified-v7' || sourceId === 'routefi';
 }
 
 export class QuoteUnsupportedError extends Error {

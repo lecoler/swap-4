@@ -9,18 +9,18 @@ export interface SubmittedAllowanceTarget {
   spender: Address;
 }
 
-export class HandledRouteFiSubmitError extends Error {
+export class HandledOnchainSubmitError extends Error {
   readonly nextStatus: SwapStatus;
 
   constructor(message: string, nextStatus: SwapStatus) {
     super(message);
-    this.name = 'HandledRouteFiSubmitError';
+    this.name = 'HandledOnchainSubmitError';
     this.nextStatus = nextStatus;
   }
 }
 
-export function routeFiSpender(quote?: QuoteResult): `0x${string}` | undefined {
-  if (isUnifiedV7RawQuote(quote?.raw)) return quote.raw.approvalSpender;
+export function onchainSpender(quote?: QuoteResult): `0x${string}` | undefined {
+  if (quote?.sourceId === 'unified-v7' && isUnifiedV7RawQuote(quote.raw)) return quote.raw.approvalSpender;
   const raw = quote?.raw as Partial<RouteFiOnchainRawQuote> | undefined;
   return raw?.config?.enabled ? raw.config.contracts.swapExecutor : undefined;
 }

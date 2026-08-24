@@ -1,8 +1,8 @@
 # BSC Unified Single Plan V7 升级执行与验收基线
 
 更新时间：2026-08-24
-计划版本：`BSC_SINGLE_PLAN_V7_20260824_R4`
-当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 的报价、授权、交易地址、RPC client 和真实账户动态滑点均已从旧 RouteFi 状态机中隔离；内盘详情、静默周期刷新与 Cheese 新税率模板已补齐。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
+计划版本：`BSC_SINGLE_PLAN_V7_20260824_R5`
+当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。内盘详情、静默周期刷新与 Cheese 新税率模板已补齐。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
 
@@ -97,6 +97,8 @@ src/ecosystems/evm/domains/unified/
 - BSC 的 Unified 入口由 chain engine 单点启用。
 - 其他链仍进入 legacy 入口；未来迁移通过新增 `chains/<chain>/profile` 和能力配置完成。
 - 共享协议枚举保留所有链所需类型，BSC Profile 只声明自身启用集合。
+- Swap 路由 bootstrap 按链加载 Feature Profile：BSC 只加载 `tokens + gas + unified + handlerProfile`，其他链继续加载 `tokens + gas + routeFi + handlerProfile`。BSC 生产入口不得为满足共享页面类型而加载旧 RouteFi 配置。
+- 报价与交易身份不复用旧名称：BSC 普通币模式为 `unified`、报价 source 为 `unified-v7`；最终报价、spender、提交运行时和 pending 交易跟踪按该身份精确分发。共享页面只允许复用协议无关的余额、授权决策、单次 `eth_estimateGas` 和钱包批量调用基础设施。
 
 ### 4.2 Route/Rate 缓存
 
@@ -294,7 +296,7 @@ QQQB `0x205812CdBed920aFf76C6580abD681a46D11efc7` → `0xd9D3dAd2EfeD7eE99F1363F
 ### 8.4 项目回归门禁
 
 - Unit、TypeScript、ESLint、生产构建、静态资源、CSS、存储 schema、首屏运行边界和 E2E 必须全部通过后提交。
-- E2E mode 保持 BSC legacy 只用于现有跨链回归夹具；production/development 仍启用 BSC Unified。
+- E2E mode 与 production/development 一样启用 BSC Unified，用于覆盖真实生产分流；仅 Vitest 的 `MODE=test` 保留 legacy 夹具语义，且静态边界测试必须证明其他 EVM 链仍加载原 RouteFi Profile/运行时。
 - 构建产物不得包含私钥、`.env`、临时资料引用或辅助合约源码验证动作。
 
 ## 9. 子母币合约侧发布阻断项

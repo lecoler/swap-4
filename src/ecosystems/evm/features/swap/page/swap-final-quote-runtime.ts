@@ -27,23 +27,22 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
       account: input.account,
     });
   }
+  if (input.quote.sourceId === 'unified-v7') {
+    const { buildUnifiedV7FinalQuote } = await import(
+      '../../../domains/unified/versions/single-plan-v7/final-quote',
+    );
+    return buildUnifiedV7FinalQuote({
+      chainId: input.chainId,
+      quote: input.quote,
+      inputToken: input.inputToken,
+      account: input.account,
+      recipient: input.recipient,
+      publicClient: input.routeFiPublicClient,
+      allowanceMode: input.allowanceMode,
+      approvalMode: input.approvalMode,
+    });
+  }
   if (input.quote.sourceId === 'routefi') {
-    const { isUnifiedV7RawQuote } = await import('../../../domains/unified/core/types');
-    if (isUnifiedV7RawQuote(input.quote.raw)) {
-      const { buildUnifiedV7FinalQuote } = await import(
-        '../../../domains/unified/versions/single-plan-v7/final-quote',
-      );
-      return buildUnifiedV7FinalQuote({
-        chainId: input.chainId,
-        quote: input.quote,
-        inputToken: input.inputToken,
-        account: input.account,
-        recipient: input.recipient,
-        publicClient: input.routeFiPublicClient,
-        allowanceMode: input.allowanceMode,
-        approvalMode: input.approvalMode,
-      });
-    }
     const { buildRouteFiOnchainFinalQuote } = await import('../../../domains/routefi/onchain/final-quote');
     return buildRouteFiOnchainFinalQuote({
       chainId: input.chainId,

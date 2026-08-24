@@ -2,7 +2,7 @@ import { getChain } from '../../../config/chains';
 import type { Token } from '../../../domains/routefi/types';
 import {
   quoteSideFromEditedSide,
-  resolveRouteFiQuoteFeeModePolicy,
+  resolveOnchainQuoteFeeModePolicy,
   type EditedSide,
 } from '../core/quote-mode';
 import { buildQuoteCacheKey } from '../quote/quote-cache';
@@ -26,7 +26,7 @@ export interface SwapSubmitQuoteKeyInput {
 export function buildExpectedSwapSubmitQuoteKey(input: SwapSubmitQuoteKeyInput): string {
   if (!input.tokenIn || !input.tokenOut) return '';
   try {
-    const feeModePolicy = resolveRouteFiQuoteFeeModePolicy(
+    const feeModePolicy = resolveOnchainQuoteFeeModePolicy(
       input.chainId,
       input.tokenIn.address,
       input.tokenOut.address,
