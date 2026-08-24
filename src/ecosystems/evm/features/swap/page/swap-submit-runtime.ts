@@ -22,7 +22,7 @@ import {
 import { markBalanceStale } from '../../../domains/wallet/balance-readiness';
 import type { SwapStatus } from '../tx/swap-status';
 import type { EditedSide } from '../core/quote-mode';
-import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide } from '../core/quote-mode';
+import { quoteSideFromEditedSide, resolveRouteFiQuoteFeeModePolicy } from '../core/quote-mode';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
@@ -240,9 +240,16 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
   const buildCurrentPreviewRequest = (user?: `0x${string}`) => {
     if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
     const quoteSide = quoteSideFromEditedSide(input.editedSide);
-    const feeMode = input.activeSwapMode === 'routefi'
-      ? inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address)
-      : 'FROM_INPUT';
+    const feeModePolicy = input.activeSwapMode === 'routefi'
+      ? resolveRouteFiQuoteFeeModePolicy(
+          input.chainId,
+          input.tokenIn.address,
+          input.tokenOut.address,
+          Boolean(input.tokenIn.v2Routing || input.tokenOut.v2Routing),
+        )
+      : undefined;
+    if (feeModePolicy && !feeModePolicy.allowed) throw new Error(feeModePolicy.reason);
+    const feeMode = feeModePolicy?.feeMode ?? 'FROM_INPUT';
     return buildPreviewRequest({
       chainId: input.chainId,
       tokenIn: input.tokenIn,

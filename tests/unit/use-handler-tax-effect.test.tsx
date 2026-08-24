@@ -95,6 +95,8 @@ function HandlerTaxHarness(props: {
     <div>
       <span data-testid="tax-loading">{String(loading)}</span>
       <span data-testid="tax-status">{details?.status ?? 'none'}</span>
+      <span data-testid="tax-buy-bps">{details?.buyTaxBps ?? 'none'}</span>
+      <span data-testid="tax-freshness">{details?.freshness ?? 'none'}</span>
     </div>
   );
 }
@@ -177,6 +179,51 @@ describe('useHandlerTaxEffect', () => {
     });
 
     expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('keeps the last Unified tax visible but stale when a replacement route cannot be simulated', async () => {
+    const routeA = `0x${'6'.repeat(64)}` as const;
+    const routeB = `0x${'7'.repeat(64)}` as const;
+    loadRouteFiPairHandlerTaxMock
+      .mockResolvedValueOnce({
+        status: 'success',
+        buyTaxBps: 300,
+        sellTaxBps: null,
+        transferTaxBps: null,
+        failedStage: 0,
+        statusBits: 1,
+        freshness: 'fresh',
+        readiness: 'trusted-exact',
+        trustedBuyTaxBps: 300,
+      })
+      .mockResolvedValueOnce({
+        status: 'unavailable',
+        buyTaxBps: null,
+        sellTaxBps: null,
+        transferTaxBps: null,
+        failedStage: 0,
+        statusBits: 0,
+      });
+    const { rerender } = render(<HandlerTaxHarness quoteNonce={1} unifiedRouteHash={routeA} />);
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
+      await Promise.resolve();
+    });
+    expect(screen.getByTestId('tax-buy-bps').textContent).toBe('300');
+    expect(screen.getByTestId('tax-freshness').textContent).toBe('fresh');
+
+    rerender(<HandlerTaxHarness quoteNonce={2} unifiedRouteHash={routeB} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+
+    expect(screen.getByTestId('tax-status').textContent).toBe('success');
+    expect(screen.getByTestId('tax-buy-bps').textContent).toBe('300');
+    expect(screen.getByTestId('tax-freshness').textContent).toBe('stale');
   });
 
   it('re-runs Unified V7 tax simulation when the user switches to Exact Output on the same route', async () => {

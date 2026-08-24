@@ -43,6 +43,23 @@ const COMMON_PAIR_TAX_RESULT: HandlerTaxResult = {
   readiness: 'trusted-exact',
 };
 
+function hasUnifiedDisplayTax(result: HandlerTaxResult): boolean {
+  return result.status === 'success'
+    && result.buyTaxBps !== null
+    && Number.isSafeInteger(result.buyTaxBps)
+    && result.buyTaxBps >= 0
+    && result.buyTaxBps <= 10_000;
+}
+
+function asStaleUnifiedDisplayTax(result: HandlerTaxResult): HandlerTaxResult {
+  return {
+    ...result,
+    freshness: 'stale',
+    readiness: 'display-only',
+    trustedBuyTaxBps: undefined,
+  };
+}
+
 function clearHandlerTaxState(input: Pick<UseHandlerTaxEffectInput, 'handlerTaxRunKeyRef' | 'setHandlerTaxDetails' | 'setHandlerTaxLoading'>): void {
   input.handlerTaxRunKeyRef.current = '';
   input.setHandlerTaxLoading(false);
@@ -89,8 +106,16 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     input.quoteSide,
   ].join(':');
   const latestUnifiedTaxRouteRef = useRef({ contextKey: unifiedTaxContextKey, routeHash: '' });
+  const latestSuccessfulUnifiedTaxRef = useRef<{
+    contextKey: string;
+    routeHash: string;
+    result?: HandlerTaxResult;
+  }>({ contextKey: unifiedTaxContextKey, routeHash: '' });
   if (latestUnifiedTaxRouteRef.current.contextKey !== unifiedTaxContextKey) {
     latestUnifiedTaxRouteRef.current = { contextKey: unifiedTaxContextKey, routeHash: '' };
+  }
+  if (latestSuccessfulUnifiedTaxRef.current.contextKey !== unifiedTaxContextKey) {
+    latestSuccessfulUnifiedTaxRef.current = { contextKey: unifiedTaxContextKey, routeHash: '' };
   }
   if (unifiedRouteHash) latestUnifiedTaxRouteRef.current.routeHash = unifiedRouteHash;
   const stableUnifiedRouteHash = unifiedRouteHash || latestUnifiedTaxRouteRef.current.routeHash;
@@ -159,6 +184,42 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     current.handlerTaxRunKeyRef.current = taxRunKey;
     current.setHandlerTaxLoading(true);
 
+    const currentUnifiedRouteHash = unifiedV7
+      ? currentRawQuote.executionPlan.mainRoute.routeHash.toLowerCase()
+      : '';
+    const previousUnifiedTax = latestSuccessfulUnifiedTaxRef.current;
+    if (
+      unifiedV7
+      && previousUnifiedTax.contextKey === unifiedTaxContextKey
+      && previousUnifiedTax.result
+      && previousUnifiedTax.routeHash !== currentUnifiedRouteHash
+    ) {
+      // 路线变化后旧税率仅继续用于稳定 UI；自动滑点必须等待当前路线的新鲜证据。
+      current.setHandlerTaxDetails(asStaleUnifiedDisplayTax(previousUnifiedTax.result));
+    }
+
+    const applyTaxDetails = (taxDetails: HandlerTaxResult) => {
+      if (!unifiedV7) {
+        current.setHandlerTaxDetails(taxDetails);
+        return;
+      }
+      if (hasUnifiedDisplayTax(taxDetails)) {
+        latestSuccessfulUnifiedTaxRef.current = {
+          contextKey: unifiedTaxContextKey,
+          routeHash: currentUnifiedRouteHash,
+          result: taxDetails,
+        };
+        current.setHandlerTaxDetails(taxDetails);
+        return;
+      }
+      const lastSuccessful = latestSuccessfulUnifiedTaxRef.current;
+      if (lastSuccessful.contextKey === unifiedTaxContextKey && lastSuccessful.result) {
+        current.setHandlerTaxDetails(asStaleUnifiedDisplayTax(lastSuccessful.result));
+        return;
+      }
+      current.setHandlerTaxDetails(taxDetails);
+    };
+
     const runTax = () => {
       void loadHandlerTaxRuntime()
         .then((runtime) =>
@@ -172,17 +233,17 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
             preparedRoutesByToken: current.selectionTaxRoutesByToken,
             quoteResult: current.quoteResult,
             onRefresh: (taxDetails) => {
-              if (!cancelled) current.setHandlerTaxDetails(taxDetails);
+              if (!cancelled) applyTaxDetails(taxDetails);
             },
           }),
         )
         .then((taxDetails) => {
           if (cancelled) return;
-          if (taxDetails) current.setHandlerTaxDetails(taxDetails);
+          if (taxDetails) applyTaxDetails(taxDetails);
         })
         .catch(() => {
           if (cancelled) return;
-          current.setHandlerTaxDetails(failedHandlerTaxResult());
+          applyTaxDetails(failedHandlerTaxResult());
         })
         .finally(() => {
           completed = true;

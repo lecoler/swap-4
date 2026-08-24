@@ -19,6 +19,20 @@ const usdt: Token = {
   decimals: 18,
 };
 
+const nvdab: Token = {
+  chainId: 56,
+  address: '0x02Fca66C1D1aFB4E2A7884261eB00F63598a7436',
+  symbol: 'NVDAB',
+  decimals: 18,
+};
+
+const customToken: Token = {
+  chainId: 56,
+  address: '0x41B54f779e2CEb7Fd85D5d57Be8C133c2C607777',
+  symbol: 'TITAN',
+  decimals: 18,
+};
+
 afterEach(() => {
   vi.useRealTimers();
 });
@@ -106,6 +120,20 @@ describe('waitForExistingSubmitReadiness', () => {
 });
 
 describe('preparePostApprovalRouteFiSubmit', () => {
+  it('uses the BSC Unified one-sided hot-token fee policy during submit readiness', () => {
+    const input = {
+      chainId: 56,
+      editedSide: 'pay',
+      payAmount: '0.001',
+      receiveAmount: '1',
+      slippageBps: 100,
+      tokenIn: nvdab,
+      tokenOut: customToken,
+    } as const;
+
+    expect(buildExpectedSwapSubmitQuoteKey(input)).not.toBe('');
+  });
+
   it('keeps a confirmed refreshed quote while the allowance decision rebuilds', async () => {
     vi.useFakeTimers();
     const input = {

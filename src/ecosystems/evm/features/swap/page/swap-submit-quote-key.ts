@@ -1,6 +1,10 @@
 import { getChain } from '../../../config/chains';
 import type { Token } from '../../../domains/routefi/types';
-import { inferRouteFiQuoteFeeMode, quoteSideFromEditedSide, type EditedSide } from '../core/quote-mode';
+import {
+  quoteSideFromEditedSide,
+  resolveRouteFiQuoteFeeModePolicy,
+  type EditedSide,
+} from '../core/quote-mode';
 import { buildQuoteCacheKey } from '../quote/quote-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
@@ -22,6 +26,13 @@ export interface SwapSubmitQuoteKeyInput {
 export function buildExpectedSwapSubmitQuoteKey(input: SwapSubmitQuoteKeyInput): string {
   if (!input.tokenIn || !input.tokenOut) return '';
   try {
+    const feeModePolicy = resolveRouteFiQuoteFeeModePolicy(
+      input.chainId,
+      input.tokenIn.address,
+      input.tokenOut.address,
+      Boolean(input.tokenIn.v2Routing || input.tokenOut.v2Routing),
+    );
+    if (!feeModePolicy.allowed) return '';
     return buildQuoteCacheKey(buildPreviewRequest({
       chainId: input.chainId,
       tokenIn: input.tokenIn,
@@ -32,7 +43,7 @@ export function buildExpectedSwapSubmitQuoteKey(input: SwapSubmitQuoteKeyInput):
       slippageBps: input.exactOutTaxBps !== undefined && input.autoSlippageActive
         ? AUTO_SLIPPAGE_EXTRA_BPS
         : input.quoteSlippageBps ?? input.slippageBps,
-      feeMode: inferRouteFiQuoteFeeMode(input.chainId, input.tokenIn.address, input.tokenOut.address),
+      feeMode: feeModePolicy.feeMode,
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       exactOutTaxBps: input.exactOutTaxBps,
       internalIntentKey: input.internalIntentKey,
