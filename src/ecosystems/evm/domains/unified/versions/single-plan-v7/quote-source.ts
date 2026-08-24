@@ -314,6 +314,23 @@ function executionPlan(
     : (plan as UnifiedExactOutputPlan).executionPlan;
 }
 
+export function selectPreferredUnifiedV7Plan(
+  side: QuoteRequestContext['quoteSide'],
+  cachedPlan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+  discoveredPlan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+): UnifiedExecutionPlan | UnifiedExactOutputPlan {
+  if (side === 'exactIn') {
+    return (discoveredPlan as UnifiedExecutionPlan).expectedUserAmountOut
+      > (cachedPlan as UnifiedExecutionPlan).expectedUserAmountOut
+      ? discoveredPlan
+      : cachedPlan;
+  }
+  return (discoveredPlan as UnifiedExactOutputPlan).requiredAmountIn
+    < (cachedPlan as UnifiedExactOutputPlan).requiredAmountIn
+    ? discoveredPlan
+    : cachedPlan;
+}
+
 function assertPlan(context: QuoteRequestContext, plan: UnifiedExecutionPlan | UnifiedExactOutputPlan): void {
   const execution = executionPlan(context.quoteSide, plan);
   if (!execution.mainRoute.legs.length || execution.mainRoute.poolHopCount <= 0) throw new Error('UNIFIED_ROUTE_INVALID');
@@ -366,6 +383,35 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
         await deleteUnifiedRouteCache(identity);
         plan = await discover(context, mode, request);
         bestDiscoveredAt = Date.now();
+      }
+    } else if (cached) {
+      // 周期 best discovery 不能无条件覆盖仍可执行的固定路线。V7 在部分金额区间
+      // 会返回一个产出更低的“best”候选；同区块、同金额并行复算旧路线后只接受
+      // 经济结果更好的 plan。旧路线失效时仍自然切换到新发现路线。
+      const rediscoveredAt = Date.now();
+      const [cachedOutcome, discoveredOutcome] = await Promise.allSettled([
+        refreshCached(context, mode, request, cached.plan).then((candidate) => {
+          assertPlan(context, candidate);
+          return candidate;
+        }),
+        discover(context, mode, request).then((candidate) => {
+          assertPlan(context, candidate);
+          return candidate;
+        }),
+      ]);
+      bestDiscoveredAt = rediscoveredAt;
+      if (cachedOutcome.status === 'fulfilled' && discoveredOutcome.status === 'fulfilled') {
+        plan = selectPreferredUnifiedV7Plan(context.quoteSide, cachedOutcome.value, discoveredOutcome.value);
+      } else if (cachedOutcome.status === 'fulfilled') {
+        plan = cachedOutcome.value;
+      } else if (discoveredOutcome.status === 'fulfilled') {
+        plan = discoveredOutcome.value;
+      } else {
+        const cachedReason = cachedOutcome.reason instanceof Error
+          ? cachedOutcome.reason.message
+          : String(cachedOutcome.reason);
+        if (shouldRediscoverUnifiedV7Route(mode, cachedReason)) await deleteUnifiedRouteCache(identity);
+        throw discoveredOutcome.reason;
       }
     } else {
       plan = await discover(context, mode, request);

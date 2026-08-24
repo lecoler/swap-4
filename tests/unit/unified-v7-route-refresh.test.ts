@@ -2,9 +2,22 @@ import { describe, expect, it } from 'vitest';
 import {
   buildUnifiedV7ChildHints,
   resolveUnifiedV7QuoteFunctionName,
+  selectPreferredUnifiedV7Plan,
   shouldRediscoverUnifiedV7Route,
 } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import type {
+  UnifiedExactOutputPlan,
+  UnifiedExecutionPlan,
+} from '../../src/ecosystems/evm/domains/unified/core/types';
+
+function exactInputPlan(expectedUserAmountOut: bigint): UnifiedExecutionPlan {
+  return { expectedUserAmountOut } as UnifiedExecutionPlan;
+}
+
+function exactOutputPlan(requiredAmountIn: bigint): UnifiedExactOutputPlan {
+  return { requiredAmountIn } as UnifiedExactOutputPlan;
+}
 
 describe('Unified V7 route refresh fallback', () => {
   it('passes only configured mother tokens to V7 child discovery', () => {
@@ -91,5 +104,23 @@ describe('Unified V7 route refresh fallback', () => {
     expect(shouldRediscoverUnifiedV7Route('standard', 'PLAN_STALE')).toBe(true);
     expect(shouldRediscoverUnifiedV7Route('parent-child', 'FIXED_LEG_FAILED')).toBe(true);
     expect(shouldRediscoverUnifiedV7Route('parent-child', 'RPC_TIMEOUT')).toBe(false);
+  });
+
+  it('keeps a reusable exact-input route when V7 best discovery returns less output', () => {
+    const cached = exactInputPlan(5_464n);
+    const discovered = exactInputPlan(320n);
+
+    expect(selectPreferredUnifiedV7Plan('exactIn', cached, discovered)).toBe(cached);
+    expect(selectPreferredUnifiedV7Plan('exactIn', cached, exactInputPlan(5_465n)))
+      .not.toBe(cached);
+  });
+
+  it('keeps a reusable exact-output route unless discovery requires less input', () => {
+    const cached = exactOutputPlan(1_000n);
+    const discovered = exactOutputPlan(1_100n);
+
+    expect(selectPreferredUnifiedV7Plan('exactOut', cached, discovered)).toBe(cached);
+    expect(selectPreferredUnifiedV7Plan('exactOut', cached, exactOutputPlan(999n)))
+      .not.toBe(cached);
   });
 });

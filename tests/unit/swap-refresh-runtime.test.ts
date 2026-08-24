@@ -4,6 +4,7 @@ import {
   canRefreshSwapQuote,
   runSwapPriceRefreshRuntime,
   runSwapRefreshRuntime,
+  shouldShowSwapQuoteRefreshLoading,
   shouldUseLegacyInternalAggregate,
 } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
@@ -77,6 +78,15 @@ describe('RouteFi swap quote refresh gate', () => {
 
     expect(shouldUseLegacyInternalAggregate(internalInput, true)).toBe(false);
     expect(shouldUseLegacyInternalAggregate(internalInput, false)).toBe(true);
+  });
+
+  it('keeps periodic refresh silent while the current quote remains executable', () => {
+    expect(shouldShowSwapQuoteRefreshLoading({ isPreviewFresh: true, previewKey: 'quote-key' }, 'quote-key'))
+      .toBe(false);
+    expect(shouldShowSwapQuoteRefreshLoading({ isPreviewFresh: false, previewKey: 'quote-key' }, 'quote-key'))
+      .toBe(true);
+    expect(shouldShowSwapQuoteRefreshLoading({ isPreviewFresh: true, previewKey: 'older-key' }, 'quote-key'))
+      .toBe(true);
   });
 
   it('keeps a hard-valid quote executable across transient background refresh failures', async () => {
@@ -192,6 +202,7 @@ describe('RouteFi swap quote refresh gate', () => {
 
     expect(clearTransientQuoteError).toHaveBeenCalledOnce();
     expect(setTransientQuoteError).not.toHaveBeenCalled();
+    expect(input.setQuotePollingActive).not.toHaveBeenCalledWith(true);
 
     vi.clearAllMocks();
     input.latestSwapStatusRef.current = 'previewLoading';
@@ -220,6 +231,7 @@ describe('RouteFi swap quote refresh gate', () => {
     expect(input.setTransientQuoteError).toHaveBeenCalledOnce();
     expect(input.setExecutablePreviewKey).toHaveBeenCalledWith('');
     expect(input.setFinalQuote).toHaveBeenCalledWith(undefined);
+    expect(input.setQuotePollingActive).toHaveBeenCalledWith(true);
   });
 });
 

@@ -18,8 +18,13 @@
   保持 `0xA662F14536FAA0Ae87BBAD9e3697c8E74E055825`，当前交易与默认授权 Executor 为
   `0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`，旧 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 30 秒 best discovery，不再挂载旧 RouteFi 路径发现。
+  Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
+  A→B 到 B→A 的反推，也不从其他币对借用路线。30 秒重发现时会按当前金额并行复算缓存路线和 V7
+  新发现路线：Exact Input 只采用预估接收更多的一方，Exact Output 只采用所需支付更少的一方；缓存路线
+  已失效时才直接切换到新路线，避免合约返回的较差 `best` 无条件覆盖仍可执行的优质路线。
   周期报价任务只随 chain、交易模式或 quote identity 变化而替换；readiness 使用独立即时任务且明确跳过报价，
-  quote 结果、动态滑点和 allowance 状态变化不会重建周期任务。周期报价严格在上一次请求完成后按链间隔继续。
+  quote 结果、动态滑点和 allowance 状态变化不会重建周期任务。周期报价严格在上一次请求完成后按链间隔继续；
+  同一 quote identity 仍有硬有效预览时，后台刷新不显示“报价确认中”，只在首次、身份变化或硬过期时显示加载态。
   V7 测税按币对、账户与 `mainRoute.routeHash` 复用同一进行中请求，周期报价只更新预估数量且 Route 未变时
   不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
@@ -36,7 +41,9 @@
 - 2026-08-24 修复直接子母币 hint 把交易端点母币误删的问题。子币
   `0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72` 与母币
   `0x671ECbCb89EE3F85E2199294E723D309d98C4444` 双向报价已不再返回 `BAD_CHILD_HINT`，但当前
-  QuoteFacade 继续返回 `NO_CHILD_ROUTE`；同一 Router 可读到直接池双向流动性，剩余问题归属 V7 合约寻路。
+  QuoteFacade 继续返回 `NO_CHILD_ROUTE`。在固定区块 `117767792` 使用与前端完全一致的 child hints，
+  双向及多档数量均可复现该结果；同一 Router 可读到直接池双向流动性，剩余问题归属 V7 合约寻路，
+  不是前端地址、母币提示或方向参数错误。
 - BSC Cheese 内盘的前端、Handler kind `4`、统一迁移清单和部署前 mock/只读验收已完成；新 Handler
   `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上部署指纹、
   owner、非代理槽、Cheese 六样本和既有池类型回归，随后已固定充值 `0.001 BNB` 并通过真实余额、

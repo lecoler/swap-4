@@ -110,6 +110,17 @@ describe('theme', () => {
     expect(reducedMotionBlock).toMatch(/\.input-spinner,[\s\S]*?animation-duration:\s*var\(--loading-spin-duration\)/);
   });
 
+  it('keeps the price refresh ring cycling after its first interval', () => {
+    const css = readStyle('components.css');
+    const progressRule = [...css.matchAll(/\.price-refresh-progress-bar\s*{[^}]+}/g)]
+      .map(([rule]) => rule)
+      .find((rule) => rule.includes('animation:')) ?? '';
+
+    expect(progressRule).toContain(
+      'animation: price-refresh-countdown var(--price-refresh-duration, 15000ms) linear infinite;',
+    );
+  });
+
   it('draws the connected-wallet busy ring on a fixed real element for legacy WebViews', () => {
     const css = readStyle('components.css');
     const spinnerRule = css.match(/\.amount-wallet-action-spinner\s*{[^}]+}/)?.[0] ?? '';

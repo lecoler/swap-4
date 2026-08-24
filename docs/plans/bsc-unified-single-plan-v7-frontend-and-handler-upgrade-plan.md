@@ -104,7 +104,8 @@ src/ecosystems/evm/domains/unified/
 - 缓存 key 至少包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor、交易模式、Exact Input/Output、tokenIn、tokenOut。
 - 各链独立配额、淘汰、single-flight、pending 合并和写入调度。
 - 固定路线失败采用方案 B：仅删除当前 Unified 身份下的对应 Route，随后重新执行 V7 best discovery；不得清除其他链或旧体系缓存。
-- 保留现有 100ms 金额触发、30 秒 best 重发现、cached route 高频刷新、latest-wins 和 Seed 优先级。用户改动金额后会静默触发新金额报价：30 秒窗口内使用当前最优缓存路线重算预估数量，达到窗口边界后同一报价任务执行完整 best discovery；不会因每次按键都重新枚举路径。
+- 保留现有 100ms 金额触发、30 秒 best 重发现、cached route 高频刷新、latest-wins 和 Seed 优先级。用户改动金额后会静默触发新金额报价：30 秒窗口内使用当前缓存路线重算预估数量，达到窗口边界后按当前金额并行执行缓存路线固定询价与完整 best discovery；两者均有效时，Exact Input 只采用 `expectedUserAmountOut` 更高者，Exact Output 只采用 `requiredAmountIn` 更低者，相同则保留缓存路线。缓存路线失效才直接切换新发现路线，不允许 V7 较差的 `best` 无条件覆盖仍可执行的优质路线；不会因每次按键都重新枚举路径。
+- Unified Route 缓存只按 `chainId + protocol/profile/adapter revision + QuoteFacade + Executor + mode + quoteSide + tokenIn + tokenOut` 精确命中，不进行 A→B 到 B→A 的反推，也不跨币对借用路线；金额不属于 Route 身份，当前金额始终通过固定路线重新询价。
 - BSC Unified 的轮询刷新必须通过 V7 quote source；禁止复用旧 RouteFi `buildRouteFiAmountRefreshPlan`。本条已通过浏览器实测修复。
 
 ### 4.3 报价与价格请求
@@ -229,6 +230,7 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - V7 报价的 1500ms 活跃刷新、3000ms 软刷新边界和 12000ms 硬过期边界均由 BSC `expectedBlockTimeMs` 派生；其他 EVM 链复用同一链级公式，不写死 BSC 毫秒值。软边界后保留报价并继续后台刷新，运输层失败在硬边界前静默保留当前 executable quote，只有硬过期才阻止旧报价提交。
 - BSC 内盘在 Unified runtime 中只经 `quoteInternalExactInputV7` 首次报价、`quoteCachedInternalExactInputV7` 固定路线刷新和 `swapExactInputV7` 执行；初始化阶段复用旧内盘模块的 venue/capability 描述时，必须先把 QuoteFacade、Executor、Spender 和 Adapter 重新绑定当前 V7 Profile。旧内盘聚合报价/执行 runtime 仅保留给未启用 Unified 的 legacy/test 环境，不能在 BSC production 竞争同一报价 lane。
 - V7 周期刷新短暂替换 quote 对象时，市价、税率和兑换路径必须保留同一交易上下文的最近有效快照，直到下一份相同上下文的 V7 报价写入；只有链、账户或币对变更才清空，禁止形成“税率变更 → 滑点变更 → 重报价”的循环。
+- 相同 quote identity 的预览仍在硬有效期内时，正常后台周期刷新保持静默，不显示“报价确认中”；首次询价、identity 变化或硬过期才显示加载态。价格最右侧进度环持续循环，不得在首个周期结束后停止。
 - V7 合约 error、RPC error 和最终 gas estimate error 使用现有错误解析。全 EVM 最终 `eth_estimateGas` 均不执行节点 fallback、替换 calldata 或自动报价/税率重试，也不切换交易协议。`PlanExecutionFailed(bytes4,bytes32)` 必须展示错误名、内部 selector 与 failure hash。后台报价过期刷新成功只清除报价自身的瞬时错误，不得清除交易按钮下方已经展示的提交错误。
 
 ## 7. 授权与提交
@@ -265,12 +267,20 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 
 结论：`slippageBps` 改变 `userAmountOutMin`/`maxAmountIn`，不改变 `expectedUserAmountOut`；此前 30% 问题不是 V7 expected 数量扣减。
 
+QQQB `0x205812CdBed920aFf76C6580abD681a46D11efc7` → `0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a`
+的固定区块探针确认：前端缓存没有反推或跨币对复用；较小金额时 V7 返回 QQQB→USDT→目标币，
+`1000 QQQB` 时 V7 fresh best 返回 QQQB→WBNB→USDT→目标币，且原二段缓存路线在该金额已不可执行，
+因此该三段路线属于合约真实寻路结果。另有金额区间同时出现“缓存二段仍有效、fresh best 三段产出更低”，
+现已由同金额竞争选择保留产出更高的缓存路线。
+
 ### 8.3 浏览器验收
 
 - BSC 普通币 V7 报价成功。
 - 热门代币 Tab 和 16 个热门代币可见；热门代币同时进入“全部代币”列表，FIST 使用本地头像。
 - `0.001 BNB→Marvin` 页面税率行仅展示 `3%`，动态滑点显示 4%，UI 与链上 Simulator 结果一致。
 - BNB→Cheese 样例 `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已在本地浏览器确认进入 `cheese` 模式，并展示官方买 1% / 卖 1%、募集进度和募集数量；不再退化成普通币详情。
+- 无钱包只读浏览器对 BNB→USDT 和 GrokBot 内盘各连续采样 8 秒，硬有效报价期间均未出现“报价确认中”；
+  GrokBot 兑换路径和官方买 1% / 卖 1% 保持稳定。价格进度环 80/80 次采样均为无限循环动画。
 - 内盘、普通币税率展示形态已分别验证。
 - 浏览器未点击真实交易确认。
 
@@ -295,9 +305,10 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 
 另一个直接子母币样例：子币 `0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72` 与母币
 `0x671ECbCb89EE3F85E2199294E723D309d98C4444` 双向交易。前端修复后发送的 hint 已保留配置母币，
-`BAD_CHILD_HINT` 不再出现；两个方向均由当前 QuoteFacade 返回 `NO_CHILD_ROUTE`。同一 Router 的
-`getAmountsOut` 可读取到双向直接池流动性，因此该剩余问题是 V7 QuoteFacade 未把合法直接子母池组装为
-可执行 plan，不是前端 hint、Token List 或缓存造成。
+`BAD_CHILD_HINT` 不再出现；在固定区块 `117767792` 使用前端实际 child hints 对多档数量复测，两个方向
+均由当前 QuoteFacade 返回 `NO_CHILD_ROUTE`。同一 Router 的 `getAmountsOut` 可读取到双向直接池流动性，
+因此该剩余问题是 V7 QuoteFacade 未把合法直接子母池组装为可执行 plan，不是前端地址、母币提示、方向、
+Token List 或缓存造成。
 
 处理规则：
 

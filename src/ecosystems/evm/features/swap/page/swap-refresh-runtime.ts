@@ -279,6 +279,13 @@ export function canRefreshSwapQuote(
   });
 }
 
+export function shouldShowSwapQuoteRefreshLoading(
+  input: Pick<SwapRefreshEffectInput, 'isPreviewFresh' | 'previewKey'>,
+  requestKey: string,
+): boolean {
+  return !input.isPreviewFresh || input.previewKey !== requestKey;
+}
+
 export function shouldUseLegacyInternalAggregate(
   input: Pick<
     SwapRefreshEffectInput,
@@ -439,7 +446,8 @@ export async function runSwapRefreshRuntime(
     const refreshRouteFiQuote = async () => {
       if (!input.pollingQuoteContext || !input.currentQuoteKey || !quoteCanRefresh()) return;
       const requestKey = input.currentQuoteKey;
-      input.setQuotePollingActive(true);
+      const showLoading = shouldShowSwapQuoteRefreshLoading(input, requestKey);
+      if (showLoading) input.setQuotePollingActive(true);
       try {
         const amountRefreshInput = {
           chainId: input.chainId,
@@ -516,7 +524,7 @@ export async function runSwapRefreshRuntime(
       } catch (quoteError) {
         await resetUnavailableQuote(quoteError, requestKey);
       } finally {
-        if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
+        if (showLoading && isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
       }
     };
 
@@ -534,7 +542,8 @@ export async function runSwapRefreshRuntime(
         && input.pollingQuoteContext.quoteSide === 'exactOut'
       ) return;
       const requestKey = input.currentQuoteKey;
-      input.setQuotePollingActive(true);
+      const showLoading = shouldShowSwapQuoteRefreshLoading(input, requestKey);
+      if (showLoading) input.setQuotePollingActive(true);
       try {
         if (input.pollingQuoteContext.internalAggregatorIntent) {
           const { refreshBscInternalAggregatorQuote } = await import(
@@ -691,7 +700,7 @@ export async function runSwapRefreshRuntime(
           : quoteError;
         await resetUnavailableQuote(displayError, requestKey);
       } finally {
-        if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
+        if (showLoading && isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
       }
     };
 
@@ -699,7 +708,8 @@ export async function runSwapRefreshRuntime(
       if (!input.pollingQuoteContext || !input.currentQuoteKey || !quoteCanRefresh() || control.quoteControllerRef.current) return;
       control.quoteControllerRef.current = new AbortController();
       const requestKey = input.currentQuoteKey;
-      input.setQuotePollingActive(true);
+      const showLoading = shouldShowSwapQuoteRefreshLoading(input, requestKey);
+      if (showLoading) input.setQuotePollingActive(true);
       try {
         const result = await requestQuoteFromRegistry(getSwapQuoteRegistry(), input.pollingQuoteContext, {
           requestKey,
@@ -711,7 +721,7 @@ export async function runSwapRefreshRuntime(
         await resetUnavailableQuote(quoteError, requestKey);
       } finally {
         control.quoteControllerRef.current = undefined;
-        if (isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
+        if (showLoading && isCurrentQuoteContext(requestKey)) input.setQuotePollingActive(false);
       }
     };
 
