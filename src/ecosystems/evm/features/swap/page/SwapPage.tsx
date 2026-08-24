@@ -2441,7 +2441,9 @@ export function SwapPage(props: SwapPageProps) {
           approvalState={approvalState}
           allowanceFlowEnabled={!nativeWrapSelection}
           gasSavingEnabled={atomicApprovalBatchEligible}
-          error={quoteBlockingMessage ? '' : error}
+          error={quoteBlockingMessage
+            ? ''
+            : error || (import.meta.env.DEV && quoteContextCurrent ? quoteResult?.developmentDiagnostic : '')}
           quoteBlockingMessage={quoteBlockingMessage}
           balanceReady={balanceReady}
           protectionBlockedMessage={accountProtectionBlockedMessage}

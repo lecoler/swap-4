@@ -30,8 +30,21 @@ export interface UnifiedRouteCacheRecord {
   lastExecutionQuoteAt?: number;
 }
 
+export interface UnifiedRouteCacheRequest {
+  key: string;
+  generation: number;
+}
+
+export interface UnifiedRouteCacheMutationOptions {
+  request?: UnifiedRouteCacheRequest;
+}
+
+export type UnifiedRouteCacheMutationResult = 'committed' | 'superseded' | 'trade-protected';
+
 const MAX_RECORDS_PER_CHAIN = 48;
 const memory = new Map<string, UnifiedRouteCacheRecord>();
+const requestGenerations = new Map<string, number>();
+const writerQueues = new Map<string, Promise<void>>();
 
 export function buildUnifiedRouteCacheKey(identity: UnifiedRouteCacheIdentity): string {
   return [
@@ -73,38 +86,116 @@ export async function getUnifiedRouteCache(
   }
 }
 
+export function beginUnifiedRouteCacheRequest(
+  identity: UnifiedRouteCacheIdentity,
+): UnifiedRouteCacheRequest {
+  const key = buildUnifiedRouteCacheKey(identity);
+  const generation = (requestGenerations.get(key) ?? 0) + 1;
+  requestGenerations.set(key, generation);
+  return { key, generation };
+}
+
+export function isUnifiedRouteCacheRequestCurrent(request: UnifiedRouteCacheRequest): boolean {
+  return requestGenerations.get(request.key) === request.generation;
+}
+
+function requestCanMutate(id: string, request: UnifiedRouteCacheRequest | undefined): boolean {
+  return !request || (request.key === id && isUnifiedRouteCacheRequestCurrent(request));
+}
+
+async function enqueueMutation<T>(id: string, task: () => Promise<T>): Promise<T> {
+  const previous = writerQueues.get(id) ?? Promise.resolve();
+  const current = previous.catch(() => undefined).then(task);
+  const marker = current.then(() => undefined, () => undefined);
+  writerQueues.set(id, marker);
+  try {
+    return await current;
+  } finally {
+    if (writerQueues.get(id) === marker) writerQueues.delete(id);
+  }
+}
+
 export async function setUnifiedRouteCache(
   record: Omit<UnifiedRouteCacheRecord, 'id'>,
-): Promise<void> {
+  options: UnifiedRouteCacheMutationOptions = {},
+): Promise<UnifiedRouteCacheMutationResult> {
   const value: UnifiedRouteCacheRecord = {
     ...record,
     id: buildUnifiedRouteCacheKey(record.identity),
   };
-  memory.set(value.id, value);
-  trimMemory(record.identity.chainId);
-  const database = await getSwapCacheDatabase();
-  if (!database) return;
-  try {
-    const transaction = database.transaction(SWAP_CACHE_UNIFIED_ROUTES_STORE, 'readwrite');
-    transaction.objectStore(SWAP_CACHE_UNIFIED_ROUTES_STORE).put(value);
-    await idbTransactionDone(transaction);
-  } catch {
-    // IndexedDB is optional; the current-session cache remains available.
-  }
+  return enqueueMutation(value.id, async () => {
+    if (!requestCanMutate(value.id, options.request)) return 'superseded';
+    const current = memory.get(value.id);
+    if (value.origin === 'price-lens' && current?.origin === 'trade') return 'trade-protected';
+
+    const database = await getSwapCacheDatabase();
+    if (!requestCanMutate(value.id, options.request)) return 'superseded';
+    if (value.origin === 'trade') {
+      // Once the current trade request reaches this commit point it becomes the valid
+      // last-known-good route. A newer request that starts afterwards may replace it,
+      // but cannot turn this completed result into a late writer.
+      memory.set(value.id, value);
+      trimMemory(record.identity.chainId);
+      if (database) {
+        try {
+          const transaction = database.transaction(SWAP_CACHE_UNIFIED_ROUTES_STORE, 'readwrite');
+          transaction.objectStore(SWAP_CACHE_UNIFIED_ROUTES_STORE).put(value);
+          await idbTransactionDone(transaction);
+        } catch {
+          // IndexedDB is optional; the current-session cache remains available.
+        }
+      }
+      return 'committed';
+    }
+
+    if (database) {
+      try {
+        const transaction = database.transaction(SWAP_CACHE_UNIFIED_ROUTES_STORE, 'readwrite');
+        const transactionDone = idbTransactionDone(transaction);
+        const store = transaction.objectStore(SWAP_CACHE_UNIFIED_ROUTES_STORE);
+        const persisted = await idbRequestResult<UnifiedRouteCacheRecord | undefined>(store.get(value.id));
+        if (persisted?.origin === 'trade') {
+          await transactionDone;
+          memory.set(value.id, persisted);
+          return 'trade-protected';
+        }
+        store.put(value);
+        await transactionDone;
+      } catch {
+        // IndexedDB is optional; use the same guarded current-session cache.
+      }
+    }
+
+    if (value.origin === 'price-lens' && memory.get(value.id)?.origin === 'trade') {
+      return 'trade-protected';
+    }
+    memory.set(value.id, value);
+    trimMemory(record.identity.chainId);
+    return 'committed';
+  });
 }
 
-export async function deleteUnifiedRouteCache(identity: UnifiedRouteCacheIdentity): Promise<void> {
+export async function deleteUnifiedRouteCache(
+  identity: UnifiedRouteCacheIdentity,
+  options: UnifiedRouteCacheMutationOptions = {},
+): Promise<Exclude<UnifiedRouteCacheMutationResult, 'trade-protected'>> {
   const id = buildUnifiedRouteCacheKey(identity);
-  memory.delete(id);
-  const database = await getSwapCacheDatabase();
-  if (!database) return;
-  try {
-    const transaction = database.transaction(SWAP_CACHE_UNIFIED_ROUTES_STORE, 'readwrite');
-    transaction.objectStore(SWAP_CACHE_UNIFIED_ROUTES_STORE).delete(id);
-    await idbTransactionDone(transaction);
-  } catch {
-    // Preserve other stores and use memory-only mode when this store is unavailable.
-  }
+  return enqueueMutation(id, async () => {
+    if (!requestCanMutate(id, options.request)) return 'superseded';
+    const database = await getSwapCacheDatabase();
+    if (!requestCanMutate(id, options.request)) return 'superseded';
+    memory.delete(id);
+    if (database) {
+      try {
+        const transaction = database.transaction(SWAP_CACHE_UNIFIED_ROUTES_STORE, 'readwrite');
+        transaction.objectStore(SWAP_CACHE_UNIFIED_ROUTES_STORE).delete(id);
+        await idbTransactionDone(transaction);
+      } catch {
+        // Preserve other stores and use memory-only mode when this store is unavailable.
+      }
+    }
+    return 'committed';
+  });
 }
 
 function trimMemory(chainId: number): void {
@@ -118,4 +209,6 @@ function trimMemory(chainId: number): void {
 
 export function clearUnifiedRouteCacheForTests(): void {
   memory.clear();
+  requestGenerations.clear();
+  writerQueues.clear();
 }

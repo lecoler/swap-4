@@ -22,10 +22,13 @@ import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../../../quotes/quote
 import { loadBscInternalAggregatorDetails } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-details';
 import { buildBscInternalAggregatorProtocolLabels } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-route';
 import {
+  beginUnifiedRouteCacheRequest,
   deleteUnifiedRouteCache,
   getUnifiedRouteCache,
+  isUnifiedRouteCacheRequestCurrent,
   setUnifiedRouteCache,
   type UnifiedRouteCacheIdentity,
+  type UnifiedRouteCacheRequest,
 } from '../../core/route-cache';
 import { createUnifiedQuoteRpcClient } from '../../core/rpc-client';
 import type {
@@ -40,6 +43,7 @@ import type {
 import { BSC_UNIFIED_V7_PROFILE, isBscUnifiedV7Chain } from '../../chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
 import { hashUnifiedV7RouteLegs } from './route-hash';
+import type { UnifiedV7DiscardedQuoteComparison } from './development-diagnostic';
 
 const QUOTE_GAS = 100_000_000n;
 const BEST_REDISCOVERY_INTERVAL_MS = 30_000;
@@ -321,6 +325,18 @@ function executionPlan(
     : (plan as UnifiedExactOutputPlan).executionPlan;
 }
 
+function routeHashFor(
+  side: QuoteRequestContext['quoteSide'],
+  plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+): `0x${string}` {
+  return executionPlan(side, plan).mainRoute.routeHash;
+}
+
+interface UnifiedV7QuoteCandidate {
+  label: string;
+  plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
+}
+
 export function selectPreferredUnifiedV7Plan(
   side: QuoteRequestContext['quoteSide'],
   cachedPlan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
@@ -336,6 +352,31 @@ export function selectPreferredUnifiedV7Plan(
     < (cachedPlan as UnifiedExactOutputPlan).requiredAmountIn
     ? discoveredPlan
     : cachedPlan;
+}
+
+function selectPreferredUnifiedV7Candidate(
+  side: QuoteRequestContext['quoteSide'],
+  left: UnifiedV7QuoteCandidate,
+  right: UnifiedV7QuoteCandidate,
+  developmentComparisons: UnifiedV7DiscardedQuoteComparison[],
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+): UnifiedExecutionPlan | UnifiedExactOutputPlan {
+  const selectedPlan = selectPreferredUnifiedV7Plan(side, left.plan, right.plan);
+  if (import.meta.env.DEV) {
+    const selected = selectedPlan === left.plan ? left : right;
+    const discarded = selectedPlan === left.plan ? right : left;
+    developmentComparisons.push({ side, selected, discarded, request });
+  }
+  return selectedPlan;
+}
+
+function assertQuoteRequestActive(
+  options: QuoteRequestOptions,
+  request: UnifiedRouteCacheRequest,
+): void {
+  if (options.signal?.aborted || !isUnifiedRouteCacheRequestCurrent(request)) {
+    throw new DOMException('Aborted', 'AbortError');
+  }
 }
 
 export function buildUnifiedV7ProtocolLabels(
@@ -384,17 +425,43 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     const mode = modeFor(context);
     const request = requestFor(context);
     const identity = identityFor(context, mode);
+    const cacheRequest = beginUnifiedRouteCacheRequest(identity);
+    const developmentComparisons: UnifiedV7DiscardedQuoteComparison[] = [];
     const cached = await getUnifiedRouteCache(identity);
+    assertQuoteRequestActive(options, cacheRequest);
     let plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
     let bestDiscoveredAt = cached?.lastPriceBestDiscoveredAt;
     if (cached && Date.now() - (cached.lastPriceBestDiscoveredAt ?? 0) < BEST_REDISCOVERY_INTERVAL_MS) {
       try {
         plan = await refreshCached(context, mode, request, cached.plan);
+        assertQuoteRequestActive(options, cacheRequest);
+        assertPlan(context, plan);
+        if (routeHashFor(context.quoteSide, plan).toLowerCase() !== cached.routeHash.toLowerCase()) {
+          try {
+            const discovered = await discover(context, mode, request);
+            assertQuoteRequestActive(options, cacheRequest);
+            assertPlan(context, discovered);
+            plan = selectPreferredUnifiedV7Candidate(
+              context.quoteSide,
+              { label: 'quoteCached 返回的新路径', plan },
+              { label: 'V7 best discovery', plan: discovered },
+              developmentComparisons,
+              request,
+            );
+            bestDiscoveredAt = Date.now();
+          } catch {
+            // quoteCached 已返回有效候选时，best discovery 单独失败不应使整次报价失败。
+            assertQuoteRequestActive(options, cacheRequest);
+          }
+        }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         if (!shouldRediscoverUnifiedV7Route(mode, reason)) throw error;
-        await deleteUnifiedRouteCache(identity);
+        assertQuoteRequestActive(options, cacheRequest);
+        await deleteUnifiedRouteCache(identity, { request: cacheRequest });
+        assertQuoteRequestActive(options, cacheRequest);
         plan = await discover(context, mode, request);
+        assertQuoteRequestActive(options, cacheRequest);
         bestDiscoveredAt = Date.now();
       }
     } else if (cached) {
@@ -412,9 +479,16 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
           return candidate;
         }),
       ]);
+      assertQuoteRequestActive(options, cacheRequest);
       bestDiscoveredAt = rediscoveredAt;
       if (cachedOutcome.status === 'fulfilled' && discoveredOutcome.status === 'fulfilled') {
-        plan = selectPreferredUnifiedV7Plan(context.quoteSide, cachedOutcome.value, discoveredOutcome.value);
+        plan = selectPreferredUnifiedV7Candidate(
+          context.quoteSide,
+          { label: '缓存固定路径', plan: cachedOutcome.value },
+          { label: 'V7 best discovery', plan: discoveredOutcome.value },
+          developmentComparisons,
+          request,
+        );
       } else if (cachedOutcome.status === 'fulfilled') {
         plan = cachedOutcome.value;
       } else if (discoveredOutcome.status === 'fulfilled') {
@@ -423,11 +497,15 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
         const cachedReason = cachedOutcome.reason instanceof Error
           ? cachedOutcome.reason.message
           : String(cachedOutcome.reason);
-        if (shouldRediscoverUnifiedV7Route(mode, cachedReason)) await deleteUnifiedRouteCache(identity);
+        if (shouldRediscoverUnifiedV7Route(mode, cachedReason)) {
+          await deleteUnifiedRouteCache(identity, { request: cacheRequest });
+          assertQuoteRequestActive(options, cacheRequest);
+        }
         throw discoveredOutcome.reason;
       }
     } else {
       plan = await discover(context, mode, request);
+      assertQuoteRequestActive(options, cacheRequest);
       bestDiscoveredAt = Date.now();
     }
     assertPlan(context, plan);
@@ -438,12 +516,40 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       && currentExecution.mainRoute.legs.some((leg) => leg.venueKey.toLowerCase() === FST_SWAP_VENUE_KEY)
     ) {
       const protectedRequest = { ...request, slippageBps: 1000 };
-      plan = await refreshCached(context, mode, protectedRequest, plan);
+      const previousPlan = plan;
+      plan = await refreshCached(context, mode, protectedRequest, previousPlan);
+      assertQuoteRequestActive(options, cacheRequest);
       assertPlan(context, plan);
+      if (routeHashFor(context.quoteSide, plan).toLowerCase()
+        !== routeHashFor(context.quoteSide, previousPlan).toLowerCase()) {
+        try {
+          const discovered = await discover(context, mode, protectedRequest);
+          assertQuoteRequestActive(options, cacheRequest);
+          assertPlan(context, discovered);
+          plan = selectPreferredUnifiedV7Candidate(
+            context.quoteSide,
+            { label: 'quoteCached 滑点保护路径', plan },
+            { label: 'V7 best discovery', plan: discovered },
+            developmentComparisons,
+            protectedRequest,
+          );
+          bestDiscoveredAt = Date.now();
+        } catch {
+          // 保护滑点下的固定路线候选有效时，best discovery 失败只省略经济性对比。
+          assertQuoteRequestActive(options, cacheRequest);
+        }
+      }
       Object.assign(request, protectedRequest);
     }
     const execution = executionPlan(context.quoteSide, plan);
-    await setUnifiedRouteCache({
+    const internalAmountIn = context.quoteSide === 'exactIn'
+      ? (request as UnifiedExactInputRequest).amountIn
+      : (plan as UnifiedExactOutputPlan).requiredAmountIn;
+    const internalDetails = mode === 'internal'
+      ? await loadUnifiedV7InternalDetails(context, internalAmountIn)
+      : undefined;
+    assertQuoteRequestActive(options, cacheRequest);
+    const cacheWrite = await setUnifiedRouteCache({
       identity,
       plan,
       routeHash: execution.mainRoute.routeHash,
@@ -451,14 +557,18 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       lastUsedAt: Date.now(),
       lastPriceBestDiscoveredAt: bestDiscoveredAt,
       lastExecutionQuoteAt: Date.now(),
-    });
-    const internalAmountIn = context.quoteSide === 'exactIn'
-      ? (request as UnifiedExactInputRequest).amountIn
-      : (plan as UnifiedExactOutputPlan).requiredAmountIn;
-    const internalDetails = mode === 'internal'
-      ? await loadUnifiedV7InternalDetails(context, internalAmountIn)
-      : undefined;
-    return buildResult(
+    }, { request: cacheRequest });
+    if (cacheWrite !== 'committed') throw new DOMException('Aborted', 'AbortError');
+    assertQuoteRequestActive(options, cacheRequest);
+    let developmentDiagnostic: string | undefined;
+    if (import.meta.env.DEV && developmentComparisons.length) {
+      const { buildUnifiedV7DiscardedQuoteDiagnostic } = await import('./development-diagnostic');
+      developmentDiagnostic = developmentComparisons
+        .map(buildUnifiedV7DiscardedQuoteDiagnostic)
+        .filter((message): message is string => Boolean(message))
+        .join('\n\n') || undefined;
+    }
+    const result = buildResult(
       context,
       options.requestKey,
       mode,
@@ -467,6 +577,10 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       visibleSlippageBps,
       internalDetails,
     );
+    if (import.meta.env.DEV && developmentDiagnostic) {
+      result.developmentDiagnostic = developmentDiagnostic;
+    }
+    return result;
   }
 }
 

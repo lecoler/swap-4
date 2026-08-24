@@ -84,6 +84,19 @@ function routeIdentity(token: `0x${string}`): UnifiedRouteCacheIdentity {
   };
 }
 
+function isReusablePricePlan(plan: UnifiedExecutionPlan, identity: UnifiedRouteCacheIdentity): boolean {
+  const route = plan?.mainRoute;
+  if (
+    !route
+    || !route.legs.length
+    || route.poolHopCount <= 0
+    || !route.routeHash
+    || route.routeHash === EMPTY_ROUTE.routeHash
+  ) return false;
+  return route.legs[0]?.tokenIn.toLowerCase() === identity.tokenIn.toLowerCase()
+    && route.legs[route.legs.length - 1]?.tokenOut.toLowerCase() === identity.tokenOut.toLowerCase();
+}
+
 export function buildBscUnifiedPoolClassificationReadItem(input: {
   tokens: readonly `0x${string}`[];
   id?: string;
@@ -131,22 +144,27 @@ export async function getBscUnifiedTokenPrices(input: {
 }): Promise<Record<string, number>> {
   const tokens = [...new Map(input.tokens.map((token) => [token.address.toLowerCase(), token])).values()].slice(0, 2);
   if (!tokens.length) return {};
-  const requests = await Promise.all(tokens.map(async (token) => {
+  const routeInputs = await Promise.all(tokens.map(async (token) => {
     const address = token.address.toLowerCase() as `0x${string}`;
     const kind = input.poolKinds?.[address];
-    const cached = kind === undefined || kind === 'routefi'
+    const routeCacheEligible = kind === undefined || kind === 'routefi';
+    const cached = routeCacheEligible
       ? await getUnifiedRouteCache(routeIdentity(address))
       : undefined;
     return {
-      kind: priceKind(kind),
-      token: address,
-      cachedRoute: cached?.plan && 'mainRoute' in cached.plan ? cached.plan.mainRoute : EMPTY_ROUTE,
+      cached,
+      routeCacheEligible,
+      request: {
+        kind: priceKind(kind),
+        token: address,
+        cachedRoute: cached?.plan && 'mainRoute' in cached.plan ? cached.plan.mainRoute : EMPTY_ROUTE,
+      },
     };
   }));
   const data = encodeFunctionData({
     abi: BSC_TOKEN_PRICE_LENS_V1_ABI as Abi,
     functionName: 'getTokenPrices',
-    args: [BSC_UNIFIED_V7_PROFILE.quoteFacade, requests],
+    args: [BSC_UNIFIED_V7_PROFILE.quoteFacade, routeInputs.map((input) => input.request)],
   });
   const response = await createUnifiedQuoteRpcClient(56).call({
     to: BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens,
@@ -168,6 +186,11 @@ export async function getBscUnifiedTokenPrices(input: {
     if (value !== undefined) prices[token.address.toLowerCase()] = value;
     if (!result.hasDiscoveredPlan || !result.priceRouteReusable || !result.discoveredPlan?.mainRoute?.routeHash) return;
     const identity = routeIdentity(token.address.toLowerCase() as `0x${string}`);
+    if (
+      !routeInputs[index]?.routeCacheEligible
+      || routeInputs[index]?.cached?.origin === 'trade'
+      || !isReusablePricePlan(result.discoveredPlan, identity)
+    ) return;
     await setUnifiedRouteCache({
       identity,
       plan: result.discoveredPlan,

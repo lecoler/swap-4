@@ -7,6 +7,7 @@ import {
   selectPreferredUnifiedV7Plan,
   shouldRediscoverUnifiedV7Route,
 } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
+import { buildUnifiedV7DiscardedQuoteDiagnostic } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/development-diagnostic';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
@@ -16,11 +17,17 @@ import type {
 } from '../../src/ecosystems/evm/domains/unified/core/types';
 
 function exactInputPlan(expectedUserAmountOut: bigint): UnifiedExecutionPlan {
-  return { expectedUserAmountOut } as UnifiedExecutionPlan;
+  return {
+    expectedUserAmountOut,
+    mainRoute: { routeHash: `0x${'a'.repeat(64)}` },
+  } as UnifiedExecutionPlan;
 }
 
 function exactOutputPlan(requiredAmountIn: bigint): UnifiedExactOutputPlan {
-  return { requiredAmountIn } as UnifiedExactOutputPlan;
+  return {
+    requiredAmountIn,
+    executionPlan: { mainRoute: { routeHash: `0x${'a'.repeat(64)}` } },
+  } as UnifiedExactOutputPlan;
 }
 
 describe('Unified V7 route refresh fallback', () => {
@@ -167,5 +174,44 @@ describe('Unified V7 route refresh fallback', () => {
     expect(selectPreferredUnifiedV7Plan('exactOut', cached, discovered)).toBe(cached);
     expect(selectPreferredUnifiedV7Plan('exactOut', cached, exactOutputPlan(999n)))
       .not.toBe(cached);
+  });
+
+  it('builds a detailed development diagnostic when a worse route is discarded', () => {
+    const selected = exactInputPlan(5_464n);
+    const discarded = {
+      ...exactInputPlan(320n),
+      mainRoute: { routeHash: `0x${'b'.repeat(64)}` },
+    } as UnifiedExecutionPlan;
+
+    const diagnostic = buildUnifiedV7DiscardedQuoteDiagnostic({
+      side: 'exactIn',
+      selected: { label: '缓存固定路径', plan: selected },
+      discarded: { label: 'V7 best discovery', plan: discarded },
+      request: {
+        tokenIn: '0x1111111111111111111111111111111111111111',
+        tokenOut: '0x2222222222222222222222222222222222222222',
+        amountIn: 1_000n,
+        slippageBps: 100,
+      },
+    });
+
+    expect(diagnostic).toContain('已丢弃非最优报价');
+    expect(diagnostic).toContain('expectedUserAmountOut=5464');
+    expect(diagnostic).toContain('expectedUserAmountOut=320');
+    expect(diagnostic).toContain(`0x${'b'.repeat(64)}`);
+  });
+
+  it('does not report a discarded quote when both candidates use the same route', () => {
+    expect(buildUnifiedV7DiscardedQuoteDiagnostic({
+      side: 'exactIn',
+      selected: { label: '缓存固定路径', plan: exactInputPlan(5_464n) },
+      discarded: { label: 'V7 best discovery', plan: exactInputPlan(320n) },
+      request: {
+        tokenIn: '0x1111111111111111111111111111111111111111',
+        tokenOut: '0x2222222222222222222222222222222222222222',
+        amountIn: 1_000n,
+        slippageBps: 100,
+      },
+    })).toBeUndefined();
   });
 });

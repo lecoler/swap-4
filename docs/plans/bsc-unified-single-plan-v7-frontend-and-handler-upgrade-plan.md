@@ -109,6 +109,7 @@ src/ecosystems/evm/domains/unified/
 - 固定路线失败采用方案 B：仅删除当前 Unified 身份下的对应 Route，随后重新执行 V7 best discovery；不得清除其他链或旧体系缓存。
 - 保留现有 100ms 金额触发、30 秒 best 重发现、cached route 高频刷新、latest-wins 和 Seed 优先级。用户改动金额后会静默触发新金额报价：30 秒窗口内使用当前缓存路线重算预估数量，达到窗口边界后按当前金额并行执行缓存路线固定询价与完整 best discovery；两者均有效时，Exact Input 只采用 `expectedUserAmountOut` 更高者，Exact Output 只采用 `requiredAmountIn` 更低者，相同则保留缓存路线。缓存路线失效才直接切换新发现路线，不允许 V7 较差的 `best` 无条件覆盖仍可执行的优质路线；不会因每次按键都重新枚举路径。
 - Unified Route 缓存只按 `chainId + protocol/profile/adapter revision + QuoteFacade + Executor + mode + quoteSide + tokenIn + tokenOut` 精确命中，不进行 A→B 到 B→A 的反推，也不跨币对借用路线；金额不属于 Route 身份，当前金额始终通过固定路线重新询价。
+- 同一 Route key 的交易报价使用单调 generation、AbortSignal 复核和串行 writer；RPC 返回、缓存删除与写入均执行 latest-wins，迟到请求不得改写或删除新请求的 Route。`quoteCachedExact*` 返回不同 `routeHash` 时只视为新候选，必须与当前金额的 V7 best 结果按 Exact Input 产出或 Exact Output 所需输入比较后再决定缓存归属。
 - BSC Unified 的轮询刷新必须通过 V7 quote source；禁止复用旧 RouteFi `buildRouteFiAmountRefreshPlan`。本条已通过浏览器实测修复。
 
 ### 4.3 报价与价格请求
@@ -116,7 +117,7 @@ src/ecosystems/evm/domains/unified/
 - Swap 报价、TokenPriceLens 和 Gas Price 继续是互不阻断的独立 RPC 任务。
 - 显式 `batch:false`，不改成 Multicall 或 JSON-RPC batch。
 - Unified 报价、辅助合约和真实账户模拟统一使用 `domains/unified/core/rpc-client.ts`，拥有独立 client、能力冷却和调用入口；不得 import、读写或复用旧 RouteFi quote/simulation client 的状态。
-- TokenPriceLens 返回的可复用 V7 route/plan 可写入同一 Unified、链隔离的 Route 缓存；写入前必须经过同一 Profile 和路线校验。
+- TokenPriceLens 返回的可复用 V7 route/plan 可写入同一 Unified、链隔离的 Route 缓存；写入前必须经过同一 Profile、端点和路线校验，且只允许填充空缓存或更新 `price-lens` 来源，不能覆盖 `trade` 来源。交易采用 PriceLens 路线时先按当前金额执行固定路线重询价，成功后再写为 `trade`。开发环境的候选经济性比较若丢弃较差 Route，复用交易按钮下方错误框展示 routeHash、比较字段及原始数量差值；生产环境不展示，且该信息不进入 CTA 或交易错误状态。
 
 ## 5. 辅助合约最终设计与部署
 
