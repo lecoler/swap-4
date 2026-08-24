@@ -25,8 +25,8 @@
   同 Route key 已增加 generation、AbortSignal 复核和串行 writer；迟到报价不能删除或覆盖当前 Route。
   `quoteCachedExact*` 返回不同 routeHash 时只作为新候选重新参与经济性比较。TokenPriceLens 仍可读取交易 Route，
   但只能填充空缓存或更新自身来源，不能覆盖交易来源；交易使用其 Route 前会按当前金额固定路线重询价并提升为交易来源。
-  开发环境会在交易按钮下方复用错误框展示被淘汰候选的 routeHash、经济字段与原始数量差值，生产环境不显示，
-  该诊断不参与 CTA 或交易状态。
+  开发环境会在交易按钮下方复用错误框展示被淘汰候选的 routeHash、经济字段与原始数量差值；同一 Route identity
+  的正常周期刷新会保留上一条诊断，新诊断覆盖旧诊断，身份变化时清空。生产构建不包含或显示该诊断，且诊断不参与 CTA 或交易状态。
   周期报价任务只随 chain、交易模式或 quote identity 变化而替换；readiness 使用独立即时任务且明确跳过报价，
   quote 结果、动态滑点和 allowance 状态变化不会重建周期任务。周期报价严格在上一次请求完成后按链间隔继续；
   同一 quote identity 仍有硬有效预览时，后台刷新不显示“报价确认中”，只在首次、身份变化或硬过期时显示加载态。

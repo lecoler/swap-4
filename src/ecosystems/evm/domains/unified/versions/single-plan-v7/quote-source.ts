@@ -561,12 +561,16 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     if (cacheWrite !== 'committed') throw new DOMException('Aborted', 'AbortError');
     assertQuoteRequestActive(options, cacheRequest);
     let developmentDiagnostic: string | undefined;
-    if (import.meta.env.DEV && developmentComparisons.length) {
-      const { buildUnifiedV7DiscardedQuoteDiagnostic } = await import('./development-diagnostic');
-      developmentDiagnostic = developmentComparisons
+    if (import.meta.env.DEV) {
+      const {
+        buildUnifiedV7DiscardedQuoteDiagnostic,
+        retainUnifiedV7DevelopmentDiagnostic,
+      } = await import('./development-diagnostic');
+      const nextDiagnostic = developmentComparisons
         .map(buildUnifiedV7DiscardedQuoteDiagnostic)
         .filter((message): message is string => Boolean(message))
         .join('\n\n') || undefined;
+      developmentDiagnostic = retainUnifiedV7DevelopmentDiagnostic(cacheRequest.key, nextDiagnostic);
     }
     const result = buildResult(
       context,

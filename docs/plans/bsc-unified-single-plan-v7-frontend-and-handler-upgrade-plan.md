@@ -117,7 +117,7 @@ src/ecosystems/evm/domains/unified/
 - Swap 报价、TokenPriceLens 和 Gas Price 继续是互不阻断的独立 RPC 任务。
 - 显式 `batch:false`，不改成 Multicall 或 JSON-RPC batch。
 - Unified 报价、辅助合约和真实账户模拟统一使用 `domains/unified/core/rpc-client.ts`，拥有独立 client、能力冷却和调用入口；不得 import、读写或复用旧 RouteFi quote/simulation client 的状态。
-- TokenPriceLens 返回的可复用 V7 route/plan 可写入同一 Unified、链隔离的 Route 缓存；写入前必须经过同一 Profile、端点和路线校验，且只允许填充空缓存或更新 `price-lens` 来源，不能覆盖 `trade` 来源。交易采用 PriceLens 路线时先按当前金额执行固定路线重询价，成功后再写为 `trade`。开发环境的候选经济性比较若丢弃较差 Route，复用交易按钮下方错误框展示 routeHash、比较字段及原始数量差值；生产环境不展示，且该信息不进入 CTA 或交易错误状态。
+- TokenPriceLens 返回的可复用 V7 route/plan 可写入同一 Unified、链隔离的 Route 缓存；写入前必须经过同一 Profile、端点和路线校验，且只允许填充空缓存或更新 `price-lens` 来源，不能覆盖 `trade` 来源。交易采用 PriceLens 路线时先按当前金额执行固定路线重询价，成功后再写为 `trade`。开发环境的候选经济性比较若丢弃较差 Route，复用交易按钮下方错误框展示 routeHash、比较字段及原始数量差值；同一 Route identity 的周期刷新保留上一条诊断，新诊断覆盖旧诊断，身份变化时清空。生产环境不包含或展示该诊断，且该信息不进入 CTA 或交易错误状态。
 
 ## 5. 辅助合约最终设计与部署
 

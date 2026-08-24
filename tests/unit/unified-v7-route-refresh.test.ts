@@ -1,5 +1,5 @@
 import { getAbiItem, toFunctionSelector } from 'viem';
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it } from 'vitest';
 import {
   buildUnifiedV7ProtocolLabels,
   buildUnifiedV7ChildHints,
@@ -7,7 +7,11 @@ import {
   selectPreferredUnifiedV7Plan,
   shouldRediscoverUnifiedV7Route,
 } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
-import { buildUnifiedV7DiscardedQuoteDiagnostic } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/development-diagnostic';
+import {
+  buildUnifiedV7DiscardedQuoteDiagnostic,
+  clearUnifiedV7DevelopmentDiagnosticForTests,
+  retainUnifiedV7DevelopmentDiagnostic,
+} from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/development-diagnostic';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
@@ -31,6 +35,7 @@ function exactOutputPlan(requiredAmountIn: bigint): UnifiedExactOutputPlan {
 }
 
 describe('Unified V7 route refresh fallback', () => {
+  afterEach(() => clearUnifiedV7DevelopmentDiagnosticForTests());
   it('passes only configured mother tokens to V7 child discovery', () => {
     const context: Pick<QuoteRequestContext, 'inputToken' | 'outputToken'> = {
       inputToken: {
@@ -213,5 +218,19 @@ describe('Unified V7 route refresh fallback', () => {
         slippageBps: 100,
       },
     })).toBeUndefined();
+  });
+
+  it('retains the latest development diagnostic across quote refreshes for the same route identity', () => {
+    expect(retainUnifiedV7DevelopmentDiagnostic('route-a', 'discarded route details'))
+      .toBe('discarded route details');
+    expect(retainUnifiedV7DevelopmentDiagnostic('route-a'))
+      .toBe('discarded route details');
+    expect(retainUnifiedV7DevelopmentDiagnostic('route-a', 'new details'))
+      .toBe('new details');
+  });
+
+  it('clears the retained development diagnostic when the route identity changes', () => {
+    retainUnifiedV7DevelopmentDiagnostic('route-a', 'discarded route details');
+    expect(retainUnifiedV7DevelopmentDiagnostic('route-b')).toBeUndefined();
   });
 });

@@ -18,6 +18,30 @@ export interface UnifiedV7DiscardedQuoteComparison {
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest;
 }
 
+let retainedDiagnosticContextKey = '';
+let retainedDiagnostic: string | undefined;
+
+/**
+ * 开发环境专用：周期报价没有产生新诊断时保留上一条，避免合约调试信息
+ * 被下一次正常刷新立即冲掉；Route identity 变化时自动清空。
+ */
+export function retainUnifiedV7DevelopmentDiagnostic(
+  contextKey: string,
+  nextDiagnostic?: string,
+): string | undefined {
+  if (retainedDiagnosticContextKey !== contextKey) {
+    retainedDiagnosticContextKey = contextKey;
+    retainedDiagnostic = undefined;
+  }
+  if (nextDiagnostic) retainedDiagnostic = nextDiagnostic;
+  return retainedDiagnostic;
+}
+
+export function clearUnifiedV7DevelopmentDiagnosticForTests(): void {
+  retainedDiagnosticContextKey = '';
+  retainedDiagnostic = undefined;
+}
+
 function routeHashFor(
   side: QuoteRequestContext['quoteSide'],
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
