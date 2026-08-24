@@ -381,8 +381,12 @@ export async function runSwapRefreshRuntime(
         }
       }
       if (isTransientQuoteError(quoteError)) {
-        // 运输层抖动时保留 current key 和最后一次可展示报价，让独立刷新任务继续重试。
-        // 旧报价不可执行，但成功的备用节点响应会在下一轮重新写回预览和交易状态。
+        // 后台刷新遇到运输层抖动时，软过期报价在链级硬期限内继续可执行且静默重试，
+        // 避免弱网把一次可提交交易降级成 loading。硬期限到达后才进入阻塞状态。
+        if (input.isPreviewFresh && input.previewKey === requestKey) {
+          input.clearTransientQuoteError();
+          return;
+        }
         input.setStatus('previewLoading');
         input.setQuoteBlockingMessage('');
         input.setTransientQuoteError(message);

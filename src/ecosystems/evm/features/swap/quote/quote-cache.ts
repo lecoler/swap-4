@@ -1,14 +1,20 @@
 import type { PreviewQuote, PreviewRequest } from '../../../domains/routefi/types';
 import { getChainRefreshIntervalMs } from '../../../config/chains';
 
-export const QUOTE_CACHE_REFRESH_MULTIPLIER = 2;
+export const QUOTE_CACHE_SOFT_REFRESH_MULTIPLIER = 2;
+export const QUOTE_CACHE_HARD_EXPIRY_MULTIPLIER = 8;
+
+export function getQuoteCacheSoftTtlMs(chainId: number): number {
+  return getChainRefreshIntervalMs(chainId) * QUOTE_CACHE_SOFT_REFRESH_MULTIPLIER;
+}
 
 export function getQuoteCacheTtlMs(chainId: number): number {
-  return getChainRefreshIntervalMs(chainId) * QUOTE_CACHE_REFRESH_MULTIPLIER;
+  return getChainRefreshIntervalMs(chainId) * QUOTE_CACHE_HARD_EXPIRY_MULTIPLIER;
 }
 
 interface QuoteCacheEntry {
   preview: PreviewQuote;
+  softExpiresAt: number;
   expiresAt: number;
 }
 
@@ -44,7 +50,21 @@ export function getCachedPreview(key: string, now = Date.now()): PreviewQuote | 
 export function getCachedPreviewExpiresAt(key: string, now = Date.now()): number | undefined {
   const entry = quoteCache.get(key);
   if (!entry) return undefined;
-  return entry.expiresAt > now ? entry.expiresAt : undefined;
+  if (entry.expiresAt <= now) {
+    quoteCache.delete(key);
+    return undefined;
+  }
+  return entry.expiresAt;
+}
+
+export function getCachedPreviewSoftExpiresAt(key: string, now = Date.now()): number | undefined {
+  const entry = quoteCache.get(key);
+  if (!entry) return undefined;
+  if (entry.expiresAt <= now) {
+    quoteCache.delete(key);
+    return undefined;
+  }
+  return entry.softExpiresAt;
 }
 
 export function setCachedPreview(
@@ -56,6 +76,7 @@ export function setCachedPreview(
   // 只缓存 preview 展示数据，不缓存 final quote、calldata 或任何可直接提交的钱包交易。
   quoteCache.set(key, {
     preview,
+    softExpiresAt: now + getQuoteCacheSoftTtlMs(chainId),
     expiresAt: now + getQuoteCacheTtlMs(chainId),
   });
 }

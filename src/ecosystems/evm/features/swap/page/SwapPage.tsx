@@ -710,24 +710,23 @@ export function SwapPage(props: SwapPageProps) {
     quoteBlockingMessage,
     error,
   });
-  const previewExpiresAt = currentQuoteKey ? getCachedPreviewExpiresAt(currentQuoteKey) : undefined;
+  const previewHardExpiresAt = currentQuoteKey ? getCachedPreviewExpiresAt(currentQuoteKey) : undefined;
   const isPreviewFresh = Boolean(
     preview &&
       previewKey &&
       previewKey === currentQuoteKey &&
       executablePreviewKey === currentQuoteKey &&
-      previewExpiresAt &&
-      previewExpiresAt > Date.now() &&
-      status !== 'previewLoading',
+      previewHardExpiresAt &&
+      previewHardExpiresAt > Date.now(),
   );
   useEffect(() => {
-    if (!previewExpiresAt) return undefined;
+    if (!previewHardExpiresAt) return undefined;
     const timeout = window.setTimeout(
       () => setQuoteFreshnessRevision((revision) => revision + 1),
-      Math.max(0, previewExpiresAt - Date.now() + 1),
+      Math.max(0, previewHardExpiresAt - Date.now() + 1),
     );
     return () => window.clearTimeout(timeout);
-  }, [previewExpiresAt]);
+  }, [previewHardExpiresAt]);
   const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
   const internalModeInitKey = useMemo(
     () => buildInternalModeInitKey({

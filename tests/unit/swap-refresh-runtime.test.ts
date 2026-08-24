@@ -54,7 +54,7 @@ describe('RouteFi swap quote refresh gate', () => {
     expect(canRefreshSwapQuote(buildInput({ estimatedQuoteActive: true }))).toBe(false);
   });
 
-  it('clears only a transient quote error after background refresh succeeds', async () => {
+  it('keeps a hard-valid quote executable across transient background refresh failures', async () => {
     const tokenIn = {
       chainId: 56,
       address: '0x0000000000000000000000000000000000000000' as const,
@@ -74,7 +74,7 @@ describe('RouteFi swap quote refresh gate', () => {
       expectedAmountOut: '3000000000000000000',
     };
     requestQuoteFromRegistryMock.mockResolvedValueOnce({
-      sourceId: 'routefi',
+      sourceId: 'fourmeme',
       requestKey,
       inputAmount: '10000000000000000',
       outputAmount: preview.expectedAmountOut,
@@ -85,7 +85,7 @@ describe('RouteFi swap quote refresh gate', () => {
     const clearTransientQuoteError = vi.fn();
     const setTransientQuoteError = vi.fn();
     const input = {
-      activeSwapMode: 'routefi',
+      activeSwapMode: 'fourmeme',
       activePriceTokens: [],
       approvalMode: 'unlimited',
       allowanceReadinessKey: '',
@@ -167,5 +167,33 @@ describe('RouteFi swap quote refresh gate', () => {
 
     expect(clearTransientQuoteError).toHaveBeenCalledOnce();
     expect(setTransientQuoteError).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    input.latestSwapStatusRef.current = 'previewLoading';
+    requestQuoteFromRegistryMock.mockRejectedValueOnce(new Error('RPC request timed out'));
+
+    await runSwapRefreshRuntime(input, {
+      isStopped: () => false,
+      quoteControllerRef: { current: undefined },
+    });
+
+    expect(clearTransientQuoteError).toHaveBeenCalledOnce();
+    expect(setTransientQuoteError).not.toHaveBeenCalled();
+    expect(input.setStatus).not.toHaveBeenCalled();
+    expect(input.setExecutablePreviewKey).not.toHaveBeenCalled();
+    expect(input.setFinalQuote).not.toHaveBeenCalled();
+
+    vi.clearAllMocks();
+    requestQuoteFromRegistryMock.mockRejectedValueOnce(new Error('RPC request timed out'));
+
+    await runSwapRefreshRuntime({ ...input, isPreviewFresh: false }, {
+      isStopped: () => false,
+      quoteControllerRef: { current: undefined },
+    });
+
+    expect(input.setStatus).toHaveBeenCalledWith('previewLoading');
+    expect(input.setTransientQuoteError).toHaveBeenCalledOnce();
+    expect(input.setExecutablePreviewKey).toHaveBeenCalledWith('');
+    expect(input.setFinalQuote).toHaveBeenCalledWith(undefined);
   });
 });

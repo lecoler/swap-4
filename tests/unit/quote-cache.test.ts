@@ -4,6 +4,8 @@ import {
   clearQuoteCache,
   getCachedPreview,
   getCachedPreviewExpiresAt,
+  getCachedPreviewSoftExpiresAt,
+  getQuoteCacheSoftTtlMs,
   getQuoteCacheTtlMs,
   setCachedPreview,
 } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
@@ -32,15 +34,16 @@ describe('quote cache', () => {
     clearQuoteCache();
   });
 
-  it('returns cached previews within the ttl', () => {
+  it('keeps cached previews executable after the soft refresh boundary', () => {
     const key = buildQuoteCacheKey(baseRequest);
 
     setCachedPreview(baseRequest.chainId, key, preview, 1000);
 
+    expect(getCachedPreview(key, 1000 + getQuoteCacheSoftTtlMs(baseRequest.chainId))).toEqual(preview);
     expect(getCachedPreview(key, 1000 + getQuoteCacheTtlMs(baseRequest.chainId) - 1)).toEqual(preview);
   });
 
-  it('expires cached previews after the ttl', () => {
+  it('expires cached previews only at the hard ttl', () => {
     const key = buildQuoteCacheKey(baseRequest);
 
     setCachedPreview(baseRequest.chainId, key, preview, 1000);
@@ -48,19 +51,29 @@ describe('quote cache', () => {
     expect(getCachedPreview(key, 1000 + getQuoteCacheTtlMs(baseRequest.chainId))).toBeUndefined();
   });
 
-  it('exposes the live expiry boundary for button readiness', () => {
+  it('exposes separate soft refresh and hard button-readiness boundaries', () => {
     const key = buildQuoteCacheKey(baseRequest);
     setCachedPreview(baseRequest.chainId, key, preview, 1000);
+    expect(getCachedPreviewSoftExpiresAt(key, 1001)).toBe(1000 + getQuoteCacheSoftTtlMs(baseRequest.chainId));
+    expect(getCachedPreviewSoftExpiresAt(key, 1000 + getQuoteCacheSoftTtlMs(baseRequest.chainId))).toBe(
+      1000 + getQuoteCacheSoftTtlMs(baseRequest.chainId),
+    );
     expect(getCachedPreviewExpiresAt(key, 1001)).toBe(1000 + getQuoteCacheTtlMs(baseRequest.chainId));
     expect(getCachedPreviewExpiresAt(key, 1000 + getQuoteCacheTtlMs(baseRequest.chainId))).toBeUndefined();
   });
 
-  it('derives the ttl from twice the selected chain refresh interval', () => {
-    expect(getQuoteCacheTtlMs(56)).toBe(3_000);
-    expect(getQuoteCacheTtlMs(8453)).toBe(13_332);
-    expect(getQuoteCacheTtlMs(1)).toBe(80_000);
-    expect(getQuoteCacheTtlMs(42161)).toBe(2_000);
-    expect(getQuoteCacheTtlMs(196)).toBe(6_666);
+  it('derives both boundaries from the selected chain refresh interval', () => {
+    expect(getQuoteCacheSoftTtlMs(56)).toBe(3_000);
+    expect(getQuoteCacheSoftTtlMs(8453)).toBe(13_332);
+    expect(getQuoteCacheSoftTtlMs(1)).toBe(80_000);
+    expect(getQuoteCacheSoftTtlMs(42161)).toBe(2_000);
+    expect(getQuoteCacheSoftTtlMs(196)).toBe(6_666);
+
+    expect(getQuoteCacheTtlMs(56)).toBe(12_000);
+    expect(getQuoteCacheTtlMs(8453)).toBe(53_328);
+    expect(getQuoteCacheTtlMs(1)).toBe(320_000);
+    expect(getQuoteCacheTtlMs(42161)).toBe(8_000);
+    expect(getQuoteCacheTtlMs(196)).toBe(26_664);
   });
 
   it('uses amount, side, token, slippage, fee mode, fee version, and internal intent in the cache key', () => {
