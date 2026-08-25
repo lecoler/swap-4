@@ -5,10 +5,10 @@ export const BSC_UNIFIED_V7_PROFILE = {
   chainId: 56,
   protocolFamily: 'unified',
   protocolVersion: 'single-plan-v7',
-  profileRevision: 'bsc-single-plan-v7-20260825-r5',
+  profileRevision: 'bsc-single-plan-v7-20260825-r6',
   abiAdapterRevision: 'single-plan-v7-r2',
-  // BscScan: https://bscscan.com/address/0xA73c617c38Bc7750d8cC116158421d164B4a84f3
-  quoteFacade: '0xA73c617c38Bc7750d8cC116158421d164B4a84f3' as Address,
+  // User-confirmed on BSC: https://bscscan.com/address/0x545643abC0c34000862F1Eb16767cD09C3E5B247
+  quoteFacade: '0x545643abC0c34000862F1Eb16767cD09C3E5B247' as Address,
   // BscScan: https://bscscan.com/address/0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b
   executor: '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b' as Address,
   wrappedNative: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' as Address,

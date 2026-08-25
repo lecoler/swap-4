@@ -1,20 +1,20 @@
-# BSC Unified Single Plan V7 ABI / V12 部署参考
+# BSC Unified Single Plan V7 ABI / 当前部署参考
 
 更新时间：2026-08-25
 
-本目录保存 BSC Mainnet（Chain ID `56`）当前 V12 部署接入所需、已经从外部临时交接材料中提取并纳入版本控制的
+本目录保存 BSC Mainnet（Chain ID `56`）当前部署接入所需、已经从外部临时交接材料中提取并纳入版本控制的
 原始技术事实。临时交接目录可随时删除；计划、代码、测试、构建和发布不得引用或导入其中的文件。
-V12 是当前部署版本；合约函数名和 tuple schema 继续使用 V7 命名，因此项目领域目录和 ABI 适配器仍命名为
+当前部署继续沿用本目录归档的 V12 ABI；合约函数名和 tuple schema 使用 V7 命名，因此项目领域目录和 ABI 适配器仍命名为
 `single-plan-v7`，不代表继续使用旧部署。
 
 ## 合约身份
 
 | 角色 | 已验证地址 |
 | --- | --- |
-| QuoteFacade | `0xA73c617c38Bc7750d8cC116158421d164B4a84f3` |
+| QuoteFacade | `0x545643abC0c34000862F1Eb16767cD09C3E5B247` |
 | Executor / 默认 approve spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
 
-上述地址由合约方提供、用户确认并完成 EIP-55 语法校验。两个独立 BSC RPC 均回读到相同 runtime codehash，
+上述地址由合约方提供、用户确认并完成 EIP-55 语法校验。当前 QuoteFacade 与 Executor 已通过 BSC RPC 非空 runtime bytecode 复核，
 且两个地址的标准 EIP-1967 implementation/beacon 槽均为空；项目继续通过只读报价与最终 `eth_estimateGas`
 验证接口行为，这不构成部署、授权或链上写入许可。上一 Executor
 `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899` 及更早地址只保留在历史授权撤销清单中。

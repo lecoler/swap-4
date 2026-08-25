@@ -13,9 +13,9 @@
 - 当前生产发布范围包含 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 和
   Solana；仓库另已完成 Robinhood（4663）接入实现。七条 EVM 链共享按 Chain ID
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
-- BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan 接管；当前 V12 部署继续使用 V7 方法名和 tuple schema，其他 EVM 链继续使用各自现有
+- BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan 接管；当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，其他 EVM 链继续使用各自现有
   RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。BSC QuoteFacade
-  当前为 `0xA73c617c38Bc7750d8cC116158421d164B4a84f3`，交易与默认授权 Executor 为
+  当前为 `0x545643abC0c34000862F1Eb16767cD09C3E5B247`，交易与默认授权 Executor 为
   `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b`，旧 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 30 秒 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
@@ -35,13 +35,14 @@
   不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260825-r5`。普通币、子母币及内盘的
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260825-r6`。普通币、子母币及内盘的
   QuoteFacade、Executor、新授权 Spender 与 Adapter 身份均在进入 Unified runtime 时绑定当前 Profile；
   旧内盘聚合地址只保留在 legacy/test 与历史授权撤销范围，不再进入 BSC Unified 新报价、授权或交易。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
-  当前 QuoteFacade 新增 `quoteInternalExactOutputV7`；FourMeme、OpenFour、Flap、Cheese 四类主网样例均已
-  完成 Exact Output 报价与最终 Executor `eth_estimateGas`，BSC Unified 内盘接收框已开放输入；兑换路径会把
+  当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；但切换 r6
+  QuoteFacade 后，FourMeme、OpenFour、Flap、Cheese 四类主网样例均返回 `NO_INTERNAL_EXACT_OUT`，未通过
+  Exact Output 报价与最终 Executor `eth_estimateGas` 门禁。该结果属于当前合约行为，不回退旧 QuoteFacade；兑换路径仍会把
   `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
 - 普通币与子母币“总税率”使用来源胶囊：真实账户动态模拟为绿色、Simulator 为蓝色、第三方兜底为橙色、
   全部自动来源失败为红色，手动模式为中性灰；来源只控制展示，不反向修改报价、滑点或交易参数。展开后的币符路径行提供

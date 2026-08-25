@@ -77,7 +77,7 @@ function exactInputRaw(): UnifiedV7RawQuote {
 describe('BSC Unified Single-Plan V7 isolation', () => {
   it('binds the current BSC deployment and keeps its previous Executor revocable', () => {
     expect(BSC_UNIFIED_V7_PROFILE.quoteFacade)
-      .toBe('0xA73c617c38Bc7750d8cC116158421d164B4a84f3');
+      .toBe('0x545643abC0c34000862F1Eb16767cD09C3E5B247');
     expect(BSC_UNIFIED_V7_PROFILE.executor)
       .toBe('0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b');
     expect(BSC_UNIFIED_V7_PROFILE.historicalSpenders)

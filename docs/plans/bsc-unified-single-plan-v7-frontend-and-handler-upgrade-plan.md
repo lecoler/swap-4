@@ -1,8 +1,8 @@
 # BSC Unified Single Plan V7 升级执行与验收基线
 
 更新时间：2026-08-25
-计划版本：`BSC_SINGLE_PLAN_V7_20260825_R7`
-当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。当前 V12 部署继续使用 V7 方法名和 tuple schema，因此沿用 `single-plan-v7` 领域与 ABI 适配器命名。内盘详情、静默周期刷新、Cheese 新税率模板，以及普通币/子母币“总税率”折叠明细均已实现并通过自动验收。子母币当前只读结论以第 9 节为准。
+计划版本：`BSC_SINGLE_PLAN_V7_20260825_R8`
+当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，因此沿用 `single-plan-v7` 领域与 ABI 适配器命名。内盘详情、静默周期刷新、Cheese 新税率模板，以及普通币/子母币“总税率”折叠明细均已实现；当前内盘 Exact Output 合约行为回归以第 7 节为准。子母币当前只读结论以第 9 节为准。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
 
@@ -53,11 +53,11 @@
 | 授权不足 | 沿用当前项目精准/无限授权、必要时 `approve(0)`、EIP-7702/钱包原子调用能力与 receipt 后续流程 |
 | 失败处理 | 不执行任何交易回退，直接展示解析后的失败原因 |
 
-## 3. V12 部署 / V7 ABI 生产 Profile
+## 3. 当前部署 / V7 ABI 生产 Profile
 
 | 角色 | 地址 |
 | --- | --- |
-| QuoteFacade | `0xA73c617c38Bc7750d8cC116158421d164B4a84f3` |
+| QuoteFacade | `0x545643abC0c34000862F1Eb16767cD09C3E5B247` |
 | Executor / 默认 Spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | 子母币 Router | `0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4` |
@@ -284,7 +284,10 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 | Cheese 内盘 Exact Output | fixture `0xC1EC…6666` | 返回有效 required/max 与 `protocolType=7` | 当前 QuoteFacade 只读调用 | 成功，892,119 gas |
 
 结论：`slippageBps` 改变 `userAmountOutMin`/`maxAmountIn`，不改变 `expectedUserAmountOut`；此前 30% 问题不是 V7 expected 数量扣减。
-当前 QuoteFacade 的内盘 Exact Output selector 为 `0x5eb4eebe`；四类样例均同时通过报价结构校验与当前 Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接收框。
+内盘 Exact Output selector 为 `0x5eb4eebe`。上一版 QuoteFacade 曾由四类样例同时通过报价结构校验与当前
+Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接收框。
+切换 r6 QuoteFacade `0x545643abC0c34000862F1Eb16767cD09C3E5B247` 后再次运行同一门禁，四类样例均返回
+`NO_INTERNAL_EXACT_OUT`。前端暂不擅自撤销已冻结的开放规则，也不回退上一 QuoteFacade；该项作为当前合约行为回归等待合约方处理。
 
 QQQB `0x205812CdBed920aFf76C6580abD681a46D11efc7` → `0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a`
 的固定区块探针确认：前端缓存没有反推或跨币对复用；较小金额时 V7 返回 QQQB→USDT→目标币，

@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "release": "BSC_SETTLEMENT_ENDPOINT_COMPOSITE_V12",
   "chainId": 56,
-  "quoteContract": "0xA73c617c38Bc7750d8cC116158421d164B4a84f3",
+  "quoteContract": "0x545643abC0c34000862F1Eb16767cD09C3E5B247",
   "executor": "0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b",
   "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 ASCII/UTF-8 解码；ok=true 时 reason 必须是 bytes32(0)",
   "quoteReasons": {
