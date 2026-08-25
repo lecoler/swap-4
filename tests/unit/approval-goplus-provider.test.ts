@@ -91,4 +91,20 @@ describe('GoPlus approval provider', () => {
     );
     expect(new Headers(init?.headers).has('Authorization')).toBe(false);
   });
+
+  it('preserves the browser receiver when using the default fetch implementation', async () => {
+    const fetcher = vi.fn(function browserFetch(this: unknown) {
+      if (this !== globalThis) throw new TypeError('Illegal invocation');
+      return Promise.resolve(new Response(JSON.stringify(response()), { status: 200 }));
+    });
+    vi.stubGlobal('fetch', fetcher);
+
+    try {
+      await new GoPlusApprovalClient().getTokenApprovals(56, account);
+      expect(fetcher).toHaveBeenCalledOnce();
+      expect(fetcher.mock.contexts[0]).toBe(globalThis);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
 });

@@ -147,7 +147,7 @@ export function parseGoPlusApprovalResponse(
 export class GoPlusApprovalClient {
   constructor(
     private readonly baseUrl = DEFAULT_BASE_URL,
-    private readonly fetcher: FetchLike = fetch,
+    private readonly fetcher: FetchLike = (input, init) => globalThis.fetch(input, init),
   ) {}
 
   async getTokenApprovals(
