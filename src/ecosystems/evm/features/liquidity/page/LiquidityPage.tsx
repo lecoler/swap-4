@@ -273,6 +273,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const showFeeTierButtons = dexType.endsWith('-v3') && feeOptions.length > 0;
   const poolTradingFee = formatPoolTradingFee(selectedConfig?.swapFeeBps);
   const currentQueryKey = `${chainId}:${dexType}:${feeTier}:${tokenA?.address ?? ''}:${tokenB?.address ?? ''}`;
+  const nativeMaxRequestRef = useRef(0);
+  const nativeMaxContextRef = useRef(currentQueryKey);
+  nativeMaxContextRef.current = currentQueryKey;
   const handleAddLiquidityConfirmed = useCallback(() => {
     setQueryKey(currentQueryKey);
     setActiveTab('manage');
@@ -745,10 +748,37 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setQueryKey(currentQueryKey);
   };
 
-  const quickLiquidityAmount = (side: LiquidityTokenSide, percent: number) => {
+  const quickLiquidityAmount = async (side: LiquidityTokenSide, percent: number) => {
     const token = side === 'tokenA' ? tokenA : tokenB;
     const balance = side === 'tokenA' ? tokenABalance : tokenBBalance;
     if (!token || !balance || Number(balance) <= 0) return;
+    const requestId = nativeMaxRequestRef.current + 1;
+    nativeMaxRequestRef.current = requestId;
+    if (percent === 100 && isNativeToken(token)) {
+      const contextKey = nativeMaxContextRef.current;
+      const gasPriceWei = gasSettings.gasPriceWei ?? await gasSettings.refreshDefaultGasPrice().catch(() => undefined);
+      if (requestId !== nativeMaxRequestRef.current || contextKey !== nativeMaxContextRef.current) return;
+      if (!gasPriceWei) {
+        setActionError(t('Gas price is unavailable. Try again.'));
+        return;
+      }
+      const resolved = await import('../native-max-amount')
+        .then(({ resolveLiquidityNativeMaxAmount }) => resolveLiquidityNativeMaxAmount({
+          balance,
+          decimals: token.decimals,
+          gasPriceWei,
+          mode: canBuildV3Action ? 'v3' : 'v2',
+        }))
+        .catch(() => undefined);
+      if (requestId !== nativeMaxRequestRef.current || contextKey !== nativeMaxContextRef.current) return;
+      if (!resolved?.amount) {
+        setActionError(t('Insufficient {{symbol}} balance for the value and gas. Try again.', { symbol: token.symbol }));
+        return;
+      }
+      setActionError('');
+      updateLiquidityAmount(side, resolved.amount);
+      return;
+    }
     const nextAmount = percentDecimalAmount(balance, token.decimals, percent);
     updateLiquidityAmount(side, nextAmount);
   };

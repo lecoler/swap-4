@@ -193,6 +193,24 @@ describe('V2LiquidityAdapter', () => {
     expect(decoded.args?.[3]).toBe(49n);
   });
 
+  it('uses the caller fresh LP snapshot for both exact approval and remove calldata', async () => {
+    const adapter = createAdapter(createReadContractMock({ balanceOf: 10n }));
+
+    const tx = await adapter.buildRemoveLiquidityTx({
+      chainId: 56,
+      dexType: 'pancake-v2',
+      tokenA: bnb,
+      tokenB: usdt,
+      account,
+      percentBps: 5000,
+      slippageBps: 100,
+      liquidityRaw: '18',
+    });
+    const decoded = decodeFunctionData({ abi: v2RouterAbi, data: tx.data });
+
+    expect(decoded.args?.[1]).toBe(9n);
+  });
+
   it('builds the safe native removal for every verified EVM V2 profile', async () => {
     const verifiedV2Profiles = [
       [56, 'pancake-v2'],

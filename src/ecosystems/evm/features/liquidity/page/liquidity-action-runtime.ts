@@ -315,6 +315,24 @@ export async function submitLiquidityAction(
       const submitOptions = currentGasSubmitOptions();
       const percentBps = toPercentBps(input.removePercent);
       const adapter = await loadLiquidityAdapter(dexType, input.chainId);
+      let currentLpBalance = 0n;
+      let currentPairAddress: `0x${string}` | undefined;
+      if (!input.canBuildV3Action) {
+        // V2 撤池前重新读取 LP 余额，并让授权额度与 Router calldata 共同使用这一份快照。
+        const currentPosition = await adapter.getUserPosition({
+          chainId: input.chainId,
+          dexType,
+          tokenA,
+          tokenB,
+          fee: input.selectedFeeTier?.fee,
+          account: wallet.account,
+        });
+        currentLpBalance = BigInt(currentPosition.lpBalance ?? '0');
+        currentPairAddress = currentPosition.pairAddress;
+        if (!currentPosition.hasPosition || currentLpBalance <= 0n || !currentPairAddress) {
+          throw new Error(t('This wallet has no position in the selected pair.'));
+        }
+      }
       const tx = await adapter.buildRemoveLiquidityTx({
         chainId: input.chainId,
         dexType,
@@ -325,11 +343,11 @@ export async function submitLiquidityAction(
         positionId: input.selectedPositionId || undefined,
         percentBps,
         slippageBps: input.slippageBps,
+        liquidityRaw: input.canBuildV3Action ? undefined : currentLpBalance.toString(),
       });
       const { submitLiquidityTx, submitLiquidityTxWithApprovals, submitLiquidityTxWithApprovalsAndWait } = await import('../liquidity-transactions');
-      const lpBalance = BigInt(input.positionResult?.lpBalance ?? '0');
-      const approvals = input.selectedConfig?.router && input.poolResult?.poolAddress
-        ? [{ token: input.poolResult.poolAddress, spender: input.selectedConfig.router, amount: percentOf(lpBalance, percentBps) }]
+      const approvals = input.selectedConfig?.router && currentPairAddress
+        ? [{ token: currentPairAddress, spender: input.selectedConfig.router, amount: percentOf(currentLpBalance, percentBps) }]
         : [];
       const shouldAutoBurnEmptyPosition = percentBps === 10_000 && Boolean(input.selectedPositionId) && input.canBuildV3Action;
       const result = shouldAutoBurnEmptyPosition

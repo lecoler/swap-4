@@ -3,12 +3,25 @@ import { MAX_TICK, MIN_TICK } from './tick-price';
 const Q32 = 2n ** 32n;
 const Q96 = 2n ** 96n;
 const MAX_UINT256 = (1n << 256n) - 1n;
+const BASIS_POINTS = 10_000n;
 
 export { MAX_TICK, MIN_TICK, Q96 };
 export { getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from './tick-price';
 
 function mulShift(value: bigint, multiplier: string): bigint {
   return (value * BigInt(multiplier)) >> 128n;
+}
+
+function sqrt(value: bigint): bigint {
+  if (value < 0n) throw new Error('square root only supports positive integers');
+  if (value < 2n) return value;
+  let x0 = value / 2n;
+  let x1 = (x0 + value / x0) / 2n;
+  while (x1 < x0) {
+    x0 = x1;
+    x1 = (x0 + value / x0) / 2n;
+  }
+  return x0;
 }
 
 export function getSqrtRatioAtTick(tick: number): bigint {
@@ -115,4 +128,21 @@ export function getAmountsForLiquidity(input: {
     amount0: 0n,
     amount1: amount1ForLiquidity(sqrtRatioAX96, sqrtRatioBX96, input.liquidity),
   };
+}
+
+export function getBurnAmountsWithSlippage(input: {
+  sqrtRatioCurrentX96: bigint;
+  tickLower: number;
+  tickUpper: number;
+  liquidity: bigint;
+  slippageBps: number;
+}): { amount0: bigint; amount1: bigint } {
+  const safeBps = BigInt(Math.max(0, Math.min(10_000, Math.floor(input.slippageBps))));
+  const currentPriceX192 = input.sqrtRatioCurrentX96 * input.sqrtRatioCurrentX96;
+  const sqrtRatioLowerX96 = sqrt((currentPriceX192 * (BASIS_POINTS - safeBps)) / BASIS_POINTS) || 1n;
+  const sqrtRatioUpperX96 = sqrt((currentPriceX192 * (BASIS_POINTS + safeBps)) / BASIS_POINTS);
+  // 与官方 V3 SDK 的 burnAmountsWithSlippage 一致：token0 取价格上移后的较小值，token1 取价格下移后的较小值。
+  const upperAmounts = getAmountsForLiquidity({ ...input, sqrtRatioCurrentX96: sqrtRatioUpperX96 });
+  const lowerAmounts = getAmountsForLiquidity({ ...input, sqrtRatioCurrentX96: sqrtRatioLowerX96 });
+  return { amount0: upperAmounts.amount0, amount1: lowerAmounts.amount1 };
 }

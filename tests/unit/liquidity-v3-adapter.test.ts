@@ -103,6 +103,12 @@ function createAdapter(readContract: ReturnType<typeof vi.fn>) {
   });
 }
 
+function decodeMulticall(data: `0x${string}`): `0x${string}`[] {
+  const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data });
+  expect(decoded.functionName).toBe('multicall');
+  return decoded.args[0] as `0x${string}`[];
+}
+
 describe('V3LiquidityAdapter', () => {
   it('queries pool by official factory, selected fee tier, and wrapped native token', async () => {
     const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
@@ -160,7 +166,8 @@ describe('V3LiquidityAdapter', () => {
       amountB: '300',
       slippageBps: 50,
     });
-    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: tx.data });
+    const calls = decodeMulticall(tx.data);
+    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[0] });
     const params = decoded.args[0] as Record<string, unknown>;
 
     expect(tx.to).toBe('0x46A15B0b27311cedF172AB29E4f4766fbE7F4364');
@@ -171,6 +178,7 @@ describe('V3LiquidityAdapter', () => {
     expect(params.tickUpper).toBe(887250);
     expect(params.amount0Min).toBe(298500000000000000000n);
     expect(params.amount1Min).toBe(995000000000000000n);
+    expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[1] }).functionName).toBe('refundETH');
   });
 
   it('builds V3 mint calldata with a custom tick range', async () => {
@@ -189,7 +197,8 @@ describe('V3LiquidityAdapter', () => {
       amountB: '300',
       slippageBps: 50,
     });
-    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: tx.data });
+    const calls = decodeMulticall(tx.data);
+    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[0] });
     const params = decoded.args[0] as Record<string, unknown>;
 
     expect(decoded.functionName).toBe('mint');
@@ -219,7 +228,8 @@ describe('V3LiquidityAdapter', () => {
       amountB: '300',
       slippageBps: 50,
     });
-    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: tx.data });
+    const calls = decodeMulticall(tx.data);
+    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[0] });
     const params = decoded.args[0] as Record<string, unknown>;
 
     expect(decoded.functionName).toBe('increaseLiquidity');
@@ -229,6 +239,7 @@ describe('V3LiquidityAdapter', () => {
     expect(params.amount0Min).toBe(298500000000000000000n);
     expect(params.amount1Min).toBe(995000000000000000n);
     expect(tx.value).toBe(1000000000000000000n);
+    expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[1] }).functionName).toBe('refundETH');
   });
 
   it('rejects increaseLiquidity when the selected V3 position is not owned or does not match the pair', async () => {
@@ -284,6 +295,7 @@ describe('V3LiquidityAdapter', () => {
     expect(initDecoded.args[2]).toBe(2500);
     expect(initDecoded.args[3]).toBe(79228162514264337593543950336n);
     expect(mintDecoded.functionName).toBe('mint');
+    expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[2] }).functionName).toBe('refundETH');
   });
 
   it('rejects V3 custom ticks that are not aligned with tick spacing', async () => {
@@ -308,9 +320,15 @@ describe('V3LiquidityAdapter', () => {
 
   it('builds decrease and collect calldata by position id', async () => {
     const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+      if (functionName === 'ownerOf') return account;
       if (functionName === 'positions') {
         return [0n, ZERO_ADDRESS, usdt.address, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 2500, -887250, 887250, 1000n, 0n, 0n, 1n, 2n];
       }
+      if (functionName === 'getPool') return pool;
+      if (functionName === 'token0') return usdt.address;
+      if (functionName === 'token1') return '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
+      if (functionName === 'liquidity') return 1000n;
+      if (functionName === 'slot0') return [Q96, 0, 0, 0, 0, 0, true];
       throw new Error(`unexpected read ${functionName}`);
     });
     const adapter = createAdapter(readContract);
@@ -335,21 +353,31 @@ describe('V3LiquidityAdapter', () => {
       account,
       positionId: '123',
     });
-    const decreaseDecoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: decrease.data });
+    const decreaseCalls = decodeMulticall(decrease.data);
+    const decreaseDecoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: decreaseCalls[0] });
     const decreaseParams = decreaseDecoded.args[0] as Record<string, unknown>;
-    const collectDecoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: collect.data });
+    const collectCalls = decodeMulticall(collect.data);
+    const collectDecoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: collectCalls[0] });
     const collectParams = collectDecoded.args[0] as Record<string, unknown>;
 
     expect(decreaseDecoded.functionName).toBe('decreaseLiquidity');
     expect(decreaseParams.tokenId).toBe(123n);
     expect(decreaseParams.liquidity).toBe(250n);
+    expect(decreaseParams.amount0Min).toBeGreaterThan(0n);
+    expect(decreaseParams.amount1Min).toBeGreaterThan(0n);
+    expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: decreaseCalls[1] }).functionName).toBe('collect');
+    expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: decreaseCalls[2] }).functionName).toBe('unwrapWETH9');
+    expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: decreaseCalls[3] }).functionName).toBe('sweepToken');
     expect(collectDecoded.functionName).toBe('collect');
     expect(collectParams.tokenId).toBe(123n);
-    expect(collectParams.recipient).toBe(account);
+    expect(collectParams.recipient).toBe(ZERO_ADDRESS);
+    expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: collectCalls[1] }).functionName).toBe('unwrapWETH9');
+    expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: collectCalls[2] }).functionName).toBe('sweepToken');
   });
 
   it('builds burn calldata only for an empty V3 position', async () => {
     const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+      if (functionName === 'ownerOf') return account;
       if (functionName === 'positions') {
         return [0n, ZERO_ADDRESS, usdt.address, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 2500, -887250, 887250, 0n, 0n, 0n, 0n, 0n];
       }
@@ -370,6 +398,34 @@ describe('V3LiquidityAdapter', () => {
 
     expect(burnDecoded.functionName).toBe('burn');
     expect(burnDecoded.args[0]).toBe(123n);
+  });
+
+  it('rejects remove, collect, and burn when the selected NFT is no longer owned by the wallet', async () => {
+    const readContract = vi.fn(async ({ functionName }: { functionName: string }) => {
+      if (functionName === 'ownerOf') return '0x2222222222222222222222222222222222222222';
+      if (functionName === 'positions') {
+        return [0n, ZERO_ADDRESS, usdt.address, '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c', 2500, -600, 600, 1000n, 0n, 0n, 0n, 0n];
+      }
+      throw new Error(`unexpected read ${functionName}`);
+    });
+    const adapter = createAdapter(readContract);
+    const baseInput = {
+      chainId: 56,
+      dexType: 'pancake-v3' as const,
+      tokenA: bnb,
+      tokenB: usdt,
+      fee: 2500,
+      account: account as `0x${string}`,
+      positionId: '123',
+    };
+
+    await expect(adapter.buildRemoveLiquidityTx({
+      ...baseInput,
+      percentBps: 5000,
+      slippageBps: 50,
+    })).rejects.toThrow('not owned');
+    await expect(adapter.buildCollectFeesTx(baseInput)).rejects.toThrow('not owned');
+    await expect(adapter.buildBurnPositionTx(baseInput)).rejects.toThrow('not owned');
   });
 
   it('discovers current wallet V3 positions without manual position id input', async () => {
@@ -479,7 +535,8 @@ describe('V3LiquidityAdapter', () => {
       amountB: '2',
       slippageBps: 100,
     });
-    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: tx.data });
+    const calls = decodeMulticall(tx.data);
+    const decoded = decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[0] });
     const params = decoded.args[0] as Record<string, unknown>;
 
     expect(tx.to).toBe('0x03a520b32C04BF3bEEf7BEb72E919cf822Ed34f1');
@@ -488,5 +545,49 @@ describe('V3LiquidityAdapter', () => {
     expect(params.fee).toBe(3000);
     expect(params.tickLower).toBe(-887220);
     expect(params.tickUpper).toBe(887220);
+    expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[1] }).functionName).toBe('refundETH');
+  });
+
+  it('adds native refund protection for every configured EVM V3 profile', async () => {
+    const profiles = [
+      [56, 'pancake-v3'],
+      [56, 'uniswap-v3'],
+      [8453, 'uniswap-v3'],
+      [1, 'uniswap-v3'],
+      [42161, 'uniswap-v3'],
+      [196, 'uniswap-v3'],
+      [4663, 'uniswap-v3'],
+    ] as const;
+
+    for (const [chainId, dexType] of profiles) {
+      const config = getLiquidityDexConfig(chainId, dexType);
+      if (!config?.positionManager) throw new Error(`missing V3 config ${chainId}:${dexType}`);
+      const adapter = new V3LiquidityAdapter({
+        config,
+        client: { call: vi.fn(), readContract: vi.fn() as never },
+      });
+      const native: Token = { chainId, address: ZERO_ADDRESS, symbol: 'NATIVE', decimals: 18 };
+      const token: Token = {
+        chainId,
+        address: '0x1111111111111111111111111111111111111111',
+        symbol: 'TOKEN',
+        decimals: 18,
+      };
+
+      const tx = await adapter.buildAddLiquidityTx({
+        chainId,
+        dexType,
+        tokenA: native,
+        tokenB: token,
+        account,
+        amountA: '0.1',
+        amountB: '1',
+        slippageBps: 50,
+      });
+      const calls = decodeMulticall(tx.data);
+
+      expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[0] }).functionName, `${chainId}:${dexType}`).toBe('mint');
+      expect(decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[1] }).functionName, `${chainId}:${dexType}`).toBe('refundETH');
+    }
   });
 });

@@ -226,6 +226,30 @@ export async function submitLiquidityApprovalTxs(
   return approveHashes;
 }
 
+async function submitLiquidityApprovalsAndAssertReady(
+  state: WalletState,
+  approvals: LiquidityApprovalRequest[],
+  approvalMode: SwapApprovalMode,
+  options: SubmitLiquidityTxOptions,
+): Promise<`0x${string}`[]> {
+  const balanceShortfalls = await resolveLiquidityBalanceShortfalls(state, approvals);
+  if (balanceShortfalls.length) throw new Error(t('Insufficient balance'));
+
+  const approveHashes = await submitLiquidityApprovalTxs(
+    state,
+    await resolveLiquidityApprovalTxs(state, approvals, approvalMode),
+    options,
+  );
+  // 授权交易确认后重新读取余额与 allowance；部分代币可能没有按请求额度落账，且等待签名期间余额也可能变化。
+  const [remainingApprovals, remainingBalanceShortfalls] = await Promise.all([
+    resolveLiquidityApprovalTxs(state, approvals, approvalMode),
+    resolveLiquidityBalanceShortfalls(state, approvals),
+  ]);
+  if (remainingBalanceShortfalls.length) throw new Error(t('Insufficient balance'));
+  if (remainingApprovals.length) throw new Error(t('Transaction failed'));
+  return approveHashes;
+}
+
 export async function submitLiquidityTxWithApprovals(
   state: WalletState,
   tx: LiquidityTxPlan,
@@ -233,9 +257,10 @@ export async function submitLiquidityTxWithApprovals(
   approvalMode: SwapApprovalMode,
   options: SubmitLiquidityTxOptions = {},
 ): Promise<{ approveHashes: `0x${string}`[]; txHash: `0x${string}` }> {
-  const approveHashes = await submitLiquidityApprovalTxs(
+  const approveHashes = await submitLiquidityApprovalsAndAssertReady(
     state,
-    await resolveLiquidityApprovalTxs(state, approvals, approvalMode),
+    approvals,
+    approvalMode,
     options,
   );
   return { approveHashes, txHash: await submitLiquidityTx(state, tx, options) };
@@ -248,9 +273,10 @@ export async function submitLiquidityTxWithApprovalsAndWait(
   approvalMode: SwapApprovalMode,
   options: SubmitLiquidityTxOptions = {},
 ): Promise<{ approveHashes: `0x${string}`[]; txHash: `0x${string}` }> {
-  const approveHashes = await submitLiquidityApprovalTxs(
+  const approveHashes = await submitLiquidityApprovalsAndAssertReady(
     state,
-    await resolveLiquidityApprovalTxs(state, approvals, approvalMode),
+    approvals,
+    approvalMode,
     options,
   );
   return { approveHashes, txHash: await submitLiquidityTxAndWait(state, tx, options) };

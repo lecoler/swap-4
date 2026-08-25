@@ -5,7 +5,7 @@ import { executeAggregateReadPlan } from '../../../../domains/rpc/aggregate-read
 import type { ReadMulticallClient } from '../../../../domains/rpc/read-multicall';
 import type { Token } from '../../../../domains/routefi/types';
 import { decimalToUnits } from '../../../../../../shared/amount';
-import { getAmountsForLiquidity, getFullRangeTicks } from '../../math/ticks';
+import { getAmountsForLiquidity, getBurnAmountsWithSlippage, getFullRangeTicks } from '../../math/ticks';
 import type {
   BuildAddLiquidityInput,
   BuildBurnPositionInput,
@@ -171,23 +171,26 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
       throw new Error(`${this.config.dexType} position is not owned or does not match current pair`);
     }
     const sorted = this.sortAmounts(input);
+    const increaseData = encodeFunctionData({
+      abi: v3PositionManagerAbi,
+      functionName: 'increaseLiquidity',
+      args: [
+        {
+          tokenId: BigInt(input.positionId),
+          amount0Desired: sorted.amount0,
+          amount1Desired: sorted.amount1,
+          amount0Min: sorted.amount0Min,
+          amount1Min: sorted.amount1Min,
+          deadline: deadline(this.now),
+        },
+      ],
+    });
     return {
       to: this.getPositionManager(),
       value: sorted.nativeValue,
-      data: encodeFunctionData({
-        abi: v3PositionManagerAbi,
-        functionName: 'increaseLiquidity',
-        args: [
-          {
-            tokenId: BigInt(input.positionId),
-            amount0Desired: sorted.amount0,
-            amount1Desired: sorted.amount1,
-            amount0Min: sorted.amount0Min,
-            amount1Min: sorted.amount1Min,
-            deadline: deadline(this.now),
-          },
-        ],
-      }),
+      data: sorted.nativeValue > 0n
+        ? this.encodeMulticall([increaseData, this.encodeRefundNative()])
+        : increaseData,
       description: `${this.config.label} increase liquidity`,
     };
   }
@@ -220,22 +223,18 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
         },
       ],
     });
-    const data = input.initialSqrtPriceX96
-      ? encodeFunctionData({
-          abi: v3PositionManagerAbi,
-          functionName: 'multicall',
-          args: [
-            [
-              encodeFunctionData({
-                abi: v3PositionManagerAbi,
-                functionName: 'createAndInitializePoolIfNecessary',
-                args: [sorted.token0, sorted.token1, fee, BigInt(input.initialSqrtPriceX96)],
-              }),
-              mintData,
-            ],
-          ],
-        })
-      : mintData;
+    const calls: `0x${string}`[] = [];
+    if (input.initialSqrtPriceX96) {
+      calls.push(encodeFunctionData({
+        abi: v3PositionManagerAbi,
+        functionName: 'createAndInitializePoolIfNecessary',
+        args: [sorted.token0, sorted.token1, fee, BigInt(input.initialSqrtPriceX96)],
+      }));
+    }
+    calls.push(mintData);
+    // 原生币作为 value 发送时，实际铸造/追加数量可能小于 desired，必须在同一 multicall 退回余款。
+    if (sorted.nativeValue > 0n) calls.push(this.encodeRefundNative());
+    const data = calls.length > 1 ? this.encodeMulticall(calls) : mintData;
 
     return {
       to: this.getPositionManager(),
@@ -247,50 +246,59 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
 
   async buildRemoveLiquidityTx(input: BuildRemoveLiquidityInput): Promise<LiquidityTxPlan> {
     if (!input.positionId) throw new Error(`${this.config.dexType} requires position id`);
-    const position = await this.readPosition(input.positionId);
-    return {
-      to: this.getPositionManager(),
-      data: encodeFunctionData({
+    const position = await this.readOwnedMatchingPosition(input);
+    const liquidity = percentOf(position.liquidity, input.percentBps);
+    if (liquidity <= 0n) throw new Error(`${this.config.dexType} remove liquidity amount is zero`);
+    const pool = await this.getPool(input);
+    if (pool.status !== 'exists' || !pool.sqrtPriceX96) {
+      throw new Error(`${this.config.dexType} pool price is unavailable`);
+    }
+    const minimums = getBurnAmountsWithSlippage({
+      sqrtRatioCurrentX96: BigInt(pool.sqrtPriceX96),
+      tickLower: position.tickLower,
+      tickUpper: position.tickUpper,
+      liquidity,
+      slippageBps: input.slippageBps,
+    });
+    const amount0Min = minimums.amount0;
+    const amount1Min = minimums.amount1;
+    const calls = [
+      encodeFunctionData({
         abi: v3PositionManagerAbi,
         functionName: 'decreaseLiquidity',
         args: [
           {
             tokenId: BigInt(input.positionId),
-            liquidity: percentOf(position.liquidity, input.percentBps),
-            // 第一版不在前端复刻完整 V3 区间价格数学，避免用错误估算阻塞用户撤出。
-            amount0Min: 0n,
-            amount1Min: 0n,
+            liquidity,
+            amount0Min,
+            amount1Min,
             deadline: deadline(this.now),
           },
         ],
       }),
-      description: `${this.config.label} decrease liquidity`,
+      ...this.buildCollectCalls(input, position, amount0Min, amount1Min),
+    ];
+    return {
+      to: this.getPositionManager(),
+      data: this.encodeMulticall(calls),
+      description: `${this.config.label} decrease and collect liquidity`,
     };
   }
 
   async buildCollectFeesTx(input: BuildCollectFeesInput): Promise<LiquidityTxPlan> {
     if (!input.positionId) throw new Error(`${this.config.dexType} requires position id`);
+    const position = await this.readOwnedMatchingPosition(input);
+    const calls = this.buildCollectCalls(input, position, 0n, 0n);
     return {
       to: this.getPositionManager(),
-      data: encodeFunctionData({
-        abi: v3PositionManagerAbi,
-        functionName: 'collect',
-        args: [
-          {
-            tokenId: BigInt(input.positionId),
-            recipient: input.account,
-            amount0Max: MAX_UINT128,
-            amount1Max: MAX_UINT128,
-          },
-        ],
-      }),
+      data: calls.length > 1 ? this.encodeMulticall(calls) : calls[0],
       description: `${this.config.label} collect fees`,
     };
   }
 
   async buildBurnPositionTx(input: BuildBurnPositionInput): Promise<LiquidityTxPlan> {
     if (!input.positionId) throw new Error(`${this.config.dexType} requires position id`);
-    const position = await this.readPosition(input.positionId);
+    const position = await this.readOwnedMatchingPosition(input);
     if (position.liquidity > 0n || position.tokensOwed0 > 0n || position.tokensOwed1 > 0n) {
       throw new Error(`${this.config.dexType} position must be empty before burn`);
     }
@@ -309,6 +317,66 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     if (!isNativeToken(token)) return normalizeAddress(token.address);
     if (!this.config.wrappedNative) throw new Error(`${this.config.dexType} misses wrapped native token`);
     return normalizeAddress(this.config.wrappedNative);
+  }
+
+  private encodeMulticall(calls: `0x${string}`[]): `0x${string}` {
+    return encodeFunctionData({
+      abi: v3PositionManagerAbi,
+      functionName: 'multicall',
+      args: [calls],
+    });
+  }
+
+  private encodeRefundNative(): `0x${string}` {
+    return encodeFunctionData({
+      abi: v3PositionManagerAbi,
+      functionName: 'refundETH',
+    });
+  }
+
+  private buildCollectCalls(
+    input: BuildCollectFeesInput | BuildRemoveLiquidityInput,
+    position: V3PositionReadValues,
+    amount0Min: bigint,
+    amount1Min: bigint,
+  ): `0x${string}`[] {
+    const hasNative = isNativeToken(input.tokenA) || isNativeToken(input.tokenB);
+    const calls: `0x${string}`[] = [encodeFunctionData({
+      abi: v3PositionManagerAbi,
+      functionName: 'collect',
+      args: [
+        {
+          tokenId: BigInt(input.positionId!),
+          // PositionManager 将零地址解释为自身，随后才能把 WETH 解包为用户选择的原生币。
+          recipient: hasNative ? ZERO_ADDRESS : input.account,
+          amount0Max: MAX_UINT128,
+          amount1Max: MAX_UINT128,
+        },
+      ],
+    })];
+    if (!hasNative) return calls;
+
+    const wrappedNative = this.config.wrappedNative
+      ? normalizeAddress(this.config.wrappedNative)
+      : undefined;
+    if (!wrappedNative || (position.token0 !== wrappedNative && position.token1 !== wrappedNative)) {
+      throw new Error(`${this.config.dexType} position does not contain wrapped native token`);
+    }
+    const wrappedIsToken0 = position.token0 === wrappedNative;
+    const otherToken = wrappedIsToken0 ? position.token1 : position.token0;
+    calls.push(
+      encodeFunctionData({
+        abi: v3PositionManagerAbi,
+        functionName: 'unwrapWETH9',
+        args: [wrappedIsToken0 ? amount0Min : amount1Min, input.account],
+      }),
+      encodeFunctionData({
+        abi: v3PositionManagerAbi,
+        functionName: 'sweepToken',
+        args: [otherToken, wrappedIsToken0 ? amount1Min : amount0Min, input.account],
+      }),
+    );
+    return calls;
   }
 
   private sortAmounts(input: BuildAddLiquidityInput | BuildIncreaseLiquidityInput): SortedTokenAmounts {
@@ -349,6 +417,14 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     return owner === normalizeAddress(input.account) && this.matchesPosition(input, position) ? [position] : [];
   }
 
+  private async readOwnedMatchingPosition(input: LiquidityPositionInput): Promise<V3PositionReadValues> {
+    const [position] = await this.readExplicitPosition(input);
+    if (!position) {
+      throw new Error(`${this.config.dexType} position is not owned or does not match current pair`);
+    }
+    return position;
+  }
+
   private async readMatchingOwnerPositions(input: LiquidityPositionInput): Promise<V3PositionReadValues[]> {
     const balance = (await this.client.readContract({
       address: this.getPositionManager(),
@@ -382,36 +458,6 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     const positions = readV3Positions(positionsAggregate, tokenIds);
     // 只在用户已选定 pair + fee 后过滤当前 pair 的仓位，不做全局资产页式扫描展示。
     return positions.filter((position) => this.matchesPosition(input, position));
-  }
-
-  private async readPosition(positionId: string): Promise<{
-    positionId: string;
-    token0: `0x${string}`;
-    token1: `0x${string}`;
-    fee: number;
-    tickLower: number;
-    tickUpper: number;
-    liquidity: bigint;
-    tokensOwed0: bigint;
-    tokensOwed1: bigint;
-  }> {
-    const result = (await this.client.readContract({
-      address: this.getPositionManager(),
-      abi: v3PositionManagerAbi,
-      functionName: 'positions',
-      args: [BigInt(positionId)],
-    })) as readonly unknown[];
-    return {
-      positionId,
-      token0: normalizeAddress(result[2] as string),
-      token1: normalizeAddress(result[3] as string),
-      fee: Number(result[4]),
-      tickLower: Number(result[5]),
-      tickUpper: Number(result[6]),
-      liquidity: result[7] as bigint,
-      tokensOwed0: result[10] as bigint,
-      tokensOwed1: result[11] as bigint,
-    };
   }
 
   private matchesPosition(input: LiquidityPairInput, position: V3PositionReadValues): boolean {

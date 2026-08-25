@@ -337,6 +337,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - 添加或追加流动性不再只依据最多 60 秒的页面余额缓存：每次授权解析及最终提交前都会按最小单位读取当前 ERC-20 余额与 allowance，余额不足会在钱包请求前终止并刷新页面。分步授权完成后的最终 calldata 会按当前滑点和新 deadline 重建；金额、滑点、账户或链变化会清除旧 pending。Pancake V2 的转账失败与池比例超出滑点现已显示不同的可操作提示。
 - 添加流动性面板会在主操作按钮前直接展示当前滑点上限；该行本身是可访问按钮，点击后复用统一设置弹层修改，保存后页面数值和最终交易参数同步更新。
 - 流动性设置弹层已开放与 Swap 共用的“精准授权”偏好。开启后，添加/追加所需代币及 V2 撤出所需 LP Token 会按实际使用量授权，并在过量 allowance 超出精准复用区间时收敛到需要量；关闭后，额度不足时授权 `uint256.max`。切换模式会废弃旧的分步授权 pending，但不会把无限授权目标误当成钱包余额需求。
+- 2026-08-25 已完成七条 EVM 链与全部 V2/V3 流动性写入路径的共性复核：此前 Pancake V2 添加流动性的提交前余额/allowance 重验本身已覆盖全部链的 V2 添加、V3 mint 与 increase。本轮额外修复了全部 13 个 V2 Profile 撤池时页面旧 LP 余额可能导致授权数量与 Router 数量不一致的问题，并在授权确认后再次复查实际 LP 余额与 allowance；全部 7 个 V3 Profile 的原生币 mint/increase 现会退回未使用 value，decrease 会按当前池价应用设置滑点并在同一 multicall collect，原生币收益通过 WETH 解包后结算，remove/collect/burn 提交前会重验 NFT 所有权与币对。流动性原生币 100% 快捷金额也会按 V2/V3 分别预留 Gas，不再把全部主币作为 value。
 
 ### Solana、静态数据与交易反馈
 

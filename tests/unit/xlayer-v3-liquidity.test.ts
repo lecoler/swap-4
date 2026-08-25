@@ -76,12 +76,16 @@ describe('X Layer Uniswap V3 liquidity production profile', () => {
       abi: v3PositionManagerAbi,
       data: transaction.data,
     });
+    const calls = decoded.args?.[0] as `0x${string}`[];
+    const mint = decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[0] });
+    const refund = decodeFunctionData({ abi: v3PositionManagerAbi, data: calls[1] });
 
     expect(adapter.dexType).toBe('uniswap-v3');
     expect(transaction.to).toBe(X_LAYER_UNISWAP_V3_POSITION_MANAGER_ADDRESS);
     expect(transaction.value).toBe(10_000_000_000_000_000n);
-    expect(decoded.functionName).toBe('mint');
-    expect(decoded.args?.[0]).toMatchObject({
+    expect(decoded.functionName).toBe('multicall');
+    expect(mint.functionName).toBe('mint');
+    expect(mint.args?.[0]).toMatchObject({
       token0: X_LAYER_USDC_ADDRESS,
       token1: X_LAYER_WOKB_ADDRESS,
       fee: 100,
@@ -89,5 +93,6 @@ describe('X Layer Uniswap V3 liquidity production profile', () => {
       amount1Desired: 10_000_000_000_000_000n,
       recipient: account,
     });
+    expect(refund.functionName).toBe('refundETH');
   });
 });

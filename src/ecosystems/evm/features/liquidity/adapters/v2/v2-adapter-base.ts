@@ -167,11 +167,13 @@ export class V2LiquidityAdapter implements LiquidityAdapter {
   async buildRemoveLiquidityTx(input: BuildRemoveLiquidityInput): Promise<LiquidityTxPlan> {
     this.assertRouter();
     const position = await this.getUserPosition(input);
-    const lpBalance = BigInt(position.lpBalance ?? '0');
+    // 调用方可传入与授权校验同一时刻读取的 LP 快照，避免页面旧余额与 Router 实际撤出数量不一致。
+    const lpBalance = BigInt(input.liquidityRaw ?? position.lpBalance ?? '0');
     const liquidity = percentOf(lpBalance, input.percentBps);
     const pair = this.normalizePair(input.tokenA, input.tokenB);
-    const withdrawable0 = BigInt(position.withdrawable0 ?? '0');
-    const withdrawable1 = BigInt(position.withdrawable1 ?? '0');
+    const totalSupply = BigInt(position.totalSupply ?? '0');
+    const withdrawable0 = reserveShare(BigInt(position.reserve0 ?? '0'), lpBalance, totalSupply);
+    const withdrawable1 = reserveShare(BigInt(position.reserve1 ?? '0'), lpBalance, totalSupply);
     const amount0Min = applySlippage(percentOf(withdrawable0, input.percentBps), input.slippageBps);
     const amount1Min = applySlippage(percentOf(withdrawable1, input.percentBps), input.slippageBps);
     const minByToken = this.getMinAmountsByToken(position, amount0Min, amount1Min);

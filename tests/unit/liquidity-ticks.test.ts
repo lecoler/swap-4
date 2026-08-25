@@ -4,6 +4,8 @@ import {
   calculateV3AutoAmountsFromUsdBudget,
 } from '../../src/ecosystems/evm/features/liquidity/math/v3-auto-amounts';
 import {
+  getAmountsForLiquidity,
+  getBurnAmountsWithSlippage,
   getFullRangeTicks,
   getSqrtRatioAtTick,
   maxLiquidityForAmounts,
@@ -130,6 +132,27 @@ describe('liquidity tick helpers', () => {
     });
 
     expect(balanced).toBeGreaterThan(token0Limited);
+  });
+
+  it('derives V3 burn minimums from the unfavorable price boundary for each token', () => {
+    const current = getAmountsForLiquidity({
+      sqrtRatioCurrentX96: Q96,
+      tickLower: -600,
+      tickUpper: 600,
+      liquidity: 1_000_000_000n,
+    });
+    const minimums = getBurnAmountsWithSlippage({
+      sqrtRatioCurrentX96: Q96,
+      tickLower: -600,
+      tickUpper: 600,
+      liquidity: 1_000_000_000n,
+      slippageBps: 100,
+    });
+
+    expect(minimums.amount0).toBeGreaterThan(0n);
+    expect(minimums.amount1).toBeGreaterThan(0n);
+    expect(minimums.amount0).toBeLessThan(current.amount0);
+    expect(minimums.amount1).toBeLessThan(current.amount1);
   });
 
   it('splits a USD budget into both V3 tokens when current price is inside the range', () => {
