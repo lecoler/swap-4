@@ -4,6 +4,7 @@ import type { SwapRiskLevel } from './RiskIndicatorView';
 export interface SwapTokenView {
   id: string;
   symbol: string;
+  decimals?: number;
   name?: string;
   logoUrl?: string;
   avatar?: ComponentChildren;

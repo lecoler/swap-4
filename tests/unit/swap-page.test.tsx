@@ -1669,7 +1669,7 @@ describe('SwapPage quote timing', () => {
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
   });
 
-  it('keeps malformed amounts without quoting and still prompts wallet connection', async () => {
+  it('rejects malformed amounts without quoting and still prompts wallet connection', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1678,7 +1678,7 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '0.0.1212' } });
     await advanceTimersAndFlush(250);
 
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.0.1212');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
     expect(previewCalls()).toHaveLength(0);
   });

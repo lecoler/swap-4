@@ -1,6 +1,12 @@
 import type { LocaleMessages } from '../types';
 
 export const jaJPEvm: LocaleMessages = {
+  "K": "千",
+  "M": "100万",
+  "B": "10億",
+  "T": "兆",
+  "Q": "1000兆",
+  "e": "×10^",
   "Swap": "スワップ",
   "High slippage, continue": "滑りが大きい、続行",
   "High price impact, continue": "価格への高い影響、継続",

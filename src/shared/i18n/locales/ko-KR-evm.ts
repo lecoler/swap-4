@@ -1,6 +1,12 @@
 import type { LocaleMessages } from '../types';
 
 export const koKREvm: LocaleMessages = {
+  "K": "천",
+  "M": "백만",
+  "B": "십억",
+  "T": "조",
+  "Q": "천조",
+  "e": "×10^",
   "Swap": "스왑",
   "High slippage, continue": "높은 미끄러짐, 계속",
   "High price impact, continue": "높은 가격 영향, 계속",

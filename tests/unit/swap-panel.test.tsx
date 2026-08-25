@@ -11,6 +11,37 @@ const token: Token = {
 };
 
 describe('SwapPanel', () => {
+  it('publishes only normalized amounts using the selected token precision', () => {
+    const token6 = { ...token, decimals: 6 };
+    const onPayAmount = vi.fn();
+    const onReceiveAmount = vi.fn();
+    render(
+      <SwapPanel
+        chainId={56}
+        tokenIn={token6}
+        tokenOut={token6}
+        payAmount=""
+        receiveAmount=""
+        walletConnected={false}
+        quoteAction={{ status: 'idle' }}
+        onPayAmount={onPayAmount}
+        onReceiveAmount={onReceiveAmount}
+        onSelectPayToken={vi.fn()}
+        onSelectReceiveToken={vi.fn()}
+        onSwitchTokens={vi.fn()}
+        onSettings={vi.fn()}
+        onQuickAmount={vi.fn()}
+        onSubmit={vi.fn()}
+      />,
+    );
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '0001.1234567' } });
+    fireEvent.input(screen.getByLabelText('接收'), { target: { value: '2e3' } });
+
+    expect(onPayAmount).toHaveBeenCalledWith('1.123456');
+    expect(onReceiveAmount).not.toHaveBeenCalled();
+  });
+
   it('keeps the explicit manual-fallback slippage label ahead of warning copy', async () => {
     render(
       <SwapPanel

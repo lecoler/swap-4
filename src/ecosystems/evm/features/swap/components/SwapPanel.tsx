@@ -102,6 +102,7 @@ function toSwapTokenView(token: Token | undefined): SwapTokenView | undefined {
   return {
     id: `${token.chainId}:${token.address.toLowerCase()}`,
     symbol: token.symbol,
+    decimals: token.decimals,
     name: token.name,
     logoUrl: token.logoUrl,
     imported: token.imported,

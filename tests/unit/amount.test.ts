@@ -1,5 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { decimalToUnits, limitDecimalPlaces, normalizeDecimalInput, percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../src/shared/amount';
+import {
+  decimalToUnits,
+  limitDecimalPlaces,
+  normalizeDecimalInput,
+  percentDecimalAmount,
+  trimDecimal,
+  unitsToDecimal,
+} from '../../src/shared/amount';
+import { sanitizeDecimalInputDraft } from '../../src/shared/amount-input';
 
 describe('amount utilities', () => {
   it('converts 6 decimal token amounts to smallest units', () => {
@@ -42,6 +50,18 @@ describe('amount utilities', () => {
 
   it('keeps invalid decimal text so the form can show a validation state', () => {
     expect(limitDecimalPlaces('0.0.1212', 18)).toBe('0.0.1212');
+  });
+
+  it('sanitizes an editable Swap decimal draft without admitting invalid characters', () => {
+    expect(sanitizeDecimalInputDraft('', 18)).toBe('');
+    expect(sanitizeDecimalInputDraft('.', 18)).toBe('0.');
+    expect(sanitizeDecimalInputDraft('00012.0300', 18)).toBe('12.0300');
+    expect(sanitizeDecimalInputDraft('0.1234567899', 18)).toBe('0.123456789');
+    expect(sanitizeDecimalInputDraft('0.1234567', 6)).toBe('0.123456');
+    expect(sanitizeDecimalInputDraft('1e5', 18)).toBeUndefined();
+    expect(sanitizeDecimalInputDraft('-1', 18)).toBeUndefined();
+    expect(sanitizeDecimalInputDraft('1.2.3', 18)).toBeUndefined();
+    expect(sanitizeDecimalInputDraft('1 USD', 18)).toBeUndefined();
   });
 
   it('calculates quick percentage amounts without scientific notation', () => {

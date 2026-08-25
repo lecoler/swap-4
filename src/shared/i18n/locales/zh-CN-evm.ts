@@ -1,6 +1,12 @@
 import type { LocaleMessages } from '../types';
 
 export const zhCNEvm: LocaleMessages = {
+  "K": "千",
+  "M": "百万",
+  "B": "十亿",
+  "T": "万亿",
+  "Q": "千万亿",
+  "e": "×10^",
   "Swap": "交易",
   "High slippage, continue": "滑点较高，继续交易",
   "High price impact, continue": "价格影响较高，继续交易",

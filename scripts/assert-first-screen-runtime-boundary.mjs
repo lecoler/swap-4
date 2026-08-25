@@ -202,11 +202,10 @@ const FORBIDDEN_SUCCESS_QUOTE_ERROR_CHUNKS = [
   /^bsc-internal-aggregator-errors-.*\.js$/,
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
-// 稳定代币弹层壳、语义状态、共享滚动锁、韩/日动态语言包及后置 IndexedDB 缓存 chunk
-// 的分发元数据均属首屏必要壳层；Handler V2、EVM 榜单快捷购买及 BSC RouteFi 缓存身份
-// 更新引起的 chunk 文件名压缩波动累计只保留 10B 元数据余量，仍禁止 Selector 业务内容、
-// SDK 或其他业务 runtime 回流。
-const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 38_320;
+// 稳定代币弹层壳、语义状态、共享滚动锁、金额输入同步清洗及后置 IndexedDB 缓存 chunk
+// 的分发元数据均属首屏必要壳层；新增预算仅覆盖 EVM/Solana 共用的字符与代币精度校验，
+// 仍禁止 Selector 业务内容、SDK 或其他业务 runtime 回流。
+const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 38_600;
 const SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES = 24 * 1024;
 const INITIAL_CSS_MAX_GZIP_BYTES = 11.5 * 1024;
 const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
@@ -576,7 +575,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && solanaStaticClosureGzipBytes > SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] Solana static closure exceeded the 38,320B gzip budget.');
+    console.error('[first-screen-runtime] Solana static closure exceeded the 38,600B gzip budget.');
     process.exit(1);
   }
   if (STRICT && (!initialCssAsset || initialCssGzipBytes > INITIAL_CSS_MAX_GZIP_BYTES)) {

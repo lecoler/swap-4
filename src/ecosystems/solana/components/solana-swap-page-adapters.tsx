@@ -14,6 +14,7 @@ export function toSolanaSwapTokenView(token: SolanaToken | undefined): SwapToken
   return {
     id: token.id,
     symbol: token.symbol,
+    decimals: token.decimals,
     name: token.name,
     logoUrl: token.logoUrl,
     avatar: <SolanaTokenAvatar token={token} size="sm" />,

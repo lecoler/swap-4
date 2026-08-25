@@ -1,3 +1,4 @@
+import { sanitizeDecimalInputDraft } from '../../amount-input';
 import { t } from '../../i18n';
 import { LoadingInline } from '../LoadingInline';
 import { TokenAvatarView } from '../TokenAvatarView';
@@ -35,6 +36,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
       </div>
       <div class="amount-row w-row-between">
         <input
+          type="text"
           class={amountInputClass(props.amount)}
           inputMode="decimal"
           name={props.name}
@@ -49,7 +51,14 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           onPointerDown={props.onAmountIntent}
           onInput={(event) => {
             if (props.readonly) return;
-            props.onAmount(event.currentTarget.value);
+            const input = event.currentTarget;
+            const next = sanitizeDecimalInputDraft(input.value, props.token?.decimals ?? 18);
+            if (next === undefined || next === props.amount) {
+              input.value = props.amount;
+              return;
+            }
+            input.value = next;
+            props.onAmount(next);
           }}
           aria-label={props.label}
         />

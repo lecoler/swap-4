@@ -123,6 +123,53 @@ describe('TokenAmountField', () => {
     expect(onAmount).not.toHaveBeenCalled();
   });
 
+  it('normalizes valid decimal drafts before publishing an amount change', () => {
+    const onAmount = vi.fn();
+    const { getByRole } = render(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount=""
+        balance="1"
+        token={{ id: 'usdt', symbol: 'USDT', decimals: 6 }}
+        onAmount={onAmount}
+        onToken={vi.fn()}
+      />,
+    );
+    const input = getByRole('textbox', { name: 'Pay' }) as HTMLInputElement;
+
+    fireEvent.input(input, { target: { value: '00012.1234567' } });
+
+    expect(input.value).toBe('12.123456');
+    expect(onAmount).toHaveBeenCalledOnce();
+    expect(onAmount).toHaveBeenCalledWith('12.123456');
+  });
+
+  it('rejects invalid decimal drafts and does not publish duplicate normalized values', () => {
+    const onAmount = vi.fn();
+    const { getByRole } = render(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount="12.3"
+        balance="20"
+        token={{ id: 'usdt', symbol: 'USDT', decimals: 6 }}
+        onAmount={onAmount}
+        onToken={vi.fn()}
+      />,
+    );
+    const input = getByRole('textbox', { name: 'Pay' }) as HTMLInputElement;
+
+    for (const value of ['12.3e2', '-12.3', '12.3.4', '12.3 USD']) {
+      fireEvent.input(input, { target: { value } });
+      expect(input.value).toBe('12.3');
+    }
+    fireEvent.input(input, { target: { value: '00012.3' } });
+
+    expect(input.value).toBe('12.3');
+    expect(onAmount).not.toHaveBeenCalled();
+  });
+
   it('reports amount pointer intent for quote warmup', () => {
     const onAmountIntent = vi.fn();
     const { getByRole } = render(
