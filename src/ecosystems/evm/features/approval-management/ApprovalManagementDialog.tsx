@@ -133,6 +133,9 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
         onProgress: (completed, total) => {
           if (isActive()) setProgress({ completed, total });
         },
+        onPartialResult: (partial) => {
+          if (isActive() && partial.records.length >= PAGE_SIZE) setResult(partial);
+        },
       });
       if (!isActive()) return;
       setResult(initial);
@@ -370,8 +373,10 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
 
   const totalFailure = builtinStatus === 'failed'
     && (externalStatus === 'failed' || externalStatus === 'unsupported');
-  const loading = builtinStatus === 'loading'
-    || (!records.length && builtinStatus === 'failed' && externalStatus === 'loading');
+  const loading = !records.length && (
+    builtinStatus === 'loading'
+    || (builtinStatus === 'failed' && externalStatus === 'loading')
+  );
   const refreshing = builtinStatus === 'loading' || externalStatus === 'loading';
   const providerAvailable = externalStatus === 'ready';
   const refreshApprovals = () => {

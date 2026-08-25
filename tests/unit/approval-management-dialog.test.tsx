@@ -66,6 +66,18 @@ function externalCandidate(index: number) {
   };
 }
 
+function builtinRecord(index: number) {
+  const tokenAddress = `0x${(index + 500).toString(16).padStart(40, '0')}` as const;
+  return {
+    key: `56:${tokenAddress}:${builtinSpender.address}`,
+    token: { chainId: 56, address: tokenAddress, symbol: `LIVE${index}`, decimals: 18 },
+    spender: builtinSpender,
+    allowance: 5n,
+    source: 'builtin' as const,
+    risk: 'clear' as const,
+  };
+}
+
 describe('ApprovalManagementDialog', () => {
   beforeEach(() => {
     vi.clearAllMocks();
@@ -110,6 +122,35 @@ describe('ApprovalManagementDialog', () => {
     fireEvent.change(screen.getByLabelText('风险筛选'), { target: { value: 'risky' } });
     expect(await screen.findByText('EXT0')).toBeTruthy();
     expect(screen.queryByText('MUSK')).toBeNull();
+  });
+
+  it('reveals the first full page while the builtin scan continues', async () => {
+    let finishScan: (() => void) | undefined;
+    const waitForFinish = new Promise<void>((resolve) => {
+      finishScan = resolve;
+    });
+    const partial = {
+      records: Array.from({ length: 10 }, (_, index) => builtinRecord(index)),
+      failedCount: 0,
+      totalCount: 20,
+      invalidSpenderCount: 0,
+      spenderValidationFailedCount: 0,
+    };
+    runtime.scan.mockImplementationOnce(async (input) => {
+      input.onPartialResult?.(partial);
+      await waitForFinish;
+      return partial;
+    });
+    externalRuntime.load.mockResolvedValueOnce(undefined);
+
+    render(<ApprovalManagementDialog open chainId={56} wallet={wallet} onClose={vi.fn()} />);
+
+    expect(await screen.findByText('LIVE0')).toBeTruthy();
+    expect(screen.getByText('LIVE9')).toBeTruthy();
+    expect(screen.getByRole('button', { name: '正在刷新授权数据' })).toBeTruthy();
+
+    finishScan?.();
+    await waitFor(() => expect(screen.getByRole('button', { name: '刷新授权数据' })).toBeTruthy());
   });
 
   it('keeps the refresh control visible and removes partial-failure banners', async () => {

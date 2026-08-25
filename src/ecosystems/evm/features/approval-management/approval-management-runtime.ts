@@ -229,6 +229,31 @@ async function readBatchWithSplit(
   }
 }
 
+function buildApprovalScanResult(
+  rows: Array<{ item: MatrixItem; allowance?: bigint }>,
+  totalCount: number,
+  validation: { invalidCount: number; failedCount: number },
+): ApprovalScanResult {
+  return {
+    records: rows.flatMap(({ item, allowance }) => (
+      allowance !== undefined && allowance > 0n
+        ? [{
+          key: item.key,
+          token: item.token,
+          spender: item.spender,
+          allowance,
+          source: 'builtin' as const,
+          risk: item.spender.trustLevel === 'musk-official' ? 'clear' as const : 'unknown' as const,
+        }]
+        : []
+    )),
+    failedCount: rows.filter((row) => row.allowance === undefined).length,
+    totalCount,
+    invalidSpenderCount: validation.invalidCount,
+    spenderValidationFailedCount: validation.failedCount,
+  };
+}
+
 export async function scanApprovalAllowances(input: {
   chainId: number;
   account: Address;
@@ -236,6 +261,7 @@ export async function scanApprovalAllowances(input: {
   spenders: ApprovalSpenderDescriptor[];
   isActive?: () => boolean;
   onProgress?: (completed: number, total: number) => void;
+  onPartialResult?: (result: ApprovalScanResult) => void;
 }): Promise<ApprovalScanResult> {
   const isActive = input.isActive ?? (() => true);
   const validation = await validateApprovalSpenders({
@@ -267,25 +293,9 @@ export async function scanApprovalAllowances(input: {
     rows.push(...batchRows);
     completed += batch.length;
     input.onProgress?.(completed, matrix.length);
+    input.onPartialResult?.(buildApprovalScanResult(rows, matrix.length, validation));
   }
-  return {
-    records: rows.flatMap(({ item, allowance }) => (
-      allowance !== undefined && allowance > 0n
-        ? [{
-          key: item.key,
-          token: item.token,
-          spender: item.spender,
-          allowance,
-          source: 'builtin' as const,
-          risk: item.spender.trustLevel === 'musk-official' ? 'clear' as const : 'unknown' as const,
-        }]
-        : []
-    )),
-    failedCount: rows.filter((row) => row.allowance === undefined).length,
-    totalCount: matrix.length,
-    invalidSpenderCount: validation.invalidCount,
-    spenderValidationFailedCount: validation.failedCount,
-  };
+  return buildApprovalScanResult(rows, matrix.length, validation);
 }
 
 export async function verifyExternalApprovalCandidates(input: {

@@ -51,7 +51,7 @@
   其他后台余额/Gas/钱包能力等待及尚未迁移 EVM 链的 mode/pool 预载规则保持原行为。
 - 设置中的 EVM 授权管理已拆为独立按需模块；原有内置 Token × spender 扫描在所有链保持运行，Ethereum、
   BSC、Arbitrum One 与 Base 额外合并 GoPlus 授权候选。内置扫描复用选币余额缓存按余额降序处理，不新增余额查询；
-  bytecode 与 allowance RPC 已改为串行节流队列。第三方数据按链和钱包进入独立 IndexedDB 缓存，列表每页 10 项，
+  bytecode 与 allowance RPC 已改为串行节流队列；内置扫描每批发布累计结果，非零授权满 10 项即先展示第一页，剩余数据继续后台读取。第三方数据按链和钱包进入独立 IndexedDB 缓存，列表每页 10 项，
   allowance 只核验当前页，且 MuskSwap 内置交易 spender 始终标记安全。GoPlus 成功时才显示风险筛选和可跳转的数据
   来源页脚；tab 右侧刷新可强制更新第三方数据，局部失败静默保留现有结果。风险改为卡片左上角徽，移动端将 spender、
   短地址、额度和撤销操作分行展示，避免窄屏省略与挤压。

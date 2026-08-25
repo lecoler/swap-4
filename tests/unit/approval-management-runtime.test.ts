@@ -96,6 +96,38 @@ describe('approval management allowance scan', () => {
     });
   });
 
+  it('publishes cumulative results after each allowance batch', async () => {
+    const manyTokens: Token[] = Array.from({ length: 101 }, (_, index) => ({
+      chainId: 56,
+      address: `0x${(index + 1).toString(16).padStart(40, '0')}` as `0x${string}`,
+      symbol: `TOKEN${index}`,
+      decimals: 18,
+    }));
+    readMulticallMock.mockImplementation(async ({ calls }: { calls: Array<{ target: string }> }) => (
+      calls.map(() => ({
+        success: true,
+        returnData: encodeFunctionResult({
+          abi: erc20Abi,
+          functionName: 'allowance',
+          result: 1n,
+        }),
+      }))
+    ));
+    const onPartialResult = vi.fn();
+
+    const result = await scanApprovalAllowances({
+      chainId: 56,
+      account,
+      tokens: manyTokens,
+      spenders: [spender],
+      onPartialResult,
+    });
+
+    expect(onPartialResult).toHaveBeenCalledTimes(2);
+    expect(onPartialResult.mock.calls.map(([partial]) => partial.records.length)).toEqual([100, 101]);
+    expect(result.records).toHaveLength(101);
+  });
+
   it('validates spender bytecode sequentially instead of sending an RPC burst', async () => {
     vi.useFakeTimers();
     let activeRequests = 0;
