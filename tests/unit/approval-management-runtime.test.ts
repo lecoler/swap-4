@@ -10,7 +10,7 @@ import {
 
 const readMulticallMock = vi.hoisted(() => vi.fn());
 const requestMock = vi.hoisted(() => vi.fn(async () => '0x01'));
-const balanceSnapshotMock = vi.hoisted(() => vi.fn(() => ({
+const balanceSnapshotMock = vi.hoisted(() => vi.fn((_account: string, _tokens: Token[]) => ({
   balances: {},
   states: {},
 })));
@@ -96,6 +96,68 @@ describe('approval management allowance scan', () => {
     });
   });
 
+  it('only checks builtin allowances for tokens with a cached positive balance', async () => {
+    const unknownToken: Token = {
+      chainId: 56,
+      address: '0x5555555555555555555555555555555555555555',
+      symbol: 'UNKNOWN',
+      decimals: 18,
+    };
+    balanceSnapshotMock.mockReturnValue({
+      balances: {
+        [`56:${tokens[0].address.toLowerCase()}`]: { raw: 0n, formatted: '0' },
+        [`56:${tokens[1].address.toLowerCase()}`]: { raw: 2n, formatted: '2' },
+      },
+      states: {
+        [`56:${tokens[0].address.toLowerCase()}`]: 'fresh',
+        [`56:${tokens[1].address.toLowerCase()}`]: 'stale',
+        [`56:${unknownToken.address.toLowerCase()}`]: 'missing',
+      },
+    });
+
+    const result = await scanApprovalAllowances({
+      chainId: 56,
+      account,
+      tokens: [...tokens, unknownToken],
+      spenders: [spender],
+    });
+
+    expect(readMulticallMock).toHaveBeenCalledOnce();
+    expect(readMulticallMock.mock.calls[0][0].calls.map((call: { target: string }) => call.target))
+      .toEqual([tokens[1].address]);
+    expect(result.totalCount).toBe(1);
+    expect(result.records.map((record) => record.token.symbol)).toEqual(['LIVE']);
+  });
+
+  it('does not validate spenders or read allowances when no token has a positive balance', async () => {
+    balanceSnapshotMock.mockReturnValue({
+      balances: {
+        [`56:${tokens[0].address.toLowerCase()}`]: { raw: 0n, formatted: '0' },
+      },
+      states: {
+        [`56:${tokens[0].address.toLowerCase()}`]: 'fresh',
+        [`56:${tokens[1].address.toLowerCase()}`]: 'missing',
+      },
+    });
+
+    const result = await scanApprovalAllowances({
+      chainId: 56,
+      account,
+      tokens,
+      spenders: [spender],
+    });
+
+    expect(requestMock).not.toHaveBeenCalled();
+    expect(readMulticallMock).not.toHaveBeenCalled();
+    expect(result).toEqual({
+      records: [],
+      failedCount: 0,
+      totalCount: 0,
+      invalidSpenderCount: 0,
+      spenderValidationFailedCount: 0,
+    });
+  });
+
   it('publishes cumulative results after each allowance batch', async () => {
     const manyTokens: Token[] = Array.from({ length: 101 }, (_, index) => ({
       chainId: 56,
@@ -113,6 +175,13 @@ describe('approval management allowance scan', () => {
         }),
       }))
     ));
+    balanceSnapshotMock.mockImplementation((_account: string, inputTokens: Token[]) => ({
+      balances: Object.fromEntries(inputTokens.map((token) => [
+        `56:${token.address.toLowerCase()}`,
+        { raw: 1n, formatted: '1' },
+      ])),
+      states: {},
+    }));
     const onPartialResult = vi.fn();
 
     const result = await scanApprovalAllowances({

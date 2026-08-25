@@ -84,7 +84,7 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 | `TokenSelector-*.js` | 3,631B / 3.55KiB | 选择器内容仍在首次打开后异步加载；导入操作等待显式持久化结果，失败时保留弹层并展示原因 |
 | `ManageTokensDialog-*.js` | 700B / 0.68KiB | 管理内容保持异步，并在选择器 ready 后预取；选择/管理切换复用同一个 panel/body DOM，不触发第二次入场动画或滚动锁交接 |
 | `ApprovalManagementDialog-*.js` | 5,724B / 5.59KiB | 独立授权管理 UI 只在设置页点击后加载；10 项分页、刷新入口、风险筛选与 GoPlus 来源页脚仍低于单弹层 10KiB 建议值 |
-| `approval-management-runtime-*.js` | 3,524B / 3.44KiB | 余额缓存优先排序、spender 串行校验及 allowance 单队列节流均留在弹层交互路径；当前页最多 10 个第三方候选接受真实链上核验 |
+| `approval-management-runtime-*.js` | 3,641B / 3.56KiB | 正余额缓存筛选与排序、spender 串行校验及 allowance 单队列节流均留在弹层交互路径；零余额或无可用余额快照时不进入内置 allowance 矩阵，当前页最多 10 个第三方候选接受真实链上核验 |
 | `approval-external-runtime-*.js` | 2,665B / 2.60KiB | GoPlus 匿名 API、严格响应归一化和独立 IndexedDB 缓存只在授权管理弹层打开后加载，不进入首屏闭包 |
 | `approval-revoke-runtime-*.js` | 2,079B / 2.03KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |
 | `evm-profile-xlayer-*.js` | 2,060B / 2.01KiB | X Layer Token/Gas/RouteFi/Handler/Liquidity 六类配置（含官方 UniV3 地址、费率档位与流动性入口）合并为单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |

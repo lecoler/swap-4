@@ -67,7 +67,11 @@ function spenderValidationKey(chainId: number, address: Address): string {
 }
 
 function prioritizeTokensByCachedBalance(account: Address, tokens: Token[]): Token[] {
-  return sortTokensForSelector(tokens, getTokenBalanceSnapshot(account, tokens).balances);
+  const snapshot = getTokenBalanceSnapshot(account, tokens);
+  return sortTokensForSelector(
+    tokens.filter((token) => (snapshot.balances[tokenKey(token)]?.raw ?? 0n) > 0n),
+    snapshot.balances,
+  );
 }
 
 function scheduleAllowanceRead<T>(
@@ -264,21 +268,21 @@ export async function scanApprovalAllowances(input: {
   onPartialResult?: (result: ApprovalScanResult) => void;
 }): Promise<ApprovalScanResult> {
   const isActive = input.isActive ?? (() => true);
+  const emptyValidation = { invalidCount: 0, failedCount: 0 };
+  if (!isActive()) return buildApprovalScanResult([], 0, emptyValidation);
+  const orderedTokens = prioritizeTokensByCachedBalance(input.account, input.tokens);
+  if (!orderedTokens.length) {
+    input.onProgress?.(0, 0);
+    return buildApprovalScanResult([], 0, emptyValidation);
+  }
   const validation = await validateApprovalSpenders({
     chainId: input.chainId,
     spenders: input.spenders,
     isActive,
   });
   if (!isActive()) {
-    return {
-      records: [],
-      failedCount: 0,
-      totalCount: 0,
-      invalidSpenderCount: validation.invalidCount,
-      spenderValidationFailedCount: validation.failedCount,
-    };
+    return buildApprovalScanResult([], 0, validation);
   }
-  const orderedTokens = prioritizeTokensByCachedBalance(input.account, input.tokens);
   const matrix = buildMatrix(input.account, orderedTokens, validation.valid);
   const batches: MatrixItem[][] = [];
   for (let index = 0; index < matrix.length; index += ALLOWANCE_BATCH_SIZE) {
