@@ -5,6 +5,7 @@ import { clearLiquidityAdapterRegistry, registerLiquidityAdapter } from '../../s
 import { LiquidityPage } from '../../src/ecosystems/evm/features/liquidity/page/LiquidityPage';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
+import { storeSlippageBps } from '../../src/shared/settings/slippage';
 
 const handlerPricesMock = vi.hoisted(() => vi.fn());
 const loadTokenBalancesMock = vi.hoisted(() => vi.fn());
@@ -137,6 +138,29 @@ describe('LiquidityPage', () => {
     expect((screen.getByRole('button', { name: '连接钱包后查看' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('switch', { name: '深色模式' }));
     expect(onThemeChange).toHaveBeenCalledWith('dark');
+  });
+
+  it('shows the active slippage on the add panel and opens settings for editing', async () => {
+    render(<LiquidityPage chainId={56} />);
+    await openAddLiquidityTab();
+
+    const slippageEntry = screen.getByRole('button', { name: '编辑滑点上限: 0.5%' });
+    expect(slippageEntry.textContent).toContain('滑点上限');
+    expect(slippageEntry.textContent).toContain('0.5%');
+
+    fireEvent.click(slippageEntry);
+    fireEvent.click(await screen.findByRole('button', { name: '5%' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+
+    expect(screen.getByRole('button', { name: '编辑滑点上限: 5%' })).toBeTruthy();
+  });
+
+  it('highlights a high-risk slippage value on the add panel', async () => {
+    storeSlippageBps(8000);
+    render(<LiquidityPage chainId={56} />);
+    await openAddLiquidityTab();
+
+    expect(screen.getByRole('button', { name: '编辑滑点上限: 80%' }).classList).toContain('high-risk');
   });
 
   it('opens approval management from liquidity settings and returns to settings', async () => {

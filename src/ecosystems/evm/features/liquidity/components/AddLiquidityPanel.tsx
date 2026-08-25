@@ -3,6 +3,7 @@ import { BrandLoader } from '../../../../../shared/components/BrandLoader';
 import { Button } from '../../../../../shared/components/Button';
 import { ErrorBanner } from '../../../../../shared/components/ErrorBanner';
 import { SelectControl } from '../../../../../shared/components/SelectControl';
+import { SettingsIcon } from '../../../../../shared/components/SettingsIcon';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
 import { t } from '../../../../../shared/i18n';
 import type { Token } from '../../../domains/routefi/types';
@@ -68,6 +69,8 @@ interface AddLiquidityPanelProps {
   buttonState: AddLiquidityButtonState;
   liquiditySubmitting?: boolean;
   actionError?: string;
+  slippageText: string;
+  slippageHighRisk?: boolean;
   onAmountA: (value: string) => void;
   onAmountB: (value: string) => void;
   onSelectTokenA: () => void;
@@ -87,6 +90,7 @@ interface AddLiquidityPanelProps {
   onTickLowerInput: (value: string) => void;
   onTickUpperInput: (value: string) => void;
   onSubmit: () => void;
+  onEditSlippage: () => void;
 }
 
 export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
@@ -109,6 +113,20 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
   const showAutoBudgetModule = Boolean(props.canUseAutoBudget && props.onAutoBudgetInput);
   const showV3AddModeSwitch = Boolean(props.canBuildV3Action && props.v3PositionIds?.length);
   const isV3IncreaseMode = Boolean(props.canBuildV3Action && props.v3AddMode === 'increase');
+  const slippageEntry = (
+    <button
+      class={`liquidity-slippage-entry${props.slippageHighRisk ? ' high-risk' : ''}`}
+      type="button"
+      aria-label={`${t('Edit max slippage')}: ${props.slippageText}`}
+      onClick={props.onEditSlippage}
+    >
+      <span>{t('Max slippage')}</span>
+      <span class="liquidity-slippage-entry-value">
+        <strong>{props.slippageText}</strong>
+        <SettingsIcon />
+      </span>
+    </button>
+  );
   const amountBoxes = props.tokenA && props.tokenB ? (
     <div class="liquidity-amount-stack w-stack">
       <AmountBox
@@ -346,6 +364,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
               <strong>{formatSplitSummary(props)}</strong>
             </div>
           ) : null}
+          {slippageEntry}
           <Button
             variant="primary"
             block
@@ -359,6 +378,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
       ) : (
         <div class="liquidity-action-section w-stack">
           <p>{t('Select a DEX type and two tokens first.')}</p>
+          {slippageEntry}
           <Button
             variant="primary"
             block

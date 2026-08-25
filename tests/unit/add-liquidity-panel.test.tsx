@@ -21,6 +21,7 @@ function defaultProps() {
   return {
     amountA: '',
     amountB: '',
+    slippageText: '0.5%',
     buttonState: { disabled: true, label: '请输入金额' },
     onAmountA: vi.fn(),
     onAmountB: vi.fn(),
@@ -29,6 +30,7 @@ function defaultProps() {
     onQuickTokenA: vi.fn(),
     onQuickTokenB: vi.fn(),
     onSubmit: vi.fn(),
+    onEditSlippage: vi.fn(),
     onInitialPriceInput: vi.fn(),
     onPriceLowerInput: vi.fn(),
     onPriceUpperInput: vi.fn(),

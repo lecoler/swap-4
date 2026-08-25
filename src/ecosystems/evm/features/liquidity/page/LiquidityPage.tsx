@@ -49,7 +49,7 @@ import { calculateUsdValuation, type ValuationResult } from '../../../domains/ma
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
 import type { Token } from '../../../domains/routefi/types';
 import { percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../../../../shared/amount';
-import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
+import { clampSlippageBps, getStoredSlippageBps, HIGH_RISK_SLIPPAGE_BPS, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { ThemeMode } from '../../../../../shared/theme/theme';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import type { LiquidityDexType } from '../types';
@@ -230,6 +230,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [approvalManagementOpen, setApprovalManagementOpen] = useState(false);
   const blockingModalOpen = selectorSide !== null || settingsOpen || approvalManagementOpen;
   const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
+  const slippageText = `${Number((slippageBps / 100).toFixed(2))}%`;
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
   const {
     actionError,
@@ -1055,6 +1056,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
             buttonState={effectiveAddLiquidityButtonState}
             liquiditySubmitting={addLiquiditySubmitting}
             actionError={actionError}
+            slippageText={slippageText}
+            slippageHighRisk={slippageBps > HIGH_RISK_SLIPPAGE_BPS}
             onAmountA={(value) => updateLiquidityAmount('tokenA', value)}
             onAmountB={(value) => updateLiquidityAmount('tokenB', value)}
             onSelectTokenA={() => setSelectorSide('tokenA')}
@@ -1086,6 +1089,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
               setPriceUpperInput('');
               setTickUpperInput(value);
             }}
+            onEditSlippage={() => setSettingsOpen(true)}
             onSubmit={() => void submitAddLiquidity()}
           />
         ) : activeTab === 'add' ? (

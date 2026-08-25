@@ -274,6 +274,65 @@ html[data-theme='dark'] {
   color: var(--primary);
 }
 
+.liquidity-slippage-entry {
+  align-items: center;
+  background: var(--control-bg);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  color: var(--muted);
+  cursor: pointer;
+  display: flex;
+  font-size: 13px;
+  font-weight: 720;
+  justify-content: space-between;
+  min-height: 42px;
+  padding: 9px 12px;
+  transition: border-color 160ms ease, box-shadow 160ms ease, color 160ms ease;
+  width: 100%;
+}
+
+.liquidity-slippage-entry:hover {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+  color: var(--text);
+  outline: 0;
+}
+
+.liquidity-slippage-entry:focus-visible {
+  border-color: var(--accent);
+  box-shadow: var(--focus-ring);
+  color: var(--text);
+  outline: 0;
+}
+
+.liquidity-slippage-entry-value {
+  align-items: center;
+  color: var(--accent);
+  display: inline-flex;
+  --legacy-flex-row-gap: 7px;
+  --legacy-flex-column-gap: 7px;
+  gap: 7px;
+}
+
+.liquidity-slippage-entry-value strong {
+  color: inherit;
+  font-size: 13px;
+}
+
+.liquidity-slippage-entry-value .settings-icon {
+  height: 16px;
+  width: 16px;
+}
+
+.liquidity-slippage-entry.high-risk {
+  background: var(--legacy-mix-danger-10-panel-90);
+  border-color: var(--legacy-mix-danger-34-line-66);
+}
+
+.liquidity-slippage-entry.high-risk .liquidity-slippage-entry-value {
+  color: var(--danger);
+}
+
 html[data-theme='dark'] .liquidity-tab.active {
   background: var(--panel-elevated);
 }
