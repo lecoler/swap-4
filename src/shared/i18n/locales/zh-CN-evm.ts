@@ -19,6 +19,8 @@ export const zhCNEvm: LocaleMessages = {
   "Total tax": "总税率",
   "Total tax info": "总税率说明",
   "Tax required for this path trade": "此路径交易所需税率",
+  "Basic path tax info": "基础交易税说明",
+  "{{path}} This path's base transaction tax.\nCalculated through a simulated trade and provided for reference only.": "{{path}} 此路径的基础交易税。\n由模拟交易获得，仅作参考。",
   "Expand tax details": "展开税率明细",
   "Collapse tax details": "收起税率明细",
   "Additional token transaction tax": "代币交易附加税",

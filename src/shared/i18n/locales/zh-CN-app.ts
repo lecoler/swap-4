@@ -160,6 +160,8 @@ export const zhCNApp: LocaleMessages = {
   "Based on the EIP-7702 standard, approvals and trades are merged into one transaction request.\n\nYou only pay gas once instead of multiple times, saving gas.": "基于EIP-7702标准，将授权和交易合并成一个交易请求。\n\n无需支付多次gas，只需支付一次，节省gas。",
   "Current wallet environment is unsupported": "当前钱包环境不支持",
   "Max slippage": "滑点上限",
+  "Max slippage info": "滑点上限说明",
+  "Setting a higher slippage tolerance can help the transaction succeed,\nbut you may not receive such a favorable price.": "设置较高的滑点容差可以帮助交易成功，\n但您可能无法获得如此优惠的价格。",
   "Auto": "自动",
   "(Auto)": "（自动）",
   "(Auto failed)": "（自动失败）",

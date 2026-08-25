@@ -213,8 +213,8 @@ describe('Unified V7 route refresh fallback', () => {
 
     const comparison: Parameters<typeof buildUnifiedV7DiscardedQuoteDiagnostic>[0] = {
       side: 'exactIn',
-      selected: { label: '缓存固定路径', plan: selected },
-      discarded: { label: 'V7 best discovery', plan: discarded },
+      selected: { source: 0, plan: selected },
+      discarded: { source: 1, plan: discarded },
       inputToken: {
         address: '0x1111111111111111111111111111111111111111',
         symbol: 'BNB',
@@ -240,6 +240,7 @@ describe('Unified V7 route refresh fallback', () => {
     const diagnostic = buildUnifiedV7DiscardedQuoteDiagnostic(comparison);
 
     expect(diagnostic).toContain('已丢弃非最优报价');
+    expect(diagnostic).toContain('丢弃来源：最新合约方报价');
     expect(diagnostic).toContain('丢弃路径：BNB → WBNB → USDT');
     expect(diagnostic).toContain('池子 1（BNB → WBNB）：0x4444444444444444444444444444444444444444');
     expect(diagnostic).toContain('池子 2（WBNB → USDT）：0x6666666666666666666666666666666666666666');
@@ -260,9 +261,9 @@ describe('Unified V7 route refresh fallback', () => {
 
     const diagnostic = buildUnifiedV7DiscardedQuoteDiagnostic({
       side: 'exactOut',
-      selected: { label: '缓存固定路径', plan: selected },
+      selected: { source: 1, plan: selected },
       discarded: {
-        label: 'V7 best discovery',
+        source: 0,
         plan: discarded,
         recheck: { status: 'success', plan: exactOutputPlan(1_900_000_000_000_000_000n) },
       },
@@ -285,6 +286,7 @@ describe('Unified V7 route refresh fallback', () => {
       },
     });
 
+    expect(diagnostic).toContain('丢弃来源：缓存路径报价');
     expect(diagnostic).toContain('报价数量：2 BNB');
     expect(diagnostic).toContain('实际报价数量（固定路径复查）：1.9 BNB');
   });
@@ -292,8 +294,8 @@ describe('Unified V7 route refresh fallback', () => {
   it('does not report a discarded quote when both candidates use the same route', () => {
     expect(buildUnifiedV7DiscardedQuoteDiagnostic({
       side: 'exactIn',
-      selected: { label: '缓存固定路径', plan: exactInputPlan(5_464n) },
-      discarded: { label: 'V7 best discovery', plan: exactInputPlan(320n) },
+      selected: { source: 0, plan: exactInputPlan(5_464n) },
+      discarded: { source: 1, plan: exactInputPlan(320n) },
       inputToken: {
         address: '0x1111111111111111111111111111111111111111',
         symbol: 'BNB',

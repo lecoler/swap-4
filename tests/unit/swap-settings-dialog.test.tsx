@@ -412,6 +412,18 @@ describe('SwapSettingsDialog', () => {
     expect(screen.queryByRole('tooltip')).toBeNull();
   });
 
+  it('explains the max slippage setting with a tooltip', async () => {
+    render(<SwapSettingsDialog {...defaultSettingsProps} />);
+
+    const helpButton = screen.getByRole('button', { name: '滑点上限说明' });
+    expect(helpButton.querySelector('.help-circle-icon')).toBeTruthy();
+    fireEvent.focus(helpButton);
+
+    const tooltip = await screen.findByRole('tooltip');
+    expect(tooltip.textContent).toContain('设置较高的滑点容差可以帮助交易成功');
+    expect(tooltip.textContent).toContain('但您可能无法获得如此优惠的价格。');
+  });
+
   it('shows and disables a fixed gas option below the network requirement', () => {
     const onGasSpeedChange = vi.fn();
     render(

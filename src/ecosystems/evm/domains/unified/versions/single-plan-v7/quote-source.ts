@@ -47,7 +47,10 @@ import type {
 import { BSC_UNIFIED_V7_PROFILE, isBscUnifiedV7Chain } from '../../chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
 import { hashUnifiedV7RouteLegs } from './route-hash';
-import type { UnifiedV7DiscardedQuoteComparison } from './development-diagnostic';
+import type {
+  UnifiedV7DiscardedQuoteComparison,
+  UnifiedV7QuoteCandidateSource,
+} from './development-diagnostic';
 
 const QUOTE_GAS = 100_000_000n;
 const BEST_REDISCOVERY_INTERVAL_MS = 30_000;
@@ -337,9 +340,14 @@ function routeHashFor(
 }
 
 interface UnifiedV7QuoteCandidate {
-  label: string;
+  source: UnifiedV7QuoteCandidateSource;
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
 }
+
+const CACHED_ROUTE_SOURCE = 0;
+const LATEST_CONTRACT_QUOTE_SOURCE = 1;
+const CACHED_ROUTE_CHANGED_SOURCE = 2;
+const CACHED_ROUTE_SLIPPAGE_SOURCE = 3;
 
 export function selectPreferredUnifiedV7Plan(
   side: QuoteRequestContext['quoteSide'],
@@ -460,8 +468,8 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
             assertPlan(context, discovered);
             plan = selectPreferredUnifiedV7Candidate(
               context,
-              { label: 'quoteCached 返回的新路径', plan },
-              { label: 'V7 best discovery', plan: discovered },
+              { source: CACHED_ROUTE_CHANGED_SOURCE, plan },
+              { source: LATEST_CONTRACT_QUOTE_SOURCE, plan: discovered },
               developmentComparisons,
               request,
             );
@@ -501,8 +509,8 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       if (cachedOutcome.status === 'fulfilled' && discoveredOutcome.status === 'fulfilled') {
         plan = selectPreferredUnifiedV7Candidate(
           context,
-          { label: '缓存固定路径', plan: cachedOutcome.value },
-          { label: 'V7 best discovery', plan: discoveredOutcome.value },
+          { source: CACHED_ROUTE_SOURCE, plan: cachedOutcome.value },
+          { source: LATEST_CONTRACT_QUOTE_SOURCE, plan: discoveredOutcome.value },
           developmentComparisons,
           request,
         );
@@ -545,8 +553,8 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
           assertPlan(context, discovered);
           plan = selectPreferredUnifiedV7Candidate(
             context,
-            { label: 'quoteCached 滑点保护路径', plan },
-            { label: 'V7 best discovery', plan: discovered },
+            { source: CACHED_ROUTE_SLIPPAGE_SOURCE, plan },
+            { source: LATEST_CONTRACT_QUOTE_SOURCE, plan: discovered },
             developmentComparisons,
             protectedRequest,
           );

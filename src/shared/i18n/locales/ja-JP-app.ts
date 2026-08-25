@@ -160,6 +160,8 @@ export const jaJPApp: LocaleMessages = {
   "Based on the EIP-7702 standard, approvals and trades are merged into one transaction request.\n\nYou only pay gas once instead of multiple times, saving gas.": "EIP-7702 標準に基づいて、承認と取引は 1 つのトランザクション リクエストにマージされます。\n\nガスの支払いは複数回ではなく 1 回だけなので、ガスを節約できます。",
   "Current wallet environment is unsupported": "現在のウォレット環境はサポートされていません",
   "Max slippage": "最大スリッページ",
+  "Max slippage info": "最大スリッページの説明",
+  "Setting a higher slippage tolerance can help the transaction succeed,\nbut you may not receive such a favorable price.": "高いスリッページ許容値を設定すると取引が成功しやすくなりますが、\n価格条件が不利になる可能性があります。",
   "Auto": "自動",
   "(Auto)": "(自動)",
   "(Auto failed)": "(自動失敗)",

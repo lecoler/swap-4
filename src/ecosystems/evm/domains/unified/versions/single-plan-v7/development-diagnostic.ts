@@ -10,7 +10,7 @@ import type {
 } from '../../core/types';
 
 export interface UnifiedV7QuoteCandidateDiagnostic {
-  label: string;
+  source: UnifiedV7QuoteCandidateSource;
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
   recheck?: {
     status: 'success';
@@ -20,6 +20,8 @@ export interface UnifiedV7QuoteCandidateDiagnostic {
     reason: string;
   };
 }
+
+export type UnifiedV7QuoteCandidateSource = 0 | 1 | 2 | 3;
 
 export interface UnifiedV7DiscardedQuoteComparison {
   side: QuoteRequestContext['quoteSide'];
@@ -122,6 +124,13 @@ function tokenAmount(
   return `${unitsToDecimal(raw.toString(), token.decimals)} ${token.symbol}`;
 }
 
+function candidateSourceLabel(source: UnifiedV7QuoteCandidateSource): string {
+  if (source === 0) return '缓存路径报价';
+  if (source === 1) return '最新合约方报价';
+  if (source === 2) return '缓存路径报价（合约返回新路径）';
+  return '缓存路径报价（滑点保护）';
+}
+
 function candidateRouteDetails(
   candidate: UnifiedV7QuoteCandidateDiagnostic,
   comparison: UnifiedV7DiscardedQuoteComparison,
@@ -131,7 +140,10 @@ function candidateRouteDetails(
   const pathTokens = legs.length
     ? [legs[0]!.tokenIn, ...legs.map((leg) => leg.tokenOut)]
     : [comparison.inputToken.address, comparison.outputToken.address];
-  const details = [`丢弃路径：${pathTokens.map((address) => tokenLabel(address, comparison)).join(' → ')}`];
+  const details = [
+    `丢弃来源：${candidateSourceLabel(candidate.source)}`,
+    `丢弃路径：${pathTokens.map((address) => tokenLabel(address, comparison)).join(' → ')}`,
+  ];
   legs.forEach((leg, index) => {
     details.push(
       `池子 ${index + 1}（${tokenLabel(leg.tokenIn, comparison)} → ${tokenLabel(leg.tokenOut, comparison)}）：${leg.pool}`,

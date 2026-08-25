@@ -665,6 +665,14 @@ describe('QuoteDetails', () => {
     expect(container.querySelectorAll('.unified-token-tax-row')).toHaveLength(0);
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
 
+    const pathTaxHelp = getByRole('button', { name: 'BNB → World Cup 基础交易税说明' });
+    fireEvent.focus(pathTaxHelp);
+    await waitFor(() => {
+      expect(document.body.textContent).toContain('BNB → World Cup 此路径的基础交易税。');
+      expect(document.body.textContent).toContain('由模拟交易获得，仅作参考。');
+    });
+    fireEvent.blur(pathTaxHelp);
+
     fireEvent.focus(getByRole('button', { name: '总税率说明' }));
     await waitFor(() => {
       expect(document.body.textContent).toContain('BNB → World Cup 此路径交易所需税率');

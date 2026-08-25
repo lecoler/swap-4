@@ -160,6 +160,8 @@ export const koKRApp: LocaleMessages = {
   "Based on the EIP-7702 standard, approvals and trades are merged into one transaction request.\n\nYou only pay gas once instead of multiple times, saving gas.": "EIP-7702 표준을 기반으로 승인 및 거래가 하나의 거래 요청으로 병합됩니다.\n\n가스를 여러 번 지불하는 대신 한 번만 지불하면 가스가 절약됩니다.",
   "Current wallet environment is unsupported": "현재 지갑 환경은 지원되지 않습니다",
   "Max slippage": "최대 미끄러짐",
+  "Max slippage info": "최대 슬리피지 안내",
+  "Setting a higher slippage tolerance can help the transaction succeed,\nbut you may not receive such a favorable price.": "슬리피지 허용치를 높이면 거래 성공에 도움이 되지만,\n가격 조건이 불리해질 수 있습니다.",
   "Auto": "자동",
   "(Auto)": "(자동)",
   "(Auto failed)": "(자동 실패)",

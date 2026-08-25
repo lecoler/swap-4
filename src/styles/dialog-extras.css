@@ -1394,7 +1394,8 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .gas-speed-title,
-.gas-saving-title {
+.gas-saving-title,
+.slippage-setting-title {
   align-items: center;
   display: inline-flex;
   flex-wrap: wrap;

@@ -19,6 +19,8 @@ export const jaJPEvm: LocaleMessages = {
   "Total tax": "合計税率",
   "Total tax info": "合計税率の説明",
   "Tax required for this path trade": "この経路取引に必要な税率",
+  "Basic path tax info": "基本取引税の説明",
+  "{{path}} This path's base transaction tax.\nCalculated through a simulated trade and provided for reference only.": "{{path}} この経路の基本取引税です。\nシミュレーション取引で算出した参考値です。",
   "Expand tax details": "税率の詳細を展開",
   "Collapse tax details": "税率の詳細を閉じる",
   "Additional token transaction tax": "トークン取引追加税",

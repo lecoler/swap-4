@@ -173,7 +173,18 @@ export function SwapSettingsDialogView(props: SwapSettingsDialogViewProps) {
       ) : null}
       <div class="slippage-setting">
         <div class="setting-copy">
-          <h3>{t('Max slippage')}</h3>
+          <h3 class="slippage-setting-title">
+            <span>{t('Max slippage')}</span>
+            <Tooltip
+              className="slippage-setting-help"
+              label={t('Max slippage info')}
+              content={t(
+                'Setting a higher slippage tolerance can help the transaction succeed,\nbut you may not receive such a favorable price.',
+              )}
+            >
+              <HelpCircleIcon />
+            </Tooltip>
+          </h3>
         </div>
         <div class="slippage-control" role="group" aria-label={t('Max slippage')}>
           {props.onAutoSlippageChange ? (

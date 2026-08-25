@@ -19,6 +19,8 @@ export const koKREvm: LocaleMessages = {
   "Total tax": "총 세율",
   "Total tax info": "총 세율 안내",
   "Tax required for this path trade": "이 경로 거래에 필요한 세율",
+  "Basic path tax info": "기본 거래세 안내",
+  "{{path}} This path's base transaction tax.\nCalculated through a simulated trade and provided for reference only.": "{{path}} 이 경로의 기본 거래세입니다.\n모의 거래로 계산한 참고용 값입니다.",
   "Expand tax details": "세율 상세 펼치기",
   "Collapse tax details": "세율 상세 접기",
   "Additional token transaction tax": "토큰 거래 추가세",

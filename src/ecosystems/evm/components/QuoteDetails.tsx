@@ -207,6 +207,24 @@ function UnifiedTotalTaxLabel(props: { tokenInSymbol: string; tokenOutSymbol: st
   );
 }
 
+function UnifiedPathTaxLabel(props: { path: string }) {
+  return (
+    <span class="detail-label-with-help">
+      <span>{props.path}</span>
+      <Tooltip
+        className="unified-path-tax-help"
+        label={`${props.path} ${t('Basic path tax info')}`}
+        content={t(
+          "{{path}} This path's base transaction tax.\nCalculated through a simulated trade and provided for reference only.",
+          { path: props.path },
+        )}
+      >
+        <HelpCircleIcon />
+      </Tooltip>
+    </span>
+  );
+}
+
 function resolveGoPlusTaxView(risk: TokenRiskSummary | undefined) {
   const source = risk?.sources?.find((candidate) => candidate.id === 'goplus');
   if (!source) return undefined;
@@ -510,7 +528,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
             >
               <div class="unified-tax-breakdown-inner">
                 <div class="detail-row">
-                  <span>{unifiedPathTaxLabel}</span>
+                  <UnifiedPathTaxLabel path={unifiedPathTaxLabel} />
                   <strong class="unified-tax-number">
                     {unifiedTaxBreakdown.pathTaxBps !== undefined
                       ? formatPercentFromBps(unifiedTaxBreakdown.pathTaxBps)
