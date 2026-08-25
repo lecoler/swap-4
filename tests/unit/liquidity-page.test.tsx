@@ -484,6 +484,72 @@ describe('LiquidityPage', () => {
     },
   );
 
+  it('rechecks allowances before the final add transaction when an approval was revoked', async () => {
+    const txHash = `0x${'b'.repeat(64)}` as const;
+    const buildAddLiquidityTx = vi.fn(async () => ({
+      to: '0x2222222222222222222222222222222222222222' as const,
+      data: '0x1234' as const,
+      description: 'add liquidity',
+    }));
+    registerLiquidityAdapter('pancake-v2', async () => ({
+      dexType: 'pancake-v2',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: WBNB_ADDRESS as `0x${string}`,
+        token1: USDT_ADDRESS as `0x${string}`,
+        reserve0: '100000000000000000000',
+        reserve1: '60000000000000000000000',
+      })),
+      getUserPosition: vi.fn(async () => ({ hasPosition: false })),
+      buildAddLiquidityTx,
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+    publicReadClientMock.readContract
+      .mockResolvedValueOnce(0n)
+      .mockResolvedValueOnce((1n << 256n) - 1n)
+      .mockResolvedValueOnce(0n);
+    const provider = {
+      request: vi.fn(async ({ method }: { method: string }) => {
+        if (method === 'eth_chainId') return '0x38';
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0x186a0';
+        if (method === 'eth_sendTransaction') return txHash;
+        return null;
+      }),
+    };
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{
+          account: '0x1111111111111111111111111111111111111111',
+          chainId: 56,
+          walletId: 'injected',
+          provider,
+        } as never}
+      />,
+    );
+    await selectBnbUsdtPair();
+    await openAddLiquidityTab();
+    await waitFor(() => expect(screen.queryByRole('status', { name: '正在查询交易对' })).toBeNull());
+
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+    await waitFor(() => expect(amountInputs[1].value).toBe('600'));
+    fireEvent.click(await screen.findByRole('button', { name: '添加流动性' }));
+    fireEvent.click(await screen.findByRole('button', { name: '授权 USDT' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: '确认添加流动性' })).toBeTruthy());
+
+    fireEvent.click(screen.getByRole('button', { name: '确认添加流动性' }));
+
+    await waitFor(() => expect(screen.getByRole('button', { name: '授权 USDT' })).toBeTruthy());
+    const sendCalls = provider.request.mock.calls.filter(([request]) => request.method === 'eth_sendTransaction');
+    expect(sendCalls).toHaveLength(1);
+    expect(buildAddLiquidityTx).toHaveBeenCalledTimes(1);
+    expect(publicReadClientMock.readContract).toHaveBeenCalledTimes(3);
+  });
+
   it('keeps the add tab active and clears amounts when the pair changes', async () => {
     render(<LiquidityPage chainId={56} />);
     await selectBnbUsdtPair();

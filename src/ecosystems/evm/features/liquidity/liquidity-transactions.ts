@@ -12,6 +12,7 @@ import { getChain } from '../../config/chains';
 import { sendLegacyWalletTransaction } from '../../domains/wallet/legacy-transaction';
 import type { TxPayload } from '../../domains/routefi/types';
 import { prepareEvmTransactionForSubmission } from '../../domains/wallet/transaction-preflight';
+import { t } from '../../../../shared/i18n';
 
 export type LiquidityApprovalRequest = LiquidityErc20ApprovalRequest;
 
@@ -180,7 +181,8 @@ export async function submitLiquidityApprovalTxs(
   for (const tx of approvalTxs) {
     const hash = await submitLiquidityTx(state, tx, options);
     // 授权交易必须确认后再提交 router/position manager 交易，否则 allowance 可能尚未生效。
-    await publicClient.waitForTransactionReceipt({ hash });
+    const receipt = await publicClient.waitForTransactionReceipt({ hash });
+    if (receipt.status !== 'success') throw new Error(t('Transaction failed'));
     approveHashes.push(hash);
   }
   return approveHashes;

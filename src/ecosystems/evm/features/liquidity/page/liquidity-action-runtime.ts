@@ -146,13 +146,30 @@ export async function submitLiquidityAction(
     if (input.pendingAddLiquidityApproval) {
       await runTrackedLiquiditySubmit('add', async ({ setStatus, labels }) => {
         const submitOptions = currentGasSubmitOptions();
-        const { submitLiquidityApprovalTxs, submitLiquidityTx } = await import('../liquidity-transactions');
+        const {
+          resolveLiquidityApprovalTxs,
+          submitLiquidityApprovalTxs,
+          submitLiquidityTx,
+        } = await import('../liquidity-transactions');
         if (!input.pendingAddLiquidityApproval?.approvalsConfirmed) {
           setStatus(labels.approvingTokens);
           await submitLiquidityApprovalTxs(wallet, input.pendingAddLiquidityApproval!.approvalTxs, submitOptions);
+          const remainingApprovalTxs = await resolveLiquidityApprovalTxs(wallet, buildAddLiquidityApprovals());
           input.setPendingAddLiquidityApproval({
             ...input.pendingAddLiquidityApproval!,
-            approvalsConfirmed: true,
+            approvalTxs: remainingApprovalTxs,
+            approvalsConfirmed: remainingApprovalTxs.length === 0,
+          });
+          return { status: '' };
+        }
+        // 授权确认和最终提交之间，用户可能在其它页面撤销或消耗 allowance。
+        // 最终 Router 调用前必须重新读取链上额度，不能消费过期的“已授权”页面状态。
+        const refreshedApprovalTxs = await resolveLiquidityApprovalTxs(wallet, buildAddLiquidityApprovals());
+        if (refreshedApprovalTxs.length) {
+          input.setPendingAddLiquidityApproval({
+            ...input.pendingAddLiquidityApproval,
+            approvalTxs: refreshedApprovalTxs,
+            approvalsConfirmed: false,
           });
           return { status: '' };
         }

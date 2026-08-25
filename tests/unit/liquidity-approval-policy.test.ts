@@ -1,19 +1,23 @@
 import { decodeFunctionData, erc20Abi } from 'viem';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 const mocked = vi.hoisted(() => ({
   allowance: 0n,
+  waitForTransactionReceipt: vi.fn(),
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({
   createPublicReadClient: () => ({
     readContract: vi.fn().mockImplementation(async () => mocked.allowance),
-    waitForTransactionReceipt: vi.fn(),
+    waitForTransactionReceipt: mocked.waitForTransactionReceipt,
   }),
 }));
 
-import { resolveLiquidityApprovalTxs } from '../../src/ecosystems/evm/features/liquidity/liquidity-transactions';
+import {
+  resolveLiquidityApprovalTxs,
+  submitLiquidityApprovalTxs,
+} from '../../src/ecosystems/evm/features/liquidity/liquidity-transactions';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const ethereumUsdt = '0xdAC17F958D2ee523a2206206994597C13D831ec7' as const;
@@ -36,6 +40,11 @@ function approvalAmounts(txs: Awaited<ReturnType<typeof resolveLiquidityApproval
 }
 
 describe('liquidity approval policy', () => {
+  beforeEach(() => {
+    mocked.waitForTransactionReceipt.mockReset();
+    mocked.waitForTransactionReceipt.mockResolvedValue({ status: 'success' });
+  });
+
   it.each([
     ['Uniswap V2 Router', '0x7a250d5630B4cF539739dF2C5dAcb4c659F2488D'],
     ['Uniswap V3 PositionManager', '0xC36442b4a4522E871399CD717aBDD847Ab11FE88'],
@@ -60,5 +69,29 @@ describe('liquidity approval policy', () => {
     }]);
 
     expect(approvalAmounts(txs)).toEqual([100n]);
+  });
+
+  it('stops the liquidity flow when an approval receipt reverted', async () => {
+    const txHash = `0x${'a'.repeat(64)}` as const;
+    mocked.waitForTransactionReceipt.mockResolvedValueOnce({ status: 'reverted' });
+    const provider: Eip1193Provider = {
+      request: vi.fn(async <T = unknown>({ method }: { method: string }) => {
+        if (method === 'eth_chainId') return '0x38' as T;
+        if (method === 'eth_estimateGas') return '0x186a0' as T;
+        if (method === 'eth_sendTransaction') return txHash as T;
+        return null as T;
+      }) as Eip1193Provider['request'],
+    };
+
+    await expect(submitLiquidityApprovalTxs(
+      { ...wallet(56), provider },
+      [{
+        to: ethereumUsdt,
+        data: '0x1234',
+        description: 'approve liquidity token',
+      }],
+    )).rejects.toThrow();
+
+    expect(mocked.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: txHash });
   });
 });
