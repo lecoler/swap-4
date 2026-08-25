@@ -30,5 +30,5 @@ export function formatCompactDecimalAmount(value: string): string {
 
   const normalizedFraction = trimFraction(rawFraction);
   const normalized = normalizedFraction ? `${integer}.${normalizedFraction}` : integer;
-  return normalized.length <= 18 ? normalized : `${normalized.slice(0, 15)}…`;
+  return normalized;
 }

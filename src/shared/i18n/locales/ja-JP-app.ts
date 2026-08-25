@@ -21,6 +21,7 @@ export const jaJPApp: LocaleMessages = {
   "This does not mean your wallet is unsupported. Retry loading the Solana interface, then connect a Solana wallet from the wallet button.": "これは、ウォレットがサポートされていないという意味ではありません。 Solana インターフェースのロードを再試行し、ウォレット ボタンから Solana ウォレットに接続します。",
   "Retry": "再試行",
   "View transaction on block explorer": "ブロックエクスプローラーでトランザクションを表示する",
+  "View address on block explorer": "ブロックエクスプローラーでアドレスを表示する",
   "Risk Check": "リスクチェック",
   "Allows specifying another recipient wallet address.": "別の受信者のウォレット アドレスを指定できます。",
   "Recipient address": "受信者のアドレス",

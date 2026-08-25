@@ -110,16 +110,22 @@ describe('ApprovalManagementDialog', () => {
   it('shows risk filtering and GoPlus attribution only after valid provider data', async () => {
     render(<ApprovalManagementDialog open chainId={56} wallet={wallet} onClose={vi.fn()} />);
 
-    expect(await screen.findByLabelText('风险筛选')).toBeTruthy();
-    expect(screen.getByRole('link', { name: '打开 GoPlus 授权安全检测' }).getAttribute('href'))
+    const riskTabs = await screen.findByRole('tablist', { name: '风险筛选' });
+    expect(riskTabs.querySelector('select')).toBeNull();
+    expect(screen.getByRole('tab', { name: '全部' }).getAttribute('aria-selected')).toBe('true');
+    const providerLink = screen.getByRole('link', { name: '打开 GoPlus 授权安全检测' });
+    expect(providerLink.getAttribute('href'))
       .toBe('https://console.gopluslabs.io/approval-security-detection');
     expect(screen.getByText('MUSK')).toBeTruthy();
     expect(screen.getAllByText('安全').length).toBeGreaterThan(0);
     await waitFor(() => expect(runtime.verify).toHaveBeenCalled());
     expect(runtime.verify.mock.calls[0][0].candidates.length).toBeLessThanOrEqual(10);
     expect(screen.getByText('1 / 3')).toBeTruthy();
+    const footer = providerLink.closest('.approval-management-footer');
+    expect(footer).toBeTruthy();
+    expect(footer?.querySelector('.approval-management-pagination')).toBeTruthy();
 
-    fireEvent.change(screen.getByLabelText('风险筛选'), { target: { value: 'risky' } });
+    fireEvent.click(screen.getByRole('tab', { name: '有风险' }));
     expect(await screen.findByText('EXT0')).toBeTruthy();
     expect(screen.queryByText('MUSK')).toBeNull();
   });
@@ -180,6 +186,37 @@ describe('ApprovalManagementDialog', () => {
     expect(card?.querySelector('.approval-management-risk-badge')).toBeTruthy();
     expect(card?.querySelector('.approval-management-spender-label')?.textContent).toContain('MuskSwap');
     expect(card?.querySelector('.approval-management-spender-address')?.textContent).toContain('0x333333');
+    expect(card?.querySelector('button[aria-label="复制合约地址"]')).toBeTruthy();
+    expect(card?.querySelector('a[aria-label="在区块浏览器查看地址"]')).toBeNull();
+
+    const riskyToken = await screen.findByText('EXT0');
+    const riskyCard = riskyToken.closest('article');
+    expect(riskyCard?.querySelector('a[aria-label="在区块浏览器查看地址"]')?.getAttribute('href'))
+      .toBe('https://bscscan.com/address/0x0000000000000000000000000000000000000064');
+  });
+
+  it('renders the complete fractional allowance without an ellipsis', async () => {
+    runtime.scan.mockResolvedValueOnce({
+      records: [{
+        key: `56:${builtinToken.address}:${builtinSpender.address}`,
+        token: builtinToken,
+        spender: builtinSpender,
+        allowance: 3_475_293_792_001_500_001n,
+        source: 'builtin',
+        risk: 'clear',
+      }],
+      failedCount: 0,
+      totalCount: 1,
+      invalidSpenderCount: 0,
+      spenderValidationFailedCount: 0,
+    });
+    externalRuntime.load.mockResolvedValueOnce(undefined);
+
+    render(<ApprovalManagementDialog open chainId={56} wallet={wallet} onClose={vi.fn()} />);
+
+    const allowance = await screen.findByText('3.475293792001500001');
+    expect(allowance.textContent).not.toContain('…');
+    expect(allowance.getAttribute('title')).toBe('3.475293792001500001');
   });
 
   it('keeps builtin scanning on an unsupported GoPlus chain and hides provider-only controls', async () => {

@@ -19,4 +19,8 @@ describe('approval management amount formatting', () => {
   it('keeps sub-unit values readable', () => {
     expect(formatCompactDecimalAmount('0.00000125')).toBe('0.00000125');
   });
+
+  it('keeps long fractional allowances complete instead of replacing digits with an ellipsis', () => {
+    expect(formatCompactDecimalAmount('3.475293792001500001')).toBe('3.475293792001500001');
+  });
 });

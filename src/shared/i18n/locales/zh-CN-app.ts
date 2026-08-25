@@ -21,6 +21,7 @@ export const zhCNApp: LocaleMessages = {
   "This does not mean your wallet is unsupported. Retry loading the Solana interface, then connect a Solana wallet from the wallet button.": "这不代表你的钱包环境不支持 Solana。请重试加载 Solana 界面，然后通过钱包按钮连接 Solana 钱包。",
   "Retry": "重试",
   "View transaction on block explorer": "在区块浏览器查看交易",
+  "View address on block explorer": "在区块浏览器查看地址",
   "Risk Check": "风险检测",
   "Allows specifying another recipient wallet address.": "允许指定其他接收钱包地址",
   "Recipient address": "接收地址",

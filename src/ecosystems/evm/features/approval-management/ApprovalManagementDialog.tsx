@@ -3,6 +3,8 @@ import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { BaseDialog } from '../../../../shared/components/BaseDialog';
 import { BrandLoader } from '../../../../shared/components/BrandLoader';
 import { Button } from '../../../../shared/components/Button';
+import { CopyIconButton } from '../../../../shared/components/CopyIconButton';
+import { ExplorerIcon } from '../../../../shared/components/ExplorerIcon';
 import { LoadingInline } from '../../../../shared/components/LoadingInline';
 import { t } from '../../../../shared/i18n';
 import '../../../../styles/dialog-extras.css';
@@ -67,6 +69,10 @@ function riskLabel(risk: ApprovalDisplayRecord['risk']): string {
   return t('Unknown');
 }
 
+function riskFilterLabel(risk: ApprovalRiskFilter): string {
+  return risk === 'all' ? t('All') : riskLabel(risk);
+}
+
 const EMPTY_RESULT: ApprovalScanResult = {
   records: [],
   failedCount: 0,
@@ -76,6 +82,8 @@ const EMPTY_RESULT: ApprovalScanResult = {
 };
 
 export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
+  const chain = getChain(props.chainId);
+  const explorerBaseUrl = chain.blockExplorerUrl?.replace(/\/$/, '');
   const [result, setResult] = useState<ApprovalScanResult>(EMPTY_RESULT);
   const [registry, setRegistry] = useState<{
     tokens: Token[];
@@ -345,7 +353,7 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
       >
         <div class="approval-confirmation">
           <dl>
-            <div><dt>{t('Network')}</dt><dd>{getChain(props.chainId).name}</dd></div>
+            <div><dt>{t('Network')}</dt><dd>{chain.name}</dd></div>
             <div><dt>{t('Wallet')}</dt><dd title={props.wallet.account}>{shortAddress(props.wallet.account)}</dd></div>
             <div><dt>{t('Token')}</dt><dd>{confirmRecord.token.symbol} · {shortAddress(confirmRecord.token.address)}</dd></div>
             <div><dt>{t('Spender')}</dt><dd>{spenderLabel(confirmRecord.spender)}</dd></div>
@@ -436,19 +444,24 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
             </button>
           </div>
           {providerAvailable ? (
-            <label class="approval-management-risk-filter">
-              <span>{t('Risk filter')}</span>
-              <select
-                value={risk}
-                aria-label={t('Risk filter')}
-                onChange={(event) => setRisk(event.currentTarget.value as ApprovalRiskFilter)}
-              >
-                <option value="all">{t('All')}</option>
-                <option value="risky">{t('Risky')}</option>
-                <option value="clear">{t('Safe')}</option>
-                <option value="unknown">{t('Unknown')}</option>
-              </select>
-            </label>
+            <div
+              class="token-section-tabs approval-management-risk-tabs"
+              role="tablist"
+              aria-label={t('Risk filter')}
+            >
+              {(['all', 'risky', 'clear', 'unknown'] as const).map((value) => (
+                <button
+                  key={value}
+                  class="token-section-tab"
+                  type="button"
+                  role="tab"
+                  aria-selected={risk === value}
+                  onClick={() => setRisk(value)}
+                >
+                  {riskFilterLabel(value)}
+                </button>
+              ))}
+            </div>
           ) : null}
         </div>
       </div>
@@ -484,7 +497,10 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
                 <TokenAvatar token={record.token} showChainBadge={false} />
                 <div class="approval-management-token-copy">
                   <strong>{record.token.symbol}</strong>
-                  <span title={record.token.address}>{shortAddress(record.token.address)}</span>
+                  <div class="approval-management-token-address">
+                    <span title={record.token.address}>{shortAddress(record.token.address)}</span>
+                    <CopyIconButton value={record.token.address} ariaLabel={t('Copy contract address')} />
+                  </div>
                 </div>
               </div>
             </div>
@@ -492,12 +508,28 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
               <div class="approval-management-spender" title={record.spender.address}>
                 <span class="approval-management-spender-label">{spenderLabel(record.spender)}</span>
                 <span class="approval-management-spender-address">{shortAddress(record.spender.address)}</span>
+                {record.risk === 'risky' && explorerBaseUrl ? (
+                  <a
+                    class="approval-management-explorer-link"
+                    href={`${explorerBaseUrl}/address/${record.spender.address}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    aria-label={t('View address on block explorer')}
+                  >
+                    {chain.blockExplorerIconSrc ? (
+                      <img class="explorer-link-icon" src={chain.blockExplorerIconSrc} alt="" />
+                    ) : <ExplorerIcon />}
+                  </a>
+                ) : null}
               </div>
               <div class="approval-management-amount">
                 {record.verificationStatus === 'pending'
                   ? <LoadingInline label={t('Checking approval')} />
                   : (
-                    <span class={isUnlimited(record.allowance) ? 'unlimited' : ''}>
+                    <span
+                      class={isUnlimited(record.allowance) ? 'unlimited' : ''}
+                      title={isUnlimited(record.allowance) ? t('Unlimited') : formatAllowance(record)}
+                    >
                       {isUnlimited(record.allowance) ? t('Unlimited') : formatAllowance(record)}
                     </span>
                   )}
@@ -517,25 +549,29 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
           </article>
         ))}
       </div>
-      {filtered.length > PAGE_SIZE ? (
-        <nav class="approval-management-pagination" aria-label={t('Approval pagination')}>
-          <Button size="sm" disabled={currentPage <= 1} onClick={() => setPage((value) => value - 1)}>{t('Previous')}</Button>
-          <span>{currentPage} / {pageCount}</span>
-          <Button size="sm" disabled={currentPage >= pageCount} onClick={() => setPage((value) => value + 1)}>{t('Next')}</Button>
-        </nav>
-      ) : null}
-      {providerAvailable ? (
-        <a
-          class="approval-management-provider"
-          href="https://console.gopluslabs.io/approval-security-detection"
-          target="_blank"
-          rel="noopener noreferrer"
-          aria-label={t('Open GoPlus approval security')}
-        >
-          <img src="/assets/risk/goplus.png" alt="" />
-          <span>{t('Security data provided by GoPlus')}</span>
-          <span aria-hidden="true">↗</span>
-        </a>
+      {providerAvailable || filtered.length > PAGE_SIZE ? (
+        <div class={`approval-management-footer${providerAvailable ? '' : ' pagination-only'}`}>
+          {providerAvailable ? (
+            <a
+              class="approval-management-provider"
+              href="https://console.gopluslabs.io/approval-security-detection"
+              target="_blank"
+              rel="noopener noreferrer"
+              aria-label={t('Open GoPlus approval security')}
+            >
+              <img src="/assets/risk/goplus.png" alt="" />
+              <span>{t('Security data provided by GoPlus')}</span>
+              <span aria-hidden="true">↗</span>
+            </a>
+          ) : null}
+          {filtered.length > PAGE_SIZE ? (
+            <nav class="approval-management-pagination" aria-label={t('Approval pagination')}>
+              <Button size="sm" disabled={currentPage <= 1} onClick={() => setPage((value) => value - 1)}>{t('Previous')}</Button>
+              <span>{currentPage} / {pageCount}</span>
+              <Button size="sm" disabled={currentPage >= pageCount} onClick={() => setPage((value) => value + 1)}>{t('Next')}</Button>
+            </nav>
+          ) : null}
+        </div>
       ) : null}
     </BaseDialog>
   );

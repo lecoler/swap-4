@@ -21,6 +21,7 @@ export const koKRApp: LocaleMessages = {
   "This does not mean your wallet is unsupported. Retry loading the Solana interface, then connect a Solana wallet from the wallet button.": "이는 귀하의 지갑이 지원되지 않는다는 의미는 아닙니다. 솔라나 인터페이스 로딩을 다시 시도한 후, 지갑 버튼을 통해 솔라나 지갑을 연결하세요.",
   "Retry": "재시도",
   "View transaction on block explorer": "블록 탐색기에서 거래 보기",
+  "View address on block explorer": "블록 탐색기에서 주소 보기",
   "Risk Check": "위험 점검",
   "Allows specifying another recipient wallet address.": "다른 수신자 지갑 주소를 지정할 수 있습니다.",
   "Recipient address": "수취인 주소",

@@ -2432,24 +2432,8 @@ html[data-theme='dark'] .explorer-link-icon {
   animation: spin var(--loading-spin-duration) linear infinite;
 }
 
-.approval-management-risk-filter {
-  display: flex;
-  align-items: center;
-  --legacy-flex-row-gap: 8px;
-  --legacy-flex-column-gap: 8px;
-  gap: 8px;
-  color: var(--muted);
-  font-size: 12px;
-  justify-self: end;
-}
-
-.approval-management-risk-filter select {
-  min-height: 34px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-sm);
-  background: var(--panel);
-  color: var(--text);
-  padding: 0 28px 0 10px;
+.approval-management-risk-tabs {
+  margin: 0;
 }
 
 .approval-management-toolbar .active {
@@ -2533,11 +2517,24 @@ html[data-theme='dark'] .explorer-link-icon {
   min-width: 0;
 }
 
-.approval-management-token-copy span {
+.approval-management-token-address {
+  align-items: center;
+  display: flex;
+  --legacy-flex-row-gap: 2px;
+  --legacy-flex-column-gap: 2px;
+  gap: 2px;
+  min-width: 0;
+}
+
+.approval-management-token-address > span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.approval-management-token-address .copy-icon-root {
+  flex: 0 0 24px;
 }
 
 .approval-management-token-copy strong {
@@ -2577,6 +2574,19 @@ html[data-theme='dark'] .explorer-link-icon {
   white-space: nowrap;
 }
 
+.approval-management-explorer-link {
+  align-items: center;
+  display: inline-flex;
+  flex: 0 0 28px;
+  height: 28px;
+  justify-content: center;
+  width: 28px;
+}
+
+.approval-management-explorer-link:hover .explorer-link-icon {
+  filter: brightness(1.08);
+}
+
 .approval-management-record-main span,
 .approval-management-amount > span {
   color: var(--muted);
@@ -2586,12 +2596,21 @@ html[data-theme='dark'] .explorer-link-icon {
 
 .approval-management-amount {
   align-items: center;
-  display: flex;
-  flex: 0 0 auto;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
   --legacy-flex-row-gap: 10px;
   --legacy-flex-column-gap: 10px;
   gap: 10px;
-  justify-content: flex-end;
+  width: 100%;
+}
+
+.approval-management-amount > span {
+  font-variant-numeric: tabular-nums;
+  line-height: 1.35;
+  min-width: 0;
+  overflow-wrap: break-word;
+  text-align: right;
+  word-break: break-word;
 }
 
 .approval-management-amount .unlimited {
@@ -2629,19 +2648,35 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .approval-management-pagination {
-  justify-content: center;
+  flex: 0 0 auto;
+  justify-content: flex-end;
+}
+
+.approval-management-footer {
+  align-items: center;
+  display: flex;
+  justify-content: space-between;
+  --legacy-flex-row-gap: 8px;
+  --legacy-flex-column-gap: 8px;
+  gap: 8px;
   margin-top: 14px;
+  min-width: 0;
+}
+
+.approval-management-footer.pagination-only {
+  justify-content: flex-end;
 }
 
 .approval-management-provider {
   display: flex;
   align-items: center;
-  justify-content: center;
+  justify-content: flex-start;
   --legacy-flex-row-gap: 7px;
   --legacy-flex-column-gap: 7px;
   gap: 7px;
   width: fit-content;
-  margin: 14px auto 0;
+  margin: 0;
+  min-width: 0;
   color: var(--muted);
   font-size: 12px;
   text-decoration: none;
@@ -2655,6 +2690,12 @@ html[data-theme='dark'] .explorer-link-icon {
   width: 18px;
   height: 18px;
   border-radius: 4px;
+}
+
+.approval-management-provider span:nth-of-type(1) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .approval-confirmation dl {
@@ -2741,9 +2782,9 @@ html[data-theme='dark'] .explorer-link-icon {
   }
 
   .approval-management-spender {
-    align-items: flex-start;
-    display: grid;
-    justify-content: stretch;
+    align-items: center;
+    display: flex;
+    justify-content: flex-start;
     text-align: left;
   }
 
@@ -2752,11 +2793,20 @@ html[data-theme='dark'] .explorer-link-icon {
     width: 100%;
   }
 
-  .approval-management-risk-filter {
-    justify-self: start;
+  .approval-management-risk-tabs {
+    max-width: 100%;
+    overflow-x: auto;
   }
 
   .approval-management-filter-row [role='group'] {
     overflow-x: auto;
+  }
+
+  .approval-management-provider {
+    flex: 1 1 auto;
+  }
+
+  .approval-management-pagination {
+    flex: 0 0 auto;
   }
 }
