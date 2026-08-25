@@ -179,7 +179,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 
 七条 EVM 链的非原子批量流动性写入必须统一进入 `prepareEvmTransactionForSubmission()`：优先使用当前钱包 Provider 的 `eth_estimateGas`，5 秒超时或方法、网络、限流等基础设施故障时回退当前公共 RPC，确定性合约 revert 不换节点；最终 GasLimit 向上增加 20%。PGP Type-0 由 legacy 提交入口复用同一预估策略。带 calldata 的授权、添加、追加、移除、领取和销毁不得保留 `21000`；EIP-5792 的 approve + add 原子批次继续交由钱包整批模拟，不能对 allowance 尚未生效的 add call 单独预估。
 
-新增或追加流动性的提交继续由 `liquidity-action-runtime.ts` 统一跟踪最终交易 receipt，并复用 `liquidity-page-helpers.ts` 的原生币、tick、百分比与授权代币符号规则；只有 receipt 成功才通过页面回调恢复当前查询上下文、切回管理页签并刷新池、仓位与余额，授权或广播阶段不能直接驱动页签状态。每笔授权 receipt 必须明确成功，且分步授权完成后的最终 Router/PositionManager 提交前必须重新读取当前 allowance；若额度已在其它页面被撤销、消耗或授权未实际生效，页面退回授权阶段，不得继续使用过期的“已授权”状态提交。
+新增或追加流动性的提交继续由 `liquidity-action-runtime.ts` 统一跟踪最终交易 receipt，并复用 `liquidity-page-helpers.ts` 的原生币、tick、百分比与授权代币符号规则；只有 receipt 成功才通过页面回调恢复当前查询上下文、切回管理页签并刷新池、仓位与余额，授权或广播阶段不能直接驱动页签状态。每笔授权 receipt 必须明确成功，且分步授权完成后的最终 Router/PositionManager 提交前必须重新读取当前 allowance；若额度已在其它页面被撤销、消耗或授权未实际生效，页面退回授权阶段，不得继续使用过期的“已授权”状态提交。流动性设置底部必须复用 Swap 的 `ApprovalManagementDialog` 入口、懒加载、钱包未连接禁用态、返回设置与交易记录回调；不得另建只扫描当前 DEX 的授权管理弹层。
 
 流动性页签、V3 模式/区间和移除比例等关键选择必须使用静态主题 token 选中态；不得重新引入运行时现代混色函数。
 

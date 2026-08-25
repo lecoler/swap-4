@@ -80,6 +80,8 @@ const handlerPriceClient = new HandlerTokenPriceClient();
 const loadTokenSelector = () =>
   import('../../../components/TokenSelectorWithBalances').then((module) => module.TokenSelectorWithBalances);
 const loadSwapSettingsDialog = () => import('../../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
+const loadApprovalManagementDialog = () => import('../../swap/approval-management/ApprovalManagementDialog')
+  .then((module) => module.ApprovalManagementDialog);
 // 添加面板包含 V3 区间与金额联动逻辑，进入添加 tab 后再加载，避免拖慢流动性页首屏。
 const loadAddLiquidityPanel = () => import('../components/AddLiquidityPanel').then((module) => module.AddLiquidityPanel);
 const loadManageLiquidityPanel = () =>
@@ -225,7 +227,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [queryKey, setQueryKey] = useState('');
   const [activeTab, setActiveTab] = useState<LiquidityTab>('manage');
   const [settingsOpen, setSettingsOpen] = useState(false);
-  const blockingModalOpen = selectorSide !== null || settingsOpen;
+  const [approvalManagementOpen, setApprovalManagementOpen] = useState(false);
+  const blockingModalOpen = selectorSide !== null || settingsOpen || approvalManagementOpen;
   const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
   const {
@@ -248,6 +251,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   });
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
+  const ApprovalManagementDialog = useLazyComponent(approvalManagementOpen, loadApprovalManagementDialog);
   const AddLiquidityPanel = useLazyComponent(activeTab === 'add', loadAddLiquidityPanel);
   const ManageLiquidityPanel = useLazyComponent(activeTab === 'manage', loadManageLiquidityPanel);
   const gasSettings = useGasSpeedSettings({ chainId, wallet: props.wallet });
@@ -1170,11 +1174,31 @@ export function LiquidityPage(props: LiquidityPageProps) {
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           gasSavingDisabled={batchSettings.gasSavingDisabled}
           gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
+          approvalManagementDisabled={!props.wallet}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateSlippageBps}
           onGasSpeedChange={gasSettings.onGasSpeedChange}
           onGasSavingChange={batchSettings.onGasSavingChange}
+          onOpenApprovalManagement={() => {
+            if (!props.wallet) return;
+            setSettingsOpen(false);
+            setApprovalManagementOpen(true);
+          }}
+        />
+      ) : null}
+      {ApprovalManagementDialog && props.wallet ? (
+        <ApprovalManagementDialog
+          open={approvalManagementOpen}
+          chainId={chainId}
+          wallet={props.wallet}
+          gasOverrides={gasSettings.gasPriceWei ? { gasPrice: gasSettings.gasPriceWei } : undefined}
+          onClose={() => setApprovalManagementOpen(false)}
+          onBack={() => {
+            setApprovalManagementOpen(false);
+            setSettingsOpen(true);
+          }}
+          onTradeRecorded={props.onChainActionRecorded}
         />
       ) : null}
     </section>

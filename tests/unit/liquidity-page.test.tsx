@@ -134,8 +134,38 @@ describe('LiquidityPage', () => {
     expect(screen.getByText('当前钱包环境不支持')).toBeTruthy();
     expect(screen.getByRole('group', { name: '默认交易速度（GWEI）' })).toBeTruthy();
     expect(screen.getByRole('group', { name: '滑点上限' })).toBeTruthy();
+    expect((screen.getByRole('button', { name: '连接钱包后查看' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('switch', { name: '深色模式' }));
     expect(onThemeChange).toHaveBeenCalledWith('dark');
+  });
+
+  it('opens approval management from liquidity settings and returns to settings', async () => {
+    const onBlockingModalChange = vi.fn();
+    const provider = { request: vi.fn() };
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{
+          account: '0x1111111111111111111111111111111111111111',
+          chainId: 56,
+          walletId: 'injected',
+          provider,
+        } as never}
+        onBlockingModalChange={onBlockingModalChange}
+      />,
+    );
+
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '授权管理' }));
+
+    expect(screen.queryByRole('dialog', { name: '设置' })).toBeNull();
+    expect(await screen.findByRole('dialog', { name: '授权管理' })).toBeTruthy();
+    expect(onBlockingModalChange).toHaveBeenLastCalledWith(true);
+
+    fireEvent.click(screen.getByRole('button', { name: '返回设置' }));
+
+    expect(await screen.findByRole('dialog', { name: '设置' })).toBeTruthy();
+    expect(screen.queryByRole('dialog', { name: '授权管理' })).toBeNull();
   });
 
   it('swaps the previous token out when the other side selects the same token', async () => {
