@@ -83,9 +83,10 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 | `swap-refresh-runtime-*.js` | 6,906B / 6.74KiB | 成功报价静态闭包不再包含 9,440B / 9.22KiB 的完整 RouteFi 错误解释；只在报价失败后动态加载，加载失败仍回退通用错误文案，严格构建门禁会阻止该错误 chunk 回流成功路径 |
 | `TokenSelector-*.js` | 3,631B / 3.55KiB | 选择器内容仍在首次打开后异步加载；导入操作等待显式持久化结果，失败时保留弹层并展示原因 |
 | `ManageTokensDialog-*.js` | 700B / 0.68KiB | 管理内容保持异步，并在选择器 ready 后预取；选择/管理切换复用同一个 panel/body DOM，不触发第二次入场动画或滚动锁交接 |
-| `ApprovalManagementDialog-*.js` | 4,456B / 4.35KiB | 只在设置页点击“授权管理”后加载，低于单弹层 10KiB 建议值 |
-| `approval-management-runtime-*.js` | 2,925B / 2.86KiB | 代币增量加载、spender 校验与 allowance Multicall 扫描均留在弹层交互路径 |
-| `approval-revoke-runtime-*.js` | 2,192B / 2.14KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |
+| `ApprovalManagementDialog-*.js` | 5,701B / 5.57KiB | 独立授权管理 UI 只在设置页点击后加载；风险筛选、分页核验与 GoPlus 来源页脚仍低于单弹层 10KiB 建议值 |
+| `approval-management-runtime-*.js` | 3,192B / 3.12KiB | 内置代币增量扫描及当前页第三方候选的真实 allowance Multicall 核验均留在弹层交互路径 |
+| `approval-external-runtime-*.js` | 2,665B / 2.60KiB | GoPlus 匿名 API、严格响应归一化和独立 IndexedDB 缓存只在授权管理弹层打开后加载，不进入首屏闭包 |
+| `approval-revoke-runtime-*.js` | 2,079B / 2.03KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |
 | `evm-profile-xlayer-*.js` | 2,060B / 2.01KiB | X Layer Token/Gas/RouteFi/Handler/Liquidity 六类配置（含官方 UniV3 地址、费率档位与流动性入口）合并为单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
 | `evm-profile-robinhood-*.js` | 1,275B / 1.25KiB | Robinhood Token/Gas/RouteFi/Handler/Liquidity 配置保持单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
 | `token-ranking-feature-*.js` | 4,957B / 4.84KiB | 组件、数据 runtime 与榜单详情的 BaseDialog 拖拽扩展派生层合并为一个后置请求，2.64KiB gzip 样式同样从 Swap 核心拆出；详情完成既有入场后只测量一次内容上限，保持初始高度不做二次动画，向上拖动才逐帧写高度，并以 `min(600px, visualViewport.height - 8px)` 封顶；详情 portal renderer 仍仅在首次打开时另行加载 |

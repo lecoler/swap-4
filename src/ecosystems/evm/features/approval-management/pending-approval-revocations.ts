@@ -1,7 +1,7 @@
 import { getAddress, isHash } from 'viem';
-import type { Address } from '../../../domains/routefi/types';
-import { pendingApprovalRevocationsKey } from '../../../../../shared/storage/local-storage-evm-keys';
-import { writeLocalStorageValue } from '../../../../../shared/storage/local-storage-cache-recovery';
+import type { Address } from '../../domains/routefi/types';
+import { pendingApprovalRevocationsKey } from '../../../../shared/storage/local-storage-evm-keys';
+import { writeLocalStorageValue } from '../../../../shared/storage/local-storage-cache-recovery';
 
 const MAX_RECORDS = 20;
 const TTL_MS = 24 * 60 * 60 * 1000;

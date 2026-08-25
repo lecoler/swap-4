@@ -12,6 +12,7 @@ const REGISTRY_FILES = new Set([
 const ALLOWED_NON_LOCAL_STORAGE_LITERALS = new Map([
   ['src/shared/storage/local-storage-startup.ts', new Set(['w.storageProbe.v1'])],
   ['src/shared/static-data/persistent-cache.ts', new Set(['w.staticDataCache.v1'])],
+  ['src/ecosystems/evm/features/approval-management/approval-cache.ts', new Set(['w.approvalManagement.v1'])],
   ['src/ecosystems/evm/features/swap/quote/swap-cache-database.ts', new Set(['w.swapCache.v2'])],
   ['src/ecosystems/evm/domains/handler/handler-tax-persistent-cache.ts', new Set(['w.handlerTaxCache.v1'])],
   ['src/ecosystems/evm/domains/rpc/rpc-health-store.ts', new Set(['w.rpc-health.v1'])],

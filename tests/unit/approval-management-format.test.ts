@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatCompactDecimalAmount } from '../../src/ecosystems/evm/features/swap/approval-management/approval-management-format';
+import { formatCompactDecimalAmount } from '../../src/ecosystems/evm/features/approval-management/approval-management-format';
 
 describe('approval management amount formatting', () => {
   it.each([

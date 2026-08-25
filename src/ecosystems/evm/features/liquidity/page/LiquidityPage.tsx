@@ -85,7 +85,7 @@ const handlerPriceClient = new HandlerTokenPriceClient();
 const loadTokenSelector = () =>
   import('../../../components/TokenSelectorWithBalances').then((module) => module.TokenSelectorWithBalances);
 const loadSwapSettingsDialog = () => import('../../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
-const loadApprovalManagementDialog = () => import('../../swap/approval-management/ApprovalManagementDialog')
+const loadApprovalManagementDialog = () => import('../../approval-management/ApprovalManagementDialog')
   .then((module) => module.ApprovalManagementDialog);
 // 添加面板包含 V3 区间与金额联动逻辑，进入添加 tab 后再加载，避免拖慢流动性页首屏。
 const loadAddLiquidityPanel = () => import('../components/AddLiquidityPanel').then((module) => module.AddLiquidityPanel);

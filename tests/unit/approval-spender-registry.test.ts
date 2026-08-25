@@ -147,6 +147,7 @@ describe('approval spender registry', () => {
       expect.objectContaining({ chainId, address: previous }),
     ]));
     for (const spender of routeFiSpenders) {
+      expect(spender.trustLevel).toBe('musk-official');
       expect(spender.roles).toContainEqual({
         scope: 'swap',
         kind: 'routefi-swap-executor',

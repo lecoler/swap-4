@@ -1,0 +1,132 @@
+import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
+import { ApprovalManagementDialog } from '../../src/ecosystems/evm/features/approval-management/ApprovalManagementDialog';
+
+const runtime = vi.hoisted(() => ({
+  loadRegistry: vi.fn(),
+  scan: vi.fn(),
+  verify: vi.fn(),
+}));
+const externalRuntime = vi.hoisted(() => ({ load: vi.fn() }));
+
+vi.mock('../../src/ecosystems/evm/features/approval-management/approval-management-runtime', () => ({
+  loadApprovalManagementRegistry: runtime.loadRegistry,
+  loadApprovalManagementCachedTokens: vi.fn(async () => []),
+  refreshApprovalManagementTokens: vi.fn(async () => []),
+  mergeApprovalTokens: vi.fn((current) => ({ tokens: current, added: [] })),
+  scanApprovalAllowances: runtime.scan,
+  verifyExternalApprovalCandidates: runtime.verify,
+}));
+vi.mock('../../src/ecosystems/evm/features/approval-management/approval-external-runtime', () => ({
+  loadExternalApprovalDiscovery: externalRuntime.load,
+}));
+vi.mock('../../src/ecosystems/evm/features/approval-management/approval-revoke-runtime', () => ({
+  restorePendingApprovalRevocations: vi.fn(async () => undefined),
+  revokeApproval: vi.fn(),
+}));
+
+const account = '0x1111111111111111111111111111111111111111' as const;
+const wallet: WalletState = {
+  walletId: 'metamask',
+  chainId: 56,
+  account,
+  provider: { request: vi.fn() },
+};
+const builtinToken = {
+  chainId: 56,
+  address: '0x2222222222222222222222222222222222222222' as const,
+  symbol: 'MUSK',
+  decimals: 18,
+};
+const builtinSpender = {
+  chainId: 56,
+  address: '0x3333333333333333333333333333333333333333' as const,
+  trustLevel: 'musk-official' as const,
+  roles: [{ scope: 'swap' as const, kind: 'routefi-swap-executor' as const, label: 'MuskSwap交易路由' }],
+};
+
+function externalCandidate(index: number) {
+  const suffix = (index + 10).toString(16).padStart(40, '0');
+  const spenderSuffix = (index + 100).toString(16).padStart(40, '0');
+  const address = `0x${suffix}` as const;
+  const spender = `0x${spenderSuffix}` as const;
+  return {
+    key: `56:${address}:${spender}`,
+    token: { chainId: 56, address, symbol: `EXT${index}`, decimals: 18, imported: true },
+    spender: {
+      chainId: 56,
+      address: spender,
+      label: `Contract ${index}`,
+      trustLevel: 'unknown' as const,
+      roles: [],
+    },
+    source: 'external' as const,
+    risk: index === 0 ? 'risky' as const : 'clear' as const,
+  };
+}
+
+describe('ApprovalManagementDialog', () => {
+  beforeEach(() => {
+    vi.clearAllMocks();
+    runtime.loadRegistry.mockResolvedValue({ tokens: [builtinToken], spenders: [builtinSpender] });
+    runtime.scan.mockResolvedValue({
+      records: [{
+        key: `56:${builtinToken.address}:${builtinSpender.address}`,
+        token: builtinToken,
+        spender: builtinSpender,
+        allowance: 5n,
+        source: 'builtin',
+        risk: 'clear',
+      }],
+      failedCount: 0,
+      totalCount: 1,
+      invalidSpenderCount: 0,
+      spenderValidationFailedCount: 0,
+    });
+    runtime.verify.mockImplementation(async ({ candidates }) => new Map(candidates.map((candidate: ReturnType<typeof externalCandidate>) => [
+      candidate.key,
+      { status: 'ready', allowance: 10n },
+    ])));
+    externalRuntime.load.mockResolvedValue({
+      data: { status: 'complete', candidates: Array.from({ length: 21 }, (_, index) => externalCandidate(index)) },
+      fromCache: false,
+      warning: false,
+    });
+  });
+
+  it('shows risk filtering and GoPlus attribution only after valid provider data', async () => {
+    render(<ApprovalManagementDialog open chainId={56} wallet={wallet} onClose={vi.fn()} />);
+
+    expect(await screen.findByLabelText('风险筛选')).toBeTruthy();
+    expect(screen.getByRole('link', { name: '打开 GoPlus 授权安全检测' }).getAttribute('href'))
+      .toBe('https://console.gopluslabs.io/approval-security-detection');
+    expect(screen.getByText('MUSK')).toBeTruthy();
+    expect(screen.getAllByText('安全').length).toBeGreaterThan(0);
+    await waitFor(() => expect(runtime.verify).toHaveBeenCalled());
+    expect(runtime.verify.mock.calls[0][0].candidates.length).toBeLessThanOrEqual(20);
+
+    fireEvent.change(screen.getByLabelText('风险筛选'), { target: { value: 'risky' } });
+    expect(await screen.findByText('EXT0')).toBeTruthy();
+    expect(screen.queryByText('MUSK')).toBeNull();
+  });
+
+  it('keeps builtin scanning on an unsupported GoPlus chain and hides provider-only controls', async () => {
+    externalRuntime.load.mockResolvedValueOnce(undefined);
+    render(<ApprovalManagementDialog open chainId={196} wallet={{ ...wallet, chainId: 196 }} onClose={vi.fn()} />);
+
+    expect(await screen.findByText('MUSK')).toBeTruthy();
+    expect(screen.queryByLabelText('风险筛选')).toBeNull();
+    expect(screen.queryByRole('link', { name: '打开 GoPlus 授权安全检测' })).toBeNull();
+    expect(runtime.scan).toHaveBeenCalled();
+  });
+
+  it('uses a user-facing generic error when both data sources fail', async () => {
+    runtime.loadRegistry.mockRejectedValueOnce(new Error('RPC_TECHNICAL_DETAIL'));
+    externalRuntime.load.mockRejectedValueOnce(new Error('GOPLUS_TECHNICAL_DETAIL'));
+    render(<ApprovalManagementDialog open chainId={56} wallet={wallet} onClose={vi.fn()} />);
+
+    expect(await screen.findByText('数据获取失败，请稍后重试')).toBeTruthy();
+    expect(screen.queryByText(/RPC_TECHNICAL_DETAIL|GOPLUS_TECHNICAL_DETAIL/)).toBeNull();
+  });
+});

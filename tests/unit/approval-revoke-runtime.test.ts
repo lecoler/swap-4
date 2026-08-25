@@ -5,7 +5,7 @@ import {
   getSwapAllowanceSnapshot,
 } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
-import { revokeApproval } from '../../src/ecosystems/evm/features/swap/approval-management/approval-revoke-runtime';
+import { revokeApproval } from '../../src/ecosystems/evm/features/approval-management/approval-revoke-runtime';
 
 const readAllowanceMock = vi.hoisted(() => vi.fn());
 const submitApprovalMock = vi.hoisted(() => vi.fn());
@@ -35,6 +35,7 @@ const wallet: WalletState = {
 const registry: ApprovalSpenderDescriptor[] = [{
   chainId: 56,
   address: spender,
+  trustLevel: 'musk-official',
   roles: [{ scope: 'swap', kind: 'routefi-swap-executor', label: 'RouteFi' }],
 }];
 
@@ -79,5 +80,21 @@ describe('approval revoke runtime', () => {
     expect(result).toEqual({ status: 'confirmed', allowance: 0n, txHash: hash });
     expect(getSwapAllowanceSnapshot({ chainId: 56, account, token, spender }))
       .toMatchObject({ status: 'ready', allowance: 0n });
+  });
+
+  it('allows a verified external spender without requiring spender bytecode', async () => {
+    readAllowanceMock.mockResolvedValueOnce(5n).mockResolvedValueOnce(0n);
+    submitApprovalMock.mockResolvedValueOnce(hash);
+    waitReceiptMock.mockResolvedValueOnce({ status: 'success' });
+
+    await expect(revokeApproval({
+      wallet,
+      chainId: 56,
+      token,
+      spender,
+      expectedAllowance: 5n,
+      registry: [],
+      allowUnregisteredSpender: true,
+    })).resolves.toEqual({ status: 'confirmed', allowance: 0n, txHash: hash });
   });
 });

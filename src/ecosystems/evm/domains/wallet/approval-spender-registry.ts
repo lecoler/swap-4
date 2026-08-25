@@ -22,6 +22,8 @@ export interface ApprovalSpenderRole {
 export interface ApprovalSpenderDescriptor {
   chainId: number;
   address: Address;
+  label?: string;
+  trustLevel: 'musk-official' | 'known-protocol' | 'unknown';
   roles: readonly ApprovalSpenderRole[];
 }
 
@@ -52,18 +54,27 @@ function addSpender(
   chainId: number,
   address: Address | undefined,
   role: ApprovalSpenderRole,
+  trustLevel: ApprovalSpenderDescriptor['trustLevel'] = 'known-protocol',
 ): void {
   if (!address) return;
   const checksummed = getAddress(address);
   const key = checksummed.toLowerCase();
   const existing = map.get(key);
   if (existing) {
-    if (!existing.roles.some((item) => item.kind === role.kind && item.label === role.label)) {
-      map.set(key, { ...existing, roles: [...existing.roles, role] });
+    const roles = existing.roles.some((item) => item.kind === role.kind && item.label === role.label)
+      ? existing.roles
+      : [...existing.roles, role];
+    const nextTrustLevel = existing.trustLevel === 'musk-official' || trustLevel === 'musk-official'
+      ? 'musk-official'
+      : existing.trustLevel === 'known-protocol' || trustLevel === 'known-protocol'
+        ? 'known-protocol'
+        : 'unknown';
+    if (roles !== existing.roles || nextTrustLevel !== existing.trustLevel) {
+      map.set(key, { ...existing, roles, trustLevel: nextTrustLevel });
     }
     return;
   }
-  map.set(key, { chainId, address: checksummed, roles: [role] });
+  map.set(key, { chainId, address: checksummed, trustLevel, roles: [role] });
 }
 
 export async function loadApprovalSpenderRegistry(
@@ -79,32 +90,32 @@ export async function loadApprovalSpenderRegistry(
     scope: 'swap',
     kind: 'routefi-swap-executor',
     label: routeFiLabel,
-  });
+  }, 'musk-official');
   for (const address of LEGACY_ROUTEFI_SWAP_EXECUTORS[chainId] ?? []) {
     addSpender(spenders, chainId, address, {
       scope: 'swap',
       kind: 'routefi-swap-executor',
       label: routeFiLabel,
-    });
+    }, 'musk-official');
   }
   if (chainId === 56) {
     addSpender(spenders, chainId, BSC_UNIFIED_V7_PROFILE.executor, {
       scope: 'swap',
       kind: 'routefi-swap-executor',
       label: routeFiLabel,
-    });
+    }, 'musk-official');
     for (const address of BSC_UNIFIED_V7_PROFILE.historicalSpenders) {
       addSpender(spenders, chainId, address, {
         scope: 'swap',
         kind: 'routefi-swap-executor',
         label: routeFiLabel,
-      });
+      }, 'musk-official');
     }
     addSpender(spenders, chainId, BSC_MUSKSWAP_V2_ROUTER, {
       scope: 'swap',
       kind: 'v2-swap-router',
       label: 'MuskSwap V2交易路由',
-    });
+    }, 'musk-official');
   }
 
   const internal = [
@@ -136,6 +147,7 @@ export async function loadApprovalSpenderRegistry(
           kind: 'internal-aggregator-swap-executor',
           label: '内盘聚合交易',
         },
+        'musk-official',
       );
     }
   }

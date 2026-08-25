@@ -2395,6 +2395,33 @@ html[data-theme='dark'] .explorer-link-icon {
   gap: 8px;
 }
 
+.approval-management-filters {
+  display: grid;
+  align-items: center;
+  justify-content: space-between;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 10px;
+}
+
+.approval-management-risk-filter {
+  display: flex;
+  align-items: center;
+  --legacy-flex-row-gap: 8px;
+  --legacy-flex-column-gap: 8px;
+  gap: 8px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.approval-management-risk-filter select {
+  min-height: 34px;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-sm);
+  background: var(--panel);
+  color: var(--text);
+  padding: 0 28px 0 10px;
+}
+
 .approval-management-toolbar .active {
   border-color: var(--accent);
   color: var(--accent);
@@ -2450,6 +2477,14 @@ html[data-theme='dark'] .explorer-link-icon {
 .approval-management-record-main,
 .approval-management-record-side {
   min-width: 0;
+}
+
+.approval-management-record-main {
+  display: flex;
+  align-items: center;
+  --legacy-flex-row-gap: 10px;
+  --legacy-flex-column-gap: 10px;
+  gap: 10px;
 }
 
 .approval-management-token {
@@ -2509,9 +2544,56 @@ html[data-theme='dark'] .explorer-link-icon {
   font-weight: 700;
 }
 
+.approval-management-risk {
+  border-radius: 999px;
+  padding: 3px 8px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.approval-management-risk.clear {
+  background: rgba(46, 160, 67, 0.12);
+  color: var(--success);
+}
+
+.approval-management-risk.risky {
+  background: rgba(229, 72, 77, 0.12);
+  color: var(--danger);
+}
+
+.approval-management-risk.unknown {
+  background: var(--panel-2);
+  color: var(--muted);
+}
+
 .approval-management-pagination {
   justify-content: center;
   margin-top: 14px;
+}
+
+.approval-management-provider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  --legacy-flex-row-gap: 7px;
+  --legacy-flex-column-gap: 7px;
+  gap: 7px;
+  width: fit-content;
+  margin: 14px auto 0;
+  color: var(--muted);
+  font-size: 12px;
+  text-decoration: none;
+}
+
+.approval-management-provider:hover {
+  color: var(--text);
+}
+
+.approval-management-provider img {
+  width: 18px;
+  height: 18px;
+  border-radius: 4px;
 }
 
 .approval-confirmation dl {
@@ -2593,6 +2675,11 @@ html[data-theme='dark'] .explorer-link-icon {
 
   .approval-management-record-side {
     width: 100%;
+  }
+
+  .approval-management-filters {
+    align-items: stretch;
+    grid-template-columns: 1fr;
   }
 
   .approval-management-toolbar [role='group'] {

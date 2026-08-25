@@ -1,30 +1,31 @@
 import type { Hex } from 'viem';
-import { ZERO_ADDRESS } from '../../../config/chains';
-import { createPublicReadClient } from '../../../domains/rpc/public-read-client';
-import { readMulticall } from '../../../domains/rpc/read-multicall';
-import type { Address, Token } from '../../../domains/routefi/types';
+import { ZERO_ADDRESS } from '../../config/chains';
+import { createPublicReadClient } from '../../domains/rpc/public-read-client';
+import { readMulticall } from '../../domains/rpc/read-multicall';
+import type { Address, Token } from '../../domains/routefi/types';
 import {
   decodeErc20AllowanceResult,
   encodeErc20AllowanceCall,
-} from '../../../domains/wallet/allowance';
+} from '../../domains/wallet/allowance';
 import {
   loadApprovalSpenderRegistry,
   type ApprovalSpenderDescriptor,
-} from '../../../domains/wallet/approval-spender-registry';
-import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
-import { getCustomTokens } from '../../../domains/tokens/custom-tokens';
-import { initialTokenList } from '../page/swap-selection-helpers';
+} from '../../domains/wallet/approval-spender-registry';
+import { buildTokenRegistry } from '../../domains/tokens/token-registry';
+import { getCustomTokens } from '../../domains/tokens/custom-tokens';
+import type {
+  ApprovalAllowanceRecord,
+  ExternalApprovalCandidate,
+  ExternalApprovalVerification,
+} from './approval-management-model';
+import { buildApprovalRecordKey } from './approval-management-model';
+import { initialTokenList } from '../swap/page/swap-selection-helpers';
 import {
   loadSwapTokenList,
   refreshSwapTokenList,
-} from '../page/swap-token-list-runtime';
+} from '../swap/page/swap-token-list-runtime';
 
-export interface ApprovalAllowanceRecord {
-  key: string;
-  token: Token;
-  spender: ApprovalSpenderDescriptor;
-  allowance: bigint;
-}
+export type { ApprovalAllowanceRecord } from './approval-management-model';
 
 export interface ApprovalScanResult {
   records: ApprovalAllowanceRecord[];
@@ -109,7 +110,7 @@ function buildMatrix(
   spenders: ApprovalSpenderDescriptor[],
 ): MatrixItem[] {
   return tokens.flatMap((token) => spenders.map((spender) => ({
-    key: `${tokenKey(token)}:${spender.address.toLowerCase()}`,
+    key: buildApprovalRecordKey(token.chainId, token.address, spender.address),
     token,
     spender,
     callData: encodeErc20AllowanceCall(account, spender.address),
@@ -193,7 +194,14 @@ export async function scanApprovalAllowances(input: {
   return {
     records: rows.flatMap(({ item, allowance }) => (
       allowance !== undefined && allowance > 0n
-        ? [{ key: item.key, token: item.token, spender: item.spender, allowance }]
+        ? [{
+          key: item.key,
+          token: item.token,
+          spender: item.spender,
+          allowance,
+          source: 'builtin' as const,
+          risk: item.spender.trustLevel === 'musk-official' ? 'clear' as const : 'unknown' as const,
+        }]
         : []
     )),
     failedCount: rows.filter((row) => row.allowance === undefined).length,
@@ -201,6 +209,31 @@ export async function scanApprovalAllowances(input: {
     invalidSpenderCount: validation.invalidCount,
     spenderValidationFailedCount: validation.failedCount,
   };
+}
+
+export async function verifyExternalApprovalCandidates(input: {
+  chainId: number;
+  account: Address;
+  candidates: readonly ExternalApprovalCandidate[];
+  isActive?: () => boolean;
+}): Promise<Map<string, ExternalApprovalVerification>> {
+  const isActive = input.isActive ?? (() => true);
+  const items: MatrixItem[] = input.candidates.map((candidate) => ({
+    key: candidate.key,
+    token: candidate.token,
+    spender: candidate.spender,
+    callData: encodeErc20AllowanceCall(input.account, candidate.spender.address),
+  }));
+  const rows = await readBatchWithSplit(input.chainId, items, isActive);
+  if (!isActive()) return new Map();
+  return new Map(rows.map(({ item, allowance }) => [
+    item.key,
+    allowance === undefined
+      ? { status: 'failed' as const }
+      : allowance > 0n
+        ? { status: 'ready' as const, allowance }
+        : { status: 'zero' as const, allowance: 0n },
+  ]));
 }
 
 export function mergeApprovalTokens(current: Token[], refreshed: Token[]): {

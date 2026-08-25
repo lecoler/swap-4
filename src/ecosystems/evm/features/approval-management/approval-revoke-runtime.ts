@@ -1,23 +1,23 @@
 import { getAddress, type Hex } from 'viem';
-import { t } from '../../../../../shared/i18n';
-import type { TradeRecord } from '../../../domains/history/trade-history';
-import { createPublicReadClient } from '../../../domains/rpc/public-read-client';
-import type { Address } from '../../../domains/routefi/types';
+import { t } from '../../../../shared/i18n';
+import type { TradeRecord } from '../../domains/history/trade-history';
+import { createPublicReadClient } from '../../domains/rpc/public-read-client';
+import type { Address } from '../../domains/routefi/types';
 import {
   notifyTxFailed,
   notifyTxSubmitted,
   notifyTxSuccess,
-} from '../../../domains/tx/tx-notifications';
-import { readErc20Allowance } from '../../../domains/wallet/allowance';
-import type { ApprovalSpenderDescriptor } from '../../../domains/wallet/approval-spender-registry';
-import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
+} from '../../domains/tx/tx-notifications';
+import { readErc20Allowance } from '../../domains/wallet/allowance';
+import type { ApprovalSpenderDescriptor } from '../../domains/wallet/approval-spender-registry';
+import type { GasSpeedOverrides } from '../../domains/wallet/gas-overrides';
 import {
   markSwapAllowanceSnapshotStale,
   writeSwapAllowanceSnapshot,
   writeSwapAllowanceUnknown,
-} from '../../../domains/wallet/swap-allowance-snapshot';
-import { submitErc20ApprovalAmount, waitForSubmittedTxReceipt } from '../../../domains/wallet/transactions';
-import type { WalletState } from '../../../domains/wallet/wallet-types';
+} from '../../domains/wallet/swap-allowance-snapshot';
+import { submitErc20ApprovalAmount, waitForSubmittedTxReceipt } from '../../domains/wallet/transactions';
+import type { WalletState } from '../../domains/wallet/wallet-types';
 import {
   readPendingApprovalRevocations,
   removePendingApprovalRevocation,
@@ -52,6 +52,7 @@ export async function revokeApproval(input: {
   spender: Address;
   expectedAllowance: bigint;
   registry: ApprovalSpenderDescriptor[];
+  allowUnregisteredSpender?: boolean;
   gasOverrides?: GasSpeedOverrides;
   onTradeRecorded?: (record: TradeRecord) => void;
 }): Promise<RevokeApprovalResult> {
@@ -64,12 +65,15 @@ export async function revokeApproval(input: {
   ))) {
     throw new Error('APPROVAL_REVOKE_PENDING');
   }
-  if (!matchesRegistry(spender, input.registry)) throw new Error('APPROVAL_SPENDER_NOT_REGISTERED');
-  const [tokenCode, spenderCode] = await Promise.all([
-    bytecode(input.chainId, token),
-    bytecode(input.chainId, spender),
-  ]);
-  if (tokenCode === '0x' || spenderCode === '0x') throw new Error('APPROVAL_CONTRACT_CODE_MISSING');
+  const registeredSpender = matchesRegistry(spender, input.registry);
+  if (!registeredSpender && !input.allowUnregisteredSpender) {
+    throw new Error('APPROVAL_SPENDER_NOT_REGISTERED');
+  }
+  const tokenCode = await bytecode(input.chainId, token);
+  if (tokenCode === '0x') throw new Error('APPROVAL_CONTRACT_CODE_MISSING');
+  if (registeredSpender && await bytecode(input.chainId, spender) === '0x') {
+    throw new Error('APPROVAL_CONTRACT_CODE_MISSING');
+  }
 
   const allowance = await readErc20Allowance({
     chainId: input.chainId,

@@ -43,6 +43,7 @@ const ALLOWED_DYNAMIC_CALLS = [
   /^t\(item\.labelKey\)$/,
   /^t\(item\.descriptionKey\)$/,
   /^t\(spec\.messageKey\)$/,
+  /^t\(messageKey\)$/,
   /^t\(props\.loading \? RISK_INDICATOR_LABELS\.loading : 'No third-party risk data'\)$/,
   /^t\(statusKey\[/,
   /^t\(WALLET_LAUNCH_GUIDANCE\[/,

@@ -191,7 +191,7 @@ const loadTokenSelector = () => {
 };
 const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
 const loadSwapSettingsDialog = () => import('../../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
-const loadApprovalManagementDialog = () => import('../approval-management/ApprovalManagementDialog')
+const loadApprovalManagementDialog = () => import('../../approval-management/ApprovalManagementDialog')
   .then((module) => module.ApprovalManagementDialog);
 const loadSwapChartDialog = () => import('../../../components/SwapChartDialog').then((module) => module.SwapChartDialog);
 const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').then((module) => module.TokenRiskDialog);

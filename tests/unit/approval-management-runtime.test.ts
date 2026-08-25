@@ -2,7 +2,7 @@ import { encodeFunctionResult, erc20Abi } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { ApprovalSpenderDescriptor } from '../../src/ecosystems/evm/domains/wallet/approval-spender-registry';
-import { scanApprovalAllowances } from '../../src/ecosystems/evm/features/swap/approval-management/approval-management-runtime';
+import { scanApprovalAllowances } from '../../src/ecosystems/evm/features/approval-management/approval-management-runtime';
 
 const readMulticallMock = vi.hoisted(() => vi.fn());
 const requestMock = vi.hoisted(() => vi.fn(async () => '0x01'));
@@ -19,6 +19,7 @@ const account = '0x1111111111111111111111111111111111111111' as const;
 const spender: ApprovalSpenderDescriptor = {
   chainId: 56,
   address: '0x2222222222222222222222222222222222222222',
+  trustLevel: 'musk-official',
   roles: [{ scope: 'swap', kind: 'routefi-swap-executor', label: 'RouteFi' }],
 };
 const tokens: Token[] = [
@@ -63,6 +64,12 @@ describe('approval management allowance scan', () => {
     expect(readMulticallMock).toHaveBeenCalledTimes(3);
     expect(result.failedCount).toBe(0);
     expect(result.records).toHaveLength(1);
-    expect(result.records[0]).toMatchObject({ token: tokens[1], spender, allowance: 5n });
+    expect(result.records[0]).toMatchObject({
+      token: tokens[1],
+      spender,
+      allowance: 5n,
+      source: 'builtin',
+      risk: 'clear',
+    });
   });
 });
