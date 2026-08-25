@@ -2443,7 +2443,7 @@ export function SwapPage(props: SwapPageProps) {
           gasSavingEnabled={atomicApprovalBatchEligible}
           error={quoteBlockingMessage
             ? ''
-            : error || (import.meta.env.DEV && quoteContextCurrent ? quoteResult?.developmentDiagnostic : '')}
+            : error}
           quoteBlockingMessage={quoteBlockingMessage}
           balanceReady={balanceReady}
           protectionBlockedMessage={accountProtectionBlockedMessage}

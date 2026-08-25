@@ -47,10 +47,6 @@ import type {
 import { BSC_UNIFIED_V7_PROFILE, isBscUnifiedV7Chain } from '../../chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
 import { hashUnifiedV7RouteLegs } from './route-hash';
-import type {
-  UnifiedV7DiscardedQuoteComparison,
-  UnifiedV7QuoteCandidateSource,
-} from './development-diagnostic';
 
 const QUOTE_GAS = 100_000_000n;
 const BEST_REDISCOVERY_INTERVAL_MS = 30_000;
@@ -332,69 +328,6 @@ function executionPlan(
     : (plan as UnifiedExactOutputPlan).executionPlan;
 }
 
-function routeHashFor(
-  side: QuoteRequestContext['quoteSide'],
-  plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
-): `0x${string}` {
-  return executionPlan(side, plan).mainRoute.routeHash;
-}
-
-interface UnifiedV7QuoteCandidate {
-  source: UnifiedV7QuoteCandidateSource;
-  plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
-}
-
-const CACHED_ROUTE_SOURCE = 0;
-const LATEST_CONTRACT_QUOTE_SOURCE = 1;
-const CACHED_ROUTE_CHANGED_SOURCE = 2;
-const CACHED_ROUTE_SLIPPAGE_SOURCE = 3;
-
-export function selectPreferredUnifiedV7Plan(
-  side: QuoteRequestContext['quoteSide'],
-  cachedPlan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
-  discoveredPlan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
-): UnifiedExecutionPlan | UnifiedExactOutputPlan {
-  if (side === 'exactIn') {
-    return (discoveredPlan as UnifiedExecutionPlan).expectedUserAmountOut
-      > (cachedPlan as UnifiedExecutionPlan).expectedUserAmountOut
-      ? discoveredPlan
-      : cachedPlan;
-  }
-  return (discoveredPlan as UnifiedExactOutputPlan).requiredAmountIn
-    < (cachedPlan as UnifiedExactOutputPlan).requiredAmountIn
-    ? discoveredPlan
-    : cachedPlan;
-}
-
-function selectPreferredUnifiedV7Candidate(
-  context: QuoteRequestContext,
-  left: UnifiedV7QuoteCandidate,
-  right: UnifiedV7QuoteCandidate,
-  developmentComparisons: UnifiedV7DiscardedQuoteComparison[],
-  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
-): UnifiedExecutionPlan | UnifiedExactOutputPlan {
-  const side = context.quoteSide;
-  const selectedPlan = selectPreferredUnifiedV7Plan(side, left.plan, right.plan);
-  if (import.meta.env.DEV) {
-    const selected = selectedPlan === left.plan ? left : right;
-    const discarded = selectedPlan === left.plan ? right : left;
-    developmentComparisons.push({
-      side,
-      selected,
-      discarded,
-      request,
-      inputToken: context.inputToken,
-      outputToken: context.outputToken,
-      tokenSymbols: Object.fromEntries([
-        ...getCommonTokens(context.chainId),
-        context.inputToken,
-        context.outputToken,
-      ].map((token) => [token.address.toLowerCase(), token.symbol])),
-    });
-  }
-  return selectedPlan;
-}
-
 function assertQuoteRequestActive(
   options: QuoteRequestOptions,
   request: UnifiedRouteCacheRequest,
@@ -451,7 +384,6 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     const request = requestFor(context);
     const identity = identityFor(context, mode);
     const cacheRequest = beginUnifiedRouteCacheRequest(identity);
-    const developmentComparisons: UnifiedV7DiscardedQuoteComparison[] = [];
     const cached = await getUnifiedRouteCache(identity);
     assertQuoteRequestActive(options, cacheRequest);
     let plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
@@ -461,24 +393,6 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
         plan = await refreshCached(context, mode, request, cached.plan);
         assertQuoteRequestActive(options, cacheRequest);
         assertPlan(context, plan);
-        if (routeHashFor(context.quoteSide, plan).toLowerCase() !== cached.routeHash.toLowerCase()) {
-          try {
-            const discovered = await discover(context, mode, request);
-            assertQuoteRequestActive(options, cacheRequest);
-            assertPlan(context, discovered);
-            plan = selectPreferredUnifiedV7Candidate(
-              context,
-              { source: CACHED_ROUTE_CHANGED_SOURCE, plan },
-              { source: LATEST_CONTRACT_QUOTE_SOURCE, plan: discovered },
-              developmentComparisons,
-              request,
-            );
-            bestDiscoveredAt = Date.now();
-          } catch {
-            // quoteCached 已返回有效候选时，best discovery 单独失败不应使整次报价失败。
-            assertQuoteRequestActive(options, cacheRequest);
-          }
-        }
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         if (!shouldRediscoverUnifiedV7Route(mode, reason)) throw error;
@@ -488,45 +402,6 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
         plan = await discover(context, mode, request);
         assertQuoteRequestActive(options, cacheRequest);
         bestDiscoveredAt = Date.now();
-      }
-    } else if (cached) {
-      // 周期 best discovery 不能无条件覆盖仍可执行的固定路线。V7 在部分金额区间
-      // 会返回一个产出更低的“best”候选；同区块、同金额并行复算旧路线后只接受
-      // 经济结果更好的 plan。旧路线失效时仍自然切换到新发现路线。
-      const rediscoveredAt = Date.now();
-      const [cachedOutcome, discoveredOutcome] = await Promise.allSettled([
-        refreshCached(context, mode, request, cached.plan).then((candidate) => {
-          assertPlan(context, candidate);
-          return candidate;
-        }),
-        discover(context, mode, request).then((candidate) => {
-          assertPlan(context, candidate);
-          return candidate;
-        }),
-      ]);
-      assertQuoteRequestActive(options, cacheRequest);
-      bestDiscoveredAt = rediscoveredAt;
-      if (cachedOutcome.status === 'fulfilled' && discoveredOutcome.status === 'fulfilled') {
-        plan = selectPreferredUnifiedV7Candidate(
-          context,
-          { source: CACHED_ROUTE_SOURCE, plan: cachedOutcome.value },
-          { source: LATEST_CONTRACT_QUOTE_SOURCE, plan: discoveredOutcome.value },
-          developmentComparisons,
-          request,
-        );
-      } else if (cachedOutcome.status === 'fulfilled') {
-        plan = cachedOutcome.value;
-      } else if (discoveredOutcome.status === 'fulfilled') {
-        plan = discoveredOutcome.value;
-      } else {
-        const cachedReason = cachedOutcome.reason instanceof Error
-          ? cachedOutcome.reason.message
-          : String(cachedOutcome.reason);
-        if (shouldRediscoverUnifiedV7Route(mode, cachedReason)) {
-          await deleteUnifiedRouteCache(identity, { request: cacheRequest });
-          assertQuoteRequestActive(options, cacheRequest);
-        }
-        throw discoveredOutcome.reason;
       }
     } else {
       plan = await discover(context, mode, request);
@@ -541,29 +416,9 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       && currentExecution.mainRoute.legs.some((leg) => leg.venueKey.toLowerCase() === FST_SWAP_VENUE_KEY)
     ) {
       const protectedRequest = { ...request, slippageBps: 1000 };
-      const previousPlan = plan;
-      plan = await refreshCached(context, mode, protectedRequest, previousPlan);
+      plan = await refreshCached(context, mode, protectedRequest, plan);
       assertQuoteRequestActive(options, cacheRequest);
       assertPlan(context, plan);
-      if (routeHashFor(context.quoteSide, plan).toLowerCase()
-        !== routeHashFor(context.quoteSide, previousPlan).toLowerCase()) {
-        try {
-          const discovered = await discover(context, mode, protectedRequest);
-          assertQuoteRequestActive(options, cacheRequest);
-          assertPlan(context, discovered);
-          plan = selectPreferredUnifiedV7Candidate(
-            context,
-            { source: CACHED_ROUTE_SLIPPAGE_SOURCE, plan },
-            { source: LATEST_CONTRACT_QUOTE_SOURCE, plan: discovered },
-            developmentComparisons,
-            protectedRequest,
-          );
-          bestDiscoveredAt = Date.now();
-        } catch {
-          // 保护滑点下的固定路线候选有效时，best discovery 失败只省略经济性对比。
-          assertQuoteRequestActive(options, cacheRequest);
-        }
-      }
       Object.assign(request, protectedRequest);
     }
     const execution = executionPlan(context.quoteSide, plan);
@@ -585,33 +440,6 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     }, { request: cacheRequest });
     if (cacheWrite !== 'committed') throw new DOMException('Aborted', 'AbortError');
     assertQuoteRequestActive(options, cacheRequest);
-    if (import.meta.env.DEV) {
-      const {
-        buildUnifiedV7DiscardedQuoteDiagnostic,
-        recheckUnifiedV7DiscardedQuoteComparisons,
-        retainUnifiedV7DevelopmentDiagnostic,
-      } = await import('./development-diagnostic');
-      await recheckUnifiedV7DiscardedQuoteComparisons(
-        developmentComparisons,
-        async (comparison) => {
-          const rechecked = await refreshCached(
-            context,
-            mode,
-            comparison.request,
-            comparison.discarded.plan,
-          );
-          assertQuoteRequestActive(options, cacheRequest);
-          assertPlan(context, rechecked);
-          return rechecked;
-        },
-      );
-      assertQuoteRequestActive(options, cacheRequest);
-      const nextDiagnostic = developmentComparisons
-        .map(buildUnifiedV7DiscardedQuoteDiagnostic)
-        .filter((message): message is string => Boolean(message))
-        .join('\n\n') || undefined;
-      retainUnifiedV7DevelopmentDiagnostic(cacheRequest.key, nextDiagnostic);
-    }
     const result = buildResult(
       context,
       options.requestKey,

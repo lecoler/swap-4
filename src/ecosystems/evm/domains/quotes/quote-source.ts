@@ -76,8 +76,6 @@ export interface QuoteResult {
   previewRequest?: PreviewRequest;
   preview?: PreviewQuote;
   internalDetails?: InternalQuoteDetails;
-  /** 仅供开发环境展示被经济性比较淘汰的 Unified 报价，不参与交易状态。 */
-  developmentDiagnostic?: string;
   raw: unknown;
 }
 

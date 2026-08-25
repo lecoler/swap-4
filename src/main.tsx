@@ -24,12 +24,6 @@ const startupBridge = (
 ).__MUSKSWAP_STARTUP__;
 const root = document.getElementById('app');
 
-if (import.meta.env.DEV) {
-  void import('./ecosystems/evm/features/swap/components/development-quote-diagnostic-ui')
-    .then(({ installUnifiedV7DevelopmentDiagnosticUi }) => installUnifiedV7DevelopmentDiagnosticUi())
-    .catch(() => undefined);
-}
-
 if (!root) {
   throw new Error('Missing #app mount node');
 }

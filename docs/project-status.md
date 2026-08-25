@@ -19,15 +19,13 @@
   `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b`，旧 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 30 秒 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
-  A→B 到 B→A 的反推，也不从其他币对借用路线。30 秒重发现时会按当前金额并行复算缓存路线和 V7
-  新发现路线：Exact Input 只采用预估接收更多的一方，Exact Output 只采用所需支付更少的一方；缓存路线
-  已失效时才直接切换到新路线，避免合约返回的较差 `best` 无条件覆盖仍可执行的优质路线。
+  A→B 到 B→A 的反推，也不从其他币对借用路线。30 秒窗口内按当前金额刷新缓存路线；达到重发现周期后
+  直接采用通过完整 plan 校验的最新 V7 discovery 结果，不并行复算缓存路线，也不再比较两条路线的经济性。
   同 Route key 已增加 generation、AbortSignal 复核和串行 writer；迟到报价不能删除或覆盖当前 Route。
-  `quoteCachedExact*` 返回不同 routeHash 时只作为新候选重新参与经济性比较。TokenPriceLens 仍可读取交易 Route，
+  `quoteCachedExact*` 返回的有效 plan 经校验后直接更新当前 Route，不因 routeHash 变化追加 best discovery。
+  TokenPriceLens 仍可读取交易 Route，
   但只能填充空缓存或更新自身来源，不能覆盖交易来源；交易使用其 Route 前会按当前金额固定路线重询价并提升为交易来源。
-  开发环境会在交易按钮下方复用错误框展示被丢弃候选的来源（缓存路径报价或最新合约方报价）、币符路径、逐跳完整池地址、
-  合约返回报价数量与固定该路径重新询价得到的实际复查数量；提示可手动关闭，同一 Route identity 的正常周期刷新会保留上一条诊断，新诊断覆盖旧诊断，
-  手动关闭后相同内容不再弹出，身份变化时重置。生产构建不包含诊断组件、文案或状态逻辑，且诊断不参与 CTA 或交易状态。
+  缓存 Route 与最新 Route 的经济性比较及开发环境丢弃路径诊断均已移除。
   周期报价任务只随 chain、交易模式或 quote identity 变化而替换；readiness 使用独立即时任务且明确跳过报价，
   quote 结果、动态滑点和 allowance 状态变化不会重建周期任务。周期报价严格在上一次请求完成后按链间隔继续；
   同一 quote identity 仍有硬有效预览时，后台刷新不显示“报价确认中”，只在首次、身份变化或硬过期时显示加载态。

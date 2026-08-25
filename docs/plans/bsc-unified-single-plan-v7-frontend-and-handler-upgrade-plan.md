@@ -107,9 +107,9 @@ src/ecosystems/evm/domains/unified/
 - 缓存 key 至少包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor、交易模式、Exact Input/Output、tokenIn、tokenOut。
 - 各链独立配额、淘汰、single-flight、pending 合并和写入调度。
 - 固定路线失败采用方案 B：仅删除当前 Unified 身份下的对应 Route，随后重新执行 V7 best discovery；不得清除其他链或旧体系缓存。
-- 保留现有 100ms 金额触发、30 秒 best 重发现、cached route 高频刷新、latest-wins 和 Seed 优先级。用户改动金额后会静默触发新金额报价：30 秒窗口内使用当前缓存路线重算预估数量，达到窗口边界后按当前金额并行执行缓存路线固定询价与完整 best discovery；两者均有效时，Exact Input 只采用 `expectedUserAmountOut` 更高者，Exact Output 只采用 `requiredAmountIn` 更低者，相同则保留缓存路线。缓存路线失效才直接切换新发现路线，不允许 V7 较差的 `best` 无条件覆盖仍可执行的优质路线；不会因每次按键都重新枚举路径。
+- 保留现有 100ms 金额触发、30 秒 best 重发现、cached route 高频刷新、latest-wins 和 Seed 优先级。用户改动金额后会静默触发新金额报价：30 秒窗口内使用当前缓存路线重算预估数量，达到窗口边界后执行完整 best discovery，并直接采用通过完整 plan 校验的最新 V7 结果；不并行复算缓存路线，也不比较缓存与最新路线的经济性。不会因每次按键都重新枚举路径。
 - Unified Route 缓存只按 `chainId + protocol/profile/adapter revision + QuoteFacade + Executor + mode + quoteSide + tokenIn + tokenOut` 精确命中，不进行 A→B 到 B→A 的反推，也不跨币对借用路线；金额不属于 Route 身份，当前金额始终通过固定路线重新询价。
-- 同一 Route key 的交易报价使用单调 generation、AbortSignal 复核和串行 writer；RPC 返回、缓存删除与写入均执行 latest-wins，迟到请求不得改写或删除新请求的 Route。`quoteCachedExact*` 返回不同 `routeHash` 时只视为新候选，必须与当前金额的 V7 best 结果按 Exact Input 产出或 Exact Output 所需输入比较后再决定缓存归属。
+- 同一 Route key 的交易报价使用单调 generation、AbortSignal 复核和串行 writer；RPC 返回、缓存删除与写入均执行 latest-wins，迟到请求不得改写或删除新请求的 Route。`quoteCachedExact*` 返回的有效 plan 经完整校验后可更新当前 Route，不因 routeHash 变化追加 best discovery。
 - BSC Unified 的轮询刷新必须通过 V7 quote source；禁止复用旧 RouteFi `buildRouteFiAmountRefreshPlan`。本条已通过浏览器实测修复。
 
 ### 4.3 报价与价格请求
@@ -117,7 +117,7 @@ src/ecosystems/evm/domains/unified/
 - Swap 报价、TokenPriceLens 和 Gas Price 继续是互不阻断的独立 RPC 任务。
 - 显式 `batch:false`，不改成 Multicall 或 JSON-RPC batch。
 - Unified 报价、辅助合约和真实账户模拟统一使用 `domains/unified/core/rpc-client.ts`，拥有独立 client、能力冷却和调用入口；不得 import、读写或复用旧 RouteFi quote/simulation client 的状态。
-- TokenPriceLens 返回的可复用 V7 route/plan 可写入同一 Unified、链隔离的 Route 缓存；写入前必须经过同一 Profile、端点和路线校验，且只允许填充空缓存或更新 `price-lens` 来源，不能覆盖 `trade` 来源。交易采用 PriceLens 路线时先按当前金额执行固定路线重询价，成功后再写为 `trade`。开发环境的候选经济性比较若丢弃较差 Route，复用交易按钮下方错误框只展示被丢弃候选的来源（缓存路径报价或最新合约方报价）、币符路径、逐跳完整池地址、合约 best/candidate 返回的报价数量，以及用该候选 plan 立即调用 `quoteCachedExact*` 得到的固定路径实际复查报价；不展示采用路线、routeHash、raw、协议/venue/fee/adapter、请求量或差值。复查失败或返回不同 routeHash 时明确标记复查失败，且不得影响生产报价选择、缓存或交易。提示提供手动关闭按钮。同一 Route identity 的周期刷新保留上一条诊断，新诊断覆盖旧诊断；手动关闭后相同内容不再弹出，不同诊断仍可展示，身份变化时重置。生产环境不包含或展示诊断组件、复查 RPC、文案及状态逻辑，且该信息不进入 CTA 或交易错误状态。
+- TokenPriceLens 返回的可复用 V7 route/plan 可写入同一 Unified、链隔离的 Route 缓存；写入前必须经过同一 Profile、端点和路线校验，且只允许填充空缓存或更新 `price-lens` 来源，不能覆盖 `trade` 来源。交易采用 PriceLens 路线时先按当前金额执行固定路线重询价，成功后再写为 `trade`。
 
 ## 5. 辅助合约最终设计与部署
 
@@ -288,12 +288,6 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接收框。
 切换 r6 QuoteFacade `0x545643abC0c34000862F1Eb16767cD09C3E5B247` 后再次运行同一门禁，四类样例均返回
 `NO_INTERNAL_EXACT_OUT`。前端暂不擅自撤销已冻结的开放规则，也不回退上一 QuoteFacade；该项作为当前合约行为回归等待合约方处理。
-
-QQQB `0x205812CdBed920aFf76C6580abD681a46D11efc7` → `0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a`
-的固定区块探针确认：前端缓存没有反推或跨币对复用；较小金额时 V7 返回 QQQB→USDT→目标币，
-`1000 QQQB` 时 V7 fresh best 返回 QQQB→WBNB→USDT→目标币，且原二段缓存路线在该金额已不可执行，
-因此该三段路线属于合约真实寻路结果。另有金额区间同时出现“缓存二段仍有效、fresh best 三段产出更低”，
-现已由同金额竞争选择保留产出更高的缓存路线。
 
 ### 8.3 浏览器验收
 

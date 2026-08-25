@@ -11,33 +11,6 @@ const token: Token = {
 };
 
 describe('SwapPanel', () => {
-  it('shows a development quote diagnostic in the existing submit error box without blocking trading', async () => {
-    render(
-      <SwapPanel
-        chainId={56}
-        tokenIn={token}
-        tokenOut={token}
-        payAmount="1"
-        payBalance="2"
-        receiveAmount="1"
-        walletConnected
-        quoteAction={{ status: 'ready' }}
-        error="[Unified 开发诊断] 已丢弃非最优报价"
-        onPayAmount={vi.fn()}
-        onReceiveAmount={vi.fn()}
-        onSelectPayToken={vi.fn()}
-        onSelectReceiveToken={vi.fn()}
-        onSwitchTokens={vi.fn()}
-        onSettings={vi.fn()}
-        onQuickAmount={vi.fn()}
-        onSubmit={vi.fn()}
-      />,
-    );
-
-    expect((await screen.findByRole('alert')).textContent).toContain('已丢弃非最优报价');
-    expect((await screen.findByRole('button', { name: '交易' }) as HTMLButtonElement).disabled).toBe(false);
-  });
-
   it('keeps the explicit manual-fallback slippage label ahead of warning copy', async () => {
     render(
       <SwapPanel
