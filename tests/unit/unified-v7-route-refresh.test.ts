@@ -11,6 +11,7 @@ import {
   buildUnifiedV7DiscardedQuoteDiagnostic,
   clearUnifiedV7DevelopmentDiagnosticForTests,
   dismissUnifiedV7DevelopmentDiagnostic,
+  recheckUnifiedV7DiscardedQuoteComparisons,
   retainUnifiedV7DevelopmentDiagnostic,
 } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/development-diagnostic';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
@@ -182,28 +183,35 @@ describe('Unified V7 route refresh fallback', () => {
       .not.toBe(cached);
   });
 
-  it('builds a detailed development diagnostic when a worse route is discarded', () => {
-    const leg = {
+  it('builds a focused development diagnostic and rechecks the discarded route', async () => {
+    const middleToken = '0x5555555555555555555555555555555555555555' as const;
+    const firstLeg = {
       protocolType: 1,
       venueKey: `0x${'c'.repeat(64)}`,
       adapter: '0x3333333333333333333333333333333333333333',
       tokenIn: '0x1111111111111111111111111111111111111111',
-      tokenOut: '0x2222222222222222222222222222222222222222',
+      tokenOut: middleToken,
       pool: '0x4444444444444444444444444444444444444444',
       fee: 2500,
       adapterData: '0x',
       poolHops: 1,
     } as const;
+    const secondLeg = {
+      ...firstLeg,
+      tokenIn: middleToken,
+      tokenOut: '0x2222222222222222222222222222222222222222',
+      pool: '0x6666666666666666666666666666666666666666',
+    } as const;
     const selected = {
       ...exactInputPlan(5_464n),
-      mainRoute: { routeHash: `0x${'a'.repeat(64)}`, legs: [leg], poolHopCount: 1 },
+      mainRoute: { routeHash: `0x${'a'.repeat(64)}`, legs: [firstLeg, secondLeg], poolHopCount: 2 },
     } as UnifiedExecutionPlan;
     const discarded = {
       ...exactInputPlan(320n),
-      mainRoute: { routeHash: `0x${'b'.repeat(64)}`, legs: [leg], poolHopCount: 1 },
+      mainRoute: { routeHash: `0x${'b'.repeat(64)}`, legs: [firstLeg, secondLeg], poolHopCount: 2 },
     } as UnifiedExecutionPlan;
 
-    const diagnostic = buildUnifiedV7DiscardedQuoteDiagnostic({
+    const comparison: Parameters<typeof buildUnifiedV7DiscardedQuoteDiagnostic>[0] = {
       side: 'exactIn',
       selected: { label: '缓存固定路径', plan: selected },
       discarded: { label: 'V7 best discovery', plan: discarded },
@@ -217,24 +225,30 @@ describe('Unified V7 route refresh fallback', () => {
         symbol: 'USDT',
         decimals: 3,
       },
+      tokenSymbols: { [middleToken.toLowerCase()]: 'WBNB' },
       request: {
         tokenIn: '0x1111111111111111111111111111111111111111',
         tokenOut: '0x2222222222222222222222222222222222222222',
         amountIn: 1_000_000_000_000_000_000n,
         slippageBps: 100,
       },
-    });
+    };
+    await recheckUnifiedV7DiscardedQuoteComparisons(
+      [comparison],
+      async () => ({ ...discarded, expectedUserAmountOut: 310n }),
+    );
+    const diagnostic = buildUnifiedV7DiscardedQuoteDiagnostic(comparison);
 
     expect(diagnostic).toContain('已丢弃非最优报价');
-    expect(diagnostic).toContain('请求=1 BNB');
-    expect(diagnostic).toContain('预估到账=5.464 USDT');
-    expect(diagnostic).toContain('预估到账=0.32 USDT');
-    expect(diagnostic).toContain('路径=BNB(0x1111111111111111111111111111111111111111)');
-    expect(diagnostic).toContain('leg#1: BNB(');
-    expect(diagnostic).toContain('protocolType=1');
-    expect(diagnostic).toContain('pool=0x4444444444444444444444444444444444444444');
-    expect(diagnostic).toContain('raw=5464');
-    expect(diagnostic).toContain(`0x${'b'.repeat(64)}`);
+    expect(diagnostic).toContain('丢弃路径：BNB → WBNB → USDT');
+    expect(diagnostic).toContain('池子 1（BNB → WBNB）：0x4444444444444444444444444444444444444444');
+    expect(diagnostic).toContain('池子 2（WBNB → USDT）：0x6666666666666666666666666666666666666666');
+    expect(diagnostic).toContain('报价数量：0.32 USDT');
+    expect(diagnostic).toContain('实际报价数量（固定路径复查）：0.31 USDT');
+    expect(diagnostic).not.toContain('采用报价');
+    expect(diagnostic).not.toContain('routeHash');
+    expect(diagnostic).not.toContain('protocolType');
+    expect(diagnostic).not.toContain('raw=');
   });
 
   it('formats Exact Output request, payment, and difference with input/output token decimals', () => {
@@ -247,7 +261,11 @@ describe('Unified V7 route refresh fallback', () => {
     const diagnostic = buildUnifiedV7DiscardedQuoteDiagnostic({
       side: 'exactOut',
       selected: { label: '缓存固定路径', plan: selected },
-      discarded: { label: 'V7 best discovery', plan: discarded },
+      discarded: {
+        label: 'V7 best discovery',
+        plan: discarded,
+        recheck: { status: 'success', plan: exactOutputPlan(1_900_000_000_000_000_000n) },
+      },
       inputToken: {
         address: '0x1111111111111111111111111111111111111111',
         symbol: 'BNB',
@@ -258,6 +276,7 @@ describe('Unified V7 route refresh fallback', () => {
         symbol: 'USDT',
         decimals: 6,
       },
+      tokenSymbols: {},
       request: {
         tokenIn: '0x1111111111111111111111111111111111111111',
         tokenOut: '0x2222222222222222222222222222222222222222',
@@ -266,10 +285,8 @@ describe('Unified V7 route refresh fallback', () => {
       },
     });
 
-    expect(diagnostic).toContain('请求到账=1 USDT');
-    expect(diagnostic).toContain('所需支付=1.5 BNB');
-    expect(diagnostic).toContain('所需支付=2 BNB');
-    expect(diagnostic).toContain('支付差值=0.5 BNB');
+    expect(diagnostic).toContain('报价数量：2 BNB');
+    expect(diagnostic).toContain('实际报价数量（固定路径复查）：1.9 BNB');
   });
 
   it('does not report a discarded quote when both candidates use the same route', () => {
@@ -287,6 +304,7 @@ describe('Unified V7 route refresh fallback', () => {
         symbol: 'USDT',
         decimals: 3,
       },
+      tokenSymbols: {},
       request: {
         tokenIn: '0x1111111111111111111111111111111111111111',
         tokenOut: '0x2222222222222222222222222222222222222222',

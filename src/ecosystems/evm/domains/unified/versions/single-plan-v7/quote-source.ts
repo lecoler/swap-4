@@ -377,6 +377,11 @@ function selectPreferredUnifiedV7Candidate(
       request,
       inputToken: context.inputToken,
       outputToken: context.outputToken,
+      tokenSymbols: Object.fromEntries([
+        ...getCommonTokens(context.chainId),
+        context.inputToken,
+        context.outputToken,
+      ].map((token) => [token.address.toLowerCase(), token.symbol])),
     });
   }
   return selectedPlan;
@@ -575,8 +580,24 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     if (import.meta.env.DEV) {
       const {
         buildUnifiedV7DiscardedQuoteDiagnostic,
+        recheckUnifiedV7DiscardedQuoteComparisons,
         retainUnifiedV7DevelopmentDiagnostic,
       } = await import('./development-diagnostic');
+      await recheckUnifiedV7DiscardedQuoteComparisons(
+        developmentComparisons,
+        async (comparison) => {
+          const rechecked = await refreshCached(
+            context,
+            mode,
+            comparison.request,
+            comparison.discarded.plan,
+          );
+          assertQuoteRequestActive(options, cacheRequest);
+          assertPlan(context, rechecked);
+          return rechecked;
+        },
+      );
+      assertQuoteRequestActive(options, cacheRequest);
       const nextDiagnostic = developmentComparisons
         .map(buildUnifiedV7DiscardedQuoteDiagnostic)
         .filter((message): message is string => Boolean(message))

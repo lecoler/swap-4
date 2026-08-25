@@ -12,6 +12,13 @@ import type {
 export interface UnifiedV7QuoteCandidateDiagnostic {
   label: string;
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
+  recheck?: {
+    status: 'success';
+    plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
+  } | {
+    status: 'failed';
+    reason: string;
+  };
 }
 
 export interface UnifiedV7DiscardedQuoteComparison {
@@ -21,6 +28,7 @@ export interface UnifiedV7DiscardedQuoteComparison {
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest;
   inputToken: Pick<Token, 'address' | 'symbol' | 'decimals'>;
   outputToken: Pick<Token, 'address' | 'symbol' | 'decimals'>;
+  tokenSymbols: Readonly<Record<string, string>>;
 }
 
 let retainedDiagnosticContextKey = '';
@@ -99,19 +107,19 @@ function tokenLabel(
   comparison: UnifiedV7DiscardedQuoteComparison,
 ): string {
   if (address.toLowerCase() === comparison.inputToken.address.toLowerCase()) {
-    return `${comparison.inputToken.symbol}(${address})`;
+    return comparison.inputToken.symbol;
   }
   if (address.toLowerCase() === comparison.outputToken.address.toLowerCase()) {
-    return `${comparison.outputToken.symbol}(${address})`;
+    return comparison.outputToken.symbol;
   }
-  return address;
+  return comparison.tokenSymbols[address.toLowerCase()] ?? address;
 }
 
 function tokenAmount(
   raw: bigint,
   token: UnifiedV7DiscardedQuoteComparison['inputToken'],
 ): string {
-  return `${unitsToDecimal(raw.toString(), token.decimals)} ${token.symbol}（raw=${raw}，decimals=${token.decimals}）`;
+  return `${unitsToDecimal(raw.toString(), token.decimals)} ${token.symbol}`;
 }
 
 function candidateRouteDetails(
@@ -123,17 +131,60 @@ function candidateRouteDetails(
   const pathTokens = legs.length
     ? [legs[0]!.tokenIn, ...legs.map((leg) => leg.tokenOut)]
     : [comparison.inputToken.address, comparison.outputToken.address];
-  const details = [
-    `${candidate.label} routeHash=${route.routeHash}`,
-    `路径=${pathTokens.map((address) => tokenLabel(address, comparison)).join(' → ')}`,
-  ];
+  const details = [`丢弃路径：${pathTokens.map((address) => tokenLabel(address, comparison)).join(' → ')}`];
   legs.forEach((leg, index) => {
     details.push(
-      `  leg#${index + 1}: ${tokenLabel(leg.tokenIn, comparison)} → ${tokenLabel(leg.tokenOut, comparison)}; `
-      + `protocolType=${leg.protocolType}; venueKey=${leg.venueKey}; pool=${leg.pool}; fee=${leg.fee}; poolHops=${leg.poolHops}; adapter=${leg.adapter}`,
+      `池子 ${index + 1}（${tokenLabel(leg.tokenIn, comparison)} → ${tokenLabel(leg.tokenOut, comparison)}）：${leg.pool}`,
     );
   });
   return details;
+}
+
+function diagnosticAmount(
+  side: QuoteRequestContext['quoteSide'],
+  plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+): bigint {
+  return side === 'exactIn'
+    ? (plan as UnifiedExecutionPlan).expectedUserAmountOut
+    : (plan as UnifiedExactOutputPlan).requiredAmountIn;
+}
+
+function recheckedAmount(
+  comparison: UnifiedV7DiscardedQuoteComparison,
+): string {
+  const recheck = comparison.discarded.recheck;
+  if (!recheck) return '未执行';
+  if (recheck.status === 'failed') return `复查失败（${recheck.reason}）`;
+  const token = comparison.side === 'exactIn' ? comparison.outputToken : comparison.inputToken;
+  return tokenAmount(diagnosticAmount(comparison.side, recheck.plan), token);
+}
+
+function errorReason(error: unknown): string {
+  const message = error instanceof Error ? error.message : String(error);
+  return message.trim().slice(0, 120) || '未知错误';
+}
+
+export async function recheckUnifiedV7DiscardedQuoteComparisons(
+  comparisons: UnifiedV7DiscardedQuoteComparison[],
+  recheck: (
+    comparison: UnifiedV7DiscardedQuoteComparison,
+  ) => Promise<UnifiedExecutionPlan | UnifiedExactOutputPlan>,
+): Promise<void> {
+  await Promise.all(comparisons.map(async (comparison) => {
+    if (routeHashFor(comparison.side, comparison.selected.plan).toLowerCase()
+      === routeHashFor(comparison.side, comparison.discarded.plan).toLowerCase()) return;
+    try {
+      const plan = await recheck(comparison);
+      if (routeHashFor(comparison.side, plan).toLowerCase()
+        !== routeHashFor(comparison.side, comparison.discarded.plan).toLowerCase()) {
+        comparison.discarded.recheck = { status: 'failed', reason: '固定路径复查返回了不同路径' };
+        return;
+      }
+      comparison.discarded.recheck = { status: 'success', plan };
+    } catch (error) {
+      comparison.discarded.recheck = { status: 'failed', reason: errorReason(error) };
+    }
+  }));
 }
 
 export function buildUnifiedV7DiscardedQuoteDiagnostic(
@@ -149,14 +200,9 @@ export function buildUnifiedV7DiscardedQuoteDiagnostic(
     if (selectedAmount === discardedAmount || !('amountIn' in request)) return undefined;
     return [
       '[Unified 开发诊断] 已丢弃非最优报价：Exact Input',
-      `请求=${tokenAmount(request.amountIn, comparison.inputToken)}；slippageBps=${request.slippageBps}`,
-      '采用报价：',
-      ...candidateRouteDetails(selected, comparison),
-      `预估到账=${tokenAmount(selectedAmount, comparison.outputToken)}`,
-      '丢弃报价：',
       ...candidateRouteDetails(discarded, comparison),
-      `预估到账=${tokenAmount(discardedAmount, comparison.outputToken)}`,
-      `到账差值=${tokenAmount(selectedAmount - discardedAmount, comparison.outputToken)}`,
+      `报价数量：${tokenAmount(discardedAmount, comparison.outputToken)}`,
+      `实际报价数量（固定路径复查）：${recheckedAmount(comparison)}`,
     ].join('\n');
   }
   const selectedAmount = (selected.plan as UnifiedExactOutputPlan).requiredAmountIn;
@@ -164,13 +210,8 @@ export function buildUnifiedV7DiscardedQuoteDiagnostic(
   if (selectedAmount === discardedAmount || !('amountOut' in request)) return undefined;
   return [
     '[Unified 开发诊断] 已丢弃非最优报价：Exact Output',
-    `请求到账=${tokenAmount(request.amountOut, comparison.outputToken)}；slippageBps=${request.slippageBps}`,
-    '采用报价：',
-    ...candidateRouteDetails(selected, comparison),
-    `所需支付=${tokenAmount(selectedAmount, comparison.inputToken)}`,
-    '丢弃报价：',
     ...candidateRouteDetails(discarded, comparison),
-    `所需支付=${tokenAmount(discardedAmount, comparison.inputToken)}`,
-    `支付差值=${tokenAmount(discardedAmount - selectedAmount, comparison.inputToken)}`,
+    `报价数量：${tokenAmount(discardedAmount, comparison.inputToken)}`,
+    `实际报价数量（固定路径复查）：${recheckedAmount(comparison)}`,
   ].join('\n');
 }
