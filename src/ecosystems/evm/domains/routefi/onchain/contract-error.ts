@@ -2,26 +2,15 @@ import { decodeErrorResult, type Hex } from 'viem';
 
 import { t } from '../../../../../shared/i18n';
 
-export type RouteFiContractErrorAction =
-  | 'refresh_quote'
-  | 'check_allowance'
-  | 'change_pair'
-  | 'use_exact_input'
-  | 'retry_later'
-  | 'do_not_retry'
-  | 'report_config';
-
 export interface RouteFiContractErrorResolution {
   code?: string
   message: string
-  action: RouteFiContractErrorAction
   rawReason?: string
   selector?: `0x${string}`
 }
 
 interface ContractErrorSpec {
   messageKey: string
-  action: RouteFiContractErrorAction
 }
 
 const STANDARD_ERROR_ABI = [
@@ -170,323 +159,244 @@ const HASHED_QUOTE_REASONS: Record<string, string> = {
 const CONTRACT_ERROR_SPECS = {
   NO_ROUTE: {
     messageKey: 'No usable liquidity is available.',
-    action: 'change_pair',
   },
   ZERO_RESERVES: {
     messageKey: 'The selected route no longer has enough liquidity. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   QUOTE_FAILED: {
     messageKey: 'The current route quote failed. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   CUSTOM_ROUTER_DISABLED: {
     messageKey: 'The current trading route is not supported. Request a new route.',
-    action: 'change_pair',
   },
   NATIVE_LANE_PAUSED: {
     messageKey: 'The BNB trading lane is paused. Try again later.',
-    action: 'retry_later',
   },
   UNSUPPORTED_EXACT_OUTPUT_PROTOCOL: {
     messageKey: 'This route does not support exact-output swaps. Switch back to entering the pay amount.',
-    action: 'use_exact_input',
   },
   PROVEN_BELOW_FLOOR: {
     messageKey: 'The current route quote failed. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   ZERO_AMOUNT_IN: {
     messageKey: 'Enter an amount greater than zero.',
-    action: 'do_not_retry',
   },
   ZERO_MIN_OUT: {
     messageKey: 'The final quote is invalid. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   ZERO_REQUESTED_OUT: {
     messageKey: 'Enter an amount greater than zero.',
-    action: 'do_not_retry',
   },
   ZERO_MAX_AMOUNT_IN: {
     messageKey: 'The final quote is invalid. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   SAME_TOKEN: {
     messageKey: 'Select two different tokens.',
-    action: 'change_pair',
   },
   ZERO_RECIPIENT: {
     messageKey: 'The recipient address is invalid.',
-    action: 'do_not_retry',
   },
   BAD_SLIPPAGE: {
     messageKey: 'The slippage setting is invalid. Review the trade settings.',
-    action: 'do_not_retry',
   },
   BAD_MSG_VALUE: {
     messageKey: 'The BNB value attached to the transaction does not match the swap.',
-    action: 'do_not_retry',
   },
   UNEXPECTED_MSG_VALUE: {
     messageKey: 'The BNB value attached to the transaction does not match the swap.',
-    action: 'do_not_retry',
   },
   AMOUNT_TOO_LARGE: {
     messageKey: 'The trade amount exceeds the contract limit. Reduce the amount.',
-    action: 'do_not_retry',
   },
   DEADLINE_TOO_LARGE: {
     messageKey: 'The trade deadline is invalid. Request a fresh quote.',
-    action: 'do_not_retry',
   },
   EXPIRED: {
     messageKey: 'The swap deadline expired. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   REQUOTE_BELOW_MIN_OUT: {
     messageKey: 'Price changed. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   INSUFFICIENT_OUTPUT: {
     messageKey:
       'The actual output is below the protected minimum. Increase slippage appropriately or request a fresh quote.',
-    action: 'refresh_quote',
   },
   REQUESTED_AMOUNT_OUT_NOT_MET: {
     messageKey: 'The route cannot provide the requested output amount. Reduce it or refresh the quote.',
-    action: 'refresh_quote',
   },
   MAX_AMOUNT_IN_EXCEEDED: {
     messageKey: 'The required input now exceeds the quoted maximum. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   ZERO_REQUIRED_IN: {
     messageKey: 'The final quote is invalid. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   TOKEN_TO_TOKEN_NOT_ALLOWED: {
     messageKey: 'At least one side of the trading pair must be a common token.',
-    action: 'change_pair',
   },
   TOKEN_BLOCKED: {
     messageKey: 'This token is currently blocked from trading.',
-    action: 'change_pair',
   },
   BASE_BASE_DISABLED: {
     messageKey: 'Direct trading between these common tokens is currently unavailable.',
-    action: 'change_pair',
   },
   EXACT_OUTPUT_NOT_ALLOWED: {
     messageKey: 'This token does not support exact-output swaps. Switch to entering the pay amount.',
-    action: 'use_exact_input',
   },
   UNSUPPORTED_THREE_HOP_EXACT_OUTPUT: {
     messageKey: 'Three-hop routes do not support exact-output swaps. Switch to entering the pay amount.',
-    action: 'use_exact_input',
   },
   TAX_TOO_HIGH: {
     messageKey: 'The token transfer fee exceeds the safety limit. The trade was cancelled.',
-    action: 'change_pair',
   },
   NO_INPUT_RECEIVED: {
     messageKey: 'The contract did not receive the input token. Check the balance, allowance, and token restrictions.',
-    action: 'check_allowance',
   },
   SAFE_ERC20_TRANSFER_FROM: {
     messageKey: 'The input token could not be collected. Check the balance and allowance.',
-    action: 'check_allowance',
   },
   SAFE_ERC20_TRANSFER: {
     messageKey: 'The token transfer failed. The token may restrict trading.',
-    action: 'change_pair',
   },
   SAFE_ERC20_APPROVE: {
     messageKey: 'Token approval failed. This token may be incompatible with the route.',
-    action: 'check_allowance',
   },
   SAFE_ERC20_RESET: {
     messageKey: 'Token approval failed. This token may be incompatible with the route.',
-    action: 'check_allowance',
   },
   PAUSED: {
     messageKey: 'Trading is temporarily paused for maintenance. Try again later.',
-    action: 'retry_later',
   },
   REENTRANCY: {
     messageKey: 'A trade is already being processed. Do not submit it again.',
-    action: 'do_not_retry',
   },
   FAST_DISCOVERY_NOT_READY: {
     messageKey: 'The quote service is not ready. Try again shortly.',
-    action: 'retry_later',
   },
   FEE_MODE_UNSUPPORTED: {
     messageKey: 'The current fee mode is not supported. Refresh the quote.',
-    action: 'report_config',
   },
   INVALID_BASE_BRIDGE: {
     messageKey: 'The intermediate-token route is invalid. Request a fresh quote.',
-    action: 'report_config',
   },
   BASE_BRIDGE_NOT_CONFIGURED: {
     messageKey: 'The intermediate-token route is not configured. Choose another route.',
-    action: 'report_config',
   },
   NATIVE_TRANSFER_FAILED: {
     messageKey: 'The BNB transfer failed. Check the recipient and try again.',
-    action: 'change_pair',
   },
   ONLY_EXECUTOR: {
     messageKey: 'The trade called an invalid contract entry point. Try again later.',
-    action: 'report_config',
   },
   ZERO_ADDRESS: {
     messageKey: 'A required contract address is invalid. Try again later.',
-    action: 'report_config',
   },
   EMPTY_SETTLEMENT_BASE_SET: {
     messageKey: 'The settlement-base configuration is empty. Try again later.',
-    action: 'report_config',
   },
   TOO_MANY_ROUTING_TOKENS: {
     messageKey: 'The routing-token configuration exceeds the contract limit. Try again later.',
-    action: 'report_config',
   },
   SETTLEMENT_BASE_CANNOT_BE_DISABLED: {
     messageKey: 'A required settlement token cannot be disabled. Try again later.',
-    action: 'report_config',
   },
   TOKEN_HAS_NO_CODE: {
     messageKey: 'A configured routing token is not a contract. Try again later.',
-    action: 'report_config',
   },
   SETTLEMENT_TOKEN_MANAGED_AUTOMATICALLY: {
     messageKey: 'This settlement token is managed automatically and cannot be changed manually.',
-    action: 'report_config',
   },
   TOO_MANY_ADDITIONAL_ROUTING_TOKENS: {
     messageKey:
       'The additional routing-token configuration exceeds the contract limit. Try again later.',
-    action: 'report_config',
   },
   NON_ROUTING_INTERMEDIATE: {
     messageKey: 'The route contains an unapproved intermediate token. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   NON_SETTLEMENT_BASE_BASE_INTERMEDIATE: {
     messageKey:
       'The settlement-token route contains an invalid intermediate token. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   SETTLEMENT_FEE_POINT_MISSING: {
     messageKey: 'The route has no valid settlement fee point. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   TOKEN_TO_TOKEN_EXACT_OUTPUT_UNSUPPORTED: {
     messageKey:
       'Token-to-token routes do not support exact-output swaps. Switch back to entering the pay amount.',
-    action: 'use_exact_input',
   },
   REGISTRY_HAS_NO_CODE: {
     messageKey: 'The RouteFi registry contract is unavailable. Try again later.',
-    action: 'report_config',
   },
   UNAPPROVED_SETTLEMENT_BASE: {
     messageKey: 'The route uses an unapproved settlement token. Request a fresh quote.',
-    action: 'refresh_quote',
   },
   INVALID_CANDIDATE_LIMIT: {
     messageKey: 'The quote configuration is invalid. Try again later.',
-    action: 'report_config',
   },
   BAD_FEE_BPS: {
     messageKey: 'The contract fee configuration is invalid. Try again later.',
-    action: 'report_config',
   },
   BAD_FEE: {
     messageKey: 'The contract fee configuration is invalid. Try again later.',
-    action: 'report_config',
   },
   UNSUPPORTED_SWAP_PATH: {
     messageKey: 'The DEX rejected the swap path. Request a new route.',
-    action: 'change_pair',
   },
   UNSUPPORTED_TOKEN_BEHAVIOR: {
     messageKey: 'The token transfer behavior is abnormal or restricted. The trade was cancelled.',
-    action: 'change_pair',
   },
   VENUE_SWAP_DISABLED: {
     messageKey: 'The selected market has paused trading. Try again later.',
-    action: 'refresh_quote',
   },
   BUY_NOT_ENABLED: {
     messageKey: 'Buying is disabled by this token contract.',
-    action: 'change_pair',
   },
   SELL_NOT_ENABLED: {
     messageKey: 'Selling is disabled by this token contract.',
-    action: 'change_pair',
   },
   BLOCK_COOLDOWN: {
     messageKey: 'This token enforces a trading cooldown. Wait a few blocks and try again.',
-    action: 'retry_later',
   },
   BALANCE_ERROR: {
     messageKey: 'The token contract rejected the transfer because of its balance rules.',
-    action: 'change_pair',
   },
   VENUE_QUOTE_DISABLED: {
     messageKey: 'The selected market has paused quoting. Try again later.',
-    action: 'retry_later',
   },
   TRADING_NOT_ENABLED: {
     messageKey: 'The token transfer behavior is abnormal or restricted. The trade was cancelled.',
-    action: 'change_pair',
   },
   TRADING_DISABLED: {
     messageKey: 'The token transfer behavior is abnormal or restricted. The trade was cancelled.',
-    action: 'change_pair',
   },
   TOKEN_TRANSFER_FAILED: {
     messageKey: 'The token transfer failed. The token may restrict trading.',
-    action: 'change_pair',
   },
   TOKEN_TRANSFER_FROM_FAILED: {
     messageKey: 'The input token could not be collected. Check the balance and allowance.',
-    action: 'check_allowance',
   },
   TOKEN_ALLOWANCE_INSUFFICIENT: {
     messageKey: 'Allowance changed. Approve the token again.',
-    action: 'check_allowance',
   },
   TOKEN_BALANCE_INSUFFICIENT: {
     messageKey: 'Insufficient token balance. Try again.',
-    action: 'do_not_retry',
   },
   TOKEN_MAX_TX_EXCEEDED: {
     messageKey: 'The trade amount exceeds the contract limit. Reduce the amount.',
-    action: 'do_not_retry',
   },
   TOKEN_MAX_WALLET_EXCEEDED: {
     messageKey: 'The token contract rejected the transfer because of its balance rules.',
-    action: 'do_not_retry',
   },
   TOKEN_ADDRESS_BLOCKED: {
     messageKey: 'This address is blocked by the token contract.',
-    action: 'change_pair',
   },
   ERC20_INVALID_ADDRESS: {
     messageKey: 'The token contract rejected the sender or receiver address.',
-    action: 'do_not_retry',
   },
   ERC20_INVALID_APPROVAL_ADDRESS: {
     messageKey: 'The token contract rejected the approval account or spender.',
-    action: 'do_not_retry',
   },
   SAFE_ERC20_FAILED_OPERATION: {
     messageKey: 'The token contract rejected the transfer without returning a standard ERC-20 result.',
-    action: 'change_pair',
   },
 } as const satisfies Record<string, ContractErrorSpec>;
 
@@ -652,13 +562,11 @@ function getSpec(code: string): ContractErrorSpec | undefined {
   if (ROUTE_ERROR_PATTERN.test(code)) {
     return {
       messageKey: 'The trading route is outdated or unavailable. Request a fresh quote.',
-      action: 'refresh_quote',
     };
   }
   if (DELTA_ERROR_PATTERN.test(code)) {
     return {
       messageKey: 'The token transfer behavior is abnormal or restricted. The trade was cancelled.',
-      action: 'do_not_retry',
     };
   }
   return undefined;
@@ -673,7 +581,6 @@ function makeResolution(
   return {
     code,
     message: t(spec.messageKey),
-    action: spec.action,
     ...(rawReason ? { rawReason } : {}),
     ...(selector ? { selector } : {}),
   };
@@ -707,7 +614,6 @@ function resolveKnownReason(reason: string): RouteFiContractErrorResolution | un
     return {
       code: 'INVALID_OPCODE',
       message: t('The contract executed an invalid opcode and reverted.'),
-      action: 'do_not_retry',
       rawReason: sanitized,
     };
   }
@@ -717,7 +623,6 @@ function resolveKnownReason(reason: string): RouteFiContractErrorResolution | un
       {
         messageKey:
           'The DEX could not pull the input token. The token allowance may be insufficient or the token may restrict transfers.',
-        action: 'check_allowance',
       },
       sanitized,
     );
@@ -728,7 +633,6 @@ function resolveKnownReason(reason: string): RouteFiContractErrorResolution | un
       {
         messageKey:
           'The transaction could not execute correctly. One of the tokens in the swap may have a problem. Try adjusting the slippage limit or swap amount.',
-        action: 'change_pair',
       },
       sanitized,
     );
@@ -738,7 +642,6 @@ function resolveKnownReason(reason: string): RouteFiContractErrorResolution | un
       'PGP_PAIR_NOT_STARTED',
       {
         messageKey: 'The selected pair has not started trading yet.',
-        action: 'change_pair',
       },
       sanitized,
     );
@@ -881,7 +784,6 @@ function resolveDecodedError(
     return {
       code: 'CONTRACT_REVERT',
       message: t('Contract execution reverted: {{reason}}', { reason: safeReason }),
-      action: 'do_not_retry',
       rawReason: safeReason,
       ...(data ? { selector: data.slice(0, 10) as `0x${string}` } : {}),
     };
@@ -893,7 +795,6 @@ function resolveDecodedError(
     return {
       code: `PANIC_${panicCode}`,
       message: formatPanicMessage(panicValue),
-      action: 'do_not_retry',
       ...(data ? { selector: data.slice(0, 10) as `0x${string}` } : {}),
     };
   }
@@ -907,7 +808,6 @@ function resolveDecodedError(
         'Unified V7 returned PlanExecutionFailed (inner selector {{selector}}, failure hash {{hash}}).',
         { selector: failureSelector, hash: failureHash },
       ),
-      action: 'do_not_retry',
       ...(data ? { selector: data.slice(0, 10) as `0x${string}` } : {}),
     };
   }
@@ -943,7 +843,6 @@ export function resolveRouteFiContractError(
       ? {
           code: 'CONTRACT_REVERT',
           message: t('Contract execution reverted: {{reason}}', { reason: safeReason }),
-          action: 'do_not_retry',
           rawReason: safeReason,
         }
       : undefined;
@@ -982,7 +881,6 @@ export function resolveRouteFiContractError(
       return {
         code: 'CONTRACT_REVERT',
         message: t('Contract execution reverted: {{reason}}', { reason: safeReason }),
-        action: 'do_not_retry',
         rawReason: safeReason,
       };
     }
@@ -1002,7 +900,6 @@ export function resolveRouteFiContractError(
       message: t('The contract reverted with an unknown custom error (selector {{selector}}).', {
         selector,
       }),
-      action: 'do_not_retry',
       selector,
     };
   }

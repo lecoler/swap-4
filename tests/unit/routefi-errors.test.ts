@@ -5,7 +5,6 @@ import { friendlyError, RouteFiError } from '../../src/ecosystems/evm/domains/ro
 import { decodeQuoteReason } from '../../src/ecosystems/evm/domains/routefi/onchain/errors';
 import {
   resolveRouteFiContractError,
-  type RouteFiContractErrorAction,
 } from '../../src/ecosystems/evm/domains/routefi/onchain/contract-error';
 import { AggregateReadItemError } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
 
@@ -40,65 +39,56 @@ const routeFiCustomErrorAbi = routeFiContractErrors as Abi;
 interface RouteFiCustomErrorCase {
   errorName: string
   code: string
-  action: RouteFiContractErrorAction
   args?: readonly unknown[]
 }
 
 const routeFiCustomErrorCases: readonly RouteFiCustomErrorCase[] = [
-  { errorName: 'ZeroAddress', code: 'ZERO_ADDRESS', action: 'report_config' },
-  { errorName: 'EmptySettlementBaseSet', code: 'EMPTY_SETTLEMENT_BASE_SET', action: 'report_config' },
-  { errorName: 'TooManyRoutingTokens', code: 'TOO_MANY_ROUTING_TOKENS', action: 'report_config' },
+  { errorName: 'ZeroAddress', code: 'ZERO_ADDRESS' },
+  { errorName: 'EmptySettlementBaseSet', code: 'EMPTY_SETTLEMENT_BASE_SET' },
+  { errorName: 'TooManyRoutingTokens', code: 'TOO_MANY_ROUTING_TOKENS' },
   {
     errorName: 'SettlementBaseCannotBeDisabled',
     code: 'SETTLEMENT_BASE_CANNOT_BE_DISABLED',
-    action: 'report_config',
   },
-  { errorName: 'TokenHasNoCode', code: 'TOKEN_HAS_NO_CODE', action: 'report_config' },
+  { errorName: 'TokenHasNoCode', code: 'TOKEN_HAS_NO_CODE' },
   {
     errorName: 'SettlementTokenManagedAutomatically',
     code: 'SETTLEMENT_TOKEN_MANAGED_AUTOMATICALLY',
-    action: 'report_config',
   },
   {
     errorName: 'TooManyAdditionalRoutingTokens',
     code: 'TOO_MANY_ADDITIONAL_ROUTING_TOKENS',
-    action: 'report_config',
   },
-  { errorName: 'ZeroAmount', code: 'ZERO_AMOUNT_IN', action: 'do_not_retry' },
-  { errorName: 'InvalidCandidateLimit', code: 'INVALID_CANDIDATE_LIMIT', action: 'report_config' },
-  { errorName: 'UnsupportedFeeMode', code: 'FEE_MODE_UNSUPPORTED', action: 'report_config' },
-  { errorName: 'FastDiscoveryNotReady', code: 'FAST_DISCOVERY_NOT_READY', action: 'retry_later' },
-  { errorName: 'NativeTransferFailed', code: 'NATIVE_TRANSFER_FAILED', action: 'change_pair' },
-  { errorName: 'CustomRouterDisabled', code: 'CUSTOM_ROUTER_DISABLED', action: 'change_pair' },
-  { errorName: 'NonRoutingIntermediate', code: 'NON_ROUTING_INTERMEDIATE', action: 'refresh_quote' },
+  { errorName: 'ZeroAmount', code: 'ZERO_AMOUNT_IN' },
+  { errorName: 'InvalidCandidateLimit', code: 'INVALID_CANDIDATE_LIMIT' },
+  { errorName: 'UnsupportedFeeMode', code: 'FEE_MODE_UNSUPPORTED' },
+  { errorName: 'FastDiscoveryNotReady', code: 'FAST_DISCOVERY_NOT_READY' },
+  { errorName: 'NativeTransferFailed', code: 'NATIVE_TRANSFER_FAILED' },
+  { errorName: 'CustomRouterDisabled', code: 'CUSTOM_ROUTER_DISABLED' },
+  { errorName: 'NonRoutingIntermediate', code: 'NON_ROUTING_INTERMEDIATE' },
   {
     errorName: 'NonSettlementBaseBaseIntermediate',
     code: 'NON_SETTLEMENT_BASE_BASE_INTERMEDIATE',
-    action: 'refresh_quote',
   },
   {
     errorName: 'SettlementFeePointMissing',
     code: 'SETTLEMENT_FEE_POINT_MISSING',
-    action: 'refresh_quote',
   },
   {
     errorName: 'TokenToTokenExactOutputUnsupported',
     code: 'TOKEN_TO_TOKEN_EXACT_OUTPUT_UNSUPPORTED',
-    action: 'use_exact_input',
   },
-  { errorName: 'InvalidBaseBridge', code: 'INVALID_BASE_BRIDGE', action: 'report_config' },
+  { errorName: 'InvalidBaseBridge', code: 'INVALID_BASE_BRIDGE' },
   {
     errorName: 'UnsupportedThreeHopExactOutput',
     code: 'UNSUPPORTED_THREE_HOP_EXACT_OUTPUT',
-    action: 'use_exact_input',
   },
-  { errorName: 'VenueQuoteDisabled', code: 'VENUE_QUOTE_DISABLED', action: 'retry_later' },
-  { errorName: 'VenueSwapDisabled', code: 'VENUE_SWAP_DISABLED', action: 'refresh_quote' },
-  { errorName: 'RegistryHasNoCode', code: 'REGISTRY_HAS_NO_CODE', action: 'report_config' },
+  { errorName: 'VenueQuoteDisabled', code: 'VENUE_QUOTE_DISABLED' },
+  { errorName: 'VenueSwapDisabled', code: 'VENUE_SWAP_DISABLED' },
+  { errorName: 'RegistryHasNoCode', code: 'REGISTRY_HAS_NO_CODE' },
   {
     errorName: 'UnapprovedSettlementBase',
     code: 'UNAPPROVED_SETTLEMENT_BASE',
-    action: 'refresh_quote',
     args: ['0x1111111111111111111111111111111111111111'],
   },
 ];
@@ -306,14 +296,15 @@ describe('friendlyError', () => {
 
   it.each(routeFiCustomErrorCases)(
     'decodes documented RouteFi custom error $errorName',
-    ({ errorName, code, action, args }) => {
+    ({ errorName, code, args }) => {
       const data = encodeErrorResult({ abi: routeFiCustomErrorAbi, errorName, args });
       const resolution = resolveRouteFiContractError({
         message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
         cause: { code: 3, data },
       });
 
-      expect(resolution).toMatchObject({ code, action, selector: data.slice(0, 10) });
+      expect(resolution).toMatchObject({ code, selector: data.slice(0, 10) });
+      expect(resolution).not.toHaveProperty('action');
       expect(resolution?.message).toBeTruthy();
       expect(resolution?.message).not.toContain('0x1111111111111111111111111111111111111111');
       expect(friendlyError({
@@ -375,7 +366,6 @@ describe('friendlyError', () => {
 
     expect(resolution).toMatchObject({
       code: 'UNIFIED_V7_PLAN_EXECUTION_FAILED',
-      action: 'do_not_retry',
       selector: data.slice(0, 10),
     });
     expect(resolution?.message).toContain('PlanExecutionFailed');
@@ -455,36 +445,32 @@ describe('friendlyError', () => {
     expect(decodeQuoteReason(keccak256(stringToHex(reason)))).toBe(reason);
   });
 
-  it('returns a unified localized result and recovery action for contract reasons', () => {
-    expect(resolveRouteFiContractError('SAFE_ERC20_TRANSFER_FROM')).toMatchObject({
+  it('returns a unified localized result for contract reasons', () => {
+    const resolution = resolveRouteFiContractError('SAFE_ERC20_TRANSFER_FROM');
+
+    expect(resolution).toMatchObject({
       code: 'SAFE_ERC20_TRANSFER_FROM',
       message: '支付代币扣款失败，请检查余额和授权额度。',
-      action: 'check_allowance',
     });
+    expect(resolution).not.toHaveProperty('action');
     expect(resolveRouteFiContractError('ONCHAIN_UNIV4:POOL_NOT_INITIALIZED')).toMatchObject({
       code: 'POOL_NOT_INITIALIZED',
       message: '当前交易路线已更新或不可用，请重新报价。',
-      action: 'refresh_quote',
     });
     expect(resolveRouteFiContractError('BAD_BALANCE_DELTA')).toMatchObject({
       code: 'BAD_BALANCE_DELTA',
-      action: 'do_not_retry',
     });
     expect(resolveRouteFiContractError('ONCHAIN_V3:INSUFFICIENT_ADAPTER_OUTPUT')).toMatchObject({
       code: 'INSUFFICIENT_OUTPUT',
-      action: 'refresh_quote',
     });
     expect(resolveRouteFiContractError('V2_PAIR_NOT_FOUND')).toMatchObject({
       code: 'V2_PAIR_NOT_FOUND',
-      action: 'refresh_quote',
     });
     expect(resolveRouteFiContractError('BAD_NATIVE_DELTA')).toMatchObject({
       code: 'BAD_NATIVE_DELTA',
-      action: 'do_not_retry',
     });
     expect(resolveRouteFiContractError('execution reverted: SAFE_ERC20_TRANSFER_FROM')).toMatchObject({
       code: 'SAFE_ERC20_TRANSFER_FROM',
-      action: 'check_allowance',
     });
   });
 });
