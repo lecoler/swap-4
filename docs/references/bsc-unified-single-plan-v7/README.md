@@ -1,36 +1,39 @@
-# BSC Unified Single Plan V7 合约参考
+# BSC Unified Single Plan V7 ABI / V12 部署参考
 
-更新时间：2026-08-24
+更新时间：2026-08-25
 
-本目录保存 BSC Mainnet（Chain ID `56`）V7 接入所需、已经从外部临时交接材料中提取并纳入版本控制的
+本目录保存 BSC Mainnet（Chain ID `56`）当前 V12 部署接入所需、已经从外部临时交接材料中提取并纳入版本控制的
 原始技术事实。临时交接目录可随时删除；计划、代码、测试、构建和发布不得引用或导入其中的文件。
+V12 是当前部署版本；合约函数名和 tuple schema 继续使用 V7 命名，因此项目领域目录和 ABI 适配器仍命名为
+`single-plan-v7`，不代表继续使用旧部署。
 
 ## 合约身份
 
 | 角色 | 已验证地址 |
 | --- | --- |
-| QuoteFacade | `0x20F72FB36d7259f860452DBCA7d0433c92A4121D` |
-| Executor / 默认 approve spender | `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899` |
+| QuoteFacade | `0xA73c617c38Bc7750d8cC116158421d164B4a84f3` |
+| Executor / 默认 approve spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
 
-上述地址由合约方提供、用户确认并完成 EIP-55 语法校验。项目已使用只读报价与最终 `eth_estimateGas`
-验证当前接口行为；这不构成部署、授权或链上写入许可。上一 Executor
-`0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf` 只保留在历史授权撤销清单中。
+上述地址由合约方提供、用户确认并完成 EIP-55 语法校验。两个独立 BSC RPC 均回读到相同 runtime codehash，
+且两个地址的标准 EIP-1967 implementation/beacon 槽均为空；项目继续通过只读报价与最终 `eth_estimateGas`
+验证接口行为，这不构成部署、授权或链上写入许可。上一 Executor
+`0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899` 及更早地址只保留在历史授权撤销清单中。
 
 ## 已提取文件
 
 | 文件 | SHA-256 | 用途 |
 | --- | --- | --- |
-| `abis/RouteFiBscSinglePlanQuoteFacadeV7.json` | `e25295ca2a413a1b555e53ceaab83b75cc4e5062043a0d68999d62afac5e565d` | 报价 ABI 原始参考 |
+| `abis/RouteFiBscSinglePlanQuoteFacadeV7.json` | `ed71ed5003c3568f584d658edc5542aaa83fa00a47b6eda5799e6b725d49356e` | 报价 ABI 原始参考 |
 | `abis/RouteFiBscSinglePlanExecutorV7.json` | `0dec4b0c1ce4d3d76bf279b15c63c2d51aecceef69b5a0911e30ea07ed384009` | 交易 ABI 原始参考 |
-| `bsc-single-plan-v7-errors.zh-CN.json` | `735aa4f22b857fc0d4466ac4e8192be4ff06b93a5e7fa0cf3fba264a2cf4aa41` | V7 reason/custom error 审查参考 |
+| `bsc-single-plan-v7-errors.zh-CN.json` | `d79673b1886d015792996187fc4d8be8ae4d701b2d5bdbd4b20bd319c0fe91aa` | 当前 reason/custom error 审查参考 |
 
 这些文件只描述合约接口和错误事实，不决定项目产品行为。当前业务规则、缓存、钱包门禁、滑点、回退和辅助
 合约边界以当前升级计划及用户审核为准。
 
-当前 QuoteFacade 在既有 V7 tuple 基础上新增
-`quoteInternalExactOutputV7(ExactOutputRequestV7, Route)`，selector 为 `0x5eb4eebe`，返回结构与
-`quoteBestExactOutputV7` 一致。生产 ABI 在 `src` 中从已提交的 Exact Output request、显式 Route 和返回 tuple
-组合该增量，不依赖临时资料目录；FourMeme、OpenFour、Flap、Cheese 四类 fixture 均已通过报价和最终 Gas 预估。
+当前 QuoteFacade ABI 直接包含 `quoteInternalExactOutputV7(ExactOutputRequestV7, Route)`，selector 为
+`0x5eb4eebe`，返回结构与 `quoteBestExactOutputV7` 一致；生产 ABI 不再运行时合成该方法。协议枚举 `0..7`、
+四类内盘 venue key、子母币 Router、内盘 Adapter、函数 selector 和 Executor ABI 均已与当前项目核对；项目原先
+缺少的具名 `INTERNAL_MARKET = 7` 已补齐。FourMeme、OpenFour、Flap、Cheese 四类 fixture 继续用于只读门禁。
 
 ## 使用边界
 

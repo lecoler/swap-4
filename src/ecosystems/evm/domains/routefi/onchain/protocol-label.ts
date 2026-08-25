@@ -9,6 +9,7 @@ export const ProtocolType = {
   UNISWAP_V4: 4,
   NATIVE_BRIDGE: 5,
   ALGEBRA_V3: 6,
+  INTERNAL_MARKET: 7,
 } as const;
 
 const PROTOCOL_LABELS: Record<number, string> = {
@@ -19,6 +20,7 @@ const PROTOCOL_LABELS: Record<number, string> = {
   [ProtocolType.UNISWAP_V4]: 'Uniswap V4',
   [ProtocolType.NATIVE_BRIDGE]: 'Native Bridge',
   [ProtocolType.ALGEBRA_V3]: 'Algebra V3',
+  [ProtocolType.INTERNAL_MARKET]: 'Internal Market',
 };
 
 const VENUE_LABELS: Record<string, string> = {

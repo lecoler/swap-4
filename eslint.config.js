@@ -29,6 +29,7 @@ export default defineConfig(
     'test-results/',
     '.playwright-mcp/',
     '.tmp/',
+    'docs/tmp/',
     '.worktrees/',
   ]),
   {

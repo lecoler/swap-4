@@ -5,16 +5,19 @@ export const BSC_UNIFIED_V7_PROFILE = {
   chainId: 56,
   protocolFamily: 'unified',
   protocolVersion: 'single-plan-v7',
-  profileRevision: 'bsc-single-plan-v7-20260824-r4',
+  profileRevision: 'bsc-single-plan-v7-20260825-r5',
   abiAdapterRevision: 'single-plan-v7-r2',
-  quoteFacade: '0x20F72FB36d7259f860452DBCA7d0433c92A4121D' as Address,
-  executor: '0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899' as Address,
+  // BscScan: https://bscscan.com/address/0xA73c617c38Bc7750d8cC116158421d164B4a84f3
+  quoteFacade: '0xA73c617c38Bc7750d8cC116158421d164B4a84f3' as Address,
+  // BscScan: https://bscscan.com/address/0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b
+  executor: '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b' as Address,
   wrappedNative: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' as Address,
   childRouter: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4' as Address,
   internalAdapter: '0x720C2f2bB38844081B08DCFBCE70DBB3DC777323' as Address,
   attemptGasLimit: 8_000_000n,
   defaultSlippageBps: 100,
   historicalSpenders: [
+    '0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899',
     '0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf',
     '0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755',
     '0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4',

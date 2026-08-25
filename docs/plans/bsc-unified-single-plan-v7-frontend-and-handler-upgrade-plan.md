@@ -1,8 +1,8 @@
 # BSC Unified Single Plan V7 升级执行与验收基线
 
-更新时间：2026-08-24
-计划版本：`BSC_SINGLE_PLAN_V7_20260824_R6`
-当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。内盘详情、静默周期刷新、Cheese 新税率模板，以及普通币/子母币“总税率”折叠明细均已实现并通过自动验收。子母币交易入口保持开放，但合约侧仍有报价/执行兼容性阻断，详见第 9 节。
+更新时间：2026-08-25
+计划版本：`BSC_SINGLE_PLAN_V7_20260825_R7`
+当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。当前 V12 部署继续使用 V7 方法名和 tuple schema，因此沿用 `single-plan-v7` 领域与 ABI 适配器命名。内盘详情、静默周期刷新、Cheese 新税率模板，以及普通币/子母币“总税率”折叠明细均已实现并通过自动验收。子母币当前只读结论以第 9 节为准。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
 
@@ -53,16 +53,16 @@
 | 授权不足 | 沿用当前项目精准/无限授权、必要时 `approve(0)`、EIP-7702/钱包原子调用能力与 receipt 后续流程 |
 | 失败处理 | 不执行任何交易回退，直接展示解析后的失败原因 |
 
-## 3. V7 生产 Profile
+## 3. V12 部署 / V7 ABI 生产 Profile
 
 | 角色 | 地址 |
 | --- | --- |
-| QuoteFacade | `0x20F72FB36d7259f860452DBCA7d0433c92A4121D` |
-| Executor / 默认 Spender | `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899` |
+| QuoteFacade | `0xA73c617c38Bc7750d8cC116158421d164B4a84f3` |
+| Executor / 默认 Spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | 子母币 Router | `0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4` |
 | 内盘 Adapter | `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323` |
-| 历史 Spender | `0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`、`0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755`、`0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
+| 历史 Spender | `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899`、`0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`、`0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755`、`0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
 | FourMeme TokenManager2 | `0x5c952063c7fc8610FFDB798152D69F0B9550762b` |
 
 Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor 和 runtime hash。地址或 ABI 变更必须切换完整 Profile，不能把新旧 plan、calldata、allowance 或缓存混用。
@@ -274,14 +274,14 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 
 | 交易 | 次数/滑点 | expected 结论 | 报价耗时样本 | Final estimate |
 | --- | --- | --- | --- | --- |
-| `0.001 BNB→USDT` Exact Input | 3 次 × 0/100/3000 BPS | 同一区块 expected 完全一致，无 30% 暗扣 | 多轮约 235～562ms | 成功，多轮约 0.78M～1.26M gas |
-| `0.001 BNB→动态税样例` Exact Input | 3 次 × 0/100/3000 BPS | expected 不受 slippageBps 影响 | 多轮约 185～626ms | 1% 保护失败；30% 成功，约 1.07M～1.09M gas |
-| `0.001 BNB→Marvin` Exact Input | 3 次 × 0/100/3000 BPS | expected 不受 slippageBps 影响 | 多轮约 189～672ms | 1% 因代币税失败；Simulator 测得 300 BPS 残差 |
-| `BNB→USDT` Exact Output | 小额样例 | required/max 字段有效 | 同一 RPC 条件 | 成功，多轮约 0.95M～1.59M gas |
-| FourMeme 内盘 Exact Output | fixture `0x36a3…4444` | `quoteInternalExactOutputV7` 返回有效 required/max 与 `protocolType=7` | 当前 QuoteFacade 只读调用 | 成功，1,070,444 gas |
-| OpenFour 内盘 Exact Output | fixture `0x8ac3…aFff`，含普通前缀段 | 返回有效混合显式路线 | 当前 QuoteFacade 只读调用 | 成功，4,362,908 gas |
-| Flap 内盘 Exact Output | fixture `0x324D…7777` | 返回有效 required/max 与 `protocolType=7` | 当前 QuoteFacade 只读调用 | 成功，1,118,355 gas |
-| Cheese 内盘 Exact Output | fixture `0xC1EC…6666` | 返回有效 required/max 与 `protocolType=7` | 当前 QuoteFacade 只读调用 | 成功，891,944 gas |
+| `0.001 BNB→USDT` Exact Input | 3 次 × 0/100/3000 BPS | 同一区块 expected 完全一致，无 30% 暗扣 | 约 573～780ms | 成功，1,671,612 gas |
+| `0.001 BNB→动态税样例` Exact Input | 3 次 × 0/100/3000 BPS | expected 不受 slippageBps 影响 | 约 189～851ms | 1% 保护失败；30% 成功，1,085,331 gas |
+| `0.001 BNB→Marvin` Exact Input | 3 次 × 0/100/3000 BPS | expected 不受 slippageBps 影响 | 约 436～480ms | 1% 因代币税失败；Simulator 测得 300 BPS 残差 |
+| `BNB→USDT` Exact Output | 小额样例 | required/max 字段有效 | 同一 RPC 条件 | 成功，993,363 gas |
+| FourMeme 内盘 Exact Output | fixture `0x36a3…4444` | `quoteInternalExactOutputV7` 返回有效 required/max 与 `protocolType=7` | 当前 QuoteFacade 只读调用 | 成功，1,076,241 gas |
+| OpenFour 内盘 Exact Output | fixture `0x8ac3…aFff`，含普通前缀段 | 返回有效混合显式路线 | 当前 QuoteFacade 只读调用 | 成功，4,346,963 gas |
+| Flap 内盘 Exact Output | fixture `0x324D…7777` | 返回有效 required/max 与 `protocolType=7` | 当前 QuoteFacade 只读调用 | 成功，1,118,495 gas |
+| Cheese 内盘 Exact Output | fixture `0xC1EC…6666` | 返回有效 required/max 与 `protocolType=7` | 当前 QuoteFacade 只读调用 | 成功，892,119 gas |
 
 结论：`slippageBps` 改变 `userAmountOutMin`/`maxAmountIn`，不改变 `expectedUserAmountOut`；此前 30% 问题不是 V7 expected 数量扣减。
 当前 QuoteFacade 的内盘 Exact Output selector 为 `0x5eb4eebe`；四类样例均同时通过报价结构校验与当前 Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接收框。
@@ -315,7 +315,7 @@ QQQB `0x205812CdBed920aFf76C6580abD681a46D11efc7` → `0xd9D3dAd2EfeD7eE99F1363F
 
 ### 子母币 V7 当前上游阻断
 
-2026-08-24 切换 r4 QuoteFacade / Executor 后重新运行 BNB→ZUZU 子母币只读样例，当前
+2026-08-25 切换 r5 QuoteFacade / Executor 后重新运行 BNB→ZUZU 子母币只读样例，当前
 `quoteChildExactInputV7` 直接返回 `CHILD_SPECIAL_OPERATOR_REQUIRED`，因此本轮无法取得 plan，也无法继续
 构建最终 Executor `eth_estimateGas`。旧 r3 合约曾出现的 `PlanExecutionFailed` 与 `NO_CHILD_ROUTE` 仅保留为
 历史诊断背景，不得继续作为当前 Profile 的验收结论。该阻断发生在 QuoteFacade，和前端滑点、最小接收值、
@@ -334,7 +334,7 @@ QQQB `0x205812CdBed920aFf76C6580abD681a46D11efc7` → `0xd9D3dAd2EfeD7eE99F1363F
 ## 10. 提交与发布清单
 
 1. 三个辅助合约地址、runtime hash、owner 和 Simulator 余额复核通过。
-2. BSC V7 Profile 只在 Chain ID 56 启用，其他链运行路径不变。
+2. BSC Unified Profile 只在 Chain ID 56 启用，其他链运行路径不变。
 3. Unified Route/Rate/Simulator stores 与旧表、其他链完全隔离。
 4. 普通币 Exact Input/Output 和四类内盘样例通过。
 5. 子母币上游阻断由合约方修复并通过第 9 节门禁。

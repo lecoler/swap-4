@@ -9,8 +9,12 @@ import { ZERO_ADDRESS } from '../../../../config/chains';
 import { getCommonTokens } from '../../../tokens/common-tokens';
 import type { Address, PreviewQuote, PreviewRequest } from '../../../routefi/types';
 import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../../routefi/onchain/types';
-import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../../../routefi/onchain/protocol-label';
-import { routeFiVenueKey } from '../../../routefi/onchain/protocol-label';
+import {
+  buildRouteFiProtocolLabels,
+  buildRouteFiRouteLabel,
+  ProtocolType,
+  routeFiVenueKey,
+} from '../../../routefi/onchain/protocol-label';
 import type {
   InternalQuoteDetails,
   QuoteRequestContext,
@@ -261,7 +265,7 @@ async function buildInternalRoute(
     ? await discoverStandardSegment(routeIn, settlement, discoveryAmountIn)
     : [];
   const internal: RouteFiOnchainRouteLeg = {
-    protocolType: 7,
+    protocolType: ProtocolType.INTERNAL_MARKET,
     venueKey: intent.venueKey,
     adapter: intent.adapterAddress,
     tokenIn: intent.direction === 'buy' ? settlement : main,

@@ -19,14 +19,6 @@ const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = path.resolve(ROOT, '..', '..', '..');
 const REFERENCE = path.join(PROJECT, 'docs', 'references', 'bsc-unified-single-plan-v7', 'abis');
 const QUOTE_ABI = JSON.parse(await readFile(path.join(REFERENCE, 'RouteFiBscSinglePlanQuoteFacadeV7.json'), 'utf8'));
-const bestExactOutputAbi = QUOTE_ABI.find((item) => item.type === 'function' && item.name === 'quoteBestExactOutputV7');
-const internalExactInputAbi = QUOTE_ABI.find((item) => item.type === 'function' && item.name === 'quoteInternalExactInputV7');
-assert(bestExactOutputAbi?.inputs?.[0] && internalExactInputAbi?.inputs?.[1], 'V7 ABI templates missing');
-QUOTE_ABI.push({
-  ...bestExactOutputAbi,
-  name: 'quoteInternalExactOutputV7',
-  inputs: [bestExactOutputAbi.inputs[0], internalExactInputAbi.inputs[1]],
-});
 const EXECUTOR_ABI = JSON.parse(await readFile(path.join(REFERENCE, 'RouteFiBscSinglePlanExecutorV7.json'), 'utf8'));
 const CLASSIFIER_ABI = JSON.parse(await readFile(path.join(ROOT, 'artifacts', 'PoolClassifierV1.json'), 'utf8')).abi;
 const LENS_ABI = JSON.parse(await readFile(path.join(ROOT, 'artifacts', 'TokenPriceLensV1.json'), 'utf8')).abi;
@@ -58,6 +50,10 @@ const INTERNAL_VENUES = {
 };
 
 function assert(condition, message) { if (!condition) throw new Error(message); }
+assert(
+  QUOTE_ABI.some((item) => item.type === 'function' && item.name === 'quoteInternalExactOutputV7'),
+  'Current QuoteFacade ABI is missing quoteInternalExactOutputV7',
+);
 function json(_key, value) { return typeof value === 'bigint' ? value.toString() : value; }
 function field(value, name, index) { return value && typeof value === 'object' && name in value ? value[name] : value?.[index]; }
 function errorData(error) {

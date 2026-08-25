@@ -1,181 +1,227 @@
 {
   "schemaVersion": 1,
+  "release": "BSC_SETTLEMENT_ENDPOINT_COMPOSITE_V12",
   "chainId": 56,
-  "version": "BSC_SINGLE_PLAN_V7",
-  "quoteContract": "0x20F72FB36d7259f860452DBCA7d0433c92A4121D",
-  "executor": "0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899",
-  "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 UTF-8/ASCII 解码；ok=true 时 reason 必须为 bytes32(0)",
+  "quoteContract": "0xA73c617c38Bc7750d8cC116158421d164B4a84f3",
+  "executor": "0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b",
+  "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 ASCII/UTF-8 解码；ok=true 时 reason 必须是 bytes32(0)",
   "quoteReasons": {
     "BAD_REQUEST": {
-      "message": "报价参数、显式路线或缓存模式不合法",
-      "action": "检查 token、amount、slippage、route hash；不要把普通缓存和内盘缓存混用"
+      "message": "请求参数、explicit route、cached plan 或调用模式不合法",
+      "action": "检查 tokenIn/tokenOut、amount、slippageBps、routeHash；普通、child、internal 模式不能混用",
+      "retryableWithoutChange": false
     },
     "TOKEN_BLOCKED": {
-      "message": "代币被安全 Registry 阻止",
-      "action": "禁止提交交易；不能通过换 RPC 绕过"
+      "message": "输入或输出代币被 TokenSafetyRegistry 阻止",
+      "action": "禁止提交；换 RPC 不能绕过链上安全状态",
+      "retryableWithoutChange": false
     },
     "NO_EXECUTABLE_ROUTE": {
-      "message": "本次搜索没有找到可执行路线",
-      "action": "显示暂无可用路径；金额变化后可重新完整报价"
+      "message": "本次链上搜索没有得到可执行路线",
+      "action": "显示当前暂无可用路径；金额改变后可重新完整报价。不要把 RPC 错误映射成此值",
+      "retryableWithoutChange": false
     },
     "SEARCH_BUDGET_EXHAUSTED": {
-      "message": "合约搜索预算已耗尽",
-      "action": "不要等同永久无流动性；可降低候选复杂度、使用已知固定路线或稍后重试"
+      "message": "候选搜索达到合约预算上限",
+      "action": "不能显示为永久无流动性；可使用已有固定路线、降低候选复杂度或稍后重试",
+      "retryableWithoutChange": true
     },
     "PLAN_STALE": {
-      "message": "缓存 plan 与当前 request、Registry 或路线形状不再匹配",
-      "action": "清除该缓存 plan，并用同一 ordinary/child/internal 模式完整报价"
+      "message": "cached plan 的 route、registry 身份或结构已经不可继续刷新",
+      "action": "删除该模式的 cached plan，并重新执行相同模式的完整报价",
+      "retryableWithoutChange": false
     },
     "FIXED_LEG_FAILED": {
-      "message": "缓存路线中至少一跳当前无法重报价",
-      "action": "清除该缓存 plan，完整寻路；不要继续提交旧 plan"
+      "message": "cached plan 中至少一个固定 pool 当前无法报价",
+      "action": "清缓存并重新完整寻路，不要继续提交旧 plan",
+      "retryableWithoutChange": false
     },
     "INPUT_REQUOTE_FAILED": {
-      "message": "Exact Output 反推后，Exact Input 固定路线校验失败",
-      "action": "清缓存并完整 Exact Output 报价"
+      "message": "Exact Output 反推后，同一固定路线的 Exact Input 校验失败",
+      "action": "清除该路线并重新完整 Exact Output 报价",
+      "retryableWithoutChange": false
     },
     "INSUFFICIENT_OUTPUT": {
-      "message": "固定路线无法满足目标输出",
-      "action": "清缓存并完整报价；检查金额、池深和动态税"
+      "message": "固定路线无法满足 Exact Output 目标",
+      "action": "清缓存并重新报价；检查金额、动态税和池深",
+      "retryableWithoutChange": false
     },
     "BAD_CHILD_HINT": {
-      "message": "子母币 hint 的 token、base token、去重或端点关系不合法",
-      "action": "按 child 配置约束修正 hints"
+      "message": "子母币 hint 的 child、base、重复项或端点关系不合法",
+      "action": "按 child 配置约束重建 hints",
+      "retryableWithoutChange": false
     },
     "CHILD_HINT_BUDGET": {
-      "message": "子母币 hints 数量或组合数超过上限",
-      "action": "最多 2 个 hints、每个最多 8 bases、双侧组合乘积最多 8"
+      "message": "child hints 或 base 组合数超过上限",
+      "action": "最多 2 个 hints、每个最多 8 个 bases、双侧组合乘积最多 8",
+      "retryableWithoutChange": false
     },
     "CHILD_ROUTER_UNAPPROVED": {
-      "message": "child router/factory/WBNB 身份不是部署允许值",
-      "action": "router 必须为 0xc0e6...06E4，不允许前端自定义"
+      "message": "child router、factory 或 WBNB 身份不符合部署白名单",
+      "action": "只使用配置中的 router，不能由用户自定义",
+      "retryableWithoutChange": false
     },
     "CHILD_PAIR_MISSING": {
-      "message": "factory.getPair(child,base) 为零、无 code 或调用失败",
-      "action": "核对配置；RPC timeout/429 应作为 RPC 错误重试，不能直接淘汰"
+      "message": "factory.getPair(child,base) 返回零地址、无 runtime code 或调用失败",
+      "action": "检查 child/base 配置；若同时有 RPC timeout/429，按 RPC 错误处理，不能直接淘汰",
+      "retryableWithoutChange": false
+    },
+    "CHILD_SPECIAL_OPERATOR_REQUIRED": {
+      "message": "该子母币需要特殊 operator，当前通用 child 执行路径不能安全完成",
+      "action": "不要提交普通 child 交易；需要专用兼容实现或平台迁移后的标准池",
+      "retryableWithoutChange": false
     },
     "NO_CHILD_ROUTE": {
       "message": "合法 hints 没有形成可执行 child 路线",
-      "action": "检查 base 配置和池状态；不要回退到垃圾小池"
+      "action": "检查母币顺序和真实 pair；不要回退到不受控的小池",
+      "retryableWithoutChange": false
+    },
+    "NO_INTERNAL_EXACT_OUT": {
+      "message": "explicit internal route 无法满足 Exact Output",
+      "action": "检查平台分类、完整 route、池状态和 amountOut；不能改用普通报价伪装内盘",
+      "retryableWithoutChange": false
+    },
+    "INTERNAL_QUOTE_FAILED": {
+      "message": "内盘官方 quote/helper 调用失败或返回零值",
+      "action": "刷新平台状态并重建 explicit route；若币已迁移则改走普通 DEX 模式",
+      "retryableWithoutChange": false
+    },
+    "INTERNAL_EXACT_OUT": {
+      "message": "内盘 Exact Output 求解失败或平台状态不支持该目标",
+      "action": "调整目标数量并重新报价；仍失败则禁止 Exact Output，不得盲发",
+      "retryableWithoutChange": false
     }
   },
-  "quoteFacadeErrors": {
+  "quoteFacadeCustomErrors": {
     "0x1e8b8441": {
       "signature": "UnsupportedSelector()",
-      "message": "向 V7 QuoteFacade 调用了不支持的方法或使用了旧 ABI",
-      "action": "检查 V7 ABI 和方法名"
+      "message": "向 QuoteFacade 调用了未支持的方法，通常是 ABI 过旧或方法名错误",
+      "action": "改用本包 Quote ABI；确认 to 是 V12 QuoteFacade"
     },
     "0x548a5a62": {
       "signature": "ZeroDependency()",
-      "message": "部署构造错误",
-      "action": "生产前端不应遇到；上报合约地址和 calldata",
+      "message": "QuoteFacade 部署构造依赖为零",
+      "action": "生产前端不应遇到；上报地址、calldata 和 runtime code hash",
       "frontendExpected": false
     }
   },
-  "executorErrors": {
+  "executorTopLevelCustomErrors": {
     "0x6e3a6693": {
       "signature": "InputLimitExceeded()",
-      "message": "recipient/value/attempt gas/user max 不合法，或实时输入超过用户上限",
-      "action": "检查 msg.value、userMaxAmountIn、recipient 和 attemptGasLimit；重新报价后再提交"
+      "message": "recipient、msg.value、attemptGasLimit 或 userMaxAmountIn 不合法，或实时输入超过用户上限",
+      "action": "检查 Native/ERC-20 value、recipient、350k..8M 内部 gas 和最新 user max；重新报价后再提交"
     },
     "0x21f24259": {
       "signature": "InvalidPlan()",
-      "message": "request 与 plan 不匹配，route/plan hash 或路线长度不合法",
-      "action": "禁止修改 plan；使用本次报价返回的完整最新 plan"
+      "message": "request 与 plan 不匹配，route/plan hash、端点或 hop 数不合法",
+      "action": "禁止局部修改 plan；使用同一次最新报价返回的完整 plan"
     },
     "0x8520d710": {
       "signature": "NativeRefundFailed()",
-      "message": "Exact Output 原生输入的剩余 BNB 无法退给 msg.sender",
-      "action": "调用钱包必须能接收 BNB；不能改 recipient 解决退款问题"
+      "message": "Native Exact Output 的剩余 BNB 无法退给 msg.sender",
+      "action": "调用账户必须能够接收 BNB；修改 recipient 不会改变退款账户"
     },
     "0x14d4a4e8": {
       "signature": "OnlySelf()",
-      "message": "调用了 Executor 的内部自调用入口",
-      "action": "前端只能调用 swapExactInputV7/swapExactOutputV7"
+      "message": "前端调用了 Executor 的内部自调用入口",
+      "action": "前端只能调用 swapExactInputV7 或 swapExactOutputV7"
     },
     "0xbebc32b7": {
-      "signature": "PlanExecutionFailed(bytes4,bytes32)",
-      "message": "固定 plan 的下游实时重报价或执行失败",
-      "action": "解析 failureSelector；上报 failureSelector/failureHash/完整 calldata，不要盲目重发"
+      "signature": "PlanExecutionFailed(bytes4 failureSelector,bytes32 failureHash)",
+      "selectorSignature": "PlanExecutionFailed(bytes4,bytes32)",
+      "message": "同一固定 plan 的实时重报价或下游执行失败",
+      "action": "解析并上报 failureSelector/failureHash/完整 calldata；重新完整报价，不能盲目重发"
     },
     "0x76dbb578": {
       "signature": "PlanRequoteFailed()",
-      "message": "同一固定路线实时重报价失败",
-      "action": "通常作为 PlanExecutionFailed.failureSelector 出现；重新完整报价"
+      "message": "同一固定路线实时重报价失败；公共 swap 中通常作为 PlanExecutionFailed 的 child selector",
+      "action": "重新完整报价并替换整个 plan"
     },
     "0xbe63893e": {
       "signature": "DependencyHasNoCode()",
-      "message": "部署构造依赖无 code",
-      "action": "生产前端不应遇到",
+      "message": "Executor 构造依赖没有 runtime code",
+      "action": "生产前端不应遇到；上报合约地址和 runtime code hash",
       "frontendExpected": false
     }
   },
   "planExecutionChildSelectors": {
     "0x76dbb578": {
       "signature": "PlanRequoteFailed()",
-      "message": "交易前固定路线实时重报价失败",
-      "retry": "重新完整报价，不复用旧 plan"
+      "message": "提交时固定路线无法重新报价",
+      "action": "重新完整报价，不复用旧 plan"
     },
     "0x6e3a6693": {
       "signature": "InputLimitExceeded()",
-      "message": "Exact Output 实时所需输入超过 userMaxAmountIn",
-      "retry": "重新报价或由用户提高最大输入"
+      "message": "Exact Output 实时所需输入超过 userMaxAmountIn，或内部参数不合法",
+      "action": "重新报价或由用户明确提高最大输入"
     },
     "0xf363b677": {
       "signature": "InvalidBundle()",
-      "message": "内部执行 request/minOut/value 不合法；Exact Input userMinOut=0 也会命中",
-      "retry": "检查 request、value 和 userMinOut"
+      "message": "内部 request、route、fee、recipient 或 minOut 参数不合法",
+      "action": "检查 plan 是否完整透传；Exact Input userMinOut 必须大于 0"
     },
     "0xbd28e889": {
       "signature": "UnexpectedMsgValue()",
-      "message": "ERC-20 输入携带了 BNB",
-      "retry": "ERC-20 输入 value 必须为 0"
+      "message": "ERC-20 输入携带了 BNB，或 Native value 不符合内部执行",
+      "action": "按 Native/value 表重新构造交易"
     },
     "0x2186f904": {
       "signature": "FeeNotCharged()",
-      "message": "plan 要求收费但实际没有形成有效费用",
-      "retry": "重新完整报价并上报样本"
+      "message": "plan 要求收费，但执行没有形成有效结算手续费",
+      "action": "重新完整报价并上报 token、plan、calldata"
     },
     "0xf4b3b1bc": {
       "signature": "NativeTransferFailed()",
-      "message": "原生 BNB 输出无法发送给 recipient",
-      "retry": "recipient 必须能接收 BNB"
+      "message": "Native BNB 输出无法发送给 recipient",
+      "action": "recipient 必须能接收 BNB"
     },
     "0xbb2875c3": {
       "signature": "InsufficientOutput()",
       "message": "真实到账低于 userMinOut 或 Exact Output 目标",
-      "retry": "重新报价；检查动态税和滑点，不要自动取消保护"
+      "action": "重新报价；检查动态税、池状态和用户滑点，不能自动取消保护"
     },
     "0xe4815db6": {
       "signature": "InsufficientSettledFee()",
       "message": "手续费结算真实到账低于 plan 保护值",
-      "retry": "重新报价并上报 token/plan 样本"
+      "action": "重新报价并上报 feeAnchor、feeRoute 和 token 样本"
+    },
+    "0xe5504214": {
+      "signature": "DirectCallForbidden()",
+      "message": "执行模块被错误地直接调用",
+      "action": "确认交易 to 是 Executor，不是 execution module"
     },
     "0x08c379a0": {
       "signature": "Error(string)",
-      "message": "下游 token、pool、adapter、router 或 Registry 的字符串 revert",
-      "retry": "V7 只公开 failureHash，前端不能恢复原文；上报完整样本"
+      "message": "token、pool、adapter、router、Permit2 或内盘协议字符串回滚",
+      "action": "V12 顶层只公开 failureHash，无法恢复原文；上报完整样本"
     },
     "0x4e487b71": {
       "signature": "Panic(uint256)",
-      "message": "Solidity panic",
-      "retry": "不要重发；上报完整样本"
+      "message": "Solidity panic，例如算术、数组或断言错误",
+      "action": "不要重复发送；上报完整样本"
     },
     "0x00000000": {
       "signature": "EMPTY_REVERT_OR_INTERNAL_OUT_OF_GAS",
-      "message": "下游空 revert 或 attemptGasLimit 内部 gas 不足",
-      "retry": "确认 attemptGasLimit=8000000，重新报价；仍失败则上报"
+      "message": "下游空 revert、返回不足四字节或内部 attempt gas 不足",
+      "action": "确认 attemptGasLimit=8000000；重新报价后仍失败则上报"
     }
   },
-  "stringErrors": {
-    "PAUSED": {
-      "message": "Executor 或报价引擎暂停",
-      "action": "停用该版本并读取生产状态"
-    },
-    "REENTRANCY": {
-      "message": "重入保护触发",
-      "action": "禁止重试相同嵌套调用，上报样本"
-    }
+  "commonStringReverts": {
+    "PAUSED": "Quote engine、Executor 或依赖已暂停；停止提交并刷新生产状态",
+    "REENTRANCY": "触发重入保护；禁止相同嵌套调用",
+    "SAFE_ERC20_NO_CODE": "传入 token 地址没有 runtime code",
+    "SAFE_ERC20_TRANSFER": "ERC-20 transfer 调用失败、返回 false 或返回格式异常",
+    "SAFE_ERC20_TRANSFER_FROM": "ERC-20 transferFrom 失败，常见原因是余额、授权、黑名单、交易限制或 token 自定义逻辑",
+    "SAFE_ERC20_APPROVE_RESET": "兼容授权的先清零步骤失败",
+    "SAFE_ERC20_APPROVE": "兼容授权步骤失败",
+    "ERC20: insufficient allowance": "授权不足或 spender 错误",
+    "ERC20: transfer amount exceeds balance": "余额不足或转账税/内部数量导致实际可用余额不足",
+    "TRANSFER_FROM_FAILED": "下游 V2/router 拉币失败",
+    "TRANSFER_FAILED": "下游 token 转账失败",
+    "STF": "Uniswap/Permit2 SafeTransferFrom 失败，检查授权、余额和 token 限制",
+    "TF": "Uniswap TransferHelper 转账失败",
+    "GW": "Four.Meme 输入数量/精度或曲线状态不满足平台要求",
+    "NATIVE_RESCUE_FAILED": "管理员救援 Native 失败，前端不应调用管理入口"
   },
   "rpcErrors": {
     "classification": "INCONCLUSIVE_RPC",
@@ -185,12 +231,26 @@
       "empty response",
       "provider gas cap exceeded",
       "node internal error",
-      "header/state unavailable"
+      "header/state unavailable",
+      "missing trie node",
+      "execution aborted without contract revert data"
     ],
     "mustNotMapTo": [
       "NO_EXECUTABLE_ROUTE",
       "NO_CHILD_ROUTE",
-      "TOKEN_BLOCKED"
-    ]
+      "TOKEN_BLOCKED",
+      "CHILD_PAIR_MISSING"
+    ],
+    "action": "轮换 RPC 或稍后重试；保留原始 provider code/message/data"
+  },
+  "receiptErrors": {
+    "status0": {
+      "message": "交易已上链但执行回滚",
+      "action": "即使发送前 estimateGas 成功也必须上报 txHash、receipt block 和原交易 calldata"
+    },
+    "broadcastAmbiguous": {
+      "message": "广播响应不明确",
+      "action": "按本地预计算 tx hash、nonce 和 receipt 查询，不得重新构造相同 nonce 交易"
+    }
   }
 }

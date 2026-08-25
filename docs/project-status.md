@@ -13,10 +13,10 @@
 - 当前生产发布范围包含 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 和
   Solana；仓库另已完成 Robinhood（4663）接入实现。七条 EVM 链共享按 Chain ID
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
-- BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan V7 接管，其他 EVM 链继续使用各自现有
+- BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan 接管；当前 V12 部署继续使用 V7 方法名和 tuple schema，其他 EVM 链继续使用各自现有
   RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。BSC QuoteFacade
-  当前为 `0x20F72FB36d7259f860452DBCA7d0433c92A4121D`，交易与默认授权 Executor 为
-  `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899`，旧 Executor 只进入授权管理供撤销历史额度。
+  当前为 `0xA73c617c38Bc7750d8cC116158421d164B4a84f3`，交易与默认授权 Executor 为
+  `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b`，旧 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 30 秒 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
   A→B 到 B→A 的反推，也不从其他币对借用路线。30 秒重发现时会按当前金额并行复算缓存路线和 V7
@@ -35,7 +35,7 @@
   不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 V7 Profile revision 为 `bsc-single-plan-v7-20260824-r4`。普通币、子母币及内盘的
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260825-r5`。普通币、子母币及内盘的
   QuoteFacade、Executor、新授权 Spender 与 Adapter 身份均在进入 Unified runtime 时绑定当前 Profile；
   旧内盘聚合地址只保留在 legacy/test 与历史授权撤销范围，不再进入 BSC Unified 新报价、授权或交易。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
@@ -49,7 +49,7 @@
   授权计划未完成前保持单一禁用/loading 的“检查授权中”，完成后在同一个固定高度 CTA 容器内切换为交易或
   分步授权布局，不再等用户点击交易后突变。切换采用 180ms opacity/transform 动画并遵守减少动态效果；原生币、
   其他后台余额/Gas/钱包能力等待及尚未迁移 EVM 链的 mode/pool 预载规则保持原行为。
-- 2026-08-24 切换当前 r4 QuoteFacade / Executor 后重新运行 BNB→ZUZU 子母币只读样例，
+- 2026-08-25 切换当前 r5 QuoteFacade / Executor 后重新运行 BNB→ZUZU 子母币只读样例，
   `quoteChildExactInputV7` 当前直接返回 `CHILD_SPECIAL_OPERATOR_REQUIRED`，因此无法继续构建最终
   Executor `eth_estimateGas`。旧 r3 合约曾出现的 `PlanExecutionFailed`、`NO_CHILD_ROUTE` 仅作为历史
   诊断结论，不再代表当前 Profile 的验收结果。子母币入口继续开放并展示当前真实合约错误，不回退旧交易体系；

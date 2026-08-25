@@ -1,6 +1,7 @@
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { ProtocolType } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import { getEvmSwapEngine, isUnifiedSwapChain } from '../../src/ecosystems/evm/domains/unified/core/chain-engine';
 import { buildUnifiedRouteCacheKey } from '../../src/ecosystems/evm/domains/unified/core/route-cache';
 import type { UnifiedExecutionPlan, UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
@@ -74,6 +75,16 @@ function exactInputRaw(): UnifiedV7RawQuote {
 }
 
 describe('BSC Unified Single-Plan V7 isolation', () => {
+  it('binds the current BSC deployment and keeps its previous Executor revocable', () => {
+    expect(BSC_UNIFIED_V7_PROFILE.quoteFacade)
+      .toBe('0xA73c617c38Bc7750d8cC116158421d164B4a84f3');
+    expect(BSC_UNIFIED_V7_PROFILE.executor)
+      .toBe('0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b');
+    expect(BSC_UNIFIED_V7_PROFILE.historicalSpenders)
+      .toContain('0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899');
+    expect(ProtocolType.INTERNAL_MARKET).toBe(7);
+  });
+
   it('exposes a Unified identity instead of impersonating the legacy RouteFi source', () => {
     expect(new UnifiedSinglePlanV7QuoteSource().id).toBe('unified-v7');
   });
