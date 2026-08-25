@@ -1,7 +1,7 @@
 # BSC Unified Single Plan V7 升级执行与验收基线
 
-更新时间：2026-08-25
-计划版本：`BSC_SINGLE_PLAN_V7_20260825_R8`
+更新时间：2026-08-26
+计划版本：`BSC_SINGLE_PLAN_V7_20260826_R9`
 当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，因此沿用 `single-plan-v7` 领域与 ABI 适配器命名。内盘详情、静默周期刷新、Cheese 新税率模板，以及普通币/子母币“总税率”折叠明细均已实现；当前内盘 Exact Output 合约行为回归以第 7 节为准。子母币当前只读结论以第 9 节为准。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
@@ -57,7 +57,7 @@
 
 | 角色 | 地址 |
 | --- | --- |
-| QuoteFacade | `0x545643abC0c34000862F1Eb16767cD09C3E5B247` |
+| QuoteFacade | `0x58cf283adB14B4cB489674D22163c279b3043524` |
 | Executor / 默认 Spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | 子母币 Router | `0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4` |
@@ -288,6 +288,7 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接收框。
 切换 r6 QuoteFacade `0x545643abC0c34000862F1Eb16767cD09C3E5B247` 后再次运行同一门禁，四类样例均返回
 `NO_INTERNAL_EXACT_OUT`。前端暂不擅自撤销已冻结的开放规则，也不回退上一 QuoteFacade；该项作为当前合约行为回归等待合约方处理。
+2026-08-26 已切换 r7 QuoteFacade `0x58cf283adB14B4cB489674D22163c279b3043524`，ABI 与 Executor 不变；上述 r6 结果仅保留为历史基线，r7 的四类门禁需在后续真实交易验收时重新执行。
 
 ### 8.3 浏览器验收
 

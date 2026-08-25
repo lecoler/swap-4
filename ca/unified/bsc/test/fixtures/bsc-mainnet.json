@@ -3,7 +3,7 @@
   "chainId": 56,
   "nativeSampleWei": "1000000000000000",
   "contracts": {
-    "quoteFacade": "0x545643abC0c34000862F1Eb16767cD09C3E5B247",
+    "quoteFacade": "0x58cf283adB14B4cB489674D22163c279b3043524",
     "executor": "0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b",
     "wrappedNative": "0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c",
     "bnbUsdOracle": "0x0567F2323251f0Aab15c8dFb1967E4e8A7D42aeE",

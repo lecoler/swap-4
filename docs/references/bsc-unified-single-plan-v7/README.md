@@ -1,6 +1,6 @@
 # BSC Unified Single Plan V7 ABI / 当前部署参考
 
-更新时间：2026-08-25
+更新时间：2026-08-26
 
 本目录保存 BSC Mainnet（Chain ID `56`）当前部署接入所需、已经从外部临时交接材料中提取并纳入版本控制的
 原始技术事实。临时交接目录可随时删除；计划、代码、测试、构建和发布不得引用或导入其中的文件。
@@ -11,11 +11,10 @@
 
 | 角色 | 已验证地址 |
 | --- | --- |
-| QuoteFacade | `0x545643abC0c34000862F1Eb16767cD09C3E5B247` |
+| QuoteFacade | `0x58cf283adB14B4cB489674D22163c279b3043524` |
 | Executor / 默认 approve spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
 
-上述地址由合约方提供、用户确认并完成 EIP-55 语法校验。当前 QuoteFacade 与 Executor 已通过 BSC RPC 非空 runtime bytecode 复核，
-且两个地址的标准 EIP-1967 implementation/beacon 槽均为空；项目继续通过只读报价与最终 `eth_estimateGas`
+上述地址由合约方提供，用户已完成链上确认，项目完成 EIP-55 语法校验。项目继续通过只读报价与最终 `eth_estimateGas`
 验证接口行为，这不构成部署、授权或链上写入许可。上一 Executor
 `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899` 及更早地址只保留在历史授权撤销清单中。
 
@@ -25,7 +24,7 @@
 | --- | --- | --- |
 | `abis/RouteFiBscSinglePlanQuoteFacadeV7.json` | `ed71ed5003c3568f584d658edc5542aaa83fa00a47b6eda5799e6b725d49356e` | 报价 ABI 原始参考 |
 | `abis/RouteFiBscSinglePlanExecutorV7.json` | `0dec4b0c1ce4d3d76bf279b15c63c2d51aecceef69b5a0911e30ea07ed384009` | 交易 ABI 原始参考 |
-| `bsc-single-plan-v7-errors.zh-CN.json` | `d79673b1886d015792996187fc4d8be8ae4d701b2d5bdbd4b20bd319c0fe91aa` | 当前 reason/custom error 审查参考 |
+| `bsc-single-plan-v7-errors.zh-CN.json` | `b9f7390479571f270de3442c9a179f213f339e60e40251c2efb2644af7dade08` | 当前 reason/custom error 审查参考 |
 
 这些文件只描述合约接口和错误事实，不决定项目产品行为。当前业务规则、缓存、钱包门禁、滑点、回退和辅助
 合约边界以当前升级计划及用户审核为准。
