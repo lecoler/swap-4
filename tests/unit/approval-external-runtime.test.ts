@@ -43,6 +43,27 @@ describe('external approval discovery runtime', () => {
     expect(getTokenApprovals).not.toHaveBeenCalled();
   });
 
+  it('bypasses a fresh cache after an explicit user refresh', async () => {
+    await writeApprovalCache({
+      key: buildApprovalCacheKey(56, account),
+      chainId: 56,
+      account,
+      fetchedAt: Date.now(),
+      status: 'complete',
+      candidates: [],
+      schemaVersion: APPROVAL_CACHE_SCHEMA_VERSION,
+    });
+    const getTokenApprovals = vi.fn(async () => ({ status: 'complete' as const, candidates: [] }));
+
+    await expect(loadExternalApprovalDiscovery({
+      chainId: 56,
+      account,
+      force: true,
+      client: { getTokenApprovals } as unknown as GoPlusApprovalClient,
+    })).resolves.toMatchObject({ fromCache: false, warning: false });
+    expect(getTokenApprovals).toHaveBeenCalledOnce();
+  });
+
   it('keeps stale data visible and reports a generic partial warning when refresh fails', async () => {
     await writeApprovalCache({
       key: buildApprovalCacheKey(56, account),

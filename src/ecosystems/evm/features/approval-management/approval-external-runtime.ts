@@ -21,12 +21,13 @@ export async function loadExternalApprovalDiscovery(input: {
   chainId: number;
   account: Address;
   signal?: AbortSignal;
+  force?: boolean;
   client?: GoPlusApprovalClient;
   onStaleCache?: (data: GoPlusApprovalSnapshotData) => void;
 }): Promise<ExternalApprovalLoadResult | undefined> {
   if (!isGoPlusApprovalDiscoverySupported(input.chainId)) return undefined;
   const cached = await readApprovalCache(input.chainId, input.account);
-  if (cached?.freshness === 'fresh') {
+  if (cached?.freshness === 'fresh' && !input.force) {
     return {
       data: cached.snapshot,
       fromCache: true,

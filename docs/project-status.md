@@ -50,9 +50,11 @@
   分步授权布局，不再等用户点击交易后突变。切换采用 180ms opacity/transform 动画并遵守减少动态效果；原生币、
   其他后台余额/Gas/钱包能力等待及尚未迁移 EVM 链的 mode/pool 预载规则保持原行为。
 - 设置中的 EVM 授权管理已拆为独立按需模块；原有内置 Token × spender 扫描在所有链保持运行，Ethereum、
-  BSC、Arbitrum One 与 Base 额外合并 GoPlus 授权候选。第三方数据按链和钱包进入独立 IndexedDB 缓存，
-  allowance 仍按当前分页从链上核验，且 MuskSwap 内置交易 spender 始终标记安全。GoPlus 成功时才显示风险筛选和
-  可跳转的数据来源页脚；不支持链与第三方失败均不影响内置结果，用户侧只展示统一的部分/全部数据异常提示。
+  BSC、Arbitrum One 与 Base 额外合并 GoPlus 授权候选。内置扫描复用选币余额缓存按余额降序处理，不新增余额查询；
+  bytecode 与 allowance RPC 已改为串行节流队列。第三方数据按链和钱包进入独立 IndexedDB 缓存，列表每页 10 项，
+  allowance 只核验当前页，且 MuskSwap 内置交易 spender 始终标记安全。GoPlus 成功时才显示风险筛选和可跳转的数据
+  来源页脚；tab 右侧刷新可强制更新第三方数据，局部失败静默保留现有结果。风险改为卡片左上角徽，移动端将 spender、
+  短地址、额度和撤销操作分行展示，避免窄屏省略与挤压。
 - 2026-08-25 切换当前 r5 QuoteFacade / Executor 后重新运行 BNB→ZUZU 子母币只读样例，
   `quoteChildExactInputV7` 当前直接返回 `CHILD_SPECIAL_OPERATOR_REQUIRED`，因此无法继续构建最终
   Executor `eth_estimateGas`。旧 r3 合约曾出现的 `PlanExecutionFailed`、`NO_CHILD_ROUTE` 仅作为历史

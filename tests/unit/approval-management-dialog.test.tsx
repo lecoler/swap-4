@@ -104,11 +104,41 @@ describe('ApprovalManagementDialog', () => {
     expect(screen.getByText('MUSK')).toBeTruthy();
     expect(screen.getAllByText('安全').length).toBeGreaterThan(0);
     await waitFor(() => expect(runtime.verify).toHaveBeenCalled());
-    expect(runtime.verify.mock.calls[0][0].candidates.length).toBeLessThanOrEqual(20);
+    expect(runtime.verify.mock.calls[0][0].candidates.length).toBeLessThanOrEqual(10);
+    expect(screen.getByText('1 / 3')).toBeTruthy();
 
     fireEvent.change(screen.getByLabelText('风险筛选'), { target: { value: 'risky' } });
     expect(await screen.findByText('EXT0')).toBeTruthy();
     expect(screen.queryByText('MUSK')).toBeNull();
+  });
+
+  it('keeps the refresh control visible and removes partial-failure banners', async () => {
+    runtime.scan.mockResolvedValueOnce({
+      records: [],
+      failedCount: 1,
+      totalCount: 1,
+      invalidSpenderCount: 0,
+      spenderValidationFailedCount: 0,
+    });
+    externalRuntime.load.mockRejectedValueOnce(new Error('provider unavailable'));
+    render(<ApprovalManagementDialog open chainId={56} wallet={wallet} onClose={vi.fn()} />);
+
+    const refresh = await screen.findByRole('button', { name: '刷新授权数据' });
+    expect(refresh).toBeTruthy();
+    expect(screen.queryByText('部分数据获取异常，请稍后重试')).toBeNull();
+    fireEvent.click(refresh);
+    await waitFor(() => expect(externalRuntime.load).toHaveBeenCalledTimes(2));
+    expect(externalRuntime.load.mock.calls[1][0].force).toBe(true);
+  });
+
+  it('renders the risk marker as a card badge and separates spender text for mobile wrapping', async () => {
+    render(<ApprovalManagementDialog open chainId={56} wallet={wallet} onClose={vi.fn()} />);
+
+    const token = await screen.findByText('MUSK');
+    const card = token.closest('article');
+    expect(card?.querySelector('.approval-management-risk-badge')).toBeTruthy();
+    expect(card?.querySelector('.approval-management-spender-label')?.textContent).toContain('MuskSwap');
+    expect(card?.querySelector('.approval-management-spender-address')?.textContent).toContain('0x333333');
   });
 
   it('keeps builtin scanning on an unsupported GoPlus chain and hides provider-only controls', async () => {

@@ -2397,10 +2397,39 @@ html[data-theme='dark'] .explorer-link-icon {
 
 .approval-management-filters {
   display: grid;
+  gap: 10px;
+}
+
+.approval-management-filter-row {
+  display: flex;
   align-items: center;
   justify-content: space-between;
-  grid-template-columns: minmax(0, 1fr) auto;
+  --legacy-flex-row-gap: 10px;
+  --legacy-flex-column-gap: 10px;
   gap: 10px;
+  min-width: 0;
+}
+
+.approval-management-filter-row [role='group'] {
+  min-width: 0;
+}
+
+.approval-management-refresh {
+  flex: 0 0 auto;
+}
+
+.approval-management-refresh svg {
+  width: 18px;
+  height: 18px;
+  fill: none;
+  stroke: currentColor;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 1.8;
+}
+
+.approval-management-refresh.is-loading svg {
+  animation: spin var(--loading-spin-duration) linear infinite;
 }
 
 .approval-management-risk-filter {
@@ -2411,6 +2440,7 @@ html[data-theme='dark'] .explorer-link-icon {
   gap: 8px;
   color: var(--muted);
   font-size: 12px;
+  justify-self: end;
 }
 
 .approval-management-risk-filter select {
@@ -2463,15 +2493,16 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .approval-management-record {
-  display: flex;
+  position: relative;
+  display: grid;
+  grid-template-columns: minmax(150px, 0.8fr) minmax(240px, 1.2fr);
   align-items: center;
-  justify-content: space-between;
   --legacy-flex-row-gap: 16px;
   --legacy-flex-column-gap: 16px;
   gap: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
-  padding: 12px;
+  padding: 30px 12px 12px;
 }
 
 .approval-management-record-main,
@@ -2502,13 +2533,16 @@ html[data-theme='dark'] .explorer-link-icon {
   min-width: 0;
 }
 
-.approval-management-token-copy strong,
-.approval-management-token-copy span,
-.approval-management-spender {
+.approval-management-token-copy span {
   min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.approval-management-token-copy strong {
+  overflow-wrap: break-word;
+  word-break: break-word;
 }
 
 .approval-management-record-side {
@@ -2518,8 +2552,29 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .approval-management-spender {
+  display: flex;
+  align-items: baseline;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  --legacy-flex-row-gap: 4px;
+  --legacy-flex-column-gap: 7px;
+  gap: 4px 7px;
   max-width: 100%;
   text-align: right;
+}
+
+.approval-management-spender-label {
+  min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.approval-management-spender-address {
+  color: var(--muted);
+  flex: 0 0 auto;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
 }
 
 .approval-management-record-main span,
@@ -2545,11 +2600,17 @@ html[data-theme='dark'] .explorer-link-icon {
 }
 
 .approval-management-risk {
-  border-radius: 999px;
+  border-radius: var(--radius) 0 var(--radius-sm) 0;
   padding: 3px 8px;
   font-size: 11px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.approval-management-risk-badge {
+  position: absolute;
+  top: -1px;
+  left: -1px;
 }
 
 .approval-management-risk.clear {
@@ -2670,19 +2731,32 @@ html[data-theme='dark'] .explorer-link-icon {
 
   .approval-management-record {
     align-items: stretch;
-    flex-direction: column;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
   }
 
   .approval-management-record-side {
+    justify-items: stretch;
     width: 100%;
   }
 
-  .approval-management-filters {
-    align-items: stretch;
-    grid-template-columns: 1fr;
+  .approval-management-spender {
+    align-items: flex-start;
+    display: grid;
+    justify-content: stretch;
+    text-align: left;
   }
 
-  .approval-management-toolbar [role='group'] {
+  .approval-management-amount {
+    justify-content: space-between;
+    width: 100%;
+  }
+
+  .approval-management-risk-filter {
+    justify-self: start;
+  }
+
+  .approval-management-filter-row [role='group'] {
     overflow-x: auto;
   }
 }

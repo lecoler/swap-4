@@ -2,10 +2,18 @@ import { encodeFunctionResult, erc20Abi } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { ApprovalSpenderDescriptor } from '../../src/ecosystems/evm/domains/wallet/approval-spender-registry';
-import { scanApprovalAllowances } from '../../src/ecosystems/evm/features/approval-management/approval-management-runtime';
+import {
+  clearApprovalSpenderValidationCacheForTests,
+  scanApprovalAllowances,
+  validateApprovalSpenders,
+} from '../../src/ecosystems/evm/features/approval-management/approval-management-runtime';
 
 const readMulticallMock = vi.hoisted(() => vi.fn());
 const requestMock = vi.hoisted(() => vi.fn(async () => '0x01'));
+const balanceSnapshotMock = vi.hoisted(() => vi.fn(() => ({
+  balances: {},
+  states: {},
+})));
 
 vi.mock('../../src/ecosystems/evm/domains/rpc/read-multicall', () => ({
   readMulticall: readMulticallMock,
@@ -13,6 +21,10 @@ vi.mock('../../src/ecosystems/evm/domains/rpc/read-multicall', () => ({
 
 vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({
   createPublicReadClient: () => ({ request: requestMock }),
+}));
+
+vi.mock('../../src/ecosystems/evm/domains/wallet/token-balances', () => ({
+  getTokenBalanceSnapshot: balanceSnapshotMock,
 }));
 
 const account = '0x1111111111111111111111111111111111111111' as const;
@@ -40,6 +52,7 @@ const tokens: Token[] = [
 describe('approval management allowance scan', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    clearApprovalSpenderValidationCacheForTests();
     readMulticallMock.mockImplementation(async ({ calls }: { calls: Array<{ target: string }> }) => {
       if (calls.length > 1) throw new Error('payload too large');
       const allowance = calls[0].target.toLowerCase() === tokens[1].address.toLowerCase() ? 5n : 0n;
@@ -55,6 +68,13 @@ describe('approval management allowance scan', () => {
   });
 
   it('binary-splits aggregate failures and only returns nonzero allowances', async () => {
+    balanceSnapshotMock.mockReturnValue({
+      balances: {
+        [`56:${tokens[0].address.toLowerCase()}`]: { raw: 1n, formatted: '1' },
+        [`56:${tokens[1].address.toLowerCase()}`]: { raw: 2n, formatted: '2' },
+      },
+      states: {},
+    });
     const result = await scanApprovalAllowances({
       chainId: 56,
       account,
@@ -62,6 +82,9 @@ describe('approval management allowance scan', () => {
       spenders: [spender],
     });
     expect(readMulticallMock).toHaveBeenCalledTimes(3);
+    expect(readMulticallMock.mock.calls[0][0].calls.map((call: { target: string }) => call.target))
+      .toEqual([tokens[1].address, tokens[0].address]);
+    expect(balanceSnapshotMock).toHaveBeenCalledWith(account, tokens);
     expect(result.failedCount).toBe(0);
     expect(result.records).toHaveLength(1);
     expect(result.records[0]).toMatchObject({
@@ -71,5 +94,28 @@ describe('approval management allowance scan', () => {
       source: 'builtin',
       risk: 'clear',
     });
+  });
+
+  it('validates spender bytecode sequentially instead of sending an RPC burst', async () => {
+    vi.useFakeTimers();
+    let activeRequests = 0;
+    let peakRequests = 0;
+    requestMock.mockImplementation(async () => {
+      activeRequests += 1;
+      peakRequests = Math.max(peakRequests, activeRequests);
+      await Promise.resolve();
+      activeRequests -= 1;
+      return '0x01';
+    });
+    const secondSpender: ApprovalSpenderDescriptor = {
+      ...spender,
+      address: '0x5555555555555555555555555555555555555555',
+    };
+
+    const pending = validateApprovalSpenders({ chainId: 56, spenders: [spender, secondSpender] });
+    await vi.runAllTimersAsync();
+    await expect(pending).resolves.toMatchObject({ valid: [spender, secondSpender] });
+    expect(peakRequests).toBe(1);
+    vi.useRealTimers();
   });
 });

@@ -13,6 +13,8 @@ import {
 } from '../../domains/wallet/approval-spender-registry';
 import { buildTokenRegistry } from '../../domains/tokens/token-registry';
 import { getCustomTokens } from '../../domains/tokens/custom-tokens';
+import { sortTokensForSelector } from '../../domains/tokens/token-sort';
+import { getTokenBalanceSnapshot } from '../../domains/wallet/token-balances';
 import type {
   ApprovalAllowanceRecord,
   ExternalApprovalCandidate,
@@ -40,6 +42,51 @@ interface MatrixItem {
   token: Token;
   spender: ApprovalSpenderDescriptor;
   callData: Hex;
+}
+
+const SPENDER_VALIDATION_CACHE_MS = 10 * 60 * 1_000;
+const SPENDER_VALIDATION_RPC_GAP_MS = 120;
+const ALLOWANCE_BATCH_SIZE = 100;
+const ALLOWANCE_RPC_GAP_MS = 120;
+
+type SpenderValidationStatus = 'valid' | 'invalid';
+
+const spenderValidationCache = new Map<string, {
+  status: SpenderValidationStatus;
+  expiresAt: number;
+}>();
+let allowanceReadQueue: Promise<void> = Promise.resolve();
+let lastAllowanceReadCompletedAt = 0;
+
+function wait(milliseconds: number): Promise<void> {
+  return new Promise((resolve) => globalThis.setTimeout(resolve, milliseconds));
+}
+
+function spenderValidationKey(chainId: number, address: Address): string {
+  return `${chainId}:${address.toLowerCase()}`;
+}
+
+function prioritizeTokensByCachedBalance(account: Address, tokens: Token[]): Token[] {
+  return sortTokensForSelector(tokens, getTokenBalanceSnapshot(account, tokens).balances);
+}
+
+function scheduleAllowanceRead<T>(
+  isActive: () => boolean,
+  request: () => Promise<T>,
+): Promise<T | undefined> {
+  const queued = allowanceReadQueue.then(async () => {
+    if (!isActive()) return undefined;
+    const remaining = ALLOWANCE_RPC_GAP_MS - (Date.now() - lastAllowanceReadCompletedAt);
+    if (lastAllowanceReadCompletedAt && remaining > 0) await wait(remaining);
+    if (!isActive()) return undefined;
+    try {
+      return await request();
+    } finally {
+      lastAllowanceReadCompletedAt = Date.now();
+    }
+  });
+  allowanceReadQueue = queued.then(() => undefined, () => undefined);
+  return queued;
 }
 
 function tokenKey(token: Token): string {
@@ -84,24 +131,54 @@ async function getRuntimeBytecode(chainId: number, address: Address): Promise<He
 export async function validateApprovalSpenders(input: {
   chainId: number;
   spenders: ApprovalSpenderDescriptor[];
+  isActive?: () => boolean;
 }): Promise<{
   valid: ApprovalSpenderDescriptor[];
   invalidCount: number;
   failedCount: number;
 }> {
-  const results = await Promise.all(input.spenders.map(async (spender) => {
+  const isActive = input.isActive ?? (() => true);
+  const results: Array<{
+    spender: ApprovalSpenderDescriptor;
+    status: SpenderValidationStatus | 'failed';
+  }> = [];
+  let sentRequest = false;
+
+  for (const spender of input.spenders) {
+    if (!isActive()) break;
+    const key = spenderValidationKey(input.chainId, spender.address);
+    const cached = spenderValidationCache.get(key);
+    if (cached && cached.expiresAt > Date.now()) {
+      results.push({ spender, status: cached.status });
+      continue;
+    }
+    if (cached) spenderValidationCache.delete(key);
+    if (sentRequest) await wait(SPENDER_VALIDATION_RPC_GAP_MS);
+    if (!isActive()) break;
+    sentRequest = true;
     try {
       const bytecode = await getRuntimeBytecode(input.chainId, spender.address);
-      return { spender, status: bytecode === '0x' ? 'invalid' : 'valid' } as const;
+      const status = bytecode === '0x' ? 'invalid' : 'valid';
+      spenderValidationCache.set(key, {
+        status,
+        expiresAt: Date.now() + SPENDER_VALIDATION_CACHE_MS,
+      });
+      results.push({ spender, status });
     } catch {
-      return { spender, status: 'failed' } as const;
+      results.push({ spender, status: 'failed' });
     }
-  }));
+  }
   return {
     valid: results.filter((item) => item.status === 'valid').map((item) => item.spender),
     invalidCount: results.filter((item) => item.status === 'invalid').length,
     failedCount: results.filter((item) => item.status === 'failed').length,
   };
+}
+
+export function clearApprovalSpenderValidationCacheForTests(): void {
+  spenderValidationCache.clear();
+  allowanceReadQueue = Promise.resolve();
+  lastAllowanceReadCompletedAt = 0;
 }
 
 function buildMatrix(
@@ -124,7 +201,7 @@ async function readBatchWithSplit(
 ): Promise<Array<{ item: MatrixItem; allowance?: bigint }>> {
   if (!items.length || !isActive()) return [];
   try {
-    const raw = await readMulticall({
+    const raw = await scheduleAllowanceRead(isActive, () => readMulticall({
       chainId,
       calls: items.map((item) => ({
         target: item.token.address,
@@ -132,7 +209,8 @@ async function readBatchWithSplit(
         callData: item.callData,
       })),
       logContext: { source: 'approval-management' },
-    });
+    }));
+    if (!raw) return [];
     return items.map((item, index) => {
       const result = raw[index];
       if (!result?.success) return { item };
@@ -145,8 +223,6 @@ async function readBatchWithSplit(
   } catch {
     if (items.length === 1 || !isActive()) return items.map((item) => ({ item }));
     const middle = Math.ceil(items.length / 2);
-    // Recursive recovery stays inside the current top-level worker so the
-    // overall RPC concurrency remains capped at two.
     const left = await readBatchWithSplit(chainId, items.slice(0, middle), isActive);
     const right = await readBatchWithSplit(chainId, items.slice(middle), isActive);
     return [...left, ...right];
@@ -162,7 +238,11 @@ export async function scanApprovalAllowances(input: {
   onProgress?: (completed: number, total: number) => void;
 }): Promise<ApprovalScanResult> {
   const isActive = input.isActive ?? (() => true);
-  const validation = await validateApprovalSpenders(input);
+  const validation = await validateApprovalSpenders({
+    chainId: input.chainId,
+    spenders: input.spenders,
+    isActive,
+  });
   if (!isActive()) {
     return {
       records: [],
@@ -172,25 +252,22 @@ export async function scanApprovalAllowances(input: {
       spenderValidationFailedCount: validation.failedCount,
     };
   }
-  const matrix = buildMatrix(input.account, input.tokens, validation.valid);
+  const orderedTokens = prioritizeTokensByCachedBalance(input.account, input.tokens);
+  const matrix = buildMatrix(input.account, orderedTokens, validation.valid);
   const batches: MatrixItem[][] = [];
-  for (let index = 0; index < matrix.length; index += 150) {
-    batches.push(matrix.slice(index, index + 150));
+  for (let index = 0; index < matrix.length; index += ALLOWANCE_BATCH_SIZE) {
+    batches.push(matrix.slice(index, index + ALLOWANCE_BATCH_SIZE));
   }
   const rows: Array<{ item: MatrixItem; allowance?: bigint }> = [];
-  let nextBatch = 0;
   let completed = 0;
-  const worker = async () => {
-    while (nextBatch < batches.length && isActive()) {
-      const batch = batches[nextBatch++];
-      const result = await readBatchWithSplit(input.chainId, batch, isActive);
-      if (!isActive()) return;
-      rows.push(...result);
-      completed += batch.length;
-      input.onProgress?.(completed, matrix.length);
-    }
-  };
-  await Promise.all([worker(), worker()]);
+  for (let index = 0; index < batches.length && isActive(); index += 1) {
+    const batch = batches[index];
+    const batchRows = await readBatchWithSplit(input.chainId, batch, isActive);
+    if (!isActive()) break;
+    rows.push(...batchRows);
+    completed += batch.length;
+    input.onProgress?.(completed, matrix.length);
+  }
   return {
     records: rows.flatMap(({ item, allowance }) => (
       allowance !== undefined && allowance > 0n

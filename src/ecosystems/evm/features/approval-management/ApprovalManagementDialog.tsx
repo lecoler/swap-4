@@ -39,7 +39,7 @@ interface ApprovalManagementDialogProps {
 type LoadStatus = 'loading' | 'ready' | 'failed';
 type ExternalLoadStatus = LoadStatus | 'unsupported';
 
-const PAGE_SIZE = 20;
+const PAGE_SIZE = 10;
 const APPROVAL_CONFIRMATION_MOBILE_HEIGHT = 460;
 
 function shortAddress(address: string): string {
@@ -87,8 +87,6 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
   const [externalVerifications, setExternalVerifications] = useState<Map<string, ExternalApprovalVerification>>(
     new Map(),
   );
-  const [externalWarning, setExternalWarning] = useState(false);
-  const [verificationWarning, setVerificationWarning] = useState(false);
   const [progress, setProgress] = useState({ completed: 0, total: 0 });
   const [query, setQuery] = useState('');
   const [scope, setScope] = useState<ApprovalScopeFilter>('all');
@@ -99,10 +97,13 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
   const [revokeLoading, setRevokeLoading] = useState(false);
   const [revokeMessage, setRevokeMessage] = useState('');
   const requestIdRef = useRef(0);
+  const forceExternalRefreshRef = useRef(false);
 
   useEffect(() => {
     if (!props.open) return;
     const requestId = ++requestIdRef.current;
+    const forceExternalRefresh = forceExternalRefreshRef.current;
+    forceExternalRefreshRef.current = false;
     let active = true;
     const isActive = () => active && requestIdRef.current === requestId;
     const controller = new AbortController();
@@ -110,8 +111,6 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
     setExternalStatus('loading');
     setExternalCandidates([]);
     setExternalVerifications(new Map());
-    setExternalWarning(false);
-    setVerificationWarning(false);
     setResult(EMPTY_RESULT);
     setRegistry(undefined);
     setProgress({ completed: 0, total: 0 });
@@ -119,11 +118,16 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
     void import('./approval-management-runtime').then(async (runtime) => {
       const loaded = await runtime.loadApprovalManagementRegistry(props.chainId);
       if (!isActive()) return;
-      setRegistry(loaded);
+      const cachedTokens = await runtime.loadApprovalManagementCachedTokens(props.chainId).catch(() => []);
+      if (!isActive()) return;
+      let currentTokens = cachedTokens.length
+        ? runtime.mergeApprovalTokens(loaded.tokens, cachedTokens).tokens
+        : loaded.tokens;
+      setRegistry({ ...loaded, tokens: currentTokens });
       const initial = await runtime.scanApprovalAllowances({
         chainId: props.chainId,
         account: props.wallet.account,
-        tokens: loaded.tokens,
+        tokens: currentTokens,
         spenders: loaded.spenders,
         isActive,
         onProgress: (completed, total) => {
@@ -135,7 +139,6 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
       setBuiltinStatus('ready');
 
       try {
-        let currentTokens = loaded.tokens;
         const applyTokenRevision = async (nextTokens: Token[]) => {
           const reconciled = runtime.mergeApprovalTokens(currentTokens, nextTokens);
           currentTokens = reconciled.tokens;
@@ -175,8 +178,6 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
             ),
           }));
         };
-        await applyTokenRevision(await runtime.loadApprovalManagementCachedTokens(props.chainId));
-        if (!isActive()) return;
         await applyTokenRevision(await runtime.refreshApprovalManagementTokens(
           props.chainId,
           controller.signal,
@@ -192,6 +193,7 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
       chainId: props.chainId,
       account: props.wallet.account,
       signal: controller.signal,
+      force: forceExternalRefresh,
       onStaleCache: (data) => {
         if (!isActive()) return;
         setExternalCandidates(data.candidates);
@@ -204,7 +206,6 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
         return;
       }
       setExternalCandidates(loaded.data.candidates);
-      setExternalWarning(loaded.warning);
       setExternalStatus('ready');
     }).catch(() => {
       if (isActive() && !controller.signal.aborted) setExternalStatus('failed');
@@ -262,12 +263,8 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
     )).then((verified) => {
       if (!isActive()) return;
       setExternalVerifications((current) => new Map([...current, ...verified]));
-      if ([...verified.values()].some((item) => item.status === 'failed')) {
-        setVerificationWarning(true);
-      }
     }).catch(() => {
       if (!isActive()) return;
-      setVerificationWarning(true);
       setExternalVerifications((current) => {
         const next = new Map(current);
         pendingVisible.forEach((record) => next.set(record.key, { status: 'failed' }));
@@ -375,15 +372,12 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
     && (externalStatus === 'failed' || externalStatus === 'unsupported');
   const loading = builtinStatus === 'loading'
     || (!records.length && builtinStatus === 'failed' && externalStatus === 'loading');
-  const partialFailure = !totalFailure && (
-    builtinStatus === 'failed'
-    || externalStatus === 'failed'
-    || externalWarning
-    || verificationWarning
-    || result.failedCount > 0
-    || result.spenderValidationFailedCount > 0
-  );
+  const refreshing = builtinStatus === 'loading' || externalStatus === 'loading';
   const providerAvailable = externalStatus === 'ready';
+  const refreshApprovals = () => {
+    forceExternalRefreshRef.current = true;
+    setRefreshRevision((value) => value + 1);
+  };
 
   return (
     <BaseDialog
@@ -410,17 +404,31 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
           onInput={(event) => setQuery(event.currentTarget.value)}
         />
         <div class="approval-management-filters">
-          <div role="group" aria-label={t('Approval scope')}>
-            {(['all', 'swap', 'liquidity'] as const).map((value) => (
-              <button
-                class={`button secondary${scope === value ? ' active' : ''}`}
-                type="button"
-                aria-pressed={scope === value}
-                onClick={() => setScope(value)}
-              >
-                {value === 'all' ? t('All') : value === 'swap' ? 'Swap' : t('Liquidity')}
-              </button>
-            ))}
+          <div class="approval-management-filter-row">
+            <div role="group" aria-label={t('Approval scope')}>
+              {(['all', 'swap', 'liquidity'] as const).map((value) => (
+                <button
+                  class={`button secondary${scope === value ? ' active' : ''}`}
+                  type="button"
+                  aria-pressed={scope === value}
+                  onClick={() => setScope(value)}
+                >
+                  {value === 'all' ? t('All') : value === 'swap' ? 'Swap' : t('Liquidity')}
+                </button>
+              ))}
+            </div>
+            <button
+              class={`approval-management-refresh icon-button${refreshing ? ' is-loading' : ''}`}
+              type="button"
+              disabled={refreshing}
+              aria-label={refreshing ? t('Refreshing approval data') : t('Refresh approval data')}
+              onClick={refreshApprovals}
+            >
+              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+                <path d="M20 11a8 8 0 1 0-2.3 5.7" />
+                <path d="M20 4v7h-7" />
+              </svg>
+            </button>
           </div>
           {providerAvailable ? (
             <label class="approval-management-risk-filter">
@@ -455,13 +463,6 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
       {totalFailure ? (
         <div class="approval-management-empty" role="alert">
           <p>{t('Data could not be loaded. Please try again later.')}</p>
-          <Button onClick={() => setRefreshRevision((value) => value + 1)}>{t('Retry')}</Button>
-        </div>
-      ) : null}
-      {partialFailure ? (
-        <div class="approval-management-warning" role="status">
-          <span>{t('Some data could not be loaded. Please try again later.')}</span>
-          <Button size="sm" onClick={() => setRefreshRevision((value) => value + 1)}>{t('Retry')}</Button>
         </div>
       ) : null}
       {!loading && !totalFailure && !filtered.length ? (
@@ -470,6 +471,9 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
       <div class="approval-management-list">
         {visible.map((record) => (
           <article class="approval-management-record" key={record.key}>
+            <span class={`approval-management-risk approval-management-risk-badge ${record.risk}`}>
+              {riskLabel(record.risk)}
+            </span>
             <div class="approval-management-record-main">
               <div class="approval-management-token">
                 <TokenAvatar token={record.token} showChainBadge={false} />
@@ -478,12 +482,12 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
                   <span title={record.token.address}>{shortAddress(record.token.address)}</span>
                 </div>
               </div>
-              <span class={`approval-management-risk ${record.risk}`}>{riskLabel(record.risk)}</span>
             </div>
             <div class="approval-management-record-side">
-              <span class="approval-management-spender" title={record.spender.address}>
-                {spenderLabel(record.spender)}（{shortAddress(record.spender.address)}）
-              </span>
+              <div class="approval-management-spender" title={record.spender.address}>
+                <span class="approval-management-spender-label">{spenderLabel(record.spender)}</span>
+                <span class="approval-management-spender-address">{shortAddress(record.spender.address)}</span>
+              </div>
               <div class="approval-management-amount">
                 {record.verificationStatus === 'pending'
                   ? <LoadingInline label={t('Checking approval')} />

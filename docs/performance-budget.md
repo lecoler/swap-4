@@ -26,7 +26,7 @@ Vite 7.3.6 共转换 1122 个模块。本轮进一步把成功报价不需要的
 | `index-*.css` | 11,701B / 11.43KiB | 满足 11.5KiB 硬门禁；榜单与交易记录的 reduced-motion 骨架规则已回收到各自异步 CSS，交易记录使用独立 keyframe，不再依赖榜单样式先加载 |
 | `token-ranking-feature-*.css` | 2,744B / 2.68KiB | 包含榜单基础样式、刷新按钮、reduced-motion 规则与完整响应式覆盖，只在榜单 feature 加载后请求 |
 | `SiteFooter-*.js/css` | 1,595B / 1.56KiB；1,103B / 1.08KiB | EVM 主内容 ready 后 1600ms、Solana 主内容 ready 后 2000ms delayed idle 再加载；两条壳层都预留 80/84px 高度。版本文件只在首次节点详情意图时请求，不进入首屏网络瀑布 |
-| `dialog-extras-*.css` | 6,718B / 6.56KiB | 包含授权管理及图表、钱包详情等非首屏移动布局并保持异步加载；设置中的交易速度和滑点上限容器均不再绘制外层阴影，选币壳首帧几何已移到基础 CSS，整体仍低于 8KiB 建议值 |
+| `dialog-extras-*.css` | 7,520B / 7.34KiB | 包含授权管理风险角徽、窄屏分行卡片及图表、钱包详情等非首屏移动布局并保持异步加载；设置中的交易速度和滑点上限容器均不再绘制外层阴影，选币壳首帧几何已移到基础 CSS，整体仍低于 8KiB 建议值 |
 | `announcement-feature-*.js` | 4,304B / 4.20KiB | 公告数据、控制器与弹层保持一个后置业务分组，并复用共享 IndexedDB 缓存 chunk；两者均不进入首屏静态闭包 |
 | `persistent-cache-*.js` | 2,434B / 2.38KiB | Token List、榜单和公告共用的 IndexedDB 读写、旧 localStorage 迁移与按需配额恢复；只在后置静态数据路径加载 |
 | `announcement-feature-*.css` | 789B / 0.77KiB | 时间线业务样式随公告 feature 异步加载；中央固定高度与淡入由 BaseDialog 统一控制，标题竖线仍使用固定物理间距，长内容复用共享 body 滚动 |
@@ -83,8 +83,8 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 | `swap-refresh-runtime-*.js` | 6,906B / 6.74KiB | 成功报价静态闭包不再包含 9,440B / 9.22KiB 的完整 RouteFi 错误解释；只在报价失败后动态加载，加载失败仍回退通用错误文案，严格构建门禁会阻止该错误 chunk 回流成功路径 |
 | `TokenSelector-*.js` | 3,631B / 3.55KiB | 选择器内容仍在首次打开后异步加载；导入操作等待显式持久化结果，失败时保留弹层并展示原因 |
 | `ManageTokensDialog-*.js` | 700B / 0.68KiB | 管理内容保持异步，并在选择器 ready 后预取；选择/管理切换复用同一个 panel/body DOM，不触发第二次入场动画或滚动锁交接 |
-| `ApprovalManagementDialog-*.js` | 5,701B / 5.57KiB | 独立授权管理 UI 只在设置页点击后加载；风险筛选、分页核验与 GoPlus 来源页脚仍低于单弹层 10KiB 建议值 |
-| `approval-management-runtime-*.js` | 3,192B / 3.12KiB | 内置代币增量扫描及当前页第三方候选的真实 allowance Multicall 核验均留在弹层交互路径 |
+| `ApprovalManagementDialog-*.js` | 5,724B / 5.59KiB | 独立授权管理 UI 只在设置页点击后加载；10 项分页、刷新入口、风险筛选与 GoPlus 来源页脚仍低于单弹层 10KiB 建议值 |
+| `approval-management-runtime-*.js` | 3,524B / 3.44KiB | 余额缓存优先排序、spender 串行校验及 allowance 单队列节流均留在弹层交互路径；当前页最多 10 个第三方候选接受真实链上核验 |
 | `approval-external-runtime-*.js` | 2,665B / 2.60KiB | GoPlus 匿名 API、严格响应归一化和独立 IndexedDB 缓存只在授权管理弹层打开后加载，不进入首屏闭包 |
 | `approval-revoke-runtime-*.js` | 2,079B / 2.03KiB | 只在撤销确认路径加载，包含提交前安全复核、pending 恢复和 receipt 后 allowance 复查 |
 | `evm-profile-xlayer-*.js` | 2,060B / 2.01KiB | X Layer Token/Gas/RouteFi/Handler/Liquidity 六类配置（含官方 UniV3 地址、费率档位与流动性入口）合并为单一按链异步 chunk；不进入 App 或其他链冷启动闭包 |
