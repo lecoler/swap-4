@@ -349,7 +349,7 @@ describe('liquidity transactions', () => {
     };
 
     await expect(
-      submitLiquidityTxWithApprovals(walletWithProvider(provider), tx, [], { gasOverrides: { gasPrice: '7000000000' } }),
+      submitLiquidityTxWithApprovals(walletWithProvider(provider), tx, [], 'unlimited', { gasOverrides: { gasPrice: '7000000000' } }),
     ).resolves.toEqual({ approveHashes: [], txHash: `0x${'b'.repeat(64)}` });
 
     expect(sent[0]).toMatchObject({ gasPrice: '0x1a13b8600' });

@@ -71,7 +71,7 @@ export const koKREvm: LocaleMessages = {
   "Trade tools": "무역 도구",
   "Settings": "설정",
   "Back to settings": "설정으로 돌아가기",
-  "Enabled: approve exactly the token amount entered for the trade; every trade requires approval;\nDisabled: when trading, approve an unlimited amount once; subsequent trades can reuse the approval without limit.": "활성화됨: 거래에 입력된 토큰 금액을 정확히 승인합니다. 모든 거래에는 승인이 필요합니다.\n비활성화됨: 거래 시 무제한 금액을 한 번 승인합니다. 후속 거래에서는 승인을 제한 없이 재사용할 수 있습니다.",
+  "Enabled: approve only the token amount required for the current operation; later operations may require approval again.\nDisabled: approve an unlimited amount when needed; subsequent operations can reuse it.": "활성화: 현재 작업에 실제로 필요한 토큰 수량만 정확히 승인하며, 이후 작업에서는 다시 승인이 필요할 수 있습니다.\n비활성화: 승인이 필요할 때 무제한 한도를 승인하며, 이후 작업에서 반복 사용할 수 있습니다.",
   "This opens your wallet to request approval revocation and requires network gas.": "승인 취소를 요청하기 위해 지갑이 열리고 네트워크 가스가 필요합니다.",
   "Switch tokens": "토큰 전환",
   "Preparing trade": "무역 준비 중",

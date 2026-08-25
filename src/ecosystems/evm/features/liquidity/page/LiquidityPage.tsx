@@ -56,6 +56,11 @@ import type { LiquidityDexType } from '../types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
+import {
+  readSwapApprovalMode,
+  writeSwapApprovalMode,
+  type SwapApprovalMode,
+} from '../../../domains/wallet/swap-approval-mode';
 import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
 import { useLiquidityFormState, type LiquidityTokenSide } from './use-liquidity-form-state';
 import { useLiquidityV3RangeState } from './use-liquidity-v3-range-state';
@@ -230,6 +235,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const [approvalManagementOpen, setApprovalManagementOpen] = useState(false);
   const blockingModalOpen = selectorSide !== null || settingsOpen || approvalManagementOpen;
   const [slippageBps, setSlippageBps] = useState(() => getStoredSlippageBps());
+  const [approvalMode, setApprovalMode] = useState<SwapApprovalMode>(() => readSwapApprovalMode());
   const slippageText = `${Number((slippageBps / 100).toFixed(2))}%`;
   const [pendingAddLiquidityApproval, setPendingAddLiquidityApproval] = useState<PendingAddLiquidityApproval>();
   const {
@@ -380,6 +386,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   }, [
     amountA,
     amountB,
+    approvalMode,
     initialPriceInput,
     props.wallet?.account,
     props.wallet?.chainId,
@@ -659,6 +666,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
     submitRemoveLiquidity,
     submitCollectFees,
   } = useLiquidityActionHandlers({
+    approvalMode,
     amountA,
     amountB,
     batchGasSavingEnabled: batchSettings.gasSavingEnabled,
@@ -913,6 +921,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
     const nextBps = clampSlippageBps(bps);
     setSlippageBps(nextBps);
     storeSlippageBps(nextBps);
+  }
+
+  function updateApprovalMode(enabled: boolean): void {
+    const nextMode: SwapApprovalMode = enabled ? 'exact' : 'unlimited';
+    if (nextMode === approvalMode) return;
+    setApprovalMode(nextMode);
+    writeSwapApprovalMode(nextMode);
+    setPendingAddLiquidityApproval(undefined);
+    resetAction();
   }
 
   return (
@@ -1181,12 +1198,15 @@ export function LiquidityPage(props: LiquidityPageProps) {
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           gasSavingDisabled={batchSettings.gasSavingDisabled}
           gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
+          preciseApprovalEnabled={approvalMode === 'exact'}
+          preciseApprovalDisabled={liquiditySubmitting}
           approvalManagementDisabled={!props.wallet}
           onClose={() => setSettingsOpen(false)}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateSlippageBps}
           onGasSpeedChange={gasSettings.onGasSpeedChange}
           onGasSavingChange={batchSettings.onGasSavingChange}
+          onPreciseApprovalChange={updateApprovalMode}
           onOpenApprovalManagement={() => {
             if (!props.wallet) return;
             setSettingsOpen(false);

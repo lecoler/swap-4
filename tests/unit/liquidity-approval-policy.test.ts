@@ -1,6 +1,7 @@
 import { decodeFunctionData, erc20Abi } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
+import { MAX_UINT256_APPROVAL } from '../../src/ecosystems/evm/domains/wallet/approval';
 
 const mocked = vi.hoisted(() => ({
   allowance: 0n,
@@ -80,7 +81,7 @@ describe('liquidity approval policy', () => {
       token: ethereumUsdt,
       spender,
       amount: 100n,
-    }]);
+    }], 'exact');
 
     expect(approvalAmounts(txs)).toEqual([0n, 100n]);
     expect(txs.map((tx) => tx.to)).toEqual([ethereumUsdt, ethereumUsdt]);
@@ -92,9 +93,43 @@ describe('liquidity approval policy', () => {
       token: ethereumUsdt,
       spender: '0x2222222222222222222222222222222222222222',
       amount: 100n,
-    }]);
+    }], 'exact');
 
     expect(approvalAmounts(txs)).toEqual([100n]);
+  });
+
+  it('uses uint256.max when unlimited approval is enabled and allowance is insufficient', async () => {
+    mocked.allowance = 0n;
+
+    const txs = await resolveLiquidityApprovalTxs(wallet(56), [{
+      token: ethereumUsdt,
+      spender: '0x2222222222222222222222222222222222222222',
+      amount: 100n,
+    }], 'unlimited');
+
+    expect(approvalAmounts(txs)).toEqual([MAX_UINT256_APPROVAL]);
+  });
+
+  it('reduces excessive allowance to the required amount in precise mode', async () => {
+    mocked.allowance = MAX_UINT256_APPROVAL;
+
+    const txs = await resolveLiquidityApprovalTxs(wallet(56), [{
+      token: ethereumUsdt,
+      spender: '0x2222222222222222222222222222222222222222',
+      amount: 100n,
+    }], 'exact');
+
+    expect(approvalAmounts(txs)).toEqual([100n]);
+  });
+
+  it('reuses a sufficient finite allowance in unlimited mode', async () => {
+    mocked.allowance = 100n;
+
+    await expect(resolveLiquidityApprovalTxs(wallet(56), [{
+      token: ethereumUsdt,
+      spender: '0x2222222222222222222222222222222222222222',
+      amount: 100n,
+    }], 'unlimited')).resolves.toEqual([]);
   });
 
   it('stops the liquidity flow when an approval receipt reverted', async () => {

@@ -7,7 +7,7 @@ import { normalizeEvmTxHash } from '../../domains/wallet/tx-hash';
 import { resolveSubmittedGasLimit, toOptionalBigInt } from '../../domains/wallet/tx-gas';
 import type { LiquidityTxPlan } from './types';
 import { shouldEstimateLiquidityContractGas } from './config/dex-config';
-import { resolveErc20ApprovalAmounts } from '../../domains/wallet/approval-policy';
+import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../domains/wallet/swap-approval-mode';
 import { getChain } from '../../config/chains';
 import { sendLegacyWalletTransaction } from '../../domains/wallet/legacy-transaction';
 import type { TxPayload } from '../../domains/routefi/types';
@@ -133,6 +133,7 @@ async function submitLiquidityTxAndWait(
 async function buildErc20ApprovalTxsIfNeeded(
   state: WalletState,
   approval: LiquidityErc20ApprovalRequest,
+  approvalMode: SwapApprovalMode,
 ): Promise<LiquidityTxPlan[]> {
   if (approval.amount <= 0n) return [];
   const publicClient = createPublicReadClient(state.chainId);
@@ -142,13 +143,14 @@ async function buildErc20ApprovalTxsIfNeeded(
     functionName: 'allowance',
     args: [state.account, approval.spender],
   });
-  return resolveErc20ApprovalAmounts({
+  const plan = resolveSwapApprovalPlan({
     chainId: state.chainId,
     token: approval.token,
     currentAllowance: allowance,
     requiredAmount: approval.amount,
-    targetAmount: approval.amount,
-  }).map((amount) => ({
+    mode: approvalMode,
+  });
+  return plan.steps.map(({ amount }) => ({
     to: approval.token,
     data: encodeFunctionData({
       abi: erc20Abi,
@@ -162,17 +164,19 @@ async function buildErc20ApprovalTxsIfNeeded(
 async function buildApprovalTxsIfNeeded(
   state: WalletState,
   approval: LiquidityApprovalRequest,
+  approvalMode: SwapApprovalMode,
 ): Promise<LiquidityTxPlan[]> {
-  return buildErc20ApprovalTxsIfNeeded(state, approval);
+  return buildErc20ApprovalTxsIfNeeded(state, approval, approvalMode);
 }
 
 export async function resolveLiquidityApprovalTxs(
   state: WalletState,
   approvals: LiquidityApprovalRequest[],
+  approvalMode: SwapApprovalMode,
 ): Promise<LiquidityTxPlan[]> {
   const txs: LiquidityTxPlan[] = [];
   for (const approval of approvals) {
-    txs.push(...await buildApprovalTxsIfNeeded(state, approval));
+    txs.push(...await buildApprovalTxsIfNeeded(state, approval, approvalMode));
   }
   return txs;
 }
@@ -226,9 +230,14 @@ export async function submitLiquidityTxWithApprovals(
   state: WalletState,
   tx: LiquidityTxPlan,
   approvals: LiquidityApprovalRequest[],
+  approvalMode: SwapApprovalMode,
   options: SubmitLiquidityTxOptions = {},
 ): Promise<{ approveHashes: `0x${string}`[]; txHash: `0x${string}` }> {
-  const approveHashes = await submitLiquidityApprovalTxs(state, await resolveLiquidityApprovalTxs(state, approvals), options);
+  const approveHashes = await submitLiquidityApprovalTxs(
+    state,
+    await resolveLiquidityApprovalTxs(state, approvals, approvalMode),
+    options,
+  );
   return { approveHashes, txHash: await submitLiquidityTx(state, tx, options) };
 }
 
@@ -236,8 +245,13 @@ export async function submitLiquidityTxWithApprovalsAndWait(
   state: WalletState,
   tx: LiquidityTxPlan,
   approvals: LiquidityApprovalRequest[],
+  approvalMode: SwapApprovalMode,
   options: SubmitLiquidityTxOptions = {},
 ): Promise<{ approveHashes: `0x${string}`[]; txHash: `0x${string}` }> {
-  const approveHashes = await submitLiquidityApprovalTxs(state, await resolveLiquidityApprovalTxs(state, approvals), options);
+  const approveHashes = await submitLiquidityApprovalTxs(
+    state,
+    await resolveLiquidityApprovalTxs(state, approvals, approvalMode),
+    options,
+  );
   return { approveHashes, txHash: await submitLiquidityTxAndWait(state, tx, options) };
 }

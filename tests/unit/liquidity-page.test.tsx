@@ -6,6 +6,7 @@ import { LiquidityPage } from '../../src/ecosystems/evm/features/liquidity/page/
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 import { storeSlippageBps } from '../../src/shared/settings/slippage';
+import { readSwapApprovalMode } from '../../src/ecosystems/evm/domains/wallet/swap-approval-mode';
 
 const handlerPricesMock = vi.hoisted(() => vi.fn());
 const loadTokenBalancesMock = vi.hoisted(() => vi.fn());
@@ -135,9 +136,25 @@ describe('LiquidityPage', () => {
     expect(screen.getByText('当前钱包环境不支持')).toBeTruthy();
     expect(screen.getByRole('group', { name: '默认交易速度（GWEI）' })).toBeTruthy();
     expect(screen.getByRole('group', { name: '滑点上限' })).toBeTruthy();
+    const preciseApprovalSwitch = screen.getByRole('switch', { name: '精准授权' });
+    expect(preciseApprovalSwitch.getAttribute('aria-checked')).toBe('false');
     expect((screen.getByRole('button', { name: '连接钱包后查看' }) as HTMLButtonElement).disabled).toBe(true);
     fireEvent.click(screen.getByRole('switch', { name: '深色模式' }));
     expect(onThemeChange).toHaveBeenCalledWith('dark');
+  });
+
+  it('persists the shared precise approval setting from the liquidity dialog', async () => {
+    render(<LiquidityPage chainId={56} />);
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+
+    const preciseApprovalSwitch = await screen.findByRole('switch', { name: '精准授权' });
+    fireEvent.click(preciseApprovalSwitch);
+    expect(preciseApprovalSwitch.getAttribute('aria-checked')).toBe('true');
+    expect(readSwapApprovalMode()).toBe('exact');
+
+    fireEvent.click(preciseApprovalSwitch);
+    expect(preciseApprovalSwitch.getAttribute('aria-checked')).toBe('false');
+    expect(readSwapApprovalMode()).toBe('unlimited');
   });
 
   it('shows the active slippage on the add panel and opens settings for editing', async () => {

@@ -4,6 +4,7 @@ import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { Token } from '../../../domains/routefi/types';
 import type { GasSpeedKey } from '../../../domains/wallet/gas-speed';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
 import type {
   LiquidityDexConfig,
   LiquidityDexType,
@@ -28,6 +29,7 @@ export interface LiquidityButtonState {
 }
 
 export interface UseLiquidityActionHandlersInput {
+  approvalMode: SwapApprovalMode;
   amountA: string;
   amountB: string;
   batchGasSavingEnabled: boolean;

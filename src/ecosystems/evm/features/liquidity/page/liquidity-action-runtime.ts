@@ -196,7 +196,7 @@ export async function submitLiquidityAction(
         resolveLiquidityBalanceShortfalls,
       } = await import('../liquidity-transactions');
       const [approvalTxs, balanceShortfalls] = await Promise.all([
-        resolveLiquidityApprovalTxs(wallet, approvals),
+        resolveLiquidityApprovalTxs(wallet, approvals, input.approvalMode),
         resolveLiquidityBalanceShortfalls(wallet, approvals),
       ]);
       return { approvals, approvalTxs, balanceShortfalls };
@@ -333,8 +333,8 @@ export async function submitLiquidityAction(
         : [];
       const shouldAutoBurnEmptyPosition = percentBps === 10_000 && Boolean(input.selectedPositionId) && input.canBuildV3Action;
       const result = shouldAutoBurnEmptyPosition
-        ? await submitLiquidityTxWithApprovalsAndWait(wallet, tx, approvals, submitOptions)
-        : await submitLiquidityTxWithApprovals(wallet, tx, approvals, submitOptions);
+        ? await submitLiquidityTxWithApprovalsAndWait(wallet, tx, approvals, input.approvalMode, submitOptions)
+        : await submitLiquidityTxWithApprovals(wallet, tx, approvals, input.approvalMode, submitOptions);
       let finalHash = result.txHash;
       setHash(finalHash);
       if (shouldAutoBurnEmptyPosition) {

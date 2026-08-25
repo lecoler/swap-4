@@ -71,7 +71,7 @@ export const jaJPEvm: LocaleMessages = {
   "Trade tools": "取引ツール",
   "Settings": "設定",
   "Back to settings": "設定に戻る",
-  "Enabled: approve exactly the token amount entered for the trade; every trade requires approval;\nDisabled: when trading, approve an unlimited amount once; subsequent trades can reuse the approval without limit.": "有効: 取引のために入力されたトークン量を正確に承認します。すべての取引には承認が必要です。\n無効: 取引時に一度は無制限の金額を承認します。その後の取引では、承認を無制限に再利用できます。",
+  "Enabled: approve only the token amount required for the current operation; later operations may require approval again.\nDisabled: approve an unlimited amount when needed; subsequent operations can reuse it.": "有効：現在の操作に必要なトークン量だけを正確に承認します。以後の操作では再承認が必要になる場合があります。\n無効：承認が必要なときに無制限の承認を行い、以後の操作で繰り返し利用できます。",
   "This opens your wallet to request approval revocation and requires network gas.": "これにより、承認の取り消しをリクエストするためのウォレットが開き、ネットワーク ガスが必要になります。",
   "Switch tokens": "スイッチトークン",
   "Preparing trade": "貿易の準備中",
