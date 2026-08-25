@@ -90,6 +90,8 @@ export const koKRLiquidity: LocaleMessages = {
   "Fill in all required fields first.": "먼저 모든 필수 필드를 입력하세요.",
   "Submitting transaction": "거래 제출 중",
   "Preparing liquidity add": "유동성 추가 준비 중",
+  "The token transfer failed. Check the latest balance and allowance; the token contract may also restrict this amount or address.": "토큰 전송에 실패했습니다. 최신 잔액과 허용량을 확인하세요. 토큰 계약이 해당 금액이나 주소를 제한할 수도 있습니다.",
+  "The pool ratio changed beyond your slippage limit. Refresh the pair or increase the slippage limit.": "풀 비율 변동이 슬리피지 한도를 초과했습니다. 페어를 새로 고치거나 슬리피지 한도를 높이세요.",
   "Transaction failed": "거래 실패",
   "Transaction creation failed. There is a pending request. Please try again after it is resolved.": "거래 생성에 실패했습니다. 대기 중인 요청이 있습니다. 해결 후 다시 시도해주세요.",
   "Liquidity management for this DEX is not connected yet.": "이 DEX의 유동성 관리는 아직 연결되지 않았습니다.",

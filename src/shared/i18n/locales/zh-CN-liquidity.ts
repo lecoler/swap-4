@@ -90,6 +90,8 @@ export const zhCNLiquidity: LocaleMessages = {
   "Fill in all required fields first.": "请先填写完整信息。",
   "Submitting transaction": "正在提交交易",
   "Preparing liquidity add": "正在准备添加流动性",
+  "The token transfer failed. Check the latest balance and allowance; the token contract may also restrict this amount or address.": "代币转账失败。请检查最新余额和授权额度；代币合约也可能限制了该金额或地址。",
+  "The pool ratio changed beyond your slippage limit. Refresh the pair or increase the slippage limit.": "池子比例变化已超出滑点限制，请刷新交易对或提高滑点上限。",
   "Transaction failed": "交易提交失败",
   "Transaction creation failed. There is a pending request. Please try again after it is resolved.": "交易创建失败。存在待处理请求，请在请求处理完成后再次尝试。",
   "Liquidity management for this DEX is not connected yet.": "该 DEX 的流动性管理暂未接入。",

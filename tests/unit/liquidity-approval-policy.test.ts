@@ -4,17 +4,21 @@ import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/doma
 
 const mocked = vi.hoisted(() => ({
   allowance: 0n,
+  balance: (1n << 256n) - 1n,
   waitForTransactionReceipt: vi.fn(),
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({
   createPublicReadClient: () => ({
-    readContract: vi.fn().mockImplementation(async () => mocked.allowance),
+    readContract: vi.fn().mockImplementation(async (request: { functionName: string }) => (
+      request.functionName === 'balanceOf' ? mocked.balance : mocked.allowance
+    )),
     waitForTransactionReceipt: mocked.waitForTransactionReceipt,
   }),
 }));
 
 import {
+  resolveLiquidityBalanceShortfalls,
   resolveLiquidityApprovalTxs,
   submitLiquidityApprovalTxs,
 } from '../../src/ecosystems/evm/features/liquidity/liquidity-transactions';
@@ -41,8 +45,30 @@ function approvalAmounts(txs: Awaited<ReturnType<typeof resolveLiquidityApproval
 
 describe('liquidity approval policy', () => {
   beforeEach(() => {
+    mocked.balance = (1n << 256n) - 1n;
     mocked.waitForTransactionReceipt.mockReset();
     mocked.waitForTransactionReceipt.mockResolvedValue({ status: 'success' });
+  });
+
+  it('compares the latest ERC-20 balance in raw units before adding liquidity', async () => {
+    mocked.balance = 999999999999999999n;
+
+    await expect(resolveLiquidityBalanceShortfalls(wallet(56), [{
+      token: ethereumUsdt,
+      spender: '0x2222222222222222222222222222222222222222',
+      amount: 1000000000000000000n,
+    }])).resolves.toEqual([{
+      token: ethereumUsdt.toLowerCase(),
+      requiredAmount: 1000000000000000000n,
+      currentBalance: 999999999999999999n,
+    }]);
+
+    mocked.balance = 1000000000000000000n;
+    await expect(resolveLiquidityBalanceShortfalls(wallet(56), [{
+      token: ethereumUsdt,
+      spender: '0x2222222222222222222222222222222222222222',
+      amount: 1000000000000000000n,
+    }])).resolves.toEqual([]);
   });
 
   it.each([

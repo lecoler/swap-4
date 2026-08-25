@@ -90,6 +90,8 @@ export const zhTWLiquidity: LocaleMessages = {
   "Fill in all required fields first.": "請先填寫完整資訊。",
   "Submitting transaction": "正在提交交易",
   "Preparing liquidity add": "正在準備添加流動性",
+  "The token transfer failed. Check the latest balance and allowance; the token contract may also restrict this amount or address.": "代幣轉帳失敗。請檢查最新餘額和授權額度；代幣合約也可能限制了該金額或地址。",
+  "The pool ratio changed beyond your slippage limit. Refresh the pair or increase the slippage limit.": "池子比例變化已超出滑點限制，請重新整理交易對或提高滑點上限。",
   "Transaction failed": "交易提交失敗",
   "Transaction creation failed. There is a pending request. Please try again after it is resolved.": "交易建立失敗。存在待處理請求，請在請求處理完成後再次嘗試。",
   "Liquidity management for this DEX is not connected yet.": "該 DEX 的流動性管理暫未接入。",

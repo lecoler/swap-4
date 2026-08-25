@@ -17,7 +17,6 @@ import type { useLiquiditySubmit } from '../use-liquidity-submit';
 export type LiquiditySubmittingAction = 'add' | 'remove' | 'collect' | 'burn';
 
 export interface PendingAddLiquidityApproval {
-  tx: LiquidityTxPlan;
   approvalTxs: LiquidityTxPlan[];
   approvalSymbols: string[];
   approvalsConfirmed: boolean;

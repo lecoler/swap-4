@@ -166,6 +166,9 @@ describe('V2LiquidityAdapter', () => {
     expect(tx.value).toBe(1000000000000000000n);
     expect(decoded.functionName).toBe('addLiquidityETH');
     expect(String(decoded.args?.[0]).toLowerCase()).toBe(usdt.address);
+    expect(decoded.args?.[1]).toBe(300000000000000000000n);
+    expect(decoded.args?.[2]).toBe(297000000000000000000n);
+    expect(decoded.args?.[3]).toBe(990000000000000000n);
   });
 
   it('builds the configured fee-on-transfer-safe native removal with selected share', async () => {

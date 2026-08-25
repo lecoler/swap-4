@@ -143,53 +143,14 @@ export async function submitLiquidityAction(
       return;
     }
     const wallet = input.wallet;
-    if (input.pendingAddLiquidityApproval) {
-      await runTrackedLiquiditySubmit('add', async ({ setStatus, labels }) => {
-        const submitOptions = currentGasSubmitOptions();
-        const {
-          resolveLiquidityApprovalTxs,
-          submitLiquidityApprovalTxs,
-          submitLiquidityTx,
-        } = await import('../liquidity-transactions');
-        if (!input.pendingAddLiquidityApproval?.approvalsConfirmed) {
-          setStatus(labels.approvingTokens);
-          await submitLiquidityApprovalTxs(wallet, input.pendingAddLiquidityApproval!.approvalTxs, submitOptions);
-          const remainingApprovalTxs = await resolveLiquidityApprovalTxs(wallet, buildAddLiquidityApprovals());
-          input.setPendingAddLiquidityApproval({
-            ...input.pendingAddLiquidityApproval!,
-            approvalTxs: remainingApprovalTxs,
-            approvalsConfirmed: remainingApprovalTxs.length === 0,
-          });
-          return { status: '' };
-        }
-        // 授权确认和最终提交之间，用户可能在其它页面撤销或消耗 allowance。
-        // 最终 Router 调用前必须重新读取链上额度，不能消费过期的“已授权”页面状态。
-        const refreshedApprovalTxs = await resolveLiquidityApprovalTxs(wallet, buildAddLiquidityApprovals());
-        if (refreshedApprovalTxs.length) {
-          input.setPendingAddLiquidityApproval({
-            ...input.pendingAddLiquidityApproval,
-            approvalTxs: refreshedApprovalTxs,
-            approvalsConfirmed: false,
-          });
-          return { status: '' };
-        }
-        setStatus(labels.submitting);
-        const txHash = await submitLiquidityTx(wallet, input.pendingAddLiquidityApproval.tx, submitOptions);
-        input.setPendingAddLiquidityApproval(undefined);
-        return { hash: txHash };
-      });
-      return;
-    }
-    await runTrackedLiquiditySubmit('add', async ({ setError, labels }) => {
-      const submitOptions = currentGasSubmitOptions();
+    const buildCurrentAddLiquidityTx = async () => {
       const adapter = await loadLiquidityAdapter(dexType, input.chainId);
       const tickLower = input.canBuildClRangeAction && input.v3AddMode !== 'increase' ? parseTick(input.tickLowerInput) : undefined;
       const tickUpper = input.canBuildClRangeAction && input.v3AddMode !== 'increase' ? parseTick(input.tickUpperInput) : undefined;
       let initialSqrtPriceX96: string | undefined;
       if (input.v3AddMode !== 'increase' && input.v3PoolNeedsInitialization) {
         if (!input.initialPriceTokens || !input.initialPriceInput.trim()) {
-          setError(t('Enter the starting price first.'));
-          return { status: '' };
+          throw new Error(t('Enter the starting price first.'));
         }
         const { encodeInitialSqrtPriceX96 } = await import('../math/v3-price');
         initialSqrtPriceX96 = encodeInitialSqrtPriceX96(
@@ -198,11 +159,6 @@ export async function submitLiquidityAction(
           input.initialPriceTokens.token1,
         ).toString();
       }
-      const {
-        resolveLiquidityApprovalTxs,
-        resolveLiquidityGasOverrides,
-        submitLiquidityTx,
-      } = await import('../liquidity-transactions');
       const tx = input.v3AddMode === 'increase' && input.canBuildV3Action
         ? await adapter.buildIncreaseLiquidityTx?.({
             chainId: input.chainId,
@@ -231,14 +187,93 @@ export async function submitLiquidityAction(
             initialSqrtPriceX96,
           });
       if (!tx) throw new Error(t('Liquidity management for this DEX is not connected yet.'));
+      return tx;
+    };
+    const resolveCurrentAddReadiness = async () => {
       const approvals = buildAddLiquidityApprovals();
-      const approvalTxs = await resolveLiquidityApprovalTxs(wallet, approvals);
-      if (approvalTxs.length) {
+      const {
+        resolveLiquidityApprovalTxs,
+        resolveLiquidityBalanceShortfalls,
+      } = await import('../liquidity-transactions');
+      const [approvalTxs, balanceShortfalls] = await Promise.all([
+        resolveLiquidityApprovalTxs(wallet, approvals),
+        resolveLiquidityBalanceShortfalls(wallet, approvals),
+      ]);
+      return { approvals, approvalTxs, balanceShortfalls };
+    };
+    if (input.pendingAddLiquidityApproval) {
+      await runTrackedLiquiditySubmit('add', async ({ setError, setStatus, labels }) => {
+        const submitOptions = currentGasSubmitOptions();
+        const {
+          submitLiquidityApprovalTxs,
+          submitLiquidityTx,
+        } = await import('../liquidity-transactions');
+        const readiness = await resolveCurrentAddReadiness();
+        if (readiness.balanceShortfalls.length) {
+          setError(t('Insufficient balance'));
+          void Promise.resolve(input.reloadBalances()).catch(() => undefined);
+          return { status: '' };
+        }
+        if (!input.pendingAddLiquidityApproval?.approvalsConfirmed) {
+          if (!readiness.approvalTxs.length) {
+            input.setPendingAddLiquidityApproval({
+              ...input.pendingAddLiquidityApproval!,
+              approvalTxs: [],
+              approvalsConfirmed: true,
+            });
+            return { status: '' };
+          }
+          setStatus(labels.approvingTokens);
+          await submitLiquidityApprovalTxs(wallet, readiness.approvalTxs, submitOptions);
+          const remainingReadiness = await resolveCurrentAddReadiness();
+          if (remainingReadiness.balanceShortfalls.length) {
+            setError(t('Insufficient balance'));
+            void Promise.resolve(input.reloadBalances()).catch(() => undefined);
+            return { status: '' };
+          }
+          input.setPendingAddLiquidityApproval({
+            ...input.pendingAddLiquidityApproval!,
+            approvalTxs: remainingReadiness.approvalTxs,
+            approvalsConfirmed: remainingReadiness.approvalTxs.length === 0,
+          });
+          return { status: '' };
+        }
+        // 授权确认和最终提交之间，余额、allowance、滑点与交易 deadline 都可能变化。
+        // 最终 Router 调用必须消费当前事实，并重新构造 calldata，不能复用授权前的交易快照。
+        if (readiness.approvalTxs.length) {
+          input.setPendingAddLiquidityApproval({
+            ...input.pendingAddLiquidityApproval,
+            approvalTxs: readiness.approvalTxs,
+            approvalsConfirmed: false,
+          });
+          return { status: '' };
+        }
+        setStatus(labels.submitting);
+        const txHash = await submitLiquidityTx(wallet, await buildCurrentAddLiquidityTx(), submitOptions);
+        input.setPendingAddLiquidityApproval(undefined);
+        return { hash: txHash };
+      });
+      return;
+    }
+    await runTrackedLiquiditySubmit('add', async ({ setError, labels }) => {
+      const submitOptions = currentGasSubmitOptions();
+      const {
+        resolveLiquidityGasOverrides,
+        submitLiquidityTx,
+      } = await import('../liquidity-transactions');
+      const tx = await buildCurrentAddLiquidityTx();
+      const readiness = await resolveCurrentAddReadiness();
+      if (readiness.balanceShortfalls.length) {
+        setError(t('Insufficient balance'));
+        void Promise.resolve(input.reloadBalances()).catch(() => undefined);
+        return { status: '' };
+      }
+      if (readiness.approvalTxs.length) {
         const { submitAtomicBatchIfAvailable } = await import('../../../domains/wallet/tx-batch');
         const batchGasOverrides = input.batchGasSavingEnabled
           ? await resolveLiquidityGasOverrides(submitOptions)
           : submitOptions.gasOverrides;
-        const batchResult = await submitAtomicBatchIfAvailable(wallet, [...approvalTxs, tx], {
+        const batchResult = await submitAtomicBatchIfAvailable(wallet, [...readiness.approvalTxs, tx], {
           allowBatch: input.batchGasSavingEnabled,
           // 默认档在批量钱包请求前也即时刷新；固定档仍严格使用用户选择值。
           gasOverrides: batchGasOverrides,
@@ -247,9 +282,8 @@ export async function submitLiquidityAction(
           return { hash: batchResult.txHash, status: labels.submitted };
         }
         input.setPendingAddLiquidityApproval({
-          tx,
-          approvalTxs,
-          approvalSymbols: uniqueApprovalSymbols(approvals, tokenA, tokenB),
+          approvalTxs: readiness.approvalTxs,
+          approvalSymbols: uniqueApprovalSymbols(readiness.approvals, tokenA, tokenB),
           approvalsConfirmed: false,
         });
         return { status: '' };

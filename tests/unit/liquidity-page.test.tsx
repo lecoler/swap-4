@@ -418,6 +418,115 @@ describe('LiquidityPage', () => {
     await waitFor(() => expect(amountInputs[1].value).toBe('600'));
   });
 
+  it('passes the liquidity settings slippage to the V2 add transaction', async () => {
+    const buildAddLiquidityTx = vi.fn(async () => ({
+      to: '0x2222222222222222222222222222222222222222' as const,
+      data: '0x1234' as const,
+      description: 'add liquidity',
+    }));
+    registerLiquidityAdapter('pancake-v2', async () => ({
+      dexType: 'pancake-v2',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: WBNB_ADDRESS as `0x${string}`,
+        token1: USDT_ADDRESS as `0x${string}`,
+        reserve0: '100000000000000000000',
+        reserve1: '60000000000000000000000',
+      })),
+      getUserPosition: vi.fn(async () => ({ hasPosition: false })),
+      buildAddLiquidityTx,
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+    const provider = {
+      request: vi.fn(async ({ method }: { method: string }) => {
+        if (method === 'eth_chainId') return '0x38';
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0x186a0';
+        if (method === 'eth_sendTransaction') return `0x${'c'.repeat(64)}`;
+        return null;
+      }),
+    };
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{
+          account: '0x1111111111111111111111111111111111111111',
+          chainId: 56,
+          walletId: 'injected',
+          provider,
+        } as never}
+      />,
+    );
+    await selectBnbUsdtPair();
+    await openAddLiquidityTab();
+    fireEvent.click(screen.getByRole('button', { name: '设置' }));
+    fireEvent.click(await screen.findByRole('button', { name: '5%' }));
+    fireEvent.click(screen.getByRole('button', { name: '关闭设置' }));
+
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+    await waitFor(() => expect(amountInputs[1].value).toBe('600'));
+    fireEvent.click(await screen.findByRole('button', { name: '添加流动性' }));
+
+    await waitFor(() => expect(buildAddLiquidityTx).toHaveBeenCalledWith(expect.objectContaining({ slippageBps: 500 })));
+  });
+
+  it('rechecks the latest ERC-20 balance before opening the wallet transaction', async () => {
+    const buildAddLiquidityTx = vi.fn(async () => ({
+      to: '0x2222222222222222222222222222222222222222' as const,
+      data: '0x1234' as const,
+      description: 'add liquidity',
+    }));
+    registerLiquidityAdapter('pancake-v2', async () => ({
+      dexType: 'pancake-v2',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: WBNB_ADDRESS as `0x${string}`,
+        token1: USDT_ADDRESS as `0x${string}`,
+        reserve0: '100000000000000000000',
+        reserve1: '60000000000000000000000',
+      })),
+      getUserPosition: vi.fn(async () => ({ hasPosition: false })),
+      buildAddLiquidityTx,
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+    publicReadClientMock.readContract.mockImplementation(async (request: { functionName: string }) => (
+      request.functionName === 'balanceOf'
+        ? 599999999999999999999n
+        : (1n << 256n) - 1n
+    ));
+    const provider = { request: vi.fn() };
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{
+          account: '0x1111111111111111111111111111111111111111',
+          chainId: 56,
+          walletId: 'injected',
+          provider,
+        } as never}
+      />,
+    );
+    await selectBnbUsdtPair();
+    await openAddLiquidityTab();
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+    await waitFor(() => expect(amountInputs[1].value).toBe('600'));
+    fireEvent.click(await screen.findByRole('button', { name: '添加流动性' }));
+
+    await waitFor(() => expect(document.body.textContent).toContain('余额不足'));
+    expect(provider.request).not.toHaveBeenCalled();
+    await waitFor(() => expect(loadTokenBalancesMock).toHaveBeenCalledWith(
+      '0x1111111111111111111111111111111111111111',
+      expect.any(Array),
+      { force: true },
+    ));
+  });
+
   it('shows guarded add liquidity button states before submission', async () => {
     render(<LiquidityPage chainId={56} />);
     await openAddLiquidityTab();
@@ -535,10 +644,12 @@ describe('LiquidityPage', () => {
       buildAddLiquidityTx,
       buildRemoveLiquidityTx: vi.fn(),
     }));
-    publicReadClientMock.readContract
-      .mockResolvedValueOnce(0n)
-      .mockResolvedValueOnce((1n << 256n) - 1n)
-      .mockResolvedValueOnce(0n);
+    const allowanceValues = [0n, 0n, (1n << 256n) - 1n, 0n];
+    publicReadClientMock.readContract.mockImplementation(async (request: { functionName: string }) => (
+      request.functionName === 'balanceOf'
+        ? (1n << 256n) - 1n
+        : allowanceValues.shift() ?? 0n
+    ));
     const provider = {
       request: vi.fn(async ({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38';
@@ -577,7 +688,70 @@ describe('LiquidityPage', () => {
     const sendCalls = provider.request.mock.calls.filter(([request]) => request.method === 'eth_sendTransaction');
     expect(sendCalls).toHaveLength(1);
     expect(buildAddLiquidityTx).toHaveBeenCalledTimes(1);
-    expect(publicReadClientMock.readContract).toHaveBeenCalledTimes(3);
+    expect(publicReadClientMock.readContract).toHaveBeenCalledTimes(8);
+  });
+
+  it('rebuilds the add transaction after approvals instead of reusing the old deadline snapshot', async () => {
+    const buildAddLiquidityTx = vi.fn(async () => ({
+      to: '0x2222222222222222222222222222222222222222' as const,
+      data: buildAddLiquidityTx.mock.calls.length === 1 ? '0x1234' as const : '0x5678' as const,
+      description: 'add liquidity',
+    }));
+    registerLiquidityAdapter('pancake-v2', async () => ({
+      dexType: 'pancake-v2',
+      getPool: vi.fn(async () => ({
+        status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: WBNB_ADDRESS as `0x${string}`,
+        token1: USDT_ADDRESS as `0x${string}`,
+        reserve0: '100000000000000000000',
+        reserve1: '60000000000000000000000',
+      })),
+      getUserPosition: vi.fn(async () => ({ hasPosition: false })),
+      buildAddLiquidityTx,
+      buildRemoveLiquidityTx: vi.fn(),
+    }));
+    const allowanceValues = [0n, 0n, (1n << 256n) - 1n, (1n << 256n) - 1n];
+    publicReadClientMock.readContract.mockImplementation(async (request: { functionName: string }) => (
+      request.functionName === 'balanceOf'
+        ? (1n << 256n) - 1n
+        : allowanceValues.shift() ?? 0n
+    ));
+    const provider = {
+      request: vi.fn(async ({ method }: { method: string }) => {
+        if (method === 'eth_chainId') return '0x38';
+        if (method === 'eth_gasPrice') return '0x3b9aca00';
+        if (method === 'eth_estimateGas') return '0x186a0';
+        if (method === 'eth_sendTransaction') return `0x${'e'.repeat(64)}`;
+        return null;
+      }),
+    };
+
+    render(
+      <LiquidityPage
+        chainId={56}
+        wallet={{
+          account: '0x1111111111111111111111111111111111111111',
+          chainId: 56,
+          walletId: 'injected',
+          provider,
+        } as never}
+      />,
+    );
+    await selectBnbUsdtPair();
+    await openAddLiquidityTab();
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '1' } });
+    await waitFor(() => expect(amountInputs[1].value).toBe('600'));
+
+    fireEvent.click(await screen.findByRole('button', { name: '添加流动性' }));
+    fireEvent.click(await screen.findByRole('button', { name: '授权 USDT' }));
+    fireEvent.click(await screen.findByRole('button', { name: '确认添加流动性' }));
+
+    await waitFor(() => expect(buildAddLiquidityTx).toHaveBeenCalledTimes(2));
+    const sendCalls = provider.request.mock.calls.filter(([request]) => request.method === 'eth_sendTransaction');
+    expect(sendCalls).toHaveLength(2);
+    expect((sendCalls[1][0] as unknown as { params: Array<{ data: string }> }).params[0].data).toBe('0x5678');
   });
 
   it('keeps the add tab active and clears amounts when the pair changes', async () => {

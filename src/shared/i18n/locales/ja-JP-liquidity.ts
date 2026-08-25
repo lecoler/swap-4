@@ -90,6 +90,8 @@ export const jaJPLiquidity: LocaleMessages = {
   "Fill in all required fields first.": "最初にすべての必須フィールドに入力します。",
   "Submitting transaction": "トランザクションの送信",
   "Preparing liquidity add": "流動性追加の準備中",
+  "The token transfer failed. Check the latest balance and allowance; the token contract may also restrict this amount or address.": "トークン転送に失敗しました。最新の残高と承認額を確認してください。トークンコントラクトがこの金額またはアドレスを制限している可能性もあります。",
+  "The pool ratio changed beyond your slippage limit. Refresh the pair or increase the slippage limit.": "プール比率の変化がスリッページ上限を超えました。ペアを更新するか、スリッページ上限を引き上げてください。",
   "Transaction failed": "トランザクションが失敗しました",
   "Transaction creation failed. There is a pending request. Please try again after it is resolved.": "トランザクションの作成に失敗しました。保留中のリクエストがあります。解決後に再度お試しください。",
   "Liquidity management for this DEX is not connected yet.": "この DEX の流動性管理はまだ接続されていません。",

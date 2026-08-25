@@ -23,6 +23,12 @@ export interface LiquidityErc20ApprovalRequest {
   amount: bigint;
 }
 
+export interface LiquidityBalanceShortfall {
+  token: `0x${string}`;
+  requiredAmount: bigint;
+  currentBalance: bigint;
+}
+
 export interface SubmitLiquidityTxOptions {
   gasOverrides?: GasSpeedOverrides;
   refreshGasPriceWei?: () => Promise<string | undefined>;
@@ -169,6 +175,34 @@ export async function resolveLiquidityApprovalTxs(
     txs.push(...await buildApprovalTxsIfNeeded(state, approval));
   }
   return txs;
+}
+
+export async function resolveLiquidityBalanceShortfalls(
+  state: WalletState,
+  approvals: LiquidityApprovalRequest[],
+): Promise<LiquidityBalanceShortfall[]> {
+  const requiredByToken = new Map<`0x${string}`, bigint>();
+  for (const approval of approvals) {
+    const token = approval.token.toLowerCase() as `0x${string}`;
+    const previous = requiredByToken.get(token) ?? 0n;
+    if (approval.amount > previous) requiredByToken.set(token, approval.amount);
+  }
+  if (!requiredByToken.size) return [];
+
+  const publicClient = createPublicReadClient(state.chainId);
+  const balances = await Promise.all(
+    [...requiredByToken].map(async ([token, requiredAmount]) => ({
+      token,
+      requiredAmount,
+      currentBalance: await publicClient.readContract({
+        address: token,
+        abi: erc20Abi,
+        functionName: 'balanceOf',
+        args: [state.account],
+      }),
+    })),
+  );
+  return balances.filter(({ currentBalance, requiredAmount }) => currentBalance < requiredAmount);
 }
 
 export async function submitLiquidityApprovalTxs(

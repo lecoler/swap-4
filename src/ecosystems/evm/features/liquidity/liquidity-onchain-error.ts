@@ -70,6 +70,15 @@ export function formatLiquidityOnChainError(
   ) {
     return t('Transaction creation failed. There is a pending request. Please try again after it is resolved.');
   }
+  if (
+    /TransferHelper\s*:?\s*TRANSFER_FROM_FAILED/i.test(collectedText)
+    || /TransferHelper::transferFrom:\s*transferFrom failed/i.test(collectedText)
+  ) {
+    return t('The token transfer failed. Check the latest balance and allowance; the token contract may also restrict this amount or address.');
+  }
+  if (/PancakeRouter:\s*INSUFFICIENT_[AB]_AMOUNT/i.test(collectedText)) {
+    return t('The pool ratio changed beyond your slippage limit. Refresh the pair or increase the slippage limit.');
+  }
 
   const summary = formatOnChainError(error, fallback);
   const detail = collectErrorDetails(error)

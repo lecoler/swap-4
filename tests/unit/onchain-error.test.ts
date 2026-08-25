@@ -85,6 +85,18 @@ describe('formatOnChainError', () => {
     );
   });
 
+  it('explains Pancake transferFrom failures without blaming slippage', () => {
+    expect(formatLiquidityOnChainError(new Error(
+      'Execution reverted with reason: TransferHelper: TRANSFER_FROM_FAILED',
+    ))).toBe('代币转账失败。请检查最新余额和授权额度；代币合约也可能限制了该金额或地址。');
+  });
+
+  it('maps Pancake V2 ratio movement to the configured slippage limit', () => {
+    expect(formatLiquidityOnChainError(new Error(
+      'execution reverted: PancakeRouter: INSUFFICIENT_B_AMOUNT',
+    ))).toBe('池子比例变化已超出滑点限制，请刷新交易对或提高滑点上限。');
+  });
+
   it('keeps safe Details text while removing request arguments and version metadata', () => {
     const error = {
       message: 'Transaction creation failed. Request Arguments: data: 0xabcdef',
