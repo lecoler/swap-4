@@ -1,14 +1,9 @@
-import type { Abi, AbiParameter } from 'viem';
-import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../versions/single-plan-v7/abi';
+import type { Abi } from 'viem';
+import {
+  UNIFIED_V7_EXECUTION_PLAN_PARAMETER,
+  UNIFIED_V7_ROUTE_PARAMETER,
+} from '../../versions/single-plan-v7/abi-components';
 
-const quoteBest = UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI.find((item) => (
-  item.type === 'function' && item.name === 'quoteBestExactInputV7'
-));
-if (!quoteBest || !('outputs' in quoteBest)) throw new Error('UNIFIED_V7_PLAN_ABI_MISSING');
-const plan = quoteBest.outputs[1] as AbiParameter;
-if (!('components' in plan) || !plan.components) throw new Error('UNIFIED_V7_PLAN_TUPLE_MISSING');
-const route = plan.components.find((component) => component.name === 'mainRoute');
-if (!route) throw new Error('UNIFIED_V7_ROUTE_TUPLE_MISSING');
 const hint = {
   type: 'tuple[]',
   name: 'fundingHints',
@@ -48,7 +43,7 @@ export const BSC_TOKEN_PRICE_LENS_V1_ABI = [{
       components: [
         { type: 'uint8', name: 'kind' },
         { type: 'address', name: 'token' },
-        { ...route, name: 'cachedRoute' },
+        { ...UNIFIED_V7_ROUTE_PARAMETER, name: 'cachedRoute' },
       ],
     },
   ],
@@ -65,7 +60,7 @@ export const BSC_TOKEN_PRICE_LENS_V1_ABI = [{
       { type: 'uint8', name: 'routeOrigin' },
       { type: 'bool', name: 'hasDiscoveredPlan' },
       { type: 'bool', name: 'priceRouteReusable' },
-      { ...plan, name: 'discoveredPlan' },
+      { ...UNIFIED_V7_EXECUTION_PLAN_PARAMETER, name: 'discoveredPlan' },
     ],
   }],
 }] as const satisfies Abi;
@@ -85,9 +80,9 @@ export const BSC_UNIFIED_TAX_SIMULATOR_V1_ABI = [
         { type: 'address', name: 'tokenOut' },
         { type: 'uint16', name: 'slippageBps' },
         { type: 'uint8', name: 'fundingMode' },
-        { ...plan, name: 'fundingSeedPlan' },
+        { ...UNIFIED_V7_EXECUTION_PLAN_PARAMETER, name: 'fundingSeedPlan' },
         hint,
-        { ...plan, name: 'pathSeedPlan' },
+        { ...UNIFIED_V7_EXECUTION_PLAN_PARAMETER, name: 'pathSeedPlan' },
         { type: 'uint256', name: 'attemptGasLimit' },
       ],
     }],
@@ -107,7 +102,7 @@ export const BSC_UNIFIED_TAX_SIMULATOR_V1_ABI = [
         { type: 'address', name: 'recipient' },
         { type: 'uint16', name: 'slippageBps' },
         { type: 'uint8', name: 'fundingMode' },
-        { ...plan, name: 'fundingSeedPlan' },
+        { ...UNIFIED_V7_EXECUTION_PLAN_PARAMETER, name: 'fundingSeedPlan' },
         hint,
         { type: 'uint256', name: 'attemptGasLimit' },
       ],
