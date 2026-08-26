@@ -115,13 +115,13 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 
 `pnpm run report:evm-runtime-experiments` 通过 Vite programmatic build 比较
 `unified`、`auto`、`codec-client` 三种策略，并报告 Swap Core、Seed Quote、
-余额、allowance、提交路径的静态闭包。2026-08-16 最新结果如下：
+余额、allowance、提交路径的静态闭包。2026-08-26 最新结果如下：
 
 | 策略 | vendor gzip/请求 | Swap Core gzip/请求 | Seed Quote gzip/请求 | 余额 gzip/请求 | allowance gzip/请求 | 提交 gzip/请求 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `unified` | 61,070B / 2 | 67,705B / 29 | 148,468B / 46 | 93,295B / 17 | 139,221B / 39 | 178,911B / 64 |
-| `auto` | 71,545B / 15 | 67,925B / 29 | 149,173B / 50 | 93,659B / 21 | 140,206B / 44 | 181,804B / 70 |
-| `codec-client` | 62,215B / 3 | 68,088B / 30 | 150,178B / 48 | 94,826B / 19 | 140,888B / 41 | 180,772B / 66 |
+| `unified` | 61,104B / 2 | 71,035B / 31 | 152,377B / 50 | 92,919B / 17 | 109,033B / 28 | 176,093B / 62 |
+| `auto` | 76,030B / 16 | 71,249B / 31 | 153,177B / 54 | 93,321B / 21 | 109,924B / 33 | 179,044B / 68 |
+| `codec-client` | 62,246B / 3 | 71,392B / 32 | 154,055B / 52 | 94,396B / 19 | 110,578B / 30 | 177,870B / 64 |
 
 三种方案重复模块数均为 0。生产继续使用 `unified`：它在全部五条业务闭包中
 保持最低字节或最低请求组合。通用 UI 与 Handler context 不做手工分组；七条链的
