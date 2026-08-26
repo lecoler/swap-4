@@ -48,6 +48,13 @@ export interface EffectiveSlippageResolution {
   accountSimulationVerified: boolean;
 }
 
+export function resolveDynamicSlippageSnapshot(resolution: DynamicSlippageResolutionView) {
+  if (resolution.status === 'ready') return resolution.snapshot;
+  return resolution.status === 'pending' || resolution.status === 'unavailable'
+    ? resolution.lastKnownGood
+    : undefined;
+}
+
 export function resolveEffectiveSlippage(input: {
   autoSlippageEnabled: boolean;
   manualSlippageBps: number;
@@ -62,11 +69,7 @@ export function resolveEffectiveSlippage(input: {
       accountSimulationVerified: false,
     };
   }
-  const accountSnapshot = input.accountOutput.status === 'ready'
-    ? input.accountOutput.snapshot
-    : input.accountOutput.status === 'pending' || input.accountOutput.status === 'unavailable'
-      ? input.accountOutput.lastKnownGood
-      : undefined;
+  const accountSnapshot = resolveDynamicSlippageSnapshot(input.accountOutput);
   if (accountSnapshot) {
     return {
       slippageBps: accountSnapshot.accountAutoSlippageBps,

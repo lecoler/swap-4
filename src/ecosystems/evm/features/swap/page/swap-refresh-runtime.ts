@@ -15,7 +15,7 @@ import {
   type QuoteRequestContext,
   type QuoteResult,
 } from '../../../domains/quotes/quote-source';
-import { requestQuoteFromRegistry, canPollQuote } from '../../../domains/quotes/quote-polling';
+import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { buildRouteFiQuoteResultFromRaw } from '../../../domains/quotes/routefi-onchain-quote-source';
 import { executeAggregateReadPlan, type AggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
@@ -56,7 +56,6 @@ import {
 } from '../quote/swap-quote-timing';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapTokenAccountContext } from './swap-async-context';
-import { isInternalSwapMode } from './swap-internal-mode-state';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { isUnifiedSwapChain, isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
@@ -75,7 +74,17 @@ import type {
   UnifiedDynamicSlippageResolution,
   UnifiedDynamicSlippageState,
 } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
+import {
+  canRefreshSwapQuote,
+  shouldShowSwapQuoteRefreshLoading,
+  shouldUseLegacyInternalAggregate,
+} from './swap-refresh-policy';
 export { reprojectFreshBscInternalAggregatorQuote } from './bsc-internal-aggregator-protection-projection';
+export {
+  canRefreshSwapQuote,
+  shouldShowSwapQuoteRefreshLoading,
+  shouldUseLegacyInternalAggregate,
+} from './swap-refresh-policy';
 
 const handlerPriceClient = new HandlerTokenPriceClient();
 const allowancePeriodicCheckedAt = new Map<string, number>();
@@ -266,57 +275,6 @@ export async function runSwapPriceRefreshRuntime(
   } catch {
     // USD 价格只用于展示，刷新失败保持当前值，避免扰动交易主流程。
   }
-}
-
-export function canRefreshSwapQuote(
-  input: Pick<
-    SwapRefreshEffectInput,
-    | 'currentQuoteKey'
-    | 'estimatedQuoteActive'
-    | 'hasActiveAmount'
-    | 'pollingQuoteContext'
-    | 'quotePollingSubmitting'
-    | 'status'
-  >,
-): boolean {
-  const quoteContextReady = input.hasActiveAmount
-    && Boolean(input.pollingQuoteContext && input.currentQuoteKey);
-  const initialQuoteReady = quoteContextReady && input.status === 'previewLoading';
-  return canPollQuote({
-    enabled: quoteContextReady,
-    pageVisible: true,
-    hasActiveAmount: input.hasActiveAmount,
-    inputIdle: quoteContextReady,
-    submitting: input.quotePollingSubmitting,
-    estimatedQuoteActive: initialQuoteReady ? false : input.estimatedQuoteActive,
-  });
-}
-
-export function shouldShowSwapQuoteRefreshLoading(
-  input: Pick<SwapRefreshEffectInput, 'isPreviewFresh' | 'previewKey'>,
-  requestKey: string,
-): boolean {
-  return !input.isPreviewFresh || input.previewKey !== requestKey;
-}
-
-export function shouldUseLegacyInternalAggregate(
-  input: Pick<
-    SwapRefreshEffectInput,
-    | 'activeSwapMode'
-    | 'chainId'
-    | 'currentQuoteKey'
-    | 'hasActiveAmount'
-    | 'internalModeInitKey'
-    | 'internalModeInitState'
-    | 'pollingQuoteContext'
-  >,
-  unifiedRuntime = isUnifiedSwapRuntime(input.chainId),
-): boolean {
-  return !unifiedRuntime
-    && isInternalSwapMode(input.activeSwapMode)
-    && Boolean(input.internalModeInitState && input.internalModeInitState.key === input.internalModeInitKey)
-    && input.hasActiveAmount
-    && Boolean(input.pollingQuoteContext && input.currentQuoteKey);
 }
 
 export async function runSwapRefreshRuntime(

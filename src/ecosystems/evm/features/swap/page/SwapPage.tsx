@@ -78,7 +78,7 @@ import type {
 } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
 import { TokenDialogShell } from '../../../../../shared/components/swap/TokenDialogShell';
-import type { ActiveStaticBanner, ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
+import type { ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
 import { SwapPanel } from '../components/SwapPanel';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
@@ -90,13 +90,13 @@ import type {
   HandlerTaxReverseRouteCache,
 } from '../../../domains/handler/handler-types';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
-import {
-  requestDelayedRefreshIdleCallback,
-  type RefreshTaskHandle,
-} from '../../../../../shared/scheduler/global-refresh-scheduler';
-import { ANNOUNCEMENT_IDLE_MIN_DELAY_MS } from '../../../../../shared/scheduler/idle-timing';
+import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
+import {
+  isStandardOnchainSwapMode,
+  standardSwapModeForChain,
+} from '../orchestration/local-selection';
 import { buildSwapAsyncContext } from './swap-async-context';
 import { sameTokenAddress } from './swap-address-helpers';
 import {
@@ -152,6 +152,7 @@ import {
   getStoredAutoSlippageEnabled,
   formatSlippagePercentFromBps,
   resolveAutoSlippageState,
+  resolveDynamicSlippageSnapshot,
   resolveEffectiveSlippage,
   SWAP_WARNING_SLIPPAGE_BPS,
   storeAutoSlippageEnabled,
@@ -162,77 +163,35 @@ import type {
   SwapAsyncContext,
   SwapPageProps,
 } from './swap-page-types';
-let tokenSelectorPromise: Promise<typeof import('../../../components/TokenSelectorWithBalances')> | undefined;
-
-function standardSwapModeForChain(chainId: number): 'unified' | 'routefi' {
-  return isUnifiedSwapRuntime(chainId) ? 'unified' : 'routefi';
-}
-
-function isStandardOnchainSwapMode(mode: SwapMode): boolean {
-  return mode === 'unified' || mode === 'routefi';
-}
-
-let internalTokenSelectionResolver:
-  | typeof import('./internal-token-selection-policy')['resolveInternalTokenSelectionAction']
-  | undefined;
-const loadTokenSelector = () => {
-  tokenSelectorPromise ??= Promise.all([
-    import('../../../components/TokenSelectorWithBalances'),
-    import('./internal-token-selection-policy'),
-  ]).then(([module, selectionPolicy]) => {
-    internalTokenSelectionResolver = selectionPolicy.resolveInternalTokenSelectionAction;
-    return module;
-  }).catch((error) => {
-      tokenSelectorPromise = undefined;
-      internalTokenSelectionResolver = undefined;
-      throw error;
-    });
-  return tokenSelectorPromise.then((module) => module.TokenSelectorWithBalances);
-};
-const loadManageTokensDialog = () => import('../../../components/ManageTokensDialog').then((module) => module.ManageTokensDialog);
-const loadSwapSettingsDialog = () => import('../../../components/SwapSettingsDialog').then((module) => module.SwapSettingsDialog);
-const loadApprovalManagementDialog = () => import('../../approval-management/ApprovalManagementDialog')
-  .then((module) => module.ApprovalManagementDialog);
-const loadSwapChartDialog = () => import('../../../components/SwapChartDialog').then((module) => module.SwapChartDialog);
-const loadTokenRiskDialog = () => import('../../../components/TokenRiskDialog').then((module) => module.TokenRiskDialog);
-const loadOnchainAdvancedRouteDialog = () =>
-  import('../../../components/OnchainAdvancedRouteDialog').then((module) => module.OnchainAdvancedRouteDialog);
-const loadQuoteDetails = () => import('../../../components/QuoteDetails').then((module) => module.QuoteDetails);
-const loadRecipientField = () => import('../recipient/recipient-feature').then((module) => module.RecipientField);
-const loadAllowancePreloadRuntime = () => import('./allowance-preload-runtime');
-const loadInternalModeInitEffectHost = () =>
-  import('./InternalModeInitEffectHost').then((module) => module.InternalModeInitEffectHost);
-const loadRouteFiRouteDiscoveryEffectHost = () =>
-  import('./use-routefi-route-discovery-effect').then((module) => module.RouteFiRouteDiscoveryEffectHost);
-const preloadRouteFiRouteDiscovery = () =>
-  import('./use-routefi-route-discovery-effect').then((module) => module.preloadRouteFiRouteDiscoveryRuntime());
-type BannerFeature = typeof import('../../../../../shared/components/swap/banner-feature');
-type TokenRankingFeature = typeof import('../../../../../shared/token-ranking/token-ranking-feature');
-let bannerFeaturePromise: Promise<BannerFeature> | undefined;
-let tokenRankingFeaturePromise: Promise<TokenRankingFeature> | undefined;
-
-function loadBannerFeature(): Promise<BannerFeature> {
-  bannerFeaturePromise ??= import('../../../../../shared/components/swap/banner-feature').catch((error) => {
-    bannerFeaturePromise = undefined;
-    throw error;
-  });
-  return bannerFeaturePromise;
-}
-
-function loadTokenRankingFeature(): Promise<TokenRankingFeature> {
-  tokenRankingFeaturePromise ??= import('../../../../../shared/token-ranking/token-ranking-feature').catch((error) => {
-    tokenRankingFeaturePromise = undefined;
-    throw error;
-  });
-  return tokenRankingFeaturePromise;
-}
-
-const loadSwapBanner = () => loadBannerFeature().then((module) => module.SwapBanner);
-const loadTokenRankingPanel = () => loadTokenRankingFeature().then((module) => module.TokenRankingPanel);
-let swapTokenListRuntimePromise: Promise<typeof import('./swap-token-list-runtime')> | undefined;
+import {
+  loadSwapBanner,
+  loadTokenRankingPanel,
+  useSwapStaticContent,
+} from './use-swap-static-content';
+import {
+  getInternalTokenSelectionResolver,
+  loadAllowancePreloadRuntime,
+  loadApprovalManagementDialog,
+  loadHandlerTaxEffectHost,
+  loadInternalModeInitEffectHost,
+  loadManageTokensDialog,
+  loadOnchainAdvancedRouteDialog,
+  loadOnchainSubmitTrackingEffectHost,
+  loadQuoteDetails,
+  loadRecipientField,
+  loadRouteFiRouteDiscoveryEffectHost,
+  loadSwapAllowanceLifecycleHost,
+  loadSwapChartDialog,
+  loadSwapSettingsDialog,
+  loadSwapTokenListRuntime,
+  loadTokenBalancePrefetchRuntime,
+  loadTokenRiskDialog,
+  loadTokenSelector,
+  loadUnifiedDynamicSlippageHost,
+  preloadRouteFiRouteDiscovery,
+} from './swap-page-lazy-features';
 let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
-let tokenBalancePrefetchRuntimePromise:
-  Promise<typeof import('../../../domains/wallet/token-list-balance-prefetch-runtime')> | undefined;
+
 const QUOTE_CRITICAL_WINDOW_TIMEOUT_MS = 12_000;
 
 type TokenDialogState =
@@ -242,31 +201,6 @@ type TokenDialogState =
 function balanceTokenKey(token: Token): string {
   return `${token.chainId}:${token.address.toLowerCase()}`;
 }
-
-function loadSwapTokenListRuntime() {
-  swapTokenListRuntimePromise ??= import('./swap-token-list-runtime').catch((error) => {
-    swapTokenListRuntimePromise = undefined;
-    throw error;
-  });
-  return swapTokenListRuntimePromise;
-}
-
-function loadTokenBalancePrefetchRuntime() {
-  tokenBalancePrefetchRuntimePromise ??= import('../../../domains/wallet/token-list-balance-prefetch-runtime').catch((error) => {
-    tokenBalancePrefetchRuntimePromise = undefined;
-    throw error;
-  });
-  return tokenBalancePrefetchRuntimePromise;
-}
-
-const loadSwapAllowanceLifecycleHost = () =>
-  import('./SwapAllowanceLifecycleHost').then((module) => module.SwapAllowanceLifecycleHost);
-const loadUnifiedDynamicSlippageHost = () =>
-  import('./UnifiedDynamicSlippageHost').then((module) => module.UnifiedDynamicSlippageHost);
-const loadOnchainSubmitTrackingEffectHost = () =>
-  import('./use-onchain-submit-tracking').then((module) => module.OnchainSubmitTrackingEffectHost);
-const loadHandlerTaxEffectHost = () =>
-  import('./use-handler-tax-effect').then((module) => module.HandlerTaxEffectHost);
 
 interface AccountAwareOutputDerivedState {
   scopeKey: string;
@@ -296,12 +230,6 @@ const INELIGIBLE_UNIFIED_DYNAMIC_SLIPPAGE: UnifiedDynamicSlippageDerivedState = 
   resolutionKey: 'ineligible',
 };
 
-function hasDynamicSlippageCache(resolution: DynamicSlippageResolutionView): boolean {
-  return resolution.status === 'ready'
-    || (resolution.status === 'pending' || resolution.status === 'unavailable')
-      && Boolean(resolution.lastKnownGood);
-}
-
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
   const unifiedRuntime = isUnifiedSwapRuntime(chainId);
@@ -309,18 +237,6 @@ export function SwapPage(props: SwapPageProps) {
   const coreCapabilities = getLoadedEvmCoreProfile(chainId)?.capabilities;
   const riskDetectionEnabled = coreCapabilities?.riskDetection !== false;
   const klineEnabled = coreCapabilities?.kline !== false;
-  const [activeBanners, setActiveBanners] = useState<ActiveStaticBanner[]>();
-  const [bannerLoading, setBannerLoading] = useState(true);
-  const [bannerError, setBannerError] = useState('');
-  const [bannerRetry, setBannerRetry] = useState(0);
-  const activeBannersRef = useRef<ActiveStaticBanner[]>();
-  const bannerAutoLoadedRef = useRef(false);
-  const handledBannerRetryRef = useRef(0);
-  const [rankingItems, setRankingItems] = useState<ActiveStaticTokenRankingItem[]>([]);
-  const [rankingLoading, setRankingLoading] = useState(true);
-  const [rankingError, setRankingError] = useState('');
-  const [rankingRetry, setRankingRetry] = useState(0);
-  const handledRankingRetryRef = useRef(0);
   const [rankingVisible, setRankingVisible] = useState(() => readTokenRankingVisibility());
   const swapAnchorRef = useRef<HTMLDivElement>(null);
   const [tokens, setTokens] = useState<Token[]>(() => initialTokenList(chainId));
@@ -543,19 +459,27 @@ export function SwapPage(props: SwapPageProps) {
     || (riskDetectionEnabled && Boolean(riskDialogSide))
     || routeDetailsOpen;
   const tokenListRevalidateReady = useFirstScreenIdleReady(primaryStaticContentReady);
-  const bannerAutoLoadReady = useFirstScreenIdleReady(
-    primaryStaticContentReady,
-    ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
-  );
-  const tokenRankingBackgroundReady = useFirstScreenIdleReady(
-    primaryStaticContentReady && rankingVisible && !quoteCriticalWindowActive,
-    1_600,
-  );
   const tokenBalancePrefetchReady = useFirstScreenIdleReady(
     primaryStaticContentReady && !quoteCriticalWindowActive,
     2_400,
   );
-  const tokenRankingRuntimeReady = tokenRankingBackgroundReady || rankingRetry > 0;
+  const [
+    activeBanners,
+    bannerLoading,
+    bannerError,
+    retryBanner,
+    rankingItems,
+    rankingLoading,
+    rankingError,
+    retryRanking,
+    tokenRankingRuntimeReady,
+  ] = useSwapStaticContent(
+    chainId,
+    tokens,
+    primaryStaticContentReady,
+    quoteCriticalWindowActive,
+    rankingVisible,
+  );
   const SwapBanner = useLazyComponent(true, loadSwapBanner);
   const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
   const ManageTokensDialog = useLazyComponent(
@@ -570,7 +494,10 @@ export function SwapPage(props: SwapPageProps) {
     loadTokenRiskDialog,
   );
   const OnchainAdvancedRouteDialog = useLazyComponent(routeDetailsOpen, loadOnchainAdvancedRouteDialog);
-  const TokenRankingPanel = useLazyComponent(rankingVisible && tokenRankingRuntimeReady, loadTokenRankingPanel);
+  const TokenRankingPanel = useLazyComponent(
+    rankingVisible && tokenRankingRuntimeReady,
+    loadTokenRankingPanel,
+  );
   const InternalModeInitEffectHost = useLazyComponent(
     isInternalSwapMode(activeSwapMode),
     loadInternalModeInitEffectHost,
@@ -618,118 +545,6 @@ export function SwapPage(props: SwapPageProps) {
     setPrimaryStaticContentReady(true);
     props.onPrimaryStaticContentReady?.();
   }, [props.onPrimaryStaticContentReady]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    let active = true;
-    setBannerLoading(true);
-    setBannerError('');
-    void loadBannerFeature()
-      .then((runtime) => runtime.loadCachedActiveStaticBanner(controller.signal))
-      .then((banners) => {
-        if (!active) return;
-        activeBannersRef.current = banners;
-        setActiveBanners(banners);
-      })
-      .catch(() => undefined)
-      .finally(() => {
-        if (active) setBannerLoading(false);
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [chainId]);
-
-  useEffect(() => {
-    const autoLoadRequested = bannerAutoLoadReady && !bannerAutoLoadedRef.current;
-    const retryRequested = bannerRetry > handledBannerRetryRef.current;
-    if (!autoLoadRequested && !retryRequested) return undefined;
-    if (autoLoadRequested) bannerAutoLoadedRef.current = true;
-    if (retryRequested) handledBannerRetryRef.current = bannerRetry;
-
-    let active = true;
-    if (!activeBannersRef.current?.length) setBannerLoading(true);
-    setBannerError('');
-    void loadBannerFeature()
-      .then((runtime) => runtime.loadActiveStaticBanner({ refreshPayload: retryRequested }))
-      .then((banners) => {
-        if (!active) return;
-        activeBannersRef.current = banners;
-        setActiveBanners(banners);
-      })
-      .catch(() => {
-        if (active && !activeBannersRef.current?.length) setBannerError(t('Failed to load banner'));
-      })
-      .finally(() => {
-        if (active) setBannerLoading(false);
-      });
-    return () => {
-      active = false;
-    };
-  }, [bannerAutoLoadReady, bannerRetry]);
-
-  const rankingTokenKey = useMemo(
-    () => tokens
-      .filter((token) => token.chainId === chainId)
-      .map((token) => token.address.toLowerCase())
-      .sort()
-      .join('|'),
-    [chainId, tokens],
-  );
-
-  useEffect(() => {
-    if (!rankingVisible || !tokenRankingRuntimeReady) {
-      return;
-    }
-    const controller = new AbortController();
-    let active = true;
-    const refreshPayload = rankingRetry > handledRankingRetryRef.current;
-    if (refreshPayload) handledRankingRetryRef.current = rankingRetry;
-    const visibleTokenAddresses = new Set(rankingTokenKey.split('|'));
-    const runtimePromise = loadTokenRankingFeature();
-    setRankingLoading(true);
-    setRankingError('');
-    void runtimePromise
-      .then((runtime) => runtime.loadCachedActiveTokenRankings({ chainId, visibleTokenAddresses, signal: controller.signal }))
-      .then((items) => {
-        if (active && items.length > 0) {
-          setRankingItems(items);
-          setRankingLoading(false);
-        }
-      })
-      .catch(() => undefined);
-    const refreshRanking = () => {
-      if (!active) return;
-      void runtimePromise
-        .then((runtime) => runtime.loadActiveTokenRankings({
-          chainId,
-          visibleTokenAddresses,
-          signal: controller.signal,
-          refreshPayload,
-        }))
-        .then((items) => {
-          if (active) setRankingItems(items);
-        })
-        .catch(() => {
-          if (active && !controller.signal.aborted) setRankingError(t('Failed to load token rankings'));
-        })
-        .finally(() => {
-          if (active) setRankingLoading(false);
-        });
-    };
-    const cancelIdleLoad = refreshPayload
-      ? (() => {
-          refreshRanking();
-          return () => undefined;
-        })()
-      : requestDelayedRefreshIdleCallback(refreshRanking, 1_200, 300, 150, 'swap-token-ranking');
-    return () => {
-      active = false;
-      cancelIdleLoad();
-      controller.abort();
-    };
-  }, [chainId, rankingRetry, rankingTokenKey, rankingVisible, tokenRankingRuntimeReady]);
 
   const customTokens = useMemo(() => getCustomTokens(chainId), [chainId, tokens.length]);
   const activeAmount = editedSide === 'pay' ? payAmount : receiveAmount;
@@ -883,7 +698,7 @@ export function SwapPage(props: SwapPageProps) {
   const accountAwareOutputDerivedCurrent = accountAwareOutputDerivedScoped
     && accountAwareOutputDerived.quote === quoteResult;
   const accountAwareOutputScopedCache = accountAwareOutputDerivedScoped
-    && hasDynamicSlippageCache(accountAwareOutputDerived.resolution)
+    && Boolean(resolveDynamicSlippageSnapshot(accountAwareOutputDerived.resolution))
     ? accountAwareOutputDerived
     : undefined;
   const accountAwareOutputRequest = accountAwareOutputDerivedCurrent
@@ -1920,7 +1735,7 @@ export function SwapPage(props: SwapPageProps) {
     const next = !rankingVisible;
     writeTokenRankingVisibility(next);
     setRankingVisible(next);
-    if (next) setRankingRetry((revision) => revision + 1);
+    if (next) retryRanking();
   };
 
   const preloadTokenSelector = () => {
@@ -1994,6 +1809,7 @@ export function SwapPage(props: SwapPageProps) {
 
   const selectToken = (token: Token, selectedBalance?: string) => {
     const side = selectorSide;
+    const internalTokenSelectionResolver = getInternalTokenSelectionResolver();
     nativeMaxRequestRef.current += 1;
     nativeMaxSnapshotRef.current = '';
     tokenSelectionTouchedRef.current = true;
@@ -2398,7 +2214,7 @@ export function SwapPage(props: SwapPageProps) {
                 loading={bannerLoading}
                 banners={activeBanners}
                 error={bannerError}
-                onRetry={() => setBannerRetry((current) => current + 1)}
+                onRetry={retryBanner}
                 onSettled={handlePrimaryStaticContentReady}
               />
             )
@@ -2562,7 +2378,7 @@ export function SwapPage(props: SwapPageProps) {
             locale={props.locale ?? 'en-US'}
             loading={rankingLoading}
             error={rankingError}
-            onRetry={() => setRankingRetry((current) => current + 1)}
+            onRetry={retryRanking}
             onBuy={buyRankingToken}
           />
         ) : null}
