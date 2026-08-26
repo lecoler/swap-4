@@ -1,6 +1,6 @@
 import { expect, test, type Page } from '@playwright/test';
 import { decodeFunctionData, type Abi } from 'viem';
-import unifiedExecutorAbiJson from '../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abis/RouteFiBscSinglePlanExecutorV7.json' with { type: 'json' };
+import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI as unifiedExecutorAbiJson } from '../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { BSC_UNIFIED_V7_PROFILE } from '../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { mockBscRpc } from './mocks/bsc-rpc';
 import { mockGeckoTerminal } from './mocks/geckoterminal';

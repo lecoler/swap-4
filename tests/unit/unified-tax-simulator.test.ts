@@ -274,7 +274,7 @@ describe('BSC Unified tax simulator', () => {
       data: simulatorCall.data,
     });
     expect(decodedSimulator.functionName).toBe('simulatePathTax');
-    expect((decodedSimulator.args?.[0] as { pathSeedPlan: UnifiedExecutionPlan }).pathSeedPlan)
+    expect((decodedSimulator.args?.[0] as unknown as { pathSeedPlan: UnifiedExecutionPlan }).pathSeedPlan)
       .toMatchObject({ expectedUserAmountOut: 900n, mainRoute: { routeHash: ROUTE_HASH } });
   });
 
