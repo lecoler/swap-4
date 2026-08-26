@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-08-17
+更新时间：2026-08-26
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -100,12 +100,13 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 
 | 能力 | 入口 |
 | --- | --- |
-| 页面编排 | `features/swap/page/SwapPage.tsx`、`components/SwapPanel.tsx` |
+| 页面编排 | `features/swap/page/SwapPage.tsx`、`components/SwapPanel.tsx`；页面只保留交易状态与业务编排，Banner/榜单后置加载统一由 `use-swap-static-content.ts` 管理，弹层和 Effect Host 的动态 import 单例统一登记在 `swap-page-lazy-features.ts` |
 | 选币规则 | `domains/tokens/token-pair-selection.ts`、`features/swap/core/swap-token-pair-policy.ts` |
 | Common token | `domains/tokens/common-tokens.ts`；BNB/WBNB/ETH/USDT/USDC/USD1/FIST 的唯一来源 |
 | 选币总事件 | `use-selection-orchestrator-effect.ts`、`selection-orchestrator-runtime.ts`、`selection-display-rate.ts`、`routefi-selection-runtime.ts`、`handler-tax-selection-runtime.ts`、`orchestration/swap-mode-orchestrator.ts`、`orchestration/routefi-only-selection-orchestrator.ts`；BSC 按 capability 加载池识别，Base/Ethereum/Arbitrum 只读取交易对余额和缺失 metadata；RouteFi seed、Handler tax 和完整错误解析继续分层，失败统一回退 RouteFi |
 | 选币/金额 runtime 预加载 | `TokenSelectButtonView.tsx`、`TokenAmountField.tsx`、EVM `SwapPage.preloadTokenSelector()` / `preloadAmountInputRuntime()`、Solana `loadSolanaQuoteRuntime()`；选币 `pointerdown` 覆盖移动/桌面主路径并保留 `focus`/`pointerenter`/click 兜底，点击后由同步 `TokenDialogShell` 立即接管视觉反馈。EVM 金额意图并发预取报价编排模块；Solana 金额意图只预取报价模块，真实请求仍等待有效金额和 350ms debounce。所有入口只提升已有动态 import 优先级，不提前发业务请求 |
-| 周期刷新 | `use-swap-refresh-effect.ts`、`swap-refresh-runtime.ts`；quote 刷新资格绑定有效金额、quote key、轮询上下文和提交暂停状态，展示 freshness 只决定是否过期，不得参与 effect 生命周期或阻止 stale 上下文继续刷新 |
+| 周期刷新 | `use-swap-refresh-effect.ts`、`swap-refresh-runtime.ts`、`swap-refresh-policy.ts`；纯策略模块统一判断 quote 刷新、loading 展示和 legacy 内盘聚合资格，runtime 只执行读写副作用。quote 刷新资格绑定有效金额、quote key、轮询上下文和提交暂停状态，展示 freshness 只决定是否过期，不得参与 effect 生命周期或阻止 stale 上下文继续刷新 |
+| Unified V7 ABI | `domains/unified/versions/single-plan-v7/abi.ts`、`abi-components.ts`、`chains/bsc/helper-abi.ts`；生产仅保留实际调用的方法并复用共享 tuple，完整 ABI 固定存放于 `docs/references/bsc-unified-single-plan-v7/abis` 作为结构测试基准，不得复制到 `src` 或依赖 `docs/tmp` |
 | 提交展示 | `tx/swap-action-model.ts`、`tx/swap-quote-action-snapshot.ts`、`components/submit/**`；`resolveSwapAction()` 只消费 `QuoteActionSnapshot + SubmitAttemptPhase` 并产出纯展示联合类型，`SwapSubmitAction` 每次只挂载一个语义按钮 |
 | 提交会话 | `tx/swap-submit-attempt.ts`、`use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts`；点击同步进入 waiting，控制重复提交、上下文失效、统一 deadline 和阶段迁移；RouteFi Gas 预估的 `refresh_quote` 恢复复用同一控制器等待新 executable/readiness 并只自动重试一次 |
 | 链上提交 | `use-swap-submit.ts`、`swap-submit-runtime.ts`、`swap-routefi-submit-runtime.ts`、`swap-standard-submit-runtime.ts`；入口 runtime 只负责共享前置、路由选择、记录和错误恢复。当前 executable quote 就绪后才并发预取控制器与共享入口，并按来源只加载 RouteFi 或 standard 一套执行 runtime，避免首笔报价阶段争用及无效双路径下载；正式点击保留动态加载兜底。非批量 EVM 交易仍由 `transaction-preflight.ts` 使用钱包 Provider 预估并增加 20% GasLimit，只有基础设施类或没有真实 reason/data 的通用钱包回滚包装才回退公共 RPC |

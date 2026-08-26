@@ -1,17 +1,17 @@
 # W 性能预算
 
-更新时间：2026-08-17
+更新时间：2026-08-26
 
 本文档只保留最近一次可复现构建基线、稳定预算和回归方法。逐次优化过程与旧 chunk 数据不再长期保存。
 
 ## 当前构建基线
 
-2026-08-16 在 BSC 内盘聚合只保留页面级 intent、quote key 与本地保护重投影接线，并把 Profile、ABI、
-RPC、Route cache、后台 seed 和提交实现保持为后置 runtime 后执行生产候选构建与 Bundle 报告，
-Vite 7.3.6 共转换 1122 个模块。本轮进一步把成功报价不需要的完整错误解释延后到失败路径，
-并把报价关键路径上的运行时 ABI 字符串解析改为有 selector/tuple 回归测试保护的静态 ABI。
-选币弹层外壳仍同步存在以保证首次点击立即落位；排行榜购买、交易历史、Token Selector
-内容/排序及代币导入解析仍只在对应交互发生时加载。所有 Bundle 数据由
+2026-08-26 对生产候选构建执行 Bundle 报告，Vite 7.3.6 共转换 1168 个模块。
+Swap 页面把 Banner/榜单状态、懒加载注册表与纯刷新资格规则拆出编排入口；Profile、ABI、RPC、
+Route cache、后台 seed 和提交实现继续保持后置 runtime。Unified V7 生产 ABI 只保留当前调用的
+9 个询价方法和 2 个交易方法，共享 tuple 组件；完整参考 ABI 仅保存在 `docs/references`，并由
+结构回归测试保护方法签名、字段顺序和类型。选币弹层外壳仍同步存在以保证首次点击立即落位；
+排行榜购买、交易历史、Token Selector 内容/排序及代币导入解析仍只在对应交互发生时加载。所有 Bundle 数据由
 `scripts/report-bundle-budget.mjs` 按原始 gzip bytes 生成，KiB 使用
 `bytes / 1024`；硬门禁直接比较整数 bytes。
 
@@ -78,9 +78,9 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 | `LiquidityPage-*.js` | 12,700B / 12.40KiB | 页面静态入口不再携带授权、交易提交、通知与历史写入实现；七条可选 EVM 链继续复用通用 V2/V3 Adapter，并受 15KiB 构建硬门禁保护 |
 | `liquidity-action-runtime-*.js` | 3,469B / 3.39KiB | 仅在添加、移除、领取或销毁提交时加载；新增/追加成功后的 receipt 确认与管理页签刷新保留在该按需 runtime，V3 新池初始化编码和完整链上错误字典继续保持更深一层按需 |
 | `liquidity-onchain-error-*.js` | 915B / 0.89KiB | 只在流动性写入失败时加载，不进入页面浏览与查询路径 |
-| `SwapPage-*.js` | 约 24.2KiB | 低于 25,600B（25KiB）严格上限；新增 BSC Unified V7 链级门禁与自动失败展示接线，Profile、Q/A、ABI、RPC、Route cache、allowance 与提交 runtime 继续异步，不含 viem/Multicall |
-| `SwapPage` 静态闭包 | 67,705B / 66.12KiB | 29 个 chunk、其中 19 个小于 1KiB；当前链 Profile 继续动态加载，不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化/聚合 RPC/cache/提交实现或其他链策略模块 |
-| `swap-refresh-runtime-*.js` | 6,906B / 6.74KiB | 成功报价静态闭包不再包含 9,440B / 9.22KiB 的完整 RouteFi 错误解释；只在报价失败后动态加载，加载失败仍回退通用错误文案，严格构建门禁会阻止该错误 chunk 回流成功路径 |
+| `SwapPage-*.js` | 25,164B / 24.57KiB | 低于 25,600B（25KiB）严格上限；Banner/榜单状态及懒加载注册已拆到明确模块，Profile、Q/A、ABI、RPC、Route cache、allowance 与提交 runtime 继续异步，不含 viem/Multicall |
+| `SwapPage` 静态闭包 | 71,035B / 69.37KiB | 31 个 chunk、其中 20 个小于 1KiB；当前链 Profile 继续动态加载，不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化/聚合 RPC/cache/提交实现或其他链策略模块 |
+| `swap-refresh-runtime-*.js` | 7,383B / 7.21KiB | 刷新资格、展示 loading 和 legacy 内盘资格已拆为无副作用策略模块；成功报价静态闭包仍不包含完整 RouteFi 错误解释，只在失败路径动态加载 |
 | `TokenSelector-*.js` | 3,631B / 3.55KiB | 选择器内容仍在首次打开后异步加载；导入操作等待显式持久化结果，失败时保留弹层并展示原因 |
 | `ManageTokensDialog-*.js` | 700B / 0.68KiB | 管理内容保持异步，并在选择器 ready 后预取；选择/管理切换复用同一个 panel/body DOM，不触发第二次入场动画或滚动锁交接 |
 | `ApprovalManagementDialog-*.js` | 5,724B / 5.59KiB | 独立授权管理 UI 只在设置页点击后加载；10 项分页、刷新入口、风险筛选与 GoPlus 来源页脚仍低于单弹层 10KiB 建议值 |
@@ -100,7 +100,7 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 | `dialog-extras` CSS | 建议 `<= 8KB gzip` |
 | 单个异步弹层 | `<= 10KB gzip` |
 | 普通异步业务页 | `<= 15KiB gzip`；`LiquidityPage` 已纳入硬门禁 |
-| `SwapPage` 核心入口 | `25,600B`（`25KiB`）严格上限；当前约 24.2KiB。新增预算只承载内盘聚合与 BSC Unified V7 的 intent/key/门禁/本地保护等轻量接线；实际 Q/A、ABI、RPC、缓存、allowance 和提交构造仍为独立后置 chunk |
+| `SwapPage` 核心入口 | `25,600B`（`25KiB`）严格上限；当前 25,164B / 24.57KiB。新增预算只承载内盘聚合与 BSC Unified V7 的 intent/key/门禁/本地保护等轻量接线；实际 Q/A、ABI、RPC、缓存、allowance 和提交构造仍为独立后置 chunk |
 | `evm-viem` | 建议 `<= 90KiB gzip`，前提是不进入首屏 |
 | viem + crypto 组合 | 当前基线 `59.64KiB gzip`，受 `<= 75KiB` 构建硬门禁保护 |
 | `SolanaShell` 核心入口 | 硬上限 `18KB gzip`，静态图禁止 Solana SDK、余额和提交 runtime |
@@ -149,10 +149,13 @@ Solana 静态闭包增加约 674B，并让现有硬门禁失效，而当次 BSC 
   `check:first-screen-runtime` 会检查该边界，避免后续静态 import 重新增加正常报价请求。
 - 固定的 Handler V2、Router V2、Handler tax 路径与 V4 adapter 参数使用静态 ABI；
   selector、tuple 字段顺序、mutability 和真实 decode 样本由单元测试固定，禁止为这些常量恢复浏览器运行时 ABI 字符串解析。
+- Unified V7 生产 ABI 只允许保留应用实际调用的方法；QuoteFacade、Executor 和辅助合约复用
+  `single-plan-v7/abi-components.ts` 的 tuple 定义，完整上游 ABI 只作为 `docs/references` 下的测试基准，
+  不得复制回 `src` 或从临时资料目录运行时读取。
 - Token selector 的稳定外壳随 Swap 核心同步加载，保证首次交互即时挂载；Selector/管理代币业务内容、设置、钱包详情、交易历史、K 线、风险、路线详情、交易详情和 Toast 继续按需加载。Selector ready 后只预取极小的管理内容，不发起业务请求。
 - AppShell 在同一轮启动中并发加载 `EvmShell` 与 `evm-route-bootstrap`；bootstrap 直接发起当前路由页面和当前链 Feature Profile，完成后由 `primeInitialEvmRoute()` 把组件注入壳层缓存。提示性生态预加载传入 `preloadFeatureProfiles=false`，只热身页面，不按默认/旧链提前请求错误 Profile。首次 render 不再出现只有文本的二次 `Loading`，App 层仍不静态引用 EVM 页面或链配置。
 - 生态 runtime 下载期间继续挂载与最终 Swap 主卡同尺寸的骨架，M loader 作为 pending shell 的直接子层使用 fixed + flex 相对可视屏幕居中，不嵌套在主卡 grid 中；Header 保持在上层并复用正式 Header 的语言和主题控件。EVM 品牌 Loading 并行等待 EvmShell、当前路由、当前生态语言包与 quick RPC 完成或1400ms截止；Solana 等待真实 runtime 和当前生态语言包，不设置固定最短展示时间。`prefers-reduced-motion` 下品牌跑线、Banner 流光、节目单刷新旋转和数据骨架脉冲等功能性 Loading 仍保留原动画。
-- EVM Footer 与节点状态 runtime 在主内容 ready 后 1600ms delayed idle 加载；Solana Footer 复用公告的 2000ms delayed-idle 信号，两条壳层都用固定高度 slot 保持布局。EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。共享 Tooltip、portal renderer 与 `/version.json` 均在首次用户意图时才加载或请求。当前严格预算口径为 SwapPage 24,447B/23.87KiB、SwapPage 静态闭包 67,705B/66.12KiB、LiquidityPage 12,700B/12.40KiB、SolanaShell 14,833B/14.49KiB、Solana 静态闭包 38,297B/37.40KiB、初始 CSS 11,701B/11.43KiB gzip。账户实际到账与内盘聚合的 Q/A、ABI、RPC、Route cache、allowance 和提交 runtime 保持后置，SwapPage 静态闭包未回流 viem/Multicall。提交预取只在钱包、当前 executable quote 和 freshness 同时就绪后启动，并按 RouteFi/standard 当前路径只加载一套执行 runtime；首笔报价窗口不再预取提交模块。
+- EVM Footer 与节点状态 runtime 在主内容 ready 后 1600ms delayed idle 加载；Solana Footer 复用公告的 2000ms delayed-idle 信号，两条壳层都用固定高度 slot 保持布局。EVM 节点圆点只订阅现有 RPC 健康状态和最近一次成功 RouteFi endpoint，不新增网络探测。共享 Tooltip、portal renderer 与 `/version.json` 均在首次用户意图时才加载或请求。当前严格预算口径为 SwapPage 25,164B/24.57KiB、SwapPage 静态闭包 71,035B/69.37KiB、LiquidityPage 13,440B/13.13KiB、SolanaShell 14,847B/14.50KiB、Solana 静态闭包 38,530B/37.63KiB、初始 CSS 11,701B/11.43KiB gzip。账户实际到账与内盘聚合的 Q/A、ABI、RPC、Route cache、allowance 和提交 runtime 保持后置，SwapPage 静态闭包未回流 viem/Multicall。提交预取只在钱包、当前 executable quote 和 freshness 同时就绪后启动，并按 RouteFi/standard 当前路径只加载一套执行 runtime；首笔报价窗口不再预取提交模块。
 - AppShell 可根据同步注入环境和已保存钱包做生态 chunk 预加载，该提示阶段不得请求 provider；无 provider 时不能仅凭陈旧网络偏好预加载生态 runtime。随后首屏探测只允许公开 `chainId`/无授权 `eth_chainId`，未发现 provider 时每 1500ms 读取一次轻量注入状态，不发账户、权限、签名、RPC 或静态数据请求；当前进入生态的 provider 探测成功、双生态选择已确认、用户手动选网或 Shell 卸载后立即停止，仅有已保存钱包不视为探测成功。
 - 生产静态数据 base 固定为根相对 `/`，运行时结合当前 `location.origin` 解析；同一份产物部署到不同根域名时必须请求各自站点的 Manifest 与 payload。HTML 不为同源静态数据生成 `preconnect`，也不得把 Manifest、Banner JSON 或图片本身改成无条件 preload 或增加第二份静态数据客户端。
 - 网络选择项和选币按钮在 hover、focus、pointer down 时预加载目标 chunk，实际状态切换仍由 click 完成；钱包环境探测期间的禁用网络列表立即加载全部本地链图，以 32×32 内在尺寸保持布局并使用异步解码，链图不参与生态 chunk 预加载或首屏就绪判定。
