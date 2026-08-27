@@ -26,6 +26,40 @@ const QUOTE_ABI = JSON.parse(await readFile(
   'utf8',
 ));
 const RPC_URLS = ['https://bsc-dataseed.binance.org', 'https://bsc-rpc.publicnode.com'];
+const OPENFOUR_HELPER_ABI = [{
+  type: 'function',
+  name: 'getCurveLiquiditySnapshot',
+  stateMutability: 'view',
+  inputs: [{ name: 'token', type: 'address' }],
+  outputs: [{
+    name: 'snapshot',
+    type: 'tuple',
+    components: [
+      { name: 'available', type: 'bool' },
+      { name: 'initialQuoteLiquidity', type: 'uint256' },
+      { name: 'initialTokenLiquidity', type: 'uint256' },
+      { name: 'currentQuoteLiquidity', type: 'uint256' },
+      { name: 'currentTokenLiquidity', type: 'uint256' },
+      { name: 'remainingForSale', type: 'uint256' },
+      { name: 'totalRaised', type: 'uint256' },
+      { name: 'lastPrice', type: 'uint256' },
+    ],
+  }],
+}];
+const BNB_USD_ORACLE_ABI = [
+  {
+    type: 'function', name: 'decimals', stateMutability: 'view', inputs: [],
+    outputs: [{ name: '', type: 'uint8' }],
+  },
+  {
+    type: 'function', name: 'latestRoundData', stateMutability: 'view', inputs: [],
+    outputs: [
+      { name: 'roundId', type: 'uint80' }, { name: 'answer', type: 'int256' },
+      { name: 'startedAt', type: 'uint256' }, { name: 'updatedAt', type: 'uint256' },
+      { name: 'answeredInRound', type: 'uint80' },
+    ],
+  },
+];
 const RECORD = DEPLOYED
   ? JSON.parse(await readFile(path.join(ROOT, 'deployments', 'bsc-mainnet.json'), 'utf8'))
   : undefined;
@@ -44,6 +78,10 @@ function emptyPlan() {
     sourceFeeAmount: 0n, expectedUserAmountOut: 0n, userAmountOutMin: 0n, expectedSettledFee: 0n,
     feeAmountOutMin: 0n, behaviorFlags: 0n, planHash: zeroHash,
   };
+}
+
+function scientificNumber(mantissa, exponent10) {
+  return Number(`${BigInt(mantissa).toString()}e${Number(exponent10)}`);
 }
 
 function errorData(error) {
@@ -157,6 +195,60 @@ async function validateClient(rpcUrl, artifacts) {
     `${rpcUrl}: mixed V3/V2 spot price outside expected reserve range`,
   );
 
+  const regressionBlock = await client.getBlockNumber();
+  const openFourRegressionData = encodeFunctionData({
+    abi: artifacts.TokenPriceLensV1.abi,
+    functionName: 'getTokenPrices',
+    args: [FIXTURE.contracts.quoteFacade, [{
+      kind: FIXTURE.tokens.openFourPriceRegression.kind,
+      token: FIXTURE.tokens.openFourPriceRegression.address,
+      cachedRoute: emptyRoute(),
+    }]],
+  });
+  const openFourRegressionCall = await client.call({
+    to: LENS,
+    data: openFourRegressionData,
+    gas: 125_000_000n,
+    blockNumber: regressionBlock,
+    ...(priceOverride ? { stateOverride: priceOverride } : {}),
+  });
+  const [openFourRegression] = decodeFunctionResult({
+    abi: artifacts.TokenPriceLensV1.abi,
+    functionName: 'getTokenPrices',
+    data: openFourRegressionCall.data,
+  });
+  const snapshot = await client.readContract({
+    address: FIXTURE.contracts.openFourHelper,
+    abi: OPENFOUR_HELPER_ABI,
+    functionName: 'getCurveLiquiditySnapshot',
+    args: [FIXTURE.tokens.openFourPriceRegression.address],
+    blockNumber: regressionBlock,
+  });
+  const oracleDecimals = await client.readContract({
+    address: FIXTURE.contracts.bnbUsdOracle,
+    abi: BNB_USD_ORACLE_ABI,
+    functionName: 'decimals',
+    blockNumber: regressionBlock,
+  });
+  const [, oracleAnswer] = await client.readContract({
+    address: FIXTURE.contracts.bnbUsdOracle,
+    abi: BNB_USD_ORACLE_ABI,
+    functionName: 'latestRoundData',
+    blockNumber: regressionBlock,
+  });
+  assert(snapshot.available && snapshot.lastPrice > 0n, `${rpcUrl}: OpenFour regression snapshot unavailable`);
+  assert(oracleAnswer > 0n, `${rpcUrl}: BNB/USD oracle unavailable for OpenFour regression`);
+  const expectedOpenFourUsd = Number(oracleAnswer) / (10 ** Number(oracleDecimals))
+    * Number(snapshot.lastPrice) / 1e18;
+  const actualOpenFourUsd = scientificNumber(
+    field(openFourRegression, 'priceUsdMantissa', 2),
+    field(openFourRegression, 'priceUsdExponent10', 3),
+  );
+  const openFourRelativeError = Math.abs(actualOpenFourUsd - expectedOpenFourUsd) / expectedOpenFourUsd;
+  assert(Number(field(openFourRegression, 'status', 0)) === 1, `${rpcUrl}: OpenFour regression price unavailable`);
+  assert(Number(field(openFourRegression, 'source', 1)) === 2, `${rpcUrl}: OpenFour regression did not use pool spot`);
+  assert(openFourRelativeError <= 1e-12, `${rpcUrl}: OpenFour snapshot price mismatch ${actualOpenFourUsd}/${expectedOpenFourUsd}`);
+
   const pathSeed = await quoteBest(client, FIXTURE.tokens.usdt.address, FIXTURE.contracts.wrappedNative, 10n ** 18n);
   const simulatorData = encodeFunctionData({
     abi: artifacts.UnifiedTaxSimulatorV1.abi,
@@ -262,6 +354,14 @@ async function validateClient(rpcUrl, artifacts) {
       deviationBps: BigInt(field(mixedSpot, 'quoteSpotDeviationBps', 5)),
       routeOrigin: Number(field(mixedSpot, 'routeOrigin', 6)),
       priceRouteReusable: field(mixedSpot, 'priceRouteReusable', 7),
+    },
+    openFourRegressionSpot: {
+      token: FIXTURE.tokens.openFourPriceRegression.address,
+      blockNumber: regressionBlock,
+      actualUsd: actualOpenFourUsd,
+      expectedUsd: expectedOpenFourUsd,
+      relativeError: openFourRelativeError,
+      snapshotLastPrice: snapshot.lastPrice,
     },
     simulator: Object.fromEntries(simulation.args.map((value, index) => [
       ['expectedUserAmountOut', 'actualUserAmountOut', 'uncoveredPathTaxBps', 'actualAmountInA', 'fundingRouteHash', 'pathRouteHash'][index],

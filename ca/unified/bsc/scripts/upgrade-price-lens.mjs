@@ -115,7 +115,7 @@ async function main() {
     {
       previous: previousRecord,
       replacementAddress: built.preview.replacement.predictedAddress,
-      reason: 'Pancake V3 slot0 feeProtocol uint32 decoding and low-impact quote fallback',
+      reason: 'OpenFour liquidity snapshot ABI alignment',
       transactionHash: hash,
     },
   ];

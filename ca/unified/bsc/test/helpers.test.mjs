@@ -47,6 +47,11 @@ test('exactly three deployable helper contracts expose the frozen entrypoints', 
   assert.match(sources[1], /uint32, bool\);/);
   assert.match(sources[1], /PRICE_PROBE_USD_X18 = 1e16/);
   assert.match(sources[1], /quoteCachedExactInputV7\.selector/);
+  assert.match(
+    sources[1],
+    /initialQuoteLiquidity;[\s\S]*initialTokenLiquidity;[\s\S]*currentQuoteLiquidity;[\s\S]*currentTokenLiquidity;[\s\S]*remainingForSale;[\s\S]*totalRaised;[\s\S]*lastPrice;/,
+  );
+  assert.doesNotMatch(sources[1], /uint256 reserveToken;[\s\S]*uint256 reserveQuote;/);
   assert.match(sources[2], /contract UnifiedTaxSimulatorV1/);
   assert.match(sources[2], /function simulatePathTax\s*\(/);
   assert.match(sources[2], /function simulateTransferTax\s*\(/);

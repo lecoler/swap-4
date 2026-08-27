@@ -28,18 +28,18 @@
     },
     "TokenPriceLensV1": {
       "name": "TokenPriceLensV1",
-      "nonce": 49,
-      "predictedAddress": "0x5A2A6dd1007432dE1BE6BA83033A182A64c73e23",
-      "creationBytes": 16880,
-      "runtimeBytes": 16854,
-      "creationHash": "0x4ffff3cda27c4fe8cd8aa5d911f8ff13e422c96364f6e324386cfa9ff5f42cee",
-      "runtimeHash": "0x795275135791747f85f394487e0091c4338a66edd62ff7f22e2651cc9073ed9a",
-      "estimatedGas": "3726094",
-      "bufferedGas": "4471312",
-      "maxGasCostWei": "223565600000000",
-      "transactionHash": "0x781958cfbb9840a634ad8b7185147a2c7d0c71c4d097344c7620cfcb4dd4f879",
-      "blockNumber": "118338370",
-      "gasUsed": "3695597",
+      "nonce": 50,
+      "predictedAddress": "0xb29a0B91cf7b4ba764830E3e215aFeFfb05D0258",
+      "creationBytes": 16910,
+      "runtimeBytes": 16884,
+      "creationHash": "0x3f83bec72a3851b45779c35df6366a9b49863156ad4181d391f3f5fce4b13290",
+      "runtimeHash": "0x3be63c31c0534d0726e216b494c6ea05aabd8b666d5861970a00b1ee2a3592a3",
+      "estimatedGas": "3732648",
+      "bufferedGas": "4479177",
+      "maxGasCostWei": "223958850000000",
+      "transactionHash": "0x9a7b1c6e9993f37cacda2b15f25c44d06d233a2afcb48b8274104dc0d9832b9d",
+      "blockNumber": "118350269",
+      "gasUsed": "3702099",
       "effectiveGasPrice": "50000000",
       "status": "success"
     },
@@ -115,6 +115,28 @@
       "replacementAddress": "0x5A2A6dd1007432dE1BE6BA83033A182A64c73e23",
       "reason": "Pancake V3 slot0 feeProtocol uint32 decoding and low-impact quote fallback",
       "transactionHash": "0x781958cfbb9840a634ad8b7185147a2c7d0c71c4d097344c7620cfcb4dd4f879"
+    },
+    {
+      "previous": {
+        "name": "TokenPriceLensV1",
+        "nonce": 49,
+        "predictedAddress": "0x5A2A6dd1007432dE1BE6BA83033A182A64c73e23",
+        "creationBytes": 16880,
+        "runtimeBytes": 16854,
+        "creationHash": "0x4ffff3cda27c4fe8cd8aa5d911f8ff13e422c96364f6e324386cfa9ff5f42cee",
+        "runtimeHash": "0x795275135791747f85f394487e0091c4338a66edd62ff7f22e2651cc9073ed9a",
+        "estimatedGas": "3726094",
+        "bufferedGas": "4471312",
+        "maxGasCostWei": "223565600000000",
+        "transactionHash": "0x781958cfbb9840a634ad8b7185147a2c7d0c71c4d097344c7620cfcb4dd4f879",
+        "blockNumber": "118338370",
+        "gasUsed": "3695597",
+        "effectiveGasPrice": "50000000",
+        "status": "success"
+      },
+      "replacementAddress": "0xb29a0B91cf7b4ba764830E3e215aFeFfb05D0258",
+      "reason": "OpenFour liquidity snapshot ABI alignment",
+      "transactionHash": "0x9a7b1c6e9993f37cacda2b15f25c44d06d233a2afcb48b8274104dc0d9832b9d"
     }
   ]
 }

@@ -157,15 +157,16 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - Pancake V3 `slot0().feeProtocol` 按实际 `uint32` 返回结构解码；当路线池状态无法直接读取 spot 时，先沿已发现的固定路线用 0.01 美元样本重报价，并按 0.1/1 美元逐级扩大，全部失败才保留 10 美元发现样本，降低浅池价格冲击。
 - 使用 Chainlink BNB/USD 预言机锚定美元价格；拒绝负值、零值、超时或 round 不完整数据。
 - 支持非常用 decimals，以 mantissa + exponent 返回价格，避免直接定点放大溢出或精度丢失。
+- OpenFour 流动性快照严格按 Helper 的 8 字段 ABI 解码，并使用末尾真实 `lastPrice`，不得以缩短 tuple 接口读取。
 - 每个 request 独立 try/catch；单个失败不影响同批另一个结果。
 - 最多 4 个 pool hops；校验 token 连续性、route hash、pool hop、adapter data 大小和池状态。
 
 部署：
 
-- 地址：`0x5A2A6dd1007432dE1BE6BA83033A182A64c73e23`
-- 交易：`0x781958cfbb9840a634ad8b7185147a2c7d0c71c4d097344c7620cfcb4dd4f879`
-- 区块：`118338370`
-- runtime hash：`0x795275135791747f85f394487e0091c4338a66edd62ff7f22e2651cc9073ed9a`
+- 地址：`0xb29a0B91cf7b4ba764830E3e215aFeFfb05D0258`
+- 交易：`0x9a7b1c6e9993f37cacda2b15f25c44d06d233a2afcb48b8274104dc0d9832b9d`
+- 区块：`118350269`
+- runtime hash：`0x3be63c31c0534d0726e216b494c6ea05aabd8b666d5861970a00b1ee2a3592a3`
 
 ### 5.3 UnifiedTaxSimulatorV1
 
