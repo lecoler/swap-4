@@ -52,24 +52,24 @@ const availableTokens = [
 ];
 
 describe('swap token pair policy', () => {
-  it('keeps the selected pay token and replaces the opposite token with BNB when both would be non-common', () => {
+  it('keeps an arbitrary BSC Unified pair when selecting the pay token', () => {
     expect(applySwapTokenPairSelection({
       chainId: 56,
       current: { first: bnb, second: tokenA },
       side: 'first',
       selectedToken: tokenB,
       availableTokens,
-    })).toEqual({ first: tokenB, second: bnb, autoReplacedOpposite: true });
+    })).toEqual({ first: tokenB, second: tokenA, autoReplacedOpposite: false });
   });
 
-  it('keeps the selected receive token and replaces the opposite token with BNB when both would be non-common', () => {
+  it('keeps an arbitrary BSC Unified pair when selecting the receive token', () => {
     expect(applySwapTokenPairSelection({
       chainId: 56,
       current: { first: tokenA, second: usdt },
       side: 'second',
       selectedToken: tokenB,
       availableTokens,
-    })).toEqual({ first: bnb, second: tokenB, autoReplacedOpposite: true });
+    })).toEqual({ first: tokenA, second: tokenB, autoReplacedOpposite: false });
   });
 
   it('keeps the existing common token when replacing only the non-common side', () => {
@@ -131,14 +131,14 @@ describe('swap token pair policy', () => {
     })).toEqual({ first: v2Base, second: v2Child, autoReplacedOpposite: false });
   });
 
-  it('does not extend the V2 exception to unrelated tokens or child-to-child pairs', () => {
+  it('lets BSC Unified send unrelated and child-to-child pairs to complete routing', () => {
     expect(applySwapTokenPairSelection({
       chainId: 56,
       current: { first: bnb, second: v2Child },
       side: 'first',
       selectedToken: tokenA,
       availableTokens,
-    })).toEqual({ first: tokenA, second: bnb, autoReplacedOpposite: true });
+    })).toEqual({ first: tokenA, second: v2Child, autoReplacedOpposite: false });
 
     expect(applySwapTokenPairSelection({
       chainId: 56,
@@ -146,7 +146,7 @@ describe('swap token pair policy', () => {
       side: 'first',
       selectedToken: secondV2Child,
       availableTokens,
-    })).toEqual({ first: secondV2Child, second: bnb, autoReplacedOpposite: true });
+    })).toEqual({ first: secondV2Child, second: v2Child, autoReplacedOpposite: false });
 
     expect(applySwapTokenPairSelection({
       chainId: 56,
@@ -154,7 +154,7 @@ describe('swap token pair policy', () => {
       side: 'first',
       selectedToken: commonV2Child,
       availableTokens,
-    })).toEqual({ first: commonV2Child, second: bnb, autoReplacedOpposite: true });
+    })).toEqual({ first: commonV2Child, second: v2Child, autoReplacedOpposite: false });
   });
 
   it('enforces the RouteFi anchor on X Layer', () => {
@@ -172,13 +172,13 @@ describe('swap token pair policy', () => {
   });
 
   it('validates stored pairs only on RouteFi-enabled chains', () => {
-    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: tokenB })).toBe(false);
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: tokenB })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: usdt })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: v2Base, second: v2Child })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: v2Child, second: v2Base })).toBe(true);
-    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: v2Child })).toBe(false);
-    expect(isAllowedStoredSwapPair(56, { first: secondV2Child, second: v2Child })).toBe(false);
-    expect(isAllowedStoredSwapPair(56, { first: commonV2Child, second: v2Child })).toBe(false);
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: v2Child })).toBe(true);
+    expect(isAllowedStoredSwapPair(56, { first: secondV2Child, second: v2Child })).toBe(true);
+    expect(isAllowedStoredSwapPair(56, { first: commonV2Child, second: v2Child })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: undefined, second: usdt })).toBe(false);
     const xLayerPair = {
       first: token('ETH-A', '0x3333333333333333333333333333333333333333', 196),

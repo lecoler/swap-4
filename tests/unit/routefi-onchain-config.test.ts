@@ -194,8 +194,8 @@ describe('RouteFi Onchain config', () => {
 
   it('returns a non-throwing fee-mode policy for UI rendering', () => {
     expect(resolveRouteFiQuoteFeeModePolicy(56, memeToken, otherMemeToken)).toEqual({
-      allowed: false,
-      reason: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
+      allowed: true,
+      feeMode: 'FROM_OUTPUT_CONVERT',
     });
     expect(resolveRouteFiQuoteFeeModePolicy(56, memeToken, fist)).toEqual({
       allowed: true,

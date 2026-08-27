@@ -206,7 +206,7 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 ### 6.1 代币选择
 
 - “常用代币”和“热门代币”使用同级 Tab；保留“全部代币”和“自定义”现有职责。
-- BSC Unified 单侧门禁：任意一侧至少属于常用代币、热门代币或子母币配置。
+- BSC Unified 不再设置单侧锚点门禁：允许任意当前链代币双向组合；前端保留用户选择并发起完整寻路，是否可交易由 QuoteFacade 返回结果决定，不得静默改回 BNB、旧 RouteFi 或其他币对。其他尚未迁移 Unified 的 EVM 链继续沿用既有门禁。
 - FIST 从 BSC Unified 常用代币移至热门代币，不影响其他链。
 - 16 个热门代币同时进入“热门代币”快捷区和“全部代币”列表，并在余额读取的 token 集合中一并加载；余额读失败显示现有不可用状态，不得永久显示 loading。
 - 热门代币头像只通过 `token-asset-manifest.ts` 按 `chainId=56 + address` 映射到 `public/assets/tokens/56/` 下的永久资源；未命中或加载失败才使用默认头像。不得在运行时依赖临时目录。

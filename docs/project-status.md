@@ -541,6 +541,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 当前质量与性能基线
 
+- `experiment/bsc-unified-arbitrary-pairs` 试验分支已把任意币对能力绑定到 Unified 引擎：BSC 选币及历史恢复不再要求常用/热门代币锚点，完整寻路期间保持原币对，QuoteFacade 不支持时保留真实错误；Legacy RouteFi 链的选币门禁不变。该行为等待用户本地验收，未合并回原分支。
+
 - 自动化质量门禁以 `pnpm run check` / `pnpm run check:full` 为唯一当前结果；旧日期的重复测试数量、Bundle 数值和浏览器快照不再保留在本文，历史证据从 Git 查询。
 - 2026-08-15 Bundle 基线：App 8,960B、App 静态闭包 16,806B、EvmShell 6,659B、SwapPage 24,566B、SwapPage 静态闭包 67,594B、SolanaShell 14,786B、Solana 静态闭包 38,159B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。BSC 内盘聚合的 Profile、ABI、RPC、Route cache、allowance 与提交实现均未进入 SwapPage 静态闭包；“代币交易附加税”计算保留在按需加载的 `QuoteDetails` chunk。详细分包与复现命令见 [`performance-budget.md`](performance-budget.md)。
 - 旧 Handler 提取记录更新后，`pnpm run check` 已通过：293 个单元/组件测试文件、2142 项测试、

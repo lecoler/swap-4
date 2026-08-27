@@ -370,7 +370,7 @@ describe('internal token selection policy', () => {
     })).toEqual({ handled: true, token: bnb, preference: 'raised' });
   });
 
-  it('preserves an uncommon selection while the existing pair policy replaces the internal token', () => {
+  it('preserves an arbitrary Unified pair while leaving the internal preference', () => {
     const action = resolveInternalTokenSelectionAction({
       chainId: 56,
       activeSwapMode: 'fourmeme',
@@ -386,8 +386,8 @@ describe('internal token selection policy', () => {
     });
 
     expect(action.nextPair.first).toBe(uncommonToken);
-    expect(action.nextPair.second).toBe(bnb);
+    expect(action.nextPair.second).toBe(mainToken);
     expect(action.clearPreference).toBe(true);
-    expect(action.clearAmounts).toBe(true);
+    expect(action.clearAmounts).toBe(false);
   });
 });

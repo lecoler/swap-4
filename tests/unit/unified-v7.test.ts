@@ -2,7 +2,11 @@ import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { ProtocolType } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
-import { getEvmSwapEngine, isUnifiedSwapChain } from '../../src/ecosystems/evm/domains/unified/core/chain-engine';
+import {
+  allowsArbitraryUnifiedTokenPairs,
+  getEvmSwapEngine,
+  isUnifiedSwapChain,
+} from '../../src/ecosystems/evm/domains/unified/core/chain-engine';
 import { buildUnifiedRouteCacheKey } from '../../src/ecosystems/evm/domains/unified/core/route-cache';
 import type { UnifiedExecutionPlan, UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 import { BSC_UNIFIED_HOT_TOKENS, getBscUnifiedHotTokens } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
@@ -118,9 +122,11 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
   it('only migrates BSC and leaves expansion slots for other EVM chains', () => {
     expect(getEvmSwapEngine(56)).toBe('unified');
     expect(isUnifiedSwapChain(56)).toBe(true);
+    expect(allowsArbitraryUnifiedTokenPairs(56)).toBe(true);
     for (const chainId of [1, 42161, 8453, 196, 202105]) {
       expect(getEvmSwapEngine(chainId)).toBe('legacy');
       expect(isUnifiedSwapChain(chainId)).toBe(false);
+      expect(allowsArbitraryUnifiedTokenPairs(chainId)).toBe(false);
     }
   });
 
