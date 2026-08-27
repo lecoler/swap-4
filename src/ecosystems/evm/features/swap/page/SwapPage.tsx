@@ -1360,9 +1360,24 @@ export function SwapPage(props: SwapPageProps) {
         chainId,
         owner: wallet.account,
         token: tokenIn.address,
+        quoteSide: editedSide === 'pay' ? 'exactIn' : 'exactOut',
+        unifiedMode: isInternalSwapMode(activeSwapMode)
+          ? 'internal'
+          : tokenIn.v2Routing || tokenOut?.v2Routing
+            ? 'parent-child'
+            : 'standard',
       }))
       .catch(() => undefined);
-  }, [activeSwapMode, chainId, selectionPoolKindReadyKey, selectionPoolTypeKey, tokenIn, wallet?.account]);
+  }, [
+    activeSwapMode,
+    chainId,
+    editedSide,
+    selectionPoolKindReadyKey,
+    selectionPoolTypeKey,
+    tokenIn,
+    tokenOut,
+    wallet?.account,
+  ]);
 
   useEffect(() => {
     const previousQuoteResult = quoteResult;

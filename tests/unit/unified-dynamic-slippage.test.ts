@@ -83,9 +83,11 @@ function rawQuote(expectedUserAmountOut = 1_000n, mode: UnifiedV7RawQuote['mode'
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode,
     quoteSide: 'exactIn',
+    deploymentLane: 'primary-v15',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
+    attemptGasLimit: BSC_UNIFIED_V7_PROFILE.attemptGasLimit,
     request: {
       tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
       tokenOut: tokenOutAddress,

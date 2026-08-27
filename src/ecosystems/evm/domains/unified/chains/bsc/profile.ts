@@ -1,11 +1,20 @@
 import type { Address } from '../../../routefi/types';
 import type { EvmUnifiedSwapProfile } from '../../../../config/chain-registration';
 
+export type BscUnifiedV7DeploymentLaneId = 'primary-v15' | 'exact-output-compat-v9';
+
+export interface BscUnifiedV7DeploymentLane {
+  readonly id: BscUnifiedV7DeploymentLaneId;
+  readonly quoteFacade: Address;
+  readonly executor: Address;
+  readonly attemptGasLimit: bigint;
+}
+
 export const BSC_UNIFIED_V7_PROFILE = {
   chainId: 56,
   protocolFamily: 'unified',
   protocolVersion: 'single-plan-v7',
-  profileRevision: 'bsc-single-plan-v7-20260827-r8',
+  profileRevision: 'bsc-single-plan-v7-20260827-r9',
   abiAdapterRevision: 'single-plan-v7-r2',
   // User-confirmed on BSC: https://bscscan.com/address/0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08
   quoteFacade: '0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08' as Address,
@@ -14,10 +23,16 @@ export const BSC_UNIFIED_V7_PROFILE = {
   wrappedNative: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' as Address,
   childRouter: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4' as Address,
   internalAdapter: '0x720C2f2bB38844081B08DCFBCE70DBB3DC777323' as Address,
-  attemptGasLimit: 8_000_000n,
+  attemptGasLimit: 30_000_000n,
+  exactOutputCompatibility: {
+    id: 'exact-output-compat-v9',
+    quoteFacade: '0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A' as Address,
+    executor: '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b' as Address,
+    attemptGasLimit: 8_000_000n,
+    modes: ['parent-child', 'internal'],
+  },
   defaultSlippageBps: 100,
   historicalSpenders: [
-    '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b',
     '0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899',
     '0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf',
     '0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755',
@@ -37,4 +52,20 @@ export const BSC_UNIFIED_V7_PROFILE = {
 
 export function isBscUnifiedV7Chain(chainId: number): chainId is 56 {
   return chainId === BSC_UNIFIED_V7_PROFILE.chainId;
+}
+
+export function resolveBscUnifiedV7DeploymentLane(
+  mode: 'standard' | 'parent-child' | 'internal',
+  quoteSide: 'exactIn' | 'exactOut',
+): BscUnifiedV7DeploymentLane {
+  const compatibility = BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility;
+  if (quoteSide === 'exactOut' && compatibility.modes.includes(mode as 'parent-child' | 'internal')) {
+    return compatibility;
+  }
+  return {
+    id: 'primary-v15',
+    quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+    executor: BSC_UNIFIED_V7_PROFILE.executor,
+    attemptGasLimit: BSC_UNIFIED_V7_PROFILE.attemptGasLimit,
+  };
 }

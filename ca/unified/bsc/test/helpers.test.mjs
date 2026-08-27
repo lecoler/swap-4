@@ -17,6 +17,14 @@ test('fixture addresses are exact EIP-55 and the sample is 0.001 BNB', async () 
   assert.equal(fixture.nativeSampleWei, '1000000000000000');
   assert.equal(fixture.contracts.quoteFacade, '0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08');
   assert.equal(fixture.contracts.executor, '0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1');
+  assert.equal(
+    fixture.contracts.exactOutputCompatibilityQuoteFacade,
+    '0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A',
+  );
+  assert.equal(
+    fixture.contracts.exactOutputCompatibilityExecutor,
+    '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b',
+  );
   for (const address of [
     ...Object.values(fixture.contracts),
     ...Object.values(fixture.tokens).map((token) => token.address),

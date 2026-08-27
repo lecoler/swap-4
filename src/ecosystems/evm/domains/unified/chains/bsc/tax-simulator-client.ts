@@ -196,7 +196,7 @@ export async function simulateBscUnifiedPathTax(input: {
       fundingSeedPlan: EMPTY_PLAN,
       fundingHints: childHints(input.tokenIn),
       pathSeedPlan,
-      attemptGasLimit: BSC_UNIFIED_V7_PROFILE.attemptGasLimit,
+      attemptGasLimit: input.raw.attemptGasLimit,
     }],
   });
   try {
@@ -282,7 +282,7 @@ export async function simulateBscUnifiedTransferTax(input: {
         fundingMode: input.token.v2Routing ? 1 : 0,
         fundingSeedPlan: EMPTY_PLAN,
         fundingHints: childHints(input.token),
-        attemptGasLimit: BSC_UNIFIED_V7_PROFILE.attemptGasLimit,
+        attemptGasLimit: input.raw.attemptGasLimit,
       }],
     });
     try {

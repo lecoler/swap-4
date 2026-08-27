@@ -2986,6 +2986,32 @@
     "stateMutability": "nonpayable"
   },
   {
+    "type": "constructor",
+    "inputs": [
+      {
+        "name": "exactInputEngine_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "cachedInputModule_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "explicitInternalModule_",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "exactOutputEngine_",
+        "type": "address",
+        "internalType": "address"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
     "type": "fallback",
     "stateMutability": "nonpayable"
   },

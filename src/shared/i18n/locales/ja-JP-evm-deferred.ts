@@ -100,6 +100,7 @@ export const jaJPEvmDeferred: LocaleMessages = {
   "The trade deadline is invalid. Request a fresh quote.": "取引期限は無効です。新たな見積もりをリクエストしてください。",
   "The route cannot provide the requested output amount. Reduce it or refresh the quote.": "ルートは要求された出力量を提供できません。値を減らすか、見積もりを更新してください。",
   "The current route quote failed. Request a fresh quote.": "現在のルートの見積もりが失敗しました。新たな見積もりをリクエストしてください。",
+  "The selected pool is too small for this quote. Request a fresh route.": "選択したプールの流動性がこの見積もりには不足しています。新しいルートを取得してください。",
   "This token is currently blocked from trading.": "このトークンは現在取引がブロックされています。",
   "Direct trading between these common tokens is currently unavailable.": "これらの共通トークン間の直接取引は現在利用できません。",
   "This token does not support exact-output swaps. Switch to entering the pay amount.": "このトークンは、正確な出力のスワップをサポートしていません。支払金額の入力に切り替えます。",

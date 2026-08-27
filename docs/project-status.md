@@ -33,15 +33,15 @@
   不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260826-r7`。普通币、子母币及内盘的
-  QuoteFacade、Executor、新授权 Spender 与 Adapter 身份均在进入 Unified runtime 时绑定当前 Profile；
-  旧内盘聚合地址只保留在 legacy/test 与历史授权撤销范围，不再进入 BSC Unified 新报价、授权或交易。
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260827-r9`。普通交易及所有 Exact Input 绑定 V15
+  QuoteFacade、Executor、Spender 与 `30_000_000` 内部 Gas 上限；子母币及四类内盘 Exact Output 绑定独立 V9
+  兼容 QuoteFacade、Executor、Spender 与 `8_000_000` 内部 Gas 上限。两通道通过 Profile、地址与缓存身份隔离，
+  plan、calldata、allowance 和 Gas 参数不得交叉混用；旧内盘聚合地址只保留在 legacy/test 与历史授权撤销范围。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
-  当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；上一 r6
-  QuoteFacade 下 FourMeme、OpenFour、Flap、Cheese 四类主网样例均返回 `NO_INTERNAL_EXACT_OUT`，该结果仅作为历史合约行为，
-  r7 QuoteFacade 需在后续真实交易验收时重新执行 Exact Output 报价与最终 Executor `eth_estimateGas` 门禁；兑换路径仍会把
-  `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
+  当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；r9 已用子母币及
+  FourMeme、OpenFour、Flap、Cheese 主网样例验证 V9 兼容通道报价和最终 Executor `eth_estimateGas` 均成功。
+  兑换路径继续把 `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
 - 普通币与子母币“总税率”使用来源胶囊：真实账户动态模拟为绿色、Simulator 为蓝色、第三方兜底为橙色、
   全部自动来源失败为红色，手动模式为中性灰；来源只控制展示，不反向修改报价、滑点或交易参数。展开后的币符路径行提供
   “此路径的基础交易税，由模拟交易获得、仅作参考”的独立说明；设置弹层的滑点上限也提供高容差可能改善成功率但价格更不利的风险说明。

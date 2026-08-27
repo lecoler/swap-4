@@ -32,14 +32,17 @@ const ACCOUNT = getAddress('0x489988d19a52a5a2f450f057f4adec9028a70eda');
 const ZERO = '0x0000000000000000000000000000000000000000';
 const QUOTE = getAddress(FIXTURE.contracts.quoteFacade);
 const EXECUTOR = getAddress(FIXTURE.contracts.executor);
+const EXACT_OUTPUT_COMPAT_QUOTE = getAddress(FIXTURE.contracts.exactOutputCompatibilityQuoteFacade);
+const EXACT_OUTPUT_COMPAT_EXECUTOR = getAddress(FIXTURE.contracts.exactOutputCompatibilityExecutor);
 const WBNB = getAddress(FIXTURE.contracts.wrappedNative);
 const USDT = getAddress(FIXTURE.tokens.usdt.address);
 const DYNAMIC = getAddress(FIXTURE.tokens.dynamicTax.address);
 const COMPLEX = getAddress(FIXTURE.tokens.ordinaryComplex.address);
-const MOTHER = getAddress('0xbfdc0e91698b4F7252d5a8903E4682c5733460C5');
-const CHILD = getAddress('0xc0A2eCac63Df3e0f1fFB0F7fA16fB554CdA71586');
+const MOTHER = getAddress('0x671ECbCb89EE3F85E2199294E723D309d98C4444');
+const CHILD = getAddress('0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72');
 const CHILD_ROUTER = getAddress('0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4');
-const ATTEMPT_GAS = 8_000_000n;
+const ATTEMPT_GAS = 30_000_000n;
+const EXACT_OUTPUT_COMPAT_ATTEMPT_GAS = 8_000_000n;
 const QUOTE_CALL_GAS = 120_000_000n;
 const INTERNAL_ADAPTER = getAddress('0x720C2f2bB38844081B08DCFBCE70DBB3DC777323');
 const INTERNAL_VENUES = {
@@ -98,10 +101,10 @@ function hashRoute(legs) {
   };
 }
 
-async function callQuote(functionName, args, blockNumber) {
+async function callQuote(functionName, args, blockNumber, quoteFacade = QUOTE) {
   const data = encodeFunctionData({ abi: QUOTE_ABI, functionName, args });
   const started = performance.now();
-  const result = await client.call({ to: QUOTE, data, gas: QUOTE_CALL_GAS, blockNumber });
+  const result = await client.call({ to: quoteFacade, data, gas: QUOTE_CALL_GAS, blockNumber });
   const durationMs = performance.now() - started;
   const decoded = decodeFunctionResult({ abi: QUOTE_ABI, functionName, data: result.data });
   const ok = field(decoded, 'ok', 0);
@@ -199,7 +202,7 @@ async function estimateInternalExactOutput(kind, tokenOut, blockNumber) {
         tokenOut: settlementRouteToken,
         amountIn: parseUnits('0.001', 18),
         slippageBps: 100,
-      }], blockNumber)).plan.mainRoute.legs;
+      }], blockNumber, EXACT_OUTPUT_COMPAT_QUOTE)).plan.mainRoute.legs;
   const adapterData = kind === 'openFour'
     ? encodeAbiParameters([{ type: 'uint256' }, { type: 'bytes' }], [0n, '0x'])
     : '0x';
@@ -220,15 +223,20 @@ async function estimateInternalExactOutput(kind, tokenOut, blockNumber) {
     amountOut: parseUnits('0.000001', 18),
     slippageBps: 100,
   };
-  const { plan } = await callQuote('quoteInternalExactOutputV7', [request, route], blockNumber);
+  const { plan } = await callQuote(
+    'quoteInternalExactOutputV7',
+    [request, route],
+    blockNumber,
+    EXACT_OUTPUT_COMPAT_QUOTE,
+  );
   const data = encodeFunctionData({
     abi: EXECUTOR_ABI,
     functionName: 'swapExactOutputV7',
-    args: [request, plan, ACCOUNT, plan.maxAmountIn, ATTEMPT_GAS],
+    args: [request, plan, ACCOUNT, plan.maxAmountIn, EXACT_OUTPUT_COMPAT_ATTEMPT_GAS],
   });
   const gas = await client.estimateGas({
     account: ACCOUNT,
-    to: EXECUTOR,
+    to: EXACT_OUTPUT_COMPAT_EXECUTOR,
     data,
     value: plan.maxAmountIn,
     blockNumber,
@@ -239,6 +247,35 @@ async function estimateInternalExactOutput(kind, tokenOut, blockNumber) {
     maxAmountIn: plan.maxAmountIn,
     routeHash: plan.executionPlan.mainRoute.routeHash,
     protocols: plan.executionPlan.mainRoute.legs.map((leg) => Number(leg.protocolType)),
+  };
+}
+
+async function estimateChildExactOutput(blockNumber) {
+  const request = { tokenIn: ZERO, tokenOut: CHILD, amountOut: parseUnits('1', 18), slippageBps: 3000 };
+  const hints = [{ childToken: CHILD, router: CHILD_ROUTER, baseTokens: [MOTHER] }];
+  const { plan } = await callQuote(
+    'quoteChildExactOutputV7',
+    [request, hints],
+    blockNumber,
+    EXACT_OUTPUT_COMPAT_QUOTE,
+  );
+  const data = encodeFunctionData({
+    abi: EXECUTOR_ABI,
+    functionName: 'swapExactOutputV7',
+    args: [request, plan, ACCOUNT, plan.maxAmountIn, EXACT_OUTPUT_COMPAT_ATTEMPT_GAS],
+  });
+  const gas = await client.estimateGas({
+    account: ACCOUNT,
+    to: EXACT_OUTPUT_COMPAT_EXECUTOR,
+    data,
+    value: plan.maxAmountIn,
+    blockNumber,
+  });
+  return {
+    gas,
+    requiredAmountIn: plan.requiredAmountIn,
+    maxAmountIn: plan.maxAmountIn,
+    routeHash: plan.executionPlan.mainRoute.routeHash,
   };
 }
 
@@ -340,6 +377,7 @@ async function main() {
     bnbToOrdinaryComplex: await captureEstimate(() => estimateExactInputSwap(COMPLEX, parseUnits('0.001', 18), blockNumber)),
     bnbToUsdtExactOutput: await captureEstimate(() => estimateExactOutputSwap(blockNumber)),
     bnbToChild: await captureEstimate(() => estimateChildSwap(blockNumber)),
+    bnbToChildExactOutput: await captureEstimate(() => estimateChildExactOutput(blockNumber)),
   };
   const internalExactOutput = Object.fromEntries(await Promise.all(
     ['fourMeme', 'openFour', 'flap', 'cheese'].map(async (kind) => [
@@ -357,6 +395,10 @@ async function main() {
   assert(finalEstimateGas.bnbToDynamicTaxAtThirtyPercent.status === 'success', 'dynamic-tax 30% protected final estimateGas must succeed');
   assert(finalEstimateGas.bnbToUsdtExactOutput.status === 'success', 'BNB→USDT exact-output estimateGas must succeed');
   assert(
+    finalEstimateGas.bnbToChildExactOutput.status === 'success',
+    `BNB→child exact-output compatibility estimateGas must succeed: ${JSON.stringify(finalEstimateGas.bnbToChildExactOutput, json)}`,
+  );
+  assert(
     Object.values(internalExactOutput).every((result) => result.status === 'success'),
     `All four internal Exact Output estimates must succeed: ${JSON.stringify(internalExactOutput, json)}`,
   );
@@ -367,6 +409,14 @@ async function main() {
     blockNumber,
     rpcUrl: RPC_URL,
     account: ACCOUNT,
+    deploymentLanes: {
+      primary: { quoteFacade: QUOTE, executor: EXECUTOR, attemptGasLimit: ATTEMPT_GAS },
+      exactOutputCompatibility: {
+        quoteFacade: EXACT_OUTPUT_COMPAT_QUOTE,
+        executor: EXACT_OUTPUT_COMPAT_EXECUTOR,
+        attemptGasLimit: EXACT_OUTPUT_COMPAT_ATTEMPT_GAS,
+      },
+    },
     samples,
     finalEstimateGas,
     internalExactOutput,

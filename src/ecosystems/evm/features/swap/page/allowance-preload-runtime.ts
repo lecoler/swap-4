@@ -9,12 +9,23 @@ export async function preloadOnchainAllowance(input: {
   chainId: number;
   owner: Address;
   token: Address;
+  quoteSide?: 'exactIn' | 'exactOut';
+  unifiedMode?: 'standard' | 'parent-child' | 'internal';
 }): Promise<void> {
   if (input.token.toLowerCase() === ZERO_ADDRESS) return;
   const unifiedRuntime = isUnifiedSwapRuntime(input.chainId);
   const routeFiConfig = unifiedRuntime ? undefined : getRouteFiOnchainConfig(input.chainId);
+  const unifiedProfile = unifiedRuntime
+    ? getLoadedEvmFeatureProfiles(input.chainId).unified
+    : undefined;
+  const unifiedMode = input.unifiedMode ?? 'standard';
+  const compatibility = input.quoteSide === 'exactOut'
+    && unifiedMode !== 'standard'
+    && unifiedProfile?.exactOutputCompatibility?.modes.includes(unifiedMode)
+    ? unifiedProfile.exactOutputCompatibility
+    : undefined;
   const spender = unifiedRuntime
-    ? getLoadedEvmFeatureProfiles(input.chainId).unified?.executor
+    ? compatibility?.executor ?? unifiedProfile?.executor
     : routeFiConfig?.enabled
       ? routeFiConfig.contracts.swapExecutor
       : undefined;

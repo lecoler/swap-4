@@ -44,7 +44,12 @@ import type {
   UnifiedTradeMode,
   UnifiedV7RawQuote,
 } from '../../core/types';
-import { BSC_UNIFIED_V7_PROFILE, isBscUnifiedV7Chain } from '../../chains/bsc/profile';
+import {
+  BSC_UNIFIED_V7_PROFILE,
+  isBscUnifiedV7Chain,
+  resolveBscUnifiedV7DeploymentLane,
+  type BscUnifiedV7DeploymentLane,
+} from '../../chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
 import { hashUnifiedV7RouteLegs } from './route-hash';
 
@@ -56,6 +61,7 @@ const DETERMINISTIC_ROUTE_FAILURES = new Set([
   'FIXED_LEG_FAILED',
   'INPUT_REQUOTE_FAILED',
   'INSUFFICIENT_OUTPUT',
+  'SMALL_POOL',
 ]);
 
 export function shouldRediscoverUnifiedV7Route(
@@ -99,12 +105,16 @@ export function resolveUnifiedV7QuoteFunctionName(
   return quoteSide === 'exactIn' ? 'quoteBestExactInputV7' : 'quoteBestExactOutputV7';
 }
 
-function identityFor(context: QuoteRequestContext, mode: UnifiedTradeMode): UnifiedRouteCacheIdentity {
+function identityFor(
+  context: QuoteRequestContext,
+  mode: UnifiedTradeMode,
+  lane: BscUnifiedV7DeploymentLane,
+): UnifiedRouteCacheIdentity {
   return {
     chainId: context.chainId,
     protocolVersion: BSC_UNIFIED_V7_PROFILE.protocolVersion,
-    quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
-    executor: BSC_UNIFIED_V7_PROFILE.executor,
+    quoteFacade: lane.quoteFacade,
+    executor: lane.executor,
     tokenIn: normalizeToken(context.inputToken.address),
     tokenOut: normalizeToken(context.outputToken.address),
     quoteSide: context.quoteSide,
@@ -125,14 +135,18 @@ function decodeReason(reason: `0x${string}`): string {
   }
 }
 
-async function callQuote<T>(functionName: string, args: readonly unknown[]): Promise<QuoteTuple<T>> {
+async function callQuote<T>(
+  lane: BscUnifiedV7DeploymentLane,
+  functionName: string,
+  args: readonly unknown[],
+): Promise<QuoteTuple<T>> {
   const data = encodeFunctionData({
     abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as Abi,
     functionName,
     args,
   });
   const response = await createUnifiedQuoteRpcClient(56).call({
-    to: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+    to: lane.quoteFacade,
     data,
     gas: QUOTE_GAS,
     batch: false,
@@ -229,12 +243,13 @@ function requestFor(context: QuoteRequestContext): UnifiedExactInputRequest | Un
 }
 
 async function discoverStandardSegment(
+  lane: BscUnifiedV7DeploymentLane,
   tokenIn: Address,
   tokenOut: Address,
   amountIn: bigint,
 ): Promise<readonly RouteFiOnchainRouteLeg[]> {
   if (tokenIn.toLowerCase() === tokenOut.toLowerCase()) return [];
-  const [ok, plan, reason] = await callQuote<UnifiedExecutionPlan>('quoteBestExactInputV7', [{
+  const [ok, plan, reason] = await callQuote<UnifiedExecutionPlan>(lane, 'quoteBestExactInputV7', [{
     tokenIn,
     tokenOut,
     amountIn: amountIn > 0n ? amountIn : 1n,
@@ -247,6 +262,7 @@ async function discoverStandardSegment(
 async function buildInternalRoute(
   context: QuoteRequestContext,
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+  lane: BscUnifiedV7DeploymentLane,
 ): Promise<RouteFiOnchainRoute> {
   const intent = context.internalAggregatorIntent;
   if (!intent) throw new QuoteUnsupportedError('UNIFIED_INTERNAL_INTENT_MISSING');
@@ -261,7 +277,7 @@ async function buildInternalRoute(
       ? exactOutputProbeUnit / 1000n
       : exactOutputProbeUnit;
   const prefix = intent.direction === 'buy'
-    ? await discoverStandardSegment(routeIn, settlement, discoveryAmountIn)
+    ? await discoverStandardSegment(lane, routeIn, settlement, discoveryAmountIn)
     : [];
   const internal: RouteFiOnchainRouteLeg = {
     protocolType: ProtocolType.INTERNAL_MARKET,
@@ -278,6 +294,7 @@ async function buildInternalRoute(
     .find((token) => token.address.toLowerCase() === settlement.toLowerCase());
   const suffix = intent.direction === 'sell'
     ? await discoverStandardSegment(
+        lane,
         settlement,
         routeOut,
         10n ** BigInt(settlementToken?.decimals ?? 18),
@@ -292,17 +309,22 @@ async function discover(
   context: QuoteRequestContext,
   mode: UnifiedTradeMode,
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+  lane: BscUnifiedV7DeploymentLane,
 ): Promise<UnifiedExecutionPlan | UnifiedExactOutputPlan> {
   const functionName = resolveUnifiedV7QuoteFunctionName(mode, context.quoteSide, false);
   let args: readonly unknown[];
   if (mode === 'internal') {
-    args = [request, await buildInternalRoute(context, request)];
+    args = [request, await buildInternalRoute(context, request, lane)];
   } else if (mode === 'parent-child') {
     args = [request, buildUnifiedV7ChildHints(context)];
   } else {
     args = [request];
   }
-  const [ok, plan, reason] = await callQuote<UnifiedExecutionPlan | UnifiedExactOutputPlan>(functionName, args);
+  const [ok, plan, reason] = await callQuote<UnifiedExecutionPlan | UnifiedExactOutputPlan>(
+    lane,
+    functionName,
+    args,
+  );
   if (!ok) throw new Error(decodeReason(reason));
   return plan;
 }
@@ -312,9 +334,14 @@ async function refreshCached(
   mode: UnifiedTradeMode,
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+  lane: BscUnifiedV7DeploymentLane,
 ): Promise<UnifiedExecutionPlan | UnifiedExactOutputPlan> {
   const functionName = resolveUnifiedV7QuoteFunctionName(mode, context.quoteSide, true);
-  const [ok, next, reason] = await callQuote<UnifiedExecutionPlan | UnifiedExactOutputPlan>(functionName, [request, plan]);
+  const [ok, next, reason] = await callQuote<UnifiedExecutionPlan | UnifiedExactOutputPlan>(
+    lane,
+    functionName,
+    [request, plan],
+  );
   if (!ok) throw new Error(decodeReason(reason));
   return next;
 }
@@ -381,8 +408,9 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     if (!this.supports(context)) throw new QuoteUnsupportedError();
     if (options.signal?.aborted) throw new DOMException('Aborted', 'AbortError');
     const mode = modeFor(context);
+    const lane = resolveBscUnifiedV7DeploymentLane(mode, context.quoteSide);
     const request = requestFor(context);
-    const identity = identityFor(context, mode);
+    const identity = identityFor(context, mode, lane);
     const cacheRequest = beginUnifiedRouteCacheRequest(identity);
     const cached = await getUnifiedRouteCache(identity);
     assertQuoteRequestActive(options, cacheRequest);
@@ -390,7 +418,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     let bestDiscoveredAt = cached?.lastPriceBestDiscoveredAt;
     if (cached && Date.now() - (cached.lastPriceBestDiscoveredAt ?? 0) < BEST_REDISCOVERY_INTERVAL_MS) {
       try {
-        plan = await refreshCached(context, mode, request, cached.plan);
+        plan = await refreshCached(context, mode, request, cached.plan, lane);
         assertQuoteRequestActive(options, cacheRequest);
         assertPlan(context, plan);
       } catch (error) {
@@ -399,12 +427,12 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
         assertQuoteRequestActive(options, cacheRequest);
         await deleteUnifiedRouteCache(identity, { request: cacheRequest });
         assertQuoteRequestActive(options, cacheRequest);
-        plan = await discover(context, mode, request);
+        plan = await discover(context, mode, request, lane);
         assertQuoteRequestActive(options, cacheRequest);
         bestDiscoveredAt = Date.now();
       }
     } else {
-      plan = await discover(context, mode, request);
+      plan = await discover(context, mode, request, lane);
       assertQuoteRequestActive(options, cacheRequest);
       bestDiscoveredAt = Date.now();
     }
@@ -416,7 +444,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       && currentExecution.mainRoute.legs.some((leg) => leg.venueKey.toLowerCase() === FST_SWAP_VENUE_KEY)
     ) {
       const protectedRequest = { ...request, slippageBps: 1000 };
-      plan = await refreshCached(context, mode, protectedRequest, plan);
+      plan = await refreshCached(context, mode, protectedRequest, plan, lane);
       assertQuoteRequestActive(options, cacheRequest);
       assertPlan(context, plan);
       Object.assign(request, protectedRequest);
@@ -448,6 +476,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       plan,
       visibleSlippageBps,
       internalDetails,
+      lane,
     );
     return result;
   }
@@ -461,6 +490,7 @@ function buildResult(
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
   visibleSlippageBps = request.slippageBps,
   internalDetails?: InternalQuoteDetails,
+  lane: BscUnifiedV7DeploymentLane = resolveBscUnifiedV7DeploymentLane(mode, context.quoteSide),
 ): QuoteResult {
   const exactInput = context.quoteSide === 'exactIn';
   const execution = executionPlan(context.quoteSide, plan);
@@ -514,9 +544,11 @@ function buildResult(
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode,
     quoteSide: context.quoteSide,
-    quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
-    executor: BSC_UNIFIED_V7_PROFILE.executor,
-    approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
+    deploymentLane: lane.id,
+    quoteFacade: lane.quoteFacade,
+    executor: lane.executor,
+    approvalSpender: lane.executor,
+    attemptGasLimit: lane.attemptGasLimit,
     request,
     plan,
     executionPlan: execution,
@@ -549,8 +581,8 @@ function buildResult(
       chainName: 'BNB Smart Chain',
       nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
       contracts: {
-        quoteEngine: BSC_UNIFIED_V7_PROFILE.quoteFacade,
-        swapExecutor: BSC_UNIFIED_V7_PROFILE.executor,
+        quoteEngine: lane.quoteFacade,
+        swapExecutor: lane.executor,
       },
       defaultSlippageBps: BSC_UNIFIED_V7_PROFILE.defaultSlippageBps,
       defaultDeadlineSeconds: 0,

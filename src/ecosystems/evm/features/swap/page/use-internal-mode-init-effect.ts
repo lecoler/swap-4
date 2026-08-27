@@ -37,8 +37,8 @@ import type {
 } from './swap-page-types';
 import type { BscInternalAggregatorProfile } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
 import {
-  BSC_UNIFIED_V7_PROFILE,
   isBscUnifiedV7Chain,
+  resolveBscUnifiedV7DeploymentLane,
 } from '../../../domains/unified/chains/bsc/profile';
 import { bindBscUnifiedV7InternalIntent } from '../../../domains/unified/chains/bsc/internal-intent';
 
@@ -99,7 +99,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           : undefined;
         if (cancelled) return;
         const aggregatorApprovalSpender = unifiedRuntime
-          ? BSC_UNIFIED_V7_PROFILE.executor
+          ? resolveBscUnifiedV7DeploymentLane('internal', input.quoteSide).executor
           : aggregatorIntentRuntime && aggregatorProfile?.enabled
             ? aggregatorIntentRuntime.resolveBscInternalAggregatorApprovalSpender({
               profile: aggregatorProfile as BscInternalAggregatorProfile,
@@ -328,7 +328,7 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
               openFourAntiSniperEnabled: openFourRuntime?.antiSniperEnabled,
             });
             if (aggregatorIntent && unifiedRuntime) {
-              aggregatorIntent = bindBscUnifiedV7InternalIntent(aggregatorIntent);
+              aggregatorIntent = bindBscUnifiedV7InternalIntent(aggregatorIntent, input.quoteSide);
             }
           } catch (aggregatorError) {
             if (!(aggregatorError instanceof Error)

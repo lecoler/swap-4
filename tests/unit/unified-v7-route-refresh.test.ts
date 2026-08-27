@@ -136,5 +136,6 @@ describe('Unified V7 route refresh fallback', () => {
     expect(shouldRediscoverUnifiedV7Route('standard', 'PLAN_STALE')).toBe(true);
     expect(shouldRediscoverUnifiedV7Route('parent-child', 'FIXED_LEG_FAILED')).toBe(true);
     expect(shouldRediscoverUnifiedV7Route('parent-child', 'RPC_TIMEOUT')).toBe(false);
+    expect(shouldRediscoverUnifiedV7Route('standard', 'SMALL_POOL')).toBe(true);
   });
 });

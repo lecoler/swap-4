@@ -6,7 +6,10 @@ import { getEvmSwapEngine, isUnifiedSwapChain } from '../../src/ecosystems/evm/d
 import { buildUnifiedRouteCacheKey } from '../../src/ecosystems/evm/domains/unified/core/route-cache';
 import type { UnifiedExecutionPlan, UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 import { BSC_UNIFIED_HOT_TOKENS, getBscUnifiedHotTokens } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
-import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
+import {
+  BSC_UNIFIED_V7_PROFILE,
+  resolveBscUnifiedV7DeploymentLane,
+} from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { buildUnifiedV7SwapTx } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/final-quote';
 import { UnifiedSinglePlanV7QuoteSource } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
@@ -36,9 +39,11 @@ function exactInputRaw(): UnifiedV7RawQuote {
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode: 'standard',
     quoteSide: 'exactIn',
+    deploymentLane: 'primary-v15',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
+    attemptGasLimit: BSC_UNIFIED_V7_PROFILE.attemptGasLimit,
     request: { tokenIn: ZERO_ADDRESS, tokenOut: USDT, amountIn: 10n, slippageBps: 100 },
     plan,
     executionPlan: plan,
@@ -81,12 +86,29 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(BSC_UNIFIED_V7_PROFILE.executor)
       .toBe('0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1');
     expect(BSC_UNIFIED_V7_PROFILE.profileRevision)
-      .toBe('bsc-single-plan-v7-20260827-r8');
-    expect(BSC_UNIFIED_V7_PROFILE.historicalSpenders)
-      .toContain('0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b');
+      .toBe('bsc-single-plan-v7-20260827-r9');
+    expect(BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility.executor)
+      .toBe('0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b');
     expect(BSC_UNIFIED_V7_PROFILE.historicalSpenders)
       .toContain('0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899');
     expect(ProtocolType.INTERNAL_MARKET).toBe(7);
+  });
+
+  it('isolates child/internal Exact Output on the compatibility deployment lane', () => {
+    const compatibility = BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility;
+    expect(resolveBscUnifiedV7DeploymentLane('standard', 'exactOut')).toMatchObject({
+      id: 'primary-v15',
+      quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+      executor: BSC_UNIFIED_V7_PROFILE.executor,
+      attemptGasLimit: 30_000_000n,
+    });
+    for (const mode of ['parent-child', 'internal'] as const) {
+      expect(resolveBscUnifiedV7DeploymentLane(mode, 'exactOut')).toEqual(compatibility);
+      expect(resolveBscUnifiedV7DeploymentLane(mode, 'exactIn')).toMatchObject({
+        id: 'primary-v15',
+        executor: BSC_UNIFIED_V7_PROFILE.executor,
+      });
+    }
   });
 
   it('exposes a Unified identity instead of impersonating the legacy RouteFi source', () => {
@@ -143,7 +165,7 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(decoded.args?.[1]).toEqual(raw.plan);
     expect(decoded.args?.[2]).toBe(ACCOUNT);
     expect(decoded.args?.[3]).toBe(1n);
-    expect(decoded.args?.[4]).toBe(8_000_000n);
+    expect(decoded.args?.[4]).toBe(30_000_000n);
   });
 
   it('keeps parent-child execution open so the final estimate can expose the executor error', () => {
@@ -158,5 +180,39 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(decoded.functionName).toBe('swapExactInputV7');
     expect(decoded.args?.[0]).toEqual(raw.request);
     expect(decoded.args?.[1]).toEqual(raw.plan);
+  });
+
+  it('encodes child/internal Exact Output with the compatibility executor and Gas limit', () => {
+    const compatibility = BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility;
+    const exactOutputPlan = {
+      executionPlan: plan,
+      requiredAmountIn: 10n,
+      maxAmountIn: 12n,
+      planHash: ZERO_HASH,
+    };
+    const raw: UnifiedV7RawQuote = {
+      ...exactInputRaw(),
+      mode: 'internal',
+      quoteSide: 'exactOut',
+      deploymentLane: compatibility.id,
+      quoteFacade: compatibility.quoteFacade,
+      executor: compatibility.executor,
+      approvalSpender: compatibility.executor,
+      attemptGasLimit: compatibility.attemptGasLimit,
+      request: { tokenIn: ZERO_ADDRESS, tokenOut: USDT, amountOut: 2n, slippageBps: 100 },
+      plan: exactOutputPlan,
+      executionPlan: plan,
+    };
+    const tx = buildUnifiedV7SwapTx(
+      raw,
+      { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 },
+      ACCOUNT,
+    );
+    const decoded = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, data: tx.data });
+
+    expect(tx.to).toBe(compatibility.executor);
+    expect(tx.value).toBe('12');
+    expect(decoded.functionName).toBe('swapExactOutputV7');
+    expect(decoded.args?.[4]).toBe(8_000_000n);
   });
 });

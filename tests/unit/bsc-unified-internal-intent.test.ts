@@ -41,4 +41,17 @@ describe('BSC Unified internal intent', () => {
     expect(bound.adapterAddress).toBe(BSC_UNIFIED_V7_PROFILE.internalAdapter);
     expect(bound.configVersion).toContain(BSC_UNIFIED_V7_PROFILE.profileRevision);
   });
+
+  it('binds Exact Output to the compatibility quote, executor and spender as one lane', () => {
+    const exactInput = bindBscUnifiedV7InternalIntent({
+      ...({} as BscInternalAggregatorIntent),
+      quoteSide: 'exactOut',
+    });
+    const compatibility = BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility;
+
+    expect(exactInput.quoteEngineAddress).toBe(compatibility.quoteFacade);
+    expect(exactInput.swapExecutorAddress).toBe(compatibility.executor);
+    expect(exactInput.approvalSpenderAddress).toBe(compatibility.executor);
+    expect(exactInput.configVersion).toContain(compatibility.id);
+  });
 });

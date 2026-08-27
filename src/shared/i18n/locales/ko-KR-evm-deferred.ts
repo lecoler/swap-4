@@ -100,6 +100,7 @@ export const koKREvmDeferred: LocaleMessages = {
   "The trade deadline is invalid. Request a fresh quote.": "거래 마감일이 유효하지 않습니다. 새로운 견적을 요청하세요.",
   "The route cannot provide the requested output amount. Reduce it or refresh the quote.": "경로가 요청된 출력량을 제공할 수 없습니다. 이를 줄이거나 견적을 새로 고치세요.",
   "The current route quote failed. Request a fresh quote.": "현재 경로 견적이 실패했습니다. 새로운 견적을 요청하세요.",
+  "The selected pool is too small for this quote. Request a fresh route.": "선택한 풀의 유동성이 이번 견적에 부족합니다. 새 경로를 요청하세요.",
   "This token is currently blocked from trading.": "이 토큰은 현재 거래가 차단되어 있습니다.",
   "Direct trading between these common tokens is currently unavailable.": "이러한 공통 토큰 간의 직접 거래는 현재 불가능합니다.",
   "This token does not support exact-output swaps. Switch to entering the pay amount.": "이 토큰은 정확한 출력 스왑을 지원하지 않습니다. 급여 금액 입력으로 전환합니다.",

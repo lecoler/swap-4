@@ -1,9 +1,13 @@
 {
   "schemaVersion": 1,
-  "release": "BSC_SETTLEMENT_ENDPOINT_COMPOSITE_V12",
+  "release": "BSC_DEPTH_FIRST_V15",
   "chainId": 56,
   "quoteContract": "0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08",
   "executor": "0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1",
+  "exactOutputCompatibility": {
+    "quoteContract": "0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A",
+    "executor": "0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b"
+  },
   "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 ASCII/UTF-8 解码；ok=true 时 reason 必须是 bytes32(0)",
   "quoteReasons": {
     "BAD_REQUEST": {
@@ -44,6 +48,11 @@
     "INSUFFICIENT_OUTPUT": {
       "message": "固定路线无法满足 Exact Output 目标",
       "action": "清缓存并重新报价；检查金额、动态税和池深",
+      "retryableWithoutChange": false
+    },
+    "SMALL_POOL": {
+      "message": "固定路线池深不足，不能继续复用当前 plan",
+      "action": "删除当前通道的路线缓存并重新完整寻路",
       "retryableWithoutChange": false
     },
     "BAD_CHILD_HINT": {
@@ -109,7 +118,7 @@
     "0x6e3a6693": {
       "signature": "InputLimitExceeded()",
       "message": "recipient、msg.value、attemptGasLimit 或 userMaxAmountIn 不合法，或实时输入超过用户上限",
-      "action": "检查 Native/ERC-20 value、recipient、350k..8M 内部 gas 和最新 user max；重新报价后再提交"
+      "action": "检查 Native/ERC-20 value、recipient、当前通道内部 Gas（V15 350k..30M，V9 350k..8M）和最新 user max；重新报价后再提交"
     },
     "0x21f24259": {
       "signature": "InvalidPlan()",
@@ -203,17 +212,28 @@
     "0x00000000": {
       "signature": "EMPTY_REVERT_OR_INTERNAL_OUT_OF_GAS",
       "message": "下游空 revert、返回不足四字节或内部 attempt gas 不足",
-      "action": "确认 attemptGasLimit=8000000；重新报价后仍失败则上报"
+      "action": "确认 V15 attemptGasLimit=30000000、V9=8000000；重新报价后仍失败则上报"
     }
   },
   "commonStringReverts": {
     "PAUSED": "Quote engine、Executor 或依赖已暂停；停止提交并刷新生产状态",
     "REENTRANCY": "触发重入保护；禁止相同嵌套调用",
+    "ONLY_OWNER": "误调用管理入口；前端不得调用 pause/unpause/rescue/ownership",
     "SAFE_ERC20_NO_CODE": "传入 token 地址没有 runtime code",
     "SAFE_ERC20_TRANSFER": "ERC-20 transfer 调用失败、返回 false 或返回格式异常",
     "SAFE_ERC20_TRANSFER_FROM": "ERC-20 transferFrom 失败，常见原因是余额、授权、黑名单、交易限制或 token 自定义逻辑",
     "SAFE_ERC20_APPROVE_RESET": "兼容授权的先清零步骤失败",
     "SAFE_ERC20_APPROVE": "兼容授权步骤失败",
+    "EXECUTOR_NOT_ALLOWED": "当前 Executor 未在授权 Registry 开放；停止提交并刷新状态",
+    "BAD_SEGMENT": "V2 segment 的 legs、amount 或 recipient 不合法",
+    "BROKEN_SEGMENT": "V2 segment 前后 token 不连续",
+    "BAD_SEGMENT_OUTPUT": "V2 segment 实际输出与余额差不一致",
+    "CHILD_ROUTER_NOT_ALLOWED": "child router 不是固定白名单地址",
+    "CHILD_ROUTER_PAIR_MISMATCH": "child pair 与 factory.getPair 不一致",
+    "MIXED_CHILD_ROUTER_SEGMENT": "同一 V2 segment 混入不一致的 child router 标记",
+    "ZERO_CHILD_ROUTER_INPUT": "child router 实际输入为零",
+    "ZERO_CHILD_ROUTER_OUTPUT": "child router 实际输出为零",
+    "TAX_TOO_HIGH": "旧 adapter 层的固定税检查；个别旧路径仍可能返回此字符串",
     "ERC20: insufficient allowance": "授权不足或 spender 错误",
     "ERC20: transfer amount exceeds balance": "余额不足或转账税/内部数量导致实际可用余额不足",
     "TRANSFER_FROM_FAILED": "下游 V2/router 拉币失败",

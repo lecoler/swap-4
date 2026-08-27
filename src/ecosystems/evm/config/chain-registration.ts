@@ -93,6 +93,13 @@ export interface EvmUnifiedSwapProfile<TChainId extends number = number> {
   readonly childRouter: `0x${string}`;
   readonly internalAdapter: `0x${string}`;
   readonly attemptGasLimit: bigint;
+  readonly exactOutputCompatibility?: {
+    readonly id: string;
+    readonly quoteFacade: `0x${string}`;
+    readonly executor: `0x${string}`;
+    readonly attemptGasLimit: bigint;
+    readonly modes: readonly ('parent-child' | 'internal')[];
+  };
   readonly defaultSlippageBps: number;
   readonly historicalSpenders: readonly `0x${string}`[];
   readonly helpers: {

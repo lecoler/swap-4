@@ -13,7 +13,6 @@ import {
 import { buildErc20ApprovalTransaction } from '../../../wallet/approval-transaction';
 import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../../wallet/swap-approval-mode';
 import { isUnifiedV7RawQuote, type UnifiedV7RawQuote } from '../../core/types';
-import { BSC_UNIFIED_V7_PROFILE } from '../../chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI } from './abi';
 
 interface BuildUnifiedV7FinalQuoteOptions {
@@ -46,7 +45,7 @@ export function buildUnifiedV7SwapTx(
       data: encodeFunctionData({
         abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI,
         functionName: 'swapExactInputV7',
-        args: [raw.request, raw.plan, recipient, minOut, BSC_UNIFIED_V7_PROFILE.attemptGasLimit],
+        args: [raw.request, raw.plan, recipient, minOut, raw.attemptGasLimit],
       }),
       value: isNative(inputToken) ? amountIn.toString() : undefined,
     };
@@ -58,7 +57,7 @@ export function buildUnifiedV7SwapTx(
     data: encodeFunctionData({
       abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI,
       functionName: 'swapExactOutputV7',
-      args: [raw.request, raw.plan, recipient, maxAmountIn, BSC_UNIFIED_V7_PROFILE.attemptGasLimit],
+      args: [raw.request, raw.plan, recipient, maxAmountIn, raw.attemptGasLimit],
     }),
     value: isNative(inputToken) ? maxAmountIn.toString() : undefined,
   };

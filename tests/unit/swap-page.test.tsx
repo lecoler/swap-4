@@ -2831,6 +2831,8 @@ describe('SwapPage quote timing', () => {
       chainId: 56,
       owner: wallet.account,
       token: tokenA.address,
+      quoteSide: 'exactIn',
+      unifiedMode: 'standard',
     });
     expect(handlerPoolTypesMock.detect).not.toHaveBeenCalled();
   });

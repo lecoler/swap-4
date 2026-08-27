@@ -100,6 +100,7 @@ export const zhTWEvmDeferred: LocaleMessages = {
   "The trade deadline is invalid. Request a fresh quote.": "交易有效期參數無效，請重新報價。",
   "The route cannot provide the requested output amount. Reduce it or refresh the quote.": "目前路線無法提供指定的接收數量，請減少數量或重新報價。",
   "The current route quote failed. Request a fresh quote.": "目前路線報價失敗，請重新報價。",
+  "The selected pool is too small for this quote. Request a fresh route.": "所選池子的深度不足以完成本次報價，請重新取得路線。",
   "This token is currently blocked from trading.": "該代幣目前已暫停交易。",
   "Direct trading between these common tokens is currently unavailable.": "目前常用代幣之間的直接兌換暫不可用。",
   "This token does not support exact-output swaps. Switch to entering the pay amount.": "該代幣暫不支援固定獲得數量模式，請改為輸入支付數量。",

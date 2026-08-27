@@ -51,9 +51,11 @@ export interface UnifiedV7RawQuote {
   abiAdapterRevision: string;
   mode: UnifiedTradeMode;
   quoteSide: UnifiedQuoteSide;
+  deploymentLane: string;
   quoteFacade: Address;
   executor: Address;
   approvalSpender: Address;
+  attemptGasLimit: bigint;
   request: UnifiedExactInputRequest | UnifiedExactOutputRequest;
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
   executionPlan: UnifiedExecutionPlan;

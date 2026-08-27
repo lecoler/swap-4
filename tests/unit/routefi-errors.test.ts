@@ -329,6 +329,7 @@ describe('friendlyError', () => {
     ['ONCHAIN_ALGEBRA:POOL_NOT_FOUND', '当前交易路线已更新或不可用，请重新报价。'],
     ['SAFE_ERC20_TRANSFER_FROM', '支付代币扣款失败，请检查余额和授权额度。'],
     ['ROUTE_HASH_MISMATCH', '当前交易路线已更新或不可用，请重新报价。'],
+    ['SMALL_POOL', '所选池子的深度不足以完成本次报价，请重新获取路线。'],
   ])('normalizes RouteFi execution reason %s', (reason, expected) => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',

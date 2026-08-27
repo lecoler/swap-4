@@ -1,5 +1,5 @@
 import type { BscInternalAggregatorIntent } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-types';
-import { BSC_UNIFIED_V7_PROFILE } from './profile';
+import { BSC_UNIFIED_V7_PROFILE, resolveBscUnifiedV7DeploymentLane } from './profile';
 
 /**
  * BSC Unified 复用既有内盘 venue/capability 描述构造显式路线，但报价、授权和执行
@@ -7,16 +7,19 @@ import { BSC_UNIFIED_V7_PROFILE } from './profile';
  */
 export function bindBscUnifiedV7InternalIntent(
   intent: BscInternalAggregatorIntent,
+  quoteSide: 'exactIn' | 'exactOut' = intent.quoteSide,
 ): BscInternalAggregatorIntent {
+  const lane = resolveBscUnifiedV7DeploymentLane('internal', quoteSide);
   return {
     ...intent,
-    quoteEngineAddress: BSC_UNIFIED_V7_PROFILE.quoteFacade,
-    swapExecutorAddress: BSC_UNIFIED_V7_PROFILE.executor,
-    approvalSpenderAddress: BSC_UNIFIED_V7_PROFILE.executor,
+    quoteEngineAddress: lane.quoteFacade,
+    swapExecutorAddress: lane.executor,
+    approvalSpenderAddress: lane.executor,
     adapterAddress: BSC_UNIFIED_V7_PROFILE.internalAdapter,
     configVersion: [
       BSC_UNIFIED_V7_PROFILE.profileRevision,
       BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
+      lane.id,
     ].join(':'),
   };
 }

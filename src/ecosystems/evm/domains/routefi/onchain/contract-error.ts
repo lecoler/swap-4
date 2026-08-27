@@ -156,6 +156,7 @@ const CONTRACT_ERROR_MESSAGES = {
   NO_ROUTE: 'No usable liquidity is available.',
   ZERO_RESERVES: 'The selected route no longer has enough liquidity. Request a fresh quote.',
   QUOTE_FAILED: 'The current route quote failed. Request a fresh quote.',
+  SMALL_POOL: 'The selected pool is too small for this quote. Request a fresh route.',
   CUSTOM_ROUTER_DISABLED: 'The current trading route is not supported. Request a new route.',
   NATIVE_LANE_PAUSED: 'The BNB trading lane is paused. Try again later.',
   UNSUPPORTED_EXACT_OUTPUT_PROTOCOL: 'This route does not support exact-output swaps. Switch back to entering the pay amount.',
