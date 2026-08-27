@@ -145,10 +145,11 @@ src/ecosystems/evm/domains/unified/
 
 用途只限 UI 价格展示和高价格影响判断，不用于结算或安全资产定价。
 
-唯一批量入口：
+兼容批量入口与当前币对入口：
 
 ```text
 getTokenPrices(address quoteFacade, PriceRequest[] requests)
+getPairTokenPrices(address quoteFacade, PriceRequest[] requests, Route pairRoute)
 ```
 
 - 每批 1～2 个代币，满足当前页面同时展示两侧价格的需要。
@@ -161,13 +162,15 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - OpenFour 流动性快照严格按 Helper 的 8 字段 ABI 解码，并使用末尾真实 `lastPrice`，不得以缩短 tuple 接口读取。
 - 每个 request 独立 try/catch；单个失败不影响同批另一个结果。
 - 最多 4 个 pool hops；校验 token 连续性、route hash、pool hop、adapter data 大小和池状态。
+- 普通币/热门币 A→B 页面报价存在时，`getPairTokenPrices` 只读取当前已验证 Route 的池 spot：先按来源、独立价格路线跳数和报价/spot 偏差选择 USD 锚点，再按 A/B spot 推导另一侧。pair Route 只用于本轮两侧估值一致性，不进入 WBNB→Token 价格缓存，更不改写交易 Route、报价保护或 calldata。
+- 当前 Route 不匹配请求两侧、池状态不可读、含不支持协议或任一端不是 `STANDARD` 时，保留原 `getTokenPrices` 独立估值行为。
 
 部署：
 
-- 地址：`0xb29a0B91cf7b4ba764830E3e215aFeFfb05D0258`
-- 交易：`0x9a7b1c6e9993f37cacda2b15f25c44d06d233a2afcb48b8274104dc0d9832b9d`
-- 区块：`118350269`
-- runtime hash：`0x3be63c31c0534d0726e216b494c6ea05aabd8b666d5861970a00b1ee2a3592a3`
+- 地址：`0xfF276Fb1452197Bc32c5C7bCe62bd5368cD8C67d`
+- 交易：`0x7049cc0b005ea7bec7a14a07ab9a8768b1db62c4a591d673ad7f779b7a438f4f`
+- 区块：`118440699`
+- runtime hash：`0xaed7cb7275e6a8937ab6ddbdca524ee139206440c3247a3fa806c0687f70ba70`
 
 ### 5.3 UnifiedTaxSimulatorV1
 

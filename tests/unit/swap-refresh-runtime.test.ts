@@ -303,4 +303,45 @@ describe('swap Handler price refresh', () => {
 
     expect(getTokenPricesMock).toHaveBeenCalledOnce();
   });
+
+  it('reconciles a Unified pair as soon as its current route arrives even if independent prices are fresh', async () => {
+    const tokenOut = {
+      chainId: 56,
+      address: '0x4444444444444444444444444444444444444444' as const,
+      symbol: 'PAIR',
+      decimals: 18,
+    };
+    const input = {
+      ...buildPriceInput(),
+      activePriceTokens: [token, tokenOut],
+      quoteResult: {
+        raw: {
+          kind: 'unified-single-plan-v7',
+          executionPlan: {
+            mainRoute: { routeHash: `0x${'55'.repeat(32)}` },
+          },
+        },
+      },
+    } as unknown as SwapRefreshEffectInput;
+    setCachedPrices(input.tokenPriceKey, {
+      [token.address.toLowerCase()]: 1.23,
+      [tokenOut.address.toLowerCase()]: 2.34,
+    });
+    getTokenPricesMock.mockResolvedValueOnce({
+      [token.address.toLowerCase()]: 1.25,
+      [tokenOut.address.toLowerCase()]: 2.5,
+    });
+
+    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
+    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
+
+    expect(getTokenPricesMock).toHaveBeenCalledOnce();
+    expect(getTokenPricesMock).toHaveBeenCalledWith(
+      56,
+      [token, tokenOut],
+      undefined,
+      { quoteResult: input.quoteResult },
+    );
+    expect(input.setPrices).toHaveBeenCalledOnce();
+  });
 });

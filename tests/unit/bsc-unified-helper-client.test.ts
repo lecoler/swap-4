@@ -37,6 +37,19 @@ const child: Token = {
   },
 };
 
+const hotIn: Token = {
+  chainId: 56,
+  address: '0xbe9D156892E55e7154BcD3cB0FEA677F9D3103E1',
+  symbol: 'SPCXB',
+  decimals: 18,
+};
+const hotOut: Token = {
+  chainId: 56,
+  address: '0x7138b48df7D98D7e3cc221BfE7192D0a178182D8',
+  symbol: 'SPYB',
+  decimals: 18,
+};
+
 const emptyRoute: UnifiedExecutionPlan['mainRoute'] = {
   legs: [],
   poolHopCount: 0,
@@ -101,6 +114,21 @@ const emptyPlan: UnifiedExecutionPlan = {
   userAmountOutMin: 0n,
   planHash: zeroHash,
 };
+const pairRoute: UnifiedExecutionPlan['mainRoute'] = {
+  legs: [{
+    protocolType: 0,
+    venueKey: `0x${'66'.repeat(32)}`,
+    adapter: '0x6666666666666666666666666666666666666666',
+    tokenIn: hotIn.address,
+    tokenOut: hotOut.address,
+    pool: '0x7777777777777777777777777777777777777777',
+    fee: 25,
+    adapterData: '0x',
+    poolHops: 1,
+  }],
+  poolHopCount: 1,
+  routeHash: `0x${'77'.repeat(32)}`,
+};
 
 function encodedChildQuote(): `0x${string}` {
   return encodeFunctionResult({
@@ -125,6 +153,43 @@ function encodedChildPrice(): `0x${string}` {
       hasDiscoveredPlan: false,
       priceRouteReusable: true,
       discoveredPlan: emptyPlan,
+    }],
+  });
+}
+
+function encodedPairPrices(): `0x${string}` {
+  return encodeFunctionResult({
+    abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
+    functionName: 'getPairTokenPrices',
+    result: [[
+      {
+        status: 1,
+        source: 2,
+        priceUsdMantissa: 2n,
+        priceUsdExponent10: -3,
+        hasQuoteComparison: true,
+        quoteSpotDeviationBps: 10n,
+        routeOrigin: 2,
+        hasDiscoveredPlan: false,
+        priceRouteReusable: false,
+        discoveredPlan: emptyPlan,
+      },
+      {
+        status: 1,
+        source: 2,
+        priceUsdMantissa: 4n,
+        priceUsdExponent10: -3,
+        hasQuoteComparison: true,
+        quoteSpotDeviationBps: 10n,
+        routeOrigin: 2,
+        hasDiscoveredPlan: false,
+        priceRouteReusable: false,
+        discoveredPlan: emptyPlan,
+      },
+    ], {
+      applied: true,
+      anchorIndex: 0,
+      pairRateX18: 500_000_000_000_000_000n,
     }],
   });
 }
@@ -214,5 +279,84 @@ describe('BSC Unified child token price route', () => {
     });
     expect(decoded.functionName).toBe('getTokenPrices');
     expect(routeCacheMocks.set).not.toHaveBeenCalled();
+  });
+});
+
+describe('BSC Unified pair-aware token prices', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    routeCacheMocks.get.mockReset();
+    routeCacheMocks.set.mockReset();
+    rpcMocks.call.mockReset();
+    routeCacheMocks.get.mockResolvedValue(undefined);
+  });
+
+  it('passes the current A-to-B trade route to the pair-aware price entrypoint', async () => {
+    rpcMocks.call.mockResolvedValueOnce({ data: encodedPairPrices() });
+    const { getBscUnifiedTokenPrices } = await import(
+      '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-client',
+    );
+
+    await expect(getBscUnifiedTokenPrices({
+      tokens: [hotIn, hotOut],
+      pairRoute,
+    })).resolves.toEqual({
+      [hotIn.address.toLowerCase()]: 0.002,
+      [hotOut.address.toLowerCase()]: 0.004,
+    });
+
+    const decoded = decodeFunctionData({
+      abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
+      data: rpcMocks.call.mock.calls[0]?.[0].data,
+    });
+    expect(decoded.functionName).toBe('getPairTokenPrices');
+    expect(decoded.args[2]).toEqual(pairRoute);
+  });
+
+  it('keeps the independent price entrypoint when the route endpoints do not match the token pair', async () => {
+    rpcMocks.call.mockResolvedValueOnce({ data: encodeFunctionResult({
+      abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
+      functionName: 'getTokenPrices',
+      result: [
+        {
+          status: 1,
+          source: 2,
+          priceUsdMantissa: 2n,
+          priceUsdExponent10: -3,
+          hasQuoteComparison: false,
+          quoteSpotDeviationBps: 0n,
+          routeOrigin: 2,
+          hasDiscoveredPlan: false,
+          priceRouteReusable: false,
+          discoveredPlan: emptyPlan,
+        },
+        {
+          status: 1,
+          source: 2,
+          priceUsdMantissa: 4n,
+          priceUsdExponent10: -3,
+          hasQuoteComparison: false,
+          quoteSpotDeviationBps: 0n,
+          routeOrigin: 2,
+          hasDiscoveredPlan: false,
+          priceRouteReusable: false,
+          discoveredPlan: emptyPlan,
+        },
+      ],
+    }) });
+    const { getBscUnifiedTokenPrices } = await import(
+      '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-client',
+    );
+
+    await getBscUnifiedTokenPrices({
+      tokens: [hotOut, hotIn],
+      pairRoute,
+    });
+
+    const decoded = decodeFunctionData({
+      abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
+      data: rpcMocks.call.mock.calls[0]?.[0].data,
+    });
+    expect(decoded.functionName).toBe('getTokenPrices');
   });
 });

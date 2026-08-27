@@ -484,6 +484,12 @@ describe('handler prices', () => {
     expect(buildHandlerPriceContextKey(1)).toBe(
       'ethereum-handler-v3-scientific-price:0x8d0e9b200739d102eddfcba77cb1d702ed8d1032',
     );
+    expect(buildHandlerPriceContextKey(56, {
+      raw: {
+        kind: 'unified-single-plan-v7',
+        executionPlan: { mainRoute: { routeHash: `0x${'ab'.repeat(32)}` } },
+      },
+    } as QuoteResult)).toContain(`:pair-route:0x${'ab'.repeat(32)}`);
 
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({

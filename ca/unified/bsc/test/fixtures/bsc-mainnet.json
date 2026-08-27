@@ -21,6 +21,8 @@
     "dynamicTax": { "address": "0xd9D3dAd2EfeD7eE99F1363FAC549f5E476F19A5a", "decimals": 18 },
     "ordinaryComplex": { "address": "0xC6Bff31BbFa84d3c05AD61D8Ec47bE8B31517777", "decimals": 18 },
     "mixedV3V2Spot": { "address": "0x8756A7214afe56c796653CBC996572319A7E6aEC", "decimals": 18, "kind": 0 },
+    "hotPairIn": { "address": "0xbe9D156892E55e7154BcD3cB0FEA677F9D3103E1", "decimals": 18, "kind": 0 },
+    "hotPairOut": { "address": "0x7138b48df7D98D7e3cc221BfE7192D0a178182D8", "decimals": 18, "kind": 0 },
     "fourMeme": { "address": "0x36a3c3C4cE585467b267593e12c7cF72b04a4444", "kind": 1 },
     "openFour": { "address": "0x8ac3Cb3497731272dfbd5CA7b7F8CfdE8EeafFff", "kind": 2 },
     "openFourPriceRegression": {

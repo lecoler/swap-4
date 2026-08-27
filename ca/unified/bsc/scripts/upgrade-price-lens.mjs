@@ -115,7 +115,7 @@ async function main() {
     {
       previous: previousRecord,
       replacementAddress: built.preview.replacement.predictedAddress,
-      reason: 'OpenFour liquidity snapshot ABI alignment',
+      reason: 'Pair-route anchored market-price reconciliation',
       transactionHash: hash,
     },
   ];

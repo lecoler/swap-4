@@ -33,7 +33,11 @@
   同一 quote identity 仍有硬有效预览时，后台刷新不显示“报价确认中”，只在首次、身份变化或硬过期时显示加载态。
   V7 测税按币对、账户与 `mainRoute.routeHash` 复用同一进行中请求，周期报价只更新预估数量且 Route 未变时
   不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
-  TokenPriceLens 当前地址为 `0xb29a0B91cf7b4ba764830E3e215aFeFfb05D0258`；Pancake V3 `slot0` 已按 BSC
+  TokenPriceLens 当前地址为 `0xfF276Fb1452197Bc32c5C7bCe62bd5368cD8C67d`；普通币/热门币两侧同时估值时，前端把当前已验证的
+  A→B Unified Route 作为只读 pair spot 输入，Lens 选择更可靠的一侧独立 USD 锚点并推导另一侧，保证两侧市值与当前兑换池状态一致；
+  原有 WBNB→Token 独立发现路线仍只用于锚点和价格缓存，pair Route 不会写入价格路线缓存，也不参与交易结算。
+  页面在当前 Route 首次到达时立即用 `routeHash` 隔离的 60 秒内存 key 刷新 pair 估值，先前独立价格缓存不能压住该首轮请求；同一路线的后续周期仍复用缓存。
+  Pancake V3 `slot0` 已按 BSC
   实际 `uint32 feeProtocol` 解码，无法读取池 spot 时才沿已发现路线使用 0.01/0.1/1 美元低冲击样本逐级重报价。
   子母币现价在没有可复用路线时先按 Token List 的 child router/base hints 独立发现 `WBNB -> child` 路线，
   再交给 TokenPriceLens 读取池 spot；该价格路线使用 `parent-child` 缓存身份，与普通路线隔离且不能覆盖交易来源。
@@ -45,7 +49,7 @@
   当前验证价格约 `7.0873e-6 USD`。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260828-r10`。普通交易及所有 Exact Input 绑定 V15
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260828-r11`。普通交易及所有 Exact Input 绑定 V15
   QuoteFacade、Executor、Spender 与 `30_000_000` 内部 Gas 上限；子母币及四类内盘 Exact Output 绑定独立 V9
   兼容 QuoteFacade、Executor、Spender 与 `8_000_000` 内部 Gas 上限。两通道通过 Profile、地址与缓存身份隔离，
   plan、calldata、allowance 和 Gas 参数不得交叉混用；旧内盘聚合地址只保留在 legacy/test 与历史授权撤销范围。

@@ -75,6 +75,12 @@ contract TokenPriceLensV1 {
         UnifiedV7Types.ExecutionPlan discoveredPlan;
     }
 
+    struct PairReconciliation {
+        bool applied;
+        uint8 anchorIndex;
+        uint256 pairRateX18;
+    }
+
     struct InfinityPool {
         bytes32 poolId;
         bytes32 venueKey;
@@ -145,6 +151,52 @@ contract TokenPriceLensV1 {
 
     function getTokenPrices(address quoteFacade, PriceRequest[] calldata requests)
         external
+        returns (PriceResult[] memory results)
+    {
+        return _getTokenPrices(quoteFacade, requests);
+    }
+
+    /// @notice Prices a standard A/B pair from one independently anchored USD price and the
+    /// current trade route spot rate. The independent WBNB routes remain available for caching.
+    function getPairTokenPrices(
+        address quoteFacade,
+        PriceRequest[] calldata requests,
+        UnifiedV7Types.Route calldata pairRoute
+    ) external returns (PriceResult[] memory results, PairReconciliation memory reconciliation) {
+        if (requests.length != 2) revert InvalidBatchSize();
+        results = _getTokenPrices(quoteFacade, requests);
+        if (
+            requests[0].kind != PriceKind.STANDARD || requests[1].kind != PriceKind.STANDARD
+                || !_validPairRoute(pairRoute, requests[0].token, requests[1].token)
+        ) return (results, reconciliation);
+
+        uint256 pairRateX18 = _safeRouteOutPerIn(pairRoute);
+        if (pairRateX18 == 0) return (results, reconciliation);
+        reconciliation.pairRateX18 = pairRateX18;
+
+        bool firstAvailable = results[0].status == PriceStatus.OK;
+        bool secondAvailable = results[1].status == PriceStatus.OK;
+        if (!firstAvailable && !secondAvailable) return (results, reconciliation);
+
+        uint8 anchorIndex;
+        if (!firstAvailable) anchorIndex = 1;
+        else if (secondAvailable && _priceConfidence(results[1], requests[1]) < _priceConfidence(results[0], requests[0])) {
+            anchorIndex = 1;
+        }
+
+        bool derived;
+        if (anchorIndex == 0) {
+            (derived, results[1]) = _derivePairPrice(results[0], results[1], pairRateX18, false);
+        } else {
+            (derived, results[0]) = _derivePairPrice(results[1], results[0], pairRateX18, true);
+        }
+        if (!derived) return (results, reconciliation);
+        reconciliation.applied = true;
+        reconciliation.anchorIndex = anchorIndex;
+    }
+
+    function _getTokenPrices(address quoteFacade, PriceRequest[] calldata requests)
+        private
         returns (PriceResult[] memory results)
     {
         if (requests.length == 0 || requests.length > 2) revert InvalidBatchSize();
@@ -312,6 +364,68 @@ contract TokenPriceLensV1 {
             hops += leg.poolHops;
         }
         return hops == route.poolHopCount && hops <= MAX_ROUTE_HOPS;
+    }
+
+    function _validPairRoute(UnifiedV7Types.Route memory route, address tokenIn, address tokenOut)
+        private
+        pure
+        returns (bool)
+    {
+        uint256 count = route.legs.length;
+        if (count == 0 || count > MAX_ROUTE_HOPS || route.routeHash == bytes32(0)) return false;
+        address normalizedIn = tokenIn == address(0) ? WBNB : tokenIn;
+        address normalizedOut = tokenOut == address(0) ? WBNB : tokenOut;
+        if (normalizedIn == normalizedOut) return false;
+        if (route.legs[0].tokenIn != normalizedIn || route.legs[count - 1].tokenOut != normalizedOut) return false;
+        uint256 hops;
+        for (uint256 i; i < count; ++i) {
+            UnifiedV7Types.Leg memory leg = route.legs[i];
+            if (leg.poolHops == 0 || leg.adapterData.length > MAX_ADAPTER_DATA_BYTES) return false;
+            if (leg.protocolType != 0 && leg.protocolType != 1 && leg.protocolType != 2 && leg.protocolType != 4) return false;
+            if ((leg.protocolType == 0 || leg.protocolType == 1) && leg.pool == address(0)) return false;
+            if (leg.tokenIn == leg.tokenOut) return false;
+            if (i != 0 && route.legs[i - 1].tokenOut != leg.tokenIn) return false;
+            hops += leg.poolHops;
+        }
+        return hops == route.poolHopCount && hops <= MAX_ROUTE_HOPS;
+    }
+
+    function _priceConfidence(PriceResult memory result, PriceRequest calldata request)
+        private
+        pure
+        returns (uint256 score)
+    {
+        if (result.status != PriceStatus.OK) return type(uint256).max;
+        if (result.source == PriceSource.POOL_SPOT) score = 1_000_000;
+        else if (result.source == PriceSource.QUOTE_ESTIMATE) score = 2_000_000;
+        else if (result.source != PriceSource.ORACLE) score = 3_000_000;
+
+        uint256 hops = result.hasDiscoveredPlan
+            ? result.discoveredPlan.mainRoute.poolHopCount
+            : request.cachedRoute.poolHopCount;
+        score += hops * 10_000;
+        if (result.hasQuoteComparison) {
+            score += result.quoteSpotDeviationBps > 9_999 ? 9_999 : result.quoteSpotDeviationBps;
+        }
+    }
+
+    function _derivePairPrice(
+        PriceResult memory anchor,
+        PriceResult memory target,
+        uint256 pairRateX18,
+        bool deriveTokenIn
+    ) private pure returns (bool ok, PriceResult memory derived) {
+        derived = target;
+        (ok, derived.priceUsdMantissa, derived.priceUsdExponent10) = deriveTokenIn
+            ? _scientificMulDiv(
+                anchor.priceUsdMantissa, pairRateX18, ONE_X18, anchor.priceUsdExponent10
+            )
+            : _scientificMulDiv(
+                anchor.priceUsdMantissa, ONE_X18, pairRateX18, anchor.priceUsdExponent10
+            );
+        if (!ok) return (false, target);
+        derived.status = PriceStatus.OK;
+        derived.source = PriceSource.POOL_SPOT;
     }
 
     function _routeOutPerIn(UnifiedV7Types.Route memory route) private view returns (uint256 rateX18) {

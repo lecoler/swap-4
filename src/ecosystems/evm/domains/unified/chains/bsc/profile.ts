@@ -14,7 +14,7 @@ export const BSC_UNIFIED_V7_PROFILE = {
   chainId: 56,
   protocolFamily: 'unified',
   protocolVersion: 'single-plan-v7',
-  profileRevision: 'bsc-single-plan-v7-20260828-r10',
+  profileRevision: 'bsc-single-plan-v7-20260828-r11',
   abiAdapterRevision: 'single-plan-v7-r2',
   // User-confirmed on BSC: https://bscscan.com/address/0x218F46aE2fb0d7B67fBF4e5d4F9543fF2D10e55c
   quoteFacade: '0x218F46aE2fb0d7B67fBF4e5d4F9543fF2D10e55c' as Address,
@@ -41,11 +41,11 @@ export const BSC_UNIFIED_V7_PROFILE = {
   ] as readonly Address[],
   helpers: {
     poolClassifier: '0x0A42Dad2730072027E416fB744Acec54dDF969Aa' as Address,
-    tokenPriceLens: '0xb29a0B91cf7b4ba764830E3e215aFeFfb05D0258' as Address,
+    tokenPriceLens: '0xfF276Fb1452197Bc32c5C7bCe62bd5368cD8C67d' as Address,
     taxSimulator: '0x9a0Fa028a708923E08727f50936F6831C823F1C4' as Address,
     runtimeHashes: {
       poolClassifier: '0x686e2a97f67014b1256fd3f116fe41a91cadb64e6e21ec6671515fa9693fbb68',
-      tokenPriceLens: '0x3be63c31c0534d0726e216b494c6ea05aabd8b666d5861970a00b1ee2a3592a3',
+      tokenPriceLens: '0xaed7cb7275e6a8937ab6ddbdca524ee139206440c3247a3fa806c0687f70ba70',
       taxSimulator: '0x61684abbf65737a1e140adb92500fd3884f5e74d1f32f36e58a9a62298e65144',
     },
   },

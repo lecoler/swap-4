@@ -164,6 +164,43 @@ async function validateClient(rpcUrl, artifacts) {
   );
   assert(prices.every((entry) => BigInt(field(entry, 'priceUsdMantissa', 2)) > 0n), `${rpcUrl}: zero price`);
 
+  const hotPairPlan = await quoteBest(
+    client,
+    FIXTURE.tokens.hotPairIn.address,
+    FIXTURE.tokens.hotPairOut.address,
+    10n ** BigInt(FIXTURE.tokens.hotPairIn.decimals),
+  );
+  const pairPriceData = encodeFunctionData({
+    abi: artifacts.TokenPriceLensV1.abi,
+    functionName: 'getPairTokenPrices',
+    args: [FIXTURE.contracts.quoteFacade, [
+      { kind: 0, token: FIXTURE.tokens.hotPairIn.address, cachedRoute: emptyRoute() },
+      { kind: 0, token: FIXTURE.tokens.hotPairOut.address, cachedRoute: emptyRoute() },
+    ], hotPairPlan.mainRoute],
+  });
+  const pairPriceCall = await client.call({
+    to: LENS,
+    data: pairPriceData,
+    gas: 125_000_000n,
+    ...(priceOverride ? { stateOverride: priceOverride } : {}),
+  });
+  const [pairPrices, pairReconciliation] = decodeFunctionResult({
+    abi: artifacts.TokenPriceLensV1.abi,
+    functionName: 'getPairTokenPrices',
+    data: pairPriceCall.data,
+  });
+  assert(pairPrices.length === 2, `${rpcUrl}: pair price result length`);
+  assert(pairPrices.every((entry) => Number(field(entry, 'status', 0)) === 1), `${rpcUrl}: pair price unavailable`);
+  assert(field(pairReconciliation, 'applied', 0) === true, `${rpcUrl}: pair reconciliation was not applied`);
+  const pairRateX18 = BigInt(field(pairReconciliation, 'pairRateX18', 2));
+  assert(pairRateX18 > 0n, `${rpcUrl}: pair spot rate missing`);
+  const pairInUsd = scientificNumber(field(pairPrices[0], 'priceUsdMantissa', 2), field(pairPrices[0], 'priceUsdExponent10', 3));
+  const pairOutUsd = scientificNumber(field(pairPrices[1], 'priceUsdMantissa', 2), field(pairPrices[1], 'priceUsdExponent10', 3));
+  const expectedPairRate = Number(pairRateX18) / 1e18;
+  const actualPairRate = pairInUsd / pairOutUsd;
+  const pairRateRelativeError = Math.abs(actualPairRate - expectedPairRate) / expectedPairRate;
+  assert(pairRateRelativeError <= 1e-12, `${rpcUrl}: reconciled pair rate mismatch ${actualPairRate}/${expectedPairRate}`);
+
   const mixedSpotData = encodeFunctionData({
     abi: artifacts.TokenPriceLensV1.abi,
     functionName: 'getTokenPrices',
@@ -346,6 +383,16 @@ async function validateClient(rpcUrl, artifacts) {
       exponent10: Number(field(entry, 'priceUsdExponent10', 3)),
       routeOrigin: Number(field(entry, 'routeOrigin', 6)),
     })),
+    hotPairReconciliation: {
+      tokenIn: FIXTURE.tokens.hotPairIn.address,
+      tokenOut: FIXTURE.tokens.hotPairOut.address,
+      routeHash: hotPairPlan.mainRoute.routeHash,
+      applied: field(pairReconciliation, 'applied', 0),
+      anchorIndex: Number(field(pairReconciliation, 'anchorIndex', 1)),
+      pairRateX18,
+      actualPairRate,
+      relativeError: pairRateRelativeError,
+    },
     mixedV3V2Spot: {
       status: Number(field(mixedSpot, 'status', 0)),
       source: Number(field(mixedSpot, 'source', 1)),

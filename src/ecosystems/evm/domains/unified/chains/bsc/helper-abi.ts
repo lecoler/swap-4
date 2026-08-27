@@ -31,39 +31,64 @@ export const BSC_POOL_CLASSIFIER_V1_ABI = [{
   }],
 }] as const satisfies Abi;
 
-export const BSC_TOKEN_PRICE_LENS_V1_ABI = [{
-  type: 'function',
-  name: 'getTokenPrices',
-  stateMutability: 'nonpayable',
-  inputs: [
-    { type: 'address', name: 'quoteFacade' },
-    {
-      type: 'tuple[]',
-      name: 'requests',
-      components: [
-        { type: 'uint8', name: 'kind' },
-        { type: 'address', name: 'token' },
-        { ...UNIFIED_V7_ROUTE_PARAMETER, name: 'cachedRoute' },
-      ],
-    },
+const priceRequests = {
+  type: 'tuple[]',
+  name: 'requests',
+  components: [
+    { type: 'uint8', name: 'kind' },
+    { type: 'address', name: 'token' },
+    { ...UNIFIED_V7_ROUTE_PARAMETER, name: 'cachedRoute' },
   ],
-  outputs: [{
-    type: 'tuple[]',
-    name: 'results',
-    components: [
-      { type: 'uint8', name: 'status' },
-      { type: 'uint8', name: 'source' },
-      { type: 'uint256', name: 'priceUsdMantissa' },
-      { type: 'int32', name: 'priceUsdExponent10' },
-      { type: 'bool', name: 'hasQuoteComparison' },
-      { type: 'uint256', name: 'quoteSpotDeviationBps' },
-      { type: 'uint8', name: 'routeOrigin' },
-      { type: 'bool', name: 'hasDiscoveredPlan' },
-      { type: 'bool', name: 'priceRouteReusable' },
-      { ...UNIFIED_V7_EXECUTION_PLAN_PARAMETER, name: 'discoveredPlan' },
+} as const;
+
+const priceResults = {
+  type: 'tuple[]',
+  name: 'results',
+  components: [
+    { type: 'uint8', name: 'status' },
+    { type: 'uint8', name: 'source' },
+    { type: 'uint256', name: 'priceUsdMantissa' },
+    { type: 'int32', name: 'priceUsdExponent10' },
+    { type: 'bool', name: 'hasQuoteComparison' },
+    { type: 'uint256', name: 'quoteSpotDeviationBps' },
+    { type: 'uint8', name: 'routeOrigin' },
+    { type: 'bool', name: 'hasDiscoveredPlan' },
+    { type: 'bool', name: 'priceRouteReusable' },
+    { ...UNIFIED_V7_EXECUTION_PLAN_PARAMETER, name: 'discoveredPlan' },
+  ],
+} as const;
+
+export const BSC_TOKEN_PRICE_LENS_V1_ABI = [
+  {
+    type: 'function',
+    name: 'getTokenPrices',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { type: 'address', name: 'quoteFacade' },
+      priceRequests,
     ],
-  }],
-}] as const satisfies Abi;
+    outputs: [priceResults],
+  },
+  {
+    type: 'function',
+    name: 'getPairTokenPrices',
+    stateMutability: 'nonpayable',
+    inputs: [
+      { type: 'address', name: 'quoteFacade' },
+      priceRequests,
+      { ...UNIFIED_V7_ROUTE_PARAMETER, name: 'pairRoute' },
+    ],
+    outputs: [priceResults, {
+      type: 'tuple',
+      name: 'reconciliation',
+      components: [
+        { type: 'bool', name: 'applied' },
+        { type: 'uint8', name: 'anchorIndex' },
+        { type: 'uint256', name: 'pairRateX18' },
+      ],
+    }],
+  },
+] as const satisfies Abi;
 
 export const BSC_UNIFIED_TAX_SIMULATOR_V1_ABI = [
   {

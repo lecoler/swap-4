@@ -59,6 +59,7 @@ import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapToke
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { isUnifiedSwapChain, isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import type { SwapStatus } from '../tx/swap-status';
 import { shouldPauseQuoteForSubmitAttempt, type SubmitAttemptState } from '../tx/swap-submit-attempt';
 import { loadInternalMode } from './internal-mode-loaders';
@@ -251,12 +252,17 @@ export async function runSwapPriceRefreshRuntime(
   // 报价按链出块周期刷新，但 USD 市价只用于 UI 和价格影响展示。命中新鲜缓存时
   // 不再调用 PriceLens，避免同一条 V7 路径每个报价周期都重复询价并反写 Route 缓存。
   const unifiedRuntime = isUnifiedSwapChain(input.chainId);
-  if (unifiedRuntime && getCachedPrices(input.tokenPriceKey)) return;
+  const unifiedRaw = isUnifiedV7RawQuote(input.quoteResult?.raw) ? input.quoteResult.raw : undefined;
+  const unifiedRouteHash = unifiedRaw?.executionPlan.mainRoute.routeHash;
+  const unifiedPriceCacheKey = unifiedRuntime && unifiedRouteHash
+    ? `${input.tokenPriceKey}|pair-route:${unifiedRouteHash.toLowerCase()}`
+    : input.tokenPriceKey;
+  if (unifiedRuntime && getCachedPrices(unifiedPriceCacheKey)) return;
   try {
     input.setPriceRefreshKey((key) => key + 1);
     const quoteResult = input.quoteResult;
     const cacheKey = unifiedRuntime
-      ? input.tokenPriceKey
+      ? unifiedPriceCacheKey
       : buildHandlerPriceCacheKey(
           input.chainId,
           input.activePriceTokens,

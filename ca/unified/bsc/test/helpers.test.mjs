@@ -44,6 +44,10 @@ test('exactly three deployable helper contracts expose the frozen entrypoints', 
   assert.match(sources[0], /function classifyTokens\s*\(/);
   assert.match(sources[1], /contract TokenPriceLensV1/);
   assert.match(sources[1], /function getTokenPrices\s*\(/);
+  assert.match(sources[1], /function getPairTokenPrices\s*\(/);
+  assert.match(sources[1], /struct PairReconciliation\s*\{/);
+  assert.match(sources[1], /_validPairRoute\s*\(/);
+  assert.match(sources[1], /_derivePairPrice\s*\(/);
   assert.match(sources[1], /uint32, bool\);/);
   assert.match(sources[1], /PRICE_PROBE_USD_X18 = 1e16/);
   assert.match(sources[1], /quoteCachedExactInputV7\.selector/);
