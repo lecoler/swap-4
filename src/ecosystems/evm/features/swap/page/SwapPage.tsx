@@ -750,14 +750,17 @@ export function SwapPage(props: SwapPageProps) {
   const unifiedDynamicSlippageKey = unifiedDynamicSlippageDerivedCurrent
     ? unifiedDynamicSlippageDerived.resolutionKey
     : 'ineligible';
+  const unifiedDynamicProtectionRequest = autoSlippageEnabled
+    ? unifiedDynamicSlippageRequest
+    : undefined;
   const dynamicSlippageResolution: DynamicSlippageResolutionView = unifiedDynamicRuntimeActive
     ? unifiedDynamicSlippageResolution
     : legacyAccountAwareOutputResolution;
   const accountAwareOutputKey = unifiedDynamicRuntimeActive
-    ? unifiedDynamicSlippageKey
+    ? autoSlippageEnabled ? unifiedDynamicSlippageKey : 'ineligible'
     : legacyAccountAwareOutputKey;
   const activeDynamicSlippageRequest = unifiedDynamicRuntimeActive
-    ? unifiedDynamicSlippageRequest
+    ? unifiedDynamicProtectionRequest
     : accountAwareOutputRequest;
   const latestDynamicSlippageIdentityRef = unifiedDynamicRuntimeActive
     ? latestUnifiedDynamicSlippageIdentityRef
@@ -986,7 +989,7 @@ export function SwapPage(props: SwapPageProps) {
     ? unifiedDynamicSlippageDerivedCurrent
     : accountAwareOutputDerivedCurrent;
   const activeDynamicPotential = unifiedDynamicRuntimeActive
-    ? Boolean(unifiedDynamicSlippageRequest)
+    ? Boolean(unifiedDynamicProtectionRequest)
     : accountAwareOutputPotential;
   const accountProtectionRequired = activeDynamicDerivedCurrent
     ? Boolean(activeDynamicSlippageRequest)
@@ -995,7 +998,8 @@ export function SwapPage(props: SwapPageProps) {
     ? effectiveSlippage.source === 'account-simulation'
       || dynamicSlippageResolution.status === 'unavailable'
     : undefined;
-  const accountProtectionBlockedMessage = dynamicSlippageResolution.status === 'blocked'
+  const accountProtectionBlockedMessage = accountProtectionRequired
+    && dynamicSlippageResolution.status === 'blocked'
     ? dynamicSlippageResolution.reason === 'zero-output'
       ? t('The simulated actual received amount is zero. This trade has been blocked.')
       : t('The required automatic slippage exceeds 80%. This trade has been blocked.')
@@ -1075,7 +1079,7 @@ export function SwapPage(props: SwapPageProps) {
     baseSlippageBps: effectiveSlippageBps,
     accountAwareOutputRequest,
     accountAwareOutputResolution: legacyAccountAwareOutputResolution,
-    unifiedDynamicSlippageRequest,
+    unifiedDynamicSlippageRequest: unifiedDynamicProtectionRequest,
     unifiedDynamicSlippageResolution,
     chainId,
     currentQuoteKey,
@@ -1149,7 +1153,6 @@ export function SwapPage(props: SwapPageProps) {
     clearQuoteBlockingMessage();
     setAutoSlippageEnabled(false);
     setAccountAwareOutputState({ status: 'idle' });
-    setUnifiedDynamicSlippageState({ status: 'idle' });
     storeAutoSlippageEnabled(false);
     setManualSlippageBps(nextBps);
     storeSlippageBps(nextBps);
@@ -1159,7 +1162,6 @@ export function SwapPage(props: SwapPageProps) {
   function updateAutoSlippageEnabled(enabled: boolean): void {
     clearQuoteBlockingMessage();
     setAccountAwareOutputState({ status: 'idle' });
-    setUnifiedDynamicSlippageState({ status: 'idle' });
     setAutoSlippageEnabled(enabled);
     storeAutoSlippageEnabled(enabled);
     requestInteractiveSelectionWarmup();
@@ -2163,7 +2165,8 @@ export function SwapPage(props: SwapPageProps) {
           context={allowanceContext}
           scopeKey={unifiedDynamicSlippageScopeKey}
           state={unifiedDynamicSlippageState}
-          enabled={autoSlippageEnabled}
+          enabled
+          autoProtectionEnabled={autoSlippageEnabled}
           chainId={chainId}
           walletChainId={wallet?.chainId}
           account={wallet?.account}
@@ -2177,6 +2180,7 @@ export function SwapPage(props: SwapPageProps) {
           balanceReady={payBalance !== undefined}
           balanceSufficient={!hasInsufficientSwapBalance(payAmount, payBalance)}
           allowanceSnapshot={allowanceSnapshot}
+          onState={setUnifiedDynamicSlippageState}
           onOutput={setUnifiedDynamicSlippageDerived}
         />
       ) : null}

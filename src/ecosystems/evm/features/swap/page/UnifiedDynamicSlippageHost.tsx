@@ -4,6 +4,7 @@ import type { Address, Token } from '../../../domains/routefi/types';
 import {
   buildUnifiedDynamicSlippageRequest,
   resolveUnifiedDynamicSlippageState,
+  UNIFIED_DYNAMIC_RETRY_MS,
   unifiedDynamicSlippageResolutionKey,
   type UnifiedDynamicSlippageRequest,
   type UnifiedDynamicSlippageResolution,
@@ -20,6 +21,7 @@ export function UnifiedDynamicSlippageHost(props: {
   scopeKey: string;
   state: UnifiedDynamicSlippageState;
   enabled: boolean;
+  autoProtectionEnabled: boolean;
   chainId: number;
   walletChainId?: number;
   account?: Address;
@@ -33,6 +35,7 @@ export function UnifiedDynamicSlippageHost(props: {
   balanceReady: boolean;
   balanceSufficient: boolean;
   allowanceSnapshot?: SwapAllowanceSnapshot;
+  onState: (state: UnifiedDynamicSlippageState) => void;
   onOutput: (value: {
     scopeKey: string;
     quote?: QuoteResult;
@@ -100,6 +103,55 @@ export function UnifiedDynamicSlippageHost(props: {
     [freshnessRevision, props.state, request],
   );
   const resolutionKey = unifiedDynamicSlippageResolutionKey(resolution);
+  const backgroundMeasurementIdentity = !props.autoProtectionEnabled
+    && request
+    && resolution.status === 'pending'
+    ? request.identity
+    : '';
+  const backgroundMeasurementRef = useRef({
+    request,
+    lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
+    onState: props.onState,
+  });
+  backgroundMeasurementRef.current = {
+    request,
+    lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
+    onState: props.onState,
+  };
+  useEffect(() => {
+    const background = backgroundMeasurementRef.current;
+    if (!backgroundMeasurementIdentity || !background.request) return undefined;
+    const { request: backgroundRequest, lastKnownGood, onState } = background;
+    let cancelled = false;
+    onState({
+      status: 'simulating',
+      identity: backgroundRequest.identity,
+      startedAt: Date.now(),
+      lastKnownGood,
+    });
+    void import('../../../domains/unified/versions/single-plan-v7/dynamic-slippage-simulation')
+      .then(({ simulateUnifiedDynamicSlippage }) => simulateUnifiedDynamicSlippage(backgroundRequest))
+      .then((outcome) => {
+        if (cancelled) return;
+        onState(
+          outcome.status === 'unavailable' && lastKnownGood
+            ? { ...outcome, lastKnownGood }
+            : outcome,
+        );
+      })
+      .catch(() => {
+        if (cancelled) return;
+        onState({
+          status: 'unavailable',
+          identity: backgroundRequest.identity,
+          retryAt: Date.now() + UNIFIED_DYNAMIC_RETRY_MS,
+          lastKnownGood,
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backgroundMeasurementIdentity]);
   const lastEmissionRef = useRef('');
   useEffect(() => {
     // Unified 保护值变化会触发同一路线重新询价。报价对象在新 plan 写入前会

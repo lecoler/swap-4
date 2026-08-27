@@ -239,6 +239,23 @@ describe('auto slippage', () => {
     })).toMatchObject({ slippageBps: 50, source: 'manual-fallback' });
   });
 
+  it('keeps the selected manual slippage even when a display-only account simulation is ready', () => {
+    expect(resolveEffectiveSlippage({
+      autoSlippageEnabled: false,
+      manualSlippageBps: 300,
+      legacyAuto: { slippageBps: 600, available: true },
+      accountOutput: {
+        status: 'ready',
+        snapshot: { accountAutoSlippageBps: 1_201 } as never,
+      },
+    })).toEqual({
+      slippageBps: 300,
+      source: 'manual',
+      autoPreferenceEnabled: false,
+      accountSimulationVerified: false,
+    });
+  });
+
   it('shows only the account-simulated tax above the existing tax slippage', () => {
     const snapshot = {
       accountAutoSlippageBps: 1_201,

@@ -858,6 +858,32 @@ describe('QuoteDetails', () => {
     });
   });
 
+  it('shows account-simulated additional token tax while manual slippage is selected', () => {
+    const { container } = render(
+      <QuoteDetails
+        onchainState={[
+          true,
+          false,
+          { slippageBps: 600, available: true },
+          {
+            status: 'ready',
+            snapshot: {
+              accountAutoSlippageBps: 1_201,
+              marketBufferBps: 100,
+            } as never,
+          },
+        ]}
+        tokenIn={usdt}
+        tokenOut={worldCup}
+        slippageBps={300}
+        slippageAuto={false}
+      />,
+    );
+
+    expect(container.textContent).toContain('代币交易附加税6.01%');
+    expect(container.textContent).toContain('3%');
+  });
+
   it('keeps the additional token tax row stable during a background resimulation', async () => {
     const readyResolution = {
       status: 'ready' as const,

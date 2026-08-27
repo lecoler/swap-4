@@ -42,6 +42,12 @@ const planHash = `0x${'b'.repeat(64)}` as const;
 const venueKey = `0x${'0'.repeat(64)}` as const;
 
 const bnb: Token = { chainId: 56, address: ZERO_ADDRESS, symbol: 'BNB', decimals: 18 };
+const wbnb: Token = {
+  chainId: 56,
+  address: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+  symbol: 'WBNB',
+  decimals: 18,
+};
 const tokenOut: Token = { chainId: 56, address: tokenOutAddress, symbol: 'OUT', decimals: 18 };
 
 function plan(expectedUserAmountOut = 1_000n): UnifiedExecutionPlan {
@@ -215,6 +221,32 @@ describe('Unified V7 dedicated dynamic slippage', () => {
       inputToken: bnb,
       outputToken: tokenOut,
       balanceReady: true,
+      balanceSufficient: true,
+    })).toBeUndefined();
+  });
+
+  it('keeps insufficient balance and ERC-20 allowance as measurement eligibility gates', () => {
+    const common = {
+      enabled: true,
+      chainId: 56,
+      walletChainId: 56,
+      account,
+      editedSide: 'pay' as const,
+      currentQuoteKey: 'quote-key',
+      executablePreviewKey: 'quote-key',
+      outputToken: tokenOut,
+      balanceReady: true,
+    };
+    expect(buildUnifiedDynamicSlippageRequest({
+      ...common,
+      quote: quote(),
+      inputToken: bnb,
+      balanceSufficient: false,
+    })).toBeUndefined();
+    expect(buildUnifiedDynamicSlippageRequest({
+      ...common,
+      quote: quote(),
+      inputToken: wbnb,
       balanceSufficient: true,
     })).toBeUndefined();
   });

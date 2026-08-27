@@ -8,6 +8,7 @@ import type { SwapAllowanceSnapshot } from '../../../wallet/swap-allowance-snaps
 import { isUnifiedV7RawQuote } from '../../core/types';
 
 export const UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS = 8_000;
+export const UNIFIED_DYNAMIC_RETRY_MS = 15_000;
 
 export interface UnifiedDynamicSlippageRequest {
   identity: string;
