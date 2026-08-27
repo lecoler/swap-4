@@ -8,6 +8,7 @@ import {
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
 import { getCommonTokens } from '../../../domains/tokens/common-tokens';
+import { getBscUnifiedHotTokens } from '../../../domains/unified/chains/bsc/hot-tokens';
 import { buildKnownHandlerPoolKinds } from './swap-tax-token-helpers';
 
 const priceClient = new HandlerTokenPriceClient();
@@ -22,10 +23,12 @@ export async function resolveConfirmedTradeExecutionPrice(input: {
   selectionPoolKinds?: Record<string, HandlerPoolKind>;
   additionalReferenceTokenAddresses?: readonly string[];
 }): Promise<TradeExecutionPrice | undefined> {
-  const referenceTokenAddresses = [
-    ...getCommonTokens(input.chainId).map((token) => token.address),
-    ...(input.additionalReferenceTokenAddresses ?? []),
-  ];
+  const referenceTokenAddresses = [...new Set([
+    ...getCommonTokens(input.chainId),
+    ...getBscUnifiedHotTokens(input.chainId),
+  ].map((token) => token.address.toLowerCase()).concat(
+    (input.additionalReferenceTokenAddresses ?? []).map((address) => address.toLowerCase()),
+  ))];
   const plan = resolveTradeExecutionPricePlan({
     tokenIn: input.tokenIn,
     tokenOut: input.tokenOut,
