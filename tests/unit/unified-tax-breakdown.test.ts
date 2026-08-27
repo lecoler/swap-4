@@ -2,8 +2,8 @@ import { describe, expect, it } from 'vitest';
 import {
   buildUnifiedTaxBreakdownView,
   hasUnifiedTokenTaxPills,
-  resolveUnifiedAutomaticSlippageBps,
   resolveUnifiedAutomaticTaxSource,
+  resolveUnifiedTaxEvidenceSlippageBps,
   resolveUnifiedTotalTaxBps,
 } from '../../src/ecosystems/evm/components/unified-tax-breakdown';
 
@@ -27,28 +27,31 @@ describe('Unified tax breakdown view model', () => {
       .toBe('manual');
   });
 
-  it('accepts account, simulator and third-party automatic sources but rejects manual fallback', () => {
-    expect(resolveUnifiedAutomaticSlippageBps({
-      slippageBps: 801,
-      autoActive: true,
+  it('resolves display tax evidence independently from the automatic-slippage preference', () => {
+    expect(resolveUnifiedTaxEvidenceSlippageBps({
+      legacySlippageBps: 500,
       accountOutput: {
         status: 'ready',
         snapshot: { identity: 'account', marketBufferBps: 100, accountAutoSlippageBps: 801 },
       },
     })).toBe(801);
-    expect(resolveUnifiedAutomaticSlippageBps({
-      slippageBps: 375,
-      autoActive: true,
+    expect(resolveUnifiedTaxEvidenceSlippageBps({
+      legacySlippageBps: 375,
       legacyAvailable: true,
     })).toBe(375);
-    expect(resolveUnifiedAutomaticSlippageBps({
-      slippageBps: 500,
-      autoActive: false,
+    expect(resolveUnifiedTaxEvidenceSlippageBps({
+      legacySlippageBps: 500,
       legacyAvailable: true,
-    })).toBeUndefined();
-    expect(resolveUnifiedAutomaticSlippageBps({
-      slippageBps: 500,
-      autoActive: true,
+    })).toBe(500);
+    expect(resolveUnifiedTaxEvidenceSlippageBps({
+      legacySlippageBps: 300,
+      accountOutput: {
+        status: 'ready',
+        snapshot: { identity: 'manual-account', marketBufferBps: 100, accountAutoSlippageBps: 801 },
+      },
+    })).toBe(801);
+    expect(resolveUnifiedTaxEvidenceSlippageBps({
+      legacySlippageBps: 500,
     })).toBeUndefined();
   });
 
@@ -69,7 +72,7 @@ describe('Unified tax breakdown view model', () => {
 
   it('keeps path, additional, GoPlus and transfer evidence independent', () => {
     expect(buildUnifiedTaxBreakdownView({
-      automaticSlippageBps: 800,
+      taxEvidenceSlippageBps: 800,
       pathTaxBps: 700,
       additionalTokenTaxBps: 0,
       tokenInGoPlus: { buyTaxBps: 100, sellTaxBps: 300 },

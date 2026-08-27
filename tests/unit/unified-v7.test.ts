@@ -93,6 +93,10 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
       .toBe('bsc-single-plan-v7-20260827-r9');
     expect(BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility.executor)
       .toBe('0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b');
+    expect(BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens)
+      .toBe('0xb29a0B91cf7b4ba764830E3e215aFeFfb05D0258');
+    expect(BSC_UNIFIED_V7_PROFILE.helpers.runtimeHashes.tokenPriceLens)
+      .toBe('0x3be63c31c0534d0726e216b494c6ea05aabd8b666d5861970a00b1ee2a3592a3');
     expect(BSC_UNIFIED_V7_PROFILE.historicalSpenders)
       .toContain('0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899');
     expect(ProtocolType.INTERNAL_MARKET).toBe(7);

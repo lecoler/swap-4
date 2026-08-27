@@ -23,6 +23,11 @@
     "mixedV3V2Spot": { "address": "0x8756A7214afe56c796653CBC996572319A7E6aEC", "decimals": 18, "kind": 0 },
     "fourMeme": { "address": "0x36a3c3C4cE585467b267593e12c7cF72b04a4444", "kind": 1 },
     "openFour": { "address": "0x8ac3Cb3497731272dfbd5CA7b7F8CfdE8EeafFff", "kind": 2 },
+    "openFourPriceRegression": {
+      "address": "0xDAB2eeD4F4fD5EbA93dE7823D00B1369011352dc",
+      "decimals": 18,
+      "kind": 2
+    },
     "flap": { "address": "0x324DCF77801ACe7a3449417946398F0D33a97777", "kind": 3 },
     "cheese": { "address": "0xC1ECb71022d432f2DAdF40851784769491df6666", "kind": 4 },
     "standard": { "address": "0x55d398326f99059fF775485246999027B3197955", "kind": 0 }

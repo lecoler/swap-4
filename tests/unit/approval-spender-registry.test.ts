@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { loadApprovalSpenderRegistry } from '../../src/ecosystems/evm/domains/wallet/approval-spender-registry';
+import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 
 describe('approval spender registry', () => {
   it('loads enabled swap and liquidity spenders without duplicate addresses', async () => {
@@ -62,6 +63,19 @@ describe('approval spender registry', () => {
       expect.objectContaining({ chainId: 56, address: '0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755' }),
       expect.objectContaining({ chainId: 56, address: '0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4' }),
     ]));
+    const unifiedSpender = routeFiSpenders.find((item) => (
+      item.address.toLowerCase() === BSC_UNIFIED_V7_PROFILE.executor.toLowerCase()
+    ));
+    expect(unifiedSpender).toEqual(expect.objectContaining({
+      chainId: 56,
+      address: BSC_UNIFIED_V7_PROFILE.executor,
+      trustLevel: 'musk-official',
+      roles: expect.arrayContaining([{
+        scope: 'swap',
+        kind: 'routefi-swap-executor',
+        label: 'MuskSwap交易路由',
+      }]),
+    }));
     expect(routeFiSpenders.some((item) => (
       item.address.toLowerCase() === '0xccb3bf1076c8cfe575d94d2afa923fd0ab862396'
     ))).toBe(false);

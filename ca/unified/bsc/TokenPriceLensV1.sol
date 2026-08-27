@@ -36,10 +36,12 @@ interface IFourMemeLens {
 interface IOpenFourHelperLens {
     struct Snapshot {
         bool available;
-        uint256 reserveToken;
-        uint256 reserveQuote;
-        uint256 virtualToken;
-        uint256 virtualQuote;
+        uint256 initialQuoteLiquidity;
+        uint256 initialTokenLiquidity;
+        uint256 currentQuoteLiquidity;
+        uint256 currentTokenLiquidity;
+        uint256 remainingForSale;
+        uint256 totalRaised;
         uint256 lastPrice;
     }
     function getCurveLiquiditySnapshot(address token) external view returns (Snapshot memory);

@@ -44,7 +44,7 @@
 | 历史 Spender | 继续展示且只用于撤销旧授权，不用于新授权或交易 |
 | 动态滑点 | 普通币和子母币优先级：足额授权后才执行 Unified 专用真实账户动态模拟 > Simulator 残差 > 第三方 > 手动滑点；ERC-20 未授权或授权不足时跳过账户模拟，直接采用后续来源；内盘始终不进入该模拟 |
 | 自动滑点状态 | 检测期间保持 `xxx%（自动）`，滑点行不显示加载动画；只有自动来源全部失败后才显示 `xxx%（自动失败）`，其中“（自动失败）”标红，并回退已保存的手动滑点且不阻塞交易 |
-| 总税率 | 仅用于普通币和子母币；外层展示 `max(0, effectiveSlippageBps - AUTO_SLIPPAGE_EXTRA_BPS)`，且只接受 `account-simulation` 或 `legacy-auto` 自动来源。手动模式或 `manual-fallback` 显示 `--`，不得把手动滑点解释为税率。数值使用胶囊标识来源：真实账户动态模拟成功为绿色、动态模拟失败而 Simulator 成功为蓝色、第三方兜底为橙色、全部自动来源失败为红色，手动模式为中性灰；后台刷新保留当前有效来源，不闪烁。业务含义为当前自动保护机制最终采用的上币→下币路径所需税率，tooltip 使用实际币符号组成“`上币符号 → 下币符号 此路径交易所需税率`” |
+| 总税率 | 仅用于普通币和子母币；外层始终从当前税率证据计算 `max(0, evidenceSlippageBps - AUTO_SLIPPAGE_EXTRA_BPS)`，优先使用 `account-simulation`，否则使用 Simulator/第三方形成的 `legacy-auto`，与自动滑点开关无关。不得把用户手动滑点解释为税率；没有任何有效证据时才显示 `--`。数值使用胶囊标识来源：真实账户动态模拟成功为绿色、动态模拟失败而 Simulator 成功为蓝色、第三方兜底为橙色、全部自动来源失败为红色，手动模式统一为中性灰；后台刷新保留当前有效来源，不闪烁。业务含义为上币→下币路径所需税率，tooltip 使用实际币符号组成“`上币符号 → 下币符号 此路径交易所需税率`” |
 | 税率展开明细 | “总税率”最右侧使用展开按钮；展开框不显示分组子标题，先显示实际币符号组成的路径和`代币交易附加税`，再按可用数据展示上币、下币的买/卖/转。路径标签右侧复用 Tooltip，内容为“`上币符号 → 下币符号 此路径的基础交易税。由模拟交易获得，仅作参考。`”。买卖税来自 GoPlus，转账税来自 `UnifiedTaxSimulatorV1.simulateTransferTax`；某币无任何买/卖/转展示项时不渲染该币行；内盘不得进入该折叠明细 |
 | 附加税明细 | `代币交易附加税` 表示真实账户动态模拟相对 Simulator/第三方基础自动税源额外发现的动态税，继续使用 `max(0, accountAutoSlippageBps - simulatedTaxSlippageBps)`；基础自动税源不可用时只扣同一 `AUTO_SLIPPAGE_EXTRA_BPS`。ERC-20 授权不足时固定显示 `--`，同一交易对后台重测时保留上次有效值，禁止移除整行造成布局抖动 |
 | 内盘税率 | 保留买/卖两项官方税率；不展示转账税，不调用 Simulator |
@@ -157,15 +157,16 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - Pancake V3 `slot0().feeProtocol` 按实际 `uint32` 返回结构解码；当路线池状态无法直接读取 spot 时，先沿已发现的固定路线用 0.01 美元样本重报价，并按 0.1/1 美元逐级扩大，全部失败才保留 10 美元发现样本，降低浅池价格冲击。
 - 使用 Chainlink BNB/USD 预言机锚定美元价格；拒绝负值、零值、超时或 round 不完整数据。
 - 支持非常用 decimals，以 mantissa + exponent 返回价格，避免直接定点放大溢出或精度丢失。
+- OpenFour 流动性快照严格按 Helper 的 8 字段 ABI 解码，并使用末尾真实 `lastPrice`，不得以缩短 tuple 接口读取。
 - 每个 request 独立 try/catch；单个失败不影响同批另一个结果。
 - 最多 4 个 pool hops；校验 token 连续性、route hash、pool hop、adapter data 大小和池状态。
 
 部署：
 
-- 地址：`0x5A2A6dd1007432dE1BE6BA83033A182A64c73e23`
-- 交易：`0x781958cfbb9840a634ad8b7185147a2c7d0c71c4d097344c7620cfcb4dd4f879`
-- 区块：`118338370`
-- runtime hash：`0x795275135791747f85f394487e0091c4338a66edd62ff7f22e2651cc9073ed9a`
+- 地址：`0xb29a0B91cf7b4ba764830E3e215aFeFfb05D0258`
+- 交易：`0x9a7b1c6e9993f37cacda2b15f25c44d06d233a2afcb48b8274104dc0d9832b9d`
+- 区块：`118350269`
+- runtime hash：`0x3be63c31c0534d0726e216b494c6ea05aabd8b666d5861970a00b1ee2a3592a3`
 
 ### 5.3 UnifiedTaxSimulatorV1
 
@@ -232,7 +233,7 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 
 ### 6.2 报价、税率与错误
 
-- 普通/子母币不再把 Simulator 残差直接作为外层税率行；外层统一显示“总税率”和展开按钮。总税率只从当前有效自动来源派生，数值扣除共享 `AUTO_SLIPPAGE_EXTRA_BPS` 市场缓冲，tooltip 使用实际上币、下币符号组成“`上币符号 → 下币符号 此路径交易所需税率`”。
+- 普通/子母币不再把 Simulator 残差直接作为外层税率行；外层统一显示“总税率”和展开按钮。总税率无论自动或手动模式都从当前有效账户模拟、Simulator 或第三方证据派生，数值扣除共享 `AUTO_SLIPPAGE_EXTRA_BPS` 市场缓冲；手动模式仅把胶囊显示为中性灰，tooltip 使用实际上币、下币符号组成“`上币符号 → 下币符号 此路径交易所需税率`”。
 - 展开框直接复用交易详情项的一行一项布局，不显示“本次路径”“转账测试”“GoPlus 参考”等子标题；先显示实际币符号路径、`代币交易附加税`，再按可用数据展示上币、下币税率胶囊；某币没有任何买/卖/转展示项时不渲染该币行。
 - `A → B` 只显示 `UnifiedTaxSimulatorV1` 的 `uncoveredPathTaxBps`，不得替换成 GoPlus 或真实账户动态模拟结果；`代币交易附加税` 继续表示真实账户动态模拟相对基础自动税源新增的动态部分，二者不得合并或重复计算。
 - A/B 的“买/卖”只消费各自 GoPlus 结果，“转”只消费各自 `UnifiedTaxSimulatorV1.simulateTransferTax` 结果；买卖转胶囊复用内盘现有 `TaxPill` 视觉，不改变内盘税率数据和展示逻辑。GoPlus 无数据时隐藏对应买/卖胶囊，明确的 `0%` 必须显示；原生币的转账税不适用，因此不挂载该币行。
@@ -375,7 +376,7 @@ interface UnifiedTokenTaxPillsView {
 4. A/B 买卖税：直接消费 `useTokenRisk` 已得到的响应式 GoPlus source，并规范化为 buy/sell bps；不得由展示组件二次读取短期原始缓存。本功能不新增 Honeypot 展示，也不因为展开动作重复请求 GoPlus。
 5. A/B 转账税：只读取 `UnifiedTaxSimulatorV1.simulateTransferTax`；recipient 使用当前连接钱包。原生币不调用辅助合约，其转账税不适用且整币种行不渲染。
 
-“总税率”是自动保护机制当前采用的路径所需税率，不是四行明细之和；展开框中的数据来自不同检测方式，任何一项均不得反向修改报价、自动滑点优先级、最小接收值、calldata 或提交状态。
+“总税率”是当前税率证据计算出的路径所需税率，不是四行明细之和；自动模式可以按既有优先级消费该证据，手动模式只展示且使用中性灰胶囊。展开框中的数据来自不同检测方式，任何一项均不得反向修改手动滑点、报价、自动滑点优先级、最小接收值、calldata 或提交状态。
 
 ### 11.2 辅助合约转账税客户端
 
@@ -423,7 +424,7 @@ interface UnifiedTokenTaxPillsView {
 
 必须覆盖：
 
-- 总税率在 `account-simulation`、Simulator `legacy-auto`、第三方 `legacy-auto` 三类自动来源下分别正确扣除 `AUTO_SLIPPAGE_EXTRA_BPS`；手动模式和 `manual-fallback` 显示 `--`。
+- 总税率在 `account-simulation`、Simulator `legacy-auto`、第三方 `legacy-auto` 三类证据下分别正确扣除 `AUTO_SLIPPAGE_EXTRA_BPS`；关闭自动滑点后仍显示相同证据值并使用中性灰胶囊，没有有效证据时显示 `--`。
 - 实际“上币符号 → 下币符号”路径行只显示 Simulator 路径残差；“代币交易附加税”继续使用当前差值公式，两项为 `0%` 时均正常显示。
 - tooltip 使用当前上币、下币实际符号，后缀逐字等于“此路径交易所需税率”；chevron 的展开状态、键盘操作和无障碍属性正确。
 - 上币、下币行使用实际币符号；某币没有任何买/卖/转展示项时该币行不存在。

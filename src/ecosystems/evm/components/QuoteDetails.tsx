@@ -26,8 +26,8 @@ import { TaxPill } from './TaxPill';
 import {
   buildUnifiedTaxBreakdownView,
   hasUnifiedTokenTaxPills,
-  resolveUnifiedAutomaticSlippageBps,
   resolveUnifiedAutomaticTaxSource,
+  resolveUnifiedTaxEvidenceSlippageBps,
   type UnifiedAutomaticTaxSource,
   type UnifiedTokenTaxPillsView,
 } from './unified-tax-breakdown';
@@ -403,9 +403,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     tokenOut,
   });
   const unifiedTaxBreakdown = buildUnifiedTaxBreakdownView({
-    automaticSlippageBps: resolveUnifiedAutomaticSlippageBps({
-      slippageBps: props.slippageBps,
-      autoActive: props.slippageAuto,
+    taxEvidenceSlippageBps: resolveUnifiedTaxEvidenceSlippageBps({
+      legacySlippageBps: props.onchainState?.[2]?.slippageBps,
       legacyAvailable: props.onchainState?.[2]?.available,
       accountOutput: props.onchainState?.[3],
     }),

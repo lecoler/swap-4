@@ -4,6 +4,7 @@ import type { Address, Token } from '../../../domains/routefi/types';
 import {
   buildUnifiedDynamicSlippageRequest,
   resolveUnifiedDynamicSlippageState,
+  UNIFIED_DYNAMIC_RETRY_MS,
   unifiedDynamicSlippageResolutionKey,
   type UnifiedDynamicSlippageRequest,
   type UnifiedDynamicSlippageResolution,
@@ -20,6 +21,7 @@ export function UnifiedDynamicSlippageHost(props: {
   scopeKey: string;
   state: UnifiedDynamicSlippageState;
   enabled: boolean;
+  autoProtectionEnabled: boolean;
   chainId: number;
   walletChainId?: number;
   account?: Address;
@@ -33,6 +35,7 @@ export function UnifiedDynamicSlippageHost(props: {
   balanceReady: boolean;
   balanceSufficient: boolean;
   allowanceSnapshot?: SwapAllowanceSnapshot;
+  onState: (state: UnifiedDynamicSlippageState) => void;
   onOutput: (value: {
     scopeKey: string;
     quote?: QuoteResult;
@@ -95,26 +98,93 @@ export function UnifiedDynamicSlippageHost(props: {
     props.recipient,
     props.walletChainId,
   ]);
+  const retainedRequestRef = useRef<{
+    scopeKey: string;
+    request?: UnifiedDynamicSlippageRequest;
+  }>({ scopeKey: '' });
+  if (request) {
+    retainedRequestRef.current = { scopeKey: props.scopeKey, request };
+  } else {
+    const canRetainDuringQuoteRefresh = props.enabled
+      && props.walletChainId === props.chainId
+      && Boolean(props.account && props.inputToken && props.outputToken)
+      && props.editedSide === 'pay'
+      && props.balanceReady
+      && props.balanceSufficient;
+    if (!canRetainDuringQuoteRefresh || retainedRequestRef.current.scopeKey !== props.scopeKey) {
+      retainedRequestRef.current = { scopeKey: props.scopeKey };
+    }
+  }
+  const effectiveRequest = request ?? retainedRequestRef.current.request;
   const resolution = useMemo(
-    () => resolveUnifiedDynamicSlippageState(request, props.state),
-    [freshnessRevision, props.state, request],
+    () => resolveUnifiedDynamicSlippageState(effectiveRequest, props.state),
+    [effectiveRequest, freshnessRevision, props.state],
   );
   const resolutionKey = unifiedDynamicSlippageResolutionKey(resolution);
+  const backgroundMeasurementIdentity = !props.autoProtectionEnabled
+    && effectiveRequest
+    && resolution.status === 'pending'
+    ? effectiveRequest.identity
+    : '';
+  const backgroundMeasurementRef = useRef({
+    request: effectiveRequest,
+    lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
+    onState: props.onState,
+  });
+  backgroundMeasurementRef.current = {
+    request: effectiveRequest,
+    lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
+    onState: props.onState,
+  };
+  useEffect(() => {
+    const background = backgroundMeasurementRef.current;
+    if (!backgroundMeasurementIdentity || !background.request) return undefined;
+    const { request: backgroundRequest, lastKnownGood, onState } = background;
+    let cancelled = false;
+    onState({
+      status: 'simulating',
+      identity: backgroundRequest.identity,
+      startedAt: Date.now(),
+      lastKnownGood,
+    });
+    void import('../../../domains/unified/versions/single-plan-v7/dynamic-slippage-simulation')
+      .then(({ simulateUnifiedDynamicSlippage }) => simulateUnifiedDynamicSlippage(backgroundRequest))
+      .then((outcome) => {
+        if (cancelled) return;
+        onState(
+          outcome.status === 'unavailable' && lastKnownGood
+            ? { ...outcome, lastKnownGood }
+            : outcome,
+        );
+      })
+      .catch(() => {
+        if (cancelled) return;
+        onState({
+          status: 'unavailable',
+          identity: backgroundRequest.identity,
+          retryAt: Date.now() + UNIFIED_DYNAMIC_RETRY_MS,
+          lastKnownGood,
+        });
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [backgroundMeasurementIdentity]);
   const lastEmissionRef = useRef('');
   useEffect(() => {
     // Unified 保护值变化会触发同一路线重新询价。报价对象在新 plan 写入前会
     // 短暂为空；相同 scope 期间保留最近派生结果，避免有效滑点在 seed/实际值间振荡。
     if (!props.quote && props.scopeKey === lastQuotedScopeRef.current) return;
-    const emissionKey = `${props.scopeKey}:${request?.identity ?? ''}:${resolutionKey}`;
+    const emissionKey = `${props.scopeKey}:${effectiveRequest?.identity ?? ''}:${resolutionKey}`;
     if (lastEmissionRef.current === emissionKey) return;
     lastEmissionRef.current = emissionKey;
     props.onOutput({
       scopeKey: props.scopeKey,
       quote: props.quote,
-      request,
+      request: effectiveRequest,
       resolution,
       resolutionKey,
     });
-  }, [props.onOutput, props.quote, props.scopeKey, request, resolution, resolutionKey]);
+  }, [effectiveRequest, props.onOutput, props.quote, props.scopeKey, resolution, resolutionKey]);
   return null;
 }

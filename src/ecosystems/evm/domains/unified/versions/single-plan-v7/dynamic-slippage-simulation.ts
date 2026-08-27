@@ -11,6 +11,7 @@ import { buildUnifiedV7SwapTx } from './final-quote';
 import {
   UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS,
   UNIFIED_DYNAMIC_MARKET_BUFFER_BPS,
+  UNIFIED_DYNAMIC_RETRY_MS,
   unifiedDynamicSlippageFreshnessMs,
   type UnifiedDynamicSlippageRequest,
   type UnifiedDynamicSlippageSnapshot,
@@ -19,8 +20,6 @@ import {
 
 const UNIFIED_DYNAMIC_CALL_GAS = 12_000_000n;
 const UNIFIED_DYNAMIC_QUOTE_GAS = 100_000_000n;
-const UNIFIED_DYNAMIC_RETRY_MS = 15_000;
-
 export type UnifiedDynamicSlippageSimulationOutcome =
   | { status: 'ready'; snapshot: UnifiedDynamicSlippageSnapshot }
   | Extract<UnifiedDynamicSlippageState, { status: 'blocked' }>
