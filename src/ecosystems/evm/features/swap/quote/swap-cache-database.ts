@@ -1,3 +1,14 @@
+import {
+  selectUnifiedCacheDeletionIds,
+  UNIFIED_EVIDENCE_MAX_RECORDS_PER_CHAIN,
+  UNIFIED_EVIDENCE_RETENTION_MS,
+  UNIFIED_RATE_MAX_RECORDS_PER_CHAIN,
+  UNIFIED_RATE_RETENTION_MS,
+  UNIFIED_ROUTE_MAX_RECORDS_PER_CHAIN,
+  UNIFIED_ROUTE_RETENTION_MS,
+  type UnifiedCacheRetentionEntry,
+} from './unified-cache-retention';
+
 export const SWAP_CACHE_DB_NAME = 'w.swapCache.v2';
 export const SWAP_CACHE_ROUTEFI_STORE = 'routefi';
 export const SWAP_CACHE_V2_CHILD_STORE = 'v2-child';
@@ -17,6 +28,106 @@ const STORE_NAMES = [
 ] as const;
 
 let databasePromise: Promise<IDBDatabase | undefined> | undefined;
+const maintenanceStates = new WeakMap<IDBDatabase, {
+  running: boolean;
+  scheduled: boolean;
+  rerun: boolean;
+}>();
+
+function asObject(value: unknown): Record<string, unknown> | undefined {
+  return value && typeof value === 'object' ? value as Record<string, unknown> : undefined;
+}
+
+function toRetentionEntry(
+  value: unknown,
+  chainIdPath: readonly string[],
+  timestampField: string,
+): UnifiedCacheRetentionEntry | undefined {
+  const record = asObject(value);
+  if (!record || typeof record.id !== 'string') return undefined;
+  let chainIdContainer: Record<string, unknown> | undefined = record;
+  for (const segment of chainIdPath) {
+    chainIdContainer = asObject(chainIdContainer?.[segment]);
+    if (!chainIdContainer) break;
+  }
+  return {
+    id: record.id,
+    chainId: Number(chainIdContainer?.chainId),
+    timestamp: Number(record[timestampField]),
+  };
+}
+
+async function runUnifiedSwapCacheMaintenance(database: IDBDatabase): Promise<void> {
+  const storeNames = [
+    SWAP_CACHE_UNIFIED_ROUTES_STORE,
+    SWAP_CACHE_UNIFIED_RATES_STORE,
+    SWAP_CACHE_UNIFIED_SIMULATOR_EVIDENCE_STORE,
+  ] as const;
+  if (storeNames.some((storeName) => !database.objectStoreNames.contains(storeName))) return;
+
+  try {
+    const now = Date.now();
+    const transaction = database.transaction(storeNames, 'readwrite');
+    const transactionDone = idbTransactionDone(transaction);
+    const prune = (
+      storeName: typeof storeNames[number],
+      chainIdPath: readonly string[],
+      timestampField: string,
+      policy: { maxRecordsPerChain: number; maxAgeMs: number },
+    ) => new Promise<void>((resolve, reject) => {
+      const store = transaction.objectStore(storeName);
+      const request = store.getAll();
+      request.onsuccess = () => {
+        const entries = (request.result as unknown[])
+          .map((value) => toRetentionEntry(value, chainIdPath, timestampField))
+          .filter((value): value is UnifiedCacheRetentionEntry => Boolean(value));
+        for (const id of selectUnifiedCacheDeletionIds(entries, policy, now)) store.delete(id);
+        resolve();
+      };
+      request.onerror = () => reject(request.error ?? new Error('Unified cache maintenance read failed'));
+    });
+    await Promise.all([
+      prune(SWAP_CACHE_UNIFIED_ROUTES_STORE, ['identity'], 'lastUsedAt', {
+        maxRecordsPerChain: UNIFIED_ROUTE_MAX_RECORDS_PER_CHAIN,
+        maxAgeMs: UNIFIED_ROUTE_RETENTION_MS,
+      }),
+      prune(SWAP_CACHE_UNIFIED_RATES_STORE, ['identity'], 'lastUsedAt', {
+        maxRecordsPerChain: UNIFIED_RATE_MAX_RECORDS_PER_CHAIN,
+        maxAgeMs: UNIFIED_RATE_RETENTION_MS,
+      }),
+      prune(SWAP_CACHE_UNIFIED_SIMULATOR_EVIDENCE_STORE, [], 'observedAt', {
+        maxRecordsPerChain: UNIFIED_EVIDENCE_MAX_RECORDS_PER_CHAIN,
+        maxAgeMs: UNIFIED_EVIDENCE_RETENTION_MS,
+      }),
+    ]);
+    await transactionDone;
+  } catch {
+    // Unified 持久化缓存是可选加速层，维护失败不得影响报价和交易。
+  }
+}
+
+export function scheduleUnifiedSwapCacheMaintenance(database: IDBDatabase): void {
+  const state = maintenanceStates.get(database) ?? { running: false, scheduled: false, rerun: false };
+  maintenanceStates.set(database, state);
+  if (state.scheduled) return;
+  if (state.running) {
+    state.rerun = true;
+    return;
+  }
+  state.scheduled = true;
+  const run = () => {
+    state.scheduled = false;
+    state.running = true;
+    void runUnifiedSwapCacheMaintenance(database).finally(() => {
+      state.running = false;
+      if (!state.rerun) return;
+      state.rerun = false;
+      scheduleUnifiedSwapCacheMaintenance(database);
+    });
+  };
+  if (typeof requestIdleCallback === 'function') requestIdleCallback(run, { timeout: 2_000 });
+  else setTimeout(run, 250);
+}
 
 export function idbRequestResult<T>(request: IDBRequest<T>): Promise<T> {
   return new Promise((resolve, reject) => {

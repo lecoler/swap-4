@@ -2,8 +2,15 @@ import {
   getSwapCacheDatabase,
   idbRequestResult,
   idbTransactionDone,
+  scheduleUnifiedSwapCacheMaintenance,
   SWAP_CACHE_UNIFIED_ROUTES_STORE,
 } from '../../../features/swap/quote/swap-cache-database';
+import {
+  isUnifiedCacheTimestampFresh,
+  selectUnifiedCacheDeletionIds,
+  UNIFIED_ROUTE_MAX_RECORDS_PER_CHAIN,
+  UNIFIED_ROUTE_RETENTION_MS,
+} from '../../../features/swap/quote/unified-cache-retention';
 import type { UnifiedExactOutputPlan, UnifiedExecutionPlan, UnifiedQuoteSide, UnifiedTradeMode } from './types';
 
 export interface UnifiedRouteCacheIdentity {
@@ -45,7 +52,6 @@ export interface UnifiedRouteCacheMutationOptions {
 
 export type UnifiedRouteCacheMutationResult = 'committed' | 'superseded' | 'trade-protected';
 
-const MAX_RECORDS_PER_CHAIN = 48;
 const memory = new Map<string, UnifiedRouteCacheRecord>();
 const requestGenerations = new Map<string, number>();
 const writerQueues = new Map<string, Promise<void>>();
@@ -70,20 +76,38 @@ export async function getUnifiedRouteCache(
   identity: UnifiedRouteCacheIdentity,
 ): Promise<UnifiedRouteCacheRecord | undefined> {
   const id = buildUnifiedRouteCacheKey(identity);
+  const now = Date.now();
   const inMemory = memory.get(id);
   if (inMemory) {
-    inMemory.lastUsedAt = Date.now();
-    return inMemory;
+    if (isUnifiedCacheTimestampFresh(inMemory.lastUsedAt, UNIFIED_ROUTE_RETENTION_MS, now)) {
+      inMemory.lastUsedAt = now;
+      return inMemory;
+    }
+    memory.delete(id);
   }
   const database = await getSwapCacheDatabase();
   if (!database) return undefined;
+  scheduleUnifiedSwapCacheMaintenance(database);
   try {
-    const transaction = database.transaction(SWAP_CACHE_UNIFIED_ROUTES_STORE, 'readonly');
+    const transaction = database.transaction(SWAP_CACHE_UNIFIED_ROUTES_STORE, 'readwrite');
+    const transactionDone = idbTransactionDone(transaction);
+    const store = transaction.objectStore(SWAP_CACHE_UNIFIED_ROUTES_STORE);
     const value = await idbRequestResult<UnifiedRouteCacheRecord | undefined>(
-      transaction.objectStore(SWAP_CACHE_UNIFIED_ROUTES_STORE).get(id),
+      store.get(id),
     );
-    await idbTransactionDone(transaction);
-    if (value?.identity.chainId === identity.chainId) memory.set(id, value);
+    if (
+      value?.identity?.chainId !== identity.chainId
+      || !isUnifiedCacheTimestampFresh(value.lastUsedAt, UNIFIED_ROUTE_RETENTION_MS, now)
+    ) {
+      if (value) store.delete(id);
+      await transactionDone;
+      return undefined;
+    }
+    value.lastUsedAt = now;
+    store.put(value);
+    await transactionDone;
+    memory.set(id, value);
+    trimMemory(identity.chainId, now);
     return value;
   } catch {
     return undefined;
@@ -145,6 +169,7 @@ export async function setUnifiedRouteCache(
           const transaction = database.transaction(SWAP_CACHE_UNIFIED_ROUTES_STORE, 'readwrite');
           transaction.objectStore(SWAP_CACHE_UNIFIED_ROUTES_STORE).put(value);
           await idbTransactionDone(transaction);
+          scheduleUnifiedSwapCacheMaintenance(database);
         } catch {
           // IndexedDB is optional; the current-session cache remains available.
         }
@@ -165,6 +190,7 @@ export async function setUnifiedRouteCache(
         }
         store.put(value);
         await transactionDone;
+        scheduleUnifiedSwapCacheMaintenance(database);
       } catch {
         // IndexedDB is optional; use the same guarded current-session cache.
       }
@@ -202,13 +228,14 @@ export async function deleteUnifiedRouteCache(
   });
 }
 
-function trimMemory(chainId: number): void {
+function trimMemory(chainId: number, now = Date.now()): void {
   const entries = [...memory.values()]
     .filter((record) => record.identity.chainId === chainId)
-    .sort((left, right) => left.lastUsedAt - right.lastUsedAt);
-  for (const record of entries.slice(0, Math.max(0, entries.length - MAX_RECORDS_PER_CHAIN))) {
-    memory.delete(record.id);
-  }
+    .map((record) => ({ id: record.id, chainId, timestamp: record.lastUsedAt }));
+  for (const id of selectUnifiedCacheDeletionIds(entries, {
+    maxRecordsPerChain: UNIFIED_ROUTE_MAX_RECORDS_PER_CHAIN,
+    maxAgeMs: UNIFIED_ROUTE_RETENTION_MS,
+  }, now)) memory.delete(id);
 }
 
 export function clearUnifiedRouteCacheForTests(): void {
