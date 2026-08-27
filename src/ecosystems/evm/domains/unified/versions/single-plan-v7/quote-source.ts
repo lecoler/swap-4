@@ -37,7 +37,6 @@ import {
 } from '../../core/route-cache';
 import { createUnifiedQuoteRpcClient } from '../../core/rpc-client';
 import type {
-  UnifiedChildRoutingHint,
   UnifiedExactInputRequest,
   UnifiedExactOutputPlan,
   UnifiedExactOutputRequest,
@@ -52,6 +51,7 @@ import {
   type BscUnifiedV7DeploymentLane,
 } from '../../chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
+import { buildUnifiedV7ChildRoutingHints } from './child-routing-hints';
 import { hashUnifiedV7RouteLegs } from './route-hash';
 
 const QUOTE_GAS = 100_000_000n;
@@ -162,24 +162,8 @@ async function callQuote<T>(
 
 export function buildUnifiedV7ChildHints(
   context: Pick<QuoteRequestContext, 'inputToken' | 'outputToken'>,
-): UnifiedChildRoutingHint[] {
-  return [context.inputToken, context.outputToken]
-    .filter((token) => token.v2Routing)
-    .slice(0, 2)
-    .map((token) => {
-      const childAddress = token.address.toLowerCase();
-      return {
-        childToken: getAddress(token.address),
-        router: getAddress(token.v2Routing!.routerAddress),
-        // V7 的 baseTokens 是该子币配置的母币候选。母币本身可以是当前交易端点，
-        // 因此这里只排除 native sentinel 和子币自己，不能把 tokenIn/tokenOut 一并排除。
-        baseTokens: [...new Map(token.v2Routing!.additionalBaseAddresses
-          .map((address) => getAddress(address))
-          .filter((address) => address.toLowerCase() !== ZERO_ADDRESS
-            && address.toLowerCase() !== childAddress)
-          .map((address) => [address.toLowerCase(), address] as const)).values()].slice(0, 8),
-      };
-    });
+): ReturnType<typeof buildUnifiedV7ChildRoutingHints> {
+  return buildUnifiedV7ChildRoutingHints([context.inputToken, context.outputToken]);
 }
 
 function fallbackInternalDetails(context: QuoteRequestContext): InternalQuoteDetails | undefined {

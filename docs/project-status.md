@@ -35,6 +35,9 @@
   不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
   TokenPriceLens 当前地址为 `0xb29a0B91cf7b4ba764830E3e215aFeFfb05D0258`；Pancake V3 `slot0` 已按 BSC
   实际 `uint32 feeProtocol` 解码，无法读取池 spot 时才沿已发现路线使用 0.01/0.1/1 美元低冲击样本逐级重报价。
+  子母币现价在没有可复用路线时先按 Token List 的 child router/base hints 独立发现 `WBNB -> child` 路线，
+  再交给 TokenPriceLens 读取池 spot；该价格路线使用 `parent-child` 缓存身份，与普通路线隔离且不能覆盖交易来源。
+  主网样例 `0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72` 已恢复约 `0.000338 USD` 的市价展示。
   混合 V3→V3→V2 样例 `0x8756A7214afe56c796653CBC996572319A7E6aEC` 已在两个 RPC 返回 `POOL_SPOT`，
   当前价格约 `3.29e-7 USD`；原 10 美元发现报价与池 spot 偏差约 43.65%，不再被误当作该浅池代币市价。
   OpenFour Helper 的 8 字段流动性快照已按真实 ABI 顺序解码，避免把 `remainingForSale` 误读为 `lastPrice`；
@@ -51,6 +54,8 @@
   当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；r9 已用子母币及
   FourMeme、OpenFour、Flap、Cheese 主网样例验证 V9 兼容通道报价和最终 Executor `eth_estimateGas` 均成功。
   兑换路径继续把 `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
+  Flap 样例 `0x45e89769655e47ef1b99b8f3390c9e43bd5b7777` 当前分类为未开外盘的 DJTB 募集池；
+  BNB/USDT Exact Input 与 BNB Exact Output 页面报价均成功，当前 QuoteFacade 未复现无法报价。
 - 普通币与子母币“总税率”使用来源胶囊：真实账户动态模拟为绿色、Simulator 为蓝色、第三方兜底为橙色、
   全部自动来源失败为红色，手动模式为中性灰；关闭自动滑点后仍执行并展示路径基础税、代币交易附加税和总税率，
   手动滑点本身不参与税率计算。来源只控制展示，不反向修改报价、滑点或交易参数。展开后的币符路径行提供

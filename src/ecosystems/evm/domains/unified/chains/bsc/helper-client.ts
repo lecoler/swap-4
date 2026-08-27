@@ -20,6 +20,8 @@ import {
   BSC_TOKEN_PRICE_LENS_V1_ABI,
 } from './helper-abi';
 import { BSC_UNIFIED_V7_PROFILE } from './profile';
+import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../versions/single-plan-v7/abi';
+import { buildUnifiedV7ChildRoutingHints } from '../../versions/single-plan-v7/child-routing-hints';
 
 interface Classification {
   kind: number;
@@ -47,6 +49,10 @@ const EMPTY_ROUTE: UnifiedRoute = {
   routeHash: `0x${'0'.repeat(64)}`,
 };
 
+const CHILD_PRICE_ROUTE_PROBE_WEI = 1_000_000_000_000_000n;
+const CHILD_PRICE_ROUTE_SLIPPAGE_BPS = 100;
+const PRICE_QUOTE_GAS = 100_000_000n;
+
 function poolKind(value: number): HandlerPoolKind {
   if (value === 1) return 'fourmeme';
   if (value === 2) return 'openfour';
@@ -69,7 +75,10 @@ function scientificPrice(mantissa: bigint, exponent10: number): number | undefin
   return Number.isFinite(value) && value > 0 ? value : undefined;
 }
 
-function routeIdentity(token: `0x${string}`): UnifiedRouteCacheIdentity {
+function routeIdentity(
+  token: `0x${string}`,
+  mode: UnifiedRouteCacheIdentity['mode'] = 'standard',
+): UnifiedRouteCacheIdentity {
   return {
     chainId: 56,
     protocolVersion: BSC_UNIFIED_V7_PROFILE.protocolVersion,
@@ -78,7 +87,7 @@ function routeIdentity(token: `0x${string}`): UnifiedRouteCacheIdentity {
     tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
     tokenOut: token,
     quoteSide: 'exactIn',
-    mode: 'standard',
+    mode,
     profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
   };
@@ -95,6 +104,42 @@ function isReusablePricePlan(plan: UnifiedExecutionPlan, identity: UnifiedRouteC
   ) return false;
   return route.legs[0]?.tokenIn.toLowerCase() === identity.tokenIn.toLowerCase()
     && route.legs[route.legs.length - 1]?.tokenOut.toLowerCase() === identity.tokenOut.toLowerCase();
+}
+
+async function discoverChildPricePlan(
+  token: Token,
+  identity: UnifiedRouteCacheIdentity,
+): Promise<UnifiedExecutionPlan | undefined> {
+  const hints = buildUnifiedV7ChildRoutingHints([token]);
+  if (!hints.length) return undefined;
+  try {
+    const data = encodeFunctionData({
+      abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+      functionName: 'quoteChildExactInputV7',
+      args: [{
+        tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+        tokenOut: token.address,
+        amountIn: CHILD_PRICE_ROUTE_PROBE_WEI,
+        slippageBps: CHILD_PRICE_ROUTE_SLIPPAGE_BPS,
+      }, hints],
+    });
+    const response = await createUnifiedQuoteRpcClient(56).call({
+      to: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+      data,
+      gas: PRICE_QUOTE_GAS,
+      batch: false,
+    });
+    if (!response.data) return undefined;
+    const [ok, plan] = decodeFunctionResult({
+      abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+      functionName: 'quoteChildExactInputV7',
+      data: response.data,
+    }) as readonly [boolean, UnifiedExecutionPlan, `0x${string}`];
+    return ok && isReusablePricePlan(plan, identity) ? plan : undefined;
+  } catch {
+    // 子母币独立市价路径不可用时交给 PriceLens 返回 UNAVAILABLE，不影响同批其他代币。
+    return undefined;
+  }
 }
 
 export function buildBscUnifiedPoolClassificationReadItem(input: {
@@ -148,16 +193,26 @@ export async function getBscUnifiedTokenPrices(input: {
     const address = token.address.toLowerCase() as `0x${string}`;
     const kind = input.poolKinds?.[address];
     const routeCacheEligible = kind === undefined || kind === 'routefi';
+    const identity = routeIdentity(address, token.v2Routing ? 'parent-child' : 'standard');
     const cached = routeCacheEligible
-      ? await getUnifiedRouteCache(routeIdentity(address))
+      ? await getUnifiedRouteCache(identity)
+      : undefined;
+    const cachedPlan = cached?.plan && 'mainRoute' in cached.plan
+      && isReusablePricePlan(cached.plan, identity)
+      ? cached.plan
+      : undefined;
+    const preparedPricePlan = routeCacheEligible && token.v2Routing && !cachedPlan
+      ? await discoverChildPricePlan(token, identity)
       : undefined;
     return {
       cached,
+      identity,
+      preparedPricePlan,
       routeCacheEligible,
       request: {
         kind: priceKind(kind),
         token: address,
-        cachedRoute: cached?.plan && 'mainRoute' in cached.plan ? cached.plan.mainRoute : EMPTY_ROUTE,
+        cachedRoute: (cachedPlan ?? preparedPricePlan)?.mainRoute ?? EMPTY_ROUTE,
       },
     };
   }));
@@ -184,17 +239,20 @@ export async function getBscUnifiedTokenPrices(input: {
     if (!token || result.status !== 1) return;
     const value = scientificPrice(result.priceUsdMantissa, Number(result.priceUsdExponent10));
     if (value !== undefined) prices[token.address.toLowerCase()] = value;
-    if (!result.hasDiscoveredPlan || !result.priceRouteReusable || !result.discoveredPlan?.mainRoute?.routeHash) return;
-    const identity = routeIdentity(token.address.toLowerCase() as `0x${string}`);
+    const routeInput = routeInputs[index];
+    const discoveredPlan = routeInput?.preparedPricePlan
+      ?? (result.hasDiscoveredPlan ? result.discoveredPlan : undefined);
     if (
-      !routeInputs[index]?.routeCacheEligible
-      || routeInputs[index]?.cached?.origin === 'trade'
-      || !isReusablePricePlan(result.discoveredPlan, identity)
+      !routeInput?.routeCacheEligible
+      || routeInput.cached?.origin === 'trade'
+      || !result.priceRouteReusable
+      || !discoveredPlan?.mainRoute?.routeHash
+      || !isReusablePricePlan(discoveredPlan, routeInput.identity)
     ) return;
     await setUnifiedRouteCache({
-      identity,
-      plan: result.discoveredPlan,
-      routeHash: result.discoveredPlan.mainRoute.routeHash,
+      identity: routeInput.identity,
+      plan: discoveredPlan,
+      routeHash: discoveredPlan.mainRoute.routeHash,
       origin: 'price-lens',
       lastUsedAt: Date.now(),
       lastPriceBestDiscoveredAt: Date.now(),
