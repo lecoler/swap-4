@@ -1,7 +1,7 @@
 # BSC Unified Single Plan V7 升级执行与验收基线
 
-更新时间：2026-08-26
-计划版本：`BSC_SINGLE_PLAN_V7_20260826_R9`
+更新时间：2026-08-28
+计划版本：`BSC_SINGLE_PLAN_V7_20260828_R10`
 当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，因此沿用 `single-plan-v7` 领域与 ABI 适配器命名。内盘详情、静默周期刷新、Cheese 新税率模板，以及普通币/子母币“总税率”折叠明细均已实现；当前内盘 Exact Output 合约行为回归以第 7 节为准。子母币当前只读结论以第 9 节为准。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
@@ -57,14 +57,14 @@
 
 | 角色 | 地址 |
 | --- | --- |
-| V15 主通道 QuoteFacade | `0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08` |
-| V15 主通道 Executor / Spender | `0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1` |
+| V15 主通道 QuoteFacade | `0x218F46aE2fb0d7B67fBF4e5d4F9543fF2D10e55c` |
+| V15 主通道 Executor / Spender | `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC` |
 | V9 Exact Output 兼容通道 QuoteFacade | `0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A` |
 | V9 Exact Output 兼容通道 Executor / Spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | 子母币 Router | `0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4` |
 | 内盘 Adapter | `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323` |
-| 历史 Spender | `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899`、`0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`、`0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755`、`0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
+| 历史 Spender | `0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1`、`0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899`、`0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`、`0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755`、`0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
 | FourMeme TokenManager2 | `0x5c952063c7fc8610FFDB798152D69F0B9550762b` |
 
 Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor 和 runtime hash。普通交易及所有 Exact Input 使用 V15 主通道，子母币/内盘 Exact Output 使用 V9 兼容通道；V15 的内部 `attemptGasLimit` 为 `30_000_000`，V9 为 `8_000_000`。地址或 ABI 变更必须切换完整 Profile，不能跨通道混用 plan、calldata、allowance 或缓存。

@@ -1,6 +1,6 @@
 # BSC Unified Single Plan V7 ABI / 当前部署参考
 
-更新时间：2026-08-27
+更新时间：2026-08-28
 
 本目录保存 BSC Mainnet（Chain ID `56`）当前部署接入所需、已经从外部临时交接材料中提取并纳入版本控制的
 原始技术事实。临时交接目录可随时删除；计划、代码、测试、构建和发布不得引用或导入其中的文件。
@@ -11,8 +11,8 @@
 
 | 角色 | 已验证地址 |
 | --- | --- |
-| V15 主通道 QuoteFacade | `0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08` |
-| V15 主通道 Executor / approve spender | `0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1` |
+| V15 主通道 QuoteFacade | `0x218F46aE2fb0d7B67fBF4e5d4F9543fF2D10e55c` |
+| V15 主通道 Executor / approve spender | `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC` |
 | V9 Exact Output 兼容通道 QuoteFacade | `0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A` |
 | V9 Exact Output 兼容通道 Executor / approve spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
 
@@ -25,7 +25,7 @@
 | --- | --- | --- |
 | `abis/RouteFiBscSinglePlanQuoteFacadeV7.json` | `caa99169c618c80f19479d005fbce8ccbcc26ca114195f2a45d039e90b24b502` | 报价 ABI 原始参考 |
 | `abis/RouteFiBscSinglePlanExecutorV7.json` | `0dec4b0c1ce4d3d76bf279b15c63c2d51aecceef69b5a0911e30ea07ed384009` | 交易 ABI 原始参考 |
-| `bsc-single-plan-v7-errors.zh-CN.json` | `49c6756db0bb3e5ad55dc3168d2c8da3bf19c101b3c46ffd7a3a0e95bda42377` | 当前 reason/custom error 审查参考 |
+| `bsc-single-plan-v7-errors.zh-CN.json` | `5434ccc0d1d168f7a74325f0e502f6bc08b2b25fda8f826a79664bbd48feaf33` | 当前 reason/custom error 审查参考 |
 
 这些文件只描述合约接口和错误事实，不决定项目产品行为。当前业务规则、缓存、钱包门禁、滑点、回退和辅助
 合约边界以当前升级计划及用户审核为准。

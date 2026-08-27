@@ -15,8 +15,8 @@ test('fixture addresses are exact EIP-55 and the sample is 0.001 BNB', async () 
   const fixture = JSON.parse(await read('test/fixtures/bsc-mainnet.json'));
   assert.equal(fixture.chainId, 56);
   assert.equal(fixture.nativeSampleWei, '1000000000000000');
-  assert.equal(fixture.contracts.quoteFacade, '0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08');
-  assert.equal(fixture.contracts.executor, '0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1');
+  assert.equal(fixture.contracts.quoteFacade, '0x218F46aE2fb0d7B67fBF4e5d4F9543fF2D10e55c');
+  assert.equal(fixture.contracts.executor, '0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC');
   assert.equal(
     fixture.contracts.exactOutputCompatibilityQuoteFacade,
     '0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A',

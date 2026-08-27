@@ -86,11 +86,11 @@ function exactInputRaw(): UnifiedV7RawQuote {
 describe('BSC Unified Single-Plan V7 isolation', () => {
   it('binds the current BSC deployment and keeps its previous Executor revocable', () => {
     expect(BSC_UNIFIED_V7_PROFILE.quoteFacade)
-      .toBe('0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08');
+      .toBe('0x218F46aE2fb0d7B67fBF4e5d4F9543fF2D10e55c');
     expect(BSC_UNIFIED_V7_PROFILE.executor)
-      .toBe('0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1');
+      .toBe('0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC');
     expect(BSC_UNIFIED_V7_PROFILE.profileRevision)
-      .toBe('bsc-single-plan-v7-20260827-r9');
+      .toBe('bsc-single-plan-v7-20260828-r10');
     expect(BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility.executor)
       .toBe('0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b');
     expect(BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens)
@@ -98,7 +98,7 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(BSC_UNIFIED_V7_PROFILE.helpers.runtimeHashes.tokenPriceLens)
       .toBe('0x3be63c31c0534d0726e216b494c6ea05aabd8b666d5861970a00b1ee2a3592a3');
     expect(BSC_UNIFIED_V7_PROFILE.historicalSpenders)
-      .toContain('0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899');
+      .toContain('0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1');
     expect(ProtocolType.INTERNAL_MARKET).toBe(7);
   });
 
