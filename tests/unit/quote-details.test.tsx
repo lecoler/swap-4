@@ -861,6 +861,12 @@ describe('QuoteDetails', () => {
   it('shows account-simulated additional token tax while manual slippage is selected', () => {
     const { container } = render(
       <QuoteDetails
+        chainId={56}
+        preview={{
+          previewQuoteId: 'pq_unified_manual_account_tax',
+          quoteSide: 'EXACT_INPUT',
+          source: 'unified-single-plan-v7',
+        }}
         onchainState={[
           true,
           false,
@@ -881,7 +887,41 @@ describe('QuoteDetails', () => {
     );
 
     expect(container.textContent).toContain('代币交易附加税6.01%');
+    expect(container.textContent).toContain('总税率11.01%');
+    expect(container.querySelector('[data-tax-source="manual"]')).toBeTruthy();
     expect(container.textContent).toContain('3%');
+  });
+
+  it('keeps Unified path and total tax visible while manual slippage is selected', () => {
+    const { container, getByRole } = render(
+      <QuoteDetails
+        chainId={56}
+        preview={{
+          previewQuoteId: 'pq_unified_manual_tax',
+          quoteSide: 'EXACT_INPUT',
+          source: 'unified-single-plan-v7',
+        }}
+        onchainState={[true, false, { slippageBps: 475, available: true }]}
+        tokenIn={bnb}
+        tokenOut={worldCup}
+        taxDetails={{
+          status: 'success',
+          buyTaxBps: 375,
+          sellTaxBps: null,
+          transferTaxBps: null,
+          failedStage: 0,
+          statusBits: 1,
+        }}
+        slippageBps={300}
+        slippageAuto={false}
+      />,
+    );
+
+    expect(container.textContent).toContain('总税率3.75%');
+    expect(container.querySelector('[data-tax-source="manual"]')?.classList.contains('unified-tax-source-manual'))
+      .toBe(true);
+    fireEvent.click(getByRole('button', { name: '展开税率明细' }));
+    expect(container.textContent).toContain('BNB → World Cup3.75%');
   });
 
   it('keeps the additional token tax row stable during a background resimulation', async () => {

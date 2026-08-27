@@ -160,7 +160,7 @@ describe('useHandlerTaxEffect', () => {
     expect(loadRouteFiPairHandlerTaxMock).not.toHaveBeenCalled();
   });
 
-  it('re-runs Unified V7 tax simulation when the quoted route changes', async () => {
+  it('runs Unified V7 path-tax simulation without an automatic-slippage gate', async () => {
     const routeA = `0x${'1'.repeat(64)}` as const;
     const routeB = `0x${'2'.repeat(64)}` as const;
     const { rerender } = render(<HandlerTaxHarness quoteNonce={1} unifiedRouteHash={routeA} />);

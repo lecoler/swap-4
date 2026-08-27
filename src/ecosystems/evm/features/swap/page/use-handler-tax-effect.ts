@@ -150,6 +150,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     const currentRawQuote = current.quoteResult?.raw;
     const unifiedRuntime = isUnifiedSwapRuntime(current.chainId);
     const unifiedV7 = isUnifiedV7RawQuote(currentRawQuote);
+    // 路径基础税属于交易详情证据，不是自动滑点专属能力；这里不得引入滑点偏好门禁。
     if (unifiedRuntime && !unifiedV7) {
       // 同一 Unified 上下文的周期刷新期间保留已完成或进行中的测税；新币对、
       // 账户或链会在上方 context key 改变时清空 stableUnifiedRouteHash。

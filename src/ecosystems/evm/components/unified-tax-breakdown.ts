@@ -37,24 +37,25 @@ export type UnifiedTransferTaxView =
   | { status: 'not-applicable' };
 
 export function resolveUnifiedTotalTaxBps(
-  automaticSlippageBps: number | undefined,
+  evidenceSlippageBps: number | undefined,
 ): number | undefined {
-  if (automaticSlippageBps === undefined) return undefined;
-  return Math.max(0, automaticSlippageBps - AUTO_SLIPPAGE_EXTRA_BPS);
+  if (evidenceSlippageBps === undefined) return undefined;
+  return Math.max(0, evidenceSlippageBps - AUTO_SLIPPAGE_EXTRA_BPS);
 }
 
-export function resolveUnifiedAutomaticSlippageBps(input: {
-  slippageBps: number;
-  autoActive?: boolean;
+export function resolveUnifiedTaxEvidenceSlippageBps(input: {
+  legacySlippageBps?: number;
   legacyAvailable?: boolean;
   accountOutput?: DynamicSlippageResolutionView;
 }): number | undefined {
-  if (!input.autoActive) return undefined;
   const accountOutput = input.accountOutput;
-  const hasAccountSnapshot = accountOutput?.status === 'ready'
-    || ((accountOutput?.status === 'pending' || accountOutput?.status === 'unavailable')
-      && Boolean(accountOutput.lastKnownGood));
-  return input.legacyAvailable || hasAccountSnapshot ? input.slippageBps : undefined;
+  const accountSnapshot = accountOutput?.status === 'ready'
+    ? accountOutput.snapshot
+    : accountOutput?.status === 'pending' || accountOutput?.status === 'unavailable'
+      ? accountOutput.lastKnownGood
+      : undefined;
+  if (accountSnapshot) return accountSnapshot.accountAutoSlippageBps;
+  return input.legacyAvailable ? input.legacySlippageBps : undefined;
 }
 
 export function resolveUnifiedAutomaticTaxSource(input: {
@@ -95,7 +96,7 @@ export function hasUnifiedTokenTaxPills(view: UnifiedTokenTaxPillsView): boolean
 }
 
 export function buildUnifiedTaxBreakdownView(input: {
-  automaticSlippageBps?: number;
+  taxEvidenceSlippageBps?: number;
   pathTaxBps?: number;
   additionalTokenTaxBps?: number;
   tokenInGoPlus?: UnifiedTokenGoPlusTaxView;
@@ -104,7 +105,7 @@ export function buildUnifiedTaxBreakdownView(input: {
   tokenOutTransfer?: UnifiedTransferTaxView;
 }): UnifiedTaxBreakdownView {
   return {
-    totalTaxBps: resolveUnifiedTotalTaxBps(input.automaticSlippageBps),
+    totalTaxBps: resolveUnifiedTotalTaxBps(input.taxEvidenceSlippageBps),
     pathTaxBps: input.pathTaxBps,
     additionalTokenTaxBps: input.additionalTokenTaxBps,
     tokenIn: buildTokenTaxPills(input.tokenInGoPlus, input.tokenInTransfer),
