@@ -34,6 +34,17 @@ const unifiedV7ErrorAbi = [{
   ],
 }] as const;
 
+const unifiedV7TopLevelErrorAbi = [
+  { type: 'error', name: 'DependencyHasNoCode', inputs: [] },
+  { type: 'error', name: 'InputLimitExceeded', inputs: [] },
+  { type: 'error', name: 'InvalidPlan', inputs: [] },
+  { type: 'error', name: 'NativeRefundFailed', inputs: [] },
+  { type: 'error', name: 'OnlySelf', inputs: [] },
+  { type: 'error', name: 'PlanRequoteFailed', inputs: [] },
+  { type: 'error', name: 'UnsupportedSelector', inputs: [] },
+  { type: 'error', name: 'ZeroDependency', inputs: [] },
+] as const;
+
 const routeFiCustomErrorAbi = routeFiContractErrors as Abi;
 
 interface RouteFiCustomErrorCase {
@@ -370,8 +381,29 @@ describe('friendlyError', () => {
       selector: data.slice(0, 10),
     });
     expect(resolution?.message).toContain('PlanExecutionFailed');
+    expect(resolution?.message).toContain('Error(string)');
     expect(resolution?.message).toContain('0x08c379a0');
     expect(resolution?.message).toContain('0xc412a252ab27dd03c75f409e26119246d94198012bc9628f43dd71a27eba2e47');
+  });
+
+  it.each([
+    ['DependencyHasNoCode', 'UNIFIED_V7_DEPENDENCY_HAS_NO_CODE'],
+    ['InputLimitExceeded', 'UNIFIED_V7_INPUT_LIMIT_EXCEEDED'],
+    ['InvalidPlan', 'UNIFIED_V7_INVALID_PLAN'],
+    ['NativeRefundFailed', 'UNIFIED_V7_NATIVE_REFUND_FAILED'],
+    ['OnlySelf', 'UNIFIED_V7_ONLY_SELF'],
+    ['PlanRequoteFailed', 'UNIFIED_V7_PLAN_REQUOTE_FAILED'],
+    ['UnsupportedSelector', 'UNIFIED_V7_UNSUPPORTED_SELECTOR'],
+    ['ZeroDependency', 'UNIFIED_V7_ZERO_DEPENDENCY'],
+  ])('decodes current Unified V7 top-level error %s', (errorName, code) => {
+    const data = encodeErrorResult({
+      abi: unifiedV7TopLevelErrorAbi,
+      errorName: errorName as never,
+    });
+    expect(resolveRouteFiContractError(data)).toMatchObject({
+      code,
+      selector: data.slice(0, 10),
+    });
   });
 
   it.each([
@@ -463,6 +495,9 @@ describe('friendlyError', () => {
     });
     expect(resolveRouteFiContractError('ONCHAIN_V3:INSUFFICIENT_ADAPTER_OUTPUT')).toMatchObject({
       code: 'INSUFFICIENT_OUTPUT',
+    });
+    expect(resolveRouteFiContractError('INTERNAL:BAD_BALANCE_DELTA')).toMatchObject({
+      code: 'BAD_BALANCE_DELTA',
     });
     expect(resolveRouteFiContractError('V2_PAIR_NOT_FOUND')).toMatchObject({
       code: 'V2_PAIR_NOT_FOUND',

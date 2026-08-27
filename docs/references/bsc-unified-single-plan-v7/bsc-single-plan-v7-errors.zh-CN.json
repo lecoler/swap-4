@@ -243,6 +243,14 @@
     "GW": "Four.Meme 输入数量/精度或曲线状态不满足平台要求",
     "NATIVE_RESCUE_FAILED": "管理员救援 Native 失败，前端不应调用管理入口"
   },
+  "stringRevertPrefixes": {
+    "ONCHAIN_V2_PAIR:": "V2 pair 身份、储备、输入/输出余额差、费用或执行授权校验失败",
+    "ONCHAIN_V3:": "Pancake V3 路由、venue、输入/输出余额差或授权校验失败",
+    "ONCHAIN_UNIV3:": "Uniswap V3 venue、path、fee、输入/输出余额差或授权校验失败",
+    "ONCHAIN_INF:": "Pancake Infinity PoolKey、Registry、hook、Permit2、余额差或授权校验失败",
+    "ONCHAIN_UNIV4:": "UniV4 PoolKey、Registry、hook、native lane、Permit2、余额差或授权校验失败",
+    "INTERNAL:": "Four.Meme/OpenFour/Flap/Cheese 的平台、token、manager、曲线状态、EOA 或余额差校验失败"
+  },
   "rpcErrors": {
     "classification": "INCONCLUSIVE_RPC",
     "examples": [

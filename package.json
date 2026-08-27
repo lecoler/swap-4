@@ -146,6 +146,8 @@
     "fund:helpers:bsc": "node --env-file=ca/.env ca/unified/bsc/scripts/fund-simulator.mjs",
     "preview:helpers:bsc:upgrade-simulator": "node --env-file=ca/.env ca/unified/bsc/scripts/upgrade-simulator.mjs",
     "upgrade:helpers:bsc:simulator": "node --env-file=ca/.env ca/unified/bsc/scripts/upgrade-simulator.mjs",
+    "preview:helpers:bsc:upgrade-price-lens": "node --env-file=ca/.env ca/unified/bsc/scripts/upgrade-price-lens.mjs",
+    "upgrade:helpers:bsc:price-lens": "node --env-file=ca/.env ca/unified/bsc/scripts/upgrade-price-lens.mjs",
     "test:unit": "vitest run",
     "test:e2e": "vite build --mode e2e && playwright test",
     "check:prod-logs": "node scripts/assert-no-dev-event-log.mjs",

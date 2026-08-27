@@ -17,7 +17,7 @@ interface IV2PoolLens {
 interface IV3PoolLens {
     function token0() external view returns (address);
     function token1() external view returns (address);
-    function slot0() external view returns (uint160, int24, uint16, uint16, uint16, uint8, bool);
+    function slot0() external view returns (uint160, int24, uint16, uint16, uint16, uint32, bool);
     function liquidity() external view returns (uint128);
 }
 
@@ -127,7 +127,8 @@ contract TokenPriceLensV1 {
 
     uint256 private constant ONE_X18 = 1e18;
     uint256 private constant Q96 = 2 ** 96;
-    uint256 private constant PROBE_USD_X18 = 10e18;
+    uint256 private constant DISCOVERY_PROBE_USD_X18 = 10e18;
+    uint256 private constant PRICE_PROBE_USD_X18 = 1e16;
     uint16 private constant QUOTE_SLIPPAGE_BPS = 100;
     uint256 private constant MAX_ORACLE_STALE = 3600;
     uint256 private constant MAX_RETURN_BYTES = 131_072;
@@ -204,7 +205,7 @@ contract TokenPriceLensV1 {
             }
         }
 
-        uint256 probe = FullMathV1.mulDiv(PROBE_USD_X18, ONE_X18, bnbUsd);
+        uint256 probe = FullMathV1.mulDiv(DISCOVERY_PROBE_USD_X18, ONE_X18, bnbUsd);
         if (probe == 0) return _failure(PriceStatus.ORACLE_UNAVAILABLE);
         UnifiedV7Types.ExactInputRequest memory quoteRequest = UnifiedV7Types.ExactInputRequest({
             tokenIn: WBNB,
@@ -226,11 +227,45 @@ contract TokenPriceLensV1 {
             result.quoteSpotDeviationBps = _absDiffBps(spotRate, quotedRate);
             result.priceRouteReusable = true;
         } else {
+            (uint256 sampleIn, UnifiedV7Types.ExecutionPlan memory samplePlan) =
+                _quotePriceSample(quoteFacade, bnbUsd, token, plan);
+            if (sampleIn != 0) {
+                probe = sampleIn;
+                plan = samplePlan;
+            }
             result = _priceFromQuote(bnbUsd, probe, plan.expectedUserAmountOut, IERC20Minimal(token).decimals());
+            result.priceRouteReusable = true;
         }
         result.routeOrigin = RouteOrigin.INTERNAL_V7;
         result.hasDiscoveredPlan = true;
         result.discoveredPlan = plan;
+    }
+
+    function _quotePriceSample(
+        address quoteFacade,
+        uint256 bnbUsd,
+        address token,
+        UnifiedV7Types.ExecutionPlan memory seedPlan
+    ) private returns (uint256 amountIn, UnifiedV7Types.ExecutionPlan memory plan) {
+        uint256 probeUsd = PRICE_PROBE_USD_X18;
+        for (uint256 i; i < 3; ++i) {
+            amountIn = FullMathV1.mulDiv(probeUsd, ONE_X18, bnbUsd);
+            if (amountIn != 0) {
+                UnifiedV7Types.ExactInputRequest memory request = UnifiedV7Types.ExactInputRequest({
+                    tokenIn: WBNB,
+                    tokenOut: token,
+                    amountIn: amountIn,
+                    slippageBps: QUOTE_SLIPPAGE_BPS
+                });
+                (bool callOk, bool quoteOk, UnifiedV7Types.ExecutionPlan memory sampled) =
+                    _quoteCached(quoteFacade, request, seedPlan);
+                if (callOk && quoteOk && sampled.expectedUserAmountOut != 0 && _validPriceRoute(sampled.mainRoute, token)) {
+                    return (amountIn, sampled);
+                }
+            }
+            probeUsd *= 10;
+        }
+        return (0, plan);
     }
 
     function _quoteBest(address quoteFacade, UnifiedV7Types.ExactInputRequest memory request)
@@ -239,6 +274,20 @@ contract TokenPriceLensV1 {
     {
         (bool ok, bytes memory data) = quoteFacade.call(
             abi.encodeWithSelector(IUnifiedV7QuoteFacade.quoteBestExactInputV7.selector, request)
+        );
+        if (!ok || data.length == 0 || data.length > MAX_RETURN_BYTES) return (false, false, plan);
+        bytes32 reason;
+        (quoteOk, plan, reason) = abi.decode(data, (bool, UnifiedV7Types.ExecutionPlan, bytes32));
+        callOk = reason == bytes32(0) || !quoteOk;
+    }
+
+    function _quoteCached(
+        address quoteFacade,
+        UnifiedV7Types.ExactInputRequest memory request,
+        UnifiedV7Types.ExecutionPlan memory cachedPlan
+    ) private returns (bool callOk, bool quoteOk, UnifiedV7Types.ExecutionPlan memory plan) {
+        (bool ok, bytes memory data) = quoteFacade.call(
+            abi.encodeWithSelector(IUnifiedV7QuoteFacade.quoteCachedExactInputV7.selector, request, cachedPlan)
         );
         if (!ok || data.length == 0 || data.length > MAX_RETURN_BYTES) return (false, false, plan);
         bytes32 reason;

@@ -31,6 +31,10 @@
   同一 quote identity 仍有硬有效预览时，后台刷新不显示“报价确认中”，只在首次、身份变化或硬过期时显示加载态。
   V7 测税按币对、账户与 `mainRoute.routeHash` 复用同一进行中请求，周期报价只更新预估数量且 Route 未变时
   不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
+  TokenPriceLens 当前地址为 `0x5A2A6dd1007432dE1BE6BA83033A182A64c73e23`；Pancake V3 `slot0` 已按 BSC
+  实际 `uint32 feeProtocol` 解码，无法读取池 spot 时才沿已发现路线使用 0.01/0.1/1 美元低冲击样本逐级重报价。
+  混合 V3→V3→V2 样例 `0x8756A7214afe56c796653CBC996572319A7E6aEC` 已在两个 RPC 返回 `POOL_SPOT`，
+  当前价格约 `3.29e-7 USD`；原 10 美元发现报价与池 spot 偏差约 43.65%，不再被误当作该浅池代币市价。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
 - BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260827-r9`。普通交易及所有 Exact Input 绑定 V15

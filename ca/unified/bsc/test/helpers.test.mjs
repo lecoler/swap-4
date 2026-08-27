@@ -44,6 +44,9 @@ test('exactly three deployable helper contracts expose the frozen entrypoints', 
   assert.match(sources[0], /function classifyTokens\s*\(/);
   assert.match(sources[1], /contract TokenPriceLensV1/);
   assert.match(sources[1], /function getTokenPrices\s*\(/);
+  assert.match(sources[1], /uint32, bool\);/);
+  assert.match(sources[1], /PRICE_PROBE_USD_X18 = 1e16/);
+  assert.match(sources[1], /quoteCachedExactInputV7\.selector/);
   assert.match(sources[2], /contract UnifiedTaxSimulatorV1/);
   assert.match(sources[2], /function simulatePathTax\s*\(/);
   assert.match(sources[2], /function simulateTransferTax\s*\(/);
@@ -54,6 +57,7 @@ test('deployment scripts never inspect the deployer balance or enumerate environ
   const scripts = await Promise.all([
     read('scripts/deploy-helpers.mjs'),
     read('scripts/fund-simulator.mjs'),
+    read('scripts/upgrade-price-lens.mjs'),
   ]);
   for (const source of scripts) {
     assert.match(source, /process\.env\.PRIVATE_KEY/);

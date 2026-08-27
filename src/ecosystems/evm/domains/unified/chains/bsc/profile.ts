@@ -40,11 +40,11 @@ export const BSC_UNIFIED_V7_PROFILE = {
   ] as readonly Address[],
   helpers: {
     poolClassifier: '0x0A42Dad2730072027E416fB744Acec54dDF969Aa' as Address,
-    tokenPriceLens: '0xcdEc12779B698983a20E3E2022e0DEa7c840772D' as Address,
+    tokenPriceLens: '0x5A2A6dd1007432dE1BE6BA83033A182A64c73e23' as Address,
     taxSimulator: '0x9a0Fa028a708923E08727f50936F6831C823F1C4' as Address,
     runtimeHashes: {
       poolClassifier: '0x686e2a97f67014b1256fd3f116fe41a91cadb64e6e21ec6671515fa9693fbb68',
-      tokenPriceLens: '0xb11b19b0f23086596907dcea5f2d33404e90fc5b0457ac41a19bedcbaf7a4972',
+      tokenPriceLens: '0x795275135791747f85f394487e0091c4338a66edd62ff7f22e2651cc9073ed9a',
       taxSimulator: '0x61684abbf65737a1e140adb92500fd3884f5e74d1f32f36e58a9a62298e65144',
     },
   },

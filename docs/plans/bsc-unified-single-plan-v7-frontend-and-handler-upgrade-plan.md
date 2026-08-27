@@ -154,6 +154,7 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - `quoteFacade` 由前端传入，ABI 未发生不兼容变化时可仅更新 Profile 地址，无需重部署 Lens。
 - 优先校验并使用前端 Unified 缓存 route，通过 V2、V3、Infinity、Uniswap V4 或内盘池状态计算 spot。
 - 缓存 route 缺失、失效或不满足校验时，合约内部调用 `quoteBestExactInputV7` 寻找 WBNB→Token 路线，并同时返回发现的 plan，供前端按 Profile 身份缓存。
+- Pancake V3 `slot0().feeProtocol` 按实际 `uint32` 返回结构解码；当路线池状态无法直接读取 spot 时，先沿已发现的固定路线用 0.01 美元样本重报价，并按 0.1/1 美元逐级扩大，全部失败才保留 10 美元发现样本，降低浅池价格冲击。
 - 使用 Chainlink BNB/USD 预言机锚定美元价格；拒绝负值、零值、超时或 round 不完整数据。
 - 支持非常用 decimals，以 mantissa + exponent 返回价格，避免直接定点放大溢出或精度丢失。
 - 每个 request 独立 try/catch；单个失败不影响同批另一个结果。
@@ -161,10 +162,10 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 
 部署：
 
-- 地址：`0xcdEc12779B698983a20E3E2022e0DEa7c840772D`
-- 交易：`0x2c5fcffee72fac7295cb42409506d5e8feb6e1400c62a1b206deba89387b7fd1`
-- 区块：`117639060`
-- runtime hash：`0xb11b19b0f23086596907dcea5f2d33404e90fc5b0457ac41a19bedcbaf7a4972`
+- 地址：`0x5A2A6dd1007432dE1BE6BA83033A182A64c73e23`
+- 交易：`0x781958cfbb9840a634ad8b7185147a2c7d0c71c4d097344c7620cfcb4dd4f879`
+- 区块：`118338370`
+- runtime hash：`0x795275135791747f85f394487e0091c4338a66edd62ff7f22e2651cc9073ed9a`
 
 ### 5.3 UnifiedTaxSimulatorV1
 
@@ -266,7 +267,7 @@ getTokenPrices(address quoteFacade, PriceRequest[] requests)
 - 部署地址、owner、runtime hash 和 Simulator 精确 `0.001 BNB` 余额已复核。
 - owner-only 主币提取已由测试覆盖；非 owner 调用拒绝。
 - PoolClassifier 覆盖四类内盘和普通币样例。
-- TokenPriceLens 两币批量、内部寻路、缓存 route、非常用 decimals、V2/V3/Infinity/V4/内盘 spot 与失败隔离均有测试。
+- TokenPriceLens 两币批量、内部寻路、缓存 route、非常用 decimals、V2/V3/Infinity/V4/内盘 spot 与失败隔离均有测试；另以 `0x8756A7214afe56c796653CBC996572319A7E6aEC` 覆盖 Pancake V3→V3→V2 混合路线，验证直接池 spot、报价偏差和可复用路线返回。
 - TokenPriceLens 复杂路线内部寻路的 `eth_call` 已在两个 RPC 成功；节点返回的 gas 上限为 `16,777,216`。因此保持每批最多 2 币、优先使用前端缓存 route、仅在缓存缺失或失效时内部寻路，不把 Lens 调用放进用户交易。
 - Simulator 覆盖非原生 A 与 WBNB 作为 A 的资金准备路径；`eth_call` 前后合约余额一致。
 

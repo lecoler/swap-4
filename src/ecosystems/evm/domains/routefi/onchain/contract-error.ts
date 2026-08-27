@@ -84,6 +84,11 @@ const TOKEN_CUSTOM_ERROR_ABI = [
 ] as const;
 
 const UNIFIED_V7_CUSTOM_ERROR_ABI = [
+  { type: 'error', name: 'DependencyHasNoCode', inputs: [] },
+  { type: 'error', name: 'InputLimitExceeded', inputs: [] },
+  { type: 'error', name: 'InvalidPlan', inputs: [] },
+  { type: 'error', name: 'NativeRefundFailed', inputs: [] },
+  { type: 'error', name: 'OnlySelf', inputs: [] },
   {
     type: 'error',
     name: 'PlanExecutionFailed',
@@ -92,7 +97,25 @@ const UNIFIED_V7_CUSTOM_ERROR_ABI = [
       { name: 'failureHash', type: 'bytes32' },
     ],
   },
+  { type: 'error', name: 'PlanRequoteFailed', inputs: [] },
+  { type: 'error', name: 'UnsupportedSelector', inputs: [] },
+  { type: 'error', name: 'ZeroDependency', inputs: [] },
 ] as const;
+
+const UNIFIED_V7_FAILURE_SELECTORS: Readonly<Record<string, string>> = {
+  '0x76dbb578': 'PlanRequoteFailed',
+  '0x6e3a6693': 'InputLimitExceeded',
+  '0xf363b677': 'InvalidBundle',
+  '0xbd28e889': 'UnexpectedMsgValue',
+  '0x2186f904': 'FeeNotCharged',
+  '0xf4b3b1bc': 'NativeTransferFailed',
+  '0xbb2875c3': 'InsufficientOutput',
+  '0xe4815db6': 'InsufficientSettledFee',
+  '0xe5504214': 'DirectCallForbidden',
+  '0x08c379a0': 'Error(string)',
+  '0x4e487b71': 'Panic(uint256)',
+  '0x00000000': 'EmptyRevertOrInternalOutOfGas',
+};
 
 const ERC6093_ERROR_ABI = [
   {
@@ -233,6 +256,14 @@ const CONTRACT_ERROR_MESSAGES = {
   ERC20_INVALID_ADDRESS: 'The token contract rejected the sender or receiver address.',
   ERC20_INVALID_APPROVAL_ADDRESS: 'The token contract rejected the approval account or spender.',
   SAFE_ERC20_FAILED_OPERATION: 'The token contract rejected the transfer without returning a standard ERC-20 result.',
+  UNIFIED_V7_DEPENDENCY_HAS_NO_CODE: 'A required Unified V7 contract dependency is unavailable. Try again later.',
+  UNIFIED_V7_INPUT_LIMIT_EXCEEDED: 'The required input exceeds the current limit. Request a fresh quote.',
+  UNIFIED_V7_INVALID_PLAN: 'The quoted route is invalid or outdated. Request a fresh quote.',
+  UNIFIED_V7_NATIVE_REFUND_FAILED: 'The BNB refund failed. Check that the connected wallet can receive BNB.',
+  UNIFIED_V7_ONLY_SELF: 'The trade called an internal Unified V7 entry point. Try again later.',
+  UNIFIED_V7_PLAN_REQUOTE_FAILED: 'The quoted route can no longer be refreshed. Request a fresh quote.',
+  UNIFIED_V7_UNSUPPORTED_SELECTOR: 'The quote contract does not support this request. Refresh the app and try again.',
+  UNIFIED_V7_ZERO_DEPENDENCY: 'A required Unified V7 contract dependency is unavailable. Try again later.',
 } as const satisfies Record<string, string>;
 
 const CUSTOM_ERROR_CODES: Record<string, string> = {
@@ -274,7 +305,15 @@ const CUSTOM_ERROR_CODES: Record<string, string> = {
   Blacklisted: 'TOKEN_ADDRESS_BLOCKED',
   BotAddress: 'TOKEN_ADDRESS_BLOCKED',
   SafeERC20FailedOperation: 'SAFE_ERC20_FAILED_OPERATION',
+  DependencyHasNoCode: 'UNIFIED_V7_DEPENDENCY_HAS_NO_CODE',
+  InputLimitExceeded: 'UNIFIED_V7_INPUT_LIMIT_EXCEEDED',
+  InvalidPlan: 'UNIFIED_V7_INVALID_PLAN',
+  NativeRefundFailed: 'UNIFIED_V7_NATIVE_REFUND_FAILED',
+  OnlySelf: 'UNIFIED_V7_ONLY_SELF',
   PlanExecutionFailed: 'UNIFIED_V7_PLAN_EXECUTION_FAILED',
+  PlanRequoteFailed: 'UNIFIED_V7_PLAN_REQUOTE_FAILED',
+  UnsupportedSelector: 'UNIFIED_V7_UNSUPPORTED_SELECTOR',
+  ZeroDependency: 'UNIFIED_V7_ZERO_DEPENDENCY',
   CustomRouterDisabled: 'CUSTOM_ROUTER_DISABLED',
   VenueQuoteDisabled: 'VENUE_QUOTE_DISABLED',
   ERC20InsufficientAllowance: 'TOKEN_ALLOWANCE_INSUFFICIENT',
@@ -322,7 +361,7 @@ const DELTA_ERROR_PATTERN =
   /^(?:BAD_INPUT_DELTA|BAD_OUTPUT_DELTA|BAD_BALANCE_DELTA|BAD_LEG_BALANCE_DELTA|BAD_RECIPIENT_DELTA|BAD_ADAPTER_DELTA|BAD_NATIVE_DELTA|ZERO_LEG_OUTPUT|BALANCE_DECREASED|BALANCE_OF_FAILED|OUTPUT_BALANCE_DECREASED|OUTPUT_BALANCEOF_FAILED|OUTPUT_DELTA_EXCEEDS_BALANCE|DELTA_OVERFLOW|UNEXPECTED_INPUT_DELTA|EXACT_OUTPUT_UNDERPAY|EXACT_OUTPUT_OVERPAY)$/;
 
 const ADAPTER_PREFIX_PATTERN =
-  /^(?:ONCHAIN_(?:V2_PAIR|SR02_V3|ALGEBRA|UNIV4|UNIV3|INF|V2|V3)):/i;
+  /^(?:(?:ONCHAIN_(?:V2_PAIR|SR02_V3|ALGEBRA|UNIV4|UNIV3|INF|V2|V3))|INTERNAL):/i;
 const HEX_DATA_PATTERN = /^0x[0-9a-fA-F]+$/;
 const MAX_REASON_LENGTH = 240;
 
@@ -625,11 +664,12 @@ function resolveDecodedError(
   if (errorName === 'PlanExecutionFailed') {
     const failureSelector = typeof args?.[0] === 'string' ? args[0] : 'unknown';
     const failureHash = typeof args?.[1] === 'string' ? args[1] : 'unknown';
+    const failureName = UNIFIED_V7_FAILURE_SELECTORS[failureSelector.toLowerCase()] ?? 'Unknown';
     return {
       code: 'UNIFIED_V7_PLAN_EXECUTION_FAILED',
       message: t(
-        'Unified V7 returned PlanExecutionFailed (inner selector {{selector}}, failure hash {{hash}}).',
-        { selector: failureSelector, hash: failureHash },
+        'Unified V7 returned PlanExecutionFailed (inner error {{error}}, selector {{selector}}, failure hash {{hash}}).',
+        { error: failureName, selector: failureSelector, hash: failureHash },
       ),
       ...(data ? { selector: data.slice(0, 10) as `0x${string}` } : {}),
     };

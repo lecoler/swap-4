@@ -126,6 +126,37 @@ async function validateClient(rpcUrl, artifacts) {
   );
   assert(prices.every((entry) => BigInt(field(entry, 'priceUsdMantissa', 2)) > 0n), `${rpcUrl}: zero price`);
 
+  const mixedSpotData = encodeFunctionData({
+    abi: artifacts.TokenPriceLensV1.abi,
+    functionName: 'getTokenPrices',
+    args: [FIXTURE.contracts.quoteFacade, [{
+      kind: 0,
+      token: FIXTURE.tokens.mixedV3V2Spot.address,
+      cachedRoute: emptyRoute(),
+    }]],
+  });
+  const mixedSpotCall = await client.call({
+    to: LENS,
+    data: mixedSpotData,
+    gas: 125_000_000n,
+    ...(priceOverride ? { stateOverride: priceOverride } : {}),
+  });
+  const [mixedSpot] = decodeFunctionResult({
+    abi: artifacts.TokenPriceLensV1.abi,
+    functionName: 'getTokenPrices',
+    data: mixedSpotCall.data,
+  });
+  const mixedMantissa = BigInt(field(mixedSpot, 'priceUsdMantissa', 2));
+  assert(Number(field(mixedSpot, 'status', 0)) === 1, `${rpcUrl}: mixed V3/V2 price unavailable`);
+  assert(Number(field(mixedSpot, 'source', 1)) === 2, `${rpcUrl}: mixed V3/V2 did not use pool spot`);
+  assert(field(mixedSpot, 'hasQuoteComparison', 4) === true, `${rpcUrl}: mixed V3/V2 quote comparison missing`);
+  assert(field(mixedSpot, 'priceRouteReusable', 7) === true, `${rpcUrl}: mixed V3/V2 route not reusable`);
+  assert(Number(field(mixedSpot, 'priceUsdExponent10', 3)) === -24, `${rpcUrl}: mixed V3/V2 price exponent changed`);
+  assert(
+    mixedMantissa >= 300_000_000_000_000_000n && mixedMantissa <= 380_000_000_000_000_000n,
+    `${rpcUrl}: mixed V3/V2 spot price outside expected reserve range`,
+  );
+
   const pathSeed = await quoteBest(client, FIXTURE.tokens.usdt.address, FIXTURE.contracts.wrappedNative, 10n ** 18n);
   const simulatorData = encodeFunctionData({
     abi: artifacts.UnifiedTaxSimulatorV1.abi,
@@ -223,6 +254,15 @@ async function validateClient(rpcUrl, artifacts) {
       exponent10: Number(field(entry, 'priceUsdExponent10', 3)),
       routeOrigin: Number(field(entry, 'routeOrigin', 6)),
     })),
+    mixedV3V2Spot: {
+      status: Number(field(mixedSpot, 'status', 0)),
+      source: Number(field(mixedSpot, 'source', 1)),
+      mantissa: mixedMantissa,
+      exponent10: Number(field(mixedSpot, 'priceUsdExponent10', 3)),
+      deviationBps: BigInt(field(mixedSpot, 'quoteSpotDeviationBps', 5)),
+      routeOrigin: Number(field(mixedSpot, 'routeOrigin', 6)),
+      priceRouteReusable: field(mixedSpot, 'priceRouteReusable', 7),
+    },
     simulator: Object.fromEntries(simulation.args.map((value, index) => [
       ['expectedUserAmountOut', 'actualUserAmountOut', 'uncoveredPathTaxBps', 'actualAmountInA', 'fundingRouteHash', 'pathRouteHash'][index],
       value,
