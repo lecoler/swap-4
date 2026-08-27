@@ -685,6 +685,7 @@ export async function runSwapRefreshRuntime(
         const result = await requestQuoteFromRegistry(getSwapQuoteRegistry(), input.pollingQuoteContext, {
           requestKey,
           signal: control.quoteControllerRef.current.signal,
+          onProgress: (progressResult) => applyQuoteRefreshResult(progressResult, requestKey),
         });
         applyQuoteRefreshResult(result, requestKey);
       } catch (quoteError) {

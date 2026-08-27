@@ -109,7 +109,7 @@ src/ecosystems/evm/domains/unified/
 - 缓存 key 至少包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor、交易模式、Exact Input/Output、tokenIn、tokenOut。
 - 各链独立配额、淘汰、single-flight、pending 合并和写入调度。
 - 固定路线失败采用方案 B：仅删除当前 Unified 身份下的对应 Route，随后重新执行 V7 best discovery；不得清除其他链或旧体系缓存。
-- 保留现有 100ms 金额触发、30 秒 best 重发现、cached route 高频刷新、latest-wins 和 Seed 优先级。用户改动金额后会静默触发新金额报价：30 秒窗口内使用当前缓存路线重算预估数量，达到窗口边界后执行完整 best discovery，并直接采用通过完整 plan 校验的最新 V7 结果；不并行复算缓存路线，也不比较缓存与最新路线的经济性。不会因每次按键都重新枚举路径。
+- 保留现有 100ms 金额稳定触发、30 秒同金额 best 重发现、cached route 高频刷新和 latest-wins。用户改动金额并稳定 100ms 后立即按新金额执行完整 V7 discovery；存在缓存 Route 时并行按新金额固定路线重报价并先保持为同 request key 的可执行过渡结果，完整寻路结束后立即采用通过 plan 校验的最新结果覆盖展示、执行快照和 Route 缓存。相同金额在 30 秒窗口内只做 cached quote；完整寻路失败但 cached quote 有效时保留缓存结果并节流下一次完整尝试。两条路线不做前端经济性比较，快速连续输入的旧金额结果不得覆盖新金额。
 - Unified Route 缓存只按 `chainId + protocol/profile/adapter revision + QuoteFacade + Executor + mode + quoteSide + tokenIn + tokenOut` 精确命中，不进行 A→B 到 B→A 的反推，也不跨币对借用路线；金额不属于 Route 身份，当前金额始终通过固定路线重新询价。
 - 同一 Route key 的交易报价使用单调 generation、AbortSignal 复核和串行 writer；RPC 返回、缓存删除与写入均执行 latest-wins，迟到请求不得改写或删除新请求的 Route。`quoteCachedExact*` 返回的有效 plan 经完整校验后可更新当前 Route，不因 routeHash 变化追加 best discovery。
 - BSC Unified 的轮询刷新必须通过 V7 quote source；禁止复用旧 RouteFi `buildRouteFiAmountRefreshPlan`。本条已通过浏览器实测修复。

@@ -108,7 +108,12 @@ describe('RouteFi swap quote refresh gate', () => {
       quoteSide: 'EXACT_INPUT' as const,
       expectedAmountOut: '3000000000000000000',
     };
-    requestQuoteFromRegistryMock.mockResolvedValueOnce({
+    const cachedPreview = {
+      ...preview,
+      previewQuoteId: 'cached-route-preview',
+      expectedAmountOut: '2900000000000000000',
+    };
+    const finalResult = {
       sourceId: 'fourmeme',
       requestKey,
       inputAmount: '10000000000000000',
@@ -116,6 +121,10 @@ describe('RouteFi swap quote refresh gate', () => {
       routeLabel: 'Unified V7',
       routeTokens: [tokenIn.address, tokenOut.address],
       preview,
+    };
+    requestQuoteFromRegistryMock.mockImplementationOnce((_registry, _context, options) => {
+      options.onProgress?.({ ...finalResult, outputAmount: cachedPreview.expectedAmountOut, preview: cachedPreview });
+      return Promise.resolve(finalResult);
     });
     const clearTransientQuoteError = vi.fn();
     const setTransientQuoteError = vi.fn();
@@ -200,9 +209,11 @@ describe('RouteFi swap quote refresh gate', () => {
       quoteControllerRef: { current: undefined },
     });
 
-    expect(clearTransientQuoteError).toHaveBeenCalledOnce();
+    expect(clearTransientQuoteError).toHaveBeenCalledTimes(2);
     expect(setTransientQuoteError).not.toHaveBeenCalled();
     expect(input.setQuotePollingActive).not.toHaveBeenCalledWith(true);
+    expect(input.setPreview).toHaveBeenNthCalledWith(1, cachedPreview);
+    expect(input.setPreview).toHaveBeenNthCalledWith(2, preview);
 
     vi.clearAllMocks();
     input.latestSwapStatusRef.current = 'previewLoading';

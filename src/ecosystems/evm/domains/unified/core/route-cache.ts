@@ -27,6 +27,10 @@ export interface UnifiedRouteCacheRecord {
   origin: 'trade' | 'price-lens';
   lastUsedAt: number;
   lastPriceBestDiscoveredAt?: number;
+  /** 最近一次按用户金额发起完整寻路的金额身份；旧缓存缺失时必须重新完整寻路。 */
+  lastBestDiscoveryAmountKey?: string;
+  /** 完整寻路无论成功或失败都记录尝试时间，避免同一金额按区块周期重复打满寻路。 */
+  lastBestDiscoveryAttemptedAt?: number;
   lastExecutionQuoteAt?: number;
 }
 

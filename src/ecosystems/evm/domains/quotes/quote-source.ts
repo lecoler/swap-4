@@ -36,6 +36,8 @@ export interface QuoteRequestContext {
 export interface QuoteRequestOptions {
   signal?: AbortSignal;
   requestKey: string;
+  /** 报价源可在最终结果前发布同 requestKey 的可执行过渡报价。 */
+  onProgress?: (result: QuoteResult) => void;
 }
 
 export interface InternalQuoteDetails {

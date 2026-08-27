@@ -17,10 +17,12 @@
   RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。BSC QuoteFacade
   当前为 `0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08`，交易与默认授权 Executor 为
   `0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1`，旧 Executor 只进入授权管理供撤销历史额度。
-- BSC Unified 周期报价只使用 V7 自身的 cached quote 与 30 秒 best discovery，不再挂载旧 RouteFi 路径发现。
+- BSC Unified 周期报价只使用 V7 自身的 cached quote 与 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
-  A→B 到 B→A 的反推，也不从其他币对借用路线。30 秒窗口内按当前金额刷新缓存路线；达到重发现周期后
-  直接采用通过完整 plan 校验的最新 V7 discovery 结果，不并行复算缓存路线，也不再比较两条路线的经济性。
+  A→B 到 B→A 的反推，也不从其他币对借用路线。用户金额稳定 100ms 后立即完整寻路；已有缓存路线时并行按
+  当前金额重报价并先作为同 request key 的可执行过渡结果，完整寻路完成即立刻覆盖，不等待下一周期。相同金额
+  在 30 秒窗口内只刷新缓存路线，达到重发现周期后仍保留缓存报价直至最新 discovery 接管；不比较两条路线经济性。
+  完整寻路失败但缓存路线仍可报价时保留缓存结果，并按金额记录本次尝试，避免每个 BSC 报价周期重复完整寻路。
   同 Route key 已增加 generation、AbortSignal 复核和串行 writer；迟到报价不能删除或覆盖当前 Route。
   `quoteCachedExact*` 返回的有效 plan 经校验后直接更新当前 Route，不因 routeHash 变化追加 best discovery。
   TokenPriceLens 仍可读取交易 Route，
@@ -63,6 +65,14 @@
   Executor `eth_estimateGas`。旧 r3 合约曾出现的 `PlanExecutionFailed`、`NO_CHILD_ROUTE` 仅作为历史
   诊断结论，不再代表当前 Profile 的验收结果。子母币入口继续开放并展示当前真实合约错误，不回退旧交易体系；
   合约方修复后需重新运行子母币 quote + Executor estimate 门禁。
+- 2026-08-27 对当前 BSC Profile 复核 SENTIS `0x8Fd0d741e09a98e82256C63F25f90301eA71A83e`
+  → FSD `0x2EcaF6fB6a2C1d34602261109F48b38091Bf3E59`：发布 Token List 已把 FSD 配置为 child、
+  SENTIS 配置为唯一 base，前端生成的 hint 与发布数据完全一致；同一 child router 的 factory
+  `getPair(SENTIS,FSD)` 返回有 runtime code 的 pair `0xb52733D7B3AD1b2fffA465De5d21d66750CD709B`，
+  Router `getAmountsOut(1e18,[SENTIS,FSD])` 也返回正数。当前 QuoteFacade 对正确单 hint、反向单 hint和双
+  hint 的 `quoteChildExactInputV7` 均返回 `NO_CHILD_ROUTE`，而同请求 `quoteBestExactInputV7` 可成功但属于
+  普通受控路线，前端不得用它伪装子母币报价。结论为前端参数和 pair 均已排除，需由合约方继续检查 child
+  路线候选/执行探针为何淘汰该真实 pair；入口保持真实错误，不新增不受控回退。
 - BSC Cheese 内盘的前端、Handler kind `4`、统一迁移清单和部署前 mock/只读验收已完成；新 Handler
   `0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309` 已于 2026-08-14 部署并通过链上部署指纹、
   owner、非代理槽、Cheese 六样本和既有池类型回归，随后已固定充值 `0.001 BNB` 并通过真实余额、

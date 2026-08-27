@@ -1,9 +1,11 @@
 import { getAbiItem, toFunctionSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
 import {
+  buildUnifiedV7BestDiscoveryAmountKey,
   buildUnifiedV7ProtocolLabels,
   buildUnifiedV7ChildHints,
   resolveUnifiedV7QuoteFunctionName,
+  shouldRunUnifiedV7BestDiscovery,
   shouldRediscoverUnifiedV7Route,
 } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
@@ -73,6 +75,59 @@ describe('Unified V7 route refresh fallback', () => {
     })[0]?.baseTokens).toEqual([
       '0x671ECbCb89EE3F85E2199294E723D309d98C4444',
     ]);
+  });
+
+  it('passes the published SENTIS/FSD child relationship without rewriting its mother token', () => {
+    expect(buildUnifiedV7ChildHints({
+      inputToken: {
+        chainId: 56,
+        address: '0x8Fd0d741e09a98e82256C63F25f90301eA71A83e',
+        symbol: 'SENTIS',
+        name: 'Sentism AI Token',
+        decimals: 18,
+      },
+      outputToken: {
+        chainId: 56,
+        address: '0x2EcaF6fB6a2C1d34602261109F48b38091Bf3E59',
+        symbol: 'FSD',
+        name: 'First Shot DAO',
+        decimals: 18,
+        v2Routing: {
+          routerAddress: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4',
+          additionalBaseAddresses: ['0x8Fd0d741e09a98e82256C63F25f90301eA71A83e'],
+          tokenListVersion: '20260827T001324Z',
+        },
+      },
+    })).toEqual([{
+      childToken: '0x2EcaF6fB6a2C1d34602261109F48b38091Bf3E59',
+      router: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4',
+      baseTokens: ['0x8Fd0d741e09a98e82256C63F25f90301eA71A83e'],
+    }]);
+  });
+
+  it('starts full discovery immediately when the user amount changes', () => {
+    const amountKey = buildUnifiedV7BestDiscoveryAmountKey({
+      tokenIn: '0x1111111111111111111111111111111111111111',
+      tokenOut: '0x2222222222222222222222222222222222222222',
+      amountIn: 2n,
+      slippageBps: 100,
+    });
+    expect(amountKey).toBe('exactIn:2');
+    expect(shouldRunUnifiedV7BestDiscovery({
+      lastBestDiscoveryAmountKey: 'exactIn:1',
+      lastBestDiscoveryAttemptedAt: 9_999,
+      lastPriceBestDiscoveredAt: 9_999,
+    }, amountKey, 10_000)).toBe(true);
+  });
+
+  it('uses cached-route refresh for the same amount until the discovery interval elapses', () => {
+    const cached = {
+      lastBestDiscoveryAmountKey: 'exactOut:3',
+      lastBestDiscoveryAttemptedAt: 10_000,
+      lastPriceBestDiscoveredAt: 10_000,
+    };
+    expect(shouldRunUnifiedV7BestDiscovery(cached, 'exactOut:3', 39_999)).toBe(false);
+    expect(shouldRunUnifiedV7BestDiscovery(cached, 'exactOut:3', 40_000)).toBe(true);
   });
 
   it('rediscovers a parent-child plan when cached refresh reports CHILD_PAIR_MISSING', () => {

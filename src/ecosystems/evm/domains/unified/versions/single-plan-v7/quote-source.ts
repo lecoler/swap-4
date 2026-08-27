@@ -32,6 +32,7 @@ import {
   isUnifiedRouteCacheRequestCurrent,
   setUnifiedRouteCache,
   type UnifiedRouteCacheIdentity,
+  type UnifiedRouteCacheRecord,
   type UnifiedRouteCacheRequest,
 } from '../../core/route-cache';
 import { createUnifiedQuoteRpcClient } from '../../core/rpc-client';
@@ -355,6 +356,27 @@ function executionPlan(
     : (plan as UnifiedExactOutputPlan).executionPlan;
 }
 
+export function buildUnifiedV7BestDiscoveryAmountKey(
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+): string {
+  return 'amountIn' in request
+    ? `exactIn:${request.amountIn}`
+    : `exactOut:${request.amountOut}`;
+}
+
+export function shouldRunUnifiedV7BestDiscovery(
+  cached: Pick<UnifiedRouteCacheRecord,
+    'lastBestDiscoveryAmountKey' | 'lastBestDiscoveryAttemptedAt' | 'lastPriceBestDiscoveredAt'> | undefined,
+  amountKey: string,
+  now = Date.now(),
+): boolean {
+  if (!cached || cached.lastBestDiscoveryAmountKey !== amountKey) return true;
+  const lastAttemptedAt = cached.lastBestDiscoveryAttemptedAt
+    ?? cached.lastPriceBestDiscoveredAt
+    ?? 0;
+  return now - lastAttemptedAt >= BEST_REDISCOVERY_INTERVAL_MS;
+}
+
 function assertQuoteRequestActive(
   options: QuoteRequestOptions,
   request: UnifiedRouteCacheRequest,
@@ -362,6 +384,45 @@ function assertQuoteRequestActive(
   if (options.signal?.aborted || !isUnifiedRouteCacheRequestCurrent(request)) {
     throw new DOMException('Aborted', 'AbortError');
   }
+}
+
+interface PreparedUnifiedV7Quote {
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest;
+  plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
+  visibleSlippageBps: number;
+  internalDetails?: InternalQuoteDetails;
+}
+
+async function prepareUnifiedV7Quote(
+  context: QuoteRequestContext,
+  mode: UnifiedTradeMode,
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+  initialPlan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+  lane: BscUnifiedV7DeploymentLane,
+  options: QuoteRequestOptions,
+  cacheRequest: UnifiedRouteCacheRequest,
+): Promise<PreparedUnifiedV7Quote> {
+  let plan = initialPlan;
+  let effectiveRequest: UnifiedExactInputRequest | UnifiedExactOutputRequest = { ...request };
+  const visibleSlippageBps = request.slippageBps;
+  const currentExecution = executionPlan(context.quoteSide, plan);
+  if (
+    request.slippageBps < 1000
+    && currentExecution.mainRoute.legs.some((leg) => leg.venueKey.toLowerCase() === FST_SWAP_VENUE_KEY)
+  ) {
+    effectiveRequest = { ...request, slippageBps: 1000 };
+    plan = await refreshCached(context, mode, effectiveRequest, plan, lane);
+    assertQuoteRequestActive(options, cacheRequest);
+    assertPlan(context, plan);
+  }
+  const internalAmountIn = context.quoteSide === 'exactIn'
+    ? (effectiveRequest as UnifiedExactInputRequest).amountIn
+    : (plan as UnifiedExactOutputPlan).requiredAmountIn;
+  const internalDetails = mode === 'internal'
+    ? await loadUnifiedV7InternalDetails(context, internalAmountIn)
+    : undefined;
+  assertQuoteRequestActive(options, cacheRequest);
+  return { request: effectiveRequest, plan, visibleSlippageBps, internalDetails };
 }
 
 export function buildUnifiedV7ProtocolLabels(
@@ -414,56 +475,144 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     const cacheRequest = beginUnifiedRouteCacheRequest(identity);
     const cached = await getUnifiedRouteCache(identity);
     assertQuoteRequestActive(options, cacheRequest);
-    let plan: UnifiedExecutionPlan | UnifiedExactOutputPlan;
+    const amountKey = buildUnifiedV7BestDiscoveryAmountKey(request);
+    const runBestDiscovery = shouldRunUnifiedV7BestDiscovery(cached, amountKey);
+    let prepared: PreparedUnifiedV7Quote;
     let bestDiscoveredAt = cached?.lastPriceBestDiscoveredAt;
-    if (cached && Date.now() - (cached.lastPriceBestDiscoveredAt ?? 0) < BEST_REDISCOVERY_INTERVAL_MS) {
+    let bestDiscoveryAmountKey = cached?.lastBestDiscoveryAmountKey;
+    let bestDiscoveryAttemptedAt = cached?.lastBestDiscoveryAttemptedAt;
+    if (cached && runBestDiscovery) {
+      let discoveryCompleted = false;
+      const cachedOutcome = refreshCached(context, mode, request, cached.plan, lane)
+        .then(async (plan) => {
+          assertQuoteRequestActive(options, cacheRequest);
+          assertPlan(context, plan);
+          const next = await prepareUnifiedV7Quote(
+            context,
+            mode,
+            request,
+            plan,
+            lane,
+            options,
+            cacheRequest,
+          );
+          if (!discoveryCompleted && options.onProgress) {
+            try {
+              options.onProgress(buildResult(
+                context,
+                options.requestKey,
+                mode,
+                next.request,
+                next.plan,
+                next.visibleSlippageBps,
+                next.internalDetails,
+                lane,
+              ));
+            } catch {
+              // 过渡报价只用于保持当前金额的缓存 Route 展示；消费方异常不能阻断最终完整寻路。
+            }
+          }
+          return { prepared: next } as const;
+        })
+        .catch((error: unknown) => ({ error }) as const);
+      bestDiscoveryAmountKey = amountKey;
+      bestDiscoveryAttemptedAt = Date.now();
       try {
-        plan = await refreshCached(context, mode, request, cached.plan, lane);
+        const plan = await discover(context, mode, request, lane);
+        discoveryCompleted = true;
         assertQuoteRequestActive(options, cacheRequest);
         assertPlan(context, plan);
+        prepared = await prepareUnifiedV7Quote(
+          context,
+          mode,
+          request,
+          plan,
+          lane,
+          options,
+          cacheRequest,
+        );
+        bestDiscoveredAt = Date.now();
+      } catch (discoveryError) {
+        discoveryCompleted = true;
+        assertQuoteRequestActive(options, cacheRequest);
+        const fallback = await cachedOutcome;
+        assertQuoteRequestActive(options, cacheRequest);
+        if ('prepared' in fallback) {
+          prepared = fallback.prepared;
+        } else {
+          const cachedReason = fallback.error instanceof Error
+            ? fallback.error.message
+            : String(fallback.error);
+          if (shouldRediscoverUnifiedV7Route(mode, cachedReason)) {
+            await deleteUnifiedRouteCache(identity, { request: cacheRequest });
+          }
+          throw discoveryError;
+        }
+      }
+    } else if (cached) {
+      try {
+        const plan = await refreshCached(context, mode, request, cached.plan, lane);
+        assertQuoteRequestActive(options, cacheRequest);
+        assertPlan(context, plan);
+        prepared = await prepareUnifiedV7Quote(
+          context,
+          mode,
+          request,
+          plan,
+          lane,
+          options,
+          cacheRequest,
+        );
       } catch (error) {
         const reason = error instanceof Error ? error.message : String(error);
         if (!shouldRediscoverUnifiedV7Route(mode, reason)) throw error;
         assertQuoteRequestActive(options, cacheRequest);
         await deleteUnifiedRouteCache(identity, { request: cacheRequest });
         assertQuoteRequestActive(options, cacheRequest);
-        plan = await discover(context, mode, request, lane);
+        bestDiscoveryAmountKey = amountKey;
+        bestDiscoveryAttemptedAt = Date.now();
+        const plan = await discover(context, mode, request, lane);
         assertQuoteRequestActive(options, cacheRequest);
+        assertPlan(context, plan);
+        prepared = await prepareUnifiedV7Quote(
+          context,
+          mode,
+          request,
+          plan,
+          lane,
+          options,
+          cacheRequest,
+        );
         bestDiscoveredAt = Date.now();
       }
     } else {
-      plan = await discover(context, mode, request, lane);
-      assertQuoteRequestActive(options, cacheRequest);
-      bestDiscoveredAt = Date.now();
-    }
-    assertPlan(context, plan);
-    const visibleSlippageBps = request.slippageBps;
-    const currentExecution = executionPlan(context.quoteSide, plan);
-    if (
-      request.slippageBps < 1000
-      && currentExecution.mainRoute.legs.some((leg) => leg.venueKey.toLowerCase() === FST_SWAP_VENUE_KEY)
-    ) {
-      const protectedRequest = { ...request, slippageBps: 1000 };
-      plan = await refreshCached(context, mode, protectedRequest, plan, lane);
+      bestDiscoveryAmountKey = amountKey;
+      bestDiscoveryAttemptedAt = Date.now();
+      const plan = await discover(context, mode, request, lane);
       assertQuoteRequestActive(options, cacheRequest);
       assertPlan(context, plan);
-      Object.assign(request, protectedRequest);
+      prepared = await prepareUnifiedV7Quote(
+        context,
+        mode,
+        request,
+        plan,
+        lane,
+        options,
+        cacheRequest,
+      );
+      bestDiscoveredAt = Date.now();
     }
-    const execution = executionPlan(context.quoteSide, plan);
-    const internalAmountIn = context.quoteSide === 'exactIn'
-      ? (request as UnifiedExactInputRequest).amountIn
-      : (plan as UnifiedExactOutputPlan).requiredAmountIn;
-    const internalDetails = mode === 'internal'
-      ? await loadUnifiedV7InternalDetails(context, internalAmountIn)
-      : undefined;
+    const execution = executionPlan(context.quoteSide, prepared.plan);
     assertQuoteRequestActive(options, cacheRequest);
     const cacheWrite = await setUnifiedRouteCache({
       identity,
-      plan,
+      plan: prepared.plan,
       routeHash: execution.mainRoute.routeHash,
       origin: 'trade',
       lastUsedAt: Date.now(),
       lastPriceBestDiscoveredAt: bestDiscoveredAt,
+      lastBestDiscoveryAmountKey: bestDiscoveryAmountKey,
+      lastBestDiscoveryAttemptedAt: bestDiscoveryAttemptedAt,
       lastExecutionQuoteAt: Date.now(),
     }, { request: cacheRequest });
     if (cacheWrite !== 'committed') throw new DOMException('Aborted', 'AbortError');
@@ -472,10 +621,10 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       context,
       options.requestKey,
       mode,
-      request,
-      plan,
-      visibleSlippageBps,
-      internalDetails,
+      prepared.request,
+      prepared.plan,
+      prepared.visibleSlippageBps,
+      prepared.internalDetails,
       lane,
     );
     return result;
