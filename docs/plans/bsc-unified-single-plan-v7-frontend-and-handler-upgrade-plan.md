@@ -57,12 +57,12 @@
 
 | 角色 | 地址 |
 | --- | --- |
-| QuoteFacade | `0x58cf283adB14B4cB489674D22163c279b3043524` |
-| Executor / 默认 Spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
+| QuoteFacade | `0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08` |
+| Executor / 默认 Spender | `0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | 子母币 Router | `0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4` |
 | 内盘 Adapter | `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323` |
-| 历史 Spender | `0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899`、`0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`、`0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755`、`0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
+| 历史 Spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b`、`0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899`、`0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`、`0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755`、`0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
 | FourMeme TokenManager2 | `0x5c952063c7fc8610FFDB798152D69F0B9550762b` |
 
 Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor 和 runtime hash。地址或 ABI 变更必须切换完整 Profile，不能把新旧 plan、calldata、allowance 或缓存混用。
@@ -289,6 +289,8 @@ Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接�
 切换 r6 QuoteFacade `0x545643abC0c34000862F1Eb16767cD09C3E5B247` 后再次运行同一门禁，四类样例均返回
 `NO_INTERNAL_EXACT_OUT`。前端暂不擅自撤销已冻结的开放规则，也不回退上一 QuoteFacade；该项作为当前合约行为回归等待合约方处理。
 2026-08-26 已切换 r7 QuoteFacade `0x58cf283adB14B4cB489674D22163c279b3043524`，ABI 与 Executor 不变；上述 r6 结果仅保留为历史基线，r7 的四类门禁需在后续真实交易验收时重新执行。
+2026-08-27 已原子切换 r8 QuoteFacade `0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08` 与 Executor / approve spender `0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1`；V7 ABI 与公开方法不变，Profile revision 同步递增以隔离旧 route、quote、PriceLens 与 Simulator 缓存。
+r8 本地只读门禁中，普通 BNB→USDT Exact Input、Exact Output 和动态税 30% 保护交易均通过最终 `eth_estimateGas`；FourMeme、OpenFour、Flap、Cheese 四类内盘 Exact Output 均由新 QuoteFacade 返回 `NO_INTERNAL_EXACT_OUT`。前端不擅自回退旧合约或修改已确认的开放规则，该结果作为新部署的合约行为回归记录。
 
 ### 8.3 浏览器验收
 

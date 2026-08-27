@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-26
+更新时间：2026-08-27
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -15,8 +15,8 @@
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
 - BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan 接管；当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，其他 EVM 链继续使用各自现有
   RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。BSC QuoteFacade
-  当前为 `0x58cf283adB14B4cB489674D22163c279b3043524`，交易与默认授权 Executor 为
-  `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b`，旧 Executor 只进入授权管理供撤销历史额度。
+  当前为 `0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08`，交易与默认授权 Executor 为
+  `0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1`，旧 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 30 秒 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
   A→B 到 B→A 的反推，也不从其他币对借用路线。30 秒窗口内按当前金额刷新缓存路线；达到重发现周期后

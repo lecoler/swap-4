@@ -2,8 +2,8 @@
   "schemaVersion": 1,
   "release": "BSC_SETTLEMENT_ENDPOINT_COMPOSITE_V12",
   "chainId": 56,
-  "quoteContract": "0x58cf283adB14B4cB489674D22163c279b3043524",
-  "executor": "0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b",
+  "quoteContract": "0x64d8909Bc4C188711fC60aD75Ae2539f3B6D2e08",
+  "executor": "0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1",
   "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 ASCII/UTF-8 解码；ok=true 时 reason 必须是 bytes32(0)",
   "quoteReasons": {
     "BAD_REQUEST": {
