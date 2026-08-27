@@ -1,10 +1,11 @@
 import { render, waitFor } from '@testing-library/preact';
 import { useState } from 'preact/hooks';
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
+import type { UnifiedDynamicSlippageSnapshot } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { UnifiedDynamicSlippageHost } from '../../src/ecosystems/evm/features/swap/page/UnifiedDynamicSlippageHost';
 
@@ -80,6 +81,10 @@ function createQuote(): QuoteResult {
 }
 
 describe('Unified dynamic tax measurement host', () => {
+  beforeEach(() => {
+    simulationMock.mockReset();
+  });
+
   it('runs the read-only measurement while automatic slippage is disabled', async () => {
     simulationMock.mockImplementationOnce(async (request) => ({
       status: 'ready',
@@ -145,5 +150,81 @@ describe('Unified dynamic tax measurement host', () => {
     await waitFor(() => expect(onOutput).toHaveBeenLastCalledWith(
       expect.objectContaining({ resolution: expect.objectContaining({ status: 'ready' }) }),
     ));
+  });
+
+  it('keeps an in-flight measurement through a transient executable-quote mismatch', async () => {
+    let resolveSimulation!: (value: { status: 'ready'; snapshot: UnifiedDynamicSlippageSnapshot }) => void;
+    simulationMock.mockImplementationOnce((request) => new Promise((resolve) => {
+      resolveSimulation = resolve;
+      void request;
+    }));
+    const onOutput = vi.fn();
+
+    function TransientQuoteHarness(props: { quoteReady: boolean }) {
+      const [state, setState] = useState<Parameters<typeof UnifiedDynamicSlippageHost>[0]['state']>({
+        status: 'idle',
+      });
+      return (
+        <UnifiedDynamicSlippageHost
+          scopeKey="scope"
+          state={state}
+          enabled
+          autoProtectionEnabled={false}
+          chainId={56}
+          walletChainId={56}
+          account={account}
+          recipient={account}
+          editedSide="pay"
+          currentQuoteKey={props.quoteReady ? 'quote-key' : 'quote-key-next'}
+          executablePreviewKey="quote-key"
+          quote={createQuote()}
+          inputToken={bnb}
+          outputToken={tokenOut}
+          balanceReady
+          balanceSufficient
+          onState={setState}
+          onOutput={onOutput}
+        />
+      );
+    }
+
+    const { rerender } = render(<TransientQuoteHarness quoteReady />);
+    await waitFor(() => expect(simulationMock).toHaveBeenCalledOnce());
+    const request = simulationMock.mock.calls[0]?.[0];
+
+    rerender(<TransientQuoteHarness quoteReady={false} />);
+    resolveSimulation({
+      status: 'ready',
+      snapshot: {
+        schemaVersion: 1,
+        identity: request.identity,
+        chainId: 56,
+        account,
+        quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+        executor: BSC_UNIFIED_V7_PROFILE.executor,
+        tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+        tokenOut: tokenOutAddress,
+        amountIn: '100',
+        routeHash,
+        recipient: account,
+        profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
+        abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
+        allowanceContextKey: `56:${account}:native`,
+        allowanceRevision: 0,
+        diagnosticPlanHash: planHash,
+        quotedAmountOut: '1000',
+        simulatedAmountOut: '900',
+        dynamicDeductionBps: 1_000,
+        marketBufferBps: 100,
+        accountAutoSlippageBps: 1_100,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 15_000,
+      },
+    });
+
+    await waitFor(() => expect(onOutput).toHaveBeenLastCalledWith(
+      expect.objectContaining({ resolution: expect.objectContaining({ status: 'ready' }) }),
+    ));
+    expect(simulationMock).toHaveBeenCalledOnce();
   });
 });

@@ -98,23 +98,41 @@ export function UnifiedDynamicSlippageHost(props: {
     props.recipient,
     props.walletChainId,
   ]);
+  const retainedRequestRef = useRef<{
+    scopeKey: string;
+    request?: UnifiedDynamicSlippageRequest;
+  }>({ scopeKey: '' });
+  if (request) {
+    retainedRequestRef.current = { scopeKey: props.scopeKey, request };
+  } else {
+    const canRetainDuringQuoteRefresh = props.enabled
+      && props.walletChainId === props.chainId
+      && Boolean(props.account && props.inputToken && props.outputToken)
+      && props.editedSide === 'pay'
+      && props.balanceReady
+      && props.balanceSufficient;
+    if (!canRetainDuringQuoteRefresh || retainedRequestRef.current.scopeKey !== props.scopeKey) {
+      retainedRequestRef.current = { scopeKey: props.scopeKey };
+    }
+  }
+  const effectiveRequest = request ?? retainedRequestRef.current.request;
   const resolution = useMemo(
-    () => resolveUnifiedDynamicSlippageState(request, props.state),
-    [freshnessRevision, props.state, request],
+    () => resolveUnifiedDynamicSlippageState(effectiveRequest, props.state),
+    [effectiveRequest, freshnessRevision, props.state],
   );
   const resolutionKey = unifiedDynamicSlippageResolutionKey(resolution);
   const backgroundMeasurementIdentity = !props.autoProtectionEnabled
-    && request
+    && effectiveRequest
     && resolution.status === 'pending'
-    ? request.identity
+    ? effectiveRequest.identity
     : '';
   const backgroundMeasurementRef = useRef({
-    request,
+    request: effectiveRequest,
     lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
     onState: props.onState,
   });
   backgroundMeasurementRef.current = {
-    request,
+    request: effectiveRequest,
     lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
     onState: props.onState,
   };
@@ -157,16 +175,16 @@ export function UnifiedDynamicSlippageHost(props: {
     // Unified 保护值变化会触发同一路线重新询价。报价对象在新 plan 写入前会
     // 短暂为空；相同 scope 期间保留最近派生结果，避免有效滑点在 seed/实际值间振荡。
     if (!props.quote && props.scopeKey === lastQuotedScopeRef.current) return;
-    const emissionKey = `${props.scopeKey}:${request?.identity ?? ''}:${resolutionKey}`;
+    const emissionKey = `${props.scopeKey}:${effectiveRequest?.identity ?? ''}:${resolutionKey}`;
     if (lastEmissionRef.current === emissionKey) return;
     lastEmissionRef.current = emissionKey;
     props.onOutput({
       scopeKey: props.scopeKey,
       quote: props.quote,
-      request,
+      request: effectiveRequest,
       resolution,
       resolutionKey,
     });
-  }, [props.onOutput, props.quote, props.scopeKey, request, resolution, resolutionKey]);
+  }, [effectiveRequest, props.onOutput, props.quote, props.scopeKey, resolution, resolutionKey]);
   return null;
 }

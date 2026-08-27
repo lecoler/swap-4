@@ -5,6 +5,7 @@ import { useMemo, useRef, useState } from 'preact/hooks';
 import type { HandlerTaxResult } from '../../src/ecosystems/evm/domains/handler/handler-tax';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { SwapMode } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
 import { useHandlerTaxEffect } from '../../src/ecosystems/evm/features/swap/page/use-handler-tax-effect';
 
 const loadRouteFiPairHandlerTaxMock = vi.hoisted(() => vi.fn());
@@ -43,16 +44,23 @@ function HandlerTaxHarness(props: {
   quoteAbsent?: boolean;
   quoteSide?: 'exactIn' | 'exactOut';
   unifiedRouteHash?: `0x${string}`;
+  requestKey?: string;
+  inputAmount?: string;
+  planHash?: `0x${string}`;
+  activeSwapMode?: SwapMode;
 }) {
   const [loading, setLoading] = useState(false);
   const [details, setDetails] = useState<HandlerTaxResult | null>(null);
   const runKeyRef = useRef('');
   const tokenOut = props.commonPair ? usdt : taxedToken;
+  const requestKey = props.requestKey ?? 'quote-key';
+  const inputAmount = props.inputAmount ?? '1000000000000000000';
+  const planHash = props.planHash ?? `0x${'a'.repeat(64)}`;
   const quoteResult = useMemo<QuoteResult>(
     () => ({
       sourceId: 'routefi',
-      requestKey: 'quote-key',
-      inputAmount: '1000000000000000000',
+      requestKey,
+      inputAmount,
       outputAmount: '300000000000000000000',
       routeLabel: 'RouteFi',
       routeTokens: [bnb.address, tokenOut.address],
@@ -60,18 +68,27 @@ function HandlerTaxHarness(props: {
         ? {
             kind: 'unified-single-plan-v7',
             quoteSide: props.quoteSide ?? 'exactIn',
-            executionPlan: { mainRoute: { routeHash: props.unifiedRouteHash } },
+            request: {
+              tokenIn: bnb.address,
+              tokenOut: tokenOut.address,
+              amountIn: BigInt(inputAmount),
+              slippageBps: 100,
+            },
+            executionPlan: {
+              planHash,
+              mainRoute: { routeHash: props.unifiedRouteHash },
+            },
           }
         : { quoteNonce: props.quoteNonce },
     }),
-    [props.quoteNonce, props.quoteSide, props.unifiedRouteHash, tokenOut.address],
+    [inputAmount, planHash, props.quoteNonce, props.quoteSide, props.unifiedRouteHash, requestKey, tokenOut.address],
   );
 
   useHandlerTaxEffect({
-    activeSwapMode: 'routefi',
+    activeSwapMode: props.activeSwapMode ?? 'routefi',
     chainId: 56,
     quoteSide: props.quoteSide ?? 'exactIn',
-    currentQuoteKey: 'quote-key',
+    currentQuoteKey: requestKey,
     handlerTaxRunKeyRef: runKeyRef,
     hasActiveAmount: true,
     isPreviewFresh: true,
@@ -169,6 +186,8 @@ describe('useHandlerTaxEffect', () => {
       await vi.advanceTimersByTimeAsync(0);
       await vi.dynamicImportSettled();
       await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
     });
     expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
 
@@ -179,6 +198,26 @@ describe('useHandlerTaxEffect', () => {
     });
 
     expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('runs Unified V7 path-tax simulation for parent-child selection mode', async () => {
+    const route = `0x${'f'.repeat(64)}` as const;
+    render(
+      <HandlerTaxHarness
+        activeSwapMode="evm-v2-child"
+        quoteNonce={1}
+        unifiedRouteHash={route}
+      />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
+      await Promise.resolve();
+    });
+
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('tax-buy-bps').textContent).toBe('500');
   });
 
   it('keeps the last Unified tax visible but stale when a replacement route cannot be simulated', async () => {
@@ -254,15 +293,30 @@ describe('useHandlerTaxEffect', () => {
       resolveTax = resolve;
     }));
     const route = `0x${'3'.repeat(64)}` as const;
-    const { rerender } = render(<HandlerTaxHarness quoteNonce={1} unifiedRouteHash={route} />);
+    const planA = `0x${'8'.repeat(64)}` as const;
+    const planB = `0x${'9'.repeat(64)}` as const;
+    const { rerender } = render(
+      <HandlerTaxHarness
+        quoteNonce={1}
+        requestKey="quote-a"
+        planHash={planA}
+        unifiedRouteHash={route}
+      />,
+    );
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
       await vi.dynamicImportSettled();
     });
     expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
-
-    rerender(<HandlerTaxHarness quoteNonce={2} unifiedRouteHash={route} />);
+    rerender(
+      <HandlerTaxHarness
+        quoteNonce={2}
+        requestKey="quote-b"
+        planHash={planB}
+        unifiedRouteHash={route}
+      />,
+    );
     await act(async () => {
       await vi.advanceTimersByTimeAsync(0);
     });
@@ -284,6 +338,95 @@ describe('useHandlerTaxEffect', () => {
     });
     expect(screen.getByTestId('tax-loading').textContent).toBe('false');
     expect(screen.getByTestId('tax-status').textContent).toBe('success');
+  });
+
+  it('retries a failed Unified tax simulation with the latest quote on the same route', async () => {
+    const route = `0x${'b'.repeat(64)}` as const;
+    const planA = `0x${'c'.repeat(64)}` as const;
+    const planB = `0x${'d'.repeat(64)}` as const;
+    loadRouteFiPairHandlerTaxMock
+      .mockResolvedValueOnce({
+        status: 'unavailable',
+        buyTaxBps: null,
+        sellTaxBps: null,
+        transferTaxBps: null,
+        failedStage: 0,
+        statusBits: 0,
+      })
+      .mockResolvedValueOnce({
+        status: 'success',
+        buyTaxBps: 400,
+        sellTaxBps: null,
+        transferTaxBps: null,
+        failedStage: 0,
+        statusBits: 1,
+        freshness: 'fresh',
+        readiness: 'trusted-exact',
+        trustedBuyTaxBps: 400,
+      });
+    const { rerender } = render(
+      <HandlerTaxHarness
+        quoteNonce={1}
+        requestKey="quote-a"
+        planHash={planA}
+        unifiedRouteHash={route}
+      />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
+      await Promise.resolve();
+      await Promise.resolve();
+      await Promise.resolve();
+    });
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
+    expect(screen.getByTestId('tax-loading').textContent).toBe('false');
+
+    rerender(
+      <HandlerTaxHarness
+        quoteNonce={2}
+        requestKey="quote-b"
+        planHash={planB}
+        unifiedRouteHash={route}
+      />,
+    );
+    await act(async () => {
+      await vi.runOnlyPendingTimersAsync();
+      await Promise.resolve();
+    });
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+    });
+
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(2);
+    expect(loadRouteFiPairHandlerTaxMock.mock.calls[1]?.[0].quoteResult.requestKey).toBe('quote-b');
+    expect(screen.getByTestId('tax-buy-bps').textContent).toBe('400');
+    expect(screen.getByTestId('tax-freshness').textContent).toBe('fresh');
+  });
+
+  it('re-runs Unified tax simulation immediately when the amount changes on the same route', async () => {
+    const route = `0x${'e'.repeat(64)}` as const;
+    const { rerender } = render(
+      <HandlerTaxHarness quoteNonce={1} inputAmount="100" unifiedRouteHash={route} />,
+    );
+
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await vi.dynamicImportSettled();
+      await Promise.resolve();
+    });
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(1);
+
+    rerender(<HandlerTaxHarness quoteNonce={2} inputAmount="200" unifiedRouteHash={route} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(0);
+      await Promise.resolve();
+    });
+
+    expect(loadRouteFiPairHandlerTaxMock).toHaveBeenCalledTimes(2);
+    expect(loadRouteFiPairHandlerTaxMock.mock.calls[1]?.[0].quoteResult.inputAmount).toBe('200');
   });
 
   it('keeps Unified V7 tax state while the periodic quote refresh temporarily clears the quote object', async () => {

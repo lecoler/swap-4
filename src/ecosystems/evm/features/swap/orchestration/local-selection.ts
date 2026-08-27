@@ -24,6 +24,12 @@ export function isStandardOnchainSwapMode(
   return mode === 'unified' || mode === 'routefi';
 }
 
+export function isUnifiedOnchainSwapMode(
+  mode: SwapMode,
+): mode is 'unified' | 'evm-v2-child' {
+  return mode === 'unified' || mode === 'evm-v2-child';
+}
+
 export interface LocalSelectionContext {
   readonly nativeWrapPair?: NativeWrapPair;
 }

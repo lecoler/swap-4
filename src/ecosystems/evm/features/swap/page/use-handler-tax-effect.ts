@@ -1,5 +1,6 @@
-import { useEffect, useRef } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
+import { getChainRefreshIntervalMs } from '../../../config/chains';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
@@ -9,7 +10,10 @@ import { isCommonTokenPair } from '../../../domains/tokens/common-tokens';
 import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
+import {
+  isStandardOnchainSwapMode,
+  isUnifiedOnchainSwapMode,
+} from '../orchestration/local-selection';
 
 let handlerTaxRuntimePromise: Promise<typeof import('./handler-tax-runtime')> | undefined;
 
@@ -87,6 +91,7 @@ export interface UseHandlerTaxEffectInput {
 }
 
 export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
+  const [unifiedTaxRetryRevision, setUnifiedTaxRetryRevision] = useState(0);
   const latestInputRef = useRef(input);
   latestInputRef.current = input;
   const tokenInAddress = input.tokenIn?.address.toLowerCase() ?? '';
@@ -95,6 +100,11 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
   const unifiedRawQuote = input.quoteResult?.raw;
   const unifiedRouteHash = isUnifiedV7RawQuote(unifiedRawQuote)
     ? unifiedRawQuote.executionPlan.mainRoute.routeHash.toLowerCase()
+    : '';
+  const unifiedAmountKey = isUnifiedV7RawQuote(unifiedRawQuote)
+    ? ('amountIn' in unifiedRawQuote.request
+        ? `in:${unifiedRawQuote.request.amountIn}`
+        : `out:${unifiedRawQuote.request.amountOut}`)
     : '';
   // Unified 刷新会在写入下一份同币对报价前短暂清空 quoteResult。保留最近
   // routeHash，避免税率结果 -> quote 滑点 -> 清空报价 -> 清空税率的反馈环。
@@ -106,20 +116,28 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     tokenOutAddress,
     input.quoteSide,
   ].join(':');
-  const latestUnifiedTaxRouteRef = useRef({ contextKey: unifiedTaxContextKey, routeHash: '' });
+  const latestUnifiedTaxRouteRef = useRef({
+    contextKey: unifiedTaxContextKey,
+    routeHash: '',
+    amountKey: '',
+  });
   const latestSuccessfulUnifiedTaxRef = useRef<{
     contextKey: string;
     routeHash: string;
     result?: HandlerTaxResult;
   }>({ contextKey: unifiedTaxContextKey, routeHash: '' });
   if (latestUnifiedTaxRouteRef.current.contextKey !== unifiedTaxContextKey) {
-    latestUnifiedTaxRouteRef.current = { contextKey: unifiedTaxContextKey, routeHash: '' };
+    latestUnifiedTaxRouteRef.current = { contextKey: unifiedTaxContextKey, routeHash: '', amountKey: '' };
   }
   if (latestSuccessfulUnifiedTaxRef.current.contextKey !== unifiedTaxContextKey) {
     latestSuccessfulUnifiedTaxRef.current = { contextKey: unifiedTaxContextKey, routeHash: '' };
   }
-  if (unifiedRouteHash) latestUnifiedTaxRouteRef.current.routeHash = unifiedRouteHash;
+  if (unifiedRouteHash) {
+    latestUnifiedTaxRouteRef.current.routeHash = unifiedRouteHash;
+    latestUnifiedTaxRouteRef.current.amountKey = unifiedAmountKey;
+  }
   const stableUnifiedRouteHash = unifiedRouteHash || latestUnifiedTaxRouteRef.current.routeHash;
+  const stableUnifiedAmountKey = unifiedAmountKey || latestUnifiedTaxRouteRef.current.amountKey;
   const routeFiQuoteIdentity = input.quoteResult?.sourceId === 'routefi'
     ? `${input.quoteResult.sourceId}:${input.quoteResult.requestKey}`
     : '';
@@ -130,7 +148,12 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
 
   useEffect(() => {
     const current = latestInputRef.current;
-    if (!isStandardOnchainSwapMode(current.activeSwapMode) || !current.tokenIn || !current.tokenOut) {
+    const unifiedRuntime = isUnifiedSwapRuntime(current.chainId);
+    const currentRawQuote = current.quoteResult?.raw;
+    const unifiedV7 = isUnifiedV7RawQuote(currentRawQuote);
+    const supportedSwapMode = isStandardOnchainSwapMode(current.activeSwapMode)
+      || ((unifiedRuntime || unifiedV7) && isUnifiedOnchainSwapMode(current.activeSwapMode));
+    if (!supportedSwapMode || !current.tokenIn || !current.tokenOut) {
       clearHandlerTaxState(current);
       return undefined;
     }
@@ -147,14 +170,17 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       return undefined;
     }
 
-    const currentRawQuote = current.quoteResult?.raw;
-    const unifiedRuntime = isUnifiedSwapRuntime(current.chainId);
-    const unifiedV7 = isUnifiedV7RawQuote(currentRawQuote);
     // 路径基础税属于交易详情证据，不是自动滑点专属能力；这里不得引入滑点偏好门禁。
     if (unifiedRuntime && !unifiedV7) {
       // 同一 Unified 上下文的周期刷新期间保留已完成或进行中的测税；新币对、
       // 账户或链会在上方 context key 改变时清空 stableUnifiedRouteHash。
-      if (stableUnifiedRouteHash) return undefined;
+      if (stableUnifiedRouteHash) {
+        const retryTimeout = window.setTimeout(
+          () => setUnifiedTaxRetryRevision((revision) => revision + 1),
+          getChainRefreshIntervalMs(current.chainId) * 2,
+        );
+        return () => window.clearTimeout(retryTimeout);
+      }
       current.handlerTaxRunKeyRef.current = '';
       current.setHandlerTaxLoading(current.hasActiveAmount);
       current.setHandlerTaxDetails(null);
@@ -170,7 +196,12 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       return undefined;
     }
 
-    const taxRunKey = [
+    const currentUnifiedAmountKey = unifiedV7
+      ? ('amountIn' in currentRawQuote.request
+          ? `in:${currentRawQuote.request.amountIn}`
+          : `out:${currentRawQuote.request.amountOut}`)
+      : '';
+    const taxRunScopeKey = [
       current.chainId,
       current.wallet?.account?.toLowerCase() ?? '',
       current.tokenIn.address.toLowerCase(),
@@ -178,11 +209,19 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       current.quoteSide,
       `routefi-init:${current.selectionTaxRoutesKey}`,
       unifiedV7 ? currentRawQuote.executionPlan.mainRoute.routeHash.toLowerCase() : '',
+      currentUnifiedAmountKey,
+    ].join(':');
+    const taxRunKey = [
+      taxRunScopeKey,
+      unifiedV7 ? current.quoteResult?.requestKey ?? '' : '',
+      unifiedV7 ? currentRawQuote.executionPlan.planHash.toLowerCase() : '',
     ].join(':');
     if (current.handlerTaxRunKeyRef.current === taxRunKey) return undefined;
 
     let cancelled = false;
     let completed = false;
+    let successfulUnifiedTax = false;
+    let retryTimeout: number | undefined;
     current.handlerTaxRunKeyRef.current = taxRunKey;
     current.setHandlerTaxLoading(true);
 
@@ -206,6 +245,8 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
         return;
       }
       if (hasUnifiedDisplayTax(taxDetails)) {
+        successfulUnifiedTax = true;
+        if (retryTimeout !== undefined) window.clearTimeout(retryTimeout);
         latestSuccessfulUnifiedTaxRef.current = {
           contextKey: unifiedTaxContextKey,
           routeHash: currentUnifiedRouteHash,
@@ -249,7 +290,17 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
         })
         .finally(() => {
           completed = true;
-          if (!cancelled) current.setHandlerTaxLoading(false);
+          if (cancelled) return;
+          current.setHandlerTaxLoading(false);
+          if (unifiedV7 && !successfulUnifiedTax) {
+            if (current.handlerTaxRunKeyRef.current === taxRunKey) {
+              current.handlerTaxRunKeyRef.current = '';
+            }
+            retryTimeout = window.setTimeout(
+              () => setUnifiedTaxRetryRevision((revision) => revision + 1),
+              getChainRefreshIntervalMs(current.chainId) * 2,
+            );
+          }
         });
     };
 
@@ -258,6 +309,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     return () => {
       cancelled = true;
       window.clearTimeout(timeout);
+      if (retryTimeout !== undefined) window.clearTimeout(retryTimeout);
       if (!completed && current.handlerTaxRunKeyRef.current === taxRunKey) {
         current.handlerTaxRunKeyRef.current = '';
       }
@@ -268,6 +320,8 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     input.selectionTaxRoutesKey,
     input.selectionTaxRoutesReadyKey,
     input.quoteSide,
+    stableUnifiedAmountKey,
+    unifiedTaxRetryRevision,
     tokenInAddress,
     tokenOutAddress,
     stableUnifiedRouteHash,

@@ -95,6 +95,7 @@ import { getCachedPrices } from '../../../domains/market/price-cache';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import {
   isStandardOnchainSwapMode,
+  isUnifiedOnchainSwapMode,
   standardSwapModeForChain,
 } from '../orchestration/local-selection';
 import { buildSwapAsyncContext } from './swap-async-context';
@@ -275,6 +276,8 @@ export function SwapPage(props: SwapPageProps) {
   const [selectionTaxRoutesReadyKey, setSelectionTaxRoutesReadyKey] = useState('');
   const selectionTaxReverseRouteCacheRef = useRef<HandlerTaxReverseRouteCache>(new Map());
   const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>(() => standardSwapModeForChain(chainId));
+  const unifiedOnchainMode = unifiedRuntime && isUnifiedOnchainSwapMode(activeSwapMode);
+  const onchainTaxMode = isStandardOnchainSwapMode(activeSwapMode) || unifiedOnchainMode;
   const quoteCriticalAmount = editedSide === 'pay' ? payAmount : receiveAmount;
   const quoteContextCurrent = Boolean(
     currentQuoteKey
@@ -636,7 +639,7 @@ export function SwapPage(props: SwapPageProps) {
     ?? lastInternalQuoteResult?.internalDetails?.autoSlippageTaxRateText
     ?? quoteResult?.internalDetails?.taxRateText
     ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
-  const thirdPartyTaxBps = isStandardOnchainSwapMode(activeSwapMode) && tokenIn && tokenOut
+  const thirdPartyTaxBps = onchainTaxMode && tokenIn && tokenOut
     ? resolveThirdPartyPairTaxBps({ tokenIn, tokenOut, tokenInRisk, tokenOutRisk }).buyTaxBps
     : undefined;
   const legacyAutoSlippageState = resolveAutoSlippageState({
@@ -739,8 +742,7 @@ export function SwapPage(props: SwapPageProps) {
     : undefined;
   latestUnifiedDynamicSlippageIdentityRef.current = unifiedDynamicSlippageRequest?.identity ?? '';
   const unifiedDynamicRuntimeActive = Boolean(
-    unifiedRuntime
-    && activeSwapMode === 'unified'
+    unifiedOnchainMode
     && editedSide === 'pay',
   );
   const unifiedDynamicSlippageResolution: UnifiedDynamicSlippageResolution =
@@ -2369,7 +2371,7 @@ export function SwapPage(props: SwapPageProps) {
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
                 slippageAutoFailed={autoSlippageFailed}
-                onchainState={isStandardOnchainSwapMode(activeSwapMode)
+                onchainState={onchainTaxMode
                   ? [
                       editedSide === 'pay',
                       status === 'previewLoading',
