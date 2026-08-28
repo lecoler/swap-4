@@ -15,7 +15,7 @@
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
 - BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan 接管；当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，其他 EVM 链继续使用各自现有
   RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。BSC QuoteFacade
-  当前为 `0x218F46aE2fb0d7B67fBF4e5d4F9543fF2D10e55c`，交易与默认授权 Executor 为
+  当前为 `0x9B3953b04774f4c9ea5827106fA8bF2DD6493783`，交易与默认授权 Executor 为
   `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC`，旧 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
@@ -49,7 +49,7 @@
   当前验证价格约 `7.0873e-6 USD`。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260828-r11`。普通交易及所有 Exact Input 绑定 V15
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260828-r12`。普通交易及所有 Exact Input 绑定 V15
   QuoteFacade、Executor、Spender 与 `30_000_000` 内部 Gas 上限；子母币及四类内盘 Exact Output 绑定独立 V9
   兼容 QuoteFacade、Executor、Spender 与 `8_000_000` 内部 Gas 上限。两通道通过 Profile、地址与缓存身份隔离，
   plan、calldata、allowance 和 Gas 参数不得交叉混用；旧内盘聚合地址只保留在 legacy/test 与历史授权撤销范围。
