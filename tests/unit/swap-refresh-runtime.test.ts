@@ -272,7 +272,7 @@ describe('swap Handler price refresh', () => {
 
   it('does not repeat PriceLens requests while the UI price cache is fresh', async () => {
     const input = buildPriceInput();
-    setCachedPrices(input.tokenPriceKey, { [token.address.toLowerCase()]: 1.23 });
+    setCachedPrices(input.chainId, input.tokenPriceKey, { [token.address.toLowerCase()]: 1.23 });
 
     await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
 
@@ -296,7 +296,7 @@ describe('swap Handler price refresh', () => {
 
   it('does not change the existing Handler price refresh policy on non-Unified EVM chains', async () => {
     const input = { ...buildPriceInput(), chainId: 1 };
-    setCachedPrices(input.tokenPriceKey, { [token.address.toLowerCase()]: 1.23 });
+    setCachedPrices(input.chainId, input.tokenPriceKey, { [token.address.toLowerCase()]: 1.23 });
     getTokenPricesMock.mockResolvedValueOnce({ [token.address.toLowerCase()]: 1.24 });
 
     await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
@@ -323,7 +323,7 @@ describe('swap Handler price refresh', () => {
         },
       },
     } as unknown as SwapRefreshEffectInput;
-    setCachedPrices(input.tokenPriceKey, {
+    setCachedPrices(input.chainId, input.tokenPriceKey, {
       [token.address.toLowerCase()]: 1.23,
       [tokenOut.address.toLowerCase()]: 2.34,
     });

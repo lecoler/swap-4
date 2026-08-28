@@ -32,11 +32,11 @@
   quote 结果、动态滑点和 allowance 状态变化不会重建周期任务。周期报价严格在上一次请求完成后按链间隔继续；
   同一 quote identity 仍有硬有效预览时，后台刷新不显示“报价确认中”，只在首次、身份变化或硬过期时显示加载态。
   V7 测税按币对、账户与 `mainRoute.routeHash` 复用同一进行中请求，周期报价只更新预估数量且 Route 未变时
-  不再取消并重启 Simulator；BSC UI 市价遵守既有 60 秒缓存，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
+  不再取消并重启 Simulator；EVM UI 市价缓存直接复用当前链报价硬有效期，BSC 当前为 12 秒，命中新鲜值时不重复调用 PriceLens 或反写 Route 缓存。
   TokenPriceLens 当前地址为 `0xfF276Fb1452197Bc32c5C7bCe62bd5368cD8C67d`；普通币/热门币两侧同时估值时，前端把当前已验证的
   A→B Unified Route 作为只读 pair spot 输入，Lens 选择更可靠的一侧独立 USD 锚点并推导另一侧，保证两侧市值与当前兑换池状态一致；
   原有 WBNB→Token 独立发现路线仍只用于锚点和价格缓存，pair Route 不会写入价格路线缓存，也不参与交易结算。
-  页面在当前 Route 首次到达时立即用 `routeHash` 隔离的 60 秒内存 key 刷新 pair 估值，先前独立价格缓存不能压住该首轮请求；同一路线的后续周期仍复用缓存。
+  页面在当前 Route 首次到达时立即用 `routeHash` 隔离、与当前链报价硬有效期相同的内存 key 刷新 pair 估值，先前独立价格缓存不能压住该首轮请求；同一路线的后续周期仍复用缓存。
   Pancake V3 `slot0` 已按 BSC
   实际 `uint32 feeProtocol` 解码，无法读取池 spot 时才沿已发现路线使用 0.01/0.1/1 美元低冲击样本逐级重报价。
   子母币现价在没有可复用路线时先按 Token List 的 child router/base hints 独立发现 `WBNB -> child` 路线，

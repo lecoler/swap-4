@@ -80,7 +80,7 @@ export async function executePostTxRefresh(input: {
       input.snapshot.poolKinds,
       buildHandlerPriceContextKey(input.chainId, input.snapshot.priceQuoteResult),
     );
-    setCachedPrices(snapshotPriceKey, nextPrices);
+    setCachedPrices(input.chainId, snapshotPriceKey, nextPrices);
     input.onPrices(nextPrices);
   }
 }

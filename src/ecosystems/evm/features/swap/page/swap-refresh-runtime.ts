@@ -276,7 +276,7 @@ export async function runSwapPriceRefreshRuntime(
       { quoteResult },
     );
     if (control.isStopped() || !Object.keys(nextPrices).length) return;
-    setCachedPrices(cacheKey, nextPrices);
+    setCachedPrices(input.chainId, cacheKey, nextPrices);
     input.setPrices((current) => ({ ...current, ...nextPrices }));
   } catch {
     // USD 价格只用于展示，刷新失败保持当前值，避免扰动交易主流程。

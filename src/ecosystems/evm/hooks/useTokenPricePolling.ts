@@ -71,7 +71,7 @@ export function useTokenPricePolling(options: UseTokenPricePollingOptions): void
         refreshStartRef.current?.();
         const nextPrices = await options.client.getTokenPrices(options.chainId as number, activeTokens, options.poolKinds);
         if (stopped) return;
-        setCachedPrices(priceKey, nextPrices);
+        setCachedPrices(options.chainId as number, priceKey, nextPrices);
         pricesRef.current(nextPrices);
       } catch {
         // USD 价格只用于展示，轮询失败保持静默，避免扰动交易主流程。

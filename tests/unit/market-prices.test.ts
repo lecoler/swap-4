@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildPriceCacheKey, clearPriceCache, getCachedPrices, PRICE_CACHE_TTL_MS, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
+import { buildPriceCacheKey, clearPriceCache, getCachedPrices, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
+import { getQuoteCacheTtlMs } from '../../src/ecosystems/evm/config/quote-lifetime';
 import {
   formatPriceImpactMagnitudeBps,
   getPriceImpactLevel,
@@ -106,10 +107,12 @@ describe('market prices', () => {
     clearPriceCache();
     const key = buildPriceCacheKey('eth', [tokenOut.address, tokenIn.address]);
     const prices = { [tokenIn.address.toLowerCase()]: 1 };
+    const chainId = 56;
+    const ttlMs = getQuoteCacheTtlMs(chainId);
 
-    setCachedPrices(key, prices, 1000);
+    setCachedPrices(chainId, key, prices, 1000);
 
-    expect(getCachedPrices(key, 1000 + PRICE_CACHE_TTL_MS - 1)).toEqual(prices);
-    expect(getCachedPrices(key, 1000 + PRICE_CACHE_TTL_MS + 1)).toBeUndefined();
+    expect(getCachedPrices(key, 1000 + ttlMs - 1)).toEqual(prices);
+    expect(getCachedPrices(key, 1000 + ttlMs)).toBeUndefined();
   });
 });

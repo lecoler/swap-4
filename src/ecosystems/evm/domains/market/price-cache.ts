@@ -1,8 +1,8 @@
-export const PRICE_CACHE_TTL_MS = 60_000;
+import { getQuoteCacheTtlMs } from '../../config/quote-lifetime';
 
 interface PriceCacheEntry {
   prices: Record<string, number>;
-  createdAt: number;
+  expiresAt: number;
 }
 
 const priceCache = new Map<string, PriceCacheEntry>();
@@ -14,16 +14,24 @@ export function buildPriceCacheKey(network: string, addresses: string[]): string
 export function getCachedPrices(key: string, now = Date.now()): Record<string, number> | undefined {
   const entry = priceCache.get(key);
   if (!entry) return undefined;
-  if (now - entry.createdAt > PRICE_CACHE_TTL_MS) {
+  if (now >= entry.expiresAt) {
     priceCache.delete(key);
     return undefined;
   }
   return entry.prices;
 }
 
-export function setCachedPrices(key: string, prices: Record<string, number>, now = Date.now()): void {
+export function setCachedPrices(
+  chainId: number,
+  key: string,
+  prices: Record<string, number>,
+  now = Date.now(),
+): void {
   // USD 价格只用于展示估值和影响预估，缓存不参与真实报价或交易提交。
-  priceCache.set(key, { prices, createdAt: now });
+  priceCache.set(key, {
+    prices,
+    expiresAt: now + getQuoteCacheTtlMs(chainId),
+  });
 }
 
 export function clearPriceCache(): void {
