@@ -57,7 +57,7 @@
 
 | 角色 | 地址 |
 | --- | --- |
-| V15 主通道 QuoteFacade | `0x9B3953b04774f4c9ea5827106fA8bF2DD6493783` |
+| V15 主通道 QuoteFacade | `0x55E361cb18dE37838A2115959F5D2992A73e31e4` |
 | V15 主通道 Executor / Spender | `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC` |
 | V9 Exact Output 兼容通道 QuoteFacade | `0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A` |
 | V9 Exact Output 兼容通道 Executor / Spender | `0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b` |
