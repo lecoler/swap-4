@@ -5,7 +5,7 @@ const DATABASE_NAME = 'w.approvalManagement.v1';
 const DATABASE_VERSION = 1;
 const SNAPSHOT_STORE = 'approval-snapshots';
 const OPEN_TIMEOUT_MS = 1_000;
-export const APPROVAL_CACHE_SCHEMA_VERSION = 1;
+export const APPROVAL_CACHE_SCHEMA_VERSION = 2;
 export const APPROVAL_CACHE_FRESH_TTL_MS = 10 * 60 * 1_000;
 export const APPROVAL_CACHE_MAX_STALE_MS = 24 * 60 * 60 * 1_000;
 

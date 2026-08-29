@@ -2,6 +2,11 @@ import type { Token } from '../../domains/routefi/types';
 import type { ApprovalSpenderDescriptor } from '../../domains/wallet/approval-spender-registry';
 
 export type ApprovalRiskLevel = 'risky' | 'clear' | 'unknown';
+export type ApprovalRiskReasonKind =
+  | 'token-malicious-address'
+  | 'token-malicious-behavior'
+  | 'spender-doubt-list'
+  | 'spender-malicious-behavior';
 export type ApprovalRecordSource = 'builtin' | 'external' | 'both';
 export type ApprovalVerificationStatus = 'pending' | 'ready' | 'zero' | 'failed';
 export type ApprovalScopeFilter = 'all' | 'swap' | 'liquidity';
@@ -13,7 +18,13 @@ export interface ApprovalRecordBase {
   spender: ApprovalSpenderDescriptor;
   source: ApprovalRecordSource;
   risk: ApprovalRiskLevel;
+  riskReasons?: readonly ApprovalRiskReason[];
   approvedAt?: number;
+}
+
+export interface ApprovalRiskReason {
+  kind: ApprovalRiskReasonKind;
+  detail?: string;
 }
 
 export interface ApprovalAllowanceRecord extends ApprovalRecordBase {
@@ -48,13 +59,6 @@ export function buildApprovalRecordKey(
   return `${chainId}:${tokenAddress.toLowerCase()}:${spenderAddress.toLowerCase()}`;
 }
 
-function authoritativeRisk(
-  spender: ApprovalSpenderDescriptor,
-  fallback: ApprovalRiskLevel,
-): ApprovalRiskLevel {
-  return spender.trustLevel === 'musk-official' ? 'clear' : fallback;
-}
-
 export function mergeApprovalRecords(
   builtinRecords: readonly ApprovalAllowanceRecord[],
   externalCandidates: readonly ExternalApprovalCandidate[],
@@ -67,7 +71,10 @@ export function mergeApprovalRecords(
     return {
       ...record,
       source: external ? 'both' : 'builtin',
-      risk: authoritativeRisk(record.spender, external?.risk ?? record.risk),
+      // Only the locally maintained spender registry is authoritative enough to
+      // produce a "safe" label. External clear results remain unknown.
+      risk: 'clear',
+      riskReasons: undefined,
       approvedAt: external?.approvedAt ?? record.approvedAt,
       verificationStatus: 'ready',
     };
@@ -79,6 +86,7 @@ export function mergeApprovalRecords(
     if (verification?.status === 'zero' || verification?.status === 'failed') continue;
     merged.push({
       ...candidate,
+      risk: candidate.risk === 'risky' ? 'risky' : 'unknown',
       allowance: verification?.status === 'ready' ? verification.allowance : undefined,
       verificationStatus: verification?.status ?? 'pending',
     });

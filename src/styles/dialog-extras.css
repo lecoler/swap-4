@@ -2647,6 +2647,31 @@ html[data-theme='dark'] .explorer-link-icon {
   color: var(--muted);
 }
 
+.approval-management-risk-reasons {
+  border-top: 1px solid var(--line);
+  color: var(--danger);
+  display: grid;
+  font-size: 12px;
+  gap: 4px;
+  grid-column: 1 / -1;
+  line-height: 1.45;
+  min-width: 0;
+  padding-top: 10px;
+}
+
+.approval-management-risk-reasons strong {
+  font-size: 12px;
+}
+
+.approval-management-risk-reasons ul {
+  display: grid;
+  gap: 3px;
+  margin: 0;
+  overflow-wrap: break-word;
+  padding-left: 18px;
+  word-break: break-word;
+}
+
 .approval-management-pagination {
   flex: 0 0 auto;
   justify-content: flex-end;

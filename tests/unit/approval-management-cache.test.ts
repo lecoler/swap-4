@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   APPROVAL_CACHE_FRESH_TTL_MS,
   APPROVAL_CACHE_MAX_STALE_MS,
+  APPROVAL_CACHE_SCHEMA_VERSION,
   buildApprovalCacheKey,
   clearApprovalCacheForTests,
   readApprovalCache,
@@ -15,7 +16,7 @@ describe('approval management cache', () => {
   beforeEach(() => clearApprovalCacheForTests());
 
   it('isolates records by schema, chain and wallet', () => {
-    expect(buildApprovalCacheKey(56, account)).toBe(`1:56:${account}`);
+    expect(buildApprovalCacheKey(56, account)).toBe(`${APPROVAL_CACHE_SCHEMA_VERSION}:56:${account}`);
   });
 
   it('distinguishes fresh, stale and expired snapshots', () => {
@@ -33,7 +34,7 @@ describe('approval management cache', () => {
       fetchedAt: 1_000,
       status: 'complete',
       candidates: [],
-      schemaVersion: 1,
+      schemaVersion: APPROVAL_CACHE_SCHEMA_VERSION,
     });
 
     await expect(readApprovalCache(56, account, 1_100)).resolves.toMatchObject({

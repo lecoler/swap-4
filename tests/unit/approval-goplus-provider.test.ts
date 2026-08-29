@@ -22,7 +22,7 @@ function response(code = 1) {
       balance: '1',
       is_open_source: 1,
       malicious_address: 0,
-      malicious_behavior: [],
+      malicious_behavior: [] as string[],
       approved_list: [{
         approved_amount: 'Unlimited',
         approved_contract: spender,
@@ -31,7 +31,7 @@ function response(code = 1) {
           contract_name: 'Unknown Router',
           doubt_list: '1',
           trust_list: '0',
-          malicious_behavior: [],
+          malicious_behavior: [] as string[],
         },
       }],
     }],
@@ -51,6 +51,7 @@ describe('GoPlus approval provider', () => {
     expect(parsed.candidates).toEqual([expect.objectContaining({
       key: `56:${token}:${spender}`,
       risk: 'risky',
+      riskReasons: [{ kind: 'spender-doubt-list' }],
       approvedAt: 1_700_000_000,
       token: expect.objectContaining({ address: token, symbol: 'EXM', decimals: 18 }),
       spender: expect.objectContaining({
@@ -60,6 +61,28 @@ describe('GoPlus approval provider', () => {
       }),
     })]);
     expect(JSON.stringify(parsed)).not.toContain('Unlimited');
+  });
+
+  it('keeps an externally clear approval unknown because only builtin spenders are trusted as safe', () => {
+    const clearResponse = response();
+    clearResponse.result[0].approved_list[0].address_info.doubt_list = '0';
+
+    expect(parseGoPlusApprovalResponse(clearResponse, 56).candidates[0]).toMatchObject({
+      risk: 'unknown',
+      riskReasons: [],
+    });
+  });
+
+  it('preserves sanitized provider risk behavior details for user-facing explanations', () => {
+    const riskyResponse = response();
+    riskyResponse.result[0].malicious_behavior = ['phishing_activities', ' phishing_activities '];
+    riskyResponse.result[0].approved_list[0].address_info.malicious_behavior = ['blacklist_doubt'];
+
+    expect(parseGoPlusApprovalResponse(riskyResponse, 56).candidates[0]?.riskReasons).toEqual([
+      { kind: 'token-malicious-behavior', detail: 'phishing_activities' },
+      { kind: 'spender-doubt-list' },
+      { kind: 'spender-malicious-behavior', detail: 'blacklist_doubt' },
+    ]);
   });
 
   it('accepts partial data but marks it for the generic partial-data warning', () => {

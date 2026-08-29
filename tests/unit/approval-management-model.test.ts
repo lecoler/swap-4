@@ -56,6 +56,21 @@ describe('approval management model', () => {
     ]);
   });
 
+  it('marks every builtin registry spender safe and never promotes an external clear result to safe', () => {
+    const knownBuiltin = {
+      ...builtin,
+      spender: { ...builtin.spender, trustLevel: 'known-protocol' as const },
+      risk: 'unknown' as const,
+    };
+    const clearExternal = { ...external, risk: 'clear' as const };
+
+    expect(mergeApprovalRecords([knownBuiltin], [], new Map())[0]?.risk).toBe('clear');
+    expect(mergeApprovalRecords([], [clearExternal], new Map([[key, {
+      status: 'ready',
+      allowance: 5n,
+    }]]))[0]?.risk).toBe('unknown');
+  });
+
   it('combines scope, search and risk filters without exposing source as a filter', () => {
     expect(filterApprovalRecords([builtin], {
       query: 'ONE',

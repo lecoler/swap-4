@@ -85,8 +85,8 @@
 - 设置中的 EVM 授权管理已拆为独立按需模块；原有内置 Token × spender 扫描在所有链保持运行，Ethereum、
   BSC、Arbitrum One 与 Base 额外合并 GoPlus 授权候选。内置扫描只处理选币余额缓存中 `raw > 0` 的代币并按余额降序排列；零余额或没有可用余额快照的代币不读取 allowance，且不为筛选新增余额查询；
   bytecode 与 allowance RPC 已改为串行节流队列；内置扫描每批发布累计结果，非零授权满 10 项即先展示第一页，剩余数据继续后台读取。第三方数据按链和钱包进入独立 IndexedDB 缓存，列表每页 10 项，
-  allowance 只核验当前页，且 MuskSwap 内置交易 spender 始终标记安全。GoPlus 成功时才显示风险筛选和可跳转的数据
-  来源页脚；浏览器默认请求已修正原生 `fetch` 接收者丢失导致请求前 `Illegal invocation` 的问题，tab 右侧刷新可强制更新第三方数据，局部失败静默保留现有结果。风险筛选使用子 Tab，GoPlus 来源与分页同排；风险改为卡片左上角徽，代币地址支持复制，风险 spender 支持跳转当前链区块浏览器。移动端将 spender、短地址、完整额度和撤销操作分行展示，避免窄屏省略与挤压。
+  allowance 只核验当前页；只有本地 spender 注册表明确收录的地址标记为安全，GoPlus 未报告风险的外部地址统一标记未知，第三方结果不能提升为安全。GoPlus 成功时才显示风险筛选和可跳转的数据
+  来源页脚；浏览器默认请求已修正原生 `fetch` 接收者丢失导致请求前 `Illegal invocation` 的问题，tab 右侧刷新可强制更新第三方数据，局部失败静默保留现有结果。风险筛选使用子 Tab，GoPlus 来源与分页同排；风险改为卡片左上角徽，代币地址支持复制，风险 spender 支持跳转当前链区块浏览器，并在卡片内展示经长度限制和文本清洗后的 GoPlus 风险原因。移动端将 spender、短地址、完整额度、风险原因和撤销操作分行展示，避免窄屏省略与挤压。
 - 2026-08-25 切换当前 r5 QuoteFacade / Executor 后重新运行 BNB→ZUZU 子母币只读样例，
   `quoteChildExactInputV7` 当前直接返回 `CHILD_SPECIAL_OPERATOR_REQUIRED`，因此无法继续构建最终
   Executor `eth_estimateGas`。旧 r3 合约曾出现的 `PlanExecutionFailed`、`NO_CHILD_ROUTE` 仅作为历史

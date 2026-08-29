@@ -63,6 +63,9 @@ function externalCandidate(index: number) {
     },
     source: 'external' as const,
     risk: index === 0 ? 'risky' as const : 'clear' as const,
+    riskReasons: index === 0
+      ? [{ kind: 'spender-malicious-behavior' as const, detail: 'phishing_activities' }]
+      : [],
   };
 }
 
@@ -127,7 +130,13 @@ describe('ApprovalManagementDialog', () => {
 
     fireEvent.click(screen.getByRole('tab', { name: '有风险' }));
     expect(await screen.findByText('EXT0')).toBeTruthy();
+    expect(screen.getByText('风险原因')).toBeTruthy();
+    expect(screen.getByText('授权合约风险：涉及钓鱼活动')).toBeTruthy();
     expect(screen.queryByText('MUSK')).toBeNull();
+
+    fireEvent.click(screen.getByRole('tab', { name: '未知' }));
+    expect(await screen.findByText('EXT1')).toBeTruthy();
+    expect(screen.queryByText('EXT0')).toBeNull();
   });
 
   it('reveals the first full page while the builtin scan continues', async () => {

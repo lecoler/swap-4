@@ -247,7 +247,7 @@ function buildApprovalScanResult(
           spender: item.spender,
           allowance,
           source: 'builtin' as const,
-          risk: item.spender.trustLevel === 'musk-official' ? 'clear' as const : 'unknown' as const,
+          risk: 'clear' as const,
         }]
         : []
     )),

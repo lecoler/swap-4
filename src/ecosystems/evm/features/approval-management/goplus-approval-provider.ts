@@ -3,6 +3,8 @@ import type { Address } from '../../domains/routefi/types';
 import {
   buildApprovalRecordKey,
   type ApprovalRiskLevel,
+  type ApprovalRiskReason,
+  type ApprovalRiskReasonKind,
   type ExternalApprovalCandidate,
 } from './approval-management-model';
 
@@ -12,6 +14,8 @@ const DEFAULT_BASE_URL = 'https://api.gopluslabs.io/api/v2';
 const SUPPORTED_CHAIN_IDS = new Set([1, 56, 42161, 8453]);
 const MAX_EXTERNAL_APPROVALS = 5_000;
 const MAX_LABEL_LENGTH = 80;
+const MAX_RISK_REASON_LENGTH = 160;
+const MAX_RISK_REASONS = 12;
 
 type FetchLike = (input: RequestInfo | URL, init?: RequestInit) => Promise<Response>;
 
@@ -30,14 +34,14 @@ function flag(value: unknown): boolean {
   return value === 1 || value === '1' || value === true;
 }
 
-function text(value: unknown): string | undefined {
+function text(value: unknown, maxLength = MAX_LABEL_LENGTH): string | undefined {
   if (typeof value !== 'string') return undefined;
   const printable = Array.from(value, (character) => {
     const code = character.charCodeAt(0);
     return code <= 31 || code === 127 ? ' ' : character;
   }).join('');
   const normalized = printable.trim().replace(/\s+/g, ' ');
-  return normalized ? normalized.slice(0, MAX_LABEL_LENGTH) : undefined;
+  return normalized ? normalized.slice(0, maxLength) : undefined;
 }
 
 function integer(value: unknown, minimum: number, maximum: number): number | undefined {
@@ -45,17 +49,35 @@ function integer(value: unknown, minimum: number, maximum: number): number | und
   return Number.isInteger(parsed) && parsed >= minimum && parsed <= maximum ? parsed : undefined;
 }
 
-function behaviorRisk(value: unknown): boolean {
-  return Array.isArray(value) && value.some((item) => typeof item === 'string' && item.trim());
+function behaviorReasons(
+  value: unknown,
+  kind: Extract<ApprovalRiskReasonKind, 'token-malicious-behavior' | 'spender-malicious-behavior'>,
+): ApprovalRiskReason[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((item) => {
+    const detail = text(item, MAX_RISK_REASON_LENGTH);
+    return detail ? [{ kind, detail }] : [];
+  });
 }
 
-function resolveRisk(tokenEntry: Record<string, unknown>, addressInfo: Record<string, unknown>): ApprovalRiskLevel {
-  return flag(tokenEntry.malicious_address)
-    || behaviorRisk(tokenEntry.malicious_behavior)
-    || flag(addressInfo.doubt_list)
-    || behaviorRisk(addressInfo.malicious_behavior)
-    ? 'risky'
-    : 'clear';
+function resolveRisk(
+  tokenEntry: Record<string, unknown>,
+  addressInfo: Record<string, unknown>,
+): { risk: ApprovalRiskLevel; riskReasons: ApprovalRiskReason[] } {
+  const reasons: ApprovalRiskReason[] = [
+    ...(flag(tokenEntry.malicious_address) ? [{ kind: 'token-malicious-address' as const }] : []),
+    ...behaviorReasons(tokenEntry.malicious_behavior, 'token-malicious-behavior'),
+    ...(flag(addressInfo.doubt_list) ? [{ kind: 'spender-doubt-list' as const }] : []),
+    ...behaviorReasons(addressInfo.malicious_behavior, 'spender-malicious-behavior'),
+  ];
+  const unique = [...new Map(reasons.map((reason) => [
+    `${reason.kind}:${reason.detail ?? ''}`,
+    reason,
+  ])).values()].slice(0, MAX_RISK_REASONS);
+  return {
+    risk: unique.length ? 'risky' : 'unknown',
+    riskReasons: unique,
+  };
 }
 
 function normalizeCandidate(
@@ -79,6 +101,7 @@ function normalizeCandidate(
   const name = text(tokenEntry.token_name);
   const label = text(addressInfo.tag) ?? text(addressInfo.contract_name);
   const approvedAt = integer(approvalEntry.approved_time, 0, Number.MAX_SAFE_INTEGER);
+  const riskEvidence = resolveRisk(tokenEntry, addressInfo);
   return {
     key: buildApprovalRecordKey(chainId, tokenAddress, spenderAddress),
     token: {
@@ -97,7 +120,7 @@ function normalizeCandidate(
       roles: [],
     },
     source: 'external',
-    risk: resolveRisk(tokenEntry, addressInfo),
+    ...riskEvidence,
     approvedAt,
   };
 }
@@ -128,7 +151,12 @@ export function parseGoPlusApprovalResponse(
       const existing = candidates.get(candidate.key);
       candidates.set(candidate.key, existing ? {
         ...existing,
-        risk: existing.risk === 'risky' || candidate.risk === 'risky' ? 'risky' : 'clear',
+        risk: existing.risk === 'risky' || candidate.risk === 'risky' ? 'risky' : 'unknown',
+        riskReasons: [...new Map([
+          ...(existing.riskReasons ?? []),
+          ...(candidate.riskReasons ?? []),
+        ].map((reason) => [`${reason.kind}:${reason.detail ?? ''}`, reason])).values()]
+          .slice(0, MAX_RISK_REASONS),
         approvedAt: Math.max(existing.approvedAt ?? 0, candidate.approvedAt ?? 0) || undefined,
         spender: existing.spender.label ? existing.spender : candidate.spender,
       } : candidate);

@@ -22,6 +22,7 @@ import {
   mergeApprovalRecords,
   type ApprovalDisplayRecord,
   type ApprovalRiskFilter,
+  type ApprovalRiskReason,
   type ApprovalScopeFilter,
   type ExternalApprovalCandidate,
   type ExternalApprovalVerification,
@@ -71,6 +72,51 @@ function riskLabel(risk: ApprovalDisplayRecord['risk']): string {
 
 function riskFilterLabel(risk: ApprovalRiskFilter): string {
   return risk === 'all' ? t('All') : riskLabel(risk);
+}
+
+function localizedGoPlusRiskDetail(detail: string | undefined): string {
+  switch (detail?.trim().toLowerCase()) {
+    case 'honeypot_related_address':
+      return t('Honeypot-related address');
+    case 'phishing_activities':
+      return t('Phishing-related activity');
+    case 'blacklist_doubt':
+      return t('Suspected blacklist involvement');
+    default:
+      return detail ?? t('Unknown');
+  }
+}
+
+function riskReasonLabel(reason: ApprovalRiskReason): string {
+  switch (reason.kind) {
+    case 'token-malicious-address':
+      return t('Token address was flagged as malicious.');
+    case 'spender-doubt-list':
+      return t('Spender address was flagged as suspicious.');
+    case 'token-malicious-behavior':
+      return t('Token risk: {{reason}}', {
+        reason: localizedGoPlusRiskDetail(reason.detail),
+      });
+    case 'spender-malicious-behavior':
+      return t('Spender risk: {{reason}}', {
+        reason: localizedGoPlusRiskDetail(reason.detail),
+      });
+  }
+}
+
+function ApprovalRiskReasons({ record }: { record: ApprovalDisplayRecord }) {
+  if (record.risk !== 'risky') return null;
+  const reasons = record.riskReasons?.length
+    ? record.riskReasons.map(riskReasonLabel)
+    : [t('The risk provider marked this approval as risky but did not provide a specific reason.')];
+  return (
+    <div class="approval-management-risk-reasons">
+      <strong>{t('Risk reasons')}</strong>
+      <ul>
+        {reasons.map((reason) => <li key={reason}>{reason}</li>)}
+      </ul>
+    </div>
+  );
 }
 
 const EMPTY_RESULT: ApprovalScanResult = {
@@ -546,6 +592,7 @@ export function ApprovalManagementDialog(props: ApprovalManagementDialogProps) {
                 </Button>
               </div>
             </div>
+            <ApprovalRiskReasons record={record} />
           </article>
         ))}
       </div>
