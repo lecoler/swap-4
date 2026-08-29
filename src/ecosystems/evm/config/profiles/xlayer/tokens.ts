@@ -2,8 +2,10 @@ import { ZERO_ADDRESS } from '../../chain-addresses';
 import type { EvmTokenProfile } from '../../chain-registration';
 import {
   X_LAYER_CHAIN_ID,
+  X_LAYER_USDC_ADDRESS,
   X_LAYER_USDT0_ADDRESS,
   X_LAYER_USDT_ADDRESS,
+  X_LAYER_WETH_ADDRESS,
   X_LAYER_WOKB_ADDRESS,
 } from './addresses';
 
@@ -44,4 +46,8 @@ export const X_LAYER_TOKEN_PROFILE = {
     },
   ],
   defaultTokenOutAddress: X_LAYER_USDT_ADDRESS,
+  tokenAssets: {
+    [X_LAYER_USDC_ADDRESS.toLowerCase()]: { label: 'USDC', src: '/assets/shared/usdc.webp' },
+    [X_LAYER_WETH_ADDRESS.toLowerCase()]: { label: 'WETH', src: '/assets/shared/weth.png' },
+  },
 } as const satisfies EvmTokenProfile<typeof X_LAYER_CHAIN_ID>;

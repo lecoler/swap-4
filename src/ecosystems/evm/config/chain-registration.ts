@@ -1,4 +1,5 @@
 import type { EvmChainDescriptor, SelectableEvmChainId } from '../../../config/evm-chains';
+import type { AssetInfo } from '../../../shared/assets/asset-manifest';
 import type { Token } from '../domains/routefi/types';
 import type { GasSpeedPreset } from '../domains/wallet/gas-speed';
 import type { LiquidityDexConfig } from '../features/liquidity/types';
@@ -59,6 +60,7 @@ export interface EvmTokenProfile<TChainId extends number = number> {
   readonly chainId: TChainId;
   readonly commonTokens: readonly Token[];
   readonly defaultTokenOutAddress: `0x${string}`;
+  readonly tokenAssets?: Readonly<Record<string, AssetInfo>>;
 }
 
 export interface EvmRouteFiProfile<TChainId extends number = number> {

@@ -2534,7 +2534,10 @@ describe('SwapPage quote timing', () => {
     expect(tokenBalancePrefetchRuntimeMock.prefetch).toHaveBeenCalledWith(expect.objectContaining({
       owner: wallet.account,
       force: true,
-      tokens: [bnb, usdt],
+      tokens: expect.arrayContaining([
+        expect.objectContaining({ address: bnb.address }),
+        expect.objectContaining({ address: usdt.address }),
+      ]),
     }));
   });
 

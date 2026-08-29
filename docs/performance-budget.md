@@ -1,16 +1,17 @@
 # W 性能预算
 
-更新时间：2026-08-26
+更新时间：2026-08-29
 
 本文档只保留最近一次可复现构建基线、稳定预算和回归方法。逐次优化过程与旧 chunk 数据不再长期保存。
 
 ## 当前构建基线
 
-2026-08-26 对生产候选构建执行 Bundle 报告，Vite 7.3.6 共转换 1168 个模块。
+2026-08-29 对生产候选构建执行 Bundle 报告，Vite 7.3.6 共转换 1175 个模块。
 Swap 页面把 Banner/榜单状态、懒加载注册表与纯刷新资格规则拆出编排入口；Profile、ABI、RPC、
 Route cache、后台 seed 和提交实现继续保持后置 runtime。Unified V7 生产 ABI 只保留当前调用的
 9 个询价方法和 2 个交易方法，共享 tuple 组件；完整参考 ABI 仅保存在 `docs/references`，并由
-结构回归测试保护方法签名、字段顺序和类型。选币弹层外壳仍同步存在以保证首次点击立即落位；
+结构回归测试保护方法签名、字段顺序和类型。代币头像索引已归入对应链的 Token Profile，
+非当前链不再随共享头像解析器进入静态图；选币弹层外壳仍同步存在以保证首次点击立即落位；
 排行榜购买、交易历史、Token Selector 内容/排序及代币导入解析仍只在对应交互发生时加载。所有 Bundle 数据由
 `scripts/report-bundle-budget.mjs` 按原始 gzip bytes 生成，KiB 使用
 `bytes / 1024`；硬门禁直接比较整数 bytes。
@@ -23,16 +24,17 @@ Route cache、后台 seed 和提交实现继续保持后置 runtime。Unified V7
 | `App-*.js` | 8,964B / 8.75KiB | App 壳只包含七条已接入 EVM 链的最小 descriptor、同步注入提示和异步探测入口；EVM 壳层与路由 bootstrap 由同一启动函数并发发起，App 仍不静态引用生态实现 |
 | `App` 静态闭包 | 16,812B / 16.42KiB | 3 个 chunk，`<1KiB` chunk 为 0 |
 | `injected-network-monitor-*.js` | 1,787B / 1.75KiB | 首轮异步加载并承载 1500ms 注入轮询、EIP-6963 观察及无授权网络探测；不进入 App/Solana 静态闭包 |
-| `index-*.css` | 11,701B / 11.43KiB | 满足 11.5KiB 硬门禁；榜单与交易记录的 reduced-motion 骨架规则已回收到各自异步 CSS，交易记录使用独立 keyframe，不再依赖榜单样式先加载 |
+| `index-*.css` | 10,938B / 10.68KiB | 满足 11.5KiB 硬门禁；交易详情与 Tooltip 样式已从首屏 CSS 拆到对应异步入口，榜单与交易记录的 reduced-motion 骨架规则继续由各自异步 CSS 持有 |
 | `token-ranking-feature-*.css` | 2,744B / 2.68KiB | 包含榜单基础样式、刷新按钮、reduced-motion 规则与完整响应式覆盖，只在榜单 feature 加载后请求 |
 | `SiteFooter-*.js/css` | 1,595B / 1.56KiB；1,103B / 1.08KiB | EVM 主内容 ready 后 1600ms、Solana 主内容 ready 后 2000ms delayed idle 再加载；两条壳层都预留 80/84px 高度。版本文件只在首次节点详情意图时请求，不进入首屏网络瀑布 |
-| `dialog-extras-*.css` | 7,520B / 7.34KiB | 包含授权管理风险角徽、窄屏分行卡片及图表、钱包详情等非首屏移动布局并保持异步加载；设置中的交易速度和滑点上限容器均不再绘制外层阴影，选币壳首帧几何已移到基础 CSS，整体仍低于 8KiB 建议值 |
+| `dialog-extras-*.css` | 6,650B / 6.49KiB | 删除已无调用方的旧网络、链筛选和 Token Dialog 样式；保留授权管理风险角徽、窄屏分行卡片、图表和钱包详情等非首屏布局，整体低于 8KiB 建议值 |
+| `swap-trade-details-*.css` / `QuoteDetails-*.css` | 1,609B / 1.57KiB；612B / 0.60KiB | 共享交易详情与 EVM 税率详情随详情组件按需加载；Solana 交易详情不再为这部分样式额外加载完整 `dialog-extras` |
 | `announcement-feature-*.js` | 4,304B / 4.20KiB | 公告数据、控制器与弹层保持一个后置业务分组，并复用共享 IndexedDB 缓存 chunk；两者均不进入首屏静态闭包 |
 | `persistent-cache-*.js` | 2,434B / 2.38KiB | Token List、榜单和公告共用的 IndexedDB 读写、旧 localStorage 迁移与按需配额恢复；只在后置静态数据路径加载 |
 | `announcement-feature-*.css` | 789B / 0.77KiB | 时间线业务样式随公告 feature 异步加载；中央固定高度与淡入由 BaseDialog 统一控制，标题竖线仍使用固定物理间距，长内容复用共享 body 滚动 |
 | `evm-route-bootstrap-*.js` | 1,624B / 1.59KiB | 与 `EvmShell` 同时开始，直接发起当前路由页面和当前链 Feature Profile；提示性预加载只取页面，不猜测链 Profile |
 | `EvmShell-*.js` | 6,681B / 6.52KiB | 路由 bootstrap 完成后把已加载组件注入壳层缓存，首次 render 不出现第二段路由 Loading |
-| `EvmShell` 静态闭包 | 31,063B / 30.33KiB | 12 个 chunk、其中 6 个小于 1KiB；初始 Swap 路由整体静态闭包另见下表，仍不含 viem/Multicall |
+| `EvmShell` 静态闭包 | 31,305B / 30.57KiB | 13 个 chunk、其中 7 个小于 1KiB；初始 Swap 路由整体静态闭包另见下表，仍不含 viem/Multicall |
 | `rpc-startup-runtime-*.js` | 4,565B / 4.46KiB | RPC 配置、健康状态、选点器与启动协调器合并为一个请求；quick 最多探测2个节点，品牌 Loading 等待完成或1400ms截止 |
 | `banner-feature-*.js` | 1,327B / 1.30KiB | Banner view、轻量 Manifest/Banner client 与共享请求协调器合并为一个请求；由 Swap 核心按需加载，不进入品牌 Loading 静态图，也不携带 token list/榜单 schema |
 | `token-resource-*.js` | 3,385B / 3.31KiB | Token List/榜单下载、hash、schema、内存回退与 IndexedDB 协调只在对应的后置任务或用户意图下加载；缓存读取与 Manifest 请求并行启动 |
@@ -43,8 +45,8 @@ Route cache、后台 seed 和提交实现继续保持后置 runtime。Unified V7
 | `evm-viem-*.js` | 41,916B / 40.93KiB | `createClient` 配合独立 action，不进入无钱包首屏；报价关键路径不再在浏览器中解析固定 ABI 字符串 |
 | `evm-crypto-*.js` | 19,154B / 18.71KiB | Noble crypto 共享 vendor；viem 与已授权 Solana SDK 路径均可能按需复用，不作为 EVM 业务 runtime 泄漏判据 |
 | viem + crypto 组合 | 61,070B / 59.64KiB | 2 个 vendor chunk；完整 viem 静态闭包（含共享 chunk）为 67,596B / 66.01KiB |
-| `SolanaShell-*.js` | 14,833B / 14.49KiB | 低于 18KiB 硬门禁；报价和 Mint Program 检测保持交互后 chunk，Footer 不随壳层立即请求 |
-| `SolanaShell` 静态闭包 | 38,517B / 37.61KiB | 金额输入新增同步字符校验与代币精度清洗后仍低于 38,600B 硬门禁；缓存实现、Selector 业务内容、SDK 和全局刷新调度器均未回流 |
+| `SolanaShell-*.js` | 14,910B / 14.56KiB | 低于 18KiB 硬门禁；报价和 Mint Program 检测保持交互后 chunk，Footer 不随壳层立即请求 |
+| `SolanaShell` 静态闭包 | 38,578B / 37.67KiB | 仍低于 38,600B 硬门禁；交易详情只依赖共享详情样式，不再重复加载完整弹层样式，缓存实现、Selector 业务内容、SDK 和全局刷新调度器均未回流 |
 | Buffer shim 异步 runtime | 8,763B / 8.56KiB | 仅在 Solana SDK 模块加载前安装，不进入无连接 Swap 首屏 |
 | `index.browser.esm-*.js` | 53,810B / 52.55KiB | Solana SDK 异步 runtime；仅在钱包恢复、余额或提交路径加载 |
 
@@ -78,8 +80,8 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 | `LiquidityPage-*.js` | 12,700B / 12.40KiB | 页面静态入口不再携带授权、交易提交、通知与历史写入实现；七条可选 EVM 链继续复用通用 V2/V3 Adapter，并受 15KiB 构建硬门禁保护 |
 | `liquidity-action-runtime-*.js` | 3,469B / 3.39KiB | 仅在添加、移除、领取或销毁提交时加载；新增/追加成功后的 receipt 确认与管理页签刷新保留在该按需 runtime，V3 新池初始化编码和完整链上错误字典继续保持更深一层按需 |
 | `liquidity-onchain-error-*.js` | 915B / 0.89KiB | 只在流动性写入失败时加载，不进入页面浏览与查询路径 |
-| `SwapPage-*.js` | 25,164B / 24.57KiB | 低于 25,600B（25KiB）严格上限；Banner/榜单状态及懒加载注册已拆到明确模块，Profile、Q/A、ABI、RPC、Route cache、allowance 与提交 runtime 继续异步，不含 viem/Multicall |
-| `SwapPage` 静态闭包 | 71,035B / 69.37KiB | 31 个 chunk、其中 20 个小于 1KiB；当前链 Profile 继续动态加载，不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化/聚合 RPC/cache/提交实现或其他链策略模块 |
+| `SwapPage-*.js` | 25,544B / 24.95KiB | 低于 25,600B（25KiB）严格上限；异步 CSS 依赖表带来少量入口波动，Profile、Q/A、ABI、RPC、Route cache、allowance 与提交 runtime 继续异步，不含 viem/Multicall |
+| `SwapPage` 静态闭包 | 70,252B / 68.61KiB | 31 个 chunk、其中 20 个小于 1KiB；按链头像映射不再进入共享 Handler/价格上下文，较本轮优化前减少 1,578B gzip；不包含 viem/Multicall、授权管理扫描/撤销 runtime、BSC 内盘初始化/聚合 RPC/cache/提交实现或其他链策略模块 |
 | `swap-refresh-runtime-*.js` | 7,383B / 7.21KiB | 刷新资格、展示 loading 和 legacy 内盘资格已拆为无副作用策略模块；成功报价静态闭包仍不包含完整 RouteFi 错误解释，只在失败路径动态加载 |
 | `TokenSelector-*.js` | 3,631B / 3.55KiB | 选择器内容仍在首次打开后异步加载；导入操作等待显式持久化结果，失败时保留弹层并展示原因 |
 | `ManageTokensDialog-*.js` | 700B / 0.68KiB | 管理内容保持异步，并在选择器 ready 后预取；选择/管理切换复用同一个 panel/body DOM，不触发第二次入场动画或滚动锁交接 |
@@ -100,11 +102,11 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 | `dialog-extras` CSS | 建议 `<= 8KB gzip` |
 | 单个异步弹层 | `<= 10KB gzip` |
 | 普通异步业务页 | `<= 15KiB gzip`；`LiquidityPage` 已纳入硬门禁 |
-| `SwapPage` 核心入口 | `25,600B`（`25KiB`）严格上限；当前 25,164B / 24.57KiB。新增预算只承载内盘聚合与 BSC Unified V7 的 intent/key/门禁/本地保护等轻量接线；实际 Q/A、ABI、RPC、缓存、allowance 和提交构造仍为独立后置 chunk |
+| `SwapPage` 核心入口 | `25,600B`（`25KiB`）严格上限；当前 25,544B / 24.95KiB。新增预算只承载内盘聚合与 BSC Unified V7 的 intent/key/门禁/本地保护等轻量接线；实际 Q/A、ABI、RPC、缓存、allowance 和提交构造仍为独立后置 chunk |
 | `evm-viem` | 建议 `<= 90KiB gzip`，前提是不进入首屏 |
 | viem + crypto 组合 | 当前基线 `59.64KiB gzip`，受 `<= 75KiB` 构建硬门禁保护 |
 | `SolanaShell` 核心入口 | 硬上限 `18KB gzip`，静态图禁止 Solana SDK、余额和提交 runtime |
-| `SolanaShell` 传递静态图 | 硬上限 `38,600B gzip`；当前 38,517B，新增预算只承载同步金额字符校验与代币精度清洗，仍禁止缓存实现、Selector 业务内容、SDK 或全局刷新调度器回流 |
+| `SolanaShell` 传递静态图 | 硬上限 `38,600B gzip`；当前 38,578B，新增预算只承载同步金额字符校验与代币精度清洗，仍禁止缓存实现、Selector 业务内容、SDK 或全局刷新调度器回流 |
 | Solana SDK 异步 runtime | 建议 `<= 60KB gzip`，前提是不进入无连接 Swap 首屏 |
 | 首屏关键图片 | 建议合计 `<= 35KB` |
 | Solana 常用代币图 | 硬上限合计 `24KB`；最大展示 48px，源图按 2x 像素密度收敛 |
@@ -115,18 +117,23 @@ resource、console error 或横向溢出。该单样本只验证本次加载边�
 
 `pnpm run report:evm-runtime-experiments` 通过 Vite programmatic build 比较
 `unified`、`auto`、`codec-client` 三种策略，并报告 Swap Core、Seed Quote、
-余额、allowance、提交路径的静态闭包。2026-08-26 最新结果如下：
+余额、allowance、提交路径的静态闭包。2026-08-29 最新结果如下：
 
 | 策略 | vendor gzip/请求 | Swap Core gzip/请求 | Seed Quote gzip/请求 | 余额 gzip/请求 | allowance gzip/请求 | 提交 gzip/请求 |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
-| `unified` | 61,104B / 2 | 71,035B / 31 | 152,377B / 50 | 92,919B / 17 | 109,033B / 28 | 176,093B / 62 |
-| `auto` | 76,030B / 16 | 71,249B / 31 | 153,177B / 54 | 93,321B / 21 | 109,924B / 33 | 179,044B / 68 |
-| `codec-client` | 62,246B / 3 | 71,392B / 32 | 154,055B / 52 | 94,396B / 19 | 110,578B / 30 | 177,870B / 64 |
+| `unified` | 61,104B / 2 | 70,252B / 31 | 152,395B / 50 | 92,896B / 17 | 107,814B / 28 | 178,317B / 63 |
+| `auto` | 76,491B / 16 | 70,470B / 31 | 153,208B / 54 | 93,314B / 21 | 108,745B / 33 | 181,271B / 69 |
+| `codec-client` | 62,246B / 3 | 70,612B / 32 | 154,086B / 52 | 94,376B / 19 | 109,377B / 30 | 180,113B / 65 |
 
 三种方案重复模块数均为 0。生产继续使用 `unified`：它在全部五条业务闭包中
 保持最低字节或最低请求组合。通用 UI 与 Handler context 不做手工分组；七条链的
 轻量 Profile 继续使用单链 `evm-profile-*` chunk，Registration 与同链 Profile
 并发起步，交易记录路由不加载 Profile，其他链 Profile 不交叉加载。
+
+本轮评估过把钱包资产添加、Gas 速度和批量交易设置 Hook 从 `SwapPage` 延后加载，
+但这些状态同时参与交易准备、提交参数和设置弹层，异步化会引入首次点击竞态，未进入改动。
+完整合约错误字典本身已只在报价失败或提交失败路径加载，继续保留可读的 selector 映射，
+不为压缩少量后置字节改写为更难审查的数据结构。
 
 本轮还验证并撤回了两类候选方案：按路由拆分 EVM bootstrap 会使 App 增加约 686B、
 Solana 静态闭包增加约 674B，并让现有硬门禁失效，而当次 BSC Fast 4G 样本只观察到约
@@ -175,6 +182,7 @@ Solana 静态闭包增加约 674B，并让现有硬门禁失效，而当次 BSC 
 - Solana 周期报价与价格刷新在用户输入金额后才动态加载全局刷新调度器；首屏 delayed-idle hook 保持独立轻量实现，避免把完整调度器带入静态图。
 - RouteFi 提交跟踪实现独立异步分包，不再把 allowance/批量交易 runtime 静态带入 `SwapPage`。
 - `dialog-extras.css` 和交易记录 CSS 只由对应异步 UI/路由入口加载；Liquidity 页面及 CSS 不进入 Swap 首屏。
+- 交易详情基础样式由 EVM/Solana 共用的 `swap-trade-details.css` 按需加载，EVM 税率详情和 Tooltip 各自保留小型异步 CSS；链级代币头像只由已加载 Token Profile 提供，禁止恢复包含全部链地址的共享静态头像表。
 - 非英文语言包按 app/evm/solana/liquidity 模块直接动态加载，不经过二级 loader 请求；英文不维护语言包。EVM 再分为品牌阶段必需的核心文案和主内容 ready 后 delayed idle 安装的 deferred 文案；首个 `/liquidity` 路由仍在品牌阶段并行加载 Liquidity 补充包。严格构建门禁禁止重新生成 `locale-module-loaders` 碎片 chunk。
 - RouteFi final quote、提交、Handler tax、selection orchestrator、swap refresh、quote registry、内盘 ABI/交易构造和 native-wrap final quote 按真实调用路径动态加载。Base/Ethereum/Arbitrum/Robinhood 使用独立 RouteFi-only selection，只读取交易对余额和缺失 metadata，不加载 BSC pool capability；BSC 才加载通用 pool selection 与内盘 capability。成功 Seed Quote 使用轻量 bytes32 reason 解码，不把完整 Solidity/custom-error 字典带入后台预热；完整错误解析只在失败或提交路径加载。
 - 无已保存钱包冷启动不做 gas 读取；EVM quick selection 只验证健康顺序前2个 endpoint，并与 EvmShell 下载并行，品牌 Loading 同时等待两者且最多等待1400ms。Swap 的完整测速等待活动 Banner 加载/失败/确认不存在后至少 2800ms 再进入后台 idle，Banner 未 settled 时仍由8秒兜底；若此时存在报价关键窗口则等待窗口结束后重新计算 2800ms 最小延迟。每个 endpoint 只做4次按链级间隔排期的单项 `eth_blockNumber`，不得发送运行时 `eth_chainId` 或能力探测 Batch。
