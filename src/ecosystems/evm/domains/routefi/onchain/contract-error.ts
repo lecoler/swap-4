@@ -222,7 +222,7 @@ const HASHED_QUOTE_REASONS: Record<string, string> = {
     'PROVEN_BELOW_FLOOR',
 };
 
-const UNIFIED_V21_QUOTE_REASON_MESSAGES = {
+const UNIFIED_V7_QUOTE_REASON_MESSAGES = {
   BAD_REQUEST: 'The request parameters, explicit route, cached plan, or call mode are invalid.',
   TOKEN_BLOCKED: 'The input or output token is blocked by TokenSafetyRegistry.',
   NO_EXECUTABLE_ROUTE: 'The successful on-chain search did not produce an executable route.',
@@ -525,9 +525,9 @@ function getMessageKey(code: string): string | undefined {
   return undefined;
 }
 
-function getUnifiedV21QuoteMessageKey(code: string): string | undefined {
-  return code in UNIFIED_V21_QUOTE_REASON_MESSAGES
-    ? UNIFIED_V21_QUOTE_REASON_MESSAGES[code as keyof typeof UNIFIED_V21_QUOTE_REASON_MESSAGES]
+function getUnifiedV7QuoteMessageKey(code: string): string | undefined {
+  return code in UNIFIED_V7_QUOTE_REASON_MESSAGES
+    ? UNIFIED_V7_QUOTE_REASON_MESSAGES[code as keyof typeof UNIFIED_V7_QUOTE_REASON_MESSAGES]
     : undefined;
 }
 
@@ -561,12 +561,12 @@ export function decodeRouteFiContractReason(reason?: string): string | undefined
   const candidate = decodedAscii ?? trimmed;
   if (HEX_DATA_PATTERN.test(candidate)) return undefined;
   const code = normalizeRouteFiContractReason(candidate);
-  return getUnifiedV21QuoteMessageKey(code) || getMessageKey(code) ? code : undefined;
+  return getUnifiedV7QuoteMessageKey(code) || getMessageKey(code) ? code : undefined;
 }
 
 function resolveKnownReason(
   reason: string,
-  preferUnifiedV21QuoteMessage = false,
+  preferUnifiedV7QuoteMessage = false,
 ): RouteFiContractErrorResolution | undefined {
   const sanitized = sanitizeReason(reason);
   if (!sanitized) return undefined;
@@ -624,9 +624,9 @@ function resolveKnownReason(
   const withoutDexPrefix = sanitized.replace(/^(?:Pancake|UniswapV2Router):\s*/i, '');
   const decoded = decodeRouteFiContractReason(withoutDexPrefix);
   if (!decoded) return undefined;
-  const messageKey = !preferUnifiedV21QuoteMessage || ADAPTER_PREFIX_PATTERN.test(withoutDexPrefix)
+  const messageKey = !preferUnifiedV7QuoteMessage || ADAPTER_PREFIX_PATTERN.test(withoutDexPrefix)
     ? getMessageKey(decoded)
-    : getUnifiedV21QuoteMessageKey(decoded) ?? getMessageKey(decoded);
+    : getUnifiedV7QuoteMessageKey(decoded) ?? getMessageKey(decoded);
   return messageKey ? makeResolution(decoded, messageKey, sanitized) : undefined;
 }
 

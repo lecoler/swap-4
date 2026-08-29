@@ -1,22 +1,22 @@
 # BSC Unified Single Plan V7 ABI / 当前部署参考
 
-更新时间：2026-08-29
+更新时间：2026-08-30
 
 本目录保存 BSC Mainnet（Chain ID `56`）当前部署接入所需、已经从外部临时交接材料中提取并纳入版本控制的
 原始技术事实。临时交接目录可随时删除；计划、代码、测试、构建和发布不得引用或导入其中的文件。
-当前部署使用本目录归档的 V21 接口事实；合约函数名和 tuple schema 使用 V7 命名，因此项目领域目录和 ABI 适配器仍命名为
+当前部署使用本目录归档的 V22 接口事实；合约函数名和 tuple schema 使用 V7 命名，因此项目领域目录和 ABI 适配器仍命名为
 `single-plan-v7`，不代表继续使用旧部署。
 
 ## 合约身份
 
 | 角色 | 已验证地址 |
 | --- | --- |
-| V21 QuoteFacade | `0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd` |
-| V21 Executor / approve spender | `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC` |
+| V22 QuoteFacade | `0xEB001A1A5C4209140242Eb2C5837AAe2e40e7625` |
+| V22 Executor / approve spender | `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC` |
 
 上述地址由合约方提供，用户已完成链上确认，项目完成 EIP-55 语法校验。项目继续通过只读报价与最终 `eth_estimateGas`
 验证接口行为，这不构成部署、授权或链上写入许可。普通交易、子母币与四类内盘的 Exact Input / Exact Output
-统一使用上述 V21 QuoteFacade、Executor 与 approve spender，不再切换旧 V9 Exact Output 兼容通道。
+统一使用上述 V22 QuoteFacade、Executor 与 approve spender，不再切换旧 Profile 或 V9 Exact Output 兼容通道。
 
 ## 已提取文件
 
@@ -24,25 +24,30 @@
 | --- | --- | --- |
 | `abis/RouteFiBscSinglePlanQuoteFacadeV7.json` | `caa99169c618c80f19479d005fbce8ccbcc26ca114195f2a45d039e90b24b502` | 报价 ABI 原始参考 |
 | `abis/RouteFiBscSinglePlanExecutorV7.json` | `0dec4b0c1ce4d3d76bf279b15c63c2d51aecceef69b5a0911e30ea07ed384009` | 交易 ABI 原始参考 |
-| `bsc-single-plan-v7-errors.zh-CN.json` | `2c2eedf5b97523577d035ef87057371ed33a9f94f7ec0c048797862dce5b5654` | 当前 reason/custom error 审查参考 |
+| `bsc-single-plan-v7-errors.zh-CN.json` | `37f2c68ffcd2b9220c5b71fc3fbbefaed4201963e7d3eeb6f3259403cf2e2d1d` | 当前 reason/custom error 审查参考 |
 
 这些文件只描述合约接口和错误事实，不决定项目产品行为。当前业务规则、缓存、钱包门禁、滑点、回退和辅助
-合约边界以当前升级计划及用户审核为准。
+合约边界以当前升级计划及用户审核为准。V22 原始错误参考中保留的 `DARK_DEPLOYED` / `FRONTEND_SWITCH_NOT_AUTHORIZED`
+是资料包生成时的交接状态；本次用户已明确授权切换，因此它不覆盖当前 Profile 配置。
 
 当前 QuoteFacade ABI 直接包含 `quoteInternalExactOutputV7(ExactOutputRequestV7, Route)`，selector 为
 `0x5eb4eebe`，返回结构与 `quoteBestExactOutputV7` 一致；生产 ABI 不再运行时合成该方法。协议枚举 `0..7`、
 四类内盘 venue key、子母币 Router、内盘 Adapter、函数 selector 和 Executor ABI 均已与当前项目核对；项目原先
-缺少的具名 `INTERNAL_MARKET = 7` 已补齐。V21 ABI 与项目既有最小生产 ABI 一致，因此本次不增加无调用方的方法；
-QuoteFacade/Executor 顶层自定义错误、`PlanExecutionFailed` 子选择器、V21 `bytes32` 业务 reason 以及
+缺少的具名 `INTERNAL_MARKET = 7` 已补齐。V22 ABI 与项目既有最小生产 ABI 逐字节一致，因此本次不增加无调用方的方法；
+QuoteFacade/Executor 顶层自定义错误、`PlanExecutionFailed` 子选择器、V22 `bytes32` 业务 reason 以及
 `ONCHAIN_*`/`INTERNAL:` 字符串回滚前缀已提取到正式错误解析器。直接 QuoteFacade `eth_call` 的模拟上限统一为
 `55_000_000`，Executor plan 内部执行尝试上限统一为 `30_000_000`；二者都不是钱包最终交易的外层 `gasLimit`，
 外层 Gas 仍以最终交易参数单次预估为准。FourMeme、OpenFour、Flap、Cheese 四类 fixture 继续用于只读门禁。
 
 错误资料接入只提取面向用户的 `message` 语义，并通过项目 i18n 英文键覆盖简体中文、繁体中文、日文和韩文；
 资料中的 `action` 与 `retryableWithoutChange` 不进入运行时错误模型，也不触发前端自动操作或重试。
-已知 `Error(string)` / `0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee` 与
-`InsufficientOutput` / `0x68f23cf9e6c110c7989d7cda25eedf26c6cef5b680d0c2aa18197f7e7b783d0a`
-证据组合固定转换为面向用户的执行失败与最低保护值提示，不再向界面暴露内部 selector、failure hash 或协议细节。
+`Error(string)` 与 `InsufficientOutput` 子选择器固定转换为面向用户的执行失败与最低保护值提示，不依赖
+特定 failure hash，也不向界面暴露内部 selector、failure hash 或协议细节。
+
+V22 的新增行为位于链上寻路实现：普通报价会把受支持的端点直连池纳入候选板，但不强制直连获胜；Exact Input
+继续选择最大预期输出，Exact Output 继续选择最小所需输入。前端不得插入中间币、硬编码池或重复扣除计划内已包含的
+`80 bps` 费用。V22 没有新增公开方法、tuple 字段、协议枚举、behavior flag 或错误选择器，因此生产 ABI、编码器和
+用户错误文案无需扩张；只需原子切换 QuoteFacade 与 Profile/cache 身份。
 
 ## 使用边界
 

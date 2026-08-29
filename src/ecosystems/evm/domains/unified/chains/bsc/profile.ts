@@ -1,7 +1,7 @@
 import type { Address } from '../../../routefi/types';
 import type { EvmUnifiedSwapProfile } from '../../../../config/chain-registration';
 
-export type BscUnifiedV7DeploymentLaneId = 'primary-v21';
+export type BscUnifiedV7DeploymentLaneId = 'primary-v22';
 
 export interface BscUnifiedV7DeploymentLane {
   readonly id: BscUnifiedV7DeploymentLaneId;
@@ -17,10 +17,10 @@ export const BSC_UNIFIED_V7_PROFILE = {
   chainId: 56,
   protocolFamily: 'unified',
   protocolVersion: 'single-plan-v7',
-  profileRevision: 'bsc-single-plan-v7-20260829-v21',
+  profileRevision: 'bsc-single-plan-v7-20260830-v22',
   abiAdapterRevision: 'single-plan-v7-r2',
-  // User-provided; bytecode verified on BSC: https://bscscan.com/address/0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd
-  quoteFacade: '0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd' as Address,
+  // User-provided; bytecode verified on BSC: https://bscscan.com/address/0xEB001A1A5C4209140242Eb2C5837AAe2e40e7625
+  quoteFacade: '0xEB001A1A5C4209140242Eb2C5837AAe2e40e7625' as Address,
   // User-confirmed on BSC: https://bscscan.com/address/0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC
   executor: BSC_UNIFIED_V7_EXECUTOR,
   wrappedNative: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' as Address,
@@ -58,7 +58,7 @@ export function resolveBscUnifiedV7DeploymentLane(
   _quoteSide: 'exactIn' | 'exactOut',
 ): BscUnifiedV7DeploymentLane {
   return {
-    id: 'primary-v21',
+    id: 'primary-v22',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     quoteCallGas: BSC_UNIFIED_V7_PROFILE.quoteCallGas,
