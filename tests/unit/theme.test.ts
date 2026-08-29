@@ -5,15 +5,18 @@ import { applyTheme, getStoredTheme, resolveTheme, storeTheme } from '../../src/
 
 function readGlobalCss() {
   return [
-    'index.css',
-    'tokens.css',
-    'base.css',
-    'primitives.css',
-    'components.css',
-    'dialog-extras.css',
-    'utilities.css',
+    'src/styles/index.css',
+    'src/styles/tokens.css',
+    'src/styles/base.css',
+    'src/styles/primitives.css',
+    'src/styles/components.css',
+    'src/styles/dialog-extras.css',
+    'src/styles/utilities.css',
+    'src/shared/components/swap/swap-trade-details.css',
+    'src/shared/components/tooltip.css',
+    'src/ecosystems/evm/components/quote-details.css',
   ]
-    .map((file) => readFileSync(resolve(process.cwd(), 'src/styles', file), 'utf8'))
+    .map((file) => readFileSync(resolve(process.cwd(), file), 'utf8'))
     .join('\n');
 }
 
@@ -111,7 +114,10 @@ describe('theme', () => {
   });
 
   it('keeps the price refresh ring cycling after its first interval', () => {
-    const css = readStyle('components.css');
+    const css = readFileSync(
+      resolve(process.cwd(), 'src/shared/components/swap/swap-trade-details.css'),
+      'utf8',
+    );
     const progressRule = [...css.matchAll(/\.price-refresh-progress-bar\s*{[^}]+}/g)]
       .map(([rule]) => rule)
       .find((rule) => rule.includes('animation:')) ?? '';
@@ -226,7 +232,7 @@ describe('theme', () => {
     );
 
     expect(componentsCss).toMatch(/\.announcement-bell-button::before\s*\{[^}]*mask:[^}]*-webkit-mask:/s);
-    expect(componentsCss).toMatch(/\.network-item\.selected\s*\{[^}]*background:\s*var\(--panel-2\);[^}]*border-color:\s*var\(--tech-blue\);/s);
+    expect(componentsCss).not.toContain('.network-item.selected');
     expect(componentsCss).toMatch(/\.network-kind-item\.selected\s*\{[^}]*background:\s*var\(--accent-soft\);[^}]*border-color:\s*var\(--accent\);/s);
     expect(liquidityCss).toMatch(/\.v3-add-mode-switch button\.active\s*\{[^}]*background:\s*var\(--accent-soft\);[^}]*border-color:\s*var\(--accent\);/s);
     expect(liquidityCss).toMatch(/\.liquidity-remove-shortcuts button\.active\s*\{[^}]*background:\s*var\(--accent\);/s);
@@ -272,15 +278,18 @@ describe('theme', () => {
 
   it('keeps multi-hop routes compact, single-line, and locally scrollable', () => {
     const componentsCss = readStyle('components.css');
-    const dialogExtrasCss = readStyle('dialog-extras.css');
+    const tradeDetailsCss = readFileSync(
+      resolve(process.cwd(), 'src/shared/components/swap/swap-trade-details.css'),
+      'utf8',
+    );
     const routePathBlock = componentsCss.match(/\.route-path-with-hops\s*{[^}]*}/)?.[0] ?? '';
     const routeHopBlock = componentsCss.match(/\.route-hop\s*{[^}]*}/)?.[0] ?? '';
     const routeArrowBlock = componentsCss.match(/\.route-hop-arrow-svg\s*{[^}]*}/)?.[0] ?? '';
-    const routeRowBlock = dialogExtrasCss.match(/\.detail-route-row\s*{[^}]*}/)?.[0] ?? '';
-    const routeValueBlock = dialogExtrasCss.match(/\.detail-route-value\s*{[^}]*}/)?.[0] ?? '';
-    const routeViewportBlock = dialogExtrasCss.match(/\.route-path-viewport\s*{[^}]*}/)?.[0] ?? '';
-    const viewportPathBlock = dialogExtrasCss.match(/\.route-path-viewport > \.route-path\s*{[^}]*}/)?.[0] ?? '';
-    const viewportSegmentBlock = dialogExtrasCss.match(/\.route-path-viewport > \.route-path > span\s*{[^}]*}/)?.[0] ?? '';
+    const routeRowBlock = tradeDetailsCss.match(/\.detail-route-row\s*{[^}]*}/)?.[0] ?? '';
+    const routeValueBlock = tradeDetailsCss.match(/\.detail-route-value\s*{[^}]*}/)?.[0] ?? '';
+    const routeViewportBlock = tradeDetailsCss.match(/\.route-path-viewport\s*{[^}]*}/)?.[0] ?? '';
+    const viewportPathBlock = tradeDetailsCss.match(/\.route-path-viewport > \.route-path\s*{[^}]*}/)?.[0] ?? '';
+    const viewportSegmentBlock = tradeDetailsCss.match(/\.route-path-viewport > \.route-path > span\s*{[^}]*}/)?.[0] ?? '';
 
     expect(routePathBlock).toContain('flex-wrap: nowrap;');
     expect(routePathBlock).toContain('gap: 3px;');
@@ -326,11 +335,15 @@ describe('theme', () => {
   });
 
   it('renders Solana route token symbols as plain text', () => {
-    const css = readGlobalCss();
-    const solanaRouteTokenBlock = css.match(/\.solana-route-token\s*{[^}]*}/)?.[0] ?? '';
-    const solanaRoutePathBlock = css.match(/\.solana-route-path\s*{[^}]*}/)?.[0] ?? '';
-    const solanaDetailRouteBlock = css.match(/\.solana-detail-route-value\s*{[^}]*}/)?.[0] ?? '';
-    const solanaArrowBlock = css.match(/\.solana-route-arrow-icon\s*{[^}]*}/)?.[0] ?? '';
+    const tradeDetailsCss = readFileSync(
+      resolve(process.cwd(), 'src/shared/components/swap/swap-trade-details.css'),
+      'utf8',
+    );
+    const dialogExtrasCss = readStyle('dialog-extras.css');
+    const solanaRouteTokenBlock = tradeDetailsCss.match(/\.solana-route-token\s*{[^}]*}/)?.[0] ?? '';
+    const solanaRoutePathBlock = tradeDetailsCss.match(/\.solana-route-path\s*{[^}]*}/)?.[0] ?? '';
+    const solanaDetailRouteBlock = tradeDetailsCss.match(/\.solana-detail-route-value\s*{[^}]*}/)?.[0] ?? '';
+    const solanaArrowBlock = dialogExtrasCss.match(/\.solana-route-arrow-icon\s*{[^}]*}/)?.[0] ?? '';
 
     expect(solanaRouteTokenBlock).toContain('display: inline;');
     expect(solanaRouteTokenBlock).not.toMatch(/background(?:-color)?:/);

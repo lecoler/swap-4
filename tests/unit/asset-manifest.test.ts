@@ -2,7 +2,15 @@ import { describe, expect, it } from 'vitest';
 import { getChainAsset, getWalletAsset } from '../../src/ecosystems/evm/assets/asset-manifest';
 import { getPoolAsset } from '../../src/ecosystems/evm/assets/pool-asset-manifest';
 import { getTokenAsset } from '../../src/ecosystems/evm/assets/token-asset-manifest';
+import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
+import { loadEvmChainRegistration } from '../../src/ecosystems/evm/config/chain-registry';
 import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
+
+async function installTokenProfile(chainId: number): Promise<void> {
+  const registration = await loadEvmChainRegistration(chainId);
+  const tokens = await registration.loaders.tokens();
+  installEvmChainProfilesForTest(registration, { tokens });
+}
 
 describe('asset manifest', () => {
   it('returns supported chain assets and fallback chain assets', () => {
@@ -28,7 +36,8 @@ describe('asset manifest', () => {
     expect(getChainAsset(999999).label).toBe('Unknown Chain');
   });
 
-  it('returns token assets case-insensitively with fallback', () => {
+  it('returns chain-scoped token assets case-insensitively with fallback', async () => {
+    await Promise.all([56, 8453, 1, 42161, 860621, 196, 4663].map(installTokenProfile));
     expect(getTokenAsset(56, '0x0000000000000000000000000000000000000000').label).toBe('BNB');
     expect(getTokenAsset(56, '0x55D398326F99059FF775485246999027B3197955').label).toBe('USDT');
     expect(getTokenAsset(56, '0x55D398326F99059FF775485246999027B3197955').src).toBe('/assets/shared/usdt.png');
@@ -103,7 +112,8 @@ describe('asset manifest', () => {
       .toBe('/assets/tokens/4663/usdg.webp');
   });
 
-  it('maps every BSC hot token to its permanent local avatar', () => {
+  it('maps every BSC hot token to its permanent local avatar', async () => {
+    await installTokenProfile(56);
     const expectedPaths: Record<string, string> = {
       '1Piece': '/assets/tokens/56/1piece.webp',
       FIST: '/assets/tokens/56/fist.webp',

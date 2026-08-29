@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import '../../../styles/dialog-extras.css';
+import '../../../shared/components/swap/swap-trade-details.css';
 import { SwapTradeDetailsView, type SwapTradeDetailsRowView } from '../../../shared/components/swap';
 import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';

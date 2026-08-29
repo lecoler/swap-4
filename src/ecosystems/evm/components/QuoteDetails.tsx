@@ -1,5 +1,6 @@
 import type { Address, PreviewQuote, Token } from '../domains/routefi/types';
-import '../../../styles/dialog-extras.css';
+import '../../../shared/components/swap/swap-trade-details.css';
+import './quote-details.css';
 import {
   isOnchainStandardQuoteSourceId,
   type InternalQuoteDetails,

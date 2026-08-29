@@ -1,6 +1,7 @@
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { HelpCircleIcon } from './HelpCircleIcon';
+import './tooltip.css';
 
 interface TooltipProps {
   label: string;
