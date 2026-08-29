@@ -6,7 +6,7 @@
   "executor": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC",
   "exactOutputCompatibility": {
     "quoteContract": "0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A",
-    "executor": "0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b"
+    "executor": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC"
   },
   "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 ASCII/UTF-8 解码；ok=true 时 reason 必须是 bytes32(0)",
   "quoteReasons": {

@@ -86,20 +86,24 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(BSC_UNIFIED_V7_PROFILE.executor)
       .toBe('0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC');
     expect(BSC_UNIFIED_V7_PROFILE.profileRevision)
-      .toBe('bsc-single-plan-v7-20260829-r14');
+      .toBe('bsc-single-plan-v7-20260829-r15');
     expect(BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility.executor)
-      .toBe('0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b');
+      .toBe(BSC_UNIFIED_V7_PROFILE.executor);
     expect(BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens)
       .toBe('0xfF276Fb1452197Bc32c5C7bCe62bd5368cD8C67d');
     expect(BSC_UNIFIED_V7_PROFILE.helpers.runtimeHashes.tokenPriceLens)
       .toBe('0xaed7cb7275e6a8937ab6ddbdca524ee139206440c3247a3fa806c0687f70ba70');
     expect(BSC_UNIFIED_V7_PROFILE.historicalSpenders)
       .toContain('0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1');
+    expect(BSC_UNIFIED_V7_PROFILE.historicalSpenders)
+      .toContain('0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b');
     expect(ProtocolType.INTERNAL_MARKET).toBe(7);
   });
 
   it('isolates child/internal Exact Output on the compatibility deployment lane', () => {
     const compatibility = BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility;
+    expect(compatibility.quoteFacade).not.toBe(BSC_UNIFIED_V7_PROFILE.quoteFacade);
+    expect(compatibility.executor).toBe(BSC_UNIFIED_V7_PROFILE.executor);
     expect(resolveBscUnifiedV7DeploymentLane('standard', 'exactOut')).toMatchObject({
       id: 'primary-v15',
       quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,

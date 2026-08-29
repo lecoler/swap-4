@@ -3,6 +3,7 @@ import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import {
   applySwapTokenPairSelection,
+  BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED,
   isAllowedStoredSwapPair,
 } from '../../src/ecosystems/evm/features/swap/core/swap-token-pair-policy';
 
@@ -54,24 +55,28 @@ const availableTokens = [
 ];
 
 describe('swap token pair policy', () => {
-  it('keeps the selected pay token and replaces the opposite token with BNB when both would be non-common', () => {
+  it('keeps the BSC Unified arbitrary-pair restriction disabled by configuration', () => {
+    expect(BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED).toBe(false);
+  });
+
+  it('keeps an arbitrary BSC Unified pair when the pay token changes', () => {
     expect(applySwapTokenPairSelection({
       chainId: 56,
       current: { first: bnb, second: tokenA },
       side: 'first',
       selectedToken: tokenB,
       availableTokens,
-    })).toEqual({ first: tokenB, second: bnb, autoReplacedOpposite: true });
+    })).toEqual({ first: tokenB, second: tokenA, autoReplacedOpposite: false });
   });
 
-  it('keeps the selected receive token and replaces the opposite token with BNB when both would be non-common', () => {
+  it('keeps an arbitrary BSC Unified pair when the receive token changes', () => {
     expect(applySwapTokenPairSelection({
       chainId: 56,
       current: { first: tokenA, second: usdt },
       side: 'second',
       selectedToken: tokenB,
       availableTokens,
-    })).toEqual({ first: bnb, second: tokenB, autoReplacedOpposite: true });
+    })).toEqual({ first: tokenA, second: tokenB, autoReplacedOpposite: false });
   });
 
   it('keeps the existing common token when replacing only the non-common side', () => {
@@ -124,7 +129,7 @@ describe('swap token pair policy', () => {
       availableTokens,
       additionalAnchorAddresses: [internalRaised.address],
     })).toEqual({ first: tokenA, second: internalRaised, autoReplacedOpposite: false });
-    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: internalRaised })).toBe(false);
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: internalRaised })).toBe(true);
   });
 
   it('allows a configured V2 base token to remain opposite its child in both directions', () => {
@@ -145,14 +150,14 @@ describe('swap token pair policy', () => {
     })).toEqual({ first: v2Base, second: v2Child, autoReplacedOpposite: false });
   });
 
-  it('does not extend the V2 exception to unrelated tokens or child-to-child pairs', () => {
+  it('does not apply V2 anchor restrictions while arbitrary BSC Unified pairs are enabled', () => {
     expect(applySwapTokenPairSelection({
       chainId: 56,
       current: { first: bnb, second: v2Child },
       side: 'first',
       selectedToken: tokenA,
       availableTokens,
-    })).toEqual({ first: tokenA, second: bnb, autoReplacedOpposite: true });
+    })).toEqual({ first: tokenA, second: v2Child, autoReplacedOpposite: false });
 
     expect(applySwapTokenPairSelection({
       chainId: 56,
@@ -160,7 +165,7 @@ describe('swap token pair policy', () => {
       side: 'first',
       selectedToken: secondV2Child,
       availableTokens,
-    })).toEqual({ first: secondV2Child, second: bnb, autoReplacedOpposite: true });
+    })).toEqual({ first: secondV2Child, second: v2Child, autoReplacedOpposite: false });
 
     expect(applySwapTokenPairSelection({
       chainId: 56,
@@ -168,7 +173,7 @@ describe('swap token pair policy', () => {
       side: 'first',
       selectedToken: commonV2Child,
       availableTokens,
-    })).toEqual({ first: commonV2Child, second: bnb, autoReplacedOpposite: true });
+    })).toEqual({ first: commonV2Child, second: v2Child, autoReplacedOpposite: false });
   });
 
   it('enforces the RouteFi anchor on X Layer', () => {
@@ -185,14 +190,14 @@ describe('swap token pair policy', () => {
     })).toEqual({ first: ethC, second: okb, autoReplacedOpposite: true });
   });
 
-  it('validates stored pairs only on RouteFi-enabled chains', () => {
-    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: tokenB })).toBe(false);
+  it('restores complete arbitrary BSC pairs while keeping other RouteFi chain rules unchanged', () => {
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: tokenB })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: usdt })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: v2Base, second: v2Child })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: v2Child, second: v2Base })).toBe(true);
-    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: v2Child })).toBe(false);
-    expect(isAllowedStoredSwapPair(56, { first: secondV2Child, second: v2Child })).toBe(false);
-    expect(isAllowedStoredSwapPair(56, { first: commonV2Child, second: v2Child })).toBe(false);
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: v2Child })).toBe(true);
+    expect(isAllowedStoredSwapPair(56, { first: secondV2Child, second: v2Child })).toBe(true);
+    expect(isAllowedStoredSwapPair(56, { first: commonV2Child, second: v2Child })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: undefined, second: usdt })).toBe(false);
     const xLayerPair = {
       first: token('ETH-A', '0x3333333333333333333333333333333333333333', 196),

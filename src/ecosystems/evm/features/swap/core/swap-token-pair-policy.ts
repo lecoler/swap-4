@@ -13,6 +13,13 @@ export interface SwapTokenPairPolicyResult extends TokenPairSelection {
   autoReplacedOpposite: boolean;
 }
 
+/**
+ * BSC Unified 单侧锚点门禁开关。
+ * `true`：至少一侧必须是常用币、热门币、有效子母币母币或当前内盘募集币。
+ * `false`：允许任意币对；其他 EVM 链的既有门禁不受影响。
+ */
+export const BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED = false;
+
 function hasCommonAnchor(pair: TokenPairSelection): boolean {
   return isCommonToken(pair.first) || isCommonToken(pair.second);
 }
@@ -70,9 +77,15 @@ function hasAllowedAnchor(
     || hasAdditionalAnchor(pair, additionalAnchorAddresses);
 }
 
+function shouldEnforceTokenPairAnchor(chainId: number): boolean {
+  return isStandardOnchainSwapEnabled(chainId)
+    && (chainId !== 56 || BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED);
+}
+
 export function isAllowedStoredSwapPair(chainId: number, pair: TokenPairSelection): boolean {
-  if (!isStandardOnchainSwapEnabled(chainId)) return true;
-  return Boolean(pair.first && pair.second && hasAllowedAnchor(chainId, pair));
+  if (!pair.first || !pair.second) return false;
+  if (!shouldEnforceTokenPairAnchor(chainId)) return true;
+  return hasAllowedAnchor(chainId, pair);
 }
 
 export function applySwapTokenPairSelection(input: {
@@ -85,7 +98,7 @@ export function applySwapTokenPairSelection(input: {
 }): SwapTokenPairPolicyResult {
   const selectedPair = applyTokenPairSelection(input.current, input.side, input.selectedToken);
   if (
-    !isStandardOnchainSwapEnabled(input.chainId)
+    !shouldEnforceTokenPairAnchor(input.chainId)
     || hasAllowedAnchor(input.chainId, selectedPair, input.additionalAnchorAddresses)
   ) {
     return { ...selectedPair, autoReplacedOpposite: false };

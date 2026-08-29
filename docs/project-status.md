@@ -49,10 +49,11 @@
   当前验证价格约 `7.0873e-6 USD`。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260829-r14`。普通交易及所有 Exact Input 绑定 V15
-  QuoteFacade、Executor、Spender 与 `30_000_000` 内部 Gas 上限；子母币及四类内盘 Exact Output 绑定独立 V9
-  兼容 QuoteFacade、Executor、Spender 与 `8_000_000` 内部 Gas 上限。两通道通过 Profile、地址与缓存身份隔离，
-  plan、calldata、allowance 和 Gas 参数不得交叉混用；旧内盘聚合地址只保留在 legacy/test 与历史授权撤销范围。
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260829-r15`。普通交易及所有 Exact Input 绑定 V15
+  QuoteFacade、当前统一 Executor/Spender 与 `30_000_000` 内部 Gas 上限；子母币及四类内盘 Exact Output 绑定 V9
+  兼容 QuoteFacade、同一个当前 Executor/Spender 与 `8_000_000` 内部 Gas 上限。两通道的 QuoteFacade、plan、Gas 参数
+  与缓存身份继续隔离，交易和授权统一使用 `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC`；旧内盘聚合地址和旧
+  Unified Executor 只保留在 legacy/test 与历史授权撤销范围。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
   当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；r9 已用子母币及
@@ -559,7 +560,10 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 当前质量与性能基线
 
-- BSC Unified 已暂时关闭任意币对：选币与历史恢复要求至少一侧为常用代币、热门代币或有效子母币配置；用户新选择不满足门禁时保留新选侧并将另一侧恢复为 BNB，历史非法缓存恢复为默认币对。内盘识别完成后的链上实际募集币继续作为当前会话动态锚点，不写入全局常用/热门币或持久化币对白名单。Unified 报价、Route 缓存、交易执行及其他 EVM 链规则均未回退。
+- BSC Unified 当前允许任意币兑换任意币；代码开关 `BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED` 位于
+  `features/swap/core/swap-token-pair-policy.ts`，当前为 `false`。后续切为 `true` 即恢复“至少一侧为常用代币、热门代币、
+  有效子母币配置或当前内盘募集币”的门禁。该开关只影响 BSC Unified，其他 EVM 链的选币和历史恢复规则保持不变；
+  缺失任意一侧的持久化币对仍视为无效。
 
 - 自动化质量门禁以 `pnpm run check` / `pnpm run check:full` 为唯一当前结果；旧日期的重复测试数量、Bundle 数值和浏览器快照不再保留在本文，历史证据从 Git 查询。
 - 2026-08-15 Bundle 基线：App 8,960B、App 静态闭包 16,806B、EvmShell 6,659B、SwapPage 24,566B、SwapPage 静态闭包 67,594B、SolanaShell 14,786B、Solana 静态闭包 38,159B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。BSC 内盘聚合的 Profile、ABI、RPC、Route cache、allowance 与提交实现均未进入 SwapPage 静态闭包；“代币交易附加税”计算保留在按需加载的 `QuoteDetails` chunk。详细分包与复现命令见 [`performance-budget.md`](performance-budget.md)。

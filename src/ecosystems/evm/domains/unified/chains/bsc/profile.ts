@@ -10,16 +10,18 @@ export interface BscUnifiedV7DeploymentLane {
   readonly attemptGasLimit: bigint;
 }
 
+const BSC_UNIFIED_V7_EXECUTOR = '0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC' as Address;
+
 export const BSC_UNIFIED_V7_PROFILE = {
   chainId: 56,
   protocolFamily: 'unified',
   protocolVersion: 'single-plan-v7',
-  profileRevision: 'bsc-single-plan-v7-20260829-r14',
+  profileRevision: 'bsc-single-plan-v7-20260829-r15',
   abiAdapterRevision: 'single-plan-v7-r2',
   // User-provided; bytecode verified on BSC: https://bscscan.com/address/0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd
   quoteFacade: '0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd' as Address,
   // User-confirmed on BSC: https://bscscan.com/address/0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC
-  executor: '0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC' as Address,
+  executor: BSC_UNIFIED_V7_EXECUTOR,
   wrappedNative: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' as Address,
   childRouter: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4' as Address,
   internalAdapter: '0x720C2f2bB38844081B08DCFBCE70DBB3DC777323' as Address,
@@ -27,12 +29,13 @@ export const BSC_UNIFIED_V7_PROFILE = {
   exactOutputCompatibility: {
     id: 'exact-output-compat-v9',
     quoteFacade: '0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A' as Address,
-    executor: '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b' as Address,
+    executor: BSC_UNIFIED_V7_EXECUTOR,
     attemptGasLimit: 8_000_000n,
     modes: ['parent-child', 'internal'],
   },
   defaultSlippageBps: 100,
   historicalSpenders: [
+    '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b',
     '0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1',
     '0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899',
     '0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf',

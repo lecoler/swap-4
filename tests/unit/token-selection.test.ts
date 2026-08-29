@@ -136,13 +136,13 @@ describe('token selection persistence', () => {
     expect(selected.tokenOut?.symbol).toBe('USDT');
   });
 
-  it('resets a stored BSC pair with two non-common tokens to BNB and USDT', () => {
+  it('restores a stored BSC pair with two arbitrary tokens while the restriction is disabled', () => {
     const storage = memoryStorage();
     storeTokenSelection(56, tokenA, tokenB, storage);
 
     const selected = resolveStoredTokenSelection(56, [bnb, usdt, tokenA, tokenB], storage);
 
-    expect(selected).toEqual({ tokenIn: bnb, tokenOut: usdt });
+    expect(selected).toEqual({ tokenIn: tokenA, tokenOut: tokenB });
   });
 
   it('restores a V2 child pair anchored by its configured non-common base token', () => {
