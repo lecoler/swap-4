@@ -24,7 +24,7 @@
 | --- | --- | --- |
 | `abis/RouteFiBscSinglePlanQuoteFacadeV7.json` | `caa99169c618c80f19479d005fbce8ccbcc26ca114195f2a45d039e90b24b502` | 报价 ABI 原始参考 |
 | `abis/RouteFiBscSinglePlanExecutorV7.json` | `0dec4b0c1ce4d3d76bf279b15c63c2d51aecceef69b5a0911e30ea07ed384009` | 交易 ABI 原始参考 |
-| `bsc-single-plan-v7-errors.zh-CN.json` | `45e202c58e6698f5ad83b49834aa0484bb577efee2312008943b3c1b4c45de82` | 当前 reason/custom error 审查参考 |
+| `bsc-single-plan-v7-errors.zh-CN.json` | `2c2eedf5b97523577d035ef87057371ed33a9f94f7ec0c048797862dce5b5654` | 当前 reason/custom error 审查参考 |
 
 这些文件只描述合约接口和错误事实，不决定项目产品行为。当前业务规则、缓存、钱包门禁、滑点、回退和辅助
 合约边界以当前升级计划及用户审核为准。
@@ -37,6 +37,9 @@ QuoteFacade/Executor 顶层自定义错误、`PlanExecutionFailed` 子选择器�
 `ONCHAIN_*`/`INTERNAL:` 字符串回滚前缀已提取到正式错误解析器。直接 QuoteFacade `eth_call` 的模拟上限统一为
 `55_000_000`，Executor plan 内部执行尝试上限统一为 `30_000_000`；二者都不是钱包最终交易的外层 `gasLimit`，
 外层 Gas 仍以最终交易参数单次预估为准。FourMeme、OpenFour、Flap、Cheese 四类 fixture 继续用于只读门禁。
+
+错误资料接入只提取面向用户的 `message` 语义，并通过项目 i18n 英文键覆盖简体中文、繁体中文、日文和韩文；
+资料中的 `action` 与 `retryableWithoutChange` 不进入运行时错误模型，也不触发前端自动操作或重试。
 
 ## 使用边界
 

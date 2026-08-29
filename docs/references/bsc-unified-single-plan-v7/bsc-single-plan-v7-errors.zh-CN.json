@@ -20,7 +20,7 @@
       "retryableWithoutChange": false
     },
     "NO_EXECUTABLE_ROUTE": {
-      "message": "本次链上搜索没有得到可执行路线",
+      "message": "本次成功执行的链上搜索没有得到可执行路线",
       "action": "显示当前暂无可用路径；金额改变后可重新完整报价。不要把 RPC 错误映射成此值",
       "retryableWithoutChange": false
     },
@@ -30,12 +30,12 @@
       "retryableWithoutChange": true
     },
     "PLAN_STALE": {
-      "message": "cached plan 的 route、registry 身份或结构已经不可继续刷新",
+      "message": "cached plan 的 request、route、Registry 身份或结构不再匹配",
       "action": "删除该模式的 cached plan，并重新执行相同模式的完整报价",
       "retryableWithoutChange": false
     },
     "FIXED_LEG_FAILED": {
-      "message": "cached plan 中至少一个固定 pool 当前无法报价",
+      "message": "cached plan 中至少一跳固定 pool 当前无法报价",
       "action": "清缓存并重新完整寻路，不要继续提交旧 plan",
       "retryableWithoutChange": false
     },
@@ -50,7 +50,7 @@
       "retryableWithoutChange": false
     },
     "SMALL_POOL": {
-      "message": "固定路线池深不足，不能继续复用当前 plan",
+      "message": "固定路线实时重报价被判定为小池或深度不足",
       "action": "删除当前通道的路线缓存并重新完整寻路",
       "retryableWithoutChange": false
     },
@@ -70,12 +70,12 @@
       "retryableWithoutChange": false
     },
     "CHILD_PAIR_MISSING": {
-      "message": "factory.getPair(child,base) 返回零地址、无 runtime code 或调用失败",
+      "message": "factory.getPair(child,base) 返回零地址、无 code 或调用失败",
       "action": "检查 child/base 配置；若同时有 RPC timeout/429，按 RPC 错误处理，不能直接淘汰",
       "retryableWithoutChange": false
     },
     "CHILD_SPECIAL_OPERATOR_REQUIRED": {
-      "message": "该子母币需要特殊 operator，当前通用 child 执行路径不能安全完成",
+      "message": "该子母币需要特殊 operator，当前通用 child 路径不能安全执行",
       "action": "不要提交普通 child 交易；需要专用兼容实现或平台迁移后的标准池",
       "retryableWithoutChange": false
     },
@@ -85,7 +85,7 @@
       "retryableWithoutChange": false
     },
     "NO_INTERNAL_EXACT_OUT": {
-      "message": "explicit internal route 无法满足 Exact Output",
+      "message": "当前 explicit internal route 无法满足 Exact Output",
       "action": "检查平台分类、完整 route、池状态和 amountOut；不能改用普通报价伪装内盘",
       "retryableWithoutChange": false
     },
@@ -103,7 +103,7 @@
   "quoteFacadeCustomErrors": {
     "0x1e8b8441": {
       "signature": "UnsupportedSelector()",
-      "message": "向 QuoteFacade 调用了未支持的方法，通常是 ABI 过旧或方法名错误",
+      "message": "向 QuoteFacade 调用了未支持的方法，通常是 ABI、方法名或地址错误",
       "action": "改用本包 Quote ABI；确认 to 是 V21 QuoteFacade"
     },
     "0x548a5a62": {
@@ -122,7 +122,7 @@
     },
     "0x6e3a6693": {
       "signature": "InputLimitExceeded()",
-      "message": "recipient、msg.value、attemptGasLimit 或 userMaxAmountIn 不合法，或实时输入超过用户上限",
+      "message": "recipient、msg.value、attemptGasLimit 或 userMaxAmountIn 不合法，或实时所需输入超过用户上限",
       "action": "检查 Native/ERC-20 value、recipient、V21 内部 Gas 范围和最新 user max；重新报价后再提交"
     },
     "0x21f24259": {
@@ -171,12 +171,12 @@
     },
     "0xf363b677": {
       "signature": "InvalidBundle()",
-      "message": "内部 request、route、fee、recipient 或 minOut 参数不合法",
+      "message": "内部 request、payer、route、recipient 或 minOut 参数不合法",
       "action": "检查 plan 是否完整透传；Exact Input userMinOut 必须大于 0"
     },
     "0xbd28e889": {
       "signature": "UnexpectedMsgValue()",
-      "message": "ERC-20 输入携带了 BNB，或 Native value 不符合内部执行",
+      "message": "ERC-20 输入携带 BNB，或 Native value 不符合内部执行",
       "action": "按 Native/value 表重新构造交易"
     },
     "0x2186f904": {
@@ -216,7 +216,7 @@
     },
     "0x00000000": {
       "signature": "EMPTY_REVERT_OR_INTERNAL_OUT_OF_GAS",
-      "message": "下游空 revert、返回不足四字节或内部 attempt gas 不足",
+      "message": "下游空 revert、返回少于四字节或内部 attempt gas 不足",
       "action": "确认 V21 attemptGasLimit=30000000；重新报价后仍失败则上报脱敏样本"
     }
   },
