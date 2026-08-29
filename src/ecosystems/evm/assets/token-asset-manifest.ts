@@ -112,6 +112,18 @@ const tokenAssets: Record<string, AssetInfo> = {
     label: 'BTCB',
     src: '/assets/tokens/56/btcb.webp',
   },
+  '56:0xf2ec508422174ee564de98187db9359d318afb6b': {
+    label: 'DJTB',
+    src: '/assets/tokens/56/djtb.webp',
+  },
+  '56:0xe87afb3076aeb0f9b14e368de8145ae6a2826a14': {
+    label: 'MSTRB',
+    src: '/assets/tokens/56/mstrb.webp',
+  },
+  '56:0x3f53de71c126bdabae20f9cd64848d317f6c3238': {
+    label: 'GOOGLB',
+    src: '/assets/tokens/56/googlb.webp',
+  },
   '56:0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': {
     label: 'WBNB',
     src: '/assets/tokens/56/wbnb.png',

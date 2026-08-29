@@ -121,6 +121,9 @@ describe('asset manifest', () => {
       BABAB: '/assets/tokens/56/babab.webp',
       GMEB: '/assets/tokens/56/gmeb.webp',
       BTCB: '/assets/tokens/56/btcb.webp',
+      DJTB: '/assets/tokens/56/djtb.webp',
+      MSTRB: '/assets/tokens/56/mstrb.webp',
+      GOOGLB: '/assets/tokens/56/googlb.webp',
     };
 
     for (const token of BSC_UNIFIED_HOT_TOKENS) {

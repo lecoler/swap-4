@@ -18,6 +18,12 @@ export const BSC_UNIFIED_HOT_TOKENS = [
   { chainId: 56, symbol: 'BABAB', address: '0x4ef9d3062c7f6eba4aae4990c5036598c6eff4ec', decimals: 18 },
   { chainId: 56, symbol: 'GMEB', address: '0x46ceefda28dd7207059ed19b0acdc026955bb15c', decimals: 18 },
   { chainId: 56, symbol: 'BTCB', address: '0x7130d2a12b9bcbfae4f2634d864a1ee1ce3ead9c', decimals: 18 },
+  // BscScan: https://bscscan.com/token/0xf2ec508422174ee564de98187db9359d318afb6b
+  { chainId: 56, symbol: 'DJTB', address: '0xf2ec508422174ee564de98187db9359d318afb6b', decimals: 18 },
+  // BscScan: https://bscscan.com/token/0xe87afb3076aeb0f9b14e368de8145ae6a2826a14
+  { chainId: 56, symbol: 'MSTRB', address: '0xe87afb3076aeb0f9b14e368de8145ae6a2826a14', decimals: 18 },
+  // BscScan: https://bscscan.com/token/0x3f53de71c126bdabae20f9cd64848d317f6c3238
+  { chainId: 56, symbol: 'GOOGLB', address: '0x3f53de71c126bdabae20f9cd64848d317f6c3238', decimals: 18 },
 ] as const satisfies readonly Token[];
 
 export function getBscUnifiedHotTokens(chainId: number): Token[] {
