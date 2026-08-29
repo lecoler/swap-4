@@ -9,7 +9,10 @@ import {
   setUnifiedRouteCache,
   type UnifiedRouteCacheIdentity,
 } from '../../src/ecosystems/evm/domains/unified/core/route-cache';
-import type { UnifiedExecutionPlan } from '../../src/ecosystems/evm/domains/unified/core/types';
+import type {
+  UnifiedExactOutputPlan,
+  UnifiedExecutionPlan,
+} from '../../src/ecosystems/evm/domains/unified/core/types';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { UnifiedSinglePlanV7QuoteSource } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
@@ -18,6 +21,10 @@ const rpcCallMock = vi.hoisted(() => vi.fn());
 
 vi.mock('../../src/ecosystems/evm/domains/unified/core/rpc-client', () => ({
   createUnifiedQuoteRpcClient: () => ({ call: rpcCallMock }),
+}));
+
+vi.mock('../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-details', () => ({
+  loadBscInternalAggregatorDetails: vi.fn().mockResolvedValue(undefined),
 }));
 
 const TOKEN_IN = '0x55d398326f99059fF775485246999027B3197955' as const;
@@ -52,6 +59,39 @@ function plan(amountOut: bigint, routeByte: string): UnifiedExecutionPlan {
     expectedSettledFee: 0n,
     feeAmountOutMin: 0n,
     behaviorFlags: 0n,
+    planHash: routeHash,
+  };
+}
+
+function exactOutputPlan(
+  requiredAmountIn: bigint,
+  maxAmountIn: bigint,
+  routeByte: string,
+): UnifiedExactOutputPlan {
+  const routeHash = `0x${routeByte.repeat(64)}` as const;
+  const outputToken = '0x858552b90a876e72c8ffdf4630ac2ed6c267ffff' as const;
+  return {
+    executionPlan: {
+      ...plan(10n * 10n ** 18n, routeByte),
+      mainRoute: {
+        legs: [{
+          protocolType: 7,
+          venueKey: ZERO_HASH,
+          adapter: BSC_UNIFIED_V7_PROFILE.internalAdapter,
+          tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+          tokenOut: outputToken,
+          pool: outputToken,
+          fee: 0,
+          adapterData: '0x',
+          poolHops: 1,
+        }],
+        poolHopCount: 1,
+        routeHash,
+      },
+      planHash: routeHash,
+    },
+    requiredAmountIn,
+    maxAmountIn,
     planHash: routeHash,
   };
 }
@@ -131,14 +171,100 @@ describe('Unified V7 amount-change discovery', () => {
     expect(onProgress.mock.calls[0]?.[0]).toMatchObject({
       requestKey: 'amount-2',
       outputAmount: '20',
+      provisional: true,
     });
 
     expect(finishDiscovery).toBeTypeOf('function');
     finishDiscovery?.();
-    await expect(pending).resolves.toMatchObject({
+    const finalQuote = await pending;
+    expect(finalQuote).toMatchObject({
       requestKey: 'amount-2',
       outputAmount: '30',
     });
+    expect(finalQuote.provisional).toBeUndefined();
     expect(rpcCallMock).toHaveBeenCalledTimes(2);
+  });
+
+  it('reprices an internal Exact Output discovery on its fixed route before exposing the amount', async () => {
+    const discoveredPlan = exactOutputPlan(596_000_000_000n, 656_000_000_000n, '3');
+    const verifiedPlan = exactOutputPlan(64_000_000_000n, 71_000_000_000n, '3');
+    const outputToken = discoveredPlan.executionPlan.mainRoute.legs[0]!.tokenOut;
+    const internalContext: QuoteRequestContext = {
+      chainId: 56,
+      inputToken: {
+        chainId: 56,
+        address: ZERO_ADDRESS,
+        symbol: 'BNB',
+        name: 'BNB',
+        decimals: 18,
+      },
+      outputToken: {
+        chainId: 56,
+        address: outputToken,
+        symbol: 'MBanana',
+        name: 'MBanana',
+        decimals: 18,
+      },
+      payAmount: '',
+      receiveAmount: '10',
+      quoteSide: 'exactOut',
+      slippageBps: 100,
+      feeMode: 'FROM_INPUT',
+      internalAggregatorIntent: {
+        provider: 'bsc-internal-aggregator-v1',
+        chainId: 56,
+        kind: 'fourmeme',
+        direction: 'buy',
+        quoteSide: 'exactOut',
+        selectedInputTokenAddress: ZERO_ADDRESS,
+        selectedOutputTokenAddress: outputToken,
+        nativeIn: true,
+        nativeOut: false,
+        quoteParamTokenInAddress: ZERO_ADDRESS,
+        quoteParamTokenOutAddress: outputToken,
+        routeInputTokenAddress: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+        routeOutputTokenAddress: outputToken,
+        mainTokenAddress: outputToken,
+        actualRaisedTokenAddress: ZERO_ADDRESS,
+        settlementRouteTokenAddress: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+        venueKey: ZERO_HASH,
+        adapterAddress: BSC_UNIFIED_V7_PROFILE.internalAdapter,
+        adapterData: '0x',
+        adapterDataHash: ZERO_HASH,
+        quoteEngineAddress: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+        swapExecutorAddress: BSC_UNIFIED_V7_PROFILE.executor,
+        approvalSpenderAddress: BSC_UNIFIED_V7_PROFILE.executor,
+        capabilityRevision: 'test',
+        configVersion: 'test',
+      },
+    };
+    const calledFunctions: string[] = [];
+    rpcCallMock.mockImplementation(({ data }: { data: `0x${string}` }) => {
+      const decoded = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI, data });
+      calledFunctions.push(decoded.functionName);
+      const selectedPlan = decoded.functionName === 'quoteCachedExactOutputV7'
+        ? verifiedPlan
+        : discoveredPlan;
+      return Promise.resolve({
+        data: encodeFunctionResult({
+          abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+          functionName: decoded.functionName,
+          result: [true, selectedPlan, ZERO_HASH],
+        }),
+      });
+    });
+
+    const quote = await new UnifiedSinglePlanV7QuoteSource().quote(internalContext, {
+      requestKey: 'internal-exact-output-10',
+    });
+
+    expect(calledFunctions).toEqual([
+      'quoteInternalExactOutputV7',
+      'quoteCachedExactOutputV7',
+    ]);
+    expect(quote.inputAmount).toBe(verifiedPlan.requiredAmountIn.toString());
+    expect(quote.inputAmount).not.toBe(discoveredPlan.requiredAmountIn.toString());
+    expect(quote.outputAmount).toBe((10n * 10n ** 18n).toString());
+    expect(quote.provisional).toBeUndefined();
   });
 });

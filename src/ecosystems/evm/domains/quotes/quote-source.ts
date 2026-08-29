@@ -66,6 +66,8 @@ export interface InternalQuoteDetails {
 export interface QuoteResult {
   sourceId: QuoteSourceId;
   requestKey: string;
+  /** 完整寻路结束前由缓存 Route 生成的可执行过渡报价，不用于价格影响告警。 */
+  provisional?: boolean;
   inputAmount?: string;
   outputAmount?: string;
   routeLabel: string;

@@ -22,7 +22,11 @@ import {
 } from '../../../domains/quotes/internal/internal-pool-types';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
 import { buildQuoteCacheKey, getCachedPreview, getCachedPreviewExpiresAt } from '../quote/quote-cache';
-import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../quote/quote-display';
+import {
+  deriveQuoteDisplayState,
+  isCurrentQuoteAmount,
+  selectDisplayQuoteResult,
+} from '../quote/quote-display';
 import {
   estimateAmountIn,
   estimateAmountOut,
@@ -806,8 +810,16 @@ export function SwapPage(props: SwapPageProps) {
   }, [accountAwareOutputState]);
   const valuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
+    const activeValuationAmountUnits = editedSide === 'pay'
+      ? safeDecimalToUnits(payAmount, tokenIn.decimals)
+      : safeDecimalToUnits(receiveAmount, tokenOut.decimals);
     const currentValuationQuote = isPreviewFresh
       && quoteResult?.requestKey === currentQuoteKey
+      && isCurrentQuoteAmount({
+        quoteResult,
+        editedSide,
+        activeAmountUnits: activeValuationAmountUnits,
+      })
       ? quoteResult
       : undefined;
     const internalTaxRateText = currentValuationQuote?.internalDetails?.autoSlippageTaxRateText
@@ -830,6 +842,7 @@ export function SwapPage(props: SwapPageProps) {
     });
   }, [
     currentQuoteKey,
+    editedSide,
     isPreviewFresh,
     payAmount,
     preview,

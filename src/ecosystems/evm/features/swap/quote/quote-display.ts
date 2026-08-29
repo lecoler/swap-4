@@ -23,6 +23,12 @@ export interface SelectDisplayQuoteResultOptions {
   lastInternalQuoteResult?: QuoteResult;
 }
 
+export interface CurrentQuoteAmountOptions {
+  quoteResult?: Pick<QuoteResult, 'inputAmount' | 'outputAmount' | 'provisional'>;
+  editedSide: 'pay' | 'receive';
+  activeAmountUnits?: string;
+}
+
 export function deriveQuoteDisplayState(input: QuoteDisplayInput): QuoteDisplayState {
   if (!input.hasActiveAmount) return { mode: 'idle', canSubmit: false, showInputSpinner: false };
   if (input.hasError && !input.hasPreview && !input.hasEstimate) {
@@ -65,4 +71,22 @@ export function selectDisplayQuoteResult(options: SelectDisplayQuoteResultOption
   if (!options.hasActiveAmount) return undefined;
   if (options.quoteResult) return options.quoteResult;
   return options.lastInternalQuoteResult?.internalDetails ? options.lastInternalQuoteResult : undefined;
+}
+
+// 金额输入事件发生在清理旧 quote 的 effect 之前，因此仅比较 requestKey 仍可能让旧报价
+// 在一帧内参与新金额的价格影响计算。以用户主动编辑侧的链上数量再次校验，确保报价
+// 与当前输入是同一份金额上下文；缺少完整数量的报价也不能参与价格影响。
+export function isCurrentQuoteAmount(options: CurrentQuoteAmountOptions): boolean {
+  if (options.quoteResult?.provisional) return false;
+  const quoteAmount = options.editedSide === 'pay'
+    ? options.quoteResult?.inputAmount
+    : options.quoteResult?.outputAmount;
+  if (!options.activeAmountUnits || !quoteAmount) return false;
+  if (!options.quoteResult?.inputAmount || !options.quoteResult.outputAmount) return false;
+  try {
+    const activeAmount = BigInt(options.activeAmountUnits);
+    return activeAmount > 0n && BigInt(quoteAmount) === activeAmount;
+  } catch {
+    return false;
+  }
 }

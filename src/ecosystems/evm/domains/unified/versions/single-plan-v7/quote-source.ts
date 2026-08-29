@@ -330,6 +330,34 @@ async function refreshCached(
   return next;
 }
 
+async function verifyDiscoveredInternalExactOutput(
+  context: QuoteRequestContext,
+  mode: UnifiedTradeMode,
+  request: UnifiedExactInputRequest | UnifiedExactOutputRequest,
+  discoveredPlan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
+  lane: BscUnifiedV7DeploymentLane,
+  options: QuoteRequestOptions,
+  cacheRequest: UnifiedRouteCacheRequest,
+): Promise<UnifiedExecutionPlan | UnifiedExactOutputPlan> {
+  if (mode !== 'internal' || context.quoteSide !== 'exactOut') return discoveredPlan;
+
+  // quoteInternalExactOutputV7 负责完整寻路，但其返回的 requiredAmountIn 仍需按已选
+  // 固定 Route 即时重报价。未复核的数量会让接收框编辑后短暂出现错误价格影响，直到
+  // 下一轮缓存 Route 刷新才自行恢复。
+  const discoveredRouteHash = executionPlan(context.quoteSide, discoveredPlan)
+    .mainRoute.routeHash.toLowerCase();
+  const verifiedPlan = await refreshCached(context, mode, request, discoveredPlan, lane);
+  assertQuoteRequestActive(options, cacheRequest);
+  assertPlan(context, verifiedPlan);
+  if (
+    executionPlan(context.quoteSide, verifiedPlan).mainRoute.routeHash.toLowerCase()
+      !== discoveredRouteHash
+  ) {
+    throw new Error('UNIFIED_DISCOVERED_ROUTE_VERIFICATION_MISMATCH');
+  }
+  return verifiedPlan;
+}
+
 function executionPlan(
   side: QuoteRequestContext['quoteSide'],
   plan: UnifiedExecutionPlan | UnifiedExactOutputPlan,
@@ -490,6 +518,7 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
                 next.visibleSlippageBps,
                 next.internalDetails,
                 lane,
+                true,
               ));
             } catch {
               // 过渡报价只用于保持当前金额的缓存 Route 展示；消费方异常不能阻断最终完整寻路。
@@ -501,10 +530,19 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
       bestDiscoveryAmountKey = amountKey;
       bestDiscoveryAttemptedAt = Date.now();
       try {
-        const plan = await discover(context, mode, request, lane);
-        discoveryCompleted = true;
+        const discoveredPlan = await discover(context, mode, request, lane);
         assertQuoteRequestActive(options, cacheRequest);
-        assertPlan(context, plan);
+        assertPlan(context, discoveredPlan);
+        const plan = await verifyDiscoveredInternalExactOutput(
+          context,
+          mode,
+          request,
+          discoveredPlan,
+          lane,
+          options,
+          cacheRequest,
+        );
+        discoveryCompleted = true;
         prepared = await prepareUnifiedV7Quote(
           context,
           mode,
@@ -554,9 +592,18 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
         assertQuoteRequestActive(options, cacheRequest);
         bestDiscoveryAmountKey = amountKey;
         bestDiscoveryAttemptedAt = Date.now();
-        const plan = await discover(context, mode, request, lane);
+        const discoveredPlan = await discover(context, mode, request, lane);
         assertQuoteRequestActive(options, cacheRequest);
-        assertPlan(context, plan);
+        assertPlan(context, discoveredPlan);
+        const plan = await verifyDiscoveredInternalExactOutput(
+          context,
+          mode,
+          request,
+          discoveredPlan,
+          lane,
+          options,
+          cacheRequest,
+        );
         prepared = await prepareUnifiedV7Quote(
           context,
           mode,
@@ -571,9 +618,18 @@ export class UnifiedSinglePlanV7QuoteSource implements QuoteSource {
     } else {
       bestDiscoveryAmountKey = amountKey;
       bestDiscoveryAttemptedAt = Date.now();
-      const plan = await discover(context, mode, request, lane);
+      const discoveredPlan = await discover(context, mode, request, lane);
       assertQuoteRequestActive(options, cacheRequest);
-      assertPlan(context, plan);
+      assertPlan(context, discoveredPlan);
+      const plan = await verifyDiscoveredInternalExactOutput(
+        context,
+        mode,
+        request,
+        discoveredPlan,
+        lane,
+        options,
+        cacheRequest,
+      );
       prepared = await prepareUnifiedV7Quote(
         context,
         mode,
@@ -623,6 +679,7 @@ function buildResult(
   visibleSlippageBps = request.slippageBps,
   internalDetails?: InternalQuoteDetails,
   lane: BscUnifiedV7DeploymentLane = resolveBscUnifiedV7DeploymentLane(mode, context.quoteSide),
+  provisional = false,
 ): QuoteResult {
   const exactInput = context.quoteSide === 'exactIn';
   const execution = executionPlan(context.quoteSide, plan);
@@ -723,6 +780,7 @@ function buildResult(
   return {
     sourceId: 'unified-v7',
     requestKey,
+    ...(provisional ? { provisional: true } : {}),
     inputAmount: amountIn.toString(),
     outputAmount: amountOut.toString(),
     routeLabel,

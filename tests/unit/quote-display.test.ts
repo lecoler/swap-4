@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../../src/ecosystems/evm/features/swap/quote/quote-display';
+import {
+  deriveQuoteDisplayState,
+  isCurrentQuoteAmount,
+  selectDisplayQuoteResult,
+} from '../../src/ecosystems/evm/features/swap/quote/quote-display';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 
 const internalQuote: QuoteResult = {
@@ -104,5 +108,64 @@ describe('quote display state', () => {
         lastInternalQuoteResult: routeFiQuote,
       }),
     ).toBeUndefined();
+  });
+
+  it('rejects the previous exact-output quote immediately after the receive amount changes', () => {
+    const quoteResult: QuoteResult = {
+      ...internalQuote,
+      inputAmount: '5000000000000000000',
+      outputAmount: '1000000000000000000',
+    };
+
+    expect(isCurrentQuoteAmount({
+      quoteResult,
+      editedSide: 'receive',
+      activeAmountUnits: '10000000000000000000',
+    })).toBe(false);
+    expect(isCurrentQuoteAmount({
+      quoteResult,
+      editedSide: 'receive',
+      activeAmountUnits: '1000000000000000000',
+    })).toBe(true);
+  });
+
+  it('rejects incomplete quote amounts from price-impact calculation', () => {
+    expect(isCurrentQuoteAmount({
+      quoteResult: {
+        inputAmount: '1000000000000000000',
+      },
+      editedSide: 'pay',
+      activeAmountUnits: '1000000000000000000',
+    })).toBe(false);
+  });
+
+  it('rejects a cached-route provisional quote until full discovery finishes', () => {
+    expect(isCurrentQuoteAmount({
+      quoteResult: {
+        provisional: true,
+        inputAmount: '5000000000000000000',
+        outputAmount: '1000000000000000000',
+      },
+      editedSide: 'receive',
+      activeAmountUnits: '1000000000000000000',
+    })).toBe(false);
+  });
+
+  it('compares quote quantities numerically and rejects malformed values', () => {
+    const quoteResult = {
+      inputAmount: '0100',
+      outputAmount: '200',
+    };
+
+    expect(isCurrentQuoteAmount({
+      quoteResult,
+      editedSide: 'pay',
+      activeAmountUnits: '100',
+    })).toBe(true);
+    expect(isCurrentQuoteAmount({
+      quoteResult,
+      editedSide: 'pay',
+      activeAmountUnits: 'not-a-number',
+    })).toBe(false);
   });
 });
