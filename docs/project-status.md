@@ -562,8 +562,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 - BSC Unified 当前允许任意币兑换任意币；代码开关 `BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED` 位于
   `features/swap/core/swap-token-pair-policy.ts`，当前为 `false`。后续切为 `true` 即恢复“至少一侧为常用代币、热门代币、
-  有效子母币配置或当前内盘募集币”的门禁。该开关只影响 BSC Unified，其他 EVM 链的选币和历史恢复规则保持不变；
-  缺失任意一侧的持久化币对仍视为无效。
+  有效子母币配置或当前内盘募集币”的门禁。主动选币、历史恢复和报价费率模式共用该开关；关闭时任意 BSC Unified
+  非锚点币对使用 `FROM_OUTPUT_CONVERT`，不会再被报价策略二次判定为 `TOKEN_TO_TOKEN_NOT_ALLOWED`。该开关只影响
+  BSC Unified，其他 EVM 链的选币、报价和历史恢复规则保持不变；缺失任意一侧的持久化币对仍视为无效。
 
 - 自动化质量门禁以 `pnpm run check` / `pnpm run check:full` 为唯一当前结果；旧日期的重复测试数量、Bundle 数值和浏览器快照不再保留在本文，历史证据从 Git 查询。
 - 2026-08-15 Bundle 基线：App 8,960B、App 静态闭包 16,806B、EvmShell 6,659B、SwapPage 24,566B、SwapPage 静态闭包 67,594B、SolanaShell 14,786B、Solana 静态闭包 38,159B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。BSC 内盘聚合的 Profile、ABI、RPC、Route cache、allowance 与提交实现均未进入 SwapPage 静态闭包；“代币交易附加税”计算保留在按需加载的 `QuoteDetails` chunk。详细分包与复现命令见 [`performance-budget.md`](performance-budget.md)。

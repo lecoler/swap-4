@@ -1,13 +1,14 @@
 import { getLoadedEvmFeatureProfiles } from '../../../config/chain-feature-profiles';
 import type { Token } from '../../../domains/routefi/types';
+import { isRouteFiOnchainEnabled } from '../../../domains/routefi/onchain/fee-mode';
 import { isCommonToken, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { isBscUnifiedHotToken } from '../../../domains/unified/chains/bsc/hot-tokens';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import {
   applyTokenPairSelection,
   type TokenPairSelection,
   type TokenPairSide,
 } from '../../../domains/tokens/token-pair-selection';
-import { isStandardOnchainSwapEnabled } from './quote-mode';
 
 export interface SwapTokenPairPolicyResult extends TokenPairSelection {
   autoReplacedOpposite: boolean;
@@ -78,7 +79,8 @@ function hasAllowedAnchor(
 }
 
 function shouldEnforceTokenPairAnchor(chainId: number): boolean {
-  return isStandardOnchainSwapEnabled(chainId)
+  const standardOnchainSwapEnabled = isUnifiedSwapRuntime(chainId) || isRouteFiOnchainEnabled(chainId);
+  return standardOnchainSwapEnabled
     && (chainId !== 56 || BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED);
 }
 
