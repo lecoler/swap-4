@@ -782,7 +782,9 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(prepareRouteFiTransactionMock.mock.calls[0]?.[0]).not.toHaveProperty('fallbackEstimateGas');
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
     expect(setStatus).toHaveBeenLastCalledWith('error');
-    expect(setError).toHaveBeenLastCalledWith(expect.stringContaining('PlanExecutionFailed'));
+    expect(setError).toHaveBeenLastCalledWith(
+      '交易无法正确的执行，可能是兑换的某个代币出现问题，可以尝试调整滑点限制或兑换数量。',
+    );
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 

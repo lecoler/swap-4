@@ -367,7 +367,7 @@ describe('friendlyError', () => {
       abi: unifiedV7ErrorAbi,
       errorName: 'PlanExecutionFailed',
       args: [
-        '0x08c379a0',
+        '0x76dbb578',
         '0xc412a252ab27dd03c75f409e26119246d94198012bc9628f43dd71a27eba2e47',
       ],
     });
@@ -381,9 +381,9 @@ describe('friendlyError', () => {
       selector: data.slice(0, 10),
     });
     expect(resolution?.message).toContain('PlanExecutionFailed');
-    expect(resolution?.message).toContain('Error(string)');
-    expect(resolution?.message).toContain('token、pool、adapter、router、Permit2 或内盘协议字符串回滚');
-    expect(resolution?.message).toContain('0x08c379a0');
+    expect(resolution?.message).toContain('PlanRequoteFailed');
+    expect(resolution?.message).toContain('提交时固定路线无法重新报价');
+    expect(resolution?.message).toContain('0x76dbb578');
     expect(resolution?.message).toContain('0xc412a252ab27dd03c75f409e26119246d94198012bc9628f43dd71a27eba2e47');
     expect(resolution).not.toHaveProperty('action');
     expect(resolution).not.toHaveProperty('retryableWithoutChange');
@@ -392,15 +392,15 @@ describe('friendlyError', () => {
   it.each([
     [
       '0x08c379a0',
-      '0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee',
+      '0x3434343434343434343434343434343434343434343434343434343434343434',
       '交易无法正确的执行，可能是兑换的某个代币出现问题，可以尝试调整滑点限制或兑换数量。',
     ],
     [
       '0xbb2875c3',
-      '0x68f23cf9e6c110c7989d7cda25eedf26c6cef5b680d0c2aa18197f7e7b783d0a',
+      '0x5656565656565656565656565656565656565656565656565656565656565656',
       '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
     ],
-  ] as const)('uses the fixed user message for known PlanExecutionFailed evidence %s', (
+  ] as const)('uses the fixed user message for PlanExecutionFailed selector %s regardless of failure hash', (
     failureSelector,
     failureHash,
     expectedMessage,
@@ -449,10 +449,8 @@ describe('friendlyError', () => {
     ['0xbd28e889', 'UnexpectedMsgValue', 'ERC-20 输入携带 BNB，或 Native value 不符合内部执行。'],
     ['0x2186f904', 'FeeNotCharged', 'plan 要求收费，但执行没有形成有效结算手续费。'],
     ['0xf4b3b1bc', 'NativeTransferFailed', 'Native BNB 输出无法发送给 recipient。'],
-    ['0xbb2875c3', 'InsufficientOutput', '真实到账低于 userMinOut 或 Exact Output 目标。'],
     ['0xe4815db6', 'InsufficientSettledFee', '手续费结算真实到账低于 plan 保护值。'],
     ['0xe5504214', 'DirectCallForbidden', '执行模块被错误地直接调用。'],
-    ['0x08c379a0', 'Error(string)', 'token、pool、adapter、router、Permit2 或内盘协议字符串回滚。'],
     ['0x4e487b71', 'Panic(uint256)', 'Solidity panic，例如算术、数组或断言错误。'],
     ['0x00000000', 'EmptyRevertOrInternalOutOfGas', '下游空 revert、返回少于四字节或内部 attempt gas 不足。'],
   ])('localizes documented PlanExecutionFailed child selector %s', (selector, errorName, message) => {

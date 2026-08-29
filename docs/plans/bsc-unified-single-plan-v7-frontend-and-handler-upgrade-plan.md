@@ -211,7 +211,7 @@ getPairTokenPrices(address quoteFacade, PriceRequest[] requests, Route pairRoute
 - “常用代币”和“热门代币”使用同级 Tab；保留“全部代币”和“自定义”现有职责。
 - BSC Unified 单侧门禁：任意一侧至少属于常用代币、热门代币或有效子母币配置；不满足时保留用户新选侧，并将另一侧恢复为链默认主币。其他 EVM 链继续沿用各自既有门禁。
 - FIST 从 BSC Unified 常用代币移至热门代币，不影响其他链。
-- 19 个热门代币同时进入“热门代币”快捷区和“全部代币”列表，并在余额读取的 token 集合中一并加载；余额读失败显示现有不可用状态，不得永久显示 loading。
+- 20 个热门代币同时进入“热门代币”快捷区和“全部代币”列表，并在余额读取的 token 集合中一并加载；余额读失败显示现有不可用状态，不得永久显示 loading。
 - 热门代币头像只通过 `token-asset-manifest.ts` 按 `chainId=56 + address` 映射到 `public/assets/tokens/56/` 下的永久资源；未命中或加载失败才使用默认头像。不得在运行时依赖临时目录。
 
 | # | Symbol | Address | 永久头像 |
@@ -235,6 +235,7 @@ getPairTokenPrices(address quoteFacade, PriceRequest[] requests, Route pairRoute
 | 17 | DJTB | `0xF2ec508422174Ee564de98187db9359D318AFB6b` | `/assets/tokens/56/djtb.webp` |
 | 18 | MSTRB | `0xE87afb3076AeB0f9B14E368DE8145ae6a2826A14` | `/assets/tokens/56/mstrb.webp` |
 | 19 | GOOGLB | `0x3F53De71c126BdaBAe20f9cD64848d317f6C3238` | `/assets/tokens/56/googlb.webp` |
+| 20 | NFLXB | `0xD6829Ea836b6FA224d099D40E54B31262f874631` | `/assets/tokens/56/nflxb.webp` |
 
 ### 6.2 报价、税率与错误
 
@@ -301,7 +302,7 @@ Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接�
 ### 8.3 浏览器验收
 
 - BSC 普通币 V7 报价成功。
-- 热门代币 Tab 和 19 个热门代币可见；热门代币同时进入“全部代币”列表，所有热门代币使用本地头像。
+- 热门代币 Tab 和 20 个热门代币可见；热门代币同时进入“全部代币”列表，所有热门代币使用本地头像。
 - `0.001 BNB→Marvin` 页面税率行仅展示 `3%`，动态滑点显示 4%，UI 与链上 Simulator 结果一致。
 - BNB→Cheese 样例 `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已在本地浏览器确认进入 `cheese` 模式，并展示官方买 1% / 卖 1%、募集进度和募集数量；不再退化成普通币详情。
 - 无钱包只读浏览器对 BNB→USDT 和 GrokBot 内盘各连续采样 8 秒，硬有效报价期间均未出现“报价确认中”；

@@ -146,14 +146,15 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(buildUnifiedRouteCacheKey({ ...identity, quoteFacade: ACCOUNT })).not.toBe(bscKey);
   });
 
-  it('keeps the 19 verified hot tokens BSC-only and keeps their metadata intact', () => {
-    expect(BSC_UNIFIED_HOT_TOKENS).toHaveLength(19);
+  it('keeps the 20 verified hot tokens BSC-only and keeps their metadata intact', () => {
+    expect(BSC_UNIFIED_HOT_TOKENS).toHaveLength(20);
     expect(BSC_UNIFIED_HOT_TOKENS.find((token) => token.symbol === 'FIST')).toMatchObject({ decimals: 6 });
-    expect(BSC_UNIFIED_HOT_TOKENS.filter((token) => ['DJTB', 'MSTRB', 'GOOGLB'].includes(token.symbol)))
+    expect(BSC_UNIFIED_HOT_TOKENS.filter((token) => ['DJTB', 'MSTRB', 'GOOGLB', 'NFLXB'].includes(token.symbol)))
       .toEqual([
         { chainId: 56, symbol: 'DJTB', address: '0xf2ec508422174ee564de98187db9359d318afb6b', decimals: 18 },
         { chainId: 56, symbol: 'MSTRB', address: '0xe87afb3076aeb0f9b14e368de8145ae6a2826a14', decimals: 18 },
         { chainId: 56, symbol: 'GOOGLB', address: '0x3f53de71c126bdabae20f9cd64848d317f6c3238', decimals: 18 },
+        { chainId: 56, symbol: 'NFLXB', address: '0xd6829ea836b6fa224d099d40e54b31262f874631', decimals: 18 },
       ]);
     expect(getBscUnifiedHotTokens(1)).toEqual([]);
   });

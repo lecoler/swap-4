@@ -124,6 +124,10 @@ const tokenAssets: Record<string, AssetInfo> = {
     label: 'GOOGLB',
     src: '/assets/tokens/56/googlb.webp',
   },
+  '56:0xd6829ea836b6fa224d099d40e54b31262f874631': {
+    label: 'NFLXB',
+    src: '/assets/tokens/56/nflxb.webp',
+  },
   '56:0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c': {
     label: 'WBNB',
     src: '/assets/tokens/56/wbnb.png',

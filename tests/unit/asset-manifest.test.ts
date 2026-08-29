@@ -124,6 +124,7 @@ describe('asset manifest', () => {
       DJTB: '/assets/tokens/56/djtb.webp',
       MSTRB: '/assets/tokens/56/mstrb.webp',
       GOOGLB: '/assets/tokens/56/googlb.webp',
+      NFLXB: '/assets/tokens/56/nflxb.webp',
     };
 
     for (const token of BSC_UNIFIED_HOT_TOKENS) {

@@ -55,7 +55,8 @@
   QuoteFacade 只读 `eth_call` 模拟上限统一为 `55_000_000`，Executor plan 内部 `attemptGasLimit` 统一为
   `30_000_000`；钱包最终交易的外层 Gas 仍按最终 `{ account, to, data, value }` 单次预估。V21 ABI 与既有最小
   生产 ABI 一致，协议枚举继续为 `0..7`；V21 `bytes32` 业务 reason、顶层 custom error 与
-  `PlanExecutionFailed` 子选择器已经纳入统一错误解析。
+  `PlanExecutionFailed` 子选择器已经纳入统一错误解析；其中 `Error(string)` 与 `InsufficientOutput` 子选择器分别使用固定用户文案，不再依赖 failure hash。
+  BSC 热门代币清单现为 20 个，NFLXB 使用本地头像 `/assets/tokens/56/nflxb.webp`。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
   当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；子母币及
