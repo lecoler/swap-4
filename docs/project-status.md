@@ -60,6 +60,11 @@
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
   当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；子母币及
   FourMeme、OpenFour、Flap、Cheese 均通过同一个 V21 部署通道报价和构造交易。
+  V21 真实链上集成验证也只读取当前 QuoteFacade/Executor，并以统一的 `30_000_000` attempt Gas 覆盖普通币、
+  子母币和四类内盘 Exact Output，不再读取或断言旧 Exact Output 兼容通道。当前主网只读回归中，普通币
+  Exact Input/Output 已通过；CoolHorse 子母币报价返回未收录的 `0x3baf195c`，四类内盘 Exact Output 在
+  Executor 实时重报价阶段统一返回 `PlanExecutionFailed(PlanRequoteFailed, ...)`，因此完整 V21 集成验证仍会
+  正确失败，不能用旧合约或放宽断言掩盖。
   兑换路径继续把 `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
   Flap 样例 `0x45e89769655e47ef1b99b8f3390c9e43bd5b7777` 当前分类为未开外盘的 DJTB 募集池；
   BNB/USDT Exact Input 与 BNB Exact Output 页面报价均成功，当前 QuoteFacade 未复现无法报价。

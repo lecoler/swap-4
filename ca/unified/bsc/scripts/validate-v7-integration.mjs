@@ -32,8 +32,6 @@ const ACCOUNT = getAddress('0x489988d19a52a5a2f450f057f4adec9028a70eda');
 const ZERO = '0x0000000000000000000000000000000000000000';
 const QUOTE = getAddress(FIXTURE.contracts.quoteFacade);
 const EXECUTOR = getAddress(FIXTURE.contracts.executor);
-const EXACT_OUTPUT_COMPAT_QUOTE = getAddress(FIXTURE.contracts.exactOutputCompatibilityQuoteFacade);
-const EXACT_OUTPUT_COMPAT_EXECUTOR = getAddress(FIXTURE.contracts.exactOutputCompatibilityExecutor);
 const WBNB = getAddress(FIXTURE.contracts.wrappedNative);
 const USDT = getAddress(FIXTURE.tokens.usdt.address);
 const DYNAMIC = getAddress(FIXTURE.tokens.dynamicTax.address);
@@ -42,7 +40,6 @@ const MOTHER = getAddress('0x671ECbCb89EE3F85E2199294E723D309d98C4444');
 const CHILD = getAddress('0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72');
 const CHILD_ROUTER = getAddress('0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4');
 const ATTEMPT_GAS = 30_000_000n;
-const EXACT_OUTPUT_COMPAT_ATTEMPT_GAS = 8_000_000n;
 const QUOTE_CALL_GAS = 120_000_000n;
 const INTERNAL_ADAPTER = getAddress('0x720C2f2bB38844081B08DCFBCE70DBB3DC777323');
 const INTERNAL_VENUES = {
@@ -202,7 +199,7 @@ async function estimateInternalExactOutput(kind, tokenOut, blockNumber) {
         tokenOut: settlementRouteToken,
         amountIn: parseUnits('0.001', 18),
         slippageBps: 100,
-      }], blockNumber, EXACT_OUTPUT_COMPAT_QUOTE)).plan.mainRoute.legs;
+      }], blockNumber)).plan.mainRoute.legs;
   const adapterData = kind === 'openFour'
     ? encodeAbiParameters([{ type: 'uint256' }, { type: 'bytes' }], [0n, '0x'])
     : '0x';
@@ -227,16 +224,15 @@ async function estimateInternalExactOutput(kind, tokenOut, blockNumber) {
     'quoteInternalExactOutputV7',
     [request, route],
     blockNumber,
-    EXACT_OUTPUT_COMPAT_QUOTE,
   );
   const data = encodeFunctionData({
     abi: EXECUTOR_ABI,
     functionName: 'swapExactOutputV7',
-    args: [request, plan, ACCOUNT, plan.maxAmountIn, EXACT_OUTPUT_COMPAT_ATTEMPT_GAS],
+    args: [request, plan, ACCOUNT, plan.maxAmountIn, ATTEMPT_GAS],
   });
   const gas = await client.estimateGas({
     account: ACCOUNT,
-    to: EXACT_OUTPUT_COMPAT_EXECUTOR,
+    to: EXECUTOR,
     data,
     value: plan.maxAmountIn,
     blockNumber,
@@ -257,16 +253,15 @@ async function estimateChildExactOutput(blockNumber) {
     'quoteChildExactOutputV7',
     [request, hints],
     blockNumber,
-    EXACT_OUTPUT_COMPAT_QUOTE,
   );
   const data = encodeFunctionData({
     abi: EXECUTOR_ABI,
     functionName: 'swapExactOutputV7',
-    args: [request, plan, ACCOUNT, plan.maxAmountIn, EXACT_OUTPUT_COMPAT_ATTEMPT_GAS],
+    args: [request, plan, ACCOUNT, plan.maxAmountIn, ATTEMPT_GAS],
   });
   const gas = await client.estimateGas({
     account: ACCOUNT,
-    to: EXACT_OUTPUT_COMPAT_EXECUTOR,
+    to: EXECUTOR,
     data,
     value: plan.maxAmountIn,
     blockNumber,
@@ -395,12 +390,14 @@ async function main() {
   assert(finalEstimateGas.bnbToDynamicTaxAtThirtyPercent.status === 'success', 'dynamic-tax 30% protected final estimateGas must succeed');
   assert(finalEstimateGas.bnbToUsdtExactOutput.status === 'success', 'BNB→USDT exact-output estimateGas must succeed');
   assert(
-    finalEstimateGas.bnbToChildExactOutput.status === 'success',
-    `BNB→child exact-output compatibility estimateGas must succeed: ${JSON.stringify(finalEstimateGas.bnbToChildExactOutput, json)}`,
-  );
-  assert(
-    Object.values(internalExactOutput).every((result) => result.status === 'success'),
-    `All four internal Exact Output estimates must succeed: ${JSON.stringify(internalExactOutput, json)}`,
+    finalEstimateGas.bnbToChild.status === 'success'
+      && finalEstimateGas.bnbToChildExactOutput.status === 'success'
+      && Object.values(internalExactOutput).every((result) => result.status === 'success'),
+    `V21 child and internal estimates must succeed: ${JSON.stringify({
+      bnbToChild: finalEstimateGas.bnbToChild,
+      bnbToChildExactOutput: finalEstimateGas.bnbToChildExactOutput,
+      internalExactOutput,
+    }, json)}`,
   );
   const report = {
     schemaVersion: 1,
@@ -411,11 +408,6 @@ async function main() {
     account: ACCOUNT,
     deploymentLanes: {
       primary: { quoteFacade: QUOTE, executor: EXECUTOR, attemptGasLimit: ATTEMPT_GAS },
-      exactOutputCompatibility: {
-        quoteFacade: EXACT_OUTPUT_COMPAT_QUOTE,
-        executor: EXACT_OUTPUT_COMPAT_EXECUTOR,
-        attemptGasLimit: EXACT_OUTPUT_COMPAT_ATTEMPT_GAS,
-      },
     },
     samples,
     finalEstimateGas,
@@ -423,12 +415,6 @@ async function main() {
     tokenPriceLens,
     tokenPriceLensAllSamplesAvailable: tokenPriceLens.results.every((entry) => entry.status === 1),
     nativeInputPathTax,
-    knownBlockers: [{
-      id: 'V7_CHILD_EXECUTION',
-      fixture: 'BNB→ZUZU',
-      status: finalEstimateGas.bnbToChild.status === 'success' ? 'resolved' : 'awaiting-contract-fix',
-      evidence: finalEstimateGas.bnbToChild,
-    }],
   };
   process.stdout.write(`${JSON.stringify({ ok: true, ...report }, json, 2)}\n`);
 }

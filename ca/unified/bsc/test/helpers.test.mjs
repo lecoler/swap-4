@@ -17,14 +17,6 @@ test('fixture addresses are exact EIP-55 and the sample is 0.001 BNB', async () 
   assert.equal(fixture.nativeSampleWei, '1000000000000000');
   assert.equal(fixture.contracts.quoteFacade, '0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd');
   assert.equal(fixture.contracts.executor, '0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC');
-  assert.equal(
-    fixture.contracts.exactOutputCompatibilityQuoteFacade,
-    '0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A',
-  );
-  assert.equal(
-    fixture.contracts.exactOutputCompatibilityExecutor,
-    '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b',
-  );
   for (const address of [
     ...Object.values(fixture.contracts),
     ...Object.values(fixture.tokens).map((token) => token.address),
@@ -32,6 +24,13 @@ test('fixture addresses are exact EIP-55 and the sample is 0.001 BNB', async () 
     assert.equal(isAddress(address, { strict: true }), true, address);
     assert.equal(getAddress(address), address, address);
   }
+});
+
+test('V21 integration validation never falls back to the retired Exact Output lane', async () => {
+  const source = await read('scripts/validate-v7-integration.mjs');
+  assert.doesNotMatch(source, /EXACT_OUTPUT_COMPAT|exactOutputCompatibility/);
+  assert.match(source, /args: \[request, plan, ACCOUNT, plan\.maxAmountIn, ATTEMPT_GAS\]/);
+  assert.match(source, /to: EXECUTOR/);
 });
 
 test('exactly three deployable helper contracts expose the frozen entrypoints', async () => {
