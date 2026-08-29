@@ -86,11 +86,11 @@ function exactInputRaw(): UnifiedV7RawQuote {
 describe('BSC Unified Single-Plan V7 isolation', () => {
   it('binds the current BSC deployment and keeps its previous Executor revocable', () => {
     expect(BSC_UNIFIED_V7_PROFILE.quoteFacade)
-      .toBe('0x55E361cb18dE37838A2115959F5D2992A73e31e4');
+      .toBe('0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd');
     expect(BSC_UNIFIED_V7_PROFILE.executor)
       .toBe('0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC');
     expect(BSC_UNIFIED_V7_PROFILE.profileRevision)
-      .toBe('bsc-single-plan-v7-20260828-r13');
+      .toBe('bsc-single-plan-v7-20260829-r14');
     expect(BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility.executor)
       .toBe('0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b');
     expect(BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens)
