@@ -92,6 +92,7 @@ export interface EvmUnifiedSwapProfile<TChainId extends number = number> {
   readonly wrappedNative: `0x${string}`;
   readonly childRouter: `0x${string}`;
   readonly internalAdapter: `0x${string}`;
+  readonly quoteCallGas: bigint;
   readonly attemptGasLimit: bigint;
   readonly exactOutputCompatibility?: {
     readonly id: string;

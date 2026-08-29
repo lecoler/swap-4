@@ -104,11 +104,6 @@ export async function loadApprovalSpenderRegistry(
       kind: 'routefi-swap-executor',
       label: routeFiLabel,
     }, 'musk-official');
-    addSpender(spenders, chainId, BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility.executor, {
-      scope: 'swap',
-      kind: 'routefi-swap-executor',
-      label: routeFiLabel,
-    }, 'musk-official');
     for (const address of BSC_UNIFIED_V7_PROFILE.historicalSpenders) {
       addSpender(spenders, chainId, address, {
         scope: 'swap',

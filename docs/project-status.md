@@ -49,15 +49,17 @@
   当前验证价格约 `7.0873e-6 USD`。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260829-r15`。普通交易及所有 Exact Input 绑定 V15
-  QuoteFacade、当前统一 Executor/Spender 与 `30_000_000` 内部 Gas 上限；子母币及四类内盘 Exact Output 绑定 V9
-  兼容 QuoteFacade、同一个当前 Executor/Spender 与 `8_000_000` 内部 Gas 上限。两通道的 QuoteFacade、plan、Gas 参数
-  与缓存身份继续隔离，交易和授权统一使用 `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC`；旧内盘聚合地址和旧
-  Unified Executor 只保留在 legacy/test 与历史授权撤销范围。
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260829-v21`。普通交易、子母币与四类内盘的
+  Exact Input / Exact Output 统一绑定 V21 QuoteFacade `0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd`，交易和授权统一使用
+  Executor/Spender `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC`，不再切换旧 V9 Exact Output 兼容通道。
+  QuoteFacade 只读 `eth_call` 模拟上限统一为 `55_000_000`，Executor plan 内部 `attemptGasLimit` 统一为
+  `30_000_000`；钱包最终交易的外层 Gas 仍按最终 `{ account, to, data, value }` 单次预估。V21 ABI 与既有最小
+  生产 ABI 一致，协议枚举继续为 `0..7`；V21 `bytes32` 业务 reason、顶层 custom error 与
+  `PlanExecutionFailed` 子选择器已经纳入统一错误解析。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
-  当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；r9 已用子母币及
-  FourMeme、OpenFour、Flap、Cheese 主网样例验证 V9 兼容通道报价和最终 Executor `eth_estimateGas` 均成功。
+  当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；子母币及
+  FourMeme、OpenFour、Flap、Cheese 均通过同一个 V21 部署通道报价和构造交易。
   兑换路径继续把 `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
   Flap 样例 `0x45e89769655e47ef1b99b8f3390c9e43bd5b7777` 当前分类为未开外盘的 DJTB 募集池；
   BNB/USDT Exact Input 与 BNB Exact Output 页面报价均成功，当前 QuoteFacade 未复现无法报价。

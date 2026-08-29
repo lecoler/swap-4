@@ -51,7 +51,6 @@ export interface UnifiedTransferTaxEvidence {
 }
 
 const ZERO_HASH = `0x${'0'.repeat(64)}` as Hex;
-const TAX_PROBE_QUOTE_GAS = 100_000_000n;
 const TRANSFER_TAX_CACHE_MAX_AGE_MS = 15_000;
 const transferTaxInFlight = new Map<string, Promise<UnifiedTransferTaxEvidence | undefined>>();
 const EMPTY_ROUTE: UnifiedRoute = { legs: [], poolHopCount: 0, routeHash: ZERO_HASH };
@@ -140,7 +139,7 @@ async function resolvePathSeedPlan(raw: UnifiedV7RawQuote): Promise<UnifiedExecu
   const response = await createUnifiedQuoteRpcClient(56).call({
     to: raw.quoteFacade,
     data,
-    gas: TAX_PROBE_QUOTE_GAS,
+    gas: BSC_UNIFIED_V7_PROFILE.quoteCallGas,
     batch: false,
   });
   if (!response.data || response.data === '0x') return undefined;

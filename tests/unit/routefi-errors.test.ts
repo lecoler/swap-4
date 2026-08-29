@@ -471,6 +471,33 @@ describe('friendlyError', () => {
   });
 
   it.each([
+    'BAD_REQUEST',
+    'TOKEN_BLOCKED',
+    'NO_EXECUTABLE_ROUTE',
+    'SEARCH_BUDGET_EXHAUSTED',
+    'PLAN_STALE',
+    'FIXED_LEG_FAILED',
+    'SMALL_POOL',
+    'INPUT_REQUOTE_FAILED',
+    'INSUFFICIENT_OUTPUT',
+    'BAD_CHILD_HINT',
+    'CHILD_HINT_BUDGET',
+    'CHILD_ROUTER_UNAPPROVED',
+    'CHILD_PAIR_MISSING',
+    'CHILD_SPECIAL_OPERATOR_REQUIRED',
+    'NO_CHILD_ROUTE',
+    'NO_INTERNAL_EXACT_OUT',
+    'INTERNAL_QUOTE_FAILED',
+    'INTERNAL_EXACT_OUT',
+  ])('decodes and localizes the documented V21 quote reason %s', (reason) => {
+    const encodedReason = bytes32Text(reason);
+
+    expect(decodeQuoteReason(encodedReason)).toBe(reason);
+    expect(resolveRouteFiContractError(reason)).toMatchObject({ code: reason });
+    expect(resolveRouteFiContractError(reason)?.message).toEqual(expect.any(String));
+  });
+
+  it.each([
     'NATIVE_LANE_PAUSED',
     'UNSUPPORTED_EXACT_OUTPUT_PROTOCOL',
     'PROVEN_BELOW_FLOOR',

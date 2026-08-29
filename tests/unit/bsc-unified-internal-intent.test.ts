@@ -43,21 +43,18 @@ describe('BSC Unified internal intent', () => {
   });
 
   it.each(['fourmeme', 'openfour', 'flap', 'cheese'] as const)(
-    'binds %s Exact Output to the compatibility quote and shared current executor',
+    'binds %s Exact Output to the shared V21 quote and executor',
     (kind) => {
       const exactInput = bindBscUnifiedV7InternalIntent({
         ...({} as BscInternalAggregatorIntent),
         kind,
         quoteSide: 'exactOut',
       });
-      const compatibility = BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility;
 
-      expect(exactInput.quoteEngineAddress).toBe(compatibility.quoteFacade);
-      expect(exactInput.swapExecutorAddress).toBe(compatibility.executor);
-      expect(exactInput.approvalSpenderAddress).toBe(compatibility.executor);
+      expect(exactInput.quoteEngineAddress).toBe(BSC_UNIFIED_V7_PROFILE.quoteFacade);
       expect(exactInput.swapExecutorAddress).toBe(BSC_UNIFIED_V7_PROFILE.executor);
       expect(exactInput.approvalSpenderAddress).toBe(BSC_UNIFIED_V7_PROFILE.executor);
-      expect(exactInput.configVersion).toContain(compatibility.id);
+      expect(exactInput.configVersion).toContain('primary-v21');
     },
   );
 });

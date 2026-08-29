@@ -39,7 +39,7 @@ function exactInputRaw(): UnifiedV7RawQuote {
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode: 'standard',
     quoteSide: 'exactIn',
-    deploymentLane: 'primary-v15',
+    deploymentLane: 'primary-v21',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
@@ -86,9 +86,8 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(BSC_UNIFIED_V7_PROFILE.executor)
       .toBe('0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC');
     expect(BSC_UNIFIED_V7_PROFILE.profileRevision)
-      .toBe('bsc-single-plan-v7-20260829-r15');
-    expect(BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility.executor)
-      .toBe(BSC_UNIFIED_V7_PROFILE.executor);
+      .toBe('bsc-single-plan-v7-20260829-v21');
+    expect(BSC_UNIFIED_V7_PROFILE.quoteCallGas).toBe(55_000_000n);
     expect(BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens)
       .toBe('0xfF276Fb1452197Bc32c5C7bCe62bd5368cD8C67d');
     expect(BSC_UNIFIED_V7_PROFILE.helpers.runtimeHashes.tokenPriceLens)
@@ -100,22 +99,17 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(ProtocolType.INTERNAL_MARKET).toBe(7);
   });
 
-  it('isolates child/internal Exact Output on the compatibility deployment lane', () => {
-    const compatibility = BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility;
-    expect(compatibility.quoteFacade).not.toBe(BSC_UNIFIED_V7_PROFILE.quoteFacade);
-    expect(compatibility.executor).toBe(BSC_UNIFIED_V7_PROFILE.executor);
-    expect(resolveBscUnifiedV7DeploymentLane('standard', 'exactOut')).toMatchObject({
-      id: 'primary-v15',
-      quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
-      executor: BSC_UNIFIED_V7_PROFILE.executor,
-      attemptGasLimit: 30_000_000n,
-    });
-    for (const mode of ['parent-child', 'internal'] as const) {
-      expect(resolveBscUnifiedV7DeploymentLane(mode, 'exactOut')).toEqual(compatibility);
-      expect(resolveBscUnifiedV7DeploymentLane(mode, 'exactIn')).toMatchObject({
-        id: 'primary-v15',
-        executor: BSC_UNIFIED_V7_PROFILE.executor,
-      });
+  it('uses the V21 deployment lane for every mode and quote side', () => {
+    for (const mode of ['standard', 'parent-child', 'internal'] as const) {
+      for (const quoteSide of ['exactIn', 'exactOut'] as const) {
+        expect(resolveBscUnifiedV7DeploymentLane(mode, quoteSide)).toEqual({
+          id: 'primary-v21',
+          quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+          executor: BSC_UNIFIED_V7_PROFILE.executor,
+          quoteCallGas: 55_000_000n,
+          attemptGasLimit: 30_000_000n,
+        });
+      }
     }
   });
 
@@ -190,8 +184,7 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(decoded.args?.[1]).toEqual(raw.plan);
   });
 
-  it('encodes child/internal Exact Output with the compatibility executor and Gas limit', () => {
-    const compatibility = BSC_UNIFIED_V7_PROFILE.exactOutputCompatibility;
+  it('encodes child/internal Exact Output with the shared V21 executor and Gas limit', () => {
     const exactOutputPlan = {
       executionPlan: plan,
       requiredAmountIn: 10n,
@@ -202,11 +195,11 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
       ...exactInputRaw(),
       mode: 'internal',
       quoteSide: 'exactOut',
-      deploymentLane: compatibility.id,
-      quoteFacade: compatibility.quoteFacade,
-      executor: compatibility.executor,
-      approvalSpender: compatibility.executor,
-      attemptGasLimit: compatibility.attemptGasLimit,
+      deploymentLane: 'primary-v21',
+      quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+      executor: BSC_UNIFIED_V7_PROFILE.executor,
+      approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
+      attemptGasLimit: BSC_UNIFIED_V7_PROFILE.attemptGasLimit,
       request: { tokenIn: ZERO_ADDRESS, tokenOut: USDT, amountOut: 2n, slippageBps: 100 },
       plan: exactOutputPlan,
       executionPlan: plan,
@@ -218,9 +211,9 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     );
     const decoded = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, data: tx.data });
 
-    expect(tx.to).toBe(compatibility.executor);
+    expect(tx.to).toBe(BSC_UNIFIED_V7_PROFILE.executor);
     expect(tx.value).toBe('12');
     expect(decoded.functionName).toBe('swapExactOutputV7');
-    expect(decoded.args?.[4]).toBe(8_000_000n);
+    expect(decoded.args?.[4]).toBe(30_000_000n);
   });
 });

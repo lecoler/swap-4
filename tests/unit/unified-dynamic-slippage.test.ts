@@ -89,7 +89,7 @@ function rawQuote(expectedUserAmountOut = 1_000n, mode: UnifiedV7RawQuote['mode'
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode,
     quoteSide: 'exactIn',
-    deploymentLane: 'primary-v15',
+    deploymentLane: 'primary-v21',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
@@ -389,6 +389,7 @@ describe('Unified V7 dedicated dynamic slippage', () => {
       snapshot: { amountIn: '100', simulatedAmountOut: '900' },
     });
     const quoteCall = vi.mocked(callUnifiedRpcWithFailover).mock.calls[0]?.[1];
+    expect(quoteCall?.gas).toBe(BSC_UNIFIED_V7_PROFILE.quoteCallGas);
     const decodedQuote = decodeFunctionData({
       abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
       data: quoteCall!.data,

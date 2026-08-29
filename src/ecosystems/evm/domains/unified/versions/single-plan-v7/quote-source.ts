@@ -54,7 +54,6 @@ import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
 import { buildUnifiedV7ChildRoutingHints } from './child-routing-hints';
 import { hashUnifiedV7RouteLegs } from './route-hash';
 
-const QUOTE_GAS = 100_000_000n;
 const BEST_REDISCOVERY_INTERVAL_MS = 30_000;
 const FST_SWAP_VENUE_KEY = routeFiVenueKey('FST_SWAP').toLowerCase();
 const DETERMINISTIC_ROUTE_FAILURES = new Set([
@@ -149,7 +148,7 @@ async function callQuote<T>(
   const response = await createUnifiedQuoteRpcClient(56).call({
     to: lane.quoteFacade,
     data,
-    gas: QUOTE_GAS,
+    gas: lane.quoteCallGas,
     batch: false,
   });
   if (!response.data) throw new Error('UNIFIED_RPC_EMPTY_RESULT');

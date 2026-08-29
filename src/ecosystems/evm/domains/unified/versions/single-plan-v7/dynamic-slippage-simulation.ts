@@ -4,6 +4,7 @@ import {
   type Abi,
 } from 'viem';
 import { computeDynamicAutoSlippage } from '../../../quotes/dynamic-slippage';
+import { BSC_UNIFIED_V7_PROFILE } from '../../chains/bsc/profile';
 import { callUnifiedRpcWithFailover } from '../../core/rpc-client';
 import { isUnifiedV7RawQuote, type UnifiedExecutionPlan } from '../../core/types';
 import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
@@ -20,7 +21,6 @@ import {
 } from './dynamic-slippage';
 
 const UNIFIED_DYNAMIC_CALL_GAS = 12_000_000n;
-const UNIFIED_DYNAMIC_QUOTE_GAS = 100_000_000n;
 export type UnifiedDynamicSlippageSimulationOutcome =
   | { status: 'ready'; snapshot: UnifiedDynamicSlippageSnapshot }
   | Extract<UnifiedDynamicSlippageState, { status: 'blocked' }>
@@ -63,7 +63,7 @@ async function executeUnifiedDynamicSlippageSimulation(
     const quoted = await callUnifiedRpcWithFailover(request.chainId, {
       to: raw.quoteFacade,
       data: quoteData,
-      gas: UNIFIED_DYNAMIC_QUOTE_GAS,
+      gas: BSC_UNIFIED_V7_PROFILE.quoteCallGas,
     });
     if (!quoted.data || quoted.data === '0x') return unavailable(request.identity, now);
     const [ok, diagnosticPlan] = decodeFunctionResult({

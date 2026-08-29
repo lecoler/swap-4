@@ -51,7 +51,6 @@ const EMPTY_ROUTE: UnifiedRoute = {
 
 const CHILD_PRICE_ROUTE_PROBE_WEI = 1_000_000_000_000_000n;
 const CHILD_PRICE_ROUTE_SLIPPAGE_BPS = 100;
-const PRICE_QUOTE_GAS = 100_000_000n;
 
 function poolKind(value: number): HandlerPoolKind {
   if (value === 1) return 'fourmeme';
@@ -135,7 +134,7 @@ async function discoverChildPricePlan(
     const response = await createUnifiedQuoteRpcClient(56).call({
       to: BSC_UNIFIED_V7_PROFILE.quoteFacade,
       data,
-      gas: PRICE_QUOTE_GAS,
+      gas: BSC_UNIFIED_V7_PROFILE.quoteCallGas,
       batch: false,
     });
     if (!response.data) return undefined;

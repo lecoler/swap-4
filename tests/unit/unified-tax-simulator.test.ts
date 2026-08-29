@@ -100,7 +100,7 @@ function exactOutputRaw(): UnifiedV7RawQuote {
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode: 'standard',
     quoteSide: 'exactOut',
-    deploymentLane: 'primary-v15',
+    deploymentLane: 'primary-v21',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
@@ -257,6 +257,7 @@ describe('BSC Unified tax simulator', () => {
 
     expect(rpcCallMock).toHaveBeenCalledTimes(2);
     const quoteCall = rpcCallMock.mock.calls[0]![0];
+    expect(quoteCall.gas).toBe(BSC_UNIFIED_V7_PROFILE.quoteCallGas);
     const decodedQuote = decodeFunctionData({
       abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
       data: quoteCall.data,

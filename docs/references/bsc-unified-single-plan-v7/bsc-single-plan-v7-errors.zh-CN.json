@@ -1,12 +1,11 @@
 {
   "schemaVersion": 1,
-  "release": "BSC_DEPTH_FIRST_V15",
+  "release": "BSC_V21_ROUTING_INTERMEDIATE_2026_08_29",
   "chainId": 56,
-  "quoteContract": "0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd",
-  "executor": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC",
-  "exactOutputCompatibility": {
-    "quoteContract": "0x29c897C5d804ac32C035324fC8BeFfC3310DBc2A",
-    "executor": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC"
+  "contracts": {
+    "quoteFacade": "0xa0678E48bFB48FDFc69Dd147924356e0B04A13Fd",
+    "executor": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC",
+    "approveSpender": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC"
   },
   "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 ASCII/UTF-8 解码；ok=true 时 reason 必须是 bytes32(0)",
   "quoteReasons": {
@@ -105,7 +104,7 @@
     "0x1e8b8441": {
       "signature": "UnsupportedSelector()",
       "message": "向 QuoteFacade 调用了未支持的方法，通常是 ABI 过旧或方法名错误",
-      "action": "改用本包 Quote ABI；确认 to 是 V12 QuoteFacade"
+      "action": "改用本包 Quote ABI；确认 to 是 V21 QuoteFacade"
     },
     "0x548a5a62": {
       "signature": "ZeroDependency()",
@@ -115,10 +114,16 @@
     }
   },
   "executorTopLevelCustomErrors": {
+    "0xbe63893e": {
+      "signature": "DependencyHasNoCode()",
+      "message": "Executor 构造依赖没有 runtime code",
+      "action": "前端不应遇到；上报合约地址和 runtime code hash",
+      "frontendExpected": false
+    },
     "0x6e3a6693": {
       "signature": "InputLimitExceeded()",
       "message": "recipient、msg.value、attemptGasLimit 或 userMaxAmountIn 不合法，或实时输入超过用户上限",
-      "action": "检查 Native/ERC-20 value、recipient、当前通道内部 Gas（V15 350k..30M，V9 350k..8M）和最新 user max；重新报价后再提交"
+      "action": "检查 Native/ERC-20 value、recipient、V21 内部 Gas 范围和最新 user max；重新报价后再提交"
     },
     "0x21f24259": {
       "signature": "InvalidPlan()",
@@ -202,7 +207,7 @@
     "0x08c379a0": {
       "signature": "Error(string)",
       "message": "token、pool、adapter、router、Permit2 或内盘协议字符串回滚",
-      "action": "V12 顶层只公开 failureHash，无法恢复原文；上报完整样本"
+      "action": "V21 顶层只公开 failureHash，无法恢复原文；上报脱敏样本"
     },
     "0x4e487b71": {
       "signature": "Panic(uint256)",
@@ -212,7 +217,7 @@
     "0x00000000": {
       "signature": "EMPTY_REVERT_OR_INTERNAL_OUT_OF_GAS",
       "message": "下游空 revert、返回不足四字节或内部 attempt gas 不足",
-      "action": "确认 V15 attemptGasLimit=30000000、V9=8000000；重新报价后仍失败则上报"
+      "action": "确认 V21 attemptGasLimit=30000000；重新报价后仍失败则上报脱敏样本"
     }
   },
   "commonStringReverts": {
