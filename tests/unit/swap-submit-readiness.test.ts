@@ -99,17 +99,28 @@ describe('waitForExistingSubmitReadiness', () => {
 
   it('waits only until account protection has one usable snapshot for the swap intent', async () => {
     vi.useFakeTimers();
+    const latestAccountAwareOutputIdentityRef = { current: 'new-account-output' };
     const input = {
       submitIntent: 'swap',
       accountProtectionRequired: true,
       accountProtectionReady: false,
+      accountProtectionIdentity: 'stale-account-output',
+      latestAccountAwareOutputIdentityRef,
       payAmount: '1',
       payBalance: '2',
       setStatus: vi.fn(),
       setError: vi.fn(),
     } as unknown as UseSwapSubmitInput;
     const waiting = waitForExistingSubmitReadiness(() => input, Date.now() + 1_000);
+    let settled = false;
+    void waiting.then(() => {
+      settled = true;
+    });
     input.accountProtectionReady = true;
+    await vi.advanceTimersByTimeAsync(16);
+    expect(settled).toBe(false);
+
+    input.accountProtectionIdentity = latestAccountAwareOutputIdentityRef.current;
     await vi.advanceTimersByTimeAsync(16);
     await expect(waiting).resolves.toBe(true);
 

@@ -297,6 +297,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 - RouteFi 账户实际到账模拟现在按 chain/account scope 单飞，活跃请求结束后只执行最新 queued identity；
   stale quote 刷新完成后，提交控制器会在原 deadline 内等待新身份对应的账户 protection 等已有依赖再重试，
   避免 CTA 卡在准备态。该调整不进入授权 intent。
+- 标准链上 Swap 的 readiness、FinalQuote 构造和发送前复核现在共用同一账户保护 identity 判定。用户取消
+  钱包请求后修改接收金额时，子母币交易会先等待新金额对应的保护快照；构造期间 identity 再变化则静默
+  刷新一次报价，重复失配只展示“最新报价已更新，请重试”，不再暴露内部协议错误码。
 - BSC FourMeme、Flap 内盘支持实际募集币直连和官方单交易 BNB 双向结算；首次进入仍先归一化为
   实际募集币，用户主动选 BNB 后才启用显式执行快照。FourMeme ERC-20 募集池通过官方 Helper
   完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；Flap 与 FourMeme 原生桥接均

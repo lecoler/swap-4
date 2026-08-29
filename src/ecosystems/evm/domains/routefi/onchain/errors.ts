@@ -26,6 +26,7 @@ export type RouteFiOnchainErrorCode =
   | 'ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED'
   | 'ROUTEFI_SUBMIT_CONTEXT_CHANGED'
   | 'ROUTEFI_SOURCE_CHANGED'
+  | 'ONCHAIN_ACCOUNT_PROTECTION_STALE'
   | 'ROUTEFI_FINAL_QUOTE_INVALID';
 
 const ERROR_CODES: RouteFiOnchainErrorCode[] = [
@@ -49,6 +50,7 @@ const ERROR_CODES: RouteFiOnchainErrorCode[] = [
   'ROUTEFI_SUBMIT_SLIPPAGE_REQUIRED',
   'ROUTEFI_SUBMIT_CONTEXT_CHANGED',
   'ROUTEFI_SOURCE_CHANGED',
+  'ONCHAIN_ACCOUNT_PROTECTION_STALE',
   'ROUTEFI_FINAL_QUOTE_INVALID',
 ];
 
@@ -255,6 +257,7 @@ export function formatRouteFiOnchainError(error: unknown): string | undefined {
       return t('Slippage is too high to submit this trade.');
     case 'ROUTEFI_SUBMIT_CONTEXT_CHANGED':
     case 'ROUTEFI_SOURCE_CHANGED':
+    case 'ONCHAIN_ACCOUNT_PROTECTION_STALE':
       return t('The latest quote was updated. Try again.');
     case 'ROUTEFI_FINAL_QUOTE_INVALID':
       return t('The final quote is invalid. Request a fresh quote.');

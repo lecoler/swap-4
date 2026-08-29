@@ -1,19 +1,17 @@
 import { t } from '../../../../../shared/i18n';
 import { hasInsufficientSwapBalance } from '../tx/swap-action-model';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
+import { isSwapAccountProtectionCurrent } from './swap-account-protection';
 
 const READINESS_POLL_INTERVAL_MS = 16;
 
 function readinessReady(input: UseSwapSubmitInput): boolean {
-  const accountProtectionReady = input.submitIntent !== 'swap'
-    || !input.accountProtectionRequired
-    || input.accountProtectionReady !== false;
   return [
     input.balanceReady,
     input.allowanceReady,
     input.capabilityReady,
     input.gasPriceReady,
-    accountProtectionReady,
+    isSwapAccountProtectionCurrent(input),
   ].every((value) => value !== false);
 }
 

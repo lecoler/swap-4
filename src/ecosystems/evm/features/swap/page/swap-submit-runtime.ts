@@ -55,6 +55,7 @@ import {
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 import { quoteAllowanceSpender } from './swap-allowance-readiness';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { isSwapAccountProtectionCurrent } from './swap-account-protection';
 
 function formatInternalAggregatorExecutionError(error: unknown): string {
   const contractError = resolveRouteFiContractError(error);
@@ -498,13 +499,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
     if (onchainKnown) {
       // 精准/重置授权只依赖当前报价给出的 token、spender 与 required amount；
       // account-aware output 是 Swap calldata 的保护证据，不能阻断独立授权 intent。
-      const protectionCurrent = (input.submitIntent ?? 'swap') !== 'swap'
-        || !input.accountProtectionRequired || (
-        input.accountProtectionReady !== false
-        && Boolean(input.accountProtectionIdentity)
-        && input.latestAccountAwareOutputIdentityRef?.current === input.accountProtectionIdentity
-      );
-      if (!protectionCurrent) {
+      if (!isSwapAccountProtectionCurrent(input)) {
         input.setFinalQuote(undefined);
         input.setExecutablePreviewKey('');
         input.setStatus('previewLoading');
@@ -622,7 +617,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       });
       return 'user-rejected';
     }
-    const routeFiQuoteRecoveryAvailable = isOnchainStandardQuoteSourceId(submittedQuoteResult?.sourceId)
+    const onchainQuoteRecoveryAvailable = isOnchainStandardQuoteSourceId(submittedQuoteResult?.sourceId)
       && (input.submitIntent ?? 'swap') === 'swap'
       && (input.onchainQuoteRecoveryAttempt ?? 0) === 0;
     if (
@@ -639,9 +634,9 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       return;
     }
     if (
-      routeFiQuoteRecoveryAvailable
+      onchainQuoteRecoveryAvailable
       && submitError instanceof Error
-      && submitError.message === 'ROUTEFI_ACCOUNT_OUTPUT_STALE'
+      && submitError.message === 'ONCHAIN_ACCOUNT_PROTECTION_STALE'
     ) {
       input.setFinalQuote(undefined);
       input.setExecutablePreviewKey('');

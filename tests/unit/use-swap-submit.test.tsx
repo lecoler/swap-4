@@ -248,6 +248,8 @@ describe('useSwapSubmit', () => {
     const input = readyRouteFiInput({
       accountProtectionRequired: true,
       accountProtectionReady: true,
+      accountProtectionIdentity: 'current-account-output',
+      latestAccountAwareOutputIdentityRef: { current: 'current-account-output' },
     });
     runSwapSubmitMock
       .mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {

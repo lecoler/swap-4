@@ -519,7 +519,11 @@ describe('friendlyError', () => {
     })).toBe('授权额度已变化，请重新授权代币。');
   });
 
-  it.each(['ROUTEFI_SUBMIT_CONTEXT_CHANGED', 'ROUTEFI_SOURCE_CHANGED'])(
+  it.each([
+    'ROUTEFI_SUBMIT_CONTEXT_CHANGED',
+    'ROUTEFI_SOURCE_CHANGED',
+    'ONCHAIN_ACCOUNT_PROTECTION_STALE',
+  ])(
     'maps changed submit context %s to the refreshed quote message',
     (code) => {
       expect(friendlyError(new Error(code))).toBe('最新报价已更新，请重试。');

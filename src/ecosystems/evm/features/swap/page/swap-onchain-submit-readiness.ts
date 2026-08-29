@@ -2,6 +2,7 @@ import { t } from '../../../../../shared/i18n';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
 import { isOnchainStandardQuoteSourceId } from '../../../domains/quotes/quote-source';
+import { isSwapAccountProtectionCurrent } from './swap-account-protection';
 
 export const ONCHAIN_SUBMIT_WAIT_MS = 15_000;
 
@@ -91,10 +92,11 @@ export async function preparePostApprovalOnchainSubmit(
     // 标准链上报价与 receipt 后 allowance/final decision 是两个连续阶段。
     // 报价一旦通过同上下文校验就应被本次提交会话认领，避免后续静默刷新清空
     // 瞬时 quote 状态后反复重启第一阶段并最终耗尽等待窗口。
-    const accountProtectionReady = current.submitIntent !== 'swap'
-      || !current.accountProtectionRequired
-      || current.accountProtectionReady !== false;
-    if (current.allowanceReady !== false && accountProtectionReady && current.finalQuote) return true;
+    if (
+      current.allowanceReady !== false
+      && isSwapAccountProtectionCurrent(current)
+      && current.finalQuote
+    ) return true;
     await new Promise<void>((resolve) => window.setTimeout(resolve, 16));
   }
 

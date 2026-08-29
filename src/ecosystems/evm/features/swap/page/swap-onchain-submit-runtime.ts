@@ -41,6 +41,7 @@ import {
   HandledOnchainSubmitError,
   type SubmittedAllowanceTarget,
 } from './swap-onchain-submit-shared';
+import { isSwapAccountProtectionCurrent } from './swap-account-protection';
 
 export interface SubmittedTradeSnapshot {
   preview?: PreviewQuote;
@@ -126,23 +127,19 @@ export async function runOnchainSubmitRuntime({
     tokenOut: outputToken,
     account: activeWallet.account,
   });
-  const assertCurrentRouteFiContext = () => {
+  const assertCurrentOnchainContext = () => {
     if (!sameSwapAsyncContext(submitContext, input.latestSwapAsyncContextRef.current)) {
       throw new Error('ROUTEFI_SUBMIT_CONTEXT_CHANGED');
     }
-    if (submitIntent === 'swap' && input.accountProtectionRequired && (
-      input.accountProtectionReady === false
-      || !input.accountProtectionIdentity
-      || input.latestAccountAwareOutputIdentityRef?.current !== input.accountProtectionIdentity
-    )) {
-      throw new Error('ROUTEFI_ACCOUNT_OUTPUT_STALE');
+    if (!isSwapAccountProtectionCurrent(input)) {
+      throw new Error('ONCHAIN_ACCOUNT_PROTECTION_STALE');
     }
   };
 
   if (!isOnchainStandardQuoteSourceId(initialRefreshed.quoteResult.sourceId)) {
     throw new Error('ONCHAIN_SOURCE_CHANGED');
   }
-  assertCurrentRouteFiContext();
+  assertCurrentOnchainContext();
 
   try {
     const { buildFinalQuoteForSource } = await loadFinalQuoteRuntime();
@@ -157,7 +154,7 @@ export async function runOnchainSubmitRuntime({
       allowanceMode: 'cache-only',
       approvalMode: input.approvalMode,
     });
-    assertCurrentRouteFiContext();
+    assertCurrentOnchainContext();
     const submissionSnapshot: SubmittedTradeSnapshot = {
       preview: initialRefreshed.preview,
       quoteResult: initialRefreshed.quoteResult,
@@ -166,7 +163,7 @@ export async function runOnchainSubmitRuntime({
     };
     input.setFinalQuote(resolvedFinalQuote);
     const rebuildAfterApproval = async () => {
-      assertCurrentRouteFiContext();
+      assertCurrentOnchainContext();
       input.setFinalQuote(undefined);
       input.setExecutablePreviewKey('');
       input.setStatus('previewLoading');
@@ -179,7 +176,7 @@ export async function runOnchainSubmitRuntime({
         throw new Error('ROUTEFI_ATOMIC_BATCH_UNAVAILABLE');
       }
       if (submitIntent === 'swap' && input.batchGasSavingEnabled && input.atomicBatchSupported) {
-        assertCurrentRouteFiContext();
+        assertCurrentOnchainContext();
         input.setStatus('batchSubmitting');
         const { batchId } = await submitOnchainAtomicBatch(activeWallet, resolvedFinalQuote, {
           capabilityAlreadyRefreshed: true,
@@ -293,7 +290,7 @@ export async function runOnchainSubmitRuntime({
       }
       const approvalTx = approvalTxs[stepIndex];
       if (approvalTx) {
-        assertCurrentRouteFiContext();
+        assertCurrentOnchainContext();
         const stepKind = semanticSteps[stepIndex]?.kind ?? 'approve';
         const decision = resolvedFinalQuote.approval?.decision;
         const existingGenericApproval = decision
@@ -386,14 +383,14 @@ export async function runOnchainSubmitRuntime({
         gasPriceWei: input.gasPriceWei ?? '',
         logScope: tracking.namespace === 'routefi' ? 'routefi-submit' : 'onchain-submit',
         });
-        assertCurrentRouteFiContext();
+        assertCurrentOnchainContext();
         const preparedFinalQuote = {
           ...resolvedFinalQuote,
           approveTx: preparedApproveTx,
           approveTxs: [preparedApproveTx],
         };
         const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
-        assertCurrentRouteFiContext();
+        assertCurrentOnchainContext();
         await submitApproveTx(activeWallet, preparedFinalQuote, async (approveHash) => {
           input.setStatus('approvalPending');
           if (resolvedFinalQuote.approval) {
@@ -501,7 +498,7 @@ export async function runOnchainSubmitRuntime({
       gasPriceWei: input.gasPriceWei ?? '',
       logScope: tracking.namespace === 'routefi' ? 'routefi-submit' : 'onchain-submit',
     });
-    assertCurrentRouteFiContext();
+    assertCurrentOnchainContext();
     if (inputToken.address.toLowerCase() === ZERO_ADDRESS && preparedSwapTx.gas) {
       recordNativeMaxObservedGasLimit({
         profileKey: buildNativeMaxGasProfileKey({
@@ -515,7 +512,7 @@ export async function runOnchainSubmitRuntime({
       });
     }
     const { submitSwapTx } = await import('../../../domains/wallet/transactions');
-    assertCurrentRouteFiContext();
+    assertCurrentOnchainContext();
     const swapHash = await submitSwapTx(activeWallet, { ...resolvedFinalQuote, swapTx: preparedSwapTx });
     recordSubmittedTrade(swapHash, submissionSnapshot, resolvedFinalQuote.swapTx.to);
   } finally {

@@ -303,6 +303,94 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
   });
 
+  it('silently refreshes a Unified child quote when protection changes during transaction building', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'unified-child-preview',
+      quoteSide: 'EXACT_OUTPUT',
+      expectedAmountOut: '100',
+    };
+    const quote = unifiedV7Quote(executableQuoteKey, preview);
+    const finalQuote: FinalQuote = {
+      finalQuoteId: 'unified-child-final',
+      needApprove: false,
+      swapTx,
+    };
+    const latestAccountAwareOutputIdentityRef = { current: 'child-protection-v1' };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setError = vi.fn();
+    const setStatus = vi.fn();
+    buildFinalQuoteForSourceMock.mockImplementationOnce(async () => {
+      latestAccountAwareOutputIdentityRef.current = 'child-protection-v2';
+      return finalQuote;
+    });
+
+    const outcome = await runSwapSubmit(buildInput({
+      activeSwapMode: 'unified',
+      quoteResult: quote,
+      preview,
+      requestExecutableQuoteRefresh,
+      setError,
+      setStatus,
+      submitIntent: 'swap',
+      accountProtectionRequired: true,
+      accountProtectionReady: true,
+      accountProtectionIdentity: 'child-protection-v1',
+      latestAccountAwareOutputIdentityRef,
+    }));
+
+    expect(outcome).toBe('quote-retry');
+    expect(prepareRouteFiTransactionMock).not.toHaveBeenCalled();
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(setError).toHaveBeenLastCalledWith('');
+    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+  });
+
+  it('never exposes the internal protocol name after a repeated stale Unified child quote', async () => {
+    const preview: PreviewQuote = {
+      previewQuoteId: 'unified-child-retry-preview',
+      quoteSide: 'EXACT_OUTPUT',
+      expectedAmountOut: '100',
+    };
+    const quote = unifiedV7Quote(executableQuoteKey, preview);
+    const finalQuote: FinalQuote = {
+      finalQuoteId: 'unified-child-retry-final',
+      needApprove: false,
+      swapTx,
+    };
+    const latestAccountAwareOutputIdentityRef = { current: 'child-protection-v1' };
+    const requestExecutableQuoteRefresh = vi.fn();
+    const setError = vi.fn();
+    const setStatus = vi.fn();
+    buildFinalQuoteForSourceMock.mockImplementationOnce(async () => {
+      latestAccountAwareOutputIdentityRef.current = 'child-protection-v2';
+      return finalQuote;
+    });
+
+    const outcome = await runSwapSubmit(buildInput({
+      activeSwapMode: 'unified',
+      quoteResult: quote,
+      preview,
+      requestExecutableQuoteRefresh,
+      onchainQuoteRecoveryAttempt: 1,
+      setError,
+      setStatus,
+      submitIntent: 'swap',
+      accountProtectionRequired: true,
+      accountProtectionReady: true,
+      accountProtectionIdentity: 'child-protection-v1',
+      latestAccountAwareOutputIdentityRef,
+    }));
+
+    expect(outcome).toBeUndefined();
+    expect(prepareRouteFiTransactionMock).not.toHaveBeenCalled();
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+    expect(setStatus).toHaveBeenLastCalledWith('error');
+    expect(setError).toHaveBeenLastCalledWith('最新报价已更新，请重试。');
+    expect(setError.mock.calls.flat().join('')).not.toContain('ROUTEFI');
+    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
+  });
+
   it('uses the latest same-context executable quote after its freshness window expires', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);
