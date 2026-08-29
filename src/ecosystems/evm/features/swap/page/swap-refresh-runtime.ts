@@ -75,6 +75,7 @@ import type {
   UnifiedDynamicSlippageResolution,
   UnifiedDynamicSlippageState,
 } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
+import { stabilizeUnifiedDynamicSlippageOutcome } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
 import {
   canRefreshSwapQuote,
   shouldShowSwapQuoteRefreshLoading,
@@ -790,10 +791,11 @@ export async function runSwapRefreshRuntime(
             || input.latestUnifiedDynamicSlippageIdentityRef.current !== unifiedDynamicRequest.identity
             || !sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current)
           ) return;
-          input.setUnifiedDynamicSlippageState(
-            outcome.status === 'unavailable' && lastKnownGood
+          const retainedOutcome = outcome.status === 'unavailable' && lastKnownGood
               ? { ...outcome, lastKnownGood }
-              : outcome,
+              : outcome;
+          input.setUnifiedDynamicSlippageState(
+            stabilizeUnifiedDynamicSlippageOutcome(lastKnownGood, retainedOutcome),
           );
           return;
         } else if (

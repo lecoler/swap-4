@@ -46,6 +46,61 @@ describe('market prices', () => {
     expect(result.estimatedImpactBps).toBe(1000);
   });
 
+  it('excludes a known directional token tax from estimated market price impact', () => {
+    const result = calculateUsdValuation({
+      tokenIn,
+      tokenOut,
+      amountInUnits: '100000000',
+      amountOutUnits: '90000000000000000000',
+      knownTransactionTaxBps: 1_000,
+      prices: {
+        [tokenIn.address.toLowerCase()]: 1,
+        [tokenOut.address.toLowerCase()]: 1,
+      },
+    });
+
+    expect(result.amountInUsd).toBe(100);
+    expect(result.amountOutUsd).toBe(90);
+    expect(result.estimatedValueShortfallUsd).toBe(0);
+    expect(result.estimatedImpactBps).toBe(0);
+  });
+
+  it('keeps the remaining market loss after excluding known token tax', () => {
+    const result = calculateUsdValuation({
+      tokenIn,
+      tokenOut,
+      amountInUnits: '100000000',
+      amountOutUnits: '81000000000000000000',
+      knownTransactionTaxBps: 1_000,
+      prices: {
+        [tokenIn.address.toLowerCase()]: 1,
+        [tokenOut.address.toLowerCase()]: 1,
+      },
+    });
+
+    expect(result.estimatedValueShortfallUsd).toBeCloseTo(10);
+    expect(result.estimatedImpactBps).toBe(1_000);
+  });
+
+  it('suppresses estimated impact while the displayed quote is not current', () => {
+    const result = calculateUsdValuation({
+      tokenIn,
+      tokenOut,
+      amountInUnits: '100000000',
+      amountOutUnits: '1000000000000000000',
+      calculateImpact: false,
+      prices: {
+        [tokenIn.address.toLowerCase()]: 1,
+        [tokenOut.address.toLowerCase()]: 1,
+      },
+    });
+
+    expect(result.amountInUsd).toBe(100);
+    expect(result.amountOutUsd).toBe(1);
+    expect(result.estimatedValueShortfallUsd).toBeUndefined();
+    expect(result.estimatedImpactBps).toBeUndefined();
+  });
+
   it('keeps input USD valuation when output quote is unavailable', () => {
     const result = calculateUsdValuation({
       tokenIn,

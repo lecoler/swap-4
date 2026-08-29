@@ -107,6 +107,7 @@ describe('Unified dynamic tax measurement host', () => {
       snapshot: {
         schemaVersion: 1,
         identity: request.identity,
+        scopeKey: request.scopeKey,
         chainId: 56,
         account,
         quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
@@ -174,6 +175,7 @@ describe('Unified dynamic tax measurement host', () => {
       snapshot: {
         schemaVersion: 1,
         identity: request.identity,
+        scopeKey: request.scopeKey,
         chainId: 56,
         account,
         quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
@@ -281,6 +283,7 @@ describe('Unified dynamic tax measurement host', () => {
       snapshot: {
         schemaVersion: 1,
         identity: request.identity,
+        scopeKey: request.scopeKey,
         chainId: 56,
         account,
         quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,

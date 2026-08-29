@@ -24,6 +24,22 @@ describe('internal token tax', () => {
     expect(buildInternalTaxDetails(rates, false).autoSlippageTaxRateText).toBe('1');
   });
 
+  it('reads FourMeme token9 buy and sell percentage units as separate basis-point rates', () => {
+    const rates = resolveFourMemeTokenTaxRates({
+      template: 9n << 10n,
+      buyRate: 10n,
+      sellRate: 10n,
+    });
+
+    expect(rates).toEqual({
+      buyTaxBps: 1_000,
+      sellTaxBps: 1_000,
+      transferTaxBps: 0,
+    });
+    expect(buildInternalTaxDetails(rates, false).taxRateText).toBe('10');
+    expect(buildInternalTaxDetails(rates, true).taxRateText).toBe('10');
+  });
+
   it('marks regular FourMeme internal trades as a known zero-tax path', () => {
     expect(resolveFourMemeTokenTaxRates({
       template: 1n,

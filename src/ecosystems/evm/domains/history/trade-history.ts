@@ -31,6 +31,7 @@ export interface TradeRecord {
   executionPriceSide?: TradeExecutionPriceSide;
   executionPriceUsd?: number;
   routeLabel?: string;
+  routeProtocols?: string[];
   batchId?: string;
   txHash?: `0x${string}`;
   riskSeverity?: RiskSeverity;

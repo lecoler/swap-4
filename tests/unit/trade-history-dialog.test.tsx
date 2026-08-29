@@ -63,6 +63,24 @@ describe('TradeHistoryDialog', () => {
     expect(meta?.children[1]?.classList.contains('trade-history-route-meta')).toBe(true);
   });
 
+  it('renders the internal pool icon from the persisted route protocol', () => {
+    const { container } = render(
+      <TradeHistoryDialog
+        open
+        records={[{
+          ...record,
+          routeLabel: 'Internal Market',
+          routeProtocols: ['FourMeme'],
+        }]}
+        onClose={vi.fn()}
+        onClear={vi.fn()}
+      />,
+    );
+
+    expect(container.querySelector('.trade-history-route-meta img')?.getAttribute('src'))
+      .toBe('/assets/pools/fourmemev2.webp');
+  });
+
   it('uses the sell semantic color class for a confirmed sell price', () => {
     render(
       <TradeHistoryDialog

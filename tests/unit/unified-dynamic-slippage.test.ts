@@ -14,6 +14,7 @@ import type {
 import {
   buildUnifiedDynamicSlippageRequest,
   resolveUnifiedDynamicSlippageState,
+  stabilizeUnifiedDynamicSlippageOutcome,
   UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS,
   type UnifiedDynamicSlippageRequest,
   type UnifiedDynamicSlippageSnapshot,
@@ -143,12 +144,13 @@ function rawQuote(expectedUserAmountOut = 1_000n, mode: UnifiedV7RawQuote['mode'
 function exactOutputRawQuote(
   amountOut = 1_000n,
   mode: UnifiedV7RawQuote['mode'] = 'standard',
+  requiredAmountIn = 100n,
 ): UnifiedV7RawQuote {
   const exactInput = rawQuote(amountOut, mode);
   const exactOutputPlan = {
     executionPlan: exactInput.executionPlan,
-    requiredAmountIn: 100n,
-    maxAmountIn: 110n,
+    requiredAmountIn,
+    maxAmountIn: requiredAmountIn + 10n,
     planHash,
   };
   return {
@@ -195,6 +197,7 @@ function request(
 ): UnifiedDynamicSlippageRequest {
   const result = buildUnifiedDynamicSlippageRequest({
     enabled: true,
+    scopeKey: 'scope:amount:route',
     chainId: 56,
     walletChainId: 56,
     account,
@@ -217,6 +220,7 @@ function snapshot(current: UnifiedDynamicSlippageRequest): UnifiedDynamicSlippag
   return {
     schemaVersion: 1,
     identity: current.identity,
+    scopeKey: current.scopeKey,
     chainId: current.chainId,
     account: current.account,
     quoteFacade: raw.quoteFacade,
@@ -252,6 +256,7 @@ describe('Unified V7 dedicated dynamic slippage', () => {
     expect(request(exactOutputRawQuote())).toMatchObject({ chainId: 56, account, recipient });
     expect(buildUnifiedDynamicSlippageRequest({
       enabled: true,
+      scopeKey: 'scope',
       chainId: 56,
       walletChainId: 56,
       account,
@@ -266,6 +271,7 @@ describe('Unified V7 dedicated dynamic slippage', () => {
     })).toBeUndefined();
     expect(buildUnifiedDynamicSlippageRequest({
       enabled: true,
+      scopeKey: 'scope',
       chainId: 56,
       walletChainId: 56,
       account,
@@ -283,6 +289,7 @@ describe('Unified V7 dedicated dynamic slippage', () => {
   it('keeps insufficient balance and ERC-20 allowance as measurement eligibility gates', () => {
     const common = {
       enabled: true,
+      scopeKey: 'scope',
       chainId: 56,
       walletChainId: 56,
       account,
@@ -363,6 +370,61 @@ describe('Unified V7 dedicated dynamic slippage', () => {
     });
     expect(decodedSwap.functionName).toBe('swapExactInputV7');
     expect(decodedSwap.args![3]).toBe(1n);
+  });
+
+  it('keeps a last-known-good exact-output measurement within the same UI amount scope', () => {
+    const first = request(exactOutputRawQuote(1_000n), 'quote-key-a');
+    const refreshedRaw = exactOutputRawQuote(1_000n, 'standard', 101n);
+    const refreshed = request(refreshedRaw, 'quote-key-b');
+
+    expect(refreshed.identity).not.toBe(first.identity);
+    expect(resolveUnifiedDynamicSlippageState(refreshed, {
+      status: 'ready',
+      snapshot: snapshot(first),
+    }, 5)).toMatchObject({
+      status: 'pending',
+      lastKnownGood: { accountAutoSlippageBps: 1_600 },
+    });
+  });
+
+  it('stabilizes one-basis-point simulation noise within the same UI amount scope', () => {
+    const current = request(exactOutputRawQuote(), 'quote-key-a');
+    const previous = snapshot(current);
+    const next = {
+      ...previous,
+      identity: `${previous.identity}:refresh`,
+      amountIn: '101',
+      dynamicDeductionBps: previous.dynamicDeductionBps + 1,
+      accountAutoSlippageBps: previous.accountAutoSlippageBps + 1,
+    };
+
+    expect(stabilizeUnifiedDynamicSlippageOutcome(previous, {
+      status: 'ready',
+      snapshot: next,
+    })).toMatchObject({
+      status: 'ready',
+      snapshot: {
+        identity: next.identity,
+        amountIn: '101',
+        dynamicDeductionBps: previous.dynamicDeductionBps,
+        accountAutoSlippageBps: previous.accountAutoSlippageBps,
+      },
+    });
+
+    const materialChange = {
+      ...next,
+      dynamicDeductionBps: previous.dynamicDeductionBps + 2,
+      accountAutoSlippageBps: previous.accountAutoSlippageBps + 2,
+    };
+    expect(stabilizeUnifiedDynamicSlippageOutcome(previous, {
+      status: 'ready',
+      snapshot: materialChange,
+    })).toMatchObject({
+      snapshot: {
+        dynamicDeductionBps: materialChange.dynamicDeductionBps,
+        accountAutoSlippageBps: materialChange.accountAutoSlippageBps,
+      },
+    });
   });
 
   it('normalizes Exact Output to its required input on the same route before simulation', async () => {

@@ -21,6 +21,9 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
         const chain = getChain(record.chainId);
         const chainAsset = getChainAsset(record.chainId);
         const routeLabel = record.routeLabel ?? record.title;
+        const routeIconLabel = Array.isArray(record.routeProtocols)
+          ? record.routeProtocols.join(' -> ') || routeLabel
+          : routeLabel;
         const txHash = extractEvmTxHash(record.txHash);
         return {
           id: record.id,
@@ -36,7 +39,7 @@ export function TradeHistoryDialog(props: TradeHistoryDialogProps) {
           executionPriceSide: record.executionPriceSide,
           executionPriceUsd: record.executionPriceUsd,
           routeLabel: record.routeLabel,
-          routeContent: routeLabel ? <DexProtocolIconGroup label={routeLabel} /> : undefined,
+          routeContent: routeIconLabel ? <DexProtocolIconGroup label={routeIconLabel} /> : undefined,
           chainLabel: chain.name,
           chainIconSrc: chainAsset.src,
           txId: txHash,

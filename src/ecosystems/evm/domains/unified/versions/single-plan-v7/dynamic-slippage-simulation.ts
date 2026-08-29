@@ -142,6 +142,7 @@ async function executeUnifiedDynamicSlippageSimulation(
       snapshot: {
         schemaVersion: 1,
         identity: request.identity,
+        scopeKey: request.scopeKey,
         chainId: request.chainId,
         account: request.account,
         quoteFacade: raw.quoteFacade,

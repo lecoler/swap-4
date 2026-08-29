@@ -592,7 +592,12 @@ describe('swap submit runtime RouteFi fast path', () => {
   });
 
   it('records success immediately and only resolves the optional execution price after confirmation', async () => {
-    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const preview: PreviewQuote = {
+      previewQuoteId: 'preview',
+      quoteSide: 'EXACT_INPUT',
+      expectedAmountOut: '100',
+      route: { label: 'Internal Market', protocols: ['FourMeme'] },
+    };
     const quote = routeFiQuote(executableQuoteKey, preview);
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const submittedHash = `0x${'7'.repeat(64)}` as const;
@@ -618,7 +623,11 @@ describe('swap submit runtime RouteFi fast path', () => {
     }));
 
     expect(onTradeRecorded).toHaveBeenCalledTimes(1);
-    expect(onTradeRecorded).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'submitted' }));
+    expect(onTradeRecorded).toHaveBeenLastCalledWith(expect.objectContaining({
+      status: 'submitted',
+      routeLabel: 'Internal Market',
+      routeProtocols: ['FourMeme'],
+    }));
     expect(resolveConfirmedTradeExecutionPriceMock).not.toHaveBeenCalled();
 
     settleReceipt?.('success');

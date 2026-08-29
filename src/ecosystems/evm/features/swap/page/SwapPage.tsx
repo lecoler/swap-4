@@ -806,6 +806,12 @@ export function SwapPage(props: SwapPageProps) {
   }, [accountAwareOutputState]);
   const valuation: ValuationResult | undefined = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
+    const currentValuationQuote = isPreviewFresh
+      && quoteResult?.requestKey === currentQuoteKey
+      ? quoteResult
+      : undefined;
+    const internalTaxRateText = currentValuationQuote?.internalDetails?.autoSlippageTaxRateText
+      ?? currentValuationQuote?.internalDetails?.taxRateText;
     return calculateUsdValuation({
       tokenIn,
       tokenOut,
@@ -814,9 +820,25 @@ export function SwapPage(props: SwapPageProps) {
         safeDecimalToUnits(receiveAmount, tokenOut.decimals) ??
         preview?.expectedAmountOut ??
         preview?.requestedAmountOut,
+      impactAmountInUnits: currentValuationQuote?.inputAmount,
+      impactAmountOutUnits: currentValuationQuote?.outputAmount,
+      knownTransactionTaxBps: internalTaxRateText === undefined
+        ? undefined
+        : Math.round(Number(internalTaxRateText) * 100),
+      calculateImpact: Boolean(currentValuationQuote),
       prices,
     });
-  }, [tokenIn, tokenOut, payAmount, receiveAmount, preview, prices]);
+  }, [
+    currentQuoteKey,
+    isPreviewFresh,
+    payAmount,
+    preview,
+    prices,
+    quoteResult,
+    receiveAmount,
+    tokenIn,
+    tokenOut,
+  ]);
   const onchainFeeModePolicy = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     return resolveOnchainQuoteFeeModePolicy(

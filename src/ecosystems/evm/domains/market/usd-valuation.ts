@@ -6,6 +6,10 @@ export interface ValuationInput {
   tokenOut: Token;
   amountInUnits?: string;
   amountOutUnits?: string;
+  impactAmountInUnits?: string;
+  impactAmountOutUnits?: string;
+  knownTransactionTaxBps?: number;
+  calculateImpact?: boolean;
   prices: Record<string, number>;
 }
 
@@ -28,11 +32,32 @@ export function calculateUsdValuation(input: ValuationInput): ValuationResult {
   const amountInUsd = amountUsd(input.amountInUnits, input.tokenIn.decimals, inPrice);
   const amountOutUsd = amountUsd(input.amountOutUnits, input.tokenOut.decimals, outPrice);
 
-  if (!amountInUsd || !amountOutUsd) {
+  if (input.calculateImpact === false) {
     return { amountInUsd, amountOutUsd };
   }
 
-  const estimatedValueShortfallUsd = Math.max(0, amountInUsd - amountOutUsd);
-  const estimatedImpactBps = Math.round((estimatedValueShortfallUsd / amountInUsd) * 10_000);
+  const impactAmountInUsd = amountUsd(
+    input.impactAmountInUnits ?? input.amountInUnits,
+    input.tokenIn.decimals,
+    inPrice,
+  );
+  const impactAmountOutUsd = amountUsd(
+    input.impactAmountOutUnits ?? input.amountOutUnits,
+    input.tokenOut.decimals,
+    outPrice,
+  );
+  if (!impactAmountInUsd || !impactAmountOutUsd) {
+    return { amountInUsd, amountOutUsd };
+  }
+
+  const taxBps = input.knownTransactionTaxBps;
+  const comparableAmountOutUsd = taxBps !== undefined
+    && Number.isInteger(taxBps)
+    && taxBps >= 0
+    && taxBps < 10_000
+    ? impactAmountOutUsd * 10_000 / (10_000 - taxBps)
+    : impactAmountOutUsd;
+  const estimatedValueShortfallUsd = Math.max(0, impactAmountInUsd - comparableAmountOutUsd);
+  const estimatedImpactBps = Math.round((estimatedValueShortfallUsd / impactAmountInUsd) * 10_000);
   return { amountInUsd, amountOutUsd, estimatedValueShortfallUsd, estimatedImpactBps };
 }

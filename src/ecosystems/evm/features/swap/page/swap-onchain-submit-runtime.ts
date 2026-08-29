@@ -197,6 +197,7 @@ export async function runOnchainSubmitRuntime({
         const routeLabel = submissionSnapshot.preview?.route?.label
           ?? submissionSnapshot.quoteResult?.routeLabel
           ?? submissionSnapshot.preview?.route?.protocols?.join(', ');
+        const routeProtocols = submissionSnapshot.preview?.route?.protocols;
         const { amountIn, amountOut } = submittedDisplayAmounts(submissionSnapshot);
         const record: TradeRecord = {
           id,
@@ -212,6 +213,7 @@ export async function runOnchainSubmitRuntime({
           amountIn,
           amountOut,
           routeLabel,
+          routeProtocols,
           riskSeverity: input.tokenOutRiskSeverity,
           recipient: submitRecipient,
           createdAt,

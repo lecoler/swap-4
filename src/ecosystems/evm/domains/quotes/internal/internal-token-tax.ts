@@ -1,6 +1,7 @@
 import type { InternalQuoteDetails } from '../quote-source';
 
-const FOURMEME_NEW_TAX_TOKEN_CREATOR_TYPE = 8n;
+const FOURMEME_TAX_TOKEN_CREATOR_TYPE_V8 = 8n;
+const FOURMEME_TAX_TOKEN_CREATOR_TYPE_V9 = 9n;
 const FOURMEME_CREATOR_TYPE_MASK = 0x3fn;
 const MAX_TAX_BPS = 10_000;
 
@@ -71,7 +72,9 @@ export function buildInternalTaxDetails(
 }
 
 export function isFourMemeNewTaxToken(template: bigint): boolean {
-  return ((template >> 10n) & FOURMEME_CREATOR_TYPE_MASK) === FOURMEME_NEW_TAX_TOKEN_CREATOR_TYPE;
+  const creatorType = (template >> 10n) & FOURMEME_CREATOR_TYPE_MASK;
+  return creatorType === FOURMEME_TAX_TOKEN_CREATOR_TYPE_V8
+    || creatorType === FOURMEME_TAX_TOKEN_CREATOR_TYPE_V9;
 }
 
 export function resolveFourMemeTokenTaxRates(input: {
@@ -85,7 +88,7 @@ export function resolveFourMemeTokenTaxRates(input: {
   }
 
   const rates: InternalTokenTaxRates = {
-    // FourMeme token8 exposes whole percentage units (1/3/5/10), unlike Flap's basis points.
+    // FourMeme token8/token9 expose whole percentage units (1/3/5/10), unlike Flap's basis points.
     buyTaxBps: percentUnitsToBps(input.buyRate),
     sellTaxBps: percentUnitsToBps(input.sellRate),
     transferTaxBps: 0,

@@ -427,6 +427,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       const routeLabel = submittedNativeWrapPair
         ? nativeWrapRouteFallback(submittedNativeWrapPair)
         : snapshot.preview?.route?.label ?? snapshot.quoteResult?.routeLabel ?? snapshot.preview?.route?.protocols?.join(', ');
+      const routeProtocols = submittedNativeWrapPair ? undefined : snapshot.preview?.route?.protocols;
       const { amountIn, amountOut } = submittedDisplayAmounts(snapshot);
       input.setStatus('previewReady');
       const notification = notifyTxSubmitted({
@@ -449,6 +450,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         amountIn,
         amountOut,
         routeLabel,
+        routeProtocols,
         txHash: swapHash,
         riskSeverity: input.tokenOutRiskSeverity,
         recipient: input.onchainRecipient,

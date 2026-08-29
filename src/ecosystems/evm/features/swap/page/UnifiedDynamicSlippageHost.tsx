@@ -4,6 +4,7 @@ import type { Address, Token } from '../../../domains/routefi/types';
 import {
   buildUnifiedDynamicSlippageRequest,
   resolveUnifiedDynamicSlippageState,
+  stabilizeUnifiedDynamicSlippageOutcome,
   UNIFIED_DYNAMIC_RETRY_MS,
   unifiedDynamicSlippageResolutionKey,
   type UnifiedDynamicSlippageRequest,
@@ -67,6 +68,7 @@ export function UnifiedDynamicSlippageHost(props: {
     : undefined;
   const request = useMemo(() => buildUnifiedDynamicSlippageRequest({
     enabled: props.enabled,
+    scopeKey: props.scopeKey,
     chainId: props.chainId,
     walletChainId: props.walletChainId,
     account: props.account,
@@ -96,6 +98,7 @@ export function UnifiedDynamicSlippageHost(props: {
     props.outputToken,
     props.quote,
     props.recipient,
+    props.scopeKey,
     props.walletChainId,
   ]);
   const retainedRequestRef = useRef<{
@@ -150,11 +153,10 @@ export function UnifiedDynamicSlippageHost(props: {
       .then(({ simulateUnifiedDynamicSlippage }) => simulateUnifiedDynamicSlippage(backgroundRequest))
       .then((outcome) => {
         if (cancelled) return;
-        onState(
-          outcome.status === 'unavailable' && lastKnownGood
+        const retainedOutcome = outcome.status === 'unavailable' && lastKnownGood
             ? { ...outcome, lastKnownGood }
-            : outcome,
-        );
+            : outcome;
+        onState(stabilizeUnifiedDynamicSlippageOutcome(lastKnownGood, retainedOutcome));
       })
       .catch(() => {
         if (cancelled) return;

@@ -12,6 +12,7 @@ import {
 
 export const UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS = 8_000;
 export const UNIFIED_DYNAMIC_RETRY_MS = 15_000;
+export const UNIFIED_DYNAMIC_RESULT_HYSTERESIS_BPS = 1;
 
 export interface UnifiedDynamicSlippageRequest {
   identity: string;
@@ -28,6 +29,7 @@ export interface UnifiedDynamicSlippageRequest {
 export interface UnifiedDynamicSlippageSnapshot {
   schemaVersion: 1;
   identity: string;
+  scopeKey: string;
   chainId: number;
   account: Address;
   quoteFacade: Address;
@@ -107,6 +109,7 @@ export function unifiedDynamicSlippageAmountIn(raw: UnifiedV7RawQuote): bigint |
 
 export function buildUnifiedDynamicSlippageRequest(input: {
   enabled: boolean;
+  scopeKey: string;
   chainId: number;
   walletChainId?: number;
   account?: Address;
@@ -184,7 +187,7 @@ export function buildUnifiedDynamicSlippageRequest(input: {
   ].join(':');
   return {
     identity,
-    scopeKey: `${input.chainId}:${normalize(input.account)}`,
+    scopeKey: input.scopeKey,
     chainId: input.chainId,
     account: input.account,
     recipient,
@@ -204,18 +207,40 @@ export function isUnifiedDynamicSlippageSnapshotCompatible(
   const amountIn = unifiedDynamicSlippageAmountIn(raw);
   if (!amountIn) return false;
   return snapshot.chainId === request.chainId
+    && snapshot.scopeKey === request.scopeKey
     && normalize(snapshot.account) === normalize(request.account)
     && normalize(snapshot.quoteFacade) === normalize(raw.quoteFacade)
     && normalize(snapshot.executor) === normalize(raw.executor)
     && normalize(snapshot.tokenIn) === normalize(raw.request.tokenIn)
     && normalize(snapshot.tokenOut) === normalize(raw.request.tokenOut)
-    && snapshot.amountIn === amountIn.toString()
     && snapshot.routeHash.toLowerCase() === raw.executionPlan.mainRoute.routeHash.toLowerCase()
     && normalize(snapshot.recipient) === normalize(request.recipient)
     && snapshot.profileRevision === raw.profileRevision
     && snapshot.abiAdapterRevision === raw.abiAdapterRevision
     && snapshot.allowanceContextKey === request.allowanceContextKey
     && snapshot.allowanceRevision === request.allowanceRevision;
+}
+
+export function stabilizeUnifiedDynamicSlippageOutcome(
+  previous: UnifiedDynamicSlippageSnapshot | undefined,
+  outcome: UnifiedDynamicSlippageState,
+): UnifiedDynamicSlippageState {
+  if (
+    outcome.status !== 'ready'
+    || !previous
+    || previous.scopeKey !== outcome.snapshot.scopeKey
+    || Math.abs(previous.dynamicDeductionBps - outcome.snapshot.dynamicDeductionBps)
+      > UNIFIED_DYNAMIC_RESULT_HYSTERESIS_BPS
+  ) return outcome;
+
+  return {
+    ...outcome,
+    snapshot: {
+      ...outcome.snapshot,
+      dynamicDeductionBps: previous.dynamicDeductionBps,
+      accountAutoSlippageBps: previous.accountAutoSlippageBps,
+    },
+  };
 }
 
 export function resolveUnifiedDynamicSlippageState(

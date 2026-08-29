@@ -102,6 +102,19 @@ describe('trade history storage', () => {
     });
   });
 
+  it('persists route protocols used to render internal pool icons', () => {
+    saveTradeRecord({
+      ...record,
+      routeLabel: 'Internal Market',
+      routeProtocols: ['FourMeme'],
+    });
+
+    expect(readTradeHistory(56, record.wallet)[0]).toMatchObject({
+      routeLabel: 'Internal Market',
+      routeProtocols: ['FourMeme'],
+    });
+  });
+
   it('limits records to 50 items', () => {
     for (let index = 0; index < 55; index += 1) {
       saveTradeRecord({ ...record, id: `tx_${index}`, createdAt: index });
