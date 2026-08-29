@@ -85,6 +85,8 @@ export const jaJPEvmDeferred: LocaleMessages = {
   "The frontend called an internal self-call entry point on Executor.": "フロントエンドが Executor の内部セルフコール入口を呼び出しました。",
   "Live requoting of the fixed route failed; in public swaps this usually appears as a PlanExecutionFailed child selector.": "同じ固定ルートのリアルタイム再見積もりに失敗しました。公開 swap では通常 PlanExecutionFailed の child selector として現れます。",
   "PlanExecutionFailed: the fixed plan failed during live requoting or downstream execution: {{detail}} (inner error {{error}}, selector {{selector}}, failure hash {{hash}}).": "PlanExecutionFailed：固定 plan のリアルタイム再見積もりまたは下流実行に失敗しました：{{detail}}（内部エラー {{error}}、セレクター {{selector}}、失敗ハッシュ {{hash}}）。",
+  "The trade could not be executed correctly. One of the swapped tokens may have an issue. Try adjusting the slippage limit or swap amount.": "取引を正しく実行できませんでした。交換対象のいずれかのトークンに問題がある可能性があります。スリッページ上限または交換数量を調整してお試しください。",
+  "The actual received amount is below the minimum protected amount. Increase the slippage appropriately or request a fresh quote and try again.": "実際の受取数量が最低保護値を下回っています。スリッページを適切に引き上げるか、再見積もり後にもう一度お試しください。",
   "An unknown downstream error occurred.": "不明な下流実行エラーが発生しました。",
   "The submitted fixed route could not be requoted.": "送信時に固定ルートを再見積もりできませんでした。",
   "The live required input for Exact Output exceeds userMaxAmountIn, or an internal parameter is invalid.": "Exact Output のリアルタイム必要入力額が userMaxAmountIn を超えているか、内部パラメータが無効です。",

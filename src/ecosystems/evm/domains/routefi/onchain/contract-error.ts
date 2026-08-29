@@ -153,6 +153,27 @@ const UNIFIED_V7_FAILURE_SELECTORS = {
   },
 };
 
+function resolveUnifiedV7PlanFailureMessage(
+  failureSelector: string,
+  failureHash: string,
+): string | undefined {
+  const selector = failureSelector.toLowerCase();
+  const hash = failureHash.toLowerCase();
+  if (
+    selector === '0x08c379a0'
+    && hash === '0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee'
+  ) {
+    return t('The trade could not be executed correctly. One of the swapped tokens may have an issue. Try adjusting the slippage limit or swap amount.');
+  }
+  if (
+    selector === '0xbb2875c3'
+    && hash === '0x68f23cf9e6c110c7989d7cda25eedf26c6cef5b680d0c2aa18197f7e7b783d0a'
+  ) {
+    return t('The actual received amount is below the minimum protected amount. Increase the slippage appropriately or request a fresh quote and try again.');
+  }
+  return undefined;
+}
+
 const ERC6093_ERROR_ABI = [
   {
     type: 'error',
@@ -747,6 +768,14 @@ function resolveDecodedError(
   if (errorName === 'PlanExecutionFailed') {
     const failureSelector = typeof args?.[0] === 'string' ? args[0] : 'unknown';
     const failureHash = typeof args?.[1] === 'string' ? args[1] : 'unknown';
+    const fixedMessage = resolveUnifiedV7PlanFailureMessage(failureSelector, failureHash);
+    if (fixedMessage) {
+      return {
+        code: 'UNIFIED_V7_PLAN_EXECUTION_FAILED',
+        message: fixedMessage,
+        ...(data ? { selector: data.slice(0, 10) as `0x${string}` } : {}),
+      };
+    }
     const failure = UNIFIED_V7_FAILURE_SELECTORS[
       failureSelector.toLowerCase() as keyof typeof UNIFIED_V7_FAILURE_SELECTORS
     ];

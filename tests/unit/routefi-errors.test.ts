@@ -390,6 +390,35 @@ describe('friendlyError', () => {
   });
 
   it.each([
+    [
+      '0x08c379a0',
+      '0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee',
+      '交易无法正确的执行，可能是兑换的某个代币出现问题，可以尝试调整滑点限制或兑换数量。',
+    ],
+    [
+      '0xbb2875c3',
+      '0x68f23cf9e6c110c7989d7cda25eedf26c6cef5b680d0c2aa18197f7e7b783d0a',
+      '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
+    ],
+  ] as const)('uses the fixed user message for known PlanExecutionFailed evidence %s', (
+    failureSelector,
+    failureHash,
+    expectedMessage,
+  ) => {
+    const data = encodeErrorResult({
+      abi: unifiedV7ErrorAbi,
+      errorName: 'PlanExecutionFailed',
+      args: [failureSelector, failureHash],
+    });
+
+    expect(resolveRouteFiContractError(data)).toEqual({
+      code: 'UNIFIED_V7_PLAN_EXECUTION_FAILED',
+      message: expectedMessage,
+      selector: data.slice(0, 10),
+    });
+  });
+
+  it.each([
     ['DependencyHasNoCode', 'UNIFIED_V7_DEPENDENCY_HAS_NO_CODE', 'Executor 构造依赖没有 runtime code。'],
     ['InputLimitExceeded', 'UNIFIED_V7_INPUT_LIMIT_EXCEEDED', 'recipient、msg.value、attemptGasLimit 或 userMaxAmountIn 不合法，或实时所需输入超过用户上限。'],
     ['InvalidPlan', 'UNIFIED_V7_INVALID_PLAN', 'request 与 plan 不匹配，route/plan hash、端点或 hop 数不合法。'],

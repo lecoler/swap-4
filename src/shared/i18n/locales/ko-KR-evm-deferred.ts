@@ -85,6 +85,8 @@ export const koKREvmDeferred: LocaleMessages = {
   "The frontend called an internal self-call entry point on Executor.": "프런트엔드가 Executor의 내부 자체 호출 진입점을 호출했습니다.",
   "Live requoting of the fixed route failed; in public swaps this usually appears as a PlanExecutionFailed child selector.": "동일한 고정 경로의 실시간 재견적에 실패했습니다. 공개 swap에서는 일반적으로 PlanExecutionFailed의 child selector로 나타납니다.",
   "PlanExecutionFailed: the fixed plan failed during live requoting or downstream execution: {{detail}} (inner error {{error}}, selector {{selector}}, failure hash {{hash}}).": "PlanExecutionFailed: 고정 plan의 실시간 재견적 또는 하위 실행에 실패했습니다: {{detail}}(내부 오류 {{error}}, 선택기 {{selector}}, 실패 해시 {{hash}}).",
+  "The trade could not be executed correctly. One of the swapped tokens may have an issue. Try adjusting the slippage limit or swap amount.": "거래를 올바르게 실행할 수 없습니다. 교환 대상 토큰 중 하나에 문제가 있을 수 있으니 슬리피지 한도 또는 교환 수량을 조정해 보세요.",
+  "The actual received amount is below the minimum protected amount. Increase the slippage appropriately or request a fresh quote and try again.": "실제 수령 수량이 최소 보호값보다 적습니다. 슬리피지를 적절히 높이거나 새 견적을 받은 후 다시 시도하세요.",
   "An unknown downstream error occurred.": "알 수 없는 하위 실행 오류가 발생했습니다.",
   "The submitted fixed route could not be requoted.": "제출 시 고정 경로를 재견적할 수 없었습니다.",
   "The live required input for Exact Output exceeds userMaxAmountIn, or an internal parameter is invalid.": "Exact Output의 실시간 필요 입력량이 userMaxAmountIn을 초과했거나 내부 매개변수가 올바르지 않습니다.",

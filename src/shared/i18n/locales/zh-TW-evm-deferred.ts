@@ -85,6 +85,8 @@ export const zhTWEvmDeferred: LocaleMessages = {
   "The frontend called an internal self-call entry point on Executor.": "前端呼叫了 Executor 的內部自呼叫入口。",
   "Live requoting of the fixed route failed; in public swaps this usually appears as a PlanExecutionFailed child selector.": "同一固定路線即時重新報價失敗；公共 swap 中通常作為 PlanExecutionFailed 的 child selector。",
   "PlanExecutionFailed: the fixed plan failed during live requoting or downstream execution: {{detail}} (inner error {{error}}, selector {{selector}}, failure hash {{hash}}).": "PlanExecutionFailed：同一固定 plan 的即時重新報價或下游執行失敗：{{detail}}（內部錯誤 {{error}}，選擇器 {{selector}}，失敗 Hash {{hash}}）。",
+  "The trade could not be executed correctly. One of the swapped tokens may have an issue. Try adjusting the slippage limit or swap amount.": "交易無法正確執行，可能是兌換中的某個代幣出現問題，可嘗試調整滑點限制或兌換數量。",
+  "The actual received amount is below the minimum protected amount. Increase the slippage appropriately or request a fresh quote and try again.": "實際到帳數量低於最低保護值，請適當提高滑點或重新報價後再試。",
   "An unknown downstream error occurred.": "發生未知的下游執行錯誤。",
   "The submitted fixed route could not be requoted.": "提交時固定路線無法重新報價。",
   "The live required input for Exact Output exceeds userMaxAmountIn, or an internal parameter is invalid.": "Exact Output 即時所需輸入超過 userMaxAmountIn，或內部參數不合法。",

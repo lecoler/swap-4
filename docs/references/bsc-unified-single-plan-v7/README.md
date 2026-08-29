@@ -40,6 +40,9 @@ QuoteFacade/Executor 顶层自定义错误、`PlanExecutionFailed` 子选择器�
 
 错误资料接入只提取面向用户的 `message` 语义，并通过项目 i18n 英文键覆盖简体中文、繁体中文、日文和韩文；
 资料中的 `action` 与 `retryableWithoutChange` 不进入运行时错误模型，也不触发前端自动操作或重试。
+已知 `Error(string)` / `0xa058e8a5bbffc4f5e3d78094e16fae5f40fddca8aba96c98e508f2049847faee` 与
+`InsufficientOutput` / `0x68f23cf9e6c110c7989d7cda25eedf26c6cef5b680d0c2aa18197f7e7b783d0a`
+证据组合固定转换为面向用户的执行失败与最低保护值提示，不再向界面暴露内部 selector、failure hash 或协议细节。
 
 ## 使用边界
 
