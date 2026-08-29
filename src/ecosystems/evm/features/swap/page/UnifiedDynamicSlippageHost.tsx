@@ -108,7 +108,6 @@ export function UnifiedDynamicSlippageHost(props: {
     const canRetainDuringQuoteRefresh = props.enabled
       && props.walletChainId === props.chainId
       && Boolean(props.account && props.inputToken && props.outputToken)
-      && props.editedSide === 'pay'
       && props.balanceReady
       && props.balanceSufficient;
     if (!canRetainDuringQuoteRefresh || retainedRequestRef.current.scopeKey !== props.scopeKey) {

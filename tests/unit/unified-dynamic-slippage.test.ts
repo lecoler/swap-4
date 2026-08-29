@@ -140,6 +140,42 @@ function rawQuote(expectedUserAmountOut = 1_000n, mode: UnifiedV7RawQuote['mode'
   };
 }
 
+function exactOutputRawQuote(
+  amountOut = 1_000n,
+  mode: UnifiedV7RawQuote['mode'] = 'standard',
+): UnifiedV7RawQuote {
+  const exactInput = rawQuote(amountOut, mode);
+  const exactOutputPlan = {
+    executionPlan: exactInput.executionPlan,
+    requiredAmountIn: 100n,
+    maxAmountIn: 110n,
+    planHash,
+  };
+  return {
+    ...exactInput,
+    quoteSide: 'exactOut',
+    request: {
+      tokenIn: exactInput.request.tokenIn,
+      tokenOut: exactInput.request.tokenOut,
+      amountOut,
+      slippageBps: 100,
+    },
+    plan: exactOutputPlan,
+    params: {
+      ...exactInput.params,
+      amountIn: exactOutputPlan.requiredAmountIn,
+      amountOut,
+    },
+    quote: {
+      ...exactInput.quote,
+      amountIn: exactOutputPlan.requiredAmountIn,
+      amountOut,
+      requiredAmountIn: exactOutputPlan.requiredAmountIn,
+      maxAmountIn: exactOutputPlan.maxAmountIn,
+    },
+  };
+}
+
 function quote(raw = rawQuote(), requestKey = 'quote-key'): QuoteResult {
   return {
     sourceId: 'unified-v7',
@@ -152,14 +188,18 @@ function quote(raw = rawQuote(), requestKey = 'quote-key'): QuoteResult {
   };
 }
 
-function request(raw = rawQuote(), requestKey = 'quote-key'): UnifiedDynamicSlippageRequest {
+function request(
+  raw = rawQuote(),
+  requestKey = 'quote-key',
+  editedSide: 'pay' | 'receive' = raw.quoteSide === 'exactIn' ? 'pay' : 'receive',
+): UnifiedDynamicSlippageRequest {
   const result = buildUnifiedDynamicSlippageRequest({
     enabled: true,
     chainId: 56,
     walletChainId: 56,
     account,
     recipient,
-    editedSide: 'pay',
+    editedSide,
     currentQuoteKey: requestKey,
     executablePreviewKey: requestKey,
     quote: quote(raw, requestKey),
@@ -207,8 +247,23 @@ beforeEach(() => {
 });
 
 describe('Unified V7 dedicated dynamic slippage', () => {
-  it('only accepts Unified ordinary/parent-child Exact Input and skips internal trades', () => {
+  it('accepts ordinary/parent-child quotes from either input side and skips internal trades', () => {
     expect(request()).toMatchObject({ chainId: 56, account, recipient });
+    expect(request(exactOutputRawQuote())).toMatchObject({ chainId: 56, account, recipient });
+    expect(buildUnifiedDynamicSlippageRequest({
+      enabled: true,
+      chainId: 56,
+      walletChainId: 56,
+      account,
+      editedSide: 'pay',
+      currentQuoteKey: 'quote-key',
+      executablePreviewKey: 'quote-key',
+      quote: quote(exactOutputRawQuote()),
+      inputToken: bnb,
+      outputToken: tokenOut,
+      balanceReady: true,
+      balanceSufficient: true,
+    })).toBeUndefined();
     expect(buildUnifiedDynamicSlippageRequest({
       enabled: true,
       chainId: 56,
@@ -308,5 +363,46 @@ describe('Unified V7 dedicated dynamic slippage', () => {
     });
     expect(decodedSwap.functionName).toBe('swapExactInputV7');
     expect(decodedSwap.args![3]).toBe(1n);
+  });
+
+  it('normalizes Exact Output to its required input on the same route before simulation', async () => {
+    const diagnosticPlan = plan(1_000n);
+    vi.mocked(callUnifiedRpcWithFailover)
+      .mockResolvedValueOnce({
+        data: encodeFunctionResult({
+          abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+          functionName: 'quoteCachedExactInputV7',
+          result: [true, diagnosticPlan, `0x${'0'.repeat(64)}`],
+        }),
+      })
+      .mockResolvedValueOnce({
+        data: encodeFunctionResult({
+          abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI,
+          functionName: 'swapExactInputV7',
+          result: 900n,
+        }),
+      });
+
+    const outcome = await simulateUnifiedDynamicSlippage(request(exactOutputRawQuote()));
+    expect(outcome).toMatchObject({
+      status: 'ready',
+      snapshot: { amountIn: '100', simulatedAmountOut: '900' },
+    });
+    const quoteCall = vi.mocked(callUnifiedRpcWithFailover).mock.calls[0]?.[1];
+    const decodedQuote = decodeFunctionData({
+      abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+      data: quoteCall!.data,
+    });
+    expect(decodedQuote.functionName).toBe('quoteCachedExactInputV7');
+    expect((decodedQuote.args![0] as { amountIn: bigint }).amountIn).toBe(100n);
+    expect((decodedQuote.args![1] as UnifiedExecutionPlan).mainRoute.routeHash).toBe(routeHash);
+
+    const swapCall = vi.mocked(callUnifiedRpcWithFailover).mock.calls[1]?.[1];
+    const decodedSwap = decodeFunctionData({
+      abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI,
+      data: swapCall!.data,
+    });
+    expect(decodedSwap.functionName).toBe('swapExactInputV7');
+    expect(swapCall).toMatchObject({ value: 100n });
   });
 });

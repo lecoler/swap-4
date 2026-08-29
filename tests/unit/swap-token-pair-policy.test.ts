@@ -16,6 +16,7 @@ const usdc = token('USDC', '0x8ac76a51cc950d9822d68b83fe1ad97b32cd580d');
 const tokenA = token('A', '0x1111111111111111111111111111111111111111');
 const tokenB = token('B', '0x2222222222222222222222222222222222222222');
 const spyb = token('SPYB', '0x7138b48df7d98d7e3cc221bfe7192d0a178182d8');
+const internalRaised = token('RAISED', '0x9999999999999999999999999999999999999999');
 const v2Base = token('BASE', '0xbb73bb2505ac4643d5c0a99c2a1f34b3dfd09d11');
 const v2Child: Token = {
   ...token('CHILD', '0x64e4fea6e4f3637025c7bcd878e2b238b01f7d4e'),
@@ -45,6 +46,7 @@ const availableTokens = [
   tokenA,
   tokenB,
   spyb,
+  internalRaised,
   v2Base,
   v2Child,
   secondV2Child,
@@ -111,6 +113,18 @@ describe('swap token pair policy', () => {
       availableTokens,
     })).toEqual({ first: tokenA, second: spyb, autoReplacedOpposite: false });
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: spyb })).toBe(true);
+  });
+
+  it('keeps the detected internal raised token as a session-only anchor', () => {
+    expect(applySwapTokenPairSelection({
+      chainId: 56,
+      current: { first: tokenA, second: bnb },
+      side: 'second',
+      selectedToken: internalRaised,
+      availableTokens,
+      additionalAnchorAddresses: [internalRaised.address],
+    })).toEqual({ first: tokenA, second: internalRaised, autoReplacedOpposite: false });
+    expect(isAllowedStoredSwapPair(56, { first: tokenA, second: internalRaised })).toBe(false);
   });
 
   it('allows a configured V2 base token to remain opposite its child in both directions', () => {

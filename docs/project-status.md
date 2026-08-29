@@ -65,6 +65,10 @@
   手动滑点本身不参与税率计算。来源只控制展示，不反向修改报价、滑点或交易参数。展开后的币符路径行提供
   “此路径的基础交易税，由模拟交易获得、仅作参考”的独立说明；设置弹层的滑点上限也提供高容差可能改善成功率但价格更不利的风险说明。BSC 子母币的 `evm-v2-child` 选择模式已显式进入同一 Unified 税率运行时；
   `1 USDT -> 0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72` 页面回归显示路径基础税 4%、附加税 0%、总税率 4%，手动滑点下仍持续展示。
+- BSC Unified 普通币与子母币的真实账户动态税现覆盖上方支付框和下方接收框；Exact Output 使用当前
+  `requiredAmountIn` 将同一路线规范化为 Exact Input 诊断后执行。内盘、余额不足及 ERC-20 授权不足仍按既有门禁跳过。
+  本地 Chrome 已验证在 BNB → USDT 的下方接收框输入 `1 USDT` 后，Exact Output 报价、总税率、路径基础税与
+  代币交易附加税均持续展示，交易按钮保持可用。
 - EVM Swap 授权 CTA 已改为提前决策：Unified 固定 spender 在选中 ERC-20 后即预载 allowance，当前金额的
   授权计划未完成前保持单一禁用/loading 的“检查授权中”，完成后在同一个固定高度 CTA 容器内切换为交易或
   分步授权布局，不再等用户点击交易后突变。切换采用 180ms opacity/transform 动画并遵守减少动态效果；原生币、
@@ -555,7 +559,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
 
 ### 当前质量与性能基线
 
-- BSC Unified 已暂时关闭任意币对：选币与历史恢复要求至少一侧为常用代币、热门代币或有效子母币配置；用户新选择不满足门禁时保留新选侧并将另一侧恢复为 BNB，历史非法缓存恢复为默认币对。Unified 报价、Route 缓存、交易执行及其他 EVM 链规则均未回退。
+- BSC Unified 已暂时关闭任意币对：选币与历史恢复要求至少一侧为常用代币、热门代币或有效子母币配置；用户新选择不满足门禁时保留新选侧并将另一侧恢复为 BNB，历史非法缓存恢复为默认币对。内盘识别完成后的链上实际募集币继续作为当前会话动态锚点，不写入全局常用/热门币或持久化币对白名单。Unified 报价、Route 缓存、交易执行及其他 EVM 链规则均未回退。
 
 - 自动化质量门禁以 `pnpm run check` / `pnpm run check:full` 为唯一当前结果；旧日期的重复测试数量、Bundle 数值和浏览器快照不再保留在本文，历史证据从 Git 查询。
 - 2026-08-15 Bundle 基线：App 8,960B、App 静态闭包 16,806B、EvmShell 6,659B、SwapPage 24,566B、SwapPage 静态闭包 67,594B、SolanaShell 14,786B、Solana 静态闭包 38,159B、初始 CSS 11,632B gzip；全部位于现有硬门禁内。BSC 内盘聚合的 Profile、ABI、RPC、Route cache、allowance 与提交实现均未进入 SwapPage 静态闭包；“代币交易附加税”计算保留在按需加载的 `QuoteDetails` chunk。详细分包与复现命令见 [`performance-budget.md`](performance-budget.md)。

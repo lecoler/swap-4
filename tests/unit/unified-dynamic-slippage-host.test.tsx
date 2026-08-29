@@ -35,38 +35,54 @@ const tokenOut: Token = {
   decimals: 18,
 };
 
-function createQuote(): QuoteResult {
+function createQuote(quoteSide: 'exactIn' | 'exactOut' = 'exactIn'): QuoteResult {
+  const executionPlan = {
+    expectedUserAmountOut: 1_000n,
+    mainRoute: {
+      routeHash,
+      legs: [{
+        protocolType: 1,
+        venueKey: `0x${'0'.repeat(64)}`,
+        adapter: '0x3333333333333333333333333333333333333333',
+        tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+        tokenOut: tokenOutAddress,
+        pool: '0x4444444444444444444444444444444444444444',
+        fee: 2_500,
+        adapterData: '0x',
+        poolHops: 1,
+      }],
+    },
+  };
   const raw = {
     kind: 'unified-single-plan-v7',
     profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode: 'standard',
-    quoteSide: 'exactIn',
+    quoteSide,
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
-    request: {
-      tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
-      tokenOut: tokenOutAddress,
-      amountIn: 100n,
-      slippageBps: 100,
-    },
-    executionPlan: {
-      expectedUserAmountOut: 1_000n,
-      mainRoute: {
-        routeHash,
-        legs: [{
-          protocolType: 1,
-          venueKey: `0x${'0'.repeat(64)}`,
-          adapter: '0x3333333333333333333333333333333333333333',
+    request: quoteSide === 'exactIn'
+      ? {
           tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
           tokenOut: tokenOutAddress,
-          pool: '0x4444444444444444444444444444444444444444',
-          fee: 2_500,
-          adapterData: '0x',
-          poolHops: 1,
-        }],
-      },
-    },
+          amountIn: 100n,
+          slippageBps: 100,
+        }
+      : {
+          tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+          tokenOut: tokenOutAddress,
+          amountOut: 1_000n,
+          slippageBps: 100,
+        },
+    plan: quoteSide === 'exactIn'
+      ? executionPlan
+      : {
+          executionPlan,
+          requiredAmountIn: 100n,
+          maxAmountIn: 110n,
+          planHash,
+        },
+    executionPlan,
     config: { chainId: 56 },
   } as unknown as UnifiedV7RawQuote;
   return {
@@ -145,6 +161,73 @@ describe('Unified dynamic tax measurement host', () => {
     }
 
     render(<ManualMeasurementHarness />);
+
+    await waitFor(() => expect(simulationMock).toHaveBeenCalledOnce());
+    await waitFor(() => expect(onOutput).toHaveBeenLastCalledWith(
+      expect.objectContaining({ resolution: expect.objectContaining({ status: 'ready' }) }),
+    ));
+  });
+
+  it('runs the read-only measurement when the user edits the receive input', async () => {
+    simulationMock.mockImplementationOnce(async (request) => ({
+      status: 'ready',
+      snapshot: {
+        schemaVersion: 1,
+        identity: request.identity,
+        chainId: 56,
+        account,
+        quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
+        executor: BSC_UNIFIED_V7_PROFILE.executor,
+        tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+        tokenOut: tokenOutAddress,
+        amountIn: '100',
+        routeHash,
+        recipient: account,
+        profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
+        abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
+        allowanceContextKey: `56:${account}:native`,
+        allowanceRevision: 0,
+        diagnosticPlanHash: planHash,
+        quotedAmountOut: '1000',
+        simulatedAmountOut: '900',
+        dynamicDeductionBps: 1_000,
+        marketBufferBps: 100,
+        accountAutoSlippageBps: 1_100,
+        createdAt: Date.now(),
+        expiresAt: Date.now() + 15_000,
+      },
+    }));
+    const onOutput = vi.fn();
+
+    function ReceiveMeasurementHarness() {
+      const [state, setState] = useState<Parameters<typeof UnifiedDynamicSlippageHost>[0]['state']>({
+        status: 'idle',
+      });
+      return (
+        <UnifiedDynamicSlippageHost
+          scopeKey="scope-receive"
+          state={state}
+          enabled
+          autoProtectionEnabled={false}
+          chainId={56}
+          walletChainId={56}
+          account={account}
+          recipient={account}
+          editedSide="receive"
+          currentQuoteKey="quote-key"
+          executablePreviewKey="quote-key"
+          quote={createQuote('exactOut')}
+          inputToken={bnb}
+          outputToken={tokenOut}
+          balanceReady
+          balanceSufficient
+          onState={setState}
+          onOutput={onOutput}
+        />
+      );
+    }
+
+    render(<ReceiveMeasurementHarness />);
 
     await waitFor(() => expect(simulationMock).toHaveBeenCalledOnce());
     await waitFor(() => expect(onOutput).toHaveBeenLastCalledWith(

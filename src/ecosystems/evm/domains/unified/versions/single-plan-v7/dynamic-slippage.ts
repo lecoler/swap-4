@@ -5,7 +5,10 @@ import type { DynamicSlippageResolutionView } from '../../../quotes/dynamic-slip
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../quotes/slippage-policy';
 import type { Address, Token } from '../../../routefi/types';
 import type { SwapAllowanceSnapshot } from '../../../wallet/swap-allowance-snapshot';
-import { isUnifiedV7RawQuote } from '../../core/types';
+import {
+  isUnifiedV7RawQuote,
+  type UnifiedV7RawQuote,
+} from '../../core/types';
 
 export const UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS = 8_000;
 export const UNIFIED_DYNAMIC_RETRY_MS = 15_000;
@@ -91,6 +94,17 @@ function isNativeToken(token: Token): boolean {
   return token.address.toLowerCase() === ZERO_ADDRESS;
 }
 
+export function unifiedDynamicSlippageAmountIn(raw: UnifiedV7RawQuote): bigint | undefined {
+  if (raw.quoteSide === 'exactIn') {
+    return 'amountIn' in raw.request && raw.request.amountIn > 0n
+      ? raw.request.amountIn
+      : undefined;
+  }
+  return 'requiredAmountIn' in raw.plan && raw.plan.requiredAmountIn > 0n
+    ? raw.plan.requiredAmountIn
+    : undefined;
+}
+
 export function buildUnifiedDynamicSlippageRequest(input: {
   enabled: boolean;
   chainId: number;
@@ -109,12 +123,13 @@ export function buildUnifiedDynamicSlippageRequest(input: {
   allowanceSnapshot?: SwapAllowanceSnapshot;
 }): UnifiedDynamicSlippageRequest | undefined {
   const raw = isUnifiedV7RawQuote(input.quote?.raw) ? input.quote.raw : undefined;
+  const amountIn = raw ? unifiedDynamicSlippageAmountIn(raw) : undefined;
+  const expectedQuoteSide = input.editedSide === 'pay' ? 'exactIn' : 'exactOut';
   if (
     !input.enabled
     || input.chainId !== 56
     || input.walletChainId !== input.chainId
     || !input.account
-    || input.editedSide !== 'pay'
     || !input.currentQuoteKey
     || input.currentQuoteKey !== input.executablePreviewKey
     || input.quote?.requestKey !== input.currentQuoteKey
@@ -123,10 +138,9 @@ export function buildUnifiedDynamicSlippageRequest(input: {
     || !input.balanceReady
     || !input.balanceSufficient
     || !raw
-    || raw.quoteSide !== 'exactIn'
+    || raw.quoteSide !== expectedQuoteSide
     || raw.mode === 'internal'
-    || !('amountIn' in raw.request)
-    || raw.request.amountIn <= 0n
+    || !amountIn
     || raw.executionPlan.expectedUserAmountOut <= 0n
     || !raw.executionPlan.mainRoute.legs.length
     || raw.config.chainId !== input.chainId
@@ -142,7 +156,7 @@ export function buildUnifiedDynamicSlippageRequest(input: {
   const allowanceReady = native || input.allowanceSnapshot?.status === 'ready';
   const allowanceSufficient = native || Boolean(
     input.allowanceSnapshot?.status === 'ready'
-    && input.allowanceSnapshot.allowance >= raw.request.amountIn,
+    && input.allowanceSnapshot.allowance >= amountIn,
   );
   if (!allowanceReady || !allowanceSufficient || (!native && !input.allowanceContextKey)) return undefined;
 
@@ -160,7 +174,8 @@ export function buildUnifiedDynamicSlippageRequest(input: {
     normalize(raw.executor),
     normalize(raw.request.tokenIn),
     normalize(raw.request.tokenOut),
-    raw.request.amountIn.toString(),
+    raw.quoteSide,
+    amountIn.toString(),
     raw.executionPlan.mainRoute.routeHash.toLowerCase(),
     normalize(input.account),
     normalize(recipient),
@@ -186,14 +201,15 @@ export function isUnifiedDynamicSlippageSnapshotCompatible(
 ): boolean {
   if (!isUnifiedV7RawQuote(request.quote.raw)) return false;
   const raw = request.quote.raw;
-  if (!('amountIn' in raw.request)) return false;
+  const amountIn = unifiedDynamicSlippageAmountIn(raw);
+  if (!amountIn) return false;
   return snapshot.chainId === request.chainId
     && normalize(snapshot.account) === normalize(request.account)
     && normalize(snapshot.quoteFacade) === normalize(raw.quoteFacade)
     && normalize(snapshot.executor) === normalize(raw.executor)
     && normalize(snapshot.tokenIn) === normalize(raw.request.tokenIn)
     && normalize(snapshot.tokenOut) === normalize(raw.request.tokenOut)
-    && snapshot.amountIn === raw.request.amountIn.toString()
+    && snapshot.amountIn === amountIn.toString()
     && snapshot.routeHash.toLowerCase() === raw.executionPlan.mainRoute.routeHash.toLowerCase()
     && normalize(snapshot.recipient) === normalize(request.recipient)
     && snapshot.profileRevision === raw.profileRevision

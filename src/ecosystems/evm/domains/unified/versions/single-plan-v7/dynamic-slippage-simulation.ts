@@ -12,6 +12,7 @@ import {
   UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS,
   UNIFIED_DYNAMIC_MARKET_BUFFER_BPS,
   UNIFIED_DYNAMIC_RETRY_MS,
+  unifiedDynamicSlippageAmountIn,
   unifiedDynamicSlippageFreshnessMs,
   type UnifiedDynamicSlippageRequest,
   type UnifiedDynamicSlippageSnapshot,
@@ -42,14 +43,16 @@ async function executeUnifiedDynamicSlippageSimulation(
   try {
     if (!isUnifiedV7RawQuote(request.quote.raw)) return unavailable(request.identity, now);
     const raw = request.quote.raw;
+    const amountIn = unifiedDynamicSlippageAmountIn(raw);
     if (
-      raw.quoteSide !== 'exactIn'
-      || raw.mode === 'internal'
-      || !('amountIn' in raw.request)
+      raw.mode === 'internal'
+      || !amountIn
     ) return unavailable(request.identity, now);
 
     const diagnosticRequest = {
-      ...raw.request,
+      tokenIn: raw.request.tokenIn,
+      tokenOut: raw.request.tokenOut,
+      amountIn,
       slippageBps: UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS,
     };
     const quoteData = encodeFunctionData({
@@ -76,6 +79,7 @@ async function executeUnifiedDynamicSlippageSimulation(
 
     const diagnosticRaw = {
       ...raw,
+      quoteSide: 'exactIn' as const,
       request: diagnosticRequest,
       plan: diagnosticPlan,
       executionPlan: diagnosticPlan,
@@ -83,6 +87,7 @@ async function executeUnifiedDynamicSlippageSimulation(
       params: {
         ...raw.params,
         amountIn: diagnosticRequest.amountIn,
+        amountOut: 0n,
       },
       quote: {
         ...raw.quote,
@@ -90,6 +95,8 @@ async function executeUnifiedDynamicSlippageSimulation(
         amountIn: diagnosticRequest.amountIn,
         amountOut: diagnosticPlan.expectedUserAmountOut,
         amountOutMin: diagnosticPlan.userAmountOutMin,
+        requiredAmountIn: diagnosticRequest.amountIn,
+        maxAmountIn: diagnosticRequest.amountIn,
       },
     };
     const tx = buildUnifiedV7SwapTx(diagnosticRaw, request.inputToken, request.recipient, 1n);
@@ -141,7 +148,7 @@ async function executeUnifiedDynamicSlippageSimulation(
         executor: raw.executor,
         tokenIn: raw.request.tokenIn,
         tokenOut: raw.request.tokenOut,
-        amountIn: raw.request.amountIn.toString(),
+        amountIn: diagnosticRequest.amountIn.toString(),
         routeHash: diagnosticPlan.mainRoute.routeHash,
         recipient: request.recipient,
         profileRevision: raw.profileRevision,

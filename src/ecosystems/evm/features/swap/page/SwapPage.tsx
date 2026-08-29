@@ -731,7 +731,8 @@ export function SwapPage(props: SwapPageProps) {
     effectiveRecipient?.toLowerCase() ?? '',
     tokenIn?.address.toLowerCase() ?? '',
     tokenOut?.address.toLowerCase() ?? '',
-    payAmount,
+    editedSide,
+    editedSide === 'pay' ? payAmount : receiveAmount,
     allowanceSnapshot?.revision ?? '',
     unifiedScopeRaw?.executionPlan.mainRoute.routeHash.toLowerCase() ?? '',
   ].join(':');
@@ -742,8 +743,7 @@ export function SwapPage(props: SwapPageProps) {
     : undefined;
   latestUnifiedDynamicSlippageIdentityRef.current = unifiedDynamicSlippageRequest?.identity ?? '';
   const unifiedDynamicRuntimeActive = Boolean(
-    unifiedOnchainMode
-    && editedSide === 'pay',
+    unifiedOnchainMode,
   );
   const unifiedDynamicSlippageResolution: UnifiedDynamicSlippageResolution =
     unifiedDynamicSlippageDerivedCurrent
