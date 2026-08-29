@@ -2013,7 +2013,7 @@ describe('SwapPage quote timing', () => {
     expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
   });
 
-  it('keeps a newly selected arbitrary pay token and the existing receive token on BSC Unified', async () => {
+  it('keeps a newly selected pay token and replaces a non-common receive token with BNB', async () => {
     saveCustomToken(tokenA);
     saveCustomToken(tokenB);
     storeTokenSelection(56, bnb, tokenA);
@@ -2032,11 +2032,12 @@ describe('SwapPage quote timing', () => {
 
     const tokenButtons = document.querySelectorAll('.amount-box .token-button');
     expect(tokenButtons[0].getAttribute('aria-label')).toBe('BBB');
-    expect(tokenButtons[1].getAttribute('aria-label')).toBe('AAA');
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
+    expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
   });
 
-  it('keeps a newly selected arbitrary receive token and the existing pay token on BSC Unified', async () => {
+  it('keeps a newly selected receive token and replaces a non-common pay token with BNB', async () => {
     saveCustomToken(tokenA);
     saveCustomToken(tokenB);
     storeTokenSelection(56, tokenA, usdt);
@@ -2050,7 +2051,7 @@ describe('SwapPage quote timing', () => {
     await flushEffects();
 
     const tokenButtons = document.querySelectorAll('.amount-box .token-button');
-    expect(tokenButtons[0].getAttribute('aria-label')).toBe('AAA');
+    expect(tokenButtons[0].getAttribute('aria-label')).toBe('BNB');
     expect(tokenButtons[1].getAttribute('aria-label')).toBe('BBB');
   });
 

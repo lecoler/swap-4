@@ -2,7 +2,6 @@ import { getLoadedEvmFeatureProfiles } from '../../../config/chain-feature-profi
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { isBscUnifiedHotToken } from '../../../domains/unified/chains/bsc/hot-tokens';
-import { allowsArbitraryUnifiedTokenPairs } from '../../../domains/unified/core/chain-engine';
 import {
   applyTokenPairSelection,
   type TokenPairSelection,
@@ -60,12 +59,6 @@ function hasAllowedAnchor(
   pair: TokenPairSelection,
   additionalAnchorAddresses?: readonly string[],
 ): boolean {
-  if (
-    allowsArbitraryUnifiedTokenPairs(chainId)
-    && pair.first?.chainId === chainId
-    && pair.second?.chainId === chainId
-  ) return true;
-
   const hasDeployedV2RoutingHandler =
     getLoadedEvmFeatureProfiles(chainId).handlerProfile?.v2RoutingHandler?.status === 'deployed';
   const v2ChildCount = Number(Boolean(pair.first?.v2Routing)) + Number(Boolean(pair.second?.v2Routing));
