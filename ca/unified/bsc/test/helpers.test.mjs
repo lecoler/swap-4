@@ -15,8 +15,8 @@ test('fixture addresses are exact EIP-55 and the sample is 0.001 BNB', async () 
   const fixture = JSON.parse(await read('test/fixtures/bsc-mainnet.json'));
   assert.equal(fixture.chainId, 56);
   assert.equal(fixture.nativeSampleWei, '1000000000000000');
-  assert.equal(fixture.contracts.quoteFacade, '0x1A24cf7fa21C9da82eB174D451b5fE413d36fd27');
-  assert.equal(fixture.contracts.executor, '0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC');
+  assert.equal(fixture.contracts.quoteFacade, '0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41');
+  assert.equal(fixture.contracts.executor, '0x713034FBfB494Fd0fFd1acf3AD79388431971417');
   for (const address of [
     ...Object.values(fixture.contracts),
     ...Object.values(fixture.tokens).map((token) => token.address),
@@ -26,7 +26,7 @@ test('fixture addresses are exact EIP-55 and the sample is 0.001 BNB', async () 
   }
 });
 
-test('V23 integration validation never falls back to a retired Exact Output lane', async () => {
+test('V24 integration validation never falls back to a retired Exact Output lane', async () => {
   const source = await read('scripts/validate-v7-integration.mjs');
   assert.doesNotMatch(source, /EXACT_OUTPUT_COMPAT|exactOutputCompatibility/);
   assert.match(source, /args: \[request, plan, ACCOUNT, plan\.maxAmountIn, ATTEMPT_GAS\]/);

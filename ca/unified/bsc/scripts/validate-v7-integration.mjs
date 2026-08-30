@@ -40,7 +40,8 @@ const MOTHER = getAddress('0x671ECbCb89EE3F85E2199294E723D309d98C4444');
 const CHILD = getAddress('0xabe8f9D58a1A84a11b7E8B2c61f08458586b3a72');
 const CHILD_ROUTER = getAddress('0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4');
 const ATTEMPT_GAS = 30_000_000n;
-const QUOTE_CALL_GAS = 120_000_000n;
+const QUOTE_CALL_GAS = 55_000_000n;
+const SIMULATOR_CALL_GAS = 120_000_000n;
 const INTERNAL_ADAPTER = getAddress('0x720C2f2bB38844081B08DCFBCE70DBB3DC777323');
 const INTERNAL_VENUES = {
   fourMeme: '0x1194109d37095eec9216da62c7ee832726559c50d371c709efddaba80a1cb0a8',
@@ -340,7 +341,7 @@ async function simulateNativeInputPathTax(tokenOut, blockNumber) {
   });
   const address = getAddress(DEPLOYMENT.contracts.UnifiedTaxSimulatorV1.predictedAddress);
   try {
-    await client.call({ account: ACCOUNT, to: address, data, gas: QUOTE_CALL_GAS, blockNumber });
+    await client.call({ account: ACCOUNT, to: address, data, gas: SIMULATOR_CALL_GAS, blockNumber });
     throw new Error('Simulator did not revert with PathTaxSimulationResult');
   } catch (error) {
     const encoded = errorData(error);
@@ -393,7 +394,7 @@ async function main() {
     finalEstimateGas.bnbToChild.status === 'success'
       && finalEstimateGas.bnbToChildExactOutput.status === 'success'
       && Object.values(internalExactOutput).every((result) => result.status === 'success'),
-    `V23 child and internal estimates must succeed: ${JSON.stringify({
+    `V24 child and internal estimates must succeed: ${JSON.stringify({
       bnbToChild: finalEstimateGas.bnbToChild,
       bnbToChildExactOutput: finalEstimateGas.bnbToChildExactOutput,
       internalExactOutput,

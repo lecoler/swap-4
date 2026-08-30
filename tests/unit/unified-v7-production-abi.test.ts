@@ -63,5 +63,17 @@ describe('Unified V7 production ABI', () => {
       .toEqual(EXECUTOR_FUNCTION_NAMES);
     expect(stripMetadata(UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI))
       .toEqual(stripMetadata(selectFunctions(fullExecutorAbi, EXECUTOR_FUNCTION_NAMES)));
+    expect(fullExecutorAbi).toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        type: 'function',
+        name: 'executeExactInputPlanFromV24',
+      }),
+    ]));
+    expect(UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI).not.toEqual(expect.arrayContaining([
+      expect.objectContaining({
+        type: 'function',
+        name: 'executeExactInputPlanFromV24',
+      }),
+    ]));
   });
 });

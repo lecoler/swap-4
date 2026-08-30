@@ -98,6 +98,257 @@
   },
   {
     "type": "function",
+    "name": "executeExactInputPlanFromV24",
+    "inputs": [
+      {
+        "name": "payer",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "recipient",
+        "type": "address",
+        "internalType": "address"
+      },
+      {
+        "name": "request",
+        "type": "tuple",
+        "internalType": "struct RouteFiBscSinglePlanTypesV7.ExactInputRequestV7",
+        "components": [
+          {
+            "name": "tokenIn",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "tokenOut",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "amountIn",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "slippageBps",
+            "type": "uint16",
+            "internalType": "uint16"
+          }
+        ]
+      },
+      {
+        "name": "suppliedPlan",
+        "type": "tuple",
+        "internalType": "struct RouteFiBscExecutionTypesV2.ExecutionPlanV2",
+        "components": [
+          {
+            "name": "mainRoute",
+            "type": "tuple",
+            "internalType": "struct RouteFiOnchainTypes.Route",
+            "components": [
+              {
+                "name": "legs",
+                "type": "tuple[]",
+                "internalType": "struct RouteFiOnchainTypes.Leg[]",
+                "components": [
+                  {
+                    "name": "protocolType",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "venueKey",
+                    "type": "bytes32",
+                    "internalType": "bytes32"
+                  },
+                  {
+                    "name": "adapter",
+                    "type": "address",
+                    "internalType": "address"
+                  },
+                  {
+                    "name": "tokenIn",
+                    "type": "address",
+                    "internalType": "address"
+                  },
+                  {
+                    "name": "tokenOut",
+                    "type": "address",
+                    "internalType": "address"
+                  },
+                  {
+                    "name": "pool",
+                    "type": "address",
+                    "internalType": "address"
+                  },
+                  {
+                    "name": "fee",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "adapterData",
+                    "type": "bytes",
+                    "internalType": "bytes"
+                  },
+                  {
+                    "name": "poolHops",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  }
+                ]
+              },
+              {
+                "name": "poolHopCount",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "routeHash",
+                "type": "bytes32",
+                "internalType": "bytes32"
+              }
+            ]
+          },
+          {
+            "name": "feeRoute",
+            "type": "tuple",
+            "internalType": "struct RouteFiOnchainTypes.Route",
+            "components": [
+              {
+                "name": "legs",
+                "type": "tuple[]",
+                "internalType": "struct RouteFiOnchainTypes.Leg[]",
+                "components": [
+                  {
+                    "name": "protocolType",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  },
+                  {
+                    "name": "venueKey",
+                    "type": "bytes32",
+                    "internalType": "bytes32"
+                  },
+                  {
+                    "name": "adapter",
+                    "type": "address",
+                    "internalType": "address"
+                  },
+                  {
+                    "name": "tokenIn",
+                    "type": "address",
+                    "internalType": "address"
+                  },
+                  {
+                    "name": "tokenOut",
+                    "type": "address",
+                    "internalType": "address"
+                  },
+                  {
+                    "name": "pool",
+                    "type": "address",
+                    "internalType": "address"
+                  },
+                  {
+                    "name": "fee",
+                    "type": "uint24",
+                    "internalType": "uint24"
+                  },
+                  {
+                    "name": "adapterData",
+                    "type": "bytes",
+                    "internalType": "bytes"
+                  },
+                  {
+                    "name": "poolHops",
+                    "type": "uint8",
+                    "internalType": "uint8"
+                  }
+                ]
+              },
+              {
+                "name": "poolHopCount",
+                "type": "uint8",
+                "internalType": "uint8"
+              },
+              {
+                "name": "routeHash",
+                "type": "bytes32",
+                "internalType": "bytes32"
+              }
+            ]
+          },
+          {
+            "name": "feeAnchor",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "feeSettlement",
+            "type": "address",
+            "internalType": "address"
+          },
+          {
+            "name": "sourceFeeAmount",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "expectedUserAmountOut",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "userAmountOutMin",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "expectedSettledFee",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "feeAmountOutMin",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "behaviorFlags",
+            "type": "uint256",
+            "internalType": "uint256"
+          },
+          {
+            "name": "planHash",
+            "type": "bytes32",
+            "internalType": "bytes32"
+          }
+        ]
+      },
+      {
+        "name": "executableAmountIn",
+        "type": "uint256",
+        "internalType": "uint256"
+      },
+      {
+        "name": "userMinOut",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "outputs": [
+      {
+        "name": "amountOut",
+        "type": "uint256",
+        "internalType": "uint256"
+      }
+    ],
+    "stateMutability": "nonpayable"
+  },
+  {
+    "type": "function",
     "name": "executeExactInputPlanFromV7",
     "inputs": [
       {

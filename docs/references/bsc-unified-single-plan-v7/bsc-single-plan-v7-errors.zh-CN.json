@@ -1,12 +1,12 @@
 {
   "schemaVersion": 1,
-  "release": "BSC_V23_POOL_UNION_2026_08_30",
+  "release": "BSC_V24_QUOTE_EXECUTION_COMPATIBILITY_2026_08_31",
   "chainId": 56,
   "deploymentState": "MAINNET_DARK_DEPLOYED_FRONTEND_SWITCH_NOT_AUTHORIZED",
   "contracts": {
-    "v23DarkCandidateQuote": "0x1A24cf7fa21C9da82eB174D451b5fE413d36fd27",
-    "executor": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC",
-    "approveSpender": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC",
+    "v24DarkCandidateQuote": "0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41",
+    "executor": "0x713034FBfB494Fd0fFd1acf3AD79388431971417",
+    "approveSpender": "0x713034FBfB494Fd0fFd1acf3AD79388431971417",
     "repositoryProductionBaselineV18Quote": "0x9B3953b04774f4c9ea5827106fA8bF2DD6493783"
   },
   "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 ASCII/UTF-8 解码；ok=true 时 reason 应为 bytes32(0)",
@@ -106,7 +106,7 @@
     "0x1e8b8441": {
       "signature": "UnsupportedSelector()",
       "message": "向 QuoteFacade 调用了未支持的方法，通常是 ABI、方法名或地址错误",
-      "action": "改用本包 Quote ABI；核对 V23 QuoteFacade"
+      "action": "改用本包 Quote ABI；核对 V24 QuoteFacade"
     },
     "0x548a5a62": {
       "signature": "ZeroDependency()",

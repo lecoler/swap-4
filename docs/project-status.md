@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-30
+更新时间：2026-08-31
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -15,8 +15,8 @@
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
 - BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan 接管；当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，其他 EVM 链继续使用各自现有
   RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。BSC QuoteFacade
-  当前为 `0x1A24cf7fa21C9da82eB174D451b5fE413d36fd27`，交易与默认授权 Executor 为
-  `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC`，旧 Executor 只进入授权管理供撤销历史额度。
+  当前为 `0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41`，交易与默认授权 Executor 为
+  `0x713034FBfB494Fd0fFd1acf3AD79388431971417`，旧 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
   A→B 到 B→A 的反推，也不从其他币对借用路线。用户金额稳定 100ms 后立即完整寻路；已有缓存路线时并行按
@@ -50,27 +50,28 @@
   当前验证价格约 `7.0873e-6 USD`。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260830-v23`。普通交易、子母币与四类内盘的
-  Exact Input / Exact Output 统一绑定 V23 QuoteFacade `0x1A24cf7fa21C9da82eB174D451b5fE413d36fd27`，交易和授权统一使用
-  Executor/Spender `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC`，不再切换旧 V9 Exact Output 兼容通道。
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260831-v24`。普通交易、子母币与四类内盘的
+  Exact Input / Exact Output 统一绑定 V24 QuoteFacade `0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41`，交易和授权统一使用
+  Executor/Spender `0x713034FBfB494Fd0fFd1acf3AD79388431971417`，不再切换旧 V9 Exact Output 兼容通道。
   QuoteFacade 只读 `eth_call` 模拟上限统一为 `55_000_000`，Executor plan 内部 `attemptGasLimit` 统一为
-  `30_000_000`；钱包最终交易的外层 Gas 仍按最终 `{ account, to, data, value }` 单次预估。V23 ABI 与既有最小
-  生产 ABI 逐字节一致，协议枚举继续为 `0..7`；V23 `bytes32` 业务 reason、顶层 custom error 与
+  `30_000_000`；钱包最终交易的外层 Gas 仍按最终 `{ account, to, data, value }` 单次预估。V24 Quote ABI 与
+  V23 逐字节一致，Executor 两个公开 swap 方法签名不变；新增的 `executeExactInputPlanFromV24` 是 `OnlySelf`
+  内部入口，不进入浏览器最小生产 ABI。协议枚举继续为 `0..7`；V24 `bytes32` 业务 reason、顶层 custom error 与
   `PlanExecutionFailed` 子选择器已经纳入统一错误解析；其中 `Error(string)` 与 `InsufficientOutput` 子选择器分别使用固定用户文案，不再依赖 failure hash。
   BSC 热门代币清单现为 20 个，NFLXB 使用本地头像 `/assets/tokens/56/nflxb.webp`。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
   当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；子母币及
-  FourMeme、OpenFour、Flap、Cheese 均通过同一个 V23 部署通道报价和构造交易。V23 对每条有界候选路径比较
-  “参考深度池 + 当前金额最优池”的并集，并把 V22 结果作为合约内部比较候选；Exact Input 取最大预期输出，
-  Exact Output 取最小所需输入。该合约内部候选比较不是前端旧 Profile 回退。
+  FourMeme、OpenFour、Flap、Cheese 均通过同一个 V24 部署通道报价和构造交易。V24 继承 V23 的有界候选池并集，
+  并修复 FourMeme Exact Input 执行选择器兼容及子母币/四类内盘 Exact Output fixed-input requote；Exact Input
+  仍取最大预期输出，Exact Output 仍取最小所需输入。该合约内部处理不是前端旧 Profile 回退。
   前端不插入中间币、不硬编码池，也不对计划内已包含的 `80 bps` 费用重复扣减。QuoteFacade 和 Profile revision
   均进入 route/price/tax 缓存身份，切换后旧 Facade 缓存不能被读取或混入新计划。
-  资料包的 manifest、ABI hash、公开 selector、枚举和只读证据已通过本地一致性核验；双公共 RPC 回读 V23
-  QuoteFacade runtime code hash 均为 `0xbcb3cdf5961b7aac946489e73fccf459a137933c3db01ea052f5cc6c5fdf44fe`，Executor
-  runtime code hash 均为 `0xd637a18f68b77e31847b9ecef6e517154afa2547470342680d775af2e562482e`。项目完整主网只读集成门禁仍如实
-  暴露两个未解决结果：既有子母币样本的 Exact Input / Exact Output 均回滚未收录 selector `0x3baf195c`；四类内盘
-  Exact Output 的 Executor 估算均返回 `PlanExecutionFailed(PlanRequoteFailed, ...)`。前端不将其改写成成功，也不回退旧 Profile。
+  资料包的 manifest、ABI hash、公开 selector、枚举和只读证据已通过本地一致性核验；双公共 RPC 回读 V24
+  QuoteFacade runtime code hash 均为 `0xd7b09a50419157a3cd7a8134065d4e7409a4a1bf13b783c05066fc109c51c3bb`，Executor
+  runtime code hash 均为 `0x85d8059df9496e46c9a1f872c12979bfb17ac3da465b28293cb9c4ef094a40f6`。项目完整主网只读集成门禁已通过：
+  子母币 Exact Input / Exact Output 与 FourMeme、OpenFour、Flap、Cheese Exact Output 的最终 Executor
+  `eth_estimateGas` 全部成功；动态税样本在 30% 保护值下也成功。前端仍不回退旧 Profile。
   兑换路径继续把 `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
   Flap 样例 `0x45e89769655e47ef1b99b8f3390c9e43bd5b7777` 当前分类为未开外盘的 DJTB 募集池；
   BNB/USDT Exact Input 与 BNB Exact Output 页面报价均成功，当前 QuoteFacade 未复现无法报价。
