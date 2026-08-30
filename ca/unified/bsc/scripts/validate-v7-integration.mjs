@@ -393,7 +393,7 @@ async function main() {
     finalEstimateGas.bnbToChild.status === 'success'
       && finalEstimateGas.bnbToChildExactOutput.status === 'success'
       && Object.values(internalExactOutput).every((result) => result.status === 'success'),
-    `V22 child and internal estimates must succeed: ${JSON.stringify({
+    `V23 child and internal estimates must succeed: ${JSON.stringify({
       bnbToChild: finalEstimateGas.bnbToChild,
       bnbToChildExactOutput: finalEstimateGas.bnbToChildExactOutput,
       internalExactOutput,

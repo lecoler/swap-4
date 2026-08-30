@@ -100,7 +100,7 @@ function exactOutputRaw(): UnifiedV7RawQuote {
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode: 'standard',
     quoteSide: 'exactOut',
-    deploymentLane: 'primary-v22',
+    deploymentLane: 'primary-v23',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,

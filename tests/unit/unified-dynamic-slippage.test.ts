@@ -90,7 +90,7 @@ function rawQuote(expectedUserAmountOut = 1_000n, mode: UnifiedV7RawQuote['mode'
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode,
     quoteSide: 'exactIn',
-    deploymentLane: 'primary-v22',
+    deploymentLane: 'primary-v23',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,

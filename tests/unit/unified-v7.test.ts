@@ -42,7 +42,7 @@ function exactInputRaw(): UnifiedV7RawQuote {
     abiAdapterRevision: BSC_UNIFIED_V7_PROFILE.abiAdapterRevision,
     mode: 'standard',
     quoteSide: 'exactIn',
-    deploymentLane: 'primary-v22',
+    deploymentLane: 'primary-v23',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,
@@ -85,11 +85,11 @@ function exactInputRaw(): UnifiedV7RawQuote {
 describe('BSC Unified Single-Plan V7 isolation', () => {
   it('binds the current BSC deployment and keeps its previous Executor revocable', () => {
     expect(BSC_UNIFIED_V7_PROFILE.quoteFacade)
-      .toBe('0xEB001A1A5C4209140242Eb2C5837AAe2e40e7625');
+      .toBe('0x1A24cf7fa21C9da82eB174D451b5fE413d36fd27');
     expect(BSC_UNIFIED_V7_PROFILE.executor)
       .toBe('0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC');
     expect(BSC_UNIFIED_V7_PROFILE.profileRevision)
-      .toBe('bsc-single-plan-v7-20260830-v22');
+      .toBe('bsc-single-plan-v7-20260830-v23');
     expect(BSC_UNIFIED_V7_PROFILE.quoteCallGas).toBe(55_000_000n);
     expect(BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens)
       .toBe('0xfF276Fb1452197Bc32c5C7bCe62bd5368cD8C67d');
@@ -102,11 +102,11 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(ProtocolType.INTERNAL_MARKET).toBe(7);
   });
 
-  it('uses the V22 deployment lane for every mode and quote side', () => {
+  it('uses the V23 deployment lane for every mode and quote side', () => {
     for (const mode of ['standard', 'parent-child', 'internal'] as const) {
       for (const quoteSide of ['exactIn', 'exactOut'] as const) {
         expect(resolveBscUnifiedV7DeploymentLane(mode, quoteSide)).toEqual({
-          id: 'primary-v22',
+          id: 'primary-v23',
           quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
           executor: BSC_UNIFIED_V7_PROFILE.executor,
           quoteCallGas: 55_000_000n,
@@ -116,7 +116,7 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     }
   });
 
-  it('keeps every V22 public selector ABI-compatible with Single-Plan V7', () => {
+  it('keeps every V23 public selector ABI-compatible with Single-Plan V7', () => {
     const expectedSelectors = {
       quoteBestExactInputV7: '0x97421ed8',
       quoteCachedExactInputV7: '0x49100c88',
@@ -216,7 +216,7 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(decoded.args?.[1]).toEqual(raw.plan);
   });
 
-  it('encodes child/internal Exact Output with the shared V22 executor and Gas limit', () => {
+  it('encodes child/internal Exact Output with the shared V23 executor and Gas limit', () => {
     const exactOutputPlan = {
       executionPlan: plan,
       requiredAmountIn: 10n,
@@ -227,7 +227,7 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
       ...exactInputRaw(),
       mode: 'internal',
       quoteSide: 'exactOut',
-      deploymentLane: 'primary-v22',
+      deploymentLane: 'primary-v23',
       quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
       executor: BSC_UNIFIED_V7_PROFILE.executor,
       approvalSpender: BSC_UNIFIED_V7_PROFILE.executor,

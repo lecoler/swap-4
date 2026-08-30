@@ -1,10 +1,10 @@
 {
   "schemaVersion": 1,
-  "release": "BSC_V22_ENDPOINT_CANDIDATES_2026_08_30",
+  "release": "BSC_V23_POOL_UNION_2026_08_30",
   "chainId": 56,
   "deploymentState": "MAINNET_DARK_DEPLOYED_FRONTEND_SWITCH_NOT_AUTHORIZED",
   "contracts": {
-    "v22DarkCandidateQuote": "0xEB001A1A5C4209140242Eb2C5837AAe2e40e7625",
+    "v23DarkCandidateQuote": "0x1A24cf7fa21C9da82eB174D451b5fE413d36fd27",
     "executor": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC",
     "approveSpender": "0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC",
     "repositoryProductionBaselineV18Quote": "0x9B3953b04774f4c9ea5827106fA8bF2DD6493783"
@@ -106,7 +106,7 @@
     "0x1e8b8441": {
       "signature": "UnsupportedSelector()",
       "message": "向 QuoteFacade 调用了未支持的方法，通常是 ABI、方法名或地址错误",
-      "action": "改用本包 Quote ABI；核对 V22 QuoteFacade"
+      "action": "改用本包 Quote ABI；核对 V23 QuoteFacade"
     },
     "0x548a5a62": {
       "signature": "ZeroDependency()",

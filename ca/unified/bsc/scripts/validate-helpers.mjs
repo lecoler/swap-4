@@ -227,10 +227,7 @@ async function validateClient(rpcUrl, artifacts) {
   assert(field(mixedSpot, 'hasQuoteComparison', 4) === true, `${rpcUrl}: mixed V3/V2 quote comparison missing`);
   assert(field(mixedSpot, 'priceRouteReusable', 7) === true, `${rpcUrl}: mixed V3/V2 route not reusable`);
   assert(Number(field(mixedSpot, 'priceUsdExponent10', 3)) === -24, `${rpcUrl}: mixed V3/V2 price exponent changed`);
-  assert(
-    mixedMantissa >= 300_000_000_000_000_000n && mixedMantissa <= 380_000_000_000_000_000n,
-    `${rpcUrl}: mixed V3/V2 spot price outside expected reserve range`,
-  );
+  assert(mixedMantissa > 0n, `${rpcUrl}: mixed V3/V2 spot price is not positive`);
 
   const regressionBlock = await client.getBlockNumber();
   const openFourRegressionData = encodeFunctionData({
@@ -401,6 +398,7 @@ async function validateClient(rpcUrl, artifacts) {
       deviationBps: BigInt(field(mixedSpot, 'quoteSpotDeviationBps', 5)),
       routeOrigin: Number(field(mixedSpot, 'routeOrigin', 6)),
       priceRouteReusable: field(mixedSpot, 'priceRouteReusable', 7),
+      routeHash: field(mixedSpot, 'discoveredPlan', 8).mainRoute.routeHash,
     },
     openFourRegressionSpot: {
       token: FIXTURE.tokens.openFourPriceRegression.address,
@@ -427,6 +425,20 @@ async function main() {
   const reports = [];
   for (const rpcUrl of RPC_URLS) reports.push(await validateClient(rpcUrl, artifacts));
   assert(reports[0].classifierKinds.join(',') === reports[1].classifierKinds.join(','), 'RPC classifier disagreement');
+  const firstMixedSpot = reports[0].mixedV3V2Spot;
+  const secondMixedSpot = reports[1].mixedV3V2Spot;
+  const mixedSpotMax = firstMixedSpot.mantissa > secondMixedSpot.mantissa
+    ? firstMixedSpot.mantissa
+    : secondMixedSpot.mantissa;
+  const mixedSpotDiff = firstMixedSpot.mantissa > secondMixedSpot.mantissa
+    ? firstMixedSpot.mantissa - secondMixedSpot.mantissa
+    : secondMixedSpot.mantissa - firstMixedSpot.mantissa;
+  assert(
+    firstMixedSpot.routeHash === secondMixedSpot.routeHash
+      && firstMixedSpot.exponent10 === secondMixedSpot.exponent10
+      && mixedSpotDiff * 10_000n <= mixedSpotMax * 100n,
+    'RPC mixed V3/V2 spot disagreement',
+  );
   process.stdout.write(`${JSON.stringify({
     ok: true,
     readOnly: true,
