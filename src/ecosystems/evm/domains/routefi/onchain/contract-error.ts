@@ -153,6 +153,9 @@ const UNIFIED_V7_FAILURE_SELECTORS = {
   },
 };
 
+const FOURMEME_SELL_ALLOWANCE_FAILURE_HASH =
+  '0x00efb924db4de2e50a329173ebfb1d5a48772698a54b31ff1dda3de9b2092aab';
+
 function resolveUnifiedV7PlanFailureMessage(failureSelector: string): string | undefined {
   const selector = failureSelector.toLowerCase();
   if (selector === '0x08c379a0') {
@@ -758,6 +761,17 @@ function resolveDecodedError(
   if (errorName === 'PlanExecutionFailed') {
     const failureSelector = typeof args?.[0] === 'string' ? args[0] : 'unknown';
     const failureHash = typeof args?.[1] === 'string' ? args[1] : 'unknown';
+    if (
+      failureSelector.toLowerCase() === '0x08c379a0'
+      && failureHash.toLowerCase() === FOURMEME_SELL_ALLOWANCE_FAILURE_HASH
+    ) {
+      return makeResolution(
+        'TOKEN_ALLOWANCE_INSUFFICIENT',
+        CONTRACT_ERROR_MESSAGES.TOKEN_ALLOWANCE_INSUFFICIENT,
+        undefined,
+        data?.slice(0, 10) as `0x${string}` | undefined,
+      );
+    }
     const fixedMessage = resolveUnifiedV7PlanFailureMessage(failureSelector);
     if (fixedMessage) {
       return {

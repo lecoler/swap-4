@@ -40,7 +40,10 @@ import {
   isBscUnifiedV7Chain,
   resolveBscUnifiedV7DeploymentLane,
 } from '../../../domains/unified/chains/bsc/profile';
-import { bindBscUnifiedV7InternalIntent } from '../../../domains/unified/chains/bsc/internal-intent';
+import {
+  bindBscUnifiedV7InternalIntent,
+  resolveBscUnifiedV7ApprovalSpender,
+} from '../../../domains/unified/chains/bsc/internal-intent';
 
 export interface InternalModeInitEffectInput {
   activeInternalMatch?: InternalPoolMatch;
@@ -98,15 +101,21 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
           ? await import('../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent')
           : undefined;
         if (cancelled) return;
-        const aggregatorApprovalSpender = unifiedRuntime
-          ? resolveBscUnifiedV7DeploymentLane('internal', input.quoteSide).executor
-          : aggregatorIntentRuntime && aggregatorProfile?.enabled
-            ? aggregatorIntentRuntime.resolveBscInternalAggregatorApprovalSpender({
-              profile: aggregatorProfile as BscInternalAggregatorProfile,
-              kind: match.kind,
-              direction: match.isSell ? 'sell' : 'buy',
-            })
-            : undefined;
+        const configuredApprovalSpender = aggregatorIntentRuntime && aggregatorProfile?.enabled
+          ? aggregatorIntentRuntime.resolveBscInternalAggregatorApprovalSpender({
+            profile: aggregatorProfile as BscInternalAggregatorProfile,
+            kind: match.kind,
+            direction: match.isSell ? 'sell' : 'buy',
+          })
+          : undefined;
+        const aggregatorApprovalSpender = unifiedRuntime && configuredApprovalSpender
+          ? resolveBscUnifiedV7ApprovalSpender({
+            kind: match.kind,
+            direction: match.isSell ? 'sell' : 'buy',
+            configuredSpender: configuredApprovalSpender,
+            executor: resolveBscUnifiedV7DeploymentLane('internal', input.quoteSide).executor,
+          })
+          : configuredApprovalSpender;
         let plan;
         if (loadedMode.kind === 'fourmeme') {
           plan = loadedMode.module.buildFourMemeInitPlan({

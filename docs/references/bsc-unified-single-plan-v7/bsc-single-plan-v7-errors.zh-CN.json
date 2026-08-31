@@ -1,13 +1,17 @@
 {
-  "schemaVersion": 1,
+  "schemaVersion": 2,
   "release": "BSC_V26_ADAPTIVE_FACTORY_TAX_2026_08_31",
   "chainId": 56,
   "deploymentState": "MAINNET_DARK_DEPLOYED_FRONTEND_SWITCH_NOT_AUTHORIZED",
   "contracts": {
     "v26DarkCandidateQuote": "0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7",
     "executor": "0x131d9aBF313Ca1239F37649284a005c37BEd41C5",
-    "approveSpender": "0x131d9aBF313Ca1239F37649284a005c37BEd41C5",
-    "repositoryProductionBaselineV18Quote": "0x9B3953b04774f4c9ea5827106fA8bF2DD6493783"
+    "repositoryProductionBaselineV18Quote": "0x9B3953b04774f4c9ea5827106fA8bF2DD6493783",
+    "defaultErc20ApproveSpender": "0x131d9aBF313Ca1239F37649284a005c37BEd41C5",
+    "fourMemeSellApproveSpenders": [
+      "0xEC4549caDcE5DA21Df6E6422d448034B5233bFbC",
+      "0x5c952063c7fc8610FFDB798152D69F0B9550762b"
+    ]
   },
   "quoteReasonDecoding": "bytes32 去掉尾部 00 后按 ASCII/UTF-8 解码；ok=true 时 reason 应为 bytes32(0)",
   "quoteReasons": {
@@ -146,7 +150,7 @@
       "signature": "PlanExecutionFailed(bytes4 failureSelector,bytes32 failureHash)",
       "selectorSignature": "PlanExecutionFailed(bytes4,bytes32)",
       "message": "同一固定 plan 的实时重报价或下游执行失败",
-      "action": "记录合约返回的 failureSelector/failureHash 与脱敏上下文；重新完整报价，不能盲目重发"
+      "action": "先核对 plan、实时池状态和 resolved spender。若 child selector 为 Error(string) 且 failureHash 命中已知授权错误，则按 quoted plan 重新解析 spender；否则重新完整报价，不能盲目重发。"
     },
     "0x76dbb578": {
       "signature": "PlanRequoteFailed()",
@@ -235,7 +239,7 @@
     "ZERO_CHILD_ROUTER_INPUT": "child router 实际输入为零",
     "ZERO_CHILD_ROUTER_OUTPUT": "child router 实际输出为零",
     "TAX_TOO_HIGH": "旧 adapter 层的固定税检查；主执行模块没有统一固定税 ceiling，但个别旧路径仍可能返回此字符串",
-    "ERC20: insufficient allowance": "授权不足或 spender/profile 错误",
+    "ERC20: insufficient allowance": "授权不足或 spender 选错。普通 ERC-20 输入检查 V26 Executor；Four.Meme 未迁移限制币卖出检查 helper.getTokenInfo(token) 返回且通过白名单校验的 TokenManager。",
     "ERC20: transfer amount exceeds balance": "余额不足，或 token 自定义扣税/限制导致可用余额不足",
     "STF": "Uniswap/Permit2 SafeTransferFrom 失败；检查 allowance、余额和 token 限制",
     "TF": "Uniswap TransferHelper 转账失败",
@@ -292,5 +296,15 @@
     ],
     "doNotHashSensitiveCalldata": true,
     "useSchema": "failure-report-schema.json"
+  },
+  "integrationRevision": "BSC_V26_FRONTEND_FOUR_SELL_APPROVAL_HOTFIX_R1_2026_08_31",
+  "knownPlanExecutionFailureHashes": {
+    "0x00efb924db4de2e50a329173ebfb1d5a48772698a54b31ff1dda3de9b2092aab": {
+      "childSelector": "0x08c379a0",
+      "decodedCause": "Error(ERC20: insufficient allowance)",
+      "appliesToObservedCase": "0x4B938FE7BBfaC41B6679d86D50c9e7Babe464444 Four.Meme sell",
+      "action": "不要增加滑点或改池；按 returned plan 选择 spender。Four.Meme restricted-token sell 授权对应 TokenManager，其他 ERC-20 输入默认授权 V26 Executor。",
+      "safeToRetryWithoutNewApproval": false
+    }
   }
 }

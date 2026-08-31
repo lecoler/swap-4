@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-08-31
+更新时间：2026-09-01
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -15,8 +15,9 @@
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
 - BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan 接管；V26 部署继续使用 V7 方法名和 tuple schema，
   其他 EVM 链继续使用各自现有 RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。
-  BSC QuoteFacade 当前为 `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7`，交易与默认授权 Executor 为
-  `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`；V24 及更早 Executor 只进入授权管理供撤销历史额度。
+  BSC QuoteFacade 当前为 `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7`，交易 target 与默认授权 Executor 为
+  `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`；仅 FourMeme V2 卖出授权官方 TokenManager2
+  `0x5c952063c7fc8610FFDB798152D69F0B9550762b`，交易 target 仍为 Executor。V24 及更早 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
   A→B 到 B→A 的反推，也不从其他币对借用路线。用户金额稳定 100ms 后立即完整寻路；已有缓存路线时并行按
@@ -51,13 +52,13 @@
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
 - BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260831-v26`。普通交易、子母币的 Exact Input / Exact Output
-  与四类内盘的 Exact Input 统一绑定 V26 QuoteFacade `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7`，交易和授权统一使用
-  Executor/Spender `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`，不再切换旧 V9 Exact Output 兼容通道。
+  与四类内盘的 Exact Input 统一绑定 V26 QuoteFacade `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7`，交易 target 与默认 spender 使用
+  Executor `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`；仅 FourMeme 受限代币卖出使用路线配置的官方 TokenManager spender，不改变交易 target，且不再切换旧 V9 Exact Output 兼容通道。
   QuoteFacade 只读 `eth_call` 模拟上限统一为 `55_000_000`，Executor plan 内部 `attemptGasLimit` 统一为
   `30_000_000`；钱包最终交易的外层 Gas 仍按最终 `{ account, to, data, value }` 单次预估。V26 QuoteFacade 与
   Executor ABI 均和仓库原 V24 参考逐项一致，两个公开 swap 方法签名不变；保留的 `executeExactInputPlanFromV24` 是 `OnlySelf`
   内部兼容入口，不进入浏览器最小生产 ABI。协议枚举继续为 `0..7`；V26 `bytes32` 业务 reason、顶层 custom error 与
-  `PlanExecutionFailed` 子选择器已经纳入统一错误解析；其中 `Error(string)` 与 `InsufficientOutput` 子选择器分别使用固定用户文案，不再依赖 failure hash。
+  `PlanExecutionFailed` 子选择器已经纳入统一错误解析；其中资料包记录的 FourMeme 卖出 `Error(string)` allowance failure hash 精确提示重新授权，其他 `Error(string)` 与 `InsufficientOutput` 仍使用对应的固定用户文案。
   BSC 热门代币清单现为 20 个，NFLXB 使用本地头像 `/assets/tokens/56/nflxb.webp`。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。

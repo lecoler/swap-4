@@ -400,7 +400,7 @@ describe('friendlyError', () => {
       '0x5656565656565656565656565656565656565656565656565656565656565656',
       '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
     ],
-  ] as const)('uses the fixed user message for PlanExecutionFailed selector %s regardless of failure hash', (
+  ] as const)('uses the fixed user message for PlanExecutionFailed selector %s with an unrecognized failure hash', (
     failureSelector,
     failureHash,
     expectedMessage,
@@ -416,6 +416,24 @@ describe('friendlyError', () => {
       message: expectedMessage,
       selector: data.slice(0, 10),
     });
+  });
+
+  it('maps the documented FourMeme sell allowance failure to re-approval guidance', () => {
+    const data = encodeErrorResult({
+      abi: unifiedV7ErrorAbi,
+      errorName: 'PlanExecutionFailed',
+      args: [
+        '0x08c379a0',
+        '0x00efb924db4de2e50a329173ebfb1d5a48772698a54b31ff1dda3de9b2092aab',
+      ],
+    });
+
+    expect(resolveRouteFiContractError(data)).toEqual({
+      code: 'TOKEN_ALLOWANCE_INSUFFICIENT',
+      message: '授权额度已变化，请重新授权代币。',
+      selector: data.slice(0, 10),
+    });
+    expect(resolveRouteFiContractError(data)?.message).not.toContain('滑点');
   });
 
   it.each([

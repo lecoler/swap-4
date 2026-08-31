@@ -50,6 +50,7 @@ import {
   resolveBscUnifiedV7DeploymentLane,
   type BscUnifiedV7DeploymentLane,
 } from '../../chains/bsc/profile';
+import { resolveBscUnifiedV7ApprovalSpender } from '../../chains/bsc/internal-intent';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
 import { buildUnifiedV7ChildRoutingHints } from './child-routing-hints';
 import { hashUnifiedV7RouteLegs } from './route-hash';
@@ -727,6 +728,14 @@ function buildResult(
     },
     source: 'unified-single-plan-v7',
   };
+  const approvalSpender = context.internalAggregatorIntent
+    ? resolveBscUnifiedV7ApprovalSpender({
+      kind: context.internalAggregatorIntent.kind,
+      direction: context.internalAggregatorIntent.direction,
+      configuredSpender: context.internalAggregatorIntent.approvalSpenderAddress,
+      executor: lane.executor,
+    })
+    : lane.executor;
   const raw: UnifiedV7RawQuote = {
     kind: 'unified-single-plan-v7',
     profileRevision: BSC_UNIFIED_V7_PROFILE.profileRevision,
@@ -736,7 +745,7 @@ function buildResult(
     deploymentLane: lane.id,
     quoteFacade: lane.quoteFacade,
     executor: lane.executor,
-    approvalSpender: lane.executor,
+    approvalSpender,
     attemptGasLimit: lane.attemptGasLimit,
     request,
     plan,

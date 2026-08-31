@@ -18,7 +18,7 @@ export const BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE = {
     fourmeme: {
       venueKey: '0x1194109d37095eec9216da62c7ee832726559c50d371c709efddaba80a1cb0a8',
       adapterDataMode: 'empty',
-      // Four.meme V2 卖出由 TokenManager2 从用户账户拉取主代币。
+      // Four.meme V2 卖出由官方 TokenManager2 从用户账户拉取主代币。
       sellApprovalSpender: '0x5c952063c7fc8610FFDB798152D69F0B9550762b',
     },
     openfour: {
