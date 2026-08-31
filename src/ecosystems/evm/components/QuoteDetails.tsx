@@ -11,7 +11,7 @@ import type { DynamicSlippageResolutionView } from '../domains/quotes/dynamic-sl
 import type { AutoSlippageState } from '../features/swap/page/auto-slippage';
 import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/number';
 import { useEffect, useState } from 'preact/hooks';
-import { unitsToDecimal, trimDecimal } from '../../../shared/amount';
+import { unitsToDecimal } from '../../../shared/amount';
 import { RoutePath } from './RoutePath';
 import { PriceRefreshProgress } from './PriceRefreshProgress';
 import { LoadingInline } from '../../../shared/components/LoadingInline';
@@ -36,6 +36,7 @@ import { useUnifiedTransferTaxes } from './use-unified-transfer-taxes';
 import { resolveGoPlusTaxFractionBps } from '../domains/risk/goplus-tax';
 import type { TokenRiskSummary } from '../domains/risk/token-risk-model';
 import { getChainRefreshIntervalMs } from '../config/chains';
+import { formatEvmTokenBalance } from '../domains/wallet/format-token-balance';
 
 interface QuoteDetailsProps {
   chainId?: number;
@@ -287,9 +288,13 @@ function findToken(tokens: Token[] | undefined, address: string | undefined, tok
 function formatTokenUnits(value: string | undefined, token: Token | undefined, fallbackSymbol?: string): string | undefined {
   if (!value) return undefined;
   const decimal = unitsToDecimal(value, token?.decimals ?? 18);
-  const formatted = formatDisplayNumber(decimal, 6);
+  const formatted = formatEvmTokenBalance(decimal);
   if (!formatted) return undefined;
   return `${formatted} ${token?.symbol ?? fallbackSymbol ?? ''}`.trim();
+}
+
+function formatProtectedTokenUnits(value: string, token: Token): string {
+  return `${formatEvmTokenBalance(unitsToDecimal(value, token.decimals), { rounding: 'truncate' }) ?? '0'} ${token.symbol}`;
 }
 
 function hasOnchainRouteDetails(quoteResult: QuoteResult | undefined, preview: PreviewQuote | undefined): boolean {
@@ -323,15 +328,15 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const [priceSide, setPriceSide] = useState<'in' | 'out'>('out');
   const minReceived =
     preview?.amountOutMin && tokenOut
-      ? `${trimDecimal(unitsToDecimal(preview.amountOutMin, tokenOut.decimals))} ${tokenOut.symbol}`
+      ? formatProtectedTokenUnits(preview.amountOutMin, tokenOut)
       : '--';
   const maxSpent =
     preview?.maxAmountIn && tokenIn
-      ? `${trimDecimal(unitsToDecimal(preview.maxAmountIn, tokenIn.decimals))} ${tokenIn.symbol}`
+      ? formatProtectedTokenUnits(preview.maxAmountIn, tokenIn)
       : '--';
   const fixedSpent =
     preview?.requiredAmountIn && tokenIn
-      ? `${trimDecimal(unitsToDecimal(preview.requiredAmountIn, tokenIn.decimals))} ${tokenIn.symbol}`
+      ? formatProtectedTokenUnits(preview.requiredAmountIn, tokenIn)
       : '--';
   const onchain = Boolean(props.onchainState);
   const quoteSide = preview?.quoteSide ?? (props.onchainState?.[0] === false ? 'EXACT_OUTPUT' : 'EXACT_INPUT');

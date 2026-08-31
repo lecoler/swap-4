@@ -54,6 +54,7 @@ import type { ThemeMode } from '../../../../../shared/theme/theme';
 import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
 import type { LiquidityDexType } from '../types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
+import { formatEvmTokenBalance } from '../../../domains/wallet/format-token-balance';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import {
@@ -426,7 +427,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
   }, [positionLookup.result, v3AddMode]);
 
   const formattedLpBalance = positionLookup.result?.lpBalance
-    ? formatDisplayNumber(unitsToDecimal(positionLookup.result.lpBalance, 18), 6)
+    ? formatEvmTokenBalance(unitsToDecimal(positionLookup.result.lpBalance, 18))
     : undefined;
   const formattedShare = positionLookup.result?.shareBps !== undefined
     ? formatDisplayNumber(positionLookup.result.shareBps / 100, 4)

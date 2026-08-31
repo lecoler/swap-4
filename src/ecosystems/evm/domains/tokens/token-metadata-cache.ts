@@ -45,10 +45,17 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return Boolean(value && typeof value === 'object' && !Array.isArray(value));
 }
 
+function isValidDecimals(value: unknown): value is number {
+  return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= 255;
+}
+
 function parseStoredMetadata(value: unknown): StoredTokenMetadata | undefined {
   if (!isRecord(value) || typeof value.symbol !== 'string' || !value.symbol || typeof value.updatedAt !== 'number') return undefined;
   if (value.name !== undefined && typeof value.name !== 'string') return undefined;
-  if (value.decimals !== undefined && (typeof value.decimals !== 'number' || !Number.isInteger(value.decimals) || value.decimals < 0)) return undefined;
+  if (
+    value.decimals !== undefined
+    && !isValidDecimals(value.decimals)
+  ) return undefined;
   if (value.logoUrl !== undefined && typeof value.logoUrl !== 'string') return undefined;
   return {
     symbol: value.symbol,
@@ -127,6 +134,7 @@ export function setCachedTokenMetadataBatch(
 ): void {
   const byChain = new Map<number, CachedTokenMetadata[]>();
   for (const metadata of metadataItems) {
+    if (metadata.decimals !== undefined && !isValidDecimals(metadata.decimals)) continue;
     const normalized = { ...metadata, address: metadata.address.toLowerCase() as Address };
     memoryCache.set(cacheKey(normalized.chainId, normalized.address), normalized);
     const chainItems = byChain.get(normalized.chainId);

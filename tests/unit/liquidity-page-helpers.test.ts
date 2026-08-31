@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getLiquidityDexConfig } from '../../src/ecosystems/evm/features/liquidity/config/dex-config';
 import {
+  formatPercentTokenAmount,
   formatPoolTradingFee,
+  formatRawTokenAmount,
   getAddLiquidityButtonState,
   getDexVersionLabel,
   getLiquidityActionFlags,
@@ -60,6 +62,13 @@ describe('liquidity page helpers', () => {
   it('formats the configured V2 pool trading fee without implying LP ownership', () => {
     expect(formatPoolTradingFee(30)).toBe('0.3%');
     expect(formatPoolTradingFee(undefined)).toBeUndefined();
+  });
+
+  it('formats liquidity token amounts without scientific notation or precision loss', () => {
+    const zeroDecimalToken = { ...tokenA, decimals: 0 };
+
+    expect(formatRawTokenAmount('39512331448026828847243', zeroDecimalToken)).toBe('39512331448026828847243');
+    expect(formatPercentTokenAmount('79024662896053657694486', zeroDecimalToken, 5000)).toBe('39512331448026828847243');
   });
 
   it('builds action flags for missing V2 and V3 pools', () => {

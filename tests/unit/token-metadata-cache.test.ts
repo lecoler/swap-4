@@ -42,6 +42,23 @@ describe('token metadata cache', () => {
     expect(getCachedTokenMetadata(56, address.toUpperCase(), 1000, localStorage)?.symbol).toBe('W');
   });
 
+  it('accepts the ERC-20 uint8 decimals range and rejects corrupted cache values', () => {
+    localStorage.setItem(
+      'w.tokenMetadata.v2:56',
+      JSON.stringify({ schemaVersion: 2, chainId: 56, items: {
+        [address]: { symbol: 'MAX', decimals: 255, updatedAt: 1000 },
+        ['0x3333333333333333333333333333333333333333']: { symbol: 'BAD', decimals: 256, updatedAt: 1000 },
+      } }),
+    );
+
+    expect(getCachedTokenMetadata(56, address, 1000, localStorage)?.decimals).toBe(255);
+    expect(getCachedTokenMetadata(56, '0x3333333333333333333333333333333333333333', 1000, localStorage)).toBeUndefined();
+
+    clearTokenMetadataCache(localStorage);
+    setCachedTokenMetadata({ chainId: 56, address, symbol: 'BAD', decimals: 256, updatedAt: 1000 }, localStorage);
+    expect(getCachedTokenMetadata(56, address, 1000, localStorage)).toBeUndefined();
+  });
+
   it('ignores expired metadata', () => {
     setCachedTokenMetadata({ chainId: 56, address, symbol: 'W', decimals: 18, updatedAt: 1000 }, localStorage);
 

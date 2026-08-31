@@ -2,6 +2,7 @@ import { ZERO_ADDRESS } from '../../config/chains';
 import { formatDisplayNumber } from '../../../../shared/format/number';
 import type { Token } from '../../domains/routefi/types';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../../shared/amount';
+import { formatEvmTokenBalance } from '../../domains/wallet/format-token-balance';
 import type { LiquidityApprovalRequest } from './liquidity-transactions';
 import type { LiquidityDexConfig, LiquidityDexType, LiquidityFeeTier, LiquidityPoolLookupResult, LiquidityPoolStatus, LiquidityV3AddMode } from './types';
 import { sortV3Tokens } from './math/v3-price';
@@ -149,7 +150,7 @@ export function getPoolToken(
 
 export function formatRawTokenAmount(rawAmount: string | undefined, token: Token | undefined): string | undefined {
   if (!rawAmount || !token) return undefined;
-  return formatDisplayNumber(unitsToDecimal(rawAmount, token.decimals), 6);
+  return formatEvmTokenBalance(unitsToDecimal(rawAmount, token.decimals));
 }
 
 export function formatTokenAmount(rawAmount: string | undefined, token: Token | undefined): string | undefined {
@@ -165,7 +166,7 @@ export function formatPercentTokenAmount(
 ): string | undefined {
   if (!rawAmount || !token) return undefined;
   const amount = percentOf(BigInt(rawAmount), percentBps).toString();
-  return formatDisplayNumber(unitsToDecimal(amount, token.decimals), 6);
+  return formatEvmTokenBalance(unitsToDecimal(amount, token.decimals));
 }
 
 export function getPoolReserveForToken(

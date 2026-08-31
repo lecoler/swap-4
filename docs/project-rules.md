@@ -108,7 +108,7 @@
    route-quote 与 price 能力冷却互不影响，也不得影响余额/metadata 等普通读取。
 - Swap 金额输入应在受控输入阶段移除整数部分多余前导零，例如 `00000.1` 立即规范化为 `0.1`；必须保留 `0.`、小数末尾零等仍可继续编辑的合法中间态，并继续按代币精度限制小数位数。
 - EVM Swap 切换代币并保留用户主动输入时，必须在同一次选币状态更新中按结果币对对应代币的 `decimals` 截断主动金额，再触发新币对报价；旧代币的超精度金额不得进入报价请求。被动侧金额仍按切币规则清空，本地金额校验失败必须进入明确的不可报价状态，不得显示为持续寻找交易路径。
-- EVM 代币余额格式化不得先把 viem `formatUnits()` 返回的十进制字符串转为 JavaScript `Number`；超过 `Number` 安全精度的大整数部分必须完整保留，不得回退为 `e+N`，只允许对小数部分按展示精度舍入；普通余额和极小余额继续复用 shared formatter 的常规六位与下标零数量压缩。
+- EVM 代币余额及余额选择器、流动性头寸、内盘详情、交易保护值中的只读链上代币数量必须直接处理 viem `formatUnits()` 返回的十进制字符串，任何合法值都不得先转为 JavaScript `Number`；须覆盖 ERC-20 `uint8` 的 `0..255` decimals，全量保留整数部分且不得回退为 `e+N`，普通余额只对小数部分按六位展示精度舍入，最小接收/最大支付等保护值按六位截断以免展示得比链上保护更优，极小值以首个有效位前的零数量下标压缩并保留六位有效数字。缓存 metadata 的 decimals 也必须限制在 `0..255`，不得让损坏的本地数据进入金额格式化链路。
 - RouteFi 用户交易只允许先询价再按固定 Route 提交；`QuoteEngine.quoteBest*` 仅用于路线发现，前端和 Handler 均不得恢复 `SwapExecutor` 的链上重选路线提交入口。
 - 新版 RouteFi Handler 不得在 runtime 内固化任何 RouteFi 合约地址。现价方法由前端显式传入 `QuoteEngine`；测税方法由前端按同一个 `RouteFiContracts` 参数传入 `QuoteEngine` 与 `SwapExecutor`。Handler 必须拒绝零地址和无 runtime code 地址。更换 Handler 时必须把地址、ABI、调用参数与测税缓存版本原子切换，不增加新旧 RouteFi 配置不一致时临时停用 Handler 的过渡功能。
 - 每条 EVM 链的 RouteFi base token 必须直接复用 `src/ecosystems/evm/domains/tokens/common-tokens.ts`：BSC 当前为 `BNB / WBNB / ETH / USDT / USDC / USD1 / FIST`，Base 为 `ETH / WETH / USDC / EURC`，Ethereum 为 `ETH / WETH / USDC / USDT / DAI`，Arbitrum One 为 `ETH / WETH / USDC / USD₮0 / DAI`，PGP 为 `PGA / WPGA / FIST / BTCD`，X Layer 为 `OKB / WOKB / USDT / USD₮0`，Robinhood 为 `ETH / WETH / USDG`；X Layer 默认币对固定为 `OKB -> USDT`，USDC 与 WETH 不再作为 X Layer common token。不得在 RouteFi config、feeMode、UI 或文档中维护第二份地址/符号列表。后续调整常用代币时，选币约束、feeMode 和 RouteFi base 判断必须自动同步。
