@@ -1,7 +1,7 @@
 import { getAddress, isAddress } from 'viem';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import '../../../styles/dialog-extras.css';
-import { formatBalanceAmount } from '../../../shared/format/number';
+import { formatEvmTokenBalance } from '../domains/wallet/format-token-balance';
 import { t } from '../../../shared/i18n';
 import { TokenSelectorDialogView, type TokenImportPreviewView, type TokenSelectorTokenRowView } from '../../../shared/components/swap';
 import type { Token } from '../domains/routefi/types';
@@ -257,7 +257,7 @@ export function TokenSelector(props: TokenSelectorProps) {
   ): TokenSelectorTokenRowView => {
     const key = tokenKey(token);
     const balance = balanceSnapshot.balances[key] ?? options.balance;
-    const balanceText = balance ? (formatBalanceAmount(balance.formatted) ?? '0') : undefined;
+    const balanceText = balance ? (formatEvmTokenBalance(balance.formatted) ?? '0') : undefined;
     const balanceState = balanceSnapshot.states[key];
     // missing 只表示尚未进入或已经结束读取，不能被当作永久 loading；否则失败或
     // 被调度延后的代币会一直显示旋转状态。真正的 in-flight 才展示 loading。

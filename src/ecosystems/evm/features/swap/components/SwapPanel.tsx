@@ -8,7 +8,7 @@ import type {
 } from '../tx/swap-action-model';
 import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import { t } from '../../../../../shared/i18n';
-import { formatBalanceAmount, formatUsdAmount } from '../../../../../shared/format/number';
+import { formatUsdAmount } from '../../../../../shared/format/number';
 import { SwapPanelView } from '../../../../../shared/components/swap/SwapPanelView';
 import type {
   SwapRiskView,
@@ -26,6 +26,7 @@ import { ConnectWalletButton } from '../../../../../shared/components/wallet/Wal
 import { Button } from '../../../../../shared/components/Button';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 import type { SwapApprovalUiState } from '../tx/swap-cta-model';
+import { formatEvmTokenBalance } from '../../../domains/wallet/format-token-balance';
 
 let swapActionsPromise: Promise<
   (typeof import('./SwapActions'))['default']
@@ -121,7 +122,7 @@ function toSwapRiskView(risk: TokenRiskSummary | undefined, loading?: boolean): 
 }
 
 function formatBalance(balance: string | undefined): string {
-  return balance === undefined ? '--' : (formatBalanceAmount(balance) ?? '--');
+  return balance === undefined ? '--' : (formatEvmTokenBalance(balance) ?? '--');
 }
 
 export function SwapPanel(props: SwapPanelProps) {

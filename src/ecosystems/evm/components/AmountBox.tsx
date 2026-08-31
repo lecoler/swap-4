@@ -1,10 +1,11 @@
-import { formatBalanceAmount, formatUsdAmount } from '../../../shared/format/number';
+import { formatUsdAmount } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
 import type { TokenRiskSummary } from '../domains/risk/token-risk-model';
 import type { Token } from '../domains/routefi/types';
 import { formatPriceImpactBps, getPriceImpactLevel } from '../domains/market/price-impact';
 import { TokenBalanceView } from '../../../shared/components/swap/TokenBalanceView';
 import type { TokenBalanceActionView } from '../../../shared/components/swap/types';
+import { formatEvmTokenBalance } from '../domains/wallet/format-token-balance';
 import { RiskIndicator } from './RiskIndicator';
 import { TokenSelectButton } from './TokenSelectButton';
 
@@ -41,7 +42,7 @@ function priceImpactClass(bps: number | undefined): string {
 }
 
 export function AmountBox(props: AmountBoxProps) {
-  const balanceText = props.balance === undefined ? '--' : formatBalanceAmount(props.balance) ?? '--';
+  const balanceText = props.balance === undefined ? '--' : formatEvmTokenBalance(props.balance) ?? '--';
   const usdText = props.amount.trim() ? formatUsdAmount(props.usd) : '';
   const priceImpactText = props.amount.trim() ? formatPriceImpactBps(props.priceImpactBps) : '';
   const showRisk = Boolean(props.risk || props.riskLoading);
