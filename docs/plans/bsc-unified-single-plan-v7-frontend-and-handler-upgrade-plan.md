@@ -57,15 +57,15 @@
 
 | 角色 | 地址 |
 | --- | --- |
-| V24 QuoteFacade | `0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41` |
-| V24 Executor / Spender | `0x713034FBfB494Fd0fFd1acf3AD79388431971417` |
+| V26 QuoteFacade | `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7` |
+| V26 Executor / Spender | `0x131d9aBF313Ca1239F37649284a005c37BEd41C5` |
 | WBNB | `0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c` |
 | 子母币 Router | `0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4` |
 | 内盘 Adapter | `0x720C2f2bB38844081B08DCFBCE70DBB3DC777323` |
-| 历史 Spender | `0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC`、`0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b`、`0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1`、`0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899`、`0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`、`0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755`、`0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
+| 历史 Spender | `0x713034FBfB494Fd0fFd1acf3AD79388431971417`、`0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC`、`0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b`、`0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1`、`0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899`、`0x19F94f5636e308278fAf9CD4dB92D2030C2C16cf`、`0xf1Ab4B7AD1580e6A4E6ae25d20bBA2b294186755`、`0xbe28D06699150C25Ed2d40A4d4bA8db00824BDC4` |
 | FourMeme TokenManager2 | `0x5c952063c7fc8610FFDB798152D69F0B9550762b` |
 
-Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor 和 runtime hash。普通交易、子母币及内盘的 Exact Input / Exact Output 统一使用当前 V24 QuoteFacade 与 Executor/Spender `0x713034FBfB494Fd0fFd1acf3AD79388431971417`。direct QuoteFacade `eth_call` 上限为 `55_000_000`，plan 内部 `attemptGasLimit` 为 `30_000_000`；地址或 ABI 变更必须原子切换完整 Profile，不得在失败后切换旧部署或拼接旧 plan。V24 继承的 V23 候选比较和 fixed-input requote 都发生在合约内部，不构成前端旧 Profile 回退。
+Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI adapter revision、QuoteFacade、Executor 和 runtime hash。普通交易、子母币及内盘的 Exact Input / Exact Output 统一使用当前 V26 QuoteFacade 与 Executor/Spender `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`。direct QuoteFacade `eth_call` 上限为 `55_000_000`，plan 内部 `attemptGasLimit` 为 `30_000_000`；地址或 ABI 变更必须原子切换完整 Profile，不得在失败后切换旧部署或拼接旧 plan。V26 的自适应工厂 clone 预期税率、输入税 V2 兼容筛选、候选比较和 fixed-input requote 都发生在合约内部，不构成前端旧 Profile 回退；前端只消费 plan 金额与路线，不重复扣除 fee 或预期税率。
 
 ### 3.1 路线能力
 
@@ -250,7 +250,7 @@ getPairTokenPrices(address quoteFacade, PriceRequest[] requests, Route pairRoute
 - BSC Unified 真实账户动态滑点处理普通币/子母币 Exact Input 与 Exact Output。足额授权后，Exact Input 直接使用当前 `amountIn` 与 V7 plan；Exact Output 使用当前 plan 的 `requiredAmountIn`，先对同一 route 调用 `quoteCachedExactInputV7` 生成 Exact Input 诊断 plan。诊断 `slippageBps` 固定为 8000 BPS，route hash 必须保持不变，再以真实账户、实际 recipient、显式 gas 和 `userMinOut=1` 对该诊断 plan 调用 `swapExactInputV7` 的只读 `eth_call`。设诊断 plan 的 `expectedUserAmountOut=Q`、Executor 返回实际到账 `A`，自动值为 `ceil(max(0,Q-A)×10000/Q)+100 BPS`；`A=0` 或总值超过 80% 才阻断。内盘仍不进入该模拟。
 - 诊断 plan 只存在内存，不写 UI、IndexedDB 或 Unified Route 缓存。得到有效滑点后，仅以同一 route 调用 `quoteCachedExactInputV7` 生成最终可执行 plan，不因滑点变化重新执行 best discovery。动态模拟 identity 绑定链/Profile/ABI/Facade/Executor/账户/币对/金额/route/recipient/allowance context+revision，但不绑定周期报价的 request key、`Q` 或 seed slippage；因此同 route 的后台预估数量刷新不会反复重启模拟或形成报价循环。
 - V7 报价的 1500ms 活跃刷新、3000ms 软刷新边界和 12000ms 硬过期边界均由 BSC `expectedBlockTimeMs` 派生；其他 EVM 链复用同一链级公式，不写死 BSC 毫秒值。软边界后保留报价并继续后台刷新，运输层失败在硬边界前静默保留当前 executable quote，只有硬过期才阻止旧报价提交。
-- BSC 内盘在 Unified runtime 中，Exact Input 与 Exact Output 均由 V24 QuoteFacade 执行对应的 `quoteInternal*V7` / `quoteCached*V7` 方法，最终分别调用当前统一 Executor 的 `swapExactInputV7` / `swapExactOutputV7`。初始化阶段复用旧内盘模块的 venue/capability 描述时，必须按当前 quote side 原子绑定同一 V24 QuoteFacade、plan、内部 Gas 上限和 Adapter，同时把 Executor/Spender 统一绑定 `0x713034FBfB494Fd0fFd1acf3AD79388431971417`；兑换路径中 `protocolType=7` 必须投影为 FourMeme/OpenFour/Flap/Cheese 名称和相应图标。旧内盘聚合报价/执行 runtime 仅保留给未启用 Unified 的 legacy/test 环境，不能在 BSC production 竞争同一报价 lane。
+- BSC 内盘在 Unified runtime 中，Exact Input 与 Exact Output 均由 V26 QuoteFacade 执行对应的 `quoteInternal*V7` / `quoteCached*V7` 方法，最终分别调用当前统一 Executor 的 `swapExactInputV7` / `swapExactOutputV7`。初始化阶段复用旧内盘模块的 venue/capability 描述时，必须按当前 quote side 原子绑定同一 V26 QuoteFacade、plan、内部 Gas 上限和 Adapter，同时把 Executor/Spender 统一绑定 `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`；兑换路径中 `protocolType=7` 必须投影为 FourMeme/OpenFour/Flap/Cheese 名称和相应图标。旧内盘聚合报价/执行 runtime 仅保留给未启用 Unified 的 legacy/test 环境，不能在 BSC production 竞争同一报价 lane。
 - V7 周期刷新短暂替换 quote 对象时，市价、税率和兑换路径必须保留同一交易上下文的最近有效快照，直到下一份相同上下文的 V7 报价写入；只有链、账户或币对变更才清空，禁止形成“税率变更 → 滑点变更 → 重报价”的循环。
 - 相同 quote identity 的预览仍在硬有效期内时，正常后台周期刷新保持静默，不显示“报价确认中”；首次询价、identity 变化或硬过期才显示加载态。价格最右侧进度环持续循环，不得在首个周期结束后停止。
 - V7 合约 error、RPC error 和最终 gas estimate error 使用现有错误解析。全 EVM 最终 `eth_estimateGas` 均不执行节点 fallback、替换 calldata 或自动报价/税率重试，也不切换交易协议。`PlanExecutionFailed(bytes4,bytes32)` 必须展示错误名、内部 selector 与 failure hash。后台报价过期刷新成功只清除报价自身的瞬时错误，不得清除交易按钮下方已经展示的提交错误。
@@ -297,7 +297,7 @@ getPairTokenPrices(address quoteFacade, PriceRequest[] requests, Route pairRoute
 结论：`slippageBps` 改变 `userAmountOutMin`/`maxAmountIn`，不改变 `expectedUserAmountOut`；此前 30% 问题不是 V7 expected 数量扣减。
 内盘 Exact Output selector 为 `0x5eb4eebe`。上一版 QuoteFacade 曾由四类样例同时通过报价结构校验与当前
 Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接收框。
-2026-08-27 的 r8/r9～r15 双通道验证仅作为历史记录；当前 V24 已由同一 QuoteFacade 与 Executor 覆盖普通交易、子母币与四类内盘的 Exact Input / Exact Output，旧 V9 兼容 QuoteFacade 不再进入生产 Profile、报价缓存、授权或交易构造，也不执行失败回退。V24 主网只读门禁已确认子母币双方向和四类内盘 Exact Output 的最终 Executor 估算成功。
+2026-08-27 的 r8/r9～r15 双通道验证与 V24 主网估算仅作为历史记录；当前 V26 已由同一 QuoteFacade 与 Executor 覆盖普通交易、子母币与四类内盘的 Exact Input / Exact Output，旧 V9/V24 QuoteFacade 不再进入生产 Profile、报价缓存、授权或交易构造，也不执行失败回退。V26 ABI 与 V24 完全一致，双公共 RPC 已完成当前 runtime、绑定和普通 Exact Input / Exact Output 只读报价；合约方固定 fork 覆盖子母币、四类内盘与执行，但资料明确未执行 V26 主网交易 canary，真实钱包验收仍需单独记录。
 
 ### 8.3 浏览器验收
 

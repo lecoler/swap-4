@@ -13,10 +13,10 @@
 - 当前生产发布范围包含 BSC、Base、Ethereum、Arbitrum One、PGP、X Layer 和
   Solana；仓库另已完成 Robinhood（4663）接入实现。七条 EVM 链共享按 Chain ID
   参数化且按链动态加载的 EVM runtime；无历史偏好时 BSC 是默认 EVM 链。
-- BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan 接管；当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，其他 EVM 链继续使用各自现有
-  RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。BSC QuoteFacade
-  当前为 `0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41`，交易与默认授权 Executor 为
-  `0x713034FBfB494Fd0fFd1acf3AD79388431971417`，旧 Executor 只进入授权管理供撤销历史额度。
+- BSC 普通币、子母币与内盘 Swap 已由 Unified Single Plan 接管；V26 部署继续使用 V7 方法名和 tuple schema，
+  其他 EVM 链继续使用各自现有 RouteFi 体系；生产站点不依赖自建报价或签名后端，静态数据通过内容寻址 JSON 发布。
+  BSC QuoteFacade 当前为 `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7`，交易与默认授权 Executor 为
+  `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`；V24 及更早 Executor 只进入授权管理供撤销历史额度。
 - BSC Unified 周期报价只使用 V7 自身的 cached quote 与 best discovery，不再挂载旧 RouteFi 路径发现。
   Unified Route 缓存严格按链、方向、币对、quote side、Profile、QuoteFacade 与 Executor 隔离，不进行
   A→B 到 B→A 的反推，也不从其他币对借用路线。用户金额稳定 100ms 后立即完整寻路；已有缓存路线时并行按
@@ -50,28 +50,30 @@
   当前验证价格约 `7.0873e-6 USD`。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260831-v24`。普通交易、子母币与四类内盘的
-  Exact Input / Exact Output 统一绑定 V24 QuoteFacade `0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41`，交易和授权统一使用
-  Executor/Spender `0x713034FBfB494Fd0fFd1acf3AD79388431971417`，不再切换旧 V9 Exact Output 兼容通道。
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260831-v26`。普通交易、子母币与四类内盘的
+  Exact Input / Exact Output 统一绑定 V26 QuoteFacade `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7`，交易和授权统一使用
+  Executor/Spender `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`，不再切换旧 V9 Exact Output 兼容通道。
   QuoteFacade 只读 `eth_call` 模拟上限统一为 `55_000_000`，Executor plan 内部 `attemptGasLimit` 统一为
-  `30_000_000`；钱包最终交易的外层 Gas 仍按最终 `{ account, to, data, value }` 单次预估。V24 Quote ABI 与
-  V23 逐字节一致，Executor 两个公开 swap 方法签名不变；新增的 `executeExactInputPlanFromV24` 是 `OnlySelf`
-  内部入口，不进入浏览器最小生产 ABI。协议枚举继续为 `0..7`；V24 `bytes32` 业务 reason、顶层 custom error 与
+  `30_000_000`；钱包最终交易的外层 Gas 仍按最终 `{ account, to, data, value }` 单次预估。V26 QuoteFacade 与
+  Executor ABI 均和仓库原 V24 参考逐项一致，两个公开 swap 方法签名不变；保留的 `executeExactInputPlanFromV24` 是 `OnlySelf`
+  内部兼容入口，不进入浏览器最小生产 ABI。协议枚举继续为 `0..7`；V26 `bytes32` 业务 reason、顶层 custom error 与
   `PlanExecutionFailed` 子选择器已经纳入统一错误解析；其中 `Error(string)` 与 `InsufficientOutput` 子选择器分别使用固定用户文案，不再依赖 failure hash。
   BSC 热门代币清单现为 20 个，NFLXB 使用本地头像 `/assets/tokens/56/nflxb.webp`。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
   当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；子母币及
-  FourMeme、OpenFour、Flap、Cheese 均通过同一个 V24 部署通道报价和构造交易。V24 继承 V23 的有界候选池并集，
-  并修复 FourMeme Exact Input 执行选择器兼容及子母币/四类内盘 Exact Output fixed-input requote；Exact Input
-  仍取最大预期输出，Exact Output 仍取最小所需输入。该合约内部处理不是前端旧 Profile 回退。
-  前端不插入中间币、不硬编码池，也不对计划内已包含的 `80 bps` 费用重复扣减。QuoteFacade 和 Profile revision
+  FourMeme、OpenFour、Flap、Cheese 均通过同一个 V26 部署通道报价和构造交易。V26 在合约内增加自适应工厂 clone
+  预期税率与输入税 V2 兼容筛选；Exact Input 仍取最大预期输出，Exact Output 仍取最小所需输入。该合约内部处理不是
+  前端旧 Profile 回退。前端不插入中间币、不硬编码池，也不对计划内已包含的 `80 bps` 费用或预期税率重复扣减。
+  QuoteFacade 和 Profile revision
   均进入 route/price/tax 缓存身份，切换后旧 Facade 缓存不能被读取或混入新计划。
-  资料包的 manifest、ABI hash、公开 selector、枚举和只读证据已通过本地一致性核验；双公共 RPC 回读 V24
-  QuoteFacade runtime code hash 均为 `0xd7b09a50419157a3cd7a8134065d4e7409a4a1bf13b783c05066fc109c51c3bb`，Executor
-  runtime code hash 均为 `0x85d8059df9496e46c9a1f872c12979bfb17ac3da465b28293cb9c4ef094a40f6`。项目完整主网只读集成门禁已通过：
-  子母币 Exact Input / Exact Output 与 FourMeme、OpenFour、Flap、Cheese Exact Output 的最终 Executor
-  `eth_estimateGas` 全部成功；动态税样本在 30% 保护值下也成功。前端仍不回退旧 Profile。
+  资料包 37 个文件的 manifest hash、17/35 项 ABI、公开 selector、错误映射和关键证据已通过本地一致性核验；
+  双公共 RPC 回读 V26 QuoteFacade runtime code hash 均为
+  `0x1ea33b4956022c144ab03a1549ee7efe9e641f1252be7f137129b3f6635bcc17`，Executor runtime code hash 均为
+  `0xc348d54df96a0a0552a365715589809502f148d23e3c1adb822a09f2a1d99d68`，标准代理槽均为零，依赖绑定与
+  `paused=false` 一致。1Piece 卖出 Exact Input / Exact Output 已在两个节点以 V26 ABI 成功只读解码；合约方资料的
+  固定 fork 还覆盖普通币、子母币、内盘和自适应 clone，但明确未执行主网交易 canary，因此当前不把配置切换表述为
+  真实钱包交易验收。
   兑换路径继续把 `protocolType=7` 逐腿映射为 FourMeme、OpenFour、Flap 或 Cheese，并显示对应池子图标。
   Flap 样例 `0x45e89769655e47ef1b99b8f3390c9e43bd5b7777` 当前分类为未开外盘的 DJTB 募集池；
   BNB/USDT Exact Input 与 BNB Exact Output 页面报价均成功，当前 QuoteFacade 未复现无法报价。
@@ -460,8 +462,9 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   成交价使用历史展示数量和 receipt 确认时查询到的另一侧 Token/USD 价格折算，稳定币也不固定按
   1 USD。价格仅在确认成功后异步写入，缺失或读取失败不影响原交易记录，旧记录保持无价格展示；
   买入价使用主题 success 绿色，卖出价使用主题 danger 红色，不再沿用标题色。
-- 本轮 `pnpm run check` 已通过 296 个单元/组件测试文件、2185 项测试及全部构建门禁；
-  `pnpm run test:e2e` 的 57 项 Chromium E2E 全部通过。
+- 本次 V26 Profile 切换已通过 `pnpm run lint`，`pnpm run build` 的 323 个单元/组件测试文件、2487 项测试、
+  TypeScript、Vite 生产构建、静态资源、CSS/交互兼容、存储 key、flex-gap、内部 RPC 泄漏与首屏 runtime 门禁均通过；
+  Control Chrome 已确认 BSC 页面正常加载且无项目 console warning/error，本次未连接钱包、签名或广播交易。
 
 ## 技术与质量状态
 

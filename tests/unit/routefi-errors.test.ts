@@ -555,7 +555,7 @@ describe('friendlyError', () => {
     ['NO_INTERNAL_EXACT_OUT', '当前 explicit internal route 无法满足 Exact Output。'],
     ['INTERNAL_QUOTE_FAILED', '内盘官方 quote/helper 调用失败或返回零值。'],
     ['INTERNAL_EXACT_OUT', '内盘 Exact Output 求解失败或平台状态不支持该目标。'],
-  ])('decodes and localizes the documented V24 quote reason %s', (reason, message) => {
+  ])('decodes and localizes the documented V26 quote reason %s', (reason, message) => {
     const encodedReason = bytes32Text(reason);
 
     expect(decodeQuoteReason(encodedReason)).toBe(reason);

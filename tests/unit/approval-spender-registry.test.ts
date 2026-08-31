@@ -9,7 +9,7 @@ describe('approval spender registry', () => {
     const routeFiSpenders = registry.filter((item) => (
       item.roles.some((role) => role.kind === 'routefi-swap-executor')
     ));
-    expect(routeFiSpenders).toHaveLength(13);
+    expect(routeFiSpenders).toHaveLength(14);
     expect(routeFiSpenders).toEqual(expect.arrayContaining([
       expect.objectContaining({
         chainId: 56,
@@ -58,6 +58,7 @@ describe('approval spender registry', () => {
       }),
       expect.objectContaining({ chainId: 56, address: '0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC' }),
       expect.objectContaining({ chainId: 56, address: '0x713034FBfB494Fd0fFd1acf3AD79388431971417' }),
+      expect.objectContaining({ chainId: 56, address: '0x131d9aBF313Ca1239F37649284a005c37BEd41C5' }),
       expect.objectContaining({ chainId: 56, address: '0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1' }),
       expect.objectContaining({ chainId: 56, address: '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b' }),
       expect.objectContaining({ chainId: 56, address: '0xF8B41A0Bdede24B4F40c91b57D092C9D45F18899' }),

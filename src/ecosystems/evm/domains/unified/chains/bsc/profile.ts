@@ -1,7 +1,7 @@
 import type { Address } from '../../../routefi/types';
 import type { EvmUnifiedSwapProfile } from '../../../../config/chain-registration';
 
-export type BscUnifiedV7DeploymentLaneId = 'primary-v24';
+export type BscUnifiedV7DeploymentLaneId = 'primary-v26';
 
 export interface BscUnifiedV7DeploymentLane {
   readonly id: BscUnifiedV7DeploymentLaneId;
@@ -11,17 +11,19 @@ export interface BscUnifiedV7DeploymentLane {
   readonly attemptGasLimit: bigint;
 }
 
-const BSC_UNIFIED_V7_EXECUTOR = '0x713034FBfB494Fd0fFd1acf3AD79388431971417' as Address;
+const BSC_UNIFIED_V7_EXECUTOR = '0x131d9aBF313Ca1239F37649284a005c37BEd41C5' as Address;
 
 export const BSC_UNIFIED_V7_PROFILE = {
   chainId: 56,
   protocolFamily: 'unified',
   protocolVersion: 'single-plan-v7',
-  profileRevision: 'bsc-single-plan-v7-20260831-v24',
+  profileRevision: 'bsc-single-plan-v7-20260831-v26',
   abiAdapterRevision: 'single-plan-v7-r2',
-  // User-provided; bytecode verified on BSC: https://bscscan.com/address/0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41
-  quoteFacade: '0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41' as Address,
-  // User-provided; bytecode verified on BSC: https://bscscan.com/address/0x713034FBfB494Fd0fFd1acf3AD79388431971417
+  // User-provided; runtime/codehash verified through two BSC public RPCs:
+  // https://bscscan.com/address/0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7
+  quoteFacade: '0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7' as Address,
+  // User-provided; runtime/codehash and unpaused state verified through two BSC public RPCs:
+  // https://bscscan.com/address/0x131d9aBF313Ca1239F37649284a005c37BEd41C5
   executor: BSC_UNIFIED_V7_EXECUTOR,
   wrappedNative: '0xbb4CdB9CBd36B01bD1cBaEBF2De08d9173bc095c' as Address,
   childRouter: '0xc0e6EEF914d7BB0D4e6F72bc64ed69383fDb06E4' as Address,
@@ -30,6 +32,7 @@ export const BSC_UNIFIED_V7_PROFILE = {
   attemptGasLimit: 30_000_000n,
   defaultSlippageBps: 100,
   historicalSpenders: [
+    '0x713034FBfB494Fd0fFd1acf3AD79388431971417',
     '0x649924bC268F4fDbc75BAC26E6a5BA3e69c1afCC',
     '0x6bb474e4BCBCE51cC10B0be2F1D37B40AF43331b',
     '0xA6383c2da8AA2B7ab00e3B95ba01Efe0E68B9EE1',
@@ -59,7 +62,7 @@ export function resolveBscUnifiedV7DeploymentLane(
   _quoteSide: 'exactIn' | 'exactOut',
 ): BscUnifiedV7DeploymentLane {
   return {
-    id: 'primary-v24',
+    id: 'primary-v26',
     quoteFacade: BSC_UNIFIED_V7_PROFILE.quoteFacade,
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     quoteCallGas: BSC_UNIFIED_V7_PROFILE.quoteCallGas,

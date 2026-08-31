@@ -2,63 +2,67 @@
 
 更新时间：2026-08-31
 
-本目录保存 BSC Mainnet（Chain ID `56`）当前部署接入所需、已经从外部临时交接材料中提取并纳入版本控制的
-原始技术事实。临时交接目录可随时删除；计划、代码、测试、构建和发布不得引用或导入其中的文件。
-当前部署使用本目录归档的 V24 接口事实；合约函数名和公共 tuple schema 使用 V7 命名，因此项目领域目录和 ABI 适配器仍命名为
-`single-plan-v7`，不代表继续使用旧部署。
+本目录保存 BSC Mainnet（Chain ID `56`）当前部署接入所需、已经从外部临时交接材料中独立复核并纳入版本控制的
+技术事实。临时交接目录可随时删除；计划、代码、测试、构建和发布不得引用或导入其中的文件。当前部署为 V26，
+公共函数名与 tuple schema 继续使用 V7，因此项目领域目录和 ABI 适配器仍命名为 `single-plan-v7`。
 
 ## 合约身份
 
-| 角色 | 已验证地址 |
-| --- | --- |
-| V24 QuoteFacade | `0xf4f3ca8E5CF4Ee3b1AEe8d978674817c46dA8c41` |
-| V24 Executor / approve spender | `0x713034FBfB494Fd0fFd1acf3AD79388431971417` |
+| 角色 | 当前地址 | 核验状态 |
+| --- | --- | --- |
+| V26 QuoteFacade | `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7` | 用户提供；EIP-55、双公共 RPC runtime/codehash、绑定与只读报价已验证 |
+| V26 Executor / approve spender | `0x131d9aBF313Ca1239F37649284a005c37BEd41C5` | 用户提供；EIP-55、双公共 RPC runtime/codehash、绑定与未暂停状态已验证 |
 
-上述地址由合约方提供，用户已完成链上确认，项目完成 EIP-55 语法校验。项目继续通过只读报价与最终 `eth_estimateGas`
-验证接口行为，这不构成部署、授权或链上写入许可。普通交易、子母币与四类内盘的 Exact Input / Exact Output
-统一使用上述 V24 QuoteFacade、Executor 与 approve spender，不再切换旧 Profile 或 V9 Exact Output 兼容通道。
+V24 Executor `0x713034FBfB494Fd0fFd1acf3AD79388431971417` 已降为历史 spender，只供授权管理发现和撤销旧额度，
+不得用于新 approve 或交易。外部资料生成时标记为暗部署且不授权前端切换；2026-08-31 用户在当前任务中已明确要求
+替换前端配置，因此项目据此执行 Profile 切换。资料仍明确没有执行主网交易 canary，本次只读核验与代码切换也不冒充
+真实钱包交易验收。
+
+## 独立链上核验
+
+两个 BNB Chain 公共 RPC 在区块 `119157872` / `119157887` 返回一致结果：
+
+- QuoteFacade runtime 为 904 bytes，codehash 为
+  `0x1ea33b4956022c144ab03a1549ee7efe9e641f1252be7f137129b3f6635bcc17`；
+- Executor runtime 为 10,287 bytes，codehash 为
+  `0xc348d54df96a0a0552a365715589809502f148d23e3c1adb822a09f2a1d99d68`；
+- 两个地址的 EIP-1967 implementation、beacon、admin 与 ERC-1822 `PROXIABLE` 槽均为零，当前按非代理合约接入，
+  不存在需要额外披露或跟踪的 implementation 地址；
+- QuoteFacade 五个依赖绑定、Executor 三个执行依赖、owner、`paused=false`、`MAX_ATTEMPT_GAS=30_000_000`、
+  `MIN_ATTEMPT_GAS=350_000`、`RESERVED_GAS=250_000` 均与交接规格一致；
+- 使用 1Piece 卖出样例分别调用 `quoteBestExactInputV7` 与 `quoteBestExactOutputV7`，两个 RPC 均成功解码
+  `ok=true`、零 reason 和同一 route hash，证明当前地址、ABI 与公共报价入口匹配。报价数量会随区块状态变化，
+  不作为长期固定值记录。
 
 ## 已提取文件
 
 | 文件 | SHA-256 | 用途 |
 | --- | --- | --- |
-| `abis/RouteFiBscSinglePlanQuoteFacadeV7.json` | `caa99169c618c80f19479d005fbce8ccbcc26ca114195f2a45d039e90b24b502` | 报价 ABI 原始参考 |
-| `abis/RouteFiBscSinglePlanExecutorV7.json` | `4297ee7922de03ea25af3f300be6408f2ef2890904e0e63699f632c656edcf65` | V24 交易 ABI 原始参考；文件名保留公共 V7 接口命名 |
-| `bsc-single-plan-v7-errors.zh-CN.json` | `8d5e035bc97bae5ddffd73de0c5019996238857d387152879a05c0f5c970654e` | 当前 reason/custom error 审查参考 |
+| `abis/RouteFiBscSinglePlanQuoteFacadeV7.json` | `caa99169c618c80f19479d005fbce8ccbcc26ca114195f2a45d039e90b24b502` | V26 报价 ABI 原始参考 |
+| `abis/RouteFiBscSinglePlanExecutorV7.json` | `4297ee7922de03ea25af3f300be6408f2ef2890904e0e63699f632c656edcf65` | V26 交易 ABI 原始参考；文件名保留公共 V7 接口命名 |
+| `bsc-single-plan-v7-errors.zh-CN.json` | `fc26b2c1f94c8e269d1682ec027c671ddc272234afc057a45662f8c324bd93ac` | V26 reason/custom error 审查参考 |
 
-这些文件只描述合约接口和错误事实，不决定项目产品行为。当前业务规则、缓存、钱包门禁、滑点、回退和辅助
-合约边界以当前升级计划及用户审核为准。V24 原始资料中保留的 `DARK_DEPLOYED` / `FRONTEND_SWITCH_NOT_AUTHORIZED`
-是资料包生成时的交接状态；本次用户已明确授权切换，因此它不覆盖当前 Profile 配置。
-资料包中把旧前端基线写成 V21，与仓库切换前实际 V23 状态不一致；项目只采用经 ABI、地址和只读行为复核的
-V24 增量，不使用该过时基线回写或恢复任何旧 Profile。
+V26 QuoteFacade ABI 与仓库原 V24 参考逐项完全一致，V26 Executor ABI 也与原参考的 35 项 ABI 完全一致；公开
+quote/swap selector、请求 tuple、plan tuple、子母币 hints 和显式内盘 route 都未变化，所以浏览器最小生产 ABI 与
+编码逻辑无需修改。Executor ABI 继续包含受 `OnlySelf` 保护的 `executeExactInputPlanFromV24` 内部兼容入口；前端仍不
+调用该入口，只调用 `swapExactInputV7` / `swapExactOutputV7`。
 
-当前 QuoteFacade ABI 直接包含 `quoteInternalExactOutputV7(ExactOutputRequestV7, Route)`，selector 为
-`0x5eb4eebe`，返回结构与 `quoteBestExactOutputV7` 一致；生产 ABI 不再运行时合成该方法。协议枚举 `0..7`、
-四类内盘 venue key、子母币 Router、内盘 Adapter、函数 selector 和 Executor ABI 均已与当前项目核对；项目原先
-缺少的具名 `INTERNAL_MARKET = 7` 已补齐。V24 Quote ABI 与 V23 逐字节一致；V24 Executor 的
-`swapExactInputV7` / `swapExactOutputV7` 签名也逐字节一致，只新增受 `OnlySelf` 保护的内部自调用入口
-`executeExactInputPlanFromV24`。浏览器最小生产 ABI 继续只保留两个公开 swap 方法，不允许直接调用该内部入口。
-QuoteFacade/Executor 顶层自定义错误、`PlanExecutionFailed` 子选择器、V24 `bytes32` 业务 reason 以及
-`ONCHAIN_*`/`INTERNAL:` 字符串回滚前缀已提取到正式错误解析器。直接 QuoteFacade `eth_call` 的模拟上限统一为
-`55_000_000`，Executor plan 内部执行尝试上限统一为 `30_000_000`；二者都不是钱包最终交易的外层 `gasLimit`，
-外层 Gas 仍以最终交易参数单次预估为准。FourMeme、OpenFour、Flap、Cheese 四类 fixture 继续用于只读门禁。
+## V26 前端兼容结论
 
-错误资料接入只提取面向用户的 `message` 语义，并通过项目 i18n 英文键覆盖简体中文、繁体中文、日文和韩文；
-资料中的 `action` 与 `retryableWithoutChange` 不进入运行时错误模型，也不触发前端自动操作或重试。
-`Error(string)` 与 `InsufficientOutput` 子选择器固定转换为面向用户的执行失败与最低保护值提示，不依赖
-特定 failure hash，也不向界面暴露内部 selector、failure hash 或协议细节。
-
-V24 继承 V23 的池并集与按金额候选比较，链上补齐了 FourMeme Exact Input 执行选择器兼容，以及子母币/四类内盘
-Exact Output 的 fixed-input requote。项目主网只读门禁已确认子母币 Exact Input / Exact Output 和 FourMeme、
-OpenFour、Flap、Cheese Exact Output 的最终 Executor `eth_estimateGas` 全部成功。前端不得插入中间币、硬编码池、
-改写合约返回路径或重复扣除计划内已包含的 `80 bps` 费用。协议枚举、behavior flag、公开 swap/quote 选择器和
-错误文案均未变化；切换时必须原子更新 QuoteFacade、Executor/approve spender 与 Profile/cache 身份，并把旧
-Executor 保留在授权管理中只供撤销历史额度。
+- 普通交易、子母币和四类显式内盘的 Exact Input / Exact Output 必须原子使用当前 QuoteFacade、Executor 和 spender；
+- Profile revision、部署 lane、QuoteFacade 和 Executor 都进入缓存身份，切换后旧 quote/plan/route 不能被新 Profile
+  读取；allowance 快照按新 spender 重新读取，旧 Executor allowance 不会被错误复用；
+- Exact Input 继续直接展示 `plan.expectedUserAmountOut`，Exact Output 继续直接展示 `plan.requiredAmountIn`，提交时
+  完整透传 plan。项目现有实现没有重写路径，也没有在这些金额上再次扣除 RouteFi fee 或合约建模的预期税率；
+- V26 新增的自适应工厂 clone 识别、方向税率与输入税 V2 兼容筛选全部位于合约内部。前端不得增加逐币、逐池或中间币
+  硬编码，也不得把 1Piece 的 750/250 bps 配置复制为前端结算规则；
+- direct QuoteFacade `eth_call` 上限继续为 `55_000_000`，plan 内 `attemptGasLimit` 继续为 `30_000_000`；两者都不是
+  钱包最终交易外层 Gas，外层仍按最终 `{ account, to, data, value }` 单次预估。
 
 ## 使用边界
 
-- 前端实现时从本目录审查并提取最小生产 ABI 到 `src` 的 V7 版本目录；生产代码不得运行时导入 `docs/`；
+- 前端实现时从本目录审查并提取最小生产 ABI 到 `src`；生产代码不得运行时导入 `docs/`；
 - Solidity Harness、ABI selector/tuple 测试和错误覆盖测试只能依赖本目录或已提取到正式源码目录的版本化文件；
-- 任何地址、ABI 或错误表升级都必须重新核验 EIP-55、runtime/codehash、ABI tuple 和链上配置，并原子更新
-  本目录、升级计划、生产源码和测试；
+- 任何地址、ABI 或错误表升级都必须重新核验 EIP-55、runtime/codehash、代理槽、ABI tuple、链上绑定与只读入口，并
+  原子更新本目录、当前规则、生产源码和测试；
 - 临时交接目录被清空后，本项目的文档链接、测试、构建和开发流程必须继续完整可用。
