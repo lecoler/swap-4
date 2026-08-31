@@ -121,6 +121,8 @@ export const zhCNApp: LocaleMessages = {
   "User cancelled": "用户已取消",
   "Enter a valid number": "请输入有效数字",
   "Up to {{decimals}} decimal places are supported": "最多支持 {{decimals}} 位小数",
+  "This token only supports whole-number amounts": "该代币仅支持整数数量",
+  "The fractional part supports up to {{digits}} significant digits": "小数部分最多支持 {{digits}} 个有效数字",
   "Close settings": "关闭设置",
   "Dark mode": "深色模式",
   "Switch to dark mode": "切换到深色模式",

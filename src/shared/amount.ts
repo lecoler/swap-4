@@ -36,7 +36,11 @@ export function unitsToDecimal(value: string | undefined, decimals: number): str
   return fraction ? `${whole}.${fraction}` : whole;
 }
 
-export function limitDecimalPlaces(value: string, tokenDecimals: number, maxPlaces = 9): string {
+export function limitDecimalPlaces(
+  value: string,
+  tokenDecimals: number,
+  maxPlaces = tokenDecimals,
+): string {
   if (!value) return value;
   if (!/^\d*(?:\.\d*)?$/.test(value)) return value;
   const [whole, fraction = ''] = value.split('.');
@@ -47,7 +51,12 @@ export function limitDecimalPlaces(value: string, tokenDecimals: number, maxPlac
   return `${safeWhole}.${fraction.slice(0, places)}`;
 }
 
-export function percentDecimalAmount(value: string, tokenDecimals: number, percent: number, maxPlaces = 9): string {
+export function percentDecimalAmount(
+  value: string,
+  tokenDecimals: number,
+  percent: number,
+  maxPlaces = tokenDecimals,
+): string {
   const normalized = normalizeDecimalInput(value);
   if (!normalized) return '';
   const percentBps = BigInt(Math.max(0, Math.min(10000, Math.round(percent * 100))));

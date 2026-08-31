@@ -73,6 +73,8 @@ interface AddLiquidityPanelProps {
   slippageHighRisk?: boolean;
   onAmountA: (value: string) => void;
   onAmountB: (value: string) => void;
+  onAmountAInputIssue?: (invalid: boolean) => void;
+  onAmountBInputIssue?: (invalid: boolean) => void;
   onSelectTokenA: () => void;
   onSelectTokenB: () => void;
   onQuickTokenA: (percent: number) => void;
@@ -139,6 +141,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
         usd={props.amountAUsd}
         tokenSelectionDisabled={props.tokenSelectionDisabled}
         onAmount={props.onAmountA}
+        onIssue={props.onAmountAInputIssue}
         onToken={props.onSelectTokenA}
         onQuick={props.onQuickTokenA}
       />
@@ -152,6 +155,7 @@ export function AddLiquidityPanel(props: AddLiquidityPanelProps) {
         usd={props.amountBUsd}
         tokenSelectionDisabled={props.tokenSelectionDisabled}
         onAmount={props.onAmountB}
+        onIssue={props.onAmountBInputIssue}
         onToken={props.onSelectTokenB}
         onQuick={props.onQuickTokenB}
       />

@@ -69,6 +69,7 @@ export interface SwapActionInput {
   tokenIn?: Token;
   tokenOut?: Token;
   payAmount: string;
+  invalidInput?: boolean;
   payBalance?: string;
   /** `0` means the wallet is connected on another network. */
   walletConnected?: boolean | 0;
@@ -165,6 +166,7 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
     warning: Boolean(input.warning),
   });
   if (!input.tokenIn || !input.tokenOut) return blocked('selectToken', input.text.selectToken);
+  if (input.invalidInput) return blocked('invalidAmount', input.text.invalidAmount);
 
   const amount = parsePositiveDecimal(input.payAmount);
   if (amount === 'invalid') return blocked('invalidAmount', input.text.invalidAmount);

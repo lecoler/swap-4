@@ -54,6 +54,7 @@ export interface SwapPanelProps {
   payLoading?: boolean;
   receiveLoading?: boolean;
   receiveReadonly?: boolean;
+  invalidInput?: boolean;
   quoteAction: QuoteActionSnapshot;
   error?: string;
   balanceReady?: boolean;
@@ -85,6 +86,8 @@ export interface SwapPanelProps {
   onOpenRisk?: (side: 'in' | 'out') => void;
   onPayAmount: (value: string) => void;
   onReceiveAmount: (value: string) => void;
+  onPayInputIssue?: (invalid: boolean) => void;
+  onReceiveInputIssue?: (invalid: boolean) => void;
   onAmountIntent?: () => void;
   onSelectPayToken: () => void;
   onSelectReceiveToken: () => void;
@@ -169,6 +172,7 @@ export function SwapPanel(props: SwapPanelProps) {
         risk: toSwapRiskView(props.tokenInRisk, props.tokenInRiskLoading),
         loading: props.payLoading,
         onAmount: props.onPayAmount,
+        onIssue: props.onPayInputIssue,
         onAmountIntent: props.onAmountIntent,
         onToken: props.onSelectPayToken,
         onTokenIntent: props.onTokenSelectorIntent,
@@ -189,6 +193,7 @@ export function SwapPanel(props: SwapPanelProps) {
         loading: props.receiveLoading,
         readonly: props.receiveReadonly,
         onAmount: props.onReceiveAmount,
+        onIssue: props.onReceiveInputIssue,
         onAmountIntent: props.onAmountIntent,
         onToken: props.onSelectReceiveToken,
         onTokenIntent: props.onTokenSelectorIntent,

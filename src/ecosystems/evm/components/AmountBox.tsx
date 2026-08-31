@@ -1,3 +1,9 @@
+import { useEffect, useState } from 'preact/hooks';
+import {
+  getAmountInputIssueText,
+  validateDecimalInputDraft,
+  type AmountInputIssue,
+} from '../../../shared/amount-input';
 import { formatUsdAmount } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
 import type { TokenRiskSummary } from '../domains/risk/token-risk-model';
@@ -24,6 +30,7 @@ interface AmountBoxProps {
   tokenSelectionDisabled?: boolean;
   balanceAction?: TokenBalanceActionView;
   onAmount: (value: string) => void;
+  onIssue?: (invalid: boolean) => void;
   onToken: () => void;
   onOpenRisk?: () => void;
   onQuick?: (percent: number) => void;
@@ -42,11 +49,23 @@ function priceImpactClass(bps: number | undefined): string {
 }
 
 export function AmountBox(props: AmountBoxProps) {
+  const [inputIssue, setInputIssue] = useState<AmountInputIssue>();
   const balanceText = props.balance === undefined ? '--' : formatEvmTokenBalance(props.balance) ?? '--';
   const usdText = props.amount.trim() ? formatUsdAmount(props.usd) : '';
   const priceImpactText = props.amount.trim() ? formatPriceImpactBps(props.priceImpactBps) : '';
   const showRisk = Boolean(props.risk || props.riskLoading);
   const inputName = props.name ?? `amount-${props.label}`;
+  const inputFeedbackId = `${inputName}-input-feedback`;
+  const inputIssueText = inputIssue ? getAmountInputIssueText(inputIssue, t) : '';
+  useEffect(() => {
+    setInputIssue(undefined);
+    props.onIssue?.(false);
+  }, [props.amount, props.readonly, props.token?.address, props.token?.decimals]);
+
+  const publishInputIssue = (issue: AmountInputIssue | undefined) => {
+    setInputIssue(issue);
+    props.onIssue?.(Boolean(issue));
+  };
 
   return (
     <section class="amount-box">
@@ -70,13 +89,32 @@ export function AmountBox(props: AmountBoxProps) {
           spellcheck={false}
           readOnly={props.readonly}
           value={props.amount}
-          onInput={(event) => props.onAmount(event.currentTarget.value)}
+          onInput={(event) => {
+            if (props.readonly) return;
+            const input = event.currentTarget;
+            const result = validateDecimalInputDraft(input.value, props.token?.decimals ?? 18);
+            if (!result.ok) {
+              publishInputIssue(result.issue);
+              input.value = props.amount;
+              return;
+            }
+            publishInputIssue(undefined);
+            input.value = result.value;
+            if (result.value !== props.amount) props.onAmount(result.value);
+          }}
           aria-label={props.label}
+          aria-invalid={Boolean(inputIssue)}
+          aria-describedby={inputIssue ? inputFeedbackId : undefined}
         />
         <TokenSelectButton token={props.token} disabled={props.tokenSelectionDisabled} onClick={props.onToken} />
       </div>
-      {usdText || priceImpactText || showRisk ? (
+      {usdText || priceImpactText || showRisk || inputIssue ? (
         <div class="amount-footer w-row-between">
+          {inputIssue ? (
+            <span id={inputFeedbackId} class="amount-input-feedback" aria-live="polite">
+              {inputIssueText}
+            </span>
+          ) : null}
           {usdText || priceImpactText ? (
             <span class="amount-valuation">
               <span class="muted amount-usd">{usdText}</span>

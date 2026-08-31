@@ -1,4 +1,4 @@
-import { sanitizeDecimalInputDraft } from '../../amount-input';
+import { useEffect, useState } from 'preact/hooks';
 import { t } from '../../i18n';
 import { LoadingInline } from '../LoadingInline';
 import { TokenAvatarView } from '../TokenAvatarView';
@@ -6,6 +6,13 @@ import { TokenSelectButtonView } from '../TokenSelectButtonView';
 import type { TokenAmountFieldViewProps } from './types';
 import { RiskIndicatorView } from './RiskIndicatorView';
 import { TokenBalanceView } from './TokenBalanceView';
+
+type AmountInputRuntime = typeof import('../../amount-input');
+
+let amountInputRuntime: AmountInputRuntime | undefined;
+if (import.meta.env.MODE === 'test') {
+  void import('../../amount-input').then((runtime) => { amountInputRuntime = runtime; });
+}
 
 function amountInputClass(value: string): string {
   const compactLength = value.replace(/[.,\s]/g, '').length;
@@ -15,10 +22,16 @@ function amountInputClass(value: string): string {
 }
 
 export function TokenAmountField(props: TokenAmountFieldViewProps) {
-  const showFooter = Boolean(props.usdText || props.priceImpactText || props.risk);
+  const [inputIssueText, setInputIssueText] = useState('');
+  const inputIssue = Boolean(inputIssueText);
+  const showFooter = Boolean(props.usdText || props.priceImpactText || props.risk || inputIssue);
   const priceImpactClass = props.priceImpactText
     ? `amount-impact amount-impact-${props.priceImpactLevel ?? 'low'}`
     : 'amount-impact';
+  useEffect(() => {
+    setInputIssueText('');
+    props.onIssue?.(false);
+  }, [props.amount, props.readonly, props.token?.decimals, props.token?.id]);
 
   return (
     <section class="amount-box">
@@ -52,15 +65,26 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           onInput={(event) => {
             if (props.readonly) return;
             const input = event.currentTarget;
-            const next = sanitizeDecimalInputDraft(input.value, props.token?.decimals ?? 18);
-            if (next === undefined || next === props.amount) {
-              input.value = props.amount;
-              return;
-            }
-            input.value = next;
-            props.onAmount(next);
+            const attemptedValue = input.value;
+            const tokenDecimals = props.token?.decimals ?? 18;
+            const applyDraft = (runtime: AmountInputRuntime) => runtime.applyDecimalInputDraft(
+              input,
+              attemptedValue,
+              props.amount,
+              tokenDecimals,
+              props.onAmount,
+              setInputIssueText,
+              t,
+              props.onIssue,
+            );
+            if (amountInputRuntime) applyDraft(amountInputRuntime);
+            else void import('../../amount-input').then((runtime) => {
+              amountInputRuntime = runtime;
+              if (input.value === attemptedValue) applyDraft(runtime);
+            });
           }}
           aria-label={props.label}
+          aria-invalid={Boolean(inputIssue)}
         />
         <TokenSelectButtonView
           symbol={props.token?.symbol}
@@ -76,6 +100,11 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
       {props.hint ? <p class="amount-field-hint">{props.hint}</p> : null}
       {showFooter ? (
         <div class="amount-footer w-row-between">
+          {inputIssue ? (
+            <span class="amount-input-feedback">
+              {inputIssueText}
+            </span>
+          ) : null}
           {props.usdText || props.priceImpactText ? (
             <span class="amount-valuation">
               {props.usdText ? <span class="muted amount-usd">{props.usdText}</span> : null}

@@ -251,6 +251,9 @@ export function SwapPage(props: SwapPageProps) {
   const [tokenOut, setTokenOut] = useState<Token | undefined>(tokens[1]);
   const [payAmount, setPayAmount] = useState('');
   const [receiveAmount, setReceiveAmount] = useState('');
+  const [payAmountInputIssue, setPayAmountInputIssue] = useState(false);
+  const [receiveAmountInputIssue, setReceiveAmountInputIssue] = useState(false);
+  const invalidInput = payAmountInputIssue || receiveAmountInputIssue;
   const [editedSide, setEditedSide] = useState<EditedSide>('pay');
   const [manualSlippageBps, setManualSlippageBps] = useState(() => getStoredSlippageBps());
   const [autoSlippageEnabled, setAutoSlippageEnabled] = useState(() => getStoredAutoSlippageEnabled());
@@ -2289,6 +2292,7 @@ export function SwapPage(props: SwapPageProps) {
           payLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'receive'}
           receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
           receiveReadonly={receiveInputReadonly}
+          invalidInput={invalidInput}
           submitText={submitText}
           preserveSubmitTextOnWarning={Boolean(manualFallbackSubmitText)}
           submitWarning={(
@@ -2353,6 +2357,7 @@ export function SwapPage(props: SwapPageProps) {
             setPayAmount(next);
             applyLocalEstimate('pay', next);
           }}
+          onPayInputIssue={setPayAmountInputIssue}
           onReceiveAmount={(value) => {
             if (receiveInputReadonly) return;
             nativeMaxRequestRef.current += 1;
@@ -2377,6 +2382,7 @@ export function SwapPage(props: SwapPageProps) {
             setReceiveAmount(next);
             applyLocalEstimate('receive', next);
           }}
+          onReceiveInputIssue={setReceiveAmountInputIssue}
           onSelectPayToken={() => setTokenDialogState({ mode: 'select', side: 'pay' })}
           onSelectReceiveToken={() => setTokenDialogState({ mode: 'select', side: 'receive' })}
           onAmountIntent={preloadAmountInputRuntime}

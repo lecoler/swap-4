@@ -20,6 +20,7 @@ export default function SwapActions(props: SwapActionsProps) {
     tokenIn: panelProps.tokenIn,
     tokenOut: panelProps.tokenOut,
     payAmount: panelProps.payAmount,
+    invalidInput: panelProps.invalidInput,
     payBalance: panelProps.payBalance,
     walletConnected: panelProps.walletConnected,
     balanceReady: panelProps.balanceReady,

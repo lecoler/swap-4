@@ -1125,6 +1125,31 @@ html[data-theme='dark'] .brand-title {
   --w-gap: 8px;
   margin-top: 4px;
   min-height: 16px;
+  position: relative;
+}
+
+.amount-input-feedback ~ .amount-valuation {
+  max-width: 21%;
+}
+
+.amount-input-feedback ~ .risk-indicator {
+  max-width: 21%;
+  overflow: hidden;
+}
+
+.amount-input-feedback {
+  color: var(--danger);
+  font-size: 11px;
+  left: 50%;
+  line-height: 1.2;
+  max-width: 58%;
+  overflow: hidden;
+  pointer-events: none;
+  position: absolute;
+  text-align: center;
+  text-overflow: ellipsis;
+  transform: translateX(-50%);
+  white-space: nowrap;
 }
 
 .amount-valuation {

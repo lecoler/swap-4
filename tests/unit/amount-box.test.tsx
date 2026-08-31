@@ -3,6 +3,13 @@ import { describe, expect, it, vi } from 'vitest';
 import { AmountBox } from '../../src/ecosystems/evm/components/AmountBox';
 
 describe('AmountBox', () => {
+  const integerToken = {
+    chainId: 56,
+    address: '0x1111111111111111111111111111111111111111' as const,
+    symbol: 'INT',
+    decimals: 0,
+  };
+
   it('does not show the USD placeholder before the user enters an amount', () => {
     const { container } = render(
       <AmountBox label="支付" amount="" balance="1" onAmount={vi.fn()} onToken={vi.fn()} />,
@@ -125,5 +132,30 @@ describe('AmountBox', () => {
     fireEvent.click(getByText('75%'));
 
     expect(onQuick).toHaveBeenCalledWith(75);
+  });
+
+  it('rejects fractional edits for integer-only liquidity tokens with visible feedback', () => {
+    const onAmount = vi.fn();
+    const onIssue = vi.fn();
+    const { container, getByRole, getByText } = render(
+      <AmountBox
+        label="INT"
+        amount="1"
+        balance="10"
+        token={integerToken}
+        onAmount={onAmount}
+        onIssue={onIssue}
+        onToken={vi.fn()}
+      />,
+    );
+    const input = getByRole('textbox', { name: 'INT' }) as HTMLInputElement;
+
+    fireEvent.input(input, { target: { value: '1.' } });
+
+    expect(input.value).toBe('1');
+    expect(getByText('该代币仅支持整数数量')).toBeTruthy();
+    expect(container.querySelector('.amount-footer .amount-input-feedback')).toBeTruthy();
+    expect(onAmount).not.toHaveBeenCalled();
+    expect(onIssue).toHaveBeenLastCalledWith(true);
   });
 });

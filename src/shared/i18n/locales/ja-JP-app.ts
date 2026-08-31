@@ -121,6 +121,8 @@ export const jaJPApp: LocaleMessages = {
   "User cancelled": "ユーザーがキャンセルされました",
   "Enter a valid number": "有効な番号を入力してください",
   "Up to {{decimals}} decimal places are supported": "小数点以下 {{decimals}} 桁までサポートされます",
+  "This token only supports whole-number amounts": "このトークンは整数数量のみ対応しています",
+  "The fractional part supports up to {{digits}} significant digits": "小数部分の有効数字は {{digits}} 桁までです",
   "Close settings": "設定を閉じる",
   "Dark mode": "ダークモード",
   "Switch to dark mode": "ダークモードに切り替える",

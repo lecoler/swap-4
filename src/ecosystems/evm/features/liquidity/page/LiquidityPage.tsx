@@ -199,6 +199,9 @@ export function LiquidityPage(props: LiquidityPageProps) {
     selectedToken,
     selectToken,
   } = useLiquidityFormState();
+  const [amountAInputIssue, setAmountAInputIssue] = useState(false);
+  const [amountBInputIssue, setAmountBInputIssue] = useState(false);
+  const hasAmountInputIssue = amountAInputIssue || amountBInputIssue;
   const { tokenABalance, tokenBBalance, reloadBalances } = useLiquidityTokenBalances({
     wallet: props.wallet,
     tokenA,
@@ -452,12 +455,14 @@ export function LiquidityPage(props: LiquidityPageProps) {
   const amountARawForSubmit = tokenA ? safeDecimalToUnits(amountA, tokenA.decimals) : undefined;
   const amountBRawForSubmit = tokenB ? safeDecimalToUnits(amountB, tokenB.decimals) : undefined;
   const hasLiquidityAmounts = Boolean(amountA.trim() && amountB.trim());
-  const hasValidLiquidityAmounts = isPositiveUnits(amountARawForSubmit) && isPositiveUnits(amountBRawForSubmit);
+  const hasValidLiquidityAmounts = !hasAmountInputIssue
+    && isPositiveUnits(amountARawForSubmit)
+    && isPositiveUnits(amountBRawForSubmit);
   const hasInsufficientLiquidityBalance =
     hasValidLiquidityAmounts &&
     (isAmountGreaterThanBalance(amountA, tokenABalance, tokenA?.decimals) || isAmountGreaterThanBalance(amountB, tokenBBalance, tokenB?.decimals));
   const missingInitialPrice = Boolean(v3AddMode !== 'increase' && v3PoolNeedsInitialization && !initialPriceInput.trim());
-  const addLiquidityButtonState = getAddLiquidityButtonState({
+  const derivedAddLiquidityButtonState = getAddLiquidityButtonState({
     tokenA,
     tokenB,
     dexType,
@@ -485,7 +490,10 @@ export function LiquidityPage(props: LiquidityPageProps) {
       addLiquidity: v3AddMode === 'increase' ? t('Add more liquidity') : t('Add Liquidity'),
     },
   });
-  const effectiveAddLiquidityButtonState = pendingAddLiquidityApproval
+  const addLiquidityButtonState = hasAmountInputIssue
+    ? { disabled: true, label: t('Enter a valid amount') }
+    : derivedAddLiquidityButtonState;
+  const effectiveAddLiquidityButtonState = !hasAmountInputIssue && pendingAddLiquidityApproval
     ? {
         disabled: false,
         label: pendingAddLiquidityApproval.approvalsConfirmed
@@ -1108,6 +1116,8 @@ export function LiquidityPage(props: LiquidityPageProps) {
             slippageHighRisk={slippageBps > HIGH_RISK_SLIPPAGE_BPS}
             onAmountA={(value) => updateLiquidityAmount('tokenA', value)}
             onAmountB={(value) => updateLiquidityAmount('tokenB', value)}
+            onAmountAInputIssue={setAmountAInputIssue}
+            onAmountBInputIssue={setAmountBInputIssue}
             onSelectTokenA={() => setSelectorSide('tokenA')}
             onSelectTokenB={() => setSelectorSide('tokenB')}
             onQuickTokenA={(percent) => quickLiquidityAmount('tokenA', percent)}

@@ -121,6 +121,8 @@ export const zhTWApp: LocaleMessages = {
   "User cancelled": "使用者已取消",
   "Enter a valid number": "請輸入有效數字",
   "Up to {{decimals}} decimal places are supported": "最多支援 {{decimals}} 位小數",
+  "This token only supports whole-number amounts": "此代幣僅支援整數數量",
+  "The fractional part supports up to {{digits}} significant digits": "小數部分最多支援 {{digits}} 個有效數字",
   "Close settings": "關閉設定",
   "Dark mode": "深色模式",
   "Switch to dark mode": "切換到深色模式",

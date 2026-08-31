@@ -121,6 +121,8 @@ export const koKRApp: LocaleMessages = {
   "User cancelled": "사용자가 취소했습니다.",
   "Enter a valid number": "유효한 숫자를 입력하세요.",
   "Up to {{decimals}} decimal places are supported": "최대 {{decimals}} 소수점 이하 자릿수가 지원됩니다.",
+  "This token only supports whole-number amounts": "이 토큰은 정수 수량만 지원합니다.",
+  "The fractional part supports up to {{digits}} significant digits": "소수 부분은 유효 숫자 {{digits}}자리까지 지원합니다.",
   "Close settings": "설정 닫기",
   "Dark mode": "다크 모드",
   "Switch to dark mode": "어두운 모드로 전환",

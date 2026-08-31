@@ -7,7 +7,10 @@ import {
   trimDecimal,
   unitsToDecimal,
 } from '../../src/shared/amount';
-import { sanitizeDecimalInputDraft } from '../../src/shared/amount-input';
+import {
+  sanitizeDecimalInputDraft,
+  validateDecimalInputDraft,
+} from '../../src/shared/amount-input';
 
 describe('amount utilities', () => {
   it('converts 6 decimal token amounts to smallest units', () => {
@@ -35,8 +38,9 @@ describe('amount utilities', () => {
     expect(trimDecimal('1.23456789', 4)).toBe('1.2345');
   });
 
-  it('limits visible amount decimals by token precision and the 9-place display cap', () => {
-    expect(limitDecimalPlaces('0.123456789987654321', 18)).toBe('0.123456789');
+  it('preserves generated amounts by token precision and supports an explicit display cap', () => {
+    expect(limitDecimalPlaces('0.123456789987654321', 18)).toBe('0.123456789987654321');
+    expect(limitDecimalPlaces('0.123456789987654321', 18, 9)).toBe('0.123456789');
     expect(limitDecimalPlaces('0.123456789987654321', 6)).toBe('0.123456');
     expect(limitDecimalPlaces('123', 18)).toBe('123');
   });
@@ -56,17 +60,33 @@ describe('amount utilities', () => {
     expect(sanitizeDecimalInputDraft('', 18)).toBe('');
     expect(sanitizeDecimalInputDraft('.', 18)).toBe('0.');
     expect(sanitizeDecimalInputDraft('00012.0300', 18)).toBe('12.0300');
-    expect(sanitizeDecimalInputDraft('0.1234567899', 18)).toBe('0.123456789');
-    expect(sanitizeDecimalInputDraft('0.1234567', 6)).toBe('0.123456');
+    expect(sanitizeDecimalInputDraft('0.000000000516388494', 18)).toBe('0.000000000516388494');
+    expect(sanitizeDecimalInputDraft('0.1234567899', 18)).toBeUndefined();
+    expect(sanitizeDecimalInputDraft('0.1234567', 6)).toBeUndefined();
     expect(sanitizeDecimalInputDraft('1e5', 18)).toBeUndefined();
     expect(sanitizeDecimalInputDraft('-1', 18)).toBeUndefined();
     expect(sanitizeDecimalInputDraft('1.2.3', 18)).toBeUndefined();
     expect(sanitizeDecimalInputDraft('1 USD', 18)).toBeUndefined();
   });
 
+  it('classifies manual precision errors without silently truncating the draft', () => {
+    expect(validateDecimalInputDraft('1.', 0)).toEqual({
+      ok: false,
+      issue: { kind: 'integer-only' },
+    });
+    expect(validateDecimalInputDraft('1.1234567', 6)).toEqual({
+      ok: false,
+      issue: { kind: 'token-decimals', decimals: 6 },
+    });
+    expect(validateDecimalInputDraft('0.1234567899', 18)).toEqual({
+      ok: false,
+      issue: { kind: 'significant-fraction', maxDigits: 9 },
+    });
+  });
+
   it('calculates quick percentage amounts without scientific notation', () => {
     expect(percentDecimalAmount('0.008745208', 18, 25)).toBe('0.002186302');
-    expect(percentDecimalAmount('0.000000000516388494', 18, 100)).toBe('0.000000000');
+    expect(percentDecimalAmount('0.000000000516388494', 18, 100)).toBe('0.000000000516388494');
     expect(percentDecimalAmount('0.000000000516388494', 18, 50, 18)).toBe('0.000000000258194247');
   });
 });

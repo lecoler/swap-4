@@ -1,4 +1,4 @@
-import { fireEvent, render } from '@testing-library/preact';
+import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { TokenAmountField } from '../../src/shared/components/swap';
 
@@ -138,11 +138,96 @@ describe('TokenAmountField', () => {
     );
     const input = getByRole('textbox', { name: 'Pay' }) as HTMLInputElement;
 
-    fireEvent.input(input, { target: { value: '00012.1234567' } });
+    fireEvent.input(input, { target: { value: '00012.123456' } });
 
     expect(input.value).toBe('12.123456');
     expect(onAmount).toHaveBeenCalledOnce();
     expect(onAmount).toHaveBeenCalledWith('12.123456');
+  });
+
+  it('accepts tiny high-precision amounts when the fractional part has at most 9 significant digits', () => {
+    const onAmount = vi.fn();
+    const { getByRole } = render(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount=""
+        balance="1"
+        token={{ id: 'token', symbol: 'TOKEN', decimals: 18 }}
+        onAmount={onAmount}
+        onToken={vi.fn()}
+      />,
+    );
+
+    fireEvent.input(getByRole('textbox', { name: 'Pay' }), {
+      target: { value: '0.000000000516388494' },
+    });
+
+    expect(onAmount).toHaveBeenCalledWith('0.000000000516388494');
+  });
+
+  it('shows integer-only feedback in the footer center and reports an invalid edit', async () => {
+    const onAmount = vi.fn();
+    const onIssue = vi.fn();
+    const { container, getByRole, getByText } = render(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount="1"
+        balance="10"
+        usdText="$1.00"
+        risk={{ level: 'low', label: '风险检测' }}
+        token={{ id: 'integer-token', symbol: 'INT', decimals: 0 }}
+        onAmount={onAmount}
+        onIssue={onIssue}
+        onToken={vi.fn()}
+      />,
+    );
+    const input = getByRole('textbox', { name: 'Pay' }) as HTMLInputElement;
+
+    fireEvent.input(input, { target: { value: '1.' } });
+
+    expect(input.value).toBe('1');
+    expect(input.getAttribute('aria-invalid')).toBe('true');
+    await waitFor(() => expect(getByText('该代币仅支持整数数量').className).toBe('amount-input-feedback'));
+    expect(container.querySelector('.amount-footer .amount-valuation')?.textContent).toBe('$1.00');
+    expect(container.querySelector('.amount-footer .risk-indicator')?.textContent).toContain('风险检测');
+    expect(onAmount).not.toHaveBeenCalled();
+    expect(onIssue).toHaveBeenLastCalledWith(true);
+  });
+
+  it('distinguishes token precision from the 9-significant-digit product limit', async () => {
+    const onIssue = vi.fn();
+    const { getByRole, getByText, rerender } = render(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount="1"
+        balance="10"
+        token={{ id: 'usdt', symbol: 'USDT', decimals: 6 }}
+        onAmount={vi.fn()}
+        onIssue={onIssue}
+        onToken={vi.fn()}
+      />,
+    );
+
+    fireEvent.input(getByRole('textbox', { name: 'Pay' }), { target: { value: '1.1234567' } });
+    await waitFor(() => expect(getByText('最多支持 6 位小数')).toBeTruthy());
+
+    rerender(
+      <TokenAmountField
+        label="Pay"
+        name="pay"
+        amount="1"
+        balance="10"
+        token={{ id: 'token', symbol: 'TOKEN', decimals: 18 }}
+        onAmount={vi.fn()}
+        onIssue={onIssue}
+        onToken={vi.fn()}
+      />,
+    );
+    fireEvent.input(getByRole('textbox', { name: 'Pay' }), { target: { value: '1.1234567890' } });
+    await waitFor(() => expect(getByText('小数部分最多支持 9 个有效数字')).toBeTruthy());
   });
 
   it('rejects invalid decimal drafts and does not publish duplicate normalized values', () => {
@@ -155,6 +240,7 @@ describe('TokenAmountField', () => {
         balance="20"
         token={{ id: 'usdt', symbol: 'USDT', decimals: 6 }}
         onAmount={onAmount}
+        onIssue={vi.fn()}
         onToken={vi.fn()}
       />,
     );

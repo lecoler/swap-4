@@ -48,6 +48,7 @@ export interface TokenAmountFieldViewProps {
   refreshing?: boolean;
   balanceAction?: TokenBalanceActionView;
   onAmount: (value: string) => void;
+  onIssue?: (invalid: boolean) => void;
   onAmountIntent?: () => void;
   onToken: () => void;
   onTokenIntent?: () => void;

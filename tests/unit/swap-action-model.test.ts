@@ -89,6 +89,15 @@ describe('resolveSwapAction', () => {
     }))).toMatchObject({ kind: 'blocked', label: 'Insufficient balance', disabled: true });
   });
 
+  it('blocks the CTA when the visible amount field reports a precision error', () => {
+    expect(resolveSwapAction(readyInput({ invalidInput: true }))).toMatchObject({
+      kind: 'blocked',
+      reason: 'invalidAmount',
+      label: 'Invalid amount',
+      disabled: true,
+    });
+  });
+
   it('gives disconnected wallet state priority over a stale submit session', () => {
     expect(resolveSwapAction(readyInput({
       walletConnected: false,
