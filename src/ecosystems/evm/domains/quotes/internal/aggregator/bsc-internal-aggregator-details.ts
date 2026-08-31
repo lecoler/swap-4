@@ -4,6 +4,7 @@ import { createInternalPublicClient } from '../internal-public-client';
 import { getFourMemeContracts } from '../fourmeme-contracts';
 import { fourMemeInitAbi } from '../fourmeme-init-abi';
 import {
+  buildFlapTaxDetails,
   buildInternalTaxDetails,
   fourMemeTokenTaxAbi,
   isFourMemeNewTaxToken,
@@ -143,7 +144,7 @@ async function flapDetails(input: DetailsInput): Promise<InternalQuoteDetails> {
     || !sameInternalAddress(tokenInfo.quoteTokenAddress, input.intent.actualRaisedTokenAddress)
     || capabilityRevision !== input.intent.capabilityRevision
   ) throw new Error('BSC_INTERNAL_AGGREGATOR_CAPABILITY_CHANGED');
-  const taxDetails = buildInternalTaxDetails(resolveFlapTokenTaxRates({
+  const taxDetails = buildFlapTaxDetails(resolveFlapTokenTaxRates({
     buyTaxRate: tokenInfo.buyTaxRate,
     sellTaxRate: tokenInfo.sellTaxRate,
   }), input.match.isSell);

@@ -959,15 +959,8 @@ export function SwapPage(props: SwapPageProps) {
       balanceRefreshKey,
     ].join(':');
   }, [balanceRefreshKey, chainId, tokenIn, tokenOut, wallet]);
-  const aggregatorRouteRequiresOrdinaryLeg =
-    currentInternalInitState?.aggregatorRouteRequiresOrdinaryLeg === true;
-  // BSC Unified V7 支持四类内盘 Exact Output；其他 EVM 链继续保持原有只读边界。
-  const receiveInputReadonly = isInternalReceiveInputReadonly(
-    activeSwapMode,
-    internalQuoteIntent?.executionRoute,
-    aggregatorRouteRequiresOrdinaryLeg,
-    unifiedRuntime,
-  );
+  // 四类内盘在产品层统一只开放 Exact Input；合约保留的 Exact Output 能力不从接收框触发。
+  const receiveInputReadonly = isInternalReceiveInputReadonly(activeSwapMode);
   const displayQuoteResult = selectDisplayQuoteResult({
     hasActiveAmount,
     quoteResult,

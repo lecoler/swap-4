@@ -13,7 +13,7 @@ import {
   resolveFlapContractQuoteToken,
 } from '../../../../domains/quotes/internal/flap-quote-model';
 import { applySlippageValue } from '../../../../domains/quotes/internal/internal-quote-math';
-import { buildInternalTaxDetails, resolveFlapTokenTaxRates } from '../../../../domains/quotes/internal/internal-token-tax';
+import { buildFlapTaxDetails, resolveFlapTokenTaxRates } from '../../../../domains/quotes/internal/internal-token-tax';
 import {
   buildInternalCapabilityRevision,
   internalDirection,
@@ -193,7 +193,7 @@ export function buildFlapQuoteResultFromAggregate(input: {
   const inputAmount = BigInt(decimalToUnits(input.context.payAmount, input.context.inputToken.decimals));
   const amountOutMinValue = applySlippageValue(quotedOutputAmount, input.context.slippageBps);
   const routeLabel = buildFlapRouteLabel(input.match);
-  const taxDetails = buildInternalTaxDetails(
+  const taxDetails = buildFlapTaxDetails(
     resolveFlapTokenTaxRates({
       buyTaxRate: tokenInfo.buyTaxRate,
       sellTaxRate: tokenInfo.sellTaxRate,

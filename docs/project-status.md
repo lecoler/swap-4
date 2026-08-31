@@ -50,8 +50,8 @@
   当前验证价格约 `7.0873e-6 USD`。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
-- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260831-v26`。普通交易、子母币与四类内盘的
-  Exact Input / Exact Output 统一绑定 V26 QuoteFacade `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7`，交易和授权统一使用
+- BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260831-v26`。普通交易、子母币的 Exact Input / Exact Output
+  与四类内盘的 Exact Input 统一绑定 V26 QuoteFacade `0x65D38161De6FE7377297EF3A845C0c9Ffa312AB7`，交易和授权统一使用
   Executor/Spender `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`，不再切换旧 V9 Exact Output 兼容通道。
   QuoteFacade 只读 `eth_call` 模拟上限统一为 `55_000_000`，Executor plan 内部 `attemptGasLimit` 统一为
   `30_000_000`；钱包最终交易的外层 Gas 仍按最终 `{ account, to, data, value }` 单次预估。V26 QuoteFacade 与
@@ -61,9 +61,17 @@
   BSC 热门代币清单现为 20 个，NFLXB 使用本地头像 `/assets/tokens/56/nflxb.webp`。
   内盘 V7 报价会附带平台详情，Cheese `tokenType` 3/4 都读取官方买卖税率；样例
   `0x7bc86A5121921390549c72953A3391C0cC5d6666` 已验证为买 1% / 卖 1%。
-  当前 ABI 继续包含 `quoteInternalExactOutputV7`，BSC Unified 内盘接收框按既定规则保持开放；子母币及
-  FourMeme、OpenFour、Flap、Cheese 均通过同一个 V26 部署通道报价和构造交易。V26 在合约内增加自适应工厂 clone
-  预期税率与输入税 V2 兼容筛选；Exact Input 仍取最大预期输出，Exact Output 仍取最小所需输入。该合约内部处理不是
+  Flap 样例 [Cursey `0xD6b2bB33a7A388021877fb6DE594700Feb267777`](https://bscscan.com/address/0xD6b2bB33a7A388021877fb6DE594700Feb267777)
+  的 Portal `getTokenV8Safe` 原始方向税为买 0 / 卖 100 bps，而 [Flap 主页面](https://flap.sh/bnb/0xD6b2bB33a7A388021877fb6DE594700Feb267777)
+  按总税收显示买 1% / 卖 1%。前端现对 Flap 已知方向按 `max(原始方向税, 100 bps)` 生成详情展示，不做单币地址硬编码；
+  自动滑点和价格影响仍使用原始方向税，避免把已含在曲线报价内的基础费重复叠加。该 token 是 45-byte EIP-1167 固定克隆，
+  BscScan 和双 RPC 均解析其 implementation 为 [`0x024f18294970B5c76c0691b87f138A0317156422`](https://bscscan.com/address/0x024f18294970B5c76c0691b87f138A0317156422)。
+  本地 Chrome 以 `0.001 BNB → Cursey` 回归得到有效内盘报价，详情稳定显示买 1% / 卖 1%，接收框带原生 `readonly`
+  且不能进入 Exact Output；未点击交易。`pnpm run lint`、`pnpm exec tsc --noEmit` 与完整 `pnpm run build` 均通过，
+  当前为 323 个测试文件、2488 项测试。
+  当前 ABI 继续包含 `quoteInternalExactOutputV7`，但产品层 FourMeme、OpenFour、Flap、Cheese 接收框全部只读，
+  只允许 Exact Input；子母币 Exact Output 保持开放。四类内盘继续通过同一个 V26 部署通道报价和构造交易。
+  V26 在合约内增加自适应工厂 clone 预期税率与输入税 V2 兼容筛选；Exact Input 仍取最大预期输出。该合约内部处理不是
   前端旧 Profile 回退。前端不插入中间币、不硬编码池，也不对计划内已包含的 `80 bps` 费用或预期税率重复扣减。
   QuoteFacade 和 Profile revision
   均进入 route/price/tax 缓存身份，切换后旧 Facade 缓存不能被读取或混入新计划。
@@ -261,8 +269,8 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   输入携带交易 `value`；交易统一绑定聚合 Executor，ERC-20 allowance 则绑定路线解析出的 spender，
   FourMeme V2 卖出使用 TokenManager2。合约 raw 90%
   `amountOutMin` 不进入 UI 或 calldata，页面滑点变化和提交前快照统一使用共享本地公式。所有聚合
-  Exact Output 禁止；FourMeme/OpenFour 实际募集币官方直连能力保留，Flap/Cheese 与含普通段的聚合币对
-  锁定接收端。合约返回的 `feeAmount/feeToken` 继续参与既有报价与执行数据链路，但交易详情不再展示
+  Exact Output 禁止；产品层 FourMeme/OpenFour/Flap/Cheese 全部锁定接收端，即使官方直连或 Unified ABI
+  保留 Exact Output 合约能力也不从页面触发。合约返回的 `feeAmount/feeToken` 继续参与既有报价与执行数据链路，但交易详情不再展示
   “聚合交易费”。common-token 聚合失败不会进入 RouteFi 或静默改币。
 - 六条当前生产 EVM 链以及已完成实现的 Robinhood 普通兑换均由前端直连 RouteFi QuoteEngine
   询价，再按固定 Route 调用 SwapExecutor；支持 Exact Input、Exact Output、固定路径
@@ -314,7 +322,7 @@ runtime 指纹和 owner 等事实以 `ca/<chain>/deployments/`、链级 Profile 
   刷新一次报价，重复失配只展示“最新报价已更新，请重试”，不再暴露内部协议错误码。
 - BSC FourMeme、Flap 内盘支持实际募集币直连和官方单交易 BNB 双向结算；首次进入仍先归一化为
   实际募集币，用户主动选 BNB 后才启用显式执行快照。FourMeme ERC-20 募集池通过官方 Helper
-  完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；Flap 与 FourMeme 原生桥接均
+  完成 BNB 买卖，Flap 通过 Portal 的 `address(0)` 输入/输出完成；四类内盘在当前产品层均
   只支持 Exact Input。OpenFour 仅为 wrapped-native 募集池提供原生结算，报价与提交前重报价都校验
   Core/Tool/账户/路线 execution identity，并在买入路径执行 Vault 转账只读探针。Cheese Exact Input 的 BNB/ERC-20
   募集币、官方报价、详情、授权和交易分支已在代码中完成；当前仓库 Handler Profile 已能返回

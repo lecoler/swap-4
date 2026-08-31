@@ -1,5 +1,4 @@
 import type {
-  InternalExecutionRoute,
   InternalPoolKind,
   InternalPoolMatch,
 } from '../../../domains/quotes/internal/internal-pool-types';
@@ -10,17 +9,8 @@ export function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
   return mode === 'fourmeme' || mode === 'flap' || mode === 'openfour' || mode === 'cheese';
 }
 
-export function isInternalReceiveInputReadonly(
-  mode: SwapMode,
-  executionRoute?: InternalExecutionRoute,
-  aggregatorRouteRequiresOrdinaryLeg = false,
-  unifiedExactOutputEnabled?: boolean,
-): boolean {
-  if (unifiedExactOutputEnabled && isInternalSwapMode(mode)) return false;
-  return mode === 'flap'
-    || mode === 'cheese'
-    || executionRoute === 'fourmeme-native-bridge'
-    || aggregatorRouteRequiresOrdinaryLeg;
+export function isInternalReceiveInputReadonly(mode: SwapMode): boolean {
+  return isInternalSwapMode(mode);
 }
 
 export function buildInternalModeInitKey(input: {

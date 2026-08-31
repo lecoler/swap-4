@@ -17,7 +17,7 @@ import {
 import { applySlippageValue } from './internal-quote-math';
 import { createInternalPublicClient } from './internal-public-client';
 import {
-  buildInternalTaxDetails,
+  buildFlapTaxDetails,
   resolveFlapTokenTaxRates,
 } from './internal-token-tax';
 import {
@@ -154,7 +154,7 @@ export class FlapQuoteSource implements QuoteSource {
       }],
     }) as bigint;
     if (quotedOutputAmount <= 0n) throw new QuoteUnsupportedError(t('Quote preview is unavailable. Please try again.'));
-    const taxDetails = buildInternalTaxDetails(
+    const taxDetails = buildFlapTaxDetails(
       resolveFlapTokenTaxRates({
         buyTaxRate: tokenInfo.buyTaxRate,
         sellTaxRate: tokenInfo.sellTaxRate,

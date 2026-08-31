@@ -106,15 +106,15 @@ describe('swap page helpers', () => {
     })).toBe('');
   });
 
-  it('keeps receive input read-only for exact-input-only internal routes', () => {
+  it('keeps receive input read-only for every internal market', () => {
+    expect(isInternalReceiveInputReadonly('fourmeme')).toBe(true);
     expect(isInternalReceiveInputReadonly('flap')).toBe(true);
+    expect(isInternalReceiveInputReadonly('openfour')).toBe(true);
     expect(isInternalReceiveInputReadonly('cheese')).toBe(true);
-    expect(isInternalReceiveInputReadonly('fourmeme', 'fourmeme-native-bridge')).toBe(true);
-    expect(isInternalReceiveInputReadonly('fourmeme', 'raised-direct')).toBe(false);
-    expect(isInternalReceiveInputReadonly('fourmeme', 'raised-direct', true)).toBe(true);
-    expect(isInternalReceiveInputReadonly('openfour', 'raised-direct', true)).toBe(true);
-    expect(isInternalReceiveInputReadonly('flap', undefined, false, true)).toBe(false);
-    expect(isInternalReceiveInputReadonly('cheese', undefined, true, true)).toBe(false);
+    expect(isInternalReceiveInputReadonly('unified')).toBe(false);
+    expect(isInternalReceiveInputReadonly('routefi')).toBe(false);
+    expect(isInternalReceiveInputReadonly('evm-v2-child')).toBe(false);
+    expect(isInternalReceiveInputReadonly('native-wrap')).toBe(false);
   });
 
   it('delays selection orchestrator until first screen idle min delay passes', async () => {

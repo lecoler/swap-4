@@ -49,7 +49,7 @@ quote/swap selector、请求 tuple、plan tuple、子母币 hints 和显式内�
 
 ## V26 前端兼容结论
 
-- 普通交易、子母币和四类显式内盘的 Exact Input / Exact Output 必须原子使用当前 QuoteFacade、Executor 和 spender；
+- 普通交易、子母币的 Exact Input / Exact Output 和四类显式内盘的 Exact Input 必须原子使用当前 QuoteFacade、Executor 和 spender；四类内盘的 Exact Output ABI 能力保留，但当前前端接收框全部只读，不进入该模式；
 - Profile revision、部署 lane、QuoteFacade 和 Executor 都进入缓存身份，切换后旧 quote/plan/route 不能被新 Profile
   读取；allowance 快照按新 spender 重新读取，旧 Executor allowance 不会被错误复用；
 - Exact Input 继续直接展示 `plan.expectedUserAmountOut`，Exact Output 继续直接展示 `plan.requiredAmountIn`，提交时

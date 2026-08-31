@@ -4,6 +4,7 @@ const FOURMEME_TAX_TOKEN_CREATOR_TYPE_V8 = 8n;
 const FOURMEME_TAX_TOKEN_CREATOR_TYPE_V9 = 9n;
 const FOURMEME_CREATOR_TYPE_MASK = 0x3fn;
 const MAX_TAX_BPS = 10_000;
+const FLAP_BSC_BONDING_CURVE_TOTAL_TAX_FLOOR_BPS = 100;
 
 export const fourMemeTokenTaxAbi = [
   {
@@ -68,6 +69,31 @@ export function buildInternalTaxDetails(
     buyTaxBps: rates.buyTaxBps,
     sellTaxBps: rates.sellTaxBps,
     transferTaxBps: rates.transferTaxBps,
+  };
+}
+
+export function buildFlapTaxDetails(
+  rates: InternalTokenTaxRates | undefined,
+  isSell: boolean,
+): InternalTaxDetails {
+  const tokenTaxDetails = buildInternalTaxDetails(rates, isSell);
+  if (!rates) return tokenTaxDetails;
+
+  // Flap's BSC bonding-curve UI presents the effective total tax with a 1% floor.
+  // Keep the raw token tax for slippage/price-impact calculations because the base
+  // curve fee is already included in the contract quote.
+  const totalTaxDetails = buildInternalTaxDetails({
+    buyTaxBps: rates.buyTaxBps === null
+      ? null
+      : Math.max(rates.buyTaxBps, FLAP_BSC_BONDING_CURVE_TOTAL_TAX_FLOOR_BPS),
+    sellTaxBps: rates.sellTaxBps === null
+      ? null
+      : Math.max(rates.sellTaxBps, FLAP_BSC_BONDING_CURVE_TOTAL_TAX_FLOOR_BPS),
+    transferTaxBps: rates.transferTaxBps,
+  }, isSell);
+  return {
+    ...totalTaxDetails,
+    autoSlippageTaxRateText: tokenTaxDetails.autoSlippageTaxRateText,
   };
 }
 

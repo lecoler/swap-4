@@ -2,7 +2,7 @@
 
 更新时间：2026-08-31
 计划版本：`BSC_SINGLE_PLAN_V7_20260828_R10`
-当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，因此沿用 `single-plan-v7` 领域与 ABI 适配器命名。内盘详情、静默周期刷新、Cheese 新税率模板，以及普通币/子母币“总税率”折叠明细均已实现；当前内盘 Exact Output 合约行为回归以第 7 节为准。子母币当前只读结论以第 9 节为准。
+当前状态：前端、三个辅助合约、部署与本地验证均已完成。BSC Unified 已使用独立的链级 Profile、`unified` 交易模式、`unified-v7` 报价身份、Route/Rate 缓存、提交入口和 pending 跟踪命名空间；旧 RouteFi 运行时仅服务尚未迁移的其他 EVM 链及测试兼容夹具。当前部署 ABI 保持不变，继续使用 V7 方法名和 tuple schema，因此沿用 `single-plan-v7` 领域与 ABI 适配器命名。内盘详情、静默周期刷新、Cheese 新税率模板，以及普通币/子母币“总税率”折叠明细均已实现；当前产品规则锁定四类内盘接收框，只允许 Exact Input，既有 Exact Output 合约能力仅保留在适配器和历史验证中。子母币当前只读结论以第 9 节为准。
 
 本文是本次开发与验收的唯一计划基线。规则优先级为：用户确认 > 当前项目既有业务规则 > 本文。正式代码、测试和构建不依赖临时参考资料。
 
@@ -33,7 +33,7 @@
 | 子母币 Exact Input | 首次寻路 `quoteChildExactInputV7`；固定路线刷新 `quoteCachedExactInputV7`；执行 `swapExactInputV7` |
 | 子母币 Exact Output | 首次寻路 `quoteChildExactOutputV7`；固定路线刷新 `quoteCachedExactOutputV7`；执行 `swapExactOutputV7` |
 | 内盘 Exact Input | 显式路线 `quoteInternalExactInputV7`；固定路线刷新 `quoteCachedInternalExactInputV7`；执行 `swapExactInputV7` |
-| 内盘 Exact Output | 显式路线 `quoteInternalExactOutputV7`；固定路线刷新 `quoteCachedExactOutputV7`；执行 `swapExactOutputV7`；FourMeme/OpenFour/Flap/Cheese 均开放接收输入框 |
+| 内盘 Exact Output | 合约 ABI/适配器保留 `quoteInternalExactOutputV7`、`quoteCachedExactOutputV7` 与 `swapExactOutputV7`；当前产品不开放，FourMeme/OpenFour/Flap/Cheese 接收输入框全部只读 |
 | 预估接收数量 | Exact Input 使用 `plan.expectedUserAmountOut`，不使用带滑点保护的 `userAmountOutMin` 充当预估值 |
 | 最小接收数量 | 使用 `plan.userAmountOutMin`；UI-only 偏移不得进入保护值或 calldata |
 | Exact Output | 展示 request 目标到账；预估支付 `requiredAmountIn`；授权、原生 value 和保护使用 `maxAmountIn` |
@@ -78,7 +78,7 @@ Profile 身份同时包含：`chainId`、协议版本、Profile revision、ABI a
 | 4 | UNISWAP_V4 | 支持 |
 | 5 | NATIVE_BRIDGE | 由 Executor 处理原生边界，不作为普通 route leg |
 | 6 | ALGEBRA_V3 | 当前 BSC 不启用；共享类型保留给其他链 |
-| 7 | INTERNAL_MARKET | 内盘显式路线 Exact Input / Exact Output |
+| 7 | INTERNAL_MARKET | 合约支持内盘显式路线 Exact Input / Exact Output；当前前端只启用 Exact Input |
 
 每次报价只接受并保存一个 plan。普通币和子母币必须原样执行合约返回的 plan；只有内盘允许前端按 BSC Profile 构建显式路线。
 
@@ -244,13 +244,13 @@ getPairTokenPrices(address quoteFacade, PriceRequest[] requests, Route pairRoute
 - `A → B` 只显示 `UnifiedTaxSimulatorV1` 的 `uncoveredPathTaxBps`，不得替换成 GoPlus 或真实账户动态模拟结果；`代币交易附加税` 继续表示真实账户动态模拟相对基础自动税源新增的动态部分，二者不得合并或重复计算。
 - A/B 的“买/卖”只消费各自 GoPlus 结果，“转”只消费各自 `UnifiedTaxSimulatorV1.simulateTransferTax` 结果；买卖转胶囊复用内盘现有 `TaxPill` 视觉，不改变内盘税率数据和展示逻辑。GoPlus 无数据时隐藏对应买/卖胶囊，明确的 `0%` 必须显示；原生币的转账税不适用，因此不挂载该币行。
 - 用户编辑接收框进入 Exact Output 时，税率调度身份必须包含 quote side，禁止保留同币对、同路线先前 Exact Input 的旧显示；后台按当前 `requiredAmountIn` 对相同 route 调用 `quoteCachedExactInputV7` 生成 Exact Input probe，再交给 Simulator。probe 或 Simulator 不可用时才显示不可用状态，不得因 Exact Output 本身跳过测税而留下空值或旧值。
-- 内盘只显示买/卖官方税率；Cheese `tokenType` 3、4 均读取官方 `BUY_TAX_BPS` / `SELL_TAX_BPS`，其他无该 ABI 的模板按既有规则处理。
+- 内盘只显示买/卖官方税率；Flap 的链上 `buyTaxRate` / `sellTaxRate` 是原始方向税，详情按 BSC 官方“总税收”口径对已知方向应用 100 bps 下限，自动滑点和价格影响仍使用原始方向税避免重复计入曲线基础费；Cheese `tokenType` 3、4 均读取官方 `BUY_TAX_BPS` / `SELL_TAX_BPS`，其他无该 ABI 的模板按既有规则处理。
 - 用户可见预估数量始终来自 V7 的 expected 值；保护值单独展示。
 - V7 税率模拟仅用于自动滑点来源，进行中、超时或失败均不得阻塞点击交易；当前可执行报价有效时直接进入最终 Gas 预估。
 - BSC Unified 真实账户动态滑点处理普通币/子母币 Exact Input 与 Exact Output。足额授权后，Exact Input 直接使用当前 `amountIn` 与 V7 plan；Exact Output 使用当前 plan 的 `requiredAmountIn`，先对同一 route 调用 `quoteCachedExactInputV7` 生成 Exact Input 诊断 plan。诊断 `slippageBps` 固定为 8000 BPS，route hash 必须保持不变，再以真实账户、实际 recipient、显式 gas 和 `userMinOut=1` 对该诊断 plan 调用 `swapExactInputV7` 的只读 `eth_call`。设诊断 plan 的 `expectedUserAmountOut=Q`、Executor 返回实际到账 `A`，自动值为 `ceil(max(0,Q-A)×10000/Q)+100 BPS`；`A=0` 或总值超过 80% 才阻断。内盘仍不进入该模拟。
 - 诊断 plan 只存在内存，不写 UI、IndexedDB 或 Unified Route 缓存。得到有效滑点后，仅以同一 route 调用 `quoteCachedExactInputV7` 生成最终可执行 plan，不因滑点变化重新执行 best discovery。动态模拟 identity 绑定链/Profile/ABI/Facade/Executor/账户/币对/金额/route/recipient/allowance context+revision，但不绑定周期报价的 request key、`Q` 或 seed slippage；因此同 route 的后台预估数量刷新不会反复重启模拟或形成报价循环。
 - V7 报价的 1500ms 活跃刷新、3000ms 软刷新边界和 12000ms 硬过期边界均由 BSC `expectedBlockTimeMs` 派生；其他 EVM 链复用同一链级公式，不写死 BSC 毫秒值。软边界后保留报价并继续后台刷新，运输层失败在硬边界前静默保留当前 executable quote，只有硬过期才阻止旧报价提交。
-- BSC 内盘在 Unified runtime 中，Exact Input 与 Exact Output 均由 V26 QuoteFacade 执行对应的 `quoteInternal*V7` / `quoteCached*V7` 方法，最终分别调用当前统一 Executor 的 `swapExactInputV7` / `swapExactOutputV7`。初始化阶段复用旧内盘模块的 venue/capability 描述时，必须按当前 quote side 原子绑定同一 V26 QuoteFacade、plan、内部 Gas 上限和 Adapter，同时把 Executor/Spender 统一绑定 `0x131d9aBF313Ca1239F37649284a005c37BEd41C5`；兑换路径中 `protocolType=7` 必须投影为 FourMeme/OpenFour/Flap/Cheese 名称和相应图标。旧内盘聚合报价/执行 runtime 仅保留给未启用 Unified 的 legacy/test 环境，不能在 BSC production 竞争同一报价 lane。
+- BSC 内盘在 Unified runtime 中统一通过 V26 QuoteFacade 与当前 Executor/Spender `0x131d9aBF313Ca1239F37649284a005c37BEd41C5` 执行；当前产品四类内盘只从支付框进入 Exact Input，对应 `quoteInternalExactInputV7` / cached 方法和 `swapExactInputV7`。Exact Output 方法继续保留在 ABI/适配器中，但接收框只读且不得创建该 quote side。初始化阶段复用旧内盘模块的 venue/capability 描述时，必须原子绑定同一 V26 QuoteFacade、plan、内部 Gas 上限和 Adapter；兑换路径中 `protocolType=7` 必须投影为 FourMeme/OpenFour/Flap/Cheese 名称和相应图标。旧内盘聚合报价/执行 runtime 仅保留给未启用 Unified 的 legacy/test 环境，不能在 BSC production 竞争同一报价 lane。
 - V7 周期刷新短暂替换 quote 对象时，市价、税率和兑换路径必须保留同一交易上下文的最近有效快照，直到下一份相同上下文的 V7 报价写入；只有链、账户或币对变更才清空，禁止形成“税率变更 → 滑点变更 → 重报价”的循环。
 - 相同 quote identity 的预览仍在硬有效期内时，正常后台周期刷新保持静默，不显示“报价确认中”；首次询价、identity 变化或硬过期才显示加载态。价格最右侧进度环持续循环，不得在首个周期结束后停止。
 - V7 合约 error、RPC error 和最终 gas estimate error 使用现有错误解析。全 EVM 最终 `eth_estimateGas` 均不执行节点 fallback、替换 calldata 或自动报价/税率重试，也不切换交易协议。`PlanExecutionFailed(bytes4,bytes32)` 必须展示错误名、内部 selector 与 failure hash。后台报价过期刷新成功只清除报价自身的瞬时错误，不得清除交易按钮下方已经展示的提交错误。
@@ -295,9 +295,9 @@ getPairTokenPrices(address quoteFacade, PriceRequest[] requests, Route pairRoute
 | Cheese 内盘 Exact Output | fixture `0xC1EC…6666` | 返回有效 required/max 与 `protocolType=7` | 当时 V9 Executor | 成功，892,119 gas |
 
 结论：`slippageBps` 改变 `userAmountOutMin`/`maxAmountIn`，不改变 `expectedUserAmountOut`；此前 30% 问题不是 V7 expected 数量扣减。
-内盘 Exact Output selector 为 `0x5eb4eebe`。上一版 QuoteFacade 曾由四类样例同时通过报价结构校验与当前
-Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接收框。
-2026-08-27 的 r8/r9～r15 双通道验证与 V24 主网估算仅作为历史记录；当前 V26 已由同一 QuoteFacade 与 Executor 覆盖普通交易、子母币与四类内盘的 Exact Input / Exact Output，旧 V9/V24 QuoteFacade 不再进入生产 Profile、报价缓存、授权或交易构造，也不执行失败回退。V26 ABI 与 V24 完全一致，双公共 RPC 已完成当前 runtime、绑定和普通 Exact Input / Exact Output 只读报价；合约方固定 fork 覆盖子母币、四类内盘与执行，但资料明确未执行 V26 主网交易 canary，真实钱包验收仍需单独记录。
+内盘 Exact Output selector 为 `0x5eb4eebe`。上一版 QuoteFacade 曾由四类样例同时通过报价结构校验与当时
+Executor 最终 `eth_estimateGas`；这些记录仅证明合约能力，不再作为开放接收框的产品依据。
+2026-08-27 的 r8/r9～r15 双通道验证与 V24 主网估算仅作为历史记录；当前 V26 仍由同一 QuoteFacade 与 Executor 承载普通交易、子母币与四类内盘的合约能力，但前端只对普通交易/子母币开放 Exact Output，四类内盘锁定 Exact Input。旧 V9/V24 QuoteFacade 不再进入生产 Profile、报价缓存、授权或交易构造，也不执行失败回退。V26 ABI 与 V24 完全一致，双公共 RPC 已完成当前 runtime、绑定和普通 Exact Input / Exact Output 只读报价；合约方固定 fork 覆盖子母币、四类内盘与执行，但资料明确未执行 V26 主网交易 canary，真实钱包验收仍需单独记录。
 
 ### 8.3 浏览器验收
 
@@ -343,7 +343,7 @@ Executor 最终 `eth_estimateGas`，因此按用户审核开放四类内盘接�
 1. 三个辅助合约地址、runtime hash、owner 和 Simulator 余额复核通过。
 2. BSC Unified Profile 只在 Chain ID 56 启用，其他链运行路径不变。
 3. Unified Route/Rate/Simulator stores 与旧表、其他链完全隔离。
-4. 普通币 Exact Input/Output 和四类内盘样例通过。
+4. 普通币 Exact Input/Output 和四类内盘 Exact Input 样例通过；四类内盘接收框保持只读。
 5. 子母币上游阻断由合约方修复并通过第 9 节门禁。
 6. 普通币/子母币“总税率”折叠明细通过第 11 节全部验收项，内盘和其他 EVM 链展示无回归。
 7. 完整 unit、lint、tsc、build、E2E 和 bundle budget 通过。

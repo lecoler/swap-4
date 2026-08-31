@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  buildFlapTaxDetails,
   buildInternalTaxDetails,
   resolveFlapTokenTaxRates,
   resolveFourMemeTokenTaxRates,
@@ -71,6 +72,28 @@ describe('internal token tax', () => {
     expect(rates).toEqual({
       buyTaxBps: 300,
       sellTaxBps: 500,
+      transferTaxBps: 0,
+    });
+  });
+
+  it('matches Flap BSC total-tax display without changing raw slippage tax', () => {
+    const rates = resolveFlapTokenTaxRates({
+      buyTaxRate: 0n,
+      sellTaxRate: 100n,
+    });
+
+    expect(buildFlapTaxDetails(rates, false)).toMatchObject({
+      taxRateText: '1',
+      autoSlippageTaxRateText: '0',
+      buyTaxBps: 100,
+      sellTaxBps: 100,
+      transferTaxBps: 0,
+    });
+    expect(buildFlapTaxDetails(rates, true)).toMatchObject({
+      taxRateText: '1',
+      autoSlippageTaxRateText: '1',
+      buyTaxBps: 100,
+      sellTaxBps: 100,
       transferTaxBps: 0,
     });
   });
