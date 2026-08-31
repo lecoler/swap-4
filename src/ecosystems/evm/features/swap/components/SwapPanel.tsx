@@ -56,7 +56,6 @@ export interface SwapPanelProps {
   receiveReadonly?: boolean;
   quoteAction: QuoteActionSnapshot;
   error?: string;
-  quoteBlockingMessage?: string;
   balanceReady?: boolean;
   allowanceReady?: boolean;
   gasPriceReady?: boolean;
@@ -74,7 +73,7 @@ export interface SwapPanelProps {
   details?: ComponentChildren;
   recipientField?: ComponentChildren;
   recipientReady?: boolean;
-  protectionBlockedMessage?: string;
+  protectionBlocked?: boolean;
   showDetails?: boolean;
   submitText?: string;
   preserveSubmitTextOnWarning?: boolean;
@@ -197,7 +196,7 @@ export function SwapPanel(props: SwapPanelProps) {
       }}
       submitAction={<div className="swap-cta-stage">{submitAction}</div>}
       recipientField={props.recipientField}
-      error={props.quoteBlockingMessage ? undefined : props.error}
+      error={props.error}
       details={props.details}
       showDetails={props.showDetails}
       riskNotice={SwapActions

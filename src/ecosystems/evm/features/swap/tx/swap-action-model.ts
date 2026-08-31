@@ -13,7 +13,6 @@ export type QuoteActionStatus =
 
 export interface QuoteActionSnapshot {
   status: QuoteActionStatus;
-  message?: string;
 }
 
 /** Bitmask: 1 = high slippage, 2 = high price impact, 3 = both. */
@@ -78,7 +77,7 @@ export interface SwapActionInput {
   gasPriceReady?: boolean;
   capabilityReady?: boolean;
   recipientReady?: boolean;
-  protectionBlockedMessage?: string;
+  protectionBlocked?: boolean;
   text: SwapActionText;
   warning?: SwapCtaWarningReason;
 }
@@ -174,8 +173,8 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   if (hasInsufficientSwapBalance(input.payAmount, input.payBalance)) {
     return blocked('insufficientBalance', input.text.insufficientBalance);
   }
-  if (input.protectionBlockedMessage) {
-    return blocked('outputProtection', input.protectionBlockedMessage);
+  if (input.protectionBlocked) {
+    return blocked('outputProtection', input.text.tradingUnavailable);
   }
   if (activeAttempt) return activeAttempt;
 
@@ -184,15 +183,15 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
     case 'idle':
       return blocked('quotePending', input.text.routeSearching);
     case 'unavailable':
-      return blocked('quoteUnavailable', input.quote.message || input.text.quoteUnavailable);
+      return blocked('quoteUnavailable', input.text.quoteUnavailable);
     case 'launched':
       return blocked('launched', input.text.launched);
     case 'tradingUnavailable':
       return blocked('tradingUnavailable', input.text.tradingUnavailable);
     case 'rateLimited':
-      return blocked('rateLimited', input.quote.message || input.text.rateLimited);
+      return blocked('rateLimited', input.text.rateLimited);
     case 'error':
-      return blocked('quoteError', input.quote.message || input.text.error);
+      return blocked('quoteError', input.text.error);
     default:
       break;
   }

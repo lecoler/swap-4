@@ -565,7 +565,6 @@ export function SwapPage(props: SwapPageProps) {
     status,
     hasPendingQuoteEstimate,
     quoteBlockingMessage,
-    error,
   });
   const previewHardExpiresAt = currentQuoteKey ? getCachedPreviewExpiresAt(currentQuoteKey) : undefined;
   const isPreviewFresh = Boolean(
@@ -2313,12 +2312,9 @@ export function SwapPage(props: SwapPageProps) {
           approvalState={approvalState}
           allowanceFlowEnabled={!nativeWrapSelection}
           gasSavingEnabled={atomicApprovalBatchEligible}
-          error={quoteBlockingMessage
-            ? ''
-            : error}
-          quoteBlockingMessage={quoteBlockingMessage}
+          error={accountProtectionBlockedMessage || quoteBlockingMessage || error}
           balanceReady={balanceReady}
-          protectionBlockedMessage={accountProtectionBlockedMessage}
+          protectionBlocked={Boolean(accountProtectionBlockedMessage)}
           allowanceReady={allowanceReadinessActive ? swapAllowanceReady : undefined}
           capabilityReady={submitCapabilityReady}
           gasPriceReady={onchainGasPriceReadinessActive

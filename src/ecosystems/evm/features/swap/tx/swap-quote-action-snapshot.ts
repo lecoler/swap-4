@@ -5,10 +5,9 @@ export function deriveQuoteActionSnapshot(input: {
   status: SwapStatus;
   hasPendingQuoteEstimate: boolean;
   quoteBlockingMessage?: string;
-  error?: string;
 }): QuoteActionSnapshot {
   if (input.quoteBlockingMessage) {
-    return { status: 'unavailable', message: input.quoteBlockingMessage };
+    return { status: 'unavailable' };
   }
   switch (input.status) {
     case 'previewLoading':
@@ -20,9 +19,9 @@ export function deriveQuoteActionSnapshot(input: {
     case 'tradingUnavailable':
       return { status: 'tradingUnavailable' };
     case 'rateLimited':
-      return { status: 'rateLimited', message: input.error };
+      return { status: 'rateLimited' };
     case 'error':
-      return { status: 'error', message: input.error };
+      return { status: 'error' };
     case 'idle':
       return { status: 'idle' };
     default:

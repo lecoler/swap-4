@@ -27,7 +27,7 @@ export default function SwapActions(props: SwapActionsProps) {
     gasPriceReady: panelProps.gasPriceReady,
     capabilityReady: panelProps.capabilityReady,
     recipientReady: panelProps.recipientReady,
-    protectionBlockedMessage: panelProps.protectionBlockedMessage,
+    protectionBlocked: panelProps.protectionBlocked,
     submitAttemptPhase: panelProps.submitAttemptPhase ?? 'idle',
     submitText: panelProps.submitText,
     warning: panelProps.submitWarning,

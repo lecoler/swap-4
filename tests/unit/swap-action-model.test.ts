@@ -124,11 +124,11 @@ describe('resolveSwapAction', () => {
 
   it('blocks a trade whose account simulation exceeds the protection limit', () => {
     expect(resolveSwapAction(readyInput({
-      protectionBlockedMessage: 'Automatic slippage exceeds 80%',
+      protectionBlocked: true,
     }))).toMatchObject({
       kind: 'blocked',
       reason: 'outputProtection',
-      label: 'Automatic slippage exceeds 80%',
+      label: 'Unavailable',
     });
   });
 
@@ -178,14 +178,14 @@ describe('resolveSwapAction', () => {
   });
 
   it.each([
-    [{ status: 'loading' } as const, undefined, 'Finding route'],
-    [{ status: 'unavailable' } as const, 'No liquidity', 'No liquidity'],
-    [{ status: 'launched' } as const, undefined, 'Launched'],
-    [{ status: 'tradingUnavailable' } as const, undefined, 'Unavailable'],
-    [{ status: 'rateLimited' } as const, undefined, 'Too many requests'],
-    [{ status: 'error' } as const, 'RPC failed', 'RPC failed'],
-  ])('maps quote state %# to a blocked semantic action', (quote, message, label) => {
-    expect(resolveSwapAction(readyInput({ quote: { ...quote, message } }))).toMatchObject({
+    [{ status: 'loading' } as const, 'Finding route'],
+    [{ status: 'unavailable' } as const, 'No quote'],
+    [{ status: 'launched' } as const, 'Launched'],
+    [{ status: 'tradingUnavailable' } as const, 'Unavailable'],
+    [{ status: 'rateLimited' } as const, 'Too many requests'],
+    [{ status: 'error' } as const, 'Quote failed'],
+  ])('maps quote state %# to a short blocked semantic action', (quote, label) => {
+    expect(resolveSwapAction(readyInput({ quote }))).toMatchObject({
       kind: 'blocked',
       label,
       disabled: true,
@@ -239,6 +239,19 @@ describe('deriveQuoteActionSnapshot', () => {
       status: 'approvalPending',
       hasPendingQuoteEstimate: false,
     })).toEqual({ status: 'ready' });
+  });
+
+  it('keeps quote diagnostics out of the CTA snapshot', () => {
+    expect(deriveQuoteActionSnapshot({
+      status: 'quoteUnavailable',
+      hasPendingQuoteEstimate: false,
+      quoteBlockingMessage: 'Contract reverted with selector 0x3baf1d2a',
+    })).toEqual({ status: 'unavailable' });
+
+    expect(deriveQuoteActionSnapshot({
+      status: 'error',
+      hasPendingQuoteEstimate: false,
+    })).toEqual({ status: 'error' });
   });
 });
 

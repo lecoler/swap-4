@@ -945,7 +945,7 @@ describe('SwapPage quote timing', () => {
     await waitFor(() => expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy());
   });
 
-  it('blocks the main swap button with the quote error without duplicating the error banner', async () => {
+  it('blocks with a short quote state and shows the quote error below the CTA', async () => {
     vi.mocked(requestQuoteFromRegistry).mockRejectedValue(new Error('NO_ROUTE'));
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
@@ -955,9 +955,9 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
 
-    const button = screen.getByRole('button', { name: '暂无可用流动性。' });
+    const button = screen.getByRole('button', { name: '暂无报价' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
-    expect(document.querySelector('.error')).toBeNull();
+    expect(screen.getByRole('alert').textContent).toBe('暂无可用流动性。');
 
     fireEvent.click(button);
     await flushEffects();
@@ -998,8 +998,9 @@ describe('SwapPage quote timing', () => {
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
 
-    const button = screen.getByRole('button', { name: '当前交易对暂无可用交易路径。' });
+    const button = screen.getByRole('button', { name: '暂无报价' });
     expect((button as HTMLButtonElement).disabled).toBe(true);
+    expect(screen.getByRole('alert').textContent).toBe('当前交易对暂无可用交易路径。');
     expect(document.body.textContent).not.toContain('Multicall3 item reverted');
   });
 
@@ -1048,7 +1049,7 @@ describe('SwapPage quote timing', () => {
     expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
-  it('clears the quote blocking button message after editing the amount', async () => {
+  it('clears the quote blocking error banner after editing the amount', async () => {
     vi.mocked(requestQuoteFromRegistry).mockRejectedValue(new Error('NO_ROUTE'));
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
@@ -1057,13 +1058,14 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await advanceTimersAndFlush(200);
-    expect(screen.getByRole('button', { name: '暂无可用流动性。' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: '暂无报价' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe('暂无可用流动性。');
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
     await flushEffects();
 
-    expect(screen.queryByRole('button', { name: '暂无可用流动性。' })).toBeNull();
-    expect(document.querySelector('.error')).toBeNull();
+    expect(screen.queryByRole('button', { name: '暂无报价' })).toBeNull();
+    expect(screen.queryByRole('alert')).toBeNull();
   });
 
   it('normalizes redundant leading zeroes without dropping the editable decimal suffix', async () => {

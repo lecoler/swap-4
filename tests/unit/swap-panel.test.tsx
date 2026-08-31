@@ -311,8 +311,8 @@ describe('SwapPanel', () => {
     expect(screen.queryByRole('button', { name: /Risk Check|风险检测/ })).toBeNull();
   });
 
-  it('shows quote blocking message on the submit button without duplicating the error banner', async () => {
-    const { container } = render(
+  it('keeps the submit button concise and shows quote diagnostics in the error banner', async () => {
+    render(
       <SwapPanel
         chainId={56}
         tokenIn={token}
@@ -320,9 +320,8 @@ describe('SwapPanel', () => {
         payAmount="1"
         receiveAmount=""
         walletConnected
-        quoteAction={{ status: 'unavailable', message: '暂无可用流动性。' }}
-        quoteBlockingMessage="暂无可用流动性。"
-        error="暂无可用流动性。"
+        quoteAction={{ status: 'unavailable' }}
+        error="合约返回了无法识别的自定义错误（选择器 0x3baf1d2a）。"
         onOpenChart={vi.fn()}
         onPayAmount={vi.fn()}
         onReceiveAmount={vi.fn()}
@@ -335,9 +334,12 @@ describe('SwapPanel', () => {
       />,
     );
 
-    const button = await screen.findByRole('button', { name: '暂无可用流动性。' });
+    const button = await screen.findByRole('button', { name: /No quote|暂无报价/ });
     expect((button as HTMLButtonElement).disabled).toBe(true);
-    expect(container.querySelector('.error')).toBeNull();
+    expect(button.textContent).not.toContain('0x3baf1d2a');
+    expect(screen.getByRole('alert').textContent).toBe(
+      '合约返回了无法识别的自定义错误（选择器 0x3baf1d2a）。',
+    );
   });
 
   it('does not duplicate submitted transaction status below the submit button', () => {
