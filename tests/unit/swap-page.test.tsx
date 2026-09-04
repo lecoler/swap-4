@@ -1403,7 +1403,7 @@ describe('SwapPage quote timing', () => {
     expect(previewCalls()).toHaveLength(0);
   });
 
-  it('rejects more than 9 significant fractional digits without truncating the amount', async () => {
+  it('keeps more than 9 significant fractional digits as an unpublished invalid draft', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1411,8 +1411,12 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '0.123456789987654321' } });
 
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.123456789987654321');
     await waitFor(() => expect(screen.getByText('小数部分最多支持 9 个有效数字')).toBeTruthy());
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(previewCalls()).toHaveLength(0);
   });
 
   it('uses exact-output mode when the receive amount is edited', async () => {

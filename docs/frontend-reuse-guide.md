@@ -91,7 +91,7 @@
 | 静态国际化正文 | `src/shared/static-data/localized-text.ts`、`token-schema.ts`、`announcement-schema.ts` | Ranking/Announcements 按各自 `schemaVersion` 兼容 v1/v2；渲染统一复用 resolver 执行“当前 locale → `en-US` → `''`”，不要在请求或缓存阶段裁剪 map。未知 locale key 和异常正文值只触发正文回退，核心结构继续严格校验；切换语言不得另发静态数据请求。v1 分支与测试按 `STATIC-I18N-V1-COMPAT` 待办保留 1–2 个稳定版本 |
 | 代币元数据缓存 | `domains/tokens/token-metadata-cache.ts` | 每链聚合一条、7 天 TTL、最多 256 项；批量解析必须批量落盘，禁止恢复每代币一个 localStorage key |
 | 自定义代币导入探测 | `domains/tokens/custom-token-import-probe.ts` | 一个 Aggregate3 计划组合缺失 metadata、可选钱包余额和 Handler 池类型；结果分别进入 metadata cache、账户余额 cache 和 5 秒一次性 pool-kind warmup，禁止把三种生命周期合并存储 |
-| 金额 | `src/shared/amount.ts`、`src/shared/amount-input.ts`、`TokenAmountField.tsx` | 链上单位与系统生成金额复用 `amount.ts` 并保留代币完整精度；手工输入统一通过 `amount-input.ts` 校验代币 decimals 与 9 个小数有效数字，超限时由金额框同行中间反馈并阻止 CTA，不得在页面、Swap 或 Liquidity 组件内自行截断或复制规则 |
+| 金额 | `src/shared/amount.ts`、`src/shared/amount-input.ts`、`TokenAmountField.tsx` | 链上单位与系统生成金额复用 `amount.ts` 并保留代币完整精度；手工输入统一通过 `amount-input.ts` 校验代币 decimals 与 9 个小数有效数字。超限数值只作为可继续删改的组件本地草稿，不发布给报价/提交状态，由金额框同行中间反馈并阻止 CTA；快捷比例必须清除旧草稿，即使生成金额与受控值相同也要恢复显示。不得在页面、Swap 或 Liquidity 组件内自行截断或复制规则 |
 | 懒加载组件 | `useLazyComponent()` | 不复制 lazy loading state 逻辑 |
 
 RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 使用两个独立 direct `eth_call`，逐调用设置 viem `batch: false`，不得再进入 Multicall3 或 JSON-RPC Batch。BSC Handler RouteFi 零价复用 `handler-routefi-price-fallback.ts`；Base/Ethereum 使用 `handler-internal-anchor-price-abi.ts`，由前端仅传入当前链 QuoteEngine 和 token 列表，Handler 自行以 WETH 锚定寻路。价格缓存上下文只绑定链级 Handler schema，不再绑定用户交易 routeHash；逐项非 OK 状态保持候补，不回退到 BSC 内部寻路逻辑。多 item 普通读取仍进入 Multicall3。

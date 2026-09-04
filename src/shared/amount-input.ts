@@ -89,6 +89,15 @@ export function sanitizeDecimalInputDraft(
   return result.ok ? result.value : undefined;
 }
 
+/**
+ * Numeric precision issues can stay in the input as an unpublished local
+ * draft, allowing the user to delete digits until the amount becomes valid.
+ * Unsupported characters still restore the last accepted value.
+ */
+export function isRecoverableAmountInputIssue(issue: AmountInputIssue): boolean {
+  return issue.kind !== 'invalid-format';
+}
+
 export function applyDecimalInputDraft(
   input: HTMLInputElement,
   attemptedValue: string,
@@ -98,22 +107,28 @@ export function applyDecimalInputDraft(
   onFeedback: (text: string) => void,
   translate: AmountInputTranslate,
   onIssue?: (invalid: boolean) => void,
+  onDraft?: (value: string | undefined) => void,
 ): void {
   const result = validateDecimalInputDraft(attemptedValue, tokenDecimals);
   if (!result.ok) {
     onFeedback(getAmountInputIssueText(result.issue, translate));
-    if (onIssue) {
-      input.value = currentValue;
-      onIssue(true);
+    if (onDraft && isRecoverableAmountInputIssue(result.issue)) {
+      onDraft(attemptedValue);
+      if (onIssue) onIssue(true);
+      else onAmount('');
     } else {
-      input.value = '';
-      onAmount('');
+      onDraft?.(undefined);
+      input.value = onIssue ? currentValue : '';
+      if (onIssue) onIssue(true);
+      else onAmount('');
     }
     return;
   }
 
   input.value = result.value;
+  onDraft?.(result.value);
   onFeedback('');
   onIssue?.(false);
   if (result.value !== currentValue) onAmount(result.value);
+  else onDraft?.(undefined);
 }

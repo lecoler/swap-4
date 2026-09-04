@@ -70,6 +70,45 @@ test('a resolved zero input balance disables the swap and never submits a transa
   await expect.poll(async () => (await getMockWalletTransactions(page)).length).toBe(0);
 });
 
+test('a full-precision quick amount can be shortened to the manual input limit', async ({ page }) => {
+  await installMockWallet(page, { mockRpc: false });
+  await mockRouteFi(page, { nativeBalance: 1_234_567_891_234_567_890n });
+  await mockGeckoTerminal(page);
+  await mockGoPlus(page);
+
+  await page.goto('/');
+  await connectMockWallet(page);
+  await expect(page.locator('.amount-box').first().locator('.amount-balance-value')).not.toHaveText('--');
+  await page.getByRole('button', { name: '25%' }).click();
+
+  const amountInput = page.getByLabel('支付');
+  await expect(amountInput).toHaveValue('0.308641972808641972');
+  const invalidDrafts = [
+    '0.30864197280864197',
+    '0.3086419728086419',
+    '0.308641972808641',
+    '0.30864197280864',
+    '0.3086419728086',
+    '0.308641972808',
+    '0.30864197280',
+    '0.3086419728',
+  ];
+  await amountInput.press('End');
+  await page.keyboard.press('Backspace');
+  await expect(amountInput).toHaveValue(invalidDrafts[0]);
+  await expect(page.getByText('小数部分最多支持 9 个有效数字')).toBeVisible();
+  for (const draft of invalidDrafts.slice(1)) {
+    await page.keyboard.press('Backspace');
+    await expect(amountInput).toHaveValue(draft);
+  }
+  await expect(page.locator('.swap-cta')).toHaveText('请输入有效金额');
+  await expect(page.locator('.swap-cta')).toBeDisabled();
+
+  await page.keyboard.press('Backspace');
+  await expect(amountInput).toHaveValue('0.308641972');
+  await expect(page.getByText('小数部分最多支持 9 个有效数字')).toHaveCount(0);
+});
+
 test('fixed-route exact-input estimates gas with a 120% buffer', async ({ page }) => {
   await installMockWallet(page, { mockRpc: false });
   await mockRouteFi(page);

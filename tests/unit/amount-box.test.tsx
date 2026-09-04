@@ -152,10 +152,51 @@ describe('AmountBox', () => {
 
     fireEvent.input(input, { target: { value: '1.' } });
 
-    expect(input.value).toBe('1');
+    expect(input.value).toBe('1.');
     expect(getByText('该代币仅支持整数数量')).toBeTruthy();
     expect(container.querySelector('.amount-footer .amount-input-feedback')).toBeTruthy();
     expect(onAmount).not.toHaveBeenCalled();
     expect(onIssue).toHaveBeenLastCalledWith(true);
+  });
+
+  it('lets users shorten a generated full-precision amount without publishing invalid drafts', () => {
+    const onAmount = vi.fn();
+    const onIssue = vi.fn();
+    const onQuick = vi.fn();
+    const amount = '0.308641972808641972';
+    const { getByRole, getByText, queryByText } = render(
+      <AmountBox
+        label="BNB"
+        amount={amount}
+        balance="1.234567891234567890"
+        token={{
+          chainId: 56,
+          address: '0x0000000000000000000000000000000000000000',
+          symbol: 'BNB',
+          decimals: 18,
+        }}
+        onAmount={onAmount}
+        onIssue={onIssue}
+        onQuick={onQuick}
+        onToken={vi.fn()}
+      />,
+    );
+    const input = getByRole('textbox', { name: 'BNB' }) as HTMLInputElement;
+
+    fireEvent.input(input, { target: { value: '0.30864197280864197' } });
+    expect(input.value).toBe('0.30864197280864197');
+    expect(getByText('小数部分最多支持 9 个有效数字')).toBeTruthy();
+    expect(onAmount).not.toHaveBeenCalled();
+
+    fireEvent.input(input, { target: { value: '0.308641972' } });
+    expect(input.value).toBe('0.308641972');
+    expect(queryByText('小数部分最多支持 9 个有效数字')).toBeNull();
+    expect(onAmount).toHaveBeenCalledWith('0.308641972');
+    expect(onIssue).toHaveBeenLastCalledWith(false);
+
+    fireEvent.input(input, { target: { value: '0.3086419728' } });
+    fireEvent.click(getByRole('button', { name: '25%' }));
+    expect(input.value).toBe(amount);
+    expect(onQuick).toHaveBeenCalledWith(25);
   });
 });

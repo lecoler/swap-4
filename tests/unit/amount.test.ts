@@ -8,6 +8,7 @@ import {
   unitsToDecimal,
 } from '../../src/shared/amount';
 import {
+  isRecoverableAmountInputIssue,
   sanitizeDecimalInputDraft,
   validateDecimalInputDraft,
 } from '../../src/shared/amount-input';
@@ -82,6 +83,13 @@ describe('amount utilities', () => {
       ok: false,
       issue: { kind: 'significant-fraction', maxDigits: 9 },
     });
+  });
+
+  it('keeps numeric precision errors editable but rejects malformed text', () => {
+    expect(isRecoverableAmountInputIssue({ kind: 'integer-only' })).toBe(true);
+    expect(isRecoverableAmountInputIssue({ kind: 'token-decimals', decimals: 6 })).toBe(true);
+    expect(isRecoverableAmountInputIssue({ kind: 'significant-fraction', maxDigits: 9 })).toBe(true);
+    expect(isRecoverableAmountInputIssue({ kind: 'invalid-format' })).toBe(false);
   });
 
   it('calculates quick percentage amounts without scientific notation', () => {
