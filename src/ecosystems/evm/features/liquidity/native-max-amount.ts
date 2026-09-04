@@ -1,4 +1,9 @@
-import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../../shared/amount';
+import {
+  decimalToUnits,
+  limitDecimalPlaces,
+  limitSignificantFractionDigits,
+  unitsToDecimal,
+} from '../../../../shared/amount';
 
 export type LiquidityNativeMaxMode = 'v2' | 'v3';
 
@@ -22,7 +27,9 @@ export function resolveLiquidityNativeMaxAmount(input: {
   const spendableWei = balanceWei > gasReserveWei ? balanceWei - gasReserveWei : 0n;
   return {
     amount: spendableWei > 0n
-      ? limitDecimalPlaces(unitsToDecimal(spendableWei.toString(), input.decimals), input.decimals)
+      ? limitSignificantFractionDigits(
+          limitDecimalPlaces(unitsToDecimal(spendableWei.toString(), input.decimals), input.decimals),
+        )
       : '',
     gasReserveWei,
     spendableWei,

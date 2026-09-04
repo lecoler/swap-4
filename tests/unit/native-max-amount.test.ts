@@ -37,7 +37,7 @@ describe('native MAX amount', () => {
       tokenOut: token,
     });
     const result = resolveNativeMaxAmount({
-      balance: '0.003001019',
+      balance: '0.003001019987654321',
       decimals: 18,
       gasPriceWei: '50000000',
       mode: 'routefi',
@@ -46,8 +46,8 @@ describe('native MAX amount', () => {
 
     expect(result.gasLimit).toBe(NATIVE_MAX_GAS_LIMIT_BY_MODE.routefi);
     expect(result.gasReserveWei).toBe(125_000_000_000_000n);
-    expect(result.amount).toBe('0.002876019');
-    expect(result.spendableWei + result.gasReserveWei).toBe(3_001_019_000_000_000n);
+    expect(result.amount).toBe('0.00287601998');
+    expect(result.spendableWei + result.gasReserveWei).toBe(3_001_019_987_654_321n);
   });
 
   it('covers the buffered gas observed on a high-tax two-hop RouteFi buy', () => {

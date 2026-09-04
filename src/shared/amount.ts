@@ -1,4 +1,12 @@
 import { t } from './i18n';
+import {
+  limitSignificantFractionDigits,
+} from './amount-input';
+
+export {
+  limitSignificantFractionDigits,
+  MAX_SIGNIFICANT_FRACTION_DIGITS,
+} from './amount-input';
 
 export function normalizeDecimalInput(value: string): string {
   const trimmed = value.trim();
@@ -63,7 +71,9 @@ export function percentDecimalAmount(
   const baseUnits = BigInt(decimalToUnits(normalized, tokenDecimals));
   const nextUnits = (baseUnits * percentBps) / 10000n;
   // 快捷比例必须保留普通十进制文本，避免极小余额被 Number 转成科学计数法。
-  return limitDecimalPlaces(unitsToDecimal(nextUnits.toString(), tokenDecimals), tokenDecimals, maxPlaces);
+  return limitSignificantFractionDigits(
+    limitDecimalPlaces(unitsToDecimal(nextUnits.toString(), tokenDecimals), tokenDecimals, maxPlaces),
+  );
 }
 
 export function trimDecimal(value: string, places = 6): string {

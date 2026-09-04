@@ -187,84 +187,13 @@ describe('TokenAmountField', () => {
 
     fireEvent.input(input, { target: { value: '1.' } });
 
-    expect(input.value).toBe('1.');
+    expect(input.value).toBe('1');
     expect(input.getAttribute('aria-invalid')).toBe('true');
     await waitFor(() => expect(getByText('该代币仅支持整数数量').className).toBe('amount-input-feedback'));
     expect(container.querySelector('.amount-footer .amount-valuation')?.textContent).toBe('$1.00');
     expect(container.querySelector('.amount-footer .risk-indicator')?.textContent).toContain('风险检测');
     expect(onAmount).not.toHaveBeenCalled();
     expect(onIssue).toHaveBeenLastCalledWith(true);
-  });
-
-  it('keeps a full-precision quick amount editable until it reaches the manual limit', async () => {
-    const onAmount = vi.fn();
-    const onIssue = vi.fn();
-    const { getByRole, queryByText } = render(
-      <TokenAmountField
-        label="Pay"
-        name="pay"
-        amount="0.308641972808641972"
-        balance="1.234567891234567890"
-        token={{ id: 'bnb', symbol: 'BNB', decimals: 18 }}
-        onAmount={onAmount}
-        onIssue={onIssue}
-        onToken={vi.fn()}
-      />,
-    );
-    const input = getByRole('textbox', { name: 'Pay' }) as HTMLInputElement;
-    const invalidDrafts = [
-      '0.30864197280864197',
-      '0.3086419728086419',
-      '0.308641972808641',
-      '0.30864197280864',
-      '0.3086419728086',
-      '0.308641972808',
-      '0.30864197280',
-      '0.3086419728',
-    ];
-
-    for (const draft of invalidDrafts) {
-      fireEvent.input(input, { target: { value: draft } });
-      await waitFor(() => expect(input.value).toBe(draft));
-      expect(onAmount).not.toHaveBeenCalled();
-    }
-    expect(queryByText('小数部分最多支持 9 个有效数字')).toBeTruthy();
-
-    fireEvent.input(input, { target: { value: '0.308641972' } });
-
-    await waitFor(() => expect(input.value).toBe('0.308641972'));
-    expect(onAmount).toHaveBeenCalledOnce();
-    expect(onAmount).toHaveBeenCalledWith('0.308641972');
-    expect(onIssue).toHaveBeenLastCalledWith(false);
-    expect(queryByText('小数部分最多支持 9 个有效数字')).toBeNull();
-  });
-
-  it('clears an invalid local draft when the same quick percentage is clicked again', async () => {
-    const onIssue = vi.fn();
-    const onQuick = vi.fn();
-    const amount = '0.308641972808641972';
-    const { getByRole } = render(
-      <TokenAmountField
-        label="Pay"
-        name="pay"
-        amount={amount}
-        balance="1.234567891234567890"
-        token={{ id: 'bnb', symbol: 'BNB', decimals: 18 }}
-        onAmount={vi.fn()}
-        onIssue={onIssue}
-        onQuick={onQuick}
-        onToken={vi.fn()}
-      />,
-    );
-    const input = getByRole('textbox', { name: 'Pay' }) as HTMLInputElement;
-
-    fireEvent.input(input, { target: { value: '0.30864197280864197' } });
-    await waitFor(() => expect(input.value).toBe('0.30864197280864197'));
-    fireEvent.click(getByRole('button', { name: '25%' }));
-
-    expect(input.value).toBe(amount);
-    expect(onQuick).toHaveBeenCalledWith(25);
-    expect(onIssue).toHaveBeenLastCalledWith(false);
   });
 
   it('distinguishes token precision from the 9-significant-digit product limit', async () => {

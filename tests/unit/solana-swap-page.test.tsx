@@ -442,25 +442,6 @@ describe('SolanaSwapPage', () => {
     });
   });
 
-  it('keeps an over-precision Solana draft editable and blocks submission', async () => {
-    renderSolanaSwapPage();
-    const amountInput = document.querySelector<HTMLInputElement>('input[name="solana-swap-pay-amount"]');
-    expect(amountInput).toBeTruthy();
-
-    fireEvent.input(amountInput!, { target: { value: '0.1234567890' } });
-
-    await waitFor(() => expect(amountInput!.value).toBe('0.1234567890'));
-    expect(screen.getByText('最多支持 9 位小数')).toBeTruthy();
-    const submitButton = document.querySelector<HTMLButtonElement>('.swap-cta');
-    expect(submitButton?.textContent).toContain('输入金额');
-    expect(submitButton?.disabled).toBe(true);
-
-    fireEvent.input(amountInput!, { target: { value: '0.123456789' } });
-
-    await waitFor(() => expect(amountInput!.value).toBe('0.123456789'));
-    expect(screen.queryByText('最多支持 9 位小数')).toBeNull();
-  });
-
   it('loads Jupiter Price v3 values for positive Solana swap amounts', async () => {
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes('/price/v3')) {

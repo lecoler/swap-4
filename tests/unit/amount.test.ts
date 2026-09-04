@@ -2,13 +2,13 @@ import { describe, expect, it } from 'vitest';
 import {
   decimalToUnits,
   limitDecimalPlaces,
+  limitSignificantFractionDigits,
   normalizeDecimalInput,
   percentDecimalAmount,
   trimDecimal,
   unitsToDecimal,
 } from '../../src/shared/amount';
 import {
-  isRecoverableAmountInputIssue,
   sanitizeDecimalInputDraft,
   validateDecimalInputDraft,
 } from '../../src/shared/amount-input';
@@ -85,16 +85,17 @@ describe('amount utilities', () => {
     });
   });
 
-  it('keeps numeric precision errors editable but rejects malformed text', () => {
-    expect(isRecoverableAmountInputIssue({ kind: 'integer-only' })).toBe(true);
-    expect(isRecoverableAmountInputIssue({ kind: 'token-decimals', decimals: 6 })).toBe(true);
-    expect(isRecoverableAmountInputIssue({ kind: 'significant-fraction', maxDigits: 9 })).toBe(true);
-    expect(isRecoverableAmountInputIssue({ kind: 'invalid-format' })).toBe(false);
+  it('limits generated amounts by significant fractional digits without zeroing tiny values', () => {
+    expect(limitSignificantFractionDigits('0.308641972808641972')).toBe('0.308641972');
+    expect(limitSignificantFractionDigits('0.0000000005163884949')).toBe('0.000000000516388494');
+    expect(limitSignificantFractionDigits('12345678901234567890.1234567899')).toBe('12345678901234567890.123456789');
+    expect(limitSignificantFractionDigits('1.2300000009')).toBe('1.23');
   });
 
   it('calculates quick percentage amounts without scientific notation', () => {
     expect(percentDecimalAmount('0.008745208', 18, 25)).toBe('0.002186302');
     expect(percentDecimalAmount('0.000000000516388494', 18, 100)).toBe('0.000000000516388494');
     expect(percentDecimalAmount('0.000000000516388494', 18, 50, 18)).toBe('0.000000000258194247');
+    expect(percentDecimalAmount('1.234567891234567890', 18, 25)).toBe('0.308641972');
   });
 });

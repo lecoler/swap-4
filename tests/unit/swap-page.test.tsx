@@ -1403,7 +1403,7 @@ describe('SwapPage quote timing', () => {
     expect(previewCalls()).toHaveLength(0);
   });
 
-  it('keeps more than 9 significant fractional digits as an unpublished invalid draft', async () => {
+  it('rejects more than 9 significant fractional digits without truncating the amount', async () => {
     const fetcher = createFetchMock();
     vi.stubGlobal('fetch', fetcher);
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -1411,12 +1411,8 @@ describe('SwapPage quote timing', () => {
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '0.123456789987654321' } });
 
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.123456789987654321');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
     await waitFor(() => expect(screen.getByText('小数部分最多支持 9 个有效数字')).toBeTruthy());
-    await act(async () => {
-      await vi.advanceTimersByTimeAsync(250);
-    });
-    expect(previewCalls()).toHaveLength(0);
   });
 
   it('uses exact-output mode when the receive amount is edited', async () => {
@@ -1620,13 +1616,13 @@ describe('SwapPage quote timing', () => {
   });
 
   it('reserves gas when MAX uses the native BNB balance', async () => {
-    vi.mocked(readTokenBalance).mockResolvedValue('0.003001019');
+    vi.mocked(readTokenBalance).mockResolvedValue('0.003001019987654321');
     vi.mocked(readTokenBalancesInfoQueuedMulticall).mockImplementation(async (_owner, balanceTokens) =>
       Object.fromEntries(
         balanceTokens.map((balanceToken) => [
           `${balanceToken.chainId}:${balanceToken.address.toLowerCase()}`,
           balanceToken.address.toLowerCase() === ZERO_ADDRESS
-            ? { raw: 3_001_019_000_000_000n, formatted: '0.003001019' }
+            ? { raw: 3_001_019_987_654_321n, formatted: '0.003001019987654321' }
             : { raw: 10n, formatted: '10' },
         ]),
       ),
@@ -1636,7 +1632,7 @@ describe('SwapPage quote timing', () => {
         balanceTokens.map((balanceToken) => [
           `${balanceToken.chainId}:${balanceToken.address.toLowerCase()}`,
           balanceToken.address.toLowerCase() === ZERO_ADDRESS
-            ? { raw: 3_001_019_000_000_000n, formatted: '0.003001019' }
+            ? { raw: 3_001_019_987_654_321n, formatted: '0.003001019987654321' }
             : { raw: 10n, formatted: '10' },
         ]),
       ),
@@ -1651,7 +1647,7 @@ describe('SwapPage quote timing', () => {
         const current = result.values[id] as { key: string; token: Token; balance: { raw: bigint; formatted: string } };
         const value = {
           ...current,
-          balance: { raw: 3_001_019_000_000_000n, formatted: '0.003001019' },
+          balance: { raw: 3_001_019_987_654_321n, formatted: '0.003001019987654321' },
         };
         result.values[id] = value;
         result.items[id] = { success: true, returnData: '0x', value };
@@ -1668,8 +1664,8 @@ describe('SwapPage quote timing', () => {
     await flushDynamicImports();
     await flushEffects();
 
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.002876019');
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).not.toBe('0.003001019');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.00287601998');
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).not.toBe('0.003001019987654321');
 
     fireEvent.click(screen.getByRole('button', { name: '设置' }));
     fireEvent.click(await screen.findByRole('button', { name: '快速 (1)' }));

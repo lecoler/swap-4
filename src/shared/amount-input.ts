@@ -1,5 +1,20 @@
 export const MAX_SIGNIFICANT_FRACTION_DIGITS = 9;
 
+/**
+ * Truncates a generated amount to the same significant-fraction limit used by
+ * manual amount inputs. Leading zeroes before the first non-zero digit do not
+ * count towards the limit, so a positive tiny amount never becomes zero.
+ */
+export function limitSignificantFractionDigits(value: string): string {
+  const decimalIndex = value.indexOf('.');
+  if (decimalIndex < 0) return value;
+  const firstSignificantIndex = value.slice(decimalIndex + 1).search(/[1-9]/);
+  if (firstSignificantIndex < 0) return value.slice(0, decimalIndex);
+  return value
+    .slice(0, decimalIndex + firstSignificantIndex + MAX_SIGNIFICANT_FRACTION_DIGITS + 1)
+    .replace(/0+$/, '');
+}
+
 type AmountInputTranslate = (
   key: string,
   params?: Record<string, string | number>,
@@ -89,15 +104,6 @@ export function sanitizeDecimalInputDraft(
   return result.ok ? result.value : undefined;
 }
 
-/**
- * Numeric precision issues can stay in the input as an unpublished local
- * draft, allowing the user to delete digits until the amount becomes valid.
- * Unsupported characters still restore the last accepted value.
- */
-export function isRecoverableAmountInputIssue(issue: AmountInputIssue): boolean {
-  return issue.kind !== 'invalid-format';
-}
-
 export function applyDecimalInputDraft(
   input: HTMLInputElement,
   attemptedValue: string,
@@ -107,28 +113,22 @@ export function applyDecimalInputDraft(
   onFeedback: (text: string) => void,
   translate: AmountInputTranslate,
   onIssue?: (invalid: boolean) => void,
-  onDraft?: (value: string | undefined) => void,
 ): void {
   const result = validateDecimalInputDraft(attemptedValue, tokenDecimals);
   if (!result.ok) {
     onFeedback(getAmountInputIssueText(result.issue, translate));
-    if (onDraft && isRecoverableAmountInputIssue(result.issue)) {
-      onDraft(attemptedValue);
-      if (onIssue) onIssue(true);
-      else onAmount('');
+    if (onIssue) {
+      input.value = currentValue;
+      onIssue(true);
     } else {
-      onDraft?.(undefined);
-      input.value = onIssue ? currentValue : '';
-      if (onIssue) onIssue(true);
-      else onAmount('');
+      input.value = '';
+      onAmount('');
     }
     return;
   }
 
   input.value = result.value;
-  onDraft?.(result.value);
   onFeedback('');
   onIssue?.(false);
   if (result.value !== currentValue) onAmount(result.value);
-  else onDraft?.(undefined);
 }

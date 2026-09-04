@@ -1,4 +1,9 @@
-import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../../../shared/amount';
+import {
+  decimalToUnits,
+  limitDecimalPlaces,
+  limitSignificantFractionDigits,
+  unitsToDecimal,
+} from '../../../../../shared/amount';
 import { isOnchainStandardQuoteSourceId, type QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
@@ -86,7 +91,9 @@ export function resolveNativeMaxAmount(input: {
   const gasReserveWei = gasLimit * gasPriceWei;
   const spendableWei = balanceWei > gasReserveWei ? balanceWei - gasReserveWei : 0n;
   const amount = spendableWei > 0n
-    ? limitDecimalPlaces(unitsToDecimal(spendableWei.toString(), input.decimals), input.decimals)
+    ? limitSignificantFractionDigits(
+        limitDecimalPlaces(unitsToDecimal(spendableWei.toString(), input.decimals), input.decimals),
+      )
     : '';
   return { amount, gasLimit, gasReserveWei, spendableWei };
 }

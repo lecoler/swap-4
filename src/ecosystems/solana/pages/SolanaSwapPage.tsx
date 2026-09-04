@@ -1003,7 +1003,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
       props.onConnectWallet();
       return;
     }
-    if (submitDisabled) return;
+    if (!payToken || !receiveToken || !rawPayAmount || submitDisabled) return;
 
     submittingRef.current = true;
     setSubmitting(true);

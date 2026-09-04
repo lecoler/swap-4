@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'preact/hooks';
 import {
   getAmountInputIssueText,
-  isRecoverableAmountInputIssue,
   validateDecimalInputDraft,
   type AmountInputIssue,
 } from '../../../shared/amount-input';
@@ -50,9 +49,7 @@ function priceImpactClass(bps: number | undefined): string {
 }
 
 export function AmountBox(props: AmountBoxProps) {
-  const [inputDraft, setInputDraft] = useState<string>();
   const [inputIssue, setInputIssue] = useState<AmountInputIssue>();
-  const displayAmount = inputDraft ?? props.amount;
   const balanceText = props.balance === undefined ? '--' : formatEvmTokenBalance(props.balance) ?? '--';
   const usdText = props.amount.trim() ? formatUsdAmount(props.usd) : '';
   const priceImpactText = props.amount.trim() ? formatPriceImpactBps(props.priceImpactBps) : '';
@@ -61,7 +58,6 @@ export function AmountBox(props: AmountBoxProps) {
   const inputFeedbackId = `${inputName}-input-feedback`;
   const inputIssueText = inputIssue ? getAmountInputIssueText(inputIssue, t) : '';
   useEffect(() => {
-    setInputDraft(undefined);
     setInputIssue(undefined);
     props.onIssue?.(false);
   }, [props.amount, props.readonly, props.token?.address, props.token?.decimals]);
@@ -82,7 +78,7 @@ export function AmountBox(props: AmountBoxProps) {
       </div>
       <div class="amount-row w-row-between">
         <input
-          class={amountInputClass(displayAmount)}
+          class={amountInputClass(props.amount)}
           id={inputName}
           inputMode="decimal"
           name={inputName}
@@ -92,25 +88,19 @@ export function AmountBox(props: AmountBoxProps) {
           autoCapitalize="off"
           spellcheck={false}
           readOnly={props.readonly}
-          value={displayAmount}
+          value={props.amount}
           onInput={(event) => {
             if (props.readonly) return;
             const input = event.currentTarget;
             const result = validateDecimalInputDraft(input.value, props.token?.decimals ?? 18);
             if (!result.ok) {
               publishInputIssue(result.issue);
-              if (isRecoverableAmountInputIssue(result.issue)) {
-                setInputDraft(input.value);
-              } else {
-                input.value = displayAmount;
-              }
+              input.value = props.amount;
               return;
             }
             publishInputIssue(undefined);
             input.value = result.value;
-            setInputDraft(result.value);
             if (result.value !== props.amount) props.onAmount(result.value);
-            else setInputDraft(undefined);
           }}
           aria-label={props.label}
           aria-invalid={Boolean(inputIssue)}
@@ -141,15 +131,7 @@ export function AmountBox(props: AmountBoxProps) {
       {props.onQuick ? (
         <div class="quick-row w-row">
           {[25, 50, 75, 100].map((percent) => (
-            <button
-              key={percent}
-              type="button"
-              onClick={() => {
-                setInputDraft(undefined);
-                publishInputIssue(undefined);
-                props.onQuick?.(percent);
-              }}
-            >
+            <button key={percent} type="button" onClick={() => props.onQuick?.(percent)}>
               {percent === 100 ? 'MAX' : `${percent}%`}
             </button>
           ))}

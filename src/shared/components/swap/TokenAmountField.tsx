@@ -22,22 +22,16 @@ function amountInputClass(value: string): string {
 }
 
 export function TokenAmountField(props: TokenAmountFieldViewProps) {
-  const [inputDraft, setInputDraft] = useState<string>();
   const [inputIssueText, setInputIssueText] = useState('');
-  const displayAmount = inputDraft ?? props.amount;
   const inputIssue = Boolean(inputIssueText);
   const showFooter = Boolean(props.usdText || props.priceImpactText || props.risk || inputIssue);
   const priceImpactClass = props.priceImpactText
     ? `amount-impact amount-impact-${props.priceImpactLevel ?? 'low'}`
     : 'amount-impact';
   useEffect(() => {
-    if (!inputIssueText) setInputDraft(undefined);
-  }, [props.amount]);
-  useEffect(() => {
-    setInputDraft(undefined);
     setInputIssueText('');
     props.onIssue?.(false);
-  }, [props.readonly, props.token?.decimals, props.token?.id]);
+  }, [props.amount, props.readonly, props.token?.decimals, props.token?.id]);
 
   return (
     <section class="amount-box">
@@ -56,7 +50,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
       <div class="amount-row w-row-between">
         <input
           type="text"
-          class={amountInputClass(displayAmount)}
+          class={amountInputClass(props.amount)}
           inputMode="decimal"
           name={props.name}
           placeholder="0"
@@ -65,7 +59,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           autoCapitalize="off"
           spellcheck={false}
           readOnly={props.readonly}
-          value={displayAmount}
+          value={props.amount}
           onFocus={props.onAmountIntent}
           onPointerDown={props.onAmountIntent}
           onInput={(event) => {
@@ -82,19 +76,15 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
               setInputIssueText,
               t,
               props.onIssue,
-              setInputDraft,
             );
             if (amountInputRuntime) applyDraft(amountInputRuntime);
-            else {
-              setInputDraft(attemptedValue);
-              void import('../../amount-input').then((runtime) => {
-                amountInputRuntime = runtime;
-                applyDraft(runtime);
-              });
-            }
+            else void import('../../amount-input').then((runtime) => {
+              amountInputRuntime = runtime;
+              if (input.value === attemptedValue) applyDraft(runtime);
+            });
           }}
           aria-label={props.label}
-          aria-invalid={inputIssue}
+          aria-invalid={Boolean(inputIssue)}
         />
         <TokenSelectButtonView
           symbol={props.token?.symbol}
@@ -138,16 +128,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
       {props.onQuick ? (
         <div class="quick-row w-row">
           {[25, 50, 75, 100].map((percent) => (
-            <button
-              key={percent}
-              type="button"
-              onClick={() => {
-                setInputDraft(undefined);
-                setInputIssueText('');
-                props.onIssue?.(false);
-                props.onQuick!(percent);
-              }}
-            >
+            <button key={percent} type="button" onClick={() => props.onQuick?.(percent)}>
               {percent === 100 ? 'MAX' : `${percent}%`}
             </button>
           ))}
