@@ -1431,6 +1431,63 @@ describe('SwapPage quote timing', () => {
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
   });
 
+  it('limits a quoted amount to the editable precision when switching token direction', async () => {
+    const quotedOutput = '308641972808641972';
+    vi.mocked(executeAggregateReadPlan).mockImplementation(async (input) => {
+      const result = await mockAggregateReadPlan(input);
+      for (const id of ['routefi.quote', 'routefi.seedQuote']) {
+        const quote = result.values[id] as RouteFiOnchainQuoteResult | undefined;
+        if (!quote || quote.amountIn === 0n) continue;
+        quote.amountOut = BigInt(quotedOutput);
+        quote.amountOutMin = BigInt(quotedOutput);
+      }
+      return result;
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('0.308641972808641972');
+
+    fireEvent.click(screen.getByRole('button', { name: '切换代币' }));
+
+    const payInput = screen.getByLabelText('支付') as HTMLInputElement;
+    expect(payInput.value).toBe('0.308641972');
+    fireEvent.input(payInput, { target: { value: '0.30864197' } });
+    expect(payInput.value).toBe('0.30864197');
+  });
+
+  it('limits an exact-output pay quote when it becomes the editable receive amount', async () => {
+    const quotedInput = 308641972808641972n;
+    vi.mocked(executeAggregateReadPlan).mockImplementation(async (input) => {
+      const result = await mockAggregateReadPlan(input);
+      for (const id of ['routefi.quote', 'routefi.seedQuote']) {
+        const quote = result.values[id] as RouteFiOnchainQuoteResult | undefined;
+        if (!quote) continue;
+        quote.amountIn = quotedInput;
+        quote.requiredAmountIn = quotedInput;
+        quote.maxAmountIn = quotedInput;
+      }
+      return result;
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+
+    fireEvent.input(screen.getByLabelText('接收'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.308641972808641972');
+
+    fireEvent.click(screen.getByRole('button', { name: '切换代币' }));
+
+    const receiveInput = screen.getByLabelText('接收') as HTMLInputElement;
+    expect(receiveInput.value).toBe('0.308641972');
+    fireEvent.input(receiveInput, { target: { value: '0.30864197' } });
+    expect(receiveInput.value).toBe('0.30864197');
+  });
+
   it('raises RouteFi exact-input receive estimates by 0.8% for display only', async () => {
     saveCustomToken(tokenA);
     storeTokenSelection(56, bnb, tokenA);

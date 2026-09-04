@@ -1959,8 +1959,9 @@ export function SwapPage(props: SwapPageProps) {
     setInternalModeInitState(undefined);
     setTokenIn(previousTokenOut);
     setTokenOut(previousTokenIn);
-    setPayAmount(previousTokenOut ? limitDecimalPlaces(receiveAmount, previousTokenOut.decimals) : receiveAmount);
-    setReceiveAmount(previousTokenIn ? limitDecimalPlaces(payAmount, previousTokenIn.decimals) : payAmount);
+    // 100% 复用快捷金额的统一可编辑精度规则，避免旧被动报价带着完整精度进入主动输入框。
+    setPayAmount(previousTokenOut ? percentDecimalAmount(receiveAmount, previousTokenOut.decimals, 100) : receiveAmount);
+    setReceiveAmount(previousTokenIn ? percentDecimalAmount(payAmount, previousTokenIn.decimals, 100) : payAmount);
     requestInteractiveSelectionWarmup();
   };
 
