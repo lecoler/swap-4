@@ -206,6 +206,12 @@ export default defineConfig(async ({ command, mode }) => {
   const productionSwapRuntimeHelperModules = [
     '/src/shared/debug/dev-event-log.ts',
     '/src/ecosystems/evm/domains/quotes/quote-timing.ts',
+    // Pure quote/state helpers are shared by the form and deferred runtimes.
+    // Keep them in their existing helper chunk, without adding a request or cycle.
+    '/src/ecosystems/evm/domains/quotes/quote-estimate.ts',
+    '/src/ecosystems/evm/features/swap/page/swap-async-context.ts',
+    '/src/ecosystems/evm/features/swap/tx/swap-action-model.ts',
+    '/src/ecosystems/evm/features/swap/tx/swap-submit-attempt.ts',
     '/src/ecosystems/evm/features/swap/page/swap-internal-mode-state.ts',
   ];
   // These views are already required together by both swap cores. Keep optional

@@ -270,6 +270,17 @@ describe('swap Handler price refresh', () => {
     getTokenPricesMock.mockReset();
   });
 
+  it('preserves the price object on unchanged polls and retains unrelated prices on change', async () => {
+    const input = buildPriceInput();
+    const key = token.address.toLowerCase();
+    const current = { [key]: 1.23, other: 4.56 };
+    getTokenPricesMock.mockResolvedValue({ [key]: 1.23 });
+    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
+    const updater = vi.mocked(input.setPrices).mock.calls[0][0] as (value: Record<string, number>) => Record<string, number>;
+    expect(updater(current)).toBe(current);
+    expect(updater({ [key]: 1, other: 4.56 })).toEqual(current);
+  });
+
   it('does not repeat PriceLens requests while the UI price cache is fresh', async () => {
     const input = buildPriceInput();
     setCachedPrices(input.chainId, input.tokenPriceKey, { [token.address.toLowerCase()]: 1.23 });

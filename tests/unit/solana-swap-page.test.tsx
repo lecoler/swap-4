@@ -369,6 +369,11 @@ describe('SolanaSwapPage', () => {
     vi.useFakeTimers();
     let quoteCallCount = 0;
     let resolveRefresh: (() => void) | undefined;
+    // This test controls virtual time, not Node's real Response body stream.
+    // Resolve JSON directly so a busy full run cannot outpace body decoding.
+    const responseFor = (outputAmount?: string) => Object.assign(new Response(), {
+      json: async () => quoteResponse(outputAmount),
+    });
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes('/price/v3')) {
         return new Response(JSON.stringify({
@@ -377,9 +382,9 @@ describe('SolanaSwapPage', () => {
         }));
       }
       quoteCallCount += 1;
-      if (quoteCallCount === 1) return new Response(JSON.stringify(quoteResponse()));
+      if (quoteCallCount === 1) return responseFor();
       return new Promise<Response>((resolve) => {
-        resolveRefresh = () => resolve(new Response(JSON.stringify(quoteResponse('151000000'))));
+        resolveRefresh = () => resolve(responseFor('151000000'));
       });
     });
     const quoteCalls = () => fetcher.mock.calls.filter(([input]) => String(input).startsWith(SOLANA_QUOTE_URL));

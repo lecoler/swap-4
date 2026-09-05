@@ -291,12 +291,9 @@ export function encodeMockUnifiedV7QuoteResult(
 
 export function encodeMockUnifiedV7PriceLensResult(data: `0x${string}`): `0x${string}` {
   const decoded = decodeFunctionData({ abi: BSC_TOKEN_PRICE_LENS_V1_ABI, data });
-  if (decoded.functionName !== 'getTokenPrices') return '0x';
+  if (decoded.functionName !== 'getTokenPrices' && decoded.functionName !== 'getPairTokenPrices') return '0x';
   const [, requests] = decoded.args;
-  return encodeFunctionResult({
-    abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
-    functionName: 'getTokenPrices',
-    result: requests.map((request) => {
+  const results = requests.map((request) => {
       return {
         status: 1,
         source: 1,
@@ -315,8 +312,20 @@ export function encodeMockUnifiedV7PriceLensResult(data: `0x${string}`): `0x${st
           slippageBps: 50,
         }, EMPTY_ROUTE, 1n),
       };
-    }),
-  });
+    });
+  // Price loading can finish after the first quote; production then supplies the
+  // current pair route. Both public PriceLens entry points must be represented.
+  return decoded.functionName === 'getPairTokenPrices'
+    ? encodeFunctionResult({
+        abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
+        functionName: 'getPairTokenPrices',
+        result: [results, { applied: false, anchorIndex: 0, pairRateX18: 0n }],
+      })
+    : encodeFunctionResult({
+        abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
+        functionName: 'getTokenPrices',
+        result: results,
+      });
 }
 
 function encodeString(value: string): `0x${string}` {

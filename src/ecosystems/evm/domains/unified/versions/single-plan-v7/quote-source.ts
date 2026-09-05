@@ -23,7 +23,6 @@ import type {
   QuoteSource,
 } from '../../../quotes/quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../../../quotes/quote-source';
-import { loadBscInternalAggregatorDetails } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-details';
 import { buildBscInternalAggregatorProtocolLabels } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-route';
 import {
   beginUnifiedRouteCacheRequest,
@@ -188,6 +187,7 @@ async function loadUnifiedV7InternalDetails(
   const intent = context.internalAggregatorIntent;
   if (!intent) return undefined;
   try {
+    const { loadBscInternalAggregatorDetails } = await import('../../../quotes/internal/aggregator/bsc-internal-aggregator-details');
     return await loadBscInternalAggregatorDetails({
       context,
       match: {

@@ -1,4 +1,4 @@
-import { useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import type { Ref } from 'preact';
 import { t, type Locale } from '../i18n';
 import type { ActiveStaticTokenRankingItem } from '../static-data';
@@ -18,6 +18,20 @@ export interface TokenRankingPanelProps {
 
 export function TokenRankingPanel(props: TokenRankingPanelProps) {
   const [selectedItem, setSelectedItem] = useState<ActiveStaticTokenRankingItem>();
+  const buyRef = useRef(props.onBuy);
+  buyRef.current = props.onBuy;
+  const locale = props.locale ?? 'en-US';
+  // Quote, balance and price updates do not change ranking data. Reuse this
+  // subtree, but resolve purchases through the current chain/pair callback.
+  const cards = useMemo(() => props.items.map((item) => (
+    <TokenRankingCard
+      item={item}
+      locale={locale}
+      key={item.address}
+      onOpenDetails={() => setSelectedItem(item)}
+      onBuy={() => buyRef.current(item)}
+    />
+  )), [props.items, locale]);
   const refreshLabel = props.loading ? t('Refreshing Musk lineup') : t('Refresh Musk lineup');
 
   return (
@@ -52,15 +66,7 @@ export function TokenRankingPanel(props: TokenRankingPanelProps) {
           <div class="token-ranking-state" role="status">{t('No ranked tokens yet')}</div>
         ) : (
           <div class="token-ranking-grid">
-            {props.items.map((item) => (
-              <TokenRankingCard
-                item={item}
-                locale={props.locale ?? 'en-US'}
-                key={item.address}
-                onOpenDetails={() => setSelectedItem(item)}
-                onBuy={() => props.onBuy(item)}
-              />
-            ))}
+            {cards}
           </div>
         )}
       </section>

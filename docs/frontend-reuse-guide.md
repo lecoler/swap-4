@@ -25,6 +25,11 @@
 | 兑换弹窗 | EVM/Solana 共用 `src/shared/hooks/use-swap-dialog.ts` 的单一可辨识状态。`open` 原子替换当前弹窗，`close` 关闭；设置与授权管理切换不释放 blocking 状态，卸载统一释放。生态页面负责数据与展示投影，交易执行仍各自独立 |
 | 金额编辑 | `src/shared/components/swap/TokenAmountField.tsx` 在校验模块按需加载时保留最新输入草稿；余额等无关更新不能覆盖草稿，切币、精度变化、只读或外部金额变化则使草稿失效。EVM 切币清空金额在选择事件内完成，不通过延迟 effect 再次清空用户新输入 |
 | EVM 报价优先窗口 | `features/swap/page/use-quote-critical-window.ts` 统一当前报价身份、终止错误、等待超时与卸载通知；页面及壳层用其结果暂停可选后台任务，不另外增加报价优先计时器 |
+| EVM 金额草稿 | `features/swap/page/use-swap-amounts.ts` 管理主动编辑侧、金额及输入校验。用户编辑、清空、方向交换使用命名操作；报价回填只写被动金额，不改主动编辑侧。方向交换必须使用点击时快照，避免同一批次的旧报价失效动作清掉待交换金额 |
+| EVM 报价请求 | `features/swap/page/use-swap-quote-request.ts` 统一输入身份、可执行报价失效、防抖、历史展示报价恢复及调度器唤醒；刷新请求经返回的 `requestExecutableQuoteRefresh` 发起。页面继续组合展示快照，金额草稿和提交会话分别由各自控制器管理，不另建独立刷新计时器 |
+| EVM 报价刷新阶段 | `swap-refresh-runtime.ts` 保留当前上下文检查、成功写回与错误策略；`routefi-quote-refresh-runtime.ts` 只处理 RouteFi 固定路线刷新，`legacy-internal-quote-refresh-runtime.ts` 隔离旧内盘兼容逻辑。BSC Unified 继续经生产 registry 选源；首次输入并行预载所需引擎，普通 Unified 报价不能静态引入旧内盘详情读取器 |
+| EVM 预检与价格刷新 | `swap-readiness-runtime.ts` 管理余额 dirty 读取、FinalQuote 和账户保护预检；`swap-price-refresh-runtime.ts` 管理展示价格与授权周期核对。按阶段加载，不让其模块下载成为报价的前置依赖；金额、币对、账户身份与失效检查继续生效，相同余额/价格保留对象引用 |
+| 排行榜渲染 | `src/shared/token-ranking/TokenRankingPanel.tsx` 按 items/locale 缓存卡片子树，购买回调通过 ref 读取当前页面上下文。行情或金额更新不重算整榜，数据和语言变化必须立即更新；不得通过忽略 onBuy 变化的自定义 props 比较捕获旧网络回调 |
 | Solana 报价生命周期 | `src/ecosystems/solana/pages/use-solana-quote.ts` 管理防抖、报价刷新、旧上下文失效与加载状态；页面负责币对、金额和交易提交。`solana-refresh-task.ts` 复用全局调度器，支持 runtime 加载完成前卸载取消 |
 | 首屏分包 | `vite.config.ts` 将两套 Swap 已共同需要的纯展示组件放入 `trade-core-views`，BSC Unified 配置与该链已有配置放入 `evm-profile-bsc`。新增成员必须复核依赖闭包和副作用，不能将 RPC、SDK、可选弹窗或其他链配置混入 |
 | 页面入口 | EVM 直接加载 `features/swap/page/SwapPage.tsx`、`features/liquidity/page/LiquidityPage.tsx`；共享交易记录直接加载 `src/shared/transaction-records/TransactionRecordsPage.tsx`，不新增仅透传导出的 page 文件 |
