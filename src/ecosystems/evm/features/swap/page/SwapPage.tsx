@@ -1,3 +1,7 @@
+import { calculateUsdValuation } from '../../../domains/market/usd-valuation';
+import { isCurrentQuoteAmount } from '../quote/quote-display';
+import { safeDecimalToUnits } from './swap-display-helpers';
+import { useQuoteCriticalWindow } from './use-quote-critical-window';
 import { useSwapDialog } from '../../../../../shared/hooks/use-swap-dialog';
 import {
   useCallback,
@@ -9,7 +13,6 @@ import {
 } from 'preact/hooks';
 import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
 import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
-import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
 import { isHighPriceImpact } from '../../../domains/market/price-impact';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
@@ -25,7 +28,6 @@ import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecima
 import { buildQuoteCacheKey, getCachedPreview, getCachedPreviewExpiresAt } from '../quote/quote-cache';
 import {
   deriveQuoteDisplayState,
-  isCurrentQuoteAmount,
   selectDisplayQuoteResult,
 } from '../quote/quote-display';
 import {
@@ -132,7 +134,6 @@ import {
   previewInput,
   previewOutput,
   routeFiDisplayAmount,
-  safeDecimalToUnits,
 } from './swap-display-helpers';
 import {
   fallbackTokens,
@@ -198,8 +199,6 @@ import {
 } from './swap-page-lazy-features';
 let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
 
-const QUOTE_CRITICAL_WINDOW_TIMEOUT_MS = 12_000;
-
 function balanceTokenKey(token: Token): string {
   return `${token.chainId}:${token.address.toLowerCase()}`;
 }
@@ -239,7 +238,7 @@ export function SwapPage(props: SwapPageProps) {
   const coreCapabilities = getLoadedEvmCoreProfile(chainId)?.capabilities;
   const riskDetectionEnabled = coreCapabilities?.riskDetection !== false;
   const klineEnabled = coreCapabilities?.kline !== false;
-  const [rankingVisible, setRankingVisible] = useState(() => readTokenRankingVisibility());
+  const [rankingVisible, setRankingVisible] = useState(readTokenRankingVisibility);
   const swapAnchorRef = useRef<HTMLDivElement>(null);
   const [tokens, setTokens] = useState<Token[]>(() => initialTokenList(chainId));
   const tokensRef = useRef(tokens);
@@ -252,8 +251,8 @@ export function SwapPage(props: SwapPageProps) {
   const [receiveAmountInputIssue, setReceiveAmountInputIssue] = useState(false);
   const invalidInput = payAmountInputIssue || receiveAmountInputIssue;
   const [editedSide, setEditedSide] = useState<EditedSide>('pay');
-  const [manualSlippageBps, setManualSlippageBps] = useState(() => getStoredSlippageBps());
-  const [autoSlippageEnabled, setAutoSlippageEnabled] = useState(() => getStoredAutoSlippageEnabled());
+  const [manualSlippageBps, setManualSlippageBps] = useState(getStoredSlippageBps);
+  const [autoSlippageEnabled, setAutoSlippageEnabled] = useState(getStoredAutoSlippageEnabled);
   const [status, setStatus] = useState<SwapStatus>('idle');
   const [preview, setPreview] = useState<PreviewQuote>();
   const [quoteResult, setQuoteResult] = useState<QuoteResult>();
@@ -282,39 +281,13 @@ export function SwapPage(props: SwapPageProps) {
   const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>(() => standardSwapModeForChain(chainId));
   const unifiedOnchainMode = unifiedRuntime && isUnifiedOnchainSwapMode(activeSwapMode);
   const onchainTaxMode = isStandardOnchainSwapMode(activeSwapMode) || unifiedOnchainMode;
-  const quoteCriticalAmount = editedSide === 'pay' ? payAmount : receiveAmount;
-  const quoteContextCurrent = Boolean(
-    currentQuoteKey
-    && (
-      quoteResult?.requestKey === currentQuoteKey
-      || executablePreviewKey === currentQuoteKey
-    ),
-  );
-  const quoteTerminalFailure = status === 'quoteUnavailable'
-    || status === 'tradingUnavailable'
-    || status === 'rateLimited'
-    || status === 'error';
-  const quoteCriticalWindowRequested = Boolean(
-    quoteCriticalAmount
-    && Number(quoteCriticalAmount) > 0
-    && !quoteContextCurrent
-    && !quoteTerminalFailure,
-  );
-  const quoteCriticalWindowKey = quoteCriticalWindowRequested
-    ? currentQuoteKey || [
-        chainId,
-        editedSide,
-        tokenIn?.address.toLowerCase() ?? '',
-        tokenOut?.address.toLowerCase() ?? '',
-        quoteCriticalAmount,
-      ].join(':')
-    : '';
-  const [quoteCriticalWindowTimedOutKey, setQuoteCriticalWindowTimedOutKey] = useState('');
-  const quoteCriticalWindowActive = Boolean(
-    quoteCriticalWindowKey
-    && quoteCriticalWindowTimedOutKey !== quoteCriticalWindowKey,
-  );
-  const [approvalMode, setApprovalMode] = useState<SwapApprovalMode>(() => readSwapApprovalMode());
+  const [quoteCriticalWindowActive, quoteContextCurrent] = useQuoteCriticalWindow({
+    chainId, editedSide, tokenInAddress: tokenIn?.address, tokenOutAddress: tokenOut?.address,
+    amount: editedSide === 'pay' ? payAmount : receiveAmount,
+    currentQuoteKey, resultKey: quoteResult?.requestKey, executablePreviewKey, status,
+    onChange: props.onQuoteCriticalWindowChange,
+  });
+  const [approvalMode, setApprovalMode] = useState<SwapApprovalMode>(readSwapApprovalMode);
   const [expertModeEnabled, setExpertModeEnabled] = useState(false);
   const [recipientAddress, setRecipientAddress] = useState<Address>();
   const recipientRequestIdRef = useRef(0);
@@ -509,27 +482,6 @@ export function SwapPage(props: SwapPageProps) {
     account: wallet?.account,
   });
   latestSwapStatusRef.current = status;
-
-  useEffect(() => {
-    props.onQuoteCriticalWindowChange?.(quoteCriticalWindowActive);
-  }, [props.onQuoteCriticalWindowChange, quoteCriticalWindowActive]);
-
-  useEffect(
-    () => () => props.onQuoteCriticalWindowChange?.(false),
-    [props.onQuoteCriticalWindowChange],
-  );
-
-  useEffect(() => {
-    if (!quoteCriticalWindowKey) {
-      setQuoteCriticalWindowTimedOutKey('');
-      return undefined;
-    }
-    const timeout = window.setTimeout(
-      () => setQuoteCriticalWindowTimedOutKey(quoteCriticalWindowKey),
-      QUOTE_CRITICAL_WINDOW_TIMEOUT_MS,
-    );
-    return () => window.clearTimeout(timeout);
-  }, [quoteCriticalWindowKey]);
 
   useEffect(() => setPrimaryStaticContentReady(false), [chainId]);
 
@@ -792,7 +744,7 @@ export function SwapPage(props: SwapPageProps) {
     );
     return () => window.clearTimeout(timeout);
   }, [accountAwareOutputState]);
-  const valuation: ValuationResult | undefined = useMemo(() => {
+  const valuation = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     const activeValuationAmountUnits = editedSide === 'pay'
       ? safeDecimalToUnits(payAmount, tokenIn.decimals)

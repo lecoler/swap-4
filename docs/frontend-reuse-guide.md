@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-09-05
+更新时间：2026-09-06
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -24,6 +24,9 @@
 | 按需加载 | `src/shared/async/lazy-module.ts` 的 `createLazyModuleLoader` 统一首次意图加载、并发去重、成功复用和失败后重试。工厂创建不执行工作，调用处使用 pure 注解允许移除未使用的 loader；有额外生命周期或按链缓存的 loader 保留自己的逻辑 |
 | 兑换弹窗 | EVM/Solana 共用 `src/shared/hooks/use-swap-dialog.ts` 的单一可辨识状态。`open` 原子替换当前弹窗，`close` 关闭；设置与授权管理切换不释放 blocking 状态，卸载统一释放。生态页面负责数据与展示投影，交易执行仍各自独立 |
 | 金额编辑 | `src/shared/components/swap/TokenAmountField.tsx` 在校验模块按需加载时保留最新输入草稿；余额等无关更新不能覆盖草稿，切币、精度变化、只读或外部金额变化则使草稿失效。EVM 切币清空金额在选择事件内完成，不通过延迟 effect 再次清空用户新输入 |
+| EVM 报价优先窗口 | `features/swap/page/use-quote-critical-window.ts` 统一当前报价身份、终止错误、等待超时与卸载通知；页面及壳层用其结果暂停可选后台任务，不另外增加报价优先计时器 |
+| Solana 报价生命周期 | `src/ecosystems/solana/pages/use-solana-quote.ts` 管理防抖、报价刷新、旧上下文失效与加载状态；页面负责币对、金额和交易提交。`solana-refresh-task.ts` 复用全局调度器，支持 runtime 加载完成前卸载取消 |
+| 首屏分包 | `vite.config.ts` 将两套 Swap 已共同需要的纯展示组件放入 `trade-core-views`，BSC Unified 配置与该链已有配置放入 `evm-profile-bsc`。新增成员必须复核依赖闭包和副作用，不能将 RPC、SDK、可选弹窗或其他链配置混入 |
 | 页面入口 | EVM 直接加载 `features/swap/page/SwapPage.tsx`、`features/liquidity/page/LiquidityPage.tsx`；共享交易记录直接加载 `src/shared/transaction-records/TransactionRecordsPage.tsx`，不新增仅透传导出的 page 文件 |
 
 `tests/unit/production-swap-engines.test.ts` 使用真实默认注册表覆盖七链选择；

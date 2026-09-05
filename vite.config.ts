@@ -205,8 +205,19 @@ export default defineConfig(async ({ command, mode }) => {
   ];
   const productionSwapRuntimeHelperModules = [
     '/src/shared/debug/dev-event-log.ts',
-    '/src/ecosystems/evm/features/swap/quote/swap-quote-timing.ts',
+    '/src/ecosystems/evm/domains/quotes/quote-timing.ts',
     '/src/ecosystems/evm/features/swap/page/swap-internal-mode-state.ts',
+  ];
+  // These views are already required together by both swap cores. Keep optional
+  // dialogs, SDKs and RPC work out of this explicit group.
+  const swapCoreViewModules = [
+    '/src/shared/components/Button.tsx',
+    '/src/shared/components/ErrorBanner.tsx',
+    '/src/shared/components/TokenSelectButtonView.tsx',
+    '/src/shared/components/TokenAvatarView.tsx',
+    '/src/shared/components/SettingsIcon.tsx',
+    '/src/shared/components/swap/TokenBalanceView.tsx',
+    '/src/shared/components/swap/RiskIndicatorView.tsx',
   ];
   const evmChainProfileDirectories = [
     ['/config/profiles/bsc/', 'evm-profile-bsc'],
@@ -260,6 +271,10 @@ export default defineConfig(async ({ command, mode }) => {
           onlyExplicitManualChunks: true,
           manualChunks(id: string) {
             const normalizedId = id.replace(/\\/g, '/');
+            if (swapCoreViewModules.some((modulePath) => normalizedId.endsWith(modulePath))) return 'trade-core-views';
+            // Unified is the BSC swap profile. Ship its constants with the
+            // already preloaded BSC profiles instead of a second download hop.
+            if (normalizedId.endsWith('/src/ecosystems/evm/domains/unified/chains/bsc/profile.ts')) return 'evm-profile-bsc';
             if (!devEventLogEnabled
               && productionSwapRuntimeHelperModules.some((modulePath) => normalizedId.includes(modulePath))) {
               return 'swap-runtime-helpers';
