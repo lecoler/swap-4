@@ -41,7 +41,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     const interactive = previousInteractiveRevisionRef.current !== input.interactiveRevision;
     previousInteractiveRevisionRef.current = input.interactiveRevision;
     if (__DEV_EVENT_LOG__ && interactive) {
-      void import('../quote/swap-quote-timing').then((timing) => {
+      void import('../../../domains/quotes/quote-timing').then((timing) => {
         timing.recordSwapQuoteTiming('token:selected', {
           contextKey: timing.buildSwapQuoteTimingContextKey({
             chainId: input.chainId,

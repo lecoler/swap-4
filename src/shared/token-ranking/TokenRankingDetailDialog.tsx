@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../async/lazy-module';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { CopyIconButton } from '../components/CopyIconButton';
@@ -11,17 +12,8 @@ import { buildQQGroupLink } from './qq-group-link';
 
 type DialogPortalRenderer = typeof import('../components/tooltip-portal').renderDialogPortal;
 
-let dialogPortalRendererPromise: Promise<DialogPortalRenderer> | undefined;
-
-function loadDialogPortalRenderer(): Promise<DialogPortalRenderer> {
-  dialogPortalRendererPromise ??= import('../components/tooltip-portal')
-    .then((module) => module.renderDialogPortal)
-    .catch((error) => {
-      dialogPortalRendererPromise = undefined;
-      throw error;
-    });
-  return dialogPortalRendererPromise;
-}
+const loadDialogPortalRenderer = /* @__PURE__ */ createLazyModuleLoader((): Promise<DialogPortalRenderer> => import('../components/tooltip-portal')
+    .then((module) => module.renderDialogPortal));
 
 interface TokenRankingDetailDialogProps {
   item?: ActiveStaticTokenRankingItem;

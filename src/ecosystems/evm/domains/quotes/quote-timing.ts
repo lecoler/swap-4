@@ -1,4 +1,4 @@
-import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
+import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 
 export type SwapQuoteTimingAction =
   | 'token-selector:intent'

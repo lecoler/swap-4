@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useCallback, useRef } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
 import type { SwapSubmitPreloadMode, UseSwapSubmitInput } from './swap-submit-runtime';
@@ -5,15 +6,7 @@ import type { SubmitAttemptController } from './use-swap-submit-attempt';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 
-let submitRuntimePromise: Promise<typeof import('./swap-submit-runtime')> | undefined;
-
-function loadSwapSubmitRuntime() {
-  submitRuntimePromise ??= import('./swap-submit-runtime').catch((error) => {
-    submitRuntimePromise = undefined;
-    throw error;
-  });
-  return submitRuntimePromise;
-}
+const loadSwapSubmitRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./swap-submit-runtime'));
 
 const NOOP_ATTEMPT: Pick<SubmitAttemptController, 'start' | 'transition' | 'complete'> = {
   start: () => 0,

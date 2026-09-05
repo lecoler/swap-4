@@ -4,14 +4,14 @@ import {
   idbTransactionDone,
   scheduleUnifiedSwapCacheMaintenance,
   SWAP_CACHE_UNIFIED_RATES_STORE,
-} from '../../../features/swap/quote/swap-cache-database';
+} from '../../quotes/cache/swap-cache-database';
 import {
   isUnifiedCacheTimestampFresh,
   selectUnifiedCacheDeletionIds,
   UNIFIED_RATE_MAX_RECORDS_PER_CHAIN,
   UNIFIED_RATE_RETENTION_MS,
-} from '../../../features/swap/quote/unified-cache-retention';
-import type { QuoteRate } from '../../../features/swap/quote/quote-estimate';
+} from '../../quotes/cache/unified-cache-retention';
+import type { QuoteRate } from '../../quotes/quote-estimate';
 
 export interface UnifiedRateIdentity {
   chainId: number;

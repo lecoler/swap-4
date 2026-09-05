@@ -1,3 +1,4 @@
+import '../fixtures/legacy-evm-engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { clearHandlerPoolTypeCache } from '../../src/ecosystems/evm/domains/handler/handler-pool-types';

@@ -4,7 +4,7 @@ import {
   clearSwapQuoteTimingForTests,
   getSwapQuoteTimingCorrelationCountForTests,
   recordSwapQuoteTiming,
-} from '../../src/ecosystems/evm/features/swap/quote/swap-quote-timing';
+} from '../../src/ecosystems/evm/domains/quotes/quote-timing';
 
 describe('dev event log', () => {
   beforeEach(() => {

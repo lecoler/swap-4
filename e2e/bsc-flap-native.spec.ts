@@ -76,7 +76,8 @@ test('BSC Flap keeps a common token and submits one native aggregator fixed-rout
 
   await page.getByLabel('支付').fill('0.001');
   await expect(page.getByLabel('接收')).toHaveValue('100.8');
-  await expect(page.getByLabel('接收')).not.toHaveAttribute('readonly', '');
+  await expect(page.getByLabel('支付')).toHaveValue('0.001');
+  await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
   const routeBadges = page.locator('.route-hop-badge');
   await expect(routeBadges).toHaveCount(2);
   await expect(routeBadges.nth(0)).toHaveAttribute('title', 'Pancake Infinity CL');

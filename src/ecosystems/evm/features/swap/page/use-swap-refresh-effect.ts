@@ -1,18 +1,11 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useRef } from 'preact/hooks';
 import { getChainRefreshIntervalMs } from '../../../config/chains';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from './swap-refresh-runtime';
 import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
 
-let swapRefreshRuntimePromise: Promise<typeof import('./swap-refresh-runtime')> | undefined;
-
-function loadSwapRefreshRuntime() {
-  swapRefreshRuntimePromise ??= import('./swap-refresh-runtime').catch((error) => {
-    swapRefreshRuntimePromise = undefined;
-    throw error;
-  });
-  return swapRefreshRuntimePromise;
-}
+const loadSwapRefreshRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./swap-refresh-runtime'));
 
 export function preloadSwapRefreshRuntime() {
   return loadSwapRefreshRuntime();

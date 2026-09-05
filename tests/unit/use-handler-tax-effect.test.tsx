@@ -1,3 +1,4 @@
+import '../fixtures/legacy-evm-engine';
 import { render, screen } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';

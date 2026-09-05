@@ -12,7 +12,7 @@ import {
   requestRouteFiBestRefreshBand,
   setRouteFiRouteCacheEntry,
   type RouteFiRouteCacheContext,
-} from '../../src/ecosystems/evm/features/swap/quote/routefi-route-cache';
+} from '../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache';
 
 const exactIn: RouteFiRouteCacheContext = {
   chainId: 56,

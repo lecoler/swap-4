@@ -1,3 +1,4 @@
+import '../fixtures/legacy-evm-engine';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
@@ -13,7 +14,7 @@ import { clearQuoteRateCache } from '../../src/ecosystems/evm/features/swap/quot
 import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
 import { initialTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-selection-helpers';
 import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
-import { SwapPage } from '../../src/ecosystems/evm/pages/swap/SwapPage';
+import { SwapPage } from '../../src/ecosystems/evm/features/swap/page/SwapPage';
 import { isPricePoolKindsReadyForSwap } from '../../src/ecosystems/evm/features/swap/page/swap-tax-token-helpers';
 import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
 import { storeSlippageBps } from '../../src/shared/settings/slippage';
@@ -46,7 +47,7 @@ import {
   buildRouteFiRouteCacheContext,
   clearRouteFiRouteCacheForTests,
   setRouteFiRouteCacheEntry,
-} from '../../src/ecosystems/evm/features/swap/quote/routefi-route-cache';
+} from '../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache';
 import { clearTxNotifications, getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
@@ -2113,6 +2114,27 @@ describe('SwapPage quote timing', () => {
     const tokenButtons = document.querySelectorAll('.amount-box .token-button');
     expect(tokenButtons[0].getAttribute('aria-label')).toBe('AAA');
     expect(tokenButtons[1].getAttribute('aria-label')).toBe('BBB');
+  });
+
+  it('keeps a new amount entered immediately after changing internal settlement tokens', async () => {
+    saveCustomToken(taxedToken);
+    storeTokenSelection(56, usdt, taxedToken);
+    handlerPoolTypesMock.detect.mockResolvedValue({
+      [taxedToken.address.toLowerCase()]: 'fourmeme',
+    });
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc, taxedToken]));
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+
+    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
+    const dialog = await screen.findByRole('dialog', { name: '选择支付代币' });
+    fireEvent.click(within(dialog).getAllByRole('button', { name: /BNB/ })[0]);
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '0.001' } });
+    await advanceTimersAndFlush(200);
+    await advanceSelectionOrchestratorFallback();
+
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('0.001');
   });
 
   it('keeps a configured non-common V2 base token opposite its child', async () => {

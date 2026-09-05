@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { Token } from '../../../domains/routefi/types';
 import { t } from '../../../../../shared/i18n';
@@ -12,24 +13,9 @@ import type {
 type BannerFeature = typeof import('../../../../../shared/components/swap/banner-feature');
 type TokenRankingFeature = typeof import('../../../../../shared/token-ranking/token-ranking-feature');
 
-let bannerFeaturePromise: Promise<BannerFeature> | undefined;
-let tokenRankingFeaturePromise: Promise<TokenRankingFeature> | undefined;
+const loadBannerFeature = /* @__PURE__ */ createLazyModuleLoader((): Promise<BannerFeature> => import('../../../../../shared/components/swap/banner-feature'));
 
-function loadBannerFeature(): Promise<BannerFeature> {
-  bannerFeaturePromise ??= import('../../../../../shared/components/swap/banner-feature').catch((error) => {
-    bannerFeaturePromise = undefined;
-    throw error;
-  });
-  return bannerFeaturePromise;
-}
-
-function loadTokenRankingFeature(): Promise<TokenRankingFeature> {
-  tokenRankingFeaturePromise ??= import('../../../../../shared/token-ranking/token-ranking-feature').catch((error) => {
-    tokenRankingFeaturePromise = undefined;
-    throw error;
-  });
-  return tokenRankingFeaturePromise;
-}
+const loadTokenRankingFeature = /* @__PURE__ */ createLazyModuleLoader((): Promise<TokenRankingFeature> => import('../../../../../shared/token-ranking/token-ranking-feature'));
 
 export const loadSwapBanner = () => loadBannerFeature().then((module) => module.SwapBanner);
 export const loadTokenRankingPanel = () => loadTokenRankingFeature().then((module) => module.TokenRankingPanel);

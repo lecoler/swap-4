@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useRef } from 'preact/hooks';
 import type {
   SwapAllowanceContext,
@@ -13,15 +14,8 @@ interface UseSwapAllowanceLifecycleInput {
 }
 
 const RESUME_DEDUPE_MS = 500;
-let runtimePromise: Promise<typeof import('../../../domains/wallet/swap-allowance-snapshot')> | undefined;
 
-function loadRuntime() {
-  runtimePromise ??= import('../../../domains/wallet/swap-allowance-snapshot').catch((error) => {
-    runtimePromise = undefined;
-    throw error;
-  });
-  return runtimePromise;
-}
+const loadRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('../../../domains/wallet/swap-allowance-snapshot'));
 
 export function useSwapAllowanceLifecycle(input: UseSwapAllowanceLifecycleInput): void {
   const latest = useRef(input);

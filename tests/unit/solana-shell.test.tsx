@@ -4,7 +4,7 @@ import { SolanaShell } from '../../src/ecosystems/solana/SolanaShell';
 import { getStoredSolanaWalletId } from '../../src/ecosystems/solana/domains/wallet-persistence';
 import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
 
-vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
+vi.mock('../../src/shared/transaction-records/TransactionRecordsPage', () => ({
   TransactionRecordsPage: (props: { chainId: number; walletAddress?: string; onConnectWallet: () => void }) => (
     <section
       role="region"

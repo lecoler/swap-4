@@ -10,7 +10,7 @@ import {
   runBscInternalAggregatorBackgroundSingleFlight,
   runBscInternalAggregatorUserSingleFlight,
   setBscInternalAggregatorRouteCacheEntry,
-} from '../../src/ecosystems/evm/features/swap/quote/bsc-internal-aggregator-route-cache';
+} from '../../src/ecosystems/evm/domains/quotes/cache/bsc-internal-aggregator-route-cache';
 
 const raised = '0x2222222222222222222222222222222222222222' as const;
 const main = '0x1111111111111111111111111111111111111111' as const;

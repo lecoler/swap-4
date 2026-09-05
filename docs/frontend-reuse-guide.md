@@ -1,6 +1,6 @@
 # 前端复用指南
 
-更新时间：2026-08-27
+更新时间：2026-09-05
 
 本文档是当前共享组件、领域能力和业务流程的入口索引。它只记录稳定边界和推荐入口；具体参数与行为以 TypeScript 类型、单元测试和同目录实现为准。
 
@@ -13,6 +13,23 @@
 - 所有 JSX `<input>` 显式设置 `autoComplete="off"`；金额/搜索输入同时关闭自动纠错、自动大写和拼写检查。
 - 移动端通过入口 HTML 的 viewport 策略禁用页面缩放；不得增加全局键盘、滚轮或手势事件拦截，以免影响桌面端浏览器缩放与组件交互。
 - 首屏边界必须通过 `pnpm run check:first-screen-runtime`。
+
+## 维护入口
+
+| 修改内容 | 唯一入口与边界 |
+| --- | --- |
+| 选择 EVM 交易引擎 | `domains/unified/core/chain-engine.ts` 按链决定 BSC Unified、其他 EVM RouteFi；`domains/quotes/default-quote-source-registry.ts` 注册生产报价源。测试环境不得隐式改变选择。Native Wrap 保留独立优先级，显式配置的非 BSC V2 子币能力保持原有门禁。旧 BSC 内盘直接报价源只进入显式历史测试 fixture，不再注册到生产报价入口 |
+| 报价缓存与持久化 | `domains/quotes/cache/**` 维护 RouteFi/V2/历史内盘的缓存与共享 IndexedDB 连接；Unified 私有缓存仍位于 `domains/unified/core/**`。数据库名、store、schema、身份键和过期规则保持兼容，页面与引擎复用同一实例 |
+| 报价估算与诊断 | `domains/quotes/quote-estimate.ts` 只提供展示用估算，`domains/quotes/quote-timing.ts` 提供开发计时；估算不得转成交易保护值。展示投影仍留在 `features/swap/quote/**` |
+| 按需加载 | `src/shared/async/lazy-module.ts` 的 `createLazyModuleLoader` 统一首次意图加载、并发去重、成功复用和失败后重试。工厂创建不执行工作，调用处使用 pure 注解允许移除未使用的 loader；有额外生命周期或按链缓存的 loader 保留自己的逻辑 |
+| 兑换弹窗 | EVM/Solana 共用 `src/shared/hooks/use-swap-dialog.ts` 的单一可辨识状态。`open` 原子替换当前弹窗，`close` 关闭；设置与授权管理切换不释放 blocking 状态，卸载统一释放。生态页面负责数据与展示投影，交易执行仍各自独立 |
+| 金额编辑 | `src/shared/components/swap/TokenAmountField.tsx` 在校验模块按需加载时保留最新输入草稿；余额等无关更新不能覆盖草稿，切币、精度变化、只读或外部金额变化则使草稿失效。EVM 切币清空金额在选择事件内完成，不通过延迟 effect 再次清空用户新输入 |
+| 页面入口 | EVM 直接加载 `features/swap/page/SwapPage.tsx`、`features/liquidity/page/LiquidityPage.tsx`；共享交易记录直接加载 `src/shared/transaction-records/TransactionRecordsPage.tsx`，不新增仅透传导出的 page 文件 |
+
+`tests/unit/production-swap-engines.test.ts` 使用真实默认注册表覆盖七链选择；
+`tests/unit/evm-domain-boundary.test.ts` 阻止领域模块反向依赖 features/pages。
+历史适配器回归需要在对应测试文件显式引入 `tests/fixtures/legacy-evm-engine.ts`；
+该 fixture 不得进入全局 setup，也不得用于声称已覆盖当前 BSC 生产流程。
 
 ## 代码质量
 
@@ -55,7 +72,7 @@
 | Swap 展示 | `src/shared/components/swap/**` | EVM 与 Solana 都复用 `SwapPanelView`、金额框、选币、设置、风险、交易详情、K 线和 Banner view；生态层只负责 view model adapter。金额余额操作统一通过 `TokenBalanceView` / `TokenBalanceActionView` 投影，EVM 可传当前钱包 Logo 添加代币动作，Solana 不传时保持原结构；Logo 必须位于既有余额图标左侧。EVM `evm-v2-child` 必须继续复用 RouteFi 当前使用的 `QuoteDetails`、`SwapTradeDetailsView`、`RoutePath`、展开交互、响应式和样式，只通过公共展示投影提供价格、显示滑点、方向保护、税率占位与路径；V2 提交专用的 `V2ChildQuoteDetails` 不得直接进入展示组件，也不得复制详情 DOM/CSS。V2 路径协议值继续保持中性的 `V2`，当前只在 `pool-asset-manifest.ts` 的视觉映射层临时复用 PancakeSwap V2 图标，`title` / `aria-label` 不得改成具体品牌，也不得据此改变 Router、报价或交易逻辑。Solana 兑换路径继续复用 EVM 的 `route-path-with-hops` 单行轨道、长箭头和横向 viewport 契约，但协议 badge 与 mint/token 解析留在 Solana adapter，禁止跨生态 import |
 | 代币榜单 | `src/shared/token-ranking/**` | EVM/Solana 共用同一榜单，标题统一显示“Musk节目单”，标题栏右侧刷新按钮复用页面既有 `onRetry` 数据重载入口，点击后立即复用当前 Manifest entry 请求对应链的 token-ranking JSON，加载期禁用、旋转；组件、基础样式与全部响应式覆盖共同保存在异步 `token-ranking.css`，移动端规则必须排列在基础规则之后，不能拆回更早加载的全局 CSS；远程图由 `DeferredTokenImage` 在接近视口时赋值、固定尺寸并最多并发 2 张；移动端整卡详情命中层使用显式 `width/height: 100%`、物理 `top/left`、appearance 清理与 `touch-action: manipulation`，并以更高层级保留购买和复制按钮。详情直接复用 `BaseDialog`，桌面最大宽度和移动可视视口全宽均继承基础弹层，`token-ranking.css` 不得另设 panel `max-width`；移动目标高度按 `230px + 信息行数 × 48px` 计算并以 `600px` 封顶，信息卡和说明块使用普通 block 流保持自然高度。首次点击立即渲染，并在一次打开期间固定就地或 portal 渲染目标；若 renderer 尚未就绪，本次始终保留与榜单 panel 同级的就地兼容展示，避开 panel 的低层叠上下文，成功后从下一次打开起直接挂到 `document.body`。chunk 失败也不得让点击无反馈，不得在动效期间迁移节点或把 `preact/compat` 回流首屏 |
 | 公告 | `src/shared/announcements/AnnouncementBellButton.tsx`、`use-announcement-controller.ts`、`AnnouncementDialog.tsx` | Header 只静态引用轻量铃铛；内嵌 SVG mask 必须同时声明标准 `mask` 与旧 WebKit 内核使用的 `-webkit-mask`，不新增图片请求或首屏组件节点；EVM/Solana Shell 在首屏主要内容完成后的第二级 idle 动态加载 controller host，用户点击铃铛可提前加载。远端失败且 last-known-good 非空时静默展示缓存，不显示缓存来源提示；只有缓存为空时才显示加载失败和重试。弹层最大高度为 `60vh/60dvh`；标题主题色竖线与时间线节点中心对齐，并用固定 8px 物理 margin 与标题分隔，不依赖无法覆盖伪元素的 flex-gap fallback。时间线复用主题 token 绘制低对比度连续轨道、16×16px 空心节点和 12px 字号、`3px 6px` 内边距、无最小高度的日期胶囊。最新节点、最新日期及最新节点到第二节点的首段轨道使用主题强调色，其他节点、日期与轨道使用低对比度边线/面板色；单条公告不绘制额外首段。内容区使用 `6px 0` 内边距，桌面/移动端轨道列分别为 24px/20px、正文左间距分别为 12px/4px，条目间距 16px，正文使用常规主题文本色、1.1 行高并保持原始换行。长内容由共享 `.dialog-body` 独立滚动且标题固定；阅读记录只通过 `announcement-read-state.ts` 更新统一用户偏好；桌面/移动端都保持中央弹层且遮罩点击不关闭；不得从 Header、App 或生态壳静态导入公告 parser、resource、dialog 或 CSS |
-| 交易记录 | `src/shared/pages/TransactionRecordsPage.tsx`、`src/shared/transaction-records/**` | Shell 只传 chainId、address 和连接回调；请求、分页、分组、格式化不在生态层复制 |
+| 交易记录 | `src/shared/transaction-records/TransactionRecordsPage.tsx`、`src/shared/transaction-records/**` | Shell 只传 chainId、address 和连接回调；请求、分页、分组、格式化不在生态层复制 |
 
 ## 样式与响应式约束
 
@@ -120,7 +137,7 @@ RouteFi amount-refresh 是普通合批的明确例外：quote 与 Handler price 
 | Native wrap | `domains/quotes/native-wrap/**` |
 | 内盘模式 | `modes/fourmeme`、`modes/openfour`、`modes/flap` 与 `domains/quotes/internal/**` |
 | BSC 内盘聚合 | `domains/quotes/internal/aggregator/**`、`config/profiles/bsc/internal-market-aggregator.ts`、`page/bsc-internal-aggregator-route-refresh-runtime.ts`；四个平台 mode 内复用同一双向 Exact Input intent/Route/client/final quote，买入内盘 leg 在末尾、卖出在首位，重 ABI、RPC 与缓存实现保持动态，不得并入 RouteFi domain |
-| BSC 内盘聚合 Route 缓存 | `features/swap/quote/bsc-internal-aggregator-route-cache.ts`、`swap-cache-database.ts`；复用 `w.swapCache.v2` 的独立 `bsc-internal-aggregator/routes` store，按买卖方向、双边界与 native 身份隔离，只保存固定 Route、能力身份与非执行基线（募集币基线仅供 OpenFour 官方 helper 恢复费用率），前台 latest-wins、后台低优先级 seed 和失败退避共用一个上下文 generation |
+| BSC 内盘聚合 Route 缓存 | `domains/quotes/cache/bsc-internal-aggregator-route-cache.ts`、`swap-cache-database.ts`；复用 `w.swapCache.v2` 的独立 `bsc-internal-aggregator/routes` store，按买卖方向、双边界与 native 身份隔离，只保存固定 Route、能力身份与非执行基线（募集币基线仅供 OpenFour 官方 helper 恢复费用率），前台 latest-wins、后台低优先级 seed 和失败退避共用一个上下文 generation |
 | EVM 链注册 | `src/config/evm-chains.ts`、`config/chain-registration.ts`、`config/chain-registry.ts`、`config/chain-feature-profiles.ts`、`config/registrations/*`、`config/profiles/*`、`orchestration/chain-capabilities/*`；App 只消费最小描述，EVM 路由先通过 `loadEvmChainFeatureProfiles(chainId, keys)` 加载当前链所需 Gas/Token/RouteFi/Handler/Liquidity Profile，feature 再按 capability 加载策略实现。新增 selectable EVM 链必须按 [`docs/evm-chain-integration-standard.md`](evm-chain-integration-standard.md) 补齐 Registry、必需 Profile、Handler 和 selection loader，未知链不得回退 BSC；`poolDetection=false` 的标准 EVM 链必须复用 RouteFi-only selection，不得加载 BSC 内盘编排；标准 EVM 链共用页面和 V2/V3 Adapter，只把真实差异放入 Profile/capability |
 | Handler | `domains/handler/**`、`config/profiles/*/handler.ts`；地址、schema、tax sample 与功能开关由当前链 Handler Profile 提供。生产 ABI/价格按 BSC detect/legacy-price、Base/Ethereum internal-anchor-price 异步拆分；切换部署时必须原子更新地址、ABI、schema/cache key 与调用参数 |
 | 风险 | `domains/risk/token-risk-model.ts`、`domains/risk/token-risk.ts`、`domains/risk/honeypot.ts`、`use-token-risk.ts`；类型/标签引用轻量 model，第三方结果归纳按需加载；Honeypot client 内部固定先 GetPairs 选择当前链最高流动性 pair，再携带 pair 调用 IsHoneypot；GetPairs 成功返回合法数组但无当前链有效 pair 时改用 `forceSimulateLiquidity=true` 且不传 pair，HTTP/结构错误继续作为数据源失败 |

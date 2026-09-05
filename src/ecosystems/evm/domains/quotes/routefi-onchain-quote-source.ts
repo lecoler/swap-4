@@ -32,7 +32,7 @@ import {
   requestRouteFiBestRefresh,
   requestRouteFiBestRefreshBand,
   runRouteFiQuoteSingleFlight,
-} from '../../features/swap/quote/routefi-route-cache';
+} from './cache/routefi-route-cache';
 
 export type QuoteFunctionName = 'quoteBestExactInput' | 'quoteBestExactOutput';
 export type RouteQuoteFunctionName = 'quoteRouteExactInput' | 'quoteRouteExactOutput';

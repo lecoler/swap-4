@@ -87,7 +87,7 @@ test('quick amounts use the same significant-digit limit as manual input', async
   await expect(page.getByText('小数部分最多支持 9 个有效数字')).toHaveCount(0);
 
   await amountInput.press('End');
-  await page.keyboard.press('Backspace');
+  await amountInput.press('Backspace');
   await expect(amountInput).toHaveValue('0.30864197');
   await expect(page.getByText('小数部分最多支持 9 个有效数字')).toHaveCount(0);
 });

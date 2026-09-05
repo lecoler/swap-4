@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../shared/async/lazy-module';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import type { TokenBalanceActionView } from '../../../../shared/components/swap/types';
 import { t } from '../../../../shared/i18n';
@@ -13,15 +14,7 @@ import type { WalletState } from './wallet-types';
 
 type WatchAssetRuntime = typeof import('./watch-asset-runtime');
 
-let watchAssetRuntimePromise: Promise<WatchAssetRuntime> | undefined;
-
-export function preloadWalletWatchAssetRuntime(): Promise<WatchAssetRuntime> {
-  watchAssetRuntimePromise ??= import('./watch-asset-runtime').catch((error) => {
-    watchAssetRuntimePromise = undefined;
-    throw error;
-  });
-  return watchAssetRuntimePromise;
-}
+export const preloadWalletWatchAssetRuntime = /* @__PURE__ */ createLazyModuleLoader((): Promise<WatchAssetRuntime> => import('./watch-asset-runtime'));
 
 interface WalletWatchAssetFeedback {
   tokenKey: string;

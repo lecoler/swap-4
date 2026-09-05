@@ -13,7 +13,7 @@ import {
   setBscInternalAggregatorRouteCacheEntry,
   type BscInternalAggregatorRouteCacheContext,
   type BscInternalAggregatorRouteCacheEntry,
-} from '../../../../features/swap/quote/bsc-internal-aggregator-route-cache';
+} from '../../cache/bsc-internal-aggregator-route-cache';
 import { loadBscInternalAggregatorProfile } from './bsc-internal-aggregator-config';
 import {
   hashBscInternalAggregatorRoute,

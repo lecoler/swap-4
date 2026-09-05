@@ -1,11 +1,9 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 type InternalTokenSelectionResolver =
   typeof import('./internal-token-selection-policy')['resolveInternalTokenSelectionAction'];
 
 let tokenSelectorPromise: Promise<typeof import('../../../components/TokenSelectorWithBalances')> | undefined;
 let internalTokenSelectionResolver: InternalTokenSelectionResolver | undefined;
-let swapTokenListRuntimePromise: Promise<typeof import('./swap-token-list-runtime')> | undefined;
-let tokenBalancePrefetchRuntimePromise:
-  Promise<typeof import('../../../domains/wallet/token-list-balance-prefetch-runtime')> | undefined;
 
 export function getInternalTokenSelectionResolver(): InternalTokenSelectionResolver | undefined {
   return internalTokenSelectionResolver;
@@ -73,18 +71,6 @@ export const loadHandlerTaxEffectHost = () => (
   import('./use-handler-tax-effect').then((module) => module.HandlerTaxEffectHost)
 );
 
-export function loadSwapTokenListRuntime() {
-  swapTokenListRuntimePromise ??= import('./swap-token-list-runtime').catch((error) => {
-    swapTokenListRuntimePromise = undefined;
-    throw error;
-  });
-  return swapTokenListRuntimePromise;
-}
+export const loadSwapTokenListRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./swap-token-list-runtime'));
 
-export function loadTokenBalancePrefetchRuntime() {
-  tokenBalancePrefetchRuntimePromise ??= import('../../../domains/wallet/token-list-balance-prefetch-runtime').catch((error) => {
-    tokenBalancePrefetchRuntimePromise = undefined;
-    throw error;
-  });
-  return tokenBalancePrefetchRuntimePromise;
-}
+export const loadTokenBalancePrefetchRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('../../../domains/wallet/token-list-balance-prefetch-runtime'));

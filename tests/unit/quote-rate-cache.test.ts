@@ -7,7 +7,7 @@ import {
   QUOTE_RATE_CACHE_MAX_ENTRIES,
   setCachedQuoteRate,
 } from '../../src/ecosystems/evm/features/swap/quote/quote-rate-cache';
-import { QUOTE_RATE_TTL_MS, type QuoteRate } from '../../src/ecosystems/evm/features/swap/quote/quote-estimate';
+import { QUOTE_RATE_TTL_MS, type QuoteRate } from '../../src/ecosystems/evm/domains/quotes/quote-estimate';
 
 const request: PreviewRequest = {
   chainId: 56,

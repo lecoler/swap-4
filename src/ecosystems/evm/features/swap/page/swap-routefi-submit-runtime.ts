@@ -1,7 +1,7 @@
 import type { OnchainSubmitDependencies, SubmittedTradeSnapshot } from './swap-onchain-submit-runtime';
 import { runOnchainSubmitRuntime } from './swap-onchain-submit-runtime';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
-import { buildRouteFiRouteCacheContext, claimRouteFiRoute } from '../quote/routefi-route-cache';
+import { buildRouteFiRouteCacheContext, claimRouteFiRoute } from '../../../domains/quotes/cache/routefi-route-cache';
 import { toSourceQuoteSide } from './swap-quote-status-helpers';
 import {
   findPendingRouteFiApproval,

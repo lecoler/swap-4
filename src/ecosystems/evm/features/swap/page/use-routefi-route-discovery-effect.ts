@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useRef } from 'preact/hooks';
 import type { QuoteRequestContext } from '../../../domains/quotes/quote-source';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
@@ -15,15 +16,7 @@ export interface RouteFiRouteDiscoveryEffectInput {
   onRouteChanged: () => void;
 }
 
-let runtimePromise: Promise<typeof import('./routefi-route-discovery-runtime')> | undefined;
-
-export function preloadRouteFiRouteDiscoveryRuntime() {
-  runtimePromise ??= import('./routefi-route-discovery-runtime').catch((error) => {
-    runtimePromise = undefined;
-    throw error;
-  });
-  return runtimePromise;
-}
+export const preloadRouteFiRouteDiscoveryRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./routefi-route-discovery-runtime'));
 
 export function useRouteFiRouteDiscoveryEffect(input: RouteFiRouteDiscoveryEffectInput): void {
   const latestInputRef = useRef(input);

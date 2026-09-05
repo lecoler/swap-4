@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import type { QuoteRequestContext } from '../../../domains/quotes/quote-source';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import { useBestRouteDiscoveryEffect } from './use-best-route-discovery-effect';
@@ -14,17 +15,7 @@ export interface BscInternalAggregatorRouteDiscoveryEffectInput {
   onRouteChanged: (requestKey: string) => void;
 }
 
-let runtimePromise: Promise<
-  typeof import('./bsc-internal-aggregator-route-discovery-runtime')
-> | undefined;
-
-export function preloadBscInternalAggregatorRouteDiscoveryRuntime() {
-  runtimePromise ??= import('./bsc-internal-aggregator-route-discovery-runtime').catch((error) => {
-    runtimePromise = undefined;
-    throw error;
-  });
-  return runtimePromise;
-}
+export const preloadBscInternalAggregatorRouteDiscoveryRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./bsc-internal-aggregator-route-discovery-runtime'));
 
 export function useBscInternalAggregatorRouteDiscoveryEffect(
   input: BscInternalAggregatorRouteDiscoveryEffectInput,

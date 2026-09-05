@@ -6,7 +6,7 @@ import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mo
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { RouteFiOnchainRawQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
-import { clearRouteFiRouteCacheForTests } from '../../src/ecosystems/evm/features/swap/quote/routefi-route-cache';
+import { clearRouteFiRouteCacheForTests } from '../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache';
 
 const usdt: Token = {
   chainId: 56,

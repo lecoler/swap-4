@@ -9,7 +9,7 @@ import {
   consumeRouteFiRouteChange,
   requestRouteFiBestRefresh,
   runRouteFiQuoteSingleFlight,
-} from '../quote/routefi-route-cache';
+} from '../../../domains/quotes/cache/routefi-route-cache';
 
 export async function refreshRouteFiBestRoute(input: {
   context: QuoteRequestContext;

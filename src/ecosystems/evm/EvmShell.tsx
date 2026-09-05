@@ -32,10 +32,10 @@ import {
   swapFeatureProfilesForChain,
 } from './feature-gates';
 
-const importSwapPage = () => import('./pages/swap/SwapPage').then((module) => module.SwapPage);
+const importSwapPage = () => import('./features/swap/page/SwapPage').then((module) => module.SwapPage);
 type SwapPageComponent = Awaited<ReturnType<typeof importSwapPage>>;
-type LiquidityPageComponent = typeof import('./pages/liquidity/LiquidityPage').LiquidityPage;
-type TransactionRecordsPageComponent = typeof import('../../shared/pages/TransactionRecordsPage').TransactionRecordsPage;
+type LiquidityPageComponent = typeof import('./features/liquidity/page/LiquidityPage').LiquidityPage;
+type TransactionRecordsPageComponent = typeof import('../../shared/transaction-records/TransactionRecordsPage').TransactionRecordsPage;
 let swapPagePromise: ReturnType<typeof importSwapPage> | undefined;
 let liquidityPagePromise: Promise<LiquidityPageComponent> | undefined;
 let transactionRecordsPagePromise: Promise<TransactionRecordsPageComponent> | undefined;
@@ -55,7 +55,7 @@ const loadSwapPage = () => {
   return swapPagePromise;
 };
 const loadLiquidityPage = () => {
-  liquidityPagePromise ??= import('./pages/liquidity/LiquidityPage')
+  liquidityPagePromise ??= import('./features/liquidity/page/LiquidityPage')
     .then((module) => {
       loadedLiquidityPage = module.LiquidityPage;
       return module.LiquidityPage;
@@ -67,7 +67,7 @@ const loadLiquidityPage = () => {
   return liquidityPagePromise;
 };
 const loadTransactionRecordsPage = () => {
-  transactionRecordsPagePromise ??= import('../../shared/pages/TransactionRecordsPage')
+  transactionRecordsPagePromise ??= import('../../shared/transaction-records/TransactionRecordsPage')
     .then((module) => {
       loadedTransactionRecordsPage = module.TransactionRecordsPage;
       return module.TransactionRecordsPage;

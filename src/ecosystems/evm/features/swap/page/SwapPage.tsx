@@ -1,3 +1,4 @@
+import { useSwapDialog } from '../../../../../shared/hooks/use-swap-dialog';
 import {
   useCallback,
   useEffect,
@@ -32,7 +33,7 @@ import {
   estimateAmountOut,
   isQuoteRateUsable,
   type QuoteRate,
-} from '../quote/quote-estimate';
+} from '../../../domains/quotes/quote-estimate';
 import { resolveQuoteRequestDelay, type QuoteInputBurstState } from '../quote/quote-request-policy';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import {
@@ -198,10 +199,6 @@ import {
 let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
 
 const QUOTE_CRITICAL_WINDOW_TIMEOUT_MS = 12_000;
-
-type TokenDialogState =
-  | { mode: 'select'; side: EditedSide }
-  | { mode: 'manage'; returnSide: EditedSide };
 
 function balanceTokenKey(token: Token): string {
   return `${token.chainId}:${token.address.toLowerCase()}`;
@@ -424,12 +421,18 @@ export function SwapPage(props: SwapPageProps) {
     activeSwapMode,
   ].join(':');
   const [balanceRefreshKey, setBalanceRefreshKey] = useState(0);
-  const [tokenDialogState, setTokenDialogState] = useState<TokenDialogState | null>(null);
-  const selectorSide = tokenDialogState?.mode === 'select' ? tokenDialogState.side : null;
-  const manageOpen = tokenDialogState?.mode === 'manage';
-  const manageReturnSide = tokenDialogState?.mode === 'manage' ? tokenDialogState.returnSide : null;
+  const dialogs = useSwapDialog(props.onBlockingModalChange);
+  const activeDialog = dialogs.active;
+  const selectorSide = activeDialog?.kind === 'select' ? activeDialog.side : null;
+  const manageOpen = activeDialog?.kind === 'manage';
+  const manageReturnSide = activeDialog?.kind === 'manage' ? activeDialog.returnSide : undefined;
+  const tokenDialogOpen = selectorSide !== null || manageOpen;
+  const settingsOpen = activeDialog?.kind === 'settings';
+  const approvalManagementOpen = activeDialog?.kind === 'approvals';
+  const chartOpen = activeDialog?.kind === 'chart';
+  const routeDetailsOpen = activeDialog?.kind === 'route';
+  const riskDialogSide = activeDialog?.kind === 'risk' ? activeDialog.side === 'pay' ? 'in' : 'out' : undefined;
   const tokenSelectionTouchedRef = useRef(false);
-  const clearAmountsAfterSelectionRef = useRef(false);
   const [selectionIntentRevision, setSelectionIntentRevision] = useState(0);
   const [primaryStaticContentReady, setPrimaryStaticContentReady] = useState(false);
   const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
@@ -450,24 +453,9 @@ export function SwapPage(props: SwapPageProps) {
   );
   const [internalModeKind, setInternalModeKind] = useState<InternalPoolKind>();
   const [tokenSelectionReady, setTokenSelectionReady] = useState(false);
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [approvalManagementOpen, setApprovalManagementOpen] = useState(false);
-  const [chartOpen, setChartOpen] = useState(false);
-  const [riskDialogSide, setRiskDialogSide] = useState<'in' | 'out'>();
-  const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
   useEffect(() => {
-    if (!klineEnabled) setChartOpen(false);
-  }, [klineEnabled]);
-  useEffect(() => {
-    if (!riskDetectionEnabled) setRiskDialogSide(undefined);
-  }, [riskDetectionEnabled]);
-  const blockingModalOpen = selectorSide !== null
-    || manageOpen
-    || settingsOpen
-    || approvalManagementOpen
-    || (klineEnabled && chartOpen)
-    || (riskDetectionEnabled && Boolean(riskDialogSide))
-    || routeDetailsOpen;
+    if ((!klineEnabled && chartOpen) || (!riskDetectionEnabled && riskDialogSide)) dialogs.close();
+  }, [klineEnabled, chartOpen, riskDetectionEnabled, riskDialogSide, dialogs.close]);
   const tokenListRevalidateReady = useFirstScreenIdleReady(primaryStaticContentReady);
   const tokenBalancePrefetchReady = useFirstScreenIdleReady(
     primaryStaticContentReady && !quoteCriticalWindowActive,
@@ -521,12 +509,6 @@ export function SwapPage(props: SwapPageProps) {
     account: wallet?.account,
   });
   latestSwapStatusRef.current = status;
-
-  useEffect(() => {
-    props.onBlockingModalChange?.(blockingModalOpen);
-  }, [blockingModalOpen, props.onBlockingModalChange]);
-
-  useEffect(() => () => props.onBlockingModalChange?.(false), [props.onBlockingModalChange]);
 
   useEffect(() => {
     props.onQuoteCriticalWindowChange?.(quoteCriticalWindowActive);
@@ -1246,13 +1228,6 @@ export function SwapPage(props: SwapPageProps) {
   }
 
   useEffect(() => {
-    if (!clearAmountsAfterSelectionRef.current) return;
-    clearAmountsAfterSelectionRef.current = false;
-    setPayAmount('');
-    setReceiveAmount('');
-  }, [selectionIntentRevision]);
-
-  useEffect(() => {
     let ignore = false;
     tokenSelectionTouchedRef.current = false;
     const initialTokens = initialTokenList(chainId);
@@ -1790,7 +1765,7 @@ export function SwapPage(props: SwapPageProps) {
   const preloadTokenSelector = () => {
     const startedAt = __DEV_EVENT_LOG__ ? performance.now() : 0;
     if (__DEV_EVENT_LOG__) {
-      void import('../quote/swap-quote-timing').then((timing) => {
+      void import('../../../domains/quotes/quote-timing').then((timing) => {
         timing.recordSwapQuoteTiming('token-selector:intent', {
           contextKey: timing.buildSwapQuoteTimingContextKey({
             chainId,
@@ -1810,7 +1785,7 @@ export function SwapPage(props: SwapPageProps) {
     ];
     tokenSelectorRuntimePreloadPromise = Promise.all(runtimePromises).then(() => {
       if (__DEV_EVENT_LOG__) {
-        void import('../quote/swap-quote-timing').then((timing) => {
+        void import('../../../domains/quotes/quote-timing').then((timing) => {
           timing.recordSwapQuoteTiming('quote-runtime:ready', {
             contextKey: timing.buildSwapQuoteTimingContextKey({
               chainId,
@@ -1849,7 +1824,6 @@ export function SwapPage(props: SwapPageProps) {
     setPayAmount('');
     setReceiveAmount('');
     setEditedSide('pay');
-    clearAmountsAfterSelectionRef.current = true;
     requestInteractiveSelectionWarmup();
     const scrollToSwap = () => swapAnchorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(scrollToSwap);
@@ -1885,7 +1859,7 @@ export function SwapPage(props: SwapPageProps) {
         || selection.preference === currentInternalInitState?.settlementPreference
       );
     if (unchangedInternalSelection) {
-      setTokenDialogState(null);
+      dialogs.close();
       return;
     }
     if (selection?.preference && currentInternalInitState?.sessionKey) {
@@ -1908,7 +1882,6 @@ export function SwapPage(props: SwapPageProps) {
       setTokenIn(nextPair.first);
       setTokenOut(nextPair.second);
       if (selection.clearAmounts) {
-        clearAmountsAfterSelectionRef.current = true;
         setPayAmount('');
         setReceiveAmount('');
         setEditedSide('pay');
@@ -1918,7 +1891,7 @@ export function SwapPage(props: SwapPageProps) {
         setReceiveAmount(selection.nextReceiveAmount);
       }
     }
-    setTokenDialogState(null);
+    dialogs.close();
     requestInteractiveSelectionWarmup();
   };
 
@@ -2323,11 +2296,11 @@ export function SwapPage(props: SwapPageProps) {
           tokenOutRisk={riskDetectionEnabled ? tokenOutRisk : undefined}
           tokenInRiskLoading={riskDetectionEnabled ? tokenInRiskLoading : undefined}
           tokenOutRiskLoading={riskDetectionEnabled ? tokenOutRiskLoading : undefined}
-          onOpenChart={klineEnabled ? () => setChartOpen(true) : undefined}
+          onOpenChart={klineEnabled ? () => dialogs.open({ kind: 'chart' }) : undefined}
           rankingVisible={rankingVisible}
           onToggleRanking={toggleRanking}
           onOpenHistory={props.onOpenHistory}
-          onOpenRisk={riskDetectionEnabled ? (side) => setRiskDialogSide(side) : undefined}
+          onOpenRisk={riskDetectionEnabled ? (side) => dialogs.open({ kind: 'risk', side: side === 'in' ? 'pay' : 'receive' }) : undefined}
           onPayAmount={(value) => {
             nativeMaxRequestRef.current += 1;
             nativeMaxSnapshotRef.current = '';
@@ -2335,7 +2308,7 @@ export function SwapPage(props: SwapPageProps) {
             clearQuoteBlockingMessage();
             const next = tokenIn ? limitDecimalPlaces(value, tokenIn.decimals) : value;
             if (__DEV_EVENT_LOG__) {
-              void import('../quote/swap-quote-timing').then((timing) => {
+              void import('../../../domains/quotes/quote-timing').then((timing) => {
                 timing.recordSwapQuoteTiming('amount:intent', {
                   contextKey: timing.buildSwapQuoteTimingContextKey({
                     chainId,
@@ -2360,7 +2333,7 @@ export function SwapPage(props: SwapPageProps) {
             clearQuoteBlockingMessage();
             const next = tokenOut ? limitDecimalPlaces(value, tokenOut.decimals) : value;
             if (__DEV_EVENT_LOG__) {
-              void import('../quote/swap-quote-timing').then((timing) => {
+              void import('../../../domains/quotes/quote-timing').then((timing) => {
                 timing.recordSwapQuoteTiming('amount:intent', {
                   contextKey: timing.buildSwapQuoteTimingContextKey({
                     chainId,
@@ -2377,12 +2350,12 @@ export function SwapPage(props: SwapPageProps) {
             applyLocalEstimate('receive', next);
           }}
           onReceiveInputIssue={setReceiveAmountInputIssue}
-          onSelectPayToken={() => setTokenDialogState({ mode: 'select', side: 'pay' })}
-          onSelectReceiveToken={() => setTokenDialogState({ mode: 'select', side: 'receive' })}
+          onSelectPayToken={() => dialogs.open({ kind: 'select', side: 'pay' })}
+          onSelectReceiveToken={() => dialogs.open({ kind: 'select', side: 'receive' })}
           onAmountIntent={preloadAmountInputRuntime}
           onTokenSelectorIntent={preloadTokenSelector}
           onSwitchTokens={switchTokens}
-          onSettings={() => setSettingsOpen(true)}
+          onSettings={() => dialogs.open({ kind: 'settings' })}
           onQuickAmount={quickAmount}
           onSubmit={() => void submit('swap')}
           onResetApproval={() => void submit('resetApproval')}
@@ -2416,8 +2389,8 @@ export function SwapPage(props: SwapPageProps) {
                 internalDetails={displayQuoteResult?.internalDetails}
                 taxDetails={handlerTaxDetails}
                 taxLoading={handlerTaxLoading}
-                onEditSlippage={() => setSettingsOpen(true)}
-                onOpenRouteDetails={routeDetailsRoute ? () => setRouteDetailsOpen(true) : undefined}
+                onEditSlippage={() => dialogs.open({ kind: 'settings' })}
+                onOpenRouteDetails={routeDetailsRoute ? () => dialogs.open({ kind: 'route' }) : undefined}
               />
             ) : null
           }
@@ -2436,14 +2409,14 @@ export function SwapPage(props: SwapPageProps) {
         ) : null}
       </section>
       <TokenDialogShell
-        open={tokenDialogState !== null}
+        open={tokenDialogOpen}
         mode={manageOpen ? 'manage' : 'select'}
         title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
         loading={manageOpen ? !ManageTokensDialog : !TokenSelector}
         managedTokenCount={customTokens.length}
-        onClose={() => setTokenDialogState(null)}
-        onManage={selectorSide ? () => setTokenDialogState({ mode: 'manage', returnSide: selectorSide }) : undefined}
-        onBack={manageReturnSide ? () => setTokenDialogState({ mode: 'select', side: manageReturnSide }) : undefined}
+        onClose={dialogs.close}
+        onManage={selectorSide ? () => dialogs.open({ kind: 'manage', returnSide: selectorSide }) : undefined}
+        onBack={manageReturnSide ? () => dialogs.open({ kind: 'select', side: manageReturnSide }) : undefined}
         onClear={clearTokens}
       >
         {selectorSide && TokenSelector ? (
@@ -2456,10 +2429,10 @@ export function SwapPage(props: SwapPageProps) {
             selectedToken={selectorSide === 'pay' ? tokenIn : tokenOut}
             tokens={tokens}
             pairTokens={internalModePairTokens}
-            onClose={() => setTokenDialogState(null)}
+            onClose={dialogs.close}
             onSelect={selectToken}
             onImportToken={importToken}
-            onManage={() => setTokenDialogState({ mode: 'manage', returnSide: selectorSide })}
+            onManage={() => dialogs.open({ kind: 'manage', returnSide: selectorSide })}
           />
         ) : null}
         {manageOpen && ManageTokensDialog ? (
@@ -2467,8 +2440,8 @@ export function SwapPage(props: SwapPageProps) {
             embedded
             open
             tokens={customTokens}
-            onClose={() => setTokenDialogState(null)}
-            onBack={manageReturnSide ? () => setTokenDialogState({ mode: 'select', side: manageReturnSide }) : undefined}
+            onClose={dialogs.close}
+            onBack={manageReturnSide ? () => dialogs.open({ kind: 'select', side: manageReturnSide }) : undefined}
             onRemove={removeToken}
             onClear={clearTokens}
           />
@@ -2492,7 +2465,7 @@ export function SwapPage(props: SwapPageProps) {
           preciseApprovalEnabled={approvalMode === 'exact'}
           preciseApprovalDisabled={approvalModeControlsDisabled}
           approvalManagementDisabled={!wallet}
-          onClose={() => setSettingsOpen(false)}
+          onClose={dialogs.close}
           onThemeChange={props.onThemeChange ?? (() => undefined)}
           onSlippage={updateManualSlippageBps}
           onAutoSlippageChange={updateAutoSlippageEnabled}
@@ -2522,8 +2495,7 @@ export function SwapPage(props: SwapPageProps) {
           }}
           onOpenApprovalManagement={() => {
             if (!wallet) return;
-            setSettingsOpen(false);
-            setApprovalManagementOpen(true);
+            dialogs.open({ kind: 'approvals' });
           }}
         />
       ) : null}
@@ -2533,10 +2505,9 @@ export function SwapPage(props: SwapPageProps) {
           chainId={chainId}
           wallet={wallet}
           gasOverrides={gasSettings.gasPriceWei ? { gasPrice: gasSettings.gasPriceWei } : undefined}
-          onClose={() => setApprovalManagementOpen(false)}
+          onClose={dialogs.close}
           onBack={() => {
-            setApprovalManagementOpen(false);
-            setSettingsOpen(true);
+            dialogs.open({ kind: 'settings' });
           }}
           onTradeRecorded={props.onTradeRecorded}
         />
@@ -2547,7 +2518,7 @@ export function SwapPage(props: SwapPageProps) {
           chainId={chainId}
           tokenIn={tokenIn}
           tokenOut={tokenOut}
-          onClose={() => setChartOpen(false)}
+          onClose={dialogs.close}
         />
       ) : null}
       {TokenRiskDialog ? (
@@ -2556,7 +2527,7 @@ export function SwapPage(props: SwapPageProps) {
           token={riskDialogSide === 'in' ? tokenIn : tokenOut}
           risk={riskDialogSide === 'in' ? tokenInRisk : tokenOutRisk}
           loading={riskDialogSide === 'in' ? tokenInRiskLoading : tokenOutRiskLoading}
-          onClose={() => setRiskDialogSide(undefined)}
+          onClose={dialogs.close}
         />
       ) : null}
       {OnchainAdvancedRouteDialog && routeDetailsRoute ? (
@@ -2567,7 +2538,7 @@ export function SwapPage(props: SwapPageProps) {
           tokens={tokens}
           tokenIn={tokenIn}
           tokenOut={tokenOut}
-          onClose={() => setRouteDetailsOpen(false)}
+          onClose={dialogs.close}
         />
       ) : null}
     </>

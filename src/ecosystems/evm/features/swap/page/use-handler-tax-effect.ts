@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { getChainRefreshIntervalMs } from '../../../config/chains';
@@ -15,15 +16,7 @@ import {
   isUnifiedOnchainSwapMode,
 } from '../orchestration/local-selection';
 
-let handlerTaxRuntimePromise: Promise<typeof import('./handler-tax-runtime')> | undefined;
-
-function loadHandlerTaxRuntime() {
-  handlerTaxRuntimePromise ??= import('./handler-tax-runtime').catch((error) => {
-    handlerTaxRuntimePromise = undefined;
-    throw error;
-  });
-  return handlerTaxRuntimePromise;
-}
+const loadHandlerTaxRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./handler-tax-runtime'));
 
 function failedHandlerTaxResult(): HandlerTaxResult {
   return {

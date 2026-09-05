@@ -13,5 +13,5 @@ export function isUnifiedSwapChain(chainId: number): boolean {
 }
 
 export function isUnifiedSwapRuntime(chainId: number): boolean {
-  return import.meta.env.MODE !== 'test' && isUnifiedSwapChain(chainId);
+  return isUnifiedSwapChain(chainId);
 }

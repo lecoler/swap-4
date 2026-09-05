@@ -10,13 +10,13 @@ import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain
 import type { Address, FeeMode, Token } from '../../../domains/routefi/types';
 import { resolveSeedAmount } from '../core/seed-amount';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
-import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
+import { buildQuoteRate, type QuoteRate } from '../../../domains/quotes/quote-estimate';
 import { buildQuoteRateCacheKey, getCachedQuoteRate, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import {
   buildRouteFiBestRefreshAmountKey,
   buildRouteFiRouteCacheContext,
   requestRouteFiBestRefresh,
-} from '../quote/routefi-route-cache';
+} from '../../../domains/quotes/cache/routefi-route-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 
 export interface RouteFiSelectionPreparationInput {

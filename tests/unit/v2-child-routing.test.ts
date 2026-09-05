@@ -1,3 +1,4 @@
+import '../fixtures/legacy-evm-engine';
 import { describe, expect, it } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import { resolveV2ExecutionSlippageBps } from '../../src/ecosystems/evm/domains/quotes/v2-child/v2-child-types';
@@ -9,7 +10,7 @@ import {
 import {
   buildV2ChildRouteCacheKey,
   type V2ChildRouteCacheContext,
-} from '../../src/ecosystems/evm/features/swap/quote/v2-child-route-cache';
+} from '../../src/ecosystems/evm/domains/quotes/cache/v2-child-route-cache';
 
 const common: Token = {
   chainId: 56,

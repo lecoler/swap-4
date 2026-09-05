@@ -1,3 +1,4 @@
+import '../fixtures/legacy-evm-engine';
 import { decodeFunctionData, encodeFunctionResult } from 'viem';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getHandlerAddress } from '../../src/ecosystems/evm/domains/handler/handler-config';

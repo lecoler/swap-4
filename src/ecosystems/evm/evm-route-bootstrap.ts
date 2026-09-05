@@ -1,21 +1,18 @@
+import { createLazyModuleLoader } from '../../shared/async/lazy-module';
 import type { EvmFeatureProfileKey } from './config/chain-feature-profiles';
 import {
   LIQUIDITY_FEATURE_PROFILES,
   swapFeatureProfilesForChain,
 } from './feature-gates';
 
-type SwapPageComponent = typeof import('./pages/swap/SwapPage').SwapPage;
-type LiquidityPageComponent = typeof import('./pages/liquidity/LiquidityPage').LiquidityPage;
-type TransactionRecordsPageComponent = typeof import('../../shared/pages/TransactionRecordsPage').TransactionRecordsPage;
+type SwapPageComponent = typeof import('./features/swap/page/SwapPage').SwapPage;
+type LiquidityPageComponent = typeof import('./features/liquidity/page/LiquidityPage').LiquidityPage;
+type TransactionRecordsPageComponent = typeof import('../../shared/transaction-records/TransactionRecordsPage').TransactionRecordsPage;
 
 export type EvmRoutePreloadResult =
   | { id: 'swap'; component: SwapPageComponent }
   | { id: 'liquidity'; component: LiquidityPageComponent }
   | { id: 'transactions'; component: TransactionRecordsPageComponent };
-
-let swapPagePromise: Promise<SwapPageComponent> | undefined;
-let liquidityPagePromise: Promise<LiquidityPageComponent> | undefined;
-let transactionRecordsPagePromise: Promise<TransactionRecordsPageComponent> | undefined;
 
 function initialRouteId(pathname: string): EvmRoutePreloadResult['id'] {
   const normalized = pathname.replace(/\/+$/, '') || '/swap';
@@ -24,35 +21,14 @@ function initialRouteId(pathname: string): EvmRoutePreloadResult['id'] {
   return 'swap';
 }
 
-function loadSwapPage() {
-  swapPagePromise ??= import('./pages/swap/SwapPage')
-    .then((module) => module.SwapPage)
-    .catch((error) => {
-      swapPagePromise = undefined;
-      throw error;
-    });
-  return swapPagePromise;
-}
+const loadSwapPage = /* @__PURE__ */ createLazyModuleLoader(() => import('./features/swap/page/SwapPage')
+    .then((module) => module.SwapPage));
 
-function loadLiquidityPage() {
-  liquidityPagePromise ??= import('./pages/liquidity/LiquidityPage')
-    .then((module) => module.LiquidityPage)
-    .catch((error) => {
-      liquidityPagePromise = undefined;
-      throw error;
-    });
-  return liquidityPagePromise;
-}
+const loadLiquidityPage = /* @__PURE__ */ createLazyModuleLoader(() => import('./features/liquidity/page/LiquidityPage')
+    .then((module) => module.LiquidityPage));
 
-function loadTransactionRecordsPage() {
-  transactionRecordsPagePromise ??= import('../../shared/pages/TransactionRecordsPage')
-    .then((module) => module.TransactionRecordsPage)
-    .catch((error) => {
-      transactionRecordsPagePromise = undefined;
-      throw error;
-    });
-  return transactionRecordsPagePromise;
-}
+const loadTransactionRecordsPage = /* @__PURE__ */ createLazyModuleLoader(() => import('../../shared/transaction-records/TransactionRecordsPage')
+    .then((module) => module.TransactionRecordsPage));
 
 async function loadFeatureProfiles(
   initialChainId: number | undefined,

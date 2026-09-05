@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../async/lazy-module';
 import { useRef, useState } from 'preact/hooks';
 import { t } from '../i18n';
 import { loadSiteVersion } from '../release/site-version';
@@ -56,17 +57,9 @@ function resolveNodeSpeed(status: SiteFooterNodeStatus): ResolvedNodeSpeed {
 }
 
 type TooltipComponent = typeof import('./Tooltip').Tooltip;
-let tooltipComponentPromise: Promise<TooltipComponent> | undefined;
 
-function loadTooltipComponent(): Promise<TooltipComponent> {
-  tooltipComponentPromise ??= import('./Tooltip')
-    .then((module) => module.Tooltip)
-    .catch((error) => {
-      tooltipComponentPromise = undefined;
-      throw error;
-    });
-  return tooltipComponentPromise;
-}
+const loadTooltipComponent = /* @__PURE__ */ createLazyModuleLoader((): Promise<TooltipComponent> => import('./Tooltip')
+    .then((module) => module.Tooltip));
 
 function CommunityIcon(props: CommunityLink) {
   const className = `site-footer-community-icon ${props.iconClassName ?? ''}`;

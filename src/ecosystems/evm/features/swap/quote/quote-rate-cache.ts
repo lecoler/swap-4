@@ -1,5 +1,5 @@
 import type { PreviewRequest } from '../../../domains/routefi/types';
-import type { QuoteRate } from './quote-estimate';
+import type { QuoteRate } from '../../../domains/quotes/quote-estimate';
 
 export const QUOTE_RATE_CACHE_MAX_ENTRIES = 64;
 

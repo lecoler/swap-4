@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   isUnifiedCacheTimestampFresh,
   selectUnifiedCacheDeletionIds,
-} from '../../src/ecosystems/evm/features/swap/quote/unified-cache-retention';
+} from '../../src/ecosystems/evm/domains/quotes/cache/unified-cache-retention';
 
 describe('Unified IndexedDB cache retention', () => {
   it('removes expired and malformed records', () => {

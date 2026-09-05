@@ -1,4 +1,4 @@
-import type { Address } from '../../../domains/routefi/types';
+import type { Address } from '../../routefi/types';
 import {
   getSwapCacheDatabase,
   idbRequestResult,

@@ -12,7 +12,7 @@ import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wa
 import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
 import { storeChainId } from '../../src/ecosystems/evm/chain-persistence';
 
-vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
+vi.mock('../../src/ecosystems/evm/features/swap/page/SwapPage', () => ({
   SwapPage: (props: { onPrimaryStaticContentReady?: () => void }) => (
     <section aria-label="swap-page">
       <button type="button" onClick={props.onPrimaryStaticContentReady}>mark-primary-static-ready</button>
@@ -20,7 +20,7 @@ vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
   ),
 }));
 
-vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
+vi.mock('../../src/shared/transaction-records/TransactionRecordsPage', () => ({
   TransactionRecordsPage: (props: { chainId: number; walletAddress?: string; onConnectWallet: () => void }) => (
     <section
       role="region"

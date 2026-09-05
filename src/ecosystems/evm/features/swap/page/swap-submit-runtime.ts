@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import type { TradeRecord } from '../../../domains/history/trade-history';
@@ -24,7 +25,7 @@ import type { SwapStatus } from '../tx/swap-status';
 import type { EditedSide } from '../core/quote-mode';
 import { quoteSideFromEditedSide, resolveOnchainQuoteFeeModePolicy } from '../core/quote-mode';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
-import { buildQuoteRate, type QuoteRate } from '../quote/quote-estimate';
+import { buildQuoteRate, type QuoteRate } from '../../../domains/quotes/quote-estimate';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
@@ -75,24 +76,9 @@ function isBscInternalAggregatorExecutionRefreshError(error: unknown): boolean {
   ].includes(error.message);
 }
 
-let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
-let tradeExecutionPriceRuntimePromise: Promise<typeof import('./trade-execution-price-runtime')> | undefined;
+const loadFinalQuoteRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./swap-final-quote-runtime'));
 
-function loadFinalQuoteRuntime() {
-  finalQuoteRuntimePromise ??= import('./swap-final-quote-runtime').catch((error) => {
-    finalQuoteRuntimePromise = undefined;
-    throw error;
-  });
-  return finalQuoteRuntimePromise;
-}
-
-function loadTradeExecutionPriceRuntime() {
-  tradeExecutionPriceRuntimePromise ??= import('./trade-execution-price-runtime').catch((error) => {
-    tradeExecutionPriceRuntimePromise = undefined;
-    throw error;
-  });
-  return tradeExecutionPriceRuntimePromise;
-}
+const loadTradeExecutionPriceRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./trade-execution-price-runtime'));
 
 export interface UseSwapSubmitInput {
   activeSwapMode: SwapMode;

@@ -1,8 +1,8 @@
 import type {
   BscInternalAggregatorIntent,
   BscInternalAggregatorRoute,
-} from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
-import { buildBscInternalAggregatorIntentKey } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-intent';
+} from '../internal/aggregator/bsc-internal-aggregator-types';
+import { buildBscInternalAggregatorIntentKey } from '../internal/aggregator/bsc-internal-aggregator-intent';
 import {
   clearSwapCacheDatabaseConnectionForTests,
   getSwapCacheDatabase,

@@ -5,7 +5,7 @@ import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wa
 
 const liquidityModuleLoad = vi.hoisted(() => vi.fn());
 
-vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
+vi.mock('../../src/ecosystems/evm/features/swap/page/SwapPage', () => ({
   SwapPage: () => <section aria-label="swap-page" />,
 }));
 

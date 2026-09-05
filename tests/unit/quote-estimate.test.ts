@@ -6,7 +6,7 @@ import {
   estimateAmountOut,
   isQuoteRateUsable,
   QUOTE_RATE_TTL_MS,
-} from '../../src/ecosystems/evm/features/swap/quote/quote-estimate';
+} from '../../src/ecosystems/evm/domains/quotes/quote-estimate';
 
 const exactInputRequest: PreviewRequest = {
   chainId: 56,

@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../async/lazy-module';
 import type { ComponentChildren } from 'preact';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import { HelpCircleIcon } from './HelpCircleIcon';
@@ -16,17 +17,9 @@ interface TooltipProps {
 
 let tooltipIdSeed = 0;
 type TooltipPortalRenderer = typeof import('./tooltip-portal').renderTooltipPortal;
-let tooltipPortalRendererPromise: Promise<TooltipPortalRenderer> | undefined;
 
-function loadTooltipPortalRenderer(): Promise<TooltipPortalRenderer> {
-  tooltipPortalRendererPromise ??= import('./tooltip-portal')
-    .then((module) => module.renderTooltipPortal)
-    .catch((error) => {
-      tooltipPortalRendererPromise = undefined;
-      throw error;
-    });
-  return tooltipPortalRendererPromise;
-}
+const loadTooltipPortalRenderer = /* @__PURE__ */ createLazyModuleLoader((): Promise<TooltipPortalRenderer> => import('./tooltip-portal')
+    .then((module) => module.renderTooltipPortal));
 
 type TooltipPlacement = 'top' | 'bottom';
 export type TooltipPreferredPlacement =

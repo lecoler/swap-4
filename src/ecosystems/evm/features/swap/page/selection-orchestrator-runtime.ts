@@ -15,11 +15,11 @@ import {
   type SwapMode,
 } from '../orchestration/swap-mode-orchestrator';
 import type { SelectionOrchestratorResult } from '../orchestration/selection-orchestrator-types';
-import type { QuoteRate } from '../quote/quote-estimate';
+import type { QuoteRate } from '../../../domains/quotes/quote-estimate';
 import {
   buildSwapQuoteTimingContextKey,
   recordSwapQuoteTiming,
-} from '../quote/swap-quote-timing';
+} from '../../../domains/quotes/quote-timing';
 import type { SelectionDisplayRateInput } from './selection-display-rate';
 import type { InternalModeInitState } from './swap-page-types';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';

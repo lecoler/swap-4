@@ -2,12 +2,12 @@ import { getChain } from '../../../config/chains';
 import type { QuoteRequestContext, QuoteSide } from '../../../domains/quotes/quote-source';
 import type { Address, Token } from '../../../domains/routefi/types';
 import { resolveRouteFiQuoteFeeModePolicy } from '../core/quote-mode';
-import type { QuoteRate } from '../quote/quote-estimate';
+import type { QuoteRate } from '../../../domains/quotes/quote-estimate';
 import {
   buildQuoteRateFromRouteFiRouteEntry,
   buildRouteFiRouteCacheContext,
   getRouteFiDisplayRateCacheEntry,
-} from '../quote/routefi-route-cache';
+} from '../../../domains/quotes/cache/routefi-route-cache';
 
 interface SelectionDisplayRateContextInput {
   chainId: number;

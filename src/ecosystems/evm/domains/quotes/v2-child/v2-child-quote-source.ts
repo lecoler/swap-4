@@ -27,7 +27,7 @@ import {
   getV2ChildRouteCacheEntry,
   setV2ChildRouteCacheEntry,
   type V2ChildRouteCacheContext,
-} from '../../../features/swap/quote/v2-child-route-cache';
+} from '../cache/v2-child-route-cache';
 
 const BEST_ROUTE_REFRESH_MS = 30_000;
 const BPS_DENOMINATOR = 10_000n;

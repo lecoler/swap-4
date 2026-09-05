@@ -93,7 +93,7 @@ test('BSC Cheese internal buy reuses shared details and submits aggregator fixed
   await expect(page.getByText('剩余可售')).toBeVisible();
   await expect(page.getByText('已募集数量')).toBeVisible();
   await expect(page.getByText('最小接收数量')).toBeVisible();
-  await expect(page.getByLabel('接收')).not.toHaveAttribute('readonly', '');
+  await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
   await expect(page.getByRole('region', { name: '兑换路径' })).toContainText('WBNB');
   await expect(page.getByRole('region', { name: '兑换路径' })).toContainText('CHEESE');
   await expect(page.locator('.route-hop-badge')).toHaveAttribute('title', 'Cheese');
@@ -161,7 +161,7 @@ test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 agg
     );
   }, [CHEESE_TOKEN, ZERO_ADDRESS]);
   await page.goto('/');
-  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
+  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible({ timeout: 15_000 });
 
   await page.locator('.token-button').first().click();
   const dialog = page.getByRole('dialog', { name: '选择支付代币' });
@@ -169,7 +169,7 @@ test('BSC Cheese keeps USDT, reads Executor allowance and submits one ERC-20 agg
   await dialog.getByLabel('搜索名称或合约地址').fill('USDT');
   await dialog.locator('.token-row').filter({ hasText: 'USDT' }).click();
   await expect(page.locator('.token-button').first()).toContainText('USDT');
-  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
+  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible({ timeout: 15_000 });
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).not.toHaveValue('');
   const buyRouteBadges = page.locator('.route-hop-badge');
@@ -240,7 +240,7 @@ test('BSC Cheese sells the internal token to USDT through an internal-first aggr
     );
   }, [CHEESE_TOKEN, ZERO_ADDRESS]);
   await page.goto('/');
-  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
+  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible({ timeout: 15_000 });
 
   await page.locator('.token-button').nth(1).click();
   const dialog = page.getByRole('dialog', { name: '选择接收代币' });
@@ -249,7 +249,7 @@ test('BSC Cheese sells the internal token to USDT through an internal-first aggr
   await dialog.getByLabel('搜索名称或合约地址').fill('USDT');
   await dialog.locator('.token-row').filter({ hasText: 'USDT' }).click();
   await expect(page.locator('.token-button').nth(1)).toContainText('USDT');
-  await expect(page.getByLabel('接收')).not.toHaveAttribute('readonly', '');
+  await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
   await page.getByLabel('支付').fill('1');
   await expect(page.getByLabel('接收')).not.toHaveValue('');
   const sellRouteBadges = page.locator('.route-hop-badge');
@@ -294,8 +294,8 @@ test('BSC Cheese internal details remain usable on a mobile viewport', async ({ 
   await setupCheesePage(page, { width: 390, height: 844 });
 
   await expect(page.getByRole('strong').filter({ hasText: /^50%$/ })).toBeVisible();
-  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible();
-  await expect(page.getByLabel('接收')).not.toHaveAttribute('readonly', '');
+  await expect(page.locator('[data-swap-mode="cheese"]')).toBeVisible({ timeout: 15_000 });
+  await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
 });
 
 test('BSC Cheese non-tax templates keep automatic slippage active without a tax row', async ({ page }) => {

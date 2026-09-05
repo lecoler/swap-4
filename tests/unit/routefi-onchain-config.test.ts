@@ -1,3 +1,4 @@
+import '../fixtures/legacy-evm-engine';
 import { describe, expect, it } from 'vitest';
 import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';

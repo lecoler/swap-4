@@ -1,3 +1,4 @@
+import '../fixtures/legacy-evm-engine';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { useSwapSubmit } from '../../src/ecosystems/evm/features/swap/page/use-swap-submit';

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 import { t } from '../../i18n';
 import { LoadingInline } from '../LoadingInline';
 import { TokenAvatarView } from '../TokenAvatarView';
@@ -22,6 +22,10 @@ function amountInputClass(value: string): string {
 }
 
 export function TokenAmountField(props: TokenAmountFieldViewProps) {
+  const pendingInput = useRef<{ value: string; amount: string; tokenId?: string; decimals?: number }>();
+  if (props.readonly || pendingInput.current?.amount !== props.amount || pendingInput.current?.tokenId !== props.token?.id || pendingInput.current?.decimals !== props.token?.decimals) {
+    pendingInput.current = undefined;
+  }
   const [inputIssueText, setInputIssueText] = useState('');
   const inputIssue = Boolean(inputIssueText);
   const showFooter = Boolean(props.usdText || props.priceImpactText || props.risk || inputIssue);
@@ -59,13 +63,15 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           autoCapitalize="off"
           spellcheck={false}
           readOnly={props.readonly}
-          value={props.amount}
+          value={pendingInput.current?.value ?? props.amount}
           onFocus={props.onAmountIntent}
           onPointerDown={props.onAmountIntent}
           onInput={(event) => {
             if (props.readonly) return;
             const input = event.currentTarget;
             const attemptedValue = input.value;
+            const draft = { value: attemptedValue, amount: props.amount, tokenId: props.token?.id, decimals: props.token?.decimals };
+            pendingInput.current = draft;
             const tokenDecimals = props.token?.decimals ?? 18;
             const applyDraft = (runtime: AmountInputRuntime) => runtime.applyDecimalInputDraft(
               input,
@@ -77,10 +83,14 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
               t,
               props.onIssue,
             );
-            if (amountInputRuntime) applyDraft(amountInputRuntime);
-            else void import('../../amount-input').then((runtime) => {
+            if (amountInputRuntime) {
+              pendingInput.current = undefined;
+              applyDraft(amountInputRuntime);
+            } else void import('../../amount-input').then((runtime) => {
               amountInputRuntime = runtime;
-              if (input.value === attemptedValue) applyDraft(runtime);
+              if (pendingInput.current !== draft || !input.isConnected) return;
+              pendingInput.current = undefined;
+              applyDraft(runtime);
             });
           }}
           aria-label={props.label}

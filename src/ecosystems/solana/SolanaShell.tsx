@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../shared/async/lazy-module';
 import type { Connection } from '@solana/web3.js';
 import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -51,30 +52,15 @@ const loadTradeHistoryDialogView = () =>
   import('../../shared/components/TradeHistoryDialogView').then((module) => module.TradeHistoryDialogView);
 const loadTxToastView = () => import('../../shared/components/TxToastView').then((module) => module.TxToastView);
 const loadTransactionRecordsPage = () =>
-  import('../../shared/pages/TransactionRecordsPage').then((module) => module.TransactionRecordsPage);
+  import('../../shared/transaction-records/TransactionRecordsPage').then((module) => module.TransactionRecordsPage);
 const loadSiteFooter = () => import('../../shared/components/SiteFooter').then((module) => module.SiteFooter);
 const loadAnnouncementControllerHost = () => import('../../shared/announcements/use-announcement-controller')
   .then((module) => module.Host);
-let solanaConnectionPromise: Promise<Connection> | undefined;
-let solanaTradeHistoryRuntimePromise: Promise<typeof import('./domains/trade-history')> | undefined;
 
-function loadSolanaConnection(): Promise<Connection> {
-  solanaConnectionPromise ??= loadSolanaSdkModule(() => import('./domains/client'))
-    .then((module) => module.createSolanaConnection())
-    .catch((error) => {
-      solanaConnectionPromise = undefined;
-      throw error;
-    });
-  return solanaConnectionPromise;
-}
+const loadSolanaConnection = /* @__PURE__ */ createLazyModuleLoader((): Promise<Connection> => loadSolanaSdkModule(() => import('./domains/client'))
+    .then((module) => module.createSolanaConnection()));
 
-function loadSolanaTradeHistoryRuntime(): Promise<typeof import('./domains/trade-history')> {
-  solanaTradeHistoryRuntimePromise ??= import('./domains/trade-history').catch((error) => {
-    solanaTradeHistoryRuntimePromise = undefined;
-    throw error;
-  });
-  return solanaTradeHistoryRuntimePromise;
-}
+const loadSolanaTradeHistoryRuntime = /* @__PURE__ */ createLazyModuleLoader((): Promise<typeof import('./domains/trade-history')> => import('./domains/trade-history'));
 
 function solanaExplorerTxUrl(signature: string): string {
   return `${SOLANA_EXPLORER_URL}/tx/${signature}`;
@@ -96,15 +82,15 @@ function solanaWalletIconSrc(id: SolanaWalletProviderInfo['id']): string {
 
 export function SolanaShell(props: SolanaShellProps) {
   const [activeRoute, setActiveRoute] = useState<AppRoute>(() => solanaRouteFromLocation(window.location.pathname));
-  const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
+  const [locale, setLocaleState] = useState<Locale>(getStoredLocale);
   const [, setLocaleRevision] = useState(0);
-  const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
+  const [themeMode, setThemeMode] = useState<ThemeMode>(getStoredTheme);
   const [networkOpen, setNetworkOpen] = useState(false);
   const [walletOpen, setWalletOpen] = useState(false);
   const [walletDetailsOpen, setWalletDetailsOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
   const [wallet, setWallet] = useState<ConnectedSolanaWallet>();
-  const [providers, setProviders] = useState<SolanaWalletProviderInfo[]>(() => detectSolanaProviders());
+  const [providers, setProviders] = useState<SolanaWalletProviderInfo[]>(detectSolanaProviders);
   const [txNotifications, setTxNotifications] = useState<TxNotificationView[]>([]);
   const [tradeRecords, setTradeRecords] = useState<SolanaTradeRecord[]>([]);
   const [primaryStaticContentReady, setPrimaryStaticContentReady] = useState(false);

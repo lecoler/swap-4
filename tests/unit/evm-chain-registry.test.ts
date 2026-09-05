@@ -456,7 +456,7 @@ describe('lazy typed EVM chain registry', () => {
       '/domains/routefi/onchain/submit-precheck.ts',
       '/domains/routefi/onchain/batch-submit.ts',
       '/domains/routefi/onchain/submit-tracking.ts',
-      '/features/swap/quote/routefi-route-cache.ts',
+      '/domains/quotes/cache/routefi-route-cache.ts',
     ];
 
     for (const entry of entries) {

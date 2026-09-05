@@ -75,6 +75,7 @@ test('BSC FourMeme keeps a common token and submits one native aggregator fixed-
 
   await page.getByLabel('支付').fill('0.001');
   await expect(page.getByLabel('接收')).toHaveValue('100.8');
+  await expect(page.getByLabel('支付')).toHaveValue('0.001');
 
   await connectMockWallet(page);
   await expect(page.locator('.swap-cta')).toBeEnabled();

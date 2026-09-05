@@ -12,7 +12,7 @@ vi.mock('../../src/ecosystems/evm/config/chain-feature-profiles', () => ({
   loadEvmChainFeatureProfiles: bootstrapMocks.loadFeatureProfiles,
 }));
 
-vi.mock('../../src/ecosystems/evm/pages/swap/SwapPage', () => ({
+vi.mock('../../src/ecosystems/evm/features/swap/page/SwapPage', () => ({
   SwapPage: bootstrapMocks.SwapPage,
 }));
 
@@ -20,7 +20,7 @@ vi.mock('../../src/ecosystems/evm/features/liquidity/page/LiquidityPage', () => 
   LiquidityPage: bootstrapMocks.LiquidityPage,
 }));
 
-vi.mock('../../src/shared/pages/TransactionRecordsPage', () => ({
+vi.mock('../../src/shared/transaction-records/TransactionRecordsPage', () => ({
   TransactionRecordsPage: bootstrapMocks.TransactionRecordsPage,
 }));
 
@@ -43,7 +43,7 @@ describe('EVM route bootstrap', () => {
     expect(bootstrapMocks.loadFeatureProfiles).toHaveBeenCalledWith(56, [
       'tokens',
       'gas',
-      'routeFi',
+      'unified',
       'handlerProfile',
     ]);
   });

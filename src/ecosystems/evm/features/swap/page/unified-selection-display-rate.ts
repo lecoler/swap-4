@@ -2,7 +2,7 @@ import type { QuoteSide } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/routefi/types';
 import { getUnifiedRate } from '../../../domains/unified/core/rate-cache';
 import { BSC_UNIFIED_V7_PROFILE } from '../../../domains/unified/chains/bsc/profile';
-import type { QuoteRate } from '../quote/quote-estimate';
+import type { QuoteRate } from '../../../domains/quotes/quote-estimate';
 
 export interface UnifiedSelectionDisplayRateInput {
   chainId: number;

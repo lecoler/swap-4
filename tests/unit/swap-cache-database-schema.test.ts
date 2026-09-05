@@ -8,7 +8,7 @@ import {
   SWAP_CACHE_UNIFIED_ROUTES_STORE,
   SWAP_CACHE_UNIFIED_SIMULATOR_EVIDENCE_STORE,
   SWAP_CACHE_V2_CHILD_STORE,
-} from '../../src/ecosystems/evm/features/swap/quote/swap-cache-database';
+} from '../../src/ecosystems/evm/domains/quotes/cache/swap-cache-database';
 
 describe('Swap Route cache 数据库 schema', () => {
   it('向前升级到 v3，保留既有 store 并隔离 Unified 多链缓存', () => {

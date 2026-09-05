@@ -26,8 +26,8 @@ vi.mock('../../src/ecosystems/evm/domains/quotes/routefi-onchain-quote-source', 
   };
 });
 
-vi.mock('../../src/ecosystems/evm/features/swap/quote/routefi-route-cache', async (importOriginal) => {
-  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/features/swap/quote/routefi-route-cache')>();
+vi.mock('../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache')>();
   return {
     ...actual,
     requestRouteFiBestRefresh: (input: Parameters<typeof actual.requestRouteFiBestRefresh>[0]) => {
@@ -46,7 +46,7 @@ vi.mock('../../src/ecosystems/evm/domains/rpc/aggregate-read-plan', async (impor
 });
 
 import { runSelectionOrchestratorRuntime } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
-import { clearRouteFiRouteCacheForTests } from '../../src/ecosystems/evm/features/swap/quote/routefi-route-cache';
+import { clearRouteFiRouteCacheForTests } from '../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache';
 
 const bnb: Token = {
   chainId: 56,

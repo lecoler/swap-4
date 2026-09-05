@@ -1,3 +1,5 @@
+import { useSwapDialog } from '../../../shared/hooks/use-swap-dialog';
+import { createLazyModuleLoader } from '../../../shared/async/lazy-module';
 import type { Connection } from '@solana/web3.js';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { SwapPanelView } from '../../../shared/components/swap/SwapPanelView';
@@ -63,9 +65,6 @@ interface SolanaSwapPageProps {
 }
 
 type TokenSide = 'pay' | 'receive';
-type TokenDialogState =
-  | { mode: 'select'; side: TokenSide }
-  | { mode: 'manage' };
 
 const DEFAULT_SLIPPAGE_BPS = 500;
 const SOLANA_QUOTE_DEBOUNCE_MS = 350;
@@ -88,51 +87,23 @@ const writeSolanaCustomTokens = async (storage: Storage, account: string, tokens
 type BannerFeature = typeof import('../../../shared/components/swap/banner-feature');
 type TokenRankingFeature = typeof import('../../../shared/token-ranking/token-ranking-feature');
 type SolanaRankingPurchaseRuntime = typeof import('../domains/ranking-purchase');
-let bannerFeaturePromise: Promise<BannerFeature> | undefined;
-let tokenRankingFeaturePromise: Promise<TokenRankingFeature> | undefined;
-let solanaRankingPurchaseRuntimePromise: Promise<SolanaRankingPurchaseRuntime> | undefined;
+
 const loadSolanaQuoteRuntime = () => import('../domains/quote');
 const preloadSolanaQuoteRuntime = () => loadSolanaQuoteRuntime().catch(() => undefined);
 
-function loadBannerFeature(): Promise<BannerFeature> {
-  bannerFeaturePromise ??= import('../../../shared/components/swap/banner-feature').catch((error) => {
-    bannerFeaturePromise = undefined;
-    throw error;
-  });
-  return bannerFeaturePromise;
-}
+const loadBannerFeature = /* @__PURE__ */ createLazyModuleLoader((): Promise<BannerFeature> => import('../../../shared/components/swap/banner-feature'));
 
-function loadTokenRankingFeature(): Promise<TokenRankingFeature> {
-  tokenRankingFeaturePromise ??= import('../../../shared/token-ranking/token-ranking-feature').catch((error) => {
-    tokenRankingFeaturePromise = undefined;
-    throw error;
-  });
-  return tokenRankingFeaturePromise;
-}
+const loadTokenRankingFeature = /* @__PURE__ */ createLazyModuleLoader((): Promise<TokenRankingFeature> => import('../../../shared/token-ranking/token-ranking-feature'));
 
-function loadSolanaRankingPurchaseRuntime(): Promise<SolanaRankingPurchaseRuntime> {
-  solanaRankingPurchaseRuntimePromise ??= import('../domains/ranking-purchase').catch((error) => {
-    solanaRankingPurchaseRuntimePromise = undefined;
-    throw error;
-  });
-  return solanaRankingPurchaseRuntimePromise;
-}
+const loadSolanaRankingPurchaseRuntime = /* @__PURE__ */ createLazyModuleLoader((): Promise<SolanaRankingPurchaseRuntime> => import('../domains/ranking-purchase'));
 
 const loadSwapBanner = () => loadBannerFeature().then((module) => module.SwapBanner);
 const loadTokenRankingPanel = () => Promise.all([
   loadTokenRankingFeature(),
   loadSolanaRankingPurchaseRuntime(),
 ]).then(([module]) => module.TokenRankingPanel);
-let solanaStaticDataRuntimePromise: Promise<typeof import('../domains/static-data')> | undefined;
-let solanaBalanceRuntimePromise: Promise<typeof import('../domains/balances')> | undefined;
 
-function loadSolanaStaticDataRuntime() {
-  solanaStaticDataRuntimePromise ??= import('../domains/static-data').catch((error) => {
-    solanaStaticDataRuntimePromise = undefined;
-    throw error;
-  });
-  return solanaStaticDataRuntimePromise;
-}
+const loadSolanaStaticDataRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('../domains/static-data'));
 
 function resolveSolanaConnection(props: Pick<SolanaSwapPageProps, 'connection' | 'getConnection'>): Promise<Connection> {
   if (props.connection) return Promise.resolve(props.connection);
@@ -140,13 +111,7 @@ function resolveSolanaConnection(props: Pick<SolanaSwapPageProps, 'connection' |
   return Promise.reject(new Error('Solana connection is unavailable'));
 }
 
-function loadSolanaBalanceRuntime() {
-  solanaBalanceRuntimePromise ??= loadSolanaSdkModule(() => import('../domains/balances')).catch((error) => {
-    solanaBalanceRuntimePromise = undefined;
-    throw error;
-  });
-  return solanaBalanceRuntimePromise;
-}
+const loadSolanaBalanceRuntime = /* @__PURE__ */ createLazyModuleLoader(() => loadSolanaSdkModule(() => import('../domains/balances')));
 
 function registerSolanaRefreshTask(task: RefreshTask): () => void {
   let active = true;
@@ -373,7 +338,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [rankingError, setRankingError] = useState('');
   const [rankingRetry, setRankingRetry] = useState(0);
   const handledRankingRetryRef = useRef(0);
-  const [rankingVisible, setRankingVisible] = useState(() => readTokenRankingVisibility());
+  const [rankingVisible, setRankingVisible] = useState(readTokenRankingVisibility);
   const swapAnchorRef = useRef<HTMLDivElement>(null);
   const [importedTokens, setImportedTokens] = useState<SolanaToken[]>(() => readInitialImportedTokens(props.walletAddress));
   const [listedTokens, setListedTokens] = useState<SolanaToken[]>([]);
@@ -395,19 +360,15 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [slippageBps, setSlippageBps] = useState(DEFAULT_SLIPPAGE_BPS);
   const [autoSlippage, setAutoSlippage] = useState(false);
   const [priorityLevel, setPriorityLevel] = useState<SolanaPriorityLevel>('medium');
-  const [tokenDialogState, setTokenDialogState] = useState<TokenDialogState>();
-  const selectorSide = tokenDialogState?.mode === 'select' ? tokenDialogState.side : undefined;
-  const manageOpen = tokenDialogState?.mode === 'manage';
-  const [settingsOpen, setSettingsOpen] = useState(false);
-  const [riskSide, setRiskSide] = useState<TokenSide>();
-  const [chartOpen, setChartOpen] = useState(false);
-  const [routeDetailsOpen, setRouteDetailsOpen] = useState(false);
-  const blockingModalOpen = Boolean(selectorSide)
-    || manageOpen
-    || settingsOpen
-    || Boolean(riskSide)
-    || chartOpen
-    || routeDetailsOpen;
+  const dialogs = useSwapDialog(props.onBlockingModalChange);
+  const activeDialog = dialogs.active;
+  const selectorSide = activeDialog?.kind === 'select' ? activeDialog.side : undefined;
+  const manageOpen = activeDialog?.kind === 'manage';
+  const tokenDialogOpen = Boolean(selectorSide) || manageOpen;
+  const settingsOpen = activeDialog?.kind === 'settings';
+  const riskSide = activeDialog?.kind === 'risk' ? activeDialog.side : undefined;
+  const chartOpen = activeDialog?.kind === 'chart';
+  const routeDetailsOpen = activeDialog?.kind === 'route';
   const secondaryRuntimeReady = useFirstScreenIdleReady();
   const bannerAutoLoadReady = useFirstScreenIdleReady(
     primaryStaticContentReady,
@@ -442,12 +403,6 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const tokenSelectionTouchedRef = useRef(false);
   const tokensBalanceKey = useMemo(() => tokens.map((token) => `${tokenKey(token)}:${token.decimals}:${token.isToken2022 ? '1' : '0'}`).join('|'), [tokens]);
   const balanceTokens = useMemo(() => tokens, [tokensBalanceKey]);
-
-  useEffect(() => {
-    props.onBlockingModalChange?.(blockingModalOpen);
-  }, [blockingModalOpen, props.onBlockingModalChange]);
-
-  useEffect(() => () => props.onBlockingModalChange?.(false), [props.onBlockingModalChange]);
 
   const handlePrimaryStaticContentReady = useCallback(() => {
     setPrimaryStaticContentReady(true);
@@ -970,7 +925,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     setPayToken(next.payToken);
     setReceiveToken(next.receiveToken);
     persistTokenSelection(next.payToken, next.receiveToken);
-    setTokenDialogState(undefined);
+    dialogs.close();
     setQuote(undefined);
     setReceiveAmount('');
   };
@@ -1100,9 +1055,9 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           readonly: unwrapsFullWsolBalance,
           onAmount: setPayAmount,
           onAmountIntent: preloadSolanaQuoteRuntime,
-          onToken: () => setTokenDialogState({ mode: 'select', side: 'pay' }),
+          onToken: () => dialogs.open({ kind: 'select', side: 'pay' }),
           onTokenIntent: preloadTokenSelector,
-          onOpenRisk: () => setRiskSide('pay'),
+          onOpenRisk: () => dialogs.open({ kind: 'risk', side: 'pay' }),
           onQuick: unwrapsFullWsolBalance ? undefined : (percent) => {
             if (!payBalance || !payToken) return;
             const raw = (payBalance.raw * BigInt(percent)) / 100n;
@@ -1123,9 +1078,9 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           priceImpactLevel: priceImpactLevel(quote?.priceImpactPct),
           risk: toSolanaRiskView(receiveRisk, receiveToken ? riskLoadingByMint[receiveToken.mint] : false),
           onAmount: setReceiveAmount,
-          onToken: () => setTokenDialogState({ mode: 'select', side: 'receive' }),
+          onToken: () => dialogs.open({ kind: 'select', side: 'receive' }),
           onTokenIntent: preloadTokenSelector,
-          onOpenRisk: () => setRiskSide('receive'),
+          onOpenRisk: () => dialogs.open({ kind: 'risk', side: 'receive' }),
         }}
         submitAction={!props.walletAddress ? (
           <ConnectWalletButton
@@ -1160,8 +1115,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
               tokens={tokens}
               slippageBps={slippageBps}
               slippageAuto={autoSlippage}
-              onEditSlippage={() => setSettingsOpen(true)}
-              onOpenRouteDetails={() => setRouteDetailsOpen(true)}
+              onEditSlippage={() => dialogs.open({ kind: 'settings' })}
+              onOpenRouteDetails={() => dialogs.open({ kind: 'route' })}
             />
           ) : null
         }
@@ -1176,9 +1131,9 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           setReceiveAmount(payAmount);
           setQuote(undefined);
         }}
-        onSettings={() => setSettingsOpen(true)}
+        onSettings={() => dialogs.open({ kind: 'settings' })}
         onOpenHistory={props.onOpenHistory}
-        onOpenChart={() => setChartOpen(true)}
+        onOpenChart={() => dialogs.open({ kind: 'chart' })}
           />
         </div>
       </div>
@@ -1196,13 +1151,13 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         <section ref={rankingViewport.targetRef} class="token-ranking-panel token-ranking-lazy-placeholder" />
       ) : null}
       <TokenDialogShell
-        open={Boolean(tokenDialogState)}
+        open={tokenDialogOpen}
         mode={manageOpen ? 'manage' : 'select'}
         title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
         loading={manageOpen ? !SolanaManageTokensDialog : !SolanaTokenSelector}
         managedTokenCount={importedTokens.length}
-        onClose={() => setTokenDialogState(undefined)}
-        onManage={selectorSide ? () => setTokenDialogState({ mode: 'manage' }) : undefined}
+        onClose={dialogs.close}
+        onManage={selectorSide ? () => dialogs.open({ kind: 'manage' }) : undefined}
         onClear={clearImportedTokens}
       >
         {selectorSide && SolanaTokenSelector ? (
@@ -1214,10 +1169,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
             importedTokens={importedTokens}
             listedTokens={listedTokens}
             balances={balances}
-            onClose={() => setTokenDialogState(undefined)}
+            onClose={dialogs.close}
             onSelect={(token) => selectToken(selectorSide, token)}
             onImportToken={importToken}
-            onManage={() => setTokenDialogState({ mode: 'manage' })}
+            onManage={() => dialogs.open({ kind: 'manage' })}
           />
         ) : null}
         {manageOpen && SolanaManageTokensDialog ? (
@@ -1225,7 +1180,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
             embedded
             open
             tokens={importedTokens}
-            onClose={() => setTokenDialogState(undefined)}
+            onClose={dialogs.close}
             onClear={clearImportedTokens}
             onRemove={removeImportedToken}
           />
@@ -1238,7 +1193,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           slippageBps={slippageBps}
           autoSlippageEnabled={autoSlippage}
           priorityLevel={priorityLevel}
-          onClose={() => setSettingsOpen(false)}
+          onClose={dialogs.close}
           onThemeChange={props.onThemeChange}
           onSlippage={setSlippageBps}
           onAutoSlippageChange={setAutoSlippage}
@@ -1251,7 +1206,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           token={riskToken}
           comparison={selectedRisk}
           loading={selectedRiskLoading}
-          onClose={() => setRiskSide(undefined)}
+          onClose={dialogs.close}
           onRefresh={() => {
             if (!riskToken) return;
             setRiskLoadingByMint((state) => ({ ...state, [riskToken.mint]: true }));
@@ -1262,10 +1217,10 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         />
       ) : null}
       {SolanaSwapChartDialog ? (
-        <SolanaSwapChartDialog open={chartOpen} tokenIn={payToken} tokenOut={receiveToken} onClose={() => setChartOpen(false)} />
+        <SolanaSwapChartDialog open={chartOpen} tokenIn={payToken} tokenOut={receiveToken} onClose={dialogs.close} />
       ) : null}
       {SolanaRouteDetailsDialog ? (
-        <SolanaRouteDetailsDialog open={routeDetailsOpen} routePlan={quote?.routePlan} tokens={tokens} onClose={() => setRouteDetailsOpen(false)} />
+        <SolanaRouteDetailsDialog open={routeDetailsOpen} routePlan={quote?.routePlan} tokens={tokens} onClose={dialogs.close} />
       ) : null}
     </section>
   );

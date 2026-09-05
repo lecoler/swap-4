@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
 import { createRouteFiQuoteRpcClient } from '../../../domains/routefi/onchain/quote-rpc-client';
@@ -34,8 +35,8 @@ import { t } from '../../../../../shared/i18n';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { buildRouteFiAmountRefreshPlan } from '../modes/routefi/routefi-amount-refresh';
-import type { QuoteRate } from '../quote/quote-estimate';
-import { buildQuoteRate } from '../quote/quote-estimate';
+import type { QuoteRate } from '../../../domains/quotes/quote-estimate';
+import { buildQuoteRate } from '../../../domains/quotes/quote-estimate';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import { isTransientQuoteError } from '../quote/quote-error-policy';
 import { setCachedPreview } from '../quote/quote-cache';
@@ -49,11 +50,11 @@ import {
   requestRouteFiBestRefresh,
   requestRouteFiBestRefreshBand,
   runRouteFiQuoteSingleFlight,
-} from '../quote/routefi-route-cache';
+} from '../../../domains/quotes/cache/routefi-route-cache';
 import {
   buildSwapQuoteTimingContextKey,
   recordSwapQuoteTiming,
-} from '../quote/swap-quote-timing';
+} from '../../../domains/quotes/quote-timing';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext, sameSwapTokenAccountContext } from './swap-async-context';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
@@ -91,24 +92,9 @@ export {
 const handlerPriceClient = new HandlerTokenPriceClient();
 const allowancePeriodicCheckedAt = new Map<string, number>();
 
-let finalQuoteRuntimePromise: Promise<typeof import('./swap-final-quote-runtime')> | undefined;
-let routeFiErrorRuntimePromise: Promise<typeof import('../../../domains/routefi/errors')> | undefined;
+const loadFinalQuoteRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./swap-final-quote-runtime'));
 
-function loadFinalQuoteRuntime() {
-  finalQuoteRuntimePromise ??= import('./swap-final-quote-runtime').catch((error) => {
-    finalQuoteRuntimePromise = undefined;
-    throw error;
-  });
-  return finalQuoteRuntimePromise;
-}
-
-function loadRouteFiErrorRuntime() {
-  routeFiErrorRuntimePromise ??= import('../../../domains/routefi/errors').catch((error) => {
-    routeFiErrorRuntimePromise = undefined;
-    throw error;
-  });
-  return routeFiErrorRuntimePromise;
-}
+const loadRouteFiErrorRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('../../../domains/routefi/errors'));
 
 async function readSwapPairBalances(input: {
   wallet: WalletState;

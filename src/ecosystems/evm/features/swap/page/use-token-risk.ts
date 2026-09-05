@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useState } from 'preact/hooks';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
@@ -10,15 +11,7 @@ import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import { NATIVE_TOKEN_RISK } from './swap-token-risk-helpers';
 
-let tokenRiskRuntimePromise: Promise<typeof import('../../../domains/risk/token-risk')> | undefined;
-
-function loadTokenRiskRuntime() {
-  tokenRiskRuntimePromise ??= import('../../../domains/risk/token-risk').catch((error) => {
-    tokenRiskRuntimePromise = undefined;
-    throw error;
-  });
-  return tokenRiskRuntimePromise;
-}
+const loadTokenRiskRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('../../../domains/risk/token-risk'));
 
 export function useTokenRisk(input: {
   chainId: number;

@@ -1,16 +1,9 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useRef } from 'preact/hooks';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 
-let runtimePromise: Promise<typeof import('./swap-approval-tracking-runtime')> | undefined;
-
-function loadRuntime() {
-  runtimePromise ??= import('./swap-approval-tracking-runtime').catch((error) => {
-    runtimePromise = undefined;
-    throw error;
-  });
-  return runtimePromise;
-}
+const loadRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./swap-approval-tracking-runtime'));
 
 export function useSwapApprovalTracking(input: {
   wallet?: WalletState;

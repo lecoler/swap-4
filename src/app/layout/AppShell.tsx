@@ -1,3 +1,4 @@
+import { createLazyModuleLoader } from '../../shared/async/lazy-module';
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
 import { loadAppLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/app-locale-loader';
@@ -24,17 +25,10 @@ type RpcSelectionRuntime = typeof import('../../ecosystems/evm/runtime/rpc-selec
 type SolanaShellComponent = typeof import('../../ecosystems/solana/SolanaShell').SolanaShell;
 
 let evmShellModulePromise: Promise<EvmShellModule> | undefined;
-let injectedNetworkMonitorModulePromise: Promise<InjectedNetworkMonitorModule> | undefined;
-let rpcSelectionRuntimePromise: Promise<RpcSelectionRuntime> | undefined;
-let solanaShellPromise: Promise<SolanaShellComponent> | undefined;
 
-function loadInjectedNetworkMonitor() {
-  injectedNetworkMonitorModulePromise ??= import('../network/injected-network-monitor').catch((error) => {
-    injectedNetworkMonitorModulePromise = undefined;
-    throw error;
-  });
-  return injectedNetworkMonitorModulePromise;
-}
+let rpcSelectionRuntimePromise: Promise<RpcSelectionRuntime> | undefined;
+
+const loadInjectedNetworkMonitor = /* @__PURE__ */ createLazyModuleLoader(() => import('../network/injected-network-monitor'));
 
 function loadEvmShell(
   pathname = window.location.pathname,
@@ -59,15 +53,8 @@ function loadRpcSelectionRuntime() {
   return rpcSelectionRuntimePromise;
 }
 
-function loadSolanaShell() {
-  solanaShellPromise ??= import('../../ecosystems/solana/SolanaShell')
-    .then((module) => module.SolanaShell)
-    .catch((error) => {
-      solanaShellPromise = undefined;
-      throw error;
-    });
-  return solanaShellPromise;
-}
+const loadSolanaShell = /* @__PURE__ */ createLazyModuleLoader(() => import('../../ecosystems/solana/SolanaShell')
+    .then((module) => module.SolanaShell));
 
 function resolveMode(result: InjectedNetworkProbeResult): AppMode {
   const hasEvm = Boolean(result.evm?.detected || result.hasStoredEvmWallet);
