@@ -158,6 +158,7 @@ const FORBIDDEN_FIRST_SCREEN_RESOURCES = [
   'announcement-feature',
 ];
 const REQUIRED_GROUPED_RUNTIME_CHUNKS = [
+  /^trade-core-views-.*\.js$/,
   /^banner-feature-.*\.js$/,
   /^token-ranking-feature-.*\.js$/,
   /^rpc-startup-runtime-.*\.js$/,

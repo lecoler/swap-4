@@ -1,0 +1,532 @@
+{
+  "date": "2026-09-06",
+  "baselineCommit": "f4127585",
+  "branch": "codex/swap-startup-modularity",
+  "method": "Local production preview; Chromium mobile emulation; three fresh-context samples per profile. Not physical legacy-device certification. Script sizes are uncompressed HTTP payloads; bundle figures are per-file gzip sums.",
+  "baseline": {
+    "bundle": {
+      "javascript": {
+        "rawBytes": 2057642,
+        "gzipBytes": 740429,
+        "files": 329
+      },
+      "staticClosures": {
+        "App": {
+          "gzipBytes": 16849,
+          "chunks": 3
+        },
+        "EvmShell": {
+          "gzipBytes": 31356,
+          "chunks": 13
+        },
+        "SwapPage": {
+          "gzipBytes": 71448,
+          "chunks": 32
+        },
+        "SolanaShell": {
+          "gzipBytes": 38587,
+          "chunks": 13
+        }
+      }
+    },
+    "measurements": {
+      "bsc": [
+        {
+          "name": "mobile-bsc-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 3224,
+          "firstContentfulPaintMs": 904,
+          "coreScriptRequests": 52,
+          "coreEncodedScriptBytes": 105585,
+          "longTasks": {
+            "count": 2,
+            "totalDurationMs": 221
+          },
+          "startupRpcRequests": 11,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-bsc-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 3217,
+          "firstContentfulPaintMs": 896,
+          "coreScriptRequests": 50,
+          "coreEncodedScriptBytes": 105585,
+          "longTasks": {
+            "count": 2,
+            "totalDurationMs": 206
+          },
+          "startupRpcRequests": 11,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-bsc-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 3238,
+          "firstContentfulPaintMs": 892,
+          "coreScriptRequests": 51,
+          "coreEncodedScriptBytes": 105585,
+          "longTasks": {
+            "count": 2,
+            "totalDurationMs": 216
+          },
+          "startupRpcRequests": 11,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        }
+      ],
+      "solana": [
+        {
+          "name": "mobile-solana-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 1736,
+          "firstContentfulPaintMs": 896,
+          "coreScriptRequests": 18,
+          "coreEncodedScriptBytes": 52157,
+          "longTasks": {
+            "count": 2,
+            "totalDurationMs": 196
+          },
+          "startupRpcRequests": 2,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-solana-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 1759,
+          "firstContentfulPaintMs": 896,
+          "coreScriptRequests": 18,
+          "coreEncodedScriptBytes": 52157,
+          "longTasks": {
+            "count": 2,
+            "totalDurationMs": 203
+          },
+          "startupRpcRequests": 2,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-solana-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 1723,
+          "firstContentfulPaintMs": 872,
+          "coreScriptRequests": 18,
+          "coreEncodedScriptBytes": 52157,
+          "longTasks": {
+            "count": 2,
+            "totalDurationMs": 202
+          },
+          "startupRpcRequests": 2,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        }
+      ],
+      "quote": [
+        {
+          "name": "mobile-bsc-authorized-first-quote-slow4g",
+          "throttle": {
+            "latency": 300,
+            "downloadThroughput": 100000,
+            "uploadThroughput": 37500,
+            "cpuThrottlingRate": 6
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 5374,
+          "firstContentfulPaintMs": 1676,
+          "coreScriptRequests": 44,
+          "coreEncodedScriptBytes": 105585,
+          "longTasks": {
+            "count": 5,
+            "totalDurationMs": 558
+          },
+          "firstQuoteDurations": {
+            "inputToFirstLocalScriptMs": 89,
+            "inputToFirstRpcMs": 4037,
+            "inputToQuoteDisplayedMs": 6029,
+            "inputToActionReadyMs": 6089,
+            "quoteDisplayedToActionReadyMs": 60
+          },
+          "startupRpcRequests": 44,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-bsc-authorized-first-quote-slow4g",
+          "throttle": {
+            "latency": 300,
+            "downloadThroughput": 100000,
+            "uploadThroughput": 37500,
+            "cpuThrottlingRate": 6
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 5368,
+          "firstContentfulPaintMs": 1652,
+          "coreScriptRequests": 44,
+          "coreEncodedScriptBytes": 105585,
+          "longTasks": {
+            "count": 5,
+            "totalDurationMs": 554
+          },
+          "firstQuoteDurations": {
+            "inputToFirstLocalScriptMs": 99,
+            "inputToFirstRpcMs": 4041,
+            "inputToQuoteDisplayedMs": 6106,
+            "inputToActionReadyMs": 6165,
+            "quoteDisplayedToActionReadyMs": 59
+          },
+          "startupRpcRequests": 44,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-bsc-authorized-first-quote-slow4g",
+          "throttle": {
+            "latency": 300,
+            "downloadThroughput": 100000,
+            "uploadThroughput": 37500,
+            "cpuThrottlingRate": 6
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 5390,
+          "firstContentfulPaintMs": 1660,
+          "coreScriptRequests": 44,
+          "coreEncodedScriptBytes": 105585,
+          "longTasks": {
+            "count": 5,
+            "totalDurationMs": 582
+          },
+          "firstQuoteDurations": {
+            "inputToFirstLocalScriptMs": 107,
+            "inputToFirstRpcMs": 4023,
+            "inputToQuoteDisplayedMs": 6019,
+            "inputToActionReadyMs": 6082,
+            "quoteDisplayedToActionReadyMs": 63
+          },
+          "startupRpcRequests": 43,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        }
+      ]
+    }
+  },
+  "final": {
+    "bundle": {
+      "javascript": {
+        "rawBytes": 2063072,
+        "gzipBytes": 742709,
+        "files": 327
+      },
+      "staticClosures": {
+        "App": {
+          "gzipBytes": 15796,
+          "chunks": 4
+        },
+        "EvmShell": {
+          "gzipBytes": 30335,
+          "chunks": 14
+        },
+        "SwapPage": {
+          "gzipBytes": 70198,
+          "chunks": 31
+        },
+        "SolanaShell": {
+          "gzipBytes": 37285,
+          "chunks": 12
+        }
+      }
+    },
+    "measurements": {
+      "bsc": [
+        {
+          "name": "mobile-bsc-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 2934,
+          "firstContentfulPaintMs": 844,
+          "coreScriptRequests": 47,
+          "coreEncodedScriptBytes": 105686,
+          "longTasks": {
+            "count": 2,
+            "totalDurationMs": 157
+          },
+          "startupRpcRequests": 3,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-bsc-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 3183,
+          "firstContentfulPaintMs": 856,
+          "coreScriptRequests": 53,
+          "coreEncodedScriptBytes": 105686,
+          "longTasks": {
+            "count": 2,
+            "totalDurationMs": 159
+          },
+          "startupRpcRequests": 4,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-bsc-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 3126,
+          "firstContentfulPaintMs": 860,
+          "coreScriptRequests": 52,
+          "coreEncodedScriptBytes": 105686,
+          "longTasks": {
+            "count": 2,
+            "totalDurationMs": 170
+          },
+          "startupRpcRequests": 11,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        }
+      ],
+      "solana": [
+        {
+          "name": "mobile-solana-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 1667,
+          "firstContentfulPaintMs": 844,
+          "coreScriptRequests": 18,
+          "coreEncodedScriptBytes": 52217,
+          "longTasks": {
+            "count": 1,
+            "totalDurationMs": 101
+          },
+          "startupRpcRequests": 2,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-solana-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 1680,
+          "firstContentfulPaintMs": 848,
+          "coreScriptRequests": 18,
+          "coreEncodedScriptBytes": 52217,
+          "longTasks": {
+            "count": 1,
+            "totalDurationMs": 108
+          },
+          "startupRpcRequests": 2,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-solana-authorized-fast4g",
+          "throttle": {
+            "latency": 150,
+            "downloadThroughput": 200000,
+            "uploadThroughput": 93750,
+            "cpuThrottlingRate": 4
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 1646,
+          "firstContentfulPaintMs": 852,
+          "coreScriptRequests": 18,
+          "coreEncodedScriptBytes": 52217,
+          "longTasks": {
+            "count": 1,
+            "totalDurationMs": 104
+          },
+          "startupRpcRequests": 2,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        }
+      ],
+      "quote": [
+        {
+          "name": "mobile-bsc-authorized-first-quote-slow4g",
+          "throttle": {
+            "latency": 300,
+            "downloadThroughput": 100000,
+            "uploadThroughput": 37500,
+            "cpuThrottlingRate": 6
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 5268,
+          "firstContentfulPaintMs": 1572,
+          "coreScriptRequests": 43,
+          "coreEncodedScriptBytes": 105686,
+          "longTasks": {
+            "count": 4,
+            "totalDurationMs": 384
+          },
+          "firstQuoteDurations": {
+            "inputToFirstLocalScriptMs": 82,
+            "inputToFirstRpcMs": 4020,
+            "inputToQuoteDisplayedMs": 6016,
+            "inputToActionReadyMs": 6059,
+            "quoteDisplayedToActionReadyMs": 43
+          },
+          "startupRpcRequests": 44,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-bsc-authorized-first-quote-slow4g",
+          "throttle": {
+            "latency": 300,
+            "downloadThroughput": 100000,
+            "uploadThroughput": 37500,
+            "cpuThrottlingRate": 6
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 5255,
+          "firstContentfulPaintMs": 1564,
+          "coreScriptRequests": 43,
+          "coreEncodedScriptBytes": 105686,
+          "longTasks": {
+            "count": 4,
+            "totalDurationMs": 396
+          },
+          "firstQuoteDurations": {
+            "inputToFirstLocalScriptMs": 83,
+            "inputToFirstRpcMs": 4019,
+            "inputToQuoteDisplayedMs": 5954,
+            "inputToActionReadyMs": 5991,
+            "quoteDisplayedToActionReadyMs": 37
+          },
+          "startupRpcRequests": 43,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        },
+        {
+          "name": "mobile-bsc-authorized-first-quote-slow4g",
+          "throttle": {
+            "latency": 300,
+            "downloadThroughput": 100000,
+            "uploadThroughput": 37500,
+            "cpuThrottlingRate": 6
+          },
+          "cacheDisabled": true,
+          "swapCoreReadyMs": 5287,
+          "firstContentfulPaintMs": 1608,
+          "coreScriptRequests": 43,
+          "coreEncodedScriptBytes": 105686,
+          "longTasks": {
+            "count": 4,
+            "totalDurationMs": 390
+          },
+          "firstQuoteDurations": {
+            "inputToFirstLocalScriptMs": 83,
+            "inputToFirstRpcMs": 4006,
+            "inputToQuoteDisplayedMs": 6049,
+            "inputToActionReadyMs": 6092,
+            "quoteDisplayedToActionReadyMs": 43
+          },
+          "startupRpcRequests": 44,
+          "forbiddenResources": 0,
+          "missingResources": 0,
+          "consoleErrors": 0,
+          "horizontalOverflow": false
+        }
+      ]
+    }
+  }
+}
