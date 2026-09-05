@@ -46,10 +46,11 @@ const RISK_ITEM_DEFINITIONS: Array<{
   descriptionKey: string;
   riskWhen: RiskWhen;
   danger?: boolean;
+  invertDisplay?: boolean;
 }> = [
   { key: 'is_honeypot', labelKey: 'Honeypot token', descriptionKey: 'If a token is a honeypot, users may be able to buy it but cannot sell normally.', riskWhen: 'yes', danger: true },
-  { key: 'cannot_buy', labelKey: 'Can buy', descriptionKey: 'If buying is restricted by the contract, users may not be able to buy this token through a DEX.', riskWhen: 'yes', danger: true },
-  { key: 'cannot_sell_all', labelKey: 'Can sell all', descriptionKey: 'If the full balance cannot be sold, users may only sell part of their balance or the trade may fail.', riskWhen: 'yes' },
+  { key: 'cannot_buy', labelKey: 'Can buy', descriptionKey: 'If buying is restricted by the contract, users may not be able to buy this token through a DEX.', riskWhen: 'yes', danger: true, invertDisplay: true },
+  { key: 'cannot_sell_all', labelKey: 'Can sell all', descriptionKey: 'If the full balance cannot be sold, users may only sell part of their balance or the trade may fail.', riskWhen: 'yes', invertDisplay: true },
   { key: 'external_call', labelKey: 'External call risk', descriptionKey: 'The contract may depend on external contracts. If those contracts fail or are attacked, token behavior may be affected.', riskWhen: 'yes' },
   { key: 'is_blacklisted', labelKey: 'Blacklist function', descriptionKey: 'A blacklist function may restrict transfers or trades for selected addresses.', riskWhen: 'yes', danger: true },
   { key: 'is_whitelisted', labelKey: 'Whitelist function', descriptionKey: 'A whitelist function may allow only selected addresses to transfer or trade.', riskWhen: 'yes' },
@@ -81,6 +82,14 @@ function normalizeValue(value: string | undefined): string {
   if (isTrue(value)) return 'yes';
   if (isFalse(value)) return 'no';
   return value ?? '-';
+}
+
+function normalizeDisplayValue(value: string | undefined, invert: boolean | undefined): string {
+  const normalized = normalizeValue(value);
+  if (!invert) return normalized;
+  if (normalized === 'yes') return 'no';
+  if (normalized === 'no') return 'yes';
+  return normalized;
 }
 
 function riskItemStatus(value: string | undefined, riskWhen: RiskWhen, danger?: boolean): RiskItemStatus {
@@ -143,7 +152,7 @@ export function summarizeGoPlusRiskSource(payload: GoPlusSecurityPayload | null)
     key: definition.key,
     labelKey: definition.labelKey,
     descriptionKey: definition.descriptionKey,
-    value: normalizeValue(payload[definition.key]),
+    value: normalizeDisplayValue(payload[definition.key], definition.invertDisplay),
     status: riskItemStatus(payload[definition.key], definition.riskWhen, definition.danger),
   }));
 

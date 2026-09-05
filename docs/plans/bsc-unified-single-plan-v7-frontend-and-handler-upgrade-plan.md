@@ -129,6 +129,7 @@ src/ecosystems/evm/domains/unified/
 职责：批量判断 FourMeme、OpenFour、Flap、Cheese 或普通币，并返回 quote token、状态和 diagnostics。
 
 - 任一关键调用异常、返回未知或检测冲突时回落 `STANDARD`。
+- OpenFour 分类必须同时核验代币自身 `tokenPhase()`；阶段 `>= 3` 表示已迁移到外盘，必须返回或在前端收敛为 `STANDARD`。当前已部署 PoolClassifier 只读取 Core 注册状态，因此前端 selection 在同批读取中补充阶段门禁；阶段调用失败同样回落 `STANDARD`，后续重新部署 PoolClassifier 时再把该规则下沉到合约且保留前端防御。
 - 仅做分类，不进行交易、不持币、不授权。
 - 前端依然以 V7 报价结果作为最终可交易性兜底。
 
@@ -273,7 +274,7 @@ getPairTokenPrices(address quoteFacade, PriceRequest[] requests, Route pairRoute
 - candidate、deployed、funded 三类验证均通过两个独立 BSC RPC。
 - 部署地址、owner、runtime hash 和 Simulator 精确 `0.001 BNB` 余额已复核。
 - owner-only 主币提取已由测试覆盖；非 owner 调用拒绝。
-- PoolClassifier 覆盖四类内盘和普通币样例。
+- PoolClassifier 覆盖四类内盘、普通币和 OpenFour 已迁移阶段样例；前端同时覆盖阶段读取成功、已迁移和读取失败的回落行为。
 - TokenPriceLens 两币批量、内部寻路、缓存 route、非常用 decimals、V2/V3/Infinity/V4/内盘 spot 与失败隔离均有测试；另以 `0x8756A7214afe56c796653CBC996572319A7E6aEC` 覆盖 Pancake V3→V3→V2 混合路线，验证直接池 spot、报价偏差和可复用路线返回。
 - TokenPriceLens 复杂路线内部寻路的 `eth_call` 已在两个 RPC 成功；节点返回的 gas 上限为 `16,777,216`。因此保持每批最多 2 币、优先使用前端缓存 route、仅在缓存缺失或失效时内部寻路，不把 Lens 调用放进用户交易。
 - Simulator 覆盖非原生 A 与 WBNB 作为 A 的资金准备路径；`eth_call` 前后合约余额一致。

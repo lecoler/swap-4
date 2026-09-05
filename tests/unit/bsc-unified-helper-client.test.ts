@@ -5,8 +5,10 @@ import {
 } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { BSC_TOKEN_PRICE_LENS_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
+import { BSC_POOL_CLASSIFIER_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
+import { openFourInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-init-abi';
 import type { UnifiedExecutionPlan } from '../../src/ecosystems/evm/domains/unified/core/types';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
@@ -49,6 +51,7 @@ const hotOut: Token = {
   symbol: 'SPYB',
   decimals: 18,
 };
+const migratedOpenFour = '0x186c561DB134466a444A6aA75F9Ecb0b3d93FFFf' as const;
 
 const emptyRoute: UnifiedExecutionPlan['mainRoute'] = {
   legs: [],
@@ -193,6 +196,47 @@ function encodedPairPrices(): `0x${string}` {
     }],
   });
 }
+
+describe('BSC Unified pool classification', () => {
+  beforeEach(() => {
+    vi.resetModules();
+    rpcMocks.call.mockReset();
+  });
+
+  it('treats a migrated OpenFour token as a standard Unified token', async () => {
+    rpcMocks.call
+      .mockResolvedValueOnce({
+        data: encodeFunctionResult({
+          abi: BSC_POOL_CLASSIFIER_V1_ABI,
+          functionName: 'classifyTokens',
+          result: [{
+            kind: 2,
+            quoteToken: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+            marketState: 0,
+            diagnostics: 0n,
+          }],
+        }),
+      })
+      .mockResolvedValueOnce({
+        data: encodeFunctionResult({
+          abi: openFourInitAbi,
+          functionName: 'tokenPhase',
+          result: 3,
+        }),
+      });
+    const { classifyBscUnifiedTokens } = await import(
+      '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-client',
+    );
+
+    await expect(classifyBscUnifiedTokens([migratedOpenFour])).resolves.toEqual({
+      [migratedOpenFour.toLowerCase()]: 'routefi',
+    });
+    expect(rpcMocks.call).toHaveBeenCalledTimes(2);
+    const phaseCall = rpcMocks.call.mock.calls[1]?.[0];
+    expect(phaseCall.to).toBe(migratedOpenFour.toLowerCase());
+    expect(decodeFunctionData({ abi: openFourInitAbi, data: phaseCall.data }).functionName).toBe('tokenPhase');
+  });
+});
 
 describe('BSC Unified child token price route', () => {
   beforeEach(() => {

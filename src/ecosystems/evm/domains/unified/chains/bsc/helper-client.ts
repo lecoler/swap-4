@@ -7,6 +7,7 @@ import {
 import type { AggregateReadItem } from '../../../rpc/aggregate-read-plan';
 import type { Token } from '../../../routefi/types';
 import type { HandlerPoolKind } from '../../../handler/handler-types';
+import { openFourInitAbi } from '../../../quotes/internal/openfour-init-abi';
 import {
   getUnifiedRouteCache,
   setUnifiedRouteCache,
@@ -51,6 +52,8 @@ const EMPTY_ROUTE: UnifiedRoute = {
 
 const CHILD_PRICE_ROUTE_PROBE_WEI = 1_000_000_000_000_000n;
 const CHILD_PRICE_ROUTE_SLIPPAGE_BPS = 100;
+const OPEN_FOUR_MIGRATED_PHASE = 3;
+const OPEN_FOUR_PHASE_ITEM_PREFIX = 'openfour.tokenPhase.';
 
 function poolKind(value: number): HandlerPoolKind {
   if (value === 1) return 'fourmeme';
@@ -66,6 +69,56 @@ function priceKind(value: HandlerPoolKind | undefined): number {
   if (value === 'flap') return 3;
   if (value === 'cheese') return 4;
   return 0;
+}
+
+function openFourPhaseItemId(address: string): string {
+  return `${OPEN_FOUR_PHASE_ITEM_PREFIX}${address.toLowerCase()}`;
+}
+
+function normalizeOpenFourPhase(value: unknown): number | undefined {
+  if (typeof value !== 'number' && typeof value !== 'bigint') return undefined;
+  const phase = Number(value);
+  return Number.isSafeInteger(phase) && phase >= 0 ? phase : undefined;
+}
+
+export function buildBscOpenFourPhaseReadItems(
+  tokens: readonly `0x${string}`[],
+): AggregateReadItem<number>[] {
+  return [...new Set(tokens.map((address) => address.toLowerCase() as `0x${string}`))]
+    .sort()
+    .map((address) => ({
+      id: openFourPhaseItemId(address),
+      target: address,
+      allowFailure: true,
+      callData: encodeFunctionData({
+        abi: openFourInitAbi,
+        functionName: 'tokenPhase',
+      }),
+      decode: (returnData: Hex) => Number(decodeFunctionResult({
+        abi: openFourInitAbi,
+        functionName: 'tokenPhase',
+        data: returnData,
+      })),
+    }));
+}
+
+export function refineBscOpenFourPoolKinds(input: {
+  poolKinds: Record<string, HandlerPoolKind>;
+  phaseValues: Record<string, unknown>;
+}): { poolKinds: Record<string, HandlerPoolKind>; phaseUnavailable: boolean } {
+  const poolKinds = { ...input.poolKinds };
+  let phaseUnavailable = false;
+  for (const [address, kind] of Object.entries(poolKinds)) {
+    if (kind !== 'openfour') continue;
+    const phase = normalizeOpenFourPhase(input.phaseValues[openFourPhaseItemId(address)]);
+    if (phase === undefined) {
+      poolKinds[address] = 'routefi';
+      phaseUnavailable = true;
+      continue;
+    }
+    if (phase >= OPEN_FOUR_MIGRATED_PHASE) poolKinds[address] = 'routefi';
+  }
+  return { poolKinds, phaseUnavailable };
 }
 
 function scientificPrice(mantissa: bigint, exponent10: number): number | undefined {
@@ -188,7 +241,26 @@ export async function classifyBscUnifiedTokens(
     batch: false,
   });
   if (!response.data) return {};
-  return item.decode(response.data);
+  const poolKinds = item.decode(response.data);
+  const openFourTokens = Object.entries(poolKinds)
+    .filter(([, kind]) => kind === 'openfour')
+    .map(([address]) => address as `0x${string}`);
+  const phaseItems = buildBscOpenFourPhaseReadItems(openFourTokens);
+  if (!phaseItems.length) return poolKinds;
+  const phaseValues: Record<string, unknown> = {};
+  await Promise.all(phaseItems.map(async (phaseItem) => {
+    try {
+      const phaseResponse = await createUnifiedQuoteRpcClient(56).call({
+        to: phaseItem.target,
+        data: phaseItem.callData,
+        batch: false,
+      });
+      if (phaseResponse.data) phaseValues[phaseItem.id] = phaseItem.decode(phaseResponse.data);
+    } catch {
+      // 无法确认阶段时按 PoolClassifier 的 fail-closed 规则回退普通 Unified。
+    }
+  }));
+  return refineBscOpenFourPoolKinds({ poolKinds, phaseValues }).poolKinds;
 }
 
 export async function getBscUnifiedTokenPrices(input: {

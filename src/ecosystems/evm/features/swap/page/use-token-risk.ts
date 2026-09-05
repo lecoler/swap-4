@@ -8,7 +8,7 @@ import { buildRiskCacheKey, getCachedRisk, loadCachedRisk } from '../../../domai
 import type { TokenRiskSourceSummary, TokenRiskSummary } from '../../../domains/risk/token-risk-model';
 import type { Token } from '../../../domains/routefi/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
-import { nativeTokenRisk } from './swap-token-risk-helpers';
+import { NATIVE_TOKEN_RISK } from './swap-token-risk-helpers';
 
 let tokenRiskRuntimePromise: Promise<typeof import('../../../domains/risk/token-risk')> | undefined;
 
@@ -32,8 +32,8 @@ export function useTokenRisk(input: {
 } {
   const [risk, setRisk] = useState<TokenRiskSummary>();
   const [loading, setLoading] = useState(false);
-  const tokenAddress = input.token?.address.toLowerCase();
-  const tokenChainId = input.token?.chainId;
+  const token = input.token;
+  const tokenAddress = token?.address.toLowerCase();
   const honeypotSupported = isHoneypotRiskSupported(input.chainId);
 
   useEffect(() => {
@@ -41,11 +41,9 @@ export function useTokenRisk(input: {
     setRisk(undefined);
     setLoading(false);
     if (input.enabled === false) return;
-    if (!input.token || !tokenAddress) return;
-    const token = input.token;
-    if (isCommonToken(token)) return;
+    if (!token || !tokenAddress || isCommonToken(token)) return;
     if (tokenAddress === ZERO_ADDRESS) {
-      setRisk(nativeTokenRisk());
+      setRisk(NATIVE_TOKEN_RISK);
       return;
     }
     const riskKey = buildRiskCacheKey(input.chainId, tokenAddress);
@@ -123,7 +121,6 @@ export function useTokenRisk(input: {
     input.chainId,
     input.enabled,
     tokenAddress,
-    tokenChainId,
     honeypotSupported,
     input.getGoPlusClient,
     input.getHoneypotClient,

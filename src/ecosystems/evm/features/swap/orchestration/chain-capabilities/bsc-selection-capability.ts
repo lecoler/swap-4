@@ -7,8 +7,13 @@ import { isCommonToken } from '../../../../domains/tokens/common-tokens';
 import { consumeCustomTokenImportPoolKind } from '../../../../domains/tokens/custom-token-import-pool-kind-cache';
 import { tokenKey } from '../../../../domains/tokens/token-selector-model';
 import { ZERO_ADDRESS } from '../../../../config/chains';
+import {
+  buildBscOpenFourPhaseReadItems,
+  refineBscOpenFourPoolKinds,
+} from '../../../../domains/unified/chains/bsc/helper-client';
 import type {
   ChainPoolSelectionPlan,
+  ChainPoolSelectionOutcome,
   EvmChainSelectionCapability,
 } from '../chain-selection-capability';
 
@@ -84,6 +89,23 @@ async function retryDetect(input: {
   return undefined;
 }
 
+function finalizePoolSelection(input: {
+  poolKinds: Record<string, HandlerPoolKind>;
+  phaseValues: Record<string, unknown>;
+  warning?: string;
+}): ChainPoolSelectionOutcome {
+  const refined = refineBscOpenFourPoolKinds({
+    poolKinds: input.poolKinds,
+    phaseValues: input.phaseValues,
+  });
+  return {
+    poolKinds: refined.poolKinds,
+    warning: input.warning ?? (refined.phaseUnavailable
+      ? t('Pool type detection failed. Using the standard quote mode.')
+      : undefined),
+  };
+}
+
 export const BSC_SELECTION_CAPABILITY = {
   buildPoolSelectionPlan: (input) => {
     const candidates = buildPoolCandidates(input);
@@ -94,8 +116,20 @@ export const BSC_SELECTION_CAPABILITY = {
           tokens: candidates.detectTokens,
           allowFailure: true,
         });
+    const knownOpenFourTokens = Object.entries(candidates.defaultPoolKinds)
+      .filter(([, kind]) => kind === 'openfour')
+      .map(([address]) => address as `0x${string}`);
+    const phaseItems = input.skipPoolDetection
+      ? []
+      : buildBscOpenFourPhaseReadItems([
+          ...candidates.detectTokens,
+          ...knownOpenFourTokens,
+        ]);
     return {
-      items: detectItem ? [detectItem] : [],
+      items: [
+        ...(detectItem ? [detectItem] : []),
+        ...phaseItems,
+      ],
       ...candidates,
       detectItemId: detectItem?.id,
     };
@@ -105,20 +139,30 @@ export const BSC_SELECTION_CAPABILITY = {
       ...input.plan.defaultPoolKinds,
       ...((input.result.values[DETECT_ITEM_ID] as Record<string, HandlerPoolKind> | undefined) ?? {}),
     };
-    if (!input.plan.detectItemId) return { poolKinds };
+    if (!input.plan.detectItemId) {
+      return finalizePoolSelection({ poolKinds, phaseValues: input.result.values });
+    }
     const detectResult = input.result.items[input.plan.detectItemId];
-    if (detectResult?.success && input.result.values[input.plan.detectItemId]) return { poolKinds };
+    if (detectResult?.success && input.result.values[input.plan.detectItemId]) {
+      return finalizePoolSelection({ poolKinds, phaseValues: input.result.values });
+    }
 
     const retryResult = await retryDetect({
       chainId: input.chainId,
       tokens: input.plan.detectTokens,
       execute: input.execute,
     });
-    if (retryResult) return { poolKinds: { ...poolKinds, ...retryResult } };
+    if (retryResult) {
+      return finalizePoolSelection({
+        poolKinds: { ...poolKinds, ...retryResult },
+        phaseValues: input.result.values,
+      });
+    }
     poolKinds = fillRouteFiFallbacks(poolKinds, input.tokens);
-    return {
+    return finalizePoolSelection({
       poolKinds,
+      phaseValues: input.result.values,
       warning: t('Pool type detection failed. Using the standard quote mode.'),
-    };
+    });
   },
 } satisfies EvmChainSelectionCapability;

@@ -1,6 +1,6 @@
 # W 项目状态总览
 
-更新时间：2026-09-01
+更新时间：2026-09-05
 
 本文只描述当前有效状态，不记录逐任务完成流水。历史计划、阶段结果和已删除
 人工清单统一从 Git 查询。
@@ -49,6 +49,11 @@
   OpenFour Helper 的 8 字段流动性快照已按真实 ABI 顺序解码，避免把 `remainingForSale` 误读为 `lastPrice`；
   回归代币 `0xDAB2eeD4F4fD5EbA93dE7823D00B1369011352dc` 已在两个 RPC 与同区块 Helper/Oracle 原值一致，
   当前验证价格约 `7.0873e-6 USD`。
+  PoolClassifier 对仍保留 OpenFour Core 注册信息的已迁移代币可能返回 OpenFour；前端 selection 现对候选代币并行读取
+  `tokenPhase()`，阶段 `>= 3` 或无法确认阶段时收敛为普通 Unified。BSC 用户提供并已核验 bytecode 的 LBD
+  `0x186c561DB134466a444A6aA75F9Ecb0b3d93FFFf` 当前阶段为 `3`；本地 Chrome 以 `0.001 BNB → LBD`
+  回归后使用 Unified / Pancake V2 成功报价，价格影响约 `-1%`，总税率为 `5%`，展开明细显示 LBD 买 `5%`、卖 `5%`、转 `0%`。
+  GoPlus 原始 `cannot_buy=0`、`cannot_sell_all=0` 在正向风险标签下均显示 `Yes`，风险状态仍按原始负向字段计算；未点击交易。
   以上抑制只作用于 Unified runtime，其他 EVM 链现有报价与 Handler 市价调度保持不变。
   最终 Gas 预估全 EVM 只执行一次，失败直接解析并提示，不切换节点、不替换 calldata、不触发报价或税率重试。
 - BSC Unified 当前 Profile revision 为 `bsc-single-plan-v7-20260831-v26`。普通交易、子母币的 Exact Input / Exact Output
@@ -69,7 +74,7 @@
   BscScan 和双 RPC 均解析其 implementation 为 [`0x024f18294970B5c76c0691b87f138A0317156422`](https://bscscan.com/address/0x024f18294970B5c76c0691b87f138A0317156422)。
   本地 Chrome 以 `0.001 BNB → Cursey` 回归得到有效内盘报价，详情稳定显示买 1% / 卖 1%，接收框带原生 `readonly`
   且不能进入 Exact Output；未点击交易。`pnpm run lint`、`pnpm exec tsc --noEmit` 与完整 `pnpm run build` 均通过，
-  当前为 323 个测试文件、2488 项测试。
+  当前为 323 个测试文件、2501 项测试。
   当前 ABI 继续包含 `quoteInternalExactOutputV7`，但产品层 FourMeme、OpenFour、Flap、Cheese 接收框全部只读，
   只允许 Exact Input；子母币 Exact Output 保持开放。四类内盘继续通过同一个 V26 部署通道报价和构造交易。
   V26 在合约内增加自适应工厂 clone 预期税率与输入税 V2 兼容筛选；Exact Input 仍取最大预期输出。该合约内部处理不是

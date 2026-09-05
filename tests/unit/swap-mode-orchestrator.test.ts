@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
 import { runSelectionOrchestrator } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
+import { BSC_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/bsc-selection-capability';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import {
   clearCustomTokenImportProbeCache,
@@ -25,6 +26,7 @@ const bnb = token('BNB', ZERO_ADDRESS);
 const wbnb = token('WBNB', '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c');
 const usdt = token('USDT', '0x55d398326f99059ff775485246999027b3197955');
 const four = token('FOUR', '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444');
+const migratedOpenFour = token('LBD', '0x186c561DB134466a444A6aA75F9Ecb0b3d93FFFf');
 
 const detectFourData = encodeFunctionResult({ abi: handlerDetectAbi, functionName: 'detectTokenPoolTypes', result: [1n] });
 
@@ -76,6 +78,93 @@ describe('runSelectionOrchestrator', () => {
     expect(result.poolKinds[four.address.toLowerCase()]).toBe('fourmeme');
     expect(execute).toHaveBeenCalledOnce();
     expect(execute.mock.calls[0][0].plan.items.some((item: { id: string }) => item.id.toLowerCase().includes('allowance'))).toBe(false);
+  });
+
+  it('falls back to the standard mode when an OpenFour token has migrated', async () => {
+    const phaseItemId = `openfour.tokenPhase.${migratedOpenFour.address.toLowerCase()}`;
+    const execute = vi.fn().mockResolvedValue({
+      items: {
+        'handler.detectTokenPoolTypes': {
+          success: true,
+          returnData: '0x',
+          value: { [migratedOpenFour.address.toLowerCase()]: 'openfour' },
+        },
+        [phaseItemId]: { success: true, returnData: '0x', value: 3 },
+      },
+      values: {
+        'handler.detectTokenPoolTypes': { [migratedOpenFour.address.toLowerCase()]: 'openfour' },
+        [phaseItemId]: 3,
+      },
+    });
+
+    const result = await runSelectionOrchestrator({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: migratedOpenFour,
+      owner: '0x1111111111111111111111111111111111111111',
+      execute,
+      capability: BSC_SELECTION_CAPABILITY,
+    });
+
+    expect(result.mode).toBe('routefi');
+    expect(result.poolKinds[migratedOpenFour.address.toLowerCase()]).toBe('routefi');
+    expect(result.warning).toBeUndefined();
+  });
+
+  it('keeps the OpenFour mode while the token is still in an internal phase', async () => {
+    const phaseItemId = `openfour.tokenPhase.${migratedOpenFour.address.toLowerCase()}`;
+    const execute = vi.fn().mockResolvedValue({
+      items: {
+        'handler.detectTokenPoolTypes': {
+          success: true,
+          returnData: '0x',
+          value: { [migratedOpenFour.address.toLowerCase()]: 'openfour' },
+        },
+        [phaseItemId]: { success: true, returnData: '0x', value: 2 },
+      },
+      values: {
+        'handler.detectTokenPoolTypes': { [migratedOpenFour.address.toLowerCase()]: 'openfour' },
+        [phaseItemId]: 2,
+      },
+    });
+
+    const result = await runSelectionOrchestrator({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: migratedOpenFour,
+      execute,
+      capability: BSC_SELECTION_CAPABILITY,
+    });
+
+    expect(result.mode).toBe('openfour');
+    expect(result.poolKinds[migratedOpenFour.address.toLowerCase()]).toBe('openfour');
+  });
+
+  it('fails closed to the standard mode when an OpenFour phase cannot be read', async () => {
+    const execute = vi.fn().mockResolvedValue({
+      items: {
+        'handler.detectTokenPoolTypes': {
+          success: true,
+          returnData: '0x',
+          value: { [migratedOpenFour.address.toLowerCase()]: 'openfour' },
+        },
+      },
+      values: {
+        'handler.detectTokenPoolTypes': { [migratedOpenFour.address.toLowerCase()]: 'openfour' },
+      },
+    });
+
+    const result = await runSelectionOrchestrator({
+      chainId: 56,
+      tokenIn: bnb,
+      tokenOut: migratedOpenFour,
+      execute,
+      capability: BSC_SELECTION_CAPABILITY,
+    });
+
+    expect(result.mode).toBe('routefi');
+    expect(result.poolKinds[migratedOpenFour.address.toLowerCase()]).toBe('routefi');
+    expect(result.warning).toBeTruthy();
   });
 
   it('retries failed Handler detect three times and falls back to routefi with warning', async () => {

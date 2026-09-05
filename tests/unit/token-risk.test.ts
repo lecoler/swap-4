@@ -162,6 +162,28 @@ describe('token risk summary', () => {
     });
   });
 
+  it('displays GoPlus cannot flags as positive capabilities without changing risk status', () => {
+    const safe = summarizeTokenRisk({ cannot_buy: '0', cannot_sell_all: '0' });
+    const restricted = summarizeTokenRisk({ cannot_buy: '1', cannot_sell_all: '1' });
+
+    expect(safe.items.find((item) => item.key === 'cannot_buy')).toMatchObject({
+      value: 'yes',
+      status: 'safe',
+    });
+    expect(safe.items.find((item) => item.key === 'cannot_sell_all')).toMatchObject({
+      value: 'yes',
+      status: 'safe',
+    });
+    expect(restricted.items.find((item) => item.key === 'cannot_buy')).toMatchObject({
+      value: 'no',
+      status: 'danger',
+    });
+    expect(restricted.items.find((item) => item.key === 'cannot_sell_all')).toMatchObject({
+      value: 'no',
+      status: 'warning',
+    });
+  });
+
   it('normalizes Honeypot source risk details', () => {
     const summary = summarizeTokenRiskSources([
       summarizeHoneypotRiskSource({
