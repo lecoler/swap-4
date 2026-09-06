@@ -17,7 +17,7 @@ import { bsc } from 'viem/chains';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const PROJECT = path.resolve(ROOT, '..', '..', '..');
-const REFERENCE = path.join(PROJECT, 'docs', 'references', 'bsc-unified-single-plan-v7', 'abis');
+const REFERENCE = path.join(PROJECT, 'docs', 'trading', 'unified', 'references', 'bsc-single-plan-v7', 'abis');
 const QUOTE_ABI = JSON.parse(await readFile(path.join(REFERENCE, 'RouteFiBscSinglePlanQuoteFacadeV7.json'), 'utf8'));
 const EXECUTOR_ABI = JSON.parse(await readFile(path.join(REFERENCE, 'RouteFiBscSinglePlanExecutorV7.json'), 'utf8'));
 const CLASSIFIER_ABI = JSON.parse(await readFile(path.join(ROOT, 'artifacts', 'PoolClassifierV1.json'), 'utf8')).abi;
