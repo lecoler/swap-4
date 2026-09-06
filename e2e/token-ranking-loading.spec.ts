@@ -42,7 +42,7 @@ async function seedLineup(page: Page) {
   };
 }
 
-test('lineup shows brand loading, paginates without nested scrolling, and preserves cards on refresh failure', async ({ page }, testInfo) => {
+test('lineup shows brand loading, shows all entries without nested scrolling, and preserves cards on refresh failure', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await installMockWallet(page);
   const fixture = await seedLineup(page);
@@ -54,21 +54,20 @@ test('lineup shows brand loading, paginates without nested scrolling, and preser
   await page.screenshot({ path: testInfo.outputPath('desktop-loading.png'), fullPage: true });
   fixture.control.holdRanking = false;
   fixture.control.release();
-  await expect(panel.locator('.token-ranking-card')).toHaveCount(6, { timeout: 15_000 });
+  await expect(panel.locator('.token-ranking-card')).toHaveCount(14, { timeout: 15_000 });
   await expect(panel.locator('.brand-loader')).toHaveCount(0);
   await page.screenshot({ path: testInfo.outputPath('desktop-lineup.png'), fullPage: true });
   await expect(panel).toHaveCSS('overflow-y', 'visible');
-  await panel.getByRole('button', { name: /下一页|Next page/ }).click();
-  await expect(panel.getByText('SHOW7', { exact: true })).toBeVisible();
-  await panel.getByRole('button', { name: /下一页|Next page/ }).click();
-  await expect(panel.locator('.token-ranking-card')).toHaveCount(2);
-  await expect(panel.getByRole('button', { name: /下一页|Next page/ })).toBeDisabled();
+  await expect(panel.getByRole('button', { name: /下一页|Next page/ })).toHaveCount(0);
+  await panel.getByText('SHOW14', { exact: true }).scrollIntoViewIfNeeded();
+  await expect(panel.getByText('SHOW14', { exact: true })).toBeVisible();
+  expect(await panel.evaluate((element) => element.scrollHeight <= element.clientHeight + 1)).toBe(true);
   fixture.control.failRanking = true;
   fixture.control.holdRanking = true;
   fixture.resetBarrier();
   await panel.getByRole('button', { name: /刷新Musk节目单|Refresh Musk lineup/ }).click();
   await expect(panel.getByRole('button', { name: /正在刷新|Refreshing/ })).toBeDisabled();
-  await expect(panel.locator('.token-ranking-card')).toHaveCount(2);
+  await expect(panel.locator('.token-ranking-card')).toHaveCount(14);
   await expect(panel.locator('.brand-loader')).toHaveCount(0);
   fixture.control.release();
   await expect(panel.locator('.token-ranking-error')).toBeVisible({ timeout: 15_000 });
@@ -82,11 +81,11 @@ test('lineup shows brand loading, paginates without nested scrolling, and preser
   fixture.resetBarrier();
   fixture.control.holdManifest = true;
   await page.reload();
-  await expect(panel.locator('.token-ranking-card')).toHaveCount(6, { timeout: 10_000 });
+  await expect(panel.locator('.token-ranking-card')).toHaveCount(14, { timeout: 10_000 });
   fixture.control.release();
 });
 
-test('mobile lineup keeps pagination and details usable with reduced motion', async ({ page }, testInfo) => {
+test('mobile lineup keeps all entries and details usable with reduced motion', async ({ page }, testInfo) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.emulateMedia({ colorScheme: 'dark', reducedMotion: 'reduce' });
   await installMockWallet(page);
@@ -98,9 +97,8 @@ test('mobile lineup keeps pagination and details usable with reduced motion', as
   await page.screenshot({ path: testInfo.outputPath('mobile-loading.png'), fullPage: true });
   fixture.control.holdRanking = false;
   fixture.control.release();
-  await expect(panel.locator('.token-ranking-card')).toHaveCount(6, { timeout: 15_000 });
+  await expect(panel.locator('.token-ranking-card')).toHaveCount(14, { timeout: 15_000 });
   await page.screenshot({ path: testInfo.outputPath('mobile-lineup.png'), fullPage: true });
-  await panel.getByRole('button', { name: /下一页|Next page/ }).click();
   await panel.getByRole('button', { name: /查看 SHOW7 详情|View SHOW7 details/ }).click();
   await expect(page.getByRole('dialog', { name: /SHOW7/ })).toBeVisible();
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);

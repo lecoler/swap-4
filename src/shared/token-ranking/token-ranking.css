@@ -17,26 +17,6 @@ html[data-theme='dark'] {
   flex-direction: column;
 }
 
-.token-ranking-pagination {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  padding-top: 14px;
-  margin-top: auto;
-}
-
-.token-ranking-pagination > span {
-  margin: 0 12px;
-  color: var(--muted);
-  font-size: 12px;
-  text-align: center;
-}
-
-.token-ranking-pagination .button {
-  min-height: 36px;
-  padding: 6px 10px;
-}
-
 .token-ranking-error {
   padding: 8px;
 }

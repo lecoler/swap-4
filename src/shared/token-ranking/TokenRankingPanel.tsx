@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import type { Ref } from 'preact';
 import { t, type Locale } from '../i18n';
 import type { ActiveStaticTokenRankingItem } from '../static-data';
@@ -6,8 +6,6 @@ import { TokenRankingCard } from './TokenRankingCard';
 import { TokenRankingDetailDialog } from './TokenRankingDetailDialog';
 import './token-ranking.css';
 import { TokenRankingLoading } from './TokenRankingLoading';
-
-const PAGE_SIZE = 6;
 
 export interface TokenRankingPanelProps {
   items: ActiveStaticTokenRankingItem[];
@@ -21,16 +19,12 @@ export interface TokenRankingPanelProps {
 
 export function TokenRankingPanel(props: TokenRankingPanelProps) {
   const [selectedItem, setSelectedItem] = useState<ActiveStaticTokenRankingItem>();
-  const [page, setPage] = useState(1);
-  const maxPage = Math.max(1, Math.ceil(props.items.length / PAGE_SIZE));
-  const currentPage = Math.min(page, maxPage);
-  useEffect(() => setPage((value) => Math.min(value, maxPage)), [maxPage]);
   const buyRef = useRef(props.onBuy);
   buyRef.current = props.onBuy;
   const locale = props.locale ?? 'en-US';
   // Quote, balance and price updates do not change ranking data. Reuse this
   // subtree, but resolve purchases through the current chain/pair callback.
-  const cards = useMemo(() => props.items.slice((currentPage - 1) * PAGE_SIZE, currentPage * PAGE_SIZE).map((item) => (
+  const cards = useMemo(() => props.items.map((item) => (
     <TokenRankingCard
       item={item}
       locale={locale}
@@ -38,7 +32,7 @@ export function TokenRankingPanel(props: TokenRankingPanelProps) {
       onOpenDetails={() => setSelectedItem(item)}
       onBuy={() => buyRef.current(item)}
     />
-  )), [props.items, locale, currentPage]);
+  )), [props.items, locale]);
   const refreshLabel = props.loading ? t('Refreshing Musk lineup') : t('Refresh Musk lineup');
 
   if (props.loading && props.items.length === 0) return <TokenRankingLoading viewportRef={props.viewportRef} />;
@@ -74,13 +68,6 @@ export function TokenRankingPanel(props: TokenRankingPanelProps) {
           <div class="token-ranking-grid">
             {cards}
           </div>
-        ) : null}
-        {maxPage > 1 ? (
-          <nav class="token-ranking-pagination" aria-label={t('Musk lineup')}>
-            <button class="button secondary" type="button" disabled={currentPage === 1} onClick={() => setPage(currentPage - 1)}>{t('Previous page')}</button>
-            <span role="status">{t('Page {{page}} of {{maxPage}}', { page: currentPage, maxPage })}</span>
-            <button class="button secondary" type="button" disabled={currentPage === maxPage} onClick={() => setPage(currentPage + 1)}>{t('Next page')}</button>
-          </nav>
         ) : null}
       </section>
       <TokenRankingDetailDialog

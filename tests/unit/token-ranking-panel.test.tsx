@@ -94,24 +94,16 @@ describe('TokenRankingPanel', () => {
     expect(onRetry).toHaveBeenCalledOnce();
   });
 
-  it('renders only six cards per page and clamps pagination when the list shrinks', async () => {
+  it('renders every entry without pagination and keeps the last entry actionable', () => {
     const items = Array.from({ length: 14 }, (_, i) => ({ ...item, address: `token-${i}`, symbol: `TOKEN${i}` }));
     const onBuy = vi.fn();
     const { container, rerender } = render(<TokenRankingPanel items={items} loading={false} onRetry={vi.fn()} onBuy={onBuy} />);
-    expect(container.querySelectorAll('.token-ranking-card')).toHaveLength(6);
-    const previous = screen.getByRole('button', { name: /Previous page|上一页/ }) as HTMLButtonElement;
-    expect(previous.disabled).toBe(true);
-    fireEvent.click(screen.getByRole('button', { name: /Next page|下一页/ }));
-    expect(screen.queryByRole('button', { name: /Buy TOKEN0 now|立即购买 TOKEN0/ })).toBeNull();
-    fireEvent.click(screen.getByRole('button', { name: /Buy TOKEN6 now|立即购买 TOKEN6/ }));
-    expect(onBuy).toHaveBeenCalledWith(items[6]);
-    fireEvent.click(screen.getByRole('button', { name: /Next page|下一页/ }));
-    expect(container.querySelectorAll('.token-ranking-card')).toHaveLength(2);
-    expect((screen.getByRole('button', { name: /Next page|下一页/ }) as HTMLButtonElement).disabled).toBe(true);
+    expect(container.querySelectorAll('.token-ranking-card')).toHaveLength(14);
+    expect(screen.queryByRole('button', { name: /Next page|下一页/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Buy TOKEN13 now|立即购买 TOKEN13/ }));
+    expect(onBuy).toHaveBeenCalledWith(items[13]);
     rerender(<TokenRankingPanel items={items.slice(0, 7)} loading={false} onRetry={vi.fn()} onBuy={onBuy} />);
-    await waitFor(() => expect(container.querySelectorAll('.token-ranking-card')).toHaveLength(1));
-    rerender(<TokenRankingPanel items={items} loading={false} onRetry={vi.fn()} onBuy={onBuy} />);
-    expect(screen.getByRole('button', { name: /Buy TOKEN6 now|立即购买 TOKEN6/ })).toBeTruthy();
+    expect(container.querySelectorAll('.token-ranking-card')).toHaveLength(7);
   });
 
   it('opens details only from the summary and keeps buy separate', async () => {

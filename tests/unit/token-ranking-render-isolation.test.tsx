@@ -16,15 +16,15 @@ describe('ranking render isolation', () => {
     for (let tick = 0; tick < 20; tick++) {
       rerender(<TokenRankingPanel items={items} loading={false} onRetry={vi.fn()} onBuy={latestBuy} />);
     }
-    expect(summaries).toHaveBeenCalledTimes(6);
+    expect(summaries).toHaveBeenCalledTimes(16);
     fireEvent.click(screen.getByRole('button', { name: /Buy T0 now|立即购买 T0/ }));
     expect(latestBuy).toHaveBeenCalledWith(items[0]);
     expect(initialBuy).not.toHaveBeenCalled();
     rerender(<TokenRankingPanel items={items.map((item) => ({ ...item, description: 'Updated', descriptionI18n: undefined }))} loading={false} onRetry={vi.fn()} onBuy={latestBuy} />);
-    expect(summaries).toHaveBeenCalledTimes(12);
-    expect(screen.getAllByText('Updated')).toHaveLength(6);
+    expect(summaries).toHaveBeenCalledTimes(32);
+    expect(screen.getAllByText('Updated')).toHaveLength(16);
     rerender(<TokenRankingPanel items={items} locale="zh-CN" loading={false} onRetry={vi.fn()} onBuy={latestBuy} />);
-    expect(summaries).toHaveBeenCalledTimes(18);
+    expect(summaries).toHaveBeenCalledTimes(48);
     summaries.mockRestore();
   });
 });
