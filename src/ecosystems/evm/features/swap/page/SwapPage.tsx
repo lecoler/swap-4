@@ -1,3 +1,4 @@
+import { TokenRankingLoading } from '../../../../../shared/token-ranking/TokenRankingLoading';
 import { useCallback, useEffect, useMemo, useRef, useState, type StateUpdater } from 'preact/hooks';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
 import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
@@ -2069,8 +2070,9 @@ export function SwapPage(props: SwapPageProps) {
             />
           </div>
         </div>
-        {rankingVisible && TokenRankingPanel ? (
+        {rankingVisible ? TokenRankingPanel ? (
           <TokenRankingPanel
+            key={chainId}
             items={rankingItems}
             locale={props.locale ?? 'en-US'}
             loading={rankingLoading}
@@ -2078,7 +2080,7 @@ export function SwapPage(props: SwapPageProps) {
             onRetry={retryRanking}
             onBuy={buyRankingToken}
           />
-        ) : null}
+        ) : <TokenRankingLoading /> : null}
       </section>
       <TokenDialogShell
         open={tokenDialogOpen}

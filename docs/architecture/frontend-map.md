@@ -71,6 +71,7 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | Swap 视图与选币壳 | [components/swap](../../src/shared/components/swap/)，生态只注入 view model 和动作 |
 | 金额输入视图 | `components/swap/TokenAmountField.tsx`；Liquidity 的 `AmountBox` 是 EVM 展示适配层，不另行实现输入校验和布局 |
 | Banner 加载 | `components/swap/use-banner-content.ts`；调用方决定缓存读取与后台刷新时机 |
+| 节目单 | `token-ranking/use-token-ranking-content.ts` 共用缓存回显、后台刷新及切链/币表隔离；`TokenRankingLoading.tsx` 提供品牌占位，`TokenRankingPanel.tsx` 负责六条分页与刷新时保留内容 |
 | K 线数据 | `shared/market/gecko-kline-client.ts` / `use-kline-request.ts` 共用请求与状态；生态保留地址、网络和池解析，分别创建限流状态实例 |
 | Solana 轻量展示 | `solana/components/solana-token-view.tsx`、`solana/domains/risk-summary.ts`；首屏不因此加载完整风险请求模块 |
 | 钱包按钮 | [WalletActionButton.tsx](../../src/shared/components/wallet/WalletActionButton.tsx)，只共享呈现 |

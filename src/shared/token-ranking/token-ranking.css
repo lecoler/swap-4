@@ -13,17 +13,32 @@ html[data-theme='dark'] {
 }
 
 .token-ranking-panel {
-  background: rgba(var(--panel-rgb), 0.94);
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  box-shadow: var(--shadow);
-  color: var(--text);
+  display: flex;
+  flex-direction: column;
 }
 
-.token-ranking-panel {
-  max-height: min(760px, calc(100vh - 112px));
-  overflow: auto;
-  padding: 16px;
+.token-ranking-pagination {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-top: 14px;
+  margin-top: auto;
+}
+
+.token-ranking-pagination > span {
+  margin: 0 12px;
+  color: var(--muted);
+  font-size: 12px;
+  text-align: center;
+}
+
+.token-ranking-pagination .button {
+  min-height: 36px;
+  padding: 6px 10px;
+}
+
+.token-ranking-error {
+  padding: 8px;
 }
 
 .token-ranking-header {
@@ -326,24 +341,6 @@ html[data-theme='dark'] {
   margin: 0;
 }
 
-.token-ranking-skeleton {
-  display: grid;
-  gap: 10px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.token-ranking-skeleton span {
-  animation: tokenRankingPulse 1.35s ease-in-out infinite;
-  background: linear-gradient(100deg, var(--control-bg), var(--panel-hover), var(--control-bg));
-  background-size: 220% 100%;
-  border-radius: var(--radius);
-  min-height: 96px;
-}
-
-@keyframes tokenRankingPulse {
-  to { background-position: -220% 0; }
-}
-
 .token-ranking-detail-dialog {
   position: relative;
 }
@@ -515,8 +512,7 @@ html[data-theme='dark'] {
     font-size: 18px;
   }
 
-  .token-ranking-grid,
-  .token-ranking-skeleton {
+  .token-ranking-grid {
     gap: 8px;
   }
 
@@ -603,9 +599,6 @@ html[data-theme='dark'] {
     width: 100%;
   }
 
-  .token-ranking-skeleton span {
-    min-height: 78px;
-  }
 }
 
 @media (max-width: 860px) {
@@ -657,8 +650,7 @@ html[data-theme='dark'] {
     padding: 10px;
   }
 
-  .token-ranking-grid,
-  .token-ranking-skeleton {
+  .token-ranking-grid {
     gap: 6px;
   }
 
@@ -730,9 +722,6 @@ html[data-theme='dark'] {
     padding: 2px 3px;
   }
 
-  .token-ranking-skeleton span {
-    min-height: 70px;
-  }
 }
 
 @media (max-width: 640px) {
@@ -763,7 +752,4 @@ html[data-theme='dark'] {
     animation: spin var(--loading-spin-duration) linear infinite !important;
   }
 
-  .token-ranking-skeleton span {
-    animation: tokenRankingPulse 1.35s ease-in-out infinite !important;
-  }
 }

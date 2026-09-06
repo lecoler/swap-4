@@ -1,3 +1,5 @@
+import { TokenRankingLoading } from '../../../shared/token-ranking/TokenRankingLoading';
+import { loadTokenRankingPanel, useTokenRankingContent } from '../../../shared/token-ranking/use-token-ranking-content';
 import { useBannerContent, loadSwapBanner } from '../../../shared/components/swap/use-banner-content';
 import { useSolanaQuote } from './use-solana-quote';
 import { registerSolanaRefreshTask } from './solana-refresh-task';
@@ -83,20 +85,12 @@ const loadSolanaTradeDetails = () => import('../components/SolanaTradeDetails').
 const writeSolanaCustomTokens = async (storage: Storage, account: string, tokens: SolanaToken[]) => (
   (await import('../domains/custom-token-writer')).writeSolanaCustomTokens(storage, account, tokens)
 );
-type TokenRankingFeature = typeof import('../../../shared/token-ranking/token-ranking-feature');
 type SolanaRankingPurchaseRuntime = typeof import('../domains/ranking-purchase');
 
 const loadSolanaQuoteRuntime = () => import('../domains/quote');
 const preloadSolanaQuoteRuntime = () => loadSolanaQuoteRuntime().catch(() => undefined);
 
-const loadTokenRankingFeature = /* @__PURE__ */ createLazyModuleLoader((): Promise<TokenRankingFeature> => import('../../../shared/token-ranking/token-ranking-feature'));
-
 const loadSolanaRankingPurchaseRuntime = /* @__PURE__ */ createLazyModuleLoader((): Promise<SolanaRankingPurchaseRuntime> => import('../domains/ranking-purchase'));
-
-const loadTokenRankingPanel = () => Promise.all([
-  loadTokenRankingFeature(),
-  loadSolanaRankingPurchaseRuntime(),
-]).then(([module]) => module.TokenRankingPanel);
 
 const loadSolanaStaticDataRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('../domains/static-data'));
 
@@ -294,11 +288,6 @@ function priceImpactLevel(priceImpactPct: string | undefined): 'low' | 'medium' 
 
 export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [primaryStaticContentReady, setPrimaryStaticContentReady] = useState(false);
-  const [rankingItems, setRankingItems] = useState<ActiveStaticTokenRankingItem[]>([]);
-  const [rankingLoading, setRankingLoading] = useState(true);
-  const [rankingError, setRankingError] = useState('');
-  const [rankingRetry, setRankingRetry] = useState(0);
-  const handledRankingRetryRef = useRef(0);
   const [rankingVisible, setRankingVisible] = useState(readTokenRankingVisibility);
   const swapAnchorRef = useRef<HTMLDivElement>(null);
   const [importedTokens, setImportedTokens] = useState<SolanaToken[]>(() => readInitialImportedTokens(props.walletAddress));
@@ -346,10 +335,6 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const SolanaRiskDialog = useLazyComponent(Boolean(riskSide), loadSolanaRiskDialog);
   const SolanaSwapChartDialog = useLazyComponent(chartOpen, loadSolanaSwapChartDialog);
   const SolanaRouteDetailsDialog = useLazyComponent(routeDetailsOpen, loadSolanaRouteDetailsDialog);
-  const TokenRankingPanel = useLazyComponent(
-    rankingVisible && secondaryRuntimeReady && rankingViewport.ready,
-    loadTokenRankingPanel,
-  );
   const balanceRequestIdRef = useRef(0);
   const balanceMountedRef = useRef(true);
   const submittingRef = useRef(false);
@@ -382,42 +367,11 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     [tokens],
   );
 
-  useEffect(() => {
-    if (!rankingVisible || !secondaryRuntimeReady || !rankingViewport.ready) {
-      setRankingLoading(false);
-      return;
-    }
-    const controller = new AbortController();
-    let active = true;
-    const refreshPayload = rankingRetry > handledRankingRetryRef.current;
-    if (refreshPayload) handledRankingRetryRef.current = rankingRetry;
-    setRankingLoading(true);
-    setRankingError('');
-    const visibleTokenAddresses = new Set(rankingTokenKey ? rankingTokenKey.split('|') : []);
-    void loadTokenRankingFeature()
-      .then(async (runtime) => {
-        const input = { chainId: SOLANA_CHAIN_ID, visibleTokenAddresses, signal: controller.signal };
-        const cachedItems = await runtime.loadCachedActiveTokenRankings(input);
-        if (active && cachedItems.length > 0) {
-          setRankingItems(cachedItems);
-          setRankingLoading(false);
-        }
-        return runtime.loadActiveTokenRankings({ ...input, refreshPayload });
-      })
-      .then((items) => {
-        if (active) setRankingItems(items);
-      })
-      .catch(() => {
-        if (active && !controller.signal.aborted) setRankingError(t('Failed to load token rankings'));
-      })
-      .finally(() => {
-        if (active) setRankingLoading(false);
-      });
-    return () => {
-      active = false;
-      controller.abort();
-    };
-  }, [rankingRetry, rankingTokenKey, rankingVisible, rankingViewport.ready, secondaryRuntimeReady]);
+  const [rankingItems, rankingLoading, rankingError, retryRanking, rankingRuntimeReady] = useTokenRankingContent(
+    SOLANA_CHAIN_ID, rankingTokenKey, rankingVisible && rankingViewport.ready,
+    tokenSelectionReady, quoteLoading || quoteRefreshing || submitting, 1_200,
+  );
+  const TokenRankingPanel = useLazyComponent(rankingRuntimeReady, loadTokenRankingPanel);
 
   useEffect(() => {
     if (!secondaryRuntimeReady && !selectorSide) return undefined;
@@ -918,11 +872,11 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
           locale={props.locale ?? 'en-US'}
           loading={rankingLoading}
           error={rankingError}
-          onRetry={() => setRankingRetry((current) => current + 1)}
+          onRetry={retryRanking}
           onBuy={buyRankingToken}
         />
       ) : (
-        <section ref={rankingViewport.targetRef} class="token-ranking-panel token-ranking-lazy-placeholder" />
+        <TokenRankingLoading viewportRef={rankingViewport.targetRef} />
       ) : null}
       <TokenDialogShell
         open={tokenDialogOpen}

@@ -402,6 +402,8 @@ describe('SolanaSwapPage', () => {
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
+      // The quote runtime is lazy; wait for its real import without advancing virtual quote time.
+      await vi.dynamicImportSettled();
       await Promise.resolve();
       await Promise.resolve();
     });

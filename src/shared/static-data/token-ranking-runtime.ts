@@ -21,7 +21,9 @@ async function loadTokenRankings(
     revalidate,
     refreshPayload: input.refreshPayload,
   });
-  if (result.source === 'unavailable') throw new Error('Static token ranking data is unavailable');
+  if (result.source === 'unavailable' || (revalidate && result.source === 'stale')) {
+    throw new Error('Static token ranking data is unavailable');
+  }
   return selectVisibleTokenRankings(result.data, {
     visibleTokenAddresses: input.visibleTokenAddresses,
     baseUrl,

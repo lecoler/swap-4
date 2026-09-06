@@ -91,7 +91,8 @@ describe('theme', () => {
     expect(reducedMotionBlock).not.toContain('.token-ranking-refresh-button');
     expect(reducedMotionBlock).not.toContain('.transaction-records-metric-skeleton');
     expect(tokenRankingCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.token-ranking-refresh-button\.is-loading[^}]*animation:\s*spin/);
-    expect(tokenRankingCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.token-ranking-skeleton span\s*{[^}]*animation:\s*tokenRankingPulse 1\.35s/);
+    expect(tokenRankingCss).not.toContain('tokenRankingPulse');
+    expect(reducedMotionBlock).toContain('.token-ranking-loading .brand-loader');
     expect(transactionRecordsCss).toContain('@keyframes transactionRecordsPulse');
     expect(transactionRecordsCss).not.toContain('tokenRankingPulse');
     expect(transactionRecordsCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.transaction-records-metric-skeleton,[\s\S]*?animation:\s*transactionRecordsPulse 1\.4s/);
