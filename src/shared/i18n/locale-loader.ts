@@ -1,3 +1,4 @@
+export { requestLocaleLoadIdleCallback } from './locale-idle';
 import { setLocaleMessages } from './message-store';
 import type { Locale, LocaleMessages } from './types';
 
@@ -97,21 +98,6 @@ export function loadLocaleMessages(
 
   inFlight.set(inFlightKey, promise);
   return promise;
-}
-
-export function requestLocaleLoadIdleCallback(task: () => void): () => void {
-  if (typeof window === 'undefined') {
-    task();
-    return () => undefined;
-  }
-
-  if ('requestIdleCallback' in window && typeof window.requestIdleCallback === 'function') {
-    const id = window.requestIdleCallback(task, { timeout: 1_000 });
-    return () => window.cancelIdleCallback?.(id);
-  }
-
-  const id = window.setTimeout(task, 0);
-  return () => window.clearTimeout(id);
 }
 
 export function markLocaleMessagesLoadedForTests(

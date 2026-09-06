@@ -1,23 +1,18 @@
+export { SolanaTokenAvatar, toSolanaSwapTokenView } from './solana-token-view';
 import type { ComponentChildren } from 'preact';
 import { formatDisplayNumber } from '../../../shared/format/number';
 import { t } from '../../../shared/i18n';
-import { SOLANA_CHAIN_ICON_SRC } from '../../../config/networks';
 import { TokenAddressLineView } from '../../../shared/components/TokenAddressLineView';
-import { TokenAvatarView } from '../../../shared/components/TokenAvatarView';
-import type { SwapRiskView, SwapTokenView, TokenRiskSourceView } from '../../../shared/components/swap';
+import type { SwapRiskView, TokenRiskSourceView } from '../../../shared/components/swap';
 import { SOL_NATIVE_TOKEN_ID } from '../domains/config';
 import type { SolanaRiskCheckKey, SolanaRiskComparison, SolanaRiskSourceReport, SolanaRiskSummary } from '../domains/risk';
 import { SOLANA_RISK_CHECK_DEFINITIONS } from '../domains/risk';
-import { summarizeSolanaRiskComparison, summarizeSolanaRiskSource } from '../domains/risk';
+import { summarizeSolanaRiskComparison, summarizeSolanaRiskSource } from '../domains/risk-summary';
 import type { SolanaToken } from '../domains/types';
 
 export function compactSolanaValue(value: string, head = 4, tail = 4): string {
   if (value.length <= head + tail + 3) return value;
   return `${value.slice(0, head)}...${value.slice(-tail)}`;
-}
-
-export function SolanaTokenAvatar(props: { token?: SolanaToken; size?: 'sm' | 'md' }) {
-  return <TokenAvatarView symbol={props.token?.symbol ?? ''} logoUrl={props.token?.logoUrl} chainSrc={SOLANA_CHAIN_ICON_SRC} size={props.size} />;
 }
 
 export function solanaAddressLine(token: SolanaToken): ComponentChildren {
@@ -29,21 +24,6 @@ export function solanaAddressLine(token: SolanaToken): ComponentChildren {
       isNative={token.mint === SOL_NATIVE_TOKEN_ID || token.isNative}
     />
   );
-}
-
-export function toSolanaSwapTokenView(token: SolanaToken | undefined): SwapTokenView | undefined {
-  if (!token) return undefined;
-  return {
-    id: token.id,
-    symbol: token.symbol,
-    decimals: token.decimals,
-    name: token.name,
-    logoUrl: token.logoUrl,
-    avatar: <SolanaTokenAvatar token={token} size="sm" />,
-    addressLabel: token.isNative ? 'Native SOL' : token.mint,
-    chainBadge: 'SOL',
-    imported: token.imported,
-  };
 }
 
 export function formatRiskLevel(summary: SolanaRiskSummary | undefined, loading?: boolean): SwapRiskView {

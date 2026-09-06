@@ -1,3 +1,4 @@
+import { sqrt } from './integer';
 import { MAX_TICK, MIN_TICK } from './tick-price';
 
 const Q32 = 2n ** 32n;
@@ -10,18 +11,6 @@ export { getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from './tick-p
 
 function mulShift(value: bigint, multiplier: string): bigint {
   return (value * BigInt(multiplier)) >> 128n;
-}
-
-function sqrt(value: bigint): bigint {
-  if (value < 0n) throw new Error('square root only supports positive integers');
-  if (value < 2n) return value;
-  let x0 = value / 2n;
-  let x1 = (x0 + value / x0) / 2n;
-  while (x1 < x0) {
-    x0 = x1;
-    x1 = (x0 + value / x0) / 2n;
-  }
-  return x0;
 }
 
 export function getSqrtRatioAtTick(tick: number): bigint {

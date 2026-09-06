@@ -1,3 +1,4 @@
+import { formatPercentFromBps } from '../../../shared/format/percent';
 import type { Address, PreviewQuote, Token } from '../domains/routefi/types';
 import '../../../shared/components/swap/swap-trade-details.css';
 import './quote-details.css';
@@ -65,11 +66,6 @@ interface QuoteDetailsProps {
   quoteResult?: QuoteResult;
   onEditSlippage?: () => void;
   onOpenRouteDetails?: () => void;
-}
-
-function formatPercentFromBps(bps: number): string {
-  const value = bps / 100;
-  return `${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`;
 }
 
 function formatOptionalTaxBps(bps: number | null): string {

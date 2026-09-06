@@ -1,3 +1,4 @@
+import { collectErrorText } from '../../rpc/error-text';
 export type RouteFiRpcFailureKind = 'business' | 'incompatible' | 'transient';
 
 function readNestedValue(
@@ -20,22 +21,6 @@ function readNestedValue(
     return value[key];
   }
   return readNestedValue(value.cause, key, depth + 1);
-}
-
-function collectErrorText(error: unknown, depth = 0): string {
-  if (typeof error === 'string') return error;
-  if (!error || typeof error !== 'object' || depth > 8) return '';
-  const value = error as {
-    cause?: unknown;
-    details?: unknown;
-    message?: unknown;
-    name?: unknown;
-    shortMessage?: unknown;
-  };
-  return [value.name, value.message, value.shortMessage, value.details, collectErrorText(value.cause, depth + 1)]
-    .filter((item): item is string => typeof item === 'string')
-    .join(' ')
-    .toLowerCase();
 }
 
 function hasNonEmptyRevertData(error: unknown): boolean {

@@ -1,3 +1,4 @@
+import { sqrt } from './integer';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { Token } from '../../../domains/routefi/types';
 import { decimalToUnits } from '../../../../../shared/amount';
@@ -21,18 +22,6 @@ function toV3Address(token: Token, wrappedNative?: `0x${string}`): `0x${string}`
   if (!isNativeToken(token)) return normalizeAddress(token.address);
   if (!wrappedNative) throw new Error('V3 wrapped native token is missing');
   return normalizeAddress(wrappedNative);
-}
-
-function sqrt(value: bigint): bigint {
-  if (value < 0n) throw new Error('square root only supports positive integers');
-  if (value < 2n) return value;
-  let x0 = value / 2n;
-  let x1 = (x0 + value / x0) / 2n;
-  while (x1 < x0) {
-    x0 = x1;
-    x1 = (x0 + value / x0) / 2n;
-  }
-  return x0;
 }
 
 export function sortV3Tokens(tokenA: Token, tokenB: Token, wrappedNative?: `0x${string}`): V3SortedTokens {
