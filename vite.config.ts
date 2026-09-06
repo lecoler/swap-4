@@ -3,6 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { extname, resolve, sep } from 'node:path';
 import { defineConfig, loadEnv } from 'vite';
 import type { Plugin } from 'vite';
+import { createCompactLocalesPlugin } from './scripts/build/compact-locales';
 
 type EvmChunkStrategy = 'auto' | 'codec-client' | 'unified';
 
@@ -224,7 +225,15 @@ export default defineConfig(async ({ command, mode }) => {
     '/src/shared/components/SettingsIcon.tsx',
     '/src/shared/components/swap/TokenBalanceView.tsx',
     '/src/shared/components/swap/RiskIndicatorView.tsx',
+    '/src/shared/components/swap/TokenAmountField.tsx',
+    '/src/shared/assets/asset-manifest.ts',
   ];
+  // These accessors share the same address table. Keep them together without
+  // pulling official market-detail ABIs or clients into the chunk.
+  const internalContractModules = [
+    'internal-pool-contracts', 'fourmeme-contracts', 'openfour-contracts',
+    'flap-contracts', 'cheese-contracts',
+  ].map((name) => `/src/ecosystems/evm/domains/quotes/internal/${name}.ts`);
   const evmChainProfileDirectories = [
     ['/config/profiles/bsc/', 'evm-profile-bsc'],
     ['/config/profiles/base/', 'evm-profile-base'],
@@ -238,6 +247,7 @@ export default defineConfig(async ({ command, mode }) => {
   return {
     base: '/',
     plugins: [
+      createCompactLocalesPlugin(),
       createFlexGapFallbackAssetPlugin(flexGapFallbackSource, command),
       createInternalRpcConfigPlugin(internalRpcConfig),
       createStaticDataFixturePlugin(),
@@ -277,7 +287,12 @@ export default defineConfig(async ({ command, mode }) => {
           onlyExplicitManualChunks: true,
           manualChunks(id: string) {
             const normalizedId = id.replace(/\\/g, '/');
+            // Core rendering and hooks are required together by every shell.
+            // Leave compat/portal code on its existing optional loading path.
+            if (normalizedId.endsWith('/src/shared/brand.ts')
+              || /\/node_modules\/preact\/(?:dist|hooks\/dist|jsx-runtime\/dist)\//.test(normalizedId)) return 'ui-runtime';
             if (swapCoreViewModules.some((modulePath) => normalizedId.endsWith(modulePath))) return 'trade-core-views';
+            if (internalContractModules.some((modulePath) => normalizedId.endsWith(modulePath))) return 'bsc-internal-contracts';
             // Unified is the BSC swap profile. Ship its constants with the
             // already preloaded BSC profiles instead of a second download hop.
             if (normalizedId.endsWith('/src/ecosystems/evm/domains/unified/chains/bsc/profile.ts')) return 'evm-profile-bsc';

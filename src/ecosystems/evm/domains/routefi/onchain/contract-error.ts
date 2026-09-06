@@ -246,25 +246,32 @@ const UNIFIED_V7_QUOTE_REASON_MESSAGES = {
   INTERNAL_EXACT_OUT: 'Solving internal-market Exact Output failed, or the platform state does not support the target.',
 } as const satisfies Record<string, string>;
 
+const INVALID_QUOTE_MESSAGE = 'The final quote is invalid. Request a fresh quote.';
+const NO_ROUTE_MESSAGE = 'No available trading route for this pair.';
+const QUOTE_FAILED_MESSAGE = 'The current route quote failed. Request a fresh quote.';
+const UNSUPPORTED_ROUTE_MESSAGE = 'The current trading route is not supported. Request a new route.';
+const INSUFFICIENT_EXACT_OUTPUT_MESSAGE = 'The route cannot provide the requested output amount. Reduce it or refresh the quote.';
+const RESTRICTED_TRANSFER_MESSAGE = 'The token transfer behavior is abnormal or restricted. The trade was cancelled.';
+
 const CONTRACT_ERROR_MESSAGES = {
-  BAD_REQUEST: 'The final quote is invalid. Request a fresh quote.',
+  BAD_REQUEST: INVALID_QUOTE_MESSAGE,
   NO_ROUTE: 'No usable liquidity is available.',
-  NO_EXECUTABLE_ROUTE: 'No available trading route for this pair.',
+  NO_EXECUTABLE_ROUTE: NO_ROUTE_MESSAGE,
   SEARCH_BUDGET_EXHAUSTED: 'Quote failed. Try again later.',
   PLAN_STALE: 'The quoted route is invalid or outdated. Request a fresh quote.',
   FIXED_LEG_FAILED: 'The trading route is outdated or unavailable. Request a fresh quote.',
   ZERO_RESERVES: 'The selected route no longer has enough liquidity. Request a fresh quote.',
-  QUOTE_FAILED: 'The current route quote failed. Request a fresh quote.',
+  QUOTE_FAILED: QUOTE_FAILED_MESSAGE,
   SMALL_POOL: 'The selected pool is too small for this quote. Request a fresh route.',
   INPUT_REQUOTE_FAILED: 'Price changed. Request a fresh quote.',
-  CUSTOM_ROUTER_DISABLED: 'The current trading route is not supported. Request a new route.',
+  CUSTOM_ROUTER_DISABLED: UNSUPPORTED_ROUTE_MESSAGE,
   NATIVE_LANE_PAUSED: 'The BNB trading lane is paused. Try again later.',
   UNSUPPORTED_EXACT_OUTPUT_PROTOCOL: 'This route does not support exact-output swaps. Switch back to entering the pay amount.',
-  PROVEN_BELOW_FLOOR: 'The current route quote failed. Request a fresh quote.',
+  PROVEN_BELOW_FLOOR: QUOTE_FAILED_MESSAGE,
   ZERO_AMOUNT_IN: 'Enter an amount greater than zero.',
-  ZERO_MIN_OUT: 'The final quote is invalid. Request a fresh quote.',
+  ZERO_MIN_OUT: INVALID_QUOTE_MESSAGE,
   ZERO_REQUESTED_OUT: 'Enter an amount greater than zero.',
-  ZERO_MAX_AMOUNT_IN: 'The final quote is invalid. Request a fresh quote.',
+  ZERO_MAX_AMOUNT_IN: INVALID_QUOTE_MESSAGE,
   SAME_TOKEN: 'Select two different tokens.',
   ZERO_RECIPIENT: 'The recipient address is invalid.',
   BAD_SLIPPAGE: 'The slippage setting is invalid. Review the trade settings.',
@@ -275,20 +282,20 @@ const CONTRACT_ERROR_MESSAGES = {
   EXPIRED: 'The swap deadline expired. Request a fresh quote.',
   REQUOTE_BELOW_MIN_OUT: 'Price changed. Request a fresh quote.',
   INSUFFICIENT_OUTPUT: 'The actual output is below the protected minimum. Increase slippage appropriately or request a fresh quote.',
-  REQUESTED_AMOUNT_OUT_NOT_MET: 'The route cannot provide the requested output amount. Reduce it or refresh the quote.',
+  REQUESTED_AMOUNT_OUT_NOT_MET: INSUFFICIENT_EXACT_OUTPUT_MESSAGE,
   MAX_AMOUNT_IN_EXCEEDED: 'The required input now exceeds the quoted maximum. Request a fresh quote.',
-  ZERO_REQUIRED_IN: 'The final quote is invalid. Request a fresh quote.',
+  ZERO_REQUIRED_IN: INVALID_QUOTE_MESSAGE,
   TOKEN_TO_TOKEN_NOT_ALLOWED: 'At least one side of the trading pair must be a common token.',
   TOKEN_BLOCKED: 'This token is currently blocked from trading.',
-  BAD_CHILD_HINT: 'The final quote is invalid. Request a fresh quote.',
-  CHILD_HINT_BUDGET: 'The final quote is invalid. Request a fresh quote.',
-  CHILD_ROUTER_UNAPPROVED: 'The current trading route is not supported. Request a new route.',
-  CHILD_PAIR_MISSING: 'No available trading route for this pair.',
-  CHILD_SPECIAL_OPERATOR_REQUIRED: 'The current trading route is not supported. Request a new route.',
-  NO_CHILD_ROUTE: 'No available trading route for this pair.',
-  NO_INTERNAL_EXACT_OUT: 'The route cannot provide the requested output amount. Reduce it or refresh the quote.',
-  INTERNAL_QUOTE_FAILED: 'The current route quote failed. Request a fresh quote.',
-  INTERNAL_EXACT_OUT: 'The route cannot provide the requested output amount. Reduce it or refresh the quote.',
+  BAD_CHILD_HINT: INVALID_QUOTE_MESSAGE,
+  CHILD_HINT_BUDGET: INVALID_QUOTE_MESSAGE,
+  CHILD_ROUTER_UNAPPROVED: UNSUPPORTED_ROUTE_MESSAGE,
+  CHILD_PAIR_MISSING: NO_ROUTE_MESSAGE,
+  CHILD_SPECIAL_OPERATOR_REQUIRED: UNSUPPORTED_ROUTE_MESSAGE,
+  NO_CHILD_ROUTE: NO_ROUTE_MESSAGE,
+  NO_INTERNAL_EXACT_OUT: INSUFFICIENT_EXACT_OUTPUT_MESSAGE,
+  INTERNAL_QUOTE_FAILED: QUOTE_FAILED_MESSAGE,
+  INTERNAL_EXACT_OUT: INSUFFICIENT_EXACT_OUTPUT_MESSAGE,
   BASE_BASE_DISABLED: 'Direct trading between these common tokens is currently unavailable.',
   EXACT_OUTPUT_NOT_ALLOWED: 'This token does not support exact-output swaps. Switch to entering the pay amount.',
   UNSUPPORTED_THREE_HOP_EXACT_OUTPUT: 'Three-hop routes do not support exact-output swaps. Switch to entering the pay amount.',
@@ -323,15 +330,15 @@ const CONTRACT_ERROR_MESSAGES = {
   BAD_FEE_BPS: 'The contract fee configuration is invalid. Try again later.',
   BAD_FEE: 'The contract fee configuration is invalid. Try again later.',
   UNSUPPORTED_SWAP_PATH: 'The DEX rejected the swap path. Request a new route.',
-  UNSUPPORTED_TOKEN_BEHAVIOR: 'The token transfer behavior is abnormal or restricted. The trade was cancelled.',
+  UNSUPPORTED_TOKEN_BEHAVIOR: RESTRICTED_TRANSFER_MESSAGE,
   VENUE_SWAP_DISABLED: 'The selected market has paused trading. Try again later.',
   BUY_NOT_ENABLED: 'Buying is disabled by this token contract.',
   SELL_NOT_ENABLED: 'Selling is disabled by this token contract.',
   BLOCK_COOLDOWN: 'This token enforces a trading cooldown. Wait a few blocks and try again.',
   BALANCE_ERROR: 'The token contract rejected the transfer because of its balance rules.',
   VENUE_QUOTE_DISABLED: 'The selected market has paused quoting. Try again later.',
-  TRADING_NOT_ENABLED: 'The token transfer behavior is abnormal or restricted. The trade was cancelled.',
-  TRADING_DISABLED: 'The token transfer behavior is abnormal or restricted. The trade was cancelled.',
+  TRADING_NOT_ENABLED: RESTRICTED_TRANSFER_MESSAGE,
+  TRADING_DISABLED: RESTRICTED_TRANSFER_MESSAGE,
   TOKEN_TRANSFER_FAILED: 'The token transfer failed. The token may restrict trading.',
   TOKEN_TRANSFER_FROM_FAILED: 'The input token could not be collected. Check the balance and allowance.',
   TOKEN_ALLOWANCE_INSUFFICIENT: 'Allowance changed. Approve the token again.',
@@ -523,7 +530,7 @@ function getMessageKey(code: string): string | undefined {
     return 'The trading route is outdated or unavailable. Request a fresh quote.';
   }
   if (DELTA_ERROR_PATTERN.test(code)) {
-    return 'The token transfer behavior is abnormal or restricted. The trade was cancelled.';
+    return RESTRICTED_TRANSFER_MESSAGE;
   }
   return undefined;
 }

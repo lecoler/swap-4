@@ -22,6 +22,13 @@
 - Banner、榜单、公告 controller、风险、K 线、Footer 等保持分级延迟/可见性加载；不为“预取”把 Manifest 和所有内容提前拉回首屏。
 - Solana 的轻量地址/选择/金额视图不依赖 SDK。需要 SDK 时必须通过 sdk-runtime 安装 Buffer 后求值。
 
+## 构建压缩边界
+
+- 语言源码继续使用完整英文键；[构建插件](../../scripts/build/compact-locales.ts) 仅在 build 时压缩长键，[查找函数](../../src/shared/i18n/message-key.ts) 与其共用确定性规则。所有语言与分组仍按原时机加载，英文及缺失翻译仍回退到调用方原文，不持久化压缩键。
+- 语言字典保持单个 `LocaleMessages` 字面量；构建遇到不支持的表达式或键冲突会失败，不静默发布错误翻译。
+- `vite.config.ts` 仅显式整合同时需要的 UI 基础模块、交易金额视图和 BSC 内盘地址访问器；Preact compat、SDK、官方详情 ABI 与客户端保持独立加载边界。
+- 浏览器 ABI 保留方法、参数名称、类型、顺序、tuple 结构及状态属性，省去编译器 `internalType` 元数据；参考契约 ABI 保留原貌。
+
 ## 状态和缓存
 
 - 周期 quote task 按身份稳定注册；最新结果、allowance 和动态滑点对象变化不重新注册同一任务。

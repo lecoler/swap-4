@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
+import { setTimeout as waitForHostTask } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolanaSwapPage } from '../../src/ecosystems/solana/pages/SolanaSwapPage';
 import { getSolanaCommonTokens } from '../../src/ecosystems/solana/domains/token-list';
@@ -404,9 +405,14 @@ describe('SolanaSwapPage', () => {
       await vi.advanceTimersByTimeAsync(1);
       // The quote runtime is lazy; wait for its real import without advancing virtual quote time.
       await vi.dynamicImportSettled();
-      await Promise.resolve();
-      await Promise.resolve();
     });
+    // Import completion can still leave quote/price promise continuations and a
+    // Preact render pending. Await the observable result on host time, keeping
+    // the virtual clock at exactly 350 ms for the refresh boundary assertions.
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (document.querySelector<HTMLInputElement>('input[name="solana-swap-receive-amount"]')?.value === '150') break;
+      await act(async () => { await waitForHostTask(2); });
+    }
     expect(quoteCalls()).toHaveLength(1);
     expect(document.querySelector<HTMLInputElement>('input[name="solana-swap-receive-amount"]')?.value).toBe('150');
 
