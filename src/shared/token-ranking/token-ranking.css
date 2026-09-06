@@ -312,7 +312,6 @@ html[data-theme='dark'] {
   display: grid;
   gap: 10px;
   justify-items: center;
-  min-height: 180px;
   padding: 20px;
   text-align: center;
 }

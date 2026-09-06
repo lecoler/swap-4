@@ -660,7 +660,6 @@ html[data-theme='dark'] .brand-title {
 }
 
 .token-ranking-panel {
-  min-height: 390px;
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
@@ -670,6 +669,7 @@ html[data-theme='dark'] .brand-title {
 }
 
 .token-ranking-loading {
+  min-height: 390px;
   display: flex;
   flex-direction: column;
 }
@@ -687,8 +687,7 @@ html[data-theme='dark'] .brand-title {
 }
 
 @media (max-width: 1280px) {
-  .token-ranking-panel { min-height: 270px; }
-  .token-ranking-loading { padding: 12px; }
+  .token-ranking-loading { min-height: 270px; padding: 12px; }
   .token-ranking-loading h2 { font-size: 18px; margin-bottom: 10px; }
   .token-ranking-loading-body { min-height: 190px; }
 }
