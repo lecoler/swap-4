@@ -1,8 +1,5 @@
 import type { PreviewQuote, PreviewRequest } from '../routefi/types';
 
-/** @deprecated QuoteRate 现在由 Route 生命周期和后台 quoteRoute 刷新管理，不再按时间失效。 */
-export const QUOTE_RATE_TTL_MS = Number.MAX_SAFE_INTEGER;
-
 export interface QuoteRate {
   chainId: number;
   tokenIn: string;
@@ -52,7 +49,6 @@ export function buildQuoteRate(
 export function isQuoteRateUsable(
   rate: QuoteRate | undefined,
   input: Pick<PreviewRequest, 'chainId' | 'tokenIn' | 'tokenOut' | 'quoteSide'>,
-  _now = Date.now(),
 ): rate is QuoteRate {
   if (!rate) return false;
   return (

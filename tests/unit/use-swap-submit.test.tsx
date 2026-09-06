@@ -1,15 +1,14 @@
-import '../fixtures/legacy-evm-engine';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { useSwapSubmit } from '../../src/ecosystems/evm/features/swap/page/use-swap-submit';
-import type { UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
 import type { HandlerTaxResult } from '../../src/ecosystems/evm/domains/handler/handler-tax';
+import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 import {
   handlerTaxSubmitContextKey,
   prepareHandlerTaxSubmit,
 } from '../../src/ecosystems/evm/features/swap/page/swap-handler-tax-submit';
 import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
+import { useSwapSubmit } from '../../src/ecosystems/evm/features/swap/page/use-swap-submit';
 import type { SubmitAttemptController } from '../../src/ecosystems/evm/features/swap/page/use-swap-submit-attempt';
 
 const runSwapSubmitMock = vi.hoisted(() => vi.fn());
@@ -17,21 +16,21 @@ const preloadSwapSubmitDependenciesMock = vi.hoisted(() => vi.fn(async () => und
 const waitForHandlerTaxMock = vi.hoisted(() => vi.fn());
 
 const bnb: Token = {
-  chainId: 56,
+  chainId: 8453,
   address: '0x0000000000000000000000000000000000000000',
-  symbol: 'BNB',
+  symbol: 'ETH',
   decimals: 18,
 };
 const usdt: Token = {
-  chainId: 56,
-  address: '0x55d398326f99059ff775485246999027b3197955',
-  symbol: 'USDT',
+  chainId: 8453,
+  address: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+  symbol: 'USDC',
   decimals: 18,
 };
 
 function taxQuoteKey(slippageBps: number): string {
   return buildExpectedSwapSubmitQuoteKey({
-    chainId: 56,
+    chainId: 8453,
     editedSide: 'pay',
     payAmount: '1',
     receiveAmount: '2',
@@ -45,7 +44,7 @@ function readyRouteFiInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwap
   const quoteKey = taxQuoteKey(100);
   return {
     activeSwapMode: 'routefi',
-    chainId: 56,
+    chainId: 8453,
     editedSide: 'pay',
     payAmount: '1',
     receiveAmount: '2',
@@ -96,7 +95,7 @@ function TaxWaitHarness() {
   const quoteKey = taxQuoteKey(600);
   const input = {
     taxKey: 'tax-key',
-    chainId: 56,
+    chainId: 8453,
     editedSide: 'pay',
     payAmount: '1',
     receiveAmount: '2',
@@ -219,7 +218,7 @@ describe('useSwapSubmit', () => {
     });
     const input = {
       activeSwapMode: 'routefi',
-      chainId: 56,
+      chainId: 8453,
       editedSide: 'pay',
       payAmount: '1',
       receiveAmount: '2',
@@ -466,7 +465,7 @@ describe('useSwapSubmit', () => {
 
     await waitFor(() => expect(waitForHandlerTaxMock).toHaveBeenCalledTimes(1));
     expect(waitForHandlerTaxMock).toHaveBeenCalledWith(
-      `56::${bnb.address}:${usdt.address}:routefi-init:tax-key`,
+      `8453::${bnb.address}:${usdt.address}:routefi-init:tax-key`,
     );
     await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
   });
@@ -512,7 +511,7 @@ describe('useSwapSubmit', () => {
     const quoteKey = taxQuoteKey(600);
     const input = {
       taxKey: 'tax-key',
-      chainId: 56,
+      chainId: 8453,
       editedSide: 'pay',
       payAmount: '1',
       receiveAmount: '2',
@@ -551,7 +550,7 @@ describe('useSwapSubmit', () => {
     const fallbackQuoteKey = taxQuoteKey(100);
     const input = {
       taxKey: 'tax-key',
-      chainId: 56,
+      chainId: 8453,
       editedSide: 'pay',
       payAmount: '1',
       receiveAmount: '2',
@@ -593,7 +592,7 @@ describe('useSwapSubmit', () => {
     const previousQuoteKey = taxQuoteKey(100);
     const input = {
       taxKey: 'tax-key',
-      chainId: 56,
+      chainId: 8453,
       editedSide: 'pay',
       payAmount: '1',
       receiveAmount: '2',
@@ -627,7 +626,7 @@ describe('useSwapSubmit', () => {
 
   it('keeps the submit context stable when only the passive estimated amount changes', () => {
     const base = {
-      chainId: 56,
+      chainId: 8453,
       editedSide: 'pay',
       payAmount: '1',
       receiveAmount: '2',

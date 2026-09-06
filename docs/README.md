@@ -9,7 +9,6 @@
 | Unified | [trading/unified](trading/unified/README.md)：当前 BSC 接入；未来其他链的 Unified 资料也归这里 |
 | RouteFi | [trading/routefi](trading/routefi/README.md)：旧交易体系，仍服务尚未迁移的 EVM 链 |
 | Solana | [trading/solana](trading/solana/README.md)：独立报价、钱包与交易流程 |
-| 旧内盘聚合 | [trading/legacy-internal](trading/legacy-internal/README.md)：独立兼容资料，不混入 RouteFi 或 Unified 当前规范 |
 | 流动性 | [liquidity/README.md](liquidity/README.md)：V2/V3 功能，与 Swap 引擎迁移分开 |
 | 架构 | [代码入口](architecture/frontend-map.md)、[依赖与加载边界](architecture/runtime-boundary.md) |
 | 开发维护 | [development/README.md](development/README.md)：性能、兼容、接链、RPC 与交付 |

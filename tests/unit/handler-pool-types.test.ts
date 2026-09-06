@@ -1,4 +1,3 @@
-import '../fixtures/legacy-evm-engine';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import {
@@ -8,6 +7,11 @@ import {
   handlerPriceKindFromPoolKind,
 } from '../../src/ecosystems/evm/domains/handler/handler-pool-types';
 import { HandlerPriceKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
+import { classifyBscUnifiedTokens } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-client';
+vi.mock('../../src/ecosystems/evm/domains/unified/chains/bsc/helper-client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/ecosystems/evm/domains/unified/chains/bsc/helper-client')>(),
+  classifyBscUnifiedTokens: vi.fn(),
+}));
 
 describe('handler pool types', () => {
   beforeEach(() => {
@@ -33,7 +37,11 @@ describe('handler pool types', () => {
   });
 
   it('batches unique token addresses without keeping a TTL result cache', async () => {
-    const readContract = vi.fn().mockResolvedValueOnce([1n, 3n]).mockResolvedValueOnce([1n]);
+    const readContract = vi.mocked(classifyBscUnifiedTokens);
+    readContract.mockReset().mockResolvedValueOnce({
+      '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444': 'fourmeme',
+      '0xa0c9769fcaaf40338514ec6401def4d8bbd07777': 'flap',
+    }).mockResolvedValueOnce({ '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444': 'fourmeme' });
     const first = await detectHandlerPoolTypes({
       chainId: 56,
       tokens: [
@@ -41,20 +49,18 @@ describe('handler pool types', () => {
         '0xA0c9769fCaaF40338514ec6401deF4D8bbd07777',
         '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444',
       ],
-      client: { readContract },
     });
     const second = await detectHandlerPoolTypes({
       chainId: 56,
       tokens: ['0x13D6bBb894CB90D9f0968b619AbF7FBe3f8C4444'],
-      client: { readContract },
     });
 
     expect(readContract).toHaveBeenCalledTimes(2);
-    expect(readContract.mock.calls[0][0].args[0]).toEqual([
+    expect(readContract.mock.calls[0][0]).toEqual([
       '0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444',
       '0xa0c9769fcaaf40338514ec6401def4d8bbd07777',
     ]);
-    expect(readContract.mock.calls[1][0].args[0]).toEqual(['0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444']);
+    expect(readContract.mock.calls[1][0]).toEqual(['0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444']);
     expect(first['0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444']).toBe('fourmeme');
     expect(first['0xa0c9769fcaaf40338514ec6401def4d8bbd07777']).toBe('flap');
     expect(second['0x13d6bbb894cb90d9f0968b619abf7fbe3f8c4444']).toBe('fourmeme');
@@ -65,7 +71,6 @@ describe('handler pool types', () => {
     const result = await detectHandlerPoolTypes({
       chainId: 56,
       tokens: [ZERO_ADDRESS],
-      client: { readContract },
     });
 
     expect(readContract).not.toHaveBeenCalled();
@@ -85,7 +90,6 @@ describe('handler pool types', () => {
     await expect(detectHandlerPoolTypes({
       chainId: 8453,
       tokens: ['0x2Ce1340F1d402aE75aFEb55003d7491645dB1857'],
-      client: { readContract },
     })).resolves.toEqual({});
     expect(readContract).not.toHaveBeenCalled();
   });

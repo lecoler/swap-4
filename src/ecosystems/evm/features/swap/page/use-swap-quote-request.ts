@@ -11,7 +11,6 @@ import { resolveQuoteRequestDelay, type QuoteInputBurstState } from '../quote/qu
 import { buildSwapAsyncContext } from './swap-async-context';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import type { SwapRefreshEffectInput } from './swap-refresh-types';
-import { preloadSwapRefreshRuntime } from './use-swap-refresh-effect';
 interface SwapQuoteRequestInput extends Pick<SwapRefreshEffectInput,
   | 'activeSwapMode'
   | 'chainId'
@@ -68,7 +67,7 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
     exactOutTaxBps, internalIntentKey, internalAggregatorIntent, internalModeKind,
     receiveInputReadonly, quoteRequestSlippageBps, onchainFeeModePolicy, tokenIn,
     tokenOut, v2SelectionRevision, wallet, payAmount,
-    receiveAmount, quoteResult, currentQuoteKey, quoteRateRef,
+    receiveAmount, currentQuoteKey, quoteRateRef,
     pendingSwapRefreshRunKeyRef, readinessPrecheckKeyRef, quoteInputBurstRef, swapRefreshHandleRef,
     latestSwapAsyncContextRef, setFinalQuote, setExecutablePreviewKey, setError,
     clearQuoteBlockingMessage, setQuoteResult, setStatus, setPreview,
@@ -76,7 +75,6 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
     setCurrentQuoteKey, setQuoteBlockingMessage, setQuoteRefreshRequestRevision,
   } = input;
   useEffect(() => {
-    const previousQuoteResult = quoteResult;
     pendingSwapRefreshRunKeyRef.current = '';
     setFinalQuote(undefined);
     // 金额变化只释放 amount-specific 预检运行 key；稳定 allowance readiness 继续按 owner/token/spender 复用。
@@ -145,46 +143,6 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
     }
     const quoteKey = buildQuoteCacheKey(request);
     setCurrentQuoteKey(quoteKey);
-    const projectionCandidate = previousQuoteResult?.raw as {
-      executionProvider?: string;
-      effectiveSlippageBps?: number;
-    } | undefined;
-    if (internalAggregatorIntent
-      && projectionCandidate?.executionProvider === 'bsc-internal-aggregator-v1'
-      && projectionCandidate.effectiveSlippageBps !== quoteRequestSlippageBps) {
-      let cancelled = false;
-      const refreshAfterProjectionFailure = () => {
-        if (!cancelled)
-          requestExecutableQuoteRefresh(quoteKey);
-      };
-      void preloadSwapRefreshRuntime()
-        .then(({ reprojectFreshBscInternalAggregatorQuote }) => {
-        if (cancelled)
-          return;
-        const locallyReprojected = reprojectFreshBscInternalAggregatorQuote({
-          quote: previousQuoteResult,
-          requestKey: quoteKey,
-          amountIn: request.amountIn,
-          slippageBps: quoteRequestSlippageBps,
-          inputTokenAddress: tokenIn.address,
-          outputTokenAddress: tokenOut.address,
-          account: wallet?.account,
-          intent: internalAggregatorIntent,
-        });
-        if (!locallyReprojected?.preview) {
-          refreshAfterProjectionFailure();
-          return;
-        }
-        setQuoteResult(locallyReprojected);
-        setPreview(locallyReprojected.preview);
-        setPreviewKey(quoteKey);
-        setExecutablePreviewKey(quoteKey);
-      })
-        .catch(refreshAfterProjectionFailure);
-      return () => {
-        cancelled = true;
-      };
-    }
     let cancelled = false;
     setStatus('previewLoading');
     const cachedPreview = getCachedPreview(quoteKey);

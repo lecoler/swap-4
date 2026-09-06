@@ -49,4 +49,4 @@ QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子�
 验证普通币、子母币、四类内盘的方向、授权 spender、状态失效、错误映射与旧缓存隔离。
 
 不能用旧部署的样例错误判定当前部署能力；需要时以当前 Profile、实际样例及当前只读结果核对。
-旧内盘聚合实现与 ABI 仍被兼容测试引用，见 [参考边界](../legacy-internal/README.md)。
+旧内盘聚合报价、执行、路由缓存及专用 ABI 已退役。`domains/quotes/internal` 仍提供四类内盘的官方详情、阶段、税率和意图；这些是 Unified 的当前依赖，不负责官方报价或交易执行。

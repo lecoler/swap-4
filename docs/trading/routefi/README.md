@@ -2,7 +2,7 @@
 
 核对日期：2026-09-06。RouteFi 是仍有链使用的旧交易体系，当前归属见 [交易体系索引](../README.md)。BSC 当前生产 Swap 见 [Unified](../unified/bsc.md)。
 本目录集中维护 RouteFi 专属执行约束、路线展示和错误表；未来可能由 Unified 替代，只有实际切换并核对使用方后才移除，见 [体系变化时如何维护](../README.md#体系变化时如何维护)。这不是当前迁移计划。
-历史 BSC RouteFi 不能恢复为默认引擎；[旧内盘聚合](../legacy-internal/README.md) 是另一套兼容路径，不归入 RouteFi。
+历史 BSC RouteFi 不能恢复为默认引擎。旧 BSC 内盘聚合报价与执行已退役，官方详情读取归当前 Unified 使用。
 
 ## 事实源
 

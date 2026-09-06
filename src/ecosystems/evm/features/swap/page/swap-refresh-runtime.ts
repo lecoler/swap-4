@@ -14,10 +14,9 @@ import { getSwapQuoteRegistry } from './quote-registry-runtime';
 import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext } from './swap-async-context';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
-import { canRefreshSwapQuote, shouldShowSwapQuoteRefreshLoading, shouldUseLegacyInternalAggregate } from './swap-refresh-policy';
+import { canRefreshSwapQuote, shouldShowSwapQuoteRefreshLoading } from './swap-refresh-policy';
 import type { SwapRefreshEffectInput, SwapRefreshRuntimeControl } from './swap-refresh-types';
-export { reprojectFreshBscInternalAggregatorQuote } from './bsc-internal-aggregator-protection-projection';
-export { canRefreshSwapQuote, shouldShowSwapQuoteRefreshLoading, shouldUseLegacyInternalAggregate } from './swap-refresh-policy';
+export { canRefreshSwapQuote, shouldShowSwapQuoteRefreshLoading } from './swap-refresh-policy';
 export type { SwapRefreshEffectInput, SwapRefreshRuntimeControl } from './swap-refresh-types';
 
 const loadRouteFiErrorRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('../../../domains/routefi/errors'));
@@ -175,12 +174,6 @@ export async function runSwapRefreshRuntime(
       await runtime.refreshRouteFiQuote(input, { applyQuoteRefreshResult, resetUnavailableQuote, isCurrentQuoteContext });
     };
 
-    const refreshInternalAggregate = async () => {
-      const runtime = await import('./legacy-internal-quote-refresh-runtime');
-      if (control.isStopped()) return;
-      await runtime.refreshInternalAggregate(input, { applyQuoteRefreshResult, resetUnavailableQuote, isCurrentQuoteContext });
-    };
-
     const refreshQuote = async () => {
       if (!input.pollingQuoteContext || !input.currentQuoteKey || !quoteCanRefresh() || control.quoteControllerRef.current) return;
       control.quoteControllerRef.current = new AbortController();
@@ -220,16 +213,12 @@ export async function runSwapRefreshRuntime(
           !isUnifiedSwapRuntime(input.chainId) &&
           input.hasActiveAmount &&
           Boolean(input.pollingQuoteContext && input.currentQuoteKey);
-        const useInternalAggregate = !options.skipQuote
-          && shouldUseLegacyInternalAggregate(input);
         const results = await Promise.allSettled([
           options.skipQuote
             ? Promise.resolve()
             : useRouteFiDirectQuote
               ? refreshRouteFiQuote()
-              : useInternalAggregate
-                ? refreshInternalAggregate()
-                : refreshQuote(),
+              : refreshQuote(),
           options.skipReadiness ? Promise.resolve() : import('./swap-readiness-runtime').then((runtime) => {
             if (!control.isStopped()) return runtime.runSwapReadiness(input, control);
           }),

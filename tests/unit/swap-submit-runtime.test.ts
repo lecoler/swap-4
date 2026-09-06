@@ -575,74 +575,6 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
 
-  it('uses the current precise aggregator approval and refreshes its expired route after receipt', async () => {
-    const preview: PreviewQuote = {
-      previewQuoteId: 'aggregator-precise-approval-preview',
-      quoteSide: 'EXACT_INPUT',
-      expectedAmountOut: '100',
-      expiresAt: new Date(Date.now() + 15_000).toISOString(),
-    };
-    const approvalQuote: FinalQuote = {
-      finalQuoteId: 'bsc-internal-aggregator-fourmeme-approval',
-      needApprove: true,
-      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
-      approveTx: { to: usdt.address, data: '0x1234' },
-      swapTx,
-    };
-    const requestExecutableQuoteRefresh = vi.fn();
-    const setExecutablePreviewKey = vi.fn();
-    const setFinalQuote = vi.fn();
-    const setStatus = vi.fn();
-    const input = buildInput({
-      activeSwapMode: 'fourmeme',
-      finalQuote: approvalQuote,
-      isPreviewFresh: true,
-      preview,
-      requestExecutableQuoteRefresh,
-      setExecutablePreviewKey,
-      setFinalQuote,
-      setStatus,
-      status: 'approveReady',
-      submitIntent: 'approve',
-      tokenIn: usdt,
-      tokenOut: fourMemeMain,
-    });
-    const quote: QuoteResult = {
-      sourceId: 'fourmeme',
-      requestKey: input.currentQuoteKey,
-      inputAmount: '1',
-      outputAmount: '100',
-      routeLabel: 'Internal market aggregate · FourMeme',
-      routeTokens: [usdt.address, fourMemeMain.address],
-      preview,
-      raw: {
-        executionProvider: 'bsc-internal-aggregator-v1',
-        selectedInputToken: usdt.address,
-        approvalSpender: swapTx.to,
-        params: { amountIn: 1n },
-      },
-    } as QuoteResult;
-    input.quoteResult = quote;
-    input.latestSwapAsyncContextRef.current = {
-      quoteKey: input.currentQuoteKey,
-      tokenInAddress: usdt.address.toLowerCase(),
-      tokenOutAddress: fourMemeMain.address.toLowerCase(),
-      account: wallet.account.toLowerCase(),
-    };
-
-    await runSwapSubmit(input);
-
-    expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
-    expect(buildFinalQuoteForSourceMock).not.toHaveBeenCalled();
-    expect(submitApproveTxMock).toHaveBeenCalledOnce();
-    expect(waitForSubmittedTxReceiptMock).toHaveBeenCalledOnce();
-    expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledOnce();
-    expect(setFinalQuote).toHaveBeenLastCalledWith(undefined);
-    expect(setExecutablePreviewKey).toHaveBeenLastCalledWith('');
-    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
-    expect(requestExecutableQuoteRefresh).toHaveBeenCalledWith(input.currentQuoteKey);
-  });
-
   it('refreshes the submitted token allowance in the background after the swap receipt succeeds', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote(executableQuoteKey, preview);
@@ -979,124 +911,6 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 
-  it('surfaces an internal aggregator downstream allowance failure when the user allowance is sufficient', async () => {
-    const preview: PreviewQuote = {
-      previewQuoteId: 'preview-internal-aggregator',
-      quoteSide: 'EXACT_INPUT',
-      expectedAmountOut: '100',
-    };
-    const quote = {
-      sourceId: 'fourmeme',
-      requestKey: executableQuoteKey,
-      inputAmount: '1',
-      outputAmount: '100',
-      routeLabel: 'Internal market aggregate · FourMeme',
-      routeTokens: [fourMemeMain.address, usdt.address],
-      preview,
-      raw: {
-        executionProvider: 'bsc-internal-aggregator-v1',
-        approvalSpender: swapTx.to,
-        params: { amountIn: 1n },
-      },
-    } as QuoteResult;
-    const finalQuote: FinalQuote = {
-      finalQuoteId: 'bsc-internal-aggregator-fourmeme',
-      needApprove: false,
-      swapTx,
-    };
-    const staleInputQuote = {
-      ...quote,
-      raw: {
-        executionProvider: 'bsc-internal-aggregator-v1',
-        approvalSpender: swapTx.to,
-        params: { amountIn: 3n },
-      },
-    } as QuoteResult;
-    const requestExecutableQuoteRefresh = vi.fn();
-    const setError = vi.fn();
-    const setStatus = vi.fn();
-    requestQuoteFromRegistryMock.mockResolvedValueOnce(quote);
-    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
-    submitSwapTxMock.mockRejectedValueOnce({
-      message: 'EVM_ESTIMATE_GAS_FAILED',
-      cause: { details: 'execution reverted: ERC20: insufficient allowance' },
-    });
-    refreshAllowanceReadyMock.mockResolvedValueOnce({
-      status: 'ready',
-      allowance: 2n,
-      revision: 2,
-      observedAt: Date.now(),
-    } as never);
-
-    await runSwapSubmit(buildInput({
-      activeSwapMode: 'fourmeme',
-      quoteResult: staleInputQuote,
-      preview,
-      tokenIn: fourMemeMain,
-      tokenOut: usdt,
-      requestExecutableQuoteRefresh,
-      setError,
-      setStatus,
-    }));
-
-    expect(refreshAllowanceReadyMock).toHaveBeenCalledWith(expect.objectContaining({
-      account: wallet.account,
-      token: fourMemeMain.address,
-      spender: swapTx.to,
-    }));
-    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
-    expect(setStatus).toHaveBeenLastCalledWith('error');
-    expect(setError).toHaveBeenLastCalledWith(
-      'ERC20: insufficient allowance，当前路线暂不可执行，请切换其他币对进行重试。',
-    );
-  });
-
-  it('refreshes an aggregator execution identity change instead of exposing its internal error code', async () => {
-    const preview: PreviewQuote = {
-      previewQuoteId: 'aggregator-identity-refresh',
-      quoteSide: 'EXACT_INPUT',
-      expectedAmountOut: '100',
-    };
-    const quote = {
-      sourceId: 'fourmeme',
-      requestKey: executableQuoteKey,
-      inputAmount: '1',
-      outputAmount: '100',
-      routeLabel: 'Internal market aggregate · FourMeme',
-      routeTokens: [fourMemeMain.address, usdt.address],
-      preview,
-      raw: {
-        executionProvider: 'bsc-internal-aggregator-v1',
-        params: { amountIn: 1n },
-      },
-    } as QuoteResult;
-    const requestExecutableQuoteRefresh = vi.fn();
-    const setError = vi.fn();
-    const setStatus = vi.fn();
-    requestQuoteFromRegistryMock.mockResolvedValueOnce(quote);
-    buildFinalQuoteForSourceMock.mockRejectedValueOnce(
-      new Error('BSC_INTERNAL_AGGREGATOR_EXECUTION_IDENTITY_CHANGED'),
-    );
-
-    await runSwapSubmit(buildInput({
-      activeSwapMode: 'fourmeme',
-      quoteResult: quote,
-      preview,
-      tokenIn: fourMemeMain,
-      tokenOut: usdt,
-      requestExecutableQuoteRefresh,
-      setError,
-      setStatus,
-    }));
-
-    expect(submitApproveTxMock).not.toHaveBeenCalled();
-    expect(submitSwapTxMock).not.toHaveBeenCalled();
-    expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
-    expect(setError).toHaveBeenLastCalledWith('');
-    expect(requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
-    expect(setError).not.toHaveBeenCalledWith('BSC_INTERNAL_AGGREGATOR_EXECUTION_IDENTITY_CHANGED');
-  });
-
   it('does not estimate gas from a quote built with stale tax slippage', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
     const quote = routeFiQuote('old-slippage-key', preview);
@@ -1398,68 +1212,6 @@ describe('swap submit runtime RouteFi fast path', () => {
     })));
   });
 
-  it('re-quotes a FourMeme main/raised pair without applying the RouteFi common-token gate', async () => {
-    const preview: PreviewQuote = {
-      previewQuoteId: 'fourmeme-refreshed',
-      quoteSide: 'EXACT_INPUT',
-      expectedAmountOut: '100',
-    };
-    const internalIntent = {
-      kind: 'fourmeme' as const,
-      mainTokenAddress: fourMemeMain.address,
-      actualRaisedTokenAddress: fourMemeRaised.address,
-      settlementPreference: 'raised' as const,
-      direction: 'sell' as const,
-      executionRoute: 'raised-direct' as const,
-      sessionKey: `56:fourmeme:${fourMemeMain.address}`,
-      capabilityRevision: 'revision-2',
-    };
-    const refreshedQuote: QuoteResult = {
-      sourceId: 'fourmeme',
-      requestKey: 'refreshed',
-      inputAmount: '1',
-      outputAmount: '100',
-      routeLabel: 'FourMeme',
-      routeTokens: [fourMemeMain.address, fourMemeRaised.address],
-      preview,
-      raw: { kind: 'fourmeme' },
-    } as QuoteResult;
-    const finalQuote: FinalQuote = {
-      finalQuoteId: 'fourmeme-refreshed-final',
-      needApprove: false,
-      swapTx,
-    };
-    requestQuoteFromRegistryMock.mockResolvedValueOnce(refreshedQuote);
-    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
-    submitSwapTxMock.mockResolvedValueOnce(`0x${'4'.repeat(64)}`);
-
-    await runSwapSubmit(buildInput({
-      activeSwapMode: 'fourmeme',
-      isPreviewFresh: true,
-      preview,
-      quoteResult: refreshedQuote,
-      finalQuote,
-      tokenIn: fourMemeMain,
-      tokenOut: fourMemeRaised,
-      internalIntent,
-      internalIntentKey: [
-        internalIntent.kind,
-        internalIntent.mainTokenAddress,
-        internalIntent.actualRaisedTokenAddress,
-        internalIntent.settlementPreference,
-        internalIntent.direction,
-        internalIntent.executionRoute,
-        internalIntent.sessionKey,
-        internalIntent.capabilityRevision,
-      ].join(':'),
-    }));
-
-    expect(requestQuoteFromRegistryMock).toHaveBeenCalledOnce();
-    expect(requestQuoteFromRegistryMock.mock.calls[0]?.[1]).toMatchObject({ internalIntent });
-    expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({ quote: refreshedQuote }));
-    expect(submitSwapTxMock).toHaveBeenCalledOnce();
-  });
-
   it('keeps an internal trade in preparation until transaction preflight reaches the wallet request', async () => {
     const preview: PreviewQuote = {
       previewQuoteId: 'internal-wallet-request-phase',
@@ -1467,14 +1219,14 @@ describe('swap submit runtime RouteFi fast path', () => {
       expectedAmountOut: '100',
     };
     const quote: QuoteResult = {
-      sourceId: 'fourmeme',
-      requestKey: 'internal-wallet-request-key',
+      sourceId: 'unified-v7',
+      requestKey: executableQuoteKey,
       inputAmount: '1',
       outputAmount: '100',
       routeLabel: 'FourMeme',
       routeTokens: [fourMemeMain.address, fourMemeRaised.address],
       preview,
-      raw: { kind: 'fourmeme' },
+      raw: { kind: 'unified-single-plan-v7', approvalSpender: swapTx.to },
     } as QuoteResult;
     const finalQuote: FinalQuote = {
       finalQuoteId: 'internal-wallet-request-final',
@@ -1493,8 +1245,6 @@ describe('swap submit runtime RouteFi fast path', () => {
 
     await runSwapSubmit(buildInput({
       activeSwapMode: 'fourmeme',
-      currentQuoteKey: quote.requestKey,
-      executablePreviewKey: quote.requestKey,
       finalQuote,
       isPreviewFresh: true,
       preview,
@@ -1506,70 +1256,5 @@ describe('swap submit runtime RouteFi fast path', () => {
 
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(submitSwapTxMock).toHaveBeenCalledOnce();
-  });
-
-  it('revalidates the OpenFour execution identity before submitting a cached trade', async () => {
-    const preview: PreviewQuote = {
-      previewQuoteId: 'openfour-stale',
-      quoteSide: 'EXACT_INPUT',
-      expectedAmountOut: '100',
-    };
-    const internalIntent = {
-      kind: 'openfour' as const,
-      mainTokenAddress: fourMemeMain.address,
-      actualRaisedTokenAddress: fourMemeRaised.address,
-      settlementPreference: 'raised' as const,
-      direction: 'sell' as const,
-      executionRoute: 'raised-direct' as const,
-      sessionKey: `56:openfour:${fourMemeMain.address}`,
-      capabilityRevision: 'openfour-revision-1',
-    };
-    const staleQuote: QuoteResult = {
-      sourceId: 'openfour',
-      requestKey: 'openfour-stale-key',
-      inputAmount: '1',
-      outputAmount: '100',
-      routeLabel: 'OpenFour',
-      routeTokens: [fourMemeMain.address, fourMemeRaised.address],
-      preview,
-      raw: { kind: 'openfour' },
-    } as QuoteResult;
-    const staleFinalQuote: FinalQuote = {
-      finalQuoteId: 'openfour-stale-final',
-      needApprove: false,
-      swapTx,
-    };
-    requestQuoteFromRegistryMock.mockRejectedValueOnce(new Error('INTERNAL_EXECUTION_IDENTITY_CHANGED'));
-    buildFinalQuoteForSourceMock.mockResolvedValueOnce(staleFinalQuote);
-    submitSwapTxMock.mockResolvedValueOnce(`0x${'5'.repeat(64)}`);
-    const setStatus = vi.fn();
-
-    await runSwapSubmit(buildInput({
-      activeSwapMode: 'openfour',
-      isPreviewFresh: true,
-      preview,
-      quoteResult: staleQuote,
-      finalQuote: staleFinalQuote,
-      status: 'readyToSwap',
-      tokenIn: fourMemeMain,
-      tokenOut: fourMemeRaised,
-      internalIntent,
-      internalIntentKey: [
-        internalIntent.kind,
-        internalIntent.mainTokenAddress,
-        internalIntent.actualRaisedTokenAddress,
-        internalIntent.settlementPreference,
-        internalIntent.direction,
-        internalIntent.executionRoute,
-        internalIntent.sessionKey,
-        internalIntent.capabilityRevision,
-      ].join(':'),
-      setStatus,
-    }));
-
-    expect(requestQuoteFromRegistryMock).toHaveBeenCalledOnce();
-    expect(buildFinalQuoteForSourceMock).not.toHaveBeenCalled();
-    expect(submitSwapTxMock).not.toHaveBeenCalled();
-    expect(setStatus).toHaveBeenLastCalledWith('error');
   });
 });

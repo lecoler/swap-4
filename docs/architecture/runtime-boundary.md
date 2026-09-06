@@ -28,7 +28,7 @@
 - readiness 与价格独立；SubmitAttempt 只在真实构造/发送阶段暂停报价，不能用旧 loading 布尔值冻结调度。
 - 异步返回在写入前复核链、账户、币对、主动金额、selection/request identity 及取消状态；动态 import 返回后也需复核。
 - executable snapshot、展示缓存、Route/Rate 与税率 evidence 职责不同，不互相冒充。
-- 数据库 schema 与存储键使用既有实现；新 schema 不能丢掉历史兼容 store。相同余额/价格值保留对象身份。
+- 数据库升级不能误删仍使用的 store；已退役的内盘聚合 store 不再创建或读取。静态内容使用 IndexedDB，旧 localStorage 缓存由既有 key 白名单清理，不再搬迁。相同余额/价格值保留对象身份。
 
 ## 重要的已修复陷阱
 
@@ -39,7 +39,7 @@
 | 页面频繁更新但 quote identity 不变 | 稳定 scheduler 与 ref 读取最新状态，不取消重启所有请求 |
 | 仅想拆小文件却增加静态依赖 | 比较实际 chunk 闭包和首笔报价瀑布，不用文件行数判断性能 |
 | 榜单缓存后切链再购买 | 缓存显示数据但回调读取最新上下文，避免闭包绑定旧链 |
-| 历史适配器测试与生产引擎不一致 | 默认测试注册和生产相同；旧适配器测试显式使用 fixture，不全局关闭 BSC Unified |
+| 共用页面隔离测试与生产链配置不同 | 共用 RouteFi 页面测试使用局部 fixture；BSC Unified 独立验证真实引擎映射，不在全局测试 setup 关闭 Unified |
 
 ## 验证
 

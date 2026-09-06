@@ -1,51 +1,42 @@
-import { useSwapAmounts } from './use-swap-amounts';
-import { useSwapQuoteRequest } from './use-swap-quote-request';
-import { calculateUsdValuation } from '../../../domains/market/usd-valuation';
-import { isCurrentQuoteAmount } from '../quote/quote-display';
-import { safeDecimalToUnits } from './swap-display-helpers';
-import { useQuoteCriticalWindow } from './use-quote-critical-window';
-import { useSwapDialog } from '../../../../../shared/hooks/use-swap-dialog';
 import { useCallback, useEffect, useMemo, useRef, useState, type StateUpdater } from 'preact/hooks';
-import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
+import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
+import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
+import { TokenDialogShell } from '../../../../../shared/components/swap/TokenDialogShell';
+import { useFirstScreenIdleReady } from '../../../../../shared/hooks/use-first-screen-idle-ready';
+import { useSwapDialog } from '../../../../../shared/hooks/use-swap-dialog';
+import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
+import { t } from '../../../../../shared/i18n';
+import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
+import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
+import type { ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
+import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
 import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
+import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
+import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
+import type {
+  HandlerPoolKind,
+  HandlerPreparedTaxRoutes,
+  HandlerTaxReverseRouteCache,
+} from '../../../domains/handler/handler-types';
+import { getCachedPrices } from '../../../domains/market/price-cache';
 import { isHighPriceImpact } from '../../../domains/market/price-impact';
+import { calculateUsdValuation } from '../../../domains/market/usd-valuation';
+import type { DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
+import { type InternalPoolKind, type InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
+import { estimateAmountIn, estimateAmountOut, isQuoteRateUsable, type QuoteRate } from '../../../domains/quotes/quote-estimate';
+import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
 import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
-import { t } from '../../../../../shared/i18n';
-import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
-import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import { type InternalPoolKind, type InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
-import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
-import { getCachedPreviewExpiresAt } from '../quote/quote-cache';
-import { deriveQuoteDisplayState, selectDisplayQuoteResult } from '../quote/quote-display';
-import { estimateAmountIn, estimateAmountOut, isQuoteRateUsable, type QuoteRate } from '../../../domains/quotes/quote-estimate';
-import { type QuoteInputBurstState } from '../quote/quote-request-policy';
-import {
-  quoteSideFromEditedSide,
-  isStandardOnchainSwapEnabled,
-  resolveOnchainQuoteFeeModePolicy,
-  type EditedSide,
-} from '../core/quote-mode';
-import { hasUnresolvedStoredTokenSelection, resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
-import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
-import type { SwapStatus } from '../tx/swap-status';
-import { hasInsufficientSwapBalance, type SwapCtaWarningReason } from '../tx/swap-action-model';
-import { deriveQuoteActionSnapshot } from '../tx/swap-quote-action-snapshot';
-import { clearCustomTokens, getCustomTokens, removeCustomToken, saveCustomToken } from '../../../domains/tokens/custom-tokens';
-import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
-import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
-import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
-import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
-import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
-import { readSwapApprovalMode, writeSwapApprovalMode, type SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
-import type { SwapAllowanceSnapshot } from '../../../domains/wallet/swap-allowance-model';
 import type {
   AccountAwareOutputRequest,
   AccountAwareOutputResolution,
   AccountAwareOutputState,
 } from '../../../domains/routefi/onchain/account-aware-output';
-import type { DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
+import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
+import { clearCustomTokens, getCustomTokens, removeCustomToken, saveCustomToken } from '../../../domains/tokens/custom-tokens';
+import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
+import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import type {
@@ -53,64 +44,45 @@ import type {
   UnifiedDynamicSlippageResolution,
   UnifiedDynamicSlippageState,
 } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
-import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
-import { TokenDialogShell } from '../../../../../shared/components/swap/TokenDialogShell';
-import type { ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
-import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
-import { SwapPanel } from '../components/SwapPanel';
-import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
-import { useFirstScreenIdleReady } from '../../../../../shared/hooks/use-first-screen-idle-ready';
+import type { SwapAllowanceSnapshot } from '../../../domains/wallet/swap-allowance-model';
+import { readSwapApprovalMode, writeSwapApprovalMode, type SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
+import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
+import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
+import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
 import { buildTokenPricePollingCacheKey } from '../../../hooks/useTokenPricePolling';
-import type {
-  HandlerPoolKind,
-  HandlerPreparedTaxRoutes,
-  HandlerTaxReverseRouteCache,
-} from '../../../domains/handler/handler-types';
-import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
-import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
-import { getCachedPrices } from '../../../domains/market/price-cache';
-import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import { isStandardOnchainSwapMode, isUnifiedOnchainSwapMode, standardSwapModeForChain } from '../orchestration/local-selection';
-import { buildSwapAsyncContext } from './swap-async-context';
-import { sameTokenAddress } from './swap-address-helpers';
-import { buildInternalModeInitKey, isInternalReceiveInputReadonly, isInternalSwapMode } from './swap-internal-mode-state';
-import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
-import { resolveSwapAllowanceContext, resolveSwapAllowanceReadinessKey } from './swap-allowance-readiness';
-import { resolveSwapSubmitCapabilityReady } from './swap-submit-capability';
-import { getOnchainRouteFromQuoteResult, shouldPauseQuotePolling, toSourceQuoteSide } from './swap-quote-status-helpers';
+import { SwapPanel } from '../components/SwapPanel';
 import {
-  buildKnownHandlerPoolKinds,
-  isPricePoolKindsReadyForSwap,
-  uniqueHandlerTaxTokens,
-  uniqueNonCommonHandlerTokens,
-} from './swap-tax-token-helpers';
-import { hasPositiveDisplayAmount, routeFiDisplayAmount } from './swap-display-helpers';
-import { fallbackTokens, initialTokenList, refreshTokenFromList } from './swap-selection-helpers';
-import { useTokenRisk } from './use-token-risk';
-import { usePostTxRefresh } from './use-post-tx-refresh';
-import { preloadSelectionOrchestratorRuntime, useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
-import { preloadSwapRefreshRuntime, useSwapRefreshEffect } from './use-swap-refresh-effect';
-import { useSwapSubmit } from './use-swap-submit';
-import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
-import { useSwapApprovalUiState } from './use-swap-approval-ui-state';
+  isStandardOnchainSwapEnabled,
+  quoteSideFromEditedSide,
+  resolveOnchainQuoteFeeModePolicy,
+  type EditedSide,
+} from '../core/quote-mode';
+import { hasUnresolvedStoredTokenSelection, resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
+import { isStandardOnchainSwapMode, isUnifiedOnchainSwapMode, standardSwapModeForChain } from '../orchestration/local-selection';
+import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
+import { getCachedPreviewExpiresAt } from '../quote/quote-cache';
+import { deriveQuoteDisplayState, isCurrentQuoteAmount, selectDisplayQuoteResult } from '../quote/quote-display';
+import { type QuoteInputBurstState } from '../quote/quote-request-policy';
+import { hasInsufficientSwapBalance, type SwapCtaWarningReason } from '../tx/swap-action-model';
+import { deriveQuoteActionSnapshot } from '../tx/swap-quote-action-snapshot';
+import type { SwapStatus } from '../tx/swap-status';
 import { isSubmitAttemptLoading } from '../tx/swap-submit-attempt';
 import {
   AUTO_SLIPPAGE_EXTRA_BPS,
-  getStoredAutoSlippageEnabled,
   formatSlippagePercentFromBps,
+  getStoredAutoSlippageEnabled,
   resolveAutoSlippageState,
   resolveDynamicSlippageSnapshot,
   resolveEffectiveSlippage,
-  SWAP_WARNING_SLIPPAGE_BPS,
   storeAutoSlippageEnabled,
+  SWAP_WARNING_SLIPPAGE_BPS,
 } from './auto-slippage';
-import type {
-  InternalModeInitState,
-  InternalSettlementPreferenceState,
-  SwapAsyncContext,
-  SwapPageProps,
-} from './swap-page-types';
-import { loadSwapBanner, loadTokenRankingPanel, useSwapStaticContent } from './use-swap-static-content';
+import { sameTokenAddress } from './swap-address-helpers';
+import { resolveSwapAllowanceContext, resolveSwapAllowanceReadinessKey } from './swap-allowance-readiness';
+import { buildSwapAsyncContext } from './swap-async-context';
+import { hasPositiveDisplayAmount, routeFiDisplayAmount, safeDecimalToUnits } from './swap-display-helpers';
+import { buildInternalModeInitKey, isInternalReceiveInputReadonly, isInternalSwapMode } from './swap-internal-mode-state';
+import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
 import {
   getInternalTokenSelectionResolver,
   loadAllowancePreloadRuntime,
@@ -133,6 +105,32 @@ import {
   loadUnifiedDynamicSlippageHost,
   preloadRouteFiRouteDiscovery,
 } from './swap-page-lazy-features';
+import type {
+  InternalModeInitState,
+  InternalSettlementPreferenceState,
+  SwapAsyncContext,
+  SwapPageProps,
+} from './swap-page-types';
+import { getOnchainRouteFromQuoteResult, shouldPauseQuotePolling, toSourceQuoteSide } from './swap-quote-status-helpers';
+import { fallbackTokens, initialTokenList, refreshTokenFromList } from './swap-selection-helpers';
+import { resolveSwapSubmitCapabilityReady } from './swap-submit-capability';
+import {
+  buildKnownHandlerPoolKinds,
+  isPricePoolKindsReadyForSwap,
+  uniqueHandlerTaxTokens,
+  uniqueNonCommonHandlerTokens,
+} from './swap-tax-token-helpers';
+import { usePostTxRefresh } from './use-post-tx-refresh';
+import { useQuoteCriticalWindow } from './use-quote-critical-window';
+import { preloadSelectionOrchestratorRuntime, useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
+import { useSwapAmounts } from './use-swap-amounts';
+import { useSwapApprovalUiState } from './use-swap-approval-ui-state';
+import { useSwapQuoteRequest } from './use-swap-quote-request';
+import { preloadSwapRefreshRuntime, useSwapRefreshEffect } from './use-swap-refresh-effect';
+import { loadSwapBanner, loadTokenRankingPanel, useSwapStaticContent } from './use-swap-static-content';
+import { useSwapSubmit } from './use-swap-submit';
+import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
+import { useTokenRisk } from './use-token-risk';
 let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
 
 function balanceTokenKey(token: Token): string {
@@ -1912,14 +1910,6 @@ export function SwapPage(props: SwapPageProps) {
           setTokenIn={setTokenIn}
           setTokenOut={setTokenOut}
           setTokens={setTokens}
-          routeDiscovery={{
-            enabled: !unifiedRuntime,
-            currentQuoteKey,
-            match: currentInternalInitState?.match,
-            pollingQuoteContext,
-            quotePollingSubmitting,
-            onRouteChanged: requestExecutableQuoteRefresh,
-          }}
         />
       ) : null}
       <section

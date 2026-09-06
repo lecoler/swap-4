@@ -1,13 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import {
   canRefreshSwapQuote,
   runSwapPriceRefreshRuntime,
   runSwapRefreshRuntime,
   shouldShowSwapQuoteRefreshLoading,
-  shouldUseLegacyInternalAggregate,
 } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
-import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const getTokenPricesMock = vi.hoisted(() => vi.fn());
@@ -63,21 +62,6 @@ describe('RouteFi swap quote refresh gate', () => {
       status: 'previewLoading',
     }))).toBe(true);
     expect(canRefreshSwapQuote(buildInput({ estimatedQuoteActive: true }))).toBe(false);
-  });
-
-  it('uses the Unified quote source instead of the legacy internal aggregator on BSC Unified', () => {
-    const internalInput = {
-      activeSwapMode: 'fourmeme' as const,
-      chainId: 56,
-      currentQuoteKey: 'internal-key',
-      hasActiveAmount: true,
-      internalModeInitKey: 'internal-init',
-      internalModeInitState: { key: 'internal-init' },
-      pollingQuoteContext: {},
-    } as unknown as Parameters<typeof shouldUseLegacyInternalAggregate>[0];
-
-    expect(shouldUseLegacyInternalAggregate(internalInput, true)).toBe(false);
-    expect(shouldUseLegacyInternalAggregate(internalInput, false)).toBe(true);
   });
 
   it('keeps periodic refresh silent while the current quote remains executable', () => {

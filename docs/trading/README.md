@@ -10,7 +10,6 @@
 | [Unified](unified/README.md) | BSC；当前使用 V26 部署及 V7 ABI 命名 | 当前接入体系；按版本与链承载各自差异 |
 | [RouteFi](routefi/README.md) | Base、Ethereum、Arbitrum、PGP、X Layer、Robinhood 的常规 Swap | 旧体系，仍在使用；未来可按用户确认逐链迁移 |
 | [Solana](solana/README.md) | Solana | 独立钱包、SDK、报价和交易体系 |
-| [旧 BSC 内盘聚合](legacy-internal/README.md) | 旧聚合实现/ABI 的兼容与回归用途 | 非当前 BSC 默认入口，也不等同于 RouteFi |
 
 核对依据：[chain-engine.ts](../../src/ecosystems/evm/domains/unified/core/chain-engine.ts)、
 [默认报价源注册](../../src/ecosystems/evm/domains/quotes/default-quote-source-registry.ts)、

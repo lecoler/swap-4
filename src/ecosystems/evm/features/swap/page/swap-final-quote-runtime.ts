@@ -72,16 +72,5 @@ export async function buildFinalQuoteForSource(input: BuildFinalQuoteForSourceIn
     });
   }
 
-  const { buildInternalFinalQuote } = await import('../../../domains/quotes/internal/internal-trade-plan');
-  return buildInternalFinalQuote({
-    chainId: input.chainId,
-    quote: input.quote,
-    inputToken: input.inputToken,
-    outputToken: input.outputToken,
-    account: input.account,
-    recipient: input.recipient,
-    baseSlippageBps: input.baseSlippageBps,
-    approvalMode: input.approvalMode,
-    allowanceMode: input.allowanceMode,
-  });
+  throw new Error('Unsupported quote source');
 }

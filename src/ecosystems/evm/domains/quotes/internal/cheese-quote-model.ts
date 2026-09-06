@@ -1,13 +1,10 @@
 import { getAddress, isAddress } from 'viem';
-import { decimalToUnits } from '../../../../../shared/amount';
-import type { InternalQuoteDetails, QuoteRequestContext, QuoteResult } from '../quote-source';
-import type { Address, Token } from '../../routefi/types';
 import { ZERO_ADDRESS } from '../../../config/chains';
-import { getCheeseContracts } from './cheese-contracts';
-import { applySlippageValue } from './internal-quote-math';
+import type { Address, Token } from '../../routefi/types';
+import type { InternalQuoteDetails } from '../quote-source';
+import { resolveCheeseTokenTaxRates } from './cheese-token-tax';
 import type { InternalPoolMatch } from './internal-pool-types';
 import { buildInternalTaxDetails } from './internal-token-tax';
-import { resolveCheeseTokenTaxRates } from './cheese-token-tax';
 
 const CHEESE_ACTIVE_STATE = 0;
 
@@ -47,17 +44,6 @@ export type CheeseRuntime = Pick<
   | 'tokenType'
 >;
 
-export interface CheeseRawQuote {
-  kind: 'cheese';
-  quoteSide: 'exactIn';
-  match: InternalPoolMatch;
-  contracts: NonNullable<ReturnType<typeof getCheeseContracts>>;
-  runtime: CheeseRuntime;
-  inputAmount: bigint;
-  outputAmount: bigint;
-  minOutputAmount: bigint;
-}
-
 function field(value: unknown, name: string, index: number): unknown {
   if (Array.isArray(value)) return value[index];
   if (!value || typeof value !== 'object') return undefined;
@@ -91,31 +77,6 @@ function sameAddress(left: string, right: string): boolean {
 
 function safeTimestamp(value: bigint): number | undefined {
   return value <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(value) : undefined;
-}
-
-function mainTokenFromContext(context: QuoteRequestContext, match: InternalPoolMatch): Token {
-  return sameAddress(context.inputToken.address, match.mainTokenAddress)
-    ? context.inputToken
-    : context.outputToken;
-}
-
-function assertCheesePairIdentity(
-  context: QuoteRequestContext,
-  match: InternalPoolMatch,
-  raisedToken: Token,
-): void {
-  const contextMain = match.isSell ? context.inputToken : context.outputToken;
-  const contextRaised = match.isSell ? context.outputToken : context.inputToken;
-  if (
-    match.kind !== 'cheese'
-    || contextMain.chainId !== context.chainId
-    || contextRaised.chainId !== context.chainId
-    || !sameAddress(contextMain.address, match.mainTokenAddress)
-    || !sameAddress(contextRaised.address, match.raisedTokenAddress)
-    || !sameAddress(raisedToken.address, contextRaised.address)
-  ) {
-    throw new Error('CHEESE_PAIR_CHANGED');
-  }
 }
 
 export function normalizeCheesePool(value: unknown): CheesePool {
@@ -235,89 +196,5 @@ export function buildCheeseInternalDetails(input: {
     saleRaisedAmount: input.graduationQuote.toString(),
     raisedSymbol: input.raisedToken?.symbol,
     raisedTokenAddress: pool.quoteToken,
-  };
-}
-
-export function buildCheeseRouteLabel(): string {
-  return 'Cheese';
-}
-
-export function buildCheeseQuoteResult(input: {
-  context: QuoteRequestContext;
-  requestKey: string;
-  match: InternalPoolMatch;
-  raisedToken: Token;
-  runtime: CheeseRuntime;
-  poolValue: unknown;
-  quotedOutputAmount: unknown;
-  progressBps: unknown;
-  graduationQuote: unknown;
-  buyTaxBps?: unknown;
-  sellTaxBps?: unknown;
-}): QuoteResult {
-  if (input.context.quoteSide !== 'exactIn') throw new Error('Cheese exactOut is not supported');
-  const contracts = getCheeseContracts(input.context.chainId);
-  if (!contracts?.contract) throw new Error('Cheese contract missing');
-  assertCheesePairIdentity(input.context, input.match, input.raisedToken);
-  const pool = normalizeCheesePool(input.poolValue);
-  assertCheeseRuntimeFresh(pool, input.runtime);
-  if (!sameAddress(pool.quoteToken, input.raisedToken.address)) throw new Error('CHEESE_QUOTE_TOKEN_CHANGED');
-  if (typeof input.quotedOutputAmount !== 'bigint' || input.quotedOutputAmount <= 0n) {
-    throw new Error('CHEESE_QUOTE_UNAVAILABLE');
-  }
-  if (typeof input.progressBps !== 'bigint' || typeof input.graduationQuote !== 'bigint') {
-    throw new Error('CHEESE_DETAILS_UNAVAILABLE');
-  }
-
-  const inputAmount = BigInt(decimalToUnits(input.context.payAmount, input.context.inputToken.decimals));
-  const minOutputAmount = applySlippageValue(input.quotedOutputAmount, input.context.slippageBps);
-  const routeLabel = buildCheeseRouteLabel();
-  const currentRuntime = toCheeseRuntime(pool);
-  const mainToken = mainTokenFromContext(input.context, input.match);
-  const internalDetails = buildCheeseInternalDetails({
-    match: input.match,
-    mainToken,
-    raisedToken: input.raisedToken,
-    runtime: currentRuntime,
-    poolValue: input.poolValue,
-    progressBps: input.progressBps,
-    graduationQuote: input.graduationQuote,
-    buyTaxBps: input.buyTaxBps,
-    sellTaxBps: input.sellTaxBps,
-  });
-  const raw: CheeseRawQuote = {
-    kind: 'cheese',
-    quoteSide: 'exactIn',
-    match: input.match,
-    contracts,
-    runtime: currentRuntime,
-    inputAmount,
-    outputAmount: input.quotedOutputAmount,
-    minOutputAmount,
-  };
-
-  return {
-    sourceId: 'cheese',
-    requestKey: input.requestKey,
-    inputAmount: inputAmount.toString(),
-    outputAmount: input.quotedOutputAmount.toString(),
-    routeLabel,
-    routeTokens: [input.context.inputToken.address, input.context.outputToken.address],
-    dexType: routeLabel,
-    minReceiveAmount: minOutputAmount.toString(),
-    internalDetails,
-    preview: {
-      previewQuoteId: `internal-cheese-${input.requestKey}`,
-      quoteSide: 'EXACT_INPUT',
-      expectedAmountOut: input.quotedOutputAmount.toString(),
-      amountOutMin: minOutputAmount.toString(),
-      route: {
-        label: routeLabel,
-        path: [input.context.inputToken.address, input.context.outputToken.address],
-        protocols: [routeLabel],
-      },
-      source: 'cheese',
-    },
-    raw,
   };
 }

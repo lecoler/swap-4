@@ -1,8 +1,7 @@
-import '../fixtures/legacy-evm-engine';
 import { render, screen } from '@testing-library/preact';
+import { useMemo, useRef, useState } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { useMemo, useRef, useState } from 'preact/hooks';
 import type { HandlerTaxResult } from '../../src/ecosystems/evm/domains/handler/handler-tax';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
@@ -16,23 +15,23 @@ vi.mock('../../src/ecosystems/evm/features/swap/page/handler-tax-runtime', () =>
 }));
 
 const bnb: Token = {
-  chainId: 56,
+  chainId: 8453,
   address: '0x0000000000000000000000000000000000000000',
-  symbol: 'BNB',
-  name: 'BNB',
+  symbol: 'ETH',
+  name: 'Ether',
   decimals: 18,
 };
 
 const usdt: Token = {
-  chainId: 56,
-  address: '0x55d398326f99059ff775485246999027b3197955',
-  symbol: 'USDT',
+  chainId: 8453,
+  address: '0x833589fCD6eDb6E08f4c7C32D4f71b54bdA02913',
+  symbol: 'USDC',
   name: 'Tether USD',
   decimals: 18,
 };
 
 const taxedToken: Token = {
-  chainId: 56,
+  chainId: 8453,
   address: '0x3333333333333333333333333333333333333333',
   symbol: 'TAX',
   name: 'Taxed Token',
@@ -87,7 +86,7 @@ function HandlerTaxHarness(props: {
 
   useHandlerTaxEffect({
     activeSwapMode: props.activeSwapMode ?? 'routefi',
-    chainId: 56,
+    chainId: 8453,
     quoteSide: props.quoteSide ?? 'exactIn',
     currentQuoteKey: requestKey,
     handlerTaxRunKeyRef: runKeyRef,
@@ -102,7 +101,7 @@ function HandlerTaxHarness(props: {
     wallet: {
       walletId: 'metamask',
       account: '0x1111111111111111111111111111111111111111',
-      chainId: 56,
+      chainId: 8453,
       provider: { request: vi.fn() },
     },
     setHandlerTaxDetails: setDetails,
