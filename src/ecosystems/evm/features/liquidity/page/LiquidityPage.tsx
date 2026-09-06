@@ -1,41 +1,43 @@
+import { useLiquidityV2AmountLink } from './use-liquidity-v2-amount-link';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import type { TradeRecord } from '../../../domains/history/trade-history';
+import { percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
 import { BrandLoader } from '../../../../../shared/components/BrandLoader';
 import { SelectControl } from '../../../../../shared/components/SelectControl';
+import { SettingsIcon } from '../../../../../shared/components/SettingsIcon';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
-import { useTokenPricePolling } from '../../../hooks/useTokenPricePolling';
+import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
+import { t } from '../../../../../shared/i18n';
+import { clampSlippageBps, getStoredSlippageBps, HIGH_RISK_SLIPPAGE_BPS, storeSlippageBps } from '../../../../../shared/settings/slippage';
+import type { ThemeMode } from '../../../../../shared/theme/theme';
 import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
 import { deriveChainRefreshIntervalMs } from '../../../config/chains';
-import { t } from '../../../../../shared/i18n';
-import { isAmountGreaterThanBalance } from '../amount-guard';
-import { getFullRangeTicks, priceToUsableTick, tickToHumanPrice } from '../math/tick-price';
+import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
+import type { TradeRecord } from '../../../domains/history/trade-history';
+import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
+import type { Token } from '../../../domains/routefi/types';
+import { formatEvmTokenBalance } from '../../../domains/wallet/format-token-balance';
 import {
-  V3_RECOMMENDED_RANGE_PERCENT,
-  V3_RANGE_PRESET_PERCENTS,
-  deriveToken1PerToken0PriceFromUsd,
-  deriveV3CurrentTickFromPrice,
-  getDefaultV3RangeMode,
-  type V3RangeMode,
-} from '../v3-simple-add-flow';
-import { useLiquidityDexSelection } from '../use-liquidity-dex-selection';
-import { useLiquidityPoolLookup } from '../use-liquidity-pool-lookup';
-import { useLiquidityPositionLookup } from '../use-liquidity-position-lookup';
-import { useLiquidityTokenRegistry } from '../use-liquidity-token-registry';
-import { useLiquidityTokenBalances } from '../use-liquidity-token-balances';
-import { useLiquiditySubmit } from '../use-liquidity-submit';
+  readSwapApprovalMode,
+  writeSwapApprovalMode,
+  type SwapApprovalMode,
+} from '../../../domains/wallet/swap-approval-mode';
+import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
+import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
+import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
+import type { WalletState } from '../../../domains/wallet/wallet-types';
+import { useTokenPricePolling } from '../../../hooks/useTokenPricePolling';
+import { isAmountGreaterThanBalance } from '../amount-guard';
 import { LiquidityPairSelector } from '../components/LiquidityPairSelector';
-import { SettingsIcon } from '../../../../../shared/components/SettingsIcon';
 import {
   calculateInitialPrice,
-  calculateV2CounterAmount,
   formatPercentTokenAmount,
   formatPoolTradingFee,
   formatRawTokenAmount,
   formatTokenAmount,
   getAddLiquidityButtonState,
+  getLiquidityActionFlags,
   getPoolReserveForToken,
   getPoolToken,
-  getLiquidityActionFlags,
   getRemoveLiquidityState,
   isNativeToken,
   isPositiveUnits,
@@ -45,31 +47,30 @@ import {
   toPercentBps,
   trySortV3Tokens,
 } from '../liquidity-page-helpers';
-import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
-import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
-import type { Token } from '../../../domains/routefi/types';
-import { percentDecimalAmount, trimDecimal, unitsToDecimal } from '../../../../../shared/amount';
-import { clampSlippageBps, getStoredSlippageBps, HIGH_RISK_SLIPPAGE_BPS, storeSlippageBps } from '../../../../../shared/settings/slippage';
-import type { ThemeMode } from '../../../../../shared/theme/theme';
-import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
+import '../liquidity.css';
+import { getFullRangeTicks, tickToHumanPrice } from '../math/tick-price';
 import type { LiquidityDexType } from '../types';
-import type { WalletState } from '../../../domains/wallet/wallet-types';
-import { formatEvmTokenBalance } from '../../../domains/wallet/format-token-balance';
-import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
-import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
+import { useLiquidityDexSelection } from '../use-liquidity-dex-selection';
+import { useLiquidityPoolLookup } from '../use-liquidity-pool-lookup';
+import { useLiquidityPositionLookup } from '../use-liquidity-position-lookup';
+import { useLiquiditySubmit } from '../use-liquidity-submit';
+import { useLiquidityTokenBalances } from '../use-liquidity-token-balances';
+import { useLiquidityTokenRegistry } from '../use-liquidity-token-registry';
 import {
-  readSwapApprovalMode,
-  writeSwapApprovalMode,
-  type SwapApprovalMode,
-} from '../../../domains/wallet/swap-approval-mode';
-import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
-import { useLiquidityFormState, type LiquidityTokenSide } from './use-liquidity-form-state';
-import { useLiquidityV3RangeState } from './use-liquidity-v3-range-state';
+  deriveToken1PerToken0PriceFromUsd,
+  deriveV3CurrentTickFromPrice,
+  V3_RANGE_PRESET_PERCENTS,
+  V3_RECOMMENDED_RANGE_PERCENT,
+} from '../v3-simple-add-flow';
+import { formatInvertedPriceInput, formatRangePriceInput, parsePositivePriceInput } from './liquidity-input-format';
 import {
   useLiquidityActionHandlers,
   type PendingAddLiquidityApproval,
 } from './use-liquidity-action-handlers';
-import '../liquidity.css';
+import { useLiquidityFormState, type LiquidityTokenSide } from './use-liquidity-form-state';
+import { useLiquidityV3RangeControls } from './use-liquidity-v3-range-controls';
+import { useLiquidityV3RangeState } from './use-liquidity-v3-range-state';
+import { createV3AmountActions } from './v3-amount-actions';
 
 interface LiquidityPageProps {
   chainId: number;
@@ -94,37 +95,6 @@ const loadManageLiquidityPanel = () =>
   import('../components/ManageLiquidityPanel').then((module) => module.ManageLiquidityPanel);
 const loadRemoveLiquidityCard = () =>
   import('../components/RemoveLiquidityCard').then((module) => module.RemoveLiquidityCard);
-
-function formatRangePriceInput(value: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '';
-  const text =
-    value >= 1
-      ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 10 })
-      : value.toPrecision(8);
-  return trimDecimal(text.includes('e') ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: 12 }) : text, 10);
-}
-
-function parsePositivePriceInput(value: string): number | undefined {
-  const parsed = Number(value.trim());
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : undefined;
-}
-
-function formatInvertedPriceInput(value: string): string {
-  const parsed = parsePositivePriceInput(value);
-  if (!parsed) return '';
-  const inverted = 1 / parsed;
-  const roundedInteger = Math.round(inverted);
-  // 汇率分母切换常见于 600 <-> 0.0016666667 这类价格，接近整数时收敛展示，避免浮点尾差扰动输入框。
-  if (roundedInteger > 0 && Math.abs(inverted - roundedInteger) / roundedInteger < 0.0000001) return String(roundedInteger);
-  return formatRangePriceInput(inverted);
-}
-
-function parseV3RangePercentInput(value: string): number | undefined {
-  const parsed = Number(value.trim());
-  // 自定义快捷范围按产品要求限制在 (0, 100]，超出范围不参与推荐区间计算。
-  if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 100) return undefined;
-  return parsed;
-}
 
 function normalizePriceToken(token: Token | undefined, wrappedNative: `0x${string}` | undefined): Token | undefined {
   if (!token || !isNativeToken(token) || !wrappedNative) return token;
@@ -152,16 +122,6 @@ function addNativePriceAliases(
     if (wrappedPrice !== undefined) next[token.address.toLowerCase()] = wrappedPrice;
   }
   return next;
-}
-
-function formatAutoAmountInput(value: number, decimals: number): string {
-  if (!Number.isFinite(value) || value <= 0) return '';
-  const maxDigits = Math.min(10, Math.max(0, decimals));
-  const text =
-    value >= 1
-      ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: maxDigits })
-      : value.toPrecision(Math.min(10, Math.max(4, maxDigits)));
-  return trimDecimal(text.includes('e') ? value.toLocaleString('en-US', { useGrouping: false, maximumFractionDigits: maxDigits }) : text, maxDigits);
 }
 
 export function LiquidityPage(props: LiquidityPageProps) {
@@ -284,7 +244,6 @@ export function LiquidityPage(props: LiquidityPageProps) {
     setQueryKey(currentQueryKey);
     setActiveTab('manage');
   }, [currentQueryKey]);
-  const lastAppliedV3DefaultKey = useRef('');
   const { poolLookup, reloadPool, setPoolLookup } = useLiquidityPoolLookup({
     activeTab,
     chainId,
@@ -591,42 +550,7 @@ export function LiquidityPage(props: LiquidityPageProps) {
       effectiveV3TickUpper !== undefined,
   );
 
-  useEffect(() => {
-    if (!canBuildV2Action || poolLookup.result?.status !== 'exists' || !tokenA || !tokenB || !liquidityEditedSide) return;
-    try {
-      if (liquidityEditedSide === 'tokenA') {
-        const nextAmountB = calculateV2CounterAmount({
-          value: amountA,
-          inputToken: tokenA,
-          outputToken: tokenB,
-          inputReserve: tokenAReserve,
-          outputReserve: tokenBReserve,
-        });
-        if (nextAmountB !== undefined && nextAmountB !== amountB) setAmountB(nextAmountB);
-        return;
-      }
-      const nextAmountA = calculateV2CounterAmount({
-        value: amountB,
-        inputToken: tokenB,
-        outputToken: tokenA,
-        inputReserve: tokenBReserve,
-        outputReserve: tokenAReserve,
-      });
-      if (nextAmountA !== undefined && nextAmountA !== amountA) setAmountA(nextAmountA);
-    } catch {
-      // 输入中间态交给按钮校验展示，不在自动配比阶段打断用户输入。
-    }
-  }, [
-    amountA,
-    amountB,
-    canBuildV2Action,
-    liquidityEditedSide,
-    poolLookup.result,
-    tokenA,
-    tokenAReserve,
-    tokenB,
-    tokenBReserve,
-  ]);
+  useLiquidityV2AmountLink({ canBuildV2Action, poolResult: poolLookup.result, tokenA, tokenB, liquidityEditedSide, amountA, amountB, tokenAReserve, tokenBReserve, setAmountA, setAmountB });
   const removePercentValue = normalizePercentValue(removePercent);
   const removePercentBps = toPercentBps(removePercent);
   const hasValidRemovePercent = removePercentBps > 0;
@@ -792,169 +716,11 @@ export function LiquidityPage(props: LiquidityPageProps) {
     updateLiquidityAmount(side, nextAmount);
   };
 
-  const syncV3PriceTick = (side: 'lower' | 'upper', value: string) => {
-    if (side === 'lower') setPriceLowerInput(value);
-    if (side === 'upper') setPriceUpperInput(value);
-    if (!v3SortedTokens || !selectedFeeTier?.tickSpacing || !value.trim()) return;
-    try {
-      const nextTick = priceToUsableTick({
-        priceToken1PerToken0: value,
-        token0Decimals: v3SortedTokens.token0.decimals,
-        token1Decimals: v3SortedTokens.token1.decimals,
-        tickSpacing: selectedFeeTier.tickSpacing,
-        direction: side === 'lower' ? 'down' : 'up',
-      });
-      if (side === 'lower') setTickLowerInput(String(nextTick));
-      if (side === 'upper') setTickUpperInput(String(nextTick));
-    } catch {
-      // 用户输入中间态不打断输入，提交时仍由 tick 校验兜底。
-    }
-  };
+  const { syncV3PriceTick, applyV3RangeMode, applyV3CustomRangePercentInput, applyInitialPriceInput } = useLiquidityV3RangeControls({
+    v3SortedTokens, selectedFeeTier, v3RangeCurrentPrice, canBuildV3Action, currentQueryKey, poolStatus: poolLookup.result?.status, v3PoolNeedsInitialization, useInvertedV3InitialPrice, v3RangeMode, v3RecommendedRangePercent, setV3RangeMode, setV3RecommendedRangePercent, setV3CustomRangePercentInput, setPriceLowerInput, setPriceUpperInput, setTickLowerInput, setTickUpperInput, setInitialPriceInput,
+  });
 
-  const applyV3RangeMode = (
-    mode: V3RangeMode,
-    recommendedRangePercent = v3RecommendedRangePercent,
-    source: 'preset' | 'custom' = 'preset',
-  ) => {
-    setV3RangeMode(mode);
-    if (mode === 'recommended') {
-      setV3RecommendedRangePercent(recommendedRangePercent);
-      if (source === 'preset') setV3CustomRangePercentInput('');
-    }
-    if (mode === 'manual') return;
-    if (!selectedFeeTier?.tickSpacing) return;
-    if (mode === 'full' || !v3RangeCurrentPrice) {
-      const fullRange = getFullRangeTicks(selectedFeeTier.tickSpacing);
-      setPriceLowerInput('');
-      setPriceUpperInput('');
-      setTickLowerInput(String(fullRange.tickLower));
-      setTickUpperInput(String(fullRange.tickUpper));
-      return;
-    }
-    // 快捷比例按钮只影响推荐区间宽度，仍复用价格到 tick 的统一转换。
-    const normalizedPercent = parseV3RangePercentInput(String(recommendedRangePercent)) ?? V3_RECOMMENDED_RANGE_PERCENT;
-    if (normalizedPercent === 100) {
-      const fullRange = getFullRangeTicks(selectedFeeTier.tickSpacing);
-      // 100% 的下边界是 0，不能继续走价格到 tick 的正数转换，直接固定到协议最小 tick。
-      setPriceLowerInput('0');
-      setTickLowerInput(String(fullRange.tickLower));
-      syncV3PriceTick('upper', formatRangePriceInput(v3RangeCurrentPrice * 2));
-      return;
-    }
-    const ratio = normalizedPercent / 100;
-    syncV3PriceTick('lower', formatRangePriceInput(v3RangeCurrentPrice * (1 - ratio)));
-    syncV3PriceTick('upper', formatRangePriceInput(v3RangeCurrentPrice * (1 + ratio)));
-  };
-
-  const applyV3CustomRangePercentInput = (value: string) => {
-    const parsed = Number(value.trim());
-    // 大于 100 的输入即时收敛到上限，0 和负数保留原文等待用户继续编辑。
-    const nextValue = Number.isFinite(parsed) && parsed > 100 ? '100' : value;
-    setV3CustomRangePercentInput(nextValue);
-    const percent = parseV3RangePercentInput(nextValue);
-    if (percent === undefined) return;
-    applyV3RangeMode('recommended', percent, 'custom');
-  };
-
-  const applyInitialPriceInput = (value: string) => {
-    if (!useInvertedV3InitialPrice) {
-      setInitialPriceInput(value);
-      return;
-    }
-    // 用户切到反向分母时输入的是 1 token1 = ? token0，提交前需要倒回协议固定的 1 token0 = ? token1。
-    setInitialPriceInput(formatInvertedPriceInput(value));
-  };
-
-  useEffect(() => {
-    if (!canBuildV3Action) {
-      lastAppliedV3DefaultKey.current = '';
-      return;
-    }
-    if (v3RangeMode === 'manual') return;
-    const priceKey = v3PoolNeedsInitialization ? 'initializing' : v3RangeCurrentPrice ?? 'none';
-    const nextKey = `${currentQueryKey}:${poolLookup.result?.status ?? 'none'}:${priceKey}`;
-    if (nextKey === lastAppliedV3DefaultKey.current) return;
-    lastAppliedV3DefaultKey.current = nextKey;
-    applyV3RangeMode(
-      getDefaultV3RangeMode({
-        canBuildV3Action,
-        hasCurrentPrice: Boolean(v3RangeCurrentPrice),
-        poolNeedsInitialization: v3PoolNeedsInitialization,
-      }),
-    );
-  }, [canBuildV3Action, currentQueryKey, poolLookup.result?.status, selectedFeeTier?.tickSpacing, v3PoolNeedsInitialization, v3RangeCurrentPrice, v3RangeMode, v3RecommendedRangePercent]);
-
-  const applyV3AutoBudget = async (value: string) => {
-    setV3AutoBudgetInput(value);
-    const requestId = v3AmountCalculationRequest.current + 1;
-    v3AmountCalculationRequest.current = requestId;
-    if (!canUseV3AutoBudget || !v3SortedTokens || v3RangeCurrentTick === undefined) return;
-    const tickLower = effectiveV3TickLower;
-    const tickUpper = effectiveV3TickUpper;
-    if (tickLower === undefined || tickUpper === undefined || !tokenA || !tokenB) return;
-    const { calculateV3AutoAmounts } = await import('../math/v3-auto-amounts');
-    if (requestId !== v3AmountCalculationRequest.current) return;
-    const result = calculateV3AutoAmounts({
-      source: 'budget',
-      value,
-      tickCurrent: v3RangeCurrentTick,
-      tickLower,
-      tickUpper,
-      token0PriceUsd: v3Token0PriceUsd,
-      token1PriceUsd: v3Token1PriceUsd,
-      token0Decimals: v3SortedTokens.token0.decimals,
-      token1Decimals: v3SortedTokens.token1.decimals,
-    });
-    if (!result) return;
-    const tokenAIsToken0 = v3SortedTokens.token0.address.toLowerCase() === tokenA.address.toLowerCase();
-    const nextAmountA = tokenAIsToken0 ? result.amount0 : result.amount1;
-    const nextAmountB = tokenAIsToken0 ? result.amount1 : result.amount0;
-    // 总预算模式主动接管两个代币数量，避免 V2 单边联动逻辑继续覆盖输入。
-    setLiquidityEditedSide(undefined);
-    setAmountA(formatAutoAmountInput(nextAmountA, tokenA.decimals));
-    setAmountB(formatAutoAmountInput(nextAmountB, tokenB.decimals));
-  };
-
-  const applyV3LinkedTokenAmount = async (side: LiquidityTokenSide, value: string) => {
-    const requestId = v3AmountCalculationRequest.current + 1;
-    v3AmountCalculationRequest.current = requestId;
-    setV3AutoBudgetInput('');
-    if (side === 'tokenA') setAmountA(value);
-    if (side === 'tokenB') setAmountB(value);
-    if (!v3SortedTokens || v3RangeCurrentTick === undefined || !tokenA || !tokenB) {
-      return;
-    }
-    const tickLower = effectiveV3TickLower;
-    const tickUpper = effectiveV3TickUpper;
-    if (tickLower === undefined || tickUpper === undefined) {
-      return;
-    }
-    const tokenAIsToken0 = v3SortedTokens.token0.address.toLowerCase() === tokenA.address.toLowerCase();
-    const source = side === 'tokenA' ? (tokenAIsToken0 ? 'token0' : 'token1') : tokenAIsToken0 ? 'token1' : 'token0';
-    const { calculateV3AutoAmounts } = await import('../math/v3-auto-amounts');
-    if (requestId !== v3AmountCalculationRequest.current) return;
-    const result = calculateV3AutoAmounts({
-      source,
-      value,
-      tickCurrent: v3RangeCurrentTick,
-      tickLower,
-      tickUpper,
-      token0PriceUsd: v3Token0PriceUsd,
-      token1PriceUsd: v3Token1PriceUsd,
-      token0Decimals: v3SortedTokens.token0.decimals,
-      token1Decimals: v3SortedTokens.token1.decimals,
-    });
-    if (!result) {
-      return;
-    }
-    const nextAmountA = tokenAIsToken0 ? result.amount0 : result.amount1;
-    const nextAmountB = tokenAIsToken0 ? result.amount1 : result.amount0;
-    // 官方式三方联动：总金额、tokenA、tokenB 任一变化，另外两个都按同一份 V3 liquidity 重算。
-    setLiquidityEditedSide(undefined);
-    setV3AutoBudgetInput(result.totalUsd === undefined ? '' : formatAutoAmountInput(result.totalUsd, 6));
-    setAmountA(formatAutoAmountInput(nextAmountA, tokenA.decimals));
-    setAmountB(formatAutoAmountInput(nextAmountB, tokenB.decimals));
-  };
+  const { applyV3AutoBudget, applyV3LinkedTokenAmount } = createV3AmountActions({ setV3AutoBudgetInput, v3AmountCalculationRequest, canUseV3AutoBudget, v3SortedTokens, v3RangeCurrentTick, effectiveV3TickLower, effectiveV3TickUpper, tokenA, tokenB, v3Token0PriceUsd, v3Token1PriceUsd, setLiquidityEditedSide, setAmountA, setAmountB });
 
   function updateSlippageBps(bps: number): void {
     const nextBps = clampSlippageBps(bps);

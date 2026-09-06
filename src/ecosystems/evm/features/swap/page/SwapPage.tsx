@@ -23,26 +23,21 @@ import { isHighPriceImpact } from '../../../domains/market/price-impact';
 import { calculateUsdValuation } from '../../../domains/market/usd-valuation';
 import type { DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
 import { type InternalPoolKind, type InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
-import { estimateAmountIn, estimateAmountOut, isQuoteRateUsable, type QuoteRate } from '../../../domains/quotes/quote-estimate';
-import type { QuoteResult } from '../../../domains/quotes/quote-source';
+import { estimateAmountIn, estimateAmountOut, isQuoteRateUsable } from '../../../domains/quotes/quote-estimate';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
 import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
 import type {
-  AccountAwareOutputRequest,
   AccountAwareOutputResolution,
-  AccountAwareOutputState,
 } from '../../../domains/routefi/onchain/account-aware-output';
-import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/routefi/types';
 import { clearCustomTokens, getCustomTokens, removeCustomToken, saveCustomToken } from '../../../domains/tokens/custom-tokens';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import type {
-  UnifiedDynamicSlippageRequest,
   UnifiedDynamicSlippageResolution,
-  UnifiedDynamicSlippageState,
 } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
 import type { SwapAllowanceSnapshot } from '../../../domains/wallet/swap-allowance-model';
 import { readSwapApprovalMode, writeSwapApprovalMode, type SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
@@ -126,6 +121,7 @@ import { preloadSelectionOrchestratorRuntime, useSelectionOrchestratorEffect } f
 import { useSwapAmounts } from './use-swap-amounts';
 import { useSwapApprovalUiState } from './use-swap-approval-ui-state';
 import { useSwapQuoteRequest } from './use-swap-quote-request';
+import { useSwapQuoteState } from './use-swap-quote-state';
 import { preloadSwapRefreshRuntime, useSwapRefreshEffect } from './use-swap-refresh-effect';
 import { loadSwapBanner, loadTokenRankingPanel, useSwapStaticContent } from './use-swap-static-content';
 import { useSwapSubmit } from './use-swap-submit';
@@ -136,34 +132,6 @@ let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
 function balanceTokenKey(token: Token): string {
   return `${token.chainId}:${token.address.toLowerCase()}`;
 }
-
-interface AccountAwareOutputDerivedState {
-  scopeKey: string;
-  quote?: QuoteResult;
-  request?: AccountAwareOutputRequest;
-  resolution: AccountAwareOutputResolution;
-  resolutionKey: string;
-}
-
-const INELIGIBLE_ACCOUNT_OUTPUT: AccountAwareOutputDerivedState = {
-  scopeKey: '',
-  resolution: { status: 'ineligible' },
-  resolutionKey: 'ineligible',
-};
-
-interface UnifiedDynamicSlippageDerivedState {
-  scopeKey: string;
-  quote?: QuoteResult;
-  request?: UnifiedDynamicSlippageRequest;
-  resolution: UnifiedDynamicSlippageResolution;
-  resolutionKey: string;
-}
-
-const INELIGIBLE_UNIFIED_DYNAMIC_SLIPPAGE: UnifiedDynamicSlippageDerivedState = {
-  scopeKey: '',
-  resolution: { status: 'ineligible' },
-  resolutionKey: 'ineligible',
-};
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
@@ -184,25 +152,42 @@ export function SwapPage(props: SwapPageProps) {
     setPayInputIssue: setPayAmountInputIssue, setReceiveInputIssue: setReceiveAmountInputIssue } = amounts;
   const [manualSlippageBps, setManualSlippageBps] = useState(getStoredSlippageBps);
   const [autoSlippageEnabled, setAutoSlippageEnabled] = useState(getStoredAutoSlippageEnabled);
-  const [status, setStatus] = useState<SwapStatus>('idle');
-  const [preview, setPreview] = useState<PreviewQuote>();
-  const [quoteResult, setQuoteResult] = useState<QuoteResult>();
-  const [lastInternalQuoteResult, setLastInternalQuoteResult] = useState<QuoteResult>();
-  const [previewKey, setPreviewKey] = useState('');
-  const [executablePreviewKey, setExecutablePreviewKey] = useState('');
-  const [currentQuoteKey, setCurrentQuoteKey] = useState('');
-  const [quoteRate, setQuoteRate] = useState<QuoteRate>();
-  const quoteRateRef = useRef(quoteRate);
-  quoteRateRef.current = quoteRate;
-  const [estimatedQuoteActive, setEstimatedQuoteActive] = useState(false);
-  const [quotePollingActive, setQuotePollingActive] = useState(false);
-  const [, setQuoteFreshnessRevision] = useState(0);
-  const [finalQuote, setFinalQuote] = useState<FinalQuote>();
-  const [accountAwareOutputState, setAccountAwareOutputState] = useState<AccountAwareOutputState>({ status: 'idle' });
-  const [accountAwareOutputDerived, setAccountAwareOutputDerived] = useState(INELIGIBLE_ACCOUNT_OUTPUT);
-  const [accountAwareOutputFreshnessRevision, setAccountAwareOutputFreshnessRevision] = useState(0);
-  const [unifiedDynamicSlippageState, setUnifiedDynamicSlippageState] = useState<UnifiedDynamicSlippageState>({ status: 'idle' });
-  const [unifiedDynamicSlippageDerived, setUnifiedDynamicSlippageDerived] = useState(INELIGIBLE_UNIFIED_DYNAMIC_SLIPPAGE);
+  const {
+    status,
+    setStatus,
+    preview,
+    setPreview,
+    quoteResult,
+    setQuoteResult,
+    lastInternalQuoteResult,
+    setLastInternalQuoteResult,
+    previewKey,
+    setPreviewKey,
+    executablePreviewKey,
+    setExecutablePreviewKey,
+    currentQuoteKey,
+    setCurrentQuoteKey,
+    quoteRate,
+    setQuoteRate,
+    quoteRateRef,
+    estimatedQuoteActive,
+    setEstimatedQuoteActive,
+    quotePollingActive,
+    setQuotePollingActive,
+    setQuoteFreshnessRevision,
+    finalQuote,
+    setFinalQuote,
+    accountAwareOutputState,
+    setAccountAwareOutputState,
+    accountAwareOutputDerived,
+    setAccountAwareOutputDerived,
+    accountAwareOutputFreshnessRevision,
+    setAccountAwareOutputFreshnessRevision,
+    unifiedDynamicSlippageState,
+    setUnifiedDynamicSlippageState,
+    unifiedDynamicSlippageDerived,
+    setUnifiedDynamicSlippageDerived,
+  } = useSwapQuoteState();
   const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
   const [v2SelectionRevision, setV2Revision] = useState(0);

@@ -23,6 +23,7 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | --- | --- |
 | 页面组合 | `SwapPage.tsx`，负责组合视图，不继续堆积独立异步状态机 |
 | 金额草稿、编辑、清空、反转 | `use-swap-amounts.ts` |
+| 报价状态与账户保护派生状态 | `use-swap-quote-state.ts`，状态声明集中维护，生命周期仍由现有请求与保护模块控制 |
 | 报价身份、失效、防抖、唤醒 | `use-swap-quote-request.ts`、`swap-async-context.ts` |
 | 首次报价优先窗口 | `use-quote-critical-window.ts` |
 | 周期任务与刷新策略 | `use-swap-refresh-effect.ts`、`swap-refresh-policy.ts` |
@@ -50,8 +51,9 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | 钱包与授权、Gas、批量、hash | [domains/wallet](../../src/ecosystems/evm/domains/wallet/) |
 | Handler 和风险 | [domains/handler](../../src/ecosystems/evm/domains/handler/)、[domains/risk](../../src/ecosystems/evm/domains/risk/) |
 | 链配置与 capability | [config](../../src/ecosystems/evm/config/)、[orchestration](../../src/ecosystems/evm/features/swap/orchestration/) |
-| 授权管理 | [features/approval-management](../../src/ecosystems/evm/features/approval-management/) |
-| V2/V3 Liquidity | [features/liquidity](../../src/ecosystems/evm/features/liquidity/)；复用 page/hooks、adapters 与 math |
+| 授权管理 | [features/approval-management](../../src/ecosystems/evm/features/approval-management/)；`use-approval-management.ts` 控制扫描与撤销，`ApprovalRecordList` / `ApprovalRevokeConfirmation` 负责展示 |
+| V2/V3 Liquidity | [features/liquidity](../../src/ecosystems/evm/features/liquidity/)；page 下的 `use-liquidity-v2-amount-link`、`use-liquidity-v3-range-controls`、`v3-amount-actions` 分别控制配比、范围与预算联动 |
+| Unified 证据缓存 | `unified/core/evidence-cache.ts` 共用读写与淘汰；模拟和税率缓存分别保留身份构造及独立内存实例 |
 
 新交易入口应接入既有 Gas 预检、hash 归一、receipt/通知、历史与 post-tx refresh，不复制旁路。
 
@@ -67,6 +69,10 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | 调度 | [global-refresh-scheduler.ts](../../src/shared/scheduler/global-refresh-scheduler.ts) |
 | 弹层与基础控件 | [shared/components](../../src/shared/components/)，沿 BaseDialog 的视口、滚动锁和焦点契约 |
 | Swap 视图与选币壳 | [components/swap](../../src/shared/components/swap/)，生态只注入 view model 和动作 |
+| 金额输入视图 | `components/swap/TokenAmountField.tsx`；Liquidity 的 `AmountBox` 是 EVM 展示适配层，不另行实现输入校验和布局 |
+| Banner 加载 | `components/swap/use-banner-content.ts`；调用方决定缓存读取与后台刷新时机 |
+| K 线数据 | `shared/market/gecko-kline-client.ts` / `use-kline-request.ts` 共用请求与状态；生态保留地址、网络和池解析，分别创建限流状态实例 |
+| Solana 轻量展示 | `solana/components/solana-token-view.tsx`、`solana/domains/risk-summary.ts`；首屏不因此加载完整风险请求模块 |
 | 钱包按钮 | [WalletActionButton.tsx](../../src/shared/components/wallet/WalletActionButton.tsx)，只共享呈现 |
 | 金额 | [amount.ts](../../src/shared/amount.ts)、[amount-input.ts](../../src/shared/amount-input.ts) |
 | 榜单、公告、静态数据 | [token-ranking](../../src/shared/token-ranking/)、[announcements](../../src/shared/announcements/)、[static-data](../../src/shared/static-data/) |
