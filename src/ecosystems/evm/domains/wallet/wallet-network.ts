@@ -63,8 +63,11 @@ function parseChainId(value: unknown): number | undefined {
   return Number.isSafeInteger(chainId) && chainId > 0 ? chainId : undefined;
 }
 
-export async function readWalletChainId(provider: Eip1193Provider): Promise<number | undefined> {
-  const exposedChainId = parseChainId(provider.chainId);
+export async function readWalletChainId(
+  provider: Eip1193Provider,
+  options: { refresh?: boolean } = {},
+): Promise<number | undefined> {
+  const exposedChainId = options.refresh ? undefined : parseChainId(provider.chainId);
   if (exposedChainId) return exposedChainId;
   try {
     return parseChainId(await provider.request({ method: 'eth_chainId' }));

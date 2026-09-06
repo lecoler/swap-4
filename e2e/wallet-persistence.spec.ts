@@ -1,6 +1,25 @@
 import { expect, test } from '@playwright/test';
 import { connectMockWallet, installMockWallet } from './mocks/wallet';
 
+for (const rejectSwitchChain of [false, true]) {
+  test(`first connection keeps the page network when wallet reveals Ethereum (rejected: ${rejectSwitchChain})`, async ({ page }) => {
+    await installMockWallet(page, { connectChainId: 1, rejectSwitchChain });
+    await page.goto('/');
+    await expect(page.getByRole('button', { name: '选择网络', exact: true })).toContainText('BSC');
+    await connectMockWallet(page);
+    await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
+    if (rejectSwitchChain) {
+      await expect(page.getByRole('button', { name: '网络不一致', exact: true })).toBeVisible();
+      await expect(page.getByRole('dialog', { name: '选择网络' })).toBeVisible();
+    } else {
+      await expect(page.getByRole('button', { name: '选择网络', exact: true })).toContainText('BSC');
+    }
+    expect(await page.evaluate(() => (window as unknown as { ethereum: { chainId: string } }).ethereum.chainId))
+      .toBe(rejectSwitchChain ? '0x1' : '0x38');
+    expect(await page.evaluate(() => (window as unknown as { __wMockWalletTransactions: unknown[] }).__wMockWalletTransactions)).toEqual([]);
+  });
+}
+
 test('authorized wallet restores after page reload', async ({ page }) => {
   await installMockWallet(page);
 

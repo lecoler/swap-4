@@ -172,6 +172,9 @@ export function EvmShell(props: EvmShellProps) {
   const [, setLocaleRevision] = useState(0);
   const promptedMismatchKeyRef = useRef<string>();
   const walletConnectionRequestRef = useRef<Promise<WalletState>>();
+  const walletConnectionRevisionRef = useRef(0);
+  const pageChainIdRef = useRef(chainId);
+  pageChainIdRef.current = chainId;
   const mismatchDialogAutoOpenedRef = useRef(false);
   const { notifications: txNotifications } = useTxNotifications();
   const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
@@ -229,18 +232,20 @@ export function EvmShell(props: EvmShellProps) {
   useEffect(() => {
     let active = true;
     const initialLocale = initLocale();
+    const connectionRevision = walletConnectionRevisionRef.current;
+    const canRestore = () => active && connectionRevision === walletConnectionRevisionRef.current;
     setLocaleState(initialLocale);
     const storedWalletId = getStoredWalletId();
     if (storedWalletId) {
       void loadWalletSessionRuntime()
         .then(async (walletRuntime) => {
           let detected = walletRuntime.detectWalletTargets();
-          if (!active) return;
+          if (!canRestore()) return;
           setWallets(detected);
           let target = detected.find((item) => item.id === storedWalletId);
           if (!target) {
             detected = await walletRuntime.refreshWalletTargets().catch(() => []);
-            if (!active) return;
+            if (!canRestore()) return;
             setWallets(detected);
             target = detected.find((item) => item.id === storedWalletId);
           }
@@ -251,7 +256,7 @@ export function EvmShell(props: EvmShellProps) {
           const nextWallet = await walletRuntime.readWalletConnection(target.provider, target.id, {
             requestAccounts: 'ifPermissioned',
           });
-          if (!active) return;
+          if (!canRestore()) return;
           if (!nextWallet) {
             clearStoredWalletId();
             return;
@@ -263,10 +268,13 @@ export function EvmShell(props: EvmShellProps) {
             setChainId(nextWallet.chainId);
           }
         })
-        .catch(() => clearStoredWalletId());
+        .catch(() => {
+          if (canRestore()) clearStoredWalletId();
+        });
     }
     return () => {
       active = false;
+      walletConnectionRevisionRef.current += 1;
     };
   }, []);
 
@@ -473,31 +481,39 @@ export function EvmShell(props: EvmShellProps) {
 
   const connectWallet = (selected?: WalletTarget): Promise<WalletState> => {
     if (walletConnectionRequestRef.current) return walletConnectionRequestRef.current;
+    const connectionRevision = ++walletConnectionRevisionRef.current;
+    const isCurrentConnection = () => connectionRevision === walletConnectionRevisionRef.current;
+    const assertCurrentConnection = () => {
+      if (!isCurrentConnection()) throw new Error('Wallet connection cancelled');
+    };
     setConnectingWalletId(selected?.id);
     setWalletConnectionError('');
     const request = (async () => {
       try {
         const walletRuntime = await loadWalletSessionRuntime();
+        assertCurrentConnection();
         const detected = selected ? wallets : await walletRuntime.refreshWalletTargets();
+        assertCurrentConnection();
         setWallets(detected);
         const target = selected ?? detected[0];
         if (!target) throw new Error(walletRuntime.getWalletLaunchGuidance('injected'));
         if (!selected) setConnectingWalletId(target.id);
-        const nextWallet = await walletRuntime.requestWalletConnection(target.provider, target.id);
+        const connectedWallet = await walletRuntime.requestWalletConnection(target.provider, target.id);
+        assertCurrentConnection();
+        const nextWallet = await walletRuntime.synchronizeConnectedWalletChain(connectedWallet, pageChainIdRef.current);
+        assertCurrentConnection();
         setWallet(nextWallet);
-        const nextChainId = isSelectableChainId(nextWallet.chainId) ? nextWallet.chainId : undefined;
-        if (nextChainId !== undefined) setChainId(nextChainId);
         setWalletOpen(false);
         const persistConnectionHint = () => {
-          storeWalletConnectionHint(nextWallet.walletId, nextChainId);
+          if (isCurrentConnection()) storeWalletConnectionHint(nextWallet.walletId, pageChainIdRef.current);
         };
         window.setTimeout(persistConnectionHint, 0);
         return nextWallet;
       } catch (error) {
-        setWalletConnectionError(t('Wallet connection failed. Try again.'));
+        if (isCurrentConnection()) setWalletConnectionError(t('Wallet connection failed. Try again.'));
         throw error;
       } finally {
-        setConnectingWalletId(undefined);
+        if (isCurrentConnection()) setConnectingWalletId(undefined);
         walletConnectionRequestRef.current = undefined;
       }
     })();
@@ -521,6 +537,7 @@ export function EvmShell(props: EvmShellProps) {
   };
 
   const disconnectWallet = () => {
+    walletConnectionRevisionRef.current += 1;
     clearStoredWalletId();
     setWallet(undefined);
     setWalletDetailsOpen(false);
