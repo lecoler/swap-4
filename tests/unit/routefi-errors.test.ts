@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { encodeErrorResult, keccak256, stringToHex, type Abi, type Hex } from 'viem';
-import routeFiContractErrors from '../../docs/RouteFiContractErrors.json';
+import routeFiContractErrors from '../../docs/trading/routefi/references/contract-errors.json';
 import { friendlyError, RouteFiError } from '../../src/ecosystems/evm/domains/routefi/errors';
 import { decodeQuoteReason } from '../../src/ecosystems/evm/domains/routefi/onchain/errors';
 import {

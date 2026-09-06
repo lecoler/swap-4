@@ -1,15 +1,17 @@
-# RouteFi 当前接入约束
+# RouteFi 旧交易体系（仍在使用）
 
-核对日期：2026-09-06。适用于仍使用 RouteFi 的 EVM 链；BSC 当前生产 Swap 见 [Unified](bsc-unified-integration.md)。
-历史 BSC RouteFi 及内盘聚合只保留兼容/回归用途，不能按本文恢复为 BSC 默认引擎。
+核对日期：2026-09-06。RouteFi 是仍有链使用的旧交易体系，当前归属见 [交易体系索引](../README.md)。BSC 当前生产 Swap 见 [Unified](../unified/bsc.md)。
+本目录集中维护 RouteFi 专属执行约束、路线展示和错误表；未来可能由 Unified 替代，只有实际切换并核对使用方后才移除，见 [体系变化时如何维护](../README.md#体系变化时如何维护)。这不是当前迁移计划。
+历史 BSC RouteFi 不能恢复为默认引擎；[旧内盘聚合](../legacy-internal/README.md) 是另一套兼容路径，不归入 RouteFi。
 
 ## 事实源
 
-- 链级地址、Gas、RPC、Handler、Liquidity：[config/profiles](../src/ecosystems/evm/config/profiles/)。
-- 询价与固定 Route：[routefi/onchain](../src/ecosystems/evm/domains/routefi/onchain/)。
-- source 注册：[domains/quotes](../src/ecosystems/evm/domains/quotes/)。
-- 页面/提交/刷新入口：[前端复用索引](frontend-reuse-guide.md)。
-- 显示字段与协议解释：[protocol-pool-display](routefi-protocol-pool-display.md)。
+- 链级地址、Gas、RPC、Handler、Liquidity：[config/profiles](../../../src/ecosystems/evm/config/profiles/)。
+- 询价与固定 Route：[routefi/onchain](../../../src/ecosystems/evm/domains/routefi/onchain/)。
+- source 注册：[domains/quotes](../../../src/ecosystems/evm/domains/quotes/)。
+- 页面/提交/刷新入口：[前端复用索引](../../architecture/frontend-map.md)。
+- 显示字段与协议解释：[路线展示](route-display.md)。
+- 跨体系约束：[交易共用规则](../common-rules.md)；本文只补充 RouteFi 特有行为。
 
 ## 路线与金额
 
@@ -30,23 +32,19 @@
 - account-aware protection 只约束 swap intent，不把独立 reset/approve 当成需要账户输出模拟的交易。
 - BSC Unified 的 Simulator/动态税状态与本路径完全分离。
 
-## 授权与提交
+## 接入共用提交流程
 
-- 点击同步建立 SubmitAttempt，等待现有依赖时显示 loading 并保持报价调度。旧 SwapStatus/通用 loading 不能决定 CTA。
-- allowance snapshot 必须匹配账户、链、token、spender、required、mode 和 revision；stale/unknown 不直接消费。依赖失败要退出 loading 并可恢复。
-- 精准/有限授权周期安静核对，无限授权跳过无意义轮询；receipt 后强制刷新不能被并发旧读覆盖。
-- 独立授权成功统一调用 swap-post-approval-allowance，再由本来源重建必要 quote/final decision；不自动发送 Swap。
-- 最终 calldata、value、account 确定后单次 Gas 预估，失败展示合约/钱包错误，不换节点或重新报价重试最终预估。行情只读 RPC 的故障策略与最终交易预检不是同一机制。
-- 用户拒签先于 RPC 错误分类，结束会话并保留可恢复的有效报价；不自动重试钱包请求。
-- PGP 必须 legacy Type-0；已广播交易继续既有 receipt、通知、历史与刷新流程。
+- 复用 [EVM 共用执行层](../common-rules.md#evm-共用执行层) 中的 SubmitAttempt、allowance snapshot、Gas 预检和交易反馈。
+- 独立授权后的额度复查由共用流程负责；RouteFi 再重建本来源需要的 quote/final decision，继续使用已选固定 Route，不借机切换路线或自动发送 Swap。
+- PGP 的交易类型属于 [链级约束](../../development/evm-chain-integration.md)，不定义为 RouteFi 的通用交易格式。
 
 ## Handler 与展示
 
 - Handler 的 QuoteEngine/Executor 由调用参数传入，不能在新合约中固化跨链地址。切换部署需原子更新 Profile、ABI/schema 与缓存身份。
 - Handler 只读价格为 indicative display，不是可信 Oracle；不能用于清算、借贷或替代交易 minOut。
 - 各链 direct-reverse / independent-route 能力由 Profile/Handler 决定；independent-route 测税不能成为用户交易重新寻路入口。
-- rebasing/reflection、不可信 returndata 和第三方来源失败等残余风险见 [长期安全边界](contract-security-boundaries.md)。
-- CTA 保持简短；具体 revert、transport 和保护原因展示在 ErrorBanner。错误表 [RouteFiContractErrors.json](RouteFiContractErrors.json) 被测试引用，不能随文档清理删除。
+- rebasing/reflection、不可信 returndata 和第三方来源失败等残余风险见 [长期安全边界](../../security/contract-boundaries.md)。
+- RouteFi 合约错误通过 [contract-errors.json](references/contract-errors.json) 对照，具体原因沿共用 ErrorBanner 展示。错误表被测试引用，不能随文档清理删除。
 
 回归入口为 routefi-errors、quote/refresh、exact-output-compat、allowance、submit 相关测试和对应链 E2E。
 链上脚本结果是日期/区块快照，不能当成永久事实。

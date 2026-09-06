@@ -98,7 +98,7 @@ internal/routed 测税均通过，验证用 `eth_call` 未改变余额。
 已通过交易 `0x24650d74a85390e524e34566e9f402c157da247d35db8833ccae83c53fcf1536`
 在 BSC block `116066327` 提取至 owner，双 RPC 回读余额为零。当前边界与结果见
 [`../../docs/project-status.md`](../../docs/project-status.md) 和
-[`../../docs/routefi-onchain-integration.md`](../../docs/routefi-onchain-integration.md)。
+[`../../docs/trading/routefi/README.md`](../../docs/trading/routefi/README.md)。
 
 ### 上一个科学计数精度 V2 生产部署
 

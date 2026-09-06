@@ -514,7 +514,7 @@ async function main() {
     if (!isAddress(address) || getAddress(address) !== address) throw new Error(`invalid checksum address: ${address}`);
   }
   const quoteAbi = JSON.parse(await readFile(
-    new URL('../../docs/references/bsc-internal-market-aggregator/quote-engine-v1.abi.json', import.meta.url),
+    new URL('../../docs/trading/legacy-internal/abis/quote-engine-v1.abi.json', import.meta.url),
     'utf8',
   ));
   const validationBlock = await resolveValidationBlock();

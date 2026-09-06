@@ -18,7 +18,7 @@ const ENDPOINTS = [
 ];
 
 // User-provided contracts; current production addresses and trust boundaries are
-// recorded in the PGP chain profile, deployment record, and docs/project-rules.md.
+// recorded in the PGP chain profile, deployment record, and docs/trading/common-rules.md.
 const ADDRESSES = {
   wpga: getAddress('0x1369a5f999618607bB0bb92892Ef69e2233F88f8'),
   fist: getAddress('0x800E5c441b84a3E809E2ec922BeEE9f32f954B11'),

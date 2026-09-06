@@ -36,11 +36,11 @@
 
 ## 修改与检查入口
 
-- 共享实现：[components](../src/shared/components/)、[styles](../src/styles/)、[index.html](../index.html)。
-- 语法/样式检查：[assert-css-compat.mjs](../scripts/assert-css-compat.mjs)。
-- 构建后的 fallback 检查：[assert-flex-gap-fallback-build.mjs](../scripts/assert-flex-gap-fallback-build.mjs)。
-- 预算和静态依赖：[性能预算](performance-budget.md)。
-- 交互回归：[e2e](../e2e/) 中的移动视口、缺失能力和弹层场景。
+- 共享实现：[components](../../src/shared/components/)、[styles](../../src/styles/)、[index.html](../../index.html)。
+- 语法/样式检查：[assert-css-compat.mjs](../../scripts/assert-css-compat.mjs)。
+- 构建后的 fallback 检查：[assert-flex-gap-fallback-build.mjs](../../scripts/assert-flex-gap-fallback-build.mjs)。
+- 预算和静态依赖：[性能预算](performance.md)。
+- 交互回归：[e2e](../../e2e/) 中的移动视口、缺失能力和弹层场景。
 
 对影响布局/输入/钱包交互的改动检查短屏、长列表、浅深主题、语言、焦点与关闭恢复。
 模拟降级不能替代真实旧内核；没有实际设备证据时如实说明，不复制旧验收表为新结论。

@@ -9,11 +9,11 @@ import { BSC_INTERNAL_AGGREGATOR_EXECUTOR_ABI } from '../../src/ecosystems/evm/d
 describe('BSC 内盘聚合最小 ABI', () => {
   const quoteReference = JSON.parse(readFileSync(resolve(
     process.cwd(),
-    'docs/references/bsc-internal-market-aggregator/quote-engine-v1.abi.json',
+    'docs/trading/legacy-internal/abis/quote-engine-v1.abi.json',
   ), 'utf8')) as Array<{ type: string; name?: string }>;
   const executorReference = JSON.parse(readFileSync(resolve(
     process.cwd(),
-    'docs/references/bsc-internal-market-aggregator/swap-executor-v1.abi.json',
+    'docs/trading/legacy-internal/abis/swap-executor-v1.abi.json',
   ), 'utf8')) as Array<{ type: string; name?: string }>;
 
   it('只收录首版固定路线所需函数', () => {

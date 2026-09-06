@@ -11,16 +11,8 @@
 - 两个生态共享视图与通用交互，不共享链类型、钱包、报价或交易状态机。
 - 网络定义：[networks.ts](../src/config/networks.ts)、[evm-chains.ts](../src/config/evm-chains.ts)。仓库注册七条 EVM 链和 Solana，默认 EVM 链为 BSC。
 
-| 范围 | 当前实现 | 不应误判 |
-| --- | --- | --- |
-| BSC（56） | Unified Single Plan；V26 部署仍使用 V7 ABI/目录命名 | 普通币、子母币支持 Exact Input/Output；四类内盘产品层只开放 Exact Input |
-| Base、Ethereum、Arbitrum、PGP、X Layer、Robinhood | 各链 Profile 配置的 RouteFi | 不套用 BSC Unified；PGP 是 legacy Type-0；Native Wrap/显式 V2 子币按既有注册执行 |
-| Solana | 独立 quote/swap/SDK/wallet runtime | 不复用 EVM 的地址、授权和账户测税模型 |
-
-引擎选择以 [chain-engine.ts](../src/ecosystems/evm/domains/unified/core/chain-engine.ts) 和
-[quote-registry-runtime.ts](../src/ecosystems/evm/features/swap/page/quote-registry-runtime.ts) 为准。
-BSC 当前部署、revision、Gas 常量和辅助合约统一查
-[profile.ts](../src/ecosystems/evm/domains/unified/chains/bsc/profile.ts)，不在总览复制地址。
+当前按 Unified、仍在使用的旧 RouteFi、Solana 独立体系维护；逐链分布、代码核对入口与迁移边界统一见 [交易体系索引](trading/README.md)。
+引擎专属产品能力、部署版本及参考契约留在各自目录，不在总览复制；未来可能替换 RouteFi 不代表已完成迁移。
 
 ## 已建立的结构：后续直接复用
 
@@ -31,7 +23,7 @@ BSC 当前部署、revision、Gas 常量和辅助合约统一查
 - 静态列表/榜单/公告已迁到 IndexedDB；v1 文本与旧 localStorage 只读迁移尚有保留条件。
 - 历史 BSC RouteFi/内盘适配器仍有兼容和测试用途，不因默认入口不再使用就批量删除。
 
-具体位置见 [复用索引](frontend-reuse-guide.md)，不要在此重复记录每次修复。
+具体位置见 [复用索引](architecture/frontend-map.md)，不要在此重复记录每次修复。
 
 ## 状态与工作范围
 
@@ -48,7 +40,7 @@ BSC 当前部署、revision、Gas 常量和辅助合约统一查
 
 - 命令及质量门禁：[package.json](../package.json)、[scripts](../scripts/)。
 - 链能力/地址/RPC：[EVM config](../src/ecosystems/evm/config/)、[Unified](../src/ecosystems/evm/domains/unified/)、[ca](../ca/) 对应链部署记录。
-- 当前页面与可复用模块：[复用索引](frontend-reuse-guide.md)。
+- 当前页面与可复用模块：[复用索引](architecture/frontend-map.md)。
 - 静态 JSON：[后端契约](backend/README.md)。
 - 发布版本：[public/version.json](../public/version.json)；仓库版本不能单独证明线上版本。
 - 历史过程：Git 提交。环境文件不能用于 AI 恢复上下文，遵循 [AGENTS.md](../AGENTS.md)。

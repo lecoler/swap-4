@@ -4,7 +4,7 @@
 
 ## 当前硬门禁
 
-唯一实现：[assert-first-screen-runtime-boundary.mjs](../scripts/assert-first-screen-runtime-boundary.mjs)。
+唯一实现：[assert-first-screen-runtime-boundary.mjs](../../scripts/assert-first-screen-runtime-boundary.mjs)。
 
 | 指标 | 上限 |
 | --- | ---: |
@@ -24,7 +24,7 @@
 1. 记录 Git 提交、工具链、链/币对、钱包、缓存与网络条件。
 2. `pnpm run build` 生成 production。`test:e2e` 会用 e2e 模式覆盖 dist，后续交付/测量前重新生成 production。
 3. `pnpm run report:bundle` 检查 gzip、模块归属和静态闭包，输出在 `.tmp/bundle-report-latest.json`。
-4. 使用 preview 与 `measure:first-screen` / `measure:first-quote`；选项以 [测量脚本](../scripts/measure-first-screen.mjs) 为准。同一 profile、地址和链/钱包条件重复采样。
+4. 使用 preview 与 `measure:first-screen` / `measure:first-quote`；选项以 [测量脚本](../../scripts/measure-first-screen.mjs) 为准。同一 profile、地址和链/钱包条件重复采样。
 5. 分别报告核心就绪、首次 RPC、首次报价、按钮就绪、脚本数/传输量及错误。核心就绪不是白屏时间，各入口闭包有重叠，不能相加作整站体积。
 6. 分包策略或依赖变化时再运行 `report:evm-runtime-experiments`，并执行相关静态边界检查。
 

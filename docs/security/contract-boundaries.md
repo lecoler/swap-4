@@ -1,6 +1,7 @@
 # 合约与交易长期安全边界
 
 本页提炼仍适用的风险边界；具体历史审查、部署与验收证据从 Git 查询，不作为当前安全认证。
+本页涉及 EVM 合约与前端执行；Handler、TokenPriceLens 等名称指各体系实际使用的组件，不要求每个引擎拥有相同组件。具体职责和契约归属查 [交易体系索引](../trading/README.md)。
 
 ## 不把只读结果升级为安全证明
 
@@ -22,6 +23,6 @@
 - 固定 Route/plan、账户、金额、spender、slippage 与最终 calldata 同上下文验证。
 - target 和 spender 不混用；旧授权目标只用于管理与撤销。
 - 交易预检失败不隐藏错误、不改路由、不自动重复请求钱包；只读行情故障与最终交易失败分别处理。
-- 私钥、助记词、RPC/服务凭据不进入模型上下文、日志、截图或提交，遵循 [AGENTS.md](../AGENTS.md)。
+- 私钥、助记词、RPC/服务凭据不进入模型上下文、日志、截图或提交，遵循 [AGENTS.md](../../AGENTS.md)。
 
-对应实现见 [RouteFi](routefi-onchain-integration.md)、[Unified](bsc-unified-integration.md) 及 [ca](../ca/)。
+对应实现见 [RouteFi](../trading/routefi/README.md)、[Unified](../trading/unified/bsc.md) 及 [ca](../../ca/)。

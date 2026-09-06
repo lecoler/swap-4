@@ -1,13 +1,13 @@
 # BSC Unified 当前接入
 
-核对日期：2026-09-06。本页替代已完成的 V7 升级计划；不记录部署流水或逐次修复。
+核对日期：2026-09-06。本页只记录 BSC 的 Unified 接入事实与专属约束；体系归属及扩展边界见 [Unified 入口](README.md)。
 
 ## 当前事实源
 
-- 引擎：[chain-engine.ts](../src/ecosystems/evm/domains/unified/core/chain-engine.ts)，BSC 使用 Unified。
-- 部署与辅助合约：[BSC profile](../src/ecosystems/evm/domains/unified/chains/bsc/profile.ts)。
-- 适配器与业务实现：[single-plan-v7](../src/ecosystems/evm/domains/unified/versions/single-plan-v7/)。
-- 完整 ABI 与错误映射：[版本化参考](references/bsc-unified-single-plan-v7/README.md)，用于对照和测试，不运行时加载完整 ABI。
+- 引擎：[chain-engine.ts](../../../src/ecosystems/evm/domains/unified/core/chain-engine.ts)，BSC 使用 Unified。
+- 部署与辅助合约：[BSC profile](../../../src/ecosystems/evm/domains/unified/chains/bsc/profile.ts)。
+- 适配器与业务实现：[single-plan-v7](../../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/)。
+- 完整 ABI 与错误映射：[版本化参考](references/bsc-single-plan-v7/README.md)，用于对照和测试，不运行时加载完整 ABI。
 
 当前 revision 为 `bsc-single-plan-v7-20260831-v26`。V26 继续使用 V7 方法与 tuple schema，目录名 V7 不代表还在旧部署。
 QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子匹配，具体值只查 Profile。
@@ -21,6 +21,7 @@ QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子�
 - 历史 spender 只服务授权管理撤销，不能成为新交易 target。
 - Exact Input 展示 plan 的 expectedUserAmountOut；Exact Output 展示 requiredAmountIn。按现有适配器透传 plan，不再次扣除已建模费用/税。
 - 内盘分类还需检查 OpenFour tokenPhase：已迁移或无法确认阶段时不能只凭残留注册信息继续按内盘交易。
+- 内盘募集币、阶段和税率由对应协议能力解析，不按单币硬编码。
 
 ## Quote 生命周期
 
@@ -47,4 +48,4 @@ QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子�
 验证普通币、子母币、四类内盘的方向、授权 spender、状态失效、错误映射与旧缓存隔离。
 
 不能用旧部署的样例错误判定当前部署能力；需要时以当前 Profile、实际样例及当前只读结果核对。
-旧内盘聚合实现与 ABI 仍被兼容测试引用，见 [参考边界](references/bsc-internal-market-aggregator/README.md)。
+旧内盘聚合实现与 ABI 仍被兼容测试引用，见 [参考边界](../legacy-internal/README.md)。

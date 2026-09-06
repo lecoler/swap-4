@@ -1,14 +1,14 @@
 # 旧 BSC 内盘聚合 ABI：兼容参考
 
-这是旧内盘聚合 V1 的结构参考，不是 BSC 当前生产交易入口。
-当前 BSC 已使用 [Unified](../../bsc-unified-integration.md)，不能根据本目录恢复旧入口。
+这是旧内盘聚合 V1 的结构参考，是独立于 RouteFi 的兼容资料，不是 BSC 当前生产交易入口，也不属于通用交易规则。
+当前 BSC 已使用 [Unified](../unified/bsc.md)，不能根据本目录恢复旧入口。
 
 ## 为什么仍保留
 
 | 文件 | 当前用途 |
 | --- | --- |
-| [quote-engine-v1.abi.json](quote-engine-v1.abi.json) | ABI 一致性测试；旧聚合只读验证脚本 |
-| [swap-executor-v1.abi.json](swap-executor-v1.abi.json) | ABI 一致性测试 |
+| [quote-engine-v1.abi.json](abis/quote-engine-v1.abi.json) | ABI 一致性测试；旧聚合只读验证脚本 |
+| [swap-executor-v1.abi.json](abis/swap-executor-v1.abi.json) | ABI 一致性测试 |
 
 使用方：
 [bsc-internal-aggregator-abi.test.ts](../../../tests/unit/bsc-internal-aggregator-abi.test.ts)、

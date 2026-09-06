@@ -2,7 +2,7 @@
 
 更新时间：2026-08-07
 
-本文定义 `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 在前端展示时的字段语义。普通兑换的询价和交易主流程以 [`routefi-onchain-integration.md`](routefi-onchain-integration.md) 为准。
+本文只定义旧 RouteFi `QuoteEngine.quoteBest...` 返回的 `quoteResult.route.legs[]` 的展示语义，不作为 Unified plan 或 Solana 路线的数据契约。RouteFi 询价和交易主流程以 [本体系约束](README.md) 为准。
 
 ## 核心结论
 

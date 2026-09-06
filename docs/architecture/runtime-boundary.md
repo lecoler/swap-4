@@ -1,6 +1,6 @@
 # 运行时与加载边界
 
-核对日期：2026-09-06。模块位置见 [复用索引](frontend-reuse-guide.md)，体积门禁见 [性能预算](performance-budget.md)。
+核对日期：2026-09-06。模块位置见 [复用索引](frontend-map.md)，体积门禁见 [性能预算](../development/performance.md)。
 
 ## 依赖方向
 
