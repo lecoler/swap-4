@@ -3,6 +3,12 @@ import { describe, expect, it, vi } from 'vitest';
 import { AmountBox } from '../../src/ecosystems/evm/components/AmountBox';
 
 describe('AmountBox', () => {
+  it('preserves disabled token selection in the shared amount field', () => {
+    const onToken = vi.fn();
+    const view = render(<AmountBox label="Amount" name="liquidity-disabled" amount="" tokenSelectionDisabled onAmount={vi.fn()} onToken={onToken} />);
+    expect((view.container.querySelector('.token-button') as HTMLButtonElement).disabled).toBe(true);
+    expect(view.getByLabelText('Amount').id).toBe('liquidity-disabled');
+  });
   const integerToken = {
     chainId: 56,
     address: '0x1111111111111111111111111111111111111111' as const,

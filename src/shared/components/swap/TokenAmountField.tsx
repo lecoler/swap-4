@@ -56,6 +56,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           type="text"
           class={amountInputClass(props.amount)}
           inputMode="decimal"
+          id={props.name}
           name={props.name}
           placeholder="0"
           autoComplete="off"
@@ -95,10 +96,12 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
           }}
           aria-label={props.label}
           aria-invalid={Boolean(inputIssue)}
+          aria-describedby={inputIssue ? `${props.name}-input-feedback` : undefined}
         />
         <TokenSelectButtonView
           symbol={props.token?.symbol}
-          label={t('Select token')}
+          label={props.tokenSelectionLabel ?? t('Select token')}
+          disabled={props.tokenSelectionDisabled}
           avatar={
             props.token?.avatar ??
             (props.token ? <TokenAvatarView symbol={props.token.symbol} logoUrl={props.token.logoUrl} size="sm" showChainBadge={false} /> : null)
@@ -111,7 +114,7 @@ export function TokenAmountField(props: TokenAmountFieldViewProps) {
       {showFooter ? (
         <div class="amount-footer w-row-between">
           {inputIssue ? (
-            <span class="amount-input-feedback">
+            <span id={`${props.name}-input-feedback`} class="amount-input-feedback" aria-live="polite">
               {inputIssueText}
             </span>
           ) : null}
