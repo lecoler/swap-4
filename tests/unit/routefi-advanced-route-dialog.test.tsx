@@ -2,7 +2,7 @@ import { render } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { encodeAbiParameters, parseAbiParameters } from 'viem';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
-import { RouteFiAdvancedRouteDialog } from '../../src/ecosystems/evm/components/RouteFiAdvancedRouteDialog';
+import { OnchainAdvancedRouteDialog } from '../../src/ecosystems/evm/components/OnchainAdvancedRouteDialog';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
@@ -49,10 +49,10 @@ function encodeUniswapV4AdapterData() {
   );
 }
 
-describe('RouteFiAdvancedRouteDialog', () => {
+describe('OnchainAdvancedRouteDialog', () => {
   it('renders route summary and per-leg advanced details', () => {
     const { container, getByText, getAllByLabelText } = render(
-      <RouteFiAdvancedRouteDialog
+      <OnchainAdvancedRouteDialog
         open
         onClose={vi.fn()}
         tokenIn={usdt}
@@ -91,7 +91,7 @@ describe('RouteFiAdvancedRouteDialog', () => {
 
   it('shows decode errors without hiding base leg details', () => {
     const { container } = render(
-      <RouteFiAdvancedRouteDialog
+      <OnchainAdvancedRouteDialog
         open
         onClose={vi.fn()}
         route={{

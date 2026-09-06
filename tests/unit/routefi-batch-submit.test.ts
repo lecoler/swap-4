@@ -1,8 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import {
-  submitRouteFiAtomicBatch,
-  waitForRouteFiAtomicBatchStatus,
-} from '../../src/ecosystems/evm/domains/routefi/onchain/batch-submit';
+  submitOnchainAtomicBatch,
+  waitForOnchainAtomicBatchStatus,
+} from '../../src/ecosystems/evm/domains/wallet/onchain-atomic-batch';
 import type { FinalQuote } from '../../src/ecosystems/evm/domains/routefi/types';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
@@ -52,7 +52,7 @@ describe('RouteFi atomic batch submission', () => {
       throw new Error(`Unexpected method ${method}`);
     });
 
-    await expect(submitRouteFiAtomicBatch(wallet(request), finalQuote())).resolves.toEqual({ batchId: 'batch_1' });
+    await expect(submitOnchainAtomicBatch(wallet(request), finalQuote())).resolves.toEqual({ batchId: 'batch_1' });
 
     expect(request.mock.calls.map(([args]) => args.method)).toEqual([
       'wallet_getCapabilities',
@@ -85,7 +85,7 @@ describe('RouteFi atomic batch submission', () => {
       ],
     });
 
-    await expect(submitRouteFiAtomicBatch(wallet(request), quote, {
+    await expect(submitOnchainAtomicBatch(wallet(request), quote, {
       capabilityAlreadyRefreshed: true,
     })).resolves.toEqual({ batchId: 'batch_reset' });
 
@@ -103,9 +103,9 @@ describe('RouteFi atomic batch submission', () => {
 
   it('rejects a final quote without a required approval call', async () => {
     const request = vi.fn();
-    await expect(submitRouteFiAtomicBatch(wallet(request), finalQuote({ approveTx: undefined })))
+    await expect(submitOnchainAtomicBatch(wallet(request), finalQuote({ approveTx: undefined })))
       .rejects.toThrow('ROUTEFI_ATOMIC_APPROVAL_REQUIRED');
-    await expect(submitRouteFiAtomicBatch(wallet(request), finalQuote({ needApprove: false })))
+    await expect(submitOnchainAtomicBatch(wallet(request), finalQuote({ needApprove: false })))
       .rejects.toThrow('ROUTEFI_ATOMIC_APPROVAL_REQUIRED');
     expect(request).not.toHaveBeenCalled();
   });
@@ -117,7 +117,7 @@ describe('RouteFi atomic batch submission', () => {
       throw new Error(`Unexpected method ${method}`);
     });
 
-    await expect(submitRouteFiAtomicBatch(wallet(request), finalQuote())).rejects.toThrow('wallet rejected');
+    await expect(submitOnchainAtomicBatch(wallet(request), finalQuote())).rejects.toThrow('wallet rejected');
     expect(request.mock.calls.map(([args]) => args.method)).toEqual([
       'wallet_getCapabilities',
       'wallet_sendCalls',
@@ -126,11 +126,11 @@ describe('RouteFi atomic batch submission', () => {
 
   it('keeps status 100 and transport errors pending', async () => {
     const pending = vi.fn().mockResolvedValue({ status: 100 });
-    await expect(waitForRouteFiAtomicBatchStatus(wallet(pending), 'batch_1', { attempts: 1 }))
+    await expect(waitForOnchainAtomicBatchStatus(wallet(pending), 'batch_1', { attempts: 1 }))
       .resolves.toEqual({ state: 'pending', batchId: 'batch_1' });
 
     const transportError = vi.fn().mockRejectedValue(new Error('temporary RPC error'));
-    await expect(waitForRouteFiAtomicBatchStatus(wallet(transportError), 'batch_2', { attempts: 1 }))
+    await expect(waitForOnchainAtomicBatchStatus(wallet(transportError), 'batch_2', { attempts: 1 }))
       .resolves.toEqual({ state: 'pending', batchId: 'batch_2' });
   });
 
@@ -146,7 +146,7 @@ describe('RouteFi atomic batch submission', () => {
       ],
     });
 
-    await expect(waitForRouteFiAtomicBatchStatus(wallet(request), 'batch_1', { attempts: 1 }))
+    await expect(waitForOnchainAtomicBatchStatus(wallet(request), 'batch_1', { attempts: 1 }))
       .resolves.toEqual({ state: 'success', batchId: 'batch_1', txHash: lastHash });
   });
 
@@ -156,19 +156,19 @@ describe('RouteFi atomic batch submission', () => {
     [{ status: 200, atomic: true, receipts: [] }, 'invalid-atomicity'],
   ] as const)('rejects invalid successful status %#', async (response, status) => {
     const request = vi.fn().mockResolvedValue(response);
-    await expect(waitForRouteFiAtomicBatchStatus(wallet(request), 'batch_1', { attempts: 1 }))
+    await expect(waitForOnchainAtomicBatchStatus(wallet(request), 'batch_1', { attempts: 1 }))
       .resolves.toMatchObject({ state: 'failed', batchId: 'batch_1', status });
   });
 
   it.each([400, 500, 600] as const)('reports EIP-5792 terminal failure for status %s', async (status) => {
     const request = vi.fn().mockResolvedValue({ status });
-    await expect(waitForRouteFiAtomicBatchStatus(wallet(request), 'batch_1', { attempts: 1 }))
+    await expect(waitForOnchainAtomicBatchStatus(wallet(request), 'batch_1', { attempts: 1 }))
       .resolves.toEqual({ state: 'failed', batchId: 'batch_1', status });
   });
 
   it('keeps a timed-out batch resumable by batch id', async () => {
     const request = vi.fn().mockResolvedValue({ status: 100 });
-    await expect(waitForRouteFiAtomicBatchStatus(wallet(request), 'batch_timeout', { attempts: 2, intervalMs: 0 }))
+    await expect(waitForOnchainAtomicBatchStatus(wallet(request), 'batch_timeout', { attempts: 2, intervalMs: 0 }))
       .resolves.toEqual({ state: 'pending', batchId: 'batch_timeout' });
     expect(request).toHaveBeenCalledTimes(2);
   });

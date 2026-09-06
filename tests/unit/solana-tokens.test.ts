@@ -1,4 +1,3 @@
-import { PublicKey } from '@solana/web3.js';
 import { describe, expect, it } from 'vitest';
 import { SOL_NATIVE_TOKEN_ID, SOLANA_CHAIN_ID, SOLANA_TOKEN_2022_PROGRAM, USDC_MINT, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import {
@@ -21,7 +20,7 @@ import {
   storeSolanaTokenSelection,
 } from '../../src/ecosystems/solana/domains/token-selection';
 import { sortSolanaTokenSelectorRows } from '../../src/ecosystems/solana/domains/token-selector-model';
-import { isSolanaToken2022Mint, readSolanaMintProgramOwner } from '../../src/ecosystems/solana/domains/token-program';
+import { isSolanaToken2022MintLite, readSolanaMintProgramOwnerLite } from '../../src/ecosystems/solana/domains/mint-program';
 import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
 
 const imported: SolanaToken = {
@@ -204,11 +203,9 @@ describe('solana tokens', () => {
   });
 
   it('reads mint program owner and detects Token2022 mints', async () => {
-    const connection = {
-      getAccountInfo: async () => ({ owner: new PublicKey(SOLANA_TOKEN_2022_PROGRAM) }),
-    };
+    const fetcher = (async () => new Response(JSON.stringify({ result: { value: { owner: SOLANA_TOKEN_2022_PROGRAM } } }))) as typeof fetch;
 
-    await expect(readSolanaMintProgramOwner(connection, USDT_MINT)).resolves.toBe(SOLANA_TOKEN_2022_PROGRAM);
-    await expect(isSolanaToken2022Mint(connection, USDT_MINT)).resolves.toBe(true);
+    await expect(readSolanaMintProgramOwnerLite('11111111111111111111111111111111', fetcher)).resolves.toBe(SOLANA_TOKEN_2022_PROGRAM);
+    await expect(isSolanaToken2022MintLite('11111111111111111111111111111111', fetcher)).resolves.toBe(true);
   });
 });

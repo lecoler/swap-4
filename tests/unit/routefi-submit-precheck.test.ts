@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { prepareRouteFiTransaction } from '../../src/ecosystems/evm/domains/routefi/onchain/submit-precheck';
+import { prepareOnchainTransaction } from '../../src/ecosystems/evm/domains/wallet/onchain-submit-precheck';
 import type { TxPayload } from '../../src/ecosystems/evm/domains/routefi/types';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
@@ -18,7 +18,7 @@ function fakeClient(estimateError?: Error) {
 describe('RouteFi submit precheck', () => {
   it('only estimates gas and freezes the configured gas price into the send payload', async () => {
     const client = fakeClient();
-    const prepared = await prepareRouteFiTransaction({
+    const prepared = await prepareOnchainTransaction({
       client,
       account,
       tx: { ...tx, gas: '21000', gasLimit: '22000', gasPrice: '1', maxFeePerGas: '2', maxPriorityFeePerGas: '3' },
@@ -41,14 +41,14 @@ describe('RouteFi submit precheck', () => {
 
   it('rejects a missing or invalid configured gas price before estimation', async () => {
     const client = fakeClient();
-    await expect(prepareRouteFiTransaction({ client, account, tx, gasPriceWei: '' }))
+    await expect(prepareOnchainTransaction({ client, account, tx, gasPriceWei: '' }))
       .rejects.toMatchObject({ stage: 'gas-price', message: 'ROUTEFI_GAS_PRICE_UNAVAILABLE' });
     expect(client.estimateGas).not.toHaveBeenCalled();
   });
 
   it('does not return a sendable payload after estimateGas failure', async () => {
     const client = fakeClient(new Error('cannot estimate'));
-    await expect(prepareRouteFiTransaction({ client, account, tx, gasPriceWei: '50000000' }))
+    await expect(prepareOnchainTransaction({ client, account, tx, gasPriceWei: '50000000' }))
       .rejects.toMatchObject({ stage: 'estimate-gas', message: 'ROUTEFI_ESTIMATE_GAS_FAILED' });
     expect(client.estimateGas).toHaveBeenCalledOnce();
   });
@@ -69,11 +69,11 @@ describe('RouteFi submit precheck', () => {
     });
     const client = fakeClient(estimateError);
 
-    await expect(prepareRouteFiTransaction({ client, account, tx, gasPriceWei: '50000000' }))
+    await expect(prepareOnchainTransaction({ client, account, tx, gasPriceWei: '50000000' }))
       .rejects.toMatchObject({ stage: 'estimate-gas' });
 
     expect(errorLog).toHaveBeenCalledWith(
-      '[w-debug:routefi-submit]',
+      '[w-debug:onchain-submit]',
       'estimate-gas:error',
       expect.objectContaining({
         method: 'eth_estimateGas',

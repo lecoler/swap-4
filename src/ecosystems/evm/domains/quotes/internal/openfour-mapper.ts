@@ -1,20 +1,11 @@
 import type { Address } from '../../routefi/types';
 import {
   buildInternalCapabilityRevision,
-  internalDirection,
-  isInternalNativeAsset,
-  requireInternalQuoteIntent,
-  resolveInternalExecutionRoute,
-  sameInternalAddress,
 } from './internal-execution';
 import type {
-  InternalExecutionRoute,
   InternalPoolMatch,
-  InternalQuoteIntent,
-  InternalTradeDirection,
 } from './internal-pool-types';
 import { getOpenFourContracts } from './openfour-contracts';
-import { ZERO_ADDRESS } from '../../../config/chains';
 
 export interface OpenFourRuntime {
   presetId?: bigint;
@@ -47,17 +38,6 @@ export interface OpenFourEstimate {
   executionPrice: bigint;
 }
 
-export interface OpenFourExecutionIdentity {
-  actualRaisedTokenAddress: Address;
-  settlementTokenAddress: Address;
-  direction: InternalTradeDirection;
-  executionRoute: InternalExecutionRoute;
-  capabilityRevision: string;
-  intent: InternalQuoteIntent;
-  swapTarget: Address;
-  approvalSpender: Address;
-}
-
 export function buildOpenFourCapabilityRevision(input: {
   chainId: number;
   match: InternalPoolMatch;
@@ -77,60 +57,6 @@ export function buildOpenFourCapabilityRevision(input: {
     templateOrVersion: input.runtime.presetId ?? 0n,
     nativeToQuoteSwapEnabled: !input.runtime.antiSniperEnabled,
   });
-}
-
-export function buildOpenFourExecutionIdentity(input: {
-  chainId: number;
-  match: InternalPoolMatch;
-  runtime: OpenFourRuntime;
-  intent?: InternalQuoteIntent;
-}): OpenFourExecutionIdentity {
-  const contracts = getOpenFourContracts(input.chainId);
-  const actualRaisedTokenAddress = input.runtime.quoteAsset;
-  if (
-    !contracts?.contract
-    || !contracts.helper
-    || !input.runtime.exists
-    || !input.runtime.token
-    || !actualRaisedTokenAddress
-    || !sameInternalAddress(input.runtime.token, input.match.mainTokenAddress)
-    || !sameInternalAddress(input.match.raisedTokenAddress, actualRaisedTokenAddress)
-  ) throw new Error('OPENFOUR_EXECUTION_IDENTITY_CHANGED');
-
-  const capabilityRevision = buildOpenFourCapabilityRevision(input);
-  const direction = internalDirection(input.match.isSell);
-  const executionRoute = resolveInternalExecutionRoute({
-    chainId: input.chainId,
-    kind: 'openfour',
-    actualRaisedTokenAddress,
-    settlementPreference: input.intent?.settlementPreference ?? 'raised',
-  });
-  const intent = requireInternalQuoteIntent({
-    chainId: input.chainId,
-    intent: input.intent,
-    kind: 'openfour',
-    mainTokenAddress: input.match.mainTokenAddress,
-    actualRaisedTokenAddress,
-    direction,
-    executionRoute,
-    capabilityRevision,
-  });
-  if (intent.settlementPreference !== 'raised') {
-    throw new Error('OPENFOUR_EXECUTION_IDENTITY_CHANGED');
-  }
-
-  return {
-    actualRaisedTokenAddress,
-    settlementTokenAddress: (isInternalNativeAsset(input.chainId, actualRaisedTokenAddress)
-      ? ZERO_ADDRESS
-      : actualRaisedTokenAddress) as Address,
-    direction,
-    executionRoute,
-    capabilityRevision,
-    intent,
-    swapTarget: contracts.contract,
-    approvalSpender: contracts.contract,
-  };
 }
 
 export function buildOpenFourRouteLabel(match?: InternalPoolMatch): string {

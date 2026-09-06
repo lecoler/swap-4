@@ -33,7 +33,7 @@
     "validate:handler:bsc:security:candidate": "node ca/bsc/scripts/validate-handler-tax-routes-and-withdraw.mjs",
     "validate:handler:bsc:v2-routing": "node ca/bsc/scripts/validate-v2-routing-security.mjs && node ca/bsc/scripts/validate-v2-routing-handler.mjs",
     "validate:handler:bsc:v2-usd-price": "node ca/bsc/scripts/validate-v2-routing-handler.mjs",
-    "validate:handler:bsc": "pnpm run validate:handler:bsc:price && pnpm run validate:handler:bsc:security:candidate && pnpm run validate:handler:bsc:cheese:candidate && pnpm run validate:handler:bsc:v2-routing && pnpm run validate:handler:bsc:v2-usd-price",
+    "validate:handler:bsc": "pnpm run validate:handler:bsc:price && pnpm run validate:handler:bsc:security:candidate && pnpm run validate:handler:bsc:cheese:candidate && pnpm run validate:handler:bsc:v2-routing",
     "validate:bsc:v2-child-routes": "node scripts/dev/validate-bsc-v2-child-common-tokens.mjs",
     "validate:handler:base:price": "node ca/base/scripts/validate-internal-anchor-price.mjs",
     "validate:handler:base:price:candidate": "node ca/base/scripts/validate-internal-anchor-price.mjs",
