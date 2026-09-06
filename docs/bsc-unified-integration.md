@@ -1,0 +1,50 @@
+# BSC Unified 当前接入
+
+核对日期：2026-09-06。本页替代已完成的 V7 升级计划；不记录部署流水或逐次修复。
+
+## 当前事实源
+
+- 引擎：[chain-engine.ts](../src/ecosystems/evm/domains/unified/core/chain-engine.ts)，BSC 使用 Unified。
+- 部署与辅助合约：[BSC profile](../src/ecosystems/evm/domains/unified/chains/bsc/profile.ts)。
+- 适配器与业务实现：[single-plan-v7](../src/ecosystems/evm/domains/unified/versions/single-plan-v7/)。
+- 完整 ABI 与错误映射：[版本化参考](references/bsc-unified-single-plan-v7/README.md)，用于对照和测试，不运行时加载完整 ABI。
+
+当前 revision 为 `bsc-single-plan-v7-20260831-v26`。V26 继续使用 V7 方法与 tuple schema，目录名 V7 不代表还在旧部署。
+QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子匹配，具体值只查 Profile。
+报价 eth_call 上限和 plan 内 attemptGasLimit 不等于最终钱包外层 Gas。
+
+## 产品能力与执行身份
+
+- 普通币、子母币支持 Exact Input/Output；FourMeme、OpenFour、Flap、Cheese 接收框只读，只开放 Exact Input，即使 ABI 保留内盘 Exact Output。
+- 所有当前路径使用同一部署 lane；不回退旧 V9/RouteFi/子币 Router。
+- 交易 target 为当前 Executor，默认 spender 也是 Executor；FourMeme 受限代币卖出按路线使用官方 TokenManager spender。target 与 spender 必须分别传递和缓存。
+- 历史 spender 只服务授权管理撤销，不能成为新交易 target。
+- Exact Input 展示 plan 的 expectedUserAmountOut；Exact Output 展示 requiredAmountIn。按现有适配器透传 plan，不再次扣除已建模费用/税。
+- 内盘分类还需检查 OpenFour tokenPhase：已迁移或无法确认阶段时不能只凭残留注册信息继续按内盘交易。
+
+## Quote 生命周期
+
+- Route key 隔离链、Profile/adapter revision、QuoteFacade/Executor、mode、quote side 和有向币对。
+- 金额稳定后按既有策略触发完整 discovery；已有 Route 时并行按当前金额重报价。相同 request key 的有效缓存结果可先接管，最新 discovery 完成后替换。
+- 同金额在既有重发现窗口内优先缓存重报价；错误/迟到结果受 generation、AbortSignal 和 writer 约束，不删除新 Route。
+- 不反向推导 Route，不跨币对借用；cached quote 返回的合法新 plan 可直接更新 Route，不因 hash 变化强制另开 discovery。
+- PriceLens 路线只填空缓存或自己的来源，不覆盖交易来源；交易使用前须按当前金额重报价。
+- 具体时长和保留上限查 quote source/cache policy，不在多篇文档复制常量。
+
+## 税率、价格与保护
+
+- PoolClassifier、TokenPriceLens、UnifiedTaxSimulator 各司分类、展示估值、模拟；不替代交易 QuoteFacade/Executor。
+- 普通/子母币的账户动态模拟独立于 RouteFi；手动/自动滑点下都可建立展示证据，只有自动模式消费为滑点。
+- Simulator 只消费 Exact Input seed plan；Exact Output 先按当前 required input 构造对应种子，不能把 Exact Output plan 直接当 seed。
+- 同账户/币对/金额/routeHash 的模拟单飞；周期报价仅改变预估数量时不取消并重启已有 Simulator。
+- 展示总税率与执行保护分离；内盘原始方向税率用于既有计算，Flap 展示基础费用不能再次叠加到结算。
+- pair USD 估值可读取当前已验证 Route，但不改变结算或交易路线缓存；OpenFour helper 必须按真实 ABI 字段顺序解码。
+
+## 关键回归
+
+优先查已有 `unified-v7*.test.ts`、`unified-dynamic-slippage*.test.*`、
+`unified-tax*.test.*`、`bsc-unified-internal-intent.test.ts` 与报价边界测试。
+验证普通币、子母币、四类内盘的方向、授权 spender、状态失效、错误映射与旧缓存隔离。
+
+不能用旧部署的样例错误判定当前部署能力；需要时以当前 Profile、实际样例及当前只读结果核对。
+旧内盘聚合实现与 ABI 仍被兼容测试引用，见 [参考边界](references/bsc-internal-market-aggregator/README.md)。
