@@ -1,6 +1,6 @@
+import { compactSerializedUserPreferences } from '../preferences/user-preferences-compaction';
 import { classifyProjectLocalStorageKey } from './local-storage-key-registry';
 import { LOCAL_STORAGE_KEYS } from './local-storage-keys';
-import { compactSerializedUserPreferences } from '../preferences/user-preferences-compaction';
 
 export type MutableStorage = Pick<Storage, 'getItem' | 'key' | 'removeItem' | 'setItem'>
   & Pick<Storage, 'length'>;
@@ -47,15 +47,18 @@ export function listReclaimableLocalStorageKeys(
     .map((key) => ({
       key,
       info: classifyProjectLocalStorageKey(key),
+    }))
+    .filter((candidate) => candidate.info?.retention === 'reclaimable')
+    .map((candidate) => ({
+      ...candidate,
       size: (() => {
         try {
-          return storage.getItem(key)?.length ?? 0;
+          return storage.getItem(candidate.key)?.length ?? 0;
         } catch {
           return 0;
         }
       })(),
     }))
-    .filter((candidate) => candidate.info?.retention !== 'protected' && candidate.info !== undefined)
     .sort((left, right) => (left.info?.reclaimPriority ?? Number.MAX_SAFE_INTEGER)
       - (right.info?.reclaimPriority ?? Number.MAX_SAFE_INTEGER)
       || right.size - left.size)
@@ -95,7 +98,7 @@ export function runLocalStorageStartupMaintenance(storage: MutableStorage): Loca
       }
     }
   } catch {
-    // Quota recovery below will reclaim disposable data before the app mounts.
+    // Quota recovery below can still reclaim disposable data if compaction fails.
   }
   if (probeLocalStorageWrite(storage)) {
     return { removedUnknownKeys, removedReclaimableKeys: 0, writable: true };

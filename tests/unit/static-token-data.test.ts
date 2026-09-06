@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createStaticDataClient,
   parseStaticDataManifest,
@@ -163,7 +163,7 @@ describe('static token data', () => {
 
     await expect(client.getTokenList(56)).resolves.toMatchObject({ source: 'fresh', data: payload });
     expect(fetcher).toHaveBeenCalledTimes(2);
-    expect(values.has('w.staticData.tokenList.v2:56')).toBe(false);
+    expect(values.has('w.staticData.tokenList.v2:56')).toBe(true); // Cleanup belongs to startup maintenance, not resource reads.
     await vi.waitFor(() => {
       expect(persistent.values.get('token-list:56')).toMatchObject({ entry: { hash } });
     });

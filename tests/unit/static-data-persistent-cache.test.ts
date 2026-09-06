@@ -1,34 +1,18 @@
-import { describe, expect, it, vi } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import {
   createIndexedDbStaticDataCache,
   persistStaticDataCache,
   planStaticDataCacheEvictions,
-  readStaticDataCacheWithLegacy,
-  staticDataCacheActiveKeys,
-  staticDataCacheProtectedChainKeys,
+  readStaticDataCache,
   STATIC_DATA_CACHE_DATABASE_NAME,
   STATIC_DATA_CACHE_DATABASE_VERSION,
   STATIC_DATA_CACHE_MAX_ENTRIES_PER_RESOURCE,
   STATIC_DATA_CACHE_MAX_TOTAL_BYTES,
+  staticDataCacheActiveKeys,
+  staticDataCacheProtectedChainKeys,
   type StaticDataCacheRecordMetadata,
-  type StaticDataPersistentCache,
 } from '../../src/shared/static-data/persistent-cache';
 import { createMemoryStaticDataCache } from './static-data-cache-test-adapter';
-
-function legacyStorage(initial: Record<string, string>): {
-  storage: Pick<Storage, 'getItem' | 'removeItem' | 'setItem'>;
-  values: Map<string, string>;
-} {
-  const values = new Map(Object.entries(initial));
-  return {
-    values,
-    storage: {
-      getItem: (key) => values.get(key) ?? null,
-      setItem: (key, value) => values.set(key, value),
-      removeItem: (key) => void values.delete(key),
-    },
-  };
-}
 
 function metadata(
   key: string,
@@ -49,73 +33,31 @@ describe('static data persistent cache', () => {
     await expect(cache.remove('token-list:56')).resolves.toBeUndefined();
   });
 
-  it('migrates a valid legacy localStorage value and removes it only after persistence succeeds', async () => {
-    const legacy = legacyStorage({ legacy: JSON.stringify({ schemaVersion: 2, value: 'cached' }) });
-    const persistent = createMemoryStaticDataCache();
-
-    await expect(readStaticDataCacheWithLegacy({
-      cache: persistent.cache,
-      key: 'token-list:56',
-      legacyKey: 'legacy',
-      legacyStorage: legacy.storage,
-      parse: (value) => value as { schemaVersion: number; value: string },
-    })).resolves.toEqual({ schemaVersion: 2, value: 'cached' });
-
-    expect(persistent.values.get('token-list:56')).toEqual({ schemaVersion: 2, value: 'cached' });
-    expect(legacy.values.has('legacy')).toBe(false);
+  it('reads validated IndexedDB values and evicts malformed entries', async () => {
+    const persistent = createMemoryStaticDataCache({ 'token-list:56': { value: 'cached' } });
+    await expect(readStaticDataCache({ cache: persistent.cache, key: 'token-list:56', parse: (value) => value }))
+      .resolves.toEqual({ value: 'cached' });
+    await expect(readStaticDataCache({ cache: persistent.cache, key: 'token-list:56', parse: () => { throw new Error('invalid'); } }))
+      .resolves.toBeUndefined();
+    expect(persistent.values.has('token-list:56')).toBe(false);
   });
 
-  it('passes the legacy JSON byte size into the IndexedDB migration write', async () => {
-    const legacy = legacyStorage({ legacy: JSON.stringify({ value: '代币' }) });
-    const persistent = createMemoryStaticDataCache();
-
-    await readStaticDataCacheWithLegacy({
-      cache: persistent.cache,
-      key: 'token-list:56',
-      legacyKey: 'legacy',
-      legacyStorage: legacy.storage,
-      parse: (value) => value,
-    });
-
-    expect(persistent.writes[0]?.options?.valueByteLength).toBe(
-      new TextEncoder().encode(JSON.stringify({ value: '代币' })).byteLength,
-    );
-  });
-
-  it('keeps the legacy value when IndexedDB cannot persist it', async () => {
-    const legacy = legacyStorage({ legacy: JSON.stringify({ value: 'cached' }) });
-    const unavailable: StaticDataPersistentCache = {
-      read: () => Promise.resolve(undefined),
-      write: () => Promise.resolve(false),
-      remove: () => Promise.resolve(),
+  it('ignores storage read, removal and write failures so callers can fetch fresh data', async () => {
+    const cache = {
+      read: async () => { throw new Error('unavailable'); },
+      write: async () => { throw new Error('quota'); },
+      remove: async () => { throw new Error('unavailable'); },
     };
-
-    await expect(readStaticDataCacheWithLegacy({
-      cache: unavailable,
-      key: 'announcements',
-      legacyKey: 'legacy',
-      legacyStorage: legacy.storage,
-      parse: (value) => value as { value: string },
-    })).resolves.toEqual({ value: 'cached' });
-    expect(legacy.values.has('legacy')).toBe(true);
+    await expect(readStaticDataCache({ cache, key: 'announcements', parse: (value) => value })).resolves.toBeUndefined();
+    await expect(readStaticDataCache({ cache: { ...cache, read: async () => 'invalid' }, key: 'announcements', parse: () => { throw new Error('invalid'); } })).resolves.toBeUndefined();
+    await expect(persistStaticDataCache({ cache, key: 'announcements', value: {} })).resolves.toBeUndefined();
   });
 
-  it('writes new data only to IndexedDB and removes a remaining legacy copy after success', async () => {
-    const legacy = legacyStorage({ legacy: '{"old":true}' });
-    const setItem = vi.spyOn(legacy.storage, 'setItem');
+  it('persists fresh data and its eviction policy to IndexedDB', async () => {
     const persistent = createMemoryStaticDataCache();
-
-    await persistStaticDataCache({
-      cache: persistent.cache,
-      key: 'token-ranking:56',
-      legacyKey: 'legacy',
-      legacyStorage: legacy.storage,
-      value: { fresh: true },
-    });
-
-    expect(persistent.values.get('token-ranking:56')).toEqual({ fresh: true });
-    expect(setItem).not.toHaveBeenCalled();
-    expect(legacy.values.has('legacy')).toBe(false);
+    const writeOptions = { valueByteLength: 32, protectedKeys: ['announcements'] };
+    await persistStaticDataCache({ cache: persistent.cache, key: 'announcements', value: { fresh: true }, writeOptions });
+    expect(persistent.writes).toEqual([{ key: 'announcements', value: { fresh: true }, options: writeOptions }]);
   });
 
   it('evicts the least recently used token list after the per-resource limit', () => {

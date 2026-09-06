@@ -1,6 +1,6 @@
-import { describe, expect, it, vi } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
+import { describe, expect, it, vi } from 'vitest';
 import {
   createStaticDataClient,
   parseStaticDataManifest,
@@ -55,14 +55,14 @@ function rankingPayload(items = [rankingItem()]) {
 }
 
 describe('static token ranking data', () => {
-  it('strictly validates token ranking v1 fields', () => {
+  it('validates core ranking fields and ignores unknown optional fields', () => {
     expect(parseTokenRankingPayload(rankingPayload(), { chainId: 56, entry: entry(56) }))
       .toEqual(rankingPayload());
 
-    expect(() => parseTokenRankingPayload({
+    expect(parseTokenRankingPayload({
       ...rankingPayload(),
       items: [{ ...rankingItem(), unknown: true }],
-    }, { chainId: 56, entry: entry(56) })).toThrow('rankingItem.unknown is not allowed');
+    }, { chainId: 56, entry: entry(56) })).toEqual(rankingPayload());
     expect(() => parseTokenRankingPayload({
       ...rankingPayload(),
       items: [{ ...rankingItem(), status: 'unknown' }],
@@ -193,7 +193,7 @@ describe('static token ranking data', () => {
     const values = new Map<string, string>([
       ['w.staticData.tokenRanking.v2:56', storageValue],
     ]);
-    const persistent = createMemoryStaticDataCache();
+    const persistent = createMemoryStaticDataCache({ 'token-ranking:56': JSON.parse(storageValue) });
     const client = createStaticDataClient({
       baseUrl: '/testResources',
       origin: 'https://app.example',
@@ -208,7 +208,7 @@ describe('static token ranking data', () => {
     });
 
     await expect(client.getTokenRanking(56)).resolves.toMatchObject({ source: 'stale', data: payload });
-    expect(values.has('w.staticData.tokenRanking.v2:56')).toBe(false);
+    expect(values.has('w.staticData.tokenRanking.v2:56')).toBe(true);
     expect(persistent.values.get('token-ranking:56')).toMatchObject({ entry: { hash } });
     await expect(client.getTokenRanking(-1, { revalidate: false })).resolves.toMatchObject({
       source: 'cached',

@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { TokenRankingPanel } from '../../src/shared/token-ranking/TokenRankingPanel';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
+import { TokenRankingPanel } from '../../src/shared/token-ranking/TokenRankingPanel';
 
-const item: ActiveStaticTokenRankingItem = {
+const item = {
   address: '0x55d398326f99059ff775485246999027b3197955',
   logoUrl: 'https://app.example/testResources/data/token-icons/56/token.png',
   symbol: 'USDT',
@@ -14,7 +14,7 @@ const item: ActiveStaticTokenRankingItem = {
   telegramUrls: ['https://t.me/MuskSwapFinance'],
   qqGroups: ['1041887629'],
   otherUrls: ['https://example.com/usdt'],
-};
+} satisfies ActiveStaticTokenRankingItem;
 
 describe('TokenRankingPanel', () => {
   it('renders the Musk lineup title and refreshes the list from the header', () => {

@@ -7,6 +7,6 @@
 | --- | --- |
 | [统一静态 JSON](static-json-data-backend-integration.md) | Manifest、列表、榜单、Banner、公告、内容寻址与回滚 |
 | [Token List v2Routing](token-list-v2-routing.md) | Router/母币字段、校验、发布与回滚 |
-| [文本国际化 v2](static-json-content-i18n-v2.md) | 多语言字段、v2 payload 与兼容语义 |
+| [文本国际化](static-json-content-i18n-v2.md) | 管理端发布要求、前端字段识别与语言回退 |
 
 BSC Unified、其他 EVM RouteFi 和 Solana 的交易路径不由本目录定义；见 [项目状态](../project-status.md)。

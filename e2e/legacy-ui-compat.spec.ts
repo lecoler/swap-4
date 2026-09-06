@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { expect, test, type Page } from '@playwright/test';
 import { installMockWallet } from './mocks/wallet';
 
@@ -12,31 +13,26 @@ async function openSettings(page: Page) {
 }
 
 async function seedTokenRanking(page: Page, description: string) {
-  await page.addInitScript((rankingDescription) => {
-    const version = '2026-08-11.e2e.1';
-    localStorage.setItem('w.staticData.tokenRanking.v2:56', JSON.stringify({
-      schemaVersion: 2,
-      entry: {
-        version,
-        hash: 'a'.repeat(64),
-        url: `/data/token-ranking/56.${'a'.repeat(64)}.json`,
-      },
-      payload: {
-        schemaVersion: 1,
-        chainId: 56,
-        version,
-        updatedAt: '2026-08-11T00:00:00Z',
-        items: [{
-          address: '0x55d398326f99059ff775485246999027b3197955',
-          logoUrl: `/data/token-icons/56/${'b'.repeat(64)}.png`,
-          symbol: 'USDT',
-          status: 'launched',
-          description: rankingDescription,
-          visible: true,
-        }],
-      },
-    }));
-  }, description);
+  const version = '2026-09-06.e2e.1';
+  const payload = JSON.stringify({
+    schemaVersion: 2, chainId: 56, version, updatedAt: '2026-09-06T00:00:00Z',
+    items: [{ address: '0x55d398326f99059ff775485246999027b3197955',
+      logoUrl: '/data/token-icons/56/' + 'b'.repeat(64) + '.png', symbol: 'USDT',
+      status: 'launched', descriptionI18n: { 'en-US': description }, visible: true }],
+  });
+  const hash = createHash('sha256').update(payload).digest('hex');
+  const url = '/data/token-ranking/56.' + hash + '.json';
+  const banners = JSON.stringify({ schemaVersion: 1, version,
+    updatedAt: '2026-09-06T00:00:00Z', banners: [] });
+  const bannerHash = createHash('sha256').update(banners).digest('hex');
+  const bannerUrl = '/data/banners/' + bannerHash + '.json';
+  await page.route('**/manifest.json', (route) => route.fulfill({ json: {
+    schemaVersion: 2, revision: version, updatedAt: '2026-09-06T00:00:00Z',
+    resources: { tokenLists: {}, tokenRankings: { '56': { version, hash, url } },
+      banners: { version, hash: bannerHash, url: bannerUrl } },
+  } }));
+  await page.route('**' + bannerUrl, (route) => route.fulfill({ contentType: 'application/json', body: banners }));
+  await page.route('**' + url, (route) => route.fulfill({ contentType: 'application/json', body: payload }));
 }
 
 for (const viewport of [

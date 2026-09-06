@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import {
-  LOCAL_STORAGE_KEYS,
-} from '../../src/shared/storage/local-storage-keys';
+import { EVM_CHAIN_DESCRIPTORS } from '../../src/config/evm-chains';
+import { SUPPORTED_EVM_STORAGE_CHAIN_IDS } from '../../src/shared/storage/local-storage-evm-keys';
 import {
   classifyProjectLocalStorageKey,
   isProjectLocalStorageKey,
 } from '../../src/shared/storage/local-storage-key-registry';
-import { SUPPORTED_EVM_STORAGE_CHAIN_IDS } from '../../src/shared/storage/local-storage-evm-keys';
-import { EVM_CHAIN_DESCRIPTORS } from '../../src/config/evm-chains';
+import {
+  LOCAL_STORAGE_KEYS,
+} from '../../src/shared/storage/local-storage-keys';
 
 const EVM_ACCOUNT = '0x1111111111111111111111111111111111111111';
 const SOLANA_ACCOUNT = '9xQeWvG816bUx9EPfEZr1w7hYvYwqgqKQGJpVhVYfVJ';
@@ -39,7 +39,7 @@ describe('localStorage key registry', () => {
   it('marks only disposable data as reclaimable', () => {
     expect(classifyProjectLocalStorageKey(LOCAL_STORAGE_KEYS.evmCustomTokens)?.retention).toBe('protected');
     expect(classifyProjectLocalStorageKey(`w:tx-history:56:${EVM_ACCOUNT}`)?.retention).toBe('protected');
-    expect(classifyProjectLocalStorageKey('w.staticData.tokenList.v2:56')?.retention).toBe('migration');
+    expect(classifyProjectLocalStorageKey('w.staticData.tokenList.v2:56')).toBeUndefined();
     expect(classifyProjectLocalStorageKey('w.tokenMetadata.v2:56')?.retention).toBe('reclaimable');
   });
 });

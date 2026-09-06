@@ -1,8 +1,7 @@
+import { parseContentMetadata, parseLocalizedText, readNonEmptyText } from './content-fields';
 import type {
   AnnouncementsPayload,
-  StaticAnnouncementV1,
-  StaticAnnouncementV2,
-  StaticLocalizedText,
+  StaticAnnouncement,
   StaticResourceEntry,
 } from './types';
 
@@ -13,12 +12,6 @@ const PUBLISHED_AT_PATTERN = /^\d{4}\/\d{2}\/\d{2} \d{2}:\d{2}$/;
 function record(value: unknown, label: string): Record<string, unknown> {
   if (!value || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${label} must be an object`);
   return value as Record<string, unknown>;
-}
-
-function exactKeys(value: Record<string, unknown>, allowed: readonly string[], label: string): void {
-  const keys = Object.keys(value);
-  const extra = keys.find((key) => !allowed.includes(key));
-  if (extra) throw new Error(`${label}.${extra} is not allowed`);
 }
 
 function string(value: unknown, label: string, min = 1, max = 200): string {
@@ -60,24 +53,13 @@ function parseAnnouncementIdentity(input: Record<string, unknown>): { id: string
   return { id, publishedAt };
 }
 
-function parseLocalizedText(value: unknown): StaticLocalizedText | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  return { ...(value as Record<string, unknown>) };
-}
-
-function parseAnnouncementV1(value: unknown): StaticAnnouncementV1 {
+function parseAnnouncement(value: unknown): StaticAnnouncement {
   const input = record(value, 'announcement');
-  exactKeys(input, ['id', 'content', 'publishedAt'], 'announcement');
-  if (typeof input.content !== 'string') throw new Error('announcement.content must be a string');
-  return { ...parseAnnouncementIdentity(input), content: input.content };
-}
-
-function parseAnnouncementV2(value: unknown): StaticAnnouncementV2 {
-  const input = record(value, 'announcement');
-  exactKeys(input, ['id', 'content', 'contentI18n', 'publishedAt'], 'announcement');
   const contentI18n = parseLocalizedText(input.contentI18n);
+  const content = readNonEmptyText(input.content);
   return {
     ...parseAnnouncementIdentity(input),
+    ...(content === undefined ? {} : { content }),
     ...(contentI18n === undefined ? {} : { contentI18n }),
   };
 }
@@ -99,34 +81,16 @@ export function parseAnnouncementsPayload(
   expected: { entry: StaticResourceEntry },
 ): AnnouncementsPayload {
   const input = record(value, 'announcements');
-  if (input.schemaVersion !== 1 && input.schemaVersion !== 2) {
-    throw new Error('announcements.schemaVersion must be 1 or 2');
-  }
-  exactKeys(
-    input,
-    input.schemaVersion === 1
-      ? ['schemaVersion', 'version', 'updatedAt', 'announcements']
-      : ['schemaVersion', 'defaultLocale', 'version', 'updatedAt', 'announcements'],
-    'announcements',
-  );
   const version = string(input.version, 'announcements.version', 1, 40);
   if (version !== expected.entry.version) throw new Error('announcements.version mismatch');
   if (!Array.isArray(input.announcements) || input.announcements.length > 30) {
     throw new Error('announcements.announcements is invalid');
   }
   const updatedAt = timestamp(input.updatedAt, 'announcements.updatedAt');
-  if (input.schemaVersion === 1) {
-    const announcements = input.announcements.map(parseAnnouncementV1);
-    assertAnnouncementOrder(announcements);
-    return { schemaVersion: 1, version, updatedAt, announcements };
-  }
-  const announcements = input.announcements.map(parseAnnouncementV2);
+  const announcements = input.announcements.map(parseAnnouncement);
   assertAnnouncementOrder(announcements);
   return {
-    schemaVersion: 2,
-    ...(Object.prototype.hasOwnProperty.call(input, 'defaultLocale')
-      ? { defaultLocale: input.defaultLocale }
-      : {}),
+    ...parseContentMetadata(input),
     version,
     updatedAt,
     announcements,

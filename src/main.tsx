@@ -52,11 +52,6 @@ if (!supportReport.supported) {
     ))
     .catch(() => undefined);
 } else {
-  // 与首屏并行恢复配额；即使存储不可用，应用仍使用内存状态继续启动。
-  void import('./shared/storage/local-storage-startup')
-    .then(({ runLocalStorageStartupMaintenance }) => runLocalStorageStartupMaintenance(window.localStorage))
-    .catch(() => undefined);
-
   // 通过能力检测后再加载业务模块，避免不支持 BigInt 的内核提前解析业务代码导致白屏。
   void import('./app/App').then(
     ({ App }) => {
@@ -66,6 +61,19 @@ if (!supportReport.supported) {
         root.textContent = '';
         render(<App />, root);
         startupBridge?.ready();
+        // Let the first frame paint before routine storage maintenance competes for the main thread.
+        requestAnimationFrame(() => {
+          const maintain = () => {
+            void import('./shared/storage/local-storage-startup')
+              .then(({ runLocalStorageStartupMaintenance }) => runLocalStorageStartupMaintenance(window.localStorage))
+              .catch(() => undefined);
+          };
+          if (typeof window.requestIdleCallback === 'function') {
+            window.requestIdleCallback(maintain, { timeout: 2_000 });
+          } else {
+            window.setTimeout(maintain, 0);
+          }
+        });
       } catch (error) {
         startupBridge?.fail(formatStartupFailure(renderFailureLabel, error));
       }

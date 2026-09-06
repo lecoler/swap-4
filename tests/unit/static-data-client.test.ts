@@ -282,7 +282,7 @@ describe('static data client request scheduling', () => {
     expect(setItem).not.toHaveBeenCalled();
   });
 
-  it('migrates a valid announcement cache from localStorage before using it offline', async () => {
+  it('ignores retired localStorage announcements when offline', async () => {
     const fixture = await makeFixture();
     const manifest = JSON.parse(new TextDecoder().decode(fixture.manifestBytes)) as {
       resources: { announcements: unknown };
@@ -304,9 +304,10 @@ describe('static data client request scheduling', () => {
       retryDelaysMs: [],
     });
 
-    await expect(client.getAnnouncements()).resolves.toMatchObject({ source: 'stale', data: payload });
-    expect(storage.getItem('w.staticData.announcements.v1')).toBeNull();
-    expect(persistent.values.get('announcements')).toMatchObject({ payload });
+    const read = vi.spyOn(storage, 'getItem');
+    await expect(client.getAnnouncements()).resolves.toMatchObject({ source: 'unavailable', data: { announcements: [] } });
+    expect(read).not.toHaveBeenCalled();
+    expect(persistent.values.has('announcements')).toBe(false);
   });
 
   it('retries a failed cold manifest request and succeeds on the next attempt', async () => {

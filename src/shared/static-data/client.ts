@@ -1,11 +1,12 @@
+import { LOCAL_STORAGE_KEYS } from '../storage/local-storage-keys';
 import { getStaticDataBaseUrl, normalizeStaticDataBaseUrl } from './config';
 import { decodeUtf8, sha256Hex } from './digest';
-import { parseBannersPayload, parseStaticDataManifest } from './schema';
-import { combineSignal, waitForRetry } from './request-runtime';
 import type { StaticDataPersistentCache } from './persistent-cache';
+import { combineSignal, waitForRetry } from './request-runtime';
+import { parseBannersPayload, parseStaticDataManifest } from './schema';
 import type {
-  BannersPayload,
   AnnouncementsPayload,
+  BannersPayload,
   StaticDataManifest,
   StaticDataResult,
   StaticResourceEntry,
@@ -13,7 +14,6 @@ import type {
   TokenRankingPayload,
 } from './types';
 import { resolveStaticDataUrl } from './url';
-import { LOCAL_STORAGE_KEYS } from '../storage/local-storage-keys';
 
 const MANIFEST_MAX_BYTES = 128 * 1024;
 const BANNERS_MAX_BYTES = 512 * 1024;
@@ -149,7 +149,6 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
       return resource.getAnnouncements({
         baseUrl,
         fetcher,
-        storage,
         persistentCache: options.persistentCache,
         origin,
         requestTimeoutMs,
@@ -174,7 +173,6 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
       return resource.getTokenList({
         baseUrl,
         fetcher,
-        storage,
         persistentCache: options.persistentCache,
         origin,
         requestTimeoutMs,
@@ -238,7 +236,6 @@ export function createStaticDataClient(options: StaticBannerClientOptions): Stat
       return resource.getTokenRanking({
         baseUrl,
         fetcher,
-        storage,
         persistentCache: options.persistentCache,
         origin,
         requestTimeoutMs,

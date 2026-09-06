@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import type { StaticResourceEntry } from '../../src/shared/static-data';
 import {
   parseTokenRankingPayload,
   resolveAnnouncementContent,
@@ -6,7 +7,6 @@ import {
   resolveTokenRankingDescription,
 } from '../../src/shared/static-data';
 import { parseAnnouncementsPayload } from '../../src/shared/static-data/announcement-schema';
-import type { StaticResourceEntry } from '../../src/shared/static-data';
 
 const VERSION = '2026-08-11.i18n.1';
 const HASH = 'a'.repeat(64);
@@ -43,6 +43,25 @@ function rankingItem() {
 }
 
 describe('static localized text', () => {
+  it.each([undefined, 1, 2, 99])('uses text fields independently of schemaVersion %s', (schemaVersion) => {
+    const payload = {
+      schemaVersion, version: VERSION, updatedAt: '2026-08-11T08:00:00Z', futureMetadata: true,
+      announcements: [{ id: '1784687400000', publishedAt: '2026/07/22 10:30',
+        content: 'Plain fallback', contentI18n: { 'en-US': 'English', 'zh-CN': '中文' }, futureField: true }],
+    };
+    const item = parseAnnouncementsPayload(payload, { entry: announcementEntry() }).announcements[0]!;
+    expect(resolveAnnouncementContent(item, 'zh-CN')).toBe('中文');
+    expect(resolveAnnouncementContent(item, 'ja-JP')).toBe('English');
+    expect(resolveAnnouncementContent({ ...item, contentI18n: {} }, 'ja-JP')).toBe('Plain fallback');
+    const ranking = parseTokenRankingPayload({
+      schemaVersion, version: VERSION, updatedAt: payload.updatedAt, chainId: 56,
+      items: [{ ...rankingItem(), descriptionI18n: { 'en-US': 'English' }, futureField: true }],
+      futureMetadata: true,
+    }, { chainId: 56, entry: rankingEntry() });
+    expect(resolveTokenRankingDescription(ranking.items[0]!, 'zh-CN')).toBe('English');
+    expect(parseTokenRankingPayload({ ...ranking, items: [] }, { chainId: 56, entry: rankingEntry() }).items).toEqual([]);
+  });
+
   it('resolves the current locale, then English, then an empty string', () => {
     const text = {
       'en-US': 'English copy',
@@ -57,7 +76,7 @@ describe('static localized text', () => {
     expect(resolveStaticLocalizedText('not-an-object', 'en-US')).toBe('');
   });
 
-  it('parses tolerant ranking v2 text without weakening core item validation', () => {
+  it('parses tolerant ranking text fields without weakening core item validation', () => {
     const parsed = parseTokenRankingPayload({
       schemaVersion: 2,
       defaultLocale: 'unexpected-locale',
@@ -77,8 +96,8 @@ describe('static localized text', () => {
 
     const item = parsed.items[0]!;
     expect(parsed.schemaVersion).toBe(2);
-    expect(item).not.toHaveProperty('description');
-    expect(item.descriptionI18n?.['future-locale']).toEqual({ retained: true });
+    expect(item.description).toBe('ignored legacy text');
+    expect(item.descriptionI18n?.['future-locale']).toBeUndefined();
     expect(resolveTokenRankingDescription(item, 'ko-KR')).toBe('한국어 순위 설명');
     expect(resolveTokenRankingDescription(item, 'ja-JP')).toBe('English ranking description');
 
@@ -96,11 +115,11 @@ describe('static localized text', () => {
       chainId: 56,
       version: VERSION,
       updatedAt: '2026-08-11T08:00:00Z',
-      items: [{ ...rankingItem(), unexpectedCoreField: true }],
-    }, { chainId: 56, entry: rankingEntry() })).toThrow('rankingItem.unexpectedCoreField is not allowed');
+      items: [{ ...rankingItem(), address: 'invalid' }],
+    }, { chainId: 56, entry: rankingEntry() })).toThrow(/rankingItem.address/);
   });
 
-  it('parses tolerant announcement v2 text and keeps identity validation strict', () => {
+  it('parses tolerant announcement text fields and keeps identity validation strict', () => {
     const parsed = parseAnnouncementsPayload({
       schemaVersion: 2,
       defaultLocale: null,
@@ -120,8 +139,8 @@ describe('static localized text', () => {
 
     const announcement = parsed.announcements[0]!;
     expect(parsed.schemaVersion).toBe(2);
-    expect(announcement).not.toHaveProperty('content');
-    expect(announcement.contentI18n?.['future-locale']).toBe(false);
+    expect(announcement.content).toBe('ignored legacy content');
+    expect(announcement.contentI18n?.['future-locale']).toBeUndefined();
     expect(resolveAnnouncementContent(announcement, 'ja-JP')).toBe('日本語のお知らせ');
     expect(resolveAnnouncementContent(announcement, 'zh-TW')).toBe('English announcement');
 

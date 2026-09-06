@@ -2,7 +2,7 @@ import { decodeUtf8, sha256Hex } from './digest';
 import {
   getDefaultStaticDataPersistentCache,
   persistStaticDataCache,
-  readStaticDataCacheWithLegacy,
+  readStaticDataCache,
   staticDataCacheActiveKeys,
   staticDataCacheProtectedChainKeys,
   type StaticDataPersistentCache,
@@ -16,7 +16,6 @@ import type {
   TokenRankingPayload,
 } from './types';
 import { resolveStaticDataUrl } from './url';
-import { legacyStaticTokenListKey, legacyStaticTokenRankingKey } from '../storage/local-storage-evm-keys';
 
 const TOKEN_LIST_MAX_BYTES = 2 * 1024 * 1024;
 const TOKEN_RANKING_MAX_BYTES = 4 * 1024 * 1024;
@@ -35,8 +34,6 @@ interface CachedTokenRanking {
   payload: TokenRankingPayload;
 }
 
-type TokenResourceStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>;
-
 export interface TokenResourceRequestOptions {
   signal?: AbortSignal;
   revalidate?: boolean;
@@ -46,7 +43,6 @@ export interface TokenResourceRequestOptions {
 export interface TokenResourceContext {
   baseUrl: string;
   fetcher: typeof fetch;
-  storage?: TokenResourceStorage;
   persistentCache?: StaticDataPersistentCache;
   origin?: string;
   requestTimeoutMs: number;
@@ -60,14 +56,6 @@ export interface TokenResourceContext {
     request: () => Promise<StaticDataResult<T>>,
     signal?: AbortSignal,
   ) => Promise<StaticDataResult<T>>;
-}
-
-function tokenListLegacyCacheKey(chainId: number): string {
-  return legacyStaticTokenListKey(chainId);
-}
-
-function tokenRankingLegacyCacheKey(chainId: number): string {
-  return legacyStaticTokenRankingKey(chainId);
 }
 
 function tokenListCacheKey(chainId: number): string {
@@ -108,11 +96,10 @@ async function readTokenListCache(
     const memory = readMemoryCache(context, key);
     const cached = memory
       ? parseCachedTokenList(memory, chainId)
-      : await readStaticDataCacheWithLegacy({
+      : await readStaticDataCache({
         cache: persistentCache(context),
         key,
-        legacyKey: tokenListLegacyCacheKey(chainId),
-        legacyStorage: context.storage,
+
         parse: (value) => parseCachedTokenList(value, chainId),
       });
     if (cached) writeMemoryCache(context, key, cached);
@@ -146,8 +133,7 @@ function writeTokenListCache(
   void persistStaticDataCache({
     cache: persistentCache(context),
     key,
-    legacyKey: tokenListLegacyCacheKey(chainId),
-    legacyStorage: context.storage,
+
     value,
     writeOptions: {
       valueByteLength,
@@ -166,11 +152,10 @@ async function readTokenRankingCache(
     const memory = readMemoryCache(context, key);
     const cached = memory
       ? parseCachedTokenRanking(memory, chainId)
-      : await readStaticDataCacheWithLegacy({
+      : await readStaticDataCache({
         cache: persistentCache(context),
         key,
-        legacyKey: tokenRankingLegacyCacheKey(chainId),
-        legacyStorage: context.storage,
+
         parse: (value) => parseCachedTokenRanking(value, chainId),
       });
     if (cached) writeMemoryCache(context, key, cached);
@@ -204,8 +189,7 @@ function writeTokenRankingCache(
   void persistStaticDataCache({
     cache: persistentCache(context),
     key,
-    legacyKey: tokenRankingLegacyCacheKey(chainId),
-    legacyStorage: context.storage,
+
     value,
     writeOptions: {
       valueByteLength,

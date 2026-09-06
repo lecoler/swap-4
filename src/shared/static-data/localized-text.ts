@@ -1,9 +1,6 @@
 import type { Locale } from '../i18n';
+import { readNonEmptyText } from './content-fields';
 import type { StaticAnnouncement, StaticTokenRankingItem } from './types';
-
-function readNonEmptyText(value: unknown): string | undefined {
-  return typeof value === 'string' && value.trim() ? value : undefined;
-}
 
 export function resolveStaticLocalizedText(text: unknown, locale: Locale): string {
   const messages = text && typeof text === 'object' && !Array.isArray(text)
@@ -18,15 +15,16 @@ export function resolveTokenRankingDescription(
   item: StaticTokenRankingItem,
   locale: Locale,
 ): string {
-  return readNonEmptyText(item.description)
-    ?? resolveStaticLocalizedText(item.descriptionI18n, locale);
+  return resolveStaticLocalizedText(item.descriptionI18n, locale)
+    || readNonEmptyText(item.description)
+    || '';
 }
 
 export function resolveAnnouncementContent(
   item: StaticAnnouncement,
   locale: Locale,
 ): string {
-  return typeof item.content === 'string'
-    ? item.content
-    : resolveStaticLocalizedText(item.contentI18n, locale);
+  return resolveStaticLocalizedText(item.contentI18n, locale)
+    || readNonEmptyText(item.content)
+    || '';
 }
