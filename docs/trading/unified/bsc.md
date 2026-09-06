@@ -17,6 +17,7 @@ QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子�
 
 - 普通币、子母币支持 Exact Input/Output；FourMeme、OpenFour、Flap、Cheese 接收框只读，只开放 Exact Input，即使 ABI 保留内盘 Exact Output。
 - 所有当前路径使用同一部署 lane；不回退旧 V9/RouteFi/子币 Router。
+- 四类内盘的报价与交易均由 Unified 完成；官方读取仅用于内盘详情、阶段和展示费率，不是备用报价源。详情模块仍位于旧 internal/aggregator 目录不代表旧报价引擎仍在使用；OpenFour 详情中的 estimate 调用只服务展示费率，不能替代 Unified plan 的数量和保护值。
 - 交易 target 为当前 Executor，默认 spender 也是 Executor；FourMeme 受限代币卖出按路线使用官方 TokenManager spender。target 与 spender 必须分别传递和缓存。
 - 历史 spender 只服务授权管理撤销，不能成为新交易 target。
 - Exact Input 展示 plan 的 expectedUserAmountOut；Exact Output 展示 requiredAmountIn。按现有适配器透传 plan，不再次扣除已建模费用/税。

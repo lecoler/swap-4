@@ -21,7 +21,7 @@
 - 提交使用现有 SubmitAttempt、allowance snapshot、FinalQuote 和单一 CTA。
 - Solana 报价生命周期、shared lazy loader、单一弹层状态和通用显示组件已有入口。
 - 静态列表/榜单/公告已迁到 IndexedDB；v1 文本与旧 localStorage 只读迁移尚有保留条件。
-- 历史 BSC RouteFi/内盘适配器仍有兼容和测试用途，不因默认入口不再使用就批量删除。
+- BSC 内盘报价与交易全部走 Unified，官方接口只用于详情读取。旧目录混有当前复用的详情/类型与已退出默认报价注册的旧执行实现；清理时先拆开用途，测试引用本身不是永久保留旧引擎的理由。
 
 具体位置见 [复用索引](architecture/frontend-map.md)，不要在此重复记录每次修复。
 
