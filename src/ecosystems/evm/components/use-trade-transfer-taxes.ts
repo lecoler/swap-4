@@ -1,20 +1,20 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ZERO_ADDRESS } from '../config/chains';
 import type { Address, Token } from '../domains/trading/types';
-import type { UnifiedV7RawQuote } from '../domains/unified/core/types';
-import type { UnifiedTransferTaxView } from './unified-tax-breakdown';
+import type { TradePresentation } from '../domains/trading/trade-adapter';
+import type { TransferTaxView } from './trade-tax-breakdown';
 
 interface TransferTaxesState {
   identity: string;
-  tokenIn: UnifiedTransferTaxView;
-  tokenOut: UnifiedTransferTaxView;
+  tokenIn: TransferTaxView;
+  tokenOut: TransferTaxView;
   observedAt?: number;
 }
 
 const TRANSFER_TAX_VIEW_MAX_AGE_MS = 15_000;
 
 function initialTransferState(identity: string, tokenIn?: Token, tokenOut?: Token): TransferTaxesState {
-  const initial = (token: Token | undefined): UnifiedTransferTaxView => token?.address.toLowerCase() === ZERO_ADDRESS
+  const initial = (token: Token | undefined): TransferTaxView => token?.address.toLowerCase() === ZERO_ADDRESS
     ? { status: 'not-applicable' }
     : { status: 'idle' };
   return {
@@ -25,7 +25,7 @@ function initialTransferState(identity: string, tokenIn?: Token, tokenOut?: Toke
 }
 
 function loadingTransferState(identity: string, tokenIn: Token, tokenOut: Token): TransferTaxesState {
-  const loading = (token: Token): UnifiedTransferTaxView => token.address.toLowerCase() === ZERO_ADDRESS
+  const loading = (token: Token): TransferTaxView => token.address.toLowerCase() === ZERO_ADDRESS
     ? { status: 'not-applicable' }
     : { status: 'loading' };
   return {
@@ -35,7 +35,7 @@ function loadingTransferState(identity: string, tokenIn: Token, tokenOut: Token)
   };
 }
 
-function isTerminalTransferState(value: UnifiedTransferTaxView): boolean {
+function isTerminalTransferState(value: TransferTaxView): boolean {
   return value.status === 'ready'
     || value.status === 'unavailable'
     || value.status === 'not-applicable';
@@ -50,34 +50,34 @@ function hasFreshTransferTaxes(state: TransferTaxesState, now = Date.now()): boo
   );
 }
 
-export function buildUnifiedTransferTaxIdentity(input: {
+export function buildTradeTransferTaxIdentity(input: {
   chainId?: number;
   account?: Address;
-  raw?: UnifiedV7RawQuote;
+  presentation?: TradePresentation;
+  scopeIdentity?: string;
   tokenIn?: Token;
   tokenOut?: Token;
 }): string {
   return [
     input.chainId ?? '',
-    input.raw?.profileRevision ?? '',
-    input.raw?.abiAdapterRevision ?? '',
-    input.raw?.quoteFacade.toLowerCase() ?? '',
-    input.raw?.executor.toLowerCase() ?? '',
+    input.presentation?.revision ?? '',
+    input.scopeIdentity ?? '',
     input.account?.toLowerCase() ?? '',
     input.tokenIn?.address.toLowerCase() ?? '',
     input.tokenOut?.address.toLowerCase() ?? '',
   ].join(':');
 }
 
-export function useUnifiedTransferTaxes(input: {
+export function useTradeTransferTaxes(input: {
   enabled: boolean;
   chainId?: number;
   account?: Address;
-  raw?: UnifiedV7RawQuote;
+  presentation?: TradePresentation;
+  scopeIdentity?: string;
   tokenIn?: Token;
   tokenOut?: Token;
 }): TransferTaxesState {
-  const identity = buildUnifiedTransferTaxIdentity(input);
+  const identity = buildTradeTransferTaxIdentity(input);
   const latestInputRef = useRef(input);
   latestInputRef.current = input;
   const [state, setState] = useState<TransferTaxesState>(() => initialTransferState(
@@ -96,10 +96,9 @@ export function useUnifiedTransferTaxes(input: {
     const current = latestInputRef.current;
     if (
       !current.enabled
-      || current.chainId !== 56
       || !current.account
-      || !current.raw
-      || current.raw.mode === 'internal'
+      || !current.presentation?.probeTransferTax
+      || current.presentation.market !== 'ordinary'
       || !current.tokenIn
       || !current.tokenOut
     ) return undefined;
@@ -112,24 +111,18 @@ export function useUnifiedTransferTaxes(input: {
     if (!hasPreviousValues) {
       setState(loadingTransferState(identity, current.tokenIn, current.tokenOut));
     }
-    const clientPromise = import('../domains/unified/chains/bsc/tax-simulator-client');
+    const probe = current.presentation.probeTransferTax;
     const probes = [current.tokenIn, current.tokenOut].map(async (token) => {
       if (token.address.toLowerCase() === ZERO_ADDRESS) return { status: 'not-applicable' } as const;
-      const { simulateBscUnifiedTransferTax } = await clientPromise;
-      const evidence = await simulateBscUnifiedTransferTax({
-        raw: current.raw!,
-        token,
-        recipient: current.account!,
-        account: current.account,
-      });
-      return evidence
-        ? { status: 'ready', transferTaxBps: evidence.transferTaxBps } as const
+      const bps = await probe(token, current.account!);
+      return bps !== undefined
+        ? { status: 'ready', transferTaxBps: bps } as const
         : { status: 'unavailable' } as const;
     });
 
     void Promise.allSettled(probes).then((results) => {
-      if (!active || buildUnifiedTransferTaxIdentity(latestInputRef.current) !== identity) return;
-      const resolve = (result: PromiseSettledResult<UnifiedTransferTaxView>): UnifiedTransferTaxView => (
+      if (!active || buildTradeTransferTaxIdentity(latestInputRef.current) !== identity) return;
+      const resolve = (result: PromiseSettledResult<TransferTaxView>): TransferTaxView => (
         result.status === 'fulfilled' ? result.value : { status: 'unavailable' }
       );
       setState({

@@ -2,9 +2,7 @@ import type { DynamicSlippageResolutionView } from '../domains/quotes/dynamic-sl
 import type { AutoSlippageState } from '../features/swap/page/auto-slippage';
 
 /**
- * Removes the existing simulated/third-party tax slippage from the
- * account-aware automatic slippage and keeps only the token-side extra tax.
- * Both values normally contain the same market buffer, so it cancels out.
+ * 比较归一后的原始税率。展示值不包含市场缓冲，也不反推最终滑点。
  */
 export function resolveAdditionalTokenTaxBps(input: {
   legacyAuto: AutoSlippageState;
@@ -15,9 +13,6 @@ export function resolveAdditionalTokenTaxBps(input: {
     : input.accountOutput.status === 'pending' || input.accountOutput.status === 'unavailable'
       ? input.accountOutput.lastKnownGood
       : undefined;
-  if (!snapshot) return undefined;
-  const simulatedTaxSlippageBps = input.legacyAuto.available
-    ? input.legacyAuto.slippageBps
-    : snapshot.marketBufferBps;
-  return Math.max(0, snapshot.accountAutoSlippageBps - simulatedTaxSlippageBps);
+  if (snapshot?.dynamicDeductionBps === undefined) return undefined;
+  return Math.max(0, snapshot.dynamicDeductionBps - (input.legacyAuto.evidence?.bps ?? 0));
 }

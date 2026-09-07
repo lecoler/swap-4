@@ -1,3 +1,4 @@
+import { describeUnifiedTrade } from '../../core/trade-presentation';
 import {
   decodeFunctionResult,
   encodeFunctionData,
@@ -22,7 +23,7 @@ import type {
   QuoteResult,
   QuoteSource,
 } from '../../../quotes/quote-source';
-import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../../../quotes/quote-source';
+import { QuoteUnsupportedError, toPreviewQuoteSide } from '../../../quotes/quote-source';
 import { buildBscInternalAggregatorProtocolLabels } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-route';
 import {
   beginUnifiedRouteCacheRequest,
@@ -696,7 +697,7 @@ function buildResult(
     chainId: context.chainId,
     tokenIn: request.tokenIn,
     tokenOut: request.tokenOut,
-    quoteSide: toRouteFiQuoteSide(context.quoteSide),
+    quoteSide: toPreviewQuoteSide(context.quoteSide),
     slippageBps: visibleSlippageBps,
     feeMode: 'FROM_OUTPUT_CONVERT',
     feeConfigVersion: context.feeConfigVersion,
@@ -788,6 +789,7 @@ function buildResult(
   };
   return {
     sourceId: 'unified-v7',
+    presentation: describeUnifiedTrade(raw),
     requestKey,
     ...(provisional ? { provisional: true } : {}),
     inputAmount: amountIn.toString(),

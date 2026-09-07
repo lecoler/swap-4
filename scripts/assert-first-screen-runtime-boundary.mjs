@@ -2,6 +2,7 @@ import { readdir, readFile } from 'node:fs/promises';
 import path from 'node:path';
 import process from 'node:process';
 import { gzipSync } from 'node:zlib';
+import { htmlModuleEntries } from './performance/html-module-entries.mjs';
 
 const STRICT = process.argv.includes('--strict');
 const HTML_ENTRY = path.resolve(process.cwd(), 'dist', 'index.html');
@@ -238,13 +239,6 @@ function newestAppChunk(files) {
   return appChunks[0];
 }
 
-function newestEntryChunk(files) {
-  const entryChunks = files
-    .filter((file) => /^index-.*\.js$/.test(file.name))
-    .sort((left, right) => right.mtimeMs - left.mtimeMs);
-  return entryChunks[0];
-}
-
 function newestSwapPageChunk(files) {
   return files
     .filter((file) => /^SwapPage-.*\.js$/.test(file.name))
@@ -381,8 +375,11 @@ async function main() {
   const relativeRootHtmlResources = [...html.matchAll(/\b(?:src|href)=["'](\.\/[^"']+)["']/g)]
     .map((match) => match[1]);
   const foundForbiddenHtmlResources = FORBIDDEN_FIRST_SCREEN_RESOURCES.filter((symbol) => html.includes(symbol));
-  const entryChunk = newestEntryChunk(files.filter((file) => file.isFile()));
-  const entrySource = entryChunk ? await readFile(path.join(ASSETS_DIR, entryChunk.name), 'utf8') : '';
+  const entryNames = htmlModuleEntries(html).map((entry) => path.posix.basename(entry));
+  if (!entryNames.length || entryNames.some((name) => !assetFileNames.includes(name))) {
+    throw new Error('[first-screen-runtime] Missing module entry referenced by index.html.');
+  }
+  const entrySource = (await Promise.all(entryNames.map((name) => readFile(path.join(ASSETS_DIR, name), 'utf8')))).join('\n');
   const foundForbiddenEntryResources = FORBIDDEN_FIRST_SCREEN_RESOURCES.filter((symbol) => entrySource.includes(symbol));
   const swapPageChunk = newestSwapPageChunk(files.filter((file) => file.isFile()));
   const swapPageSource = swapPageChunk ? await readFile(path.join(ASSETS_DIR, swapPageChunk.name), 'utf8') : '';

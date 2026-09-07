@@ -13,10 +13,9 @@ import {
   waitForOnchainAtomicBatchStatus,
 } from '../../../domains/wallet/onchain-atomic-batch';
 import type {
-  OnchainSubmissionNamespace,
   PendingOnchainSubmission,
 } from '../../../domains/wallet/onchain-submit-tracking';
-import { isOnchainStandardQuoteSourceId, type QuoteResult } from '../../../domains/quotes/quote-source';
+import { isOnchainTradeQuote, type QuoteResult } from '../../../domains/quotes/quote-source';
 import { notifyTxFailed, notifyTxSubmitted, notifyTxSuccess } from '../../../domains/tx/tx-notifications';
 import {
   buildSwapTradeContextKey,
@@ -51,7 +50,7 @@ export interface SubmittedTradeSnapshot {
 }
 
 function onchainTrackingId(
-  namespace: OnchainSubmissionNamespace,
+  namespace: string,
   kind: 'approval' | 'batch',
   chainId: number,
   reference: string,
@@ -93,7 +92,7 @@ export interface OnchainSubmitDependencies {
 }
 
 interface OnchainSubmitTrackingAdapter {
-  namespace: OnchainSubmissionNamespace;
+  namespace: string;
   findPendingApproval: (
     chainId: number,
     wallet: string,
@@ -136,7 +135,7 @@ export async function runOnchainSubmitRuntime({
     }
   };
 
-  if (!isOnchainStandardQuoteSourceId(initialRefreshed.quoteResult.sourceId)) {
+  if (!isOnchainTradeQuote(initialRefreshed.quoteResult)) {
     throw new Error('ONCHAIN_SOURCE_CHANGED');
   }
   assertCurrentOnchainContext();

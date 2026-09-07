@@ -4,6 +4,7 @@ const BPS_DENOMINATOR = 10_000n;
 
 export interface DynamicSlippageSnapshotView {
   identity: string;
+  dynamicDeductionBps?: number;
   marketBufferBps: number;
   accountAutoSlippageBps: number;
 }

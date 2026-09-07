@@ -7,6 +7,7 @@ export enum FeeMode {
 }
 
 export interface RouteFiOnchainEnabledConfig {
+  accountSimulation?: 'exact-input-net-output';
   enabled: true;
   chainId: number;
   chainName: string;

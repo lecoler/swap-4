@@ -150,7 +150,8 @@
     "check:i18n": "node scripts/assert-i18n-english-keys.mjs",
     "check:first-screen-runtime": "node scripts/assert-first-screen-runtime-boundary.mjs --strict",
     "check": "pnpm run lint && pnpm run check:rpc-config && pnpm run check:i18n && pnpm run build && pnpm run check:prod-logs",
-    "check:full": "pnpm run check && pnpm run test:e2e"
+    "check:full": "pnpm run check && pnpm run test:e2e",
+    "measure:build-size": "node scripts/measure-build-size.mjs"
   },
   "dependencies": {
     "@solana/web3.js": "^1.98.4",

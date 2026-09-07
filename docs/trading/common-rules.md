@@ -19,6 +19,8 @@
 
 ## EVM 共用执行层
 
+模式扩展、公共 UI、总税率与自动滑点的具体契约见 [EVM 模式契约](evm-trade-mode-contract.md)。
+
 - 沿当前报价源注册选择能力，不在前端新增多源最佳报价竞价；显式非 BSC V2 子币按既有注册执行。
 - 钱包错链不能提交。target 与 ERC-20 spender 分别建模，从当前引擎/Profile/intent 解析；历史 spender 只供授权管理。
 - allowance snapshot 按 chain/account/token/spender/revision/mode/required 隔离；未知或过期不能冒充已授权，精准/无限模式沿用共享策略。

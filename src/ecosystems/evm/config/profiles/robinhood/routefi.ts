@@ -8,6 +8,7 @@ import {
 
 export const ROBINHOOD_ROUTEFI_PROFILE = {
   chainId: ROBINHOOD_CHAIN_ID,
+  accountSimulation: 'exact-input-net-output',
   contracts: {
     quoteEngine: ROBINHOOD_ROUTEFI_QUOTE_ENGINE_ADDRESS,
     swapExecutor: ROBINHOOD_ROUTEFI_SWAP_EXECUTOR_ADDRESS,

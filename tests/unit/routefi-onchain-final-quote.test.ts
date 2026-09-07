@@ -137,7 +137,7 @@ function rawQuote(overrides: RawQuoteOverrides = {}): RouteFiOnchainRawQuote {
 }
 
 function quoteResult(raw: RouteFiOnchainRawQuote): QuoteResult {
-  return {
+  return { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
     sourceId: 'routefi',
     requestKey: 'request-1',
     inputAmount: raw.quote.amountIn.toString(),

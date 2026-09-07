@@ -1,5 +1,5 @@
 import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
-import { isOnchainStandardQuoteSourceId } from '../../../domains/quotes/quote-source';
+import { isOnchainTradeQuote } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/trading/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { stabilizeUnifiedDynamicSlippageOutcome } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
@@ -67,13 +67,13 @@ export async function runSwapReadiness(input: SwapRefreshEffectInput, control: S
         inputToken: input.tokenIn,
         outputToken: input.tokenOut,
         account: input.wallet.account,
-        recipient: isOnchainStandardQuoteSourceId(input.quoteResult.sourceId) ? input.onchainRecipient : undefined,
+        recipient: isOnchainTradeQuote(input.quoteResult) ? input.onchainRecipient : undefined,
         baseSlippageBps: input.baseSlippageBps,
-        routeFiPublicClient: isOnchainStandardQuoteSourceId(input.quoteResult.sourceId)
+        publicClient: isOnchainTradeQuote(input.quoteResult)
           ? createSelectedWalletPublicClient(input.wallet)
           : undefined,
         // RouteFi allowance 已在选币阶段预载；V2 子币和内盘在同一后台 readiness 中首次读取。
-        allowanceMode: isOnchainStandardQuoteSourceId(input.quoteResult.sourceId) ? 'cache-only' : 'refresh-if-needed',
+        allowanceMode: isOnchainTradeQuote(input.quoteResult) ? 'cache-only' : 'refresh-if-needed',
         approvalMode: input.approvalMode,
       });
       if (control.isStopped() || input.readinessPrecheckKeyRef.current !== input.readinessPrecheckKey)
@@ -84,7 +84,7 @@ export async function runSwapReadiness(input: SwapRefreshEffectInput, control: S
           input.readinessPrecheckKeyRef.current = '';
         return;
       }
-      const routeFiRefreshInFlight = isOnchainStandardQuoteSourceId(input.quoteResult.sourceId)
+      const routeFiRefreshInFlight = isOnchainTradeQuote(input.quoteResult)
         && input.latestSwapStatusRef.current === 'previewLoading';
       if (!['previewReady', 'approveReady', 'approvalPending', 'readyToSwap'].includes(input.latestSwapStatusRef.current)
         && !routeFiRefreshInFlight) {

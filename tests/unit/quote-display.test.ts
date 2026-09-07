@@ -18,7 +18,7 @@ const internalQuote: QuoteResult = {
   raw: {},
 };
 
-const routeFiQuote: QuoteResult = {
+const routeFiQuote: QuoteResult = { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
   sourceId: 'routefi',
   requestKey: 'routefi_1',
   routeLabel: 'RouteFi',

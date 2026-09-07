@@ -12,7 +12,7 @@ import {
 import type { InternalPoolKind, InternalQuoteIntent } from '../../../domains/quotes/internal/internal-pool-types';
 import { buildQuoteRate, type QuoteRate } from '../../../domains/quotes/quote-estimate';
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
-import { isOnchainStandardQuoteSourceId, type QuoteResult } from '../../../domains/quotes/quote-source';
+import { isOnchainTradeQuote, type QuoteResult } from '../../../domains/quotes/quote-source';
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
 import { friendlyError } from '../../../domains/routefi/errors';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
@@ -140,14 +140,15 @@ export interface UseSwapSubmitInput {
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
 }
 
-export type SwapSubmitPreloadMode = 'unified' | 'routefi' | 'standard';
+export type SwapSubmitPreloadMode = import('../../../domains/quotes/quote-source').QuoteSourceId | undefined;
 
 export async function preloadSwapSubmitDependencies(mode: SwapSubmitPreloadMode): Promise<void> {
-  const submitRuntimePromise = mode === 'unified'
-    ? import('./swap-unified-submit-runtime')
-    : mode === 'routefi'
-      ? import('./swap-routefi-submit-runtime')
-      : import('./swap-standard-submit-runtime');
+  const submitRuntimePromise = (async () => {
+    const source = mode ? await getSwapQuoteRegistry().get(mode) : undefined;
+    const entry = await source?.loadMode?.();
+    if (entry) await entry.preload?.();
+    else await import('./swap-standard-submit-runtime');
+  })();
   await Promise.all([
     loadFinalQuoteRuntime(),
     submitRuntimePromise,
@@ -433,7 +434,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         : undefined);
     };
 
-    const submitOnchain = (initialRefreshed: {
+    const submitOnchain = async (initialRefreshed: {
       request: ReturnType<typeof buildCurrentPreviewRequest>;
       preview: PreviewQuote;
       quoteResult: QuoteResult;
@@ -448,18 +449,13 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         enrichConfirmedTradeExecutionPrice,
         markSwapSubmittedSuccess,
       };
-      if (initialRefreshed.quoteResult.sourceId === 'unified-v7') {
-        return import('./swap-unified-submit-runtime').then(({ runUnifiedSubmitRuntime }) =>
-          runUnifiedSubmitRuntime(dependencies));
-      }
-      if (initialRefreshed.quoteResult.sourceId === 'routefi') {
-        return import('./swap-routefi-submit-runtime').then(({ runRouteFiSubmitRuntime }) =>
-          runRouteFiSubmitRuntime(dependencies));
-      }
-      throw new Error('ONCHAIN_SOURCE_CHANGED');
+      const source = await getSwapQuoteRegistry().get(initialRefreshed.quoteResult.sourceId);
+      const mode = await source?.loadMode?.();
+      if (!mode) throw new Error('ONCHAIN_SOURCE_CHANGED');
+      return mode.submit(dependencies);
     };
 
-    const onchainKnown = isOnchainStandardQuoteSourceId(input.quoteResult?.sourceId)
+    const onchainKnown = isOnchainTradeQuote(input.quoteResult)
       || (isStandardOnchainSwapMode(input.activeSwapMode)
         && Boolean(input.finalQuote?.finalQuoteId.startsWith('onchain-')));
     if (onchainKnown) {
@@ -511,7 +507,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       : await refreshExecutablePreview(activeWallet.account);
     if (!refreshed.quoteResult) throw new Error(t('Quote preview is unavailable. Please try again.'));
     submittedQuoteResult = refreshed.quoteResult;
-    if (isOnchainStandardQuoteSourceId(refreshed.quoteResult.sourceId)) {
+    if (isOnchainTradeQuote(refreshed.quoteResult)) {
       await submitOnchain(refreshed as {
         request: ReturnType<typeof buildCurrentPreviewRequest>;
         preview: PreviewQuote;
@@ -541,7 +537,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       });
       return 'user-rejected';
     }
-    const onchainQuoteRecoveryAvailable = isOnchainStandardQuoteSourceId(submittedQuoteResult?.sourceId)
+    const onchainQuoteRecoveryAvailable = isOnchainTradeQuote(submittedQuoteResult)
       && (input.submitIntent ?? 'swap') === 'swap'
       && (input.onchainQuoteRecoveryAttempt ?? 0) === 0;
     if (

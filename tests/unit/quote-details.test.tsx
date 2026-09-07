@@ -1,7 +1,12 @@
+import type { ComponentProps } from 'preact';
+import { isUnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
+import { isRouteFiOnchainRawQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/quote-shape';
+import { describeUnifiedTrade } from '../../src/ecosystems/evm/domains/unified/core/trade-presentation';
+import { describeRouteFiTrade } from '../../src/ecosystems/evm/domains/routefi/onchain/trade-presentation';
 import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
-import { QuoteDetails } from '../../src/ecosystems/evm/components/QuoteDetails';
+import { QuoteDetails as EvmQuoteDetails } from '../../src/ecosystems/evm/components/QuoteDetails';
 import type { TokenRiskSummary } from '../../src/ecosystems/evm/domains/risk/token-risk-model';
 
 const simulateTransferTaxMock = vi.hoisted(() => vi.fn());
@@ -60,6 +65,13 @@ function goPlusRisk(buyTax?: string, sellTax?: string): TokenRiskSummary {
 beforeEach(() => {
   simulateTransferTaxMock.mockReset();
 });
+
+function QuoteDetails(props: ComponentProps<typeof EvmQuoteDetails>) {
+  const quote = props.quoteResult;
+  const presentation = (isUnifiedV7RawQuote(quote?.raw)
+    ? describeUnifiedTrade(quote.raw) : isRouteFiOnchainRawQuote(quote?.raw) ? describeRouteFiTrade(quote.raw) : quote?.sourceId === 'routefi' ? { market: 'ordinary' as const, revision: 'fixture' } : quote?.presentation);
+  return <EvmQuoteDetails {...props} quoteResult={quote ? { ...quote, presentation } : undefined} />;
+}
 
 describe('QuoteDetails', () => {
   it('does not render valuation or estimated price impact rows in the detail list', () => {
@@ -147,7 +159,7 @@ describe('QuoteDetails', () => {
   it('keeps all RouteFi rows visible while the quote is loading', () => {
     const { container } = render(
       <QuoteDetails
-        onchainState={[true, true]}
+        tradeState={{ exactInput: true, loading: true }}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={500}
@@ -161,18 +173,17 @@ describe('QuoteDetails', () => {
     expect(text).toContain('税率');
     expect(text).toContain('最小接收数量');
     expect(text).toContain('兑换路径');
-    expect(text).toContain('买-');
-    expect(text).toContain('卖-');
-    expect(text).toContain('转-');
+    expect(text).toContain('总税率--');
+    expect(container.querySelector('.trade-tax-toggle')?.getAttribute('aria-expanded')).toBe('false');
     expect(text).not.toContain('最大支付数量');
     expect(text).not.toContain('DEX 类型');
-    expect(container.querySelectorAll('.loading-inline')).toHaveLength(4);
+    expect(container.querySelectorAll('.loading-inline')).toHaveLength(3);
   });
 
   it('keeps the RouteFi exact-output limit row visible while loading', () => {
     const { container } = render(
       <QuoteDetails
-        onchainState={[false, true]}
+        tradeState={{ exactInput: false, loading: true }}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={500}
@@ -186,14 +197,14 @@ describe('QuoteDetails', () => {
   it('shows stable empty RouteFi rows after loading ends without a quote', () => {
     const { container } = render(
       <QuoteDetails
-        onchainState={[true, false]}
+        tradeState={{ exactInput: true, loading: false }}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={500}
       />,
     );
 
-    expect(container.textContent).toContain('税率买-卖-转-');
+    expect(container.textContent).toContain('总税率--');
     expect(container.textContent).toContain('最小接收数量--');
     expect(container.textContent).toContain('兑换路径--');
     expect(container.querySelector('.loading-inline')).toBeNull();
@@ -202,7 +213,7 @@ describe('QuoteDetails', () => {
   it('aligns the RouteFi path loader at the value edge', () => {
     const { container } = render(
       <QuoteDetails
-        onchainState={[true, true]}
+        tradeState={{ exactInput: true, loading: true }}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={500}
@@ -215,14 +226,14 @@ describe('QuoteDetails', () => {
   it('keeps available RouteFi values visible during a background quote refresh', () => {
     const { container } = render(
       <QuoteDetails
-        onchainState={[true, true]}
+        tradeState={{ exactInput: true, loading: true }}
         preview={{
           previewQuoteId: 'pq_cached',
           quoteSide: 'EXACT_INPUT',
           amountOutMin: '120000000000000000000',
           route: { path: [usdt.address, worldCup.address], protocols: ['PancakeSwap V2'] },
         }}
-        quoteResult={{
+        quoteResult={{ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
           sourceId: 'routefi',
           requestKey: 'cached',
           inputAmount: '1000000000000000000',
@@ -248,7 +259,7 @@ describe('QuoteDetails', () => {
     const text = container.textContent ?? '';
 
     expect(text).toContain('1 World Cup = $0.04');
-    expect(text).toContain('买3%');
+    expect(text).toContain('总税率3%');
     expect(text).toContain('120 World Cup');
     expect(text).toContain('USDT');
     expect(text).toContain('World Cup');
@@ -358,7 +369,7 @@ describe('QuoteDetails', () => {
             legs: [{ protocolType: 0 }],
           },
         }}
-        quoteResult={{
+        quoteResult={{ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
           sourceId: 'routefi',
           requestKey: 'k1',
           routeLabel: 'PancakeSwap V2',
@@ -595,11 +606,10 @@ describe('QuoteDetails', () => {
 
     expect(text).toContain('税率');
     expect(text).not.toContain('税费检测（参考）');
-    expect(text).toContain('买5%');
-    expect(text).toContain('卖2%');
-    expect(text).toContain('转0%');
-    expect(container.querySelector('.tax-rate-help')?.getAttribute('aria-label')).toBe('税率说明');
-    expect(container.querySelectorAll('.tax-pill')).toHaveLength(3);
+    expect(text).toContain('总税率5%');
+    expect(container.querySelector('.trade-tax-toggle')).toBeTruthy();
+    expect(container.querySelector('.trade-total-tax-help')?.getAttribute('aria-label')).toBe('总税率说明');
+    expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
   });
 
   it('renders internal tax rate with the same tax pill style without the simulation row', () => {
@@ -632,7 +642,7 @@ describe('QuoteDetails', () => {
           quoteSide: 'EXACT_INPUT',
           source: 'unified-single-plan-v7',
         }}
-        onchainState={[true, false, { slippageBps: 475, available: true }]}
+        tradeState={{ exactInput: true, loading: false, baseTax: { evidence: { bps: 375, source: 'path-simulation' }, slippageBps: 475, available: true } }}
         tokenIn={bnb}
         tokenOut={worldCup}
         taxDetails={{
@@ -651,18 +661,18 @@ describe('QuoteDetails', () => {
     expect(container.textContent).toContain('总税率3.75%');
     expect(container.querySelector('[data-tax-source="path-simulation"]')).toBeTruthy();
     expect(getByRole('button', { name: '展开税率明细' }).getAttribute('aria-expanded')).toBe('false');
-    expect(container.querySelector('.unified-tax-breakdown')?.getAttribute('aria-hidden')).toBe('true');
+    expect(container.querySelector('.trade-tax-breakdown')?.getAttribute('aria-hidden')).toBe('true');
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
 
     fireEvent.click(getByRole('button', { name: '展开税率明细' }));
 
     expect(getByRole('button', { name: '收起税率明细' }).getAttribute('aria-expanded')).toBe('true');
-    expect(container.querySelector('.unified-tax-breakdown')?.getAttribute('aria-hidden')).toBe('false');
+    expect(container.querySelector('.trade-tax-breakdown')?.getAttribute('aria-hidden')).toBe('false');
     expect(container.textContent).toContain('BNB → World Cup3.75%');
     expect(container.textContent).toContain('代币交易附加税--');
     expect(container.textContent).not.toContain('转不适用');
     expect(container.textContent).not.toContain('World Cup转');
-    expect(container.querySelectorAll('.unified-token-tax-row')).toHaveLength(0);
+    expect(container.querySelectorAll('.trade-token-tax-row')).toHaveLength(0);
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);
 
     const pathTaxHelp = getByRole('button', { name: 'BNB → World Cup 基础交易税说明' });
@@ -697,7 +707,7 @@ describe('QuoteDetails', () => {
       <QuoteDetails
         chainId={56}
         preview={{ previewQuoteId: 'pq_transfer_tax', quoteSide: 'EXACT_INPUT', source: 'unified-single-plan-v7' }}
-        quoteResult={{
+        quoteResult={{ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
           sourceId: 'routefi',
           requestKey: 'unified-transfer-tax',
           inputAmount: '100',
@@ -708,15 +718,7 @@ describe('QuoteDetails', () => {
         }}
         tokenIn={usdt}
         tokenOut={worldCup}
-        onchainState={[
-          true,
-          false,
-          undefined,
-          undefined,
-          account,
-          goPlusRisk('0', '0.03'),
-          goPlusRisk('0.01'),
-        ]}
+        tradeState={{ exactInput: true, loading: false, baseTax: undefined, accountOutput: undefined, account: account, tokenInRisk: goPlusRisk('0', '0.03'), tokenOutRisk: goPlusRisk('0.01') }}
         slippageBps={800}
         slippageAuto
       />,
@@ -756,7 +758,7 @@ describe('QuoteDetails', () => {
       <QuoteDetails
         chainId={56}
         preview={{ previewQuoteId: `pq_${mode}_${rawQuoteSide}`, quoteSide: previewQuoteSide, source: 'unified-single-plan-v7' }}
-        quoteResult={{
+        quoteResult={{ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
           sourceId: 'routefi',
           requestKey: `unified-${mode}-${rawQuoteSide}`,
           inputAmount: '100',
@@ -767,7 +769,7 @@ describe('QuoteDetails', () => {
         }}
         tokenIn={usdt}
         tokenOut={worldCup}
-        onchainState={[true, false, { slippageBps: 500, available: true }]}
+        tradeState={{ exactInput: true, loading: false, baseTax: { evidence: { bps: 400, source: 'path-simulation' }, slippageBps: 500, available: true } }}
         slippageBps={500}
         slippageAuto
       />,
@@ -775,18 +777,18 @@ describe('QuoteDetails', () => {
 
     expect(container.textContent).toContain('总税率4%');
     expect(getByRole('button', { name: '展开税率明细' })).toBeTruthy();
-    expect(container.querySelectorAll('.unified-token-tax-row')).toHaveLength(0);
+    expect(container.querySelectorAll('.trade-token-tax-row')).toHaveLength(0);
   });
 
   it.each([
     [56, 'internal'],
     [8453, 'standard'],
-  ] as const)('does not mount the BSC Unified breakdown outside its eligible boundary (%s, %s)', (chainId, mode) => {
+  ] as const)('uses the ordinary template across chains and excludes internal markets (%s, %s)', (chainId, mode) => {
     const { container } = render(
       <QuoteDetails
         chainId={chainId}
         preview={{ previewQuoteId: 'pq_excluded', quoteSide: 'EXACT_INPUT', source: 'unified-single-plan-v7' }}
-        quoteResult={{
+        quoteResult={{ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
           sourceId: 'routefi',
           requestKey: 'unified-excluded',
           inputAmount: '100',
@@ -805,32 +807,26 @@ describe('QuoteDetails', () => {
         }}
         tokenIn={usdt}
         tokenOut={worldCup}
-        onchainState={[true, false, { slippageBps: 500, available: true }]}
+        tradeState={{ exactInput: true, loading: false, baseTax: { evidence: { bps: 400, source: 'path-simulation' }, slippageBps: 500, available: true } }}
         slippageBps={500}
         slippageAuto
       />,
     );
 
-    expect(container.textContent).not.toContain('总税率');
-    expect(container.querySelector('.unified-tax-breakdown')).toBeNull();
+    expect(Boolean(container.querySelector('.trade-tax-breakdown'))).toBe(mode !== 'internal');
     expect(simulateTransferTaxMock).not.toHaveBeenCalled();
   });
 
   it('shows account-simulated additional token tax directly below the tax row', async () => {
     const { container, getByRole } = render(
       <QuoteDetails
-        onchainState={[
-          true,
-          false,
-          { slippageBps: 600, available: true },
-          {
+        tradeState={{ exactInput: true, loading: false, baseTax: { evidence: { bps: 500, source: 'path-simulation' }, slippageBps: 600, available: true }, accountOutput: {
             status: 'ready',
-            snapshot: {
+            snapshot: { dynamicDeductionBps: 1101,
               accountAutoSlippageBps: 1_201,
               marketBufferBps: 100,
             } as never,
-          },
-        ]}
+          } }}
         tokenIn={usdt}
         tokenOut={worldCup}
         taxDetails={{
@@ -849,6 +845,7 @@ describe('QuoteDetails', () => {
 
     expect(text).toContain('代币交易附加税6.01%');
     expect(text.indexOf('代币交易附加税')).toBeGreaterThan(text.indexOf('税率'));
+    fireEvent.click(getByRole('button', { name: '展开税率明细' }));
     const trigger = getByRole('button', { name: '代币交易附加税说明' });
     fireEvent.focus(trigger);
     await waitFor(() => {
@@ -867,18 +864,13 @@ describe('QuoteDetails', () => {
           quoteSide: 'EXACT_INPUT',
           source: 'unified-single-plan-v7',
         }}
-        onchainState={[
-          true,
-          false,
-          { slippageBps: 600, available: true },
-          {
+        tradeState={{ exactInput: true, loading: false, baseTax: { evidence: { bps: 500, source: 'path-simulation' }, slippageBps: 600, available: true }, accountOutput: {
             status: 'ready',
-            snapshot: {
+            snapshot: { dynamicDeductionBps: 1101,
               accountAutoSlippageBps: 1_201,
               marketBufferBps: 100,
             } as never,
-          },
-        ]}
+          } }}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={300}
@@ -901,7 +893,7 @@ describe('QuoteDetails', () => {
           quoteSide: 'EXACT_INPUT',
           source: 'unified-single-plan-v7',
         }}
-        onchainState={[true, false, { slippageBps: 475, available: true }]}
+        tradeState={{ exactInput: true, loading: false, baseTax: { evidence: { bps: 375, source: 'path-simulation' }, slippageBps: 475, available: true } }}
         tokenIn={bnb}
         tokenOut={worldCup}
         taxDetails={{
@@ -918,7 +910,7 @@ describe('QuoteDetails', () => {
     );
 
     expect(container.textContent).toContain('总税率3.75%');
-    expect(container.querySelector('[data-tax-source="manual"]')?.classList.contains('unified-tax-source-manual'))
+    expect(container.querySelector('[data-tax-source="manual"]')?.classList.contains('trade-tax-source-manual'))
       .toBe(true);
     fireEvent.click(getByRole('button', { name: '展开税率明细' }));
     expect(container.textContent).toContain('BNB → World Cup3.75%');
@@ -927,14 +919,14 @@ describe('QuoteDetails', () => {
   it('keeps the additional token tax row stable during a background resimulation', async () => {
     const readyResolution = {
       status: 'ready' as const,
-      snapshot: {
+      snapshot: { dynamicDeductionBps: 1101,
         accountAutoSlippageBps: 1_201,
         marketBufferBps: 100,
       } as never,
     };
     const rendered = render(
       <QuoteDetails
-        onchainState={[true, false, { slippageBps: 600, available: true }, readyResolution]}
+        tradeState={{ exactInput: true, loading: false, baseTax: { evidence: { bps: 500, source: 'path-simulation' }, slippageBps: 600, available: true }, accountOutput: readyResolution }}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={1_201}
@@ -945,12 +937,7 @@ describe('QuoteDetails', () => {
 
     rendered.rerender(
       <QuoteDetails
-        onchainState={[
-          true,
-          true,
-          { slippageBps: 600, available: true },
-          { status: 'pending', identity: 'refreshing' },
-        ]}
+        tradeState={{ exactInput: true, loading: true, baseTax: { evidence: { bps: 500, source: 'path-simulation' }, slippageBps: 600, available: true }, accountOutput: { status: 'pending', identity: 'refreshing' } }}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={1_201}
@@ -968,12 +955,7 @@ describe('QuoteDetails', () => {
     const { container } = render(
       <QuoteDetails
         chainId={56}
-        onchainState={[
-          true,
-          false,
-          { slippageBps: 600, available: true },
-          { status: 'waiting-allowance', identity: 'unapproved' },
-        ]}
+        tradeState={{ exactInput: true, loading: false, baseTax: { evidence: { bps: 500, source: 'path-simulation' }, slippageBps: 600, available: true }, accountOutput: { status: 'waiting-allowance', identity: 'unapproved' } }}
         tokenIn={usdt}
         tokenOut={worldCup}
         slippageBps={600}
@@ -993,13 +975,13 @@ describe('QuoteDetails', () => {
         tokenOut={worldCup}
         slippageBps={1201}
         slippageAuto
-        onchainState={[true, false]}
+        tradeState={{ exactInput: true, loading: false }}
       />,
     );
     const text = container.textContent ?? '';
     expect(text).not.toContain('自动滑点来源');
     expect(text).not.toContain('账户动态扣除');
-    expect(text).not.toContain('代币交易附加税');
+    expect(container.querySelector('.trade-tax-breakdown')?.getAttribute('aria-hidden')).toBe('true');
     expect(text).toContain('12.01%（自动）');
   });
 
@@ -1053,7 +1035,7 @@ describe('QuoteDetails', () => {
         tokenOut={worldCup}
         internalDetails={{
           kind: 'fourmeme',
-          autoSlippageTaxRateText: '0',
+          autoSlippageTaxBps: 0,
           buyTaxBps: 0,
           sellTaxBps: 0,
           transferTaxBps: 0,

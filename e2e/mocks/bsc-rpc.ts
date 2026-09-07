@@ -12,6 +12,7 @@ import { cheeseInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/
 import { cheeseTokenTaxAbi } from '../../src/ecosystems/evm/domains/quotes/internal/cheese-token-tax';
 import { flapInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-init-abi';
 import { fourMemeInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-init-abi';
+import { openFourInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-init-abi';
 import { BSC_POOL_CLASSIFIER_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { encodeMockUnifiedV7PriceLensResult, encodeMockUnifiedV7QuoteResult } from './routefi';
@@ -101,6 +102,7 @@ export interface MockBscFlapState {
 }
 
 interface MockBscRpcOptions {
+  openFour?: MockBscFourMemeState;
   cheese?: MockBscCheeseState;
   fourMeme?: MockBscFourMemeState;
   flap?: MockBscFlapState;
@@ -138,7 +140,8 @@ function mockCallReturnData(
   const cheese = options.cheese;
   const fourMeme = options.fourMeme;
   const flap = options.flap;
-  const internalTokens = [cheese?.token, fourMeme?.token, flap?.token]
+  const openFour = options.openFour;
+  const internalTokens = [cheese?.token, fourMeme?.token, flap?.token, openFour?.token]
     .filter((token): token is `0x${string}` => Boolean(token));
   if (target === UNIFIED_QUOTE_FACADE) {
     return encodeMockUnifiedV7QuoteResult(callData as `0x${string}`, { internalTokens });
@@ -160,6 +163,8 @@ function mockCallReturnData(
           ? 4
           : fourMeme && address === fourMeme.token.toLowerCase()
             ? 1
+            : openFour && address === openFour.token.toLowerCase()
+              ? 2
             : flap && address === flap.token.toLowerCase()
               ? 3
               : 0;
@@ -169,6 +174,8 @@ function mockCallReturnData(
             ? cheese?.quoteToken ?? ZERO_ADDRESS
             : kind === 1
               ? fourMeme?.raisedToken ?? USDT_ADDRESS
+              : kind === 2
+                ? openFour?.raisedToken ?? ZERO_ADDRESS
               : kind === 3
                 ? flap?.raisedToken ?? USDT_ADDRESS
                 : ZERO_ADDRESS,
@@ -177,6 +184,23 @@ function mockCallReturnData(
         };
       }),
     });
+  }
+  if (openFour && callData.startsWith(toFunctionSelector('tokens(address)'))) {
+    return encodeFunctionResult({ abi: openFourInitAbi, functionName: 'tokens', result: [
+      1, ZERO_ADDRESS, 1n, openFour.token, 'OpenFour Token', 'OPEN', 10n ** 27n, 8n * 10n ** 26n,
+      10n ** 19n, openFour.raisedToken ?? ZERO_ADDRESS, ZERO_ADDRESS, ZERO_ADDRESS, ZERO_ADDRESS,
+      ZERO_ADDRESS, ZERO_ADDRESS, ZERO_ADDRESS, 1n, true, false, false,
+    ] });
+  }
+  if (openFour && callData.startsWith(toFunctionSelector('tokenPhase()'))) {
+    return encodeFunctionResult({ abi: openFourInitAbi, functionName: 'tokenPhase', result: 0 });
+  }
+  if (openFour && callData.startsWith(toFunctionSelector('getCurveLiquiditySnapshot(address)'))) {
+    return encodeFunctionResult({ abi: openFourInitAbi, functionName: 'getCurveLiquiditySnapshot', result: {
+      available: true, initialQuoteLiquidity: 10n ** 18n, initialTokenLiquidity: 10n ** 27n,
+      currentQuoteLiquidity: 6n * 10n ** 18n, currentTokenLiquidity: 5n * 10n ** 26n,
+      remainingForSale: 3n * 10n ** 26n, totalRaised: 5n * 10n ** 18n, lastPrice: 10n ** 14n,
+    } });
   }
   if ((cheese || fourMeme || flap) && callData.startsWith(HANDLER_DETECT_SELECTOR)) {
     const decoded = decodeFunctionData({ abi: handlerDetectAbi, data: callData as `0x${string}` });
@@ -299,9 +323,9 @@ function mockCallReturnData(
   }
   if (
     callData.startsWith(ERC20_ALLOWANCE_SELECTOR)
-    && (target === fourMeme?.token.toLowerCase() || target === flap?.token.toLowerCase())
+    && (target === fourMeme?.token.toLowerCase() || target === flap?.token.toLowerCase() || target === openFour?.token.toLowerCase())
   ) {
-    return uint256(fourMeme?.allowance ?? flap?.allowance ?? 0n);
+    return uint256(fourMeme?.allowance ?? flap?.allowance ?? openFour?.allowance ?? 0n);
   }
   if (callData.startsWith('0x4d2301cc')) return uint256(10_000_000_000_000_000_000n);
   if (callData.startsWith('0x06fdde03')) return encodeAbiParameters([{ type: 'string' }], [cheese && target === cheese.token.toLowerCase() ? 'Cheese Token' : 'Cysic Token']);
@@ -313,6 +337,7 @@ function mockCallReturnData(
       || target === cheese?.token.toLowerCase()
       || target === fourMeme?.token.toLowerCase()
       || target === flap?.token.toLowerCase()
+      || target === openFour?.token.toLowerCase()
       ? uint256(10_000_000_000_000_000_000n)
       : uint256(0n);
   }
@@ -358,7 +383,7 @@ export async function mockBscRpc(page: Page, options: MockBscRpcOptions = {}) {
     else if (request.method === 'eth_chainId') result = '0x38';
     else if (request.method === 'eth_blockNumber') result = '0x1';
     else if (request.method === 'eth_gasPrice') result = '0x3b9aca00';
-    if (request.method === 'eth_getCode' && (options.cheese || options.fourMeme || options.flap)) result = '0x6000';
+    if (request.method === 'eth_getCode' && (options.cheese || options.fourMeme || options.flap || options.openFour)) result = '0x6000';
     return { jsonrpc: '2.0', id: request.id, result };
   };
 

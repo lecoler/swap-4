@@ -1,3 +1,4 @@
+import type { TradeSimulationState, TradeSimulationResolution } from '../../../trading/simulation-state';
 import { getAddress } from 'viem';
 import { getChain, ZERO_ADDRESS } from '../../../../config/chains';
 import type { QuoteResult } from '../../../quotes/quote-source';
@@ -53,40 +54,9 @@ export interface UnifiedDynamicSlippageSnapshot {
   expiresAt: number;
 }
 
-export type UnifiedDynamicSlippageState =
-  | { status: 'idle' }
-  | {
-      status: 'simulating';
-      identity: string;
-      startedAt: number;
-      lastKnownGood?: UnifiedDynamicSlippageSnapshot;
-    }
-  | { status: 'ready'; snapshot: UnifiedDynamicSlippageSnapshot }
-  | {
-      status: 'unavailable';
-      identity: string;
-      retryAt: number;
-      lastKnownGood?: UnifiedDynamicSlippageSnapshot;
-    }
-  | {
-      status: 'blocked';
-      identity: string;
-      reason: 'zero-output' | 'slippage-too-high';
-      retryAt: number;
-      dynamicDeductionBps?: number;
-      accountAutoSlippageBps?: number;
-    };
+export type UnifiedDynamicSlippageState = TradeSimulationState<UnifiedDynamicSlippageSnapshot>;
 
-export type UnifiedDynamicSlippageResolution =
-  | { status: 'ineligible' }
-  | { status: 'pending'; identity: string; lastKnownGood?: UnifiedDynamicSlippageSnapshot }
-  | { status: 'ready'; snapshot: UnifiedDynamicSlippageSnapshot }
-  | {
-      status: 'unavailable';
-      identity: string;
-      lastKnownGood?: UnifiedDynamicSlippageSnapshot;
-    }
-  | Extract<UnifiedDynamicSlippageState, { status: 'blocked' }>;
+export type UnifiedDynamicSlippageResolution = TradeSimulationResolution<UnifiedDynamicSlippageSnapshot>;
 
 function normalize(address: Address): string {
   return getAddress(address).toLowerCase();

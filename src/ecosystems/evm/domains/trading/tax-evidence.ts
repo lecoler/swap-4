@@ -1,0 +1,45 @@
+import { MAX_SLIPPAGE_BPS } from '../../../../shared/settings/slippage';
+import { AUTO_SLIPPAGE_EXTRA_BPS } from '../quotes/slippage-policy';
+
+export type TaxEvidenceSource = 'account-simulation' | 'path-simulation' | 'internal' | 'third-party';
+
+/** 只接受经过引擎校验、属于当前交易上下文的原始扣减；不包含市场缓冲。 */
+export interface TradeTaxEvidence {
+  bps: number;
+  source: TaxEvidenceSource;
+}
+
+export function validTaxBps(value: number | undefined | null): value is number {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10_000;
+}
+
+export function resolveTradeSlippage(input: {
+  enabled: boolean;
+  manualBps: number;
+  totalTax?: TradeTaxEvidence;
+  thirdPartyTaxBps?: number;
+  blocked?: 'zero-output' | 'slippage-too-high';
+  blockedSlippageBps?: number;
+}) {
+  if (!input.enabled) return { slippageBps: input.manualBps, source: 'manual' as const };
+  if (input.blocked) {
+    return {
+      slippageBps: input.blockedSlippageBps ?? input.manualBps,
+      source: 'blocked' as const,
+      blocked: input.blocked,
+    };
+  }
+  const evidence = validTaxBps(input.totalTax?.bps)
+    ? input.totalTax
+    : validTaxBps(input.thirdPartyTaxBps)
+      ? { bps: input.thirdPartyTaxBps, source: 'third-party' as const }
+      : undefined;
+  if (!evidence) return { slippageBps: input.manualBps, source: 'manual-fallback' as const };
+  const slippageBps = evidence.bps + AUTO_SLIPPAGE_EXTRA_BPS;
+  return {
+    slippageBps,
+    source: evidence.source,
+    evidence,
+    blocked: slippageBps > MAX_SLIPPAGE_BPS ? 'slippage-too-high' as const : undefined,
+  };
+}

@@ -97,7 +97,7 @@ describe('native MAX amount', () => {
       mode: 'routefi',
       tokenIn: bnb,
       tokenOut: token,
-      quoteResult: {
+      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
         sourceId: 'routefi',
         requestKey: 'quote',
         routeLabel: 'route',

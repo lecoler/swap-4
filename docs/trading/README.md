@@ -12,7 +12,7 @@
 | [Solana](solana/README.md) | Solana | 独立钱包、SDK、报价和交易体系 |
 
 核对依据：[chain-engine.ts](../../src/ecosystems/evm/domains/unified/core/chain-engine.ts)、
-[默认报价源注册](../../src/ecosystems/evm/domains/quotes/default-quote-source-registry.ts)、
+[默认报价源注册](../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry.ts)、
 [链 Profile](../../src/ecosystems/evm/config/profiles/)。
 代码中的 EVM `legacy` 分类仍包含不同具体模式，不能机械地把所有 legacy 模式解释成同一个 RouteFi 协议。
 

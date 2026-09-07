@@ -1,10 +1,8 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
 import type { Address, Token } from '../../../domains/trading/types';
 import type { SwapAllowanceContext } from '../../../domains/wallet/swap-allowance-snapshot';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
 
 function isAddress(value: string): value is Address {
@@ -12,20 +10,7 @@ function isAddress(value: string): value is Address {
 }
 
 export function quoteAllowanceSpender(quote: QuoteResult): Address | undefined {
-  if (quote.sourceId === 'unified-v7' && isUnifiedV7RawQuote(quote.raw)) {
-    return quote.raw.approvalSpender;
-  }
-  if (quote.sourceId === 'routefi') {
-    const raw = quote.raw as Partial<RouteFiOnchainRawQuote> | undefined;
-    const spender = raw?.config?.enabled ? raw.config.contracts.swapExecutor : undefined;
-    return spender && isAddress(spender) ? spender : undefined;
-  }
-
-  const raw = quote.raw as {
-    approvalSpender?: unknown;
-    contracts?: { contract?: unknown };
-  } | undefined;
-  const spender = raw?.approvalSpender ?? raw?.contracts?.contract;
+  const spender = quote.presentation?.approvalSpender;
   return typeof spender === 'string' && isAddress(spender) ? spender : undefined;
 }
 

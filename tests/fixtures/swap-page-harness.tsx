@@ -500,6 +500,15 @@ export function mockQuoteResult(context: QuoteRequestContext, requestKey = 'quot
   const config = getRouteFiOnchainConfig(context.chainId);
   return {
     sourceId: unifiedTestMode ? 'unified-v7' : 'routefi',
+    presentation: {
+      accountSimulation: !unifiedTestMode && config.enabled ? config.accountSimulation : undefined,
+      market: context.internalAggregatorIntent ? 'internal' : 'ordinary',
+      executionKind: 'onchain',
+      revision: 'page-fixture',
+      approvalSpender: unifiedTestMode ? BSC_UNIFIED_V7_PROFILE.executor
+        : config.enabled ? config.contracts.swapExecutor : undefined,
+      slippageOutputBasis: !unifiedTestMode && context.quoteSide === 'exactIn' ? rawQuote.amountOut.toString() : undefined,
+    },
     requestKey,
     inputAmount: preview.requiredAmountIn ?? preview.maxAmountIn,
     outputAmount: preview.expectedAmountOut ?? preview.requestedAmountOut,

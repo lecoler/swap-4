@@ -1,3 +1,4 @@
+import { describeRouteFiTrade } from '../routefi/onchain/trade-presentation';
 import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
@@ -21,7 +22,7 @@ import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, 
 import { decimalToUnits } from '../../../../shared/amount';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
-import { QuoteUnsupportedError, toRouteFiQuoteSide } from './quote-source';
+import { QuoteUnsupportedError, toPreviewQuoteSide } from './quote-source';
 import { computeExactInputAmountOutMin } from './exact-input-min-receive';
 import {
   buildRouteFiBestRefreshAmountKey,
@@ -326,6 +327,7 @@ export function buildRouteFiQuoteResultFromRaw(input: {
   };
   return {
     sourceId: 'routefi',
+    presentation: describeRouteFiTrade(raw),
     requestKey: input.requestKey,
     inputAmount: exactOutputCompatibility
       ? input.quote.maxAmountIn.toString()
@@ -358,7 +360,7 @@ function buildOnchainPreviewRequest(context: QuoteRequestContext, params: QuoteP
     chainId: context.chainId,
     tokenIn: params.tokenIn,
     tokenOut: params.tokenOut,
-    quoteSide: toRouteFiQuoteSide(context.quoteSide),
+    quoteSide: toPreviewQuoteSide(context.quoteSide),
     slippageBps: context.slippageBps,
     feeMode: toPreviewFeeMode(params.feeMode),
     feeConfigVersion: context.feeConfigVersion,

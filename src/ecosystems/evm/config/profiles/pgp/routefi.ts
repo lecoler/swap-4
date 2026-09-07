@@ -8,6 +8,7 @@ import {
 
 export const PGP_ROUTEFI_PROFILE = {
   chainId: PGP_CHAIN_ID,
+  accountSimulation: 'exact-input-net-output',
   contracts: {
     quoteEngine: PGP_ROUTEFI_QUOTE_ENGINE_ADDRESS,
     swapExecutor: PGP_ROUTEFI_SWAP_EXECUTOR_ADDRESS,

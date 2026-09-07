@@ -11,7 +11,7 @@
 | Solana | [trading/solana](trading/solana/README.md)：独立报价、钱包与交易流程 |
 | 流动性 | [liquidity/README.md](liquidity/README.md)：V2/V3 功能，与 Swap 引擎迁移分开 |
 | 架构 | [代码入口](architecture/frontend-map.md)、[依赖与加载边界](architecture/runtime-boundary.md) |
-| 当前设计计划 | [EVM UI 与交易模式分离](plans/evm-trading-ui-separation.md)：设计原则与审查建议已确认，尚未开始实施 |
+| EVM 模式扩展 | [交易模式与公共 UI 契约](trading/evm-trade-mode-contract.md)：注册、公共流程、税率与加载边界 |
 | 开发维护 | [development/README.md](development/README.md)：性能、兼容、接链、RPC 与交付 |
 | 静态数据 | [backend/README.md](backend/README.md)：列表、榜单、公告及发布契约 |
 | 安全 | [security/contract-boundaries.md](security/contract-boundaries.md)：长期风险边界 |

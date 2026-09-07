@@ -329,7 +329,7 @@ describe('handler prices', () => {
     await expect(getHandlerTokenPrices({
       chainId: 42161,
       tokens: [arbitrumToken],
-      quoteResult: { sourceId: 'routefi', requestKey: 'unrelated-non-native-input' } as QuoteResult,
+      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: 'unrelated-non-native-input' } as QuoteResult,
       client: { call },
     })).resolves.toEqual({
       [arbitrumToken.address.toLowerCase()]: 0.75,
@@ -475,7 +475,7 @@ describe('handler prices', () => {
     expect(buildHandlerPriceContextKey(8453)).toBe(
       'base-handler-v3-scientific-price:0xfe9a402b9684f0b1899ccc47c9a064b2d09cefd1',
     );
-    expect(buildHandlerPriceContextKey(8453, {
+    expect(buildHandlerPriceContextKey(8453, { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
       sourceId: 'routefi',
       requestKey: 'unrelated-user-route',
     } as QuoteResult)).toBe(
@@ -508,13 +508,13 @@ describe('handler prices', () => {
       getHandlerTokenPrices({
         chainId: 8453,
         tokens: [baseToken],
-        quoteResult: { sourceId: 'routefi', requestKey: 'route-a' } as QuoteResult,
+        quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: 'route-a' } as QuoteResult,
         client: { call },
       }),
       getHandlerTokenPrices({
         chainId: 8453,
         tokens: [baseToken],
-        quoteResult: { sourceId: 'routefi', requestKey: 'route-b' } as QuoteResult,
+        quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: 'route-b' } as QuoteResult,
         client: { call },
       }),
     ]);

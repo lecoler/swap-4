@@ -5,7 +5,7 @@ export const execution: TradeExecutionAdapter = {
     const { buildV2ChildFinalQuote } = await import('./v2-child-final-quote');
     return buildV2ChildFinalQuote({
       ...input,
-      publicClient: input.routeFiPublicClient,
+      publicClient: input.publicClient,
     });
   },
 };

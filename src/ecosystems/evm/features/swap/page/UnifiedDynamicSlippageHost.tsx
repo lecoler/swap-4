@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useTradeSimulation, useTradeSimulationExpiry } from './use-trade-simulation';
+import { useEffect, useMemo, useRef } from 'preact/hooks';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Address, Token } from '../../../domains/trading/types';
 import {
@@ -45,20 +46,7 @@ export function UnifiedDynamicSlippageHost(props: {
     resolutionKey: string;
   }) => void;
 }) {
-  const [freshnessRevision, setFreshnessRevision] = useState(0);
-  useEffect(() => {
-    const deadline = props.state.status === 'ready'
-      ? props.state.snapshot.expiresAt
-      : props.state.status === 'unavailable' || props.state.status === 'blocked'
-        ? props.state.retryAt
-        : undefined;
-    if (!deadline) return undefined;
-    const timeout = window.setTimeout(
-      () => setFreshnessRevision((revision) => revision + 1),
-      Math.max(0, deadline - Date.now() + 1),
-    );
-    return () => window.clearTimeout(timeout);
-  }, [props.state]);
+  const freshnessRevision = useTradeSimulationExpiry(props.state);
   const lastQuotedScopeRef = useRef('');
   if (props.quote) lastQuotedScopeRef.current = props.scopeKey;
   const currentAllowanceSnapshot = props.allowanceSnapshot
@@ -128,49 +116,18 @@ export function UnifiedDynamicSlippageHost(props: {
     && resolution.status === 'pending'
     ? effectiveRequest.identity
     : '';
-  const backgroundMeasurementRef = useRef({
+  useTradeSimulation({
+    identity: backgroundMeasurementIdentity,
     request: effectiveRequest,
     lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
+    retryMs: UNIFIED_DYNAMIC_RETRY_MS,
+    simulate: async (request) => {
+      const { simulateUnifiedDynamicSlippage } = await import('../../../domains/unified/versions/single-plan-v7/dynamic-slippage-simulation');
+      return simulateUnifiedDynamicSlippage(request);
+    },
+    stabilize: stabilizeUnifiedDynamicSlippageOutcome,
     onState: props.onState,
   });
-  backgroundMeasurementRef.current = {
-    request: effectiveRequest,
-    lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
-    onState: props.onState,
-  };
-  useEffect(() => {
-    const background = backgroundMeasurementRef.current;
-    if (!backgroundMeasurementIdentity || !background.request) return undefined;
-    const { request: backgroundRequest, lastKnownGood, onState } = background;
-    let cancelled = false;
-    onState({
-      status: 'simulating',
-      identity: backgroundRequest.identity,
-      startedAt: Date.now(),
-      lastKnownGood,
-    });
-    void import('../../../domains/unified/versions/single-plan-v7/dynamic-slippage-simulation')
-      .then(({ simulateUnifiedDynamicSlippage }) => simulateUnifiedDynamicSlippage(backgroundRequest))
-      .then((outcome) => {
-        if (cancelled) return;
-        const retainedOutcome = outcome.status === 'unavailable' && lastKnownGood
-            ? { ...outcome, lastKnownGood }
-            : outcome;
-        onState(stabilizeUnifiedDynamicSlippageOutcome(lastKnownGood, retainedOutcome));
-      })
-      .catch(() => {
-        if (cancelled) return;
-        onState({
-          status: 'unavailable',
-          identity: backgroundRequest.identity,
-          retryAt: Date.now() + UNIFIED_DYNAMIC_RETRY_MS,
-          lastKnownGood,
-        });
-      });
-    return () => {
-      cancelled = true;
-    };
-  }, [backgroundMeasurementIdentity]);
   const lastEmissionRef = useRef('');
   useEffect(() => {
     // Unified 保护值变化会触发同一路线重新询价。报价对象在新 plan 写入前会

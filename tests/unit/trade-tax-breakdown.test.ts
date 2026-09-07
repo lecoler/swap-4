@@ -3,11 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   buildTaxBreakdownView,
   resolveAutomaticTaxSource,
-  resolveUnifiedTaxEvidenceSlippageBps,
-  resolveUnifiedTotalTaxBps,
-} from '../../src/ecosystems/evm/components/unified-tax-breakdown';
+  resolveTotalTaxBps,
+} from '../../src/ecosystems/evm/components/trade-tax-breakdown';
 
-describe('Unified tax breakdown view model', () => {
+describe('Shared tax breakdown view model', () => {
   it('identifies the effective automatic-tax evidence source for capsule coloring', () => {
     expect(resolveAutomaticTaxSource({
       autoActive: true,
@@ -27,52 +26,19 @@ describe('Unified tax breakdown view model', () => {
       .toBe('manual');
   });
 
-  it('resolves display tax evidence independently from the automatic-slippage preference', () => {
-    expect(resolveUnifiedTaxEvidenceSlippageBps({
-      legacySlippageBps: 500,
-      accountOutput: {
-        status: 'ready',
-        snapshot: { identity: 'account', marketBufferBps: 100, accountAutoSlippageBps: 801 },
-      },
-    })).toBe(801);
-    expect(resolveUnifiedTaxEvidenceSlippageBps({
-      legacySlippageBps: 375,
-      legacyAvailable: true,
-    })).toBe(375);
-    expect(resolveUnifiedTaxEvidenceSlippageBps({
-      legacySlippageBps: 500,
-      legacyAvailable: true,
-    })).toBe(500);
-    expect(resolveUnifiedTaxEvidenceSlippageBps({
-      legacySlippageBps: 300,
-      accountOutput: {
-        status: 'ready',
-        snapshot: { identity: 'manual-account', marketBufferBps: 100, accountAutoSlippageBps: 801 },
-      },
-    })).toBe(801);
-    expect(resolveUnifiedTaxEvidenceSlippageBps({
-      legacySlippageBps: 500,
-    })).toBeUndefined();
-  });
-
-  it.each([
-    [801, 701],
-    [375, 275],
-  ] as const)('removes the shared market buffer from automatic slippage %s', (slippageBps, expected) => {
-    expect(resolveUnifiedTotalTaxBps(slippageBps)).toBe(expected);
-  });
-
-  it('does not present an unavailable automatic value as total tax', () => {
-    expect(resolveUnifiedTotalTaxBps(undefined)).toBeUndefined();
-  });
-
-  it('clamps an automatic value below the market buffer to zero', () => {
-    expect(resolveUnifiedTotalTaxBps(75)).toBe(0);
+  it('uses raw tax evidence without reading or reversing final slippage', () => {
+    expect(resolveTotalTaxBps({ accountOutput: { status: 'ready', snapshot: {
+      identity: 'account', dynamicDeductionBps: 701, marketBufferBps: 100, accountAutoSlippageBps: 999,
+    } } })).toBe(701);
+    expect(resolveTotalTaxBps({ baseEvidence: { bps: 0, source: 'path-simulation' } })).toBe(0);
+    expect(resolveTotalTaxBps({ baseEvidence: { bps: 375, source: 'internal' } })).toBe(375);
+    expect(resolveTotalTaxBps({ baseEvidence: { bps: 375, source: 'third-party' } })).toBeUndefined();
+    expect(resolveTotalTaxBps({})).toBeUndefined();
   });
 
   it('keeps path, additional, GoPlus and transfer evidence independent', () => {
     expect(buildTaxBreakdownView({
-      taxEvidenceSlippageBps: 800,
+      totalTaxBps: 700,
       pathTaxBps: 700,
       additionalTokenTaxBps: 0,
       tokenInGoPlus: { buyTaxBps: 100, sellTaxBps: 300 },

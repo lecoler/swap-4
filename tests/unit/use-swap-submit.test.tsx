@@ -55,7 +55,7 @@ function readyRouteFiInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwap
     currentQuoteKey: quoteKey,
     executablePreviewKey: quoteKey,
     preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
-    quoteResult: { sourceId: 'routefi', requestKey: quoteKey },
+    quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: quoteKey },
     setError: vi.fn(),
     setStatus: vi.fn(),
     requestExecutableQuoteRefresh: vi.fn(),
@@ -108,7 +108,7 @@ function TaxWaitHarness() {
     wallet: {} as UseSwapSubmitInput['wallet'],
     preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
     requestExecutableQuoteRefresh: vi.fn(),
-    quoteResult: { sourceId: 'routefi', requestKey: quoteKey },
+    quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: quoteKey },
     isPreviewFresh: true,
     setStatus: vi.fn(),
     setError: vi.fn(),
@@ -141,7 +141,7 @@ describe('useSwapSubmit', () => {
 
     fireEvent.click(screen.getByText('preload'));
 
-    await waitFor(() => expect(preloadSwapSubmitDependenciesMock).toHaveBeenCalledWith('standard'));
+    await waitFor(() => expect(preloadSwapSubmitDependenciesMock).toHaveBeenCalledWith('fourmeme'));
   });
 
   it('synchronously blocks duplicate RouteFi submits and releases the lock in finally', async () => {
@@ -214,7 +214,7 @@ describe('useSwapSubmit', () => {
       input.currentQuoteKey = expectedQuoteKey ?? '';
       input.executablePreviewKey = expectedQuoteKey ?? '';
       input.preview = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' };
-      input.quoteResult = { sourceId: 'routefi', requestKey: expectedQuoteKey } as UseSwapSubmitInput['quoteResult'];
+      input.quoteResult = { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: expectedQuoteKey } as UseSwapSubmitInput['quoteResult'];
     });
     const input = {
       activeSwapMode: 'routefi',
@@ -281,7 +281,7 @@ describe('useSwapSubmit', () => {
         input.currentQuoteKey = expectedQuoteKey ?? '';
         input.executablePreviewKey = expectedQuoteKey ?? '';
         input.preview = { previewQuoteId: 'refreshed', quoteSide: 'EXACT_INPUT' };
-        input.quoteResult = {
+        input.quoteResult = { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
           sourceId: 'routefi',
           requestKey: expectedQuoteKey,
         } as UseSwapSubmitInput['quoteResult'];
@@ -327,7 +327,7 @@ describe('useSwapSubmit', () => {
       input.currentQuoteKey = expectedQuoteKey ?? '';
       input.executablePreviewKey = expectedQuoteKey ?? '';
       input.preview = { previewQuoteId: 'refreshed', quoteSide: 'EXACT_INPUT' };
-      input.quoteResult = {
+      input.quoteResult = { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
         sourceId: 'routefi',
         requestKey: expectedQuoteKey,
       } as UseSwapSubmitInput['quoteResult'];
@@ -522,7 +522,7 @@ describe('useSwapSubmit', () => {
       executablePreviewKey: quoteKey,
       currentHandlerTaxDetails: trustedTax,
       preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
-      quoteResult: { sourceId: 'routefi', requestKey: quoteKey },
+      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: quoteKey },
       isPreviewFresh: false,
       setStatus: vi.fn(),
       setError: vi.fn(),
@@ -561,7 +561,7 @@ describe('useSwapSubmit', () => {
       executablePreviewKey: fallbackQuoteKey,
       currentHandlerTaxDetails: unavailableTax,
       preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
-      quoteResult: { sourceId: 'routefi', requestKey: fallbackQuoteKey },
+      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: fallbackQuoteKey },
       setStatus: vi.fn(),
       setError: vi.fn(),
       requestExecutableQuoteRefresh: vi.fn(),
@@ -603,7 +603,7 @@ describe('useSwapSubmit', () => {
       executablePreviewKey: previousQuoteKey,
       currentHandlerTaxDetails: previousTax,
       preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
-      quoteResult: { sourceId: 'routefi', requestKey: previousQuoteKey },
+      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: previousQuoteKey },
       setStatus: vi.fn(),
       setError: vi.fn(),
       requestExecutableQuoteRefresh,
@@ -615,7 +615,7 @@ describe('useSwapSubmit', () => {
     requestExecutableQuoteRefresh.mockImplementation((expectedQuoteKey?: string) => {
       input.currentQuoteKey = expectedQuoteKey ?? '';
       input.executablePreviewKey = expectedQuoteKey ?? '';
-      input.quoteResult = { sourceId: 'routefi', requestKey: expectedQuoteKey } as UseSwapSubmitInput['quoteResult'];
+      input.quoteResult = { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: expectedQuoteKey } as UseSwapSubmitInput['quoteResult'];
     });
 
     await expect(prepareHandlerTaxSubmit(() => input)).resolves.toBe(true);

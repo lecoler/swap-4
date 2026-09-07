@@ -85,7 +85,7 @@ function createQuote(quoteSide: 'exactIn' | 'exactOut' = 'exactIn'): QuoteResult
     executionPlan,
     config: { chainId: 56 },
   } as unknown as UnifiedV7RawQuote;
-  return {
+  return { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
     sourceId: 'unified-v7',
     requestKey: 'quote-key',
     inputAmount: '100',

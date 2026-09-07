@@ -64,6 +64,8 @@ export interface EvmTokenProfile<TChainId extends number = number> {
 }
 
 export interface EvmRouteFiProfile<TChainId extends number = number> {
+  /** 已核对当前 Executor 的 Exact Input 返回值为接收账户净到账。 */
+  readonly accountSimulation?: 'exact-input-net-output';
   readonly chainId: TChainId;
   readonly contracts: {
     readonly quoteEngine: `0x${string}`;

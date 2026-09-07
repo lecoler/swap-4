@@ -1,8 +1,9 @@
+import { describeUnifiedTrade } from '../../src/ecosystems/evm/domains/unified/core/trade-presentation';
 import { render, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
-  useUnifiedTransferTaxes,
-} from '../../src/ecosystems/evm/components/use-unified-transfer-taxes';
+  useTradeTransferTaxes,
+} from '../../src/ecosystems/evm/components/use-trade-transfer-taxes';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 
@@ -59,11 +60,11 @@ function Harness(props: {
   raw: UnifiedV7RawQuote;
   tokenOut: Token;
 }) {
-  const state = useUnifiedTransferTaxes({
+  const state = useTradeTransferTaxes({
     enabled: props.enabled,
     chainId: 56,
     account: props.account,
-    raw: props.raw,
+    presentation: describeUnifiedTrade(props.raw),
     tokenIn: tokenA,
     tokenOut: props.tokenOut,
   });

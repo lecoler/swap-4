@@ -38,6 +38,8 @@ const loadSwapActions = () => swapActionsPromise ??= import('./SwapActions').the
 );
 
 export interface SwapPanelProps {
+  sourceId?: import('../../../domains/quotes/quote-source').QuoteSourceId;
+  submitAction?: ComponentChildren;
   chainId: number;
   tokenIn?: Token;
   tokenOut?: Token;
@@ -110,7 +112,7 @@ export function SwapPanel(props: SwapPanelProps) {
     props.walletConnected !== false || priceImpactRiskCardVisible,
     loadSwapActions,
   );
-  const submitAction = props.walletConnected === false ? (
+  const submitAction = props.submitAction ?? (props.walletConnected === false ? (
     <ConnectWalletButton
       presentation="swap"
       label={t('Please connect wallet first')}
@@ -131,7 +133,7 @@ export function SwapPanel(props: SwapPanelProps) {
     >
       {t('Preparing trade')}
     </Button>
-  );
+  ));
 
   return (
     <SwapPanelView

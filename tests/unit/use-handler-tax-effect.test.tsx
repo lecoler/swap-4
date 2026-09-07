@@ -57,7 +57,7 @@ function HandlerTaxHarness(props: {
   const inputAmount = props.inputAmount ?? '1000000000000000000';
   const planHash = props.planHash ?? `0x${'a'.repeat(64)}`;
   const quoteResult = useMemo<QuoteResult>(
-    () => ({
+    () => ({ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
       sourceId: 'routefi',
       requestKey,
       inputAmount,

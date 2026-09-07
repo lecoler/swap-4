@@ -8,7 +8,7 @@
 
 - 链级地址、Gas、RPC、Handler、Liquidity：[config/profiles](../../../src/ecosystems/evm/config/profiles/)。
 - 询价与固定 Route：[routefi/onchain](../../../src/ecosystems/evm/domains/routefi/onchain/)。
-- source 注册：[domains/quotes](../../../src/ecosystems/evm/domains/quotes/)。
+- source 注册：[modes](../../../src/ecosystems/evm/features/swap/modes/)，领域契约位于 [domains/quotes](../../../src/ecosystems/evm/domains/quotes/)。
 - 页面/提交/刷新入口：[前端复用索引](../../architecture/frontend-map.md)。
 - 显示字段与协议解释：[路线展示](route-display.md)。
 - 跨体系约束：[交易共用规则](../common-rules.md)；本文只补充 RouteFi 特有行为。
@@ -30,7 +30,9 @@
 - 同一个 Handler 结果部分阶段失败，不抹除已完成的当前方向证据；缺失值不伪造为零。纯 common/common 直接使用既有零税结果，不新增测税。
 - 手动滑点不额外引入无关测税门禁；Exact Output 兼容需要已有 selection 测税结果时，等待同一进行中任务以确定语义，不另起一轮。
 - account-aware protection 只约束 swap intent，不把独立 reset/approve 当成需要账户输出模拟的交易。
-- BSC Unified 的 Simulator/动态税状态与本路径完全分离。
+- Ethereum、Base、Arbitrum、PGP、X Layer、Robinhood 的 Profile 启用 `exact-input-net-output` 账户模拟能力。只在 Exact Input、同链钱包、有效当前报价、足额余额与授权条件下发起；手动模式也可只读更新展示，不改变手动滑点。
+- 模拟使用固定 Route 的 Executor 返回到账额；部署或 ABI 变化时必须重新核对其与接收余额增量的语义。Exact Output 继续既有 Handler 补偿，不直接套用 Exact Input 账户模拟。
+- BSC Unified 的 Simulator 调用与请求身份独立；公共生命周期和滑点策略见 [模式契约](../evm-trade-mode-contract.md)。
 
 ## 接入共用提交流程
 

@@ -143,7 +143,7 @@ describe('RouteFiOnchainQuoteSource', () => {
         ],
       }),
     );
-    expect(result).toMatchObject({
+    expect(result).toMatchObject({ presentation: { market: 'ordinary', executionKind: 'onchain', revision: expect.any(String) },
       sourceId: 'routefi',
       requestKey: 'k1',
       inputAmount: '1000000000000000000',

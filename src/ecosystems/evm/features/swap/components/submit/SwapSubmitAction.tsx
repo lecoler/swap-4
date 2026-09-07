@@ -44,7 +44,7 @@ function severePriceImpactSubmitLabel(priceImpactBps: number | undefined): strin
   return t('Price impact is as high as {{impact}}, trade with caution.', { impact });
 }
 
-export function SwapSubmitAction(props: {
+export interface SwapSubmitActionProps {
   input: Omit<SwapActionInput, 'text'> & { submitText?: string };
   priceImpactBps?: number;
   preserveSubmitTextOnWarning?: boolean;
@@ -56,7 +56,9 @@ export function SwapSubmitAction(props: {
   tokenSymbol: string;
   onResetApproval: () => void;
   onApprove: () => void;
-}) {
+}
+
+export function SwapSubmitAction(props: SwapSubmitActionProps) {
   if (props.input.walletConnected === 0) {
     return <BlockedSwapButton label={t('Network mismatch')} warning={false} />;
   }

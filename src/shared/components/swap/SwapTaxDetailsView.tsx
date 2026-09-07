@@ -65,12 +65,12 @@ function TaxPills(props: {
   );
 }
 
-function UnifiedTokenTaxPills(props: { view: TokenTaxPillsView }) {
+function TokenTaxPills(props: { view: TokenTaxPillsView }) {
   const showTransfer = props.view.transferTaxBps !== undefined
     || props.view.transferLoading
     || props.view.transferUnavailable;
   return (
-    <span class="tax-pill-row unified-token-tax-pills">
+    <span class="tax-pill-row trade-token-tax-pills">
       {props.view.buyTaxBps !== undefined ? (
         <TaxPill kind="buy" label={t('Buy')} value={formatPercentFromBps(props.view.buyTaxBps)} />
       ) : null}
@@ -127,12 +127,12 @@ function AdditionalTokenTaxLabel() {
   );
 }
 
-function UnifiedTotalTaxLabel(props: { tokenInSymbol: string; tokenOutSymbol: string }) {
+function TotalTaxLabel(props: { tokenInSymbol: string; tokenOutSymbol: string }) {
   return (
     <span class="detail-label-with-help">
       <span>{t('Total tax')}</span>
       <Tooltip
-        className="unified-total-tax-help"
+        className="trade-total-tax-help"
         label={t('Total tax info')}
         content={`${props.tokenInSymbol} → ${props.tokenOutSymbol} ${t('Tax required for this path trade')}`}
       >
@@ -142,12 +142,12 @@ function UnifiedTotalTaxLabel(props: { tokenInSymbol: string; tokenOutSymbol: st
   );
 }
 
-function UnifiedPathTaxLabel(props: { path: string }) {
+function PathTaxLabel(props: { path: string }) {
   return (
     <span class="detail-label-with-help">
       <span>{props.path}</span>
       <Tooltip
-        className="unified-path-tax-help"
+        className="trade-path-tax-help"
         label={`${props.path} ${t('Basic path tax info')}`}
         content={t(
           "{{path}} This path's base transaction tax.\nCalculated through a simulated trade and provided for reference only.",
@@ -160,12 +160,12 @@ function UnifiedPathTaxLabel(props: { path: string }) {
   );
 }
 
-function unifiedTaxSourceColorClass(source: AutomaticTaxSource): string {
+function taxSourceColorClass(source: AutomaticTaxSource): string {
   if (source === 'account-simulation') return 'tax-pill tax-pill-buy';
-  if (source === 'path-simulation') return 'tax-pill unified-tax-source-simulator';
+  if (source === 'path-simulation') return 'tax-pill trade-tax-source-simulator';
   if (source === 'third-party') return 'tax-pill tax-pill-transfer';
   if (source === 'failed') return 'tax-pill tax-pill-sell';
-  return 'tax-pill unified-tax-source-manual';
+  return 'tax-pill trade-tax-source-manual';
 }
 
 export function SwapTaxDetailsView(props: SwapTaxDetailsViewProps) {
@@ -182,14 +182,14 @@ export function SwapTaxDetailsView(props: SwapTaxDetailsViewProps) {
         ) : null}
         {totalTaxVisible ? (
           <>
-            <div class="detail-row unified-tax-total-row">
-              <UnifiedTotalTaxLabel
+            <div class="detail-row trade-tax-total-row">
+              <TotalTaxLabel
                 tokenInSymbol={tokenInSymbol ?? 'A'}
                 tokenOutSymbol={tokenOutSymbol ?? 'B'}
               />
-              <strong class="detail-value unified-tax-total-value">
+              <strong class="detail-value trade-tax-total-value">
                 <span
-                  class={`unified-tax-number unified-tax-source-pill ${unifiedTaxSourceColorClass(source)}`}
+                  class={`trade-tax-number trade-tax-source-pill ${taxSourceColorClass(source)}`}
                   data-tax-source={source}
                 >
                   {breakdown.totalTaxBps !== undefined
@@ -197,9 +197,9 @@ export function SwapTaxDetailsView(props: SwapTaxDetailsViewProps) {
                     : '--'}
                 </span>
                 <button
-                  class={`unified-tax-toggle${taxBreakdownExpanded ? ' expanded' : ''}`}
+                  class={`trade-tax-toggle${taxBreakdownExpanded ? ' expanded' : ''}`}
                   type="button"
-                  aria-controls="unified-tax-breakdown"
+                  aria-controls="trade-tax-breakdown"
                   aria-expanded={taxBreakdownExpanded}
                   aria-label={taxBreakdownExpanded ? t('Collapse tax details') : t('Expand tax details')}
                   onClick={onToggle}
@@ -209,15 +209,15 @@ export function SwapTaxDetailsView(props: SwapTaxDetailsViewProps) {
               </strong>
             </div>
             <div
-              class={`unified-tax-breakdown${taxBreakdownExpanded ? ' expanded' : ''}`}
-              id="unified-tax-breakdown"
+              class={`trade-tax-breakdown${taxBreakdownExpanded ? ' expanded' : ''}`}
+              id="trade-tax-breakdown"
               aria-hidden={!taxBreakdownExpanded}
               inert={!taxBreakdownExpanded}
             >
-              <div class="unified-tax-breakdown-inner">
+              <div class="trade-tax-breakdown-inner">
                 <div class="detail-row">
-                  <UnifiedPathTaxLabel path={pathLabel} />
-                  <strong class="unified-tax-number">
+                  <PathTaxLabel path={pathLabel} />
+                  <strong class="trade-tax-number">
                     {breakdown.pathTaxBps !== undefined
                       ? formatPercentFromBps(breakdown.pathTaxBps)
                       : taxLoading
@@ -227,7 +227,7 @@ export function SwapTaxDetailsView(props: SwapTaxDetailsViewProps) {
                 </div>
                 <div class="detail-row">
                   <AdditionalTokenTaxLabel />
-                  <strong class="detail-value additional-token-tax-value unified-tax-number">
+                  <strong class="detail-value additional-token-tax-value trade-tax-number">
                     {breakdown.additionalTokenTaxBps !== undefined
                       ? formatPercentFromBps(breakdown.additionalTokenTaxBps)
                       : additionalTokenTaxLoading
@@ -236,18 +236,18 @@ export function SwapTaxDetailsView(props: SwapTaxDetailsViewProps) {
                   </strong>
                 </div>
                 {hasTokenTaxPills(breakdown.tokenIn) ? (
-                  <div class="detail-row unified-token-tax-row">
+                  <div class="detail-row trade-token-tax-row">
                     <span>{tokenInSymbol ?? 'A'}</span>
                     <strong class="detail-value handler-tax-value">
-                      <UnifiedTokenTaxPills view={breakdown.tokenIn} />
+                      <TokenTaxPills view={breakdown.tokenIn} />
                     </strong>
                   </div>
                 ) : null}
                 {hasTokenTaxPills(breakdown.tokenOut) ? (
-                  <div class="detail-row unified-token-tax-row">
+                  <div class="detail-row trade-token-tax-row">
                     <span>{tokenOutSymbol ?? 'B'}</span>
                     <strong class="detail-value handler-tax-value">
-                      <UnifiedTokenTaxPills view={breakdown.tokenOut} />
+                      <TokenTaxPills view={breakdown.tokenOut} />
                     </strong>
                   </div>
                 ) : null}

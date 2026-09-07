@@ -5,7 +5,7 @@ export const execution: TradeExecutionAdapter = {
     const { buildRouteFiOnchainFinalQuote } = await import('./final-quote');
     return buildRouteFiOnchainFinalQuote({
       ...input,
-      publicClient: input.routeFiPublicClient,
+      publicClient: input.publicClient,
     });
   },
 };

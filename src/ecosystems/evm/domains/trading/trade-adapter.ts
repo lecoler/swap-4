@@ -12,11 +12,23 @@ export interface BuildTradeInput {
   account: `0x${string}`;
   recipient?: `0x${string}`;
   baseSlippageBps?: number;
-  routeFiPublicClient?: AllowanceReadClient;
+  publicClient?: AllowanceReadClient;
   allowanceMode?: 'refresh-if-needed' | 'cache-only' | 'force';
   approvalMode: SwapApprovalMode;
 }
 
 export interface TradeExecutionAdapter {
   buildFinalQuote(input: BuildTradeInput): Promise<FinalQuote>;
+}
+
+/** 引擎在产出报价时提供此契约，展示和授权层无需理解原始协议字段。 */
+export interface TradePresentation {
+  accountSimulation?: 'exact-input-net-output';
+  executionKind?: 'onchain' | 'router' | 'wrap';
+  market: 'ordinary' | 'internal' | 'wrap';
+  revision: string;
+  approvalSpender?: `0x${string}`;
+  /** 仅未补偿 Exact Input 使用，补偿 Exact Output 不提供此字段。 */
+  slippageOutputBasis?: string;
+  probeTransferTax?: (token: Token, account: `0x${string}`) => Promise<number | undefined>;
 }

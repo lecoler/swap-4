@@ -67,7 +67,7 @@ describe('quote polling', () => {
   });
 
   it('requests the selected source from the registry', async () => {
-    const quote = vi.fn().mockResolvedValue({ sourceId: 'routefi', requestKey: 'k1', routeTokens: [], raw: null });
+    const quote = vi.fn().mockResolvedValue({ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: 'k1', routeTokens: [], raw: null });
     const source: QuoteSource = {
       id: 'routefi',
       name: 'RouteFi',

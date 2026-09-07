@@ -16,6 +16,7 @@ export function getRouteFiOnchainConfig(chainId: number): RouteFiOnchainConfig {
     chainName: core.descriptor.name,
     nativeCurrency: core.nativeCurrency,
     contracts: profile.contracts,
+    accountSimulation: profile.accountSimulation,
     defaultSlippageBps: profile.defaultSlippageBps,
     defaultDeadlineSeconds: profile.defaultDeadlineSeconds,
     venueMetadata: profile.venueMetadata,

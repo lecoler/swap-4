@@ -1,6 +1,6 @@
 # 当前项目上下文
 
-核对日期：2026-09-06。
+核对日期：2026-09-07。
 这是仓库状态，不是线上实时监控。后续先以实际 Git 状态核对。
 
 ## 项目与引擎
@@ -19,6 +19,7 @@
 - App → 当前生态 → 当前链 Profile → 当前路由的按需加载；重 SDK、ABI、弹窗和非核心内容延迟加载。
 - EVM 金额管理、报价请求、刷新协调、readiness、价格刷新已拆开；页面仍做展示编排，不是已彻底重写的状态机。
 - 提交使用现有 SubmitAttempt、allowance snapshot、FinalQuote 和单一 CTA。
+- EVM 普通/内盘详情复用公共模板，模式按钮、准备及最终执行通过原有报价注册器接入；税率证据、自动滑点和只读任务生命周期共用，见 [模式契约](trading/evm-trade-mode-contract.md)。
 - Solana 报价生命周期、shared lazy loader、单一弹层状态和通用显示组件已有入口。
 - 静态列表/榜单/公告只从内存、IndexedDB 与网络读取；已完成的 localStorage 数据搬迁已移除。退休 key 由既有白名单清理，损坏的 IndexedDB 缓存失效后回源。
 - 榜单说明与公告正文按有效字段识别：当前语言 → 英文 → 普通文本 → 空值；`schemaVersion` 不再选择文本解析分支。资源 `version/hash` 校验与 IndexedDB 自身格式校验继续保留。

@@ -6,6 +6,10 @@ import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/d
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { runSwapSubmit, type UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
 import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
+import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/page/quote-registry-runtime';
+import { runOnchainSubmitRuntime } from '../../src/ecosystems/evm/features/swap/page/swap-onchain-submit-runtime';
+import { registerTradeMode } from '../../src/ecosystems/evm/features/swap/modes/register-trade-mode';
+import { SwapSubmitAction } from '../../src/ecosystems/evm/features/swap/components/submit/SwapSubmitAction';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const buildFinalQuoteForSourceMock = vi.hoisted(() => vi.fn());
@@ -22,7 +26,6 @@ const resolveConfirmedTradeExecutionPriceMock = vi.hoisted(() => vi.fn());
 vi.mock('../../src/ecosystems/evm/domains/quotes/quote-polling', () => ({
   requestQuoteFromRegistry: requestQuoteFromRegistryMock,
 }));
-vi.mock('../../src/ecosystems/evm/features/swap/page/quote-registry-runtime', () => ({ getSwapQuoteRegistry: () => ({}) }));
 vi.mock('../../src/ecosystems/evm/features/swap/page/swap-final-quote-runtime', () => ({
   buildFinalQuoteForSource: buildFinalQuoteForSourceMock,
 }));
@@ -134,7 +137,7 @@ function approvalMetadata(
 }
 
 function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
-  return {
+  return { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture', approvalSpender: swapTx.to },
     sourceId: 'routefi',
     requestKey: key,
     inputAmount: '1',
@@ -151,7 +154,7 @@ function routeFiQuote(key: string, preview: PreviewQuote): QuoteResult {
 }
 
 function unifiedV7Quote(key: string, preview: PreviewQuote): QuoteResult {
-  return {
+  return { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture', approvalSpender: swapTx.to },
     ...routeFiQuote(key, preview),
     sourceId: 'unified-v7',
     raw: { kind: 'unified-single-plan-v7' },
@@ -161,6 +164,7 @@ function unifiedV7Quote(key: string, preview: PreviewQuote): QuoteResult {
 function v2ChildQuote(key: string, preview: PreviewQuote): QuoteResult {
   return {
     sourceId: 'evm-v2-child',
+    presentation: { market: 'ordinary', executionKind: 'router', revision: 'fixture', approvalSpender: swapTx.to },
     requestKey: key,
     inputAmount: '1',
     outputAmount: '100',
@@ -261,6 +265,31 @@ describe('swap submit runtime RouteFi fast path', () => {
       if (quote.needApprove && waitForReceipt) await waitForReceipt(hash);
       return hash;
     });
+  });
+
+  it('dispatches a test-only external mode through common final preparation and the wallet boundary', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'external-preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
+    const quote: QuoteResult = { ...routeFiQuote(executableQuoteKey, preview), sourceId: 'external:fixture', raw: { opaque: true } };
+    const finalQuote: FinalQuote = { finalQuoteId: 'external-final', needApprove: false, swapTx };
+    const prepared = { ...swapTx, gas: '240000' };
+    const tracking = { namespace: 'external:fixture', findPendingApproval: () => undefined, save: vi.fn(), remove: vi.fn() };
+    const submit = vi.fn((dependencies: Parameters<typeof runOnchainSubmitRuntime>[0]) => runOnchainSubmitRuntime({ ...dependencies, tracking }));
+    const source = registerTradeMode({ id: 'external:fixture', name: 'Fixture', priority: 1, supports: () => true, quote: vi.fn() },
+      async () => ({ TradeButton: SwapSubmitAction, submit }));
+    const registry = getSwapQuoteRegistry();
+    const originalGet = registry.get.bind(registry);
+    const get = vi.spyOn(registry, 'get').mockImplementation((id) => id === source.id ? Promise.resolve(source) : originalGet(id));
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
+    prepareRouteFiTransactionMock.mockResolvedValueOnce(prepared);
+    submitSwapTxMock.mockResolvedValueOnce(`0x${'3'.repeat(64)}`);
+    try {
+      await runSwapSubmit(buildInput({ quoteResult: quote, preview }));
+      expect(submit).toHaveBeenCalledOnce();
+      expect(submitSwapTxMock).toHaveBeenCalledWith(wallet, { ...finalQuote, swapTx: prepared });
+      expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({ quote }));
+    } finally {
+      get.mockRestore();
+    }
   });
 
   it('does not quote or send when the same-context executable snapshot is missing', async () => {
@@ -1218,7 +1247,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       quoteSide: 'EXACT_INPUT',
       expectedAmountOut: '100',
     };
-    const quote: QuoteResult = {
+    const quote: QuoteResult = { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture', approvalSpender: swapTx.to },
       sourceId: 'unified-v7',
       requestKey: executableQuoteKey,
       inputAmount: '1',

@@ -11,11 +11,14 @@ vi.mock('../../src/ecosystems/evm/domains/unified/core/chain-engine', () => ({
 vi.mock('../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-config', () => ({
   loadBscInternalAggregatorProfile: async () => ({ enabled: false }),
 }));
-vi.mock('../../src/ecosystems/evm/domains/quotes/default-quote-source-registry', async () => {
+vi.mock('../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry', async (importOriginal) => {
   const { createQuoteSourceRegistry } = await import('../../src/ecosystems/evm/domains/quotes/quote-source-registry');
-  const { NativeWrapQuoteSource } = await import('../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-quote-source');
-  const { RouteFiOnchainQuoteSource } = await import('../../src/ecosystems/evm/domains/quotes/routefi-onchain-quote-source');
-  return { createDefaultQuoteSourceRegistry: () => createQuoteSourceRegistry([
-    () => new NativeWrapQuoteSource(), () => new RouteFiOnchainQuoteSource(),
-  ]) };
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry')>();
+  return { createDefaultQuoteSourceRegistry: () => {
+    const registered = actual.createDefaultQuoteSourceRegistry();
+    return createQuoteSourceRegistry([
+      async () => (await registered.get('native-wrap'))!,
+      async () => (await registered.get('routefi'))!,
+    ]);
+  } };
 });

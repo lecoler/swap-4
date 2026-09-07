@@ -31,7 +31,7 @@ export interface InternalTokenTaxRates {
 
 type InternalTaxDetails = Pick<
   InternalQuoteDetails,
-  'taxRateText' | 'autoSlippageTaxRateText' | 'buyTaxBps' | 'sellTaxBps' | 'transferTaxBps'
+  'taxRateText' | 'autoSlippageTaxBps' | 'buyTaxBps' | 'sellTaxBps' | 'transferTaxBps'
 >;
 
 function toBoundedBps(value: unknown): number | null {
@@ -65,7 +65,7 @@ export function buildInternalTaxDetails(
     taxRateText: currentTaxBps === null || currentTaxBps <= 0
       ? undefined
       : formatTaxRateText(currentTaxBps),
-    autoSlippageTaxRateText: currentTaxBps === null ? undefined : formatTaxRateText(currentTaxBps),
+    autoSlippageTaxBps: currentTaxBps ?? undefined,
     buyTaxBps: rates.buyTaxBps,
     sellTaxBps: rates.sellTaxBps,
     transferTaxBps: rates.transferTaxBps,
@@ -93,7 +93,7 @@ export function buildFlapTaxDetails(
   }, isSell);
   return {
     ...totalTaxDetails,
-    autoSlippageTaxRateText: tokenTaxDetails.autoSlippageTaxRateText,
+    autoSlippageTaxBps: tokenTaxDetails.autoSlippageTaxBps,
   };
 }
 

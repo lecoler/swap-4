@@ -9,7 +9,8 @@ for (const rejectSwitchChain of [false, true]) {
     await connectMockWallet(page);
     await expect(page.getByRole('button', { name: /0x1111/ })).toBeVisible();
     if (rejectSwitchChain) {
-      await expect(page.getByRole('button', { name: '网络不一致', exact: true })).toBeVisible();
+      await expect(page.locator('.chain-pill.mismatch')).toBeVisible();
+      await expect(page.locator('.swap-cta')).toBeDisabled();
       await expect(page.getByRole('dialog', { name: '选择网络' })).toBeVisible();
     } else {
       await expect(page.getByRole('button', { name: '选择网络', exact: true })).toContainText('BSC');

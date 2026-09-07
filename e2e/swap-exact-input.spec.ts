@@ -23,8 +23,8 @@ test('user can quote and submit an exact-input swap', async ({ page }) => {
   await expect(taxBreakdownToggle).toHaveAttribute('aria-expanded', 'false');
   await taxBreakdownToggle.click();
   await expect(page.getByRole('button', { name: '收起税率明细' })).toHaveAttribute('aria-expanded', 'true');
-  await expect(page.locator('.unified-tax-breakdown')).toContainText('BNB → USDT');
-  await expect(page.locator('.unified-tax-breakdown')).toContainText('代币交易附加税');
+  await expect(page.locator('.trade-tax-breakdown')).toContainText('BNB → USDT');
+  await expect(page.locator('.trade-tax-breakdown')).toContainText('代币交易附加税');
   await page.getByRole('button', { name: '详情' }).click();
   await expect(page.getByText('高级路线详情')).toBeVisible();
   await expect(page.getByText('Pancake Infinity CL')).toBeVisible();

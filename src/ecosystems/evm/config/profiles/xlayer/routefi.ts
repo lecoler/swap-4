@@ -12,6 +12,7 @@ import {
 
 export const X_LAYER_ROUTEFI_PROFILE = {
   chainId: X_LAYER_CHAIN_ID,
+  accountSimulation: 'exact-input-net-output',
   contracts: {
     quoteEngine: X_LAYER_ROUTEFI_QUOTE_ENGINE_ADDRESS,
     swapExecutor: X_LAYER_ROUTEFI_SWAP_EXECUTOR_ADDRESS,

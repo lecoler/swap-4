@@ -32,7 +32,8 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | 余额、FinalQuote、allowance、账户保护 | `swap-readiness-runtime.ts` |
 | 价格与额度周期核对 | `swap-price-refresh-runtime.ts` |
 | 提交意图与依赖等待 | `use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts` |
-| 按来源提交 | `swap-submit-runtime.ts` 及 `swap-unified-submit-runtime.ts` / `swap-routefi-submit-runtime.ts` / `swap-standard-submit-runtime.ts` |
+| 模式注册、按钮、准备与提交 | [modes](../../src/ecosystems/evm/features/swap/modes/)；`swap-submit-runtime.ts` 按当前注册来源调度，协议控制器继续复用 `swap-onchain-submit-runtime.ts` |
+| 公共税率证据、滑点与只读任务 | [domains/trading](../../src/ecosystems/evm/domains/trading/)、`auto-slippage.ts`、`use-trade-simulation.ts`；[模式契约](../trading/evm-trade-mode-contract.md) |
 | 授权后强制复查 | `swap-post-approval-allowance.ts` |
 | 交易后刷新与成交价格 | `use-post-tx-refresh.ts`、`post-tx-refresh-runtime.ts`、`trade-execution-price-runtime.ts` |
 

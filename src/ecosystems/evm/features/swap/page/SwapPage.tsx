@@ -183,7 +183,6 @@ export function SwapPage(props: SwapPageProps) {
     accountAwareOutputDerived,
     setAccountAwareOutputDerived,
     accountAwareOutputFreshnessRevision,
-    setAccountAwareOutputFreshnessRevision,
     unifiedDynamicSlippageState,
     setUnifiedDynamicSlippageState,
     unifiedDynamicSlippageDerived,
@@ -491,11 +490,8 @@ export function SwapPage(props: SwapPageProps) {
     token: tokenIn,
     quote: quoteResult,
   }), [chainId, quoteResult, tokenIn, wallet?.account]);
-  const autoInternalTaxRateText =
-    quoteResult?.internalDetails?.autoSlippageTaxRateText
-    ?? lastInternalQuoteResult?.internalDetails?.autoSlippageTaxRateText
-    ?? quoteResult?.internalDetails?.taxRateText
-    ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
+  const autoInternalTaxBps = quoteResult?.internalDetails?.autoSlippageTaxBps
+    ?? lastInternalQuoteResult?.internalDetails?.autoSlippageTaxBps;
   const thirdPartyTaxBps = onchainTaxMode && tokenIn && tokenOut
     ? resolveThirdPartyPairTaxBps({ tokenIn, tokenOut, tokenInRisk, tokenOutRisk }).buyTaxBps
     : undefined;
@@ -503,7 +499,7 @@ export function SwapPage(props: SwapPageProps) {
     fallbackBps: manualSlippageBps,
     currentHandlerTaxDetails: handlerTaxDetails,
     thirdPartyTaxBps,
-    internalTaxRateText: autoInternalTaxRateText,
+    internalTaxBps: autoInternalTaxBps,
   });
   const seedAutoSlippageActive = autoSlippageEnabled && legacyAutoSlippageState.available;
   const seedSlippageBps = seedAutoSlippageActive
@@ -517,8 +513,7 @@ export function SwapPage(props: SwapPageProps) {
     : seedSlippageBps;
   const currentUnifiedRaw = isUnifiedV7RawQuote(quoteResult?.raw) ? quoteResult.raw : undefined;
   const accountSimulationBasePotential = Boolean(
-    autoSlippageEnabled
-    && wallet?.chainId === chainId
+    wallet?.chainId === chainId
     && wallet.account
     && editedSide === 'pay'
     && currentQuoteKey
@@ -532,7 +527,7 @@ export function SwapPage(props: SwapPageProps) {
   );
   const accountAwareOutputPotential = Boolean(
     accountSimulationBasePotential
-    && chainId === 56,
+    && quoteResult?.presentation?.accountSimulation === 'exact-input-net-output',
   );
   const accountAwareOutputScopeKey = [
     autoSlippageEnabled ? 1 : 0,
@@ -617,10 +612,10 @@ export function SwapPage(props: SwapPageProps) {
     : legacyAccountAwareOutputResolution;
   const accountAwareOutputKey = unifiedDynamicRuntimeActive
     ? autoSlippageEnabled ? unifiedDynamicSlippageKey : 'ineligible'
-    : legacyAccountAwareOutputKey;
+    : autoSlippageEnabled ? legacyAccountAwareOutputKey : 'ineligible';
   const activeDynamicSlippageRequest = unifiedDynamicRuntimeActive
     ? unifiedDynamicProtectionRequest
-    : accountAwareOutputRequest;
+    : autoSlippageEnabled ? accountAwareOutputRequest : undefined;
   const latestDynamicSlippageIdentityRef = unifiedDynamicRuntimeActive
     ? latestUnifiedDynamicSlippageIdentityRef
     : latestAccountAwareOutputIdentityRef;
@@ -648,19 +643,6 @@ export function SwapPage(props: SwapPageProps) {
   const autoSlippageFailed = autoSlippageEnabled
     && !autoSlippageLoading
     && effectiveSlippage.source === 'manual-fallback';
-  useEffect(() => {
-    const deadline = accountAwareOutputState.status === 'ready'
-      ? accountAwareOutputState.snapshot.expiresAt
-      : accountAwareOutputState.status === 'unavailable' || accountAwareOutputState.status === 'blocked'
-        ? accountAwareOutputState.retryAt
-        : undefined;
-    if (!deadline) return undefined;
-    const timeout = window.setTimeout(
-      () => setAccountAwareOutputFreshnessRevision((revision) => revision + 1),
-      Math.max(0, deadline - Date.now() + 1),
-    );
-    return () => window.clearTimeout(timeout);
-  }, [accountAwareOutputState]);
   const valuation = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     const activeValuationAmountUnits = editedSide === 'pay'
@@ -675,8 +657,6 @@ export function SwapPage(props: SwapPageProps) {
       })
       ? quoteResult
       : undefined;
-    const internalTaxRateText = currentValuationQuote?.internalDetails?.autoSlippageTaxRateText
-      ?? currentValuationQuote?.internalDetails?.taxRateText;
     return calculateUsdValuation({
       tokenIn,
       tokenOut,
@@ -687,9 +667,7 @@ export function SwapPage(props: SwapPageProps) {
         preview?.requestedAmountOut,
       impactAmountInUnits: currentValuationQuote?.inputAmount,
       impactAmountOutUnits: currentValuationQuote?.outputAmount,
-      knownTransactionTaxBps: internalTaxRateText === undefined
-        ? undefined
-        : Math.round(Number(internalTaxRateText) * 100),
+      knownTransactionTaxBps: currentValuationQuote?.internalDetails?.autoSlippageTaxBps,
       calculateImpact: Boolean(currentValuationQuote),
       prices,
     });
@@ -873,7 +851,7 @@ export function SwapPage(props: SwapPageProps) {
     : accountAwareOutputDerivedCurrent;
   const activeDynamicPotential = unifiedDynamicRuntimeActive
     ? Boolean(unifiedDynamicProtectionRequest)
-    : accountAwareOutputPotential;
+    : autoSlippageEnabled && accountAwareOutputPotential;
   const accountProtectionRequired = activeDynamicDerivedCurrent
     ? Boolean(activeDynamicSlippageRequest)
     : activeDynamicPotential;
@@ -881,7 +859,11 @@ export function SwapPage(props: SwapPageProps) {
     ? effectiveSlippage.source === 'account-simulation'
       || dynamicSlippageResolution.status === 'unavailable'
     : undefined;
-  const accountProtectionBlockedMessage = accountProtectionRequired
+  const accountProtectionBlockedMessage = effectiveSlippage.blocked
+    ? effectiveSlippage.blocked === 'zero-output'
+      ? t('The simulated actual received amount is zero. This trade has been blocked.')
+      : t('The required automatic slippage exceeds 80%. This trade has been blocked.')
+    : accountProtectionRequired
     && dynamicSlippageResolution.status === 'blocked'
     ? dynamicSlippageResolution.reason === 'zero-output'
       ? t('The simulated actual received amount is zero. This trade has been blocked.')
@@ -960,7 +942,7 @@ export function SwapPage(props: SwapPageProps) {
     allowanceRefreshIntervalMs: Math.max(getChainRefreshIntervalMs(chainId), 15_000),
     balanceDirtyKey,
     baseSlippageBps: effectiveSlippageBps,
-    accountAwareOutputRequest,
+    accountAwareOutputRequest: autoSlippageEnabled ? accountAwareOutputRequest : undefined,
     accountAwareOutputResolution: legacyAccountAwareOutputResolution,
     unifiedDynamicSlippageRequest: unifiedDynamicProtectionRequest,
     unifiedDynamicSlippageResolution,
@@ -1377,7 +1359,7 @@ export function SwapPage(props: SwapPageProps) {
     isPreviewFresh,
     payAmount,
     preview,
-    quoteBlockingMessage,
+    quoteBlockingMessage: accountProtectionBlockedMessage || quoteBlockingMessage,
     quoteResult,
     receiveAmount,
     selectedGasSpeed: gasSettings.selectedGasSpeed,
@@ -1814,7 +1796,8 @@ export function SwapPage(props: SwapPageProps) {
             scopeKey: accountAwareOutputScopeKey,
             freshnessRevision: accountAwareOutputFreshnessRevision,
             state: accountAwareOutputState,
-            enabled: autoSlippageEnabled && !isUnifiedV7RawQuote(quoteResult?.raw),
+            enabled: quoteResult?.sourceId === 'routefi',
+            autoProtectionEnabled: autoSlippageEnabled,
             chainId,
             walletChainId: wallet?.chainId,
             account: wallet?.account,
@@ -1830,6 +1813,7 @@ export function SwapPage(props: SwapPageProps) {
             allowanceSnapshot,
           }}
           onAccountOutput={setAccountAwareOutputDerived}
+          onAccountState={setAccountAwareOutputState}
           onSnapshot={(snapshot) => {
             setAllowanceSnapshot(snapshot);
             if (snapshot.status !== 'ready') {
@@ -1920,7 +1904,8 @@ export function SwapPage(props: SwapPageProps) {
             )
             : <SwapBannerPlaceholder />}
           <div class="swap-card-slot" ref={swapAnchorRef}>
-            <SwapPanel
+        <SwapPanel
+          sourceId={quoteResult?.sourceId}
           chainId={chainId}
           tokenIn={tokenIn}
           tokenOut={tokenOut}
@@ -2048,16 +2033,8 @@ export function SwapPage(props: SwapPageProps) {
                 slippageBps={effectiveSlippageBps}
                 slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
                 slippageAutoFailed={autoSlippageFailed}
-                onchainState={onchainTaxMode
-                  ? [
-                      editedSide === 'pay',
-                      status === 'previewLoading',
-                      legacyAutoSlippageState,
-                      dynamicSlippageResolution,
-                      wallet?.account,
-                      tokenInRisk,
-                      tokenOutRisk,
-                    ]
+                tradeState={onchainTaxMode
+                  ? { exactInput: editedSide === 'pay', loading: status === 'previewLoading', baseTax: legacyAutoSlippageState, accountOutput: dynamicSlippageResolution, account: wallet?.account, tokenInRisk: tokenInRisk, tokenOutRisk: tokenOutRisk }
                   : undefined}
                 internalDetails={displayQuoteResult?.internalDetails}
                 taxDetails={handlerTaxDetails}

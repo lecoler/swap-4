@@ -1,3 +1,4 @@
+import { useTradeSimulationExpiry } from './use-trade-simulation';
 import { useRef, useState } from 'preact/hooks';
 import { type QuoteRate } from '../../../domains/quotes/quote-estimate';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
@@ -59,7 +60,7 @@ export function useSwapQuoteState() {
   const [finalQuote, setFinalQuote] = useState<FinalQuote>();
   const [accountAwareOutputState, setAccountAwareOutputState] = useState<AccountAwareOutputState>({ status: 'idle' });
   const [accountAwareOutputDerived, setAccountAwareOutputDerived] = useState(INELIGIBLE_ACCOUNT_OUTPUT);
-  const [accountAwareOutputFreshnessRevision, setAccountAwareOutputFreshnessRevision] = useState(0);
+  const accountAwareOutputFreshnessRevision = useTradeSimulationExpiry(accountAwareOutputState);
   const [unifiedDynamicSlippageState, setUnifiedDynamicSlippageState] = useState<UnifiedDynamicSlippageState>({ status: 'idle' });
   const [unifiedDynamicSlippageDerived, setUnifiedDynamicSlippageDerived] = useState(INELIGIBLE_UNIFIED_DYNAMIC_SLIPPAGE);
   return {
@@ -92,7 +93,6 @@ export function useSwapQuoteState() {
     accountAwareOutputDerived,
     setAccountAwareOutputDerived,
     accountAwareOutputFreshnessRevision,
-    setAccountAwareOutputFreshnessRevision,
     unifiedDynamicSlippageState,
     setUnifiedDynamicSlippageState,
     unifiedDynamicSlippageDerived,

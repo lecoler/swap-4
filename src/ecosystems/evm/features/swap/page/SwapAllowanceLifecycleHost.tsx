@@ -18,6 +18,7 @@ import { buildSwapAllowanceContextKey } from '../../../domains/wallet/swap-allow
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { useSwapAllowanceLifecycle } from './use-swap-allowance-lifecycle';
 import { useSwapApprovalTracking } from './use-swap-approval-tracking';
+import { useTradeSimulation } from './use-trade-simulation';
 
 export function SwapAllowanceLifecycleHost(props: {
   context?: SwapAllowanceContext;
@@ -32,6 +33,7 @@ export function SwapAllowanceLifecycleHost(props: {
     freshnessRevision: number;
     state: AccountAwareOutputState;
     enabled: boolean;
+    autoProtectionEnabled: boolean;
     chainId: number;
     walletChainId?: number;
     account?: Address;
@@ -53,6 +55,7 @@ export function SwapAllowanceLifecycleHost(props: {
     resolution: AccountAwareOutputResolution;
     resolutionKey: string;
   }) => void;
+  onAccountState: (state: AccountAwareOutputState) => void;
 }) {
   const accountOutput = props.accountOutput;
   const currentAllowanceSnapshot = accountOutput.allowanceSnapshot
@@ -98,6 +101,18 @@ export function SwapAllowanceLifecycleHost(props: {
     [accountOutput.freshnessRevision, accountOutput.state, request],
   );
   const resolutionKey = accountAwareOutputResolutionKey(resolution);
+  useTradeSimulation({
+    identity: !accountOutput.autoProtectionEnabled && request && resolution.status === 'pending'
+      ? request.identity : '',
+    request,
+    lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
+    retryMs: 15_000,
+    simulate: async (request) => {
+      const { simulateAccountAwareOutput } = await import('../../../domains/routefi/onchain/account-aware-output-simulation');
+      return simulateAccountAwareOutput(request);
+    },
+    onState: props.onAccountState,
+  });
   useEffect(() => {
     props.onAccountOutput({
       scopeKey: accountOutput.scopeKey,
