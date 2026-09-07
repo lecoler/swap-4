@@ -12,7 +12,8 @@ import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../
 import type { ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
 import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
-import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
+import { getChain, ZERO_ADDRESS } from '../../../config/chains';
+import { getSwapRefreshIntervalMs } from '../../../config/quote-lifetime';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type {
   HandlerPoolKind,
@@ -949,7 +950,7 @@ export function SwapPage(props: SwapPageProps) {
     approvalMode,
     allowanceReadinessKey,
     allowanceContext,
-    allowanceRefreshIntervalMs: Math.max(getChainRefreshIntervalMs(chainId), 15_000),
+    allowanceRefreshIntervalMs: getSwapRefreshIntervalMs(chainId, 'allowance'),
     balanceDirtyKey,
     baseSlippageBps: effectiveSlippageBps,
     accountAwareOutputRequest: autoSlippageEnabled ? accountAwareOutputRequest : undefined,
@@ -1915,6 +1916,7 @@ export function SwapPage(props: SwapPageProps) {
           <div class="swap-card-slot" ref={swapAnchorRef}>
         <SwapPanel
           sourceId={quoteResult?.sourceId}
+          modeKey={activeSwapMode}
           chainId={chainId}
           tokenIn={tokenIn}
           tokenOut={tokenOut}

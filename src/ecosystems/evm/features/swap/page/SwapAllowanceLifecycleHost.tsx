@@ -1,4 +1,5 @@
 import { useEffect, useMemo } from 'preact/hooks';
+import { SWAP_REFRESH_POLICY } from '../../../config/quote-lifetime';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import {
@@ -105,7 +106,7 @@ export function SwapAllowanceLifecycleHost(props: {
       ? request.identity : '',
     request,
     lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
-    retryMs: 15_000,
+    retryMs: SWAP_REFRESH_POLICY.simulationRetryMs,
     simulate: async (request) => {
       const { simulateAccountAwareOutput } = await import('../../../domains/routefi/onchain/account-aware-output-simulation');
       return simulateAccountAwareOutput(request);

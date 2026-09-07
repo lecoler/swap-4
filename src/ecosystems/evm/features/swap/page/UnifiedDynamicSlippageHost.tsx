@@ -6,13 +6,13 @@ import {
   buildUnifiedDynamicSlippageRequest,
   resolveUnifiedDynamicSlippageState,
   stabilizeUnifiedDynamicSlippageOutcome,
-  UNIFIED_DYNAMIC_RETRY_MS,
   unifiedDynamicSlippageResolutionKey,
   type UnifiedDynamicSlippageRequest,
   type UnifiedDynamicSlippageResolution,
   type UnifiedDynamicSlippageState,
 } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { buildSwapAllowanceContextKey } from '../../../domains/wallet/swap-allowance-model';
+import { SWAP_REFRESH_POLICY } from '../../../config/quote-lifetime';
 import type {
   SwapAllowanceContext,
   SwapAllowanceSnapshot,
@@ -118,7 +118,7 @@ export function UnifiedDynamicSlippageHost(props: {
     identity: backgroundMeasurementIdentity,
     request: effectiveRequest,
     lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,
-    retryMs: UNIFIED_DYNAMIC_RETRY_MS,
+    retryMs: SWAP_REFRESH_POLICY.simulationRetryMs,
     simulate: async (request) => {
       const { simulateUnifiedDynamicSlippage } = await import('../../../domains/unified/versions/single-plan-v7/dynamic-slippage-simulation');
       return simulateUnifiedDynamicSlippage(request);

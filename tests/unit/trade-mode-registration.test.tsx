@@ -74,4 +74,44 @@ describe('external trade mode contract', () => {
     expect(screen.queryByRole('button', { name: 'Old mode' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Next mode' })).toBeTruthy();
   });
+
+  it('keeps the same mode button mounted through amount and quote refreshes', async () => {
+    const TradeButton = (input: SwapSubmitActionProps) => <SwapSubmitAction {...input} />;
+    const loader = vi.fn(async (): Promise<TradeMode> => ({ TradeButton, submit: vi.fn() }));
+    const source = registerTradeMode({ id: 'external:fixture', name: 'Fixture', priority: 1,
+      supports: () => true, quote: vi.fn() }, loader);
+    const registry = createQuoteSourceRegistry([() => source]);
+    vi.spyOn(getSwapQuoteRegistry(), 'get').mockImplementation(registry.get);
+    const view = render(<ModeTradeButton {...props} sourceId={source.id} modeKey="ordinary" />);
+    const button = await screen.findByRole('button', { name: '交易' });
+    for (const amount of ['2', '3', '4']) {
+      const input = { ...props.input, payAmount: amount, quote: { status: 'ready' as const, pending: true } };
+      view.rerender(<ModeTradeButton {...props} input={input} modeKey="ordinary" />);
+      expect(screen.getByRole('button', { name: '交易' })).toBe(button);
+      expect(button.hasAttribute('disabled')).toBe(false);
+      view.rerender(<ModeTradeButton {...props} input={input} sourceId={source.id} modeKey="ordinary" />);
+      expect(screen.getByRole('button', { name: '交易' })).toBe(button);
+    }
+    expect(loader).toHaveBeenCalledOnce();
+    expect(getSwapQuoteRegistry().get).toHaveBeenCalledOnce();
+    view.rerender(<ModeTradeButton {...props} input={{ ...props.input, payAmount: '20' }} modeKey="ordinary" />);
+    expect(screen.getByRole('button', { name: '余额不足' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it.each(['pair', 'chain', 'mode'])('does not keep a mode source when its %s context changes without a quote', async (change) => {
+    const TradeButton = (input: SwapSubmitActionProps) => <SwapSubmitAction {...input} input={{ ...input.input, submitText: 'Fixture trade' }} />;
+    const source = registerTradeMode({ id: 'external:fixture', name: 'Fixture', priority: 1,
+      supports: () => true, quote: vi.fn() }, async () => ({ TradeButton, submit: vi.fn() }));
+    const registry = createQuoteSourceRegistry([() => source]);
+    vi.spyOn(getSwapQuoteRegistry(), 'get').mockImplementation(registry.get);
+    const view = render(<ModeTradeButton {...props} sourceId={source.id} modeKey="ordinary" />);
+    await screen.findByRole('button', { name: 'Fixture trade' });
+    const input = { ...props.input,
+      tokenIn: change === 'chain' ? { ...tokenIn, chainId: 56 } : tokenIn,
+      tokenOut: change === 'pair' ? { ...tokenOut, address: spender } : tokenOut,
+    };
+    view.rerender(<ModeTradeButton {...props} input={input} modeKey={change === 'mode' ? 'wrap' : 'ordinary'} />);
+    expect(screen.queryByRole('button', { name: 'Fixture trade' })).toBeNull();
+    expect(screen.getByRole('button', { name: '交易' })).toBeTruthy();
+  });
 });

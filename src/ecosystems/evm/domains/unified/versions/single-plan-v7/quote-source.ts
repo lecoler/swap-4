@@ -7,6 +7,7 @@ import {
 } from 'viem';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { ZERO_ADDRESS } from '../../../../config/chains';
+import { SWAP_REFRESH_POLICY } from '../../../../config/quote-lifetime';
 import { getCommonTokens } from '../../../tokens/common-tokens';
 import type { Address, PreviewQuote, PreviewRequest } from '../../../trading/types';
 import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../../routefi/onchain/types';
@@ -55,7 +56,6 @@ import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
 import { buildUnifiedV7ChildRoutingHints } from './child-routing-hints';
 import { hashUnifiedV7RouteLegs } from './route-hash';
 
-const BEST_REDISCOVERY_INTERVAL_MS = 30_000;
 const FST_SWAP_VENUE_KEY = routeFiVenueKey('FST_SWAP').toLowerCase();
 const DETERMINISTIC_ROUTE_FAILURES = new Set([
   'PLAN_STALE',
@@ -387,7 +387,7 @@ export function shouldRunUnifiedV7BestDiscovery(
   const lastAttemptedAt = cached.lastBestDiscoveryAttemptedAt
     ?? cached.lastPriceBestDiscoveredAt
     ?? 0;
-  return now - lastAttemptedAt >= BEST_REDISCOVERY_INTERVAL_MS;
+  return now - lastAttemptedAt >= SWAP_REFRESH_POLICY.routeRediscoveryMs;
 }
 
 function assertQuoteRequestActive(

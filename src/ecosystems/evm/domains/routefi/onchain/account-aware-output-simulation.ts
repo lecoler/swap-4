@@ -1,5 +1,6 @@
 import { decodeFunctionResult } from 'viem';
 import { getChain } from '../../../config/chains';
+import { getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../../config/quote-lifetime';
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../quotes/slippage-policy';
 import { SWAP_EXECUTOR_ABI } from './abi';
 import {
@@ -16,7 +17,6 @@ import {
 } from './account-aware-output';
 
 const ACCOUNT_AWARE_OUTPUT_CALL_GAS = 12_000_000n;
-const ACCOUNT_AWARE_OUTPUT_RETRY_MS = 15_000;
 
 export type AccountAwareOutputSimulationOutcome =
   | { status: 'ready'; snapshot: AccountAwareOutputSnapshot }
@@ -29,18 +29,13 @@ const inFlightByScope = new Map<string, {
 }>();
 const latestIdentityByScope = new Map<string, string>();
 
-function freshnessMs(chainId: number): number {
-  const chain = getChain(chainId);
-  return Math.min(30_000, Math.max(15_000, chain.expectedBlockTimeMs * 2));
-}
-
 async function executeAccountAwareOutputSimulation(
   request: AccountAwareOutputRequest,
   now: () => number,
 ): Promise<AccountAwareOutputSimulationOutcome> {
   try {
     if (!isRouteFiOnchainRawQuote(request.quote.raw)) {
-      return { status: 'unavailable', identity: request.identity, retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS };
+      return { status: 'unavailable', identity: request.identity, retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs };
     }
     const raw = request.quote.raw;
     const tx = buildRouteFiSwapTx(
@@ -72,7 +67,7 @@ async function executeAccountAwareOutputSimulation(
         status: 'blocked',
         identity: request.identity,
         reason: 'zero-output',
-        retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS,
+        retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs,
       };
     }
     const result = computeAccountAwareAutoSlippage({
@@ -84,7 +79,7 @@ async function executeAccountAwareOutputSimulation(
         status: 'blocked',
         identity: request.identity,
         reason: 'slippage-too-high',
-        retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS,
+        retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs,
         dynamicDeductionBps: result.dynamicDeductionBps,
         accountAutoSlippageBps: result.accountAutoSlippageBps,
       };
@@ -114,11 +109,11 @@ async function executeAccountAwareOutputSimulation(
         marketBufferBps: AUTO_SLIPPAGE_EXTRA_BPS,
         accountAutoSlippageBps: result.accountAutoSlippageBps,
         createdAt,
-        expiresAt: createdAt + freshnessMs(request.chainId),
+        expiresAt: createdAt + getSwapRefreshIntervalMs(request.chainId, 'dynamicTax'),
       },
     };
   } catch {
-    return { status: 'unavailable', identity: request.identity, retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS };
+    return { status: 'unavailable', identity: request.identity, retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs };
   }
 }
 
@@ -138,7 +133,7 @@ export async function simulateAccountAwareOutput(
       return {
         status: 'unavailable',
         identity: request.identity,
-        retryAt: now() + ACCOUNT_AWARE_OUTPUT_RETRY_MS,
+        retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs,
       };
     }
   }

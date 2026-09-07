@@ -4,27 +4,3 @@
   position: relative;
   width: 100%;
 }
-
-.swap-cta-stage > .swap-cta,
-.swap-cta-stage > .swap-separated-actions {
-  animation: swapCtaLayoutEnter 180ms ease-out both;
-}
-
-@keyframes swapCtaLayoutEnter {
-  from {
-    opacity: 0.72;
-    transform: translateY(2px) scale(0.995);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .swap-cta-stage > .swap-cta,
-  .swap-cta-stage > .swap-separated-actions {
-    animation: none;
-  }
-}

@@ -25,6 +25,7 @@
 - 钱包错链不能提交。target 与 ERC-20 spender 分别建模，从当前引擎/Profile/intent 解析；历史 spender 只供授权管理。
 - allowance snapshot 按 chain/account/token/spender/revision/mode/required 隔离；未知或过期不能冒充已授权，精准/无限模式沿用共享策略。
 - 点击建立 SubmitAttempt，等待依赖/授权时保持报价刷新，实际构造/发送阶段才按既有策略暂停。CTA 保持单一语义，原因放 ErrorBanner。
+- Swap 报价、价格、账户动态税、路径重新寻优、授权和测税重试的刷新时间统一查 `src/ecosystems/evm/config/quote-lifetime.ts`；报价软/硬有效期也由此派生。各任务保留各自频率，到期后台更新，不因刷新主动清空可用税率或禁用交易按钮；长期持久缓存清理仍归各领域 retention 策略。
 - 同账户、币对、方向、模式和 spender 最近已可交易时，金额变化保留可点击的交易意图，后台静默重建当前金额的报价及授权决策；按钮可点击不代表旧额度或旧交易参数可直接使用。无缓存的首次检查、余额不足、明确失败和实际提交仍按原规则处理。
 - 执行前验证当前 executable quote 与最终 payload 身份，不暗中替换路线、plan、calldata 或扩大滑点。
 - 最终 Gas 预检消费最终 payload，复用已准备的 GasLimit；否则使用现有零重试估算和缓冲策略。失败不换节点/重新报价以强行重试交易预检。

@@ -1,6 +1,6 @@
 import type { TradeSimulationState, TradeSimulationResolution } from '../../../trading/simulation-state';
 import { getAddress } from 'viem';
-import { getChain, ZERO_ADDRESS } from '../../../../config/chains';
+import { ZERO_ADDRESS } from '../../../../config/chains';
 import type { QuoteResult } from '../../../quotes/quote-source';
 import type { DynamicSlippageResolutionView } from '../../../quotes/dynamic-slippage';
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../quotes/slippage-policy';
@@ -12,7 +12,6 @@ import {
 } from '../../core/types';
 
 export const UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS = 8_000;
-export const UNIFIED_DYNAMIC_RETRY_MS = 15_000;
 export const UNIFIED_DYNAMIC_RESULT_HYSTERESIS_BPS = 1;
 
 export interface UnifiedDynamicSlippageRequest {
@@ -267,10 +266,6 @@ export function unifiedDynamicSlippageResolutionKey(
     default:
       return 'ineligible';
   }
-}
-
-export function unifiedDynamicSlippageFreshnessMs(chainId: number): number {
-  return Math.min(30_000, Math.max(15_000, getChain(chainId).expectedBlockTimeMs * 2));
 }
 
 export function isUnifiedDynamicSlippageResolution(

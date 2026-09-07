@@ -1,4 +1,5 @@
 import type { Address } from '../trading/types';
+import { SWAP_REFRESH_POLICY } from '../../config/quote-lifetime';
 import {
   hasMeasuredHandlerTaxEvidence,
   type HandlerTaxResult,
@@ -11,7 +12,6 @@ export const HANDLER_TAX_TRUSTED_MS = 60 * 60_000;
 export const HANDLER_TAX_BOOTSTRAP_MS = 6 * 60 * 60_000;
 export const HANDLER_TAX_DISPLAY_MS = 30 * 24 * 60 * 60_000;
 export const HANDLER_TAX_NEGATIVE_MS = 15_000;
-export const HANDLER_TAX_REFRESH_COOLDOWN_MS = 30_000;
 
 export type HandlerTaxSimulationMode = 'paired-route' | 'independent-route';
 export type HandlerTaxCacheFreshness = 'fresh' | 'stale';
@@ -158,7 +158,7 @@ export function readHandlerTaxResultCache(
     readiness,
     result: entry.result,
     measuredAt: entry.measuredAt,
-    shouldRefresh: currentTime - entry.measuredAt >= HANDLER_TAX_REFRESH_COOLDOWN_MS,
+    shouldRefresh: currentTime - entry.measuredAt >= SWAP_REFRESH_POLICY.handlerTaxRefreshCooldownMs,
   };
 }
 

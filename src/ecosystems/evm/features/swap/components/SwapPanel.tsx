@@ -39,6 +39,7 @@ const loadSwapActions = () => swapActionsPromise ??= import('./SwapActions').the
 
 export interface SwapPanelProps {
   sourceId?: import('../../../domains/quotes/quote-source').QuoteSourceId;
+  modeKey?: string;
   submitAction?: ComponentChildren;
   chainId: number;
   tokenIn?: Token;

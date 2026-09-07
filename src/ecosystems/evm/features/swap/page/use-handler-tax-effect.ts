@@ -1,7 +1,7 @@
 import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
-import { getChainRefreshIntervalMs } from '../../../config/chains';
+import { getSwapRefreshIntervalMs } from '../../../config/quote-lifetime';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/trading/types';
@@ -170,7 +170,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       if (stableUnifiedRouteHash) {
         const retryTimeout = window.setTimeout(
           () => setUnifiedTaxRetryRevision((revision) => revision + 1),
-          getChainRefreshIntervalMs(current.chainId) * 2,
+          getSwapRefreshIntervalMs(current.chainId, 'handlerTaxRetry'),
         );
         return () => window.clearTimeout(retryTimeout);
       }
@@ -291,7 +291,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
             }
             retryTimeout = window.setTimeout(
               () => setUnifiedTaxRetryRevision((revision) => revision + 1),
-              getChainRefreshIntervalMs(current.chainId) * 2,
+              getSwapRefreshIntervalMs(current.chainId, 'handlerTaxRetry'),
             );
           }
         });

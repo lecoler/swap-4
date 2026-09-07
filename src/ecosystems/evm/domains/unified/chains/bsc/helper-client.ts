@@ -5,6 +5,7 @@ import {
   type Hex,
 } from 'viem';
 import type { AggregateReadItem } from '../../../rpc/aggregate-read-plan';
+import { SWAP_REFRESH_POLICY } from '../../../../config/quote-lifetime';
 import type { Token } from '../../../trading/types';
 import type { HandlerPoolKind } from '../../../handler/handler-types';
 import { openFourInitAbi } from '../../../quotes/internal/openfour-init-abi';
@@ -52,7 +53,6 @@ const EMPTY_ROUTE: UnifiedRoute = {
 
 const CHILD_PRICE_ROUTE_PROBE_WEI = 1_000_000_000_000_000n;
 const CHILD_PRICE_ROUTE_SLIPPAGE_BPS = 100;
-const PRICE_ROUTE_REDISCOVERY_MS = 30_000;
 const OPEN_FOUR_MIGRATED_PHASE = 3;
 const OPEN_FOUR_PHASE_ITEM_PREFIX = 'openfour.tokenPhase.';
 
@@ -274,7 +274,7 @@ export async function getBscUnifiedTokenPrices(input: {
     const discoveredAt = cached?.lastPriceBestDiscoveredAt ?? 0;
     const cacheAge = Date.now() - discoveredAt;
     const cachedPlan = cached?.origin === 'price-lens'
-      && cacheAge >= 0 && cacheAge < PRICE_ROUTE_REDISCOVERY_MS
+      && cacheAge >= 0 && cacheAge < SWAP_REFRESH_POLICY.routeRediscoveryMs
       && cached.plan && 'mainRoute' in cached.plan
       && isReusablePricePlan(cached.plan, identity)
       ? cached.plan

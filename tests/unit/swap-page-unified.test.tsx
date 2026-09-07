@@ -109,6 +109,7 @@ describe('SwapPage BSC Unified', () => {
 
     expect(allowancePreloadRuntimeMock.preload).toHaveBeenCalledWith(expect.objectContaining({ token: usdt.address }));
     const initialReads = readAllowance.mock.calls.length;
+    const retainedTradeButton = screen.getByRole('button', { name: '交易', exact: true });
 
     let cachedTax = 350;
     for (const [label, amount] of [['25%', '2.5'], ['50%', '5'], ['75%', '7.5'], ['MAX', '10']]) {
@@ -146,6 +147,7 @@ describe('SwapPage BSC Unified', () => {
       expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
       expect(screen.queryByRole('button', { name: '正在寻找最优交易路径' })).toBeNull();
       const pendingTrade = screen.getByRole('button', { name: '交易', exact: true }) as HTMLButtonElement;
+      expect(pendingTrade).toBe(retainedTradeButton);
       expect(pendingTrade.disabled).toBe(false);
       expect(pendingTrade.querySelector('.loading-inline')).toBeNull();
 
@@ -155,6 +157,7 @@ describe('SwapPage BSC Unified', () => {
       expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
       expect(screen.queryByLabelText('报价确认中')).toBeNull();
       expect(screen.queryByRole('button', { name: '准备交易中' })).toBeNull();
+      expect(screen.getByRole('button', { name: '交易', exact: true })).toBe(retainedTradeButton);
       expect((screen.getByRole('button', { name: '交易', exact: true }) as HTMLButtonElement).disabled).toBe(false);
 
       await act(async () => { finishPreparation(); });

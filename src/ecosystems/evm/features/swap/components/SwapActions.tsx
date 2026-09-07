@@ -37,6 +37,7 @@ export default function SwapActions(props: SwapActionsProps) {
   return (
     <ModeTradeButton
       sourceId={panelProps.sourceId}
+      modeKey={panelProps.modeKey}
       input={input}
       priceImpactBps={panelProps.valuation?.estimatedImpactBps}
       preserveSubmitTextOnWarning={panelProps.preserveSubmitTextOnWarning}

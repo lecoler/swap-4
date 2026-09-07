@@ -4,6 +4,7 @@ import {
   type Abi,
 } from 'viem';
 import { computeDynamicAutoSlippage } from '../../../quotes/dynamic-slippage';
+import { getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../../../config/quote-lifetime';
 import { BSC_UNIFIED_V7_PROFILE } from '../../chains/bsc/profile';
 import { callUnifiedRpcWithFailover } from '../../core/rpc-client';
 import { isUnifiedV7RawQuote, type UnifiedExecutionPlan } from '../../core/types';
@@ -12,9 +13,7 @@ import { buildUnifiedV7SwapTx } from './final-quote';
 import {
   UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS,
   UNIFIED_DYNAMIC_MARKET_BUFFER_BPS,
-  UNIFIED_DYNAMIC_RETRY_MS,
   unifiedDynamicSlippageAmountIn,
-  unifiedDynamicSlippageFreshnessMs,
   type UnifiedDynamicSlippageRequest,
   type UnifiedDynamicSlippageSnapshot,
   type UnifiedDynamicSlippageState,
@@ -33,7 +32,7 @@ const inFlightByScope = new Map<string, {
 const latestIdentityByScope = new Map<string, string>();
 
 function unavailable(identity: string, now: () => number): UnifiedDynamicSlippageSimulationOutcome {
-  return { status: 'unavailable', identity, retryAt: now() + UNIFIED_DYNAMIC_RETRY_MS };
+  return { status: 'unavailable', identity, retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs };
 }
 
 async function executeUnifiedDynamicSlippageSimulation(
@@ -118,7 +117,7 @@ async function executeUnifiedDynamicSlippageSimulation(
         status: 'blocked',
         identity: request.identity,
         reason: 'zero-output',
-        retryAt: now() + UNIFIED_DYNAMIC_RETRY_MS,
+        retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs,
       };
     }
     const result = computeDynamicAutoSlippage({
@@ -131,7 +130,7 @@ async function executeUnifiedDynamicSlippageSimulation(
         status: 'blocked',
         identity: request.identity,
         reason: 'slippage-too-high',
-        retryAt: now() + UNIFIED_DYNAMIC_RETRY_MS,
+        retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs,
         dynamicDeductionBps: result.dynamicDeductionBps,
         accountAutoSlippageBps: result.accountAutoSlippageBps,
       };
@@ -163,7 +162,7 @@ async function executeUnifiedDynamicSlippageSimulation(
         marketBufferBps: UNIFIED_DYNAMIC_MARKET_BUFFER_BPS,
         accountAutoSlippageBps: result.accountAutoSlippageBps,
         createdAt,
-        expiresAt: createdAt + unifiedDynamicSlippageFreshnessMs(request.chainId),
+        expiresAt: createdAt + getSwapRefreshIntervalMs(request.chainId, 'dynamicTax'),
       },
     };
   } catch {
