@@ -7,6 +7,7 @@ import {
   isRpcEndpointCoolingDown,
   markRpcEndpointFailure,
   markRpcEndpointSuccess,
+  markActiveRpcEndpoint,
   orderRpcEndpoints,
   type RpcFailureType,
 } from './rpc-health-store';
@@ -411,14 +412,32 @@ export function markSelectedRpcBatchUnsupported(chainId: number): void {
   if (endpoint) batchUnsupportedEndpointIds.add(endpoint.id);
 }
 
-function classifyFailure(error: unknown): RpcFailureType | undefined {
+function classifyFailure(error: unknown, depth = 0): RpcFailureType | 'response' | undefined {
+  if (depth > 8) return undefined;
   if (!error || typeof error !== 'object') return 'network';
-  const value = error as { name?: unknown; message?: unknown; status?: unknown; cause?: unknown };
-  if (value.status === 429 || (typeof value.message === 'string' && value.message.includes('429'))) return 'rate-limit';
-  if (value.name === 'RpcRequestError') return undefined;
-  if (value.name === 'TimeoutError' || (typeof value.message === 'string' && /timeout|aborted/i.test(value.message))) return 'timeout';
-  if (value.cause) return classifyFailure(value.cause) ?? 'network';
+  const value = error as { name?: unknown; message?: unknown; status?: unknown; code?: unknown; cause?: unknown };
+  if (value.name === 'TimeoutError') return 'timeout';
+  if (value.name === 'AbortError') return undefined;
+  if (value.status === 429 || value.code === 429 || value.code === -32005) return 'rate-limit';
+  if (typeof value.status === 'number' && value.status >= 400) return 'network';
+  // viem 会把 RpcRequestError 包装成 InvalidInputRpcError 等；不能把已识别的响应改判为网络失败。
+  if (value.cause) return classifyFailure(value.cause, depth + 1);
+  if (value.name === 'RpcRequestError' || typeof value.code === 'number') return 'response';
+  if (typeof value.message === 'string' && /timeout|timed out/i.test(value.message)) return 'timeout';
   return 'network';
+}
+
+function retryAfterMs(error: unknown, depth = 0): number | undefined {
+  if (!error || typeof error !== 'object' || depth > 8) return undefined;
+  const value = error as { headers?: Headers; cause?: unknown };
+  const header = value.headers?.get?.('retry-after');
+  if (header != null) {
+    const seconds = Number(header);
+    if (Number.isFinite(seconds)) return Math.max(1_000, seconds * 1_000);
+    const date = Date.parse(header);
+    if (Number.isFinite(date)) return Math.max(1_000, date - Date.now());
+  }
+  return retryAfterMs(value.cause, depth + 1);
 }
 
 function recoveryKey(chainId: number, endpointId: string): string {
@@ -443,37 +462,23 @@ function scheduleRecovery(endpoint: RuntimeRpcEndpoint, cooldownUntil: number | 
   recoveryTimers.set(key, timer);
 }
 
-export function reportRpcEndpointResponse(endpoint: RuntimeRpcEndpoint, response: Response): void {
-  if (response.status === 429) {
-    const retryAfter = response.headers.get('retry-after');
-    const seconds = retryAfter === null ? undefined : Number(retryAfter);
-    const retryAfterDate = retryAfter === null || Number.isFinite(seconds) ? undefined : Date.parse(retryAfter);
-    const retryAfterMs = seconds !== undefined && Number.isFinite(seconds)
-      ? seconds * 1_000
-      : retryAfterDate !== undefined && Number.isFinite(retryAfterDate)
-        ? Math.max(1_000, retryAfterDate - Date.now())
-        : undefined;
-    const cooldownUntil = markRpcEndpointFailure({
-      chainId: endpoint.chainId,
-      endpointId: endpoint.id,
-      type: 'rate-limit',
-      retryAfterMs,
-    });
-    scheduleRecovery(endpoint, cooldownUntil);
-  } else if (response.ok) {
-    markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
-  }
-}
-
 export function reportRpcEndpointError(endpoint: RuntimeRpcEndpoint, error: unknown): void {
   const type = classifyFailure(error);
   if (!type) return;
-  const cooldownUntil = markRpcEndpointFailure({ chainId: endpoint.chainId, endpointId: endpoint.id, type });
+  if (type === 'response') {
+    markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
+    return;
+  }
+  const cooldownUntil = markRpcEndpointFailure({
+    chainId: endpoint.chainId, endpointId: endpoint.id, type,
+    retryAfterMs: type === 'rate-limit' ? retryAfterMs(error) : undefined,
+  });
   scheduleRecovery(endpoint, cooldownUntil);
 }
 
 export function reportRpcEndpointSuccess(endpoint: RuntimeRpcEndpoint): void {
   markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
+  markActiveRpcEndpoint(endpoint.chainId, endpoint.id);
 }
 
 export function clearRpcSelectionForTests(): void {

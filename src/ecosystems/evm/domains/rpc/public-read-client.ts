@@ -2,6 +2,7 @@ import {
   createClient,
   fallback,
   http,
+  HttpRequestError,
   webSocket,
   type Client,
   type PublicClient,
@@ -21,25 +22,13 @@ import {
   getSelectedRpcBatchEndpoint,
   getSelectedRpcEndpoints,
   reportRpcEndpointError,
-  reportRpcEndpointResponse,
   reportRpcEndpointSuccess,
   type RuntimeRpcEndpoint,
 } from './rpc-selector';
 
-function monitoredFetch(endpoint: RuntimeRpcEndpoint): typeof fetch {
-  return async (input, init) => {
-    try {
-      const response = await fetch(input, init);
-      reportRpcEndpointResponse(endpoint, response);
-      return response;
-    } catch (error) {
-      reportRpcEndpointError(endpoint, error);
-      throw error;
-    }
-  };
-}
-
 function monitorTransport(base: Transport, endpoint: RuntimeRpcEndpoint): Transport {
+  // HTTP 与 WSS 都只在 transport 结算时计数；同一批请求共享的失败只记一次。
+  const reportedErrors = new WeakSet<object>();
   return (config) => {
     const transport = base(config);
     const baseRequest = transport.request;
@@ -49,7 +38,10 @@ function monitorTransport(base: Transport, endpoint: RuntimeRpcEndpoint): Transp
         reportRpcEndpointSuccess(endpoint);
         return result;
       } catch (error) {
-        reportRpcEndpointError(endpoint, error);
+        if (!options?.signal?.aborted && (!error || typeof error !== 'object' || !reportedErrors.has(error))) {
+          if (error && typeof error === 'object') reportedErrors.add(error);
+          reportRpcEndpointError(endpoint, error);
+        }
         throw error;
       }
     }) as typeof baseRequest;
@@ -61,7 +53,21 @@ function endpointTransport(endpoint: RuntimeRpcEndpoint): Transport {
   if (endpoint.kind === 'wss' && endpoint.url) {
     return monitorTransport(webSocket(endpoint.url, { retryCount: 0 }), endpoint);
   }
-  return monitorTransport(http(endpoint.url, { fetchFn: monitoredFetch(endpoint), retryCount: 0 }), endpoint);
+  return monitoredHttpTransport(endpoint);
+}
+
+function monitoredHttpTransport(endpoint: RuntimeRpcEndpoint, batch = false): Transport {
+  return monitorTransport(http(endpoint.url, {
+    batch: batch ? { batchSize: 2, wait: 0 } : false,
+    retryCount: 0,
+    onFetchResponse(response) {
+      // 部分供应商在 HTTP 429 中返回 JSON-RPC error，提前保留其 Retry-After，避免解析后丢失响应头。
+      if (response.status === 429) throw new HttpRequestError({
+        status: response.status, headers: response.headers, url: endpoint.url!,
+        details: 'Too many requests.',
+      });
+    },
+  }), endpoint);
 }
 
 type PublicReadActions = Pick<
@@ -82,7 +88,7 @@ function withPublicReadActions(client: Client): PublicReadClient {
   return Object.assign(client, actions);
 }
 
-const clientCache = new Map<string, PublicReadClient>();
+const clientCache = new Map<number, PublicReadClient>();
 const endpointClientCache = new Map<string, PublicReadClient>();
 
 function endpointSignature(endpoints: RuntimeRpcEndpoint[]): string {
@@ -119,14 +125,7 @@ export function createPublicReadBatchClient(chainId: number) {
   const chain = getChain(chainId);
   const client = withPublicReadActions(createClient({
     chain: toViemChain(chain),
-    transport: monitorTransport(http(endpoint.url, {
-      batch: {
-        batchSize: 2,
-        wait: 0,
-      },
-      fetchFn: monitoredFetch(endpoint),
-      retryCount: 0,
-    }), endpoint),
+    transport: monitoredHttpTransport(endpoint, true),
   }));
   batchClientCache.set(cacheKey, client);
   return client;
@@ -134,16 +133,32 @@ export function createPublicReadBatchClient(chainId: number) {
 
 export function createPublicReadClient(chainId: number) {
   const chain = getChain(chainId);
-  const endpoints = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled);
-  const signature = endpointSignature(endpoints);
-  const cacheKey = `${chainId}:${signature}`;
-  const cached = clientCache.get(cacheKey);
+  const cached = clientCache.get(chainId);
   if (cached) return cached;
 
-  const transports = endpoints.map(endpointTransport);
-  const transport = transports.length > 1
-    ? fallback(transports, { rank: false, retryCount: 0 })
-    : transports[0] ?? http(getPrimaryRpcHttpUrl(chainId));
+  const transport: Transport = (config) => {
+    let currentSignature: string;
+    let currentTransport: ReturnType<Transport>;
+    const resolveTransport = () => {
+      const currentEndpoints = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled);
+      const nextSignature = endpointSignature(currentEndpoints);
+      if (!currentTransport || currentSignature !== nextSignature) {
+        const transports = currentEndpoints.map(endpointTransport);
+        const base = transports.length > 1
+          ? fallback(transports, { rank: false, retryCount: 0 })
+          : transports[0] ?? http(getPrimaryRpcHttpUrl(chainId), { retryCount: 0 });
+        currentTransport = base(config);
+        currentSignature = nextSignature;
+      }
+      return currentTransport;
+    };
+    const initial = resolveTransport();
+    return {
+      ...initial,
+      // 长期持有 client 的余额/授权等使用方也必须消费最新健康排序。
+      request: (args, options) => resolveTransport().request(args, options),
+    };
+  };
 
   const client = withPublicReadActions(createClient({
     batch: { multicall: true },
@@ -151,7 +166,7 @@ export function createPublicReadClient(chainId: number) {
     // RPC 顺序来自启动测速；这里显式关闭 viem 持续 ranking，只保留失败切换。
     transport,
   }));
-  clientCache.set(cacheKey, client);
+  clientCache.set(chainId, client);
   return client;
 }
 

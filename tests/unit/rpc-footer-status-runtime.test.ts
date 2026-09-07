@@ -3,6 +3,7 @@ import {
   applyRpcProbeSummaries,
   clearActiveRpcEndpointsForTests,
   markActiveRpcEndpoint,
+  markRpcEndpointFailure,
   recordActiveRpcEndpointLatency,
 } from '../../src/ecosystems/evm/domains/rpc/rpc-health-store';
 import {
@@ -66,6 +67,17 @@ describe('RPC footer status runtime', () => {
       latencyMs: 480,
       unavailable: false,
     });
+    unsubscribe();
+  });
+
+  it('stops displaying a cooling active node when a healthy fallback exists', () => {
+    markActiveRpcEndpoint(CHAIN_ID, 'primary');
+    const listener = vi.fn();
+    const unsubscribe = subscribeRpcFooterStatus(CHAIN_ID, listener);
+    markRpcEndpointFailure({ chainId: CHAIN_ID, endpointId: 'primary', type: 'rate-limit' });
+    expect(listener).toHaveBeenLastCalledWith({ id: 'backup', latencyMs: 480, unavailable: false });
+    markRpcEndpointFailure({ chainId: CHAIN_ID, endpointId: 'backup', type: 'rate-limit' });
+    expect(readRpcFooterStatus(CHAIN_ID).unavailable).toBe(true);
     unsubscribe();
   });
 

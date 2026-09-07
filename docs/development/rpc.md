@@ -1,6 +1,6 @@
 # EVM RPC 节点管理
 
-更新时间：2026-08-07
+更新时间：2026-09-07
 
 ## 配置事实源
 
@@ -101,10 +101,11 @@ RouteFi direct quote 每次取得非空响应时复用该次真实请求耗时�
 ## 运行期故障切换
 
 - 应用网络选择和钱包外部 `chainChanged` 都会对目标链强制重新执行 quick/full 测速；并发的同链切换事件复用同一刷新 Promise，完成后才允许下一次切链重新探测。
-- viem fallback 按当前健康顺序逐 endpoint 尝试，每个 transport 不做内部重复重试。
+- viem fallback 在每次请求开始时按当前健康顺序逐 endpoint 尝试，长期缓存的 client 同样更新顺序；每个 transport 不做内部重复重试。
 - HTTP 429 立即进入冷却，优先遵守 `Retry-After`，否则按 15/30/60 秒递增。
 - timeout/network 连续两次后冷却 15 秒；当前失败请求仍可 fallback。
-- HTTP 成功响应和 WSS 成功 RPC 会清除连续失败；JSON-RPC 业务 revert 不作为节点网络故障。
+- HTTP/WSS 统一在 transport 请求结算时更新健康状态，同一 HTTP Batch 的共享失败只计一次；成功 RPC 和收到的 JSON-RPC 业务响应会清除连续网络失败。业务 revert（包括 viem 的多层 cause 包装）与用户主动取消不计为节点故障；HTTP/JSON-RPC 429 单独识别限流，并保留 HTTP Retry-After。
+- Footer 跟随实际成功请求更新活跃节点；旧活跃节点进入冷却且存在可用备用节点时，显示备用节点状态，不继续锁定旧节点的“不可用”提示。
 - 冷却结束后只做一次 `eth_blockNumber` 恢复探测，失败则继续冷却。
 - Batch 实际调用失败可在当前会话把对应 HTTP endpoint 标记为不支持 Batch，再以非 Batch 路径重试；不得恢复运行时能力探测。
 
