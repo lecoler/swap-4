@@ -70,19 +70,20 @@ export async function readSolanaTokenBalances(
       if (!token) continue;
       const amount = getParsedAmount(account);
       if (!amount) continue;
-      const raw = BigInt(amount.amount);
+      const raw = (balances[token.mint]?.raw ?? 0n) + BigInt(amount.amount);
       balances[token.mint] = {
         raw,
         formatted: formatSolanaUnits(raw, amount.decimals),
       };
     }
-  }
-
-  for (const token of mints.values()) {
-    balances[token.mint] ??= {
-      raw: 0n,
-      formatted: formatSolanaUnits(0n, token.decimals),
-    };
+    // 只有扫描成功且确实没有账户时才能显示 0；查询失败保留未知状态。
+    for (const token of mints.values()) {
+      if (Boolean(token.isToken2022) !== programId.equals(TOKEN_2022_PROGRAM_ID)) continue;
+      balances[token.mint] ??= {
+        raw: 0n,
+        formatted: formatSolanaUnits(0n, token.decimals),
+      };
+    }
   }
 
   return balances;

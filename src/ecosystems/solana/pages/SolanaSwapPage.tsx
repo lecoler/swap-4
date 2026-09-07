@@ -72,6 +72,8 @@ type TokenSide = 'pay' | 'receive';
 const DEFAULT_SLIPPAGE_BPS = 500;
 const SOLANA_PRICE_REFRESH_INTERVAL_MS = 15_000;
 const SOLANA_BALANCE_READ_DEDUPE_MS = 1500;
+const SOLANA_BALANCE_REFRESH_INTERVAL_MS = 15_000;
+const SOLANA_BALANCE_RETRY_MS = 3_000;
 const loadSolanaTokenSelector = () => import('../components/SolanaTokenSelector').then((module) => module.SolanaTokenSelector);
 const loadSolanaManageTokensDialog = () =>
   import('../components/SolanaManageTokensDialog').then((module) => module.SolanaManageTokensDialog);
@@ -110,6 +112,8 @@ type SolanaBalanceMap = Record<string, SolanaTokenBalanceInfo>;
 
 interface SolanaBalanceCacheEntry {
   expiresAt: number;
+  native: Promise<SolanaBalanceMap>;
+  tokens: Promise<SolanaBalanceMap>;
   promise: Promise<SolanaBalanceMap>;
 }
 
@@ -221,7 +225,7 @@ function readSolanaBalancesDeduped(
   balanceTokens: SolanaToken[],
   tokensBalanceKey: string,
   options: SolanaBalanceReadOptions = {},
-): Promise<SolanaBalanceMap> {
+): SolanaBalanceCacheEntry {
   const cacheKey = solanaBalanceReadCacheKey(connection, walletAddress, tokensBalanceKey);
   const now = Date.now();
   const cached = solanaBalanceCache.get(cacheKey);
@@ -233,7 +237,7 @@ function readSolanaBalancesDeduped(
         tokensBalanceKey,
       });
     }
-    return cached.promise;
+    return cached;
   }
 
   if (__DEV_EVENT_LOG__) {
@@ -245,14 +249,14 @@ function readSolanaBalancesDeduped(
     });
   }
 
-  const promise = Promise.allSettled([
-    runtime.readSolanaNativeBalance(connection, walletAddress),
-    runtime.readSolanaTokenBalances(connection, walletAddress, balanceTokens),
-  ]).then(([nativeResult, tokenBalancesResult]) => {
+  const native = runtime.readSolanaNativeBalance(connection, walletAddress)
+    .then(runtime.buildSolanaNativeBalanceMap);
+  const tokenBalances = runtime.readSolanaTokenBalances(connection, walletAddress, balanceTokens);
+  const promise = Promise.allSettled([native, tokenBalances]).then(([nativeResult, tokenBalancesResult]) => {
     const nextBalances = tokenBalancesResult.status === 'fulfilled' ? tokenBalancesResult.value : {};
     const balances = nativeResult.status !== 'fulfilled' ? nextBalances : {
       ...nextBalances,
-      ...runtime.buildSolanaNativeBalanceMap(nativeResult.value),
+      ...nativeResult.value,
     };
     if (__DEV_EVENT_LOG__) {
       logDevEvent('balance', 'solana:read:end', {
@@ -265,17 +269,23 @@ function readSolanaBalancesDeduped(
     return balances;
   });
 
-  solanaBalanceCache.set(cacheKey, {
-    expiresAt: now + SOLANA_BALANCE_READ_DEDUPE_MS,
-    promise,
-  });
-  void promise.finally(() => {
+  const entry = { expiresAt: Infinity, native, tokens: tokenBalances, promise };
+  solanaBalanceCache.set(cacheKey, entry);
+  void promise.then((balances) => {
     const active = solanaBalanceCache.get(cacheKey);
     if (active?.promise === promise) {
-      active.expiresAt = Date.now() + SOLANA_BALANCE_READ_DEDUPE_MS;
+      if (solanaBalancesComplete(balances, balanceTokens)) {
+        active.expiresAt = Date.now() + SOLANA_BALANCE_READ_DEDUPE_MS;
+      } else {
+        solanaBalanceCache.delete(cacheKey);
+      }
     }
   });
-  return promise;
+  return entry;
+}
+
+function solanaBalancesComplete(balances: SolanaBalanceMap, tokens: SolanaToken[]): boolean {
+  return Boolean(balances[SOL_NATIVE_TOKEN_ID]) && tokens.every((token) => Boolean(balances[tokenKey(token)]));
 }
 
 function priceImpactLevel(priceImpactPct: string | undefined): 'low' | 'medium' | 'high' | undefined {
@@ -300,7 +310,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const [tokenSelectionReady, setTokenSelectionReady] = useState(false);
   const [payAmount, setPayAmount] = useState('');
   const [receiveAmount, setReceiveAmount] = useState('');
-  const [balances, setBalances] = useState<Record<string, SolanaTokenBalanceInfo>>({});
+  const [balanceState, setBalanceState] = useState<{ walletAddress?: string; values: SolanaBalanceMap }>({ values: {} });
+  const balances = balanceState.walletAddress === props.walletAddress ? balanceState.values : {};
   const [pricesByMint, setPricesByMint] = useState<Record<string, number>>({});
   const [submitting, setSubmitting] = useState(false);
   const [slippageBps, setSlippageBps] = useState(DEFAULT_SLIPPAGE_BPS);
@@ -411,8 +422,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
     const requestId = balanceRequestIdRef.current + 1;
     balanceRequestIdRef.current = requestId;
     if (!props.walletAddress) {
-      setBalances({});
-      return;
+      setBalanceState({ values: {} });
+      return true;
     }
     if (importedTokensWalletAddress !== props.walletAddress) return;
 
@@ -421,7 +432,8 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         resolveSolanaConnection(props),
         loadSolanaBalanceRuntime(),
       ]);
-      const nextBalances = await readSolanaBalancesDeduped(
+      if (!balanceMountedRef.current || balanceRequestIdRef.current !== requestId) return;
+      const pending = readSolanaBalancesDeduped(
         connection,
         balanceRuntime,
         props.walletAddress,
@@ -429,11 +441,24 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
         tokensBalanceKey,
         options,
       );
+      const publishPartial = (values: SolanaBalanceMap) => {
+        if (!balanceMountedRef.current || balanceRequestIdRef.current !== requestId) return;
+        setBalanceState((current) => ({
+          walletAddress: props.walletAddress,
+          values: { ...(current.walletAddress === props.walletAddress ? current.values : {}), ...values },
+        }));
+      };
+      // SOL 和 SPL 独立更新，慢的代币账户扫描不能挡住已返回的 SOL 余额。
+      void pending.native.then(publishPartial, () => undefined);
+      void pending.tokens.then(publishPartial, () => undefined);
+      const nextBalances = await pending.promise;
       if (!balanceMountedRef.current || balanceRequestIdRef.current !== requestId) return;
-      setBalances(nextBalances);
+      setBalanceState({ walletAddress: props.walletAddress, values: nextBalances });
+      return solanaBalancesComplete(nextBalances, balanceTokens);
     } catch {
-      if (!balanceMountedRef.current || balanceRequestIdRef.current !== requestId || options.force) return;
-      setBalances({});
+      if (!balanceMountedRef.current || balanceRequestIdRef.current !== requestId) return;
+      if (!options.force) setBalanceState({ walletAddress: props.walletAddress, values: {} });
+      return false;
     }
   }, [balanceTokens, importedTokensWalletAddress, props.connection, props.getConnection, props.walletAddress, tokensBalanceKey]);
 
@@ -510,7 +535,39 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   }, [payToken, receiveToken]);
 
   useEffect(() => {
-    void refreshBalances();
+    let active = true;
+    let retryTimer: ReturnType<typeof setTimeout> | undefined;
+    let inFlight: Promise<void> | undefined;
+    let failures = 0;
+    const run = (): Promise<void> => {
+      if (inFlight) return inFlight;
+      clearTimeout(retryTimer);
+      inFlight = refreshBalances().then((complete) => {
+        failures = complete === false ? failures + 1 : 0;
+        if (active && complete === false) retryTimer = setTimeout(() => {
+          // 后台不持续重试；回到页面由共享刷新调度器恢复。
+          if (document.visibilityState !== 'hidden') void run();
+        }, SOLANA_BALANCE_RETRY_MS * (2 ** Math.min(2, failures - 1)));
+      }).finally(() => { inFlight = undefined; });
+      return inFlight;
+    };
+    void run();
+    const unregister = props.walletAddress && importedTokensWalletAddress === props.walletAddress
+      ? registerSolanaRefreshTask({
+          id: 'solana-swap-balance-refresh',
+          intervalMs: SOLANA_BALANCE_REFRESH_INTERVAL_MS,
+          run,
+          visibleOnly: true,
+          skipIfInFlight: true,
+          runImmediately: false,
+        })
+      : undefined;
+    return () => {
+      active = false;
+      clearTimeout(retryTimer);
+      unregister?.();
+      balanceRequestIdRef.current += 1;
+    };
   }, [refreshBalances]);
 
   useEffect(() => {

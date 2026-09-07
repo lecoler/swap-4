@@ -100,6 +100,7 @@ function parsedTokenAccount(mint: string, amount: string, decimals: number) {
     account: {
       data: {
         program: 'spl-token',
+        space: 165,
         parsed: {
           type: 'account',
           info: {

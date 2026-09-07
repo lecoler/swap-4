@@ -92,6 +92,21 @@ describe('solana balances', () => {
     });
   });
 
+  it('does not invent zero balances when the RPC scan fails', async () => {
+    const connection = { getParsedTokenAccountsByOwner: vi.fn(async () => { throw new Error('RPC unavailable'); }) };
+    await expect(readSolanaTokenBalances(connection, owner, [usdt])).resolves.toEqual({});
+  });
+
+  it('adds all token accounts belonging to the same mint', async () => {
+    const connection = { getParsedTokenAccountsByOwner: vi.fn(async () => ({ value: [
+      parsedTokenAccount(USDT_MINT, '1000000', 6),
+      parsedTokenAccount(USDT_MINT, '2500000', 6),
+    ] })) };
+    await expect(readSolanaTokenBalances(connection, owner, [usdt])).resolves.toEqual({
+      [USDT_MINT]: { raw: 3_500_000n, formatted: '3.5' },
+    });
+  });
+
   it('keeps available token balances when one token program scan fails', async () => {
     const connection = {
       getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => {
@@ -102,7 +117,6 @@ describe('solana balances', () => {
 
     await expect(readSolanaTokenBalances(connection, owner, [usdt, token2022])).resolves.toEqual({
       [USDT_MINT]: { raw: 1_000_000n, formatted: '1' },
-      [token2022.mint]: { raw: 0n, formatted: '0' },
     });
   });
 });

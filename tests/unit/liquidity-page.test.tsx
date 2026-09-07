@@ -182,7 +182,7 @@ describe('LiquidityPage', () => {
 
   it('opens approval management from liquidity settings and returns to settings', async () => {
     const onBlockingModalChange = vi.fn();
-    const provider = { request: vi.fn() };
+    const provider = { request: vi.fn(async () => '0x3b9aca00') };
     render(
       <LiquidityPage
         chainId={56}
@@ -354,7 +354,7 @@ describe('LiquidityPage', () => {
           account: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           chainId: 56,
           walletId: 'injected',
-          provider: {},
+          provider: { request: vi.fn(async () => '0x3b9aca00') },
         } as never}
       />,
     );
@@ -391,7 +391,7 @@ describe('LiquidityPage', () => {
           account: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           chainId: 56,
           walletId: 'injected',
-          provider: {},
+          provider: { request: vi.fn(async () => '0x3b9aca00') },
         } as never}
       />,
     );
