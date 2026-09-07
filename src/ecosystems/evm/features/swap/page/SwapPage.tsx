@@ -22,7 +22,7 @@ import type {
 import { getCachedPrices } from '../../../domains/market/price-cache';
 import { isHighPriceImpact } from '../../../domains/market/price-impact';
 import { calculateUsdValuation } from '../../../domains/market/usd-valuation';
-import type { DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
+import { useSwapTaxCache } from './use-swap-tax-cache';
 import { type InternalPoolKind, type InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import { estimateAmountIn, estimateAmountOut, isQuoteRateUsable } from '../../../domains/quotes/quote-estimate';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
@@ -495,22 +495,15 @@ export function SwapPage(props: SwapPageProps) {
   const thirdPartyTaxBps = onchainTaxMode && tokenIn && tokenOut
     ? resolveThirdPartyPairTaxBps({ tokenIn, tokenOut, tokenInRisk, tokenOutRisk }).buyTaxBps
     : undefined;
-  const legacyAutoSlippageState = resolveAutoSlippageState({
+  const measuredBaseSlippageState = resolveAutoSlippageState({
     fallbackBps: manualSlippageBps,
     currentHandlerTaxDetails: handlerTaxDetails,
     thirdPartyTaxBps,
     internalTaxBps: autoInternalTaxBps,
   });
-  const seedAutoSlippageActive = autoSlippageEnabled && legacyAutoSlippageState.available;
-  const seedSlippageBps = seedAutoSlippageActive
-    ? legacyAutoSlippageState.slippageBps
-    : manualSlippageBps;
   const exactOutTaxBps = editedSide === 'receive'
     ? handlerTaxDetails?.trustedBuyTaxBps
     : undefined;
-  const quoteSlippageBps = exactOutTaxBps !== undefined && seedAutoSlippageActive
-    ? AUTO_SLIPPAGE_EXTRA_BPS
-    : seedSlippageBps;
   const currentUnifiedRaw = isUnifiedV7RawQuote(quoteResult?.raw) ? quoteResult.raw : undefined;
   const accountSimulationBasePotential = Boolean(
     wallet?.chainId === chainId
@@ -607,9 +600,25 @@ export function SwapPage(props: SwapPageProps) {
   const unifiedDynamicProtectionRequest = autoSlippageEnabled
     ? unifiedDynamicSlippageRequest
     : undefined;
-  const dynamicSlippageResolution: DynamicSlippageResolutionView = unifiedDynamicRuntimeActive
-    ? unifiedDynamicSlippageResolution
-    : legacyAccountAwareOutputResolution;
+  const taxContextKey = tokenIn && tokenOut && onchainTaxMode
+    ? [chainId, wallet?.chainId ?? '', wallet?.account?.toLowerCase() ?? '',
+        effectiveRecipient?.toLowerCase() ?? '', activeSwapMode, editedSide,
+        tokenIn.address.toLowerCase(), tokenOut.address.toLowerCase()].join(':')
+    : '';
+  const { account: dynamicSlippageResolution, base: legacyAutoSlippageState } = useSwapTaxCache({
+    contextKey: taxContextKey,
+    frozen: shouldPauseQuotePolling(submitAttempt.state.phase),
+    executionKey: quoteResult
+      ? [quoteResult.sourceId, quoteResult.presentation?.approvalSpender?.toLowerCase() ?? '',
+          currentUnifiedRaw?.profileRevision ?? '', currentUnifiedRaw?.abiAdapterRevision ?? ''].join(':')
+      : undefined,
+    account: unifiedDynamicRuntimeActive ? unifiedDynamicSlippageResolution : legacyAccountAwareOutputResolution,
+    base: measuredBaseSlippageState,
+  });
+  const seedAutoSlippageActive = autoSlippageEnabled && legacyAutoSlippageState.available;
+  const seedSlippageBps = seedAutoSlippageActive ? legacyAutoSlippageState.slippageBps : manualSlippageBps;
+  const quoteSlippageBps = exactOutTaxBps !== undefined && seedAutoSlippageActive
+    ? AUTO_SLIPPAGE_EXTRA_BPS : seedSlippageBps;
   const accountAwareOutputKey = unifiedDynamicRuntimeActive
     ? autoSlippageEnabled ? unifiedDynamicSlippageKey : 'ineligible'
     : autoSlippageEnabled ? legacyAccountAwareOutputKey : 'ineligible';
@@ -634,6 +643,7 @@ export function SwapPage(props: SwapPageProps) {
   const autoSlippageLoading = Boolean(
     autoSlippageEnabled
     && hasActiveAmount
+    && !autoSlippageActive
     && (
       status === 'previewLoading'
       || handlerTaxLoading
@@ -1307,11 +1317,11 @@ export function SwapPage(props: SwapPageProps) {
     hasActiveAmount
     && isStandardOnchainSwapMode(activeSwapMode),
   );
-  const approvalUiContextKey = currentQuoteKey
+  const approvalUiContextKey = hasActiveAmount
     && !nativeWrapSelection
-    && finalQuote?.needApprove !== false
     && allowanceReadinessKey
-    ? currentQuoteKey + approvalMode + allowanceReadinessKey
+    ? [allowanceReadinessKey, approvalMode, activeSwapMode, wallet?.chainId ?? '',
+        tokenOut?.address.toLowerCase() ?? '', editedSide, effectiveRecipient?.toLowerCase() ?? ''].join(':')
     : '';
   const approvalState = useSwapApprovalUiState(
     approvalUiContextKey,
@@ -1319,6 +1329,7 @@ export function SwapPage(props: SwapPageProps) {
     allowanceReadinessActive
       ? swapAllowanceReady
       : Boolean(finalQuote?.approval?.decision.plan),
+    finalQuote?.needApprove,
   );
   const balanceReady = wallet && tokenIn && hasActiveAmount ? payBalance !== undefined : undefined;
   const invalidateRecipientCalldata = () => {
@@ -1797,7 +1808,6 @@ export function SwapPage(props: SwapPageProps) {
             freshnessRevision: accountAwareOutputFreshnessRevision,
             state: accountAwareOutputState,
             enabled: quoteResult?.sourceId === 'routefi',
-            autoProtectionEnabled: autoSlippageEnabled,
             chainId,
             walletChainId: wallet?.chainId,
             account: wallet?.account,
@@ -1839,7 +1849,6 @@ export function SwapPage(props: SwapPageProps) {
           scopeKey={unifiedDynamicSlippageScopeKey}
           state={unifiedDynamicSlippageState}
           enabled
-          autoProtectionEnabled={autoSlippageEnabled}
           chainId={chainId}
           walletChainId={wallet?.chainId}
           account={wallet?.account}

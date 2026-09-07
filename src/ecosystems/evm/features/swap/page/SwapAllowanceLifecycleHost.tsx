@@ -33,7 +33,6 @@ export function SwapAllowanceLifecycleHost(props: {
     freshnessRevision: number;
     state: AccountAwareOutputState;
     enabled: boolean;
-    autoProtectionEnabled: boolean;
     chainId: number;
     walletChainId?: number;
     account?: Address;
@@ -102,7 +101,7 @@ export function SwapAllowanceLifecycleHost(props: {
   );
   const resolutionKey = accountAwareOutputResolutionKey(resolution);
   useTradeSimulation({
-    identity: !accountOutput.autoProtectionEnabled && request && resolution.status === 'pending'
+    identity: request?.allowanceReady && request.allowanceSufficient && resolution.status === 'pending'
       ? request.identity : '',
     request,
     lastKnownGood: resolution.status === 'pending' ? resolution.lastKnownGood : undefined,

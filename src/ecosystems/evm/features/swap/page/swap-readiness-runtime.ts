@@ -2,7 +2,6 @@ import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module'
 import { isOnchainTradeQuote } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/trading/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
-import { stabilizeUnifiedDynamicSlippageOutcome } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { shouldPauseQuoteForSubmitAttempt } from '../tx/swap-submit-attempt';
@@ -93,78 +92,7 @@ export async function runSwapReadiness(input: SwapRefreshEffectInput, control: S
           input.readinessPrecheckKeyRef.current = '';
         return;
       }
-      const accountRequest = input.accountAwareOutputRequest;
-      const unifiedDynamicRequest = input.unifiedDynamicSlippageRequest;
-      if (accountRequest && nextFinalQuote.needApprove) {
-        input.setAccountAwareOutputState((current) => (current.status === 'waiting-allowance' && current.identity === accountRequest.identity
-          ? current
-          : { status: 'waiting-allowance', identity: accountRequest.identity }));
-      } else if (unifiedDynamicRequest
-        && input.unifiedDynamicSlippageResolution.status === 'pending') {
-        if (!input.unifiedDynamicSlippageResolution.lastKnownGood)
-          input.setFinalQuote(undefined);
-        const lastKnownGood = input.unifiedDynamicSlippageResolution.lastKnownGood;
-        input.setUnifiedDynamicSlippageState((current) => {
-          const currentLastKnownGood = current.status === 'ready'
-            && current.snapshot.identity === unifiedDynamicRequest.identity
-            ? current.snapshot
-            : (current.status === 'simulating' || current.status === 'unavailable')
-              && current.identity === unifiedDynamicRequest.identity
-              ? current.lastKnownGood
-              : undefined;
-          return {
-            status: 'simulating',
-            identity: unifiedDynamicRequest.identity,
-            startedAt: Date.now(),
-            lastKnownGood: lastKnownGood ?? currentLastKnownGood,
-          };
-        });
-        const { simulateUnifiedDynamicSlippage } = await import('../../../domains/unified/versions/single-plan-v7/dynamic-slippage-simulation');
-        const outcome = await simulateUnifiedDynamicSlippage(unifiedDynamicRequest);
-        if (control.isStopped()
-          || input.latestUnifiedDynamicSlippageIdentityRef.current !== unifiedDynamicRequest.identity
-          || !sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current))
-          return;
-        const retainedOutcome = outcome.status === 'unavailable' && lastKnownGood
-          ? { ...outcome, lastKnownGood }
-          : outcome;
-        input.setUnifiedDynamicSlippageState(stabilizeUnifiedDynamicSlippageOutcome(lastKnownGood, retainedOutcome));
-        return;
-      } else if (accountRequest
-        && input.accountAwareOutputResolution.status === 'pending'
-        && accountRequest.allowanceReady
-        && accountRequest.allowanceSufficient) {
-        // 首次模拟没有可执行保护值时才清空；兼容执行上下文的 freshness / Q 重验
-        // 继续保留 last-known-good 派生值，避免后台刷新引起按钮和详情抖动。
-        if (!input.accountAwareOutputResolution.lastKnownGood)
-          input.setFinalQuote(undefined);
-        const lastKnownGood = input.accountAwareOutputResolution.lastKnownGood;
-        input.setAccountAwareOutputState((current) => {
-          const currentLastKnownGood = current.status === 'ready'
-            && current.snapshot.identity === accountRequest.identity
-            ? current.snapshot
-            : (current.status === 'simulating' || current.status === 'unavailable')
-              && current.identity === accountRequest.identity
-              ? current.lastKnownGood
-              : undefined;
-          return {
-            status: 'simulating',
-            identity: accountRequest.identity,
-            startedAt: Date.now(),
-            lastKnownGood: lastKnownGood ?? currentLastKnownGood,
-          };
-        });
-        const { simulateAccountAwareOutput } = await import('../../../domains/routefi/onchain/account-aware-output-simulation');
-        const outcome = await simulateAccountAwareOutput(accountRequest);
-        if (control.isStopped()
-          || input.latestAccountAwareOutputIdentityRef.current !== accountRequest.identity
-          || !sameSwapAsyncContext(readinessContext, input.latestSwapAsyncContextRef.current))
-          return;
-        input.setAccountAwareOutputState(outcome.status === 'unavailable' && lastKnownGood
-          ? { ...outcome, lastKnownGood }
-          : outcome);
-        return;
-      }
+      // 税率模拟由模式 host 静默更新；readiness 仅准备当前金额的最终报价与授权。
       input.setFinalQuote(nextFinalQuote);
       if (nextFinalQuote.needApprove) {
         if (!shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) {

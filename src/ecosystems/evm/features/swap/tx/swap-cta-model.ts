@@ -14,6 +14,8 @@ export type SwapApprovalUiState =
   | { kind: 'not-applicable' }
   | { kind: 'checking' }
   | { kind: 'satisfied' }
+  /** 最近可交易；当前金额的授权决策仍由提交控制器重新确认。 */
+  | { kind: 'refreshing-satisfied' }
   | {
       kind: 'required';
       plan: SwapApprovalPlan;
@@ -143,7 +145,9 @@ export function resolveSwapCtaModel(input: {
   gasSavingEnabled: boolean;
   submitIntent?: SwapSubmitIntent;
 }): SwapCtaModel {
-  const baseAction = resolveSwapAction(input.action);
+  const baseAction = resolveSwapAction(input.approval.kind === 'refreshing-satisfied'
+    ? { ...input.action, allowanceReady: undefined }
+    : input.action);
   const approvalIntentActive = input.submitIntent === 'resetApproval'
     || input.submitIntent === 'approve';
   const postApprovalReadinessActive = approvalIntentActive

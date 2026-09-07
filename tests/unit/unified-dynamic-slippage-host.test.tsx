@@ -101,7 +101,7 @@ describe('Unified dynamic tax measurement host', () => {
     simulationMock.mockReset();
   });
 
-  it('runs the read-only measurement while automatic slippage is disabled', async () => {
+  it('runs the read-only measurement independently of automatic slippage and readiness', async () => {
     simulationMock.mockImplementationOnce(async (request) => ({
       status: 'ready',
       snapshot: {
@@ -142,7 +142,6 @@ describe('Unified dynamic tax measurement host', () => {
           scopeKey="scope"
           state={state}
           enabled
-          autoProtectionEnabled={false}
           chainId={56}
           walletChainId={56}
           account={account}
@@ -210,7 +209,6 @@ describe('Unified dynamic tax measurement host', () => {
           scopeKey="scope-receive"
           state={state}
           enabled
-          autoProtectionEnabled={false}
           chainId={56}
           walletChainId={56}
           account={account}
@@ -254,7 +252,6 @@ describe('Unified dynamic tax measurement host', () => {
           scopeKey="scope"
           state={state}
           enabled
-          autoProtectionEnabled={false}
           chainId={56}
           walletChainId={56}
           account={account}

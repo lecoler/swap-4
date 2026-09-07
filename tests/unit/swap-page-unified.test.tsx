@@ -12,6 +12,9 @@ import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-
 import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { buildUnifiedV7FinalQuote } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/final-quote';
+import * as dynamicSimulation from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/dynamic-slippage-simulation';
+import { isUnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
+import type { UnifiedDynamicSlippageRequest } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { writeSwapAllowanceSnapshot } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
 import * as allowanceRuntime from '../../src/ecosystems/evm/domains/wallet/allowance';
 import { submitApproveTx, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
@@ -68,6 +71,24 @@ describe('SwapPage BSC Unified', () => {
   });
 
   it('reuses allowance and cached routes across quick amounts while best-route discovery stays silent', async () => {
+    const measurement = (request: UnifiedDynamicSlippageRequest, taxBps: number) => {
+      const raw = request.quote.raw;
+      if (!isUnifiedV7RawQuote(raw) || !('amountIn' in raw.request)) throw new Error('expected exact-input Unified fixture');
+      return { status: 'ready' as const, snapshot: {
+        schemaVersion: 1 as const, identity: request.identity, scopeKey: request.scopeKey,
+        chainId: request.chainId, account: request.account, recipient: request.recipient,
+        quoteFacade: raw.quoteFacade, executor: raw.executor, tokenIn: raw.request.tokenIn, tokenOut: raw.request.tokenOut,
+        amountIn: raw.request.amountIn.toString(), routeHash: raw.executionPlan.mainRoute.routeHash,
+        profileRevision: raw.profileRevision, abiAdapterRevision: raw.abiAdapterRevision,
+        allowanceContextKey: request.allowanceContextKey, allowanceRevision: request.allowanceRevision,
+        diagnosticPlanHash: raw.executionPlan.planHash, quotedAmountOut: request.quote.outputAmount!,
+        simulatedAmountOut: (BigInt(request.quote.outputAmount!) * BigInt(10_000 - taxBps) / 10_000n).toString(),
+        dynamicDeductionBps: taxBps, marketBufferBps: 100, accountAutoSlippageBps: taxBps + 100,
+        createdAt: Date.now(), expiresAt: Date.now() + 15_000,
+      } };
+    };
+    const simulate = vi.spyOn(dynamicSimulation, 'simulateUnifiedDynamicSlippage')
+      .mockImplementation(async (request) => measurement(request, 350));
     const readAllowance = vi.spyOn(allowanceRuntime, 'readErc20Allowance').mockResolvedValue(2n ** 256n - 1n);
     writeSwapAllowanceSnapshot({ chainId: 56, account: wallet.account, token: usdt.address,
       spender: BSC_UNIFIED_V7_PROFILE.executor, allowance: 2n ** 256n - 1n });
@@ -82,10 +103,14 @@ describe('SwapPage BSC Unified', () => {
     await flushDynamicImports();
     await advanceTimersAndFlush(200);
     expect(buildUnifiedV7FinalQuote).toHaveBeenCalled();
+    await advanceTimersAndFlush(200);
+    expect(simulate).toHaveBeenCalled();
+    expect(buildUnifiedV7FinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ baseSlippageBps: 450 }));
 
     expect(allowancePreloadRuntimeMock.preload).toHaveBeenCalledWith(expect.objectContaining({ token: usdt.address }));
     const initialReads = readAllowance.mock.calls.length;
 
+    let cachedTax = 350;
     for (const [label, amount] of [['25%', '2.5'], ['50%', '5'], ['75%', '7.5'], ['MAX', '10']]) {
       let finishQuote!: () => void;
       const quoteWait = new Promise<void>((resolve) => { finishQuote = resolve; });
@@ -94,6 +119,14 @@ describe('SwapPage BSC Unified', () => {
       let finishDiscovery!: () => void;
       const discoveryWait = new Promise<void>((resolve) => { finishDiscovery = resolve; });
       let discoveryCompleted = false;
+      let finishTax!: () => void;
+      const taxWait = new Promise<void>((resolve) => { finishTax = resolve; });
+      let taxCompleted = false;
+      simulate.mockImplementation(async (request) => {
+        await taxWait;
+        taxCompleted = true;
+        return measurement(request, cachedTax + 25);
+      });
       vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => {
         await quoteWait;
         // The cached route is repriced for the current amount before full discovery completes.
@@ -113,7 +146,7 @@ describe('SwapPage BSC Unified', () => {
       expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
       expect(screen.queryByRole('button', { name: '正在寻找最优交易路径' })).toBeNull();
       const pendingTrade = screen.getByRole('button', { name: '交易', exact: true }) as HTMLButtonElement;
-      expect(pendingTrade.disabled).toBe(true);
+      expect(pendingTrade.disabled).toBe(false);
       expect(pendingTrade.querySelector('.loading-inline')).toBeNull();
 
       await act(async () => { finishQuote(); });
@@ -121,7 +154,8 @@ describe('SwapPage BSC Unified', () => {
       await advanceTimersAndFlush(0);
       expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
       expect(screen.queryByLabelText('报价确认中')).toBeNull();
-      expect((screen.getByRole('button', { name: '准备交易中' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByRole('button', { name: '准备交易中' })).toBeNull();
+      expect((screen.getByRole('button', { name: '交易', exact: true }) as HTMLButtonElement).disabled).toBe(false);
 
       await act(async () => { finishPreparation(); });
       await flushDynamicImports();
@@ -130,15 +164,34 @@ describe('SwapPage BSC Unified', () => {
       expect(screen.queryByRole('button', { name: '正在寻找最优交易路径' })).toBeNull();
       expect((screen.getByRole('button', { name: '交易', exact: true }) as HTMLButtonElement).disabled).toBe(false);
       expect(discoveryCompleted).toBe(false);
+      expect(taxCompleted).toBe(false);
+      expect(buildUnifiedV7FinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({ baseSlippageBps: cachedTax + 100 }));
       expect(readAllowance).toHaveBeenCalledTimes(initialReads);
       await act(async () => { finishDiscovery(); });
       await flushDynamicImports();
       await advanceTimersAndFlush(0);
       expect(discoveryCompleted).toBe(true);
       expect((screen.getByRole('button', { name: '交易', exact: true }) as HTMLButtonElement).disabled).toBe(false);
+      if (label === 'MAX') {
+        fireEvent.click(screen.getByRole('button', { name: '交易', exact: true }));
+        await flushDynamicImports();
+        await advanceTimersAndFlush(200);
+        expect(taxCompleted).toBe(false);
+        expect(submitSwapTx).toHaveBeenCalledOnce();
+        expect(buildUnifiedV7FinalQuote).toHaveBeenLastCalledWith(expect.objectContaining({
+          quote: expect.objectContaining({ inputAmount: '10000000000000000000' }),
+          baseSlippageBps: cachedTax + 100,
+        }));
+      }
+      await act(async () => { finishTax(); });
+      await flushDynamicImports();
+      await advanceTimersAndFlush(200);
+      await advanceTimersAndFlush(200);
+      cachedTax += 25;
+      expect(taxCompleted).toBe(true);
     }
     expect(submitApproveTx).not.toHaveBeenCalled();
-    expect(submitSwapTx).not.toHaveBeenCalled();
+    expect(submitSwapTx).toHaveBeenCalledOnce();
   });
 
   it('shows the approve button proactively for internal quotes when gas saving is off', async () => {

@@ -23,7 +23,6 @@ export function UnifiedDynamicSlippageHost(props: {
   scopeKey: string;
   state: UnifiedDynamicSlippageState;
   enabled: boolean;
-  autoProtectionEnabled: boolean;
   chainId: number;
   walletChainId?: number;
   account?: Address;
@@ -111,8 +110,7 @@ export function UnifiedDynamicSlippageHost(props: {
     [effectiveRequest, freshnessRevision, props.state],
   );
   const resolutionKey = unifiedDynamicSlippageResolutionKey(resolution);
-  const backgroundMeasurementIdentity = !props.autoProtectionEnabled
-    && effectiveRequest
+  const backgroundMeasurementIdentity = effectiveRequest
     && resolution.status === 'pending'
     ? effectiveRequest.identity
     : '';

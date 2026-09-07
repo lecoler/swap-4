@@ -82,6 +82,16 @@ describe('useSwapApprovalUiState', () => {
     view.rerender(
       <Harness contextKey="trade-a" allowanceReady={false} />,
     );
+    expect(screen.getByTestId('approval-state').getAttribute('data-kind')).toBe('refreshing-satisfied');
+    view.rerender(<Harness contextKey="trade-b" allowanceReady={false} />);
     expect(screen.getByTestId('approval-state').getAttribute('data-kind')).toBe('checking');
+  });
+
+  it('replaces a retained trade intent as soon as the new amount requires approval', () => {
+    const view = render(<Harness contextKey="trade-a" plan={{ ...requiredPlan, status: 'satisfied' }} />);
+    view.rerender(<Harness contextKey="trade-a" allowanceReady={false} />);
+    expect(screen.getByTestId('approval-state').getAttribute('data-kind')).toBe('refreshing-satisfied');
+    view.rerender(<Harness contextKey="trade-a" plan={requiredPlan} />);
+    expect(screen.getByTestId('approval-state').getAttribute('data-kind')).toBe('required');
   });
 });

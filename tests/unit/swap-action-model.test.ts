@@ -409,6 +409,22 @@ describe('resolveSwapCtaModel', () => {
     });
   });
 
+  it.each([true, false])('keeps a previously actionable trade clickable during quote/decision refresh (quote pending=%s)', (pending) => {
+    const action = readyInput({ quote: { status: 'ready', pending }, allowanceReady: false });
+    const input = { action, approval: { kind: 'refreshing-satisfied' as const }, allowanceFlowEnabled: true, gasSavingEnabled: false };
+    expect(resolveSwapCtaModel(input)).toMatchObject({ layout: 'single', action: { kind: 'submitIntent', disabled: false } });
+    expect(action.allowanceReady).toBe(false);
+    expect(resolveSwapCtaModel({ ...input, action: { ...action, payBalance: '0' } })).toMatchObject({
+      layout: 'single', action: { kind: 'blocked', reason: 'insufficientBalance' },
+    });
+    expect(resolveSwapCtaModel({ ...input, action: { ...action, protectionBlocked: true } })).toMatchObject({
+      layout: 'single', action: { kind: 'blocked', reason: 'outputProtection' },
+    });
+    expect(resolveSwapCtaModel({ ...input, action: { ...action, submitAttemptPhase: 'waitingDependencies' } })).toMatchObject({
+      layout: 'single', action: { kind: 'preparing', disabled: true },
+    });
+  });
+
   it.each([false, true])('keeps cached-route repricing silent with allowanceReady=%s', (allowanceReady) => {
     const quote = deriveQuoteActionSnapshot({ status: 'previewLoading', hasPendingQuoteEstimate: true });
     expect(resolveSwapCtaModel({
