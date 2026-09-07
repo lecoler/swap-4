@@ -101,12 +101,13 @@ RouteFi direct quote 每次取得非空响应时复用该次真实请求耗时�
 ## 运行期故障切换
 
 - 应用网络选择和钱包外部 `chainChanged` 都会对目标链强制重新执行 quick/full 测速；并发的同链切换事件复用同一刷新 Promise，完成后才允许下一次切链重新探测。
-- viem fallback 在每次请求开始时按当前健康顺序逐 endpoint 尝试，长期缓存的 client 同样更新顺序；每个 transport 不做内部重复重试。
+- viem fallback 在每次请求开始时按当前健康顺序逐个尝试可用 endpoint，长期缓存的 client 同样更新顺序；每个 transport 不做内部重复重试。公共读取、Unified/RouteFi direct call 以及已缓存的 endpoint/Batch client 均在请求前排除冷却节点；全部不可用时本地返回可重试错误，不重新启用整个节点池或绕回主节点。
 - HTTP 429 立即进入冷却，优先遵守 `Retry-After`，否则按 15/30/60 秒递增。
 - timeout/network 连续两次后冷却 15 秒；当前失败请求仍可 fallback。
 - HTTP/WSS 统一在 transport 请求结算时更新健康状态，同一 HTTP Batch 的共享失败只计一次；成功 RPC 和收到的 JSON-RPC 业务响应会清除连续网络失败。业务 revert（包括 viem 的多层 cause 包装）与用户主动取消不计为节点故障；HTTP/JSON-RPC 429 单独识别限流，并保留 HTTP Retry-After。
 - Footer 跟随实际成功请求更新活跃节点；旧活跃节点进入冷却且存在可用备用节点时，显示备用节点状态，不继续锁定旧节点的“不可用”提示。
-- 冷却结束后只做一次 `eth_blockNumber` 恢复探测，失败则继续冷却。
+- 冷却结束后每个 endpoint 只做一次 `eth_blockNumber` 恢复探测，探测期间继续暂停该节点的业务请求；失败后再冷却 15 秒，HTTP 429 仍遵守 Retry-After 或既有限流退避。恢复探测成功后自动重新参与原有业务刷新，Footer 在收到成功响应前保持不可用状态。
+- 恢复定时器与进行中的探测按 endpoint 去重，迟到的普通网络失败不增加冷却中的失败计数，也不推迟恢复截止时间；服务端明确返回更长的 Retry-After 时仍延长等待。收到成功业务响应后取消多余探测，迟到的探测失败不覆盖已恢复状态。sessionStorage 中恢复的冷却同样重新挂接一次恢复探测。
 - Batch 实际调用失败可在当前会话把对应 HTTP endpoint 标记为不支持 Batch，再以非 Batch 路径重试；不得恢复运行时能力探测。
 
 RouteFi quote、Base Handler 测税 Route 准备与 Handler 当前价仍是该通用 public client 的明确例外：它们各自 direct `eth_call`、`batch:false`、按 `max(1_000, floor(expectedBlockTimeMs / 0.3))`（单位 ms）计算刷新周期（BSC 1500ms、Base 6666ms）、in-flight 防重入；RouteFi 周期刷新在已有 Route 时使用 `quoteRoute*`。`RpcRequestError`、`HttpRequestError` 与通用 `RPC Request failed` 在没有非空 revert data 时按可恢复的节点异常处理；UI 只显示本地化重试提示，不得暴露完整 RPC URL、请求体、calldata 或 `Version: viem@...`。

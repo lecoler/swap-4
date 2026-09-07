@@ -19,7 +19,7 @@ function readRpcFooterStatus(chainId: number): SiteFooterNodeStatus {
   return {
     id: endpoint.id,
     latencyMs: runtimeLatency?.medianRttMs ?? health?.medianRttMs,
-    unavailable: (health?.cooldownUntil ?? 0) > Date.now(),
+    unavailable: isRpcEndpointCoolingDown(chainId, endpoint.id),
   };
 }
 

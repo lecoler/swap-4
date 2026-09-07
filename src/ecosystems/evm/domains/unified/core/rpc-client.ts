@@ -2,11 +2,11 @@ import { collectErrorText } from '../../rpc/error-text';
 import type { Hex } from 'viem';
 import { createPublicReadEndpointClient } from '../../rpc/public-read-client';
 import {
-  getSelectedRpcEndpoints,
+  createRpcUnavailableError,
+  getAvailableRpcEndpoints,
   type RuntimeRpcEndpoint,
 } from '../../rpc/rpc-selector';
 import {
-  isRpcEndpointCoolingDown,
   recordActiveRpcEndpointLatency,
 } from '../../rpc/rpc-health-store';
 import type { ReadMulticallClient } from '../../rpc/read-multicall';
@@ -69,9 +69,7 @@ function capabilityCoolingDown(endpoint: RuntimeRpcEndpoint, timestamp: number):
 }
 
 function availableEndpoints(chainId: number): RuntimeRpcEndpoint[] {
-  const configured = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled && Boolean(endpoint.url));
-  const generallyAvailable = configured.filter((endpoint) => !isRpcEndpointCoolingDown(chainId, endpoint.id));
-  const candidates = generallyAvailable.length ? generallyAvailable : configured;
+  const candidates = getAvailableRpcEndpoints(chainId);
   const timestamp = Date.now();
   const available = candidates.filter((endpoint) => !capabilityCoolingDown(endpoint, timestamp));
   return available.length ? available : candidates;
@@ -124,7 +122,7 @@ export async function callUnifiedRpcWithFailover(
   },
 ): Promise<{ data?: Hex }> {
   const endpoints = availableEndpoints(chainId);
-  if (!endpoints.length) throw new Error(`No RPC endpoint is available for Unified on chain ${chainId}`);
+  if (!endpoints.length) throw createRpcUnavailableError(chainId);
   const failures: PendingEndpointFailure[] = [];
   for (const endpoint of endpoints) {
     try {

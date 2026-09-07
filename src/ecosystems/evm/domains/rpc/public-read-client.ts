@@ -19,8 +19,11 @@ import {
 import { getChain, toViemChain } from '../../config/chains';
 import { getPrimaryRpcHttpUrl } from '../../config/node';
 import {
+  createRpcUnavailableError,
+  getAvailableRpcEndpoints,
   getSelectedRpcBatchEndpoint,
   getSelectedRpcEndpoints,
+  isRpcEndpointAvailable,
   reportRpcEndpointError,
   reportRpcEndpointSuccess,
   type RuntimeRpcEndpoint,
@@ -33,6 +36,8 @@ function monitorTransport(base: Transport, endpoint: RuntimeRpcEndpoint): Transp
     const transport = base(config);
     const baseRequest = transport.request;
     const request = (async (args, options) => {
+      // endpoint/batch client 可能被长期缓存，必须在实际请求前再次检查。
+      if (!isRpcEndpointAvailable(endpoint)) throw createRpcUnavailableError(endpoint.chainId);
       try {
         const result = await baseRequest(args, options);
         reportRpcEndpointSuccess(endpoint);
@@ -139,8 +144,7 @@ export function createPublicReadClient(chainId: number) {
   const transport: Transport = (config) => {
     let currentSignature: string;
     let currentTransport: ReturnType<Transport>;
-    const resolveTransport = () => {
-      const currentEndpoints = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled);
+    const resolveTransport = (currentEndpoints = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled)) => {
       const nextSignature = endpointSignature(currentEndpoints);
       if (!currentTransport || currentSignature !== nextSignature) {
         const transports = currentEndpoints.map(endpointTransport);
@@ -156,7 +160,11 @@ export function createPublicReadClient(chainId: number) {
     return {
       ...initial,
       // 长期持有 client 的余额/授权等使用方也必须消费最新健康排序。
-      request: (args, options) => resolveTransport().request(args, options),
+      request: async (args, options) => {
+        const available = getAvailableRpcEndpoints(chainId);
+        if (!available.length) throw createRpcUnavailableError(chainId);
+        return resolveTransport(available).request(args, options);
+      },
     };
   };
 

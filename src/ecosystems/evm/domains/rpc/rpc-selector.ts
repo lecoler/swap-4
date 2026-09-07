@@ -4,7 +4,7 @@ import { getRpcProbeIntervalMs } from '../../config/node';
 import {
   applyRpcProbeSummaries,
   clearRpcHealthForTests,
-  isRpcEndpointCoolingDown,
+  getRpcEndpointHealth,
   markRpcEndpointFailure,
   markRpcEndpointSuccess,
   markActiveRpcEndpoint,
@@ -24,6 +24,8 @@ export interface RpcProbeSample {
   blockNumber?: bigint;
   observedAtMs?: number;
   error?: string;
+  failureType?: RpcFailureType;
+  retryAfterMs?: number;
 }
 
 export interface RpcProbeResult {
@@ -134,7 +136,9 @@ async function probeHttpSample(endpoint: RuntimeRpcEndpoint, timeoutMs: number, 
       body: JSON.stringify({ jsonrpc: '2.0', id: requestId, method: 'eth_blockNumber', params: [] }),
       signal: controller.signal,
     });
-    if (!response.ok) throw new Error(`HTTP ${response.status}`);
+    if (!response.ok) throw Object.assign(new Error(`HTTP ${response.status}`), {
+      status: response.status, headers: response.headers,
+    });
     const payload = await response.json() as { id?: unknown; result?: unknown; error?: unknown };
     if (payload.id !== requestId || payload.error !== undefined) throw new Error('Invalid eth_blockNumber response');
     const blockNumber = parseBlockNumber(payload.result);
@@ -142,7 +146,13 @@ async function probeHttpSample(endpoint: RuntimeRpcEndpoint, timeoutMs: number, 
     const observedAtMs = now();
     return { ok: true, latencyMs: observedAtMs - startedAt, blockNumber, observedAtMs };
   } catch (error) {
-    return { ok: false, latencyMs: now() - startedAt, error: error instanceof Error ? error.message : String(error) };
+    const failureType = classifyFailure(error);
+    return {
+      ok: false, latencyMs: now() - startedAt,
+      error: error instanceof Error ? error.message : String(error),
+      failureType: failureType === 'response' ? undefined : failureType,
+      retryAfterMs: failureType === 'rate-limit' ? retryAfterMs(error) : undefined,
+    };
   } finally {
     globalThis.clearTimeout(timeout);
   }
@@ -397,11 +407,26 @@ export function getSelectedRpcEndpoints(chainId: number): RuntimeRpcEndpoint[] {
   return orderRpcEndpoints(base.map(endpointWithBatchOverride));
 }
 
+export function isRpcEndpointAvailable(endpoint: RuntimeRpcEndpoint): boolean {
+  if (endpoint.disabled || !endpoint.url) return false;
+  const cooldownUntil = getRpcEndpointHealth(endpoint.chainId, endpoint.id)?.cooldownUntil;
+  if (cooldownUntil === undefined) return true;
+  // 包括从 sessionStorage 恢复的冷却：业务读取只能唤醒一次探测，不能绕过冷却。
+  scheduleRecovery(endpoint, cooldownUntil);
+  return false;
+}
+
+export function getAvailableRpcEndpoints(chainId: number): RuntimeRpcEndpoint[] {
+  return getSelectedRpcEndpoints(chainId).filter(isRpcEndpointAvailable);
+}
+
+export function createRpcUnavailableError(chainId: number): Error {
+  return new Error(`RPC temporarily unavailable on chain ${chainId}; waiting for recovery.`);
+}
+
 export function getSelectedRpcBatchEndpoint(chainId: number): RuntimeRpcEndpoint | undefined {
-  return getSelectedRpcEndpoints(chainId).find((endpoint) => (
-    !endpoint.disabled
-    && !isRpcEndpointCoolingDown(chainId, endpoint.id)
-    && endpoint.kind === 'http'
+  return getAvailableRpcEndpoints(chainId).find((endpoint) => (
+    endpoint.kind === 'http'
     && endpoint.batchSupported === true
     && endpoint.url
   ));
@@ -447,26 +472,61 @@ function recoveryKey(chainId: number, endpointId: string): string {
 function scheduleRecovery(endpoint: RuntimeRpcEndpoint, cooldownUntil: number | undefined): void {
   if (cooldownUntil === undefined) return;
   const key = recoveryKey(endpoint.chainId, endpoint.id);
-  const existing = recoveryTimers.get(key);
-  if (existing !== undefined) globalThis.clearTimeout(existing);
+  if (recoveryTimers.has(key)) return;
   const timer = globalThis.setTimeout(() => {
-    recoveryTimers.delete(key);
-    void probeRpcEndpoint(endpoint, { sampleCount: 1, intervalMs: 0 }).then((result) => {
-      if (result.successCount > 0) {
+    const currentCooldown = getRpcEndpointHealth(endpoint.chainId, endpoint.id)?.cooldownUntil;
+    if (currentCooldown === undefined || currentCooldown > Date.now()) {
+      recoveryTimers.delete(key);
+      scheduleRecovery(endpoint, currentCooldown);
+      return;
+    }
+    // 探测未完成时也保留记录，防止周期任务在此窗口重复发起探测。
+    const finishRecovery = (result?: RpcProbeResult) => {
+      if (recoveryTimers.get(key) !== timer) return;
+      recoveryTimers.delete(key);
+      if (getRpcEndpointHealth(endpoint.chainId, endpoint.id)?.cooldownUntil === undefined) return;
+      if (result && result.successCount > 0) {
         markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
       } else {
-        reportRpcEndpointError(endpoint, new Error(result.error ?? 'RPC recovery probe failed'));
+        scheduleRecovery(endpoint, markRpcEndpointFailure({
+          chainId: endpoint.chainId, endpointId: endpoint.id,
+          type: result?.samples[0]?.failureType ?? 'unavailable',
+          retryAfterMs: result?.samples[0]?.retryAfterMs,
+        }));
       }
-    });
+    };
+    void probeRpcEndpoint(endpoint, { sampleCount: 1, intervalMs: 0 }).then(finishRecovery, () => finishRecovery());
   }, Math.max(0, cooldownUntil - Date.now()));
   recoveryTimers.set(key, timer);
+}
+
+function clearRecovery(endpoint: RuntimeRpcEndpoint): void {
+  const key = recoveryKey(endpoint.chainId, endpoint.id);
+  const timer = recoveryTimers.get(key);
+  if (timer !== undefined) globalThis.clearTimeout(timer);
+  recoveryTimers.delete(key);
 }
 
 export function reportRpcEndpointError(endpoint: RuntimeRpcEndpoint, error: unknown): void {
   const type = classifyFailure(error);
   if (!type) return;
   if (type === 'response') {
+    clearRecovery(endpoint);
     markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
+    return;
+  }
+  const currentCooldown = getRpcEndpointHealth(endpoint.chainId, endpoint.id)?.cooldownUntil;
+  if (currentCooldown !== undefined) {
+    // 已发出的并发请求可能迟到失败；不要重复计数或推迟既定恢复时间。
+    const explicitRetryAfter = type === 'rate-limit' ? retryAfterMs(error) : undefined;
+    if (explicitRetryAfter !== undefined && Date.now() + explicitRetryAfter > currentCooldown) {
+      // 服务端显式要求更长的等待仍需遵守；定时器到期会读取更新后的截止时间。
+      markRpcEndpointFailure({
+        chainId: endpoint.chainId, endpointId: endpoint.id, type,
+        retryAfterMs: explicitRetryAfter,
+      });
+    }
+    scheduleRecovery(endpoint, currentCooldown);
     return;
   }
   const cooldownUntil = markRpcEndpointFailure({
@@ -477,6 +537,7 @@ export function reportRpcEndpointError(endpoint: RuntimeRpcEndpoint, error: unkn
 }
 
 export function reportRpcEndpointSuccess(endpoint: RuntimeRpcEndpoint): void {
+  clearRecovery(endpoint);
   markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
   markActiveRpcEndpoint(endpoint.chainId, endpoint.id);
 }
