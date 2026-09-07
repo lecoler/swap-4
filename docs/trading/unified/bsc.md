@@ -28,6 +28,7 @@ QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子�
 
 - Route key 隔离链、Profile/adapter revision、QuoteFacade/Executor、mode、quote side 和有向币对。
 - 金额稳定后按既有策略触发完整 discovery；已有 Route 时并行按当前金额重报价。相同 request key 的有效缓存结果可先接管，最新 discovery 完成后替换。
+- 有可用缓存时保持界面静默，仅无可用缓存时显示寻路；缓存 Route 按当前金额确认后立即结束前台加载提示，不能等待后台 discovery。旧金额的 estimate 只供展示，不直接用于提交。
 - 同金额在既有重发现窗口内优先缓存重报价；错误/迟到结果受 generation、AbortSignal 和 writer 约束，不删除新 Route。
 - 不反向推导 Route，不跨币对借用；cached quote 返回的合法新 plan 可直接更新 Route，不因 hash 变化强制另开 discovery。
 - PriceLens 路线只填空缓存或自己的来源，不覆盖交易来源；交易使用前须按当前金额重报价。

@@ -201,7 +201,9 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   }
 
   if (input.allowanceReady === false) {
-    if (input.quote.pending) return blocked('quotePending', input.text.routeSearching);
+    // Keep the cached quote's trade label while its route is repriced for the new
+    // amount. This display estimate still cannot authorize or execute a trade.
+    if (input.quote.pending) return blocked('quotePending', input.text.submit);
     return blocked('allowanceChecking', input.text.allowanceChecking);
   }
 

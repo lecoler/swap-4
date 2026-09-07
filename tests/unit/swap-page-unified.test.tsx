@@ -67,7 +67,7 @@ describe('SwapPage BSC Unified', () => {
     expect(handlerPoolTypesMock.detect).not.toHaveBeenCalled();
   });
 
-  it('reuses allowance across quick amounts and distinguishes quote and final preparation from approval reads', async () => {
+  it('reuses allowance and cached routes across quick amounts while best-route discovery stays silent', async () => {
     const readAllowance = vi.spyOn(allowanceRuntime, 'readErc20Allowance').mockResolvedValue(2n ** 256n - 1n);
     writeSwapAllowanceSnapshot({ chainId: 56, account: wallet.account, token: usdt.address,
       spender: BSC_UNIFIED_V7_PROFILE.executor, allowance: 2n ** 256n - 1n });
@@ -91,8 +91,15 @@ describe('SwapPage BSC Unified', () => {
       const quoteWait = new Promise<void>((resolve) => { finishQuote = resolve; });
       let finishPreparation!: () => void;
       const preparationWait = new Promise<void>((resolve) => { finishPreparation = resolve; });
+      let finishDiscovery!: () => void;
+      const discoveryWait = new Promise<void>((resolve) => { finishDiscovery = resolve; });
+      let discoveryCompleted = false;
       vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => {
         await quoteWait;
+        // The cached route is repriced for the current amount before full discovery completes.
+        options.onProgress?.({ ...mockQuoteResult(context, options.requestKey), provisional: true });
+        await discoveryWait;
+        discoveryCompleted = true;
         return mockQuoteResult(context, options.requestKey);
       });
       vi.mocked(buildUnifiedV7FinalQuote).mockImplementation(async () => {
@@ -104,19 +111,31 @@ describe('SwapPage BSC Unified', () => {
       await advanceTimersAndFlush(200);
       expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe(amount);
       expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
-      expect((screen.getByRole('button', { name: '正在寻找最优交易路径' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.queryByRole('button', { name: '正在寻找最优交易路径' })).toBeNull();
+      const pendingTrade = screen.getByRole('button', { name: '交易', exact: true }) as HTMLButtonElement;
+      expect(pendingTrade.disabled).toBe(true);
+      expect(pendingTrade.querySelector('.loading-inline')).toBeNull();
 
       await act(async () => { finishQuote(); });
       await flushDynamicImports();
       await advanceTimersAndFlush(0);
       expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
+      expect(screen.queryByLabelText('报价确认中')).toBeNull();
       expect((screen.getByRole('button', { name: '准备交易中' }) as HTMLButtonElement).disabled).toBe(true);
 
       await act(async () => { finishPreparation(); });
       await flushDynamicImports();
       await advanceTimersAndFlush(0);
       expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
+      expect(screen.queryByRole('button', { name: '正在寻找最优交易路径' })).toBeNull();
+      expect((screen.getByRole('button', { name: '交易', exact: true }) as HTMLButtonElement).disabled).toBe(false);
+      expect(discoveryCompleted).toBe(false);
       expect(readAllowance).toHaveBeenCalledTimes(initialReads);
+      await act(async () => { finishDiscovery(); });
+      await flushDynamicImports();
+      await advanceTimersAndFlush(0);
+      expect(discoveryCompleted).toBe(true);
+      expect((screen.getByRole('button', { name: '交易', exact: true }) as HTMLButtonElement).disabled).toBe(false);
     }
     expect(submitApproveTx).not.toHaveBeenCalled();
     expect(submitSwapTx).not.toHaveBeenCalled();

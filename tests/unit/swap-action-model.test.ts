@@ -409,8 +409,21 @@ describe('resolveSwapCtaModel', () => {
     });
   });
 
-  it('does not report an allowance read while a new amount only has a display estimate', () => {
+  it.each([false, true])('keeps cached-route repricing silent with allowanceReady=%s', (allowanceReady) => {
     const quote = deriveQuoteActionSnapshot({ status: 'previewLoading', hasPendingQuoteEstimate: true });
+    expect(resolveSwapCtaModel({
+      action: readyInput({ quote, allowanceReady }),
+      approval: { kind: 'checking' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'blocked', reason: 'quotePending', label: 'Swap', disabled: true },
+    });
+  });
+
+  it('shows route searching only when there is no cached quote or estimate', () => {
+    const quote = deriveQuoteActionSnapshot({ status: 'previewLoading', hasPendingQuoteEstimate: false });
     expect(resolveSwapCtaModel({
       action: readyInput({ quote, allowanceReady: false }),
       approval: { kind: 'checking' },

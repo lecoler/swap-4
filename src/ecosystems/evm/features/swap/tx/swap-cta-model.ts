@@ -186,7 +186,7 @@ export function resolveSwapCtaModel(input: {
       action: {
         kind: 'blocked',
         reason: input.action.quote.pending ? 'quotePending' : 'allowanceChecking',
-        label: input.action.quote.pending ? input.action.text.routeSearching : input.action.text.allowanceChecking,
+        label: input.action.quote.pending ? input.action.text.submit : input.action.text.allowanceChecking,
         disabled: true,
         warning: baseAction.warning,
       },

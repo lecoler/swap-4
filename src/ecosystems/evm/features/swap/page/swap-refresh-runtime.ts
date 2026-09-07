@@ -66,6 +66,9 @@ export async function runSwapRefreshRuntime(
       input.setInternalModeKind(result.internalDetails?.kind);
       input.setPreviewKey(requestKey);
       input.setExecutablePreviewKey(requestKey);
+      // A cached route repriced for the current amount is already usable. Full
+      // discovery can keep running, but must not keep the foreground spinner on.
+      input.setQuotePollingActive(false);
       if (
         !shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)
         && input.latestSwapStatusRef.current !== 'approveReady'
