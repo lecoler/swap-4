@@ -13,6 +13,7 @@ import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
 import { buildUnifiedV7FinalQuote } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/final-quote';
 import { writeSwapAllowanceSnapshot } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
+import * as allowanceRuntime from '../../src/ecosystems/evm/domains/wallet/allowance';
 import { submitApproveTx, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
 import { SwapPage } from '../../src/ecosystems/evm/features/swap/page/SwapPage';
@@ -64,6 +65,61 @@ describe('SwapPage BSC Unified', () => {
       unifiedMode: 'standard',
     });
     expect(handlerPoolTypesMock.detect).not.toHaveBeenCalled();
+  });
+
+  it('reuses allowance across quick amounts and distinguishes quote and final preparation from approval reads', async () => {
+    const readAllowance = vi.spyOn(allowanceRuntime, 'readErc20Allowance').mockResolvedValue(2n ** 256n - 1n);
+    writeSwapAllowanceSnapshot({ chainId: 56, account: wallet.account, token: usdt.address,
+      spender: BSC_UNIFIED_V7_PROFILE.executor, allowance: 2n ** 256n - 1n });
+    storeTokenSelection(56, usdt, bnb);
+    vi.stubGlobal('fetch', createFetchMock([bnb, usdt]));
+    vi.mocked(buildUnifiedV7FinalQuote).mockResolvedValue(defaultFinalQuote);
+    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await advanceSelectionOrchestratorFallback();
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    await advanceTimersAndFlush(200);
+    await flushDynamicImports();
+    await advanceTimersAndFlush(200);
+    expect(buildUnifiedV7FinalQuote).toHaveBeenCalled();
+
+    expect(allowancePreloadRuntimeMock.preload).toHaveBeenCalledWith(expect.objectContaining({ token: usdt.address }));
+    const initialReads = readAllowance.mock.calls.length;
+
+    for (const [label, amount] of [['25%', '2.5'], ['50%', '5'], ['75%', '7.5'], ['MAX', '10']]) {
+      let finishQuote!: () => void;
+      const quoteWait = new Promise<void>((resolve) => { finishQuote = resolve; });
+      let finishPreparation!: () => void;
+      const preparationWait = new Promise<void>((resolve) => { finishPreparation = resolve; });
+      vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => {
+        await quoteWait;
+        return mockQuoteResult(context, options.requestKey);
+      });
+      vi.mocked(buildUnifiedV7FinalQuote).mockImplementation(async () => {
+        await preparationWait;
+        return defaultFinalQuote;
+      });
+
+      fireEvent.click(screen.getByRole('button', { name: label, exact: true }));
+      await advanceTimersAndFlush(200);
+      expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe(amount);
+      expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
+      expect((screen.getByRole('button', { name: '正在寻找最优交易路径' }) as HTMLButtonElement).disabled).toBe(true);
+
+      await act(async () => { finishQuote(); });
+      await flushDynamicImports();
+      await advanceTimersAndFlush(0);
+      expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
+      expect((screen.getByRole('button', { name: '准备交易中' }) as HTMLButtonElement).disabled).toBe(true);
+
+      await act(async () => { finishPreparation(); });
+      await flushDynamicImports();
+      await advanceTimersAndFlush(0);
+      expect(screen.queryByRole('button', { name: '检查授权中' })).toBeNull();
+      expect(readAllowance).toHaveBeenCalledTimes(initialReads);
+    }
+    expect(submitApproveTx).not.toHaveBeenCalled();
+    expect(submitSwapTx).not.toHaveBeenCalled();
   });
 
   it('shows the approve button proactively for internal quotes when gas saving is off', async () => {

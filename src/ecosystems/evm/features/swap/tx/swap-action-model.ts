@@ -13,6 +13,8 @@ export type QuoteActionStatus =
 
 export interface QuoteActionSnapshot {
   status: QuoteActionStatus;
+  /** A display estimate is available, but the current amount still needs a quote. */
+  pending?: boolean;
 }
 
 /** Bitmask: 1 = high slippage, 2 = high price impact, 3 = both. */
@@ -199,6 +201,7 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   }
 
   if (input.allowanceReady === false) {
+    if (input.quote.pending) return blocked('quotePending', input.text.routeSearching);
     return blocked('allowanceChecking', input.text.allowanceChecking);
   }
 

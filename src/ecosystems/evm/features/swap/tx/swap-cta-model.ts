@@ -168,15 +168,25 @@ export function resolveSwapCtaModel(input: {
 
   if (
     approvalApplicable
-    && input.approval.kind === 'checking'
+    && (input.approval.kind === 'checking'
+      || (input.approval.kind === 'required' && input.approval.refreshing && input.action.allowanceReady === true))
     && baseAction.kind === 'submitIntent'
   ) {
+    // A quote refresh can temporarily remove its spender/decision without reading
+    // allowance again. Once allowance is known, final calldata and tax simulation
+    // are trade preparation; keep the action disabled until that decision settles.
+    if (!input.action.quote.pending && input.action.allowanceReady === true) {
+      return {
+        layout: 'single',
+        action: { kind: 'preparing', label: input.action.text.preparing, disabled: true, loading: true },
+      };
+    }
     return {
       layout: 'single',
       action: {
         kind: 'blocked',
-        reason: 'allowanceChecking',
-        label: input.action.text.allowanceChecking,
+        reason: input.action.quote.pending ? 'quotePending' : 'allowanceChecking',
+        label: input.action.quote.pending ? input.action.text.routeSearching : input.action.text.allowanceChecking,
         disabled: true,
         warning: baseAction.warning,
       },

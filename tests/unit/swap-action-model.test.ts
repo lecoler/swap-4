@@ -240,7 +240,7 @@ describe('deriveQuoteActionSnapshot', () => {
     expect(deriveQuoteActionSnapshot({
       status: 'previewLoading',
       hasPendingQuoteEstimate: true,
-    })).toEqual({ status: 'ready' });
+    })).toEqual({ status: 'ready', pending: true });
   });
 
   it('keeps transaction compatibility statuses out of the CTA model', () => {
@@ -390,9 +390,9 @@ describe('resolveSwapCtaModel', () => {
     })).toMatchObject({
       layout: 'single',
       action: {
-        kind: 'blocked',
-        reason: 'allowanceChecking',
-        label: 'Checking approval',
+        kind: 'preparing',
+        label: 'Preparing trade',
+        disabled: true,
       },
     });
   });
@@ -405,7 +405,43 @@ describe('resolveSwapCtaModel', () => {
       gasSavingEnabled: true,
     })).toMatchObject({
       layout: 'single',
-      action: { kind: 'blocked', reason: 'allowanceChecking' },
+      action: { kind: 'preparing', disabled: true },
+    });
+  });
+
+  it('does not report an allowance read while a new amount only has a display estimate', () => {
+    const quote = deriveQuoteActionSnapshot({ status: 'previewLoading', hasPendingQuoteEstimate: true });
+    expect(resolveSwapCtaModel({
+      action: readyInput({ quote, allowanceReady: false }),
+      approval: { kind: 'checking' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'blocked', reason: 'quotePending', label: 'Finding route', disabled: true },
+    });
+  });
+
+  it('still shows checking for an unresolved allowance after the quote arrives', () => {
+    expect(resolveSwapCtaModel({
+      action: readyInput({ allowanceReady: false }),
+      approval: { kind: 'checking' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'blocked', reason: 'allowanceChecking', disabled: true },
+    });
+  });
+
+  it('does not relabel a retained approval plan as a new allowance read during preparation', () => {
+    const plan = approvalPlan();
+    expect(ctaModel(plan, {
+      action: readyInput({ allowanceReady: true }),
+      approval: { kind: 'required', plan, refreshing: true },
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'preparing', label: 'Preparing trade', disabled: true },
     });
   });
 
