@@ -739,6 +739,85 @@ describe('QuoteDetails', () => {
     expect(simulateTransferTaxMock).toHaveBeenCalledTimes(2);
   });
 
+  describe('tax breakdown interaction during quote refresh', () => {
+    function detailProps(chainId = 56): ComponentProps<typeof EvmQuoteDetails> {
+      return {
+        chainId,
+        tokenIn: { ...usdt, chainId },
+        tokenOut: { ...worldCup, chainId },
+        slippageBps: 500,
+        tradeState: {
+          exactInput: true,
+          loading: false,
+          account: '0x5555555555555555555555555555555555555555',
+        },
+        quoteResult: {
+          sourceId: chainId === 56 ? 'unified-v7' : 'routefi',
+          requestKey: 'current-pair',
+          inputAmount: '100',
+          outputAmount: '90',
+          routeLabel: 'current route',
+          routeTokens: [usdt.address, worldCup.address],
+          raw: {},
+          presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
+        },
+      };
+    }
+
+    it.each([56, 1])('keeps the user toggle while quotes, routes and taxes refresh on chain %s', (chainId) => {
+      const props = detailProps(chainId);
+      const rendered = render(<EvmQuoteDetails {...props} />);
+      fireEvent.click(rendered.getByRole('button', { name: '展开税率明细' }));
+
+      const refreshed = {
+        ...props,
+        tradeState: { ...props.tradeState!, loading: true },
+        quoteResult: { ...props.quoteResult!, outputAmount: '89', routeTokens: [usdt.address, wbnb.address, worldCup.address] },
+      };
+      rendered.rerender(<EvmQuoteDetails {...refreshed} />);
+      expect(rendered.getByRole('button', { name: '收起税率明细' }).getAttribute('aria-expanded')).toBe('true');
+
+      // 短暂缺少报价，以及切换主动输入侧，都不能覆盖用户的展开选择。
+      rendered.rerender(<EvmQuoteDetails {...props} tradeState={{ ...props.tradeState!, loading: true, exactInput: false }} quoteResult={undefined} />);
+      expect(rendered.container.querySelector('.trade-tax-breakdown')?.getAttribute('aria-hidden')).toBe('false');
+      rendered.rerender(<EvmQuoteDetails {...refreshed} tradeState={{ ...props.tradeState!, loading: false }} />);
+      fireEvent.click(rendered.getByRole('button', { name: '收起税率明细' }));
+      rendered.rerender(<EvmQuoteDetails {...props} />);
+      expect(rendered.getByRole('button', { name: '展开税率明细' }).getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it.each(['chain', 'pair', 'account'] as const)('closes for a new %s and does not restore the previous pair toggle', (change) => {
+      const props = detailProps();
+      const rendered = render(<EvmQuoteDetails {...props} />);
+      fireEvent.click(rendered.getByRole('button', { name: '展开税率明细' }));
+      const changed = change === 'chain' ? { ...props, chainId: 1 }
+        : change === 'pair' ? { ...props, tokenIn: props.tokenOut, tokenOut: props.tokenIn }
+          : { ...props, tradeState: { ...props.tradeState!, account: '0x6666666666666666666666666666666666666666' as const } };
+      rendered.rerender(<EvmQuoteDetails {...changed} />);
+      expect(rendered.getByRole('button', { name: '展开税率明细' }).getAttribute('aria-expanded')).toBe('false');
+      rendered.rerender(<EvmQuoteDetails {...props} />);
+      expect(rendered.getByRole('button', { name: '展开税率明细' }).getAttribute('aria-expanded')).toBe('false');
+    });
+
+    it('invalidates old transfer-tax responses while keeping the refreshed breakdown expanded', async () => {
+      const props = detailProps();
+      let finishOld!: (bps: number) => void;
+      const oldProbe = new Promise<number>((resolve) => { finishOld = resolve; });
+      const probe = vi.fn().mockReturnValueOnce(oldProbe).mockReturnValueOnce(oldProbe).mockResolvedValue(25);
+      props.quoteResult!.presentation!.probeTransferTax = probe;
+      const rendered = render(<EvmQuoteDetails {...props} />);
+      fireEvent.click(rendered.getByRole('button', { name: '展开税率明细' }));
+      await waitFor(() => expect(probe).toHaveBeenCalledTimes(2));
+      rendered.rerender(<EvmQuoteDetails {...props} quoteResult={{ ...props.quoteResult!, outputAmount: '89' }} />);
+      await waitFor(() => expect(probe).toHaveBeenCalledTimes(4));
+      await waitFor(() => expect(rendered.container.textContent).toContain('转0.25%'));
+      finishOld(900);
+      await oldProbe;
+      expect(rendered.container.textContent).not.toContain('转9%');
+      expect(rendered.getByRole('button', { name: '收起税率明细' }).getAttribute('aria-expanded')).toBe('true');
+    });
+  });
+
   it.each([
     ['standard', 'exactIn', 'EXACT_INPUT'],
     ['standard', 'exactOut', 'EXACT_OUTPUT'],

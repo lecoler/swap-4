@@ -236,12 +236,24 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     props.tradeState?.account?.toLowerCase() ?? '',
     presentation?.revision ?? '',
   ].join(':');
+  // 展开是用户的界面选择；报价金额、路线和测税状态刷新只使数据失效。
+  const taxViewIdentity = [
+    props.chainId,
+    tokenIn?.address.toLowerCase(),
+    tokenOut?.address.toLowerCase(),
+    props.tradeState?.account?.toLowerCase(),
+  ].join(':');
   const [taxBreakdownState, setTaxBreakdownState] = useState({
-    identity: taxScopeIdentity,
+    identity: taxViewIdentity,
     expanded: false,
   });
-  const taxBreakdownExpanded = taxBreakdownState.identity === taxScopeIdentity
+  const taxBreakdownExpanded = taxBreakdownState.identity === taxViewIdentity
     && taxBreakdownState.expanded;
+  useEffect(() => {
+    setTaxBreakdownState((current) => current.identity === taxViewIdentity
+      ? current
+      : { identity: taxViewIdentity, expanded: false });
+  }, [taxViewIdentity]);
   const transferTaxes = useTradeTransferTaxes({
     enabled: totalTaxEligible && taxBreakdownExpanded,
     chainId: props.chainId,
@@ -337,7 +349,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     tokenOutSymbol={tokenOut?.symbol}
     pathLabel={pathTaxLabel}
     taxBreakdownExpanded={taxBreakdownExpanded}
-    onToggle={() => setTaxBreakdownState({ identity: taxScopeIdentity, expanded: !taxBreakdownExpanded })}
+    onToggle={() => setTaxBreakdownState({ identity: taxViewIdentity, expanded: !taxBreakdownExpanded })}
     taxLoading={props.taxLoading}
     taxDetails={props.taxDetails}
     additionalTaxBps={visibleAdditionalTokenTaxBps}
