@@ -2,7 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeErrorResult } from 'viem';
 import type { TradeRecord } from '../../src/ecosystems/evm/domains/history/trade-history';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
-import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { runSwapSubmit, type UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
 import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';

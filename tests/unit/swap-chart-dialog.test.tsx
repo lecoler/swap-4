@@ -2,7 +2,7 @@ import { render, screen } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { SwapChartDialog } from '../../src/ecosystems/evm/components/SwapChartDialog';
 import type { UseKlineDataResult } from '../../src/ecosystems/evm/domains/market/use-kline-data';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const mocks = vi.hoisted(() => ({
   useKlineData: vi.fn(),

@@ -4,7 +4,7 @@ import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { HandlerTaxResult } from '../../src/ecosystems/evm/domains/handler/handler-tax';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { SwapMode } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
 import { useHandlerTaxEffect } from '../../src/ecosystems/evm/features/swap/page/use-handler-tax-effect';
 

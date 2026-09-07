@@ -2,7 +2,7 @@ import { erc20Abi, formatUnits } from 'viem';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import { queueReadMulticall } from '../rpc/read-multicall';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { tokenKey } from '../tokens/token-selector-model';
 import { buildTokenBalanceReadItems, zeroTokenBalance } from './balance-read-items';
 import { setCachedBalance } from './balance-readiness';

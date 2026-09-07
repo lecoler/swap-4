@@ -17,7 +17,7 @@ import {
   grossUpRouteFiExactOutput,
   isRouteFiTaxCompensatedExactOutput,
 } from '../routefi/onchain/exact-output-compat';
-import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../routefi/types';
+import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../trading/types';
 import { decimalToUnits } from '../../../../shared/amount';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';

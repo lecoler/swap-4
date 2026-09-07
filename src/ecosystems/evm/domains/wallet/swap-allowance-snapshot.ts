@@ -1,5 +1,5 @@
 import { ZERO_ADDRESS } from '../../config/chains';
-import type { Address, TxPayload } from '../routefi/types';
+import type { Address, TxPayload } from '../trading/types';
 import { readErc20Allowance } from './allowance';
 import type { AllowanceReadClient } from './allowance';
 import { decodeFunctionData, erc20Abi } from 'viem';

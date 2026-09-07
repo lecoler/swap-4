@@ -4,7 +4,7 @@ import '../../../styles/dialog-extras.css';
 import { formatEvmTokenBalance } from '../domains/wallet/format-token-balance';
 import { t } from '../../../shared/i18n';
 import { TokenSelectorDialogView, type TokenImportPreviewView, type TokenSelectorTokenRowView } from '../../../shared/components/swap';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import { isHexAddress } from '../domains/tokens/address-format';
 import { filterTokens, getPopularTokens, tokenKey } from '../domains/tokens/token-selector-model';
 import { sortTokensForSelector } from '../domains/tokens/token-sort';

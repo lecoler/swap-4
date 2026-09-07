@@ -14,7 +14,7 @@ import { deriveChainRefreshIntervalMs } from '../../../config/chains';
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import { calculateUsdValuation, type ValuationResult } from '../../../domains/market/usd-valuation';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { formatEvmTokenBalance } from '../../../domains/wallet/format-token-balance';
 import {
   readSwapApprovalMode,

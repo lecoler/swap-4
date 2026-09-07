@@ -1,4 +1,4 @@
-import type { Address } from '../routefi/types';
+import type { Address } from '../trading/types';
 import type { SwapApprovalMode } from './swap-approval-mode';
 
 export interface SwapAllowanceContext {

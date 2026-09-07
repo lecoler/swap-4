@@ -1,6 +1,6 @@
 import { useEffect, useMemo } from 'preact/hooks';
 import { mergeCommonTokens } from '../domains/tokens/common-tokens';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import { tokenKey } from '../domains/tokens/token-selector-model';
 import { getBscUnifiedHotTokens } from '../domains/unified/chains/bsc/hot-tokens';
 import { loadTokenBalances } from '../domains/wallet/token-balances';

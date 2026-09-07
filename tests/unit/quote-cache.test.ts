@@ -9,7 +9,7 @@ import {
   getQuoteCacheTtlMs,
   setCachedPreview,
 } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
-import type { PreviewQuote, PreviewRequest } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { PreviewQuote, PreviewRequest } from '../../src/ecosystems/evm/domains/trading/types';
 
 const baseRequest: PreviewRequest = {
   chainId: 56,

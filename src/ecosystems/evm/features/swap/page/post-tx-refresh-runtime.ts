@@ -5,7 +5,7 @@ import { buildHandlerPriceCacheKey } from '../../../domains/handler/handler-pric
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
 import { setCachedPrices } from '../../../domains/market/price-cache';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { runPostTxAggregateRefresh } from '../orchestration/post-tx-refresh';

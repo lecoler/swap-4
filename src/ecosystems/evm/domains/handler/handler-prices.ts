@@ -2,7 +2,7 @@ import { decodeFunctionResult, encodeFunctionData, formatUnits, type Hex } from 
 import { ZERO_ADDRESS } from '../../config/chains';
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 import type { QuoteResult } from '../quotes/quote-source';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { queueReadMulticall } from '../rpc/read-multicall';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import { handlerInternalAnchorPriceAbi } from './handler-internal-anchor-price-abi';

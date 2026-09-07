@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
 import { buildPriceCacheKey, getCachedPrices, setCachedPrices } from '../domains/market/price-cache';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import { buildHandlerPoolKindKey } from '../domains/handler/handler-pool-kind-key';
 import { usePageVisibility } from './usePageVisibility';
 import { globalRefreshScheduler } from '../../../shared/scheduler/global-refresh-scheduler';

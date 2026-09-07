@@ -4,7 +4,7 @@ import { encodeAbiParameters, parseAbiParameters } from 'viem';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { OnchainAdvancedRouteDialog } from '../../src/ecosystems/evm/components/OnchainAdvancedRouteDialog';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const usdt: Token = {
   chainId: 56,

@@ -1,6 +1,6 @@
 import { sqrt } from './integer';
 import { ZERO_ADDRESS } from '../../../config/chains';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { decimalToUnits } from '../../../../../shared/amount';
 
 export interface V3SortedTokens {

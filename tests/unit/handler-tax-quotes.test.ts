@@ -20,7 +20,7 @@ import { reverseHandlerTaxRoute } from '../../src/ecosystems/evm/domains/handler
 import { QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
 import type { RouteFiOnchainQuoteResult } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const token: Token = {
   chainId: 56,

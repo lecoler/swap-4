@@ -1,6 +1,6 @@
 import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { isOnchainStandardQuoteSourceId } from '../../../domains/quotes/quote-source';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { stabilizeUnifiedDynamicSlippageOutcome } from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';

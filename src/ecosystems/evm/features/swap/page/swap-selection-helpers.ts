@@ -1,4 +1,4 @@
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { getCommonTokens, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { getCustomTokens } from '../../../domains/tokens/custom-tokens';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';

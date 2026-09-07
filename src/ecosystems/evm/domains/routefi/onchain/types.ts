@@ -1,4 +1,4 @@
-import type { Address } from '../types';
+import type { Address } from '../../trading/types';
 
 export enum FeeMode {
   FROM_INPUT = 0,

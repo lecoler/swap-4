@@ -3,7 +3,7 @@ import {
   submitOnchainAtomicBatch,
   waitForOnchainAtomicBatchStatus,
 } from '../../src/ecosystems/evm/domains/wallet/onchain-atomic-batch';
-import type { FinalQuote } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { FinalQuote } from '../../src/ecosystems/evm/domains/trading/types';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 const account = '0x1111111111111111111111111111111111111111';

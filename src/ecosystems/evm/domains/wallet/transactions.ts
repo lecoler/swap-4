@@ -1,5 +1,5 @@
 import { encodeFunctionData, erc20Abi } from 'viem';
-import type { Address, FinalQuote, TxPayload } from '../routefi/types';
+import type { Address, FinalQuote, TxPayload } from '../trading/types';
 import { createSelectedWalletClient } from './wallet-client';
 import type { WalletState } from './wallet-types';
 import { submitAtomicBatchIfAvailable } from './tx-batch';

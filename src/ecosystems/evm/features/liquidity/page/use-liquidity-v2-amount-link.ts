@@ -1,5 +1,5 @@
 import { useEffect } from 'preact/hooks';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { LiquidityPoolLookupResult } from '../types';
 import { calculateV2CounterAmount } from '../liquidity-page-helpers';
 import type { LiquidityTokenSide } from './use-liquidity-form-state';

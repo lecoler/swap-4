@@ -1,4 +1,4 @@
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { isHexAddress } from './address-format';
 import { mergeCommonTokens } from './common-tokens';
 import { mergeTokens } from './custom-tokens';

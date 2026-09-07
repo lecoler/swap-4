@@ -4,7 +4,7 @@ import { ZERO_ADDRESS } from '../../../../config/chains';
 import { createInternalPublicClient } from '../../../../domains/quotes/internal/internal-public-client';
 import { executeAggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
 import type { ReadMulticallClient } from '../../../../domains/rpc/read-multicall';
-import type { Token } from '../../../../domains/routefi/types';
+import type { Token } from '../../../../domains/trading/types';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { getAmountsForLiquidity, getBurnAmountsWithSlippage, getFullRangeTicks } from '../../math/ticks';
 import type {

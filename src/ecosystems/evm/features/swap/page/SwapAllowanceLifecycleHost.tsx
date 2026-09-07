@@ -9,7 +9,7 @@ import {
   type AccountAwareOutputResolution,
   type AccountAwareOutputState,
 } from '../../../domains/routefi/onchain/account-aware-output';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import type {
   SwapAllowanceContext,
   SwapAllowanceSnapshot,

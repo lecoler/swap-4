@@ -1,5 +1,5 @@
 import type { TradeRecord } from '../history/trade-history';
-import type { TxPayload } from '../routefi/types';
+import type { TxPayload } from '../trading/types';
 import {
   routefiSubmissionKey,
   unifiedSubmissionKey,

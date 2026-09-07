@@ -1,4 +1,4 @@
-import type { Address } from '../../routefi/types';
+import type { Address } from '../../trading/types';
 
 export const V2_ROUTING_STATUS_OK = 1;
 export const V2_EXECUTION_BUFFER_BPS = 100;

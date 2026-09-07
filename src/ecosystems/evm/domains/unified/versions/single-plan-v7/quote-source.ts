@@ -7,7 +7,7 @@ import {
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { ZERO_ADDRESS } from '../../../../config/chains';
 import { getCommonTokens } from '../../../tokens/common-tokens';
-import type { Address, PreviewQuote, PreviewRequest } from '../../../routefi/types';
+import type { Address, PreviewQuote, PreviewRequest } from '../../../trading/types';
 import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../../routefi/onchain/types';
 import {
   buildRouteFiProtocolLabels,

@@ -1,6 +1,6 @@
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { getNativeWrapPair, type NativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 

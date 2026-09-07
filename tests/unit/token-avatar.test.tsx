@@ -1,7 +1,7 @@
 import { render } from '@testing-library/preact';
 import { describe, expect, it } from 'vitest';
 import { getTokenAsset } from '../../src/ecosystems/evm/assets/token-asset-manifest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { TokenAvatar } from '../../src/ecosystems/evm/components/TokenAvatar';
 import { DEFAULT_TOKEN_ASSET } from '../../src/shared/assets/asset-manifest';
 import { TokenAvatarView } from '../../src/shared/components/TokenAvatarView';

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import {
   buildUnifiedDynamicSlippageRequest,
   resolveUnifiedDynamicSlippageState,

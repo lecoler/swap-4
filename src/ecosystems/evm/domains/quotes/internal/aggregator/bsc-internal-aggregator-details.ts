@@ -39,7 +39,7 @@ import {
   type CheeseRuntime,
 } from '../cheese-quote-model';
 import { cheeseTokenTaxAbi, isCheeseTaxTokenType } from '../cheese-token-tax';
-import type { Token } from '../../../routefi/types';
+import type { Token } from '../../../trading/types';
 import type { BscInternalAggregatorIntent } from './bsc-internal-aggregator-types';
 
 function progressRate(saleAmount: bigint, availableAmount: bigint): number {

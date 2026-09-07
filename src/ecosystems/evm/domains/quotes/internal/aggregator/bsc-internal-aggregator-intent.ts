@@ -2,7 +2,7 @@ import { encodeAbiParameters, getAddress, keccak256 } from 'viem';
 import { BSC_WBNB_ADDRESS } from '../../../../config/chain-addresses';
 import { ZERO_ADDRESS } from '../../../../config/chains';
 import { isCommonToken } from '../../../tokens/common-tokens';
-import type { Token } from '../../../routefi/types';
+import type { Token } from '../../../trading/types';
 import type { InternalPoolMatch } from '../internal-pool-types';
 import {
   BSC_INTERNAL_AGGREGATOR_PROVIDER,

@@ -1,4 +1,4 @@
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import type { TokenRiskSummary } from '../domains/risk/token-risk-model';
 import type { TokenBalanceActionView } from '../../../shared/components/swap/types';
 import { TokenAmountField } from '../../../shared/components/swap/TokenAmountField';

@@ -10,7 +10,7 @@ import { shouldEstimateLiquidityContractGas } from './config/dex-config';
 import { resolveSwapApprovalPlan, type SwapApprovalMode } from '../../domains/wallet/swap-approval-mode';
 import { getChain } from '../../config/chains';
 import { sendLegacyWalletTransaction } from '../../domains/wallet/legacy-transaction';
-import type { TxPayload } from '../../domains/routefi/types';
+import type { TxPayload } from '../../domains/trading/types';
 import { prepareEvmTransactionForSubmission } from '../../domains/wallet/transaction-preflight';
 import { t } from '../../../../shared/i18n';
 

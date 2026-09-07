@@ -6,7 +6,7 @@ import type {
   AccountAwareOutputResolution,
   AccountAwareOutputState,
 } from '../../../domains/routefi/onchain/account-aware-output';
-import type { FinalQuote, PreviewQuote } from '../../../domains/routefi/types';
+import type { FinalQuote, PreviewQuote } from '../../../domains/trading/types';
 import type {
   UnifiedDynamicSlippageRequest,
   UnifiedDynamicSlippageResolution,

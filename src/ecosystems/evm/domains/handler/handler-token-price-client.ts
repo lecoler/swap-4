@@ -1,7 +1,7 @@
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import type { QuoteResult } from '../quotes/quote-source';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { handlerSupportsInternalAnchorPrice } from './handler-config';
 import { getHandlerTokenPrices } from './handler-prices';
 import type { HandlerPoolKind } from './handler-types';

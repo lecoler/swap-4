@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   applySwapTokenPairSelection,
   BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED,

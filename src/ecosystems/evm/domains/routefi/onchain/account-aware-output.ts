@@ -1,7 +1,7 @@
 import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import type { QuoteResult } from '../../quotes/quote-source';
 import type { SwapAllowanceSnapshot } from '../../wallet/swap-allowance-snapshot';
-import type { Address, Token } from '../types';
+import type { Address, Token } from '../../trading/types';
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../quotes/slippage-policy';
 import { MAX_SLIPPAGE_BPS } from '../../../../../shared/settings/slippage';
 import { computeDynamicAutoSlippage } from '../../quotes/dynamic-slippage';

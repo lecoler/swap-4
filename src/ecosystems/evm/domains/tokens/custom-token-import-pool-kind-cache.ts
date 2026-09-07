@@ -1,5 +1,5 @@
 import type { HandlerPoolKind } from '../handler/handler-types';
-import type { Address } from '../routefi/types';
+import type { Address } from '../trading/types';
 
 const IMPORT_POOL_KIND_FRESH_MS = 5_000;
 const IMPORT_POOL_KIND_MAX_ENTRIES = 128;

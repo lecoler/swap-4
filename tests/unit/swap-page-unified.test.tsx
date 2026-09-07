@@ -4,7 +4,7 @@ import { act } from 'preact/test-utils';
 import { describe, expect, it, vi } from 'vitest';
 import { requestQuoteFromRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-polling';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
-import type { FinalQuote } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { FinalQuote } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   executeAggregateReadPlan,
 } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';

@@ -1,4 +1,4 @@
-import type { TxPayload } from '../routefi/types';
+import type { TxPayload } from '../trading/types';
 import type { WalletState } from './wallet-types';
 import { sendAtomicBatch } from './eip5792';
 import { applyGasOverridesToTx, type GasSpeedOverrides } from './gas-overrides';

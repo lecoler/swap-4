@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   buildSwapAllowanceReadinessKey,
   resolveSwapAllowanceContext,

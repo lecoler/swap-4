@@ -7,7 +7,7 @@ import { buildHoneypotRiskCacheKey, getCachedHoneypotRisk, loadCachedHoneypotRis
 import { isHoneypotRiskSupported } from '../../../domains/risk/risk-provider-support';
 import { buildRiskCacheKey, getCachedRisk, loadCachedRisk } from '../../../domains/risk/risk-cache';
 import type { TokenRiskSourceSummary, TokenRiskSummary } from '../../../domains/risk/token-risk-model';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import { NATIVE_TOKEN_RISK } from './swap-token-risk-helpers';
 

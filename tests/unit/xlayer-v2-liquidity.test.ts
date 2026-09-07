@@ -9,7 +9,7 @@ import {
 import { X_LAYER_LIQUIDITY_PROFILE } from '../../src/ecosystems/evm/config/profiles/xlayer/liquidity';
 import { X_LAYER_EVM_CHAIN_REGISTRATION } from '../../src/ecosystems/evm/config/registrations/xlayer';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { loadLiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/liquidity-adapter-registry';
 import { v2RouterAbi } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-abis';
 import type { LiquidityDexType } from '../../src/ecosystems/evm/features/liquidity/types';

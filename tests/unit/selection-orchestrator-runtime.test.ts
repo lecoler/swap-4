@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { SelectionOrchestratorResult } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
 import type { SelectionOrchestratorRuntimeInput } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
 

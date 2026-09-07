@@ -6,7 +6,7 @@ import {
   type CheeseRuntime,
 } from '../../../../domains/quotes/internal/cheese-quote-model';
 import type { InternalPoolMatch } from '../../../../domains/quotes/internal/internal-pool-types';
-import type { Address } from '../../../../domains/routefi/types';
+import type { Address } from '../../../../domains/trading/types';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
 import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance';
 

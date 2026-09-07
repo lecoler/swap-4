@@ -1,5 +1,5 @@
 import { compactAddress, isHexAddress } from '../domains/tokens/address-format';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 
 interface RouteTokenSymbolProps {
   value: string;

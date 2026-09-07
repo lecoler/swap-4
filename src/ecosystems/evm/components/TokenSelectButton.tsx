@@ -1,5 +1,5 @@
 import { t } from '../../../shared/i18n';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import { TokenSelectButtonView } from '../../../shared/components/TokenSelectButtonView';
 import { TokenAvatar } from './TokenAvatar';
 

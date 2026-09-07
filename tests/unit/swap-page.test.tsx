@@ -19,7 +19,7 @@ import type { AccountAwareOutputRequest } from '../../src/ecosystems/evm/domains
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import type { RouteFiOnchainQuoteResult } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
-import type { FinalQuote, Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { FinalQuote, Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   AggregateReadItemError,
   executeAggregateReadPlan,

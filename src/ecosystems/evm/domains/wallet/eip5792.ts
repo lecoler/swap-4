@@ -1,5 +1,5 @@
 import { chainIdToHex, getChain } from '../../config/chains';
-import type { TxPayload } from '../routefi/types';
+import type { TxPayload } from '../trading/types';
 import type { WalletState } from './wallet-types';
 import { extractEvmTxHash } from './tx-hash';
 import { resolveSubmittedGasLimit, toOptionalHexQuantity } from './tx-gas';

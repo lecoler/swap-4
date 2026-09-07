@@ -1,6 +1,6 @@
 import { getChainAsset } from '../assets/asset-manifest';
 import { getTokenAsset } from '../assets/token-asset-manifest';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import { TokenAvatarView } from '../../../shared/components/TokenAvatarView';
 import { DEFAULT_TOKEN_ASSET } from '../../../shared/assets/asset-manifest';
 

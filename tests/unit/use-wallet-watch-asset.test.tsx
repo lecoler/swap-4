@@ -2,7 +2,7 @@ import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { TokenBalanceView } from '../../src/shared/components/swap/TokenBalanceView';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 const mocks = vi.hoisted(() => ({

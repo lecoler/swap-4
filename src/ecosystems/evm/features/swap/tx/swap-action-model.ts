@@ -1,4 +1,4 @@
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { SubmitAttemptPhase } from './swap-submit-attempt';
 
 export type QuoteActionStatus =

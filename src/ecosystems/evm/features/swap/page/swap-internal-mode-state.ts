@@ -2,7 +2,7 @@ import type {
   InternalPoolKind,
   InternalPoolMatch,
 } from '../../../domains/quotes/internal/internal-pool-types';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 
 export function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {

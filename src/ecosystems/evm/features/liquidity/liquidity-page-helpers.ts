@@ -1,6 +1,6 @@
 import { ZERO_ADDRESS } from '../../config/chains';
 import { formatDisplayNumber } from '../../../../shared/format/number';
-import type { Token } from '../../domains/routefi/types';
+import type { Token } from '../../domains/trading/types';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../../shared/amount';
 import { formatEvmTokenBalance } from '../../domains/wallet/format-token-balance';
 import type { LiquidityApprovalRequest } from './liquidity-transactions';

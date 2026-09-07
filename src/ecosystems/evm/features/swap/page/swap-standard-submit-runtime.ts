@@ -1,7 +1,7 @@
 import { t } from '../../../../../shared/i18n';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { Address, FinalQuote, PreviewQuote } from '../../../domains/routefi/types';
+import type { Address, FinalQuote, PreviewQuote } from '../../../domains/trading/types';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
 import {

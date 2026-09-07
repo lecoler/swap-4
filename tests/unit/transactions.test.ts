@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { FinalQuote } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { FinalQuote } from '../../src/ecosystems/evm/domains/trading/types';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 

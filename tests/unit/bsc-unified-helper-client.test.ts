@@ -10,7 +10,7 @@ import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { openFourInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-init-abi';
 import type { UnifiedExecutionPlan } from '../../src/ecosystems/evm/domains/unified/core/types';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const routeCacheMocks = vi.hoisted(() => ({
   get: vi.fn(),

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
-import type { Token } from '../../domains/routefi/types';
+import type { Token } from '../../domains/trading/types';
 import { tokenKey } from '../../domains/tokens/token-selector-model';
 import { loadTokenBalances } from '../../domains/wallet/token-balances';
 import type { WalletState } from '../../domains/wallet/wallet-types';

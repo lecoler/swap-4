@@ -4,7 +4,7 @@ import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { TokenAvatar } from '../../../components/TokenAvatar';
 import { t } from '../../../../../shared/i18n';
 import { formatPercentValue } from '../liquidity-page-helpers';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 
 interface LiquidityButtonState {
   disabled: boolean;

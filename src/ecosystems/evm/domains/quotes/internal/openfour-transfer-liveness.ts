@@ -1,6 +1,6 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { t } from '../../../../../shared/i18n';
-import type { Address } from '../../routefi/types';
+import type { Address } from '../../trading/types';
 import { createInternalPublicClient } from './internal-public-client';
 
 const openFourTransferProbeAbi = [

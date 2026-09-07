@@ -8,7 +8,7 @@ import type {
 } from '../../../domains/handler/handler-types';
 import type { InternalPoolKind, InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import type { QuoteSide } from '../../../domains/quotes/quote-source';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { resolveOnchainQuoteFeeModePolicy } from '../core/quote-mode';
 import {

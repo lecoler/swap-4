@@ -1,5 +1,5 @@
 import { getLoadedEvmFeatureProfiles } from '../../../config/chain-feature-profiles';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { isRouteFiOnchainEnabled } from '../../../domains/routefi/onchain/fee-mode';
 import { isCommonToken, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { isBscUnifiedHotToken } from '../../../domains/unified/chains/bsc/hot-tokens';

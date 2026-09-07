@@ -1,4 +1,4 @@
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { getLoadedEvmFeatureProfiles } from '../../config/chain-feature-profiles';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
 

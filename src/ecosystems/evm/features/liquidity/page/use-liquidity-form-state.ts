@@ -1,5 +1,5 @@
 import { useState } from 'preact/hooks';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { applyTokenPairSelection } from '../../../domains/tokens/token-pair-selection';
 
 export type LiquidityTokenSide = 'tokenA' | 'tokenB';

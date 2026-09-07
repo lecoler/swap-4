@@ -4,7 +4,7 @@ import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { callRouteFiRpcWithFailover } from '../routefi/onchain/quote-rpc-client';
 import type { RouteFiOnchainQuoteResult } from '../routefi/onchain/types';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 
 const FALLBACK_PROBE_USD_MICROS = 10_000_000n;
 const FALLBACK_PRICE_TTL_MS = 5_000;

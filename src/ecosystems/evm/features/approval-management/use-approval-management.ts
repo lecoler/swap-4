@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { t } from '../../../../shared/i18n';
-import type { Token } from '../../domains/routefi/types';
+import type { Token } from '../../domains/trading/types';
 import type { ApprovalSpenderDescriptor } from '../../domains/wallet/approval-spender-registry';
 import {
   filterApprovalRecords,

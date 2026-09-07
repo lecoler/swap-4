@@ -1,4 +1,4 @@
-import type { Token } from '../../../routefi/types';
+import type { Token } from '../../../trading/types';
 import { isCommonTokenAddress } from '../../../tokens/common-tokens';
 
 export const BSC_UNIFIED_HOT_TOKENS = [

@@ -3,7 +3,7 @@ export { loadSwapBanner } from '../../../../../shared/components/swap/use-banner
 import { useTokenRankingContent } from '../../../../../shared/token-ranking/use-token-ranking-content';
 export { loadTokenRankingPanel } from '../../../../../shared/token-ranking/use-token-ranking-content';
 import { useMemo } from 'preact/hooks';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { useFirstScreenIdleReady } from '../../../../../shared/hooks/use-first-screen-idle-ready';
 import { ANNOUNCEMENT_IDLE_MIN_DELAY_MS } from '../../../../../shared/scheduler/idle-timing';
 export function useSwapStaticContent(

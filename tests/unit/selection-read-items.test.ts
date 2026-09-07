@@ -1,7 +1,7 @@
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { BSC_POOL_CLASSIFIER_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
 import { BSC_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/bsc-selection-capability';
 import { ROUTEFI_ONLY_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/routefi-only-selection-capability';

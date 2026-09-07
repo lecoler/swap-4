@@ -1,5 +1,5 @@
 import type { EvmInternalMarketAggregatorProfile, InternalPoolKind } from '../../../../config/chain-registration';
-import type { Address } from '../../../routefi/types';
+import type { Address } from '../../../trading/types';
 
 export type Hex = `0x${string}`;
 

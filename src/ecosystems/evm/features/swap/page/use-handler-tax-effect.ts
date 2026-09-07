@@ -4,7 +4,7 @@ import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { getChainRefreshIntervalMs } from '../../../config/chains';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { isCommonTokenPair } from '../../../domains/tokens/common-tokens';

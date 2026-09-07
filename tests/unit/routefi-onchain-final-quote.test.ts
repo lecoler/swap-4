@@ -12,7 +12,7 @@ import type {
   RouteFiOnchainRawQuote,
   RouteFiOnchainRoute,
 } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import {

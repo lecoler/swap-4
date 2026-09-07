@@ -1,4 +1,4 @@
-import type { TxPayload } from '../routefi/types';
+import type { TxPayload } from '../trading/types';
 import { chainIdToHex } from '../../config/chains';
 import { createSelectedWalletPublicClient } from './wallet-client';
 import { bufferEvmGasLimit } from './gas-limit-policy';

@@ -6,7 +6,7 @@ import { SelectControl } from '../../../../../shared/components/SelectControl';
 import { SettingsIcon } from '../../../../../shared/components/SettingsIcon';
 import { formatDisplayNumber } from '../../../../../shared/format/number';
 import { t } from '../../../../../shared/i18n';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { TokenBalanceActionView } from '../../../../../shared/components/swap/types';
 import type { LiquidityDexType, LiquidityV3AddMode } from '../types';
 import type { V3RangeMode } from '../v3-simple-add-flow';

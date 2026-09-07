@@ -1,4 +1,4 @@
-import type { Address, TxPayload } from '../routefi/types';
+import type { Address, TxPayload } from '../trading/types';
 import type { SwapApprovalMode } from './swap-approval-mode';
 import { swapApprovalSubmissionKey } from '../../../../shared/storage/local-storage-evm-keys';
 import { writeLocalStorageValue } from '../../../../shared/storage/local-storage-cache-recovery';

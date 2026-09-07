@@ -1,4 +1,4 @@
-import type { Address } from '../../domains/routefi/types';
+import type { Address } from '../../domains/trading/types';
 import {
   APPROVAL_CACHE_SCHEMA_VERSION,
   buildApprovalCacheKey,

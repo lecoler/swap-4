@@ -5,7 +5,7 @@ import {
   resolveThirdPartyTokenTaxBps,
 } from '../../src/ecosystems/evm/domains/risk/risk-tax';
 import type { TokenRiskSummary } from '../../src/ecosystems/evm/domains/risk/token-risk';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 function risk(input: { goPlus?: string; honeypot?: string; simulationSuccess?: boolean }): TokenRiskSummary {
   return {

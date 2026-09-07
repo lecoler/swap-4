@@ -6,7 +6,7 @@ import {
   type TradeExecutionPrice,
 } from '../../../domains/history/trade-execution-price';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { getCommonTokens } from '../../../domains/tokens/common-tokens';
 import { getBscUnifiedHotTokens } from '../../../domains/unified/chains/bsc/hot-tokens';
 import { buildKnownHandlerPoolKinds } from './swap-tax-token-helpers';

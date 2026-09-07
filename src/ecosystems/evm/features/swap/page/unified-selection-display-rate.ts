@@ -1,5 +1,5 @@
 import type { QuoteSide } from '../../../domains/quotes/quote-source';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { getUnifiedRate } from '../../../domains/unified/core/rate-cache';
 import { BSC_UNIFIED_V7_PROFILE } from '../../../domains/unified/chains/bsc/profile';
 import type { QuoteRate } from '../../../domains/quotes/quote-estimate';

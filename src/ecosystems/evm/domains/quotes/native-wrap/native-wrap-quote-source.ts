@@ -1,6 +1,6 @@
 import { getNativeWrapPair, type NativeWrapPair } from '../../tokens/wrapped-native';
 import { decimalToUnits } from '../../../../../shared/amount';
-import type { PreviewQuote, PreviewRequest } from '../../routefi/types';
+import type { PreviewQuote, PreviewRequest } from '../../trading/types';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from '../quote-source';
 import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../quote-source';
 

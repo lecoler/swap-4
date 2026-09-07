@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { ZERO_ADDRESS } from '../config/chains';
-import type { Address, Token } from '../domains/routefi/types';
+import type { Address, Token } from '../domains/trading/types';
 import type { UnifiedV7RawQuote } from '../domains/unified/core/types';
 import type { UnifiedTransferTaxView } from './unified-tax-breakdown';
 

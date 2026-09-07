@@ -9,7 +9,7 @@ import {
   isSeverePriceImpact,
 } from '../../src/ecosystems/evm/domains/market/price-impact';
 import { calculateUsdValuation } from '../../src/ecosystems/evm/domains/market/usd-valuation';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const tokenIn: Token = {
   chainId: 1,

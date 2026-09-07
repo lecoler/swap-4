@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import { LiquidityPairSelector } from '../../src/ecosystems/evm/features/liquidity/components/LiquidityPairSelector';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const bnb: Token = {
   chainId: 56,

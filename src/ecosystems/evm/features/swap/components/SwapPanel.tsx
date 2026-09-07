@@ -1,6 +1,6 @@
 import { toSwapTokenView, toSwapRiskView } from '../../../components/evm-token-view';
 import type { ComponentChildren } from 'preact';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { ValuationResult } from '../../../domains/market/usd-valuation';
 import type { TokenRiskSummary } from '../../../domains/risk/token-risk-model';
 import type {

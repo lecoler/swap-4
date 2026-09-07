@@ -1,4 +1,4 @@
-import type { Address } from '../../../routefi/types';
+import type { Address } from '../../../trading/types';
 import type { EvmUnifiedSwapProfile } from '../../../../config/chain-registration';
 
 export type BscUnifiedV7DeploymentLaneId = 'primary-v26';

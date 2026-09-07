@@ -3,7 +3,7 @@ import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import { t } from '../../../../../shared/i18n';
-import type { Address, PreviewQuote, TxPayload } from '../../../domains/routefi/types';
+import type { Address, PreviewQuote, TxPayload } from '../../../domains/trading/types';
 import {
   prepareOnchainTransaction,
   type OnchainSubmitPublicClient,

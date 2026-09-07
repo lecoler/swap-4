@@ -1,6 +1,6 @@
 import type { EvmChainDescriptor, SelectableEvmChainId } from '../../../config/evm-chains';
 import type { AssetInfo } from '../../../shared/assets/asset-manifest';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import type { GasSpeedPreset } from '../domains/wallet/gas-speed';
 import type { LiquidityDexConfig } from '../features/liquidity/types';
 

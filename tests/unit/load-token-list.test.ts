@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
 import { loadTokenList } from '../../src/ecosystems/evm/domains/tokens/load-token-list';
 

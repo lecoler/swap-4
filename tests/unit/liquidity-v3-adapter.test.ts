@@ -5,7 +5,7 @@ import { getLiquidityDexConfig } from '../../src/ecosystems/evm/features/liquidi
 import { V3LiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/v3/v3-adapter-base';
 import { v3PoolAbi, v3PositionManagerAbi } from '../../src/ecosystems/evm/features/liquidity/adapters/v3/v3-abis';
 import { Q96 } from '../../src/ecosystems/evm/features/liquidity/math/ticks';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const pool = '0xcccccccccccccccccccccccccccccccccccccccc';
 const account = '0x1111111111111111111111111111111111111111';

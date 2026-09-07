@@ -3,7 +3,7 @@ import { getAddress, keccak256 } from 'viem';
 import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
 import { BSC_WBNB_ADDRESS } from '../../src/ecosystems/evm/config/chain-addresses';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { getFourMemeContracts } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-contracts';
 import {
   buildBscInternalAggregatorIntent,

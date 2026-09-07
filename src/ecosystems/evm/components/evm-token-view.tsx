@@ -1,4 +1,4 @@
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import type { TokenRiskSummary } from '../domains/risk/token-risk-model';
 import type { SwapTokenView, SwapRiskView } from '../../../shared/components/swap/types';
 import { t } from '../../../shared/i18n';

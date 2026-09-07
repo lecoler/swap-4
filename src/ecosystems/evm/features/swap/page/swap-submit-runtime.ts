@@ -16,7 +16,7 @@ import { isOnchainStandardQuoteSourceId, type QuoteResult } from '../../../domai
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
 import { friendlyError } from '../../../domains/routefi/errors';
 import { getRouteFiOnchainErrorCode } from '../../../domains/routefi/onchain/errors';
-import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
+import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/trading/types';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';

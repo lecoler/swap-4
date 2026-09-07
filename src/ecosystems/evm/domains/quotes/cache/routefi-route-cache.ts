@@ -1,6 +1,6 @@
 import type { QuoteSide } from '../quote-source';
 import type { QuoteRequestContext } from '../quote-source';
-import type { FeeMode as PreviewFeeMode } from '../../routefi/types';
+import type { FeeMode as PreviewFeeMode } from '../../trading/types';
 import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../../routefi/onchain/types';
 import { getRouteFiOnchainConfig } from '../../routefi/onchain/config';
 import { decimalToUnits } from '../../../../../shared/amount';

@@ -8,7 +8,7 @@ import {
 import { watchAsset } from 'viem/actions';
 import { getChain, toViemChain, ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { hasValidWalletWatchAssetMetadata } from './watch-asset-validation';
 import type { WalletState } from './wallet-types';
 

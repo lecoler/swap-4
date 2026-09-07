@@ -7,7 +7,7 @@ import {
   type TokenRiskSummary,
 } from '../domains/risk/token-risk-model';
 import { isHoneypotRiskSupported } from '../domains/risk/risk-provider-support';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import { compactAddress } from '../domains/tokens/address-format';
 import { ZERO_ADDRESS } from '../config/chains';
 import { TokenRiskComparisonDialogView, type SwapRiskLevel, type TokenRiskItemView } from '../../../shared/components/swap';

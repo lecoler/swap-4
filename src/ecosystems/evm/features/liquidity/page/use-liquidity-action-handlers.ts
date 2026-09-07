@@ -1,7 +1,7 @@
 import { useState } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
 import type { TradeRecord } from '../../../domains/history/trade-history';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { GasSpeedKey } from '../../../domains/wallet/gas-speed';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';

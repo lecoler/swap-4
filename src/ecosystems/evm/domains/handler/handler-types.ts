@@ -1,5 +1,5 @@
 import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../routefi/onchain/types';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 
 export type HandlerPriceKind = 0 | 1 | 2 | 3 | 4;
 

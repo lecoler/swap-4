@@ -1,6 +1,6 @@
 import { getAddress, isAddress } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
-import type { Address, Token } from '../../routefi/types';
+import type { Address, Token } from '../../trading/types';
 import type { InternalQuoteDetails } from '../quote-source';
 import { resolveCheeseTokenTaxRates } from './cheese-token-tax';
 import type { InternalPoolMatch } from './internal-pool-types';

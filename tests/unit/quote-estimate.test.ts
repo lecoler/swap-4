@@ -5,7 +5,7 @@ import {
   estimateAmountOut,
   isQuoteRateUsable,
 } from '../../src/ecosystems/evm/domains/quotes/quote-estimate';
-import type { PreviewRequest } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { PreviewRequest } from '../../src/ecosystems/evm/domains/trading/types';
 
 const exactInputRequest: PreviewRequest = {
   chainId: 56,

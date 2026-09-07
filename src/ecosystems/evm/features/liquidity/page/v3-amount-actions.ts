@@ -1,4 +1,4 @@
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { V3SortedTokens } from '../math/v3-price';
 import type { LiquidityTokenSide } from './use-liquidity-form-state';
 import { formatAutoAmountInput } from './liquidity-input-format';

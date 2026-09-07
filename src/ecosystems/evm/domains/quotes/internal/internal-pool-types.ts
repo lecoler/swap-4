@@ -1,4 +1,4 @@
-import type { Token } from '../../routefi/types';
+import type { Token } from '../../trading/types';
 import type { InternalPoolKind } from '../../../config/chain-registration';
 import type { BscInternalAggregatorIntent } from './aggregator/bsc-internal-aggregator-types';
 

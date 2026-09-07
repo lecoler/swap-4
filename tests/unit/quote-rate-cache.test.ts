@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
 import { type QuoteRate } from '../../src/ecosystems/evm/domains/quotes/quote-estimate';
-import type { PreviewRequest } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { PreviewRequest } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   buildQuoteRateCacheKey,
   clearQuoteRateCache,

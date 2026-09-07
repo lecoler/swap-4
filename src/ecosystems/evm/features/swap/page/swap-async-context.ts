@@ -1,4 +1,4 @@
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { SwapAsyncContext } from './swap-page-types';
 
 export function isAbortError(error: unknown): boolean {

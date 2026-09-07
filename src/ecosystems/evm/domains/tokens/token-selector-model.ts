@@ -1,4 +1,4 @@
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { getCommonTokens } from './common-tokens';
 
 export function tokenKey(token: Token): string {

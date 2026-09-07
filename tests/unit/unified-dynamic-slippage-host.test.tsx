@@ -3,7 +3,7 @@ import { useState } from 'preact/hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 import type { UnifiedDynamicSlippageSnapshot } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';

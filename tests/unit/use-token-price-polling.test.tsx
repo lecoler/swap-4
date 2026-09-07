@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { getChainRefreshIntervalMs } from '../../src/ecosystems/evm/config/chains';
 import { useTokenPricePolling } from '../../src/ecosystems/evm/hooks/useTokenPricePolling';
 import type { HandlerPoolKind } from '../../src/ecosystems/evm/domains/handler/handler-types';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 
 const usdt: Token = {

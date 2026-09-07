@@ -4,7 +4,7 @@ import { ZERO_ADDRESS } from '../../config/chains';
 import { buildHandlerDetectPoolTypesReadItem } from '../handler/handler-pool-types';
 import type { HandlerPoolKind } from '../handler/handler-types';
 import { executeAggregateReadPlan, type AggregateReadItem } from '../rpc/aggregate-read-plan';
-import type { Address, Token } from '../routefi/types';
+import type { Address, Token } from '../trading/types';
 import {
   getCachedTokenMetadata,
   setCachedTokenMetadata,

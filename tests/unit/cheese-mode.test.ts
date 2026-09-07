@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getCheeseContracts } from '../../src/ecosystems/evm/domains/quotes/internal/cheese-contracts';
 import type { InternalPoolMatch } from '../../src/ecosystems/evm/domains/quotes/internal/internal-pool-types';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   buildCheeseInitPlan,
 } from '../../src/ecosystems/evm/features/swap/modes/cheese/cheese-mode';

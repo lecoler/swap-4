@@ -15,7 +15,7 @@ import {
   HandlerPriceStatus,
 } from '../../src/ecosystems/evm/domains/handler/handler-types';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const four: Token = {
   chainId: 56,

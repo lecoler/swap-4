@@ -1,4 +1,4 @@
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import type { TokenBalanceInfo } from '../wallet/token-balances';
 import { tokenKey } from './token-selector-model';
 

@@ -1,7 +1,7 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import type { SwapAllowanceContext } from '../../../domains/wallet/swap-allowance-snapshot';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';

@@ -5,7 +5,7 @@ import {
   unitsToDecimal,
 } from '../../../../../shared/amount';
 import { isOnchainStandardQuoteSourceId, type QuoteResult } from '../../../domains/quotes/quote-source';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 
 const OBSERVED_GAS_HEADROOM_NUMERATOR = 110n;

@@ -5,7 +5,7 @@ import { loadEvmChainRegistration } from '../../../config/chain-registry';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { t } from '../../../../../shared/i18n';
 import { createRouteFiQuoteRpcClient } from '../../routefi/onchain/quote-rpc-client';
-import type { Address, PreviewQuote, PreviewRequest, Token } from '../../routefi/types';
+import type { Address, PreviewQuote, PreviewRequest, Token } from '../../trading/types';
 import { getCommonTokens } from '../../tokens/common-tokens';
 import type {
   QuoteRequestContext,

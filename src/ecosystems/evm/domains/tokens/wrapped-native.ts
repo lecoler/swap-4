@@ -1,5 +1,5 @@
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 
 export type NativeWrapDirection = 'wrap' | 'unwrap';
 

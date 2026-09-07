@@ -2,7 +2,7 @@ import { getAddress, type Hex } from 'viem';
 import { t } from '../../../../shared/i18n';
 import type { TradeRecord } from '../../domains/history/trade-history';
 import { createPublicReadClient } from '../../domains/rpc/public-read-client';
-import type { Address } from '../../domains/routefi/types';
+import type { Address } from '../../domains/trading/types';
 import {
   notifyTxFailed,
   notifyTxSubmitted,

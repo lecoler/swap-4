@@ -2,7 +2,7 @@ import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import { t } from '../../../../../shared/i18n';
 import type { QuoteResult } from '../../quotes/quote-source';
-import type { FinalQuote, Token, TxPayload } from '../types';
+import type { FinalQuote, Token, TxPayload } from '../../trading/types';
 import { SWAP_EXECUTOR_ABI } from './abi';
 import type { QuoteParams, RouteFiOnchainRawQuote, RouteFiOnchainRoute } from './types';
 import type { AllowanceReadClient } from '../../wallet/allowance';

@@ -1,33 +1,11 @@
+import type { TokenTaxPillsView, TaxBreakdownView, AutomaticTaxSource } from '../../../shared/components/swap/tax-view';
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../domains/quotes/slippage-policy';
 import type { DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
-
-export interface UnifiedTokenTaxPillsView {
-  buyTaxBps?: number;
-  sellTaxBps?: number;
-  transferTaxBps?: number;
-  transferLoading?: boolean;
-  transferUnavailable?: boolean;
-}
-
-export interface UnifiedTaxBreakdownView {
-  totalTaxBps?: number;
-  pathTaxBps?: number;
-  additionalTokenTaxBps?: number;
-  tokenIn: UnifiedTokenTaxPillsView;
-  tokenOut: UnifiedTokenTaxPillsView;
-}
 
 export interface UnifiedTokenGoPlusTaxView {
   buyTaxBps?: number;
   sellTaxBps?: number;
 }
-
-export type UnifiedAutomaticTaxSource =
-  | 'account-simulation'
-  | 'unified-simulator'
-  | 'third-party'
-  | 'failed'
-  | 'manual';
 
 export type UnifiedTransferTaxView =
   | { status: 'idle' }
@@ -58,19 +36,19 @@ export function resolveUnifiedTaxEvidenceSlippageBps(input: {
   return input.legacyAvailable ? input.legacySlippageBps : undefined;
 }
 
-export function resolveUnifiedAutomaticTaxSource(input: {
+export function resolveAutomaticTaxSource(input: {
   autoActive?: boolean;
   legacyAvailable?: boolean;
   accountOutput?: DynamicSlippageResolutionView;
   simulatorAvailable?: boolean;
-}): UnifiedAutomaticTaxSource {
+}): AutomaticTaxSource {
   if (!input.autoActive) return 'manual';
   const accountOutput = input.accountOutput;
   const hasAccountSnapshot = accountOutput?.status === 'ready'
     || ((accountOutput?.status === 'pending' || accountOutput?.status === 'unavailable')
       && Boolean(accountOutput.lastKnownGood));
   if (hasAccountSnapshot) return 'account-simulation';
-  if (input.simulatorAvailable) return 'unified-simulator';
+  if (input.simulatorAvailable) return 'path-simulation';
   if (input.legacyAvailable) return 'third-party';
   return 'failed';
 }
@@ -78,7 +56,7 @@ export function resolveUnifiedAutomaticTaxSource(input: {
 function buildTokenTaxPills(
   goPlus: UnifiedTokenGoPlusTaxView | undefined,
   transfer: UnifiedTransferTaxView | undefined,
-): UnifiedTokenTaxPillsView {
+): TokenTaxPillsView {
   return {
     buyTaxBps: goPlus?.buyTaxBps,
     sellTaxBps: goPlus?.sellTaxBps,
@@ -88,14 +66,7 @@ function buildTokenTaxPills(
   };
 }
 
-export function hasUnifiedTokenTaxPills(view: UnifiedTokenTaxPillsView): boolean {
-  return view.buyTaxBps !== undefined
-    || view.sellTaxBps !== undefined
-    || view.transferTaxBps !== undefined
-    || Boolean(view.transferLoading);
-}
-
-export function buildUnifiedTaxBreakdownView(input: {
+export function buildTaxBreakdownView(input: {
   taxEvidenceSlippageBps?: number;
   pathTaxBps?: number;
   additionalTokenTaxBps?: number;
@@ -103,7 +74,7 @@ export function buildUnifiedTaxBreakdownView(input: {
   tokenOutGoPlus?: UnifiedTokenGoPlusTaxView;
   tokenInTransfer?: UnifiedTransferTaxView;
   tokenOutTransfer?: UnifiedTransferTaxView;
-}): UnifiedTaxBreakdownView {
+}): TaxBreakdownView {
   return {
     totalTaxBps: resolveUnifiedTotalTaxBps(input.taxEvidenceSlippageBps),
     pathTaxBps: input.pathTaxBps,

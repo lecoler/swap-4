@@ -9,7 +9,7 @@ import {
   getLiquidityActionFlags,
   getRemoveLiquidityState,
 } from '../../src/ecosystems/evm/features/liquidity/liquidity-page-helpers';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const tokenA: Token = {
   chainId: 56,

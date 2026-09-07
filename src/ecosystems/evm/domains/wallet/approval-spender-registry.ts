@@ -4,7 +4,7 @@ import { getFlapContracts } from '../quotes/internal/flap-contracts';
 import { getFourMemeContracts } from '../quotes/internal/fourmeme-contracts';
 import { getOpenFourContracts } from '../quotes/internal/openfour-contracts';
 import { getCheeseContracts } from '../quotes/internal/cheese-contracts';
-import type { Address } from '../routefi/types';
+import type { Address } from '../trading/types';
 import { BSC_UNIFIED_V7_PROFILE } from '../unified/chains/bsc/profile';
 
 export interface ApprovalSpenderRole {

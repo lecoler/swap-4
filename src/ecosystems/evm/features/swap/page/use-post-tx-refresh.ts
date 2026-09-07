@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { notifyTxFailed, notifyTxSuccess } from '../../../domains/tx/tx-notifications';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { getChainRefreshIntervalMs } from '../../../config/chains';

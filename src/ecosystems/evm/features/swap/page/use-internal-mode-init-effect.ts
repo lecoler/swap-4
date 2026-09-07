@@ -1,7 +1,7 @@
 import { useEffect, type Dispatch, type StateUpdater } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
 import { ZERO_ADDRESS } from '../../../config/chains';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
 import type { InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
 import {

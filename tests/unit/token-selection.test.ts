@@ -4,7 +4,7 @@ import {
   resolveStoredTokenSelection,
   storeTokenSelection,
 } from '../../src/ecosystems/evm/features/swap/core/token-selection';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { initialTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-selection-helpers';
 
 function memoryStorage(): Storage {

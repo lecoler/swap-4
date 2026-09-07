@@ -31,7 +31,7 @@ import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
 import type {
   AccountAwareOutputResolution,
 } from '../../../domains/routefi/onchain/account-aware-output';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import { clearCustomTokens, getCustomTokens, removeCustomToken, saveCustomToken } from '../../../domains/tokens/custom-tokens';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';

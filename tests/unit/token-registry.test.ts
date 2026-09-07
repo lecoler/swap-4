@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { buildTokenRegistry, findTokenInRegistry } from '../../src/ecosystems/evm/domains/tokens/token-registry';
 
 const listedUsdt: Token = {

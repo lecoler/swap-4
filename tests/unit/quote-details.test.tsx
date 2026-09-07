@@ -1,6 +1,6 @@
 import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { QuoteDetails } from '../../src/ecosystems/evm/components/QuoteDetails';
 import type { TokenRiskSummary } from '../../src/ecosystems/evm/domains/risk/token-risk-model';
 
@@ -649,7 +649,7 @@ describe('QuoteDetails', () => {
     );
 
     expect(container.textContent).toContain('总税率3.75%');
-    expect(container.querySelector('[data-tax-source="unified-simulator"]')).toBeTruthy();
+    expect(container.querySelector('[data-tax-source="path-simulation"]')).toBeTruthy();
     expect(getByRole('button', { name: '展开税率明细' }).getAttribute('aria-expanded')).toBe('false');
     expect(container.querySelector('.unified-tax-breakdown')?.getAttribute('aria-hidden')).toBe('true');
     expect(container.querySelectorAll('.tax-pill')).toHaveLength(1);

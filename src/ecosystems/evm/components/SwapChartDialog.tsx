@@ -2,7 +2,7 @@ import { useState } from 'preact/hooks';
 import '../../../styles/dialog-extras.css';
 import { KLINE_WINDOWS } from '../domains/market/kline';
 import { useKlineData } from '../domains/market/use-kline-data';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import { isCommonToken } from '../domains/tokens/common-tokens';
 import { DEFAULT_KLINE_WINDOW_INDEX, resolveKlineChartToken } from '../../../shared/market/kline';
 import { SwapChartDialogView } from '../../../shared/components/swap';

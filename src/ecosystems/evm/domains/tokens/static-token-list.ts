@@ -4,7 +4,7 @@ import {
   resolveStaticDataUrl,
   type TokenListPayload,
 } from '../../../../shared/static-data';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { getCommonTokens } from './common-tokens';
 import { getCustomTokens } from './custom-tokens';
 import { buildTokenRegistry } from './token-registry';

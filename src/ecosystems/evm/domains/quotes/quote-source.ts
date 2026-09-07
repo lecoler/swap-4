@@ -1,7 +1,8 @@
 import { t } from '../../../../shared/i18n';
-import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../routefi/types';
+import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../trading/types';
 import type { InternalQuoteIntent } from './internal/internal-pool-types';
 import type { BscInternalAggregatorIntent } from './internal/aggregator/bsc-internal-aggregator-types';
+import type { TradeExecutionAdapter } from '../trading/trade-adapter';
 
 export type QuoteSourceId =
   | 'native-wrap'
@@ -11,7 +12,8 @@ export type QuoteSourceId =
   | 'fourmeme'
   | 'openfour'
   | 'flap'
-  | 'cheese';
+  | 'cheese'
+  | `external:${string}`;
 export type QuoteSide = 'exactIn' | 'exactOut';
 
 export interface QuoteRequestContext {
@@ -87,6 +89,7 @@ export interface QuoteSource {
   id: QuoteSourceId;
   name: string;
   priority: number;
+  execution?: TradeExecutionAdapter;
   supports(context: QuoteRequestContext): boolean | Promise<boolean>;
   quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult>;
 }

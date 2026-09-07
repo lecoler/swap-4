@@ -1,5 +1,5 @@
 import { getAddress } from 'viem';
-import type { Address } from '../../domains/routefi/types';
+import type { Address } from '../../domains/trading/types';
 import {
   buildApprovalRecordKey,
   type ApprovalRiskLevel,

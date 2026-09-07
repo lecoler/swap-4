@@ -4,7 +4,7 @@ import {
   type V2ChildRouteCacheContext,
 } from '../../src/ecosystems/evm/domains/quotes/cache/v2-child-route-cache';
 import { resolveV2ExecutionSlippageBps } from '../../src/ecosystems/evm/domains/quotes/v2-child/v2-child-types';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   resolveInternalMatchFromPoolKinds,
   resolveLocalSelectionContext,

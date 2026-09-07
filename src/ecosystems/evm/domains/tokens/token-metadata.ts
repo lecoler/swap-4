@@ -1,6 +1,6 @@
 import { ZERO_ADDRESS } from '../../config/chains';
 import { t } from '../../../../shared/i18n';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { isHexAddress } from './address-format';
 import {
   getCachedTokenMetadata,

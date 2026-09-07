@@ -2,7 +2,7 @@ import { decodeFunctionResult, encodeFunctionData, erc20Abi, type Hex } from 'vi
 import { queueReadMulticall } from '../rpc/read-multicall';
 import { ZERO_ADDRESS } from '../../config/chains';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
-import type { Address } from '../routefi/types';
+import type { Address } from '../trading/types';
 
 export interface AllowanceReadClient {
   readContract(input: {

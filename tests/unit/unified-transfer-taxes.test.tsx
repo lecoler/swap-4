@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   useUnifiedTransferTaxes,
 } from '../../src/ecosystems/evm/components/use-unified-transfer-taxes';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 
 const simulateTransferTaxMock = vi.hoisted(() => vi.fn());

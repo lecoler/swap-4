@@ -4,7 +4,7 @@ import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getLiquidityDexConfig } from '../../src/ecosystems/evm/features/liquidity/config/dex-config';
 import { V2LiquidityAdapter } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-adapter-base';
 import { v2PairAbi, v2RouterAbi } from '../../src/ecosystems/evm/features/liquidity/adapters/v2/v2-abis';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const aggregate3Abi = [
   {

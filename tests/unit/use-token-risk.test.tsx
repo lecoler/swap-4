@@ -1,7 +1,7 @@
 import { render, screen, waitFor } from '@testing-library/preact';
 import { useEffect, useState } from 'preact/hooks';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { buildHoneypotRiskCacheKey, clearHoneypotRiskCache, setCachedHoneypotRisk } from '../../src/ecosystems/evm/domains/risk/honeypot-cache';
 import type { HoneypotClient } from '../../src/ecosystems/evm/domains/risk/honeypot';
 import { buildRiskCacheKey, clearRiskCache, setCachedRisk } from '../../src/ecosystems/evm/domains/risk/risk-cache';

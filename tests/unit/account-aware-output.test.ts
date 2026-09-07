@@ -21,7 +21,7 @@ import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mo
 import { callRouteFiRpcWithFailover } from '../../src/ecosystems/evm/domains/routefi/onchain/quote-rpc-client';
 import type { RouteFiOnchainRawQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/quote-rpc-client', () => ({
   callRouteFiRpcWithFailover: vi.fn(),

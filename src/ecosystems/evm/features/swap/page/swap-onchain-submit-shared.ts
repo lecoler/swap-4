@@ -1,4 +1,4 @@
-import type { Address } from '../../../domains/routefi/types';
+import type { Address } from '../../../domains/trading/types';
 import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { SwapStatus } from '../tx/swap-status';

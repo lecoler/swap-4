@@ -1,4 +1,4 @@
-import type { PreviewQuote, PreviewRequest } from '../routefi/types';
+import type { PreviewQuote, PreviewRequest } from '../trading/types';
 
 export interface QuoteRate {
   chainId: number;

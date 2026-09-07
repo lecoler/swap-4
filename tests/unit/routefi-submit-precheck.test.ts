@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { prepareOnchainTransaction } from '../../src/ecosystems/evm/domains/wallet/onchain-submit-precheck';
-import type { TxPayload } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { TxPayload } from '../../src/ecosystems/evm/domains/trading/types';
 
 const account = '0x1111111111111111111111111111111111111111' as const;
 const target = '0x2222222222222222222222222222222222222222' as const;

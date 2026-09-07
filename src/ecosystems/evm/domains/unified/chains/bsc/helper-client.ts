@@ -5,7 +5,7 @@ import {
   type Hex,
 } from 'viem';
 import type { AggregateReadItem } from '../../../rpc/aggregate-read-plan';
-import type { Token } from '../../../routefi/types';
+import type { Token } from '../../../trading/types';
 import type { HandlerPoolKind } from '../../../handler/handler-types';
 import { openFourInitAbi } from '../../../quotes/internal/openfour-init-abi';
 import {

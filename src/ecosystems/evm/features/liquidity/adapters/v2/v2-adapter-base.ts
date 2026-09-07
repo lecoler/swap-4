@@ -3,7 +3,7 @@ import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
 import type { ReadMulticallClient } from '../../../../domains/rpc/read-multicall';
 import { executeAggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
-import type { Token } from '../../../../domains/routefi/types';
+import type { Token } from '../../../../domains/trading/types';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { createInternalPublicClient } from '../../../../domains/quotes/internal/internal-public-client';
 import type {

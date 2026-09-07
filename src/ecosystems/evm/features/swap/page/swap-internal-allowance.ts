@@ -4,7 +4,7 @@ import { getFourMemeContracts } from '../../../domains/quotes/internal/fourmeme-
 import { getOpenFourContracts } from '../../../domains/quotes/internal/openfour-contracts';
 import { getCheeseContracts } from '../../../domains/quotes/internal/cheese-contracts';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import {
   writeSwapAllowanceSnapshot,
   writeSwapAllowanceUnknown,

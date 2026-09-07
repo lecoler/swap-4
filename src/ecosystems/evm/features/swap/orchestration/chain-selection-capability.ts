@@ -4,7 +4,7 @@ import type {
   AggregateReadResult,
   executeAggregateReadPlan,
 } from '../../../domains/rpc/aggregate-read-plan';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 
 export interface ChainPoolSelectionPlan {
   readonly items: readonly AggregateReadItem<unknown>[];

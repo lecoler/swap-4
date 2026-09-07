@@ -8,7 +8,7 @@ import {
   type OpenFourRuntime,
   type OpenFourSnapshot,
 } from '../../../../domains/quotes/internal/openfour-mapper';
-import type { Address } from '../../../../domains/routefi/types';
+import type { Address } from '../../../../domains/trading/types';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
 import { buildAllowanceReadItem } from '../../../../domains/wallet/allowance';
 

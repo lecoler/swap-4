@@ -1,7 +1,7 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
 import type { HandlerTaxResult } from '../../src/ecosystems/evm/domains/handler/handler-tax';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   handlerTaxSubmitContextKey,
   prepareHandlerTaxSubmit,

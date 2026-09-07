@@ -1,5 +1,5 @@
 import type { BscInternalAggregatorIntent } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-types';
-import type { Address } from '../../../routefi/types';
+import type { Address } from '../../../trading/types';
 import { BSC_UNIFIED_V7_PROFILE, resolveBscUnifiedV7DeploymentLane } from './profile';
 
 /**

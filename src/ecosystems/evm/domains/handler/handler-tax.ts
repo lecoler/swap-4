@@ -3,7 +3,7 @@ import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 import { FeeMode } from '../routefi/onchain/types';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
-import type { Address, Token } from '../routefi/types';
+import type { Address, Token } from '../trading/types';
 import { valueMulticall } from '../rpc/value-multicall';
 import { handlerTaxAbi } from './handler-tax-abi';
 import { createHandlerPublicClient } from './handler-client';

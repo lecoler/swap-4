@@ -2,7 +2,7 @@ import { getAddress } from 'viem';
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { act } from 'preact/test-utils';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
 import { getTokenSelectorBalanceTokens } from '../../src/ecosystems/evm/components/TokenSelectorWithBalances';
 import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';

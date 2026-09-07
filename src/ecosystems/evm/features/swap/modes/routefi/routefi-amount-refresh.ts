@@ -1,7 +1,7 @@
 import { buildRouteFiQuoteReadItem } from '../../../../domains/quotes/routefi-onchain-quote-source';
 import type { QuoteRequestContext, QuoteSide } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
-import type { FeeMode, Token } from '../../../../domains/routefi/types';
+import type { FeeMode, Token } from '../../../../domains/trading/types';
 import type { RouteFiOnchainRoute } from '../../../../domains/routefi/onchain/types';
 
 export interface RouteFiAmountRefreshInput {

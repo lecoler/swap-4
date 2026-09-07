@@ -6,7 +6,7 @@ import {
   removePendingOnchainSubmission,
   savePendingOnchainSubmission,
 } from '../../wallet/onchain-submit-tracking';
-import type { TxPayload } from '../types';
+import type { TxPayload } from '../../trading/types';
 
 export type PendingRouteFiSubmission = PendingOnchainSubmission;
 

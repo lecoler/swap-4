@@ -1,15 +1,15 @@
+import { hasTokenTaxPills } from '../../src/shared/components/swap/tax-view';
 import { describe, expect, it } from 'vitest';
 import {
-  buildUnifiedTaxBreakdownView,
-  hasUnifiedTokenTaxPills,
-  resolveUnifiedAutomaticTaxSource,
+  buildTaxBreakdownView,
+  resolveAutomaticTaxSource,
   resolveUnifiedTaxEvidenceSlippageBps,
   resolveUnifiedTotalTaxBps,
 } from '../../src/ecosystems/evm/components/unified-tax-breakdown';
 
 describe('Unified tax breakdown view model', () => {
   it('identifies the effective automatic-tax evidence source for capsule coloring', () => {
-    expect(resolveUnifiedAutomaticTaxSource({
+    expect(resolveAutomaticTaxSource({
       autoActive: true,
       accountOutput: {
         status: 'ready',
@@ -18,12 +18,12 @@ describe('Unified tax breakdown view model', () => {
       simulatorAvailable: true,
       legacyAvailable: true,
     })).toBe('account-simulation');
-    expect(resolveUnifiedAutomaticTaxSource({ autoActive: true, simulatorAvailable: true }))
-      .toBe('unified-simulator');
-    expect(resolveUnifiedAutomaticTaxSource({ autoActive: true, legacyAvailable: true }))
+    expect(resolveAutomaticTaxSource({ autoActive: true, simulatorAvailable: true }))
+      .toBe('path-simulation');
+    expect(resolveAutomaticTaxSource({ autoActive: true, legacyAvailable: true }))
       .toBe('third-party');
-    expect(resolveUnifiedAutomaticTaxSource({ autoActive: true })).toBe('failed');
-    expect(resolveUnifiedAutomaticTaxSource({ autoActive: false, legacyAvailable: true }))
+    expect(resolveAutomaticTaxSource({ autoActive: true })).toBe('failed');
+    expect(resolveAutomaticTaxSource({ autoActive: false, legacyAvailable: true }))
       .toBe('manual');
   });
 
@@ -71,7 +71,7 @@ describe('Unified tax breakdown view model', () => {
   });
 
   it('keeps path, additional, GoPlus and transfer evidence independent', () => {
-    expect(buildUnifiedTaxBreakdownView({
+    expect(buildTaxBreakdownView({
       taxEvidenceSlippageBps: 800,
       pathTaxBps: 700,
       additionalTokenTaxBps: 0,
@@ -101,7 +101,7 @@ describe('Unified tax breakdown view model', () => {
   });
 
   it('omits the native-token row when transfer tax is not applicable', () => {
-    const view = buildUnifiedTaxBreakdownView({
+    const view = buildTaxBreakdownView({
       tokenInTransfer: { status: 'not-applicable' },
       tokenOutTransfer: { status: 'unavailable' },
     });
@@ -112,19 +112,19 @@ describe('Unified tax breakdown view model', () => {
       transferLoading: false,
       transferUnavailable: false,
     });
-    expect(hasUnifiedTokenTaxPills(view.tokenIn)).toBe(false);
+    expect(hasTokenTaxPills(view.tokenIn)).toBe(false);
     expect(view.tokenOut).toMatchObject({
       transferLoading: false,
       transferUnavailable: true,
     });
-    expect(hasUnifiedTokenTaxPills(view.tokenOut)).toBe(false);
+    expect(hasTokenTaxPills(view.tokenOut)).toBe(false);
   });
 
   it('omits a token row only when it has no buy, sell, or transfer evidence', () => {
-    expect(hasUnifiedTokenTaxPills({})).toBe(false);
-    expect(hasUnifiedTokenTaxPills({ buyTaxBps: 0 })).toBe(true);
-    expect(hasUnifiedTokenTaxPills({ transferTaxBps: 0 })).toBe(true);
-    expect(hasUnifiedTokenTaxPills({ transferLoading: true })).toBe(true);
-    expect(hasUnifiedTokenTaxPills({ transferUnavailable: true })).toBe(false);
+    expect(hasTokenTaxPills({})).toBe(false);
+    expect(hasTokenTaxPills({ buyTaxBps: 0 })).toBe(true);
+    expect(hasTokenTaxPills({ transferTaxBps: 0 })).toBe(true);
+    expect(hasTokenTaxPills({ transferLoading: true })).toBe(true);
+    expect(hasTokenTaxPills({ transferUnavailable: true })).toBe(false);
   });
 });

@@ -24,7 +24,7 @@ import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-pl
 import { createRouteFiQuoteRpcClient } from '../../../domains/routefi/onchain/quote-rpc-client';
 import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
-import type { FeeMode, Token } from '../../../domains/routefi/types';
+import type { FeeMode, Token } from '../../../domains/trading/types';
 import { uniqueRouteFiTaxTargets } from '../modes/routefi/routefi-mode-init';
 
 export interface HandlerTaxSelectionPreparationInput {
