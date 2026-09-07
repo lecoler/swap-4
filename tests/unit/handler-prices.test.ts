@@ -489,7 +489,7 @@ describe('handler prices', () => {
         kind: 'unified-single-plan-v7',
         executionPlan: { mainRoute: { routeHash: `0x${'ab'.repeat(32)}` } },
       },
-    } as QuoteResult)).toContain(`:pair-route:0x${'ab'.repeat(32)}`);
+    } as QuoteResult)).toBe('unified-market-price');
 
     const call = vi.fn().mockResolvedValue({
       data: encodeFunctionResult({

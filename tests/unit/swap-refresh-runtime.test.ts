@@ -299,7 +299,7 @@ describe('swap Handler price refresh', () => {
     expect(getTokenPricesMock).toHaveBeenCalledOnce();
   });
 
-  it('reconciles a Unified pair as soon as its current route arrives even if independent prices are fresh', async () => {
+  it('retains fresh independent market prices when a different Unified trade route arrives', async () => {
     const tokenOut = {
       chainId: 56,
       address: '0x4444444444444444444444444444444444444444' as const,
@@ -330,13 +330,7 @@ describe('swap Handler price refresh', () => {
     await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
     await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
 
-    expect(getTokenPricesMock).toHaveBeenCalledOnce();
-    expect(getTokenPricesMock).toHaveBeenCalledWith(
-      56,
-      [token, tokenOut],
-      undefined,
-      { quoteResult: input.quoteResult },
-    );
-    expect(input.setPrices).toHaveBeenCalledOnce();
+    expect(getTokenPricesMock).not.toHaveBeenCalled();
+    expect(input.setPrices).not.toHaveBeenCalled();
   });
 });

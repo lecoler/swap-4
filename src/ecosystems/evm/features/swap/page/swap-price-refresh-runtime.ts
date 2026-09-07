@@ -3,7 +3,6 @@ import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-pr
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
 import { getCachedPrices, setCachedPrices } from '../../../domains/market/price-cache';
 import { isUnifiedSwapChain } from '../../../domains/unified/core/chain-engine';
-import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import {
   buildSwapAllowanceContextKey,
   getSwapAllowanceSnapshot,
@@ -43,20 +42,15 @@ export async function runSwapPriceRefreshRuntime(input: SwapRefreshEffectInput, 
   if (!input.hasActiveAmount || !input.activePriceTokens.length || !input.tokenPriceKey)
     return;
   // 报价按链出块周期刷新，但 USD 市价只用于 UI 和价格影响展示。命中新鲜缓存时
-  // 不再调用 PriceLens，避免同一条 V7 路径每个报价周期都重复询价并反写 Route 缓存。
+  // 不再调用 PriceLens；金额和交易路线变化不能改写独立市价或触发重复寻路。
   const unifiedRuntime = isUnifiedSwapChain(input.chainId);
-  const unifiedRaw = isUnifiedV7RawQuote(input.quoteResult?.raw) ? input.quoteResult.raw : undefined;
-  const unifiedRouteHash = unifiedRaw?.executionPlan.mainRoute.routeHash;
-  const unifiedPriceCacheKey = unifiedRuntime && unifiedRouteHash
-    ? `${input.tokenPriceKey}|pair-route:${unifiedRouteHash.toLowerCase()}`
-    : input.tokenPriceKey;
-  if (unifiedRuntime && getCachedPrices(unifiedPriceCacheKey))
+  if (unifiedRuntime && getCachedPrices(input.tokenPriceKey))
     return;
   try {
     input.setPriceRefreshKey((key) => key + 1);
     const quoteResult = input.quoteResult;
     const cacheKey = unifiedRuntime
-      ? unifiedPriceCacheKey
+      ? input.tokenPriceKey
       : buildHandlerPriceCacheKey(input.chainId, input.activePriceTokens, input.knownPricePoolKinds, buildHandlerPriceContextKey(input.chainId, quoteResult));
     const nextPrices = await handlerPriceClient.getTokenPrices(input.chainId, input.activePriceTokens, input.knownPricePoolKinds, { quoteResult });
     if (control.isStopped() || !Object.keys(nextPrices).length)

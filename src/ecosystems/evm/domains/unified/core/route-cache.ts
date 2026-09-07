@@ -24,6 +24,8 @@ export interface UnifiedRouteCacheIdentity {
   mode: UnifiedTradeMode;
   profileRevision: string;
   abiAdapterRevision: string;
+  /** 展示市价独立寻路；省略时保留现有交易缓存身份。 */
+  purpose?: 'market-price';
 }
 
 export interface UnifiedRouteCacheRecord {
@@ -69,6 +71,7 @@ export function buildUnifiedRouteCacheKey(identity: UnifiedRouteCacheIdentity): 
     identity.mode,
     identity.profileRevision,
     identity.abiAdapterRevision,
+    ...(identity.purpose ? [identity.purpose] : []),
   ].join(':');
 }
 

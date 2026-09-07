@@ -40,7 +40,7 @@ QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子�
 - Simulator 只消费 Exact Input seed plan；Exact Output 先按当前 required input 构造对应种子，不能把 Exact Output plan 直接当 seed。
 - 同账户/币对/金额/routeHash 的模拟单飞；周期报价仅改变预估数量时不取消并重启已有 Simulator。
 - 展示总税率与执行保护分离；内盘原始方向税率用于既有计算，Flap 展示基础费用不能再次叠加到结算。
-- pair USD 估值可读取当前已验证 Route，但不改变结算或交易路线缓存；OpenFour helper 必须按真实 ABI 字段顺序解码。
+- USD 市价使用 PriceLens 独立采样，不能用用户金额对应的交易 Route 反推覆盖；小额交易可能选中偏离主市场的浅池。市价路线使用独立的 `market-price` 缓存身份，定期重新寻路；只允许单向填充空的交易缓存，已有交易路线仍受保护。OpenFour helper 必须按真实 ABI 字段顺序解码。
 
 ## 关键回归
 
