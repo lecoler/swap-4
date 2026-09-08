@@ -15,7 +15,7 @@ import { buildUnifiedV7FinalQuote } from '../../src/ecosystems/evm/domains/unifi
 import * as dynamicSimulation from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/dynamic-slippage-simulation';
 import { isUnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 import type { UnifiedDynamicSlippageRequest } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/dynamic-slippage';
-import { writeSwapAllowanceSnapshot } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
+import { getSwapAllowanceSnapshot, writeSwapAllowanceSnapshot } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
 import * as allowanceRuntime from '../../src/ecosystems/evm/domains/wallet/allowance';
 import { submitApproveTx, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
@@ -387,6 +387,9 @@ describe('SwapPage BSC Unified', () => {
   });
 
   it('submits an internal trade after a cancelled precise approval is disabled', async () => {
+    vi.spyOn(dynamicSimulation, 'simulateUnifiedDynamicSlippage').mockImplementation(async (request) => ({
+      status: 'unavailable', identity: request.identity, retryAt: Date.now() + 15_000,
+    }));
     const internalSpender = BSC_UNIFIED_V7_PROFILE.executor;
     if (!internalSpender) throw new Error('BSC FourMeme contract must be configured for this test');
     const exactApproval = approvalMetadata(taxedToken, internalSpender);
@@ -418,8 +421,11 @@ describe('SwapPage BSC Unified', () => {
       },
     };
     vi.mocked(buildUnifiedV7FinalQuote).mockImplementation(async (options) => {
-      writeSwapAllowanceSnapshot({ chainId: 56, account: options.account,
-        token: options.inputToken.address, spender: internalSpender, allowance: 2n ** 255n });
+      const context = { chainId: 56, account: options.account, token: options.inputToken.address, spender: internalSpender };
+      const snapshot = getSwapAllowanceSnapshot(context);
+      if (snapshot.status !== 'ready' || snapshot.allowance !== 2n ** 255n) {
+        writeSwapAllowanceSnapshot({ ...context, allowance: 2n ** 255n });
+      }
       return options.approvalMode === 'exact' ? exactFinalQuote : unlimitedFinalQuote;
     });
     vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => ({
@@ -508,6 +514,9 @@ describe('SwapPage BSC Unified', () => {
   });
 
   it('restores the internal trade action when the wallet cancels before broadcasting', async () => {
+    vi.spyOn(dynamicSimulation, 'simulateUnifiedDynamicSlippage').mockImplementation(async (request) => ({
+      status: 'unavailable', identity: request.identity, retryAt: Date.now() + 15_000,
+    }));
     const internalSpender = BSC_UNIFIED_V7_PROFILE.executor;
     if (!internalSpender) throw new Error('BSC FourMeme contract must be configured for this test');
     mockInternalFinalQuote(defaultFinalQuote);

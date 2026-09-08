@@ -1,6 +1,6 @@
 import { fireEvent, render, screen, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { AddLiquidityPanel } from '../../src/ecosystems/evm/features/liquidity/components/AddLiquidityPanel';
+import { AddLiquidityPanel, type AddLiquidityPanelProps } from '../../src/ecosystems/evm/features/liquidity/components/AddLiquidityPanel';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const bnb: Token = {
@@ -39,9 +39,15 @@ function defaultProps() {
   };
 }
 
+// Fixtures describe complete user scenarios; production receives the three UI boundaries separately.
+function formProps(input: AddLiquidityPanelProps['deposit'] & NonNullable<AddLiquidityPanelProps['range']> & Omit<AddLiquidityPanelProps, 'deposit' | 'range'>): AddLiquidityPanelProps {
+  const { tokenA, tokenB, amountA, tokenABalance, tokenABalanceAction, amountAUsd, tokenSelectionDisabled, onAmountA, onAmountAInputIssue, onSelectTokenA, onQuickTokenA, amountB, tokenBBalance, tokenBBalanceAction, amountBUsd, onAmountB, onAmountBInputIssue, onSelectTokenB, onQuickTokenB, canBuildClRangeAction, initialPriceTokens, initialPriceInput, onInitialPriceInput, canUseMarketInitialPrice, onUseMarketInitialPrice, canBuildV3Action, v3AddMode, onV3AddMode, selectedPositionId, v3PositionIds, onSelectedPositionId, v3IncreasePositionSummary, v3RangeMode, v3RecommendedRangePercent, v3RecommendedRangePercents, v3CustomRangePercentInput, v3RecommendedDisabled, v3RangeCurrentPrice, v3RangeCurrentPriceLabel, priceRangeLabel, initialPriceInverted, v3RangeControlsDisabled, v3RangeError, v3ManualRangeSource, priceLowerInput, priceUpperInput, tickLowerInput, tickUpperInput, onV3RangeMode, onV3CustomRangePercentInput, onInitialPriceDirectionToggle, onPriceLowerInput, onPriceUpperInput, onTickLowerInput, onTickUpperInput, autoBudgetInput, onAutoBudgetInput, canUseAutoBudget, ...general } = input;
+  return { ...general, deposit: { tokenA, tokenB, amountA, tokenABalance, tokenABalanceAction, amountAUsd, tokenSelectionDisabled, onAmountA, onAmountAInputIssue, onSelectTokenA, onQuickTokenA, amountB, tokenBBalance, tokenBBalanceAction, amountBUsd, onAmountB, onAmountBInputIssue, onSelectTokenB, onQuickTokenB }, range: canBuildClRangeAction ? { canBuildClRangeAction, initialPriceTokens, initialPriceInput, onInitialPriceInput, canUseMarketInitialPrice, onUseMarketInitialPrice, canBuildV3Action, v3AddMode, onV3AddMode, selectedPositionId, v3PositionIds, onSelectedPositionId, v3IncreasePositionSummary, v3RangeMode, v3RecommendedRangePercent, v3RecommendedRangePercents, v3CustomRangePercentInput, v3RecommendedDisabled, v3RangeCurrentPrice, v3RangeCurrentPriceLabel, priceRangeLabel, initialPriceInverted, v3RangeControlsDisabled, v3RangeError, v3ManualRangeSource, priceLowerInput, priceUpperInput, tickLowerInput, tickUpperInput, onV3RangeMode, onV3CustomRangePercentInput, onInitialPriceDirectionToggle, onPriceLowerInput, onPriceUpperInput, onTickLowerInput, onTickUpperInput, autoBudgetInput, onAutoBudgetInput, canUseAutoBudget } : undefined };
+}
+
 describe('AddLiquidityPanel', () => {
   it('shows the missing input state when no pair is selected', () => {
-    render(<AddLiquidityPanel {...defaultProps()} />);
+    render(<AddLiquidityPanel {...formProps({ ...defaultProps() })} />);
 
     expect(screen.getByText('请先选择 DEX 类型和两个代币。')).toBeTruthy();
     expect((screen.getByRole('button', { name: '请输入金额' }) as HTMLButtonElement).disabled).toBe(true);
@@ -61,7 +67,7 @@ describe('AddLiquidityPanel', () => {
       onSubmit: vi.fn(),
     };
 
-    render(<AddLiquidityPanel {...props} />);
+    render(<AddLiquidityPanel {...formProps({ ...props })} />);
 
     expect(screen.getAllByLabelText('BNB').length).toBeGreaterThan(0);
     expect(screen.getAllByLabelText('USDT').length).toBeGreaterThan(0);
@@ -89,7 +95,7 @@ describe('AddLiquidityPanel', () => {
       onV3CustomRangePercentInput: vi.fn(),
     };
 
-    render(<AddLiquidityPanel {...props} />);
+    render(<AddLiquidityPanel {...formProps({ ...props })} />);
 
     expect(screen.getByText('设置价格范围')).toBeTruthy();
     const rangeGroup = within(screen.getByRole('group', { name: '设置价格范围' }));
@@ -115,18 +121,7 @@ describe('AddLiquidityPanel', () => {
   it('renders a V3 add mode switch when existing positions are available', () => {
     const onMode = vi.fn();
     render(
-      <AddLiquidityPanel
-        {...defaultProps()}
-        tokenA={bnb}
-        tokenB={usdt}
-        dexType="pancake-v3"
-        canBuildClRangeAction
-        canBuildV3Action
-        v3AddMode="mint"
-        v3PositionIds={['123']}
-        selectedPositionId="123"
-        onV3AddMode={onMode}
-      />,
+      <AddLiquidityPanel {...formProps({ ...defaultProps(), tokenA: bnb, tokenB: usdt, dexType: "pancake-v3", canBuildClRangeAction: true, canBuildV3Action: true, v3AddMode: "mint", v3PositionIds: ['123'], selectedPositionId: "123", onV3AddMode: onMode })} />,
     );
 
     fireEvent.click(screen.getByRole('button', { name: '追加已有仓位' }));
@@ -136,19 +131,7 @@ describe('AddLiquidityPanel', () => {
 
   it('locks the V3 range editor in increase mode and keeps amount inputs visible', () => {
     render(
-      <AddLiquidityPanel
-        {...defaultProps()}
-        tokenA={bnb}
-        tokenB={usdt}
-        dexType="pancake-v3"
-        canBuildClRangeAction
-        canBuildV3Action
-        v3AddMode="increase"
-        v3PositionIds={['123']}
-        selectedPositionId="123"
-        v3IncreasePositionSummary={{ feeLabel: '0.25%', tickLower: -600, tickUpper: 600 }}
-        tokenSelectionDisabled
-      />,
+      <AddLiquidityPanel {...formProps({ ...defaultProps(), tokenA: bnb, tokenB: usdt, dexType: "pancake-v3", canBuildClRangeAction: true, canBuildV3Action: true, v3AddMode: "increase", v3PositionIds: ['123'], selectedPositionId: "123", v3IncreasePositionSummary: { feeLabel: '0.25%', tickLower: -600, tickUpper: 600 }, tokenSelectionDisabled: true })} />,
     );
 
     expect(document.body.textContent).toContain('追加到仓位');
@@ -175,7 +158,7 @@ describe('AddLiquidityPanel', () => {
       onInitialPriceDirectionToggle: vi.fn(),
     };
 
-    render(<AddLiquidityPanel {...props} />);
+    render(<AddLiquidityPanel {...formProps({ ...props })} />);
 
     const marketButton = screen.getByRole('button', { name: '使用市价' });
     expect(marketButton.closest('.v3-simple-section-heading')).toBeTruthy();
@@ -192,15 +175,7 @@ describe('AddLiquidityPanel', () => {
 
   it('formats tiny V3 current prices with the shared compact number style', () => {
     render(
-      <AddLiquidityPanel
-        {...defaultProps()}
-        tokenA={bnb}
-        tokenB={usdt}
-        dexType="pancake-v3"
-        canBuildClRangeAction
-        canBuildV3Action
-        v3RangeCurrentPrice={2.7266783e-13}
-      />,
+      <AddLiquidityPanel {...formProps({ ...defaultProps(), tokenA: bnb, tokenB: usdt, dexType: "pancake-v3", canBuildClRangeAction: true, canBuildV3Action: true, v3RangeCurrentPrice: 2.7266783e-13 })} />,
     );
 
     expect(screen.getByText('0.0₁₂272667')).toBeTruthy();
@@ -209,17 +184,7 @@ describe('AddLiquidityPanel', () => {
 
   it('explains missing V3 pool initialization as an initial ratio', () => {
     render(
-      <AddLiquidityPanel
-        {...defaultProps()}
-        tokenA={bnb}
-        tokenB={usdt}
-        dexType="pancake-v3"
-        canBuildClRangeAction
-        canBuildV3Action
-        initialPriceTokens={{ token0: usdt, token1: bnb }}
-        initialPriceInput="0.0016666667"
-        canUseMarketInitialPrice
-      />,
+      <AddLiquidityPanel {...formProps({ ...defaultProps(), tokenA: bnb, tokenB: usdt, dexType: "pancake-v3", canBuildClRangeAction: true, canBuildV3Action: true, initialPriceTokens: { token0: usdt, token1: bnb }, initialPriceInput: "0.0016666667", canUseMarketInitialPrice: true })} />,
     );
 
     expect(screen.getByText('该 V3 池还未创建。')).toBeTruthy();
@@ -249,7 +214,7 @@ describe('AddLiquidityPanel', () => {
       onAutoBudgetInput: vi.fn(),
     };
 
-    render(<AddLiquidityPanel {...props} />);
+    render(<AddLiquidityPanel {...formProps({ ...props })} />);
 
     expect(screen.getByText(/预计使用/)).toBeTruthy();
     expect(screen.getByText('输入金额')).toBeTruthy();
@@ -273,11 +238,10 @@ describe('AddLiquidityPanel', () => {
       v3RangeCurrentPrice: 100,
       autoBudgetInput: '',
       canUseAutoBudget: false,
-      autoBudgetDisabledReason: '暂无可靠价格，无法自动拆分。',
       onAutoBudgetInput: vi.fn(),
     };
 
-    render(<AddLiquidityPanel {...props} />);
+    render(<AddLiquidityPanel {...formProps({ ...props })} />);
 
     expect(screen.getByText('输入金额')).toBeTruthy();
     expect(screen.queryByLabelText('总投入金额')).toBeNull();
@@ -306,7 +270,7 @@ describe('AddLiquidityPanel', () => {
       onV3RangeMode: vi.fn(),
     };
 
-    render(<AddLiquidityPanel {...props} />);
+    render(<AddLiquidityPanel {...formProps({ ...props })} />);
 
     expect(screen.getByText('设置价格范围')).toBeTruthy();
     expect(screen.getByText('输入金额')).toBeTruthy();
@@ -343,7 +307,7 @@ describe('AddLiquidityPanel', () => {
       tickUpperInput: '120',
     };
 
-    render(<AddLiquidityPanel {...props} />);
+    render(<AddLiquidityPanel {...formProps({ ...props })} />);
 
     expect(screen.getByLabelText('最低价格')).toBeTruthy();
     expect(screen.getByLabelText('最高价格')).toBeTruthy();

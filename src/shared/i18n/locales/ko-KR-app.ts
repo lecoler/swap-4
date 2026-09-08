@@ -1,6 +1,8 @@
 import type { LocaleMessages } from '../types';
 
 export const koKRApp: LocaleMessages = {
+  "Trade details changed. Please try again.": "거래 정보가 변경되었습니다. 다시 시도해 주세요.",
+  "Content failed to load. Please retry.": "콘텐츠를 불러오지 못했습니다. 다시 시도해 주세요.",
   "Announcements": "공지사항",
   "Unread announcements": "읽지 않은 공지사항",
   "MuskSwap Updates": "MuskSwap 업데이트",

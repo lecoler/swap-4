@@ -1,9 +1,15 @@
 export { TradeButton } from './TradeButton';
-import type { OnchainSubmitDependencies } from '../../page/swap-onchain-submit-runtime';
+export { protection } from './protection';
+import type { TradeExecutionContext } from '../execution';
 
-export const preload = () => import('../../page/swap-unified-submit-runtime');
+export const preload = () => import('./submit');
 
-export async function submit(input: OnchainSubmitDependencies) {
+export async function describeError(error: unknown) {
+  const { describeUnifiedFailure } = await import('./failure');
+  return describeUnifiedFailure(error);
+}
+
+export async function submit(input: TradeExecutionContext) {
   const { runUnifiedSubmitRuntime } = await preload();
   return runUnifiedSubmitRuntime(input);
 }

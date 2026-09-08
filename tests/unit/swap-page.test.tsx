@@ -149,7 +149,7 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
         chainId: 56,
         tokenIn: ZERO_ADDRESS,
         tokenOut: usdt.address,
-        error: contractError,
+        message: '交易对至少需要一侧为常用代币。',
       }),
     );
   });
@@ -1941,7 +1941,7 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
-    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2));
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
     await advanceTimersAndFlush(2_400);
 
     expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
@@ -2049,7 +2049,7 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     await advanceTimersAndFlush(200);
 
     await advanceSwapRefreshTick();
-    await waitFor(() => expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2));
+    expect(buildRouteFiOnchainFinalQuote).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByRole('button', { name: '交易' }));
     await flushEffects();
 

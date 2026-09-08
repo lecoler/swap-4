@@ -220,6 +220,9 @@ export default defineConfig(async ({ command, mode }) => {
   const swapCoreViewModules = [
     '/src/shared/components/Button.tsx',
     '/src/shared/components/ErrorBanner.tsx',
+    '/src/shared/components/LazyContentFallback.tsx',
+    // Amount display formatting is used with these fields on both ecosystems.
+    '/src/shared/format/number.ts',
     '/src/shared/components/TokenSelectButtonView.tsx',
     '/src/shared/components/TokenAvatarView.tsx',
     '/src/shared/components/SettingsIcon.tsx',

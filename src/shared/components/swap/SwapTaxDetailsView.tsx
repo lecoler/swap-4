@@ -13,7 +13,7 @@ export interface TradeTaxPillsData {
   transferTaxBps: number | null;
 }
 export interface SwapTaxDetailsViewProps {
-  internalTaxResult?: TradeTaxPillsData;
+  showPathTax?: boolean;
   showHandlerTax: boolean;
   showAdditionalTokenTax: boolean;
   totalTaxVisible: boolean;
@@ -163,23 +163,16 @@ function PathTaxLabel(props: { path: string }) {
 function taxSourceColorClass(source: AutomaticTaxSource): string {
   if (source === 'account-simulation') return 'tax-pill tax-pill-buy';
   if (source === 'path-simulation') return 'tax-pill trade-tax-source-simulator';
+  if (source === 'internal') return 'tax-pill trade-tax-source-simulator';
   if (source === 'third-party') return 'tax-pill tax-pill-transfer';
   if (source === 'failed') return 'tax-pill tax-pill-sell';
   return 'tax-pill trade-tax-source-manual';
 }
 
 export function SwapTaxDetailsView(props: SwapTaxDetailsViewProps) {
-  const { internalTaxResult, showHandlerTax, showAdditionalTokenTax, totalTaxVisible, breakdown, source, tokenInSymbol, tokenOutSymbol, pathLabel, taxBreakdownExpanded, onToggle, taxLoading, taxDetails, additionalTaxBps, additionalTokenTaxLoading, onchain, onchainLoading } = props;
-  return internalTaxResult || showHandlerTax || showAdditionalTokenTax || totalTaxVisible ? (
+  const { showHandlerTax, showAdditionalTokenTax, totalTaxVisible, breakdown, source, tokenInSymbol, tokenOutSymbol, pathLabel, taxBreakdownExpanded, onToggle, taxLoading, taxDetails, additionalTaxBps, additionalTokenTaxLoading, onchain, onchainLoading } = props;
+  return showHandlerTax || showAdditionalTokenTax || totalTaxVisible ? (
       <>
-        {internalTaxResult ? (
-          <div class="detail-row">
-            <span>{t('Tax')}</span>
-            <strong class="detail-value handler-tax-value">
-              <TaxPills result={internalTaxResult} hideTransfer />
-            </strong>
-          </div>
-        ) : null}
         {totalTaxVisible ? (
           <>
             <div class="detail-row trade-tax-total-row">
@@ -215,7 +208,7 @@ export function SwapTaxDetailsView(props: SwapTaxDetailsViewProps) {
               inert={!taxBreakdownExpanded}
             >
               <div class="trade-tax-breakdown-inner">
-                <div class="detail-row">
+                {props.showPathTax !== false ? <div class="detail-row">
                   <PathTaxLabel path={pathLabel} />
                   <strong class="trade-tax-number">
                     {breakdown.pathTaxBps !== undefined
@@ -224,7 +217,7 @@ export function SwapTaxDetailsView(props: SwapTaxDetailsViewProps) {
                         ? <LoadingInline label={t('Checking tax')} />
                         : '--'}
                   </strong>
-                </div>
+                </div> : null}
                 <div class="detail-row">
                   <AdditionalTokenTaxLabel />
                   <strong class="detail-value additional-token-tax-value trade-tax-number">

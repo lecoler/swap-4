@@ -15,6 +15,8 @@ import { fourMemeInitAbi } from '../../src/ecosystems/evm/domains/quotes/interna
 import { openFourInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-init-abi';
 import { BSC_POOL_CLASSIFIER_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
+import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
+import type { UnifiedExecutionPlan } from '../../src/ecosystems/evm/domains/unified/core/types';
 import { encodeMockUnifiedV7PriceLensResult, encodeMockUnifiedV7QuoteResult } from './routefi';
 
 const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11';
@@ -102,7 +104,9 @@ export interface MockBscFlapState {
 }
 
 interface MockBscRpcOptions {
-  openFour?: MockBscFourMemeState;
+  beforeCall?: (call: { to: string; data: string }) => void | Promise<void>;
+  simulatedOutputBps?: bigint;
+  openFour?: MockBscFourMemeState & { transferable?: boolean };
   cheese?: MockBscCheeseState;
   fourMeme?: MockBscFourMemeState;
   flap?: MockBscFlapState;
@@ -145,6 +149,13 @@ function mockCallReturnData(
     .filter((token): token is `0x${string}` => Boolean(token));
   if (target === UNIFIED_QUOTE_FACADE) {
     return encodeMockUnifiedV7QuoteResult(callData as `0x${string}`, { internalTokens });
+  }
+  if (target === BSC_UNIFIED_V7_PROFILE.executor.toLowerCase()) {
+    const decoded = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, data: callData as `0x${string}` });
+    if (decoded.functionName === 'swapExactInputV7') {
+      return encodeFunctionResult({ abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, functionName: 'swapExactInputV7',
+        result: (decoded.args![1] as UnifiedExecutionPlan).expectedUserAmountOut * (options.simulatedOutputBps ?? 10_000n) / 10_000n });
+    }
   }
   if (target === UNIFIED_TOKEN_PRICE_LENS) {
     return encodeMockUnifiedV7PriceLensResult(callData as `0x${string}`);
@@ -192,8 +203,16 @@ function mockCallReturnData(
       ZERO_ADDRESS, ZERO_ADDRESS, ZERO_ADDRESS, 1n, true, false, false,
     ] });
   }
+  if (openFour && target === openFour.token.toLowerCase()) {
+    if (callData.startsWith(toFunctionSelector('buyFeeRate()'))) return uint256(300n);
+    if (callData.startsWith(toFunctionSelector('sellFeeRate()'))) return uint256(500n);
+  }
   if (openFour && callData.startsWith(toFunctionSelector('tokenPhase()'))) {
     return encodeFunctionResult({ abi: openFourInitAbi, functionName: 'tokenPhase', result: 0 });
+  }
+  if (openFour && target === openFour.token.toLowerCase() && callData.startsWith(toFunctionSelector('transfer(address,uint256)'))) {
+    // OpenFour buy initialization probes a Vault transfer; zero means an explicitly blocked pool.
+    return uint256(openFour.transferable === false ? 0n : 1n);
   }
   if (openFour && callData.startsWith(toFunctionSelector('getCurveLiquiditySnapshot(address)'))) {
     return encodeFunctionResult({ abi: openFourInitAbi, functionName: 'getCurveLiquiditySnapshot', result: {
@@ -390,6 +409,9 @@ export async function mockBscRpc(page: Page, options: MockBscRpcOptions = {}) {
   const handleRoute: Parameters<Page['route']>[1] = async (route) => {
     const payload = route.request().postDataJSON();
     const requests = Array.isArray(payload) ? payload : [payload];
+    await Promise.all(requests.map(async (request) => {
+      if (request.method === 'eth_call') await options.beforeCall?.(request.params[0]);
+    }));
     const responses = requests.map(rpcResponse);
 
     await route.fulfill({ json: Array.isArray(payload) ? responses : responses[0] });

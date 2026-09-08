@@ -23,23 +23,21 @@ export function useTokenRisk(input: {
   risk: TokenRiskSummary | undefined;
   loading: boolean;
 } {
-  const [risk, setRisk] = useState<TokenRiskSummary>();
-  const [loading, setLoading] = useState(false);
+  const [state, setState] = useState<{ key?: string; risk?: TokenRiskSummary; loading: boolean }>({ loading: false });
   const token = input.token;
   const tokenAddress = token?.address.toLowerCase();
+  const riskKey = tokenAddress ? buildRiskCacheKey(input.chainId, tokenAddress) : undefined;
+  const enabled = input.enabled !== false && Boolean(token && !isCommonToken(token));
   const honeypotSupported = isHoneypotRiskSupported(input.chainId);
 
   useEffect(() => {
     let ignore = false;
-    setRisk(undefined);
-    setLoading(false);
-    if (input.enabled === false) return;
-    if (!token || !tokenAddress || isCommonToken(token)) return;
+    setState({ key: riskKey, loading: false });
+    if (!enabled || !tokenAddress || !riskKey) return;
     if (tokenAddress === ZERO_ADDRESS) {
-      setRisk(NATIVE_TOKEN_RISK);
+      setState({ key: riskKey, risk: NATIVE_TOKEN_RISK, loading: false });
       return;
     }
-    const riskKey = buildRiskCacheKey(input.chainId, tokenAddress);
     const honeypotRiskKey = honeypotSupported
       ? buildHoneypotRiskCacheKey(input.chainId, tokenAddress)
       : undefined;
@@ -54,13 +52,13 @@ export function useTokenRisk(input: {
         if (honeypotSupported) {
           sources.push(runtime.summarizeHoneypotRiskSource(cachedHoneypotRisk ?? null));
         }
-        setRisk(runtime.summarizeTokenRiskSources(sources));
+        setState({ key: riskKey, risk: runtime.summarizeTokenRiskSources(sources), loading: false });
       }).catch(() => undefined);
       return () => {
         ignore = true;
       };
     }
-    setLoading(true);
+    setState({ key: riskKey, loading: true });
     const loadGoPlus = async (
       runtime: typeof import('../../../domains/risk/token-risk'),
     ): Promise<TokenRiskSourceSummary> => {
@@ -101,23 +99,25 @@ export function useTokenRisk(input: {
         ]),
       }))
       .then(({ runtime, sources }) => {
-        if (!ignore) setRisk(runtime.summarizeTokenRiskSources(sources));
+        if (!ignore) setState({ key: riskKey, risk: runtime.summarizeTokenRiskSources(sources), loading: false });
       })
-      .catch(() => undefined)
-      .finally(() => {
-        if (!ignore) setLoading(false);
+      .catch(() => {
+        if (!ignore) setState({ key: riskKey, loading: false });
       });
     return () => {
       ignore = true;
     };
   }, [
     input.chainId,
-    input.enabled,
+    enabled,
+    riskKey,
     tokenAddress,
     honeypotSupported,
     input.getGoPlusClient,
     input.getHoneypotClient,
   ]);
 
-  return { risk, loading };
+  // 选币后的首帧先于 effect 清理执行。出口必须同步校验身份，避免旧币风险被新币的展示/滑点缓存接收。
+  const current = enabled && state.key === riskKey ? state : undefined;
+  return { risk: current?.risk, loading: current?.loading ?? false };
 }

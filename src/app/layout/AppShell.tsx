@@ -91,12 +91,14 @@ export function AppShell() {
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [, setLocaleRevision] = useState(0);
   const [initialEvmChainId, setInitialEvmChainId] = useState<number>();
+  const [initialChainSelectionRevision, setInitialChainSelectionRevision] = useState<number>();
   const [EvmShell, setEvmShell] = useState<EvmShellComponent>();
   const [evmStartupReady, setEvmStartupReady] = useState(false);
   const [SolanaShell, setSolanaShell] = useState<SolanaShellComponent>();
   const [solanaLoadFailed, setSolanaLoadFailed] = useState(false);
   const [solanaLoadRetryKey, setSolanaLoadRetryKey] = useState(0);
   const manualNetworkSelectedRef = useRef(false);
+  const networkSelectionRevisionRef = useRef(0);
   const retryNetworkProbeRef = useRef<() => void>(() => undefined);
   const stopNetworkProbeRef = useRef<() => void>(() => undefined);
 
@@ -208,7 +210,7 @@ export function AppShell() {
     return () => {
       active = false;
     };
-  }, [initialEvmChainId, locale, mode]);
+  }, [initialEvmChainId, initialChainSelectionRevision, locale, mode]);
 
   useEffect(() => {
     if (mode !== 'solana') return;
@@ -229,11 +231,13 @@ export function AppShell() {
 
   const chooseNetwork = (network: SelectableNetwork) => {
     manualNetworkSelectedRef.current = true;
+    const selectionRevision = ++networkSelectionRevisionRef.current;
     stopNetworkProbeRef.current();
     storeNetworkKind(network.networkKind);
     if (network.networkKind === 'evm') {
       setEvmStartupReady(false);
       setInitialEvmChainId(network.chainId);
+      setInitialChainSelectionRevision(selectionRevision);
       setMode('evm');
       return;
     }
@@ -274,7 +278,9 @@ export function AppShell() {
     return EvmShell && evmStartupReady
       ? (
         <EvmShell
+          key={initialChainSelectionRevision ?? 0}
           initialChainId={initialEvmChainId}
+          initialChainSelectionRevision={initialChainSelectionRevision}
           onPreloadNetwork={preloadNetwork}
           onSelectNetwork={chooseNetwork}
         />

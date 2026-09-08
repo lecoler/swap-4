@@ -13,6 +13,11 @@ export function validTaxBps(value: number | undefined | null): value is number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 && value <= 10_000;
 }
 
+/** 两段依次扣减的税率，按剩余比例合成，避免重复扣除同一部分。 */
+export function combineTaxBps(first: number, second: number): number {
+  return Math.ceil(first + (10_000 - first) * second / 10_000);
+}
+
 export function resolveTradeSlippage(input: {
   enabled: boolean;
   manualBps: number;

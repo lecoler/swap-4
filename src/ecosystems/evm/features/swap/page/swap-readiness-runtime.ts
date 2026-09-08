@@ -31,11 +31,14 @@ async function readSwapPairBalances(input: {
         receiveBalance: input.tokenOut ? balanceInfo[tokenKey(input.tokenOut)]?.formatted : undefined,
       };
     } catch {
-      const [payBalance, receiveBalance] = await Promise.all([
+      const [payBalance, receiveBalance] = await Promise.allSettled([
         input.tokenIn ? readTokenBalance(input.wallet.account, input.tokenIn) : Promise.resolve(undefined),
         input.tokenOut ? readTokenBalance(input.wallet.account, input.tokenOut) : Promise.resolve(undefined),
       ]);
-      return { payBalance, receiveBalance };
+      return {
+        payBalance: payBalance.status === 'fulfilled' ? payBalance.value : undefined,
+        receiveBalance: receiveBalance.status === 'fulfilled' ? receiveBalance.value : undefined,
+      };
     }
   }
 }
@@ -53,9 +56,8 @@ export async function runSwapReadiness(input: SwapRefreshEffectInput, control: S
       account: input.wallet.account,
     });
     try {
-      if ((input.accountAwareOutputRequest && input.accountAwareOutputResolution.status === 'blocked')
-        || (input.unifiedDynamicSlippageRequest && input.unifiedDynamicSlippageResolution.status === 'blocked')) {
-        input.setFinalQuote(undefined);
+      if (input.accountProtectionBlocked) {
+        input.quoteActions.prepareExecution(undefined);
         input.setReadinessPrecheckReadyKey(input.allowanceReadinessKey);
         return;
       }
@@ -93,7 +95,7 @@ export async function runSwapReadiness(input: SwapRefreshEffectInput, control: S
         return;
       }
       // 税率模拟由模式 host 静默更新；readiness 仅准备当前金额的最终报价与授权。
-      input.setFinalQuote(nextFinalQuote);
+      input.quoteActions.prepareExecution(nextFinalQuote);
       if (nextFinalQuote.needApprove) {
         if (!shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)) {
           input.latestSwapStatusRef.current = 'approveReady';
@@ -114,6 +116,7 @@ export async function runSwapReadiness(input: SwapRefreshEffectInput, control: S
     if (!input.wallet)
       return;
     input.balanceDirtyKeyRef.current = input.balanceDirtyKey;
+    let complete = false;
     const balanceContext = buildSwapAsyncContext({
       quoteKey: input.currentQuoteKey,
       tokenIn: input.tokenIn,
@@ -126,13 +129,18 @@ export async function runSwapReadiness(input: SwapRefreshEffectInput, control: S
         return;
       if (!sameSwapTokenAccountContext(balanceContext, input.latestSwapAsyncContextRef.current))
         return;
-      input.setPayBalance(nextBalances.payBalance);
-      input.setReceiveBalance(nextBalances.receiveBalance);
+      // 部分失败不能抹掉同一上下文最近成功的余额，也不能补成确定的 0。
+      if (nextBalances.payBalance !== undefined) input.setPayBalance(nextBalances.payBalance);
+      if (nextBalances.receiveBalance !== undefined) input.setReceiveBalance(nextBalances.receiveBalance);
+      complete = (!input.tokenIn || nextBalances.payBalance !== undefined)
+        && (!input.tokenOut || nextBalances.receiveBalance !== undefined);
     } catch {
-      if (!control.isStopped() && input.balanceDirtyKeyRef.current === input.balanceDirtyKey) {
-        input.setPayBalance(undefined);
-        input.setReceiveBalance(undefined);
-      }
+      // 保留最近余额；首次尚未取得的余额继续保持未知。
+    } finally {
+      // key 在请求期间用于去重，只有完整成功才保留为已完成。
+      // 失败、部分成功或任务取消均交还现有调度器，节点冷却恢复后可再次读取。
+      if (!complete && input.balanceDirtyKeyRef.current === input.balanceDirtyKey)
+        input.balanceDirtyKeyRef.current = '';
     }
   };
   await Promise.allSettled([refreshBalancesDirty(), refreshReadinessPrecheck()]);

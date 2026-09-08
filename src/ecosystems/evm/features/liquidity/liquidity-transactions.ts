@@ -32,6 +32,7 @@ export interface LiquidityBalanceShortfall {
 export interface SubmitLiquidityTxOptions {
   gasOverrides?: GasSpeedOverrides;
   refreshGasPriceWei?: () => Promise<string | undefined>;
+  assertBeforeWalletRequest?: () => void;
 }
 
 export async function resolveLiquidityGasOverrides(
@@ -64,11 +65,13 @@ async function submitLiquidityTxOnce(
   state: WalletState,
   tx: LiquidityTxPlan,
   gasOverrides: GasSpeedOverrides,
+  assertBeforeWalletRequest?: () => void,
 ): Promise<`0x${string}`> {
+  assertBeforeWalletRequest?.();
   const resolvedTx = applyGasOverridesToTx(tx, gasOverrides);
   const transactionType = getChain(state.chainId).transactionType;
   if (transactionType === 'legacy') {
-    return sendLegacyWalletTransaction(state, resolvedTx);
+    return sendLegacyWalletTransaction(state, resolvedTx, assertBeforeWalletRequest);
   }
 
   const txPayload = toLiquidityTxPayload(resolvedTx);
@@ -98,6 +101,7 @@ async function submitLiquidityTxOnce(
   } else if (gasPrice) {
     request.gasPrice = gasPrice;
   }
+  assertBeforeWalletRequest?.();
   return normalizeEvmTxHash(await client.sendTransaction(request as Parameters<typeof client.sendTransaction>[0]));
 }
 
@@ -110,6 +114,7 @@ export async function submitLiquidityTx(
     state,
     tx,
     await resolveLiquidityGasOverrides(options),
+    options.assertBeforeWalletRequest,
   );
 }
 

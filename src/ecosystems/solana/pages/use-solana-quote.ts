@@ -8,6 +8,7 @@ import { registerSolanaRefreshTask } from './solana-refresh-task';
 
 const SOLANA_QUOTE_DEBOUNCE_MS = 350;
 const SOLANA_QUOTE_REFRESH_INTERVAL_MS = 1500;
+const SOLANA_QUOTE_CRITICAL_WINDOW_MS = 12_000;
 const loadSolanaQuoteRuntime = () => import('../domains/quote');
 interface ActiveSolanaQuoteRequest {
   key: string;
@@ -35,6 +36,7 @@ export function useSolanaQuote({ payToken, receiveToken, rawPayAmount, slippageB
   const [quoteLoading, setQuoteLoading] = useState(false);
   const [quoteRefreshing, setQuoteRefreshing] = useState(false);
   const [quoteError, setQuoteError] = useState('');
+  const [timedOutQuoteKey, setTimedOutQuoteKey] = useState('');
   const quoteRequestRef = useRef<ActiveSolanaQuoteRequest>();
   const quoteRef = useRef<SolanaTrade>();
   const quoteKeyRef = useRef('');
@@ -68,6 +70,18 @@ export function useSolanaQuote({ payToken, receiveToken, rawPayAmount, slippageB
     };
   }, [autoSlippage, payToken, rawPayAmount, receiveToken, slippageBps]);
   quoteRequestRef.current = activeQuoteRequest;
+  const activeQuoteKey = activeQuoteRequest?.key ?? '';
+  const quoteCriticalWindowActive = Boolean(activeQuoteKey && quoteLoading && timedOutQuoteKey !== activeQuoteKey);
+
+  useEffect(() => {
+    setTimedOutQuoteKey('');
+    if (!activeQuoteKey) {
+      return;
+    }
+    // Background refreshes and slow/failing services cannot indefinitely starve optional content.
+    const timeout = window.setTimeout(() => setTimedOutQuoteKey(activeQuoteKey), SOLANA_QUOTE_CRITICAL_WINDOW_MS);
+    return () => window.clearTimeout(timeout);
+  }, [activeQuoteKey]);
 
   const runQuoteRequest = useCallback(async (mode: 'initial' | 'refresh') => {
     const active = quoteRequestRef.current;
@@ -172,6 +186,6 @@ export function useSolanaQuote({ payToken, receiveToken, rawPayAmount, slippageB
     });
   }, [activeQuoteRequest, runQuoteRequest]);
 
-  return { quote, quoteLoading, quoteRefreshing, quoteError,
+  return { quote, quoteLoading, quoteRefreshing, quoteCriticalWindowActive, quoteError,
     clearQuote: () => setQuote(undefined), reportQuoteError: setQuoteError };
 }

@@ -16,6 +16,7 @@ export interface TaxBreakdownView {
 }
 
 export type AutomaticTaxSource =
+  | 'internal'
   | 'account-simulation'
   | 'path-simulation'
   | 'third-party'

@@ -24,7 +24,7 @@ export async function refreshRouteFiQuote(input: SwapRefreshEffectInput, callbac
   const requestKey = input.currentQuoteKey;
   const showLoading = shouldShowSwapQuoteRefreshLoading(input, requestKey);
   if (showLoading)
-    input.setQuotePollingActive(true);
+    input.quoteActions.refreshing(true);
   try {
     const amountRefreshInput = {
       chainId: input.chainId,
@@ -102,6 +102,6 @@ export async function refreshRouteFiQuote(input: SwapRefreshEffectInput, callbac
     await resetUnavailableQuote(quoteError, requestKey);
   } finally {
     if (showLoading && isCurrentQuoteContext(requestKey))
-      input.setQuotePollingActive(false);
+      input.quoteActions.refreshing(false);
   }
 }

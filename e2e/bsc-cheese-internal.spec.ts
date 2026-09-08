@@ -298,7 +298,7 @@ test('BSC Cheese internal details remain usable on a mobile viewport', async ({ 
   await expect(page.getByLabel('接收')).toHaveAttribute('readonly', '');
 });
 
-test('BSC Cheese non-tax templates keep automatic slippage active without a tax row', async ({ page }) => {
+test('BSC Cheese non-tax templates show confirmed zero tax inside the shared panel', async ({ page }) => {
   await setupCheesePage(
     page,
     { width: 1280, height: 900 },
@@ -306,5 +306,8 @@ test('BSC Cheese non-tax templates keep automatic slippage active without a tax 
   );
 
   await expect(page.getByText('1%（自动）')).toBeVisible();
-  await expect(page.locator('.tax-pill')).toHaveCount(0);
+  await expect(page.locator('.trade-tax-total-row')).toContainText('0%');
+  await page.getByRole('button', { name: '展开税率明细' }).click();
+  await expect(page.locator('.trade-token-tax-row')).toContainText('买0%卖0%');
+  await expect(page.locator('.trade-path-tax-help')).toHaveCount(0);
 });

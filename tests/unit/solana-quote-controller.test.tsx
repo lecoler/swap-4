@@ -40,3 +40,21 @@ it('does not request quotes for an empty amount and cancels pending debounce on 
   await act(async () => { await vi.advanceTimersByTimeAsync(500); });
   expect(quoteMock).not.toHaveBeenCalled();
 });
+
+it('restarts the bounded optional-content priority window for a newly edited amount', async () => {
+  vi.useFakeTimers();
+  const [payToken, , receiveToken] = getSolanaCommonTokens();
+  quoteMock.mockReturnValue(new Promise(() => undefined));
+  const input = { payToken, receiveToken, rawPayAmount: 1n, slippageBps: 500, autoSlippage: false, setReceiveAmount: vi.fn() };
+  const { result, rerender } = renderHook(useSolanaQuote, { initialProps: input });
+  await act(async () => { await vi.advanceTimersByTimeAsync(350); await vi.dynamicImportSettled(); });
+  expect(result.current.quoteCriticalWindowActive).toBe(true);
+  await act(async () => { await vi.advanceTimersByTimeAsync(12_000); });
+  expect(result.current.quoteCriticalWindowActive).toBe(false);
+  expect(result.current.quoteLoading).toBe(true);
+  rerender({ ...input, rawPayAmount: 2n });
+  expect(result.current.quoteCriticalWindowActive).toBe(true);
+  await act(async () => { await vi.advanceTimersByTimeAsync(350); });
+  expect(quoteMock).toHaveBeenLastCalledWith(expect.objectContaining({ rawAmount: '2' }));
+  expect(result.current.quoteCriticalWindowActive).toBe(true);
+});

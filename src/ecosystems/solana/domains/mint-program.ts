@@ -41,7 +41,12 @@ async function requestSolanaMintProgramOwner(
   if (payload?.error) {
     throw new Error(payload.error.message ?? 'Failed to resolve Solana mint program');
   }
-  return payload?.result?.value?.owner;
+  const owner = payload?.result?.value?.owner;
+  if (owner !== SOLANA_TOKEN_PROGRAM && owner !== SOLANA_TOKEN_2022_PROGRAM) {
+    // A missing/non-token account is unresolved, never a confirmed legacy mint.
+    throw new Error('Solana mint token program is unavailable');
+  }
+  return owner;
 }
 
 export async function readSolanaMintProgramOwnerLite(

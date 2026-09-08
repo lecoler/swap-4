@@ -275,7 +275,8 @@ describe('SolanaSwapPage', () => {
     });
 
     expect(connection.getBalance).toHaveBeenCalledTimes(1);
-    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(1);
+    // The restored custom mint has unknown ownership, so both programs are checked once.
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
   });
 
   it('restores the last Solana swap token pair before falling back to defaults', async () => {

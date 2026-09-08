@@ -69,7 +69,7 @@ export interface SelectionOrchestratorRuntimeInput {
   setInternalModeInitState: Dispatch<StateUpdater<InternalModeInitState | undefined>>;
   setInternalModeKind: Dispatch<StateUpdater<InternalPoolKind | undefined>>;
   setPayBalance: (balance: string | undefined) => void;
-  setQuoteRate: Dispatch<StateUpdater<QuoteRate | undefined>>;
+  setQuoteRate: (rate: QuoteRate | undefined) => void;
   setReceiveBalance: (balance: string | undefined) => void;
   setSelectionPoolKindReadyKey: Dispatch<StateUpdater<string>>;
   setSelectionPoolKinds: Dispatch<StateUpdater<Record<string, HandlerPoolKind>>>;
@@ -190,11 +190,10 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
 
     const pay = selection.balances[tokenKey(tokenIn)]?.formatted;
     const receive = selection.balances[tokenKey(tokenOut)]?.formatted;
-    if (pay !== undefined || receive !== undefined) {
-      input.setPayBalance(pay);
-      input.setReceiveBalance(receive);
-      if (input.balanceDirtyKey) input.balanceDirtyKeyRef.current = input.balanceDirtyKey;
-    }
+    if (pay !== undefined) input.setPayBalance(pay);
+    if (receive !== undefined) input.setReceiveBalance(receive);
+    if (pay !== undefined && receive !== undefined && input.balanceDirtyKey)
+      input.balanceDirtyKeyRef.current = input.balanceDirtyKey;
 
     if (!isStandardOnchainSwapMode(selection.mode)) {
       input.setQuoteRate(undefined);

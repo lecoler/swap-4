@@ -4,6 +4,7 @@ import { t } from '../../i18n';
 import { BaseDialog } from '../BaseDialog';
 import { BrandLoader } from '../BrandLoader';
 import { SettingsIcon } from '../SettingsIcon';
+import { LazyContentFallback } from '../LazyContentFallback';
 
 export type TokenDialogMode = 'select' | 'manage';
 
@@ -12,6 +13,8 @@ interface TokenDialogShellProps {
   mode: TokenDialogMode;
   title: string;
   loading: boolean;
+  loadFailed?: boolean;
+  onRetryLoad?: () => void;
   managedTokenCount: number;
   children: ComponentChildren;
   onClose: () => void;
@@ -74,7 +77,9 @@ export function TokenDialogShell(props: TokenDialogShellProps) {
             minHeight: 0,
           }}
         >
-          <BrandLoader size={64} ariaLabel={t('Loading token')} />
+          {props.loadFailed && props.onRetryLoad
+            ? <LazyContentFallback failed onRetry={props.onRetryLoad} />
+            : <BrandLoader size={64} ariaLabel={t('Loading token')} />}
         </div>
       ) : props.children}
     </BaseDialog>

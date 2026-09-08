@@ -95,7 +95,7 @@ export async function runExistingStandardSubmit(
       approvalMode: input.approvalMode,
       allowanceMode: 'cache-only',
     });
-    input.setFinalQuote(currentFinalQuote);
+    input.quoteActions.prepareExecution(currentFinalQuote);
     if (input.status === 'approveReady' && !currentFinalQuote.needApprove) {
       input.setStatus('readyToSwap');
       return true;
@@ -163,7 +163,7 @@ export async function runExistingStandardSubmit(
       if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return;
       // Standard/内盘已经拿到 receipt 并强制复查 allowance，无需清空同一份可执行报价
       // 再等待一次异步 quote scheduler；直接用最新 allowance revision 重建按钮决策。
-      input.setFinalQuote(nextFinalQuote);
+      input.quoteActions.prepareExecution(nextFinalQuote);
       input.setStatus(nextFinalQuote.needApprove ? 'approveReady' : 'readyToSwap');
     };
     if (existingPending) {
@@ -327,7 +327,7 @@ export async function runQuotedStandardSubmit(
     payAmount: input.payAmount,
     receiveAmount: input.receiveAmount,
   };
-  input.setFinalQuote(resolvedFinalQuote);
+  input.quoteActions.prepareExecution(resolvedFinalQuote);
 
   if (resolvedFinalQuote.needApprove) {
     if (
@@ -374,7 +374,7 @@ export async function runQuotedStandardSubmit(
       }
     }
     if (submitIntent !== 'swap') {
-      input.setFinalQuote(resolvedFinalQuote);
+      input.quoteActions.prepareExecution(resolvedFinalQuote);
       input.setStatus('approveReady');
       await runExistingStandardSubmit({ ...dependencies, input: { ...input, finalQuote: resolvedFinalQuote } });
       return;

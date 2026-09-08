@@ -44,7 +44,7 @@ async function executeUnifiedDynamicSlippageSimulation(
     const raw = request.quote.raw;
     const amountIn = unifiedDynamicSlippageAmountIn(raw);
     if (
-      raw.mode === 'internal'
+      (raw.mode === 'internal' && raw.quoteSide !== 'exactIn')
       || !amountIn
     ) return unavailable(request.identity, now);
 
@@ -54,9 +54,10 @@ async function executeUnifiedDynamicSlippageSimulation(
       amountIn,
       slippageBps: UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS,
     };
+    const quoteFunction = raw.mode === 'internal' ? 'quoteCachedInternalExactInputV7' : 'quoteCachedExactInputV7';
     const quoteData = encodeFunctionData({
       abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as Abi,
-      functionName: 'quoteCachedExactInputV7',
+      functionName: quoteFunction,
       args: [diagnosticRequest, raw.executionPlan],
     });
     const quoted = await callUnifiedRpcWithFailover(request.chainId, {
@@ -67,7 +68,7 @@ async function executeUnifiedDynamicSlippageSimulation(
     if (!quoted.data || quoted.data === '0x') return unavailable(request.identity, now);
     const [ok, diagnosticPlan] = decodeFunctionResult({
       abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as Abi,
-      functionName: 'quoteCachedExactInputV7',
+      functionName: quoteFunction,
       data: quoted.data,
     }) as readonly [boolean, UnifiedExecutionPlan, `0x${string}`];
     if (
@@ -159,6 +160,7 @@ async function executeUnifiedDynamicSlippageSimulation(
         quotedAmountOut: diagnosticPlan.expectedUserAmountOut.toString(),
         simulatedAmountOut: simulatedAmountOut.toString(),
         dynamicDeductionBps: result.dynamicDeductionBps,
+        ...(raw.mode === 'internal' ? { taxBasis: 'additional' as const } : {}),
         marketBufferBps: UNIFIED_DYNAMIC_MARKET_BUFFER_BPS,
         accountAutoSlippageBps: result.accountAutoSlippageBps,
         createdAt,

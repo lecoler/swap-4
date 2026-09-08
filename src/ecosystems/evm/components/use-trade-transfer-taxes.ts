@@ -3,15 +3,13 @@ import { ZERO_ADDRESS } from '../config/chains';
 import type { Address, Token } from '../domains/trading/types';
 import type { TradePresentation } from '../domains/trading/trade-adapter';
 import type { TransferTaxView } from './trade-tax-breakdown';
+import { getSwapRefreshIntervalMs } from '../config/quote-lifetime';
 
 interface TransferTaxesState {
   identity: string;
-  tokenIn: TransferTaxView;
-  tokenOut: TransferTaxView;
+  taxes: Record<string, TransferTaxView>;
   observedAt?: number;
 }
-
-const TRANSFER_TAX_VIEW_MAX_AGE_MS = 15_000;
 
 function initialTransferState(identity: string, tokenIn?: Token, tokenOut?: Token): TransferTaxesState {
   const initial = (token: Token | undefined): TransferTaxView => token?.address.toLowerCase() === ZERO_ADDRESS
@@ -19,8 +17,8 @@ function initialTransferState(identity: string, tokenIn?: Token, tokenOut?: Toke
     : { status: 'idle' };
   return {
     identity,
-    tokenIn: initial(tokenIn),
-    tokenOut: initial(tokenOut),
+    taxes: Object.fromEntries([tokenIn, tokenOut].filter((token): token is Token => Boolean(token))
+      .map((token) => [token.address.toLowerCase(), initial(token)])),
   };
 }
 
@@ -30,8 +28,7 @@ function loadingTransferState(identity: string, tokenIn: Token, tokenOut: Token)
     : { status: 'loading' };
   return {
     identity,
-    tokenIn: loading(tokenIn),
-    tokenOut: loading(tokenOut),
+    taxes: Object.fromEntries([tokenIn, tokenOut].map((token) => [token.address.toLowerCase(), loading(token)])),
   };
 }
 
@@ -41,12 +38,11 @@ function isTerminalTransferState(value: TransferTaxView): boolean {
     || value.status === 'not-applicable';
 }
 
-function hasFreshTransferTaxes(state: TransferTaxesState, now = Date.now()): boolean {
+function hasFreshTransferTaxes(state: TransferTaxesState, intervalMs: number, now = Date.now()): boolean {
   return Boolean(
-    state.observedAt
-    && now - state.observedAt <= TRANSFER_TAX_VIEW_MAX_AGE_MS
-    && isTerminalTransferState(state.tokenIn)
-    && isTerminalTransferState(state.tokenOut),
+    state.observedAt !== undefined
+    && now - state.observedAt < intervalMs
+    && Object.values(state.taxes).every(isTerminalTransferState),
   );
 }
 
@@ -60,11 +56,11 @@ export function buildTradeTransferTaxIdentity(input: {
 }): string {
   return [
     input.chainId ?? '',
+    input.presentation?.market ?? '',
     input.presentation?.revision ?? '',
     input.scopeIdentity ?? '',
     input.account?.toLowerCase() ?? '',
-    input.tokenIn?.address.toLowerCase() ?? '',
-    input.tokenOut?.address.toLowerCase() ?? '',
+    ...[input.tokenIn?.address.toLowerCase() ?? '', input.tokenOut?.address.toLowerCase() ?? ''].sort(),
   ].join(':');
 }
 
@@ -76,7 +72,7 @@ export function useTradeTransferTaxes(input: {
   scopeIdentity?: string;
   tokenIn?: Token;
   tokenOut?: Token;
-}): TransferTaxesState {
+}): { identity: string; tokenIn: TransferTaxView; tokenOut: TransferTaxView; observedAt?: number } {
   const identity = buildTradeTransferTaxIdentity(input);
   const latestInputRef = useRef(input);
   latestInputRef.current = input;
@@ -87,10 +83,10 @@ export function useTradeTransferTaxes(input: {
   ));
   const stateRef = useRef(state);
   stateRef.current = state;
-
-  useEffect(() => {
-    setState(initialTransferState(identity, input.tokenIn, input.tokenOut));
-  }, [identity, input.tokenIn?.address, input.tokenOut?.address]);
+  const [refreshRevision, setRefreshRevision] = useState(0);
+  const intervalMs = getSwapRefreshIntervalMs(input.chainId ?? 56, 'dynamicTax');
+  const canProbe = Boolean(input.enabled && input.account && input.presentation?.probeTransferTax
+    && input.presentation.market === 'ordinary' && input.tokenIn && input.tokenOut);
 
   useEffect(() => {
     const current = latestInputRef.current;
@@ -103,16 +99,17 @@ export function useTradeTransferTaxes(input: {
       || !current.tokenOut
     ) return undefined;
     const currentState = stateRef.current;
-    if (currentState.identity === identity && hasFreshTransferTaxes(currentState)) return undefined;
+    if (currentState.identity === identity && hasFreshTransferTaxes(currentState, intervalMs)) return undefined;
 
     let active = true;
     const hasPreviousValues = currentState.identity === identity
-      && (isTerminalTransferState(currentState.tokenIn) || isTerminalTransferState(currentState.tokenOut));
+      && Object.values(currentState.taxes).some((value) => value.status === 'ready' || value.status === 'unavailable');
     if (!hasPreviousValues) {
       setState(loadingTransferState(identity, current.tokenIn, current.tokenOut));
     }
     const probe = current.presentation.probeTransferTax;
-    const probes = [current.tokenIn, current.tokenOut].map(async (token) => {
+    const tokens = [current.tokenIn, current.tokenOut];
+    const probes = tokens.map(async (token) => {
       if (token.address.toLowerCase() === ZERO_ADDRESS) return { status: 'not-applicable' } as const;
       const bps = await probe(token, current.account!);
       return bps !== undefined
@@ -122,22 +119,39 @@ export function useTradeTransferTaxes(input: {
 
     void Promise.allSettled(probes).then((results) => {
       if (!active || buildTradeTransferTaxIdentity(latestInputRef.current) !== identity) return;
-      const resolve = (result: PromiseSettledResult<TransferTaxView>): TransferTaxView => (
-        result.status === 'fulfilled' ? result.value : { status: 'unavailable' }
-      );
+      const resolve = (result: PromiseSettledResult<TransferTaxView>, previous?: TransferTaxView): TransferTaxView => {
+        const next = result.status === 'fulfilled' ? result.value : { status: 'unavailable' } as const;
+        return next.status === 'unavailable' && currentState.identity === identity && previous?.status === 'ready'
+          ? previous : next;
+      };
       setState({
         identity,
-        tokenIn: resolve(results[0]!),
-        tokenOut: resolve(results[1]!),
+        taxes: Object.fromEntries(tokens.map((token, index) => {
+          const address = token.address.toLowerCase();
+          return [address, resolve(results[index]!, currentState.taxes[address])];
+        })),
         observedAt: Date.now(),
       });
     });
     return () => {
       active = false;
     };
-  }, [identity, input.enabled]);
+  }, [identity, canProbe, input.enabled, intervalMs, refreshRevision]);
 
-  return state.identity === identity
+  useEffect(() => {
+    if (!canProbe || state.identity !== identity || state.observedAt === undefined) return;
+    // 重新展开时已过期的证据由上面的测量 effect 立即刷新，不能再排一个零延迟重复请求。
+    const delay = state.observedAt + intervalMs - Date.now();
+    if (delay <= 0) return;
+    const timer = setTimeout(() => setRefreshRevision((value) => value + 1),
+      delay);
+    return () => clearTimeout(timer);
+  }, [canProbe, identity, intervalMs, state.identity, state.observedAt]);
+
+  const visibleState = state.identity === identity
     ? state
     : initialTransferState(identity, input.tokenIn, input.tokenOut);
+  const tokenTax = (token?: Token): TransferTaxView => token
+    ? visibleState.taxes[token.address.toLowerCase()] ?? { status: 'idle' } : { status: 'idle' };
+  return { identity, observedAt: visibleState.observedAt, tokenIn: tokenTax(input.tokenIn), tokenOut: tokenTax(input.tokenOut) };
 }

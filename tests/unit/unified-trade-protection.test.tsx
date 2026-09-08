@@ -1,5 +1,5 @@
 import { render, waitFor } from '@testing-library/preact';
-import { useState } from 'preact/hooks';
+import { useEffect } from 'preact/hooks';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
@@ -7,7 +7,9 @@ import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 import type { UnifiedDynamicSlippageSnapshot } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
-import { UnifiedDynamicSlippageHost } from '../../src/ecosystems/evm/features/swap/page/UnifiedDynamicSlippageHost';
+import { useTradeProtection } from '../../src/ecosystems/evm/features/swap/modes/use-trade-protection';
+import { protection } from '../../src/ecosystems/evm/features/swap/modes/unified/protection';
+import type { TradeProtectionInput, TradeProtectionView } from '../../src/ecosystems/evm/features/swap/modes/protection';
 
 const simulationMock = vi.hoisted(() => vi.fn());
 
@@ -63,29 +65,30 @@ function createQuote(quoteSide: 'exactIn' | 'exactOut' = 'exactIn'): QuoteResult
     executor: BSC_UNIFIED_V7_PROFILE.executor,
     request: quoteSide === 'exactIn'
       ? {
-          tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
-          tokenOut: tokenOutAddress,
-          amountIn: 100n,
-          slippageBps: 100,
-        }
+        tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+        tokenOut: tokenOutAddress,
+        amountIn: 100n,
+        slippageBps: 100,
+      }
       : {
-          tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
-          tokenOut: tokenOutAddress,
-          amountOut: 1_000n,
-          slippageBps: 100,
-        },
+        tokenIn: BSC_UNIFIED_V7_PROFILE.wrappedNative,
+        tokenOut: tokenOutAddress,
+        amountOut: 1_000n,
+        slippageBps: 100,
+      },
     plan: quoteSide === 'exactIn'
       ? executionPlan
       : {
-          executionPlan,
-          requiredAmountIn: 100n,
-          maxAmountIn: 110n,
-          planHash,
-        },
+        executionPlan,
+        requiredAmountIn: 100n,
+        maxAmountIn: 110n,
+        planHash,
+      },
     executionPlan,
     config: { chainId: 56 },
   } as unknown as UnifiedV7RawQuote;
-  return { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
+  return {
+    presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
     sourceId: 'unified-v7',
     requestKey: 'quote-key',
     inputAmount: '100',
@@ -96,9 +99,22 @@ function createQuote(quoteSide: 'exactIn' | 'exactOut' = 'exactIn'): QuoteResult
   };
 }
 
-describe('Unified dynamic tax measurement host', () => {
+function MeasurementView(props: TradeProtectionInput & { onOutput: (view: TradeProtectionView) => void; }) {
+  const view = useTradeProtection(protection, props);
+  useEffect(() => props.onOutput(view), [view.resolutionKey, props.onOutput]);
+  return null;
+}
+
+describe('Unified mode protection adapter', () => {
   beforeEach(() => {
     simulationMock.mockReset();
+  });
+
+  it('does not require internal measurements before submission and retains the ordinary policy', () => {
+    const quote = createQuote();
+    expect(protection.measurementRequiredForSubmit?.(quote)).toBe(true);
+    const internal = { ...quote, raw: { ...quote.raw as UnifiedV7RawQuote, mode: 'internal' as const } };
+    expect(protection.measurementRequiredForSubmit?.(internal)).toBe(false);
   });
 
   it('runs the read-only measurement independently of automatic slippage and readiness', async () => {
@@ -134,18 +150,15 @@ describe('Unified dynamic tax measurement host', () => {
     const onOutput = vi.fn();
 
     function ManualMeasurementHarness() {
-      const [state, setState] = useState<Parameters<typeof UnifiedDynamicSlippageHost>[0]['state']>({
-        status: 'idle',
-      });
       return (
-        <UnifiedDynamicSlippageHost
-          scopeKey="scope"
-          state={state}
+        <MeasurementView
           enabled
           chainId={56}
           walletChainId={56}
           account={account}
           recipient={account}
+          payAmount="0.0000000000000001"
+          receiveAmount="0.000000000000001"
           editedSide="pay"
           currentQuoteKey="quote-key"
           executablePreviewKey="quote-key"
@@ -154,7 +167,6 @@ describe('Unified dynamic tax measurement host', () => {
           outputToken={tokenOut}
           balanceReady
           balanceSufficient
-          onState={setState}
           onOutput={onOutput}
         />
       );
@@ -201,18 +213,15 @@ describe('Unified dynamic tax measurement host', () => {
     const onOutput = vi.fn();
 
     function ReceiveMeasurementHarness() {
-      const [state, setState] = useState<Parameters<typeof UnifiedDynamicSlippageHost>[0]['state']>({
-        status: 'idle',
-      });
       return (
-        <UnifiedDynamicSlippageHost
-          scopeKey="scope-receive"
-          state={state}
+        <MeasurementView
           enabled
           chainId={56}
           walletChainId={56}
           account={account}
           recipient={account}
+          payAmount="0.0000000000000001"
+          receiveAmount="0.000000000000001"
           editedSide="receive"
           currentQuoteKey="quote-key"
           executablePreviewKey="quote-key"
@@ -221,7 +230,6 @@ describe('Unified dynamic tax measurement host', () => {
           outputToken={tokenOut}
           balanceReady
           balanceSufficient
-          onState={setState}
           onOutput={onOutput}
         />
       );
@@ -236,26 +244,23 @@ describe('Unified dynamic tax measurement host', () => {
   });
 
   it('keeps an in-flight measurement through a transient executable-quote mismatch', async () => {
-    let resolveSimulation!: (value: { status: 'ready'; snapshot: UnifiedDynamicSlippageSnapshot }) => void;
+    let resolveSimulation!: (value: { status: 'ready'; snapshot: UnifiedDynamicSlippageSnapshot; }) => void;
     simulationMock.mockImplementationOnce((request) => new Promise((resolve) => {
       resolveSimulation = resolve;
       void request;
     }));
     const onOutput = vi.fn();
 
-    function TransientQuoteHarness(props: { quoteReady: boolean }) {
-      const [state, setState] = useState<Parameters<typeof UnifiedDynamicSlippageHost>[0]['state']>({
-        status: 'idle',
-      });
+    function TransientQuoteHarness(props: { quoteReady: boolean; }) {
       return (
-        <UnifiedDynamicSlippageHost
-          scopeKey="scope"
-          state={state}
+        <MeasurementView
           enabled
           chainId={56}
           walletChainId={56}
           account={account}
           recipient={account}
+          payAmount="0.0000000000000001"
+          receiveAmount="0.000000000000001"
           editedSide="pay"
           currentQuoteKey={props.quoteReady ? 'quote-key' : 'quote-key-next'}
           executablePreviewKey="quote-key"
@@ -264,7 +269,6 @@ describe('Unified dynamic tax measurement host', () => {
           outputToken={tokenOut}
           balanceReady
           balanceSufficient
-          onState={setState}
           onOutput={onOutput}
         />
       );

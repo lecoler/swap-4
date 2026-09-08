@@ -1,3 +1,5 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
+import { LazyContentFallback } from '../../../../../shared/components/LazyContentFallback';
 import { toSwapTokenView, toSwapRiskView } from '../../../components/evm-token-view';
 import type { ComponentChildren } from 'preact';
 import type { Token } from '../../../domains/trading/types';
@@ -19,23 +21,14 @@ import {
   getPriceImpactLevel,
   getPriceImpactRiskCardTone,
 } from '../../../domains/market/price-impact';
-import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
+import { useLazyComponentResource } from '../../../../../shared/hooks/useLazyComponent';
 import { ConnectWalletButton } from '../../../../../shared/components/wallet/WalletActionButton';
 import { Button } from '../../../../../shared/components/Button';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 import type { SwapApprovalUiState } from '../tx/swap-cta-model';
 import { formatEvmTokenBalance } from '../../../domains/wallet/format-token-balance';
 
-let swapActionsPromise: Promise<
-  (typeof import('./SwapActions'))['default']
-> | undefined;
-const loadSwapActions = () => swapActionsPromise ??= import('./SwapActions').then(
-  (module) => module.default,
-  (error) => {
-    swapActionsPromise = undefined;
-    throw error;
-  },
-);
+const loadSwapActions = /* @__PURE__ */ createLazyModuleLoader(() => import('./SwapActions').then((module) => module.default));
 
 export interface SwapPanelProps {
   sourceId?: import('../../../domains/quotes/quote-source').QuoteSourceId;
@@ -109,10 +102,11 @@ export function SwapPanel(props: SwapPanelProps) {
   const valuation = props.valuation;
   const priceImpactBps = valuation?.estimatedImpactBps;
   const priceImpactRiskCardVisible = Boolean(getPriceImpactRiskCardTone(priceImpactBps));
-  const SwapActions = useLazyComponent(
+  const actionsResource = useLazyComponentResource(
     props.walletConnected !== false || priceImpactRiskCardVisible,
     loadSwapActions,
   );
+  const SwapActions = actionsResource.Component;
   const submitAction = props.submitAction ?? (props.walletConnected === false ? (
     <ConnectWalletButton
       presentation="swap"
@@ -122,6 +116,8 @@ export function SwapPanel(props: SwapPanelProps) {
     />
   ) : SwapActions ? (
     <SwapActions panelProps={props} />
+  ) : actionsResource.status === 'error' ? (
+    <LazyContentFallback failed onRetry={actionsResource.retry} />
   ) : (
     <Button
       className="swap-cta"

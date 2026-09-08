@@ -4,7 +4,7 @@ import { createPublicReadClient } from '../rpc/public-read-client';
 import { queueReadMulticall } from '../rpc/read-multicall';
 import type { Token } from '../trading/types';
 import { tokenKey } from '../tokens/token-selector-model';
-import { buildTokenBalanceReadItems, zeroTokenBalance } from './balance-read-items';
+import { buildTokenBalanceReadItems } from './balance-read-items';
 import { setCachedBalance } from './balance-readiness';
 
 export interface TokenBalanceInfo {
@@ -130,7 +130,7 @@ export async function readTokenBalancesInfoQueuedMulticall(
   const result: Record<string, TokenBalanceInfo> = {};
   const items = buildTokenBalanceReadItems({ owner, tokens });
 
-  await Promise.all(
+  await Promise.allSettled(
     items.map(async (item) => {
       // Swap 高频路径使用统一读队列，方便与同一 refresh tick 的 quote、price、allowance 合并。
       const response = await queueReadMulticall({
@@ -140,8 +140,8 @@ export async function readTokenBalancesInfoQueuedMulticall(
         allowFailure: item.allowFailure,
       });
       const decoded = response.success ? item.decode(response.returnData) : undefined;
-      result[item.key] = decoded?.balance ?? zeroTokenBalance(item.token);
       if (decoded) {
+        result[item.key] = decoded.balance;
         setCachedBalance({
           chainId: item.token.chainId,
           owner,
@@ -152,5 +152,9 @@ export async function readTokenBalancesInfoQueuedMulticall(
     }),
   );
 
+  // 保留全部失败时的直连/单币降级；部分成功仍返回，失败项保持未知。
+  if (items.length > 0 && Object.keys(result).length === 0) {
+    throw new Error('Unable to read token balances');
+  }
   return result;
 }

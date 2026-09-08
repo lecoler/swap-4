@@ -47,6 +47,7 @@ export function useSwapTaxCache(input: {
     cache.account = {
       identity: snapshot.identity,
       dynamicDeductionBps: snapshot.dynamicDeductionBps,
+      ...(snapshot.taxBasis ? { taxBasis: snapshot.taxBasis } : {}),
       marketBufferBps: snapshot.marketBufferBps,
       accountAutoSlippageBps: snapshot.accountAutoSlippageBps,
     };

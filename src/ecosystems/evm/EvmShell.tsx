@@ -127,6 +127,7 @@ function featureProfilesForRoute(route: AppRoute, chainId: number): readonly Evm
 
 interface EvmShellProps {
   initialChainId?: number;
+  initialChainSelectionRevision?: number;
   onPreloadNetwork?: (network: SelectableNetwork) => void;
   onSelectNetwork?: (network: SelectableNetwork) => void;
 }
@@ -173,8 +174,13 @@ export function EvmShell(props: EvmShellProps) {
   const promptedMismatchKeyRef = useRef<string>();
   const walletConnectionRequestRef = useRef<Promise<WalletState>>();
   const walletConnectionRevisionRef = useRef(0);
+  const walletStateRef = useRef(wallet);
+  walletStateRef.current = wallet;
   const pageChainIdRef = useRef(chainId);
   pageChainIdRef.current = chainId;
+  const pageChainRevisionRef = useRef(props.initialChainSelectionRevision === undefined ? 0 : 1);
+  const manualChainSelectionRef = useRef(props.initialChainSelectionRevision !== undefined);
+  const walletChainSyncRequestRef = useRef<Promise<void>>();
   const mismatchDialogAutoOpenedRef = useRef(false);
   const { notifications: txNotifications } = useTxNotifications();
   const NetworkDialog = useLazyComponent(networkOpen, loadNetworkDialog);
@@ -192,6 +198,34 @@ export function EvmShell(props: EvmShellProps) {
   const requiredFeatureProfiles = featureProfilesForRoute(activeRoute, chainId);
   const featureProfileKey = `${activeRoute.id}:${chainId}:${requiredFeatureProfiles.join(',')}`;
   const featureProfilesReady = requiredFeatureProfiles.length === 0 || featureProfilesReadyKey === featureProfileKey;
+
+  const synchronizeToCurrentPageChain = async (
+    runtime: Awaited<ReturnType<typeof loadWalletSessionRuntime>>,
+    connectedWallet: WalletState,
+    isCurrent: () => boolean,
+  ): Promise<WalletState | undefined> => {
+    let currentWallet = connectedWallet;
+    let account: WalletState['account'] | undefined = connectedWallet.account;
+    const trackAccount = (...args: unknown[]) => {
+      account = Array.isArray(args[0]) ? args[0][0] as WalletState['account'] | undefined : undefined;
+    };
+    // 首次恢复尚未发布 wallet 状态；先监听等待期间的账户事件，避免漏掉新账户或断开。
+    connectedWallet.provider.on?.('accountsChanged', trackAccount);
+    try {
+      while (isCurrent()) {
+        const revision = pageChainRevisionRef.current;
+        const targetChainId = pageChainIdRef.current;
+        currentWallet = await runtime.synchronizeConnectedWalletChain(currentWallet, targetChainId);
+        if (!isCurrent() || !account) return undefined;
+        if (revision !== pageChainRevisionRef.current) continue;
+        if (currentWallet.chainId === targetChainId) manualChainSelectionRef.current = false;
+        return { ...currentWallet, account };
+      }
+      return undefined;
+    } finally {
+      connectedWallet.provider.removeListener?.('accountsChanged', trackAccount);
+    }
+  };
 
   useEffect(() => {
     if (requiredFeatureProfiles.length === 0) return undefined;
@@ -253,12 +287,18 @@ export function EvmShell(props: EvmShellProps) {
             clearStoredWalletId();
             return;
           }
-          const nextWallet = await walletRuntime.readWalletConnection(target.provider, target.id, {
+          let nextWallet = await walletRuntime.readWalletConnection(target.provider, target.id, {
             requestAccounts: 'ifPermissioned',
           });
           if (!canRestore()) return;
           if (!nextWallet) {
             clearStoredWalletId();
+            return;
+          }
+          if (manualChainSelectionRef.current) {
+            nextWallet = await synchronizeToCurrentPageChain(walletRuntime, nextWallet, canRestore);
+            if (!canRestore() || !nextWallet) return;
+            setWallet(nextWallet);
             return;
           }
           setWallet(nextWallet);
@@ -407,8 +447,12 @@ export function EvmShell(props: EvmShellProps) {
 
   useEffect(() => {
     if (!wallet?.provider.on) return;
+    let active = true;
     const onAccountsChanged = (accounts: unknown) => {
       const nextAccount = Array.isArray(accounts) ? (accounts[0] as `0x${string}` | undefined) : undefined;
+      if (walletStateRef.current?.account.toLowerCase() !== nextAccount?.toLowerCase()) {
+        walletConnectionRevisionRef.current += 1;
+      }
       if (!nextAccount) {
         clearStoredWalletId();
         setWallet(undefined);
@@ -419,16 +463,25 @@ export function EvmShell(props: EvmShellProps) {
     const onChainChanged = (chainHex: unknown) => {
       if (typeof chainHex !== 'string') return;
       const nextChainId = Number.parseInt(chainHex, 16);
-      setWallet((current) => (current ? { ...current, chainId: nextChainId } : current));
-      if (isSelectableChainId(nextChainId)) {
-        storeChainId(nextChainId);
-        setChainId(nextChainId);
-        refreshRpcSelection(nextChainId);
-      }
+      const selectionRevision = pageChainRevisionRef.current;
+      const applyChainChange = (actualChainId: number | undefined) => {
+        if (!active || selectionRevision !== pageChainRevisionRef.current || actualChainId !== nextChainId) return;
+        setWallet((current) => (current ? { ...current, chainId: actualChainId } : current));
+        if (actualChainId === pageChainIdRef.current) manualChainSelectionRef.current = false;
+        if (!manualChainSelectionRef.current && isSelectableChainId(actualChainId)) {
+          storeChainId(actualChainId);
+          pageChainIdRef.current = actualChainId;
+          setChainId(actualChainId);
+          refreshRpcSelection(actualChainId);
+        }
+      };
+      if (selectionRevision === 0) applyChainChange(nextChainId);
+      else void readWalletChainId(wallet.provider, { refresh: true }).then(applyChainChange);
     };
     wallet.provider.on('accountsChanged', onAccountsChanged);
     wallet.provider.on('chainChanged', onChainChanged);
     return () => {
+      active = false;
       wallet.provider.removeListener?.('accountsChanged', onAccountsChanged);
       wallet.provider.removeListener?.('chainChanged', onChainChanged);
     };
@@ -500,8 +553,10 @@ export function EvmShell(props: EvmShellProps) {
         if (!selected) setConnectingWalletId(target.id);
         const connectedWallet = await walletRuntime.requestWalletConnection(target.provider, target.id);
         assertCurrentConnection();
-        const nextWallet = await walletRuntime.synchronizeConnectedWalletChain(connectedWallet, pageChainIdRef.current);
+        manualChainSelectionRef.current = true;
+        const nextWallet = await synchronizeToCurrentPageChain(walletRuntime, connectedWallet, isCurrentConnection);
         assertCurrentConnection();
+        if (!nextWallet) throw new Error('Wallet connection cancelled');
         setWallet(nextWallet);
         setWalletOpen(false);
         const persistConnectionHint = () => {
@@ -514,10 +569,13 @@ export function EvmShell(props: EvmShellProps) {
         throw error;
       } finally {
         if (isCurrentConnection()) setConnectingWalletId(undefined);
-        walletConnectionRequestRef.current = undefined;
       }
     })();
     walletConnectionRequestRef.current = request;
+    const clearRequest = () => {
+      if (walletConnectionRequestRef.current === request) walletConnectionRequestRef.current = undefined;
+    };
+    void request.then(clearRequest, clearRequest);
     return request;
   };
 
@@ -538,6 +596,7 @@ export function EvmShell(props: EvmShellProps) {
 
   const disconnectWallet = () => {
     walletConnectionRevisionRef.current += 1;
+    walletConnectionRequestRef.current = undefined;
     clearStoredWalletId();
     setWallet(undefined);
     setWalletDetailsOpen(false);
@@ -576,18 +635,34 @@ export function EvmShell(props: EvmShellProps) {
 
   const changeChain = (nextChainId: number) => {
     if (!isSelectableChainId(nextChainId)) return;
+    const selectionRevision = ++pageChainRevisionRef.current;
+    manualChainSelectionRef.current = true;
+    pageChainIdRef.current = nextChainId;
     storeChainId(nextChainId);
     setChainId(nextChainId);
     refreshRpcSelection(nextChainId);
     mismatchDialogAutoOpenedRef.current = false;
     setNetworkOpen(false);
-    if (!wallet || wallet.chainId === nextChainId) return;
-    void loadWalletSessionRuntime()
-      .then((walletRuntime) => walletRuntime.switchWalletChain(wallet.provider, nextChainId))
-      .then(() => setWallet((current) => (current ? { ...current, chainId: nextChainId } : current)))
-      .catch(() => {
-        // 用户拒绝或钱包不支持切链时不回滚项目链；提交交易前仍会再次要求切换。
-      });
+    if (!wallet) return;
+    const connectionRevision = walletConnectionRevisionRef.current;
+    const isCurrentConnection = () => connectionRevision === walletConnectionRevisionRef.current;
+    const previousRequest = walletChainSyncRequestRef.current ?? Promise.resolve();
+    const request = previousRequest.then(async () => {
+      if (!isCurrentConnection() || selectionRevision !== pageChainRevisionRef.current) return;
+      const walletRuntime = await loadWalletSessionRuntime();
+      if (!isCurrentConnection() || selectionRevision !== pageChainRevisionRef.current) return;
+      const actualChainId = await readWalletChainId(wallet.provider, { refresh: true });
+      if (!isCurrentConnection() || selectionRevision !== pageChainRevisionRef.current) return;
+      const nextWallet = await synchronizeToCurrentPageChain(
+        walletRuntime,
+        { ...wallet, chainId: actualChainId ?? 0 },
+        isCurrentConnection,
+      );
+      if (nextWallet && isCurrentConnection()) setWallet(nextWallet);
+    }).catch(() => {
+      // 用户拒绝或钱包不支持切链时不回滚项目链；提交交易前仍会再次要求切换。
+    });
+    walletChainSyncRequestRef.current = request;
   };
 
   const changeNetwork = (network: SelectableNetwork) => {
@@ -596,6 +671,7 @@ export function EvmShell(props: EvmShellProps) {
       return;
     }
     setNetworkOpen(false);
+    walletConnectionRevisionRef.current += 1;
     props.onSelectNetwork?.(network);
   };
 

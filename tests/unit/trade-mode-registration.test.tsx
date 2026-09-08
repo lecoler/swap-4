@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-source-registry';
 import type { QuoteRequestContext, QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
@@ -6,7 +6,7 @@ import { registerTradeMode } from '../../src/ecosystems/evm/features/swap/modes/
 import { ModeTradeButton } from '../../src/ecosystems/evm/features/swap/modes/ModeTradeButton';
 import type { TradeMode } from '../../src/ecosystems/evm/features/swap/modes/types';
 import { SwapSubmitAction, type SwapSubmitActionProps } from '../../src/ecosystems/evm/features/swap/components/submit/SwapSubmitAction';
-import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/page/quote-registry-runtime';
+import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/modes/quote-registry';
 import { buildFinalQuoteForSource } from '../../src/ecosystems/evm/features/swap/page/swap-final-quote-runtime';
 import { quoteAllowanceSpender } from '../../src/ecosystems/evm/features/swap/page/swap-allowance-readiness';
 import { SwapTradeDetailsView } from '../../src/shared/components/swap/SwapTradeDetailsView';
@@ -26,7 +26,7 @@ const props: SwapSubmitActionProps = { input: { quote: { status: 'ready' }, subm
   onSubmit: vi.fn(), approval: { kind: 'not-applicable' }, allowanceFlowEnabled: false,
   gasSavingEnabled: false, tokenSymbol: 'ETH', onResetApproval: vi.fn(), onApprove: vi.fn() };
 
-afterEach(() => vi.restoreAllMocks());
+afterEach(() => { vi.restoreAllMocks(); vi.useRealTimers(); });
 
 describe('external trade mode contract', () => {
   it('uses the existing registry, common validation, view and execution adapter without a built-in engine identity', async () => {
@@ -96,6 +96,51 @@ describe('external trade mode contract', () => {
     expect(getSwapQuoteRegistry().get).toHaveBeenCalledOnce();
     view.rerender(<ModeTradeButton {...props} input={{ ...props.input, payAmount: '20' }} modeKey="ordinary" />);
     expect(screen.getByRole('button', { name: '余额不足' }).hasAttribute('disabled')).toBe(true);
+  });
+
+  it('retries a transient module failure and binds the recovered button without changing pair', async () => {
+    vi.useFakeTimers();
+    const onSubmit = vi.fn();
+    const loader = vi.fn()
+      .mockRejectedValueOnce(new Error('module unavailable'))
+      .mockResolvedValue({ TradeButton: SwapSubmitAction, submit: vi.fn() });
+    const source = registerTradeMode({ id: 'external:fixture', name: 'Fixture', priority: 1,
+      supports: () => true, quote: vi.fn() }, loader);
+    const registry = createQuoteSourceRegistry([() => source]);
+    vi.spyOn(getSwapQuoteRegistry(), 'get').mockImplementation(registry.get);
+    const view = render(<ModeTradeButton {...props} onSubmit={onSubmit} sourceId={source.id} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByRole('alert').textContent).toContain('交易模块加载失败');
+    // 与周期报价预热一致：模块已在后台成功，按钮也必须重新绑定。
+    await source.loadMode?.();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); });
+    expect(screen.getByRole('button', { name: '交易' }).hasAttribute('disabled')).toBe(false);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(onSubmit).not.toHaveBeenCalled();
+    view.unmount();
+  });
+
+  it.each(['click', 'online'])('bounds automatic retries and can recover through %s', async (action) => {
+    vi.useFakeTimers();
+    const loader = vi.fn().mockRejectedValue(new Error('module unavailable'));
+    const source = registerTradeMode({ id: 'external:fixture', name: 'Fixture', priority: 1,
+      supports: () => true, quote: vi.fn() }, loader);
+    const registry = createQuoteSourceRegistry([() => source]);
+    vi.spyOn(getSwapQuoteRegistry(), 'get').mockImplementation(registry.get);
+    const view = render(<ModeTradeButton {...props} sourceId={source.id} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(30000); });
+    expect(loader).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole('button', { name: '重试' }).hasAttribute('disabled')).toBe(false);
+    loader.mockResolvedValue({ TradeButton: SwapSubmitAction, submit: vi.fn() });
+    if (action === 'click') fireEvent.click(screen.getByRole('button', { name: '重试' }));
+    else act(() => { window.dispatchEvent(new Event('online')); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(screen.getByRole('button', { name: '交易' }).hasAttribute('disabled')).toBe(false);
+    expect(loader).toHaveBeenCalledTimes(3);
+    view.unmount();
+    await vi.advanceTimersByTimeAsync(30000);
+    expect(loader).toHaveBeenCalledTimes(3);
   });
 
   it.each(['pair', 'chain', 'mode'])('does not keep a mode source when its %s context changes without a quote', async (change) => {

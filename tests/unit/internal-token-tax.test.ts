@@ -85,14 +85,14 @@ describe('internal token tax', () => {
     expect(buildFlapTaxDetails(rates, false)).toMatchObject({
       taxRateText: '1',
       autoSlippageTaxBps: 0,
-      buyTaxBps: 100,
+      buyTaxBps: 0,
       sellTaxBps: 100,
       transferTaxBps: 0,
     });
     expect(buildFlapTaxDetails(rates, true)).toMatchObject({
       taxRateText: '1',
       autoSlippageTaxBps: 100,
-      buyTaxBps: 100,
+      buyTaxBps: 0,
       sellTaxBps: 100,
       transferTaxBps: 0,
     });

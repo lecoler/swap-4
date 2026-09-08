@@ -17,7 +17,7 @@ QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子�
 
 - 普通币、子母币支持 Exact Input/Output；FourMeme、OpenFour、Flap、Cheese 接收框只读，只开放 Exact Input，即使 ABI 保留内盘 Exact Output。
 - 所有当前路径使用同一部署 lane；不回退旧 V9/RouteFi/子币 Router。
-- 四类内盘的报价与交易均由 Unified 完成；官方读取仅用于内盘详情、阶段和展示费率，不是备用报价源。详情模块仍位于旧 internal/aggregator 目录不代表旧报价引擎仍在使用；OpenFour 详情中的 estimate 调用只服务展示费率，不能替代 Unified plan 的数量和保护值。
+- 四类内盘的报价与交易均由 Unified 完成；官方读取仅用于内盘详情、阶段和展示费率，不是备用报价源。详情模块仍位于旧 internal/aggregator 目录不代表旧报价引擎仍在使用；官方综合费率 estimate 已移除。
 - 交易 target 为当前 Executor，默认 spender 也是 Executor；FourMeme 受限代币卖出按路线使用官方 TokenManager spender。target 与 spender 必须分别传递和缓存。
 - 历史 spender 只服务授权管理撤销，不能成为新交易 target。
 - Exact Input 展示 plan 的 expectedUserAmountOut；Exact Output 展示 requiredAmountIn。按现有适配器透传 plan，不再次扣除已建模费用/税。
@@ -33,14 +33,17 @@ QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子�
 - 不反向推导 Route，不跨币对借用；cached quote 返回的合法新 plan 可直接更新 Route，不因 hash 变化强制另开 discovery。
 - PriceLens 路线只填空缓存或自己的来源，不覆盖交易来源；交易使用前须按当前金额重报价。
 - 具体时长和保留上限查 quote source/cache policy，不在多篇文档复制常量。
+- `use-internal-details.ts` 在内盘初始化确认后立即预取详情，不依赖金额；独立使用统一调度器刷新、同上下文缓存和迟到结果隔离。Unified 报价只携带内盘身份，不等待详情网络请求。
 
 ## 税率、价格与保护
 
 - PoolClassifier、TokenPriceLens、UnifiedTaxSimulator 各司分类、展示估值、模拟；不替代交易 QuoteFacade/Executor。
-- 普通/子母币的账户动态模拟独立于 RouteFi；手动/自动滑点下都可建立展示证据，只有自动模式消费为滑点。
+- 普通/子母币和内盘账户动态模拟独立于 RouteFi；手动/自动滑点下都可建立展示证据，只有自动模式消费为滑点。内盘使用专用缓存报价方法，禁止改走普通寻路；同样检查当前金额、余额、spender/allowance、账户、接收地址和 routeHash。
 - Simulator 只消费 Exact Input seed plan；Exact Output 先按当前 required input 构造对应种子，不能把 Exact Output plan 直接当 seed。
 - 同账户/币对/金额/routeHash 的模拟单飞；周期报价仅改变预估数量时不取消并重启已有 Simulator。
+- 内盘动态税是后台测量，不作为报价展示或提交前置条件；先按官方方向税率计算自动滑点，测量完成后更新。已知零到账/超上限仍按现有规则阻止交易。
 - 展示总税率与执行保护分离；内盘原始方向税率用于既有计算，Flap 展示基础费用不能再次叠加到结算。
+- 内盘共用总税率面板并隐藏基础路径税；主币行展示官方买卖税，不显示转账税，募集/结算币使用第三方来源。OpenFour 代币税读取 `buyFeeRate`/`sellFeeRate`（bps），不能用含平台等费用的 `estimate.totalFee` 代替。Flap 主币行同样保留官方原始税率，不把展示基础费用填入代币税。内盘模拟只测报价之后的额外扣减，以 `taxBasis: additional` 交给公共税率规则，不把已在报价中的官方税再当作账户新增税。
 - USD 市价使用 PriceLens 独立采样，不能用用户金额对应的交易 Route 反推覆盖；小额交易可能选中偏离主市场的浅池。市价路线使用独立的 `market-price` 缓存身份，定期重新寻路；只允许单向填充空的交易缓存，已有交易路线仍受保护。OpenFour helper 必须按真实 ABI 字段顺序解码。
 
 ## 关键回归

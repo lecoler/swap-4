@@ -4,7 +4,7 @@ import type { SwapStatus } from '../tx/swap-status';
 import { isOnchainTradeQuote } from '../../../domains/quotes/quote-source';
 import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
-import { getSwapQuoteRegistry } from './quote-registry-runtime';
+import { getSwapQuoteRegistry } from '../modes/quote-registry';
 
 function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
   switch (status) {
@@ -44,8 +44,16 @@ export async function runSwapSubmitController(
     const source = currentQuoteResult ? await getSwapQuoteRegistry().get(currentQuoteResult.sourceId) : undefined;
     const mode = await source?.loadMode?.();
     const readiness = await import('./swap-onchain-submit-readiness');
-    const prepare = mode?.prepare ?? readiness.prepareOnchainQuoteSubmit;
-    if (!await prepare(getCurrent, session.deadline)) {
+    const preparation = {
+      deadline: session.deadline,
+      waitForQuote: () => readiness.prepareOnchainQuoteSubmit(getCurrent, session.deadline),
+      waitForTaxEvidence: getCurrent().taxKey !== undefined ? async () => {
+        const { prepareHandlerTaxSubmit } = await import('./swap-handler-tax-submit');
+        return prepareHandlerTaxSubmit(getCurrent, session.deadline);
+      } : undefined,
+    };
+    const prepared = mode?.prepare ? await mode.prepare(preparation) : await preparation.waitForQuote();
+    if (!prepared) {
       session.transition(session.sessionId, 'failed');
       return;
     }

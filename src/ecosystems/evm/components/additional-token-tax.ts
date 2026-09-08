@@ -14,5 +14,6 @@ export function resolveAdditionalTokenTaxBps(input: {
       ? input.accountOutput.lastKnownGood
       : undefined;
   if (snapshot?.dynamicDeductionBps === undefined) return undefined;
+  if (snapshot.taxBasis === 'additional') return snapshot.dynamicDeductionBps;
   return Math.max(0, snapshot.dynamicDeductionBps - (input.legacyAuto.evidence?.bps ?? 0));
 }

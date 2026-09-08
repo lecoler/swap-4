@@ -1,20 +1,11 @@
+import type { SwapQuoteActions } from './use-swap-quote-state';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
-import type { QuoteRate } from '../../../domains/quotes/quote-estimate';
+
 import { type QuoteRequestContext, type QuoteResult } from '../../../domains/quotes/quote-source';
-import type {
-  AccountAwareOutputRequest,
-  AccountAwareOutputResolution,
-  AccountAwareOutputState,
-} from '../../../domains/routefi/onchain/account-aware-output';
-import type { FinalQuote, PreviewQuote, Token } from '../../../domains/trading/types';
-import type {
-  UnifiedDynamicSlippageRequest,
-  UnifiedDynamicSlippageResolution,
-  UnifiedDynamicSlippageState,
-} from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
+import type { Token } from '../../../domains/trading/types';
 import { type SwapAllowanceContext } from '../../../domains/wallet/swap-allowance-snapshot';
 import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
@@ -23,6 +14,7 @@ import type { SwapStatus } from '../tx/swap-status';
 import { type SubmitAttemptState } from '../tx/swap-submit-attempt';
 import type { InternalModeInitState, SwapAsyncContext } from './swap-page-types';
 export interface SwapRefreshEffectInput {
+  quoteActions: SwapQuoteActions;
   activePriceTokens: Token[];
   activeSwapMode: SwapMode;
   approvalMode: SwapApprovalMode;
@@ -47,10 +39,7 @@ export interface SwapRefreshEffectInput {
   readinessPrecheckKey: string;
   onchainRecipient?: `0x${string}`;
   baseSlippageBps: number;
-  accountAwareOutputRequest?: AccountAwareOutputRequest;
-  accountAwareOutputResolution: AccountAwareOutputResolution;
-  unifiedDynamicSlippageRequest?: UnifiedDynamicSlippageRequest;
-  unifiedDynamicSlippageResolution: UnifiedDynamicSlippageResolution;
+  accountProtectionBlocked?: boolean;
   status: SwapStatus;
   tokenIn?: Token;
   tokenOut?: Token;
@@ -65,12 +54,6 @@ export interface SwapRefreshEffectInput {
   latestSwapStatusRef: {
     current: SwapStatus;
   };
-  latestAccountAwareOutputIdentityRef: {
-    current: string;
-  };
-  latestUnifiedDynamicSlippageIdentityRef: {
-    current: string;
-  };
   submitAttemptRef: {
     current: SubmitAttemptState;
   };
@@ -83,31 +66,19 @@ export interface SwapRefreshEffectInput {
   swapRefreshHandleRef: {
     current: RefreshTaskHandle | null;
   };
-  setCurrentQuoteKey: Dispatch<StateUpdater<string>>;
   clearTransientQuoteError: () => void;
   setTransientQuoteError: Dispatch<StateUpdater<string>>;
-  setEstimatedQuoteActive: Dispatch<StateUpdater<boolean>>;
-  setExecutablePreviewKey: Dispatch<StateUpdater<string>>;
-  setFinalQuote: Dispatch<StateUpdater<FinalQuote | undefined>>;
   setInternalModeKind: Dispatch<StateUpdater<InternalPoolKind | undefined>>;
   clearInit: Dispatch<StateUpdater<InternalModeInitState | undefined>>;
-  setLastInternalQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
   setPayAmount: Dispatch<StateUpdater<string>>;
   setPayBalance: (balance: string | undefined) => void;
-  setPreview: Dispatch<StateUpdater<PreviewQuote | undefined>>;
-  setPreviewKey: Dispatch<StateUpdater<string>>;
   setPriceRefreshKey: Dispatch<StateUpdater<number>>;
   setPrices: Dispatch<StateUpdater<Record<string, number>>>;
   setQuoteBlockingMessage: Dispatch<StateUpdater<string>>;
-  setQuotePollingActive: Dispatch<StateUpdater<boolean>>;
-  setQuoteRate: Dispatch<StateUpdater<QuoteRate | undefined>>;
-  setQuoteResult: Dispatch<StateUpdater<QuoteResult | undefined>>;
   setReadinessPrecheckReadyKey: Dispatch<StateUpdater<string>>;
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
-  setAccountAwareOutputState: Dispatch<StateUpdater<AccountAwareOutputState>>;
-  setUnifiedDynamicSlippageState: Dispatch<StateUpdater<UnifiedDynamicSlippageState>>;
   reselect: () => void;
 }
 export interface SwapRefreshRuntimeControl {

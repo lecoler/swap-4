@@ -251,7 +251,7 @@ beforeEach(() => {
 });
 
 describe('Unified V7 dedicated dynamic slippage', () => {
-  it('accepts ordinary/parent-child quotes from either input side and skips internal trades', () => {
+  it('accepts ordinary quotes from either input side and internal Exact Input', () => {
     expect(request()).toMatchObject({ chainId: 56, account, recipient });
     expect(request(exactOutputRawQuote())).toMatchObject({ chainId: 56, account, recipient });
     expect(buildUnifiedDynamicSlippageRequest({
@@ -283,7 +283,7 @@ describe('Unified V7 dedicated dynamic slippage', () => {
       outputToken: tokenOut,
       balanceReady: true,
       balanceSufficient: true,
-    })).toBeUndefined();
+    })).toMatchObject({ chainId: 56, account });
   });
 
   it('keeps insufficient balance and ERC-20 allowance as measurement eligibility gates', () => {
@@ -370,6 +370,28 @@ describe('Unified V7 dedicated dynamic slippage', () => {
     });
     expect(decodedSwap.functionName).toBe('swapExactInputV7');
     expect(decodedSwap.args![3]).toBe(1n);
+  });
+
+  it('uses the internal cached quote method and marks the account deduction as additional to the quoted tax', async () => {
+    const internal = request(rawQuote(1_000n, 'internal'));
+    vi.mocked(callUnifiedRpcWithFailover)
+      .mockResolvedValueOnce({ data: encodeFunctionResult({
+        abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+        functionName: 'quoteCachedInternalExactInputV7', result: [true, plan(1_000n), `0x${'0'.repeat(64)}`],
+      }) })
+      .mockResolvedValueOnce({ data: encodeFunctionResult({
+        abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, functionName: 'swapExactInputV7', result: 980n,
+      }) });
+    const result = await simulateUnifiedDynamicSlippage(internal);
+    expect(result).toMatchObject({ status: 'ready', snapshot: { dynamicDeductionBps: 200, taxBasis: 'additional' } });
+    const decoded = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
+      data: vi.mocked(callUnifiedRpcWithFailover).mock.calls[0]![1].data });
+    expect(decoded.functionName).toBe('quoteCachedInternalExactInputV7');
+    expect(vi.mocked(callUnifiedRpcWithFailover).mock.calls[1]![1]).toMatchObject({ account, value: 100n });
+    expect(buildUnifiedDynamicSlippageRequest({ enabled: true, scopeKey: 'internal-out', chainId: 56, walletChainId: 56,
+      account, editedSide: 'receive', currentQuoteKey: 'quote-key', executablePreviewKey: 'quote-key',
+      quote: quote(exactOutputRawQuote(1_000n, 'internal')), inputToken: bnb, outputToken: tokenOut,
+      balanceReady: true, balanceSufficient: true })).toBeUndefined();
   });
 
   it('keeps a last-known-good exact-output measurement within the same UI amount scope', () => {

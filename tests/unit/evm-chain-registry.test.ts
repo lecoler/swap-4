@@ -448,7 +448,7 @@ describe('lazy typed EVM chain registry', () => {
     const entries = [
       'src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source.ts',
       'src/ecosystems/evm/features/swap/page/unified-selection-display-rate.ts',
-      'src/ecosystems/evm/features/swap/page/swap-unified-submit-runtime.ts',
+      'src/ecosystems/evm/features/swap/modes/unified/submit.ts',
     ];
     const forbiddenRuntimeFiles = [
       '/domains/routefi/onchain/config.ts',

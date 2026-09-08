@@ -1,4 +1,5 @@
 import { applySlippage, percentOf } from '../../math/integer';
+import { isUsableV3TickRange } from '../../math/v3-range';
 import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
 import { createInternalPublicClient } from '../../../../domains/quotes/internal/internal-public-client';
@@ -500,6 +501,9 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     }
     if (tickLower % tickSpacing !== 0 || tickUpper % tickSpacing !== 0) {
       throw new Error(`${this.config.dexType} tick range must align with tick spacing`);
+    }
+    if (!isUsableV3TickRange(tickLower, tickUpper, tickSpacing)) {
+      throw new Error(`${this.config.dexType} invalid tick range`);
     }
   }
 

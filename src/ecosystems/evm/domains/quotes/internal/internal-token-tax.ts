@@ -92,8 +92,8 @@ export function buildFlapTaxDetails(
     transferTaxBps: rates.transferTaxBps,
   }, isSell);
   return {
-    ...totalTaxDetails,
-    autoSlippageTaxBps: tokenTaxDetails.autoSlippageTaxBps,
+    ...tokenTaxDetails,
+    taxRateText: totalTaxDetails.taxRateText,
   };
 }
 

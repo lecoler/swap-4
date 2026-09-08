@@ -59,7 +59,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
           quoteControllerRef,
         }, { skipReadiness: true });
       } catch {
-        latestInput.current.setQuotePollingActive(false);
+        latestInput.current.quoteActions.refreshing(false);
       }
     };
 
@@ -86,7 +86,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       stopped = true;
       if (input.swapRefreshHandleRef.current === handle) input.swapRefreshHandleRef.current = null;
       handle.unregister();
-      input.setQuotePollingActive(false);
+      input.quoteActions.refreshing(false);
       quoteControllerRef.current?.abort();
     };
   }, [

@@ -1,19 +1,21 @@
 export { TradeButton } from './TradeButton';
-import type { OnchainSubmitDependencies } from '../../page/swap-onchain-submit-runtime';
-import type { UseSwapSubmitInput } from '../../page/swap-submit-runtime';
+export { protection } from './protection';
+import type { TradeExecutionContext } from '../execution';
+import type { TradePreparationContext } from '../preparation';
 
-export const preload = () => import('../../page/swap-routefi-submit-runtime');
+export const preload = () => import('./submit');
 
-export async function prepare(getCurrent: () => UseSwapSubmitInput, deadline: number) {
-  if (getCurrent().taxKey !== undefined) {
-    const { prepareHandlerTaxSubmit } = await import('../../page/swap-handler-tax-submit');
-    return prepareHandlerTaxSubmit(getCurrent, deadline);
-  }
-  const { prepareOnchainQuoteSubmit } = await import('../../page/swap-onchain-submit-readiness');
-  return prepareOnchainQuoteSubmit(getCurrent, deadline);
+export async function describeError(error: unknown) {
+  const { describeRouteFiFailure } = await import('./failure');
+  return describeRouteFiFailure(error);
 }
 
-export async function submit(input: OnchainSubmitDependencies) {
+export async function prepare(context: TradePreparationContext) {
+  if (context.waitForTaxEvidence && !await context.waitForTaxEvidence()) return false;
+  return context.waitForQuote();
+}
+
+export async function submit(input: TradeExecutionContext) {
   const { runRouteFiSubmitRuntime } = await preload();
   return runRouteFiSubmitRuntime(input);
 }

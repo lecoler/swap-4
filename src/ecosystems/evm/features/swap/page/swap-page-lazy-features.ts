@@ -61,9 +61,6 @@ export const preloadRouteFiRouteDiscovery = () => (
 export const loadSwapAllowanceLifecycleHost = () => (
   import('./SwapAllowanceLifecycleHost').then((module) => module.SwapAllowanceLifecycleHost)
 );
-export const loadUnifiedDynamicSlippageHost = () => (
-  import('./UnifiedDynamicSlippageHost').then((module) => module.UnifiedDynamicSlippageHost)
-);
 export const loadOnchainSubmitTrackingEffectHost = () => (
   import('./use-onchain-submit-tracking').then((module) => module.OnchainSubmitTrackingEffectHost)
 );

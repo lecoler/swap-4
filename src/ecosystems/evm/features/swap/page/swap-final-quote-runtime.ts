@@ -1,7 +1,7 @@
 import type { FinalQuote } from '../../../domains/trading/types';
 import type { BuildTradeInput } from '../../../domains/trading/trade-adapter';
 import type { QuoteSourceRegistry } from '../../../domains/quotes/quote-source-registry';
-import { getSwapQuoteRegistry } from './quote-registry-runtime';
+import { getSwapQuoteRegistry } from '../modes/quote-registry';
 
 export type BuildFinalQuoteForSourceInput = BuildTradeInput;
 

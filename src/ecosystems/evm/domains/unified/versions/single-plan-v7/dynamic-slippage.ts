@@ -47,6 +47,7 @@ export interface UnifiedDynamicSlippageSnapshot {
   quotedAmountOut: string;
   simulatedAmountOut: string;
   dynamicDeductionBps: number;
+  taxBasis?: 'additional';
   marketBufferBps: number;
   accountAutoSlippageBps: number;
   createdAt: number;
@@ -111,7 +112,7 @@ export function buildUnifiedDynamicSlippageRequest(input: {
     || !input.balanceSufficient
     || !raw
     || raw.quoteSide !== expectedQuoteSide
-    || raw.mode === 'internal'
+    || (raw.mode === 'internal' && raw.quoteSide !== 'exactIn')
     || !amountIn
     || raw.executionPlan.expectedUserAmountOut <= 0n
     || !raw.executionPlan.mainRoute.legs.length
@@ -142,6 +143,7 @@ export function buildUnifiedDynamicSlippageRequest(input: {
     input.chainId,
     raw.profileRevision,
     raw.abiAdapterRevision,
+    raw.mode,
     normalize(raw.quoteFacade),
     normalize(raw.executor),
     normalize(raw.request.tokenIn),

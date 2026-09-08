@@ -12,6 +12,7 @@ import { buildSwapAsyncContext } from './swap-async-context';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import type { SwapRefreshEffectInput } from './swap-refresh-types';
 interface SwapQuoteRequestInput extends Pick<SwapRefreshEffectInput,
+  | 'quoteActions'
   | 'activeSwapMode'
   | 'chainId'
   | 'tokenIn'
@@ -23,16 +24,9 @@ interface SwapQuoteRequestInput extends Pick<SwapRefreshEffectInput,
   | 'readinessPrecheckKeyRef'
   | 'swapRefreshHandleRef'
   | 'latestSwapAsyncContextRef'
-  | 'setFinalQuote'
-  | 'setExecutablePreviewKey'
-  | 'setQuoteResult'
   | 'setStatus'
-  | 'setPreview'
   | 'setReceiveAmount'
   | 'setPayAmount'
-  | 'setEstimatedQuoteActive'
-  | 'setPreviewKey'
-  | 'setCurrentQuoteKey'
   | 'setQuoteBlockingMessage'
 > {
   activeAmount: string;
@@ -69,37 +63,29 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
     tokenOut, v2SelectionRevision, wallet, payAmount,
     receiveAmount, currentQuoteKey, quoteRateRef,
     pendingSwapRefreshRunKeyRef, readinessPrecheckKeyRef, quoteInputBurstRef, swapRefreshHandleRef,
-    latestSwapAsyncContextRef, setFinalQuote, setExecutablePreviewKey, setError,
-    clearQuoteBlockingMessage, setQuoteResult, setStatus, setPreview,
-    setReceiveAmount, setPayAmount, setEstimatedQuoteActive, setPreviewKey,
-    setCurrentQuoteKey, setQuoteBlockingMessage, setQuoteRefreshRequestRevision,
+    latestSwapAsyncContextRef, quoteActions, setError, clearQuoteBlockingMessage, setStatus,
+    setReceiveAmount, setPayAmount, setQuoteBlockingMessage, setQuoteRefreshRequestRevision,
   } = input;
   useEffect(() => {
     pendingSwapRefreshRunKeyRef.current = '';
-    setFinalQuote(undefined);
+    quoteActions.inputChanged();
     // 金额变化只释放 amount-specific 预检运行 key；稳定 allowance readiness 继续按 owner/token/spender 复用。
     readinessPrecheckKeyRef.current = '';
-    setExecutablePreviewKey('');
     setError('');
     clearQuoteBlockingMessage();
-    setQuoteResult(undefined);
     if (!tokenIn || !tokenOut) {
       return;
     }
     if (receiveInputReadonly && editedSide === 'receive') {
       setStatus('idle');
-      setPreview(undefined);
+      quoteActions.clear('amount');
       setReceiveAmount('');
-      setEstimatedQuoteActive(false);
       return;
     }
     if (!activeAmount || Number(activeAmount) <= 0) {
       quoteInputBurstRef.current = undefined;
       setStatus('idle');
-      setPreview(undefined);
-      setPreviewKey('');
-      setCurrentQuoteKey('');
-      setEstimatedQuoteActive(false);
+      quoteActions.clear('amount');
       return;
     }
     const feeMode = isStandardOnchainSwapMode(activeSwapMode)
@@ -109,10 +95,7 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
       : 'FROM_INPUT';
     if (!feeMode) {
       setStatus('quoteUnavailable');
-      setPreview(undefined);
-      setPreviewKey('');
-      setCurrentQuoteKey('');
-      setEstimatedQuoteActive(false);
+      quoteActions.clear('amount');
       setQuoteBlockingMessage(t('At least one side of the trading pair must be a common token.'));
       return;
     }
@@ -134,21 +117,16 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
       });
     } catch (requestError) {
       setStatus('quoteUnavailable');
-      setPreview(undefined);
-      setPreviewKey('');
-      setCurrentQuoteKey('');
-      setEstimatedQuoteActive(false);
+      quoteActions.clear('amount');
       setQuoteBlockingMessage(requestError instanceof Error ? requestError.message : t('Enter a valid number'));
       return;
     }
     const quoteKey = buildQuoteCacheKey(request);
-    setCurrentQuoteKey(quoteKey);
     let cancelled = false;
     setStatus('previewLoading');
     const cachedPreview = getCachedPreview(quoteKey);
+    quoteActions.request(quoteKey, cachedPreview);
     if (cachedPreview) {
-      setPreview(cachedPreview);
-      setPreviewKey(quoteKey);
       if (quoteSide === 'EXACT_INPUT')
         setReceiveAmount(previewOutput(cachedPreview, tokenIn, tokenOut));
       else
@@ -204,8 +182,7 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
   function requestExecutableQuoteRefresh(expectedQuoteKey?: string): void {
     const requestedQuoteKey = expectedQuoteKey || currentQuoteKey;
     readinessPrecheckKeyRef.current = '';
-    setFinalQuote(undefined);
-    setExecutablePreviewKey('');
+    quoteActions.invalidateExecution();
     setStatus('previewLoading');
     if (requestedQuoteKey)
       pendingSwapRefreshRunKeyRef.current = requestedQuoteKey;
@@ -216,12 +193,11 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
         tokenOut,
         account: wallet?.account,
       });
-      setCurrentQuoteKey(expectedQuoteKey);
+      quoteActions.request(expectedQuoteKey);
     }
     // 通过独立 revision 唤醒稳定注册的报价任务；任务在执行时读取最新状态，
     // 避免状态刷新期间替换 scheduler handle 或重复建立报价周期。
     setQuoteRefreshRequestRevision((revision) => revision + 1);
   }
-  ;
   return requestExecutableQuoteRefresh;
 }

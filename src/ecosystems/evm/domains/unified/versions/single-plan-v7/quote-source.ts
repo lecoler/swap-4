@@ -166,7 +166,7 @@ export function buildUnifiedV7ChildHints(
   return buildUnifiedV7ChildRoutingHints([context.inputToken, context.outputToken]);
 }
 
-function fallbackInternalDetails(context: QuoteRequestContext): InternalQuoteDetails | undefined {
+function describeInternalPool(context: QuoteRequestContext): InternalQuoteDetails | undefined {
   const intent = context.internalAggregatorIntent;
   if (!intent) return undefined;
   const mainToken = intent.direction === 'sell' ? context.inputToken : context.outputToken;
@@ -179,33 +179,6 @@ function fallbackInternalDetails(context: QuoteRequestContext): InternalQuoteDet
     raisedSymbol: raisedToken?.symbol,
     raisedTokenAddress: intent.actualRaisedTokenAddress,
   };
-}
-
-async function loadUnifiedV7InternalDetails(
-  context: QuoteRequestContext,
-  amountIn: bigint,
-): Promise<InternalQuoteDetails | undefined> {
-  const intent = context.internalAggregatorIntent;
-  if (!intent) return undefined;
-  try {
-    const { loadBscInternalAggregatorDetails } = await import('../../../quotes/internal/aggregator/bsc-internal-aggregator-details');
-    return await loadBscInternalAggregatorDetails({
-      context,
-      match: {
-        kind: intent.kind,
-        mainTokenAddress: intent.mainTokenAddress,
-        raisedTokenAddress: intent.actualRaisedTokenAddress,
-        isSell: intent.direction === 'sell',
-      },
-      intent,
-      internalAmountIn: amountIn,
-      // 只有 OpenFour 的展示费率依赖此样本值；主报价和执行始终仍由 V7 plan 决定。
-      settlementAmountIn: Promise.resolve(amountIn),
-    });
-  } catch {
-    // 详情读取失败不能把已经成功的 Unified 报价降级成普通币模式。
-    return fallbackInternalDetails(context);
-  }
 }
 
 function requestFor(context: QuoteRequestContext): UnifiedExactInputRequest | UnifiedExactOutputRequest {
@@ -428,12 +401,7 @@ async function prepareUnifiedV7Quote(
     assertQuoteRequestActive(options, cacheRequest);
     assertPlan(context, plan);
   }
-  const internalAmountIn = context.quoteSide === 'exactIn'
-    ? (effectiveRequest as UnifiedExactInputRequest).amountIn
-    : (plan as UnifiedExactOutputPlan).requiredAmountIn;
-  const internalDetails = mode === 'internal'
-    ? await loadUnifiedV7InternalDetails(context, internalAmountIn)
-    : undefined;
+  const internalDetails = mode === 'internal' ? describeInternalPool(context) : undefined;
   assertQuoteRequestActive(options, cacheRequest);
   return { request: effectiveRequest, plan, visibleSlippageBps, internalDetails };
 }

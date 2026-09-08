@@ -47,7 +47,6 @@ export interface InternalQuoteDetails {
   status?: number;
   launchTime?: number;
   taxRateText?: string;
-  /** 已确认的方向税率，允许为 0；仅供自动滑点使用，不强制渲染 0% 税率行。 */
   /** 当前方向的原始税率，不含滑点缓冲。 */
   autoSlippageTaxBps?: number;
   buyTaxBps?: number | null;

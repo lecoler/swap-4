@@ -1,3 +1,4 @@
+import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { encodeErrorResult } from 'viem';
 import type { TradeRecord } from '../../src/ecosystems/evm/domains/history/trade-history';
@@ -6,8 +7,8 @@ import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/d
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { runSwapSubmit, type UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
 import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
-import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/page/quote-registry-runtime';
-import { runOnchainSubmitRuntime } from '../../src/ecosystems/evm/features/swap/page/swap-onchain-submit-runtime';
+import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/modes/quote-registry';
+import type { TradeExecutionContext } from '../../src/ecosystems/evm/features/swap/modes/execution';
 import { registerTradeMode } from '../../src/ecosystems/evm/features/swap/modes/register-trade-mode';
 import { SwapSubmitAction } from '../../src/ecosystems/evm/features/swap/components/submit/SwapSubmitAction';
 
@@ -180,6 +181,7 @@ function v2ChildQuote(key: string, preview: PreviewQuote): QuoteResult {
 
 function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitInput {
   const input: UseSwapSubmitInput = {
+    quoteActions: mockQuoteActions(),
     activeSwapMode: 'routefi',
     approvalMode: 'exact',
     batchGasSavingEnabled: false,
@@ -218,19 +220,14 @@ function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitI
     connectWallet: vi.fn(async () => wallet),
     onWalletChange: vi.fn(),
     triggerPostTxRefresh: vi.fn(),
-    setCurrentQuoteKey: vi.fn(),
+
     setEditedSide: vi.fn(),
     setError: vi.fn(),
-    setEstimatedQuoteActive: vi.fn(),
-    setExecutablePreviewKey: vi.fn(),
-    setFinalQuote: vi.fn(),
+
     setInternalModeKind: vi.fn(),
-    setLastInternalQuoteResult: vi.fn(),
+
     setPayAmount: vi.fn(),
-    setPreview: vi.fn(),
-    setPreviewKey: vi.fn(),
-    setQuoteRate: vi.fn(),
-    setQuoteResult: vi.fn(),
+
     setReceiveAmount: vi.fn(),
     setStatus: vi.fn(),
     ...overrides,
@@ -273,7 +270,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const finalQuote: FinalQuote = { finalQuoteId: 'external-final', needApprove: false, swapTx };
     const prepared = { ...swapTx, gas: '240000' };
     const tracking = { namespace: 'external:fixture', findPendingApproval: () => undefined, save: vi.fn(), remove: vi.fn() };
-    const submit = vi.fn((dependencies: Parameters<typeof runOnchainSubmitRuntime>[0]) => runOnchainSubmitRuntime({ ...dependencies, tracking }));
+    const submit = vi.fn((context: TradeExecutionContext) => context.execute({ tracking }));
     const source = registerTradeMode({ id: 'external:fixture', name: 'Fixture', priority: 1, supports: () => true, quote: vi.fn() },
       async () => ({ TradeButton: SwapSubmitAction, submit }));
     const registry = getSwapQuoteRegistry();
@@ -539,16 +536,15 @@ describe('swap submit runtime RouteFi fast path', () => {
       expectedAmountOut: '100',
     };
     const requestExecutableQuoteRefresh = vi.fn();
-    const setExecutablePreviewKey = vi.fn();
-    const setFinalQuote = vi.fn();
+    const invalidateExecution = vi.fn();
+    const prepareExecution = vi.fn();
     const setStatus = vi.fn();
     const input = buildInput({
       activeSwapMode: 'fourmeme',
       isPreviewFresh: true,
       preview,
       requestExecutableQuoteRefresh,
-      setExecutablePreviewKey,
-      setFinalQuote,
+      quoteActions: mockQuoteActions({ invalidateExecution, prepareExecution }),
       setStatus,
       status: 'approveReady',
       submitIntent: 'approve',
@@ -598,8 +594,8 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(refreshApprovedAllowanceFromTxMock).toHaveBeenCalledWith(expect.objectContaining({
       client: { id: 'wallet-public-client' },
     }));
-    expect(setFinalQuote).toHaveBeenLastCalledWith(approvedQuote);
-    expect(setExecutablePreviewKey).not.toHaveBeenCalled();
+    expect(prepareExecution).toHaveBeenLastCalledWith(approvedQuote);
+    expect(invalidateExecution).not.toHaveBeenCalled();
     expect(setStatus).toHaveBeenLastCalledWith('readyToSwap');
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
@@ -727,7 +723,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const requestExecutableQuoteRefresh = vi.fn();
     const setError = vi.fn();
-    const setExecutablePreviewKey = vi.fn();
+    const invalidateExecution = vi.fn();
     const setStatus = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
@@ -741,14 +737,14 @@ describe('swap submit runtime RouteFi fast path', () => {
       preview,
       requestExecutableQuoteRefresh,
       setError,
-      setExecutablePreviewKey,
+      quoteActions: mockQuoteActions({ invalidateExecution }),
       setStatus,
     }));
 
     expect(outcome).toBeUndefined();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
-    expect(setExecutablePreviewKey).not.toHaveBeenCalledWith('');
+    expect(invalidateExecution).not.toHaveBeenCalled();
     expect(setStatus).toHaveBeenLastCalledWith('error');
     expect(setError).toHaveBeenLastCalledWith(
       '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
@@ -762,7 +758,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const requestExecutableQuoteRefresh = vi.fn();
     const setError = vi.fn();
-    const setExecutablePreviewKey = vi.fn();
+    const invalidateExecution = vi.fn();
     const setStatus = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
@@ -776,13 +772,13 @@ describe('swap submit runtime RouteFi fast path', () => {
       requestExecutableQuoteRefresh,
       onchainQuoteRecoveryAttempt: 1,
       setError,
-      setExecutablePreviewKey,
+      quoteActions: mockQuoteActions({ invalidateExecution }),
       setStatus,
     }));
 
     expect(outcome).toBeUndefined();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
-    expect(setExecutablePreviewKey).not.toHaveBeenCalledWith('');
+    expect(invalidateExecution).not.toHaveBeenCalled();
     expect(setStatus).toHaveBeenLastCalledWith('error');
     expect(setError).toHaveBeenLastCalledWith(
       '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
@@ -843,7 +839,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     const finalQuote: FinalQuote = { finalQuoteId: 'onchain-fixed-route-quote-key', needApprove: false, swapTx };
     const requestExecutableQuoteRefresh = vi.fn();
     const setStatus = vi.fn();
-    const setExecutablePreviewKey = vi.fn();
+    const invalidateExecution = vi.fn();
     buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
     prepareRouteFiTransactionMock.mockRejectedValueOnce({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
@@ -859,11 +855,11 @@ describe('swap submit runtime RouteFi fast path', () => {
       preview,
       requestExecutableQuoteRefresh,
       setStatus,
-      setExecutablePreviewKey,
+      quoteActions: mockQuoteActions({ invalidateExecution }),
     }));
 
     expect(setStatus).toHaveBeenLastCalledWith('error');
-    expect(setExecutablePreviewKey).not.toHaveBeenCalledWith('');
+    expect(invalidateExecution).not.toHaveBeenCalled();
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
   });

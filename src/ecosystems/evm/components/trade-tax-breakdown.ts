@@ -1,6 +1,6 @@
 import type { TokenTaxPillsView, TaxBreakdownView, AutomaticTaxSource } from '../../../shared/components/swap/tax-view';
 import { validTaxBps, type TradeTaxEvidence } from '../domains/trading/tax-evidence';
-import type { DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
+import { resolveAccountTotalTaxBps, type DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
 
 export interface TokenGoPlusTaxView {
   buyTaxBps?: number;
@@ -22,7 +22,8 @@ export function resolveTotalTaxBps(input: {
   if (state?.status === 'blocked') return state.dynamicDeductionBps;
   const snapshot = state?.status === 'ready' ? state.snapshot
     : state?.status === 'pending' || state?.status === 'unavailable' ? state.lastKnownGood : undefined;
-  if (validTaxBps(snapshot?.dynamicDeductionBps)) return snapshot.dynamicDeductionBps;
+  const accountTaxBps = resolveAccountTotalTaxBps(snapshot, input.baseEvidence);
+  if (accountTaxBps !== undefined) return accountTaxBps;
   return input.baseEvidence?.source !== 'third-party' && validTaxBps(input.baseEvidence?.bps)
     ? input.baseEvidence.bps : undefined;
 }
@@ -32,13 +33,16 @@ export function resolveAutomaticTaxSource(input: {
   legacyAvailable?: boolean;
   accountOutput?: DynamicSlippageResolutionView;
   simulatorAvailable?: boolean;
+  internalAvailable?: boolean;
+  baseEvidence?: TradeTaxEvidence;
 }): AutomaticTaxSource {
   if (!input.autoActive) return 'manual';
   const accountOutput = input.accountOutput;
-  const hasAccountSnapshot = accountOutput?.status === 'ready'
-    || ((accountOutput?.status === 'pending' || accountOutput?.status === 'unavailable')
-      && Boolean(accountOutput.lastKnownGood));
+  const snapshot = accountOutput?.status === 'ready' ? accountOutput.snapshot
+    : accountOutput?.status === 'pending' || accountOutput?.status === 'unavailable' ? accountOutput.lastKnownGood : undefined;
+  const hasAccountSnapshot = resolveAccountTotalTaxBps(snapshot, input.baseEvidence) !== undefined;
   if (hasAccountSnapshot) return 'account-simulation';
+  if (input.internalAvailable) return 'internal';
   if (input.simulatorAvailable) return 'path-simulation';
   if (input.legacyAvailable) return 'third-party';
   return 'failed';

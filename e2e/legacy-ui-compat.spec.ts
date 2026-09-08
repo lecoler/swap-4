@@ -82,6 +82,11 @@ for (const viewport of [
     await expect(panel).toBeVisible();
     await expect(dialog.locator('[aria-pressed="true"]').first()).toBeVisible();
 
+    // 可见只代表入场动画已开始；动画中的面板仍被外层裁剪，不能当成最终布局测量。
+    await expect.poll(() => motionFrame.evaluate((element) => (
+      element.getAnimations().every((animation) => animation.playState === 'finished')
+    ))).toBe(true);
+
     const [panelBox, closeBox, closeIconBox] = await Promise.all([
       panel.boundingBox(),
       dialog.getByRole('button', { name: /关闭|Close/ }).boundingBox(),

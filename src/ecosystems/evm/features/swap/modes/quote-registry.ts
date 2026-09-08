@@ -1,6 +1,6 @@
-import { createDefaultQuoteSourceRegistry } from '../modes/default-quote-source-registry';
+import { createDefaultQuoteSourceRegistry } from './default-quote-source-registry';
 import type { QuoteSourceRegistry } from '../../../domains/quotes/quote-source-registry';
-import type { SwapQuoteSource } from '../modes/types';
+import type { SwapQuoteSource } from './types';
 
 let registry: QuoteSourceRegistry<SwapQuoteSource> | undefined;
 

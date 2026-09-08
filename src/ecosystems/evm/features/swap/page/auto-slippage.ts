@@ -1,7 +1,7 @@
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { resolveTradeSlippage, validTaxBps, type TradeTaxEvidence } from '../../../domains/trading/tax-evidence';
 import { readUserPreferences, setUserPreference } from '../../../../../shared/preferences/user-preferences';
-import type { DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
+import { resolveAccountTotalTaxBps, type DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
 
 export { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
 export const SWAP_WARNING_SLIPPAGE_BPS = 1000;
@@ -76,11 +76,12 @@ export function resolveEffectiveSlippage(input: {
       blocked: input.accountOutput.reason,
     };
   }
-  if (accountSnapshot && validTaxBps(accountSnapshot.dynamicDeductionBps)) {
+  const accountTotalTaxBps = resolveAccountTotalTaxBps(accountSnapshot, input.legacyAuto.evidence);
+  if (accountTotalTaxBps !== undefined) {
     const resolved = resolveTradeSlippage({
       enabled: true,
       manualBps: input.manualSlippageBps,
-      totalTax: { bps: accountSnapshot.dynamicDeductionBps, source: 'account-simulation' },
+      totalTax: { bps: accountTotalTaxBps, source: 'account-simulation' },
     });
     return {
       ...resolved,

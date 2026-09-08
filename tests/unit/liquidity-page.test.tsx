@@ -1330,6 +1330,61 @@ describe('LiquidityPage', () => {
     expect(screen.queryByText('协议价格刻度')).toBeNull();
   });
 
+  it('immediately blocks blank, negative and reversed V3 manual ranges while preserving valid presets and advanced ticks', async () => {
+    const buildAddLiquidityTx = vi.fn();
+    registerLiquidityAdapter('pancake-v3', async () => ({
+      dexType: 'pancake-v3',
+      getPool: vi.fn(async () => ({ status: 'exists' as const,
+        poolAddress: '0xbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb' as const,
+        token0: USDT_ADDRESS as `0x${string}`, token1: WBNB_ADDRESS as `0x${string}`, currentTick: -65000 })),
+      getUserPosition: vi.fn(), buildAddLiquidityTx, buildRemoveLiquidityTx: vi.fn(),
+    }));
+    render(<LiquidityPage chainId={56} wallet={{ account: '0x1111111111111111111111111111111111111111', chainId: 56,
+      walletId: 'metamask', provider: { request: vi.fn(async () => '0x3b9aca00') } } as never} />);
+    fireEvent.click(screen.getByRole('button', { name: 'DEX 类型' }));
+    fireEvent.click(await screen.findByRole('option', { name: 'PancakeSwap V3' }));
+    await selectBnbUsdtPair();
+    await openAddLiquidityTab();
+    await waitFor(() => expect(within(screen.getByRole('group', { name: '设置价格范围' })).getByRole('button', { name: '50%' }).classList.contains('active')).toBe(true));
+    fireEvent.click(screen.getByRole('button', { name: '全区间' }));
+    const amountInputs = document.querySelectorAll<HTMLInputElement>('.amount-input');
+    fireEvent.input(amountInputs[0], { target: { value: '0.001' } });
+    await waitFor(() => expect(Number(amountInputs[1].value)).toBeGreaterThan(0));
+    await waitFor(() => expect((screen.getByRole('button', { name: '添加流动性' }) as HTMLButtonElement).disabled).toBe(false));
+    fireEvent.click(screen.getByRole('button', { name: '手动设置' }));
+    const lower = screen.getByLabelText('最低价格') as HTMLInputElement;
+    const upper = screen.getByLabelText('最高价格') as HTMLInputElement;
+    const expectBlocked = () => {
+      expect((screen.getByRole('button', { name: '请输入有效的价格区间。' }) as HTMLButtonElement).disabled).toBe(true);
+      expect(screen.getByRole('alert').textContent).toBe('请输入有效的价格区间。');
+      expect(buildAddLiquidityTx).not.toHaveBeenCalled();
+    };
+    expect(lower.value).toBe('');
+    expectBlocked();
+    fireEvent.input(lower, { target: { value: '0.001' } });
+    fireEvent.input(upper, { target: { value: '0.002' } });
+    expect((screen.getByRole('button', { name: '添加流动性' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.input(lower, { target: { value: '' } });
+    expectBlocked();
+    expect(lower.getAttribute('aria-invalid')).toBe('true');
+    fireEvent.input(lower, { target: { value: '-1' } });
+    expectBlocked();
+    fireEvent.input(lower, { target: { value: '0.002' } });
+    fireEvent.input(upper, { target: { value: '0.001' } });
+    expectBlocked();
+    fireEvent.click(screen.getByText('协议价格刻度'));
+    fireEvent.input(screen.getByLabelText('最低刻度'), { target: { value: '-66000' } });
+    fireEvent.input(screen.getByLabelText('最高刻度'), { target: { value: '-64000' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((screen.getByRole('button', { name: '添加流动性' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.input(screen.getByLabelText('自定义百分比'), { target: { value: '100' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((screen.getByRole('button', { name: '添加流动性' }) as HTMLButtonElement).disabled).toBe(false);
+    fireEvent.click(screen.getByRole('button', { name: '全区间' }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect((screen.getByRole('button', { name: '添加流动性' }) as HTMLButtonElement).disabled).toBe(false);
+  });
+
   it('uses the compact simple add layout for V3 add liquidity only', async () => {
     registerLiquidityAdapter('pancake-v3', async () => ({
       dexType: 'pancake-v3',

@@ -1,3 +1,4 @@
+import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 import { cleanup, render } from '@testing-library/preact';
 import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
@@ -73,7 +74,7 @@ function Harness(props: {
     submitAttemptRef,
     pendingSwapRefreshRunKeyRef: props.pendingSwapRefreshRunKeyRef ?? pendingSwapRefreshRunKeyRef,
     readinessPrecheckKeyRef,
-    setQuotePollingActive: vi.fn(),
+    quoteActions: mockQuoteActions(),
     swapRefreshHandleRef: props.swapRefreshHandleRef ?? swapRefreshHandleRef,
   } as unknown as SwapRefreshEffectInput);
   return null;

@@ -1,3 +1,4 @@
+import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
@@ -113,6 +114,7 @@ describe('RouteFi swap quote refresh gate', () => {
     const clearTransientQuoteError = vi.fn();
     const setTransientQuoteError = vi.fn();
     const input = {
+      quoteActions: mockQuoteActions(),
       activeSwapMode: 'fourmeme',
       activePriceTokens: [],
       approvalMode: 'unlimited',
@@ -164,20 +166,14 @@ describe('RouteFi swap quote refresh gate', () => {
       clearTransientQuoteError,
       setTransientQuoteError,
       setQuoteBlockingMessage: vi.fn(),
-      setQuotePollingActive: vi.fn(),
-      setPreview: vi.fn(),
-      setQuoteResult: vi.fn(),
-      setLastInternalQuoteResult: vi.fn(),
+
       setInternalModeKind: vi.fn(),
-      setPreviewKey: vi.fn(),
-      setExecutablePreviewKey: vi.fn(),
+
       setStatus: vi.fn(),
-      setEstimatedQuoteActive: vi.fn(),
-      setQuoteRate: vi.fn(),
+
       setReceiveAmount: vi.fn(),
       setPayAmount: vi.fn(),
-      setCurrentQuoteKey: vi.fn(),
-      setFinalQuote: vi.fn(),
+
       setPayBalance: vi.fn(),
       setReceiveBalance: vi.fn(),
       setPriceRefreshKey: vi.fn(),
@@ -195,9 +191,9 @@ describe('RouteFi swap quote refresh gate', () => {
 
     expect(clearTransientQuoteError).toHaveBeenCalledTimes(2);
     expect(setTransientQuoteError).not.toHaveBeenCalled();
-    expect(input.setQuotePollingActive).not.toHaveBeenCalledWith(true);
-    expect(input.setPreview).toHaveBeenNthCalledWith(1, cachedPreview);
-    expect(input.setPreview).toHaveBeenNthCalledWith(2, preview);
+    expect(input.quoteActions.refreshing).not.toHaveBeenCalledWith(true);
+    expect(input.quoteActions.confirm).toHaveBeenNthCalledWith(1, expect.objectContaining({ preview: cachedPreview }));
+    expect(input.quoteActions.confirm).toHaveBeenNthCalledWith(2, expect.objectContaining({ preview }));
 
     vi.clearAllMocks();
     input.latestSwapStatusRef.current = 'previewLoading';
@@ -211,8 +207,7 @@ describe('RouteFi swap quote refresh gate', () => {
     expect(clearTransientQuoteError).toHaveBeenCalledOnce();
     expect(setTransientQuoteError).not.toHaveBeenCalled();
     expect(input.setStatus).not.toHaveBeenCalled();
-    expect(input.setExecutablePreviewKey).not.toHaveBeenCalled();
-    expect(input.setFinalQuote).not.toHaveBeenCalled();
+    expect(input.quoteActions.invalidateExecution).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
     requestQuoteFromRegistryMock.mockRejectedValueOnce(new Error('RPC request timed out'));
@@ -224,9 +219,8 @@ describe('RouteFi swap quote refresh gate', () => {
 
     expect(input.setStatus).toHaveBeenCalledWith('previewLoading');
     expect(input.setTransientQuoteError).toHaveBeenCalledOnce();
-    expect(input.setExecutablePreviewKey).toHaveBeenCalledWith('');
-    expect(input.setFinalQuote).toHaveBeenCalledWith(undefined);
-    expect(input.setQuotePollingActive).toHaveBeenCalledWith(true);
+    expect(input.quoteActions.invalidateExecution).toHaveBeenCalledOnce();
+    expect(input.quoteActions.refreshing).toHaveBeenCalledWith(true);
   });
 });
 

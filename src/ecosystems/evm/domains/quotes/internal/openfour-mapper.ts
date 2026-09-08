@@ -29,15 +29,6 @@ export interface OpenFourSnapshot {
   lastPrice: bigint;
 }
 
-export interface OpenFourEstimate {
-  curveQuote: bigint;
-  totalFee: bigint;
-  userPays: bigint;
-  userReceives: bigint;
-  tokenAmount: bigint;
-  executionPrice: bigint;
-}
-
 export function buildOpenFourCapabilityRevision(input: {
   chainId: number;
   match: InternalPoolMatch;
@@ -99,19 +90,6 @@ export function normalizeOpenFourSnapshot(value: unknown): OpenFourSnapshot | un
   };
 }
 
-export function normalizeOpenFourEstimate(value: unknown): OpenFourEstimate | undefined {
-  if (!value) return undefined;
-  return {
-    // TradeEstimate tuple index 来自 helper estimateBuy/estimateBuyByBudget/estimateSell ABI。
-    curveQuote: tupleValue<bigint>(value, 'curveQuote', 0) ?? 0n,
-    totalFee: tupleValue<bigint>(value, 'totalFee', 1) ?? 0n,
-    userPays: tupleValue<bigint>(value, 'userPays', 2) ?? 0n,
-    userReceives: tupleValue<bigint>(value, 'userReceives', 3) ?? 0n,
-    tokenAmount: tupleValue<bigint>(value, 'tokenAmount', 4) ?? 0n,
-    executionPrice: tupleValue<bigint>(value, 'executionPrice', 5) ?? 0n,
-  };
-}
-
 export function calculateOpenFourProgressRate(snapshot: OpenFourSnapshot | undefined): number {
   if (!snapshot || snapshot.initialTokenLiquidity <= 0n) return 0;
   const sold = snapshot.initialTokenLiquidity > snapshot.currentTokenLiquidity
@@ -119,14 +97,4 @@ export function calculateOpenFourProgressRate(snapshot: OpenFourSnapshot | undef
     : 0n;
   const basisPoints = Number((sold * 10000n) / snapshot.initialTokenLiquidity);
   return Math.max(0, Math.min(100, basisPoints / 100));
-}
-
-export function calculateOpenFourEstimateFeeRate(estimate: OpenFourEstimate | undefined): string | undefined {
-  if (!estimate || estimate.totalFee <= 0n || estimate.curveQuote <= 0n) return undefined;
-  const basisPoints = Number((estimate.totalFee * 10000n) / estimate.curveQuote);
-  return trimPercent(basisPoints / 100);
-}
-
-function trimPercent(value: number): string {
-  return value.toFixed(4).replace(/0+$/, '').replace(/\.$/, '');
 }

@@ -12,7 +12,7 @@ describe('Shared tax breakdown view model', () => {
       autoActive: true,
       accountOutput: {
         status: 'ready',
-        snapshot: { identity: 'account', marketBufferBps: 100, accountAutoSlippageBps: 801 },
+        snapshot: { identity: 'account', dynamicDeductionBps: 701, marketBufferBps: 100, accountAutoSlippageBps: 801 },
       },
       simulatorAvailable: true,
       legacyAvailable: true,

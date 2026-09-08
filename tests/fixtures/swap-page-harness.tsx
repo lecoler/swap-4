@@ -34,6 +34,7 @@ import { buildUnifiedV7FinalQuote } from '../../src/ecosystems/evm/domains/unifi
 import { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } from '../../src/ecosystems/evm/domains/wallet/balances';
 import {
   clearSwapAllowanceSnapshots,
+  getSwapAllowanceSnapshot,
   writeSwapAllowanceSnapshot,
 } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
 import { clearTokenBalanceCache } from '../../src/ecosystems/evm/domains/wallet/token-balances';
@@ -607,9 +608,12 @@ export function mockNativeWrapFinalQuote(finalQuote: FinalQuote = defaultFinalQu
 
 export function mockInternalFinalQuote(finalQuote: FinalQuote = defaultFinalQuote): void {
   vi.mocked(buildUnifiedV7FinalQuote).mockImplementation(async (options) => {
-    writeSwapAllowanceSnapshot({ chainId: options.chainId, account: options.account,
-      token: options.inputToken.address, spender: BSC_UNIFIED_V7_PROFILE.executor,
-      allowance: finalQuote.needApprove ? 0n : 2n ** 255n });
+    const context = { chainId: options.chainId, account: options.account,
+      token: options.inputToken.address, spender: BSC_UNIFIED_V7_PROFILE.executor };
+    const allowance = finalQuote.needApprove ? 0n : 2n ** 255n;
+    const snapshot = getSwapAllowanceSnapshot(context);
+    // 生产预检会复用 ready snapshot；重复构造不能虚构一次 allowance 修订。
+    if (snapshot.status !== 'ready' || snapshot.allowance !== allowance) writeSwapAllowanceSnapshot({ ...context, allowance });
     return finalQuote;
   });
 }

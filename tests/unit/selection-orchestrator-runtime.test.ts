@@ -174,6 +174,19 @@ describe('selection orchestrator runtime', () => {
     }));
   });
 
+  it('does not finish a dirty balance read or erase a value when selection returns a partial result', async () => {
+    const input = createRuntimeInput({ current: '' });
+    input.balanceDirtyKey = 'current-pair';
+    runtimeMocks.runSelection.mockResolvedValue({
+      mode: 'unified', balances: { [`56:${bnb.address}`]: { raw: 0n, formatted: '0' } },
+      poolKinds: {},
+    });
+    await runSelectionOrchestratorRuntime(input);
+    expect(input.setPayBalance).toHaveBeenCalledWith('0');
+    expect(input.setReceiveBalance).not.toHaveBeenCalled();
+    expect(input.balanceDirtyKeyRef.current).toBe('');
+  });
+
   it('signals V2 selection completion so an existing amount can be requoted', async () => {
     runtimeMocks.runSelection.mockResolvedValue({
       mode: 'evm-v2-child',

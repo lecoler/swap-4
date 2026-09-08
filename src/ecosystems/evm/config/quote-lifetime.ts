@@ -12,7 +12,7 @@ export const SWAP_REFRESH_POLICY = {
 
 export function getSwapRefreshIntervalMs(
   chainId: number,
-  task: 'quote' | 'price' | 'dynamicTax' | 'allowance' | 'handlerTaxRetry',
+  task: 'quote' | 'price' | 'dynamicTax' | 'allowance' | 'handlerTaxRetry' | 'internalDetails',
 ): number {
   if (task === 'dynamicTax') {
     const policy = SWAP_REFRESH_POLICY.dynamicTax;
