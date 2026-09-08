@@ -1,8 +1,7 @@
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
-import { clampSlippageBps } from '../../../../../shared/settings/slippage';
+import { resolveTradeSlippage, validTaxBps, type TradeTaxEvidence } from '../../../domains/trading/tax-evidence';
 import { readUserPreferences, setUserPreference } from '../../../../../shared/preferences/user-preferences';
-import type { DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
-import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
+import { resolveAccountTotalTaxBps, type DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
 
 export { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
 export const SWAP_WARNING_SLIPPAGE_BPS = 1000;
@@ -11,13 +10,6 @@ type AutoSlippageStorage = Pick<Storage, 'getItem' | 'setItem'>;
 
 function resolveStorage(storage?: AutoSlippageStorage): AutoSlippageStorage | undefined {
   return storage ?? (typeof window !== 'undefined' ? window.localStorage : undefined);
-}
-
-function parseTaxRateTextBps(value: string | undefined): number | undefined {
-  if (!value) return undefined;
-  const numeric = Number(value.replace('%', ''));
-  if (!Number.isFinite(numeric)) return undefined;
-  return Math.max(0, Math.round(numeric * 100));
 }
 
 export function getStoredAutoSlippageEnabled(storage?: Pick<Storage, 'getItem'>): boolean {
@@ -33,12 +25,15 @@ export function storeAutoSlippageEnabled(enabled: boolean, storage?: AutoSlippag
 export interface AutoSlippageState {
   slippageBps: number;
   available: boolean;
+  evidence?: TradeTaxEvidence;
+  blocked?: 'zero-output' | 'slippage-too-high';
 }
 
 export type EffectiveSlippageSource =
   | 'account-simulation'
   | 'legacy-auto'
   | 'manual-fallback'
+  | 'blocked'
   | 'manual';
 
 export interface EffectiveSlippageResolution {
@@ -46,6 +41,8 @@ export interface EffectiveSlippageResolution {
   source: EffectiveSlippageSource;
   autoPreferenceEnabled: boolean;
   accountSimulationVerified: boolean;
+  evidence?: TradeTaxEvidence;
+  blocked?: 'zero-output' | 'slippage-too-high';
 }
 
 export function resolveDynamicSlippageSnapshot(resolution: DynamicSlippageResolutionView) {
@@ -70,9 +67,24 @@ export function resolveEffectiveSlippage(input: {
     };
   }
   const accountSnapshot = resolveDynamicSlippageSnapshot(input.accountOutput);
-  if (accountSnapshot) {
+  if (input.accountOutput.status === 'blocked') {
     return {
-      slippageBps: accountSnapshot.accountAutoSlippageBps,
+      slippageBps: input.accountOutput.accountAutoSlippageBps ?? input.manualSlippageBps,
+      source: 'blocked',
+      autoPreferenceEnabled: true,
+      accountSimulationVerified: false,
+      blocked: input.accountOutput.reason,
+    };
+  }
+  const accountTotalTaxBps = resolveAccountTotalTaxBps(accountSnapshot, input.legacyAuto.evidence);
+  if (accountTotalTaxBps !== undefined) {
+    const resolved = resolveTradeSlippage({
+      enabled: true,
+      manualBps: input.manualSlippageBps,
+      totalTax: { bps: accountTotalTaxBps, source: 'account-simulation' },
+    });
+    return {
+      ...resolved,
       source: 'account-simulation',
       autoPreferenceEnabled: true,
       accountSimulationVerified: input.accountOutput.status === 'ready',
@@ -81,6 +93,8 @@ export function resolveEffectiveSlippage(input: {
   if (input.legacyAuto.available) {
     return {
       slippageBps: input.legacyAuto.slippageBps,
+      evidence: input.legacyAuto.evidence,
+      blocked: input.legacyAuto.blocked,
       source: 'legacy-auto',
       autoPreferenceEnabled: true,
       accountSimulationVerified: false,
@@ -105,23 +119,27 @@ export function resolveAutoSlippageState(input: {
   fallbackBps: number;
   currentHandlerTaxDetails?: HandlerTaxResult | null;
   thirdPartyTaxBps?: number;
-  internalTaxRateText?: string;
+  internalTaxBps?: number;
 }): AutoSlippageState {
   const handlerTaxBps = input.currentHandlerTaxDetails?.freshness === 'stale'
     ? undefined
     : input.currentHandlerTaxDetails?.buyTaxBps ?? undefined;
-  const internalTaxBps = handlerTaxBps === undefined && input.thirdPartyTaxBps === undefined
-    ? parseTaxRateTextBps(input.internalTaxRateText)
-    : undefined;
-  const taxBps = handlerTaxBps ?? input.thirdPartyTaxBps ?? internalTaxBps;
-
-  if (taxBps === undefined) {
-    return { slippageBps: input.fallbackBps, available: false };
-  }
-
+  const totalTax = validTaxBps(handlerTaxBps)
+    ? { bps: handlerTaxBps, source: 'path-simulation' as const }
+    : validTaxBps(input.internalTaxBps)
+      ? { bps: input.internalTaxBps, source: 'internal' as const }
+      : undefined;
+  const result = resolveTradeSlippage({
+    enabled: true,
+    manualBps: input.fallbackBps,
+    totalTax,
+    thirdPartyTaxBps: input.thirdPartyTaxBps,
+  });
   return {
-    slippageBps: clampSlippageBps(taxBps + AUTO_SLIPPAGE_EXTRA_BPS),
-    available: true,
+    slippageBps: result.slippageBps,
+    available: Boolean(result.evidence),
+    ...(result.evidence ? { evidence: result.evidence } : {}),
+    ...(result.blocked ? { blocked: result.blocked } : {}),
   };
 }
 
@@ -129,12 +147,12 @@ export function resolveAutoSlippageBps(input: {
   fallbackBps: number;
   handlerTaxDetails?: HandlerTaxResult | null;
   thirdPartyTaxBps?: number;
-  internalTaxRateText?: string;
+  internalTaxBps?: number;
 }): number {
   return resolveAutoSlippageState({
     fallbackBps: input.fallbackBps,
     currentHandlerTaxDetails: input.handlerTaxDetails,
     thirdPartyTaxBps: input.thirdPartyTaxBps,
-    internalTaxRateText: input.internalTaxRateText,
+    internalTaxBps: input.internalTaxBps,
   }).slippageBps;
 }

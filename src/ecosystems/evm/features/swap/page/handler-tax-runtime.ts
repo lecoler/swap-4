@@ -7,7 +7,7 @@ import {
   unavailableHandlerTaxResult,
 } from '../../../domains/handler/handler-tax-rules';
 import { simulateHandlerTokenTaxes } from '../../../domains/handler/handler-tax';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import type { HandlerPreparedTaxRoutes } from '../../../domains/handler/handler-types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import { isUnifiedV7RawQuote, type UnifiedV7RawQuote } from '../../../domains/unified/core/types';

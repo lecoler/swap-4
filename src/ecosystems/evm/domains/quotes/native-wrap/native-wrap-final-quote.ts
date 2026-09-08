@@ -1,6 +1,6 @@
 import { encodeFunctionData } from 'viem';
 import { t } from '../../../../../shared/i18n';
-import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
+import type { FinalQuote, Token, TxPayload } from '../../trading/types';
 import { getNativeWrapPair } from '../../tokens/wrapped-native';
 
 export const WETH9_ABI = [

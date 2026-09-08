@@ -2,7 +2,7 @@ import { t } from '../../../../../../shared/i18n';
 import { buildHandlerDetectPoolTypesReadItem } from '../../../../domains/handler/handler-pool-types';
 import type { HandlerPoolKind } from '../../../../domains/handler/handler-types';
 import type { executeAggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
-import type { Token } from '../../../../domains/routefi/types';
+import type { Token } from '../../../../domains/trading/types';
 import { isCommonToken } from '../../../../domains/tokens/common-tokens';
 import { consumeCustomTokenImportPoolKind } from '../../../../domains/tokens/custom-token-import-pool-kind-cache';
 import { tokenKey } from '../../../../domains/tokens/token-selector-model';

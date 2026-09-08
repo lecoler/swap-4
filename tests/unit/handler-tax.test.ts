@@ -23,7 +23,7 @@ import {
   HANDLER_TAX_MIN_OUT,
   HANDLER_TAX_TRANSFER_PROBE_ADDRESS,
 } from '../../src/ecosystems/evm/domains/handler/handler-config';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { HandlerPreparedTaxRoutes } from '../../src/ecosystems/evm/domains/handler/handler-types';
 
 const bnb: Token = {

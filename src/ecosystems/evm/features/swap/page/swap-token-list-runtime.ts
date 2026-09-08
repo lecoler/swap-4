@@ -1,5 +1,5 @@
 import { loadCachedTokenList, refreshTokenList } from '../../../domains/tokens/load-token-list';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { mergeRegisteredInternalListingTokens } from '../../../domains/tokens/internal-listing-token';
 
 export async function loadSwapTokenList(chainId: number): Promise<Token[]> {

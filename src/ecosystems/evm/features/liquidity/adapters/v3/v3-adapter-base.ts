@@ -1,9 +1,11 @@
+import { applySlippage, percentOf } from '../../math/integer';
+import { isUsableV3TickRange } from '../../math/v3-range';
 import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
 import { createInternalPublicClient } from '../../../../domains/quotes/internal/internal-public-client';
 import { executeAggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
 import type { ReadMulticallClient } from '../../../../domains/rpc/read-multicall';
-import type { Token } from '../../../../domains/routefi/types';
+import type { Token } from '../../../../domains/trading/types';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { getAmountsForLiquidity, getBurnAmountsWithSlippage, getFullRangeTicks } from '../../math/ticks';
 import type {
@@ -34,7 +36,6 @@ import {
 } from './v3-read-plan';
 
 const DEFAULT_DEADLINE_SECONDS = 20 * 60;
-const BASIS_POINTS = 10000n;
 const MAX_UINT128 = (1n << 128n) - 1n;
 const MAX_V3_POSITION_SCAN = 50;
 
@@ -69,16 +70,6 @@ function normalizeAddress(address: string): `0x${string}` {
 
 function isNativeToken(token: Token): boolean {
   return token.address.toLowerCase() === ZERO_ADDRESS;
-}
-
-function applySlippage(amount: bigint, slippageBps: number): bigint {
-  const safeBps = BigInt(Math.max(0, Math.min(10000, Math.floor(slippageBps))));
-  return (amount * (BASIS_POINTS - safeBps)) / BASIS_POINTS;
-}
-
-function percentOf(amount: bigint, percentBps: number): bigint {
-  const safeBps = BigInt(Math.max(0, Math.min(10000, Math.floor(percentBps))));
-  return (amount * safeBps) / BASIS_POINTS;
 }
 
 function deadline(now: () => number): bigint {
@@ -510,6 +501,9 @@ export class V3LiquidityAdapter implements LiquidityAdapter {
     }
     if (tickLower % tickSpacing !== 0 || tickUpper % tickSpacing !== 0) {
       throw new Error(`${this.config.dexType} tick range must align with tick spacing`);
+    }
+    if (!isUsableV3TickRange(tickLower, tickUpper, tickSpacing)) {
+      throw new Error(`${this.config.dexType} invalid tick range`);
     }
   }
 

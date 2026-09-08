@@ -1,12 +1,11 @@
-import '../fixtures/legacy-evm-engine';
 import { decodeFunctionData } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
-import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
-import { ROUTEFI_ONLY_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/routefi-only-selection-capability';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
+import { BSC_POOL_CLASSIFIER_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
 import { BSC_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/bsc-selection-capability';
+import { ROUTEFI_ONLY_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/routefi-only-selection-capability';
 import { buildSelectionReadPlan } from '../../src/ecosystems/evm/features/swap/orchestration/selection-read-items';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
 
 function token(symbol: string, address: string, overrides: Partial<Token> = {}): Token {
   return {
@@ -49,8 +48,8 @@ describe('selection read items', () => {
     expect(selection.poolPlan.defaultPoolKinds[usdt.address.toLowerCase()]).toBe('routefi');
     const detect = selection.plan.items.find((item) => item.id === 'handler.detectTokenPoolTypes');
     expect(detect).toBeTruthy();
-    const decoded = decodeFunctionData({ abi: handlerDetectAbi, data: detect?.callData ?? '0x' });
-    expect(decoded.functionName).toBe('detectTokenPoolTypes');
+    const decoded = decodeFunctionData({ abi: BSC_POOL_CLASSIFIER_V1_ABI, data: detect?.callData ?? '0x' });
+    expect(decoded.functionName).toBe('classifyTokens');
     expect((decoded.args[0] as readonly string[]).map((address: string) => address.toLowerCase())).toEqual([meme.address.toLowerCase()]);
   });
 

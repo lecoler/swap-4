@@ -1,4 +1,4 @@
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { LOCAL_STORAGE_KEYS } from '../../../../shared/storage/local-storage-keys';
 import {
   writeLocalStorageValue,

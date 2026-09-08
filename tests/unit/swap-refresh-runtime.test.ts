@@ -1,13 +1,13 @@
+import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import {
   canRefreshSwapQuote,
   runSwapPriceRefreshRuntime,
   runSwapRefreshRuntime,
   shouldShowSwapQuoteRefreshLoading,
-  shouldUseLegacyInternalAggregate,
 } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
-import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const getTokenPricesMock = vi.hoisted(() => vi.fn());
@@ -65,21 +65,6 @@ describe('RouteFi swap quote refresh gate', () => {
     expect(canRefreshSwapQuote(buildInput({ estimatedQuoteActive: true }))).toBe(false);
   });
 
-  it('uses the Unified quote source instead of the legacy internal aggregator on BSC Unified', () => {
-    const internalInput = {
-      activeSwapMode: 'fourmeme' as const,
-      chainId: 56,
-      currentQuoteKey: 'internal-key',
-      hasActiveAmount: true,
-      internalModeInitKey: 'internal-init',
-      internalModeInitState: { key: 'internal-init' },
-      pollingQuoteContext: {},
-    } as unknown as Parameters<typeof shouldUseLegacyInternalAggregate>[0];
-
-    expect(shouldUseLegacyInternalAggregate(internalInput, true)).toBe(false);
-    expect(shouldUseLegacyInternalAggregate(internalInput, false)).toBe(true);
-  });
-
   it('keeps periodic refresh silent while the current quote remains executable', () => {
     expect(shouldShowSwapQuoteRefreshLoading({ isPreviewFresh: true, previewKey: 'quote-key' }, 'quote-key'))
       .toBe(false);
@@ -129,6 +114,7 @@ describe('RouteFi swap quote refresh gate', () => {
     const clearTransientQuoteError = vi.fn();
     const setTransientQuoteError = vi.fn();
     const input = {
+      quoteActions: mockQuoteActions(),
       activeSwapMode: 'fourmeme',
       activePriceTokens: [],
       approvalMode: 'unlimited',
@@ -180,20 +166,14 @@ describe('RouteFi swap quote refresh gate', () => {
       clearTransientQuoteError,
       setTransientQuoteError,
       setQuoteBlockingMessage: vi.fn(),
-      setQuotePollingActive: vi.fn(),
-      setPreview: vi.fn(),
-      setQuoteResult: vi.fn(),
-      setLastInternalQuoteResult: vi.fn(),
+
       setInternalModeKind: vi.fn(),
-      setPreviewKey: vi.fn(),
-      setExecutablePreviewKey: vi.fn(),
+
       setStatus: vi.fn(),
-      setEstimatedQuoteActive: vi.fn(),
-      setQuoteRate: vi.fn(),
+
       setReceiveAmount: vi.fn(),
       setPayAmount: vi.fn(),
-      setCurrentQuoteKey: vi.fn(),
-      setFinalQuote: vi.fn(),
+
       setPayBalance: vi.fn(),
       setReceiveBalance: vi.fn(),
       setPriceRefreshKey: vi.fn(),
@@ -211,9 +191,9 @@ describe('RouteFi swap quote refresh gate', () => {
 
     expect(clearTransientQuoteError).toHaveBeenCalledTimes(2);
     expect(setTransientQuoteError).not.toHaveBeenCalled();
-    expect(input.setQuotePollingActive).not.toHaveBeenCalledWith(true);
-    expect(input.setPreview).toHaveBeenNthCalledWith(1, cachedPreview);
-    expect(input.setPreview).toHaveBeenNthCalledWith(2, preview);
+    expect(input.quoteActions.refreshing).not.toHaveBeenCalledWith(true);
+    expect(input.quoteActions.confirm).toHaveBeenNthCalledWith(1, expect.objectContaining({ preview: cachedPreview }));
+    expect(input.quoteActions.confirm).toHaveBeenNthCalledWith(2, expect.objectContaining({ preview }));
 
     vi.clearAllMocks();
     input.latestSwapStatusRef.current = 'previewLoading';
@@ -227,8 +207,7 @@ describe('RouteFi swap quote refresh gate', () => {
     expect(clearTransientQuoteError).toHaveBeenCalledOnce();
     expect(setTransientQuoteError).not.toHaveBeenCalled();
     expect(input.setStatus).not.toHaveBeenCalled();
-    expect(input.setExecutablePreviewKey).not.toHaveBeenCalled();
-    expect(input.setFinalQuote).not.toHaveBeenCalled();
+    expect(input.quoteActions.invalidateExecution).not.toHaveBeenCalled();
 
     vi.clearAllMocks();
     requestQuoteFromRegistryMock.mockRejectedValueOnce(new Error('RPC request timed out'));
@@ -240,9 +219,8 @@ describe('RouteFi swap quote refresh gate', () => {
 
     expect(input.setStatus).toHaveBeenCalledWith('previewLoading');
     expect(input.setTransientQuoteError).toHaveBeenCalledOnce();
-    expect(input.setExecutablePreviewKey).toHaveBeenCalledWith('');
-    expect(input.setFinalQuote).toHaveBeenCalledWith(undefined);
-    expect(input.setQuotePollingActive).toHaveBeenCalledWith(true);
+    expect(input.quoteActions.invalidateExecution).toHaveBeenCalledOnce();
+    expect(input.quoteActions.refreshing).toHaveBeenCalledWith(true);
   });
 });
 
@@ -268,6 +246,17 @@ describe('swap Handler price refresh', () => {
   beforeEach(() => {
     clearPriceCache();
     getTokenPricesMock.mockReset();
+  });
+
+  it('preserves the price object on unchanged polls and retains unrelated prices on change', async () => {
+    const input = buildPriceInput();
+    const key = token.address.toLowerCase();
+    const current = { [key]: 1.23, other: 4.56 };
+    getTokenPricesMock.mockResolvedValue({ [key]: 1.23 });
+    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
+    const updater = vi.mocked(input.setPrices).mock.calls[0][0] as (value: Record<string, number>) => Record<string, number>;
+    expect(updater(current)).toBe(current);
+    expect(updater({ [key]: 1, other: 4.56 })).toEqual(current);
   });
 
   it('does not repeat PriceLens requests while the UI price cache is fresh', async () => {
@@ -304,7 +293,7 @@ describe('swap Handler price refresh', () => {
     expect(getTokenPricesMock).toHaveBeenCalledOnce();
   });
 
-  it('reconciles a Unified pair as soon as its current route arrives even if independent prices are fresh', async () => {
+  it('retains fresh independent market prices when a different Unified trade route arrives', async () => {
     const tokenOut = {
       chainId: 56,
       address: '0x4444444444444444444444444444444444444444' as const,
@@ -335,13 +324,7 @@ describe('swap Handler price refresh', () => {
     await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
     await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
 
-    expect(getTokenPricesMock).toHaveBeenCalledOnce();
-    expect(getTokenPricesMock).toHaveBeenCalledWith(
-      56,
-      [token, tokenOut],
-      undefined,
-      { quoteResult: input.quoteResult },
-    );
-    expect(input.setPrices).toHaveBeenCalledOnce();
+    expect(getTokenPricesMock).not.toHaveBeenCalled();
+    expect(input.setPrices).not.toHaveBeenCalled();
   });
 });

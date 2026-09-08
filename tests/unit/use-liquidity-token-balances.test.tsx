@@ -2,7 +2,7 @@ import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { useLiquidityTokenBalances } from '../../src/ecosystems/evm/features/liquidity/use-liquidity-token-balances';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { tokenKey } from '../../src/ecosystems/evm/domains/tokens/token-selector-model';
 import type { loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 

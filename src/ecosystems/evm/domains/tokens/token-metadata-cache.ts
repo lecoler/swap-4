@@ -1,4 +1,4 @@
-import type { Address } from '../routefi/types';
+import type { Address } from '../trading/types';
 import { tokenMetadataKey } from '../../../../shared/storage/local-storage-evm-keys';
 import { writeLocalStorageValue } from '../../../../shared/storage/local-storage-cache-recovery';
 

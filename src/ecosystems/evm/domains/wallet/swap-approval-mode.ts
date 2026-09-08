@@ -1,7 +1,7 @@
 import { ZERO_ADDRESS } from '../../config/chains';
 import type { UserPreferences } from '../../../../shared/preferences/user-preferences';
 import { readUserPreferences, setUserPreference } from '../../../../shared/preferences/user-preferences';
-import type { Address } from '../routefi/types';
+import type { Address } from '../trading/types';
 import { MAX_UINT256_APPROVAL } from './approval';
 import {
   getErc20ApprovalStrategy,

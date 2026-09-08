@@ -1,16 +1,15 @@
-import '../fixtures/legacy-evm-engine';
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { resolveV2ExecutionSlippageBps } from '../../src/ecosystems/evm/domains/quotes/v2-child/v2-child-types';
-import {
-  resolveLocalSelectionContext,
-  resolveInternalMatchFromPoolKinds,
-  resolveSelectionMode,
-} from '../../src/ecosystems/evm/features/swap/orchestration/local-selection';
 import {
   buildV2ChildRouteCacheKey,
   type V2ChildRouteCacheContext,
 } from '../../src/ecosystems/evm/domains/quotes/cache/v2-child-route-cache';
+import { resolveV2ExecutionSlippageBps } from '../../src/ecosystems/evm/domains/quotes/v2-child/v2-child-types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
+import {
+  resolveInternalMatchFromPoolKinds,
+  resolveLocalSelectionContext,
+  resolveSelectionMode,
+} from '../../src/ecosystems/evm/features/swap/orchestration/local-selection';
 
 const common: Token = {
   chainId: 56,
@@ -91,7 +90,7 @@ describe('evm-v2-child routing', () => {
       tokenOut: child,
       poolKinds: {},
       v2RoutingEnabled: false,
-    })).toBe('routefi');
+    })).toBe('unified');
   });
 
   it('selects V2 for a direct configured base-to-child pair', () => {

@@ -22,7 +22,7 @@ describe('internal token tax', () => {
     });
     expect(buildInternalTaxDetails(rates, false).taxRateText).toBe('1');
     expect(buildInternalTaxDetails(rates, true).taxRateText).toBe('5');
-    expect(buildInternalTaxDetails(rates, false).autoSlippageTaxRateText).toBe('1');
+    expect(buildInternalTaxDetails(rates, false).autoSlippageTaxBps).toBe(100);
   });
 
   it('reads FourMeme token9 buy and sell percentage units as separate basis-point rates', () => {
@@ -57,7 +57,7 @@ describe('internal token tax', () => {
       sellRate: undefined,
     }), false)).toMatchObject({
       taxRateText: undefined,
-      autoSlippageTaxRateText: '0',
+      autoSlippageTaxBps: 0,
       buyTaxBps: 0,
       sellTaxBps: 0,
     });
@@ -84,15 +84,15 @@ describe('internal token tax', () => {
 
     expect(buildFlapTaxDetails(rates, false)).toMatchObject({
       taxRateText: '1',
-      autoSlippageTaxRateText: '0',
-      buyTaxBps: 100,
+      autoSlippageTaxBps: 0,
+      buyTaxBps: 0,
       sellTaxBps: 100,
       transferTaxBps: 0,
     });
     expect(buildFlapTaxDetails(rates, true)).toMatchObject({
       taxRateText: '1',
-      autoSlippageTaxRateText: '1',
-      buyTaxBps: 100,
+      autoSlippageTaxBps: 100,
+      buyTaxBps: 0,
       sellTaxBps: 100,
       transferTaxBps: 0,
     });
@@ -106,7 +106,7 @@ describe('internal token tax', () => {
     expect(rates).toEqual({ buyTaxBps: 0, sellTaxBps: 0, transferTaxBps: 0 });
     expect(buildInternalTaxDetails(rates, false)).toMatchObject({
       taxRateText: undefined,
-      autoSlippageTaxRateText: '0',
+      autoSlippageTaxBps: 0,
     });
   });
 
@@ -124,7 +124,7 @@ describe('internal token tax', () => {
     expect(rates).toEqual({ buyTaxBps: 0, sellTaxBps: 0, transferTaxBps: 0 });
     expect(buildInternalTaxDetails(rates, false)).toMatchObject({
       taxRateText: undefined,
-      autoSlippageTaxRateText: '0',
+      autoSlippageTaxBps: 0,
       buyTaxBps: 0,
       sellTaxBps: 0,
       transferTaxBps: 0,

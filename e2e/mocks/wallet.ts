@@ -8,6 +8,8 @@ interface InstallMockWalletOptions {
   mockRpc?: boolean;
   rejectSendTransaction?: boolean;
   chainId?: number;
+  connectChainId?: number;
+  rejectSwitchChain?: boolean;
 }
 
 export async function installMockWallet(page: Page, options: InstallMockWalletOptions = {}) {
@@ -18,11 +20,15 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
     useInlineRpcMock,
     rejectSendTransaction,
     rpcUrl,
+    connectChainId,
+    rejectSwitchChain,
   }: {
     walletChainIdHex: string;
     useInlineRpcMock: boolean;
     rejectSendTransaction: boolean;
     rpcUrl: string;
+    connectChainId?: number;
+    rejectSwitchChain: boolean;
   }) => {
     const account = '0x1111111111111111111111111111111111111111';
     const mockBalanceHex = '0x3635c9adc5dea00000';
@@ -64,7 +70,13 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
       chainId: walletChainIdHex,
       request: async ({ method, params }: { method: string; params?: unknown[] }) => {
         if (method === 'wallet_getPermissions') return [{ parentCapability: 'eth_accounts' }];
-        if (method === 'eth_requestAccounts') return [account];
+        if (method === 'eth_requestAccounts') {
+          if (connectChainId) {
+            walletChainIdHex = `0x${connectChainId.toString(16)}`;
+            provider.chainId = walletChainIdHex;
+          }
+          return [account];
+        }
         if (method === 'eth_accounts') return [account];
         if (method === 'eth_chainId') return walletChainIdHex;
         if (
@@ -85,7 +97,12 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
           if (params?.[0] && typeof params[0] === 'object') recordedTransactions.push(serializeTx(params[0] as Record<string, unknown>));
           return '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa';
         }
-        if (method === 'wallet_switchEthereumChain') return null;
+        if (method === 'wallet_switchEthereumChain') {
+          if (rejectSwitchChain) throw Object.assign(new Error('User rejected network switch'), { code: 4001 });
+          walletChainIdHex = (params?.[0] as { chainId: string }).chainId;
+          provider.chainId = walletChainIdHex;
+          return null;
+        }
         if (method === 'wallet_addEthereumChain') return null;
         return null;
       },
@@ -101,6 +118,8 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
     useInlineRpcMock: options.mockRpc !== false,
     rejectSendTransaction: options.rejectSendTransaction === true,
     rpcUrl: getPrimaryRpcHttpUrl(chainId),
+    connectChainId: options.connectChainId,
+    rejectSwitchChain: options.rejectSwitchChain === true,
   });
   if (options.mockRpc === false) return;
   const rpcUrls = getRpcHttpUrls(chainId);

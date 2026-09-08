@@ -10,7 +10,7 @@ import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { openFourInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-init-abi';
 import type { UnifiedExecutionPlan } from '../../src/ecosystems/evm/domains/unified/core/types';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const routeCacheMocks = vi.hoisted(() => ({
   get: vi.fn(),
@@ -39,18 +39,6 @@ const child: Token = {
   },
 };
 
-const hotIn: Token = {
-  chainId: 56,
-  address: '0xbe9D156892E55e7154BcD3cB0FEA677F9D3103E1',
-  symbol: 'SPCXB',
-  decimals: 18,
-};
-const hotOut: Token = {
-  chainId: 56,
-  address: '0x7138b48df7D98D7e3cc221BfE7192D0a178182D8',
-  symbol: 'SPYB',
-  decimals: 18,
-};
 const migratedOpenFour = '0x186c561DB134466a444A6aA75F9Ecb0b3d93FFFf' as const;
 
 const emptyRoute: UnifiedExecutionPlan['mainRoute'] = {
@@ -117,22 +105,6 @@ const emptyPlan: UnifiedExecutionPlan = {
   userAmountOutMin: 0n,
   planHash: zeroHash,
 };
-const pairRoute: UnifiedExecutionPlan['mainRoute'] = {
-  legs: [{
-    protocolType: 0,
-    venueKey: `0x${'66'.repeat(32)}`,
-    adapter: '0x6666666666666666666666666666666666666666',
-    tokenIn: hotIn.address,
-    tokenOut: hotOut.address,
-    pool: '0x7777777777777777777777777777777777777777',
-    fee: 25,
-    adapterData: '0x',
-    poolHops: 1,
-  }],
-  poolHopCount: 1,
-  routeHash: `0x${'77'.repeat(32)}`,
-};
-
 function encodedChildQuote(): `0x${string}` {
   return encodeFunctionResult({
     abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
@@ -156,43 +128,6 @@ function encodedChildPrice(): `0x${string}` {
       hasDiscoveredPlan: false,
       priceRouteReusable: true,
       discoveredPlan: emptyPlan,
-    }],
-  });
-}
-
-function encodedPairPrices(): `0x${string}` {
-  return encodeFunctionResult({
-    abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
-    functionName: 'getPairTokenPrices',
-    result: [[
-      {
-        status: 1,
-        source: 2,
-        priceUsdMantissa: 2n,
-        priceUsdExponent10: -3,
-        hasQuoteComparison: true,
-        quoteSpotDeviationBps: 10n,
-        routeOrigin: 2,
-        hasDiscoveredPlan: false,
-        priceRouteReusable: false,
-        discoveredPlan: emptyPlan,
-      },
-      {
-        status: 1,
-        source: 2,
-        priceUsdMantissa: 4n,
-        priceUsdExponent10: -3,
-        hasQuoteComparison: true,
-        quoteSpotDeviationBps: 10n,
-        routeOrigin: 2,
-        hasDiscoveredPlan: false,
-        priceRouteReusable: false,
-        discoveredPlan: emptyPlan,
-      },
-    ], {
-      applied: true,
-      anchorIndex: 0,
-      pairRateX18: 500_000_000_000_000_000n,
     }],
   });
 }
@@ -305,6 +240,7 @@ describe('BSC Unified child token price route', () => {
       routeHash: priceRoute.routeHash,
       origin: 'price-lens',
       lastUsedAt: Date.now(),
+      lastPriceBestDiscoveredAt: Date.now(),
     });
     rpcMocks.call.mockResolvedValueOnce({ data: encodedChildPrice() });
     const { getBscUnifiedTokenPrices } = await import(
@@ -326,7 +262,7 @@ describe('BSC Unified child token price route', () => {
   });
 });
 
-describe('BSC Unified pair-aware token prices', () => {
+describe('BSC Unified independent market price routes', () => {
   beforeEach(() => {
     vi.resetModules();
     routeCacheMocks.get.mockReset();
@@ -335,72 +271,66 @@ describe('BSC Unified pair-aware token prices', () => {
     routeCacheMocks.get.mockResolvedValue(undefined);
   });
 
-  it('passes the current A-to-B trade route to the pair-aware price entrypoint', async () => {
-    rpcMocks.call.mockResolvedValueOnce({ data: encodedPairPrices() });
-    const { getBscUnifiedTokenPrices } = await import(
-      '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-client',
-    );
-
-    await expect(getBscUnifiedTokenPrices({
-      tokens: [hotIn, hotOut],
-      pairRoute,
-    })).resolves.toEqual({
-      [hotIn.address.toLowerCase()]: 0.002,
-      [hotOut.address.toLowerCase()]: 0.004,
-    });
-
-    const decoded = decodeFunctionData({
-      abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
-      data: rpcMocks.call.mock.calls[0]?.[0].data,
-    });
-    expect(decoded.functionName).toBe('getPairTokenPrices');
-    expect(decoded.args[2]).toEqual(pairRoute);
+  const token: Token = {
+    chainId: 56,
+    address: '0x6Fea00cABafcc53Cf213241653539Fb592e58888',
+    symbol: '王者归来',
+    decimals: 18,
+  };
+  const marketPlan: UnifiedExecutionPlan = {
+    ...childPlan,
+    mainRoute: { ...priceRoute, legs: [{ ...priceRoute.legs[0]!, tokenOut: token.address }] },
+  };
+  const encodeMarketPrice = (discovered: boolean) => encodeFunctionResult({
+    abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
+    functionName: 'getTokenPrices',
+    result: [{
+      status: 1, source: 2, priceUsdMantissa: 545462632602658100n,
+      priceUsdExponent10: -18, hasQuoteComparison: false,
+      quoteSpotDeviationBps: 0n, routeOrigin: discovered ? 2 : 1,
+      hasDiscoveredPlan: discovered, priceRouteReusable: true,
+      discoveredPlan: discovered ? marketPlan : emptyPlan,
+    }],
   });
 
-  it('keeps the independent price entrypoint when the route endpoints do not match the token pair', async () => {
-    rpcMocks.call.mockResolvedValueOnce({ data: encodeFunctionResult({
-      abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
-      functionName: 'getTokenPrices',
-      result: [
-        {
-          status: 1,
-          source: 2,
-          priceUsdMantissa: 2n,
-          priceUsdExponent10: -3,
-          hasQuoteComparison: false,
-          quoteSpotDeviationBps: 0n,
-          routeOrigin: 2,
-          hasDiscoveredPlan: false,
-          priceRouteReusable: false,
-          discoveredPlan: emptyPlan,
-        },
-        {
-          status: 1,
-          source: 2,
-          priceUsdMantissa: 4n,
-          priceUsdExponent10: -3,
-          hasQuoteComparison: false,
-          quoteSpotDeviationBps: 0n,
-          routeOrigin: 2,
-          hasDiscoveredPlan: false,
-          priceRouteReusable: false,
-          discoveredPlan: emptyPlan,
-        },
-      ],
-    }) });
+  it('uses an independent price namespace even when a small trade has a different route', async () => {
+    routeCacheMocks.get.mockImplementation(async (identity) => identity.purpose === 'market-price'
+      ? undefined : { plan: marketPlan, origin: 'trade' });
+    rpcMocks.call.mockResolvedValue({ data: encodeMarketPrice(true) });
     const { getBscUnifiedTokenPrices } = await import(
       '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-client',
     );
-
-    await getBscUnifiedTokenPrices({
-      tokens: [hotOut, hotIn],
-      pairRoute,
+    await expect(getBscUnifiedTokenPrices({ tokens: [token] })).resolves.toEqual({
+      [token.address.toLowerCase()]: 0.5454626326026581,
     });
-
-    const decoded = decodeFunctionData({
-      abi: BSC_TOKEN_PRICE_LENS_V1_ABI,
-      data: rpcMocks.call.mock.calls[0]?.[0].data,
-    });
+    expect(routeCacheMocks.get).toHaveBeenCalledWith(expect.objectContaining({ purpose: 'market-price' }));
+    const decoded = decodeFunctionData({ abi: BSC_TOKEN_PRICE_LENS_V1_ABI, data: rpcMocks.call.mock.calls[0]![0].data });
     expect(decoded.functionName).toBe('getTokenPrices');
+    expect(decoded.args[1][0]!.cachedRoute).toEqual(emptyRoute);
+    expect(routeCacheMocks.set).toHaveBeenCalledWith(expect.objectContaining({
+      identity: expect.objectContaining({ purpose: 'market-price' }), plan: marketPlan,
+    }));
+    expect(routeCacheMocks.set).toHaveBeenCalledWith(expect.objectContaining({
+      identity: expect.not.objectContaining({ purpose: 'market-price' }), origin: 'price-lens',
+    }));
+  });
+
+  it.each([
+    ['fresh', 1000, 'price-lens', true],
+    ['expired', 31000, 'price-lens', false],
+    ['future timestamp', -1000, 'price-lens', false],
+    ['trade-owned', 1000, 'trade', false],
+  ] as const)('only reuses a fresh independently discovered route: %s', async (_, age, origin, reusable) => {
+    routeCacheMocks.get.mockResolvedValue({
+      plan: marketPlan, origin, lastPriceBestDiscoveredAt: Date.now() - age,
+    });
+    rpcMocks.call.mockResolvedValue({ data: encodeMarketPrice(!reusable) });
+    const { getBscUnifiedTokenPrices } = await import(
+      '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-client',
+    );
+    await getBscUnifiedTokenPrices({ tokens: [token] });
+    const decoded = decodeFunctionData({ abi: BSC_TOKEN_PRICE_LENS_V1_ABI, data: rpcMocks.call.mock.calls[0]![0].data });
+    expect(decoded.args[1][0]!.cachedRoute).toEqual(reusable ? marketPlan.mainRoute : emptyRoute);
+    if (reusable) expect(routeCacheMocks.set).not.toHaveBeenCalled();
   });
 });

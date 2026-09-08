@@ -16,15 +16,18 @@ import type {
 import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { UnifiedSinglePlanV7QuoteSource } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import { buildBscInternalAggregatorIntent } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-intent';
+import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
 
 const rpcCallMock = vi.hoisted(() => vi.fn());
+const detailsMock = vi.hoisted(() => vi.fn().mockResolvedValue(undefined));
 
 vi.mock('../../src/ecosystems/evm/domains/unified/core/rpc-client', () => ({
   createUnifiedQuoteRpcClient: () => ({ call: rpcCallMock }),
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-details', () => ({
-  loadBscInternalAggregatorDetails: vi.fn().mockResolvedValue(undefined),
+  loadBscInternalAggregatorDetails: detailsMock,
 }));
 
 const TOKEN_IN = '0x55d398326f99059fF775485246999027B3197955' as const;
@@ -128,6 +131,42 @@ describe('Unified V7 amount-change discovery', () => {
   afterEach(() => {
     clearUnifiedRouteCacheForTests();
     rpcCallMock.mockReset();
+    detailsMock.mockReset().mockResolvedValue(undefined);
+  });
+
+  it('returns internal quotes without starting or waiting for detail reads', async () => {
+    const request = context('2');
+    request.internalAggregatorIntent = buildBscInternalAggregatorIntent({
+      profile: BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE,
+      match: { kind: 'openfour', mainTokenAddress: TOKEN_OUT, raisedTokenAddress: TOKEN_IN, isSell: false },
+      inputToken: request.inputToken, outputToken: request.outputToken,
+      actualRaisedTokenAddress: TOKEN_IN, quoteSide: 'exactIn',
+      capabilityRevision: 'test', openFourAntiSniperEnabled: false,
+    });
+    const cachedPlan = plan(20n, '1');
+    await setUnifiedRouteCache({
+      identity: { ...identity(), mode: 'internal' }, plan: cachedPlan,
+      routeHash: cachedPlan.mainRoute.routeHash, origin: 'trade', lastUsedAt: Date.now(),
+      lastBestDiscoveryAmountKey: 'exactIn:1000000000000000000',
+    });
+    const completeQuotes: Array<() => void> = [];
+    rpcCallMock.mockImplementation(({ data }: { data: `0x${string}` }) => {
+      const { functionName } = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI, data });
+      return new Promise((resolve) => {
+        completeQuotes.push(() => resolve({ data: encodeFunctionResult({
+          abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI, functionName,
+          result: [true, cachedPlan, ZERO_HASH],
+        }) }));
+      });
+    });
+    const pending = new UnifiedSinglePlanV7QuoteSource().quote(request, { requestKey: 'parallel-internal' });
+    await vi.waitFor(() => {
+      expect(completeQuotes).toHaveLength(2);
+      expect(detailsMock).not.toHaveBeenCalled();
+    });
+    completeQuotes.forEach((complete) => complete());
+    await pending;
+    expect(detailsMock).not.toHaveBeenCalled();
   });
 
   it('publishes the current-amount cached route before immediately applying completed full discovery', async () => {

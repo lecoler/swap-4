@@ -13,7 +13,6 @@ import type {
 } from '../liquidity-transactions';
 import {
   isNativeToken,
-  parseTick,
   percentOf,
   toPercentBps,
   uniqueApprovalSymbols,
@@ -23,6 +22,7 @@ import type {
   LiquiditySubmittingAction,
   UseLiquidityActionHandlersInput,
 } from './use-liquidity-action-handlers';
+import { resolveV3Range } from '../math/v3-range';
 
 function liquidityTxTitle(action: LiquiditySubmittingAction): string {
   if (action === 'add') return t('Add Liquidity');
@@ -126,6 +126,16 @@ export async function submitLiquidityAction(
   };
 
   const submitAddLiquidity = async () => {
+    const assertValidCurrentRange = () => {
+      input.assertCurrentAddInput?.();
+      if (!input.canBuildClRangeAction || input.v3AddMode === 'increase') return undefined;
+      const range = input.v3RangeInput && resolveV3Range(input.v3RangeInput);
+      if (!range) throw new Error(t('Enter a valid price range.'));
+      return range;
+    };
+    const addGasSubmitOptions = (): SubmitLiquidityTxOptions => ({
+      ...currentGasSubmitOptions(), assertBeforeWalletRequest: assertValidCurrentRange,
+    });
     if (rejectBlockedGasPrice()) return;
     const tokenA = input.tokenA;
     const tokenB = input.tokenB;
@@ -144,9 +154,11 @@ export async function submitLiquidityAction(
     }
     const wallet = input.wallet;
     const buildCurrentAddLiquidityTx = async () => {
+      assertValidCurrentRange();
       const adapter = await loadLiquidityAdapter(dexType, input.chainId);
-      const tickLower = input.canBuildClRangeAction && input.v3AddMode !== 'increase' ? parseTick(input.tickLowerInput) : undefined;
-      const tickUpper = input.canBuildClRangeAction && input.v3AddMode !== 'increase' ? parseTick(input.tickUpperInput) : undefined;
+      const range = assertValidCurrentRange();
+      const tickLower = range?.tickLower;
+      const tickUpper = range?.tickUpper;
       let initialSqrtPriceX96: string | undefined;
       if (input.v3AddMode !== 'increase' && input.v3PoolNeedsInitialization) {
         if (!input.initialPriceTokens || !input.initialPriceInput.trim()) {
@@ -187,6 +199,7 @@ export async function submitLiquidityAction(
             initialSqrtPriceX96,
           });
       if (!tx) throw new Error(t('Liquidity management for this DEX is not connected yet.'));
+      assertValidCurrentRange();
       return tx;
     };
     const resolveCurrentAddReadiness = async () => {
@@ -203,12 +216,14 @@ export async function submitLiquidityAction(
     };
     if (input.pendingAddLiquidityApproval) {
       await runTrackedLiquiditySubmit('add', async ({ setError, setStatus, labels }) => {
-        const submitOptions = currentGasSubmitOptions();
+        assertValidCurrentRange();
+        const submitOptions = addGasSubmitOptions();
         const {
           submitLiquidityApprovalTxs,
           submitLiquidityTx,
         } = await import('../liquidity-transactions');
         const readiness = await resolveCurrentAddReadiness();
+        assertValidCurrentRange();
         if (readiness.balanceShortfalls.length) {
           setError(t('Insufficient balance'));
           void Promise.resolve(input.reloadBalances()).catch(() => undefined);
@@ -225,7 +240,9 @@ export async function submitLiquidityAction(
           }
           setStatus(labels.approvingTokens);
           await submitLiquidityApprovalTxs(wallet, readiness.approvalTxs, submitOptions);
+          assertValidCurrentRange();
           const remainingReadiness = await resolveCurrentAddReadiness();
+          assertValidCurrentRange();
           if (remainingReadiness.balanceShortfalls.length) {
             setError(t('Insufficient balance'));
             void Promise.resolve(input.reloadBalances()).catch(() => undefined);
@@ -256,13 +273,14 @@ export async function submitLiquidityAction(
       return;
     }
     await runTrackedLiquiditySubmit('add', async ({ setError, labels }) => {
-      const submitOptions = currentGasSubmitOptions();
+      const submitOptions = addGasSubmitOptions();
       const {
         resolveLiquidityGasOverrides,
         submitLiquidityTx,
       } = await import('../liquidity-transactions');
       const tx = await buildCurrentAddLiquidityTx();
       const readiness = await resolveCurrentAddReadiness();
+      assertValidCurrentRange();
       if (readiness.balanceShortfalls.length) {
         setError(t('Insufficient balance'));
         void Promise.resolve(input.reloadBalances()).catch(() => undefined);
@@ -270,17 +288,22 @@ export async function submitLiquidityAction(
       }
       if (readiness.approvalTxs.length) {
         const { submitAtomicBatchIfAvailable } = await import('../../../domains/wallet/tx-batch');
+        const batchSupported = input.batchGasSavingEnabled
+          && await (await import('../../../domains/wallet/wallet-capabilities-cache')).loadAtomicBatchSupport(wallet);
         const batchGasOverrides = input.batchGasSavingEnabled
           ? await resolveLiquidityGasOverrides(submitOptions)
           : submitOptions.gasOverrides;
+        assertValidCurrentRange();
         const batchResult = await submitAtomicBatchIfAvailable(wallet, [...readiness.approvalTxs, tx], {
-          allowBatch: input.batchGasSavingEnabled,
+          allowBatch: batchSupported,
+          skipSupportCheck: batchSupported,
           // 默认档在批量钱包请求前也即时刷新；固定档仍严格使用用户选择值。
           gasOverrides: batchGasOverrides,
         });
         if (batchResult.submitted) {
           return { hash: batchResult.txHash, status: labels.submitted };
         }
+        assertValidCurrentRange();
         input.setPendingAddLiquidityApproval({
           approvalTxs: readiness.approvalTxs,
           approvalSymbols: uniqueApprovalSymbols(readiness.approvals, tokenA, tokenB),

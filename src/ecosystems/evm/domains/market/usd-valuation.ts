@@ -1,4 +1,4 @@
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { unitsToDecimal } from '../../../../shared/amount';
 
 export interface ValuationInput {

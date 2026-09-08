@@ -63,17 +63,17 @@ describe('auto slippage', () => {
   });
 
   it('uses internal tax text plus 1% when Handler tax is absent', () => {
-    expect(resolveAutoSlippageBps({ fallbackBps: 50, internalTaxRateText: '2%' })).toBe(300);
+    expect(resolveAutoSlippageBps({ fallbackBps: 50, internalTaxBps: 200 })).toBe(300);
   });
 
   it('treats a confirmed zero internal tax as available auto slippage', () => {
     expect(resolveAutoSlippageState({
       fallbackBps: 50,
-      internalTaxRateText: '0',
-    })).toEqual({ slippageBps: AUTO_SLIPPAGE_EXTRA_BPS, available: true });
+      internalTaxBps: 0,
+    })).toMatchObject({ slippageBps: AUTO_SLIPPAGE_EXTRA_BPS, available: true });
   });
 
-  it('clamps auto slippage to max slippage', () => {
+  it('preserves excessive automatic slippage for submission blocking', () => {
     expect(
       resolveAutoSlippageBps({
         fallbackBps: 50,
@@ -86,7 +86,7 @@ describe('auto slippage', () => {
           statusBits: 7,
         },
       }),
-    ).toBe(8000);
+    ).toBe(9100);
   });
 
   it('stores only the auto mode flag', () => {
@@ -117,7 +117,7 @@ describe('auto slippage', () => {
         },
         thirdPartyTaxBps: 250,
       }),
-    ).toEqual({ slippageBps: 350, available: true });
+    ).toMatchObject({ evidence: { bps: 250, source: 'third-party' }, slippageBps: 350, available: true });
   });
 
   it('keeps auto slippage active when failed tax still contains a buy tax', () => {
@@ -133,7 +133,7 @@ describe('auto slippage', () => {
           statusBits: 1,
         },
       }),
-    ).toEqual({ slippageBps: 350, available: true });
+    ).toMatchObject({ evidence: { bps: 250, source: 'path-simulation' as const }, slippageBps: 350, available: true });
   });
 
   it('does not use stale Handler tax for auto slippage', () => {
@@ -151,7 +151,7 @@ describe('auto slippage', () => {
         },
         thirdPartyTaxBps: 100,
       }),
-    ).toEqual({ slippageBps: 200, available: true });
+    ).toMatchObject({ evidence: { bps: 100, source: 'third-party' }, slippageBps: 200, available: true });
   });
 
   it('reactivates auto slippage after unavailable tax recovers', () => {
@@ -178,23 +178,23 @@ describe('auto slippage', () => {
       },
     });
 
-    expect(unavailable).toEqual({ slippageBps: 500, available: false });
-    expect(recovered).toEqual({ slippageBps: 350, available: true });
+    expect(unavailable).toMatchObject({ slippageBps: 500, available: false });
+    expect(recovered).toMatchObject({ evidence: { bps: 250, source: 'path-simulation' as const }, slippageBps: 350, available: true });
   });
 
   it('reports auto slippage unavailable when no tax source exists', () => {
-    expect(resolveAutoSlippageState({ fallbackBps: 500 })).toEqual({ slippageBps: 500, available: false });
+    expect(resolveAutoSlippageState({ fallbackBps: 500 })).toMatchObject({ slippageBps: 500, available: false });
   });
 
   it('prefers account simulation, then legacy auto, then the stored manual fallback', () => {
-    const legacy = { slippageBps: 350, available: true };
+    const legacy = { evidence: { bps: 250, source: 'path-simulation' as const }, slippageBps: 350, available: true };
     expect(resolveEffectiveSlippage({
       autoSlippageEnabled: true,
       manualSlippageBps: 50,
       legacyAuto: legacy,
       accountOutput: {
         status: 'ready',
-        snapshot: { accountAutoSlippageBps: 1_201 } as never,
+        snapshot: { dynamicDeductionBps: 1101, accountAutoSlippageBps: 1_201 } as never,
       },
     })).toMatchObject({ slippageBps: 1_201, source: 'account-simulation' });
     expect(resolveEffectiveSlippage({
@@ -204,7 +204,7 @@ describe('auto slippage', () => {
       accountOutput: {
         status: 'pending',
         identity: 'x',
-        lastKnownGood: { accountAutoSlippageBps: 1_201 } as never,
+        lastKnownGood: { dynamicDeductionBps: 1101, accountAutoSlippageBps: 1_201 } as never,
       },
     })).toMatchObject({
       slippageBps: 1_201,
@@ -218,7 +218,7 @@ describe('auto slippage', () => {
       accountOutput: {
         status: 'unavailable',
         identity: 'x',
-        lastKnownGood: { accountAutoSlippageBps: 1_201 } as never,
+        lastKnownGood: { dynamicDeductionBps: 1101, accountAutoSlippageBps: 1_201 } as never,
       },
     })).toMatchObject({
       slippageBps: 1_201,
@@ -243,12 +243,12 @@ describe('auto slippage', () => {
     expect(resolveEffectiveSlippage({
       autoSlippageEnabled: false,
       manualSlippageBps: 300,
-      legacyAuto: { slippageBps: 600, available: true },
+      legacyAuto: { evidence: { bps: 500, source: 'path-simulation' as const }, slippageBps: 600, available: true },
       accountOutput: {
         status: 'ready',
-        snapshot: { accountAutoSlippageBps: 1_201 } as never,
+        snapshot: { dynamicDeductionBps: 1101, accountAutoSlippageBps: 1_201 } as never,
       },
-    })).toEqual({
+    })).toMatchObject({
       slippageBps: 300,
       source: 'manual',
       autoPreferenceEnabled: false,
@@ -257,13 +257,13 @@ describe('auto slippage', () => {
   });
 
   it('shows only the account-simulated tax above the existing tax slippage', () => {
-    const snapshot = {
+    const snapshot = { dynamicDeductionBps: 1101,
       accountAutoSlippageBps: 1_201,
       marketBufferBps: AUTO_SLIPPAGE_EXTRA_BPS,
     } as never;
 
     expect(resolveAdditionalTokenTaxBps({
-      legacyAuto: { slippageBps: 600, available: true },
+      legacyAuto: { evidence: { bps: 500, source: 'path-simulation' as const }, slippageBps: 600, available: true },
       accountOutput: { status: 'ready', snapshot },
     })).toBe(601);
     expect(resolveAdditionalTokenTaxBps({
@@ -271,13 +271,13 @@ describe('auto slippage', () => {
       accountOutput: { status: 'pending', identity: 'x', lastKnownGood: snapshot },
     })).toBe(1_101);
     expect(resolveAdditionalTokenTaxBps({
-      legacyAuto: { slippageBps: 1_500, available: true },
+      legacyAuto: { evidence: { bps: 1400, source: 'path-simulation' as const }, slippageBps: 1_500, available: true },
       accountOutput: { status: 'unavailable', identity: 'x', lastKnownGood: snapshot },
     })).toBe(0);
   });
 
   it('hides additional token tax until a successful read-only simulation exists', () => {
-    const legacyAuto = { slippageBps: 600, available: true };
+    const legacyAuto = { evidence: { bps: 500, source: 'path-simulation' as const }, slippageBps: 600, available: true };
     expect(resolveAdditionalTokenTaxBps({
       legacyAuto,
       accountOutput: { status: 'ineligible' },

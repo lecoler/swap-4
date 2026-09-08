@@ -1,0 +1,172 @@
+import '../fixtures/swap-page-harness';
+import { fireEvent, render, screen } from '@testing-library/preact';
+import { describe, expect, it, vi } from 'vitest';
+import { createQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-source-registry';
+import { requestQuoteFromRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-polling';
+import { submitSwapTx, submitApproveTx } from '../../src/ecosystems/evm/domains/wallet/transactions';
+import * as allowanceRuntime from '../../src/ecosystems/evm/domains/wallet/allowance';
+import { getSwapAllowanceSnapshot, writeSwapAllowanceSnapshot } from '../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot';
+import { buildErc20ApprovalTransaction } from '../../src/ecosystems/evm/domains/wallet/approval-transaction';
+import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
+import type { BuildTradeInput } from '../../src/ecosystems/evm/domains/trading/trade-adapter';
+import type { FinalQuote } from '../../src/ecosystems/evm/domains/trading/types';
+import { SwapSubmitAction } from '../../src/ecosystems/evm/features/swap/components/submit/SwapSubmitAction';
+import { createProtectionSession } from '../../src/ecosystems/evm/features/swap/modes/create-protection-session';
+import { registerTradeMode } from '../../src/ecosystems/evm/features/swap/modes/register-trade-mode';
+import { SwapPage } from '../../src/ecosystems/evm/features/swap/page/SwapPage';
+import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/modes/quote-registry';
+import { advanceTimersAndFlush, approvalMetadata, bnb, usdt, createFetchMock, flushDynamicImports, flushEffects, installSwapPageHarness, wallet } from '../fixtures/swap-page-harness';
+
+describe('external mode through the real swap page', () => {
+  installSwapPageHarness(56);
+
+  it.each(['native', 'erc20'] as const)('uses the real page, tax, slippage, authorization and wallet boundary for %s input', async (kind) => {
+    const target = '0x2222222222222222222222222222222222222222' as const;
+    let approved = kind === 'native';
+    vi.spyOn(allowanceRuntime, 'readErc20Allowance').mockImplementation(async () => approved ? 2n ** 255n : 0n);
+    if (kind === 'erc20') {
+      storeTokenSelection(56, usdt, bnb);
+      writeSwapAllowanceSnapshot({ chainId: 56, account: wallet.account, token: usdt.address, spender: target, allowance: 0n });
+    }
+    const buildFinalQuote = vi.fn(async (input: BuildTradeInput): Promise<FinalQuote> => {
+      if (kind === 'native') return { finalQuoteId: 'external-final', needApprove: false, swapTx: { to: target, data: '0x1234' } };
+      const snapshot = getSwapAllowanceSnapshot({ chainId: 56, account: wallet.account, token: usdt.address, spender: target });
+      const approval = approvalMetadata(usdt, target, approved ? [] : [{ kind: 'approve', amount: 2n ** 255n }]);
+      approval.snapshotRevision = snapshot.revision;
+      approval.requiredAmount = BigInt(input.quote.inputAmount ?? '0');
+      return {
+        finalQuoteId: 'external-final',
+        needApprove: !approved,
+        approval,
+        approveTx: approved ? undefined : buildErc20ApprovalTransaction(usdt.address, target, 2n ** 255n),
+        swapTx: { to: target, data: '0x1234' },
+      };
+    });
+    if (kind === 'erc20') vi.mocked(submitApproveTx).mockImplementationOnce(async () => {
+      approved = true;
+      return `0x${'1'.repeat(64)}`;
+    });
+    const simulate = vi.fn(async (request: { identity: string; }) => ({
+      status: 'ready' as const,
+      snapshot: {
+        identity: request.identity,
+        dynamicDeductionBps: 200,
+        marketBufferBps: 100,
+        accountAutoSlippageBps: 300,
+        expiresAt: Date.now() + 15_000,
+      },
+    }));
+    const source = registerTradeMode({
+      id: 'external:fixture',
+      name: 'External fixture',
+      priority: 1,
+      supports: () => true,
+      quote: vi.fn(async (context, options) => {
+        const inputAmount = (BigInt(context.payAmount || '1') * 10n ** 18n).toString();
+        const outputAmount = (BigInt(inputAmount) * 2n).toString();
+        return {
+          sourceId: 'external:fixture' as const,
+          requestKey: options.requestKey,
+          inputAmount,
+          outputAmount,
+          routeLabel: 'External route',
+          routeTokens: [context.inputToken.address, context.outputToken.address],
+          raw: { opaque: true },
+          presentation: {
+            market: 'ordinary' as const,
+            executionKind: 'onchain' as const,
+            revision: 'fixture',
+            approvalSpender: target,
+          },
+          preview: { previewQuoteId: options.requestKey, quoteSide: 'EXACT_INPUT' as const, expectedAmountOut: outputAmount },
+        };
+      }),
+      execution: { buildFinalQuote },
+    }, async () => ({
+      TradeButton: SwapSubmitAction,
+      protection: {
+        quoteUsesEffectiveSlippage: true,
+        executionKey: (quote) => quote.sourceId,
+        createSession: () => createProtectionSession({
+          request: (input) => input.quote && input.currentQuoteKey === input.executablePreviewKey
+            ? { identity: input.quote.requestKey } : undefined,
+          resolve: (request, state) => !request ? { status: 'ineligible' }
+            : state.status === 'ready' && state.snapshot.identity === request.identity ? state
+              : { status: 'pending', identity: request.identity },
+          resolutionKey: (value) => value.status === 'ready' ? value.snapshot.identity : value.status,
+          simulate,
+          retryMs: 1_000,
+        }),
+      },
+      submit: (context) => context.execute({
+        tracking: {
+          namespace: 'external:fixture', findPendingApproval: () => undefined, save: () => undefined, remove: () => undefined,
+        },
+      }),
+    }));
+    const quote = vi.spyOn(source, 'quote');
+    const registry = createQuoteSourceRegistry([() => source]);
+    vi.spyOn(getSwapQuoteRegistry(), 'get').mockImplementation(registry.get);
+    vi.spyOn(getSwapQuoteRegistry(), 'select').mockImplementation(registry.select.bind(registry));
+    const polling = await vi.importActual<typeof import('../../src/ecosystems/evm/domains/quotes/quote-polling')>(
+      '../../src/ecosystems/evm/domains/quotes/quote-polling',
+    );
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(polling.requestQuoteFromRegistry);
+    vi.stubGlobal('fetch', createFetchMock());
+    const critical = vi.fn();
+    const page = render(<SwapPage chainId={56} wallet={wallet} connectWallet={vi.fn()} onWalletChange={() => undefined} onQuoteCriticalWindowChange={critical} />);
+    await flushEffects();
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    const initialAction = kind === 'erc20' ? /授权 USDT/ : '交易';
+    for (let step = 0; step < 40 && (!screen.queryByText('3%')
+      || critical.mock.lastCall?.[0] !== false || !screen.queryByRole('button', { name: initialAction })); step++) {
+      await advanceTimersAndFlush(100);
+    }
+    expect(quote).toHaveBeenCalled();
+    expect(simulate).toHaveBeenCalled();
+    expect(critical).toHaveBeenLastCalledWith(false);
+    expect(screen.getByText('3%')).toBeTruthy();
+    if (kind === 'erc20') {
+      const approvalButton = screen.getByRole('button', { name: /授权 USDT/ });
+      expect(approvalButton.hasAttribute('disabled')).toBe(false);
+      fireEvent.click(approvalButton);
+      for (let step = 0;step < 40 && !screen.queryByRole('button', { name: '交易', exact: true });step++) {
+        await advanceTimersAndFlush(100);
+      }
+      expect(submitApproveTx).toHaveBeenCalledOnce();
+      expect(submitSwapTx).not.toHaveBeenCalled();
+    }
+    const button = screen.getByRole('button', { name: '交易' });
+    expect(button.hasAttribute('disabled')).toBe(false);
+    fireEvent.click(button);
+    await flushDynamicImports();
+    await advanceTimersAndFlush(500);
+    expect(buildFinalQuote).toHaveBeenCalled();
+    expect(submitSwapTx).toHaveBeenCalledOnce();
+    expect(vi.mocked(submitSwapTx).mock.calls[0][1].swapTx?.to).toBe(target);
+    if (kind === 'native') {
+      const normalQuote = quote.getMockImplementation()!;
+      let finishOld!: () => void;
+      const pending = new Promise<void>((resolve) => { finishOld = resolve; });
+      let started = false;
+      quote.mockImplementationOnce(async (...args) => {
+        started = true;
+        await pending;
+        return normalQuote(...args);
+      });
+      fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
+      for (let step = 0;step < 30 && !started;step++) await advanceTimersAndFlush(100);
+      expect(started).toBe(true);
+      page.rerender(<SwapPage chainId={56} wallet={{ ...wallet, account: target }} connectWallet={vi.fn()} onWalletChange={() => undefined} />);
+      fireEvent.input(screen.getByLabelText('支付'), { target: { value: '3' } });
+      for (let step = 0;step < 40 && (screen.getByLabelText('接收') as HTMLInputElement).value !== '6';step++) {
+        await advanceTimersAndFlush(100);
+      }
+      expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('6');
+      finishOld();
+      await advanceTimersAndFlush(200);
+      expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('6');
+      expect(submitSwapTx).toHaveBeenCalledOnce();
+    }
+  });
+});

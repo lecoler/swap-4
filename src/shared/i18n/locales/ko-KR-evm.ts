@@ -195,10 +195,4 @@ export const koKREvm: LocaleMessages = {
   "Execute trade with {{slippage}}% slippage": "{{slippage}}% 슬리피지로 거래 실행",
   "The simulated actual received amount is zero. This trade has been blocked.": "시뮬레이션된 실제 수령액이 0이어서 거래가 차단되었습니다.",
   "The required automatic slippage exceeds 80%. This trade has been blocked.": "필요한 자동 슬리피지가 80%를 초과하여 거래가 차단되었습니다.",
-  "Internal market aggregate · {{platform}}": "내부 시장 집계 · {{platform}}",
-  "No internal-market aggregation route is available for this token pair.": "이 토큰 쌍에 사용할 수 있는 내부 시장 집계 경로가 없습니다.",
-  "This OpenFour pool requires proof data and cannot use aggregation yet.": "이 OpenFour 풀은 proof 데이터가 필요하여 아직 집계 거래를 사용할 수 없습니다.",
-  "The internal-market aggregation configuration changed. Refresh and try again.": "내부 시장 집계 구성이 변경되었습니다. 새로 고친 후 다시 시도하세요.",
-  "The internal-market aggregation quote is unavailable. Switch to another pair and try again.": "내부 시장 집계 견적을 사용할 수 없습니다. 다른 페어로 전환한 후 다시 시도하세요.",
-  "{{reason}}, this route is currently unavailable. Switch to another pair and try again.": "{{reason}} 오류로 현재 이 경로를 실행할 수 없습니다. 다른 페어로 전환한 후 다시 시도하세요.",
 };

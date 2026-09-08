@@ -3,7 +3,7 @@ import { decodeUtf8, sha256Hex } from './digest';
 import {
   getDefaultStaticDataPersistentCache,
   persistStaticDataCache,
-  readStaticDataCacheWithLegacy,
+  readStaticDataCache,
   staticDataCacheActiveKeys,
   type StaticDataPersistentCache,
 } from './persistent-cache';
@@ -15,11 +15,9 @@ import type {
   StaticResourceEntry,
 } from './types';
 import { resolveStaticDataUrl } from './url';
-import { LOCAL_STORAGE_KEYS } from '../storage/local-storage-keys';
 
 const ANNOUNCEMENTS_MAX_BYTES = 512 * 1024;
 const ANNOUNCEMENT_CACHE_KEY = 'announcements';
-const ANNOUNCEMENT_LEGACY_CACHE_KEY = LOCAL_STORAGE_KEYS.legacyStaticAnnouncements;
 const EMPTY_ANNOUNCEMENTS: AnnouncementsPayload = {
   schemaVersion: 1,
   version: '',
@@ -35,13 +33,9 @@ interface CachedAnnouncements {
 
 const MEMORY_CACHE = new WeakMap<object, CachedAnnouncements>();
 
-type AnnouncementStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem'>
-  & Partial<Pick<Storage, 'key' | 'length'>>;
-
 export interface AnnouncementResourceContext {
   baseUrl?: string;
   fetcher: typeof fetch;
-  storage?: AnnouncementStorage;
   persistentCache?: StaticDataPersistentCache;
   origin?: string;
   requestTimeoutMs: number;
@@ -80,11 +74,10 @@ async function readCache(context: AnnouncementResourceContext): Promise<CachedAn
   try {
     const memory = MEMORY_CACHE.get(context.loadManifest);
     if (memory) return parseCached(memory);
-    const cached = await readStaticDataCacheWithLegacy({
+    const cached = await readStaticDataCache({
       cache: persistentCache(context),
       key: ANNOUNCEMENT_CACHE_KEY,
-      legacyKey: ANNOUNCEMENT_LEGACY_CACHE_KEY,
-      legacyStorage: context.storage,
+
       parse: parseCached,
     });
     if (cached) MEMORY_CACHE.set(context.loadManifest, cached);
@@ -106,8 +99,7 @@ function persistCacheLater(
     void persistStaticDataCache({
       cache: persistentCache(context),
       key: ANNOUNCEMENT_CACHE_KEY,
-      legacyKey: ANNOUNCEMENT_LEGACY_CACHE_KEY,
-      legacyStorage: context.storage,
+
       value,
       writeOptions: {
         valueByteLength,

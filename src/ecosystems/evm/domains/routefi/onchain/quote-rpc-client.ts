@@ -2,12 +2,12 @@ import type { Hex } from 'viem';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import { createPublicReadEndpointClient } from '../../rpc/public-read-client';
 import {
-  getSelectedRpcEndpoints,
+  createRpcUnavailableError,
+  getAvailableRpcEndpoints,
   type RuntimeRpcEndpoint,
 } from '../../rpc/rpc-selector';
 import {
   clearActiveRpcEndpointsForTests,
-  isRpcEndpointCoolingDown,
   recordActiveRpcEndpointLatency,
 } from '../../rpc/rpc-health-store';
 import type { ReadMulticallClient } from '../../rpc/read-multicall';
@@ -57,9 +57,7 @@ function routeFiCapabilityCoolingDown(endpoint: RuntimeRpcEndpoint, timestamp: n
 }
 
 function availableEndpoints(chainId: number): RuntimeRpcEndpoint[] {
-  const configured = getSelectedRpcEndpoints(chainId).filter((endpoint) => !endpoint.disabled && Boolean(endpoint.url));
-  const generallyAvailable = configured.filter((endpoint) => !isRpcEndpointCoolingDown(chainId, endpoint.id));
-  const candidates = generallyAvailable.length ? generallyAvailable : configured;
+  const candidates = getAvailableRpcEndpoints(chainId);
   const timestamp = Date.now();
   const routeFiAvailable = candidates.filter((endpoint) => !routeFiCapabilityCoolingDown(endpoint, timestamp));
   return routeFiAvailable.length ? routeFiAvailable : candidates;
@@ -116,7 +114,7 @@ export async function callRouteFiRpcWithFailover(
   options: RouteFiRpcFailoverOptions = {},
 ): Promise<{ data?: Hex }> {
   const endpoints = availableEndpoints(chainId);
-  if (!endpoints.length) throw new Error(`No RPC endpoint is available for RouteFi on chain ${chainId}`);
+  if (!endpoints.length) throw createRpcUnavailableError(chainId);
 
   const failures: PendingEndpointFailure[] = [];
   for (const endpoint of endpoints) {

@@ -1,4 +1,4 @@
-import type { Address } from '../../routefi/types';
+import type { Address } from '../../trading/types';
 import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../routefi/onchain/types';
 
 export type UnifiedTradeMode = 'standard' | 'parent-child' | 'internal';

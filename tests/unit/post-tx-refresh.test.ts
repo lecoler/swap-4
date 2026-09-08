@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runPostTxAggregateRefresh } from '../../src/ecosystems/evm/features/swap/orchestration/post-tx-refresh';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const bnb: Token = {
   chainId: 56,

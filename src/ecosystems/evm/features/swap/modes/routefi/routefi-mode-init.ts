@@ -2,7 +2,7 @@ import { isHandlerTaxExcludedToken } from '../../../../domains/handler/handler-t
 import { buildRouteFiQuoteReadItem } from '../../../../domains/quotes/routefi-onchain-quote-source';
 import type { QuoteRequestContext } from '../../../../domains/quotes/quote-source';
 import type { AggregateReadItem, AggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
-import type { FeeMode, Token } from '../../../../domains/routefi/types';
+import type { FeeMode, Token } from '../../../../domains/trading/types';
 import { isCommonToken } from '../../../../domains/tokens/common-tokens';
 
 export interface RouteFiModeInitInput {

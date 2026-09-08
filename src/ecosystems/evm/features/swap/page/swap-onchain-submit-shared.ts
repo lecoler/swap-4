@@ -1,8 +1,7 @@
-import type { Address } from '../../../domains/routefi/types';
-import type { RouteFiOnchainRawQuote } from '../../../domains/routefi/onchain/types';
+import type { Address } from '../../../domains/trading/types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { SwapStatus } from '../tx/swap-status';
-import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
+import { quoteAllowanceSpender } from './swap-allowance-readiness';
 
 export interface SubmittedAllowanceTarget {
   token: Address;
@@ -20,7 +19,5 @@ export class HandledOnchainSubmitError extends Error {
 }
 
 export function onchainSpender(quote?: QuoteResult): `0x${string}` | undefined {
-  if (quote?.sourceId === 'unified-v7' && isUnifiedV7RawQuote(quote.raw)) return quote.raw.approvalSpender;
-  const raw = quote?.raw as Partial<RouteFiOnchainRawQuote> | undefined;
-  return raw?.config?.enabled ? raw.config.contracts.swapExecutor : undefined;
+  return quote ? quoteAllowanceSpender(quote) : undefined;
 }

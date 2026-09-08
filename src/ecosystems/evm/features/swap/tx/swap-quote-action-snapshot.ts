@@ -11,7 +11,7 @@ export function deriveQuoteActionSnapshot(input: {
   }
   switch (input.status) {
     case 'previewLoading':
-      return { status: input.hasPendingQuoteEstimate ? 'ready' : 'loading' };
+      return input.hasPendingQuoteEstimate ? { status: 'ready', pending: true } : { status: 'loading' };
     case 'quoteUnavailable':
       return { status: 'unavailable' };
     case 'launched':

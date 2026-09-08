@@ -1,6 +1,6 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { limitDecimalPlaces } from '../../../../../shared/amount';
 import type { EditedSide } from '../core/quote-mode';
 import { applySwapTokenPairSelection } from '../core/swap-token-pair-policy';

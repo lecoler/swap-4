@@ -8,8 +8,6 @@ export const EVM_LOCAL_STORAGE_PREFIXES = {
   routefiSubmission: 'w.routefiSubmission.v1:',
   unifiedSubmission: 'w.unifiedSubmission.v1:',
   tokenMetadata: 'w.tokenMetadata.v2:',
-  legacyStaticTokenList: 'w.staticData.tokenList.v2:',
-  legacyStaticTokenRanking: 'w.staticData.tokenRanking.v2:',
 } as const;
 
 export function evmSwapTokenSelectionKey(chainId: number): string {
@@ -38,12 +36,4 @@ export function unifiedSubmissionKey(chainId: number, account: string): string {
 
 export function tokenMetadataKey(chainId: number): string {
   return `${EVM_LOCAL_STORAGE_PREFIXES.tokenMetadata}${chainId}`;
-}
-
-export function legacyStaticTokenListKey(chainId: number): string {
-  return `${EVM_LOCAL_STORAGE_PREFIXES.legacyStaticTokenList}${chainId}`;
-}
-
-export function legacyStaticTokenRankingKey(chainId: number): string {
-  return `${EVM_LOCAL_STORAGE_PREFIXES.legacyStaticTokenRanking}${chainId}`;
 }

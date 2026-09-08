@@ -1,6 +1,5 @@
 import { describe, expect, it } from 'vitest';
 import {
-  SWAP_CACHE_BSC_INTERNAL_AGGREGATOR_STORE,
   SWAP_CACHE_DATABASE_VERSION,
   SWAP_CACHE_DB_NAME,
   SWAP_CACHE_ROUTEFI_STORE,
@@ -17,14 +16,12 @@ describe('Swap Route cache 数据库 schema', () => {
     expect([
       SWAP_CACHE_ROUTEFI_STORE,
       SWAP_CACHE_V2_CHILD_STORE,
-      SWAP_CACHE_BSC_INTERNAL_AGGREGATOR_STORE,
       SWAP_CACHE_UNIFIED_ROUTES_STORE,
       SWAP_CACHE_UNIFIED_RATES_STORE,
       SWAP_CACHE_UNIFIED_SIMULATOR_EVIDENCE_STORE,
     ]).toEqual([
       'routefi',
       'v2-child',
-      'bsc-internal-aggregator',
       'unified-routes-v1',
       'unified-rates-v1',
       'unified-simulator-evidence-v1',

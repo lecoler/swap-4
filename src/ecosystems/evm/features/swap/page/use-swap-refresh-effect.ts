@@ -1,13 +1,19 @@
 import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useRef } from 'preact/hooks';
-import { getChainRefreshIntervalMs } from '../../../config/chains';
+import { getSwapRefreshIntervalMs } from '../../../config/quote-lifetime';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from './swap-refresh-runtime';
 import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
+import { isUnifiedSwapChain } from '../../../domains/unified/core/chain-engine';
 
 const loadSwapRefreshRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./swap-refresh-runtime'));
 
-export function preloadSwapRefreshRuntime() {
+export function preloadSwapRefreshRuntime(chainId?: number) {
+  // Begin loading the selected quote engine on input intent, in parallel with the
+  // scheduler runtime. Awaiting it here would delay unrelated readiness work.
+  if (chainId !== undefined && isUnifiedSwapChain(chainId)) {
+    void import('../../../domains/unified/versions/single-plan-v7/quote-source').catch(() => undefined);
+  }
   return loadSwapRefreshRuntime();
 }
 
@@ -53,13 +59,13 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
           quoteControllerRef,
         }, { skipReadiness: true });
       } catch {
-        latestInput.current.setQuotePollingActive(false);
+        latestInput.current.quoteActions.refreshing(false);
       }
     };
 
     const handle = globalRefreshScheduler.register({
       id: `swap-refresh:${input.chainId}:${input.activeSwapMode}:${input.currentQuoteKey}`,
-      intervalMs: getChainRefreshIntervalMs(input.chainId),
+      intervalMs: getSwapRefreshIntervalMs(input.chainId, 'quote'),
       run: runSwapRefresh,
       enabled: hasAmountRefreshWork,
       visibleOnly: true,
@@ -80,7 +86,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       stopped = true;
       if (input.swapRefreshHandleRef.current === handle) input.swapRefreshHandleRef.current = null;
       handle.unregister();
-      input.setQuotePollingActive(false);
+      input.quoteActions.refreshing(false);
       quoteControllerRef.current?.abort();
     };
   }, [
@@ -132,7 +138,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     };
     const handle = globalRefreshScheduler.register({
       id: `swap-readiness:${input.chainId}:${readinessIdentity}`,
-      intervalMs: getChainRefreshIntervalMs(input.chainId),
+      intervalMs: getSwapRefreshIntervalMs(input.chainId, 'quote'),
       run: runReadinessRefresh,
       enabled: hasReadinessWork,
       visibleOnly: true,
@@ -177,7 +183,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
 
     const handle = globalRefreshScheduler.register({
       id: `swap-price:${input.chainId}:${input.tokenPriceKey || 'gas-default'}`,
-      intervalMs: getChainRefreshIntervalMs(input.chainId),
+      intervalMs: getSwapRefreshIntervalMs(input.chainId, 'price'),
       run: runPriceRefresh,
       enabled: () => {
         const current = latestInput.current;

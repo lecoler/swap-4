@@ -51,4 +51,10 @@ describe('token ranking runtime', () => {
       refreshPayload: true,
     });
   });
+
+  it('reports a failed revalidation instead of presenting stale fallback data as a successful refresh', async () => {
+    runtimeMocks.getTokenRanking.mockResolvedValue({ data: { items: [] }, source: 'stale' });
+    const { loadActiveTokenRankings } = await import('../../src/shared/static-data/token-ranking-runtime');
+    await expect(loadActiveTokenRankings({ chainId: 56, visibleTokenAddresses: new Set() })).rejects.toThrow('unavailable');
+  });
 });

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { QUOTE_ENGINE_ABI } from '../../src/ecosystems/evm/domains/routefi/onchain/abi';
 import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { buildRouteFiAmountRefreshPlan } from '../../src/ecosystems/evm/features/swap/modes/routefi/routefi-amount-refresh';
 
 function token(symbol: string, address: string): Token {

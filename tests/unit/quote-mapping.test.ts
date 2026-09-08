@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { buildFinalQuoteRequest, buildPreviewRequest } from '../../src/ecosystems/evm/features/swap/quote/quote-mapping';
 
 const usdc: Token = {

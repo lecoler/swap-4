@@ -9,17 +9,14 @@ import { getRpcHttpUrls } from '../../src/ecosystems/evm/config/node';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
 import { handlerLegacyScientificPriceAbi } from '../../src/ecosystems/evm/domains/handler/handler-legacy-scientific-price-abi';
 import { cheeseInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/cheese-init-abi';
-import { cheeseQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/cheese-quote-abi';
 import { cheeseTokenTaxAbi } from '../../src/ecosystems/evm/domains/quotes/internal/cheese-token-tax';
-import { fourMemeInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-init-abi';
-import { fourMemeQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-quote-abi';
 import { flapInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-init-abi';
-import { flapQuoteAbi } from '../../src/ecosystems/evm/domains/quotes/internal/flap-quote-abi';
-import { BSC_INTERNAL_AGGREGATOR_QUOTE_ABI } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-internal-aggregator-quote-abi';
-import { BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/internal-market-aggregator';
-import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
+import { fourMemeInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/fourmeme-init-abi';
+import { openFourInitAbi } from '../../src/ecosystems/evm/domains/quotes/internal/openfour-init-abi';
 import { BSC_POOL_CLASSIFIER_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
+import { UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
+import type { UnifiedExecutionPlan } from '../../src/ecosystems/evm/domains/unified/core/types';
 import { encodeMockUnifiedV7PriceLensResult, encodeMockUnifiedV7QuoteResult } from './routefi';
 
 const MULTICALL3_ADDRESS = '0xca11bde05977b3631167028862be2a173976ca11';
@@ -31,22 +28,14 @@ const CHEESE_POOL_MANAGER = '0xd9cce715619fa9082d21375b6b37a3a0d99138f4';
 const HANDLER_DETECT_SELECTOR = toFunctionSelector('detectTokenPoolTypes(address[])');
 const HANDLER_PRICE_SELECTOR = toFunctionSelector('getTokenPricesV2((address,address),(uint8,address)[])');
 const CHEESE_POOL_SELECTOR = toFunctionSelector('getBondingCurvePoolByToken(address)');
-const CHEESE_BUY_QUOTE_SELECTOR = toFunctionSelector('quoteBuyBondingCurve(address,uint256)');
-const CHEESE_SELL_QUOTE_SELECTOR = toFunctionSelector('quoteSellBondingCurve(address,uint256)');
 const CHEESE_PROGRESS_SELECTOR = toFunctionSelector('bondingCurveProgressBps(address)');
 const CHEESE_TARGET_SELECTOR = toFunctionSelector('bondingCurveGraduationQuote(address)');
 const CHEESE_BUY_TAX_SELECTOR = toFunctionSelector('BUY_TAX_BPS()');
 const CHEESE_SELL_TAX_SELECTOR = toFunctionSelector('SELL_TAX_BPS()');
 const FOURMEME_TOKEN_MANAGER = '0x5c952063c7fc8610ffdb798152d69f0b9550762b';
-const FOURMEME_HELPER = '0xf251f83e40a78868fcfa3fa4599dad6494e46034';
 const FOURMEME_TOKEN_INFO_SELECTOR = toFunctionSelector('_tokenInfos(address)');
-const FOURMEME_CALC_TOKEN_OUT_SELECTOR = toFunctionSelector('calcTokenOut(address,uint256)');
-const FOURMEME_CALC_ETH_OUT_SELECTOR = toFunctionSelector('calcEthOut(address,uint256)');
-const FOURMEME_TRY_BUY_SELECTOR = toFunctionSelector('tryBuy(address,uint256,uint256)');
-const FOURMEME_TRY_SELL_SELECTOR = toFunctionSelector('trySell(address,uint256)');
 const FLAP_PORTAL = '0xe2ce6ab80874fa9fa2aae65d277dd6b8e65c9de0';
 const FLAP_TOKEN_INFO_SELECTOR = toFunctionSelector('getTokenV8Safe(address)');
-const FLAP_QUOTE_EXACT_INPUT_SELECTOR = toFunctionSelector('quoteExactInput((address,address,uint256))');
 const ERC20_ALLOWANCE_SELECTOR = toFunctionSelector('allowance(address,address)');
 const POOL_CLASSIFIER_SELECTOR = toFunctionSelector(BSC_POOL_CLASSIFIER_V1_ABI[0]);
 const POOL_CLASSIFIER = BSC_UNIFIED_V7_PROFILE.helpers.poolClassifier.toLowerCase();
@@ -59,11 +48,6 @@ const ERC20_ALLOWANCE_ABI = [{
   inputs: [{ name: 'owner', type: 'address' }, { name: 'spender', type: 'address' }],
   outputs: [{ name: '', type: 'uint256' }],
 }] as const;
-const INTERNAL_AGGREGATOR_QUOTE_ENGINE = BSC_INTERNAL_MARKET_AGGREGATOR_PROFILE.contracts.quoteEngine.toLowerCase();
-const INTERNAL_AGGREGATOR_HASH_ROUTE_SELECTOR = toFunctionSelector(BSC_INTERNAL_AGGREGATOR_QUOTE_ABI[0]);
-const INTERNAL_AGGREGATOR_QUOTE_BEST_SELECTOR = toFunctionSelector(BSC_INTERNAL_AGGREGATOR_QUOTE_ABI[1]);
-const INTERNAL_AGGREGATOR_QUOTE_ROUTE_SELECTOR = toFunctionSelector(BSC_INTERNAL_AGGREGATOR_QUOTE_ABI[2]);
-const INTERNAL_AGGREGATOR_ROUTE_HASH = `0x${'ab'.repeat(32)}` as const;
 const MULTICALL3_AGGREGATE3_ABI = [
   {
     type: 'function',
@@ -120,6 +104,9 @@ export interface MockBscFlapState {
 }
 
 interface MockBscRpcOptions {
+  beforeCall?: (call: { to: string; data: string }) => void | Promise<void>;
+  simulatedOutputBps?: bigint;
+  openFour?: MockBscFourMemeState & { transferable?: boolean };
   cheese?: MockBscCheeseState;
   fourMeme?: MockBscFourMemeState;
   flap?: MockBscFlapState;
@@ -157,10 +144,18 @@ function mockCallReturnData(
   const cheese = options.cheese;
   const fourMeme = options.fourMeme;
   const flap = options.flap;
-  const internalTokens = [cheese?.token, fourMeme?.token, flap?.token]
+  const openFour = options.openFour;
+  const internalTokens = [cheese?.token, fourMeme?.token, flap?.token, openFour?.token]
     .filter((token): token is `0x${string}` => Boolean(token));
   if (target === UNIFIED_QUOTE_FACADE) {
     return encodeMockUnifiedV7QuoteResult(callData as `0x${string}`, { internalTokens });
+  }
+  if (target === BSC_UNIFIED_V7_PROFILE.executor.toLowerCase()) {
+    const decoded = decodeFunctionData({ abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, data: callData as `0x${string}` });
+    if (decoded.functionName === 'swapExactInputV7') {
+      return encodeFunctionResult({ abi: UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI, functionName: 'swapExactInputV7',
+        result: (decoded.args![1] as UnifiedExecutionPlan).expectedUserAmountOut * (options.simulatedOutputBps ?? 10_000n) / 10_000n });
+    }
   }
   if (target === UNIFIED_TOKEN_PRICE_LENS) {
     return encodeMockUnifiedV7PriceLensResult(callData as `0x${string}`);
@@ -179,6 +174,8 @@ function mockCallReturnData(
           ? 4
           : fourMeme && address === fourMeme.token.toLowerCase()
             ? 1
+            : openFour && address === openFour.token.toLowerCase()
+              ? 2
             : flap && address === flap.token.toLowerCase()
               ? 3
               : 0;
@@ -188,6 +185,8 @@ function mockCallReturnData(
             ? cheese?.quoteToken ?? ZERO_ADDRESS
             : kind === 1
               ? fourMeme?.raisedToken ?? USDT_ADDRESS
+              : kind === 2
+                ? openFour?.raisedToken ?? ZERO_ADDRESS
               : kind === 3
                 ? flap?.raisedToken ?? USDT_ADDRESS
                 : ZERO_ADDRESS,
@@ -197,85 +196,30 @@ function mockCallReturnData(
       }),
     });
   }
-  if (target === INTERNAL_AGGREGATOR_QUOTE_ENGINE && callData.startsWith(INTERNAL_AGGREGATOR_HASH_ROUTE_SELECTOR)) {
-    return encodeFunctionResult({
-      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
-      functionName: 'hashRoute',
-      result: INTERNAL_AGGREGATOR_ROUTE_HASH,
-    });
+  if (openFour && callData.startsWith(toFunctionSelector('tokens(address)'))) {
+    return encodeFunctionResult({ abi: openFourInitAbi, functionName: 'tokens', result: [
+      1, ZERO_ADDRESS, 1n, openFour.token, 'OpenFour Token', 'OPEN', 10n ** 27n, 8n * 10n ** 26n,
+      10n ** 19n, openFour.raisedToken ?? ZERO_ADDRESS, ZERO_ADDRESS, ZERO_ADDRESS, ZERO_ADDRESS,
+      ZERO_ADDRESS, ZERO_ADDRESS, ZERO_ADDRESS, 1n, true, false, false,
+    ] });
   }
-  if (target === INTERNAL_AGGREGATOR_QUOTE_ENGINE && callData.startsWith(INTERNAL_AGGREGATOR_QUOTE_BEST_SELECTOR)) {
-    const decoded = decodeFunctionData({
-      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
-      data: callData as `0x${string}`,
-    });
-    if (decoded.functionName !== 'quoteBestExactInput') throw new Error('Unexpected aggregator quote function');
-    const params = decoded.args[0];
-    const route = {
-      legs: [{
-        protocolType: 1,
-        venueKey: routeFiVenueKey('PANCAKE_V3'),
-        adapter: '0x7777777777777777777777777777777777777777' as const,
-        tokenIn: params.tokenIn.toLowerCase() === ZERO_ADDRESS
-          ? WBNB_ADDRESS as `0x${string}`
-          : params.tokenIn,
-        tokenOut: params.tokenOut.toLowerCase() === ZERO_ADDRESS
-          ? WBNB_ADDRESS as `0x${string}`
-          : params.tokenOut,
-        pool: '0x8888888888888888888888888888888888888888' as const,
-        fee: 2_500,
-        adapterData: '0x' as const,
-        poolHops: 1,
-      }],
-      poolHopCount: 1,
-      routeHash: INTERNAL_AGGREGATOR_ROUTE_HASH,
-    };
-    const amountOut = params.amountIn * 10n;
-    return encodeFunctionResult({
-      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
-      functionName: 'quoteBestExactInput',
-      result: {
-        ok: true,
-        route,
-        amountIn: params.amountIn,
-        amountOut,
-        amountOutMin: amountOut * 9n / 10n,
-        requiredAmountIn: 0n,
-        maxAmountIn: 0n,
-        feeAmount: 0n,
-        feeToken: ZERO_ADDRESS,
-        candidateCount: 1n,
-        failedCandidateCount: 0n,
-        reason: `0x${'00'.repeat(32)}`,
-      },
-    });
+  if (openFour && target === openFour.token.toLowerCase()) {
+    if (callData.startsWith(toFunctionSelector('buyFeeRate()'))) return uint256(300n);
+    if (callData.startsWith(toFunctionSelector('sellFeeRate()'))) return uint256(500n);
   }
-  if (target === INTERNAL_AGGREGATOR_QUOTE_ENGINE && callData.startsWith(INTERNAL_AGGREGATOR_QUOTE_ROUTE_SELECTOR)) {
-    const decoded = decodeFunctionData({
-      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
-      data: callData as `0x${string}`,
-    });
-    if (decoded.functionName !== 'quoteRouteExactInput') throw new Error('Unexpected aggregator route function');
-    const [params, route] = decoded.args;
-    const amountOut = params.amountIn * 100_000n;
-    return encodeFunctionResult({
-      abi: BSC_INTERNAL_AGGREGATOR_QUOTE_ABI,
-      functionName: 'quoteRouteExactInput',
-      result: {
-        ok: true,
-        route,
-        amountIn: params.amountIn,
-        amountOut,
-        amountOutMin: amountOut * 9n / 10n,
-        requiredAmountIn: 0n,
-        maxAmountIn: 0n,
-        feeAmount: 0n,
-        feeToken: ZERO_ADDRESS,
-        candidateCount: 1n,
-        failedCandidateCount: 0n,
-        reason: `0x${'00'.repeat(32)}`,
-      },
-    });
+  if (openFour && callData.startsWith(toFunctionSelector('tokenPhase()'))) {
+    return encodeFunctionResult({ abi: openFourInitAbi, functionName: 'tokenPhase', result: 0 });
+  }
+  if (openFour && target === openFour.token.toLowerCase() && callData.startsWith(toFunctionSelector('transfer(address,uint256)'))) {
+    // OpenFour buy initialization probes a Vault transfer; zero means an explicitly blocked pool.
+    return uint256(openFour.transferable === false ? 0n : 1n);
+  }
+  if (openFour && callData.startsWith(toFunctionSelector('getCurveLiquiditySnapshot(address)'))) {
+    return encodeFunctionResult({ abi: openFourInitAbi, functionName: 'getCurveLiquiditySnapshot', result: {
+      available: true, initialQuoteLiquidity: 10n ** 18n, initialTokenLiquidity: 10n ** 27n,
+      currentQuoteLiquidity: 6n * 10n ** 18n, currentTokenLiquidity: 5n * 10n ** 26n,
+      remainingForSale: 3n * 10n ** 26n, totalRaised: 5n * 10n ** 18n, lastPrice: 10n ** 14n,
+    } });
   }
   if ((cheese || fourMeme || flap) && callData.startsWith(HANDLER_DETECT_SELECTOR)) {
     const decoded = decodeFunctionData({ abi: handlerDetectAbi, data: callData as `0x${string}` });
@@ -333,14 +277,6 @@ function mockCallReturnData(
       },
     });
   }
-  if (flap && target === FLAP_PORTAL && callData.startsWith(FLAP_QUOTE_EXACT_INPUT_SELECTOR)) {
-    const decoded = decodeFunctionData({ abi: flapQuoteAbi, data: callData as `0x${string}` });
-    return encodeFunctionResult({
-      abi: flapQuoteAbi,
-      functionName: 'quoteExactInput',
-      result: decoded.args[0].inputAmount * 100_000n,
-    });
-  }
   if (fourMeme && target === FOURMEME_TOKEN_MANAGER && callData.startsWith(FOURMEME_TOKEN_INFO_SELECTOR)) {
     return encodeFunctionResult({
       abi: fourMemeInitAbi,
@@ -362,74 +298,11 @@ function mockCallReturnData(
       ],
     });
   }
-  if (fourMeme && target === FOURMEME_HELPER && callData.startsWith(FOURMEME_CALC_TOKEN_OUT_SELECTOR)) {
-    const decoded = decodeFunctionData({ abi: fourMemeQuoteAbi, data: callData as `0x${string}` });
-    return encodeFunctionResult({
-      abi: fourMemeQuoteAbi,
-      functionName: 'calcTokenOut',
-      result: decoded.args[1] * 1_000n,
-    });
-  }
-  if (fourMeme && target === FOURMEME_HELPER && callData.startsWith(FOURMEME_CALC_ETH_OUT_SELECTOR)) {
-    const decoded = decodeFunctionData({ abi: fourMemeQuoteAbi, data: callData as `0x${string}` });
-    return encodeFunctionResult({
-      abi: fourMemeQuoteAbi,
-      functionName: 'calcEthOut',
-      result: decoded.args[1] / 1_000n,
-    });
-  }
-  if (fourMeme && target === FOURMEME_HELPER && callData.startsWith(FOURMEME_TRY_BUY_SELECTOR)) {
-    const decoded = decodeFunctionData({ abi: fourMemeQuoteAbi, data: callData as `0x${string}` });
-    const funds = decoded.args[2] ?? 0n;
-    return encodeFunctionResult({
-      abi: fourMemeQuoteAbi,
-      functionName: 'tryBuy',
-      result: [
-        FOURMEME_TOKEN_MANAGER,
-        fourMeme.raisedToken ?? USDT_ADDRESS,
-        funds * 100n,
-        funds,
-        0n,
-        0n,
-        funds,
-        funds,
-      ],
-    });
-  }
-  if (fourMeme && target === FOURMEME_HELPER && callData.startsWith(FOURMEME_TRY_SELL_SELECTOR)) {
-    const decoded = decodeFunctionData({ abi: fourMemeQuoteAbi, data: callData as `0x${string}` });
-    return encodeFunctionResult({
-      abi: fourMemeQuoteAbi,
-      functionName: 'trySell',
-      result: [
-        FOURMEME_TOKEN_MANAGER,
-        fourMeme.raisedToken ?? USDT_ADDRESS,
-        decoded.args[1] / 100n,
-        0n,
-      ],
-    });
-  }
   if (cheese && target === CHEESE_POOL_MANAGER && callData.startsWith(CHEESE_POOL_SELECTOR)) {
     return encodeFunctionResult({
       abi: cheeseInitAbi,
       functionName: 'getBondingCurvePoolByToken',
       result: cheesePoolResult(cheese),
-    });
-  }
-  if (cheese && target === CHEESE_POOL_MANAGER && callData.startsWith(CHEESE_BUY_QUOTE_SELECTOR)) {
-    const decoded = decodeFunctionData({ abi: cheeseQuoteAbi, data: callData as `0x${string}` });
-    return encodeFunctionResult({
-      abi: cheeseQuoteAbi,
-      functionName: 'quoteBuyBondingCurve',
-      result: decoded.args[1] * 100_000n,
-    });
-  }
-  if (cheese && target === CHEESE_POOL_MANAGER && callData.startsWith(CHEESE_SELL_QUOTE_SELECTOR)) {
-    const decoded = decodeFunctionData({ abi: cheeseQuoteAbi, data: callData as `0x${string}` });
-    return encodeFunctionResult({
-      abi: cheeseQuoteAbi,
-      functionName: 'quoteSellBondingCurve',
-      result: decoded.args[1] / 100_000n,
     });
   }
   if (cheese && target === CHEESE_POOL_MANAGER && callData.startsWith(CHEESE_PROGRESS_SELECTOR)) {
@@ -469,9 +342,9 @@ function mockCallReturnData(
   }
   if (
     callData.startsWith(ERC20_ALLOWANCE_SELECTOR)
-    && (target === fourMeme?.token.toLowerCase() || target === flap?.token.toLowerCase())
+    && (target === fourMeme?.token.toLowerCase() || target === flap?.token.toLowerCase() || target === openFour?.token.toLowerCase())
   ) {
-    return uint256(fourMeme?.allowance ?? flap?.allowance ?? 0n);
+    return uint256(fourMeme?.allowance ?? flap?.allowance ?? openFour?.allowance ?? 0n);
   }
   if (callData.startsWith('0x4d2301cc')) return uint256(10_000_000_000_000_000_000n);
   if (callData.startsWith('0x06fdde03')) return encodeAbiParameters([{ type: 'string' }], [cheese && target === cheese.token.toLowerCase() ? 'Cheese Token' : 'Cysic Token']);
@@ -483,6 +356,7 @@ function mockCallReturnData(
       || target === cheese?.token.toLowerCase()
       || target === fourMeme?.token.toLowerCase()
       || target === flap?.token.toLowerCase()
+      || target === openFour?.token.toLowerCase()
       ? uint256(10_000_000_000_000_000_000n)
       : uint256(0n);
   }
@@ -528,13 +402,16 @@ export async function mockBscRpc(page: Page, options: MockBscRpcOptions = {}) {
     else if (request.method === 'eth_chainId') result = '0x38';
     else if (request.method === 'eth_blockNumber') result = '0x1';
     else if (request.method === 'eth_gasPrice') result = '0x3b9aca00';
-    if (request.method === 'eth_getCode' && (options.cheese || options.fourMeme || options.flap)) result = '0x6000';
+    if (request.method === 'eth_getCode' && (options.cheese || options.fourMeme || options.flap || options.openFour)) result = '0x6000';
     return { jsonrpc: '2.0', id: request.id, result };
   };
 
   const handleRoute: Parameters<Page['route']>[1] = async (route) => {
     const payload = route.request().postDataJSON();
     const requests = Array.isArray(payload) ? payload : [payload];
+    await Promise.all(requests.map(async (request) => {
+      if (request.method === 'eth_call') await options.beforeCall?.(request.params[0]);
+    }));
     const responses = requests.map(rpcResponse);
 
     await route.fulfill({ json: Array.isArray(payload) ? responses : responses[0] });

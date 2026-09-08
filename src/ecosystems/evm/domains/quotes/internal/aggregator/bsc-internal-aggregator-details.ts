@@ -19,18 +19,15 @@ import {
   buildFlapSaleRaisedAmount,
   normalizeFlapTokenInfo,
 } from '../flap-quote-model';
-import { getOpenFourContracts, OPEN_FOUR_OPTIONS, OPEN_FOUR_PROOF } from '../openfour-contracts';
+import { getOpenFourContracts } from '../openfour-contracts';
 import { openFourInitAbi } from '../openfour-init-abi';
-import { openFourQuoteAbi } from '../openfour-quote-abi';
+import { openFourTokenTaxAbi, resolveOpenFourTokenTaxRates } from '../openfour-token-tax';
 import {
   buildOpenFourCapabilityRevision,
-  calculateOpenFourEstimateFeeRate,
   calculateOpenFourProgressRate,
-  normalizeOpenFourEstimate,
   normalizeOpenFourRuntime,
   normalizeOpenFourSnapshot,
 } from '../openfour-mapper';
-import { assertOpenFourBuyTransferable } from '../openfour-transfer-liveness';
 import { getCheeseContracts } from '../cheese-contracts';
 import { cheeseInitAbi } from '../cheese-init-abi';
 import {
@@ -39,7 +36,7 @@ import {
   type CheeseRuntime,
 } from '../cheese-quote-model';
 import { cheeseTokenTaxAbi, isCheeseTaxTokenType } from '../cheese-token-tax';
-import type { Token } from '../../../routefi/types';
+import type { Token } from '../../../trading/types';
 import type { BscInternalAggregatorIntent } from './bsc-internal-aggregator-types';
 
 function progressRate(saleAmount: bigint, availableAmount: bigint): number {
@@ -47,11 +44,11 @@ function progressRate(saleAmount: bigint, availableAmount: bigint): number {
   return Math.max(0, Math.min(100, Number(((saleAmount - availableAmount) * 10_000n) / saleAmount) / 100));
 }
 
-function mainToken(context: QuoteRequestContext, match: InternalPoolMatch): Token {
+function mainToken(context: Pick<QuoteRequestContext, 'chainId' | 'inputToken' | 'outputToken'>, match: InternalPoolMatch): Token {
   return match.isSell ? context.inputToken : context.outputToken;
 }
 
-function raisedToken(context: QuoteRequestContext, intent: BscInternalAggregatorIntent): Token | undefined {
+function raisedToken(context: Pick<QuoteRequestContext, 'chainId' | 'inputToken' | 'outputToken'>, intent: BscInternalAggregatorIntent): Token | undefined {
   return [context.inputToken, context.outputToken].find((token) => (
     sameInternalAddress(token.address, intent.actualRaisedTokenAddress)
   ));
@@ -167,8 +164,8 @@ async function openFourDetails(input: DetailsInput): Promise<InternalQuoteDetail
   const contracts = getOpenFourContracts(56);
   if (!contracts?.contract || !contracts.helper) throw new Error('OPENFOUR_CONTRACT_MISSING');
   const client = createInternalPublicClient(56);
-  const [runtimeRaw, snapshotRaw] = await client.multicall({
-    allowFailure: false,
+  const [runtimeResult, snapshotResult, buyTaxResult, sellTaxResult] = await client.multicall({
+    allowFailure: true,
     contracts: [
       {
         address: contracts.contract,
@@ -182,10 +179,12 @@ async function openFourDetails(input: DetailsInput): Promise<InternalQuoteDetail
         functionName: 'getCurveLiquiditySnapshot',
         args: [input.match.mainTokenAddress],
       },
+      { address: input.match.mainTokenAddress, abi: openFourTokenTaxAbi, functionName: 'buyFeeRate' },
+      { address: input.match.mainTokenAddress, abi: openFourTokenTaxAbi, functionName: 'sellFeeRate' },
     ],
   });
-  const runtime = normalizeOpenFourRuntime(runtimeRaw);
-  const snapshot = normalizeOpenFourSnapshot(snapshotRaw);
+  const runtime = normalizeOpenFourRuntime(runtimeResult.status === 'success' ? runtimeResult.result : undefined);
+  const snapshot = normalizeOpenFourSnapshot(snapshotResult.status === 'success' ? snapshotResult.result : undefined);
   if (!runtime?.exists || !runtime.quoteAsset || !snapshot || runtime.antiSniperEnabled) {
     throw new Error('BSC_INTERNAL_AGGREGATOR_OPENFOUR_PROOF_REQUIRED');
   }
@@ -194,38 +193,14 @@ async function openFourDetails(input: DetailsInput): Promise<InternalQuoteDetail
     !sameInternalAddress(runtime.quoteAsset, input.intent.actualRaisedTokenAddress)
     || capabilityRevision !== input.intent.capabilityRevision
   ) throw new Error('BSC_INTERNAL_AGGREGATOR_CAPABILITY_CHANGED');
-  if (input.intent.direction === 'buy' && input.context.account && runtime.token && runtime.vault) {
-    await assertOpenFourBuyTransferable({
-      chainId: 56,
-      token: runtime.token,
-      tokenSymbol: input.context.outputToken.symbol,
-      vault: runtime.vault,
-      recipient: input.context.account,
-    });
-  }
-  let taxRateText: string | undefined;
-  const detailAmount = input.intent.direction === 'sell'
-    ? input.internalAmountIn
-    : await input.settlementAmountIn;
-  if (detailAmount && detailAmount > 0n) {
-    const estimate = normalizeOpenFourEstimate(await client.readContract({
-      address: contracts.helper,
-      abi: openFourQuoteAbi,
-      functionName: input.intent.direction === 'sell' ? 'estimateSell' : 'estimateBuyByBudget',
-      args: [
-        input.match.mainTokenAddress,
-        input.context.account ?? '0x0000000000000000000000000000000000000000',
-        detailAmount,
-        OPEN_FOUR_OPTIONS,
-        OPEN_FOUR_PROOF,
-      ],
-    }).catch(() => undefined));
-    taxRateText = calculateOpenFourEstimateFeeRate(estimate);
-  }
+  const tokenTax = buildInternalTaxDetails(resolveOpenFourTokenTaxRates(
+    buyTaxResult.status === 'success' ? buyTaxResult.result : undefined,
+    sellTaxResult.status === 'success' ? sellTaxResult.result : undefined,
+  ), input.intent.direction === 'sell');
   return {
     kind: 'openfour',
     status: runtime.paused || !snapshot.available ? 1 : 0,
-    taxRateText,
+    ...tokenTax,
     progressRate: calculateOpenFourProgressRate(snapshot),
     availableAmount: snapshot.remainingForSale.toString(),
     availableSymbol: mainToken(input.context, input.match).symbol,
@@ -313,11 +288,9 @@ async function cheeseDetails(input: DetailsInput): Promise<InternalQuoteDetails>
 }
 
 interface DetailsInput {
-  context: QuoteRequestContext;
+  context: Pick<QuoteRequestContext, 'chainId' | 'inputToken' | 'outputToken'>;
   match: InternalPoolMatch;
   intent: BscInternalAggregatorIntent;
-  settlementAmountIn?: Promise<bigint>;
-  internalAmountIn?: bigint;
 }
 
 export async function loadBscInternalAggregatorDetails(

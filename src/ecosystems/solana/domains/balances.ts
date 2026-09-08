@@ -3,6 +3,7 @@ import { isNativeSolanaToken, isSolanaPublicKey, normalizeSolanaMintForApi } fro
 import { formatSolanaUnits } from './amount';
 import { SOL_NATIVE_TOKEN_ID } from './config';
 import { TOKEN_2022_PROGRAM_ID, TOKEN_PROGRAM_ID } from './spl-token-lite';
+import { isSolanaCommonToken } from './token-list';
 import type { SolanaTokenBalanceInfo } from './token-selection';
 import type { SolanaToken } from './types';
 
@@ -51,10 +52,14 @@ export async function readSolanaTokenBalances(
   const balances: Record<string, SolanaTokenBalanceInfo> = {};
   if (!mints.size) return balances;
 
+  const tokenProgram = (token: SolanaToken): boolean | undefined => (
+    isSolanaCommonToken(token.mint) ? false : token.isToken2022
+  );
   const programIds = [
-    splTokens.some((token) => !token.isToken2022) ? TOKEN_PROGRAM_ID : undefined,
-    splTokens.some((token) => token.isToken2022) ? TOKEN_2022_PROGRAM_ID : undefined,
+    splTokens.some((token) => tokenProgram(token) !== true) ? TOKEN_PROGRAM_ID : undefined,
+    splTokens.some((token) => tokenProgram(token) !== false) ? TOKEN_2022_PROGRAM_ID : undefined,
   ].filter((programId): programId is PublicKey => Boolean(programId));
+  const scannedPrograms = new Set<boolean>();
 
   for (const programId of programIds) {
     let response: Awaited<ReturnType<SolanaParsedTokenAccountsConnection['getParsedTokenAccountsByOwner']>>;
@@ -63,6 +68,7 @@ export async function readSolanaTokenBalances(
     } catch {
       continue;
     }
+    scannedPrograms.add(programId.equals(TOKEN_2022_PROGRAM_ID));
     for (const account of response.value) {
       const mint = (account.account.data.parsed.info as { mint?: string }).mint;
       if (!mint || !mints.has(mint)) continue;
@@ -70,7 +76,7 @@ export async function readSolanaTokenBalances(
       if (!token) continue;
       const amount = getParsedAmount(account);
       if (!amount) continue;
-      const raw = BigInt(amount.amount);
+      const raw = (balances[token.mint]?.raw ?? 0n) + BigInt(amount.amount);
       balances[token.mint] = {
         raw,
         formatted: formatSolanaUnits(raw, amount.decimals),
@@ -78,11 +84,11 @@ export async function readSolanaTokenBalances(
     }
   }
 
+  // Unknown mints require both successful scans before absence can mean zero.
   for (const token of mints.values()) {
-    balances[token.mint] ??= {
-      raw: 0n,
-      formatted: formatSolanaUnits(0n, token.decimals),
-    };
+    const program = tokenProgram(token);
+    if (program === undefined ? scannedPrograms.size !== 2 : !scannedPrograms.has(program)) continue;
+    balances[token.mint] ??= { raw: 0n, formatted: formatSolanaUnits(0n, token.decimals) };
   }
 
   return balances;

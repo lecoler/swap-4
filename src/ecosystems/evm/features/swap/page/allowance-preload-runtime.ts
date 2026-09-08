@@ -1,7 +1,7 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
 import { getLoadedEvmFeatureProfiles } from '../../../config/chain-feature-profiles';
 import { getRouteFiOnchainConfig } from '../../../domains/routefi/onchain/config';
-import type { Address } from '../../../domains/routefi/types';
+import type { Address } from '../../../domains/trading/types';
 import { ensureSwapAllowanceSnapshot } from '../../../domains/wallet/swap-allowance-snapshot';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 

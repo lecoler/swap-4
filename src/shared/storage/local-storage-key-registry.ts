@@ -1,14 +1,14 @@
-import { LOCAL_STORAGE_KEYS } from './local-storage-keys';
 import {
   EVM_LOCAL_STORAGE_PREFIXES,
   SUPPORTED_EVM_STORAGE_CHAIN_IDS,
 } from './local-storage-evm-keys';
+import { LOCAL_STORAGE_KEYS } from './local-storage-keys';
 import {
   SOLANA_LOCAL_STORAGE_PREFIXES,
   SOLANA_STORAGE_CHAIN_ID,
 } from './local-storage-solana-keys';
 
-export type ProjectStorageRetention = 'protected' | 'reclaimable' | 'migration';
+export type ProjectStorageRetention = 'protected' | 'reclaimable';
 
 export interface ProjectLocalStorageKeyInfo {
   retention: ProjectStorageRetention;
@@ -46,14 +46,6 @@ export function classifyProjectLocalStorageKey(key: string): ProjectLocalStorage
 
   if (key === LOCAL_STORAGE_KEYS.staticBanners) {
     return { retention: 'reclaimable', reclaimPriority: 2 };
-  }
-  if (key === LOCAL_STORAGE_KEYS.legacyStaticAnnouncements) {
-    return { retention: 'migration', reclaimPriority: 1 };
-  }
-
-  if (matchEvmChainKey(key, EVM_LOCAL_STORAGE_PREFIXES.legacyStaticTokenList)
-    || matchEvmChainKey(key, EVM_LOCAL_STORAGE_PREFIXES.legacyStaticTokenRanking)) {
-    return { retention: 'migration', reclaimPriority: 1 };
   }
   if (matchEvmChainKey(key, EVM_LOCAL_STORAGE_PREFIXES.tokenMetadata)) {
     return { retention: 'reclaimable', reclaimPriority: 3 };

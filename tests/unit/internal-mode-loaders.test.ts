@@ -24,7 +24,7 @@ describe('internal mode loaders', () => {
 
     expect(loaded.kind).toBe('flap');
     if (loaded.kind !== 'flap') throw new Error('Expected flap mode');
-    expect(typeof loaded.module.buildFlapAmountRefreshPlan).toBe('function');
+    expect(typeof loaded.module.buildFlapInitPlan).toBe('function');
   });
 
   it('loads openfour mode lazily', async () => {
@@ -43,6 +43,6 @@ describe('internal mode loaders', () => {
     expect(loaded.kind).toBe('cheese');
     if (loaded.kind !== 'cheese') throw new Error('Expected Cheese mode');
     expect(typeof loaded.module.buildCheeseInitPlan).toBe('function');
-    expect(typeof loaded.module.buildCheeseAmountRefreshPlan).toBe('function');
+    expect(typeof loaded.module.buildCheeseInitPlan).toBe('function');
   });
 });

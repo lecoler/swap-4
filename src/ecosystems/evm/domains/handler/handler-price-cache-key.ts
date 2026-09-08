@@ -1,5 +1,5 @@
 import { buildPriceCacheKey } from '../market/price-cache';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import type { HandlerPoolKind } from './handler-types';
 import { buildHandlerPoolKindKey } from './handler-pool-kind-key';
 

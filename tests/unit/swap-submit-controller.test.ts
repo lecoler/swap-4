@@ -37,7 +37,7 @@ describe('RouteFi swap submit controller recovery', () => {
     const input = {
       activeSwapMode: 'routefi',
       finalQuote: { needApprove: false },
-      quoteResult: { sourceId: 'routefi' },
+      quoteResult: { sourceId: 'routefi', presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' } },
       setStatus: vi.fn(),
       status: 'previewReady',
       taxKey: undefined,
@@ -82,8 +82,8 @@ describe('RouteFi swap submit controller recovery', () => {
     const input = {
       activeSwapMode: 'routefi',
       finalQuote: { needApprove: false },
-      quoteResult: {
-        sourceId: 'routefi',
+      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
+        sourceId: 'unified-v7',
         raw: { kind: 'unified-single-plan-v7' },
       },
       setStatus: vi.fn(),

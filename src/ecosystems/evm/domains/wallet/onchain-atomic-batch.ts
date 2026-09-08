@@ -1,4 +1,4 @@
-import type { FinalQuote, TxPayload } from '../routefi/types';
+import type { FinalQuote, TxPayload } from '../trading/types';
 import {
   getAtomicBatchStatus,
   requestAtomicBatch,

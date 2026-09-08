@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { SwapApprovalPlan } from '../../src/ecosystems/evm/domains/wallet/swap-approval-mode';
 import {
   hasInsufficientSwapBalance,
@@ -240,7 +240,7 @@ describe('deriveQuoteActionSnapshot', () => {
     expect(deriveQuoteActionSnapshot({
       status: 'previewLoading',
       hasPendingQuoteEstimate: true,
-    })).toEqual({ status: 'ready' });
+    })).toEqual({ status: 'ready', pending: true });
   });
 
   it('keeps transaction compatibility statuses out of the CTA model', () => {
@@ -390,9 +390,9 @@ describe('resolveSwapCtaModel', () => {
     })).toMatchObject({
       layout: 'single',
       action: {
-        kind: 'blocked',
-        reason: 'allowanceChecking',
-        label: 'Checking approval',
+        kind: 'preparing',
+        label: 'Preparing trade',
+        disabled: true,
       },
     });
   });
@@ -405,7 +405,72 @@ describe('resolveSwapCtaModel', () => {
       gasSavingEnabled: true,
     })).toMatchObject({
       layout: 'single',
-      action: { kind: 'blocked', reason: 'allowanceChecking' },
+      action: { kind: 'preparing', disabled: true },
+    });
+  });
+
+  it.each([true, false])('keeps a previously actionable trade clickable during quote/decision refresh (quote pending=%s)', (pending) => {
+    const action = readyInput({ quote: { status: 'ready', pending }, allowanceReady: false });
+    const input = { action, approval: { kind: 'refreshing-satisfied' as const }, allowanceFlowEnabled: true, gasSavingEnabled: false };
+    expect(resolveSwapCtaModel(input)).toMatchObject({ layout: 'single', action: { kind: 'submitIntent', disabled: false } });
+    expect(action.allowanceReady).toBe(false);
+    expect(resolveSwapCtaModel({ ...input, action: { ...action, payBalance: '0' } })).toMatchObject({
+      layout: 'single', action: { kind: 'blocked', reason: 'insufficientBalance' },
+    });
+    expect(resolveSwapCtaModel({ ...input, action: { ...action, protectionBlocked: true } })).toMatchObject({
+      layout: 'single', action: { kind: 'blocked', reason: 'outputProtection' },
+    });
+    expect(resolveSwapCtaModel({ ...input, action: { ...action, submitAttemptPhase: 'waitingDependencies' } })).toMatchObject({
+      layout: 'single', action: { kind: 'preparing', disabled: true },
+    });
+  });
+
+  it.each([false, true])('keeps cached-route repricing silent with allowanceReady=%s', (allowanceReady) => {
+    const quote = deriveQuoteActionSnapshot({ status: 'previewLoading', hasPendingQuoteEstimate: true });
+    expect(resolveSwapCtaModel({
+      action: readyInput({ quote, allowanceReady }),
+      approval: { kind: 'checking' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'blocked', reason: 'quotePending', label: 'Swap', disabled: true },
+    });
+  });
+
+  it('shows route searching only when there is no cached quote or estimate', () => {
+    const quote = deriveQuoteActionSnapshot({ status: 'previewLoading', hasPendingQuoteEstimate: false });
+    expect(resolveSwapCtaModel({
+      action: readyInput({ quote, allowanceReady: false }),
+      approval: { kind: 'checking' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'blocked', reason: 'quotePending', label: 'Finding route', disabled: true },
+    });
+  });
+
+  it('still shows checking for an unresolved allowance after the quote arrives', () => {
+    expect(resolveSwapCtaModel({
+      action: readyInput({ allowanceReady: false }),
+      approval: { kind: 'checking' },
+      allowanceFlowEnabled: true,
+      gasSavingEnabled: false,
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'blocked', reason: 'allowanceChecking', disabled: true },
+    });
+  });
+
+  it('does not relabel a retained approval plan as a new allowance read during preparation', () => {
+    const plan = approvalPlan();
+    expect(ctaModel(plan, {
+      action: readyInput({ allowanceReady: true }),
+      approval: { kind: 'required', plan, refreshing: true },
+    })).toMatchObject({
+      layout: 'single',
+      action: { kind: 'preparing', label: 'Preparing trade', disabled: true },
     });
   });
 

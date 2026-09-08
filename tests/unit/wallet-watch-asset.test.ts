@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 
 const mocks = vi.hoisted(() => ({

@@ -4,7 +4,7 @@ import { RouteFiOnchainQuoteSource } from '../../src/ecosystems/evm/domains/quot
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mode';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { RouteFiOnchainRawQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
 import { clearRouteFiRouteCacheForTests } from '../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache';
 
@@ -143,7 +143,7 @@ describe('RouteFiOnchainQuoteSource', () => {
         ],
       }),
     );
-    expect(result).toMatchObject({
+    expect(result).toMatchObject({ presentation: { market: 'ordinary', executionKind: 'onchain', revision: expect.any(String) },
       sourceId: 'routefi',
       requestKey: 'k1',
       inputAmount: '1000000000000000000',

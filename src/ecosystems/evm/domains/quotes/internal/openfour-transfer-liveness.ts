@@ -1,16 +1,16 @@
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
 import { t } from '../../../../../shared/i18n';
-import type { Address } from '../../routefi/types';
+import type { Address } from '../../trading/types';
 import { createInternalPublicClient } from './internal-public-client';
 
 const openFourTransferProbeAbi = [
   {
     inputs: [
-      { internalType: 'address', name: 'to', type: 'address' },
-      { internalType: 'uint256', name: 'amount', type: 'uint256' },
+      { name: 'to', type: 'address' },
+      { name: 'amount', type: 'uint256' },
     ],
     name: 'transfer',
-    outputs: [{ internalType: 'bool', name: '', type: 'bool' }],
+    outputs: [{ name: '', type: 'bool' }],
     stateMutability: 'nonpayable',
     type: 'function',
   },

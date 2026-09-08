@@ -1,4 +1,4 @@
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { SubmitAttemptPhase } from './swap-submit-attempt';
 
 export type QuoteActionStatus =
@@ -13,6 +13,8 @@ export type QuoteActionStatus =
 
 export interface QuoteActionSnapshot {
   status: QuoteActionStatus;
+  /** A display estimate is available, but the current amount still needs a quote. */
+  pending?: boolean;
 }
 
 /** Bitmask: 1 = high slippage, 2 = high price impact, 3 = both. */
@@ -199,6 +201,9 @@ export function resolveSwapAction(input: SwapActionInput): SwapAction {
   }
 
   if (input.allowanceReady === false) {
+    // Keep the cached quote's trade label while its route is repriced for the new
+    // amount. This display estimate still cannot authorize or execute a trade.
+    if (input.quote.pending) return blocked('quotePending', input.text.submit);
     return blocked('allowanceChecking', input.text.allowanceChecking);
   }
 

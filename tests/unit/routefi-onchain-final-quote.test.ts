@@ -12,7 +12,7 @@ import type {
   RouteFiOnchainRawQuote,
   RouteFiOnchainRoute,
 } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import {
@@ -137,7 +137,7 @@ function rawQuote(overrides: RawQuoteOverrides = {}): RouteFiOnchainRawQuote {
 }
 
 function quoteResult(raw: RouteFiOnchainRawQuote): QuoteResult {
-  return {
+  return { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
     sourceId: 'routefi',
     requestKey: 'request-1',
     inputAmount: raw.quote.amountIn.toString(),

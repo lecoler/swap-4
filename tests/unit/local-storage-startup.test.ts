@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { runLocalStorageStartupMaintenance } from '../../src/shared/storage/local-storage-startup';
+import { listReclaimableLocalStorageKeys, runLocalStorageStartupMaintenance } from '../../src/shared/storage/local-storage-startup';
 
 function memoryStorage(initial: Record<string, string>, probeLimit = Number.POSITIVE_INFINITY): Storage {
   const values = new Map(Object.entries(initial));
@@ -23,6 +23,25 @@ function memoryStorage(initial: Record<string, string>, probeLimit = Number.POSI
 }
 
 describe('startup localStorage maintenance', () => {
+  it('cleans retired static keys without reading their contents or protected records', () => {
+    const storage = memoryStorage({
+      'w.staticData.announcements.v1': '{broken',
+      'w.staticData.tokenList.v2:56': 'x'.repeat(100_000),
+      'w.staticData.tokenRanking.v2:-1': '{broken',
+      'w.customTokens.v1': 'personal tokens',
+      'w.solana.customTokens.v1': 'personal mints',
+      'w:tx-history:56:0x1111111111111111111111111111111111111111': 'history',
+      'w.unifiedSubmission.v1:56:0x1111111111111111111111111111111111111111': 'pending',
+      'w.staticData.banners.v2': 'banner cache',
+    });
+    const read = vi.spyOn(storage, 'getItem');
+    expect(runLocalStorageStartupMaintenance(storage).removedUnknownKeys).toBe(3);
+    expect(listReclaimableLocalStorageKeys(storage)).toEqual(['w.staticData.banners.v2']);
+    expect(read.mock.calls.map(([key]) => key)).toEqual(['w.userPreferences.v2', 'w.staticData.banners.v2']);
+    expect(storage.length).toBe(5);
+    expect(storage.clear).not.toHaveBeenCalled();
+  });
+
   it('uses the current-project allowlist without calling clear()', () => {
     const storage = memoryStorage({
       'w.userPreferences.v2': '{}',
@@ -58,7 +77,7 @@ describe('startup localStorage maintenance', () => {
 
     const result = runLocalStorageStartupMaintenance(storage);
 
-    expect(result).toEqual({ removedUnknownKeys: 0, removedReclaimableKeys: 2, writable: true });
+    expect(result).toEqual({ removedUnknownKeys: 1, removedReclaimableKeys: 1, writable: true });
     expect(storage.getItem('w.userPreferences.v2')).toBe('{}');
     expect(storage.getItem('w.customTokens.v1')).toBe('{}');
   });

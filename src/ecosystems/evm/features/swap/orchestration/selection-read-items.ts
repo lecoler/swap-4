@@ -1,5 +1,5 @@
 import type { AggregateReadItem, AggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { buildTokenBalanceReadItems } from '../../../domains/wallet/balance-read-items';
 import { buildMissingTokenMetadataReadItems } from '../../../domains/wallet/token-metadata-reader';

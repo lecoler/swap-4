@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import type { PreviewRequest } from '../../src/ecosystems/evm/domains/routefi/types';
+import { type QuoteRate } from '../../src/ecosystems/evm/domains/quotes/quote-estimate';
+import type { PreviewRequest } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   buildQuoteRateCacheKey,
   clearQuoteRateCache,
@@ -7,7 +8,6 @@ import {
   QUOTE_RATE_CACHE_MAX_ENTRIES,
   setCachedQuoteRate,
 } from '../../src/ecosystems/evm/features/swap/quote/quote-rate-cache';
-import { QUOTE_RATE_TTL_MS, type QuoteRate } from '../../src/ecosystems/evm/domains/quotes/quote-estimate';
 
 const request: PreviewRequest = {
   chainId: 56,
@@ -61,8 +61,8 @@ describe('quote rate cache', () => {
     const key = buildQuoteRateCacheKey(request, 'routefi');
     setCachedQuoteRate(key, rate(1_000));
 
-    expect(getCachedQuoteRate(key, 1_000 + QUOTE_RATE_TTL_MS)).toBeDefined();
-    expect(getCachedQuoteRate(key, 1_001 + QUOTE_RATE_TTL_MS)).toBeDefined();
+    expect(getCachedQuoteRate(key, 1_000 + 24 * 60 * 60 * 1000)).toBeDefined();
+    expect(getCachedQuoteRate(key, 1_001 + 24 * 60 * 60 * 1000)).toBeDefined();
   });
 
   it('evicts the least recently used entry at the size limit', () => {

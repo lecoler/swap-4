@@ -1,4 +1,4 @@
-import type { Address } from '../../domains/routefi/types';
+import type { Address } from '../../domains/trading/types';
 import type { ExternalApprovalCandidate, GoPlusApprovalSnapshotData } from './goplus-approval-provider';
 
 const DATABASE_NAME = 'w.approvalManagement.v1';

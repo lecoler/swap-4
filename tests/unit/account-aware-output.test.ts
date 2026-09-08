@@ -21,7 +21,7 @@ import { FeeMode } from '../../src/ecosystems/evm/domains/routefi/onchain/fee-mo
 import { callRouteFiRpcWithFailover } from '../../src/ecosystems/evm/domains/routefi/onchain/quote-rpc-client';
 import type { RouteFiOnchainRawQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 vi.mock('../../src/ecosystems/evm/domains/routefi/onchain/quote-rpc-client', () => ({
   callRouteFiRpcWithFailover: vi.fn(),
@@ -97,7 +97,7 @@ function rawQuote(amountOut = 1_000n): RouteFiOnchainRawQuote {
 }
 
 function quote(raw = rawQuote()): QuoteResult {
-  return {
+  return { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
     sourceId: 'routefi',
     requestKey: 'quote-key',
     inputAmount: raw.params.amountIn.toString(),
@@ -176,6 +176,25 @@ beforeEach(() => {
 });
 
 describe('account-aware automatic slippage', () => {
+  it.each([1, 8453, 42161, 196, 4663, 860621])('enables verified Exact Input simulation on chain %i with normal prerequisites', (chainId) => {
+    const raw = rawQuote();
+    const config = getRouteFiOnchainConfig(chainId);
+    if (!config.enabled) throw new Error('Expected configured RouteFi chain');
+    raw.config = config;
+    const input = { enabled: true, chainId, walletChainId: chainId, account, recipient,
+      editedSide: 'pay' as const, currentQuoteKey: 'quote-key', executablePreviewKey: 'quote-key',
+      quote: quote(raw), inputToken: { ...bnb, chainId }, outputToken: { ...tokenOut, chainId },
+      balanceReady: true, balanceSufficient: true };
+    expect(buildAccountAwareOutputRequest(input)?.chainId).toBe(chainId);
+    expect(buildAccountAwareOutputRequest({ ...input, walletChainId: 999 })).toBeUndefined();
+    expect(buildAccountAwareOutputRequest({ ...input, editedSide: 'receive' })).toBeUndefined();
+    expect(buildAccountAwareOutputRequest({ ...input, balanceSufficient: false })).toBeUndefined();
+    const erc20 = erc20RawQuote();
+    erc20.config = config;
+    expect(buildAccountAwareOutputRequest({ ...input, quote: quote(erc20),
+      inputToken: { ...erc20TokenIn, chainId }, allowanceContextKey: 'unapproved' })).toBeUndefined();
+  });
+
   it('rounds the observed account deduction upward and adds the existing 1% buffer', () => {
     expect(computeAccountAwareAutoSlippage({
       quotedAmountOut: 4_017_420_529_767_761n,

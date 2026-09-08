@@ -5,7 +5,7 @@ import { loadEvmChainRegistration } from '../../../config/chain-registry';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { t } from '../../../../../shared/i18n';
 import { createRouteFiQuoteRpcClient } from '../../routefi/onchain/quote-rpc-client';
-import type { Address, PreviewQuote, PreviewRequest, Token } from '../../routefi/types';
+import type { Address, PreviewQuote, PreviewRequest, Token } from '../../trading/types';
 import { getCommonTokens } from '../../tokens/common-tokens';
 import type {
   QuoteRequestContext,
@@ -13,7 +13,7 @@ import type {
   QuoteResult,
   QuoteSource,
 } from '../quote-source';
-import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../quote-source';
+import { QuoteUnsupportedError, toPreviewQuoteSide } from '../quote-source';
 import { computeExactInputAmountOutMin } from '../exact-input-min-receive';
 import { V2_ROUTING_HANDLER_ABI } from './v2-routing-abi';
 import {
@@ -325,7 +325,7 @@ export class V2ChildQuoteSource implements QuoteSource {
       chainId: context.chainId,
       tokenIn: context.inputToken.address,
       tokenOut: context.outputToken.address,
-      quoteSide: toRouteFiQuoteSide(context.quoteSide),
+      quoteSide: toPreviewQuoteSide(context.quoteSide),
       slippageBps: context.slippageBps,
       feeMode: context.feeMode,
       feeConfigVersion: context.feeConfigVersion,
@@ -385,6 +385,7 @@ export class V2ChildQuoteSource implements QuoteSource {
 
     return {
       sourceId: this.id,
+      presentation: { market: 'ordinary', executionKind: 'router', revision: request.router, approvalSpender: request.router },
       requestKey: options.requestKey,
       inputAmount: quote.swap.quotedAmountIn.toString(),
       outputAmount: quote.swap.quotedAmountOut.toString(),

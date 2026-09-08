@@ -1,4 +1,3 @@
-import '../fixtures/legacy-evm-engine';
 import { describe, expect, it } from 'vitest';
 import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
@@ -194,17 +193,17 @@ describe('RouteFi Onchain config', () => {
   });
 
   it('returns a non-throwing fee-mode policy for UI rendering', () => {
-    expect(resolveRouteFiQuoteFeeModePolicy(56, memeToken, otherMemeToken)).toEqual({
+    expect(resolveRouteFiQuoteFeeModePolicy(8453, memeToken, otherMemeToken)).toEqual({
       allowed: false,
       reason: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
     });
-    expect(resolveRouteFiQuoteFeeModePolicy(56, memeToken, fist)).toEqual({
+    expect(resolveRouteFiQuoteFeeModePolicy(8453, memeToken, baseUsdc)).toEqual({
       allowed: true,
       feeMode: 'FROM_OUTPUT',
     });
-    expect(resolveRouteFiQuoteFeeModePolicy(56, memeToken, spyb)).toEqual({
+    expect(resolveRouteFiQuoteFeeModePolicy(8453, memeToken, baseEurc)).toEqual({
       allowed: true,
-      feeMode: 'FROM_OUTPUT_CONVERT',
+      feeMode: 'FROM_OUTPUT',
     });
     expect(resolveRouteFiQuoteFeeModePolicy(1, memeToken, spyb)).toEqual({
       allowed: false,

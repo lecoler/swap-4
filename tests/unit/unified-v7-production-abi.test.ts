@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import fullExecutorAbi from '../../docs/references/bsc-unified-single-plan-v7/abis/RouteFiBscSinglePlanExecutorV7.json';
-import fullQuoteFacadeAbi from '../../docs/references/bsc-unified-single-plan-v7/abis/RouteFiBscSinglePlanQuoteFacadeV7.json';
+import fullExecutorAbi from '../../docs/trading/unified/references/bsc-single-plan-v7/abis/RouteFiBscSinglePlanExecutorV7.json';
+import fullQuoteFacadeAbi from '../../docs/trading/unified/references/bsc-single-plan-v7/abis/RouteFiBscSinglePlanQuoteFacadeV7.json';
 import {
   UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI,
   UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,

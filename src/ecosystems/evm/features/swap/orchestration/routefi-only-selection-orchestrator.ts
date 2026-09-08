@@ -1,6 +1,6 @@
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { collectTokenBalanceReadValues } from '../../../domains/wallet/balance-read-items';
 import {

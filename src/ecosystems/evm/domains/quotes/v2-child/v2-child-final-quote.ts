@@ -2,7 +2,7 @@ import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../config/chains';
 import { loadEvmChainFeatureProfiles } from '../../../config/chain-feature-profiles';
 import type { QuoteResult } from '../quote-source';
-import type { FinalQuote, Token, TxPayload } from '../../routefi/types';
+import type { FinalQuote, Token, TxPayload } from '../../trading/types';
 import { buildErc20ApprovalTransaction } from '../../wallet/approval-transaction';
 import type { AllowanceReadClient } from '../../wallet/allowance';
 import {

@@ -1,16 +1,15 @@
-import '../fixtures/legacy-evm-engine';
 import { encodeFunctionResult } from 'viem';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
-import { runSelectionOrchestrator } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
-import { BSC_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/bsc-selection-capability';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   clearCustomTokenImportProbeCache,
   probeCustomTokenImport,
 } from '../../src/ecosystems/evm/domains/tokens/custom-token-import-probe';
 import { clearTokenBalanceCache } from '../../src/ecosystems/evm/domains/wallet/token-balances';
+import { BSC_SELECTION_CAPABILITY } from '../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/bsc-selection-capability';
+import { runSelectionOrchestrator } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
 
 function token(symbol: string, address: string, overrides: Partial<Token> = {}): Token {
   return {
@@ -107,7 +106,7 @@ describe('runSelectionOrchestrator', () => {
       capability: BSC_SELECTION_CAPABILITY,
     });
 
-    expect(result.mode).toBe('routefi');
+    expect(result.mode).toBe('unified');
     expect(result.poolKinds[migratedOpenFour.address.toLowerCase()]).toBe('routefi');
     expect(result.warning).toBeUndefined();
   });
@@ -163,12 +162,12 @@ describe('runSelectionOrchestrator', () => {
       capability: BSC_SELECTION_CAPABILITY,
     });
 
-    expect(result.mode).toBe('routefi');
+    expect(result.mode).toBe('unified');
     expect(result.poolKinds[migratedOpenFour.address.toLowerCase()]).toBe('routefi');
     expect(result.warning).toBeTruthy();
   });
 
-  it('retries failed Handler detect three times and falls back to routefi with warning', async () => {
+  it('retries failed Handler detect three times and falls back to Unified with warning', async () => {
     const execute = vi
       .fn()
       .mockResolvedValueOnce({
@@ -189,7 +188,7 @@ describe('runSelectionOrchestrator', () => {
     });
 
     expect(execute).toHaveBeenCalledTimes(4);
-    expect(result.mode).toBe('routefi');
+    expect(result.mode).toBe('unified');
     expect(result.warning).toBeTruthy();
     expect(result.poolKinds[four.address.toLowerCase()]).toBe('routefi');
   });

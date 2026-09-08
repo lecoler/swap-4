@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Token } from '../../domains/routefi/types';
+import type { Token } from '../../domains/trading/types';
 import { getCommonTokens } from '../../domains/tokens/common-tokens';
 import { getCustomTokens, saveCustomToken } from '../../domains/tokens/custom-tokens';
 import { loadTokenList } from '../../domains/tokens/load-token-list';

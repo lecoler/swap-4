@@ -1,8 +1,9 @@
+import { applySlippage, percentOf } from '../../math/integer';
 import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
 import type { ReadMulticallClient } from '../../../../domains/rpc/read-multicall';
 import { executeAggregateReadPlan } from '../../../../domains/rpc/aggregate-read-plan';
-import type { Token } from '../../../../domains/routefi/types';
+import type { Token } from '../../../../domains/trading/types';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { createInternalPublicClient } from '../../../../domains/quotes/internal/internal-public-client';
 import type {
@@ -50,16 +51,6 @@ function normalizeAddress(address: string): `0x${string}` {
 
 function isNativeToken(token: Token): boolean {
   return token.address.toLowerCase() === ZERO_ADDRESS;
-}
-
-function applySlippage(amount: bigint, slippageBps: number): bigint {
-  const safeBps = BigInt(Math.max(0, Math.min(10000, Math.floor(slippageBps))));
-  return (amount * (BASIS_POINTS - safeBps)) / BASIS_POINTS;
-}
-
-function percentOf(amount: bigint, percentBps: number): bigint {
-  const safeBps = BigInt(Math.max(0, Math.min(10000, Math.floor(percentBps))));
-  return (amount * safeBps) / BASIS_POINTS;
 }
 
 function calcShareBps(lpBalance: bigint, totalSupply: bigint): number {

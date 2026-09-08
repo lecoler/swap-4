@@ -1,5 +1,4 @@
-import { PublicKey } from '@solana/web3.js';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { SOL_NATIVE_TOKEN_ID, SOLANA_CHAIN_ID, SOLANA_TOKEN_2022_PROGRAM, USDC_MINT, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import {
   getSolanaCommonTokens,
@@ -21,7 +20,7 @@ import {
   storeSolanaTokenSelection,
 } from '../../src/ecosystems/solana/domains/token-selection';
 import { sortSolanaTokenSelectorRows } from '../../src/ecosystems/solana/domains/token-selector-model';
-import { isSolanaToken2022Mint, readSolanaMintProgramOwner } from '../../src/ecosystems/solana/domains/token-program';
+import { isSolanaToken2022MintLite, readSolanaMintProgramOwnerLite } from '../../src/ecosystems/solana/domains/mint-program';
 import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
 
 const imported: SolanaToken = {
@@ -129,6 +128,35 @@ describe('solana tokens', () => {
     expect(mergeSolanaTokens(getSolanaCommonTokens(), [{ ...getSolanaCommonTokens()[2], imported: true }])).toHaveLength(4);
   });
 
+  it('shares confirmed program metadata without replacing listed names with duplicate custom names', () => {
+    const listed = { ...imported, symbol: 'LISTED', name: 'Listed name', imported: undefined };
+    const custom = { ...imported, symbol: 'CUSTOM', isToken2022: true };
+    expect(getSolanaTokenList([custom], [], [listed]).find((token) => token.mint === imported.mint))
+      .toMatchObject({ symbol: 'LISTED', name: 'Listed name', isToken2022: true });
+    expect(getSolanaTokenList([custom], [{ ...listed, isToken2022: false }], [listed])
+      .find((token) => token.mint === imported.mint)).toMatchObject({ symbol: 'LISTED', isToken2022: false });
+    expect(getSolanaTokenList([{ ...custom, mint: USDC_MINT }], [{ ...custom, mint: USDC_MINT }])
+      .find((token) => token.mint === USDC_MINT)).toMatchObject({ symbol: 'USDC', isToken2022: false });
+  });
+
+  it.each([null, {}, { owner: '11111111111111111111111111111111' }])('does not cache unavailable/non-token mint ownership as legacy: %j', async (value) => {
+    const fetcher = vi.fn()
+      .mockResolvedValueOnce(new Response(JSON.stringify({ result: { value } })))
+      .mockResolvedValueOnce(new Response(JSON.stringify({ result: { value: { owner: SOLANA_TOKEN_2022_PROGRAM } } })));
+    vi.stubGlobal('fetch', fetcher);
+    // Each case uses a distinct valid mint so successful cache entries stay isolated.
+    const mint = value === null ? '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgZGH'
+      : 'owner' in value ? 'JUPyiwrYJFskUPiHa7hkeR8VUtAeFoSYbKedZNsDvCN' : nvidiaXStockMint;
+    try {
+      await expect(isSolanaToken2022MintLite(mint)).rejects.toThrow('token program is unavailable');
+      await expect(isSolanaToken2022MintLite(mint)).resolves.toBe(true);
+      await expect(isSolanaToken2022MintLite(mint)).resolves.toBe(true);
+      expect(fetcher).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
   it('sorts selector rows like BSC and pins the selected token first', () => {
     const [sol, wsol, usdt, usdc] = getSolanaCommonTokens();
     const customOld = { ...imported, importedAt: 1 };
@@ -204,11 +232,9 @@ describe('solana tokens', () => {
   });
 
   it('reads mint program owner and detects Token2022 mints', async () => {
-    const connection = {
-      getAccountInfo: async () => ({ owner: new PublicKey(SOLANA_TOKEN_2022_PROGRAM) }),
-    };
+    const fetcher = (async () => new Response(JSON.stringify({ result: { value: { owner: SOLANA_TOKEN_2022_PROGRAM } } }))) as typeof fetch;
 
-    await expect(readSolanaMintProgramOwner(connection, USDT_MINT)).resolves.toBe(SOLANA_TOKEN_2022_PROGRAM);
-    await expect(isSolanaToken2022Mint(connection, USDT_MINT)).resolves.toBe(true);
+    await expect(readSolanaMintProgramOwnerLite('11111111111111111111111111111111', fetcher)).resolves.toBe(SOLANA_TOKEN_2022_PROGRAM);
+    await expect(isSolanaToken2022MintLite('11111111111111111111111111111111', fetcher)).resolves.toBe(true);
   });
 });

@@ -14,7 +14,7 @@ import {
   scheduleSelectionOrchestratorIdle,
 } from '../../src/ecosystems/evm/features/swap/page/selection-idle';
 import { SEED_QUOTE_MIN_DELAY_MS } from '../../src/ecosystems/evm/features/swap/page/swap-page-constants';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const tokenA: Token = {
   chainId: 56,

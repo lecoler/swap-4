@@ -3,7 +3,7 @@ import {
   inferOnchainFeeMode,
   isRouteFiOnchainEnabled,
 } from '../../../domains/routefi/onchain/fee-mode';
-import type { FeeMode, QuoteSide } from '../../../domains/routefi/types';
+import type { FeeMode, QuoteSide } from '../../../domains/trading/types';
 import { isCommonTokenAddress } from '../../../domains/tokens/common-tokens';
 import { isBscUnifiedOneSidedPairAllowed } from '../../../domains/unified/chains/bsc/hot-tokens';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';

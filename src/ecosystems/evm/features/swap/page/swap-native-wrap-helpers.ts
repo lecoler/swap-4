@@ -1,4 +1,4 @@
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { NativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { t } from '../../../../../shared/i18n';
 

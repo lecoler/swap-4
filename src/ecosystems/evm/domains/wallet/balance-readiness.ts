@@ -1,5 +1,5 @@
 import { ZERO_ADDRESS } from '../../config/chains';
-import type { Address } from '../routefi/types';
+import type { Address } from '../trading/types';
 
 export interface BalanceReadinessKey {
   chainId: number;

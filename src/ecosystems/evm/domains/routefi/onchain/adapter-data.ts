@@ -1,5 +1,5 @@
 import { decodeAbiParameters } from 'viem';
-import type { Address } from '../types';
+import type { Address } from '../../trading/types';
 import type { RouteFiOnchainRouteLeg } from './types';
 import { ProtocolType } from './protocol-label';
 

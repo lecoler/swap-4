@@ -1,3 +1,4 @@
+import { parseContentMetadata, parseLocalizedText, readNonEmptyText } from './content-fields';
 import {
   exactKeys,
   record,
@@ -6,11 +7,9 @@ import {
 } from './schema';
 import type {
   StaticResourceEntry,
-  StaticLocalizedText,
   StaticToken,
+  StaticTokenRankingItem,
   StaticTokenV2Routing,
-  StaticTokenRankingItemV1,
-  StaticTokenRankingItemV2,
   TokenListPayload,
   TokenRankingPayload,
 } from './types';
@@ -132,20 +131,7 @@ function isSafeHttpsUrl(value: string, allowedHosts?: ReadonlySet<string>): bool
   }
 }
 
-const RANKING_ITEM_BASE_KEYS = [
-  'address',
-  'logoUrl',
-  'symbol',
-  'status',
-  'visible',
-  'isInternal',
-  'twitterUrls',
-  'telegramUrls',
-  'qqGroups',
-  'otherUrls',
-] as const;
-
-type ParsedRankingItemBase = Omit<StaticTokenRankingItemV1, 'description' | 'descriptionI18n'>;
+type ParsedRankingItemBase = Omit<StaticTokenRankingItem, 'description' | 'descriptionI18n'>;
 
 function parseRankingItemBase(
   input: Record<string, unknown>,
@@ -187,7 +173,7 @@ function parseRankingItemBase(
     address,
     logoUrl,
     symbol,
-    status: input.status as StaticTokenRankingItemV1['status'],
+    status: input.status as StaticTokenRankingItem['status'],
     visible: input.visible,
     ...(input.isInternal === undefined ? {} : { isInternal: input.isInternal }),
     ...(twitterUrls === undefined ? {} : { twitterUrls }),
@@ -197,25 +183,14 @@ function parseRankingItemBase(
   };
 }
 
-function parseLocalizedText(value: unknown): StaticLocalizedText | undefined {
-  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined;
-  return { ...(value as Record<string, unknown>) };
-}
-
-function parseRankingItemV1(value: unknown, chainId: number): StaticTokenRankingItemV1 {
+function parseRankingItem(value: unknown, chainId: number): StaticTokenRankingItem {
   const input = record(value, 'rankingItem');
-  exactKeys(input, [...RANKING_ITEM_BASE_KEYS, 'description'], 'rankingItem');
-  const description = string(input.description, 'rankingItem.description', 1, 4000).trim();
-  if (!description) throw new Error('rankingItem.description is invalid');
-  return { ...parseRankingItemBase(input, chainId), description };
-}
-
-function parseRankingItemV2(value: unknown, chainId: number): StaticTokenRankingItemV2 {
-  const input = record(value, 'rankingItem');
-  exactKeys(input, [...RANKING_ITEM_BASE_KEYS, 'description', 'descriptionI18n'], 'rankingItem');
   const descriptionI18n = parseLocalizedText(input.descriptionI18n);
+  const description = readNonEmptyText(input.description);
+  if (description && description.length > 4000) throw new Error('rankingItem.description is too long');
   return {
     ...parseRankingItemBase(input, chainId),
+    ...(description === undefined ? {} : { description }),
     ...(descriptionI18n === undefined ? {} : { descriptionI18n }),
   };
 }
@@ -275,33 +250,15 @@ export function parseTokenRankingPayload(
   expected: { chainId: number; entry: StaticResourceEntry },
 ): TokenRankingPayload {
   const input = record(value, 'tokenRanking');
-  if (input.schemaVersion !== 1 && input.schemaVersion !== 2) {
-    throw new Error('tokenRanking.schemaVersion must be 1 or 2');
-  }
-  exactKeys(
-    input,
-    input.schemaVersion === 1
-      ? ['schemaVersion', 'chainId', 'version', 'updatedAt', 'items']
-      : ['schemaVersion', 'defaultLocale', 'chainId', 'version', 'updatedAt', 'items'],
-    'tokenRanking',
-  );
   if (input.chainId !== expected.chainId) throw new Error('tokenRanking.chainId mismatch');
   const version = string(input.version, 'tokenRanking.version', 1, 40);
   if (version !== expected.entry.version) throw new Error('tokenRanking.version mismatch');
   if (!Array.isArray(input.items) || input.items.length > 1_000) throw new Error('tokenRanking.items is invalid');
   const updatedAt = timestamp(input.updatedAt, 'tokenRanking.updatedAt');
-  if (input.schemaVersion === 1) {
-    const items = input.items.map((item) => parseRankingItemV1(item, expected.chainId));
-    assertUniqueRankingAddresses(items, expected.chainId);
-    return { schemaVersion: 1, chainId: expected.chainId, version, updatedAt, items };
-  }
-  const items = input.items.map((item) => parseRankingItemV2(item, expected.chainId));
+  const items = input.items.map((item) => parseRankingItem(item, expected.chainId));
   assertUniqueRankingAddresses(items, expected.chainId);
   return {
-    schemaVersion: 2,
-    ...(Object.prototype.hasOwnProperty.call(input, 'defaultLocale')
-      ? { defaultLocale: input.defaultLocale }
-      : {}),
+    ...parseContentMetadata(input),
     chainId: expected.chainId,
     version,
     updatedAt,

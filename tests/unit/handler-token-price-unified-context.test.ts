@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { UnifiedExecutionPlan } from '../../src/ecosystems/evm/domains/unified/core/types';
 
 const helperMocks = vi.hoisted(() => ({ getPrices: vi.fn() }));
@@ -48,7 +48,7 @@ describe('HandlerTokenPriceClient BSC Unified context', () => {
     helperMocks.getPrices.mockResolvedValue({});
   });
 
-  it('forwards the current Unified A-to-B route to the BSC price helper', async () => {
+  it('keeps market pricing independent from the current Unified A-to-B route', async () => {
     const quoteResult = {
       raw: {
         kind: 'unified-single-plan-v7',
@@ -66,7 +66,6 @@ describe('HandlerTokenPriceClient BSC Unified context', () => {
     expect(helperMocks.getPrices).toHaveBeenCalledWith({
       tokens: [tokenIn, tokenOut],
       poolKinds: undefined,
-      pairRoute,
     });
   });
 
@@ -81,7 +80,6 @@ describe('HandlerTokenPriceClient BSC Unified context', () => {
     expect(helperMocks.getPrices).toHaveBeenCalledWith({
       tokens: [tokenIn, tokenOut],
       poolKinds: undefined,
-      pairRoute: undefined,
     });
   });
 });

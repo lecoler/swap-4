@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'preact/hooks';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import { isHexAddress } from '../domains/tokens/address-format';
 import { DexProtocolIcon } from './DexProtocolIcon';
 import { RouteTokenSymbol } from './RouteTokenSymbol';

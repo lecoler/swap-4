@@ -1,21 +1,36 @@
-import type { QuoteRequestContext, QuoteSource } from './quote-source';
+import type { QuoteRequestContext, QuoteSource, QuoteSourceId } from './quote-source';
 
-export type QuoteSourceLoader = () => Promise<QuoteSource> | QuoteSource;
+export type QuoteSourceLoader<T extends QuoteSource = QuoteSource> = () => Promise<T> | T;
 
-export interface QuoteSourceRegistry {
-  listSupported(context: QuoteRequestContext): Promise<QuoteSource[]>;
-  select(context: QuoteRequestContext): Promise<QuoteSource | undefined>;
+export interface QuoteSourceRegistry<T extends QuoteSource = QuoteSource> {
+  get(sourceId: QuoteSourceId): Promise<T | undefined>;
+  listSupported(context: QuoteRequestContext): Promise<T[]>;
+  select(context: QuoteRequestContext): Promise<T | undefined>;
 }
 
-async function loadSource(loader: QuoteSourceLoader): Promise<QuoteSource> {
+async function loadSource<T extends QuoteSource>(loader: QuoteSourceLoader<T>): Promise<T> {
   return await loader();
 }
 
-export function createQuoteSourceRegistry(loaders: QuoteSourceLoader[]): QuoteSourceRegistry {
+export function createQuoteSourceRegistry<T extends QuoteSource>(loaders: QuoteSourceLoader<T>[]): QuoteSourceRegistry<T> {
+  const sources = loaders.map((loader) => {
+    let pending: Promise<T> | undefined;
+    return () => pending ??= loadSource(loader).catch((error) => {
+      pending = undefined;
+      throw error;
+    });
+  });
   return {
+    async get(sourceId) {
+      for (const load of sources) {
+        const source = await load();
+        if (source.id === sourceId) return source;
+      }
+      return undefined;
+    },
     async listSupported(context) {
-      const supported: QuoteSource[] = [];
-      for (const loader of loaders) {
+      const supported: T[] = [];
+      for (const loader of sources) {
         const source = await loadSource(loader);
         if (await source.supports(context)) supported.push(source);
       }

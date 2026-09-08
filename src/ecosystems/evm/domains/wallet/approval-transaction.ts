@@ -1,5 +1,5 @@
 import { encodeFunctionData, erc20Abi } from 'viem';
-import type { Address, TxPayload } from '../routefi/types';
+import type { Address, TxPayload } from '../trading/types';
 
 export function buildErc20ApprovalTransaction(
   token: Address,

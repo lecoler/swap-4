@@ -41,8 +41,6 @@ export interface StaticDataPersistentCache {
   remove(key: string): Promise<void>;
 }
 
-export type LegacyStaticDataStorage = Pick<Storage, 'getItem' | 'removeItem'>;
-
 function cacheResource(key: string): StaticDataCacheResource | undefined {
   if (key === 'announcements') return 'announcements';
   const separator = key.indexOf(':');
@@ -460,73 +458,31 @@ export function getDefaultStaticDataPersistentCache(): StaticDataPersistentCache
   return defaultCache;
 }
 
-function removeLegacyValue(storage: LegacyStaticDataStorage | undefined, key: string): void {
-  try {
-    storage?.removeItem(key);
-  } catch {
-    // Legacy cleanup must not affect a valid IndexedDB or network result.
-  }
-}
-
-/**
- * TODO(STATIC-DATA-IDB-V1-LOCALSTORAGE-MIGRATION): remove the legacy read path
- * after the IndexedDB release has remained deployed for three stable frontend versions.
- */
-export async function readStaticDataCacheWithLegacy<T>(options: {
+export async function readStaticDataCache<T>(options: {
   cache: StaticDataPersistentCache;
   key: string;
-  legacyKey: string;
-  legacyStorage?: LegacyStaticDataStorage;
   parse: (value: unknown) => T;
 }): Promise<T | undefined> {
   try {
     const persisted = await options.cache.read(options.key);
     if (persisted !== undefined) {
       try {
-        const parsed = options.parse(persisted);
-        removeLegacyValue(options.legacyStorage, options.legacyKey);
-        return parsed;
+        return options.parse(persisted);
       } catch {
         await options.cache.remove(options.key);
       }
     }
   } catch {
-    // IndexedDB failures fall through to the temporary legacy read path.
+    // Storage failures never prevent a fresh network request.
   }
-
-  let raw: string | null;
-  try {
-    raw = options.legacyStorage?.getItem(options.legacyKey) ?? null;
-  } catch {
-    return undefined;
-  }
-  if (!raw) return undefined;
-
-  try {
-    const parsed = options.parse(JSON.parse(raw) as unknown);
-    const migrated = await options.cache.write(options.key, parsed, {
-      valueByteLength: utf8ByteLength(raw),
-    }).catch(() => false);
-    if (migrated) removeLegacyValue(options.legacyStorage, options.legacyKey);
-    return parsed;
-  } catch {
-    removeLegacyValue(options.legacyStorage, options.legacyKey);
-    return undefined;
-  }
+  return undefined;
 }
 
 export async function persistStaticDataCache(options: {
   cache: StaticDataPersistentCache;
   key: string;
-  legacyKey: string;
-  legacyStorage?: LegacyStaticDataStorage;
   value: unknown;
   writeOptions?: StaticDataCacheWriteOptions;
 }): Promise<void> {
-  const persisted = await options.cache.write(
-    options.key,
-    options.value,
-    options.writeOptions,
-  ).catch(() => false);
-  if (persisted) removeLegacyValue(options.legacyStorage, options.legacyKey);
+  await options.cache.write(options.key, options.value, options.writeOptions).catch(() => false);
 }

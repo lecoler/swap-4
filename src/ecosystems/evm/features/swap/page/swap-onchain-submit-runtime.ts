@@ -3,45 +3,22 @@ import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import { t } from '../../../../../shared/i18n';
-import type { Address, PreviewQuote, TxPayload } from '../../../domains/routefi/types';
-import {
-  prepareOnchainTransaction,
-  type OnchainSubmitPublicClient,
-} from '../../../domains/wallet/onchain-submit-precheck';
-import {
-  submitOnchainAtomicBatch,
-  waitForOnchainAtomicBatchStatus,
-} from '../../../domains/wallet/onchain-atomic-batch';
-import type {
-  OnchainSubmissionNamespace,
-  PendingOnchainSubmission,
-} from '../../../domains/wallet/onchain-submit-tracking';
-import { isOnchainStandardQuoteSourceId, type QuoteResult } from '../../../domains/quotes/quote-source';
+import type { Address, PreviewQuote } from '../../../domains/trading/types';
+import { prepareOnchainTransaction, type OnchainSubmitPublicClient } from '../../../domains/wallet/onchain-submit-precheck';
+import { submitOnchainAtomicBatch, waitForOnchainAtomicBatchStatus } from '../../../domains/wallet/onchain-atomic-batch';
+
+import { isOnchainTradeQuote, type QuoteResult } from '../../../domains/quotes/quote-source';
 import { notifyTxFailed, notifyTxSubmitted, notifyTxSuccess } from '../../../domains/tx/tx-notifications';
-import {
-  buildSwapTradeContextKey,
-  markSwapAllowanceSnapshotStale,
-  refreshSwapAllowanceFromApproveTx,
-  refreshSwapAllowanceSnapshot,
-} from '../../../domains/wallet/swap-allowance-snapshot';
-import {
-  findPendingSwapApprovalStep,
-  removePendingSwapApprovalSubmission,
-  savePendingSwapApprovalSubmission,
-} from '../../../domains/wallet/swap-approval-submissions';
+import { buildSwapTradeContextKey, markSwapAllowanceSnapshotStale, refreshSwapAllowanceFromApproveTx, refreshSwapAllowanceSnapshot } from '../../../domains/wallet/swap-allowance-snapshot';
+import { findPendingSwapApprovalStep, removePendingSwapApprovalSubmission, savePendingSwapApprovalSubmission } from '../../../domains/wallet/swap-approval-submissions';
 import { buildPreviewRequest } from '../quote/quote-mapping';
 import { buildSwapAsyncContext, sameSwapAsyncContext } from './swap-async-context';
 import { refreshPostApprovalAllowance } from './swap-post-approval-allowance';
-import {
-  buildNativeMaxGasProfileKey,
-  recordNativeMaxObservedGasLimit,
-} from '../core/native-max-amount';
+import { buildNativeMaxGasProfileKey, recordNativeMaxObservedGasLimit } from '../core/native-max-amount';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
-import {
-  HandledOnchainSubmitError,
-  type SubmittedAllowanceTarget,
-} from './swap-onchain-submit-shared';
+import { HandledOnchainSubmitError, type SubmittedAllowanceTarget } from './swap-onchain-submit-shared';
 import { isSwapAccountProtectionCurrent } from './swap-account-protection';
+import type { TradeSubmissionTracking } from '../modes/execution';
 
 export interface SubmittedTradeSnapshot {
   preview?: PreviewQuote;
@@ -51,7 +28,7 @@ export interface SubmittedTradeSnapshot {
 }
 
 function onchainTrackingId(
-  namespace: OnchainSubmissionNamespace,
+  namespace: string,
   kind: 'approval' | 'batch',
   chainId: number,
   reference: string,
@@ -72,7 +49,7 @@ export interface OnchainSubmitDependencies {
     quoteResult: QuoteResult;
   };
   loadFinalQuoteRuntime: () => Promise<typeof import('./swap-final-quote-runtime')>;
-  submittedDisplayAmounts: (snapshot: SubmittedTradeSnapshot) => { amountIn: string; amountOut: string };
+  submittedDisplayAmounts: (snapshot: SubmittedTradeSnapshot) => { amountIn: string; amountOut: string; };
   recordSubmittedTrade: (
     swapHash: `0x${string}`,
     snapshot: SubmittedTradeSnapshot,
@@ -92,17 +69,6 @@ export interface OnchainSubmitDependencies {
   releaseRoute?: () => void;
 }
 
-interface OnchainSubmitTrackingAdapter {
-  namespace: OnchainSubmissionNamespace;
-  findPendingApproval: (
-    chainId: number,
-    wallet: string,
-    approveTx: TxPayload,
-  ) => Extract<PendingOnchainSubmission, { kind: 'approval' }> | undefined;
-  save: (entry: PendingOnchainSubmission) => void;
-  remove: (chainId: number, wallet: string, id: string) => void;
-}
-
 export async function runOnchainSubmitRuntime({
   input,
   activeWallet,
@@ -114,7 +80,7 @@ export async function runOnchainSubmitRuntime({
   markSwapSubmittedSuccess,
   releaseRoute = () => undefined,
   tracking,
-}: OnchainSubmitDependencies & { tracking: OnchainSubmitTrackingAdapter }): Promise<void> {
+}: OnchainSubmitDependencies & { tracking: TradeSubmissionTracking; }): Promise<void> {
   if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
   if (input.onchainRecipientRequired && !input.onchainRecipient) throw new Error('ROUTEFI_RECIPIENT_INVALID');
   const submitRecipient = input.onchainRecipient;
@@ -136,7 +102,7 @@ export async function runOnchainSubmitRuntime({
     }
   };
 
-  if (!isOnchainStandardQuoteSourceId(initialRefreshed.quoteResult.sourceId)) {
+  if (!isOnchainTradeQuote(initialRefreshed.quoteResult)) {
     throw new Error('ONCHAIN_SOURCE_CHANGED');
   }
   assertCurrentOnchainContext();
@@ -161,11 +127,10 @@ export async function runOnchainSubmitRuntime({
       payAmount: input.payAmount,
       receiveAmount: input.receiveAmount,
     };
-    input.setFinalQuote(resolvedFinalQuote);
+    input.quoteActions.prepareExecution(resolvedFinalQuote);
     const rebuildAfterApproval = async () => {
       assertCurrentOnchainContext();
-      input.setFinalQuote(undefined);
-      input.setExecutablePreviewKey('');
+      input.quoteActions.invalidateExecution();
       input.setStatus('previewLoading');
       // 当前仍处于 buildingTransaction，立即 runNow 会被 quote pause 门禁丢弃。
       // 返回控制器后先切到 waitingDependencies，再由统一 readiness 流程发起同 key 刷新。
@@ -259,10 +224,15 @@ export async function runOnchainSubmitRuntime({
           input.onTradeRecorded?.(settledRecord);
           enrichConfirmedTradeExecutionPrice(settledRecord, submissionSnapshot);
           tracking.remove(input.chainId, activeWallet.account, id);
-          markSwapSubmittedSuccess(activeWallet, result.txHash, undefined, undefined, {
-            token: inputToken.address,
-            spender: resolvedFinalQuote.swapTx.to,
-          });
+          markSwapSubmittedSuccess(
+            activeWallet,
+            result.txHash,
+            undefined,
+            undefined,
+            {
+              token: inputToken.address,
+              spender: resolvedFinalQuote.swapTx.to,
+            });
         } else {
           markSwapSubmittedSuccess(activeWallet);
         }
@@ -295,11 +265,11 @@ export async function runOnchainSubmitRuntime({
         const decision = resolvedFinalQuote.approval?.decision;
         const existingGenericApproval = decision
           ? findPendingSwapApprovalStep(
-              input.chainId,
-              activeWallet.account,
-              decision.allowanceContextKey,
-              stepKind,
-            )
+            input.chainId,
+            activeWallet.account,
+            decision.allowanceContextKey,
+            stepKind,
+          )
           : undefined;
         if (existingGenericApproval) {
           input.setStatus('approvalPending');
@@ -379,9 +349,9 @@ export async function runOnchainSubmitRuntime({
         const preparedApproveTx = await prepareOnchainTransaction({
           client: onchainPublicClient(activeWallet),
           account: activeWallet.account,
-        tx: approvalTx,
-        gasPriceWei: input.gasPriceWei ?? '',
-        logScope: tracking.namespace === 'routefi' ? 'routefi-submit' : 'onchain-submit',
+          tx: approvalTx,
+          gasPriceWei: input.gasPriceWei ?? '',
+          logScope: tracking.namespace === 'routefi' ? 'routefi-submit' : 'onchain-submit',
         });
         assertCurrentOnchainContext();
         const preparedFinalQuote = {

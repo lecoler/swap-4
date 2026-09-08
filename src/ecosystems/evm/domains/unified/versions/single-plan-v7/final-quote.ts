@@ -1,7 +1,7 @@
 import { encodeFunctionData } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chains';
 import type { QuoteResult } from '../../../quotes/quote-source';
-import type { FinalQuote, Token, TxPayload } from '../../../routefi/types';
+import type { FinalQuote, Token, TxPayload } from '../../../trading/types';
 import type { AllowanceReadClient } from '../../../wallet/allowance';
 import {
   buildSwapAllowanceContextKey,

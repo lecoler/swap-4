@@ -4,6 +4,7 @@ import {
   type Abi,
 } from 'viem';
 import { computeDynamicAutoSlippage } from '../../../quotes/dynamic-slippage';
+import { getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../../../config/quote-lifetime';
 import { BSC_UNIFIED_V7_PROFILE } from '../../chains/bsc/profile';
 import { callUnifiedRpcWithFailover } from '../../core/rpc-client';
 import { isUnifiedV7RawQuote, type UnifiedExecutionPlan } from '../../core/types';
@@ -12,9 +13,7 @@ import { buildUnifiedV7SwapTx } from './final-quote';
 import {
   UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS,
   UNIFIED_DYNAMIC_MARKET_BUFFER_BPS,
-  UNIFIED_DYNAMIC_RETRY_MS,
   unifiedDynamicSlippageAmountIn,
-  unifiedDynamicSlippageFreshnessMs,
   type UnifiedDynamicSlippageRequest,
   type UnifiedDynamicSlippageSnapshot,
   type UnifiedDynamicSlippageState,
@@ -33,7 +32,7 @@ const inFlightByScope = new Map<string, {
 const latestIdentityByScope = new Map<string, string>();
 
 function unavailable(identity: string, now: () => number): UnifiedDynamicSlippageSimulationOutcome {
-  return { status: 'unavailable', identity, retryAt: now() + UNIFIED_DYNAMIC_RETRY_MS };
+  return { status: 'unavailable', identity, retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs };
 }
 
 async function executeUnifiedDynamicSlippageSimulation(
@@ -45,7 +44,7 @@ async function executeUnifiedDynamicSlippageSimulation(
     const raw = request.quote.raw;
     const amountIn = unifiedDynamicSlippageAmountIn(raw);
     if (
-      raw.mode === 'internal'
+      (raw.mode === 'internal' && raw.quoteSide !== 'exactIn')
       || !amountIn
     ) return unavailable(request.identity, now);
 
@@ -55,9 +54,10 @@ async function executeUnifiedDynamicSlippageSimulation(
       amountIn,
       slippageBps: UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS,
     };
+    const quoteFunction = raw.mode === 'internal' ? 'quoteCachedInternalExactInputV7' : 'quoteCachedExactInputV7';
     const quoteData = encodeFunctionData({
       abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as Abi,
-      functionName: 'quoteCachedExactInputV7',
+      functionName: quoteFunction,
       args: [diagnosticRequest, raw.executionPlan],
     });
     const quoted = await callUnifiedRpcWithFailover(request.chainId, {
@@ -68,7 +68,7 @@ async function executeUnifiedDynamicSlippageSimulation(
     if (!quoted.data || quoted.data === '0x') return unavailable(request.identity, now);
     const [ok, diagnosticPlan] = decodeFunctionResult({
       abi: UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI as Abi,
-      functionName: 'quoteCachedExactInputV7',
+      functionName: quoteFunction,
       data: quoted.data,
     }) as readonly [boolean, UnifiedExecutionPlan, `0x${string}`];
     if (
@@ -118,7 +118,7 @@ async function executeUnifiedDynamicSlippageSimulation(
         status: 'blocked',
         identity: request.identity,
         reason: 'zero-output',
-        retryAt: now() + UNIFIED_DYNAMIC_RETRY_MS,
+        retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs,
       };
     }
     const result = computeDynamicAutoSlippage({
@@ -131,7 +131,7 @@ async function executeUnifiedDynamicSlippageSimulation(
         status: 'blocked',
         identity: request.identity,
         reason: 'slippage-too-high',
-        retryAt: now() + UNIFIED_DYNAMIC_RETRY_MS,
+        retryAt: now() + SWAP_REFRESH_POLICY.simulationRetryMs,
         dynamicDeductionBps: result.dynamicDeductionBps,
         accountAutoSlippageBps: result.accountAutoSlippageBps,
       };
@@ -160,10 +160,11 @@ async function executeUnifiedDynamicSlippageSimulation(
         quotedAmountOut: diagnosticPlan.expectedUserAmountOut.toString(),
         simulatedAmountOut: simulatedAmountOut.toString(),
         dynamicDeductionBps: result.dynamicDeductionBps,
+        ...(raw.mode === 'internal' ? { taxBasis: 'additional' as const } : {}),
         marketBufferBps: UNIFIED_DYNAMIC_MARKET_BUFFER_BPS,
         accountAutoSlippageBps: result.accountAutoSlippageBps,
         createdAt,
-        expiresAt: createdAt + unifiedDynamicSlippageFreshnessMs(request.chainId),
+        expiresAt: createdAt + getSwapRefreshIntervalMs(request.chainId, 'dynamicTax'),
       },
     };
   } catch {

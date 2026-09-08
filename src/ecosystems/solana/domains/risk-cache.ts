@@ -1,9 +1,16 @@
 import { fetchSolanaTokenRiskComparison, type SolanaRiskComparison } from './risk';
+import { summarizeSolanaRiskComparison } from './risk-summary';
 
 export const SOLANA_RISK_CACHE_TTL_MS = 60_000;
 
 const cache = new Map<string, { expiresAt: number; value: SolanaRiskComparison }>();
 const inflight = new Map<string, Promise<SolanaRiskComparison>>();
+
+/** Calculate the small display summary alongside its lazily fetched evidence. */
+export async function fetchSolanaRiskAssessment(mint: string, fetcher?: typeof fetch, now?: number) {
+  const comparison = await fetchSolanaTokenRiskComparisonCached(mint, fetcher, now);
+  return { comparison, summary: summarizeSolanaRiskComparison(comparison) };
+}
 
 function cacheKey(mint: string): string {
   return mint;

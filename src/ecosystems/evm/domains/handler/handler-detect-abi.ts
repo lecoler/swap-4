@@ -1,8 +1,8 @@
 export const handlerDetectAbi = [
   {
-    inputs: [{ internalType: 'address[]', name: 'tokens', type: 'address[]' }],
+    inputs: [{ name: 'tokens', type: 'address[]' }],
     name: 'detectTokenPoolTypes',
-    outputs: [{ internalType: 'int256[]', name: 'poolTypes', type: 'int256[]' }],
+    outputs: [{ name: 'poolTypes', type: 'int256[]' }],
     stateMutability: 'view',
     type: 'function',
   },

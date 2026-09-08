@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { savePendingRouteFiSubmission } from '../../src/ecosystems/evm/domains/routefi/onchain/submit-tracking';
 import { getTxNotifications, clearTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
-import { useRouteFiSubmitTracking } from '../../src/ecosystems/evm/features/swap/page/use-routefi-submit-tracking';
+import { useOnchainSubmitTracking } from '../../src/ecosystems/evm/features/swap/page/use-onchain-submit-tracking';
 
 const waitForReceiptMock = vi.hoisted(() => vi.fn());
 const waitForBatchMock = vi.hoisted(() => vi.fn());
@@ -29,7 +29,7 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/swap-allowance-snapshot', () =>
 
 const wallet: WalletState = {
   walletId: 'metamask',
-  chainId: 56,
+  chainId: 8453,
   account: '0x1111111111111111111111111111111111111111',
   provider: { request: vi.fn() },
 };
@@ -38,11 +38,11 @@ function Harness(props: {
   onTradeRecorded: (record: import('../../src/ecosystems/evm/domains/history/trade-history').TradeRecord) => void;
   triggerPostTxRefresh: (wallet: WalletState, txHash?: `0x${string}`) => void;
 }) {
-  useRouteFiSubmitTracking({ wallet, ...props });
+  useOnchainSubmitTracking({ wallet, ...props });
   return null;
 }
 
-describe('useRouteFiSubmitTracking', () => {
+describe('useOnchainSubmitTracking', () => {
   beforeEach(() => {
     localStorage.clear();
     clearTxNotifications();
@@ -54,7 +54,7 @@ describe('useRouteFiSubmitTracking', () => {
     savePendingRouteFiSubmission({
       kind: 'approval',
       id: 'routefi_approval_1',
-      chainId: 56,
+      chainId: 8453,
       wallet: wallet.account,
       txHash: hash,
       approveTx: { to: wallet.account, data: '0x1234' },
@@ -65,7 +65,7 @@ describe('useRouteFiSubmitTracking', () => {
       },
       record: {
         id: 'routefi_approval_1',
-        chainId: 56,
+        chainId: 8453,
         wallet: wallet.account,
         type: 'approve',
         title: 'Approval Transaction',
@@ -100,7 +100,7 @@ describe('useRouteFiSubmitTracking', () => {
     savePendingRouteFiSubmission({
       kind: 'batch',
       id: 'routefi_batch_1',
-      chainId: 56,
+      chainId: 8453,
       wallet: wallet.account,
       batchId: 'batch_1',
       context: {
@@ -109,7 +109,7 @@ describe('useRouteFiSubmitTracking', () => {
       },
       record: {
         id: 'routefi_batch_1',
-        chainId: 56,
+        chainId: 8453,
         wallet: wallet.account,
         type: 'batch',
         title: 'Batch Transaction',
@@ -132,7 +132,7 @@ describe('useRouteFiSubmitTracking', () => {
     }));
     expect(triggerPostTxRefresh).toHaveBeenCalledWith(wallet, hash);
     expect(refreshAllowanceMock).toHaveBeenCalledWith({
-      chainId: 56,
+      chainId: 8453,
       account: wallet.account,
       token: '0x2222222222222222222222222222222222222222',
       spender: '0x3333333333333333333333333333333333333333',

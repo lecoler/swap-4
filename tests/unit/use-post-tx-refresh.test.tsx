@@ -1,6 +1,6 @@
 import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { usePostTxRefresh } from '../../src/ecosystems/evm/features/swap/page/use-post-tx-refresh';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';

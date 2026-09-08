@@ -4,8 +4,8 @@ import {
   limitSignificantFractionDigits,
   unitsToDecimal,
 } from '../../../../../shared/amount';
-import { isOnchainStandardQuoteSourceId, type QuoteResult } from '../../../domains/quotes/quote-source';
-import type { Token } from '../../../domains/routefi/types';
+import { isOnchainTradeQuote, type QuoteResult } from '../../../domains/quotes/quote-source';
+import type { Token } from '../../../domains/trading/types';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 
 const OBSERVED_GAS_HEADROOM_NUMERATOR = 110n;
@@ -29,7 +29,7 @@ export const NATIVE_MAX_GAS_LIMIT_BY_MODE: Readonly<Record<SwapMode, bigint>> = 
 const observedGasLimits = new Map<string, bigint>();
 
 function routeHash(result: QuoteResult | undefined): string {
-  if (!isOnchainStandardQuoteSourceId(result?.sourceId) || !result.raw || typeof result.raw !== 'object') return 'unknown';
+  if (!isOnchainTradeQuote(result) || !result.raw || typeof result.raw !== 'object') return 'unknown';
   const raw = result.raw as { quote?: { route?: { routeHash?: unknown } } };
   const value = raw.quote?.route?.routeHash;
   return typeof value === 'string' && value.startsWith('0x') ? value.toLowerCase() : 'unknown';

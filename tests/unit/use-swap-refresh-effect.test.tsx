@@ -1,8 +1,9 @@
+import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 import { cleanup, render } from '@testing-library/preact';
 import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { RefreshTask, RefreshTaskHandle } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import {
@@ -73,7 +74,7 @@ function Harness(props: {
     submitAttemptRef,
     pendingSwapRefreshRunKeyRef: props.pendingSwapRefreshRunKeyRef ?? pendingSwapRefreshRunKeyRef,
     readinessPrecheckKeyRef,
-    setQuotePollingActive: vi.fn(),
+    quoteActions: mockQuoteActions(),
     swapRefreshHandleRef: props.swapRefreshHandleRef ?? swapRefreshHandleRef,
   } as unknown as SwapRefreshEffectInput);
   return null;

@@ -11,12 +11,14 @@ const SOLANA_COMMON_TOKENS: SolanaToken[] = [
     decimals: 9,
     logoUrl: '/assets/shared/sol.webp',
     isNative: true,
+    isToken2022: false,
   },
   {
     id: WSOL_MINT,
     mint: WSOL_MINT,
     symbol: 'WSOL',
     name: 'Wrapped SOL',
+    isToken2022: false,
     decimals: 9,
     logoUrl: '/assets/shared/sol.webp',
   },
@@ -25,6 +27,7 @@ const SOLANA_COMMON_TOKENS: SolanaToken[] = [
     mint: USDT_MINT,
     symbol: 'USDT',
     name: 'Tether USD',
+    isToken2022: false,
     decimals: 6,
     logoUrl: '/assets/shared/usdt.png',
   },
@@ -33,6 +36,7 @@ const SOLANA_COMMON_TOKENS: SolanaToken[] = [
     mint: USDC_MINT,
     symbol: 'USDC',
     name: 'USD Coin',
+    isToken2022: false,
     decimals: 6,
     logoUrl: '/assets/shared/usdc.webp',
   },
@@ -53,14 +57,22 @@ export function findSolanaCommonToken(mint: string): SolanaToken | undefined {
 
 export function isSolanaCommonToken(mint: string | undefined): boolean {
   if (!mint) return false;
-  return Boolean(findSolanaCommonToken(mint));
+  const key = getSolanaTokenIdentityKey(mint);
+  return SOLANA_COMMON_TOKENS.some((token) => tokenKey(token) === key);
 }
 
-export function mergeSolanaTokens(base: SolanaToken[], imported: SolanaToken[]): SolanaToken[] {
+export function mergeSolanaTokens(base: SolanaToken[], imported: SolanaToken[], confirmedPrograms = false): SolanaToken[] {
   const map = new Map<string, SolanaToken>();
   for (const token of base) map.set(tokenKey(token), token);
   for (const token of imported) {
-    if (!map.has(tokenKey(token))) map.set(tokenKey(token), { ...token, imported: true });
+    const key = tokenKey(token);
+    const existing = map.get(key);
+    if (!existing) map.set(key, { ...token, imported: true });
+    else if (token.isToken2022 !== undefined && (existing.isToken2022 === undefined
+      || (confirmedPrograms && !isSolanaCommonToken(token.mint)))) {
+      // Preserve display/list priority while sharing confirmed mint ownership.
+      map.set(key, { ...existing, isToken2022: token.isToken2022 });
+    }
   }
   return [...map.values()];
 }
@@ -71,7 +83,8 @@ export function getSolanaTokenList(
   listedTokens: SolanaToken[] = [],
 ): SolanaToken[] {
   return mergeSolanaTokens(
-    mergeSolanaTokens(getSolanaCommonTokens(), listedTokens),
-    [...imported, ...resolvedMetadata],
+    mergeSolanaTokens(mergeSolanaTokens(getSolanaCommonTokens(), listedTokens), imported),
+    resolvedMetadata,
+    true,
   );
 }

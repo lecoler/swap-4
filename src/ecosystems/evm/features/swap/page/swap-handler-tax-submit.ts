@@ -1,14 +1,14 @@
+import { swapSubmitContextKey } from './swap-submit-context';
 import { t } from '../../../../../shared/i18n';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax-rules';
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 import { waitForRouteFiPairHandlerTax } from './handler-tax-runtime';
 import {
-  routeFiSubmitContextKey,
-  ROUTEFI_SUBMIT_WAIT_MS,
-  waitForExecutableRouteFiQuote,
-} from './swap-routefi-submit-readiness';
+  ONCHAIN_SUBMIT_WAIT_MS,
+  waitForExecutableOnchainQuote,
+} from './swap-onchain-submit-readiness';
 
-const HANDLER_TAX_SUBMIT_WAIT_MS = ROUTEFI_SUBMIT_WAIT_MS;
+const HANDLER_TAX_SUBMIT_WAIT_MS = ONCHAIN_SUBMIT_WAIT_MS;
 
 function handlerTaxRequestKey(input: UseSwapSubmitInput): string {
   return [
@@ -20,7 +20,7 @@ function handlerTaxRequestKey(input: UseSwapSubmitInput): string {
   ].join(':');
 }
 
-export const handlerTaxSubmitContextKey = routeFiSubmitContextKey;
+export const handlerTaxSubmitContextKey = swapSubmitContextKey;
 
 function hasAppliedHandlerTaxResult(input: UseSwapSubmitInput, result: HandlerTaxResult): boolean {
   const applied = input.currentHandlerTaxDetails;
@@ -65,7 +65,7 @@ export async function waitForExecutableHandlerTaxQuote(
   deadline = Date.now() + HANDLER_TAX_SUBMIT_WAIT_MS,
 ): Promise<boolean> {
   if (!expectedContextKey) return false;
-  return waitForExecutableRouteFiQuote(getCurrent, expectedContextKey, deadline);
+  return waitForExecutableOnchainQuote(getCurrent, expectedContextKey, deadline);
 }
 
 export async function prepareHandlerTaxSubmit(

@@ -7,7 +7,7 @@ import {
 } from '../../../domains/rpc/aggregate-read-plan';
 import { createRouteFiQuoteRpcClient } from '../../../domains/routefi/onchain/quote-rpc-client';
 import type { RouteFiOnchainQuoteResult } from '../../../domains/routefi/onchain/types';
-import type { Address, FeeMode, Token } from '../../../domains/routefi/types';
+import type { Address, FeeMode, Token } from '../../../domains/trading/types';
 import { resolveSeedAmount } from '../core/seed-amount';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
 import { buildQuoteRate, type QuoteRate } from '../../../domains/quotes/quote-estimate';

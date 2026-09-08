@@ -91,7 +91,8 @@ describe('theme', () => {
     expect(reducedMotionBlock).not.toContain('.token-ranking-refresh-button');
     expect(reducedMotionBlock).not.toContain('.transaction-records-metric-skeleton');
     expect(tokenRankingCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.token-ranking-refresh-button\.is-loading[^}]*animation:\s*spin/);
-    expect(tokenRankingCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.token-ranking-skeleton span\s*{[^}]*animation:\s*tokenRankingPulse 1\.35s/);
+    expect(tokenRankingCss).not.toContain('tokenRankingPulse');
+    expect(reducedMotionBlock).toContain('.token-ranking-loading .brand-loader');
     expect(transactionRecordsCss).toContain('@keyframes transactionRecordsPulse');
     expect(transactionRecordsCss).not.toContain('tokenRankingPulse');
     expect(transactionRecordsCss).toMatch(/@media \(prefers-reduced-motion: reduce\)[\s\S]*?\.transaction-records-metric-skeleton,[\s\S]*?animation:\s*transactionRecordsPulse 1\.4s/);
@@ -176,20 +177,16 @@ describe('theme', () => {
     expect(spinnerRule).toContain('border-top-color: var(--accent);');
   });
 
-  it('keeps one fixed CTA stage and uses compositor-friendly approval layout motion', () => {
+  it('keeps one fixed CTA stage without replaying entrance movement during refresh', () => {
     const css = readFileSync(
       resolve(__dirname, '../../src/ecosystems/evm/features/swap/components/swap-actions.css'),
       'utf8',
     );
     const stageRule = css.match(/\.swap-cta-stage\s*{[^}]+}/)?.[0] ?? '';
-    const childRule = css.match(/\.swap-cta-stage > \.swap-cta,[\s\S]*?\.swap-cta-stage > \.swap-separated-actions\s*{[^}]+}/)?.[0] ?? '';
-    const reducedMotionBlock = css.slice(css.indexOf('@media (prefers-reduced-motion: reduce)'));
 
     expect(stageRule).toContain('min-height: 60px;');
     expect(stageRule).toContain('position: relative;');
-    expect(childRule).toContain('animation: swapCtaLayoutEnter 180ms ease-out both;');
-    expect(css).toMatch(/@keyframes swapCtaLayoutEnter\s*{[\s\S]*?opacity:[\s\S]*?transform:/);
-    expect(reducedMotionBlock).toMatch(/\.swap-cta-stage > \.swap-cta,[\s\S]*?animation:\s*none;/);
+    expect(css).not.toMatch(/(?:animation|transform)\s*:/);
   });
 
   it('defines a compact themed header action without depending on dialog styles', () => {

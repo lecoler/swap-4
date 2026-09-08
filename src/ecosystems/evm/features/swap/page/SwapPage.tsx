@@ -1,180 +1,78 @@
-import { calculateUsdValuation } from '../../../domains/market/usd-valuation';
-import { isCurrentQuoteAmount } from '../quote/quote-display';
-import { safeDecimalToUnits } from './swap-display-helpers';
-import { useQuoteCriticalWindow } from './use-quote-critical-window';
-import { useSwapDialog } from '../../../../../shared/hooks/use-swap-dialog';
-import {
-  useCallback,
-  useEffect,
-  useMemo,
-  useRef,
-  useState,
-  type StateUpdater,
-} from 'preact/hooks';
-import { getChain, getChainRefreshIntervalMs, ZERO_ADDRESS } from '../../../config/chains';
-import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
-import { isHighPriceImpact } from '../../../domains/market/price-impact';
-import type { GoPlusClient } from '../../../domains/risk/goplus';
-import type { HoneypotClient } from '../../../domains/risk/honeypot';
-import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
-import { t } from '../../../../../shared/i18n';
-import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/routefi/types';
-import type { QuoteResult } from '../../../domains/quotes/quote-source';
-import {
-  type InternalPoolKind,
-  type InternalPoolMatch,
-} from '../../../domains/quotes/internal/internal-pool-types';
+import { TokenRankingLoading } from '../../../../../shared/token-ranking/TokenRankingLoading';
+import { useCallback, useEffect, useMemo, useRef, useState, type StateUpdater } from 'preact/hooks';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
-import { buildQuoteCacheKey, getCachedPreview, getCachedPreviewExpiresAt } from '../quote/quote-cache';
-import {
-  deriveQuoteDisplayState,
-  selectDisplayQuoteResult,
-} from '../quote/quote-display';
-import {
-  estimateAmountIn,
-  estimateAmountOut,
-  isQuoteRateUsable,
-  type QuoteRate,
-} from '../../../domains/quotes/quote-estimate';
-import { resolveQuoteRequestDelay, type QuoteInputBurstState } from '../quote/quote-request-policy';
-import { buildPreviewRequest } from '../quote/quote-mapping';
-import {
-  quoteSideFromEditedSide,
-  isStandardOnchainSwapEnabled,
-  resolveOnchainQuoteFeeModePolicy,
-  type EditedSide,
-} from '../core/quote-mode';
-import {
-  hasUnresolvedStoredTokenSelection,
-  resolveStoredTokenSelection,
-  storeTokenSelection,
-} from '../core/token-selection';
-import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
-import type { SwapStatus } from '../tx/swap-status';
-import { hasInsufficientSwapBalance, type SwapCtaWarningReason } from '../tx/swap-action-model';
-import { deriveQuoteActionSnapshot } from '../tx/swap-quote-action-snapshot';
-import {
-  clearCustomTokens,
-  getCustomTokens,
-  removeCustomToken,
-  saveCustomToken,
-} from '../../../domains/tokens/custom-tokens';
-import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
-import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
-import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
-import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
-import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
-import {
-  readSwapApprovalMode,
-  writeSwapApprovalMode,
-  type SwapApprovalMode,
-} from '../../../domains/wallet/swap-approval-mode';
-import type { SwapAllowanceSnapshot } from '../../../domains/wallet/swap-allowance-model';
-import type {
-  AccountAwareOutputRequest,
-  AccountAwareOutputResolution,
-  AccountAwareOutputState,
-} from '../../../domains/routefi/onchain/account-aware-output';
-import type { DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
-import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
-import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
-import type {
-  UnifiedDynamicSlippageRequest,
-  UnifiedDynamicSlippageResolution,
-  UnifiedDynamicSlippageState,
-} from '../../../domains/unified/versions/single-plan-v7/dynamic-slippage';
 import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
 import { TokenDialogShell } from '../../../../../shared/components/swap/TokenDialogShell';
+import { useFirstScreenIdleReady } from '../../../../../shared/hooks/use-first-screen-idle-ready';
+import { useSwapDialog } from '../../../../../shared/hooks/use-swap-dialog';
+import { useLazyComponent, useLazyComponentResource } from '../../../../../shared/hooks/useLazyComponent';
+import { t } from '../../../../../shared/i18n';
+import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
+import { clampSlippageBps, getStoredSlippageBps, storeSlippageBps } from '../../../../../shared/settings/slippage';
 import type { ActiveStaticTokenRankingItem } from '../../../../../shared/static-data';
 import { readTokenRankingVisibility, writeTokenRankingVisibility } from '../../../../../shared/token-ranking/visibility';
-import { SwapPanel } from '../components/SwapPanel';
-import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
-import { useFirstScreenIdleReady } from '../../../../../shared/hooks/use-first-screen-idle-ready';
-import { buildTokenPricePollingCacheKey } from '../../../hooks/useTokenPricePolling';
+import { getLoadedEvmCoreProfile } from '../../../config/chain-feature-profiles';
+import { getChain, ZERO_ADDRESS } from '../../../config/chains';
+import { getSwapRefreshIntervalMs } from '../../../config/quote-lifetime';
+import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type {
   HandlerPoolKind,
   HandlerPreparedTaxRoutes,
   HandlerTaxReverseRouteCache,
 } from '../../../domains/handler/handler-types';
-import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
-import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import { getCachedPrices } from '../../../domains/market/price-cache';
+import { isHighPriceImpact } from '../../../domains/market/price-impact';
+import { calculateUsdValuation } from '../../../domains/market/usd-valuation';
+import { useSwapTaxCache } from './use-swap-tax-cache';
+import { type InternalPoolKind, type InternalPoolMatch } from '../../../domains/quotes/internal/internal-pool-types';
+import { estimateAmountIn, estimateAmountOut, isQuoteRateUsable } from '../../../domains/quotes/quote-estimate';
+import type { GoPlusClient } from '../../../domains/risk/goplus';
+import type { HoneypotClient } from '../../../domains/risk/honeypot';
+import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
+import { resolveInternalTradeTax } from '../../../domains/quotes/internal/internal-trade-tax';
+import type { Address, Token } from '../../../domains/trading/types';
+import { clearCustomTokens, getCustomTokens, removeCustomToken, saveCustomToken } from '../../../domains/tokens/custom-tokens';
+import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
+import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import type { SwapAllowanceSnapshot } from '../../../domains/wallet/swap-allowance-model';
+import { readSwapApprovalMode, writeSwapApprovalMode, type SwapApprovalMode } from '../../../domains/wallet/swap-approval-mode';
+import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
+import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
+import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
+import { buildTokenPricePollingCacheKey } from '../../../hooks/useTokenPricePolling';
+import { SwapPanel } from '../components/SwapPanel';
+import {
+  isStandardOnchainSwapEnabled,
+  quoteSideFromEditedSide,
+  resolveOnchainQuoteFeeModePolicy,
+  type EditedSide,
+} from '../core/quote-mode';
+import { hasUnresolvedStoredTokenSelection, resolveStoredTokenSelection, storeTokenSelection } from '../core/token-selection';
+import { isStandardOnchainSwapMode, isUnifiedOnchainSwapMode, standardSwapModeForChain } from '../orchestration/local-selection';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
-import {
-  isStandardOnchainSwapMode,
-  isUnifiedOnchainSwapMode,
-  standardSwapModeForChain,
-} from '../orchestration/local-selection';
-import { buildSwapAsyncContext } from './swap-async-context';
-import { sameTokenAddress } from './swap-address-helpers';
-import {
-  buildInternalModeInitKey,
-  isInternalReceiveInputReadonly,
-  isInternalSwapMode,
-} from './swap-internal-mode-state';
-import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
-import {
-  resolveSwapAllowanceContext,
-  resolveSwapAllowanceReadinessKey,
-} from './swap-allowance-readiness';
-import { resolveSwapSubmitCapabilityReady } from './swap-submit-capability';
-import {
-  getOnchainRouteFromQuoteResult,
-  shouldPauseQuotePolling,
-  toSourceQuoteSide,
-} from './swap-quote-status-helpers';
-import {
-  buildKnownHandlerPoolKinds,
-  isPricePoolKindsReadyForSwap,
-  uniqueHandlerTaxTokens,
-  uniqueNonCommonHandlerTokens,
-} from './swap-tax-token-helpers';
-import {
-  hasPositiveDisplayAmount,
-  previewInput,
-  previewOutput,
-  routeFiDisplayAmount,
-} from './swap-display-helpers';
-import {
-  fallbackTokens,
-  initialTokenList,
-  refreshTokenFromList,
-} from './swap-selection-helpers';
-import { useTokenRisk } from './use-token-risk';
-import { usePostTxRefresh } from './use-post-tx-refresh';
-import {
-  preloadSelectionOrchestratorRuntime,
-  useSelectionOrchestratorEffect,
-} from './use-selection-orchestrator-effect';
-import {
-  preloadSwapRefreshRuntime,
-  useSwapRefreshEffect,
-} from './use-swap-refresh-effect';
-import { useSwapSubmit } from './use-swap-submit';
-import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
-import { useSwapApprovalUiState } from './use-swap-approval-ui-state';
+import { getCachedPreviewExpiresAt } from '../quote/quote-cache';
+import { deriveQuoteDisplayState, isCurrentQuoteAmount, selectDisplayQuoteResult } from '../quote/quote-display';
+import { type QuoteInputBurstState } from '../quote/quote-request-policy';
+import { hasInsufficientSwapBalance, type SwapCtaWarningReason } from '../tx/swap-action-model';
+import { deriveQuoteActionSnapshot } from '../tx/swap-quote-action-snapshot';
+import type { SwapStatus } from '../tx/swap-status';
 import { isSubmitAttemptLoading } from '../tx/swap-submit-attempt';
 import {
   AUTO_SLIPPAGE_EXTRA_BPS,
-  getStoredAutoSlippageEnabled,
   formatSlippagePercentFromBps,
+  getStoredAutoSlippageEnabled,
   resolveAutoSlippageState,
-  resolveDynamicSlippageSnapshot,
   resolveEffectiveSlippage,
-  SWAP_WARNING_SLIPPAGE_BPS,
   storeAutoSlippageEnabled,
+  SWAP_WARNING_SLIPPAGE_BPS,
 } from './auto-slippage';
-import type {
-  InternalModeInitState,
-  InternalSettlementPreferenceState,
-  SwapAsyncContext,
-  SwapPageProps,
-} from './swap-page-types';
-import {
-  loadSwapBanner,
-  loadTokenRankingPanel,
-  useSwapStaticContent,
-} from './use-swap-static-content';
+import { sameTokenAddress } from './swap-address-helpers';
+import { resolveSwapAllowanceContext, resolveSwapAllowanceReadinessKey } from './swap-allowance-readiness';
+import { buildSwapAsyncContext } from './swap-async-context';
+import { hasPositiveDisplayAmount, routeFiDisplayAmount, safeDecimalToUnits } from './swap-display-helpers';
+import { buildInternalModeInitKey, isInternalReceiveInputReadonly, isInternalSwapMode } from './swap-internal-mode-state';
+import { nativeWrapSubmitText } from './swap-native-wrap-helpers';
 import {
   getInternalTokenSelectionResolver,
   loadAllowancePreloadRuntime,
@@ -194,42 +92,43 @@ import {
   loadTokenBalancePrefetchRuntime,
   loadTokenRiskDialog,
   loadTokenSelector,
-  loadUnifiedDynamicSlippageHost,
   preloadRouteFiRouteDiscovery,
 } from './swap-page-lazy-features';
+import type {
+  InternalModeInitState,
+  InternalSettlementPreferenceState,
+  SwapAsyncContext,
+  SwapPageProps,
+} from './swap-page-types';
+import type { InternalDetailsState } from './use-internal-details';
+import { getOnchainRouteFromQuoteResult, shouldPauseQuotePolling, toSourceQuoteSide } from './swap-quote-status-helpers';
+import { fallbackTokens, initialTokenList, refreshTokenFromList } from './swap-selection-helpers';
+import { resolveSwapSubmitCapabilityReady } from './swap-submit-capability';
+import {
+  buildKnownHandlerPoolKinds,
+  isPricePoolKindsReadyForSwap,
+  uniqueHandlerTaxTokens,
+  uniqueNonCommonHandlerTokens,
+} from './swap-tax-token-helpers';
+import { usePostTxRefresh } from './use-post-tx-refresh';
+import { useQuoteCriticalWindow } from './use-quote-critical-window';
+import { preloadSelectionOrchestratorRuntime, useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
+import { useSwapAmounts } from './use-swap-amounts';
+import { useSwapApprovalUiState } from './use-swap-approval-ui-state';
+import { useSwapQuoteRequest } from './use-swap-quote-request';
+import { useTradeMode } from '../modes/use-trade-mode';
+import { useTradeProtection } from '../modes/use-trade-protection';
+import { useSwapQuoteState } from './use-swap-quote-state';
+import { preloadSwapRefreshRuntime, useSwapRefreshEffect } from './use-swap-refresh-effect';
+import { loadSwapBanner, loadTokenRankingPanel, useSwapStaticContent } from './use-swap-static-content';
+import { useSwapSubmit } from './use-swap-submit';
+import { useSwapSubmitAttempt } from './use-swap-submit-attempt';
+import { useTokenRisk } from './use-token-risk';
 let tokenSelectorRuntimePreloadPromise: Promise<void> | undefined;
 
 function balanceTokenKey(token: Token): string {
   return `${token.chainId}:${token.address.toLowerCase()}`;
 }
-
-interface AccountAwareOutputDerivedState {
-  scopeKey: string;
-  quote?: QuoteResult;
-  request?: AccountAwareOutputRequest;
-  resolution: AccountAwareOutputResolution;
-  resolutionKey: string;
-}
-
-const INELIGIBLE_ACCOUNT_OUTPUT: AccountAwareOutputDerivedState = {
-  scopeKey: '',
-  resolution: { status: 'ineligible' },
-  resolutionKey: 'ineligible',
-};
-
-interface UnifiedDynamicSlippageDerivedState {
-  scopeKey: string;
-  quote?: QuoteResult;
-  request?: UnifiedDynamicSlippageRequest;
-  resolution: UnifiedDynamicSlippageResolution;
-  resolutionKey: string;
-}
-
-const INELIGIBLE_UNIFIED_DYNAMIC_SLIPPAGE: UnifiedDynamicSlippageDerivedState = {
-  scopeKey: '',
-  resolution: { status: 'ineligible' },
-  resolutionKey: 'ineligible',
-};
 
 export function SwapPage(props: SwapPageProps) {
   const { chainId, wallet } = props;
@@ -245,33 +144,37 @@ export function SwapPage(props: SwapPageProps) {
   tokensRef.current = tokens;
   const [tokenIn, setTokenIn] = useState<Token | undefined>(tokens[0]);
   const [tokenOut, setTokenOut] = useState<Token | undefined>(tokens[1]);
-  const [payAmount, setPayAmount] = useState('');
-  const [receiveAmount, setReceiveAmount] = useState('');
-  const [payAmountInputIssue, setPayAmountInputIssue] = useState(false);
-  const [receiveAmountInputIssue, setReceiveAmountInputIssue] = useState(false);
-  const invalidInput = payAmountInputIssue || receiveAmountInputIssue;
-  const [editedSide, setEditedSide] = useState<EditedSide>('pay');
+  const amounts = useSwapAmounts();
+  const {
+    payAmount,
+    receiveAmount,
+    editedSide,
+    invalidInput,
+    setPayAmount,
+    setReceiveAmount,
+    setEditedSide,
+    setPayInputIssue: setPayAmountInputIssue,
+    setReceiveInputIssue: setReceiveAmountInputIssue,
+  } = amounts;
   const [manualSlippageBps, setManualSlippageBps] = useState(getStoredSlippageBps);
   const [autoSlippageEnabled, setAutoSlippageEnabled] = useState(getStoredAutoSlippageEnabled);
-  const [status, setStatus] = useState<SwapStatus>('idle');
-  const [preview, setPreview] = useState<PreviewQuote>();
-  const [quoteResult, setQuoteResult] = useState<QuoteResult>();
-  const [lastInternalQuoteResult, setLastInternalQuoteResult] = useState<QuoteResult>();
-  const [previewKey, setPreviewKey] = useState('');
-  const [executablePreviewKey, setExecutablePreviewKey] = useState('');
-  const [currentQuoteKey, setCurrentQuoteKey] = useState('');
-  const [quoteRate, setQuoteRate] = useState<QuoteRate>();
-  const quoteRateRef = useRef(quoteRate);
-  quoteRateRef.current = quoteRate;
-  const [estimatedQuoteActive, setEstimatedQuoteActive] = useState(false);
-  const [quotePollingActive, setQuotePollingActive] = useState(false);
-  const [, setQuoteFreshnessRevision] = useState(0);
-  const [finalQuote, setFinalQuote] = useState<FinalQuote>();
-  const [accountAwareOutputState, setAccountAwareOutputState] = useState<AccountAwareOutputState>({ status: 'idle' });
-  const [accountAwareOutputDerived, setAccountAwareOutputDerived] = useState(INELIGIBLE_ACCOUNT_OUTPUT);
-  const [accountAwareOutputFreshnessRevision, setAccountAwareOutputFreshnessRevision] = useState(0);
-  const [unifiedDynamicSlippageState, setUnifiedDynamicSlippageState] = useState<UnifiedDynamicSlippageState>({ status: 'idle' });
-  const [unifiedDynamicSlippageDerived, setUnifiedDynamicSlippageDerived] = useState(INELIGIBLE_UNIFIED_DYNAMIC_SLIPPAGE);
+  const {
+    status,
+    setStatus,
+    preview,
+    quoteResult,
+    lastInternalQuoteResult,
+    previewKey,
+    executablePreviewKey,
+    currentQuoteKey,
+    quoteRate,
+    quoteRateRef,
+    estimatedQuoteActive,
+    quotePollingActive,
+    setQuoteFreshnessRevision,
+    finalQuote,
+    actions: quoteActions,
+  } = useSwapQuoteState();
   const [selectionPoolKinds, setSelectionPoolKinds] = useState<Record<string, HandlerPoolKind>>({});
   const [selectionPoolKindReadyKey, setSelectionPoolKindReadyKey] = useState('');
   const [v2SelectionRevision, setV2Revision] = useState(0);
@@ -281,10 +184,17 @@ export function SwapPage(props: SwapPageProps) {
   const [activeSwapMode, setActiveSwapMode] = useState<SwapMode>(() => standardSwapModeForChain(chainId));
   const unifiedOnchainMode = unifiedRuntime && isUnifiedOnchainSwapMode(activeSwapMode);
   const onchainTaxMode = isStandardOnchainSwapMode(activeSwapMode) || unifiedOnchainMode;
+  const tradeTaxMode = onchainTaxMode || (unifiedRuntime && isInternalSwapMode(activeSwapMode));
   const [quoteCriticalWindowActive, quoteContextCurrent] = useQuoteCriticalWindow({
-    chainId, editedSide, tokenInAddress: tokenIn?.address, tokenOutAddress: tokenOut?.address,
+    chainId,
+    editedSide,
+    tokenInAddress: tokenIn?.address,
+    tokenOutAddress: tokenOut?.address,
     amount: editedSide === 'pay' ? payAmount : receiveAmount,
-    currentQuoteKey, resultKey: quoteResult?.requestKey, executablePreviewKey, status,
+    currentQuoteKey,
+    resultKey: quoteResult?.requestKey,
+    executablePreviewKey,
+    status,
     onChange: props.onQuoteCriticalWindowChange,
   });
   const [approvalMode, setApprovalMode] = useState<SwapApprovalMode>(readSwapApprovalMode);
@@ -317,6 +227,7 @@ export function SwapPage(props: SwapPageProps) {
   }, [activeSwapMode, recipientAddress]);
   const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
   const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
+  const [internalDetailsState, setInternalDetailsState] = useState<InternalDetailsState>();
   const [internalSettlementPreferenceState, setInternalSettlementPreferenceState] =
     useState<InternalSettlementPreferenceState>();
   const [prices, setPrices] = useState<Record<string, number>>({});
@@ -371,12 +282,12 @@ export function SwapPage(props: SwapPageProps) {
   const receiveBalanceKey = wallet && tokenOut
     ? `${wallet.account.toLowerCase()}:${balanceTokenKey(tokenOut)}`
     : undefined;
-  const balanceKeysRef = useRef<{ pay?: string; receive?: string }>({});
+  const balanceKeysRef = useRef<{ pay?: string; receive?: string; }>({});
   balanceKeysRef.current = { pay: payBalanceKey, receive: receiveBalanceKey };
   const updateTokenBalance = (side: EditedSide, value: string | undefined): void => {
     const key = balanceKeysRef.current[side];
     if (!key) return;
-    setBalancesByToken((current) => ({ ...current, [key]: value }));
+    setBalancesByToken((current) => current[key] === value ? current : { ...current, [key]: value });
   };
   const setPayBalance = (value: string | undefined) => updateTokenBalance('pay', value);
   const setReceiveBalance = (value: string | undefined) => updateTokenBalance('receive', value);
@@ -419,8 +330,6 @@ export function SwapPage(props: SwapPageProps) {
   const [allowanceSnapshot, setAllowanceSnapshot] = useState<SwapAllowanceSnapshot>();
   const handlerTaxRunKeyRef = useRef('');
   const latestSwapStatusRef = useRef<SwapStatus>('idle');
-  const latestAccountAwareOutputIdentityRef = useRef('');
-  const latestUnifiedDynamicSlippageIdentityRef = useRef('');
   const latestSwapAsyncContextRef = useRef<SwapAsyncContext>(
     buildSwapAsyncContext({ quoteKey: '', tokenIn: undefined, tokenOut: undefined, account: undefined }),
   );
@@ -452,11 +361,13 @@ export function SwapPage(props: SwapPageProps) {
     rankingVisible,
   );
   const SwapBanner = useLazyComponent(true, loadSwapBanner);
-  const TokenSelector = useLazyComponent(selectorSide !== null, loadTokenSelector);
-  const ManageTokensDialog = useLazyComponent(
+  const TokenSelectorResource = useLazyComponentResource(selectorSide !== null, loadTokenSelector);
+  const TokenSelector = TokenSelectorResource.Component;
+  const ManageTokensDialogResource = useLazyComponentResource(
     manageOpen || (selectorSide !== null && Boolean(TokenSelector)),
     loadManageTokensDialog,
   );
+  const ManageTokensDialog = ManageTokensDialogResource.Component;
   const SwapSettingsDialog = useLazyComponent(settingsOpen, loadSwapSettingsDialog);
   const ApprovalManagementDialog = useLazyComponent(approvalManagementOpen, loadApprovalManagementDialog);
   const SwapChartDialog = useLazyComponent(klineEnabled && chartOpen, loadSwapChartDialog);
@@ -506,11 +417,11 @@ export function SwapPage(props: SwapPageProps) {
   const previewHardExpiresAt = currentQuoteKey ? getCachedPreviewExpiresAt(currentQuoteKey) : undefined;
   const isPreviewFresh = Boolean(
     preview &&
-      previewKey &&
-      previewKey === currentQuoteKey &&
-      executablePreviewKey === currentQuoteKey &&
-      previewHardExpiresAt &&
-      previewHardExpiresAt > Date.now(),
+    previewKey &&
+    previewKey === currentQuoteKey &&
+    executablePreviewKey === currentQuoteKey &&
+    previewHardExpiresAt &&
+    previewHardExpiresAt > Date.now(),
   );
   useEffect(() => {
     if (!previewHardExpiresAt) return undefined;
@@ -574,139 +485,68 @@ export function SwapPage(props: SwapPageProps) {
     token: tokenIn,
     quote: quoteResult,
   }), [chainId, quoteResult, tokenIn, wallet?.account]);
-  const autoInternalTaxRateText =
-    quoteResult?.internalDetails?.autoSlippageTaxRateText
-    ?? lastInternalQuoteResult?.internalDetails?.autoSlippageTaxRateText
-    ?? quoteResult?.internalDetails?.taxRateText
-    ?? lastInternalQuoteResult?.internalDetails?.taxRateText;
+  const currentInternalDetails = isInternalSwapMode(activeSwapMode)
+    && internalDetailsState?.key === internalModeInitKey ? internalDetailsState.details : undefined;
+  const internalTax = isInternalSwapMode(activeSwapMode) ? resolveInternalTradeTax({
+    details: currentInternalDetails ?? quoteResult?.internalDetails ?? lastInternalQuoteResult?.internalDetails,
+    tokenIn, tokenOut, tokenInRisk, tokenOutRisk,
+  }) : undefined;
   const thirdPartyTaxBps = onchainTaxMode && tokenIn && tokenOut
     ? resolveThirdPartyPairTaxBps({ tokenIn, tokenOut, tokenInRisk, tokenOutRisk }).buyTaxBps
     : undefined;
-  const legacyAutoSlippageState = resolveAutoSlippageState({
+  const measuredBaseSlippageState = resolveAutoSlippageState({
     fallbackBps: manualSlippageBps,
-    currentHandlerTaxDetails: handlerTaxDetails,
+    currentHandlerTaxDetails: onchainTaxMode ? handlerTaxDetails : undefined,
     thirdPartyTaxBps,
-    internalTaxRateText: autoInternalTaxRateText,
+    internalTaxBps: internalTax?.totalTaxBps,
   });
-  const seedAutoSlippageActive = autoSlippageEnabled && legacyAutoSlippageState.available;
-  const seedSlippageBps = seedAutoSlippageActive
-    ? legacyAutoSlippageState.slippageBps
-    : manualSlippageBps;
   const exactOutTaxBps = editedSide === 'receive'
     ? handlerTaxDetails?.trustedBuyTaxBps
     : undefined;
-  const quoteSlippageBps = exactOutTaxBps !== undefined && seedAutoSlippageActive
-    ? AUTO_SLIPPAGE_EXTRA_BPS
-    : seedSlippageBps;
-  const currentUnifiedRaw = isUnifiedV7RawQuote(quoteResult?.raw) ? quoteResult.raw : undefined;
-  const accountSimulationBasePotential = Boolean(
-    autoSlippageEnabled
-    && wallet?.chainId === chainId
-    && wallet.account
-    && editedSide === 'pay'
-    && currentQuoteKey
-    && currentQuoteKey === executablePreviewKey
-    && quoteResult?.sourceId === 'routefi'
-    && quoteResult.requestKey === currentQuoteKey
-    && tokenIn
-    && tokenOut
-    && payBalance !== undefined
-    && !hasInsufficientSwapBalance(payAmount, payBalance),
-  );
-  const accountAwareOutputPotential = Boolean(
-    accountSimulationBasePotential
-    && chainId === 56,
-  );
-  const accountAwareOutputScopeKey = [
-    autoSlippageEnabled ? 1 : 0,
+  const taxSessionParts = [chainId, wallet?.chainId ?? '', wallet?.account?.toLowerCase() ?? '',
+    effectiveRecipient?.toLowerCase() ?? ''];
+  const taxContextKey = tokenIn && tokenOut && tradeTaxMode
+    ? [...taxSessionParts, activeSwapMode, editedSide,
+      tokenIn.address.toLowerCase(), tokenOut.address.toLowerCase()].join(':')
+    : '';
+  // 买/卖/转是代币属性；上下互换不改变它们的归属，总税率和账户模拟仍使用上面的方向上下文。
+  const tokenTaxContextKey = tokenIn && tokenOut && tradeTaxMode
+    ? [...taxSessionParts, ...[tokenIn.address.toLowerCase(), tokenOut.address.toLowerCase()].sort()].join(':')
+    : '';
+  const tradeMode = useTradeMode(taxContextKey, quoteResult?.sourceId);
+  const protection = useTradeProtection(tradeMode.mode?.protection, {
+    enabled: Boolean(wallet),
     chainId,
-    wallet?.chainId ?? '',
-    wallet?.account?.toLowerCase() ?? '',
-    effectiveRecipient?.toLowerCase() ?? '',
+    walletChainId: wallet?.chainId,
+    account: wallet?.account,
+    recipient: effectiveRecipient,
     editedSide,
+    payAmount,
+    receiveAmount,
     currentQuoteKey,
     executablePreviewKey,
-    quoteResult?.sourceId ?? '',
-    quoteResult?.requestKey ?? '',
-    tokenIn?.address.toLowerCase() ?? '',
-    tokenOut?.address.toLowerCase() ?? '',
-    payAmount,
-    payBalance ?? '',
-    allowanceReadinessKey,
-    allowanceSnapshot?.status ?? '',
-    allowanceSnapshot?.revision ?? '',
-    allowanceSnapshot?.status === 'ready' ? allowanceSnapshot.allowance.toString() : '',
-  ].join(':');
-  const accountAwareOutputDerivedScoped = accountAwareOutputDerived.scopeKey === accountAwareOutputScopeKey;
-  const accountAwareOutputDerivedCurrent = accountAwareOutputDerivedScoped
-    && accountAwareOutputDerived.quote === quoteResult;
-  const accountAwareOutputScopedCache = accountAwareOutputDerivedScoped
-    && Boolean(resolveDynamicSlippageSnapshot(accountAwareOutputDerived.resolution))
-    ? accountAwareOutputDerived
-    : undefined;
-  const accountAwareOutputRequest = accountAwareOutputDerivedCurrent
-    ? accountAwareOutputDerived.request
-    : undefined;
-  latestAccountAwareOutputIdentityRef.current = accountAwareOutputRequest?.identity ?? '';
-  const legacyAccountAwareOutputResolution: AccountAwareOutputResolution = accountAwareOutputDerivedCurrent
-    ? accountAwareOutputDerived.resolution
-    : accountAwareOutputPotential
-      ? accountAwareOutputScopedCache?.resolution
-        ?? { status: 'pending', identity: accountAwareOutputScopeKey }
-      : { status: 'ineligible' };
-  const legacyAccountAwareOutputKey = accountAwareOutputDerivedCurrent
-    ? accountAwareOutputDerived.resolutionKey
-    : accountAwareOutputPotential
-      ? accountAwareOutputScopedCache?.resolutionKey
-        ?? `pending:${accountAwareOutputScopeKey}`
-      : 'ineligible';
-
-  const derivedUnifiedRaw = isUnifiedV7RawQuote(unifiedDynamicSlippageDerived.quote?.raw)
-    ? unifiedDynamicSlippageDerived.quote.raw
-    : undefined;
-  const unifiedScopeRaw = currentUnifiedRaw ?? derivedUnifiedRaw;
-  const unifiedDynamicSlippageScopeKey = [
-    chainId,
-    wallet?.account?.toLowerCase() ?? '',
-    effectiveRecipient?.toLowerCase() ?? '',
-    tokenIn?.address.toLowerCase() ?? '',
-    tokenOut?.address.toLowerCase() ?? '',
-    editedSide,
-    editedSide === 'pay' ? payAmount : receiveAmount,
-    allowanceSnapshot?.revision ?? '',
-    unifiedScopeRaw?.executionPlan.mainRoute.routeHash.toLowerCase() ?? '',
-  ].join(':');
-  const unifiedDynamicSlippageDerivedCurrent =
-    unifiedDynamicSlippageDerived.scopeKey === unifiedDynamicSlippageScopeKey;
-  const unifiedDynamicSlippageRequest = unifiedDynamicSlippageDerivedCurrent
-    ? unifiedDynamicSlippageDerived.request
-    : undefined;
-  latestUnifiedDynamicSlippageIdentityRef.current = unifiedDynamicSlippageRequest?.identity ?? '';
-  const unifiedDynamicRuntimeActive = Boolean(
-    unifiedOnchainMode,
-  );
-  const unifiedDynamicSlippageResolution: UnifiedDynamicSlippageResolution =
-    unifiedDynamicSlippageDerivedCurrent
-      ? unifiedDynamicSlippageDerived.resolution
-      : { status: 'ineligible' };
-  const unifiedDynamicSlippageKey = unifiedDynamicSlippageDerivedCurrent
-    ? unifiedDynamicSlippageDerived.resolutionKey
-    : 'ineligible';
-  const unifiedDynamicProtectionRequest = autoSlippageEnabled
-    ? unifiedDynamicSlippageRequest
-    : undefined;
-  const dynamicSlippageResolution: DynamicSlippageResolutionView = unifiedDynamicRuntimeActive
-    ? unifiedDynamicSlippageResolution
-    : legacyAccountAwareOutputResolution;
-  const accountAwareOutputKey = unifiedDynamicRuntimeActive
-    ? autoSlippageEnabled ? unifiedDynamicSlippageKey : 'ineligible'
-    : legacyAccountAwareOutputKey;
-  const activeDynamicSlippageRequest = unifiedDynamicRuntimeActive
-    ? unifiedDynamicProtectionRequest
-    : accountAwareOutputRequest;
-  const latestDynamicSlippageIdentityRef = unifiedDynamicRuntimeActive
-    ? latestUnifiedDynamicSlippageIdentityRef
-    : latestAccountAwareOutputIdentityRef;
+    quote: quoteResult,
+    inputToken: tokenIn,
+    outputToken: tokenOut,
+    balanceReady: payBalance !== undefined,
+    balanceSufficient: !hasInsufficientSwapBalance(payAmount, payBalance),
+    allowanceContext,
+    allowanceSnapshot,
+  });
+  const { account: dynamicSlippageResolution, base: legacyAutoSlippageState } = useSwapTaxCache({
+    contextKey: taxContextKey,
+    frozen: shouldPauseQuotePolling(submitAttempt.state.phase),
+    executionKey: quoteResult ? tradeMode.mode?.protection?.executionKey(quoteResult) : undefined,
+    account: protection.resolution,
+    base: measuredBaseSlippageState,
+  });
+  const seedAutoSlippageActive = autoSlippageEnabled && legacyAutoSlippageState.available;
+  const seedSlippageBps = seedAutoSlippageActive ? legacyAutoSlippageState.slippageBps : manualSlippageBps;
+  const quoteSlippageBps = exactOutTaxBps !== undefined && seedAutoSlippageActive
+    ? AUTO_SLIPPAGE_EXTRA_BPS : seedSlippageBps;
+  const accountAwareOutputKey = autoSlippageEnabled ? protection.resolutionKey : 'ineligible';
+  const activeDynamicSlippageIdentity = autoSlippageEnabled ? protection.requestIdentity : undefined;
+  const latestDynamicSlippageIdentityRef = protection.identity;
   const effectiveSlippage = resolveEffectiveSlippage({
     autoSlippageEnabled,
     manualSlippageBps,
@@ -714,7 +554,7 @@ export function SwapPage(props: SwapPageProps) {
     accountOutput: dynamicSlippageResolution,
   });
   const effectiveSlippageBps = effectiveSlippage.slippageBps;
-  const quoteRequestSlippageBps = internalAggregatorIntent || unifiedDynamicRuntimeActive
+  const quoteRequestSlippageBps = internalAggregatorIntent || tradeMode.mode?.protection?.quoteUsesEffectiveSlippage
     ? effectiveSlippageBps
     : quoteSlippageBps;
   const autoSlippageActive = effectiveSlippage.source === 'account-simulation'
@@ -722,6 +562,7 @@ export function SwapPage(props: SwapPageProps) {
   const autoSlippageLoading = Boolean(
     autoSlippageEnabled
     && hasActiveAmount
+    && !autoSlippageActive
     && (
       status === 'previewLoading'
       || handlerTaxLoading
@@ -731,19 +572,6 @@ export function SwapPage(props: SwapPageProps) {
   const autoSlippageFailed = autoSlippageEnabled
     && !autoSlippageLoading
     && effectiveSlippage.source === 'manual-fallback';
-  useEffect(() => {
-    const deadline = accountAwareOutputState.status === 'ready'
-      ? accountAwareOutputState.snapshot.expiresAt
-      : accountAwareOutputState.status === 'unavailable' || accountAwareOutputState.status === 'blocked'
-        ? accountAwareOutputState.retryAt
-        : undefined;
-    if (!deadline) return undefined;
-    const timeout = window.setTimeout(
-      () => setAccountAwareOutputFreshnessRevision((revision) => revision + 1),
-      Math.max(0, deadline - Date.now() + 1),
-    );
-    return () => window.clearTimeout(timeout);
-  }, [accountAwareOutputState]);
   const valuation = useMemo(() => {
     if (!tokenIn || !tokenOut) return undefined;
     const activeValuationAmountUnits = editedSide === 'pay'
@@ -758,8 +586,6 @@ export function SwapPage(props: SwapPageProps) {
       })
       ? quoteResult
       : undefined;
-    const internalTaxRateText = currentValuationQuote?.internalDetails?.autoSlippageTaxRateText
-      ?? currentValuationQuote?.internalDetails?.taxRateText;
     return calculateUsdValuation({
       tokenIn,
       tokenOut,
@@ -770,14 +596,13 @@ export function SwapPage(props: SwapPageProps) {
         preview?.requestedAmountOut,
       impactAmountInUnits: currentValuationQuote?.inputAmount,
       impactAmountOutUnits: currentValuationQuote?.outputAmount,
-      knownTransactionTaxBps: internalTaxRateText === undefined
-        ? undefined
-        : Math.round(Number(internalTaxRateText) * 100),
+      knownTransactionTaxBps: currentInternalDetails?.autoSlippageTaxBps ?? currentValuationQuote?.internalDetails?.autoSlippageTaxBps,
       calculateImpact: Boolean(currentValuationQuote),
       prices,
     });
   }, [
     currentQuoteKey,
+    currentInternalDetails,
     editedSide,
     isPreviewFresh,
     payAmount,
@@ -799,6 +624,9 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId, tokenIn, tokenOut]);
   const pollingQuoteContext = useMemo(() => {
     if (!tokenIn || !tokenOut || !hasActiveAmount || !onchainFeeModePolicy) return undefined;
+    // Connecting/changing accounts rebuilds the internal intent. Until it is ready,
+    // the same internal pair must not be quoted as an ordinary market trade.
+    if (isInternalSwapMode(activeSwapMode) && !currentInternalInitState) return undefined;
     const feeMode =
       isStandardOnchainSwapMode(activeSwapMode)
         ? onchainFeeModePolicy.allowed
@@ -830,6 +658,7 @@ export function SwapPage(props: SwapPageProps) {
     hasActiveAmount,
     internalQuoteIntent,
     internalAggregatorIntent,
+    currentInternalInitState,
     payAmount,
     receiveAmount,
     quoteRequestSlippageBps,
@@ -840,6 +669,9 @@ export function SwapPage(props: SwapPageProps) {
   ]);
   const quotePollingSubmitting = shouldPauseQuotePolling(submitAttempt.state.phase);
   const readinessPrecheckKey = useMemo(() => {
+    // A not-yet-loaded mode has no protection policy; it is not an ineligible policy.
+    // Wait for this first load to avoid building a disposable precheck with incomplete facts.
+    if (tradeMode.status !== 'ready') return '';
     if (expertRecipientActive && !effectiveRecipient) return '';
     if (!wallet || !tokenIn || !tokenOut || !quoteResult || quoteResult.sourceId === 'native-wrap') return '';
     if (executablePreviewKey !== currentQuoteKey
@@ -870,6 +702,7 @@ export function SwapPage(props: SwapPageProps) {
     chainId,
     approvalMode,
     accountAwareOutputKey,
+    tradeMode.status,
     allowanceSnapshotRevision,
     currentQuoteKey,
     executablePreviewKey,
@@ -940,10 +773,6 @@ export function SwapPage(props: SwapPageProps) {
     Boolean(wallet),
     loadSwapAllowanceLifecycleHost,
   );
-  const UnifiedDynamicSlippageHost = useLazyComponent(
-    Boolean(wallet) && unifiedRuntime,
-    loadUnifiedDynamicSlippageHost,
-  );
   const QuoteDetails = useLazyComponent(
     hasActiveAmount && !quoteCriticalWindowActive,
     loadQuoteDetails,
@@ -951,29 +780,27 @@ export function SwapPage(props: SwapPageProps) {
   const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
   const routeDetailsRoute = getOnchainRouteFromQuoteResult(displayQuoteResult);
   const nativeWrapPair = displayQuoteResult?.sourceId === 'native-wrap' ? nativeWrapSelection : undefined;
-  const activeDynamicDerivedCurrent = unifiedDynamicRuntimeActive
-    ? unifiedDynamicSlippageDerivedCurrent
-    : accountAwareOutputDerivedCurrent;
-  const activeDynamicPotential = unifiedDynamicRuntimeActive
-    ? Boolean(unifiedDynamicProtectionRequest)
-    : accountAwareOutputPotential;
-  const accountProtectionRequired = activeDynamicDerivedCurrent
-    ? Boolean(activeDynamicSlippageRequest)
-    : activeDynamicPotential;
+  const accountProtectionRequired = Boolean(activeDynamicSlippageIdentity)
+    && (!displayQuoteResult || tradeMode.mode?.protection?.measurementRequiredForSubmit?.(displayQuoteResult) !== false);
   const accountProtectionReady = accountProtectionRequired
     ? effectiveSlippage.source === 'account-simulation'
-      || dynamicSlippageResolution.status === 'unavailable'
+    || dynamicSlippageResolution.status === 'ready'
+    || dynamicSlippageResolution.status === 'unavailable'
     : undefined;
-  const accountProtectionBlockedMessage = accountProtectionRequired
-    && dynamicSlippageResolution.status === 'blocked'
-    ? dynamicSlippageResolution.reason === 'zero-output'
+  const accountProtectionBlockedMessage = effectiveSlippage.blocked
+    ? effectiveSlippage.blocked === 'zero-output'
       ? t('The simulated actual received amount is zero. This trade has been blocked.')
       : t('The required automatic slippage exceeds 80%. This trade has been blocked.')
-    : undefined;
+    : accountProtectionRequired
+      && dynamicSlippageResolution.status === 'blocked'
+      ? dynamicSlippageResolution.reason === 'zero-output'
+        ? t('The simulated actual received amount is zero. This trade has been blocked.')
+        : t('The required automatic slippage exceeds 80%. This trade has been blocked.')
+      : undefined;
   const manualFallbackSubmitText = effectiveSlippage.source === 'manual-fallback'
     ? t('Execute trade with {{slippage}}% slippage', {
-        slippage: formatSlippagePercentFromBps(effectiveSlippageBps),
-      })
+      slippage: formatSlippagePercentFromBps(effectiveSlippageBps),
+    })
     : undefined;
   const submitText = nativeWrapSubmitText(nativeWrapPair, tokenIn)
     ?? manualFallbackSubmitText;
@@ -996,12 +823,12 @@ export function SwapPage(props: SwapPageProps) {
     () =>
       selectionTaxTokens.length
         ? [
-            chainId,
-            selectionTaxTokens.map((token) => token.address.toLowerCase()).sort().join(','),
-            wallet?.account?.toLowerCase() ?? '',
-            getChain(chainId).feeConfigVersion,
-            selectionIntentRevision,
-          ].join(':')
+          chainId,
+          selectionTaxTokens.map((token) => token.address.toLowerCase()).sort().join(','),
+          wallet?.account?.toLowerCase() ?? '',
+          getChain(chainId).feeConfigVersion,
+          selectionIntentRevision,
+        ].join(':')
         : '',
     [chainId, selectionIntentRevision, selectionTaxTokens, wallet?.account],
   );
@@ -1035,18 +862,17 @@ export function SwapPage(props: SwapPageProps) {
   }, [tokenPriceKey]);
 
   useSwapRefreshEffect({
+    quoteActions,
     activePriceTokens,
     activeSwapMode,
     approvalMode,
     allowanceReadinessKey,
     allowanceContext,
-    allowanceRefreshIntervalMs: Math.max(getChainRefreshIntervalMs(chainId), 15_000),
+    allowanceRefreshIntervalMs: getSwapRefreshIntervalMs(chainId, 'allowance'),
     balanceDirtyKey,
     baseSlippageBps: effectiveSlippageBps,
-    accountAwareOutputRequest,
-    accountAwareOutputResolution: legacyAccountAwareOutputResolution,
-    unifiedDynamicSlippageRequest: unifiedDynamicProtectionRequest,
-    unifiedDynamicSlippageResolution,
+    accountProtectionBlocked: autoSlippageEnabled && Boolean(protection.requestIdentity)
+      && protection.resolution.status === 'blocked',
     chainId,
     currentQuoteKey,
     estimatedQuoteActive,
@@ -1073,13 +899,10 @@ export function SwapPage(props: SwapPageProps) {
     balanceDirtyKeyRef,
     latestSwapAsyncContextRef,
     latestSwapStatusRef,
-    latestAccountAwareOutputIdentityRef,
-    latestUnifiedDynamicSlippageIdentityRef,
     submitAttemptRef: submitAttempt.current,
     pendingSwapRefreshRunKeyRef,
     readinessPrecheckKeyRef,
     swapRefreshHandleRef,
-    setCurrentQuoteKey,
     clearTransientQuoteError: () => {
       if (!transientQuoteErrorActiveRef.current) return;
       transientQuoteErrorActiveRef.current = false;
@@ -1089,28 +912,17 @@ export function SwapPage(props: SwapPageProps) {
       transientQuoteErrorActiveRef.current = true;
       setError(next);
     },
-    setEstimatedQuoteActive,
-    setExecutablePreviewKey,
-    setFinalQuote,
     setInternalModeKind,
     clearInit: setInternalModeInitState,
-    setLastInternalQuoteResult,
     setPayAmount,
     setPayBalance,
-    setPreview,
-    setPreviewKey,
     setPriceRefreshKey,
     setPrices,
     setQuoteBlockingMessage,
-    setQuotePollingActive,
-    setQuoteRate,
-    setQuoteResult,
     setReadinessPrecheckReadyKey,
     setReceiveAmount,
     setReceiveBalance,
     setStatus,
-    setAccountAwareOutputState,
-    setUnifiedDynamicSlippageState,
     reselect: requestInteractiveSelectionWarmup,
   });
 
@@ -1118,7 +930,6 @@ export function SwapPage(props: SwapPageProps) {
     const nextBps = clampSlippageBps(bps);
     clearQuoteBlockingMessage();
     setAutoSlippageEnabled(false);
-    setAccountAwareOutputState({ status: 'idle' });
     storeAutoSlippageEnabled(false);
     setManualSlippageBps(nextBps);
     storeSlippageBps(nextBps);
@@ -1127,7 +938,6 @@ export function SwapPage(props: SwapPageProps) {
 
   function updateAutoSlippageEnabled(enabled: boolean): void {
     clearQuoteBlockingMessage();
-    setAccountAwareOutputState({ status: 'idle' });
     setAutoSlippageEnabled(enabled);
     storeAutoSlippageEnabled(enabled);
     requestInteractiveSelectionWarmup();
@@ -1150,17 +960,9 @@ export function SwapPage(props: SwapPageProps) {
     });
     pendingSwapRefreshRunKeyRef.current = '';
     quoteInputBurstRef.current = undefined;
-    setEditedSide('pay');
-    setPayAmount('');
-    setReceiveAmount('');
+    amounts.clear();
     setStatus('idle');
-    setPreview(undefined);
-    setQuoteResult(undefined);
-    setPreviewKey('');
-    setCurrentQuoteKey('');
-    setExecutablePreviewKey('');
-    setEstimatedQuoteActive(false);
-    setFinalQuote(undefined);
+    quoteActions.clear('amount');
     setError('');
     clearQuoteBlockingMessage();
   }
@@ -1172,7 +974,7 @@ export function SwapPage(props: SwapPageProps) {
   function preloadAmountInputRuntime(): void {
     const runtimePromises: Promise<unknown>[] = [
       loadHandlerTaxEffectHost(),
-      preloadSwapRefreshRuntime(),
+      preloadSwapRefreshRuntime(chainId),
       preloadSelectionOrchestratorRuntime(chainId),
     ];
     if (!unifiedRuntime) runtimePromises.push(preloadRouteFiRouteDiscovery());
@@ -1271,7 +1073,7 @@ export function SwapPage(props: SwapPageProps) {
   }, [chainId, tokenIn, tokenOut, tokenSelectionReady]);
 
   useEffect(() => {
-    setLastInternalQuoteResult(undefined);
+    quoteActions.clearInternalDetails();
   }, [chainId, tokenIn?.address, tokenOut?.address]);
 
   useSelectionOrchestratorEffect({
@@ -1302,7 +1104,7 @@ export function SwapPage(props: SwapPageProps) {
     setError: setActionError,
     setPayBalance,
     setReceiveBalance,
-    setQuoteRate,
+    setQuoteRate: quoteActions.rememberRate,
   });
 
   useEffect(() => {
@@ -1340,163 +1142,8 @@ export function SwapPage(props: SwapPageProps) {
     wallet?.account,
   ]);
 
-  useEffect(() => {
-    const previousQuoteResult = quoteResult;
-    pendingSwapRefreshRunKeyRef.current = '';
-    setFinalQuote(undefined);
-    // 金额变化只释放 amount-specific 预检运行 key；稳定 allowance readiness 继续按 owner/token/spender 复用。
-    readinessPrecheckKeyRef.current = '';
-    setExecutablePreviewKey('');
-    setError('');
-    clearQuoteBlockingMessage();
-    setQuoteResult(undefined);
-
-    if (!tokenIn || !tokenOut) {
-      return;
-    }
-    if (receiveInputReadonly && editedSide === 'receive') {
-      setStatus('idle');
-      setPreview(undefined);
-      setReceiveAmount('');
-      setEstimatedQuoteActive(false);
-      return;
-    }
-    if (!activeAmount || Number(activeAmount) <= 0) {
-      quoteInputBurstRef.current = undefined;
-      setStatus('idle');
-      setPreview(undefined);
-      setPreviewKey('');
-      setCurrentQuoteKey('');
-      setEstimatedQuoteActive(false);
-      return;
-    }
-
-    const feeMode =
-      isStandardOnchainSwapMode(activeSwapMode)
-        ? onchainFeeModePolicy?.allowed
-          ? onchainFeeModePolicy.feeMode
-          : undefined
-        : 'FROM_INPUT';
-    if (!feeMode) {
-      setStatus('quoteUnavailable');
-      setPreview(undefined);
-      setPreviewKey('');
-      setCurrentQuoteKey('');
-      setEstimatedQuoteActive(false);
-      setQuoteBlockingMessage(t('At least one side of the trading pair must be a common token.'));
-      return;
-    }
-
-    const quoteSide = quoteSideFromEditedSide(editedSide);
-    let request;
-    try {
-      request = buildPreviewRequest({
-        chainId,
-        tokenIn,
-        tokenOut,
-        payAmount,
-        receiveAmount,
-        quoteSide,
-        slippageBps: quoteRequestSlippageBps,
-        feeMode,
-        feeConfigVersion: getChain(chainId).feeConfigVersion,
-        exactOutTaxBps,
-        internalIntentKey,
-      });
-    } catch (requestError) {
-      setStatus('quoteUnavailable');
-      setPreview(undefined);
-      setPreviewKey('');
-      setCurrentQuoteKey('');
-      setEstimatedQuoteActive(false);
-      setQuoteBlockingMessage(
-        requestError instanceof Error ? requestError.message : t('Enter a valid number'),
-      );
-      return;
-    }
-    const quoteKey = buildQuoteCacheKey(request);
-    setCurrentQuoteKey(quoteKey);
-
-    const projectionCandidate = previousQuoteResult?.raw as {
-      executionProvider?: string;
-      effectiveSlippageBps?: number;
-    } | undefined;
-    if (
-      internalAggregatorIntent
-      && projectionCandidate?.executionProvider === 'bsc-internal-aggregator-v1'
-      && projectionCandidate.effectiveSlippageBps !== quoteRequestSlippageBps
-    ) {
-      let cancelled = false;
-      const refreshAfterProjectionFailure = () => {
-        if (!cancelled) requestExecutableQuoteRefresh(quoteKey);
-      };
-      void preloadSwapRefreshRuntime()
-        .then(({ reprojectFreshBscInternalAggregatorQuote }) => {
-          if (cancelled) return;
-          const locallyReprojected = reprojectFreshBscInternalAggregatorQuote({
-            quote: previousQuoteResult,
-            requestKey: quoteKey,
-            amountIn: request.amountIn,
-            slippageBps: quoteRequestSlippageBps,
-            inputTokenAddress: tokenIn.address,
-            outputTokenAddress: tokenOut.address,
-            account: wallet?.account,
-            intent: internalAggregatorIntent,
-          });
-          if (!locallyReprojected?.preview) {
-            refreshAfterProjectionFailure();
-            return;
-          }
-          setQuoteResult(locallyReprojected);
-          setPreview(locallyReprojected.preview);
-          setPreviewKey(quoteKey);
-          setExecutablePreviewKey(quoteKey);
-        })
-        .catch(refreshAfterProjectionFailure);
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    let cancelled = false;
-    setStatus('previewLoading');
-    const cachedPreview = getCachedPreview(quoteKey);
-    if (cachedPreview) {
-      setPreview(cachedPreview);
-      setPreviewKey(quoteKey);
-      if (quoteSide === 'EXACT_INPUT') setReceiveAmount(previewOutput(cachedPreview, tokenIn, tokenOut));
-      else setPayAmount(previewInput(cachedPreview, tokenIn, tokenOut));
-    }
-    const pairKey = `${chainId}:${tokenIn.address.toLowerCase()}:${tokenOut.address.toLowerCase()}`;
-    const delayDecision = resolveQuoteRequestDelay({
-      hasUsableRate: isQuoteRateUsable(quoteRateRef.current, {
-        chainId,
-        tokenIn: tokenIn.address,
-        tokenOut: tokenOut.address,
-        quoteSide,
-      }),
-      pairKey,
-      now: Date.now(),
-      previousBurst: quoteInputBurstRef.current,
-    });
-    quoteInputBurstRef.current = delayDecision.nextBurst;
-    const timeout = window.setTimeout(() => {
-      if (cancelled) return;
-      const handle = swapRefreshHandleRef.current;
-      if (handle) {
-        handle.runNow();
-        return;
-      }
-      // 极端情况下 effect 注册顺序晚于 debounce，到任务注册后补跑同一个 quote key。
-      pendingSwapRefreshRunKeyRef.current = quoteKey;
-    }, delayDecision.delayMs);
-
-    return () => {
-      cancelled = true;
-      window.clearTimeout(timeout);
-      if (pendingSwapRefreshRunKeyRef.current === quoteKey) pendingSwapRefreshRunKeyRef.current = '';
-    };
-  }, [
+  const requestExecutableQuoteRefresh = useSwapQuoteRequest({
+    quoteActions,
     activeAmount,
     activeSwapMode,
     chainId,
@@ -1511,29 +1158,25 @@ export function SwapPage(props: SwapPageProps) {
     tokenIn,
     tokenOut,
     v2SelectionRevision,
-    wallet?.account,
-  ]);
-
-  function requestExecutableQuoteRefresh(expectedQuoteKey?: string): void {
-    const requestedQuoteKey = expectedQuoteKey || currentQuoteKey;
-    readinessPrecheckKeyRef.current = '';
-    setFinalQuote(undefined);
-    setExecutablePreviewKey('');
-    setStatus('previewLoading');
-    if (requestedQuoteKey) pendingSwapRefreshRunKeyRef.current = requestedQuoteKey;
-    if (expectedQuoteKey && expectedQuoteKey !== currentQuoteKey) {
-      latestSwapAsyncContextRef.current = buildSwapAsyncContext({
-        quoteKey: expectedQuoteKey,
-        tokenIn,
-        tokenOut,
-        account: wallet?.account,
-      });
-      setCurrentQuoteKey(expectedQuoteKey);
-    }
-    // 通过独立 revision 唤醒稳定注册的报价任务；任务在执行时读取最新状态，
-    // 避免状态刷新期间替换 scheduler handle 或重复建立报价周期。
-    setQuoteRefreshRequestRevision((revision) => revision + 1);
-  };
+    wallet,
+    payAmount,
+    receiveAmount,
+    quoteResult,
+    currentQuoteKey,
+    quoteRateRef,
+    pendingSwapRefreshRunKeyRef,
+    readinessPrecheckKeyRef,
+    quoteInputBurstRef,
+    swapRefreshHandleRef,
+    latestSwapAsyncContextRef,
+    setError,
+    clearQuoteBlockingMessage,
+    setStatus,
+    setReceiveAmount,
+    setPayAmount,
+    setQuoteBlockingMessage,
+    setQuoteRefreshRequestRevision,
+  });
 
   const allowanceReadinessActive = Boolean(
     hasActiveAmount
@@ -1548,9 +1191,9 @@ export function SwapPage(props: SwapPageProps) {
   );
   const allowanceBatchPath = Boolean(
     finalQuote?.needApprove
-      && batchSettings.gasSavingEnabled
-      && batchSettings.gasSavingSupported
-      && !accountProtectionRequired,
+    && batchSettings.gasSavingEnabled
+    && batchSettings.gasSavingSupported
+    && !accountProtectionRequired,
   );
   const atomicApprovalBatchEligible = batchSettings.gasSavingEnabled
     && !(accountProtectionRequired && Boolean(finalQuote?.needApprove));
@@ -1563,11 +1206,11 @@ export function SwapPage(props: SwapPageProps) {
     hasActiveAmount
     && isStandardOnchainSwapMode(activeSwapMode),
   );
-  const approvalUiContextKey = currentQuoteKey
+  const approvalUiContextKey = hasActiveAmount
     && !nativeWrapSelection
-    && finalQuote?.needApprove !== false
     && allowanceReadinessKey
-    ? currentQuoteKey + approvalMode + allowanceReadinessKey
+    ? [allowanceReadinessKey, approvalMode, activeSwapMode, wallet?.chainId ?? '',
+      tokenOut?.address.toLowerCase() ?? '', editedSide, effectiveRecipient?.toLowerCase() ?? ''].join(':')
     : '';
   const approvalState = useSwapApprovalUiState(
     approvalUiContextKey,
@@ -1575,18 +1218,20 @@ export function SwapPage(props: SwapPageProps) {
     allowanceReadinessActive
       ? swapAllowanceReady
       : Boolean(finalQuote?.approval?.decision.plan),
+    finalQuote?.needApprove,
   );
   const balanceReady = wallet && tokenIn && hasActiveAmount ? payBalance !== undefined : undefined;
   const invalidateRecipientCalldata = () => {
     recipientRequestIdRef.current += 1;
     readinessPrecheckKeyRef.current = '';
     setReadinessPrecheckReadyKey('');
-    setFinalQuote(undefined);
+    quoteActions.prepareExecution(undefined);
   };
   const recipientControlsDisabled = isSubmitAttemptLoading(submitAttempt.state.phase);
   const approvalModeControlsDisabled = isSubmitAttemptLoading(submitAttempt.state.phase);
 
   const { submit, preload: preloadSubmit } = useSwapSubmit({
+    quoteActions,
     activeSwapMode,
     approvalMode,
     batchGasSavingEnabled: atomicApprovalBatchEligible,
@@ -1615,7 +1260,7 @@ export function SwapPage(props: SwapPageProps) {
     isPreviewFresh,
     payAmount,
     preview,
-    quoteBlockingMessage,
+    quoteBlockingMessage: accountProtectionBlockedMessage || quoteBlockingMessage,
     quoteResult,
     receiveAmount,
     selectedGasSpeed: gasSettings.selectedGasSpeed,
@@ -1623,7 +1268,7 @@ export function SwapPage(props: SwapPageProps) {
     quoteSlippageBps: quoteRequestSlippageBps,
     accountProtectionRequired,
     accountProtectionReady,
-    accountProtectionIdentity: activeDynamicSlippageRequest?.identity,
+    accountProtectionIdentity: activeDynamicSlippageIdentity,
     accountProtectionSource: effectiveSlippage.source,
     latestAccountAwareOutputIdentityRef: latestDynamicSlippageIdentityRef,
     autoSlippageActive,
@@ -1648,19 +1293,10 @@ export function SwapPage(props: SwapPageProps) {
     onTradeRecorded: props.onTradeRecorded,
     onWalletChange: props.onWalletChange,
     triggerPostTxRefresh,
-    setCurrentQuoteKey,
     setEditedSide,
     setError: setActionError,
-    setEstimatedQuoteActive,
-    setExecutablePreviewKey,
-    setFinalQuote,
     setInternalModeKind,
-    setLastInternalQuoteResult,
     setPayAmount,
-    setPreview,
-    setPreviewKey,
-    setQuoteRate,
-    setQuoteResult,
     setReceiveAmount,
     setStatus,
   }, submitAttempt);
@@ -1692,16 +1328,8 @@ export function SwapPage(props: SwapPageProps) {
       account: wallet?.account,
     });
     clearQuoteBlockingMessage();
-    setPreview(undefined);
-    setQuoteResult(undefined);
-    setLastInternalQuoteResult(undefined);
+    quoteActions.clear('pair');
     setInternalModeKind(undefined);
-    setPreviewKey('');
-    setExecutablePreviewKey('');
-    setCurrentQuoteKey('');
-    setQuoteRate(undefined);
-    setEstimatedQuoteActive(false);
-    setFinalQuote(undefined);
     setError('');
     if (editedSide === 'pay') setReceiveAmount('');
     else setPayAmount('');
@@ -1773,9 +1401,7 @@ export function SwapPage(props: SwapPageProps) {
     resetQuoteAfterTokenChange();
     setTokenIn(pair.tokenIn);
     setTokenOut(pair.tokenOut);
-    setPayAmount('');
-    setReceiveAmount('');
-    setEditedSide('pay');
+    amounts.clear();
     requestInteractiveSelectionWarmup();
     const scrollToSwap = () => swapAnchorRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     if (typeof window.requestAnimationFrame === 'function') window.requestAnimationFrame(scrollToSwap);
@@ -1790,18 +1416,18 @@ export function SwapPage(props: SwapPageProps) {
     tokenSelectionTouchedRef.current = true;
     const selection = side && internalTokenSelectionResolver
       ? internalTokenSelectionResolver({
-          chainId,
-          activeSwapMode,
-          initState: currentInternalInitState,
-          side,
-          selectedToken: token,
-          tokenIn,
-          tokenOut,
-          availableTokens: tokens,
-          editedSide,
-          payAmount,
-          receiveAmount,
-        })
+        chainId,
+        activeSwapMode,
+        initState: currentInternalInitState,
+        side,
+        selectedToken: token,
+        tokenIn,
+        tokenOut,
+        availableTokens: tokens,
+        editedSide,
+        payAmount,
+        receiveAmount,
+      })
       : undefined;
     const effectiveToken = selection?.effectiveToken ?? token;
     const unchangedInternalSelection = selection
@@ -1834,9 +1460,7 @@ export function SwapPage(props: SwapPageProps) {
       setTokenIn(nextPair.first);
       setTokenOut(nextPair.second);
       if (selection.clearAmounts) {
-        setPayAmount('');
-        setReceiveAmount('');
-        setEditedSide('pay');
+        amounts.clear();
       } else if (selection.nextPayAmount !== undefined) {
         setPayAmount(selection.nextPayAmount);
       } else if (selection.nextReceiveAmount !== undefined) {
@@ -1885,8 +1509,7 @@ export function SwapPage(props: SwapPageProps) {
     setTokenIn(previousTokenOut);
     setTokenOut(previousTokenIn);
     // 100% 复用快捷金额的统一可编辑精度规则，避免旧被动报价带着完整精度进入主动输入框。
-    setPayAmount(previousTokenOut ? percentDecimalAmount(receiveAmount, previousTokenOut.decimals, 100) : receiveAmount);
-    setReceiveAmount(previousTokenIn ? percentDecimalAmount(payAmount, previousTokenIn.decimals, 100) : payAmount);
+    amounts.reverse({ payAmount, receiveAmount }, previousTokenOut?.decimals, previousTokenIn?.decimals);
     requestInteractiveSelectionWarmup();
   };
 
@@ -1944,66 +1567,42 @@ export function SwapPage(props: SwapPageProps) {
   };
 
   const applyLocalEstimate = useCallback((side: EditedSide, value: string) => {
-    if (!tokenIn || !tokenOut) {
-      setEstimatedQuoteActive(false);
-      if (side === 'pay') setReceiveAmount('');
-      else setPayAmount('');
+    const writePassiveAmount = side === 'pay' ? setReceiveAmount : setPayAmount;
+    const clearEstimate = () => {
+      quoteActions.showEstimate(false);
+      writePassiveAmount('');
+    };
+    if (!tokenIn || !tokenOut || !value || Number(value) <= 0) {
+      clearEstimate();
       return;
     }
-    const nativePair = getNativeWrapPair(chainId, tokenIn, tokenOut);
-    if (nativePair) {
-      setEstimatedQuoteActive(false);
-      if (!value || Number(value) <= 0) {
-        if (side === 'pay') setReceiveAmount('');
-        else setPayAmount('');
-        return;
-      }
-      if (side === 'pay') setReceiveAmount(limitDecimalPlaces(value, tokenOut.decimals));
-      else setPayAmount(limitDecimalPlaces(value, tokenIn.decimals));
+    if (getNativeWrapPair(chainId, tokenIn, tokenOut)) {
+      quoteActions.showEstimate(false);
+      writePassiveAmount(limitDecimalPlaces(value, side === 'pay' ? tokenOut.decimals : tokenIn.decimals));
       setStatus('previewLoading');
       return;
     }
-    if (!quoteRate) {
-      setEstimatedQuoteActive(false);
-      if (side === 'pay') setReceiveAmount('');
-      else setPayAmount('');
+    if (!quoteRate || !isQuoteRateUsable(quoteRate, {
+      chainId,
+      tokenIn: tokenIn.address,
+      tokenOut: tokenOut.address,
+      quoteSide: side === 'pay' ? 'EXACT_INPUT' : 'EXACT_OUTPUT',
+    })) {
+      clearEstimate();
       return;
     }
     try {
-      const usable = isQuoteRateUsable(quoteRate, {
-        chainId,
-        tokenIn: tokenIn.address,
-        tokenOut: tokenOut.address,
-        quoteSide: side === 'pay' ? 'EXACT_INPUT' : 'EXACT_OUTPUT',
-      });
-      if (!usable || !value || Number(value) <= 0) {
-        setEstimatedQuoteActive(false);
-        if (side === 'pay') setReceiveAmount('');
-        else setPayAmount('');
-        return;
-      }
-      if (side === 'pay') {
-        const amountInUnits = decimalToUnits(value, tokenIn.decimals);
-        const estimatedOut = estimateAmountOut(amountInUnits, quoteRate);
-        const displayOut = routeFiDisplayAmount(estimatedOut, quoteRate.quoteSource, 'receive', tokenIn, tokenOut);
-        setReceiveAmount(
-          displayOut ? limitDecimalPlaces(unitsToDecimal(displayOut, tokenOut.decimals), tokenOut.decimals) : '',
-        );
-      } else {
-        const amountOutUnits = decimalToUnits(value, tokenOut.decimals);
-        const estimatedIn = estimateAmountIn(amountOutUnits, quoteRate);
-        const displayIn = routeFiDisplayAmount(estimatedIn, quoteRate.quoteSource, 'pay', tokenIn, tokenOut);
-        setPayAmount(
-          displayIn ? limitDecimalPlaces(unitsToDecimal(displayIn, tokenIn.decimals), tokenIn.decimals) : '',
-        );
-      }
-      // 本地估算只提升输入体感，最终可交易状态仍等待 RouteFi 确认报价。
-      setEstimatedQuoteActive(true);
+      const activeToken = side === 'pay' ? tokenIn : tokenOut;
+      const passiveToken = side === 'pay' ? tokenOut : tokenIn;
+      const amount = decimalToUnits(value, activeToken.decimals);
+      const estimate = side === 'pay' ? estimateAmountOut(amount, quoteRate) : estimateAmountIn(amount, quoteRate);
+      const display = routeFiDisplayAmount(estimate, quoteRate.quoteSource, side === 'pay' ? 'receive' : 'pay', tokenIn, tokenOut);
+      writePassiveAmount(display ? limitDecimalPlaces(unitsToDecimal(display, passiveToken.decimals), passiveToken.decimals) : '');
+      // Local estimates remain display-only until the selected engine confirms.
+      quoteActions.showEstimate(true);
       setStatus('previewLoading');
     } catch {
-      setEstimatedQuoteActive(false);
-      if (side === 'pay') setReceiveAmount('');
-      else setPayAmount('');
+      clearEstimate();
     }
   }, [chainId, quoteRate, tokenIn, tokenOut]);
 
@@ -2079,31 +1678,11 @@ export function SwapPage(props: SwapPageProps) {
           enabled={hasActiveAmount && Boolean(wallet)}
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           wallet={wallet}
-          accountOutput={{
-            scopeKey: accountAwareOutputScopeKey,
-            freshnessRevision: accountAwareOutputFreshnessRevision,
-            state: accountAwareOutputState,
-            enabled: autoSlippageEnabled && !isUnifiedV7RawQuote(quoteResult?.raw),
-            chainId,
-            walletChainId: wallet?.chainId,
-            account: wallet?.account,
-            recipient: effectiveRecipient,
-            editedSide,
-            currentQuoteKey,
-            executablePreviewKey,
-            quote: quoteResult,
-            inputToken: tokenIn,
-            outputToken: tokenOut,
-            balanceReady: payBalance !== undefined,
-            balanceSufficient: !hasInsufficientSwapBalance(payAmount, payBalance),
-            allowanceSnapshot,
-          }}
-          onAccountOutput={setAccountAwareOutputDerived}
           onSnapshot={(snapshot) => {
             setAllowanceSnapshot(snapshot);
             if (snapshot.status !== 'ready') {
               setReadinessPrecheckReadyKey('');
-              setFinalQuote(undefined);
+              quoteActions.prepareExecution(undefined);
               return;
             }
             setAllowanceSnapshotRevision(snapshot.revision);
@@ -2113,33 +1692,9 @@ export function SwapPage(props: SwapPageProps) {
             setAllowanceSnapshot(undefined);
             readinessPrecheckKeyRef.current = '';
             setReadinessPrecheckReadyKey('');
-            setFinalQuote(undefined);
+            quoteActions.prepareExecution(undefined);
           }}
           onTradeRecorded={props.onTradeRecorded}
-        />
-      ) : null}
-      {UnifiedDynamicSlippageHost && unifiedDynamicRuntimeActive ? (
-        <UnifiedDynamicSlippageHost
-          context={allowanceContext}
-          scopeKey={unifiedDynamicSlippageScopeKey}
-          state={unifiedDynamicSlippageState}
-          enabled
-          autoProtectionEnabled={autoSlippageEnabled}
-          chainId={chainId}
-          walletChainId={wallet?.chainId}
-          account={wallet?.account}
-          recipient={effectiveRecipient}
-          editedSide={editedSide}
-          currentQuoteKey={currentQuoteKey}
-          executablePreviewKey={executablePreviewKey}
-          quote={quoteResult}
-          inputToken={tokenIn}
-          outputToken={tokenOut}
-          balanceReady={payBalance !== undefined}
-          balanceSufficient={!hasInsufficientSwapBalance(payAmount, payBalance)}
-          allowanceSnapshot={allowanceSnapshot}
-          onState={setUnifiedDynamicSlippageState}
-          onOutput={setUnifiedDynamicSlippageDerived}
         />
       ) : null}
       {InternalModeInitEffectHost ? (
@@ -2149,6 +1704,8 @@ export function SwapPage(props: SwapPageProps) {
           chainId={chainId}
           quoteSide={editedSide === 'pay' ? 'exactIn' : 'exactOut'}
           internalModeInitKey={internalModeInitKey}
+          currentInitState={currentInternalInitState}
+          onDetails={setInternalDetailsState}
           owner={wallet?.account}
           tokenIn={tokenIn}
           tokenOut={tokenOut}
@@ -2165,14 +1722,6 @@ export function SwapPage(props: SwapPageProps) {
           setTokenIn={setTokenIn}
           setTokenOut={setTokenOut}
           setTokens={setTokens}
-          routeDiscovery={{
-            enabled: !unifiedRuntime,
-            currentQuoteKey,
-            match: currentInternalInitState?.match,
-            pollingQuoteContext,
-            quotePollingSubmitting,
-            onRouteChanged: requestExecutableQuoteRefresh,
-          }}
         />
       ) : null}
       <section
@@ -2198,159 +1747,162 @@ export function SwapPage(props: SwapPageProps) {
             : <SwapBannerPlaceholder />}
           <div class="swap-card-slot" ref={swapAnchorRef}>
             <SwapPanel
-          chainId={chainId}
-          tokenIn={tokenIn}
-          tokenOut={tokenOut}
-          payAmount={payAmount}
-          receiveAmount={receiveAmount}
-          payBalance={payBalance}
-          receiveBalance={receiveBalance}
-          payBalanceAction={walletWatchAsset.actionFor(tokenIn)}
-          receiveBalanceAction={walletWatchAsset.actionFor(tokenOut)}
-          walletConnected={wallet ? (wallet.chainId === chainId || 0) : false}
-          payLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'receive'}
-          receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
-          receiveReadonly={receiveInputReadonly}
-          invalidInput={invalidInput}
-          submitText={submitText}
-          preserveSubmitTextOnWarning={Boolean(manualFallbackSubmitText)}
-          submitWarning={(
-            +(effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS)
-            + (+isHighPriceImpact(valuation?.estimatedImpactBps) * 2)
-          ) as SwapCtaWarningReason}
-          quoteAction={quoteAction}
-          recipientReady={expertRecipientActive ? Boolean(effectiveRecipient) : undefined}
-          recipientField={expertRecipientActive && RecipientField ? (
-            <RecipientField
-              walletAddress={wallet?.account}
-              disabled={recipientControlsDisabled}
-              onRecipientChange={(address) => {
-                setRecipientAddress(address);
-                invalidateRecipientCalldata();
+              sourceId={quoteResult?.sourceId}
+              modeKey={activeSwapMode}
+              chainId={chainId}
+              tokenIn={tokenIn}
+              tokenOut={tokenOut}
+              payAmount={payAmount}
+              receiveAmount={receiveAmount}
+              payBalance={payBalance}
+              receiveBalance={receiveBalance}
+              payBalanceAction={walletWatchAsset.actionFor(tokenIn)}
+              receiveBalanceAction={walletWatchAsset.actionFor(tokenOut)}
+              walletConnected={wallet ? (wallet.chainId === chainId || 0) : false}
+              payLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'receive'}
+              receiveLoading={(quoteDisplay.showInputSpinner || quotePollingActive) && editedSide === 'pay'}
+              receiveReadonly={receiveInputReadonly}
+              invalidInput={invalidInput}
+              submitText={submitText}
+              preserveSubmitTextOnWarning={Boolean(manualFallbackSubmitText)}
+              submitWarning={(
+                +(effectiveSlippageBps > SWAP_WARNING_SLIPPAGE_BPS)
+                + (+isHighPriceImpact(valuation?.estimatedImpactBps) * 2)
+              ) as SwapCtaWarningReason}
+              quoteAction={quoteAction}
+              recipientReady={expertRecipientActive ? Boolean(effectiveRecipient) : undefined}
+              recipientField={expertRecipientActive && RecipientField ? (
+                <RecipientField
+                  walletAddress={wallet?.account}
+                  disabled={recipientControlsDisabled}
+                  onRecipientChange={(address) => {
+                    setRecipientAddress(address);
+                    invalidateRecipientCalldata();
+                  }}
+                />
+              ) : undefined}
+              submitAttemptPhase={submitAttempt.state.phase}
+              submitIntent={submitAttempt.state.phase === 'idle' ? undefined : submitAttempt.state.intent}
+              approvalState={approvalState}
+              allowanceFlowEnabled={!nativeWrapSelection}
+              gasSavingEnabled={atomicApprovalBatchEligible}
+              error={accountProtectionBlockedMessage || quoteBlockingMessage || error}
+              balanceReady={balanceReady}
+              protectionBlocked={Boolean(accountProtectionBlockedMessage)}
+              allowanceReady={allowanceReadinessActive ? swapAllowanceReady : undefined}
+              capabilityReady={submitCapabilityReady}
+              gasPriceReady={onchainGasPriceReadinessActive
+                ? allowanceBatchPath || gasSettings.gasPriceReady
+                : undefined}
+              valuation={valuation}
+              tokenInRisk={riskDetectionEnabled ? tokenInRisk : undefined}
+              tokenOutRisk={riskDetectionEnabled ? tokenOutRisk : undefined}
+              tokenInRiskLoading={riskDetectionEnabled ? tokenInRiskLoading : undefined}
+              tokenOutRiskLoading={riskDetectionEnabled ? tokenOutRiskLoading : undefined}
+              onOpenChart={klineEnabled ? () => dialogs.open({ kind: 'chart' }) : undefined}
+              rankingVisible={rankingVisible}
+              onToggleRanking={toggleRanking}
+              onOpenHistory={props.onOpenHistory}
+              onOpenRisk={riskDetectionEnabled ? (side) => dialogs.open({ kind: 'risk', side: side === 'in' ? 'pay' : 'receive' }) : undefined}
+              onPayAmount={(value) => {
+                nativeMaxRequestRef.current += 1;
+                nativeMaxSnapshotRef.current = '';
+                clearQuoteBlockingMessage();
+                const next = tokenIn ? limitDecimalPlaces(value, tokenIn.decimals) : value;
+                if (__DEV_EVENT_LOG__) {
+                  void import('../../../domains/quotes/quote-timing').then((timing) => {
+                    timing.recordSwapQuoteTiming('amount:intent', {
+                      contextKey: timing.buildSwapQuoteTimingContextKey({
+                        chainId,
+                        tokenIn: tokenIn?.address,
+                        tokenOut: tokenOut?.address,
+                        quoteSide: 'exactIn',
+                      }),
+                      priority: 'user',
+                      amountKey: `exactIn:${next}`,
+                    });
+                  });
+                }
+                amounts.edit('pay', next);
+                applyLocalEstimate('pay', next);
               }}
-            />
-          ) : undefined}
-          submitAttemptPhase={submitAttempt.state.phase}
-          submitIntent={submitAttempt.state.phase === 'idle' ? undefined : submitAttempt.state.intent}
-          approvalState={approvalState}
-          allowanceFlowEnabled={!nativeWrapSelection}
-          gasSavingEnabled={atomicApprovalBatchEligible}
-          error={accountProtectionBlockedMessage || quoteBlockingMessage || error}
-          balanceReady={balanceReady}
-          protectionBlocked={Boolean(accountProtectionBlockedMessage)}
-          allowanceReady={allowanceReadinessActive ? swapAllowanceReady : undefined}
-          capabilityReady={submitCapabilityReady}
-          gasPriceReady={onchainGasPriceReadinessActive
-            ? allowanceBatchPath || gasSettings.gasPriceReady
-            : undefined}
-          valuation={valuation}
-          tokenInRisk={riskDetectionEnabled ? tokenInRisk : undefined}
-          tokenOutRisk={riskDetectionEnabled ? tokenOutRisk : undefined}
-          tokenInRiskLoading={riskDetectionEnabled ? tokenInRiskLoading : undefined}
-          tokenOutRiskLoading={riskDetectionEnabled ? tokenOutRiskLoading : undefined}
-          onOpenChart={klineEnabled ? () => dialogs.open({ kind: 'chart' }) : undefined}
-          rankingVisible={rankingVisible}
-          onToggleRanking={toggleRanking}
-          onOpenHistory={props.onOpenHistory}
-          onOpenRisk={riskDetectionEnabled ? (side) => dialogs.open({ kind: 'risk', side: side === 'in' ? 'pay' : 'receive' }) : undefined}
-          onPayAmount={(value) => {
-            nativeMaxRequestRef.current += 1;
-            nativeMaxSnapshotRef.current = '';
-            setEditedSide('pay');
-            clearQuoteBlockingMessage();
-            const next = tokenIn ? limitDecimalPlaces(value, tokenIn.decimals) : value;
-            if (__DEV_EVENT_LOG__) {
-              void import('../../../domains/quotes/quote-timing').then((timing) => {
-                timing.recordSwapQuoteTiming('amount:intent', {
-                  contextKey: timing.buildSwapQuoteTimingContextKey({
-                    chainId,
-                    tokenIn: tokenIn?.address,
-                    tokenOut: tokenOut?.address,
-                    quoteSide: 'exactIn',
-                  }),
-                  priority: 'user',
-                  amountKey: `exactIn:${next}`,
-                });
-              });
-            }
-            setPayAmount(next);
-            applyLocalEstimate('pay', next);
-          }}
-          onPayInputIssue={setPayAmountInputIssue}
-          onReceiveAmount={(value) => {
-            if (receiveInputReadonly) return;
-            nativeMaxRequestRef.current += 1;
-            nativeMaxSnapshotRef.current = '';
-            setEditedSide('receive');
-            clearQuoteBlockingMessage();
-            const next = tokenOut ? limitDecimalPlaces(value, tokenOut.decimals) : value;
-            if (__DEV_EVENT_LOG__) {
-              void import('../../../domains/quotes/quote-timing').then((timing) => {
-                timing.recordSwapQuoteTiming('amount:intent', {
-                  contextKey: timing.buildSwapQuoteTimingContextKey({
-                    chainId,
-                    tokenIn: tokenIn?.address,
-                    tokenOut: tokenOut?.address,
-                    quoteSide: 'exactOut',
-                  }),
-                  priority: 'user',
-                  amountKey: `exactOut:${next}`,
-                });
-              });
-            }
-            setReceiveAmount(next);
-            applyLocalEstimate('receive', next);
-          }}
-          onReceiveInputIssue={setReceiveAmountInputIssue}
-          onSelectPayToken={() => dialogs.open({ kind: 'select', side: 'pay' })}
-          onSelectReceiveToken={() => dialogs.open({ kind: 'select', side: 'receive' })}
-          onAmountIntent={preloadAmountInputRuntime}
-          onTokenSelectorIntent={preloadTokenSelector}
-          onSwitchTokens={switchTokens}
-          onSettings={() => dialogs.open({ kind: 'settings' })}
-          onQuickAmount={quickAmount}
-          onSubmit={() => void submit('swap')}
-          onResetApproval={() => void submit('resetApproval')}
-          onApprove={() => void submit('approve')}
-          showDetails={hasActiveAmount}
-          details={
-            QuoteDetails ? (
-              <QuoteDetails
-                preview={hasActiveAmount ? preview : undefined}
-                tokenIn={tokenIn}
-                tokenOut={tokenOut}
-                tokens={tokens}
-                chainId={chainId}
-                prices={prices}
-                quoteResult={displayQuoteResult}
-                priceRefreshKey={priceRefreshKey}
-                slippageBps={effectiveSlippageBps}
-                slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
-                slippageAutoFailed={autoSlippageFailed}
-                onchainState={onchainTaxMode
-                  ? [
-                      editedSide === 'pay',
-                      status === 'previewLoading',
-                      legacyAutoSlippageState,
-                      dynamicSlippageResolution,
-                      wallet?.account,
-                      tokenInRisk,
-                      tokenOutRisk,
-                    ]
-                  : undefined}
-                internalDetails={displayQuoteResult?.internalDetails}
-                taxDetails={handlerTaxDetails}
-                taxLoading={handlerTaxLoading}
-                onEditSlippage={() => dialogs.open({ kind: 'settings' })}
-                onOpenRouteDetails={routeDetailsRoute ? () => dialogs.open({ kind: 'route' }) : undefined}
-              />
-            ) : null
-          }
+              onPayInputIssue={setPayAmountInputIssue}
+              onReceiveAmount={(value) => {
+                if (receiveInputReadonly) return;
+                nativeMaxRequestRef.current += 1;
+                nativeMaxSnapshotRef.current = '';
+                clearQuoteBlockingMessage();
+                const next = tokenOut ? limitDecimalPlaces(value, tokenOut.decimals) : value;
+                if (__DEV_EVENT_LOG__) {
+                  void import('../../../domains/quotes/quote-timing').then((timing) => {
+                    timing.recordSwapQuoteTiming('amount:intent', {
+                      contextKey: timing.buildSwapQuoteTimingContextKey({
+                        chainId,
+                        tokenIn: tokenIn?.address,
+                        tokenOut: tokenOut?.address,
+                        quoteSide: 'exactOut',
+                      }),
+                      priority: 'user',
+                      amountKey: `exactOut:${next}`,
+                    });
+                  });
+                }
+                amounts.edit('receive', next);
+                applyLocalEstimate('receive', next);
+              }}
+              onReceiveInputIssue={setReceiveAmountInputIssue}
+              onSelectPayToken={() => dialogs.open({ kind: 'select', side: 'pay' })}
+              onSelectReceiveToken={() => dialogs.open({ kind: 'select', side: 'receive' })}
+              onAmountIntent={preloadAmountInputRuntime}
+              onTokenSelectorIntent={preloadTokenSelector}
+              onSwitchTokens={switchTokens}
+              onSettings={() => dialogs.open({ kind: 'settings' })}
+              onQuickAmount={quickAmount}
+              onSubmit={() => void submit('swap')}
+              onResetApproval={() => void submit('resetApproval')}
+              onApprove={() => void submit('approve')}
+              showDetails={hasActiveAmount}
+              details={
+                QuoteDetails ? (
+                  <QuoteDetails
+                    preview={hasActiveAmount ? preview : undefined}
+                    tokenIn={tokenIn}
+                    tokenOut={tokenOut}
+                    tokens={tokens}
+                    chainId={chainId}
+                    prices={prices}
+                    quoteResult={displayQuoteResult}
+                    priceRefreshKey={priceRefreshKey}
+                    slippageBps={effectiveSlippageBps}
+                    slippageAuto={autoSlippageEnabled && !autoSlippageFailed}
+                    slippageAutoFailed={autoSlippageFailed}
+                    tradeState={tradeTaxMode
+                      ? {
+                        contextKey: taxContextKey,
+                        tokenTaxContextKey,
+                        exactInput: editedSide === 'pay',
+                        loading: status === 'previewLoading',
+                        baseTax: legacyAutoSlippageState,
+                        accountOutput: dynamicSlippageResolution,
+                        account: wallet?.account,
+                        tokenInRisk: tokenInRisk,
+                        tokenOutRisk: tokenOutRisk,
+                      }
+                      : undefined}
+                    internalDetails={currentInternalDetails ?? displayQuoteResult?.internalDetails}
+                    taxDetails={onchainTaxMode ? handlerTaxDetails : undefined}
+                    taxLoading={onchainTaxMode && handlerTaxLoading}
+                    onEditSlippage={() => dialogs.open({ kind: 'settings' })}
+                    onOpenRouteDetails={routeDetailsRoute ? () => dialogs.open({ kind: 'route' }) : undefined}
+                  />
+                ) : null
+              }
             />
           </div>
         </div>
-        {rankingVisible && TokenRankingPanel ? (
+        {rankingVisible ? TokenRankingPanel ? (
           <TokenRankingPanel
+            key={chainId}
             items={rankingItems}
             locale={props.locale ?? 'en-US'}
             loading={rankingLoading}
@@ -2358,13 +1910,15 @@ export function SwapPage(props: SwapPageProps) {
             onRetry={retryRanking}
             onBuy={buyRankingToken}
           />
-        ) : null}
+        ) : <TokenRankingLoading /> : null}
       </section>
       <TokenDialogShell
         open={tokenDialogOpen}
         mode={manageOpen ? 'manage' : 'select'}
         title={selectorSide === 'pay' ? t('Select pay token') : t('Select receive token')}
         loading={manageOpen ? !ManageTokensDialog : !TokenSelector}
+        loadFailed={(manageOpen ? ManageTokensDialogResource : TokenSelectorResource).status === 'error'}
+        onRetryLoad={(manageOpen ? ManageTokensDialogResource : TokenSelectorResource).retry}
         managedTokenCount={customTokens.length}
         onClose={dialogs.close}
         onManage={selectorSide ? () => dialogs.open({ kind: 'manage', returnSide: selectorSide }) : undefined}

@@ -1,12 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import type { PreviewRequest } from '../../src/ecosystems/evm/domains/routefi/types';
 import {
   buildQuoteRate,
   estimateAmountIn,
   estimateAmountOut,
   isQuoteRateUsable,
-  QUOTE_RATE_TTL_MS,
 } from '../../src/ecosystems/evm/domains/quotes/quote-estimate';
+import type { PreviewRequest } from '../../src/ecosystems/evm/domains/trading/types';
 
 const exactInputRequest: PreviewRequest = {
   chainId: 56,
@@ -69,14 +68,12 @@ describe('quote estimate', () => {
       1000,
     );
 
-    expect(rate && isQuoteRateUsable(rate, exactInputRequest, 1000 + QUOTE_RATE_TTL_MS - 1)).toBe(true);
-    expect(rate && isQuoteRateUsable(rate, exactInputRequest, 1000 + QUOTE_RATE_TTL_MS + 1)).toBe(true);
+    expect(rate && isQuoteRateUsable(rate, exactInputRequest)).toBe(true);
     expect(
       rate &&
         isQuoteRateUsable(
           rate,
           { ...exactInputRequest, tokenOut: '0x1111111111111111111111111111111111111111' },
-          1000,
         ),
     ).toBe(false);
   });

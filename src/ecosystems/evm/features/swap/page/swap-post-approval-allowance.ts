@@ -1,4 +1,4 @@
-import type { TxPayload } from '../../../domains/routefi/types';
+import type { TxPayload } from '../../../domains/trading/types';
 import { refreshSwapAllowanceFromApproveTx } from '../../../domains/wallet/swap-allowance-snapshot';
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import type { WalletState } from '../../../domains/wallet/wallet-types';

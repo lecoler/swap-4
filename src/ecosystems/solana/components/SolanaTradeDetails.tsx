@@ -1,3 +1,4 @@
+import { formatPercentFromBps } from '../../../shared/format/percent';
 import { useEffect, useState } from 'preact/hooks';
 import '../../../shared/components/swap/swap-trade-details.css';
 import { SwapTradeDetailsView, type SwapTradeDetailsRowView } from '../../../shared/components/swap';
@@ -21,11 +22,6 @@ interface SolanaTradeDetailsProps {
 }
 
 type PriceSide = 'out' | 'in';
-
-function formatPercentFromBps(bps: number): string {
-  const value = bps / 100;
-  return `${Number.isInteger(value) ? value.toFixed(0) : value.toFixed(2).replace(/0+$/, '').replace(/\.$/, '')}%`;
-}
 
 function parsePositive(value: string | undefined, decimals: number | undefined): number | undefined {
   if (!value || decimals === undefined) return undefined;

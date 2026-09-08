@@ -2,7 +2,7 @@ import type { Hex } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../../domains/rpc/public-read-client';
 import { readMulticall } from '../../domains/rpc/read-multicall';
-import type { Address, Token } from '../../domains/routefi/types';
+import type { Address, Token } from '../../domains/trading/types';
 import {
   decodeErc20AllowanceResult,
   encodeErc20AllowanceCall,

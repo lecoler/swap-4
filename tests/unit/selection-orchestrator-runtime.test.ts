@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { SelectionOrchestratorResult } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
 import type { SelectionOrchestratorRuntimeInput } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
 
@@ -172,6 +172,19 @@ describe('selection orchestrator runtime', () => {
       source: 'routefi:tax-buy-routes',
       client: expect.any(Object),
     }));
+  });
+
+  it('does not finish a dirty balance read or erase a value when selection returns a partial result', async () => {
+    const input = createRuntimeInput({ current: '' });
+    input.balanceDirtyKey = 'current-pair';
+    runtimeMocks.runSelection.mockResolvedValue({
+      mode: 'unified', balances: { [`56:${bnb.address}`]: { raw: 0n, formatted: '0' } },
+      poolKinds: {},
+    });
+    await runSelectionOrchestratorRuntime(input);
+    expect(input.setPayBalance).toHaveBeenCalledWith('0');
+    expect(input.setReceiveBalance).not.toHaveBeenCalled();
+    expect(input.balanceDirtyKeyRef.current).toBe('');
   });
 
   it('signals V2 selection completion so an existing amount can be requoted', async () => {

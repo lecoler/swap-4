@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   buildSwapAllowanceReadinessKey,
   resolveSwapAllowanceContext,
@@ -18,11 +18,13 @@ const token: Token = {
 const spender = '0x3333333333333333333333333333333333333333' as const;
 
 function quote(requestKey: string): QuoteResult {
-  return {
+  return { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture', approvalSpender: spender },
     sourceId: 'routefi',
     requestKey,
     inputAmount: requestKey,
     outputAmount: '1',
+    routeLabel: 'fixture',
+    routeTokens: [token.address],
     raw: {
       config: { enabled: true, contracts: { swapExecutor: spender } },
     },
@@ -32,9 +34,12 @@ function quote(requestKey: string): QuoteResult {
 function v2Quote(requestKey: string): QuoteResult {
   return {
     sourceId: 'evm-v2-child',
+    presentation: { market: 'ordinary', executionKind: 'router', revision: 'fixture', approvalSpender: spender },
     requestKey,
     inputAmount: requestKey,
     outputAmount: '1',
+    routeLabel: 'fixture',
+    routeTokens: [token.address],
     raw: {
       kind: 'evm-v2-child',
       contracts: { contract: spender },

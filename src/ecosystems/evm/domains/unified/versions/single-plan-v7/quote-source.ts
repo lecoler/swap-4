@@ -1,3 +1,4 @@
+import { describeUnifiedTrade } from '../../core/trade-presentation';
 import {
   decodeFunctionResult,
   encodeFunctionData,
@@ -6,8 +7,9 @@ import {
 } from 'viem';
 import { decimalToUnits } from '../../../../../../shared/amount';
 import { ZERO_ADDRESS } from '../../../../config/chains';
+import { SWAP_REFRESH_POLICY } from '../../../../config/quote-lifetime';
 import { getCommonTokens } from '../../../tokens/common-tokens';
-import type { Address, PreviewQuote, PreviewRequest } from '../../../routefi/types';
+import type { Address, PreviewQuote, PreviewRequest } from '../../../trading/types';
 import type { RouteFiOnchainRoute, RouteFiOnchainRouteLeg } from '../../../routefi/onchain/types';
 import {
   buildRouteFiProtocolLabels,
@@ -22,8 +24,7 @@ import type {
   QuoteResult,
   QuoteSource,
 } from '../../../quotes/quote-source';
-import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../../../quotes/quote-source';
-import { loadBscInternalAggregatorDetails } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-details';
+import { QuoteUnsupportedError, toPreviewQuoteSide } from '../../../quotes/quote-source';
 import { buildBscInternalAggregatorProtocolLabels } from '../../../quotes/internal/aggregator/bsc-internal-aggregator-route';
 import {
   beginUnifiedRouteCacheRequest,
@@ -55,7 +56,6 @@ import { UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI } from './abi';
 import { buildUnifiedV7ChildRoutingHints } from './child-routing-hints';
 import { hashUnifiedV7RouteLegs } from './route-hash';
 
-const BEST_REDISCOVERY_INTERVAL_MS = 30_000;
 const FST_SWAP_VENUE_KEY = routeFiVenueKey('FST_SWAP').toLowerCase();
 const DETERMINISTIC_ROUTE_FAILURES = new Set([
   'PLAN_STALE',
@@ -166,7 +166,7 @@ export function buildUnifiedV7ChildHints(
   return buildUnifiedV7ChildRoutingHints([context.inputToken, context.outputToken]);
 }
 
-function fallbackInternalDetails(context: QuoteRequestContext): InternalQuoteDetails | undefined {
+function describeInternalPool(context: QuoteRequestContext): InternalQuoteDetails | undefined {
   const intent = context.internalAggregatorIntent;
   if (!intent) return undefined;
   const mainToken = intent.direction === 'sell' ? context.inputToken : context.outputToken;
@@ -179,32 +179,6 @@ function fallbackInternalDetails(context: QuoteRequestContext): InternalQuoteDet
     raisedSymbol: raisedToken?.symbol,
     raisedTokenAddress: intent.actualRaisedTokenAddress,
   };
-}
-
-async function loadUnifiedV7InternalDetails(
-  context: QuoteRequestContext,
-  amountIn: bigint,
-): Promise<InternalQuoteDetails | undefined> {
-  const intent = context.internalAggregatorIntent;
-  if (!intent) return undefined;
-  try {
-    return await loadBscInternalAggregatorDetails({
-      context,
-      match: {
-        kind: intent.kind,
-        mainTokenAddress: intent.mainTokenAddress,
-        raisedTokenAddress: intent.actualRaisedTokenAddress,
-        isSell: intent.direction === 'sell',
-      },
-      intent,
-      internalAmountIn: amountIn,
-      // 只有 OpenFour 的展示费率依赖此样本值；主报价和执行始终仍由 V7 plan 决定。
-      settlementAmountIn: Promise.resolve(amountIn),
-    });
-  } catch {
-    // 详情读取失败不能把已经成功的 Unified 报价降级成普通币模式。
-    return fallbackInternalDetails(context);
-  }
 }
 
 function requestFor(context: QuoteRequestContext): UnifiedExactInputRequest | UnifiedExactOutputRequest {
@@ -386,7 +360,7 @@ export function shouldRunUnifiedV7BestDiscovery(
   const lastAttemptedAt = cached.lastBestDiscoveryAttemptedAt
     ?? cached.lastPriceBestDiscoveredAt
     ?? 0;
-  return now - lastAttemptedAt >= BEST_REDISCOVERY_INTERVAL_MS;
+  return now - lastAttemptedAt >= SWAP_REFRESH_POLICY.routeRediscoveryMs;
 }
 
 function assertQuoteRequestActive(
@@ -427,12 +401,7 @@ async function prepareUnifiedV7Quote(
     assertQuoteRequestActive(options, cacheRequest);
     assertPlan(context, plan);
   }
-  const internalAmountIn = context.quoteSide === 'exactIn'
-    ? (effectiveRequest as UnifiedExactInputRequest).amountIn
-    : (plan as UnifiedExactOutputPlan).requiredAmountIn;
-  const internalDetails = mode === 'internal'
-    ? await loadUnifiedV7InternalDetails(context, internalAmountIn)
-    : undefined;
+  const internalDetails = mode === 'internal' ? describeInternalPool(context) : undefined;
   assertQuoteRequestActive(options, cacheRequest);
   return { request: effectiveRequest, plan, visibleSlippageBps, internalDetails };
 }
@@ -696,7 +665,7 @@ function buildResult(
     chainId: context.chainId,
     tokenIn: request.tokenIn,
     tokenOut: request.tokenOut,
-    quoteSide: toRouteFiQuoteSide(context.quoteSide),
+    quoteSide: toPreviewQuoteSide(context.quoteSide),
     slippageBps: visibleSlippageBps,
     feeMode: 'FROM_OUTPUT_CONVERT',
     feeConfigVersion: context.feeConfigVersion,
@@ -788,6 +757,7 @@ function buildResult(
   };
   return {
     sourceId: 'unified-v7',
+    presentation: describeUnifiedTrade(raw),
     requestKey,
     ...(provisional ? { provisional: true } : {}),
     inputAmount: amountIn.toString(),

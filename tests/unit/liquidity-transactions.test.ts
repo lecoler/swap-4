@@ -75,6 +75,42 @@ function pgpWalletWithProvider(provider: Eip1193Provider): WalletState {
 }
 
 describe('liquidity transactions', () => {
+  it('checks the current form after refreshing gas instead of requesting an obsolete transaction', async () => {
+    const { provider, sent, estimated } = createEstimatingProvider('0x38');
+    let current = true;
+    await expect(submitLiquidityTx(walletWithProvider(provider), {
+      to: '0x3333333333333333333333333333333333333333', data: '0xabcd', description: 'V3 mint',
+    }, {
+      refreshGasPriceWei: async () => { current = false; return '1000000000'; },
+      assertBeforeWalletRequest: () => { if (!current) throw new Error('changed liquidity range'); },
+    })).rejects.toThrow('changed liquidity range');
+    expect(estimated).toHaveLength(0);
+    expect(sent).toHaveLength(0);
+  });
+
+  it.each([
+    { chainId: 56, chainHex: '0x38' as const },
+    { chainId: 860621, chainHex: '0xd21cd' as const },
+  ])('checks the current form again after gas estimation on chain $chainId', async ({ chainId, chainHex }) => {
+    const { provider: baseProvider, sent, estimated } = createEstimatingProvider(chainHex);
+    let current = true;
+    const provider: Eip1193Provider = {
+      request: async <T = unknown>(request: { method: string; params?: unknown[] | Record<string, unknown> }) => {
+        const result = await baseProvider.request<T>(request);
+        if (request.method === 'eth_estimateGas') current = false;
+        return result;
+      },
+    };
+    await expect(submitLiquidityTx({ ...walletWithProvider(provider), chainId }, {
+      to: '0x3333333333333333333333333333333333333333', data: '0xabcd', description: 'V3 mint',
+    }, {
+      gasOverrides: { gasPrice: '1000000000' },
+      assertBeforeWalletRequest: () => { if (!current) throw new Error('changed liquidity range'); },
+    })).rejects.toThrow('changed liquidity range');
+    expect(estimated).toHaveLength(1);
+    expect(sent).toHaveLength(0);
+  });
+
   it('keeps all liquidity actions on the shared gas-aware submission boundary', () => {
     const source = readFileSync(resolve(
       process.cwd(),

@@ -2,11 +2,9 @@
 
 更新时间：2026-08-04
 
-状态：Token List、Token Ranking、Banners 与 Announcements 均已由后端实现并验证通过。
-
 本文是后端静态数据发布契约的事实源，只保留数据结构、校验、发布、验证与
 回滚规则，不内嵌容易漂移的发布脚本；发布工具应在后端仓库实现并测试。
-公告字段、完整 Manifest 和验收规则均已合入本文。EVM Token List 的
+公告字段、完整 Manifest 和发布校验规则统一在本文维护。EVM Token List 的
 `v2Routing` 专项字段与 Router 校验见
 [`token-list-v2-routing.md`](token-list-v2-routing.md)。
 
@@ -299,19 +297,3 @@ rollback <resource> --environment <env> --version <version>
 本文件是后端发布契约的维护入口。发布工具应把本文中的 schema、跨资源引用、内容寻址、
 条件写入和回滚规则落实为版本化测试。协议字段发生变化时，必须先升级 `schemaVersion`
 并同步更新前端、发布工具测试与本文；不默认保留旧版 payload 兼容。
-
-## 12. 交付检查表
-
-- [ ] `/manifest.json` 同时提供 tokenLists、tokenRankings 与 banners。
-- [ ] 公告启用后 Manifest 使用正整数 schemaVersion 并保留 announcements entry；空公告由 `announcements: []` 表达。
-- [ ] 联调环境包含 `56` 和 `-1` 的 token list/ranking。
-- [ ] JSON 字段、数量、地址、URL、时间和额外字段限制全部通过。
-- [ ] ranking 与 token list 的地址、visible 关系一致。
-- [ ] banner 已清理过期项，图片比例与最小尺寸正确。
-- [ ] 公告只含 `id/content/publishedAt`，ID 唯一倒序、北京时间一致且总数不超过 30。
-- [ ] 所有图片/JSON 使用真实字节 SHA-256，旧 hash 对象未被覆盖。
-- [ ] 响应 Content-Type、Cache-Control、CORS 和字节上限正确。
-- [ ] 发布使用内容对象先行、Manifest 条件合并的事务顺序。
-- [ ] 并发冲突后重新读取并全量校验，没有无条件覆盖。
-- [ ] verify 从真实访问入口复核完整引用链和图片实际字节。
-- [ ] 局部回滚、Bucket Versioning、审计日志和最小权限配置已验证。

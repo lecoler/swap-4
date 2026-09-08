@@ -1,5 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { act } from 'preact/test-utils';
+import { setTimeout as waitForHostTask } from 'node:timers/promises';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SolanaSwapPage } from '../../src/ecosystems/solana/pages/SolanaSwapPage';
 import { getSolanaCommonTokens } from '../../src/ecosystems/solana/domains/token-list';
@@ -274,7 +275,8 @@ describe('SolanaSwapPage', () => {
     });
 
     expect(connection.getBalance).toHaveBeenCalledTimes(1);
-    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(1);
+    // The restored custom mint has unknown ownership, so both programs are checked once.
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
   });
 
   it('restores the last Solana swap token pair before falling back to defaults', async () => {
@@ -369,6 +371,11 @@ describe('SolanaSwapPage', () => {
     vi.useFakeTimers();
     let quoteCallCount = 0;
     let resolveRefresh: (() => void) | undefined;
+    // This test controls virtual time, not Node's real Response body stream.
+    // Resolve JSON directly so a busy full run cannot outpace body decoding.
+    const responseFor = (outputAmount?: string) => Object.assign(new Response(), {
+      json: async () => quoteResponse(outputAmount),
+    });
     const fetcher = vi.fn(async (input: RequestInfo | URL) => {
       if (String(input).includes('/price/v3')) {
         return new Response(JSON.stringify({
@@ -377,9 +384,9 @@ describe('SolanaSwapPage', () => {
         }));
       }
       quoteCallCount += 1;
-      if (quoteCallCount === 1) return new Response(JSON.stringify(quoteResponse()));
+      if (quoteCallCount === 1) return responseFor();
       return new Promise<Response>((resolve) => {
-        resolveRefresh = () => resolve(new Response(JSON.stringify(quoteResponse('151000000'))));
+        resolveRefresh = () => resolve(responseFor('151000000'));
       });
     });
     const quoteCalls = () => fetcher.mock.calls.filter(([input]) => String(input).startsWith(SOLANA_QUOTE_URL));
@@ -397,9 +404,16 @@ describe('SolanaSwapPage', () => {
 
     await act(async () => {
       await vi.advanceTimersByTimeAsync(1);
-      await Promise.resolve();
-      await Promise.resolve();
+      // The quote runtime is lazy; wait for its real import without advancing virtual quote time.
+      await vi.dynamicImportSettled();
     });
+    // Import completion can still leave quote/price promise continuations and a
+    // Preact render pending. Await the observable result on host time, keeping
+    // the virtual clock at exactly 350 ms for the refresh boundary assertions.
+    for (let attempt = 0; attempt < 50; attempt++) {
+      if (document.querySelector<HTMLInputElement>('input[name="solana-swap-receive-amount"]')?.value === '150') break;
+      await act(async () => { await waitForHostTask(2); });
+    }
     expect(quoteCalls()).toHaveLength(1);
     expect(document.querySelector<HTMLInputElement>('input[name="solana-swap-receive-amount"]')?.value).toBe('150');
 
@@ -440,6 +454,81 @@ describe('SolanaSwapPage', () => {
       resolveQuote?.(new Response(JSON.stringify(quoteResponse())));
       await Promise.resolve();
     });
+  });
+
+  it('shows native SOL without waiting for a slow token-account scan after wallet restoration', async () => {
+    let finishTokens!: (value: { value: [] }) => void;
+    const connection = createConnection();
+    connection.getParsedTokenAccountsByOwner.mockImplementation(() => new Promise((resolve) => { finishTokens = resolve; }));
+    const rendered = renderSolanaSwapPage(connection, { walletAddress: undefined });
+    rendered.rerender(solanaSwapPage(connection));
+    await waitFor(() => expect(screen.getByLabelText('余额 1')).toBeTruthy());
+    await act(async () => { finishTokens({ value: [] }); });
+    await waitFor(() => expect(screen.getByLabelText('余额 0')).toBeTruthy());
+  });
+
+  it('retries failed initial balances after returning from EVM without a page reload', async () => {
+    vi.useFakeTimers();
+    const connection = createConnection();
+    connection.getBalance.mockRejectedValueOnce(new Error('temporary network failure'));
+    connection.getParsedTokenAccountsByOwner.mockRejectedValueOnce(new Error('temporary network failure'));
+    const rendered = renderSolanaSwapPage(connection);
+    await act(async () => { await vi.dynamicImportSettled(); });
+    await act(async () => { await vi.advanceTimersByTimeAsync(100); });
+    expect(connection.getBalance).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText('余额 0')).toBeNull();
+    rendered.unmount();
+    // 模拟切到 EVM 后立即回来；失败结果不能作为有效缓存复用。
+    renderSolanaSwapPage(connection);
+    await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(100); });
+    await waitFor(() => expect(screen.getByLabelText('余额 1')).toBeTruthy());
+    expect(connection.getBalance).toHaveBeenCalledTimes(2);
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
+  });
+
+  it('automatically recovers a transient first balance failure and stops refreshing after unmount', async () => {
+    vi.useFakeTimers();
+    const connection = createConnection();
+    connection.getBalance.mockRejectedValueOnce(new Error('temporary network failure'));
+    connection.getParsedTokenAccountsByOwner.mockRejectedValueOnce(new Error('temporary network failure'));
+    const rendered = renderSolanaSwapPage(connection);
+    await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(100); });
+    expect(connection.getBalance).toHaveBeenCalledTimes(1);
+    expect(screen.queryByLabelText('余额 0')).toBeNull();
+    await act(async () => { await vi.advanceTimersByTimeAsync(3_100); });
+    expect(connection.getBalance).toHaveBeenCalledTimes(2);
+    expect(screen.getByLabelText('余额 1')).toBeTruthy();
+    rendered.unmount();
+    await act(async () => { await vi.advanceTimersByTimeAsync(30_000); });
+    expect(connection.getBalance).toHaveBeenCalledTimes(2);
+  });
+
+  it('reuses pending balance reads when switching back after the settled-cache TTL', async () => {
+    vi.useFakeTimers();
+    let finishNative!: (value: number) => void;
+    const connection = createConnection();
+    connection.getBalance.mockImplementation(() => new Promise((resolve) => { finishNative = resolve; }));
+    const first = renderSolanaSwapPage(connection);
+    await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(1_700); });
+    first.unmount();
+    renderSolanaSwapPage(connection);
+    await act(async () => { await vi.dynamicImportSettled(); await vi.advanceTimersByTimeAsync(100); });
+    expect(connection.getBalance).toHaveBeenCalledTimes(1);
+    await act(async () => { finishNative(2_000_000_000); });
+    await waitFor(() => expect(screen.getByLabelText('余额 2')).toBeTruthy());
+  });
+
+  it('does not show previous-wallet balances while the restored account is loading', async () => {
+    const connection = createConnection();
+    const rendered = renderSolanaSwapPage(connection);
+    await waitFor(() => expect(screen.getByLabelText('余额 1')).toBeTruthy());
+    let finishNative!: (value: number) => void;
+    connection.getBalance.mockImplementation(() => new Promise((resolve) => { finishNative = resolve; }));
+    rendered.rerender(solanaSwapPage(connection, { walletAddress: '7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgZGH' }));
+    expect(screen.queryByLabelText('余额 1')).toBeNull();
+    await waitFor(() => expect(connection.getBalance).toHaveBeenCalledTimes(2));
+    await act(async () => { finishNative(2_000_000_000); });
+    await waitFor(() => expect(screen.getByLabelText('余额 2')).toBeTruthy());
   });
 
   it('loads Jupiter Price v3 values for positive Solana swap amounts', async () => {

@@ -1,8 +1,8 @@
 import { getNativeWrapPair, type NativeWrapPair } from '../../tokens/wrapped-native';
 import { decimalToUnits } from '../../../../../shared/amount';
-import type { PreviewQuote, PreviewRequest } from '../../routefi/types';
+import type { PreviewQuote, PreviewRequest } from '../../trading/types';
 import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from '../quote-source';
-import { QuoteUnsupportedError, toRouteFiQuoteSide } from '../quote-source';
+import { QuoteUnsupportedError, toPreviewQuoteSide } from '../quote-source';
 
 export interface NativeWrapQuoteRaw {
   direction: NativeWrapPair['direction'];
@@ -34,6 +34,7 @@ export class NativeWrapQuoteSource implements QuoteSource {
 
     return {
       sourceId: this.id,
+      presentation: { market: 'wrap', executionKind: 'wrap', revision: pair.wrappedAddress },
       requestKey: options.requestKey,
       inputAmount: amount,
       outputAmount: amount,
@@ -58,7 +59,7 @@ function buildNativeWrapPreviewRequest(context: QuoteRequestContext, amount: str
     chainId: context.chainId,
     tokenIn: context.inputToken.address,
     tokenOut: context.outputToken.address,
-    quoteSide: toRouteFiQuoteSide(context.quoteSide),
+    quoteSide: toPreviewQuoteSide(context.quoteSide),
     slippageBps: context.slippageBps,
     feeMode: context.feeMode,
     feeConfigVersion: context.feeConfigVersion,

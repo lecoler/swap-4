@@ -1,6 +1,6 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
-import type { Address, Token } from '../../../domains/routefi/types';
+import type { Address, Token } from '../../../domains/trading/types';
 import { getWrappedNative } from '../../../domains/tokens/wrapped-native';
 import { sameTokenAddress } from './swap-address-helpers';
 

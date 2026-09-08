@@ -1,5 +1,6 @@
 import { t } from '../../../../../shared/i18n';
 import { V3_RANGE_PRESET_PERCENTS, type V3RangeMode } from '../v3-simple-add-flow';
+import type { V3ManualRangeSource } from '../math/v3-range';
 
 interface V3SimpleRangeSelectorProps {
   mode: V3RangeMode;
@@ -22,6 +23,8 @@ interface V3SimpleRangeSelectorProps {
   tickUpperInput?: string;
   recommendedDisabled?: boolean;
   rangeControlsDisabled?: boolean;
+  error?: string;
+  manualSource?: V3ManualRangeSource;
   onMode: (mode: V3RangeMode, recommendedRangePercent?: number) => void;
   onCustomRangePercentInput?: (value: string) => void;
   onInitialPriceInput?: (value: string) => void;
@@ -156,6 +159,7 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
             ? t('Full range is simpler, but capital efficiency is lower.')
             : t('Manual range is for users familiar with V3 concentrated liquidity.')}
       </p>
+      {props.error ? <p id="v3-range-error" class="error" role="alert">{props.error}</p> : null}
 
       {props.mode === 'manual' ? (
         <>
@@ -166,6 +170,9 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
                 value={props.priceLowerInput}
                 inputMode="decimal"
                 aria-label={t('Min Price')}
+                disabled={props.rangeControlsDisabled}
+                aria-invalid={Boolean(props.error && props.manualSource !== 'ticks')}
+                aria-describedby={props.error ? 'v3-range-error' : undefined}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
@@ -179,6 +186,9 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
                 value={props.priceUpperInput}
                 inputMode="decimal"
                 aria-label={t('Max Price')}
+                disabled={props.rangeControlsDisabled}
+                aria-invalid={Boolean(props.error && props.manualSource !== 'ticks')}
+                aria-describedby={props.error ? 'v3-range-error' : undefined}
                 autoComplete="off"
                 autoCorrect="off"
                 autoCapitalize="off"
@@ -195,6 +205,9 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
                 <span>{t('Lower Grid')}</span>
                 <input
                   value={props.tickLowerInput}
+                  disabled={props.rangeControlsDisabled}
+                  aria-invalid={Boolean(props.error && props.manualSource === 'ticks')}
+                  aria-describedby={props.error ? 'v3-range-error' : undefined}
                   inputMode="numeric"
                   autoComplete="off"
                   autoCorrect="off"
@@ -207,6 +220,9 @@ export function V3SimpleRangeSelector(props: V3SimpleRangeSelectorProps) {
                 <span>{t('Upper Grid')}</span>
                 <input
                   value={props.tickUpperInput}
+                  disabled={props.rangeControlsDisabled}
+                  aria-invalid={Boolean(props.error && props.manualSource === 'ticks')}
+                  aria-describedby={props.error ? 'v3-range-error' : undefined}
                   inputMode="numeric"
                   autoComplete="off"
                   autoCorrect="off"

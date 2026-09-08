@@ -2,19 +2,18 @@ import {
   useInternalModeInitEffect,
   type InternalModeInitEffectInput,
 } from './use-internal-mode-init-effect';
-import {
-  useBscInternalAggregatorRouteDiscoveryEffect,
-  type BscInternalAggregatorRouteDiscoveryEffectInput,
-} from './use-bsc-internal-aggregator-route-discovery-effect';
-
-interface InternalModeInitEffectHostProps extends InternalModeInitEffectInput {
-  routeDiscovery: BscInternalAggregatorRouteDiscoveryEffectInput;
-}
-
+import { useInternalDetails, type InternalDetailsState } from './use-internal-details';
+import type { InternalModeInitState } from './swap-page-types';
 export function InternalModeInitEffectHost(
-  props: InternalModeInitEffectHostProps,
+  props: InternalModeInitEffectInput & {
+    currentInitState?: InternalModeInitState;
+    onDetails: (value: InternalDetailsState) => void;
+  },
 ): null {
   useInternalModeInitEffect(props);
-  useBscInternalAggregatorRouteDiscoveryEffect(props.routeDiscovery);
+  useInternalDetails({
+    chainId: props.chainId, state: props.currentInitState,
+    tokenIn: props.tokenIn, tokenOut: props.tokenOut, onDetails: props.onDetails,
+  });
   return null;
 }

@@ -9,7 +9,7 @@ import type {
 } from '../../../domains/quotes/internal/internal-pool-types';
 import type { OpenFourRuntime } from '../../../domains/quotes/internal/openfour-mapper';
 import type { CheeseRuntime } from '../../../domains/quotes/internal/cheese-quote-model';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { WalletState } from '../../../domains/wallet/wallet-types';

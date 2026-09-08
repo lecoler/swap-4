@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { getCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 import { getEvmSwapEngine, isUnifiedSwapRuntime } from '../../src/ecosystems/evm/domains/unified/core/chain-engine';
-import { createDefaultQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/default-quote-source-registry';
+import { createDefaultQuoteSourceRegistry } from '../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { swapFeatureProfilesForChain } from '../../src/ecosystems/evm/feature-gates';
 

@@ -5,7 +5,7 @@ import {
 } from '../../../config/chain-feature-profiles';
 import { logDevEvent } from '../../../../../shared/debug/dev-event-log';
 import { executeAggregateReadPlan } from '../../../domains/rpc/aggregate-read-plan';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { tokenKey } from '../../../domains/tokens/token-selector-model';
 import { collectTokenBalanceReadValues } from '../../../domains/wallet/balance-read-items';
 import {

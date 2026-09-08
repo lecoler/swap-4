@@ -7,7 +7,7 @@ import {
 } from '../../src/ecosystems/evm/domains/handler/handler-tax-route-pair';
 import { ProtocolType } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
 import type { RouteFiOnchainRoute } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
-import type { Address } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Address } from '../../src/ecosystems/evm/domains/trading/types';
 
 const TOKEN_A = '0x1111111111111111111111111111111111111111';
 const TOKEN_B = '0x2222222222222222222222222222222222222222';

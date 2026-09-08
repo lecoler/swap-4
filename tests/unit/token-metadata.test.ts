@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { clearTokenMetadataCache } from '../../src/ecosystems/evm/domains/tokens/token-metadata-cache';
 import { resolveTokenMetadata, resolveTokenMetadataBatch } from '../../src/ecosystems/evm/domains/tokens/token-metadata';
 

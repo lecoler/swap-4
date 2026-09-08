@@ -1,5 +1,5 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
-import type { Address } from '../types';
+import type { Address } from '../../trading/types';
 import { decodeRouteFiAdapterData, type RouteFiDecodedV4Pool } from './adapter-data';
 import {
   ProtocolType,

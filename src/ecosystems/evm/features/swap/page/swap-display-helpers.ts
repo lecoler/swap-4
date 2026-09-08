@@ -1,4 +1,4 @@
-import type { PreviewQuote, Token } from '../../../domains/routefi/types';
+import type { PreviewQuote, Token } from '../../../domains/trading/types';
 import { isCommonTokenPair } from '../../../domains/tokens/common-tokens';
 import { decimalToUnits, limitDecimalPlaces, unitsToDecimal } from '../../../../../shared/amount';
 import { BPS_DENOMINATOR, ROUTEFI_DISPLAY_OFFSET_BPS } from './swap-page-constants';

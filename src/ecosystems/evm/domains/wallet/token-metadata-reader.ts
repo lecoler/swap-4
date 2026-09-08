@@ -3,7 +3,7 @@ import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { t } from '../../../../shared/i18n';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
 import { createPublicReadClient } from '../rpc/public-read-client';
-import type { Address } from '../routefi/types';
+import type { Address } from '../trading/types';
 
 export interface TokenMetadataInfo {
   chainId: number;

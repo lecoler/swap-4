@@ -1,5 +1,5 @@
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
-import type { Address, Token } from '../routefi/types';
+import type { Address, Token } from '../trading/types';
 import { setCachedTokenMetadata } from './token-metadata-cache';
 import type { TokenMetadataInfo } from '../wallet/token-metadata-reader';
 

@@ -1,4 +1,4 @@
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 
 export type TokenPairSide = 'first' | 'second';
 

@@ -1,10 +1,10 @@
 import type { UseSwapSubmitInput } from './swap-submit-runtime';
 import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
 import type { SwapStatus } from '../tx/swap-status';
-import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
-import { isOnchainStandardQuoteSourceId } from '../../../domains/quotes/quote-source';
+import { isOnchainTradeQuote } from '../../../domains/quotes/quote-source';
 import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { getSwapQuoteRegistry } from '../modes/quote-registry';
 
 function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
   switch (status) {
@@ -38,25 +38,22 @@ export async function runSwapSubmitController(
   const unifiedRuntimeSubmit = isUnifiedSwapRuntime(getCurrent().chainId)
     && currentQuoteResult?.sourceId !== 'native-wrap';
   const onchainSubmit = unifiedRuntimeSubmit || (currentQuoteResult
-    ? isOnchainStandardQuoteSourceId(currentQuoteResult.sourceId)
+    ? isOnchainTradeQuote(currentQuoteResult)
     : isStandardOnchainSwapMode(getCurrent().activeSwapMode));
-  // BSC 可能在用户点击时仍显示内盘初始估算，但实际提交必须先切换为
-  // Unified V7 可执行报价；这个过渡窗口不得误入旧 Handler 税率协调。
-  const unifiedV7Submit = unifiedRuntimeSubmit || isUnifiedV7RawQuote(currentQuoteResult?.raw);
-  let taxCoordinator: typeof import('./swap-handler-tax-submit') | undefined;
-  if (
-    onchainSubmit &&
-    !unifiedV7Submit &&
-    getCurrent().taxKey !== undefined
-  ) {
-    taxCoordinator = await import('./swap-handler-tax-submit');
-    if (!await taxCoordinator.prepareHandlerTaxSubmit(getCurrent, session.deadline)) {
-      session.transition(session.sessionId, 'failed');
-      return;
-    }
-  } else if (onchainSubmit) {
+  if (onchainSubmit) {
+    const source = currentQuoteResult ? await getSwapQuoteRegistry().get(currentQuoteResult.sourceId) : undefined;
+    const mode = await source?.loadMode?.();
     const readiness = await import('./swap-onchain-submit-readiness');
-    if (!await readiness.prepareOnchainQuoteSubmit(getCurrent, session.deadline)) {
+    const preparation = {
+      deadline: session.deadline,
+      waitForQuote: () => readiness.prepareOnchainQuoteSubmit(getCurrent, session.deadline),
+      waitForTaxEvidence: getCurrent().taxKey !== undefined ? async () => {
+        const { prepareHandlerTaxSubmit } = await import('./swap-handler-tax-submit');
+        return prepareHandlerTaxSubmit(getCurrent, session.deadline);
+      } : undefined,
+    };
+    const prepared = mode?.prepare ? await mode.prepare(preparation) : await preparation.waitForQuote();
+    if (!prepared) {
       session.transition(session.sessionId, 'failed');
       return;
     }

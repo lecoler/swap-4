@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
-import { preparePostApprovalRouteFiSubmit } from '../../src/ecosystems/evm/features/swap/page/swap-routefi-submit-readiness';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
+import { preparePostApprovalOnchainSubmit } from '../../src/ecosystems/evm/features/swap/page/swap-onchain-submit-readiness';
 import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
 import type { UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
 import { waitForExistingSubmitReadiness } from '../../src/ecosystems/evm/features/swap/page/swap-submit-readiness';
@@ -130,7 +130,7 @@ describe('waitForExistingSubmitReadiness', () => {
   });
 });
 
-describe('preparePostApprovalRouteFiSubmit', () => {
+describe('preparePostApprovalOnchainSubmit', () => {
   it('uses the BSC Unified one-sided hot-token fee policy during submit readiness', () => {
     const input = {
       chainId: 56,
@@ -172,10 +172,10 @@ describe('preparePostApprovalRouteFiSubmit', () => {
       input.currentQuoteKey = quoteKey;
       input.executablePreviewKey = quoteKey;
       input.preview = { previewQuoteId: 'post-approval', quoteSide: 'EXACT_INPUT' };
-      input.quoteResult = { sourceId: 'routefi', requestKey: quoteKey } as UseSwapSubmitInput['quoteResult'];
+      input.quoteResult = { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: quoteKey } as UseSwapSubmitInput['quoteResult'];
     });
 
-    const waiting = preparePostApprovalRouteFiSubmit(() => input, Date.now() + 96);
+    const waiting = preparePostApprovalOnchainSubmit(() => input, Date.now() + 96);
     await vi.advanceTimersByTimeAsync(16);
 
     input.currentQuoteKey = '';

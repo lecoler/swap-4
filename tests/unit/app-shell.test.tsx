@@ -79,6 +79,72 @@ describe('AppShell network selection', () => {
     });
   });
 
+  it.each([
+    { pageName: 'BSC', pageChainId: 56, rejectSwitch: false },
+    { pageName: 'Base', pageChainId: 8453, rejectSwitch: false },
+    { pageName: 'BSC', pageChainId: 56, rejectSwitch: true },
+  ])('keeps $pageName selected when connecting an Ethereum wallet (rejected: $rejectSwitch)', async ({ pageName, pageChainId, rejectSwitch }) => {
+    let connected = false;
+    let walletChainId = '0x1';
+    const request = vi.fn(async ({ method, params }) => {
+      if (method === 'eth_requestAccounts') {
+        connected = true;
+        return ['0x1111111111111111111111111111111111111111'];
+      }
+      if (method === 'eth_chainId') return connected ? walletChainId : null;
+      if (method === 'wallet_switchEthereumChain') {
+        if (rejectSwitch) throw { code: 4001 };
+        walletChainId = (params as { chainId: string }[])[0].chainId;
+      }
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request);
+    render(<AppShell />);
+    await screen.findByLabelText('swap-page', {}, { timeout: 5000 });
+    if (pageChainId !== 56) {
+      fireEvent.click(screen.getByRole('button', { name: '选择网络' }));
+      const networkDialog = await screen.findByRole('dialog', { name: /Select network|选择网络/ });
+      fireEvent.click(within(networkDialog).getByRole('button', { name: /Base/ }));
+    }
+    fireEvent.click(screen.getByRole('button', { name: '连接钱包' }));
+    const walletDialog = await screen.findByRole('dialog', { name: /Connect Wallet|连接钱包/ }, { timeout: 5000 });
+    const walletOption = await within(walletDialog).findByRole<HTMLButtonElement>('button', { name: /MetaMask/ });
+    await waitFor(() => expect(walletOption.disabled).toBe(false));
+    fireEvent.click(walletOption);
+    await screen.findByRole('button', { name: '0x1111...1111' }, { timeout: 5000 });
+    if (!rejectSwitch) expect(screen.getByRole('button', { name: '选择网络' }).textContent).toContain(pageName);
+    expect(request).toHaveBeenCalledWith({ method: 'wallet_switchEthereumChain', params: [{ chainId: `0x${pageChainId.toString(16)}` }] });
+    await waitFor(() => expect(readUserPreferences().navigation.selectedEvmChainId).toBe(pageChainId));
+    if (rejectSwitch) {
+      expect(screen.getByRole('button', { name: /Network mismatch|网络不一致/ })).toBeTruthy();
+      expect(await screen.findByRole('dialog', { name: /Select network|选择网络/ })).toBeTruthy();
+    } else {
+      expect(screen.queryByRole('dialog', { name: /Select network|选择网络/ })).toBeNull();
+    }
+  });
+
+  it('does not switch or persist a connection after leaving the EVM shell during authorization', async () => {
+    let finishAuthorization!: (accounts: string[]) => void;
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_requestAccounts') return new Promise<string[]>((resolve) => { finishAuthorization = resolve; });
+      if (method === 'eth_chainId') return '0x1';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request);
+    const { unmount } = render(<AppShell />);
+    await screen.findByLabelText('swap-page');
+    fireEvent.click(screen.getByRole('button', { name: '连接钱包' }));
+    const walletDialog = await screen.findByRole('dialog', { name: /Connect Wallet|连接钱包/ });
+    const walletOption = await within(walletDialog).findByRole<HTMLButtonElement>('button', { name: /MetaMask/ });
+    await waitFor(() => expect(walletOption.disabled).toBe(false));
+    fireEvent.click(walletOption);
+    await waitFor(() => expect(finishAuthorization).toBeTypeOf('function'));
+    unmount();
+    await act(async () => { finishAuthorization(['0x1111111111111111111111111111111111111111']); });
+    expect(vi.mocked(request).mock.calls.some(([args]) => args.method === 'wallet_switchEthereumChain')).toBe(false);
+    expect(readUserPreferences().walletHints.lastEvmWalletId).toBeUndefined();
+  });
+
   it('exposes every supported network in the EVM network selector', async () => {
     storeWalletId('metamask');
     const request = vi.fn(async ({ method }) => {

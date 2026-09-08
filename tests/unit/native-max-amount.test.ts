@@ -8,7 +8,7 @@ import {
   resolveNativeMaxGasLimit,
 } from '../../src/ecosystems/evm/features/swap/core/native-max-amount';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const bnb: Token = {
   chainId: 56,
@@ -97,7 +97,7 @@ describe('native MAX amount', () => {
       mode: 'routefi',
       tokenIn: bnb,
       tokenOut: token,
-      quoteResult: {
+      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
         sourceId: 'routefi',
         requestKey: 'quote',
         routeLabel: 'route',

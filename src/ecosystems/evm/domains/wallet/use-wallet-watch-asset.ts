@@ -4,7 +4,7 @@ import type { TokenBalanceActionView } from '../../../../shared/components/swap/
 import { t } from '../../../../shared/i18n';
 import { getWalletAsset } from '../../assets/asset-manifest';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import type {
   WalletWatchAssetErrorReason,
   WalletWatchAssetResult,

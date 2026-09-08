@@ -5,7 +5,8 @@ import {
   type Hex,
 } from 'viem';
 import type { AggregateReadItem } from '../../../rpc/aggregate-read-plan';
-import type { Token } from '../../../routefi/types';
+import { SWAP_REFRESH_POLICY } from '../../../../config/quote-lifetime';
+import type { Token } from '../../../trading/types';
 import type { HandlerPoolKind } from '../../../handler/handler-types';
 import { openFourInitAbi } from '../../../quotes/internal/openfour-init-abi';
 import {
@@ -125,15 +126,6 @@ function scientificPrice(mantissa: bigint, exponent10: number): number | undefin
   if (mantissa <= 0n || !Number.isInteger(exponent10)) return undefined;
   const value = Number(`${mantissa.toString()}e${exponent10}`);
   return Number.isFinite(value) && value > 0 ? value : undefined;
-}
-
-function isCurrentPairRoute(tokens: readonly Token[], route: UnifiedRoute | undefined): route is UnifiedRoute {
-  if (tokens.length !== 2 || !route?.legs.length || route.routeHash === EMPTY_ROUTE.routeHash) return false;
-  const normalize = (address: string) => address.toLowerCase() === '0x0000000000000000000000000000000000000000'
-    ? BSC_UNIFIED_V7_PROFILE.wrappedNative.toLowerCase()
-    : address.toLowerCase();
-  return normalize(route.legs[0]!.tokenIn) === normalize(tokens[0]!.address)
-    && normalize(route.legs[route.legs.length - 1]!.tokenOut) === normalize(tokens[1]!.address);
 }
 
 function routeIdentity(
@@ -266,7 +258,6 @@ export async function classifyBscUnifiedTokens(
 export async function getBscUnifiedTokenPrices(input: {
   tokens: readonly Token[];
   poolKinds?: Record<string, HandlerPoolKind>;
-  pairRoute?: UnifiedRoute;
 }): Promise<Record<string, number>> {
   const tokens = [...new Map(input.tokens.map((token) => [token.address.toLowerCase(), token])).values()].slice(0, 2);
   if (!tokens.length) return {};
@@ -275,10 +266,16 @@ export async function getBscUnifiedTokenPrices(input: {
     const kind = input.poolKinds?.[address];
     const routeCacheEligible = kind === undefined || kind === 'routefi';
     const identity = routeIdentity(address, token.v2Routing ? 'parent-child' : 'standard');
+    const priceIdentity = { ...identity, purpose: 'market-price' as const };
     const cached = routeCacheEligible
-      ? await getUnifiedRouteCache(identity)
+      ? await getUnifiedRouteCache(priceIdentity)
       : undefined;
-    const cachedPlan = cached?.plan && 'mainRoute' in cached.plan
+    // 市价只能复用独立采样路线；用户小额交易可能命中偏离主市场的浅池。
+    const discoveredAt = cached?.lastPriceBestDiscoveredAt ?? 0;
+    const cacheAge = Date.now() - discoveredAt;
+    const cachedPlan = cached?.origin === 'price-lens'
+      && cacheAge >= 0 && cacheAge < SWAP_REFRESH_POLICY.routeRediscoveryMs
+      && cached.plan && 'mainRoute' in cached.plan
       && isReusablePricePlan(cached.plan, identity)
       ? cached.plan
       : undefined;
@@ -286,8 +283,8 @@ export async function getBscUnifiedTokenPrices(input: {
       ? await discoverChildPricePlan(token, identity)
       : undefined;
     return {
-      cached,
       identity,
+      priceIdentity,
       preparedPricePlan,
       routeCacheEligible,
       request: {
@@ -297,14 +294,11 @@ export async function getBscUnifiedTokenPrices(input: {
       },
     };
   }));
-  const pairRoute = isCurrentPairRoute(tokens, input.pairRoute) ? input.pairRoute : undefined;
-  const functionName = pairRoute ? 'getPairTokenPrices' : 'getTokenPrices';
+  const functionName = 'getTokenPrices';
   const data = encodeFunctionData({
     abi: BSC_TOKEN_PRICE_LENS_V1_ABI as Abi,
     functionName,
-    args: pairRoute
-      ? [BSC_UNIFIED_V7_PROFILE.quoteFacade, routeInputs.map((entry) => entry.request), pairRoute]
-      : [BSC_UNIFIED_V7_PROFILE.quoteFacade, routeInputs.map((entry) => entry.request)],
+    args: [BSC_UNIFIED_V7_PROFILE.quoteFacade, routeInputs.map((entry) => entry.request)],
   });
   const response = await createUnifiedQuoteRpcClient(56).call({
     to: BSC_UNIFIED_V7_PROFILE.helpers.tokenPriceLens,
@@ -318,7 +312,7 @@ export async function getBscUnifiedTokenPrices(input: {
     functionName,
     data: response.data,
   });
-  const results = (pairRoute ? (decoded as readonly [readonly PriceResult[], unknown])[0] : decoded) as readonly PriceResult[];
+  const results = decoded as readonly PriceResult[];
   const prices: Record<string, number> = {};
   await Promise.all(results.map(async (result, index) => {
     const token = tokens[index];
@@ -330,19 +324,21 @@ export async function getBscUnifiedTokenPrices(input: {
       ?? (result.hasDiscoveredPlan ? result.discoveredPlan : undefined);
     if (
       !routeInput?.routeCacheEligible
-      || routeInput.cached?.origin === 'trade'
       || !result.priceRouteReusable
       || !discoveredPlan?.mainRoute?.routeHash
       || !isReusablePricePlan(discoveredPlan, routeInput.identity)
     ) return;
-    await setUnifiedRouteCache({
-      identity: routeInput.identity,
+    const record = {
+      identity: routeInput.priceIdentity,
       plan: discoveredPlan,
       routeHash: discoveredPlan.mainRoute.routeHash,
-      origin: 'price-lens',
+      origin: 'price-lens' as const,
       lastUsedAt: Date.now(),
       lastPriceBestDiscoveredAt: Date.now(),
-    });
+    };
+    await setUnifiedRouteCache(record);
+    // 继续允许价格路线填充空的交易缓存；已有交易路线由缓存层保护。
+    await setUnifiedRouteCache({ ...record, identity: routeInput.identity });
   }));
   return prices;
 }

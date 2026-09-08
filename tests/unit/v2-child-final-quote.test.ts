@@ -7,7 +7,7 @@ import {
 import { V2_ROUTER_SWAP_ABI } from '../../src/ecosystems/evm/domains/quotes/v2-child/v2-routing-abi';
 import type {
   Token,
-} from '../../src/ecosystems/evm/domains/routefi/types';
+} from '../../src/ecosystems/evm/domains/trading/types';
 import {
   clearSwapAllowanceSnapshots,
   writeSwapAllowanceSnapshot,

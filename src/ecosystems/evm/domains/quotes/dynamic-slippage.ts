@@ -1,11 +1,25 @@
 import { MAX_SLIPPAGE_BPS } from '../../../../shared/settings/slippage';
+import { combineTaxBps, validTaxBps, type TradeTaxEvidence } from '../trading/tax-evidence';
 
 const BPS_DENOMINATOR = 10_000n;
 
 export interface DynamicSlippageSnapshotView {
   identity: string;
+  dynamicDeductionBps?: number;
+  /** 内盘报价已包含官方曲线税费，模拟得到的是报价之后的额外扣减。 */
+  taxBasis?: 'additional';
   marketBufferBps: number;
   accountAutoSlippageBps: number;
+}
+
+export function resolveAccountTotalTaxBps(
+  snapshot: DynamicSlippageSnapshotView | undefined,
+  baseEvidence?: TradeTaxEvidence,
+): number | undefined {
+  if (!validTaxBps(snapshot?.dynamicDeductionBps)) return undefined;
+  if (snapshot.taxBasis !== 'additional') return snapshot.dynamicDeductionBps;
+  return validTaxBps(baseEvidence?.bps) && baseEvidence.source !== 'third-party'
+    ? combineTaxBps(baseEvidence.bps, snapshot.dynamicDeductionBps) : undefined;
 }
 
 export type DynamicSlippageResolutionView =

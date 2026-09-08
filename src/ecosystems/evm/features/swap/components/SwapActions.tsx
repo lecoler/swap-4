@@ -2,7 +2,7 @@ import type { ValuationResult } from '../../../domains/market/usd-valuation';
 import type { SwapActionInput } from '../tx/swap-action-model';
 import { PriceImpactRiskCard } from './PriceImpactRiskCard';
 import type { SwapPanelProps } from './SwapPanel';
-import { SwapSubmitAction } from './submit/SwapSubmitAction';
+import { ModeTradeButton } from '../modes/ModeTradeButton';
 import './swap-actions.css';
 
 type SwapActionsProps =
@@ -35,7 +35,9 @@ export default function SwapActions(props: SwapActionsProps) {
   };
 
   return (
-    <SwapSubmitAction
+    <ModeTradeButton
+      sourceId={panelProps.sourceId}
+      modeKey={panelProps.modeKey}
       input={input}
       priceImpactBps={panelProps.valuation?.estimatedImpactBps}
       preserveSubmitTextOnWarning={panelProps.preserveSubmitTextOnWarning}

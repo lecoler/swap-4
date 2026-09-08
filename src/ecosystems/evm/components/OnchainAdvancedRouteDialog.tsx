@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'preact/hooks';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import '../../../styles/dialog-extras.css';
 import type { RouteFiOnchainRoute } from '../domains/routefi/onchain/types';
 import { buildRouteFiAdvancedRouteDetails, type RouteFiAdvancedRouteLegDetail } from '../domains/routefi/onchain/route-details';

@@ -1,4 +1,4 @@
-import type { Address } from '../routefi/types';
+import type { Address } from '../trading/types';
 
 export type Erc20ApprovalStrategy = 'direct' | 'reset-to-zero';
 

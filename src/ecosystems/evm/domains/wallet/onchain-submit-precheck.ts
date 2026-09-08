@@ -1,5 +1,5 @@
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
-import type { TxPayload } from '../routefi/types';
+import type { TxPayload } from '../trading/types';
 import { bufferEvmGasLimit } from './gas-limit-policy';
 
 export type OnchainSubmitPrecheckStage = 'gas-price' | 'estimate-gas';

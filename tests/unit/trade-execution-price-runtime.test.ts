@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/routefi/types';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { resolveConfirmedTradeExecutionPrice } from '../../src/ecosystems/evm/features/swap/page/trade-execution-price-runtime';
 
 const getTokenPricesMock = vi.hoisted(() => vi.fn());

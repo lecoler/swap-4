@@ -1,9 +1,9 @@
 import { act, fireEvent, render, screen, waitFor, within } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import { TokenRankingPanel } from '../../src/shared/token-ranking/TokenRankingPanel';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
+import { TokenRankingPanel } from '../../src/shared/token-ranking/TokenRankingPanel';
 
-const item: ActiveStaticTokenRankingItem = {
+const item = {
   address: '0x55d398326f99059ff775485246999027b3197955',
   logoUrl: 'https://app.example/testResources/data/token-icons/56/token.png',
   symbol: 'USDT',
@@ -14,7 +14,7 @@ const item: ActiveStaticTokenRankingItem = {
   telegramUrls: ['https://t.me/MuskSwapFinance'],
   qqGroups: ['1041887629'],
   otherUrls: ['https://example.com/usdt'],
-};
+} satisfies ActiveStaticTokenRankingItem;
 
 describe('TokenRankingPanel', () => {
   it('renders the Musk lineup title and refreshes the list from the header', () => {
@@ -69,7 +69,7 @@ describe('TokenRankingPanel', () => {
     const { rerender, container } = render(
       <TokenRankingPanel items={[]} loading onRetry={onRetry} onBuy={vi.fn()} />,
     );
-    expect(container.querySelector('.token-ranking-skeleton')).toBeTruthy();
+    expect(container.querySelector('.token-ranking-loading .brand-loader')).toBeTruthy();
 
     rerender(<TokenRankingPanel items={[]} loading={false} onRetry={onRetry} onBuy={vi.fn()} />);
     expect(screen.getByText(/No ranked tokens yet|暂无上榜代币/)).toBeTruthy();
@@ -78,6 +78,32 @@ describe('TokenRankingPanel', () => {
     expect(screen.getByText('Ranking unavailable')).toBeTruthy();
     fireEvent.click(screen.getByRole('button', { name: /Retry|重试/ }));
     expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('keeps existing cards mounted during refresh and a failed refresh', () => {
+    const onRetry = vi.fn();
+    const { container, rerender } = render(<TokenRankingPanel items={[item]} loading={false} onRetry={onRetry} onBuy={vi.fn()} />);
+    const card = container.querySelector('.token-ranking-card');
+    rerender(<TokenRankingPanel items={[item]} loading onRetry={onRetry} onBuy={vi.fn()} />);
+    expect(container.querySelector('.token-ranking-card')).toBe(card);
+    expect(container.querySelector('.brand-loader')).toBeNull();
+    rerender(<TokenRankingPanel items={[item]} loading={false} error="Refresh failed" onRetry={onRetry} onBuy={vi.fn()} />);
+    expect(container.querySelector('.token-ranking-card')).toBe(card);
+    expect(screen.getByText('Refresh failed')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: /Retry|重试/ }));
+    expect(onRetry).toHaveBeenCalledOnce();
+  });
+
+  it('renders every entry without pagination and keeps the last entry actionable', () => {
+    const items = Array.from({ length: 14 }, (_, i) => ({ ...item, address: `token-${i}`, symbol: `TOKEN${i}` }));
+    const onBuy = vi.fn();
+    const { container, rerender } = render(<TokenRankingPanel items={items} loading={false} onRetry={vi.fn()} onBuy={onBuy} />);
+    expect(container.querySelectorAll('.token-ranking-card')).toHaveLength(14);
+    expect(screen.queryByRole('button', { name: /Next page|下一页/ })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: /Buy TOKEN13 now|立即购买 TOKEN13/ }));
+    expect(onBuy).toHaveBeenCalledWith(items[13]);
+    rerender(<TokenRankingPanel items={items.slice(0, 7)} loading={false} onRetry={vi.fn()} onBuy={onBuy} />);
+    expect(container.querySelectorAll('.token-ranking-card')).toHaveLength(7);
   });
 
   it('opens details only from the summary and keeps buy separate', async () => {

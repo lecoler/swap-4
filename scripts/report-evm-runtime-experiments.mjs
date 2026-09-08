@@ -7,7 +7,7 @@ const featureModules = {
   seedQuote: '/src/ecosystems/evm/features/swap/page/routefi-selection-runtime.ts',
   balanceRead: '/src/ecosystems/evm/domains/wallet/balances.ts',
   allowance: '/src/ecosystems/evm/features/swap/page/allowance-preload-runtime.ts',
-  transactionSubmit: '/src/ecosystems/evm/features/swap/page/swap-routefi-submit-runtime.ts',
+  transactionSubmit: '/src/ecosystems/evm/features/swap/modes/routefi/submit.ts',
 };
 const vendorMarkers = [
   '/node_modules/viem/',

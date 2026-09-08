@@ -1,10 +1,6 @@
-import type { QuoteRequestContext } from '../../../domains/quotes/quote-source';
 import { canPollQuote } from '../../../domains/quotes/quote-polling';
-import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
-import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
+import type { QuoteRequestContext } from '../../../domains/quotes/quote-source';
 import type { SwapStatus } from '../tx/swap-status';
-import { isInternalSwapMode } from './swap-internal-mode-state';
-import type { InternalModeInitState } from './swap-page-types';
 
 export interface SwapQuoteRefreshPolicyInput {
   currentQuoteKey: string;
@@ -34,25 +30,4 @@ export function shouldShowSwapQuoteRefreshLoading(
   requestKey: string,
 ): boolean {
   return !input.isPreviewFresh || input.previewKey !== requestKey;
-}
-
-export interface LegacyInternalAggregatePolicyInput {
-  activeSwapMode: SwapMode;
-  chainId: number;
-  currentQuoteKey: string;
-  hasActiveAmount: boolean;
-  internalModeInitKey: string;
-  internalModeInitState?: InternalModeInitState;
-  pollingQuoteContext?: QuoteRequestContext;
-}
-
-export function shouldUseLegacyInternalAggregate(
-  input: LegacyInternalAggregatePolicyInput,
-  unifiedRuntime = isUnifiedSwapRuntime(input.chainId),
-): boolean {
-  return !unifiedRuntime
-    && isInternalSwapMode(input.activeSwapMode)
-    && Boolean(input.internalModeInitState && input.internalModeInitState.key === input.internalModeInitKey)
-    && input.hasActiveAmount
-    && Boolean(input.pollingQuoteContext && input.currentQuoteKey);
 }

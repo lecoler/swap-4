@@ -1,5 +1,8 @@
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
+import { LazyContentFallback } from '../../../../../shared/components/LazyContentFallback';
+import { toSwapTokenView, toSwapRiskView } from '../../../components/evm-token-view';
 import type { ComponentChildren } from 'preact';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import type { ValuationResult } from '../../../domains/market/usd-valuation';
 import type { TokenRiskSummary } from '../../../domains/risk/token-risk-model';
 import type {
@@ -11,8 +14,6 @@ import { t } from '../../../../../shared/i18n';
 import { formatUsdAmount } from '../../../../../shared/format/number';
 import { SwapPanelView } from '../../../../../shared/components/swap/SwapPanelView';
 import type {
-  SwapRiskView,
-  SwapTokenView,
   TokenBalanceActionView,
 } from '../../../../../shared/components/swap/types';
 import {
@@ -20,26 +21,19 @@ import {
   getPriceImpactLevel,
   getPriceImpactRiskCardTone,
 } from '../../../domains/market/price-impact';
-import { TokenAvatar } from '../../../components/TokenAvatar';
-import { useLazyComponent } from '../../../../../shared/hooks/useLazyComponent';
+import { useLazyComponentResource } from '../../../../../shared/hooks/useLazyComponent';
 import { ConnectWalletButton } from '../../../../../shared/components/wallet/WalletActionButton';
 import { Button } from '../../../../../shared/components/Button';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
 import type { SwapApprovalUiState } from '../tx/swap-cta-model';
 import { formatEvmTokenBalance } from '../../../domains/wallet/format-token-balance';
 
-let swapActionsPromise: Promise<
-  (typeof import('./SwapActions'))['default']
-> | undefined;
-const loadSwapActions = () => swapActionsPromise ??= import('./SwapActions').then(
-  (module) => module.default,
-  (error) => {
-    swapActionsPromise = undefined;
-    throw error;
-  },
-);
+const loadSwapActions = /* @__PURE__ */ createLazyModuleLoader(() => import('./SwapActions').then((module) => module.default));
 
 export interface SwapPanelProps {
+  sourceId?: import('../../../domains/quotes/quote-source').QuoteSourceId;
+  modeKey?: string;
+  submitAction?: ComponentChildren;
   chainId: number;
   tokenIn?: Token;
   tokenOut?: Token;
@@ -100,29 +94,6 @@ export interface SwapPanelProps {
   onApprove?: () => void;
 }
 
-function toSwapTokenView(token: Token | undefined): SwapTokenView | undefined {
-  if (!token) return undefined;
-  return {
-    id: `${token.chainId}:${token.address.toLowerCase()}`,
-    symbol: token.symbol,
-    decimals: token.decimals,
-    name: token.name,
-    logoUrl: token.logoUrl,
-    imported: token.imported,
-    avatar: <TokenAvatar token={token} size="sm" />,
-  };
-}
-
-function toSwapRiskView(risk: TokenRiskSummary | undefined, loading?: boolean): SwapRiskView | undefined {
-  if (!risk && !loading) return undefined;
-  const severity = loading ? 'loading' : (risk?.severity ?? 'unknown');
-  return {
-    level: severity === 'critical' ? 'high' : severity,
-    label: t('Risk Check'),
-    loading,
-  };
-}
-
 function formatBalance(balance: string | undefined): string {
   return balance === undefined ? '--' : (formatEvmTokenBalance(balance) ?? '--');
 }
@@ -131,11 +102,12 @@ export function SwapPanel(props: SwapPanelProps) {
   const valuation = props.valuation;
   const priceImpactBps = valuation?.estimatedImpactBps;
   const priceImpactRiskCardVisible = Boolean(getPriceImpactRiskCardTone(priceImpactBps));
-  const SwapActions = useLazyComponent(
+  const actionsResource = useLazyComponentResource(
     props.walletConnected !== false || priceImpactRiskCardVisible,
     loadSwapActions,
   );
-  const submitAction = props.walletConnected === false ? (
+  const SwapActions = actionsResource.Component;
+  const submitAction = props.submitAction ?? (props.walletConnected === false ? (
     <ConnectWalletButton
       presentation="swap"
       label={t('Please connect wallet first')}
@@ -144,6 +116,8 @@ export function SwapPanel(props: SwapPanelProps) {
     />
   ) : SwapActions ? (
     <SwapActions panelProps={props} />
+  ) : actionsResource.status === 'error' ? (
+    <LazyContentFallback failed onRetry={actionsResource.retry} />
   ) : (
     <Button
       className="swap-cta"
@@ -156,7 +130,7 @@ export function SwapPanel(props: SwapPanelProps) {
     >
       {t('Preparing trade')}
     </Button>
-  );
+  ));
 
   return (
     <SwapPanelView

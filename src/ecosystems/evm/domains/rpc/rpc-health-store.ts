@@ -225,12 +225,11 @@ export function orderRpcEndpoints<T extends RpcEndpointConfig>(endpoints: readon
   const chainId = endpoints[0]?.chainId;
   if (chainId === undefined) return [...endpoints];
   const chainState = loadChainState(chainId);
-  const now = Date.now();
   return endpoints
     .map((endpoint, configuredIndex) => ({ endpoint, configuredIndex, state: chainState.get(endpoint.id) }))
     .sort((a, b) => {
-      const aCooling = (a.state?.cooldownUntil ?? 0) > now;
-      const bCooling = (b.state?.cooldownUntil ?? 0) > now;
+      const aCooling = a.state?.cooldownUntil !== undefined;
+      const bCooling = b.state?.cooldownUntil !== undefined;
       if (aCooling !== bCooling) return aCooling ? 1 : -1;
       if ((a.state?.rank ?? Number.MAX_SAFE_INTEGER) !== (b.state?.rank ?? Number.MAX_SAFE_INTEGER)) {
         return (a.state?.rank ?? Number.MAX_SAFE_INTEGER) - (b.state?.rank ?? Number.MAX_SAFE_INTEGER);
@@ -241,7 +240,8 @@ export function orderRpcEndpoints<T extends RpcEndpointConfig>(endpoints: readon
 }
 
 export function isRpcEndpointCoolingDown(chainId: number, endpointId: string): boolean {
-  return (loadChainState(chainId).get(endpointId)?.cooldownUntil ?? 0) > Date.now();
+  // 到期只开放恢复探测；收到成功响应前，业务请求仍需避开该节点。
+  return loadChainState(chainId).get(endpointId)?.cooldownUntil !== undefined;
 }
 
 export function getRpcEndpointHealth(chainId: number, endpointId: string): Readonly<RpcEndpointHealth> | undefined {

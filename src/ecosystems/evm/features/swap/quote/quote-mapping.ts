@@ -5,7 +5,7 @@ import type {
   PreviewRequest,
   QuoteSide,
   Token,
-} from '../../../domains/routefi/types';
+} from '../../../domains/trading/types';
 import { decimalToUnits } from '../../../../../shared/amount';
 import { createNonce } from '../core/nonce';
 

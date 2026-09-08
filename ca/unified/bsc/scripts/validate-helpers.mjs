@@ -22,7 +22,7 @@ const DEPLOYED = process.argv.includes('--deployed') || process.argv.includes('-
 const REQUIRE_FUNDED = process.argv.includes('--funded');
 const FIXTURE = JSON.parse(await readFile(path.join(ROOT, 'test', 'fixtures', 'bsc-mainnet.json'), 'utf8'));
 const QUOTE_ABI = JSON.parse(await readFile(
-  path.resolve(ROOT, '..', '..', '..', 'docs', 'references', 'bsc-unified-single-plan-v7', 'abis', 'RouteFiBscSinglePlanQuoteFacadeV7.json'),
+  path.resolve(ROOT, '..', '..', '..', 'docs', 'trading', 'unified', 'references', 'bsc-single-plan-v7', 'abis', 'RouteFiBscSinglePlanQuoteFacadeV7.json'),
   'utf8',
 ));
 const RPC_URLS = ['https://bsc-dataseed.binance.org', 'https://bsc-rpc.publicnode.com'];

@@ -9,6 +9,7 @@ export const BSC_ROUTEFI_SWAP_EXECUTOR_ADDRESS =
 
 export const BSC_ROUTEFI_PROFILE = {
   chainId: 56,
+  accountSimulation: 'exact-input-net-output',
   contracts: {
     quoteEngine: '0x2c4d3753396133b928115d3f77E5E616bCB93eAa',
     swapExecutor: BSC_ROUTEFI_SWAP_EXECUTOR_ADDRESS,

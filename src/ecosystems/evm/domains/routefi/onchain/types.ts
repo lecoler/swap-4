@@ -1,4 +1,4 @@
-import type { Address } from '../types';
+import type { Address } from '../../trading/types';
 
 export enum FeeMode {
   FROM_INPUT = 0,
@@ -7,6 +7,7 @@ export enum FeeMode {
 }
 
 export interface RouteFiOnchainEnabledConfig {
+  accountSimulation?: 'exact-input-net-output';
   enabled: true;
   chainId: number;
   chainName: string;

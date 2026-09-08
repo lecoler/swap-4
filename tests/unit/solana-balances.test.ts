@@ -92,6 +92,21 @@ describe('solana balances', () => {
     });
   });
 
+  it('does not invent zero balances when the RPC scan fails', async () => {
+    const connection = { getParsedTokenAccountsByOwner: vi.fn(async () => { throw new Error('RPC unavailable'); }) };
+    await expect(readSolanaTokenBalances(connection, owner, [usdt])).resolves.toEqual({});
+  });
+
+  it('adds all token accounts belonging to the same mint', async () => {
+    const connection = { getParsedTokenAccountsByOwner: vi.fn(async () => ({ value: [
+      parsedTokenAccount(USDT_MINT, '1000000', 6),
+      parsedTokenAccount(USDT_MINT, '2500000', 6),
+    ] })) };
+    await expect(readSolanaTokenBalances(connection, owner, [usdt])).resolves.toEqual({
+      [USDT_MINT]: { raw: 3_500_000n, formatted: '3.5' },
+    });
+  });
+
   it('keeps available token balances when one token program scan fails', async () => {
     const connection = {
       getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => {
@@ -102,7 +117,35 @@ describe('solana balances', () => {
 
     await expect(readSolanaTokenBalances(connection, owner, [usdt, token2022])).resolves.toEqual({
       [USDT_MINT]: { raw: 1_000_000n, formatted: '1' },
-      [token2022.mint]: { raw: 0n, formatted: '0' },
+    });
+  });
+
+  it('finds balances of listed mints whose token program has not been resolved', async () => {
+    const unknown = { ...token2022, isToken2022: undefined };
+    const connection = {
+      getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => ({
+        value: filter.programId.toBase58().startsWith('Tokenz')
+          ? [parsedTokenAccount(unknown.mint, '42000000', 6)] : [],
+      })),
+    };
+    await expect(readSolanaTokenBalances(connection, owner, [unknown])).resolves.toEqual({
+      [unknown.mint]: { raw: 42_000_000n, formatted: '42' },
+    });
+    expect(connection.getParsedTokenAccountsByOwner).toHaveBeenCalledTimes(2);
+  });
+
+  it.each([true, false])('does not turn an unresolved mint into zero when token2022 failure is %s', async (token2022Fails) => {
+    const unknown = { ...token2022, isToken2022: undefined };
+    const connection = {
+      getParsedTokenAccountsByOwner: vi.fn(async (_owner, filter) => {
+        if (filter.programId.toBase58().startsWith('Tokenz') === token2022Fails) throw new Error('RPC unavailable');
+        return { value: [] };
+      }),
+    };
+    await expect(readSolanaTokenBalances(connection, owner, [unknown])).resolves.toEqual({});
+    connection.getParsedTokenAccountsByOwner.mockResolvedValue({ value: [] });
+    await expect(readSolanaTokenBalances(connection, owner, [unknown])).resolves.toEqual({
+      [unknown.mint]: { raw: 0n, formatted: '0' },
     });
   });
 });

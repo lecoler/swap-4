@@ -10,14 +10,14 @@ export const fourMemeTokenTaxAbi = [
   {
     inputs: [],
     name: 'feeRateBuy',
-    outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
+    outputs: [{ name: '', type: 'uint256' }],
     stateMutability: 'view',
     type: 'function',
   },
   {
     inputs: [],
     name: 'feeRateSell',
-    outputs: [{ internalType: 'uint256', name: '', type: 'uint256' }],
+    outputs: [{ name: '', type: 'uint256' }],
     stateMutability: 'view',
     type: 'function',
   },
@@ -31,7 +31,7 @@ export interface InternalTokenTaxRates {
 
 type InternalTaxDetails = Pick<
   InternalQuoteDetails,
-  'taxRateText' | 'autoSlippageTaxRateText' | 'buyTaxBps' | 'sellTaxBps' | 'transferTaxBps'
+  'taxRateText' | 'autoSlippageTaxBps' | 'buyTaxBps' | 'sellTaxBps' | 'transferTaxBps'
 >;
 
 function toBoundedBps(value: unknown): number | null {
@@ -65,7 +65,7 @@ export function buildInternalTaxDetails(
     taxRateText: currentTaxBps === null || currentTaxBps <= 0
       ? undefined
       : formatTaxRateText(currentTaxBps),
-    autoSlippageTaxRateText: currentTaxBps === null ? undefined : formatTaxRateText(currentTaxBps),
+    autoSlippageTaxBps: currentTaxBps ?? undefined,
     buyTaxBps: rates.buyTaxBps,
     sellTaxBps: rates.sellTaxBps,
     transferTaxBps: rates.transferTaxBps,
@@ -92,8 +92,8 @@ export function buildFlapTaxDetails(
     transferTaxBps: rates.transferTaxBps,
   }, isSell);
   return {
-    ...totalTaxDetails,
-    autoSlippageTaxRateText: tokenTaxDetails.autoSlippageTaxRateText,
+    ...tokenTaxDetails,
+    taxRateText: totalTaxDetails.taxRateText,
   };
 }
 

@@ -1,4 +1,4 @@
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 
 export const WALLET_WATCH_ASSET_SYMBOL_MAX_CHARACTERS = 64;
 

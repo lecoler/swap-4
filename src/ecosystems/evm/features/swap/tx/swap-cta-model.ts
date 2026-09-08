@@ -14,6 +14,8 @@ export type SwapApprovalUiState =
   | { kind: 'not-applicable' }
   | { kind: 'checking' }
   | { kind: 'satisfied' }
+  /** 最近可交易；当前金额的授权决策仍由提交控制器重新确认。 */
+  | { kind: 'refreshing-satisfied' }
   | {
       kind: 'required';
       plan: SwapApprovalPlan;
@@ -143,7 +145,9 @@ export function resolveSwapCtaModel(input: {
   gasSavingEnabled: boolean;
   submitIntent?: SwapSubmitIntent;
 }): SwapCtaModel {
-  const baseAction = resolveSwapAction(input.action);
+  const baseAction = resolveSwapAction(input.approval.kind === 'refreshing-satisfied'
+    ? { ...input.action, allowanceReady: undefined }
+    : input.action);
   const approvalIntentActive = input.submitIntent === 'resetApproval'
     || input.submitIntent === 'approve';
   const postApprovalReadinessActive = approvalIntentActive
@@ -168,15 +172,25 @@ export function resolveSwapCtaModel(input: {
 
   if (
     approvalApplicable
-    && input.approval.kind === 'checking'
+    && (input.approval.kind === 'checking'
+      || (input.approval.kind === 'required' && input.approval.refreshing && input.action.allowanceReady === true))
     && baseAction.kind === 'submitIntent'
   ) {
+    // A quote refresh can temporarily remove its spender/decision without reading
+    // allowance again. Once allowance is known, final calldata and tax simulation
+    // are trade preparation; keep the action disabled until that decision settles.
+    if (!input.action.quote.pending && input.action.allowanceReady === true) {
+      return {
+        layout: 'single',
+        action: { kind: 'preparing', label: input.action.text.preparing, disabled: true, loading: true },
+      };
+    }
     return {
       layout: 'single',
       action: {
         kind: 'blocked',
-        reason: 'allowanceChecking',
-        label: input.action.text.allowanceChecking,
+        reason: input.action.quote.pending ? 'quotePending' : 'allowanceChecking',
+        label: input.action.quote.pending ? input.action.text.submit : input.action.text.allowanceChecking,
         disabled: true,
         warning: baseAction.warning,
       },

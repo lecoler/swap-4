@@ -1,13 +1,17 @@
+import type { TradeSimulationState, TradeSimulationResolution } from '../../trading/simulation-state';
 import { getChain, ZERO_ADDRESS } from '../../../config/chains';
 import type { QuoteResult } from '../../quotes/quote-source';
 import type { SwapAllowanceSnapshot } from '../../wallet/swap-allowance-snapshot';
-import type { Address, Token } from '../types';
+import type { Address, Token } from '../../trading/types';
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../quotes/slippage-policy';
 import { MAX_SLIPPAGE_BPS } from '../../../../../shared/settings/slippage';
 import { computeDynamicAutoSlippage } from '../../quotes/dynamic-slippage';
 import { isRouteFiOnchainRawQuote } from './quote-shape';
 
-const ACCOUNT_AWARE_OUTPUT_CHAIN_ID = 56;
+export function supportsRouteFiAccountSimulation(quote: QuoteResult | undefined): boolean {
+  return quote?.sourceId === 'routefi' && isRouteFiOnchainRawQuote(quote.raw)
+    && quote.raw.config.accountSimulation === 'exact-input-net-output';
+}
 
 export interface AccountAwareOutputRequest {
   identity: string;
@@ -49,42 +53,9 @@ export interface AccountAwareOutputSnapshot {
   expiresAt: number;
 }
 
-export type AccountAwareOutputState =
-  | { status: 'idle' }
-  | { status: 'waiting-allowance'; identity: string }
-  | {
-      status: 'simulating';
-      identity: string;
-      startedAt: number;
-      lastKnownGood?: AccountAwareOutputSnapshot;
-    }
-  | { status: 'ready'; snapshot: AccountAwareOutputSnapshot }
-  | {
-      status: 'unavailable';
-      identity: string;
-      retryAt: number;
-      lastKnownGood?: AccountAwareOutputSnapshot;
-    }
-  | {
-      status: 'blocked';
-      identity: string;
-      reason: 'zero-output' | 'slippage-too-high';
-      retryAt: number;
-      dynamicDeductionBps?: number;
-      accountAutoSlippageBps?: number;
-    };
+export type AccountAwareOutputState = TradeSimulationState<AccountAwareOutputSnapshot> | { status: 'waiting-allowance'; identity: string };
 
-export type AccountAwareOutputResolution =
-  | { status: 'ineligible' }
-  | { status: 'pending'; identity: string; lastKnownGood?: AccountAwareOutputSnapshot }
-  | { status: 'waiting-allowance'; identity: string }
-  | { status: 'ready'; snapshot: AccountAwareOutputSnapshot }
-  | {
-      status: 'unavailable';
-      identity: string;
-      lastKnownGood?: AccountAwareOutputSnapshot;
-    }
-  | Extract<AccountAwareOutputState, { status: 'blocked' }>;
+export type AccountAwareOutputResolution = TradeSimulationResolution<AccountAwareOutputSnapshot> | { status: 'waiting-allowance'; identity: string };
 
 export interface AccountAwareAutoSlippageResult {
   dynamicDeductionBps: number;
@@ -148,7 +119,7 @@ export function buildAccountAwareOutputRequest(input: {
 }): AccountAwareOutputRequest | undefined {
   if (
     !input.enabled
-    || input.chainId !== ACCOUNT_AWARE_OUTPUT_CHAIN_ID
+    || !supportsRouteFiAccountSimulation(input.quote)
     || input.walletChainId !== input.chainId
     || !input.account
     || input.editedSide !== 'pay'

@@ -1,5 +1,5 @@
 import { getAddress, isHash } from 'viem';
-import type { Address } from '../../domains/routefi/types';
+import type { Address } from '../../domains/trading/types';
 import { pendingApprovalRevocationsKey } from '../../../../shared/storage/local-storage-evm-keys';
 import { writeLocalStorageValue } from '../../../../shared/storage/local-storage-cache-recovery';
 

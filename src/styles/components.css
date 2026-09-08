@@ -659,22 +659,46 @@ html[data-theme='dark'] .brand-title {
   z-index: 1;
 }
 
-.swap-layout.has-token-ranking::after {
-  grid-area: ranking;
-  min-height: 128px;
-  border: 1px solid var(--line);
-  border-radius: var(--radius);
-  background: rgba(var(--panel-rgb), 0.94);
-  content: '';
-  z-index: 0;
-}
-
-.token-ranking-lazy-placeholder {
-  min-height: 128px;
+.token-ranking-panel {
   padding: 16px;
   border: 1px solid var(--line);
   border-radius: var(--radius);
   background: rgba(var(--panel-rgb), 0.94);
+  box-shadow: var(--shadow);
+  color: var(--text);
+}
+
+.token-ranking-loading {
+  min-height: 390px;
+  display: flex;
+  flex-direction: column;
+}
+
+.token-ranking-loading h2 {
+  font-size: 22px;
+  margin: 0 0 14px;
+}
+
+.token-ranking-loading-body {
+  flex: 1;
+  display: grid;
+  place-items: center;
+  min-height: 240px;
+}
+
+@media (max-width: 1280px) {
+  .token-ranking-loading { min-height: 270px; padding: 12px; }
+  .token-ranking-loading h2 { font-size: 18px; margin-bottom: 10px; }
+  .token-ranking-loading-body { min-height: 190px; }
+}
+
+@media (max-width: 480px) {
+  .token-ranking-loading { padding: 10px; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .token-ranking-loading .brand-loader *,
+  .token-ranking-loading .brand-loader ::before { animation: none !important; }
 }
 
 

@@ -1,10 +1,10 @@
 import { getAddress, isAddress } from 'viem';
-import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'preact/hooks';
 import '../../../styles/dialog-extras.css';
 import { formatEvmTokenBalance } from '../domains/wallet/format-token-balance';
 import { t } from '../../../shared/i18n';
 import { TokenSelectorDialogView, type TokenImportPreviewView, type TokenSelectorTokenRowView } from '../../../shared/components/swap';
-import type { Token } from '../domains/routefi/types';
+import type { Token } from '../domains/trading/types';
 import { isHexAddress } from '../domains/tokens/address-format';
 import { filterTokens, getPopularTokens, tokenKey } from '../domains/tokens/token-selector-model';
 import { sortTokensForSelector } from '../domains/tokens/token-sort';
@@ -159,7 +159,8 @@ export function TokenSelector(props: TokenSelectorProps) {
   const canPreviewImport = sectionFilter !== 'pair' && Boolean(importAddress);
   const shouldShowNoResults = sortedTokens.length === 0 && !canPreviewImport && !invalidImportChecksum;
 
-  useEffect(() => {
+  // Reset before the first visible frame so opening cannot overwrite an immediate tab click.
+  useLayoutEffect(() => {
     const opened = props.open && !wasOpenRef.current;
     wasOpenRef.current = props.open;
     if (!props.open) return;

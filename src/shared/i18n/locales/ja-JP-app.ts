@@ -1,6 +1,8 @@
 import type { LocaleMessages } from '../types';
 
 export const jaJPApp: LocaleMessages = {
+  "Trade details changed. Please try again.": "取引内容が変更されました。再試行してください。",
+  "Content failed to load. Please retry.": "コンテンツを読み込めませんでした。再試行してください。",
   "Announcements": "お知らせ",
   "Unread announcements": "未読のお知らせ",
   "MuskSwap Updates": "MuskSwap のアップデート",

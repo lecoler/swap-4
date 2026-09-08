@@ -1,7 +1,7 @@
 import { decodeFunctionResult, encodeFunctionData, erc20Abi, formatUnits } from 'viem';
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { tokenKey } from '../tokens/token-selector-model';
 import type { TokenBalanceInfo } from './balances';
 

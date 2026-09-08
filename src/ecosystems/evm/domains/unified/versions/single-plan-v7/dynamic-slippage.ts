@@ -1,9 +1,10 @@
+import type { TradeSimulationState, TradeSimulationResolution } from '../../../trading/simulation-state';
 import { getAddress } from 'viem';
-import { getChain, ZERO_ADDRESS } from '../../../../config/chains';
+import { ZERO_ADDRESS } from '../../../../config/chains';
 import type { QuoteResult } from '../../../quotes/quote-source';
 import type { DynamicSlippageResolutionView } from '../../../quotes/dynamic-slippage';
 import { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../quotes/slippage-policy';
-import type { Address, Token } from '../../../routefi/types';
+import type { Address, Token } from '../../../trading/types';
 import type { SwapAllowanceSnapshot } from '../../../wallet/swap-allowance-snapshot';
 import {
   isUnifiedV7RawQuote,
@@ -11,7 +12,6 @@ import {
 } from '../../core/types';
 
 export const UNIFIED_DYNAMIC_DIAGNOSTIC_SLIPPAGE_BPS = 8_000;
-export const UNIFIED_DYNAMIC_RETRY_MS = 15_000;
 export const UNIFIED_DYNAMIC_RESULT_HYSTERESIS_BPS = 1;
 
 export interface UnifiedDynamicSlippageRequest {
@@ -47,46 +47,16 @@ export interface UnifiedDynamicSlippageSnapshot {
   quotedAmountOut: string;
   simulatedAmountOut: string;
   dynamicDeductionBps: number;
+  taxBasis?: 'additional';
   marketBufferBps: number;
   accountAutoSlippageBps: number;
   createdAt: number;
   expiresAt: number;
 }
 
-export type UnifiedDynamicSlippageState =
-  | { status: 'idle' }
-  | {
-      status: 'simulating';
-      identity: string;
-      startedAt: number;
-      lastKnownGood?: UnifiedDynamicSlippageSnapshot;
-    }
-  | { status: 'ready'; snapshot: UnifiedDynamicSlippageSnapshot }
-  | {
-      status: 'unavailable';
-      identity: string;
-      retryAt: number;
-      lastKnownGood?: UnifiedDynamicSlippageSnapshot;
-    }
-  | {
-      status: 'blocked';
-      identity: string;
-      reason: 'zero-output' | 'slippage-too-high';
-      retryAt: number;
-      dynamicDeductionBps?: number;
-      accountAutoSlippageBps?: number;
-    };
+export type UnifiedDynamicSlippageState = TradeSimulationState<UnifiedDynamicSlippageSnapshot>;
 
-export type UnifiedDynamicSlippageResolution =
-  | { status: 'ineligible' }
-  | { status: 'pending'; identity: string; lastKnownGood?: UnifiedDynamicSlippageSnapshot }
-  | { status: 'ready'; snapshot: UnifiedDynamicSlippageSnapshot }
-  | {
-      status: 'unavailable';
-      identity: string;
-      lastKnownGood?: UnifiedDynamicSlippageSnapshot;
-    }
-  | Extract<UnifiedDynamicSlippageState, { status: 'blocked' }>;
+export type UnifiedDynamicSlippageResolution = TradeSimulationResolution<UnifiedDynamicSlippageSnapshot>;
 
 function normalize(address: Address): string {
   return getAddress(address).toLowerCase();
@@ -142,7 +112,7 @@ export function buildUnifiedDynamicSlippageRequest(input: {
     || !input.balanceSufficient
     || !raw
     || raw.quoteSide !== expectedQuoteSide
-    || raw.mode === 'internal'
+    || (raw.mode === 'internal' && raw.quoteSide !== 'exactIn')
     || !amountIn
     || raw.executionPlan.expectedUserAmountOut <= 0n
     || !raw.executionPlan.mainRoute.legs.length
@@ -173,6 +143,7 @@ export function buildUnifiedDynamicSlippageRequest(input: {
     input.chainId,
     raw.profileRevision,
     raw.abiAdapterRevision,
+    raw.mode,
     normalize(raw.quoteFacade),
     normalize(raw.executor),
     normalize(raw.request.tokenIn),
@@ -297,10 +268,6 @@ export function unifiedDynamicSlippageResolutionKey(
     default:
       return 'ineligible';
   }
-}
-
-export function unifiedDynamicSlippageFreshnessMs(chainId: number): number {
-  return Math.min(30_000, Math.max(15_000, getChain(chainId).expectedBlockTimeMs * 2));
 }
 
 export function isUnifiedDynamicSlippageResolution(

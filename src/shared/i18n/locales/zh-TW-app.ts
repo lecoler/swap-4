@@ -1,6 +1,8 @@
 import type { LocaleMessages } from '../types';
 
 export const zhTWApp: LocaleMessages = {
+  "Trade details changed. Please try again.": "交易資訊已變更，請重試。",
+  "Content failed to load. Please retry.": "內容載入失敗，請重試。",
   "Announcements": "公告",
   "Unread announcements": "有未讀公告",
   "MuskSwap Updates": "MuskSwap 動態",

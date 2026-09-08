@@ -1,7 +1,8 @@
 import { t } from '../../../../shared/i18n';
-import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../routefi/types';
+import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../trading/types';
 import type { InternalQuoteIntent } from './internal/internal-pool-types';
 import type { BscInternalAggregatorIntent } from './internal/aggregator/bsc-internal-aggregator-types';
+import type { TradeExecutionAdapter, TradePresentation } from '../trading/trade-adapter';
 
 export type QuoteSourceId =
   | 'native-wrap'
@@ -11,7 +12,8 @@ export type QuoteSourceId =
   | 'fourmeme'
   | 'openfour'
   | 'flap'
-  | 'cheese';
+  | 'cheese'
+  | `external:${string}`;
 export type QuoteSide = 'exactIn' | 'exactOut';
 
 export interface QuoteRequestContext {
@@ -45,8 +47,8 @@ export interface InternalQuoteDetails {
   status?: number;
   launchTime?: number;
   taxRateText?: string;
-  /** 已确认的方向税率，允许为 0；仅供自动滑点使用，不强制渲染 0% 税率行。 */
-  autoSlippageTaxRateText?: string;
+  /** 当前方向的原始税率，不含滑点缓冲。 */
+  autoSlippageTaxBps?: number;
   buyTaxBps?: number | null;
   sellTaxBps?: number | null;
   transferTaxBps?: number | null;
@@ -65,6 +67,7 @@ export interface InternalQuoteDetails {
 
 export interface QuoteResult {
   sourceId: QuoteSourceId;
+  presentation?: TradePresentation;
   requestKey: string;
   /** 完整寻路结束前由缓存 Route 生成的可执行过渡报价，不用于价格影响告警。 */
   provisional?: boolean;
@@ -87,14 +90,13 @@ export interface QuoteSource {
   id: QuoteSourceId;
   name: string;
   priority: number;
+  execution?: TradeExecutionAdapter;
   supports(context: QuoteRequestContext): boolean | Promise<boolean>;
   quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult>;
 }
 
-export function isOnchainStandardQuoteSourceId(
-  sourceId: QuoteSourceId | undefined,
-): sourceId is 'unified-v7' | 'routefi' {
-  return sourceId === 'unified-v7' || sourceId === 'routefi';
+export function isOnchainTradeQuote(quote: QuoteResult | undefined): quote is QuoteResult {
+  return quote?.presentation?.executionKind === 'onchain';
 }
 
 export class QuoteUnsupportedError extends Error {
@@ -104,6 +106,6 @@ export class QuoteUnsupportedError extends Error {
   }
 }
 
-export function toRouteFiQuoteSide(side: QuoteSide): 'EXACT_INPUT' | 'EXACT_OUTPUT' {
+export function toPreviewQuoteSide(side: QuoteSide): 'EXACT_INPUT' | 'EXACT_OUTPUT' {
   return side === 'exactIn' ? 'EXACT_INPUT' : 'EXACT_OUTPUT';
 }

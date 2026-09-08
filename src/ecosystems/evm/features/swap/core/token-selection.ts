@@ -1,4 +1,4 @@
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { isAllowedStoredSwapPair } from './swap-token-pair-policy';
 

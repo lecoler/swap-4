@@ -8,7 +8,7 @@ import { ZERO_ADDRESS } from '../../../config/chains';
 import { loadEvmChainFeatureProfiles } from '../../../config/chain-feature-profiles';
 import { loadEvmChainRegistration } from '../../../config/chain-registry';
 import { createPublicReadClient } from '../../rpc/public-read-client';
-import type { Address, Token } from '../../routefi/types';
+import type { Address, Token } from '../../trading/types';
 import { getCommonTokens } from '../../tokens/common-tokens';
 import { loadCachedTokenList } from '../../tokens/static-token-list';
 import { V2_ROUTING_HANDLER_ABI } from './v2-routing-abi';

@@ -1,12 +1,11 @@
 import { getChain, ZERO_ADDRESS } from '../../config/chains';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import type { QuoteResult } from '../quotes/quote-source';
-import type { Token } from '../routefi/types';
+import type { Token } from '../trading/types';
 import { handlerSupportsInternalAnchorPrice } from './handler-config';
 import { getHandlerTokenPrices } from './handler-prices';
 import type { HandlerPoolKind } from './handler-types';
 import { isUnifiedSwapRuntime } from '../unified/core/chain-engine';
-import { isUnifiedV7RawQuote } from '../unified/core/types';
 
 function uniqueTokens(tokens: readonly Token[]): Token[] {
   return Array.from(new Map(tokens.map((token) => [token.address.toLowerCase(), token])).values());
@@ -33,11 +32,9 @@ export class HandlerTokenPriceClient {
     const normalizedTokens = uniqueTokens(tokens);
     if (isUnifiedSwapRuntime(chainId)) {
       const { getBscUnifiedTokenPrices } = await import('../unified/chains/bsc/helper-client');
-      const raw = context?.quoteResult?.raw;
       return getBscUnifiedTokenPrices({
         tokens: normalizedTokens,
         poolKinds,
-        pairRoute: isUnifiedV7RawQuote(raw) ? raw.executionPlan.mainRoute : undefined,
       });
     }
     if (context?.quoteResult?.sourceId === 'evm-v2-child') {

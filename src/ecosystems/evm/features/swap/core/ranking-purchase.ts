@@ -1,5 +1,5 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
-import type { Token } from '../../../domains/routefi/types';
+import type { Token } from '../../../domains/trading/types';
 import { isCommonToken } from '../../../domains/tokens/common-tokens';
 
 function isEligiblePaymentToken(

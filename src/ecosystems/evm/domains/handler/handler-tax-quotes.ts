@@ -5,7 +5,7 @@ import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
 import { FeeMode } from '../routefi/onchain/types';
 import type { RouteFiOnchainQuoteResult, RouteFiOnchainRoute } from '../routefi/onchain/types';
-import type { Address, Token } from '../routefi/types';
+import type { Address, Token } from '../trading/types';
 import { getHandlerTaxSampleWei } from './handler-config';
 import { areHandlerTaxRoutesPaired, reverseHandlerTaxRoute } from './handler-tax-route-pair';
 import { isHandlerTaxExcludedToken } from './handler-tax-rules';

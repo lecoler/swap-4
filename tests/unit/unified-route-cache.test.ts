@@ -55,6 +55,19 @@ describe('Unified route cache writer authority', () => {
     expect((await getUnifiedRouteCache(identity))?.origin).toBe('trade');
   });
 
+  it('isolates market discovery from trade routes without changing the existing trade key', async () => {
+    const priceIdentity = { ...identity, purpose: 'market-price' as const };
+    await setUnifiedRouteCache(record('trade', 'a'));
+    await setUnifiedRouteCache({ ...record('price-lens', 'b'), identity: priceIdentity });
+    expect((await getUnifiedRouteCache(identity))?.routeHash).toBe(`0x${'a'.repeat(64)}`);
+    expect((await getUnifiedRouteCache(priceIdentity))?.routeHash).toBe(`0x${'b'.repeat(64)}`);
+
+    await setUnifiedRouteCache(record('trade', 'c'));
+    expect((await getUnifiedRouteCache(priceIdentity))?.routeHash).toBe(`0x${'b'.repeat(64)}`);
+    await expect(setUnifiedRouteCache(record('price-lens', 'd'))).resolves.toBe('trade-protected');
+    expect((await getUnifiedRouteCache(identity))?.routeHash).toBe(`0x${'c'.repeat(64)}`);
+  });
+
   it('uses per-route generations so a late request cannot overwrite the latest quote', async () => {
     const staleRequest = beginUnifiedRouteCacheRequest(identity);
     const latestRequest = beginUnifiedRouteCacheRequest(identity);
