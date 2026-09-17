@@ -1,10 +1,10 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
-import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
+import { createPublicEstimateGasClient } from '../../../domains/rpc/public-read-client';
 import { t } from '../../../../../shared/i18n';
 import type { Address, PreviewQuote } from '../../../domains/trading/types';
-import { prepareOnchainTransaction, type OnchainSubmitPublicClient } from '../../../domains/wallet/onchain-submit-precheck';
+import { prepareOnchainTransaction } from '../../../domains/wallet/onchain-submit-precheck';
 import { submitOnchainAtomicBatch, waitForOnchainAtomicBatchStatus } from '../../../domains/wallet/onchain-atomic-batch';
 
 import { isOnchainTradeQuote, type QuoteResult } from '../../../domains/quotes/quote-source';
@@ -34,10 +34,6 @@ function onchainTrackingId(
   reference: string,
 ): string {
   return `${namespace}:${kind}:${chainId}:${reference.toLowerCase()}`;
-}
-
-function onchainPublicClient(wallet: WalletState): OnchainSubmitPublicClient {
-  return createSelectedWalletPublicClient(wallet, { retryCount: 0 }) as unknown as OnchainSubmitPublicClient;
 }
 
 export interface OnchainSubmitDependencies {
@@ -347,7 +343,7 @@ export async function runOnchainSubmitRuntime({
 
         input.setStatus('approving');
         const preparedApproveTx = await prepareOnchainTransaction({
-          client: onchainPublicClient(activeWallet),
+          client: createPublicEstimateGasClient(activeWallet.chainId),
           account: activeWallet.account,
           tx: approvalTx,
           gasPriceWei: input.gasPriceWei ?? '',
@@ -462,7 +458,7 @@ export async function runOnchainSubmitRuntime({
     }
     input.setStatus('swapSubmitting');
     const preparedSwapTx = await prepareOnchainTransaction({
-      client: onchainPublicClient(activeWallet),
+      client: createPublicEstimateGasClient(activeWallet.chainId),
       account: activeWallet.account,
       tx: resolvedFinalQuote.swapTx,
       gasPriceWei: input.gasPriceWei ?? '',

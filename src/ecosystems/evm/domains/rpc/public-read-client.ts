@@ -120,6 +120,13 @@ export function createPublicReadEndpointClient(endpoint: RuntimeRpcEndpoint) {
   return client;
 }
 
+export function createPublicEstimateGasClient(chainId: number): Pick<PublicReadClient, 'estimateGas'> {
+  // 提交预检固定使用当前健康排序中的一个内置节点，不套用公共读取的失败切换。
+  const endpoint = getAvailableRpcEndpoints(chainId)[0];
+  if (!endpoint) throw createRpcUnavailableError(chainId);
+  return createPublicReadEndpointClient(endpoint);
+}
+
 export function createPublicReadBatchClient(chainId: number) {
   const endpoint = getSelectedRpcBatchEndpoint(chainId);
   if (!endpoint?.url) return undefined;

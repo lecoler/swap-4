@@ -12,6 +12,7 @@ const handlerPricesMock = vi.hoisted(() => vi.fn());
 const loadTokenBalancesMock = vi.hoisted(() => vi.fn());
 const publicReadClientMock = vi.hoisted(() => ({
   readContract: vi.fn(),
+  estimateGas: vi.fn(),
   waitForTransactionReceipt: vi.fn(),
 }));
 
@@ -35,6 +36,7 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/token-balances', () => ({
 
 vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({
   createPublicReadClient: vi.fn(() => publicReadClientMock),
+  createPublicEstimateGasClient: vi.fn(() => publicReadClientMock),
 }));
 
 const WBNB_ADDRESS = '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c';
@@ -82,6 +84,7 @@ describe('LiquidityPage', () => {
     clearPriceCache();
     handlerPricesMock.mockReset();
     loadTokenBalancesMock.mockReset();
+    publicReadClientMock.estimateGas.mockReset().mockResolvedValue(100_000n);
     publicReadClientMock.readContract.mockReset();
     publicReadClientMock.readContract.mockResolvedValue((1n << 256n) - 1n);
     publicReadClientMock.waitForTransactionReceipt.mockReset();
@@ -483,7 +486,7 @@ describe('LiquidityPage', () => {
       request: vi.fn(async ({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38';
         if (method === 'eth_gasPrice') return '0x3b9aca00';
-        if (method === 'eth_estimateGas') return '0x186a0';
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') return `0x${'c'.repeat(64)}`;
         return null;
       }),
@@ -629,7 +632,7 @@ describe('LiquidityPage', () => {
         request: vi.fn(async ({ method }: { method: string }) => {
           if (method === 'eth_chainId') return '0x38';
           if (method === 'eth_gasPrice') return '0x3b9aca00';
-          if (method === 'eth_estimateGas') return '0x186a0';
+          if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
           if (method === 'eth_sendTransaction') return txHash;
           return null;
         }),
@@ -695,7 +698,7 @@ describe('LiquidityPage', () => {
       request: vi.fn(async ({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38';
         if (method === 'eth_gasPrice') return '0x3b9aca00';
-        if (method === 'eth_estimateGas') return '0x186a0';
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') return txHash;
         return null;
       }),
@@ -762,7 +765,7 @@ describe('LiquidityPage', () => {
       request: vi.fn(async ({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38';
         if (method === 'eth_gasPrice') return '0x3b9aca00';
-        if (method === 'eth_estimateGas') return '0x186a0';
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') return `0x${'e'.repeat(64)}`;
         return null;
       }),
@@ -1104,7 +1107,7 @@ describe('LiquidityPage', () => {
         if (method === 'eth_chainId') return '0x38';
         if (method === 'eth_gasPrice') return '0x3b9aca00';
         if (method === 'eth_call') return `0x${'f'.repeat(64)}`;
-        if (method === 'eth_estimateGas') return '0x186a0';
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') return `0x${'d'.repeat(64)}`;
         if (method === 'wallet_getCapabilities') throw new Error('unsupported');
         return null;

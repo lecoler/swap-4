@@ -46,6 +46,13 @@ test('pancake-style token selector supports search, balances, copy address, mana
   await expect(allTokensTab).toHaveCSS('font-size', '12px');
   await expect(customTokensTab).toHaveCSS('font-size', '11px');
 
+  await dialog.getByLabel('搜索名称或合约地址').fill('BNCB');
+  const bncbRow = dialog.locator('.token-row').filter({ hasText: 'BNCB' });
+  await expect(bncbRow).toBeVisible();
+  await expect(bncbRow.locator('.token-avatar img').first()).toHaveAttribute('src', '/assets/tokens/56/bncb.webp');
+  await expect(bncbRow.locator('.token-avatar img').first()).toHaveJSProperty('naturalWidth', 96);
+  await dialog.getByLabel('搜索名称或合约地址').fill('');
+
   await customTokensTab.click();
   await expect(customTokensTab).toHaveAttribute('aria-selected', 'true');
   await expect(customTokensTab).toHaveCSS('font-size', '12px');

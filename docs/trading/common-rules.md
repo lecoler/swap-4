@@ -29,7 +29,7 @@
 - Swap 报价、价格、账户动态税、路径重新寻优、授权和测税重试的刷新时间统一查 `src/ecosystems/evm/config/quote-lifetime.ts`；报价软/硬有效期也由此派生。各任务保留各自频率，到期后台更新，不因刷新主动清空可用税率或禁用交易按钮；长期持久缓存清理仍归各领域 retention 策略。
 - 同账户、币对、方向、模式和 spender 最近已可交易时，金额变化保留可点击的交易意图，后台静默重建当前金额的报价及授权决策；按钮可点击不代表旧额度或旧交易参数可直接使用。无缓存的首次检查、余额不足、明确失败和实际提交仍按原规则处理。
 - 执行前验证当前 executable quote 与最终 payload 身份，不暗中替换路线、plan、calldata 或扩大滑点。
-- 最终 Gas 预检消费最终 payload，复用已准备的 GasLimit；否则使用现有零重试估算和缓冲策略。失败不换节点/重新报价以强行重试交易预检。
+- EVM 单笔授权、Swap、Native Wrap 与 Liquidity 的最终 Gas 预检走项目内置 RPC，按当前健康排序固定选择一个可用 endpoint；消费最终 payload，复用已准备的 GasLimit，否则零重试估算并加 20% 缓冲。失败不换节点/重新报价以强行重试交易预检。签名、发送及钱包管理的原子批量调用仍交给已连接钱包。
 - 独立授权 receipt 后强制复查 allowance；单笔授权不自动发 Swap，上下文变化废弃旧提交计划。
 - 共用实现见 [wallet](../../src/ecosystems/evm/domains/wallet/)、[Swap page](../../src/ecosystems/evm/features/swap/page/)、[Swap tx](../../src/ecosystems/evm/features/swap/tx/)。
 - Native Wrap 使用 [native-wrap](../../src/ecosystems/evm/domains/quotes/native-wrap/) 的独立 quote/final 入口，不强行套聚合路线。

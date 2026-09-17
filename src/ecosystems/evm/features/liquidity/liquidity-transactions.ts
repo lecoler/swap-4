@@ -75,7 +75,7 @@ async function submitLiquidityTxOnce(
   }
 
   const txPayload = toLiquidityTxPayload(resolvedTx);
-  // 所有非批量流动性方法只使用选中钱包执行一次预估，并统一增加 20% GasLimit 余量。
+  // 所有非批量流动性方法使用选中的内置节点执行一次预估，并统一增加 20% GasLimit 余量。
   const preparedTx = shouldEstimateLiquidityContractGas(state.chainId) && txPayload.data !== '0x'
     ? await prepareEvmTransactionForSubmission(state, txPayload)
     : txPayload;

@@ -10,6 +10,7 @@ const mocked = vi.hoisted(() => ({
 }));
 
 vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({
+  createPublicEstimateGasClient: () => ({ estimateGas: vi.fn(async () => 100_000n) }),
   createPublicReadClient: () => ({
     readContract: vi.fn().mockImplementation(async (request: { functionName: string }) => (
       request.functionName === 'balanceOf' ? mocked.balance : mocked.allowance
@@ -138,7 +139,7 @@ describe('liquidity approval policy', () => {
     const provider: Eip1193Provider = {
       request: vi.fn(async <T = unknown>({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38' as T;
-        if (method === 'eth_estimateGas') return '0x186a0' as T;
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') return txHash as T;
         return null as T;
       }) as Eip1193Provider['request'],

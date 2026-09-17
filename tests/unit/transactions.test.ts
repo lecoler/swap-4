@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from 'vitest';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { FinalQuote } from '../../src/ecosystems/evm/domains/trading/types';
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import type { Eip1193Provider, WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
@@ -11,15 +11,20 @@ const publicReadClientMock = vi.hoisted(() => ({
 
 vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({
   createPublicReadClient: vi.fn(() => publicReadClientMock),
+  createPublicEstimateGasClient: vi.fn(() => publicReadClientMock),
 }));
 
 describe('wallet transactions', () => {
+  beforeEach(() => {
+    publicReadClientMock.estimateGas.mockReset().mockResolvedValue(100_000n);
+  });
+
   it('waits for approval confirmation before returning the approve hash', async () => {
     const order: string[] = [];
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38' as T;
-        if (method === 'eth_estimateGas') return '0x186a0' as T;
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') {
           order.push('send');
           return `0x${'a'.repeat(64)}` as T;
@@ -58,7 +63,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
-        if (method === 'eth_estimateGas') return '0x186a0' as T;
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${String(sent.length).repeat(64)}` as T;
@@ -92,13 +97,14 @@ describe('wallet transactions', () => {
 
   it('only marks swap submission when the wallet request is about to open', async () => {
     const order: string[] = [];
+    publicReadClientMock.estimateGas.mockImplementationOnce(async () => {
+      order.push('estimate');
+      return 100_000n;
+    });
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38' as T;
-        if (method === 'eth_estimateGas') {
-          order.push('estimate');
-          return '0x186a0' as T;
-        }
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') {
           order.push('send');
           return `0x${'7'.repeat(64)}` as T;
@@ -131,17 +137,14 @@ describe('wallet transactions', () => {
   it('surfaces gas estimation failure without retrying alternate calldata', async () => {
     const sent: unknown[] = [];
     const estimatedData: unknown[] = [];
+    publicReadClientMock.estimateGas.mockImplementationOnce(async (request) => {
+      estimatedData.push(request.data);
+      throw Object.assign(new Error('execution reverted'), { code: 3, data: '0xdeadbeef00' });
+    });
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
-        if (method === 'eth_estimateGas') {
-          const request = Array.isArray(params) ? params[0] : undefined;
-          const data = request && typeof request === 'object' && 'data' in request
-            ? (request as { data?: unknown }).data
-            : undefined;
-          estimatedData.push(data);
-          throw Object.assign(new Error('execution reverted'), { code: 3, data: '0xdeadbeef00' });
-        }
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'4'.repeat(64)}` as T;
@@ -174,7 +177,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
-        if (method === 'eth_estimateGas') return '0x186a0' as T;
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'3'.repeat(64)}` as T;
@@ -211,7 +214,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method }: { method: string }) => {
         if (method === 'eth_chainId') return '0x38' as T;
-        if (method === 'eth_estimateGas') return '0x186a0' as T;
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') {
           return { hash: `0x${'c'.repeat(64)}` } as T;
         }
@@ -294,7 +297,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0x38' as T;
-        if (method === 'eth_estimateGas') return '0x186a0' as T;
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${String(sent.length).repeat(64)}` as T;
@@ -339,7 +342,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0xd21cd' as T;
-        if (method === 'eth_estimateGas') return '0x186a0' as T;
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'e'.repeat(64)}` as T;
@@ -402,7 +405,7 @@ describe('wallet transactions', () => {
     const provider: Eip1193Provider = {
       request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         if (method === 'eth_chainId') return '0xd21cd' as T;
-        if (method === 'eth_estimateGas') return '0x186a0' as T;
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (method === 'eth_sendTransaction') {
           sent.push(Array.isArray(params) ? params[0] : params);
           return `0x${'d'.repeat(64)}` as T;
@@ -447,7 +450,7 @@ describe('wallet transactions', () => {
       request: async <T = unknown>(args: { method: string; params?: unknown[] | Record<string, unknown> }) => {
         calls.push(args);
         if (args.method === 'eth_chainId') return '0xd21cd' as T;
-        if (args.method === 'eth_estimateGas') return '0x64eb1' as T;
+        if (args.method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (args.method === 'eth_sendTransaction') return `0x${'f'.repeat(64)}` as T;
         throw new Error(`Unexpected wallet method ${args.method}`);
       },
@@ -473,18 +476,17 @@ describe('wallet transactions', () => {
       },
     };
     publicReadClientMock.request.mockResolvedValueOnce('0x5d21dba00');
+    publicReadClientMock.estimateGas.mockResolvedValueOnce(0x64eb1n);
     await expect(submitApproveTx(pgpWallet, quote, async () => undefined)).resolves.toBe(`0x${'f'.repeat(64)}`);
 
     expect(publicReadClientMock.request).toHaveBeenCalledWith({ method: 'eth_gasPrice' });
-    expect(calls).toContainEqual(expect.objectContaining({
-      method: 'eth_estimateGas',
-      params: [expect.objectContaining({
-        from: pgpWallet.account,
-        to: quote.approveTx?.to,
-        data: quote.approveTx?.data,
-        gasPrice: '0x5d21dba00',
-      })],
+    expect(publicReadClientMock.estimateGas).toHaveBeenCalledWith(expect.objectContaining({
+      account: pgpWallet.account,
+      to: quote.approveTx?.to,
+      data: quote.approveTx?.data,
+      gasPrice: 25_000_000_000n,
     }));
+    expect(calls.some((item) => item.method === 'eth_estimateGas')).toBe(false);
     const sendRequest = calls.find((item) => item.method === 'eth_sendTransaction');
     expect(sendRequest?.params).toEqual([
       expect.objectContaining({

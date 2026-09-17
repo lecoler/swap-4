@@ -36,7 +36,7 @@ const UNIFIED_V7_FAILURE_SELECTORS = {
   },
   '0xbd28e889': {
     name: 'UnexpectedMsgValue',
-    message: () => t('An ERC-20 input included BNB, or the native value does not match internal execution.'),
+    message: () => t('An ERC-20 input included native tokens, or the native value does not match internal execution.'),
   },
   '0x2186f904': {
     name: 'FeeNotCharged',
@@ -44,7 +44,7 @@ const UNIFIED_V7_FAILURE_SELECTORS = {
   },
   '0xf4b3b1bc': {
     name: 'NativeTransferFailed',
-    message: () => t('The native BNB output could not be sent to the recipient.'),
+    message: () => t('The native token output could not be sent to the recipient.'),
   },
   '0xbb2875c3': {
     name: 'InsufficientOutput',
@@ -98,7 +98,7 @@ const UNIFIED_V7_QUOTE_REASON_MESSAGES = {
   INSUFFICIENT_OUTPUT: 'The fixed route cannot satisfy the Exact Output target.',
   BAD_CHILD_HINT: 'The child-token hint has an invalid child, base, duplicate entry, or endpoint relationship.',
   CHILD_HINT_BUDGET: 'The number of child hints or base combinations exceeds the limit.',
-  CHILD_ROUTER_UNAPPROVED: 'The child router, factory, or WBNB identity is not approved by the deployment.',
+  CHILD_ROUTER_UNAPPROVED: 'The child router, factory, or wrapped native token identity is not approved by the deployment.',
   CHILD_PAIR_MISSING: 'factory.getPair(child, base) returned the zero address, had no code, or failed.',
   CHILD_SPECIAL_OPERATOR_REQUIRED: 'This child token requires a special operator and cannot be executed safely through the generic child route.',
   NO_CHILD_ROUTE: 'The valid hints did not produce an executable child route.',
@@ -111,7 +111,7 @@ const messages: Record<string, string> = {
   UNIFIED_V7_DEPENDENCY_HAS_NO_CODE: 'An Executor constructor dependency has no runtime code.',
   UNIFIED_V7_INPUT_LIMIT_EXCEEDED: 'The recipient, msg.value, attemptGasLimit, or userMaxAmountIn is invalid, or the live required input exceeds the user limit.',
   UNIFIED_V7_INVALID_PLAN: 'The request does not match the plan, or the route/plan hash, endpoints, or hop count is invalid.',
-  UNIFIED_V7_NATIVE_REFUND_FAILED: 'The remaining BNB from a native Exact Output swap could not be refunded to the sender.',
+  UNIFIED_V7_NATIVE_REFUND_FAILED: 'The remaining native token from an Exact Output swap could not be refunded to the sender.',
   UNIFIED_V7_ONLY_SELF: 'The frontend called an internal self-call entry point on Executor.',
   UNIFIED_V7_PLAN_REQUOTE_FAILED: 'Live requoting of the fixed route failed; in public swaps this usually appears as a PlanExecutionFailed child selector.',
   UNIFIED_V7_UNSUPPORTED_SELECTOR: 'QuoteFacade was called with an unsupported method, usually because the ABI, method name, or address is incorrect.',

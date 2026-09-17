@@ -11,6 +11,7 @@ const { publicClient } = vi.hoisted(() => ({
 
 vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', () => ({
   createPublicReadClient: () => publicClient,
+  createPublicEstimateGasClient: () => ({ estimateGas: vi.fn(async () => 100_000n) }),
 }));
 
 import { submitLiquidityTxWithApprovals } from '../../src/ecosystems/evm/features/liquidity/liquidity-transactions';
@@ -23,7 +24,7 @@ function createWallet(sent: unknown[]): WalletState {
   const provider: Eip1193Provider = {
     request: async <T = unknown>({ method, params }: { method: string; params?: unknown[] | Record<string, unknown> }) => {
       if (method === 'eth_chainId') return '0x38' as T;
-      if (method === 'eth_estimateGas') return '0x186a0' as T;
+      if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
       if (method === 'eth_sendTransaction') {
         sent.push(Array.isArray(params) ? params[0] : params);
         return `0x${'a'.repeat(64)}` as T;

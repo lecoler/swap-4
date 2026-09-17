@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   clearPublicReadClientCacheForTests,
+  createPublicEstimateGasClient,
   createPublicReadBatchClient,
   createPublicReadClient,
   createPublicReadEndpointClient,
@@ -10,6 +11,7 @@ import {
   clearRpcSelectionForTests,
   getSelectedRpcEndpoints,
   markSelectedRpcBatchUnsupported,
+  reportRpcEndpointError,
   setSelectedRpcEndpointsForTests,
   type RuntimeRpcEndpoint,
 } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
@@ -50,6 +52,55 @@ describe('public read client', () => {
     clearRpcSelectionForTests();
     vi.useRealTimers();
     vi.unstubAllGlobals();
+  });
+
+  it('estimates the exact transaction once on the selected built-in endpoint', async () => {
+    setSelectedRpcEndpointsForTests(56, monitoredEndpoints);
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => rpcResponse(init));
+    vi.stubGlobal('fetch', fetchMock);
+    const tx = {
+      account: '0x1111111111111111111111111111111111111111',
+      to: '0x2222222222222222222222222222222222222222',
+      data: '0x1234', value: 10n, gasPrice: 50_000_000n,
+    } as const;
+    await expect(createPublicEstimateGasClient(56).estimateGas(tx)).resolves.toBe(0x1234n);
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(monitoredEndpoints[0]!.url);
+    const request = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
+    expect(request).toMatchObject({ method: 'eth_estimateGas', params: [{
+      from: tx.account, to: tx.to, data: tx.data, value: '0xa', gasPrice: '0x2faf080',
+    }] });
+  });
+
+  it.each(['network', 'revert'])('does not retry or switch endpoints after an estimate failure: %s', async (kind) => {
+    setSelectedRpcEndpointsForTests(56, monitoredEndpoints);
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => {
+      if (kind === 'network') throw new TypeError('Failed to fetch');
+      return rpcResponse(init, { code: 3, message: 'execution reverted', data: '0x' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    await expect(createPublicEstimateGasClient(56).estimateGas({
+      account: '0x1111111111111111111111111111111111111111',
+      to: '0x2222222222222222222222222222222222222222', data: '0x1234',
+    })).rejects.toBeTruthy();
+    expect(fetchMock).toHaveBeenCalledOnce();
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(monitoredEndpoints[0]!.url);
+  });
+
+  it('selects an available endpoint before estimation and fails locally when all are cooling down', async () => {
+    setSelectedRpcEndpointsForTests(56, monitoredEndpoints);
+    const rateLimit = Object.assign(new Error('Too many requests'), { code: 429 });
+    reportRpcEndpointError(monitoredEndpoints[0]!, rateLimit);
+    const fetchMock = vi.fn(async (_url: string, init?: RequestInit) => rpcResponse(init));
+    vi.stubGlobal('fetch', fetchMock);
+    await createPublicEstimateGasClient(56).estimateGas({
+      account: '0x1111111111111111111111111111111111111111',
+      to: '0x2222222222222222222222222222222222222222', data: '0x1234',
+    });
+    expect(fetchMock.mock.calls[0]?.[0]).toBe(monitoredEndpoints[1]!.url);
+    reportRpcEndpointError(monitoredEndpoints[1]!, rateLimit);
+    expect(() => createPublicEstimateGasClient(56)).toThrow();
+    expect(fetchMock).toHaveBeenCalledOnce();
   });
 
   it('counts one failed HTTP request once and switches the footer to the working fallback', async () => {

@@ -97,7 +97,7 @@ export const koKREvm: LocaleMessages = {
   "Update approval {{symbol}}": "승인 업데이트 {{symbol}}",
   "Authorize before swapping": "교체 전 승인",
   "Insufficient token balance. Try again.": "토큰 잔액이 부족합니다. 다시 시도해 보세요.",
-  "Insufficient BNB balance for the value and gas. Try again.": "가치와 가스에 대한 BNB 잔액이 부족합니다. 다시 시도해 보세요.",
+  "Insufficient native token balance for the value and gas. Try again.": "거래 금액과 Gas를 지불할 네이티브 토큰 잔액이 부족합니다. 다시 시도하세요.",
   "Insufficient {{symbol}} balance for the value and gas. Try again.": "가치와 가스에 대한 {{symbol}} 균형이 부족합니다. 다시 시도해 보세요.",
   "Allowance changed. Approve the token again.": "수당이 변경되었습니다. 토큰을 다시 승인하세요.",
   "Checking allowance": "수당 확인",

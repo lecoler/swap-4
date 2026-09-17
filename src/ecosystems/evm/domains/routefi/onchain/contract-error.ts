@@ -60,7 +60,7 @@ const messages: Record<string, string> = {
   FAST_DISCOVERY_NOT_READY: 'The quote service is not ready. Try again shortly.',
   FEE_MODE_UNSUPPORTED: 'The current fee mode is not supported. Refresh the quote.',
   INVALID_BASE_BRIDGE: 'The intermediate-token route is invalid. Request a fresh quote.',
-  NATIVE_TRANSFER_FAILED: 'The BNB transfer failed. Check the recipient and try again.',
+  NATIVE_TRANSFER_FAILED: 'The native token transfer failed. Check the recipient and try again.',
   ZERO_ADDRESS: 'A required contract address is invalid. Try again later.',
   EMPTY_SETTLEMENT_BASE_SET: 'The settlement-base configuration is empty. Try again later.',
   TOO_MANY_ROUTING_TOKENS: 'The routing-token configuration exceeds the contract limit. Try again later.',

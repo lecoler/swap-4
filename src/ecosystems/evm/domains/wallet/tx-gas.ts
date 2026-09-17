@@ -25,7 +25,7 @@ function hasContractCallData(data?: `0x${string}`): boolean {
 export function resolveSubmittedGasLimit(tx: TxGasFields): bigint | undefined {
   const gas = toOptionalBigInt(tx.gas ?? tx.gasLimit);
   if (!gas) return undefined;
-  // 21000 is only valid for a no-data native transfer. Contract calls should let the wallet estimate.
+  // 21000 is only valid for a no-data native transfer. Contract calls require gas estimation.
   if (hasContractCallData(tx.data) && gas <= BASIC_NATIVE_TRANSFER_GAS) return undefined;
   return gas;
 }

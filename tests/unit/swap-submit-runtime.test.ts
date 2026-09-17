@@ -35,6 +35,10 @@ vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
   submitApproveTx: submitApproveTxMock,
   waitForSubmittedTxReceipt: waitForSubmittedTxReceiptMock,
 }));
+vi.mock('../../src/ecosystems/evm/domains/rpc/public-read-client', async (importOriginal) => ({
+  ...await importOriginal<typeof import('../../src/ecosystems/evm/domains/rpc/public-read-client')>(),
+  createPublicEstimateGasClient: () => ({ id: 'built-in-estimate-client' }),
+}));
 vi.mock('../../src/ecosystems/evm/domains/wallet/wallet-client', () => ({
   createSelectedWalletPublicClient: () => ({ id: 'wallet-public-client' }),
 }));
@@ -435,6 +439,7 @@ describe('swap submit runtime RouteFi fast path', () => {
       approvalMode: 'exact',
     }));
     expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
+      client: { id: 'built-in-estimate-client' },
       gasPriceWei: '5000000000',
       tx: swapTx,
     }));
@@ -1054,6 +1059,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestQuoteFromRegistryMock).not.toHaveBeenCalled();
     expect(submitSwapTxMock).not.toHaveBeenCalled();
     expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
+      client: { id: 'built-in-estimate-client' },
       tx: approvalQuote.approveTx,
     }));
     expect(submitApproveTxMock).toHaveBeenCalledOnce();

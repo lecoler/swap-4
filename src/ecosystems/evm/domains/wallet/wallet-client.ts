@@ -5,13 +5,13 @@ import {
   type PublicClient,
   type WalletClient,
 } from 'viem';
-import { estimateGas, readContract, sendTransaction } from 'viem/actions';
+import { readContract, sendTransaction } from 'viem/actions';
 import { getChain, toViemChain } from '../../config/chains';
 import type { WalletState } from './wallet-types';
 
 type SelectedWalletActions = Pick<WalletClient, 'sendTransaction'>;
 type SelectedWalletClient = Client & SelectedWalletActions;
-type SelectedWalletPublicActions = Pick<PublicClient, 'estimateGas' | 'readContract'>;
+type SelectedWalletPublicActions = Pick<PublicClient, 'readContract'>;
 type SelectedWalletPublicClient = Client & SelectedWalletPublicActions;
 
 export function createSelectedWalletClient(state: WalletState) {
@@ -37,7 +37,6 @@ export function createSelectedWalletPublicClient(
     transport: custom(state.provider, transportOptions),
   });
   const actions: SelectedWalletPublicActions = {
-    estimateGas: (parameters) => estimateGas(client, parameters),
     readContract: (parameters) => readContract(client, parameters),
   };
   return Object.assign(client, actions) as SelectedWalletPublicClient;

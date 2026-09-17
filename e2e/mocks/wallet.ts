@@ -79,9 +79,9 @@ export async function installMockWallet(page: Page, options: InstallMockWalletOp
         }
         if (method === 'eth_accounts') return [account];
         if (method === 'eth_chainId') return walletChainIdHex;
+        if (method === 'eth_estimateGas') throw new Error('Gas estimation must use the built-in RPC');
         if (
           method === 'eth_call' ||
-          method === 'eth_estimateGas' ||
           method === 'eth_getBalance' ||
           method === 'eth_blockNumber' ||
           method === 'eth_gasPrice'

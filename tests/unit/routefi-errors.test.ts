@@ -146,7 +146,7 @@ describe('friendlyError', () => {
 
   it.each([
     ['ROUTEFI_INSUFFICIENT_TOKEN_BALANCE', '代币余额不足，请重试。'],
-    ['ROUTEFI_INSUFFICIENT_GAS_BALANCE', 'BNB 余额不足以支付交易金额和 Gas，请重试。'],
+    ['ROUTEFI_INSUFFICIENT_GAS_BALANCE', '原生币余额不足以支付交易金额和 Gas，请重试。'],
     ['ROUTEFI_ALLOWANCE_CHANGED', '授权额度已变化，请重新授权代币。'],
     ['ROUTEFI_ALLOWANCE_NOT_READY', '正在检查授权额度'],
     ['ROUTEFI_ESTIMATE_GAS_FAILED', 'Gas 预估失败：钱包或 RPC 节点未返回具体原因。'],
@@ -381,7 +381,7 @@ describe('friendlyError', () => {
     expect(friendlyError({
       message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
       cause: { details },
-    })).toBe('BNB 余额不足以支付交易金额和 Gas，请重试。');
+    })).toBe('原生币余额不足以支付交易金额和 Gas，请重试。');
   });
 
   it('keeps explicit ERC20 insufficient allowance errors mapped to approval', () => {

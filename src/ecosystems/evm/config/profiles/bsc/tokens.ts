@@ -51,5 +51,6 @@ export const BSC_TOKEN_PROFILE = {
     '0xe87afb3076aeb0f9b14e368de8145ae6a2826a14': { label: 'MSTRB', src: '/assets/tokens/56/mstrb.webp' },
     '0x3f53de71c126bdabae20f9cd64848d317f6c3238': { label: 'GOOGLB', src: '/assets/tokens/56/googlb.webp' },
     '0xd6829ea836b6fa224d099d40e54b31262f874631': { label: 'NFLXB', src: '/assets/tokens/56/nflxb.webp' },
+    '0x4902c5ebc598265ed2212b559b042de8a5eeec3f': { label: 'BNCB', src: '/assets/tokens/56/bncb.webp' },
   },
 } as const satisfies EvmTokenProfile<56>;

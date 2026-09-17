@@ -97,7 +97,7 @@ export const jaJPEvm: LocaleMessages = {
   "Update approval {{symbol}}": "更新承認 {{symbol}}",
   "Authorize before swapping": "交換する前に承認する",
   "Insufficient token balance. Try again.": "トークン残高が不足しています。もう一度やり直してください。",
-  "Insufficient BNB balance for the value and gas. Try again.": "バリューとガスに対するBNBの残高が不十分です。もう一度やり直してください。",
+  "Insufficient native token balance for the value and gas. Try again.": "取引額と Gas を支払うネイティブトークン残高が不足しています。再試行してください。",
   "Insufficient {{symbol}} balance for the value and gas. Try again.": "バリューとガスの {{symbol}} バランスが不十分です。もう一度やり直してください。",
   "Allowance changed. Approve the token again.": "手当が変わりました。トークンを再度承認します。",
   "Checking allowance": "小切手手当",

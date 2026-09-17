@@ -203,7 +203,7 @@ export function formatEvmExecutionError(error: unknown, code = getEvmExecutionEr
     case 'ROUTEFI_INSUFFICIENT_TOKEN_BALANCE':
       return t('Insufficient token balance. Try again.');
     case 'ROUTEFI_INSUFFICIENT_GAS_BALANCE':
-      return t('Insufficient BNB balance for the value and gas. Try again.');
+      return t('Insufficient native token balance for the value and gas. Try again.');
     case 'ROUTEFI_ALLOWANCE_CHANGED':
       return t('Allowance changed. Approve the token again.');
     case 'ROUTEFI_ALLOWANCE_NOT_READY':

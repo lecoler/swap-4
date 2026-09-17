@@ -175,8 +175,11 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     expect(buildUnifiedRouteCacheKey({ ...identity, quoteFacade: ACCOUNT })).not.toBe(bscKey);
   });
 
-  it('keeps the 20 verified hot tokens BSC-only and keeps their metadata intact', () => {
-    expect(BSC_UNIFIED_HOT_TOKENS).toHaveLength(20);
+  it('keeps the verified hot tokens BSC-only and keeps their metadata intact', () => {
+    expect(BSC_UNIFIED_HOT_TOKENS).toHaveLength(21);
+    expect(BSC_UNIFIED_HOT_TOKENS.find((token) => token.symbol === 'BNCB')).toMatchObject({
+      address: '0x4902c5ebc598265ed2212b559b042de8a5eeec3f', decimals: 18,
+    });
     expect(BSC_UNIFIED_HOT_TOKENS.find((token) => token.symbol === 'FIST')).toMatchObject({ decimals: 6 });
     expect(BSC_UNIFIED_HOT_TOKENS.filter((token) => ['DJTB', 'MSTRB', 'GOOGLB', 'NFLXB'].includes(token.symbol)))
       .toEqual([
