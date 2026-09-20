@@ -36,7 +36,7 @@ describe('AppHeaderView', () => {
   it('can hide EVM-only liquidity navigation for Solana', () => {
     const { container } = render(<AppHeaderView {...baseProps} navRoutes={[NAV_ROUTES[0]]} />);
 
-    expect(container.querySelector('a[href="/swap"]')).toBeTruthy();
+    expect(container.querySelector('a[href="/"]')).toBeTruthy();
     expect(container.querySelector('a[href="/liquidity"]')).toBeNull();
     expect(container.textContent).not.toContain('流动性');
   });
@@ -46,7 +46,7 @@ describe('AppHeaderView', () => {
 
     expect(container.querySelector('a[href="/liquidity"]')).toBeTruthy();
     expect(container.querySelector('a[href="/transactions"]')).toBeTruthy();
-    expect(container.querySelector('a[href="/swap"] .route-nav-icon-swap')).toBeTruthy();
+    expect(container.querySelector('a[href="/"] .route-nav-icon-swap')).toBeTruthy();
     expect(container.querySelector('a[href="/transactions"] .route-nav-icon-transactions')).toBeTruthy();
     const header = container.querySelector('.topbar');
     const bottomNav = container.querySelector('.mobile-bottom-nav');

@@ -2,6 +2,12 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { readStoredChainId, storeChainId } from './chain-persistence';
 import { getSelectableChains, isSelectableChainId, SUPPORTED_CHAINS } from './config/chains';
 import { routeFromLocation } from '../../app/router';
+import {
+  replaceSwapNetworkUrl,
+  swapNetworkForEvmChain,
+  swapNetworkFromPath,
+  swapPathForNetwork,
+} from '../../app/swap-share-url';
 import type { AppRoute } from '../../app/routes';
 import type { TradeRecord } from './domains/history/trade-history';
 import { getStoredLocale, initLocale, setLocale, t, type Locale } from '../../shared/i18n';
@@ -133,6 +139,8 @@ interface EvmShellProps {
 }
 
 function resolveInitialChainId(initialChainId: number | undefined): number {
+  const linkedNetwork = swapNetworkFromPath(window.location.pathname);
+  if (linkedNetwork?.networkKind === 'evm') return linkedNetwork.chainId;
   if (initialChainId && isSelectableChainId(initialChainId)) {
     return initialChainId;
   }
@@ -179,7 +187,10 @@ export function EvmShell(props: EvmShellProps) {
   const pageChainIdRef = useRef(chainId);
   pageChainIdRef.current = chainId;
   const pageChainRevisionRef = useRef(props.initialChainSelectionRevision === undefined ? 0 : 1);
-  const manualChainSelectionRef = useRef(props.initialChainSelectionRevision !== undefined);
+  const linkedChainSelectionRef = useRef(
+    props.initialChainSelectionRevision === undefined && swapNetworkFromPath(window.location.pathname)?.networkKind === 'evm',
+  );
+  const manualChainSelectionRef = useRef(props.initialChainSelectionRevision !== undefined || linkedChainSelectionRef.current);
   const walletChainSyncRequestRef = useRef<Promise<void>>();
   const mismatchDialogAutoOpenedRef = useRef(false);
   const { notifications: txNotifications } = useTxNotifications();
@@ -243,7 +254,10 @@ export function EvmShell(props: EvmShellProps) {
   }, [chainId, featureProfileKey]);
 
   useEffect(() => {
-    if (props.initialChainId && isSelectableChainId(props.initialChainId)) {
+    const linkedNetwork = swapNetworkFromPath(window.location.pathname);
+    if (linkedNetwork?.networkKind === 'evm') {
+      storeChainId(linkedNetwork.chainId);
+    } else if (props.initialChainId && isSelectableChainId(props.initialChainId)) {
       storeChainId(props.initialChainId);
     }
   }, [props.initialChainId]);
@@ -252,6 +266,16 @@ export function EvmShell(props: EvmShellProps) {
     const syncRoute = () => {
       const nextRoute = routeFromLocation(window.location.pathname);
       setActiveRoute(nextRoute);
+      const linkedNetwork = swapNetworkFromPath(window.location.pathname);
+      if (linkedNetwork?.networkKind === 'evm' && linkedNetwork.chainId !== pageChainIdRef.current) {
+        pageChainRevisionRef.current += 1;
+        pageChainIdRef.current = linkedNetwork.chainId;
+        linkedChainSelectionRef.current = true;
+        manualChainSelectionRef.current = true;
+        storeChainId(linkedNetwork.chainId);
+        setChainId(linkedNetwork.chainId);
+        refreshRpcSelection(linkedNetwork.chainId);
+      }
     };
     window.addEventListener('popstate', syncRoute);
     syncRoute();
@@ -259,7 +283,8 @@ export function EvmShell(props: EvmShellProps) {
   }, []);
 
   const navigateRoute = (route: AppRoute) => {
-    window.history.pushState(null, '', route.path);
+    const network = swapNetworkForEvmChain(chainId);
+    window.history.pushState(null, '', route.id === 'swap' && network ? swapPathForNetwork(network) : route.path);
     setActiveRoute(route);
   };
 
@@ -296,6 +321,10 @@ export function EvmShell(props: EvmShellProps) {
             return;
           }
           if (manualChainSelectionRef.current) {
+            if (linkedChainSelectionRef.current) {
+              setWallet(nextWallet);
+              return;
+            }
             nextWallet = await synchronizeToCurrentPageChain(walletRuntime, nextWallet, canRestore);
             if (!canRestore() || !nextWallet) return;
             setWallet(nextWallet);
@@ -306,6 +335,8 @@ export function EvmShell(props: EvmShellProps) {
           if (isSelectableChainId(nextWallet.chainId)) {
             storeChainId(nextWallet.chainId);
             setChainId(nextWallet.chainId);
+            const network = swapNetworkForEvmChain(nextWallet.chainId);
+            if (network) replaceSwapNetworkUrl(network);
           }
         })
         .catch(() => {
@@ -472,6 +503,8 @@ export function EvmShell(props: EvmShellProps) {
           storeChainId(actualChainId);
           pageChainIdRef.current = actualChainId;
           setChainId(actualChainId);
+          const network = swapNetworkForEvmChain(actualChainId);
+          if (network) replaceSwapNetworkUrl(network);
           refreshRpcSelection(actualChainId);
         }
       };
@@ -498,6 +531,7 @@ export function EvmShell(props: EvmShellProps) {
     }
     const mismatchKey = `${wallet.account.toLowerCase()}:${wallet.chainId}:${chainId}`;
     setDetectedWalletNetwork({ chainId: wallet.chainId, provider: wallet.provider });
+    if (linkedChainSelectionRef.current) return;
     if (promptedMismatchKeyRef.current === mismatchKey) return;
     promptedMismatchKeyRef.current = mismatchKey;
     mismatchDialogAutoOpenedRef.current = true;
@@ -636,10 +670,13 @@ export function EvmShell(props: EvmShellProps) {
   const changeChain = (nextChainId: number) => {
     if (!isSelectableChainId(nextChainId)) return;
     const selectionRevision = ++pageChainRevisionRef.current;
+    linkedChainSelectionRef.current = false;
     manualChainSelectionRef.current = true;
     pageChainIdRef.current = nextChainId;
     storeChainId(nextChainId);
     setChainId(nextChainId);
+    const network = swapNetworkForEvmChain(nextChainId);
+    if (network) replaceSwapNetworkUrl(network);
     refreshRpcSelection(nextChainId);
     mismatchDialogAutoOpenedRef.current = false;
     setNetworkOpen(false);

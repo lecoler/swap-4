@@ -188,7 +188,8 @@ const FORBIDDEN_FRAGMENTED_RUNTIME_CHUNKS = [
 ];
 // Handler tax/Exact Output identity、账户保护以及 BSC 内盘聚合买入只保留轻量 intent、
 // quote-key 与本地保护重投影接线；Profile、ABI、RPC、Route cache 和提交实现仍全部动态加载。
-const EVM_SWAP_CORE_MAX_GZIP_BYTES = 25 * 1024;
+// URL 币对恢复与历史监听属于首屏状态处理，额外保留 256 B gzip 预算。
+const EVM_SWAP_CORE_MAX_GZIP_BYTES = 25 * 1024 + 256;
 const LIQUIDITY_PAGE_MAX_GZIP_BYTES = 15 * 1024;
 const EVM_VIEM_CRYPTO_MAX_GZIP_BYTES = 75 * 1024;
 const FORBIDDEN_EVM_SWAP_STATIC_RESOURCES = [
@@ -205,9 +206,9 @@ const FORBIDDEN_SUCCESS_QUOTE_ERROR_CHUNKS = [
 ];
 const SOLANA_SHELL_MAX_GZIP_BYTES = 18 * 1024;
 // 稳定代币弹层壳、语义状态、共享滚动锁、金额输入同步清洗及后置 IndexedDB 缓存 chunk
-// 的分发元数据均属首屏必要壳层；新增预算仅覆盖 EVM/Solana 共用的字符与代币精度校验，
+// 的分发元数据、共用的字符与代币精度校验、分享链接恢复与 URL 同步均属首屏必要逻辑；
 // 仍禁止 Selector 业务内容、SDK 或其他业务 runtime 回流。
-const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 38_600;
+const SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES = 40_448;
 const SOLANA_COMMON_TOKEN_ASSETS_MAX_BYTES = 24 * 1024;
 const INITIAL_CSS_MAX_GZIP_BYTES = 11.5 * 1024;
 const FORBIDDEN_SOLANA_SHELL_STATIC_RESOURCES = [
@@ -537,7 +538,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && swapPageGzipBytes > EVM_SWAP_CORE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] EVM Swap core exceeded the 25KiB gzip budget.');
+    console.error('[first-screen-runtime] EVM Swap core exceeded the 25.25KiB gzip budget.');
     process.exit(1);
   }
   if (STRICT && foundForbiddenSwapStaticResources.length) {
@@ -573,7 +574,7 @@ async function main() {
     process.exit(1);
   }
   if (STRICT && solanaStaticClosureGzipBytes > SOLANA_STATIC_CLOSURE_MAX_GZIP_BYTES) {
-    console.error('[first-screen-runtime] Solana static closure exceeded the 38,600B gzip budget.');
+    console.error('[first-screen-runtime] Solana static closure exceeded the 40,448B gzip budget.');
     process.exit(1);
   }
   if (STRICT && (!initialCssAsset || initialCssGzipBytes > INITIAL_CSS_MAX_GZIP_BYTES)) {

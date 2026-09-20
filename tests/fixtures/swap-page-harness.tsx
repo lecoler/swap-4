@@ -833,6 +833,7 @@ export function installSwapPageHarness(chainId: 56, unified = true): void {
   beforeEach(async () => {
     vi.useFakeTimers();
     window.localStorage.clear();
+    window.history.replaceState(null, '', '/');
     tokenRankingRuntimeMock.loadCached.mockReset().mockResolvedValue([]);
     tokenRankingRuntimeMock.load.mockReset().mockResolvedValue([]);
     tokenBalancePrefetchRuntimeMock.prefetch.mockReset().mockResolvedValue(undefined);

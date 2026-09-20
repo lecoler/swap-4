@@ -1,4 +1,6 @@
 import { TokenRankingLoading } from '../../../../../shared/token-ranking/TokenRankingLoading';
+import { readSwapSharePair, swapNetworkFromPath } from '../../../../../app/swap-share-url';
+import { useSwapShareNavigation } from '../../../../../app/use-swap-share-navigation';
 import { useCallback, useEffect, useMemo, useRef, useState, type StateUpdater } from 'preact/hooks';
 import { decimalToUnits, limitDecimalPlaces, percentDecimalAmount, unitsToDecimal } from '../../../../../shared/amount';
 import { SwapBannerPlaceholder } from '../../../../../shared/components/swap/SwapBannerPlaceholder';
@@ -102,7 +104,7 @@ import type {
 } from './swap-page-types';
 import type { InternalDetailsState } from './use-internal-details';
 import { getOnchainRouteFromQuoteResult, shouldPauseQuotePolling, toSourceQuoteSide } from './swap-quote-status-helpers';
-import { fallbackTokens, initialTokenList, refreshTokenFromList } from './swap-selection-helpers';
+import { fallbackTokens, includeSharedTokens, initialTokenList, refreshTokenFromList } from './swap-selection-helpers';
 import { resolveSwapSubmitCapabilityReady } from './swap-submit-capability';
 import {
   buildKnownHandlerPoolKinds,
@@ -317,6 +319,7 @@ export function SwapPage(props: SwapPageProps) {
   const routeDetailsOpen = activeDialog?.kind === 'route';
   const riskDialogSide = activeDialog?.kind === 'risk' ? activeDialog.side === 'pay' ? 'in' : 'out' : undefined;
   const tokenSelectionTouchedRef = useRef(false);
+  const sharedTokensRef = useRef<Token[]>([]);
   const [selectionIntentRevision, setSelectionIntentRevision] = useState(0);
   const [primaryStaticContentReady, setPrimaryStaticContentReady] = useState(false);
   const swapRefreshHandleRef = useRef<RefreshTaskHandle | null>(null);
@@ -335,6 +338,12 @@ export function SwapPage(props: SwapPageProps) {
   );
   const [internalModeKind, setInternalModeKind] = useState<InternalPoolKind>();
   const [tokenSelectionReady, setTokenSelectionReady] = useState(false);
+  const {
+    pendingHistoryPairRef,
+    navigationRevision: shareNavigationRevision,
+    hydrated: shareUrlHydrated,
+    setHydrated: setShareUrlHydrated,
+  } = useSwapShareNavigation(() => setTokenSelectionReady(false));
   useEffect(() => {
     if ((!klineEnabled && chartOpen) || (!riskDetectionEnabled && riskDialogSide)) dialogs.close();
   }, [klineEnabled, chartOpen, riskDetectionEnabled, riskDialogSide, dialogs.close]);
@@ -984,36 +993,67 @@ export function SwapPage(props: SwapPageProps) {
   useEffect(() => {
     let ignore = false;
     tokenSelectionTouchedRef.current = false;
+    sharedTokensRef.current = [];
+    setShareUrlHydrated(false);
+    setTokenSelectionReady(false);
+    if (shareNavigationRevision > 0) {
+      resetQuoteAfterTokenChange();
+      amounts.clear();
+    }
     const initialTokens = initialTokenList(chainId);
-    const awaitTokenListBeforePersisting = hasUnresolvedStoredTokenSelection(chainId, initialTokens);
+    const linkedNetwork = swapNetworkFromPath(window.location.pathname);
+    const sharePair = linkedNetwork?.networkKind === 'evm' && linkedNetwork.chainId === chainId
+      ? readSwapSharePair(window.location.pathname, window.location.search)
+      : { kind: 'absent' } as const;
+    const awaitTokenListBeforePersisting = sharePair.kind === 'pair'
+      || hasUnresolvedStoredTokenSelection(chainId, initialTokens);
     const selected = resolveStoredTokenSelection(chainId, initialTokens);
     setTokens(initialTokens);
-    setTokenIn(selected.tokenIn);
-    setTokenOut(selected.tokenOut);
+    setTokenIn(sharePair.kind === 'pair' ? undefined : selected.tokenIn);
+    setTokenOut(sharePair.kind === 'pair' ? undefined : selected.tokenOut);
     setTokenSelectionReady(!awaitTokenListBeforePersisting);
-    if (!awaitTokenListBeforePersisting) return undefined;
-    void loadSwapTokenListRuntime()
-      .then((runtime) => runtime.loadSwapTokenList(chainId))
-      .then((merged) => {
+    if (!awaitTokenListBeforePersisting) {
+      if (sharePair.kind === 'invalid') setError(t('Shared token link could not be opened. Showing your saved pair.'));
+      setShareUrlHydrated(true);
+      return undefined;
+    }
+    void import('./swap-share-selection')
+      .then((runtime) => runtime.loadInitialSwapSelection(chainId, initialTokens, sharePair))
+      .then((resolved) => {
         if (ignore) return;
-        setTokens(merged);
+        setTokens(resolved.tokens);
         if (!tokenSelectionTouchedRef.current) {
-          const nextSelected = resolveStoredTokenSelection(chainId, merged);
-          setTokenIn(nextSelected.tokenIn);
-          setTokenOut(nextSelected.tokenOut);
+          sharedTokensRef.current = resolved.sharedTokens;
+          setTokenIn(resolved.tokenIn);
+          setTokenOut(resolved.tokenOut);
+          if (resolved.shareFailed) {
+            pendingHistoryPairRef.current = { kind: 'invalid' };
+            setError(t('Shared token link could not be opened. Showing your saved pair.'));
+          }
           return;
         }
-        setTokenIn((current) => refreshTokenFromList(current, merged));
-        setTokenOut((current) => refreshTokenFromList(current, merged));
+        setTokenIn((current) => refreshTokenFromList(current, resolved.tokens));
+        setTokenOut((current) => refreshTokenFromList(current, resolved.tokens));
       })
-      .catch(() => undefined)
+      .catch(() => {
+        if (ignore || tokenSelectionTouchedRef.current) return;
+        setTokenIn(selected.tokenIn);
+        setTokenOut(selected.tokenOut);
+        if (sharePair.kind !== 'absent') {
+          pendingHistoryPairRef.current = { kind: 'invalid' };
+          setError(t('Shared token link could not be opened. Showing your saved pair.'));
+        }
+      })
       .finally(() => {
-        if (!ignore) setTokenSelectionReady(true);
+        if (!ignore) {
+          setTokenSelectionReady(true);
+          setShareUrlHydrated(true);
+        }
       });
     return () => {
       ignore = true;
     };
-  }, [chainId]);
+  }, [chainId, shareNavigationRevision]);
 
   useEffect(() => {
     if (selectorSide === null && !tokenListRevalidateReady) return;
@@ -1023,7 +1063,7 @@ export function SwapPage(props: SwapPageProps) {
       .then(async (runtime) => {
         const cached = await runtime.loadSwapTokenList(chainId);
         if (active) {
-          setTokens(cached);
+          setTokens(includeSharedTokens(cached, sharedTokensRef.current));
           setTokenIn((current) => refreshTokenFromList(current, cached));
           setTokenOut((current) => refreshTokenFromList(current, cached));
         }
@@ -1031,7 +1071,7 @@ export function SwapPage(props: SwapPageProps) {
       })
       .then((merged) => {
         if (!active || !merged) return;
-        setTokens(merged);
+        setTokens(includeSharedTokens(merged, sharedTokensRef.current));
         setTokenIn((current) => refreshTokenFromList(current, merged));
         setTokenOut((current) => refreshTokenFromList(current, merged));
       })
@@ -1071,6 +1111,17 @@ export function SwapPage(props: SwapPageProps) {
     if (tokenIn.chainId !== chainId || tokenOut.chainId !== chainId) return;
     storeTokenSelection(chainId, tokenIn, tokenOut);
   }, [chainId, tokenIn, tokenOut, tokenSelectionReady]);
+
+  useEffect(() => {
+    if (!tokenSelectionReady || !shareUrlHydrated || !tokenIn || !tokenOut) return undefined;
+    let active = true;
+    void import('./swap-share-writer-runtime')
+      .then(({ syncEvmSwapShareUrl }) => {
+        if (active) syncEvmSwapShareUrl({ chainId, tokenIn, tokenOut, tokens, pendingHistoryPairRef });
+      })
+      .catch(() => undefined);
+    return () => { active = false; };
+  }, [chainId, shareUrlHydrated, tokenIn, tokenOut, tokenSelectionReady, tokens]);
 
   useEffect(() => {
     quoteActions.clearInternalDetails();
@@ -1398,6 +1449,7 @@ export function SwapPage(props: SwapPageProps) {
       return;
     }
     tokenSelectionTouchedRef.current = true;
+    pendingHistoryPairRef.current = null;
     resetQuoteAfterTokenChange();
     setTokenIn(pair.tokenIn);
     setTokenOut(pair.tokenOut);
@@ -1414,6 +1466,7 @@ export function SwapPage(props: SwapPageProps) {
     nativeMaxRequestRef.current += 1;
     nativeMaxSnapshotRef.current = '';
     tokenSelectionTouchedRef.current = true;
+    pendingHistoryPairRef.current = null;
     const selection = side && internalTokenSelectionResolver
       ? internalTokenSelectionResolver({
         chainId,
@@ -1500,6 +1553,7 @@ export function SwapPage(props: SwapPageProps) {
     const previousTokenIn = tokenIn;
     const previousTokenOut = tokenOut;
     tokenSelectionTouchedRef.current = true;
+    pendingHistoryPairRef.current = null;
     nativeMaxRequestRef.current += 1;
     nativeMaxSnapshotRef.current = '';
     resetQuoteAfterTokenChange();

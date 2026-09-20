@@ -9,7 +9,7 @@ export interface AppRoute {
 }
 
 export const APP_ROUTES: AppRoute[] = [
-  { id: 'swap', path: '/swap', labelKey: 'Swap', icon: 'swap' },
+  { id: 'swap', path: '/', labelKey: 'Swap', icon: 'swap' },
   { id: 'liquidity', path: '/liquidity', labelKey: 'Liquidity', icon: 'liquidity' },
   { id: 'transactions', path: '/transactions', labelKey: 'Transaction records', icon: 'transactions' },
 ];

@@ -12,6 +12,7 @@ export const zhTWApp: LocaleMessages = {
   "Open promotion": "開啟推廣活動",
   "Promotion banner": "推廣橫幅",
   "Swap": "交易",
+  "Shared token link could not be opened. Showing your saved pair.": "無法開啟分享的代幣連結，已顯示你儲存的代幣組合。",
   "Liquidity": "流動性",
   "Close": "關閉",
   "Copied": "已複製",

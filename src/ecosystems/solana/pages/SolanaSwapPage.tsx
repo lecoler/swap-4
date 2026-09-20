@@ -182,7 +182,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const secondaryRuntimeReady = useFirstScreenIdleReady();
   const catalog = useSolanaTokens({ walletAddress: props.walletAddress, secondaryRuntimeReady, selectorOpen: Boolean(selectorSide) });
   const { tokens, importedTokens, payToken, receiveToken, ready: tokenSelectionReady,
-    importToken, removeImportedToken, clearImportedTokens } = catalog;
+    shareLinkError, importToken, removeImportedToken, clearImportedTokens } = catalog;
   const bannerAutoLoadReady = useFirstScreenIdleReady(
     primaryStaticContentReady,
     ANNOUNCEMENT_IDLE_MIN_DELAY_MS,
@@ -219,6 +219,15 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
   const { quote, quoteLoading, quoteRefreshing, quoteCriticalWindowActive, quoteError, clearQuote, reportQuoteError } = useSolanaQuote({
     payToken, receiveToken, rawPayAmount, slippageBps, autoSlippage, setReceiveAmount,
   });
+  useEffect(() => {
+    const onPopState = () => {
+      setPayAmount('');
+      setReceiveAmount('');
+      clearQuote();
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [clearQuote]);
   const hasSolanaPriceAmount = Boolean(parsePositiveDisplayAmount(payAmount) ?? parsePositiveDisplayAmount(receiveAmount));
   const solanaPriceMints = useMemo(
     () => (hasSolanaPriceAmount && payToken && receiveToken
@@ -523,7 +532,7 @@ export function SolanaSwapPage(props: SolanaSwapPageProps) {
             )}
             rankingVisible={rankingVisible}
             onToggleRanking={toggleRanking}
-            error={quoteError}
+            error={quoteError || (shareLinkError ? t('Shared token link could not be opened. Showing your saved pair.') : '')}
             showDetails={showSwapDetails}
             details={
               SolanaTradeDetails ? (

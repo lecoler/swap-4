@@ -12,6 +12,7 @@ export const zhCNApp: LocaleMessages = {
   "Open promotion": "打开推广活动",
   "Promotion banner": "推广横幅",
   "Swap": "交易",
+  "Shared token link could not be opened. Showing your saved pair.": "无法打开分享的代币链接，已显示你保存的代币组合。",
   "Liquidity": "流动性",
   "Close": "关闭",
   "Copied": "已复制",

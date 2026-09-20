@@ -26,3 +26,10 @@ export function refreshTokenFromList(token: Token | undefined, tokens: Token[]):
   if (!token) return undefined;
   return tokens.find((item) => sameTokenAddress(item.address, token.address)) ?? token;
 }
+
+export function includeSharedTokens(tokens: Token[], sharedTokens: readonly Token[]): Token[] {
+  const additions = sharedTokens.filter((token) => !tokens.some((item) => (
+    item.chainId === token.chainId && sameTokenAddress(item.address, token.address)
+  )));
+  return additions.length ? [...tokens, ...additions] : tokens;
+}

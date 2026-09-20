@@ -99,6 +99,15 @@ describe('explicit EVM network intent during wallet restoration', () => {
     expect(wallet.switches).toEqual([]);
   });
 
+  it('opens a shared chain without switching the restored wallet automatically', async () => {
+    const wallet = installWallet();
+    window.history.replaceState(null, '', '/ethereum?o=0x1111111111111111111111111111111111111111');
+    render(<EvmShell initialChainId={56} />);
+    await expectContext(1, 56);
+    expect(wallet.switches).toEqual([]);
+    expect(window.location.pathname).toBe('/ethereum');
+  });
+
   it('keeps a rejected target as a mismatch and can synchronize after another explicit selection', async () => {
     const wallet = installWallet({ reject: true });
     render(<EvmShell initialChainId={1} initialChainSelectionRevision={1} />);

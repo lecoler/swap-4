@@ -12,6 +12,7 @@ export const jaJPApp: LocaleMessages = {
   "Open promotion": "オープンプロモーション",
   "Promotion banner": "プロモーションバナー",
   "Swap": "スワップ",
+  "Shared token link could not be opened. Showing your saved pair.": "共有されたトークンリンクを開けなかったため、保存済みのトークンペアを表示しています。",
   "Liquidity": "流動性",
   "Close": "閉じる",
   "Copied": "コピーされました",

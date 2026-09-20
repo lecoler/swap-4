@@ -2211,4 +2211,29 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     expect(screen.getByRole('button', { name: /AAA/ })).toBeTruthy();
     expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
   });
+
+  it('uses a shared token pair ahead of the locally saved pair and keeps the native side out of the URL', async () => {
+    vi.stubGlobal('fetch', createFetchMock());
+    storeTokenSelection(56, bnb, usdc);
+    window.history.replaceState(null, '', `/bsc?o=${usdt.address}`);
+
+    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
+    await flushEffects();
+    await flushDynamicImports();
+    await flushEffects();
+
+    expect(screen.getByRole('button', { name: 'BNB' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
+    expect(window.location.pathname).toBe('/bsc');
+    expect(window.location.search).toBe(`?o=${usdt.address.toLowerCase()}`);
+
+    await act(async () => {
+      window.history.replaceState(null, '', `/bsc?o=${usdc.address}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    await flushDynamicImports();
+    await flushEffects();
+    expect(screen.getByRole('button', { name: 'USDC' })).toBeTruthy();
+    expect(window.location.search).toBe(`?o=${usdc.address.toLowerCase()}`);
+  });
 });

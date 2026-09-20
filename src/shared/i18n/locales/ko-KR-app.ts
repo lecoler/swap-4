@@ -12,6 +12,7 @@ export const koKRApp: LocaleMessages = {
   "Open promotion": "오픈 프로모션",
   "Promotion banner": "프로모션 배너",
   "Swap": "스왑",
+  "Shared token link could not be opened. Showing your saved pair.": "공유된 토큰 링크를 열 수 없어 저장된 토큰 쌍을 표시합니다.",
   "Liquidity": "유동성",
   "Close": "닫기",
   "Copied": "복사됨",

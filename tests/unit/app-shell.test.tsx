@@ -79,6 +79,28 @@ describe('AppShell network selection', () => {
     });
   });
 
+  it('opens a shared chain before wallet detection and keeps its route when the wallet is on another chain', async () => {
+    window.history.replaceState(null, '', '/base?o=0x1111111111111111111111111111111111111111');
+    storeWalletId('metamask');
+    const request = vi.fn(async ({ method }) => {
+      if (method === 'eth_chainId') return '0x38';
+      return null;
+    }) as Eip1193Provider['request'];
+    installEthereumProvider(request, {
+      selectedAddress: '0x1111111111111111111111111111111111111111',
+      chainId: '0x38',
+    });
+
+    render(<AppShell />);
+
+    await screen.findByLabelText('swap-page', {}, { timeout: 5000 });
+    await screen.findByRole('button', { name: '0x1111...1111' }, { timeout: 5000 });
+    expect(screen.getByRole('button', { name: '网络不一致' })).toBeTruthy();
+    expect(readUserPreferences().navigation.selectedEvmChainId).toBe(8453);
+    expect(window.location.pathname).toBe('/base');
+    expect(request).not.toHaveBeenCalledWith(expect.objectContaining({ method: 'wallet_switchEthereumChain' }));
+  });
+
   it.each([
     { pageName: 'BSC', pageChainId: 56, rejectSwitch: false },
     { pageName: 'Base', pageChainId: 8453, rejectSwitch: false },

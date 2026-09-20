@@ -12,6 +12,7 @@ import { writeSolanaCustomTokens } from '../../src/ecosystems/solana/domains/cus
 import { clearSolanaPriceCache } from '../../src/ecosystems/solana/domains/price';
 import { SOLANA_QUOTE_URL, USDT_MINT, WSOL_MINT } from '../../src/ecosystems/solana/domains/config';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
+import { t } from '../../src/shared/i18n';
 import type { SolanaToken } from '../../src/ecosystems/solana/domains/types';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
 
@@ -138,6 +139,7 @@ function quoteResponse(outputAmount = '150000000') {
 describe('SolanaSwapPage', () => {
   beforeEach(() => {
     localStorage.clear();
+    window.history.replaceState(null, '', '/');
     clearSolanaPriceCache();
     globalRefreshScheduler.clearTasks();
     solanaStaticDataMock.loadCached.mockReset().mockResolvedValue([]);
@@ -297,6 +299,43 @@ describe('SolanaSwapPage', () => {
 
     await waitFor(() => expect(screen.getByRole('button', { name: 'SOL' })).toBeTruthy());
     expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
+  });
+
+  it('opens a shared Solana pair ahead of wallet-scoped selection', async () => {
+    const [, wsol, , usdc] = getSolanaCommonTokens();
+    storeSolanaTokenSelection(usdc, wsol, localStorage, walletAddress);
+    window.history.replaceState(null, '', `/solana?o=${USDT_MINT}`);
+    renderSolanaSwapPage();
+
+    await waitFor(() => expect(screen.getByRole('button', { name: 'SOL' })).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
+    expect(window.location.search).toBe(`?o=${USDT_MINT}`);
+
+    await act(async () => {
+      window.history.replaceState(null, '', `/solana?i=${WSOL_MINT}`);
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+    expect(window.location.search).toBe(`?i=${WSOL_MINT}`);
+    await waitFor(() => expect(screen.getByRole('button', { name: 'WSOL' })).toBeTruthy());
+    expect(screen.getByRole('button', { name: 'SOL' })).toBeTruthy();
+    expect(window.location.search).toBe(`?i=${WSOL_MINT}`);
+  });
+
+  it('restores the saved pair and rewrites an invalid shared pair reached through history', async () => {
+    window.history.replaceState(null, '', `/solana?o=${USDT_MINT}`);
+    renderSolanaSwapPage();
+    await waitFor(() => expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy());
+    await act(async () => { await vi.dynamicImportSettled(); });
+
+    await act(async () => {
+      window.history.replaceState(null, '', '/solana?o=invalid-mint');
+      window.dispatchEvent(new PopStateEvent('popstate'));
+    });
+
+    await waitFor(() => expect(window.location.search).toBe(`?o=${USDT_MINT}`));
+    expect(screen.getByRole('button', { name: 'SOL' })).toBeTruthy();
+    expect(screen.getByRole('button', { name: 'USDT' })).toBeTruthy();
+    expect(screen.getByRole('alert').textContent).toBe(t('Shared token link could not be opened. Showing your saved pair.'));
   });
 
   it('does not overwrite the wallet-scoped token pair while a trusted Solana wallet restores', async () => {

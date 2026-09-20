@@ -51,7 +51,7 @@ export function AppHeaderView(props: AppHeaderViewProps) {
         <div class="brand-route-group">
           <a
             class="brand"
-            href={routeHref('/swap')}
+            href={routeHref('/')}
             aria-label="MuskSwap"
             onClick={(event) => {
               event.preventDefault();

@@ -30,6 +30,7 @@ vi.mock('../../src/shared/static-data/banner-runtime', () => ({
 const walletAddress = '11111111111111111111111111111111';
 beforeEach(() => {
   localStorage.clear();
+  window.history.replaceState(null, '', '/');
   fixture.classify.mockReset();
   vi.stubGlobal('fetch', vi.fn(async () => new Response('{}', { status: 503 })));
   vi.stubGlobal('requestIdleCallback', (callback: () => void) => window.setTimeout(callback, 0));

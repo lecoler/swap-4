@@ -16,6 +16,8 @@ describe('history router', () => {
   });
 
   it('builds clean hrefs', () => {
-    expect(routeHref('/swap')).toBe('/swap');
+    expect(routeHref('/')).toBe('/');
+    expect(routeFromLocation('/bsc').id).toBe('swap');
+    expect(routeFromLocation('/solana').id).toBe('swap');
   });
 });

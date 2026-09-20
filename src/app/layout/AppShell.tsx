@@ -12,6 +12,7 @@ import {
   type InjectedNetworkProbeResult,
 } from '../network/injected-network-hints';
 import { storeNetworkKind } from '../network/network-kind-persistence';
+import { replaceSwapNetworkUrl, swapNetworkFromPath } from '../swap-share-url';
 import { AppStateShell } from './AppStateShell';
 import { DappBrowserRequiredState } from './DappBrowserRequiredState';
 import { NetworkPendingShell } from './NetworkPendingShell';
@@ -77,20 +78,23 @@ function hintedNetworkKind(hints: InjectedNetworkHints): SelectableNetwork['netw
   return undefined;
 }
 
-function preloadNetworkKind(kind: SelectableNetwork['networkKind']): void {
+function preloadNetworkKind(kind: SelectableNetwork['networkKind'], initialChainId?: number): void {
   if (kind === 'evm') {
-    void loadEvmShell(window.location.pathname, undefined, false).catch(() => undefined);
+    void loadEvmShell(window.location.pathname, initialChainId, false).catch(() => undefined);
     return;
   }
   void loadSolanaShell().catch(() => undefined);
 }
 
 export function AppShell() {
-  const [mode, setMode] = useState<AppMode>('probing');
+  const [mode, setMode] = useState<AppMode>(() => swapNetworkFromPath(window.location.pathname)?.networkKind ?? 'probing');
   const [locale, setLocaleState] = useState<Locale>(() => getStoredLocale());
   const [themeMode, setThemeMode] = useState<ThemeMode>(() => getStoredTheme());
   const [, setLocaleRevision] = useState(0);
-  const [initialEvmChainId, setInitialEvmChainId] = useState<number>();
+  const [initialEvmChainId, setInitialEvmChainId] = useState<number | undefined>(() => {
+    const network = swapNetworkFromPath(window.location.pathname);
+    return network?.networkKind === 'evm' ? network.chainId : undefined;
+  });
   const [initialChainSelectionRevision, setInitialChainSelectionRevision] = useState<number>();
   const [EvmShell, setEvmShell] = useState<EvmShellComponent>();
   const [evmStartupReady, setEvmStartupReady] = useState(false);
@@ -131,6 +135,11 @@ export function AppShell() {
     let monitor: InjectedNetworkMonitor | undefined;
 
     const preloadFromHints = (hints: InjectedNetworkHints) => {
+      const linkedNetwork = swapNetworkFromPath(window.location.pathname);
+      if (linkedNetwork) {
+        preloadNetworkKind(linkedNetwork.networkKind, linkedNetwork.networkKind === 'evm' ? linkedNetwork.chainId : undefined);
+        return;
+      }
       const hintedKind = hintedNetworkKind(hints);
       if (hintedKind) preloadNetworkKind(hintedKind);
     };
@@ -151,6 +160,12 @@ export function AppShell() {
             onHints: preloadFromHints,
             onResult: (result) => {
               if (!active || manualNetworkSelectedRef.current) return true;
+              const linkedNetwork = swapNetworkFromPath(window.location.pathname);
+              if (linkedNetwork) {
+                if (linkedNetwork.networkKind === 'evm') setInitialEvmChainId(linkedNetwork.chainId);
+                setMode(linkedNetwork.networkKind);
+                return true;
+              }
               const nextMode = resolveMode(result);
               if (nextMode === 'evm' && result.evm?.chainId && isSelectableEvmChainId(result.evm.chainId)) {
                 setInitialEvmChainId(result.evm.chainId);
@@ -163,12 +178,12 @@ export function AppShell() {
               );
             },
             onError: () => {
-              if (active && !manualNetworkSelectedRef.current) setMode('none');
+              if (active && !manualNetworkSelectedRef.current && !swapNetworkFromPath(window.location.pathname)) setMode('none');
             },
           });
         })
         .catch(() => {
-          if (active && !manualNetworkSelectedRef.current) setMode('none');
+          if (active && !manualNetworkSelectedRef.current && !swapNetworkFromPath(window.location.pathname)) setMode('none');
         })
         .finally(() => {
           loading = false;
@@ -188,6 +203,17 @@ export function AppShell() {
       if (retryNetworkProbeRef.current === retryProbe) retryNetworkProbeRef.current = () => undefined;
       if (stopNetworkProbeRef.current === stopProbe) stopNetworkProbeRef.current = () => undefined;
     };
+  }, []);
+
+  useEffect(() => {
+    const syncSharedNetwork = () => {
+      const network = swapNetworkFromPath(window.location.pathname);
+      if (!network) return;
+      if (network.networkKind === 'evm') setInitialEvmChainId(network.chainId);
+      setMode(network.networkKind);
+    };
+    window.addEventListener('popstate', syncSharedNetwork);
+    return () => window.removeEventListener('popstate', syncSharedNetwork);
   }, []);
 
   useEffect(() => {
@@ -234,6 +260,7 @@ export function AppShell() {
     const selectionRevision = ++networkSelectionRevisionRef.current;
     stopNetworkProbeRef.current();
     storeNetworkKind(network.networkKind);
+    replaceSwapNetworkUrl(network);
     if (network.networkKind === 'evm') {
       setEvmStartupReady(false);
       setInitialEvmChainId(network.chainId);

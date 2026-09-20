@@ -4,6 +4,7 @@ import type { ComponentChildren } from 'preact';
 import { useEffect, useRef, useState } from 'preact/hooks';
 import { NAV_ROUTES, type AppRoute } from '../../app/routes';
 import { routeFromLocation } from '../../app/router';
+import { solanaSwapNetwork, swapPathForNetwork } from '../../app/swap-share-url';
 import { getSelectableNetworks, SOLANA_CHAIN_ICON_SRC, type SelectableNetwork } from '../../config/networks';
 import { t, type Locale, getStoredLocale, setLocale } from '../../shared/i18n';
 import { loadLocaleMessages, requestLocaleLoadIdleCallback } from '../../shared/i18n/locale-loader';
@@ -133,7 +134,7 @@ export function SolanaShell(props: SolanaShellProps) {
   }, []);
 
   const navigateRoute = (route: AppRoute) => {
-    window.history.pushState(null, '', route.path);
+    window.history.pushState(null, '', route.id === 'swap' ? swapPathForNetwork(solanaSwapNetwork()) : route.path);
     setActiveRoute(route);
   };
 
