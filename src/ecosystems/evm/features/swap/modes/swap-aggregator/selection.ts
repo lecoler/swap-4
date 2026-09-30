@@ -4,14 +4,26 @@ import type { MarketSelection } from '../../../../domains/swap-aggregator/market
 import type { EvmChainSelectionCapability, ChainPoolSelectionPlan } from '../../orchestration/chain-selection-capability';
 import type { Address } from 'viem';
 
-const selections = new Map<string, MarketSelection>();
 const key = (chainId:number, a:string, b:string) => `${chainId}:${a.toLowerCase()}:${b.toLowerCase()}`;
 const tasks = new WeakMap<ChainPoolSelectionPlan, Promise<MarketSelection>>();
 const generations = new Map<string, ChainPoolSelectionPlan>();
 export function selectedMarkets(chainId:number, a:Address, b:Address):MarketSelection | undefined {
-  const selected = selections.get(key(chainId, a, b));
   const client = getMarketClient(chainId);
-  return selected && client ? marketSelection(client, client.peek(a) ?? selected.input, client.peek(b) ?? selected.output) : selected;
+  const input = client?.peek(a), output = client?.peek(b);
+  return client && input && output ? marketSelection(client, input, output) : undefined;
+}
+
+/** Quotes and selection share the token-level classifier flight, including reverse pairs. */
+export async function prepareMarketSelection(chainId:number, a:Address, b:Address, signal?:AbortSignal):Promise<MarketSelection> {
+  signal?.throwIfAborted();
+  const client = getMarketClient(chainId);
+  if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
+  const [input, output] = await client.classify([a, b]);
+  signal?.throwIfAborted();
+  // Details may have refreshed the launch stage while classification was pending.
+  const selected = marketSelection(client, client.peek(a) ?? input, client.peek(b) ?? output);
+  if (!selected.ready) throw new Error(t('Quote preview is unavailable. Please try again.'));
+  return selected;
 }
 export const AGGREGATOR_SELECTION_CAPABILITY:EvmChainSelectionCapability = {
   failurePolicy: 'block',
@@ -21,7 +33,6 @@ export const AGGREGATOR_SELECTION_CAPABILITY:EvmChainSelectionCapability = {
     const client = getMarketClient(input.chainId);
     if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
     const [a, b] = input.tokens.map((t) => t.address as Address);
-    selections.delete(key(input.chainId, a, b));
     generations.set(key(input.chainId, a, b), plan);
     while (generations.size > 64)generations.delete(generations.keys().next().value!);
     const task = client.classify([a, b]).then((values) => marketSelection(client, values[0], values[1]));
@@ -33,8 +44,6 @@ export const AGGREGATOR_SELECTION_CAPABILITY:EvmChainSelectionCapability = {
     try {
       const selected = await task;
       if (generations.get(key(input.chainId, selected.input.token, selected.output.token)) !== input.plan) return { poolKinds: {}, executionReady: false };
-      selections.set(key(input.chainId, selected.input.token, selected.output.token), selected);
-      while (selections.size > 64)selections.delete(selections.keys().next().value!);
       return { poolKinds: {}, mode: selected.internal ? 'swap-aggregator-internal' : 'swap-aggregator', executionReady: selected.ready,
         recipientPolicy: selected.supportsRecipient ? 'custom' : 'payer',
         warning: selected.ready ? undefined : t('Quote preview is unavailable. Please try again.') };

@@ -49,7 +49,7 @@ export class AggregatorQuoteSource implements QuoteSource {
     discover?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary } }) => Promise<Candidates>;
     expandCandidates?: (request: DiscoveryRequest, client: AggregatorClient, candidates: Candidates,
       options: { current: () => boolean; signal?: AbortSignal }) => Promise<Candidates | undefined>;
-    prepare?: (context: QuoteRequestContext) => Promise<QuotePreparation>;
+    prepare?: (context: QuoteRequestContext, options: QuoteRequestOptions) => Promise<QuotePreparation>;
   } = {}) {}
 
   async quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult> {
@@ -57,10 +57,13 @@ export class AggregatorQuoteSource implements QuoteSource {
     if (!deployment || context.inputToken.chainId !== deployment.chainId || context.outputToken.chainId !== deployment.chainId
       || context.internalIntent || context.internalAggregatorIntent) throw new QuoteUnsupportedError();
     const revision = this.dependencies.discoveryRevision;
-    const prepare = await this.dependencies.prepare?.(context) ?? {
+    options.signal?.throwIfAborted();
+    const prepare = await this.dependencies.prepare?.(context, options) ?? {
       account: context.account,
       context: { recipient: context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 },
     };
+    // A cancelled preparation must not supersede a newer request for the same pair.
+    options.signal?.throwIfAborted();
     const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision() : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}`;
     const generation = beginAggregatorRouteRequest(identity);
     const current = () => generation.current() && !options.signal?.aborted;

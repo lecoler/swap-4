@@ -10,7 +10,7 @@ import { getAggregatorDeployment } from '../../../../domains/swap-aggregator/con
 import { getMarketConfig } from '../../../../domains/swap-aggregator/market-config';
 import { marketBoundary, marketPool, MARKET_BRANDS } from '../../../../domains/swap-aggregator/market-mapper';
 import { computeV4PoolId } from '../../../../domains/swap-aggregator/pool-address';
-import { selectedMarkets } from './selection';
+import { prepareMarketSelection } from './selection';
 import { instantLaunchBrand } from './instant-launch';
 import { ROBINHOOD_AGGREGATOR_SOURCES } from '../../../../domains/swap-aggregator/config/robinhood/sources';
 import type { Address } from 'viem';
@@ -25,12 +25,11 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirec
   const discoveries = new Map(chains.map(({ directory, policy }) => [directory.chainId,
     createDirectoryDiscovery({ directory: new V4PoolDirectory(directory), ...policy })]));
   return new AggregatorQuoteSource({
-    async prepare(context) {
+    async prepare(context, options) {
       const deployment = getAggregatorDeployment(context.chainId);if (!deployment) throw new Error('AGGREGATOR_DEPLOYMENT_UNAVAILABLE');
       const quoteContext = { recipient: context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 };
       const config = getMarketConfig(context.chainId);if (!config) return { account: context.account, context: quoteContext };
-      const selection = selectedMarkets(context.chainId, context.inputToken.address, context.outputToken.address);
-      if (!selection?.ready) throw new Error('MARKET_SELECTION_REQUIRED');
+      const selection = await prepareMarketSelection(context.chainId, context.inputToken.address, context.outputToken.address, options.signal);
       const values = [selection.input, selection.output];
       const poolSources = { v3Sources: ROBINHOOD_AGGREGATOR_SOURCES.v3Sources, initCodeHashes: ROBINHOOD_POOL_INIT_CODE_HASHES };
       const first = marketBoundary(selection.input, true, config.deployment, poolSources), last = marketBoundary(selection.output, false, config.deployment, poolSources);

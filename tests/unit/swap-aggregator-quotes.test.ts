@@ -40,6 +40,24 @@ function fixture() {
 }
 beforeEach(() => { clearAggregatorRouteMemoryForTests(); clearTransferObservationsForTests(); });
 describe('aggregator ordinary background path refresh', () => {
+  it('does not let an aborted slow preparation supersede the new quote after switching back to the same pair', async () => {
+    const { client } = fixture();
+    let release!:() => void, finishSearch!:(value:SearchResult) => void;
+    const waiting = new Promise<void>((resolve) => { release = resolve; });
+    const prepare = vi.fn(async () => ({ context: { recipient: address(8), finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } }));
+    prepare.mockImplementationOnce(async () => { await waiting;return { context: { recipient: address(8), finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } }; });
+    const source = new AggregatorQuoteSource({ prepare, deployment: () => deployment, client: () => client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates });
+    const obsolete = new AbortController();
+    const old = source.quote(context, { requestKey: 'old', signal: obsolete.signal }).catch((error) => error);
+    obsolete.abort();
+    client.search.mockImplementationOnce(() => new Promise((resolve) => { finishSearch = resolve; }));
+    const latest = source.quote(context, { requestKey: 'latest' });
+    await vi.waitFor(() => expect(client.search).toHaveBeenCalledOnce());
+    release();expect(await old).toMatchObject({ name: 'AbortError' });
+    finishSearch(result);
+    expect((await latest).requestKey).toBe('latest');
+    expect(client.search).toHaveBeenCalledOnce();
+  });
   it.each([false, true])('publishes current amounts while a new %s path quote is pending, without top-three continuation', async (eo) => {
     const { source, client } = fixture();
     const firstContext = { ...context, quoteSide: eo ? 'exactOut' as const : 'exactIn' as const, receiveAmount: '2' };
