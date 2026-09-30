@@ -5,7 +5,7 @@
 ## 注册与执行
 
 - `QuoteSource` 提供报价和 `execution.buildFinalQuote`；原始报价由引擎内部校验和解释。公共金额、Token、PreviewQuote、FinalQuote 类型位于 `domains/trading/types.ts`，不依赖 RouteFi。
-- `TradePresentation` 提供普通/内盘/wrap 分类、执行类别、计划修订、明确的 approvalSpender、可选模拟能力与展开时的转账税探针。UI 不从协议 raw 解析 spender、执行器或税率。
+- `TradePresentation` 提供普通/内盘/wrap 分类、执行类别、计划修订、明确的 approvalSpender、recipientPolicy、可选模拟能力与展开时的转账税探针。UI 不从协议 raw 解析 spender、执行器或税率；接收策略为 payer 时清理自定义地址，模式最终载荷再次核对。
 - `features/swap/modes/default-quote-source-registry.ts` 是应用装配入口，`modes/quote-registry.ts` 持有应用注册表；`registerTradeMode` 注册独立按钮、保护策略、准备、预热、提交与错误解释。领域注册器不反向依赖 UI。新来源可使用 `external:*` 身份。
 - 按钮复用 `SwapSubmitAction` 的钱包、网络、币对、金额、余额和禁用状态。模式入口组合自己的准备与提交逻辑，并复用 `runOnchainSubmitRuntime`、allowance snapshot、Gas 预检和交易跟踪。按钮不另起报价或账户模拟。
 - 已有 `SubmitAttempt` 在点击时建立；`swap-submit-context.ts` 固定主动输入、链、账户、币对、接收地址和已知来源。异步后重新校验；正常报价刷新及被动金额更新不改变交易意图。
@@ -42,7 +42,9 @@
 - BSC 的 `bsc-market-details.ts` 负责旧详情映射、进度单位、官方方向税和首读复用；`InternalQuoteDetails` 仅供旧领域消费者，不再进入公共详情组件。FourMeme/OpenFour/Cheese 百分比在此除以 100，Flap 保留比例；确认能力变化清理旧详情，报价身份仍由既有模式流程失效。
 - 公共 JSX、文案、显示时机保持原有交互：选币后可预取，金额激活后展开。详情失败不阻塞已有效身份的报价，详情不能充当可执行计划、最低到账、最大支付或已完成账户模拟。
 
-新聚合 [辅助合约跨链契约](swap-aggregator/market-lens.md) 的 MarketLens/Reader、独立 PoolClassifier、普通币/内盘共用 TokenPriceLens 仍待实现。模式统一装配这些读取入口并提供标准公共数据；Robinhood 的曲线适配器及 Pools Instant 来源标签按[内盘计划](swap-aggregator/launchpad-plan.md)实施，不因公共接口完成自动启用或迁移其他链。
+新聚合 [辅助合约跨链契约](swap-aggregator/market-lens.md) 的 MarketLens/Reader、PoolClassifier 与统一 TokenPriceLens 已部署到 Robinhood，模式提供标准公共数据，具体接入见[发行平台](swap-aggregator/launchpads.md)。选币能力可返回 mode/executionReady/recipientPolicy，并通过 failurePolicy 声明检测失败是否阻止交易；公共层不解析平台身份。其他链保留现有初始化与交易引擎。
+
+选币控制器由 `SelectionOrchestratorEffectHost` 延迟加载，加载期间保持未就绪；用户在加载期间选择代币仍按交互优先级调度。读取失败策略及历史汇率恢复放在 selection runtime，不能为了新增模式把协议读取/失败解析放回首屏视图。
 
 ## 总税率和自动滑点
 

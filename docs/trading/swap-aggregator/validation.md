@@ -33,7 +33,7 @@
 
 | 用途 | 入口 |
 | --- | --- |
-| 发行平台状态、市价与交易核验 | [内盘接入计划](launchpad-plan.md#8-样本与证据入口) 列出状态/详情及 `--prices` 市价扩展、当前聚合普通池执行、原生曲线可行性脚本。报告放 `.tmp/launchpad-validation/`；仅只读 RPC/eth_call/estimateGas，不签名或广播，测试夹具不能作生产适配器 |
+| 发行平台状态、市价与交易核验 | 见下方[发行平台验证](#发行平台验证)：辅助合约、正式曲线适配器、混合路线及前端真实链；报告放 `.tmp/launchpad-validation/`。只读 RPC/eth_call/estimateGas，不签名或广播 |
 | 新合约编译与大小检查 | [compile.mjs](../../../ca/swap/robinhood/scripts/compile.mjs)；`node ca/swap/robinhood/scripts/compile.mjs` |
 | 新合约本地 EVM 测试 | [contracts.test.mjs](../../../ca/swap/robinhood/test/contracts.test.mjs)；`node --test ca/swap/robinhood/test/contracts.test.mjs` |
 | 金额筛选性能对照 | 复用 `frontend-chain.test.ts` 的矩阵入口，`mode: "amount-ranking"`、`repeats`、`inputs/tokens/intermediates/maxHops`，可启用 `directory`；默认内存编译并通过 RPC 状态覆盖读取，`SWAP_VALIDATE_DEPLOYED=1` 改用已核验部署地址，两种模式都不签名、不广播。相同快照交替比较旧/新候选、EI/EO、固定重报价，记录计划、耗时、RPC 次数、返回字节、Gas 与数量。合成图 CPU/本地 EVM Gas 不替代真实链验收 |
@@ -41,12 +41,12 @@
 | 适配器存储测量 | [profile-adapter-gas.mjs](../../../ca/swap/robinhood/scripts/profile-adapter-gas.mjs) `<.tmp/新报告.json>`；已有 mock、本地 Cancun VM、每次清理 warm/storage/transient 缓存；输出自身 SSTORE/SLOAD/TSTORE/TLOAD 与退款前整次执行 Gas |
 | 组合成本对照 | [profile-routes.mjs](../../../ca/swap/robinhood/scripts/profile-routes.mjs) `<输入.json> <.tmp/新报告.json>` 逐条测选定路线；[profile-route-groups.mjs](../../../ca/swap/robinhood/scripts/profile-route-groups.mjs) 为历史分组成本诊断，产品使用 Batch 游标接口 |
 | 新合约对真实协议只读验证 | [validate-chain.mjs](../../../ca/swap/robinhood/scripts/validate-chain.mjs)；样本 `v2 v2-tax v3 v4 v4-hook v4-nvda`，固定混合样本 `v2-v4-hook v3-v4-hook v2-v4-dynamic v3-v4-dynamic`。`--deployed` 使用部署清单且不覆盖合约代码/状态；`--both-directions` 买卖 EI/EO；`--configured-hooks` 使用前端模板；`--out .tmp/<报告名>.json` 保留证据。运行前校验编译输入哈希 |
-| 部署与回读 | [deploy.mjs](../../../ca/swap/robinhood/scripts/deploy.mjs)；当前使用 `--candidate-only`，以 v6 为复用基础、v7 为结果，先核验其余六合约创建字节码/线上代码/回执，在本地 VM 构造新候选合约并比对部署 runtime、快照接口。默认仅生成公开预览，`--execute --preview-hash <hash>` 执行已授权部署；`--verify --candidate-only` 不加载签名器。程序可用 `node --env-file=ca/robinhood/.env` 加载已有 PRIVATE_KEY，禁止展示配置内容。逐笔先保存交易哈希再广播；未确认交易先查明状态，不盲目重发 |
+| 部署与回读 | [deploy.mjs](../../../ca/swap/robinhood/scripts/deploy.mjs)；`--candidate-only` 为 v7 候选升级，`--markets-only` 为新市场九合约并复用已核验 v7 核心。默认公开预览，`--execute --preview-hash <hash>` 执行已授权部署，`--verify` 配合同一范围只读验证；核对创建代码、runtime、回执及依赖。程序可用 `node --env-file=ca/robinhood/.env` 加载已有 PRIVATE_KEY，禁止展示配置内容。先保存签名交易哈希再广播；未确认交易先查明状态，不盲目重发 |
 | 前端真实链联调 | `node node_modules/vitest/vitest.mjs run --config ca/swap/robinhood/test/vitest.chain.config.ts`；设置非敏感开关 `SWAP_VALIDATE_DEPLOYED=1` 使用实际地址，否则使用候选合约覆盖。`SWAP_VALIDATE_MATRIX_INPUT` 可指定上述矩阵的 tokens/inputs，`SWAP_VALIDATE_MATRIX_OUTPUT` 指定报告；运行真实前端配置、报价、缓存、动态税和最终载荷。`amountRefresh:true` 追加 EI/EO 金额变更，核对第一个固定报价发布后再执行正常路径刷新并记录请求顺序。默认每个场景固定快照诊断；`SWAP_VALIDATE_LIVE=1` 按实际 latest 跨调用验证，不签名或广播 |
 | 前端分批候选与路线实测 | 复用前端真实链联调入口；矩阵设 `mode: "candidate-batches"`、`tokens/inputs/maxHops/intermediates`。`directory:true` 启用真实后端及产品统一深度策略，报告 HTTP、候选方法/各协议读取数量/耗时/Gas 与 EI/EO 批次；可选 `directoryPageSize: 1..1000` 用于验证分页取全，默认沿用产品配置。`compareTemplates:true` 对常用/热门币比较宽种子与精简策略的候选和最大池，须使用快照模式；`estimateGas` 测批次 Gas，`quote` 比较完整路线，不创建资金夹具。`compareLegacy` 仅用于请求本身模板的旧合约对照，不与动态目录混用 |
 | 大目录与已知 V4 池诊断 | 同一前端联调入口，`mode: "directory-audit"`、`directory:true`；读取完整目录并批量读取状态。`quote:true` 默认报价正深度、已配置 Hook 数据的前三个直接池；`auditEachPool:true` 改为最多 32 个直接池逐池 EI/EO 对照，失败状态保留在报告中。`auditHookData` 可显式提供小写 Hook 地址到 bytes 的测试映射，报告区分产品配置与本次测试数据；它只用于只读诊断，不修改产品发现、绑定或链上状态。诊断完成不等于全部池可报价，也不证明完整路线最优 |
 | V4 模板维护 | 同一前端联调入口，矩阵 `mode:"template-audit"`，`tokens/inputs` 各放一个合法不同端点即可。工具读取当前 Profile 全部常用/热门币及包装币，在宽种子范围内有界扫描，输出 `matched` 和 `proposedTemplateConfig`；读取失败不生成成功结果。`compareTemplates:true` 校验当前配置覆盖全部命中池。审核结果后更新 `v4-scoped-templates.json`（含内容 revision），再跑候选/最大池对照；工具不自动修改产品配置，不代表种子外池的穷尽发现 |
-| 前端 ABI 与部署映射生成 | [generate-frontend.mjs](../../../ca/swap/robinhood/scripts/generate-frontend.mjs)；先验证编译哈希，正常模式要求已完成且同源码的新版清单。`--abi-only` 只更新 ABI/revision，不修改地址；运行时禁止 ABI 与旧部署混用 |
+| 前端 ABI 与部署映射生成 | [generate-frontend.mjs](../../../ca/swap/robinhood/scripts/generate-frontend.mjs)；先验证编译哈希。普通模式生成核心 ABI，`--abi-only` 不改地址；`--markets-only` 生成市场 ABI，加 `--enable-markets` 从已核验市场清单启用地址。新增共享源文件不自动更新核心 ABI/revision，复用核心按创建代码与 runtime 核验 |
 | 批量验证 CLI | [validate-robinhood-v4.mjs](../../../scripts/validate-robinhood-v4.mjs) |
 | Robinhood 地址、ABI、RPC 与模拟 | [robinhood-v4-validation.mjs](../../../scripts/lib/robinhood-v4-validation.mjs) |
 | 分层对照算法 | [robinhood-v4-layered-comparison.mjs](../../../scripts/lib/robinhood-v4-layered-comparison.mjs) |
@@ -70,7 +70,7 @@ node --test scripts/validate-robinhood-v4.test.mjs
 
 ## 验收方法
 
-核心合约部署前完成编译、本地测试与资金边界审查；经授权部署目标链后，针对实际地址进行 `eth_call`、`eth_estimateGas`、金额核对及前端本地验收，再开放前端交易。真实资产成交按用户另行授权执行。市场辅助合约按[内盘与统一市价计划](launchpad-plan.md#7-执行顺序与部署条件)单独验收，独立测税合约延后；不把这些待实现能力记为既有核心部署的已验收项。
+核心合约部署前完成编译、本地测试与资金边界审查；经授权部署目标链后，针对实际地址进行 `eth_call`、`eth_estimateGas`、金额核对及前端本地验收，再开放前端交易。真实资产成交按用户另行授权执行。[发行平台验证](#发行平台验证)独立记录新增辅助合约/曲线适配器，独立测税合约延后；已有部署不自动证明未来改版通过。
 
 本轮真实协议验收仅含 Uniswap V2/V3/V4 及其混合路线，含税币与自定义 Hook。下表内盘项用于测试适配器验证共用接口；真实内盘、其他平台及跨平台组合随后续适配器验收，不要求本轮先实现它们。完整 EI/EO、资金隔离及退款检查不缩减。
 
@@ -104,7 +104,7 @@ node --test scripts/validate-robinhood-v4.test.mjs
 | EO 动态税 | 固定路线、净目标及费用口径比较报价需求与实际输入净支出（同块仅用于诊断控制变量）；覆盖输出达标但输入成本增加、零额外成本、已含费用不重计、部分取款/输入退款/中间币退款、同币首尾与原生输入。累计扣款、净支出及逐币退款分别核对；成本差异不能标成固定买卖税或因输出达标而归零。余额/授权不足、预算不足、Hook 回滚保留失败原因，不放宽预算或以 EI 成功代替 |
 | 动态税迁移兼容 | 同一前端版本覆盖新 Robinhood、未迁移 RouteFi 链及旧 BSC Unified；分别验证真实 EO、原 EI/EO 保护和 EO 转 EI 诊断。切链、切部署及方向后不串用证据，迟到结果不回写；新分支失败不进入旧分支。全 EVM 迁移后核对注册/引用再清理旧动态税代码，清理后新链回归通过，历史授权与交易跟踪仍可使用 |
 | 钱包展示 | Swap 各段/费用/退款共用交易哈希，单独授权另计；按 Robinhood 上实际钱包版本检查交易列表与代币明细、真实收付地址。多条转账明细不计为多笔 Swap，不以隐藏明细为由增加资金中转 |
-| 市场辅助合约（待实现） | PoolClassifier 与 MarketLens 分离轻量识别/详情；TokenPriceLens 同批覆盖普通 V2/V3/V4、曲线、已毕业及原生/包装币，来源/精度/美元换算正确，已有引用不重复全探测，未知不当有效零 |
+| 市场辅助合约 | PoolClassifier 与 MarketLens 分离轻量识别/详情；TokenPriceLens 同批覆盖普通 V2/V3/V4、曲线、已毕业及原生/包装币，来源/精度/美元换算正确，已有引用不重复全探测，未知不当有效零 |
 | 独立测税合约（后续阶段） | 模拟真实新执行链，扣减结果含金额/方向/身份有效范围，不重复计税 |
 
 本轮验收必须经过候选→路径/固定预估→新主入口→Uniswap 适配器，覆盖直连、多跳、V2/V3/V4 混合、收费/免收路线及不同金额。EI/EO、买/卖分别验证，不因一方向失败跳过其他方向；身份/余额/授权覆盖须说明，不能覆盖池或 Hook 逻辑制造成功。后续平台在同一链路补充真实内盘及跨平台样例。
@@ -117,6 +117,29 @@ node --test scripts/validate-robinhood-v4.test.mjs
 报告记录快照、实际入口/池/分段、金额/费用/退款、失败及覆盖范围，区分完整枚举和预算截断；失败 Gas 不计零。旧测试和官方 Router 样本均不构成新合约验收证据。
 
 钱包展示参考：[MetaMask 内部交易说明](https://support.metamask.io/more-web3/learn/internal-transactions/)、[TokenPocket 交易记录规范](https://help.tokenpocket.pro/developer-en/network/add-chain/addchain-multifunction)。文档描述不能替代指定钱包版本与链的实际展示验收，当前尚未完成该项。
+## 发行平台验证
+
+[markets v1](../../../ca/swap/robinhood/deployments/robinhood-markets-v1.json) 九合约已核对实际回执、runtime、构造依赖及主入口绑定。核心 v7 七合约复用原地址。当前真实协议验证使用正式已部署辅助合约/曲线适配器，不以 LaunchpadProbe 的可行性结果代替生产实现。
+
+- 用户样本由 [launchpad-samples.json](../../../ca/swap/robinhood/test/launchpad-samples.json) 维护；批量分类、详情与价格和独立价格公式对照。Pools Instant 的分类 NotMatched 是无链上登记 getter 的结果，价格仍按普通 V4，品牌另核对官方发行事件/成功回执。
+- 正式曲线覆盖 Pons/Flap/Tax 的买卖 EI/EO、6/18 位募集币、官方整数取整、部分成交及退款；真实普通 V3→曲线、曲线→V3、双曲线与税币原生先买后卖均执行模拟。零储备 Tax 的独立卖出不可凭空成功，使用同笔买入后卖出核验。
+- 本地 EVM 回归覆盖来源冲突/畸形 getter/耗尽子调用预算、价格精度及极端 tick、仅主入口执行、旧余额隔离、退款税、精确授权清理、重入、EO 最小输入和官方舍入样本。前端覆盖选币分类、固定边、缓存/迟到隔离、接收策略及详情单位。
+- 真实前端场景覆盖 Pons V1/V2、Flap/Tax、Long、Bankr、Instant、普通募集币桥接及双曲线：选币→分类→候选/完整路线报价→EI/EO 动态税→发行详情→统一市价。使用部署地址和真实协议状态，仅覆盖模拟付款人的余额/授权；未广播测试 Swap，生产站点与钱包展示另验。
+- 关键接口边界：V2/V3 Reader 的市场以地址标识，前端固定 V3 边必须补齐币对与经地址核对的 fee；不能直接拿空 V4 PoolKey 建图。Flap 买入/卖出整数费用顺序不同，EO 必须分别对照官方 EI。
+
+正式工具（固定区块只用于诊断；产品使用 latest）：
+
+```powershell
+node --test ca/swap/robinhood/test/market-helpers.test.mjs ca/swap/robinhood/test/curve-adapters.test.mjs
+node ca/swap/robinhood/scripts/validate-launchpads.mjs .tmp/launchpad-validation/deployed-helpers.json --prices --helpers --deployed
+node ca/swap/robinhood/scripts/validate-launchpad-curves.mjs .tmp/launchpad-validation/deployed-helpers.json .tmp/launchpad-validation/deployed-curves-matrix.json --production --matrix --deployed
+node ca/swap/robinhood/scripts/validate-launchpads.mjs .tmp/launchpad-validation/instant-evidence.json --instant-only
+node node_modules/vitest/vitest.mjs run --config ca/swap/robinhood/test/vitest.chain.config.ts ca/swap/robinhood/test/launchpad-frontend.test.ts
+node ca/swap/robinhood/scripts/deploy.mjs --markets-only --verify
+```
+
+`validate-launchpads.mjs --samples=<JSON路径>` 可替换样本；`--prices` 为独立市价对照，`--helpers` 验证正式 Helper，`--deployed` 禁止代码覆盖。曲线脚本不加 `--production` 仍为早期可行性夹具，不能当作部署验收。报告记录调用区块、覆盖条件、报价/实收/退款/错误及 Gas；多币批量性能不等于任意规模承诺。
+
 ## 结果分类
 
 | 结果 | 记录要求 |
@@ -134,9 +157,9 @@ node --test scripts/validate-robinhood-v4.test.mjs
 
 | 已观察情况 | 实现约束 |
 | --- | --- |
-| PONS、ROBINPEPE 完整组合或小批次报价超预算 | 两跳或固定批量不能保证 Gas 安全；总报价资源机制仍暂缓 |
+| PONS、ROBINPEPE 完整组合或小批次报价超预算 | 两跳或固定批量不能保证 Gas 安全；当前使用前端预筛和有界批量，单个复杂 Hook 仍需如实记录失败 |
 | 空回退提高预算后变为 `UnexpectedRevertBytes(NotEnoughLiquidity(poolId))` | 空回退不能直接判定 OOG；该错误表示本次数量未足额处理，不是池永久无效 |
-| 零活跃流动性的池出现成功报价 | 不按活跃 liquidity 硬删候选 |
+| 零活跃流动性的池可能跨空区间成功报价 | 当前性能规则过滤普通零深度池，仅固定边界保留；这是一项明确的覆盖取舍，不代表池永久无效 |
 | 买卖赢家及直连/中转选择不同 | 按本次金额、方向和模式选路，不绑定唯一池 |
 | 外部索引漏收已有池 | 保留模板探测；维护时可用 Initialize 日志补齐，完整 PoolKey 优先只补其实际币对 |
 | Muse402 复用 SCROOGE Hook 成功 | 通用模板与编码可复用；仍需检查调用者和 hookData 条件 |

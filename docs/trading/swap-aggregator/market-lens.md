@@ -1,6 +1,6 @@
-# 市场辅助合约跨链契约设计
+# 市场辅助合约跨链契约
 
-状态：待实现。采用 MarketLens、PoolClassifier、TokenPriceLens 三个独立合约，适用于新聚合模式后续支持的全部 EVM 链；Robinhood 是首个接入，协议取值和样本依据见 [Robinhood 内盘计划](launchpad-plan.md)。前端使用已实现的[公共详情与税率接口](../evm-trade-mode-contract.md#发行详情与税率接口)，不因本设计自动切换其他链引擎。
+MarketLens、PoolClassifier、TokenPriceLens 及四 Reader 已实现并部署到 Robinhood，公开地址见 [markets v1](../../../ca/swap/robinhood/deployments/robinhood-markets-v1.json)，实际平台见 [发行平台接入](launchpads.md)。共享源码位于 `ca/swap/shared/market-lens/`，前端使用[公共详情与税率接口](../evm-trade-mode-contract.md#发行详情与税率接口)；其他链尚未部署或切换引擎。
 
 ## 合约职责
 
@@ -43,11 +43,11 @@ function getTokenPrices(PriceRequest[] requests, PriceSources sources)
     external view returns (PriceResult[] results);
 ```
 
-`MarketSource` 包含 Reader 地址/版本、来源地址及版本化配置；`sourceIndex` 只定位本次数组，不充当永久平台 ID。`MarketRef` 保存所在链、已核验来源/Reader、来源配置修订、token、市场身份及有效提示，刷新不再遍历全部来源；失效引用返回明确状态，由模式正常重识别。提示不是身份证明，不接受用户任意拼接 calldata。
+上例名称对应 `MarketTypes.sol` 的 Source/Request/Ref 等结构。Source 包含 Reader 地址/版本、registry 及版本化配置；Ref 保存链、token、完整 Source/sourceRevision、marketId、stage/protocol/market。refreshMarkets 不再遍历全部来源，会返回当前核验后的阶段/市场。Request.hints 保留扩展接口，当前 Reader 不依赖 positionId；提示不是身份证明，不接受任意 calldata。
 
 `Classification` 包含 token、readStatus/validFields、platformId、launchStage/rawStatus、executionProtocol、quoteToken、MarketRef 和 diagnostics。内盘阶段与使用曲线分别表达：Pons V1 的 Raising 仍执行 V3，Long/Bankr 的 Live 不能伪造为已毕业。若提供 isInternal，必须带有效性；Unknown/ReadFailed 不返回有效 false，不以单一布尔决定交易适配器。NotMatched 只表示本次支持来源未匹配，普通池可通过自身身份核验。
 
-Swap 主流程在选币完成时调用 PoolClassifier，再由新模式映射普通/内盘选择并完成必要初始化；不等待金额、详情展开或 TokenPriceLens 顺带识别。具体状态顺序及现有 BSC 参考入口见 [选币与模式切换](launchpad-plan.md#选币即识别识别后切换模式)。分类决定模式/执行上下文，MarketLens/TokenPriceLens 后续读取不各自改写前端模式。
+Swap 主流程在选币完成时调用 PoolClassifier，再由新模式映射普通/内盘选择；不等待金额、详情展开或 TokenPriceLens 顺带识别。具体状态顺序见 [选币与模式切换](launchpads.md#选币与模式切换)。详情刷新同步更新市场缓存，报价准备读取最新身份，不由公共 UI 解析阶段。
 
 MarketLens 的 Reader 调度接口分别提供轻量来源识别和原币价格观察，供上述两个辅助入口调用；不回调 PoolClassifier/TokenPriceLens，避免依赖环。PoolClassifier 不调用完整 inspectTokens 再丢弃大部分字段。已有 MarketRef 由详情和价格复用，并核对来源、币对与当前阶段；过期引用不能强行沿旧曲线定价。
 
@@ -57,10 +57,10 @@ MarketLens 的 Reader 调度接口分别提供轻量来源识别和原币价格�
 
 | 字段组 | 统一内容 |
 | --- | --- |
-| 身份 | `token/platformId/protocolVersion/marketId/registry/market`，以及身份有效性；marketId 包含链和来源 |
+| 身份 | `token/platformId/marketRef`，Ref 的 source 含版本与 registry；marketId 包含链和来源 |
 | 阶段 | `launchStage = NotLaunchpad / Raising / Transition / Graduated / Live / Unknown`、`rawStatus`，与执行协议分开。NotLaunchpad 仅表示未匹配本次支持的来源，不能证明全市场不存在发行记录 |
-| 交易市场与能力 | `executionProtocol = V2 / V3 / V4 / Curve`、`quoteToken/pool/manager/PoolKey/poolId`、`canBuy/canSell` 及 EI/EO 能力；V4 pool=0，不把 Manager 当池地址。适配器由前端部署映射，EI/EO 能力结合适配器版本确定 |
-| 详情 | `raisedAmount/targetRaisedAmount/availableAmount/availableToken/progressBps/progressBasis/launchTime`；金额对应资产最小单位，progressBps 为 0–10000。目标减募集额是剩余募集币，不能当作剩余待售代币 |
+| 交易市场与能力 | `executionProtocol = None / V2 / V3 / V4 / Curve`、quoteToken、Pool、canBuy/canSell/supportsRecipient；Pool 包含 factory/pool/manager/stateView/key。V4 pool=0，PoolId 本地计算；V2/V3 以实际池地址标识，图币对和 V3 fee 由模式补齐。EI/EO 能力由适配器版本确定 |
+| 详情 | `raisedAmount/targetRaisedAmount/availableAmount/availableToken/progressBps/progressBasis`；金额对应资产最小单位，progressBps 为 0–10000。目标减募集额是剩余募集币，不能当作剩余待售代币 |
 | 费用 | `buyTaxBps/sellTaxBps/transferTaxBps/protocolFeeBps/creatorFeeBps` 分别保存；保留基数、精度、已含费与有效性，未知不补零。动态 Hook 费不伪装成固定代币税 |
 | 账户字段 | 可选 quota/方向限制/capabilityRevision；account=0 时无效，公共详情缓存不能混入特定账户的额度 |
 
@@ -70,7 +70,7 @@ ABI 主结构与固定枚举按版本维护；新增可选字段用明确的有�
 
 所有代币统一调用 TokenPriceLens.getTokenPrices，允许一批混合普通币、曲线币、已毕业币、原生币和包装币。前端不传入必填的内盘/普通 kind，也不按该类型选择方法或解码器。
 
-`PriceRequest` 包含 token、可选分类快照/MarketRef、已准备的普通池身份/价格路径提示；缺少发行 MarketRef 不会被判定为非法普通币。分类快照携带链、token、部署/来源修订及明确状态，既可复用命中也可复用 NotMatched，未知/失败不得冒充成功快照；它是来源提示，不替代实际池/曲线身份和价格状态核验。`PriceSources` 包含项目配置的来源数组、Oracle、锚定池、协议及配置版本；Reader 和 Helper 依赖来自已核验部署，不接受任意调用 calldata。前端按链统一装配，合约内部解析来源。`PriceResult` 同序返回 token、status/source、quoteToken、原币价及美元价的 mantissa/exponent10、各价格有效性、实际路径与诊断；未知不补零。
+`PriceRequest` 包含 token、Snapshot、Pool[] path。Snapshot 包含 provided/chainId/lens/sourcesRevision/Classification，可复用 Matched 或 NotMatched；未知/失败不冒充成功。它不替代实际池/曲线状态核验。`PriceSources` 包含 markets、wrappedNative/nativeDecimals、Oracle anchors 及 anchorsPath。`PriceResult` 同序返回 token/status/quoteToken、quotePrice/usdPrice 的 mantissa/exponent10、quoteValid/usdValid、poolIds/diagnostics；未知不补零。状态枚举为 Unavailable、Ready、NoPriceSource、ReadFailed、StageChanged、NoUsdAnchor。
 
 | 市场 | 合约内部的价格来源 |
 | --- | --- |
@@ -93,10 +93,10 @@ Oracle 时效、round、正值与精度按来源校验；缺池/缺锚价、读�
 识别分两种证据处理：
 
 - 部署存在可信登记 getter 或足够的持仓/来源状态时，Reader 在链上核验后返回有效 platformId。仅池形状、NFT 当前 owner 或外部传入 positionId 不能单独证明官方发行。
-- 没有 token→发行记录 getter 时，模式的来源解析器按已配置官方策略地址及 token 主题读取发行日志，取得实际 PoolKey，并绑定该版本 Manager；来源配置保存部署起始块。复用已有发行交易/缓存证据；首次查询按 RPC 支持的区间有界读取和续查，不能在每次金额报价前扫描历史或承诺恒定一次请求。不新增强制后端依赖，不由 Lens 读取历史日志，也不把日志提示冒充 Lens 已链上验证的身份。
+- 当前没有 token→发行记录 getter，模式按已配置官方策略地址、token/PoolId 主题读取日志并绑定该版本 Manager。来源的 fromBlock=0 是保守搜索下界，不冒充已核验部署块；每次后台刷新最多两页、每页最多千万块，保留游标，等待至少 12 块确认并核对成功回执。复用证据/在途请求，30 秒内不重探；标签不阻塞报价。正缓存保留 blockHash 并在后续刷新核对重组，不新增后端依赖，不由 Lens 读取日志。
 
 日志证据在模式侧核对发出地址、token、PoolKey、链及确认状态，缓存保留交易/blockHash；撤销或身份冲突时失效标签。候选读取与 TokenPriceLens 分别核验实际池和价格状态；日志身份不冒充 PoolClassifier 已链上证实。识别未完成或无可靠证据时先显示 `Uniswap V4`，已核验交易不等待品牌标识。
 
 模式把确认的 `(chainId, manager, poolId)` 映射为现有路线字段 `protocolLabel = Pools Instant（Uniswap V4）`，路线摘要同步采用。执行类型仍是 V4，适配器、费用、Hook、报价和 calldata 不变；不把发行身份扩散到同 token 的其他池。池身份来源中 Manager 必须取该段真实适配器配置，不能只按 poolId 跨 Manager 匹配。公共 UI 不新增平台判断或展示行。
 
-当前尚未完成用户四个样本逐一对应官方发行日志的核验；该项是标签启用的验证条件，不写成已完成的全量识别。
+用户提供的四个样本均已对应官方发行日志和成功回执；正式入口为 `validate-launchpads.mjs --instant-only`。这不是全市场索引：未命中、RPC 失败或历史续查未完成时保留普通 V4 标签。

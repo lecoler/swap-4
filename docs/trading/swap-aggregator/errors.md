@@ -63,10 +63,16 @@
 | `UnsupportedMode(uint8 mode)` | 已知本段池/Hook/协议组合不能完成请求的 EI/EO；单跳支持不代表该多跳段支持，临时失败不直接判永久不支持 | 当前组合不支持该模式 |
 | `UnsupportedAsset(address token)` | 适配器已明确不能正确处理该资产行为，例如未支持的余额重基机制；不能据此一律拒绝税币 | 当前适配器不支持该资产 |
 | `QuoteUnavailable(address tokenIn,address tokenOut,uint8 mode)` | 自有段报价无法得出有效结果且无更具体底层错误，币种为该段端点；长度一同样适用，不以零数量冒充成功 | 本次数量无法报价 |
-| `TransferAmountMismatch(address adapter,bytes32 segmentId,uint8 boundary,uint256 hop,address token,uint256 sent,uint256 received)` | V2/V3 EO 实际转账扣减超过本段上下文；边界 0 为 V2 入金、1 为池输出、2 为 V3 首池付款。段标识为 `keccak256(abi.encode(tokens,hopData))`。返回原始实测量并整笔回滚，不增加测税转账 | 动态税据此刷新同一路线，仍需完整 EO 模拟成功 |
+| `TransferAmountMismatch(address adapter,bytes32 segmentId,uint8 boundary,uint256 hop,address token,uint256 sent,uint256 received)` | EO 实际扣减超过上下文；V2/V3 边界 0 为 V2 入金、1 为池输出、2 为 V3 首池付款；曲线只报告 0 入金或 1 额外交付扣减，hop=0。段标识为 `keccak256(abi.encode(tokens,hopData))`。返回原始实测量并整笔回滚，不增加测税转账 | 动态税刷新同一路线，仍需完整 EO 模拟成功 |
 | `InvalidReturnData(address target,bytes4 selector)` | 外部调用报告成功，但返回数据不满足该方法必需 ABI；无返回值 ERC20 的兼容转账不适用此条 | 合约返回格式不匹配 |
 
 `InvalidAdapterData` 仅覆盖主动检查；编译器解码/越界回退按原始数据处理。hookData 是否允许为空由 Hook 决定。
+
+## 市场识别、详情与市价
+
+三辅助入口返回逐项状态，不把部分读取失败当作整批交易失败。`ReadStatus` 为 NotMatched/Matched/ReadFailed/Conflict/Unsupported；validFields 指定哪些数据有效，未知不补零。Reader 的 `ReadFailed(address,bytes4)`、`InvalidMarket()` 和异常 ABI 由 MarketLens 隔离为状态，保留 diagnostics。PriceStatus 与价格有效位见 [辅助契约](market-lens.md#价格与独立失败)。
+
+前端的 MARKET_SELECTION_REQUIRED/市场来源缺失阻止报价准备；MARKET_V3_FEE_UNCONFIGURED 表示配置中没有能计算得到已识别池地址的 fee，不能退回默认费率。Flap payer 接收能力由模式和最终载荷处理，不改变主入口开放 recipient 的接口。平台迁移或报价失败保留官方回退，不能通过反复重探身份掩盖错误。
 
 ## 外部错误与非合约失败
 

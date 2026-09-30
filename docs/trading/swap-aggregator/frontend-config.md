@@ -36,11 +36,11 @@ src/ecosystems/evm/domains/swap-aggregator/
 - 概览隐藏独立 ETH/WETH 转换，中间节点显示 WETH；高级详情显示逐跳池地址/PoolId、协议 fee、Hook 和 tickSpacing，不展示平台手续费金额；实际收费、报价及执行数据不改写。
 - 路线结构持久缓存后按当前金额重报价，当前会话继续复用公共展示汇率缓存；不读取旧引擎的种子汇率。公共 `QuoteResult` 金额使用最小单位字符串；EO 以最大支付为展示基础，额外输入成本用于自动保护，沿用既有滑点和金额限制行。显示策略与公共 UI 边界统一遵循 [模式契约](../evm-trade-mode-contract.md#公共展示与状态)。
 - 配置独立不等于共用代码自动无影响：动态税类型、证据、保护和缓存的升级保留旧兼容分支，回归 BSC Unified 与未迁移 RouteFi；不改旧链的 target/spender、ABI 或默认协议参数。
-- 后续平台随适配器验收增加来源和映射，后续链新增同级链目录；不提前给本轮配置加入尚未部署的内盘适配器。
+- 内盘部署独立映射在 `deployments/robinhood-markets.ts`，两曲线适配器合入当前部署能力；来源/锚点在 `config/robinhood/markets.ts`。后续链新增同级配置，不改其他链引擎。
 
-## 内盘选币能力（待接入）
+## 内盘选币能力
 
-按 [选币与模式切换](launchpad-plan.md#选币即识别识别后切换模式)接入，不能只填辅助合约地址。Robinhood 当前 `core.capabilities.poolDetection=false`，selection loader 使用无识别实现；新部署核验后切到聚合模式的 selection capability，选币完成即批量分类，结果驱动 `swap-aggregator` / `swap-aggregator-internal` 及必要初始化。报价源、缓存、EI/EO、接收能力随模式上下文接入，公共 UI 不解析平台。
+按 [选币与模式切换](launchpads.md#选币与模式切换)接入。已核验市场部署存在时，Robinhood 开启 poolDetection 并加载新模式 selection，failurePolicy=block；选币完成即批量分类，结果驱动 `swap-aggregator` / `swap-aggregator-internal`、executionReady 与 recipientPolicy。报价源、缓存、EI/EO、接收能力消费同一上下文，公共 UI 不解析平台。tokenPrices loader 独立注册，缺市场部署时不启用新辅助能力。
 
 三辅助入口共用分类结果/来源配置：MarketLens 读取详情，TokenPriceLens 统一价格；金额变化不重复分类，不新增金额前置请求。其他链保持各自 selection 与初始化流程。
 
@@ -77,7 +77,7 @@ src/ecosystems/evm/domains/swap-aggregator/
 
 平台执行依赖如 V2 Router、V3 SwapRouter/Quoter、V4 Universal Router/Permit2 一并作为开发资料收集；适配器按实际部署绑定和验证，候选请求不重复携带无关的执行地址。
 
-内盘平台资料随后续适配器准备：协议/版本、市场或管理合约、募集币读取方式、买卖 ABI 及协议参数。前端检测后生成首/末内盘描述，不要求独立池地址，也不把迁移状态写成永久配置；这些资料不阻塞本轮 Uniswap 开发。
+内盘协议/版本、市场或管理合约、募集币读取与买卖数据见 [发行平台契约](launchpads.md)。前端识别后生成首/末内盘描述，不要求独立池地址，不把迁移状态写成永久配置。
 
 ## V4 模板与 hookData
 
