@@ -20,9 +20,13 @@
 Native Wrap 是具体操作能力，沿各生态现有专用入口执行，不归属某个聚合引擎；
 [流动性](../liquidity/README.md) 是另一项功能，Swap 引擎迁移不自动意味着替换 V2/V3 Liquidity。
 
+## 公共发行详情
+
+[公共数据契约](evm-trade-mode-contract.md#发行详情与税率接口) 已提供多链 Provider、详情控制器、独立税率策略及 BSC 映射。新聚合 [市场辅助合约契约](swap-aggregator/market-lens.md) 分离 Reader/详情调度、批量识别与普通币/内盘统一市价，生产合约及 Robinhood 接入仍待实现；不移除现役链交易模式。
+
 ## 新聚合 Swap
 
-[架构与接口](swap-aggregator/README.md) 固定 Robinhood 四个核心合约及 Uniswap V2/V3/V4 三适配器、完整 EI/EO。其他平台适配器及两个辅助合约待本轮稳定后实施，当前验证边界见 [验证约定](swap-aggregator/validation.md)。
+[架构与接口](swap-aggregator/README.md) 固定 Robinhood 四个核心合约及 Uniswap V2/V3/V4 三适配器、完整 EI/EO。内盘与市场辅助合约按下方计划实施，独立测税合约仍延后，当前验证边界见 [验证约定](swap-aggregator/validation.md)。
 [内盘接入计划](swap-aggregator/launchpad-plan.md) 记录发行平台真实市场核验、两种曲线适配器、统一详情 ABI 及 BSC 流程复用；当前为计划和只读验证，未启用新内盘交易。
 [样本验证约定](swap-aggregator/validation.md) 定义候选、EI/EO 路径选择、固定路线数量预估及交易验证，辅助合约单列后续验收。
 [错误规范](swap-aggregator/errors.md) 是新主入口与适配器的错误签名、回退透传及前端分类事实源。

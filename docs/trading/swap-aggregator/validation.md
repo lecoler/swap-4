@@ -8,9 +8,9 @@
 
 - 当前 [v7 清单](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v7.json) 仅替换 CandidatePools，新增价格/储备快照；其余六合约创建字节码、线上 runtime 与回执核验后复用。路径合约继续使用 v6 完整路线 EI/EO 批量入口，负责费用、分段、数量及批内比较。
 - USDG/TSM 的 V3 0.05% 池曾因深度小于 1% 池，在报价前被最大池规则排除；按金额预筛选修复小额漏选。不能以低费率或直连规则硬指定赢家。V4 Hook 的 EO 对照同时证明近似模型会误排原路线，因此预算内独立保留原路线，与模型候选一起真实报价。
-- 当前前端统一批量读深度，复用已部署合约。目录使用 schema 4 的真实 `tokens` 数组及去重 `pools` 列表，常用/热门币在所有后端请求中排除。单币、批量、分页快照、缓存完整性、取消与异常响应由目录单测覆盖；真实链验收复用下方前端联调入口，HTTP 请求与链上候选/报价分别记录。
+- 当前前端统一批量读深度，复用已部署合约。目录使用 schema 4 的真实 `tokens` 数组及去重 `pools` 列表，仅常用币在后端请求中排除；热门币同样查询，分页默认 1000 条。单币、批量、分页快照、缓存完整性、取消与异常响应由目录单测覆盖；真实链验收复用下方前端联调入口，HTTP 请求与链上候选/报价分别记录。
 - 常用/热门币特殊模板按币对限制，宽种子探测命中的已初始化池（含当前零深度）保留；全部热门币的 ETH/USDG 四跳候选及每币对最大池与宽模板同快照对照一致。精简减少无效池探测，不以删掉有效路线减少报价批次；维护工具输出见下方。
-- 常用/热门币目录曾引入大量配对币并发生分页中断，现改用内置模板，且不整体注入热门币。普通币首轮只读端点目录；回归覆盖成功不扩查、无报价后仅扩查一次、端点 HTTP 缓存复用、特殊 V4 桥接、EI/EO、取消与迟到隔离，以及 RPC 异常/未完成不扩查。普通币仍可能有大目录；跨批四跳及排除币连接的本地回归不代表所有大集合真实端到端验收。目录错误与链上 OOG 分别记录；规则见 [目录接入](frontend-config.md#后端目录与统一候选发现)。
+- 常用/热门币目录曾引入大量配对币并发生分页中断。当前仅常用币跳过目录，其他端点首轮只读自身目录，不整体注入热门币；V4 预筛和后续发现均过滤 `L=0`，仅固定首末腿豁免。回归覆盖成功不扩查、无报价后仅扩查一次、端点 HTTP 缓存复用、特殊 V4 桥接、EI/EO、取消与迟到隔离，以及 RPC 异常/未完成不扩查。跨批四跳及排除币连接的本地回归不代表所有大集合真实端到端验收。目录错误与链上 OOG 分别记录；规则见 [目录接入](frontend-config.md#后端目录与统一候选发现)。
 - 正常请求计数按 [前端请求次数](README.md#前端请求次数) 验收；动态税不再无条件先重报，滑点单独更新不发 RPC。税币首次 EO 未知转账扣减需要「模拟失败→修正固定重报→EO 复测」三次调用，修正报价被正常刷新接管后恢复单次模拟；保留此执行验证，不用固定四次掩盖额外请求。
 - 历史全量 44 热门中间币的候选分批可完成，但 AI 四跳链上枚举仍出现 5000 万 Gas OOG。当前从链上移除主流程枚举并约束报价批次；单条复杂 Hook 报价依然可能用尽预算，必须按未完成状态处理，不能把某组样本通过等同所有配置永不超限。
 - 正确性依据：前端与独立穷举图做 1～5 跳/包装转换对照，覆盖跨批拼接、固定首末腿、内盘衔接、失败及取消；V2/V3 CREATE2 与本链 Factory getter 核对；五热门币范围内 META/AI/`0x5125…b590` 的 ETH/USDG 同快照候选身份、深度、状态与原合约一致。合约回归覆盖重复输入顺序、空数组、缺失/零深度、恶意 getter 耗尽预算及畸形返回。
@@ -43,9 +43,9 @@
 | 新合约对真实协议只读验证 | [validate-chain.mjs](../../../ca/swap/robinhood/scripts/validate-chain.mjs)；样本 `v2 v2-tax v3 v4 v4-hook v4-nvda`，固定混合样本 `v2-v4-hook v3-v4-hook v2-v4-dynamic v3-v4-dynamic`。`--deployed` 使用部署清单且不覆盖合约代码/状态；`--both-directions` 买卖 EI/EO；`--configured-hooks` 使用前端模板；`--out .tmp/<报告名>.json` 保留证据。运行前校验编译输入哈希 |
 | 部署与回读 | [deploy.mjs](../../../ca/swap/robinhood/scripts/deploy.mjs)；当前使用 `--candidate-only`，以 v6 为复用基础、v7 为结果，先核验其余六合约创建字节码/线上代码/回执，在本地 VM 构造新候选合约并比对部署 runtime、快照接口。默认仅生成公开预览，`--execute --preview-hash <hash>` 执行已授权部署；`--verify --candidate-only` 不加载签名器。程序可用 `node --env-file=ca/robinhood/.env` 加载已有 PRIVATE_KEY，禁止展示配置内容。逐笔先保存交易哈希再广播；未确认交易先查明状态，不盲目重发 |
 | 前端真实链联调 | `node node_modules/vitest/vitest.mjs run --config ca/swap/robinhood/test/vitest.chain.config.ts`；设置非敏感开关 `SWAP_VALIDATE_DEPLOYED=1` 使用实际地址，否则使用候选合约覆盖。`SWAP_VALIDATE_MATRIX_INPUT` 可指定上述矩阵的 tokens/inputs，`SWAP_VALIDATE_MATRIX_OUTPUT` 指定报告；运行真实前端配置、报价、缓存、动态税和最终载荷。`amountRefresh:true` 追加 EI/EO 金额变更，核对第一个固定报价发布后再执行正常路径刷新并记录请求顺序。默认每个场景固定快照诊断；`SWAP_VALIDATE_LIVE=1` 按实际 latest 跨调用验证，不签名或广播 |
-| 前端分批候选与路线实测 | 复用前端真实链联调入口；矩阵设 `mode: "candidate-batches"`、`tokens/inputs/maxHops/intermediates`。`directory:true` 启用真实后端及产品统一深度策略，报告 HTTP、候选方法/耗时/Gas 与 EI/EO 批次；可选 `directoryPageSize: 1..500` 用于验证分页取全，默认沿用产品配置。`compareTemplates:true` 对常用/热门币比较宽种子与精简策略的候选和最大池，须使用快照模式；`estimateGas` 测批次 Gas，`quote` 比较完整路线，不创建资金夹具。`compareLegacy` 仅用于请求本身模板的旧合约对照，不与动态目录混用 |
-| 大目录与已知 V4 池诊断 | 同一前端联调入口，`mode: "directory-audit"`、`directory:true`；读取 `tokens` 样本币的完整目录，按 Manager 每批最多 1024 PoolId 读取快照，记录分页、关联币、池状态与读取耗时。可用 `quote:true` 对样本与输入币的直接 V4 池中正深度、已配置 Hook 数据的前三池做 EI/EO 报价；这是隔离故障的诊断范围，不修改产品筛选或证明全路径最优 |
-| V4 模板维护 | 同一前端联调入口，矩阵 `mode:"template-audit"`，`tokens/inputs` 各放一个合法不同端点即可。工具读取当前 Profile 全部常用/热门币及包装币，在已配置 hookData 的宽种子范围内有界扫描，输出 `matched` 和 `proposedTemplateConfig`；读取失败不生成成功结果。`compareTemplates:true` 校验当前配置覆盖全部命中池。审核结果后更新 `v4-scoped-templates.json`（含内容 revision），再跑候选/最大池对照；工具不自动修改产品配置，不代表种子外池的穷尽发现 |
+| 前端分批候选与路线实测 | 复用前端真实链联调入口；矩阵设 `mode: "candidate-batches"`、`tokens/inputs/maxHops/intermediates`。`directory:true` 启用真实后端及产品统一深度策略，报告 HTTP、候选方法/各协议读取数量/耗时/Gas 与 EI/EO 批次；可选 `directoryPageSize: 1..1000` 用于验证分页取全，默认沿用产品配置。`compareTemplates:true` 对常用/热门币比较宽种子与精简策略的候选和最大池，须使用快照模式；`estimateGas` 测批次 Gas，`quote` 比较完整路线，不创建资金夹具。`compareLegacy` 仅用于请求本身模板的旧合约对照，不与动态目录混用 |
+| 大目录与已知 V4 池诊断 | 同一前端联调入口，`mode: "directory-audit"`、`directory:true`；读取完整目录并批量读取状态。`quote:true` 默认报价正深度、已配置 Hook 数据的前三个直接池；`auditEachPool:true` 改为最多 32 个直接池逐池 EI/EO 对照，失败状态保留在报告中。`auditHookData` 可显式提供小写 Hook 地址到 bytes 的测试映射，报告区分产品配置与本次测试数据；它只用于只读诊断，不修改产品发现、绑定或链上状态。诊断完成不等于全部池可报价，也不证明完整路线最优 |
+| V4 模板维护 | 同一前端联调入口，矩阵 `mode:"template-audit"`，`tokens/inputs` 各放一个合法不同端点即可。工具读取当前 Profile 全部常用/热门币及包装币，在宽种子范围内有界扫描，输出 `matched` 和 `proposedTemplateConfig`；读取失败不生成成功结果。`compareTemplates:true` 校验当前配置覆盖全部命中池。审核结果后更新 `v4-scoped-templates.json`（含内容 revision），再跑候选/最大池对照；工具不自动修改产品配置，不代表种子外池的穷尽发现 |
 | 前端 ABI 与部署映射生成 | [generate-frontend.mjs](../../../ca/swap/robinhood/scripts/generate-frontend.mjs)；先验证编译哈希，正常模式要求已完成且同源码的新版清单。`--abi-only` 只更新 ABI/revision，不修改地址；运行时禁止 ABI 与旧部署混用 |
 | 批量验证 CLI | [validate-robinhood-v4.mjs](../../../scripts/validate-robinhood-v4.mjs) |
 | Robinhood 地址、ABI、RPC 与模拟 | [robinhood-v4-validation.mjs](../../../scripts/lib/robinhood-v4-validation.mjs) |
@@ -70,7 +70,7 @@ node --test scripts/validate-robinhood-v4.test.mjs
 
 ## 验收方法
 
-核心合约部署前完成编译、本地测试与资金边界审查；经授权部署目标链后，针对实际地址进行 `eth_call`、`eth_estimateGas`、金额核对及前端本地验收，再开放前端交易。真实资产成交按用户另行授权执行。两个辅助合约待核心稳定后单独设计、实施和验收，不作为本轮核心部署前置条件。
+核心合约部署前完成编译、本地测试与资金边界审查；经授权部署目标链后，针对实际地址进行 `eth_call`、`eth_estimateGas`、金额核对及前端本地验收，再开放前端交易。真实资产成交按用户另行授权执行。市场辅助合约按[内盘与统一市价计划](launchpad-plan.md#7-执行顺序与部署条件)单独验收，独立测税合约延后；不把这些待实现能力记为既有核心部署的已验收项。
 
 本轮真实协议验收仅含 Uniswap V2/V3/V4 及其混合路线，含税币与自定义 Hook。下表内盘项用于测试适配器验证共用接口；真实内盘、其他平台及跨平台组合随后续适配器验收，不要求本轮先实现它们。完整 EI/EO、资金隔离及退款检查不缩减。
 
@@ -104,7 +104,8 @@ node --test scripts/validate-robinhood-v4.test.mjs
 | EO 动态税 | 固定路线、净目标及费用口径比较报价需求与实际输入净支出（同块仅用于诊断控制变量）；覆盖输出达标但输入成本增加、零额外成本、已含费用不重计、部分取款/输入退款/中间币退款、同币首尾与原生输入。累计扣款、净支出及逐币退款分别核对；成本差异不能标成固定买卖税或因输出达标而归零。余额/授权不足、预算不足、Hook 回滚保留失败原因，不放宽预算或以 EI 成功代替 |
 | 动态税迁移兼容 | 同一前端版本覆盖新 Robinhood、未迁移 RouteFi 链及旧 BSC Unified；分别验证真实 EO、原 EI/EO 保护和 EO 转 EI 诊断。切链、切部署及方向后不串用证据，迟到结果不回写；新分支失败不进入旧分支。全 EVM 迁移后核对注册/引用再清理旧动态税代码，清理后新链回归通过，历史授权与交易跟踪仍可使用 |
 | 钱包展示 | Swap 各段/费用/退款共用交易哈希，单独授权另计；按 Robinhood 上实际钱包版本检查交易列表与代币明细、真实收付地址。多条转账明细不计为多笔 Swap，不以隐藏明细为由增加资金中转 |
-| 两个辅助合约（后续阶段） | 内盘/市价独立查询，来源/精度/美元换算正确，未知不当有效零；模拟真实新执行链，扣减结果含金额/方向/身份有效范围，不重复计税 |
+| 市场辅助合约（待实现） | PoolClassifier 与 MarketLens 分离轻量识别/详情；TokenPriceLens 同批覆盖普通 V2/V3/V4、曲线、已毕业及原生/包装币，来源/精度/美元换算正确，已有引用不重复全探测，未知不当有效零 |
+| 独立测税合约（后续阶段） | 模拟真实新执行链，扣减结果含金额/方向/身份有效范围，不重复计税 |
 
 本轮验收必须经过候选→路径/固定预估→新主入口→Uniswap 适配器，覆盖直连、多跳、V2/V3/V4 混合、收费/免收路线及不同金额。EI/EO、买/卖分别验证，不因一方向失败跳过其他方向；身份/余额/授权覆盖须说明，不能覆盖池或 Hook 逻辑制造成功。后续平台在同一链路补充真实内盘及跨平台样例。
 

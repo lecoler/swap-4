@@ -1,51 +1,41 @@
 # Robinhood 内盘与发行平台接入计划
 
-状态：设计与本地只读验证；尚未实现、部署新的内盘适配器或市场详情辅助合约，前端尚未启用本计划。范围为用户提供的 26 个 Robinhood 样本及对应协议。沿用现有四跳、不拆本金、跨平台组合、完整 EI/EO、一次收费与原币退款规则。
+状态：可以开始开发，尚不能直接部署启用。公共详情/税率接口、普通 V2/V3/V4 交易及七个平台图标已具备；生产 MarketLens、PoolClassifier、TokenPriceLens、协议 Reader、两个曲线适配器和对应前端接入尚未实现。部署条件见第 7 节。
 
-## 1. 核验结论与实现划分
+范围：Pons V1/V2、Flap/Flap Tax、Long.xyz、Bankr、Pools Instant 的交易/详情接入，以及普通 V2/V3/V4、内盘、已毕业币、原生/包装币共用的独立市价。沿用完整 EI/EO、四跳、跨平台、不拆本金、主路线一次收费及原币退款。独立测税合约、其他链迁移不在本计划内；测税沿用新模式账户动态模拟。
 
-平台名称、发行阶段、交易协议分开保存。不能因为页面标为“内盘”就强制调用独立曲线，也不能因为进度达到 100% 就假定发生迁池。
+## 1. 实现划分
 
-| 平台 | 本次链上依据 | 交易实现 |
+| 市场 | 交易实现 | 识别与详情实现 |
 | --- | --- | --- |
-| Pons V1 | `token.launchFactory()/liquidityPool()`；工厂 `getLaunchedToken()/graduationStatus()`。四个样本均使用 WETH/V3 1% 池 | 复用 V3 适配器；毕业前后不换交易协议。单独增加详情解析器 |
-| Pons V2 | 工厂登记 `curve/pairToken/phase`；曲线储备与毕业状态。两例 phase=0，两例 phase=2 | 新增 `PonsV2CurveAdapter`；phase=2 使用现有 V4 适配器 |
-| Flap / Flap Tax | 同一 Portal；实测 `getTokenV8Safe` 已可用。status=1 为曲线，样本 status=4 已迁移 | 共用一个 `FlapCurveAdapter`，按官方版本和有效买卖税字段处理；已迁移样本使用 V2 |
-| Long.xyz | Airlock 登记及 Initializer `getState`；四例均为 Doppler `Locked(2)`，底币 META/SPCX | 复用 V4 适配器；增加 Doppler 详情解析器及 Long 身份映射 |
-| Bankr | 同一 Airlock/Initializer，业务 Doppler Hook 不同；四例均为 `Locked(2)`，底币 WETH | 复用 V4 适配器；与 Long 共用 Doppler 解析器 |
-| Pools Instant | 四例均有 ETH/V4 池，fee=2500、tickSpacing=25、hooks=0，当前流动性非零 | 复用 V4 适配器；不另造买卖协议。发行品牌识别与交易池识别分开 |
+| Pons V1 | 复用 V3，毕业前后均使用实际 V3 池 | Pons V1 Reader |
+| Pons V2 曲线 / 已毕业 | 新增 `PonsV2CurveAdapter` / 复用 V4 | Pons V2 Reader |
+| Flap、Flap Tax 曲线 / 已迁移 | 共用新增 `FlapCurveAdapter` / 当前已核验迁移池复用 V2 | Flap Reader，按 Portal 版本解析 |
+| Long.xyz、Bankr | 复用 V4 | 共用 Doppler Reader，分别核验品牌来源 |
+| Pools Instant | 复用 V4，无独立曲线买卖协议 | 官方发行证据与实际 V4 池对应 |
 
-需要新增的是 **两个曲线交易适配器 + 一个市场辅助合约（MarketLens）**。MarketLens 提供独立的识别/详情和批量市价方法；参考 BSC 三个辅助合约的职责，保持此前两个辅助合约的部署划分，独立测税合约仍为后续范围。所有平台都纳入识别及详情解析，包括复用 V2/V3/V4 交易的发行平台；市价与阶段不由交易协议名称推断。本轮补齐市价设计和读取验证，未实现生产 Lens；交易继续复用现有账户动态税模拟。
+新增部署明确为 **9 个合约**：
 
-重要差异：
+| 部署单元 | 数量 | 职责 |
+| --- | --- | --- |
+| PonsV2CurveAdapter、FlapCurveAdapter | 2 | 曲线 EI/EO 报价与交易 |
+| MarketLens | 1 | 调度 Reader、统一发行详情与曲线价格数据 |
+| PoolClassifier | 1 | 独立批量识别内盘阶段、执行协议及市场引用 |
+| TokenPriceLens | 1 | 普通币和内盘共用的批量原币/美元市价 |
+| PonsV1Reader、PonsV2Reader、FlapReader、DopplerReader | 4 | 协议来源识别、状态/详情及价格数据读取 |
 
-- Pons V1 两个用户标注“已发射”的样本，官方 `graduationStatus` 当前均返回 false；仍可正常通过 V3 交易。新 V1 样本的工厂为 `0xF4fC0CD27fC8EcF17E55eE4c3f7201897dF3eb75`，不能只探测旧文档列出的两个工厂。
-- Long/Bankr 八个样本均为 `Locked(2)`；业务 Hook 的 `isDopplerHookEnabled` 均为 `3`（初始化+交易），未包含毕业位 `4`。八个 `graduate(token)` 只读模拟均返回 `CannotMigratePoolNoProvidedDopplerHook()`（`0x110d0bf4`）。当前不能经此入口毕业；保留 `Live` 和原始状态，不映射为 Raising 或 Graduated。此结论针对当前来源版本及配置，不能套用到其他 Doppler 发行器。
-- Pools Instant 官方样本页及说明明确立即可买卖、无毕业门槛；不能套用 Crowd Launch 的募集条件。相同 PoolKey 参数只能证明池存在，不能单独证明发行品牌。品牌缺少可靠证明时返回 Unknown，仍可按已核验 V4 池交易。
-- Flap 零募集储备仍可买入。本次 AIPROTEUS 的独立卖出测试因实际储备/流通量为零而回滚，先买后卖 EI/EO 均成功；普通池的零流动性剔除规则不得套用到曲线。
+接口、类型和内部价格库不单独部署；普通 V2/V3/V4 价格读取编入 TokenPriceLens，Pools Instant 不新增独立交易适配器或品牌 Reader。优先复用当前主入口、候选、两报价合约和 Uni 三适配器，最终以联调结果确认。三辅助入口的多链 ABI、目录与 Reader 分工唯一维护在 [跨链契约](market-lens.md)。
 
-## 2. 本地验证边界
+## 2. 验证依据与边界
 
-使用公开 RPC、真实协议/池/Hook 和当前聚合部署。测试账户余额/授权通过已核验 storage slot 覆盖；曲线测试夹具仅通过 `eth_call` 注入，没有签名、广播或部署。
-
-| 检查 | 结果及意义 |
-| --- | --- |
-| 26 个样本状态读取 | 读取工厂、募集币、官方阶段、实际池/PoolKey；身份和完整原始字段在报告中保留 |
-| 21 个普通池样本 | 84 项买入/卖出 EI/EO，固定报价 → 已部署主入口执行 → `eth_estimateGas` 全部通过 |
-| 两个 Pons V2 曲线 | 买卖 EI 及反算输入后执行 EI 满足 EO 目标，共 8 项通过 |
-| 三个 Flap 曲线 | 12 项中 10 项通过；AIPROTEUS 的独立卖出 EI/EO 为真实零储备前提失败 |
-| 两个 Flap Tax 同次先买后卖 | EI/EO 四项通过，补齐上述零储备样本的可卖出证据 |
-| Flap 必要转发 | 三个曲线样本的成功模拟中，Portal → 夹具 → 收款人未发现额外输出扣减；不外推为所有版本/金额永久免税 |
-
-普通池整笔 Gas 区间：Pons V1 30.7–33.2 万，Pons V2 已毕业 36.2–37.9 万，Flap 已迁移 29.7–39.8 万，Long 103.5–108.9 万，Bankr 90.0–107.2 万，Pools Instant 32.6–36.0 万。金额小、单池固定路线；不代表完整寻路或新曲线适配器成本。
-
-曲线 EO 验证中的二分反算用于确认可行性。Flap Tax“买入 + 二分 + 卖出”夹具约 239–246 万 Gas，不能把这一验证算法原样搬进每次正式交易。正式方案见下一节。
-
-尚未验证：新适配器和统一 Lens 的最终字节码、用户→新适配器的完整资金路径、两个曲线之间组合、曲线毕业边界和所有平台版本。它们是实施验收项，不是本轮已通过项。
+- 现有工具已读取用户样本的市场、阶段和市价，并以真实协议完成普通池 EI/EO 只读执行及曲线可行性验证；这不代表新生产适配器已完成。样本、工具见第 8 节。
+- 曲线测试使用 `eth_call` 注入的 `LaunchpadProbe`，不是主入口统一 ABI 的生产适配器。EO 用二分反算证明可行性，正式整数逆公式仍须实现和对照验证，不能直接部署夹具或把反复外部报价搬进正式交易。
+- Flap 零募集储备仍可买入；独立卖出可能因无实际储备失败，先买后卖已有成功证据。普通池零深度规则不适用于曲线。已测必要转发未额外扣减的样本，不代表所有代币/金额均免转账税。
+- 新字节码、完整入金/退款路径、双曲线组合及毕业边界尚待验收。不要求穷举所有 Hook 或未来版本；按当前接入来源及关键边界验证。
 
 ## 3. 交易适配器
 
-继续使用 [SwapTypes.sol](../../../ca/swap/robinhood/SwapTypes.sol) 的四个报价/执行方法、`getFundingPlan` 与 `getQuoteScope`。不新增第二套内盘交易 ABI，不引入适配器注册表；当前主入口优先复用，新增适配器兼容性纳入实施验收。
+继续使用 [SwapTypes.sol](../../../ca/swap/robinhood/SwapTypes.sol) 的四个报价/执行方法、`getFundingPlan` 与 `getQuoteScope`。不新增第二套内盘交易 ABI 或适配器注册表。报价供总报价合约调用，允许非 view；前端通过完整路线批量报价调用。
 
 ### 公共规则
 
@@ -85,177 +75,117 @@
 
 正式 EO 公式尚未由现有二分夹具证明。实现时按实际部署版本逐项核对整数除法顺序、分别取整的费用、6/18 位募集币、卖出上限与退款；以官方 EI 为对照验证 `quote(required)>=target`，以及最小输入算法的前一单位不足。本地修正必须有明确迭代界限，不以大额链上二分替代；不借 `UnsupportedMode` 将本轮 EI/EO 目标缩水。EI 公开报价的 amountIn 沿现有输入预算语义，部分成交的实际净支出和退款以执行结果为准。
 
-## 4. 内盘识别与详情辅助合约：统一 ABI
+## 4. 识别、阶段与详情
 
-新增 `MarketLens`，承担批量内盘识别、发行平台/阶段判断、募集币和进度等详情读取；所有平台共用下列接口和返回结构。它独立于交易适配器，不做交易金额报价、不交易；独立市价方法见下一节。前端不再各自解析工厂返回 tuple。协议分支放 Lens 的内部解析库；若编译体积超 EIP-170，再拆只读 Reader，前端仍只调用同一 Lens ABI。
+所有平台共用 [PoolClassifier 识别和 MarketLens 详情 ABI](market-lens.md#统一外部接口)。分类只读取阶段/市场所需字段，详情消费识别返回的 MarketRef。阶段、品牌与交易协议独立；已确认曲线身份缺失/过渡时不得回落普通交易。阶段未知或缺少展示字段，不影响另已核验的普通池；身份读取失败仍须明确返回。来源来自链配置，不以任意合约的同形返回认定平台。
 
-```solidity
-struct MarketHint { uint32 sourceIndex; bool hasPositionId; uint256 positionId; }
-struct MarketRequest { address token; MarketHint[] hints; }
-function inspectTokens(MarketRequest[] requests, address account, MarketSource[] sources)
-    external view returns (MarketInfo[] results);
-function refreshMarkets(MarketRef[] markets, address account)
-    external view returns (MarketInfo[] results);
-```
-
-`inspectTokens` 在选币时批量识别两端；hints 缺省为空，`sourceIndex` 指向本次 sources；持仓提示只供配置支持的 PositionManager 解析器核验，不能直接认证品牌。`refreshMarkets` 的 MarketRef 保留经核验的来源与持仓提示，避免再次遍历全部平台。`MarketSource` 为支持的解析器种类、工厂/Portal/Airlock/Manager/StateView 等来源地址和版本配置；Pools 解析器另含已核验的 PositionManager 与发行策略/费用归属来源。来源由新模式链级配置传入，不注册每个代币/池，不扫描全市场。两个方法均与输入等长同序返回，单币失败保留其他结果。
-
-发行阶段使用 `launchStage = NotLaunchpad / Raising / Transition / Graduated / Live / Unknown`，与 `executionProtocol = V2 / V3 / V4 / Curve` 分开。Live 表示已确认即时交易且当前没有启用协议毕业流程，不表示曾完成募集。内盘标记取已确认的 Raising，不能取 Curve；是否可交易另由 capability 表达。确认不属于已支持发行来源才返回 NotLaunchpad；未支持、读取失败或阶段口径未确认返回 Unknown。前端按发行阶段展示详情，按执行协议构造交易，不让一个布尔值同时决定两者。
-
-识别失败的边界：已知原生币直接作为普通资产处理；普通 ERC20 缺少 `launchFactory/curve` 等可选方法不是全局失败。可信登记返回“不存在”记 NotMatched；命中来源后的必需读取失败、畸形返回或身份矛盾记 ReadFailed/Conflict，不能当作未登记。发行来源未确认但普通池身份已独立核验时，允许该普通池报价；已确认曲线身份缺失/过渡时不能借 Unknown 改走普通交易。canBuy/canSell 表示读取时的协议方向限制，不保证任意金额、账户都能成交；EO 能力由协议版本与适配器实现共同确定，不从“官方只有 EI 方法”推断不支持 EO。
-
-| MarketInfo 字段组 | 必要内容及口径 |
-| --- | --- |
-| 结果 | `schemaVersion/readStatus/validFields/diagnostics`；成功、不匹配、读取失败、冲突分别表达，单项失败不回滚整批 |
-| 身份 | `token/platformId/protocolVersion/marketId/registry/market`；marketId 包含链和来源，不能仅用平台名 |
-| 阶段与能力 | `launchStage/rawStatus/canBuy/canSell/supportsExactInput/supportsExactOutput`；阶段独立于 executionProtocol。布尔字段配 validFields，未知不能作 false 或 0 使用 |
-| 币与池 | `quoteToken`（ETH=0）、`executionProtocol/pool/manager/PoolKey/poolId`；V4 pool=0，不能把 Manager 当池地址；adapter 由前端部署映射提供 |
-| 详情 | `raisedAmount/targetRaisedAmount/availableAmount/availableToken/progressBps/progressBasis/launchTime`；amount 均为对应币最小单位，progressBps 0–10000；progressBasis 区分募集资产、池子配对本金、销售数量、价格目标等官方口径，未核验公式则字段无效。Pons V1 标明配对本金，不能把池余额/价格进度当累计募集金额 |
-| 费用与限制 | `buyTaxBps/sellTaxBps/transferTaxBps/protocolFeeBps/creatorFeeBps` 分开；静态税、Hook 动态交易费不得混同。可选账户 quota/capabilityRevision，未连接钱包时账户字段无效 |
-| 刷新身份 | `MarketRef` 保留 token、来源、解析版本、市场地址/PoolKey 和经核验的持仓提示；不包含余额、授权、私钥或可执行任意 calldata |
-
-识别与详情取值：
-
-| 来源 | 识别和字段来源 | 阶段/展示规则 |
+| 来源 | 识别及详情字段 | 阶段规则 |
 | --- | --- | --- |
-| Pons V1 | token.launchFactory → 支持来源 → factory.getLaunchedToken.exists/token/pairedToken → token.liquidityPool；校验 V3 factory 和两币。详情取 graduationStatus | 官方 graduated 决定 Raising/Graduated；pairedPrincipal/threshold 给进度。两阶段执行协议均为 V3，不能因此隐藏内盘进度 |
-| Pons V2 | token.launchFactory/curve 与工厂登记交叉对应；读取 curve.pairToken、realQuoteReserve、graduationThreshold、sellableTokens | phase=0 为 Raising+Curve；1 为 Transition；2 为 Graduated+V4；3 单列退出/不可交易原因，不冒充普通市场。毕业 V4 key 来自工厂字段和该版本 memeHook |
-| Flap | 已配置 Portal 的 getTokenV8Safe(token)，结合状态/版本确认存在；quoteTokenAddress 是实际募集币 | status=0 为此来源不匹配；1 为 Raising+Curve；2 为旧版 Raising 且仅买；3 为 Transition 且 swap 不可用；4 为 Graduated，执行协议核对迁移池；5 为 Transition 且尚未创建。未支持状态保留 rawStatus+Unknown。进度用官方 progress；可售量为 max(阈值-circulation,0)，不能把 circulation 冒充剩余量 |
-| Doppler | Airlock.getAssetData(token).poolInitializer → 支持 Initializer → getState(token)；读取 isDopplerHookEnabled(state.dopplerHook) | quoteToken=numeraire，执行 key=getState.poolKey；品牌按业务 Hook/登记识别。当前 Long/Bankr Locked 且 flags=3 映射 Live，协议 progress 无效；保存 flags/rawStatus/farTick。其他版本启用毕业时按其条件解析，不把 tick/farTick 相除当募集比例 |
-| Pools Instant | 查询配置允许的少量 native V4 参数并核对初始化/深度；品牌证明如可用则校验官方 PositionManager 的持仓 key、FeeSplitter owner 和来源 | 可靠确认 Instant 来源后为 Live+V4，无协议毕业进度；仅有池形状时品牌/阶段未知。Crowd Launch 是另一发行方式，不复用此规则。不重新全量模板探测热门币 |
+| Pons V1 | token.launchFactory → 支持工厂 → getLaunchedToken.exists/token/pairedToken；token.liquidityPool 校验 V3 factory/币对；graduationStatus 提供 graduated、pairedPrincipal、threshold | graduated 决定 Raising/Graduated，两阶段均 V3；进度使用已核验本金/阈值口径，不冒充累计募集。配置包含样本新工厂 `0xF4fC0CD27fC8EcF17E55eE4c3f7201897dF3eb75` |
+| Pons V2 | token.launchFactory/curve 与工厂登记交叉核对；pairToken、realQuoteReserve、graduationThreshold、sellableTokens；毕业 key 取工厂及该版本 memeHook | phase 0=Raising+Curve；1=Transition；2=Graduated+V4；3=退出/不可交易，不冒充普通市场 |
+| Flap / Tax | 已配置 Portal 的 getTokenV8Safe；quoteTokenAddress、官方 progress、费用；可售量 max(阈值-circulation,0) | status 0=NotMatched；1=Raising+Curve；2=旧版 Raising/仅买；3=Transition/不可 swap；4=Graduated 并核对实际迁移池；5=尚未创建的 Transition；其他保留 rawStatus+Unknown |
+| Long / Bankr | Airlock.getAssetData.poolInitializer → 支持 Initializer.getState；numeraire、poolKey、业务 dopplerHook、isDopplerHookEnabled | 已核验来源的 Locked(2)、flags=3 映射 Live，不含毕业位 4；保留 flags/rawStatus/farTick。其他版本按实际条件解析，不以 tick/farTick 相除代替进度 |
+| Pools Instant | 官方发行记录/可信登记与实际 Manager/PoolKey 对应，证据流程见 [来源识别](market-lens.md#pools-instant-识别与路线标签) | 已确认来源为 Live+V4，无毕业门槛；池形状/NFT 当前 owner 不足以认定品牌。未确认时仍显示和交易 Uniswap V4；Crowd Launch 不复用此规则 |
 
-Pools 的链上合约不能读取历史事件：仅输入 token 时，如果部署没有 token→发行记录 getter，则无法凭空证明发行策略。允许前端提供已有的 positionId/登记提示后进行链上核对；缺提示不新增强制后端依赖，不猜平台，不造进度。
+Pons V1、Long、Bankr 有官方链上 getter；Pools Instant 当前核验策略无 token→完整发行详情 getter，品牌取官方发行证据，池状态取 V4。用户标注阶段只作样本输入，以来源版本和当时链上状态为准。
 
-### 协议进度与 UI 展示进度
+进度只显示已核验值：当前 Long、Bankr、Pools Instant 不显示、不补 0/100、不接 GMGN。`targetRaisedAmount-raisedAmount` 是剩余募集币，不能填成待售代币。详情缺值、冲突、部分读取失败及 validFields 遵循统一 ABI。
 
-已核对 Long 的 [SMURFJIZZ](https://app.long.xyz/tokens/0x6fb6cb6e2e10ffcc9782fe12ed7fa90f115d1e18)/[PROMETHEUS](https://app.long.xyz/tokens/0xfaad5390371067e83af6bdd838c8abe57fb81e18)、Bankr 的 [TILT](https://bankr.bot/terminal/trade?out=0xc2974c1dc1fd083a4dce39e95527dbdbc78f8ba3&chain=robinhood)，以及 Pools 的 [DOPA 内盘分组样本](https://pools.xyz/t/robinhood/0xf9d04d10222aa0e8188f4bd65c219bf7f7da2f17)/[已发射分组样本](https://pools.xyz/t/robinhood/0xb8779f80ee8b6123278d83939da05287b47539ae)。Long 展示底币关联、供应量/市值和费用；Bankr 展示发行者、费用接收人、锁仓及行情；Pools 两页均标 Instant Launch，其说明明确没有毕业门槛。
+## 5. 独立市价
 
-用户已确认采用独立的 UI 展示进度，允许参考 GMGN，交易阶段仍以官方链上字段为准。直接从 GMGN“即将打满/已开盘”栏目选样并对照官方读取，确认栏目不是官方阶段枚举：
+TokenPriceLens 独立部署，通过同一 `getTokenPrices` 批量处理普通币、内盘币和已毕业币；前端不按类型切换市价方法。返回统一的原币价格、美元价格及有效状态，接口、普通池来源准备和错误语义见 [价格契约](market-lens.md#价格与独立失败)。市价不用于成交金额、路线排名或合理价格限制，不叠加交易费/税和 UI 偏移。
 
-| 平台 | GMGN 栏目对照 | 官方字段与处理 |
+| 市场 | 价格来源 | 换算要求 |
 | --- | --- | --- |
-| Long | ALFRED 即将打满、LAVENDER 已开盘，使用同一种底币 OPENAIx1L | 两者 `getState.status=2 (Locked)`、业务 Hook flags=3、毕业 calldata 为空、farTick=887256；不能按栏目分别映射 Raising/Graduated |
-| Bankr | Primitive 即将打满、BEN 已开盘，均配 WETH | 两者仍为 Locked、flags=3、farTick=-887000；`totalTokensOnBondingCurve` 分别为 100B/85B，是初始配置，不是当前已售量或完成标记 |
-| Pools Instant | REALMOON 即将打满、ROBINHOOD 已开盘 | 两者官方页面均为 Instant Launch，说明明确无毕业门槛；实际池均为 native ETH、fee=2500、tickSpacing=25、hooks=0 |
+| 任意已支持普通 V2 代币 | 已核验池的 reserveQuote/reserveToken | 与发行平台无关，校正币对方向/decimals；缺有效储备返回不可用 |
+| 任意已支持普通 V3/V4 代币 | 已核验池的 sqrtPriceX96 | 校验初始化、流动性和来源，按方向/精度换算；V4 使用实际 Manager/PoolKey |
+| 原生币/包装币 | 本链 Oracle 或有效锚定路径 | 使用链级配置，不写死 ETH/WETH 名称或 18 位精度 |
+| Pons V1 | V3 sqrtPriceX96 | 平方后按 token0/1 方向及 decimals 换算 |
+| Pons V2 曲线 | getReserves 的 quoteReserve/tokenReserve | 使用含虚拟储备的报价储备；毕业后换实际 V4 池 |
+| Flap / Tax 曲线 | V8 price/1e18 | price 固定 18 位，reserve 使用募集币精度；零真实募集储备可能仍有初始价 |
+| Flap / Tax 已迁移 | 实际 V2 reserveQuote/reserveToken | 按币对方向和精度，不用旧曲线价 |
+| Long、Bankr、Pools Instant、已毕业 Pons V2 | 实际 V4 PoolKey 的 slot0.sqrtPriceX96 | 同 V3 换算；不使用 singleton Manager 总余额 |
 
-Bankr/Pools 的 WETH/ETH 样本数值与“池内配对币数量 ÷ 4.2 ETH”近似吻合，仅作为 UI 公式线索，不写成官方门槛；Long 不同底币样本没有验证出统一分母。“已开盘”样本余额可以低于该推测门槛，因此当前余额不足以复现栏目，尚需确认历史达标或其他分类依据。不把缺少进度栏当成读到 100%，也不把“即将打满”当成当前必然接近 100%。
+Robinhood 复用 ETH/USD Oracle `0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9`：校验正值、有效 round、非未来更新时间、最多 86400 秒与精度。WETH 共用锚价；当前已核验锚定路径为 USDG→WETH→Oracle、META/SPCX→USDG→WETH→Oracle，不假定 USDG=1 美元。股票代币使用链上代币价格。
 
-[GMGN 官方字段文档](https://github.com/GMGNAI/gmgn-skills/blob/main/skills/gmgn-token/SKILL.md) 将 `launchpad_progress` 定义为 0–1 比例，并独立提供 `launchpad_status`（0 未开放、1 live、2 migrated）。`migration_market_cap` 是迁移时的市值，不是已确认的目标募集金额。该文档和本次页面未披露这三个平台的进度分母、历史完成判据；已确认接口契约与页面表现，未确认网站内部请求映射或可本地复算的完整公式。
-
-- Lens 继续返回官方 `launchStage/executionProtocol/progressBps`。前端详情另承载 `displayProgress { rate, stage, source, basis, updatedAt }`；rate 固定为 0–1，stage 使用展示语义，不回写协议阶段、池身份或交易能力。
-- 官方有效进度优先用于 Pons/Flap；当前 Long/Bankr/Pools 的展示进度允许独立填充。Live 市场不能仅因没有官方募集阶段就隐藏有效展示进度。缺少数值不伪造 0%，缺少完成状态不根据百分比猜迁池。
-- 展示数据随选币详情预取、独立缓存与刷新；不能成为候选查询、金额报价、授权或提交的前置条件。详情失败保留同上下文有效旧值并记录更新时间，不影响交易。
-- 如使用外部计算结果，数据进入前端展示层，辅助合约不请求 HTTP。若改为链上自行计算，须明确该平台/版本的分子、目标、币种精度和完成判据；复用 Lens 已读状态，不逐笔模拟交易。不能直接拿 V4 Manager 总余额当某个池的募集额。
-- 剩余核验项是数值计算来源：本次未选定生产数据供应方，也未引入 GMGN API 依赖。不能凭几个舍入百分比写死 ETH/META 门槛，不能宣称已实现 GMGN 同值复算；该 UI 数据项与官方识别、交易适配器、市价实现分开验收。公式/数据源未确定期间只显示可验证的平台和行情，不显示伪造进度；实现可以并行推进，但不能把完整进度需求标为完成。
-
-发行阶段未知不自动使已核验的交易协议失效；有效市场身份仍可用于报价，未知详情不伪造。身份本身读取失败则按识别错误处理，不能借阶段 Unknown 跳过来源校验。
-
-源参数必须由项目配置构造；任意陌生合约返回同形 ABI 不构成真实平台证明。Lens 使用受限 staticcall、长度/枚举校验及逐项失败返回；辅助合约不持币、不授权、不执行 swap。
-
-## 5. 市价辅助方法
-
-参考 BSC 的分工：`PoolClassifierV1` 识别市场，`TokenPriceLensV1` 提供独立美元展示价格，`UnifiedTaxSimulatorV1` 模拟扣减。新 MarketLens 合并前两项的部署，但接口、状态和缓存分开；测税仍独立。市价不是 EI/EO 成交价，不叠加池费、Hook 费、代币买卖税、聚合千八或 UI 千八偏移，也不参与当前路线排名。
-
-```solidity
-function getTokenPrices(PriceRequest[] requests, PriceSources sources)
-    external view returns (PriceResult[] results);
-```
-
-- `PriceRequest` 包含已识别 `MarketRef` 和独立的募集币→美元锚定路径；身份/池参数必须与两币匹配。`PriceSources` 由链配置提供可信 Oracle、Manager/StateView 等来源，不注册代币、不接受任意 calldata。
-- 复用已识别市场及少量公共锚定池，批量去重读取；不重跑全模板候选、最优路径或真实 swap，不调用 Hook。一次批量价格读取不依赖用户输入金额、余额、授权或钱包连接。
-- 美元锚定路径由新模式链级价格配置提供，按实际 quoteToken 查询；目前验证工具只覆盖 ETH/WETH/USDG/META/SPCX，不能当作任意底币自动定价实现。新增 NVDA、OPENAIx1L 等底币时补对应有效锚定路径；未配置/不可读只令美元价不可用，不阻塞原币报价或交易。
-- `PriceResult` 返回 token、status、source、quoteToken、`priceUsdMantissa/priceUsdExponent10`、实际价格路径及 diagnostics。科学计数格式沿 BSC/现有 Robinhood Handler；读失败、无有效锚点、普通池零活跃流动性分别返回不可用，不能伪造价格 0。使用全精度乘除和实际 token decimals，不能默认 18 位。
-
-| 市场 | 每枚代币的募集币价格 | 关键处理 |
-| --- | --- | --- |
-| Pons V1 | V3 `sqrtPriceX96² / 2^192`，按 token0/token1 方向与两币 decimals 换算 | 不拿毕业进度或 pairedPrincipal 当价格；未毕业也能使用真实 V3 spot |
-| Pons V2 曲线 | `getReserves()` 的 quoteReserve/tokenReserve，经两币精度归一 | 包含虚拟储备；不能用 realQuoteReserve 代替报价储备。phase=2 后改读迁移 V4 池 |
-| Flap/Tax 曲线 | V8 `price / 1e18`，再乘实际 quoteToken 的美元价格 | price 总是 18 位，reserve 是募集币最小单位；本次 ETH/6 位 USDG 样本均与官方曲线公式重算一致。零募集储备仍可能有有效初始价 |
-| Flap/Tax 已迁移 | V2 `reserveQuote/reserveToken`，按 decimals 归一 | 不继续使用曲线历史价格；买卖税交测税/交易报价处理 |
-| Long、Bankr、Pools Instant、已毕业 Pons V2 | 实际 PoolKey 对应 V4 `slot0.sqrtPriceX96`，按方向与 decimals 换算 | `PoolKey.hooks` 与业务 Doppler Hook 分开；不得用 singleton Manager 的 token 余额充当单池储备 |
-
-美元锚定复用项目已有 Robinhood ETH/USD Oracle `0x78F3556b67E17Df817D51Ef5a990cDaF09E8d3A9` 的校验约束：正 answer、有效 round、非未来 updatedAt、当前最多 86400 秒且精度正确；不复制 BSC 的 BNB/USD 地址。WETH 与 ETH 共用锚价。其他募集币通过已核验普通池折算；本次路径为 `USDG→WETH→ETH/USD`、`META/SPCX→USDG→WETH→ETH/USD`，未假定 USDG 恒等于 1 美元。股票代币使用链上代币价格，不拿股票交易所报价替代。
-
-市价是当前链上现价，可受市场波动和薄池影响，只用于展示；不引入交易合理价格限制。换算池按同币对活跃深度选择，保留来源；没有有效路径则明确不可用。详情识别、价格、测税任一失败不伪造另外两项结果。
-
-本次 26 个样本均得到正市价；3 个 Flap 曲线价与公式一致，14 个 V4 官方微额报价与 3 个 Flap 官方买入报价有效。微额报价包含费用，仅用于核对方向、精度和数量级，不把净成交均价当 spot。逐币数值、池和快照见验证工具报告，价格会变化，不固化为配置。
+普通币与其他募集币均需有效池/锚定来源；没有锚价只返回美元价不可用。换算池按同币对活跃深度选择并保留来源，不重跑全市场寻路。统一价格 Loader 传入代币、可选市场引用和已有普通池/价格路径；缺引用时市价合约内部识别，不要求前端先判断内外盘。复用独立价格刷新/缓存，以链、代币、来源及锚定版本隔离；金额变化不重复查询市价，未迁移链保持原 Loader。
 
 ## 6. 前端接入与现有流程
 
-本次源码核对入口：`domains/quotes/quote-source.ts` 的 `InternalQuoteDetails`，`page/use-internal-details.ts` 的选币预取/刷新，`page/use-internal-mode-init-effect.ts` 的账户初始化，以及 `docs/trading/evm-trade-mode-contract.md`。当前详情 Loader 写死 BSC，不可直接传 Robinhood 地址使用。
+使用已实现的 [公共详情与税率接口](../evm-trade-mode-contract.md#发行详情与税率接口) 和模式注册入口；协议解析、状态、税费与来源选择均留在新模式，不增加公共 UI 平台分支或展示行，其他链引擎保持原行为。
 
-### 复用当前 BSC 的分工
+### 选币即识别、识别后切换模式
 
-| 当前 BSC 依据 | 新模式采用的方式 |
+沿 BSC 的选币调度顺序：**选币完成 → PoolClassifier 批量识别 → 切换普通/内盘模式 → 初始化市场上下文 → 按当前金额报价**。识别不是详情展开、金额报价或市价查询的附带步骤。
+
+| 环节 | 新模式必须执行的行为 |
 | --- | --- |
-| [PoolClassifierV1](../../../ca/unified/bsc/PoolClassifierV1.sol) 批量返回 kind、quoteToken、marketState、diagnostics | Lens 统一识别及详情 ABI，显式区分“普通市场”和“读取失败/冲突”；不把识别失败当作普通币 |
-| [详情预取](../../../src/ecosystems/evm/features/swap/page/use-internal-details.ts) 与金额报价分离 | 复用调度、缓存与公共视图；将 Loader 按交易模式注入，保留 BSC 原行为；详情展示刷新不阻塞已有有效身份的报价 |
-| [子母币提示](../../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/child-routing-hints.ts) 从 token.v2Routing 取得 routerAddress、additionalBaseAddresses | 普通池的底币关系作为来源/母币候选约束，复用普通池适配器；不把“底池不是 ETH”误判为曲线，不新增子母币交易 ABI |
-| [BSC 当前边界](../unified/bsc.md) 的普通/子母币/内盘统一报价和提交 | Robinhood 沿用现有新聚合引擎，补两种曲线边；不复制 BSC 的 V7 plan、仅 EI UI 或 FourMeme 专属 spender 例外 |
+| 选币完成 | 输入/输出币已确定即调度两端 classifyTokens，去重批量读取；用户主动选择立即进入现有交互调度，不等金额、钱包连接或详情展开。恢复历史币对沿既有首屏调度，纯 Native Wrap 保留本地识别 |
+| 分类进行中 | 当前选择标记 detecting；缺少有效分类时不先发布普通模式可执行报价。切币/切链废弃旧选择的执行上下文；取消和迟到响应不能切回旧模式 |
+| 命中内盘 | 切入新聚合内盘模式 `swap-aggregator-internal`，保存两端市场、募集币与阶段；只要任一端命中便进入，双端均保留。使用新聚合报价源和主入口，不切换旧 BSC 引擎 |
+| 未命中内盘 | 有效普通/已毕业结果进入 `swap-aggregator`；已经核验为普通 V3/V4 执行的 Live 市场保留其真实协议和发行信息。Transition/ReadFailed/Conflict 不伪装成普通可交易市场 |
+| 内盘初始化 | 按分类 MarketRef 准备实际协议、募集币衔接、适配器、费用基准和接收能力；账户相关额度/执行准备另隔离，连接或切换账户后完成必要初始化再报价。保留用户原输入/输出，不自动换成募集币 |
+| 金额报价 | 分类及必要初始化 ready 后，金额有效立即走该模式报价；若识别期间已经输入金额，完成后主动触发当前金额。金额变化不重新分类；未连接时仍可完成公共识别/详情，账户能力不足不当作普通模式 |
 
-Robinhood 的 Long/META、Long/SPCX 是普通 V4 配对关系，可复用上述母币衔接思路。当前样本不证明存在 BSC 那类专属 Router 的子母币协议；如后续提供此类协议，再核对其执行约束，不预造新的交易适配器。两种关系统一供选路使用，但保持语义：普通池可从候选母币中选路；曲线边的募集币必须取官方字段，不能替换。
+内盘模式是前端交易流程选择，不等于必须使用曲线：Pons V1 的 Raising 可进入内盘模式并继续执行 V3；只有 `executionProtocol=Curve` 形成固定 Internal 边。内盘进度、品牌名称或 UI 详情对象都不能替代分类结果。
 
-### 接入步骤
+### 接入位置与读取复用
 
-1. 在 `domains/swap-aggregator/` 增加 `market-client.ts/market-types.ts/market-mapper.ts`；链级配置增加 `markets.ts`（来源/版本/品牌身份）和部署生成的 Lens/两个适配器地址。所有平台消费一个 ABI；普通 V3/V4 继续绑定现有适配器。
-2. 新模式在选币阶段通过 `inspectTokens([{token:tokenIn,hints:[]},{token:tokenOut,hints:[]}],account,sources)` 预取并缓存结果，存在已获持仓提示时再填 hints；不新增全市场事件扫描。身份/公共详情缓存不绑定 account；账户额度另存，account=0 时无效。切换账户复用市场身份，只刷新账户字段。沿公共调度去重并隔离迟到响应；不在每次改金额时重复探测端点、查链 ID、查区块或收费配置。
-3. 增加新模式专属 `aggregatorMarketContext`，区分首端/末端两个市场；不要复用只面向 BSC 的 internalAggregatorIntent。当前新报价源明确排除旧 internalIntent：改为识别自己的市场上下文，保留旧引擎分支。连接/切换账户后完成账户相关初始化才恢复报价，不因上下文暂缺回落普通市场。
-4. **只有曲线市场** 生成固定 Internal 首/末腿：买入 `任意币→募集币→内盘币`，卖出反向，两端曲线则连接两个募集币。底币不在常用/热门列表也必须加入本笔候选图。固定腿计入 4 跳；ETH/WETH 转换不计跳。实际 V3/V4 市场作为普通池种子，不能因为发行品牌强制独立内盘 adapter。
-5. 复用现有候选批量深度、前端完整路线枚举、批量路径报价和固定重报价。禁止前端逐腿 RPC 报价；纯曲线无需请求普通候选。输入金额变化仍先固定路线发布，再后台正常路径刷新，不恢复已删除的持续批量寻优。
-6. Lens 映射到公共 `InternalQuoteDetails`；扩展平台标识，金额/税率仍用现有字段。新模式固定 `progressRate=progressBps/10000`（0–1 比例，与现有 Flap 一致），避免公共 UI 的百分比兼容逻辑把 1% 误显为 100%；`quoteToken→raisedTokenAddress`；`targetRaisedAmount→saleRaisedAmount`。金额转十进制最小单位字符串；对应币的 decimals/symbol 由 metadata 缓存补齐，未取得精度时不套用默认 18 位展示。缺失字段不显示伪造 0%。两端均为曲线时，用按 token 索引的详情集合承载，现有单个 internalDetails 保留兼容投影，不让一端覆盖另一端。原始状态只在高级详情显示，UI 不解析协议 tuple。
-7. 详情布局分开消费官方阶段与展示进度：Raising 展示已核验的募集字段；Live 有有效 displayProgress 时也显示进度，不能为展示而切换内盘交易模式。Unknown 不伪装成已毕业。交易适配器与税口径按执行协议及有效费用字段决定，不能由内盘 UI 标签替代。协议已计入报价的税不二次叠加。UI 千八偏移沿现有规则，仅影响显示。
-8. 授权对象始终主入口。复用真实账户的 EI/EO 动态税、最终载荷预估 Gas、最低净到账/最大支付和提交锁；不把 BSC 内盘仅 EI 的旧限制带入新模式。错误沿项目统一文案，诊断保留原始 selector/来源。
-9. 缓存身份加入部署/ABI版本、marketId、来源版本、币对/方向和 capabilityRevision；账户限制另按 account 隔离。曲线毕业后失效对应固定边，下一轮转普通候选；临时读失败不能标为“非内盘”或擦掉同上下文详情。
+- 参考 [BSC 选币能力](../../../src/ecosystems/evm/features/swap/orchestration/chain-capabilities/bsc-selection-capability.ts)、[模式选择](../../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator.ts)及[选币调度](../../../src/ecosystems/evm/features/swap/page/use-selection-orchestrator-effect.ts)。Robinhood 当前注册 `poolDetection=false`，selection loader 指向无识别能力；部署就绪后在链注册启用新模式的 selection capability，不能只新增合约地址。
+- 分类装配/解码/模式映射及内盘初始化放在 `features/swap/modes/swap-aggregator/`；读取/类型在 `domains/swap-aggregator/market-client.ts/market-types.ts/market-mapper.ts`，来源配置在链级 `markets.ts`。扩展既有 selection 结果以携带模式及私有上下文；公共调度只提交结果和 ready 状态，不添加 Pons/Flap 平台判断或另建调度器。现有异常时默认回普通模式的分支须消费模式提供的失败策略，不能把新内盘检测失败标成普通已就绪；BSC 原策略保持兼容。
+- `aggregatorMarketContext` 保留两端，独立于 BSC internalIntent/internalAggregatorIntent。当前新报价源只支持普通上下文，须同步接入新内盘状态、QuoteRequest/缓存和 readiness；旧 BSC 初始化器、单端 match、内盘 EI-only 和接收框只读规则不套用。新内盘仍支持 EI/EO，UI 按模式能力渲染。
+- 分类快照按链、代币、部署/来源版本缓存，不含金额或账户；每次选币进入同一识别流程，有效结果与在途请求可复用。MarketLens 用已有 MarketRef 刷新详情；TokenPriceLens 使用已有分类快照/市场引用统一查价，普通 NotMatched 结果也可复用，避免再做一次全来源探测。账户额度另隔离，account=0 时无效；详情和美元价读取不额外阻塞已有有效身份的报价。
 
-必须同步修改的现有边界：
+### 报价、交易与刷新
 
-- `route-enumeration.ts`/`amount-route-selection.ts`：Internal 固定边注入上下文并保留于候选；没有 V2/V3/V4 snapshot 的曲线边是“无法本地估量”，不是零流动性。普通部分照常批量询价，纯曲线和同募集币的双曲线也必须形成完整路线。
-- `transfer-observations.ts`/`dynamic-tax.ts`/`protection.ts`：增加曲线扣减证据解析；不能继续仅按 V2/V3 地址识别，也不能以 context 是否为空判断官方税是否已包含。模式显式提供已含税基准/有效性，EO 额外输入成本不伪装成买卖税，协议已含税不二次收取。
-- `QuoteDetails.tsx` 当前 `Boolean(internalDetails)` 会触发内盘税处理。扩展公共展示契约，将发行详情可见性与税率来源分开；普通 V3/V4 的 Long/Bankr/Pons V1 不因显示进度而改用曲线税规则。保留 BSC 旧投影，UI 不增加按平台名称分支。
-- 市场刷新确认 phase/协议/池/能力变化时，同步失效该市场的固定路线、候选种子、可执行报价及旧税率基准，再经正常寻路发布；不能只更新进度。普通 RPC 失败只保留有时间标记的旧详情，不伪造状态切换。官方交易自带的毕业允许完成，不在执行中额外探测或改路。
-- 当前只读价格验证不等于接入公共 prices：模式提供独立价格 Loader，接入现有价格刷新/缓存，以链、代币、来源和锚定路径版本隔离；禁止每个金额请求重复找市价。未迁移链保持原 Loader。
+- 曲线按官方募集币连接固定首/末边：任意币→募集币→内盘币，卖出反向，双曲线连接两募集币。募集币即使不在常用名单也必须加入；固定腿计入四跳，包装不计。实际 V3/V4 市场使用普通池种子。
+- 复用候选批量深度→前端完整路线枚举/预筛→批量路径报价→固定重报，曲线 context 按第 3 节绑定。曲线不读普通深度或因缺 snapshot 被剔除，纯曲线跳过普通候选。已有 WithInternal 方法继续兼容，正式流程不退回链上全量枚举或逐腿 RPC。
+- 授权仍给主入口；复用真实账户 EI/EO 动态税、最终载荷估算、金额保护和提交锁。金额变化先发布固定数量、后台正常路径刷新，不重新分类，不恢复持续批量寻优，不新增链 ID/区块/收费配置请求。
+- 路线缓存包含普通/内盘模式、部署/ABI、来源、两端 marketId、方向及 capabilityRevision。确认毕业/协议/池/能力变化时，同步切换模式并失效候选、可执行路线与税率基准，再正常寻路；普通读失败保留带时间的旧详情，不伪造模式切换。
 
-错误处理沿 [错误规范](errors.md)：阶段变化/额度/官方拒绝保留底层回退与来源，前端触发一次正常市场刷新而非循环试交易；Lens 的 NotMatched/ReadFailed/Conflict 属于查询结果。数据畸形、超支、少到账、扣减不符分别复用既有自有错误；实现时同步补充错误表的曲线扣减边界说明，保留 V2/V3 原语义，新增错误同步唯一错误表及生成 ABI。
+### 详情与税率映射
 
-## 7. 实施与验收
+- `progressRate=progressBps/10000`；有效募集字段映射 `quoteToken→raisedTokenAddress`、`targetRaisedAmount→saleRaisedAmount`。`availableAmount` 的资产为待售币；Pons V1 本金不填累计募集字段。保留双端数据，复用既有单详情视图投影，不新增卡片。
+- 费用统一投影现有买/卖/转：买卖按方向包含实际协议费/创作者费，转账项只填独立转账税，未知不补零。Pons V2 两费同基数分别取整，展示比例为 feeBps+creatorTaxBps，执行仍按原始费用公式。
+- 官方已含费基准与 additional 扣减遵循公共税率契约；不重复合入聚合千八、UI 千八偏移或 EO 输入成本。UI 千八显示规则保持原样；详情存在与否不决定税率分支，不复用 BSC 的单端解析器。
 
-- [ ] 固化 MarketLens ABI/枚举/validFields、两种 hopData/context、错误映射，并生成前端类型。
-- [ ] 按已核验规则实现阶段映射；验证 Pons V1 的 Raising+V3、Long/Bankr 当前 Live、Instant 无毕业门槛、未知阶段不误判为外盘。第三方展示进度与协议阶段分离。
-- [ ] 补齐 Long/Bankr/Pools 的展示进度数据来源和完成判据；分别验证比例格式、缺值、历史完成后的回落、详情超时及 Live 市场展示，确保不会改写实际报价/交易协议。
-- [ ] 实现五类只读解析（Pons V1/V2、Flap、Doppler、Pools/普通 V4），测试未知币、不存在记录、错误来源、读取失败、阶段冲突；批量两端查询。
-- [ ] 实现两个曲线适配器的完整 EI/EO、必要转发、预算、退款和净到账；不同原始协议共用外部 ABI。
-- [ ] 验证曲线 context 从市场映射→完整路线→批量报价→固定重报→真实 EO 模拟保持一致；覆盖首次无扣减提示、证据修正、已含官方税、退款税和账户/收款人切换。
-- [ ] 实现独立批量市价入口；覆盖 V2/V3/V4 方向、6/18/0 位精度、科学计数小价格、ETH/USD 失效、锚定池不可用、Flap 零储备初始价和毕业切换；市价请求不新增金额报价的前置依赖。
-- [ ] 复用 26 样本，在新合约字节码上验证直接与任意币组合：ETH/USDG 买卖、股票募集币、两个内盘互换、4 跳固定首末边、输入/中间/输出收费及免收分支。
-- [ ] 验证零储备可以买不可凭空卖、毕业前后/过渡状态、最大钱包/单区块额度、EO 精度边界、部分成交/退款、过小单位、任意 recipient、转账税、重入、旧余额隔离和额度清理。
-- [ ] 完成新模式上下文、详情公共视图、EI/EO 动态税与缓存刷新接入；覆盖 0%、0.01%、1%、100% 进度和 6/18 位募集币、双内盘详情；回归其他 EVM 引擎不变。网络检查区分选币详情预取、金额报价、延迟动态税/固定重报，不新增逐腿轮询。
-- [ ] 测量真实来源配置下“两端识别＋失败来源”及批量价格的 Gas/返回大小/耗时；逐项隔离异常，不把查询失败记无池。不为未测量的批量规模承诺固定 Gas 或请求数量。
-- [ ] 再核对新适配器与当前主入口/报价合约的 ABI 和资金凭证兼容。优先只部署 Lens+两适配器；若发现共用核心缺陷，明确改动和重新部署范围，不提前宣称核心一定不用改。
-- [ ] 扩展现有 compile/generate-frontend/deploy/validate 工具及部署类型，当前生成器仅列七合约；追加 Lens/两适配器和可选 Reader 的构造参数、字节码校验、独立开关及部署清单，不因增加产物自动重部署主入口或覆盖未迁移链配置。
-- [ ] 新字节码本地验证通过后整理部署清单及前端开关；部署、发布属于后续执行，本轮仅计划。
+### 接收地址与路线图标
+
+- 含无官方 recipient 的曲线段时，模式声明 `payer-only`，关闭自定义接收地址，清理旧地址；模拟、保护及最终载荷统一使用发起钱包。当前 Flap/Flap Tax 曲线适用，能力按已核验版本配置，不额外探测 ABI；已迁移普通池不因品牌被禁用。
+- 公共层只消费通用接收能力；切换/毕业后按路线重算，恢复支持时沿专家设置开放，不恢复失效地址。主入口仍支持其他路线任意 recipient，段间交付照常。关闭自定义地址不能省掉 Flap 必要转发。
+- 曲线买入标末边、卖出标首边、双曲线标两端，普通桥接保留实际协议。品牌绑定曲线来源，或 V2/V3 的链+池，或 V4 的链+Manager+poolId；未知身份显示实际 V2/V3/V4，不给同 token 的其他池误标。
+- 模式提供既有 `protocols`、`protocolLabel`、`advancedDetails.legs[].protocolIconSrc`。七个平台图标已保存到 `public/assets/pools/`，通过 [资源清单](../../../src/ecosystems/evm/assets/pool-asset-manifest.ts) 使用；Robinhood Flap 与 BSC 图标独立，UI 布局不变。资源就绪不表示识别/交易已启用。
+
+错误沿 [错误规范](errors.md)：复用金额、扣减和协议回退错误，保留原始来源/selector；阶段变化触发一次正常市场刷新，不循环试交易。Lens 查询状态与执行错误分开；新增错误或曲线扣减边界统一更新错误表及生成 ABI。
+
+## 7. 执行顺序与部署条件
+
+| 顺序 | 必须完成的工作 | 当前代码缺口与完成条件 |
+| --- | --- | --- |
+| 1. 固化接口与来源 | 实现三辅助入口的共享类型、枚举、validFields、Reader 接口及链配置；复用现有适配器 ABI | 现为设计文档；统一批量分类/详情/价格解码、错误表及两端 Provider 映射完成，读取失败/未知不补零 |
+| 2. 生产合约 | 实现 MarketLens、PoolClassifier、TokenPriceLens、四 Reader，以及两个曲线适配器完整 EI/EO | 当前只有 LaunchpadProbe 测试夹具；正式 EO 逆公式、资金凭证和净到账需通过下表验收 |
+| 3. 模式接入 | 选币分类驱动普通/内盘模式及初始化，再接入曲线边、扣减、动态税、详情/价格和接收能力 | 当前 Robinhood 未启用 poolDetection，selection 结果/初始化仍围绕旧 BSC 类型，新报价源未接内盘上下文；须逐项接入。Internal context 与扣减识别同步扩展，普通币和其他链回归 |
+| 4. 部署工具 | 扩展 compile、validate、generate-frontend、deploy 与部署类型 | 当前只列旧七合约，编译仅收集 Robinhood 目录；纳入新增九合约和共享代码，明确构造依赖、按 Reader→MarketLens→PoolClassifier→TokenPriceLens 部署；两适配器绑定现有主入口，以当前 v7 清单为复用基线 |
+| 5. 验证、部署与启用 | 新字节码本地及真实协议模拟通过后，生成部署清单，部署并验证回执/runtime/依赖，再生成地址/ABI 并完成前端联调 | 复用核心逐项核对兼容及字节码；不因全量 sourceHash 改变自动重部署核心。前端启用依赖已核验部署，生产发布单独核对 |
+
+部署前必验：
+
+| 范围 | 验收要求 |
+| --- | --- |
+| 曲线 EI/EO | 官方 EI 对照正式逆公式；6/18 位募集币、最小单位、费用分别取整、sellable/实储备、部分成交/退款和最大输入/净输出；零储备可买、先买后卖、不可凭空卖 |
+| 资金与安全 | 原生/代币入金、输出/退款税、实际资金凭证、授权清零、旧余额隔离、重入/回调预算；Flap 必要转发及 payer-only、Pons 支持任意 recipient |
+| 完整路线 | 用户样本的 ETH/USDG 买卖、股票募集币、普通桥接、双曲线、四跳固定首末边；输入/中间/输出收费及免收，context 在批量/固定重报/EO 模拟全程一致 |
+| 状态与展示 | 来源/阶段/版本错误、额度与单区块限制、自动毕业及过渡、部分读取失败；进度缺失隐藏、0/100% 与精度正确，市价缺失不阻塞交易，价格方向与 Oracle 失效正确处理 |
+| 统一市价 | 同一批次混合普通 V2/V3/V4、曲线、已毕业及原生/包装币；含无发行记录的普通币、无 MarketRef 首读、已有引用复用、双向/多跳锚定、6/18/0 位精度和极小价格；缺池/缺锚价/读取失败不返回有效零，无前端内外盘方法分支 |
+| 选币与模式 | 未输入金额/未连接钱包选币即分类；任一端/双端命中进入新内盘模式，普通/毕业正确切回；检测中输入金额在 ready 后自动报价；账户切换不重探公共身份但重建账户准备；切币迟到、读取失败不误入普通模式，纯 Native Wrap 保持原流程 |
+| 前端边界 | 公共 UI 无平台判断；内盘 EI/EO、自定义地址清理/换向/毕业恢复、原任意币对不被替换、两端详情与税率及同币其他池不误标；分类/详情/价格复用结果，金额变化无额外分类 RPC；缓存/取消/后台刷新及其他引擎回归 |
+| 性能与发布 | 按真实来源测两端识别、批量价格和完整 EI/EO 的 Gas/耗时/返回大小；检查体积、来源依赖与生成 ABI/地址一致，不以夹具成功代替新产物验收 |
+
+当前关键部署条件是生产实现及上述验证，业务方案可以直接进入开发。Pools Instant 样本的发行证据仍需补验，仅影响该品牌标签启用；缺少进度或美元锚价不阻塞已核验市场交易。若联调发现当前核心接口确有缺陷，再明确修改和重部署范围，不预先要求整套重部署。
 
 ## 8. 样本与证据入口
 
-完整地址、原始用户阶段保存于 [launchpad-samples.json](../../../ca/swap/robinhood/test/launchpad-samples.json)。本次验证时间为 2026-09-30（UTC+8）；每份报告保存各自 block，状态会变化。
-
-| 样本 | 用户分组 | 本次实际交易方式 / 状态 |
-| --- | --- | --- |
-| Pons V1：SEAT `0xbf2ee4…5bfe3a`、TAMAGOTCHI `0xfa336b…21419e` | 内盘 | V3 / graduated=false |
-| Pons V1：AAAAA `0x287d99…92a535`、usagino `0x5a08ed…bd663c` | 已发射 | V3 / graduated=false，保留分组差异 |
-| Pons V2：SEV `0xb59e83…9926c7`、TWINX `0x4343e6…3b3b85` | 内盘 | ETH 曲线 / phase=0 |
-| Pons V2：ROB `0x327a11…7e91e2`、ZOOKR `0x8031df…d574eb` | 已发射 | ETH V4 / phase=2 |
-| Flap：Zip `0xa59cd2…b18888` | 内盘 | USDG 曲线 / status=1 |
-| Flap：RELAY `0xfc880f…628888` | 已发射 | WETH V2 / status=4 |
-| Flap Tax：AIPROTEUS `0x787557…f17777`、ashe `0x822109…867777` | 内盘 | ETH 曲线 / status=1，买卖税各 200 bps |
-| Flap Tax：CSTR `0xaa7792…467777`、UHH… `0x3d2882…bb7777` | 已发射 | WETH V2 / status=4，买卖税分别 899 / 300 bps |
-| Long：SMURFJIZZ `0x6fb6cb…5d1e18`、EULER `0x9f807f…3b1e18` | 内盘 | META V4 / Locked |
-| Long：PROMETHEUS `0xfaad53…81e18`、MINIHARD `0x56e114…711e18` | 已发射 | SPCX V4 / Locked |
-| Bankr：TILT `0xc2974c…8f8ba3`、WORLD `0xba67e6…a49ba3` | 内盘 | WETH V4 / Locked |
-| Bankr：MIND `0x1faceb…c97ba3`、Boar `0x082235…b36ba3` | 已发射 | WETH V4 / Locked |
-| Pools Instant：DOPA `0xf9d04d…da2f17`、JIRO `0xf51ba2…522148` | 内盘 | ETH V4 / 无独立曲线 |
-| Pools Instant：DOPA `0xb8779f…7539ae`、MITSUNAKA `0x242b62…6b4815` | 已发射 | ETH V4 / 无独立曲线 |
-
-正式复测命令：
+地址和用户原始分组统一保存在 [launchpad-samples.json](../../../ca/swap/robinhood/test/launchpad-samples.json)，不在本计划重复。报告记录各自区块和来源版本；历史状态不代替本次验证。
 
 ```powershell
 node ca/swap/robinhood/scripts/validate-launchpads.mjs
@@ -266,6 +196,6 @@ node ca/swap/robinhood/scripts/validate-launchpad-curves.mjs
 node ca/swap/robinhood/scripts/validate-launchpad-curves.mjs --roundtrip-only
 ```
 
-报告输出到 `.tmp/launchpad-validation/`；`validate-launchpads.mjs --samples=<JSON路径>` 可指定 `[[platform, declaredStage, tokenAddress], ...]` 样本，默认使用原用户样本。`--prices` 在同一验证快照读取市价与阶段，生成 JSON 原始证据和同名 Markdown 表。此快照仅用于本地可复查验证，不改变前端无强制同区块的约定。普通池验证复用既有 chainFixture/RPC/资金覆盖工具；LaunchpadProbe 是测试夹具，不能部署为生产适配器。当前工具未证明本计划新合约已完成。
+`validate-launchpads.mjs --samples=<JSON路径>` 接受 `[[platform, declaredStage, tokenAddress], ...]`；`--prices` 扩展状态和市价核验。工具只读 RPC/eth_call/estimateGas，不签名广播，报告写 `.tmp/launchpad-validation/`；固定快照仅用于验证，不改变产品 latest 调用规则。新增生产实现后扩展这些入口，不重复创建验证脚本。
 
-关键来源：[Pons V1](https://docs.ponsfamily.com/)、[Pons V2](https://docs.ponsfamily.com/v2)、[Pons 源码](https://github.com/ponsdotdev/pons-labs)、[Flap 详情](https://docs.flap.sh/flap/developers/wallet-and-terminal-and-bot-developers/inspect-a-token)、[Flap 交易](https://docs.flap.sh/flap/developers/wallet-and-terminal-and-bot-developers/trade-tokens)、[Doppler Initializer 状态定义](https://github.com/whetstoneresearch/doppler/blob/main/src/initializers/DopplerHookInitializer.sol)、[Bankr Robinhood 发行说明](https://docs.bankr.bot/faq/token-launching/)、[Pools Instant/Crowd 区别](https://support.uniswap.org/hc/en-us/articles/47943121516685-Launching-and-trading-tokens-on-pools-xyz)、[InstantLaunchStrategy](https://github.com/Uniswap/liquidity-launcher/blob/main/src/strategies/InstantLaunchStrategy.sol)、[Instant 多版本地址](https://github.com/Uniswap/sdks/blob/main/sdks/liquidity-launcher-sdk/src/addresses.ts)。以当前链上返回和已部署版本为准，不能把仓库 main 分支直接视为所有历史部署的源码。
+协议依据：[Pons V1](https://docs.ponsfamily.com/)、[Pons V2](https://docs.ponsfamily.com/v2)、[Pons 源码](https://github.com/ponsdotdev/pons-labs)、[Flap 详情](https://docs.flap.sh/flap/developers/wallet-and-terminal-and-bot-developers/inspect-a-token)、[Flap 交易](https://docs.flap.sh/flap/developers/wallet-and-terminal-and-bot-developers/trade-tokens)、[Doppler Initializer 状态定义](https://github.com/whetstoneresearch/doppler/blob/main/src/initializers/DopplerHookInitializer.sol)、[Bankr Robinhood 发行说明](https://docs.bankr.bot/faq/token-launching/)、[Pools Instant/Crowd 区别](https://support.uniswap.org/hc/en-us/articles/47943121516685-Launching-and-trading-tokens-on-pools-xyz)、[InstantLaunchStrategy](https://github.com/Uniswap/liquidity-launcher/blob/main/src/strategies/InstantLaunchStrategy.sol)、[Instant 多版本地址](https://github.com/Uniswap/sdks/blob/main/sdks/liquidity-launcher-sdk/src/addresses.ts)。以当前链上返回和已部署版本为准，不能把仓库 main 分支直接视为所有历史部署的源码。

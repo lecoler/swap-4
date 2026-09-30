@@ -19,7 +19,7 @@
 - App → 当前生态 → 当前链 Profile → 当前路由的按需加载；重 SDK、ABI、弹窗和非核心内容延迟加载。
 - EVM 金额管理、报价会话、刷新协调、readiness、价格刷新各有入口；报价会话通过业务动作更新，公共页面消费模式提供的标准保护视图。
 - 提交使用现有 SubmitAttempt、allowance snapshot、FinalQuote 和单一 CTA。
-- EVM 普通/内盘详情复用公共模板，模式按钮、准备及最终执行通过原有报价注册器接入；税率证据、自动滑点和只读任务生命周期共用，见 [模式契约](trading/evm-trade-mode-contract.md)。
+- EVM 发行详情由模式 Provider 供给，公共控制器管理缓存与刷新；详情、两端税率和执行身份分离，BSC 在自己的映射层兼容。模式按钮、准备及最终执行仍通过原有报价注册器接入，见 [模式契约](trading/evm-trade-mode-contract.md)。
 - Solana 报价、代币目录和余额生命周期分别由控制器拥有，提交构造延迟加载；shared 异步资源支持有限自动补试、手动恢复和迟到结果隔离。
 - 静态列表/榜单/公告只从内存、IndexedDB 与网络读取；已完成的 localStorage 数据搬迁已移除。退休 key 由既有白名单清理，损坏的 IndexedDB 缓存失效后回源。
 - 榜单说明与公告正文按有效字段识别：当前语言 → 英文 → 普通文本 → 空值；`schemaVersion` 不再选择文本解析分支。资源 `version/hash` 校验与 IndexedDB 自身格式校验继续保留。
@@ -35,9 +35,9 @@
 | 生产站点 | 用户确认已上线；先前发布范围为 BSC、Base、Ethereum、Arbitrum、PGP、X Layer、Solana。本次整理未重新核验线上版本 |
 | 工作分支 | 从 Git 查询当前分支、变更与合并状态；合并 master 遵循用户明确授权 |
 | Robinhood | 当前分支普通 Swap 注册已切到新聚合来源，生产前端尚未发布。旧 RouteFi 配置保留历史授权/待确认交易及其他功能的兼容消费者，不作为新 Swap 失败回退 |
-| 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：四个核心合约与 Uniswap V2/V3/V4 三适配器已部署，公开清单位于 `ca/swap/robinhood/deployments/`。实际地址的 EI/EO、税币、Hook、多跳/混合收费与前端只读联调通过；新 ABI、缓存及真实 EO 动态税已接入本地代码。其他平台、两辅助合约及其他链延后，验证边界见 [验证约定](trading/swap-aggregator/validation.md) |
+| 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：四个核心合约与 Uniswap V2/V3/V4 三适配器已部署，公开清单位于 `ca/swap/robinhood/deployments/`。实际地址的 EI/EO、税币、Hook、多跳/混合收费与前端只读联调通过；新 ABI、缓存及真实 EO 动态税已接入本地代码。[内盘与统一市价计划](trading/swap-aggregator/launchpad-plan.md)的曲线适配器、MarketLens/Reader、PoolClassifier、TokenPriceLens 及前端接入尚未实现；独立测税合约及其他链迁移延后。验证边界见 [验证约定](trading/swap-aggregator/validation.md) |
 
-Robinhood 当前公开清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v7.json`，候选价格快照合约已部署并启用，前端地址/ABI 已同步。新模式通过 schema 4 的 `tokens` 数组查询普通币的后端 V4 目录，常用/热门币使用通用及币对特殊模板；三协议统一前端准备身份、批量读取深度/价格，规则见 [前端配置](trading/swap-aggregator/frontend-config.md#后端目录与统一候选发现)。前端保持四跳，按金额预筛选并保留原路线名额，再批量精确报价；固定重报优先发布，金额变化及路径周期到期时后台刷新正常路径报价，已删除持续批量寻优功能；44 热门币只展示。生产前端未发布，当前联调范围与目录分页限制见 [验证约定](trading/swap-aggregator/validation.md)。
+Robinhood 当前公开清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v7.json`，候选价格快照合约已部署并启用，前端地址/ABI 已同步。新模式通过 schema 4 的 `tokens` 数组查询非常用币（含热门币）的后端 V4 目录，仅常用币跳过目录；三协议统一前端准备身份、批量读取深度/价格，规则见 [前端配置](trading/swap-aggregator/frontend-config.md#后端目录与统一候选发现)。前端保持四跳，按金额预筛选并保留原路线名额，再批量精确报价；固定重报优先发布，金额变化及路径周期到期时后台刷新正常路径报价，已删除持续批量寻优功能；44 热门币不自动整表作为中间币。生产前端未发布，当前联调范围与目录分页限制见 [验证约定](trading/swap-aggregator/validation.md)。
 
 新增工作以用户当前需求为准；旧计划、验收和错误记录不构成当前待办。
 删除旧文档不等于删除实现或兼容代码，后续改动仍以实际调用和测试确认。
