@@ -5,6 +5,7 @@ import { decodeFunctionData, decodeFunctionResult, encodeAbiParameters, formatUn
 import { chainFixture, json } from '../scripts/validate-chain.mjs';
 import { compile } from '../scripts/compile.mjs';
 import { benchmarkAmountRouting } from './amount-routing-benchmark';
+import { benchmarkProtocolHot } from './protocol-hot-benchmark';
 import { USER, ZERO } from './vm.mjs';
 import { rpc } from '../../../../scripts/lib/robinhood-v4-validation.mjs';
 import { AggregatorClient, type AggregatorRpc } from '../../../../src/ecosystems/evm/domains/swap-aggregator/client';
@@ -36,7 +37,7 @@ const deployed = process.env.SWAP_VALIDATE_DEPLOYED === '1';
 const live = process.env.SWAP_VALIDATE_LIVE === '1';
 const matrixPath = process.env.SWAP_VALIDATE_MATRIX_INPUT;
 const matrix: { mode?: string; repeats?: number; directory?: boolean; directoryPageSize?: number; compareLegacy?: boolean; compareTemplates?: boolean; quote?: boolean; estimateGas?: boolean; amountRefresh?: boolean; intermediates?: Address[]; compareIntermediates?: Address[]; maxHops?: number;
-  auditHookData?: Record<Address, Hex>; auditEachPool?: boolean;
+  auditHookData?: Record<Address, Hex>; auditEachPool?: boolean; addressBatchSize?: number; auditSingleReadGas?: boolean;
   tokens: { group: string; token: Address }[]; inputs: { token: Address; symbol: string; amount: string }[] } | null = matrixPath
   ? JSON.parse(await fs.readFile(matrixPath, 'utf8')) : null;
 const outputPath = process.env.SWAP_VALIDATE_MATRIX_OUTPUT ?? `.tmp/swap-aggregator-frontend-${deployed ? 'deployed' : 'candidate'}.json`;
@@ -45,6 +46,7 @@ let fixture: Awaited<ReturnType<typeof chainFixture>>;
 let deployment: AggregatorDeployment;
 beforeAll(async () => {
   if (matrix?.compareIntermediates && live) throw new Error('compareIntermediates requires snapshot mode');
+  if (matrix?.mode === 'protocol-hot' && (!deployed || live || !matrix.directory)) throw new Error('protocol-hot requires deployed contracts, snapshot mode and directory');
   if (matrix?.directory || matrix?.mode === 'template-audit') await loadEvmChainFeatureProfiles(4663, ['tokens']);
   const compiled = matrix?.mode === 'amount-ranking' && !deployed ? await compile() : undefined;
   fixture = await chainFixture({ deployed, live, ...(compiled ? { artifacts: compiled.artifacts } : {}), ...(matrix?.mode === 'candidate-batches' ? { gasLimit: 50_000_000n } : {}) });
@@ -65,6 +67,14 @@ for (const { name, token, sell, input } of samples) {
     let stage = 'funding';
     const evidence: Record<string, unknown> = { name, sell, block: fixture.block, stateMode: live ? 'latest' : 'snapshot', sourceHash: fixture.artifacts.SwapExecutor.sourceHash, deployed, tokenIn, tokenOut };
     try {
+      if (matrix?.mode === 'protocol-hot') {
+        stage = 'protocol-hot benchmark';
+        const request = createRobinhoodDiscoveryRequest(tokenIn, tokenOut, { maxHops: BigInt(matrix.maxHops ?? 4) });
+        const discovery = createDirectoryDiscovery({ ...ROBINHOOD_DIRECTORY_POLICY, directory: new V4PoolDirectory(ROBINHOOD_POOL_DIRECTORY) });
+        evidence.benchmark = await benchmarkProtocolHot(fixture, deployment, request, BigInt(input.amount),
+          getHotTokens(4663).map((t) => t.address), discovery, matrix.addressBatchSize, matrix.auditSingleReadGas);
+        evidence.success = true;return;
+      }
       if (matrix?.mode === 'amount-ranking') {
         stage = 'amount-ranking benchmark';
         const base = createRobinhoodDiscoveryRequest(tokenIn, tokenOut);
@@ -369,7 +379,7 @@ for (const { name, token, sell, input } of samples) {
     } finally {
       results.push(evidence);
       await fs.mkdir('.tmp', { recursive: true });
-      await fs.writeFile(outputPath, json({ conditionalFunding: !['candidate-batches', 'template-audit', 'amount-ranking', 'directory-audit'].includes(matrix?.mode ?? ''), results }));
+      await fs.writeFile(outputPath, json({ conditionalFunding: !['candidate-batches', 'template-audit', 'amount-ranking', 'directory-audit', 'protocol-hot'].includes(matrix?.mode ?? ''), results }));
     }
   });
 }
