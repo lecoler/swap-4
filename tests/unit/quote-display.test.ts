@@ -151,7 +151,7 @@ describe('quote display state', () => {
     expect(isCurrentQuoteAmount({ ...options, editedSide: 'receive' })).toBe(false);
   });
 
-  it('rejects a cached-route provisional quote until full discovery finishes', () => {
+  it('rejects an unconfirmed provisional amount', () => {
     expect(isCurrentQuoteAmount({
       quoteResult: {
         provisional: true,
@@ -161,6 +161,12 @@ describe('quote display state', () => {
       editedSide: 'receive',
       activeAmountUnits: '1000000000000000000',
     })).toBe(false);
+  });
+
+  it('keeps impact available for a real current-amount quote while discovery continues', () => {
+    const quoteResult = { provisional: true, amountQuoteConfirmed: true, inputAmount: '100', outputAmount: '200' };
+    expect(isCurrentQuoteAmount({ quoteResult, editedSide: 'pay', activeAmountUnits: '100' })).toBe(true);
+    expect(isCurrentQuoteAmount({ quoteResult, editedSide: 'pay', activeAmountUnits: '101' })).toBe(false);
   });
 
   it('compares quote quantities numerically and rejects malformed values', () => {

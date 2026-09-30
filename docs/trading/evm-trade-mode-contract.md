@@ -21,6 +21,7 @@
 - UI 千八偏移由 `modes/amount-display.ts` 提供展示策略，页面只格式化返回值；常用币对豁免及各模式 EI/EO 显示口径保持兼容。展示值不回写原始报价、最低到账、最大支付或 calldata。
 - `QuoteDetails` 接收标准发行详情、公共控制器已解析的两端税率及同一会话的 `tradeState`，不读取 BSC Loader、解析平台 tuple 或通过有无详情切换税率规则；wrap 不伪造测税信息。
 - `use-swap-quote-state` 通过 reducer 维护报价会话，运行器调用 `request/confirm/inputChanged/clear/prepareExecution` 等业务动作，不持有原始报价 setter。缓存预览不能直接成为可执行报价；`confirm` 只接受当前请求身份，原子更新预览与可执行键。提交阶段仍由 `SubmitAttempt` 管理。
+- `provisional` 仅表示后台寻路未完成；真实当前金额报价可声明 `amountQuoteConfirmed`，公共层核对请求身份、币对、方向、主动金额和有效期后继续计算价格影响。本地估算不得声明，过期或错位结果不得沿用告警。
 - 模式可通过 `measurementRequiredForSubmit` 声明测量是否为提交前置条件；Unified 内盘声明为否，先消费官方税率，测量结果后台更新；已知危险结果仍生效。
 - `useTradeProtection` 管理模式保护会话的测量、取消和到期唤醒；`createProtectionSession` 维护只读证据状态。模式策略构造和解释协议请求，公共页面只消费标准保护视图。详情不重复账户模拟；补充转账税只在展开时调用模式探针。
 - 公共模板不依赖 EVM SDK；Solana 保留独立流程，Liquidity 只复用基础视图。`SwapAllowanceLifecycleHost` 仅维护授权快照和授权交易跟踪。模式首次加载完成前不构造缺少保护策略的临时预检。

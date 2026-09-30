@@ -103,14 +103,14 @@ describe('useSwapRefreshEffect default gas refresh', () => {
     expect(schedulerMock.register).not.toHaveBeenCalled();
   });
 
-  it('registers default gas with the Handler price interval and runs it immediately', async () => {
+  it('registers default gas independently every 15 seconds and runs it immediately', async () => {
     const refreshDefaultGasPrice = vi.fn(async () => '200000000');
     render(<Harness refreshDefaultGasPrice={refreshDefaultGasPrice} />);
 
     expect(schedulerMock.register).toHaveBeenCalledTimes(1);
     const task = schedulerMock.register.mock.calls[0]?.[0] as RefreshTask;
-    expect(task.id).toBe('swap-price:56:gas-default');
-    expect(task.intervalMs).toBe(1_500);
+    expect(task.id).toBe('swap-gas:56');
+    expect(task.intervalMs).toBe(15_000);
     expect(task.runImmediately).toBe(true);
     expect(task.enabled?.()).toBe(true);
 
@@ -127,7 +127,7 @@ describe('useSwapRefreshEffect default gas refresh', () => {
     expect(schedulerMock.register).not.toHaveBeenCalled();
   });
 
-  it('restarts the shared price task immediately when a wallet enables default gas refresh', async () => {
+  it('adds a gas task without restarting the existing price task', async () => {
     const refreshDefaultGasPrice = vi.fn(async () => '200000000');
     const view = render(<Harness hasPriceWork />);
 
@@ -151,12 +151,12 @@ describe('useSwapRefreshEffect default gas refresh', () => {
     expect(refreshDefaultGasPrice).toHaveBeenCalledTimes(1);
   });
 
-  it('uses the Arbitrum block-derived interval for the shared Handler and default Gas tick', () => {
+  it('keeps gas independent of the Arbitrum quote interval', () => {
     render(<Harness chainId={42161} refreshDefaultGasPrice={vi.fn(async () => '20000000')} />);
 
     const task = schedulerMock.register.mock.calls[0]?.[0] as RefreshTask;
-    expect(task.id).toBe('swap-price:42161:gas-default');
-    expect(task.intervalMs).toBe(1_000);
+    expect(task.id).toBe('swap-gas:42161');
+    expect(task.intervalMs).toBe(15_000);
     expect(task.runImmediately).toBe(true);
   });
 

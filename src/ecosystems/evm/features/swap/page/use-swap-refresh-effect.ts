@@ -23,7 +23,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
   const handlerPriceContextKey = buildHandlerPriceContextKey(input.chainId, input.quoteResult);
   const hasAnyPriceRefreshWork = Boolean(
     (input.activePriceTokens.length > 0 && input.tokenPriceKey)
-    || input.refreshDefaultGasPrice
     || input.allowanceContext,
   );
   const hasQuoteRefreshRegistrationWork = Boolean(
@@ -173,7 +172,6 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       };
       await Promise.allSettled([
         ...(current.activePriceTokens.length > 0 && current.tokenPriceKey ? [refreshHandlerPrices()] : []),
-        ...(current.refreshDefaultGasPrice ? [current.refreshDefaultGasPrice()] : []),
         ...(current.allowanceContext
           ? [loadSwapRefreshRuntime().then((runtime) =>
               runtime.runSwapAllowancePeriodicRefresh(current, { isStopped: () => stopped }))]
@@ -182,20 +180,20 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     };
 
     const handle = globalRefreshScheduler.register({
-      id: `swap-price:${input.chainId}:${input.tokenPriceKey || 'gas-default'}`,
+      id: `swap-price:${input.chainId}:${input.tokenPriceKey || 'allowance'}`,
       intervalMs: getSwapRefreshIntervalMs(input.chainId, 'price'),
       run: runPriceRefresh,
       enabled: () => {
         const current = latestInput.current;
         return current.hasActiveAmount
-          && Boolean(current.tokenPriceKey || current.refreshDefaultGasPrice || current.allowanceContext);
+          && Boolean(current.tokenPriceKey || current.allowanceContext);
       },
       visibleOnly: true,
       runImmediately: true,
       skipIfInFlight: true,
       dependencyKey: () => {
         const current = latestInput.current;
-        return `${current.chainId}:${current.tokenPriceKey}:${current.refreshDefaultGasPrice ? 'default-gas' : 'fixed-gas'}:${current.allowanceReadinessKey}:${current.approvalMode}`;
+        return `${current.chainId}:${current.tokenPriceKey}:${current.allowanceReadinessKey}:${current.approvalMode}`;
       },
     });
     return () => {
@@ -207,7 +205,20 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.hasActiveAmount,
     handlerPriceContextKey,
     hasAnyPriceRefreshWork,
-    input.refreshDefaultGasPrice,
     input.tokenPriceKey,
   ]);
+
+  useEffect(() => {
+    if (!input.hasActiveAmount || !input.refreshDefaultGasPrice) return;
+    const handle = globalRefreshScheduler.register({
+      id: `swap-gas:${input.chainId}`,
+      intervalMs: getSwapRefreshIntervalMs(input.chainId, 'gasPrice'),
+      run: () => latestInput.current.refreshDefaultGasPrice?.().then(() => undefined),
+      enabled: () => latestInput.current.hasActiveAmount && Boolean(latestInput.current.refreshDefaultGasPrice),
+      visibleOnly: true,
+      runImmediately: true,
+      skipIfInFlight: true,
+    });
+    return () => handle.unregister();
+  }, [input.chainId, input.hasActiveAmount, input.refreshDefaultGasPrice]);
 }

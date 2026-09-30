@@ -1,12 +1,32 @@
 import type { Address } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
 import { candidatePoolKey } from './pool-address';
-import type { Candidates, Pool } from './types';
+import type { AggregatorDeployment, Candidates, Pool } from './types';
 import type { PricePool } from './market-types';
 
 interface Observed { pool: Pool; depth: bigint; at: number }
 const observations = new Map<string, Map<string, Observed>>();
 const TTL = 60_000;
+export const pricePoolScope = (deployment: AggregatorDeployment):string => `${deployment.chainId}:${deployment.revision}`;
+const discoveries = new Map<string, Set<{ tokens: Set<string>; done: Promise<void> }>>();
+
+/** Register before market preparation so simultaneous price reads can reuse the main discovery. */
+export function beginPricePoolDiscovery(scope:string, tokens:readonly string[]):() => void {
+  let resolve!:() => void;
+  const entry = { tokens: new Set(tokens.map((token) => token.toLowerCase())), done: new Promise<void>((done) => { resolve = done; }) };
+  const flights = discoveries.get(scope) ?? new Set();flights.add(entry);discoveries.set(scope, flights);
+  let finished = false;
+  return () => { if (finished) return;finished = true;resolve();flights.delete(entry);if (!flights.size)discoveries.delete(scope); };
+}
+
+export async function waitForPricePoolDiscovery(scope:string, token:string):Promise<void> {
+  const flights = [...discoveries.get(scope) ?? []].filter((flight) => flight.tokens.has(token.toLowerCase()));
+  if (!flights.length) return;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([Promise.all(flights.map((flight) => flight.done)), new Promise<void>((resolve) => { timer = setTimeout(resolve, 5_000); })]);
+  } finally { if (timer !== undefined) clearTimeout(timer); }
+}
 export function rememberPricePools(revision:string, candidates:Candidates):void {
   let values = observations.get(revision);if (!values) { values = new Map();observations.set(revision, values); }
   candidates.pools.forEach((pool, i) => {

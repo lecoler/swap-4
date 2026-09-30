@@ -131,7 +131,7 @@ describe('useGasSpeedSettings', () => {
 
   it('updates default gas silently and preserves the latest value when background refresh fails', async () => {
     gasPriceCache.getCachedWalletGasPriceWei.mockReturnValue('100000000');
-    gasPriceCache.refreshWalletGasPriceWei
+    gasPriceCache.loadWalletGasPriceWei
       .mockResolvedValueOnce('123456789')
       .mockRejectedValueOnce(new Error('rpc failed'));
     const wallet = createWallet({ request: vi.fn() as Eip1193Provider['request'] });
@@ -147,7 +147,8 @@ describe('useGasSpeedSettings', () => {
       document.querySelectorAll('button')[1]?.dispatchEvent(new MouseEvent('click', { bubbles: true }));
     });
     await waitFor(() => expect(document.body.textContent).toContain('默认 (0.123)|123456789|idle|default'));
-    expect(gasPriceCache.refreshWalletGasPriceWei).toHaveBeenCalledTimes(2);
+    expect(gasPriceCache.loadWalletGasPriceWei).toHaveBeenCalledTimes(2);
+    expect(gasPriceCache.refreshWalletGasPriceWei).not.toHaveBeenCalled();
   });
 
   it('falls back to plain default when gas query fails', async () => {

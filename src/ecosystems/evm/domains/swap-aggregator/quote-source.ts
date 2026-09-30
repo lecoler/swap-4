@@ -1,6 +1,6 @@
 import { parseUnits, type Address } from 'viem';
 import { aggregatorRoutePresentation } from './route-details';
-import { getQuoteCacheTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../config/quote-lifetime';
+import { getQuoteCacheSoftTtlMs, getQuoteCacheTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../config/quote-lifetime';
 import { QuoteUnsupportedError, toPreviewQuoteSide, type QuoteRequestContext, type QuoteRequestOptions, type QuoteResult, type QuoteSource } from '../quotes/quote-source';
 import { AggregatorClient, planStructure, stableHash, type QuotePreparation } from './client';
 import { createRobinhoodDiscoveryRequest } from './candidate-request';
@@ -10,6 +10,7 @@ import { ROBINHOOD_AGGREGATOR_PROFILE } from './config/robinhood/profile';
 import { ROBINHOOD_HOOK_DATA } from './config/robinhood/hooks';
 import { robinhoodRequiredBoundaries } from './config/robinhood/required-pools';
 import { applyTransferObservations } from './transfer-observations';
+import { beginPricePoolDiscovery, pricePoolScope } from './price-pools';
 import { beginAggregatorRouteRequest, getAggregatorRoute, saveAggregatorRoute, type AggregatorRouteRecord } from './route-cache';
 import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type AggregatorDeployment, type RawAggregatorQuote, type RouteQuote, type SwapRequest, type DiscoveryRequest, type Boundary } from './types';
 
@@ -56,147 +57,156 @@ export class AggregatorQuoteSource implements QuoteSource {
     const deployment = (this.dependencies.deployment ?? getAggregatorDeployment)(context.chainId);
     if (!deployment || context.inputToken.chainId !== deployment.chainId || context.outputToken.chainId !== deployment.chainId
       || context.internalIntent || context.internalAggregatorIntent) throw new QuoteUnsupportedError();
-    const revision = this.dependencies.discoveryRevision;
-    options.signal?.throwIfAborted();
-    const prepare = await this.dependencies.prepare?.(context, options) ?? {
-      account: context.account,
-      context: { recipient: context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 },
-    };
-    // A cancelled preparation must not supersede a newer request for the same pair.
-    options.signal?.throwIfAborted();
-    const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision() : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}`;
-    const generation = beginAggregatorRouteRequest(identity);
-    const current = () => generation.current() && !options.signal?.aborted;
-    const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
-    const client = this.dependencies.client?.(deployment) ?? new AggregatorClient(deployment);
-    const eo = context.quoteSide === 'exactOut';
-    const amount = parseUnits(eo ? context.receiveAmount : context.payAmount, eo ? context.outputToken.decimals : context.inputToken.decimals);
-    if (amount <= 0n) throw new Error('AGGREGATOR_AMOUNT_INVALID');
-    active();
-    const requestIdentity = stableHash([identity, amount, eo, prepare.context]);
-    const pricingKey = stableHash([requestIdentity, context.feeMode, context.feeConfigVersion, context.exactOutTaxBps]);
-    const makeResult = (quote: RouteQuote, diagnostics: AggregatorRouteRecord['diagnostics'], provisional = false, createdAt = Date.now()): QuoteResult => {
-      active();
-      if (quote.amountIn <= 0n || quote.amountOut <= 0n) throw new Error('AGGREGATOR_EMPTY_QUOTE');
-      const routeHash = stableHash(planStructure(quote.plan));
-      const request = aggregatorSwapRequest(context, quote, prepare.context.recipient);
-      const raw: RawAggregatorQuote = { kind: 'swap-aggregator-v1', deployment, context, quoteContext: prepare.context, quote, request,
-        createdAt, routeHash, ...diagnostics };
-      this.lastAmountQuote = { pricingKey, raw };
-      const inputAmount = quote.amountIn.toString();
-      const outputAmount = quote.amountOut.toString();
-      const minReceiveAmount = eo ? undefined : request.limit.toString();
-      const maxPayAmount = eo ? request.limit.toString() : undefined;
-      const plainRoute = aggregatorRoutePresentation(quote, deployment, routeHash, ROBINHOOD_AGGREGATOR_PROFILE.wrappedNative);
-      const route = prepare.decorateRoute?.(plainRoute) ?? plainRoute;
-      const routeTokens = route.path; const protocols = route.protocols;
-      return {
-        sourceId: this.id, requestKey: options.requestKey, provisional, inputAmount, outputAmount, minReceiveAmount, maxPayAmount,
-        routeLabel: protocols.join(' → '), routeTokens, raw,
-        presentation: { market: 'ordinary', ...prepare.presentation, executionKind: 'onchain', revision: `${deployment.revision}:${routeHash}`, approvalSpender: deployment.contracts.SwapExecutor },
-        previewRequest: { chainId: context.chainId, tokenIn: request.tokenIn, tokenOut: request.tokenOut,
-          quoteSide: toPreviewQuoteSide(context.quoteSide), slippageBps: context.slippageBps, feeMode: context.feeMode, user: context.account,
-          amountIn: quote.amountIn.toString(), amountOut: quote.amountOut.toString() },
-        preview: { source: 'swap-aggregator', previewQuoteId: `${options.requestKey}:${routeHash}`, routeSnapshotKey: identity, quoteSide: toPreviewQuoteSide(context.quoteSide),
-          expectedAmountOut: quote.amountOut.toString(), requiredAmountIn: eo ? undefined : quote.amountIn.toString(),
-          requestedAmountOut: eo ? quote.amountOut.toString() : undefined, amountOutMin: eo ? undefined : request.limit.toString(),
-          maxAmountIn: eo ? request.limit.toString() : undefined, expiresAt: new Date(createdAt + getQuoteCacheTtlMs(context.chainId)).toISOString(),
-          route },
-      };
-    };
-    const previous = this.lastAmountQuote;
-    if (previous?.pricingKey === pricingKey && previous.raw.context.slippageBps !== context.slippageBps
-      && Date.now() >= previous.raw.createdAt && Date.now() - previous.raw.createdAt < getSwapRefreshIntervalMs(context.chainId, 'quote')) {
-      const plan = previous.raw.quote.plan;
-      const prepared = eo ? applyTransferObservations(plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : plan;
-      // Slippage changes only user limits. Keep the original amount timestamp;
-      // new transfer evidence or the normal refresh still requires a real quote.
-      if (prepared === plan || stableHash(prepared) === stableHash(plan)) {
-        const { evaluationComplete, prunedByK, liquidityFiltered, depthFiltered } = previous.raw;
-        return makeResult(previous.raw.quote, { evaluationComplete, prunedByK, liquidityFiltered, depthFiltered }, false, previous.raw.createdAt);
-      }
-    }
-    const cached = await getAggregatorRoute(identity, current, amount);
-    const lastPathRefresh = this.pathRefreshes.get(identity);
-    const pathAmount = lastPathRefresh?.amount ?? cached?.selectedAmount;
-    const pathRefreshedAt = lastPathRefresh?.at ?? cached?.searchedAt ?? 0;
-    const pathRefreshDue = pathAmount !== amount.toString() || Date.now() < pathRefreshedAt
-      || Date.now() - pathRefreshedAt >= SWAP_REFRESH_POLICY.routeRediscoveryMs;
-    let refreshed: QuoteResult | undefined;
-    let best: RouteQuote | undefined;
-    let diagnostics = cached?.diagnostics;
-    const persist = (searchedAt = cached?.searchedAt ?? Date.now(), selectedAmount = cached?.selectedAmount) => {
-      if (!best || !diagnostics) return;
-      void saveAggregatorRoute({ id: identity, plan: best.plan, diagnostics, searchedAt, lastUsedAt: Date.now(),
-        ...(selectedAmount ? { selectedAmount } : {}) }, current).catch(() => undefined);
-    };
-    const better = (a: RouteQuote, b: RouteQuote) => eo ? a.amountIn < b.amountIn : a.amountOut > b.amountOut;
-    const accept = (quote: RouteQuote, next: AggregatorRouteRecord['diagnostics']) => {
-      best = quote; diagnostics = next; refreshed = makeResult(quote, next); persist(Date.now(), amount.toString());
-      options.onProgress?.({ ...refreshed, provisional: true });
-    };
-    const diagnostic = (found: { evaluationComplete: boolean; prunedByK: boolean; liquidityFiltered: boolean; depthFiltered: boolean }) => ({
-      evaluationComplete: found.evaluationComplete, prunedByK: found.prunedByK, liquidityFiltered: found.liquidityFiltered, depthFiltered: found.depthFiltered,
-    });
-    if (cached) {
-      try {
-        const q = await client.requote(cached.plan, amount, eo, prepare);
-        refreshed = makeResult(q, cached.diagnostics); best = q;
-        if (stableHash(planStructure(q.plan)) !== stableHash(planStructure(cached.plan))) {
-          // Publish newly measured transfer contexts on their existing route before another background replacement.
-          // Otherwise the same refresh can discard the route whose account simulation just completed.
-          persist();
-          return refreshed;
-        }
-        if (!pathRefreshDue) return refreshed;
-        // The public refresh runtime displays this current-amount quote immediately;
-        // a path refresh may improve it without blocking the cached-route preview.
-        options.onProgress?.({ ...refreshed, provisional: true });
-      } catch (error) { active(); if (error instanceof DOMException && error.name === 'AbortError') throw error; }
-    }
-    active();
+    const finishDiscovery = beginPricePoolDiscovery(pricePoolScope(deployment), [context.inputToken.address, context.outputToken.address]);
     try {
-      this.pathRefreshes.set(identity, { amount: amount.toString(), at: Date.now() });
-      if (this.pathRefreshes.size > 48) this.pathRefreshes.delete(this.pathRefreshes.keys().next().value!);
-      const request = createRobinhoodDiscoveryRequest(context.inputToken.address, context.outputToken.address);
-      const candidates = await (this.dependencies.discover
-        ? this.dependencies.discover(request, client, { current, signal: options.signal, boundaries: prepare.boundaries }) : client.discover(request, { current, ...prepare.boundaries }));
-      active();
-      if (!this.dependencies.selectCandidates) throw new Error('AGGREGATOR_SELECTION_REQUIRED');
-      const select = this.dependencies.selectCandidates;
-      // Refreshes use the same candidate budget as the initial quote, not an expanded top-three search.
-      const search = async (selected: Candidates) => {
-        const found = await client.search(select(selected, 1), amount, eo, prepare, current);
-        active();
-        if (found.status === 0) {
-          const prepared = eo ? applyTransferObservations(found.quote.plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : found.quote.plan;
-          let priced = prepared !== found.quote.plan ? await client.requote(prepared, amount, eo, prepare) : found.quote;
-          const sameRoute = best && stableHash(planStructure(priced.plan)) === stableHash(planStructure(best.plan));
-          if (best && !sameRoute) {
-            // Refresh both alternatives before comparing quantities from different reads.
-            const values = await Promise.all([client.requote(priced.plan, amount, eo, prepare), client.requote(best.plan, amount, eo, prepare)]);
-            active(); priced = values[0]; best = values[1]; refreshed = makeResult(best, diagnostics!);
-          }
-          active();
-          if (!best || sameRoute || better(priced, best)) accept(priced, diagnostic(found));
-          else persist(Date.now(), amount.toString());
-        }
-        // Only a completed NO_ROUTE / ALL_QUOTES_FAILED result can justify expansion.
-        return found.evaluationComplete && (found.status === 1 || found.status === 2);
+      const revision = this.dependencies.discoveryRevision;
+      options.signal?.throwIfAborted();
+      const prepare = await this.dependencies.prepare?.(context, options) ?? {
+        account: context.account,
+        context: { recipient: context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 },
       };
-      const mayExpand = await search(candidates);
-      if (!best && mayExpand && !prepare.boundaries && this.dependencies.expandCandidates) {
-        const expanded = await this.dependencies.expandCandidates(request, client, candidates, { current, signal: options.signal });
+      // A cancelled preparation must not supersede a newer request for the same pair.
+      options.signal?.throwIfAborted();
+      const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision() : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}`;
+      const generation = beginAggregatorRouteRequest(identity);
+      const current = () => generation.current() && !options.signal?.aborted;
+      const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
+      const client = this.dependencies.client?.(deployment) ?? new AggregatorClient(deployment);
+      const eo = context.quoteSide === 'exactOut';
+      const amount = parseUnits(eo ? context.receiveAmount : context.payAmount, eo ? context.outputToken.decimals : context.inputToken.decimals);
+      if (amount <= 0n) throw new Error('AGGREGATOR_AMOUNT_INVALID');
+      active();
+      const requestIdentity = stableHash([identity, amount, eo, prepare.context]);
+      const pricingKey = stableHash([requestIdentity, context.feeMode, context.feeConfigVersion, context.exactOutTaxBps]);
+      const makeResult = (quote: RouteQuote, diagnostics: AggregatorRouteRecord['diagnostics'], provisional = false, createdAt = Date.now()): QuoteResult => {
         active();
-        if (expanded) await search(expanded);
+        if (quote.amountIn <= 0n || quote.amountOut <= 0n) throw new Error('AGGREGATOR_EMPTY_QUOTE');
+        const routeHash = stableHash(planStructure(quote.plan));
+        const request = aggregatorSwapRequest(context, quote, prepare.context.recipient);
+        const raw: RawAggregatorQuote = { kind: 'swap-aggregator-v1', deployment, context, quoteContext: prepare.context, quote, request,
+          createdAt, routeHash, ...diagnostics };
+        this.lastAmountQuote = { pricingKey, raw };
+        const inputAmount = quote.amountIn.toString();
+        const outputAmount = quote.amountOut.toString();
+        const minReceiveAmount = eo ? undefined : request.limit.toString();
+        const maxPayAmount = eo ? request.limit.toString() : undefined;
+        const plainRoute = aggregatorRoutePresentation(quote, deployment, routeHash, ROBINHOOD_AGGREGATOR_PROFILE.wrappedNative);
+        const route = prepare.decorateRoute?.(plainRoute) ?? plainRoute;
+        const routeTokens = route.path; const protocols = route.protocols;
+        return {
+          sourceId: this.id, requestKey: options.requestKey, provisional, amountQuoteConfirmed: true, inputAmount, outputAmount, minReceiveAmount, maxPayAmount,
+          routeLabel: protocols.join(' → '), routeTokens, raw,
+          presentation: { market: 'ordinary', ...prepare.presentation, executionKind: 'onchain', revision: `${deployment.revision}:${routeHash}`, approvalSpender: deployment.contracts.SwapExecutor },
+          previewRequest: { chainId: context.chainId, tokenIn: request.tokenIn, tokenOut: request.tokenOut,
+            quoteSide: toPreviewQuoteSide(context.quoteSide), slippageBps: context.slippageBps, feeMode: context.feeMode, user: context.account,
+            amountIn: quote.amountIn.toString(), amountOut: quote.amountOut.toString() },
+          preview: { source: 'swap-aggregator', previewQuoteId: `${options.requestKey}:${routeHash}`, routeSnapshotKey: identity, quoteSide: toPreviewQuoteSide(context.quoteSide),
+            expectedAmountOut: quote.amountOut.toString(), requiredAmountIn: eo ? undefined : quote.amountIn.toString(),
+            requestedAmountOut: eo ? quote.amountOut.toString() : undefined, amountOutMin: eo ? undefined : request.limit.toString(),
+            maxAmountIn: eo ? request.limit.toString() : undefined, expiresAt: new Date(createdAt + getQuoteCacheTtlMs(context.chainId)).toISOString(),
+            route },
+        };
+      };
+      const previous = this.lastAmountQuote;
+      if (previous?.pricingKey === pricingKey && previous.raw.context.slippageBps !== context.slippageBps
+        && Date.now() >= previous.raw.createdAt && Date.now() - previous.raw.createdAt < getSwapRefreshIntervalMs(context.chainId, 'quote')) {
+        const plan = previous.raw.quote.plan;
+        const prepared = eo ? applyTransferObservations(plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : plan;
+        // Slippage changes only user limits. Keep the original amount timestamp;
+        // new transfer evidence or the normal refresh still requires a real quote.
+        if (prepared === plan || stableHash(prepared) === stableHash(plan)) {
+          const { evaluationComplete, prunedByK, liquidityFiltered, depthFiltered } = previous.raw;
+          return makeResult(previous.raw.quote, { evaluationComplete, prunedByK, liquidityFiltered, depthFiltered }, false, previous.raw.createdAt);
+        }
+      }
+      const cached = await getAggregatorRoute(identity, current, amount);
+      const lastPathRefresh = this.pathRefreshes.get(identity);
+      const pathAmount = lastPathRefresh?.amount ?? cached?.selectedAmount;
+      const pathRefreshedAt = lastPathRefresh?.at ?? cached?.searchedAt ?? 0;
+      const pathRefreshDue = pathAmount !== amount.toString() || Date.now() < pathRefreshedAt
+        || Date.now() - pathRefreshedAt >= SWAP_REFRESH_POLICY.routeRediscoveryMs;
+      let refreshed: QuoteResult | undefined;
+      let best: RouteQuote | undefined;
+      let bestQuotedAt = 0;
+      let diagnostics = cached?.diagnostics;
+      const persist = (searchedAt = cached?.searchedAt ?? Date.now(), selectedAmount = cached?.selectedAmount) => {
+        if (!best || !diagnostics) return;
+        void saveAggregatorRoute({ id: identity, plan: best.plan, diagnostics, searchedAt, lastUsedAt: Date.now(),
+          ...(selectedAmount ? { selectedAmount } : {}) }, current).catch(() => undefined);
+      };
+      const better = (a: RouteQuote, b: RouteQuote) => eo ? a.amountIn < b.amountIn : a.amountOut > b.amountOut;
+      const accept = (quote: RouteQuote, next: AggregatorRouteRecord['diagnostics'], quotedAt: number) => {
+        best = quote; bestQuotedAt = quotedAt; diagnostics = next; refreshed = makeResult(quote, next, false, bestQuotedAt); persist(Date.now(), amount.toString());
+        options.onProgress?.({ ...refreshed, provisional: true });
+      };
+      const diagnostic = (found: { evaluationComplete: boolean; prunedByK: boolean; liquidityFiltered: boolean; depthFiltered: boolean }) => ({
+        evaluationComplete: found.evaluationComplete, prunedByK: found.prunedByK, liquidityFiltered: found.liquidityFiltered, depthFiltered: found.depthFiltered,
+      });
+      if (cached) {
+        try {
+          const q = await client.requote(cached.plan, amount, eo, prepare);
+          bestQuotedAt = Date.now(); refreshed = makeResult(q, cached.diagnostics, false, bestQuotedAt); best = q;
+          if (stableHash(planStructure(q.plan)) !== stableHash(planStructure(cached.plan))) {
+            // Publish newly measured transfer contexts on their existing route before another background replacement.
+            // Otherwise the same refresh can discard the route whose account simulation just completed.
+            persist();
+            return refreshed;
+          }
+          if (!pathRefreshDue) return refreshed;
+          // The public refresh runtime displays this current-amount quote immediately;
+          // a path refresh may improve it without blocking the cached-route preview.
+          options.onProgress?.({ ...refreshed, provisional: true });
+        } catch (error) { active(); if (error instanceof DOMException && error.name === 'AbortError') throw error; }
       }
       active();
-      if (refreshed) return refreshed;
-      throw new Error('AGGREGATOR_SEARCH_INCOMPLETE_OR_NO_ROUTE');
-    } catch (error) {
-      active();
-      if (refreshed) return refreshed;
-      throw Object.assign(new Error('NO_ROUTE'), { cause: error });
-    }
+      try {
+        this.pathRefreshes.set(identity, { amount: amount.toString(), at: Date.now() });
+        if (this.pathRefreshes.size > 48) this.pathRefreshes.delete(this.pathRefreshes.keys().next().value!);
+        const request = createRobinhoodDiscoveryRequest(context.inputToken.address, context.outputToken.address);
+        const candidates = await (this.dependencies.discover
+          ? this.dependencies.discover(request, client, { current, signal: options.signal, boundaries: prepare.boundaries }) : client.discover(request, { current, ...prepare.boundaries }));
+        finishDiscovery();
+        active();
+        if (!this.dependencies.selectCandidates) throw new Error('AGGREGATOR_SELECTION_REQUIRED');
+        const select = this.dependencies.selectCandidates;
+        // Refreshes use the same candidate budget as the initial quote, not an expanded top-three search.
+        const search = async (selected: Candidates) => {
+          const found = await client.search(select(selected, 1), amount, eo, prepare, current);
+          active();
+          if (found.status === 0) {
+            const prepared = eo ? applyTransferObservations(found.quote.plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : found.quote.plan;
+            let priced = prepared !== found.quote.plan ? await client.requote(prepared, amount, eo, prepare) : found.quote;
+            let pricedAt = Date.now();
+            const sameRoute = best && stableHash(planStructure(priced.plan)) === stableHash(planStructure(best.plan));
+            if (best && !sameRoute && (Date.now() < bestQuotedAt || Date.now() - bestQuotedAt >= getQuoteCacheSoftTtlMs(context.chainId))) {
+              // The path result has just been priced. Only an aged cached alternative needs another read.
+              best = await client.requote(best.plan, amount, eo, prepare);
+              active(); bestQuotedAt = Date.now(); refreshed = makeResult(best, diagnostics!, false, bestQuotedAt);
+              if (Date.now() < pricedAt || Date.now() - pricedAt >= getQuoteCacheSoftTtlMs(context.chainId)) {
+                priced = await client.requote(priced.plan, amount, eo, prepare);pricedAt = Date.now();
+              }
+            }
+            active();
+            if (!best || sameRoute || better(priced, best)) accept(priced, diagnostic(found), pricedAt);
+            else persist(Date.now(), amount.toString());
+          }
+          // Only a completed NO_ROUTE / ALL_QUOTES_FAILED result can justify expansion.
+          return found.evaluationComplete && (found.status === 1 || found.status === 2);
+        };
+        const mayExpand = await search(candidates);
+        if (!best && mayExpand && !prepare.boundaries && this.dependencies.expandCandidates) {
+          const expanded = await this.dependencies.expandCandidates(request, client, candidates, { current, signal: options.signal });
+          active();
+          if (expanded) await search(expanded);
+        }
+        active();
+        if (refreshed) return refreshed;
+        throw new Error('AGGREGATOR_SEARCH_INCOMPLETE_OR_NO_ROUTE');
+      } catch (error) {
+        active();
+        if (refreshed) return refreshed;
+        throw Object.assign(new Error('NO_ROUTE'), { cause: error });
+      }
+    } finally { finishDiscovery(); }
   }
 }

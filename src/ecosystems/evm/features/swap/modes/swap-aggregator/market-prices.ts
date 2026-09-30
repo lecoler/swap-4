@@ -3,7 +3,7 @@ import type { Token } from '../../../../domains/trading/types';
 import { AggregatorClient, stableHash } from '../../../../domains/swap-aggregator/client';
 import { getAggregatorDeployment } from '../../../../domains/swap-aggregator/config';
 import { getMarketClient } from '../../../../domains/swap-aggregator/market-client';
-import { pricePath } from '../../../../domains/swap-aggregator/price-pools';
+import { pricePath, pricePoolScope, waitForPricePoolDiscovery } from '../../../../domains/swap-aggregator/price-pools';
 import { createRobinhoodDiscoveryRequest } from '../../../../domains/swap-aggregator/candidate-request';
 import type { PricePool } from '../../../../domains/swap-aggregator/market-types';
 
@@ -15,17 +15,20 @@ export async function getTokenPrices(chainId:number, tokens:readonly Token[]):Pr
   if (!client || !deployment) return {};
   const addresses = [...new Set(tokens.map((t) => t.address.toLowerCase() as Address))].sort();
   if (!addresses.length) return {};
-  const key = stableHash([client.config, deployment.revision, addresses]);
+  const key = stableHash([chainId, client.config, deployment.revision, addresses]);
   const previous = cache.get(key);if (previous && Date.now() - previous.at < 15_000) return previous.prices;
   const active = pending.get(key);if (active) return active;
   const task = (async () => {
     const values = await client.classify(addresses);
     const paths = new Map<string, readonly PricePool[]>();
-    const pathFor = (token:Address) => pricePath(deployment.revision, token, client.config.priceBases, client.config.priceSources.wrappedNative);
+    const poolScope = pricePoolScope(deployment);
+    const pathFor = (token:Address) => pricePath(poolScope, token, client.config.priceBases, client.config.priceSources.wrappedNative);
     // Missing normal-price sources use a bounded, amount-independent lookup. No route quotes are run.
     for (let i = 0;i < addresses.length;i++) {
       const token = addresses[i];if (values[i].readStatus !== 0 || pathFor(token)) continue;
-      const scope = stableHash([deployment.revision, client.revision, token]);
+      await waitForPricePoolDiscovery(poolScope, token);
+      if (pathFor(token)) continue;
+      const scope = stableHash([poolScope, client.revision, token]);
       let job = discovery.get(scope);
       if (!job || Date.now() - job.at >= 60_000) {
         job = { at: Date.now(), task: new AggregatorClient(deployment).discover(createRobinhoodDiscoveryRequest(token, client.config.priceSources.wrappedNative,

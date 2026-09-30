@@ -22,6 +22,35 @@ import { advanceTimersAndFlush, approvalMetadata, bnb, usdt, createFetchMock, fl
 describe('external mode through the real swap page', () => {
   installSwapPageHarness(56);
 
+  it('keeps the price-impact warning visible while a current-amount background quote is provisional', async () => {
+    handlerPricesMock.mockResolvedValue({ [bnb.address.toLowerCase()]: 300, [usdt.address.toLowerCase()]: 1 });
+    let release: (() => void) | undefined;
+    let refresh = false;
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => {
+      const amountIn = parseUnits(context.payAmount, context.inputToken.decimals), amountOut = amountIn * 240n;
+      const result = { sourceId: 'external:risk' as const, requestKey: options.requestKey, routeLabel: 'fixture',
+        routeTokens: [context.inputToken.address, context.outputToken.address], inputAmount: String(amountIn), outputAmount: String(amountOut), raw: {},
+        amountQuoteConfirmed: true, presentation: { market: 'ordinary' as const, executionKind: 'onchain' as const, revision: 'fixture' },
+        previewRequest: { chainId: 56, tokenIn: context.inputToken.address, tokenOut: context.outputToken.address,
+          quoteSide: 'EXACT_INPUT' as const, slippageBps: 100, feeMode: 'FROM_INPUT' as const, amountIn: String(amountIn) },
+        preview: { previewQuoteId: options.requestKey, quoteSide: 'EXACT_INPUT' as const, expectedAmountOut: String(amountOut) } };
+      options.onProgress?.({ ...result, provisional: refresh });
+      if (refresh) await new Promise<void>((resolve) => { release = resolve; });
+      return result;
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    const page = render(<SwapPage chainId={56} wallet={wallet} connectWallet={vi.fn()} onWalletChange={() => undefined} />);
+    await flushEffects();fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    for (let i = 0;i < 35 && !/价格影响过高|价格影响极高/.test(page.container.textContent ?? '');i++) await advanceTimersAndFlush(100);
+    expect(page.container.textContent).toMatch(/价格影响过高|价格影响极高/);
+    refresh = true;
+    for (let i = 0;i < 25 && !release;i++) await advanceTimersAndFlush(100);
+    expect(release).toBeTypeOf('function');
+    expect(page.container.textContent).toMatch(/价格影响过高|价格影响极高/);
+    refresh = false;release?.();await advanceTimersAndFlush(100);
+    expect(page.container.textContent).toMatch(/价格影响过高|价格影响极高/);
+  });
+
   it('keeps rapid reversals on the current quote and ignores a late opposite-direction price-impact result', async () => {
     handlerPricesMock.mockResolvedValue({ [bnb.address.toLowerCase()]: 300, [usdt.address.toLowerCase()]: 1 });
     let release!:() => void;

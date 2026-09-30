@@ -6,14 +6,16 @@ export const SWAP_REFRESH_POLICY = {
   simulationRetryMs: 15_000,
   routeRediscoveryMs: 30_000,
   allowanceMinimumMs: 15_000,
+  gasPriceMs: 15_000,
   handlerTaxRetryMultiplier: 2,
   handlerTaxRefreshCooldownMs: 30_000,
 } as const;
 
 export function getSwapRefreshIntervalMs(
   chainId: number,
-  task: 'quote' | 'price' | 'dynamicTax' | 'allowance' | 'handlerTaxRetry' | 'internalDetails',
+  task: 'quote' | 'price' | 'gasPrice' | 'dynamicTax' | 'allowance' | 'handlerTaxRetry' | 'internalDetails',
 ): number {
+  if (task === 'gasPrice') return SWAP_REFRESH_POLICY.gasPriceMs;
   if (task === 'dynamicTax') {
     const policy = SWAP_REFRESH_POLICY.dynamicTax;
     return Math.min(policy.maximumMs, Math.max(policy.minimumMs,

@@ -70,8 +70,10 @@ export interface QuoteResult {
   sourceId: QuoteSourceId;
   presentation?: TradePresentation;
   requestKey: string;
-  /** 完整寻路结束前由缓存 Route 生成的可执行过渡报价，不用于价格影响告警。 */
+  /** 后台寻路尚未完成。独立于本次数量是否已完成真实报价。 */
   provisional?: boolean;
+  /** 当前金额的真实报价；本地估算不得设置。有效期与上下文仍需核对。 */
+  amountQuoteConfirmed?: boolean;
   inputAmount?: string;
   outputAmount?: string;
   routeLabel: string;

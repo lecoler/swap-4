@@ -24,7 +24,7 @@ export interface SelectDisplayQuoteResultOptions {
 }
 
 export interface CurrentQuoteAmountOptions {
-  quoteResult?: Pick<QuoteResult, 'inputAmount' | 'outputAmount' | 'provisional' | 'previewRequest'>;
+  quoteResult?: Pick<QuoteResult, 'inputAmount' | 'outputAmount' | 'provisional' | 'amountQuoteConfirmed' | 'previewRequest'>;
   editedSide: 'pay' | 'receive';
   activeAmountUnits?: string;
   context?: { chainId: number; tokenIn: string; tokenOut: string };
@@ -78,7 +78,7 @@ export function selectDisplayQuoteResult(options: SelectDisplayQuoteResultOption
 // 在一帧内参与新金额的价格影响计算。以用户主动编辑侧的链上数量再次校验，确保报价
 // 与当前输入是同一份金额上下文；缺少完整数量的报价也不能参与价格影响。
 export function isCurrentQuoteAmount(options: CurrentQuoteAmountOptions): boolean {
-  if (options.quoteResult?.provisional) return false;
+  if (options.quoteResult?.provisional && !options.quoteResult.amountQuoteConfirmed) return false;
   const request = options.quoteResult?.previewRequest, context = options.context;
   if (request && context && (request.chainId !== context.chainId
     || request.tokenIn.toLowerCase() !== context.tokenIn.toLowerCase()

@@ -74,7 +74,7 @@ export function useGasSpeedSettings(input: UseGasSpeedSettingsInput) {
     if (!input.wallet) return undefined;
     const refreshContextKey = walletGasContextKey;
     try {
-      const gasPriceWei = await refreshWalletGasPriceWei(input.wallet);
+      const gasPriceWei = await loadWalletGasPriceWei(input.wallet);
       if (walletGasContextKeyRef.current !== refreshContextKey) return undefined;
       setDefaultGasPriceWei(gasPriceWei);
       return gasPriceWei;

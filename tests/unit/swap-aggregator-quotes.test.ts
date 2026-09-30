@@ -11,7 +11,7 @@ import { analyzeAggregatorSimulation, measureAggregatorTax } from '../../src/eco
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { previewInput, previewOutput } from '../../src/ecosystems/evm/features/swap/page/swap-display-helpers';
 import { applyTransferObservations, clearTransferObservationsForTests, observeTransferMismatch, TRANSFER_OBSERVATION_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/transfer-observations';
-import { getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../src/ecosystems/evm/config/quote-lifetime';
+import { getQuoteCacheSoftTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../src/ecosystems/evm/config/quote-lifetime';
 import { V4PoolDirectory } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
 
 const address = (n: number) => getAddress(`0x${n.toString(16).padStart(40, '0')}` as Address);
@@ -67,7 +67,7 @@ describe('aggregator ordinary background path refresh', () => {
     const progress = vi.fn();
     const pending = source.quote({ ...firstContext, payAmount: '2', receiveAmount: '4' }, { requestKey: 'amount', onProgress: progress });
     await vi.waitFor(() => expect(client.search).toHaveBeenCalledTimes(2));
-    expect(progress).toHaveBeenCalledWith(expect.objectContaining({ requestKey: 'amount', inputAmount: (2n * 10n ** 18n).toString(), outputAmount: (4n * 10n ** 18n).toString() }));
+    expect(progress).toHaveBeenCalledWith(expect.objectContaining({ requestKey: 'amount', amountQuoteConfirmed: true, inputAmount: (2n * 10n ** 18n).toString(), outputAmount: (4n * 10n ** 18n).toString() }));
     expect(client.searchBatch).not.toHaveBeenCalled();
     finish({ ...result, quote: { ...quote, amountIn: 2n * 10n ** 18n, amountOut: 4n * 10n ** 18n } });
     const final = await pending;
@@ -106,18 +106,20 @@ describe('aggregator ordinary background path refresh', () => {
     const original = { ...quote, amountIn: 2n * 10n ** 18n, amountOut: 4n * 10n ** 18n };
     const alternate = { ...original, plan: { ...quote.plan, segments: quote.plan.segments.map((s) => ({ ...s,
       segment: { ...s.segment, params: { ...s.segment.params, hopData: ['0x5678'] as const } } })) } };
-    client.search.mockResolvedValue({ ...result, quote: alternate });
     const worse = { ...alternate, ...(eo ? { amountIn: original.amountIn + 1n } : { amountOut: original.amountOut - 1n }) };
-    client.requote.mockImplementation(async (plan) => stableHash(plan) === stableHash(alternate.plan) ? worse : original);
+    client.search.mockResolvedValue({ ...result, quote: worse });
+    client.requote.mockResolvedValue(original);
     const request = { ...initial, payAmount: '2', receiveAmount: '4' };
     const kept = await source.quote(request, { requestKey: 'worse' });
     expect((kept.raw as RawAggregatorQuote).quote).toEqual(original);
     const better = { ...alternate, ...(eo ? { amountIn: original.amountIn - 1n } : { amountOut: original.amountOut + 1n }) };
-    client.requote.mockImplementation(async (plan) => stableHash(plan) === stableHash(alternate.plan) ? better : original);
+    expect(client.requote).toHaveBeenCalledTimes(1);
+    client.search.mockResolvedValue({ ...result, quote: better });
     const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + SWAP_REFRESH_POLICY.routeRediscoveryMs + 1);
     try {
       const replaced = await source.quote(request, { requestKey: 'better' });
       expect((replaced.raw as RawAggregatorQuote).quote).toEqual(better);
+      expect(client.requote).toHaveBeenCalledTimes(2);
     } finally { now.mockRestore(); }
   });
   it('rejects late path results after amount changes and does not let them overwrite the cache', async () => {
@@ -134,6 +136,24 @@ describe('aggregator ordinary background path refresh', () => {
     expect(progress).toHaveBeenCalledTimes(count);
     const final = await source.quote({ ...context, payAmount: '3' }, { requestKey: 'cached-new' });
     expect(final.inputAmount).toBe((3n * 10n ** 18n).toString()); expect(client.search).toHaveBeenCalledTimes(3);
+  });
+  it('reprices only the aged cached alternative after a slow search', async () => {
+    const { source, client } = fixture();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    try {
+      await source.quote(context, { requestKey: 'initial' });
+      const alternate = { ...quote, amountIn: 2n * quote.amountIn, amountOut: 3n * quote.amountOut,
+        plan: { ...quote.plan, segments: quote.plan.segments.map((s) => ({ ...s, segment: { ...s.segment,
+          params: { ...s.segment.params, hopData: ['0x5678'] as const } } })) } };
+      client.search.mockImplementationOnce(async () => {
+        now.mockReturnValue(Date.now() + getQuoteCacheSoftTtlMs(context.chainId));
+        return { ...result, quote: alternate };
+      });
+      const found = await source.quote({ ...context, payAmount: '2' }, { requestKey: 'slow' });
+      expect((found.raw as RawAggregatorQuote).quote).toEqual(alternate);
+      expect(client.requote).toHaveBeenCalledTimes(2);
+      expect(client.requote.mock.calls.every(([plan]) => stableHash(planStructure(plan as RouteQuote['plan'])) === stableHash(planStructure(quote.plan)))).toBe(true);
+    } finally { now.mockRestore(); }
   });
   it('publishes corrected transfer contexts before changing routes in a later refresh', async () => {
     const { source, client } = fixture(); await source.quote(context, { requestKey: 'first' });

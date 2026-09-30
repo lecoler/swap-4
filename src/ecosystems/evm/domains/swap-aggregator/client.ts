@@ -16,7 +16,7 @@ import { robinhoodRequiredBoundaries } from './config/robinhood/required-pools';
 import { robinhoodV4TemplatesForPair } from './config/robinhood/v4-template-policy';
 import { applyTransferObservations } from './transfer-observations';
 import { enumerateCompleteRoutes } from './route-enumeration';
-import { rememberPricePools } from './price-pools';
+import { pricePoolScope, rememberPricePools } from './price-pools';
 import type { AggregatorDeployment, Boundary, Candidates, DiscoveryRequest, ExecutionPlan, CandidateSelection, Pool, PoolSnapshot, RouteSelector, RouteQuote, SearchRequest, SearchResult, BatchSearchResult, RoutesRequest, RoutesResult, QuoteLeg, SwapRequest, SwapResult } from './types';
 import type { TradePresentation } from '../trading/trade-adapter';
 import type { aggregatorRoutePresentation } from './route-details';
@@ -119,7 +119,7 @@ export class AggregatorClient {
     return discoverCandidatePools(request, (protocol, source, ids) => this.readDepthBatch(protocol, source, ids),
       { readTogether: (jobs) => this.readDepthsTogether(jobs), v4TemplatesForPair: robinhoodV4TemplatesForPair,
         ...robinhoodRequiredBoundaries(request.tokenIn, request.tokenOut), ...constraints })
-      .then((candidates) => { rememberPricePools(this.deployment.revision, candidates);return candidates; });
+      .then((candidates) => { rememberPricePools(pricePoolScope(this.deployment), candidates);return candidates; });
   }
   findCandidates(request: DiscoveryRequest, constraints: { first?: Boundary; last?: Boundary } = {}): Promise<Candidates> {
     const call = buildCandidateCall(request, constraints);
