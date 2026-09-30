@@ -12,6 +12,7 @@ import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator
 import { computeV3PoolAddress } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import type { Classification, MarketDeployment, MarketInfo } from '../../src/ecosystems/evm/domains/swap-aggregator/market-types';
 import type { Candidates, Pool } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { selectMarketDetails } from '../../src/ecosystems/evm/domains/trading/market-details';
 const a = (n:number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const hash = `0x${'0'.repeat(64)}` as const;
 const deployment:MarketDeployment = { chainId: 4663, revision: 'test', executor: a(100), contracts: { PonsV1Reader: a(1), PonsV2Reader: a(2), FlapReader: a(3), DopplerReader: a(4), MarketLens: a(5), PoolClassifier: a(6), TokenPriceLens: a(7), PonsV2CurveAdapter: a(8), FlapCurveAdapter: a(9) } };
@@ -23,8 +24,8 @@ const info = (c:Classification):MarketInfo => ({ classification: c, raisedAmount
 describe('market lifecycle and uniform helper ABI', () => {
   afterEach(() => vi.restoreAllMocks());
   it('waits for shared classification when an amount quote races selection or reverses its direction', async () => {
-    let finish!:(value:{ data:`0x${string}` }) => void;
-    const call = vi.fn(() => new Promise<{ data:`0x${string}` }>((resolve) => { finish = resolve; }));
+    let finish!:(value:{ data: `0x${string}` }) => void;
+    const call = vi.fn(() => new Promise<{ data: `0x${string}` }>((resolve) => { finish = resolve; }));
     const client = new MarketClient(config, { call, request: vi.fn() } as never);
     vi.spyOn(marketClients, 'getMarketClient').mockReturnValue(client);
     const tokens = [a(31), a(30)].map((address) => ({ chainId: 4663, address, symbol: 'T', decimals: 18 }));
@@ -105,6 +106,41 @@ describe('market lifecycle and uniform helper ABI', () => {
     const token = { chainId: 4663, address: a(30), decimals: 18, symbol: 'A' };
     const result = mapMarketDetails([info(curve())], [token], 'r', new Map([[a(30), 18]]));
     expect(result.details[0].progressRate).toBeUndefined();expect(result.details[0].availableAmount).toBeUndefined();expect(result.taxPolicy?.tokens).toEqual({});
+  });
+  it('does not show historical Pons V1 progress for the two graduated ordinary V3 markets', () => {
+    const tokens = ['0x0762c1708f0d23f86b29d6b857121ff7df357506', '0x2c1f6272b41a5a23930bb3df21dac0c76c2db6f8']
+      .map((address) => ({ chainId: 4663, address: address as Address, decimals: 18, symbol: 'T' }));
+    // Live sample: graduated=true, V3, validFields=15, progressBps=10000.
+    const values = tokens.map((token) => ({ ...info(classification(token.address, { readStatus: 1, validFields: 15n,
+      launchStage: 3, rawStatus: 1n, executionProtocol: 2, canBuy: true, canSell: true, supportsRecipient: true,
+      platformId: keccak256(toHex('pons-v1')) })), progressBps: 10000 }));
+    const client = new MarketClient(config, { call: vi.fn(), request: vi.fn() } as never);
+    expect(marketSelection(client, values[0].classification, values[1].classification)).toMatchObject({ ready: true, internal: false });
+    const snapshot = mapMarketDetails(values, tokens, 'r', new Map());
+    expect(snapshot.details).toEqual([]);
+    expect(selectMarketDetails(snapshot, tokens[0], tokens[1])).toBeUndefined();
+    expect(selectMarketDetails(snapshot, tokens[1], tokens[0])).toBeUndefined();
+  });
+  it.each([0, 2, 3, 4, 5])('removes fundraising details outside Raising (stage %i) while preserving official taxes', (launchStage) => {
+    const c = { ...curve(), validFields: 1023n };
+    const observed = { ...info(c), progressBps: 6000, raisedAmount: 6n, targetRaisedAmount: 10n, availableAmount: 4n,
+      buyTaxBps: 100n, sellTaxBps: 200n, transferTaxBps: 300n };
+    const token = { chainId: 4663, address: c.token, decimals: 0, symbol: 'A' };
+    const map = (value:MarketInfo) => mapMarketDetails([value], [token], 'r', new Map([[c.token, 0], [c.quoteToken, 0]]));
+    expect(map(observed).details[0]).toMatchObject({ progressRate: 0.6, raisedAmount: '6', saleRaisedAmount: '10', availableAmount: '4' });
+    const after = map({ ...observed, classification: { ...c, launchStage, executionProtocol: 1 } });
+    expect(after.details).toEqual([]);
+    expect(after.taxPolicy?.tokens[c.token]).toMatchObject({ source: 'official', buyTaxBps: 100, sellTaxBps: 200, transferTaxBps: 300 });
+    expect(after.taxPolicy?.showPathTax).toBe(true);
+  });
+  it('keeps the active input fundraising card when the output market is already graduated', () => {
+    const raising = { ...info({ ...curve(a(30)), validFields: 15n }), progressBps: 0 };
+    const graduated = { ...info({ ...curve(a(32)), launchStage: 3, validFields: 15n }), progressBps: 10000 };
+    const tokens = [a(30), a(32)].map((address) => ({ chainId: 4663, address, decimals: 18, symbol: 'T' }));
+    const snapshot = mapMarketDetails([raising, graduated], tokens, 'r', new Map());
+    expect(snapshot.details).toHaveLength(1);
+    expect(selectMarketDetails(snapshot, tokens[0], tokens[1])).toMatchObject({ tokenAddress: a(30), progressRate: 0 });
+    expect(selectMarketDetails(snapshot, tokens[1], tokens[0])).toMatchObject({ tokenAddress: a(30), progressRate: 0 });
   });
   it('constructs fixed V3 graph currencies and resolves fee from the verified pool without an extra read', () => {
     const factory = a(91), token = a(30), quoteToken = a(31), initCodeHash = keccak256(toHex('fixture-code'));

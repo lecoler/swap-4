@@ -62,18 +62,21 @@ export function marketPairTokens(values:readonly Classification[], tokens:readon
 }
 export function mapMarketDetails(info:readonly MarketInfo[], tokens:readonly Token[], revision:string, decimals:ReadonlyMap<string, number>):MarketDetailsSnapshot {
   const policies:Record<string, TokenTaxPolicy> = {};
-  const details = info.filter((v) => v.classification.readStatus === 1).map((v) => {
+  const details = info.filter((v) => v.classification.readStatus === 1).flatMap((v) => {
     const c = v.classification, has = (field:bigint) => hasMarketField(c, field);
     const amount = (value:bigint, asset:Address) => { const d = decimals.get(asset.toLowerCase());return d === undefined ? undefined : formatUnits(value, d); };
     const bps = (field:bigint, value:bigint) => has(field) && value <= 10000n ? Number(value) : undefined;
     const buy = bps(MarketField.buyTax, v.buyTaxBps), sell = bps(MarketField.sellTax, v.sellTaxBps);
     if (buy !== undefined || sell !== undefined || has(MarketField.transferTax))policies[c.token.toLowerCase()] = { source: 'official', buyTaxBps: buy, sellTaxBps: sell,
       transferTaxBps: bps(MarketField.transferTax, v.transferTaxBps), buyBasisBps: c.executionProtocol === 4 ? buy : undefined, sellBasisBps: c.executionProtocol === 4 ? sell : undefined };
-    return { tokenAddress: c.token, progressRate: has(MarketField.progress) ? Number(v.progressBps) / 10000 : undefined,
+    // Readers may retain historical progress after graduation. Only Raising supplies
+    // the fundraising card; official taxes remain independent of that lifecycle.
+    if (c.launchStage !== 1) return [];
+    return [{ tokenAddress: c.token, progressRate: has(MarketField.progress) ? Number(v.progressBps) / 10000 : undefined,
       availableAmount: has(MarketField.available) ? amount(v.availableAmount, v.availableToken) : undefined, availableTokenAddress: has(MarketField.available) ? v.availableToken : undefined,
       raisedAmount: has(MarketField.raised) ? amount(v.raisedAmount, c.quoteToken) : undefined,
       raisedTokenAddress: has(MarketField.raised) || has(MarketField.target) ? c.quoteToken : undefined,
-      saleRaisedAmount: has(MarketField.target) ? amount(v.targetRaisedAmount, c.quoteToken) : undefined };
+      saleRaisedAmount: has(MarketField.target) ? amount(v.targetRaisedAmount, c.quoteToken) : undefined }];
   });
   return { chainId: tokens[0].chainId, tokenAddresses: tokens.map((t) => t.address), sourceId: AGGREGATOR_SOURCE_ID, revision, updatedAt: Date.now(), status: 'ready', details,
     taxPolicy: { id: revision, showPathTax: true, probeTransferTax: true, tokens: policies } };

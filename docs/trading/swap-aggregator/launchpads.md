@@ -48,7 +48,7 @@ Flap EI 使用官方报价；EO 读取一次曲线参数，本地反算并作有
 ## 公共详情、接收能力与市价
 
 - 模式 Provider 使用 MarketLens 的既有 MarketRef 刷新详情；只向公共 UI 提供标准快照、独立税率策略和现有路线字段。Raising 的实际代币/募集币通过快照 `pairTokens` 接入现有选币“币对”tab；双端合并去重，毕业后不保留内盘币对。双端详情保留，公共组件沿既有单详情投影，不添加平台分支或布局。
-- `progressRate=progressBps/10000`；raised/target 使用募集币单位，target 映射 `saleRaisedAmount`；available 使用待售币单位。Long/Bankr/Instant 无可信进度则隐藏，缺字段不补 0/100。
+- 仅 Raising 向公共 UI 提供募集进度/金额详情；其他阶段即使 Reader 仍返回历史进度，也清空详情，官方税率与发行身份独立保留。`progressRate=progressBps/10000`；raised/target 使用募集币单位，target 映射 `saleRaisedAmount`；available 使用待售币单位。无可信进度则隐藏，缺字段不补 0/100。
 - 买/卖/转沿现有公共栏位：买卖含有效协议费、创作者费或内盘税，转账只填独立转账税。官方已含费和额外测量分开，不混入聚合千八或 UI 千八偏移。
 - Flap 曲线的接收策略为 `payer`，公共层关闭自定义接收并清理旧地址，最终载荷也校验 recipient=account。迁移后普通池及 Pons 的 `custom` 能力恢复按专家设置使用。关闭接收地址不会消除 Flap 的必要转发。
 - 路线图标绑定实际首末市场：V2/V3 为池地址，V4 为链+Manager+PoolId，曲线为适配器+市场+方向。七个图标保存在 `public/assets/pools/`，不误标同 token 的其他池。
