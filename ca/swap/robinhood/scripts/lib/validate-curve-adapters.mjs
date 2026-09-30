@@ -1,6 +1,6 @@
 import fs from 'node:fs/promises';
 import { bytesToHex, createAddressFromString, hexToBytes } from '@ethereumjs/util';
-import { encodeAbiParameters, parseAbiParameters, parseAbi, decodeErrorResult } from 'viem';
+import { encodeAbiParameters, parseAbiParameters, parseAbi, decodeErrorResult, keccak256 } from 'viem';
 import { chainFixture, loadArtifacts, json, CHAIN } from '../validate-chain.mjs';
 import { ROOT, compile } from '../compile.mjs';
 import { localVM, USER, ZERO, MAX } from '../../test/vm.mjs';
@@ -21,17 +21,22 @@ export async function curveCandidate(executor, artifacts) {
   for (const c of Object.values(contracts)) overrides[c.address] = { code: bytesToHex(await e.vm.stateManager.getCode(createAddressFromString(c.address))) };
   return { contracts, overrides };
 }
-export async function validateCurveAdapters(inventory, output, tokenFilter, matrix = false) {
+export async function validateCurveAdapters(inventory, output, tokenFilter, matrix = false, deployed=false) {
   const artifacts = await loadArtifacts();
   for (const name of CURVE_NAMES) {
     artifacts[name] = JSON.parse(await fs.readFile(`${ROOT}/artifacts/${name}.json`, 'utf8'));
     if (artifacts[name].sourceHash !== artifacts.SwapExecutor.sourceHash) throw Error('Stale curve artifact');
   }
-  const f = await chainFixture({ artifacts, gasLimit: 30_000_000n });
-  const curves = await curveCandidate(f.contracts.SwapExecutor.address, artifacts);
-  for(const address of Object.keys(curves.overrides))if(await rpc('eth_getCode',[address,'latest'])!=='0x')throw Error('Curve simulation address already occupied');
+  const f = await chainFixture({ artifacts, gasLimit: 30_000_000n,deployed });
+  const manifest=deployed?JSON.parse(await fs.readFile(`${ROOT}/deployments/robinhood-markets-v1.json`,'utf8')):undefined;
+  if(deployed&&!(manifest.status==='complete'&&manifest.sourceHash===artifacts.SwapExecutor.sourceHash&&manifest.executor===f.contracts.SwapExecutor.address))throw Error('Deployed curves mismatch');
+  const curves = deployed?{contracts:Object.fromEntries(CURVE_NAMES.map(name=>[name,{address:manifest.contracts[name],abi:artifacts[name].abi}])),overrides:{}}:await curveCandidate(f.contracts.SwapExecutor.address, artifacts);
+  for(const [name,c] of Object.entries(curves.contracts)){
+    const code=await rpc('eth_getCode',[c.address,'latest']);
+    if(deployed?keccak256(code)!==manifest.deployments[name].runtimeHash:code!=='0x')throw Error('Curve simulation/deployment address mismatch');
+  }
   Object.assign(f.contracts, curves.contracts); Object.assign(f.overrides, curves.overrides);
-  const report = { at: new Date().toISOString(), method: 'production adapter bytecode + executor eth_call/estimateGas, real protocol state, verified synthetic caller balance/allowance only', results: [] };
+  const report = { at: new Date().toISOString(), method: `${deployed?'deployed':'candidate production'} adapters + executor eth_call/estimateGas, real protocol state, verified synthetic caller balance/allowance only`, results: [] };
   for (const row of inventory.rows.filter(r => !r.key && !r.pool && (!tokenFilter || r.token.toLowerCase() === tokenFilter.toLowerCase()))) {
     await f.refreshSnapshot();
     const pons = row.platform === 'pons-v2';

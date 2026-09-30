@@ -1,4 +1,5 @@
-// Native protocol feasibility probes, not production adapter acceptance.
+// Read-only curve validation. --production selects deployed/candidate adapters;
+// the default LaunchpadProbe path is protocol feasibility only.
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import solc from 'solc';
@@ -13,7 +14,7 @@ const rows=JSON.parse(await fs.readFile(input,'utf8')).rows.filter(r=>!r.key&&!r
 await fs.mkdir(path.dirname(reportOutput),{recursive:true});
 if(production) {
  const {validateCurveAdapters}=await import('./lib/validate-curve-adapters.mjs');
- const result=await validateCurveAdapters({rows},reportOutput,process.argv.find(a=>a.startsWith('--token='))?.slice(8),process.argv.includes('--matrix'));
+ const result=await validateCurveAdapters({rows},reportOutput,process.argv.find(a=>a.startsWith('--token='))?.slice(8),process.argv.includes('--matrix'),process.argv.includes('--deployed'));
  process.exit(result.results.every(r=>r.ok)?0:1);
 }
 const probe='0x2222222222222222222222222222222222222222';

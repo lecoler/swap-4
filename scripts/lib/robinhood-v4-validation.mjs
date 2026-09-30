@@ -10,7 +10,7 @@ export const QUOTER = '0x8dc178efb8111bb0973dd9d722ebeff267c98f94';
 export const ROUTER = '0x8876789976decbfcbbbe364623c63652db8c0904';
 export const CALLER = '0x1111111111111111111111111111111111111111';
 export const RPC = 'https://rpc.mainnet.chain.robinhood.com';
-export const ALLOWED = new Set(['eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_getCode', 'eth_getLogs', 'eth_call', 'eth_estimateGas', 'eth_getStorageAt']);
+export const ALLOWED = new Set(['eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_getTransactionReceipt', 'eth_getCode', 'eth_getLogs', 'eth_call', 'eth_estimateGas', 'eth_getStorageAt']);
 let seq = 0;
 export async function rpc(method, params = [], url = RPC) {
   if (!ALLOWED.has(method)) throw Error('Read-only method guard');

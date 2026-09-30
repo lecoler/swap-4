@@ -2,7 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { createAddressFromString, hexToBytes, bytesToHex } from '@ethereumjs/util';
-import { encodeFunctionData, decodeFunctionResult, encodeAbiParameters, parseAbiParameters, keccak256, toHex, decodeErrorResult } from 'viem';
+import { encodeFunctionData, decodeFunctionResult, encodeAbiParameters, parseAbiParameters, keccak256, toHex, decodeErrorResult, encodeDeployData } from 'viem';
 import { localVM, USER, ZERO, MAX } from '../test/vm.mjs';
 import { prepareSearchRequest } from './request-tools.mjs';
 import { ROOT, compilerInput, compilerInputHash } from './compile.mjs';
@@ -68,7 +68,10 @@ function errorDetails(error, artifacts) {
 export async function chainFixture({ deployed = false, gasLimit = 100_000_000n, live = false, artifacts: suppliedArtifacts } = {}) {
   const artifacts = suppliedArtifacts ?? await loadArtifacts();
   const manifest = deployed ? JSON.parse(await fs.readFile(path.join(ROOT, CURRENT_DEPLOYMENT_FILE), 'utf8')) : null;
-  if (deployed && (manifest.status !== 'complete' || manifest.sourceHash !== artifacts.SwapExecutor.sourceHash)) throw Error('Deployment manifest does not match current artifacts');
+  if(deployed) {
+    if(manifest.status!=='complete')throw Error('Deployment manifest is incomplete');
+    for(const name of NAMES)if(keccak256(encodeDeployData({abi:artifacts[name].abi,bytecode:artifacts[name].bytecode,args:manifest.deployments[name].constructorArgs}))!==manifest.deployments[name].creationHash)throw Error(`Deployed creation bytes differ: ${name}`);
+  }
   const { contracts, overrides } = deployed ? { contracts: Object.fromEntries(NAMES.map((name) => [name, { address: manifest.contracts[name], abi: artifacts[name].abi }])), overrides: {} } : await candidateDeployment(artifacts);
   if (BigInt(await rpc('eth_chainId')) !== 4663n) throw Error('Wrong chain');
   let block = await rpc('eth_blockNumber');

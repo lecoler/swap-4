@@ -1,12 +1,21 @@
 import assert from 'node:assert/strict';
+import fs from 'node:fs/promises';
+import { ROOT } from '../compile.mjs';
 import { encodeAbiParameters, encodeFunctionData, keccak256, parseAbiParameters, toHex } from 'viem';
 import { helperArtifacts, helperCandidate } from './market-helpers.mjs';
 import { robinhoodMarketSources } from '../../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/markets.ts';
 import { contract, rpc, ZERO, WETH, MANAGER, STATEVIEW } from '../../../../../scripts/lib/robinhood-v4-validation.mjs';
 
-export async function validateMarketHelpers(report) {
-  const artifacts = await helperArtifacts(); const { contracts, overrides } = await helperCandidate(artifacts);
-  for (const c of Object.values(contracts)) assert.equal(await rpc('eth_getCode', [c.address, report.block]), '0x', 'Occupied simulation address');
+export async function validateMarketHelpers(report,{deployed=false}={}) {
+  const artifacts = await helperArtifacts();
+  const manifest=deployed?JSON.parse(await fs.readFile(`${ROOT}/deployments/robinhood-markets-v1.json`,'utf8')):undefined;
+  if(deployed)assert.ok(manifest.status==='complete'&&manifest.sourceHash===artifacts.MarketLens.sourceHash,'Market deployment source mismatch');
+  const { contracts, overrides } = deployed?{contracts:Object.fromEntries(Object.keys(artifacts).map(name=>[name,{address:manifest.contracts[name]}])),overrides:{}}:await helperCandidate(artifacts);
+  for (const [name,c] of Object.entries(contracts)) {
+    const code=await rpc('eth_getCode',[c.address,report.block]);
+    if(deployed)assert.equal(keccak256(code),manifest.deployments[name].runtimeHash,'Deployed helper mismatch');
+    else assert.equal(code,'0x','Occupied simulation address');
+  }
   const sources = robinhoodMarketSources(Object.fromEntries(Object.entries(contracts).map(([n, c]) => [n, c.address])));
   const call = (name, fn, args) => contract(contracts[name].address, artifacts[name].abi, fn, args, report.block, overrides, 50000000n);
   const requests = report.rows.map(row => ({ token: row.token, hints: [] }));
@@ -45,5 +54,5 @@ export async function validateMarketHelpers(report) {
     console.log(`${row.platform} ${row.token}: classification=${actual.readStatus}, price=${prices[i].status}, match=${priceMatches ?? 'n/a'} ${ok ? 'PASS' : 'FAIL'}`);
     return { platform: row.platform, token: row.token, ok, classification: actual, details: details[i], price: prices[i], priceMatches };
   });
-  return { sourceHash: artifacts.MarketLens.sourceHash, method: 'production helper bytecode eth_call override; real protocol state', gas, rows, ok: rows.every(r => r.ok) };
+  return { sourceHash: artifacts.MarketLens.sourceHash, method: deployed?'deployed helpers; no code or state overrides':'production helper bytecode eth_call override; real protocol state', gas, rows, ok: rows.every(r => r.ok) };
 }

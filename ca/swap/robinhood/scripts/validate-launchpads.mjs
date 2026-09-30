@@ -9,10 +9,24 @@ const output = process.argv.slice(2).find(arg=>!arg.startsWith('--')) ?? '.tmp/l
 const samplePath = process.argv.find(arg=>arg.startsWith('--samples='))?.slice('--samples='.length)
   ?? new URL('../test/launchpad-samples.json', import.meta.url);
 const samples = JSON.parse(await fs.readFile(samplePath, 'utf8'));
+if(process.argv.includes('--instant-only')) {
+ const {readInstantEvidence}=await import('../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/instant-launch-evidence.ts');
+ const {ROBINHOOD_INSTANT_SOURCES}=await import('../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/instant-launch.ts');
+ const end=BigInt(await rpc('eth_blockNumber'))-12n,results=[];
+ for(const [platform,,token] of samples.filter(x=>x[0]==='pools-instant')) {
+  let evidence;
+  for(const source of ROBINHOOD_INSTANT_SOURCES) {
+   const page=await readInstantEvidence(rpc,4663,source,token,end);if(page.evidence){evidence=page.evidence;break;}
+  }
+  results.push({platform,token,evidence,ok:!!evidence});console.log(`${token}: ${evidence?'official launch verified':'not found in latest bounded pages'}`);
+ }
+ await fs.mkdir(path.dirname(output),{recursive:true});await fs.writeFile(output,JSON.stringify(results,(_k,v)=>typeof v==='bigint'?v.toString():v,2)+'\n');
+ process.exit(results.every(r=>r.ok)?0:1);
+}
 if (process.argv.includes('--helpers-only')) {
  const report=JSON.parse(await fs.readFile(output,'utf8'));
  const {validateMarketHelpers}=await import('./lib/validate-market-helpers.mjs');
- report.helperValidation=await validateMarketHelpers(report);
+ report.helperValidation=await validateMarketHelpers(report,{deployed:process.argv.includes('--deployed')});
  await fs.writeFile(output,JSON.stringify(report,(_k,v)=>typeof v==='bigint'?v.toString():v,2)+'\n');
  process.exit(report.helperValidation.ok?0:1);
 }
@@ -99,7 +113,7 @@ if(withPrices) {
 console.log(`Saved ${rows.length} samples to ${output}`);
 if (process.argv.includes('--helpers')) {
  const {validateMarketHelpers}=await import('./lib/validate-market-helpers.mjs');
- report.helperValidation=await validateMarketHelpers(report);
+ report.helperValidation=await validateMarketHelpers(report,{deployed:process.argv.includes('--deployed')});
  await fs.writeFile(output,json(report)+'\n');
  if(!report.helperValidation.ok)process.exitCode=1;
 }
