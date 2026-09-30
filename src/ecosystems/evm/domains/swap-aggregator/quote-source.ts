@@ -96,7 +96,9 @@ export class AggregatorQuoteSource implements QuoteSource {
         return {
           sourceId: this.id, requestKey: options.requestKey, provisional, amountQuoteConfirmed: true, inputAmount, outputAmount, minReceiveAmount, maxPayAmount,
           routeLabel: protocols.join(' → '), routeTokens, raw,
-          presentation: { market: 'ordinary', ...prepare.presentation, executionKind: 'onchain', revision: `${deployment.revision}:${routeHash}`, approvalSpender: deployment.contracts.SwapExecutor },
+          presentation: { market: 'ordinary', ...prepare.presentation, executionKind: 'onchain',
+            pathTaxProbe: prepare.pathTaxProbe?.(raw),
+            revision: `${deployment.revision}:${routeHash}${prepare.presentation?.revision ? `:${prepare.presentation.revision}` : ''}`, approvalSpender: deployment.contracts.SwapExecutor },
           previewRequest: { chainId: context.chainId, tokenIn: request.tokenIn, tokenOut: request.tokenOut,
             quoteSide: toPreviewQuoteSide(context.quoteSide), slippageBps: context.slippageBps, feeMode: context.feeMode, user: context.account,
             amountIn: quote.amountIn.toString(), amountOut: quote.amountOut.toString() },

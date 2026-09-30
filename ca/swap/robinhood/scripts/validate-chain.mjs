@@ -237,6 +237,11 @@ export async function validate({ names = [], outputPath, configuredHooks = false
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
   const args = process.argv.slice(2);const outIndex = args.indexOf('--out');
+  if(args.includes('--tax-only')){
+    const {validateTaxSimulator}=await import('./lib/validate-tax-simulator.mjs');
+    const report=await validateTaxSimulator({deployed:args.includes('--deployed'),outputPath:outIndex<0?undefined:args[outIndex+1],chain:CHAIN});
+    if(report.results.some(r=>!r.success))process.exitCode=1;
+  } else {
   const outputPath = outIndex < 0 ? undefined : args[outIndex + 1];
   if (outIndex >= 0) { if (!outputPath) throw Error('--out requires a report path');args.splice(outIndex, 2); }
   const hookIndex = args.indexOf('--configured-hooks');const configuredHooks = hookIndex >= 0;
@@ -251,4 +256,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.me
   if (deployed)args.splice(deployedIndex, 1);
   const report = await validate({ names: args, outputPath, configuredHooks, probeActiveOnly, probeTopPools, bothDirections, deployed });
   if (report.results.some((r) => !r.success))process.exitCode = 1;
+  }
 }

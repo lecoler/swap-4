@@ -133,6 +133,19 @@ contract MockDepthFailure {
     }
 }
 
+contract MockTaxQuoterFailure {
+    address public immutable executor;
+    bytes private reason;
+    bool private burn;
+    constructor(address executor_) { executor = executor_; }
+    function setFailure(bytes calldata reason_, bool burn_) external { reason = reason_; burn = burn_; }
+    fallback() external {
+        if (burn) assembly ("memory-safe") { for {} 1 {} {} }
+        bytes memory data = reason;
+        assembly ("memory-safe") { revert(add(data, 32), mload(data)) }
+    }
+}
+
 contract MockRepeatedSwaps {
     function run(address executor,T.SwapRequest calldata request) external {
         MockToken(request.tokenIn).approve(executor,type(uint256).max);

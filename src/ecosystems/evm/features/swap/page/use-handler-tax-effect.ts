@@ -12,6 +12,7 @@ import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { selectionPolicyForMode } from '../modes/standard-mode-policy';
+import { useModePathTax } from './use-mode-path-tax';
 import {
   isStandardOnchainSwapMode,
   isUnifiedOnchainSwapMode,
@@ -85,6 +86,7 @@ export interface UseHandlerTaxEffectInput {
 }
 
 export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
+  const modePathTax = useModePathTax(input);
   const [unifiedTaxRetryRevision, setUnifiedTaxRetryRevision] = useState(0);
   const latestInputRef = useRef(input);
   latestInputRef.current = input;
@@ -137,10 +139,12 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     : '';
 
   useEffect(() => {
+    if (modePathTax) return;
     clearHandlerTaxState(latestInputRef.current);
-  }, [input.chainId, tokenInAddress, tokenOutAddress]);
+  }, [input.chainId, tokenInAddress, tokenOutAddress, modePathTax]);
 
   useEffect(() => {
+    if (modePathTax) return;
     const current = latestInputRef.current;
     const unifiedRuntime = isUnifiedSwapRuntime(current.chainId);
     const currentRawQuote = current.quoteResult?.raw;
@@ -309,6 +313,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       }
     };
   }, [
+    modePathTax,
     input.chainId,
     input.activeSwapMode,
     input.selectionTaxRoutesKey,
@@ -323,6 +328,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
   ]);
 
   useEffect(() => {
+    if (modePathTax) return;
     // BSC Unified V7 只使用带 execution plan 的税率 Simulator；不能在报价
     // 刷新间隙退回旧 Handler 路线准备流程并清空当前税率。
     if (isUnifiedSwapRuntime(input.chainId)) return undefined;
@@ -397,6 +403,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
       }
     };
   }, [
+    modePathTax,
     input.activeSwapMode,
     input.chainId,
     input.currentQuoteKey,

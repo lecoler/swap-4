@@ -13,7 +13,9 @@ import { computeV4PoolId } from '../../../../domains/swap-aggregator/pool-addres
 import { prepareMarketSelection } from './selection';
 import { instantLaunchBrand } from './instant-launch';
 import { ROBINHOOD_AGGREGATOR_SOURCES } from '../../../../domains/swap-aggregator/config/robinhood/sources';
+import { getTaxSimulatorDeployment } from '../../../../domains/swap-aggregator/tax-simulator-config';
 import type { Address } from 'viem';
+import type { RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
 
 export interface AggregatorDirectoryChain {
   directory: PoolDirectoryConfig;
@@ -27,15 +29,30 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirec
   return new AggregatorQuoteSource({
     async prepare(context, options) {
       const deployment = getAggregatorDeployment(context.chainId);if (!deployment) throw new Error('AGGREGATOR_DEPLOYMENT_UNAVAILABLE');
+      const taxSimulator = getTaxSimulatorDeployment(deployment);
+      const pathTaxProbe = taxSimulator ? (raw: RawAggregatorQuote) => ({
+        key: stableHash([deployment.revision, taxSimulator, raw.routeHash, context.account?.toLowerCase(), context.quoteSide]),
+        async measure(signal: AbortSignal) {
+          signal.throwIfAborted();
+          const { probeAggregatorPathTax } = await import('./tax-simulation');
+          return probeAggregatorPathTax(raw, signal);
+        },
+      }) : undefined;
+      const probeTransferTax = taxSimulator ? async (token: import('../../../../domains/trading/types').Token, account: Address) => {
+        const { probeAggregatorTransferTax } = await import('./tax-simulation');
+        return probeAggregatorTransferTax(deployment, token, account);
+      } : undefined;
       const quoteContext = { recipient: context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 };
-      const config = getMarketConfig(context.chainId);if (!config) return { account: context.account, context: quoteContext };
+      const config = getMarketConfig(context.chainId);if (!config) return { account: context.account, context: quoteContext,
+        revision: taxSimulator?.revision, pathTaxProbe, presentation: { market: 'ordinary', revision: taxSimulator?.revision, probeTransferTax } };
       const selection = await prepareMarketSelection(context.chainId, context.inputToken.address, context.outputToken.address, options.signal);
       const values = [selection.input, selection.output];
       const poolSources = { v3Sources: ROBINHOOD_AGGREGATOR_SOURCES.v3Sources, initCodeHashes: ROBINHOOD_POOL_INIT_CODE_HASHES };
       const first = marketBoundary(selection.input, true, config.deployment, poolSources), last = marketBoundary(selection.output, false, config.deployment, poolSources);
-      return { account: context.account, context: quoteContext, revision: selection.revision,
+      return { account: context.account, context: quoteContext, pathTaxProbe, revision: `${selection.revision}${taxSimulator ? `:${taxSimulator.revision}` : ''}`,
         boundaries: first || last ? { first, last } : undefined,
-        presentation: { market: selection.internal ? 'internal' : 'ordinary', recipientPolicy: selection.supportsRecipient ? 'custom' : 'payer' },
+        presentation: { market: selection.internal ? 'internal' : 'ordinary', recipientPolicy: selection.supportsRecipient ? 'custom' : 'payer',
+          revision: taxSimulator?.revision, probeTransferTax },
         decorateRoute(route) {
           const legs = route.legs.map((leg) => {
             const matched = values.find((c) => {

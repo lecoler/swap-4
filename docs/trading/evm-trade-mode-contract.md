@@ -5,7 +5,7 @@
 ## 注册与执行
 
 - `QuoteSource` 提供报价和 `execution.buildFinalQuote`；原始报价由引擎内部校验和解释。公共金额、Token、PreviewQuote、FinalQuote 类型位于 `domains/trading/types.ts`，不依赖 RouteFi。
-- `TradePresentation` 提供普通/内盘/wrap 分类、执行类别、计划修订、明确的 approvalSpender、recipientPolicy、可选模拟能力与展开时的转账税探针。UI 不从协议 raw 解析 spender、执行器或税率；接收策略为 payer 时清理自定义地址，模式最终载荷再次核对。
+- `TradePresentation` 提供普通/内盘/wrap 分类、执行类别、计划修订、明确的 approvalSpender、recipientPolicy、可选模拟能力与税率探针。UI 不从协议 raw 解析 spender、执行器或税率；接收策略为 payer 时清理自定义地址，模式最终载荷再次核对。
 - `features/swap/modes/default-quote-source-registry.ts` 是应用装配入口，`modes/quote-registry.ts` 持有应用注册表；`registerTradeMode` 注册独立按钮、保护策略、准备、预热、提交与错误解释。领域注册器不反向依赖 UI。新来源可使用 `external:*` 身份。
 - 按钮复用 `SwapSubmitAction` 的钱包、网络、币对、金额、余额和禁用状态。模式入口组合自己的准备与提交逻辑，并复用 `runOnchainSubmitRuntime`、allowance snapshot、Gas 预检和交易跟踪。按钮不另起报价或账户模拟。
 - 已有 `SubmitAttempt` 在点击时建立；`swap-submit-context.ts` 固定主动输入、链、账户、币对、接收地址和已知来源。异步后重新校验；正常报价刷新及被动金额更新不改变交易意图。
@@ -49,6 +49,7 @@
 
 ## 总税率和自动滑点
 
+- 模式可提供 `pathTaxProbe={key,measure(signal)}`，返回有效 `path-simulation` bps 或未知。模式负责固定路线和部署语义，key 必须隔离路线、部署、账户与输入方向；公共控制器负责首报后延迟测量、dynamicTax 周期刷新、取消及旧结果隔离，短暂报价空档不清空展示。没有此能力的模式沿用原测税流程；转账税仍通过展开时的 `probeTransferTax` 调用。基础样本不替代当前金额和账户的提交预检。
 - `tax-evidence.ts` 消费原始 bps 和来源；上下文匹配、路线修订与时效由既有证据解析器校验。账户证据优先于基础路线/内盘税率，随后才用第三方。它们不重复相加。
 - 自动模式：有效总税率 + 100 bps；否则有效第三方税率 + 100 bps；都不可用则标记自动失败并使用手动值，回退不加缓冲。有效零税得到 100 bps；主动手动模式直接使用手动值。
 - UI 总税率不包含市场缓冲，不从最终滑点反推。第三方只标明第三方来源，不能冒充路线或账户实测。

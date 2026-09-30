@@ -1,0 +1,28 @@
+{
+  "chainId": 4663,
+  "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+  "address": "0xfB89379296185996B298E79D6F0f768016cba4F9",
+  "nonce": "48",
+  "executor": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+  "quoter": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b",
+  "nativeSampleAmount": "1000000000000000",
+  "sourceHash": "791b98817fc23b492407f4a80483201c014812adbc959513104c09bd080cf679",
+  "creationHash": "0xf732491ed7d6aa0c6bf8787484a63a8d8e6e4dbda9a11f33a388e96aefc3ceca",
+  "runtimeHash": "0x3d668671b83d47828573e19d82e7c66ff94ad18cb078e19afa34e6846ed5fb64",
+  "gasLimit": "2566427",
+  "gasPriceCapWei": "100000000",
+  "maximumCostWei": "1256642700000000",
+  "status": "complete",
+  "revision": "robinhood-tax-791b98817fc2-16cba4F9",
+  "transactionHash": "0x83467ee9ffaabdb9abd03673a9851cdb84be606625adffd5a61201b91f4141d9",
+  "constructorArgs": [
+    "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+    "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b"
+  ],
+  "verifiedAt": "2026-09-30T16:27:31.408Z",
+  "blockNumber": "76657886",
+  "gasUsed": "2120691",
+  "effectiveGasPrice": "22652000",
+  "gasCostWei": "48037892532000"
+}

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import test from 'node:test';
-import { encodeAbiParameters, encodeFunctionData, parseAbiParameters, decodeErrorResult, keccak256 } from 'viem';
+import { encodeAbiParameters, encodeFunctionData, encodeErrorResult, parseAbiParameters, decodeErrorResult, keccak256 } from 'viem';
 import { prepareSearchRequest } from '../scripts/request-tools.mjs';
 import { compile } from '../scripts/compile.mjs';
 import { localVM, USER, OTHER, ZERO, MAX } from './vm.mjs';
@@ -39,6 +39,100 @@ async function rejectsError(fn, contract, errorName) {
   await assert.rejects(fn, (e) => { assert.equal(decodeErrorResult({ abi: contract.abi, data: e.data }).errorName, errorName); return true; });
 }
 const quoteContext = { recipient: OTHER, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 };
+
+async function taxSetup() {
+  const e = await setup(), pair = await e.pool(e.weth, e.a);
+  const fixed = await e.deploy('FixedRouteQuoter', [e.main.address]);
+  const helper = await e.deploy('TaxSimulator', [USER, e.main.address, fixed.address]);
+  const nativeAmount = 10n ** 15n;
+  await e.raw({ to: helper.address, value: nativeAmount });
+  const conversion = { adapter: ZERO, params: { tokens: [ZERO, e.weth.address], hopData: ['0x'], recipient: e.main.address, context: '0x' } };
+  const plan = { segments: [step(conversion, 0n), step(segment(e.adapter.address, [e.weth.address, e.a.address], [pair]), 0n)], feeNode: 0n };
+  const funding = { nativeAmount, plan };
+  const path = { tokenIn: ZERO, tokenOut: e.a.address, funding: { nativeAmount, plan: { segments: [], feeNode: MAX } }, plan,
+    exactOutput: false, amountOut: 0n, gasLimit: 6_000_000n };
+  const transfer = { token: e.a.address, recipient: OTHER, funding, gasLimit: 6_000_000n };
+  const probe = async (method, request) => {
+    try { await e.call(helper, method, [request]);assert.fail('probe must revert'); }
+    catch (error) { return decodeErrorResult({ abi: helper.abi, data: error.data }); }
+  };
+  return { ...e, pair, fixed, helper, nativeAmount, plan, path, transfer, probe };
+}
+
+test('tax helper measures EI residual without charging quote-included fees and rolls back all state', async () => {
+  const e = await taxSetup();
+  const before = await e.call(e.pair, 'getReserves');
+  for (const tax of [0, 500]) {
+    await e.call(e.a, 'setTax', [tax]);
+    const result = await e.probe('simulatePathTax', e.path);
+    assert.equal(result.errorName, 'PathTaxResult');
+    const measured = result.args[1];
+    assert.equal(measured.deductionBps, BigInt(tax));
+    assert.ok(measured.actual.feeReceived > 0n);
+    assert.equal(measured.expectedInput, e.nativeAmount);
+    assert.deepEqual(await e.call(e.pair, 'getReserves'), before);
+    assert.equal(await e.call(e.a, 'balanceOf', [e.helper.address]), 0n);
+    assert.equal(await e.call(e.a, 'allowance', [e.helper.address, e.main.address]), 0n);
+  }
+});
+
+test('tax helper uses actual EO, verifies target, reports refunds and cannot exceed sample budget', async () => {
+  const e = await taxSetup();
+  const result = await e.probe('simulatePathTax', { ...e.path, exactOutput: true, amountOut: 10n ** 13n });
+  assert.equal(result.errorName, 'PathTaxResult');
+  const measured = result.args[1];
+  assert.equal(measured.deductionBps, 0n);
+  assert.ok(measured.actual.amountOutReceived >= 10n ** 13n);
+  assert.ok(measured.actual.inputRefundReceived > 0n);
+  assert.equal(measured.actual.inputDebited - measured.actual.inputRefundReceived, measured.actual.amountInSpent);
+  const rejected = await e.probe('simulatePathTax', { ...e.path, exactOutput: true, amountOut: 10n ** 20n });
+  assert.equal(rejected.errorName, 'SimulationUnavailable');
+  assert.equal(await e.call(e.a, 'balanceOf', [e.helper.address]), 0n);
+});
+
+test('tax helper transfer samples exclude acquisition tax and keep pre-existing balances untouched', async () => {
+  const e = await taxSetup();
+  await e.call(e.a, 'mint', [e.helper.address, 98765n]);
+  await e.call(e.a, 'mint', [OTHER, 4567n]);
+  await e.call(e.a, 'setTax', [731]);
+  const result = await e.probe('simulateTransferTax', e.transfer);
+  assert.equal(result.errorName, 'TransferTaxResult');
+  const measured = result.args[1];
+  assert.equal(measured.sent, measured.acquired / 10n);
+  assert.equal(measured.taxBps, 731n);
+  assert.equal(measured.received, measured.sent - measured.sent * 731n / 10000n);
+  assert.equal(await e.call(e.a, 'balanceOf', [e.helper.address]), 98765n);
+  assert.equal(await e.call(e.a, 'balanceOf', [OTHER]), 4567n);
+  await e.call(e.a, 'setRestrictedSender', [e.helper.address]);
+  assert.equal((await e.probe('simulateTransferTax', e.transfer)).errorName, 'SimulationUnavailable');
+});
+
+test('tax helper binds dependencies, denies direct workers/rescue and rejects unrelated funding endpoints', async () => {
+  const e = await taxSetup();
+  await rejectsError(() => e.call(e.helper, 'runTransfer', [e.transfer]), e.helper, 'Unauthorized');
+  await rejectsError(() => e.call(e.helper, 'runPath', [e.path]), e.helper, 'Unauthorized');
+  await rejectsError(() => e.call(e.helper, 'rescue', [ZERO, OTHER, 1n], { from: OTHER }), e.helper, 'Unauthorized');
+  assert.equal((await e.probe('simulateTransferTax', { ...e.transfer, token: e.b.address })).errorName, 'SimulationUnavailable');
+  assert.equal((await e.probe('simulateTransferTax', { ...e.transfer, recipient: e.helper.address })).errorName, 'SimulationUnavailable');
+  assert.equal((await e.probe('simulateTransferTax', { ...e.transfer, gasLimit: 21_000_000n })).errorName, 'InvalidProbe');
+  await assert.rejects(() => e.deploy('TaxSimulator', [USER, e.adapter.address, e.fixed.address]));
+  await e.call(e.helper, 'rescue', [ZERO, OTHER, e.nativeAmount]);
+  assert.equal((await e.probe('simulateTransferTax', e.transfer)).errorName, 'SimulationUnavailable');
+});
+
+test('tax helper isolates forged success errors and gas exhaustion as unavailable', async () => {
+  const e = await taxSetup();
+  const bad = await e.deploy('MockTaxQuoterFailure', [e.main.address]);
+  const helper = await e.deploy('TaxSimulator', [USER, e.main.address, bad.address]);
+  await e.raw({ to: helper.address, value: e.nativeAmount });
+  const forged = encodeErrorResult({ abi: helper.abi, errorName: 'TransferTaxResult',
+    args: ['0x' + '11'.repeat(32), { acquired: 100n, sent: 10n, received: 10n, taxBps: 0n }] });
+  for (const burn of [false, true]) {
+    await e.call(bad, 'setFailure', [forged, burn]);
+    await rejectsError(() => e.call(helper, 'simulateTransferTax', [{ ...e.transfer, gasLimit: 500000n }]), helper, 'SimulationUnavailable');
+    assert.equal(await e.call(e.a, 'balanceOf', [OTHER]), 0n);
+  }
+});
 
 test('direct depth batches preserve order and isolate absent, zero, malformed and gas-burning pools',async()=>{
   const e=await setup(),pair=await e.pool(e.a,e.b),bad=await e.deploy('MockDepthFailure');

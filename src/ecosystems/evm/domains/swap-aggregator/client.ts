@@ -17,7 +17,7 @@ import { robinhoodV4TemplatesForPair } from './config/robinhood/v4-template-poli
 import { applyTransferObservations } from './transfer-observations';
 import { enumerateCompleteRoutes } from './route-enumeration';
 import { pricePoolScope, rememberPricePools } from './price-pools';
-import type { AggregatorDeployment, Boundary, Candidates, DiscoveryRequest, ExecutionPlan, CandidateSelection, Pool, PoolSnapshot, RouteSelector, RouteQuote, SearchRequest, SearchResult, BatchSearchResult, RoutesRequest, RoutesResult, QuoteLeg, SwapRequest, SwapResult } from './types';
+import type { AggregatorDeployment, Boundary, Candidates, DiscoveryRequest, ExecutionPlan, CandidateSelection, Pool, PoolSnapshot, RouteSelector, RouteQuote, SearchRequest, SearchResult, BatchSearchResult, RoutesRequest, RoutesResult, QuoteLeg, SwapRequest, SwapResult, RawAggregatorQuote } from './types';
 import type { TradePresentation } from '../trading/trade-adapter';
 import type { aggregatorRoutePresentation } from './route-details';
 export { poolIdentity } from './pool-address';
@@ -32,7 +32,8 @@ export interface QuotePreparation {
   transferContext?: (pool: Pool, reverse: boolean) => Hex;
   revision?: string;
   boundaries?: { first?: Boundary;last?: Boundary };
-  presentation?: Pick<TradePresentation, 'market' | 'recipientPolicy'>;
+  presentation?: Pick<TradePresentation, 'market' | 'recipientPolicy' | 'probeTransferTax'> & { revision?: string };
+  pathTaxProbe?: (raw: RawAggregatorQuote) => TradePresentation['pathTaxProbe'];
   legContext?: (leg:QuoteLeg) => Hex;
   decorateRoute?: (route:ReturnType<typeof aggregatorRoutePresentation>) => ReturnType<typeof aggregatorRoutePresentation>;
 }

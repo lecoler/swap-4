@@ -21,11 +21,13 @@ const check = (ok, message) => { if (!ok) throw Error(message); };
 async function main() {
   const args = process.argv.slice(2), execute = args.includes('--execute'), verifyOnly = args.includes('--verify');
   const hashIndex = args.indexOf('--preview-hash'), requestedHash = hashIndex < 0 ? null : args[hashIndex + 1];
-  const known = new Set(['--execute', '--verify', '--candidate-only', '--path-only', '--markets-only', '--preview-hash', requestedHash]);
+  const known = new Set(['--execute', '--verify', '--candidate-only', '--path-only', '--markets-only', '--tax-only', '--preview-hash', requestedHash]);
   check(args.every((a) => known.has(a)), 'Unsupported deployment argument');
   check(!execute || !!requestedHash, 'Execution requires the reviewed preview hash');
   check(!execute || !verifyOnly, 'Choose execute or verify');
-  check(['--candidate-only','--path-only','--markets-only'].filter(flag=>args.includes(flag)).length<=1,'Choose one upgrade target');
+  check(['--candidate-only','--path-only','--markets-only','--tax-only'].filter(flag=>args.includes(flag)).length<=1,'Choose one upgrade target');
+  if(args.includes('--tax-only'))return (await import('./lib/deploy-tax-simulator.mjs')).deployTaxSimulator({execute,verifyOnly,requestedHash,
+    publicClient,chain,RPC,GAS_PRICE_CAP,TOTAL_COST_CAP,readJson,writeJson,check});
   if(args.includes('--markets-only'))return (await import('./lib/deploy-markets.mjs')).deployMarkets({execute,verifyOnly,requestedHash,
     publicClient,chain,RPC,GAS_PRICE_CAP,TOTAL_COST_CAP,readJson,writeJson,check});
   if(args.includes('--candidate-only'))return deploySingle({execute,verifyOnly,requestedHash,name:'CandidatePools',
