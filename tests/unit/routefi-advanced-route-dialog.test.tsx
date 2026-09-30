@@ -4,6 +4,7 @@ import { encodeAbiParameters, parseAbiParameters } from 'viem';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { OnchainAdvancedRouteDialog } from '../../src/ecosystems/evm/components/OnchainAdvancedRouteDialog';
 import { routeFiVenueKey } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
+import { buildRouteFiAdvancedRouteDetails } from '../../src/ecosystems/evm/domains/routefi/onchain/route-details';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const usdt: Token = {
@@ -50,6 +51,19 @@ function encodeUniswapV4AdapterData() {
 }
 
 describe('OnchainAdvancedRouteDialog', () => {
+  it('renders standard details without a raw route or chain configuration', () => {
+    const { container, getByText } = render(<OnchainAdvancedRouteDialog open onClose={vi.fn()}
+      tokenIn={usdt} tokenOut={meme} details={{ routeHash: emptyBytes32, poolHopCount: 1, legs: [{
+        index: 0, protocolType: 99, protocolLabel: 'Fixture protocol', protocolIconSrc: '/fixture.svg',
+        adapter: usdt.address, tokenIn: usdt.address, tokenOut: meme.address, poolAddress: meme.address,
+        poolHops: 1, fee: '0.05%', decodeStatus: 'none',
+      }] }} />);
+    expect(getByText('Fixture protocol')).toBeTruthy();
+    expect(getByText('0.05%')).toBeTruthy();
+    expect(container.querySelector('.dex-type-icon')?.getAttribute('src')).toBe('/fixture.svg');
+    expect(container.textContent).toContain('USDT -> MEME');
+  });
+
   it('renders route summary and per-leg advanced details', () => {
     const { container, getByText, getAllByLabelText } = render(
       <OnchainAdvancedRouteDialog
@@ -57,7 +71,7 @@ describe('OnchainAdvancedRouteDialog', () => {
         onClose={vi.fn()}
         tokenIn={usdt}
         tokenOut={meme}
-        route={{
+        details={buildRouteFiAdvancedRouteDetails({
           routeHash: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           poolHopCount: 1,
           legs: [
@@ -73,7 +87,7 @@ describe('OnchainAdvancedRouteDialog', () => {
               poolHops: 1,
             },
           ],
-        }}
+        })}
       />,
     );
 
@@ -94,7 +108,7 @@ describe('OnchainAdvancedRouteDialog', () => {
       <OnchainAdvancedRouteDialog
         open
         onClose={vi.fn()}
-        route={{
+        details={buildRouteFiAdvancedRouteDetails({
           routeHash: '0xaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa',
           poolHopCount: 1,
           legs: [
@@ -110,7 +124,7 @@ describe('OnchainAdvancedRouteDialog', () => {
               poolHops: 1,
             },
           ],
-        }}
+        })}
       />,
     );
 

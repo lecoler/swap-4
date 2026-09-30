@@ -1,3 +1,6 @@
+import type { InternalQuoteDetails } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import { mapBscMarketDetails } from '../../src/ecosystems/evm/domains/quotes/internal/aggregator/bsc-market-details';
+import { resolveMarketTaxes } from '../../src/ecosystems/evm/domains/trading/market-tax';
 import type { ComponentProps } from 'preact';
 import { isUnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 import { isRouteFiOnchainRawQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/quote-shape';
@@ -6,6 +9,7 @@ import { describeRouteFiTrade } from '../../src/ecosystems/evm/domains/routefi/o
 import { fireEvent, render, waitFor } from '@testing-library/preact';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
+import type { AdvancedRouteDetails } from '../../src/ecosystems/evm/domains/trading/advanced-route-details';
 import { QuoteDetails as EvmQuoteDetails } from '../../src/ecosystems/evm/components/QuoteDetails';
 import type { TokenRiskSummary } from '../../src/ecosystems/evm/domains/risk/token-risk-model';
 
@@ -43,6 +47,11 @@ const worldCup: Token = {
   decimals: 18,
 };
 
+const advancedDetails: AdvancedRouteDetails = { routeHash: `0x${'a'.repeat(64)}`, poolHopCount: 1, legs: [{
+  index: 0, protocolType: 0, protocolLabel: 'PancakeSwap V2', adapter: wbnb.address,
+  tokenIn: usdt.address, tokenOut: worldCup.address, poolHops: 1, decodeStatus: 'none',
+}] };
+
 function goPlusRisk(buyTax?: string, sellTax?: string): TokenRiskSummary {
   return {
     severity: 'low',
@@ -66,14 +75,67 @@ beforeEach(() => {
   simulateTransferTaxMock.mockReset();
 });
 
-function QuoteDetails(props: ComponentProps<typeof EvmQuoteDetails>) {
+function QuoteDetails(props: ComponentProps<typeof EvmQuoteDetails> & { internalDetails?: InternalQuoteDetails }) {
   const quote = props.quoteResult;
-  const presentation = (isUnifiedV7RawQuote(quote?.raw)
+  let presentation = (isUnifiedV7RawQuote(quote?.raw)
     ? describeUnifiedTrade(quote.raw) : isRouteFiOnchainRawQuote(quote?.raw) ? describeRouteFiTrade(quote.raw) : quote?.sourceId === 'routefi' ? { market: 'ordinary' as const, revision: 'fixture' } : quote?.presentation);
-  return <EvmQuoteDetails {...props} quoteResult={quote ? { ...quote, presentation } : undefined} />;
+  if (presentation && quote?.presentation?.taxPolicy) presentation = { ...presentation, taxPolicy: quote.presentation.taxPolicy };
+  const { internalDetails, ...standard } = props;
+  const snapshot = internalDetails && props.tokenIn && props.tokenOut
+    ? mapBscMarketDetails(internalDetails, { tokenIn: props.tokenIn, tokenOut: props.tokenOut, revision: 'fixture' }) : undefined;
+  if (snapshot && presentation) presentation = { ...presentation, taxPolicy: snapshot.taxPolicy };
+  return <EvmQuoteDetails {...standard} marketDetails={snapshot?.details[0] ?? props.marketDetails}
+    taxes={snapshot ? resolveMarketTaxes({ policy: snapshot.taxPolicy, tokenIn: props.tokenIn, tokenOut: props.tokenOut,
+      tokenInRisk: props.tradeState?.tokenInRisk, tokenOutRisk: props.tradeState?.tokenOutRisk }) : props.taxes}
+    quoteResult={quote ? { ...quote, presentation } : undefined} />;
 }
 
 describe('QuoteDetails', () => {
+  it.each([0, 0.01, 1])('renders standard progress %s with explicit token precision and real zero amounts', (progressRate) => {
+    const input = { ...usdt, chainId: 4663, decimals: 6 };
+    const output = { ...worldCup, chainId: 4663 };
+    const view = render(<EvmQuoteDetails chainId={4663} tokenIn={input} tokenOut={output} slippageBps={100}
+      marketDetails={{ tokenAddress: output.address, progressRate, availableAmount: '1000000000000000000',
+        availableTokenAddress: output.address, raisedAmount: '0', saleRaisedAmount: '1234567', raisedTokenAddress: input.address }} />);
+    expect(view.container.querySelector('.internal-progress-track span')?.getAttribute('style')).toContain(`width: ${progressRate * 100}%`);
+    expect(view.container.textContent).toContain('1 World Cup');
+    expect(view.container.textContent).toContain('0 USDT / 1.234567 USDT');
+    view.rerender(<EvmQuoteDetails chainId={4663} tokenIn={input} tokenOut={output} slippageBps={100}
+      marketDetails={{ tokenAddress: output.address, raisedAmount: '1000000', raisedTokenAddress: '0x3333333333333333333333333333333333333333' }} />);
+    expect(view.container.textContent).not.toContain('已募集');
+    expect(view.container.querySelector('.internal-progress-track')).toBeNull();
+  });
+
+  it('keeps ordinary V4 tax capabilities when launch details appear or disappear', () => {
+    const input = { ...usdt, chainId: 4663 }; const output = { ...worldCup, chainId: 4663 };
+    const taxes = resolveMarketTaxes({ tokenIn: input, tokenOut: output, policy: {
+      id: 'v4-policy', showPathTax: true, probeTransferTax: true, tokens: {
+        [input.address]: { source: 'official', sellTaxBps: 0 },
+        [output.address]: { source: 'official', buyTaxBps: 200, sellTaxBps: 300, transferTaxBps: 100 },
+      },
+    } });
+    const common = { chainId: 4663, tokenIn: input, tokenOut: output, slippageBps: 300, taxes,
+      preview: { previewQuoteId: 'v4', quoteSide: 'EXACT_INPUT' as const, amountOutMin: '1000000000000000000' } };
+    const view = render(<EvmQuoteDetails {...common} />);
+    expect(view.container.textContent).toContain('World Cup买2%卖3%转1%');
+    const taxText = view.container.querySelector('.trade-tax-breakdown')?.textContent;
+    view.rerender(<EvmQuoteDetails {...common} marketDetails={{ tokenAddress: output.address, progressRate: 0.5 }} />);
+    expect(view.container.querySelector('.trade-tax-breakdown')?.textContent).toBe(taxText);
+    expect(view.container.querySelector('.trade-path-tax-help')).toBeTruthy();
+    expect(view.container.textContent).toContain('最小接收数量1 World Cup');
+  });
+  it('uses the existing EO protection display without adding a mode-specific input-cost row', () => {
+    const { container } = render(<QuoteDetails tokenIn={usdt} tokenOut={worldCup}
+      preview={{ previewQuoteId: 'eo-cost', source: 'swap-aggregator', quoteSide: 'EXACT_OUTPUT', maxAmountIn: '1100000000000000000' }}
+      slippageBps={350} slippageAuto tradeState={{ exactInput: false, loading: false, accountOutput: {
+        status: 'ready', snapshot: { identity: 'eo-cost', inputCostBps: 250, marketBufferBps: 100, accountAutoSlippageBps: 350 },
+      } }} />);
+    expect(container.textContent).not.toContain('额外输入成本');
+    expect(container.textContent).toContain('最大支付数量1.1 USDT');
+    expect(container.textContent).toContain('3.5%（自动）');
+    expect(container.textContent).not.toContain('买2.5%');
+  });
+
   it('does not render valuation or estimated price impact rows in the detail list', () => {
     const { container } = render(<QuoteDetails slippageBps={500} />);
 
@@ -356,7 +418,7 @@ describe('QuoteDetails', () => {
     expect(container.querySelectorAll('.route-token-node')).toHaveLength(2);
   });
 
-  it('shows RouteFi route details action only for RouteFi quotes with legs', () => {
+  it('shows the ordinary route details action from standard details without raw legs', () => {
     const onOpenRouteDetails = vi.fn();
     const { getByRole } = render(
       <QuoteDetails
@@ -366,7 +428,7 @@ describe('QuoteDetails', () => {
           route: {
             protocols: ['PancakeSwap V2'],
             path: [usdt.address, worldCup.address],
-            legs: [{ protocolType: 0 }],
+            advancedDetails,
           },
         }}
         quoteResult={{ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
@@ -399,7 +461,7 @@ describe('QuoteDetails', () => {
           route: {
             protocols: ['FourMeme'],
             path: [usdt.address, worldCup.address],
-            legs: [{ protocolType: 0 }],
+            advancedDetails,
           },
         }}
         quoteResult={{
@@ -919,7 +981,8 @@ describe('QuoteDetails', () => {
       <QuoteDetails
         chainId={chainId}
         preview={{ previewQuoteId: 'pq_excluded', quoteSide: 'EXACT_INPUT', source: 'unified-single-plan-v7' }}
-        quoteResult={{ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' },
+        quoteResult={{ presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture',
+          taxPolicy: { id: 'configured', showPathTax: mode !== 'internal', probeTransferTax: false, tokens: {} } },
           sourceId: 'routefi',
           requestKey: 'unified-excluded',
           inputAmount: '100',

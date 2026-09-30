@@ -38,6 +38,7 @@ import {
 import { cheeseTokenTaxAbi, isCheeseTaxTokenType } from '../cheese-token-tax';
 import type { Token } from '../../../trading/types';
 import type { BscInternalAggregatorIntent } from './bsc-internal-aggregator-types';
+import type { FourMemeTokenInfo } from '../fourmeme-token-info';
 
 function progressRate(saleAmount: bigint, availableAmount: bigint): number {
   if (saleAmount <= 0n) return 0;
@@ -58,7 +59,7 @@ async function fourMemeDetails(input: DetailsInput): Promise<InternalQuoteDetail
   const contracts = getFourMemeContracts(56);
   if (!contracts?.contract || !contracts.helper) throw new Error('FOURMEME_CONTRACT_MISSING');
   const client = createInternalPublicClient(56);
-  const tokenInfo = await client.readContract({
+  const tokenInfo = input.initialReads?.['fourmeme.tokenInfo'] as FourMemeTokenInfo | undefined ?? await client.readContract({
     address: contracts.contract,
     abi: fourMemeInitAbi,
     functionName: '_tokenInfos',
@@ -119,7 +120,7 @@ async function flapDetails(input: DetailsInput): Promise<InternalQuoteDetails> {
   const contracts = getFlapContracts(56);
   if (!contracts?.contract) throw new Error('FLAP_CONTRACT_MISSING');
   const client = createInternalPublicClient(56);
-  const tokenInfo = normalizeFlapTokenInfo(await client.readContract({
+  const tokenInfo = normalizeFlapTokenInfo(input.initialReads?.['flap.getTokenV8Safe'] ?? await client.readContract({
     address: contracts.contract,
     abi: flapInitAbi,
     functionName: 'getTokenV8Safe',
@@ -164,9 +165,7 @@ async function openFourDetails(input: DetailsInput): Promise<InternalQuoteDetail
   const contracts = getOpenFourContracts(56);
   if (!contracts?.contract || !contracts.helper) throw new Error('OPENFOUR_CONTRACT_MISSING');
   const client = createInternalPublicClient(56);
-  const [runtimeResult, snapshotResult, buyTaxResult, sellTaxResult] = await client.multicall({
-    allowFailure: true,
-    contracts: [
+  const contractsToRead = [
       {
         address: contracts.contract,
         abi: openFourInitAbi,
@@ -181,8 +180,13 @@ async function openFourDetails(input: DetailsInput): Promise<InternalQuoteDetail
       },
       { address: input.match.mainTokenAddress, abi: openFourTokenTaxAbi, functionName: 'buyFeeRate' },
       { address: input.match.mainTokenAddress, abi: openFourTokenTaxAbi, functionName: 'sellFeeRate' },
-    ],
-  });
+    ] as const;
+  const seeds = [input.initialReads?.['openfour.tokens'], input.initialReads?.['openfour.snapshot'], undefined, undefined];
+  const reads = await client.multicall({ allowFailure: true,
+    contracts: contractsToRead.filter((_, index) => seeds[index] === undefined) });
+  let readIndex = 0;
+  const [runtimeResult, snapshotResult, buyTaxResult, sellTaxResult] = contractsToRead.map((_, index) =>
+    seeds[index] !== undefined ? { status: 'success' as const, result: seeds[index] } : reads[readIndex++]!);
   const runtime = normalizeOpenFourRuntime(runtimeResult.status === 'success' ? runtimeResult.result : undefined);
   const snapshot = normalizeOpenFourSnapshot(snapshotResult.status === 'success' ? snapshotResult.result : undefined);
   if (!runtime?.exists || !runtime.quoteAsset || !snapshot || runtime.antiSniperEnabled) {
@@ -234,7 +238,7 @@ async function cheeseDetails(input: DetailsInput): Promise<InternalQuoteDetails>
   const contracts = getCheeseContracts(56);
   if (!contracts?.contract) throw new Error('CHEESE_CONTRACT_MISSING');
   const client = createInternalPublicClient(56);
-  const poolValue = await client.readContract({
+  const poolValue = input.initialReads?.['cheese.pool'] ?? await client.readContract({
     address: contracts.contract,
     abi: cheeseInitAbi,
     functionName: 'getBondingCurvePoolByToken',
@@ -288,6 +292,8 @@ async function cheeseDetails(input: DetailsInput): Promise<InternalQuoteDetails>
 }
 
 interface DetailsInput {
+  /** 仅首读复用初始化已取得的公开协议字段，不包含账户额度。 */
+  initialReads?: Readonly<Record<string, unknown>>;
   context: Pick<QuoteRequestContext, 'chainId' | 'inputToken' | 'outputToken'>;
   match: InternalPoolMatch;
   intent: BscInternalAggregatorIntent;

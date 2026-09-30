@@ -13,12 +13,61 @@ import type { FinalQuote } from '../../src/ecosystems/evm/domains/trading/types'
 import { SwapSubmitAction } from '../../src/ecosystems/evm/features/swap/components/submit/SwapSubmitAction';
 import { createProtectionSession } from '../../src/ecosystems/evm/features/swap/modes/create-protection-session';
 import { registerTradeMode } from '../../src/ecosystems/evm/features/swap/modes/register-trade-mode';
+import type { MarketDetailsContext, MarketDetailsProvider } from '../../src/ecosystems/evm/domains/trading/market-details';
 import { SwapPage } from '../../src/ecosystems/evm/features/swap/page/SwapPage';
 import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/modes/quote-registry';
 import { advanceTimersAndFlush, approvalMetadata, bnb, usdt, createFetchMock, flushDynamicImports, flushEffects, installSwapPageHarness, wallet } from '../fixtures/swap-page-harness';
 
 describe('external mode through the real swap page', () => {
   installSwapPageHarness(56);
+
+  it('reads non-BSC launch details before any quote through the registered provider and the unchanged page', async () => {
+    const load = vi.fn(async (context: MarketDetailsContext) => ({
+      chainId: context.chainId, sourceId: 'external:details', revision: 'lens-v1', updatedAt: Date.now(), status: 'ready' as const,
+      tokenAddresses: [context.tokenIn.address, context.tokenOut.address],
+      details: [{ tokenAddress: context.tokenOut.address, progressRate: 0.01,
+        raisedTokenAddress: context.tokenIn.address, raisedAmount: '0' }],
+      taxPolicy: { id: 'lens-v1', showPathTax: true, probeTransferTax: false, tokens: {
+        [context.tokenIn.address.toLowerCase()]: { source: 'official' as const, sellTaxBps: 0 },
+        [context.tokenOut.address.toLowerCase()]: { source: 'official' as const, buyTaxBps: 300 },
+      } },
+    }));
+    const provider: MarketDetailsProvider = { bind: (context) => context.chainId !== 8453 ? undefined : ({
+      id: 'market-v1', chainId: context.chainId, sourceId: 'external:details', revision: 'lens-v1',
+      tokenAddresses: [context.tokenIn.address, context.tokenOut.address], load,
+    }) };
+    const source = registerTradeMode({ id: 'external:details', name: 'Details fixture', priority: 1,
+      supports: vi.fn(() => true), quote: vi.fn(async () => { throw new Error('unexpected quote'); }),
+    }, async () => ({ TradeButton: SwapSubmitAction, submit: async () => undefined }), provider);
+    const quote = vi.spyOn(source, 'quote');
+    vi.spyOn(getSwapQuoteRegistry(), 'list').mockResolvedValue([source]);
+    vi.stubGlobal('fetch', createFetchMock());
+    const page = render(<SwapPage chainId={8453} connectWallet={vi.fn()} onWalletChange={() => undefined} />);
+    await flushEffects();
+    await flushDynamicImports();
+    for (let i = 0; i < 5 && !page.container.querySelector('.internal-progress-track'); i++) await advanceTimersAndFlush(100);
+    expect(load).toHaveBeenCalledOnce();
+    expect(load.mock.calls[0][0].chainId).toBe(8453);
+    expect(source.supports).not.toHaveBeenCalled();
+    expect(quote).not.toHaveBeenCalled();
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
+    // 沿用公共交互：未输入金额时详情收起，但读取已完成。
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => ({
+      sourceId: 'external:details', requestKey: options.requestKey, routeLabel: 'V4 fixture',
+      routeTokens: [context.inputToken.address, context.outputToken.address], inputAmount: '1', outputAmount: '2', raw: {},
+      presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'lens-v1' },
+      preview: { previewQuoteId: options.requestKey, quoteSide: 'EXACT_INPUT', expectedAmountOut: '2' },
+    }));
+    vi.spyOn(getSwapQuoteRegistry(), 'get').mockResolvedValue(source);
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    for (let i = 0; i < 20 && !page.container.querySelector('.internal-progress-track'); i++) await advanceTimersAndFlush(100);
+    expect(page.container.querySelector('.internal-progress-track span')?.getAttribute('style')).toContain('width: 1%');
+    expect(page.container.textContent).toContain('买3%');
+    expect(page.container.querySelector('.trade-path-tax-help')).toBeTruthy();
+    page.rerender(<SwapPage chainId={8453} wallet={{ ...wallet, chainId: 8453 }} connectWallet={vi.fn()} onWalletChange={() => undefined} />);
+    await advanceTimersAndFlush(100);
+    expect(load).toHaveBeenCalledOnce();
+  });
 
   it.each(['native', 'erc20'] as const)('uses the real page, tax, slippage, authorization and wallet boundary for %s input', async (kind) => {
     const target = '0x2222222222222222222222222222222222222222' as const;
@@ -78,7 +127,15 @@ describe('external mode through the real swap page', () => {
             revision: 'fixture',
             approvalSpender: target,
           },
-          preview: { previewQuoteId: options.requestKey, quoteSide: 'EXACT_INPUT' as const, expectedAmountOut: outputAmount },
+          preview: { previewQuoteId: options.requestKey, quoteSide: 'EXACT_INPUT' as const, expectedAmountOut: outputAmount,
+            route: { label: 'External route', path: [context.inputToken.address, context.outputToken.address],
+              advancedDetails: { routeHash: `0x${'a'.repeat(64)}` as const, poolHopCount: 1, legs: [{
+                index: 0, protocolType: 99, protocolLabel: 'External fixture protocol', adapter: target,
+                tokenIn: context.inputToken.address, tokenOut: context.outputToken.address,
+                poolAddress: target, fee: '0.05%', poolHops: 1, decodeStatus: 'none' as const,
+              }] },
+            },
+          },
         };
       }),
       execution: { buildFinalQuote },
@@ -126,6 +183,13 @@ describe('external mode through the real swap page', () => {
     expect(simulate).toHaveBeenCalled();
     expect(critical).toHaveBeenLastCalledWith(false);
     expect(screen.getByText('3%')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '详情', exact: true }));
+    await flushDynamicImports();
+    await advanceTimersAndFlush(100);
+    expect(screen.getByText('高级路线详情')).toBeTruthy();
+    expect(screen.getByText('External fixture protocol')).toBeTruthy();
+    expect(screen.getByText('0.05%')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '关闭', exact: true }));
     if (kind === 'erc20') {
       const approvalButton = screen.getByRole('button', { name: /授权 USDT/ });
       expect(approvalButton.hasAttribute('disabled')).toBe(false);

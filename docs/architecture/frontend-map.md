@@ -35,7 +35,7 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | 首次报价优先窗口 | `use-quote-critical-window.ts` |
 | 周期任务与刷新策略 | `use-swap-refresh-effect.ts`、`swap-refresh-policy.ts` |
 | 报价协调 | `swap-refresh-runtime.ts`，按来源调用已有 registry |
-| RouteFi 刷新 | `routefi-quote-refresh-runtime.ts`；Unified 报价由当前注册表处理，内盘官方详情由 `use-internal-details.ts` 在初始化确认后独立预取/刷新，不等待金额，也不阻塞报价 |
+| RouteFi 刷新 | `routefi-quote-refresh-runtime.ts`；Unified 报价由当前注册表处理，发行详情由 `use-market-details.ts` 调用模式 Provider 独立预取/刷新，`use-market-taxes.ts` 统一税率输入；不等待金额、不阻塞报价 |
 | 余额、FinalQuote、allowance、账户保护 | `swap-readiness-runtime.ts` |
 | 价格与额度周期核对 | `swap-price-refresh-runtime.ts` |
 | 提交意图与依赖等待 | `use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts` |

@@ -7,6 +7,7 @@ import { decodeQuoteFailureReason } from '../routefi/onchain/quote-failure-reaso
 import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
 import { createRouteFiQuoteRpcClient } from '../routefi/onchain/quote-rpc-client';
 import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../routefi/onchain/protocol-label';
+import { buildRouteFiAdvancedRouteDetails } from '../routefi/onchain/route-details';
 import type {
   QuoteParams,
   RouteFiExactOutputCompatibility,
@@ -399,7 +400,7 @@ function buildOnchainPreview(
       ? undefined
       : exactOutputCompatibility?.requestedAmountOut.toString() ?? quote.amountOut.toString(),
     rawExpectedAmountOut: quote.amountOut.toString(),
-    route: buildPreviewRoute(quote.route, buildRouteTokens(quote.route, request), routeLabel, routeProtocols),
+    route: buildPreviewRoute(quote.route, buildRouteTokens(quote.route, request), routeLabel, routeProtocols, request.chainId),
     source: 'routefi-onchain',
   };
 }
@@ -424,13 +425,15 @@ function buildExactOutputCompatibility(
   };
 }
 
-function buildPreviewRoute(route: RouteFiOnchainRoute, path: string[], label: string, protocols: string[]): RouteInfo {
+function buildPreviewRoute(route: RouteFiOnchainRoute, path: string[], label: string, protocols: string[], chainId: number): RouteInfo {
+  const config = getRouteFiOnchainConfig(chainId);
   return {
     label,
     path,
     protocols,
     poolAddress: route.legs[0]?.pool,
     legs: route.legs,
+    advancedDetails: buildRouteFiAdvancedRouteDetails(route, config.enabled ? config : undefined),
   };
 }
 

@@ -66,6 +66,7 @@ export interface InternalQuoteDetails {
 }
 
 export interface QuoteResult {
+  marketDetails?: import('../trading/market-details').MarketDetailsSnapshot;
   sourceId: QuoteSourceId;
   presentation?: TradePresentation;
   requestKey: string;

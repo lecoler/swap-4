@@ -52,6 +52,9 @@ export const loadAllowancePreloadRuntime = () => import('./allowance-preload-run
 export const loadInternalModeInitEffectHost = () => (
   import('./InternalModeInitEffectHost').then((module) => module.InternalModeInitEffectHost)
 );
+export const loadMarketDetailsEffectHost = () => (
+  import('./MarketDetailsEffectHost').then((module) => module.MarketDetailsEffectHost)
+);
 export const loadRouteFiRouteDiscoveryEffectHost = () => (
   import('./use-routefi-route-discovery-effect').then((module) => module.RouteFiRouteDiscoveryEffectHost)
 );

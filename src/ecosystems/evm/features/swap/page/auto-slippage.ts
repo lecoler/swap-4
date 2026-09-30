@@ -121,6 +121,7 @@ export function formatSlippagePercentFromBps(bps: number): string {
 export function resolveAutoSlippageState(input: {
   fallbackBps: number;
   currentHandlerTaxDetails?: HandlerTaxResult | null;
+  modeTaxEvidence?: TradeTaxEvidence;
   thirdPartyTaxBps?: number;
   internalTaxBps?: number;
 }): AutoSlippageState {
@@ -129,9 +130,9 @@ export function resolveAutoSlippageState(input: {
     : input.currentHandlerTaxDetails?.buyTaxBps ?? undefined;
   const totalTax = validTaxBps(handlerTaxBps)
     ? { bps: handlerTaxBps, source: 'path-simulation' as const }
-    : validTaxBps(input.internalTaxBps)
+    : input.modeTaxEvidence ?? (validTaxBps(input.internalTaxBps)
       ? { bps: input.internalTaxBps, source: 'internal' as const }
-      : undefined;
+      : undefined);
   const result = resolveTradeSlippage({
     enabled: true,
     manualBps: input.fallbackBps,

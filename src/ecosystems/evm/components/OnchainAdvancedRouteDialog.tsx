@@ -1,20 +1,13 @@
-import { useEffect, useState } from 'preact/hooks';
 import type { Token } from '../domains/trading/types';
 import '../../../styles/dialog-extras.css';
-import type { RouteFiOnchainRoute } from '../domains/routefi/onchain/types';
-import { buildRouteFiAdvancedRouteDetails } from '../domains/routefi/onchain/route-details';
 import type { AdvancedRouteDetails, AdvancedRouteLeg } from '../domains/trading/advanced-route-details';
 import { t } from '../../../shared/i18n';
 import { BaseDialog } from '../../../shared/components/BaseDialog';
 import { CopyIconButton } from '../../../shared/components/CopyIconButton';
-import { isUnifiedSwapRuntime } from '../domains/unified/core/chain-engine';
-import type { RouteFiOnchainConfig } from '../domains/routefi/onchain/types';
 
 interface OnchainAdvancedRouteDialogProps {
   open: boolean;
-  chainId?: number;
-  route?: RouteFiOnchainRoute;
-  details?: AdvancedRouteDetails;
+  details: AdvancedRouteDetails;
   tokens?: Token[];
   tokenIn?: Token;
   tokenOut?: Token;
@@ -76,7 +69,7 @@ function RouteLeg({ leg, tokensByAddress }: { leg: AdvancedRouteLeg; tokensByAdd
         <Field label={t('Pool address')} value={leg.poolAddress} copy />
         <Field label={t('Pool ID')} value={leg.poolId} copy />
         <Field label={t('Adapter')} value={leg.adapter} copy />
-        {/* V4-like 池子的 hooks、tickSpacing 等只来自 adapterData 解码结果。 */}
+        {/* 协议字段已由报价源映射；视图不读取或解码执行数据。 */}
         <Field label={t('Currency0')} value={leg.decoded?.currency0} copy />
         <Field label={t('Currency1')} value={leg.decoded?.currency1} copy />
         <Field label={t('Hooks')} value={leg.decoded?.hooks} copy />
@@ -91,24 +84,8 @@ function RouteLeg({ leg, tokensByAddress }: { leg: AdvancedRouteLeg; tokensByAdd
 }
 
 export function OnchainAdvancedRouteDialog(props: OnchainAdvancedRouteDialogProps) {
-  const [routeConfig, setRouteConfig] = useState<RouteFiOnchainConfig>();
-  useEffect(() => {
-    if (props.details || !props.chainId || isUnifiedSwapRuntime(props.chainId)) {
-      setRouteConfig(undefined);
-      return undefined;
-    }
-    let cancelled = false;
-    void import('../domains/routefi/onchain/config').then(({ getRouteFiOnchainConfig }) => {
-      if (!cancelled) setRouteConfig(getRouteFiOnchainConfig(props.chainId!));
-    });
-    return () => { cancelled = true; };
-  }, [props.chainId, props.details]);
-  const details = props.details ?? (props.route ? buildRouteFiAdvancedRouteDetails(
-    props.route,
-    routeConfig?.enabled ? routeConfig : undefined,
-  ) : undefined);
+  const { details } = props;
   const tokensByAddress = tokenMap([props.tokenIn, props.tokenOut, ...(props.tokens ?? [])]);
-  if (!details) return null;
 
   return (
     <BaseDialog

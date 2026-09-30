@@ -23,7 +23,7 @@ import {
 import type { SelectionDisplayRateInput } from './selection-display-rate';
 import type { InternalModeInitState } from './swap-page-types';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
-import { isAggregatorChain } from '../../../domains/swap-aggregator/chain-support';
+import { selectionPolicyForMode } from '../modes/standard-mode-policy';
 import {
   isStandardOnchainSwapMode,
   standardSwapModeForChain,
@@ -32,7 +32,7 @@ import {
 export type { SelectionDisplayRateInput };
 
 export function loadOnchainDisplayRateForSelection(input: SelectionDisplayRateInput) {
-  if (isAggregatorChain(input.chainId)) return Promise.resolve(undefined);
+  if (!selectionPolicyForMode(standardSwapModeForChain(input.chainId)).displayRate) return Promise.resolve(undefined);
   return isUnifiedSwapRuntime(input.chainId)
     ? import('./unified-selection-display-rate')
         .then((runtime) => runtime.loadUnifiedDisplayRateForSelection(input))
@@ -43,7 +43,7 @@ export function loadOnchainDisplayRateForSelection(input: SelectionDisplayRateIn
 function loadPersistedOnchainDisplayRateForSelection(
   input: Omit<SelectionDisplayRateInput, 'activeAmount'>,
 ) {
-  if (isAggregatorChain(input.chainId)) return Promise.resolve(undefined);
+  if (!selectionPolicyForMode(standardSwapModeForChain(input.chainId)).displayRate) return Promise.resolve(undefined);
   return isUnifiedSwapRuntime(input.chainId)
     ? import('./unified-selection-display-rate')
         .then((runtime) => runtime.loadUnifiedDisplayRateForSelection(input))
@@ -209,7 +209,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
       return;
     }
-    if (selection.mode === 'unified' || selection.mode === 'swap-aggregator') {
+    if (!selectionPolicyForMode(selection.mode).prepareTaxRoutes) {
       input.setSelectionTaxRoutesByToken({});
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
       return;

@@ -11,6 +11,7 @@ import { isCommonTokenPair } from '../../../domains/tokens/common-tokens';
 import { isUnifiedV7RawQuote } from '../../../domains/unified/core/types';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
+import { selectionPolicyForMode } from '../modes/standard-mode-policy';
 import {
   isStandardOnchainSwapMode,
   isUnifiedOnchainSwapMode,
@@ -146,7 +147,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     const unifiedV7 = isUnifiedV7RawQuote(currentRawQuote);
     const supportedSwapMode = isStandardOnchainSwapMode(current.activeSwapMode)
       || ((unifiedRuntime || unifiedV7) && isUnifiedOnchainSwapMode(current.activeSwapMode));
-    if (!supportedSwapMode || current.activeSwapMode === 'swap-aggregator' || !current.tokenIn || !current.tokenOut) {
+    if (!supportedSwapMode || !selectionPolicyForMode(current.activeSwapMode).handlerTax || !current.tokenIn || !current.tokenOut) {
       clearHandlerTaxState(current);
       return undefined;
     }

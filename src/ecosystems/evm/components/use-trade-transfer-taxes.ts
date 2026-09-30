@@ -86,7 +86,7 @@ export function useTradeTransferTaxes(input: {
   const [refreshRevision, setRefreshRevision] = useState(0);
   const intervalMs = getSwapRefreshIntervalMs(input.chainId ?? 56, 'dynamicTax');
   const canProbe = Boolean(input.enabled && input.account && input.presentation?.probeTransferTax
-    && input.presentation.market === 'ordinary' && input.tokenIn && input.tokenOut);
+    && input.tokenIn && input.tokenOut);
 
   useEffect(() => {
     const current = latestInputRef.current;
@@ -94,7 +94,6 @@ export function useTradeTransferTaxes(input: {
       !current.enabled
       || !current.account
       || !current.presentation?.probeTransferTax
-      || current.presentation.market !== 'ordinary'
       || !current.tokenIn
       || !current.tokenOut
     ) return undefined;

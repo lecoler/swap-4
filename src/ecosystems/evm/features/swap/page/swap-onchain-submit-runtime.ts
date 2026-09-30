@@ -1,5 +1,6 @@
 import { ZERO_ADDRESS } from '../../../config/chains';
 import type { TradeRecord } from '../../../domains/history/trade-history';
+import { nativeMaxModeForQuoteSource } from '../modes/standard-mode-policy';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { createPublicEstimateGasClient } from '../../../domains/rpc/public-read-client';
 import { t } from '../../../../../shared/i18n';
@@ -469,8 +470,7 @@ export async function runOnchainSubmitRuntime({
       recordNativeMaxObservedGasLimit({
         profileKey: buildNativeMaxGasProfileKey({
           chainId: input.chainId,
-          mode: initialRefreshed.quoteResult.sourceId === 'unified-v7' ? 'unified'
-            : initialRefreshed.quoteResult.sourceId === 'external:swap-aggregator' ? 'swap-aggregator' : 'routefi',
+          mode: nativeMaxModeForQuoteSource(initialRefreshed.quoteResult.sourceId),
           tokenIn: inputToken,
           tokenOut: outputToken,
           quoteResult: initialRefreshed.quoteResult,

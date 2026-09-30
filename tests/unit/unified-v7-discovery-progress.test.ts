@@ -1,6 +1,7 @@
 import {
   decodeFunctionData,
   encodeFunctionResult,
+  getAddress,
 } from 'viem';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
@@ -165,7 +166,13 @@ describe('Unified V7 amount-change discovery', () => {
       expect(detailsMock).not.toHaveBeenCalled();
     });
     completeQuotes.forEach((complete) => complete());
-    await pending;
+    const result = await pending;
+    expect(result.preview?.route?.advancedDetails).toMatchObject({
+      routeHash: cachedPlan.mainRoute.routeHash,
+      poolHopCount: 1,
+      legs: [expect.objectContaining({ poolAddress: '0x2222222222222222222222222222222222222222',
+        tokenIn: getAddress(TOKEN_IN), tokenOut: getAddress(TOKEN_OUT), fee: 25 })],
+    });
     expect(detailsMock).not.toHaveBeenCalled();
   });
 

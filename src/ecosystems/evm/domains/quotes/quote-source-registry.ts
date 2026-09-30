@@ -4,6 +4,8 @@ export type QuoteSourceLoader<T extends QuoteSource = QuoteSource> = () => Promi
 
 export interface QuoteSourceRegistry<T extends QuoteSource = QuoteSource> {
   get(sourceId: QuoteSourceId): Promise<T | undefined>;
+  /** 仅加载来源声明，不调用 supports 或报价。 */
+  list(): Promise<T[]>;
   listSupported(context: QuoteRequestContext): Promise<T[]>;
   select(context: QuoteRequestContext): Promise<T | undefined>;
 }
@@ -21,6 +23,9 @@ export function createQuoteSourceRegistry<T extends QuoteSource>(loaders: QuoteS
     });
   });
   return {
+    async list() {
+      return (await Promise.all(sources.map((load) => load()))).sort((a, b) => b.priority - a.priority);
+    },
     async get(sourceId) {
       for (const load of sources) {
         const source = await load();

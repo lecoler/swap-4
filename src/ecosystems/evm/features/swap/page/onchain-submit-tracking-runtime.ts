@@ -1,6 +1,6 @@
 import type { TradeRecord } from '../../../domains/history/trade-history';
 import { waitForOnchainAtomicBatchStatus } from '../../../domains/wallet/onchain-atomic-batch';
-import type { PendingOnchainSubmission } from '../../../domains/wallet/onchain-submit-tracking';
+import { readPendingOnchainSubmissions, removePendingOnchainSubmission, type PendingOnchainSubmission } from '../../../domains/wallet/onchain-submit-tracking';
 import {
   notifyTxFailed,
   notifyTxSubmitted,
@@ -10,21 +10,15 @@ import { refreshSwapAllowanceSnapshot } from '../../../domains/wallet/swap-allow
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { refreshPostApprovalAllowance } from './swap-post-approval-allowance';
 import type { UseOnchainSubmitTrackingInput } from './use-onchain-submit-tracking';
-import { getKnownAggregatorDeployment } from '../../../domains/swap-aggregator/config';
-import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { submissionNamespacesForChain } from '../modes/submission-tracking';
 
 /** Keep engine dispatch out of the Swap page's initial bundle. */
 export async function trackCurrentOnchainSubmissions(input: UseOnchainSubmitTrackingInput & { wallet: WalletState }): Promise<void> {
-  if (getKnownAggregatorDeployment(input.wallet.chainId)) {
-    const runtime = await import('./aggregator-submit-tracking-runtime');
-    await runtime.trackPendingAggregatorSubmissions(input);
-  }
-  if (isUnifiedSwapRuntime(input.wallet.chainId)) {
-    const runtime = await import('./unified-submit-tracking-runtime');
-    await runtime.trackPendingUnifiedSubmissions(input);
-  } else {
-    const runtime = await import('./routefi-submit-tracking-runtime');
-    await runtime.trackPendingRouteFiSubmissions(input);
+  for (const namespace of submissionNamespacesForChain(input.wallet.chainId)) {
+    await trackPendingOnchainSubmissions(input, {
+      read: (chainId, wallet) => readPendingOnchainSubmissions(namespace, chainId, wallet),
+      remove: (chainId, wallet, id) => removePendingOnchainSubmission(namespace, chainId, wallet, id),
+    });
   }
 }
 

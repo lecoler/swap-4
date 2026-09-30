@@ -4,11 +4,10 @@ import type { Address, PreviewQuote, Token } from '../domains/trading/types';
 import '../../../shared/components/swap/swap-trade-details.css';
 import './quote-details.css';
 import {
-  type InternalQuoteDetails,
   type QuoteResult,
 } from '../domains/quotes/quote-source';
 import type { HandlerTaxResult } from '../domains/handler/handler-tax';
-import { dynamicSlippageSnapshot, type DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
+import type { DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
 import type { AutoSlippageState } from '../features/swap/page/auto-slippage';
 import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/number';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -26,8 +25,9 @@ import {
   resolveTotalTaxBps,
 } from './trade-tax-breakdown';
 import { useTradeTransferTaxes } from './use-trade-transfer-taxes';
-import { resolveThirdPartyTokenTaxBps } from '../domains/risk/risk-tax';
-import { resolveInternalTradeTax } from '../domains/quotes/internal/internal-trade-tax';
+import { resolveMarketTaxes } from '../domains/trading/market-tax';
+import type { MarketDetails, ResolvedTradeTaxes } from '../domains/trading/market-details';
+import { validTaxBps } from '../domains/trading/tax-evidence';
 import { useTaxBreakdownCache } from './use-tax-breakdown-cache';
 import type { TokenRiskSummary } from '../domains/risk/token-risk-model';
 import { getChainRefreshIntervalMs } from '../config/chains';
@@ -56,20 +56,13 @@ interface QuoteDetailsProps {
     tokenInRisk?: TokenRiskSummary;
     tokenOutRisk?: TokenRiskSummary;
   };
-  internalDetails?: InternalQuoteDetails;
+  marketDetails?: MarketDetails;
+  taxes?: ResolvedTradeTaxes;
   taxDetails?: HandlerTaxResult | null;
   taxLoading?: boolean;
   quoteResult?: QuoteResult;
   onEditSlippage?: () => void;
   onOpenRouteDetails?: () => void;
-}
-
-function resolveThirdPartyTaxView(risk: TokenRiskSummary | undefined) {
-  const buyTaxBps = resolveThirdPartyTokenTaxBps(risk, 'buy');
-  const sellTaxBps = resolveThirdPartyTokenTaxBps(risk, 'sell');
-  return buyTaxBps === undefined && sellTaxBps === undefined
-    ? undefined
-    : { buyTaxBps, sellTaxBps };
 }
 
 function formatUsdTokenPrice(price: number | null | undefined): string | undefined {
@@ -101,23 +94,22 @@ function formatQuoteRatePrice(
 
 function normalizeProgressPercent(value: number | undefined): number | undefined {
   if (value === undefined || !Number.isFinite(value)) return undefined;
-  // 不同 quote source 可能返回比例或百分比；展示前统一成百分比。
-  const percent = value > 0 && value <= 1 ? value * 100 : value;
-  return Math.max(0, Math.min(100, percent));
+  return Math.max(0, Math.min(1, value)) * 100;
 }
 
 function findToken(tokens: Token[] | undefined, address: string | undefined, tokenIn?: Token, tokenOut?: Token): Token | undefined {
   if (!address) return undefined;
   const normalized = address.toLowerCase();
-  return [tokenIn, tokenOut, ...(tokens ?? [])].find((token) => token?.address.toLowerCase() === normalized);
+  const chainId = tokenIn?.chainId ?? tokenOut?.chainId;
+  return [tokenIn, tokenOut, ...(tokens ?? [])].find((token) => token?.chainId === chainId && token?.address.toLowerCase() === normalized);
 }
 
-function formatTokenUnits(value: string | undefined, token: Token | undefined, fallbackSymbol?: string): string | undefined {
-  if (!value) return undefined;
-  const decimal = unitsToDecimal(value, token?.decimals ?? 18);
+function formatTokenUnits(value: string | undefined, token: Token | undefined): string | undefined {
+  if (value === undefined || !token || !/^\d+$/.test(value)) return undefined;
+  const decimal = unitsToDecimal(value, token.decimals);
   const formatted = formatEvmTokenBalance(decimal);
   if (!formatted) return undefined;
-  return `${formatted} ${token?.symbol ?? fallbackSymbol ?? ''}`.trim();
+  return `${formatted} ${token.symbol}`.trim();
 }
 
 function formatProtectedTokenUnits(value: string, token: Token): string {
@@ -126,8 +118,7 @@ function formatProtectedTokenUnits(value: string, token: Token): string {
 
 function hasOnchainRouteDetails(quoteResult: QuoteResult | undefined, preview: PreviewQuote | undefined): boolean {
   return quoteResult?.presentation?.market === 'ordinary'
-    && Array.isArray(preview?.route?.legs)
-    && preview.route.legs.length > 0;
+    && Boolean(preview?.route?.advancedDetails?.legs.length);
 }
 
 export function QuoteDetails(props: QuoteDetailsProps) {
@@ -193,17 +184,13 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   if (props.quoteResult?.presentation) presentationRef.current.presentation = props.quoteResult.presentation;
   // 重报价短暂无结果时仍记住市场归属，不能把已确认内盘的主币切回第三方来源。
   const presentation = presentationRef.current.presentation;
-  const internal = presentation?.market === 'internal' || Boolean(props.internalDetails);
-  const internalTax = internal ? resolveInternalTradeTax({
-    details: props.internalDetails,
-    tokenIn, tokenOut,
-    tokenInRisk: props.tradeState?.tokenInRisk,
-    tokenOutRisk: props.tradeState?.tokenOutRisk,
-  }) : undefined;
+  const taxes = props.taxes ?? resolveMarketTaxes({ policy: presentation?.taxPolicy,
+    tokenIn, tokenOut, tokenInRisk: props.tradeState?.tokenInRisk, tokenOutRisk: props.tradeState?.tokenOutRisk });
+  const taxPolicy = taxes.policy;
   const totalTaxEligible = Boolean(tokenIn && tokenOut
     && presentation?.market !== 'wrap'
     && props.quoteResult?.sourceId !== 'native-wrap' && preview?.source !== 'native-wrap'
-    && (onchain || preview || internal));
+    && (onchain || preview || props.marketDetails || taxes.evidence));
   const additionalTokenTaxBps = props.tradeState?.baseTax && props.tradeState.accountOutput
     ? resolveAdditionalTokenTaxBps({
         legacyAuto: props.tradeState.baseTax,
@@ -218,7 +205,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     props.tradeState?.account?.toLowerCase(),
   ].join(':');
   const taxScopeIdentity = props.tradeState?.contextKey
-    ?? [taxViewIdentity, quoteSide, internal ? 'internal' : 'ordinary'].join(':');
+    ?? [taxViewIdentity, quoteSide, taxPolicy.id].join(':');
   const [taxBreakdownState, setTaxBreakdownState] = useState({
     identity: taxViewIdentity,
     expanded: false,
@@ -231,7 +218,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
       : { identity: taxViewIdentity, expanded: false });
   }, [taxViewIdentity]);
   const transferTaxes = useTradeTransferTaxes({
-    enabled: totalTaxEligible && taxBreakdownExpanded && !internal,
+    enabled: totalTaxEligible && taxBreakdownExpanded && taxPolicy.probeTransferTax,
     chainId: props.chainId,
     account: props.tradeState?.account,
     presentation,
@@ -239,17 +226,15 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     tokenIn,
     tokenOut,
   });
-  const baseEvidence = props.tradeState?.baseTax?.evidence
-    ?? (internalTax?.totalTaxBps !== undefined ? { bps: internalTax.totalTaxBps, source: 'internal' as const }
-      : !internal && props.taxDetails?.freshness !== 'stale' && props.taxDetails?.buyTaxBps != null
-        ? { bps: props.taxDetails.buyTaxBps, source: 'path-simulation' as const } : undefined);
+  const baseEvidence = props.tradeState?.baseTax?.evidence ?? taxes.evidence
+    ?? (taxPolicy.showPathTax && props.taxDetails?.freshness !== 'stale' && props.taxDetails?.buyTaxBps != null
+      ? { bps: props.taxDetails.buyTaxBps, source: 'path-simulation' as const } : undefined);
   const taxBreakdown = useTaxBreakdownCache({
     contextKey: taxScopeIdentity,
     tokenContextKey: tokenTaxScopeIdentity,
     tokenInAddress: tokenIn?.address,
     tokenOutAddress: tokenOut?.address,
-    executionKey: presentation
-      ? [presentation.market, presentation.revision, presentation.approvalSpender ?? ''].join(':') : undefined,
+    executionKey: [presentation?.market ?? '', presentation?.revision ?? '', presentation?.approvalSpender ?? '', taxPolicy.id].join(':'),
     blocked: props.tradeState?.accountOutput?.status === 'blocked',
     breakdown: buildTaxBreakdownView({
       totalTaxBps: resolveTotalTaxBps({
@@ -260,14 +245,14 @@ export function QuoteDetails(props: QuoteDetailsProps) {
         ?? props.taxDetails?.buyTaxBps
         ?? undefined,
       additionalTokenTaxBps,
-      tokenInGoPlus: internal
-        ? (internalTax?.mainSide === 'in' ? internalTax.main : internalTax?.raised)
-        : resolveThirdPartyTaxView(props.tradeState?.tokenInRisk),
-      tokenOutGoPlus: internal
-        ? (internalTax?.mainSide === 'out' ? internalTax.main : internalTax?.raised)
-        : resolveThirdPartyTaxView(props.tradeState?.tokenOutRisk),
-      tokenInTransfer: internal ? undefined : transferTaxes.tokenIn,
-      tokenOutTransfer: internal ? undefined : transferTaxes.tokenOut,
+      tokenInGoPlus: taxes.tokenIn,
+      tokenOutGoPlus: taxes.tokenOut,
+      tokenInTransfer: validTaxBps(taxes.tokenIn?.transferTaxBps)
+        ? { status: 'ready', transferTaxBps: taxes.tokenIn.transferTaxBps }
+        : taxPolicy.probeTransferTax ? transferTaxes.tokenIn : undefined,
+      tokenOutTransfer: validTaxBps(taxes.tokenOut?.transferTaxBps)
+        ? { status: 'ready', transferTaxBps: taxes.tokenOut.transferTaxBps }
+        : taxPolicy.probeTransferTax ? transferTaxes.tokenOut : undefined,
     }),
   });
   const visibleAdditionalTokenTaxBps = taxBreakdown.additionalTokenTaxBps;
@@ -282,17 +267,17 @@ export function QuoteDetails(props: QuoteDetailsProps) {
     autoActive: Boolean(props.slippageAuto || props.slippageAutoFailed),
     legacyAvailable: props.tradeState?.baseTax?.available,
     accountOutput: props.tradeState?.accountOutput,
-    simulatorAvailable: !internal && (baseEvidence?.source === 'path-simulation'
+    simulatorAvailable: taxPolicy.showPathTax && (baseEvidence?.source === 'path-simulation'
       || (props.taxDetails?.status === 'success' && simulatorTaxBps !== undefined)),
-    internalAvailable: internal && baseEvidence?.source === 'internal',
+    internalAvailable: baseEvidence?.source === 'internal',
   });
   const pathTaxLabel = `${tokenIn?.symbol ?? 'A'} → ${tokenOut?.symbol ?? 'B'}`;
-  const hasTradeDetails = Boolean(preview || props.internalDetails);
+  const hasTradeDetails = Boolean(preview || props.marketDetails);
   const hasExpandedDetails = Boolean(
     onchain
     || hasTradeDetails
     || showHandlerTax
-    || internal
+    || taxes.evidence
     || showAdditionalTokenTax,
   );
   const routePathHasProtocolBadges = Boolean(preview?.route?.protocols?.length && preview?.route?.path?.length);
@@ -305,19 +290,17 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   const priceText =
     usdPriceText ?? formatQuoteRatePrice(props.quoteResult, priceSide, tokenIn, tokenOut) ?? '--';
   const priceValue = priceText === '--' && onchainLoading ? <LoadingInline /> : priceText;
-  const progressPercent = normalizeProgressPercent(props.internalDetails?.progressRate);
-  const availableToken = findToken(props.tokens, props.internalDetails?.availableTokenAddress, tokenIn, tokenOut);
-  const raisedToken = findToken(props.tokens, props.internalDetails?.raisedTokenAddress, tokenIn, tokenOut);
+  const progressPercent = normalizeProgressPercent(props.marketDetails?.progressRate);
+  const availableToken = findToken(props.tokens, props.marketDetails?.availableTokenAddress, tokenIn, tokenOut);
+  const raisedToken = findToken(props.tokens, props.marketDetails?.raisedTokenAddress, tokenIn, tokenOut);
   const availableText = formatTokenUnits(
-    props.internalDetails?.availableAmount,
+    props.marketDetails?.availableAmount,
     availableToken,
-    props.internalDetails?.availableSymbol,
   );
-  const raisedText = formatTokenUnits(props.internalDetails?.raisedAmount, raisedToken, props.internalDetails?.raisedSymbol);
+  const raisedText = formatTokenUnits(props.marketDetails?.raisedAmount, raisedToken);
   const saleRaisedText = formatTokenUnits(
-    props.internalDetails?.saleRaisedAmount,
+    props.marketDetails?.saleRaisedAmount,
     raisedToken,
-    props.internalDetails?.raisedSymbol,
   );
   const showRouteDetails = Boolean(props.onOpenRouteDetails && hasOnchainRouteDetails(props.quoteResult, preview));
   const hasRoutePath = Boolean(preview?.route?.path?.length);
@@ -335,12 +318,8 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   if (limitRow) {
     detailRows.push({ id: 'quote-limit', label: limitRow.label, value: limitRow.value });
   }
-  const inputCostBps = props.tradeState?.accountOutput ? dynamicSlippageSnapshot(props.tradeState.accountOutput)?.inputCostBps : undefined;
-  if (inputCostBps !== undefined) {
-    detailRows.push({ id: 'input-cost', label: t('Additional input cost'), value: formatPercentFromBps(inputCostBps) });
-  }
   const taxRows = <SwapTaxDetailsView
-    showPathTax={!internal}
+    showPathTax={taxPolicy.showPathTax}
     showHandlerTax={showHandlerTax}
     showAdditionalTokenTax={showAdditionalTokenTax}
     totalTaxVisible={totalTaxEligible}

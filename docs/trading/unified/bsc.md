@@ -33,7 +33,7 @@ QuoteFacade、Executor、spender、缓存 revision 及辅助合约必须原子�
 - 不反向推导 Route，不跨币对借用；cached quote 返回的合法新 plan 可直接更新 Route，不因 hash 变化强制另开 discovery。
 - PriceLens 路线只填空缓存或自己的来源，不覆盖交易来源；交易使用前须按当前金额重报价。
 - 具体时长和保留上限查 quote source/cache policy，不在多篇文档复制常量。
-- `use-internal-details.ts` 在内盘初始化确认后立即预取详情，不依赖金额；独立使用统一调度器刷新、同上下文缓存和迟到结果隔离。Unified 报价只携带内盘身份，不等待详情网络请求。
+- BSC `bsc-market-details.ts` 将初始化已读字段与旧详情映射为标准 binding，交 `use-market-details.ts` 预取和刷新；缓存独立于账户、金额及方向。统一接口见 [公共契约](../evm-trade-mode-contract.md#发行详情与税率接口)，Unified 报价不等待详情网络请求。
 
 ## 税率、价格与保护
 

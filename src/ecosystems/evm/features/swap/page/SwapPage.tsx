@@ -30,8 +30,8 @@ import { type InternalPoolKind, type InternalPoolMatch } from '../../../domains/
 import { estimateAmountIn, estimateAmountOut, isQuoteRateUsable } from '../../../domains/quotes/quote-estimate';
 import type { GoPlusClient } from '../../../domains/risk/goplus';
 import type { HoneypotClient } from '../../../domains/risk/honeypot';
-import { resolveThirdPartyPairTaxBps } from '../../../domains/risk/risk-tax';
-import { resolveInternalTradeTax } from '../../../domains/quotes/internal/internal-trade-tax';
+import { useMarketTaxes } from './use-market-taxes';
+import { matchesMarketContext, selectMarketDetails, type MarketDetailsSnapshot } from '../../../domains/trading/market-details';
 import type { Address, Token } from '../../../domains/trading/types';
 import { clearCustomTokens, getCustomTokens, removeCustomToken, saveCustomToken } from '../../../domains/tokens/custom-tokens';
 import { buildTokenRegistry } from '../../../domains/tokens/token-registry';
@@ -81,6 +81,7 @@ import {
   loadApprovalManagementDialog,
   loadHandlerTaxEffectHost,
   loadInternalModeInitEffectHost,
+  loadMarketDetailsEffectHost,
   loadManageTokensDialog,
   loadOnchainAdvancedRouteDialog,
   loadOnchainSubmitTrackingEffectHost,
@@ -102,8 +103,7 @@ import type {
   SwapAsyncContext,
   SwapPageProps,
 } from './swap-page-types';
-import type { InternalDetailsState } from './use-internal-details';
-import { getOnchainRouteFromQuoteResult, shouldPauseQuotePolling, toSourceQuoteSide } from './swap-quote-status-helpers';
+import { shouldPauseQuotePolling, toSourceQuoteSide } from './swap-quote-status-helpers';
 import { fallbackTokens, includeSharedTokens, initialTokenList, refreshTokenFromList } from './swap-selection-helpers';
 import { resolveSwapSubmitCapabilityReady } from './swap-submit-capability';
 import {
@@ -229,7 +229,7 @@ export function SwapPage(props: SwapPageProps) {
   }, [activeSwapMode, recipientAddress]);
   const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
   const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
-  const [internalDetailsState, setInternalDetailsState] = useState<InternalDetailsState>();
+  const [marketDetailsSnapshot, setMarketDetailsSnapshot] = useState<MarketDetailsSnapshot>();
   const [internalSettlementPreferenceState, setInternalSettlementPreferenceState] =
     useState<InternalSettlementPreferenceState>();
   const [prices, setPrices] = useState<Record<string, number>>({});
@@ -393,6 +393,7 @@ export function SwapPage(props: SwapPageProps) {
     isInternalSwapMode(activeSwapMode),
     loadInternalModeInitEffectHost,
   );
+  const MarketDetailsEffectHost = useLazyComponent(Boolean(tokenIn && tokenOut), loadMarketDetailsEffectHost);
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
   const batchSettings = useBatchSettings({ wallet });
   latestSwapAsyncContextRef.current = buildSwapAsyncContext({
@@ -494,25 +495,24 @@ export function SwapPage(props: SwapPageProps) {
     token: tokenIn,
     quote: quoteResult,
   }), [chainId, quoteResult, tokenIn, wallet?.account]);
-  const currentInternalDetails = isInternalSwapMode(activeSwapMode)
-    && internalDetailsState?.key === internalModeInitKey ? internalDetailsState.details : undefined;
-  const internalTax = isInternalSwapMode(activeSwapMode) ? resolveInternalTradeTax({
-    details: currentInternalDetails ?? quoteResult?.internalDetails ?? lastInternalQuoteResult?.internalDetails,
+  const marketBinding = isInternalSwapMode(activeSwapMode) ? internalModeInitState?.detailsBinding : undefined;
+  const currentMarketDetails = [marketDetailsSnapshot, quoteResult ? quoteResult.marketDetails : lastInternalQuoteResult?.marketDetails]
+    .find((snapshot) => snapshot && tokenIn && tokenOut && matchesMarketContext(snapshot, { chainId, tokenIn, tokenOut })
+      && (!marketBinding || (snapshot.sourceId === marketBinding.sourceId && snapshot.revision === marketBinding.revision)));
+  const marketTaxes = useMarketTaxes({ chainId, policyResolved: Boolean(currentMarketDetails || quoteResult),
+    policy: currentMarketDetails ? currentMarketDetails.taxPolicy : quoteResult?.presentation?.taxPolicy,
     tokenIn, tokenOut, tokenInRisk, tokenOutRisk,
-  }) : undefined;
-  const thirdPartyTaxBps = onchainTaxMode && tokenIn && tokenOut
-    ? resolveThirdPartyPairTaxBps({ tokenIn, tokenOut, tokenInRisk, tokenOutRisk }).buyTaxBps
-    : undefined;
+  });
   const measuredBaseSlippageState = resolveAutoSlippageState({
     fallbackBps: manualSlippageBps,
-    currentHandlerTaxDetails: onchainTaxMode ? handlerTaxDetails : undefined,
-    thirdPartyTaxBps,
-    internalTaxBps: internalTax?.totalTaxBps,
+    currentHandlerTaxDetails: onchainTaxMode && marketTaxes.policy.showPathTax ? handlerTaxDetails : undefined,
+    thirdPartyTaxBps: onchainTaxMode ? marketTaxes.thirdPartyTaxBps : undefined,
+    modeTaxEvidence: marketTaxes.evidence,
   });
-  const exactOutTaxBps = editedSide === 'receive'
+  const exactOutTaxBps = editedSide === 'receive' && marketTaxes.policy.showPathTax
     ? handlerTaxDetails?.trustedBuyTaxBps
     : undefined;
-  const taxSessionParts = [chainId, wallet?.chainId ?? '', wallet?.account?.toLowerCase() ?? '',
+  const taxSessionParts = [chainId, marketTaxes.policy.id, wallet?.chainId ?? '', wallet?.account?.toLowerCase() ?? '',
     effectiveRecipient?.toLowerCase() ?? ''];
   const taxContextKey = tokenIn && tokenOut && tradeTaxMode
     ? [...taxSessionParts, activeSwapMode, editedSide,
@@ -605,13 +605,13 @@ export function SwapPage(props: SwapPageProps) {
         preview?.requestedAmountOut,
       impactAmountInUnits: currentValuationQuote?.inputAmount,
       impactAmountOutUnits: currentValuationQuote?.outputAmount,
-      knownTransactionTaxBps: currentInternalDetails?.autoSlippageTaxBps ?? currentValuationQuote?.internalDetails?.autoSlippageTaxBps,
+      knownTransactionTaxBps: marketTaxes.valuationTaxBps,
       calculateImpact: Boolean(currentValuationQuote),
       prices,
     });
   }, [
     currentQuoteKey,
-    currentInternalDetails,
+    marketTaxes.valuationTaxBps,
     editedSide,
     isPreviewFresh,
     payAmount,
@@ -787,7 +787,6 @@ export function SwapPage(props: SwapPageProps) {
     loadQuoteDetails,
   );
   const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
-  const routeDetailsRoute = getOnchainRouteFromQuoteResult(displayQuoteResult);
   const routeDetails = displayQuoteResult?.preview?.route?.advancedDetails;
   const nativeWrapPair = displayQuoteResult?.sourceId === 'native-wrap' ? nativeWrapSelection : undefined;
   const accountProtectionRequired = Boolean(activeDynamicSlippageIdentity)
@@ -1689,6 +1688,9 @@ export function SwapPage(props: SwapPageProps) {
 
   return (
     <>
+      {MarketDetailsEffectHost ? <MarketDetailsEffectHost chainId={chainId} tokenIn={tokenIn} tokenOut={tokenOut}
+        binding={marketBinding} bindingPending={isInternalSwapMode(activeSwapMode) && !marketBinding}
+        onSnapshot={setMarketDetailsSnapshot} /> : null}
       {OnchainSubmitTrackingEffectHost && wallet ? (
         <OnchainSubmitTrackingEffectHost
           enabled={tokenListRevalidateReady}
@@ -1759,8 +1761,6 @@ export function SwapPage(props: SwapPageProps) {
           chainId={chainId}
           quoteSide={editedSide === 'pay' ? 'exactIn' : 'exactOut'}
           internalModeInitKey={internalModeInitKey}
-          currentInitState={currentInternalInitState}
-          onDetails={setInternalDetailsState}
           owner={wallet?.account}
           tokenIn={tokenIn}
           tokenOut={tokenOut}
@@ -1944,11 +1944,12 @@ export function SwapPage(props: SwapPageProps) {
                         tokenOutRisk: tokenOutRisk,
                       }
                       : undefined}
-                    internalDetails={currentInternalDetails ?? displayQuoteResult?.internalDetails}
+                    marketDetails={selectMarketDetails(currentMarketDetails, tokenIn, tokenOut)}
+                    taxes={marketTaxes}
                     taxDetails={onchainTaxMode ? handlerTaxDetails : undefined}
                     taxLoading={onchainTaxMode && handlerTaxLoading}
                     onEditSlippage={() => dialogs.open({ kind: 'settings' })}
-                    onOpenRouteDetails={routeDetailsRoute || routeDetails ? () => dialogs.open({ kind: 'route' }) : undefined}
+                    onOpenRouteDetails={routeDetails ? () => dialogs.open({ kind: 'route' }) : undefined}
                   />
                 ) : null
               }
@@ -2091,11 +2092,9 @@ export function SwapPage(props: SwapPageProps) {
           onClose={dialogs.close}
         />
       ) : null}
-      {OnchainAdvancedRouteDialog && (routeDetailsRoute || routeDetails) ? (
+      {OnchainAdvancedRouteDialog && routeDetails ? (
         <OnchainAdvancedRouteDialog
           open={routeDetailsOpen}
-          chainId={chainId}
-          route={routeDetailsRoute ?? undefined}
           details={routeDetails}
           tokens={tokens}
           tokenIn={tokenIn}

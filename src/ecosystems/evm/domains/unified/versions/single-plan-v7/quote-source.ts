@@ -1,4 +1,6 @@
 import { describeUnifiedTrade } from '../../core/trade-presentation';
+import { bscMarketRevision, mapBscMarketDetails } from '../../../quotes/internal/aggregator/bsc-market-details';
+import { buildRouteFiAdvancedRouteDetails } from '../../../routefi/onchain/route-details';
 import {
   decodeFunctionResult,
   encodeFunctionData,
@@ -694,6 +696,7 @@ function buildResult(
       protocols: routeProtocols,
       poolAddress: route.legs[0]?.pool,
       legs: route.legs,
+      advancedDetails: buildRouteFiAdvancedRouteDetails(route),
     },
     source: 'unified-single-plan-v7',
   };
@@ -755,9 +758,14 @@ function buildResult(
       defaultDeadlineSeconds: 0,
     },
   };
+  const marketDetails = internalDetails ? mapBscMarketDetails(internalDetails, {
+    tokenIn: context.inputToken, tokenOut: context.outputToken,
+    revision: context.internalAggregatorIntent ? bscMarketRevision(context.internalAggregatorIntent) : 'unified-v7',
+  }) : undefined;
   return {
     sourceId: 'unified-v7',
-    presentation: describeUnifiedTrade(raw),
+    presentation: { ...describeUnifiedTrade(raw), taxPolicy: marketDetails?.taxPolicy },
+    marketDetails,
     requestKey,
     ...(provisional ? { provisional: true } : {}),
     inputAmount: amountIn.toString(),

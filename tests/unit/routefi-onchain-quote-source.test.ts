@@ -161,6 +161,9 @@ describe('RouteFiOnchainQuoteSource', () => {
       route: {
         label: 'V3-like',
         protocols: ['V3-like'],
+        advancedDetails: { routeHash, poolHopCount: 1, legs: [expect.objectContaining({
+          protocolLabel: 'V3-like', poolAddress: '0x4444444444444444444444444444444444444444', fee: 2500,
+        })] },
       },
     });
   });

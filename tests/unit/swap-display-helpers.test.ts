@@ -3,6 +3,7 @@ import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   previewInput,
+  previewOutput,
   routeFiDisplayAmount,
 } from '../../src/ecosystems/evm/features/swap/page/swap-display-helpers';
 
@@ -21,6 +22,19 @@ const custom: Token = {
 };
 
 describe('RouteFi display amount', () => {
+  it.each(['routefi-onchain', 'unified-single-plan-v7', 'swap-aggregator'])('keeps %s display policy separate from executable amounts', (source) => {
+    const preview = { previewQuoteId: 'display-only', source, quoteSide: 'EXACT_INPUT' as const,
+      expectedAmountOut: '10000', amountOutMin: '9900' };
+    expect(previewOutput(preview, bnb, { ...custom, decimals: 4 })).toBe('1.008');
+    expect(preview.expectedAmountOut).toBe('10000');
+    expect(preview.amountOutMin).toBe('9900');
+  });
+
+  it('preserves the BSC Unified Exact Output display offset', () => {
+    expect(previewInput({ previewQuoteId: 'unified-eo', source: 'unified-single-plan-v7',
+      quoteSide: 'EXACT_OUTPUT', requiredAmountIn: '1000000000000000000' }, custom, bnb)).toBe('0.992');
+  });
+
   it('keeps the 0.8% UI-only offset when either side is non-common', () => {
     expect(routeFiDisplayAmount('10000', 'routefi-onchain', 'receive', bnb, custom)).toBe('10080');
     expect(routeFiDisplayAmount('10000', 'routefi-onchain', 'pay', custom, bnb)).toBe('9920');

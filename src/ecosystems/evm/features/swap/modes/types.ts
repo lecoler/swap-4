@@ -5,6 +5,7 @@ import type { TradeExecutionContext } from './execution';
 import type { TradePreparationContext } from './preparation';
 import type { TradeProtectionAdapter } from './protection';
 import type { TradeFailure } from './failure';
+import type { MarketDetailsProvider } from '../../../domains/trading/market-details';
 
 /** 应用装配契约；领域报价注册器不依赖 UI 或具体提交实现。 */
 export interface TradeMode {
@@ -18,4 +19,5 @@ export interface TradeMode {
 
 export interface SwapQuoteSource extends QuoteSource {
   loadMode?: () => Promise<TradeMode>;
+  details?: MarketDetailsProvider;
 }

@@ -53,6 +53,7 @@ export interface PostTxRefreshSnapshot {
 }
 
 export interface InternalModeInitState {
+  detailsBinding?: import('../../../domains/trading/market-details').MarketDetailsBinding;
   key: string;
   match: InternalPoolMatch;
   raisedToken: Token;

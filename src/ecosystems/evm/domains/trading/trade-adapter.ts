@@ -2,6 +2,7 @@ import type { QuoteResult } from '../quotes/quote-source';
 import type { FinalQuote, Token } from './types';
 import type { AllowanceReadClient } from '../wallet/allowance';
 import type { SwapApprovalMode } from '../wallet/swap-approval-mode';
+import type { TradeTaxPolicy } from './market-details';
 
 /** 引擎负责解释报价、授权目标和最终载荷；公共流程只传递当前会话。 */
 export interface BuildTradeInput {
@@ -27,6 +28,7 @@ export interface TradePresentation {
   executionKind?: 'onchain' | 'router' | 'wrap';
   market: 'ordinary' | 'internal' | 'wrap';
   revision: string;
+  taxPolicy?: TradeTaxPolicy;
   approvalSpender?: `0x${string}`;
   /** 仅未补偿 Exact Input 使用，补偿 Exact Output 不提供此字段。 */
   slippageOutputBasis?: string;

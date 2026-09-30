@@ -417,6 +417,9 @@ export function useInternalModeInitEffect(input: InternalModeInitEffectInput): v
         if (aggregatorIntent) {
           nextState.aggregatorIntent = aggregatorIntent;
           nextState.aggregatorIntentKey = aggregatorIntentRuntime!.buildBscInternalAggregatorIntentKey(aggregatorIntent);
+          const { createBscMarketDetailsBinding } = await import('../../../domains/quotes/internal/aggregator/bsc-market-details');
+          if (cancelled) return;
+          nextState.detailsBinding = createBscMarketDetailsBinding({ tokenIn, tokenOut, match: normalizedMatch, intent: aggregatorIntent, initialReads: init.values });
         }
         if (hasSettlementSelection && capabilityRevision && nativeCapabilities && displayedRaisedToken && nativeToken) {
           const useNativeSettlement = keepExplicitNative && !actualRaisedIsNative;
