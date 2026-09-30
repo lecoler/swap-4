@@ -3,8 +3,9 @@ import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeErr
 import { selectAggregatorCandidates } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/candidate-selection';
 import { AggregatorClient, bindCandidatePools, planStructure, stableHash, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { ROBINHOOD_AGGREGATOR_SOURCES } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
+import { ROBINHOOD_AGGREGATOR_PROFILE } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/profile';
 import { AggregatorQuoteSource, aggregatorRouteKey, aggregatorSwapRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
-import { clearAggregatorRouteMemoryForTests } from '../../src/ecosystems/evm/domains/swap-aggregator/route-cache';
+import { clearAggregatorRouteMemoryForTests, getAggregatorRoute, saveAggregatorRoute } from '../../src/ecosystems/evm/domains/swap-aggregator/route-cache';
 import { EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/SwapExecutor';
 import type { AggregatorDeployment, Candidates, Pool, RawAggregatorQuote, RouteQuote, SearchResult } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { analyzeAggregatorSimulation, measureAggregatorTax } from '../../src/ecosystems/evm/domains/swap-aggregator/dynamic-tax';
@@ -13,6 +14,7 @@ import { previewInput, previewOutput } from '../../src/ecosystems/evm/features/s
 import { applyTransferObservations, clearTransferObservationsForTests, observeTransferMismatch, TRANSFER_OBSERVATION_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/transfer-observations';
 import { getQuoteCacheSoftTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../src/ecosystems/evm/config/quote-lifetime';
 import { V4PoolDirectory } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
+import { pricePath, pricePoolScope, rememberPricePools } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
 
 const address = (n: number) => getAddress(`0x${n.toString(16).padStart(40, '0')}` as Address);
 const deployment: AggregatorDeployment = { chainId: 4663, revision: 'test-1', contracts: {
@@ -40,6 +42,55 @@ function fixture() {
 }
 beforeEach(() => { clearAggregatorRouteMemoryForTests(); clearTransferObservationsForTests(); });
 describe('aggregator ordinary background path refresh', () => {
+  it('passes mode tax capability through presentation without running it during a quote', async () => {
+    const { client } = fixture(), probeTransferTax = vi.fn(async () => 125);
+    const measure = vi.fn(async () => ({ source: 'path-simulation' as const, bps: 250 }));
+    const pathTaxProbe = vi.fn((raw: RawAggregatorQuote) => ({ key: raw.routeHash, measure }));
+    const source = new AggregatorQuoteSource({ deployment: () => deployment, client: () => client as unknown as AggregatorClient,
+      selectCandidates: selectAggregatorCandidates, prepare: async () => ({ context: { recipient: address(8), finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 },
+        pathTaxProbe, presentation: { market: 'ordinary', revision: 'tax-v1', probeTransferTax } }) });
+    const result = await source.quote(context, { requestKey: 'tax-capability' });
+    expect(probeTransferTax).not.toHaveBeenCalled();
+    expect(measure).not.toHaveBeenCalled();
+    expect(pathTaxProbe).toHaveBeenCalledWith(result.raw);
+    expect(result.presentation?.pathTaxProbe?.key).toBe((result.raw as RawAggregatorQuote).routeHash);
+    expect(await result.presentation?.pathTaxProbe?.measure(new AbortController().signal)).toEqual({ source: 'path-simulation', bps: 250 });
+    expect(result.presentation?.revision).toContain('tax-v1');
+    expect(await result.presentation?.probeTransferTax?.(context.outputToken, address(8))).toBe(125);
+    expect(probeTransferTax).toHaveBeenCalledOnce();
+  });
+  it('restores independent cached price sources before fixed-route RPC or background discovery completes', async () => {
+    const { source, client } = fixture();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    const key = { currency0: address(0), currency1: address(9), fee: 500, tickSpacing: 10, hooks: address(0) };
+    const pricePool:Pool = { protocol: 2, key, source: address(200), reader: address(201), pool: address(0), sourceIndex: 0n };
+    try {
+      await saveAggregatorRoute({ id: `${aggregatorRouteKey(context, deployment)}:templates-v1:`, plan: quote.plan, pricePools: [pricePool],
+        lastUsedAt: Date.now(), searchedAt: Date.now(), selectedAmount: (10n ** 18n).toString(), diagnostics: result }, () => true);
+      const scope = pricePoolScope(deployment);
+      expect(pricePath(scope, address(9), [address(10)], address(10))).toBeUndefined();
+      let finish!:(value:RouteQuote) => void;
+      client.requote.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+      const waiting = source.quote(context, { requestKey: 'cached-price-route' });
+      await vi.waitFor(() => expect(client.requote).toHaveBeenCalledOnce());
+      expect(pricePath(scope, address(9), [address(10)], address(10))?.[0].key).toEqual(key);
+      expect(client.discover).not.toHaveBeenCalled();
+      finish(quote);await waiting;
+    } finally { now.mockRestore(); }
+  });
+  it('persists independently selected price pools alongside the execution plan', async () => {
+    const { source, client } = fixture(), scope = pricePoolScope(deployment);
+    const wrapped = ROBINHOOD_AGGREGATOR_PROFILE.wrappedNative;
+    const pool:Pool = { protocol: 1, source: address(203), reader: address(0), pool: address(202), sourceIndex: 0n,
+      key: { currency0: wrapped, currency1: address(9), fee: 500, tickSpacing: 0, hooks: address(0) } };
+    client.discover.mockImplementation(async () => {
+      rememberPricePools(scope, { ...emptyCandidates, pools: [pool], depths: [10n] });return emptyCandidates;
+    });
+    await source.quote(context, { requestKey: 'price-pool-cache' });
+    const cached = await getAggregatorRoute(`${aggregatorRouteKey(context, deployment)}:templates-v1:`);
+    expect(cached?.pricePools).toEqual([pool]);
+    expect(cached?.plan).toEqual(planStructure(quote.plan));
+  });
   it('does not let an aborted slow preparation supersede the new quote after switching back to the same pair', async () => {
     const { client } = fixture();
     let release!:() => void, finishSearch!:(value:SearchResult) => void;

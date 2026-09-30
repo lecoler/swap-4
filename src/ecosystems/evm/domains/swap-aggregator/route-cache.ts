@@ -1,10 +1,12 @@
 import { getSwapCacheDatabase, idbRequestResult, idbTransactionDone, SWAP_CACHE_AGGREGATOR_ROUTES_STORE as STORE } from '../quotes/cache/swap-cache-database';
 import { planStructure } from './client';
-import type { ExecutionPlan, SearchResult } from './types';
+import type { ExecutionPlan, Pool, SearchResult } from './types';
 
 export interface AggregatorRouteRecord {
   id: string;
   plan: ExecutionPlan;
+  /** Independent spot-price sources; no cached price, depth or execution amounts. */
+  pricePools?: Pool[];
   lastUsedAt: number;
   searchedAt: number;
   diagnostics: Pick<SearchResult, 'evaluationComplete' | 'prunedByK' | 'liquidityFiltered' | 'depthFiltered'>;

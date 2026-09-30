@@ -10,7 +10,8 @@ import { ROBINHOOD_AGGREGATOR_PROFILE } from './config/robinhood/profile';
 import { ROBINHOOD_HOOK_DATA } from './config/robinhood/hooks';
 import { robinhoodRequiredBoundaries } from './config/robinhood/required-pools';
 import { applyTransferObservations } from './transfer-observations';
-import { beginPricePoolDiscovery, pricePoolScope } from './price-pools';
+import { beginPricePoolDiscovery, capturePricePoolHints, pricePoolScope, restorePricePoolHints } from './price-pools';
+import { getMarketConfig } from './market-config';
 import { beginAggregatorRouteRequest, getAggregatorRoute, saveAggregatorRoute, type AggregatorRouteRecord } from './route-cache';
 import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type AggregatorDeployment, type RawAggregatorQuote, type RouteQuote, type SwapRequest, type DiscoveryRequest, type Boundary } from './types';
 
@@ -122,6 +123,7 @@ export class AggregatorQuoteSource implements QuoteSource {
         }
       }
       const cached = await getAggregatorRoute(identity, current, amount);
+      if (cached) restorePricePoolHints(pricePoolScope(deployment), cached.pricePools);
       const lastPathRefresh = this.pathRefreshes.get(identity);
       const pathAmount = lastPathRefresh?.amount ?? cached?.selectedAmount;
       const pathRefreshedAt = lastPathRefresh?.at ?? cached?.searchedAt ?? 0;
@@ -133,7 +135,10 @@ export class AggregatorQuoteSource implements QuoteSource {
       let diagnostics = cached?.diagnostics;
       const persist = (searchedAt = cached?.searchedAt ?? Date.now(), selectedAmount = cached?.selectedAmount) => {
         if (!best || !diagnostics) return;
-        void saveAggregatorRoute({ id: identity, plan: best.plan, diagnostics, searchedAt, lastUsedAt: Date.now(),
+        const market = getMarketConfig(context.chainId);
+        const pricePools = market ? capturePricePoolHints(pricePoolScope(deployment), [context.inputToken.address, context.outputToken.address],
+          market.priceBases, market.priceSources.wrappedNative) : undefined;
+        void saveAggregatorRoute({ id: identity, plan: best.plan, pricePools, diagnostics, searchedAt, lastUsedAt: Date.now(),
           ...(selectedAmount ? { selectedAmount } : {}) }, current).catch(() => undefined);
       };
       const better = (a: RouteQuote, b: RouteQuote) => eo ? a.amountIn < b.amountIn : a.amountOut > b.amountOut;
