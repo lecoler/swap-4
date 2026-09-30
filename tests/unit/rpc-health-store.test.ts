@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   applyRpcProbeSummaries,
   clearRpcHealthForTests,
+  getRpcEndpointHealth,
   getRpcEndpointRuntimeLatency,
   markRpcEndpointFailure,
   markRpcEndpointSuccess,
@@ -88,6 +89,14 @@ describe('rpc health store', () => {
     expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['a', 'b']);
   });
 
+  it('does not clear a runtime outage when an earlier successful probe is reused for ranking', () => {
+    const summary = [{ endpointId: 'a', successCount: 4, medianRttMs: 20 }];
+    applyRpcProbeSummaries(56, summary);
+    const cooldownUntil = markRpcEndpointFailure({ chainId: 56, endpointId: 'a', type: 'unavailable' });
+    applyRpcProbeSummaries(56, summary, false);
+    expect(getRpcEndpointHealth(56, 'a')?.cooldownUntil).toBe(cooldownUntil);
+  });
+
   it('requires two transient failures before cooling a node', () => {
     applyRpcProbeSummaries(56, [
       { endpointId: 'a', successCount: 4, medianRttMs: 20, headLag: 0 },
@@ -97,6 +106,22 @@ describe('rpc health store', () => {
     expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['a', 'b']);
     markRpcEndpointFailure({ chainId: 56, endpointId: 'a', type: 'timeout' });
     expect(orderRpcEndpoints(endpoints).map((endpoint) => endpoint.id)).toEqual(['b', 'a']);
+  });
+
+  it('backs off sustained outages up to five minutes and resets after recovery', () => {
+    for (const delay of [15_000, 30_000, 60_000, 120_000, 300_000, 300_000]) {
+      expect(markRpcEndpointFailure({ chainId: 56, endpointId: 'a', type: 'unavailable' })).toBe(Date.now() + delay);
+      vi.advanceTimersByTime(delay);
+    }
+    markRpcEndpointSuccess(56, 'a');
+    expect(markRpcEndpointFailure({ chainId: 56, endpointId: 'a', type: 'unavailable' })).toBe(Date.now() + 15_000);
+  });
+
+  it('isolates explicit service outages but keeps contract errors healthy', () => {
+    reportRpcEndpointError(endpoints[0]!, { code: -32000, message: 'service unavailable' });
+    expect(getRpcEndpointHealth(56, 'a')?.cooldownUntil).toBeDefined();
+    reportRpcEndpointError(endpoints[0]!, { code: 3, message: 'execution reverted: service unavailable' });
+    expect(getRpcEndpointHealth(56, 'a')?.cooldownUntil).toBeUndefined();
   });
 
   it('does not penalize a node for a JSON-RPC business error', () => {

@@ -3,6 +3,7 @@ import {
   calculateRpcHeadLagTolerance,
   clearRpcSelectionForTests,
   getSelectedRpcEndpoints,
+  getAvailableRpcEndpoints,
   refreshRpcSelection,
   startQuickRpcSelection,
   startRpcSelection,
@@ -10,12 +11,25 @@ import {
 
 describe('rpc selector', () => {
   beforeEach(() => {
+    sessionStorage.clear();
     clearRpcSelectionForTests();
     vi.stubGlobal('WebSocket', undefined);
   });
 
   afterEach(() => {
+    clearRpcSelectionForTests();
     vi.unstubAllGlobals();
+  });
+
+  it('isolates full-probe failures and does not reprobe them during another selection', async () => {
+    const fetchMock = vi.fn(async () => { throw new TypeError('Failed to fetch'); });
+    vi.stubGlobal('fetch', fetchMock);
+    await startRpcSelection({ chainId: 56 });
+    expect(getAvailableRpcEndpoints(56)).toEqual([]);
+    const count = fetchMock.mock.calls.length;
+    expect(count).toBeGreaterThan(0);
+    await refreshRpcSelection({ chainId: 56 });
+    expect(fetchMock).toHaveBeenCalledTimes(count);
   });
 
   it('derives block lag tolerance from observation skew and expected block time', () => {

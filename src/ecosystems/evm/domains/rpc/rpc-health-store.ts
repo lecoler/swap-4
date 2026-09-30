@@ -23,6 +23,7 @@ export interface RpcEndpointHealth {
   headLag?: number;
   headLagTolerance?: number;
   consecutiveFailures: number;
+  recoveryFailures?: number;
   cooldownUntil?: number;
   lastSuccessAt?: number;
   lastFailureAt?: number;
@@ -156,7 +157,7 @@ function freshnessRank(summary: RpcHealthProbeSummary): number {
   return summary.headLag <= (summary.headLagTolerance ?? 0) ? 0 : 1;
 }
 
-export function applyRpcProbeSummaries(chainId: number, summaries: readonly RpcHealthProbeSummary[]): void {
+export function applyRpcProbeSummaries(chainId: number, summaries: readonly RpcHealthProbeSummary[], updateAvailability = true): void {
   const ranked = [...summaries].sort((a, b) => {
     if (a.successCount !== b.successCount) return b.successCount - a.successCount;
     const aFreshnessRank = freshnessRank(a);
@@ -180,9 +181,10 @@ export function applyRpcProbeSummaries(chainId: number, summaries: readonly RpcH
       state.latestBlockNumber = summary.latestBlockNumber;
       state.headLag = summary.headLag;
       state.headLagTolerance = summary.headLagTolerance;
-      if (summary.successCount > 0) {
+      if (updateAvailability && summary.successCount > 0) {
         state.lastSuccessAt = Date.now();
         state.consecutiveFailures = 0;
+        state.recoveryFailures = 0;
         state.cooldownUntil = undefined;
         state.lastFailureType = undefined;
       }
@@ -194,6 +196,7 @@ export function markRpcEndpointSuccess(chainId: number, endpointId: string): voi
   mutate(chainId, endpointId, (state) => {
     state.lastSuccessAt = Date.now();
     state.consecutiveFailures = 0;
+    state.recoveryFailures = 0;
     state.cooldownUntil = undefined;
     state.lastFailureType = undefined;
   });
@@ -210,11 +213,10 @@ export function markRpcEndpointFailure(input: {
     current.consecutiveFailures += 1;
     current.lastFailureAt = timestamp;
     current.lastFailureType = input.type;
-    if (input.type === 'rate-limit') {
-      const fallbackCooldown = Math.min(60_000, 15_000 * (2 ** Math.min(2, current.consecutiveFailures - 1)));
-      current.cooldownUntil = timestamp + Math.max(1_000, input.retryAfterMs ?? fallbackCooldown);
-    } else if (input.type === 'unavailable' || current.consecutiveFailures >= 2) {
-      current.cooldownUntil = timestamp + 15_000;
+    if (input.type === 'rate-limit' || input.type === 'unavailable' || current.consecutiveFailures >= 2) {
+      current.recoveryFailures = (current.recoveryFailures ?? 0) + 1;
+      const backoff = [15_000, 30_000, 60_000, 120_000, 300_000][Math.min(4, current.recoveryFailures - 1)]!;
+      current.cooldownUntil = timestamp + Math.max(1_000, input.retryAfterMs ?? backoff);
     }
   });
   return state.cooldownUntil;

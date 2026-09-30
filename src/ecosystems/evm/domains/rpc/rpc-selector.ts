@@ -295,7 +295,7 @@ function syncHealth(chainId: number, results: RpcProbeResult[]): RuntimeRpcEndpo
     latestBlockNumber: result.latestBlockNumber,
     headLag: result.headLag,
     headLagTolerance: result.headLagTolerance,
-  })));
+  })), false);
   return orderRpcEndpoints(withHeadLag.map((result) => result.endpoint));
 }
 
@@ -329,13 +329,27 @@ function runRpcSelection(
 ): Promise<RuntimeRpcEndpoint[]> {
   const startedAt = now();
   const allCandidates = orderRpcEndpoints(getConfiguredRpcEndpoints(input.chainId));
+  const availableCandidates = allCandidates.filter(isRpcEndpointAvailable);
   const candidates = options.candidateLimit === undefined
-    ? allCandidates
-    : allCandidates.slice(0, options.candidateLimit);
+    ? availableCandidates
+    : availableCandidates.slice(0, options.candidateLimit);
   selectedEndpoints.set(input.chainId, allCandidates);
   const partialResults: RpcProbeResult[] = [];
   const tasks = candidates.map(async (endpoint) => {
+    const probeStartedAt = Date.now();
     const result = await probeRpcEndpoint(endpoint, options);
+    const health = getRpcEndpointHealth(endpoint.chainId, endpoint.id);
+    // Availability is applied once per completed probe, never replayed with partial rankings.
+    if (result.ok && (health?.lastFailureAt ?? 0) <= probeStartedAt) {
+      clearRecovery(endpoint);
+      markRpcEndpointSuccess(endpoint.chainId, endpoint.id);
+    }
+    if (!result.ok && (options.sampleCount ?? PROBE_SAMPLE_COUNT) > 1
+      && health?.cooldownUntil === undefined && (health?.lastSuccessAt ?? 0) <= probeStartedAt) {
+      const limited = result.samples.find((sample) => sample.failureType === 'rate-limit');
+      scheduleRecovery(endpoint, markRpcEndpointFailure({ chainId: endpoint.chainId, endpointId: endpoint.id,
+        type: limited ? 'rate-limit' : 'unavailable', retryAfterMs: limited?.retryAfterMs }));
+    }
     partialResults.push(result);
     syncHealth(input.chainId, partialResults);
     selectedEndpoints.set(input.chainId, orderRpcEndpoints(allCandidates));
@@ -447,6 +461,9 @@ function classifyFailure(error: unknown, depth = 0): RpcFailureType | 'response'
   if (typeof value.status === 'number' && value.status >= 400) return 'network';
   // viem 会把 RpcRequestError 包装成 InvalidInputRpcError 等；不能把已识别的响应改判为网络失败。
   if (value.cause) return classifyFailure(value.cause, depth + 1);
+  // Only explicit infrastructure failures are unhealthy; contract errors remain valid responses.
+  if ((value.code === undefined || value.code === -32000 || value.code === -32603) && typeof value.message === 'string'
+    && /^(?:rpc error:\s*)?(?:service unavailable|upstream unavailable|no healthy upstream|gateway timeout|upstream request timeout)[.!]?$/i.test(value.message.trim())) return 'unavailable';
   if (value.name === 'RpcRequestError' || typeof value.code === 'number') return 'response';
   if (typeof value.message === 'string' && /timeout|timed out/i.test(value.message)) return 'timeout';
   return 'network';

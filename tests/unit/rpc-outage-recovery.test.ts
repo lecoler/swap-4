@@ -150,8 +150,8 @@ describe('RPC outage recovery', () => {
     expect(getRpcEndpointHealth(56, endpoint.id)).toMatchObject({ consecutiveFailures: 2, cooldownUntil });
     await vi.advanceTimersByTimeAsync(5_000);
     expect(fetchMock).toHaveBeenCalledOnce();
-    expect(getRpcEndpointHealth(56, endpoint.id)).toMatchObject({ consecutiveFailures: 3, cooldownUntil: Date.now() + 15_000 });
-    await vi.advanceTimersByTimeAsync(14_999);
+    expect(getRpcEndpointHealth(56, endpoint.id)).toMatchObject({ consecutiveFailures: 3, cooldownUntil: Date.now() + 30_000 });
+    await vi.advanceTimersByTimeAsync(29_999);
     expect(fetchMock).toHaveBeenCalledOnce();
     await vi.advanceTimersByTimeAsync(1);
     expect(fetchMock).toHaveBeenCalledTimes(2);
@@ -206,8 +206,8 @@ describe('RPC outage recovery', () => {
     reportRpcEndpointError(endpoint, new TypeError('Network error'));
     await vi.advanceTimersByTimeAsync(15_000);
     expect(construct).toHaveBeenCalledOnce();
-    expect(getRpcEndpointHealth(56, endpoint.id)?.cooldownUntil).toBe(Date.now() + 15_000);
-    await vi.advanceTimersByTimeAsync(15_000);
+    expect(getRpcEndpointHealth(56, endpoint.id)?.cooldownUntil).toBe(Date.now() + 30_000);
+    await vi.advanceTimersByTimeAsync(30_000);
     expect(construct).toHaveBeenCalledTimes(2);
   });
 
