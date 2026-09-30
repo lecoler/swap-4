@@ -43,7 +43,7 @@
 | 新合约对真实协议只读验证 | [validate-chain.mjs](../../../ca/swap/robinhood/scripts/validate-chain.mjs)；样本 `v2 v2-tax v3 v4 v4-hook v4-nvda`，固定混合样本 `v2-v4-hook v3-v4-hook v2-v4-dynamic v3-v4-dynamic`。`--deployed` 使用部署清单且不覆盖合约代码/状态；`--both-directions` 买卖 EI/EO；`--configured-hooks` 使用前端模板；`--out .tmp/<报告名>.json` 保留证据。运行前校验编译输入哈希 |
 | 部署与回读 | [deploy.mjs](../../../ca/swap/robinhood/scripts/deploy.mjs)；`--candidate-only` 为 v7 候选升级，`--markets-only` 为新市场九合约并复用已核验 v7 核心。默认公开预览，`--execute --preview-hash <hash>` 执行已授权部署，`--verify` 配合同一范围只读验证；核对创建代码、runtime、回执及依赖。程序可用 `node --env-file=ca/robinhood/.env` 加载已有 PRIVATE_KEY，禁止展示配置内容。先保存签名交易哈希再广播；未确认交易先查明状态，不盲目重发 |
 | 前端真实链联调 | `node node_modules/vitest/vitest.mjs run --config ca/swap/robinhood/test/vitest.chain.config.ts`；设置非敏感开关 `SWAP_VALIDATE_DEPLOYED=1` 使用实际地址，否则使用候选合约覆盖。`SWAP_VALIDATE_MATRIX_INPUT` 可指定上述矩阵的 tokens/inputs，`SWAP_VALIDATE_MATRIX_OUTPUT` 指定报告；运行真实前端配置、报价、缓存、动态税和最终载荷。`amountRefresh:true` 追加 EI/EO 金额变更，核对第一个固定报价发布后再执行正常路径刷新并记录请求顺序。默认每个场景固定快照诊断；`SWAP_VALIDATE_LIVE=1` 按实际 latest 跨调用验证，不签名或广播 |
-| 前端分批候选与路线实测 | 复用前端真实链联调入口；矩阵设 `mode: "candidate-batches"`、`tokens/inputs/maxHops/intermediates`。`directory:true` 启用真实后端及产品统一深度策略，报告 HTTP、候选方法/各协议读取数量/耗时/Gas 与 EI/EO 批次；可选 `directoryPageSize: 1..1000` 用于验证分页取全，默认沿用产品配置。`compareTemplates:true` 对常用/热门币比较宽种子与精简策略的候选和最大池，须使用快照模式；`estimateGas` 测批次 Gas，`quote` 比较完整路线，不创建资金夹具。`compareLegacy` 仅用于请求本身模板的旧合约对照，不与动态目录混用 |
+| 前端分批候选与路线实测 | 复用前端真实链联调入口；矩阵设 `mode: "candidate-batches"`、`tokens/inputs/maxHops/intermediates`。`directory:true` 启用真实后端及产品统一深度策略，报告 HTTP、候选方法/各协议读取数量/耗时/Gas 与 EI/EO 批次；可选 `directoryPageSize: 1..1000` 用于验证分页取全，默认沿用产品配置。`compareTemplates:true` 对常用/热门币比较宽种子与精简策略的候选和最大池，须使用快照模式；`estimateGas` 测批次 Gas，`quote` 比较完整路线，不创建资金夹具。快照模式下可附加 `compareIntermediates: address[]`，在同一区块、同金额及收费口径下对照补入指定中转币后的候选与 EI 报价，结果写入 `intermediateComparison`，不改变产品配置。`compareLegacy` 仅用于请求本身模板的旧合约对照，不与动态目录混用 |
 | 大目录与已知 V4 池诊断 | 同一前端联调入口，`mode: "directory-audit"`、`directory:true`；读取完整目录并批量读取状态。`quote:true` 默认报价正深度、已配置 Hook 数据的前三个直接池；`auditEachPool:true` 改为最多 32 个直接池逐池 EI/EO 对照，失败状态保留在报告中。`auditHookData` 可显式提供小写 Hook 地址到 bytes 的测试映射，报告区分产品配置与本次测试数据；它只用于只读诊断，不修改产品发现、绑定或链上状态。诊断完成不等于全部池可报价，也不证明完整路线最优 |
 | V4 模板维护 | 同一前端联调入口，矩阵 `mode:"template-audit"`，`tokens/inputs` 各放一个合法不同端点即可。工具读取当前 Profile 全部常用/热门币及包装币，在宽种子范围内有界扫描，输出 `matched` 和 `proposedTemplateConfig`；读取失败不生成成功结果。`compareTemplates:true` 校验当前配置覆盖全部命中池。审核结果后更新 `v4-scoped-templates.json`（含内容 revision），再跑候选/最大池对照；工具不自动修改产品配置，不代表种子外池的穷尽发现 |
 | 前端 ABI 与部署映射生成 | [generate-frontend.mjs](../../../ca/swap/robinhood/scripts/generate-frontend.mjs)；先验证编译哈希。普通模式生成核心 ABI，`--abi-only` 不改地址；`--markets-only` 生成市场 ABI，加 `--enable-markets` 从已核验市场清单启用地址。新增共享源文件不自动更新核心 ABI/revision，复用核心按创建代码与 runtime 核验 |
@@ -105,7 +105,7 @@ node --test scripts/validate-robinhood-v4.test.mjs
 | 动态税迁移兼容 | 同一前端版本覆盖新 Robinhood、未迁移 RouteFi 链及旧 BSC Unified；分别验证真实 EO、原 EI/EO 保护和 EO 转 EI 诊断。切链、切部署及方向后不串用证据，迟到结果不回写；新分支失败不进入旧分支。全 EVM 迁移后核对注册/引用再清理旧动态税代码，清理后新链回归通过，历史授权与交易跟踪仍可使用 |
 | 钱包展示 | Swap 各段/费用/退款共用交易哈希，单独授权另计；按 Robinhood 上实际钱包版本检查交易列表与代币明细、真实收付地址。多条转账明细不计为多笔 Swap，不以隐藏明细为由增加资金中转 |
 | 市场辅助合约 | PoolClassifier 与 MarketLens 分离轻量识别/详情；TokenPriceLens 同批覆盖普通 V2/V3/V4、曲线、已毕业及原生/包装币，来源/精度/美元换算正确，已有引用不重复全探测，未知不当有效零 |
-| 独立测税合约（后续阶段） | 模拟真实新执行链，扣减结果含金额/方向/身份有效范围，不重复计税 |
+| 独立测税合约 | 按 [TaxSimulator](tax-simulator.md) 核对样本自筹资金、固定 EI/EO、转账实收、成功/失败均回滚、伪造结果与 OOG 隔离；模式只在展开后测转账税，不重复账户动态模拟，不把未知记成零 |
 
 本轮验收必须经过候选→路径/固定预估→新主入口→Uniswap 适配器，覆盖直连、多跳、V2/V3/V4 混合、收费/免收路线及不同金额。EI/EO、买/卖分别验证，不因一方向失败跳过其他方向；身份/余额/授权覆盖须说明，不能覆盖池或 Hook 逻辑制造成功。后续平台在同一链路补充真实内盘及跨平台样例。
 

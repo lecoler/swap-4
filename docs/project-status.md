@@ -1,6 +1,6 @@
 # 当前项目上下文
 
-现有运行架构核对日期：2026-09-08；Robinhood 聚合 Swap 迭代核对日期：2026-09-30。
+现有运行架构核对日期：2026-09-08；Robinhood 聚合 Swap 迭代核对日期：2026-10-01。
 这是仓库状态，不是线上实时监控。后续先以实际 Git 状态核对。
 
 ## 项目与引擎
@@ -35,7 +35,7 @@
 | 生产站点 | 用户确认已上线；先前发布范围为 BSC、Base、Ethereum、Arbitrum、PGP、X Layer、Solana。本次整理未重新核验线上版本 |
 | 工作分支 | 从 Git 查询当前分支、变更与合并状态；合并 master 遵循用户明确授权 |
 | Robinhood | 当前分支普通 Swap 注册已切到新聚合来源，生产前端尚未发布。旧 RouteFi 配置保留历史授权/待确认交易及其他功能的兼容消费者，不作为新 Swap 失败回退 |
-| 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：核心七合约及[发行平台](trading/swap-aggregator/launchpads.md)九合约已部署，清单位于 `ca/swap/robinhood/deployments/`。选币即识别、曲线 EI/EO、普通桥接/双曲线、详情、统一市价与真实动态税已接入本地前端，并完成实际地址的只读联调。独立测税合约及其他链迁移延后；生产前端未发布，验证边界见 [验证约定](trading/swap-aggregator/validation.md) |
+| 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：核心七合约、[发行平台](trading/swap-aggregator/launchpads.md)九合约及[独立测税](trading/swap-aggregator/tax-simulator.md)已部署，清单位于 `ca/swap/robinhood/deployments/`。选币即识别、曲线 EI/EO、普通桥接/双曲线、详情、统一市价、真实动态税、路径基础税及按需转账测税已接入本地前端。其他链迁移延后；生产前端未发布，验证边界见 [验证约定](trading/swap-aggregator/validation.md) |
 
 Robinhood 当前公开清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v7.json`，候选价格快照合约已部署并启用，前端地址/ABI 已同步。新模式通过 schema 4 的 `tokens` 数组查询非常用币（含热门币）的后端 V4 目录，仅常用币跳过目录；三协议统一前端准备身份、批量读取深度/价格，规则见 [前端配置](trading/swap-aggregator/frontend-config.md#后端目录与统一候选发现)。前端保持四跳，按金额预筛选并保留原路线名额，再批量精确报价；固定重报优先发布，金额变化及路径周期到期时后台刷新正常路径报价，已删除持续批量寻优功能；44 热门币不自动整表作为中间币。生产前端未发布，当前联调范围与目录分页限制见 [验证约定](trading/swap-aggregator/validation.md)。
 

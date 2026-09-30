@@ -35,7 +35,7 @@ import { getHotTokens } from '../../../../src/ecosystems/evm/domains/tokens/hot-
 const deployed = process.env.SWAP_VALIDATE_DEPLOYED === '1';
 const live = process.env.SWAP_VALIDATE_LIVE === '1';
 const matrixPath = process.env.SWAP_VALIDATE_MATRIX_INPUT;
-const matrix: { mode?: string; repeats?: number; directory?: boolean; directoryPageSize?: number; compareLegacy?: boolean; compareTemplates?: boolean; quote?: boolean; estimateGas?: boolean; amountRefresh?: boolean; intermediates?: Address[]; maxHops?: number;
+const matrix: { mode?: string; repeats?: number; directory?: boolean; directoryPageSize?: number; compareLegacy?: boolean; compareTemplates?: boolean; quote?: boolean; estimateGas?: boolean; amountRefresh?: boolean; intermediates?: Address[]; compareIntermediates?: Address[]; maxHops?: number;
   auditHookData?: Record<Address, Hex>; auditEachPool?: boolean;
   tokens: { group: string; token: Address }[]; inputs: { token: Address; symbol: string; amount: string }[] } | null = matrixPath
   ? JSON.parse(await fs.readFile(matrixPath, 'utf8')) : null;
@@ -44,6 +44,7 @@ const results: unknown[] = [];
 let fixture: Awaited<ReturnType<typeof chainFixture>>;
 let deployment: AggregatorDeployment;
 beforeAll(async () => {
+  if (matrix?.compareIntermediates && live) throw new Error('compareIntermediates requires snapshot mode');
   if (matrix?.directory || matrix?.mode === 'template-audit') await loadEvmChainFeatureProfiles(4663, ['tokens']);
   const compiled = matrix?.mode === 'amount-ranking' && !deployed ? await compile() : undefined;
   fixture = await chainFixture({ deployed, live, ...(compiled ? { artifacts: compiled.artifacts } : {}), ...(matrix?.mode === 'candidate-batches' ? { gasLimit: 50_000_000n } : {}) });
@@ -264,8 +265,20 @@ for (const { name, token, sell, input } of samples) {
             }catch(error){quotes.push({exactOutput,error:(error as Error).message});}
           }
           evidence.quotes=quotes;
-          evidence.routeBatches=routeBatches;
+          evidence.routeBatches=routeBatches.slice();
           expect(quotes.every((q)=>'result' in q&&q.result?.status===0&&(directory||q.result.evaluationComplete))).toBe(true);
+          if (matrix.compareIntermediates) {
+            // Diagnostic-only counterfactual at this scenario's same block, using the
+            // deployed contracts and identical fees. Does not change product routing.
+            const probeRequest = { ...request, intermediates: [...new Set([...request.intermediates, ...matrix.compareIntermediates])] };
+            const before = batches.length, quoteBefore = routeBatches.length, start = Date.now();
+            const probeCandidates = await (directory ? directory(probeRequest, client) : client.discover(probeRequest));
+            const probe = await client.search(selectAmountAwareCandidates(probeCandidates, 1), BigInt(input.amount), false,
+              { account: USER, context: { recipient: USER, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } });
+            evidence.intermediateComparison = { intermediates: probeRequest.intermediates, candidates: probeCandidates, result: probe,
+              ms: Date.now() - start, candidateBatches: batches.slice(before).map(({ data, ...b }) => ({ ...b, calldataBytes: (data.length - 2) / 2 })),
+              routeBatches: routeBatches.slice(quoteBefore) };
+          }
         }
         evidence.success=true;
         return;

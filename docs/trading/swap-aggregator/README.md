@@ -9,7 +9,7 @@
 ## 开发范围
 
 - 开发目录为 `ca/swap/<链名>/`，本轮仅 Robinhood（4663）：主入口、候选池、路径、数量预估四个核心合约，以及 Uniswap V2/V3/V4 三个交易适配器；完整实现 EI（固定输入）和 EO（目标净输出）、多跳、混合协议、税币及 V4 自定义 Hook 场景，并分别验证能力。
-- Pons V1/V2、Flap/Flap Tax、Long.xyz、Pools Instant、Bankr 已按 [发行平台接入](launchpads.md)实现：新增九合约已部署，选币识别、曲线 EI/EO、详情和普通币/内盘统一市价已接入本地前端；真实 V2/V3/V4 市场继续复用现有适配器。独立测税合约及其他链迁移为后续范围。
+- Pons V1/V2、Flap/Flap Tax、Long.xyz、Pools Instant、Bankr 已按 [发行平台接入](launchpads.md)实现：新增九合约已部署，选币识别、曲线 EI/EO、详情和普通币/内盘统一市价已接入本地前端；真实 V2/V3/V4 市场继续复用现有适配器。独立测税见 [TaxSimulator](tax-simulator.md)，其他链迁移为后续范围。
 - 不做本金拆单：每笔只选择一条主路线，不生成手续费兑换支路；本轮允许 V2/V3/V4 混合，后续允许跨平台及内盘组合，不恢复整条路线同平台限制。
 - 前端新配置、ABI 与部署映射归独立目录，具体结构见 [前端参数准备](frontend-config.md#独立配置与接入边界)；本轮同步升级新体系动态税，未迁移链保持旧实现。
 - 旧项目 `D:\items\UniversalTradingAdapter` 仅作源码参考；当前交易引擎归属见 [体系索引](../README.md)。
@@ -25,11 +25,11 @@
 | 交易适配器 | 报价/执行指定的一跳或多跳段，正确支付、交付和回收余款；不搜索、不收费、不测税或重复检测内盘 |
 | 固定主入口 | 按段调用适配器，管理用户授权、资金预算、单次收费、最终到账及退款 |
 | 市场辅助合约 | MarketLens 调度 Reader/发行详情，PoolClassifier 独立识别，TokenPriceLens 统一普通币与内盘市价 |
-| 交易模拟辅助合约（后续） | 模拟固定路线，测量买卖税/转账扣减、实际到账与退款 |
+| 交易模拟辅助合约 | 按[测税契约](tax-simulator.md)模拟固定路线 EI/EO 和转账扣减；买卖税沿用官方/风险数据，账户动态税保持真实账户执行 |
 
 ## 辅助合约
 
-三个市场辅助入口按 [跨链契约](market-lens.md) 独立部署，公开地址见 [markets v1](../../../ca/swap/robinhood/deployments/robinhood-markets-v1.json)；独立交易模拟合约仍延后。报价与交易适配器消费已准备的市场/扣减上下文，不重复全来源识别或测税。
+三个市场辅助入口按 [跨链契约](market-lens.md) 独立部署，公开地址见 [markets v1](../../../ca/swap/robinhood/deployments/robinhood-markets-v1.json)。独立测税及 UI 接入见 [TaxSimulator](tax-simulator.md)，其发布状态单独核对。报价与交易适配器消费已准备的市场/扣减上下文，不重复全来源识别或测税。
 
 | 合约 | 本项目 BSC 参考与职责 |
 | --- | --- |

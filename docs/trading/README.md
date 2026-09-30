@@ -26,7 +26,7 @@ Native Wrap 是具体操作能力，沿各生态现有专用入口执行，不�
 
 ## 新聚合 Swap
 
-[架构与接口](swap-aggregator/README.md) 固定 Robinhood 四个核心合约及 Uniswap V2/V3/V4 三适配器、完整 EI/EO。独立测税合约仍延后，当前验证边界见 [验证约定](swap-aggregator/validation.md)。
+[架构与接口](swap-aggregator/README.md) 固定 Robinhood 四个核心合约及 Uniswap V2/V3/V4 三适配器、完整 EI/EO。[独立测税](swap-aggregator/tax-simulator.md) 已部署并接入路径基础税及按需转账测税，当前验证边界见 [验证约定](swap-aggregator/validation.md)。
 [发行平台接入](swap-aggregator/launchpads.md) 记录实际市场、两种曲线适配器、选币即识别、接收能力与公共详情/市价接入。
 [样本验证约定](swap-aggregator/validation.md) 定义候选、EI/EO 路径选择、固定路线数量预估及交易验证，辅助合约单列后续验收。
 [错误规范](swap-aggregator/errors.md) 是新主入口与适配器的错误签名、回退透传及前端分类事实源。
