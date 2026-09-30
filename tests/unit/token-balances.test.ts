@@ -3,6 +3,8 @@ import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { tokenKey } from '../../src/ecosystems/evm/domains/tokens/token-selector-model';
 import {
   clearTokenBalanceCache,
+  beginTokenBalanceCacheUpdate,
+  setCachedTokenBalance,
   getTokenBalanceSnapshot,
   loadTokenBalances,
   TOKEN_BALANCE_FRESH_MS,
@@ -18,6 +20,15 @@ function token(symbol: string, address: string): Token {
 }
 
 describe('token balances', () => {
+  it('does not let a delayed aggregate result overwrite a newer balance', () => {
+    clearTokenBalanceCache();
+    const value = token('T', '0x1111111111111111111111111111111111111111');
+    const owner = '0x2222222222222222222222222222222222222222';
+    const publish = beginTokenBalanceCacheUpdate(owner, [value]);
+    setCachedTokenBalance(owner, value, { raw: 20n, formatted: '20' });
+    publish({ [tokenKey(value)]: { raw: 10n, formatted: '10' } });
+    expect(getTokenBalanceSnapshot(owner, [value]).balances[tokenKey(value)].raw).toBe(20n);
+  });
   it('loads uncached balances with a batch reader', async () => {
     clearTokenBalanceCache();
     const bnb = token('BNB', '0x0000000000000000000000000000000000000000');

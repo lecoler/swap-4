@@ -3,6 +3,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { usePostTxRefresh } from '../../src/ecosystems/evm/features/swap/page/use-post-tx-refresh';
+import { executePostTxRefresh } from '../../src/ecosystems/evm/features/swap/page/post-tx-refresh-runtime';
+import { waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 
 vi.mock('../../src/ecosystems/evm/domains/wallet/transactions', () => ({
@@ -33,7 +35,7 @@ const usdt: Token = {
   decimals: 18,
 };
 
-function Harness(props: { onForceBalanceRefresh: (account: `0x${string}`, tokens: Token[]) => void }) {
+function Harness() {
   const { triggerPostTxRefresh } = usePostTxRefresh({
     chainId: 56,
     walletAccount: wallet.account,
@@ -43,7 +45,6 @@ function Harness(props: { onForceBalanceRefresh: (account: `0x${string}`, tokens
     onBalances: vi.fn(),
     onPrices: vi.fn(),
     onFallbackBalanceRefresh: vi.fn(),
-    onForceBalanceRefresh: props.onForceBalanceRefresh,
   });
 
   return (
@@ -59,12 +60,15 @@ function Harness(props: { onForceBalanceRefresh: (account: `0x${string}`, tokens
 describe('usePostTxRefresh', () => {
   afterEach(() => globalRefreshScheduler.clearTasks());
 
-  it('forces the submitted pair balance cache refresh after a successful receipt', async () => {
-    const onForceBalanceRefresh = vi.fn();
-    render(<Harness onForceBalanceRefresh={onForceBalanceRefresh} />);
-
+  it('waits for the receipt then schedules one authoritative refresh', async () => {
+    let finish!:(receipt:{ status: 'success' }) => void;
+    vi.mocked(waitForSubmittedTxReceipt).mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    vi.mocked(executePostTxRefresh).mockClear();
+    render(<Harness />);
     fireEvent.click(document.querySelector('button') as HTMLButtonElement);
-
-    await waitFor(() => expect(onForceBalanceRefresh).toHaveBeenCalledWith(wallet.account, [bnb, usdt]));
+    await waitFor(() => expect(finish).toBeDefined());
+    expect(executePostTxRefresh).not.toHaveBeenCalled();
+    finish({ status: 'success' });
+    await waitFor(() => expect(executePostTxRefresh).toHaveBeenCalledOnce(), { timeout: 4_000 });
   });
 });

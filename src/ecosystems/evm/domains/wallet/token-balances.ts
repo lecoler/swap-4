@@ -144,6 +144,18 @@ export function setCachedTokenBalance(
   notifySubscribers();
 }
 
+/** Reserve versions before an external aggregate read so late results cannot overwrite newer reads. */
+export function beginTokenBalanceCacheUpdate(owner: `0x${string}`, tokens: readonly Token[]): (balances: Record<string, TokenBalanceInfo>) => void {
+  const entries = tokens.map((token) => ({ token, key: cacheKey(owner, token), version: nextRequestVersion(cacheKey(owner, token)) }));
+  return (balances) => {
+    for (const { token, key, version } of entries) {
+      const value = balances[tokenKey(token)];
+      if (value) storeBalance(key, version, value, Date.now());
+    }
+    notifySubscribers();
+  };
+}
+
 export function setCachedTokenBalanceFailure(
   owner: `0x${string}`,
   token: Token,

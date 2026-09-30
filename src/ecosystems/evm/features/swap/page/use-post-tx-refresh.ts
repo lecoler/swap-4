@@ -21,7 +21,6 @@ export function usePostTxRefresh(input: {
   onBalances: (balances: SwapPairBalanceResult) => void;
   onPrices: (prices: Record<string, number>) => void;
   onFallbackBalanceRefresh: () => void;
-  onForceBalanceRefresh: (account: `0x${string}`, tokens: Token[]) => void;
 }): {
   triggerPostTxRefresh: (
     activeWallet: WalletState,
@@ -55,6 +54,11 @@ export function usePostTxRefresh(input: {
           tokenOut: latest.tokenOut,
           onBalances: latest.onBalances,
           onPrices: latest.onPrices,
+          isCurrent: () => {
+            const current = inputRef.current;
+            return current.chainId === latest.chainId && current.walletAccount === latest.walletAccount
+              && current.tokenIn?.address === latest.tokenIn?.address && current.tokenOut?.address === latest.tokenOut?.address;
+          },
         });
       } catch {
         // 交易后刷新失败时保持当前余额和价格；后续用户操作会重新触发 dirty 刷新。
@@ -88,7 +92,6 @@ export function usePostTxRefresh(input: {
     onReceiptStatus?: (status: 'success' | 'failed') => void,
   ) => {
     const latest = inputRef.current;
-    const submittedTokens = [latest.tokenIn, latest.tokenOut].filter((token): token is Token => Boolean(token));
     const runRefresh = () => {
       void loadPostTxRefreshRuntime()
         .then((runtime) => {
@@ -126,16 +129,14 @@ export function usePostTxRefresh(input: {
           } else if (receipt.status === 'success') {
             if (notificationId) notifyTxSuccess(notificationId);
             onReceiptStatus?.('success');
-            latest.onForceBalanceRefresh(activeWallet.account, submittedTokens);
           }
-          // hash 返回时可能还没出块，receipt 确认后再触发一次 source-aware 刷新才能拿到真实成交后的余额和价格。
+          // One confirmed refresh publishes balances to both the page and the shared selector cache.
           runRefresh();
         })
         .catch(() => {
           // receipt 监听失败不代表交易失败，避免把网络/RPC 问题误显示成链上失败。
         });
-    }
-    runRefresh();
+    } else runRefresh();
   };
 
   return { triggerPostTxRefresh };

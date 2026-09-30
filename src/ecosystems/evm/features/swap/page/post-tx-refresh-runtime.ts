@@ -44,20 +44,22 @@ export async function executePostTxRefresh(input: {
   onPrices: (prices: Record<string, number>) => void;
   tokenIn?: Token;
   tokenOut?: Token;
+  isCurrent?: () => boolean;
 }): Promise<void> {
   const sameSelection =
+    input.chainId === input.snapshot.wallet.chainId &&
     sameTokenAddress(input.snapshot.tokenIn?.address, input.tokenIn?.address) &&
     sameTokenAddress(input.snapshot.tokenOut?.address, input.tokenOut?.address) &&
     input.snapshot.wallet.account.toLowerCase() === input.walletAccount?.toLowerCase();
 
   const refreshed = await runPostTxAggregateRefresh({
-    chainId: input.chainId,
+    chainId: input.snapshot.wallet.chainId,
     owner: input.snapshot.wallet.account,
     tokenIn: input.snapshot.tokenIn,
     tokenOut: input.snapshot.tokenOut,
     poolKinds: input.snapshot.poolKinds,
   });
-  if (!sameSelection) return;
+  if (!sameSelection || input.isCurrent?.() === false) return;
 
   input.onBalances({
     payBalance: refreshed.payBalance,
@@ -74,6 +76,7 @@ export async function executePostTxRefresh(input: {
       )
     : refreshed.prices;
   if (snapshotPriceTokens.length && Object.keys(nextPrices).length) {
+    if (input.isCurrent?.() === false) return;
     const snapshotPriceKey = buildHandlerPriceCacheKey(
       input.chainId,
       snapshotPriceTokens,

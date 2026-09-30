@@ -766,16 +766,6 @@ export function SwapPage(props: SwapPageProps) {
       setPrices(nextPrices);
     },
     onFallbackBalanceRefresh: () => setBalanceRefreshKey((key) => key + 1),
-    onForceBalanceRefresh: (account, changedTokens) => {
-      void loadTokenBalancePrefetchRuntime()
-        .then((runtime) => runtime.prefetchTokenListBalances({
-          owner: account,
-          tokens: changedTokens,
-          preferredTokens: changedTokens,
-          force: true,
-        }))
-        .catch(() => undefined);
-    },
   });
   const OnchainSubmitTrackingEffectHost = useLazyComponent(
     Boolean(wallet),

@@ -5,6 +5,7 @@ import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import { executeAggregateReadPlan, type AggregateReadItem } from '../../../domains/rpc/aggregate-read-plan';
 import type { Token } from '../../../domains/trading/types';
 import { buildTokenBalanceReadItems, collectTokenBalanceReadValues } from '../../../domains/wallet/balance-read-items';
+import { beginTokenBalanceCacheUpdate } from '../../../domains/wallet/token-balances';
 
 export interface PostTxAggregateRefreshResult {
   payBalance?: string;
@@ -35,12 +36,14 @@ export async function runPostTxAggregateRefresh(input: {
   if (priceItem) items.push(priceItem);
 
   const execute = input.execute ?? executeAggregateReadPlan;
+  const publishBalances = beginTokenBalanceCacheUpdate(input.owner, tokens);
   const result = await execute({
     chainId: input.chainId,
     source: 'post-tx-refresh',
     plan: { items },
   });
   const balances = collectTokenBalanceReadValues(result.values);
+  publishBalances(balances);
   return {
     payBalance: input.tokenIn ? balances[tokenKey(input.tokenIn)]?.formatted : undefined,
     receiveBalance: input.tokenOut ? balances[tokenKey(input.tokenOut)]?.formatted : undefined,

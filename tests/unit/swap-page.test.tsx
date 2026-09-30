@@ -1643,7 +1643,7 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     await flushEffects();
     await advanceTimersAndFlush(1_500);
     expect(vi.mocked(executeAggregateReadPlan).mock.calls
-      .filter(([input]) => input.source === 'post-tx-refresh').length).toBeGreaterThanOrEqual(initialPostTxRefreshCount + 1);
+      .filter(([input]) => input.source === 'post-tx-refresh').length).toBe(initialPostTxRefreshCount);
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
     expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
     expect(waitForSubmittedTxReceipt).toHaveBeenCalledWith(
@@ -1657,8 +1657,8 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     await flushEffects();
     await advanceTimersAndFlush(1_500);
     expect(vi.mocked(executeAggregateReadPlan).mock.calls
-      .filter(([input]) => input.source === 'post-tx-refresh').length).toBeGreaterThanOrEqual(initialPostTxRefreshCount + 2);
-    expect(tokenBalancePrefetchRuntimeMock.prefetch).toHaveBeenCalledWith(expect.objectContaining({
+      .filter(([input]) => input.source === 'post-tx-refresh').length).toBe(initialPostTxRefreshCount + 1);
+    expect(tokenBalancePrefetchRuntimeMock.prefetch).not.toHaveBeenCalledWith(expect.objectContaining({
       owner: wallet.account,
       force: true,
       tokens: expect.arrayContaining([

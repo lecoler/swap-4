@@ -239,57 +239,65 @@ describe('wallet transactions', () => {
     await expect(submitSwapTx(wallet, quote)).resolves.toBe(`0x${'c'.repeat(64)}`);
   });
 
-  it('normalizes receipt polling input and rejects rpc error objects before polling', async () => {
+  it('normalizes receipt polling and shares one public read across callers', async () => {
     const txHash = `0x${'d'.repeat(64)}` as const;
-    const wallet: WalletState = {
-      provider: { request: async <T = unknown>() => null as T },
-      walletId: 'metamask',
-      account: '0x1111111111111111111111111111111111111111',
-      chainId: 56,
-    };
-    publicReadClientMock.waitForTransactionReceipt.mockReset();
-    publicReadClientMock.waitForTransactionReceipt.mockResolvedValue({ status: 'success' });
-
-    await expect(waitForSubmittedTxReceipt(wallet, { hash: txHash } as unknown as `0x${string}`)).resolves.toEqual({ status: 'success' });
-    expect(publicReadClientMock.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: txHash });
-
-    publicReadClientMock.waitForTransactionReceipt.mockClear();
-    await expect(waitForSubmittedTxReceipt(
-      wallet,
-      { code: -32000, message: 'intrinsic gas too low: gas 21000, minimum needed 22808' } as unknown as `0x${string}`,
-    )).rejects.toThrow('intrinsic gas too low');
-    expect(publicReadClientMock.waitForTransactionReceipt).not.toHaveBeenCalled();
+    const wallet: WalletState = { provider: { request: vi.fn() }, walletId: 'metamask',
+      account: '0x1111111111111111111111111111111111111111', chainId: 56 };
+    publicReadClientMock.request.mockReset().mockResolvedValue({ status: '0x1' });
+    const first = waitForSubmittedTxReceipt(wallet, { hash: txHash });
+    const second = waitForSubmittedTxReceipt(wallet, txHash);
+    expect(await Promise.all([first, second])).toEqual([{ status: 'success' }, { status: 'success' }]);
+    expect(publicReadClientMock.request).toHaveBeenCalledExactlyOnceWith({ method: 'eth_getTransactionReceipt', params: [txHash] });
+    expect(wallet.provider.request).not.toHaveBeenCalled();
+    publicReadClientMock.request.mockClear();
+    await expect(waitForSubmittedTxReceipt(wallet, { code: -32000, message: 'intrinsic gas too low' })).rejects.toThrow('intrinsic gas too low');
+    expect(publicReadClientMock.request).not.toHaveBeenCalled();
   });
 
-  it('accepts a mined receipt from the wallet provider when the selected public RPC is still pending', async () => {
+  it('uses a delayed wallet fallback for a lagging public node and stops polling after receipt', async () => {
     vi.useFakeTimers();
     try {
       const txHash = `0x${'e'.repeat(64)}` as const;
-      let walletReceiptReads = 0;
-      const wallet: WalletState = {
-        provider: {
-          request: async <T = unknown>({ method }: { method: string }) => {
-            if (method !== 'eth_getTransactionReceipt') return null as T;
-            walletReceiptReads += 1;
-            return (walletReceiptReads === 1 ? null : { status: '0x1' }) as T;
-          },
-        },
-        walletId: 'metamask',
-        account: '0x1111111111111111111111111111111111111111',
-        chainId: 56,
-      };
-      publicReadClientMock.waitForTransactionReceipt.mockReset();
-      publicReadClientMock.waitForTransactionReceipt.mockImplementation(() => new Promise(() => undefined));
-
+      const request = vi.fn(async ({ method }: { method: string }) => method === 'eth_chainId' ? '0x38' : { status: '0x1' });
+      const wallet = { provider: { request }, walletId: 'metamask', account: '0x1111111111111111111111111111111111111111', chainId: 56 } as WalletState;
+      publicReadClientMock.request.mockReset().mockResolvedValue(null);
       const receiptPromise = waitForSubmittedTxReceipt(wallet, txHash);
+      await vi.advanceTimersByTimeAsync(9_600);
+      expect(request).not.toHaveBeenCalled();
       await vi.advanceTimersByTimeAsync(1_200);
+      expect(await receiptPromise).toEqual({ status: 'success' });
+      expect(request).toHaveBeenCalledTimes(2);
+      const count = publicReadClientMock.request.mock.calls.length;
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(publicReadClientMock.request).toHaveBeenCalledTimes(count);
+    } finally { vi.useRealTimers(); }
+  });
 
-      await expect(receiptPromise).resolves.toEqual({ status: 'success' });
-      expect(publicReadClientMock.waitForTransactionReceipt).toHaveBeenCalledWith({ hash: txHash });
-      expect(walletReceiptReads).toBeGreaterThanOrEqual(2);
-    } finally {
-      vi.useRealTimers();
-    }
+  it('does not accept a fallback receipt from a wallet that has switched chains', async () => {
+    vi.useFakeTimers();
+    try {
+      const request = vi.fn(async () => '0x1');
+      const wallet = { provider: { request }, walletId: 'metamask', account: '0x1111111111111111111111111111111111111111', chainId: 56 } as WalletState;
+      publicReadClientMock.request.mockReset().mockRejectedValueOnce(new Error('unavailable')).mockResolvedValue({ status: '0x0' });
+      const receipt = waitForSubmittedTxReceipt(wallet, `0x${'f'.repeat(64)}`);
+      await vi.advanceTimersByTimeAsync(1_200);
+      expect(await receipt).toEqual({ status: 'reverted' });
+      expect(request).toHaveBeenCalledExactlyOnceWith({ method: 'eth_chainId' });
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('bounds hung receipt providers without accumulating requests or declaring an onchain failure', async () => {
+    vi.useFakeTimers();
+    try {
+      const request = vi.fn(() => new Promise(() => undefined));
+      const wallet = { provider: { request }, walletId: 'metamask', account: '0x1111111111111111111111111111111111111111', chainId: 56 } as WalletState;
+      publicReadClientMock.request.mockReset().mockImplementation(() => new Promise(() => undefined));
+      const failed = expect(waitForSubmittedTxReceipt(wallet, `0x${'9'.repeat(64)}`)).rejects.toThrow('Receipt confirmation timed out');
+      await vi.advanceTimersByTimeAsync(180_000);await failed;
+      expect(publicReadClientMock.request).toHaveBeenCalledOnce();expect(request).toHaveBeenCalledOnce();
+      await vi.advanceTimersByTimeAsync(20_000);
+      expect(publicReadClientMock.request).toHaveBeenCalledOnce();expect(request).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
   });
 
   it('applies gas overrides to approve and swap transactions', async () => {

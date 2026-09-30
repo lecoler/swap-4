@@ -27,10 +27,12 @@
 - allowance snapshot 按 chain/account/token/spender/revision/mode/required 隔离；未知或过期不能冒充已授权，精准/无限模式沿用共享策略。
 - 点击建立 SubmitAttempt，等待依赖/授权时保持报价刷新，实际构造/发送阶段才按既有策略暂停。CTA 保持单一语义，原因放 ErrorBanner。
 - Swap 报价、价格、账户动态税、路径重新寻优、授权和测税重试的刷新时间统一查 `src/ecosystems/evm/config/quote-lifetime.ts`；报价软/硬有效期也由此派生。各任务保留各自频率，到期后台更新，不因刷新主动清空可用税率或禁用交易按钮；长期持久缓存清理仍归各领域 retention 策略。
+- 默认 Gas 价独立按 15 秒调度并复用钱包缓存；报价/市价 tick 不强制重读 Gas，设置中的显式刷新仍可主动更新。
 - 同账户、币对、方向、模式和 spender 最近已可交易时，金额变化保留可点击的交易意图，后台静默重建当前金额的报价及授权决策；按钮可点击不代表旧额度或旧交易参数可直接使用。无缓存的首次检查、余额不足、明确失败和实际提交仍按原规则处理。
 - 执行前验证当前 executable quote 与最终 payload 身份，不暗中替换路线、plan、calldata 或扩大滑点。
 - EVM 单笔授权、Swap、Native Wrap 与 Liquidity 的最终 Gas 预检走项目内置 RPC，按当前健康排序固定选择一个可用 endpoint；消费最终 payload，复用已准备的 GasLimit，否则零重试估算并加 20% 缓冲。失败不换节点/重新报价以强行重试交易预检。签名、发送及钱包管理的原子批量调用仍交给已连接钱包。
 - 独立授权 receipt 后强制复查 allowance；单笔授权不自动发 Swap，上下文变化废弃旧提交计划。
+- 同链同交易哈希共享回执监听，正常走公共 RPC，失败或持续未收录时才查询钱包；钱包兜底核对当前链。确认超时保留未知，不伪装失败。Swap 有 hash 时仅在回执后执行一轮余额聚合刷新，同时写页面与选币缓存；切链/切账户后的旧结果不写当前页面。
 - 共用实现见 [wallet](../../src/ecosystems/evm/domains/wallet/)、[Swap page](../../src/ecosystems/evm/features/swap/page/)、[Swap tx](../../src/ecosystems/evm/features/swap/tx/)。
 - Native Wrap 使用 [native-wrap](../../src/ecosystems/evm/domains/quotes/native-wrap/) 的独立 quote/final 入口，不强行套聚合路线。
 - GoPlus 负向字段只在正向标签中反转显示，不改风险判定；第三方税率仅消费成功、方向有效的数据，0 税是有效值。钱包添加代币不持久化无法可靠判断的“已添加”状态。

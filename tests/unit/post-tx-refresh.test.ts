@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import { runPostTxAggregateRefresh } from '../../src/ecosystems/evm/features/swap/orchestration/post-tx-refresh';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
+import { getTokenBalanceSnapshot } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 
 const bnb: Token = {
   chainId: 56,
@@ -65,6 +66,9 @@ describe('post tx refresh', () => {
       payBalance: '1',
       receiveBalance: '2',
       prices: { [token.address.toLowerCase()]: 0.1 },
+    });
+    expect(getTokenBalanceSnapshot('0x1111111111111111111111111111111111111111', [bnb, token]).balances).toMatchObject({
+      [`56:${bnb.address}`]: { formatted: '1' }, [`56:${token.address}`]: { formatted: '2' },
     });
   });
 });
