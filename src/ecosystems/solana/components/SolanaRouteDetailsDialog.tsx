@@ -2,6 +2,7 @@ import '../../../styles/dialog-extras.css';
 import { BaseDialog } from '../../../shared/components/BaseDialog';
 import { CopyIconButton } from '../../../shared/components/CopyIconButton';
 import { t } from '../../../shared/i18n';
+import { formatTokenSymbol } from '../../../shared/format/token-symbol';
 import type { SolanaQuoteRoutePlanStep, SolanaToken } from '../domains/types';
 import { SolanaRouteArrowIcon } from './SolanaRouteArrowIcon';
 import {
@@ -58,18 +59,18 @@ function RouteLeg({ step, index, tokens }: { step: SolanaQuoteRoutePlanStep; ind
       </div>
       {inputSymbol && outputSymbol ? (
         <div class="solana-route-flow">
-          <span class="solana-route-token solana-route-flow-token" title={inputSymbol}>{inputSymbol}</span>
+          <span class="solana-route-token solana-route-flow-token" title={inputSymbol}>{formatTokenSymbol(inputSymbol)}</span>
           <span class="solana-route-hop" aria-hidden="true">
             <SolanaRouteArrowIcon />
           </span>
-          <span class="solana-route-token solana-route-flow-token" title={outputSymbol}>{outputSymbol}</span>
+          <span class="solana-route-token solana-route-flow-token" title={outputSymbol}>{formatTokenSymbol(outputSymbol)}</span>
         </div>
       ) : null}
       <div class="routefi-route-field-grid">
         <Field label={t('Pay')} value={formatSolanaRouteAmount(step.swapInfo?.inAmount, inputToken)} />
         <Field label={t('Receive')} value={formatSolanaRouteAmount(step.swapInfo?.outAmount, outputToken)} />
         <Field label={t('Fee')} value={feeAmount} />
-        <Field label={t('Fee token')} value={feeAmount ? undefined : feeToken?.symbol} />
+        <Field label={t('Fee token')} value={!feeAmount && feeToken ? formatTokenSymbol(feeToken.symbol) : undefined} />
         <Field label={t('Route share')} value={typeof step.percent === 'number' ? `${step.percent}%` : undefined} />
         <Field label={t('AMM')} value={step.swapInfo?.ammKey} copy />
       </div>

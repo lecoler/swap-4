@@ -103,7 +103,7 @@ export function SwapTradeDetailsView(props: SwapTradeDetailsViewProps) {
             {props.rows?.map((row) => (
               <div class="detail-row" key={row.id}>
                 <span>{row.label}</span>
-                <strong class={row.valueClassName}>{row.value}</strong>
+                <strong class={`detail-text-value${row.valueClassName ? ` ${row.valueClassName}` : ''}`}>{row.value}</strong>
               </div>
             ))}
             {props.route ? (

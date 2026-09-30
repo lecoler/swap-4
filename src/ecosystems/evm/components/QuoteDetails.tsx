@@ -1,5 +1,6 @@
 import { SwapTaxDetailsView } from '../../../shared/components/swap/SwapTaxDetailsView';
 import { formatPercentFromBps } from '../../../shared/format/percent';
+import { formatTokenSymbol } from '../../../shared/format/token-symbol';
 import type { Address, PreviewQuote, Token } from '../domains/trading/types';
 import '../../../shared/components/swap/swap-trade-details.css';
 import './quote-details.css';
@@ -89,7 +90,7 @@ function formatQuoteRatePrice(
   const ratio = priceSide === 'out' ? inputAmount / outputAmount : outputAmount / inputAmount;
   const quoteToken = priceSide === 'out' ? tokenIn : tokenOut;
   const formatted = formatDisplayNumber(ratio, 6);
-  return formatted ? `${formatted} ${quoteToken.symbol}` : undefined;
+  return formatted ? `${formatted} ${formatTokenSymbol(quoteToken.symbol)}` : undefined;
 }
 
 function normalizeProgressPercent(value: number | undefined): number | undefined {
@@ -344,7 +345,7 @@ export function QuoteDetails(props: QuoteDetailsProps) {
 
   return (
     <SwapTradeDetailsView
-      priceText={priceToken ? <>1 {priceToken.symbol} = {priceValue}</> : onchainLoading ? <LoadingInline /> : '--'}
+      priceText={priceToken ? <>1 {formatTokenSymbol(priceToken.symbol)} = {priceValue}</> : onchainLoading ? <LoadingInline /> : '--'}
       priceRefresh={
         priceRefreshIntervalMs && priceToken ? (
           <PriceRefreshProgress key={props.priceRefreshKey ?? 0} intervalMs={priceRefreshIntervalMs} />

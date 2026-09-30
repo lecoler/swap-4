@@ -15,7 +15,56 @@
 
 .detail-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 9px;
+}
+
+.quote-details .detail-row,
+.quote-details-extra,
+.quote-details-extra-inner,
+.detail-label-with-help {
+  min-width: 0;
+}
+
+.quote-details .detail-row > strong {
+  min-width: 0;
+}
+
+.quote-details .detail-row > span:first-child,
+.detail-label-with-help > span:first-child {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.quote-details .detail-row > span:first-child {
+  flex-shrink: 0;
+}
+
+.quote-details .detail-row > span.detail-label-with-help:first-child {
+  flex-shrink: 1;
+  overflow: visible;
+}
+
+.quote-details .trade-token-tax-row > span:first-child {
+  flex-shrink: 1;
+}
+
+.quote-details .trade-token-tax-row > .handler-tax-value {
+  flex-shrink: 0;
+  max-width: 75%;
+}
+
+.detail-label-with-help > .tooltip-root,
+.quote-details .detail-row > .trade-tax-number {
+  flex-shrink: 0;
+}
+
+.detail-text-value {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .quote-details-extra {
@@ -222,9 +271,8 @@
 }
 
 .detail-price-button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  min-width: 0;
+  white-space: normal;
 }
 
 .detail-route-row {

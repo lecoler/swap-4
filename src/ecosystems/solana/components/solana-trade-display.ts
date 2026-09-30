@@ -1,4 +1,5 @@
 import { formatDisplayNumber } from '../../../shared/format/number';
+import { formatTokenSymbol } from '../../../shared/format/token-symbol';
 import { formatSolanaUnits } from '../domains/amount';
 import type { SolanaQuoteRoutePlanStep, SolanaToken } from '../domains/types';
 
@@ -19,7 +20,7 @@ export function formatSolanaRouteAmount(
   if (!rawAmount || !token) return undefined;
   const decimal = formatSolanaUnits(BigInt(rawAmount), token.decimals);
   const formatted = formatDisplayNumber(decimal, 6) ?? decimal;
-  return `${formatted} ${token.symbol}`;
+  return `${formatted} ${formatTokenSymbol(token.symbol)}`;
 }
 
 export function routePlanLabel(routePlan: SolanaQuoteRoutePlanStep[] | undefined): string {

@@ -1,4 +1,5 @@
 import { formatPercentFromBps } from '../../../shared/format/percent';
+import { formatTokenSymbol } from '../../../shared/format/token-symbol';
 import { useEffect, useState } from 'preact/hooks';
 import '../../../shared/components/swap/swap-trade-details.css';
 import { SwapTradeDetailsView, type SwapTradeDetailsRowView } from '../../../shared/components/swap';
@@ -108,7 +109,7 @@ export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
         ? inputAmount / outputAmount
         : outputAmount / inputAmount
       : undefined;
-  const priceText = ratio && quoteToken ? `${formatDisplayNumber(ratio, 6) ?? ratio} ${quoteToken.symbol}` : '--';
+  const priceText = ratio && quoteToken ? `${formatDisplayNumber(ratio, 6) ?? ratio} ${formatTokenSymbol(quoteToken.symbol)}` : '--';
   const rows: SwapTradeDetailsRowView[] = [];
   const minimumReceived = formatTokenAmount(trade?.minimumAmount, tokenOut);
 
@@ -123,7 +124,7 @@ export function SolanaTradeDetails(props: SolanaTradeDetailsProps) {
 
   return (
     <SwapTradeDetailsView
-      priceText={priceToken ? `1 ${priceToken.symbol} = ${priceText}` : '--'}
+      priceText={priceToken ? `1 ${formatTokenSymbol(priceToken.symbol)} = ${priceText}` : '--'}
       slippageText={formatPercentFromBps(props.slippageBps)}
       showSlippage={!wrapPair}
       slippageAuto={props.slippageAuto}

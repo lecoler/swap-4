@@ -4,6 +4,7 @@ import type { AdvancedRouteDetails, AdvancedRouteLeg } from '../domains/trading/
 import { t } from '../../../shared/i18n';
 import { BaseDialog } from '../../../shared/components/BaseDialog';
 import { CopyIconButton } from '../../../shared/components/CopyIconButton';
+import { formatTokenSymbol } from '../../../shared/format/token-symbol';
 
 interface OnchainAdvancedRouteDialogProps {
   open: boolean;
@@ -27,7 +28,8 @@ function tokenMap(tokens: Array<Token | undefined>): Map<string, Token> {
 }
 
 function formatToken(address: string, tokensByAddress: Map<string, Token>): string {
-  return tokensByAddress.get(address.toLowerCase())?.symbol ?? shortHex(address);
+  const symbol = tokensByAddress.get(address.toLowerCase())?.symbol;
+  return symbol === undefined ? shortHex(address) : formatTokenSymbol(symbol);
 }
 
 function CopyValue({ label, value }: { label: string; value: string }) {
@@ -57,8 +59,10 @@ function RouteLeg({ leg, tokensByAddress }: { leg: AdvancedRouteLeg; tokensByAdd
     <li class="routefi-route-leg">
       <div class="routefi-route-leg-header">
         <span>{t('#{{index}}', { index: leg.index + 1 })}</span>
-        {leg.protocolIconSrc ? <img class="asset-icon dex-type-icon" src={leg.protocolIconSrc} alt="" /> : null}
-        <strong>{leg.protocolLabel}</strong>
+        <strong>
+          {leg.protocolIconSrc ? <img class="asset-icon dex-type-icon" src={leg.protocolIconSrc} alt="" /> : null}
+          {leg.protocolLabel}
+        </strong>
         <em>
           {tokenIn} -&gt; {tokenOut}
         </em>

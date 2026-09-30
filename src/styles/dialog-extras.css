@@ -682,6 +682,14 @@ html[data-theme='dark'] .explorer-link-icon {
   max-width: 560px;
 }
 
+.routefi-route-summary,
+.routefi-route-leg-list,
+.routefi-route-leg,
+.routefi-route-field-grid {
+  grid-template-columns: minmax(0, 1fr);
+  min-width: 0;
+}
+
 .routefi-route-summary {
   border-bottom: 1px solid var(--line);
   display: grid;
@@ -724,6 +732,14 @@ html[data-theme='dark'] .explorer-link-icon {
   color: var(--text);
   font-size: 13px;
   min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+.routefi-route-leg-header strong .dex-type-icon {
+  display: inline-block;
+  margin-right: 6px;
+  vertical-align: middle;
 }
 
 .routefi-route-leg-header em {
@@ -732,6 +748,18 @@ html[data-theme='dark'] .explorer-link-icon {
   font-style: normal;
   font-weight: 700;
   min-width: 0;
+  overflow-wrap: break-word;
+  word-break: break-word;
+}
+
+@media (max-width: 540px) {
+  .routefi-route-leg-header:not(.solana-route-leg-header) {
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .routefi-route-leg-header:not(.solana-route-leg-header) em {
+    grid-column: 2 / -1;
+  }
 }
 
 .routefi-route-field-grid {
