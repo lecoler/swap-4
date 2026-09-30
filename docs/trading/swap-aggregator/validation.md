@@ -1,0 +1,165 @@
+# 新聚合 Swap：验证约定
+
+本页保存工具、必要验收和关键故障结论；功能见 [方案](README.md)，错误签名见 [错误规范](errors.md)。逐次结果放 `.tmp`，历史样本不代替本次验证或新合约部署验收。
+
+## 当前验证边界
+
+- 候选 Snapshot 接口与金额预筛选已启用。合约测试核对储备、带符号 tick、V4 两方向费用和畸形读取隔离；前端测试覆盖 EI/EO 金额传递、固定池、未知 Hook、原路线保留名额和金额缓存。V2/V3/V4 Hook 与 TSM 大小额真实链同快照对照通过；已部署地址的 TSM 首报、EI/EO 动态税、固定重报和最终估算通过。样本中首报仍为候选/路径各一次 RPC；不能据此承诺任意大目录或复杂 Hook 同样耗时。
+
+- 当前 [v7 清单](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v7.json) 仅替换 CandidatePools，新增价格/储备快照；其余六合约创建字节码、线上 runtime 与回执核验后复用。路径合约继续使用 v6 完整路线 EI/EO 批量入口，负责费用、分段、数量及批内比较。
+- USDG/TSM 的 V3 0.05% 池曾因深度小于 1% 池，在报价前被最大池规则排除；按金额预筛选修复小额漏选。不能以低费率或直连规则硬指定赢家。V4 Hook 的 EO 对照同时证明近似模型会误排原路线，因此预算内独立保留原路线，与模型候选一起真实报价。
+- 当前前端统一批量读深度，复用已部署合约。目录使用 schema 4 的真实 `tokens` 数组及去重 `pools` 列表，常用/热门币在所有后端请求中排除。单币、批量、分页快照、缓存完整性、取消与异常响应由目录单测覆盖；真实链验收复用下方前端联调入口，HTTP 请求与链上候选/报价分别记录。
+- 常用/热门币特殊模板按币对限制，宽种子探测命中的已初始化池（含当前零深度）保留；全部热门币的 ETH/USDG 四跳候选及每币对最大池与宽模板同快照对照一致。精简减少无效池探测，不以删掉有效路线减少报价批次；维护工具输出见下方。
+- 常用/热门币目录曾引入大量配对币并发生分页中断，现改用内置模板，且不整体注入热门币。普通币首轮只读端点目录；回归覆盖成功不扩查、无报价后仅扩查一次、端点 HTTP 缓存复用、特殊 V4 桥接、EI/EO、取消与迟到隔离，以及 RPC 异常/未完成不扩查。普通币仍可能有大目录；跨批四跳及排除币连接的本地回归不代表所有大集合真实端到端验收。目录错误与链上 OOG 分别记录；规则见 [目录接入](frontend-config.md#后端目录与统一候选发现)。
+- 正常请求计数按 [前端请求次数](README.md#前端请求次数) 验收；动态税不再无条件先重报，滑点单独更新不发 RPC。税币首次 EO 未知转账扣减需要「模拟失败→修正固定重报→EO 复测」三次调用，修正报价被正常刷新接管后恢复单次模拟；保留此执行验证，不用固定四次掩盖额外请求。
+- 历史全量 44 热门中间币的候选分批可完成，但 AI 四跳链上枚举仍出现 5000 万 Gas OOG。当前从链上移除主流程枚举并约束报价批次；单条复杂 Hook 报价依然可能用尽预算，必须按未完成状态处理，不能把某组样本通过等同所有配置永不超限。
+- 正确性依据：前端与独立穷举图做 1～5 跳/包装转换对照，覆盖跨批拼接、固定首末腿、内盘衔接、失败及取消；V2/V3 CREATE2 与本链 Factory getter 核对；五热门币范围内 META/AI/`0x5125…b590` 的 ETH/USDG 同快照候选身份、深度、状态与原合约一致。合约回归覆盖重复输入顺序、空数组、缺失/零深度、恶意 getter 耗尽预算及畸形返回。
+- 旧候选 OOG 原因：全量模板探测、去重和关联工作集中在单次调用；历史移除 V3、跳过深度、跳过最终关联筛选均不能单独解决。当前统一在前端计算/组合，以通用模板、币对特殊模板及后端准确池限定读取范围，再有界批量读取；不将 V3 报价 tick 扫描误作候选读取的原因。
+- 普通端点也可能关联数百币：MEME 的完整 V4 状态预筛可成功，但剩余配对币仍足以放大跨协议探测。正式新模式已启用「V4 预筛→基础范围首报→无报价再扩展」，本次寻路复用池状态；不能把无 Hook 空池过滤理解为穷尽所有协议路线。已部署地址的 MEME USDG/ETH 首报、EI/EO 动态税、缓存重报及最终估算通过，采用模拟付款人余额/授权。该样本首报为 V4 预筛、其余候选、路径报价三次 RPC；目录分页另计。单个样本通过不保证所有大目录无 OOG，详细范围见 [目录接入](frontend-config.md#后端目录与统一候选发现)。
+- 本地新版七合约已通过体积门禁和 EVM 回归：候选深度/失败状态/固定池、EI/EO、主路线收费/免收、实收、预算回调、原币退款和同笔连续调用；前端类型、单元回归和构建通过。新版已部署并核对回执、runtime、依赖及费用配置，前端本地映射已切换；旧清单只证明旧部署。
+- 新版适配器已用真实协议状态覆盖 V2/V3/V4、税币、Hook、NVDA 中转及固定 V2/V3→V4 混合收费，买卖 EI/EO 报价、执行 eth_call 和估算通过。余额/授权只覆盖经验证的模拟付款人槽位，不改池/Hook 逻辑，不代表真实资金成交。
+- 单条报价成功不代表全量组合能一次完成。前端批量大小、单路线 Gas 重试、未完成结果和游标规则见 [分批寻路](README.md#分批寻路接口)；产品仍不拆本金或拆段 RPC 报价。公共 RPC 的有效上限为 5000 万，不靠提高请求到 1 亿解决。
+- 适配器 1～4 跳 EI/EO 的本地 opcode 测量已确认：会话锁和 V3/V4 会话不再产生适配器自己的 SSTORE。V4 mock 只支持报价，不当作真实 V4 执行性能证据。gross opcode/执行用量不等于回执净 Gas，不能直接宣称同幅度主网节省。
+- 原始聚合成交 `0xce222c7c…a8552f` 走 V4→包装→V2，官方 `0x6e44b039…d0b760b` 走 V3→V3；两笔不是同池同路，不能作严格节省比例对照。真实性能比较须控制池、金额、收费和状态。
+- 本地保留 V4 无 Hook 多跳 EO 末池足额预检，以及 ATC 高费率模板、STANDARD 专用 TaxHook 固定池配置；非零/共享 Hook、混合协议不新增白名单限制。固定抽样和真实动态税用于发现具体偏差，不要求穷举所有 Hook。
+- 报价不含未知转账扣减时，真实执行可因最低到账或 TransferAmountMismatch 拒绝。应使用动态税反馈的方向/边界参数再固定重报，不能把含税代币测试忽略扣减后的失败当作 Gas 修复失败，或直接放宽限额。
+- 路径替换不得抢在税率修正报价发布之前；先发布原路线的修正报价，本轮不换路，后续正常刷新再检查路径是否到期。持续批量寻优已删除；正常路径刷新回归须覆盖金额变化先发布固定数量、30 秒周期、后台失败保留、不同路线复报比较和迟到隔离。MEME 与 TSM 的真实链 EI/EO 金额变更联调已覆盖先发布固定数量再完成路径报价，未发送交易。
+- latest 跨调用状态变化仍会触发 EO 段预算限制：WOOD 历史样本及本轮 AI 买入曾返回 `InputLimitExceeded`；同一路线固定快照复测、AI 最新状态重新报价后均通过。全局最大支付值不会自动扩大每段预算；此类失败保留原记录，按既有流程刷新报价，不计为 OOG，也不自动放宽限额。
+- RPC 历史状态可能很快失效，长矩阵的固定块调用出现 layer stale/missing trie node；它与 OOG 不同。产品按用户约定使用 latest，无同块保证；诊断可以固定快照，但应标明范围，网络失败不计为成功。
+
+实际部署地址的 V2 税币、V3、V4 Hook 买卖 EI/EO 动态税、缓存及最终载荷均已有成功的只读联调结果；latest 失败及固定快照诊断边界如上。生产前端和指定钱包的真实资金交易展示尚未验收；源码、本地状态覆盖、部署与生产发布分别记录。
+
+## 工具入口
+
+| 用途 | 入口 |
+| --- | --- |
+| 发行平台状态、市价与交易核验 | [内盘接入计划](launchpad-plan.md#8-样本与证据入口) 列出状态/详情及 `--prices` 市价扩展、当前聚合普通池执行、原生曲线可行性脚本。报告放 `.tmp/launchpad-validation/`；仅只读 RPC/eth_call/estimateGas，不签名或广播，测试夹具不能作生产适配器 |
+| 新合约编译与大小检查 | [compile.mjs](../../../ca/swap/robinhood/scripts/compile.mjs)；`node ca/swap/robinhood/scripts/compile.mjs` |
+| 新合约本地 EVM 测试 | [contracts.test.mjs](../../../ca/swap/robinhood/test/contracts.test.mjs)；`node --test ca/swap/robinhood/test/contracts.test.mjs` |
+| 金额筛选性能对照 | 复用 `frontend-chain.test.ts` 的矩阵入口，`mode: "amount-ranking"`、`repeats`、`inputs/tokens/intermediates/maxHops`，可启用 `directory`；默认内存编译并通过 RPC 状态覆盖读取，`SWAP_VALIDATE_DEPLOYED=1` 改用已核验部署地址，两种模式都不签名、不广播。相同快照交替比较旧/新候选、EI/EO、固定重报价，记录计划、耗时、RPC 次数、返回字节、Gas 与数量。合成图 CPU/本地 EVM Gas 不替代真实链验收 |
+| 多输入报价 Gas 诊断 | [diagnose-quotes.mjs](../../../ca/swap/robinhood/scripts/diagnose-quotes.mjs)；输入 `tokens/inputs/intermediates/maxHops`，可设 `deployed/gasLimit/estimateGas/execute`。`maxHops` 支持整数或数组；`mode: "candidate-depth"` 只测候选读取，`protocolVariants: [{label,v2,v3,v4}]` 在同一快照按协议开关对照，记录实际来源数量及候选调用/估算的失败阶段；`mode: "candidate-phases"` 在内存编译计量/跳过深度/仅发现的对照副本，通过代码覆盖测开销，支持 `intermediateGroups: [{label,tokens}]`，不改正式源码、产物或部署；`candidateBaselineArtifact` 可指定旧候选产物做同状态池身份/深度/Gas 对照，`candidateTimingRepeats: 1..10` 额外交替测量新旧候选及最大池报价，单独记录失败；`topPools: 1` 为旧最大池基线，当前金额筛选使用上方性能对照入口；`mode: "batched"` 对照最大池首次报价与分批 EI/EO，支持 `batchQuotes/routeGas/live`，保留每批输入游标与输出；否则测选定候选完整 EI/EO。报告写入新 `.tmp` 路径，保留原始错误 |
+| 适配器存储测量 | [profile-adapter-gas.mjs](../../../ca/swap/robinhood/scripts/profile-adapter-gas.mjs) `<.tmp/新报告.json>`；已有 mock、本地 Cancun VM、每次清理 warm/storage/transient 缓存；输出自身 SSTORE/SLOAD/TSTORE/TLOAD 与退款前整次执行 Gas |
+| 组合成本对照 | [profile-routes.mjs](../../../ca/swap/robinhood/scripts/profile-routes.mjs) `<输入.json> <.tmp/新报告.json>` 逐条测选定路线；[profile-route-groups.mjs](../../../ca/swap/robinhood/scripts/profile-route-groups.mjs) 为历史分组成本诊断，产品使用 Batch 游标接口 |
+| 新合约对真实协议只读验证 | [validate-chain.mjs](../../../ca/swap/robinhood/scripts/validate-chain.mjs)；样本 `v2 v2-tax v3 v4 v4-hook v4-nvda`，固定混合样本 `v2-v4-hook v3-v4-hook v2-v4-dynamic v3-v4-dynamic`。`--deployed` 使用部署清单且不覆盖合约代码/状态；`--both-directions` 买卖 EI/EO；`--configured-hooks` 使用前端模板；`--out .tmp/<报告名>.json` 保留证据。运行前校验编译输入哈希 |
+| 部署与回读 | [deploy.mjs](../../../ca/swap/robinhood/scripts/deploy.mjs)；当前使用 `--candidate-only`，以 v6 为复用基础、v7 为结果，先核验其余六合约创建字节码/线上代码/回执，在本地 VM 构造新候选合约并比对部署 runtime、快照接口。默认仅生成公开预览，`--execute --preview-hash <hash>` 执行已授权部署；`--verify --candidate-only` 不加载签名器。程序可用 `node --env-file=ca/robinhood/.env` 加载已有 PRIVATE_KEY，禁止展示配置内容。逐笔先保存交易哈希再广播；未确认交易先查明状态，不盲目重发 |
+| 前端真实链联调 | `node node_modules/vitest/vitest.mjs run --config ca/swap/robinhood/test/vitest.chain.config.ts`；设置非敏感开关 `SWAP_VALIDATE_DEPLOYED=1` 使用实际地址，否则使用候选合约覆盖。`SWAP_VALIDATE_MATRIX_INPUT` 可指定上述矩阵的 tokens/inputs，`SWAP_VALIDATE_MATRIX_OUTPUT` 指定报告；运行真实前端配置、报价、缓存、动态税和最终载荷。`amountRefresh:true` 追加 EI/EO 金额变更，核对第一个固定报价发布后再执行正常路径刷新并记录请求顺序。默认每个场景固定快照诊断；`SWAP_VALIDATE_LIVE=1` 按实际 latest 跨调用验证，不签名或广播 |
+| 前端分批候选与路线实测 | 复用前端真实链联调入口；矩阵设 `mode: "candidate-batches"`、`tokens/inputs/maxHops/intermediates`。`directory:true` 启用真实后端及产品统一深度策略，报告 HTTP、候选方法/耗时/Gas 与 EI/EO 批次；可选 `directoryPageSize: 1..500` 用于验证分页取全，默认沿用产品配置。`compareTemplates:true` 对常用/热门币比较宽种子与精简策略的候选和最大池，须使用快照模式；`estimateGas` 测批次 Gas，`quote` 比较完整路线，不创建资金夹具。`compareLegacy` 仅用于请求本身模板的旧合约对照，不与动态目录混用 |
+| 大目录与已知 V4 池诊断 | 同一前端联调入口，`mode: "directory-audit"`、`directory:true`；读取 `tokens` 样本币的完整目录，按 Manager 每批最多 1024 PoolId 读取快照，记录分页、关联币、池状态与读取耗时。可用 `quote:true` 对样本与输入币的直接 V4 池中正深度、已配置 Hook 数据的前三池做 EI/EO 报价；这是隔离故障的诊断范围，不修改产品筛选或证明全路径最优 |
+| V4 模板维护 | 同一前端联调入口，矩阵 `mode:"template-audit"`，`tokens/inputs` 各放一个合法不同端点即可。工具读取当前 Profile 全部常用/热门币及包装币，在已配置 hookData 的宽种子范围内有界扫描，输出 `matched` 和 `proposedTemplateConfig`；读取失败不生成成功结果。`compareTemplates:true` 校验当前配置覆盖全部命中池。审核结果后更新 `v4-scoped-templates.json`（含内容 revision），再跑候选/最大池对照；工具不自动修改产品配置，不代表种子外池的穷尽发现 |
+| 前端 ABI 与部署映射生成 | [generate-frontend.mjs](../../../ca/swap/robinhood/scripts/generate-frontend.mjs)；先验证编译哈希，正常模式要求已完成且同源码的新版清单。`--abi-only` 只更新 ABI/revision，不修改地址；运行时禁止 ABI 与旧部署混用 |
+| 批量验证 CLI | [validate-robinhood-v4.mjs](../../../scripts/validate-robinhood-v4.mjs) |
+| Robinhood 地址、ABI、RPC 与模拟 | [robinhood-v4-validation.mjs](../../../scripts/lib/robinhood-v4-validation.mjs) |
+| 分层对照算法 | [robinhood-v4-layered-comparison.mjs](../../../scripts/lib/robinhood-v4-layered-comparison.mjs) |
+| 已验证种子模板与 Hook | [robinhood-v4-templates.json](../../../scripts/fixtures/robinhood-v4-templates.json) |
+| 本地回归 | [validate-robinhood-v4.test.mjs](../../../scripts/validate-robinhood-v4.test.mjs) |
+
+输入为代币地址 JSON 数组，输出目录使用尚不存在的 `.tmp` 子目录：
+
+```powershell
+pnpm run validate:robinhood:v4 --tokens-file .tmp/tokens.json --out .tmp/v4-check --compare-layered --keep-branches 1,2,3
+node --test scripts/validate-robinhood-v4.test.mjs
+```
+
+- 当前工具范围：chainId `4663`、原生 ETH 为端点、显式中间币、V4 至多两跳、`hookData=0x`；默认中间币 USDG、ETH 基准金额 `0.001`。这不是产品能力上限。
+- `--intermediates-file` 传入中间币地址数组；不传时仅用 USDG，空数组仅测直连。新增 NVDA `0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec` 后应同时保留 USDG，并单独核验确实经过 NVDA 的路线；中间币不自动成为收费币。
+- `--amount-eth`、`--quote-gas`、`--max-routes`、`--templates` 调整验证输入；`--discover-only` 仅发现池；`--discovery` 接收经校验的发现文件。
+- 显式提供仅含 PoolKey 的发现文件可验证无需外部索引或市价的路径；每次仍重新读取当前状态与报价，不复用历史金额。
+- 分层模式输出 `comparison.md` 及 JSON 证据。K 是实验输入；调用数和成功 Quoter 内部 Gas 之和不能替代新路径或数量预估合约的完整调用 Gas。
+- 使用公开 RPC，不加载环境文件或签名器。复用本入口，不与已有 `validate-robinhood-candidate.mjs` 的其他候选流程混用。
+- 卖出资金夹具通过 getter 校验余额/授权槽，支持常见顺序布局、升级式布局与 Solady；不识别布局属于模拟准备失败，不是协议不可交易。内置无限 Permit2 授权无需伪造存储槽，Permit2 对 Router 的授权仍单独核对。余额覆盖不证明真实持币/身份条件成立。
+
+## 验收方法
+
+核心合约部署前完成编译、本地测试与资金边界审查；经授权部署目标链后，针对实际地址进行 `eth_call`、`eth_estimateGas`、金额核对及前端本地验收，再开放前端交易。真实资产成交按用户另行授权执行。两个辅助合约待核心稳定后单独设计、实施和验收，不作为本轮核心部署前置条件。
+
+本轮真实协议验收仅含 Uniswap V2/V3/V4 及其混合路线，含税币与自定义 Hook。下表内盘项用于测试适配器验证共用接口；真实内盘、其他平台及跨平台组合随后续适配器验收，不要求本轮先实现它们。完整 EI/EO、资金隔离及退款检查不缩减。
+
+| 范围 | 必须验证 |
+| --- | --- |
+| 构建与部署依赖 | 独立入口可重复编译/测试；编译器、依赖、目标 EVM、代码大小与构造参数可核对。先部署主入口再部署绑定它的适配器，其他合约依构造关系部署；前端生成地址/ABI 与实际代码一致，不复用旧部署地址 |
+| 快照与候选 | 同 chainId、代码/ABI、区块、金额及身份；全部来源输入、V3 fee/V4 PoolKey、初始化/真实身份去重/连接。覆盖三跳的中间币→中间币连接、来源重复、不同 Manager 同 PoolId 不合并、部分读取失败；固定池不依赖模板命中 |
+| 原生转换 | ETH 输入接 WETH 的 V2/V3 池、V4 原生池接 WETH 池、末端解包、固定腿前后转换及纯转换。保留真实 PoolKey，转换写入计划且不计池交换跳数；未启用包装配置不虚构连接，零跳转换不得形成无限环路 |
+| 固定池与关联范围 | 覆盖自由选路、固定首池/末池/两端；V2/V3 地址、V4 PoolKey、来源及方向匹配；固定池不依赖模板命中。按最大跳数排除断连、超限和只能绕圈接入的旁支，同币对不同池不按费用排序删除；固定池计跳、零中间跳及同一直接池同时满足首末约束正确。报价保持约束，EI/EO 均不替换固定池；不另查手续费支路 |
+| 内盘固定腿（共用接口） | 本轮用测试适配器验证无独立池地址描述、买入固定末腿/卖出固定首腿、两端内盘募集币衔接及计跳；直接募集币交易允许普通候选为空，不重复检测内盘。市场身份不误去重，固定位置池/内盘不能同时存在；EI/EO 与固定刷新实际调用测试适配器，不能把这些结果当真实内盘上线证据 |
+| 分层选路 | 同范围完整报价作基准，比较前三筛选前后金额、失败及完整性；覆盖直连、不足三池、不同中间币、EO 反向和共享状态。对所有保留路线完整计量后再排名，不可借用基准赢家替代算法选路 |
+| 单主路线 | 普通与内盘入口均只返回一条主路线，不出现本金拆分比例；多跳/跨平台可用，主路线无收费币免收。内盘专用入口复用分层筛选，结果按含内盘、收费和最终交付的完整金额比较 |
+| 固定路线与缓存 | 按 [缓存路径与固定重报价](README.md#缓存路径与固定重报价) 验证固定数量先发布，再执行当前金额或周期触发的正常路径刷新。固定刷新保持池/方向/分段/交付，从本次快照重新计算共享状态；旧金额、Hook 临时状态及失效签名不能作为新报价。仅合约内部计算缓存要求同快照/金额/身份和等价前序状态，不套到前端路线缓存 |
+| 缓存恢复与隔离 | 覆盖后台路径报价失败但固定重报成功、临时 RPC 失败保留路线、明确失败/硬过期撤销可执行状态、计划预算/hash 更新不重复触发寻路、Hook 数据刷新、收费结构改变后重规划。固定腿约束不丢失；切链/方向/部署及迟到请求不串写，新旧 schema 隔离 |
+| 报价口径与计划复用 | 同快照、金额、计划与上下文下，路径最终报价和固定预估的净额、费用、段资金量及余款一致；路径结果可直接作为固定预估输入。覆盖计费前后排名反转、同额稳定排序、落选分支内存释放后最佳计划仍可复报/执行、失败分支不污染成功分支；金额刷新不改主路线或收费锚点，不擅自放宽用户限额 |
+| 四方法与错误 | 普通/内盘、一跳/多跳、双向 EI/EO；空段、数组错配、来源/方向错误、EO 内部反向编码、原始错误透传。新适配器兼容固定主入口 |
+| 整路线状态与报价 | 上层普通 CALL，外层 eth_call，候选间回滚隔离；固定池抽样对照同段多跳、混合协议、收费拆段的完整执行，保留实际数量差异用于修复。EI 对照实收，EO 要求净到账至少达标并核对输入/费用；整数取整造成多到账不记失败。真实 Router/Hook 身份不能用 context 地址代替，不以逐个 Hook 核验或组合禁用代替测试 |
+| 资金准备接口 | 逐协议验证原付款人→核定目标、主入口余额付款、预付/回调/拉取、实际税后入金、预算先占用及授权清理；`payActiveSegment` 拒绝非活动适配器、错误阶段、累计超额及跨段旧上下文，合法协议回调可结算且不开放交易重入。伪造目标/凭证不得越权动用授权 |
+| EO 预算与记账 | 数量预估生成各段目标/资金量/上限，执行层核对实支实退；覆盖未取满额度、税币、同币首尾和输出/退款同币。累计取款不超用户上限，退款不恢复扣款额度；V2 不将整笔上限预付池后期待退款。状态变化后按实际限额成功或原子回滚，主入口不以报价年龄拒绝执行或重复询价 |
+| 单次收费与豁免 | 首个收费币节点、主路线无收费币免收、按收费币最小单位向下取整为零免收、EO 按实际花费计费；再次经过收费币不重复收费。`A→USDG→ETH→B` 的 EO 仍在 USDG 收费，不能反向首次遇 ETH 就改收费点。ETH/WETH↔USDG 端点豁免、零费率免收；失败无扣费 |
+| 收费拆段与池身份 | 必要收费点结束前段回主入口，EI 净额衔接、EO 最小毛额反推；V4 按真实各段 unlock。路径/数量预估依据候选来源/池身份排除主路线重池，读取主入口完整费用配置；主入口不重复池判重，不把该选路规则当作对任意直接提交计划的链上保证 |
+| 段末交付与退款 | 最终段由适配器执行，协议支持时直接交公共 recipient，主入口测量其净到账而不接管转发；费用/转换需回主入口时按同一路径报价。直付不二次付款，退款不冒充输出，拒收退款整笔回滚 |
+| 余款与旧余额 | 预置主入口、适配器及 Router 余额，回收全部声明资产的本次输入/中间余款，原币退付款人；首段原生输入退 ETH、中间 WETH 退 WETH。不 sweep 旧余额；漏报、重复、未声明退款不得放行 |
+| 权限与开放适配器 | 付款人为入口调用者（含合约钱包），可另设收款人；覆盖越权取款、伪造金额、超预算、活动回调/重复付款及取款/收费/退款重入，不增加名单或第三方价格检查 |
+| 税币与转移限制 | 同快照对照协议调用和完整聚合调用，分清平台费；覆盖输入/中间/输出税、税变化、按地址/区块及发起者/全局限制。统计实际转移/交换而非外层调用数，消除聚合层多余中转，不能靠放宽限额通过 |
+| 协议专用支付 | V2 实际入金与税币 EO；V3 回调毛额/预算及多跳；V4 同 Router 报价、毛额 settle、全部 delta、Hook 身份/数据、部分成交拒绝及 Permit2。普通币成功不代替税币成功 |
+| 配置与失败 | 固定本笔收费快照，验证默认 80 bps、改为 100 bps、降低及置零和管理权限；费用耗尽可用额按金额错误失败，不额外设置业务费率上限。空或畸形返回、Gas 耗尽、转账和退款失败全部原子回滚。不设置暂停、主入口报价过期检查或旧适配器自动失效 |
+| 查询状态 | 候选 `hasRoute/discoveryComplete`、固定腿状态及路径 SUCCESS/NO_ROUTE/ALL_QUOTES_FAILED/INCOMPLETE 与实际原因一致；成功结果如实标注深度过滤和未完成评估。普通候选为空的内盘/转换不误报无路线，固定预估失败仍按原始错误回滚 |
+| 前端配置隔离 | 按 [独立配置与接入边界](frontend-config.md#独立配置与接入边界) 检查来源、模板、Hook 编码器、ABI 和部署映射；Robinhood 仅启用验收后的新来源，新调用失败不落入旧引擎。其他链注册、报价、target/spender、独立授权和提交行为保持原样；Native Wrap 仍走独立入口 |
+| 前端动态税升级 | 按 [动态税升级与旧合约兼容](README.md#动态税升级与旧合约兼容) 验证请求、结果类型、证据、自动保护、展示及缓存升级；本轮 Uniswap EI 调用真实 EI，EO 调用真实 EO，不转换为 EI 诊断，后续内盘遵循同一要求。核对新 ABI 返回值、账户/计划身份和方向缓存；诊断限额不进入最终交易，两方向均经最终真实参数预检。沿既有授权及提交生命周期执行，不新增重复模拟流程 |
+| EO 动态税 | 固定路线、净目标及费用口径比较报价需求与实际输入净支出（同块仅用于诊断控制变量）；覆盖输出达标但输入成本增加、零额外成本、已含费用不重计、部分取款/输入退款/中间币退款、同币首尾与原生输入。累计扣款、净支出及逐币退款分别核对；成本差异不能标成固定买卖税或因输出达标而归零。余额/授权不足、预算不足、Hook 回滚保留失败原因，不放宽预算或以 EI 成功代替 |
+| 动态税迁移兼容 | 同一前端版本覆盖新 Robinhood、未迁移 RouteFi 链及旧 BSC Unified；分别验证真实 EO、原 EI/EO 保护和 EO 转 EI 诊断。切链、切部署及方向后不串用证据，迟到结果不回写；新分支失败不进入旧分支。全 EVM 迁移后核对注册/引用再清理旧动态税代码，清理后新链回归通过，历史授权与交易跟踪仍可使用 |
+| 钱包展示 | Swap 各段/费用/退款共用交易哈希，单独授权另计；按 Robinhood 上实际钱包版本检查交易列表与代币明细、真实收付地址。多条转账明细不计为多笔 Swap，不以隐藏明细为由增加资金中转 |
+| 两个辅助合约（后续阶段） | 内盘/市价独立查询，来源/精度/美元换算正确，未知不当有效零；模拟真实新执行链，扣减结果含金额/方向/身份有效范围，不重复计税 |
+
+本轮验收必须经过候选→路径/固定预估→新主入口→Uniswap 适配器，覆盖直连、多跳、V2/V3/V4 混合、收费/免收路线及不同金额。EI/EO、买/卖分别验证，不因一方向失败跳过其他方向；身份/余额/授权覆盖须说明，不能覆盖池或 Hook 逻辑制造成功。后续平台在同一链路补充真实内盘及跨平台样例。
+
+测试参考根目录 `D:\items\UniversalTradingAdapter\packages\contracts\test\`：
+
+- BSC：`RouteFiBscSinglePlanV7.t.sol`、`RouteFiBscTaxUnboundedV4.t.sol` 的付款人/收款人、EO 限额、税币及授权；`testChildMarkedPlanMustUseTheSameRouterAsTheExecutionSegment` 的输入直付/来源绑定。
+- Robinhood：`RobinhoodV26ExecutionMode.t.sol`、`RobinhoodV26MinimumFee.t.sol`、`RobinhoodV26DynamicRouteDiscovery.t.sol` 的实际花费、舍入、退款及费用兑换，按新豁免/分段规则调整。
+
+报告记录快照、实际入口/池/分段、金额/费用/退款、失败及覆盖范围，区分完整枚举和预算截断；失败 Gas 不计零。旧测试和官方 Router 样本均不构成新合约验收证据。
+
+钱包展示参考：[MetaMask 内部交易说明](https://support.metamask.io/more-web3/learn/internal-transactions/)、[TokenPocket 交易记录规范](https://help.tokenpocket.pro/developer-en/network/add-chain/addchain-multifunction)。文档描述不能替代指定钱包版本与链的实际展示验收，当前尚未完成该项。
+## 结果分类
+
+| 结果 | 记录要求 |
+| --- | --- |
+| 未发现 | 标明来源、模板与中间币覆盖，不解释为全链无池 |
+| 读取/报价失败 | 保留方向、金额、PoolKey、hookData、原始错误；区分 RPC 与协议错误 |
+| 模式/数据不支持 | 明确缺少 EO、Hook 数据或调用上下文 |
+| 预算耗尽 | 标记未完成范围与受限路线，保留已成功结果 |
+| 执行失败 | 有报价但载荷调用或估算失败，不计为成功 |
+| 条件模拟成功 | 说明余额/授权覆盖，不解释为真实成交 |
+
+一次失败不永久拉黑池。修正后重测触发样本及受影响的共用逻辑，保留用户待验收证据。
+
+## 关键故障结论
+
+| 已观察情况 | 实现约束 |
+| --- | --- |
+| PONS、ROBINPEPE 完整组合或小批次报价超预算 | 两跳或固定批量不能保证 Gas 安全；总报价资源机制仍暂缓 |
+| 空回退提高预算后变为 `UnexpectedRevertBytes(NotEnoughLiquidity(poolId))` | 空回退不能直接判定 OOG；该错误表示本次数量未足额处理，不是池永久无效 |
+| 零活跃流动性的池出现成功报价 | 不按活跃 liquidity 硬删候选 |
+| 买卖赢家及直连/中转选择不同 | 按本次金额、方向和模式选路，不绑定唯一池 |
+| 外部索引漏收已有池 | 保留模板探测；维护时可用 Initialize 日志补齐，完整 PoolKey 优先只补其实际币对 |
+| Muse402 复用 SCROOGE Hook 成功 | 通用模板与编码可复用；仍需检查调用者和 hookData 条件 |
+| 历史状态被 RPC 裁剪 | 换快照后重新报价与估算，不能沿用旧报价 |
+| Initialize 历史日志查询超 RPC 范围 | 按单个 PoolId/币种 topic 分段扫描；任一查询失败不能标成完整发现 |
+| ATC 未发现可报价池 | 补齐实际 fee/tickSpacing 模板；配置见前端参数文档，不按高费率删除 |
+| STANDARD 数量报价成功，但结算报 `UnauthorizedPoolManagerTransfer` | 使用已验证的专用 Hook 固定首末池配置；无 Hook 池的 delta 不包含实际转账可行性，不能报作 Gas 耗尽 |
+| Router ABI 不匹配导致回退 | 匹配实际部署；已测 V4 多跳参数含 `minHopPriceX36[]`，保持对应编码回归 |
+| V4 多跳 EO 池序列反转后报 `PoolNotInitialized` | 公共路径和 Router PathKey 数组均保持正向，EO 每项中间币填该跳输入币；官方 Router 自行反向遍历。用不同 fee/tickSpacing/Hook 的两池验证，不能照搬 V3 字节路径反转 |
+| VOLT 标为普通 V2 样本，但实测买卖分别约 2% 扣减；moon 约 5% | 标签不能替代辅助模拟；按实际支付边界消费结果，税率仅代表该快照/金额/身份 |
+| V2 原生 EO 买入调用可成功但税后不足，卖出因 `UniswapV2: K` 回滚 | 税币使用净额反求及支持转账税支付；独立检查净目标、实际花费与剩余额度 |
+| TWO 卖出 EO 目标过大时，Router delta 只提供部分输出 | 报价必须校验 EO 足额；EI 同时检查实际消费输入，不能把部分成交当作完成 |
+| 同一 AI 代币的不同 Hook 池可用方向与容量不同 | 按 PoolKey、方向、模式和金额验证；普通池通过不代表其所有 Hook 池通过，不能按代币整体宣称四模式可用 |
+| AI 的 `approve(Permit2, 0/有限值)` 回滚，而无限值允许 | 按协议规范处理固化 Permit2 授权；不能照搬所有 ERC20 授权均可清零的假设，二级 Router 授权仍限额清理 |
+
+## 代表回归样本
+
+| 代币 | 地址 | 覆盖重点 |
+| --- | --- | --- |
+| PONS | `0x39dbed3a2bd333467115de45665cc57f813c4571` | 多候选、动态费率、USDG 中转、报价预算 |
+| SCROOGE | `0x4da3916d3ae6feece32ec8a2c4856d4abeb41bfd` | 零 fee、非零 Hook、EI/EO |
+| ROBINPEPE | `0xa241395adcdf456f6dc04d1bc02b18e6f4c4052c` | 多候选、失败路线与预算 |
+| ROO | `0x3458e003f6ed93df0f537b8acac6fbe08e41247f` | 无 Hook V4 |
+| AD | `0x63ffd4aa844f4befcee1b4606e467d1d209a926b` | 非常见 fee/tickSpacing |
+| Muse402 | `0xe32169e31a8e477dfd384d2ad179a8ab670324b7` | 共享 Hook、通用编码 |
+| FLYR | `0x7731fac6424cc91edc72ad52088d5b84ddfd3550` | 索引遗漏时的模板及日志发现 |
+| UNIPCS | `0x7df5daaf80e65dfcc7a1435d9b52bcf2b5753fbe` | USDG 中转、方向差异、非标准模板 |

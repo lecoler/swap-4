@@ -8,7 +8,8 @@
 | 体系 | 当前范围 | 文档地位 |
 | --- | --- | --- |
 | [Unified](unified/README.md) | BSC；当前使用 V26 部署及 V7 ABI 命名 | 当前接入体系；按版本与链承载各自差异 |
-| [RouteFi](routefi/README.md) | Base、Ethereum、Arbitrum、PGP、X Layer、Robinhood 的常规 Swap | 旧体系，仍在使用；未来可按用户确认逐链迁移 |
+| [RouteFi](routefi/README.md) | Base、Ethereum、Arbitrum、PGP、X Layer 的常规 Swap | 旧体系，仍在使用；Robinhood 旧配置仍有历史交易等兼容消费者 |
+| [新聚合 Swap](swap-aggregator/README.md) | Robinhood 普通 Swap：Uniswap V2/V3/V4 | 合约已部署；当前分支已启用并完成本地只读联调，生产前端尚未发布 |
 | [Solana](solana/README.md) | Solana | 独立钱包、SDK、报价和交易体系 |
 
 核对依据：[chain-engine.ts](../../src/ecosystems/evm/domains/unified/core/chain-engine.ts)、
@@ -18,6 +19,17 @@
 
 Native Wrap 是具体操作能力，沿各生态现有专用入口执行，不归属某个聚合引擎；
 [流动性](../liquidity/README.md) 是另一项功能，Swap 引擎迁移不自动意味着替换 V2/V3 Liquidity。
+
+## 新聚合 Swap
+
+[架构与接口](swap-aggregator/README.md) 固定 Robinhood 四个核心合约及 Uniswap V2/V3/V4 三适配器、完整 EI/EO。其他平台适配器及两个辅助合约待本轮稳定后实施，当前验证边界见 [验证约定](swap-aggregator/validation.md)。
+[内盘接入计划](swap-aggregator/launchpad-plan.md) 记录发行平台真实市场核验、两种曲线适配器、统一详情 ABI 及 BSC 流程复用；当前为计划和只读验证，未启用新内盘交易。
+[样本验证约定](swap-aggregator/validation.md) 定义候选、EI/EO 路径选择、固定路线数量预估及交易验证，辅助合约单列后续验收。
+[错误规范](swap-aggregator/errors.md) 是新主入口与适配器的错误签名、回退透传及前端分类事实源。
+[Uniswap 适配器规范](swap-aggregator/uniswap-adapters.md) 固定 V2/V3/V4 的部署划分、一跳/多跳段报价与执行和税币 EI/EO 实现要求。
+[动态税升级与旧合约兼容](swap-aggregator/README.md#动态税升级与旧合约兼容) 纳入同轮前端实施，按部署能力逐链启用；未迁移链保留旧行为，全 EVM 切换验收后统一清理动态税兼容代码。
+[前端参数准备](swap-aggregator/frontend-config.md) 定义独立配置目录、按链启用边界及本轮 Uniswap 来源、V3 fee、V4 模板/hookData；新地址和 ABI 由部署产物提供，不改未迁移链配置。
+旧合约入口集中在方案的“参考代码”，不继承其全部架构；实际地址由部署清单生成，主入口与旧 Executor 地址不同。
 
 ## 阅读与内容归属
 

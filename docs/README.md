@@ -6,6 +6,7 @@
 | 分类 | 内容与阅读入口 |
 | --- | --- |
 | 交易体系 | [trading/README.md](trading/README.md)：当前引擎分布、共用边界和体系归属 |
+| 新聚合 Swap | [当前架构与接口](trading/swap-aggregator/README.md)、[前端配置](trading/swap-aggregator/frontend-config.md)、[验证约定](trading/swap-aggregator/validation.md)：Robinhood 七合约已部署；新模式按币种选择内置模板或后端池目录，批量候选/报价边界见专项文档；生产前端未发布 |
 | Unified | [trading/unified](trading/unified/README.md)：当前 BSC 接入；未来其他链的 Unified 资料也归这里 |
 | RouteFi | [trading/routefi](trading/routefi/README.md)：旧交易体系，仍服务尚未迁移的 EVM 链 |
 | Solana | [trading/solana](trading/solana/README.md)：独立报价、钱包与交易流程 |

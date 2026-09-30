@@ -1,6 +1,6 @@
 # 当前项目上下文
 
-核对日期：2026-09-08。
+现有运行架构核对日期：2026-09-08；Robinhood 聚合 Swap 迭代核对日期：2026-09-30。
 这是仓库状态，不是线上实时监控。后续先以实际 Git 状态核对。
 
 ## 项目与引擎
@@ -34,7 +34,10 @@
 | --- | --- |
 | 生产站点 | 用户确认已上线；先前发布范围为 BSC、Base、Ethereum、Arbitrum、PGP、X Layer、Solana。本次整理未重新核验线上版本 |
 | 工作分支 | 从 Git 查询当前分支、变更与合并状态；合并 master 遵循用户明确授权 |
-| Robinhood | 仓库引擎映射仍为 RouteFi；项目 `.tmp` 中的外部 V26 交接不能作为已迁移证据 |
+| Robinhood | 当前分支普通 Swap 注册已切到新聚合来源，生产前端尚未发布。旧 RouteFi 配置保留历史授权/待确认交易及其他功能的兼容消费者，不作为新 Swap 失败回退 |
+| 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：四个核心合约与 Uniswap V2/V3/V4 三适配器已部署，公开清单位于 `ca/swap/robinhood/deployments/`。实际地址的 EI/EO、税币、Hook、多跳/混合收费与前端只读联调通过；新 ABI、缓存及真实 EO 动态税已接入本地代码。其他平台、两辅助合约及其他链延后，验证边界见 [验证约定](trading/swap-aggregator/validation.md) |
+
+Robinhood 当前公开清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v7.json`，候选价格快照合约已部署并启用，前端地址/ABI 已同步。新模式通过 schema 4 的 `tokens` 数组查询普通币的后端 V4 目录，常用/热门币使用通用及币对特殊模板；三协议统一前端准备身份、批量读取深度/价格，规则见 [前端配置](trading/swap-aggregator/frontend-config.md#后端目录与统一候选发现)。前端保持四跳，按金额预筛选并保留原路线名额，再批量精确报价；固定重报优先发布，金额变化及路径周期到期时后台刷新正常路径报价，已删除持续批量寻优功能；44 热门币只展示。生产前端未发布，当前联调范围与目录分页限制见 [验证约定](trading/swap-aggregator/validation.md)。
 
 新增工作以用户当前需求为准；旧计划、验收和错误记录不构成当前待办。
 删除旧文档不等于删除实现或兼容代码，后续改动仍以实际调用和测试确认。
