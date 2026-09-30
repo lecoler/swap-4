@@ -210,6 +210,9 @@ export default defineConfig(async ({ command, mode }) => {
     // Pure quote/state helpers are shared by the form and deferred runtimes.
     // Keep them in their existing helper chunk, without adding a request or cycle.
     '/src/ecosystems/evm/domains/quotes/quote-estimate.ts',
+    '/src/ecosystems/evm/domains/quotes/dynamic-slippage.ts',
+    '/src/ecosystems/evm/domains/quotes/slippage-policy.ts',
+    '/src/ecosystems/evm/domains/trading/tax-evidence.ts',
     '/src/ecosystems/evm/features/swap/page/swap-async-context.ts',
     '/src/ecosystems/evm/features/swap/tx/swap-action-model.ts',
     '/src/ecosystems/evm/features/swap/tx/swap-submit-attempt.ts',

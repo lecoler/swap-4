@@ -51,6 +51,7 @@ export async function runSwapRefreshRuntime(
   const applyQuoteRefreshResult = (result: QuoteResult, requestKey: string) => {
     if (
       control.isStopped()
+      || shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)
       || result.requestKey !== requestKey
       || !result.preview
       || !isCurrentQuoteContext(requestKey)

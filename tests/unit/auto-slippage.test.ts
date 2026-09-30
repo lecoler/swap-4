@@ -10,6 +10,17 @@ import {
 import { resolveAdditionalTokenTaxBps } from '../../src/ecosystems/evm/components/additional-token-tax';
 
 describe('auto slippage', () => {
+  it('uses EO additional input cost without relabeling it as output tax or adding legacy tax again', () => {
+    const accountOutput = { status: 'ready' as const, snapshot: { identity: 'aggregator-eo', inputCostBps: 250,
+      marketBufferBps: 100, accountAutoSlippageBps: 350 } };
+    const automatic = resolveEffectiveSlippage({ autoSlippageEnabled: true, manualSlippageBps: 50,
+      legacyAuto: { available: true, slippageBps: 900, evidence: { bps: 800, source: 'path-simulation' } }, accountOutput });
+    expect(automatic).toMatchObject({ slippageBps: 350, source: 'account-simulation', accountSimulationVerified: true });
+    expect(automatic.evidence).toBeUndefined();
+    expect(resolveEffectiveSlippage({ autoSlippageEnabled: false, manualSlippageBps: 50,
+      legacyAuto: { available: false, slippageBps: 500 }, accountOutput })).toMatchObject({ slippageBps: 50, source: 'manual' });
+  });
+
   it('uses current-direction Handler buy tax plus 1%', () => {
     expect(
       resolveAutoSlippageBps({

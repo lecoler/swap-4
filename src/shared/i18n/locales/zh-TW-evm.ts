@@ -23,6 +23,8 @@ export const zhTWEvm: LocaleMessages = {
   "Honeypot": "Honeypot",
   "Tax": "稅率",
   "Total tax": "總稅率",
+  "Additional input cost": "額外輸入成本",
+  "The required input exceeds the maximum payment.": "所需輸入超過最大支付金額。",
   "Total tax info": "總稅率說明",
   "Tax required for this path trade": "此路徑交易所需稅率",
   "Basic path tax info": "基礎交易稅說明",

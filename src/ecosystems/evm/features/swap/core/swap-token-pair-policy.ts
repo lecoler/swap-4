@@ -4,6 +4,7 @@ import { isRouteFiOnchainEnabled } from '../../../domains/routefi/onchain/fee-mo
 import { isCommonToken, resolveDefaultTokenPair } from '../../../domains/tokens/common-tokens';
 import { isBscUnifiedHotToken } from '../../../domains/unified/chains/bsc/hot-tokens';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { isAggregatorChain } from '../../../domains/swap-aggregator/chain-support';
 import {
   applyTokenPairSelection,
   type TokenPairSelection,
@@ -79,6 +80,7 @@ function hasAllowedAnchor(
 }
 
 function shouldEnforceTokenPairAnchor(chainId: number): boolean {
+  if (isAggregatorChain(chainId)) return false;
   const standardOnchainSwapEnabled = isUnifiedSwapRuntime(chainId) || isRouteFiOnchainEnabled(chainId);
   return standardOnchainSwapEnabled
     && (chainId !== 56 || BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED);

@@ -65,7 +65,8 @@ export function classifyProjectLocalStorageKey(key: string): ProjectLocalStorage
     || matchEvmAccountKey(key, EVM_LOCAL_STORAGE_PREFIXES.pendingApprovalRevocations)
     || matchEvmAccountKey(key, EVM_LOCAL_STORAGE_PREFIXES.swapApprovalSubmission)
     || matchEvmAccountKey(key, EVM_LOCAL_STORAGE_PREFIXES.routefiSubmission)
-    || matchEvmAccountKey(key, EVM_LOCAL_STORAGE_PREFIXES.unifiedSubmission)) {
+    || matchEvmAccountKey(key, EVM_LOCAL_STORAGE_PREFIXES.unifiedSubmission)
+    || matchEvmAccountKey(key, EVM_LOCAL_STORAGE_PREFIXES.aggregatorSubmission)) {
     return { retention: 'protected' };
   }
 

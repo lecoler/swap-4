@@ -8,7 +8,7 @@ import {
 import type { QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/trading/types';
 import { getCommonTokens } from '../../../domains/tokens/common-tokens';
-import { getBscUnifiedHotTokens } from '../../../domains/unified/chains/bsc/hot-tokens';
+import { getHotTokens } from '../../../domains/tokens/hot-tokens';
 import { buildKnownHandlerPoolKinds } from './swap-tax-token-helpers';
 
 const priceClient = new HandlerTokenPriceClient();
@@ -25,7 +25,7 @@ export async function resolveConfirmedTradeExecutionPrice(input: {
 }): Promise<TradeExecutionPrice | undefined> {
   const referenceTokenAddresses = [...new Set([
     ...getCommonTokens(input.chainId),
-    ...getBscUnifiedHotTokens(input.chainId),
+    ...getHotTokens(input.chainId),
   ].map((token) => token.address.toLowerCase()).concat(
     (input.additionalReferenceTokenAddresses ?? []).map((address) => address.toLowerCase()),
   ))];

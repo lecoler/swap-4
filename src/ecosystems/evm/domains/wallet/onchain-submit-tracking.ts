@@ -3,13 +3,14 @@ import type { TxPayload } from '../trading/types';
 import {
   routefiSubmissionKey,
   unifiedSubmissionKey,
+  aggregatorSubmissionKey,
 } from '../../../../shared/storage/local-storage-evm-keys';
 import { writeLocalStorageValue } from '../../../../shared/storage/local-storage-cache-recovery';
 
 const MAX_PENDING_SUBMISSIONS = 20;
 const PENDING_SUBMISSION_TTL_MS = 24 * 60 * 60 * 1000;
 
-export type OnchainSubmissionNamespace = 'routefi' | 'unified';
+export type OnchainSubmissionNamespace = 'routefi' | 'unified' | 'swap-aggregator';
 
 export type PendingOnchainSubmission =
   | {
@@ -94,7 +95,7 @@ export function pendingOnchainSubmissionKey(
   chainId: number,
   wallet: string,
 ): string {
-  return namespace === 'unified'
+  return namespace === 'swap-aggregator' ? aggregatorSubmissionKey(chainId, wallet) : namespace === 'unified'
     ? unifiedSubmissionKey(chainId, wallet)
     : routefiSubmissionKey(chainId, wallet);
 }

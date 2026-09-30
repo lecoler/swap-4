@@ -1,6 +1,7 @@
 import { useRef } from 'preact/hooks';
 import {
   dynamicSlippageSnapshot,
+  validInputCostBps,
   type DynamicSlippageResolutionView,
   type DynamicSlippageSnapshotView,
 } from '../../../domains/quotes/dynamic-slippage';
@@ -42,11 +43,13 @@ export function useSwapTaxCache(input: {
     return { account: input.account, base };
   }
   const snapshot = dynamicSlippageSnapshot(input.account);
-  if (snapshot && validTaxBps(snapshot.dynamicDeductionBps) && (!input.frozen || !cache.account)) {
+  const validCost = validInputCostBps(snapshot?.inputCostBps);
+  if (snapshot && (validTaxBps(snapshot.dynamicDeductionBps) || validCost) && (!input.frozen || !cache.account)) {
     // 显式投影，绝不把引擎快照中的旧 amountOut、plan 或 calldata 带进缓存。
     cache.account = {
       identity: snapshot.identity,
       dynamicDeductionBps: snapshot.dynamicDeductionBps,
+      ...(validCost ? { inputCostBps: snapshot.inputCostBps } : {}),
       ...(snapshot.taxBasis ? { taxBasis: snapshot.taxBasis } : {}),
       marketBufferBps: snapshot.marketBufferBps,
       accountAutoSlippageBps: snapshot.accountAutoSlippageBps,

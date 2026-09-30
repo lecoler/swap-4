@@ -23,6 +23,7 @@ export const NATIVE_MAX_GAS_LIMIT_BY_MODE: Readonly<Record<SwapMode, bigint>> = 
   flap: 600_000n,
   cheese: 900_000n,
   unified: 2_500_000n,
+  'swap-aggregator': 2_500_000n,
   routefi: 2_500_000n,
 };
 
@@ -30,8 +31,8 @@ const observedGasLimits = new Map<string, bigint>();
 
 function routeHash(result: QuoteResult | undefined): string {
   if (!isOnchainTradeQuote(result) || !result.raw || typeof result.raw !== 'object') return 'unknown';
-  const raw = result.raw as { quote?: { route?: { routeHash?: unknown } } };
-  const value = raw.quote?.route?.routeHash;
+  const raw = result.raw as { routeHash?: unknown; quote?: { route?: { routeHash?: unknown } } };
+  const value = raw.routeHash ?? raw.quote?.route?.routeHash;
   return typeof value === 'string' && value.startsWith('0x') ? value.toLowerCase() : 'unknown';
 }
 

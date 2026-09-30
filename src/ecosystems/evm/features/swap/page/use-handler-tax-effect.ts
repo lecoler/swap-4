@@ -146,7 +146,7 @@ export function useHandlerTaxEffect(input: UseHandlerTaxEffectInput): void {
     const unifiedV7 = isUnifiedV7RawQuote(currentRawQuote);
     const supportedSwapMode = isStandardOnchainSwapMode(current.activeSwapMode)
       || ((unifiedRuntime || unifiedV7) && isUnifiedOnchainSwapMode(current.activeSwapMode));
-    if (!supportedSwapMode || !current.tokenIn || !current.tokenOut) {
+    if (!supportedSwapMode || current.activeSwapMode === 'swap-aggregator' || !current.tokenIn || !current.tokenOut) {
       clearHandlerTaxState(current);
       return undefined;
     }

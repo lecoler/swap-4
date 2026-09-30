@@ -1,0 +1,115 @@
+import { describe, expect, it, vi } from 'vitest';
+import { decodeAbiParameters, decodeFunctionData, encodeFunctionResult, parseAbiParameters, type Address, type Hex } from 'viem';
+import { AggregatorClient, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { enumerateCompleteRoutes } from '../../src/ecosystems/evm/domains/swap-aggregator/route-enumeration';
+import { poolIdentity } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { PATH_QUOTER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PathQuoter';
+import { ROBINHOOD_AGGREGATOR_SOURCES as SOURCES } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
+import type { AggregatorDeployment, CandidateSelection, Pool, SearchRequest, RouteQuote, RoutesResult } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+
+const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
+const zero = a(0), hash = `0x${'1'.repeat(64)}` as Hex;
+const context = { recipient: a(90), finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 };
+const deployment: AggregatorDeployment = { chainId: 4663, revision: 'route-test', contracts: {
+  SwapExecutor: a(91), CandidatePools: a(92), FixedRouteQuoter: a(93), PathQuoter: a(94),
+  UniswapV2Adapter: a(95), UniswapV3Adapter: a(96), UniswapV4Adapter: a(97),
+} };
+const pool = (x: number, y: number, id: number): Pool => ({ protocol: 0, pool: a(id), source: SOURCES.v2Sources[0].factory, reader: zero, sourceIndex: 0n,
+  key: { currency0: a(x), currency1: a(y), fee: 0, tickSpacing: 0, hooks: zero } });
+function request(pools: Pool[], start = 1, end = 5, hops = 4): SearchRequest {
+  return { candidates: { tokenIn: a(start), tokenOut: a(end), wrappedNative: zero, maxHops: BigInt(hops),
+    pools, depths: pools.map(() => 100n), depthStates: pools.map(() => 1), first: EMPTY_BOUNDARY, last: EMPTY_BOUNDARY,
+    currencies: [...new Set(pools.flatMap((p) => [p.key.currency0, p.key.currency1]))], hasRoute: true, discoveryComplete: true, liquidityFiltered: false, failures: [] },
+  bindings: pools.map(() => ({ adapter: deployment.contracts.UniswapV2Adapter, forwardHookData: '0x', reverseHookData: '0x', forwardContext: '0x', reverseContext: '0x' })),
+  largestPoolIds: pools.map(poolIdentity), depthFiltered: false, amount: 1000n, context };
+}
+const signature = (route: ReturnType<typeof enumerateCompleteRoutes>[number]) => [route[0].tokenIn, ...route.map((leg) => leg.tokenOut)].map((s) => s.toLowerCase()).join(':');
+
+describe('complete route enumeration and batch pricing', () => {
+  it('matches an independent exhaustive four-hop graph oracle, including free native conversion', () => {
+    const coins = [0, 1, 2, 3, 4, 5];
+    const pairs = [[0, 2], [1, 2], [1, 3], [2, 3], [2, 4], [3, 4], [3, 5], [4, 5]];
+    const pools = pairs.map(([x, y], i) => pool(x, y, 100 + i));
+    for (const maximum of [1, 2, 3, 4]) for (const wrap of [false, true]) {
+      const r = request(pools, 0, 5, maximum); r.candidates = { ...r.candidates, wrappedNative: wrap ? a(1) : zero };
+      const expected: string[] = [];
+      const visit = (nodes: number[], hops: number) => {
+        const last = nodes[nodes.length - 1];
+        if (last === 5) { expected.push(nodes.map(a).join(':')); return; }
+        for (const next of coins) if (!nodes.includes(next)) {
+          if (wrap && [last, next].every((v) => v === 0 || v === 1)) visit([...nodes, next], hops);
+          if (hops < maximum && pairs.some(([x, y]) => (x === last && y === next) || (y === last && x === next))) visit([...nodes, next], hops + 1);
+        }
+      };
+      visit([0], 0);
+      expect(enumerateCompleteRoutes(r).map(signature).sort()).toEqual(expected.sort());
+    }
+  });
+  it('keeps both endpoint pool choices while requiring the largest actual interior pool', () => {
+    const pools = [pool(1, 2, 101), pool(1, 2, 102), pool(2, 3, 103), pool(2, 3, 104), pool(3, 4, 105), pool(3, 4, 106)];
+    const r = { ...request(pools, 1, 4), largestPoolIds: [pools[0], pools[2], pools[4]].map(poolIdentity) };
+    const routes = enumerateCompleteRoutes(r);
+    expect(routes).toHaveLength(4);
+    for (const route of routes) expect(decodeAbiParameters(parseAbiParameters('address'), route[1].data)[0].toLowerCase()).toBe(a(103));
+    expect(enumerateCompleteRoutes({ ...r, candidates: { ...r.candidates, last: { ...EMPTY_BOUNDARY, enabled: true, tokenIn: a(3), tokenOut: a(4), pool: pools[5] } } })).toHaveLength(2);
+  });
+  it('supports fixed internal legs, wrapper boundaries and one leg satisfying both endpoints', () => {
+    const r = request([pool(1, 2, 101)], 0, 5, 2);
+    const last = { ...EMPTY_BOUNDARY, enabled: true, internalMarket: true, tokenIn: a(2), tokenOut: a(5), adapter: a(99), data: '0x1234' as Hex };
+    const found = enumerateCompleteRoutes({ ...r, candidates: { ...r.candidates, wrappedNative: a(1), last } });
+    expect(found).toHaveLength(1); expect(found[0]).toHaveLength(3); expect(found[0][2]).toMatchObject({ protocol: 3, adapter: a(99), data: '0x1234' });
+    const direct = request([pool(1, 5, 102)], 1, 5, 1);
+    const boundary = { ...EMPTY_BOUNDARY, enabled: true, tokenIn: a(1), tokenOut: a(5), pool: direct.candidates.pools[0] };
+    expect(enumerateCompleteRoutes({ ...direct, candidates: { ...direct.candidates, first: boundary, last: boundary } })).toHaveLength(1);
+    expect(enumerateCompleteRoutes({ ...r, candidates: { ...r.candidates, tokenOut: r.candidates.tokenIn } })).toEqual([]);
+  });
+  it('encodes forward and reverse V4 Hook data and transfer contexts independently', () => {
+    const p: Pool = { ...pool(1, 5, 0), protocol: 2, key: { ...pool(1, 5, 0).key, fee: 0x800000, tickSpacing: 8, hooks: a(99) } };
+    const r = request([p]); r.bindings = [{ ...r.bindings[0], forwardHookData: '0x1234', reverseHookData: '0x5678', forwardContext: '0xab', reverseContext: '0xcd' }];
+    for (const reverse of [false, true]) {
+      const leg = enumerateCompleteRoutes({ ...r, candidates: { ...r.candidates, tokenIn: reverse ? a(5) : a(1), tokenOut: reverse ? a(1) : a(5) } })[0][0];
+      const [hop] = decodeAbiParameters(parseAbiParameters('((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,bytes hookData)'), leg.data);
+      expect(hop.hookData).toBe(reverse ? '0x5678' : '0x1234'); expect(leg.context).toBe(reverse ? '0xcd' : '0xab');
+    }
+  });
+  function batchFixture() {
+    const r = request(Array.from({ length: 10 }, (_, i) => pool(1, 5, 100 + i)));
+    const selection: CandidateSelection = { candidates: r.candidates, largestPoolIds: r.largestPoolIds, depthFiltered: false };
+    const quote: RouteQuote = { amountIn: 1000n, amountOut: 100n, feeAmount: 0n, feeToken: zero, plan: { feeNode: 0n, segments: [] } };
+    let retry = false;
+    const calls: { pools: Address[]; gas: bigint; functionName: string }[] = [];
+    const call = vi.fn(async ({ data }: { data: Hex }) => {
+      const decoded = decodeFunctionData({ abi: PATH_QUOTER_ABI, data });
+      if (decoded.functionName !== 'quoteRoutesExactInput' && decoded.functionName !== 'quoteRoutesExactOutput') throw Error('Legacy DFS RPC must not run');
+      const [payload, feeHash, routeGas] = decoded.args;
+      const ids = payload.routes.map((route) => decodeAbiParameters(parseAbiParameters('address'), route[0].data)[0]);
+      calls.push({ pools: ids, gas: routeGas, functionName: decoded.functionName });
+      expect(feeHash).toBe(calls.length === 1 ? `0x${'0'.repeat(64)}` : hash);
+      const evaluated = retry && calls.length === 1 ? 2 : ids.length;
+      const best = BigInt(ids[evaluated - 1]);
+      const result: RoutesResult = { result: { status: 0, quote: { ...quote, amountIn: 2000n - best, amountOut: best },
+        prunedByK: false, liquidityFiltered: false, depthFiltered: false, evaluationComplete: evaluated === ids.length, failures: [] },
+      evaluated: BigInt(evaluated), done: evaluated === ids.length, retryRequired: evaluated !== ids.length, gasUsed: 500_000n, feeConfigHash: hash };
+      return { data: encodeFunctionResult({ abi: PATH_QUOTER_ABI, functionName: decoded.functionName, result }) };
+    });
+    const client = new AggregatorClient(deployment, { call } as unknown as AggregatorRpc);
+    return { client, calls, selection, call, setRetry: () => { retry = true; } };
+  }
+  it.each([false, true])('quotes ten routes in two RPC batches and keeps the overall winner (EO=%s)', async (eo) => {
+    const f = batchFixture(); const result = await f.client.search(f.selection, 1000n, eo, { context });
+    expect(f.calls.map((c) => c.pools.length)).toEqual([8, 2]);
+    expect(result).toMatchObject({ status: 0, evaluationComplete: true, quote: { amountIn: 1891n, amountOut: 109n } });
+  });
+  it('retries from the first unprocessed route with a higher budget and never skips it', async () => {
+    const f = batchFixture(); f.setRetry();
+    const result = await f.client.search(f.selection, 1000n, false, { context });
+    expect(f.calls.map((c) => [c.pools.length, c.gas])).toEqual([[8, 4_000_000n], [5, 8_000_000n], [3, 8_000_000n]]);
+    expect(f.calls[1].pools[0].toLowerCase()).toBe(a(102)); expect(result.evaluationComplete).toBe(true);
+  });
+  it('stops new batch requests when the user changes the quote', async () => {
+    const f = batchFixture();
+    await expect(f.client.search(f.selection, 1000n, false, { context }, () => f.calls.length === 0)).rejects.toMatchObject({ name: 'AbortError' });
+    expect(f.call).toHaveBeenCalledTimes(1);
+  });
+});

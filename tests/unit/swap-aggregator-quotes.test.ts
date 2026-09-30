@@ -1,0 +1,447 @@
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeFunctionResult, getAddress, keccak256, parseAbiParameters, type Address } from 'viem';
+import { selectAggregatorCandidates } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/candidate-selection';
+import { AggregatorClient, planStructure, stableHash, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { AggregatorQuoteSource, aggregatorRouteKey, aggregatorSwapRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
+import { clearAggregatorRouteMemoryForTests } from '../../src/ecosystems/evm/domains/swap-aggregator/route-cache';
+import { EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/SwapExecutor';
+import type { AggregatorDeployment, Candidates, RawAggregatorQuote, RouteQuote, SearchResult } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { analyzeAggregatorSimulation, measureAggregatorTax } from '../../src/ecosystems/evm/domains/swap-aggregator/dynamic-tax';
+import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
+import { previewInput, previewOutput } from '../../src/ecosystems/evm/features/swap/page/swap-display-helpers';
+import { applyTransferObservations, clearTransferObservationsForTests, observeTransferMismatch, TRANSFER_OBSERVATION_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/transfer-observations';
+import { getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../src/ecosystems/evm/config/quote-lifetime';
+import { V4PoolDirectory } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
+
+const address = (n: number) => getAddress(`0x${n.toString(16).padStart(40, '0')}` as Address);
+const deployment: AggregatorDeployment = { chainId: 4663, revision: 'test-1', contracts: {
+  SwapExecutor: address(1), CandidatePools: address(2), FixedRouteQuoter: address(3), PathQuoter: address(4),
+  UniswapV2Adapter: address(5), UniswapV3Adapter: address(6), UniswapV4Adapter: address(7),
+} };
+const context: QuoteRequestContext = { chainId: 4663, account: address(8),
+  inputToken: { chainId: 4663, address: address(0), decimals: 18, symbol: 'ETH' },
+  outputToken: { chainId: 4663, address: address(9), decimals: 18, symbol: 'A' },
+  payAmount: '1', receiveAmount: '', quoteSide: 'exactIn', slippageBps: 100, feeMode: 'FROM_INPUT' };
+const quote: RouteQuote = { amountIn: 10n ** 18n, amountOut: 2n * 10n ** 18n, feeToken: address(10), feeAmount: 8n * 10n ** 15n,
+  plan: { feeNode: 0n, segments: [{ amountInMax: 10n ** 18n, fundingAmount: 10n ** 18n, amountOut: 2n * 10n ** 18n,
+    segment: { adapter: deployment.contracts.UniswapV4Adapter, params: { tokens: [address(0), address(9)], hopData: ['0x1234'], context: '0x', recipient: address(8) } } }] } };
+const emptyCandidates = { pools: [], depths: [], depthStates: [], first: { enabled: false }, last: { enabled: false } } as unknown as Candidates;
+const result: SearchResult = { quote, status: 0, failures: [], evaluationComplete: true, prunedByK: false, liquidityFiltered: true, depthFiltered: true };
+function fixture() {
+  const expandCandidates = vi.fn().mockResolvedValue(undefined);
+  const client = { discover: vi.fn().mockResolvedValue(emptyCandidates),
+    search: vi.fn(async (_selection: unknown, amount: bigint, eo: boolean, ..._rest: unknown[]) => ({ ...result,
+      quote: { ...quote, amountIn: eo ? amount / 2n : amount, amountOut: eo ? amount : amount * 2n } })),
+    searchBatch: vi.fn(), requote: vi.fn(async (_plan: unknown, amount: bigint, eo: boolean, ..._rest: unknown[]) =>
+      ({ ...quote, amountIn: eo ? amount / 2n : amount, amountOut: eo ? amount : amount * 2n })) };
+  const source = new AggregatorQuoteSource({ expandCandidates, selectCandidates: selectAggregatorCandidates, deployment: () => deployment, client: () => client as unknown as AggregatorClient });
+  return { client, source, expandCandidates };
+}
+beforeEach(() => { clearAggregatorRouteMemoryForTests(); clearTransferObservationsForTests(); });
+describe('aggregator ordinary background path refresh', () => {
+  it.each([false, true])('publishes current amounts while a new %s path quote is pending, without top-three continuation', async (eo) => {
+    const { source, client } = fixture();
+    const firstContext = { ...context, quoteSide: eo ? 'exactOut' as const : 'exactIn' as const, receiveAmount: '2' };
+    await source.quote(firstContext, { requestKey: 'first' });
+    let finish!: (value: SearchResult) => void;
+    client.search.mockImplementationOnce(() => new Promise<SearchResult>((resolve) => { finish = resolve; }));
+    const progress = vi.fn();
+    const pending = source.quote({ ...firstContext, payAmount: '2', receiveAmount: '4' }, { requestKey: 'amount', onProgress: progress });
+    await vi.waitFor(() => expect(client.search).toHaveBeenCalledTimes(2));
+    expect(progress).toHaveBeenCalledWith(expect.objectContaining({ requestKey: 'amount', inputAmount: (2n * 10n ** 18n).toString(), outputAmount: (4n * 10n ** 18n).toString() }));
+    expect(client.searchBatch).not.toHaveBeenCalled();
+    finish({ ...result, quote: { ...quote, amountIn: 2n * 10n ** 18n, amountOut: 4n * 10n ** 18n } });
+    const final = await pending;
+    expect(final.requestKey).toBe('amount');
+    await source.quote({ ...firstContext, payAmount: '2', receiveAmount: '4' }, { requestKey: 'same-amount' });
+    expect(client.search).toHaveBeenCalledTimes(2);
+  });
+  it('refreshes the path on the shared interval while keeping normal quantity refreshes separate', async () => {
+    const { source, client } = fixture();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    try {
+      await source.quote(context, { requestKey: 'first' });
+      now.mockReturnValue(1_800_000_000_000 + SWAP_REFRESH_POLICY.routeRediscoveryMs - 1);
+      await source.quote(context, { requestKey: 'quantity-only' });
+      expect(client.search).toHaveBeenCalledTimes(1);
+      now.mockReturnValue(1_800_000_000_000 + SWAP_REFRESH_POLICY.routeRediscoveryMs);
+      await source.quote(context, { requestKey: 'path-due' });
+      expect(client.search).toHaveBeenCalledTimes(2); expect(client.requote).toHaveBeenCalledTimes(2);
+      await source.quote(context, { requestKey: 'no-repeat' });
+      expect(client.search).toHaveBeenCalledTimes(2);
+    } finally { now.mockRestore(); }
+  });
+  it('retains a usable current-amount quote on background failure and throttles same-amount retries', async () => {
+    const { source, client, expandCandidates } = fixture();
+    await source.quote(context, { requestKey: 'first' });
+    client.search.mockRejectedValueOnce(Error('RPC unavailable'));
+    const request = { ...context, payAmount: '2' };
+    expect((await source.quote(request, { requestKey: 'failed-enhancement' })).inputAmount).toBe((2n * 10n ** 18n).toString());
+    await source.quote(request, { requestKey: 'quantity-only' });
+    expect(client.search).toHaveBeenCalledTimes(2); expect(expandCandidates).not.toHaveBeenCalled();
+  });
+  it.each([false, true])('compares refreshed routes before replacing the cached %s winner', async (eo) => {
+    const { source, client } = fixture();
+    const initial = { ...context, quoteSide: eo ? 'exactOut' as const : 'exactIn' as const, receiveAmount: '2' };
+    await source.quote(initial, { requestKey: 'first' });
+    const original = { ...quote, amountIn: 2n * 10n ** 18n, amountOut: 4n * 10n ** 18n };
+    const alternate = { ...original, plan: { ...quote.plan, segments: quote.plan.segments.map((s) => ({ ...s,
+      segment: { ...s.segment, params: { ...s.segment.params, hopData: ['0x5678'] as const } } })) } };
+    client.search.mockResolvedValue({ ...result, quote: alternate });
+    const worse = { ...alternate, ...(eo ? { amountIn: original.amountIn + 1n } : { amountOut: original.amountOut - 1n }) };
+    client.requote.mockImplementation(async (plan) => stableHash(plan) === stableHash(alternate.plan) ? worse : original);
+    const request = { ...initial, payAmount: '2', receiveAmount: '4' };
+    const kept = await source.quote(request, { requestKey: 'worse' });
+    expect((kept.raw as RawAggregatorQuote).quote).toEqual(original);
+    const better = { ...alternate, ...(eo ? { amountIn: original.amountIn - 1n } : { amountOut: original.amountOut + 1n }) };
+    client.requote.mockImplementation(async (plan) => stableHash(plan) === stableHash(alternate.plan) ? better : original);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + SWAP_REFRESH_POLICY.routeRediscoveryMs + 1);
+    try {
+      const replaced = await source.quote(request, { requestKey: 'better' });
+      expect((replaced.raw as RawAggregatorQuote).quote).toEqual(better);
+    } finally { now.mockRestore(); }
+  });
+  it('rejects late path results after amount changes and does not let them overwrite the cache', async () => {
+    const { source, client } = fixture(); await source.quote(context, { requestKey: 'first' });
+    let finish!: (value: SearchResult) => void;
+    client.search.mockImplementationOnce(() => new Promise<SearchResult>((resolve) => { finish = resolve; }));
+    const progress = vi.fn();
+    const old = source.quote({ ...context, payAmount: '2' }, { requestKey: 'old', onProgress: progress });
+    const rejected = expect(old).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(client.search).toHaveBeenCalledTimes(2));
+    const count = progress.mock.calls.length;
+    await source.quote({ ...context, payAmount: '3' }, { requestKey: 'new' });
+    finish(result); await rejected;
+    expect(progress).toHaveBeenCalledTimes(count);
+    const final = await source.quote({ ...context, payAmount: '3' }, { requestKey: 'cached-new' });
+    expect(final.inputAmount).toBe((3n * 10n ** 18n).toString()); expect(client.search).toHaveBeenCalledTimes(3);
+  });
+  it('publishes corrected transfer contexts before changing routes in a later refresh', async () => {
+    const { source, client } = fixture(); await source.quote(context, { requestKey: 'first' });
+    const corrected = { ...quote, plan: { ...quote.plan, segments: quote.plan.segments.map((s) => ({ ...s,
+      segment: { ...s.segment, params: { ...s.segment.params, context: '0x1234' as const } } })) } };
+    client.requote.mockResolvedValue(corrected);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + SWAP_REFRESH_POLICY.routeRediscoveryMs + 1);
+    try {
+      expect((await source.quote(context, { requestKey: 'corrected' })).raw).toMatchObject({ quote: corrected });
+      expect(client.search).toHaveBeenCalledTimes(1);
+      await source.quote(context, { requestKey: 'next-tick' });
+      expect(client.search).toHaveBeenCalledTimes(2);
+    } finally { now.mockRestore(); }
+  });
+});
+
+describe('aggregator quote and simulation contracts', () => {
+  it.each(['exactIn', 'exactOut'] as const)('does not expand directories after a successful %s quote or cached refresh', async (quoteSide) => {
+    const { source, client, expandCandidates } = fixture();
+    const request = { ...context, quoteSide, receiveAmount: '2' };
+    await source.quote(request, { requestKey: 'first' });
+    await source.quote(request, { requestKey: 'refresh' });
+    expect(client.discover).toHaveBeenCalledTimes(1);
+    expect(client.search).toHaveBeenCalledTimes(1);
+    expect(client.requote).toHaveBeenCalledTimes(1);
+    expect(expandCandidates).not.toHaveBeenCalled();
+    expect(client.searchBatch).not.toHaveBeenCalled();
+  });
+  it.each([1, 2])('expands once only after completed search status %i, then quotes and caches the expanded route', async (status) => {
+    const { source, client, expandCandidates } = fixture();
+    const expanded = { ...emptyCandidates, discoveryComplete: true };
+    client.search.mockResolvedValueOnce({ ...result, status });
+    expandCandidates.mockResolvedValue(expanded);
+    const eo = status === 2;
+    const request = { ...context, quoteSide: eo ? 'exactOut' as const : 'exactIn' as const, receiveAmount: '2' };
+    const found = await source.quote(request, { requestKey: 'fallback' });
+    expect(found.outputAmount).toBe(quote.amountOut.toString());
+    expect(expandCandidates).toHaveBeenCalledTimes(1);
+    expect(client.search).toHaveBeenCalledTimes(2);
+    expect(client.search.mock.invocationCallOrder[0]).toBeLessThan(expandCandidates.mock.invocationCallOrder[0]);
+    expect(expandCandidates.mock.invocationCallOrder[0]).toBeLessThan(client.search.mock.invocationCallOrder[1]);
+    expect(client.search.mock.calls[1]).toEqual([expect.objectContaining({ candidates: expanded }),
+      eo ? 2n * 10n ** 18n : 10n ** 18n, eo, expect.anything(), expect.any(Function)]);
+    await source.quote(request, { requestKey: 'cached' });
+    expect(expandCandidates).toHaveBeenCalledTimes(1);
+    expect(client.search).toHaveBeenCalledTimes(2);
+    expect(client.requote).toHaveBeenCalledTimes(1);
+  });
+  it('does not loop expansion or start background search when both rounds have no quote', async () => {
+    const { source, client, expandCandidates } = fixture();
+    client.search.mockResolvedValue({ ...result, status: 2 });
+    expandCandidates.mockResolvedValue(emptyCandidates);
+    await expect(source.quote(context, { requestKey: 'none' })).rejects.toThrow('NO_ROUTE');
+    expect(expandCandidates).toHaveBeenCalledTimes(1);
+    expect(client.search).toHaveBeenCalledTimes(2);
+    expect(client.searchBatch).not.toHaveBeenCalled();
+  });
+  it.each(['rpc', 'oog', 'incomplete', 'partial', 'discovery'] as const)('does not expand after %s failure or incomplete evaluation', async (failure) => {
+    const { source, client, expandCandidates } = fixture();
+    if (failure === 'rpc' || failure === 'oog') client.search.mockRejectedValue(new Error(failure));
+    else if (failure === 'discovery') client.discover.mockRejectedValue(new Error('directory timeout'));
+    else client.search.mockResolvedValue({ ...result, status: failure === 'incomplete' ? 3 : 2, evaluationComplete: false });
+    await expect(source.quote(context, { requestKey: failure })).rejects.toThrow('NO_ROUTE');
+    expect(expandCandidates).not.toHaveBeenCalled();
+  });
+  it('discards a late expansion when a newer amount request has already succeeded', async () => {
+    const { source, client, expandCandidates } = fixture();
+    let finish!: (value: Candidates) => void;
+    client.search.mockResolvedValueOnce({ ...result, status: 1 });
+    expandCandidates.mockImplementationOnce(() => new Promise<Candidates>((resolve) => { finish = resolve; }));
+    const old = expect(source.quote(context, { requestKey: 'old' })).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(expandCandidates).toHaveBeenCalledTimes(1));
+    await source.quote({ ...context, payAmount: '2' }, { requestKey: 'new' });
+    finish(emptyCandidates); await old;
+    expect(client.search).toHaveBeenCalledTimes(2);
+  });
+  it('does not expand a search cancelled while the first quote was in flight', async () => {
+    const { source, client, expandCandidates } = fixture();
+    const controller = new AbortController();
+    let finish!: (value: SearchResult) => void;
+    client.search.mockImplementationOnce(() => new Promise<SearchResult>((resolve) => { finish = resolve; }));
+    const old = expect(source.quote(context, { requestKey: 'cancelled', signal: controller.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(client.search).toHaveBeenCalledTimes(1));
+    controller.abort(); finish({ ...result, status: 1 }); await old;
+    expect(expandCandidates).not.toHaveBeenCalled();
+  });
+  it('shares directory HTTP across three amount requests and only prices the latest, then uses the cached route', async () => {
+    let finish!: (value: Response) => void;
+    const request = vi.fn<typeof fetch>().mockImplementation(() => new Promise((resolve) => { finish = resolve; }));
+    const directory = new V4PoolDirectory({ chainId: 4663, endpoint: 'https://directory.example/pools', pageSize: 500,
+      cacheMs: 30_000, timeoutMs: 1000 }, request);
+    const { client } = fixture();
+    const discover = vi.fn(async (discoveryRequest, _client, options) => {
+      await directory.loadTokens([discoveryRequest.tokenOut], options);
+      return client.discover(discoveryRequest);
+    });
+    const source = new AggregatorQuoteSource({ discover,
+      selectCandidates: selectAggregatorCandidates, deployment: () => deployment, client: () => client as unknown as AggregatorClient });
+    const firstController = new AbortController(), secondController = new AbortController();
+    const first = expect(source.quote(context, { requestKey: 'amount-1', signal: firstController.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(request).toHaveBeenCalledTimes(1));
+    firstController.abort(); await first;
+    const second = expect(source.quote({ ...context, payAmount: '2' }, { requestKey: 'amount-2', signal: secondController.signal })).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(discover).toHaveBeenCalledTimes(2));
+    secondController.abort(); await second;
+    const latest = source.quote({ ...context, payAmount: '3' }, { requestKey: 'amount-3' });
+    await vi.waitFor(() => expect(discover).toHaveBeenCalledTimes(3));
+    finish(new Response(JSON.stringify({ schemaVersion: 4, chainId: 4663, tokens: [context.outputToken.address], status: 'READY',
+      coverageStatus: 'COMPLETE', finalizedBlock: 100, finalizedBlockHash: `0x${'11'.repeat(32)}`, datasetRevision: 1, pools: [], nextCursor: null })));
+    expect((await latest).requestKey).toBe('amount-3');
+    expect(request).toHaveBeenCalledTimes(1);
+    expect(client.discover).toHaveBeenCalledTimes(1);
+    expect(client.search).toHaveBeenCalledTimes(1);
+    expect(client.search.mock.calls[0][1]).toBe(3n * 10n ** 18n);
+    await source.quote({ ...context, payAmount: '4' }, { requestKey: 'amount-4' });
+    expect(discover).toHaveBeenCalledTimes(4); expect(request).toHaveBeenCalledTimes(1);
+    expect(client.requote).toHaveBeenCalledTimes(1);
+  });
+  it('uses mode discovery for amount changes and isolates directory policy revisions', async () => {
+    const { client } = fixture();
+    const discover = vi.fn().mockResolvedValue(emptyCandidates);
+    const create = (discoveryRevision: string) => new AggregatorQuoteSource({ discoveryRevision, discover,
+      selectCandidates: selectAggregatorCandidates,
+      deployment: () => deployment, client: () => client as unknown as AggregatorClient });
+    const source = create('directory-a');
+    await source.quote(context, { requestKey: 'directory-first' });
+    await source.quote({ ...context, payAmount: '2' }, { requestKey: 'directory-cached' });
+    expect(discover).toHaveBeenCalledTimes(2); expect(client.discover).not.toHaveBeenCalled();
+    expect(client.requote).toHaveBeenCalledTimes(1);
+    await create('directory-b').quote(context, { requestKey: 'directory-new-policy' });
+    expect(discover).toHaveBeenCalledTimes(3);
+  });
+  it('applies the legacy UI offset without changing the quote, protection limits or execution request', async () => {
+    const { source } = fixture();
+    const ei = await source.quote(context, { requestKey: 'ei-offset' });
+    const original = structuredClone(ei);
+    expect(previewOutput(ei.preview, context.inputToken, context.outputToken)).toBe('2.016');
+    expect(ei).toEqual(original);
+    expect((ei.raw as RawAggregatorQuote).request.amount).toBe(quote.amountIn);
+    expect((ei.raw as RawAggregatorQuote).request.limit).toBe(quote.amountOut * 99n / 100n);
+
+    const eo = await source.quote({ ...context, quoteSide: 'exactOut', receiveAmount: '2' }, { requestKey: 'eo-offset' });
+    const originalEo = structuredClone(eo);
+    expect(previewInput(eo.preview, context.inputToken, context.outputToken)).toBe('1.00192');
+    expect(eo).toEqual(originalEo);
+    expect((eo.raw as RawAggregatorQuote).request.amount).toBe(quote.amountOut);
+    expect((eo.raw as RawAggregatorQuote).request.limit).toBe(quote.amountIn * 101n / 100n);
+  });
+
+  it('uses raw token units for the shared UI and reports an EO maximum rather than fixed-payment compatibility', async () => {
+    const { source } = fixture();
+    const result = await source.quote({ ...context, quoteSide: 'exactOut', receiveAmount: '2' }, { requestKey: 'eo-ui' });
+    expect(result.inputAmount).toBe(quote.amountIn.toString());
+    expect(result.outputAmount).toBe(quote.amountOut.toString());
+    expect(result.maxPayAmount).toBe((quote.amountIn * 101n / 100n).toString());
+    expect(result.preview?.maxAmountIn).toBe(result.maxPayAmount);
+    expect(result.preview?.requiredAmountIn).toBeUndefined();
+    expect(result.fixedPayAmount).toBeUndefined();
+  });
+  it('keeps cache identity across amount changes, while isolating direction, deployment and account', () => {
+    const key = aggregatorRouteKey(context, deployment);
+    expect(aggregatorRouteKey({ ...context, payAmount: '2' }, deployment)).toBe(key);
+    expect(aggregatorRouteKey({ ...context, quoteSide: 'exactOut' }, deployment)).not.toBe(key);
+    expect(aggregatorRouteKey({ ...context, account: address(11) }, deployment)).not.toBe(key);
+    expect(aggregatorRouteKey(context, { ...deployment, revision: 'test-2' })).not.toBe(key);
+    const changed = { ...quote.plan, segments: quote.plan.segments.map((s) => ({ ...s, fundingAmount: 5n, amountInMax: 6n, amountOut: 7n })) };
+    expect(stableHash(planStructure(changed))).toBe(stableHash(planStructure(quote.plan)));
+    expect(planStructure(quote.plan).segments[0].segment.params.recipient).toBe(address(8));
+  });
+  it('publishes the cached route for a new amount before path refresh without losing filter diagnostics', async () => {
+    const { client, source } = fixture();
+    await source.quote(context, { requestKey: 'first' });
+    const progress = vi.fn();
+    const refreshed = await source.quote({ ...context, payAmount: '2' }, { requestKey: 'second', onProgress: progress });
+    expect(client.discover).toHaveBeenCalledTimes(2);
+    expect(client.search).toHaveBeenCalledTimes(2);
+    expect(progress.mock.invocationCallOrder[0]).toBeLessThan(client.discover.mock.invocationCallOrder[1]);
+    expect(client.requote).toHaveBeenCalledWith(planStructure(quote.plan), 2n * 10n ** 18n, false, expect.anything());
+    expect(refreshed.inputAmount).toBe((2n * 10n ** 18n).toString());
+    expect(refreshed.raw).toMatchObject({ depthFiltered: true, liquidityFiltered: true });
+  });
+  it.each(['exactIn', 'exactOut'] as const)('updates %s slippage locally but still reprices on the regular refresh', async (quoteSide) => {
+    const { client, source } = fixture();
+    const request = { ...context, quoteSide, receiveAmount: '2' };
+    const first = await source.quote(request, { requestKey: 'first-limit' });
+    const updatedContext = { ...request, slippageBps: 300 };
+    const updated = await source.quote(updatedContext, { requestKey: 'updated-limit' });
+    const raw = updated.raw as RawAggregatorQuote;
+    expect(client.discover).toHaveBeenCalledTimes(1);
+    expect(client.search).toHaveBeenCalledTimes(1);
+    expect(client.requote).not.toHaveBeenCalled();
+    expect(raw.quote).toEqual(quote);
+    expect(raw.createdAt).toBe((first.raw as RawAggregatorQuote).createdAt);
+    expect(raw.context.slippageBps).toBe(300);
+    expect(raw.request).toEqual(aggregatorSwapRequest(updatedContext, quote, context.account!));
+    expect(updated.requestKey).toBe('updated-limit');
+    await source.quote(updatedContext, { requestKey: 'periodic-refresh' });
+    expect(client.requote).toHaveBeenCalledTimes(1);
+  });
+  it('does not reuse expired amounts or another account when slippage changes', async () => {
+    const { client, source } = fixture();
+    const first = await source.quote(context, { requestKey: 'before-expiry' });
+    const now = vi.spyOn(Date, 'now').mockReturnValue((first.raw as RawAggregatorQuote).createdAt + getSwapRefreshIntervalMs(context.chainId, 'quote'));
+    try {
+      await source.quote({ ...context, slippageBps: 200 }, { requestKey: 'expired' });
+      expect(client.requote).toHaveBeenCalledTimes(1);
+    } finally { now.mockRestore(); }
+    await source.quote({ ...context, account: address(11), slippageBps: 300 }, { requestKey: 'other-account' });
+    expect(client.discover).toHaveBeenCalledTimes(2);
+  });
+  it('reprices new EO transfer evidence even on a slippage-only update, then reuses the corrected amount', async () => {
+    const { client, source } = fixture();
+    const params = quote.plan.segments[0].segment.params;
+    const plan = { ...quote.plan, segments: [{ ...quote.plan.segments[0], segment: { adapter: deployment.contracts.UniswapV2Adapter, params } }] };
+    client.search.mockResolvedValue({ ...result, quote: { ...quote, plan } });
+    const eo = { ...context, quoteSide: 'exactOut' as const, receiveAmount: '2' };
+    await source.quote(eo, { requestKey: 'before-observation' });
+    const id = keccak256(encodeAbiParameters(parseAbiParameters('address[],bytes[]'), [params.tokens, params.hopData]));
+    const error = { data: encodeErrorResult({ abi: TRANSFER_OBSERVATION_ABI, errorName: 'TransferAmountMismatch',
+      args: [deployment.contracts.UniswapV2Adapter, id, 1, 0n, params.tokens[1], 200n, 190n] }) };
+    const refined = observeTransferMismatch(error, plan, { deployment, amount: quote.amountOut, account: context.account, recipient: context.account! })!;
+    const corrected = { ...quote, plan: refined };
+    client.requote.mockResolvedValue(corrected);
+    const repriced = await source.quote({ ...eo, slippageBps: 200 }, { requestKey: 'observed' });
+    expect(client.requote).toHaveBeenCalledTimes(1);
+    expect((repriced.raw as RawAggregatorQuote).quote).toEqual(corrected);
+    await source.quote({ ...eo, slippageBps: 300 }, { requestKey: 'corrected-limit' });
+    expect(client.requote).toHaveBeenCalledTimes(1);
+  });
+  it('does not let late discovery supersede a newer amount request', async () => {
+    const { client, source } = fixture();
+    let finish!: (value: Candidates) => void;
+    client.discover.mockImplementationOnce(() => new Promise<Candidates>((resolve) => { finish = resolve; }));
+    const old = source.quote(context, { requestKey: 'old' });
+    const rejection = expect(old).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(client.discover).toHaveBeenCalledTimes(1));
+    await source.quote({ ...context, payAmount: '2' }, { requestKey: 'new' });
+    finish(emptyCandidates);
+    await rejection;
+    expect(client.search).toHaveBeenCalledTimes(1);
+  });
+  it('runs real EO with the original net goal and msg.value ceiling, never converts it to EI', async () => {
+    const eo = { ...context, quoteSide: 'exactOut' as const, receiveAmount: '2' };
+    const request = aggregatorSwapRequest(eo, quote, address(8));
+    const actual = { inputDebited: request.limit, inputRefundReceived: request.limit - quote.amountIn, amountInSpent: quote.amountIn,
+      amountOutReceived: request.amount, feeToken: quote.feeToken, feeReceived: quote.feeAmount, refunds: [{ token: address(0), amount: request.limit - quote.amountIn }] };
+    const call = vi.fn().mockResolvedValue({ data: encodeFunctionResult({ abi: EXECUTOR_ABI, functionName: 'swapExactOutput', result: actual }) });
+    const client = new AggregatorClient(deployment, { call } as unknown as AggregatorRpc);
+    expect(await client.simulate(request, true, address(8))).toEqual(actual);
+    const sent = call.mock.calls[0][0];
+    expect(sent).toMatchObject({ account: address(8), to: deployment.contracts.SwapExecutor, value: request.limit, blockTag: 'latest', batch: false });
+    const decoded = decodeFunctionData({ abi: EXECUTOR_ABI, data: sent.data });
+    expect(decoded.functionName).toBe('swapExactOutput');
+    expect(decoded.args?.[0]).toEqual(request);
+  });
+  it('EO measures extra net input cost and does not subtract intermediate refunds or infer zero tax from a met target', () => {
+    const request = { ...aggregatorSwapRequest({ ...context, quoteSide: 'exactOut' }, quote, address(8)), amount: 200n, limit: 150n };
+    const reference = { ...quote, amountIn: 100n, amountOut: 200n };
+    const actual = { inputDebited: 130n, inputRefundReceived: 20n, amountInSpent: 110n, amountOutReceived: 200n,
+      feeToken: quote.feeToken, feeReceived: 1n, refunds: [{ token: address(0), amount: 20n }, { token: address(11), amount: 50000n }] };
+    expect(analyzeAggregatorSimulation(request, reference, actual, true)).toEqual({ additionalInputBps: 1000 });
+    expect(() => analyzeAggregatorSimulation(request, reference, { ...actual, amountInSpent: 0n }, true)).toThrow('ACCOUNTING_INVALID');
+    expect(() => analyzeAggregatorSimulation(request, reference, { ...actual, amountOutReceived: 199n }, true)).toThrow('NET_TARGET_MISSED');
+  });
+  it('EO account measurement executes the supplied quote once without a redundant requote or EI fallback', async () => {
+    const { source } = fixture();
+    const result = await source.quote({ ...context, quoteSide: 'exactOut', receiveAmount: '2' }, { requestKey: 'eo' });
+    const raw = result.raw as RawAggregatorQuote;
+    const original = structuredClone(raw.request);
+    const simulated = { inputDebited: raw.request.limit, inputRefundReceived: raw.request.limit - quote.amountIn,
+      amountInSpent: quote.amountIn, amountOutReceived: quote.amountOut, feeToken: quote.feeToken, feeReceived: quote.feeAmount,
+      refunds: [{ token: address(0), amount: raw.request.limit - quote.amountIn }] };
+    const client = { requote: vi.fn().mockResolvedValue(quote), simulate: vi.fn().mockResolvedValue(simulated) };
+    const request = { raw, account: address(8), recipient: address(8), diagnosticLimit: raw.request.limit, client: client as unknown as AggregatorClient };
+    const evidence = await measureAggregatorTax(request);
+    expect(evidence.additionalInputBps).toBe(0);
+    expect(evidence.outputDeductionBps).toBeUndefined();
+    expect(client.requote).not.toHaveBeenCalled();
+    expect(client.simulate).toHaveBeenCalledWith(expect.objectContaining({ amount: raw.request.amount, plan: quote.plan }), true, address(8));
+    expect(raw.request).toEqual(original);
+    await expect(measureAggregatorTax({ ...request, recipient: address(10) })).rejects.toThrow('RECIPIENT_CHANGED');
+    expect(client.simulate).toHaveBeenCalledTimes(1);
+    client.simulate.mockRejectedValue(new Error('HOOK_REJECTED'));
+    await expect(measureAggregatorTax(request)).rejects.toThrow('HOOK_REJECTED');
+    expect(client.simulate).toHaveBeenCalledTimes(2);
+    expect(client.simulate.mock.calls.every((call) => call[1] === true)).toBe(true);
+  });
+
+  it('refines EO from a real transfer observation, retaining target and budget; never caches a token-wide rate', async () => {
+    const plan = structuredClone(quote.plan);
+    plan.segments[0].segment.adapter = deployment.contracts.UniswapV2Adapter;
+    const params = plan.segments[0].segment.params;
+    const id = keccak256(encodeAbiParameters(parseAbiParameters('address[],bytes[]'), [params.tokens, params.hopData]));
+    const error = { cause: { data: encodeErrorResult({ abi: TRANSFER_OBSERVATION_ABI, errorName: 'TransferAmountMismatch',
+      args: [deployment.contracts.UniswapV2Adapter, id, 1, 0n, params.tokens[1], 200n, 190n] }) } };
+    const scope = { deployment, amount: 200n, account: address(8), recipient: address(8) };
+    const refined = observeTransferMismatch(error, plan, scope)!;
+    expect(decodeAbiParameters(parseAbiParameters('(uint16 fundingBps,uint16[] outputBps,uint16[] paymentBps)'), refined.segments[0].segment.params.context)[0].outputBps).toEqual([500]);
+    expect(applyTransferObservations(plan, { ...scope, amount: 201n })).toBe(plan);
+    expect(applyTransferObservations(plan, { ...scope, recipient: address(10) })).toBe(plan);
+    expect(applyTransferObservations(plan, { ...scope, account: address(10) })).toBe(plan);
+    expect(observeTransferMismatch(error, refined, scope)).toBeUndefined();
+    clearTransferObservationsForTests();
+    const eo = { ...context, quoteSide: 'exactOut' as const, receiveAmount: '2' };
+    const initial = { ...quote, plan, amountIn: 100n, amountOut: 200n };
+    const repriced = { ...initial, plan: refined, amountIn: 106n };
+    const raw: RawAggregatorQuote = { kind: 'swap-aggregator-v1', deployment, context: eo,
+      quoteContext: { recipient: address(8), finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 }, quote: initial,
+      createdAt: Date.now(), routeHash: stableHash(plan), request: { ...aggregatorSwapRequest(eo, initial, address(8)), limit: 110n },
+      evaluationComplete: true, depthFiltered: false, liquidityFiltered: false, prunedByK: false };
+    const actual = { inputDebited: 106n, inputRefundReceived: 0n, amountInSpent: 106n, amountOutReceived: 200n, feeToken: quote.feeToken, feeReceived: 0n, refunds: [] };
+    const client = { requote: vi.fn().mockResolvedValue(repriced),
+      simulate: vi.fn().mockRejectedValueOnce(error).mockResolvedValue(actual) };
+    const measured = await measureAggregatorTax({ raw, account: address(8), recipient: address(8), diagnosticLimit: 110n, client: client as unknown as AggregatorClient });
+    expect(measured.additionalInputBps).toBe(600);
+    expect(client.simulate).toHaveBeenCalledTimes(2);
+    for (const [request, mode, account] of client.simulate.mock.calls) {
+      expect(request).toMatchObject({ amount: 200n, limit: 110n, recipient: address(8) });
+      expect(mode).toBe(true); expect(account).toBe(address(8));
+    }
+    expect(raw.request.plan).toEqual(plan);
+    clearTransferObservationsForTests();
+    client.requote.mockReset().mockResolvedValue({ ...repriced, amountIn: 111n });
+    client.simulate.mockReset().mockRejectedValueOnce(error);
+    await expect(measureAggregatorTax({ raw, account: address(8), recipient: address(8), diagnosticLimit: 110n, client: client as unknown as AggregatorClient })).rejects.toThrow('BUDGET_INVALID');
+    expect(client.simulate).toHaveBeenCalledTimes(1);
+    expect(applyTransferObservations(plan, scope)).not.toBe(plan);
+  });
+});
+

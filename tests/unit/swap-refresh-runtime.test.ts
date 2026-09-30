@@ -8,6 +8,7 @@ import {
   runSwapRefreshRuntime,
   shouldShowSwapQuoteRefreshLoading,
 } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
+import { standardSwapModeForChain } from '../../src/ecosystems/evm/features/swap/orchestration/local-selection';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const getTokenPricesMock = vi.hoisted(() => vi.fn());
@@ -46,6 +47,47 @@ function buildInput(overrides: Partial<QuoteRefreshInput> = {}): QuoteRefreshInp
 }
 
 describe('RouteFi swap quote refresh gate', () => {
+  it('sends Robinhood page refresh through the registered aggregator instead of the direct RouteFi shortcut', async () => {
+    const tokenIn = { chainId: 4663, address: '0x0000000000000000000000000000000000000000' as const, decimals: 18, symbol: 'ETH' };
+    const tokenOut = { ...tokenIn, address: '0x1111111111111111111111111111111111111111' as const, symbol: 'TEST' };
+    const result = { sourceId: 'external:swap-aggregator' as const, requestKey: 'aggregator-page',
+      preview: { previewQuoteId: 'aggregator-page', quoteSide: 'EXACT_INPUT' as const, expectedAmountOut: '1' } };
+    requestQuoteFromRegistryMock.mockResolvedValueOnce(result);
+    const input = {
+      activeSwapMode: standardSwapModeForChain(4663), chainId: 4663, tokenIn, tokenOut,
+      currentQuoteKey: result.requestKey, hasActiveAmount: true, estimatedQuoteActive: false, quotePollingSubmitting: false,
+      status: 'previewLoading', pollingQuoteContext: { chainId: 4663, inputToken: tokenIn, outputToken: tokenOut, quoteSide: 'exactIn' },
+      quoteActions: mockQuoteActions(), submitAttemptRef: { current: { phase: 'idle' } },
+      latestSwapStatusRef: { current: 'previewLoading' }, latestSwapAsyncContextRef: { current: {
+        quoteKey: result.requestKey, tokenInAddress: tokenIn.address, tokenOutAddress: tokenOut.address, account: '',
+      } },
+      setQuoteBlockingMessage: vi.fn(), clearTransientQuoteError: vi.fn(), setStatus: vi.fn(),
+      setInternalModeKind: vi.fn(), setReceiveAmount: vi.fn(), setPayAmount: vi.fn(),
+    } as unknown as SwapRefreshEffectInput;
+    await runSwapRefreshRuntime(input, { isStopped: () => false, quoteControllerRef: { current: undefined } }, { skipReadiness: true });
+    expect(requestQuoteFromRegistryMock).toHaveBeenCalledWith(expect.anything(), input.pollingQuoteContext, expect.anything());
+    expect(input.quoteActions.confirm).toHaveBeenCalledWith(result);
+  });
+  it('ignores late background progress and final results after transaction construction starts', async () => {
+    const tokenIn = { chainId: 4663, address: '0x0000000000000000000000000000000000000000' as const, decimals: 18, symbol: 'ETH' };
+    const tokenOut = { ...tokenIn, address: '0x1111111111111111111111111111111111111111' as const };
+    const result = { sourceId: 'external:swap-aggregator' as const, requestKey: 'pending-batch', preview: { previewQuoteId: 'pending-batch', quoteSide: 'EXACT_INPUT' as const, expectedAmountOut: '1' } };
+    const input = {
+      activeSwapMode: standardSwapModeForChain(4663), chainId: 4663, tokenIn, tokenOut, currentQuoteKey: result.requestKey,
+      hasActiveAmount: true, estimatedQuoteActive: false, quotePollingSubmitting: false, status: 'previewReady',
+      pollingQuoteContext: { chainId: 4663, inputToken: tokenIn, outputToken: tokenOut, quoteSide: 'exactIn' },
+      quoteActions: mockQuoteActions(), submitAttemptRef: { current: { phase: 'idle' } },
+      latestSwapAsyncContextRef: { current: { quoteKey: result.requestKey, tokenInAddress: tokenIn.address, tokenOutAddress: tokenOut.address, account: '' } },
+      setReceiveAmount: vi.fn(), setPayAmount: vi.fn(),
+    } as unknown as SwapRefreshEffectInput;
+    requestQuoteFromRegistryMock.mockImplementationOnce(async (_registry, _context, options) => {
+      input.submitAttemptRef.current.phase = 'buildingTransaction';
+      options.onProgress?.(result);
+      return result;
+    });
+    await runSwapRefreshRuntime(input, { isStopped: () => false, quoteControllerRef: { current: undefined } }, { skipReadiness: true });
+    expect(input.quoteActions.confirm).not.toHaveBeenCalled();expect(input.setReceiveAmount).not.toHaveBeenCalled();
+  });
   it('keeps refreshing a ready quote after its display freshness expires', () => {
     expect(canRefreshSwapQuote(buildInput())).toBe(true);
   });

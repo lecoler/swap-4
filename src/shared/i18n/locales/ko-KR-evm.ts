@@ -23,6 +23,8 @@ export const koKREvm: LocaleMessages = {
   "Honeypot": "허니팟",
   "Tax": "세금",
   "Total tax": "총 세율",
+  "Additional input cost": "추가 입력 비용",
+  "The required input exceeds the maximum payment.": "필요한 입력 금액이 최대 결제 금액을 초과합니다.",
   "Total tax info": "총 세율 안내",
   "Tax required for this path trade": "이 경로 거래에 필요한 세율",
   "Basic path tax info": "기본 거래세 안내",

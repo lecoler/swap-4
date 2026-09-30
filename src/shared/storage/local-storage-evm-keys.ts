@@ -7,6 +7,7 @@ export const EVM_LOCAL_STORAGE_PREFIXES = {
   swapApprovalSubmission: 'w.swapApprovalSubmission.v1:',
   routefiSubmission: 'w.routefiSubmission.v1:',
   unifiedSubmission: 'w.unifiedSubmission.v1:',
+  aggregatorSubmission: 'w.swapAggregatorSubmission.v1:',
   tokenMetadata: 'w.tokenMetadata.v2:',
 } as const;
 
@@ -32,6 +33,10 @@ export function routefiSubmissionKey(chainId: number, account: string): string {
 
 export function unifiedSubmissionKey(chainId: number, account: string): string {
   return `${EVM_LOCAL_STORAGE_PREFIXES.unifiedSubmission}${chainId}:${account.toLowerCase()}`;
+}
+
+export function aggregatorSubmissionKey(chainId: number, account: string): string {
+  return `${EVM_LOCAL_STORAGE_PREFIXES.aggregatorSubmission}${chainId}:${account.toLowerCase()}`;
 }
 
 export function tokenMetadataKey(chainId: number): string {

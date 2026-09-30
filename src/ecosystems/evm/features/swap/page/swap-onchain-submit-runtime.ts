@@ -469,7 +469,8 @@ export async function runOnchainSubmitRuntime({
       recordNativeMaxObservedGasLimit({
         profileKey: buildNativeMaxGasProfileKey({
           chainId: input.chainId,
-          mode: initialRefreshed.quoteResult.sourceId === 'unified-v7' ? 'unified' : 'routefi',
+          mode: initialRefreshed.quoteResult.sourceId === 'unified-v7' ? 'unified'
+            : initialRefreshed.quoteResult.sourceId === 'external:swap-aggregator' ? 'swap-aggregator' : 'routefi',
           tokenIn: inputToken,
           tokenOut: outputToken,
           quoteResult: initialRefreshed.quoteResult,

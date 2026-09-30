@@ -7,13 +7,14 @@ import type { FeeMode, QuoteSide } from '../../../domains/trading/types';
 import { isCommonTokenAddress } from '../../../domains/tokens/common-tokens';
 import { isBscUnifiedOneSidedPairAllowed } from '../../../domains/unified/chains/bsc/hot-tokens';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { isAggregatorChain } from '../../../domains/swap-aggregator/chain-support';
 import { BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED } from './swap-token-pair-policy';
 
 export type EditedSide = 'pay' | 'receive';
 export { isRouteFiOnchainEnabled };
 
 export function isStandardOnchainSwapEnabled(chainId: number): boolean {
-  return isUnifiedSwapRuntime(chainId) || isRouteFiOnchainEnabled(chainId);
+  return isAggregatorChain(chainId) || isUnifiedSwapRuntime(chainId) || isRouteFiOnchainEnabled(chainId);
 }
 
 export type OnchainQuoteFeeModePolicy =
@@ -25,6 +26,8 @@ export function quoteSideFromEditedSide(side: EditedSide): QuoteSide {
 }
 
 export function inferStandardOnchainQuoteFeeMode(chainId: number, tokenIn: string, tokenOut: string): FeeMode {
+  // Aggregator fees are determined by the quoted plan and executor configuration.
+  if (isAggregatorChain(chainId)) return 'FROM_INPUT';
   if (isUnifiedSwapRuntime(chainId)) {
     const inputIsBase = isCommonTokenAddress(chainId, tokenIn);
     const outputIsBase = isCommonTokenAddress(chainId, tokenOut);

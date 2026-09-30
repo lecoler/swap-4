@@ -11,6 +11,19 @@ const input: Input = { contextKey: '56:account:recipient:token-in:token-out:pay'
 const pending: Input['account'] = { status: 'pending', identity: 'amount-two' };
 
 describe('session tax percentages', () => {
+  it('retains EO input cost across amount refresh without inventing output tax and clears it on direction changes', () => {
+    const eo = { identity: 'aggregator-eo', inputCostBps: 250, marketBufferBps: 100, accountAutoSlippageBps: 350,
+      actualInputSpent: '1025', quotedInput: '1000' };
+    const props: Input = { ...input, contextKey: '4663:account:recipient:token-in:token-out:receive',
+      executionKey: 'aggregator:main:v1', account: { status: 'ready', snapshot: eo } };
+    const view = renderHook(useSwapTaxCache, { initialProps: props });
+    view.rerender({ ...props, account: pending });
+    expect(view.result.current.account).toEqual({ ...pending, lastKnownGood: {
+      identity: 'aggregator-eo', inputCostBps: 250, marketBufferBps: 100, accountAutoSlippageBps: 350 } });
+    view.rerender({ ...props, contextKey: '4663:account:recipient:token-in:token-out:pay', account: pending });
+    expect(view.result.current.account).toEqual(pending);
+  });
+
   it('retains rates across a quote gap and amount/route refresh without copying old output amounts', () => {
     const view = renderHook(useSwapTaxCache, { initialProps: input });
     view.rerender({ ...input, executionKey: undefined, account: { status: 'ineligible' } });

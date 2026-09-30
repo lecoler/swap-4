@@ -1,7 +1,8 @@
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import { resolveTradeSlippage, validTaxBps, type TradeTaxEvidence } from '../../../domains/trading/tax-evidence';
 import { readUserPreferences, setUserPreference } from '../../../../../shared/preferences/user-preferences';
-import { resolveAccountTotalTaxBps, type DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
+import { dynamicSlippageSnapshot as resolveDynamicSlippageSnapshot, resolveAccountTotalTaxBps, validInputCostBps, type DynamicSlippageResolutionView } from '../../../domains/quotes/dynamic-slippage';
+import { MAX_SLIPPAGE_BPS } from '../../../../../shared/settings/slippage';
 
 export { AUTO_SLIPPAGE_EXTRA_BPS } from '../../../domains/quotes/slippage-policy';
 export const SWAP_WARNING_SLIPPAGE_BPS = 1000;
@@ -45,12 +46,7 @@ export interface EffectiveSlippageResolution {
   blocked?: 'zero-output' | 'slippage-too-high';
 }
 
-export function resolveDynamicSlippageSnapshot(resolution: DynamicSlippageResolutionView) {
-  if (resolution.status === 'ready') return resolution.snapshot;
-  return resolution.status === 'pending' || resolution.status === 'unavailable'
-    ? resolution.lastKnownGood
-    : undefined;
-}
+export { resolveDynamicSlippageSnapshot };
 
 export function resolveEffectiveSlippage(input: {
   autoSlippageEnabled: boolean;
@@ -74,6 +70,13 @@ export function resolveEffectiveSlippage(input: {
       autoPreferenceEnabled: true,
       accountSimulationVerified: false,
       blocked: input.accountOutput.reason,
+    };
+  }
+  if (accountSnapshot && validInputCostBps(accountSnapshot.inputCostBps)) {
+    return {
+      slippageBps: accountSnapshot.accountAutoSlippageBps, source: 'account-simulation', autoPreferenceEnabled: true,
+      accountSimulationVerified: input.accountOutput.status === 'ready',
+      blocked: accountSnapshot.accountAutoSlippageBps > MAX_SLIPPAGE_BPS ? 'slippage-too-high' : undefined,
     };
   }
   const accountTotalTaxBps = resolveAccountTotalTaxBps(accountSnapshot, input.legacyAuto.evidence);

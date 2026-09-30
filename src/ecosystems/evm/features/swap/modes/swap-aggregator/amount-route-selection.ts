@@ -1,0 +1,137 @@
+import type { Address } from 'viem';
+import { ZERO_ADDRESS } from '../../../../config/chain-addresses';
+import { createRouteEdges, enumerateCompleteRoutes, matchesBoundary, type RouteEdge } from '../../../../domains/swap-aggregator/route-enumeration';
+import type { Candidates, Pool, PoolSnapshot, RouteSelector } from '../../../../domains/swap-aggregator/types';
+
+export const AMOUNT_ROUTE_POLICY = { routes: 8, baselineRoutes: 6, beamPerCurrency: 4, unknownPerCurrency: 2, expansions: 20_000 } as const;
+const Q96 = 1n << 96n, PIPS = 1_000_000n;
+const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
+const ceil = (a: bigint, b: bigint) => (a + b - 1n) / b;
+
+/** Indicative only: no initialized-tick scan, Hook execution, transfer-tax or service-fee inference. */
+export function estimatePoolAmount(pool: Pool, s: PoolSnapshot | undefined, tokenIn: Address, amount: bigint,
+  eo: boolean, v2Fee?: number): bigint | undefined {
+  if (!s || s.state !== 1 || amount <= 0n || amount >= 1n << 256n) return undefined;
+  if (pool.protocol === 2 && (!same(pool.key.hooks, ZERO_ADDRESS) || pool.key.fee === 0x800000)) return undefined;
+  const zeroForOne = same(tokenIn, pool.key.currency0);
+  let x: bigint, y: bigint;
+  if (pool.protocol === 0) { x = s.reserve0; y = s.reserve1; } else {
+    if (s.sqrtPriceX96 <= 0n || s.depth <= 0n) return undefined;
+    x = s.depth * Q96 / s.sqrtPriceX96; y = s.depth * s.sqrtPriceX96 / Q96;
+  }
+  if (!zeroForOne) [x, y] = [y, x];
+  const lp = pool.protocol === 0 ? v2Fee : pool.protocol === 1 ? pool.key.fee : s.lpFee;
+  if (lp === undefined || !Number.isInteger(lp) || lp < 0 || lp >= 1_000_000 || x <= 0n || y <= 0n) return undefined;
+  const protocol = pool.protocol === 2 ? BigInt(zeroForOne ? s.protocolFee & 0xfff : s.protocolFee >>> 12) : 0n;
+  if (protocol > 1000n) return undefined;
+  const fee = BigInt(lp) + protocol - BigInt(lp) * protocol / PIPS, retained = PIPS - fee;
+  if (retained <= 0n) return undefined;
+  if (eo) return amount >= y ? undefined : ceil(x * amount * PIPS, (y - amount) * retained);
+  const paid = amount * retained;
+  return paid * y / (x * PIPS + paid);
+}
+
+interface State {
+  here: string; path: RouteEdge[]; coins: Set<string>; pools: Set<string>;
+  swaps: number; amount?: bigint; baseline: boolean;
+}
+const identity = (s: State) => s.path.map((e) => `${e.id}:${e.leg.tokenIn.toLowerCase()}`).join('/');
+
+/** Beam states are compared only in the SAME currency. EI propagates forward, EO backward. */
+export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number>>): RouteSelector {
+  return (request, candidates: Candidates, eo) => {
+    const c = request.candidates, edges = createRouteEdges(request);
+    const start = (eo ? c.tokenOut : c.tokenIn).toLowerCase(), goal = (eo ? c.tokenIn : c.tokenOut).toLowerCase();
+    const first = eo ? c.last : c.first, last = eo ? c.first : c.last;
+    const maximum = Number(c.maxHops);
+    if (!Number.isSafeInteger(maximum) || maximum < 1 || maximum > 4) throw new Error('AGGREGATOR_AMOUNT_ROUTE_HOPS');
+    if (start === goal) return { routes: [], pruned: false };
+    // Keep the existing batch bound, while leaving room to challenge deepest-pool routes.
+    // Enumerate baseline routes separately: a price model must not silently drop
+    // a valid Hook/tick-crossing route while pruning its intermediate beam states.
+    const baselineRoutes = enumerateCompleteRoutes(request, { largestOnly: true, maximumRoutes: AMOUNT_ROUTE_POLICY.routes + 1 });
+    const routeBudget = AMOUNT_ROUTE_POLICY.routes;
+    const adjacent = new Map<string, RouteEdge[]>(), distance = new Map([[goal, 0]]);
+    const from = (e: RouteEdge) => (eo ? e.leg.tokenOut : e.leg.tokenIn).toLowerCase();
+    const to = (e: RouteEdge) => (eo ? e.leg.tokenIn : e.leg.tokenOut).toLowerCase();
+    for (const e of edges) { const list = adjacent.get(from(e)) ?? []; list.push(e); adjacent.set(from(e), list); }
+    for (let pass = 0; pass <= adjacent.size; pass++) {
+      let changed = false;
+      for (const e of edges) {
+        const next = (distance.get(to(e)) ?? Infinity) + Number(!same(e.leg.adapter, ZERO_ADDRESS));
+        if (next < (distance.get(from(e)) ?? Infinity)) { distance.set(from(e), next); changed = true; }
+      }
+      if (!changed) break;
+    }
+    const compare = (a: State, b: State) => {
+      if (a.amount !== undefined && b.amount !== undefined && a.amount !== b.amount) return (eo ? a.amount < b.amount : a.amount > b.amount) ? -1 : 1;
+      if ((a.amount === undefined) !== (b.amount === undefined)) return a.amount === undefined ? 1 : -1;
+      return a.swaps - b.swaps || identity(a).localeCompare(identity(b));
+    };
+    let pruned = false, expanded = 0;
+    const compact = (states: State[], final = false): State[] => {
+      states.sort(compare);
+      const unique = [...new Map(states.map((s) => [identity(s), s])).values()];
+      const result: State[] = [];
+      const push = (s: State | undefined) => { if (s && !result.includes(s)) result.push(s); };
+      const capacity = final ? routeBudget : AMOUNT_ROUTE_POLICY.beamPerCurrency + AMOUNT_ROUTE_POLICY.unknownPerCurrency;
+      push(unique.find((s) => s.baseline));
+      push(unique[0]);
+      for (const s of unique.filter((s) => s.amount === undefined).slice(0, AMOUNT_ROUTE_POLICY.unknownPerCurrency)) {
+        if (result.length >= capacity) break; push(s);
+      }
+      for (const s of unique) { if (result.length >= capacity) break; push(s); }
+      if (result.length < unique.length) pruned = true;
+      return result.sort(compare);
+    };
+    let frontier: State[] = [{ here: start, path: [], coins: new Set([start]), pools: new Set(), swaps: 0, amount: request.amount, baseline: true }];
+    let completed: State[] = [];
+    // A simple route can use at most one native/wrapped conversion (both currencies become visited).
+    for (let round = 0; round <= maximum && frontier.length; round++) {
+      const groups = new Map<string, State[]>();
+      for (const state of frontier) for (const edge of adjacent.get(state.here) ?? []) {
+        if (++expanded > AMOUNT_ROUTE_POLICY.expansions) { pruned = true; break; }
+        const destination = to(edge), swap = !same(edge.leg.adapter, ZERO_ADDRESS), id = edge.id.toLowerCase();
+        if (state.coins.has(destination) || swap && state.pools.has(id)) continue;
+        const swaps = state.swaps + Number(swap);
+        if (swaps > maximum || (distance.get(destination) ?? Infinity) > maximum - swaps) continue;
+        if (swap && state.swaps === 0 && first.enabled && !matchesBoundary(edge, first)) continue;
+        let amount = state.amount;
+        if (swap && amount !== undefined) {
+          const pool = edge.poolIndex === undefined ? undefined : candidates.pools[edge.poolIndex];
+          amount = pool && edge.leg.context === '0x' ? estimatePoolAmount(pool, candidates.snapshots?.[edge.poolIndex!],
+            edge.leg.tokenIn, amount, eo, v2Fees[pool.source.toLowerCase()]) : undefined;
+          if (amount === 0n) amount = undefined;
+        }
+        const next: State = { here: destination, swaps, amount, path: [...state.path, edge],
+          coins: new Set([...state.coins, destination]), pools: new Set(swap ? [...state.pools, id] : state.pools),
+          baseline: state.baseline && (!swap || edge.largest || first.enabled && matchesBoundary(edge, first) || last.enabled && matchesBoundary(edge, last)) };
+        if (destination === goal) {
+          const swapsInPath = next.path.filter((e) => !same(e.leg.adapter, ZERO_ADDRESS));
+          const end = swapsInPath[swapsInPath.length - 1];
+          if (!last.enabled || end && matchesBoundary(end, last)) completed.push(next);
+        } else {
+          const key = `${destination}:${swaps}`;
+          const group = groups.get(key) ?? []; group.push(next); groups.set(key, group);
+        }
+      }
+      completed = compact(completed, true);
+      if (expanded > AMOUNT_ROUTE_POLICY.expansions) break;
+      frontier = [...groups.values()].flatMap((states) => compact(states));
+    }
+    const ranked = compact(completed, true).map((s) => (eo ? [...s.path].reverse() : s.path).map((e) => e.leg));
+    const routes: typeof ranked = [], seen = new Set<string>();
+    const add = (route: typeof ranked[number] | undefined) => {
+      if (!route) return;
+      const id = JSON.stringify(route);
+      if (seen.has(id)) return;
+      if (routes.length === routeBudget) { pruned = true; return; }
+      seen.add(id); routes.push(route);
+    };
+    add(ranked[0]);
+    for (const route of baselineRoutes.slice(0, AMOUNT_ROUTE_POLICY.baselineRoutes)) add(route);
+    for (const route of ranked) add(route);
+    for (const route of baselineRoutes) add(route);
+    return { routes, pruned };
+  };
+}

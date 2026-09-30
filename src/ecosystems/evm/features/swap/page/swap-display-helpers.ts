@@ -16,7 +16,7 @@ export function routeFiDisplayAmount(
 ): string | undefined {
   if (
     !value
-    || (quoteSource !== 'routefi-onchain' && quoteSource !== 'unified-single-plan-v7')
+    || (quoteSource !== 'routefi-onchain' && quoteSource !== 'unified-single-plan-v7' && quoteSource !== 'swap-aggregator')
     || isCommonTokenPair(tokenIn, tokenOut)
   ) return value;
   try {

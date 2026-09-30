@@ -788,6 +788,7 @@ export function SwapPage(props: SwapPageProps) {
   );
   const RecipientField = useLazyComponent(expertRecipientActive, loadRecipientField);
   const routeDetailsRoute = getOnchainRouteFromQuoteResult(displayQuoteResult);
+  const routeDetails = displayQuoteResult?.preview?.route?.advancedDetails;
   const nativeWrapPair = displayQuoteResult?.sourceId === 'native-wrap' ? nativeWrapSelection : undefined;
   const accountProtectionRequired = Boolean(activeDynamicSlippageIdentity)
     && (!displayQuoteResult || tradeMode.mode?.protection?.measurementRequiredForSubmit?.(displayQuoteResult) !== false);
@@ -1947,7 +1948,7 @@ export function SwapPage(props: SwapPageProps) {
                     taxDetails={onchainTaxMode ? handlerTaxDetails : undefined}
                     taxLoading={onchainTaxMode && handlerTaxLoading}
                     onEditSlippage={() => dialogs.open({ kind: 'settings' })}
-                    onOpenRouteDetails={routeDetailsRoute ? () => dialogs.open({ kind: 'route' }) : undefined}
+                    onOpenRouteDetails={routeDetailsRoute || routeDetails ? () => dialogs.open({ kind: 'route' }) : undefined}
                   />
                 ) : null
               }
@@ -2090,11 +2091,12 @@ export function SwapPage(props: SwapPageProps) {
           onClose={dialogs.close}
         />
       ) : null}
-      {OnchainAdvancedRouteDialog && routeDetailsRoute ? (
+      {OnchainAdvancedRouteDialog && (routeDetailsRoute || routeDetails) ? (
         <OnchainAdvancedRouteDialog
           open={routeDetailsOpen}
           chainId={chainId}
-          route={routeDetailsRoute}
+          route={routeDetailsRoute ?? undefined}
+          details={routeDetails}
           tokens={tokens}
           tokenIn={tokenIn}
           tokenOut={tokenOut}

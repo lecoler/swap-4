@@ -8,7 +8,7 @@ import {
   type QuoteResult,
 } from '../domains/quotes/quote-source';
 import type { HandlerTaxResult } from '../domains/handler/handler-tax';
-import type { DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
+import { dynamicSlippageSnapshot, type DynamicSlippageResolutionView } from '../domains/quotes/dynamic-slippage';
 import type { AutoSlippageState } from '../features/swap/page/auto-slippage';
 import { formatDisplayNumber, formatUsdAmount } from '../../../shared/format/number';
 import { useEffect, useRef, useState } from 'preact/hooks';
@@ -334,6 +334,10 @@ export function QuoteDetails(props: QuoteDetailsProps) {
   }
   if (limitRow) {
     detailRows.push({ id: 'quote-limit', label: limitRow.label, value: limitRow.value });
+  }
+  const inputCostBps = props.tradeState?.accountOutput ? dynamicSlippageSnapshot(props.tradeState.accountOutput)?.inputCostBps : undefined;
+  if (inputCostBps !== undefined) {
+    detailRows.push({ id: 'input-cost', label: t('Additional input cost'), value: formatPercentFromBps(inputCostBps) });
   }
   const taxRows = <SwapTaxDetailsView
     showPathTax={!internal}

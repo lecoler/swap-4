@@ -1,0 +1,832 @@
+[
+  {
+    "fee": 400000,
+    "tickSpacing": 4000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 20000,
+    "tickSpacing": 400,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 3000,
+    "tickSpacing": 60,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 7000,
+    "tickSpacing": 140,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 2500,
+    "tickSpacing": 25,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 10071,
+    "tickSpacing": 201,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 10072,
+    "tickSpacing": 201,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 2890,
+    "tickSpacing": 29,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 7000,
+    "tickSpacing": 100,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0x594e8e6281edf2d363a0293a50004cf868e7a080"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0x08e52564bad99e05a694b4809f397edca417a080"
+  },
+  {
+    "fee": 836226,
+    "tickSpacing": 9303,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 60,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 890000,
+    "tickSpacing": 8900,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 10000,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 790000,
+    "tickSpacing": 60,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 375,
+    "tickSpacing": 4,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 200,
+    "hooks": "0xe5e702641ea86f4ae6cc3cdaed2b886f976be044"
+  },
+  {
+    "fee": 701000,
+    "tickSpacing": 7010,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 600000,
+    "tickSpacing": 6000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 2500,
+    "tickSpacing": 50,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 40000,
+    "tickSpacing": 400,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 39000,
+    "tickSpacing": 390,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 200000,
+    "tickSpacing": 4000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 200800,
+    "tickSpacing": 2008,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 170000,
+    "tickSpacing": 1700,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 899900,
+    "tickSpacing": 8999,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 201600,
+    "tickSpacing": 2016,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 500,
+    "tickSpacing": 10,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 100,
+    "tickSpacing": 1,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 600,
+    "hooks": "0xc52fc52698479e42f0da9a8a75296ec3871454c0"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 200,
+    "hooks": "0x594e8e6281edf2d363a0293a50004cf868e7a080"
+  },
+  {
+    "fee": 50000,
+    "tickSpacing": 1000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 40000,
+    "tickSpacing": 800,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 800000,
+    "tickSpacing": 16000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 8,
+    "hooks": "0x4e3468951d49f2eea976ed0d6e75ffcb44a9a544"
+  },
+  {
+    "fee": 39000,
+    "tickSpacing": 780,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 790000,
+    "tickSpacing": 15800,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 930000,
+    "tickSpacing": 18600,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 999798,
+    "tickSpacing": 19996,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 998623,
+    "tickSpacing": 19972,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 850000,
+    "tickSpacing": 17000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 950000,
+    "tickSpacing": 19000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 998000,
+    "tickSpacing": 10000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 976540,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 30000,
+    "tickSpacing": 600,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 20598,
+    "tickSpacing": 412,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 2680,
+    "tickSpacing": 54,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 2650,
+    "tickSpacing": 53,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 488,
+    "tickSpacing": 10,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 499,
+    "tickSpacing": 10,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 489,
+    "tickSpacing": 10,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 498,
+    "tickSpacing": 10,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 973690,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 50950,
+    "tickSpacing": 1000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 625,
+    "tickSpacing": 10,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 60,
+    "hooks": "0x83122685a4b0b8afbe0f6eff82aaa308e64ca054"
+  },
+  {
+    "fee": 1500,
+    "tickSpacing": 60,
+    "hooks": "0x739e1696fa26228dd7414c245950bd8245eb7acc"
+  },
+  {
+    "fee": 1500,
+    "tickSpacing": 60,
+    "hooks": "0xc4d53899175c88f905f47d093a3deb5c10fabacc"
+  },
+  {
+    "fee": 9000,
+    "tickSpacing": 90,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 906500,
+    "tickSpacing": 9065,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xb5724a5116eb41f51b8fb29207a2abdb167d60c4"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x5dccd3404e456968d5c53c883232ff8cb7db20c4"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xc09f466adf5538f9724e18051025bcd9672520c4"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x971589d76af2454fc51e55c8e8f50e08b258c880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x4fdf48aba224b7a9c221b03ff316b6758eb50880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x23c0334a7205160d8edd22725244cb00e81a0880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xafba4d8442afab0f57c76c4c71da8680f5644880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xc24f979d90f657a86304a7bd9efb9c3c3efc4880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xff64f7cb6e272f1dded5bd3a7eef76aa96bd0880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x1fc108c4079274caad0d10d87c51a012ee9c0880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x8d985bbc0a807ae10d7251fde09c619ce55a0880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xaf07c26b1c4e1e75e522340b27547aa5c50c0080"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xcdc8498d0a803a49a26c3d8da3e54bb021a60880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x23d578179c0cd49f84b2e6fca3b726325abac080"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x44c4071b425fd49fda4ac7e17005dd614bc74880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x34577c3b54c59f2c9fbab6a82ccfcc2336c9c880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x2221d512d13783cfb2dc2ed83a784afb4b904880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xd52fc2f5a59c71d472a0a26ecb922a019f884880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xaeeddc9c6987be3e53f4867dd2065b06bef98880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xe85507704e8e61ddb7df7d0d644fb8de86738880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x7aaca92b387b23842993f6b913236cd47fa8c880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xa11d8e2afa5ec0ad0e5d29c4b41074278ca9c880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xed8242937f12c84c07f9df64036d725386684880"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 60,
+    "hooks": "0x0f6c4b0d360e6d9f09b051a8e79748338e2b6844"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 1,
+    "hooks": "0x1e27f5b37a65ce8e0e8509d7296ee80385aaa844"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0xb284aaadcbff204310c5a449d6127c749d284880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0xa1465db8cdd772218997eed47f74496bfbd18ac0"
+  },
+  {
+    "fee": 75,
+    "tickSpacing": 1,
+    "hooks": "0xa1465db8cdd772218997eed47f74496bfbd18ac0"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0xd33cc2cba927da227a1f095d9a55b83df4ac4880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0xe7b584151c2a266bf6667a81ff3b26d16cbaa5c7"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0xd33cc2cba927da227a1f095d9a55b83df4ac4880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x0e2a83304862906f457a233e29b7ce1cec2125c7"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0xb00a09d5fc77b1bc0dc96d622f5db1185e490880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0x05e22553e3992b780edd9ead3f7b29341758a8c4"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0x2e46b0fcb515ca7779bb436bf6eb2ffa3b120880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0x3a21d69a95df4a71c895615a5c3d95ca3f9d6080"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0x451ab8cc42bac857260d39a9ace624d3a27bc880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0xa4b454b250c920e03b86ca83db8cb6cbc4028880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0x24040b9aacaa789daa432c9a5cebeeba68ffc880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0x2d662e543617b0722308f2b14c0c5ff3d7098880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0xe81314bd54024228e3fb6da04f62d1f94edbc880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0x42554fa546995a393d19b3880d3a4c6709298080"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 4,
+    "hooks": "0xcb1acd2af11df3ab1c13b3c295b4a231fc810880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 5,
+    "hooks": "0xcb1acd2af11df3ab1c13b3c295b4a231fc810880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 3,
+    "hooks": "0xcb1acd2af11df3ab1c13b3c295b4a231fc810880"
+  },
+  {
+    "fee": 1,
+    "tickSpacing": 1,
+    "hooks": "0xcb1acd2af11df3ab1c13b3c295b4a231fc810880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 5,
+    "hooks": "0xe37a0b7c7b702251e85587de2245fc78c5bd0880"
+  },
+  {
+    "fee": 800000,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0x6d2ac09bf3e7be9e1898e8429b000bff6fb380c4"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 5,
+    "hooks": "0x6d2ac09bf3e7be9e1898e8429b000bff6fb380c4"
+  },
+  {
+    "fee": 990000,
+    "tickSpacing": 60,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 4321,
+    "tickSpacing": 60,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 100,
+    "tickSpacing": 1,
+    "hooks": "0xef110ec2862fddf70ea7a7d021f89add967ac080"
+  },
+  {
+    "fee": 250,
+    "tickSpacing": 60,
+    "hooks": "0xd9c897b71d96b6b01251d98384889bc00aae7acc"
+  },
+  {
+    "fee": 4322,
+    "tickSpacing": 60,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 140000,
+    "tickSpacing": 1400,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0x344a66ee5826d8cb59a6f4e1fd802baf2d64a5c7"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 2,
+    "hooks": "0x344a66ee5826d8cb59a6f4e1fd802baf2d64a5c7"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0x607acb14be2f8ed71ba3189e5e2e0db1964560c4"
+  },
+  {
+    "fee": 80000,
+    "tickSpacing": 800,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 5,
+    "hooks": "0x344a66ee5826d8cb59a6f4e1fd802baf2d64a5c7"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 10,
+    "hooks": "0x344a66ee5826d8cb59a6f4e1fd802baf2d64a5c7"
+  },
+  {
+    "fee": 1000,
+    "tickSpacing": 10,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 10,
+    "hooks": "0xcca2426761222cae03f42a0c7f4eaecdf8d845c7"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 10,
+    "hooks": "0xdce6b501ff33246d135d6cdb0f083059832745c7"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 20,
+    "hooks": "0xdce6b501ff33246d135d6cdb0f083059832745c7"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 10,
+    "hooks": "0x3857a35a37e6a1635fe7ba08e46109ddfe0885c7"
+  },
+  {
+    "fee": 100000,
+    "tickSpacing": 1000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 440000,
+    "tickSpacing": 4400,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 4,
+    "hooks": "0x5405d9a2e2d4f019aa4ddbabe1e11fa9f53505c7"
+  },
+  {
+    "fee": 300,
+    "tickSpacing": 3,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0xb8dcd693f03fae449e4a6c19873ea4410083a888"
+  },
+  {
+    "fee": 450000,
+    "tickSpacing": 4500,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 770000,
+    "tickSpacing": 7700,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 4400,
+    "tickSpacing": 44,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 44400,
+    "tickSpacing": 444,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 3300,
+    "tickSpacing": 33,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 490,
+    "tickSpacing": 5,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 10,
+    "hooks": "0x104ac2c6e7b2e5dfee78cc2b401531e26dcf0088"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0x47a88df9ccd2e0d6d5c5a5ebcb493da71f2ee880"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0xd4fc4b1ab7e2d9c9bc6c36a4a896a3dd00c990cc"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 1,
+    "hooks": "0x3c6fc939a567fe8904c65826138056cc745ad0cc"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 8,
+    "hooks": "0x3c6fc939a567fe8904c65826138056cc745ad0cc"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0xd5ad0039c4034b3f2f0468acde91489c09cde880"
+  },
+  {
+    "fee": 2999,
+    "tickSpacing": 60,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 8388608,
+    "tickSpacing": 60,
+    "hooks": "0x86ca25af58558b62957b8895f9d5823086afe880"
+  },
+  {
+    "fee": 30000,
+    "tickSpacing": 300,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 4,
+    "hooks": "0x3caddeed4d37268e13c040b6fadb9a23af824044"
+  },
+  {
+    "fee": 500000,
+    "tickSpacing": 5000,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 1,
+    "hooks": "0x884cceb4bba2bb9f3af1a28324aa5dc777d385c7"
+  },
+  {
+    "fee": 789000,
+    "tickSpacing": 7890,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 75,
+    "tickSpacing": 1,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 490000,
+    "tickSpacing": 4900,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 0,
+    "tickSpacing": 60,
+    "hooks": "0x7d26629faabdd7b92411c9c35f59593e1f6f0080"
+  },
+  {
+    "fee": 100000,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 40000,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 40001,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 10001,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 50000,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 50001,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 50002,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 50003,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 50004,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 50005,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  },
+  {
+    "fee": 50006,
+    "tickSpacing": 200,
+    "hooks": "0x0000000000000000000000000000000000000000"
+  }
+]

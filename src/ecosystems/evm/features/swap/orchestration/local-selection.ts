@@ -3,6 +3,7 @@ import type { InternalPoolMatch } from '../../../domains/quotes/internal/interna
 import type { Token } from '../../../domains/trading/types';
 import { getNativeWrapPair, type NativeWrapPair } from '../../../domains/tokens/wrapped-native';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { isAggregatorChain } from '../../../domains/swap-aggregator/chain-support';
 
 export type SwapMode =
   | 'fourmeme'
@@ -12,16 +13,18 @@ export type SwapMode =
   | 'native-wrap'
   | 'evm-v2-child'
   | 'unified'
+  | 'swap-aggregator'
   | 'routefi';
 
-export function standardSwapModeForChain(chainId: number): 'unified' | 'routefi' {
+export function standardSwapModeForChain(chainId: number): 'unified' | 'routefi' | 'swap-aggregator' {
+  if (isAggregatorChain(chainId)) return 'swap-aggregator';
   return isUnifiedSwapRuntime(chainId) ? 'unified' : 'routefi';
 }
 
 export function isStandardOnchainSwapMode(
   mode: SwapMode,
-): mode is 'unified' | 'routefi' {
-  return mode === 'unified' || mode === 'routefi';
+): mode is 'unified' | 'routefi' | 'swap-aggregator' {
+  return mode === 'unified' || mode === 'routefi' || mode === 'swap-aggregator';
 }
 
 export function isUnifiedOnchainSwapMode(
@@ -46,7 +49,7 @@ export function resolveLocalSelectionContext(input: {
 
 function isInternalKind(
   kind: HandlerPoolKind | SwapMode | undefined,
-): kind is Exclude<SwapMode, 'native-wrap' | 'evm-v2-child' | 'unified' | 'routefi'> {
+): kind is Exclude<SwapMode, 'native-wrap' | 'evm-v2-child' | 'unified' | 'routefi' | 'swap-aggregator'> {
   return kind === 'fourmeme' || kind === 'flap' || kind === 'openfour' || kind === 'cheese';
 }
 

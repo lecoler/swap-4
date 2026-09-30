@@ -1,0 +1,186 @@
+import { decodeFunctionResult, decodeAbiParameters, encodeFunctionData, encodeAbiParameters, parseAbiParameters, keccak256, toHex, type Abi, type Address, type Hex } from 'viem';
+import { ZERO_ADDRESS } from '../../config/chain-addresses';
+import { createPublicReadClient } from '../rpc/public-read-client';
+import { readMulticall } from '../rpc/read-multicall';
+import { CANDIDATES_ABI } from './abi/CandidatePools';
+import { POOL_SNAPSHOTS_ABI } from './abi/PoolSnapshots';
+import { buildCandidateCall } from './candidate-request';
+import { EXECUTOR_ABI } from './abi/SwapExecutor';
+import { FIXED_QUOTER_ABI } from './abi/FixedRouteQuoter';
+import { PATH_QUOTER_ABI } from './abi/PathQuoter';
+import { COMPACT_DEPTH_POLICY, discoverCandidatePools, type DepthReadJob, type DepthBatch, type DiscoveryOptions } from './candidate-discovery';
+import { ROBINHOOD_AGGREGATOR_PROFILE as PROFILE } from './config/robinhood/profile';
+import { ROBINHOOD_AGGREGATOR_SOURCES as SOURCES } from './config/robinhood/sources';
+import { robinhoodHookData } from './config/robinhood/hooks';
+import { robinhoodRequiredBoundaries } from './config/robinhood/required-pools';
+import { robinhoodV4TemplatesForPair } from './config/robinhood/v4-template-policy';
+import { applyTransferObservations } from './transfer-observations';
+import { enumerateCompleteRoutes } from './route-enumeration';
+import type { AggregatorDeployment, Boundary, Candidates, DiscoveryRequest, ExecutionPlan, CandidateSelection, Pool, PoolSnapshot, RouteSelector, RouteQuote, SearchRequest, SearchResult, BatchSearchResult, RoutesRequest, RoutesResult, QuoteLeg, SwapRequest, SwapResult } from './types';
+export { poolIdentity } from './pool-address';
+
+export type AggregatorRpc = Pick<ReturnType<typeof createPublicReadClient>, 'call' | 'request'>;
+export type QuoteContext = SearchRequest['context'];
+interface SnapshotWords { depth: bigint; state: number; data: bigint }
+export interface QuotePreparation {
+  account?: Address;
+  context: QuoteContext;
+  /** Transfer evidence belongs to a directed pool/payment boundary, not a token-wide guess. */
+  transferContext?: (pool: Pool, reverse: boolean) => Hex;
+}
+export const stableHash = (value: unknown) => keccak256(toHex(JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? item.toString() : item)));
+
+export function planStructure(plan: ExecutionPlan): ExecutionPlan {
+  const steps = (items: ExecutionPlan['segments']): ExecutionPlan['segments'] => items.map((step) => ({
+    ...step, fundingAmount: 0n, amountInMax: 0n, amountOut: 0n,
+  }));
+  return { segments: steps(plan.segments), feeNode: plan.feeNode };
+}
+
+const ROUTE_CURSOR = parseAbiParameters('bytes32,uint256,bytes32');
+const ZERO_HASH = `0x${'0'.repeat(64)}` as Hex;
+export const ROUTE_BATCH_POLICY = { routes: 8n, initialRouteGas: 4_000_000n, maximumRouteGas: 32_000_000n, workGas: 42_000_000n } as const;
+const PLAN_PARAM = FIXED_QUOTER_ABI.find((entry) => entry.type === 'function' && entry.name === 'requoteFixedExactInput')!.inputs[0];
+const planHash = (plan: ExecutionPlan) => keccak256(encodeAbiParameters([PLAN_PARAM], [plan]));
+export const betterRouteQuote = (a: RouteQuote, b: RouteQuote, eo: boolean) => {
+  const x = eo ? a.amountIn : a.amountOut, y = eo ? b.amountIn : b.amountOut;
+  return x !== y ? eo ? x < y : x > y : planHash(a.plan) < planHash(b.plan);
+};
+
+export function bindCandidatePools(pools: readonly Pool[], deployment: AggregatorDeployment, prepare: QuotePreparation): SearchRequest['bindings'] {
+  return pools.map((pool) => {
+    const configuredSource = pool.protocol === 0 ? SOURCES.v2Sources.some((s) => s.factory.toLowerCase() === pool.source.toLowerCase())
+      : pool.protocol === 1 ? SOURCES.v3Sources.some((s) => s.factory.toLowerCase() === pool.source.toLowerCase())
+        : pool.protocol === 2 && SOURCES.v4Sources.some((s) => s.manager.toLowerCase() === pool.source.toLowerCase() && s.stateView.toLowerCase() === pool.reader.toLowerCase());
+    if (!configuredSource) throw new Error('AGGREGATOR_SOURCE_UNSUPPORTED');
+    const hookData = pool.protocol === 2 ? robinhoodHookData(pool.key.hooks) : '0x';
+    if (hookData === undefined) throw new Error('AGGREGATOR_HOOK_DATA_REQUIRED');
+    return {
+      adapter: [deployment.contracts.UniswapV2Adapter, deployment.contracts.UniswapV3Adapter, deployment.contracts.UniswapV4Adapter][pool.protocol],
+      forwardHookData: hookData, reverseHookData: hookData,
+      forwardContext: prepare.transferContext?.(pool, false) ?? '0x', reverseContext: prepare.transferContext?.(pool, true) ?? '0x',
+    };
+  });
+}
+
+/** Uses the shared chain client; quote stages read latest without extra chain/config RPC calls. */
+export class AggregatorClient {
+  private enumerated?: { identity: Hex; routes: QuoteLeg[][]; pruned?: boolean };
+  constructor(readonly deployment: AggregatorDeployment, readonly rpc: AggregatorRpc = createPublicReadClient(deployment.chainId), private readonly selectRoutes?: RouteSelector) {
+    if (deployment.chainId !== PROFILE.chainId) throw new Error('AGGREGATOR_CHAIN_UNSUPPORTED');
+  }
+  async call<T>(address: Address, abi: Abi, functionName: string, args: readonly unknown[], account?: Address, value = 0n, gas = 50_000_000n): Promise<T> {
+    const result = await this.rpc.call({ to: address, data: encodeFunctionData({ abi, functionName, args }), blockTag: 'latest', account, value, gas, batch: false });
+    if (!result.data || result.data === '0x') throw new Error('AGGREGATOR_EMPTY_RESULT');
+    return decodeFunctionResult({ abi, functionName, data: result.data }) as T;
+  }
+  private snapshotBatch(values: readonly SnapshotWords[], protocol: Pool['protocol']): DepthBatch {
+    const mask112 = (1n << 112n) - 1n, mask160 = (1n << 160n) - 1n, mask24 = (1n << 24n) - 1n;
+    const snapshots: PoolSnapshot[] = values.map(({ depth, state, data }) => ({ depth, state,
+      reserve0: protocol === 0 ? data & mask112 : 0n, reserve1: protocol === 0 ? data >> 112n & mask112 : 0n,
+      sqrtPriceX96: protocol === 0 ? 0n : data & mask160, tick: protocol === 0 ? 0 : Number(BigInt.asIntN(24, data >> 160n)),
+      lpFee: protocol === 2 ? Number(data >> 208n & mask24) : 0, protocolFee: protocol === 2 ? Number(data >> 184n & mask24) : 0,
+    }));
+    return [values.map((s) => s.depth), values.map((s) => s.state), snapshots];
+  }
+  async readDepthBatch(protocol: Pool['protocol'], source: Address, ids: readonly Hex[]): Promise<DepthBatch> {
+    if (this.deployment.poolSnapshots) return this.snapshotBatch(await this.call<readonly SnapshotWords[]>(
+      this.deployment.contracts.CandidatePools, POOL_SNAPSHOTS_ABI, ['readV2Snapshots', 'readV3Snapshots', 'readV4Snapshots'][protocol],
+      protocol === 2 ? [source, ids] : [ids], undefined, 0n, 12_000_000n), protocol);
+    return this.call(this.deployment.contracts.CandidatePools, CANDIDATES_ABI,
+      protocol === 0 ? 'readV2Depths' : protocol === 1 ? 'readV3Depths' : 'readV4Depths',
+      protocol === 2 ? [source, ids] : [ids], undefined, 0n, 12_000_000n);
+  }
+  async readDepthsTogether(jobs: readonly DepthReadJob[]): Promise<readonly DepthBatch[]> {
+    const snapshots = this.deployment.poolSnapshots;
+    const abi = snapshots ? POOL_SNAPSHOTS_ABI : CANDIDATES_ABI;
+    const methods = jobs.map((job) => snapshots ? ['readV2Snapshots', 'readV3Snapshots', 'readV4Snapshots'][job.protocol]
+      : ['readV2Depths', 'readV3Depths', 'readV4Depths'][job.protocol]);
+    const result = await readMulticall({ chainId: this.deployment.chainId,
+      calls: jobs.map((job, index) => ({ target: this.deployment.contracts.CandidatePools, allowFailure: false,
+        callData: encodeFunctionData({ abi: abi as Abi, functionName: methods[index], args: job.protocol === 2 ? [job.source, job.ids] : [job.ids] }) })),
+      client: { call: (args) => this.rpc.call({ ...args, blockTag: 'latest', gas: COMPACT_DEPTH_POLICY.gas, batch: false }) },
+    });
+    if (result.length !== jobs.length) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
+    return result.map((item, i) => {
+      if (!item.success) throw Object.assign(new Error('AGGREGATOR_DEPTH_CALL_FAILED'), { data: item.returnData });
+      const result = decodeFunctionResult({ abi: abi as Abi, functionName: methods[i], data: item.returnData });
+      return snapshots ? this.snapshotBatch(result as readonly SnapshotWords[], jobs[i].protocol) : result as DepthBatch;
+    });
+  }
+  discover(request: DiscoveryRequest, constraints: DiscoveryOptions = {}): Promise<Candidates> {
+    return discoverCandidatePools(request, (protocol, source, ids) => this.readDepthBatch(protocol, source, ids),
+      { readTogether: (jobs) => this.readDepthsTogether(jobs), v4TemplatesForPair: robinhoodV4TemplatesForPair,
+        ...robinhoodRequiredBoundaries(request.tokenIn, request.tokenOut), ...constraints });
+  }
+  findCandidates(request: DiscoveryRequest, constraints: { first?: Boundary; last?: Boundary } = {}): Promise<Candidates> {
+    const call = buildCandidateCall(request, constraints);
+    return this.call(this.deployment.contracts.CandidatePools, CANDIDATES_ABI, call.functionName, call.args);
+  }
+  private searchRequest(selection: CandidateSelection, amount: bigint, prepare: QuotePreparation): SearchRequest {
+    const { candidates, largestPoolIds, depthFiltered } = selection;
+    return {
+      candidates, bindings: bindCandidatePools(candidates.pools, this.deployment, prepare), amount,
+      largestPoolIds, depthFiltered,
+      context: prepare.context,
+    };
+  }
+  async search(selection: CandidateSelection, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
+    current: () => boolean = () => true): Promise<SearchResult> {
+    let cursor: Hex = '0x', routeGas: bigint = ROUTE_BATCH_POLICY.initialRouteGas;
+    let winner: RouteQuote | undefined;
+    const failures: SearchResult['failures'][number][] = [];
+    for (;;) {
+      const batch = await this.searchBatch(selection, amount, exactOutput, prepare, cursor, ROUTE_BATCH_POLICY.routes, routeGas, current);
+      failures.push(...batch.result.failures);
+      if (batch.result.status === 0 && (!winner || betterRouteQuote(batch.result.quote, winner, exactOutput))) winner = batch.result.quote;
+      cursor = batch.cursor;
+      const stalled = batch.retryRequired || (!batch.done && batch.evaluated === 0n);
+      if (batch.done || (stalled && routeGas === ROUTE_BATCH_POLICY.maximumRouteGas)) {
+        return { ...batch.result, ...(winner ? { status: 0, quote: winner } : {}), failures,
+          evaluationComplete: batch.done && batch.result.evaluationComplete };
+      }
+      if (stalled) routeGas *= 2n;
+    }
+  }
+  async searchBatch(selection: CandidateSelection, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
+    cursor: Hex, maxQuotes: bigint, routeGas: bigint, current: () => boolean = () => true): Promise<BatchSearchResult> {
+    const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
+    active();
+    if (maxQuotes <= 0n || routeGas <= 0n || routeGas > ROUTE_BATCH_POLICY.maximumRouteGas) throw new Error('AGGREGATOR_INVALID_BATCH_BUDGET');
+    const request = this.searchRequest(selection, amount, prepare);
+    const identity = stableHash([this.deployment.revision, request, exactOutput, prepare.account]);
+    if (this.enumerated?.identity !== identity) this.enumerated = { identity,
+      ...(this.selectRoutes && selection.candidates.snapshots ? this.selectRoutes(request, selection.candidates, exactOutput)
+        : { routes: enumerateCompleteRoutes(request) }) };
+    const routes = this.enumerated.routes;
+    let start = 0n, feeHash = ZERO_HASH;
+    if (cursor !== '0x') {
+      const [expected, position, fee] = decodeAbiParameters(ROUTE_CURSOR, cursor);
+      if (expected !== identity || position > BigInt(routes.length)) throw new Error('AGGREGATOR_ROUTE_CURSOR_CHANGED');
+      start = position; feeHash = fee;
+    }
+    const capacity = [maxQuotes, ROUTE_BATCH_POLICY.routes, ROUTE_BATCH_POLICY.workGas / routeGas].reduce((a, b) => a < b ? a : b);
+    const supplied = routes.slice(Number(start), Number(start + capacity));
+    const payload: RoutesRequest = { tokenIn: request.candidates.tokenIn, tokenOut: request.candidates.tokenOut,
+      maxHops: request.candidates.maxHops, routes: supplied, amount, context: prepare.context };
+    const batch = await this.call<RoutesResult>(this.deployment.contracts.PathQuoter, PATH_QUOTER_ABI,
+      exactOutput ? 'quoteRoutesExactOutput' : 'quoteRoutesExactInput', [payload, feeHash, routeGas], prepare.account);
+    active();
+    if (batch.evaluated > BigInt(supplied.length) || (batch.done && batch.evaluated !== BigInt(supplied.length))) throw new Error('AGGREGATOR_INVALID_BATCH_RESULT');
+    const position = start + batch.evaluated, done = position === BigInt(routes.length) && batch.done;
+    return { result: { ...batch.result, prunedByK: this.enumerated.pruned ?? batch.result.prunedByK,
+      liquidityFiltered: selection.candidates.liquidityFiltered, depthFiltered: selection.depthFiltered,
+      evaluationComplete: done && batch.result.evaluationComplete && selection.candidates.discoveryComplete },
+    cursor: encodeAbiParameters(ROUTE_CURSOR, [identity, position, batch.feeConfigHash]), done,
+    retryRequired: batch.retryRequired, evaluated: batch.evaluated, gasUsed: batch.gasUsed };
+  }
+  requote(plan: ExecutionPlan, amount: bigint, exactOutput: boolean, prepare: QuotePreparation): Promise<RouteQuote> {
+    if (exactOutput) plan = applyTransferObservations(plan, { deployment: this.deployment, amount, account: prepare.account, recipient: prepare.context.recipient });
+    return this.call(this.deployment.contracts.FixedRouteQuoter, FIXED_QUOTER_ABI, exactOutput ? 'requoteFixedExactOutput' : 'requoteFixedExactInput', [plan, amount, prepare.context], prepare.account);
+  }
+  simulate(request: SwapRequest, exactOutput: boolean, account: Address): Promise<SwapResult> {
+    const value = request.tokenIn === ZERO_ADDRESS ? exactOutput ? request.limit : request.amount : 0n;
+    return this.call(this.deployment.contracts.SwapExecutor, EXECUTOR_ABI, exactOutput ? 'swapExactOutput' : 'swapExactInput', [request], account, value);
+  }
+}

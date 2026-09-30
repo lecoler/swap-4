@@ -10,6 +10,23 @@ import { refreshSwapAllowanceSnapshot } from '../../../domains/wallet/swap-allow
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { refreshPostApprovalAllowance } from './swap-post-approval-allowance';
 import type { UseOnchainSubmitTrackingInput } from './use-onchain-submit-tracking';
+import { getKnownAggregatorDeployment } from '../../../domains/swap-aggregator/config';
+import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+
+/** Keep engine dispatch out of the Swap page's initial bundle. */
+export async function trackCurrentOnchainSubmissions(input: UseOnchainSubmitTrackingInput & { wallet: WalletState }): Promise<void> {
+  if (getKnownAggregatorDeployment(input.wallet.chainId)) {
+    const runtime = await import('./aggregator-submit-tracking-runtime');
+    await runtime.trackPendingAggregatorSubmissions(input);
+  }
+  if (isUnifiedSwapRuntime(input.wallet.chainId)) {
+    const runtime = await import('./unified-submit-tracking-runtime');
+    await runtime.trackPendingUnifiedSubmissions(input);
+  } else {
+    const runtime = await import('./routefi-submit-tracking-runtime');
+    await runtime.trackPendingRouteFiSubmissions(input);
+  }
+}
 
 export interface OnchainSubmitTrackingAdapter {
   read: (chainId: number, wallet: string) => PendingOnchainSubmission[];

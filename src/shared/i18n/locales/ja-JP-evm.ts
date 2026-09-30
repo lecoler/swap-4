@@ -23,6 +23,8 @@ export const jaJPEvm: LocaleMessages = {
   "Honeypot": "ハニーポット",
   "Tax": "税金",
   "Total tax": "合計税率",
+  "Additional input cost": "追加の入力コスト",
+  "The required input exceeds the maximum payment.": "必要な入力額が最大支払額を超えています。",
   "Total tax info": "合計税率の説明",
   "Tax required for this path trade": "この経路取引に必要な税率",
   "Basic path tax info": "基本取引税の説明",

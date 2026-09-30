@@ -3,7 +3,7 @@ import { getChain } from '../../config/chains';
 import { logDevEvent } from '../../../../shared/debug/dev-event-log';
 import { createPublicReadClient } from './public-read-client';
 
-const MULTICALL3_READ_ABI = [
+export const MULTICALL3_READ_ABI = [
   {
     type: 'function',
     name: 'aggregate3',

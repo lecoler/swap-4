@@ -3,9 +3,15 @@ import { combineTaxBps, validTaxBps, type TradeTaxEvidence } from '../trading/ta
 
 const BPS_DENOMINATOR = 10_000n;
 
+export function validInputCostBps(value: number | undefined): value is number {
+  return value !== undefined && Number.isFinite(value) && value >= 0;
+}
+
 export interface DynamicSlippageSnapshotView {
   identity: string;
   dynamicDeductionBps?: number;
+  /** EO: additional net input relative to the same-block quote, not a buy/sell tax rate. */
+  inputCostBps?: number;
   /** 内盘报价已包含官方曲线税费，模拟得到的是报价之后的额外扣减。 */
   taxBasis?: 'additional';
   marketBufferBps: number;

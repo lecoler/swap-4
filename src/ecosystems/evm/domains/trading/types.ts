@@ -34,6 +34,7 @@ export interface RouteInfo {
   selectedReason?: string;
   legs?: unknown[];
   branches?: unknown[];
+  advancedDetails?: import('./advanced-route-details').AdvancedRouteDetails;
 }
 
 export interface PreviewRequest {

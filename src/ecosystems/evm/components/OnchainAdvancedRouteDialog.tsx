@@ -2,7 +2,8 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Token } from '../domains/trading/types';
 import '../../../styles/dialog-extras.css';
 import type { RouteFiOnchainRoute } from '../domains/routefi/onchain/types';
-import { buildRouteFiAdvancedRouteDetails, type RouteFiAdvancedRouteLegDetail } from '../domains/routefi/onchain/route-details';
+import { buildRouteFiAdvancedRouteDetails } from '../domains/routefi/onchain/route-details';
+import type { AdvancedRouteDetails, AdvancedRouteLeg } from '../domains/trading/advanced-route-details';
 import { t } from '../../../shared/i18n';
 import { BaseDialog } from '../../../shared/components/BaseDialog';
 import { CopyIconButton } from '../../../shared/components/CopyIconButton';
@@ -12,7 +13,8 @@ import type { RouteFiOnchainConfig } from '../domains/routefi/onchain/types';
 interface OnchainAdvancedRouteDialogProps {
   open: boolean;
   chainId?: number;
-  route: RouteFiOnchainRoute;
+  route?: RouteFiOnchainRoute;
+  details?: AdvancedRouteDetails;
   tokens?: Token[];
   tokenIn?: Token;
   tokenOut?: Token;
@@ -55,7 +57,7 @@ function Field({ label, value, copy }: { label: string; value?: string | number 
   );
 }
 
-function RouteLeg({ leg, tokensByAddress }: { leg: RouteFiAdvancedRouteLegDetail; tokensByAddress: Map<string, Token> }) {
+function RouteLeg({ leg, tokensByAddress }: { leg: AdvancedRouteLeg; tokensByAddress: Map<string, Token> }) {
   const tokenIn = formatToken(leg.tokenIn, tokensByAddress);
   const tokenOut = formatToken(leg.tokenOut, tokensByAddress);
   return (
@@ -91,7 +93,7 @@ function RouteLeg({ leg, tokensByAddress }: { leg: RouteFiAdvancedRouteLegDetail
 export function OnchainAdvancedRouteDialog(props: OnchainAdvancedRouteDialogProps) {
   const [routeConfig, setRouteConfig] = useState<RouteFiOnchainConfig>();
   useEffect(() => {
-    if (!props.chainId || isUnifiedSwapRuntime(props.chainId)) {
+    if (props.details || !props.chainId || isUnifiedSwapRuntime(props.chainId)) {
       setRouteConfig(undefined);
       return undefined;
     }
@@ -100,12 +102,13 @@ export function OnchainAdvancedRouteDialog(props: OnchainAdvancedRouteDialogProp
       if (!cancelled) setRouteConfig(getRouteFiOnchainConfig(props.chainId!));
     });
     return () => { cancelled = true; };
-  }, [props.chainId]);
-  const details = buildRouteFiAdvancedRouteDetails(
+  }, [props.chainId, props.details]);
+  const details = props.details ?? (props.route ? buildRouteFiAdvancedRouteDetails(
     props.route,
     routeConfig?.enabled ? routeConfig : undefined,
-  );
+  ) : undefined);
   const tokensByAddress = tokenMap([props.tokenIn, props.tokenOut, ...(props.tokens ?? [])]);
+  if (!details) return null;
 
   return (
     <BaseDialog

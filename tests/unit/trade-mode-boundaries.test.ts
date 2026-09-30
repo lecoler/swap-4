@@ -5,7 +5,7 @@ import { expect, it } from 'vitest';
 const modeRoot = path.resolve('src/ecosystems/evm/features/swap/modes');
 
 it('keeps mode implementations independent of private page state and other modes', () => {
-  for (const mode of ['unified', 'routefi']) {
+  for (const mode of ['unified', 'routefi', 'swap-aggregator']) {
     for (const name of readdirSync(path.join(modeRoot, mode))) {
       if (!/\.tsx?$/.test(name)) continue;
       const source = readFileSync(path.join(modeRoot, mode, name), 'utf8');

@@ -35,6 +35,13 @@ describe('RouteFi display amount', () => {
     expect(routeFiDisplayAmount('10000', 'fourmeme', 'receive', bnb, custom)).toBe('10000');
   });
 
+  it('keeps common-pair exemption for the new aggregator', () => {
+    const eth: Token = { chainId: 4663, address: ZERO_ADDRESS, symbol: 'ETH', decimals: 18 };
+    const usdg: Token = { chainId: 4663, address: '0x5fc5360d0400a0fd4f2af552add042d716f1d168', symbol: 'USDG', decimals: 6 };
+    expect(routeFiDisplayAmount('10000', 'swap-aggregator', 'receive', eth, usdg)).toBe('10000');
+    expect(routeFiDisplayAmount('10000', 'swap-aggregator', 'pay', usdg, eth)).toBe('10000');
+  });
+
   it('shows the actual fixed input for compensated Exact Output without the display offset', () => {
     expect(previewInput({
       previewQuoteId: 'taxed-exact-output',
