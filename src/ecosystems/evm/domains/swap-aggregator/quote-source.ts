@@ -7,6 +7,7 @@ import { createRobinhoodDiscoveryRequest } from './candidate-request';
 import { getAggregatorDeployment, isAggregatorChain } from './config';
 import { ROBINHOOD_AGGREGATOR_SOURCES } from './config/robinhood/sources';
 import { ROBINHOOD_AGGREGATOR_PROFILE } from './config/robinhood/profile';
+import { ROBINHOOD_HOOK_DATA } from './config/robinhood/hooks';
 import { robinhoodRequiredBoundaries } from './config/robinhood/required-pools';
 import { applyTransferObservations } from './transfer-observations';
 import { beginAggregatorRouteRequest, getAggregatorRoute, saveAggregatorRoute, type AggregatorRouteRecord } from './route-cache';
@@ -14,7 +15,7 @@ import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type Ag
 
 export function aggregatorRouteKey(context: QuoteRequestContext, deployment: AggregatorDeployment): string {
   return `aggregator-v1:${stableHash([deployment, context.account?.toLowerCase() ?? '', context.inputToken.address.toLowerCase(),
-    context.outputToken.address.toLowerCase(), context.quoteSide, ROBINHOOD_AGGREGATOR_PROFILE, ROBINHOOD_AGGREGATOR_SOURCES,
+    context.outputToken.address.toLowerCase(), context.quoteSide, ROBINHOOD_AGGREGATOR_PROFILE, ROBINHOOD_AGGREGATOR_SOURCES, ROBINHOOD_HOOK_DATA,
     robinhoodRequiredBoundaries(context.inputToken.address, context.outputToken.address)])}`;
 }
 

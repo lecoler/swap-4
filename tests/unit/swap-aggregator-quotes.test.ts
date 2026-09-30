@@ -1,11 +1,12 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { decodeAbiParameters, decodeFunctionData, encodeAbiParameters, encodeErrorResult, encodeFunctionResult, getAddress, keccak256, parseAbiParameters, type Address } from 'viem';
 import { selectAggregatorCandidates } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/candidate-selection';
-import { AggregatorClient, planStructure, stableHash, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { AggregatorClient, bindCandidatePools, planStructure, stableHash, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { ROBINHOOD_AGGREGATOR_SOURCES } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
 import { AggregatorQuoteSource, aggregatorRouteKey, aggregatorSwapRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
 import { clearAggregatorRouteMemoryForTests } from '../../src/ecosystems/evm/domains/swap-aggregator/route-cache';
 import { EXECUTOR_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/SwapExecutor';
-import type { AggregatorDeployment, Candidates, RawAggregatorQuote, RouteQuote, SearchResult } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import type { AggregatorDeployment, Candidates, Pool, RawAggregatorQuote, RouteQuote, SearchResult } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { analyzeAggregatorSimulation, measureAggregatorTax } from '../../src/ecosystems/evm/domains/swap-aggregator/dynamic-tax';
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { previewInput, previewOutput } from '../../src/ecosystems/evm/features/swap/page/swap-display-helpers';
@@ -132,6 +133,28 @@ describe('aggregator ordinary background path refresh', () => {
 });
 
 describe('aggregator quote and simulation contracts', () => {
+  it.each(['0xf40e58b64b0982571ab67976e731d71bacca90c0', '0xced7aa50727f3cd251985b09a2080db056a8c0cc'] as const)(
+    'binds custom hook %s to the configured adapter with empty data in both directions', (hooks) => {
+      const source = ROBINHOOD_AGGREGATOR_SOURCES.v4Sources[0];
+      const pool: Pool = { protocol: 2, source: source.manager, reader: source.stateView, pool: address(0), sourceIndex: 0n,
+        key: { currency0: address(0), currency1: address(9), fee: 8388608, tickSpacing: 60, hooks } };
+      const prepare = { context: { recipient: context.account!, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } };
+      expect(bindCandidatePools([pool], deployment, prepare)).toEqual([{
+        adapter: deployment.contracts.UniswapV4Adapter, forwardHookData: '0x', reverseHookData: '0x', forwardContext: '0x', reverseContext: '0x',
+      }]);
+      expect(() => bindCandidatePools([{ ...pool, source: address(90) }], deployment, prepare)).toThrow('AGGREGATOR_SOURCE_UNSUPPORTED');
+      expect(() => bindCandidatePools([{ ...pool, reader: address(91) }], deployment, prepare)).toThrow('AGGREGATOR_SOURCE_UNSUPPORTED');
+    });
+  it.each([1, 2])('retries immediately after no-quote status %i instead of caching a liquidity error', async (status) => {
+    const { source, client } = fixture();
+    client.search.mockResolvedValueOnce({ ...result, status });
+    await expect(source.quote(context, { requestKey: 'none' })).rejects.toThrow('NO_ROUTE');
+    const recovered = await source.quote(context, { requestKey: 'retry' });
+    expect(recovered.outputAmount).toBe(quote.amountOut.toString());
+    expect(client.discover).toHaveBeenCalledTimes(2);
+    expect(client.search).toHaveBeenCalledTimes(2);
+    expect(client.requote).not.toHaveBeenCalled();
+  });
   it.each(['exactIn', 'exactOut'] as const)('does not expand directories after a successful %s quote or cached refresh', async (quoteSide) => {
     const { source, client, expandCandidates } = fixture();
     const request = { ...context, quoteSide, receiveAmount: '2' };
@@ -444,4 +467,3 @@ describe('aggregator quote and simulation contracts', () => {
     expect(applyTransferObservations(plan, scope)).not.toBe(plan);
   });
 });
-

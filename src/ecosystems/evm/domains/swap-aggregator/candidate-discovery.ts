@@ -88,7 +88,7 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     queriedIds.add(identity(pool));
     if (state === 3) noteFailure(pool);
     if (state === 0) return;
-    if (state === 2 && !fixedIds.has(identity(pool)) && (pool.protocol !== 2 || lower(pool.key.hooks) === ZERO)) {
+    if (state === 2 && !fixedIds.has(identity(pool))) {
       liquidityFiltered = true; return;
     }
     const id = identity(pool);

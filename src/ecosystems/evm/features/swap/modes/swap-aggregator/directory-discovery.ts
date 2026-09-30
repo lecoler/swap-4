@@ -1,4 +1,4 @@
-import { toHex, type Address, type Hex } from 'viem';
+import { toHex, type Address } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chain-addresses';
 import type { AggregatorClient } from '../../../../domains/swap-aggregator/client';
 import { COMPACT_DEPTH_POLICY, type PoolRead, type V4TemplatesForPair } from '../../../../domains/swap-aggregator/candidate-discovery';
@@ -10,10 +10,8 @@ import { readDirectoryDepths } from './directory-depths';
 export interface DirectoryDiscoveryConfig {
   directory: V4PoolDirectory;
   commonTokens: () => readonly Address[];
-  hotTokens: () => readonly Address[];
   templateRevision: string;
   v4TemplatesForPair: V4TemplatesForPair;
-  hookData: (hook: Address) => Hex | undefined;
   boundaries?: (tokenIn: Address, tokenOut: Address) => { first?: Boundary; last?: Boundary };
 }
 const lower = (value: Address) => value.toLowerCase() as Address;
@@ -24,7 +22,7 @@ const key = (p: DirectoryPool) => `${p.poolManager}:${p.poolId}`;
 export function createDirectoryDiscovery(config: DirectoryDiscoveryConfig) {
   const continuations = new WeakMap<Candidates, () => Promise<Candidates>>();
   const excludedTokens = (request: DiscoveryRequest) => new Set(unique([
-    ...config.commonTokens(), ...config.hotTokens(),
+    ...config.commonTokens(),
     ...(request.wrappedNative !== ZERO_ADDRESS ? [ZERO_ADDRESS, request.wrappedNative] as const : []),
   ]));
   const run = async (request: DiscoveryRequest, client: AggregatorClient, options: DirectoryReadOptions,
@@ -59,25 +57,22 @@ export function createDirectoryDiscovery(config: DirectoryDiscoveryConfig) {
       for (const p of values) {
         if (allowed && (!allowed.has(p.key.currency0) || !allowed.has(p.key.currency1))) continue;
         const index = request.v4Sources.findIndex((s) => lower(s.manager) === p.poolManager);
-        const reason = index < 0 ? 'Pool manager is not configured' : config.hookData(p.key.hooks) === undefined ? 'Hook data is not configured' : undefined;
-        if (reason) {
-          failures.set(key(p), { source: p.poolManager, token0: p.key.currency0, token1: p.key.currency1, parameters: p.poolId, reason: toHex(reason) });
+        if (index < 0) {
+          failures.set(key(p), { source: p.poolManager, token0: p.key.currency0, token1: p.key.currency1, parameters: p.poolId, reason: toHex('Pool manager is not configured') });
+          continue;
         }
-        if (index < 0) continue;
         const pool: Pool = { protocol: 2, source: p.poolManager, reader: request.v4Sources[index].stateView,
           pool: ZERO_ADDRESS, key: p.key, sourceIndex: BigInt(index) };
         pools.push(pool);
-        if (!reason) known.set(key(p), pool);
+        known.set(key(p), pool);
       }
       await readDirectoryDepths(pools, client, reads, active);
     };
-    for (const b of [boundaries.first, boundaries.last]) if (b?.enabled && !b.internalMarket && b.pool.protocol === 2
-      && config.hookData(b.pool.key.hooks) === undefined) throw new Error('AGGREGATOR_HOOK_DATA_REQUIRED');
     await merge(await queryTokens([input, output]));
     const usable = () => [...known.values()].filter((pool) => {
       if (fixedIds.has(candidatePoolKey(pool))) return true;
       const state = reads.get(candidatePoolKey(pool))!.state;
-      return state !== 0 && (state !== 2 || lower(pool.key.hooks) !== ZERO_ADDRESS);
+      return state !== 0 && state !== 2;
     });
     const currencies = unique([...baseCurrencies, ...usable().flatMap((p) => [p.key.currency0, p.key.currency1])]);
     const allowed = new Set(currencies);

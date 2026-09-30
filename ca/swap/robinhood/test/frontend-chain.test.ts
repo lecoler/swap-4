@@ -29,12 +29,14 @@ import { createDirectoryDiscovery } from '../../../../src/ecosystems/evm/feature
 import { V4PoolDirectory } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
 import { ROBINHOOD_DIRECTORY_POLICY, ROBINHOOD_POOL_DIRECTORY } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/robinhood';
 import { loadEvmChainFeatureProfiles } from '../../../../src/ecosystems/evm/config/chain-feature-profiles';
+import { getHotTokens } from '../../../../src/ecosystems/evm/domains/tokens/hot-tokens';
 
 // Explicit opt-in integration command only. No environment secrets, signatures or broadcasts.
 const deployed = process.env.SWAP_VALIDATE_DEPLOYED === '1';
 const live = process.env.SWAP_VALIDATE_LIVE === '1';
 const matrixPath = process.env.SWAP_VALIDATE_MATRIX_INPUT;
 const matrix: { mode?: string; repeats?: number; directory?: boolean; directoryPageSize?: number; compareLegacy?: boolean; compareTemplates?: boolean; quote?: boolean; estimateGas?: boolean; amountRefresh?: boolean; intermediates?: Address[]; maxHops?: number;
+  auditHookData?: Record<Address, Hex>; auditEachPool?: boolean;
   tokens: { group: string; token: Address }[]; inputs: { token: Address; symbol: string; amount: string }[] } | null = matrixPath
   ? JSON.parse(await fs.readFile(matrixPath, 'utf8')) : null;
 const outputPath = process.env.SWAP_VALIDATE_MATRIX_OUTPUT ?? `.tmp/swap-aggregator-frontend-${deployed ? 'deployed' : 'candidate'}.json`;
@@ -73,7 +75,7 @@ for (const { name, token, sell, input } of samples) {
       if (matrix?.mode === 'template-audit') {
         stage = 'template-audit';
         const request = createRobinhoodDiscoveryRequest(tokenIn, tokenOut);
-        const currencies = [...new Set([...ROBINHOOD_DIRECTORY_POLICY.commonTokens(), ...ROBINHOOD_DIRECTORY_POLICY.hotTokens(),
+        const currencies = [...new Set([...ROBINHOOD_DIRECTORY_POLICY.commonTokens(), ...getHotTokens(4663).map((token) => token.address),
           ZERO, request.wrappedNative].map((a) => a.toLowerCase() as Address))].sort();
         const templates = templateSeed.filter((t) => robinhoodHookData(t.hooks as Address) !== undefined);
         const source = request.v4Sources[0];
@@ -145,14 +147,33 @@ for (const { name, token, sell, input } of samples) {
         }
         Object.assign(evidence, { pools: states, poolCount: pools.length, currencies, depthCalls });
         if (matrix.quote) {
-          const direct = states.filter((p) => p.snapshot.state === 1 && robinhoodHookData(p.key.hooks) !== undefined
+          // Explicit read-only diagnostics: overrides never change product discovery or bindings.
+          const hookData = (hook: Address) => matrix.auditHookData?.[hook] ?? robinhoodHookData(hook);
+          const direct = states.filter((p) => p.snapshot.state === 1 && hookData(p.key.hooks) !== undefined
             && [p.key.currency0, p.key.currency1].includes(tokenIn) && [p.key.currency0, p.key.currency1].includes(tokenOut))
-            .sort((a, b) => a.snapshot.depth > b.snapshot.depth ? -1 : a.snapshot.depth < b.snapshot.depth ? 1 : 0).slice(0, 3);
+            .sort((a, b) => a.snapshot.depth > b.snapshot.depth ? -1 : a.snapshot.depth < b.snapshot.depth ? 1 : 0).slice(0, matrix.auditEachPool ? 32 : 3);
           const routes = direct.map((p) => [{ tokenIn, tokenOut, adapter: deployment.contracts.UniswapV4Adapter, protocol: 2,
             context: '0x', data: encodeAbiParameters(parseAbiParameters('((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,bytes hookData)'),
-              [{ key: p.key, hookData: robinhoodHookData(p.key.hooks)! }]) }]);
+              [{ key: p.key, hookData: hookData(p.key.hooks)! }]) }]);
           const context = { recipient: USER, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 };
           const request = { tokenIn, tokenOut, maxHops: 1n, routes, amount: BigInt(input.amount), context };
+          if (matrix.auditEachPool) {
+            const quotes: Record<string, unknown>[] = [];
+            evidence.poolQuotes = quotes;
+            for (let i = 0; i < direct.length; i++) {
+              const pool = direct[i];
+              const row: Record<string, unknown> = { poolId: pool.poolId, key: pool.key,
+                configuredHookData: robinhoodHookData(pool.key.hooks) ?? null, testedHookData: hookData(pool.key.hooks) };
+              quotes.push(row);
+              const single = { ...request, routes: [routes[i]] };
+              const ei = await fixture.call(fixture.contracts.PathQuoter, 'quoteRoutesExactInput', [single, toHex(0n, { size: 32 }), 4_000_000n]);
+              row.ei = ei;
+              if (ei.result.status === 0) row.eo = await fixture.call(fixture.contracts.PathQuoter, 'quoteRoutesExactOutput',
+                [{ ...single, amount: ei.result.quote.amountOut / 2n }, toHex(0n, { size: 32 }), 4_000_000n]);
+            }
+            evidence.success = true;
+            return;
+          }
           const ei = await fixture.call(fixture.contracts.PathQuoter, 'quoteRoutesExactInput', [request, toHex(0n, { size: 32 }), 4_000_000n]);
           Object.assign(evidence, { directPools: direct.map((p) => p.poolId), directEI: ei });
           expect(ei.result.status).toBe(0);
@@ -166,7 +187,7 @@ for (const { name, token, sell, input } of samples) {
       }
       if (matrix?.mode === 'candidate-batches') {
         stage='candidate-batches';
-        const batches: { functionName: string; target:Address; count: number; ms: number; data: Hex; gas: bigint }[]=[];
+        const batches: { functionName: string; target:Address; count: number; protocolCounts: Record<string, number>; ms: number; data: Hex; gas: bigint }[]=[];
         const routeBatches: {functionName:string;count:number;ms:number;evaluated:bigint;gasUsed:bigint;retryRequired:boolean}[]=[];
         const transport={ call:async(args:{to:Address;data:Hex;gas:bigint})=>{
           if(args.to.toLowerCase()===deployment.contracts.PathQuoter.toLowerCase()){
@@ -181,6 +202,7 @@ for (const { name, token, sell, input } of samples) {
           const combined=args.to.toLowerCase()!==deployment.contracts.CandidatePools.toLowerCase();
           const payloads=combined?decodeFunctionData({abi:MULTICALL3_READ_ABI,data:args.data}).args[0].map(c=>c.callData):[args.data];
           let count=0,method='aggregate3';
+          const protocolCounts: Record<string, number> = {};
           for(const payload of payloads){
             const decoded=decodeFunctionData({abi:[...CANDIDATES_ABI,...POOL_SNAPSHOTS_ABI],data:payload});
             if(decoded.functionName.startsWith('findCandidates')){
@@ -190,12 +212,14 @@ for (const { name, token, sell, input } of samples) {
             }else{
               const items=decoded.args?.[decoded.functionName.startsWith('readV4')?1:0] as readonly unknown[];
               count+=items.length;
+              const protocol = decoded.functionName.slice(4, 6);
+              protocolCounts[protocol] = (protocolCounts[protocol] ?? 0) + items.length;
             }
             if(!combined)method=decoded.functionName;
           }
           const start=Date.now();
           const data=await rpc('eth_call',[{from:USER,to:args.to,data:args.data,gas:toHex(args.gas)},live ? 'latest' : fixture.block,fixture.overrides]);
-          batches.push({functionName:method,target:args.to,count,ms:Date.now()-start,data:args.data,gas:args.gas});
+          batches.push({functionName:method,target:args.to,count,protocolCounts,ms:Date.now()-start,data:args.data,gas:args.gas});
           return {data};
         }} as unknown as AggregatorRpc;
         const client=new AggregatorClient(deployment,transport,createAmountRouteSelector(ROBINHOOD_V2_FEE_PIPS));

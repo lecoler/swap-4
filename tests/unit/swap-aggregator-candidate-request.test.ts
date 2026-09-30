@@ -21,6 +21,12 @@ const last: Boundary = {
 };
 
 describe('aggregator candidate request', () => {
+  it('preserves explicit frontend hookData and only defaults missing entries to empty bytes', () => {
+    const hook = '0xf40e58b64b0982571ab67976e731d71bacca90c0';
+    expect(robinhoodHookData(getAddress(hook), { [hook]: '0x123456' })).toBe('0x123456');
+    expect(robinhoodHookData(hook, { [hook]: '0x' })).toBe('0x');
+    expect(robinhoodHookData(pool, { [hook]: '0x123456' })).toBe('0x');
+  });
   it('keeps AI special hooks scoped to the correct pair in either direction and manager', () => {
     const ai = '0x2e8c31162b855a2ffa90f6f8634643ad6f111e18';
     const source = ROBINHOOD_AGGREGATOR_SOURCES.v4Sources[0];
@@ -75,14 +81,14 @@ describe('aggregator candidate request', () => {
     expect(decoded.args?.[2]).toMatchObject({ internalMarket: true, tokenIn: bridge, tokenOut: output });
   });
 
-  it('includes all configured factories and only templates with a hookData rule', () => {
+  it('includes all configured factories and uses empty hookData for built-in and custom hooks', () => {
     const request = createRobinhoodDiscoveryRequest(input, output);
     expect(request.v2Sources).toEqual(ROBINHOOD_AGGREGATOR_SOURCES.v2Sources);
     expect(request.v3Sources).toEqual(ROBINHOOD_AGGREGATOR_SOURCES.v3Sources);
     expect(request.v4Sources).toHaveLength(ROBINHOOD_AGGREGATOR_SOURCES.v4Sources.length);
     for (const source of request.v4Sources) for (const template of source.templates) {
-      expect(robinhoodHookData(template.hooks)).toBeDefined();
+      expect(robinhoodHookData(template.hooks)).toBe('0x');
     }
-    expect(robinhoodHookData(pool)).toBeUndefined();
+    expect(robinhoodHookData(pool)).toBe('0x');
   });
 });

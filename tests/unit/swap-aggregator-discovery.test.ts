@@ -110,19 +110,19 @@ describe('frontend candidate discovery', () => {
     expect(r.hasRoute).toBe(false);
     expect(f.read.mock.calls.flatMap(([, , ids]) => ids)).toHaveLength(89);
   });
-  it('deduplicates source/templates and keeps Hook zero/unknown pools with accurate diagnostics', async () => {
+  it('deduplicates source/templates and filters Hook zero pools while retaining unknown reads', async () => {
     const f = fixture(2), hook = { ...template, hooks: addr(77) };
     f.add(zero, addr(1), 0n, 2); f.add(zero, addr(1), 0n, 2, hook);
     const unknown = { ...template, fee: 500 }; f.add(zero, addr(1), 0n, 3, unknown);
     const source = { ...f.request.v4Sources[0], templates: [template, template, hook, unknown] };
     const r = await discoverCandidatePools({ ...f.request, v4Sources: [source, source] }, f.read);
-    expect(r.pools).toHaveLength(2); expect(r.depthStates).toEqual([2, 3]); expect(r.liquidityFiltered).toBe(true);
+    expect(r.pools).toHaveLength(1); expect(r.depthStates).toEqual([3]); expect(r.liquidityFiltered).toBe(true);
     expect(r.discoveryComplete).toBe(false); expect(r.failures).toHaveLength(1);
     expect(r.pools.every((p) => p.sourceIndex === 0n)).toBe(true);
     expect(f.read.mock.calls.flatMap(([, , ids]) => ids)).toHaveLength(3);
   });
-  it('budgets fixed/internal boundaries and retains initialized zero fixed pools', async () => {
-    const f = fixture(5); const pools = f.coins.slice(0, -1).map((a, i) => f.add(a, f.coins[i + 1], i === 0 ? 0n : 100n, i === 0 ? 2 : 1));
+  it.each([zero, addr(77)])('budgets fixed/internal boundaries and retains initialized zero fixed pools with Hook %s', async (hooks) => {
+    const f = fixture(5); const pools = f.coins.slice(0, -1).map((a, i) => f.add(a, f.coins[i + 1], i === 0 ? 0n : 100n, i === 0 ? 2 : 1, i === 0 ? { ...template, hooks } : template));
     const first: Boundary = { ...EMPTY_BOUNDARY, enabled: true, tokenIn: zero, tokenOut: addr(1), pool: pools[0] };
     const last: Boundary = { ...EMPTY_BOUNDARY, enabled: true, tokenIn: addr(3), tokenOut: addr(4), pool: pools[3] };
     const r = await discoverCandidatePools(f.request, f.read, { first, last });

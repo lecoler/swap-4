@@ -54,7 +54,6 @@ export function bindCandidatePools(pools: readonly Pool[], deployment: Aggregato
         : pool.protocol === 2 && SOURCES.v4Sources.some((s) => s.manager.toLowerCase() === pool.source.toLowerCase() && s.stateView.toLowerCase() === pool.reader.toLowerCase());
     if (!configuredSource) throw new Error('AGGREGATOR_SOURCE_UNSUPPORTED');
     const hookData = pool.protocol === 2 ? robinhoodHookData(pool.key.hooks) : '0x';
-    if (hookData === undefined) throw new Error('AGGREGATOR_HOOK_DATA_REQUIRED');
     return {
       adapter: [deployment.contracts.UniswapV2Adapter, deployment.contracts.UniswapV3Adapter, deployment.contracts.UniswapV4Adapter][pool.protocol],
       forwardHookData: hookData, reverseHookData: hookData,

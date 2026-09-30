@@ -91,7 +91,7 @@ export class V4PoolDirectory {
   private retryAt = 0;
   constructor(readonly config: PoolDirectoryConfig, private readonly request: typeof fetch = (...args) => fetch(...args)) {
     if (!Number.isSafeInteger(config.chainId) || config.chainId <= 0 || !Number.isInteger(config.pageSize)
-      || config.pageSize < 1 || config.pageSize > 500 || config.cacheMs < 0 || config.timeoutMs <= 0) throw new PoolDirectoryError('INVALID_CONFIG');
+      || config.pageSize < 1 || config.pageSize > 1000 || config.cacheMs < 0 || config.timeoutMs <= 0) throw new PoolDirectoryError('INVALID_CONFIG');
     const url = new URL(config.endpoint); if (url.protocol !== 'https:' && url.protocol !== 'http:') throw new PoolDirectoryError('INVALID_CONFIG');
   }
   cached(token: Address): readonly DirectoryPool[] | undefined {
