@@ -34,7 +34,7 @@
 
 - 模式通过 `registerTradeMode(source, loader, details?)` 注册可选 `MarketDetailsProvider`。`bind({chainId, tokenIn, tokenOut})` 只选择读取能力、不发 RPC，未支持的上下文返回 `undefined`；注册器按优先级选择，不调用金额报价或 `supports`。BSC 沿现有初始化结果提供同型 binding，保留原有执行准备约束。
 - Binding 包含 `id/chainId/sourceId/revision/tokenAddresses`、可选 `initial` 和 `load(context, signal)`；部署、来源或市场身份变化必须更新修订。公开读取不接受账户、金额，账户额度另行初始化；完整且新鲜的 ready 初值直接复用，缺少字段的首读只补充必要查询。
-- `MarketDetailsSnapshot` 返回链、来源、修订、币对、更新时间、ready/unavailable、按 token 保存的 `details`，可独立携带 `taxPolicy`。`QuoteResult.marketDetails` 可携带相同标准快照，`TradePresentation.taxPolicy` 可直接声明税率策略。失败抛错保留同身份旧快照；成功确认字段已不适用返回空/缺省字段，替换旧值。
+- `MarketDetailsSnapshot` 返回链、来源、修订、币对、更新时间、ready/unavailable、按 token 保存的 `details`，可独立携带 `taxPolicy`。可选 `pairTokens` 提供当前内盘代币及募集币元数据，公共选币列表直接复用“币对”tab；普通/毕业市场返回空数组。`QuoteResult.marketDetails` 可携带相同标准快照，`TradePresentation.taxPolicy` 可直接声明税率策略。失败抛错保留同身份旧快照；成功确认字段已不适用返回空/缺省字段，替换旧值。
 - 详情只有 `tokenAddress/progressRate/availableAmount/availableTokenAddress/raisedAmount/raisedTokenAddress/saleRaisedAmount`。进度固定为 0–1，金额为对应币最小单位字符串；格式化使用当前 token 元信息，不默认 18 位。有效零值保留，未知字段省略；缺元信息隐藏金额。单卡优先输出端，其次输入端，两端原始结果仍保留。
 - 税率策略独立提供 `id/showPathTax/probeTransferTax/tokens`。token 键为小写地址，各端提供 `source=official|third-party`、可选买/卖/转 bps，以及与报价对齐的 `buyBasisBps/sellBasisBps`；缺失不补零。`id` 隔离来源、部署和语义修订，确认来源/有效性改变须更新。价格展示字段不决定税率策略。
 - `resolveMarketTaxes` 统一选择方向来源和合成基准；页面自动滑点、估值及详情消费同一结果。未声明税率策略沿普通模式现有规则；官方方向缺失不借主币第三方报告补全。买卖展示费率与额外损耗基准分开，转账税只使用独立转账字段或模式探针。没有进度也能提供税率，有发行详情也能保留普通 V3/V4 的测税能力。

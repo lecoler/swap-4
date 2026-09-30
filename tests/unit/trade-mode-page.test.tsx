@@ -1,6 +1,7 @@
 import '../fixtures/swap-page-harness';
 import { fireEvent, render, screen } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
+import { parseUnits } from 'viem';
 import { createQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-source-registry';
 import { requestQuoteFromRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-polling';
 import { submitSwapTx, submitApproveTx } from '../../src/ecosystems/evm/domains/wallet/transactions';
@@ -16,10 +17,52 @@ import { registerTradeMode } from '../../src/ecosystems/evm/features/swap/modes/
 import type { MarketDetailsContext, MarketDetailsProvider } from '../../src/ecosystems/evm/domains/trading/market-details';
 import { SwapPage } from '../../src/ecosystems/evm/features/swap/page/SwapPage';
 import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/modes/quote-registry';
-import { advanceTimersAndFlush, approvalMetadata, bnb, usdt, createFetchMock, flushDynamicImports, flushEffects, installSwapPageHarness, wallet } from '../fixtures/swap-page-harness';
+import { advanceTimersAndFlush, approvalMetadata, bnb, usdt, createFetchMock, flushDynamicImports, flushEffects, handlerPricesMock, installSwapPageHarness, wallet } from '../fixtures/swap-page-harness';
 
 describe('external mode through the real swap page', () => {
   installSwapPageHarness(56);
+
+  it('keeps rapid reversals on the current quote and ignores a late opposite-direction price-impact result', async () => {
+    handlerPricesMock.mockResolvedValue({ [bnb.address.toLowerCase()]: 300, [usdt.address.toLowerCase()]: 1 });
+    let release!:() => void;
+    let deferSell = true;
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => {
+      const sell = context.inputToken.address.toLowerCase() === usdt.address.toLowerCase();
+      const delayed = sell && deferSell;
+      if (delayed) { deferSell = false;await new Promise<void>((resolve) => { release = resolve; }); }
+      const amountIn = parseUnits(context.payAmount, context.inputToken.decimals);
+      const amountOut = delayed ? 1n : sell ? amountIn / 300n : amountIn * 300n;
+      const result = { sourceId: 'external:reverse' as const, requestKey: options.requestKey, routeLabel: 'fixture',
+        routeTokens: [context.inputToken.address, context.outputToken.address], inputAmount: String(amountIn), outputAmount: String(amountOut), raw: {},
+        presentation: { market: 'ordinary' as const, executionKind: 'onchain' as const, revision: 'fixture' },
+        previewRequest: { chainId: 56, tokenIn: context.inputToken.address, tokenOut: context.outputToken.address,
+          quoteSide: 'EXACT_INPUT' as const, slippageBps: 100, feeMode: 'FROM_INPUT' as const, amountIn: String(amountIn) },
+        preview: { previewQuoteId: options.requestKey, quoteSide: 'EXACT_INPUT' as const, expectedAmountOut: String(amountOut) } };
+      options.onProgress?.(result);
+      return result;
+    });
+    vi.stubGlobal('fetch', createFetchMock());
+    const page = render(<SwapPage chainId={56} wallet={wallet} connectWallet={vi.fn()} onWalletChange={() => undefined} />);
+    await flushEffects();
+    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
+    for (let i = 0;i < 30 && (screen.getByLabelText('接收') as HTMLInputElement).value !== '300';i++) await advanceTimersAndFlush(100);
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
+    fireEvent.click(screen.getByRole('button', { name: '切换代币' }));
+    for (let i = 0;i < 30 && !release;i++) await advanceTimersAndFlush(100);
+    expect(release).toBeTypeOf('function');
+    fireEvent.click(screen.getByRole('button', { name: '切换代币' }));
+    await advanceTimersAndFlush(300);
+    release();
+    await advanceTimersAndFlush(300);
+    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
+    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
+    expect(page.container.textContent).not.toMatch(/价格影响过高|价格影响极高|MARKET_SELECTION_REQUIRED|暂无流动性/);
+    for (let i = 0;i < 6;i++) {
+      fireEvent.click(screen.getByRole('button', { name: '切换代币' }));
+      await advanceTimersAndFlush(200);
+      expect(page.container.textContent).not.toMatch(/价格影响过高|价格影响极高|MARKET_SELECTION_REQUIRED|暂无流动性/);
+    }
+  });
 
   it('reads non-BSC launch details before any quote through the registered provider and the unchanged page', async () => {
     const load = vi.fn(async (context: MarketDetailsContext) => ({
@@ -27,6 +70,7 @@ describe('external mode through the real swap page', () => {
       tokenAddresses: [context.tokenIn.address, context.tokenOut.address],
       details: [{ tokenAddress: context.tokenOut.address, progressRate: 0.01,
         raisedTokenAddress: context.tokenIn.address, raisedAmount: '0' }],
+      pairTokens: [context.tokenOut, context.tokenIn],
       taxPolicy: { id: 'lens-v1', showPathTax: true, probeTransferTax: false, tokens: {
         [context.tokenIn.address.toLowerCase()]: { source: 'official' as const, sellTaxBps: 0 },
         [context.tokenOut.address.toLowerCase()]: { source: 'official' as const, buyTaxBps: 300 },
@@ -51,6 +95,11 @@ describe('external mode through the real swap page', () => {
     expect(source.supports).not.toHaveBeenCalled();
     expect(quote).not.toHaveBeenCalled();
     expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('');
+    fireEvent.click(page.container.querySelectorAll<HTMLButtonElement>('.token-button')[1]);
+    await flushDynamicImports();
+    await advanceTimersAndFlush(100);
+    expect(screen.getByRole('tab', { name: '币对' })).toBeTruthy();
+    fireEvent.click(screen.getByRole('button', { name: '关闭选择代币', exact: true }));
     // 沿用公共交互：未输入金额时详情收起，但读取已完成。
     vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => ({
       sourceId: 'external:details', requestKey: options.requestKey, routeLabel: 'V4 fixture',

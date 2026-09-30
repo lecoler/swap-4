@@ -597,6 +597,7 @@ export function SwapPage(props: SwapPageProps) {
         quoteResult,
         editedSide,
         activeAmountUnits: activeValuationAmountUnits,
+        context: { chainId, tokenIn: tokenIn.address, tokenOut: tokenOut.address },
       })
       ? quoteResult
       : undefined;
@@ -616,6 +617,7 @@ export function SwapPage(props: SwapPageProps) {
     });
   }, [
     currentQuoteKey,
+    chainId,
     marketTaxes.valuationTaxBps,
     editedSide,
     isPreviewFresh,
@@ -1997,7 +1999,7 @@ export function SwapPage(props: SwapPageProps) {
             walletAccount={wallet?.account}
             selectedToken={selectorSide === 'pay' ? tokenIn : tokenOut}
             tokens={tokens}
-            pairTokens={internalModePairTokens}
+            pairTokens={currentMarketDetails?.pairTokens ?? internalModePairTokens}
             onClose={dialogs.close}
             onSelect={selectToken}
             onImportToken={importToken}

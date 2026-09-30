@@ -1,10 +1,12 @@
-import { describe, it, expect, vi } from 'vitest';
+import { describe, it, expect, vi, afterEach } from 'vitest';
+import * as marketClients from '../../src/ecosystems/evm/domains/swap-aggregator/market-client';
+import { AGGREGATOR_SELECTION_CAPABILITY, prepareMarketSelection, selectedMarkets } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/selection';
 import { encodeFunctionResult, decodeAbiParameters, parseAbiParameters, keccak256, toHex, type Address } from 'viem';
 import { MarketClient, marketSelection } from '../../src/ecosystems/evm/domains/swap-aggregator/market-client';
 import { POOL_CLASSIFIER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolClassifier';
 import { MARKET_LENS_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/MarketLens';
 import { createRobinhoodMarketConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/market-config';
-import { marketBoundary, mapMarketDetails } from '../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
+import { marketBoundary, mapMarketDetails, marketPairTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
 import { rememberPricePools, pricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import { computeV3PoolAddress } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
@@ -19,6 +21,52 @@ const classification = (token:Address, extra:Partial<Classification> = {}):Class
 const curve = (token = a(30)):Classification => classification(token, { readStatus: 1, validFields: 7n, launchStage: 1, executionProtocol: 4, quoteToken: a(31), canBuy: true, canSell: true, platformId: keccak256(toHex('flap-tax')) });
 const info = (c:Classification):MarketInfo => ({ classification: c, raisedAmount: 0n, targetRaisedAmount: 0n, availableAmount: 0n, availableToken: c.token, progressBps: 0, progressBasis: hash, buyTaxBps: 0n, sellTaxBps: 0n, transferTaxBps: 0n, protocolFeeBps: 0n, creatorFeeBps: 0n, accountQuota: 0n, capabilityRevision: hash, quotePrice: { mantissa: 0n, exponent10: 0 } });
 describe('market lifecycle and uniform helper ABI', () => {
+  afterEach(() => vi.restoreAllMocks());
+  it('waits for shared classification when an amount quote races selection or reverses its direction', async () => {
+    let finish!:(value:{ data:`0x${string}` }) => void;
+    const call = vi.fn(() => new Promise<{ data:`0x${string}` }>((resolve) => { finish = resolve; }));
+    const client = new MarketClient(config, { call, request: vi.fn() } as never);
+    vi.spyOn(marketClients, 'getMarketClient').mockReturnValue(client);
+    const tokens = [a(31), a(30)].map((address) => ({ chainId: 4663, address, symbol: 'T', decimals: 18 }));
+    const plan = AGGREGATOR_SELECTION_CAPABILITY.buildPoolSelectionPlan({ chainId: 4663, tokens, skipPoolDetection: false });
+    const buy = prepareMarketSelection(4663, a(31), a(30));
+    const sell = prepareMarketSelection(4663, a(30), a(31));
+    const cancelled = new AbortController();
+    const obsolete = prepareMarketSelection(4663, a(31), a(30), cancelled.signal).catch((error) => error);
+    cancelled.abort();
+    expect(call).toHaveBeenCalledOnce();
+    finish({ data: encodeFunctionResult({ abi: POOL_CLASSIFIER_ABI, functionName: 'classifyTokens', result: [classification(a(31)), curve()] }) });
+    expect(await buy).toMatchObject({ ready: true, internal: true });
+    expect((await buy).input.token.toLowerCase()).toBe(a(31));
+    expect((await buy).output.token.toLowerCase()).toBe(a(30));
+    expect(await sell).toMatchObject({ ready: true, internal: true });
+    expect((await sell).input.token.toLowerCase()).toBe(a(30));
+    expect((await sell).output.token.toLowerCase()).toBe(a(31));
+    expect(await obsolete).toMatchObject({ name: 'AbortError' });
+    await AGGREGATOR_SELECTION_CAPABILITY.resolvePoolSelection({ chainId: 4663, tokens, plan, result: { values: {} } as never, execute: vi.fn() });
+    AGGREGATOR_SELECTION_CAPABILITY.buildPoolSelectionPlan({ chainId: 4663, tokens: [...tokens].reverse(), skipPoolDetection: false });
+    expect(selectedMarkets(4663, a(31), a(30))?.ready).toBe(true);
+    expect((await prepareMarketSelection(4663, a(30), a(31))).ready).toBe(true);
+    expect(call).toHaveBeenCalledOnce();
+  });
+  it('does not fall back to an ordinary quote when identification or the current direction is unavailable', async () => {
+    const call = vi.fn().mockResolvedValue({ data: encodeFunctionResult({ abi: POOL_CLASSIFIER_ABI, functionName: 'classifyTokens', result: [curve(), classification(a(31))] }) });
+    const client = new MarketClient(config, { call, request: vi.fn() } as never);
+    vi.spyOn(marketClients, 'getMarketClient').mockReturnValue(client);
+    await prepareMarketSelection(4663, a(30), a(31));
+    const invalid = { ...curve(), launchStage: 2, canBuy: false, canSell: false };
+    call.mockResolvedValueOnce({ data: encodeFunctionResult({ abi: MARKET_LENS_ABI, functionName: 'refreshMarkets', result: [info(invalid)] }) });
+    await client.inspect([curve()]);
+    await expect(prepareMarketSelection(4663, a(30), a(31))).rejects.toThrow();
+    expect(selectedMarkets(4663, a(30), a(31))?.ready).toBe(false);
+  });
+  it('publishes actual fundraising pairs for the shared selector without substituting user endpoints', () => {
+    const tokens = [a(30), a(31), a(32), a(33)].map((address) => ({ chainId: 4663, address, symbol: 'T', decimals: 18 }));
+    expect(marketPairTokens([curve()], tokens)).toEqual(tokens.slice(0, 2));
+    expect(marketPairTokens([curve(), { ...curve(a(32)), quoteToken: a(31) }], tokens)).toEqual(tokens.slice(0, 3));
+    expect(marketPairTokens([{ ...curve(), launchStage: 3 }], tokens)).toEqual([]);
+    expect(marketPairTokens([curve()], [tokens[0], tokens[3]])).toEqual([]);
+  });
   it('coalesces duplicate and concurrent classifications without an amount or wallet', async () => {
     let done!:(v:{ data: `0x${string}` }) => void;
     const call = vi.fn(() => new Promise<{ data: `0x${string}` }>((r) => { done = r; }));

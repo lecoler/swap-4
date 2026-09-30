@@ -46,6 +46,8 @@ export interface MarketDetailsSnapshot {
   updatedAt: number;
   status: 'ready' | 'unavailable';
   details: readonly MarketDetails[];
+  /** Mode-provided fundraising pairs for the existing token selector tab. */
+  pairTokens?: readonly Token[];
   taxPolicy?: TradeTaxPolicy;
 }
 

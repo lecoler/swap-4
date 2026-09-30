@@ -49,6 +49,17 @@ export function marketBoundary(c:Classification, sell:boolean, deployment:Market
   return { ...EMPTY_BOUNDARY, enabled: true, internalMarket: true, tokenIn, tokenOut,
     adapter: pons ? deployment.contracts.PonsV2CurveAdapter : deployment.contracts.FlapCurveAdapter, data };
 }
+export function marketPairTokens(values:readonly Classification[], tokens:readonly Token[]):readonly Token[] {
+  const known = new Map(tokens.map((token) => [token.address.toLowerCase(), token]));
+  const pairs = new Map<string, Token>();
+  for (const c of values) {
+    if (c.readStatus !== 1 || c.launchStage !== 1 || !hasMarketField(c, MarketField.identity | MarketField.market)) continue;
+    const main = known.get(c.token.toLowerCase()), raised = known.get(c.quoteToken.toLowerCase());
+    if (!main || !raised) continue;
+    for (const token of [main, raised]) pairs.set(token.address.toLowerCase(), token);
+  }
+  return [...pairs.values()];
+}
 export function mapMarketDetails(info:readonly MarketInfo[], tokens:readonly Token[], revision:string, decimals:ReadonlyMap<string, number>):MarketDetailsSnapshot {
   const policies:Record<string, TokenTaxPolicy> = {};
   const details = info.filter((v) => v.classification.readStatus === 1).map((v) => {

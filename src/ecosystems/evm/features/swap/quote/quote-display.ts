@@ -24,9 +24,10 @@ export interface SelectDisplayQuoteResultOptions {
 }
 
 export interface CurrentQuoteAmountOptions {
-  quoteResult?: Pick<QuoteResult, 'inputAmount' | 'outputAmount' | 'provisional'>;
+  quoteResult?: Pick<QuoteResult, 'inputAmount' | 'outputAmount' | 'provisional' | 'previewRequest'>;
   editedSide: 'pay' | 'receive';
   activeAmountUnits?: string;
+  context?: { chainId: number; tokenIn: string; tokenOut: string };
 }
 
 export function deriveQuoteDisplayState(input: QuoteDisplayInput): QuoteDisplayState {
@@ -78,6 +79,11 @@ export function selectDisplayQuoteResult(options: SelectDisplayQuoteResultOption
 // 与当前输入是同一份金额上下文；缺少完整数量的报价也不能参与价格影响。
 export function isCurrentQuoteAmount(options: CurrentQuoteAmountOptions): boolean {
   if (options.quoteResult?.provisional) return false;
+  const request = options.quoteResult?.previewRequest, context = options.context;
+  if (request && context && (request.chainId !== context.chainId
+    || request.tokenIn.toLowerCase() !== context.tokenIn.toLowerCase()
+    || request.tokenOut.toLowerCase() !== context.tokenOut.toLowerCase()
+    || request.quoteSide !== (options.editedSide === 'pay' ? 'EXACT_INPUT' : 'EXACT_OUTPUT'))) return false;
   const quoteAmount = options.editedSide === 'pay'
     ? options.quoteResult?.inputAmount
     : options.quoteResult?.outputAmount;

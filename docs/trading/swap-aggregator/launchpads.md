@@ -21,7 +21,7 @@
 **选币完成 → PoolClassifier 批量识别 → 普通/内盘模式及能力就绪 → 当前金额报价。** 不等钱包连接、金额输入或详情展开；Native Wrap 保留既有本地流程。
 
 - Robinhood 注册启用 `poolDetection`，selection loader 加载新模式 [selection.ts](../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/selection.ts)。任一端 Raising 进入 `swap-aggregator-internal`，两端身份均保存；普通、毕业、Live 进入 `swap-aggregator`，仍可展示发行身份。检测中、失败、冲突、过渡或方向不可用时不发布可执行普通报价。
-- 新模式在 build 阶段启动批量分类，公共选币调度接收 mode、executionReady、recipientPolicy；迟到选择不能覆盖新选择。分类按链、token、部署/来源修订缓存并合并在途请求，不含账户或金额。详情刷新得到的新阶段同步更新市场缓存；后续报价使用最新身份和缓存修订。
+- 新模式在 build 阶段启动批量分类，公共选币调度接收 mode、executionReady、recipientPolicy；迟到选择不能覆盖新选择。分类按链、token、部署/来源修订缓存并合并在途请求，不含账户或金额。带金额选币/换向的报价准备等待同一分类请求，不以识别尚未完成报错；取消的准备不能抢占后续报价。详情刷新得到的新阶段同步更新市场缓存；后续报价使用最新身份和缓存修订。
 - 曲线买入固定末边、卖出固定首边；任意代币先通过普通路线换成募集币，双曲线连接两侧募集币。固定边计入四跳，包装不计；用户原始端点不变。曲线没有普通池深度，不进行零深度筛除。纯曲线可无普通候选。
 - Pons V1 的 Raising 固定真实 V3 池。Reader 的 V2/V3 市场以池地址标识，前端补齐币对，并用已配置 fee/initCodeHash 计算地址核对 V3 fee；不把仅供 V4 的空 PoolKey 用作 V3 边，不新增读取。
 - 已有候选批量读取、前端枚举、批量 EI/EO、固定重报和正常后台路径刷新继续复用。内盘上下文及来源修订纳入缓存；金额变化不重新分类。不恢复持续批量寻优，不在前端读取收费配置。
@@ -47,7 +47,7 @@ Flap EI 使用官方报价；EO 读取一次曲线参数，本地反算并作有
 
 ## 公共详情、接收能力与市价
 
-- 模式 Provider 使用 MarketLens 的既有 MarketRef 刷新详情；只向公共 UI 提供标准快照、独立税率策略和现有路线字段。双端详情保留，公共组件沿既有单详情投影，不添加平台分支或布局。
+- 模式 Provider 使用 MarketLens 的既有 MarketRef 刷新详情；只向公共 UI 提供标准快照、独立税率策略和现有路线字段。Raising 的实际代币/募集币通过快照 `pairTokens` 接入现有选币“币对”tab；双端合并去重，毕业后不保留内盘币对。双端详情保留，公共组件沿既有单详情投影，不添加平台分支或布局。
 - `progressRate=progressBps/10000`；raised/target 使用募集币单位，target 映射 `saleRaisedAmount`；available 使用待售币单位。Long/Bankr/Instant 无可信进度则隐藏，缺字段不补 0/100。
 - 买/卖/转沿现有公共栏位：买卖含有效协议费、创作者费或内盘税，转账只填独立转账税。官方已含费和额外测量分开，不混入聚合千八或 UI 千八偏移。
 - Flap 曲线的接收策略为 `payer`，公共层关闭自定义接收并清理旧地址，最终载荷也校验 recipient=account。迁移后普通池及 Pons 的 `custom` 能力恢复按专家设置使用。关闭接收地址不会消除 Flap 的必要转发。

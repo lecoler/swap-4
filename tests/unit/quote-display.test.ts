@@ -139,6 +139,18 @@ describe('quote display state', () => {
     })).toBe(false);
   });
 
+  it('rejects equal-sized quotes from the previous pair, direction or chain when calculating impact', () => {
+    const a = '0x0000000000000000000000000000000000000001', b = '0x0000000000000000000000000000000000000002';
+    const request = { chainId: 4663, tokenIn: a, tokenOut: b, quoteSide: 'EXACT_INPUT', feeMode: 'FROM_INPUT', slippageBps: 100 } as const;
+    const options = { quoteResult: { inputAmount: '100', outputAmount: '100', previewRequest: request },
+      editedSide: 'pay' as const, activeAmountUnits: '100', context: { chainId: 4663, tokenIn: a, tokenOut: b } };
+    expect(isCurrentQuoteAmount(options)).toBe(true);
+    expect(isCurrentQuoteAmount({ ...options, context: { ...options.context, tokenIn: b, tokenOut: a } })).toBe(false);
+    expect(isCurrentQuoteAmount({ ...options, context: { ...options.context, tokenOut: a } })).toBe(false);
+    expect(isCurrentQuoteAmount({ ...options, context: { ...options.context, chainId: 56 } })).toBe(false);
+    expect(isCurrentQuoteAmount({ ...options, editedSide: 'receive' })).toBe(false);
+  });
+
   it('rejects a cached-route provisional quote until full discovery finishes', () => {
     expect(isCurrentQuoteAmount({
       quoteResult: {
