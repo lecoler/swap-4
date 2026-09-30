@@ -15,11 +15,14 @@ export async function compilerInput({ tests = false } = {}) {
         await collect(path.join(dir, entry.name));
       } else if (entry.isFile() && entry.name.endsWith('.sol')) {
         const key = path.relative(ROOT, path.join(dir, entry.name)).replaceAll('\\', '/');
-        sources[key] = { content: await fs.readFile(path.join(dir, entry.name), 'utf8') };
+        // Solidity normalizes imports that cross the source root (test/../../shared -> shared/).
+        const sourceKey = key.startsWith('../shared/') ? key.slice(3) : key;
+        sources[sourceKey] = { content: await fs.readFile(path.join(dir, entry.name), 'utf8') };
       }
     }
   }
   await collect(ROOT);
+  await collect(path.join(ROOT, '..', 'shared'));
   if (tests) await collect(path.join(ROOT, 'test'));
   const input = { language: 'Solidity', sources, settings: {
     optimizer: { enabled: true, runs: COMPILER.optimizerRuns }, viaIR: COMPILER.viaIR,
