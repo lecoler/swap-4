@@ -6,6 +6,7 @@ docs/tmp/
 ca/base/.deps/
 ca/pgp/.deps/
 ca/pgp/artifacts/
+ca/swap/*/artifacts/
 node_modules/
 dist/
 coverage/
