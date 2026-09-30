@@ -5,11 +5,17 @@ import solc from 'solc';
 import { parseAbi, encodeFunctionData, decodeFunctionResult, toHex } from 'viem';
 import { rpc, contract, ZERO, CALLER, simulationBalanceSlots, tokenAbi } from '../../../../scripts/lib/robinhood-v4-validation.mjs';
 const roundTripOnly=process.argv.includes('--roundtrip-only');
-const positional=process.argv.slice(2).filter(arg=>arg!=='--roundtrip-only');
+const production=process.argv.includes('--production');
+const positional=process.argv.slice(2).filter(arg=>!arg.startsWith('--'));
 const input=positional[0]??'.tmp/launchpad-validation/inventory.json';
 const reportOutput=positional[1]??`.tmp/launchpad-validation/${roundTripOnly?'roundtrips':'curves'}.json`;
 const rows=JSON.parse(await fs.readFile(input,'utf8')).rows.filter(r=>!r.key&&!r.pool);
 await fs.mkdir(path.dirname(reportOutput),{recursive:true});
+if(production) {
+ const {validateCurveAdapters}=await import('./lib/validate-curve-adapters.mjs');
+ const result=await validateCurveAdapters({rows},reportOutput,process.argv.find(a=>a.startsWith('--token='))?.slice(8),process.argv.includes('--matrix'));
+ process.exit(result.results.every(r=>r.ok)?0:1);
+}
 const probe='0x2222222222222222222222222222222222222222';
 const source=await fs.readFile(new URL('../test/LaunchpadProbe.sol',import.meta.url),'utf8');
 const compilation=JSON.parse(solc.compile(JSON.stringify({language:'Solidity',sources:{'LaunchpadProbe.sol':{content:source}},settings:{optimizer:{enabled:true,runs:200},viaIR:true,evmVersion:'cancun',outputSelection:{'*':{'*':['abi','evm.deployedBytecode.object']}}}})));

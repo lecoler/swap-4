@@ -9,6 +9,13 @@ const output = process.argv.slice(2).find(arg=>!arg.startsWith('--')) ?? '.tmp/l
 const samplePath = process.argv.find(arg=>arg.startsWith('--samples='))?.slice('--samples='.length)
   ?? new URL('../test/launchpad-samples.json', import.meta.url);
 const samples = JSON.parse(await fs.readFile(samplePath, 'utf8'));
+if (process.argv.includes('--helpers-only')) {
+ const report=JSON.parse(await fs.readFile(output,'utf8'));
+ const {validateMarketHelpers}=await import('./lib/validate-market-helpers.mjs');
+ report.helperValidation=await validateMarketHelpers(report);
+ await fs.writeFile(output,JSON.stringify(report,(_k,v)=>typeof v==='bigint'?v.toString():v,2)+'\n');
+ process.exit(report.helperValidation.ok?0:1);
+}
 if (!Array.isArray(samples) || samples.some(row=>!Array.isArray(row) || row.length!==3
   || !['pons-v1','pons-v2','flap','flap-tax','long','bankr','pools-instant'].includes(row[0])
   || typeof row[1]!=='string' || !/^0x[0-9a-fA-F]{40}$/.test(row[2]))) {
@@ -90,3 +97,9 @@ if(withPrices) {
  await fs.writeFile(output.replace(/\.json$/,'')+'.md',priceReportMarkdown(report));
 }
 console.log(`Saved ${rows.length} samples to ${output}`);
+if (process.argv.includes('--helpers')) {
+ const {validateMarketHelpers}=await import('./lib/validate-market-helpers.mjs');
+ report.helperValidation=await validateMarketHelpers(report);
+ await fs.writeFile(output,json(report)+'\n');
+ if(!report.helperValidation.ok)process.exitCode=1;
+}
