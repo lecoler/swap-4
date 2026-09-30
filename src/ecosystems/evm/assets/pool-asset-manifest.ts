@@ -15,6 +15,13 @@ const poolAssets: Record<string, AssetInfo> = {
   likwidDex: { label: 'Likwid Dex', src: '/assets/pools/likwid-dex.webp' },
   fourmeme: { label: 'FourMeme', src: '/assets/pools/fourmemev2.webp' },
   flap: { label: 'Flap', src: '/assets/pools/flap.png' },
+  flapRobinhood: { label: 'Flap（Robinhood）', src: '/assets/pools/flap-robinhood.webp' },
+  flapTax: { label: 'Flap Tax', src: '/assets/pools/flap-tax.webp' },
+  ponsv1: { label: 'Pons V1', src: '/assets/pools/pons-v1.webp' },
+  ponsv2: { label: 'Pons V2', src: '/assets/pools/pons-v2.webp' },
+  longxyz: { label: 'Long.xyz', src: '/assets/pools/long-xyz.webp' },
+  poolsInstant: { label: 'Pools Instant', src: '/assets/pools/pools-instant.webp' },
+  bankr: { label: 'Bankr', src: '/assets/pools/bankr.webp' },
   cheese: { label: 'Cheese', src: '/assets/pools/cheesepad.webp' },
   pgpswap: { label: 'PGPSwap V2', src: '/assets/pools/pgpswap.webp' },
   potatoswap: { label: 'PotatoSwap V2', src: '/assets/pools/potatoswap.webp' },
@@ -30,6 +37,14 @@ export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   // evm-v2-child 暂未提供可验证的 DEX 品牌，只在视觉层复用 PancakeSwap V2 图标。
   // 协议 title/aria 仍保留中性的 V2，不把占位图标当作 Router 品牌事实。
   if (normalized === 'v2') return poolAssets.pancakev2;
+  // 模式提供已确认市场的标签；品牌图标优先于标签中的底层 Uniswap 版本。
+  if (normalized.startsWith('ponsv1')) return poolAssets.ponsv1;
+  if (normalized.startsWith('ponsv2')) return poolAssets.ponsv2;
+  if (normalized.startsWith('longxyz')) return poolAssets.longxyz;
+  if (normalized.startsWith('poolsinstant')) return poolAssets.poolsInstant;
+  if (normalized.startsWith('bankr')) return poolAssets.bankr;
+  if (normalized.startsWith('flaptax')) return poolAssets.flapTax;
+  if (normalized.startsWith('flaprobinhood')) return poolAssets.flapRobinhood;
   if (normalized.includes('pancake') && normalized.includes('infinity')) return poolAssets.pancakeInfinity;
   if (normalized.includes('pancake') && normalized.includes('v3')) return poolAssets.pancakev3;
   if (normalized.includes('pancake')) return poolAssets.pancakev2;
