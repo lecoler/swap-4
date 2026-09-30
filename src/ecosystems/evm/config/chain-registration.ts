@@ -59,6 +59,7 @@ export interface EvmGasProfile<TChainId extends number = number> {
 export interface EvmTokenProfile<TChainId extends number = number> {
   readonly chainId: TChainId;
   readonly commonTokens: readonly Token[];
+  readonly hotTokens?: readonly Token[];
   readonly defaultTokenOutAddress: `0x${string}`;
   readonly tokenAssets?: Readonly<Record<string, AssetInfo>>;
 }

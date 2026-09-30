@@ -22,10 +22,7 @@ import {
 import { TokenAvatar } from './TokenAvatar';
 import { TokenAddressLine } from './TokenAddressLine';
 import type { StorageWriteResult } from '../../../shared/storage/local-storage-cache-recovery';
-import {
-  getBscUnifiedHotTokens,
-  isBscUnifiedHotToken,
-} from '../domains/unified/chains/bsc/hot-tokens';
+import { getHotTokens, isHotToken } from '../domains/tokens/hot-tokens';
 
 export interface TokenSelectorProps {
   title: string;
@@ -89,7 +86,7 @@ export function TokenSelector(props: TokenSelectorProps) {
   const wasOpenRef = useRef(false);
   const sectionSelectionTouchedRef = useRef(false);
   const normalizedQuery = query.trim();
-  const hotTokens = useMemo(() => getBscUnifiedHotTokens(props.chainId), [props.chainId]);
+  const hotTokens = useMemo(() => getHotTokens(props.chainId), [props.chainId]);
   const selectorTokens = useMemo(() => {
     const merged = mergeCommonTokens(props.chainId, [...props.tokens, ...hotTokens]);
     return merged.filter((token, index) => merged.findIndex((candidate) => tokenKey(candidate) === tokenKey(token)) === index);
@@ -137,7 +134,7 @@ export function TokenSelector(props: TokenSelectorProps) {
   const filteredTokens = useMemo(() => filterTokens(sectionTokens, query), [query, sectionTokens]);
   const commonTokens = useMemo(
     () => getPopularTokens(selectorTokens, props.chainId).filter((token) => (
-      props.chainId !== 56 || !isBscUnifiedHotToken(token.address)
+      !isHotToken(props.chainId, token.address)
     )),
     [props.chainId, selectorTokens],
   );

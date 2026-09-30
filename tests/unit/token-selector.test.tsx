@@ -6,6 +6,7 @@ import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { TokenSelector } from '../../src/ecosystems/evm/components/TokenSelector';
 import { getTokenSelectorBalanceTokens } from '../../src/ecosystems/evm/components/TokenSelectorWithBalances';
 import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
+import { ROBINHOOD_HOT_TOKENS } from '../../src/ecosystems/evm/config/profiles/robinhood/tokens';
 import { clearTokenBalanceCache, loadTokenBalances } from '../../src/ecosystems/evm/domains/wallet/token-balances';
 import type { CustomTokenImportProbeResult } from '../../src/ecosystems/evm/domains/tokens/custom-token-import-probe';
 
@@ -65,6 +66,23 @@ function renderSelector(overrides: Partial<Parameters<typeof TokenSelector>[0]> 
 
 describe('TokenSelector', () => {
   beforeEach(() => clearTokenBalanceCache());
+
+  it('shows Robinhood hot tokens with local avatars and includes them in balance loading', () => {
+    const onSelect = vi.fn();
+    renderSelector({ chainId: 4663, selectedToken: undefined, tokens: [], onSelect });
+    fireEvent.click(screen.getByRole('tab', { name: '热门代币' }));
+    for (const token of ROBINHOOD_HOT_TOKENS) {
+      const button = screen.getByRole('button', { name: token.symbol.repeat(2), exact: true });
+      expect(button.querySelector('.token-avatar-image')?.getAttribute('src')).toBe(token.logoUrl);
+    }
+    fireEvent.click(screen.getByRole('button', { name: 'METAMETA', exact: true }));
+    expect(onSelect.mock.calls[0]?.[0].address.toLowerCase()).toBe(ROBINHOOD_HOT_TOKENS[0].address);
+    const balanceTokens = getTokenSelectorBalanceTokens(4663, [ROBINHOOD_HOT_TOKENS[0]]);
+    for (const token of ROBINHOOD_HOT_TOKENS) {
+      expect(balanceTokens.filter((candidate) => candidate.address.toLowerCase() === token.address)).toHaveLength(1);
+    }
+    expect(getTokenSelectorBalanceTokens(56, []).some((token) => token.address === ROBINHOOD_HOT_TOKENS[0].address)).toBe(false);
+  });
 
   it('renders search, common tokens, selected state, and manage action', () => {
     const { container } = renderSelector();
