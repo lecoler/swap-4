@@ -6,6 +6,8 @@ import { handlerSupportsInternalAnchorPrice } from './handler-config';
 import { getHandlerTokenPrices } from './handler-prices';
 import type { HandlerPoolKind } from './handler-types';
 import { isUnifiedSwapRuntime } from '../unified/core/chain-engine';
+import { loadEvmChainRegistration } from '../../config/chain-registry';
+import type { EvmChainFeatureLoaders } from '../../config/chain-registration';
 
 function uniqueTokens(tokens: readonly Token[]): Token[] {
   return Array.from(new Map(tokens.map((token) => [token.address.toLowerCase(), token])).values());
@@ -30,6 +32,8 @@ export class HandlerTokenPriceClient {
     context?: { quoteResult?: QuoteResult },
   ): Promise<Record<string, number>> {
     const normalizedTokens = uniqueTokens(tokens);
+    const priceLoader = ((await loadEvmChainRegistration(chainId)).loaders as EvmChainFeatureLoaders).tokenPrices;
+    if (priceLoader) return (await priceLoader()).getTokenPrices(chainId, normalizedTokens);
     if (isUnifiedSwapRuntime(chainId)) {
       const { getBscUnifiedTokenPrices } = await import('../unified/chains/bsc/helper-client');
       return getBscUnifiedTokenPrices({

@@ -1,0 +1,84 @@
+import { describe, it, expect, vi } from 'vitest';
+import { encodeFunctionResult, decodeAbiParameters, parseAbiParameters, keccak256, toHex, type Address } from 'viem';
+import { MarketClient, marketSelection } from '../../src/ecosystems/evm/domains/swap-aggregator/market-client';
+import { POOL_CLASSIFIER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolClassifier';
+import { MARKET_LENS_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/MarketLens';
+import { createRobinhoodMarketConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/market-config';
+import { marketBoundary, mapMarketDetails } from '../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
+import { rememberPricePools, pricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
+import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { computeV3PoolAddress } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import type { Classification, MarketDeployment, MarketInfo } from '../../src/ecosystems/evm/domains/swap-aggregator/market-types';
+import type { Candidates, Pool } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+const a = (n:number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
+const hash = `0x${'0'.repeat(64)}` as const;
+const deployment:MarketDeployment = { chainId: 4663, revision: 'test', executor: a(100), contracts: { PonsV1Reader: a(1), PonsV2Reader: a(2), FlapReader: a(3), DopplerReader: a(4), MarketLens: a(5), PoolClassifier: a(6), TokenPriceLens: a(7), PonsV2CurveAdapter: a(8), FlapCurveAdapter: a(9) } };
+const config = createRobinhoodMarketConfig(deployment);
+const classification = (token:Address, extra:Partial<Classification> = {}):Classification => ({ schemaVersion: 1, readStatus: 0, validFields: 1n, token, platformId: hash, launchStage: 0, rawStatus: 0n, executionProtocol: 0, quoteToken: a(0),
+  pool: { protocol: 0, factory: a(0), pool: a(0), manager: a(0), stateView: a(0), key: EMPTY_BOUNDARY.pool.key }, marketRef: { chainId: 4663n, token, source: config.sources[0], sourceRevision: hash, marketId: hash, stage: 0, protocol: 0, market: a(0) }, canBuy: false, canSell: false, supportsRecipient: false, diagnostics: hash, ...extra });
+const curve = (token = a(30)):Classification => classification(token, { readStatus: 1, validFields: 7n, launchStage: 1, executionProtocol: 4, quoteToken: a(31), canBuy: true, canSell: true, platformId: keccak256(toHex('flap-tax')) });
+const info = (c:Classification):MarketInfo => ({ classification: c, raisedAmount: 0n, targetRaisedAmount: 0n, availableAmount: 0n, availableToken: c.token, progressBps: 0, progressBasis: hash, buyTaxBps: 0n, sellTaxBps: 0n, transferTaxBps: 0n, protocolFeeBps: 0n, creatorFeeBps: 0n, accountQuota: 0n, capabilityRevision: hash, quotePrice: { mantissa: 0n, exponent10: 0 } });
+describe('market lifecycle and uniform helper ABI', () => {
+  it('coalesces duplicate and concurrent classifications without an amount or wallet', async () => {
+    let done!:(v:{ data: `0x${string}` }) => void;
+    const call = vi.fn(() => new Promise<{ data: `0x${string}` }>((r) => { done = r; }));
+    const client = new MarketClient(config, { call, request: vi.fn() } as never);
+    const first = client.classify([a(30), a(31), a(30)]), second = client.classify([a(31)]);
+    expect(call).toHaveBeenCalledTimes(1);
+    done({ data: encodeFunctionResult({ abi: POOL_CLASSIFIER_ABI, functionName: 'classifyTokens', result: [curve(), classification(a(31))] }) });
+    expect((await first).map((v) => v.token.toLowerCase())).toEqual([a(30), a(31), a(30)]);expect(await second).toHaveLength(1);
+    await client.classify([a(30)]);expect(call).toHaveBeenCalledTimes(1);
+  });
+  it('blocks failed, conflicting and transition identities without treating them as ordinary', () => {
+    const client = new MarketClient(config, { call: vi.fn(), request: vi.fn() } as never);
+    for (const c of [classification(a(30), { readStatus: 2 }), classification(a(30), { readStatus: 3 }), curve(a(30))]) {
+      const failed = c.readStatus === 1 ? { ...c, launchStage: 2 } : c;
+      expect(marketSelection(client, failed, classification(a(31))).ready).toBe(false);
+    }
+    const result = marketSelection(client, classification(a(31)), curve());expect(result.ready).toBe(true);expect(result.internal).toBe(true);expect(result.supportsRecipient).toBe(false);
+    expect(marketSelection(client, classification(a(31)), { ...curve(), executionProtocol: 2, supportsRecipient: true }).internal).toBe(true);
+  });
+  it('refreshes stage identity and keeps account-dependent details outside public cache', async () => {
+    const after = { ...curve(), launchStage: 3, executionProtocol: 1 };
+    const call = vi.fn().mockResolvedValue({ data: encodeFunctionResult({ abi: MARKET_LENS_ABI, functionName: 'refreshMarkets', result: [info(after)] }) });
+    const client = new MarketClient(config, { call, request: vi.fn() } as never);
+    await client.inspect([curve()]);expect(client.peek(a(30))?.launchStage).toBe(3);
+    await client.inspect([after], a(80));expect(call).toHaveBeenCalledTimes(2);
+    await client.inspect([after]);expect(call).toHaveBeenCalledTimes(2);
+  });
+  it('encodes a curve boundary without replacing user endpoints or inventing a pool', () => {
+    const boundary = marketBoundary(curve(), false, deployment)!;
+    expect(boundary.internalMarket).toBe(true);expect(boundary.tokenIn).toBe(a(31));expect(boundary.tokenOut).toBe(a(30));expect(boundary.pool.pool).toBe(a(0));
+    const [hop] = decodeAbiParameters(parseAbiParameters('(uint8,address,address,address,bytes)'), boundary.data);
+    expect(hop.map((v) => typeof v === 'string' ? v.toLowerCase() : v)).toEqual([1, config.sources[0].registry, a(30), a(31), '0x']);
+    expect(marketBoundary({ ...curve(), launchStage: 3 }, false, deployment)).toBeUndefined();
+  });
+  it('does not publish absent progress, supply or tax as zero', () => {
+    const token = { chainId: 4663, address: a(30), decimals: 18, symbol: 'A' };
+    const result = mapMarketDetails([info(curve())], [token], 'r', new Map([[a(30), 18]]));
+    expect(result.details[0].progressRate).toBeUndefined();expect(result.details[0].availableAmount).toBeUndefined();expect(result.taxPolicy?.tokens).toEqual({});
+  });
+  it('constructs fixed V3 graph currencies and resolves fee from the verified pool without an extra read', () => {
+    const factory = a(91), token = a(30), quoteToken = a(31), initCodeHash = keccak256(toHex('fixture-code'));
+    const c = { ...curve(token), executionProtocol: 2, quoteToken,
+      pool: { ...curve().pool, protocol: 2, factory, pool: computeV3PoolAddress(factory, token, quoteToken, 600, initCodeHash) } };
+    const sources = { v3Sources: [{ factory, feeTiers: [100, 500, 600, 3000] }], initCodeHashes: { [factory]: initCodeHash } };
+    const boundary = marketBoundary(c, false, deployment, sources)!;
+    expect(boundary.internalMarket).toBe(false);expect(boundary.pool.key.currency0).toBe(token);
+    expect(boundary.pool.key.currency1).toBe(quoteToken);expect(boundary.pool.key.fee).toBe(600);
+    expect(() => marketBoundary(c, false, deployment, { ...sources, v3Sources: [{ factory, feeTiers: [500] }] })).toThrow('MARKET_V3_FEE_UNCONFIGURED');
+  });
+  it('keeps the fundraising target in quote units separate from sellable tokens', () => {
+    const c = { ...curve(), validFields: 1n | 16n | 32n | 64n };
+    const result = mapMarketDetails([{ ...info(c), raisedAmount: 1_000_000n, targetRaisedAmount: 2_000_000n, availableAmount: 3n * 10n ** 18n }],
+      [{ chainId: 4663, address: c.token, decimals: 18, symbol: 'A' }], 'r', new Map([[c.token, 18], [c.quoteToken, 6]]));
+    expect(result.details[0]).toMatchObject({ raisedAmount: '1', saleRaisedAmount: '2', availableAmount: '3', raisedTokenAddress: c.quoteToken });
+  });
+  it('reuses observed pool identities, ranks only within a pair and bridges native/wrapped', () => {
+    const pool = (x:Address, y:Address, id:number):Pool => ({ ...EMPTY_BOUNDARY.pool, pool: a(id), source: a(88), key: { ...EMPTY_BOUNDARY.pool.key, currency0: x, currency1: y } });
+    const pools = [pool(a(20), a(21), 40), pool(a(20), a(21), 41), pool(a(21), a(0), 42)];
+    rememberPricePools('price-test', { pools, depths: [1n, 9n, 2n] } as unknown as Candidates);
+    expect(pricePath('price-test', a(20), [a(10)], a(10))?.map((p) => p.pool)).toEqual([a(41), a(42)]);
+    expect(pricePath('other-version', a(20), [a(10)], a(10))).toBeUndefined();
+  });
+});

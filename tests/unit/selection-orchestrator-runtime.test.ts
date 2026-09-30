@@ -46,6 +46,7 @@ vi.mock('../../src/ecosystems/evm/domains/rpc/aggregate-read-plan', async (impor
 });
 
 import { runSelectionOrchestratorRuntime } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
+import { recoverSelectionFailure } from '../../src/ecosystems/evm/features/swap/page/selection-failure';
 import { clearRouteFiRouteCacheForTests } from '../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache';
 
 const bnb: Token = {
@@ -111,6 +112,21 @@ function deferredSelection() {
 }
 
 describe('selection orchestrator runtime', () => {
+  it('blocks Robinhood classification failure instead of publishing an ordinary ready selection', async () => {
+    const input = { ...createRuntimeInput({ current: '1' }), chainId: 4663 };
+    expect(await recoverSelectionFailure(input)).toBe(false);
+    expect(input.setSelectionPoolKindReadyKey).toHaveBeenCalledWith('');
+    expect(input.setActiveSwapMode).not.toHaveBeenCalled();
+    expect(input.setQuoteRate).toHaveBeenCalledWith(undefined);
+  });
+  it('preserves the BSC fallback and ignores a cancelled recovery', async () => {
+    const input = createRuntimeInput({ current: '1' });
+    expect(await recoverSelectionFailure(input)).toBe(true);
+    expect(input.setSelectionPoolKindReadyKey).toHaveBeenCalledWith('selection-pool');
+    const stale = { ...createRuntimeInput({ current: '' }), isCancelled: () => true };
+    expect(await recoverSelectionFailure(stale)).toBe(false);
+    expect(stale.setSelectionPoolKindReadyKey).not.toHaveBeenCalled();
+  });
   afterEach(async () => {
     runtimeMocks.runSelection.mockReset();
     runtimeMocks.quoteReadItem.mockReset();

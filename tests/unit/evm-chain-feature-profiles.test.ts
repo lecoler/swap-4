@@ -86,7 +86,13 @@ function assertCompleteRegistration(
   }
   if (profiles.handler) {
     expect(profiles.handler.priceMode).toBe(registration.core.capabilities.handler);
-    expect(profiles.handler.poolDetection).toBe(registration.core.capabilities.poolDetection);
+    // Independent selection/price helpers do not change a retained legacy Handler's ABI capabilities.
+    if (!registration.loaders.tokenPrices) expect(profiles.handler.poolDetection).toBe(registration.core.capabilities.poolDetection);
+    else {
+      expect(registration.core.capabilities.poolDetection).toBe(true);
+      expect(registration.loaders.selection).toEqual(expect.any(Function));
+      expect(registration.core.capabilities.selectionFailurePolicy).toBe('block');
+    }
     expectValidAddress(profiles.handler.address);
   }
   if (profiles.unified) {

@@ -1,0 +1,19 @@
+import { ZERO_ADDRESS } from '../../config/chain-addresses';
+import { ROBINHOOD_MARKET_DEPLOYMENT } from './deployments/robinhood-markets';
+import { robinhoodMarketSources } from './config/robinhood/markets';
+import type { MarketConfig, MarketDeployment, PricePool } from './market-types';
+
+export function createRobinhoodMarketConfig(deployment: MarketDeployment): MarketConfig {
+  const sources = robinhoodMarketSources(deployment.contracts);
+  const pool = (address: `0x${string}`): PricePool => ({ protocol: 2, factory: '0x1f7d7550b1b028f7571e69a784071f0205fd2efa', pool: address, manager: ZERO_ADDRESS, stateView: ZERO_ADDRESS,
+    key: { currency0: ZERO_ADDRESS, currency1: ZERO_ADDRESS, fee: 0, tickSpacing: 0, hooks: ZERO_ADDRESS } });
+  return { deployment, sources, priceBases: ['0x0bd7d308f8e1639fab988df18a8011f41eacad73', '0x5fc5360d0400a0fd4f2af552add042d716f1d168', '0xc0d6457c16cc70d6790dd43521c899c87ce02f35', '0x4a0e65a3eccec6dbe60ae065f2e7bb85fae35eea'], priceSources: { markets: sources, wrappedNative: '0x0bd7d308f8e1639fab988df18a8011f41eacad73', nativeDecimals: 18,
+    anchors: [{ token: '0x0bd7d308f8e1639fab988df18a8011f41eacad73', oracle: '0x78f3556b67e17df817d51ef5a990cdaf09e8d3a9', maxAge: 86400n }],
+    anchorsPath: [pool('0x52e65b17fb6e5ba00ed806f37afcd2daa50271ca'), pool('0x107a7cb40d8665360ba10e59471af06150a50922'), pool('0xc61284332117c3fb23a2a56cceffd07f7af60029')],
+  } };
+}
+let robinhood: MarketConfig | undefined;
+export function getMarketConfig(chainId: number): MarketConfig | undefined {
+  if (chainId !== 4663 || !ROBINHOOD_MARKET_DEPLOYMENT) return undefined;
+  return robinhood ??= createRobinhoodMarketConfig(ROBINHOOD_MARKET_DEPLOYMENT);
+}

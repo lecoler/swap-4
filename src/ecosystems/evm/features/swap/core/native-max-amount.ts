@@ -24,6 +24,7 @@ export const NATIVE_MAX_GAS_LIMIT_BY_MODE: Readonly<Record<SwapMode, bigint>> = 
   cheese: 900_000n,
   unified: 2_500_000n,
   'swap-aggregator': 2_500_000n,
+  'swap-aggregator-internal': 2_500_000n,
   routefi: 2_500_000n,
 };
 

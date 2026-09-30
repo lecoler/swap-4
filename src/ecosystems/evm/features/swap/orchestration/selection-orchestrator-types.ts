@@ -11,4 +11,6 @@ export interface SelectionOrchestratorResult {
   balances: Record<string, TokenBalanceInfo>;
   metadata: Record<string, TokenMetadataInfo>;
   warning?: string;
+  executionReady?: boolean;
+  recipientPolicy?: 'custom' | 'payer';
 }

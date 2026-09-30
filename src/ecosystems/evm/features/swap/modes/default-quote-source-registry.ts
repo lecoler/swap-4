@@ -11,6 +11,7 @@ import { execution as routeFiExecution } from '../../../domains/routefi/onchain/
 import { execution as v2ChildExecution } from '../../../domains/quotes/v2-child/trade-execution-adapter';
 import { isAggregatorChain } from '../../../domains/swap-aggregator/chain-support';
 import { execution as aggregatorExecution } from '../../../domains/swap-aggregator/trade-execution-adapter';
+import { aggregatorMarketDetails } from './swap-aggregator/market-details';
 
 function legacySourceAllowed(context: QuoteRequestContext): boolean {
   return !isUnifiedSwapChain(context.chainId) && !isAggregatorChain(context.chainId);
@@ -37,7 +38,7 @@ export function createDefaultQuoteSourceRegistry() {
         id: 'external:swap-aggregator', name: 'Swap Aggregator', priority: 300, execution: aggregatorExecution,
         supports: (context) => isAggregatorChain(context.chainId) && !context.internalIntent && !context.internalAggregatorIntent,
         load: () => import('./swap-aggregator/quote-source').then((module) => module.createAggregatorModeQuoteSource()),
-      }), () => import('./swap-aggregator')),
+      }), () => import('./swap-aggregator'), aggregatorMarketDetails),
     () =>
       registerTradeMode(createLazyQuoteSource({
         id: 'unified-v7',

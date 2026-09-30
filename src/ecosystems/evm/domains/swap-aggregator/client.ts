@@ -16,7 +16,10 @@ import { robinhoodRequiredBoundaries } from './config/robinhood/required-pools';
 import { robinhoodV4TemplatesForPair } from './config/robinhood/v4-template-policy';
 import { applyTransferObservations } from './transfer-observations';
 import { enumerateCompleteRoutes } from './route-enumeration';
+import { rememberPricePools } from './price-pools';
 import type { AggregatorDeployment, Boundary, Candidates, DiscoveryRequest, ExecutionPlan, CandidateSelection, Pool, PoolSnapshot, RouteSelector, RouteQuote, SearchRequest, SearchResult, BatchSearchResult, RoutesRequest, RoutesResult, QuoteLeg, SwapRequest, SwapResult } from './types';
+import type { TradePresentation } from '../trading/trade-adapter';
+import type { aggregatorRoutePresentation } from './route-details';
 export { poolIdentity } from './pool-address';
 
 export type AggregatorRpc = Pick<ReturnType<typeof createPublicReadClient>, 'call' | 'request'>;
@@ -27,6 +30,11 @@ export interface QuotePreparation {
   context: QuoteContext;
   /** Transfer evidence belongs to a directed pool/payment boundary, not a token-wide guess. */
   transferContext?: (pool: Pool, reverse: boolean) => Hex;
+  revision?: string;
+  boundaries?: { first?: Boundary;last?: Boundary };
+  presentation?: Pick<TradePresentation, 'market' | 'recipientPolicy'>;
+  legContext?: (leg:QuoteLeg) => Hex;
+  decorateRoute?: (route:ReturnType<typeof aggregatorRoutePresentation>) => ReturnType<typeof aggregatorRoutePresentation>;
 }
 export const stableHash = (value: unknown) => keccak256(toHex(JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? item.toString() : item)));
 
@@ -110,7 +118,8 @@ export class AggregatorClient {
   discover(request: DiscoveryRequest, constraints: DiscoveryOptions = {}): Promise<Candidates> {
     return discoverCandidatePools(request, (protocol, source, ids) => this.readDepthBatch(protocol, source, ids),
       { readTogether: (jobs) => this.readDepthsTogether(jobs), v4TemplatesForPair: robinhoodV4TemplatesForPair,
-        ...robinhoodRequiredBoundaries(request.tokenIn, request.tokenOut), ...constraints });
+        ...robinhoodRequiredBoundaries(request.tokenIn, request.tokenOut), ...constraints })
+      .then((candidates) => { rememberPricePools(this.deployment.revision, candidates);return candidates; });
   }
   findCandidates(request: DiscoveryRequest, constraints: { first?: Boundary; last?: Boundary } = {}): Promise<Candidates> {
     const call = buildCandidateCall(request, constraints);
@@ -152,7 +161,7 @@ export class AggregatorClient {
     if (this.enumerated?.identity !== identity) this.enumerated = { identity,
       ...(this.selectRoutes && selection.candidates.snapshots ? this.selectRoutes(request, selection.candidates, exactOutput)
         : { routes: enumerateCompleteRoutes(request) }) };
-    const routes = this.enumerated.routes;
+    const routes = prepare.legContext ? this.enumerated.routes.map((route) => route.map((leg) => ({ ...leg, context: prepare.legContext!(leg) }))) : this.enumerated.routes;
     let start = 0n, feeHash = ZERO_HASH;
     if (cursor !== '0x') {
       const [expected, position, fee] = decodeAbiParameters(ROUTE_CURSOR, cursor);

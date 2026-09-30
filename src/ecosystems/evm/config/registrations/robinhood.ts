@@ -1,6 +1,7 @@
 import { getEvmChainDescriptor } from '../../../../config/evm-chains';
 import { ROBINHOOD_WETH_ADDRESS } from '../chain-addresses';
 import type { EvmChainRegistration } from '../chain-registration';
+import { ROBINHOOD_MARKET_DEPLOYMENT } from '../../domains/swap-aggregator/deployments/robinhood-markets';
 
 export const ROBINHOOD_EVM_CHAIN_REGISTRATION = {
   core: {
@@ -26,7 +27,8 @@ export const ROBINHOOD_EVM_CHAIN_REGISTRATION = {
     capabilities: {
       routeFi: true,
       handler: 'internal-anchor',
-      poolDetection: false,
+      poolDetection: Boolean(ROBINHOOD_MARKET_DEPLOYMENT),
+      selectionFailurePolicy: ROBINHOOD_MARKET_DEPLOYMENT ? 'block' : 'fallback',
       internalPools: [],
       marketFallback: 'highest-volume',
       riskDetection: true,
@@ -35,6 +37,7 @@ export const ROBINHOOD_EVM_CHAIN_REGISTRATION = {
     },
   },
   loaders: {
+    tokenPrices: ROBINHOOD_MARKET_DEPLOYMENT ? () => import('../../features/swap/modes/swap-aggregator/market-prices') : undefined,
     tokens: () =>
       import('../profiles/robinhood/tokens').then(
         (module) => module.ROBINHOOD_TOKEN_PROFILE,
@@ -55,7 +58,9 @@ export const ROBINHOOD_EVM_CHAIN_REGISTRATION = {
       import('../profiles/robinhood/handler').then(
         (module) => module.ROBINHOOD_HANDLER_PROFILE,
       ),
-    selection: () =>
+    selection: () => ROBINHOOD_MARKET_DEPLOYMENT
+      ? import('../../features/swap/modes/swap-aggregator/selection').then((module) => module.AGGREGATOR_SELECTION_CAPABILITY)
+      :
       import(
         '../../features/swap/orchestration/chain-capabilities/routefi-only-selection-capability',
       ).then((module) => module.ROUTEFI_ONLY_SELECTION_CAPABILITY),

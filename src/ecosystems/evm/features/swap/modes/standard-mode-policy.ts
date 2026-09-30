@@ -12,6 +12,7 @@ const POLICIES: Partial<Record<SwapMode, SelectionPolicy>> = {
   unified: { displayRate: true, prepareTaxRoutes: false, handlerTax: true },
   'evm-v2-child': { displayRate: false, prepareTaxRoutes: false, handlerTax: true },
   'swap-aggregator': { displayRate: false, prepareTaxRoutes: false, handlerTax: false },
+  'swap-aggregator-internal': { displayRate: false, prepareTaxRoutes: false, handlerTax: false },
 };
 const NO_SELECTION_TASKS: SelectionPolicy = { displayRate: false, prepareTaxRoutes: false, handlerTax: false };
 

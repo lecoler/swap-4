@@ -55,6 +55,9 @@ export const loadInternalModeInitEffectHost = () => (
 export const loadMarketDetailsEffectHost = () => (
   import('./MarketDetailsEffectHost').then((module) => module.MarketDetailsEffectHost)
 );
+export const loadSelectionOrchestratorEffectHost = () => (
+  import('./SelectionOrchestratorEffectHost').then((mod) => mod.SelectionOrchestratorEffectHost)
+);
 export const loadRouteFiRouteDiscoveryEffectHost = () => (
   import('./use-routefi-route-discovery-effect').then((module) => module.RouteFiRouteDiscoveryEffectHost)
 );

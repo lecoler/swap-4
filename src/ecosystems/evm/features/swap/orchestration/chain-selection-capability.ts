@@ -5,6 +5,7 @@ import type {
   executeAggregateReadPlan,
 } from '../../../domains/rpc/aggregate-read-plan';
 import type { Token } from '../../../domains/trading/types';
+import type { SwapMode } from './local-selection';
 
 export interface ChainPoolSelectionPlan {
   readonly items: readonly AggregateReadItem<unknown>[];
@@ -16,9 +17,13 @@ export interface ChainPoolSelectionPlan {
 export interface ChainPoolSelectionOutcome {
   readonly poolKinds: Record<string, HandlerPoolKind>;
   readonly warning?: string;
+  readonly mode?: SwapMode;
+  readonly executionReady?: boolean;
+  readonly recipientPolicy?: 'custom' | 'payer';
 }
 
 export interface EvmChainSelectionCapability {
+  readonly failurePolicy?: 'fallback' | 'block';
   buildPoolSelectionPlan(input: {
     chainId: number;
     tokens: readonly Token[];

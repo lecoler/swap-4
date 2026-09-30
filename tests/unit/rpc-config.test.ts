@@ -166,15 +166,15 @@ describe('rpc configuration', () => {
       batchSupported: node.batchSupported,
       disabled: node.disabled,
     }))).toEqual([
-      { id: 'h4663-913c', verifiedChainId: 4663, batchSupported: true, disabled: false },
       { id: 'h4663-rpc', verifiedChainId: 4663, batchSupported: true, disabled: false },
+      { id: 'h4663-rorpc1', verifiedChainId: 4663, batchSupported: true, disabled: false },
     ]);
     expect(config.wssNodes!.map((node) => ({
       id: node.id,
       verifiedChainId: node.verifiedChainId,
       disabled: node.disabled,
     }))).toEqual([
-      { id: 's4663-913c', verifiedChainId: 4663, disabled: false },
+      { id: 's4663-rows1', verifiedChainId: 4663, disabled: false },
     ]);
   });
 

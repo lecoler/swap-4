@@ -24,6 +24,7 @@ export interface TradeExecutionAdapter {
 
 /** 引擎在产出报价时提供此契约，展示和授权层无需理解原始协议字段。 */
 export interface TradePresentation {
+  recipientPolicy?: 'custom' | 'payer';
   accountSimulation?: 'exact-input-net-output';
   executionKind?: 'onchain' | 'router' | 'wrap';
   market: 'ordinary' | 'internal' | 'wrap';

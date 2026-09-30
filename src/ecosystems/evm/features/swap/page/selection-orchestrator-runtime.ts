@@ -24,6 +24,7 @@ import type { SelectionDisplayRateInput } from './selection-display-rate';
 import type { InternalModeInitState } from './swap-page-types';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import { selectionPolicyForMode } from '../modes/standard-mode-policy';
+import { recoverSelectionFailure } from './selection-failure';
 import {
   isStandardOnchainSwapMode,
   standardSwapModeForChain,
@@ -79,6 +80,7 @@ export interface SelectionOrchestratorRuntimeInput {
   setSelectionTaxRoutesByToken: Dispatch<StateUpdater<Record<string, HandlerPreparedTaxRoutes>>>;
   setSelectionTaxRoutesReadyKey: Dispatch<StateUpdater<string>>;
   setV2Revision: Dispatch<StateUpdater<number>>;
+  setRecipientPolicy?: (policy: 'custom' | 'payer') => void;
 }
 
 function isAbortError(error: unknown): boolean {
@@ -89,14 +91,10 @@ function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
   return mode === 'fourmeme' || mode === 'flap' || mode === 'openfour' || mode === 'cheese';
 }
 
-function fallbackToRouteFi(input: SelectionOrchestratorRuntimeInput): void {
-  input.setActiveSwapMode(standardSwapModeForChain(input.chainId));
-  input.setActiveInternalMatch(undefined);
-  input.setInternalModeInitState(undefined);
-  input.setSelectionPoolKinds({});
-  input.setSelectionPoolKindReadyKey(input.selectionPoolTypeKey);
-  input.setSelectionTaxRoutesByToken({});
-  input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
+export async function restoreSelectionDisplayRate(input: SelectionOrchestratorRuntimeInput):Promise<void> {
+  const rate = await loadOnchainDisplayRateForSelection({ chainId: input.chainId, tokenIn: input.tokenIn, tokenOut: input.tokenOut,
+    owner: input.owner, quoteSide: input.quoteSide, slippageBps: input.slippageBps, activeAmount: input.activeAmountRef.current });
+  if (!input.isCancelled() && rate) input.setQuoteRate(rate);
 }
 
 export function preloadSelectionChainRuntime(chainId: number): Promise<void> {
@@ -181,15 +179,17 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     }
 
     input.setActiveSwapMode(selection.mode);
+    input.setRecipientPolicy?.(selection.recipientPolicy ?? 'custom');
     input.setActiveInternalMatch(selection.internalMatch);
     if (!selection.internalMatch) input.setInternalModeInitState(undefined);
     input.setInternalModeKind(isInternalSwapMode(selection.mode) ? selection.mode : undefined);
     input.setSelectionPoolKinds(selection.poolKinds);
-    input.setSelectionPoolKindReadyKey(input.selectionPoolTypeKey);
+    input.setSelectionPoolKindReadyKey(selection.executionReady === false ? '' : input.selectionPoolTypeKey);
     if (selection.mode === 'evm-v2-child') {
       input.setV2Revision((revision) => revision + 1);
     }
     if (selection.warning) input.setError(selection.warning);
+    if (selection.executionReady === false) { input.setQuoteRate(undefined);return; }
 
     const pay = selection.balances[tokenKey(tokenIn)]?.formatted;
     const receive = selection.balances[tokenKey(tokenOut)]?.formatted;
@@ -254,6 +254,10 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
     input.setSelectionTaxRoutesByToken(nextTaxRoutes);
     input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
   } catch (selectionError) {
-    if (!input.isCancelled() && !isAbortError(selectionError)) fallbackToRouteFi(input);
+    if (!input.isCancelled() && !isAbortError(selectionError)) {
+      if (await recoverSelectionFailure(input)) {
+        input.setSelectionTaxRoutesByToken({});input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
+      }
+    }
   }
 }

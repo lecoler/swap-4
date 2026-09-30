@@ -82,6 +82,7 @@ import {
   loadHandlerTaxEffectHost,
   loadInternalModeInitEffectHost,
   loadMarketDetailsEffectHost,
+  loadSelectionOrchestratorEffectHost,
   loadManageTokensDialog,
   loadOnchainAdvancedRouteDialog,
   loadOnchainSubmitTrackingEffectHost,
@@ -114,7 +115,8 @@ import {
 } from './swap-tax-token-helpers';
 import { usePostTxRefresh } from './use-post-tx-refresh';
 import { useQuoteCriticalWindow } from './use-quote-critical-window';
-import { preloadSelectionOrchestratorRuntime, useSelectionOrchestratorEffect } from './use-selection-orchestrator-effect';
+import { preloadSelectionOrchestratorRuntime } from './selection-runtime-loader';
+import type { SelectionOrchestratorEffectInput } from './use-selection-orchestrator-effect';
 import { useSwapAmounts } from './use-swap-amounts';
 import { useSwapApprovalUiState } from './use-swap-approval-ui-state';
 import { useSwapQuoteRequest } from './use-swap-quote-request';
@@ -202,9 +204,11 @@ export function SwapPage(props: SwapPageProps) {
   const [approvalMode, setApprovalMode] = useState<SwapApprovalMode>(readSwapApprovalMode);
   const [expertModeEnabled, setExpertModeEnabled] = useState(false);
   const [recipientAddress, setRecipientAddress] = useState<Address>();
+  const [recipientPolicy, setRecipientPolicy] = useState<'custom' | 'payer'>('custom');
   const recipientRequestIdRef = useRef(0);
   const nativeWrapSelection = tokenIn && tokenOut ? getNativeWrapPair(chainId, tokenIn, tokenOut) : undefined;
   const expertRecipientActive = expertModeEnabled
+    && recipientPolicy === 'custom'
     && isStandardOnchainSwapMode(activeSwapMode)
     && !nativeWrapSelection;
   const effectiveRecipient = expertRecipientActive ? recipientAddress : undefined;
@@ -225,8 +229,8 @@ export function SwapPage(props: SwapPageProps) {
     });
   }, []);
   useEffect(() => {
-    if (!isStandardOnchainSwapMode(activeSwapMode) && recipientAddress) setRecipientAddress(undefined);
-  }, [activeSwapMode, recipientAddress]);
+    if ((!isStandardOnchainSwapMode(activeSwapMode) || recipientPolicy === 'payer') && recipientAddress) setRecipientAddress(undefined);
+  }, [activeSwapMode, recipientAddress, recipientPolicy]);
   const [activeInternalMatch, setActiveInternalMatch] = useState<InternalPoolMatch>();
   const [internalModeInitState, setInternalModeInitState] = useState<InternalModeInitState>();
   const [marketDetailsSnapshot, setMarketDetailsSnapshot] = useState<MarketDetailsSnapshot>();
@@ -394,6 +398,7 @@ export function SwapPage(props: SwapPageProps) {
     loadInternalModeInitEffectHost,
   );
   const MarketDetailsEffectHost = useLazyComponent(Boolean(tokenIn && tokenOut), loadMarketDetailsEffectHost);
+  const SelectionOrchestratorEffectHost = useLazyComponent(true, loadSelectionOrchestratorEffectHost);
   const gasSettings = useGasSpeedSettings({ chainId, wallet });
   const batchSettings = useBatchSettings({ wallet });
   latestSwapAsyncContextRef.current = buildSwapAsyncContext({
@@ -1127,7 +1132,7 @@ export function SwapPage(props: SwapPageProps) {
     quoteActions.clearInternalDetails();
   }, [chainId, tokenIn?.address, tokenOut?.address]);
 
-  useSelectionOrchestratorEffect({
+  const selectionEffect:SelectionOrchestratorEffectInput = {
     chainId,
     tokenIn,
     tokenOut,
@@ -1144,6 +1149,7 @@ export function SwapPage(props: SwapPageProps) {
     activeAmountRef,
     balanceDirtyKeyRef,
     setActiveSwapMode,
+    setRecipientPolicy,
     setActiveInternalMatch,
     setInternalModeInitState,
     setInternalModeKind,
@@ -1156,7 +1162,7 @@ export function SwapPage(props: SwapPageProps) {
     setPayBalance,
     setReceiveBalance,
     setQuoteRate: quoteActions.rememberRate,
-  });
+  };
 
   useEffect(() => {
     if (
@@ -1688,6 +1694,7 @@ export function SwapPage(props: SwapPageProps) {
 
   return (
     <>
+      {SelectionOrchestratorEffectHost ? <SelectionOrchestratorEffectHost {...selectionEffect} /> : null}
       {MarketDetailsEffectHost ? <MarketDetailsEffectHost chainId={chainId} tokenIn={tokenIn} tokenOut={tokenOut}
         binding={marketBinding} bindingPending={isInternalSwapMode(activeSwapMode) && !marketBinding}
         onSnapshot={setMarketDetailsSnapshot} /> : null}
@@ -2022,8 +2029,8 @@ export function SwapPage(props: SwapPageProps) {
           gasSavingEnabled={batchSettings.gasSavingEnabled}
           gasSavingDisabled={batchSettings.gasSavingDisabled || isSubmitAttemptLoading(submitAttempt.state.phase)}
           gasSavingUnsupported={batchSettings.gasSavingDisabled && !batchSettings.gasSavingChecking}
-          expertModeEnabled={expertModeEnabled && !isInternalSwapMode(activeSwapMode)}
-          expertModeDisabled={recipientControlsDisabled || isInternalSwapMode(activeSwapMode)}
+          expertModeEnabled={expertModeEnabled && recipientPolicy === 'custom' && !isInternalSwapMode(activeSwapMode)}
+          expertModeDisabled={recipientControlsDisabled || recipientPolicy === 'payer' || isInternalSwapMode(activeSwapMode)}
           preciseApprovalEnabled={approvalMode === 'exact'}
           preciseApprovalDisabled={approvalModeControlsDisabled}
           approvalManagementDisabled={!wallet}

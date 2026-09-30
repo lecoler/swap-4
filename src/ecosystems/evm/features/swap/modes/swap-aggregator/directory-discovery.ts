@@ -17,6 +17,7 @@ export interface DirectoryDiscoveryConfig {
 const lower = (value: Address) => value.toLowerCase() as Address;
 const unique = (values: readonly Address[]) => [...new Set(values.map(lower))];
 const key = (p: DirectoryPool) => `${p.poolManager}:${p.poolId}`;
+type DiscoveryReadOptions = DirectoryReadOptions & { boundaries?: { first?: Boundary;last?: Boundary } };
 
 /** All currencies use one bounded depth pipeline; the directory only supplements exact V4 identities. */
 export function createDirectoryDiscovery(config: DirectoryDiscoveryConfig) {
@@ -25,13 +26,14 @@ export function createDirectoryDiscovery(config: DirectoryDiscoveryConfig) {
     ...config.commonTokens(),
     ...(request.wrappedNative !== ZERO_ADDRESS ? [ZERO_ADDRESS, request.wrappedNative] as const : []),
   ]));
-  const run = async (request: DiscoveryRequest, client: AggregatorClient, options: DirectoryReadOptions,
+  const run = async (request: DiscoveryRequest, client: AggregatorClient, options: DiscoveryReadOptions,
     expandRelatedTokens: boolean): Promise<Candidates> => {
     const active = () => { if (options.signal?.aborted || options.current?.() === false) throw new DOMException('Discovery superseded', 'AbortError'); };
     active();
     if (client.deployment.chainId !== config.directory.config.chainId) throw new Error('AGGREGATOR_DIRECTORY_CHAIN_MISMATCH');
-    const boundaries = config.boundaries?.(request.tokenIn, request.tokenOut) ?? {};
-    const input = lower(request.tokenIn), output = lower(request.tokenOut);
+    const boundaries = options.boundaries ?? config.boundaries?.(request.tokenIn, request.tokenOut) ?? {};
+    const input = lower(boundaries.first?.internalMarket ? boundaries.first.tokenOut : request.tokenIn);
+    const output = lower(boundaries.last?.internalMarket ? boundaries.last.tokenIn : request.tokenOut);
     const wraps: Address[] = request.wrappedNative !== ZERO_ADDRESS ? [ZERO_ADDRESS, request.wrappedNative] : [];
     const common = new Set(unique([...config.commonTokens(), ...wraps]));
     const excluded = excludedTokens(request);
@@ -122,7 +124,7 @@ export function createDirectoryDiscovery(config: DirectoryDiscoveryConfig) {
     };
     return phase(expandRelatedTokens);
   };
-  const discover = (request: DiscoveryRequest, client: AggregatorClient, options: DirectoryReadOptions = {}) =>
+  const discover = (request: DiscoveryRequest, client: AggregatorClient, options: DiscoveryReadOptions = {}) =>
     run(request, client, options, false);
   return Object.assign(discover, {
     // Invoked by quote orchestration only after a completed search has no quote.

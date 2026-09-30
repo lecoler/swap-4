@@ -121,7 +121,7 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
     execute,
   });
   const { poolKinds, warning } = poolSelection;
-  const mode = resolveSelectionMode({
+  const mode = local.nativeWrapPair ? 'native-wrap' : poolSelection.mode ?? resolveSelectionMode({
     chainId: input.chainId,
     local,
     tokenIn: input.tokenIn,
@@ -148,6 +148,8 @@ export async function runSelectionOrchestrator(input: SelectionOrchestratorInput
     balances: { ...freshBalances, ...readBalances },
     metadata: collectTokenMetadataReadValues(selectionResult.values, input.chainId),
     warning,
+    executionReady: poolSelection.executionReady,
+    recipientPolicy: poolSelection.recipientPolicy,
   };
 
   if (__DEV_EVENT_LOG__) {

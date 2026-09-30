@@ -41,6 +41,8 @@ export interface AggregatorDeployment {
     UniswapV2Adapter: Address;
     UniswapV3Adapter: Address;
     UniswapV4Adapter: Address;
+    PonsV2CurveAdapter?: Address;
+    FlapCurveAdapter?: Address;
   };
 }
 export type RouteSelector = (request: SearchRequest, candidates: Candidates, exactOutput: boolean) => {

@@ -1,9 +1,10 @@
 import { useEffect, useRef } from 'preact/hooks';
 import type { SelectionOrchestratorRuntimeInput } from './selection-orchestrator-runtime';
 import { scheduleSelectionOrchestrator } from './selection-idle';
-import { standardSwapModeForChain } from '../orchestration/local-selection';
+import { preloadSelectionOrchestratorRuntime } from './selection-runtime-loader';
+export { preloadSelectionOrchestratorRuntime } from './selection-runtime-loader';
 
-interface SelectionOrchestratorEffectInput extends Omit<SelectionOrchestratorRuntimeInput, 'isCancelled' | 'tokenIn' | 'tokenOut'> {
+export interface SelectionOrchestratorEffectInput extends Omit<SelectionOrchestratorRuntimeInput, 'isCancelled' | 'tokenIn' | 'tokenOut'> {
   tokenIn?: SelectionOrchestratorRuntimeInput['tokenIn'];
   tokenOut?: SelectionOrchestratorRuntimeInput['tokenOut'];
   tokenSelectionReady: boolean;
@@ -11,23 +12,8 @@ interface SelectionOrchestratorEffectInput extends Omit<SelectionOrchestratorRun
   primaryContentReady: boolean;
 }
 
-let selectionRuntimePromise: Promise<typeof import('./selection-orchestrator-runtime')> | undefined;
-
-export function preloadSelectionOrchestratorRuntime(chainId?: number) {
-  selectionRuntimePromise ??= import('./selection-orchestrator-runtime').catch((error) => {
-    selectionRuntimePromise = undefined;
-    throw error;
-  });
-  if (chainId !== undefined) {
-    void selectionRuntimePromise
-      .then((runtime) => runtime.preloadSelectionChainRuntime(chainId))
-      .catch(() => undefined);
-  }
-  return selectionRuntimePromise;
-}
-
 export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffectInput): void {
-  const previousInteractiveRevisionRef = useRef(input.interactiveRevision);
+  const previousInteractiveRevisionRef = useRef(0);
   const routingKey = JSON.stringify([input.tokenIn?.v2Routing, input.tokenOut?.v2Routing]);
 
   useEffect(() => {
@@ -55,21 +41,11 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     const activeAmount = input.activeAmountRef.current;
     const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
     if (!interactive && !hasActiveAmount && !input.primaryContentReady) return undefined;
+    const runtimeInput: SelectionOrchestratorRuntimeInput = { ...input, interactiveSelection: interactive, tokenIn, tokenOut, isCancelled: () => cancelled };
     if (hasActiveAmount) {
       // 历史 Rate 恢复不进入 selection 调度队列，切币后先恢复显示估算，再并行检测池类型与余额。
       void preloadSelectionOrchestratorRuntime(input.chainId)
-        .then((runtime) => runtime.loadOnchainDisplayRateForSelection({
-          chainId: input.chainId,
-          tokenIn,
-          tokenOut,
-          owner: input.owner,
-          quoteSide: input.quoteSide,
-          slippageBps: input.slippageBps,
-          activeAmount,
-        }))
-        .then((rate) => {
-          if (!cancelled && rate) input.setQuoteRate(rate);
-        })
+        .then((runtime) => runtime.restoreSelectionDisplayRate(runtimeInput))
         .catch(() => undefined);
     }
     const cancelWarmup = scheduleSelectionOrchestrator(async () => {
@@ -77,21 +53,11 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
       try {
         const runtime = await preloadSelectionOrchestratorRuntime(input.chainId);
         if (cancelled) return;
-        const runtimeInput: SelectionOrchestratorRuntimeInput = {
-          ...input,
-          interactiveSelection: interactive,
-          tokenIn,
-          tokenOut,
-          isCancelled: () => cancelled,
-        };
         await runtime.runSelectionOrchestratorRuntime(runtimeInput);
       } catch {
-        if (cancelled) return;
-        input.setActiveSwapMode(standardSwapModeForChain(input.chainId));
-        input.setActiveInternalMatch(undefined);
-        input.setInternalModeInitState(undefined);
-        input.setSelectionPoolKinds({});
-        input.setSelectionPoolKindReadyKey(input.selectionPoolTypeKey);
+        // Runtime failures follow the chain policy inside the loaded module.
+        // If the module itself cannot load, keep this selection uninitialized.
+        if (!cancelled) input.setQuoteRate(undefined);
       }
     }, interactive || hasActiveAmount);
 

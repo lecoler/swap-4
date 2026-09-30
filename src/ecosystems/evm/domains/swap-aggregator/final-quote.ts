@@ -34,6 +34,7 @@ export async function buildAggregatorFinalQuote(input: BuildTradeInput): Promise
     raw = { ...raw, context, request: aggregatorSwapRequest(context, raw.quote, raw.request.recipient) };
   }
   const recipient = input.recipient ?? input.account;
+  if (input.quote.presentation?.recipientPolicy === 'payer' && recipient.toLowerCase() !== input.account.toLowerCase()) throw new Error('AGGREGATOR_RECIPIENT_INVALID');
   if (raw.context.quoteSide === 'exactOut' && stableHash(applyTransferObservations(raw.request.plan, {
     deployment: raw.deployment, account: input.account, recipient, amount: raw.request.amount,
   })) !== stableHash(raw.request.plan)) throw new Error('AGGREGATOR_QUOTE_CONTEXT_CHANGED');

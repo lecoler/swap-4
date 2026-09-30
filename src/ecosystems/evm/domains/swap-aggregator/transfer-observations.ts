@@ -10,7 +10,8 @@ export interface ObservationScope { deployment: AggregatorDeployment; account?: 
 const observations = new Map<string, { expiresAt: number; contexts: Map<string, Hex> }>();
 const hash = (value: unknown) => keccak256(toHex(JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? v.toString() : v)));
 const same = (a: string, b: string) => a.toLowerCase() === b.toLowerCase();
-const supported = (adapter: Address, scope: ObservationScope) => [scope.deployment.contracts.UniswapV2Adapter, scope.deployment.contracts.UniswapV3Adapter].some((a) => same(a, adapter));
+const curve = (adapter:Address, scope:ObservationScope) => [scope.deployment.contracts.PonsV2CurveAdapter, scope.deployment.contracts.FlapCurveAdapter].some((a) => a && same(a, adapter));
+const supported = (adapter: Address, scope: ObservationScope) => curve(adapter, scope) || [scope.deployment.contracts.UniswapV2Adapter, scope.deployment.contracts.UniswapV3Adapter].some((a) => same(a, adapter));
 const segmentId = (s: ExecutionPlan['segments'][number]) => keccak256(encodeAbiParameters(SEGMENT, [s.segment.params.tokens, s.segment.params.hopData]));
 const stepKey = (s: ExecutionPlan['segments'][number]) => hash([s.segment.adapter.toLowerCase(), segmentId(s), s.segment.params.recipient.toLowerCase()]);
 function identity(plan: ExecutionPlan, scope: ObservationScope) {
@@ -45,7 +46,7 @@ export function observeTransferMismatch(error: unknown, plan: ExecutionPlan, sco
   const step = plan.segments.find((s) => same(s.segment.adapter, adapter) && segmentId(s) === id);
   if (!step || hop >= step.segment.params.hopData.length) return;
   const v2 = same(adapter, scope.deployment.contracts.UniswapV2Adapter);
-  if (!(boundary === 1 || (v2 && boundary === 0 && hop === 0) || (!v2 && boundary === 2 && hop === 0))) return;
+  if (!(boundary === 1 || ((v2 || curve(adapter, scope)) && boundary === 0 && hop === 0) || (!v2 && !curve(adapter, scope) && boundary === 2 && hop === 0))) return;
   if (!same(token, step.segment.params.tokens[boundary === 1 ? hop + 1 : hop])) return;
   const count = step.segment.params.hopData.length;
   const loss = step.segment.params.context === '0x' ? { fundingBps: 0, outputBps: Array<number>(count).fill(0), paymentBps: Array<number>(count).fill(0) }
