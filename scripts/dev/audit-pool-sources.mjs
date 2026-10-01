@@ -119,7 +119,7 @@ window.runAudit = async ({ token, quote, market, flow }) => {
     options.discoveryTokens = marketDiscoveryTokens(markets);
     classification = markets.map(c=>({token:c.token,stage:c.launchStage,protocol:c.executionProtocol,quoteToken:c.quoteToken}));
   }
-  const sourceRequest = { ...makeSourceRequest(request, 4663, options), quoteContext: { side:'EI',amount:'1000000',inputDecimals:6,outputDecimals:18 } };
+  const sourceRequest = makeSourceRequest(request, 4663, options);
   const service = createPoolSourceService(chain => chain === 4663 ? profile : undefined);
   let queue = Promise.resolve();
   const subscribe = type => new Promise(resolve => service.subscribe({ ...sourceRequest, type }, event => {
@@ -443,14 +443,7 @@ async function browserProbe(requestsOverride = null, reportName = 'browser.json'
                     fields:[...new Set(rows.flatMap(Object.keys))],
                     protocolCounts:Object.fromEntries([...new Set(rows.map(p=>p.liquidity_type))].map(k=>[k,rows.filter(p=>p.liquidity_type===k).length]))};
                 }
-                if(item.source==='transit-user'){
-                  if(body.result!==0)throw new Error(`TRANSIT_RESULT_${body.result}`);
-                  const pools=body.data?.simulate?.data?.data;
-                  if(!pools?.pool_info_map)throw new Error('MISSING_POOL_METADATA');
-                  return {count:Object.keys(pools.pool_info_map).length,httpStatus:response.status,
-                    routeCount:pools.routes?.length,v4KeyCount:Object.keys(pools.v4_pool_info_map??{}).length,
-                    feeRate:body.data.feeRate,amountIn:body.data.amountIn,usedAmountIn:body.data.usedAmountIn};
-                }
+
                 const rows=Array.isArray(body)?body:body.data??body.results??body.pools;
                 if(!Array.isArray(rows))throw new Error('INVALID_SHAPE');
                 return {count:rows.length,httpStatus:response.status,
@@ -523,18 +516,6 @@ if(!isMainThread) {
     {source:'goplus',url:`https://api.gopluslabs.io/api/v1/token_security/4663?contract_addresses=${token}`},
     {source:'dexscreener',url:`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`},
   ],optionIndex<0?'browser-goplus.json':'browser-goplus-v2v3.json');
-} else if(process.argv.includes('--browser-user-apis')) {
-  const evidence=JSON.parse(await readFile(new URL('user-apis-live.json',root),'utf8'));
-  const transit=JSON.parse(await readFile(new URL('transit-user.txt',root),'utf8')).data.simulate.data.data;
-  const checked=Object.entries(transit.v4_pool_info_map).map(([identity,key])=>{
-    const pool=transit.pool_info_map[identity];
-    const calculated=keccak256(encodeAbiParameters([{type:'address'},{type:'address'},{type:'uint24'},{type:'int24'},{type:'address'}],
-      [pool.token0,pool.token1,key.fee,key.tick_spacing,key.hooks]));
-    assert.equal(calculated,pool.pair_address);
-    return {identity,poolIdMatches:true};
-  });
-  await writeFile(new URL('transit-poolkeys.json',root),JSON.stringify(checked,null,2)+'\n');
-  await browserProbe(evidence.map(item=>({source:item.name,url:item.url})),'browser-user-apis.json');
 } else if(process.argv.includes('--browser-alternatives')) {
   const requests=samples.slice(0,3).map(([name,token])=>({source:`rhpools-${name}`,url:`https://rhpools.lol/api/v1/pools?token=${token}`}));
   await browserProbe(requests,'browser-alternatives.json');

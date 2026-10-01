@@ -1,6 +1,6 @@
 # 池来源 Worker 与两阶段候选
 
-当前分支已接入 Robinhood；生产前端未发布，不涉及合约升级。Worker 和主线程降级均使用同一采集引擎，公共 UI、交易提交和其他链旧模式不变。兼容基线见[旧设备兼容](../../development/compatibility.md)。
+当前分支已接入 Robinhood；生产前端未发布。Worker 和主线程降级均使用同一采集引擎，公共 UI、交易提交和其他链旧模式不变。候选续查部署状态见[架构与接口](README.md)。兼容基线见[旧设备兼容](../../development/compatibility.md)。
 
 ## 职责与入口
 
@@ -23,12 +23,11 @@ Worker 只提供池元数据，不查询钱包、不新增链上 RPC，不计算
 poolSources.subscribe({
   chainId, tokenIn, tokenOut,
   marketContext, // 可选：普通部分端点、固定腿数、内盘端点、募集币
-  quoteContext,  // 可选：EI/EO、最小单位金额字符串、两端精度
   type: 'light' // 或 'full'
 }, listener); // 返回幂等取消函数
 ```
 
-- 每个订阅异步发布一次事件；light/full 共用采集任务，基础任务键不含金额，Transit 按金额/方向独立。切链、换币、取消后的旧结果不覆盖当前请求。
+- 每个订阅异步发布一次事件；light/full 共用采集任务，参数及任务键不含金额/方向。切链、换币、取消后的旧结果不覆盖当前请求。
 - `light` 在已有池结合基础连接可尝试报价时提前发布，否则按本链正常报价刷新间隔结束首次等待窗口。只有 PoolId/池地址但无完整身份不算已连通。
 - `full` 在本轮来源成功、失败、跳过或截止后发布；是本轮来源结束，不代表全链完整或全量最优。单源异常不丢弃其他来源的结果。
 - 事件含 `type/chainId/requestKey/collectionId/status/dispatchReason/pools/unresolved/candidateVersion/settled/coverage/sources`；`directoryPairs` 仅表示目录已完成的过滤币对范围。
@@ -44,10 +43,9 @@ poolSources.subscribe({
 | GeckoTerminal | 使用公开 `api/v2/networks/.../tokens/.../pools`，读取关系字段、美元储备和分页，不使用网页 dex-api |
 | 自建 V4 目录 | schema 5、完整 PoolKey/PoolId、初始化与分页快照；没有深度 |
 | Robinhood Pools | 嵌套币地址/费率、完整 V4 Key、储备与活跃 L；只在 Robinhood 启用 |
-| Transit | EI 且有真实金额/精度时提取 pool_info_map；EO/固定内盘跳过，不使用报价数量、calldata、spender 或返回的 hook_data |
-| GoPlus | 独立读取 dex 中的 UniV2/UniV3 地址线索、费率比例与美元流动性；不依赖或回写风险模块 |
+| GoPlus | 读取 dex 中的 UniV2/UniV3 地址线索、费率比例与美元流动性；与风险检测共享原始响应，不消费风险结论 |
 
-不启用未通过浏览器直连验证的 DexPaprika/Pancake，不添加代理回退。
+不启用未通过浏览器直连验证的 DexPaprika/Pancake，不添加代理回退。mytokenpocket/Transit 来源、解析和专用金额任务已移除。
 
 全市场单币来源不查询常用币、热门币、募集币和固定内盘端点。自建目录始终使用过滤集合：
 
@@ -83,15 +81,16 @@ POST /v2/chains/{chainId}/v4/pools?pageSize=1000[&cursor=...]
 
 ## 缓存、失败与兼容
 
-- 元数据任务缓存 30 秒；每轮采集最多 20 秒，分页和补查共享截止，不逐页重置。独立来源并行 HTTP，同源分页顺序执行。429 遵守 Retry-After，缺失时冷却 15 秒；普通错误本轮不重试。
+- 元数据任务缓存 30 秒；每轮采集最多 20 秒，分页和补查共享截止。独立来源并行 HTTP，同源分页顺序执行。共享 HTTP 层每请求最多 10 秒；网络失败、超时、408/429/5xx 按主机累计冷却 15/30/60/120/300 秒，429 同时遵守 Retry-After。到期后由下一次业务请求放行一个恢复请求，不后台轮询；成功恢复，取消不记失败，单币 404 不熔断整站。冷却期间仍可返回有效缓存。
+- `domains/token-security/goplus-source.ts` 独立管理按链/币区分的已校验原始响应和在途共享。风险检测允许缓存 5 分钟，池来源要求 30 秒，命中不刷新获取时间。Worker 经私有 `goplus-read/result/cancel` 消息使用主线程数据服务；降级引擎直接使用同一服务。取消一个消费者不终止其他消费者，不在公共 UI 中编排数据源。
 - HTTP 在途请求按规范化请求共享，取消一个消费者不会中断其他消费者；原始获取时间不因缓存命中而刷新。最后等待者取消后停止未完成采集。
 - light/full 候选使用同一串行会话。池状态从读取发起时间计龄，使用本链 getQuoteCacheSoftTtlMs；只读取新入选或过期池，不把 30 秒目录 TTL 用于链上状态。
 - V2/V3 币对及地址可按本链 Factory、initCodeHash 和费率准确匹配时省去身份 RPC；V3 可枚举已配置费率。信息不足或不匹配仍走批量身份核验；已核验不支持的身份冷却一个正常寻路周期，新完整信息可提前本地核对。池存在性及流动性始终由后续链上状态读取确认。
-- 已限定币序列的稀疏图不受“最多 6 个币”限制，按实际池数合并候选读取；仍使用原有 128 个地址池、1024 个 V4 池、8 组及 3000 万 Gas 合并预算。超预算继续顺序分层读取，不放宽预算或增加并发。
+- 已限定币序列的稀疏图不受“最多 6 个币”限制。启用 `snapshotPages` 的部署提交完整读取任务，由候选合约按剩余 Gas 返回进度，前端顺序续查；旧部署继续原组包边界。具体接口与启用状态见[候选池合约](README.md#候选池合约)。
 - 元数据版本相同且状态有效跳过候选准备；最终池/币序列未变且报价有效时不增加路径 RPC。light 失败继续等 full，full 已先到则合并为一次候选；不叠加旧 expandCandidates 或持续批量寻优。
 - 缓存路线已按当前金额成功重报时，只订阅 full 做一次后台寻路；冷启动才消费 light/full 两阶段。完整池来源长时间未结束时，在报价硬期限前预留软期限做一次固定路线保鲜，不重读候选、不重复寻路；保鲜失败本轮不循环重试，仍遵守真实报价有效期。
 - 所有来源空/失败时仍可尝试允许范围内的基础模板和固定腿。链上失败沿既有错误/未完成规则处理，不自动放宽 Gas 或付款限额。
-- 保留既有候选批量 Gas 边界、单路线预算与续报；批次顺序执行。Worker 不承诺消除所有 OOG，也不保证每笔固定两个 RPC。
+- 候选与报价续查顺序执行；路径 RPC 提交本轮全部已选路线，合约在完整路线之间按剩余 Gas 停下，不再按固定八条拆 RPC。预筛最多八条是选路范围，与续查机制不同。Worker 不承诺消除所有 OOG，也不保证每笔固定两个 RPC。
 - 按 Android Chrome/System WebView 80+、iOS Safari/WKWebView 14+ 的 ES2020/BigInt 基线构建。Worker 创建失败、2 秒启动握手未完成、运行/消息错误时，终止该 Worker 并懒加载主线程同一引擎；只续接未完成订阅，不循环重建 Worker。不用 UA 分支，不依赖新版 AbortSignal 辅助方法。
 
 ## 验证与诊断

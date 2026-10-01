@@ -30,9 +30,9 @@ export const ROBINHOOD_DIRECTORY_POLICY = {
 
 export function robinhoodSourceProfile(directory = ROBINHOOD_POOL_DIRECTORY): SourceProfile {
   return { chainId: 4663, revision: `worker-schema5-shapes-v1:${ROBINHOOD_V4_TEMPLATE_REVISION}`,
-    common: getCommonTokens(4663).map(t => t.address), hot: getHotTokens(4663).map(t => t.address),
+    common: getCommonTokens(4663).map((t) => t.address), hot: getHotTokens(4663).map((t) => t.address),
     wrappedNative: ROBINHOOD_AGGREGATOR_PROFILE.wrappedNative,
-    managers: ROBINHOOD_AGGREGATOR_SOURCES.v4Sources.map(s => s.manager), directory,
-    networks: { dexscreener: 'robinhood', geckoterminal: 'robinhood', rhpools: 'robinhood', goplus: '4663', transit: 'ethereum' },
+    managers: ROBINHOOD_AGGREGATOR_SOURCES.v4Sources.map((s) => s.manager), directory,
+    networks: { dexscreener: 'robinhood', geckoterminal: 'robinhood', rhpools: 'robinhood', goplus: '4663' },
     lightMs: getSwapRefreshIntervalMs(4663, 'quote'), cacheMs: directory.cacheMs, timeoutMs: directory.timeoutMs };
 }

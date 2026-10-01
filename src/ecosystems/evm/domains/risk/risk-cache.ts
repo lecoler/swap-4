@@ -1,13 +1,8 @@
 import type { GoPlusSecurityPayload } from './goplus';
+import { freshGoPlusData, goPlusDataStore } from '../token-security/goplus-cache';
 
 export const RISK_CACHE_TTL_MS = 5 * 60_000;
 
-interface RiskCacheEntry {
-  payload: GoPlusSecurityPayload | null;
-  createdAt: number;
-}
-
-const riskCache = new Map<string, RiskCacheEntry>();
 const riskInFlight = new Map<string, Promise<GoPlusSecurityPayload | null>>();
 
 export function buildRiskCacheKey(chainId: number, address: string): string {
@@ -15,18 +10,13 @@ export function buildRiskCacheKey(chainId: number, address: string): string {
 }
 
 export function getCachedRisk(key: string, now = Date.now()): GoPlusSecurityPayload | null | undefined {
-  const entry = riskCache.get(key);
-  if (!entry) return undefined;
-  if (now - entry.createdAt > RISK_CACHE_TTL_MS) {
-    riskCache.delete(key);
-    return undefined;
-  }
-  return entry.payload;
+  return freshGoPlusData(goPlusDataStore, key, RISK_CACHE_TTL_MS, now)?.payload as GoPlusSecurityPayload | null | undefined;
 }
 
 export function setCachedRisk(key: string, payload: GoPlusSecurityPayload | null, now = Date.now()): void {
-  // 风险数据来自第三方，仅作为提示缓存；交易是否可执行仍以 RouteFi 报价和用户确认为准。
-  riskCache.set(key, { payload, createdAt: now });
+  // Reusing a source response must not refresh its original acquisition time.
+  if (getCachedRisk(key, now) === payload) return;
+  goPlusDataStore.set(key, { payload: payload as Record<string, unknown> | null, fetchedAt: now });
 }
 
 export function loadCachedRisk(
@@ -52,6 +42,6 @@ export function loadCachedRisk(
 }
 
 export function clearRiskCache(): void {
-  riskCache.clear();
+  goPlusDataStore.clear();
   riskInFlight.clear();
 }

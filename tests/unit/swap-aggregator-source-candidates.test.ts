@@ -35,7 +35,7 @@ describe('two-stage candidate session', () => {
   it('requests only full when a fresh cached-route quote already provides the fast result', async () => {
     const f = fixture();const subscribe = vi.fn<PoolSourceService['subscribe']>((r, cb) => { cb(event(r.type, [sourcePool(500)]));return () => {}; });
     const candidates = createSourceCandidates({ subscribe }, () => profile, f.policy)(request, f.client, {
-      current: () => true, fullOnly: true, quoteContext: { side: 'EI', amount: '200', inputDecimals: 18, outputDecimals: 18 } });
+      current: () => true, fullOnly: true });
     expect((await candidates.next()).value?.pools).toHaveLength(1);expect((await candidates.next()).done).toBe(true);
     expect(subscribe).toHaveBeenCalledOnce();expect(subscribe.mock.calls[0][0].type).toBe('full');
   });
@@ -57,7 +57,7 @@ describe('two-stage candidate session', () => {
   it('serializes concurrent stages instead of duplicating pending reads', async () => {
     const f = fixture(), discovery = createSourceDiscovery(f.policy), options = { current: () => true };
     let resolve!: () => void;
-    f.read.mockImplementationOnce(async (_p, _s, ids) => { await new Promise<void>(done => { resolve = done; });return [ids.map(() => 100n), ids.map(() => 1)]; });
+    f.read.mockImplementationOnce(async (_p, _s, ids) => { await new Promise<void>((done) => { resolve = done; });return [ids.map(() => 100n), ids.map(() => 1)]; });
     const args = [request, f.client, options, profile, makeSourceRequest(request, 4663, options)] as const;
     const one = discovery(...args, event('light', [sourcePool(500)]));
     const two = discovery(...args, event('full', [sourcePool(500)]));
@@ -69,7 +69,7 @@ describe('two-stage candidate session', () => {
     const callbacks = new Map<string, (e: PoolSourceEvent) => void>();
     const subscribe = vi.fn<PoolSourceService['subscribe']>((r, cb) => { callbacks.set(r.type, cb);return vi.fn(); });
     const candidates = createSourceCandidates({ subscribe }, () => profile, f.policy)(request, f.client, {
-      current: () => true, quoteContext: { side: 'EO', amount: '100', inputDecimals: 18, outputDecimals: 18 } });
+      current: () => true });
     const pending = candidates.next();callbacks.get('light')!(event('light', [sourcePool(500)]));
     await vi.waitFor(() => expect(f.discover).toHaveBeenCalledOnce());
     callbacks.get('full')!(event('full', [sourcePool(500)]));
@@ -79,7 +79,7 @@ describe('two-stage candidate session', () => {
   it('coalesces full already available before starting light work', async () => {
     const f = fixture();const subscribe: PoolSourceService['subscribe'] = (r, callback) => { callback(event(r.type, [sourcePool(500)]));return () => {}; };
     const candidates = createSourceCandidates({ subscribe }, () => profile, f.policy)(request, f.client, {
-      current: () => true, quoteContext: { side: 'EI', amount: '100', inputDecimals: 18, outputDecimals: 18 } });
+      current: () => true });
     expect((await candidates.next()).value?.pools).toHaveLength(1);expect((await candidates.next()).done).toBe(true);
     expect(f.discover).toHaveBeenCalledOnce();
   });

@@ -2,11 +2,11 @@ import type { Address, Hex } from 'viem';
 import { computeV4PoolId } from '../../../../../domains/swap-aggregator/pool-address';
 import type { Pool } from '../../../../../domains/swap-aggregator/types';
 import type { SourcePool, PoolSourceRequest } from './types';
-export const requestKey = (r: PoolSourceRequest) => JSON.stringify([r.chainId, r.tokenIn.toLowerCase(), r.tokenOut.toLowerCase(), r.marketContext, r.quoteContext]);
+export const requestKey = (r: PoolSourceRequest) => JSON.stringify([r.chainId, r.tokenIn.toLowerCase(), r.tokenOut.toLowerCase(), r.marketContext]);
 
 export const addr = (x: unknown): Address | undefined => typeof x === 'string' && /^0x[\da-f]{40}$/i.test(x) ? x.toLowerCase() as Address : undefined;
 export const id = (x: unknown): Hex | undefined => typeof x === 'string' && /^0x(?:[\da-f]{40}|[\da-f]{64})$/i.test(x) ? x.toLowerCase() as Hex : undefined;
-export const unique = (xs: readonly Address[]) => [...new Set(xs.map(x => x.toLowerCase() as Address))].sort();
+export const unique = (xs: readonly Address[]) => [...new Set(xs.map((x) => x.toLowerCase() as Address))].sort();
 export const pair = (a: Address, b: Address) => unique([a, b]).join(':');
 export const poolId = (p: SourcePool) => `${p.manager ?? ''}:${p.id}`;
 export function keyOf(a: unknown, b: unknown, fee: unknown, spacing: unknown, hook: unknown): Pool['key'] | undefined {
@@ -35,20 +35,20 @@ export function mergePools(lists: readonly (readonly SourcePool[])[]): SourcePoo
       token0: pool.token0 ?? previous?.token0, token1: pool.token1 ?? previous?.token1, key: pool.key ?? previous?.key,
       fee: pool.fee ?? previous?.fee, sources: [...new Set([...(previous?.sources ?? []), ...pool.sources])],
       queriedTokens: unique([...(previous?.queriedTokens ?? []), ...pool.queriedTokens]),
-      observations: [...new Map([...(previous?.observations ?? []), ...pool.observations].map(o => [`${o.source}:${o.metric}`, o])).values()] });
+      observations: [...new Map([...(previous?.observations ?? []), ...pool.observations].map((o) => [`${o.source}:${o.metric}`, o])).values()] });
   }
   return [...result.values()].sort((a, b) => poolId(a).localeCompare(poolId(b)));
 }
 // Only candidate selection consumes the number; transaction arithmetic remains integer based.
 export function usd(p: SourcePool, now = Date.now(), ttl = 30_000): number | undefined {
   const priority = ['dexscreener', 'geckoterminal', 'goplus'];
-  const values = p.observations.filter(o => o.metric === 'usd' && now >= o.fetchedAt && now - o.fetchedAt < ttl
+  const values = p.observations.filter((o) => o.metric === 'usd' && now >= o.fetchedAt && now - o.fetchedAt < ttl
     && (o.updatedAt === undefined || now >= o.updatedAt && now - o.updatedAt < ttl))
     .sort((a, b) => Number(b.updatedAt !== undefined) - Number(a.updatedAt !== undefined)
       || priority.indexOf(a.source) - priority.indexOf(b.source));
   const n = Number(values[0]?.value);return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
 export function version(pools: readonly SourcePool[]): string {
-  return JSON.stringify(pools.map(p => [poolId(p), p.protocol, p.token0, p.token1, p.key, p.fee,
-    p.observations.map(o => [o.source, o.metric, o.value]).sort()]));
+  return JSON.stringify(pools.map((p) => [poolId(p), p.protocol, p.token0, p.token1, p.key, p.fee,
+    p.observations.map((o) => [o.source, o.metric, o.value]).sort()]));
 }

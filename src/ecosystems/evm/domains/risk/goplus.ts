@@ -1,3 +1,5 @@
+import type { GoPlusReader } from '../token-security/goplus-source';
+
 export interface GoPlusSecurityPayload {
   buy_tax?: string;
   sell_tax?: string;
@@ -21,21 +23,19 @@ export interface GoPlusSecurityPayload {
   token_symbol?: string;
 }
 
-interface GoPlusProxyResponse {
-  result?: Record<string, GoPlusSecurityPayload>;
-}
-
 export class GoPlusClient {
+  private read?: Promise<GoPlusReader>;
   constructor(
-    private readonly baseUrl = 'https://api.gopluslabs.io/api/v1',
-    private readonly fetcher: typeof fetch = (input, init) => globalThis.fetch(input, init),
+    private readonly baseUrl?: string,
+    private readonly fetcher?: typeof fetch,
   ) {}
 
   async getTokenSecurity(chainId: number, address: string): Promise<GoPlusSecurityPayload | null> {
-    const url = `${this.baseUrl}/token_security/${chainId}?contract_addresses=${address}`;
-    const response = await this.fetcher(url);
-    if (!response.ok) throw new Error(`GoPlus request failed: ${response.status}`);
-    const body = (await response.json()) as GoPlusProxyResponse;
-    return body.result?.[address.toLowerCase()] ?? body.result?.[address] ?? null;
+    this.read ??= import('../token-security/goplus-source').then(async (source) => {
+      if (!this.baseUrl && !this.fetcher) return source.readGoPlusToken;
+      const { SourceHttp } = await import('../../../../shared/http/source-http');
+      return source.createGoPlusReader(new SourceHttp(this.fetcher), this.baseUrl);
+    });
+    return (await (await this.read)(chainId, address, 300_000, new AbortController().signal)).payload as GoPlusSecurityPayload | null;
   }
 }

@@ -51,7 +51,7 @@ src/ecosystems/evm/domains/swap-aggregator/
 - 配置入口：`features/swap/modes/swap-aggregator/config/<链名>.ts`。SourceProfile 保存各源网络标识、常用/热门币、包装币、Manager、目录地址和时间预算。Robinhood 目录为 schema 5 的 `/v2/chains/4663/v4/pools`，每次显式传 `tokens` 和 `counterpartTokens`；不使用假地址或无过滤回退。
 - 热门交易端点可查询其与常用币的目录池；不补入完整热门名单作中间币。募集币和固定内盘的查询及四跳结构见 Worker 事实源，正常报价不重复识别内盘。
 - `source-discovery.ts` 统一使用部署的 `readV2Snapshots/readV3Snapshots/readV4Snapshots`；元数据和链上状态使用不同 TTL，light/full 共用串行候选会话。路径候选版本和实际币序列未变且报价有效时不重复寻路。
-- GoPlus 是 Worker 独立来源，仅提供 V2/V3 线索；产品不读取风险检测缓存。V2/V3 优先根据币对、配置 Factory/CREATE2 hash 本地核对地址，信息不足时批量查链；V4 本地重算 PoolId 并核对配置 Manager，所有池仍需读取当前链上状态。
+- GoPlus 仅提供 V2/V3 线索；Worker 与风险检测通过独立 token-security 服务共享原始响应和在途请求，各自解析，不使用风险结论。V2/V3 优先根据币对、配置 Factory/CREATE2 hash 本地核对地址，信息不足时批量查链；V4 本地重算 PoolId 并核对配置 Manager，所有池仍需读取当前链上状态。
 - 允许的基础模板、真实池、固定腿和 Hook 数据均归模式配置；第三方返回的 calldata、spender、适配器或 hook_data 不进入执行参数。
 - 冷启动使用 light/full 两阶段；已有当前金额的缓存路线重报时，后台只消费 full，不重复快速寻路；无报价不再叠加旧目录扩展。慢源期间的保鲜和请求预算见 Worker 事实源。Worker 创建/启动/运行失败自动降级主线程同一引擎，调用接口不变。
 - 原目录类及 `directory-discovery.ts`、`cached-pools.ts` 仅留给已有对照测试/工具，不能据其 schema 4 行为解释当前产品流程。

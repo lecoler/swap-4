@@ -52,8 +52,7 @@ export class AggregatorQuoteSource implements QuoteSource {
     discoveryRevision?: string | (() => string);
     candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal;
       fullOnly?: boolean;
-      boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[];
-      quoteContext: { side: 'EI' | 'EO'; amount: string; inputDecimals: number; outputDecimals: number } }) => AsyncIterable<Candidates>;
+      boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[] }) => AsyncIterable<Candidates>;
     discover?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[] }) => Promise<Candidates>;
     expandCandidates?: (request: DiscoveryRequest, client: AggregatorClient, candidates: Candidates,
       options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[] }) => Promise<Candidates | undefined>;
@@ -214,9 +213,7 @@ export class AggregatorQuoteSource implements QuoteSource {
         if (this.dependencies.candidateStages) {
           let previous: string | undefined;
           let stageFailure: unknown;
-          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions,
-            fullOnly: !!refreshed,
-            quoteContext: { side: eo ? 'EO' : 'EI', amount: amount.toString(), inputDecimals: context.inputToken.decimals, outputDecimals: context.outputToken.decimals } });
+          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions, fullOnly: !!refreshed });
           const iterator = stages[Symbol.asyncIterator]();
           try {
             for (;;) {

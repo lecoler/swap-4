@@ -1,8 +1,9 @@
 import type { Address, Hex } from 'viem';
 import type { Pool } from '../../../../../domains/swap-aggregator/types';
 import type { PoolDirectoryConfig } from '../pool-directory';
+import type { GoPlusData } from '../../../../../domains/token-security/goplus-source';
 
-export type SourceId = 'dexscreener' | 'geckoterminal' | 'directory' | 'rhpools' | 'transit' | 'goplus';
+export type SourceId = 'dexscreener' | 'geckoterminal' | 'directory' | 'rhpools' | 'goplus';
 export type Stage = 'light' | 'full';
 export interface MarketDiscoveryContext {
   input: Address; output: Address; fixedHops: number;
@@ -11,7 +12,6 @@ export interface MarketDiscoveryContext {
 export interface PoolSourceRequest {
   chainId: number; tokenIn: Address; tokenOut: Address;
   marketContext?: MarketDiscoveryContext;
-  quoteContext?: { side: 'EI' | 'EO'; amount: string; inputDecimals: number; outputDecimals: number };
 }
 export interface SourceProfile {
   chainId: number; revision: string; common: Address[]; hot: Address[]; wrappedNative: Address;
@@ -43,5 +43,8 @@ export interface PoolSourceService {
   subscribe(request: PoolSourceRequest & { type: Stage }, listener: (event: PoolSourceEvent) => void): () => void;
 }
 export type WorkerInput = { kind: 'subscribe'; id: number; request: PoolSourceRequest & { type: Stage }; profile: SourceProfile }
-  | { kind: 'cancel'; id: number };
-export type WorkerOutput = { kind: 'ready' } | { kind: 'result'; id: number; event: PoolSourceEvent };
+  | { kind: 'cancel'; id: number }
+  | { kind: 'goplus-result'; id: number; result?: GoPlusData; error?: string };
+export type WorkerOutput = { kind: 'ready' } | { kind: 'result'; id: number; event: PoolSourceEvent }
+  | { kind: 'goplus-read'; id: number; chainId: number; token: string; maxAgeMs: number }
+  | { kind: 'goplus-cancel'; id: number };

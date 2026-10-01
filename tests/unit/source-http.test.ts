@@ -1,0 +1,72 @@
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { SourceHttp } from '../../src/shared/http/source-http';
+import { createGoPlusReader } from '../../src/ecosystems/evm/domains/token-security/goplus-source';
+import { createGoPlusBridge } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/goplus-bridge';
+
+const token = '0x1111111111111111111111111111111111111111';
+const signal = () => new AbortController().signal;
+afterEach(() => { vi.useRealTimers();vi.restoreAllMocks(); });
+describe('source recovery without polling', () => {
+  it('backs off network and server failures across keys and permits one recovery request', async () => {
+    vi.useFakeTimers();
+    let complete!: (r: Response) => void;
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError('offline'))
+      .mockResolvedValueOnce(new Response('', { status: 503 }))
+      .mockImplementationOnce(() => new Promise((resolve) => { complete = resolve; }));
+    const http = new SourceHttp(fetcher);
+    await expect(http.read('https://source.test/a', {}, signal(), 0)).rejects.toThrow('offline');
+    await expect(http.read('https://source.test/b', {}, signal(), 0)).rejects.toThrow('COOLDOWN');
+    await vi.advanceTimersByTimeAsync(15001);
+    await expect(http.read('https://source.test/b', {}, signal(), 0)).rejects.toThrow('503');
+    await vi.advanceTimersByTimeAsync(15001);
+    await expect(http.read('https://source.test/c', {}, signal(), 0)).rejects.toThrow('COOLDOWN');
+    await vi.advanceTimersByTimeAsync(15001);
+    const recovery = http.read('https://source.test/c', {}, signal(), 0);
+    await expect(http.read('https://source.test/d', {}, signal(), 0)).rejects.toThrow('COOLDOWN');
+    complete(new Response('recovered'));expect(await recovery).toBe('recovered');
+    fetcher.mockResolvedValueOnce(new Response('ok'));
+    expect(await http.read('https://source.test/d', {}, signal(), 0)).toBe('ok');
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+  it('counts its timeout as a failure but never a consumer cancellation', async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn<typeof fetch>((_, init) => new Promise((_, reject) => init?.signal?.addEventListener('abort', () => reject(new DOMException('cancel', 'AbortError')))));
+    const http = new SourceHttp(fetcher, 100), controller = new AbortController();
+    const cancelled = http.read('https://source.test/a', {}, controller.signal, 0);
+    controller.abort();await expect(cancelled).rejects.toHaveProperty('name', 'AbortError');
+    const timeout = expect(http.read('https://source.test/b', {}, signal(), 0)).rejects.toThrow('SOURCE_TIMEOUT');
+    await vi.advanceTimersByTimeAsync(101);await timeout;
+    await expect(http.read('https://source.test/c', {}, signal(), 0)).rejects.toThrow('COOLDOWN');
+    expect(fetcher).toHaveBeenCalledTimes(2);
+  });
+  it('does not disable a host when only one token request is missing', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('', { status: 404 })).mockResolvedValueOnce(new Response('[]'));
+    const http = new SourceHttp(fetcher);
+    await expect(http.read('https://source.test/missing', {}, signal(), 0)).rejects.toThrow('404');
+    expect(await http.read('https://source.test/present', {}, signal(), 0)).toBe('[]');
+  });
+});
+describe('shared GoPlus data and worker boundary', () => {
+  it('shares concurrent consumers and preserves timestamps with independent freshness requirements', async () => {
+    vi.useFakeTimers();
+    const payload = { buy_tax: '0.01', dex: [{ liquidity_type: 'UniV2', pair: token }] };
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ code: 1, result: { [token]: payload } })));
+    const read = createGoPlusReader(new SourceHttp(fetcher));
+    const [risk, pools] = await Promise.all([read(4663, token, 300000, signal()), read(4663, token, 30000, signal())]);
+    expect(risk).toEqual(pools);expect(fetcher).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(30001);
+    expect(await read(4663, token, 300000, signal())).toEqual(risk);
+    expect((await read(4663, token, 30000, signal())).fetchedAt).toBeGreaterThan(risk.fetchedAt);
+    await read(56, token, 300000, signal());expect(fetcher).toHaveBeenCalledTimes(3);
+  });
+  it('worker cancellation releases only its own consumer and ignores a late reply', async () => {
+    const post = vi.fn(), bridge = createGoPlusBridge(post), controller = new AbortController();
+    const one = bridge.read(4663, token, 30000, controller.signal);
+    const two = bridge.read(4663, token, 30000, signal());
+    controller.abort();await expect(one).rejects.toHaveProperty('name', 'AbortError');
+    expect(post).toHaveBeenCalledWith({ kind: 'goplus-cancel', id: 1 });
+    bridge.receive({ kind: 'goplus-result', id: 1, result: { payload: {}, fetchedAt: 1 } });
+    bridge.receive({ kind: 'goplus-result', id: 2, result: { payload: {}, fetchedAt: 2 } });
+    expect(await two).toEqual({ payload: {}, fetchedAt: 2 });
+  });
+});

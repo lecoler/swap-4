@@ -3,6 +3,8 @@ import type { Address } from 'viem';
 import { PoolSourceEngine } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/engine';
 import { SourceHttp, parseSourcePools, runProvider } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/providers';
 import { createPoolSourceService } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/service';
+import { GoPlusClient } from '../../src/ecosystems/evm/domains/risk/goplus';
+import { clearRiskCache, getCachedRisk, buildRiskCacheKey } from '../../src/ecosystems/evm/domains/risk/risk-cache';
 import { currencyPaths, currencyPathPlan, directoryQueries } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/scope';
 import { selectSourcePools } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/selection';
 import { mergePools } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/identity';
@@ -18,21 +20,21 @@ const raw = { chainId: 'robinhood', pairAddress: a(7), baseToken: { address: a(2
 const pools = () => parseSourcePools('dexscreener', [raw], a(3), profile);
 const engines: PoolSourceEngine[] = [];
 const engineFor = (fetcher: typeof fetch) => { const e = new PoolSourceEngine(new SourceHttp(fetcher));engines.push(e);return e; };
-afterEach(() => { engines.forEach(e => e.dispose());engines.length = 0;vi.useRealTimers(); });
+afterEach(() => { engines.forEach((e) => e.dispose());engines.length = 0;vi.useRealTimers(); });
 
 describe('pool source stages and failure isolation', () => {
   it('shares light/full collection; publishes fast connected pools without waiting for failed source', async () => {
-    vi.useFakeTimers();const fetcher = vi.fn<typeof fetch>(async url => {
-      if (String(url).includes('goplus')) { await new Promise(r => setTimeout(r, 50));throw new Error('offline'); }
+    vi.useFakeTimers();const fetcher = vi.fn<typeof fetch>(async (url) => {
+      if (String(url).includes('goplus')) { await new Promise((r) => setTimeout(r, 50));throw new Error('offline'); }
       return new Response(JSON.stringify([raw]));
     });
     const engine = engineFor(fetcher), events: PoolSourceEvent[] = [];
-    engine.subscribe({ ...request, type: 'light' }, profile, e => events.push(e));
-    engine.subscribe({ ...request, type: 'full' }, profile, e => events.push(e));
+    engine.subscribe({ ...request, type: 'light' }, profile, (e) => events.push(e));
+    engine.subscribe({ ...request, type: 'full' }, profile, (e) => events.push(e));
     await vi.advanceTimersByTimeAsync(1);
-    expect(events.map(e => e.type)).toEqual(['light']);expect(events[0].pools).toHaveLength(1);
+    expect(events.map((e) => e.type)).toEqual(['light']);expect(events[0].pools).toHaveLength(1);
     await vi.advanceTimersByTimeAsync(60);
-    expect(events.map(e => e.type)).toEqual(['light', 'full']);expect(fetcher).toHaveBeenCalledTimes(2);
+    expect(events.map((e) => e.type)).toEqual(['light', 'full']);expect(fetcher).toHaveBeenCalledTimes(2);
     expect(events[1].coverage).toBe('partial');expect(events[1].pools).toHaveLength(1);
   });
   it('does not cancel the other subscriber; cached stages do not re-fetch; isolates chains', async () => {
@@ -40,9 +42,9 @@ describe('pool source stages and failure isolation', () => {
     const engine = engineFor(fetcher), events: PoolSourceEvent[] = [];
     const p = { ...profile, networks: { dexscreener: 'robinhood' } };
     const stop = engine.subscribe({ ...request, type: 'light' }, p, () => { throw new Error('cancelled callback'); });
-    engine.subscribe({ ...request, type: 'full' }, p, e => events.push(e));stop();
+    engine.subscribe({ ...request, type: 'full' }, p, (e) => events.push(e));stop();
     await vi.advanceTimersByTimeAsync(1);expect(events).toHaveLength(1);
-    engine.subscribe({ ...request, type: 'full' }, p, e => events.push(e));
+    engine.subscribe({ ...request, type: 'full' }, p, (e) => events.push(e));
     await vi.advanceTimersByTimeAsync(1);expect(events).toHaveLength(2);expect(fetcher).toHaveBeenCalledOnce();
     expect(() => engine.subscribe({ ...request, chainId: 1, type: 'full' }, p, () => {})).toThrow('UNSUPPORTED_CHAIN');
   });
@@ -51,10 +53,10 @@ describe('pool source stages and failure isolation', () => {
       init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
     })));
     const events: PoolSourceEvent[] = [];
-    engine.subscribe({ ...request, type: 'light' }, profile, e => events.push(e));
-    engine.subscribe({ ...request, type: 'full' }, profile, e => events.push(e));
+    engine.subscribe({ ...request, type: 'light' }, profile, (e) => events.push(e));
+    engine.subscribe({ ...request, type: 'full' }, profile, (e) => events.push(e));
     await vi.advanceTimersByTimeAsync(120);
-    expect(events.map(e => e.type)).toEqual(['light', 'full']);expect(events[1].status).toBe('error');
+    expect(events.map((e) => e.type)).toEqual(['light', 'full']);expect(events[1].status).toBe('error');
   });
   it('cooldown suppresses subsequent HTTP 429 requests', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => new Response('', { status: 429, headers: { 'retry-after': '60' } }));
@@ -64,7 +66,7 @@ describe('pool source stages and failure isolation', () => {
   });
   it('cancels only one shared HTTP consumer and preserves the original cache age', async () => {
     let complete!: (r: Response) => void;
-    const fetcher = vi.fn<typeof fetch>((_url, init) => new Promise(resolve => { complete = resolve;expect(init?.credentials).toBe('omit'); }));
+    const fetcher = vi.fn<typeof fetch>((_url, init) => new Promise((resolve) => { complete = resolve;expect(init?.credentials).toBe('omit'); }));
     const http = new SourceHttp(fetcher), one = new AbortController(), two = new AbortController();
     const first = http.response('https://source.test/shared', {}, one.signal, 30000);
     const second = http.response('https://source.test/shared', {}, two.signal, 30000);
@@ -77,7 +79,7 @@ describe('pool source stages and failure isolation', () => {
   it('a failed subscriber does not prevent the other stage from completing', async () => {
     const engine = engineFor(vi.fn<typeof fetch>(async () => new Response(JSON.stringify([raw]))));
     engine.subscribe({ ...request, type: 'light' }, profile, () => { throw new Error('consumer failure'); });
-    const result = await new Promise<PoolSourceEvent>(resolve => engine.subscribe({ ...request, type: 'full' }, profile, resolve));
+    const result = await new Promise<PoolSourceEvent>((resolve) => engine.subscribe({ ...request, type: 'full' }, profile, resolve));
     expect(result.pools).toHaveLength(1);
   });
 });
@@ -88,8 +90,8 @@ describe('scope and untrusted data', () => {
     const hot = directoryQueries({ ...request, tokenIn: a(5), tokenOut: a(6) }, p, []);
     expect(hot).toEqual([{ tokens: [a(5), a(6)], counterparts: [a(0), a(2), a(9)] }]);
     const mixed = directoryQueries({ ...request, tokenIn: a(5) }, p, []);
-    expect(mixed.find(q => q.tokens.includes(a(5)))?.counterparts).toEqual([a(0), a(2), a(9)]);
-    expect(mixed.find(q => q.tokens.includes(a(3)))?.counterparts).toContain(a(5));
+    expect(mixed.find((q) => q.tokens.includes(a(5)))?.counterparts).toEqual([a(0), a(2), a(9)]);
+    expect(mixed.find((q) => q.tokens.includes(a(3)))?.counterparts).toContain(a(5));
   });
   it('limits routes to endpoint counterparts and a common bridge, including short routes', () => {
     const evidence: SourcePool[] = [
@@ -158,15 +160,16 @@ describe('schema 5', () => {
   });
   it('uses explicit pair filters and shares pagination budget', async () => {
     const queries: unknown[] = [], states: unknown[] = [];
-    const http = new SourceHttp(vi.fn<typeof fetch>(async (_url, init) => { queries.push(JSON.parse(String(init?.body)));
+    const http = new SourceHttp(vi.fn<typeof fetch>(async (_url, init) => {
+ queries.push(JSON.parse(String(init?.body)));
       const q = queries[queries.length - 1] as { tokens: string[]; counterpartTokens: string[] };
       return new Response(JSON.stringify(response({ tokens: q.tokens, counterpartTokens: q.counterpartTokens, pools: [] })));
     }));
     await runProvider('directory', { request: { ...request, tokenOut: a(5) }, profile: { ...profile,
       directory: { chainId: 4663, endpoint: 'https://directory.test/v2', cacheMs: 30000, timeoutMs: 100, pageSize: 1000 } },
-      http, signal: new AbortController().signal, allPools: () => [], update: (_p, s) => states.push(s) });
-    expect(queries.some(q => (q as { tokens: string[] }).tokens.includes(a(5)))).toBe(true);
-    expect(queries.every(q => (q as { counterpartTokens: string[] }).counterpartTokens.length > 0)).toBe(true);
+      goPlus: vi.fn(), http, signal: new AbortController().signal, allPools: () => [], update: (_p, s) => states.push(s) });
+    expect(queries.some((q) => (q as { tokens: string[] }).tokens.includes(a(5)))).toBe(true);
+    expect(queries.every((q) => (q as { counterpartTokens: string[] }).counterpartTokens.length > 0)).toBe(true);
   });
   it('retracts old pages after cursor 409 and restarts the filtered group once', async () => {
     const oldKey = { ...key, currency1: a(5) }, newKey = { ...oldKey, fee: 500 };
@@ -181,20 +184,46 @@ describe('schema 5', () => {
     }));
     await runProvider('directory', { request: { ...request, tokenOut: a(5) }, profile: { ...profile,
       directory: { chainId: 4663, endpoint: 'https://directory.test/v2', cacheMs: 30000, timeoutMs: 100, pageSize: 1000 } },
-      http, signal: new AbortController().signal, allPools: () => [], update: p => published.push(p) });
+      goPlus: vi.fn(), http, signal: new AbortController().signal, allPools: () => [], update: (p) => published.push(p) });
     expect(starts).toBe(2);
-    expect(published.some(p => p.some(pool => pool.id === computeV4PoolId(oldKey)))).toBe(true);
-    expect(published[published.length - 1].map(p => p.id)).toEqual([computeV4PoolId(newKey)]);
+    expect(published.some((p) => p.some((pool) => pool.id === computeV4PoolId(oldKey)))).toBe(true);
+    expect(published[published.length - 1].map((p) => p.id)).toEqual([computeV4PoolId(newKey)]);
   });
 });
 
 describe('legacy worker transport fallback', () => {
+  it('serves worker and risk from one HTTP request; cancelling the worker keeps risk alive', async () => {
+    clearRiskCache();
+    let complete!: (response: Response) => void;
+    const fetcher = vi.fn<typeof fetch>(() => new Promise((resolve) => { complete = resolve; }));
+    vi.stubGlobal('fetch', fetcher);
+    const port = { postMessage: vi.fn<(v: WorkerInput) => void>(), terminate: vi.fn(),
+      onmessage: null as ((e: MessageEvent<WorkerOutput>) => void) | null, onerror: null, onmessageerror: null };
+    const service = createPoolSourceService(() => profile, () => port);
+    const cancel = service.subscribe({ ...request, type: 'full' }, () => {});
+    try {
+      port.onmessage!({ data: { kind: 'ready' } } as MessageEvent<WorkerOutput>);
+      const risk = new GoPlusClient().getTokenSecurity(4663, a(3));
+      port.onmessage!({ data: { kind: 'goplus-read', id: 1, chainId: 4663, token: a(3), maxAgeMs: 30000 } } as MessageEvent<WorkerOutput>);
+      await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
+      port.onmessage!({ data: { kind: 'goplus-cancel', id: 1 } } as MessageEvent<WorkerOutput>);
+      expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(false);
+      complete(new Response(JSON.stringify({ code: 1, result: { [a(3)]: { buy_tax: '0.01', dex: [] } } })));
+      expect(await risk).toMatchObject({ buy_tax: '0.01' });
+      port.onmessage!({ data: { kind: 'goplus-read', id: 2, chainId: 4663, token: a(3), maxAgeMs: 30000 } } as MessageEvent<WorkerOutput>);
+      await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'goplus-result', id: 2,
+        result: expect.objectContaining({ payload: expect.objectContaining({ buy_tax: '0.01' }) }) })));
+      expect(port.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'goplus-result', id: 1 }));
+      expect(getCachedRisk(buildRiskCacheKey(4663, a(3)))).toMatchObject({ buy_tax: '0.01' });
+      expect(fetcher).toHaveBeenCalledOnce();
+    } finally { cancel();vi.unstubAllGlobals();clearRiskCache(); }
+  });
   it('uses the same engine when Worker is absent without requiring caller changes', async () => {
     const engine = engineFor(vi.fn<typeof fetch>(async () => new Response(JSON.stringify([raw]))));
     const service = createPoolSourceService(() => ({ ...profile, networks: { dexscreener: 'robinhood' } }),
       () => { throw new Error('Worker unsupported'); }, async () => engine);
-    const results = await Promise.all(['light', 'full'].map(type => new Promise<PoolSourceEvent>(resolve => service.subscribe({ ...request, type: type as 'light' | 'full' }, resolve))));
-    expect(results.map(r => r.type)).toEqual(['light', 'full']);expect(results[1].pools).toHaveLength(1);
+    const results = await Promise.all(['light', 'full'].map((type) => new Promise<PoolSourceEvent>((resolve) => service.subscribe({ ...request, type: type as 'light' | 'full' }, resolve))));
+    expect(results.map((r) => r.type)).toEqual(['light', 'full']);expect(results[1].pools).toHaveLength(1);
   });
   it('recovers from handshake timeout and ignores cancelled listeners', async () => {
     vi.useFakeTimers();const engine = engineFor(vi.fn<typeof fetch>(async () => new Response(JSON.stringify([raw]))));
@@ -213,7 +242,7 @@ describe('legacy worker transport fallback', () => {
       onerror: null as ((e: ErrorEvent) => void) | null, onmessageerror: null };
     const fallback = vi.fn(async () => engine), service = createPoolSourceService(() => profile, () => port, fallback);
     const light = vi.fn();service.subscribe({ ...request, type: 'light' }, light);
-    const full = new Promise<PoolSourceEvent>(resolve => service.subscribe({ ...request, type: 'full' }, resolve));
+    const full = new Promise<PoolSourceEvent>((resolve) => service.subscribe({ ...request, type: 'full' }, resolve));
     expect(port.postMessage).not.toHaveBeenCalled();
     port.onmessage!({ data: { kind: 'ready' } } as MessageEvent<WorkerOutput>);
     expect(port.postMessage).toHaveBeenCalledTimes(2);expect(fallback).not.toHaveBeenCalled();

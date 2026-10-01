@@ -31,7 +31,7 @@ describe('token risk summary', () => {
 
   it('calls the GoPlus token security endpoint shape', async () => {
     const fetcher = vi.fn().mockResolvedValue(
-      new Response(JSON.stringify({ result: {} }), { status: 200 }),
+      new Response(JSON.stringify({ code: 1, result: {} }), { status: 200 }),
     );
     const client = new GoPlusClient('https://api.gopluslabs.io/api/v1', fetcher);
 
@@ -39,6 +39,7 @@ describe('token risk summary', () => {
 
     expect(fetcher).toHaveBeenCalledWith(
       'https://api.gopluslabs.io/api/v1/token_security/56?contract_addresses=0x55d398326f99059ff775485246999027b3197955',
+      expect.objectContaining({ credentials: 'omit', signal: expect.any(AbortSignal) }),
     );
   });
 
