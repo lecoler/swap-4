@@ -36,6 +36,8 @@ export interface AggregatorDeployment {
   revision: string;
   /** Set only from a verified deployment with readV2/V3/V4Snapshots. */
   poolSnapshots?: boolean;
+  /** Enabled only after the candidate deployment verifies readSnapshotPage. */
+  snapshotPages?: boolean;
   contracts: {
     SwapExecutor: Address;
     CandidatePools: Address;

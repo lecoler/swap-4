@@ -3,11 +3,44 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import solc from 'solc';
-import { encodeFunctionData, toHex } from 'viem';
+import { encodeFunctionData, decodeFunctionResult, toHex } from 'viem';
 import { compilerInput, compilerInputHash, COMPILER, ROOT } from './compile.mjs';
-import { chainFixture, json } from './validate-chain.mjs';
+import { chainFixture, loadArtifacts, json } from './validate-chain.mjs';
 import { localVM, USER, ZERO } from '../test/vm.mjs';
 import { rpc, parallelMap } from '../../../../scripts/lib/robinhood-v4-validation.mjs';
+
+// Compare resume budgets against the same live pool state, overriding only the
+// stateless reader code. Caller-supplied jobs are the exact ordered work list.
+export async function profileSnapshotPages(spec, output) {
+  const artifact=(await loadArtifacts()).CandidatePools, block=await rpc('eth_blockNumber');
+  assert.equal(BigInt(await rpc('eth_chainId')),4663n);
+  const jobs=spec.jobs.map(j=>({...j,ids:j.ids.map(id=>'0x'+id.slice(2).padStart(64,'0'))}));
+  assert.ok(jobs.every(j=>[0,1,2].includes(j.protocol)&&/^0x[\da-f]{40}$/i.test(j.source)&&j.ids.every(id=>/^0x[\da-f]{64}$/i.test(id))));
+  const overrides={[USER]:{code:artifact.runtime}};
+  const call=async(fn,args,gas)=>decodeFunctionResult({abi:artifact.abi,functionName:fn,
+    data:await rpc('eth_call',[{to:USER,data:encodeFunctionData({abi:artifact.abi,functionName:fn,args}),gas:toHex(gas)},block,overrides])});
+  const expected=[];
+  for(const j of jobs){
+    const args=j.protocol===2?[j.source,j.ids]:[j.ids.map(id=>'0x'+id.slice(-40))];
+    expected.push(...await call(['readV2Snapshots','readV3Snapshots','readV4Snapshots'][j.protocol],args,30_000_000n));
+  }
+  const report={chainId:4663,block,sourceHash:artifact.sourceHash,runtimeBytes:artifact.runtimeBytes,
+    pools:expected.length,states:[0,1,2,3].map(state=>expected.filter(v=>v.state===state).length),rows:[]};
+  for(const limit of spec.gasLimits??[1_000_000,3_000_000,30_000_000]){
+    const gas=BigInt(limit),start=Date.now(),values=[],pages=[];let job=0n,index=0n;
+    for(;;){
+      const page=await call('readSnapshotPage',[jobs,job,index],gas);
+      assert.ok(page.values.length||page.done,'No progress');
+      assert.ok(pages.length<expected.length+1,'Unbounded cursor loop');
+      pages.push({count:page.values.length,nextJob:page.nextJob,nextIndex:page.nextIndex});values.push(...page.values);
+      job=page.nextJob;index=page.nextIndex;if(page.done)break;
+    }
+    assert.deepEqual(values,expected);
+    report.rows.push({gasLimit:gas,calls:pages.length,pages,ms:Date.now()-start,matched:true});
+  }
+  await fs.mkdir(path.dirname(output),{recursive:true});await fs.writeFile(output,json(report));
+  console.log(json(report));return report;
+}
 
 async function compileProbe() {
   const input = await compilerInput();

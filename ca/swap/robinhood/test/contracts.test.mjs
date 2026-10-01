@@ -639,6 +639,40 @@ test('snapshot reads match depth batches and decode packed V4 price, signed tick
   assert.deepEqual(await e.call(e.candidate,'readV4Snapshots',[ZERO,[]]),[]);
 });
 
+test('gas-aware snapshot pages continue mixed protocols without omissions and isolate hostile pools', async () => {
+  const e=await setup(),pair=await e.pool(e.a,e.b),v3=await e.deploy('MockV3Pool',[e.a.address,e.b.address]);
+  const manager=await e.deploy('MockV4DiscoveryManager'),bad=await e.deploy('MockDepthFailure');
+  await e.call(bad,'setMode',[3n]);
+  const key={currency0:ZERO,currency1:OTHER,fee:500,tickSpacing:10,hooks:ZERO};
+  const id=keccak256(encode('address,address,uint24,int24,address',[ZERO,OTHER,500,10,ZERO]));
+  await e.call(manager,'set',[key,1n<<96n,1234n]);
+  const addresses=[pair.address,ZERO,bad.address,...Array(140).fill(pair.address)];
+  const v3s=[v3.address,bad.address,ZERO,...Array(140).fill(v3.address)];
+  const ids=[...Array(210).fill(id),`0x${'01'.repeat(32)}`];
+  const word=a=>'0x'+a.slice(2).padStart(64,'0');
+  const jobs=[{protocol:0,source:ZERO,ids:addresses.map(word)},{protocol:1,source:ZERO,ids:[]},
+    {protocol:1,source:ZERO,ids:v3s.map(word)},{protocol:2,source:manager.address,ids}];
+  const expected=[...await e.call(e.candidate,'readV2Snapshots',[addresses]),...await e.call(e.candidate,'readV3Snapshots',[v3s]),
+    ...await e.call(e.candidate,'readV4Snapshots',[manager.address,ids])];
+  const counts=[];
+  for(const gasLimit of [1_000_000n,3_000_000n,12_000_000n]){
+    let j=0n,i=0n,done=false,calls=0;const values=[];
+    while(!done){
+      const page=await e.call(e.candidate,'readSnapshotPage',[jobs,j,i],{gasLimit});
+      assert.ok(page.values.length>0||page.done);
+      assert.ok(page.nextJob>j||page.nextJob===j&&page.nextIndex>i);assert.ok(++calls<100);
+      values.push(...page.values);j=page.nextJob;i=page.nextIndex;done=page.done;
+    }
+    assert.deepEqual(values,expected);counts.push(calls);
+  }
+  assert.ok(counts[0]>counts[2]);assert.equal(counts[2],1);
+  console.log('snapshot pages at 1M/3M/12M gas:',counts);
+  const low=await e.call(e.candidate,'readSnapshotPage',[jobs,0n,0n],{gasLimit:300_000n});
+  assert.equal(low.done,false);assert.equal(low.values.length,0);assert.equal(low.nextJob,0n);assert.equal(low.nextIndex,0n);
+  const empty=await e.call(e.candidate,'readSnapshotPage',[[],0n,0n]);assert.equal(empty.done,true);
+  await rejectsError(()=>e.call(e.candidate,'readSnapshotPage',[jobs,999n,0n]),e.candidate,'InvalidSnapshotCursor');
+});
+
 test('snapshot versus depth local EVM gas and return size benchmark', async () => {
   const e = await setup(), pair = await e.pool(e.a,e.b), v3 = await e.deploy('MockV3Pool',[e.a.address,e.b.address]);
   const manager = await e.deploy('MockV4DiscoveryManager');
@@ -834,6 +868,14 @@ test('supplied route batches match legacy EI/EO winners, preserve fees and isola
     const q=await e.call(path,fn,[request,emptyHash,4_000_000n]);
     assert.equal(q.done,true);assert.equal(q.evaluated,2n);assert.equal(q.retryRequired,false);
     assert.deepEqual(q.result.quote,(await e.call(path,eo?'quoteBestExactOutput':'quoteBestExactInput',[legacy])).quote);
+    const many={...request,routes:[...Array(12).fill(routes[1]),routes[0]]};
+    const complete=await e.call(path,fn,[many,emptyHash,4_000_000n]);
+    assert.equal(complete.done,true);assert.equal(complete.evaluated,13n);
+    const partial=await e.call(path,fn,[many,emptyHash,4_000_000n],{gasLimit:6_500_000n});
+    assert.ok(partial.evaluated>0n&&partial.evaluated<13n);assert.equal(partial.done,false);
+    const rest=await e.call(path,fn,[{...many,routes:many.routes.slice(Number(partial.evaluated))},partial.feeConfigHash,4_000_000n]);
+    assert.equal(rest.done,true);assert.equal(partial.evaluated+rest.evaluated,13n);
+    assert.deepEqual(rest.result.quote,complete.result.quote);
     const middle=await e.call(path,fn,[{...request,routes:[routes[1]]},q.feeConfigHash,4_000_000n]);
     assert.ok(middle.result.quote.feeAmount>0n);
     assert.deepEqual(middle.result.quote,await e.call(fixed,'quotePath',[routes[1],1n,eo,request.amount,quoteContext]));

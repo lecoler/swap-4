@@ -31,7 +31,7 @@ async function main() {
   if(args.includes('--markets-only'))return (await import('./lib/deploy-markets.mjs')).deployMarkets({execute,verifyOnly,requestedHash,
     publicClient,chain,RPC,GAS_PRICE_CAP,TOTAL_COST_CAP,readJson,writeJson,check});
   if(args.includes('--candidate-only'))return deploySingle({execute,verifyOnly,requestedHash,name:'CandidatePools',
-    baseFile:path.join(ROOT,'deployments/robinhood-mainnet-v6.json'),outputFile:'deployments/robinhood-mainnet-v7.json'});
+    baseFile:path.join(ROOT,'deployments/robinhood-mainnet-v7.json'),outputFile:'deployments/robinhood-mainnet-v8.json'});
   if(args.includes('--path-only'))return deploySingle({execute,verifyOnly,requestedHash,name:'PathQuoter',
     baseFile:path.join(ROOT,'deployments/robinhood-mainnet-v5.json'),outputFile:'deployments/robinhood-mainnet-v6.json'});
   const artifacts = await loadArtifacts();
@@ -236,7 +236,9 @@ async function deploySingle({execute,verifyOnly,requestedHash,name:target,baseFi
       const values=await publicClient.readContract({address,abi:a.abi,functionName,args});
       check(Array.isArray(values)&&values.length===0,`Candidate snapshot interface mismatch: ${functionName}`);
     }
-    manifest.capabilities={...manifest.capabilities,poolSnapshots:true};
+    const page=await publicClient.readContract({address,abi:a.abi,functionName:'readSnapshotPage',args:[[],0n,0n]});
+    check(page.done&&page.values.length===0&&page.nextJob===0n&&page.nextIndex===0n,'Candidate snapshot cursor interface mismatch');
+    manifest.capabilities={...manifest.capabilities,poolSnapshots:true,snapshotPages:true};
   }
   manifest.status='complete';manifest.verifiedAt=new Date().toISOString();
   await writeJson(file,manifest);

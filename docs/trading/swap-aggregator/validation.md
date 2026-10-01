@@ -4,6 +4,8 @@
 
 ## 当前验证边界
 
+- 新候选 `readSnapshotPage` 用不同 Gas 额度核对相同输入的完整输出、重复/空项、跨协议游标、异常池隔离与无进展退出；旧发现/深度接口仍被对照工具使用。只读实链测量复用 `diagnose-quotes.mjs`，输入 `mode:"snapshot-pages"`、`jobs:[{protocol,source,ids}]`、`gasLimits`，输出写 `.tmp`；只覆盖无状态候选代码，不改池状态、不签名。该测试不代表新候选已经部署。
+
 - 候选 Snapshot 接口与金额预筛选已启用。合约测试核对储备、带符号 tick、V4 两方向费用和畸形读取隔离；前端测试覆盖 EI/EO 金额传递、固定池、未知 Hook、原路线保留名额和金额缓存。V2/V3/V4 Hook 与 TSM 大小额真实链同快照对照通过；已部署地址的 TSM 首报、EI/EO 动态税、固定重报和最终估算通过。样本中首报仍为候选/路径各一次 RPC；不能据此承诺任意大目录或复杂 Hook 同样耗时。
 
 - 当前 [v7 清单](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v7.json) 仅替换 CandidatePools，新增价格/储备快照；其余六合约创建字节码、线上 runtime 与回执核验后复用。路径合约继续使用 v6 完整路线 EI/EO 批量入口，负责费用、分段、数量及批内比较。

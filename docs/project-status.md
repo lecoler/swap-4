@@ -37,7 +37,7 @@
 | Robinhood | 当前分支普通 Swap 注册已切到新聚合来源，生产前端尚未发布。旧 RouteFi 配置保留历史授权/待确认交易及其他功能的兼容消费者，不作为新 Swap 失败回退 |
 | 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：核心七合约、[发行平台](trading/swap-aggregator/launchpads.md)九合约及[独立测税](trading/swap-aggregator/tax-simulator.md)已部署，清单位于 `ca/swap/robinhood/deployments/`。选币即识别、曲线 EI/EO、普通桥接/双曲线、详情、统一市价、真实动态税、路径基础税及按需转账测税已接入本地前端。其他链迁移延后；生产前端未发布，验证边界见 [验证约定](trading/swap-aggregator/validation.md) |
 
-Robinhood 当前公开核心清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v7.json`。新模式已接入 [池来源 Worker](trading/swap-aggregator/pool-sources.md)：schema 5 定向目录与多源池信息、四跳结构预筛、light/full 增量候选，保留固定路线重报优先及原有 Gas 边界；不读取风险缓存、不把整个热门名单补入中间币。Worker 按项目旧设备基线提供主线程同引擎降级。此轮不升级合约，生产前端未发布；验证入口见 [验证约定](trading/swap-aggregator/validation.md)。
+Robinhood 当前公开核心清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v7.json`。新模式已接入[池来源 Worker](trading/swap-aggregator/pool-sources.md)：schema 5 定向目录、多源信息、四跳结构预筛、light/full 增量候选、失败冷却与旧设备同引擎降级。Transit 已移除；GoPlus 与风险检测共享独立原始数据服务，不耦合风险结论。保留固定路线重报优先，不把整个热门名单补入中间币。路径 RPC 已改为合约按 Gas 续报；候选动态续查需部署新 CandidatePools 后启用，当前 v7 仍用旧读取组包。生产前端未发布；验证入口见[验证约定](trading/swap-aggregator/validation.md)。
 
 新增工作以用户当前需求为准；旧计划、验收和错误记录不构成当前待办。
 删除旧文档不等于删除实现或兼容代码，后续改动仍以实际调用和测试确认。

@@ -18,6 +18,10 @@ export async function diagnoseQuotes(inputPath, outputPath) {
   const output = path.resolve(outputPath);
   if (!output.includes(`${path.sep}.tmp${path.sep}`)) throw Error('Reports must be in .tmp');
   try { await fs.access(output); throw Error('Report exists; preserve evidence'); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+  if(spec.mode==='snapshot-pages'){
+    const {profileSnapshotPages}=await import('./candidate-depth-benchmark.mjs');
+    return profileSnapshotPages(spec,output);
+  }
   if(spec.mode==='candidate-phases'){
     const {profileCandidatePhases}=await import('./candidate-depth-benchmark.mjs');
     return profileCandidatePhases(spec,output);
@@ -126,5 +130,5 @@ export async function diagnoseQuotes(inputPath, outputPath) {
 if(process.argv[1]&&path.resolve(process.argv[1])===fileURLToPath(import.meta.url)) {
   if(process.argv.length!==4)throw Error('Usage: node diagnose-quotes.mjs <input.json> <.tmp/report.json>');
   const r=await diagnoseQuotes(process.argv[2],process.argv[3]);
-  if(r.results.some(x=>x.error||x.ei?.error||x.eo?.error||x.baseline?.sameCandidates===false||x.timing?.some(t=>t.current?.error||t.baseline?.error)))process.exitCode=1;
+  if(r.results?.some(x=>x.error||x.ei?.error||x.eo?.error||x.baseline?.sameCandidates===false||x.timing?.some(t=>t.current?.error||t.baseline?.error)))process.exitCode=1;
 }

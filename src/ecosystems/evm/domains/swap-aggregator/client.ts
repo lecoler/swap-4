@@ -4,6 +4,7 @@ import { createPublicReadClient } from '../rpc/public-read-client';
 import { readMulticall } from '../rpc/read-multicall';
 import { CANDIDATES_ABI } from './abi/CandidatePools';
 import { POOL_SNAPSHOTS_ABI } from './abi/PoolSnapshots';
+import { POOL_SNAPSHOT_PAGE_ABI } from './abi/PoolSnapshotPage';
 import { buildCandidateCall } from './candidate-request';
 import { EXECUTOR_ABI } from './abi/SwapExecutor';
 import { FIXED_QUOTER_ABI } from './abi/FixedRouteQuoter';
@@ -50,7 +51,8 @@ export function planStructure(plan: ExecutionPlan): ExecutionPlan {
 
 const ROUTE_CURSOR = parseAbiParameters('bytes32,uint256,bytes32');
 const ZERO_HASH = `0x${'0'.repeat(64)}` as Hex;
-export const ROUTE_BATCH_POLICY = { routes: 8n, initialRouteGas: 4_000_000n, maximumRouteGas: 32_000_000n, workGas: 42_000_000n } as const;
+export const ROUTE_BATCH_POLICY = { initialRouteGas: 4_000_000n, maximumRouteGas: 32_000_000n } as const;
+const ALL_ROUTES = (1n << 256n) - 1n;
 const PLAN_PARAM = FIXED_QUOTER_ABI.find((entry) => entry.type === 'function' && entry.name === 'requoteFixedExactInput')!.inputs[0];
 const planHash = (plan: ExecutionPlan) => keccak256(encodeAbiParameters([PLAN_PARAM], [plan]));
 export const betterRouteQuote = (a: RouteQuote, b: RouteQuote, eo: boolean) => {
@@ -94,6 +96,7 @@ export class AggregatorClient {
     return [values.map((s) => s.depth), values.map((s) => s.state), snapshots];
   }
   async readDepthBatch(protocol: Pool['protocol'], source: Address, ids: readonly Hex[]): Promise<DepthBatch> {
+    if (this.deployment.snapshotPages) return (await this.readSnapshotPages([{ protocol, source, ids }]))[0];
     if (this.deployment.poolSnapshots) return this.snapshotBatch(await this.call<readonly SnapshotWords[]>(
       this.deployment.contracts.CandidatePools, POOL_SNAPSHOTS_ABI, ['readV2Snapshots', 'readV3Snapshots', 'readV4Snapshots'][protocol],
       protocol === 2 ? [source, ids] : [ids], undefined, 0n, 12_000_000n), protocol);
@@ -102,6 +105,7 @@ export class AggregatorClient {
       protocol === 2 ? [source, ids] : [ids], undefined, 0n, 12_000_000n);
   }
   async readDepthsTogether(jobs: readonly DepthReadJob[]): Promise<readonly DepthBatch[]> {
+    if (this.deployment.snapshotPages) return this.readSnapshotPages(jobs);
     const snapshots = this.deployment.poolSnapshots;
     const abi = snapshots ? POOL_SNAPSHOTS_ABI : CANDIDATES_ABI;
     const methods = jobs.map((job) => snapshots ? ['readV2Snapshots', 'readV3Snapshots', 'readV4Snapshots'][job.protocol]
@@ -118,9 +122,32 @@ export class AggregatorClient {
       return snapshots ? this.snapshotBatch(result as readonly SnapshotWords[], jobs[i].protocol) : result as DepthBatch;
     });
   }
+  private async readSnapshotPages(jobs: readonly DepthReadJob[], current: () => boolean = () => true): Promise<DepthBatch[]> {
+    const input = jobs.map((job) => ({ ...job, ids: job.ids.map((id) => `0x${id.slice(2).padStart(64, '0')}` as Hex) }));
+    const values: SnapshotWords[][] = jobs.map(() => []);
+    let job = 0, index = 0;
+    const normalize = () => { while (job < jobs.length && index === jobs[job].ids.length) { ++job;index = 0; } };
+    normalize();
+    while (job < jobs.length) {
+      if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
+      const page = await this.call<{ values: SnapshotWords[]; nextJob: bigint; nextIndex: bigint; done: boolean }>(
+        this.deployment.contracts.CandidatePools, POOL_SNAPSHOT_PAGE_ABI, 'readSnapshotPage', [input, BigInt(job), BigInt(index)], undefined, 0n, COMPACT_DEPTH_POLICY.gas);
+      if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
+      if (!page.values.length && !page.done) throw new Error('AGGREGATOR_DEPTH_BUDGET_EXHAUSTED');
+      for (const value of page.values) {
+        if (job >= jobs.length || value.state < 0 || value.state > 3) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
+        values[job].push(value);index++;normalize();
+      }
+      if (page.nextJob !== BigInt(job) || page.nextIndex !== BigInt(index) || page.done !== (job === jobs.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
+    }
+    return values.map((rows, i) => this.snapshotBatch(rows, jobs[i].protocol));
+  }
   discover(request: DiscoveryRequest, constraints: DiscoveryOptions = {}): Promise<Candidates> {
-    return discoverCandidatePools(request, (protocol, source, ids) => this.readDepthBatch(protocol, source, ids),
-      { readTogether: (jobs) => this.readDepthsTogether(jobs), v4TemplatesForPair: robinhoodV4TemplatesForPair,
+    const current = constraints.current ?? (() => true);
+    return discoverCandidatePools(request, (protocol, source, ids) => this.deployment.snapshotPages
+      ? this.readSnapshotPages([{ protocol, source, ids }], current).then((rows) => rows[0]) : this.readDepthBatch(protocol, source, ids),
+      { dynamicPages: this.deployment.snapshotPages,
+        readTogether: (jobs) => this.deployment.snapshotPages ? this.readSnapshotPages(jobs, current) : this.readDepthsTogether(jobs), v4TemplatesForPair: robinhoodV4TemplatesForPair,
         ...robinhoodRequiredBoundaries(request.tokenIn, request.tokenOut), ...constraints })
       .then((candidates) => { rememberPricePools(pricePoolScope(this.deployment), candidates);return candidates; });
   }
@@ -142,7 +169,7 @@ export class AggregatorClient {
     let winner: RouteQuote | undefined;
     const failures: SearchResult['failures'][number][] = [];
     for (;;) {
-      const batch = await this.searchBatch(selection, amount, exactOutput, prepare, cursor, ROUTE_BATCH_POLICY.routes, routeGas, current);
+      const batch = await this.searchBatch(selection, amount, exactOutput, prepare, cursor, ALL_ROUTES, routeGas, current);
       failures.push(...batch.result.failures);
       if (batch.result.status === 0 && (!winner || betterRouteQuote(batch.result.quote, winner, exactOutput))) winner = batch.result.quote;
       cursor = batch.cursor;
@@ -171,7 +198,9 @@ export class AggregatorClient {
       if (expected !== identity || position > BigInt(routes.length)) throw new Error('AGGREGATOR_ROUTE_CURSOR_CHANGED');
       start = position; feeHash = fee;
     }
-    const capacity = [maxQuotes, ROUTE_BATCH_POLICY.routes, ROUTE_BATCH_POLICY.workGas / routeGas].reduce((a, b) => a < b ? a : b);
+    // The contract stops at its gas reserve. maxQuotes remains only an explicit
+    // caller limit for legacy callers; normal searches supply every selected route.
+    const capacity = maxQuotes < BigInt(routes.length) ? maxQuotes : BigInt(routes.length);
     const supplied = routes.slice(Number(start), Number(start + capacity));
     const payload: RoutesRequest = { tokenIn: request.candidates.tokenIn, tokenOut: request.candidates.tokenOut,
       maxHops: request.candidates.maxHops, routes: supplied, amount, context: prepare.context };

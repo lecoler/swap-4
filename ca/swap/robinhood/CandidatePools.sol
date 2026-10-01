@@ -288,8 +288,7 @@ contract CandidatePools is PoolDepthReader {
         if(!ok)assembly("memory-safe"){revert(add(result,32),mload(result))}
         if(p.protocol==T.Protocol.V2) {
             (uint112 a,uint112 b,)=abi.decode(result,(uint112,uint112,uint32));
-            uint256 x=uint256(a)*b;if(x==0)return 0;
-            depth=x;uint256 y=x/2+1;while(y<depth){depth=y;y=(x/y+y)/2;}
+            depth=_sqrtDepth(uint256(a)*b);
         } else depth=abi.decode(result,(uint128));
     }
 

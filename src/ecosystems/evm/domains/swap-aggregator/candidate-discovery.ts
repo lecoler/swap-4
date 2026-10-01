@@ -18,6 +18,8 @@ export type V4TemplatesForPair = (source: DiscoveryRequest['v4Sources'][number],
 export const CANDIDATE_BATCH_POLICY = { addressBatchSize: 512, v4BatchSize: 1024 } as const;
 export const COMPACT_DEPTH_POLICY = { currencies: 6, addresses: 128, v4: 1024, groups: 8, gas: 30_000_000n } as const;
 export interface DiscoveryOptions {
+  /** The reader returns all work through gas-aware continuation internally. */
+  dynamicPages?: boolean;
   first?: Boundary;
   last?: Boundary;
   current?: () => boolean;
@@ -137,7 +139,7 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     }
     const jobs: Pool[][] = [];
     for (const list of groups.values()) {
-      const size = list[0].protocol === 2 ? limit.v4 : limit.addresses;
+      const size = options.dynamicPages ? list.length : list[0].protocol === 2 ? limit.v4 : limit.addresses;
       for (let i = 0; i < list.length; i += size) jobs.push(list.slice(i, i + size));
     }
     return jobs;
@@ -153,7 +155,7 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     if (!jobs.length) return;
     let results: readonly DepthBatch[] = new Array(jobs.length);
     const started = Date.now();
-    if (together && options.readTogether) {
+    if ((together || options.dynamicPages) && options.readTogether) {
       active(); results = await options.readTogether(jobs.map(readJob)); active();
       if (results.length !== jobs.length || results.some((result, i) => !validDepthBatch(result, jobs[i].length))) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
     } else {
@@ -244,7 +246,7 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     const jobs = jobsFor(prefetched);
     const addresses = jobs.filter((job) => job[0].protocol !== 2).reduce((n, job) => n + job.length, 0);
     const v4 = jobs.filter((job) => job[0].protocol === 2).reduce((n, job) => n + job.length, 0);
-    if (addresses <= COMPACT_DEPTH_POLICY.addresses && v4 <= COMPACT_DEPTH_POLICY.v4 && jobs.length <= COMPACT_DEPTH_POLICY.groups) {
+    if (options.dynamicPages || addresses <= COMPACT_DEPTH_POLICY.addresses && v4 <= COMPACT_DEPTH_POLICY.v4 && jobs.length <= COMPACT_DEPTH_POLICY.groups) {
       await readPools(prefetched, true);
       allowedPairs.forEach(([a, b]) => probedPairs.add(pairKey(a, b)));
     } else failures.splice(failureStart); // The layered fallback records invalid templates only for pairs it probes.

@@ -96,15 +96,15 @@ describe('complete route enumeration and batch pricing', () => {
     const client = new AggregatorClient(deployment, { call } as unknown as AggregatorRpc);
     return { client, calls, selection, call, setRetry: () => { retry = true; } };
   }
-  it.each([false, true])('quotes ten routes in two RPC batches and keeps the overall winner (EO=%s)', async (eo) => {
+  it.each([false, true])('supplies all ten routes in one call when gas allows (EO=%s)', async (eo) => {
     const f = batchFixture(); const result = await f.client.search(f.selection, 1000n, eo, { context });
-    expect(f.calls.map((c) => c.pools.length)).toEqual([8, 2]);
+    expect(f.calls.map((c) => c.pools.length)).toEqual([10]);
     expect(result).toMatchObject({ status: 0, evaluationComplete: true, quote: { amountIn: 1891n, amountOut: 109n } });
   });
   it('retries from the first unprocessed route with a higher budget and never skips it', async () => {
     const f = batchFixture(); f.setRetry();
     const result = await f.client.search(f.selection, 1000n, false, { context });
-    expect(f.calls.map((c) => [c.pools.length, c.gas])).toEqual([[8, 4_000_000n], [5, 8_000_000n], [3, 8_000_000n]]);
+    expect(f.calls.map((c) => [c.pools.length, c.gas])).toEqual([[10, 4_000_000n], [8, 8_000_000n]]);
     expect(f.calls[1].pools[0].toLowerCase()).toBe(a(102)); expect(result.evaluationComplete).toBe(true);
   });
   it('stops new batch requests when the user changes the quote', async () => {
