@@ -13,6 +13,13 @@ export interface MarketPoolSources {
   initCodeHashes: Readonly<Record<string, Hex>>;
 }
 
+export function marketDiscoveryTokens(values: readonly Classification[]): Address[] {
+  return [...new Set(values.filter((c) => c.readStatus === 1 && hasMarketField(c, MarketField.market)
+    && c.executionProtocol >= 1 && c.executionProtocol <= 4
+    && c.token.toLowerCase() !== c.quoteToken.toLowerCase())
+    .map((c) => c.quoteToken.toLowerCase() as Address))];
+}
+
 export const MARKET_BRANDS = Object.fromEntries([
   ['pons-v1', 'Pons V1', '/assets/pools/pons-v1.webp'], ['pons-v2', 'Pons V2', '/assets/pools/pons-v2.webp'], ['flap', 'Flap（Robinhood）', '/assets/pools/flap-robinhood.webp'],
   ['flap-tax', 'Flap Tax', '/assets/pools/flap-tax.webp'], ['long-xyz', 'Long.xyz', '/assets/pools/long-xyz.webp'], ['bankr', 'Bankr', '/assets/pools/bankr.webp'],

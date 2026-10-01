@@ -6,7 +6,7 @@ import { MarketClient, marketSelection } from '../../src/ecosystems/evm/domains/
 import { POOL_CLASSIFIER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolClassifier';
 import { MARKET_LENS_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/MarketLens';
 import { createRobinhoodMarketConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/market-config';
-import { marketBoundary, mapMarketDetails, marketPairTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
+import { marketBoundary, mapMarketDetails, marketPairTokens, marketDiscoveryTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
 import { rememberPricePools, pricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import { computeV3PoolAddress } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
@@ -22,6 +22,12 @@ const classification = (token:Address, extra:Partial<Classification> = {}):Class
 const curve = (token = a(30)):Classification => classification(token, { readStatus: 1, validFields: 7n, launchStage: 1, executionProtocol: 4, quoteToken: a(31), canBuy: true, canSell: true, platformId: keccak256(toHex('flap-tax')) });
 const info = (c:Classification):MarketInfo => ({ classification: c, raisedAmount: 0n, targetRaisedAmount: 0n, availableAmount: 0n, availableToken: c.token, progressBps: 0, progressBasis: hash, buyTaxBps: 0n, sellTaxBps: 0n, transferTaxBps: 0n, protocolFeeBps: 0n, creatorFeeBps: 0n, accountQuota: 0n, capabilityRevision: hash, quotePrice: { mantissa: 0n, exponent10: 0 } });
 describe('market lifecycle and uniform helper ABI', () => {
+  it('supplies verified fundraising currencies for curves and live V4 markets without forcing a live market boundary', () => {
+    const live = { ...curve(a(32)), executionProtocol: 3, launchStage: 4, quoteToken: a(33) };
+    expect(marketDiscoveryTokens([curve(), live, { ...live, quoteToken: `0x${a(33).slice(2).toUpperCase()}` }])).toEqual([a(31), a(33)]);
+    expect(marketDiscoveryTokens([classification(a(34)), { ...curve(), readStatus: 2 }, { ...curve(), validFields: 1n }])).toEqual([]);
+    expect(marketBoundary(live, false, deployment)).toBeUndefined();
+  });
   afterEach(() => vi.restoreAllMocks());
   it('waits for shared classification when an amount quote races selection or reverses its direction', async () => {
     let finish!:(value:{ data: `0x${string}` }) => void;
