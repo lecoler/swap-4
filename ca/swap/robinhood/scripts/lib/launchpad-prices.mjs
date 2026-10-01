@@ -51,8 +51,10 @@ export async function validateLaunchpadPrices(rows,block) {
    const [slot,L]=await Promise.all([read(pool,'function slot0() view returns(uint160,int24,uint16,uint16,uint16,uint8,bool)',[],block),read(pool,'function liquidity() view returns(uint128)',[],block)]);
    if(slot[0]>0n&&L>0n)candidates.push({protocol:'V3',pool,currency0:a,currency1:b,fee,slot,L});
   }
-  await parallelMap(scoped.pairs[a+':'+b]??[],async ix=>{
-   const key={currency0:a,currency1:b,...scoped.templates[ix]},id=poolId(key);
+  const generic=[a,b].some(t=>[ZERO,WETH,USDG].includes(t))?[[100,1],[500,10],[3000,60],[10000,200]].map(([fee,tickSpacing])=>({fee,tickSpacing,hooks:ZERO})):[];
+  const templates=[...generic,...(scoped.pairs[a+':'+b]??[]).map(i=>scoped.templates[i])];
+  await parallelMap(templates,async template=>{
+   const key={currency0:a,currency1:b,...template},id=poolId(key);
    const [slot,L]=await Promise.all([contract(STATEVIEW,stateAbi,'getSlot0',[id],block),contract(STATEVIEW,stateAbi,'getLiquidity',[id],block)]);
    if(slot[0]>0n&&L>0n)candidates.push({protocol:'V4',key,poolId:id,currency0:a,currency1:b,slot,L});
   },3);

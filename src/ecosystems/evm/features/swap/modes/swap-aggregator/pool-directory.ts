@@ -84,6 +84,26 @@ function sameSnapshot(a: DirectorySnapshot, b: DirectorySnapshot) {
   return a.finalizedBlock === b.finalizedBlock && a.finalizedBlockHash === b.finalizedBlockHash && a.datasetRevision === b.datasetRevision;
 }
 
+/** Schema 5 shares the lossless identity parser, but has pair-scoped coverage. */
+export function parseFilteredDirectoryPage(text: string, chainId: number, tokens: readonly Address[], counterparts: readonly Address[],
+  pageSize: number, previous?: DirectorySnapshot) {
+  const body = parseDirectoryJson(text);
+  if (smallInteger(body.schemaVersion, 5) !== 5 || body.status !== 'READY' || body.coverageStatus !== 'COMPLETE'
+    || smallInteger(body.chainId, Number.MAX_SAFE_INTEGER) !== chainId) throw invalid();
+  const matches = (value: unknown, expected: readonly Address[]) => Array.isArray(value)
+    && JSON.stringify(value.map(address)) === JSON.stringify(expected);
+  if (!matches(body.tokens, tokens) || !matches(body.counterpartTokens, counterparts)) throw invalid();
+  const snapshot = { finalizedBlock: integer(body.finalizedBlock), finalizedBlockHash: hash(body.finalizedBlockHash), datasetRevision: integer(body.datasetRevision) };
+  if (previous && !sameSnapshot(previous, snapshot)) throw new PoolDirectoryError('SNAPSHOT_CHANGED');
+  const pools = new Map<string, DirectoryPool>();collect(pools, body.pools, new Set(tokens), snapshot, pageSize);
+  if (!Array.isArray(body.pools) || pools.size !== body.pools.length) throw invalid();
+  const wanted = new Set(tokens), other = new Set(counterparts);
+  for (const p of pools.values()) if (!(wanted.has(p.key.currency0) && other.has(p.key.currency1)
+    || wanted.has(p.key.currency1) && other.has(p.key.currency0))) throw invalid();
+  if (body.nextCursor !== null && (typeof body.nextCursor !== 'string' || !body.nextCursor)) throw invalid();
+  return { pools: [...pools.values()], snapshot, cursor: body.nextCursor as string | null };
+}
+
 /** One configured chain/API per instance. Cache only complete token directories, never depth or quotes. */
 export class V4PoolDirectory {
   private readonly tokens = new Map<Address, { pools: readonly DirectoryPool[]; expiresAt: number }>();

@@ -12,8 +12,8 @@ src/ecosystems/evm/domains/swap-aggregator/
   config/robinhood/
     profile.ts       # 启用状态、EI/EO 能力、中间币、跳数等请求默认值
     sources.ts       # Factory/initCodeHash、V3 fee、V4 Manager/StateView/模板
-    v4-template-policy.ts # 通用模板和按币对选取特殊模板
-    v4-scoped-templates.json # 模板表与适用币对索引，不缓存深度
+    v4-template-policy.ts # 常用币通用模板与热门币 Hook 的适用范围
+    v4-scoped-templates.json # 仅热门币自定义 Hook 的已知币对，不缓存深度
     hooks.ts         # 前端显式 Hook 数据优先，未配置默认 0x；报价与执行一致
     required-pools.ts # 代币协议要求的固定首末池，复用候选约束接口
   abi/               # 从新合约编译产物生成的 ABI
@@ -26,7 +26,7 @@ src/ecosystems/evm/domains/swap-aggregator/
 ```
 
 - chainId、RPC、包装币及现有基础币信息复用项目唯一配置，不复制第二份基础币表。费用配置仅由报价/执行合约读取新主入口，前端不发起收费配置请求；适配器对应的协议依赖以实际构造参数核对。
-- Robinhood 热门代币统一维护在 `config/profiles/robinhood/tokens.ts` 的 `ROBINHOOD_HOT_TOKENS`，44 个继续展示且不自动作为中间币；后端若返回其中某币作为端点的配对币，可按下方目录规则加入。显式基础中间币 ETH/USDG，包装币自动加入，最大四跳。
+- Robinhood 热门代币统一维护在 `config/profiles/robinhood/tokens.ts` 的 `ROBINHOOD_HOT_TOKENS`，当前为用户指定的 44 个，头像使用本地资源。热门身份由 Worker 读取：作为交易端点时，目录只查询它与常用币的池，不查询全市场；不把完整名单补入 V2/V3/V4 中间币探测。募集币、显式中间币或真实目录配对币仍按对应身份参与发现。显式基础中间币 ETH/USDG，包装币自动加入，最大四跳。
 - 前端候选编排根据 `wrappedNative` 自动加入 ETH/WETH 两个节点；中间币配置中的 ETH 不会排除 WETH。仅当路线相邻协议使用的实际币种不同，或输入/输出需要转换时，执行计划才加入包装/解包；V4 原生 ETH PoolKey 不替换成 WETH。
 - 当前升级清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v7.json`，包含公开地址、构造参数、代码/ABI 版本及交易哈希；仅替换 CandidatePools，其余六合约沿用 v6。前端 `deployments/` 为生成产物，不维护两份可独立修改的地址表。产物不包含凭据。
 - 通过现有报价源注册器和独立 `features/swap/modes/swap-aggregator/` 接入。Robinhood 普通交易使用 `swap-aggregator` 页面模式；选币、刷新和授权预读均归新引擎，不进入 RouteFi 直接报价、旧缓存展示或旧 Handler 测税分支。新报价失败不自动换旧引擎。Native Wrap 沿原专用模式，其他 EVM 链仍选择原模式。
@@ -46,22 +46,15 @@ src/ecosystems/evm/domains/swap-aggregator/
 
 ## 后端目录与统一候选发现
 
-后端编排位于 `features/swap/modes/swap-aggregator/`：`pool-directory.ts` 解析/缓存目录，`directory-depths.ts` 批量预读 V4 状态，`directory-discovery.ts` 编排筛选与扩展，`quote-source.ts` 经原注册器注入领域报价源，`config/<链名>.ts` 保存链级接入参数。批量读取与组合复用领域层 `candidate-discovery.ts`；新增链复用同一流程，再补来源/适配器及模板策略。
+当前产品由 [池来源 Worker](pool-sources.md) 管理六类来源及 `light/full` 池列表；模式内部完成身份核验、结构预筛、增量候选和批量报价。调用方不判断热门身份、不管理来源、分页或 Worker；公共 UI 不变，其他 EVM 链不自动切换。
 
-- Robinhood 临时接口：`POST https://curliness-unsnap-smoked.ngrok-free.dev/v1/chains/4663/v4/pools?pageSize=1000`，JSON 仅为 `{tokens: address[]}`，每次 1–32 个去重后的真实地址，原生币用零地址；每页最多 1000 条，继续分页直至取全，不是只取前 1000 池。请求头含 `ngrok-skip-browser-warning: true`，匿名请求使用 `credentials: omit`。端点只在链级配置维护，不传钱包身份、余额、授权或签名。
-- 仅接受 schema 4、对应 chainId、`READY/COMPLETE` 的原始目录。返回单一 `pools`，每个池至少包含一个请求币；按 Manager+PoolId 去重。分页保持同一 tokens 数组及顺序，逐页校验返回 tokens、水位、revision、PoolKey/PoolId 和初始化块；大整数先保留原始精度，直到 `nextCursor=null` 才完成。快照变化/失效游标最多整体重启一次；429 遵守冷却，WARMING、数据库不可用、超时/HTML/网络错误不当空目录或回退旧引擎。COMPLETE 仅代表目录水位内覆盖，不代表链头、流动性或可交易性。
-- 完整代币目录仅内存缓存 30 秒，不缓存深度/数量、不持久化后台地址数据。只缓存本次查询的 tokens，响应中的另一侧币不因此视为已查全；后续请求只补查缺失目录。同一目录实例按币共享未完成请求，金额变化、换向和重叠批次不重复请求已有查询中的币。取消只停止该报价等待；已发出的页允许完成，完整目录可缓存供新报价复用，无有效等待者时不继续分页或重试，不缓存半页结果。缓存路线的固定重报跳过目录；端点/链/部署/发现策略、模板版本、Hook 数据配置及当前常用币名单隔离。每页超时 20 秒，合法空目录可继续用基础配置探测。
-- **后端查询只排除常用币**：名单复用现有 Profile，含 ETH/WETH。先过滤再生成 tokens；单边非常用币只传该币，不使用假地址；过滤后为空则不请求。热门币与其他非常用币同样查询，后续补查沿用同一规则。
-- **两端均为常用币**：不请求后端；保留真实端点、基础中间币和固定腿，使用通用模板及该币对的特殊模板；热门名单不自动整表加入中间币。
-- **至少一端为非常用币（含热门币）**：先按配置 Manager 读取目录真实 V4 池，每批最多 1000 池、最多两批并发，沿用快照接口的 Gas 预算。不存在/未初始化池和所有 `L=0` 池均过滤，自定义 Hook 不例外；仅明确固定首末腿免于零深度过滤。读取失败保留诊断，不伪装成零深度。原端点、配置常用币、显式中间币和固定腿衔接币始终保留，V2/V3 不因某个 V4 池为空而跳过这些基础币。
-- **共用筛选结果**：可用 V4 配对币与基础币去重，三协议共用集合；后端完整 PoolKey 只用于其真实币对，叠加通用及适用币对模板。预读结果（包括空池和失败状态）只在本次寻路内复用，后续模板探测及扩展不重复读取；不跨独立报价缓存链上状态。
-- **覆盖边界**：V4 目录不提供 V2/V3 池或它们独有的配对币；仅在 V2/V3 存在的中转币若不在基础/显式集合中，当前发现及无报价扩展都不会自动补齐。检查漏池时先核对协议、Factory 和中转币，再检查深度/路线筛选；其他 Factory 的 V3 池不能直接复用已绑定 Uniswap Factory 的适配器。
-- **统一批量读深度**：V2/V3 在前端计算地址，V4 在前端计算 PoolId，当前部署调用 `readV2Snapshots/readV3Snapshots/readV4Snapshots` 同时读取深度/价格。未启用快照的地址保留 Depths 接口兼容。无五币阈值或前端 `findCandidates` 分支；满足币数、池数及 Gas 组包边界时一次 Multicall3，超出时双端逐层、有界分批，使用相同来源、固定腿、深度过滤和四跳关联规则。
-- **首轮范围**：只查非常用端点目录，包含热门端点。预筛后的总币数超过紧凑读取边界（当前 6 币）时，先用原端点、常用币、显式中间币和固定腿衔接币报价直连及基础中转；否则使用全部保留币。四跳上限不变，不提前补查关联币；成功即返回，不承诺扩展集合中的最优价格。有效缓存路线仍固定重报。
-- **无报价时只扩展一轮**：首轮完成并返回 `NO_ROUTE/ALL_QUOTES_FAILED`，且有延后币或非常用关联币时，才通过 `expandCandidates` 启用完整保留币集合、按前沿补连接并重报。复用本次池状态和端点目录缓存；目录每批最多 32 币、最多两批并发，不查常用币或递归加入集合外币。RPC/目录异常、OOG 导致未完成、取消或迟到请求不触发扩展；两轮均失败交原错误流程，不开启后台寻优。发现策略版本隔离旧路线缓存。
-- 后端不能指定执行器、授权对象、适配器或 StateView；这些来自本链配置。未知 Manager 的记录保留诊断并跳过。自定义 Hook 不按名单排除：有前端显式数据时使用该数据，否则默认 `hookData=0x`；由实际调用确定该路线能否成交。报价、动态税和执行使用同一 Hook 数据，普通与固定池都遵守此规则。
-- 路线缓存只保存成功报价的计划，不保存“暂无流动性”错误；无可用缓存时下次请求重新发现和报价。Hook 处理规则调整时更新发现策略版本，隔离按旧规则选出的成功路线；目录原始池记录缓存无需因此清除。
-- 目录分页、前沿数量及路线批次数会增加总延迟；候选与路线均按既有工作量边界组包，不强求任意范围都只有两次 RPC。不把“目录 COMPLETE”或“已评估完成”表述为所有链上路线全局最优。
+- 配置入口：`features/swap/modes/swap-aggregator/config/<链名>.ts`。SourceProfile 保存各源网络标识、常用/热门币、包装币、Manager、目录地址和时间预算。Robinhood 目录为 schema 5 的 `/v2/chains/4663/v4/pools`，每次显式传 `tokens` 和 `counterpartTokens`；不使用假地址或无过滤回退。
+- 热门交易端点可查询其与常用币的目录池；不补入完整热门名单作中间币。募集币和固定内盘的查询及四跳结构见 Worker 事实源，正常报价不重复识别内盘。
+- `source-discovery.ts` 统一使用部署的 `readV2Snapshots/readV3Snapshots/readV4Snapshots`；元数据和链上状态使用不同 TTL，light/full 共用串行候选会话。路径候选版本和实际币序列未变且报价有效时不重复寻路。
+- GoPlus 是 Worker 独立来源，仅提供 V2/V3 线索；产品不读取风险检测缓存。V2/V3 优先根据币对、配置 Factory/CREATE2 hash 本地核对地址，信息不足时批量查链；V4 本地重算 PoolId 并核对配置 Manager，所有池仍需读取当前链上状态。
+- 允许的基础模板、真实池、固定腿和 Hook 数据均归模式配置；第三方返回的 calldata、spender、适配器或 hook_data 不进入执行参数。
+- 冷启动使用 light/full 两阶段；已有当前金额的缓存路线重报时，后台只消费 full，不重复快速寻路；无报价不再叠加旧目录扩展。慢源期间的保鲜和请求预算见 Worker 事实源。Worker 创建/启动/运行失败自动降级主线程同一引擎，调用接口不变。
+- 原目录类及 `directory-discovery.ts`、`cached-pools.ts` 仅留给已有对照测试/工具，不能据其 schema 4 行为解释当前产品流程。
 
 ## 提前准备的资料
 
@@ -97,10 +90,10 @@ src/ecosystems/evm/domains/swap-aggregator/
 - 当前 `hooks.ts` 对内置及目录返回的 Hook 读取前端显式配置，缺省返回 `0x`。尚未提供所需非空数据的池可能实际报价失败，按现有分支错误处理；不提前按 Hook 地址排除，也不把一次失败作为永久禁用依据。
 - 附带可复查的示例 PoolKey、代币和买卖 EI/EO 样例，便于抽样验证与定位错误；无需维护 Hook 核验名单或补全所有 Hook 后才部署。
 - 模板覆盖不足会漏掉池；数量再多也不代表覆盖全部 V4。按实际平台维护模板即可，无需注册全量池。某次报价失败不等于永久删除模板。
-- 通用模板为无 Hook `(100,1)/(500,10)/(3000,60)/(10000,200)`，是项目默认值而非官方完整枚举。特殊模板由 `v4-scoped-templates.json` 绑定 Manager、币对和准确元组，不拿某个币的 Hook/费率组合探测全部币对；适用币对内保留当前零深度的已初始化池模板，深度仍实时读取。
-- `v4-templates.json` 保留宽范围维护/验证种子，不再作为产品全局探测表。增加热门币或发现新特殊池时更新币对配置及内容版本；生成工具见 [模板覆盖验证](validation.md#工具入口)。当前配置覆盖维护快照中种子命中的池，不保证发现今后所有新特殊池。
+- 通用模板为无 Hook `(100,1)/(500,10)/(3000,60)/(10000,200)`，只用于至少一侧属于当前 Profile 常用币的币对，是项目默认值而非官方完整枚举。`v4-scoped-templates.json` 仅保存热门币的非零 Hook 模板，绑定 Manager 和准确币对；运行时也核对热门身份，不扩展到无关配对。
+- 其他特殊费率、tickSpacing 和 Hook 从后端完整 PoolKey 获取，不再维护静态特殊池表。热门端点由 Worker 定向查询常用币目录池，其他来源依照其查询范围补充；模板仍不是全量覆盖承诺。`v4-templates.json` 仅为历史诊断种子，不进入产品探测表；[覆盖诊断工具](validation.md#工具入口)报告差异，不自动生成特殊模板配置。
 - 主交易筛选已移至新交易模式模块；主路线无收费币时免收，不提供费用支路参数。`depthFiltered/liquidityFiltered/prunedByK/evaluationComplete` 诊断必须随新分工保留，不声称全量最优。
-- ATC 的 USDG 池模板为 `fee=400000、tickSpacing=4000、hooks=0`；fee 为 40%，不能按“高费率无效”删除。
+- 目录可返回高费率池，例如 ATC 的 USDG 池 `fee=400000、tickSpacing=4000、hooks=0`；fee 为 40%，不按“高费率无效”删除，但不再将其维护为静态模板。
 - STANDARD（`0x88ad8ddf1e3898412146a534538d418c6f8a9062`）在开启的 venue gate 下只允许专用 TaxHook 授权的 PoolManager 转账。`required-pools.ts` 将买入末池/卖出首池绑定为 ETH/STANDARD，`fee=10000、tickSpacing=200、hooks=0xf1ee073811b14359d850825e48d200483200edcd`，`hookData=0x`；原始输入/输出币及其余路线继续正常寻路。约束纳入路线缓存身份，避免复用旧无 Hook 计划。该配置依据其已验证源码和 Initialize 事件维护，不是所有币的默认固定池政策；协议规则变化后重新验证配置。
 
 ## 项目已有资料

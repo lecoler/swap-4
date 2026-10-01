@@ -12,9 +12,11 @@ import { analyzeAggregatorSimulation, measureAggregatorTax } from '../../src/eco
 import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { previewInput, previewOutput } from '../../src/ecosystems/evm/features/swap/page/swap-display-helpers';
 import { applyTransferObservations, clearTransferObservationsForTests, observeTransferMismatch, TRANSFER_OBSERVATION_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/transfer-observations';
-import { getQuoteCacheSoftTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../src/ecosystems/evm/config/quote-lifetime';
+import { getQuoteCacheSoftTtlMs, getQuoteCacheTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../src/ecosystems/evm/config/quote-lifetime';
 import { V4PoolDirectory } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
 import { pricePath, pricePoolScope, rememberPricePools } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
+import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { buildRiskCacheKey, clearRiskCache, getCachedRisk, setCachedRisk } from '../../src/ecosystems/evm/domains/risk/risk-cache';
 
 const address = (n: number) => getAddress(`0x${n.toString(16).padStart(40, '0')}` as Address);
 const deployment: AggregatorDeployment = { chainId: 4663, revision: 'test-1', contracts: {
@@ -40,8 +42,133 @@ function fixture() {
   const source = new AggregatorQuoteSource({ expandCandidates, selectCandidates: selectAggregatorCandidates, deployment: () => deployment, client: () => client as unknown as AggregatorClient });
   return { client, source, expandCandidates };
 }
-beforeEach(() => { clearAggregatorRouteMemoryForTests(); clearTransferObservationsForTests(); });
+beforeEach(() => { clearAggregatorRouteMemoryForTests(); clearTransferObservationsForTests(); clearRiskCache(); });
+
+it.each([false, true])('preserves fundraising currencies and fixed boundaries during no-route fallback (%s)', async (fixed) => {
+  const { client } = fixture();
+  client.search.mockResolvedValueOnce({ ...result, status: 1 });
+  const discover = vi.fn().mockResolvedValue(emptyCandidates);
+  const expandCandidates = vi.fn().mockResolvedValue(emptyCandidates);
+  const discoveryTokens = [address(70)];
+  const boundaries = fixed ? { last: { ...EMPTY_BOUNDARY, enabled: true, internalMarket: true,
+    tokenIn: address(70), tokenOut: context.outputToken.address, adapter: address(71), data: '0x' as const } } : undefined;
+  const source = new AggregatorQuoteSource({ deployment: () => deployment, client: () => client as unknown as AggregatorClient,
+    selectCandidates: selectAggregatorCandidates, discover, expandCandidates,
+    prepare: async () => ({ discoveryTokens, boundaries, context: { recipient: address(8), finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } }),
+  });
+  await source.quote(context, { requestKey: 'fundraising-discovery' });
+  expect(discover.mock.calls[0][2].discoveryTokens).toEqual(discoveryTokens);
+  expect(expandCandidates.mock.calls[0][3].discoveryTokens).toEqual(discoveryTokens);
+  expect(discover.mock.calls[0][2].boundaries).toEqual(boundaries);
+  expect(expandCandidates.mock.calls[0][3].boundaries).toEqual(boundaries);
+  expect(expandCandidates).toHaveBeenCalledOnce();
+});
 describe('aggregator ordinary background path refresh', () => {
+  it('keeps a light quote usable while full is slow without rereading candidates or rerunning path search', async () => {
+    vi.useFakeTimers();
+    try {
+      const { client } = fixture();let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const stages = vi.fn(async function* () { yield emptyCandidates;await gate;yield emptyCandidates; });
+      const source = new AggregatorQuoteSource({ candidateStages: stages, deployment: () => deployment,
+        selectCandidates: selectAggregatorCandidates, client: () => client as unknown as AggregatorClient });
+      const progress = vi.fn(), pending = source.quote(context, { requestKey: 'slow-full', onProgress: progress });
+      await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());
+      await vi.advanceTimersByTimeAsync(getQuoteCacheTtlMs(4663) - getQuoteCacheSoftTtlMs(4663));
+      expect(client.requote).toHaveBeenCalledOnce();expect(progress).toHaveBeenCalledTimes(2);
+      expect(client.search).toHaveBeenCalledOnce();expect(stages).toHaveBeenCalledOnce();
+      release();await pending;
+      expect(client.search).toHaveBeenCalledOnce();expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+  it('does not repeatedly retry a failed maintenance quote while waiting for full', async () => {
+    vi.useFakeTimers();
+    try {
+      const { client } = fixture();let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const source = new AggregatorQuoteSource({ candidateStages: async function* () { yield emptyCandidates;await gate;yield emptyCandidates; },
+        deployment: () => deployment, selectCandidates: selectAggregatorCandidates, client: () => client as unknown as AggregatorClient });
+      client.requote.mockRejectedValueOnce(new Error('RPC offline'));
+      const progress = vi.fn(), pending = source.quote(context, { requestKey: 'slow-full-failed', onProgress: progress });
+      await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());
+      await vi.advanceTimersByTimeAsync(getQuoteCacheTtlMs(4663) * 3);
+      expect(client.requote).toHaveBeenCalledOnce();expect(client.search).toHaveBeenCalledOnce();
+      release();await pending;expect(client.search).toHaveBeenCalledTimes(2);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally { vi.useRealTimers(); }
+  });
+  it('uses only the full source stage after publishing a cached-route quote at the new amount', async () => {
+    const { client } = fixture();
+    const candidateStages = vi.fn(async function* (_request: unknown, _client: unknown, _options: { fullOnly?: boolean }) { yield emptyCandidates; });
+    const source = new AggregatorQuoteSource({ candidateStages, deployment: () => deployment,
+      selectCandidates: selectAggregatorCandidates, client: () => client as unknown as AggregatorClient });
+    await source.quote(context, { requestKey: 'first' });
+    const progress = vi.fn();
+    await source.quote({ ...context, payAmount: '2' }, { requestKey: 'changed', onProgress: progress });
+    expect(candidateStages.mock.calls[0][2].fullOnly).toBe(false);
+    expect(candidateStages.mock.calls[1][2].fullOnly).toBe(true);
+    expect(progress.mock.calls[0][0].outputAmount).toBe((4n * 10n ** 18n).toString());
+    expect(client.requote).toHaveBeenCalledOnce();expect(client.search).toHaveBeenCalledTimes(2);
+  });
+  it.each(['exactIn', 'exactOut'] as const)('publishes light, compares full and retains the normal fixed-refresh path (%s)', async quoteSide => {
+    const { client, expandCandidates } = fixture();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const second = { ...emptyCandidates, currencyPaths: [[address(0), address(9)]] };
+    const candidateStages = vi.fn(async function* () { yield emptyCandidates;await gate;yield second; });
+    client.search.mockResolvedValueOnce(result).mockResolvedValueOnce({ ...result, quote: { ...quote,
+      ...(quoteSide === 'exactIn' ? { amountOut: quote.amountOut + 10n } : { amountIn: quote.amountIn - 10n }) } });
+    const source = new AggregatorQuoteSource({ candidateStages, expandCandidates, deployment: () => deployment,
+      selectCandidates: selectAggregatorCandidates, client: () => client as unknown as AggregatorClient });
+    const progress = vi.fn(), request = { ...context, quoteSide, receiveAmount: '2' };
+    const pending = source.quote(request, { requestKey: 'two-stages', onProgress: progress });
+    await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());release();
+    const final = await pending;expect(client.search).toHaveBeenCalledTimes(2);
+    expect(quoteSide === 'exactIn' ? BigInt(final.outputAmount!) : BigInt(final.inputAmount!))
+      .toBe(quoteSide === 'exactIn' ? quote.amountOut + 10n : quote.amountIn - 10n);
+    expect(expandCandidates).not.toHaveBeenCalled();expect(client.discover).not.toHaveBeenCalled();
+    await source.quote(request, { requestKey: 'fixed' });
+    expect(candidateStages).toHaveBeenCalledOnce();expect(client.requote).toHaveBeenCalledOnce();
+  });
+  it('does not add a path RPC when full has the same fresh selected routes', async () => {
+    const { client } = fixture();
+    const source = new AggregatorQuoteSource({ candidateStages: async function* () { yield emptyCandidates;yield { ...emptyCandidates }; },
+      deployment: () => deployment, client: () => client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates });
+    await source.quote(context, { requestKey: 'same-stage' });expect(client.search).toHaveBeenCalledOnce();
+  });
+  it('reprices an expired light quote after full fails instead of presenting it as current', async () => {
+    const { client } = fixture(), now = vi.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const source = new AggregatorQuoteSource({ candidateStages: async function* () {
+      yield emptyCandidates;now.mockReturnValue(Date.now() + getQuoteCacheTtlMs(4663) + 1);throw new Error('full failed');
+    }, deployment: () => deployment, client: () => client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates });
+    try {
+      const result = await source.quote(context, { requestKey: 'expired-light' });
+      expect(client.search).toHaveBeenCalledOnce();expect(client.requote).toHaveBeenCalledOnce();
+      expect((result.raw as RawAggregatorQuote).createdAt).toBe(Date.now());
+    } finally { now.mockRestore(); }
+  });
+  it('samples optional evidence only on amount/path rediscovery, never on a fixed-route quantity refresh', async () => {
+    const { client } = fixture(), snapshots: unknown[] = [];
+    const riskKey = buildRiskCacheKey(4663, context.outputToken.address);
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    const discover = vi.fn(async () => { snapshots.push(getCachedRisk(riskKey));return emptyCandidates; });
+    const source = new AggregatorQuoteSource({ discover, deployment: () => deployment, client: () => client as unknown as AggregatorClient,
+      selectCandidates: selectAggregatorCandidates });
+    try {
+      await source.quote(context, { requestKey: 'cold' });
+      expect(snapshots).toEqual([undefined]);
+      setCachedRisk(riskKey, { token_symbol: 'late-evidence' });
+      await source.quote(context, { requestKey: 'fixed' });
+      expect(discover).toHaveBeenCalledOnce();
+      const changed = { ...context, payAmount: '2' };
+      await source.quote(changed, { requestKey: 'amount-change' });
+      expect(snapshots).toEqual([undefined, { token_symbol: 'late-evidence' }]);
+      now.mockReturnValue(Date.now() + SWAP_REFRESH_POLICY.routeRediscoveryMs);
+      await source.quote(changed, { requestKey: 'periodic-path' });
+      expect(discover).toHaveBeenCalledTimes(3);
+      expect(client.requote).toHaveBeenCalledTimes(3);
+    } finally { now.mockRestore(); }
+  });
   it('passes mode tax capability through presentation without running it during a quote', async () => {
     const { client } = fixture(), probeTransferTax = vi.fn(async () => 125);
     const measure = vi.fn(async () => ({ source: 'path-simulation' as const, bps: 250 }));

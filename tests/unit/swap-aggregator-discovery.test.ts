@@ -1,6 +1,6 @@
 import { describe, it, expect, vi } from 'vitest';
 import { type Address, type Hex } from 'viem';
-import { discoverCandidatePools, type CombinedDepthReader, type DepthBatchReader, type PoolRead } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
+import { CANDIDATE_BATCH_POLICY, discoverCandidatePools, type CombinedDepthReader, type DepthBatchReader, type PoolRead } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
 import { candidatePoolKey, computeV2PoolAddress, computeV3PoolAddress, computeV4PoolId, orderedTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import type { Boundary, DiscoveryRequest, Pool } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
@@ -37,6 +37,29 @@ function oracle(coins: Address[], edges: Set<string>, hops: number, wrap: boolea
   return { included: [...included].sort(), found };
 }
 describe('frontend candidate discovery', () => {
+  it('processes all protocol batches sequentially without truncating or duplicating reads', async () => {
+    const f = fixture(601), factory = addr(900);
+    const request = { ...f.request, tokenIn: f.coins[1], intermediates: f.coins.slice(2, -1),
+      v2Sources: [{ factory }], v3Sources: [{ factory, feeTiers: [100, 500, 3000, 10000] }],
+      v4Sources: [{ ...f.request.v4Sources[0], templates: [100, 500, 3000, 10000, 15000].map((fee) => ({ ...template, fee })) }],
+    };
+    let running = 0, maximum = 0;
+    const read = vi.fn<DepthBatchReader>(async (...args) => {
+      running++; maximum = Math.max(maximum, running);
+      await Promise.resolve();
+      const result = await f.read(...args);running--;return result;
+    });
+    const result = await discoverCandidatePools(request, read, { initCodeHashes: { [factory]: `0x${'11'.repeat(32)}` } });
+    expect(result.discoveryComplete).toBe(true);
+    expect(result.currencies).toHaveLength(600);
+    expect(maximum).toBe(1);
+    for (const protocol of [0, 1, 2]) {
+      const batches = read.mock.calls.filter(([p]) => p === protocol).map(([, , ids]) => ids);
+      expect(batches.length).toBeGreaterThan(2);
+      expect(batches.every((ids) => ids.length <= (protocol === 2 ? CANDIDATE_BATCH_POLICY.v4BatchSize : CANDIDATE_BATCH_POLICY.addressBatchSize))).toBe(true);
+      expect(new Set(batches.flat()).size).toBe(batches.flat().length);
+    }
+  });
   it('reuses prefiltered positive and empty states, then caches other protocol reads for expansion', async () => {
     const f = fixture(4), p = f.add(f.coins[0], f.coins[3]), empty = f.add(f.coins[0], f.coins[1], 0n, 2);
     const reads = new Map<string, PoolRead>([[candidatePoolKey(p), { pool: p, depth: 100n, state: 1 }],
@@ -71,6 +94,30 @@ describe('frontend candidate discovery', () => {
     expect(found.hasRoute).toBe(false); expect(readTogether).not.toHaveBeenCalled();
     expect(f.read.mock.calls.flatMap(([, , ids]) => ids)).toHaveLength(89);
   });
+  it('combines a sparse preselected graph with more than six currencies without probing unrelated cross-pairs', async () => {
+    const f = fixture(12), allowed = new Set<string>();
+    for (const mid of f.coins.slice(1, -1)) {
+      f.add(f.coins[0], mid);f.add(mid, f.coins[f.coins.length - 1]);
+      allowed.add(pair(f.coins[0], mid));allowed.add(pair(mid, f.coins[f.coins.length - 1]));
+    }
+    const options = { pairAllowed: (a: Address, b: Address) => allowed.has(pair(a, b)),
+      pairCurrencies: (a: Address) => f.coins.filter(b => allowed.has(pair(a, b))) };
+    const baseline = await discoverCandidatePools(f.request, f.read, options);
+    f.read.mockClear();
+    const readTogether = vi.fn<CombinedDepthReader>(async jobs => Promise.all(jobs.map(job => f.read(job.protocol, job.source, job.ids))));
+    const direct = vi.fn<DepthBatchReader>();
+    const found = await discoverCandidatePools(f.request, direct, { ...options, readTogether });
+    expect(found.pools.map(candidatePoolKey).sort()).toEqual(baseline.pools.map(candidatePoolKey).sort());
+    expect(readTogether).toHaveBeenCalledOnce();expect(direct).not.toHaveBeenCalled();
+    expect(f.read.mock.calls.flatMap(([, , ids]) => ids)).toHaveLength(allowed.size);
+  });
+  it('retains the same combined-read pool budget even for preselected graphs', async () => {
+    const f = fixture(46), readTogether = vi.fn<CombinedDepthReader>();
+    const found = await discoverCandidatePools(f.request, f.read, { readTogether,
+      pairCurrencies: () => f.coins, pairAllowed: () => true });
+    expect(found.hasRoute).toBe(false);expect(readTogether).not.toHaveBeenCalled();
+    expect(f.read.mock.calls.flatMap(([, , ids]) => ids)).toHaveLength(89);
+  });
   it('does not turn a failed or stale combined read into an empty candidate result', async () => {
     const f = fixture(4);
     await expect(discoverCandidatePools(f.request, f.read, { readTogether: async () => [] })).rejects.toThrow('INVALID_DEPTH_RESULT');
@@ -96,12 +143,12 @@ describe('frontend candidate discovery', () => {
       }
     }
   });
-  it('merges small batches into a complete four-hop route and bounds concurrency', async () => {
+  it('merges sequential small batches into a complete four-hop route', async () => {
     const f = fixture(6); for (let i = 0; i < 4; i++) f.add(f.coins[i], f.coins[i + 1]);
     let running = 0, maximum = 0;
     const read: DepthBatchReader = async (...args) => { running++; maximum = Math.max(maximum, running); await Promise.resolve(); const r = await f.read(...args); running--; return r; };
-    const r = await discoverCandidatePools({ ...f.request, tokenOut: f.coins[4], intermediates: f.coins.slice(1) }, read, { v4BatchSize: 2, concurrency: 2 });
-    expect(r.hasRoute).toBe(true); expect(r.pools).toHaveLength(4); expect(maximum).toBeLessThanOrEqual(2);
+    const r = await discoverCandidatePools({ ...f.request, tokenOut: f.coins[4], intermediates: f.coins.slice(1) }, read, { v4BatchSize: 2 });
+    expect(r.hasRoute).toBe(true); expect(r.pools).toHaveLength(4); expect(maximum).toBe(1);
     expect(f.read.mock.calls.every(([, , ids]) => ids.length <= 2)).toBe(true);
     expect(new Set(f.read.mock.calls.flatMap(([, , ids]) => ids)).size).toBe(f.read.mock.calls.flatMap(([, , ids]) => ids).length);
   });
@@ -137,7 +184,7 @@ describe('frontend candidate discovery', () => {
   it('stops scheduling on cancellation and rejects malformed or rejected batches', async () => {
     const f = fixture(); let current = true;
     const read: DepthBatchReader = async (...args) => { const r = await f.read(...args); current = false; return r; };
-    await expect(discoverCandidatePools(f.request, read, { v4BatchSize: 1, concurrency: 1, current: () => current })).rejects.toMatchObject({ name: 'AbortError' });
+    await expect(discoverCandidatePools(f.request, read, { v4BatchSize: 1, current: () => current })).rejects.toMatchObject({ name: 'AbortError' });
     expect(f.read).toHaveBeenCalledTimes(1);
     await expect(discoverCandidatePools(f.request, async () => [[], []])).rejects.toThrow('AGGREGATOR_INVALID_DEPTH_RESULT');
     await expect(discoverCandidatePools(f.request, async () => { throw new Error('RPC unavailable'); })).rejects.toThrow('RPC unavailable');

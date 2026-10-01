@@ -27,14 +27,24 @@ describe('aggregator candidate request', () => {
     expect(robinhoodHookData(hook, { [hook]: '0x' })).toBe('0x');
     expect(robinhoodHookData(pool, { [hook]: '0x123456' })).toBe('0x');
   });
-  it('keeps AI special hooks scoped to the correct pair in either direction and manager', () => {
+  it('uses four common-side defaults and only applies custom Hooks to their configured hot pair', () => {
     const ai = '0x2e8c31162b855a2ffa90f6f8634643ad6f111e18';
     const source = ROBINHOOD_AGGREGATOR_SOURCES.v4Sources[0];
     const selected = robinhoodV4TemplatesForPair(source, zero, ai);
+    expect(selected.filter((t) => t.hooks === zero)).toEqual(source.templates);
     expect(selected).toContainEqual({ fee: 8388608, tickSpacing: 200, hooks: '0x594e8e6281edf2d363a0293a50004cf868e7a080' });
     expect(robinhoodV4TemplatesForPair(source, ai, zero)).toEqual(selected);
     expect(robinhoodV4TemplatesForPair(source, zero, output)).toEqual(source.templates);
     expect(robinhoodV4TemplatesForPair({ ...source, manager: pool }, zero, ai)).toEqual(source.templates);
+    expect(robinhoodV4TemplatesForPair(source, input, ai)).toEqual([]);
+    expect(robinhoodV4TemplatesForPair(source, ai, output)).toEqual([]);
+    const usdg = '0x5fC5360D0400a0fd4f2AF552Add042D716F1D168';
+    expect(robinhoodV4TemplatesForPair(source, ai, usdg).filter((t) => t.hooks === zero)).toEqual(source.templates);
+    const nvda = '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec';
+    expect(robinhoodV4TemplatesForPair(source, ai, nvda)).toEqual([
+      { fee: 8388608, tickSpacing: 8, hooks: '0x4e3468951d49f2eea976ed0d6e75ffcb44a9a544' },
+    ]);
+    expect(robinhoodV4TemplatesForPair(source, zero, nvda)).toEqual(source.templates);
     expect(source.templates).toHaveLength(4);
   });
   it('keeps original endpoints while binding STANDARD buys and sells to its settlement-capable pool', () => {
@@ -51,7 +61,7 @@ describe('aggregator candidate request', () => {
     expect(robinhoodRequiredBoundaries(input, output)).toEqual({ first: undefined, last: undefined });
   });
 
-  it('keeps hot tokens visible but only uses base intermediates with four hops', () => {
+  it('keeps domain defaults at four hops with base intermediates without adding the hot list', () => {
     const request = createRobinhoodDiscoveryRequest(input, output);
     expect(ROBINHOOD_HOT_TOKENS).toHaveLength(44);
     expect(request.intermediates).toHaveLength(2);

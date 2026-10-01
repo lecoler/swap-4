@@ -9,6 +9,7 @@
 - 模块入口前的经典启动脚本须 ES5 可解析。不能把运行时能力检测当作语法解析保护。
 - 以实际能力判断支持，不用 UA 分支复制业务组件；UA 只用于本地诊断，不上传。
 - 这些是支持目标和实现策略，不是已完成每台旧设备实测的声明。
+- 聚合 Swap 池来源 Worker 同样按此基线构建；创建失败、启动握手超时或运行错误时，服务自动切到主线程同一引擎，不要求 UI 管理、不按 UA 分支。使用基础 `AbortController/signal.aborted`，不依赖新版 `AbortSignal.throwIfAborted/timeout/any`；说明见 [池来源 Worker](../trading/swap-aggregator/pool-sources.md)。
 
 ## 必须保留的公共行为
 

@@ -1,6 +1,6 @@
 import type { Address } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chain-addresses';
-import { createRouteEdges, enumerateCompleteRoutes, matchesBoundary, type RouteEdge } from '../../../../domains/swap-aggregator/route-enumeration';
+import { createRouteEdges, enumerateCompleteRoutes, matchesBoundary, matchesCurrencyPath, matchesCurrencyPrefix, type RouteEdge } from '../../../../domains/swap-aggregator/route-enumeration';
 import type { Candidates, Pool, PoolSnapshot, RouteSelector } from '../../../../domains/swap-aggregator/types';
 
 export const AMOUNT_ROUTE_POLICY = { routes: 8, baselineRoutes: 6, beamPerCurrency: 4, unknownPerCurrency: 2, expansions: 20_000 } as const;
@@ -49,7 +49,7 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
     // Keep the existing batch bound, while leaving room to challenge deepest-pool routes.
     // Enumerate baseline routes separately: a price model must not silently drop
     // a valid Hook/tick-crossing route while pruning its intermediate beam states.
-    const baselineRoutes = enumerateCompleteRoutes(request, { largestOnly: true, maximumRoutes: AMOUNT_ROUTE_POLICY.routes + 1 });
+    const baselineRoutes = enumerateCompleteRoutes(request, { largestOnly: true, maximumRoutes: AMOUNT_ROUTE_POLICY.routes + 1, candidates });
     const routeBudget = AMOUNT_ROUTE_POLICY.routes;
     const adjacent = new Map<string, RouteEdge[]>(), distance = new Map([[goal, 0]]);
     const from = (e: RouteEdge) => (eo ? e.leg.tokenOut : e.leg.tokenIn).toLowerCase();
@@ -96,6 +96,7 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
         const swaps = state.swaps + Number(swap);
         if (swaps > maximum || (distance.get(destination) ?? Infinity) > maximum - swaps) continue;
         if (swap && state.swaps === 0 && first.enabled && !matchesBoundary(edge, first)) continue;
+        if (!matchesCurrencyPrefix([...state.path.map(e => e.leg), edge.leg], candidates, eo)) continue;
         let amount = state.amount;
         if (swap && amount !== undefined) {
           const pool = edge.poolIndex === undefined ? undefined : candidates.pools[edge.poolIndex];
@@ -109,7 +110,8 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
         if (destination === goal) {
           const swapsInPath = next.path.filter((e) => !same(e.leg.adapter, ZERO_ADDRESS));
           const end = swapsInPath[swapsInPath.length - 1];
-          if (!last.enabled || end && matchesBoundary(end, last)) completed.push(next);
+          if ((!last.enabled || end && matchesBoundary(end, last)) && matchesCurrencyPath(
+            (eo ? [...next.path].reverse() : next.path).map(e => e.leg), candidates)) completed.push(next);
         } else {
           const key = `${destination}:${swaps}`;
           const group = groups.get(key) ?? []; group.push(next); groups.set(key, group);
@@ -132,6 +134,6 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
     for (const route of baselineRoutes.slice(0, AMOUNT_ROUTE_POLICY.baselineRoutes)) add(route);
     for (const route of ranked) add(route);
     for (const route of baselineRoutes) add(route);
-    return { routes, pruned };
+    return { routes, pruned: pruned || !!candidates.sourcePruned };
   };
 }

@@ -9,6 +9,7 @@ import { planStructure, stableHash } from '../../../../domains/swap-aggregator/c
 import type { TradeTaxEvidence } from '../../../../domains/trading/tax-evidence';
 import type { Token } from '../../../../domains/trading/types';
 import { createAggregatorModeQuoteSource } from './quote-source';
+import { checkAborted } from '../../../../../../shared/async/abort';
 
 const clients = new Map<string, TaxSimulatorClient>();
 const fundingCache = new Map<string, { at: number; plan?: ExecutionPlan }>();
@@ -63,7 +64,7 @@ async function prepareFunding(deployment: AggregatorDeployment, config: TaxSimul
  * It keeps that quote's directed route; actual-account EO cost remains a separate measurement.
  */
 export async function probeAggregatorPathTax(raw: RawAggregatorQuote, signal: AbortSignal): Promise<TradeTaxEvidence | undefined> {
-  signal.throwIfAborted();
+  checkAborted(signal);
   const config = getTaxSimulatorDeployment(raw.deployment);
   if (!config || raw.context.inputToken.chainId !== config.chainId || raw.context.outputToken.chainId !== config.chainId) return undefined;
   // Account/amount-specific compensation must not hide the sample's uncompensated deduction.
@@ -89,7 +90,7 @@ export async function probeAggregatorPathTax(raw: RawAggregatorQuote, signal: Ab
     })().finally(() => pathPending.delete(key));
     pathPending.set(key, task);
   }
-  const result = await task;signal.throwIfAborted();return result;
+  const result = await task;checkAborted(signal);return result;
 }
 
 /** Only invoked by the public, expanded tax-details lifecycle. Never waits on the main quote. */

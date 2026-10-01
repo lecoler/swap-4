@@ -13,6 +13,17 @@ function fixture() {
   return { read, client: { readDepthBatch: read } as unknown as AggregatorClient, reads: new Map<string, PoolRead>() };
 }
 describe('directory V4 prefilter batches', () => {
+  it('reads batches sequentially until all pools are processed', async () => {
+    const f = fixture();let running = 0, maximum = 0;
+    f.read.mockImplementation(async (_p, _s, ids) => {
+      running++;maximum = Math.max(maximum, running);await Promise.resolve();running--;
+      return [ids.map(() => 100n), ids.map(() => 1)];
+    });
+    await readDirectoryDepths(Array.from({ length: 3100 }, (_, i) => pool(i)), f.client, f.reads, () => {});
+    expect(maximum).toBe(1);
+    expect(f.read.mock.calls.map(([, , ids]) => ids.length)).toEqual([1000, 1000, 1000, 100]);
+    expect(f.reads.size).toBe(3100);
+  });
   it('bounds calls to 1000, deduplicates exact identities, isolates managers, and reuses the request map', async () => {
     const f = fixture(), pools = Array.from({ length: 1001 }, (_, i) => pool(i));
     pools.push(pools[0], pool(0, addr(92)));
@@ -29,6 +40,6 @@ describe('directory V4 prefilter batches', () => {
     expect(f.reads.size).toBe(0);
     f.read.mockClear(); f.read.mockRejectedValue(Error('RPC unavailable'));
     await expect(readDirectoryDepths(Array.from({ length: 3000 }, (_, i) => pool(i)), f.client, f.reads, () => {})).rejects.toThrow('RPC unavailable');
-    expect(f.read).toHaveBeenCalledTimes(2);
+    expect(f.read).toHaveBeenCalledTimes(1);
   });
 });

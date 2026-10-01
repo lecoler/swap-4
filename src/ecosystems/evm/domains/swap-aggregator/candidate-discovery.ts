@@ -9,13 +9,13 @@ export type DepthBatch = readonly [readonly bigint[], readonly number[], (readon
 export type DepthBatchReader = (protocol: Pool['protocol'], source: Address, ids: readonly Hex[]) => Promise<DepthBatch>;
 export interface DepthReadJob { protocol: Pool['protocol']; source: Address; ids: readonly Hex[] }
 export type CombinedDepthReader = (jobs: readonly DepthReadJob[]) => Promise<readonly DepthBatch[]>;
-export interface PoolRead { pool: Pool; depth: bigint; state: number; snapshot?: PoolSnapshot }
+export interface PoolRead { pool: Pool; depth: bigint; state: number; snapshot?: PoolSnapshot; readAt?: number }
 export const validDepthBatch = (result: DepthBatch, count: number) => result[0].length === count && result[1].length === count
   && result[1].every((s) => Number.isInteger(s) && s >= 0 && s <= 3)
   && (!result[2] || result[2].length === count && result[2].every((s, i) => s.depth === result[0][i] && s.state === result[1][i]));
 export type V4TemplatesForPair = (source: DiscoveryRequest['v4Sources'][number], currency0: Address, currency1: Address)
   => DiscoveryRequest['v4Sources'][number]['templates'];
-export const CANDIDATE_BATCH_POLICY = { addressBatchSize: 128, v4BatchSize: 1024, concurrency: 4 } as const;
+export const CANDIDATE_BATCH_POLICY = { addressBatchSize: 512, v4BatchSize: 1024 } as const;
 export const COMPACT_DEPTH_POLICY = { currencies: 6, addresses: 128, v4: 1024, groups: 8, gas: 30_000_000n } as const;
 export interface DiscoveryOptions {
   first?: Boundary;
@@ -23,16 +23,25 @@ export interface DiscoveryOptions {
   current?: () => boolean;
   addressBatchSize?: number;
   v4BatchSize?: number;
-  concurrency?: number;
   initCodeHashes?: Readonly<Record<string, Hex>>;
   readTogether?: CombinedDepthReader;
   /** When supplied, use these exact V4 pools instead of enumerating any V4 templates. */
   knownV4Pools?: readonly Pool[];
+  /** Verified exact V2/V3 identities; independent of the template probe scope. */
+  knownAddressPools?: readonly Pool[];
   /** Resolve only reached frontier currencies; the mode owns its directory/cache. */
   resolveV4Pools?: (frontier: readonly Address[], pairs: readonly (readonly [Address, Address])[]) => Promise<readonly Pool[]>;
   /** Add generic/pair-scoped templates alongside exact directory pools. */
   v4TemplatesForPair?: V4TemplatesForPair;
-  /** Owned by one quote request only; shared by prefilter and discovery phases. */
+  /** Optional V2/V3 probe scope; known exact pools and explicit fixed legs remain independent. */
+  v2V3Currencies?: readonly Address[];
+  /** Optional pair restriction inside the V2/V3 currency scope. */
+  v2V3PairAllowed?: (currency0: Address, currency1: Address) => boolean;
+  /** Mode-owned pair scope; evaluated after directory resolution and before hashing. */
+  pairAllowed?: (currency0: Address, currency1: Address) => boolean;
+  /** Enumerate the same scope without constructing a full frontier cross product. */
+  pairCurrencies?: (currency: Address) => readonly Address[];
+  /** Caller-owned session cache; the caller must evict stale mutable pool state. */
   poolReads?: Map<string, PoolRead>;
 }
 const lower = (a: Address) => a.toLowerCase() as Address;
@@ -40,7 +49,7 @@ const ZERO: Address = ZERO_ADDRESS;
 const failureData = toHex('Pool depth read failed');
 const pairKey = (a: Address, b: Address) => orderedTokens(a, b).join(':');
 
-/** Complete layered discovery; only bounded depth reads run on chain. No GoPlus dependency. */
+/** Layered discovery within the mode's pair scope; only bounded depth reads run on chain. */
 export async function discoverCandidatePools(request: DiscoveryRequest, read: DepthBatchReader, options: DiscoveryOptions = {}): Promise<Candidates> {
   const active = () => { if (options.current && !options.current()) throw new DOMException('Superseded candidate discovery', 'AbortError'); };
   active();
@@ -58,6 +67,20 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
   }
   const coins = [...new Set([input, output, ...request.intermediates.map(lower), ...(weth !== ZERO ? [ZERO, weth] : []),
     ...[first, last].filter((b) => b.enabled).flatMap((b) => [lower(b.tokenIn), lower(b.tokenOut)])])];
+  const coinOrder = new Map(coins.map((coin, index) => [coin, index]));
+  const pairTargets = new Map<Address, Address[]>();
+  const targets = (a: Address) => {
+    // A resolver can discover new cross-pairs in this very layer. It must see
+    // the original frontier; pairAllowed runs after it updates the evidence.
+    if (!options.pairCurrencies || options.resolveV4Pools) return coins;
+    let values = pairTargets.get(a);
+    if (!values) {
+      values = [...new Set(options.pairCurrencies(a).map(lower))].filter((b) => coinOrder.has(b))
+        .sort((x, y) => coinOrder.get(x)! - coinOrder.get(y)!);
+      pairTargets.set(a, values);
+    }
+    return values;
+  };
   const fixed = [first, last].filter((b) => b.enabled && !b.internalMarket).map((b) => b.pool);
   const v4ByPair = new Map<string, Map<string, Pool>>();
   const addV4 = (pools: readonly Pool[]) => {
@@ -68,6 +91,12 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     }
   };
   addV4(options.knownV4Pools ?? []);
+  const addressByPair = new Map<string, Pool[]>();
+  for (const pool of options.knownAddressPools ?? []) {
+    if (pool.protocol !== 0 && pool.protocol !== 1) throw new Error('AGGREGATOR_INVALID_ADDRESS_POOL');
+    const id = pairKey(pool.key.currency0, pool.key.currency1), list = addressByPair.get(id) ?? [];
+    list.push(pool);addressByPair.set(id, list);
+  }
   // Request-local only: reuse computed hashes without persisting mutable depth.
   const identifiers = new WeakMap<Pool, string>();
   const identity = (pool: Pool) => { let id = identifiers.get(pool); if (!id) { id = candidatePoolKey(pool); identifiers.set(pool, id); } return id; };
@@ -78,13 +107,14 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
   const connectedPairs = new Set<string>(), probedPairs = new Set<string>();
   let liquidityFiltered = false;
   const hashes: Readonly<Record<string, Hex>> = options.initCodeHashes ?? ROBINHOOD_POOL_INIT_CODE_HASHES;
+  const v2V3Currencies = options.v2V3Currencies && new Set(options.v2V3Currencies.map(lower));
   const limit = { addresses: options.addressBatchSize ?? CANDIDATE_BATCH_POLICY.addressBatchSize,
-    v4: options.v4BatchSize ?? CANDIDATE_BATCH_POLICY.v4BatchSize, concurrency: options.concurrency ?? CANDIDATE_BATCH_POLICY.concurrency };
+    v4: options.v4BatchSize ?? CANDIDATE_BATCH_POLICY.v4BatchSize };
   if (Object.values(limit).some((n) => !Number.isSafeInteger(n) || n < 1)) throw new Error('AGGREGATOR_INVALID_BATCH');
   const noteFailure = (pool: Pool, reason = failureData) => failures.push({ source: pool.source, token0: pool.key.currency0,
     token1: pool.key.currency1, parameters: '0x' as Hex, reason });
-  const accept = (pool: Pool, depth: bigint, state: number, snapshot?: PoolSnapshot) => {
-    options.poolReads?.set(identity(pool), { pool, depth, state, snapshot });
+  const accept = (pool: Pool, depth: bigint, state: number, snapshot?: PoolSnapshot, readAt?: number) => {
+    options.poolReads?.set(identity(pool), { pool, depth, state, snapshot, readAt });
     queriedIds.add(identity(pool));
     if (state === 3) noteFailure(pool);
     if (state === 0) return;
@@ -117,38 +147,35 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
   async function readPools(pools: Pool[], together = false) {
     for (const pool of pools) if (!queriedIds.has(identity(pool))) {
       const cached = options.poolReads?.get(identity(pool));
-      if (cached) accept(pool, cached.depth, cached.state, cached.snapshot);
+      if (cached) accept(pool, cached.depth, cached.state, cached.snapshot, cached.readAt);
     }
     const jobs = jobsFor(pools);
     if (!jobs.length) return;
     let results: readonly DepthBatch[] = new Array(jobs.length);
+    const started = Date.now();
     if (together && options.readTogether) {
       active(); results = await options.readTogether(jobs.map(readJob)); active();
       if (results.length !== jobs.length || results.some((result, i) => !validDepthBatch(result, jobs[i].length))) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
     } else {
-      const collected: DepthBatch[] = new Array(jobs.length); let cursor = 0; let failed = false;
-      async function worker() {
-        while (!failed && cursor < jobs.length) {
-          active(); const index = cursor++, job = jobs[index];
-          try {
-            const spec = readJob(job);
-            const result = await read(spec.protocol, spec.source, spec.ids);
-            active();
-            if (!validDepthBatch(result, job.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
-            collected[index] = result;
-          } catch (error) { failed = true; throw error; }
-        }
+      const collected: DepthBatch[] = [];
+      for (const job of jobs) {
+        active();
+        const spec = readJob(job);
+        const result = await read(spec.protocol, spec.source, spec.ids);
+        active();
+        if (!validDepthBatch(result, job.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
+        collected.push(result);
       }
-      await Promise.all(Array.from({ length: Math.min(limit.concurrency, jobs.length) }, worker));
       results = collected;
     }
     active();
-    jobs.forEach((job, i) => job.forEach((pool, j) => accept(pool, results[i][0][j], results[i][1][j], results[i][2]?.[j])));
+    jobs.forEach((job, i) => job.forEach((pool, j) => accept(pool, results[i][0][j], results[i][1][j], results[i][2]?.[j], started)));
   }
   function generate(a: Address, b: Address): Pool[] {
     const [currency0, currency1] = orderedTokens(a, b), pools: Pool[] = [];
     const key: Pool['key'] = { currency0, currency1, fee: 0, tickSpacing: 0, hooks: ZERO };
-    if (currency0 !== ZERO) {
+    if (currency0 !== ZERO && (!v2V3Currencies || v2V3Currencies.has(currency0) && v2V3Currencies.has(currency1))
+      && (!options.v2V3PairAllowed || options.v2V3PairAllowed(currency0, currency1))) {
       request.v2Sources.forEach((s, i) => {
         const hash = hashes[lower(s.factory)]; if (!hash) throw new Error('AGGREGATOR_POOL_INIT_HASH_REQUIRED');
         pools.push({ protocol: 0, source: s.factory, reader: ZERO, pool: computeV2PoolAddress(s.factory, a, b, hash), key, sourceIndex: BigInt(i) });
@@ -159,7 +186,7 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
           pool: computeV3PoolAddress(s.factory, a, b, fee, hash), key: { ...key, fee }, sourceIndex: BigInt(i) });
       });
     }
-    pools.push(...v4ByPair.get(pairKey(a, b))?.values() ?? []);
+    pools.push(...addressByPair.get(pairKey(a, b)) ?? [], ...v4ByPair.get(pairKey(a, b))?.values() ?? []);
     if ((options.knownV4Pools !== undefined || options.resolveV4Pools) && !options.v4TemplatesForPair) return pools;
     request.v4Sources.forEach((s, i) => {
       for (const t of options.v4TemplatesForPair?.(s, currency0, currency1) ?? s.templates) {
@@ -179,6 +206,7 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     const pools: Pool[] = []; let generated = 0;
     for (const [a, b] of pairs) {
       const id = pairKey(a, b); if (probedPairs.has(id)) continue;
+      if (options.pairAllowed && !options.pairAllowed(a, b)) continue;
       probedPairs.add(id); pools.push(...generate(a, b));
       // Avoid one long CPU task while hashing a large layer on the browser thread.
       if (++generated % 16 === 0) { await new Promise((resolve) => setTimeout(resolve, 0)); active(); }
@@ -194,15 +222,15 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
   if (last.enabled) { blocked.add(lower(last.tokenOut)); blocked.add(output); }
   const invalidBoundary = blocked.has(start) || blocked.has(goal) || first.enabled && last.enabled && lower(first.tokenIn) === lower(last.tokenOut);
   const remaining = Math.min(maxHops - consumed, coins.length - 1);
-  // With the current ETH/USDG scope, structurally possible pairs fit one bounded read.
-  // Prefetch their states together, then reuse the same layered/route filtering.
-  // Larger configurations keep the existing bounded, demand-driven discovery.
-  if (options.readTogether && coins.length <= COMPACT_DEPTH_POLICY.currencies && input !== output) {
+  // Small graphs and preselected sparse graphs can fit one bounded read even
+  // with more currencies. The actual pool/group budget below stays unchanged;
+  // unscoped large graphs and oversized jobs keep layered discovery.
+  if (options.readTogether && (coins.length <= COMPACT_DEPTH_POLICY.currencies || options.pairCurrencies && !options.resolveV4Pools) && input !== output) {
     const pairs: [Address, Address][] = [];
     const distanceFloor = (a: Address, b: Address) => compatible(a, b) ? 0 : 1;
     if (!sameFixed && !invalidBoundary && start !== goal && remaining > 0) {
-      for (let i = 0; i < coins.length; i++) for (let j = i + 1; j < coins.length; j++) {
-        const a = coins[i], b = coins[j];
+      for (const a of coins) for (const b of targets(a)) {
+        if (coinOrder.get(a)! >= coinOrder.get(b)!) continue;
         if (!blocked.has(a) && !blocked.has(b) && Math.min(distanceFloor(start, a) + 1 + distanceFloor(b, goal),
           distanceFloor(start, b) + 1 + distanceFloor(a, goal)) <= remaining) pairs.push([a, b]);
       }
@@ -211,13 +239,14 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
       addV4(await options.resolveV4Pools([...new Set(pairs.flat())], pairs)); active();
     }
     const failureStart = failures.length;
-    const prefetched = [...fixed, ...pairs.flatMap(([a, b]) => generate(a, b))];
+    const allowedPairs = options.pairAllowed ? pairs.filter(([a, b]) => options.pairAllowed!(a, b)) : pairs;
+    const prefetched = [...fixed, ...allowedPairs.flatMap(([a, b]) => generate(a, b))];
     const jobs = jobsFor(prefetched);
     const addresses = jobs.filter((job) => job[0].protocol !== 2).reduce((n, job) => n + job.length, 0);
     const v4 = jobs.filter((job) => job[0].protocol === 2).reduce((n, job) => n + job.length, 0);
     if (addresses <= COMPACT_DEPTH_POLICY.addresses && v4 <= COMPACT_DEPTH_POLICY.v4 && jobs.length <= COMPACT_DEPTH_POLICY.groups) {
       await readPools(prefetched, true);
-      pairs.forEach(([a, b]) => probedPairs.add(pairKey(a, b)));
+      allowedPairs.forEach(([a, b]) => probedPairs.add(pairKey(a, b)));
     } else failures.splice(failureStart); // The layered fallback records invalid templates only for pairs it probes.
   }
   await readPools(fixed);
@@ -235,24 +264,28 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     reach(left, start, 1); reach(right, goal, 1);
     for (let level = 1; level <= Math.floor(remaining / 2); level++) {
       const layer = [left, right].map((dist) => [...dist].filter(([, d]) => d === level).map(([a]) => a));
-      const pairs: [Address, Address][] = layer.flatMap((frontier) => frontier.flatMap((a) => coins.filter((b) => a !== b && !blocked.has(b)).map((b) => [a, b] as [Address, Address])));
+      const pairs: [Address, Address][] = layer.flatMap((frontier) => frontier.flatMap((a) => targets(a).filter((b) => a !== b && !blocked.has(b)).map((b) => [a, b] as [Address, Address])));
       await probe(pairs);
       [left, right].forEach((dist, side) => {
  for (const a of layer[side]) for (const b of coins)
         if (a !== b && !blocked.has(b) && connectedPairs.has(pairKey(a, b))) reach(dist, b, level + 1);
 });
     }
-    if (remaining % 2) await probe([...left.keys()].flatMap((a) => [...right.keys()].filter((b) => a !== b && !blocked.has(b)).map((b) => [a, b] as [Address, Address])));
+    if (remaining % 2) await probe([...left.keys()].flatMap((a) => targets(a).filter((b) => right.has(b) && a !== b && !blocked.has(b)).map((b) => [a, b] as [Address, Address])));
   }
   // Graph work occurs only after merging all batches in a layer. A route may use
   // pools from different batches, protocols and sources.
   const included = new Set<string>(); let hasRoute = false;
-  const adjacency = new Map(coins.map((a) => [a, coins.filter((b) => a !== b && !blocked.has(b)).flatMap((b) => {
-    const edges: { to: Address; cost: number; id?: string }[] = [];
-    if (connectedPairs.has(pairKey(a, b))) edges.push({ to: b, cost: 1, id: pairKey(a, b) });
-    if (weth !== ZERO && ((a === ZERO && b === weth) || (a === weth && b === ZERO))) edges.push({ to: b, cost: 0 });
-    return edges;
-  })]));
+  const adjacency = new Map(coins.map((a) => [a, [] as { to: Address; cost: number; id?: string }[]]));
+  const connect = (a: Address, b: Address, cost: number, id?: string) => {
+    if (coinOrder.has(b) && !blocked.has(b)) adjacency.get(a)?.push({ to: b, cost, ...(id ? { id } : {}) });
+  };
+  for (const id of connectedPairs) {
+    const [a, b] = id.split(':') as [Address, Address];
+    connect(a, b, 1, id); connect(b, a, 1, id);
+  }
+  if (weth !== ZERO) { connect(ZERO, weth, 0); connect(weth, ZERO, 0); }
+  for (const edges of adjacency.values()) edges.sort((a, b) => coinOrder.get(a.to)! - coinOrder.get(b.to)!);
   // Minimum remaining swap count is a safe lower bound, including free wraps.
   const distance = new Map<Address, number>([[goal, 0]]);
   for (let round = 0; round < coins.length; round++) {

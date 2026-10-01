@@ -1,4 +1,5 @@
 import { parseUnits, type Address } from 'viem';
+import { checkAborted } from '../../../../shared/async/abort';
 import { aggregatorRoutePresentation } from './route-details';
 import { getQuoteCacheSoftTtlMs, getQuoteCacheTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../config/quote-lifetime';
 import { QuoteUnsupportedError, toPreviewQuoteSide, type QuoteRequestContext, type QuoteRequestOptions, type QuoteResult, type QuoteSource } from '../quotes/quote-source';
@@ -12,6 +13,7 @@ import { robinhoodRequiredBoundaries } from './config/robinhood/required-pools';
 import { applyTransferObservations } from './transfer-observations';
 import { beginPricePoolDiscovery, capturePricePoolHints, pricePoolScope, restorePricePoolHints } from './price-pools';
 import { getMarketConfig } from './market-config';
+import { waitForQuoteStage } from './quote-stage-wait';
 import { beginAggregatorRouteRequest, getAggregatorRoute, saveAggregatorRoute, type AggregatorRouteRecord } from './route-cache';
 import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type AggregatorDeployment, type RawAggregatorQuote, type RouteQuote, type SwapRequest, type DiscoveryRequest, type Boundary } from './types';
 
@@ -48,9 +50,13 @@ export class AggregatorQuoteSource implements QuoteSource {
     client?: (deployment: AggregatorDeployment) => AggregatorClient;
     selectCandidates?: (candidates: Candidates, perPair?: 1 | 3) => CandidateSelection;
     discoveryRevision?: string | (() => string);
-    discover?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary } }) => Promise<Candidates>;
+    candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal;
+      fullOnly?: boolean;
+      boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[];
+      quoteContext: { side: 'EI' | 'EO'; amount: string; inputDecimals: number; outputDecimals: number } }) => AsyncIterable<Candidates>;
+    discover?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[] }) => Promise<Candidates>;
     expandCandidates?: (request: DiscoveryRequest, client: AggregatorClient, candidates: Candidates,
-      options: { current: () => boolean; signal?: AbortSignal }) => Promise<Candidates | undefined>;
+      options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[] }) => Promise<Candidates | undefined>;
     prepare?: (context: QuoteRequestContext, options: QuoteRequestOptions) => Promise<QuotePreparation>;
   } = {}) {}
 
@@ -61,14 +67,14 @@ export class AggregatorQuoteSource implements QuoteSource {
     const finishDiscovery = beginPricePoolDiscovery(pricePoolScope(deployment), [context.inputToken.address, context.outputToken.address]);
     try {
       const revision = this.dependencies.discoveryRevision;
-      options.signal?.throwIfAborted();
+      checkAborted(options.signal);
       const prepare = await this.dependencies.prepare?.(context, options) ?? {
         account: context.account,
         context: { recipient: context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 },
       };
       // A cancelled preparation must not supersede a newer request for the same pair.
-      options.signal?.throwIfAborted();
-      const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision() : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}`;
+      checkAborted(options.signal);
+      const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision() : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}${prepare.discoveryTokens?.length ? `:${stableHash(prepare.discoveryTokens)}` : ''}`;
       const generation = beginAggregatorRouteRequest(identity);
       const current = () => generation.current() && !options.signal?.aborted;
       const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
@@ -149,6 +155,14 @@ export class AggregatorQuoteSource implements QuoteSource {
       const diagnostic = (found: { evaluationComplete: boolean; prunedByK: boolean; liquidityFiltered: boolean; depthFiltered: boolean }) => ({
         evaluationComplete: found.evaluationComplete, prunedByK: found.prunedByK, liquidityFiltered: found.liquidityFiltered, depthFiltered: found.depthFiltered,
       });
+      const settle = async (): Promise<QuoteResult> => {
+        if (refreshed && Date.now() >= bestQuotedAt && Date.now() - bestQuotedAt < getQuoteCacheTtlMs(context.chainId)) return refreshed;
+        // A slow/failed full stage cannot renew the timestamp of an expired light quote.
+        refreshed = undefined;
+        if (!best || !diagnostics) throw new Error('AGGREGATOR_EMPTY_QUOTE');
+        const currentQuote = await client.requote(best.plan, amount, eo, prepare);active();
+        accept(currentQuote, diagnostics, Date.now());return refreshed!;
+      };
       if (cached) {
         try {
           const q = await client.requote(cached.plan, amount, eo, prepare);
@@ -170,10 +184,6 @@ export class AggregatorQuoteSource implements QuoteSource {
         this.pathRefreshes.set(identity, { amount: amount.toString(), at: Date.now() });
         if (this.pathRefreshes.size > 48) this.pathRefreshes.delete(this.pathRefreshes.keys().next().value!);
         const request = createRobinhoodDiscoveryRequest(context.inputToken.address, context.outputToken.address);
-        const candidates = await (this.dependencies.discover
-          ? this.dependencies.discover(request, client, { current, signal: options.signal, boundaries: prepare.boundaries }) : client.discover(request, { current, ...prepare.boundaries }));
-        finishDiscovery();
-        active();
         if (!this.dependencies.selectCandidates) throw new Error('AGGREGATOR_SELECTION_REQUIRED');
         const select = this.dependencies.selectCandidates;
         // Refreshes use the same candidate budget as the initial quote, not an expanded top-three search.
@@ -200,18 +210,49 @@ export class AggregatorQuoteSource implements QuoteSource {
           // Only a completed NO_ROUTE / ALL_QUOTES_FAILED result can justify expansion.
           return found.evaluationComplete && (found.status === 1 || found.status === 2);
         };
-        const mayExpand = await search(candidates);
-        if (!best && mayExpand && !prepare.boundaries && this.dependencies.expandCandidates) {
-          const expanded = await this.dependencies.expandCandidates(request, client, candidates, { current, signal: options.signal });
-          active();
-          if (expanded) await search(expanded);
+        const discoveryOptions = { current, signal: options.signal, boundaries: prepare.boundaries, discoveryTokens: prepare.discoveryTokens };
+        if (this.dependencies.candidateStages) {
+          let previous: string | undefined;
+          let stageFailure: unknown;
+          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions,
+            fullOnly: !!refreshed,
+            quoteContext: { side: eo ? 'EO' : 'EI', amount: amount.toString(), inputDecimals: context.inputToken.decimals, outputDecimals: context.outputToken.decimals } });
+          const iterator = stages[Symbol.asyncIterator]();
+          try {
+            for (;;) {
+              const next = await waitForQuoteStage(iterator.next(), { signal: options.signal, active,
+                refreshIn: () => best ? Math.max(getSwapRefreshIntervalMs(context.chainId, 'quote'),
+                  getQuoteCacheTtlMs(context.chainId) - getQuoteCacheSoftTtlMs(context.chainId)) - (Date.now() - bestQuotedAt) : undefined,
+                refresh: async () => {
+                  const quote = await client.requote(best!.plan, amount, eo, prepare);active();
+                  best = quote;bestQuotedAt = Date.now();refreshed = makeResult(quote, diagnostics!, false, bestQuotedAt);
+                  options.onProgress?.({ ...refreshed, provisional: true });
+                },
+              });
+              if (next.done) break;
+              const candidates = next.value;active();finishDiscovery();
+              const fingerprint = stableHash([candidates.pools, candidates.currencyPaths, candidates.first, candidates.last]);
+              if (previous === fingerprint && best && Date.now() - bestQuotedAt < getQuoteCacheSoftTtlMs(context.chainId)) continue;
+              previous = fingerprint;
+              try { await search(candidates); } catch (error) { active();stageFailure = error; /* Full may still supply another usable route. */ }
+            }
+          } finally { await iterator.return?.(); }
+          if (!best && stageFailure) throw stageFailure;
+        } else {
+          const candidates = await (this.dependencies.discover ? this.dependencies.discover(request, client, discoveryOptions) : client.discover(request, { current, ...prepare.boundaries }));
+          finishDiscovery();active();
+          const mayExpand = await search(candidates);
+          if (!best && mayExpand && this.dependencies.expandCandidates) {
+            const expanded = await this.dependencies.expandCandidates(request, client, candidates, discoveryOptions);
+            active();if (expanded) await search(expanded);
+          }
         }
         active();
-        if (refreshed) return refreshed;
+        if (refreshed) return await settle();
         throw new Error('AGGREGATOR_SEARCH_INCOMPLETE_OR_NO_ROUTE');
       } catch (error) {
         active();
-        if (refreshed) return refreshed;
+        if (refreshed) return await settle();
         throw Object.assign(new Error('NO_ROUTE'), { cause: error });
       }
     } finally { finishDiscovery(); }

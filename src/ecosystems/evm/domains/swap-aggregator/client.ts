@@ -32,6 +32,8 @@ export interface QuotePreparation {
   transferContext?: (pool: Pool, reverse: boolean) => Hex;
   revision?: string;
   boundaries?: { first?: Boundary;last?: Boundary };
+  /** Verified market quote currencies to retain and discover before searching routes. */
+  discoveryTokens?: readonly Address[];
   presentation?: Pick<TradePresentation, 'market' | 'recipientPolicy' | 'probeTransferTax'> & { revision?: string };
   pathTaxProbe?: (raw: RawAggregatorQuote) => TradePresentation['pathTaxProbe'];
   legContext?: (leg:QuoteLeg) => Hex;
@@ -161,7 +163,7 @@ export class AggregatorClient {
     const identity = stableHash([this.deployment.revision, request, exactOutput, prepare.account]);
     if (this.enumerated?.identity !== identity) this.enumerated = { identity,
       ...(this.selectRoutes && selection.candidates.snapshots ? this.selectRoutes(request, selection.candidates, exactOutput)
-        : { routes: enumerateCompleteRoutes(request) }) };
+        : { routes: enumerateCompleteRoutes(request, { candidates: selection.candidates }), pruned: selection.candidates.sourcePruned }) };
     const routes = prepare.legContext ? this.enumerated.routes.map((route) => route.map((leg) => ({ ...leg, context: prepare.legContext!(leg) }))) : this.enumerated.routes;
     let start = 0n, feeHash = ZERO_HASH;
     if (cursor !== '0x') {

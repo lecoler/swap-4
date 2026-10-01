@@ -1,0 +1,77 @@
+import type { Address } from 'viem';
+import { ZERO_ADDRESS } from '../../../../config/chain-addresses';
+import { getQuoteCacheSoftTtlMs } from '../../../../config/quote-lifetime';
+import type { AggregatorClient } from '../../../../domains/swap-aggregator/client';
+import type { PoolRead } from '../../../../domains/swap-aggregator/candidate-discovery';
+import type { Boundary, Candidates, DiscoveryRequest, Pool } from '../../../../domains/swap-aggregator/types';
+import type { DirectoryDiscoveryConfig } from './directory-discovery';
+import { createPoolIdentityReader, type PoolHint } from './pool-identity';
+import { mergePools, pair, unique } from './pool-sources/identity';
+import { selectSourceGraph, selectSourcePools } from './pool-sources/selection';
+import type { PoolSourceEvent, PoolSourceRequest, SourcePool, SourceProfile } from './pool-sources/types';
+import { checkAborted } from './pool-sources/compat';
+
+export interface SourceDiscoveryOptions { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[] }
+export function makeSourceRequest(request: DiscoveryRequest, chainId: number, options: SourceDiscoveryOptions): PoolSourceRequest {
+  const first = options.boundaries?.first, last = options.boundaries?.last;
+  return { chainId, tokenIn: request.tokenIn.toLowerCase() as Address, tokenOut: request.tokenOut.toLowerCase() as Address,
+    marketContext: { input: (first?.enabled ? first.tokenOut : request.tokenIn).toLowerCase() as Address,
+      output: (last?.enabled ? last.tokenIn : request.tokenOut).toLowerCase() as Address,
+      fixedHops: Number(!!first?.enabled) + Number(!!last?.enabled),
+      blocked: unique([...(first?.enabled ? [first.tokenIn] : []), ...(last?.enabled ? [last.tokenOut] : [])]),
+      fundraising: unique([...(options.discoveryTokens ?? []), ...(first?.enabled ? [first.tokenOut] : []), ...(last?.enabled ? [last.tokenIn] : [])]) } };
+}
+/** One serialized candidate session per pair. HTTP stages never start parallel depth pipelines. */
+export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'directory'>) {
+  const identities = createPoolIdentityReader(policy.poolInitCodeHashes);
+  const sessions = new Map<string, { reads: Map<string, PoolRead>; queue: Promise<unknown> }>();
+  return (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions, profile: SourceProfile,
+    sourceRequest: PoolSourceRequest, event: PoolSourceEvent): Promise<Candidates> => {
+    const key = JSON.stringify([client.deployment, request, options.boundaries, profile.revision], (_, v) => typeof v === 'bigint' ? v.toString() : v);
+    let session = sessions.get(key);if (!session) { session = { reads: new Map(), queue: Promise.resolve() };sessions.set(key, session); }
+    const s = session;
+    const run = async () => {
+      const active = () => { checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError'); };
+      active();
+      let metadata = mergePools([event.pools, event.unresolved]);
+      const targets = unique([sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
+        ...metadata.flatMap(p => p.queriedTokens)]);
+      const chosen = mergePools(targets.map(token => selectSourcePools(metadata.filter(p => p.id.length === 42 &&
+        (p.queriedTokens.includes(token) || p.token0 === token || p.token1 === token)), 8)));
+      const hints: PoolHint[] = chosen.flatMap(p => (p.protocol === 0 || p.protocol === 1 ? [p.protocol] as const : p.protocol === undefined ? [0, 1] as const : []).map(protocol =>
+        ({ protocol, address: p.id as Address, token0: p.token0, token1: p.token1, fee: p.fee,
+          tokens: new Set(p.queriedTokens.length ? p.queriedTokens : unique([p.token0!, p.token1!].filter(Boolean))) })));
+      const verified = await identities(request, client, hints, options.current);active();
+      const byAddress = new Map(verified.map(p => [p.pool, p]));
+      metadata = metadata.flatMap(p => {
+        if (p.protocol === 2) return p.key && p.manager && request.v4Sources.some(s => s.manager.toLowerCase() === p.manager) ? [p] : [];
+        const v = byAddress.get(p.id as Address);return v ? [{ ...p, protocol: v.protocol as 0 | 1, token0: v.key.currency0, token1: v.key.currency1,
+          fee: v.protocol === 0 ? p.fee : v.key.fee }] : [];
+      });
+      const graph = selectSourceGraph(sourceRequest, profile, metadata);
+      const normal = (a: Address) => (a.toLowerCase() === ZERO_ADDRESS ? profile.wrappedNative : a).toLowerCase() as Address;
+      const allowed = (a: Address, b: Address) => graph.allowed.has(pair(normal(a), normal(b)));
+      const known: Pool[] = graph.pools.map(p => {
+        if (p.protocol !== 2) return byAddress.get(p.id as Address)!;
+        const i = request.v4Sources.findIndex(s => s.manager.toLowerCase() === p.manager);
+        return { protocol: 2, source: p.manager!, reader: request.v4Sources[i].stateView, sourceIndex: BigInt(i), pool: ZERO_ADDRESS, key: p.key! };
+      });
+      const now = Date.now(), ttl = getQuoteCacheSoftTtlMs(client.deployment.chainId);
+      for (const [id, read] of s.reads) if (read.readAt === undefined || now < read.readAt || now - read.readAt >= ttl) s.reads.delete(id);
+      const currencies = unique([...graph.paths.flat(), ...graph.pools.flatMap(p => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
+      const knownPairs = new Set(known.filter(p => p.protocol === 2).map(p => `${p.source.toLowerCase()}:${pair(p.key.currency0, p.key.currency1)}`));
+      for (const covered of event.directoryPairs ?? []) for (const source of request.v4Sources)
+        if (profile.managers.includes(source.manager.toLowerCase() as Address)) knownPairs.add(`${source.manager.toLowerCase()}:${covered}`);
+      const candidates = await client.discover({ ...request, intermediates: currencies }, { ...options.boundaries, current: () => { active();return true; },
+        initCodeHashes: policy.poolInitCodeHashes, knownAddressPools: known.filter(p => p.protocol !== 2), knownV4Pools: known.filter(p => p.protocol === 2),
+        poolReads: s.reads, pairAllowed: allowed, pairCurrencies: a => currencies.filter(b => allowed(a, b)),
+        v2V3PairAllowed: allowed, v4TemplatesForPair: (source, a, b) => !allowed(a, b) || knownPairs.has(`${source.manager.toLowerCase()}:${pair(a, b)}`) ? [] : policy.v4TemplatesForPair(source, a, b),
+      });active();
+      return { ...candidates, currencyPaths: graph.paths, sourcePruned: graph.pruned || chosen.length < event.unresolved.length,
+        discoveryComplete: candidates.discoveryComplete && event.coverage !== 'partial' };
+    };
+    const pending = s.queue.catch(() => undefined).then(run);s.queue = pending;
+    while (sessions.size > 24) sessions.delete(sessions.keys().next().value!);
+    return pending;
+  };
+}

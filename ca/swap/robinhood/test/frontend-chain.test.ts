@@ -1,5 +1,4 @@
 import fs from 'node:fs/promises';
-import { createHash } from 'node:crypto';
 import { beforeAll, expect, test } from 'vitest';
 import { decodeFunctionData, decodeFunctionResult, encodeAbiParameters, formatUnits, parseAbi, parseAbiParameters, toHex, type Address, type Hex } from 'viem';
 import { chainFixture, json } from '../scripts/validate-chain.mjs';
@@ -9,9 +8,9 @@ import { benchmarkProtocolHot } from './protocol-hot-benchmark';
 import { USER, ZERO } from './vm.mjs';
 import { rpc } from '../../../../scripts/lib/robinhood-v4-validation.mjs';
 import { AggregatorClient, type AggregatorRpc } from '../../../../src/ecosystems/evm/domains/swap-aggregator/client';
-import { selectAggregatorCandidates, selectAmountAwareCandidates } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/candidate-selection';
+import { selectAmountAwareCandidates } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/candidate-selection';
 import { createAmountRouteSelector } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/amount-route-selection';
-import { ROBINHOOD_V2_FEE_PIPS } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
+import { ROBINHOOD_V2_FEE_PIPS, ROBINHOOD_AGGREGATOR_SOURCES, ROBINHOOD_POOL_INIT_CODE_HASHES } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
 import { POOL_SNAPSHOTS_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolSnapshots';
 import { AggregatorQuoteSource } from '../../../../src/ecosystems/evm/domains/swap-aggregator/quote-source';
 import { measureAggregatorTax } from '../../../../src/ecosystems/evm/domains/swap-aggregator/dynamic-tax';
@@ -27,25 +26,38 @@ import templateSeed from '../../../../src/ecosystems/evm/domains/swap-aggregator
 import { robinhoodHookData } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/hooks';
 import { ROBINHOOD_GENERIC_V4_TEMPLATES, robinhoodV4TemplatesForPair } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/v4-template-policy';
 import { createDirectoryDiscovery } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/directory-discovery';
+import { marketBoundary, marketDiscoveryTokens } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
 import { V4PoolDirectory } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
-import { ROBINHOOD_DIRECTORY_POLICY, ROBINHOOD_POOL_DIRECTORY } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/robinhood';
+import { ROBINHOOD_DIRECTORY_POLICY, ROBINHOOD_POOL_DIRECTORY as FILTERED_DIRECTORY } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/robinhood';
 import { loadEvmChainFeatureProfiles } from '../../../../src/ecosystems/evm/config/chain-feature-profiles';
 import { getHotTokens } from '../../../../src/ecosystems/evm/domains/tokens/hot-tokens';
+import { MarketClient } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-client';
+import { getMarketConfig } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-config';
+import { pricePath, pricePoolScope } from '../../../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
+import { buildRiskCacheKey, clearRiskCache, setCachedRisk } from '../../../../src/ecosystems/evm/domains/risk/risk-cache';
 
 // Explicit opt-in integration command only. No environment secrets, signatures or broadcasts.
+// This matrix retains the old discovery baseline. Product Worker validation uses audit-pool-sources --worker.
+const ROBINHOOD_POOL_DIRECTORY = { ...FILTERED_DIRECTORY, endpoint: FILTERED_DIRECTORY.endpoint.replace('/v2/chains/', '/v1/chains/') };
 const deployed = process.env.SWAP_VALIDATE_DEPLOYED === '1';
 const live = process.env.SWAP_VALIDATE_LIVE === '1';
 const matrixPath = process.env.SWAP_VALIDATE_MATRIX_INPUT;
 const matrix: { mode?: string; repeats?: number; directory?: boolean; directoryPageSize?: number; compareLegacy?: boolean; compareTemplates?: boolean; quote?: boolean; estimateGas?: boolean; amountRefresh?: boolean; intermediates?: Address[]; compareIntermediates?: Address[]; maxHops?: number;
-  auditHookData?: Record<Address, Hex>; auditEachPool?: boolean; addressBatchSize?: number; auditSingleReadGas?: boolean;
+  auditHookData?: Record<Address, Hex>; auditEachPool?: boolean; addressBatchSize?: number; auditSingleReadGas?: boolean; inspectPrices?: boolean; marketSelection?: boolean; compareQuoteReport?: string; progress?: boolean; cachedRiskReport?: string;
   tokens: { group: string; token: Address }[]; inputs: { token: Address; symbol: string; amount: string }[] } | null = matrixPath
   ? JSON.parse(await fs.readFile(matrixPath, 'utf8')) : null;
 const outputPath = process.env.SWAP_VALIDATE_MATRIX_OUTPUT ?? `.tmp/swap-aggregator-frontend-${deployed ? 'deployed' : 'candidate'}.json`;
 const results: unknown[] = [];
+// Optional saved public GoPlus responses; discovery itself must never fetch risk data.
+const cachedRiskSamples: { token: Address; dex?: unknown }[] = matrix?.cachedRiskReport
+  ? JSON.parse(await fs.readFile(matrix.cachedRiskReport, 'utf8')).samples : [];
+const poolIdentityAbi = parseAbi(['function token0() view returns(address)', 'function token1() view returns(address)',
+  'function factory() view returns(address)', 'function fee() view returns(uint24)']);
 let fixture: Awaited<ReturnType<typeof chainFixture>>;
 let deployment: AggregatorDeployment;
 beforeAll(async () => {
   if (matrix?.compareIntermediates && live) throw new Error('compareIntermediates requires snapshot mode');
+  if (matrix?.compareQuoteReport && live) throw new Error('compareQuoteReport requires snapshot mode');
   if (matrix?.mode === 'protocol-hot' && (!deployed || live || !matrix.directory)) throw new Error('protocol-hot requires deployed contracts, snapshot mode and directory');
   if (matrix?.directory || matrix?.mode === 'template-audit') await loadEvmChainFeatureProfiles(4663, ['tokens']);
   const compiled = matrix?.mode === 'amount-ranking' && !deployed ? await compile() : undefined;
@@ -66,6 +78,8 @@ for (const { name, token, sell, input } of samples) {
     const tokenIn = (sell ? token : input.token) as Address, tokenOut = (sell ? input.token : token) as Address;
     let stage = 'funding';
     const evidence: Record<string, unknown> = { name, sell, block: fixture.block, stateMode: live ? 'latest' : 'snapshot', sourceHash: fixture.artifacts.SwapExecutor.sourceHash, deployed, tokenIn, tokenOut };
+    clearRiskCache();
+    for (const sample of cachedRiskSamples) setCachedRisk(buildRiskCacheKey(4663, sample.token), { token_symbol: 'audit', ...{ dex: sample.dex } });
     try {
       if (matrix?.mode === 'protocol-hot') {
         stage = 'protocol-hot benchmark';
@@ -113,30 +127,16 @@ for (const { name, token, sell, input } of samples) {
         await Promise.all(Array.from({ length: 4 }, worker));
         matched.sort((a, b) => a.poolId.localeCompare(b.poolId));
         const templateKey = (k: typeof rows[number]['key'] | typeof ROBINHOOD_GENERIC_V4_TEMPLATES[number]) => [k.fee, k.tickSpacing, k.hooks].join(':');
-        const generic = new Set(ROBINHOOD_GENERIC_V4_TEMPLATES.map(templateKey));
-        const tuples = [...new Map(matched.filter((p) => !generic.has(templateKey(p.key))).map((p) =>
-          [templateKey(p.key), { fee: p.key.fee, tickSpacing: p.key.tickSpacing, hooks: p.key.hooks }] as const)).entries()]
-          .sort(([a], [b]) => a.localeCompare(b));
-        const indexes = new Map(tuples.map(([k], i) => [k, i]));
-        const scopedPairs: Record<string, number[]> = {};
-        for (const p of matched) {
-          if (generic.has(templateKey(p.key))) continue;
-          (scopedPairs[`${p.key.currency0}:${p.key.currency1}`] ??= []).push(indexes.get(templateKey(p.key))!);
-        }
-        const configData = { manager: source.manager.toLowerCase(), templates: tuples.map(([, v]) => v),
-          pairs: Object.fromEntries(Object.entries(scopedPairs).sort(([a], [b]) => a.localeCompare(b))
-            .map(([k, vs]) => [k, [...new Set(vs)].sort((a, b) => a - b)])) };
-        const proposedTemplateConfig = { revision: createHash('sha256').update(JSON.stringify(configData)).digest('hex').slice(0, 16), ...configData };
-        if (matrix.compareTemplates) for (const p of matched) {
-          expect(robinhoodV4TemplatesForPair(source, p.key.currency0, p.key.currency1).map(templateKey)).toContain(templateKey(p.key));
-        }
-        Object.assign(evidence, { currencies, templates, probes: rows.length, matched, batches, proposedTemplateConfig, success: true });
+        const directoryOnlyPools = matched.filter((p) =>
+          !robinhoodV4TemplatesForPair(source, p.key.currency0, p.key.currency1).map(templateKey).includes(templateKey(p.key)));
+        Object.assign(evidence, { currencies, templates, probes: rows.length, matched, batches, directoryOnlyPools, success: true });
         return;
       }
       const directoryCalls: { status: number; ms: number; tokens: Address[] }[] = [];
       const poolDirectory = matrix?.directory ? new V4PoolDirectory({ ...ROBINHOOD_POOL_DIRECTORY, pageSize: matrix.directoryPageSize ?? ROBINHOOD_POOL_DIRECTORY.pageSize }, async (...args) => {
           const start = Date.now(); const response = await fetch(...args);
           directoryCalls.push({ ...JSON.parse(String(args[1]?.body)), status: response.status, ms: Date.now() - start });
+          if (matrix?.progress) process.stdout.write(`${JSON.stringify({ stage: 'directory', ...directoryCalls.at(-1) })}\n`);
           return response;
         }) : undefined;
       const directory = poolDirectory ? createDirectoryDiscovery({ ...ROBINHOOD_DIRECTORY_POLICY, directory: poolDirectory }) : undefined;
@@ -210,12 +210,18 @@ for (const { name, token, sell, input } of samples) {
             routeBatches.push({functionName:decoded.functionName,count:decoded.args[0].routes.length,ms:Date.now()-start,evaluated:result.evaluated,gasUsed:result.gasUsed,retryRequired:result.retryRequired});
             return {data};
           }
+          if (args.to.toLowerCase() === deployment.contracts.FixedRouteQuoter.toLowerCase()) {
+            return { data: await rpc('eth_call', [{ from: USER, to: args.to, data: args.data, gas: toHex(args.gas) }, fixture.block, fixture.overrides]) };
+          }
           const combined=args.to.toLowerCase()!==deployment.contracts.CandidatePools.toLowerCase();
           const payloads=combined?decodeFunctionData({abi:MULTICALL3_READ_ABI,data:args.data}).args[0].map(c=>c.callData):[args.data];
           let count=0,method='aggregate3';
           const protocolCounts: Record<string, number> = {};
           for(const payload of payloads){
-            const decoded=decodeFunctionData({abi:[...CANDIDATES_ABI,...POOL_SNAPSHOTS_ABI],data:payload});
+            const decoded = decodeFunctionData({ abi: [...CANDIDATES_ABI, ...POOL_SNAPSHOTS_ABI, ...poolIdentityAbi], data: payload });
+            if (['token0', 'token1', 'factory', 'fee'].includes(decoded.functionName)) {
+              count++;protocolCounts.identity = (protocolCounts.identity ?? 0) + 1;continue;
+            }
             if(decoded.functionName.startsWith('findCandidates')){
               const requested=decoded.args[0] as ReturnType<typeof createRobinhoodDiscoveryRequest>;
               count+=requested.intermediates.length;
@@ -231,12 +237,39 @@ for (const { name, token, sell, input } of samples) {
           const start=Date.now();
           const data=await rpc('eth_call',[{from:USER,to:args.to,data:args.data,gas:toHex(args.gas)},live ? 'latest' : fixture.block,fixture.overrides]);
           batches.push({functionName:method,target:args.to,count,protocolCounts,ms:Date.now()-start,data:args.data,gas:args.gas});
+          if (matrix?.progress && (batches.length === 1 || batches.length % 25 === 0)) process.stdout.write(`${JSON.stringify({ stage: 'depth', completedBatches: batches.length, method, count })}\n`);
           return {data};
         }} as unknown as AggregatorRpc;
         const client=new AggregatorClient(deployment,transport,createAmountRouteSelector(ROBINHOOD_V2_FEE_PIPS));
+        if (matrix.progress) {
+          const discover = client.discover.bind(client);
+          client.discover = (request, options) => {
+            process.stdout.write(`${JSON.stringify({ stage: 'probe-scope', currencies: new Set([request.tokenIn, request.tokenOut, ...request.intermediates]).size })}\n`);
+            return discover(request, options);
+          };
+        }
         const request=createRobinhoodDiscoveryRequest(tokenIn,tokenOut,{intermediates:matrix.intermediates,maxHops:BigInt(matrix.maxHops??4)});
-        const started=Date.now(),candidates=await (directory?directory(request,client):client.discover(request, matrix.compareLegacy ? { v4TemplatesForPair: undefined } : {}));
+        const marketConfig = getMarketConfig(4663)!;
+        const market = matrix.inspectPrices || matrix.marketSelection ? new MarketClient(marketConfig, { call: async (args: { to: Address; data: Hex; gas: bigint }) => ({
+          data: await rpc('eth_call', [{ from: USER, to: args.to, data: args.data, gas: toHex(args.gas) }, live ? 'latest' : fixture.block]),
+        }) } as unknown as AggregatorRpc) : undefined;
+        const classifications = matrix.marketSelection ? await market!.classify([tokenIn, tokenOut]) : undefined;
+        const sources = { v3Sources: ROBINHOOD_AGGREGATOR_SOURCES.v3Sources, initCodeHashes: ROBINHOOD_POOL_INIT_CODE_HASHES };
+        const discoveryOptions = classifications ? { discoveryTokens: marketDiscoveryTokens(classifications), boundaries: {
+          first: marketBoundary(classifications[0], true, marketConfig.deployment, sources),
+          last: marketBoundary(classifications[1], false, marketConfig.deployment, sources),
+        } } : undefined;
+        if (matrix.progress) process.stdout.write(`${JSON.stringify({ stage: 'market', discoveryTokens: discoveryOptions?.discoveryTokens })}\n`);
+        const started=Date.now(),candidates=await (directory?directory(request,client,discoveryOptions):client.discover(request, matrix.compareLegacy ? { v4TemplatesForPair: undefined } : {}));
+        evidence.marketDiscovery = discoveryOptions;
         Object.assign(evidence,{candidateMs:Date.now()-started,candidates,batches:batches.map(({data,...b})=>({...b,calldataBytes:(data.length-2)/2})),batchCount:batches.length});
+        if (matrix.progress) process.stdout.write(`${JSON.stringify({ stage: 'candidates-complete', ms: Date.now()-started, currencies: candidates.currencies.length, pools: candidates.pools.length, batches: batches.length })}\n`);
+        if (matrix.inspectPrices) {
+          const paths = new Map([tokenIn, tokenOut].map((token) => [token,
+            pricePath(pricePoolScope(deployment), token, marketConfig.priceBases, marketConfig.priceSources.wrappedNative) ?? []]));
+          evidence.priceInspection = { paths: Object.fromEntries(paths), prices: await market!.prices([tokenIn, tokenOut], paths),
+            classifications: classifications ?? await market!.classify([tokenIn, tokenOut]) };
+        }
         if(!directory)expect(candidates.discoveryComplete).toBe(true);expect(candidates.hasRoute).toBe(true);
         if(matrix.compareLegacy){
           const legacy=await fixture.call(fixture.contracts.CandidatePools,'findCandidates',[request]);
@@ -249,10 +282,10 @@ for (const { name, token, sell, input } of samples) {
             templates: templateSeed.filter((t) => robinhoodHookData(t.hooks as Address) !== undefined).map((t) => ({ ...t, hooks: t.hooks as Address })),
           })) }, { v4TemplatesForPair: undefined });
           const identities = (c: typeof candidates) => c.pools.map((p, i) => `${candidatePoolKey(p)}:${c.depthStates[i]}`).sort();
-          expect(identities(candidates)).toEqual(identities(baseline));
-          expect(selectAggregatorCandidates(candidates, 1).largestPoolIds.slice().sort()).toEqual(selectAggregatorCandidates(baseline, 1).largestPoolIds.slice().sort());
+          const currentIds = new Set(identities(candidates)), baselineIds = new Set(identities(baseline));
           const baselineBatches = batches.splice(before);
-          Object.assign(evidence, { sameTemplateCandidates: true, sameLargestPools: true, baselineCandidateMs: Date.now() - start,
+          Object.assign(evidence, { sameTemplateCandidates: currentIds.size === baselineIds.size && [...currentIds].every((id) => baselineIds.has(id)),
+            templateOnlyPools: [...baselineIds].filter((id) => !currentIds.has(id)), baselineCandidateMs: Date.now() - start,
             baselineBatches: baselineBatches.map(({ data, ...b }) => ({ ...b, calldataBytes: (data.length - 2) / 2 })) });
           if (matrix.estimateGas) evidence.baselineGas = await Promise.all(baselineBatches.map(async (b) =>
             rpc('eth_estimateGas', [{ from: USER, to: b.target, data: b.data, gas: toHex(b.gas) }, fixture.block, fixture.overrides])));
@@ -275,6 +308,14 @@ for (const { name, token, sell, input } of samples) {
             }catch(error){quotes.push({exactOutput,error:(error as Error).message});}
           }
           evidence.quotes=quotes;
+          if (matrix.compareQuoteReport) {
+            const saved = JSON.parse(await fs.readFile(matrix.compareQuoteReport, 'utf8'));
+            const previous = saved.results.find((r: { tokenIn: string; tokenOut: string }) => r.tokenIn.toLowerCase() === tokenIn.toLowerCase() && r.tokenOut.toLowerCase() === tokenOut.toLowerCase());
+            const oldQuote = previous?.quotes.find((q: { exactOutput: boolean }) => !q.exactOutput)?.result?.quote;
+            if (!oldQuote) throw new Error('BASELINE_QUOTE_NOT_FOUND');
+            evidence.previousRouteAtCurrentBlock = await client.requote(oldQuote.plan, BigInt(input.amount), false,
+              { account: USER, context: { recipient: USER, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } });
+          }
           evidence.routeBatches=routeBatches.slice();
           expect(quotes.every((q)=>'result' in q&&q.result?.status===0&&(directory||q.result.evaluationComplete))).toBe(true);
           if (matrix.compareIntermediates) {

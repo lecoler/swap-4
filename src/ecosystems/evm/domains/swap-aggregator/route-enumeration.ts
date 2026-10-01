@@ -1,7 +1,7 @@
 import { encodeAbiParameters, keccak256, parseAbiParameters, type Address, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
 import { poolIdentity } from './pool-address';
-import type { Boundary, SearchRequest, QuoteLeg } from './types';
+import type { Boundary, SearchRequest, QuoteLeg, Candidates } from './types';
 
 export interface RouteEdge { leg: QuoteLeg; id: Hex; largest: boolean; poolIndex?: number }
 type Edge = RouteEdge;
@@ -47,7 +47,29 @@ export function createRouteEdges(request: SearchRequest): RouteEdge[] {
   return edges;
 }
 
-export function enumerateCompleteRoutes(request: SearchRequest, options: { maximumRoutes?: number; largestOnly?: boolean } = {}): QuoteLeg[][] {
+export function matchesCurrencyPath(route: readonly QuoteLeg[], candidates: Candidates): boolean {
+  if (!candidates.currencyPaths) return true;
+  const swaps = route.filter(leg => !same(leg.adapter, ZERO_ADDRESS));
+  const middle = swaps.slice(candidates.first.enabled ? 1 : 0, candidates.last.enabled ? -1 : undefined);
+  const normalize = (a: Address) => same(a, ZERO_ADDRESS) ? candidates.wrappedNative.toLowerCase() : a.toLowerCase();
+  const start = candidates.first.enabled ? candidates.first.tokenOut : candidates.tokenIn;
+  const path = [normalize(start), ...middle.map(leg => normalize(leg.tokenOut))].filter((a, i, list) => !i || a !== list[i - 1]);
+  return candidates.currencyPaths.some(allowed => allowed.length === path.length && allowed.every((a, i) => a.toLowerCase() === path[i]));
+}
+/** Prune illegal prefixes before beam ranking; an invalid recombination must not displace a valid route. */
+export function matchesCurrencyPrefix(route: readonly QuoteLeg[], c: Candidates, reverse = false): boolean {
+  if (!c.currencyPaths) return true;
+  const normalize = (a: Address) => (same(a, ZERO_ADDRESS) ? c.wrappedNative : a).toLowerCase();
+  const compact = (path: string[]) => path.filter((a, i) => !i || a !== path[i - 1]);
+  const actual = compact([normalize(reverse ? c.tokenOut : c.tokenIn), ...route.map(l => normalize(reverse ? l.tokenIn : l.tokenOut))]);
+  return c.currencyPaths.some(path => {
+    const full = compact([...(c.first.enabled ? [normalize(c.tokenIn)] : []), ...path.map(normalize),
+      ...(c.last.enabled ? [normalize(c.tokenOut)] : [])]);
+    if (reverse) full.reverse();
+    return actual.length <= full.length && actual.every((a, i) => a === full[i]);
+  });
+}
+export function enumerateCompleteRoutes(request: SearchRequest, options: { maximumRoutes?: number; largestOnly?: boolean; candidates?: Candidates } = {}): QuoteLeg[][] {
   const c = request.candidates, edges = createRouteEdges(request);
   if (same(c.tokenIn, c.tokenOut)) return [];
   const outgoing = new Map<string, Edge[]>();
@@ -74,7 +96,8 @@ export function enumerateCompleteRoutes(request: SearchRequest, options: { maxim
     if (routes.length >= (options.maximumRoutes ?? Infinity)) return;
     if (same(here, c.tokenOut)) {
       if (c.last.enabled && (!swaps.length || !matches(swaps[swaps.length - 1], c.last))) return;
-      routes.push(path.map((edge) => edge.leg)); return;
+      const route = path.map((edge) => edge.leg);
+      if (!options.candidates || matchesCurrencyPath(route, options.candidates)) routes.push(route); return;
     }
     for (const edge of outgoing.get(key(here)) ?? []) {
       if (options.largestOnly && !edge.largest && !(c.first.enabled && matches(edge, c.first)) && !(c.last.enabled && matches(edge, c.last))) continue;
@@ -87,7 +110,7 @@ export function enumerateCompleteRoutes(request: SearchRequest, options: { maxim
       if (swap && swaps.length >= 2 && !swaps[swaps.length - 1].largest) continue;
       visited.add(to); path.push(edge);
       if (swap) { swaps.push(edge); usedPools.add(id); }
-      visit(leg.tokenOut);
+      if (!options.candidates || matchesCurrencyPrefix(path.map(e => e.leg), options.candidates)) visit(leg.tokenOut);
       if (swap) { swaps.pop(); usedPools.delete(id); }
       path.pop(); visited.delete(to);
     }

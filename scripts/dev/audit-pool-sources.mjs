@@ -1,0 +1,550 @@
+// Read-only API audit. No RPC, wallet, env files or product changes.
+import { readFile, writeFile, mkdir } from 'node:fs/promises';
+import { fileURLToPath } from 'node:url';
+import path from 'node:path';
+import assert from 'node:assert/strict';
+import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
+import { encodeAbiParameters, keccak256, parseUnits } from 'viem';
+
+const root = new URL('../../.tmp/pool-source-audit/', import.meta.url);
+const sources = ['dexscreener', 'geckoterminal', 'dexpaprika', 'directory'];
+const samples = [
+  ['BACKED', '0x7168563b0e70124f0c7c0cf2f13a8d1861baf4a5'],
+  ['V2-sample', '0x5d102d1e69e77591d486aa4f663b3645151bbdf6'],
+  ['V3-sample', '0x0e0d2c89a5a019fe1cf762e5e33187631dacc21b'],
+  ['AI-hook', '0x2e8c31162b855a2ffa90f6f8634643ad6f111e18'],
+];
+const manager = '0x8366a39cc670b4001a1121b8f6a443a643e40951';
+const addr = value => typeof value === 'string' && /^0x[0-9a-f]{40}$/i.test(value) ? value.toLowerCase() : null;
+const poolId = value => typeof value === 'string' && /^0x[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null;
+const usd = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
+const precisionJson = raw => JSON.parse(raw.replace(/"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+  token => token[0] === '"' ? token : `"${token}"`));
+function goPlusPools(body, token) {
+  assert.equal(body.code,1,'GoPlus business failure');
+  const record=Object.entries(body.result??{}).find(([key])=>key.toLowerCase()===token.toLowerCase())?.[1];
+  assert(record,'GoPlus token missing');
+  assert(Array.isArray(record.dex),'GoPlus dex missing');
+  return record.dex;
+}
+
+// Build the real browser transport and optional read-only candidate/quote pipeline.
+// Uses the public official RPC only; no app node configuration, wallet or environment file.
+async function workerProbe() {
+  const { build } = await import('vite'), { chromium } = await import('@playwright/test'), { createServer } = await import('node:http');
+  const directory = fileURLToPath(root), buildDir = path.join(directory, 'worker-build');
+  const arg = (name, fallback) => { const index = process.argv.indexOf(name);return index < 0 ? fallback : process.argv[index + 1]; };
+  const token = addr(arg('--token', samples[0][1]));assert(token, 'Invalid token');
+  await mkdir(directory, { recursive: true });
+  const module = '/src/ecosystems/evm/features/swap/modes/swap-aggregator';
+  const domain = '/src/ecosystems/evm/domains/swap-aggregator';
+  await writeFile(path.join(directory, 'worker-probe.ts'), `
+import { createPoolSourceService } from '${module}/pool-sources/service';
+import { robinhoodSourceProfile, ROBINHOOD_DIRECTORY_POLICY } from '${module}/config/robinhood';
+import { loadEvmChainFeatureProfiles } from '/src/ecosystems/evm/config/chain-feature-profiles';
+import { createSourceDiscovery, makeSourceRequest } from '${module}/source-discovery';
+import { createAggregatorModeQuoteSource } from '${module}/quote-source';
+import { prepareMarketSelection } from '${module}/selection';
+import { createRobinhoodDiscoveryRequest } from '${domain}/candidate-request';
+import { AggregatorClient } from '${domain}/client';
+import { getAggregatorDeployment } from '${domain}/config';
+import { selectAmountAwareCandidates } from '${module}/candidate-selection';
+import { createAmountRouteSelector } from '${module}/amount-route-selection';
+import { ROBINHOOD_V2_FEE_PIPS, ROBINHOOD_POOL_INIT_CODE_HASHES, ROBINHOOD_AGGREGATOR_SOURCES } from '${domain}/config/robinhood/sources';
+import { MarketClient } from '${domain}/market-client';
+import { getMarketConfig } from '${domain}/market-config';
+import { marketBoundary, marketDiscoveryTokens } from '${domain}/market-mapper';
+import { toHex, decodeFunctionData } from 'viem';
+import { PATH_QUOTER_ABI } from '${domain}/abi/PathQuoter';
+import { MULTICALL3_READ_ABI } from '/src/ecosystems/evm/domains/rpc/read-multicall';
+import { POOL_SNAPSHOTS_ABI } from '${domain}/abi/PoolSnapshots';
+import { FIXED_QUOTER_ABI } from '${domain}/abi/FixedRouteQuoter';
+import { POOL_CLASSIFIER_ABI } from '${domain}/abi/PoolClassifier';
+window.runAudit = async ({ token, quote, market, flow }) => {
+  await loadEvmChainFeatureProfiles(4663, ['tokens']);
+  const profile = robinhoodSourceProfile(), start = performance.now(), rpcCalls = [], stages = [];
+  const deployment = getAggregatorDeployment(4663), request = createRobinhoodDiscoveryRequest('0x5fc5360d0400a0fd4f2af552add042d716f1d168', token);
+  let seq = 0, phase = 'selection';
+  const rpc = { async call({ to, data, account, gas, value }) {
+    const started = performance.now(), tx = { to, data, from: account, gas: toHex(gas ?? 50000000n), value: toHex(value ?? 0n) };
+    const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 25000);
+    const record = { to, ms: 0, operation: 'identity', phase };rpcCalls.push(record);
+    try {
+      for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, POOL_SNAPSHOTS_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI]) try {
+        const decoded = decodeFunctionData({ abi, data });record.operation = decoded.functionName;
+        if (decoded.functionName === 'aggregate3') record.calls = decoded.args[0].length;
+        if (decoded.functionName.startsWith('quoteRoutes')) record.routes = decoded.args[0].routes.length;
+        break;
+      } catch {}
+      const response = await fetch('https://rpc.mainnet.chain.robinhood.com', { method:'POST', headers:{'content-type':'application/json'},
+        signal: controller.signal, body:JSON.stringify({jsonrpc:'2.0',id:++seq,method:'eth_call',params:[tx,'latest']}) });
+      if (!response.ok) throw new Error('RPC_HTTP_' + response.status);
+      const body = await response.json();if (body.error) throw new Error(body.error.message);
+      return { data: body.result };
+    } catch (e) { record.error = String(e);throw e; } finally {clearTimeout(timer);record.ms = Math.round(performance.now()-started);}
+  } };
+  window.auditRpc = rpc;
+  if (flow) {
+    // Actual registered mode factory; only the transport is redirected to a public
+    // read-only endpoint by this isolated build, never the application's node file.
+    await prepareMarketSelection(4663, request.tokenIn, request.tokenOut);
+    const selectionRpc = rpcCalls.length, source = createAggregatorModeQuoteSource();
+    const base = { chainId:4663, inputToken:{chainId:4663,address:request.tokenIn,decimals:6,symbol:'USDG'},
+      outputToken:{chainId:4663,address:token,decimals:18,symbol:'TEST'}, payAmount:'1',receiveAmount:'',
+      quoteSide:'exactIn',slippageBps:100,feeMode:'FROM_INPUT' };
+    for (const name of ['initial','refresh','amount']) {
+      phase = name;const before=rpcCalls.length, started=performance.now();
+      const record={type:name};stages.push(record);
+      const context={...base,payAmount:name==='amount'?'2':'1'};
+      const capture = result => { if (record.firstQuoteMs === undefined) { record.firstQuoteMs=Math.round(performance.now()-started);
+        record.firstRpcCalls=rpcCalls.length-before;record.firstAmountOut=result.outputAmount; } };
+      try {
+        const result = await source.quote(context,{requestKey:name,onProgress:capture});capture(result);
+        record.amountOut=result.outputAmount;record.routeHash=result.raw.routeHash;
+      } catch (e) { record.error=String(e); }
+      record.totalMs=Math.round(performance.now()-started);record.rpcCalls=rpcCalls.length-before;
+    }
+    return {token,fallback:window.Worker===undefined,selectionRpc,stages,rpcCalls,totalMs:Math.round(performance.now()-start)};
+  }
+  const client = new AggregatorClient(deployment, rpc, createAmountRouteSelector(ROBINHOOD_V2_FEE_PIPS));
+  const discovery = createSourceDiscovery(ROBINHOOD_DIRECTORY_POLICY), options = { current: () => true,
+    boundaries: { ...ROBINHOOD_DIRECTORY_POLICY.boundaries(request.tokenIn, request.tokenOut) } };
+  let classification;
+  if (market) {
+    const config = getMarketConfig(4663), markets = await new MarketClient(config, rpc).classify([request.tokenIn, request.tokenOut]);
+    const sources = {v3Sources:ROBINHOOD_AGGREGATOR_SOURCES.v3Sources,initCodeHashes:ROBINHOOD_POOL_INIT_CODE_HASHES};
+    const first = marketBoundary(markets[0],true,config.deployment,sources), last = marketBoundary(markets[1],false,config.deployment,sources);
+    options.boundaries = { ...options.boundaries, ...(first ? {first} : {}), ...(last ? {last} : {}) };
+    options.discoveryTokens = marketDiscoveryTokens(markets);
+    classification = markets.map(c=>({token:c.token,stage:c.launchStage,protocol:c.executionProtocol,quoteToken:c.quoteToken}));
+  }
+  const sourceRequest = { ...makeSourceRequest(request, 4663, options), quoteContext: { side:'EI',amount:'1000000',inputDecimals:6,outputDecimals:18 } };
+  const service = createPoolSourceService(chain => chain === 4663 ? profile : undefined);
+  let queue = Promise.resolve();
+  const subscribe = type => new Promise(resolve => service.subscribe({ ...sourceRequest, type }, event => {
+    const record = { type, ms:Math.round(performance.now()-start), pools:event.pools.length, unresolved:event.unresolved.length, sources:event.sources,
+      directoryPairs:event.directoryPairs, coverage:event.coverage };stages.push(record);
+    if (quote) queue = queue.then(async () => {
+      const before = rpcCalls.length;
+      try {
+        const c = await discovery(request, client, options, profile, sourceRequest, event);
+        record.candidates = c.pools.length;record.paths = c.currencyPaths;record.discoveryMs = Math.round(performance.now()-start);
+        const found = await client.search(selectAmountAwareCandidates(c, 1), 1000000n, false,
+          { context:{recipient:deployment.contracts.PathQuoter,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0} });
+        record.eiMs=Math.round(performance.now()-start);record.quoteStatus=found.status;record.complete=found.evaluationComplete;record.pruned=found.prunedByK;
+        if (found.status===0) { record.amountOut=found.quote.amountOut.toString();record.plan=JSON.parse(JSON.stringify(found.quote.plan,(_k,v)=>typeof v==='bigint'?v.toString():v));
+          const eo = await client.requote(found.quote.plan,found.quote.amountOut,true,
+            {context:{recipient:deployment.contracts.PathQuoter,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}});
+          record.exactOutputInput=eo.amountIn.toString(); }
+      } catch(e) { record.error=String(e); }
+      record.quoteMs=Math.round(performance.now()-start);record.rpcCalls=rpcCalls.length-before;
+    });
+    resolve();
+  }));
+  await Promise.all([subscribe('light'),subscribe('full')]);await queue;
+  return { token, classification, fallback:window.Worker===undefined, stages, rpcCalls, totalMs:Math.round(performance.now()-start) };
+};`);
+  await writeFile(path.join(directory, 'worker-probe.html'), '<!doctype html><title>Worker integration audit</title><script type="module" src="./worker-probe.ts"></script>');
+  await writeFile(path.join(directory, 'audit-rpc.ts'), 'export const createPublicReadClient = () => window.auditRpc; export const createPublicReadEndpointClient = createPublicReadClient;');
+  await build({ configFile: false, envFile: false, publicDir: false, logLevel: 'error', define: { __DEV_EVENT_LOG__: 'false' },
+    resolve: { alias: [{ find: /^(?:.*\/)?public-read-client$/, replacement: path.join(directory,'audit-rpc.ts') }] },
+    build: { target: 'es2020', outDir: buildDir, emptyOutDir: true, rollupOptions: { input: path.join(directory, 'worker-probe.html') } } });
+  const server = createServer(async (req, res) => {
+    const file = path.resolve(buildDir, '.' + new URL(req.url, 'http://localhost').pathname);
+    if (!file.startsWith(buildDir + path.sep)) {res.writeHead(403);res.end();return;}
+    try { const data = await readFile(file);res.writeHead(200, {'content-type':file.endsWith('.html')?'text/html':'text/javascript'});res.end(data); }
+    catch {res.writeHead(404);res.end();}
+  });
+  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));let browser;
+  try {
+    browser = await chromium.launch({ headless: true });const page = await browser.newPage();
+    const errors = [], requests = [], workers = [];
+    page.on('pageerror', e => errors.push(e.message));page.on('worker', w => workers.push(w.url()));
+    page.on('request', r => { if (!r.url().includes('127.0.0.1')) requests.push({ host:new URL(r.url()).host, method:r.method() }); });
+    if (process.argv.includes('--fallback')) await page.addInitScript(() => {
+      window.Worker = undefined;delete AbortSignal.prototype.throwIfAborted;delete AbortSignal.timeout;delete AbortSignal.any;
+    });
+    await page.goto('http://127.0.0.1:' + server.address().port + '/.tmp/pool-source-audit/worker-probe.html');
+    await page.waitForFunction(() => !!window.runAudit);
+    const result = await page.evaluate(args => window.runAudit(args), { token, quote:process.argv.includes('--quote'), market:process.argv.includes('--market'), flow:process.argv.includes('--flow') });
+    const report = { checkedAt:new Date().toISOString(), ...result, workers, requests, errors };
+    const filename = arg('--report', process.argv.includes('--fallback') ? 'worker-fallback.json' : 'worker-live.json');
+    assert(/^[\w.-]+\.json$/.test(filename), 'Invalid report filename');
+    await writeFile(new URL(filename, root), JSON.stringify(report,null,2)+'\n');
+    console.log(JSON.stringify({ ...report, stages:report.stages.map(s=>({...s,plan:undefined,directoryPairs:undefined})), requests:undefined }));
+    assert(!errors.length, 'Browser runtime errors');
+    if (process.argv.includes('--quote') || process.argv.includes('--flow'))
+      assert(report.stages.every(s => !s.error && BigInt(s.amountOut ?? 0) > 0n), 'A quote stage failed');
+    assert(process.argv.includes('--fallback') || workers.length === 1, 'Expected one real browser Worker');
+  } finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}
+}
+async function goPlusProbe() {
+  await mkdir(root,{recursive:true});
+  const report={checkedAt:new Date().toISOString(),scope:'independent public HTTP; no risk module, credentials or RPC',samples:[]};
+  const reference=await readFile(new URL('live.json',root),'utf8').then(JSON.parse).catch(()=>null);
+  const cases=[...samples,['CONVIK','0xfb40d181d64247ece9f5815360609964ff988275','0xdc35d8e765e2ebea29f491c79fac81bb3cf44fcb']];
+  for(const [name,token,expected] of cases){
+    const start=performance.now();
+    try{
+      const response=await fetch(`https://api.gopluslabs.io/api/v1/token_security/4663?contract_addresses=${token}`,{
+        headers:{accept:'application/json',origin:'http://127.0.0.1:5179'},signal:AbortSignal.timeout(20000)});
+      const raw=await response.text();await writeFile(new URL(`${name}-goplus.txt`,root),raw);
+      assert(response.ok,`HTTP_${response.status}`);
+      const body=JSON.parse(raw),rows=goPlusPools(body,token);
+      const known=reference?.samples.find(s=>s.token===token)?.pools??[];
+      const matches=rows.map(p=>{
+        const identity=(p.pair??'').toLowerCase(),manager=(p.pool_manager??'').toLowerCase();
+        const matched=known.find(q=>q.id===identity&&(!manager||q.manager===manager));
+        return {pair:identity,protocol:p.liquidity_type,validIdentity:!!(addr(identity)||poolId(identity)),
+          ...(p.liquidity_type==='UniV4'?{validManager:!!addr(manager)}:{}),
+          referenceMatched:!!matched,referenceContainsToken:matched?.tokens.includes(token),
+          ...(matched?.poolKey?{referenceFee:matched.poolKey.fee,reportedFee:p.pool_fee,
+            feeRatioMatches:p.pool_fee==null||matched.poolKey.fee===0x800000?null:parseUnits(p.pool_fee,6)===BigInt(matched.poolKey.fee),
+            feeComparison:p.pool_fee==null?'missing':matched.poolKey.fee===0x800000?'dynamic-poolkey-flag-not-rate':'static-rate'}:{}),
+          missingFields:['token0','token1','currency0','currency1','tickSpacing','hooks'].filter(k=>p[k]===undefined)};
+      });
+      const row={name,token,status:response.status,code:body.code,ms:Math.round(performance.now()-start),bytes:Buffer.byteLength(raw),
+        allowOrigin:response.headers.get('access-control-allow-origin'),count:rows.length,
+        protocolCounts:Object.fromEntries([...new Set(rows.map(p=>p.liquidity_type))].map(k=>[k,rows.filter(p=>p.liquidity_type===k).length])),
+        fields:[...new Set(rows.flatMap(Object.keys))],referenceCollectedAt:reference?.startedAt,
+        ...(expected?{expected,expectedListed:rows.some(p=>p.pair?.toLowerCase()===expected)}:{}),rows,matches};
+      report.samples.push(row);
+      console.log(JSON.stringify({...row,rows:undefined,matches:undefined,matched:matches.filter(m=>m.referenceMatched).length}));
+    }catch(error){report.samples.push({name,token,error:error.message});console.log(JSON.stringify({name,error:error.message}));}
+    await writeFile(new URL('goplus-live.json',root),JSON.stringify(report,null,2)+'\n');
+    await delay(Math.max(0,2100-(performance.now()-start)));
+  }
+  try{
+    const token=samples[0][1],response=await fetch(`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`,{signal:AbortSignal.timeout(20000)});
+    assert(response.ok,`HTTP_${response.status}`);
+    const rows=await response.json();assert(Array.isArray(rows));
+    await writeFile(new URL('BACKED-dexscreener-goplus-comparison.txt',root),JSON.stringify(rows));
+    const goIds=new Set(report.samples[0].rows?.map(p=>p.pair.toLowerCase()));
+    report.currentDexScreenerComparison={checkedAt:new Date().toISOString(),pools:rows.map(p=>({id:p.pairAddress,labels:p.labels,
+      token0:p.baseToken?.address,token1:p.quoteToken?.address,liquidityUsd:p.liquidity?.usd,
+      alsoInGoPlus:goIds.has(p.pairAddress?.toLowerCase())}))};
+    console.log(JSON.stringify(report.currentDexScreenerComparison));
+  }catch(error){report.comparisonError=error.message;}
+  await writeFile(new URL('goplus-live.json',root),JSON.stringify(report,null,2)+'\n');
+}
+function protocol(label, id) {
+  const text = String(label).toLowerCase();
+  if (/v4/.test(text)) return 'v4';
+  if (/v3/.test(text)) return 'v3';
+  if (/v2/.test(text)) return 'v2';
+  return poolId(id) ? 'singleton-unknown' : 'unknown';
+}
+function unwrap(source, raw, token) {
+  const b = source === 'directory' ? precisionJson(raw) : JSON.parse(raw);
+  if (source === 'dexscreener') { assert(Array.isArray(b)); return { body: b, rows: b, pagination: 'not-advertised' }; }
+  if (source === 'geckoterminal') { assert(Array.isArray(b.data)); return { body: b, rows: b.data, pagination: b.links?.next ? 'more' : 'page-1-only' }; }
+  if (source === 'dexpaprika') { assert(Array.isArray(b.results)); return { body: b, rows: b.results, pagination: b.has_next_page ? 'more' : 'finished', nextCursor: b.next_cursor }; }
+  assert.equal(b.schemaVersion, '4'); assert.equal(b.chainId, '4663'); assert.equal(b.status, 'READY');
+  assert.equal(b.coverageStatus, 'COMPLETE'); assert.deepEqual(b.tokens.map(x => x.toLowerCase()), [token]);
+  assert(Array.isArray(b.pools));
+  return { body: b, rows: b.pools, pagination: b.nextCursor === null ? 'finished' : 'more', nextCursor: b.nextCursor };
+}
+function normalize(source, r, token) {
+  let id, a, b, dex, label, liquidity, m, key;
+  if (source === 'dexscreener') {
+    assert.equal(r.chainId, 'robinhood');
+    id = r.pairAddress; a = r.baseToken?.address; b = r.quoteToken?.address;
+    dex = r.dexId; label = r.labels?.join(',') ?? ''; liquidity = usd(r.liquidity?.usd);
+  } else if (source === 'geckoterminal') {
+    const rel = r.relationships; id = r.attributes?.address;
+    const relation = name => { const v = rel?.[name]?.data?.id; assert(v?.startsWith('robinhood_')); return v.slice('robinhood_'.length); };
+    a = relation('base_token'); b = relation('quote_token');
+    dex = rel?.dex?.data?.id; label = dex; liquidity = usd(r.attributes?.reserve_in_usd);
+  } else if (source === 'dexpaprika') {
+    assert.equal(r.chain, 'robinhood'); assert.equal(r.tokens?.length, 2);
+    id = r.id; a = r.tokens[0]?.id; b = r.tokens[1]?.id;
+    dex = r.dex_id; label = dex; liquidity = usd(r.liquidity_usd);
+  } else {
+    id = r.poolId; a = r.currency0; b = r.currency1; dex = 'uniswap-v4'; label = 'v4'; liquidity = null;
+    m = addr(r.poolManager); assert(m); assert(addr(a) < addr(b));
+    key = { currency0: addr(a), currency1: addr(b), fee: Number(r.fee), tickSpacing: Number(r.tickSpacing), hooks: addr(r.hooks) };
+    assert(key.hooks); assert(Number.isInteger(key.fee)); assert(Number.isInteger(key.tickSpacing));
+    const hash = keccak256(encodeAbiParameters([{type:'address'},{type:'address'},{type:'uint24'},{type:'int24'},{type:'address'}],
+      [key.currency0,key.currency1,key.fee,key.tickSpacing,key.hooks]));
+    assert.equal(hash, poolId(id), 'PoolKey hash mismatch');
+  }
+  const token0 = addr(a), token1 = addr(b), identity = addr(id) ?? poolId(id);
+  assert(token0 && token1 && token0 !== token1 && identity);
+  assert(token0 === token || token1 === token, 'unrelated pair');
+  const p = protocol(label, identity);
+  // Explicit current-chain mapping only; a third-party record does not supply Manager.
+  if (!m && p === 'v4' && /uniswap/i.test(dex)) m = manager;
+  const canonical = addr(identity) ? `4663:address:${identity}` : m ? `4663:${m}:${identity}` : `4663:unresolved:${source}:${dex}:${identity}`;
+  return { canonical, protocol:p, id:identity, tokens:[token0, token1].sort(), dex, manager:m ?? null,
+    managerSource: source === 'directory' ? 'response' : m ? 'existing-chain-config' : null,
+    poolKey:key ?? null, source, liquidityUsd:liquidity };
+}
+function decode(source, raw, token) {
+  const { body, rows, pagination, nextCursor } = unwrap(source, raw, token);
+  const pools = [], rejected = [];
+  rows.forEach((r, index) => { try { pools.push(normalize(source, r, token)); } catch (e) { rejected.push({index,reason:e.message}); } });
+  return { count:rows.length, valid:pools.length, rejected, pagination, nextCursorPresent:!!nextCursor,
+    protocols:Object.fromEntries([...new Set(pools.map(p=>p.protocol))].map(k=>[k,pools.filter(p=>p.protocol===k).length])),
+    liquidityCount:pools.filter(p=>p.liquidityUsd!==null).length, completeKeyCount:pools.filter(p=>p.poolKey).length,
+    fields:rows[0] ? Object.keys(rows[0]) : [], attributeFields:rows[0]?.attributes ? Object.keys(rows[0].attributes) : [],
+    responseKeys:Array.isArray(body) ? ['array'] : Object.keys(body), pools };
+}
+function merge(reads) {
+  const map = new Map(), conflicts = [];
+  for (const read of reads) for (const p of read.pools ?? []) {
+    const old = map.get(p.canonical);
+    if (!old) { map.set(p.canonical, {...p, sources:[p.source], observations:[{source:p.source,liquidityUsd:p.liquidityUsd}]}); continue; }
+    if (old.tokens.join() !== p.tokens.join() || old.poolKey && p.poolKey && JSON.stringify(old.poolKey) !== JSON.stringify(p.poolKey)) {
+      conflicts.push({canonical:p.canonical,source:p.source}); continue;
+    }
+    if (!old.sources.includes(p.source)) old.sources.push(p.source);
+    old.observations.push({source:p.source,liquidityUsd:p.liquidityUsd});
+    old.poolKey ??= p.poolKey;
+  }
+  return { pools:[...map.values()], conflicts };
+}
+async function isolate(source, task, timeoutMs) {
+  const controller = new AbortController(); let timer;
+  try {
+    const result = await Promise.race([
+      Promise.resolve().then(()=>task(controller.signal)),
+      new Promise((_,reject)=>{ timer=setTimeout(()=>{controller.abort();reject(new Error('TIMEOUT'));},timeoutMs); }),
+    ]);
+    return {source,status:'ok',...result};
+  } catch (e) { return {source,status:'error',error:e.message,pools:[]}; }
+  finally {clearTimeout(timer);}
+}
+async function collect(tasks, timeoutMs) {
+  // Catch synchronous exceptions, fetch/JSON/shape failures, and sources that never settle.
+  const settled = await Promise.allSettled(sources.map(source=>isolate(source,tasks[source],timeoutMs)));
+  const results = settled.map((r,i)=>r.status==='fulfilled'?r.value:{source:sources[i],status:'error',error:'UNEXPECTED',pools:[]});
+  const combined = merge(results);
+  return {results, ...combined, degraded:results.some(r=>r.status!=='ok')};
+}
+async function live() {
+  await mkdir(root,{recursive:true});
+  const config = await readFile('src/ecosystems/evm/features/swap/modes/swap-aggregator/config/robinhood.ts','utf8');
+  const endpoint = config.match(/endpoint: '([^']+)'/)?.[1]; assert(endpoint);
+  const report = {startedAt:new Date().toISOString(),scope:'one page per source/token; no liquidity filtering or RPC',samples:[]};
+  for (const [name,token] of samples) {
+    const urls = {
+      dexscreener:`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`,
+      geckoterminal:`https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/${token}/pools?page=1`,
+      dexpaprika:`https://api.dexpaprika.com/networks/robinhood/pools/search?token_address=${token}&limit=100`,
+      directory:`${endpoint}?pageSize=1000`,
+    };
+    const tasks = Object.fromEntries(sources.map(source=>[source,async signal=>{
+      const start=performance.now();
+      const response=await fetch(urls[source],{signal,headers:{accept:'application/json',origin:'http://localhost:5173',
+        ...(source==='directory'?{'content-type':'application/json','ngrok-skip-browser-warning':'true'}:{})},
+        ...(source==='directory'?{method:'POST',body:JSON.stringify({tokens:[token]})}:{})});
+      const raw=await response.text();
+      await writeFile(new URL(`${name}-${source}.txt`,root),raw);
+      const metadata={httpStatus:response.status,ms:Math.round(performance.now()-start),bytes:Buffer.byteLength(raw),
+        allowOrigin:response.headers.get('access-control-allow-origin'),retryAfter:response.headers.get('retry-after')};
+      if (!response.ok) return {...metadata,status:'error',error:`HTTP_${response.status}`,pools:[]};
+      return {...metadata,...decode(source,raw,token)};
+    }]));
+    const started=performance.now(), result=await collect(tasks,25_000);
+    const row={name,token,ms:Math.round(performance.now()-started),...result};
+    report.samples.push(row);
+    await writeFile(new URL('live.json',root),JSON.stringify(report,null,2)+'\n');
+    console.log(JSON.stringify({name,ms:row.ms,sources:row.results.map(({pools,...r})=>r),merged:row.pools.length,conflicts:row.conflicts.length}));
+  }
+  report.finishedAt=new Date().toISOString();
+  await writeFile(new URL('live.json',root),JSON.stringify(report,null,2)+'\n');
+}
+async function faults() {
+  const live=JSON.parse(await readFile(new URL('live.json',root),'utf8'));
+  const sample=live.samples[0], token=sample.token;
+  const healthy={};
+  for (const s of sources) {
+    const raw=await readFile(new URL(`${sample.name}-${s}.txt`,root),'utf8');
+    assert.equal(sample.results.find(r=>r.source===s).status,'ok',`need successful fixture: ${s}`);
+    healthy[s]=raw;
+  }
+  const cases=[];
+  for (const source of sources) for (const fault of ['reject','http500','http429','invalidJSON','neverSettles']) {
+    const tasks=Object.fromEntries(sources.map(s=>[s,async()=>{
+      await delay(5);
+      if(s===source){
+        if(fault==='neverSettles') return new Promise(()=>{});
+        if(fault==='invalidJSON') return decode(s,'<html>unavailable</html>',token);
+        throw new Error(fault==='http429'?'HTTP_429':fault==='http500'?'HTTP_500':'NETWORK');
+      }
+      return decode(s,healthy[s],token);
+    }]));
+    const started=performance.now(), result=await collect(tasks,60);
+    const expected=merge(sources.filter(s=>s!==source).map(s=>decode(s,healthy[s],token)));
+    assert.deepEqual(result.pools.map(p=>p.canonical).sort(),expected.pools.map(p=>p.canonical).sort());
+    assert.equal(result.results.filter(r=>r.status==='ok').length,3);
+    assert(result.degraded); assert(result.pools.length>0);
+    cases.push({source,fault,passed:true,remainingPools:result.pools.length,ms:Math.round(performance.now()-started)});
+  }
+  const emptyTasks=Object.fromEntries(sources.map(s=>[s,async()=>({pools:[],count:0})]));
+  const empty=await collect(emptyTasks,60); assert.equal(empty.degraded,false); assert.equal(empty.pools.length,0);
+  cases.push({fault:'all-valid-empty',passed:true});
+  const errors=await collect(Object.fromEntries(sources.map(s=>[s,()=>{throw new Error('NETWORK');}])),60);
+  assert.equal(errors.pools.length,0); assert(errors.degraded); cases.push({fault:'all-errors-distinct-from-empty',passed:true});
+  const rows=JSON.parse(healthy.dexscreener); rows.push({pairAddress:'invalid'});
+  const invalid=decode('dexscreener',JSON.stringify(rows),token); assert.equal(invalid.rejected.length,1); assert.equal(invalid.valid,rows.length-1);
+  cases.push({fault:'one-malformed-row',passed:true,remainingPools:invalid.valid});
+  const recovered=await collect(Object.fromEntries(sources.map(s=>[s,()=>decode(s,healthy[s],token)])),60);
+  assert.equal(recovered.degraded,false); cases.push({fault:'same-worker-next-request-recovers',passed:true,remainingPools:recovered.pools.length});
+  return {runtime:'Node worker_threads; not browser/CORS validation',cases,passed:cases.length};
+}
+async function browserProbe(requestsOverride = null, reportName = 'browser.json') {
+  await mkdir(root,{recursive:true});
+  const {chromium}=await import('@playwright/test');
+  const {createServer}=await import('node:http');
+  const config=await readFile('src/ecosystems/evm/features/swap/modes/swap-aggregator/config/robinhood.ts','utf8');
+  const endpoint=config.match(/endpoint: '([^']+)'/)?.[1]; assert(endpoint);
+  const token=samples[0][1];
+  const requests=requestsOverride ?? [
+    {source:'dexscreener',url:`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`},
+    {source:'geckoterminal',url:`https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/${token}/pools?page=1`},
+    {source:'dexpaprika',url:`https://api.dexpaprika.com/networks/robinhood/pools/search?token_address=${token}&limit=100`},
+    {source:'directory',url:`${endpoint}?pageSize=1000`,options:{method:'POST',headers:{'content-type':'application/json','ngrok-skip-browser-warning':'true'},body:JSON.stringify({tokens:[token]})}},
+  ];
+  // Serve an isolated empty page; do not start or alter the user's frontend service.
+  const server=createServer((req,res)=>{res.writeHead(200,{'content-type':'text/html'});res.end('<!doctype html><title>Pool source worker audit</title>');});
+  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  let browser;
+  try {
+    browser=await chromium.launch({headless:true});
+    const page=await browser.newPage(), errors=[];
+    page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
+    page.on('pageerror',error=>errors.push(error.message));
+    await page.goto(`http://127.0.0.1:${server.address().port}`);
+    const result=await page.evaluate(async ({requests})=>{
+      const workerBody=()=>{
+        self.onmessage=async({data})=>{
+          const results=await Promise.allSettled(data.items.map(async item=>{
+            const controller=new AbortController(), start=performance.now();let timer;
+            try {
+              const task=async()=>{
+                if(item.fault==='neverSettles')return new Promise(()=>{});
+                if(item.fault==='reject')throw new Error('NETWORK');
+                if(item.fault==='http429')throw new Error('HTTP_429');
+                if(item.fault==='http500')throw new Error('HTTP_500');
+                if(item.fault==='invalidJSON')return JSON.parse('<html>unavailable</html>');
+                if(item.fixture)return {count:1};
+                const response=await fetch(item.url,{...item.options,signal:controller.signal,credentials:'omit'});
+                if(!response.ok)throw new Error(`HTTP_${response.status}`);
+                const body=await response.json();
+                if(item.source==='goplus'){
+                  if(body.code!==1)throw new Error(`GOPLUS_CODE_${body.code}`);
+                  const token=new URL(item.url).searchParams.get('contract_addresses').toLowerCase();
+                  const record=Object.entries(body.result??{}).find(([key])=>key.toLowerCase()===token)?.[1];
+                  if(!record||!Array.isArray(record.dex))throw new Error('MISSING_DEX_DATA');
+                  const rows=record.dex.filter(p=>['UniV2','UniV3'].includes(p.liquidity_type));
+                  return {count:rows.length,rawCount:record.dex.length,httpStatus:response.status,code:body.code,
+                    fields:[...new Set(rows.flatMap(Object.keys))],
+                    protocolCounts:Object.fromEntries([...new Set(rows.map(p=>p.liquidity_type))].map(k=>[k,rows.filter(p=>p.liquidity_type===k).length]))};
+                }
+                if(item.source==='transit-user'){
+                  if(body.result!==0)throw new Error(`TRANSIT_RESULT_${body.result}`);
+                  const pools=body.data?.simulate?.data?.data;
+                  if(!pools?.pool_info_map)throw new Error('MISSING_POOL_METADATA');
+                  return {count:Object.keys(pools.pool_info_map).length,httpStatus:response.status,
+                    routeCount:pools.routes?.length,v4KeyCount:Object.keys(pools.v4_pool_info_map??{}).length,
+                    feeRate:body.data.feeRate,amountIn:body.data.amountIn,usedAmountIn:body.data.usedAmountIn};
+                }
+                const rows=Array.isArray(body)?body:body.data??body.results??body.pools;
+                if(!Array.isArray(rows))throw new Error('INVALID_SHAPE');
+                return {count:rows.length,httpStatus:response.status,
+                  ...(item.source.startsWith('rhpools') ? {chainId:body.chain_id, poolCount:body.pool_count,
+                    nextOffset:body.next_offset, protocolCounts:Object.fromEntries([...new Set(rows.map(p=>p.protocol))].map(protocol=>[protocol,rows.filter(p=>p.protocol===protocol).length])),
+                    v4Keys:rows.filter(p=>p.protocol==='v4'&&p.pool_key&&p.manager_address).length,
+                    available:rows.filter(p=>p.liquidity?.status==='available').length,
+                    firstFields:rows[0]?Object.keys(rows[0]):[],coverage:body.coverage} : {})};
+              };
+              const value=await Promise.race([task(),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('TIMEOUT'));},data.timeoutMs);})]);
+              return {source:item.source,status:'ok',...value,ms:Math.round(performance.now()-start)};
+            }catch(e){return {source:item.source,status:'error',error:e.message,ms:Math.round(performance.now()-start)};}
+            finally{clearTimeout(timer);}
+          }));
+          self.postMessage({id:data.id,results:results.map(r=>r.status==='fulfilled'?r.value:{status:'error',error:'UNEXPECTED'})});
+        };
+      };
+      const url=URL.createObjectURL(new Blob([`(${workerBody.toString()})()`],{type:'text/javascript'})), worker=new Worker(url);
+      let sequence=0;
+      const run=(items,timeoutMs)=>new Promise((resolve,reject)=>{
+        const id=++sequence,watchdog=setTimeout(()=>reject(new Error('WORKER_NO_REPLY')),timeoutMs+5000);
+        const listener=({data})=>{if(data.id!==id)return;clearTimeout(watchdog);worker.removeEventListener('message',listener);resolve(data.results);};
+        worker.addEventListener('message',listener);worker.postMessage({id,items,timeoutMs});
+      });
+      try {
+        const live=await run(requests,15000), cases=[];
+        for(const r of requests) for(const fault of ['reject','http429','http500','invalidJSON','neverSettles']){
+          const result=await run(requests.map(x=>({source:x.source,fixture:true,...(x.source===r.source?{fault}:{})})),80);
+          const passed=result.filter(x=>x.status==='ok').length===requests.length-1&&result.find(x=>x.source===r.source).status==='error';
+          if(!passed)throw new Error(`Isolation failed: ${r.source}/${fault}`);
+          cases.push({source:r.source,fault,passed});
+        }
+        const recovery=await run(requests.map(x=>({source:x.source,fixture:true})),80);
+        if(recovery.some(r=>r.status!=='ok'))throw new Error('Worker did not recover');
+        return {runtime:'headless Chromium dedicated Web Worker',origin:location.origin,live,cases,recoveryPassed:true};
+      }finally{worker.terminate();URL.revokeObjectURL(url);}
+    },{requests});
+    if(reportName==='browser-user-apis.json'){
+      const cdp=await page.context().newCDPSession(page), ids=new Set(), diagnostics=[];
+      await cdp.send('Network.enable');
+      cdp.on('Network.requestWillBeSent',event=>{
+        if(event.request.url.startsWith('https://pancakeswap.finance/api/pools/candidates'))ids.add(event.requestId);
+      });
+      cdp.on('Network.loadingFailed',event=>{
+        if(ids.has(event.requestId))diagnostics.push({errorText:event.errorText,corsErrorStatus:event.corsErrorStatus});
+      });
+      const pancake=requests.find(item=>item.source==='pancake-user');
+      result.pancakePageFetch=await page.evaluate(async url=>{
+        try{const response=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(15000)});return {status:response.status};}
+        catch(error){return {error:error.message};}
+      },pancake.url);
+      result.corsDiagnostics=diagnostics;
+      await cdp.detach();
+    }
+    result.consoleErrors=errors;
+    await writeFile(new URL(reportName,root),JSON.stringify(result,null,2)+'\n');
+    console.log(JSON.stringify(result));
+  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
+}
+if(!isMainThread) {
+  try {parentPort.postMessage({ok:true,result:await faults()});} catch(e){parentPort.postMessage({ok:false,error:e.message});}
+} else if(process.argv.includes('--worker')) {
+  await workerProbe();
+} else if(process.argv.includes('--goplus')) {
+  await goPlusProbe();
+} else if(process.argv.includes('--browser-goplus')) {
+  const optionIndex=process.argv.indexOf('--token');
+  const token=optionIndex<0?samples[0][1]:addr(process.argv[optionIndex+1]);assert(token,'Invalid token');
+  await browserProbe([
+    {source:'goplus',url:`https://api.gopluslabs.io/api/v1/token_security/4663?contract_addresses=${token}`},
+    {source:'dexscreener',url:`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`},
+  ],optionIndex<0?'browser-goplus.json':'browser-goplus-v2v3.json');
+} else if(process.argv.includes('--browser-user-apis')) {
+  const evidence=JSON.parse(await readFile(new URL('user-apis-live.json',root),'utf8'));
+  const transit=JSON.parse(await readFile(new URL('transit-user.txt',root),'utf8')).data.simulate.data.data;
+  const checked=Object.entries(transit.v4_pool_info_map).map(([identity,key])=>{
+    const pool=transit.pool_info_map[identity];
+    const calculated=keccak256(encodeAbiParameters([{type:'address'},{type:'address'},{type:'uint24'},{type:'int24'},{type:'address'}],
+      [pool.token0,pool.token1,key.fee,key.tick_spacing,key.hooks]));
+    assert.equal(calculated,pool.pair_address);
+    return {identity,poolIdMatches:true};
+  });
+  await writeFile(new URL('transit-poolkeys.json',root),JSON.stringify(checked,null,2)+'\n');
+  await browserProbe(evidence.map(item=>({source:item.name,url:item.url})),'browser-user-apis.json');
+} else if(process.argv.includes('--browser-alternatives')) {
+  const requests=samples.slice(0,3).map(([name,token])=>({source:`rhpools-${name}`,url:`https://rhpools.lol/api/v1/pools?token=${token}`}));
+  await browserProbe(requests,'browser-alternatives.json');
+} else if(process.argv.includes('--browser')) {
+  await browserProbe();
+} else if(process.argv.includes('--faults')) {
+  const result=await new Promise((resolve,reject)=>{
+    const worker=new Worker(new URL(import.meta.url),{workerData:{kind:'faults'}});
+    worker.once('message',r=>r.ok?resolve(r.result):reject(new Error(r.error)));
+    worker.once('error',reject); worker.once('exit',code=>{if(code)reject(new Error(`worker exit ${code}`));});
+  });
+  await writeFile(new URL('faults.json',root),JSON.stringify(result,null,2)+'\n'); console.log(JSON.stringify(result));
+} else {await live();}

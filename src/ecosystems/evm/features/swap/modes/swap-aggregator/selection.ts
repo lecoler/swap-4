@@ -3,6 +3,7 @@ import { getMarketClient, marketSelection } from '../../../../domains/swap-aggre
 import type { MarketSelection } from '../../../../domains/swap-aggregator/market-types';
 import type { EvmChainSelectionCapability, ChainPoolSelectionPlan } from '../../orchestration/chain-selection-capability';
 import type { Address } from 'viem';
+import { checkAborted } from '../../../../../../shared/async/abort';
 
 const key = (chainId:number, a:string, b:string) => `${chainId}:${a.toLowerCase()}:${b.toLowerCase()}`;
 const tasks = new WeakMap<ChainPoolSelectionPlan, Promise<MarketSelection>>();
@@ -15,11 +16,11 @@ export function selectedMarkets(chainId:number, a:Address, b:Address):MarketSele
 
 /** Quotes and selection share the token-level classifier flight, including reverse pairs. */
 export async function prepareMarketSelection(chainId:number, a:Address, b:Address, signal?:AbortSignal):Promise<MarketSelection> {
-  signal?.throwIfAborted();
+  checkAborted(signal);
   const client = getMarketClient(chainId);
   if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
   const [input, output] = await client.classify([a, b]);
-  signal?.throwIfAborted();
+  checkAborted(signal);
   // Details may have refreshed the launch stage while classification was pending.
   const selected = marketSelection(client, client.peek(a) ?? input, client.peek(b) ?? output);
   if (!selected.ready) throw new Error(t('Quote preview is unavailable. Please try again.'));

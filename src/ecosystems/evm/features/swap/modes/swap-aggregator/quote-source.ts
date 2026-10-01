@@ -1,14 +1,17 @@
 import { AggregatorQuoteSource } from '../../../../domains/swap-aggregator/quote-source';
 import { AggregatorClient, stableHash } from '../../../../domains/swap-aggregator/client';
 import { ROBINHOOD_V2_FEE_PIPS, ROBINHOOD_POOL_INIT_CODE_HASHES } from '../../../../domains/swap-aggregator/config/robinhood/sources';
-import { createDirectoryDiscovery, type DirectoryDiscoveryConfig } from './directory-discovery';
-import { V4PoolDirectory, type PoolDirectoryConfig } from './pool-directory';
+import type { DirectoryDiscoveryConfig } from './directory-discovery';
+import type { PoolDirectoryConfig } from './pool-directory';
+import { createPoolSourceService } from './pool-sources/service';
+import type { PoolSourceService, SourceProfile } from './pool-sources/types';
+import { createSourceCandidates } from './source-candidates';
 import { selectAmountAwareCandidates } from './candidate-selection';
 import { createAmountRouteSelector } from './amount-route-selection';
-import { ROBINHOOD_DIRECTORY_POLICY, ROBINHOOD_POOL_DIRECTORY } from './config/robinhood';
+import { ROBINHOOD_DIRECTORY_POLICY, ROBINHOOD_POOL_DIRECTORY, robinhoodSourceProfile } from './config/robinhood';
 import { getAggregatorDeployment } from '../../../../domains/swap-aggregator/config';
 import { getMarketConfig } from '../../../../domains/swap-aggregator/market-config';
-import { marketBoundary, marketPool, MARKET_BRANDS } from '../../../../domains/swap-aggregator/market-mapper';
+import { marketBoundary, marketPool, marketDiscoveryTokens, MARKET_BRANDS } from '../../../../domains/swap-aggregator/market-mapper';
 import { computeV4PoolId } from '../../../../domains/swap-aggregator/pool-address';
 import { prepareMarketSelection } from './selection';
 import { instantLaunchBrand } from './instant-launch';
@@ -16,16 +19,26 @@ import { ROBINHOOD_AGGREGATOR_SOURCES } from '../../../../domains/swap-aggregato
 import { getTaxSimulatorDeployment } from '../../../../domains/swap-aggregator/tax-simulator-config';
 import type { Address } from 'viem';
 import type { RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
+import { checkAborted } from './pool-sources/compat';
 
 export interface AggregatorDirectoryChain {
   directory: PoolDirectoryConfig;
   policy: Omit<DirectoryDiscoveryConfig, 'directory'>;
+  sourceProfile?: () => SourceProfile;
 }
-const CHAINS: readonly AggregatorDirectoryChain[] = [{ directory: ROBINHOOD_POOL_DIRECTORY, policy: ROBINHOOD_DIRECTORY_POLICY }];
+const CHAINS: readonly AggregatorDirectoryChain[] = [{ directory: ROBINHOOD_POOL_DIRECTORY, policy: ROBINHOOD_DIRECTORY_POLICY,
+  sourceProfile: () => robinhoodSourceProfile() }];
+let sharedService: PoolSourceService | undefined;
 
-export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirectoryChain[] = CHAINS) {
+export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirectoryChain[] = CHAINS, suppliedService?: PoolSourceService) {
+  const profiles = new Map(chains.map(c => [c.directory.chainId, c.sourceProfile ?? (() => {
+    if (c.directory.chainId !== 4663) throw new Error('AGGREGATOR_SOURCE_PROFILE_REQUIRED');
+    return robinhoodSourceProfile(c.directory);
+  })]));
+  const createService = () => createPoolSourceService(chainId => profiles.get(chainId)?.());
+  const service = suppliedService ?? (chains === CHAINS ? sharedService ??= createService() : createService());
   const discoveries = new Map(chains.map(({ directory, policy }) => [directory.chainId,
-    createDirectoryDiscovery({ directory: new V4PoolDirectory(directory), ...policy })]));
+    createSourceCandidates(service, profiles.get(directory.chainId)!, policy)]));
   return new AggregatorQuoteSource({
     async prepare(context, options) {
       const deployment = getAggregatorDeployment(context.chainId);if (!deployment) throw new Error('AGGREGATOR_DEPLOYMENT_UNAVAILABLE');
@@ -33,7 +46,7 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirec
       const pathTaxProbe = taxSimulator ? (raw: RawAggregatorQuote) => ({
         key: stableHash([deployment.revision, taxSimulator, raw.routeHash, context.account?.toLowerCase(), context.quoteSide]),
         async measure(signal: AbortSignal) {
-          signal.throwIfAborted();
+          checkAborted(signal);
           const { probeAggregatorPathTax } = await import('./tax-simulation');
           return probeAggregatorPathTax(raw, signal);
         },
@@ -51,6 +64,7 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirec
       const first = marketBoundary(selection.input, true, config.deployment, poolSources), last = marketBoundary(selection.output, false, config.deployment, poolSources);
       return { account: context.account, context: quoteContext, pathTaxProbe, revision: `${selection.revision}${taxSimulator ? `:${taxSimulator.revision}` : ''}`,
         boundaries: first || last ? { first, last } : undefined,
+        discoveryTokens: marketDiscoveryTokens(values),
         presentation: { market: selection.internal ? 'internal' : 'ordinary', recipientPolicy: selection.supportsRecipient ? 'custom' : 'payer',
           revision: taxSimulator?.revision, probeTransferTax },
         decorateRoute(route) {
@@ -75,16 +89,12 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirec
     },
     selectCandidates: selectAmountAwareCandidates,
     client: (deployment) => new AggregatorClient(deployment, undefined, createAmountRouteSelector(ROBINHOOD_V2_FEE_PIPS)),
-    discoveryRevision: () => `directory-schema4-v4-prefilter-v6:${stableHash(chains.map(({ directory, policy }) =>
-      [directory, policy.templateRevision, policy.commonTokens()]))}`,
-    discover(request, client, options) {
+    discoveryRevision: () => `worker-schema5-shapes-v1:${stableHash(chains.map(({ directory, policy }) =>
+      [directory, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes]))}`,
+    candidateStages(request, client, options) {
       const discover = discoveries.get(client.deployment.chainId);
       if (!discover) throw new Error('AGGREGATOR_DIRECTORY_CHAIN_UNSUPPORTED');
       return discover(request, client, options);
-    },
-    expandCandidates(request, client, candidates, options) {
-      return discoveries.get(client.deployment.chainId)?.expand(request, client, candidates, options)
-        ?? Promise.resolve(undefined);
     },
   });
 }

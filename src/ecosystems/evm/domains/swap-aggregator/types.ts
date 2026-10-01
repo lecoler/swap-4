@@ -15,6 +15,9 @@ export interface PoolSnapshot {
 }
 export type Candidates = ContractFunctionReturnType<typeof CANDIDATES_ABI, 'view', 'findCandidates'> & {
   snapshots?: readonly PoolSnapshot[];
+  /** Mode-selected currency skeletons, native represented by wrappedNative. Never encoded in calldata. */
+  currencyPaths?: readonly (readonly Address[])[];
+  sourcePruned?: boolean;
 };
 export type DiscoveryRequest = ContractFunctionArgs<typeof CANDIDATES_ABI, 'view', 'findCandidates'>[0];
 export type SearchRequest = ContractFunctionArgs<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInput'>[0];

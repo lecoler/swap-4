@@ -4,11 +4,12 @@ import { mapMarketDetails, marketPairTokens } from '../../../../domains/swap-agg
 import type { MarketDetailsContext } from '../../../../domains/trading/market-details';
 import type { Token } from '../../../../domains/trading/types';
 import { readTokenMetadataInfoMulticall } from '../../../../domains/wallet/token-metadata-reader';
+import { checkAborted } from '../../../../../../shared/async/abort';
 const knownTokens = new Map<string, Token>();
 export async function loadAggregatorMarketDetails(context:MarketDetailsContext, revision:string, signal:AbortSignal) {
-  signal.throwIfAborted();const client = getMarketClient(context.chainId);if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
+  checkAborted(signal);const client = getMarketClient(context.chainId);if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
   const tokens = [context.tokenIn, context.tokenOut];const classification = await client.classify(tokens.map((t) => t.address));
-  signal.throwIfAborted();const info = await client.inspect(classification);signal.throwIfAborted();
+  checkAborted(signal);const info = await client.inspect(classification);checkAborted(signal);
   const metadataTokens = new Map<string, Token>([[ZERO_ADDRESS, { ...getChain(context.chainId).nativeCurrency, chainId: context.chainId, address: ZERO_ADDRESS }],
     ...tokens.map((t):[string, Token] => [t.address.toLowerCase(), t])]);
   const missing = [...new Set(info.flatMap((v) => [v.classification.quoteToken, v.availableToken]))].filter((a) => !metadataTokens.has(a.toLowerCase()));
@@ -22,7 +23,7 @@ export async function loadAggregatorMarketDetails(context:MarketDetailsContext, 
     }
     while (knownTokens.size > 128) knownTokens.delete(knownTokens.keys().next().value!);
   }
-  signal.throwIfAborted();
+  checkAborted(signal);
   const decimals = new Map([...metadataTokens].map(([address, token]) => [address, token.decimals]));
   return { ...mapMarketDetails(info, tokens, revision, decimals), pairTokens: marketPairTokens(info.map((v) => v.classification), [...metadataTokens.values()]) };
 }
