@@ -1,10 +1,10 @@
 # 新聚合 Swap：架构与接口
 
-状态：Robinhood [v7](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v7.json) 的 CandidatePools 已部署并核对回执、runtime 和快照接口；其余六合约复用 v6 地址。前端地址/ABI 已同步，负责完整路线枚举与金额预筛选；基础币及可用目录配对币参与三协议探测，不额外补入热门名单，保留四跳上限。验证边界见 [验证约定](validation.md)，生产前端未发布。
+状态：Robinhood [v8](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v8.json) 的 CandidatePools 已部署并核对回执、runtime、快照及 Gas 续查接口；其余六合约复用 v7 清单中的地址。前端地址/ABI 已同步，负责完整路线枚举与金额预筛选；基础币及可用目录配对币参与三协议探测，不额外补入热门名单，保留四跳上限。验证边界见 [验证约定](validation.md)，生产前端未发布。
 
 候选价格快照与按金额预筛选已启用：`poolSnapshots` 从已核验部署清单生成；新部署及筛选版本隔离旧路径缓存。主入口、适配器和两个报价合约接口保持不变。
 
-候选 Gas 续查接口已开发，需另行部署 CandidatePools 后由清单启用 `snapshotPages`；当前 v7 地址尚不具备此能力。路径合约已有动态暂停能力，本次仅调整前端批量派发，无需升级 PathQuoter。
+候选 Gas 续查由已核验清单的 `snapshotPages` 标记启用，前端按返回游标接续。路径合约已有动态暂停能力，本次仅调整前端批量派发，无需升级 PathQuoter。
 
 共享结构见 [SwapTypes.sol](../../../ca/swap/robinhood/SwapTypes.sol)，协议细节见 [Uniswap 适配器](uniswap-adapters.md)，错误见 [错误规范](errors.md)，配置见 [前端参数](frontend-config.md)，验证及工具见 [验证约定](validation.md)。
 
@@ -301,7 +301,7 @@ PathQuoter 从主入口读取收费配置；主路线不经过收费币时免收
 | --- | --- |
 | 合约与 ABI | `ca/swap/robinhood/`；公共 tuple/资金接口见 `SwapTypes.sol`，前端 ABI 由产物生成 |
 | 编译与验证 | solc 0.8.34、viaIR、optimizer 200、Cancun；代码大小检查、本地 EVM、真实协议及前端联调入口见 [验证约定](validation.md) |
-| 部署 | `scripts/deploy.mjs --candidate-only` 升级 CandidatePools，以 v6 为复用基础，当前清单 `deployments/robinhood-mainnet-v7.json`。广播前生成预览，完成回执/runtime/快照接口核验后生成前端映射；旧清单保留作复用代码的验证依据 |
+| 部署 | `scripts/deploy.mjs --candidate-only` 升级 CandidatePools，以 v7 为复用基础，当前清单 `deployments/robinhood-mainnet-v8.json`。广播前生成预览，完成回执/runtime/快照及续查接口核验后生成前端映射；旧清单保留作复用代码的验证依据 |
 | 前端 | `src/ecosystems/evm/domains/swap-aggregator/` 与 `features/swap/modes/swap-aggregator/`；来源、缓存、动态税、授权及提交通过现有模式契约接入 |
 
 普通交易七合约已部署并接入本地前端；内盘与市场辅助合约按内盘计划实施，独立测税合约及其他链迁移延后。未覆盖范围及实际验证结果见验证约定。

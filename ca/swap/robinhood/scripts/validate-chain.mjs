@@ -17,7 +17,7 @@ export const CHAIN = {
   permit2: '0x000000000022d473030f116ddee9f6b43ac78ba3', nvda: '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec',
 };
 export const NAMES = ['SwapExecutor', 'CandidatePools', 'FixedRouteQuoter', 'PathQuoter', 'UniswapV2Adapter', 'UniswapV3Adapter', 'UniswapV4Adapter'];
-export const CURRENT_DEPLOYMENT_FILE = 'deployments/robinhood-mainnet-v7.json';
+export const CURRENT_DEPLOYMENT_FILE = 'deployments/robinhood-mainnet-v8.json';
 export const word = (n) => toHex(BigInt(n), { size: 32 });
 export const json = (value) => JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? v.toString() : v, 2) + '\n';
 const enc = (type, args) => encodeAbiParameters(parseAbiParameters(type), args);

@@ -4,11 +4,11 @@
 
 ## 当前验证边界
 
-- 新候选 `readSnapshotPage` 用不同 Gas 额度核对相同输入的完整输出、重复/空项、跨协议游标、异常池隔离与无进展退出；旧发现/深度接口仍被对照工具使用。只读实链测量复用 `diagnose-quotes.mjs`，输入 `mode:"snapshot-pages"`、`jobs:[{protocol,source,ids}]`、`gasLimits`，输出写 `.tmp`；只覆盖无状态候选代码，不改池状态、不签名。该测试不代表新候选已经部署。
+- 新候选 `readSnapshotPage` 用不同 Gas 额度核对相同输入的完整输出、重复/空项、跨协议游标、异常池隔离与无进展退出；旧发现/深度接口仍被对照工具使用。只读实链测量复用 `diagnose-quotes.mjs`，输入 `mode:"snapshot-pages"`、`jobs:[{protocol,source,ids}]`、`gasLimits`，输出写 `.tmp`；只覆盖无状态候选代码，不改池状态、不签名。部署回读与实际地址的前端流程验证另行执行，不能由代码覆盖测试代替。
 
 - 候选 Snapshot 接口与金额预筛选已启用。合约测试核对储备、带符号 tick、V4 两方向费用和畸形读取隔离；前端测试覆盖 EI/EO 金额传递、固定池、未知 Hook、原路线保留名额和金额缓存。V2/V3/V4 Hook 与 TSM 大小额真实链同快照对照通过；已部署地址的 TSM 首报、EI/EO 动态税、固定重报和最终估算通过。样本中首报仍为候选/路径各一次 RPC；不能据此承诺任意大目录或复杂 Hook 同样耗时。
 
-- 当前 [v7 清单](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v7.json) 仅替换 CandidatePools，新增价格/储备快照；其余六合约创建字节码、线上 runtime 与回执核验后复用。路径合约继续使用 v6 完整路线 EI/EO 批量入口，负责费用、分段、数量及批内比较。
+- 当前 [v8 清单](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v8.json) 仅替换 CandidatePools，在价格/储备快照基础上增加 Gas 续查；其余六合约创建字节码、线上 runtime 与回执核验后复用。路径合约继续使用 v6 完整路线 EI/EO 批量入口，负责费用、分段、数量及批内比较。新候选实际地址已通过浏览器首报、完整来源补报、固定刷新和改金额流程验证。
 - USDG/TSM 的 V3 0.05% 池曾因深度小于 1% 池，在报价前被最大池规则排除；按金额预筛选修复小额漏选。不能以低费率或直连规则硬指定赢家。V4 Hook 的 EO 对照同时证明近似模型会误排原路线，因此预算内独立保留原路线，与模型候选一起真实报价。
 - 当前产品池来源使用 [Worker 两阶段流程](pool-sources.md)，目录 schema 5 显式过滤币对。单元回归覆盖失败隔离、共享取消、429、降级、币序列、候选增量与过期、报价去重；构建后的 Chromium Worker/主线程降级已完成真实公开来源及 EI/EO 只读抽样。无真实旧设备、生产 Origin 或所有地区验收声明。
 - 产品仅保留常用币单侧的通用模板，以及热门币已配置币对的自定义 Hook；其他特殊池依赖目录。旧宽种子的全池覆盖对照不能作为当前覆盖承诺。性能复测须同时记录候选耗时、请求数与同区块旧路线重报价，不能仅凭候选减少判断收益。
@@ -47,7 +47,7 @@
 | 适配器存储测量 | [profile-adapter-gas.mjs](../../../ca/swap/robinhood/scripts/profile-adapter-gas.mjs) `<.tmp/新报告.json>`；已有 mock、本地 Cancun VM、每次清理 warm/storage/transient 缓存；输出自身 SSTORE/SLOAD/TSTORE/TLOAD 与退款前整次执行 Gas |
 | 组合成本对照 | [profile-routes.mjs](../../../ca/swap/robinhood/scripts/profile-routes.mjs) `<输入.json> <.tmp/新报告.json>` 逐条测选定路线；[profile-route-groups.mjs](../../../ca/swap/robinhood/scripts/profile-route-groups.mjs) 为历史分组成本诊断，产品使用 Batch 游标接口 |
 | 新合约对真实协议只读验证 | [validate-chain.mjs](../../../ca/swap/robinhood/scripts/validate-chain.mjs)；样本 `v2 v2-tax v3 v4 v4-hook v4-nvda`，固定混合样本 `v2-v4-hook v3-v4-hook v2-v4-dynamic v3-v4-dynamic`。`--deployed` 使用部署清单且不覆盖合约代码/状态；`--both-directions` 买卖 EI/EO；`--configured-hooks` 使用前端模板；`--out .tmp/<报告名>.json` 保留证据。运行前校验编译输入哈希 |
-| 部署与回读 | [deploy.mjs](../../../ca/swap/robinhood/scripts/deploy.mjs)；`--candidate-only` 为 v7 候选升级，`--markets-only` 为新市场九合约并复用已核验 v7 核心。默认公开预览，`--execute --preview-hash <hash>` 执行已授权部署，`--verify` 配合同一范围只读验证；核对创建代码、runtime、回执及依赖。程序可用 `node --env-file=ca/robinhood/.env` 加载已有 PRIVATE_KEY，禁止展示配置内容。先保存签名交易哈希再广播；未确认交易先查明状态，不盲目重发 |
+| 部署与回读 | [deploy.mjs](../../../ca/swap/robinhood/scripts/deploy.mjs)；`--candidate-only` 为 v8 候选升级，`--markets-only` 为市场九合约并复用已核验核心地址。默认公开预览，`--execute --preview-hash <hash>` 执行已授权部署，`--verify` 配合同一范围只读验证；核对创建代码、runtime、回执及依赖。程序可用 `node --env-file=ca/robinhood/.env` 加载已有 PRIVATE_KEY，禁止展示配置内容。先保存签名交易哈希再广播；未确认交易先查明状态，不盲目重发 |
 | 前端真实链联调 | `node node_modules/vitest/vitest.mjs run --config ca/swap/robinhood/test/vitest.chain.config.ts`；设置非敏感开关 `SWAP_VALIDATE_DEPLOYED=1` 使用实际地址，否则使用候选合约覆盖。`SWAP_VALIDATE_MATRIX_INPUT` 可指定上述矩阵的 tokens/inputs，`SWAP_VALIDATE_MATRIX_OUTPUT` 指定报告；运行真实前端配置、报价、缓存、动态税和最终载荷。`amountRefresh:true` 追加 EI/EO 金额变更，核对第一个固定报价发布后再执行正常路径刷新并记录请求顺序。默认每个场景固定快照诊断；`SWAP_VALIDATE_LIVE=1` 按实际 latest 跨调用验证，不签名或广播 |
 | 旧目录候选与路线对照 | 复用前端真实链联调入口；矩阵设 `mode: "candidate-batches"`、`tokens/inputs/maxHops/intermediates`。`directory:true` 启用 schema 4 后端与旧目录发现基线；新版产品使用上方 Worker 工具，报告 HTTP、候选方法/各协议读取数量/耗时/Gas 与 EI/EO 批次；可选 `directoryPageSize: 1..1000` 用于验证分页取全，默认沿用产品配置。`compareTemplates:true` 报告宽种子与当前策略的候选差异（`templateOnlyPools`），须使用快照模式，不断言全覆盖；`estimateGas` 测批次 Gas，`quote` 比较完整路线，不创建资金夹具。`cachedRiskReport` 可指定已保存的公开 GoPlus 审查报告（`samples[].token/dex`），只在测试内预填风险缓存，不发起风险请求；报告中的 `identity` 单列批量身份核验子调用，与深度读取区分。`marketSelection:true` 复用市场映射规则加入募集币及固定腿；`inspectPrices:true` 报告候选价格路径和统一市价；`compareQuoteReport` 可指定此前同币对报告，在本次快照重报旧路线作数量对照。快照模式下可附加 `compareIntermediates: address[]`，在同一区块、同金额及收费口径下对照补入指定中转币后的候选与 EI 报价，结果写入 `intermediateComparison`，不改变产品配置。`compareLegacy` 仅用于请求本身模板的旧合约对照，不与动态目录混用 |
 | 大目录与已知 V4 池诊断 | 同一前端联调入口，`mode: "directory-audit"`、`directory:true`；读取完整目录并批量读取状态。`quote:true` 默认报价正深度、已配置 Hook 数据的前三个直接池；`auditEachPool:true` 改为最多 32 个直接池逐池 EI/EO 对照，失败状态保留在报告中。`auditHookData` 可显式提供小写 Hook 地址到 bytes 的测试映射，报告区分产品配置与本次测试数据；它只用于只读诊断，不修改产品发现、绑定或链上状态。诊断完成不等于全部池可报价，也不证明完整路线最优 |
@@ -125,7 +125,7 @@ node --test scripts/validate-robinhood-v4.test.mjs
 钱包展示参考：[MetaMask 内部交易说明](https://support.metamask.io/more-web3/learn/internal-transactions/)、[TokenPocket 交易记录规范](https://help.tokenpocket.pro/developer-en/network/add-chain/addchain-multifunction)。文档描述不能替代指定钱包版本与链的实际展示验收，当前尚未完成该项。
 ## 发行平台验证
 
-[markets v1](../../../ca/swap/robinhood/deployments/robinhood-markets-v1.json) 九合约已核对实际回执、runtime、构造依赖及主入口绑定。核心 v7 七合约复用原地址。当前真实协议验证使用正式已部署辅助合约/曲线适配器，不以 LaunchpadProbe 的可行性结果代替生产实现。
+[markets v1](../../../ca/swap/robinhood/deployments/robinhood-markets-v1.json) 九合约已核对实际回执、runtime、构造依赖及主入口绑定。核心 v8 仅替换候选合约，市场合约及主入口绑定不变。当前真实协议验证使用正式已部署辅助合约/曲线适配器，不以 LaunchpadProbe 的可行性结果代替生产实现。
 
 - 用户样本由 [launchpad-samples.json](../../../ca/swap/robinhood/test/launchpad-samples.json) 维护；批量分类、详情与价格和独立价格公式对照。Pools Instant 的分类 NotMatched 是无链上登记 getter 的结果，价格仍按普通 V4，品牌另核对官方发行事件/成功回执。
 - 正式曲线覆盖 Pons/Flap/Tax 的买卖 EI/EO、6/18 位募集币、官方整数取整、部分成交及退款；真实普通 V3→曲线、曲线→V3、双曲线与税币原生先买后卖均执行模拟。零储备 Tax 的独立卖出不可凭空成功，使用同笔买入后卖出核验。

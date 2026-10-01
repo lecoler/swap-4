@@ -59,6 +59,7 @@ import { toHex, decodeFunctionData } from 'viem';
 import { PATH_QUOTER_ABI } from '${domain}/abi/PathQuoter';
 import { MULTICALL3_READ_ABI } from '/src/ecosystems/evm/domains/rpc/read-multicall';
 import { POOL_SNAPSHOTS_ABI } from '${domain}/abi/PoolSnapshots';
+import { POOL_SNAPSHOT_PAGE_ABI } from '${domain}/abi/PoolSnapshotPage';
 import { FIXED_QUOTER_ABI } from '${domain}/abi/FixedRouteQuoter';
 import { POOL_CLASSIFIER_ABI } from '${domain}/abi/PoolClassifier';
 window.runAudit = async ({ token, quote, market, flow }) => {
@@ -71,10 +72,11 @@ window.runAudit = async ({ token, quote, market, flow }) => {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 25000);
     const record = { to, ms: 0, operation: 'identity', phase };rpcCalls.push(record);
     try {
-      for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, POOL_SNAPSHOTS_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI]) try {
+      for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, POOL_SNAPSHOTS_ABI, POOL_SNAPSHOT_PAGE_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI]) try {
         const decoded = decodeFunctionData({ abi, data });record.operation = decoded.functionName;
         if (decoded.functionName === 'aggregate3') record.calls = decoded.args[0].length;
         if (decoded.functionName.startsWith('quoteRoutes')) record.routes = decoded.args[0].routes.length;
+        if (decoded.functionName === 'readSnapshotPage') { record.pools=decoded.args[0].reduce((n,j)=>n+j.ids.length,0);record.cursor=decoded.args.slice(1).map(String); }
         break;
       } catch {}
       const response = await fetch('https://rpc.mainnet.chain.robinhood.com', { method:'POST', headers:{'content-type':'application/json'},
