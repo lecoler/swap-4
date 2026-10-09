@@ -36,7 +36,6 @@ import { loadAtomicBatchSupport } from '../../src/ecosystems/evm/domains/wallet/
 import type { Eip1193Provider } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
 import { storeTokenSelection } from '../../src/ecosystems/evm/features/swap/core/token-selection';
 import { SwapPage } from '../../src/ecosystems/evm/features/swap/page/SwapPage';
-import { SEED_QUOTE_MIN_DELAY_MS } from '../../src/ecosystems/evm/features/swap/page/swap-page-constants';
 import { initialTokenList } from '../../src/ecosystems/evm/features/swap/page/swap-selection-helpers';
 import { isPricePoolKindsReadyForSwap } from '../../src/ecosystems/evm/features/swap/page/swap-tax-token-helpers';
 import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
@@ -1221,10 +1220,10 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
 
   it('prefetches a seed quote after browser idle and uses it for instant local estimates', async () => {
     const fetcher = createFetchMock();
-    let idleCallback: IdleRequestCallback | undefined;
+    const idleCallbacks: IdleRequestCallback[] = [];
     const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
-      idleCallback = callback;
-      return 1;
+      idleCallbacks.push(callback);
+      return idleCallbacks.length;
     });
     vi.stubGlobal('requestIdleCallback', requestIdleCallback);
     vi.stubGlobal('cancelIdleCallback', vi.fn());
@@ -1236,10 +1235,9 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     expect(requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), { timeout: 1500 });
     expect(previewCalls()).toHaveLength(0);
 
-    await act(async () => {
-      idleCallback?.({ didTimeout: false, timeRemaining: () => 50 });
-    });
-    await advanceTimersAndFlush(SEED_QUOTE_MIN_DELAY_MS);
+    // Selection and other idle work coexist; invoking only the last callback
+    // can run cache maintenance while leaving the actual selection task pending.
+    await drainIdleCallbacks(idleCallbacks);
 
     const seedRequest = previewCalls()[0][1];
     expect(seedRequest.payAmount).toBe('0.1');
