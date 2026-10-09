@@ -13,6 +13,8 @@ import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains
 import { selectSourceGraph, selectSourcePools } from './pool-sources/selection';
 import type { PoolSourceEvent, PoolSourceRequest, SourcePool, SourceProfile } from './pool-sources/types';
 import { checkAborted } from './pool-sources/compat';
+import { localPairScope } from '../../../../domains/swap-aggregator/local-pair-scope';
+import { poolIdentityCache, poolIdentityScope } from '../../../../domains/swap-aggregator/pool-identity-cache';
 
 export interface SourceDiscoveryOptions { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }
 export function makeSourceRequest(request: DiscoveryRequest, chainId: number, options: SourceDiscoveryOptions): PoolSourceRequest {
@@ -24,13 +26,14 @@ export function makeSourceRequest(request: DiscoveryRequest, chainId: number, op
       blocked: unique([...(first?.enabled ? [first.tokenIn] : []), ...(last?.enabled ? [last.tokenOut] : [])]),
       fundraising: unique([...(options.discoveryTokens ?? []), ...(first?.enabled ? [first.tokenOut] : []), ...(last?.enabled ? [last.tokenIn] : [])]) } };
 }
-/** One serialized candidate session per pair. HTTP stages never start parallel depth pipelines. */
+/** Local and HTTP stages share a serialized, short-lived state cache for each chain/configuration. */
 export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'directory'>) {
   const identities = createPoolIdentityReader(policy.poolInitCodeHashes);
   const sessions = new Map<string, { reads: Map<string, PoolRead>; queue: Promise<unknown> }>();
   return (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions, profile: SourceProfile,
-    sourceRequest: PoolSourceRequest, event: PoolSourceEvent): Promise<Candidates> => {
-    const key = JSON.stringify([client.deployment, request, options.boundaries, options.discoveryPools, profile.revision], (_, v) => typeof v === 'bigint' ? v.toString() : v);
+    sourceRequest: PoolSourceRequest, event?: PoolSourceEvent): Promise<Candidates> => {
+    const hashes = policy.poolInitCodeHashes ?? {};
+    const key = JSON.stringify([client.deployment, poolIdentityScope(client.deployment.chainId, request, hashes)]);
     let session = sessions.get(key);if (!session) { session = { reads: new Map(), queue: Promise.resolve() };sessions.set(key, session); }
     const s = session;
     const run = async () => {
@@ -53,7 +56,7 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       const compatible = (p:SourcePool) => { const seed = seedById.get(poolId(p));return !seed ||
         (p.protocol === undefined || p.protocol === seed.protocol) && (!p.token0 || p.token0 === seed.token0) && (!p.token1 || p.token1 === seed.token1); };
       // Conflicting HTTP hints cannot erase a pool identity already read by the classifier.
-      let metadata = mergePools([event.pools.filter(compatible), event.unresolved.filter(compatible), seeds]);
+      let metadata = mergePools([event?.pools.filter(compatible) ?? [], event?.unresolved.filter(compatible) ?? [], seeds]);
       const targets = unique([sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
         ...metadata.flatMap(p => p.queriedTokens)]);
       const chosen = mergePools(targets.map(token => selectSourcePools(metadata.filter(p => p.id.length === 42 &&
@@ -70,7 +73,11 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       });
       const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds);
       const normal = (a: Address) => (a.toLowerCase() === ZERO_ADDRESS ? profile.wrappedNative : a).toLowerCase() as Address;
-      const allowed = (a: Address, b: Address) => graph.allowed.has(pair(normal(a), normal(b)));
+      const local = request.v2Sources.length || request.v3Sources.length ? localPairScope(
+        sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
+        profile.common, profile.hot, request.wrappedNative, sourceRequest.marketContext?.blocked) : undefined;
+      const sourceAllowed = (a: Address, b: Address) => graph.allowed.has(pair(normal(a), normal(b)));
+      const allowed = (a: Address, b: Address) => sourceAllowed(a, b) || !!local?.allowed(a, b);
       const known: Pool[] = graph.pools.map(p => {
         if (p.protocol !== 2) return byAddress.get(p.id as Address)!;
         const i = request.v4Sources.findIndex(s => s.manager.toLowerCase() === p.manager);
@@ -81,17 +88,25 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       })));
       const now = Date.now(), ttl = getQuoteCacheSoftTtlMs(client.deployment.chainId);
       for (const [id, read] of s.reads) if (read.readAt === undefined || now < read.readAt || now - read.readAt >= ttl) s.reads.delete(id);
-      const currencies = unique([...graph.paths.flat(), ...graph.pools.flatMap(p => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
+      const currencies = unique([...local?.currencies ?? [], ...graph.paths.flat(), ...graph.pools.flatMap((p) => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
+      const pairs: [Address, Address][] = [];
+      for (let i = 0; i < currencies.length; i++) for (let j = i + 1; j < currencies.length; j++)
+        if (allowed(currencies[i], currencies[j])) pairs.push([currencies[i], currencies[j]]);
       const knownPairs = new Set(known.filter(p => p.protocol === 2).map(p => `${p.source.toLowerCase()}:${pair(p.key.currency0, p.key.currency1)}`));
-      for (const covered of event.directoryPairs ?? []) for (const source of request.v4Sources)
+      const cached = await poolIdentityCache.read(client.deployment.chainId, request, hashes, pairs);active();
+      // Static identities supplement configured probes; they never claim a pair is complete.
+      known.push(...cached.filter((p) => p.protocol !== 2 || !!event && sourceAllowed(p.key.currency0, p.key.currency1)));
+      for (const covered of event?.directoryPairs ?? []) for (const source of request.v4Sources)
         if (profile.managers.includes(source.manager.toLowerCase() as Address)) knownPairs.add(`${source.manager.toLowerCase()}:${covered}`);
       const candidates = await client.discover({ ...request, intermediates: currencies }, { ...options.boundaries, current: () => { active();return true; },
         initCodeHashes: policy.poolInitCodeHashes, knownAddressPools: known.filter(p => p.protocol !== 2), knownV4Pools: known.filter(p => p.protocol === 2),
         poolReads: s.reads, pairAllowed: allowed, pairCurrencies: a => currencies.filter(b => allowed(a, b)),
-        v2V3PairAllowed: allowed, v4TemplatesForPair: (source, a, b) => !allowed(a, b) || knownPairs.has(`${source.manager.toLowerCase()}:${pair(a, b)}`) ? [] : policy.v4TemplatesForPair(source, a, b),
+        v2V3PairAllowed: allowed, v4TemplatesForPair: (source, a, b) => !event || !sourceAllowed(a, b) || knownPairs.has(`${source.manager.toLowerCase()}:${pair(a, b)}`) ? [] : policy.v4TemplatesForPair(source, a, b),
       });active();
-      return { ...candidates, currencyPaths: graph.paths, sourcePruned: graph.pruned || chosen.length < event.unresolved.length,
-        discoveryComplete: candidates.discoveryComplete && event.coverage !== 'partial' };
+      poolIdentityCache.remember(client.deployment.chainId, request, hashes, s.reads.values());
+      while (s.reads.size > 24_000) s.reads.delete(s.reads.keys().next().value!);
+      return { ...candidates, ...(local ? {} : { currencyPaths: graph.paths }), sourcePruned: graph.pruned || chosen.length < (event?.unresolved.length ?? 0),
+        discoveryComplete: candidates.discoveryComplete && event?.coverage !== 'partial' };
     };
     const pending = s.queue.catch(() => undefined).then(run);s.queue = pending;
     while (sessions.size > 24) sessions.delete(sessions.keys().next().value!);

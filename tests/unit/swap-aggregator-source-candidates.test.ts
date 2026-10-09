@@ -8,6 +8,7 @@ import { getQuoteCacheSoftTtlMs } from '../../src/ecosystems/evm/config/quote-li
 import { createSourceDiscovery, makeSourceRequest } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-discovery';
 import { createSourceCandidates } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-candidates';
 import type { PoolSourceEvent, PoolSourceService, SourceProfile, SourcePool } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
+import { poolIdentityCache } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-identity-cache';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const generic = { fee: 500, tickSpacing: 10, hooks: a(0) };
@@ -30,7 +31,7 @@ function fixture() {
   const policy = { commonTokens: () => [a(2)], v4TemplatesForPair: () => [generic], templateRevision: 'test' };
   return { client, read, discover, policy };
 }
-afterEach(() => vi.useRealTimers());
+afterEach(async () => { await poolIdentityCache.flush();poolIdentityCache.clearMemory();vi.useRealTimers(); });
 describe('two-stage candidate session', () => {
   it('merges classifier-confirmed pools into light, deduplicates full, and still reads chain state', async () => {
     const f = fixture(), discover = createSourceDiscovery(f.policy), known = sourcePool(3000);

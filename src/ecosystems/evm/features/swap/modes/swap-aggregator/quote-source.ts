@@ -42,7 +42,7 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirec
   const service = suppliedService ?? (chains === CHAINS ? sharedService ??= createService() : createService());
   const discoveries = new Map(chains.map(({ directory, policy }) => [directory.chainId,
     createSourceCandidates(service, profiles.get(directory.chainId)!, policy)]));
-  const discoveryRevision = () => `worker-schema5-market-pools-v2:${stableHash(chains.map(({ directory, policy }) =>
+  const discoveryRevision = () => `local-v2-v3-pool-identities-v1:${stableHash(chains.map(({ directory, policy }) =>
     [directory, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes]))}`;
   return withSelectionQuote(new AggregatorQuoteSource({
     async prepare(context, options) {

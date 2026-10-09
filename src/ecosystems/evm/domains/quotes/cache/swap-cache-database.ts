@@ -17,7 +17,9 @@ export const SWAP_CACHE_UNIFIED_RATES_STORE = 'unified-rates-v1';
 export const SWAP_CACHE_UNIFIED_SIMULATOR_EVIDENCE_STORE = 'unified-simulator-evidence-v1';
 export const SWAP_CACHE_AGGREGATOR_ROUTES_STORE = 'swap-aggregator-routes-v1';
 
-export const SWAP_CACHE_DATABASE_VERSION = 4;
+export const SWAP_CACHE_POOL_IDENTITIES_STORE = 'swap-aggregator-pool-identities-v1';
+
+export const SWAP_CACHE_DATABASE_VERSION = 5;
 const STORE_NAMES = [
   SWAP_CACHE_ROUTEFI_STORE,
   SWAP_CACHE_V2_CHILD_STORE,
@@ -25,6 +27,7 @@ const STORE_NAMES = [
   SWAP_CACHE_UNIFIED_RATES_STORE,
   SWAP_CACHE_UNIFIED_SIMULATOR_EVIDENCE_STORE,
   SWAP_CACHE_AGGREGATOR_ROUTES_STORE,
+  SWAP_CACHE_POOL_IDENTITIES_STORE,
 ] as const;
 
 let databasePromise: Promise<IDBDatabase | undefined> | undefined;
@@ -162,6 +165,9 @@ export function getSwapCacheDatabase(): Promise<IDBDatabase | undefined> {
           database.createObjectStore(storeName, { keyPath: 'id' });
         }
       }
+      const identities = request.transaction!.objectStore(SWAP_CACHE_POOL_IDENTITIES_STORE);
+      if (!identities.indexNames.contains('pair')) identities.createIndex('pair', 'scopePair');
+      if (!identities.indexNames.contains('recency')) identities.createIndex('recency', ['chainId', 'lastUsedAt']);
     };
     request.onsuccess = async () => {
       const database = request.result;

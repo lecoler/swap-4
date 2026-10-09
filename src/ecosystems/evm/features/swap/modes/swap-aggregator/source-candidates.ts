@@ -5,6 +5,7 @@ import type { DirectoryDiscoveryConfig } from './directory-discovery';
 import { createSourceDiscovery, makeSourceRequest, type SourceDiscoveryOptions } from './source-discovery';
 import type { PoolSourceEvent, PoolSourceService, SourceProfile } from './pool-sources/types';
 import { checkAborted } from './pool-sources/compat';
+import { candidatePoolKey } from '../../../../domains/swap-aggregator/pool-address';
 
 export function createSourceCandidates(service: PoolSourceService, profile: () => SourceProfile, policy: Omit<DirectoryDiscoveryConfig, 'directory'>) {
   const discover = createSourceDiscovery(policy);
@@ -31,11 +32,17 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
     if (!options.fullOnly) stops.push(service.subscribe({ ...sourceRequest, type: 'light' }, (e) => { light = e;signal(); }));
     options.signal?.addEventListener('abort', signal);
     let lastVersion: string | undefined, readAt = 0, recoveryUsed = false;
+    let localPending = !options.fullOnly && (request.v2Sources.length > 0 || request.v3Sources.length > 0);
+    let lastCandidates: string | undefined;
     try {
       for (;;) {
         checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError');
+        // Local discovery may already have supplied the fast quote. In that
+        // case light adds no first-result benefit: merge HTTP additions once
+        // at full. Keep light available when the local quote failed.
+        if (lastCandidates !== undefined && options.needsRecovery?.() === false) light = undefined;
         const event = full ?? light;
-        if (!event) {
+        if (!event && !localPending) {
           await new Promise<void>((resolve) => {
             wake = resolve;options.onSourceWait?.(true);
             if (options.signal?.aborted) resolve();
@@ -44,19 +51,24 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
         }
         light = undefined;
         // A full snapshot already present supersedes pending light work.
-        if (event.candidateVersion !== lastVersion || Date.now() - readAt >= getQuoteCacheSoftTtlMs(client.deployment.chainId)) {
+        if (localPending || event!.candidateVersion !== lastVersion || Date.now() - readAt >= getQuoteCacheSoftTtlMs(client.deployment.chainId)) {
+          localPending = false;
           const started = Date.now();
           try {
             const candidates = await discover(request, client, options, profile(), sourceRequest, event);
-            lastVersion = event.candidateVersion;readAt = started;yield candidates;
+            lastVersion = event?.candidateVersion;readAt = started;
+            const version = JSON.stringify([candidates.pools.map((pool, i) => [candidatePoolKey(pool), candidates.depths[i],
+              candidates.depthStates[i], candidates.snapshots?.[i]]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
+              candidates.currencyPaths], (_, v) => typeof v === 'bigint' ? v.toString() : v);
+            if (version !== lastCandidates) { lastCandidates = version;yield candidates; }
           } catch (error) {
             checkAborted(options.signal);
-            if (!options.current() || event.type === 'full') throw error;
+            if (!options.current() || event?.type === 'full') throw error;
             // A failed light read must not prevent full from supplying a working route.
           }
         }
-        if (event.type === 'full') return;
-        if (!full && !recoveryUsed && options.needsRecovery?.()) {
+        if (event?.type === 'full') return;
+        if (event && !full && !recoveryUsed && options.needsRecovery?.()) {
           recoveryUsed = true;
           stops.push(service.subscribe({ ...sourceRequest, type: 'light', afterVersion: event.candidateVersion }, (e) => { light = e;signal(); }));
         }

@@ -94,10 +94,12 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
   };
   addV4(options.knownV4Pools ?? []);
   const addressByPair = new Map<string, Pool[]>();
+  const addressByTemplate = new Map<string, Pool>();
   for (const pool of options.knownAddressPools ?? []) {
     if (pool.protocol !== 0 && pool.protocol !== 1) throw new Error('AGGREGATOR_INVALID_ADDRESS_POOL');
     const id = pairKey(pool.key.currency0, pool.key.currency1), list = addressByPair.get(id) ?? [];
     list.push(pool);addressByPair.set(id, list);
+    addressByTemplate.set(`${pool.protocol}:${lower(pool.source)}:${id}:${pool.key.fee}`, pool);
   }
   // Request-local only: reuse computed hashes without persisting mutable depth.
   const identifiers = new WeakMap<Pool, string>();
@@ -180,12 +182,14 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
       && (!options.v2V3PairAllowed || options.v2V3PairAllowed(currency0, currency1))) {
       request.v2Sources.forEach((s, i) => {
         const hash = hashes[lower(s.factory)]; if (!hash) throw new Error('AGGREGATOR_POOL_INIT_HASH_REQUIRED');
-        pools.push({ protocol: 0, source: s.factory, reader: ZERO, pool: computeV2PoolAddress(s.factory, a, b, hash), key, sourceIndex: BigInt(i) });
+        pools.push(addressByTemplate.get(`0:${lower(s.factory)}:${pairKey(a, b)}:0`)
+          ?? { protocol: 0, source: s.factory, reader: ZERO, pool: computeV2PoolAddress(s.factory, a, b, hash), key, sourceIndex: BigInt(i) });
       });
       request.v3Sources.forEach((s, i) => {
         const hash = hashes[lower(s.factory)]; if (!hash) throw new Error('AGGREGATOR_POOL_INIT_HASH_REQUIRED');
-        for (const fee of new Set(s.feeTiers)) pools.push({ protocol: 1, source: s.factory, reader: ZERO,
-          pool: computeV3PoolAddress(s.factory, a, b, fee, hash), key: { ...key, fee }, sourceIndex: BigInt(i) });
+        for (const fee of new Set(s.feeTiers)) pools.push(addressByTemplate.get(`1:${lower(s.factory)}:${pairKey(a, b)}:${fee}`)
+          ?? { protocol: 1, source: s.factory, reader: ZERO,
+            pool: computeV3PoolAddress(s.factory, a, b, fee, hash), key: { ...key, fee }, sourceIndex: BigInt(i) });
       });
     }
     pools.push(...addressByPair.get(pairKey(a, b)) ?? [], ...v4ByPair.get(pairKey(a, b))?.values() ?? []);
