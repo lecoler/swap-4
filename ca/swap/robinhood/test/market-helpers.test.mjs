@@ -80,3 +80,52 @@ test('scientific prices preserve extreme ticks, reverse direction and non-18 dec
     assert.ok(p.mantissa>=10n**17n&&p.mantissa<10n**18n); assert.ok(Math.abs(actual/expected-1)<1e-14);
   }
 });
+
+for (const protocol of [2, 3]) test(`verified V${protocol + 1} fundraising pools retain initialized prices at zero active liquidity`, async () => {
+  const e = await setup(), a = await e.deploy('MarketMockToken', [18]), b = await e.deploy('MarketMockToken', [18]);
+  const key = { currency0: ZERO, currency1: ZERO, fee: 0, tickSpacing: 0, hooks: ZERO };
+  let pool, set;
+  if (protocol === 2) {
+    const factory = await e.deploy('MarketMockV3Factory'), address = await e.call(factory, 'create', [a.address, b.address]);
+    pool = { protocol, factory: factory.address, pool: address, manager: ZERO, stateView: ZERO, key };
+    set = (sqrt, l) => e.call(e.at('MarketMockV3Pool', address), 'set', [sqrt, l]);
+  } else {
+    const manager = await e.deploy('MarketMockManager'), tokens = [a.address, b.address].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
+    pool = { protocol, factory: ZERO, pool: ZERO, manager: manager.address, stateView: ZERO,
+      key: { ...key, currency0: tokens[0], currency1: tokens[1], fee: 10000, tickSpacing: 200 } };
+    set = (sqrt, l) => e.call(manager, 'set', [pool.key, sqrt, l]);
+  }
+  await set(2n ** 96n, 0n);
+  await e.call(e.reader, 'setPool', [pool, b.address]);
+  const sources = [source(e.reader.address)], cfg = { markets: sources, wrappedNative: OTHER, nativeDecimals: 18, anchors: [], anchorsPath: [] };
+  const [c] = await e.call(e.classifier, 'classifyTokens', [[req(a.address)], sources]);
+  const snapshot = { provided: true, chainId: 4663n, lens: e.lens.address,
+    sourcesRevision: keccak256(encodeAbiParameters(sourceTypes, [sources])), classification: c };
+  const request = { token: a.address, snapshot, path: [pool] };
+  const ordinary = { ...request, snapshot: { ...snapshot, classification: { ...c, readStatus: 0, validFields: 1n } } };
+  for (const batch of [[ordinary, request], [request, ordinary]]) {
+    const values = await e.call(e.price, 'getTokenPrices', [batch, cfg]);
+    for (let i = 0; i < batch.length; i++) assert.equal(values[i].quoteValid, batch[i] === request);
+  }
+  const [value, fallback] = await e.call(e.price, 'getTokenPrices', [[request, { ...request, path: [] }], cfg]);
+  assert.equal(value.status, 5); assert.equal(value.quoteToken, b.address);
+  assert.equal(Number(value.quotePrice.mantissa) * 10 ** value.quotePrice.exponent10, 1);
+  assert.deepEqual(fallback, value);
+  await assert.rejects(e.call(e.price, 'observePool', [pool, 18]));
+  // A client snapshot cannot retain the waiver after graduation or a market identity change.
+  for (const [id, stage] of [[1n, 3], [2n, 1]]) {
+    await e.call(e.reader, 'configure', [0n, id, stage]);
+    const [stale] = await e.call(e.price, 'getTokenPrices', [[request], cfg]);
+    assert.equal(stale.quoteValid, false);
+  }
+  await e.call(e.reader, 'configure', [0n, 1n, 1]);
+  const missingSource = { ...request, snapshot: { ...snapshot, sourcesRevision: keccak256(encodeAbiParameters(sourceTypes, [[]])) } };
+  const [unconfigured] = await e.call(e.price, 'getTokenPrices', [[missingSource], { ...cfg, markets: [] }]);
+  assert.equal(unconfigured.quoteValid, false);
+  await set(0n, 0n);
+  const [uninitialized] = await e.call(e.price, 'getTokenPrices', [[request], cfg]);
+  assert.equal(uninitialized.quoteValid, false);
+  await set(2n ** 96n, 1n);
+  const [active] = await e.call(e.price, 'getTokenPrices', [[ordinary], cfg]);
+  assert.equal(active.quoteValid, true);
+});

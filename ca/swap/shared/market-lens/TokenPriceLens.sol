@@ -76,6 +76,9 @@ contract TokenPriceLens {
         return used + 1;
     }
     function observePool(M.Pool calldata pool, uint8 nativeDecimals) external view returns (Observation memory p) {
+        return observePoolState(pool, nativeDecimals, false);
+    }
+    function observePoolState(M.Pool memory pool, uint8 nativeDecimals, bool fundraising) private view returns (Observation memory p) {
         p.id = poolId(pool);
         uint160 sqrt;
         if (pool.protocol == M.Protocol.V2 || pool.protocol == M.Protocol.V3) {
@@ -88,7 +91,7 @@ contract TokenPriceLens {
             } else {
                 uint256 fee = R.number(pool.pool, "fee()"); require(fee <= type(uint24).max, "POOL_FEE");
                 require(R.addr(R.read(pool.factory, abi.encodeWithSignature("getPool(address,address,uint24)", p.token0, p.token1, uint24(fee)), 32), 0) == pool.pool, "POOL_IDENTITY");
-                require(R.number(pool.pool, "liquidity()") != 0, "ZERO_LIQUIDITY");
+                if (!fundraising) require(R.number(pool.pool, "liquidity()") != 0, "ZERO_LIQUIDITY");
                 uint256 raw = R.word(R.read(pool.pool, abi.encodeWithSignature("slot0()"), 224), 0);
                 require(raw <= type(uint160).max, "INVALID_PRICE"); sqrt = uint160(raw);
             }
@@ -99,7 +102,7 @@ contract TokenPriceLens {
             bytes32 slot = keccak256(abi.encode(id, uint256(6)));
             uint256 raw = R.word(R.read(pool.manager, abi.encodeWithSignature("extsload(bytes32)", slot), 32), 0);
             uint256 liquidity = R.word(R.read(pool.manager, abi.encodeWithSignature("extsload(bytes32)", bytes32(uint256(slot) + 3)), 32), 0);
-            require(uint128(liquidity) != 0, "ZERO_LIQUIDITY"); sqrt = uint160(raw);
+            require(fundraising || uint128(liquidity) != 0, "ZERO_LIQUIDITY"); sqrt = uint160(raw);
         } else revert R.InvalidMarket();
         require(p.token0 < p.token1, "INVALID_PAIR");
         if (pool.protocol != M.Protocol.V2) p.price0 = P.sqrtPrice(sqrt, true, R.decimals(p.token0, nativeDecimals), R.decimals(p.token1, nativeDecimals));
@@ -129,12 +132,12 @@ contract TokenPriceLens {
             here = c.quoteToken; result.quoteToken = here; result.quotePrice = cumulative; result.quoteValid = true;
         }
         for (uint256 i; i < request.path.length; ++i) {
-            (here, cumulative) = step(request.path[i], here, cumulative, pools, used);
+            (here, cumulative) = requestStep(request.path[i], here, cumulative, c, s, pools, used);
             result.poolIds[n++] = poolId(request.path[i]);
             if (!result.quoteValid) { result.quoteToken = here; result.quotePrice = cumulative; result.quoteValid = true; }
         }
         if (!result.quoteValid && c.readStatus == M.ReadStatus.Matched && (c.validFields & M.MARKET) != 0 && c.executionProtocol != M.Protocol.Curve) {
-            (here, cumulative) = step(c.pool, here, cumulative, pools, used); result.poolIds[n++] = poolId(c.pool);
+            (here, cumulative) = requestStep(c.pool, here, cumulative, c, s, pools, used); result.poolIds[n++] = poolId(c.pool);
             result.quoteToken = here; result.quotePrice = cumulative; result.quoteValid = true;
         }
         address[] memory visited = new address[](s.anchorsPath.length + 1);
@@ -167,6 +170,27 @@ contract TokenPriceLens {
     }
     function trim(M.PriceResult memory value, uint256 n) private pure returns (M.PriceResult memory) {
         bytes32[] memory ids = value.poolIds; assembly ("memory-safe") { mstore(ids, n) } return value;
+    }
+    function requestStep(M.Pool memory pool, address token, M.Decimal memory cumulative, M.Classification calldata c,
+        M.PriceSources calldata s, Observation[] calldata values, uint256 used) private view returns (address next, M.Decimal memory price)
+    {
+        bytes32 id = poolId(pool);
+        for (uint256 i; i < used; ++i) if (values[i].id == id && values[i].valid) return step(pool, token, cumulative, values, used);
+        // A launch pool can sit at a range boundary with L=0. Only the currently verified
+        // fundraising market may use its initialized spot price; never relax ordinary pools.
+        require(c.readStatus == M.ReadStatus.Matched && c.launchStage == M.Stage.Raising && (c.validFields & M.MARKET) != 0
+            && (c.executionProtocol == M.Protocol.V3 || c.executionProtocol == M.Protocol.V4) && poolId(c.pool) == id, "NO_PRICE_SOURCE");
+        bool configured;
+        for (uint256 i; i < s.markets.length; ++i) if (keccak256(abi.encode(s.markets[i])) == keccak256(abi.encode(c.marketRef.source))) configured = true;
+        require(configured, "MARKET_SOURCE");
+        M.Classification memory fresh = marketLens.probeSource{gas: 600000}(c.token, c.marketRef.source);
+        require(fresh.readStatus == M.ReadStatus.Matched && fresh.launchStage == M.Stage.Raising
+            && (fresh.validFields & M.MARKET) != 0 && fresh.executionProtocol == c.executionProtocol
+            && fresh.marketRef.marketId == c.marketRef.marketId && poolId(fresh.pool) == id, "MARKET_CHANGED");
+        Observation memory p = observePoolState(fresh.pool, s.nativeDecimals, true);
+        require((p.token0 == fresh.token && p.token1 == fresh.quoteToken) || (p.token1 == fresh.token && p.token0 == fresh.quoteToken), "MARKET_PAIR");
+        require(token == p.token0 || token == p.token1, "PRICE_PATH");
+        return (token == p.token0 ? p.token1 : p.token0, P.multiply(cumulative, token == p.token0 ? p.price0 : P.inverse(p.price0)));
     }
     function step(M.Pool memory pool, address token, M.Decimal memory cumulative, Observation[] calldata values, uint256 used)
         private view returns (address next, M.Decimal memory price)

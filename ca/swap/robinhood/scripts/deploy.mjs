@@ -6,6 +6,9 @@ import { createAddressFromString, hexToBytes, bytesToHex } from '@ethereumjs/uti
 import { localVM } from '../test/vm.mjs';
 import { ROOT } from './compile.mjs';
 import { CHAIN, NAMES, loadArtifacts, candidateDeployment, deploymentArgs, json } from './validate-chain.mjs';
+import { helperArtifacts, helperArgs, CURRENT_MARKET_MANIFEST } from './lib/market-helpers.mjs';
+import { MARKET_NAMES, MARKET_MANIFEST } from './lib/deploy-markets.mjs';
+import { reviewedUpgradeGas } from './lib/deployment-preview.mjs';
 
 const RPC = 'https://rpc.mainnet.chain.robinhood.com';
 const GAS_PRICE_CAP = 100_000_000n;
@@ -21,11 +24,13 @@ const check = (ok, message) => { if (!ok) throw Error(message); };
 async function main() {
   const args = process.argv.slice(2), execute = args.includes('--execute'), verifyOnly = args.includes('--verify');
   const hashIndex = args.indexOf('--preview-hash'), requestedHash = hashIndex < 0 ? null : args[hashIndex + 1];
-  const known = new Set(['--execute', '--verify', '--candidate-only', '--path-only', '--markets-only', '--tax-only', '--preview-hash', requestedHash]);
+  const known = new Set(['--execute', '--verify', '--candidate-only', '--path-only', '--markets-only', '--price-only', '--tax-only', '--preview-hash', requestedHash]);
   check(args.every((a) => known.has(a)), 'Unsupported deployment argument');
   check(!execute || !!requestedHash, 'Execution requires the reviewed preview hash');
   check(!execute || !verifyOnly, 'Choose execute or verify');
-  check(['--candidate-only','--path-only','--markets-only','--tax-only'].filter(flag=>args.includes(flag)).length<=1,'Choose one upgrade target');
+  check(['--candidate-only','--path-only','--markets-only','--price-only','--tax-only'].filter(flag=>args.includes(flag)).length<=1,'Choose one upgrade target');
+  if(args.includes('--price-only'))return deploySingle({execute,verifyOnly,requestedHash,name:'TokenPriceLens',
+    baseFile:path.join(ROOT,MARKET_MANIFEST),outputFile:CURRENT_MARKET_MANIFEST});
   if(args.includes('--tax-only'))return (await import('./lib/deploy-tax-simulator.mjs')).deployTaxSimulator({execute,verifyOnly,requestedHash,
     publicClient,chain,RPC,GAS_PRICE_CAP,TOTAL_COST_CAP,readJson,writeJson,check});
   if(args.includes('--markets-only'))return (await import('./lib/deploy-markets.mjs')).deployMarkets({execute,verifyOnly,requestedHash,
@@ -151,7 +156,8 @@ async function main() {
 async function deploySingle({execute,verifyOnly,requestedHash,name:target,baseFile,outputFile}) {
   const file=path.join(ROOT,outputFile);
   check(file!==baseFile,'Upgrade manifest must differ from the base manifest');
-  const base=await readJson(baseFile),artifacts=await loadArtifacts(),a=artifacts[target];
+  const names=target==='TokenPriceLens'?MARKET_NAMES:NAMES;
+  const base=await readJson(baseFile),artifacts=target==='TokenPriceLens'?await helperArtifacts(names):await loadArtifacts(),a=artifacts[target];
   check(base?.status==='complete'&&base.chainId===4663,'Missing verified base deployment');
   check(await publicClient.getChainId()===4663,'RPC chain mismatch');
   let manifest=await readJson(file);
@@ -164,7 +170,7 @@ async function deploySingle({execute,verifyOnly,requestedHash,name:target,baseFi
   }
   const owner=base.owner;
   const reusedCode={};
-  for(const name of NAMES.filter(n=>n!==target)){
+  for(const name of names.filter(n=>n!==target)){
     const row=base.deployments[name];
     const creation=encodeDeployData({abi:artifacts[name].abi,bytecode:artifacts[name].bytecode,args:row.constructorArgs});
     check(keccak256(creation)===row.creationHash,`Unchanged contract has changed creation bytes: ${name}`);
@@ -177,7 +183,8 @@ async function deploySingle({execute,verifyOnly,requestedHash,name:target,baseFi
   const pending=await publicClient.getTransactionCount({address:owner,blockTag:'pending'});
   const nonce=BigInt(manifest?.upgradeNonce??pending),address=getContractAddress({from:owner,nonce});
   const contracts={...base.contracts,[target]:address};
-  const constructorArgs=deploymentArgs(target,Object.fromEntries(Object.entries(contracts).map(([n,address])=>[n,{address}])),owner);
+  const bindings=Object.fromEntries(Object.entries(contracts).map(([n,address])=>[n,{address}]));
+  const constructorArgs=target==='TokenPriceLens'?helperArgs(target,bindings):deploymentArgs(target,bindings,owner);
   const v=await localVM(artifacts,{sender:owner,nonce});
   for(const [reused,code] of Object.entries(reusedCode))await v.vm.stateManager.putCode(createAddressFromString(reused),hexToBytes(code));
   const constructed=await v.deploy(target,constructorArgs);
@@ -197,21 +204,23 @@ async function deploySingle({execute,verifyOnly,requestedHash,name:target,baseFi
     check(BigInt(pending)===nonce,'Signer nonce changed');
     const price=await publicClient.getGasPrice();check(price<=GAS_PRICE_CAP,'Gas price exceeds cap');
     const estimated=await publicClient.estimateGas({account:owner,data,gasPrice:GAS_PRICE_CAP});
-    const gas=(estimated*120n+99n)/100n,maxCost=gas*GAS_PRICE_CAP;
+    const previewFile=path.resolve(ROOT,`../../../.tmp/${target}-upgrade-deployment-preview.json`);
+    const reviewed=execute?reviewedUpgradeGas(await readJson(previewFile),requestedHash,estimated):undefined;
+    const gas=reviewed?.gas??(estimated*120n+99n)/100n,maxCost=gas*GAS_PRICE_CAP;
     check(maxCost<=TOTAL_COST_CAP,'Upgrade deployment exceeds cost cap');
     check(await publicClient.getBalance({address:owner})>=maxCost,'Insufficient deployment balance');
-    const row={name:target,address,nonce:nonce.toString(),constructorArgs,creationHash:keccak256(data),runtimeHash,estimatedGas:estimated.toString(),gasLimit:gas.toString()};
+    const row={name:target,address,nonce:nonce.toString(),constructorArgs,creationHash:keccak256(data),runtimeHash,estimatedGas:(reviewed?.originalEstimate??estimated).toString(),gasLimit:gas.toString()};
     const preview={chainId:4663,owner,sourceHash:a.sourceHash,contracts,row,gasPriceCapWei:GAS_PRICE_CAP.toString(),maximumCostEth:formatEther(maxCost)};
     const previewHash=keccak256(toHex(json(preview)));
-    await writeJson(path.resolve(ROOT,`../../../.tmp/${target}-upgrade-deployment-preview.json`),{...preview,previewHash});
+    if(execute)check(requestedHash===previewHash,'Upgrade preview changed');
+    else await writeJson(previewFile,{...preview,previewHash});
     console.log(json({mode:execute?'execute':'preview',...preview,previewHash,estimatedCostEth:formatEther(estimated*price)}));
     if(!execute)return;
-    check(requestedHash===previewHash,'Upgrade preview changed');
     check(await publicClient.getTransactionCount({address:owner,blockTag:'pending'})===Number(nonce),'Nonce changed before signing');
     const livePrice=(await publicClient.getGasPrice())*120n/100n;check(livePrice<=GAS_PRICE_CAP,'Gas price exceeds cap');
     const serialized=await account.signTransaction({chainId:4663,type:'legacy',nonce:Number(nonce),gas,gasPrice:livePrice,value:0n,data});
     const hash=keccak256(serialized);
-    manifest={...base,revision:`robinhood-${a.sourceHash.slice(0,12)}-${address.slice(-8)}`,kind:target==='CandidatePools'?'candidate-upgrade':'path-upgrade',baseManifest:path.basename(baseFile),
+    manifest={...base,revision:`robinhood-${a.sourceHash.slice(0,12)}-${address.slice(-8)}`,kind:target==='TokenPriceLens'?'price-upgrade':target==='CandidatePools'?'candidate-upgrade':'path-upgrade',baseManifest:path.basename(baseFile),
       status:'deploying',sourceHash:a.sourceHash,compiler:a.compiler,upgradeNonce:nonce.toString(),contracts,
       deployments:{...base.deployments,[target]:{...row,transactionHash:hash,status:'signed'}}};
     delete manifest.verifiedAt;
@@ -231,6 +240,12 @@ async function deploySingle({execute,verifyOnly,requestedHash,name:target,baseFi
       check(actual.toLowerCase()===expected.toLowerCase(),`PathQuoter ${field} binding mismatch`);
     }
   }
+  if(target==='TokenPriceLens'){
+    for(const [field,expected] of [['marketLens',contracts.MarketLens],['classifier',contracts.PoolClassifier]]){
+      const actual=await publicClient.readContract({address,abi:a.abi,functionName:field});
+      check(actual.toLowerCase()===expected.toLowerCase(),`TokenPriceLens ${field} binding mismatch`);
+    }
+  }
   if(target==='CandidatePools'){
     for(const [functionName,args] of [['readV2Snapshots',[[]]],['readV3Snapshots',[[]]],['readV4Snapshots',[CHAIN.manager,[]]]]){
       const values=await publicClient.readContract({address,abi:a.abi,functionName,args});
@@ -242,7 +257,7 @@ async function deploySingle({execute,verifyOnly,requestedHash,name:target,baseFi
   }
   manifest.status='complete';manifest.verifiedAt=new Date().toISOString();
   await writeJson(file,manifest);
-  console.log(`${target} upgrade verified; six existing contracts retained and verified.`);
+  console.log(`${target} upgrade verified; ${names.length-1} existing contracts retained and verified.`);
 }
 
 main().catch((error) => {

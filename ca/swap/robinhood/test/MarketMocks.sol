@@ -8,6 +8,9 @@ contract MarketMockReader is IMarketReader {
     uint256 public mode;
     uint256 public identity = 1;
     M.Stage public stage = M.Stage.Raising;
+    M.Pool private marketPool;
+    address private quoteToken;
+    function setPool(M.Pool calldata p, address q) external { marketPool = p; quoteToken = q; }
     function configure(uint256 m, uint256 id, M.Stage s) external { mode = m; identity = id; stage = s; }
     function probe(address token, M.Source calldata s) public view returns (M.Classification memory c) {
         if (mode == 1) revert("UNAVAILABLE");
@@ -18,6 +21,10 @@ contract MarketMockReader is IMarketReader {
         c.readStatus = M.ReadStatus.Matched; c.validFields = M.IDENTITY | M.CAPABILITIES;
         c.launchStage = stage; c.executionProtocol = M.Protocol.Curve; c.platformId = keccak256("mock");
         c.marketRef = M.Ref(block.chainid, token, s, keccak256(abi.encode(s)), bytes32(identity), stage, c.executionProtocol, s.registry);
+        if (marketPool.protocol != M.Protocol.None) {
+            c.executionProtocol = marketPool.protocol; c.marketRef.protocol = marketPool.protocol;
+            c.pool = marketPool; c.quoteToken = quoteToken; c.validFields |= M.MARKET;
+        }
     }
     function inspect(address token, address account, M.Source calldata s) external view returns (M.Info memory info) {
         info.classification = probe(token, s);
@@ -44,6 +51,29 @@ contract MarketMockFactory {
     function create(address a, address b) external returns (address pool) {
         pool = address(new MarketMockPair(a,b)); getPair[a][b] = pool; getPair[b][a] = pool;
     }
+}
+contract MarketMockV3Pool {
+    address public immutable token0; address public immutable token1; address public immutable factory;
+    uint24 public constant fee = 10000;
+    uint128 public liquidity;
+    uint160 private sqrtPriceX96;
+    constructor(address a, address b) { token0 = a < b ? a : b; token1 = a < b ? b : a; factory = msg.sender; }
+    function set(uint160 sqrt, uint128 l) external { sqrtPriceX96 = sqrt; liquidity = l; }
+    function slot0() external view returns (uint160,int24,uint16,uint16,uint16,uint8,bool) { return (sqrtPriceX96,0,0,1,1,0,true); }
+}
+contract MarketMockV3Factory {
+    mapping(address => mapping(address => mapping(uint24 => address))) public getPool;
+    function create(address a, address b) external returns (address pool) {
+        pool = address(new MarketMockV3Pool(a,b)); getPool[a][b][10000] = pool; getPool[b][a][10000] = pool;
+    }
+}
+contract MarketMockManager {
+    mapping(bytes32 => bytes32) private slots;
+    function set(M.PoolKey calldata key, uint160 sqrt, uint128 l) external {
+        bytes32 slot = keccak256(abi.encode(keccak256(abi.encode(key)), uint256(6)));
+        slots[slot] = bytes32(uint256(sqrt)); slots[bytes32(uint256(slot) + 3)] = bytes32(uint256(l));
+    }
+    function extsload(bytes32 slot) external view returns (bytes32) { return slots[slot]; }
 }
 contract MarketMathHarness {
     function sqrtPrice(uint160 sqrt, bool is0, uint8 a, uint8 b) external pure returns (M.Decimal memory) { return P.sqrtPrice(sqrt,is0,a,b); }

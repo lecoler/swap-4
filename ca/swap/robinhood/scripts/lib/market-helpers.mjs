@@ -5,9 +5,10 @@ import { ROOT, compilerInput, compilerInputHash } from '../compile.mjs';
 import { localVM, USER } from '../../test/vm.mjs';
 
 export const HELPER_NAMES = ['PonsV1Reader', 'PonsV2Reader', 'FlapReader', 'DopplerReader', 'MarketLens', 'PoolClassifier', 'TokenPriceLens'];
-export async function helperArtifacts() {
+export const CURRENT_MARKET_MANIFEST = 'deployments/robinhood-markets-v2.json';
+export async function helperArtifacts(names = HELPER_NAMES) {
   const hash = compilerInputHash(await compilerInput());
-  const entries = await Promise.all(HELPER_NAMES.map(async name => {
+  const entries = await Promise.all(names.map(async name => {
     const artifact = JSON.parse(await fs.readFile(path.join(ROOT, 'artifacts', `${name}.json`), 'utf8'));
     if (artifact.sourceHash !== hash) throw Error('Stale market artifacts; compile first');
     return [name, artifact];

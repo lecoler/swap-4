@@ -2,13 +2,13 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs/promises';
 import { ROOT } from '../compile.mjs';
 import { encodeAbiParameters, encodeFunctionData, keccak256, parseAbiParameters, toHex } from 'viem';
-import { helperArtifacts, helperCandidate } from './market-helpers.mjs';
+import { helperArtifacts, helperCandidate, CURRENT_MARKET_MANIFEST } from './market-helpers.mjs';
 import { robinhoodMarketSources } from '../../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/markets.ts';
 import { contract, rpc, ZERO, WETH, MANAGER, STATEVIEW } from '../../../../../scripts/lib/robinhood-v4-validation.mjs';
 
 export async function validateMarketHelpers(report,{deployed=false}={}) {
   const artifacts = await helperArtifacts();
-  const manifest=deployed?JSON.parse(await fs.readFile(`${ROOT}/deployments/robinhood-markets-v1.json`,'utf8')):undefined;
+  const manifest=deployed?JSON.parse(await fs.readFile(`${ROOT}/${CURRENT_MARKET_MANIFEST}`,'utf8')):undefined;
   if(deployed)assert.ok(manifest.status==='complete'&&manifest.sourceHash===artifacts.MarketLens.sourceHash,'Market deployment source mismatch');
   const { contracts, overrides } = deployed?{contracts:Object.fromEntries(Object.keys(artifacts).map(name=>[name,{address:manifest.contracts[name]}])),overrides:{}}:await helperCandidate(artifacts);
   for (const [name,c] of Object.entries(contracts)) {

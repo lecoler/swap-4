@@ -5,6 +5,7 @@ import { chainFixture, loadArtifacts, json, CHAIN } from '../validate-chain.mjs'
 import { ROOT, compile } from '../compile.mjs';
 import { localVM, USER, ZERO, MAX } from '../../test/vm.mjs';
 import { rpc } from '../../../../../scripts/lib/robinhood-v4-validation.mjs';
+import { CURRENT_MARKET_MANIFEST } from './market-helpers.mjs';
 
 const FACTORY = '0x7ed598bcef8bd9edd8c97a195c6d13f40801ec7e';
 const PORTAL = '0x26605f322f7ff986f381bb9a6e3f5dab0beaeb09';
@@ -28,7 +29,7 @@ export async function validateCurveAdapters(inventory, output, tokenFilter, matr
     if (artifacts[name].sourceHash !== artifacts.SwapExecutor.sourceHash) throw Error('Stale curve artifact');
   }
   const f = await chainFixture({ artifacts, gasLimit: 30_000_000n,deployed });
-  const manifest=deployed?JSON.parse(await fs.readFile(`${ROOT}/deployments/robinhood-markets-v1.json`,'utf8')):undefined;
+  const manifest=deployed?JSON.parse(await fs.readFile(`${ROOT}/${CURRENT_MARKET_MANIFEST}`,'utf8')):undefined;
   if(deployed&&!(manifest.status==='complete'&&manifest.sourceHash===artifacts.SwapExecutor.sourceHash&&manifest.executor===f.contracts.SwapExecutor.address))throw Error('Deployed curves mismatch');
   const curves = deployed?{contracts:Object.fromEntries(CURVE_NAMES.map(name=>[name,{address:manifest.contracts[name],abi:artifacts[name].abi}])),overrides:{}}:await curveCandidate(f.contracts.SwapExecutor.address, artifacts);
   for(const [name,c] of Object.entries(curves.contracts)){
