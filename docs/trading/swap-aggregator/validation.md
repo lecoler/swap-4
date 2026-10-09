@@ -62,6 +62,8 @@
 
 `audit-pool-sources.mjs --worker --flow --diagnose` 额外记录来源阶段、逐次报价路线和独立市价缓存/直接读链对照；只调用模式市价接口，不运行公共页面或账户税模拟。`--quote --market --diagnose --compare-pools` 对已保留候选逐个固定末池报价，不能代表筛选前全市场覆盖。加 `--block <十六进制区块号>` 可锁定该次所有链上读取，报告仍使用实时 HTTP 来源；默认 `latest`。诊断报告保存完整路线参数，控制台仅输出概要。
 
+`--worker --local-candidates --token <地址> --report <文件名.json>` 使用实际本地 V2/V3 候选入口，不请求第三方；分别测冷启动、短期状态命中、清空内存后磁盘身份复用的候选与 EI/EO。真实浏览器验证数据库 v4→v5 保留旧记录、不落盘动态状态；加 `--market` 读取识别并固定内盘腿。报告分开记录候选和报价 RPC、耗时及是否完整比较；内存命中断言要求测试在状态 TTL 内完成，慢节点导致到期重读需与重复请求区分。`--flow --warmup` 验证种子报价及本地显示估算；`--flow --takeover --fallback` 验证无 Worker/新版 AbortSignal 能力时金额接管不重复提交种子报价。
+
 输入为代币地址 JSON 数组，输出目录使用尚不存在的 `.tmp` 子目录：
 
 ```powershell

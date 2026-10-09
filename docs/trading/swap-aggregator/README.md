@@ -1,6 +1,6 @@
 # 新聚合 Swap：架构与接口
 
-状态：Robinhood [v8](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v8.json) 的 CandidatePools 已部署并核对回执、runtime、快照及 Gas 续查接口；其余六合约复用 v7 清单中的地址。前端地址/ABI 已同步，负责完整路线枚举与金额预筛选；基础币及可用目录配对币参与三协议探测，不额外补入热门名单，保留四跳上限。验证边界见 [验证约定](validation.md)，生产前端未发布。
+状态：Robinhood [v8](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v8.json) 的 CandidatePools 已部署并核对回执、runtime、快照及 Gas 续查接口；其余六合约复用 v7 清单中的地址。前端地址/ABI 已同步，负责完整路线枚举与金额预筛选，保留四跳上限。本地 V2/V3 与 Worker 的候选范围、共享缓存见[池来源](pool-sources.md)。验证边界见 [验证约定](validation.md)，生产前端未发布。
 
 候选价格快照与按金额预筛选已启用：`poolSnapshots` 从已核验部署清单生成；新部署及筛选版本隔离旧路径缓存。主入口、适配器和两个报价合约接口保持不变。
 
@@ -44,7 +44,7 @@
 
 ## 候选池合约
 
-主流程由模式的 [source-discovery.ts](../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-discovery.ts) 消费 Worker 池列表；先做有界结构/深度预筛，再交 [candidate-discovery.ts](../../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery.ts) 批量读取当前状态和关联筛选。V2/V3 身份线索独立核验，不读取风险缓存；V4 使用完整 PoolKey。固定腿、两阶段复用和热门端点规则统一见 [池来源 Worker](pool-sources.md)，前端不按五币阈值调用 `findCandidates`。
+主流程由模式的 [source-discovery.ts](../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-discovery.ts) 合并本地 V2/V3 与 Worker 池列表，再交 [candidate-discovery.ts](../../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery.ts) 批量读取当前状态和关联筛选。V2/V3 身份线索独立核验，不读取风险缓存；V4 使用完整 PoolKey。候选范围、固定腿、状态复用及热门端点规则统一见[池来源](pool-sources.md)，前端不按五币阈值调用 `findCandidates`。
 
 | 方法 | 输入与读取 |
 | --- | --- |

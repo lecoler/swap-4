@@ -26,7 +26,7 @@ src/ecosystems/evm/domains/swap-aggregator/
 ```
 
 - chainId、RPC、包装币及现有基础币信息复用项目唯一配置，不复制第二份基础币表。费用配置仅由报价/执行合约读取新主入口，前端不发起收费配置请求；适配器对应的协议依赖以实际构造参数核对。
-- Robinhood 热门代币统一维护在 `config/profiles/robinhood/tokens.ts` 的 `ROBINHOOD_HOT_TOKENS`，当前为用户指定的 44 个，头像使用本地资源。热门身份由 Worker 读取：作为交易端点时，目录只查询它与常用币的池，不查询全市场；不把完整名单补入 V2/V3/V4 中间币探测。募集币、显式中间币或真实目录配对币仍按对应身份参与发现。显式基础中间币 ETH/USDG，包装币自动加入，最大四跳。
+- Robinhood 热门代币统一维护在 `config/profiles/robinhood/tokens.ts` 的 `ROBINHOOD_HOT_TOKENS`，当前为用户指定的 44 个，头像使用本地资源。本地 V2/V3 与 Worker 共用该配置、用途不同，具体配对范围见[池来源](pool-sources.md)。显式基础中间币 ETH/USDG，包装币自动加入，最大四跳。
 - 前端候选编排根据 `wrappedNative` 自动加入 ETH/WETH 两个节点；中间币配置中的 ETH 不会排除 WETH。仅当路线相邻协议使用的实际币种不同，或输入/输出需要转换时，执行计划才加入包装/解包；V4 原生 ETH PoolKey 不替换成 WETH。
 - 当前升级清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v8.json`，包含公开地址、构造参数、代码/ABI 版本及交易哈希；仅替换 CandidatePools，其余六合约沿用 v7 清单中的地址。`snapshotPages` 标记启用候选 Gas 续查。前端 `deployments/` 为生成产物，不维护两份可独立修改的地址表。产物不包含凭据。
 - 通过现有报价源注册器和独立 `features/swap/modes/swap-aggregator/` 接入。Robinhood 普通交易使用 `swap-aggregator` 页面模式；选币、刷新和授权预读均归新引擎，不进入 RouteFi 直接报价、旧缓存展示或旧 Handler 测税分支。新报价失败不自动换旧引擎。Native Wrap 沿原专用模式，其他 EVM 链仍选择原模式。
@@ -46,10 +46,10 @@ src/ecosystems/evm/domains/swap-aggregator/
 
 ## 后端目录与统一候选发现
 
-当前产品由 [池来源 Worker](pool-sources.md) 管理六类来源及 `light/full` 池列表；模式内部完成身份核验、结构预筛、增量候选和批量报价。调用方不判断热门身份、不管理来源、分页或 Worker；公共 UI 不变，其他 EVM 链不自动切换。
+当前产品由[池来源 Worker](pool-sources.md) 管理外部来源及 `light/full` 池列表；本地 V2/V3 并行启动。模式内部完成身份核验、结构预筛、增量候选和批量报价。调用方不判断热门身份、不管理来源、分页或 Worker；公共 UI 不变，其他 EVM 链不自动切换。
 
 - 配置入口：`features/swap/modes/swap-aggregator/config/<链名>.ts`。SourceProfile 保存各源网络标识、常用/热门币、包装币、Manager、目录地址和时间预算。Robinhood 目录为 schema 5 的 `/v2/chains/4663/v4/pools`，每次显式传 `tokens` 和 `counterpartTokens`；不使用假地址或无过滤回退。
-- 热门交易端点可查询其与常用币的目录池；不补入完整热门名单作中间币。募集币和固定内盘的查询及四跳结构见 Worker 事实源，正常报价不重复识别内盘。
+- 热门交易端点可查询其与常用币的目录池；热门名单仅扩展本地 V2/V3 的受限图，不扩展 V4 目录或模板。募集币和固定内盘的查询及四跳结构见池来源事实源，正常报价不重复识别内盘。
 - `source-discovery.ts` 统一使用部署的 `readV2Snapshots/readV3Snapshots/readV4Snapshots`；元数据和链上状态使用不同 TTL，light/full 共用串行候选会话。路径候选版本和实际币序列未变且报价有效时不重复寻路。
 - GoPlus 仅提供 V2/V3 线索；Worker 与风险检测通过独立 token-security 服务共享原始响应和在途请求，各自解析，不使用风险结论。V2/V3 优先根据币对、配置 Factory/CREATE2 hash 本地核对地址，信息不足时批量查链；V4 本地重算 PoolId 并核对配置 Manager，所有池仍需读取当前链上状态。
 - 允许的基础模板、真实池、固定腿和 Hook 数据均归模式配置；第三方返回的 calldata、spender、适配器或 hook_data 不进入执行参数。
