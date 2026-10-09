@@ -1,4 +1,4 @@
-// Read-only API audit. No RPC, wallet, env files or product changes.
+// Read-only source and quote audit. Public RPC only; no wallet, env files or product changes.
 import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
@@ -36,6 +36,7 @@ async function workerProbe() {
   const directory = fileURLToPath(root), buildDir = path.join(directory, 'worker-build');
   const arg = (name, fallback) => { const index = process.argv.indexOf(name);return index < 0 ? fallback : process.argv[index + 1]; };
   const token = addr(arg('--token', samples[0][1]));assert(token, 'Invalid token');
+  const block = arg('--block', 'latest');assert(block === 'latest' || /^0x[0-9a-f]+$/i.test(block), 'Invalid block');
   await mkdir(directory, { recursive: true });
   const module = '/src/ecosystems/evm/features/swap/modes/swap-aggregator';
   const domain = '/src/ecosystems/evm/domains/swap-aggregator';
@@ -45,24 +46,32 @@ import { robinhoodSourceProfile, ROBINHOOD_DIRECTORY_POLICY } from '${module}/co
 import { loadEvmChainFeatureProfiles } from '/src/ecosystems/evm/config/chain-feature-profiles';
 import { createSourceDiscovery, makeSourceRequest } from '${module}/source-discovery';
 import { createAggregatorModeQuoteSource } from '${module}/quote-source';
+import { estimateAmountOut } from '/src/ecosystems/evm/domains/quotes/quote-estimate';
+import { getTokenPrices } from '${module}/market-prices';
+import { pricePath, pricePoolScope } from '${domain}/price-pools';
 import { prepareMarketSelection } from '${module}/selection';
 import { createRobinhoodDiscoveryRequest } from '${domain}/candidate-request';
+import { EMPTY_BOUNDARY } from '${domain}/candidate-request';
 import { AggregatorClient } from '${domain}/client';
 import { getAggregatorDeployment } from '${domain}/config';
 import { selectAmountAwareCandidates } from '${module}/candidate-selection';
 import { createAmountRouteSelector } from '${module}/amount-route-selection';
 import { ROBINHOOD_V2_FEE_PIPS, ROBINHOOD_POOL_INIT_CODE_HASHES, ROBINHOOD_AGGREGATOR_SOURCES } from '${domain}/config/robinhood/sources';
-import { MarketClient } from '${domain}/market-client';
+import { MarketClient, getMarketClient } from '${domain}/market-client';
 import { getMarketConfig } from '${domain}/market-config';
-import { marketBoundary, marketDiscoveryTokens } from '${domain}/market-mapper';
-import { toHex, decodeFunctionData } from 'viem';
+import { mapMarketDetails } from '${domain}/market-mapper';
+import { resolveMarketTaxes } from '/src/ecosystems/evm/domains/trading/market-tax';
+import { calculateUsdValuation } from '/src/ecosystems/evm/domains/market/usd-valuation';
+import { marketBoundary, marketPool, marketDiscoveryTokens } from '${domain}/market-mapper';
+import { toHex, decodeFunctionData, encodeFunctionData, decodeFunctionResult, parseAbi } from 'viem';
 import { PATH_QUOTER_ABI } from '${domain}/abi/PathQuoter';
 import { MULTICALL3_READ_ABI } from '/src/ecosystems/evm/domains/rpc/read-multicall';
 import { POOL_SNAPSHOTS_ABI } from '${domain}/abi/PoolSnapshots';
 import { POOL_SNAPSHOT_PAGE_ABI } from '${domain}/abi/PoolSnapshotPage';
 import { FIXED_QUOTER_ABI } from '${domain}/abi/FixedRouteQuoter';
 import { POOL_CLASSIFIER_ABI } from '${domain}/abi/PoolClassifier';
-window.runAudit = async ({ token, quote, market, flow }) => {
+import { TOKEN_PRICE_LENS_ABI } from '${domain}/abi/TokenPriceLens';
+window.runAudit = async ({ token, quote, market, flow, warmup, takeover, diagnose, comparePools, block }) => {
   await loadEvmChainFeatureProfiles(4663, ['tokens']);
   const profile = robinhoodSourceProfile(), start = performance.now(), rpcCalls = [], stages = [];
   const deployment = getAggregatorDeployment(4663), request = createRobinhoodDiscoveryRequest('0x5fc5360d0400a0fd4f2af552add042d716f1d168', token);
@@ -72,15 +81,18 @@ window.runAudit = async ({ token, quote, market, flow }) => {
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 25000);
     const record = { to, ms: 0, operation: 'identity', phase };rpcCalls.push(record);
     try {
-      for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, POOL_SNAPSHOTS_ABI, POOL_SNAPSHOT_PAGE_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI]) try {
+      for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, POOL_SNAPSHOTS_ABI, POOL_SNAPSHOT_PAGE_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI, TOKEN_PRICE_LENS_ABI]) try {
         const decoded = decodeFunctionData({ abi, data });record.operation = decoded.functionName;
         if (decoded.functionName === 'aggregate3') record.calls = decoded.args[0].length;
-        if (decoded.functionName.startsWith('quoteRoutes')) record.routes = decoded.args[0].routes.length;
+        if (decoded.functionName.startsWith('quoteRoutes')) {
+          record.routes = decoded.args[0].routes.length;
+          if (diagnose) record.routeDetails = decoded.args[0].routes;
+        }
         if (decoded.functionName === 'readSnapshotPage') { record.pools=decoded.args[0].reduce((n,j)=>n+j.ids.length,0);record.cursor=decoded.args.slice(1).map(String); }
         break;
       } catch {}
       const response = await fetch('https://rpc.mainnet.chain.robinhood.com', { method:'POST', headers:{'content-type':'application/json'},
-        signal: controller.signal, body:JSON.stringify({jsonrpc:'2.0',id:++seq,method:'eth_call',params:[tx,'latest']}) });
+        signal: controller.signal, body:JSON.stringify({jsonrpc:'2.0',id:++seq,method:'eth_call',params:[tx,block]}) });
       if (!response.ok) throw new Error('RPC_HTTP_' + response.status);
       const body = await response.json();if (body.error) throw new Error(body.error.message);
       return { data: body.result };
@@ -90,24 +102,76 @@ window.runAudit = async ({ token, quote, market, flow }) => {
   if (flow) {
     // Actual registered mode factory; only the transport is redirected to a public
     // read-only endpoint by this isolated build, never the application's node file.
-    await prepareMarketSelection(4663, request.tokenIn, request.tokenOut);
-    const selectionRpc = rpcCalls.length, source = createAggregatorModeQuoteSource();
+    const selected = await prepareMarketSelection(4663, request.tokenIn, request.tokenOut);
+    const selectionRpc = rpcCalls.length, sourceEvents = [], service = diagnose ? createPoolSourceService(() => profile) : undefined;
+    const source = createAggregatorModeQuoteSource(undefined, service ? { subscribe(req, callback) {
+      return service.subscribe(req, event => { sourceEvents.push(event);callback(event); });
+    } } : undefined);
     const base = { chainId:4663, inputToken:{chainId:4663,address:request.tokenIn,decimals:6,symbol:'USDG'},
       outputToken:{chainId:4663,address:token,decimals:18,symbol:'TEST'}, payAmount:'1',receiveAmount:'',
       quoteSide:'exactIn',slippageBps:100,feeMode:'FROM_INPUT' };
+    if (diagnose) {
+      const abi=parseAbi(['function decimals() view returns(uint8)','function symbol() view returns(string)']);
+      for(const fn of ['decimals','symbol'])try{ const value=await rpc.call({to:token,data:encodeFunctionData({abi,functionName:fn})});
+        base.outputToken[fn]=decodeFunctionResult({abi,functionName:fn,data:value.data}); }catch{}
+    }
+    const prices=[], priceJobs=[];
+    const detailsJob=diagnose?getMarketClient(4663).inspect([selected.input,selected.output]).catch(error=>({error:String(error)})):undefined;
+    const priceSnapshot=async label=>{
+      const record={label,startedMs:Math.round(performance.now()-start)};prices.push(record);
+      try { record.values=await getTokenPrices(4663,[base.inputToken,base.outputToken]);
+        const config=getMarketConfig(4663);
+        record.paths=[base.inputToken.address,token].map(t=>({token:t,path:pricePath(pricePoolScope(deployment),t,config.priceBases,config.priceSources.wrappedNative)}));
+      }catch(e){record.error=String(e);}record.ms=Math.round(performance.now()-start);
+    };
+    const selection = new AbortController();let seed;
+    if (warmup || takeover) {
+      phase = 'seed';const before=rpcCalls.length, started=performance.now();const record={type:'seed'};stages.push(record);
+      seed=source.selection.warmup(base,{signal:selection.signal,onRate:rate=>{record.rate=rate;}}).then(()=>{
+        record.totalMs=Math.round(performance.now()-started);record.rpcCalls=rpcCalls.length-before;
+      });
+      if (takeover) {
+        const deadline=performance.now()+30000;
+        while (!rpcCalls.slice(before).some(r=>r.operation==='readSnapshotPage')) {
+          if(performance.now()>deadline)throw new Error('Seed candidate request did not start');
+          await new Promise(resolve=>setTimeout(resolve,10));
+        }
+      } else await seed;
+    }
     for (const name of ['initial','refresh','amount']) {
       phase = name;const before=rpcCalls.length, started=performance.now();
       const record={type:name};stages.push(record);
       const context={...base,payAmount:name==='amount'?'2':'1'};
-      const capture = result => { if (record.firstQuoteMs === undefined) { record.firstQuoteMs=Math.round(performance.now()-started);
+      const rate=await source.selection.readRate(context);
+      if(rate){record.localEstimate=estimateAmountOut(BigInt(name==='amount'?2000000:1000000).toString(),rate);record.localEstimateMs=Math.round(performance.now()-started);}
+      const capture = result => { if(diagnose){ (record.updates??=[]).push({ms:Math.round(performance.now()-start),amountOut:result.outputAmount,
+        routeHash:result.raw.routeHash,plan:result.raw.quote.plan,route:result.preview.route,taxScopes:result.presentation?.taxScopes});
+        priceJobs.push(priceSnapshot(name+':quote')); } if (record.firstQuoteMs === undefined) { record.firstQuoteMs=Math.round(performance.now()-started);
         record.firstRpcCalls=rpcCalls.length-before;record.firstAmountOut=result.outputAmount; } };
       try {
-        const result = await source.quote(context,{requestKey:name,onProgress:capture});capture(result);
+        const task=source.quote(context,{requestKey:name,onProgress:capture});
+        if(diagnose&&name==='initial')priceJobs.push(priceSnapshot('initial:pending'));
+        const result = await task;capture(result);
         record.amountOut=result.outputAmount;record.routeHash=result.raw.routeHash;
       } catch (e) { record.error=String(e); }
       record.totalMs=Math.round(performance.now()-started);record.rpcCalls=rpcCalls.length-before;
     }
-    return {token,fallback:window.Worker===undefined,selectionRpc,stages,rpcCalls,totalMs:Math.round(performance.now()-start)};
+    await seed;selection.abort();
+    let directPrices, marketInfo, feePolicy, valuation;
+    if(diagnose){await Promise.all(priceJobs);const config=getMarketConfig(4663);
+      const tokens=[base.inputToken.address,token];
+      directPrices=await getMarketClient(4663).prices(tokens,new Map(tokens.map(t=>[t,pricePath(pricePoolScope(deployment),t,config.priceBases,config.priceSources.wrappedNative)??[]])));
+      marketInfo=await detailsJob;
+      if(Array.isArray(marketInfo)){
+        const details=mapMarketDetails(marketInfo,[base.inputToken,base.outputToken],'audit',new Map([[base.inputToken.address.toLowerCase(),6],[token,base.outputToken.decimals]]));
+        const initial=stages.find(s=>s.type==='initial'), last=initial.updates?.at(-1);
+        feePolicy=resolveMarketTaxes({policy:details.taxPolicy,tokenIn:base.inputToken,tokenOut:base.outputToken,routeScopes:last?.taxScopes});
+        valuation=calculateUsdValuation({tokenIn:base.inputToken,tokenOut:base.outputToken,impactAmountInUnits:'1000000',impactAmountOutUnits:initial.amountOut,
+          knownTransactionTaxBps:feePolicy.valuationTaxBps,prices:prices.at(-1)?.values??{}});
+      }
+    }
+    return JSON.parse(JSON.stringify({token,metadata:base.outputToken,classification:diagnose?selected:undefined,sourceEvents:diagnose?sourceEvents:undefined,
+      prices:diagnose?prices:undefined,directPrices,marketInfo,feePolicy,valuation,fallback:window.Worker===undefined,selectionRpc,stages,rpcCalls,totalMs:Math.round(performance.now()-start)},(_k,v)=>typeof v==='bigint'?v.toString():v));
   }
   const client = new AggregatorClient(deployment, rpc, createAmountRouteSelector(ROBINHOOD_V2_FEE_PIPS));
   const discovery = createSourceDiscovery(ROBINHOOD_DIRECTORY_POLICY), options = { current: () => true,
@@ -119,6 +183,7 @@ window.runAudit = async ({ token, quote, market, flow }) => {
     const first = marketBoundary(markets[0],true,config.deployment,sources), last = marketBoundary(markets[1],false,config.deployment,sources);
     options.boundaries = { ...options.boundaries, ...(first ? {first} : {}), ...(last ? {last} : {}) };
     options.discoveryTokens = marketDiscoveryTokens(markets);
+    options.discoveryPools = markets.flatMap(c => { const pool = marketPool(c, sources);return pool ? [pool] : []; });
     classification = markets.map(c=>({token:c.token,stage:c.launchStage,protocol:c.executionProtocol,quoteToken:c.quoteToken}));
   }
   const sourceRequest = makeSourceRequest(request, 4663, options);
@@ -131,6 +196,7 @@ window.runAudit = async ({ token, quote, market, flow }) => {
       const before = rpcCalls.length;
       try {
         const c = await discovery(request, client, options, profile, sourceRequest, event);
+        if(diagnose)record.poolDetails=c.pools.map((pool,i)=>({pool,depth:c.depths[i],snapshot:c.snapshots?.[i]}));
         record.candidates = c.pools.length;record.paths = c.currencyPaths;record.discoveryMs = Math.round(performance.now()-start);
         const found = await client.search(selectAmountAwareCandidates(c, 1), 1000000n, false,
           { context:{recipient:deployment.contracts.PathQuoter,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0} });
@@ -139,13 +205,26 @@ window.runAudit = async ({ token, quote, market, flow }) => {
           const eo = await client.requote(found.quote.plan,found.quote.amountOut,true,
             {context:{recipient:deployment.contracts.PathQuoter,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}});
           record.exactOutputInput=eo.amountIn.toString(); }
+        if(comparePools&&event.type==='full'){
+          record.poolComparisons=[];
+          for(const pool of c.pools.filter(p=>[p.key.currency0.toLowerCase(),p.key.currency1.toLowerCase()].includes(token))){
+            const other=pool.key.currency0.toLowerCase()===token?pool.key.currency1:pool.key.currency0;
+            const item={pool};record.poolComparisons.push(item);
+            const normalizedOther=other.toLowerCase()==='0x0000000000000000000000000000000000000000'?request.wrappedNative.toLowerCase():other.toLowerCase();
+            const currencyPaths=c.currencyPaths?.filter(path=>path[path.length-2]?.toLowerCase()===normalizedOther).map(path=>path.slice(0,-1));
+            try{const fixed=await client.search(selectAmountAwareCandidates({...c,currencyPaths,last:{...EMPTY_BOUNDARY,enabled:true,tokenIn:other,tokenOut:token,pool}},1),1000000n,false,
+              {context:{recipient:deployment.contracts.PathQuoter,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0}});
+              item.status=fixed.status;item.failures=fixed.failures; if(fixed.status===0){item.amountOut=fixed.quote.amountOut.toString();item.plan=fixed.quote.plan;}
+            }catch(e){item.error=String(e);}
+          }
+        }
       } catch(e) { record.error=String(e); }
       record.quoteMs=Math.round(performance.now()-start);record.rpcCalls=rpcCalls.length-before;
     });
     resolve();
   }));
   await Promise.all([subscribe('light'),subscribe('full')]);await queue;
-  return { token, classification, fallback:window.Worker===undefined, stages, rpcCalls, totalMs:Math.round(performance.now()-start) };
+  return JSON.parse(JSON.stringify({ token, classification, fallback:window.Worker===undefined, stages, rpcCalls, totalMs:Math.round(performance.now()-start) },(_k,v)=>typeof v==='bigint'?v.toString():v));
 };`);
   await writeFile(path.join(directory, 'worker-probe.html'), '<!doctype html><title>Worker integration audit</title><script type="module" src="./worker-probe.ts"></script>');
   await writeFile(path.join(directory, 'audit-rpc.ts'), 'export const createPublicReadClient = () => window.auditRpc; export const createPublicReadEndpointClient = createPublicReadClient;');
@@ -163,21 +242,35 @@ window.runAudit = async ({ token, quote, market, flow }) => {
     browser = await chromium.launch({ headless: true });const page = await browser.newPage();
     const errors = [], requests = [], workers = [];
     page.on('pageerror', e => errors.push(e.message));page.on('worker', w => workers.push(w.url()));
-    page.on('request', r => { if (!r.url().includes('127.0.0.1')) requests.push({ host:new URL(r.url()).host, method:r.method() }); });
+    page.on('request', r => {
+      const url = new URL(r.url());if (url.hostname === '127.0.0.1') return;
+      const record = { host:url.host, method:r.method() };
+      if (/^\/v2\/chains\/\d+\/v4\/pools$/.test(url.pathname) && r.method() === 'POST') {
+        try {
+          const body = JSON.parse(r.postData() ?? '{}');
+          record.directoryQuery = { tokens:Array.isArray(body.tokens) ? body.tokens.map(addr).filter(Boolean) : [],
+            counterpartTokens:Array.isArray(body.counterpartTokens) ? body.counterpartTokens.map(addr).filter(Boolean) : null,
+            paginated:url.searchParams.has('cursor') };
+        } catch { record.directoryQuery = { invalid:true }; }
+      }
+      requests.push(record);
+    });
     if (process.argv.includes('--fallback')) await page.addInitScript(() => {
       window.Worker = undefined;delete AbortSignal.prototype.throwIfAborted;delete AbortSignal.timeout;delete AbortSignal.any;
     });
     await page.goto('http://127.0.0.1:' + server.address().port + '/.tmp/pool-source-audit/worker-probe.html');
     await page.waitForFunction(() => !!window.runAudit);
-    const result = await page.evaluate(args => window.runAudit(args), { token, quote:process.argv.includes('--quote'), market:process.argv.includes('--market'), flow:process.argv.includes('--flow') });
-    const report = { checkedAt:new Date().toISOString(), ...result, workers, requests, errors };
+    const result = await page.evaluate(args => window.runAudit(args), { token, block, quote:process.argv.includes('--quote'), market:process.argv.includes('--market'), flow:process.argv.includes('--flow'), warmup:process.argv.includes('--warmup'), takeover:process.argv.includes('--takeover'), diagnose:process.argv.includes('--diagnose'), comparePools:process.argv.includes('--compare-pools') });
+    const report = { checkedAt:new Date().toISOString(), block, ...result, workers, requests, errors };
     const filename = arg('--report', process.argv.includes('--fallback') ? 'worker-fallback.json' : 'worker-live.json');
     assert(/^[\w.-]+\.json$/.test(filename), 'Invalid report filename');
     await writeFile(new URL(filename, root), JSON.stringify(report,null,2)+'\n');
-    console.log(JSON.stringify({ ...report, stages:report.stages.map(s=>({...s,plan:undefined,directoryPairs:undefined})), requests:undefined }));
+    console.log(JSON.stringify({ ...report, sourceEvents:undefined, classification:undefined, prices:undefined, stages:report.stages.map(s=>({...s,updates:undefined,poolDetails:undefined,poolComparisons:undefined,plan:undefined,directoryPairs:undefined})), rpcCalls:report.rpcCalls.map(({routeDetails,...call})=>call), requests:undefined }));
     assert(!errors.length, 'Browser runtime errors');
     if (process.argv.includes('--quote') || process.argv.includes('--flow'))
-      assert(report.stages.every(s => !s.error && BigInt(s.amountOut ?? 0) > 0n), 'A quote stage failed');
+      assert(report.stages.filter(s=>s.type!=='seed').every(s => !s.error && BigInt(s.amountOut ?? 0) > 0n), 'A quote stage failed');
+    if(process.argv.includes('--warmup'))assert(BigInt(report.stages.find(s=>s.type==='seed')?.rate?.amountOutUnits??0)>0n,'Seed rate missing');
+    if(process.argv.includes('--takeover'))assert(!report.rpcCalls.some(r=>r.phase==='seed'&&r.operation.startsWith('quoteRoutes')),'Seed quote was not skipped');
     assert(process.argv.includes('--fallback') || workers.length === 1, 'Expected one real browser Worker');
   } finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}
 }

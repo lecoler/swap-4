@@ -8,12 +8,101 @@ import { AggregatorClient, type AggregatorRpc } from '../../../../src/ecosystems
 import { POOL_SNAPSHOTS_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolSnapshots';
 import { PATH_QUOTER_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/PathQuoter';
 import { MULTICALL3_READ_ABI } from '../../../../src/ecosystems/evm/domains/rpc/read-multicall';
-import { candidatePoolKey } from '../../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
-import type { DiscoveryOptions, PoolRead } from '../../../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
-import type { AggregatorDeployment, Candidates, DiscoveryRequest } from '../../../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { candidatePoolKey, computeV2PoolAddress, computeV3PoolAddress } from '../../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { discoverCandidatePools, type DiscoveryOptions, type PoolRead } from '../../../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
+import type { AggregatorDeployment, Candidates, DiscoveryRequest, Pool, PoolSnapshot } from '../../../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { createAmountRouteSelector } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/amount-route-selection';
 import { selectAmountAwareCandidates } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/candidate-selection';
-import { ROBINHOOD_V2_FEE_PIPS } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
+import { ROBINHOOD_V2_FEE_PIPS, ROBINHOOD_POOL_INIT_CODE_HASHES } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
+
+/** No directory/third-party data, no RPC continuation: one V2/V3 read and one call per quote direction. */
+export async function benchmarkV2V3Single(f: Awaited<ReturnType<typeof chainFixture>>, deployment: AggregatorDeployment,
+  request: DiscoveryRequest, amount: bigint, hot: readonly Address[], common: readonly Address[], scope = 'all-pairs', routeGas = 4_000_000n) {
+  const zero = '0x0000000000000000000000000000000000000000' as Address;
+  const unique = (values: readonly Address[]) => [...new Set(values.map((a) => a.toLowerCase() as Address))];
+  const intermediates = unique([...common, ...hot]);
+  const r = { ...request, intermediates, v4Sources: [] };
+  assert.ok(scope === 'all-pairs' || scope === 'common-bridges');
+  const hubs = new Set(unique(common)), ends = new Set(unique([r.tokenIn, r.tokenOut]));
+  const pairAllowed = (a:Address, b:Address) => scope === 'all-pairs' || [a, b].some((token) => hubs.has(token.toLowerCase() as Address) || ends.has(token.toLowerCase() as Address));
+  const coins = unique([r.tokenIn, r.tokenOut, ...intermediates, r.wrappedNative]).filter((a) => a !== zero).sort();
+  const pools: Pool[] = [], hashes: Readonly<Record<string, Hex>> = ROBINHOOD_POOL_INIT_CODE_HASHES;
+  for (let i = 0; i < coins.length; i++) for (const b of coins.slice(i + 1)) {
+    const a = coins[i];
+    if (!pairAllowed(a, b)) continue;
+    for (const [sourceIndex, source] of r.v2Sources.entries()) pools.push({ protocol: 0, source: source.factory, reader: zero,
+      pool: computeV2PoolAddress(source.factory, a, b, hashes[source.factory.toLowerCase()]), sourceIndex: BigInt(sourceIndex),
+      key: { currency0: a, currency1: b, fee: 0, tickSpacing: 0, hooks: zero } });
+    for (const [sourceIndex, source] of r.v3Sources.entries()) for (const fee of source.feeTiers) pools.push({ protocol: 1, source: source.factory, reader: zero,
+      pool: computeV3PoolAddress(source.factory, a, b, fee, hashes[source.factory.toLowerCase()]), sourceIndex: BigInt(sourceIndex),
+      key: { currency0: a, currency1: b, fee, tickSpacing: 0, hooks: zero } });
+  }
+  const groups = [0, 1].map((protocol) => pools.filter((p) => p.protocol === protocol));
+  const jobs = groups.map((group, i) => ({ target: deployment.contracts.CandidatePools, allowFailure: false,
+    callData: encodeFunctionData({ abi: POOL_SNAPSHOTS_ABI, functionName: i ? 'readV3Snapshots' : 'readV2Snapshots', args: [group.map((p) => p.pool)] }) }));
+  const data = encodeFunctionData({ abi: MULTICALL3_READ_ABI, functionName: 'aggregate3', args: [jobs] });
+  const report = { block: f.block, scope, routeGas, hotCount: unique(hot).length, commonCount: unique(common).length,
+    common, hot, maxHops: r.maxHops, currencies: coins.length, pairCount: new Set(pools.map((p) => p.key.currency0 + p.key.currency1)).size,
+    v2Count: groups[0].length, v3Count: groups[1].length, calldataBytes: (data.length - 2) / 2,
+    candidateReads: [] as Record<string, unknown>[], quotes: [] as Record<string, unknown>[] };
+  let cached: Map<string, PoolRead> | undefined;
+  for (const gas of [30_000_000n, 50_000_000n]) {
+    const row: Record<string, unknown> = { gasLimit: gas, rpcCount: 1 }, started = performance.now();report.candidateReads.push(row);
+    const tx = { from: USER, to: MULTICALL, data, gas: toHex(gas) };
+    try {
+      const raw = await rpc('eth_call', [tx, f.block]) as Hex;
+      row.ms = performance.now() - started;row.returnBytes = (raw.length - 2) / 2;
+      const decoded = decodeFunctionResult({ abi: MULTICALL3_READ_ABI, functionName: 'aggregate3', data: raw });
+      assert.ok(decoded.every((value) => value.success));
+      const reads = new Map<string, PoolRead>();
+      row.states = decoded.map((value, group) => {
+        const values = decodeFunctionResult({ abi: POOL_SNAPSHOTS_ABI, functionName: group ? 'readV3Snapshots' : 'readV2Snapshots', data: value.returnData });
+        assert.equal(values.length, groups[group].length);
+        values.forEach((v, i) => {
+          const snapshot: PoolSnapshot = { depth: v.depth, state: v.state, reserve0: group ? 0n : v.data & ((1n << 112n) - 1n),
+            reserve1: group ? 0n : v.data >> 112n & ((1n << 112n) - 1n), sqrtPriceX96: group ? v.data & ((1n << 160n) - 1n) : 0n,
+            tick: group ? Number(BigInt.asIntN(24, v.data >> 160n)) : 0, lpFee: 0, protocolFee: 0 };
+          const pool = groups[group][i];reads.set(candidatePoolKey(pool), { pool, snapshot, depth: v.depth, state: v.state });
+        });
+        return { protocol: group, counts: [0, 1, 2, 3].map((state) => values.filter((v) => v.state === state).length) };
+      });
+      row.callSuccess = true;row.complete = [...reads.values()].every((v) => v.state !== 3);
+      if (row.complete) cached = reads;
+      try { row.estimatedGas = BigInt(await rpc('eth_estimateGas', [tx, f.block])); } catch (error) { row.estimateError = (error as Error).message; }
+    } catch (error) { row.callSuccess = false;row.error = (error as Error).message;row.ms ??= performance.now() - started; }
+    console.log('single-read', r.tokenOut, String(gas), JSON.stringify(row, (_k, v) => typeof v === 'bigint' ? String(v) : v));
+    // The 50m comparison is diagnostic; neither call is a page/continuation.
+  }
+  if (!cached) return report;
+  const candidates = await discoverCandidatePools(r, async () => { throw Error('Unexpected extra candidate RPC'); }, { poolReads: cached, pairAllowed });
+  Object.assign(report, { candidateCount: candidates.pools.length, hasRoute: candidates.hasRoute,
+    candidateProtocols: [0, 1].map((p) => candidates.pools.filter((pool) => pool.protocol === p).length) });
+  if (!candidates.hasRoute) return report;
+  const calls: { routes: number; calldataBytes: number; gasLimit: bigint }[] = [];
+  const transport = { call: async (args: { to: Address; data: Hex; gas: bigint }) => {
+    assert.equal(args.to, deployment.contracts.PathQuoter);
+    const decoded = decodeFunctionData({ abi: PATH_QUOTER_ABI, data: args.data });
+    assert.ok(decoded.functionName === 'quoteRoutesExactInput' || decoded.functionName === 'quoteRoutesExactOutput');
+    calls.push({ routes: decoded.args[0].routes.length, calldataBytes: (args.data.length - 2) / 2, gasLimit: args.gas });
+    return { data: await rpc('eth_call', [{ from: USER, to: args.to, data: args.data, gas: toHex(args.gas) }, f.block]) };
+  } } as unknown as AggregatorRpc;
+  const client = new AggregatorClient(deployment, transport, createAmountRouteSelector(ROBINHOOD_V2_FEE_PIPS));
+  const selection = selectAmountAwareCandidates(candidates, 1);
+  const prepare = { account: USER as Address, context: { recipient: USER as Address, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 } };
+  let output = 0n;
+  for (const eo of [false, true]) {
+    if (eo && output === 0n) break;
+    const row: Record<string, unknown> = { mode: eo ? 'EO' : 'EI' }, before = calls.length, started = performance.now();report.quotes.push(row);
+    try {
+      const result = await client.searchBatch(selection, eo ? output : amount, eo, prepare, '0x', (1n << 256n) - 1n, routeGas);
+      Object.assign(row, { callSuccess: true, ...result, ...calls.at(-1), rpcCount: calls.length - before, ms: performance.now() - started });
+      assert.equal(calls.length - before, 1);
+      if (!eo && result.result.status === 0) output = result.result.quote.amountOut;
+    } catch (error) { Object.assign(row, { callSuccess: false, error: (error as Error).message, rpcCount: calls.length - before, ms: performance.now() - started }); }
+    console.log('single-quote', r.tokenOut, row.mode, 'done', row.done, 'routes', row.routes, 'gas', String(row.gasUsed), 'error', row.error ?? 'none');
+  }
+  return report;
+}
 
 type Discovery = (r: DiscoveryRequest, client: AggregatorClient) => Promise<Candidates>;
 type Job = { method: 'readV2Snapshots' | 'readV3Snapshots' | 'readV4Snapshots'; ids: readonly Hex[] };

@@ -36,13 +36,14 @@
 
 | 用途 | 入口 |
 | --- | --- |
-| 池来源 Worker / 降级 / 真实报价 | [audit-pool-sources.mjs](../../../scripts/dev/audit-pool-sources.mjs)：`--worker --token <地址> --report <名称.json>` 构建真实服务与 Worker 并在临时 Chromium 测试；`--fallback` 禁用 Worker 和新版 AbortSignal，`--quote` 增加候选/路径 EI 与固定路线 EO，`--market` 接入识别和固定腿。`--flow` 使用实际模式工厂，分列选币识别、首报、固定刷新、改金额的首次可用耗时及 RPC 数，不含公共余额/市价/税率流程。只读官方公共 RPC，不加载项目节点文件、钱包或签名器，临时服务自动关闭；latest 样本不作同状态质量对比。其他 `--browser* / --goplus / --faults` 仅来源专项测试 |
+| 池来源 Worker / 降级 / 真实报价 | [audit-pool-sources.mjs](../../../scripts/dev/audit-pool-sources.mjs)：`--worker --token <地址> --report <名称.json>` 构建真实服务与 Worker 并在临时 Chromium 测试；`--fallback` 禁用 Worker 和新版 AbortSignal，`--quote` 增加候选/路径 EI 与固定路线 EO，`--market` 接入识别和固定腿。`--flow` 使用实际模式工厂，分列选币识别、首报、固定刷新、改金额的首次可用耗时及 RPC 数；加 `--warmup` 验证选币预询价、本地估算和实际金额衔接，或加 `--takeover` 验证候选读取途中输入金额不重复种子报价。不含公共余额/市价/税率流程。只读官方公共 RPC，不加载项目节点文件、钱包或签名器，临时服务自动关闭；latest 样本不作同状态质量对比。其他 `--browser* / --goplus / --faults` 仅来源专项测试 |
 | GoPlus V2/V3 身份核对 | [audit-goplus-pools.mjs](../../../scripts/dev/audit-goplus-pools.mjs)：`--api-report <上项GoPlus报告> --out <.tmp/报告.json>`，复用已取得的公开响应，只提取 V2/V3 后批量读取币对、Factory、费率、储备/L，并用 Factory getter 回查。使用已有 Robinhood 官方公共 RPC 工具，不读取风险缓存、RPC 节点配置或发送交易。HTTP 工具的 `--browser-goplus --token <地址>` 可单独验证相应样本的浏览器协议过滤 |
 | 发行平台状态、市价与交易核验 | 见下方[发行平台验证](#发行平台验证)：辅助合约、正式曲线适配器、混合路线及前端真实链；报告放 `.tmp/launchpad-validation/`。只读 RPC/eth_call/estimateGas，不签名或广播 |
 | 新合约编译与大小检查 | [compile.mjs](../../../ca/swap/robinhood/scripts/compile.mjs)；`node ca/swap/robinhood/scripts/compile.mjs` |
 | 新合约本地 EVM 测试 | [contracts.test.mjs](../../../ca/swap/robinhood/test/contracts.test.mjs)；`node --test ca/swap/robinhood/test/contracts.test.mjs` |
 | 金额筛选性能对照 | 复用 `frontend-chain.test.ts` 的矩阵入口，`mode: "amount-ranking"`、`repeats`、`inputs/tokens/intermediates/maxHops`，可启用 `directory`；默认内存编译并通过 RPC 状态覆盖读取，`SWAP_VALIDATE_DEPLOYED=1` 改用已核验部署地址，两种模式都不签名、不广播。相同快照交替比较旧/新候选、EI/EO、固定重报价，记录计划、耗时、RPC 次数、返回字节、Gas 与数量。合成图 CPU/本地 EVM Gas 不替代真实链验收 |
 | 按协议扩展热门币实验 | 同一矩阵入口 `mode:"protocol-hot"`，要求 `directory:true`、已部署地址和快照模式；普通币 `tokens/inputs/maxHops` 复用既有配置。仅为 V2/V3 补入本链热门币，锁定基线 V4 范围且不补查热门币目录，保留原金额筛选和 EI/EO；`addressBatchSize` 只改变实验分批。报告候选身份、读取数、耗时、报价和 Gas，并单次重读全部实际 V2/V3 地址。`auditSingleReadGas:true` 用实际调用缩小成功预算区间；必须区分 `callSuccess` 与 `estimateError`，估算失败不等于 eth_call OOG。工具不修改产品配置 |
+| 无第三方 V2/V3 单次批量实验 | 同一矩阵入口 `mode:"v2-v3-single"`，已部署地址、快照模式、不启用 `directory`；读取当前全部常用/热门币，本地算地址，单次 Multicall3 读取两协议快照。`probeScope:"all-pairs"` 全配对，`"common-bridges"` 仅端点连接及常用币桥接。分别实测 3000 万/5000 万 Gas；复用前端金额预筛，每个 EI/EO 仅调用一次路径合约，禁止游标接续。`routeGas` 可调整单路线预算（默认 400 万），记录 OOG、读取失败、`done/retryRequired` 与有效报价，不能把部分成功当成完整单次报价。额外估算属于诊断，不计入产品调用数；不修改业务配置 |
 | 多输入报价 Gas 诊断 | [diagnose-quotes.mjs](../../../ca/swap/robinhood/scripts/diagnose-quotes.mjs)；输入 `tokens/inputs/intermediates/maxHops`，可设 `deployed/gasLimit/estimateGas/execute`。`maxHops` 支持整数或数组；`mode: "candidate-depth"` 只测候选读取，`protocolVariants: [{label,v2,v3,v4}]` 在同一快照按协议开关对照，记录实际来源数量及候选调用/估算的失败阶段；`mode: "candidate-phases"` 在内存编译计量/跳过深度/仅发现的对照副本，通过代码覆盖测开销，支持 `intermediateGroups: [{label,tokens}]`，不改正式源码、产物或部署；`candidateBaselineArtifact` 可指定旧候选产物做同状态池身份/深度/Gas 对照，`candidateTimingRepeats: 1..10` 额外交替测量新旧候选及最大池报价，单独记录失败；`topPools: 1` 为旧最大池基线，当前金额筛选使用上方性能对照入口；`mode: "batched"` 对照最大池首次报价与分批 EI/EO，支持 `batchQuotes/routeGas/live`，保留每批输入游标与输出；否则测选定候选完整 EI/EO。报告写入新 `.tmp` 路径，保留原始错误 |
 | 适配器存储测量 | [profile-adapter-gas.mjs](../../../ca/swap/robinhood/scripts/profile-adapter-gas.mjs) `<.tmp/新报告.json>`；已有 mock、本地 Cancun VM、每次清理 warm/storage/transient 缓存；输出自身 SSTORE/SLOAD/TSTORE/TLOAD 与退款前整次执行 Gas |
 | 组合成本对照 | [profile-routes.mjs](../../../ca/swap/robinhood/scripts/profile-routes.mjs) `<输入.json> <.tmp/新报告.json>` 逐条测选定路线；[profile-route-groups.mjs](../../../ca/swap/robinhood/scripts/profile-route-groups.mjs) 为历史分组成本诊断，产品使用 Batch 游标接口 |
@@ -58,6 +59,8 @@
 | 分层对照算法 | [robinhood-v4-layered-comparison.mjs](../../../scripts/lib/robinhood-v4-layered-comparison.mjs) |
 | 已验证种子模板与 Hook | [robinhood-v4-templates.json](../../../scripts/fixtures/robinhood-v4-templates.json) |
 | 本地回归 | [validate-robinhood-v4.test.mjs](../../../scripts/validate-robinhood-v4.test.mjs) |
+
+`audit-pool-sources.mjs --worker --flow --diagnose` 额外记录来源阶段、逐次报价路线和独立市价缓存/直接读链对照；只调用模式市价接口，不运行公共页面或账户税模拟。`--quote --market --diagnose --compare-pools` 对已保留候选逐个固定末池报价，不能代表筛选前全市场覆盖。加 `--block <十六进制区块号>` 可锁定该次所有链上读取，报告仍使用实时 HTTP 来源；默认 `latest`。诊断报告保存完整路线参数，控制台仅输出概要。
 
 输入为代币地址 JSON 数组，输出目录使用尚不存在的 `.tmp` 子目录：
 
@@ -125,7 +128,7 @@ node --test scripts/validate-robinhood-v4.test.mjs
 钱包展示参考：[MetaMask 内部交易说明](https://support.metamask.io/more-web3/learn/internal-transactions/)、[TokenPocket 交易记录规范](https://help.tokenpocket.pro/developer-en/network/add-chain/addchain-multifunction)。文档描述不能替代指定钱包版本与链的实际展示验收，当前尚未完成该项。
 ## 发行平台验证
 
-[markets v1](../../../ca/swap/robinhood/deployments/robinhood-markets-v1.json) 九合约已核对实际回执、runtime、构造依赖及主入口绑定。核心 v8 仅替换候选合约，市场合约及主入口绑定不变。当前真实协议验证使用正式已部署辅助合约/曲线适配器，不以 LaunchpadProbe 的可行性结果代替生产实现。
+[markets v2](../../../ca/swap/robinhood/deployments/robinhood-markets-v2.json) 已核对实际回执、runtime、构造依赖及主入口绑定；仅替换 TokenPriceLens，其他八个市场合约及交易主入口保留。已用真实 Pons V1 零活跃流动性募集池验证新版市价读取，不依赖代码覆盖。当前真实协议验证使用正式已部署辅助合约/曲线适配器，不以 LaunchpadProbe 的可行性结果代替生产实现。
 
 - 用户样本由 [launchpad-samples.json](../../../ca/swap/robinhood/test/launchpad-samples.json) 维护；批量分类、详情与价格和独立价格公式对照。Pools Instant 的分类 NotMatched 是无链上登记 getter 的结果，价格仍按普通 V4，品牌另核对官方发行事件/成功回执。
 - 正式曲线覆盖 Pons/Flap/Tax 的买卖 EI/EO、6/18 位募集币、官方整数取整、部分成交及退款；真实普通 V3→曲线、曲线→V3、双曲线与税币原生先买后卖均执行模拟。零储备 Tax 的独立卖出不可凭空成功，使用同笔买入后卖出核验。
@@ -141,7 +144,7 @@ node ca/swap/robinhood/scripts/validate-launchpads.mjs .tmp/launchpad-validation
 node ca/swap/robinhood/scripts/validate-launchpad-curves.mjs .tmp/launchpad-validation/deployed-helpers.json .tmp/launchpad-validation/deployed-curves-matrix.json --production --matrix --deployed
 node ca/swap/robinhood/scripts/validate-launchpads.mjs .tmp/launchpad-validation/instant-evidence.json --instant-only
 node node_modules/vitest/vitest.mjs run --config ca/swap/robinhood/test/vitest.chain.config.ts ca/swap/robinhood/test/launchpad-frontend.test.ts
-node ca/swap/robinhood/scripts/deploy.mjs --markets-only --verify
+node ca/swap/robinhood/scripts/deploy.mjs --price-only --verify
 ```
 
 `validate-launchpads.mjs --samples=<JSON路径>` 可替换样本；`--prices` 为独立市价对照，`--helpers` 验证正式 Helper，`--deployed` 禁止代码覆盖。曲线脚本不加 `--production` 仍为早期可行性夹具，不能当作部署验收。报告记录调用区块、覆盖条件、报价/实收/退款/错误及 Gas；多币批量性能不等于任意规模承诺。
