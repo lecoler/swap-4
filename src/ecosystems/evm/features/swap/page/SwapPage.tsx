@@ -506,6 +506,7 @@ export function SwapPage(props: SwapPageProps) {
       && (!marketBinding || (snapshot.sourceId === marketBinding.sourceId && snapshot.revision === marketBinding.revision)));
   const marketTaxes = useMarketTaxes({ chainId, policyResolved: Boolean(currentMarketDetails || quoteResult),
     policy: currentMarketDetails ? currentMarketDetails.taxPolicy : quoteResult?.presentation?.taxPolicy,
+    routeScopes: quoteResult && (quoteResult.presentation?.taxScopes ?? {}), exactOutput: editedSide === 'receive',
     tokenIn, tokenOut, tokenInRisk, tokenOutRisk,
   });
   const measuredBaseSlippageState = resolveAutoSlippageState({

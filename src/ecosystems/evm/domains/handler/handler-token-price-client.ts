@@ -25,6 +25,15 @@ function isRouteFiPriceToken(
 }
 
 export class HandlerTokenPriceClient {
+  subscribePriceChanges(chainId:number, tokens:readonly Token[], listener:() => void):() => void {
+    let stopped = false, unsubscribe:(() => void) | undefined;
+    void loadEvmChainRegistration(chainId).then(async (registration) => {
+      const loader = (registration.loaders as EvmChainFeatureLoaders).tokenPrices;
+      const provider = loader ? await loader() : undefined;
+      if (!stopped) unsubscribe = provider?.subscribePriceChanges?.(chainId, uniqueTokens(tokens), listener);
+    }).catch(() => undefined);
+    return () => { stopped = true;unsubscribe?.(); };
+  }
   async getTokenPrices(
     chainId: number,
     tokens: readonly Token[],

@@ -35,10 +35,13 @@ export interface QuotePreparation {
   boundaries?: { first?: Boundary;last?: Boundary };
   /** Verified market quote currencies to retain and discover before searching routes. */
   discoveryTokens?: readonly Address[];
+  /** Classifier-confirmed pools compete normally; they are not fixed boundaries. */
+  discoveryPools?: readonly Pool[];
   presentation?: Pick<TradePresentation, 'market' | 'recipientPolicy' | 'probeTransferTax'> & { revision?: string };
   pathTaxProbe?: (raw: RawAggregatorQuote) => TradePresentation['pathTaxProbe'];
   legContext?: (leg:QuoteLeg) => Hex;
   decorateRoute?: (route:ReturnType<typeof aggregatorRoutePresentation>) => ReturnType<typeof aggregatorRoutePresentation>;
+  taxScopes?: (route:ReturnType<typeof aggregatorRoutePresentation>) => Readonly<Record<string, string>>;
 }
 export const stableHash = (value: unknown) => keccak256(toHex(JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? item.toString() : item)));
 

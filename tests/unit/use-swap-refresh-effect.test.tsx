@@ -6,6 +6,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { RefreshTask, RefreshTaskHandle } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
+import { HandlerTokenPriceClient } from '../../src/ecosystems/evm/domains/handler/handler-token-price-client';
 import {
   preloadSwapRefreshRuntime,
   useSwapRefreshEffect,
@@ -92,6 +93,21 @@ describe('useSwapRefreshEffect default gas refresh', () => {
 
   afterEach(() => {
     cleanup();
+    vi.restoreAllMocks();
+  });
+
+  it('refreshes prices on provider source changes without waiting for the next tick and releases the old subscription', async () => {
+    let changed!:(() => void);const stop = vi.fn();
+    vi.spyOn(HandlerTokenPriceClient.prototype, 'subscribePriceChanges').mockImplementation((_chain, _tokens, listener) => {
+      changed = listener;return stop;
+    });
+    const view = render(<Harness hasPriceWork chainId={4663} />);
+    await vi.waitFor(() => expect(changed).toBeTypeOf('function'));
+    const index = schedulerMock.register.mock.calls.findIndex(([task]) => task.id.startsWith('swap-price:'));
+    const handle = schedulerMock.register.mock.results[index].value;
+    act(() => changed());expect(handle.runNow).toHaveBeenCalledOnce();
+    view.unmount();expect(stop).toHaveBeenCalledOnce();
+    changed();expect(handle.runNow).toHaveBeenCalledOnce();
   });
 
   it('reuses the amount-intent preload promise without starting refresh work', async () => {

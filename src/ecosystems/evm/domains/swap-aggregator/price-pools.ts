@@ -7,9 +7,31 @@ import type { PricePool } from './market-types';
 interface Observed { pool: Pool; depth?: bigint; snapshot?: PoolSnapshot; at: number }
 const observations = new Map<string, Map<string, Observed>>();
 const TTL = 60_000;
+interface PriceSourceMetadata { pool: Pool; marketTokens?: readonly Address[]; liquidityUsd?: number }
+const metadata = new Map<string, Map<string, PriceSourceMetadata & { at: number; marketAt?: number; liquidityAt?: number }>>();
+/** Optional ranking evidence only. A pool still needs a successful chain observation. */
+export function rememberPriceSourceMetadata(scope:string, entries:readonly PriceSourceMetadata[]):void {
+  let values = metadata.get(scope);if (!values) { values = new Map();metadata.set(scope, values); }
+  for (const entry of entries) {
+    const key = candidatePoolKey(entry.pool), old = values.get(key);
+    if (entry.marketTokens?.length) for (const [otherKey, other] of values) if (otherKey !== key && other.marketTokens?.length)
+      other.marketTokens = other.marketTokens.filter((token) => !entry.marketTokens!.some((t) => t.toLowerCase() === token.toLowerCase()));
+    values.set(key, { ...old, ...entry, marketTokens: entry.marketTokens ?? old?.marketTokens, at: Date.now(),
+      marketAt: entry.marketTokens !== undefined ? Date.now() : old?.marketAt,
+      liquidityAt: 'liquidityUsd' in entry ? Date.now() : old?.liquidityAt });
+  }
+  for (const [key, value] of values) if (Date.now() - value.at > TTL)values.delete(key);
+  while (values.size > 2048)values.delete(values.keys().next().value!);
+  while (metadata.size > 8)metadata.delete(metadata.keys().next().value!);
+  for (const callback of listeners.get(scope) ?? [])callback();
+}
 export const pricePoolScope = (deployment: AggregatorDeployment):string => `${deployment.chainId}:${deployment.revision}`;
 const discoveries = new Map<string, Set<{ tokens: Set<string>; done: Promise<void> }>>();
 const listeners = new Map<string, Set<() => void>>();
+export function subscribePricePools(scope:string, listener:() => void):() => void {
+  const callbacks = listeners.get(scope) ?? new Set();callbacks.add(listener);listeners.set(scope, callbacks);
+  return () => { callbacks.delete(listener);if (!callbacks.size)listeners.delete(scope); };
+}
 
 /** Register before market preparation so simultaneous price reads can reuse the main discovery. */
 export function beginPricePoolDiscovery(scope:string, tokens:readonly string[]):() => void {
@@ -86,6 +108,7 @@ function poolPath(revision:string, token:Address, anchors:readonly Address[], wr
   const canonical = (a:string) => a.toLowerCase() === ZERO_ADDRESS ? wrapped.toLowerCase() : a.toLowerCase();
   const targets = new Set(anchors.map(canonical));const start = canonical(token);if (targets.has(start)) return [];
   const pairs = new Map<string, Observed>();
+  const evidence = (v:Observed) => { const m = metadata.get(revision)?.get(candidatePoolKey(v.pool));return m && Date.now() >= m.at && Date.now() - m.at < TTL ? m : undefined; };
   const reserve = (value:Observed, currency:string):bigint | undefined => {
     const s = value.snapshot;if (!s || s.state !== 1) return undefined;
     const zero = canonical(value.pool.key.currency0) === currency;
@@ -93,24 +116,35 @@ function poolPath(revision:string, token:Address, anchors:readonly Address[], wr
     if (s.sqrtPriceX96 <= 0n || s.depth <= 0n) return undefined;
     return zero ? s.depth * (1n << 96n) / s.sqrtPriceX96 : s.depth * s.sqrtPriceX96 / (1n << 96n);
   };
+  const compare = (a:Observed, b:Observed, currency:string):number => {
+    const x = evidence(a), y = evidence(b);
+    const market = (m:ReturnType<typeof evidence>) => m?.marketAt !== undefined && Date.now() - m.marketAt < TTL
+      && m.marketTokens?.some((t) => canonical(t) === currency);
+    const marketA = !!market(x), marketB = !!market(y);
+    if (marketA !== marketB) return marketA ? -1 : 1;
+    const usd = (m:ReturnType<typeof evidence>) => m?.liquidityAt !== undefined && Date.now() - m.liquidityAt < TTL
+      && m.liquidityUsd !== undefined && Number.isFinite(m.liquidityUsd) && m.liquidityUsd >= 0 ? m.liquidityUsd : undefined;
+    const usdA = usd(x), usdB = usd(y);
+    if (usdA !== undefined || usdB !== undefined) {
+      if ((usdA ?? -1) !== (usdB ?? -1)) return (usdA ?? -1) > (usdB ?? -1) ? -1 : 1;
+    }
+    const sizeA = reserve(a, currency), sizeB = reserve(b, currency);
+    if (sizeA !== undefined || sizeB !== undefined) {
+      if ((sizeA ?? -1n) !== (sizeB ?? -1n)) return (sizeA ?? -1n) > (sizeB ?? -1n) ? -1 : 1;
+    } else if ((a.depth ?? -1n) !== (b.depth ?? -1n)) return (a.depth ?? -1n) > (b.depth ?? -1n) ? -1 : 1;
+    return candidatePoolKey(a.pool).localeCompare(candidatePoolKey(b.pool));
+  };
   for (const value of observations.get(revision)?.values() ?? []) {
     if (Date.now() - value.at > TTL || value.depth === 0n || value.snapshot && value.snapshot.state !== 1) continue;
     const k = [canonical(value.pool.key.currency0), canonical(value.pool.key.currency1)].sort().join(':');
     const currencies = k.split(':'), old = pairs.get(k), currency = currencies.includes(start) ? start : currencies[0];
-    const size = reserve(value, currency), oldSize = old && reserve(old, currency);
-    // Legacy depth is a fallback only inside one pair. Identity-only cache hints rank last.
-    const bigger = size !== undefined || oldSize !== undefined ? (size ?? -1n) > (oldSize ?? -1n)
-      : (value.depth ?? -1n) > (old?.depth ?? -1n);
-    if (!old || bigger)pairs.set(k, value);
+    if (!old || compare(value, old, currency) < 0)pairs.set(k, value);
   }
   const adjacency = new Map<string, Observed[]>();
   for (const value of pairs.values()) for (const currency of new Set([canonical(value.pool.key.currency0), canonical(value.pool.key.currency1)])) {
     const items = adjacency.get(currency) ?? [];items.push(value);adjacency.set(currency, items);
   }
-  for (const [currency, items] of adjacency) items.sort((a, b) => {
-    const x = reserve(a, currency) ?? -1n, y = reserve(b, currency) ?? -1n;
-    return x !== y ? x > y ? -1 : 1 : candidatePoolKey(a.pool).localeCompare(candidatePoolKey(b.pool));
-  });
+  for (const [currency, items] of adjacency) items.sort((a, b) => compare(a, b, currency));
   const outgoing = (here:string) => adjacency.get(here) ?? [];
   // Try each first pool in target-token depth order. A tiny direct pool must not win
   // merely because it appeared first or has fewer hops to a configured price base.

@@ -15,6 +15,17 @@ const risk: TokenRiskSummary = { severity: 'low', flags: [], trusted: false, ite
 }] };
 
 describe('standard market tax mapping', () => {
+  it('only subtracts pool fees for the mode-confirmed route, including the exact-output input-fee basis', () => {
+    const policy:TradeTaxPolicy = { id: 'scoped', showPathTax: true, probeTransferTax: true, tokens: {
+      [main.address]: { source: 'official', routeScope: 'market:1', buyTaxBps: 1100, sellTaxBps: 1100, buyExactOutBasisBps: 990, sellExactOutBasisBps: 990 },
+    } };
+    const args = { policy, tokenIn: raised, tokenOut: main, tokenInRisk: risk, tokenOutRisk: risk };
+    expect(resolveMarketTaxes(args).valuationTaxBps).toBeUndefined();
+    expect(resolveMarketTaxes({ ...args, routeScopes: { [main.address]: 'market:other' } }).valuationTaxBps).toBeUndefined();
+    expect(resolveMarketTaxes({ ...args, routeScopes: { [main.address]: 'market:1' } }).valuationTaxBps).toBe(1100);
+    expect(resolveMarketTaxes({ ...args, routeScopes: { [main.address]: 'market:1' }, exactOutput: true }).valuationTaxBps).toBe(990);
+    expect(resolveMarketTaxes({ ...args, routeScopes: { [main.address]: 'market:1' } }).tokenOut?.transferTaxBps).toBeUndefined();
+  });
   it.each(['fourmeme', 'flap', 'openfour', 'cheese'] as const)('preserves %s buy/sell rates, independent settlement tax and auto slippage', (kind) => {
     for (const sell of [false, true]) {
       const context = { tokenIn: sell ? main : raised, tokenOut: sell ? raised : main,

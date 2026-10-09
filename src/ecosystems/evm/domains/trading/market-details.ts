@@ -20,6 +20,10 @@ export interface TokenTaxPolicy {
   /** 官方报价已经扣除的部分不能再次作为额外损耗。 */
   buyBasisBps?: number;
   sellBasisBps?: number;
+  /** Pool fees apply only when the mode confirms this scope in the current route. */
+  routeScope?: string;
+  buyExactOutBasisBps?: number;
+  sellExactOutBasisBps?: number;
 }
 
 export interface TradeTaxPolicy {

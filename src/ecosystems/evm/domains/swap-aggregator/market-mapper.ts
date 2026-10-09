@@ -75,7 +75,8 @@ export function mapMarketDetails(info:readonly MarketInfo[], tokens:readonly Tok
     const bps = (field:bigint, value:bigint) => has(field) && value <= 10000n ? Number(value) : undefined;
     const buy = bps(MarketField.buyTax, v.buyTaxBps), sell = bps(MarketField.sellTax, v.sellTaxBps);
     if (buy !== undefined || sell !== undefined || has(MarketField.transferTax))policies[c.token.toLowerCase()] = { source: 'official', buyTaxBps: buy, sellTaxBps: sell,
-      transferTaxBps: bps(MarketField.transferTax, v.transferTaxBps), buyBasisBps: c.executionProtocol === 4 ? buy : undefined, sellBasisBps: c.executionProtocol === 4 ? sell : undefined };
+      transferTaxBps: bps(MarketField.transferTax, v.transferTaxBps), buyBasisBps: c.executionProtocol === 4 ? buy : undefined, sellBasisBps: c.executionProtocol === 4 ? sell : undefined,
+      ...(v.feeScope ? { routeScope: v.feeScope, buyExactOutBasisBps: v.feeExactOutBasisBps, sellExactOutBasisBps: v.feeExactOutBasisBps } : {}) };
     // Readers may retain historical progress after graduation. Only Raising supplies
     // the fundraising card; official taxes remain independent of that lifecycle.
     if (c.launchStage !== 1) return [];

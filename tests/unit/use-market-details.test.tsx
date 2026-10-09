@@ -87,6 +87,28 @@ describe('common market details lifecycle', () => {
     expect(view.container.textContent).not.toContain('market-v1');
   });
 
+  it('retains scoped fees during a refresh gap but removes them when a new route uses a different pool', () => {
+    const policy = { id: 'scoped', showPathTax: true, probeTransferTax: true, tokens: {
+      [b.address]: { source: 'official' as const, buyTaxBps: 1100, routeScope: 'manager:pool', buyExactOutBasisBps: 990 },
+    } };
+    function Taxes(props: { resolved?: boolean; scope?: string; exactOutput?: boolean }) {
+      const value = useMarketTaxes({ chainId: 4663, tokenIn: a, tokenOut: b, policy, policyResolved: true,
+        routeScopes: props.resolved ? props.scope ? { [b.address]: props.scope } : {} : undefined, exactOutput: props.exactOutput });
+      return <output>{value.valuationTaxBps ?? 'unknown'}</output>;
+    }
+    const view = render(<Taxes resolved scope="manager:pool" />);
+    expect(view.container.textContent).toBe('1100');
+    view.rerender(<Taxes />);
+    expect(view.container.textContent).toBe('1100');
+    view.rerender(<Taxes exactOutput />);
+    expect(view.container.textContent).toBe('990');
+    view.rerender(<Taxes resolved scope="manager:other" />);
+    expect(view.container.textContent).toBe('unknown');
+    view.rerender(<Taxes resolved scope="manager:pool" />);
+    view.rerender(<Taxes resolved />);
+    expect(view.container.textContent).toBe('unknown');
+  });
+
   it('keeps a valid snapshot on failure, but clears fields after a successful empty result', async () => {
     const view = render(<Host binding={binding()} />);
     await waitFor(() => expect(view.container.textContent).toContain('0.01'));

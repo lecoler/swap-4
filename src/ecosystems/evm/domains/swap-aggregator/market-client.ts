@@ -9,6 +9,8 @@ import type { AggregatorRpc } from './client';
 import type { Classification, MarketConfig, MarketInfo, MarketSelection, PricePool, TokenPriceResult } from './market-types';
 import { hasMarketField, MarketField } from './market-types';
 import { getMarketConfig } from './market-config';
+import { readMulticall } from '../rpc/read-multicall';
+import { applyMarketFees, marketFeeRead } from './market-fees';
 
 const TTL = 15_000;
 const REF = parseAbiParameters('(uint256 chainId,address token,(address reader,uint16 version,address registry,bytes config) source,bytes32 sourceRevision,bytes32 marketId,uint8 stage,uint8 protocol,address market)');
@@ -21,7 +23,7 @@ export class MarketClient {
   readonly revision: string;
   readonly sourcesRevision: `0x${string}`;
   constructor(readonly config: MarketConfig, private readonly rpc: AggregatorRpc = createPublicReadClient(config.deployment.chainId)) {
-    this.revision = stableHash([config.deployment, config.sources]);
+    this.revision = stableHash([config.deployment, config.sources, 'pool-fees-v1']);
     this.sourcesRevision = keccak256(encodeAbiParameters(parseAbiParameters('(address reader,uint16 version,address registry,bytes config)[]'), [config.sources]));
   }
   private async call<T>(to:Address, abi:Abi, fn:string, args:readonly unknown[]):Promise<T> {
@@ -63,7 +65,19 @@ export class MarketClient {
     const cached = account === ZERO_ADDRESS ? matches.map((c) => this.details.get(refKey(c.marketRef))) : [];
     if (cached.length === matches.length && cached.every((c) => c && Date.now() >= c.at && Date.now() - c.at < TTL)) return cached.map((c) => c!.value);
     const active = this.pendingDetails.get(key);if (active) return active;
-    const task = this.call<readonly MarketInfo[]>(this.config.deployment.contracts.MarketLens, MARKET_LENS_ABI, 'refreshMarkets', [matches.map((c) => c.marketRef), account])
+    const args = [matches.map(c => c.marketRef), account] as const;
+    const fees = matches.map(marketFeeRead);
+    const read = async ():Promise<readonly MarketInfo[]> => {
+      if (!fees.some(Boolean))return this.call(this.config.deployment.contracts.MarketLens, MARKET_LENS_ABI, 'refreshMarkets', args);
+      const result = await readMulticall({ chainId: this.config.deployment.chainId,
+        client: { call: input => this.rpc.call({ ...input, gas: 12_000_000n, batch: false }) },
+        calls: [{ target: this.config.deployment.contracts.MarketLens, allowFailure: false,
+          callData: encodeFunctionData({ abi: MARKET_LENS_ABI, functionName: 'refreshMarkets', args }) }, ...fees.flatMap(f => f ? [f] : [])] });
+      const info = decodeFunctionResult({ abi: MARKET_LENS_ABI, functionName: 'refreshMarkets', data: result[0].returnData });
+      let cursor = 1;
+      return info.map((v, i) => fees[i] ? applyMarketFees(v, matches[i], result[cursor++]) : v);
+    };
+    const task = read()
       .then((info) => {
         if (info.length !== matches.length || info.some((v, i) => v.classification.token.toLowerCase() !== matches[i].token.toLowerCase())) throw new Error('MARKET_INVALID_DETAILS');
         info.forEach((v) => this.cache.set(v.classification.token.toLowerCase(), { at: Date.now(), value: v.classification }));

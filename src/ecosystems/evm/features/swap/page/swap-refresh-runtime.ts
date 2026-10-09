@@ -20,6 +20,9 @@ export { canRefreshSwapQuote, shouldShowSwapQuoteRefreshLoading } from './swap-r
 export type { SwapRefreshEffectInput, SwapRefreshRuntimeControl } from './swap-refresh-types';
 
 const loadFailureRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('../modes/failure'));
+export async function subscribeSwapPriceChanges(input:SwapRefreshEffectInput, listener:() => void):Promise<() => void> {
+  return (await import('./swap-price-refresh-runtime')).subscribeSwapPriceChanges(input, listener);
+}
 
 export async function runSwapPriceRefreshRuntime(input: SwapRefreshEffectInput, control: Pick<SwapRefreshRuntimeControl, 'isStopped'>) {
   const runtime = await import('./swap-price-refresh-runtime');

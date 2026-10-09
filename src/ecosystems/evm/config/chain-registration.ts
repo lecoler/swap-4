@@ -177,7 +177,10 @@ export interface EvmLiquidityProfile<TChainId extends number = number> {
 }
 
 export interface EvmChainFeatureLoaders {
-  readonly tokenPrices?: EvmChainFeatureLoader<{ getTokenPrices(chainId: number, tokens: readonly Token[]): Promise<Record<string, number>> }>;
+  readonly tokenPrices?: EvmChainFeatureLoader<{
+    getTokenPrices(chainId: number, tokens: readonly Token[]): Promise<Record<string, number>>;
+    subscribePriceChanges?(chainId: number, tokens: readonly Token[], listener: () => void): () => void;
+  }>;
   readonly selection?: EvmChainFeatureLoader;
   readonly tokens: EvmChainFeatureLoader<EvmTokenProfile>;
   readonly gas: EvmChainFeatureLoader<EvmGasProfile>;

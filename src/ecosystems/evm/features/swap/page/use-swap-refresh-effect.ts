@@ -196,8 +196,15 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
         return `${current.chainId}:${current.tokenPriceKey}:${current.allowanceReadinessKey}:${current.approvalMode}`;
       },
     });
+    let unsubscribe:(() => void) | undefined;
+    if (input.tokenPriceKey) void loadSwapRefreshRuntime().then(async (runtime) => {
+      if (stopped) return;
+      const release = await runtime.subscribeSwapPriceChanges(input, () => { if (!stopped) handle.runNow(); });
+      if (stopped) release();else unsubscribe = release;
+    }).catch(() => undefined);
     return () => {
       stopped = true;
+      unsubscribe?.();
       handle.unregister();
     };
   }, [

@@ -1,7 +1,9 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import * as marketClients from '../../src/ecosystems/evm/domains/swap-aggregator/market-client';
 import { AGGREGATOR_SELECTION_CAPABILITY, prepareMarketSelection, selectedMarkets } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/selection';
-import { encodeFunctionResult, decodeAbiParameters, parseAbiParameters, keccak256, toHex, type Address } from 'viem';
+import { encodeFunctionResult, decodeFunctionResult, decodeFunctionData, decodeAbiParameters, parseAbiParameters, keccak256, toHex, type Address } from 'viem';
+import { MULTICALL3_READ_ABI } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
+import { PONS_HOOK_FEES_ABI, marketFeeScope } from '../../src/ecosystems/evm/domains/swap-aggregator/market-fees';
 import { MarketClient, marketSelection } from '../../src/ecosystems/evm/domains/swap-aggregator/market-client';
 import { POOL_CLASSIFIER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolClassifier';
 import { MARKET_LENS_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/MarketLens';
@@ -22,6 +24,35 @@ const classification = (token:Address, extra:Partial<Classification> = {}):Class
 const curve = (token = a(30)):Classification => classification(token, { readStatus: 1, validFields: 7n, launchStage: 1, executionProtocol: 4, quoteToken: a(31), canBuy: true, canSell: true, platformId: keccak256(toHex('flap-tax')) });
 const info = (c:Classification):MarketInfo => ({ classification: c, raisedAmount: 0n, targetRaisedAmount: 0n, availableAmount: 0n, availableToken: c.token, progressBps: 0, progressBasis: hash, buyTaxBps: 0n, sellTaxBps: 0n, transferTaxBps: 0n, protocolFeeBps: 0n, creatorFeeBps: 0n, accountQuota: 0n, capabilityRevision: hash, quotePrice: { mantissa: 0n, exponent10: 0 } });
 describe('market lifecycle and uniform helper ABI', () => {
+  it.each(['valid', 'failed', 'malformed', 'other-token', 'other-pool'] as const)('reads pool-scoped graduated fees in the same details RPC: %s', async (outcome) => {
+    const c = classification(a(30), { readStatus: 1, validFields: 3463n, launchStage: 3, executionProtocol: 3,
+      platformId: keccak256(toHex('pons-v2')), quoteToken: a(0),
+      pool: { ...curve().pool, protocol: 3, manager: a(60), key: { currency0: a(0), currency1: a(30), fee: 0, tickSpacing: 200, hooks: a(61) } } });
+    const other = curve(a(32));
+    const refreshed = outcome === 'other-pool' ? { ...c, pool: { ...c.pool, key: { ...c.pool.key, hooks: a(62) } } } : c;
+    const hook = encodeFunctionResult({ abi: PONS_HOOK_FEES_ABI, functionName: 'launches', result:
+      [true, false, outcome === 'other-token' ? a(99) : a(30), a(0), a(1), a(2), a(3), 1000, 0, 0, 100, 0, false] });
+    const lensData = encodeFunctionResult({ abi: MARKET_LENS_ABI, functionName: 'refreshMarkets', result: [info(other), info(refreshed)] });
+    const expected = decodeFunctionResult({ abi: MARKET_LENS_ABI, functionName: 'refreshMarkets', data: lensData });
+    const call = vi.fn().mockResolvedValue({ data: encodeFunctionResult({ abi: MULTICALL3_READ_ABI, functionName: 'aggregate3', result: [
+      { success: true, returnData: lensData },
+      { success: outcome !== 'failed', returnData: outcome === 'malformed' ? '0x1234' : hook },
+    ] }) });
+    const client = new MarketClient(config, { call, request: vi.fn() } as never);
+    const result = await client.inspect([other, c]);
+    expect(call).toHaveBeenCalledOnce();
+    const calls = decodeFunctionData({ abi: MULTICALL3_READ_ABI, data: call.mock.calls[0][0].data }).args[0];
+    expect(calls).toHaveLength(2);
+    expect(calls[1].target.toLowerCase()).toBe(c.pool.key.hooks);
+    expect(result[0]).toEqual(expected[0]);
+    if (outcome === 'valid') {
+      expect(result[1]).toMatchObject({ buyTaxBps: 1100n, sellTaxBps: 1100n, protocolFeeBps: 100n, creatorFeeBps: 1000n,
+        feeScope: marketFeeScope(c), feeExactOutBasisBps: 990 });
+      const taxes = mapMarketDetails(result, [{ chainId: 4663, address: c.token, decimals: 18, symbol: 'T' }], 'r', new Map()).taxPolicy!.tokens[c.token];
+      expect(taxes).toMatchObject({ routeScope: marketFeeScope(c), buyTaxBps: 1100, buyExactOutBasisBps: 990 });
+      expect(taxes.transferTaxBps).toBeUndefined();
+    } else expect(result[1]).toEqual(expected[1]);
+  });
   it('supplies verified fundraising currencies for curves and live V4 markets without forcing a live market boundary', () => {
     const live = { ...curve(a(32)), executionProtocol: 3, launchStage: 4, quoteToken: a(33) };
     expect(marketDiscoveryTokens([curve(), live, { ...live, quoteToken: `0x${a(33).slice(2).toUpperCase()}` }])).toEqual([a(31), a(33)]);

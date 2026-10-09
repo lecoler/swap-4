@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
-import { beginPricePoolDiscovery, capturePricePoolHints, pricePath, pricePoolScope, restorePricePoolHints, rememberPricePools, waitForPricePoolDiscovery } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
-import { getTokenPrices } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/market-prices';
+import { beginPricePoolDiscovery, capturePricePoolHints, pricePath, pricePoolScope, restorePricePoolHints, rememberPricePools, rememberPriceSourceMetadata, waitForPricePoolDiscovery } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
+import { getTokenPrices, subscribePriceChanges } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/market-prices';
 import type { AggregatorDeployment, Candidates, Pool, PoolSnapshot } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 
-const mocks = vi.hoisted(() => ({ discover: vi.fn(), classify: vi.fn(), prices: vi.fn() }));
+const mocks = vi.hoisted(() => ({ discover: vi.fn(), classify: vi.fn(), prices: vi.fn(), peek: vi.fn() }));
 const a = (n:number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 vi.mock('../../src/ecosystems/evm/domains/swap-aggregator/client', () => ({
   stableHash: (value:unknown) => JSON.stringify(value),
@@ -15,7 +15,7 @@ vi.mock('../../src/ecosystems/evm/domains/swap-aggregator/config', () => ({
 }));
 vi.mock('../../src/ecosystems/evm/domains/swap-aggregator/market-client', () => ({
   getMarketClient: () => ({ config: { priceBases: [a(1)], priceSources: { wrappedNative: a(1) } },
-    revision: 'market-flight', classify: mocks.classify, prices: mocks.prices }),
+    revision: 'market-flight', classify: mocks.classify, prices: mocks.prices, peek: mocks.peek }),
 }));
 const deployment = { chainId: 4663, revision: 'price-flight' } as AggregatorDeployment;
 const token = (n:number) => ({ chainId: 4663, address: a(n), symbol: 'T', decimals: 18 });
@@ -27,6 +27,67 @@ beforeEach(() => { vi.resetAllMocks(); });
 afterEach(() => { vi.restoreAllMocks();vi.useRealTimers(); });
 
 describe('market price discovery reuse', () => {
+  it('uses the identified raising pool even when its zero active depth excludes it from ordinary price sources', async () => {
+    const official = { protocol: 2, factory: a(10), pool: a(4107), manager: a(0), stateView: a(0), key: pool(107).key };
+    const market = { readStatus: 1, launchStage: 1, executionProtocol: 2, validFields: 3n, quoteToken: a(108), pool: official };
+    mocks.peek.mockReturnValue(market);mocks.classify.mockResolvedValue([market]);mocks.prices.mockResolvedValue([price(107)]);
+    remember(107, 1000n); // A deep but unrelated ordinary pool must not replace the identified market.
+    rememberPricePools(pricePoolScope(deployment), { pools: [pool(107, 4107)], depths: [0n] } as unknown as Candidates);
+    remember(108);
+    await getTokenPrices(4663, [token(107)]);
+    expect(mocks.prices.mock.calls[0][1].get(a(107)).map((p:{ pool: Address }) => p.pool)).toEqual([a(4107), pool(108).pool]);
+    expect(mocks.discover).not.toHaveBeenCalled();
+  });
+  it('notifies the page only when independent pricing sources change, including full metadata arriving after light', () => {
+    remember(101);const changed = vi.fn();
+    const stop = subscribePriceChanges(4663, [token(101)], changed);
+    remember(101, 20n);remember(102);expect(changed).not.toHaveBeenCalled();
+    rememberPricePools(pricePoolScope(deployment), { pools: [pool(101, 3001)], depths: [30n] } as unknown as Candidates);
+    expect(changed).toHaveBeenCalledTimes(1);
+    rememberPriceSourceMetadata(pricePoolScope(deployment), [{ pool: pool(101), marketTokens: [a(101)] }]);
+    expect(changed).toHaveBeenCalledTimes(2);
+    stop();rememberPricePools(pricePoolScope(deployment), { pools: [pool(101)], depths: [0n] } as unknown as Candidates);
+    expect(changed).toHaveBeenCalledTimes(2);
+  });
+  it('prices a curve through its fundraising currency and refreshes when that currency gains a better price source', async () => {
+    const curve = { readStatus: 1, executionProtocol: 4, quoteToken: a(104) };
+    mocks.peek.mockImplementation((t:Address) => t === a(103) ? curve : undefined);
+    mocks.classify.mockResolvedValue([curve]);mocks.prices.mockResolvedValue([price(103)]);
+    remember(103);remember(104); // An unrelated ordinary pool for the curve token must not enter its price path.
+    await getTokenPrices(4663, [token(103)]);
+    expect(mocks.prices.mock.calls[0][1].get(a(103))[0].pool).toBe(pool(104).pool);
+    const changed = vi.fn(), stop = subscribePriceChanges(4663, [token(103)], changed);
+    rememberPricePools(pricePoolScope(deployment), { pools: [pool(104, 3104)], depths: [100n] } as unknown as Candidates);
+    expect(changed).toHaveBeenCalledOnce();
+    await getTokenPrices(4663, [token(103)]);
+    expect(mocks.prices).toHaveBeenCalledTimes(2);
+    expect(mocks.prices.mock.calls[1][1].get(a(103))[0].pool).toBe(a(3104));
+    expect(mocks.discover).not.toHaveBeenCalled();stop();
+  });
+  it('reuses pending main discovery for the fundraising path instead of probing the internal token', async () => {
+    const curve = { readStatus: 1, executionProtocol: 4, quoteToken: a(106) };
+    mocks.peek.mockReturnValue(curve);mocks.classify.mockResolvedValue([curve]);mocks.prices.mockResolvedValue([price(105)]);
+    const release = beginPricePoolDiscovery(pricePoolScope(deployment), [a(105)]);
+    try {
+      const job = getTokenPrices(4663, [token(105)]);
+      await vi.waitFor(() => expect(mocks.classify).toHaveBeenCalledOnce());
+      expect(mocks.prices).not.toHaveBeenCalled();remember(106);
+      expect(await job).toEqual({ [a(105)]: 2 });
+      expect(mocks.prices.mock.calls[0][1].get(a(105))[0].pool).toBe(pool(106).pool);
+      expect(mocks.discover).not.toHaveBeenCalled();
+    } finally { release(); }
+  });
+  it('reprices only the changed price source, including a previously successful price, without discovery', async () => {
+    mocks.classify.mockImplementation((tokens:Address[]) => Promise.resolve(tokens.map(() => ({ readStatus: 0 }))));
+    mocks.prices.mockResolvedValueOnce([price(1), price(91)]).mockResolvedValueOnce([{ ...price(91), usdPrice: { mantissa: 3n, exponent10: 0 } }]);
+    remember(91);
+    expect(await getTokenPrices(4663, [token(1), token(91)])).toEqual({ [a(1)]: 2, [a(91)]: 2 });
+    rememberPricePools(pricePoolScope(deployment), { pools: [pool(91, 999)], depths: [100n] } as unknown as Candidates);
+    expect(await getTokenPrices(4663, [token(1), token(91)])).toEqual({ [a(1)]: 2, [a(91)]: 3 });
+    expect(mocks.prices.mock.calls[1][0]).toEqual([a(91)]);
+    await getTokenPrices(4663, [token(1), token(91)]);
+    expect(mocks.prices).toHaveBeenCalledTimes(2);expect(mocks.discover).not.toHaveBeenCalled();
+  });
   it('does not let duplicate cleanup remove a newer discovery', async () => {
     const releaseOld = beginPricePoolDiscovery('generation', [a(9)]);releaseOld();
     const releaseNew = beginPricePoolDiscovery('generation', [a(9)]);releaseOld();
@@ -146,6 +207,33 @@ describe('cached independent price sources', () => {
     reserve0: 0n, reserve1: 0n, tick: 0, lpFee: 0, protocolFee: 0 });
   const observe = (scope:string, pools:Pool[], snapshots:PoolSnapshot[]) => rememberPricePools(scope,
     { pools, snapshots, depths: snapshots.map((s) => s.depth) } as unknown as Candidates);
+
+  it('does not let extreme virtual liquidity displace a verified market, and uses observed USD liquidity without new reads', () => {
+    const scope = 'market-evidence', target = a(94), official = { ...pool(94, 501), protocol: 2 };
+    const thin = { ...pool(94, 502), protocol: 1 }, deep = pool(94, 503);
+    rememberPriceSourceMetadata(scope, [{ pool: official, marketTokens: [target] }, { pool: thin, liquidityUsd: 100 }, { pool: deep, liquidityUsd: 10000 }]);
+    expect(pricePath(scope, target, [a(1)], a(1))).toBeUndefined(); // Metadata alone is never a usable chain pool.
+    observe(scope, [thin, deep], [snapshot(10n ** 30n), { ...snapshot(100n), reserve1: 100n }]);
+    expect(pricePath(scope, target, [a(1)], a(1))?.[0].pool).toBe(deep.pool);
+    observe(scope, [official], [snapshot(10n)]);
+    expect(pricePath(scope, target, [a(1)], a(1))?.[0].pool).toBe(official.pool);
+    observe(scope, [official], [snapshot(0n)]);
+    expect(pricePath(scope, target, [a(1)], a(1))?.[0].pool).toBe(deep.pool);
+  });
+
+  it('replaces a former classified market and does not extend classification evidence with liquidity updates', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1_900_000_000_000), scope = 'market-replacement';
+    const target = a(95), old = pool(95, 501), next = pool(95, 502), deep = pool(95, 503);
+    const read = () => observe(scope, [old, next, deep], [old, next, deep].map(() => ({ ...snapshot(10n), reserve1: 10n })));
+    read();
+    rememberPriceSourceMetadata(scope, [{ pool: old, marketTokens: [target] }, { pool: deep, liquidityUsd: 1000 }]);
+    expect(pricePath(scope, target, [a(1)], a(1))?.[0].pool).toBe(old.pool);
+    rememberPriceSourceMetadata(scope, [{ pool: next, marketTokens: [target] }]);
+    expect(pricePath(scope, target, [a(1)], a(1))?.[0].pool).toBe(next.pool);
+    clock.mockReturnValue(1_900_000_061_000);read();
+    rememberPriceSourceMetadata(scope, [{ pool: next, liquidityUsd: 1 }, { pool: deep, liquidityUsd: 1000 }]);
+    expect(pricePath(scope, target, [a(1)], a(1))?.[0].pool).toBe(deep.pool);
+  });
 
   it.each([false, true])('selects the deep MOONCOIN/SPCX pool instead of the first ETH/USDG pool (reversed order=%s)', (reversed) => {
     // Real snapshots from block 0x492021c: ETH-side quote was $0.0009476,

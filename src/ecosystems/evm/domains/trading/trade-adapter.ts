@@ -37,6 +37,8 @@ export interface TradePresentation {
   market: 'ordinary' | 'internal' | 'wrap';
   revision: string;
   taxPolicy?: TradeTaxPolicy;
+  /** Opaque per-token fee scopes supplied by the mode; public UI does not decode pools. */
+  taxScopes?: Readonly<Record<string, string>>;
   approvalSpender?: `0x${string}`;
   /** 仅未补偿 Exact Input 使用，补偿 Exact Output 不提供此字段。 */
   slippageOutputBasis?: string;

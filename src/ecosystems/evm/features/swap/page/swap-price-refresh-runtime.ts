@@ -12,6 +12,9 @@ import {
 import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet-client';
 import type { SwapRefreshEffectInput, SwapRefreshRuntimeControl } from './swap-refresh-types';
 const handlerPriceClient = new HandlerTokenPriceClient();
+export function subscribeSwapPriceChanges(input:SwapRefreshEffectInput, listener:() => void):() => void {
+  return handlerPriceClient.subscribePriceChanges(input.chainId, input.activePriceTokens, listener);
+}
 const allowancePeriodicCheckedAt = new Map<string, number>();
 export async function runSwapAllowancePeriodicRefresh(input: SwapRefreshEffectInput, control: Pick<SwapRefreshRuntimeControl, 'isStopped'>): Promise<void> {
   const context = input.allowanceContext;
