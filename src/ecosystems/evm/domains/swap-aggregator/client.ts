@@ -126,22 +126,37 @@ export class AggregatorClient {
     });
   }
   private async readSnapshotPages(jobs: readonly DepthReadJob[], current: () => boolean = () => true): Promise<DepthBatch[]> {
-    const input = jobs.map((job) => ({ ...job, ids: job.ids.map((id) => `0x${id.slice(2).padStart(64, '0')}` as Hex) }));
+    // Keep individual self-call payloads well below the outer budget. A giant
+    // protocol group can consume the reader's encoding reserve before its
+    // conservative per-item budget is forwarded, stopping before any V3 read.
+    // These are calldata groups within ONE RPC, not network batches. The
+    // contract's remaining-gas cursor still controls actual continuation.
+    const owners: number[] = [];
+    const input = jobs.flatMap((job, owner) => {
+      const perItem = [60_000n, 105_000n, 15_000n][job.protocol];
+      const capacity = Math.max(1, Number(COMPACT_DEPTH_POLICY.gas / (4n * perItem)));
+      const groups: DepthReadJob[] = [];
+      for (let offset = 0; offset < job.ids.length; offset += capacity) {
+        owners.push(owner);
+        groups.push({ ...job, ids: job.ids.slice(offset, offset + capacity).map((id) => `0x${id.slice(2).padStart(64, '0')}` as Hex) });
+      }
+      return groups;
+    });
     const values: SnapshotWords[][] = jobs.map(() => []);
     let job = 0, index = 0;
-    const normalize = () => { while (job < jobs.length && index === jobs[job].ids.length) { ++job;index = 0; } };
+    const normalize = () => { while (job < input.length && index === input[job].ids.length) { ++job;index = 0; } };
     normalize();
-    while (job < jobs.length) {
+    while (job < input.length) {
       if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
       const page = await this.call<{ values: SnapshotWords[]; nextJob: bigint; nextIndex: bigint; done: boolean }>(
         this.deployment.contracts.CandidatePools, POOL_SNAPSHOT_PAGE_ABI, 'readSnapshotPage', [input, BigInt(job), BigInt(index)], undefined, 0n, COMPACT_DEPTH_POLICY.gas);
       if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
       if (!page.values.length && !page.done) throw new Error('AGGREGATOR_DEPTH_BUDGET_EXHAUSTED');
       for (const value of page.values) {
-        if (job >= jobs.length || value.state < 0 || value.state > 3) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
-        values[job].push(value);index++;normalize();
+        if (job >= input.length || value.state < 0 || value.state > 3) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
+        values[owners[job]].push(value);index++;normalize();
       }
-      if (page.nextJob !== BigInt(job) || page.nextIndex !== BigInt(index) || page.done !== (job === jobs.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
+      if (page.nextJob !== BigInt(job) || page.nextIndex !== BigInt(index) || page.done !== (job === input.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
     }
     return values.map((rows, i) => this.snapshotBatch(rows, jobs[i].protocol));
   }
