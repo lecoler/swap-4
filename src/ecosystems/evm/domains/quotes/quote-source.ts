@@ -3,6 +3,7 @@ import type { FeeMode, PreviewQuote, PreviewRequest, Token } from '../trading/ty
 import type { InternalQuoteIntent } from './internal/internal-pool-types';
 import type { BscInternalAggregatorIntent } from './internal/aggregator/bsc-internal-aggregator-types';
 import type { TradeExecutionAdapter, TradePresentation } from '../trading/trade-adapter';
+import type { QuoteRate } from './quote-estimate';
 
 export type QuoteSourceId =
   | 'native-wrap'
@@ -94,6 +95,11 @@ export interface QuoteSource {
   name: string;
   priority: number;
   execution?: TradeExecutionAdapter;
+  /** Optional selection preparation. Rates are display-only, never executable quotes. */
+  selection?: {
+    readRate(context: QuoteRequestContext): Promise<QuoteRate | undefined>;
+    warmup(context: QuoteRequestContext, options: { signal: AbortSignal; onRate: (rate: QuoteRate) => void }): Promise<void>;
+  };
   supports(context: QuoteRequestContext): boolean | Promise<boolean>;
   quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult>;
 }

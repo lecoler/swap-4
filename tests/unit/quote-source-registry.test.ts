@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuoteRequestContext, QuoteSource } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { createDefaultQuoteSourceRegistry } from '../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry';
 import { createQuoteSourceRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-source-registry';
+import { createLazyQuoteSource } from '../../src/ecosystems/evm/domains/quotes/lazy-quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 
 const detectHandlerPoolTypesMock = vi.hoisted(() => vi.fn());
@@ -93,5 +94,22 @@ describe('quote source registry', () => {
     const registry = createDefaultQuoteSourceRegistry();
 
     await expect(registry.select(context({ outputToken: wbnb }))).resolves.toMatchObject({ id: 'native-wrap' });
+  });
+
+  it('shares one lazy source between selection preparation and real amount quotes', async () => {
+    const source = mockSource('external:test', 1, true);
+    const readRate = vi.fn(), warmup = vi.fn();
+    source.selection = { readRate, warmup };
+    const load = vi.fn(async () => source);
+    const lazy = createLazyQuoteSource({ id: source.id, name: source.name, priority: 1, selection: true,
+      supports: () => true, load });
+    const input = context(), selection = { signal: new AbortController().signal, onRate: vi.fn() };
+    expect(load).not.toHaveBeenCalled();
+    await Promise.all([lazy.selection!.readRate(input), lazy.selection!.warmup(input, selection)]);
+    await lazy.quote(input, { requestKey: 'real-amount' });
+    expect(load).toHaveBeenCalledTimes(1);
+    expect(readRate).toHaveBeenCalledWith(input);
+    expect(warmup).toHaveBeenCalledWith(input, selection);
+    expect(source.quote).toHaveBeenCalledWith(input, { requestKey: 'real-amount' });
   });
 });

@@ -13,6 +13,11 @@ export interface PoolSourceRequest {
   chainId: number; tokenIn: Address; tokenOut: Address;
   marketContext?: MarketDiscoveryContext;
 }
+export type PoolSourceSubscription = PoolSourceRequest & {
+  type: Stage;
+  /** Rearm light after a failed quote; wait for changed, usable metadata. */
+  afterVersion?: string;
+};
 export interface SourceProfile {
   chainId: number; revision: string; common: Address[]; hot: Address[]; wrappedNative: Address;
   directory?: PoolDirectoryConfig;
@@ -40,9 +45,9 @@ export interface PoolSourceEvent {
   directoryPairs?: string[];
 }
 export interface PoolSourceService {
-  subscribe(request: PoolSourceRequest & { type: Stage }, listener: (event: PoolSourceEvent) => void): () => void;
+  subscribe(request: PoolSourceSubscription, listener: (event: PoolSourceEvent) => void): () => void;
 }
-export type WorkerInput = { kind: 'subscribe'; id: number; request: PoolSourceRequest & { type: Stage }; profile: SourceProfile }
+export type WorkerInput = { kind: 'subscribe'; id: number; request: PoolSourceSubscription; profile: SourceProfile }
   | { kind: 'cancel'; id: number }
   | { kind: 'goplus-result'; id: number; result?: GoPlusData; error?: string };
 export type WorkerOutput = { kind: 'ready' } | { kind: 'result'; id: number; event: PoolSourceEvent }

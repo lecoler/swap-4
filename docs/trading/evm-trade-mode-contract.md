@@ -12,11 +12,13 @@
 - 独立授权完成后复读额度、刷新报价，等待下一次交易点击；授权不足时不等待需要足额 allowance 的账户模拟。批量授权交易继续按钱包与模式能力执行。
 - 模式只接收 `modes/preparation.ts` 的依赖等待能力、`modes/execution.ts` 的交易事实与公共执行回调；不得引用 page 私有输入类型、setter 或其他模式实现。协议提交和证据解析分别在模式自己的 `submit.ts`、`protection.ts` 中维护。
 - 选币任务能力与 Native MAX 来源映射由 `modes/standard-mode-policy.ts` 提供；尚无报价时的 spender 预读由 `modes/approval-spender.ts` 解析，实际提交仍使用当前报价的 `approvalSpender`。待确认交易命名空间由 `modes/submission-tracking.ts` 装配，保留旧部署记录的恢复；公共运行器只调度这些标准能力。
+- 模式可声明 `selectionSource` 并由同一注册 `QuoteSource.selection` 提供 `readRate/warmup`：选币识别就绪且尚无金额时预询价，返回标准 `QuoteRate` 供现有本地比例估算。控制器传入取消信号，切换后不回写；模式内部复用候选、路线及在途任务。预询价不生成公共可执行状态，实际金额仍须真实报价；已有金额时不另发种子报价，既有模式保持原流程。
 - 错误解释通过 `describeError` 返回展示文本与有限恢复动作。通用合约错误遍历/解码在 `domains/trading/contract-error.ts`；RouteFi 与 Unified 分别提供自己的 ABI、错误目录和特殊解释。公共钱包错误位于 `domains/wallet/execution-errors.ts`，不能从某个协议错误模块反向引入另一个协议。
 
 ## 公共展示与状态
 
 - `SwapTradeDetailsView` 负责价格、滑点、限制金额、路线及内盘进度等固定布局；`SwapTaxDetailsView` 负责总税率、来源及展开明细，只接收展示数据和动作。
+- 链级 `tokenPrices` Provider 可选提供 `subscribePriceChanges(chainId,tokens,listener)`，只通知定价来源变化。公共 Swap 调度器收到通知后运行现有市价任务，保留并发合并、隐藏页与卸载隔离；公共视图不解析候选或平台协议。
 - 高级路线由报价源生成 `preview.route.advancedDetails`，公共弹层只渲染标准字段和复制动作，不加载链配置或解码协议 raw。RouteFi、Unified 与新聚合来源均在各自报价构造阶段完成映射。
 - UI 千八偏移由 `modes/amount-display.ts` 提供展示策略，页面只格式化返回值；常用币对豁免及各模式 EI/EO 显示口径保持兼容。展示值不回写原始报价、最低到账、最大支付或 calldata。
 - `QuoteDetails` 接收标准发行详情、公共控制器已解析的两端税率及同一会话的 `tradeState`，不读取 BSC Loader、解析平台 tuple 或通过有无详情切换税率规则；wrap 不伪造测税信息。
@@ -38,6 +40,7 @@
 - `MarketDetailsSnapshot` 返回链、来源、修订、币对、更新时间、ready/unavailable、按 token 保存的 `details`，可独立携带 `taxPolicy`。可选 `pairTokens` 提供当前内盘代币及募集币元数据，公共选币列表直接复用“币对”tab；普通/毕业市场返回空数组。`QuoteResult.marketDetails` 可携带相同标准快照，`TradePresentation.taxPolicy` 可直接声明税率策略。失败抛错保留同身份旧快照；成功确认字段已不适用返回空/缺省字段，替换旧值。
 - 详情只有 `tokenAddress/progressRate/availableAmount/availableTokenAddress/raisedAmount/raisedTokenAddress/saleRaisedAmount`。进度固定为 0–1，金额为对应币最小单位字符串；格式化使用当前 token 元信息，不默认 18 位。有效零值保留，未知字段省略；缺元信息隐藏金额。单卡优先输出端，其次输入端，两端原始结果仍保留。
 - 税率策略独立提供 `id/showPathTax/probeTransferTax/tokens`。token 键为小写地址，各端提供 `source=official|third-party`、可选买/卖/转 bps，以及与报价对齐的 `buyBasisBps/sellBasisBps`；缺失不补零。`id` 隔离来源、部署和语义修订，确认来源/有效性改变须更新。价格展示字段不决定税率策略。
+- 池限定费用可提供不透明 `routeScope`，模式通过 `TradePresentation.taxScopes[token]` 声明实际路线范围；匹配时才使用该官方费用，不匹配沿普通风险来源。EO 可提供 `buyExactOutBasisBps/sellExactOutBasisBps` 表达输入加费的等价价值损耗，展示买卖率不变。公共层不解析池/Hook 或平台 ABI；报价刷新空档保留同币对范围，确认新路线或换链换币后替换。
 - `resolveMarketTaxes` 统一选择方向来源和合成基准；页面自动滑点、估值及详情消费同一结果。未声明税率策略沿普通模式现有规则；官方方向缺失不借主币第三方报告补全。买卖展示费率与额外损耗基准分开，转账税只使用独立转账字段或模式探针。没有进度也能提供税率，有发行详情也能保留普通 V3/V4 的测税能力。
 - 缓存按链、来源/部署修订和无向币对隔离，不含账户、金额；换向按 token 重新投影。账户重新初始化期间可保留同身份公开详情，不能复用账户额度或执行身份。公共调度沿 `internalDetails` 刷新周期，去重在途读取，取消并隔离迟到响应；不新增逐腿轮询。金额重报暂空时保留来源策略，明确移除策略、切链/切币后立即替换。
 - BSC 的 `bsc-market-details.ts` 负责旧详情映射、进度单位、官方方向税和首读复用；`InternalQuoteDetails` 仅供旧领域消费者，不再进入公共详情组件。FourMeme/OpenFour/Cheese 百分比在此除以 100，Flap 保留比例；确认能力变化清理旧详情，报价身份仍由既有模式流程失效。

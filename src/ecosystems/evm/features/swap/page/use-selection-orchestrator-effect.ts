@@ -20,6 +20,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     if (!input.tokenSelectionReady || !input.tokenIn || !input.tokenOut) return undefined;
     const { tokenIn, tokenOut } = input;
     let cancelled = false;
+    const controller = new AbortController();
     input.setSelectionPoolKinds({});
     input.setSelectionPoolKindReadyKey('');
     input.setSelectionTaxRoutesByToken({});
@@ -41,7 +42,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     const activeAmount = input.activeAmountRef.current;
     const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
     if (!interactive && !hasActiveAmount && !input.primaryContentReady) return undefined;
-    const runtimeInput: SelectionOrchestratorRuntimeInput = { ...input, interactiveSelection: interactive, tokenIn, tokenOut, isCancelled: () => cancelled };
+    const runtimeInput: SelectionOrchestratorRuntimeInput = { ...input, signal: controller.signal, interactiveSelection: interactive, tokenIn, tokenOut, isCancelled: () => cancelled };
     if (hasActiveAmount) {
       // 历史 Rate 恢复不进入 selection 调度队列，切币后先恢复显示估算，再并行检测池类型与余额。
       void preloadSelectionOrchestratorRuntime(input.chainId)
@@ -63,6 +64,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
 
     return () => {
       cancelled = true;
+      controller.abort();
       cancelWarmup();
     };
   }, [

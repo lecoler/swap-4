@@ -33,7 +33,9 @@ import {
 export type { SelectionDisplayRateInput };
 
 export function loadOnchainDisplayRateForSelection(input: SelectionDisplayRateInput) {
-  if (!selectionPolicyForMode(standardSwapModeForChain(input.chainId)).displayRate) return Promise.resolve(undefined);
+  const policy = selectionPolicyForMode(standardSwapModeForChain(input.chainId));
+  if (!policy.displayRate) return Promise.resolve(undefined);
+  if (policy.selectionSource) return import('../modes/selection-quote').then((m) => m.readSelectionQuoteRate(policy.selectionSource!, input));
   return isUnifiedSwapRuntime(input.chainId)
     ? import('./unified-selection-display-rate')
         .then((runtime) => runtime.loadUnifiedDisplayRateForSelection(input))
@@ -44,7 +46,9 @@ export function loadOnchainDisplayRateForSelection(input: SelectionDisplayRateIn
 function loadPersistedOnchainDisplayRateForSelection(
   input: Omit<SelectionDisplayRateInput, 'activeAmount'>,
 ) {
-  if (!selectionPolicyForMode(standardSwapModeForChain(input.chainId)).displayRate) return Promise.resolve(undefined);
+  const policy = selectionPolicyForMode(standardSwapModeForChain(input.chainId));
+  if (!policy.displayRate) return Promise.resolve(undefined);
+  if (policy.selectionSource) return import('../modes/selection-quote').then((m) => m.readSelectionQuoteRate(policy.selectionSource!, input));
   return isUnifiedSwapRuntime(input.chainId)
     ? import('./unified-selection-display-rate')
         .then((runtime) => runtime.loadUnifiedDisplayRateForSelection(input))
@@ -58,6 +62,7 @@ export interface SelectionOrchestratorRuntimeInput {
   balanceDirtyKeyRef: { current: string };
   chainId: number;
   isCancelled: () => boolean;
+  signal?: AbortSignal;
   owner?: Address;
   quoteSide: QuoteSide;
   interactiveSelection?: boolean;
@@ -208,6 +213,14 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
       input.setSelectionTaxRoutesByToken({});
       input.setSelectionTaxRoutesReadyKey(input.selectionTaxRoutesKey);
       return;
+    }
+    const selectionSource = selectionPolicyForMode(selection.mode).selectionSource;
+    if (selectionSource && input.signal) {
+      // Optional preparation cannot turn a successful classification into a failure.
+      void import('../modes/selection-quote').then((m) => m.warmSelectionQuote(selectionSource, input, {
+        signal: input.signal!, hasAmount: () => input.isCancelled() || Number(input.activeAmountRef.current) > 0,
+        onRate: (rate) => { if (!input.isCancelled()) input.setQuoteRate(rate); },
+      })).catch(() => undefined);
     }
     if (!selectionPolicyForMode(selection.mode).prepareTaxRoutes) {
       input.setSelectionTaxRoutesByToken({});

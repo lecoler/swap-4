@@ -32,6 +32,24 @@ const select = createAmountRouteSelector({ [a(90)]: 3000 });
 const addressOf = (leg: ReturnType<typeof select>['routes'][number][number]) => decodeAbiParameters(parseAbiParameters('address'), leg.data)[0].toLowerCase();
 
 describe('amount-aware indicative routes', () => {
+  it.each([false, true])('reserves distinct unmodelled endpoint pools instead of eight variants of the same bridge, EO=%s', eo => {
+    const bridges = Array.from({ length: 12 }, (_, i) => pool(100 + i, 1, 2, 100 + i));
+    const plain = pool(200, 2, 3, 1000, 2);
+    const hook = { ...pool(201, 2, 3, 0, 2), key: { ...plain.key, fee: 0, hooks: a(998) } };
+    const direct = pool(300, 1, 3, 300000, 2);
+    const pools = [...bridges, plain, hook, direct], snapshots = pools.map(() => snapshot());
+    const r = request(pools, snapshots, U, 3);
+    if (eo) {
+      // Reverse the whole trade; the fixed market is now the first sell-side pool.
+      r.candidates = { ...r.candidates, tokenIn: a(3), tokenOut: a(1) };
+    }
+    r.largestPoolIds = [...bridges.map(poolIdentity), poolIdentity(plain), poolIdentity(direct)];
+    const found = select(r, r.candidates, eo);
+    expect(found.routes.length).toBeLessThanOrEqual(8);
+    const ends = found.routes.map(route => eo ? route[0] : route[route.length - 1]);
+    expect(ends.some(leg => leg.protocol === 2 && decodeAbiParameters(
+      parseAbiParameters('((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,bytes hookData)'), leg.data)[0].key.hooks === a(998))).toBe(true);
+  });
   it('decodes packed snapshots, including signed tick and fees, with one RPC per read', async () => {
     const data = [123n | (456n << 112n), Q | (BigInt.asUintN(24, -123n) << 160n),
       Q | (BigInt.asUintN(24, -321n) << 160n) | (500n << 184n) | (600n << 208n)];

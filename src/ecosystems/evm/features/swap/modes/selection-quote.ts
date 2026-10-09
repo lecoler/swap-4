@@ -1,0 +1,33 @@
+import { getChain } from '../../../config/chains';
+import type { QuoteRequestContext, QuoteSide, QuoteSourceId } from '../../../domains/quotes/quote-source';
+import type { Address, Token } from '../../../domains/trading/types';
+import type { QuoteRate } from '../../../domains/quotes/quote-estimate';
+import { resolveSeedAmount } from '../core/seed-amount';
+import { resolveOnchainQuoteFeeModePolicy } from '../core/quote-mode';
+import { getSwapQuoteRegistry } from './quote-registry';
+
+export interface SelectionQuoteInput {
+  chainId: number; tokenIn: Token; tokenOut: Token; owner?: Address; quoteSide: QuoteSide; slippageBps: number;
+}
+function contextFor(input: SelectionQuoteInput): QuoteRequestContext | undefined {
+  const fee = resolveOnchainQuoteFeeModePolicy(input.chainId, input.tokenIn.address, input.tokenOut.address);
+  if (!fee.allowed) return undefined;
+  const eo = input.quoteSide === 'exactOut';
+  return { chainId: input.chainId, inputToken: input.tokenIn, outputToken: input.tokenOut, account: input.owner,
+    quoteSide: input.quoteSide, payAmount: eo ? '' : resolveSeedAmount(input.tokenIn),
+    receiveAmount: eo ? resolveSeedAmount(input.tokenOut) : '', slippageBps: input.slippageBps,
+    feeMode: fee.feeMode, feeConfigVersion: getChain(input.chainId).feeConfigVersion };
+}
+export async function readSelectionQuoteRate(sourceId: QuoteSourceId, input: SelectionQuoteInput) {
+  const context = contextFor(input);if (!context) return undefined;
+  return (await getSwapQuoteRegistry().get(sourceId))?.selection?.readRate(context);
+}
+export async function warmSelectionQuote(sourceId: QuoteSourceId, input: SelectionQuoteInput,
+  options: { signal: AbortSignal; hasAmount: () => boolean; onRate: (rate: QuoteRate) => void }) {
+  const context = contextFor(input);if (!context || options.signal.aborted || options.hasAmount()) return;
+  const source = await getSwapQuoteRegistry().get(sourceId);
+  if (options.signal.aborted || options.hasAmount() || !source?.selection) return;
+  await source.selection.warmup(context, { signal: options.signal, onRate: (rate) => {
+    if (!options.signal.aborted && !options.hasAmount()) options.onRate(rate);
+  } });
+}

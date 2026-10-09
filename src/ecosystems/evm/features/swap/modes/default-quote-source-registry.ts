@@ -35,7 +35,7 @@ export function createDefaultQuoteSourceRegistry() {
     }),
     () =>
       registerTradeMode(createLazyQuoteSource({
-        id: 'external:swap-aggregator', name: 'Swap Aggregator', priority: 300, execution: aggregatorExecution,
+        id: 'external:swap-aggregator', name: 'Swap Aggregator', priority: 300, execution: aggregatorExecution, selection: true,
         supports: (context) => isAggregatorChain(context.chainId) && !context.internalIntent && !context.internalAggregatorIntent,
         load: () => import('./swap-aggregator/quote-source').then((module) => module.createAggregatorModeQuoteSource()),
       }), () => import('./swap-aggregator'), aggregatorMarketDetails),

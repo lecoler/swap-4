@@ -34,8 +34,11 @@ export function estimatePoolAmount(pool: Pool, s: PoolSnapshot | undefined, toke
 interface State {
   here: string; path: RouteEdge[]; coins: Set<string>; pools: Set<string>;
   swaps: number; amount?: bigint; baseline: boolean;
+  beforeEnd?: bigint;
 }
 const identity = (s: State) => s.path.map((e) => `${e.id}:${e.leg.tokenIn.toLowerCase()}`).join('/');
+const endPool = (s:State) => [...s.path].reverse().find(e => !same(e.leg.adapter, ZERO_ADDRESS));
+const endIdentity = (s:State) => endPool(s)?.id ?? '';
 
 /** Beam states are compared only in the SAME currency. EI propagates forward, EO backward. */
 export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number>>): RouteSelector {
@@ -51,6 +54,11 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
     // a valid Hook/tick-crossing route while pruning its intermediate beam states.
     const baselineRoutes = enumerateCompleteRoutes(request, { largestOnly: true, maximumRoutes: AMOUNT_ROUTE_POLICY.routes + 1, candidates });
     const routeBudget = AMOUNT_ROUTE_POLICY.routes;
+    const unmodelledEnd = (s:State) => {
+      const edge = endPool(s), pool = edge?.poolIndex === undefined ? undefined : candidates.pools[edge.poolIndex];
+      return !!edge && (edge.leg.context !== '0x' || !pool || pool.protocol === 2 &&
+        (!same(pool.key.hooks, ZERO_ADDRESS) || pool.key.fee === 0x800000));
+    };
     const adjacent = new Map<string, RouteEdge[]>(), distance = new Map([[goal, 0]]);
     const from = (e: RouteEdge) => (eo ? e.leg.tokenOut : e.leg.tokenIn).toLowerCase();
     const to = (e: RouteEdge) => (eo ? e.leg.tokenIn : e.leg.tokenOut).toLowerCase();
@@ -66,6 +74,9 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
     const compare = (a: State, b: State) => {
       if (a.amount !== undefined && b.amount !== undefined && a.amount !== b.amount) return (eo ? a.amount < b.amount : a.amount > b.amount) ? -1 : 1;
       if ((a.amount === undefined) !== (b.amount === undefined)) return a.amount === undefined ? 1 : -1;
+      if (a.amount === undefined && b.amount === undefined && endIdentity(a) === endIdentity(b)
+        && a.beforeEnd !== undefined && b.beforeEnd !== undefined && a.beforeEnd !== b.beforeEnd)
+        return (eo ? a.beforeEnd < b.beforeEnd : a.beforeEnd > b.beforeEnd) ? -1 : 1;
       return a.swaps - b.swaps || identity(a).localeCompare(identity(b));
     };
     let pruned = false, expanded = 0;
@@ -77,8 +88,16 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
       const capacity = final ? routeBudget : AMOUNT_ROUTE_POLICY.beamPerCurrency + AMOUNT_ROUTE_POLICY.unknownPerCurrency;
       push(unique.find((s) => s.baseline));
       push(unique[0]);
-      for (const s of unique.filter((s) => s.amount === undefined).slice(0, AMOUNT_ROUTE_POLICY.unknownPerCurrency)) {
+      // A Hook in the bridge must not consume all unknown slots on behalf of one
+      // ordinary endpoint pool. Reserve distinct unmodelled endpoint markets.
+      const unknown = final ? unique.filter((s, i, all) => unmodelledEnd(s) && all.findIndex(v => unmodelledEnd(v) && endIdentity(v) === endIdentity(s)) === i)
+        : unique.filter(s => s.amount === undefined);
+      for (const s of unknown.slice(0, AMOUNT_ROUTE_POLICY.unknownPerCurrency)) {
         if (result.length >= capacity) break; push(s);
+      }
+      if (final) for (const s of unique) {
+        if (result.length >= capacity) break;
+        if (!result.some(other => endIdentity(other) === endIdentity(s)))push(s);
       }
       for (const s of unique) { if (result.length >= capacity) break; push(s); }
       if (result.length < unique.length) pruned = true;
@@ -105,6 +124,7 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
           if (amount === 0n) amount = undefined;
         }
         const next: State = { here: destination, swaps, amount, path: [...state.path, edge],
+          beforeEnd: swap ? state.amount : state.beforeEnd,
           coins: new Set([...state.coins, destination]), pools: new Set(swap ? [...state.pools, id] : state.pools),
           baseline: state.baseline && (!swap || edge.largest || first.enabled && matchesBoundary(edge, first) || last.enabled && matchesBoundary(edge, last)) };
         if (destination === goal) {
@@ -121,7 +141,9 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
       if (expanded > AMOUNT_ROUTE_POLICY.expansions) break;
       frontier = [...groups.values()].flatMap((states) => compact(states));
     }
-    const ranked = compact(completed, true).map((s) => (eo ? [...s.path].reverse() : s.path).map((e) => e.leg));
+    const states = compact(completed, true);
+    const routeOf = (s:State) => (eo ? [...s.path].reverse() : s.path).map(e => e.leg);
+    const ranked = states.map(routeOf);
     const routes: typeof ranked = [], seen = new Set<string>();
     const add = (route: typeof ranked[number] | undefined) => {
       if (!route) return;
@@ -131,7 +153,16 @@ export function createAmountRouteSelector(v2Fees: Readonly<Record<string, number
       seen.add(id); routes.push(route);
     };
     add(ranked[0]);
-    for (const route of baselineRoutes.slice(0, AMOUNT_ROUTE_POLICY.baselineRoutes)) add(route);
+    const unknownEnds = states.filter((s, i, all) => unmodelledEnd(s) && all.findIndex(v => unmodelledEnd(v) && endIdentity(v) === endIdentity(s)) === i);
+    for (const s of unknownEnds.slice(0, AMOUNT_ROUTE_POLICY.unknownPerCurrency))add(routeOf(s));
+    const endpoint = (route:typeof ranked[number]) => {
+      const swaps = route.filter(l => !same(l.adapter, ZERO_ADDRESS)), leg = eo ? swaps[0] : swaps[swaps.length - 1];
+      return leg ? `${leg.adapter.toLowerCase()}:${leg.data}` : '';
+    };
+    const represented = () => new Set(routes.map(endpoint));
+    let baselines = 0;
+    for (const route of baselineRoutes) if (!represented().has(endpoint(route)) && baselines < AMOUNT_ROUTE_POLICY.baselineRoutes) { add(route);baselines++; }
+    for (const route of ranked) if (!represented().has(endpoint(route)))add(route);
     for (const route of ranked) add(route);
     for (const route of baselineRoutes) add(route);
     return { routes, pruned: pruned || !!candidates.sourcePruned };

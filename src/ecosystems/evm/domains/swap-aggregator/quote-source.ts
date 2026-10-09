@@ -15,7 +15,7 @@ import { beginPricePoolDiscovery, capturePricePoolHints, pricePoolScope, restore
 import { getMarketConfig } from './market-config';
 import { waitForQuoteStage } from './quote-stage-wait';
 import { beginAggregatorRouteRequest, getAggregatorRoute, saveAggregatorRoute, type AggregatorRouteRecord } from './route-cache';
-import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type AggregatorDeployment, type RawAggregatorQuote, type RouteQuote, type SwapRequest, type DiscoveryRequest, type Boundary } from './types';
+import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type AggregatorDeployment, type RawAggregatorQuote, type RouteQuote, type SwapRequest, type DiscoveryRequest, type Boundary, type Pool } from './types';
 
 export function aggregatorRouteKey(context: QuoteRequestContext, deployment: AggregatorDeployment): string {
   return `aggregator-v1:${stableHash([deployment, context.account?.toLowerCase() ?? '', context.inputToken.address.toLowerCase(),
@@ -35,6 +35,15 @@ export function aggregatorSwapRequest(context: QuoteRequestContext, quote: Route
   };
 }
 
+export interface AggregatorQuoteOptions extends QuoteRequestOptions {
+  /** Selection-only quote: stop at the first working route, without full-stage maintenance. */
+  firstOnly?: boolean;
+  beforeSearch?: () => void;
+  sourceLease?: AbortSignal;
+  /** Only metadata waiting; candidate reads and path RPCs must finish before takeover. */
+  onSourceWait?: (waiting: boolean) => void;
+}
+
 export class AggregatorQuoteSource implements QuoteSource {
   // Only refresh timing is retained. Each path quote completes its own bounded search.
   private readonly pathRefreshes = new Map<string, { amount: string; at: number }>();
@@ -51,15 +60,16 @@ export class AggregatorQuoteSource implements QuoteSource {
     selectCandidates?: (candidates: Candidates, perPair?: 1 | 3) => CandidateSelection;
     discoveryRevision?: string | (() => string);
     candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal;
-      fullOnly?: boolean;
-      boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[] }) => AsyncIterable<Candidates>;
-    discover?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[] }) => Promise<Candidates>;
+      fullOnly?: boolean; sourceLease?: AbortSignal;
+      needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
+      boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }) => AsyncIterable<Candidates>;
+    discover?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }) => Promise<Candidates>;
     expandCandidates?: (request: DiscoveryRequest, client: AggregatorClient, candidates: Candidates,
       options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[] }) => Promise<Candidates | undefined>;
     prepare?: (context: QuoteRequestContext, options: QuoteRequestOptions) => Promise<QuotePreparation>;
   } = {}) {}
 
-  async quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult> {
+  async quote(context: QuoteRequestContext, options: AggregatorQuoteOptions): Promise<QuoteResult> {
     const deployment = (this.dependencies.deployment ?? getAggregatorDeployment)(context.chainId);
     if (!deployment || context.inputToken.chainId !== deployment.chainId || context.outputToken.chainId !== deployment.chainId
       || context.internalIntent || context.internalAggregatorIntent) throw new QuoteUnsupportedError();
@@ -103,6 +113,7 @@ export class AggregatorQuoteSource implements QuoteSource {
           sourceId: this.id, requestKey: options.requestKey, provisional, amountQuoteConfirmed: true, inputAmount, outputAmount, minReceiveAmount, maxPayAmount,
           routeLabel: protocols.join(' → '), routeTokens, raw,
           presentation: { market: 'ordinary', ...prepare.presentation, executionKind: 'onchain',
+            taxScopes: prepare.taxScopes?.(route),
             pathTaxProbe: prepare.pathTaxProbe?.(raw),
             revision: `${deployment.revision}:${routeHash}${prepare.presentation?.revision ? `:${prepare.presentation.revision}` : ''}`, approvalSpender: deployment.contracts.SwapExecutor },
           previewRequest: { chainId: context.chainId, tokenIn: request.tokenIn, tokenOut: request.tokenOut,
@@ -164,6 +175,7 @@ export class AggregatorQuoteSource implements QuoteSource {
       };
       if (cached) {
         try {
+          options.beforeSearch?.();active();
           const q = await client.requote(cached.plan, amount, eo, prepare);
           bestQuotedAt = Date.now(); refreshed = makeResult(q, cached.diagnostics, false, bestQuotedAt); best = q;
           if (stableHash(planStructure(q.plan)) !== stableHash(planStructure(cached.plan))) {
@@ -172,7 +184,7 @@ export class AggregatorQuoteSource implements QuoteSource {
             persist();
             return refreshed;
           }
-          if (!pathRefreshDue) return refreshed;
+          if (options.firstOnly || !pathRefreshDue) return refreshed;
           // The public refresh runtime displays this current-amount quote immediately;
           // a path refresh may improve it without blocking the cached-route preview.
           options.onProgress?.({ ...refreshed, provisional: true });
@@ -187,6 +199,7 @@ export class AggregatorQuoteSource implements QuoteSource {
         const select = this.dependencies.selectCandidates;
         // Refreshes use the same candidate budget as the initial quote, not an expanded top-three search.
         const search = async (selected: Candidates) => {
+          options.beforeSearch?.();active();
           const found = await client.search(select(selected, 1), amount, eo, prepare, current);
           active();
           if (found.status === 0) {
@@ -209,11 +222,12 @@ export class AggregatorQuoteSource implements QuoteSource {
           // Only a completed NO_ROUTE / ALL_QUOTES_FAILED result can justify expansion.
           return found.evaluationComplete && (found.status === 1 || found.status === 2);
         };
-        const discoveryOptions = { current, signal: options.signal, boundaries: prepare.boundaries, discoveryTokens: prepare.discoveryTokens };
+        const discoveryOptions = { current, signal: options.signal, boundaries: prepare.boundaries, discoveryTokens: prepare.discoveryTokens, discoveryPools: prepare.discoveryPools };
         if (this.dependencies.candidateStages) {
           let previous: string | undefined;
           let stageFailure: unknown;
-          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions, fullOnly: !!refreshed });
+          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions, fullOnly: !!refreshed,
+            sourceLease: options.sourceLease, needsRecovery: () => !best, onSourceWait: options.onSourceWait });
           const iterator = stages[Symbol.asyncIterator]();
           try {
             for (;;) {
@@ -232,6 +246,11 @@ export class AggregatorQuoteSource implements QuoteSource {
               if (previous === fingerprint && best && Date.now() - bestQuotedAt < getQuoteCacheSoftTtlMs(context.chainId)) continue;
               previous = fingerprint;
               try { await search(candidates); } catch (error) { active();stageFailure = error; /* Full may still supply another usable route. */ }
+              if (options.firstOnly && refreshed) {
+                // A light seed supplies a reusable route, not a completed full search.
+                this.pathRefreshes.delete(identity);persist(0, amount.toString());
+                return refreshed;
+              }
             }
           } finally { await iterator.return?.(); }
           if (!best && stageFailure) throw stageFailure;

@@ -13,13 +13,16 @@ import { getAggregatorDeployment } from '../../../../domains/swap-aggregator/con
 import { getMarketConfig } from '../../../../domains/swap-aggregator/market-config';
 import { marketBoundary, marketPool, marketDiscoveryTokens, MARKET_BRANDS } from '../../../../domains/swap-aggregator/market-mapper';
 import { computeV4PoolId } from '../../../../domains/swap-aggregator/pool-address';
-import { prepareMarketSelection } from './selection';
+import { prepareMarketSelection, selectedMarkets } from './selection';
+import { withSelectionQuote } from './selection-quote';
 import { instantLaunchBrand } from './instant-launch';
 import { ROBINHOOD_AGGREGATOR_SOURCES } from '../../../../domains/swap-aggregator/config/robinhood/sources';
 import { getTaxSimulatorDeployment } from '../../../../domains/swap-aggregator/tax-simulator-config';
 import type { Address } from 'viem';
 import type { RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
 import { checkAborted } from './pool-sources/compat';
+import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains/swap-aggregator/price-pools';
+import { marketFeeScope } from '../../../../domains/swap-aggregator/market-fees';
 
 export interface AggregatorDirectoryChain {
   directory: PoolDirectoryConfig;
@@ -31,15 +34,17 @@ const CHAINS: readonly AggregatorDirectoryChain[] = [{ directory: ROBINHOOD_POOL
 let sharedService: PoolSourceService | undefined;
 
 export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirectoryChain[] = CHAINS, suppliedService?: PoolSourceService) {
-  const profiles = new Map(chains.map(c => [c.directory.chainId, c.sourceProfile ?? (() => {
+  const profiles = new Map(chains.map((c) => [c.directory.chainId, c.sourceProfile ?? (() => {
     if (c.directory.chainId !== 4663) throw new Error('AGGREGATOR_SOURCE_PROFILE_REQUIRED');
     return robinhoodSourceProfile(c.directory);
   })]));
-  const createService = () => createPoolSourceService(chainId => profiles.get(chainId)?.());
+  const createService = () => createPoolSourceService((chainId) => profiles.get(chainId)?.());
   const service = suppliedService ?? (chains === CHAINS ? sharedService ??= createService() : createService());
   const discoveries = new Map(chains.map(({ directory, policy }) => [directory.chainId,
     createSourceCandidates(service, profiles.get(directory.chainId)!, policy)]));
-  return new AggregatorQuoteSource({
+  const discoveryRevision = () => `worker-schema5-market-pools-v2:${stableHash(chains.map(({ directory, policy }) =>
+    [directory, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes]))}`;
+  return withSelectionQuote(new AggregatorQuoteSource({
     async prepare(context, options) {
       const deployment = getAggregatorDeployment(context.chainId);if (!deployment) throw new Error('AGGREGATOR_DEPLOYMENT_UNAVAILABLE');
       const taxSimulator = getTaxSimulatorDeployment(deployment);
@@ -62,9 +67,19 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirec
       const values = [selection.input, selection.output];
       const poolSources = { v3Sources: ROBINHOOD_AGGREGATOR_SOURCES.v3Sources, initCodeHashes: ROBINHOOD_POOL_INIT_CODE_HASHES };
       const first = marketBoundary(selection.input, true, config.deployment, poolSources), last = marketBoundary(selection.output, false, config.deployment, poolSources);
+      const markets = values.flatMap(c => { const pool = marketPool(c, poolSources);return pool ? [{ pool, marketTokens: [c.token] }] : []; });
+      rememberPriceSourceMetadata(pricePoolScope(deployment), markets);
       return { account: context.account, context: quoteContext, pathTaxProbe, revision: `${selection.revision}${taxSimulator ? `:${taxSimulator.revision}` : ''}`,
         boundaries: first || last ? { first, last } : undefined,
         discoveryTokens: marketDiscoveryTokens(values),
+        discoveryPools: markets.map(m => m.pool),
+        taxScopes(route) {
+          const scopes:Record<string, string> = {};
+          for (const c of values) if (c.readStatus === 1 && c.executionProtocol === 3 && route.legs.some(leg =>
+            leg.protocolType === 4 && leg.adapter.toLowerCase() === deployment.contracts.UniswapV4Adapter.toLowerCase() && leg.poolId === computeV4PoolId(c.pool.key) &&
+            [leg.tokenIn.toLowerCase(), leg.tokenOut.toLowerCase()].includes(c.token.toLowerCase())))scopes[c.token.toLowerCase()] = marketFeeScope(c);
+          return scopes;
+        },
         presentation: { market: selection.internal ? 'internal' : 'ordinary', recipientPolicy: selection.supportsRecipient ? 'custom' : 'payer',
           revision: taxSimulator?.revision, probeTransferTax },
         decorateRoute(route) {
@@ -89,12 +104,14 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorDirec
     },
     selectCandidates: selectAmountAwareCandidates,
     client: (deployment) => new AggregatorClient(deployment, undefined, createAmountRouteSelector(ROBINHOOD_V2_FEE_PIPS)),
-    discoveryRevision: () => `worker-schema5-shapes-v1:${stableHash(chains.map(({ directory, policy }) =>
-      [directory, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes]))}`,
+    discoveryRevision,
     candidateStages(request, client, options) {
       const discover = discoveries.get(client.deployment.chainId);
       if (!discover) throw new Error('AGGREGATOR_DIRECTORY_CHAIN_UNSUPPORTED');
       return discover(request, client, options);
     },
-  });
+  }), (context) => stableHash([getAggregatorDeployment(context.chainId), discoveryRevision(),
+    context.inputToken.address.toLowerCase(), context.inputToken.decimals, context.outputToken.address.toLowerCase(), context.outputToken.decimals,
+    context.account?.toLowerCase(), context.quoteSide, context.feeMode, context.feeConfigVersion,
+    selectedMarkets(context.chainId, context.inputToken.address, context.outputToken.address)?.revision]));
 }

@@ -5,6 +5,7 @@ interface LazyQuoteSourceOptions {
   name: string;
   priority: number;
   execution?: QuoteSource['execution'];
+  selection?: boolean;
   supports: (context: QuoteRequestContext) => boolean | Promise<boolean>;
   load: () => Promise<QuoteSource>;
 }
@@ -20,6 +21,10 @@ export function createLazyQuoteSource(options: LazyQuoteSourceOptions): QuoteSou
     name: options.name,
     priority: options.priority,
     execution: options.execution,
+    selection: options.selection ? {
+      async readRate(context) { return (await load()).selection?.readRate(context); },
+      async warmup(context, selectionOptions) { await (await load()).selection?.warmup(context, selectionOptions); },
+    } : undefined,
     supports: options.supports,
     async quote(context: QuoteRequestContext, quoteOptions: QuoteRequestOptions): Promise<QuoteResult> {
       const source = await load();

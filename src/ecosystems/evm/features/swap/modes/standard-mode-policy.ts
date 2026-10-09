@@ -1,9 +1,11 @@
 import type { SwapMode } from '../orchestration/local-selection';
+import type { QuoteSourceId } from '../../../domains/quotes/quote-source';
 
 interface SelectionPolicy {
   displayRate: boolean;
   prepareTaxRoutes: boolean;
   handlerTax: boolean;
+  selectionSource?: QuoteSourceId;
 }
 
 // 应用装配元数据；页面消费能力，不维护新增引擎的名称列表。
@@ -11,8 +13,8 @@ const POLICIES: Partial<Record<SwapMode, SelectionPolicy>> = {
   routefi: { displayRate: true, prepareTaxRoutes: true, handlerTax: true },
   unified: { displayRate: true, prepareTaxRoutes: false, handlerTax: true },
   'evm-v2-child': { displayRate: false, prepareTaxRoutes: false, handlerTax: true },
-  'swap-aggregator': { displayRate: false, prepareTaxRoutes: false, handlerTax: false },
-  'swap-aggregator-internal': { displayRate: false, prepareTaxRoutes: false, handlerTax: false },
+  'swap-aggregator': { displayRate: true, prepareTaxRoutes: false, handlerTax: false, selectionSource: 'external:swap-aggregator' },
+  'swap-aggregator-internal': { displayRate: true, prepareTaxRoutes: false, handlerTax: false, selectionSource: 'external:swap-aggregator' },
 };
 const NO_SELECTION_TASKS: SelectionPolicy = { displayRate: false, prepareTaxRoutes: false, handlerTax: false };
 

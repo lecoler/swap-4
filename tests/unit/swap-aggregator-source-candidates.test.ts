@@ -32,6 +32,36 @@ function fixture() {
 }
 afterEach(() => vi.useRealTimers());
 describe('two-stage candidate session', () => {
+  it('merges classifier-confirmed pools into light, deduplicates full, and still reads chain state', async () => {
+    const f = fixture(), discover = createSourceDiscovery(f.policy), known = sourcePool(3000);
+    const pool = { protocol: 2, source: a(10), reader: a(11), sourceIndex: 0n, pool: a(0), key: known.key! };
+    const options = { current: () => true, discoveryPools: [pool] }, sourceRequest = makeSourceRequest(request, 4663, options);
+    const conflicting = { ...known, protocol: undefined, key: undefined, token0: a(99) };
+    const light = await discover(request, f.client, options, profile, sourceRequest, event('light', [sourcePool(500), conflicting]));
+    expect(light.pools.map((p) => p.key.fee)).toContain(3000);
+    expect(f.read.mock.calls.flatMap((call) => call[2])).toContain(known.id);
+    const calls = f.read.mock.calls.length;
+    const full = await discover(request, f.client, options, profile, sourceRequest, event('full', [sourcePool(500), known]));
+    expect(full.pools.filter((p) => p.key.fee === 3000)).toHaveLength(1);
+    expect(f.read).toHaveBeenCalledTimes(calls);
+    expect(full.last.enabled).toBe(false);
+  });
+  it('does not admit a seed from a manager outside the configured deployment', async () => {
+    const f = fixture(), discover = createSourceDiscovery(f.policy);
+    const options = { current: () => true, discoveryPools: [{ protocol: 2, source: a(999), reader: a(11), pool: a(0), sourceIndex: 0n, key: sourcePool(3000).key! }] };
+    const c = await discover(request, f.client, options, profile, makeSourceRequest(request, 4663, options), event('light', [sourcePool(500)]));
+    expect(c.pools.every((p) => p.source.toLowerCase() === a(10))).toBe(true);
+  });
+  it('keeps the HTTP full subscription after the seed stops, without reading full pools until requested', async () => {
+    const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>(), stops = new Map<string, ReturnType<typeof vi.fn>>();
+    const subscribe: PoolSourceService['subscribe'] = (r, cb) => { callbacks.set(r.type, cb);const stop = vi.fn();stops.set(r.type, stop);return stop; };
+    const lease = new AbortController();
+    const stages = createSourceCandidates({ subscribe }, () => profile, f.policy)(request, f.client, { current: () => true, sourceLease: lease.signal });
+    const first = stages.next();callbacks.get('light')!(event('light', [sourcePool(500)]));await first;
+    await stages.return(undefined);
+    expect(stops.get('light')).toHaveBeenCalledOnce();expect(stops.get('full')).not.toHaveBeenCalled();
+    expect(f.read).toHaveBeenCalledOnce();lease.abort();expect(stops.get('full')).toHaveBeenCalledOnce();
+  });
   it('requests only full when a fresh cached-route quote already provides the fast result', async () => {
     const f = fixture();const subscribe = vi.fn<PoolSourceService['subscribe']>((r, cb) => { cb(event(r.type, [sourcePool(500)]));return () => {}; });
     const candidates = createSourceCandidates({ subscribe }, () => profile, f.policy)(request, f.client, {
@@ -82,5 +112,40 @@ describe('two-stage candidate session', () => {
       current: () => true });
     expect((await candidates.next()).value?.pools).toHaveLength(1);expect((await candidates.next()).done).toBe(true);
     expect(f.discover).toHaveBeenCalledOnce();
+  });
+  it.each([false, true])('only arms one recovery subscription when the first quote failed (%s)', async (failed) => {
+    const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
+    const subscribe = vi.fn<PoolSourceService['subscribe']>((r, cb) => { callbacks.set(r.type, cb);return vi.fn(); });
+    const stages = createSourceCandidates({ subscribe }, () => profile, f.policy)(request, f.client, {
+      current: () => true, needsRecovery: () => failed });
+    const first = stages.next(), light = event('light', [sourcePool(500)]);
+    callbacks.get('light')!(light);await first;
+    const next = stages.next();
+    if (failed) {
+      expect(subscribe).toHaveBeenCalledTimes(3);
+      expect(subscribe.mock.calls[2][0]).toMatchObject({ type: 'light', afterVersion: light.candidateVersion });
+      callbacks.get('light')!(event('light', [sourcePool(500), sourcePool(3000)]));
+      expect((await next).value?.pools).toHaveLength(2);
+      const done = stages.next();
+      callbacks.get('full')!(event('full', [sourcePool(500), sourcePool(3000)]));
+      expect((await done).done).toBe(true);expect(subscribe).toHaveBeenCalledTimes(3);
+      expect(f.read).toHaveBeenCalledTimes(2);expect(f.read.mock.calls[1][2]).toEqual([sourcePool(3000).id]);
+    } else {
+      expect(subscribe).toHaveBeenCalledTimes(2);
+      callbacks.get('full')!(event('full', [sourcePool(500)]));
+      expect((await next).done).toBe(true);expect(f.read).toHaveBeenCalledOnce();
+    }
+  });
+  it('cancels metadata-only warmup waiting but leaves the shared collection lease alive', async () => {
+    const f = fixture(), controller = new AbortController(), lease = new AbortController();
+    const callbacks = new Map<string, (e: PoolSourceEvent) => void>(), stops = new Map<string, ReturnType<typeof vi.fn>>();
+    const subscribe: PoolSourceService['subscribe'] = (r, cb) => { const stop = vi.fn();callbacks.set(r.type, cb);stops.set(r.type, stop);return stop; };
+    const waiting = vi.fn((active: boolean) => { if (active) controller.abort(); });
+    const stages = createSourceCandidates({ subscribe }, () => profile, f.policy)(request, f.client, {
+      current: () => true, signal: controller.signal, sourceLease: lease.signal, onSourceWait: waiting });
+    await expect(stages.next()).rejects.toMatchObject({ name: 'AbortError' });
+    expect(waiting).toHaveBeenCalledWith(true);expect(waiting).toHaveBeenLastCalledWith(false);
+    expect(f.read).not.toHaveBeenCalled();expect(stops.get('light')).toHaveBeenCalledOnce();
+    expect(stops.get('full')).not.toHaveBeenCalled();lease.abort();expect(stops.get('full')).toHaveBeenCalledOnce();
   });
 });

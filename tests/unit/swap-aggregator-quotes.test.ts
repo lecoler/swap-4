@@ -17,6 +17,8 @@ import { V4PoolDirectory } from '../../src/ecosystems/evm/features/swap/modes/sw
 import { pricePath, pricePoolScope, rememberPricePools } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import { buildRiskCacheKey, clearRiskCache, getCachedRisk, setCachedRisk } from '../../src/ecosystems/evm/domains/risk/risk-cache';
+import { withSelectionQuote } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/selection-quote';
+import { estimateAmountIn, estimateAmountOut } from '../../src/ecosystems/evm/domains/quotes/quote-estimate';
 
 const address = (n: number) => getAddress(`0x${n.toString(16).padStart(40, '0')}` as Address);
 const deployment: AggregatorDeployment = { chainId: 4663, revision: 'test-1', contracts: {
@@ -44,6 +46,112 @@ function fixture() {
 }
 beforeEach(() => { clearAggregatorRouteMemoryForTests(); clearTransferObservationsForTests(); clearRiskCache(); });
 
+describe('aggregator selection prequote', () => {
+  const scope = (c: QuoteRequestContext) => stableHash([c.chainId, c.account, c.inputToken, c.outputToken, c.quoteSide]);
+  it.each([false, true])('returns only a display rate then reprices the actual amount (%s)', async (eo) => {
+    const f = fixture(), source = withSelectionQuote(f.source, scope), onRate = vi.fn();
+    const c = { ...context, quoteSide: eo ? 'exactOut' as const : 'exactIn' as const, receiveAmount: eo ? '2' : '' };
+    await expect(source.selection!.warmup(c, { signal: new AbortController().signal, onRate })).resolves.toBeUndefined();
+    expect(onRate).toHaveBeenCalledOnce();
+    const rate = onRate.mock.calls[0][0];
+    expect(rate.source).toBe('seed');expect(rate.raw).toBeUndefined();expect(rate.preview).toBeUndefined();
+    expect(eo ? estimateAmountIn('6000000000000000000', rate) : estimateAmountOut('3000000000000000000', rate))
+      .toBe(eo ? '3000000000000000000' : '6000000000000000000');
+    await source.selection!.warmup(c, { signal: new AbortController().signal, onRate });
+    expect(f.client.search).toHaveBeenCalledOnce();
+    const actual = await source.quote({ ...c, payAmount: '3', receiveAmount: '6' }, { requestKey: 'actual' });
+    expect(actual.requestKey).toBe('actual');expect(actual.inputAmount).toBe('3000000000000000000');
+    expect(f.client.requote.mock.calls[0][1]).toBe(eo ? 6n * 10n ** 18n : 3n * 10n ** 18n);
+  });
+  it('stops after the first candidate stage and leaves full comparison to the real request', async () => {
+    const f = fixture(), nextFull = vi.fn();
+    const candidateStages = async function* () { yield emptyCandidates;nextFull();yield emptyCandidates; };
+    const base = new AggregatorQuoteSource({ candidateStages, deployment: () => deployment, selectCandidates: selectAggregatorCandidates,
+      client: () => f.client as unknown as AggregatorClient });
+    const source = withSelectionQuote(base, scope);
+    await source.selection!.warmup(context, { signal: new AbortController().signal, onRate: vi.fn() });
+    expect(nextFull).not.toHaveBeenCalled();expect(f.client.search).toHaveBeenCalledOnce();
+    const progress = vi.fn();await source.quote(context, { requestKey: 'same-seed-amount', onProgress: progress });
+    expect(f.client.requote).toHaveBeenCalledOnce();expect(progress.mock.calls[0][0].requestKey).toBe('same-seed-amount');
+    expect(nextFull).toHaveBeenCalledOnce();expect(f.client.search).toHaveBeenCalledTimes(2);
+  });
+  it('hands pending discovery to the real amount without sending a seed path RPC', async () => {
+    const f = fixture();let release!: (c: Candidates) => void;
+    f.client.discover.mockImplementationOnce(() => new Promise<Candidates>((r) => { release = r; }));
+    const source = withSelectionQuote(f.source, scope), onRate = vi.fn();
+    const seed = source.selection!.warmup(context, { signal: new AbortController().signal, onRate });
+    await vi.waitFor(() => expect(f.client.discover).toHaveBeenCalledOnce());
+    const active = source.quote({ ...context, payAmount: '3' }, { requestKey: 'user' });
+    release(emptyCandidates);await seed;
+    expect((await active).inputAmount).toBe('3000000000000000000');
+    expect(onRate).not.toHaveBeenCalled();expect(f.client.search).toHaveBeenCalledOnce();
+    expect(f.client.search.mock.calls[0][1]).toBe(3n * 10n ** 18n);
+  });
+  it('joins an already running seed quote, does not wait for full, and ignores cancelled waiters', async () => {
+    const f = fixture();let finish!: (q: SearchResult) => void;
+    f.client.search.mockImplementationOnce(() => new Promise<SearchResult>((r) => { finish = r; }));
+    const source = withSelectionQuote(f.source, scope), onRate = vi.fn();
+    const seed = source.selection!.warmup(context, { signal: new AbortController().signal, onRate });
+    await vi.waitFor(() => expect(f.client.search).toHaveBeenCalledOnce());
+    const cancelled = new AbortController();
+    const old = source.quote({ ...context, payAmount: '2' }, { requestKey: 'old', signal: cancelled.signal });
+    const rejected = expect(old).rejects.toMatchObject({ name: 'AbortError' });cancelled.abort();await rejected;
+    const active = source.quote({ ...context, payAmount: '3' }, { requestKey: 'latest' });
+    finish(result);await seed;await active;
+    expect(onRate).not.toHaveBeenCalled();expect(f.client.discover).toHaveBeenCalledTimes(2);
+    expect(f.client.requote).toHaveBeenCalledOnce();expect(f.client.requote.mock.calls[0][1]).toBe(3n * 10n ** 18n);
+  });
+  it('does not publish a cancelled selection and isolates rates by account, pair, side and revision', async () => {
+    const f = fixture();let revision = 'v1';const source = withSelectionQuote(f.source, (c) => scope(c) + revision);
+    const controller = new AbortController(), onRate = vi.fn();let release!: (c: Candidates) => void;
+    f.client.discover.mockImplementationOnce(() => new Promise<Candidates>((r) => { release = r; }));
+    const pending = source.selection!.warmup(context, { signal: controller.signal, onRate });
+    const rejected = expect(pending).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(f.client.discover).toHaveBeenCalledOnce());controller.abort();release(emptyCandidates);await rejected;
+    expect(onRate).not.toHaveBeenCalled();expect(f.client.search).not.toHaveBeenCalled();
+    await source.selection!.warmup(context, { signal: new AbortController().signal, onRate });
+    expect(await source.selection!.readRate(context)).toBeDefined();
+    for (const c of [{ ...context, account: address(77) }, { ...context, quoteSide: 'exactOut' as const },
+      { ...context, outputToken: { ...context.outputToken, address: address(78) } }]) expect(await source.selection!.readRate(c)).toBeUndefined();
+    revision = 'v2';expect(await source.selection!.readRate(context)).toBeUndefined();
+  });
+  it('does not let a failed seed block a later real quote', async () => {
+    const f = fixture(), source = withSelectionQuote(f.source, scope), onRate = vi.fn();
+    f.client.search.mockRejectedValueOnce(new Error('temporarily unavailable'));
+    await source.selection!.warmup(context, { signal: new AbortController().signal, onRate });
+    expect(onRate).not.toHaveBeenCalled();
+    expect((await source.quote(context, { requestKey: 'retry' })).amountQuoteConfirmed).toBe(true);
+  });
+  it.each(['sources', 'path'] as const)('takes over a failed seed without awaiting full, when claimed during %s', async (claimDuring) => {
+    const f = fixture();let finishSeed!: () => void;
+    f.client.search.mockImplementationOnce(async () => {
+      await new Promise<void>((resolve) => { finishSeed = resolve; });return { ...result, status: 1 };
+    });
+    const waiting = vi.fn();
+    type StageOptions = { signal?: AbortSignal; sourceLease?: AbortSignal; onSourceWait?: (waiting: boolean) => void };
+    const candidateStages = async function* (_r: unknown, _c: unknown, options: StageOptions) {
+      yield emptyCandidates;
+      if (options.sourceLease) {
+        await new Promise<void>((resolve) => {
+          options.signal!.addEventListener('abort', () => resolve(), { once: true });
+          waiting();options.onSourceWait?.(true);
+        });
+        options.onSourceWait?.(false);throw new DOMException('seed claimed', 'AbortError');
+      }
+    };
+    const source = withSelectionQuote(new AggregatorQuoteSource({ candidateStages, deployment: () => deployment,
+      selectCandidates: selectAggregatorCandidates, client: () => f.client as unknown as AggregatorClient }), scope);
+    const onRate = vi.fn(), seed = source.selection!.warmup(context, { signal: new AbortController().signal, onRate });
+    await vi.waitFor(() => expect(f.client.search).toHaveBeenCalledOnce());
+    if (claimDuring === 'sources') { finishSeed();await vi.waitFor(() => expect(waiting).toHaveBeenCalledOnce()); }
+    const active = source.quote({ ...context, payAmount: '3' }, { requestKey: 'takeover' });
+    if (claimDuring === 'path') { expect(f.client.search).toHaveBeenCalledOnce();finishSeed(); }
+    expect((await active).inputAmount).toBe('3000000000000000000');await seed;
+    expect(f.client.search).toHaveBeenCalledTimes(2);expect(f.client.search.mock.calls[1][1]).toBe(3n * 10n ** 18n);
+    expect(onRate).not.toHaveBeenCalled();expect(f.client.requote).not.toHaveBeenCalled();
+  });
+});
+
 it.each([false, true])('preserves fundraising currencies and fixed boundaries during no-route fallback (%s)', async (fixed) => {
   const { client } = fixture();
   client.search.mockResolvedValueOnce({ ...result, status: 1 });
@@ -64,11 +172,28 @@ it.each([false, true])('preserves fundraising currencies and fixed boundaries du
   expect(expandCandidates).toHaveBeenCalledOnce();
 });
 describe('aggregator ordinary background path refresh', () => {
+  it('enables early recovery only until a real quote succeeds and deduplicates the eventual full result', async () => {
+    const { client } = fixture();client.search.mockResolvedValueOnce({ ...result, status: 1 });
+    let release!: () => void;const gate = new Promise<void>((resolve) => { release = resolve; });
+    const recoveryChecks: boolean[] = [];
+    const recovered = { ...emptyCandidates, currencyPaths: [[address(0), address(9)]] };
+    const candidateStages = async function* (_r: unknown, _c: unknown, options: { needsRecovery?: () => boolean }) {
+      yield emptyCandidates;recoveryChecks.push(options.needsRecovery!());
+      yield recovered;recoveryChecks.push(options.needsRecovery!());
+      await gate;yield recovered;
+    };
+    const source = new AggregatorQuoteSource({ candidateStages, deployment: () => deployment,
+      selectCandidates: selectAggregatorCandidates, client: () => client as unknown as AggregatorClient });
+    const progress = vi.fn(), pending = source.quote(context, { requestKey: 'recover-before-full', onProgress: progress });
+    await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());
+    expect(recoveryChecks).toEqual([true, false]);expect(client.search).toHaveBeenCalledTimes(2);
+    release();await pending;expect(client.search).toHaveBeenCalledTimes(2);
+  });
   it('keeps a light quote usable while full is slow without rereading candidates or rerunning path search', async () => {
     vi.useFakeTimers();
     try {
       const { client } = fixture();let release!: () => void;
-      const gate = new Promise<void>(resolve => { release = resolve; });
+      const gate = new Promise<void>((resolve) => { release = resolve; });
       const stages = vi.fn(async function* () { yield emptyCandidates;await gate;yield emptyCandidates; });
       const source = new AggregatorQuoteSource({ candidateStages: stages, deployment: () => deployment,
         selectCandidates: selectAggregatorCandidates, client: () => client as unknown as AggregatorClient });
@@ -85,7 +210,7 @@ describe('aggregator ordinary background path refresh', () => {
     vi.useFakeTimers();
     try {
       const { client } = fixture();let release!: () => void;
-      const gate = new Promise<void>(resolve => { release = resolve; });
+      const gate = new Promise<void>((resolve) => { release = resolve; });
       const source = new AggregatorQuoteSource({ candidateStages: async function* () { yield emptyCandidates;await gate;yield emptyCandidates; },
         deployment: () => deployment, selectCandidates: selectAggregatorCandidates, client: () => client as unknown as AggregatorClient });
       client.requote.mockRejectedValueOnce(new Error('RPC offline'));
@@ -110,10 +235,10 @@ describe('aggregator ordinary background path refresh', () => {
     expect(progress.mock.calls[0][0].outputAmount).toBe((4n * 10n ** 18n).toString());
     expect(client.requote).toHaveBeenCalledOnce();expect(client.search).toHaveBeenCalledTimes(2);
   });
-  it.each(['exactIn', 'exactOut'] as const)('publishes light, compares full and retains the normal fixed-refresh path (%s)', async quoteSide => {
+  it.each(['exactIn', 'exactOut'] as const)('publishes light, compares full and retains the normal fixed-refresh path (%s)', async (quoteSide) => {
     const { client, expandCandidates } = fixture();
     let release!: () => void;
-    const gate = new Promise<void>(resolve => { release = resolve; });
+    const gate = new Promise<void>((resolve) => { release = resolve; });
     const second = { ...emptyCandidates, currencyPaths: [[address(0), address(9)]] };
     const candidateStages = vi.fn(async function* () { yield emptyCandidates;await gate;yield second; });
     client.search.mockResolvedValueOnce(result).mockResolvedValueOnce({ ...result, quote: { ...quote,

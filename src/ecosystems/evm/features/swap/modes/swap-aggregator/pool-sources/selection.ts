@@ -14,11 +14,11 @@ export function selectSourcePools(pools: readonly SourcePool[], maximum = SOURCE
     .slice(0, SOURCE_SELECTION.unknown).forEach(add);
   sorted.forEach(add);return result;
 }
-export function selectSourceGraph(request: PoolSourceRequest, profile: SourceProfile, pools: readonly SourcePool[]) {
+export function selectSourceGraph(request: PoolSourceRequest, profile: SourceProfile, pools: readonly SourcePool[], protectedIds = new Set<string>()) {
   const normal = (a: Address) => (a.toLowerCase() === '0x0000000000000000000000000000000000000000' ? profile.wrappedNative : a).toLowerCase() as Address;
   const grouped = new Map<string, SourcePool[]>();
   for (const p of pools) if (p.token0 && p.token1) { const k = pair(p.token0, p.token1), list = grouped.get(k) ?? [];list.push(p);grouped.set(k, list); }
-  const selected = [...grouped.values()].flatMap(values => selectSourcePools(values));
+  const selected = [...grouped.values()].flatMap(values => selectSourcePools(values, SOURCE_SELECTION.poolsPerPair, protectedIds));
   const values = new Map<string, number>();
   for (const p of selected) {
     const value = usd(p);if (value === undefined) continue;
@@ -31,6 +31,8 @@ export function selectSourceGraph(request: PoolSourceRequest, profile: SourcePro
   const keep: Address[][] = [];
   const add = (path?: Address[]) => { if (path && keep.length < SOURCE_SELECTION.currencyPaths && !keep.includes(path)) keep.push(path); };
   add(paths.find(p => p.length <= 2));
+  const protectedPairs = new Set(selected.filter(p => protectedIds.has(poolId(p))).map(p => pair(normal(p.token0!), normal(p.token1!))));
+  paths.filter(p => p.slice(1).some((b, i) => protectedPairs.has(pair(p[i], b)))).forEach(add);
   paths.filter(p => score(p) === undefined).sort((a, b) => a.length - b.length).slice(0, SOURCE_SELECTION.unknown).forEach(add);
   paths.forEach(add);
   const allowed = new Set(keep.flatMap(path => path.slice(1).map((b, i) => pair(path[i], b))));

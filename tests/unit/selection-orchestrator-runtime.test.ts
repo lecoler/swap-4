@@ -8,7 +8,12 @@ const runtimeMocks = vi.hoisted(() => ({
   quoteReadItem: vi.fn(),
   bestRefresh: vi.fn(),
   aggregateRead: vi.fn(async () => ({ items: {}, values: {} })),
+  selectionRate: vi.fn(), selectionWarmup: vi.fn(),
 }));
+
+vi.mock('../../src/ecosystems/evm/features/swap/modes/quote-registry', () => ({ getSwapQuoteRegistry: () => ({
+  get: async () => ({ selection: { readRate: runtimeMocks.selectionRate, warmup: runtimeMocks.selectionWarmup } }),
+}) }));
 
 vi.mock('../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator')>();
@@ -132,7 +137,32 @@ describe('selection orchestrator runtime', () => {
     runtimeMocks.quoteReadItem.mockReset();
     runtimeMocks.bestRefresh.mockReset();
     runtimeMocks.aggregateRead.mockClear();
+    runtimeMocks.selectionRate.mockReset();runtimeMocks.selectionWarmup.mockReset();
     await clearRouteFiRouteCacheForTests();
+  });
+
+  it.each(['swap-aggregator', 'swap-aggregator-internal'])('prequotes an empty selected %s through the mode capability', async (mode) => {
+    const signal = new AbortController().signal;
+    const input = { ...createRuntimeInput({ current: '' }), chainId: 4663, signal,
+      tokenIn: { ...bnb, chainId: 4663, symbol: 'ETH' }, tokenOut: { ...taxedToken, chainId: 4663 } };
+    runtimeMocks.runSelection.mockResolvedValue({ mode, poolKinds: {}, balances: {}, executionReady: true });
+    await runSelectionOrchestratorRuntime(input);
+    await vi.waitFor(() => expect(runtimeMocks.selectionWarmup).toHaveBeenCalledOnce());
+    const [context, options] = runtimeMocks.selectionWarmup.mock.calls[0];
+    expect(context).toMatchObject({ chainId: 4663, payAmount: '0.1', quoteSide: 'exactIn' });expect(options.signal).toBe(signal);
+    expect(input.setSelectionPoolKindReadyKey).toHaveBeenCalledWith('selection-pool');
+    expect(runtimeMocks.quoteReadItem).not.toHaveBeenCalled();
+    const rate = { chainId: 4663, tokenIn: input.tokenIn.address, tokenOut: input.tokenOut.address, source: 'seed' };
+    options.onRate(rate);expect(input.setQuoteRate).toHaveBeenCalledWith(rate);
+    input.activeAmountRef.current = '2';vi.mocked(input.setQuoteRate).mockClear();options.onRate(rate);
+    expect(input.setQuoteRate).not.toHaveBeenCalled();
+  });
+
+  it('does not launch a seed when the user has already entered an amount', async () => {
+    const input = { ...createRuntimeInput({ current: '2' }), chainId: 4663, signal: new AbortController().signal };
+    runtimeMocks.runSelection.mockResolvedValue({ mode: 'swap-aggregator', poolKinds: {}, balances: {}, executionReady: true });
+    await runSelectionOrchestratorRuntime(input);await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(runtimeMocks.selectionWarmup).not.toHaveBeenCalled();expect(runtimeMocks.quoteReadItem).not.toHaveBeenCalled();
   });
 
   it('uses the latest user amount after selection resolves instead of the earlier seed snapshot', async () => {

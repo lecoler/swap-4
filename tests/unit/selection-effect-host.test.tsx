@@ -9,6 +9,18 @@ vi.mock('../../src/ecosystems/evm/features/swap/page/selection-runtime-loader', 
   runSelectionOrchestratorRuntime: state.run, restoreSelectionDisplayRate: state.restore,
 }) }));
 afterEach(() => { cleanup();vi.clearAllMocks();vi.restoreAllMocks(); });
+
+it('aborts the old selection preparation when the user switches the token pair', async () => {
+  state.schedule.mockImplementation((task: () => Promise<void>) => { void task();return state.cancel; });
+  const props = input();const view = render(<SelectionOrchestratorEffectHost {...props} />);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const oldSignal = state.run.mock.calls[0][0].signal as AbortSignal;expect(oldSignal.aborted).toBe(false);
+  view.rerender(<SelectionOrchestratorEffectHost {...props} interactiveRevision={2} tokenOut={{ ...props.tokenOut!, address: '0x0000000000000000000000000000000000000040' }} />);
+  await act(async () => { await new Promise((resolve) => setTimeout(resolve, 0)); });
+  const latestSignal = state.run.mock.calls[state.run.mock.calls.length - 1][0].signal as AbortSignal;
+  expect(oldSignal.aborted).toBe(true);expect(latestSignal.aborted).toBe(false);
+  view.unmount();expect(latestSignal.aborted).toBe(true);
+});
 const input = ():SelectionOrchestratorEffectInput => ({
   chainId: 4663, tokenSelectionReady: true, primaryContentReady: false, interactiveRevision: 1, quoteSide: 'exactIn',
   tokenIn: { address: '0x0000000000000000000000000000000000000000', chainId: 4663, decimals: 18, symbol: 'ETH' },

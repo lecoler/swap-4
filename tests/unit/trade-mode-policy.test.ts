@@ -26,10 +26,13 @@ describe('mode assembly policies', () => {
     mocks.deployment.mockReturnValue({ contracts: { SwapExecutor: executor } });
   });
 
-  it('keeps the existing BSC and legacy selection tasks while avoiding duplicate aggregator preloads', () => {
+  it('keeps legacy selection tasks and delegates aggregator prequotes to its registered source', () => {
     expect(selectionPolicyForMode('unified')).toEqual({ displayRate: true, prepareTaxRoutes: false, handlerTax: true });
     expect(selectionPolicyForMode('routefi')).toEqual({ displayRate: true, prepareTaxRoutes: true, handlerTax: true });
-    expect(selectionPolicyForMode('swap-aggregator')).toEqual({ displayRate: false, prepareTaxRoutes: false, handlerTax: false });
+    for (const mode of ['swap-aggregator', 'swap-aggregator-internal'] as const) {
+      expect(selectionPolicyForMode(mode)).toEqual({ displayRate: true, prepareTaxRoutes: false, handlerTax: false,
+        selectionSource: 'external:swap-aggregator' });
+    }
     expect(selectionPolicyForMode('evm-v2-child').handlerTax).toBe(true);
     expect(selectionPolicyForMode('flap').handlerTax).toBe(false);
   });

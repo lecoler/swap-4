@@ -17,7 +17,7 @@ export const ROBINHOOD_POOL_DIRECTORY: PoolDirectoryConfig = {
   headers: { 'ngrok-skip-browser-warning': 'true' },
   pageSize: 1000,
   cacheMs: SWAP_REFRESH_POLICY.routeRediscoveryMs,
-  timeoutMs: 20_000,
+  timeoutMs: 5_000,
 };
 export const ROBINHOOD_DIRECTORY_POLICY = {
   poolInitCodeHashes: ROBINHOOD_POOL_INIT_CODE_HASHES,

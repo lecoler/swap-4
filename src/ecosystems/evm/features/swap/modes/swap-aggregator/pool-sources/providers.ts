@@ -82,7 +82,7 @@ export interface ProviderContext {
   request: PoolSourceRequest; profile: SourceProfile; signal: AbortSignal; http: SourceHttp;
   goPlus: GoPlusReader;
   allPools: () => readonly SourcePool[];
-  waitForEvidence?: () => Promise<void>;
+  waitForEvidence?: (hasEvidence: () => boolean) => Promise<void>;
   update: (pools: SourcePool[], state: SourceState, coveredPairs?: string[]) => void;
 }
 export async function runProvider(source: SourceId, ctx: ProviderContext) {
@@ -99,7 +99,9 @@ export async function runProvider(source: SourceId, ctx: ProviderContext) {
       const attempted = new Set<string>(), covered = new Set<string>();
       // One initial scope and one evidence-driven supplement; never recursively expand counterparts.
       for (let phase = 0; phase < 2; phase++) {
-        if (phase) await ctx.waitForEvidence?.();
+        if (phase) await ctx.waitForEvidence?.(() => directoryQueries(r, p, ctx.allPools())
+          .some((q) => q.tokens.some((token) => q.counterparts.some((other) => !attempted.has(pair(token, other))))));
+        checkAborted(signal);
         const pendingQueries = new Map<string, { tokens: Address[]; counterparts: Address[] }>();
         for (const q of directoryQueries(r, p, ctx.allPools())) for (const token of q.tokens) {
           const counterparts = q.counterparts.filter((other) => !attempted.has(pair(token, other)));

@@ -3,12 +3,12 @@ import { defer } from './compat';
 import { currencyPaths, sourceScope } from './scope';
 import { runProvider, SourceHttp } from './providers';
 import { createGoPlusReader, type GoPlusReader } from '../../../../../domains/token-security/goplus-source';
-import type { PoolSourceEvent, PoolSourceRequest, SourceId, SourcePool, SourceProfile, SourceState, Stage } from './types';
+import type { PoolSourceEvent, PoolSourceRequest, PoolSourceSubscription, SourceId, SourcePool, SourceProfile, SourceState } from './types';
 import type { Address } from 'viem';
 
 const BASE: SourceId[] = ['dexscreener', 'geckoterminal', 'goplus', 'rhpools', 'directory'];
 const state = (source: SourceId): SourceState => ({ source, status: 'pending', pages: 0, pools: 0, coverage: 'unknown' });
-type Listener = { request: PoolSourceRequest & { type: Stage }; callback: (e: PoolSourceEvent) => void };
+type Listener = { request: PoolSourceSubscription; callback: (e: PoolSourceEvent) => void };
 interface Collection {
   id: number; key: string; profile: SourceProfile; request: PoolSourceRequest; started: number;
   controller: AbortController; listeners: Set<Listener>; pools: Map<SourceId, SourcePool[]>;
@@ -20,11 +20,12 @@ export class PoolSourceEngine {
   private collections = new Map<string, Collection>();
   private sequence = 0;
   constructor(private readonly http = new SourceHttp(), private readonly goPlus: GoPlusReader = createGoPlusReader(http)) {}
-  subscribe(request: PoolSourceRequest & { type: Stage }, profile: SourceProfile, callback: Listener['callback']) {
+  subscribe(request: PoolSourceSubscription, profile: SourceProfile, callback: Listener['callback']) {
     if (request.chainId !== profile.chainId) throw new Error('UNSUPPORTED_CHAIN');
     const key = JSON.stringify([profile, request.chainId, request.tokenIn.toLowerCase(), request.tokenOut.toLowerCase(), request.marketContext]);
     let collection = this.collections.get(key);
-    if (!collection || collection.controller.signal.aborted || collection.done && Date.now() - collection.started >= profile.cacheMs) {
+    // A completed deadline snapshot remains reusable; only cancelled in-flight work is replaced.
+    if (!collection || !collection.done && collection.controller.signal.aborted || collection.done && Date.now() - collection.started >= profile.cacheMs) {
       const created: Collection = { id: ++this.sequence, key, request, profile, started: Date.now(), controller: new AbortController(),
         listeners: new Set(), pools: new Map(), states: new Map(BASE.map((source) => [source, state(source)])), done: false, lightDue: false, directoryPairs: [] };
       collection = created;this.collections.set(key, created);
@@ -44,14 +45,30 @@ export class PoolSourceEngine {
     };
   }
   private async start(c: Collection) {
+    const evidenceListeners = new Set<() => void>();
+    let sourcesDone = false;
+    const evidenceChanged = () => { for (const notify of evidenceListeners) notify(); };
     const nonDirectory = BASE.filter((source) => source !== 'directory').map((source) => runProvider(source, {
       request: c.request, profile: c.profile, signal: c.controller.signal, http: this.http, goPlus: this.goPlus,
       allPools: () => mergePools([...c.pools.values()]),
-      update: (pools, status) => { c.pools.set(source, pools);c.states.set(source, status);this.publish(c); },
+      update: (pools, status) => { c.pools.set(source, pools);c.states.set(source, status);this.publish(c);evidenceChanged(); },
     }));
+    void Promise.allSettled(nonDirectory).then(() => { sourcesDone = true;evidenceChanged(); });
     const directory = runProvider('directory', {
       request: c.request, profile: c.profile, signal: c.controller.signal, http: this.http, goPlus: this.goPlus,
-      waitForEvidence: () => Promise.allSettled(nonDirectory).then(() => undefined),
+      waitForEvidence: (hasEvidence) => new Promise<void>((resolve) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        const finish = () => {
+          clearTimeout(timer);evidenceListeners.delete(check);
+          c.controller.signal.removeEventListener('abort', finish);resolve();
+        };
+        const check = () => {
+          if (sourcesDone || c.controller.signal.aborted) { finish();return; }
+          // Coalesce useful counterpart arrivals once; unrelated sources cannot extend the window.
+          if (timer === undefined && hasEvidence()) timer = setTimeout(finish, Math.min(100, c.profile.lightMs));
+        };
+        evidenceListeners.add(check);c.controller.signal.addEventListener('abort', finish, { once: true });check();
+      }),
       allPools: () => mergePools([...c.pools.values()]),
       update: (pools, status, covered) => {
  c.pools.set('directory', pools);c.states.set('directory', status);
@@ -82,12 +99,15 @@ export class PoolSourceEngine {
         && path.slice(1).every((b, i) => edges.has(pair(path[i], b)) || scope.common.has(path[i]) || scope.common.has(b)));
       const settled = c.done;
       if (listener.request.type === 'full' ? !settled : !connected && !c.lightDue && !settled) continue;
+      const candidateVersion = version(all);
+      if (listener.request.type === 'light' && listener.request.afterVersion !== undefined && !settled
+        && (!connected || candidateVersion === listener.request.afterVersion)) continue;
       const states = [...c.states.values()].map((s) => ({ ...s }));
       const failed = states.some((s) => s.status === 'error'), available = states.some((s) => s.status === 'ready');
       const event: PoolSourceEvent = { type: listener.request.type, chainId: c.profile.chainId, requestKey: requestKey(listener.request), collectionId: c.id,
         status: all.length ? 'ready' : failed && !available ? 'error' : 'empty', dispatchReason: settled ? 'settled' : connected ? 'connected' : 'deadline',
         pools, unresolved: all.filter((p) => !p.token0 || !p.token1 || p.protocol === undefined || p.protocol === 2 && !p.key),
-        candidateVersion: version(all), settled, coverage: failed || !settled ? 'partial' : 'unknown', sources: states,
+        candidateVersion, settled, coverage: failed || !settled ? 'partial' : 'unknown', sources: states,
         directoryPairs: [...c.directoryPairs] };
       c.listeners.delete(listener);
       try { listener.callback(event); } catch { /* A consumer cannot interrupt the other subscriptions. */ }

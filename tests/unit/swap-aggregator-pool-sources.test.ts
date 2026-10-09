@@ -11,6 +11,7 @@ import { mergePools } from '../../src/ecosystems/evm/features/swap/modes/swap-ag
 import { computeV4PoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import { parseFilteredDirectoryPage } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
 import type { PoolSourceEvent, SourceProfile, SourcePool, WorkerInput, WorkerOutput } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
+import { ROBINHOOD_POOL_DIRECTORY } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/robinhood';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const profile: SourceProfile = { chainId: 4663, revision: 'test', common: [a(2)], hot: [a(5)], wrappedNative: a(9),
@@ -57,6 +58,53 @@ describe('pool source stages and failure isolation', () => {
     engine.subscribe({ ...request, type: 'full' }, profile, (e) => events.push(e));
     await vi.advanceTimersByTimeAsync(120);
     expect(events.map((e) => e.type)).toEqual(['light', 'full']);expect(events[1].status).toBe('error');
+  });
+  it('ends Robinhood collection at five seconds and reuses its partial snapshot without refetching', async () => {
+    vi.useFakeTimers();expect(ROBINHOOD_POOL_DIRECTORY.timeoutMs).toBe(5000);
+    const aborted = vi.fn();
+    const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+      if (String(url).includes('goplus')) return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => { aborted();reject(new DOMException('aborted', 'AbortError')); });
+      });
+      return new Response(JSON.stringify([raw]));
+    });
+    const p = { ...profile, timeoutMs: ROBINHOOD_POOL_DIRECTORY.timeoutMs }, engine = engineFor(fetcher);
+    const full = vi.fn();engine.subscribe({ ...request, type: 'full' }, p, full);
+    await vi.advanceTimersByTimeAsync(4999);expect(full).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2);
+    expect(full).toHaveBeenCalledOnce();expect(aborted).toHaveBeenCalledOnce();
+    expect(full.mock.calls[0][0]).toMatchObject({ status: 'ready', settled: true, coverage: 'partial' });
+    expect(full.mock.calls[0][0].pools).toHaveLength(1);
+    const cached = vi.fn();engine.subscribe({ ...request, type: 'full' }, p, cached);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(cached).toHaveBeenCalledOnce();expect(cached.mock.calls[0][0]).toEqual(full.mock.calls[0][0]);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    await vi.advanceTimersByTimeAsync(p.cacheMs);
+    engine.subscribe({ ...request, type: 'full' }, p, vi.fn());await vi.advanceTimersByTimeAsync(1);
+    expect(fetcher).toHaveBeenCalledTimes(4);
+  });
+  it('rearms light for changed usable pools without restarting HTTP or waiting for a hung source', async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+      if (String(url).includes('goplus')) return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+      await new Promise((r) => setTimeout(r, 40));return new Response(JSON.stringify([raw]));
+    });
+    const engine = engineFor(fetcher), light = vi.fn(), recovery = vi.fn(), full = vi.fn();
+    engine.subscribe({ ...request, type: 'full' }, profile, full);
+    engine.subscribe({ ...request, type: 'light' }, profile, light);
+    await vi.advanceTimersByTimeAsync(21);
+    expect(light).toHaveBeenCalledOnce();expect(light.mock.calls[0][0].pools).toEqual([]);
+    engine.subscribe({ ...request, type: 'light', afterVersion: light.mock.calls[0][0].candidateVersion }, profile, recovery);
+    await vi.advanceTimersByTimeAsync(1);expect(recovery).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(20);
+    expect(recovery).toHaveBeenCalledOnce();expect(recovery.mock.calls[0][0].pools).toHaveLength(1);
+    expect(full).not.toHaveBeenCalled();expect(fetcher).toHaveBeenCalledTimes(2);
+    const unchanged = vi.fn();
+    engine.subscribe({ ...request, type: 'light', afterVersion: recovery.mock.calls[0][0].candidateVersion }, profile, unchanged);
+    await vi.advanceTimersByTimeAsync(1);expect(unchanged).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(60);expect(full).toHaveBeenCalledOnce();expect(fetcher).toHaveBeenCalledTimes(2);
   });
   it('cooldown suppresses subsequent HTTP 429 requests', async () => {
     const fetcher = vi.fn<typeof fetch>(async () => new Response('', { status: 429, headers: { 'retry-after': '60' } }));
@@ -170,6 +218,39 @@ describe('schema 5', () => {
       goPlus: vi.fn(), http, signal: new AbortController().signal, allPools: () => [], update: (_p, s) => states.push(s) });
     expect(queries.some((q) => (q as { tokens: string[] }).tokens.includes(a(5)))).toBe(true);
     expect(queries.every((q) => (q as { counterpartTokens: string[] }).counterpartTokens.length > 0)).toBe(true);
+  });
+  it('starts one coalesced directory supplement from relevant evidence before another source times out', async () => {
+    vi.useFakeTimers();
+    const queries: { tokens: Address[]; counterpartTokens: Address[]; at: number }[] = [];
+    const start = Date.now(), full = vi.fn();
+    const fetcher = vi.fn<typeof fetch>(async (url, init) => {
+      if (String(url).includes('goplus')) return new Promise<Response>((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
+      });
+      if (String(url).includes('dexscreener')) {
+        await new Promise((r) => setTimeout(r, 200));
+        return new Response(JSON.stringify([{ ...raw, baseToken: { address: a(3) }, quoteToken: { address: a(4) } }]));
+      }
+      const q = JSON.parse(String(init?.body));queries.push({ ...q, at: Date.now() - start });
+      return new Response(JSON.stringify(response({ tokens: q.tokens, counterpartTokens: q.counterpartTokens, pools: [] })));
+    });
+    const p = { ...profile, lightMs: 1000, timeoutMs: 20000,
+      directory: { chainId: 4663, endpoint: 'https://directory.test/v2', cacheMs: 30000, timeoutMs: 20000, pageSize: 1000 } };
+    const engine = engineFor(fetcher);engine.subscribe({ ...request, type: 'full' }, p, full);
+    await vi.advanceTimersByTimeAsync(199);
+    const initial = queries.length;expect(initial).toBeGreaterThan(0);
+    await vi.advanceTimersByTimeAsync(100);expect(queries).toHaveLength(initial);
+    await vi.advanceTimersByTimeAsync(2);
+    const supplement = queries.slice(initial);expect(supplement.length).toBeGreaterThan(0);
+    expect(supplement.every((q) => q.at === 300)).toBe(true);
+    expect(supplement.some((q) => q.tokens.includes(a(4)))).toBe(true);
+    expect(full).not.toHaveBeenCalled();
+    const allPairs = queries.flatMap((q) => q.tokens.flatMap((t) => q.counterpartTokens.map((c) => [t, c].sort().join(':'))));
+    expect(new Set(allPairs).size).toBe(allPairs.length);
+    const queryCount = queries.length;
+    await vi.advanceTimersByTimeAsync(10000);
+    expect(full).toHaveBeenCalledOnce();expect(queries).toHaveLength(queryCount);
+    expect(full.mock.calls[0][0].coverage).toBe('partial');expect(vi.getTimerCount()).toBe(0);
   });
   it('retracts old pages after cursor 409 and restarts the filtered group once', async () => {
     const oldKey = { ...key, currency1: a(5) }, newKey = { ...oldKey, fee: 500 };
