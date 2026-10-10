@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { encodeFunctionResult, parseAbi, type Address, type Hex } from 'viem';
 import { MULTICALL3_READ_ABI } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
-import type { AggregatorClient } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
-import { discoverCandidatePools, type DiscoveryOptions, type DepthBatchReader } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
+import type { AggregatorClient, PoolIdentityQuery } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { discoverCandidatePools, type DiscoveryOptions, type DepthBatchReader, type DepthReadJob } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
 import { computeV4PoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import type { Candidates, DiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { getQuoteCacheSoftTtlMs } from '../../src/ecosystems/evm/config/quote-lifetime';
@@ -35,6 +35,32 @@ function fixture() {
 }
 afterEach(async () => { await poolIdentityCache.flush();poolIdentityCache.clearMemory();vi.useRealTimers(); });
 describe('two-stage candidate session', () => {
+  it('reads missing V4 identity and known full-stage pool snapshots once, then reuses them without changing coverage', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });vi.setSystemTime(10000);
+    const f = fixture(), known = sourcePool(100), missing = { ...sourcePool(3000), key: undefined };
+    const snapshot = { depth: 100n, state: 1, sqrtPriceX96: 1n << 96n, tick: 0, protocolFee: 0, lpFee: 3000 };
+    const readPoolsWithIdentity = vi.fn(async (queries: readonly PoolIdentityQuery[], jobs: readonly DepthReadJob[]) => {
+      expect(queries).toHaveLength(1);expect(queries[0].id).toBe(missing.id);
+      expect(jobs.flatMap((j) => j.ids)).toEqual([known.id]);
+      return { identities: [{ valid: true, source: a(10), key: sourcePool(3000).key!, snapshot, readAt: Date.now() }],
+        depths: jobs.map((j) => [j.ids.map(() => 100n), j.ids.map(() => 1), j.ids.map(() => snapshot)] as const) };
+    });
+    const client = { ...f.client, deployment: { ...f.client.deployment, identitySnapshots: true }, readPoolsWithIdentity } as unknown as AggregatorClient;
+    const discover = createSourceDiscovery({ ...f.policy, v4PositionManagers: { [a(10)]: a(20) } });
+    const options = { current: () => true }, sourceRequest = makeSourceRequest(request, 4663, options);
+    await discover(request, client, options, profile, sourceRequest, event('light', [sourcePool(500)]));
+    expect(f.read).toHaveBeenCalledOnce();
+    const full = event('full', [known, missing]);
+    const prepared = discover.prepare(request, client, options, profile, sourceRequest, full);
+    await prepared;
+    const result = await discover(request, client, options, profile, sourceRequest, full, prepared);
+    expect(readPoolsWithIdentity).toHaveBeenCalledOnce();expect(f.read).toHaveBeenCalledOnce();
+    expect(result.pools.map((p) => p.key.fee).sort((a, b) => a - b)).toEqual([100, 500, 3000]);
+    // Immutable keys persist; state expires under the original TTL, with no new identity getter.
+    vi.setSystemTime(10000 + getQuoteCacheSoftTtlMs(4663) + 1);
+    await discover(request, client, options, profile, sourceRequest, full);
+    expect(readPoolsWithIdentity).toHaveBeenCalledOnce();expect(f.read).toHaveBeenCalledTimes(2);
+  });
   it('prepares full identities during the light quote, with no extra read or lost pool', async () => {
     const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
     const key = sourcePool(3000).key!;

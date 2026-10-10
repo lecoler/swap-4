@@ -3,14 +3,14 @@ import { ZERO_ADDRESS } from '../../../../config/chain-addresses';
 import { getCachedTokenMetadata } from '../../../../domains/tokens/token-metadata-cache';
 import { getQuoteCacheSoftTtlMs } from '../../../../config/quote-lifetime';
 import type { AggregatorClient } from '../../../../domains/swap-aggregator/client';
-import type { PoolRead } from '../../../../domains/swap-aggregator/candidate-discovery';
+import { configuredAddressPools, type PoolRead } from '../../../../domains/swap-aggregator/candidate-discovery';
 import type { Boundary, Candidates, DiscoveryRequest, Pool } from '../../../../domains/swap-aggregator/types';
 import type { DirectoryDiscoveryConfig } from './directory-discovery';
-import { createPoolIdentityReader, type PoolHint } from './pool-identity';
+import { createPoolIdentityReader, resolvePoolIdentity, type PoolHint } from './pool-identity';
 import { createV4PoolIdentityReader } from './v4-pool-identity';
-import { mergePools, pair, unique } from './pool-sources/identity';
-import { poolId, usd } from './pool-sources/identity';
-import { computeV4PoolId } from '../../../../domains/swap-aggregator/pool-address';
+import { createIdentitySnapshotReader } from './identity-snapshots';
+import { mergePools, pair, unique, poolId, usd } from './pool-sources/identity';
+import { candidatePoolKey, computeV4PoolId, orderedTokens } from '../../../../domains/swap-aggregator/pool-address';
 import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains/swap-aggregator/price-pools';
 import { selectSourceGraph, selectSourcePools } from './pool-sources/selection';
 import type { PoolSourceEvent, PoolSourceRequest, SourcePool, SourceProfile } from './pool-sources/types';
@@ -38,13 +38,20 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
   const identities = createPoolIdentityReader(policy.poolInitCodeHashes);
   const v4Identities = createV4PoolIdentityReader(policy.v4PositionManagers);
   const sessions = new Map<string, { reads: Map<string, PoolRead>; queue: Promise<unknown> }>();
-  // Immutable identities can prepare while the previous stage is quoting.
-  // Reserve/price snapshots stay in the serialized discovery below, read when consumed.
+  const sessionFor = (request: DiscoveryRequest, client: AggregatorClient) => {
+    const key = JSON.stringify([client.deployment, poolIdentityScope(client.deployment.chainId, request, policy.poolInitCodeHashes ?? {})]);
+    let session = sessions.get(key);if (!session) { session = { reads: new Map(), queue: Promise.resolve() };sessions.set(key, session); }
+    while (sessions.size > 24) sessions.delete(sessions.keys().next().value!);
+    return session;
+  };
+  // Full prepares identities and their state together; mutable snapshots retain
+  // the same age/cancellation rules when consumed by serialized discovery.
   const prepare = async (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions, profile: SourceProfile,
     sourceRequest: PoolSourceRequest, event?: PoolSourceEvent) => {
     const active = () => { checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError'); };
     active();
     const current = () => !options.signal?.aborted && options.current();
+    const reads = new Map<string, PoolRead>();
     const seeds: SourcePool[] = (options.discoveryPools ?? []).filter((p) =>
       p.protocol === 0 ? request.v2Sources.some((s) => s.factory.toLowerCase() === p.source.toLowerCase())
         : p.protocol === 1 ? request.v3Sources.some((s) => s.factory.toLowerCase() === p.source.toLowerCase())
@@ -75,11 +82,41 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
     const hints: PoolHint[] = chosen.flatMap((p) => (p.protocol === 0 || p.protocol === 1 ? [p.protocol] as const : p.protocol === undefined ? [0, 1] as const : []).map((protocol) =>
       ({ protocol, address: p.id as Address, token0: p.token0, token1: p.token1, fee: p.fee,
         tokens: new Set(p.queriedTokens.length ? p.queriedTokens : unique([p.token0!, p.token1!].filter(Boolean))) })));
+    const combined = client.deployment.identitySnapshots ? createIdentitySnapshotReader(client, current, reads, () => {
+      // Read the advertised graph's known pools/probes with its missing identities.
+      // Final graph selection still runs after recovery; newly revealed pairs are
+      // discovered normally, never discarded to force a single RPC.
+      const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds);
+      const normal = (a: Address) => (a.toLowerCase() === ZERO_ADDRESS ? profile.wrappedNative : a).toLowerCase() as Address;
+      const currencies = unique([...graph.pools.flatMap((p) => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
+      const pools: Pool[] = hints.flatMap((hint) => {
+        const pool = resolvePoolIdentity(request, hint, policy.poolInitCodeHashes ?? {});return pool ? [pool] : [];
+      });
+      const pairs = new Set<string>();
+      for (const p of graph.pools) if (p.protocol === 2 && p.manager) {
+        const i = request.v4Sources.findIndex((s) => s.manager.toLowerCase() === p.manager);
+        if (i < 0) continue;
+        pairs.add(`${p.manager}:${pair(p.token0!, p.token1!)}`);
+        if (p.key) pools.push({ protocol: 2, source: p.manager, reader: request.v4Sources[i].stateView, sourceIndex: BigInt(i), pool: ZERO_ADDRESS, key: p.key });
+      }
+      for (const [i, a] of currencies.entries()) for (const b of currencies.slice(i + 1)) {
+        if (!graph.allowed.has(pair(normal(a), normal(b)))) continue;
+        pools.push(...configuredAddressPools(request, a, b, policy.poolInitCodeHashes ?? {}));
+        const [currency0, currency1] = orderedTokens(a, b);
+        request.v4Sources.forEach((source, sourceIndex) => {
+          if (pairs.has(`${source.manager.toLowerCase()}:${pair(a, b)}`)) return;
+          for (const template of policy.v4TemplatesForPair(source, a, b)) pools.push({ protocol: 2, source: source.manager,
+            reader: source.stateView, sourceIndex: BigInt(sourceIndex), pool: ZERO_ADDRESS, key: { currency0, currency1, ...template } });
+        });
+      }
+      const cached = sessionFor(request, client).reads, now = Date.now(), ttl = getQuoteCacheSoftTtlMs(client.deployment.chainId);
+      return pools.filter((pool) => { const read = cached.get(candidatePoolKey(pool));return !read?.readAt || now < read.readAt || now - read.readAt >= ttl; });
+    }) : undefined;
     // Optional identity getter RPCs belong to full discovery. Light uses
     // cached/CREATE2 identities and base probes without a serial round trip.
     const [recovered, verified] = await Promise.all([
-      v4Identities(request, client, v4Graph.pools, current, event?.type === 'full'),
-      identities(request, client, hints, current, event?.type !== 'light'),
+      v4Identities(request, client, v4Graph.pools, current, event?.type === 'full', combined),
+      identities(request, client, hints, current, event?.type !== 'light', combined),
     ]);active();
     metadata = mergePools([metadata, recovered]);
     const byAddress = new Map(verified.map((p) => [p.pool, p]));
@@ -94,18 +131,16 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       const i = request.v4Sources.findIndex((s) => s.manager.toLowerCase() === p.manager);
       return { protocol: 2, source: p.manager!, reader: request.v4Sources[i].stateView, sourceIndex: BigInt(i), pool: ZERO_ADDRESS, key: p.key! };
     });
-    return { graph, known, chosen };
+    return { graph, known, chosen, reads };
   };
   const discover = (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions, profile: SourceProfile,
     sourceRequest: PoolSourceRequest, event?: PoolSourceEvent, prepared?: ReturnType<typeof prepare>): Promise<Candidates> => {
     const hashes = policy.poolInitCodeHashes ?? {};
-    const key = JSON.stringify([client.deployment, poolIdentityScope(client.deployment.chainId, request, hashes)]);
-    let session = sessions.get(key);if (!session) { session = { reads: new Map(), queue: Promise.resolve() };sessions.set(key, session); }
-    const s = session;
+    const s = sessionFor(request, client);
     const run = async () => {
       const active = () => { checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError'); };
       active();
-      const { graph, known, chosen } = await (prepared ?? prepare(request, client, options, profile, sourceRequest, event));active();
+      const { graph, known, chosen, reads } = await (prepared ?? prepare(request, client, options, profile, sourceRequest, event));active();
       const normal = (a: Address) => (a.toLowerCase() === ZERO_ADDRESS ? profile.wrappedNative : a).toLowerCase() as Address;
       const local = request.v2Sources.length || request.v3Sources.length ? localPairScope(
         sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
@@ -115,6 +150,7 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
         pool, liquidityUsd: usd(graph.pools[i]),
       })));
       const now = Date.now(), ttl = getQuoteCacheSoftTtlMs(client.deployment.chainId);
+      for (const [id, read] of reads) if ((s.reads.get(id)?.readAt ?? -1) <= read.readAt!) s.reads.set(id, read);
       for (const [id, read] of s.reads) if (read.readAt === undefined || now < read.readAt || now - read.readAt >= ttl) s.reads.delete(id);
       const currencies = unique([...local?.currencies ?? [], ...graph.paths.flat(), ...graph.pools.flatMap((p) => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
       const connections = mergedPairConnections(currencies, graph.allowed, profile.wrappedNative, local);
@@ -136,7 +172,6 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
         discoveryComplete: candidates.discoveryComplete && event?.coverage !== 'partial' };
     };
     const pending = s.queue.catch(() => undefined).then(run);s.queue = pending;
-    while (sessions.size > 24) sessions.delete(sessions.keys().next().value!);
     return pending;
   };
   return Object.assign(discover, { prepare });

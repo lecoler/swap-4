@@ -5,6 +5,7 @@ import { readMulticall } from '../../../../domains/rpc/read-multicall';
 import type { AggregatorClient } from '../../../../domains/swap-aggregator/client';
 import { computeV2PoolAddress, computeV3PoolAddress } from '../../../../domains/swap-aggregator/pool-address';
 import type { DiscoveryRequest, Pool } from '../../../../domains/swap-aggregator/types';
+import type { IdentityReadContext } from './identity-snapshots';
 
 export interface PoolHint { protocol: 0 | 1; address: Address; tokens: Set<Address>; token0?: Address; token1?: Address; fee?: number }
 const lower = (a: Address) => a.toLowerCase() as Address;
@@ -39,7 +40,7 @@ export function resolvePoolIdentity(request: DiscoveryRequest, hint: PoolHint, h
 export function createPoolIdentityReader(hashes: Readonly<Record<string, Hex>> = {}) {
   const identities = new Map<string, Pool>();
   const failures = new Map<string, number>();
-  return async (request: DiscoveryRequest, client: AggregatorClient, supplied: readonly PoolHint[], current: () => boolean, readMissing = true): Promise<Pool[]> => {
+  return async (request: DiscoveryRequest, client: AggregatorClient, supplied: readonly PoolHint[], current: () => boolean, readMissing = true, combined?: IdentityReadContext): Promise<Pool[]> => {
     // Identity hints are supplied by the independent pool-source module.
     const hints = supplied.filter((h) =>
       (h.protocol === 0 ? request.v2Sources : request.v3Sources).some((s) => hashes[lower(s.factory)]));
@@ -61,10 +62,12 @@ export function createPoolIdentityReader(hashes: Readonly<Record<string, Hex>> =
       if (pool) { if (pool.protocol === hint.protocol) include(hint, pool); } else if (!failures.has(key(hint)) || Date.now() < failures.get(key(hint))!
         || Date.now() - failures.get(key(hint))! >= SWAP_REFRESH_POLICY.routeRediscoveryMs) pending.push(hint);
     }
-    for (let offset = 0; readMissing && offset < pending.length && current(); offset += BATCH_POOLS) {
-      const batch = pending.slice(offset, offset + BATCH_POOLS);
+    const capacity = combined ? pending.length : BATCH_POOLS;
+    for (let offset = 0; readMissing && offset < pending.length && current(); offset += capacity) {
+      const batch = pending.slice(offset, offset + capacity);
       try {
-        const values = await readMulticall({ chainId: client.deployment.chainId,
+        const snapshots = combined ? await combined.read(batch.map((hint) => ({ protocol: hint.protocol, source: ZERO_ADDRESS, reader: ZERO_ADDRESS, id: hint.address }))) : undefined;
+        const values = snapshots ? undefined : await readMulticall({ chainId: client.deployment.chainId,
           calls: batch.flatMap((hint) => methods(hint.protocol).map((functionName) => ({ target: hint.address, allowFailure: true,
             callData: encodeFunctionData({ abi: ABI, functionName }) }))),
           client: { call: (args) => client.rpc.call({ ...args, gas: 3_000_000n, blockTag: 'latest', batch: false }) },
@@ -73,11 +76,12 @@ export function createPoolIdentityReader(hashes: Readonly<Record<string, Hex>> =
         for (const hint of batch) failures.set(key(hint), Date.now());
         while (failures.size > MAX_IDENTITIES) failures.delete(failures.keys().next().value!);
         let cursor = 0;
-        for (const hint of batch) {
-          const names = methods(hint.protocol), words = values.slice(cursor, cursor + names.length);cursor += names.length;
+        for (const [i, hint] of batch.entries()) {
+          const names = methods(hint.protocol), words = values?.slice(cursor, cursor + names.length);cursor += names.length;
           try {
-            if (words.length !== names.length || words.some((v) => !v.success)) continue;
-            const decoded = names.map((functionName, i) => decodeFunctionResult({ abi: ABI, functionName, data: words[i].returnData }));
+            if (snapshots ? !snapshots[i]?.valid : words!.length !== names.length || words!.some((v) => !v.success)) continue;
+            const decoded = snapshots ? [snapshots[i].key.currency0, snapshots[i].key.currency1, snapshots[i].source, snapshots[i].key.fee]
+              : names.map((functionName, i) => decodeFunctionResult({ abi: ABI, functionName, data: words![i].returnData }));
             const [token0, token1, factory] = decoded;
             if (!address(token0) || !address(token1) || !address(factory) || lower(token0) >= lower(token1)) continue;
             const sources = hint.protocol === 0 ? request.v2Sources : request.v3Sources;
@@ -95,6 +99,7 @@ export function createPoolIdentityReader(hashes: Readonly<Record<string, Hex>> =
             failures.delete(key(hint));
             while (identities.size > MAX_IDENTITIES) identities.delete(identities.keys().next().value!);
             include(hint, pool);
+            if (snapshots) combined!.remember(pool, snapshots[i]);
           } catch { /* A malformed/reverting optional hint does not discard base candidates. */ }
         }
       } catch {

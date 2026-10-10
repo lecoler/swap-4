@@ -51,6 +51,24 @@ const ZERO: Address = ZERO_ADDRESS;
 const failureData = toHex('Pool depth read failed');
 const pairKey = (a: Address, b: Address) => orderedTokens(a, b).join(':');
 
+/** Shared address planning; computing an address never proves a pool exists. */
+export function configuredAddressPools(request: DiscoveryRequest, a: Address, b: Address, hashes: Readonly<Record<string, Hex>>): Pool[] {
+  const [currency0, currency1] = orderedTokens(a, b);
+  if (currency0 === ZERO) return [];
+  const key = { currency0, currency1, fee: 0, tickSpacing: 0, hooks: ZERO };
+  return [
+    ...request.v2Sources.map((s, i): Pool => {
+      const hash = hashes[lower(s.factory)];if (!hash) throw new Error('AGGREGATOR_POOL_INIT_HASH_REQUIRED');
+      return { protocol: 0, source: s.factory, reader: ZERO, pool: computeV2PoolAddress(s.factory, a, b, hash), key, sourceIndex: BigInt(i) };
+    }),
+    ...request.v3Sources.flatMap((s, i) => {
+      const hash = hashes[lower(s.factory)];if (!hash) throw new Error('AGGREGATOR_POOL_INIT_HASH_REQUIRED');
+      return [...new Set(s.feeTiers)].map((fee): Pool => ({ protocol: 1, source: s.factory, reader: ZERO,
+        pool: computeV3PoolAddress(s.factory, a, b, fee, hash), key: { ...key, fee }, sourceIndex: BigInt(i) }));
+    }),
+  ];
+}
+
 /** Layered discovery within the mode's pair scope; only bounded depth reads run on chain. */
 export async function discoverCandidatePools(request: DiscoveryRequest, read: DepthBatchReader, options: DiscoveryOptions = {}): Promise<Candidates> {
   const active = () => { if (options.current && !options.current()) throw new DOMException('Superseded candidate discovery', 'AbortError'); };
@@ -180,17 +198,8 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     const key: Pool['key'] = { currency0, currency1, fee: 0, tickSpacing: 0, hooks: ZERO };
     if (currency0 !== ZERO && (!v2V3Currencies || v2V3Currencies.has(currency0) && v2V3Currencies.has(currency1))
       && (!options.v2V3PairAllowed || options.v2V3PairAllowed(currency0, currency1))) {
-      request.v2Sources.forEach((s, i) => {
-        const hash = hashes[lower(s.factory)]; if (!hash) throw new Error('AGGREGATOR_POOL_INIT_HASH_REQUIRED');
-        pools.push(addressByTemplate.get(`0:${lower(s.factory)}:${pairKey(a, b)}:0`)
-          ?? { protocol: 0, source: s.factory, reader: ZERO, pool: computeV2PoolAddress(s.factory, a, b, hash), key, sourceIndex: BigInt(i) });
-      });
-      request.v3Sources.forEach((s, i) => {
-        const hash = hashes[lower(s.factory)]; if (!hash) throw new Error('AGGREGATOR_POOL_INIT_HASH_REQUIRED');
-        for (const fee of new Set(s.feeTiers)) pools.push(addressByTemplate.get(`1:${lower(s.factory)}:${pairKey(a, b)}:${fee}`)
-          ?? { protocol: 1, source: s.factory, reader: ZERO,
-            pool: computeV3PoolAddress(s.factory, a, b, fee, hash), key: { ...key, fee }, sourceIndex: BigInt(i) });
-      });
+      pools.push(...configuredAddressPools(request, a, b, hashes).map((p) =>
+        addressByTemplate.get(`${p.protocol}:${lower(p.source)}:${pairKey(a, b)}:${p.key.fee}`) ?? p));
     }
     pools.push(...addressByPair.get(pairKey(a, b)) ?? [], ...v4ByPair.get(pairKey(a, b))?.values() ?? []);
     if ((options.knownV4Pools !== undefined || options.resolveV4Pools) && !options.v4TemplatesForPair) return pools;

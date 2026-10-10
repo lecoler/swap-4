@@ -3,9 +3,6 @@ import { ZERO_ADDRESS } from '../../config/chain-addresses';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import { readMulticall } from '../rpc/read-multicall';
 import { CANDIDATES_ABI } from './abi/CandidatePools';
-import { POOL_SNAPSHOTS_ABI } from './abi/PoolSnapshots';
-import { POOL_SNAPSHOT_PAGE_ABI } from './abi/PoolSnapshotPage';
-import { buildCandidateCall } from './candidate-request';
 import { EXECUTOR_ABI } from './abi/SwapExecutor';
 import { FIXED_QUOTER_ABI } from './abi/FixedRouteQuoter';
 import { PATH_QUOTER_ABI } from './abi/PathQuoter';
@@ -27,6 +24,8 @@ export { poolIdentity } from './pool-address';
 export type AggregatorRpc = Pick<ReturnType<typeof createPublicReadClient>, 'call' | 'request'>;
 export type QuoteContext = SearchRequest['context'];
 interface SnapshotWords { depth: bigint; state: number; data: bigint }
+export interface PoolIdentityQuery { protocol: 0 | 1 | 2; source: Address; reader: Address; id: Hex }
+export interface IdentitySnapshot { valid: boolean; source: Address; key: Pool['key']; snapshot: PoolSnapshot; readAt: number }
 export interface QuotePreparation {
   account?: Address;
   context: QuoteContext;
@@ -44,6 +43,21 @@ export interface QuotePreparation {
   decorateRoute?: (route:ReturnType<typeof aggregatorRoutePresentation>) => ReturnType<typeof aggregatorRoutePresentation>;
   taxScopes?: (route:ReturnType<typeof aggregatorRoutePresentation>) => Readonly<Record<string, string>>;
 }
+function snapshotJobs(jobs: readonly DepthReadJob[]) {
+  const owners: number[] = [];
+  const input = jobs.flatMap((job, owner) => {
+    const perItem = [60_000n, 105_000n, 15_000n][job.protocol];
+    const capacity = Math.max(1, Number(COMPACT_DEPTH_POLICY.gas / (4n * perItem)));
+    const groups: DepthReadJob[] = [];
+    for (let offset = 0; offset < job.ids.length; offset += capacity) {
+      owners.push(owner);
+      groups.push({ ...job, ids: job.ids.slice(offset, offset + capacity).map((id) => `0x${id.slice(2).padStart(64, '0')}` as Hex) });
+    }
+    return groups;
+  });
+  return { input, owners };
+}
+
 export const stableHash = (value: unknown) => keccak256(toHex(JSON.stringify(value, (_key, item) => typeof item === 'bigint' ? item.toString() : item)));
 
 export function planStructure(plan: ExecutionPlan): ExecutionPlan {
@@ -102,7 +116,7 @@ export class AggregatorClient {
   async readDepthBatch(protocol: Pool['protocol'], source: Address, ids: readonly Hex[]): Promise<DepthBatch> {
     if (this.deployment.snapshotPages) return (await this.readSnapshotPages([{ protocol, source, ids }]))[0];
     if (this.deployment.poolSnapshots) return this.snapshotBatch(await this.call<readonly SnapshotWords[]>(
-      this.deployment.contracts.CandidatePools, POOL_SNAPSHOTS_ABI, ['readV2Snapshots', 'readV3Snapshots', 'readV4Snapshots'][protocol],
+      this.deployment.contracts.CandidatePools, CANDIDATES_ABI, ['readV2Snapshots', 'readV3Snapshots', 'readV4Snapshots'][protocol],
       protocol === 2 ? [source, ids] : [ids], undefined, 0n, 12_000_000n), protocol);
     return this.call(this.deployment.contracts.CandidatePools, CANDIDATES_ABI,
       protocol === 0 ? 'readV2Depths' : protocol === 1 ? 'readV3Depths' : 'readV4Depths',
@@ -111,18 +125,17 @@ export class AggregatorClient {
   async readDepthsTogether(jobs: readonly DepthReadJob[]): Promise<readonly DepthBatch[]> {
     if (this.deployment.snapshotPages) return this.readSnapshotPages(jobs);
     const snapshots = this.deployment.poolSnapshots;
-    const abi = snapshots ? POOL_SNAPSHOTS_ABI : CANDIDATES_ABI;
     const methods = jobs.map((job) => snapshots ? ['readV2Snapshots', 'readV3Snapshots', 'readV4Snapshots'][job.protocol]
       : ['readV2Depths', 'readV3Depths', 'readV4Depths'][job.protocol]);
     const result = await readMulticall({ chainId: this.deployment.chainId,
       calls: jobs.map((job, index) => ({ target: this.deployment.contracts.CandidatePools, allowFailure: false,
-        callData: encodeFunctionData({ abi: abi as Abi, functionName: methods[index], args: job.protocol === 2 ? [job.source, job.ids] : [job.ids] }) })),
+        callData: encodeFunctionData({ abi: CANDIDATES_ABI as Abi, functionName: methods[index], args: job.protocol === 2 ? [job.source, job.ids] : [job.ids] }) })),
       client: { call: (args) => this.rpc.call({ ...args, blockTag: 'latest', gas: COMPACT_DEPTH_POLICY.gas, batch: false }) },
     });
     if (result.length !== jobs.length) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
     return result.map((item, i) => {
       if (!item.success) throw Object.assign(new Error('AGGREGATOR_DEPTH_CALL_FAILED'), { data: item.returnData });
-      const result = decodeFunctionResult({ abi: abi as Abi, functionName: methods[i], data: item.returnData });
+      const result = decodeFunctionResult({ abi: CANDIDATES_ABI as Abi, functionName: methods[i], data: item.returnData });
       return snapshots ? this.snapshotBatch(result as readonly SnapshotWords[], jobs[i].protocol) : result as DepthBatch;
     });
   }
@@ -132,17 +145,7 @@ export class AggregatorClient {
     // conservative per-item budget is forwarded, stopping before any V3 read.
     // These are calldata groups within ONE RPC, not network batches. The
     // contract's remaining-gas cursor still controls actual continuation.
-    const owners: number[] = [];
-    const input = jobs.flatMap((job, owner) => {
-      const perItem = [60_000n, 105_000n, 15_000n][job.protocol];
-      const capacity = Math.max(1, Number(COMPACT_DEPTH_POLICY.gas / (4n * perItem)));
-      const groups: DepthReadJob[] = [];
-      for (let offset = 0; offset < job.ids.length; offset += capacity) {
-        owners.push(owner);
-        groups.push({ ...job, ids: job.ids.slice(offset, offset + capacity).map((id) => `0x${id.slice(2).padStart(64, '0')}` as Hex) });
-      }
-      return groups;
-    });
+    const { input, owners } = snapshotJobs(jobs);
     const values: SnapshotWords[][] = jobs.map(() => []);
     let job = 0, index = 0;
     const normalize = () => { while (job < input.length && index === input[job].ids.length) { ++job;index = 0; } };
@@ -150,7 +153,7 @@ export class AggregatorClient {
     while (job < input.length) {
       if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
       const page = await this.call<{ values: SnapshotWords[]; nextJob: bigint; nextIndex: bigint; done: boolean }>(
-        this.deployment.contracts.CandidatePools, POOL_SNAPSHOT_PAGE_ABI, 'readSnapshotPage', [input, BigInt(job), BigInt(index)], undefined, 0n, COMPACT_DEPTH_POLICY.gas);
+        this.deployment.contracts.CandidatePools, CANDIDATES_ABI, 'readSnapshotPage', [input, BigInt(job), BigInt(index)], undefined, 0n, COMPACT_DEPTH_POLICY.gas);
       if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
       if (!page.values.length && !page.done) throw new Error('AGGREGATOR_DEPTH_BUDGET_EXHAUSTED');
       for (const value of page.values) {
@@ -161,6 +164,36 @@ export class AggregatorClient {
     }
     return values.map((rows, i) => this.snapshotBatch(rows, jobs[i].protocol));
   }
+  async readPoolsWithIdentity(queries: readonly PoolIdentityQuery[], jobs: readonly DepthReadJob[] = [], current: () => boolean = () => true): Promise<{ identities: IdentitySnapshot[]; depths: DepthBatch[] }> {
+    const identities: IdentitySnapshot[] = [], values: SnapshotWords[][] = jobs.map(() => []);
+    const { input, owners } = snapshotJobs(jobs);
+    const requests = queries.map((query) => ({ ...query, id: `0x${query.id.slice(2).padStart(64, '0')}` as Hex }));
+    let identity = 0, job = 0, index = 0;
+    const normalize = () => { while (job < input.length && index === input[job].ids.length) { job++;index = 0; } };
+    normalize();
+    while (identity < queries.length || job < input.length) {
+      if (!current()) throw new DOMException('Superseded pool read', 'AbortError');
+      const readAt = Date.now();
+      const page = await this.call<{ identities: { valid: boolean; source: Address; key: Pool['key']; snapshot: SnapshotWords }[];
+        nextIdentity: bigint; snapshots: { values: SnapshotWords[]; nextJob: bigint; nextIndex: bigint; done: boolean } }>(
+        this.deployment.contracts.CandidatePools, CANDIDATES_ABI, 'readPoolPage', [input, requests, BigInt(identity), BigInt(job), BigInt(index)],
+        undefined, 0n, COMPACT_DEPTH_POLICY.gas);
+      if (!current()) throw new DOMException('Superseded pool read', 'AbortError');
+      if (page.nextIdentity !== BigInt(identity + page.identities.length) || page.nextIdentity > BigInt(queries.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
+      for (const row of page.identities) {
+        if (row.snapshot.state < 0 || row.snapshot.state > 3) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
+        identities.push({ ...row, snapshot: this.snapshotBatch([row.snapshot], queries[identity++].protocol)[2]![0], readAt });
+      }
+      for (const value of page.snapshots.values) {
+        if (identity !== queries.length || job >= input.length || value.state < 0 || value.state > 3) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
+        values[owners[job]].push(value);index++;normalize();
+      }
+      const done = identity === queries.length && job === input.length;
+      if (page.snapshots.nextJob !== BigInt(job) || page.snapshots.nextIndex !== BigInt(index) || page.snapshots.done !== done) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
+      if (!done && !page.identities.length && !page.snapshots.values.length) throw new Error('AGGREGATOR_DEPTH_BUDGET_EXHAUSTED');
+    }
+    return { identities, depths: values.map((rows, i) => this.snapshotBatch(rows, jobs[i].protocol)) };
+  }
   discover(request: DiscoveryRequest, constraints: DiscoveryOptions = {}): Promise<Candidates> {
     const current = constraints.current ?? (() => true);
     return discoverCandidatePools(request, (protocol, source, ids) => this.deployment.snapshotPages
@@ -169,10 +202,6 @@ export class AggregatorClient {
         readTogether: (jobs) => this.deployment.snapshotPages ? this.readSnapshotPages(jobs, current) : this.readDepthsTogether(jobs), v4TemplatesForPair: robinhoodV4TemplatesForPair,
         ...robinhoodRequiredBoundaries(request.tokenIn, request.tokenOut), ...constraints })
       .then((candidates) => { rememberPricePools(pricePoolScope(this.deployment), candidates);return candidates; });
-  }
-  findCandidates(request: DiscoveryRequest, constraints: { first?: Boundary; last?: Boundary } = {}): Promise<Candidates> {
-    const call = buildCandidateCall(request, constraints);
-    return this.call(this.deployment.contracts.CandidatePools, CANDIDATES_ABI, call.functionName, call.args);
   }
   private searchRequest(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, prepare: QuotePreparation): RouteSearchRequest {
     if ('kind' in selection) return { candidates: selection, bindings: bindCandidatePools(selection.pools, this.deployment, prepare),

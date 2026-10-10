@@ -1,7 +1,7 @@
 import type { Address, ContractFunctionArgs, ContractFunctionReturnType, Hex } from 'viem';
 import type { QuoteRequestContext } from '../quotes/quote-source';
 import type { EXECUTOR_ABI } from './abi/SwapExecutor';
-import type { CANDIDATES_ABI } from './abi/CandidatePools';
+import type { CANDIDATE_DISCOVERY_ABI } from './abi/CandidateDiscovery';
 import type { PATH_QUOTER_ABI } from './abi/PathQuoter';
 import type { FIXED_QUOTER_ABI } from './abi/FixedRouteQuoter';
 
@@ -13,13 +13,13 @@ export interface PoolSnapshot {
   depth: bigint; state: number; reserve0: bigint; reserve1: bigint;
   sqrtPriceX96: bigint; tick: number; lpFee: number; protocolFee: number;
 }
-export type Candidates = ContractFunctionReturnType<typeof CANDIDATES_ABI, 'view', 'findCandidates'> & {
+export type Candidates = ContractFunctionReturnType<typeof CANDIDATE_DISCOVERY_ABI, 'view', 'findCandidates'> & {
   snapshots?: readonly PoolSnapshot[];
   /** Mode-selected currency skeletons, native represented by wrappedNative. Never encoded in calldata. */
   currencyPaths?: readonly (readonly Address[])[];
   sourcePruned?: boolean;
 };
-export type DiscoveryRequest = ContractFunctionArgs<typeof CANDIDATES_ABI, 'view', 'findCandidates'>[0];
+export type DiscoveryRequest = ContractFunctionArgs<typeof CANDIDATE_DISCOVERY_ABI, 'view', 'findCandidates'>[0];
 export type SearchRequest = ContractFunctionArgs<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInput'>[0];
 export type SearchResult = ContractFunctionReturnType<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInput'>;
 export type BatchSearchResult = ContractFunctionReturnType<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInputBatch'>;
@@ -43,6 +43,8 @@ export interface AggregatorDeployment {
   poolSnapshots?: boolean;
   /** Enabled only after the candidate deployment verifies readSnapshotPage. */
   snapshotPages?: boolean;
+  /** Verified candidate deployment can resolve requested identities and read snapshots together. */
+  identitySnapshots?: boolean;
   contracts: {
     SwapExecutor: Address;
     CandidatePools: Address;

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 pragma solidity 0.8.34;
 
-import {CandidatePools} from "../CandidatePools.sol";
+import {LegacyCandidatePools as CandidatePools} from "./LegacyCandidatePools.sol";
 import {SwapTypes as T} from "../SwapTypes.sol";
 
 /// @notice Read-only benchmark, not the production candidate ABI.

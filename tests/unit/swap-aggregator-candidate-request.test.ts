@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { decodeFunctionData, encodeFunctionData, getAddress } from 'viem';
-import { buildCandidateCall, createRobinhoodDiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
-import { CANDIDATES_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/CandidatePools';
+import { getAddress } from 'viem';
+import { createRobinhoodDiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { discoverCandidatePools, type DepthBatchReader } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
 import { robinhoodHookData } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/hooks';
 import { ROBINHOOD_AGGREGATOR_SOURCES } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
 import type { Boundary } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
@@ -14,6 +14,7 @@ const input = '0x0000000000000000000000000000000000000001';
 const bridge = '0x0000000000000000000000000000000000000002';
 const output = '0x0000000000000000000000000000000000000003';
 const pool = '0x0000000000000000000000000000000000000004';
+const readEmpty: DepthBatchReader = async (_protocol, _source, ids) => [ids.map(() => 0n), ids.map(() => 0)];
 const last: Boundary = {
   enabled: true, internalMarket: false, tokenIn: bridge, tokenOut: output, adapter: zero, data: '0x',
   pool: { protocol: 0, source: pool, reader: zero, pool, sourceIndex: 0n,
@@ -47,13 +48,11 @@ describe('aggregator candidate request', () => {
     expect(robinhoodV4TemplatesForPair(source, zero, nvda)).toEqual(source.templates);
     expect(source.templates).toHaveLength(4);
   });
-  it('keeps original endpoints while binding STANDARD buys and sells to its settlement-capable pool', () => {
+  it('keeps original endpoints while binding STANDARD buys and sells to its settlement-capable pool', async () => {
     const standard = '0x88ad8ddf1e3898412146a534538d418c6f8a9062';
-    const buy = buildCandidateCall(createRobinhoodDiscoveryRequest(input, standard), robinhoodRequiredBoundaries(input, standard));
-    const decoded = decodeFunctionData({ abi: CANDIDATES_ABI, data: encodeFunctionData({ abi: CANDIDATES_ABI, ...buy }) });
-    expect(decoded.functionName).toBe('findCandidatesWithLastPool');
-    expect(decoded.args?.[0]).toMatchObject({ tokenIn: input, tokenOut: getAddress(standard) });
-    expect(decoded.args?.[1]).toMatchObject({ tokenIn: zero, tokenOut: getAddress(standard) });
+    const buy = await discoverCandidatePools(createRobinhoodDiscoveryRequest(input, standard), readEmpty, robinhoodRequiredBoundaries(input, standard));
+    expect(buy).toMatchObject({ tokenIn: input, tokenOut: standard });
+    expect(buy.last).toMatchObject({ tokenIn: zero, tokenOut: standard });
     const sell = robinhoodRequiredBoundaries(standard, output);
     expect(sell.first).toMatchObject({ tokenIn: standard, tokenOut: zero });
     expect(sell.last).toBeUndefined();
@@ -71,24 +70,21 @@ describe('aggregator candidate request', () => {
     expect(request).toMatchObject({ tokenIn: input, tokenOut: output });
   });
 
-  it('encodes original endpoints separately from a fixed last leg', () => {
+  it('keeps original endpoints separately from a fixed last leg', async () => {
     const request = createRobinhoodDiscoveryRequest(input, output, { intermediates: [], maxHops: 2n });
-    const call = buildCandidateCall(request, { last });
-    const decoded = decodeFunctionData({ abi: CANDIDATES_ABI, data: encodeFunctionData({ abi: CANDIDATES_ABI, ...call }) });
-    expect(decoded.functionName).toBe('findCandidatesWithLastPool');
-    expect(decoded.args?.[0]).toMatchObject({ tokenIn: input, tokenOut: output, intermediates: [] });
-    expect(decoded.args?.[1]).toMatchObject({ tokenIn: bridge, tokenOut: output });
+    const candidates = await discoverCandidatePools(request, readEmpty, { last });
+    expect(candidates).toMatchObject({ tokenIn: input, tokenOut: output, maxHops: 2n });
+    expect(candidates.last).toMatchObject({ tokenIn: bridge, tokenOut: output });
+    expect(request.intermediates).toEqual([]);
     expect(request.tokenIn).toBe(input);
   });
 
-  it('selects the internal boundary ABI without changing the full trade', () => {
+  it('retains the fixed internal leg without changing the full trade', async () => {
     const request = createRobinhoodDiscoveryRequest(input, output);
-    const call = buildCandidateCall(request, { last: { ...last, internalMarket: true, adapter: pool, data: '0x01' } });
-    const decoded = decodeFunctionData({ abi: CANDIDATES_ABI, data: encodeFunctionData({ abi: CANDIDATES_ABI, ...call }) });
-    expect(decoded.functionName).toBe('findCandidatesWithInternal');
-    expect(decoded.args?.[0]).toMatchObject({ tokenIn: input, tokenOut: output });
-    expect(decoded.args?.[1]).toMatchObject({ enabled: false });
-    expect(decoded.args?.[2]).toMatchObject({ internalMarket: true, tokenIn: bridge, tokenOut: output });
+    const candidates = await discoverCandidatePools(request, readEmpty, { last: { ...last, internalMarket: true, adapter: pool, data: '0x01' } });
+    expect(candidates).toMatchObject({ tokenIn: input, tokenOut: output });
+    expect(candidates.first).toMatchObject({ enabled: false });
+    expect(candidates.last).toMatchObject({ internalMarket: true, tokenIn: bridge, tokenOut: output, adapter: pool, data: '0x01' });
   });
 
   it('includes all configured factories and uses empty hookData for built-in and custom hooks', () => {

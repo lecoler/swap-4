@@ -35,20 +35,3 @@ export function createRobinhoodDiscoveryRequest(
     wrappedNative: ROBINHOOD_AGGREGATOR_PROFILE.wrappedNative,
   };
 }
-
-// The outer endpoints always describe the user's whole trade. Boundary tokens
-// constrain one leg and must never overwrite those original endpoints.
-export function buildCandidateCall(
-  request: DiscoveryRequest,
-  constraints: { first?: Boundary; last?: Boundary } = {},
-) {
-  const first = constraints.first?.enabled ? constraints.first : undefined;
-  const last = constraints.last?.enabled ? constraints.last : undefined;
-  if (first?.internalMarket || last?.internalMarket) {
-    return { functionName: 'findCandidatesWithInternal', args: [request, first ?? EMPTY_BOUNDARY, last ?? EMPTY_BOUNDARY] } as const;
-  }
-  if (first && last) return { functionName: 'findCandidatesWithBoundaryPools', args: [request, first, last] } as const;
-  if (first) return { functionName: 'findCandidatesWithFirstPool', args: [request, first] } as const;
-  if (last) return { functionName: 'findCandidatesWithLastPool', args: [request, last] } as const;
-  return { functionName: 'findCandidates', args: [request] } as const;
-}

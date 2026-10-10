@@ -18,7 +18,7 @@ async function setup() {
   const main = await e.deploy('SwapExecutor', [USER, weth.address, usd.address]);
   const factory = await e.deploy('MockFactory');
   const adapter = await e.deploy('UniswapV2Adapter', [main.address, factory.address]);
-  const candidate = await e.deploy('CandidatePools');
+  const candidate = await e.deploy('LegacyCandidatePools');
   async function pool(x, y) {
     const address = await e.call(factory, 'createPair', [x.address, y.address]);
     const p = e.at('MockPair', address);
@@ -167,7 +167,7 @@ test('direct depth batches preserve order and isolate absent, zero, malformed an
 
 test('layered discovery matches an independent exhaustive simple-path oracle for odd/even hops and native conversion', async () => {
   const { artifacts }=await build; const e=await localVM(artifacts);
-  const candidate=await e.deploy('CandidatePools');
+  const candidate=await e.deploy('LegacyCandidatePools');
   const coins=[ZERO,...Array.from({length:6},(_,i)=>'0x'+(100+i).toString(16).padStart(40,'0'))];
   const template={fee:3000,tickSpacing:60,hooks:ZERO};
   const oracle=(edges,start,goal,hops,wrap)=>{
@@ -202,7 +202,7 @@ test('layered discovery matches an independent exhaustive simple-path oracle for
 });
 
 test('disconnected endpoints do not probe pairs among 44 unrelated intermediates; failures grow safely',async()=>{
-  const {artifacts}=await build;const e=await localVM(artifacts);const candidate=await e.deploy('CandidatePools');
+  const {artifacts}=await build;const e=await localVM(artifacts);const candidate=await e.deploy('LegacyCandidatePools');
   const coins=Array.from({length:46},(_,i)=>'0x'+(100+i).toString(16).padStart(40,'0'));
   const req={tokenIn:coins[0],tokenOut:coins[1],intermediates:coins.slice(2),maxHops:4n,wrappedNative:ZERO,
     v2Sources:[{factory:OTHER}],v3Sources:[],v4Sources:[]};
@@ -215,7 +215,7 @@ test('disconnected endpoints do not probe pairs among 44 unrelated intermediates
 
 test('four-hop batched V4 preserves depths, source identity, Hook/fixed zero pools and legacy fallback',async()=>{
   const {artifacts}=await build;const e=await localVM(artifacts);
-  const candidate=await e.deploy('CandidatePools'),manager=await e.deploy('MockV4DiscoveryManager');
+  const candidate=await e.deploy('LegacyCandidatePools'),manager=await e.deploy('MockV4DiscoveryManager');
   const view=await e.deploy('MockV4DiscoveryView',[manager.address]),legacy=await e.deploy('MockV4State');
   const coins=Array.from({length:5},(_,i)=>'0x'+(100+i).toString(16).padStart(40,'0'));
   const ordinary={fee:500,tickSpacing:10,hooks:ZERO},hooked={fee:3000,tickSpacing:60,hooks:OTHER};
@@ -613,9 +613,57 @@ test('no fee currency on the main route is exempt and a forged fee anchor is rej
   }
 });
 
+test('combined identity pages preserve depth results, verify full V4 ids and isolate hostile getters', async () => {
+  const e=await setup(), candidate=await e.deploy('CandidatePools'), pair=await e.pool(e.a,e.b);
+  const tokens=[e.a.address,e.b.address].sort((a,b)=>a.toLowerCase().localeCompare(b.toLowerCase()));
+  const v3=await e.deploy('MockIdentityV3',tokens), manager=await e.deploy('MockV4DiscoveryManager');
+  const keys=await e.deploy('MockPoolKeys'), bad=await e.deploy('MockDepthFailure');
+  const key={currency0:ZERO,currency1:OTHER,fee:500,tickSpacing:10,hooks:ZERO};
+  const id=keccak256(encode('address,address,uint24,int24,address',[ZERO,OTHER,500,10,ZERO]));
+  await e.call(keys,'set',[key]);await e.call(manager,'set',[key,1n<<96n,1234n]);
+  const word=a=>'0x'+a.slice(2).padStart(64,'0');
+  const valid=[{protocol:0,source:ZERO,reader:ZERO,id:word(pair.address)},
+    {protocol:1,source:ZERO,reader:ZERO,id:word(v3.address)}, {protocol:2,source:manager.address,reader:keys.address,id}];
+  const jobs=[{protocol:0,source:ZERO,ids:[word(pair.address)]},{protocol:2,source:manager.address,ids:[id]}];
+  const snapshots=[(await e.call(candidate,'readV2Snapshots',[[pair.address]]))[0],
+    (await e.call(candidate,'readV3Snapshots',[[v3.address]]))[0],(await e.call(candidate,'readV4Snapshots',[manager.address,[id]]))[0]];
+  const page=await e.call(candidate,'readPoolPage',[jobs,valid,0n,0n,0n]);
+  assert.equal(page.snapshots.done,true);assert.equal(page.nextIdentity,3n);
+  assert.deepEqual(page.identities.map(r=>r.snapshot),snapshots);
+  assert.deepEqual(page.snapshots.values,[snapshots[0],snapshots[2]]);
+  assert.ok(page.identities.every(r=>r.valid));assert.equal(page.identities[0].source,e.factory.address);
+  assert.equal(page.identities[1].key.fee,500);assert.deepEqual(page.identities[2].key,key);
+  assert.deepEqual((await e.call(candidate,'readPoolPage',[jobs,[],0n,0n,0n])).snapshots.values,page.snapshots.values);
+  const corrupt=id.slice(0,-2)+(id.endsWith('ff')?'00':'ff'); // same bytes25 lookup, different full id
+  for(const mode of [0n,1n,2n,3n,4n]) {
+    await e.call(bad,'setMode',[mode]);
+    const queries=[{...valid[0],id:word(bad.address)},{...valid[2],reader:bad.address},{...valid[2],id:corrupt},...valid];
+    const p=await e.call(candidate,'readPoolPage',[[],queries,0n,0n,0n],{gasLimit:3_000_000n});
+    assert.deepEqual(p.identities.map(r=>r.valid),[false,false,false,true,true,true]);
+    assert.deepEqual(p.identities.slice(3).map(r=>r.snapshot),snapshots);
+  }
+  await e.call(bad,'setMode',[3n]);
+  const brokenManager=await e.call(candidate,'readPoolPage',[[],[{...valid[2],source:bad.address},valid[2]],0n,0n,0n],{gasLimit:1_000_000n});
+  assert.deepEqual(brokenManager.identities.map(r=>r.snapshot.state),[3,1]);
+  // A small budget resumes identities and known snapshots without omission/duplication.
+  const many=Array.from({length:60},(_,i)=>valid[i%3]);let cursor=0n,job=0n,index=0n,done=false,calls=0;const rows=[],values=[];
+  while(!done){
+    const p=await e.call(candidate,'readPoolPage',[jobs,many,cursor,job,index],{gasLimit:1_000_000n});
+    assert.ok(p.nextIdentity>cursor||p.snapshots.values.length||p.snapshots.done);assert.ok(++calls<100);
+    rows.push(...p.identities);values.push(...p.snapshots.values);cursor=p.nextIdentity;job=p.snapshots.nextJob;index=p.snapshots.nextIndex;done=p.snapshots.done;
+  }
+  assert.ok(calls>1);assert.equal(rows.length,60);assert.deepEqual(values,page.snapshots.values);
+  assert.deepEqual(rows.map(r=>r.snapshot),many.map((_,i)=>snapshots[i%3]));
+  const low=await e.call(candidate,'readPoolPage',[[],valid,0n,0n,0n],{gasLimit:250_000n});
+  assert.equal(low.nextIdentity,0n);assert.equal(low.snapshots.done,false);
+  for(const args of [[[],valid,4n,0n,0n],[jobs,valid,0n,3n,0n],[[{protocol:3,source:ZERO,ids:[]}],[],0n,0n,0n]])
+    await rejectsError(()=>e.call(candidate,'readPoolPage',args),candidate,'InvalidSnapshotCursor');
+});
+
 test('snapshot reads match depth batches and decode packed V4 price, signed tick and directional fees', async () => {
   const e = await setup(), pair = await e.pool(e.a,e.b), bad = await e.deploy('MockDepthFailure');
   const v3 = await e.deploy('MockV3Pool',[e.a.address,e.b.address]);
+  e.candidate = await e.deploy('CandidatePools');
   const manager = await e.deploy('MockV4DiscoveryManager');
   const key = { currency0: ZERO,currency1: OTHER,fee: 500,tickSpacing: 10,hooks: ZERO };
   const id = keccak256(encode('address,address,uint24,int24,address',[key.currency0,key.currency1,key.fee,key.tickSpacing,key.hooks]));
@@ -641,6 +689,7 @@ test('snapshot reads match depth batches and decode packed V4 price, signed tick
 
 test('gas-aware snapshot pages continue mixed protocols without omissions and isolate hostile pools', async () => {
   const e=await setup(),pair=await e.pool(e.a,e.b),v3=await e.deploy('MockV3Pool',[e.a.address,e.b.address]);
+  e.candidate = await e.deploy('CandidatePools');
   const manager=await e.deploy('MockV4DiscoveryManager'),bad=await e.deploy('MockDepthFailure');
   await e.call(bad,'setMode',[3n]);
   const key={currency0:ZERO,currency1:OTHER,fee:500,tickSpacing:10,hooks:ZERO};
@@ -675,6 +724,7 @@ test('gas-aware snapshot pages continue mixed protocols without omissions and is
 
 test('snapshot versus depth local EVM gas and return size benchmark', async () => {
   const e = await setup(), pair = await e.pool(e.a,e.b), v3 = await e.deploy('MockV3Pool',[e.a.address,e.b.address]);
+  e.candidate = await e.deploy('CandidatePools');
   const manager = await e.deploy('MockV4DiscoveryManager');
   const key = {currency0:ZERO,currency1:OTHER,fee:500,tickSpacing:10,hooks:ZERO};
   const id = keccak256(encode('address,address,uint24,int24,address',[key.currency0,key.currency1,key.fee,key.tickSpacing,key.hooks]));

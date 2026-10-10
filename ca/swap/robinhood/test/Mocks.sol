@@ -80,6 +80,21 @@ contract MockV4State {
     function getLiquidity(bytes32 id) external view returns (uint128) { require(!brokenDepth,"depth unavailable");return liquidity[id]; }
 }
 
+contract MockPoolKeys {
+    mapping(bytes25 => T.PoolKey) public poolKeys;
+    function set(T.PoolKey calldata key) external { poolKeys[bytes25(keccak256(abi.encode(key)))] = key; }
+}
+
+contract MockIdentityV3 {
+    address public immutable token0;
+    address public immutable token1;
+    address public immutable factory;
+    uint24 public constant fee = 500;
+    constructor(address a, address b) { token0=a; token1=b; factory=msg.sender; }
+    function liquidity() external pure returns(uint128) { return 1000; }
+    function slot0() external pure returns(uint160,int24,uint16,uint16,uint16,uint8,bool) { return (1<<96,-10,0,0,0,0,true); }
+}
+
 // Independent standard-layout manager, with malformed batch modes to exercise
 // the fallback path without changing the individual StateView getters.
 contract MockV4DiscoveryManager {

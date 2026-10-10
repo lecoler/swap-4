@@ -280,7 +280,7 @@ for (const { name, token, sell, input } of samples) {
         }
         if(!directory)expect(candidates.discoveryComplete).toBe(true);expect(candidates.hasRoute).toBe(true);
         if(matrix.compareLegacy){
-          const legacy=await fixture.call(fixture.contracts.CandidatePools,'findCandidates',[request]);
+          const legacy=await fixture.call(fixture.legacyCandidate,'findCandidates',[request]);
           const identities=(c:typeof candidates)=>c.pools.map((p,i)=>`${candidatePoolKey(p)}:${c.depths[i]}:${c.depthStates[i]}`).sort();
           expect(identities(candidates)).toEqual(identities(legacy));evidence.sameLegacyCandidates=true;
         }

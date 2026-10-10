@@ -1,0 +1,168 @@
+{
+  "chainId": 4663,
+  "revision": "robinhood-f036d871f0d5-8cD8C67d",
+  "status": "complete",
+  "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+  "startNonce": "28",
+  "sourceHash": "f036d871f0d591396c44da88f80eb558f303913c0094f5e7b9b6fae7b0c68504",
+  "compiler": {
+    "version": "0.8.34",
+    "evmVersion": "cancun",
+    "optimizerRuns": 200,
+    "viaIR": true
+  },
+  "contracts": {
+    "SwapExecutor": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+    "CandidatePools": "0xfF276Fb1452197Bc32c5C7bCe62bd5368cD8C67d",
+    "FixedRouteQuoter": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b",
+    "PathQuoter": "0x4e426e3306881A34617e31EB4F231E43b061D0E5",
+    "UniswapV2Adapter": "0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309",
+    "UniswapV3Adapter": "0xc2366a13CD696E2FA9a71E7E5891f5746e31E4f7",
+    "UniswapV4Adapter": "0x55B192B001B052d9Cff5Dba5B1011485A5F66066"
+  },
+  "deployments": {
+    "SwapExecutor": {
+      "name": "SwapExecutor",
+      "address": "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+      "nonce": "28",
+      "status": "confirmed",
+      "constructorArgs": [
+        "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+        "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+        "0x5fc5360d0400a0fd4f2af552add042d716f1d168"
+      ],
+      "creationHash": "0x81c1619a78ed0c8f85c28d4eaff9d9b7bc43e49ebd9b2592b41d0e2c49f69868",
+      "runtimeHash": "0x0c8a3e31900fd6792056d1a78b60649bbe2148e89cf96c02df0b5448dfabce40",
+      "estimatedGas": "4541775",
+      "gasLimit": "5450130",
+      "transactionHash": "0x90c871359de318bcf2518a384ee11293e6338e4193337165f029074fd5ffae9c",
+      "blockNumber": "75458672",
+      "gasUsed": "4484617",
+      "effectiveGasPrice": "20000000"
+    },
+    "CandidatePools": {
+      "name": "CandidatePools",
+      "address": "0xfF276Fb1452197Bc32c5C7bCe62bd5368cD8C67d",
+      "nonce": "51",
+      "constructorArgs": [],
+      "creationHash": "0xeb7867bcc9822a6d1f2dc9f43423c2ced2431e0b9c90e435e871f2547ed158c2",
+      "runtimeHash": "0xd42e22d814a9c029fd9017a39a5cdb05ead8bd759a3e16592c449d34874ece88",
+      "estimatedGas": "1913128",
+      "gasLimit": "2295754",
+      "transactionHash": "0xb392fbd7570d523c9bc45d4a733319661c3eece257683c235b50e5a76b67bd89",
+      "status": "confirmed",
+      "blockNumber": "85022875",
+      "gasUsed": "1880466",
+      "effectiveGasPrice": "20010000"
+    },
+    "FixedRouteQuoter": {
+      "name": "FixedRouteQuoter",
+      "address": "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b",
+      "nonce": "30",
+      "status": "confirmed",
+      "constructorArgs": [
+        "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5"
+      ],
+      "creationHash": "0x52286ac8b31d36101cbbcce46ac8d5ad39d7a283b975e5a1694cc1c13f6d6393",
+      "runtimeHash": "0xcc24a6145e9ad5371293e1bf9f01d42f1d7eadda60288d4b2a4c607216bee8a5",
+      "estimatedGas": "3817558",
+      "gasLimit": "4581070",
+      "transactionHash": "0x1e7a519994389709ecd636400ef5f256435880b167ef5a6dd8bb3adbb8eae971",
+      "blockNumber": "75458749",
+      "gasUsed": "3768948",
+      "effectiveGasPrice": "20000000"
+    },
+    "PathQuoter": {
+      "name": "PathQuoter",
+      "address": "0x4e426e3306881A34617e31EB4F231E43b061D0E5",
+      "nonce": "37",
+      "constructorArgs": [
+        "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+        "0x8F60DA04d2A11b04C1b490E69Bd031F1e93c270b"
+      ],
+      "creationHash": "0x414ddcfcd1ac8b466dfdce26f02328ad12360ed89e13f8aa382557c0f8bb0465",
+      "runtimeHash": "0x46ad31c9846ed38e2c91a94f154ea11bc4da2a2c3dc2eba36189d181c65ee068",
+      "estimatedGas": "4683825",
+      "gasLimit": "5620590",
+      "transactionHash": "0xbd2f84a451231829bfadd2d61cae025065aeed763b5b4624f530cfce8c6981a1",
+      "status": "confirmed",
+      "blockNumber": "75677453",
+      "gasUsed": "4645786",
+      "effectiveGasPrice": "20300000"
+    },
+    "UniswapV2Adapter": {
+      "name": "UniswapV2Adapter",
+      "address": "0x1f9E015D95F8FE0162bB2e3eC722CA569CA21309",
+      "nonce": "32",
+      "status": "confirmed",
+      "constructorArgs": [
+        "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+        "0x8bceaa40b9acdfaedf85adf4ff01f5ad6517937f"
+      ],
+      "creationHash": "0x5983e4592bd0efb216720e10d477212e9f4412ebab15db4f25510d7180cb20c2",
+      "runtimeHash": "0xb2e7391cddf54f963eae15cc4b1d1d4e0390d727f4ebc5c8cc4a8a3c0716bccb",
+      "estimatedGas": "1760388",
+      "gasLimit": "2112466",
+      "transactionHash": "0x4b6a6ba62efc58ac580d3e66c40975594926b0c114fa934167e27dacaee84e92",
+      "blockNumber": "75458820",
+      "gasUsed": "1736206",
+      "effectiveGasPrice": "20018000"
+    },
+    "UniswapV3Adapter": {
+      "name": "UniswapV3Adapter",
+      "address": "0xc2366a13CD696E2FA9a71E7E5891f5746e31E4f7",
+      "nonce": "33",
+      "status": "confirmed",
+      "constructorArgs": [
+        "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+        "0x1f7d7550b1b028f7571e69a784071f0205fd2efa",
+        "0x33e885ed0ec9bf04ecfb19341582aadcb4c8a9e7"
+      ],
+      "creationHash": "0xc9e9b6291ac2ec83ed500103fb6611a67f3d62b1919769c8a66f55c0a8a01afd",
+      "runtimeHash": "0x3025a7495257d02ae130726cbacf9a86de8152f48f389ee68dbad5a5467f2736",
+      "estimatedGas": "2792653",
+      "gasLimit": "3351184",
+      "transactionHash": "0xebd23d66287d25ce6632d88e741b4e74cb0eb8a3ff92284edfd76ec9dd99a07e",
+      "blockNumber": "75458869",
+      "gasUsed": "2756279",
+      "effectiveGasPrice": "20002000"
+    },
+    "UniswapV4Adapter": {
+      "name": "UniswapV4Adapter",
+      "address": "0x55B192B001B052d9Cff5Dba5B1011485A5F66066",
+      "nonce": "34",
+      "status": "confirmed",
+      "constructorArgs": [
+        "0x96301D6D4f7f9f9Dd55126F2850169BD3588B1C5",
+        "0x8366a39cc670b4001a1121b8f6a443a643e40951",
+        "0x8876789976decbfcbbbe364623c63652db8c0904",
+        "0x000000000022d473030f116ddee9f6b43ac78ba3"
+      ],
+      "creationHash": "0xb8d122f81afd8f126f6ff1c9237665ab7b1fe247d7d4057c6f56a8e9dc7f7c33",
+      "runtimeHash": "0xc6134dac676364fa12c63fae0c029ab082693ba621851f99f5890e0640bb27c3",
+      "estimatedGas": "3606289",
+      "gasLimit": "4327547",
+      "transactionHash": "0x36fea6c8a430d3e8ac24f3498dcf0d7db111c44b2da400eecdb2d72e1b3503ae",
+      "blockNumber": "75458907",
+      "gasUsed": "3560906",
+      "effectiveGasPrice": "20000000"
+    }
+  },
+  "feeConfig": {
+    "recipient": "0x8f12d7c9f691b242A00D47Ea4D9Cdef4B83D2f88",
+    "bps": "80",
+    "tokens": [
+      "0x0Bd7D308f8E1639FAb988df18A8011f41EAcAD73",
+      "0x5fc5360D0400a0Fd4f2af552ADD042D716F1d168"
+    ]
+  },
+  "kind": "candidate-upgrade",
+  "baseManifest": "robinhood-mainnet-v8.json",
+  "upgradeNonce": "51",
+  "capabilities": {
+    "poolSnapshots": true,
+    "snapshotPages": true,
+    "identitySnapshots": true
+  },
+  "verifiedAt": "2026-10-10T13:11:41.939Z"
+}
