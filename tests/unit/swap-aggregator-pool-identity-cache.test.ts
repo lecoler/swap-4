@@ -62,5 +62,8 @@ describe('shared immutable pool identity inventory', () => {
     expect(await cache.read(4663, request, hashes, [[a(1), a(2)]])).toEqual([]);
     cache.remember(4663, request, hashes, [read(pool(0))]);await cache.flush();
     expect(await cache.read(4663, request, hashes, [[a(1), a(2)]])).toHaveLength(1);
+    disk.failed = false;
+    cache.remember(4663, request, hashes, [read(pool(1, 500))]);await cache.flush();cache.clearMemory();
+    expect((await cache.read(4663, request, hashes, [[a(1), a(2)]])).map((p) => p.pool)).toEqual([pool(1, 500).pool.toLowerCase()]);
   });
 });

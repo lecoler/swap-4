@@ -1,8 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
 import { computeV4PoolId, orderedTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
-import { V4PoolDirectory } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
-import { ROBINHOOD_POOL_DIRECTORY } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/robinhood';
+import { V4PoolDirectory, parseFilteredDirectoryPage } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
 
 const addr = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const a = addr(1), b = addr(2), c = addr(3), manager = addr(99), blockHash = `0x${'11'.repeat(32)}`;
@@ -19,10 +18,16 @@ function page(overrides: Record<string, unknown> = {}) {
 const response = (body: unknown, status = 200, headers?: Record<string, string>) => new Response(JSON.stringify(body), { status, headers });
 
 describe('V4 raw pool directory', () => {
+  it('keeps the legacy filtered-page validation used by directory comparison tools', () => {
+    const body = { ...page(), schemaVersion: 5, tokens: [a], counterpartTokens: [b],
+      finalizedBlock: '9007199254740993', datasetRevision: '9007199254740994' };
+    expect(parseFilteredDirectoryPage(JSON.stringify(body), 4663, [a], [b], 1000).snapshot.finalizedBlock).toBe(9007199254740993n);
+    expect(() => parseFilteredDirectoryPage(JSON.stringify({ ...body, counterpartTokens: [c] }), 4663, [a], [b], 1000)).toThrow();
+  });
   it('uses the configured 1000-row page size on every page without truncating the directory', async () => {
     const request = vi.fn<typeof fetch>().mockResolvedValueOnce(response(page({ nextCursor: 'next', pools: [ab] })))
       .mockResolvedValueOnce(response(page({ pools: [ac] })));
-    const directory = new V4PoolDirectory({ ...ROBINHOOD_POOL_DIRECTORY, endpoint: config.endpoint }, request);
+    const directory = new V4PoolDirectory({ ...config, pageSize: 1000 }, request);
     expect((await directory.loadTokens([a, b])).map((pool) => pool.poolId)).toEqual([ab.poolId, ac.poolId]);
     expect(request.mock.calls).toHaveLength(2);
     expect(request.mock.calls.every(([url]) => new URL(String(url)).searchParams.get('pageSize') === '1000')).toBe(true);

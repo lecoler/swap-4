@@ -16,6 +16,7 @@ import { getMarketConfig } from './market-config';
 import { waitForQuoteStage } from './quote-stage-wait';
 import { beginAggregatorRouteRequest, getAggregatorRoute, saveAggregatorRoute, type AggregatorRouteRecord } from './route-cache';
 import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type AggregatorDeployment, type RawAggregatorQuote, type RouteQuote, type SwapRequest, type DiscoveryRequest, type Boundary, type Pool } from './types';
+import type { CandidateStage } from './types';
 
 export function aggregatorRouteKey(context: QuoteRequestContext, deployment: AggregatorDeployment): string {
   return `aggregator-v1:${stableHash([deployment, context.account?.toLowerCase() ?? '', context.inputToken.address.toLowerCase(),
@@ -60,9 +61,9 @@ export class AggregatorQuoteSource implements QuoteSource {
     selectCandidates?: (candidates: Candidates, perPair?: 1 | 3) => CandidateSelection;
     discoveryRevision?: string | (() => string);
     candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal;
-      fullOnly?: boolean; sourceLease?: AbortSignal;
+      tokenDecimals?: Record<string, number>; fullOnly?: boolean; sourceLease?: AbortSignal;
       needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
-      boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }) => AsyncIterable<Candidates>;
+      boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }) => AsyncIterable<CandidateStage>;
     discover?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }) => Promise<Candidates>;
     expandCandidates?: (request: DiscoveryRequest, client: AggregatorClient, candidates: Candidates,
       options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[] }) => Promise<Candidates | undefined>;
@@ -92,9 +93,9 @@ export class AggregatorQuoteSource implements QuoteSource {
       const amount = parseUnits(eo ? context.receiveAmount : context.payAmount, eo ? context.outputToken.decimals : context.inputToken.decimals);
       if (amount <= 0n) throw new Error('AGGREGATOR_AMOUNT_INVALID');
       active();
-      const requestIdentity = stableHash([identity, amount, eo, prepare.context]);
-      const pricingKey = stableHash([requestIdentity, context.feeMode, context.feeConfigVersion, context.exactOutTaxBps]);
-      const makeResult = (quote: RouteQuote, diagnostics: AggregatorRouteRecord['diagnostics'], provisional = false, createdAt = Date.now()): QuoteResult => {
+      const pricingKey = stableHash([identity, amount, eo, prepare.context, prepare.account, prepare.boundaries,
+        context.feeMode, context.feeConfigVersion, context.exactOutTaxBps]);
+      const makeResult = (quote: RouteQuote, diagnostics: AggregatorRouteRecord['diagnostics'], createdAt: number) => {
         active();
         if (quote.amountIn <= 0n || quote.amountOut <= 0n) throw new Error('AGGREGATOR_EMPTY_QUOTE');
         const routeHash = stableHash(planStructure(quote.plan));
@@ -110,7 +111,7 @@ export class AggregatorQuoteSource implements QuoteSource {
         const route = prepare.decorateRoute?.(plainRoute) ?? plainRoute;
         const routeTokens = route.path; const protocols = route.protocols;
         return {
-          sourceId: this.id, requestKey: options.requestKey, provisional, amountQuoteConfirmed: true, inputAmount, outputAmount, minReceiveAmount, maxPayAmount,
+          sourceId: this.id, requestKey: options.requestKey, provisional: false, amountQuoteConfirmed: true, inputAmount, outputAmount, minReceiveAmount, maxPayAmount,
           routeLabel: protocols.join(' → '), routeTokens, raw,
           presentation: { market: 'ordinary', ...prepare.presentation, executionKind: 'onchain',
             taxScopes: prepare.taxScopes?.(route),
@@ -124,20 +125,8 @@ export class AggregatorQuoteSource implements QuoteSource {
             requestedAmountOut: eo ? quote.amountOut.toString() : undefined, amountOutMin: eo ? undefined : request.limit.toString(),
             maxAmountIn: eo ? request.limit.toString() : undefined, expiresAt: new Date(createdAt + getQuoteCacheTtlMs(context.chainId)).toISOString(),
             route },
-        };
+        } satisfies QuoteResult;
       };
-      const previous = this.lastAmountQuote;
-      if (previous?.pricingKey === pricingKey && previous.raw.context.slippageBps !== context.slippageBps
-        && Date.now() >= previous.raw.createdAt && Date.now() - previous.raw.createdAt < getSwapRefreshIntervalMs(context.chainId, 'quote')) {
-        const plan = previous.raw.quote.plan;
-        const prepared = eo ? applyTransferObservations(plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : plan;
-        // Slippage changes only user limits. Keep the original amount timestamp;
-        // new transfer evidence or the normal refresh still requires a real quote.
-        if (prepared === plan || stableHash(prepared) === stableHash(plan)) {
-          const { evaluationComplete, prunedByK, liquidityFiltered, depthFiltered } = previous.raw;
-          return makeResult(previous.raw.quote, { evaluationComplete, prunedByK, liquidityFiltered, depthFiltered }, false, previous.raw.createdAt);
-        }
-      }
       const cached = await getAggregatorRoute(identity, current, amount);
       if (cached) restorePricePoolHints(pricePoolScope(deployment), cached.pricePools);
       const lastPathRefresh = this.pathRefreshes.get(identity);
@@ -159,7 +148,7 @@ export class AggregatorQuoteSource implements QuoteSource {
       };
       const better = (a: RouteQuote, b: RouteQuote) => eo ? a.amountIn < b.amountIn : a.amountOut > b.amountOut;
       const accept = (quote: RouteQuote, next: AggregatorRouteRecord['diagnostics'], quotedAt: number) => {
-        best = quote; bestQuotedAt = quotedAt; diagnostics = next; refreshed = makeResult(quote, next, false, bestQuotedAt); persist(Date.now(), amount.toString());
+        best = quote; bestQuotedAt = quotedAt; diagnostics = next; refreshed = makeResult(quote, next, bestQuotedAt); persist(Date.now(), amount.toString());
         options.onProgress?.({ ...refreshed, provisional: true });
       };
       const diagnostic = (found: { evaluationComplete: boolean; prunedByK: boolean; liquidityFiltered: boolean; depthFiltered: boolean }) => ({
@@ -176,9 +165,21 @@ export class AggregatorQuoteSource implements QuoteSource {
       if (cached) {
         try {
           options.beforeSearch?.();active();
-          const q = await client.requote(cached.plan, amount, eo, prepare);
-          bestQuotedAt = Date.now(); refreshed = makeResult(q, cached.diagnostics, false, bestQuotedAt); best = q;
-          if (stableHash(planStructure(q.plan)) !== stableHash(planStructure(cached.plan))) {
+          const previous = this.lastAmountQuote, cachedHash = stableHash(planStructure(cached.plan));
+          let fresh: RawAggregatorQuote | undefined;
+          if (previous?.pricingKey === pricingKey) {
+            const age = Date.now() - previous.raw.createdAt;
+            if (age >= 0 && age < getSwapRefreshIntervalMs(context.chainId, 'quote') && previous.raw.routeHash === cachedHash) {
+              const plan = previous.raw.quote.plan;
+              const prepared = eo ? applyTransferObservations(plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : plan;
+              // Check after the cache await; reuse never renews the quote timestamp.
+              if (prepared === plan || stableHash(planStructure(prepared)) === cachedHash) fresh = previous.raw;
+            }
+          }
+          const q = fresh ? fresh.quote : await client.requote(cached.plan, amount, eo, prepare);
+          bestQuotedAt = fresh ? fresh.createdAt : Date.now();
+          refreshed = makeResult(q, cached.diagnostics, bestQuotedAt); best = q;
+          if ((refreshed.raw as RawAggregatorQuote).routeHash !== cachedHash) {
             // Publish newly measured transfer contexts on their existing route before another background replacement.
             // Otherwise the same refresh can discard the route whose account simulation just completed.
             persist();
@@ -198,9 +199,12 @@ export class AggregatorQuoteSource implements QuoteSource {
         if (!this.dependencies.selectCandidates) throw new Error('AGGREGATOR_SELECTION_REQUIRED');
         const select = this.dependencies.selectCandidates;
         // Refreshes use the same candidate budget as the initial quote, not an expanded top-three search.
-        const search = async (selected: Candidates) => {
+        const search = async (selected: CandidateStage) => {
           options.beforeSearch?.();active();
-          const found = await client.search(select(selected, 1), amount, eo, prepare, current);
+          // A disconnected local/light graph cannot produce a quote. Wait for
+          // the next source stage instead of sending an empty route RPC.
+          if (!('kind' in selected) && selected.hasRoute === false) return selected.discoveryComplete;
+          const found = await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current);
           active();
           if (found.status === 0) {
             const prepared = eo ? applyTransferObservations(found.quote.plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : found.quote.plan;
@@ -210,7 +214,7 @@ export class AggregatorQuoteSource implements QuoteSource {
             if (best && !sameRoute && (Date.now() < bestQuotedAt || Date.now() - bestQuotedAt >= getQuoteCacheSoftTtlMs(context.chainId))) {
               // The path result has just been priced. Only an aged cached alternative needs another read.
               best = await client.requote(best.plan, amount, eo, prepare);
-              active(); bestQuotedAt = Date.now(); refreshed = makeResult(best, diagnostics!, false, bestQuotedAt);
+              active(); bestQuotedAt = Date.now(); refreshed = makeResult(best, diagnostics!, bestQuotedAt);
               if (Date.now() < pricedAt || Date.now() - pricedAt >= getQuoteCacheSoftTtlMs(context.chainId)) {
                 priced = await client.requote(priced.plan, amount, eo, prepare);pricedAt = Date.now();
               }
@@ -222,7 +226,8 @@ export class AggregatorQuoteSource implements QuoteSource {
           // Only a completed NO_ROUTE / ALL_QUOTES_FAILED result can justify expansion.
           return found.evaluationComplete && (found.status === 1 || found.status === 2);
         };
-        const discoveryOptions = { current, signal: options.signal, boundaries: prepare.boundaries, discoveryTokens: prepare.discoveryTokens, discoveryPools: prepare.discoveryPools };
+        const discoveryOptions = { tokenDecimals: { [context.inputToken.address.toLowerCase()]: context.inputToken.decimals,
+          [context.outputToken.address.toLowerCase()]: context.outputToken.decimals }, current, signal: options.signal, boundaries: prepare.boundaries, discoveryTokens: prepare.discoveryTokens, discoveryPools: prepare.discoveryPools };
         if (this.dependencies.candidateStages) {
           let previous: string | undefined;
           let stageFailure: unknown;
@@ -236,13 +241,14 @@ export class AggregatorQuoteSource implements QuoteSource {
                   getQuoteCacheTtlMs(context.chainId) - getQuoteCacheSoftTtlMs(context.chainId)) - (Date.now() - bestQuotedAt) : undefined,
                 refresh: async () => {
                   const quote = await client.requote(best!.plan, amount, eo, prepare);active();
-                  best = quote;bestQuotedAt = Date.now();refreshed = makeResult(quote, diagnostics!, false, bestQuotedAt);
+                  best = quote;bestQuotedAt = Date.now();refreshed = makeResult(quote, diagnostics!, bestQuotedAt);
                   options.onProgress?.({ ...refreshed, provisional: true });
                 },
               });
               if (next.done) break;
               const candidates = next.value;active();finishDiscovery();
-              const fingerprint = stableHash([candidates.pools, candidates.currencyPaths, candidates.first, candidates.last]);
+              const fingerprint = stableHash([candidates.pools, candidates.currencyPaths, candidates.first, candidates.last,
+                'kind' in candidates ? candidates.kind : [candidates.depths, candidates.depthStates, candidates.snapshots]]);
               if (previous === fingerprint && best && Date.now() - bestQuotedAt < getQuoteCacheSoftTtlMs(context.chainId)) continue;
               previous = fingerprint;
               try { await search(candidates); } catch (error) { active();stageFailure = error; /* Full may still supply another usable route. */ }

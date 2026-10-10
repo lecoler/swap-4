@@ -70,9 +70,9 @@ export function createPoolIdentityCache() {
   };
   const flush = () => {
     if (timer !== undefined) { clearTimeout(timer);timer = undefined; }
+    if (!writes.size) return flushing;
     const rows = [...writes.values()];writes.clear();
-    flushing = flushing.catch(() => undefined).then(async () => {
-      if (!rows.length) return;
+    flushing = flushing.then(async () => {
       try {
         const db = await getSwapCacheDatabase();if (!db) return;
         const tx = db.transaction(STORE, 'readwrite'), done = idbTransactionDone(tx);

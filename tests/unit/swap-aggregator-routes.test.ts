@@ -101,6 +101,19 @@ describe('complete route enumeration and batch pricing', () => {
     expect(f.calls.map((c) => c.pools.length)).toEqual([10]);
     expect(result).toMatchObject({ status: 0, evaluationComplete: true, quote: { amountIn: 1891n, amountOut: 109n } });
   });
+  it.each([false, true])('prices a known-identity graph without depths, using at most eight full routes (EO=%s)', async (eo) => {
+    const f = batchFixture(), { tokenIn, tokenOut, wrappedNative, maxHops, pools, first, last } = f.selection.candidates;
+    const result = await f.client.search({ kind: 'known-pools', tokenIn, tokenOut, wrappedNative, maxHops, pools, first, last }, 1000n, eo, { context });
+    expect(f.calls).toHaveLength(1);expect(f.calls[0].pools).toHaveLength(8);
+    expect(f.calls[0].functionName).toBe(eo ? 'quoteRoutesExactOutput' : 'quoteRoutesExactInput');
+    expect(result).toMatchObject({ status: 0, evaluationComplete: false, prunedByK: true, depthFiltered: false });
+  });
+  it('a disconnected known graph makes no empty RPC', async () => {
+    const f = batchFixture();
+    await expect(f.client.search({ kind: 'known-pools', tokenIn: a(40), tokenOut: a(41), wrappedNative: zero,
+      maxHops: 4n, pools: f.selection.candidates.pools, first: EMPTY_BOUNDARY, last: EMPTY_BOUNDARY }, 1n, false, { context })).rejects.toThrow('NO_SOURCE_ROUTE');
+    expect(f.call).not.toHaveBeenCalled();
+  });
   it('retries from the first unprocessed route with a higher budget and never skips it', async () => {
     const f = batchFixture(); f.setRetry();
     const result = await f.client.search(f.selection, 1000n, false, { context });

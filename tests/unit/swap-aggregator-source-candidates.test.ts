@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { Address } from 'viem';
+import { encodeFunctionResult, type Address, type Hex } from 'viem';
+import { MULTICALL3_READ_ABI } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
 import type { AggregatorClient } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { discoverCandidatePools, type DiscoveryOptions, type DepthBatchReader } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
 import { computeV4PoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
@@ -9,6 +10,7 @@ import { createSourceDiscovery, makeSourceRequest } from '../../src/ecosystems/e
 import { createSourceCandidates } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-candidates';
 import type { PoolSourceEvent, PoolSourceService, SourceProfile, SourcePool } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import { poolIdentityCache } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-identity-cache';
+import { sourceFastRoutes } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-fast-routes';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const generic = { fee: 500, tickSpacing: 10, hooks: a(0) };
@@ -19,7 +21,7 @@ const request: DiscoveryRequest = { tokenIn: a(1), tokenOut: a(2), wrappedNative
 const sourcePool = (fee: number): SourcePool => {
   const key = { currency0: a(1), currency1: a(2), ...generic, fee };
   return { id: computeV4PoolId(key), protocol: 2, manager: a(10), token0: a(1), token1: a(2), key, fee,
-    queriedTokens: [a(1)], sources: ['directory'], observations: [] };
+    queriedTokens: [a(1)], sources: ['transit'], observations: [] };
 };
 const event = (type: 'light' | 'full', pools: SourcePool[]): PoolSourceEvent => ({ type, chainId: 4663, requestKey: '', collectionId: 1,
   status: 'ready', dispatchReason: 'settled', pools, unresolved: [], candidateVersion: JSON.stringify(pools),
@@ -33,6 +35,88 @@ function fixture() {
 }
 afterEach(async () => { await poolIdentityCache.flush();poolIdentityCache.clearMemory();vi.useRealTimers(); });
 describe('two-stage candidate session', () => {
+  it('resolves deferred identities at full even when source metadata has not changed', async () => {
+    const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
+    const call = vi.fn(async () => ({ data: encodeFunctionResult({ abi: MULTICALL3_READ_ABI, functionName: 'aggregate3',
+      result: Array.from({ length: 3 }, () => ({ success: false, returnData: '0x' as Hex })) }) }));
+    const client = { ...f.client, rpc: { call } } as unknown as AggregatorClient;
+    const subscribe: PoolSourceService['subscribe'] = (r, cb) => { callbacks.set(r.type, cb);return () => {}; };
+    const unknown: SourcePool = { ...sourcePool(500), protocol: 0, id: a(99), key: undefined, sources: ['dexscreener'] };
+    const stages = createSourceCandidates({ subscribe }, () => profile,
+      { ...f.policy, poolInitCodeHashes: { [a(20)]: `0x${'11'.repeat(32)}` } })(
+      { ...request, v2Sources: [{ factory: a(20) }] }, client, { current: () => true });
+    const local = await stages.next();expect(local.done).toBe(false);
+    const light = stages.next();callbacks.get('light')!(event('light', [sourcePool(500), unknown]));
+    // If the light graph equals local, it need not yield a duplicate candidate.
+    await vi.waitFor(() => expect(f.discover).toHaveBeenCalledTimes(2));
+    expect(call).not.toHaveBeenCalled();
+    callbacks.get('full')!(event('full', [sourcePool(500), unknown]));
+    await light;await stages.next();
+    expect(call).toHaveBeenCalledOnce();
+    await stages.return(undefined);
+  });
+  it.each([[false, false], [false, true], [true, true]])('does not queue exact API quotes behind depth (failed: %s, full adds pools: %s)', async (failed, added) => {
+    const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
+    let needsQuote = true, finish!: () => void;
+    f.read.mockImplementationOnce(async (_p, _s, ids) => {
+      await new Promise<void>((resolve) => { finish = resolve; });return [ids.map(() => 100n), ids.map(() => 1)];
+    });
+    const configured = { ...profile, transit: { endpoint: 'https://pool.test/pools/quote' }, tokenDecimals: { [a(1)]: 18, [a(2)]: 18 } };
+    const subscribe: PoolSourceService['subscribe'] = (r, cb) => { callbacks.set(r.type, cb);return () => {}; };
+    const stages = createSourceCandidates({ subscribe }, () => configured, f.policy)(request, f.client, {
+      current: () => true, needsRecovery: () => needsQuote,
+    });
+    const first = stages.next();
+    callbacks.get('light')!(event('light', [{ ...sourcePool(500), sources: ['subgraph'] }]));
+    await vi.waitFor(() => expect(f.read).toHaveBeenCalledOnce());
+    const fullPools = added ? [sourcePool(500), sourcePool(3000)] : [sourcePool(500)];
+    callbacks.get('full')!(event('full', fullPools));
+    expect((await first).value).toMatchObject({ kind: 'known-pools', pools: fullPools.map((p) => ({ key: p.key })) });
+    // No depth response has arrived, and no replacement/duplicate read started.
+    expect(f.read).toHaveBeenCalledOnce();needsQuote = failed;finish();
+    let next = await stages.next();
+    if (failed) { expect(next.value?.pools).toHaveLength(1);next = await stages.next(); }
+    expect(next.value?.pools).toHaveLength(fullPools.length);
+    expect(f.read).toHaveBeenCalledTimes(fullPools.length);
+    if (added) expect(f.read.mock.calls[1][2]).toEqual([sourcePool(3000).id]);
+    expect((await stages.next()).done).toBe(true);
+  });
+  it.each([false, true])('quotes exact API pools before discovery, and falls back on quote failure (%s)', async (failed) => {
+    const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
+    let needsQuote = true;
+    const configured = { ...profile, transit: { endpoint: 'https://pool.test/pools/quote' }, tokenDecimals: { [a(1)]: 18, [a(2)]: 18 } };
+    const subscribe: PoolSourceService['subscribe'] = (r, cb) => { callbacks.set(r.type, cb);return () => {}; };
+    const stages = createSourceCandidates({ subscribe }, () => configured, f.policy)(request, f.client, {
+      current: () => true, needsRecovery: () => needsQuote,
+    });
+    const first = stages.next();callbacks.get('light')!(event('light', [sourcePool(500)]));
+    expect((await first).value).toMatchObject({ kind: 'known-pools', pools: [{ key: sourcePool(500).key }] });
+    expect(f.discover).not.toHaveBeenCalled();
+    needsQuote = failed;
+    const next = stages.next();
+    if (!failed) callbacks.get('full')!(event('full', [sourcePool(500)]));
+    expect((await next).value?.pools).toHaveLength(1);expect(f.discover).toHaveBeenCalledOnce();
+    await stages.return(undefined);
+  });
+  it('does not fabricate incomplete/foreign V4 identities for the fast path', () => {
+    const good = sourcePool(500);
+    for (const bad of [{ ...good, key: undefined }, { ...good, manager: a(999) },
+      { ...good, id: sourcePool(3000).id }, { ...good, token0: a(88) }]) {
+      expect(sourceFastRoutes(request, event('light', [bad]), {})).toBeUndefined();
+    }
+    const first = { ...request, tokenIn: a(7) };
+    const boundary = { enabled: true, internalMarket: true, tokenIn: a(7), tokenOut: a(1), adapter: a(55), data: '0xab' as const,
+      pool: { protocol: 0, source: a(0), sourceIndex: 0n, reader: a(0), pool: a(0), key: good.key! } };
+    expect(sourceFastRoutes(first, event('light', [good]), {}, { first: boundary })).toMatchObject({ tokenIn: a(7), first: boundary, maxHops: 4n });
+  });
+  it('reuses positive V4 identity before HTTP, but refreshes its state instead of reusing depth', async () => {
+    const f = fixture(), options = { current: () => true }, sourceRequest = makeSourceRequest(request, 4663, options);
+    await createSourceDiscovery(f.policy)(request, f.client, options, profile, sourceRequest, event('full', [sourcePool(700)]));
+    f.read.mockClear();
+    const cold = await createSourceDiscovery(f.policy)(request, f.client, options, profile, sourceRequest);
+    expect(cold.pools.some((p) => p.key.fee === 700)).toBe(true);
+    expect(f.read.mock.calls.flatMap((call) => call[2])).toContain(sourcePool(700).id);
+  });
   it('merges classifier-confirmed pools into light, deduplicates full, and still reads chain state', async () => {
     const f = fixture(), discover = createSourceDiscovery(f.policy), known = sourcePool(3000);
     const pool = { protocol: 2, source: a(10), reader: a(11), sourceIndex: 0n, pool: a(0), key: known.key! };

@@ -20,20 +20,33 @@ const request: DiscoveryRequest = { tokenIn: a(1), tokenOut: a(2), wrappedNative
   v2Sources: [{ factory: a(10) }], v3Sources: [{ factory: a(11), feeTiers: [500, 3000] }],
   v4Sources: [{ manager: a(12), stateView: a(13), templates: [key] }] };
 const event = (extra = false): PoolSourceEvent => ({ type: 'full', chainId: 4663, requestKey: '', collectionId: 1, status: 'ready', dispatchReason: 'settled',
-  pools: extra ? [{ id: computeV4PoolId(key), protocol: 2, manager: a(12), key, token0: a(1), token1: a(2), queriedTokens: [a(1)], sources: ['directory'], observations: [] }] : [],
+  pools: extra ? [{ id: computeV4PoolId(key), protocol: 2, manager: a(12), key, token0: a(1), token1: a(2), queriedTokens: [a(1)], sources: ['transit'], observations: [] }] : [],
   unresolved: [], candidateVersion: String(extra), settled: true, coverage: 'unknown', sources: [] });
-function fixture() {
+function fixture(v4TemplatesForPair = () => [] as typeof key[]) {
   const combined = vi.fn<CombinedDepthReader>(async (jobs) => jobs.map((j) => [j.ids.map(() => 100n), j.ids.map(() => 1)]));
   const discover = vi.fn((r: DiscoveryRequest, options: DiscoveryOptions) => discoverCandidatePools(r,
     async () => { throw Error('Unexpected separate protocol RPC'); }, { ...options, dynamicPages: true, readTogether: combined }));
   const client = { deployment: { chainId: 4663, revision: 'local-test' }, discover } as unknown as AggregatorClient;
   const callbacks = new Map<string, (e: PoolSourceEvent) => void>();
   const subscribe = vi.fn<PoolSourceService['subscribe']>((r, cb) => { callbacks.set(r.type, cb);return vi.fn(); });
-  const policy = { commonTokens: () => profile.common, poolInitCodeHashes: { [a(10)]: hash, [a(11)]: hash }, templateRevision: 'test', v4TemplatesForPair: () => [] };
+  const policy = { commonTokens: () => profile.common, poolInitCodeHashes: { [a(10)]: hash, [a(11)]: hash }, templateRevision: 'test', v4TemplatesForPair };
   return { combined, client, callbacks, subscribe, stages: createSourceCandidates({ subscribe }, () => profile, policy) };
 }
 afterEach(async () => { await poolIdentityCache.flush();poolIdentityCache.clearMemory();vi.useRealTimers(); });
 describe('local V2/V3 candidate lane', () => {
+  it('reads base V4 templates with local protocols before HTTP, without expanding the hot graph', async () => {
+    const f = fixture(() => [key]), iterator = f.stages(request, f.client, { current: () => true });
+    const first = (await iterator.next()).value as Candidates;
+    expect(f.combined).toHaveBeenCalledOnce();
+    expect(f.combined.mock.calls[0][0].map((j) => j.protocol)).toEqual([0, 1, 2]);
+    expect(first.pools.some((p) => p.protocol === 2 && p.key.currency0 === a(1) && p.key.currency1 === a(2))).toBe(true);
+    expect(first.pools.filter((p) => p.protocol === 2).every((p) =>
+      !profile.hot.includes(p.key.currency0) && !profile.hot.includes(p.key.currency1))).toBe(true);
+    f.callbacks.get('full')!(event(true));
+    await iterator.next();
+    expect(f.combined).toHaveBeenCalledOnce();
+    await iterator.return(undefined);
+  });
   it('keeps the four-hop common bridge, deduplicates native/wrapped and excludes the non-endpoint hot clique', () => {
     const scope = localPairScope(a(1), a(5), [a(0), a(9), a(2), a(2)], [a(3), a(4), a(3)], a(9));
     expect(scope.allowed(a(3), a(4))).toBe(false);

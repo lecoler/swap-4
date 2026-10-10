@@ -73,7 +73,7 @@ export function createPoolSourceService(profile: (chainId: number) => SourceProf
     const fail = (error: string) => {
  if (!cancelled) callback({ type: request.type, chainId: request.chainId, requestKey: requestKey(request),
       collectionId: 0, status: 'error', dispatchReason: 'settled', pools: [], unresolved: [], candidateVersion: '', settled: true, coverage: 'partial',
-      sources: [{ source: 'directory', status: 'error', error, pools: 0, pages: 0, coverage: 'partial' }] });
+      sources: [], error });
 };
     if (!configured) defer(() => fail('UNSUPPORTED_CHAIN'));
     else {

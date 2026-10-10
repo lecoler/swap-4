@@ -23,25 +23,24 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
   const quote = source.quote.bind(source);
   const rates = new Map<string, QuoteRate>();
   let warmup: Warmup | undefined;
-  const read = (context: QuoteRequestContext) => {
-    const rate = rates.get(scope(context)), age = rate ? Date.now() - rate.updatedAt : -1;
+  const read = (key: string) => {
+    const rate = rates.get(key), age = rate ? Date.now() - rate.updatedAt : -1;
     return rate && age >= 0 && age < SWAP_REFRESH_POLICY.routeRediscoveryMs ? rate : undefined;
   };
   const remember = (key: string, result: QuoteResult, kind: QuoteRate['source']) => {
-    if (!result.previewRequest || !result.preview) return undefined;
+    if (!result.previewRequest || !result.preview) return;
     const rate = buildQuoteRate(result.previewRequest, result.preview, kind);
     if (rate) {
       rates.delete(key);rates.set(key, rate);
-      while (rates.size > 48) rates.delete(rates.keys().next().value!);
+      if (rates.size > 48) rates.delete(rates.keys().next().value!);
     }
-    return rate;
   };
   return Object.assign(source, {
     selection: {
-      async readRate(context: QuoteRequestContext) { return read(context); },
+      async readRate(context: QuoteRequestContext) { return read(scope(context)); },
       async warmup(context: QuoteRequestContext, options: { signal: AbortSignal; onRate: (rate: QuoteRate) => void }) {
         checkAborted(options.signal);
-        const key = scope(context), cached = read(context);
+        const key = scope(context), cached = read(key);
         if (cached) { options.onRate(cached);return; }
         if (warmup?.key !== key || warmup.controller.signal.aborted) {
           warmup?.controller.abort();
@@ -55,7 +54,7 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
               entry.waitingForSources = waiting;
               if (waiting && entry.claimed) entry.controller.abort();
             },
-            beforeSearch: () => { if (entry.claimed) entry.controller.abort();checkAborted(entry.controller.signal); },
+            beforeSearch: () => { if (entry.claimed) entry.controller.abort(); },
           }).then((result) => {
             if (!entry.controller.signal.aborted && scope(context) === key) remember(key, result, 'seed');
           }).catch(() => undefined).finally(() => {
@@ -65,7 +64,7 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
         }
         const entry = warmup;
         await waitForWarmup(entry.done, options.signal);
-        const rate = read(context);
+        const rate = read(scope(context));
         if (!entry.claimed && rate && !options.signal.aborted) options.onRate(rate);
       },
     },
@@ -80,13 +79,11 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
         await waitForWarmup(pending.done, options.signal);
       } else if (pending) pending.controller.abort();
       checkAborted(options.signal);
-      return quote(context, { ...options, onProgress: (result) => {
-        if (!options.signal?.aborted && scope(context) === key) remember(key, result, 'confirmed');
-        options.onProgress?.(result);
-      } }).then((result) => {
+      const record = (result: QuoteResult) => {
         if (!options.signal?.aborted && scope(context) === key) remember(key, result, 'confirmed');
         return result;
-      });
+      };
+      return quote(context, { ...options, onProgress: (result) => { record(result);options.onProgress?.(result); } }).then(record);
     },
   } satisfies Partial<QuoteSource>);
 }

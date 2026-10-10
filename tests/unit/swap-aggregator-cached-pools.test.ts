@@ -53,16 +53,30 @@ function fixture(pools: Pool[]) {
 beforeEach(() => clearRiskCache());
 
 describe('independent source pool identity', () => {
+  it('defers missing identities without caching a failure, then resolves them in full', async () => {
+    const known = makePool(0), missing = makePool(1), f = fixture([known, missing]);
+    const read = createPoolIdentityReader(hashes);
+    const hints = [
+      { protocol: 0 as const, address: known.pool, tokens: new Set([a]), token0: a, token1: bridge },
+      { protocol: 1 as const, address: missing.pool, tokens: new Set([a]) },
+    ];
+    expect(await read(request, f.client, hints, () => true, false)).toEqual([known]);
+    expect(f.call).not.toHaveBeenCalled();
+    expect(await read(request, f.client, hints, () => true)).toEqual([known, missing]);
+    expect(f.call).toHaveBeenCalledOnce();
+    expect(await read(request, f.client, hints, () => true, false)).toEqual([known, missing]);
+    expect(f.call).toHaveBeenCalledOnce();
+  });
   it('proves V2 and configured/nonstandard V3 fee addresses locally before the normal depth read', async () => {
     const pools = [makePool(0), makePool(1, a, common, 500), makePool(1)], f = fixture(pools);
-    const hints = pools.map(p => ({ protocol: p.protocol as 0 | 1, address: p.pool, tokens: new Set([a]),
+    const hints = pools.map((p) => ({ protocol: p.protocol as 0 | 1, address: p.pool, tokens: new Set([a]),
       token0: p.key.currency1, token1: p.key.currency0, fee: p.key.fee === 500 ? undefined : p.key.fee }));
     expect(await createPoolIdentityReader(hashes)(request, f.client, hints, () => true)).toEqual(pools);
     expect(f.call).not.toHaveBeenCalled();expect(f.readDepthBatch).not.toHaveBeenCalled();
   });
   it('does not probe a second protocol after an exact locally verified match', async () => {
     const p = makePool(1, a, common, 500), f = fixture([p]);
-    const hints = ([0, 1] as const).map(protocol => ({ protocol, address: p.pool, tokens: new Set([a]), token0: a, token1: common }));
+    const hints = ([0, 1] as const).map((protocol) => ({ protocol, address: p.pool, tokens: new Set([a]), token0: a, token1: common }));
     expect(await createPoolIdentityReader(hashes)(request, f.client, hints, () => true)).toEqual([p]);
     expect(f.call).not.toHaveBeenCalled();
   });

@@ -47,6 +47,17 @@ function fixture() {
 beforeEach(() => { clearAggregatorRouteMemoryForTests(); clearTransferObservationsForTests(); clearRiskCache(); });
 
 describe('aggregator selection prequote', () => {
+  it('skips disconnected local routes and continues to quote the Worker candidates', async () => {
+    const f = fixture();
+    const candidateStages = async function* () {
+      yield { ...emptyCandidates, hasRoute: false, discoveryComplete: true };
+      yield { ...emptyCandidates, hasRoute: true, discoveryComplete: true };
+    };
+    const source = new AggregatorQuoteSource({ candidateStages, deployment: () => deployment,
+      selectCandidates: selectAggregatorCandidates, client: () => f.client as unknown as AggregatorClient });
+    const q = await source.quote(context, { requestKey: 'skip-empty-local' });
+    expect(BigInt(q.outputAmount ?? '0')).toBeGreaterThan(0n);expect(f.client.search).toHaveBeenCalledOnce();
+  });
   const scope = (c: QuoteRequestContext) => stableHash([c.chainId, c.account, c.inputToken, c.outputToken, c.quoteSide]);
   it.each([false, true])('returns only a display rate then reprices the actual amount (%s)', async (eo) => {
     const f = fixture(), source = withSelectionQuote(f.source, scope), onRate = vi.fn();
@@ -72,7 +83,7 @@ describe('aggregator selection prequote', () => {
     await source.selection!.warmup(context, { signal: new AbortController().signal, onRate: vi.fn() });
     expect(nextFull).not.toHaveBeenCalled();expect(f.client.search).toHaveBeenCalledOnce();
     const progress = vi.fn();await source.quote(context, { requestKey: 'same-seed-amount', onProgress: progress });
-    expect(f.client.requote).toHaveBeenCalledOnce();expect(progress.mock.calls[0][0].requestKey).toBe('same-seed-amount');
+    expect(f.client.requote).not.toHaveBeenCalled();expect(progress.mock.calls[0][0].requestKey).toBe('same-seed-amount');
     expect(nextFull).toHaveBeenCalledOnce();expect(f.client.search).toHaveBeenCalledTimes(2);
   });
   it('hands pending discovery to the real amount without sending a seed path RPC', async () => {
@@ -252,7 +263,8 @@ describe('aggregator ordinary background path refresh', () => {
     expect(quoteSide === 'exactIn' ? BigInt(final.outputAmount!) : BigInt(final.inputAmount!))
       .toBe(quoteSide === 'exactIn' ? quote.amountOut + 10n : quote.amountIn - 10n);
     expect(expandCandidates).not.toHaveBeenCalled();expect(client.discover).not.toHaveBeenCalled();
-    await source.quote(request, { requestKey: 'fixed' });
+    const now = vi.spyOn(Date, 'now').mockReturnValue((final.raw as RawAggregatorQuote).createdAt + getSwapRefreshIntervalMs(4663, 'quote'));
+    try { await source.quote(request, { requestKey: 'fixed' }); } finally { now.mockRestore(); }
     expect(candidateStages).toHaveBeenCalledOnce();expect(client.requote).toHaveBeenCalledOnce();
   });
   it('does not add a path RPC when full has the same fresh selected routes', async () => {
@@ -260,6 +272,18 @@ describe('aggregator ordinary background path refresh', () => {
     const source = new AggregatorQuoteSource({ candidateStages: async function* () { yield emptyCandidates;yield { ...emptyCandidates }; },
       deployment: () => deployment, client: () => client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates });
     await source.quote(context, { requestKey: 'same-stage' });expect(client.search).toHaveBeenCalledOnce();
+  });
+  it.each(['exactIn', 'exactOut'] as const)('evaluates full depth ranking even when fast identities have the same pools (%s)', async (quoteSide) => {
+    const { client } = fixture();
+    const fast = { ...emptyCandidates, kind: 'known-pools' as const };
+    client.search.mockResolvedValueOnce(result).mockResolvedValueOnce({ ...result, quote: { ...quote,
+      ...(quoteSide === 'exactIn' ? { amountOut: quote.amountOut + 10n } : { amountIn: quote.amountIn - 10n }) } });
+    const source = new AggregatorQuoteSource({ candidateStages: async function* () { yield fast;yield emptyCandidates; },
+      deployment: () => deployment, client: () => client as unknown as AggregatorClient, selectCandidates: selectAggregatorCandidates });
+    const progress = vi.fn(), final = await source.quote({ ...context, quoteSide, receiveAmount: '2' }, { requestKey: 'full-depth', onProgress: progress });
+    expect(client.search).toHaveBeenCalledTimes(2);expect(progress).toHaveBeenCalledTimes(2);
+    expect(quoteSide === 'exactIn' ? BigInt(final.outputAmount!) : BigInt(final.inputAmount!))
+      .toBe(quoteSide === 'exactIn' ? quote.amountOut + 10n : quote.amountIn - 10n);
   });
   it('reprices an expired light quote after full fails instead of presenting it as current', async () => {
     const { client } = fixture(), now = vi.spyOn(Date, 'now').mockReturnValue(1800000000000);
@@ -283,6 +307,7 @@ describe('aggregator ordinary background path refresh', () => {
       await source.quote(context, { requestKey: 'cold' });
       expect(snapshots).toEqual([undefined]);
       setCachedRisk(riskKey, { token_symbol: 'late-evidence' });
+      now.mockReturnValue(Date.now() + getSwapRefreshIntervalMs(4663, 'quote'));
       await source.quote(context, { requestKey: 'fixed' });
       expect(discover).toHaveBeenCalledOnce();
       const changed = { ...context, payAmount: '2' };
@@ -388,7 +413,7 @@ describe('aggregator ordinary background path refresh', () => {
       expect(client.search).toHaveBeenCalledTimes(1);
       now.mockReturnValue(1_800_000_000_000 + SWAP_REFRESH_POLICY.routeRediscoveryMs);
       await source.quote(context, { requestKey: 'path-due' });
-      expect(client.search).toHaveBeenCalledTimes(2); expect(client.requote).toHaveBeenCalledTimes(2);
+      expect(client.search).toHaveBeenCalledTimes(2); expect(client.requote).toHaveBeenCalledTimes(1);
       await source.quote(context, { requestKey: 'no-repeat' });
       expect(client.search).toHaveBeenCalledTimes(2);
     } finally { now.mockRestore(); }
@@ -503,7 +528,7 @@ describe('aggregator quote and simulation contracts', () => {
     await source.quote(request, { requestKey: 'refresh' });
     expect(client.discover).toHaveBeenCalledTimes(1);
     expect(client.search).toHaveBeenCalledTimes(1);
-    expect(client.requote).toHaveBeenCalledTimes(1);
+    expect(client.requote).not.toHaveBeenCalled();
     expect(expandCandidates).not.toHaveBeenCalled();
     expect(client.searchBatch).not.toHaveBeenCalled();
   });
@@ -525,7 +550,7 @@ describe('aggregator quote and simulation contracts', () => {
     await source.quote(request, { requestKey: 'cached' });
     expect(expandCandidates).toHaveBeenCalledTimes(1);
     expect(client.search).toHaveBeenCalledTimes(2);
-    expect(client.requote).toHaveBeenCalledTimes(1);
+    expect(client.requote).not.toHaveBeenCalled();
   });
   it('does not loop expansion or start background search when both rounds have no quote', async () => {
     const { source, client, expandCandidates } = fixture();
@@ -675,8 +700,55 @@ describe('aggregator quote and simulation contracts', () => {
     expect(raw.context.slippageBps).toBe(300);
     expect(raw.request).toEqual(aggregatorSwapRequest(updatedContext, quote, context.account!));
     expect(updated.requestKey).toBe('updated-limit');
-    await source.quote(updatedContext, { requestKey: 'periodic-refresh' });
+    const now = vi.spyOn(Date, 'now').mockReturnValue(raw.createdAt + getSwapRefreshIntervalMs(context.chainId, 'quote'));
+    try { await source.quote(updatedContext, { requestKey: 'periodic-refresh' }); } finally { now.mockRestore(); }
     expect(client.requote).toHaveBeenCalledTimes(1);
+  });
+  it.each(['exactIn', 'exactOut'] as const)('reuses a fresh confirmed %s quote without extending its timestamp', async (quoteSide) => {
+    const f = fixture(), c = { ...context, quoteSide, receiveAmount: '2' };
+    const now = vi.spyOn(Date, 'now').mockReturnValue(1_800_000_000_000);
+    try {
+      const first = await f.source.quote(c, { requestKey: 'first' });
+      const createdAt = (first.raw as RawAggregatorQuote).createdAt;
+      for (const elapsed of [100, getSwapRefreshIntervalMs(4663, 'quote') - 1]) {
+        now.mockReturnValue(createdAt + elapsed);
+        const reused = await f.source.quote(c, { requestKey: `duplicate:${elapsed}` });
+        expect(reused.requestKey).toBe(`duplicate:${elapsed}`);
+        expect(reused.amountQuoteConfirmed).toBe(true);
+        expect((reused.raw as RawAggregatorQuote).createdAt).toBe(createdAt);
+        expect(reused.preview?.expiresAt).toBe(first.preview?.expiresAt);
+        expect(reused.inputAmount).toBe(first.inputAmount);expect(reused.outputAmount).toBe(first.outputAmount);
+      }
+      expect(f.client.search).toHaveBeenCalledOnce();expect(f.client.requote).not.toHaveBeenCalled();
+      now.mockReturnValue(createdAt + getSwapRefreshIntervalMs(4663, 'quote'));
+      await f.source.quote(c, { requestKey: 'scheduled-refresh' });
+      expect(f.client.requote).toHaveBeenCalledOnce();
+    } finally { now.mockRestore(); }
+  });
+  it.each([
+    { payAmount: '2' }, { quoteSide: 'exactOut' as const, receiveAmount: '2' },
+    { account: address(45) }, { feeMode: 'FROM_OUTPUT' as const }, { feeConfigVersion: 'changed' }, { exactOutTaxBps: 25 },
+    { outputToken: { ...context.outputToken, address: address(44) } },
+  ])('does not reuse amounts after pricing identity changes: %j', async (change) => {
+    const f = fixture();
+    await f.source.quote(context, { requestKey: 'original' });
+    await f.source.quote({ ...context, ...change }, { requestKey: 'changed' });
+    expect(f.client.search.mock.calls.length + f.client.requote.mock.calls.length).toBeGreaterThan(1);
+  });
+  it.each(['recipient', 'tax', 'payer', 'revision', 'boundary'] as const)('rechecks prepared %s before reusing an amount', async (change) => {
+    const f = fixture();
+    let prepared = { account: context.account, revision: 'one', context: { recipient: context.account!, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 },
+      boundaries: { first: { ...EMPTY_BOUNDARY } } };
+    const source = new AggregatorQuoteSource({ deployment: () => deployment, client: () => f.client as unknown as AggregatorClient,
+      selectCandidates: selectAggregatorCandidates, prepare: async () => prepared });
+    await source.quote(context, { requestKey: 'original' });
+    if (change === 'recipient') prepared = { ...prepared, context: { ...prepared.context, recipient: address(45) } };
+    if (change === 'tax') prepared = { ...prepared, context: { ...prepared.context, finalTransferBps: 50 } };
+    if (change === 'payer') prepared = { ...prepared, account: address(45) };
+    if (change === 'revision') prepared = { ...prepared, revision: 'two' };
+    if (change === 'boundary') prepared = { ...prepared, boundaries: { first: { ...prepared.boundaries.first, enabled: true, tokenIn: address(0), tokenOut: address(10) } } };
+    await source.quote(context, { requestKey: 'changed' });
+    expect(f.client.search.mock.calls.length + f.client.requote.mock.calls.length).toBeGreaterThan(1);
   });
   it('does not reuse expired amounts or another account when slippage changes', async () => {
     const { client, source } = fixture();
@@ -689,7 +761,19 @@ describe('aggregator quote and simulation contracts', () => {
     await source.quote({ ...context, account: address(11), slippageBps: 300 }, { requestKey: 'other-account' });
     expect(client.discover).toHaveBeenCalledTimes(2);
   });
-  it('reprices new EO transfer evidence even on a slippage-only update, then reuses the corrected amount', async () => {
+  it('does not reuse a confirmed amount after a different cached plan or a clock rollback', async () => {
+    const f = fixture(), first = await f.source.quote(context, { requestKey: 'first' });
+    const raw = first.raw as RawAggregatorQuote;
+    await saveAggregatorRoute({ id: first.preview!.routeSnapshotKey!, plan: { ...quote.plan, feeNode: 1n },
+      lastUsedAt: Date.now(), searchedAt: Date.now(), selectedAmount: quote.amountIn.toString(),
+      diagnostics: { evaluationComplete: true, prunedByK: false, liquidityFiltered: false, depthFiltered: false } }, () => true);
+    await f.source.quote(context, { requestKey: 'changed-plan' });
+    expect(f.client.requote).toHaveBeenCalledOnce();
+    const now = vi.spyOn(Date, 'now').mockReturnValue(raw.createdAt - 1);
+    try { await f.source.quote(context, { requestKey: 'clock-rollback' }); } finally { now.mockRestore(); }
+    expect(f.client.requote).toHaveBeenCalledTimes(2);
+  });
+  it('reprices new EO transfer evidence even within the refresh interval, then reuses the corrected amount', async () => {
     const { client, source } = fixture();
     const params = quote.plan.segments[0].segment.params;
     const plan = { ...quote.plan, segments: [{ ...quote.plan.segments[0], segment: { adapter: deployment.contracts.UniswapV2Adapter, params } }] };
@@ -702,7 +786,7 @@ describe('aggregator quote and simulation contracts', () => {
     const refined = observeTransferMismatch(error, plan, { deployment, amount: quote.amountOut, account: context.account, recipient: context.account! })!;
     const corrected = { ...quote, plan: refined };
     client.requote.mockResolvedValue(corrected);
-    const repriced = await source.quote({ ...eo, slippageBps: 200 }, { requestKey: 'observed' });
+    const repriced = await source.quote(eo, { requestKey: 'observed' });
     expect(client.requote).toHaveBeenCalledTimes(1);
     expect((repriced.raw as RawAggregatorQuote).quote).toEqual(corrected);
     await source.quote({ ...eo, slippageBps: 300 }, { requestKey: 'corrected-limit' });

@@ -20,6 +20,7 @@ import { enumerateCompleteRoutes } from './route-enumeration';
 import { pricePoolScope, rememberPricePools } from './price-pools';
 import type { AggregatorDeployment, Boundary, Candidates, DiscoveryRequest, ExecutionPlan, CandidateSelection, Pool, PoolSnapshot, RouteSelector, RouteQuote, SearchRequest, SearchResult, BatchSearchResult, RoutesRequest, RoutesResult, QuoteLeg, SwapRequest, SwapResult, RawAggregatorQuote } from './types';
 import type { TradePresentation } from '../trading/trade-adapter';
+import type { KnownPoolRoutes, RouteSearchRequest } from './types';
 import type { aggregatorRoutePresentation } from './route-details';
 export { poolIdentity } from './pool-address';
 
@@ -173,7 +174,9 @@ export class AggregatorClient {
     const call = buildCandidateCall(request, constraints);
     return this.call(this.deployment.contracts.CandidatePools, CANDIDATES_ABI, call.functionName, call.args);
   }
-  private searchRequest(selection: CandidateSelection, amount: bigint, prepare: QuotePreparation): SearchRequest {
+  private searchRequest(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, prepare: QuotePreparation): RouteSearchRequest {
+    if ('kind' in selection) return { candidates: selection, bindings: bindCandidatePools(selection.pools, this.deployment, prepare),
+      amount, largestPoolIds: [], depthFiltered: false, context: prepare.context };
     const { candidates, largestPoolIds, depthFiltered } = selection;
     return {
       candidates, bindings: bindCandidatePools(candidates.pools, this.deployment, prepare), amount,
@@ -181,7 +184,7 @@ export class AggregatorClient {
       context: prepare.context,
     };
   }
-  async search(selection: CandidateSelection, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
+  async search(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
     current: () => boolean = () => true): Promise<SearchResult> {
     let cursor: Hex = '0x', routeGas: bigint = ROUTE_BATCH_POLICY.initialRouteGas;
     let winner: RouteQuote | undefined;
@@ -199,16 +202,24 @@ export class AggregatorClient {
       if (stalled) routeGas *= 2n;
     }
   }
-  async searchBatch(selection: CandidateSelection, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
+  async searchBatch(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
     cursor: Hex, maxQuotes: bigint, routeGas: bigint, current: () => boolean = () => true): Promise<BatchSearchResult> {
     const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
     active();
     if (maxQuotes <= 0n || routeGas <= 0n || routeGas > ROUTE_BATCH_POLICY.maximumRouteGas) throw new Error('AGGREGATOR_INVALID_BATCH_BUDGET');
     const request = this.searchRequest(selection, amount, prepare);
     const identity = stableHash([this.deployment.revision, request, exactOutput, prepare.account]);
-    if (this.enumerated?.identity !== identity) this.enumerated = { identity,
-      ...(this.selectRoutes && selection.candidates.snapshots ? this.selectRoutes(request, selection.candidates, exactOutput)
-        : { routes: enumerateCompleteRoutes(request, { candidates: selection.candidates }), pruned: selection.candidates.sourcePruned }) };
+    const known = 'kind' in selection;
+    if (this.enumerated?.identity !== identity) {
+      if (known) {
+        // No depth ranking or fabricated snapshots: batch the small source graph
+        // through the same real quoter, with the existing eight-route ceiling.
+        const routes = enumerateCompleteRoutes(request, { maximumRoutes: 9, allInteriorPools: true });
+        this.enumerated = { identity, routes: routes.slice(0, 8), pruned: routes.length > 8 };
+      } else this.enumerated = { identity,
+        ...(this.selectRoutes && selection.candidates.snapshots ? this.selectRoutes({ ...request, candidates: selection.candidates }, selection.candidates, exactOutput)
+          : { routes: enumerateCompleteRoutes(request, { candidates: selection.candidates }), pruned: selection.candidates.sourcePruned }) };
+    }
     const routes = prepare.legContext ? this.enumerated.routes.map((route) => route.map((leg) => ({ ...leg, context: prepare.legContext!(leg) }))) : this.enumerated.routes;
     let start = 0n, feeHash = ZERO_HASH;
     if (cursor !== '0x') {
@@ -222,14 +233,15 @@ export class AggregatorClient {
     const supplied = routes.slice(Number(start), Number(start + capacity));
     const payload: RoutesRequest = { tokenIn: request.candidates.tokenIn, tokenOut: request.candidates.tokenOut,
       maxHops: request.candidates.maxHops, routes: supplied, amount, context: prepare.context };
+    if (known && !supplied.length) throw new Error('AGGREGATOR_NO_SOURCE_ROUTE');
     const batch = await this.call<RoutesResult>(this.deployment.contracts.PathQuoter, PATH_QUOTER_ABI,
       exactOutput ? 'quoteRoutesExactOutput' : 'quoteRoutesExactInput', [payload, feeHash, routeGas], prepare.account);
     active();
     if (batch.evaluated > BigInt(supplied.length) || (batch.done && batch.evaluated !== BigInt(supplied.length))) throw new Error('AGGREGATOR_INVALID_BATCH_RESULT');
     const position = start + batch.evaluated, done = position === BigInt(routes.length) && batch.done;
     return { result: { ...batch.result, prunedByK: this.enumerated.pruned ?? batch.result.prunedByK,
-      liquidityFiltered: selection.candidates.liquidityFiltered, depthFiltered: selection.depthFiltered,
-      evaluationComplete: done && batch.result.evaluationComplete && selection.candidates.discoveryComplete },
+      liquidityFiltered: known ? false : selection.candidates.liquidityFiltered, depthFiltered: known ? false : selection.depthFiltered,
+      evaluationComplete: !known && done && batch.result.evaluationComplete && selection.candidates.discoveryComplete },
     cursor: encodeAbiParameters(ROUTE_CURSOR, [identity, position, batch.feeConfigHash]), done,
     retryRequired: batch.retryRequired, evaluated: batch.evaluated, gasUsed: batch.gasUsed };
   }

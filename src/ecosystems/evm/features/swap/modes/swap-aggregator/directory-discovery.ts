@@ -16,6 +16,8 @@ export interface DirectoryDiscoveryConfig {
   /** Extra bridges for V2/V3 only; these do not expand the V4 template scope. */
   v2V3Intermediates?: () => readonly Address[];
   poolInitCodeHashes?: Readonly<Record<string, Hex>>;
+  /** Configured V4 PoolManager -> official PositionManager for missing PoolKey reads. */
+  v4PositionManagers?: Readonly<Record<string, Address>>;
   templateRevision: string;
   v4TemplatesForPair: V4TemplatesForPair;
   boundaries?: (tokenIn: Address, tokenOut: Address) => { first?: Boundary; last?: Boundary };

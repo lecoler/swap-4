@@ -26,6 +26,11 @@ export type BatchSearchResult = ContractFunctionReturnType<typeof PATH_QUOTER_AB
 export type RoutesRequest = ContractFunctionArgs<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteRoutesExactInput'>[0];
 export type RoutesResult = ContractFunctionReturnType<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteRoutesExactInput'>;
 export type QuoteLeg = RoutesRequest['routes'][number][number];
+/** Immutable identities can be quoted directly; this does not claim measured liquidity. */
+export type RouteGraph = Pick<Candidates, 'tokenIn' | 'tokenOut' | 'wrappedNative' | 'maxHops' | 'pools' | 'first' | 'last' | 'currencyPaths'>;
+export type KnownPoolRoutes = RouteGraph & { kind: 'known-pools' };
+export type CandidateStage = Candidates | KnownPoolRoutes;
+export type RouteSearchRequest = Omit<SearchRequest, 'candidates'> & { candidates: RouteGraph };
 export type SwapResult = ContractFunctionReturnType<typeof EXECUTOR_ABI, 'payable', 'swapExactInput'>;
 export type FeeConfig = ContractFunctionReturnType<typeof EXECUTOR_ABI, 'view', 'getFeeConfig'>;
 export type Pool = Candidates['pools'][number];

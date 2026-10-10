@@ -10,6 +10,7 @@ const testFiles = ['tests/**/*.{ts,tsx,mjs}', 'e2e/**/*.ts'];
 const nodeFiles = [
   '*.config.{js,mjs,ts}',
   'scripts/**/*.{js,mjs}',
+  'backend/**/*.{js,mjs}',
   'contracts/scripts/**/*.{js,mjs}',
   'ca/**/scripts/**/*.{js,mjs}',
 ];

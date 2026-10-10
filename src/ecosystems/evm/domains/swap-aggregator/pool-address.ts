@@ -1,16 +1,24 @@
 import { encodeAbiParameters, encodePacked, getCreate2Address, keccak256, parseAbiParameters, type Address, type Hex } from 'viem';
 import type { Pool } from './types';
+import { createStaticDiscoveryCache } from './static-discovery-cache';
 
 const V3_SALT = parseAbiParameters('address,address,uint24');
 const V4_KEY = parseAbiParameters('address,address,uint24,int24,address');
+// An address calculation makes no claim about existence. Missing pools are
+// still probed normally; factory/hash/fee changes create different entries.
+const addresses = createStaticDiscoveryCache<Address>(8192);
 export const orderedTokens = (a: Address, b: Address): [Address, Address] =>
   a.toLowerCase() < b.toLowerCase() ? [a.toLowerCase() as Address, b.toLowerCase() as Address] : [b.toLowerCase() as Address, a.toLowerCase() as Address];
 
 export function computeV2PoolAddress(factory: Address, a: Address, b: Address, initCodeHash: Hex): Address {
-  return getCreate2Address({ from: factory, salt: keccak256(encodePacked(['address', 'address'], orderedTokens(a, b))), bytecodeHash: initCodeHash });
+  const tokens = orderedTokens(a, b);
+  return addresses(`v2:${factory.toLowerCase()}:${initCodeHash.toLowerCase()}:${tokens.join(':')}`, () =>
+    getCreate2Address({ from: factory, salt: keccak256(encodePacked(['address', 'address'], tokens)), bytecodeHash: initCodeHash }));
 }
 export function computeV3PoolAddress(factory: Address, a: Address, b: Address, fee: number, initCodeHash: Hex): Address {
-  return getCreate2Address({ from: factory, salt: keccak256(encodeAbiParameters(V3_SALT, [...orderedTokens(a, b), fee])), bytecodeHash: initCodeHash });
+  const tokens = orderedTokens(a, b);
+  return addresses(`v3:${factory.toLowerCase()}:${initCodeHash.toLowerCase()}:${tokens.join(':')}:${fee}`, () =>
+    getCreate2Address({ from: factory, salt: keccak256(encodeAbiParameters(V3_SALT, [...tokens, fee])), bytecodeHash: initCodeHash }));
 }
 export function computeV4PoolId(key: Pool['key']): Hex {
   return keccak256(encodeAbiParameters(V4_KEY, [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks]));

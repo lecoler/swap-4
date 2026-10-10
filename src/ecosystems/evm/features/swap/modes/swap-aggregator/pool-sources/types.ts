@@ -1,9 +1,9 @@
 import type { Address, Hex } from 'viem';
 import type { Pool } from '../../../../../domains/swap-aggregator/types';
-import type { PoolDirectoryConfig } from '../pool-directory';
+import type { SubgraphSource } from './subgraph/types';
 import type { GoPlusData } from '../../../../../domains/token-security/goplus-source';
 
-export type SourceId = 'dexscreener' | 'geckoterminal' | 'directory' | 'rhpools' | 'goplus';
+export type SourceId = 'dexscreener' | 'geckoterminal' | 'subgraph' | 'transit' | 'rhpools' | 'goplus';
 export type Stage = 'light' | 'full';
 export interface MarketDiscoveryContext {
   input: Address; output: Address; fixedHops: number;
@@ -12,6 +12,8 @@ export interface MarketDiscoveryContext {
 export interface PoolSourceRequest {
   chainId: number; tokenIn: Address; tokenOut: Address;
   marketContext?: MarketDiscoveryContext;
+  /** Already known metadata only; source discovery never requests decimals by RPC. */
+  tokenDecimals?: Record<string, number>;
 }
 export type PoolSourceSubscription = PoolSourceRequest & {
   type: Stage;
@@ -20,7 +22,9 @@ export type PoolSourceSubscription = PoolSourceRequest & {
 };
 export interface SourceProfile {
   chainId: number; revision: string; common: Address[]; hot: Address[]; wrappedNative: Address;
-  directory?: PoolDirectoryConfig;
+  subgraphs?: readonly SubgraphSource[];
+  transit?: { endpoint: string; sampleAmounts?: Record<string, string> };
+  tokenDecimals?: Record<string, number>;
   networks: Partial<Record<SourceId, string>>;
   managers: Address[]; lightMs: number; cacheMs: number; timeoutMs: number;
 }
@@ -38,11 +42,11 @@ export interface SourceState {
   coverage: 'complete' | 'partial' | 'unknown'; error?: string;
 }
 export interface PoolSourceEvent {
+  error?: string;
   type: Stage; chainId: number; requestKey: string; collectionId: number;
   status: 'ready' | 'empty' | 'error'; dispatchReason: 'connected' | 'deadline' | 'settled';
   pools: SourcePool[]; unresolved: SourcePool[]; candidateVersion: string;
   settled: boolean; coverage: 'complete' | 'partial' | 'unknown'; sources: SourceState[];
-  directoryPairs?: string[];
 }
 export interface PoolSourceService {
   subscribe(request: PoolSourceSubscription, listener: (event: PoolSourceEvent) => void): () => void;

@@ -4,6 +4,7 @@ import type { MarketSelection } from '../../../../domains/swap-aggregator/market
 import type { EvmChainSelectionCapability, ChainPoolSelectionPlan } from '../../orchestration/chain-selection-capability';
 import type { Address } from 'viem';
 import { checkAborted } from '../../../../../../shared/async/abort';
+import { warmPoolQuoteConnection } from './pool-sources/connection';
 
 const key = (chainId:number, a:string, b:string) => `${chainId}:${a.toLowerCase()}:${b.toLowerCase()}`;
 const tasks = new WeakMap<ChainPoolSelectionPlan, Promise<MarketSelection>>();
@@ -19,6 +20,7 @@ export async function prepareMarketSelection(chainId:number, a:Address, b:Addres
   checkAborted(signal);
   const client = getMarketClient(chainId);
   if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
+  warmPoolQuoteConnection();
   const [input, output] = await client.classify([a, b]);
   checkAborted(signal);
   // Details may have refreshed the launch stage while classification was pending.
@@ -33,6 +35,7 @@ export const AGGREGATOR_SELECTION_CAPABILITY:EvmChainSelectionCapability = {
     if (input.skipPoolDetection) return plan;
     const client = getMarketClient(input.chainId);
     if (!client) throw new Error('MARKET_DEPLOYMENT_UNAVAILABLE');
+    warmPoolQuoteConnection();
     const [a, b] = input.tokens.map((t) => t.address as Address);
     generations.set(key(input.chainId, a, b), plan);
     while (generations.size > 64)generations.delete(generations.keys().next().value!);

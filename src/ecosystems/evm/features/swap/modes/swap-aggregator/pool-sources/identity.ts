@@ -2,7 +2,7 @@ import type { Address, Hex } from 'viem';
 import { computeV4PoolId } from '../../../../../domains/swap-aggregator/pool-address';
 import type { Pool } from '../../../../../domains/swap-aggregator/types';
 import type { SourcePool, PoolSourceRequest } from './types';
-export const requestKey = (r: PoolSourceRequest) => JSON.stringify([r.chainId, r.tokenIn.toLowerCase(), r.tokenOut.toLowerCase(), r.marketContext]);
+export const requestKey = (r: PoolSourceRequest) => JSON.stringify([r.chainId, r.tokenIn.toLowerCase(), r.tokenOut.toLowerCase(), r.marketContext, r.tokenDecimals]);
 
 export const addr = (x: unknown): Address | undefined => typeof x === 'string' && /^0x[\da-f]{40}$/i.test(x) ? x.toLowerCase() as Address : undefined;
 export const id = (x: unknown): Hex | undefined => typeof x === 'string' && /^0x(?:[\da-f]{40}|[\da-f]{64})$/i.test(x) ? x.toLowerCase() as Hex : undefined;
@@ -41,7 +41,7 @@ export function mergePools(lists: readonly (readonly SourcePool[])[]): SourcePoo
 }
 // Only candidate selection consumes the number; transaction arithmetic remains integer based.
 export function usd(p: SourcePool, now = Date.now(), ttl = 30_000): number | undefined {
-  const priority = ['dexscreener', 'geckoterminal', 'goplus'];
+  const priority = ['subgraph', 'dexscreener', 'geckoterminal', 'goplus'];
   const values = p.observations.filter((o) => o.metric === 'usd' && now >= o.fetchedAt && now - o.fetchedAt < ttl
     && (o.updatedAt === undefined || now >= o.updatedAt && now - o.updatedAt < ttl))
     .sort((a, b) => Number(b.updatedAt !== undefined) - Number(a.updatedAt !== undefined)

@@ -1,18 +1,20 @@
 import type { AggregatorClient } from '../../../../domains/swap-aggregator/client';
-import type { Candidates, DiscoveryRequest } from '../../../../domains/swap-aggregator/types';
+import type { CandidateStage, DiscoveryRequest } from '../../../../domains/swap-aggregator/types';
 import { getQuoteCacheSoftTtlMs } from '../../../../config/quote-lifetime';
 import type { DirectoryDiscoveryConfig } from './directory-discovery';
 import { createSourceDiscovery, makeSourceRequest, type SourceDiscoveryOptions } from './source-discovery';
 import type { PoolSourceEvent, PoolSourceService, SourceProfile } from './pool-sources/types';
 import { checkAborted } from './pool-sources/compat';
 import { candidatePoolKey } from '../../../../domains/swap-aggregator/pool-address';
+import { sourceFastRoutes } from './source-fast-routes';
+import { transitSample } from './pool-sources/transit';
 
 export function createSourceCandidates(service: PoolSourceService, profile: () => SourceProfile, policy: Omit<DirectoryDiscoveryConfig, 'directory'>) {
   const discover = createSourceDiscovery(policy);
   return async function* (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions & {
     fullOnly?: boolean; sourceLease?: AbortSignal;
     needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
-  }): AsyncGenerator<Candidates> {
+  }): AsyncGenerator<CandidateStage> {
     options = { ...options, boundaries: { ...policy.boundaries?.(request.tokenIn, request.tokenOut), ...options.boundaries } };
     const sourceRequest = makeSourceRequest(request, client.deployment.chainId, options);
     let light: PoolSourceEvent | undefined, full: PoolSourceEvent | undefined, wake: (() => void) | undefined;
@@ -22,16 +24,17 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
     // A seed quote stops after light. Keep the same HTTP collection until full
     // settles or the selection changes; a real amount can attach without a restart.
     const lease = options.sourceLease;
-    let fullDone = false;
     const releaseFull = () => { stopFull();lease?.removeEventListener('abort', releaseFull); };
     const stopFull = service.subscribe({ ...sourceRequest, type: 'full' }, (e) => {
-      full = e;fullDone = true;lease?.removeEventListener('abort', releaseFull);signal();
+      full = e;lease?.removeEventListener('abort', releaseFull);signal();
     });
-    if (!fullDone) lease?.addEventListener('abort', releaseFull, { once: true });
-    const stops = [() => { if (!lease || lease.aborted || fullDone) releaseFull(); }];
+    if (!full) lease?.addEventListener('abort', releaseFull, { once: true });
+    const stops = [() => { if (!lease || lease.aborted || full) releaseFull(); }];
     if (!options.fullOnly) stops.push(service.subscribe({ ...sourceRequest, type: 'light' }, (e) => { light = e;signal(); }));
     options.signal?.addEventListener('abort', signal);
     let lastVersion: string | undefined, readAt = 0, recoveryUsed = false;
+    const preferSource = !!profile().transit && !!transitSample(sourceRequest, profile());
+    let fastPending = !options.fullOnly && preferSource;
     let localPending = !options.fullOnly && (request.v2Sources.length > 0 || request.v3Sources.length > 0);
     let lastCandidates: string | undefined;
     try {
@@ -50,17 +53,54 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
           wake = undefined;options.onSourceWait?.(false);continue;
         }
         light = undefined;
+        if (fastPending && event && options.needsRecovery?.() !== false) {
+          const routes = sourceFastRoutes(request, event, policy.poolInitCodeHashes ?? {}, options.boundaries);
+          if (routes) {
+            fastPending = false;
+            yield routes;
+            // A successful first quote waits for full; do not start broad local
+            // reads or optional identity RPCs in front of that first result.
+            if (options.needsRecovery?.() === false && event.type !== 'full') { localPending = false;continue; }
+          }
+        }
         // A full snapshot already present supersedes pending light work.
-        if (localPending || event!.candidateVersion !== lastVersion || Date.now() - readAt >= getQuoteCacheSoftTtlMs(client.deployment.chainId)) {
+        // Full also resolves identities deferred by light, even when the HTTP
+        // pool list is unchanged. Shared reads still avoid duplicate depth RPCs.
+        if (localPending || event?.type === 'full' || event!.candidateVersion !== lastVersion || Date.now() - readAt >= getQuoteCacheSoftTtlMs(client.deployment.chainId)) {
           localPending = false;
           const started = Date.now();
           try {
-            const candidates = await discover(request, client, options, profile(), sourceRequest, event);
+            let completed = false, quotedWhileReading = false;
+            const pending = discover(request, client, options, profile(), sourceRequest, event).then(
+              (candidates) => { completed = true;signal();return { candidates }; },
+              (error: unknown) => { completed = true;signal();return { error }; });
+            // The depth read remains shared with full, but a ready exact API
+            // route can quote immediately instead of queuing behind that RPC.
+            while (!completed) {
+              checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError');
+              const ready: PoolSourceEvent | undefined = full ?? light;
+              if (fastPending && ready && options.needsRecovery?.() !== false) {
+                const routes = sourceFastRoutes(request, ready, policy.poolInitCodeHashes ?? {}, options.boundaries);
+                if (routes) {
+                  fastPending = false;quotedWhileReading = true;
+                  if (ready === light) light = undefined;
+                  yield routes;
+                }
+              }
+              if (!completed) await new Promise<void>((resolve) => { wake = resolve;if (options.signal?.aborted) resolve(); });
+              wake = undefined;
+            }
+            const result = await pending;
+            if ('error' in result) throw result.error;
+            const candidates = result.candidates;
             lastVersion = event?.candidateVersion;readAt = started;
             const version = JSON.stringify([candidates.pools.map((pool, i) => [candidatePoolKey(pool), candidates.depths[i],
               candidates.depthStates[i], candidates.snapshots?.[i]]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
               candidates.currencyPaths], (_, v) => typeof v === 'bigint' ? v.toString() : v);
-            if (version !== lastCandidates) { lastCandidates = version;yield candidates; }
+            if (version !== lastCandidates && (!quotedWhileReading || event?.type === 'full' || options.needsRecovery?.() !== false)) {
+              lastCandidates = version;
+              yield candidates;
+            }
           } catch (error) {
             checkAborted(options.signal);
             if (!options.current() || event?.type === 'full') throw error;

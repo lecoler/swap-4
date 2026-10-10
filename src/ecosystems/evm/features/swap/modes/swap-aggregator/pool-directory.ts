@@ -5,6 +5,7 @@ import type { Pool } from '../../../../domains/swap-aggregator/types';
 export interface PoolDirectoryConfig {
   chainId: number;
   endpoint: string;
+  format?: 'filtered-pools' | 'candidates';
   headers?: Readonly<Record<string, string>>;
   pageSize: number;
   cacheMs: number;

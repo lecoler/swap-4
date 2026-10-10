@@ -1,17 +1,16 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
 import { PoolSourceEngine } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/engine';
-import { SourceHttp, parseSourcePools, runProvider } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/providers';
+import { SourceHttp, parseSourcePools } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/providers';
 import { createPoolSourceService } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/service';
 import { GoPlusClient } from '../../src/ecosystems/evm/domains/risk/goplus';
 import { clearRiskCache, getCachedRisk, buildRiskCacheKey } from '../../src/ecosystems/evm/domains/risk/risk-cache';
-import { currencyPaths, currencyPathPlan, directoryQueries } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/scope';
+import { currencyPaths, currencyPathPlan } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/scope';
 import { selectSourcePools } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/selection';
 import { mergePools } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/identity';
 import { computeV4PoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
-import { parseFilteredDirectoryPage } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-directory';
 import type { PoolSourceEvent, SourceProfile, SourcePool, WorkerInput, WorkerOutput } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
-import { ROBINHOOD_POOL_DIRECTORY } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/robinhood';
+import { robinhoodSourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/robinhood';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const profile: SourceProfile = { chainId: 4663, revision: 'test', common: [a(2)], hot: [a(5)], wrappedNative: a(9),
@@ -60,7 +59,7 @@ describe('pool source stages and failure isolation', () => {
     expect(events.map((e) => e.type)).toEqual(['light', 'full']);expect(events[1].status).toBe('error');
   });
   it('ends Robinhood collection at five seconds and reuses its partial snapshot without refetching', async () => {
-    vi.useFakeTimers();expect(ROBINHOOD_POOL_DIRECTORY.timeoutMs).toBe(5000);
+    vi.useFakeTimers();expect(robinhoodSourceProfile().timeoutMs).toBe(5000);
     const aborted = vi.fn();
     const fetcher = vi.fn<typeof fetch>(async (url, init) => {
       if (String(url).includes('goplus')) return new Promise<Response>((_resolve, reject) => {
@@ -68,7 +67,7 @@ describe('pool source stages and failure isolation', () => {
       });
       return new Response(JSON.stringify([raw]));
     });
-    const p = { ...profile, timeoutMs: ROBINHOOD_POOL_DIRECTORY.timeoutMs }, engine = engineFor(fetcher);
+    const p = { ...profile, timeoutMs: robinhoodSourceProfile().timeoutMs }, engine = engineFor(fetcher);
     const full = vi.fn();engine.subscribe({ ...request, type: 'full' }, p, full);
     await vi.advanceTimersByTimeAsync(4999);expect(full).not.toHaveBeenCalled();
     await vi.advanceTimersByTimeAsync(2);
@@ -133,14 +132,6 @@ describe('pool source stages and failure isolation', () => {
 });
 
 describe('scope and untrusted data', () => {
-  it('queries only active hot endpoints against common currencies without widening their filters', () => {
-    const p = { ...profile, hot: [a(5), a(6)] };
-    const hot = directoryQueries({ ...request, tokenIn: a(5), tokenOut: a(6) }, p, []);
-    expect(hot).toEqual([{ tokens: [a(5), a(6)], counterparts: [a(0), a(2), a(9)] }]);
-    const mixed = directoryQueries({ ...request, tokenIn: a(5) }, p, []);
-    expect(mixed.find((q) => q.tokens.includes(a(5)))?.counterparts).toEqual([a(0), a(2), a(9)]);
-    expect(mixed.find((q) => q.tokens.includes(a(3)))?.counterparts).toContain(a(5));
-  });
   it('limits routes to endpoint counterparts and a common bridge, including short routes', () => {
     const evidence: SourcePool[] = [
       { ...pools()[0], id: a(10), token0: a(3), token1: a(4) },
@@ -192,83 +183,6 @@ describe('scope and untrusted data', () => {
     expect(result).toHaveLength(1);expect(result[0].key).toEqual(key);
     expect(result[0].observations).toEqual([{ source: 'rhpools', metric: 'liquidity', value: '900719925474099300000',
       fetchedAt: expect.any(Number), updatedAt: 1790868356000 }]);
-  });
-});
-
-describe('schema 5', () => {
-  const key = { currency0: a(2), currency1: a(3), fee: 3000, tickSpacing: 60, hooks: a(0) };
-  const hash = `0x${'11'.repeat(32)}`;
-  const response = (overrides = {}) => ({ schemaVersion: 5, chainId: 4663, status: 'READY', coverageStatus: 'COMPLETE',
-    tokens: [a(3)], counterpartTokens: [a(2)], finalizedBlock: '9007199254740993', finalizedBlockHash: hash, datasetRevision: '9007199254740994',
-    pools: [{ ...key, poolManager: a(8), poolId: computeV4PoolId(key), initializedBlock: '1', initializedBlockHash: hash }], nextCursor: null, ...overrides });
-  it('validates both query sets and full identity without rounding integer fields', () => {
-    const parsed = parseFilteredDirectoryPage(JSON.stringify(response()), 4663, [a(3)], [a(2)], 1000);
-    expect(parsed.snapshot.finalizedBlock).toBe(9007199254740993n);
-    expect(() => parseFilteredDirectoryPage(JSON.stringify(response({ counterpartTokens: [a(4)] })), 4663, [a(3)], [a(2)], 1000)).toThrow();
-  });
-  it('uses explicit pair filters and shares pagination budget', async () => {
-    const queries: unknown[] = [], states: unknown[] = [];
-    const http = new SourceHttp(vi.fn<typeof fetch>(async (_url, init) => {
- queries.push(JSON.parse(String(init?.body)));
-      const q = queries[queries.length - 1] as { tokens: string[]; counterpartTokens: string[] };
-      return new Response(JSON.stringify(response({ tokens: q.tokens, counterpartTokens: q.counterpartTokens, pools: [] })));
-    }));
-    await runProvider('directory', { request: { ...request, tokenOut: a(5) }, profile: { ...profile,
-      directory: { chainId: 4663, endpoint: 'https://directory.test/v2', cacheMs: 30000, timeoutMs: 100, pageSize: 1000 } },
-      goPlus: vi.fn(), http, signal: new AbortController().signal, allPools: () => [], update: (_p, s) => states.push(s) });
-    expect(queries.some((q) => (q as { tokens: string[] }).tokens.includes(a(5)))).toBe(true);
-    expect(queries.every((q) => (q as { counterpartTokens: string[] }).counterpartTokens.length > 0)).toBe(true);
-  });
-  it('starts one coalesced directory supplement from relevant evidence before another source times out', async () => {
-    vi.useFakeTimers();
-    const queries: { tokens: Address[]; counterpartTokens: Address[]; at: number }[] = [];
-    const start = Date.now(), full = vi.fn();
-    const fetcher = vi.fn<typeof fetch>(async (url, init) => {
-      if (String(url).includes('goplus')) return new Promise<Response>((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')));
-      });
-      if (String(url).includes('dexscreener')) {
-        await new Promise((r) => setTimeout(r, 200));
-        return new Response(JSON.stringify([{ ...raw, baseToken: { address: a(3) }, quoteToken: { address: a(4) } }]));
-      }
-      const q = JSON.parse(String(init?.body));queries.push({ ...q, at: Date.now() - start });
-      return new Response(JSON.stringify(response({ tokens: q.tokens, counterpartTokens: q.counterpartTokens, pools: [] })));
-    });
-    const p = { ...profile, lightMs: 1000, timeoutMs: 20000,
-      directory: { chainId: 4663, endpoint: 'https://directory.test/v2', cacheMs: 30000, timeoutMs: 20000, pageSize: 1000 } };
-    const engine = engineFor(fetcher);engine.subscribe({ ...request, type: 'full' }, p, full);
-    await vi.advanceTimersByTimeAsync(199);
-    const initial = queries.length;expect(initial).toBeGreaterThan(0);
-    await vi.advanceTimersByTimeAsync(100);expect(queries).toHaveLength(initial);
-    await vi.advanceTimersByTimeAsync(2);
-    const supplement = queries.slice(initial);expect(supplement.length).toBeGreaterThan(0);
-    expect(supplement.every((q) => q.at === 300)).toBe(true);
-    expect(supplement.some((q) => q.tokens.includes(a(4)))).toBe(true);
-    expect(full).not.toHaveBeenCalled();
-    const allPairs = queries.flatMap((q) => q.tokens.flatMap((t) => q.counterpartTokens.map((c) => [t, c].sort().join(':'))));
-    expect(new Set(allPairs).size).toBe(allPairs.length);
-    const queryCount = queries.length;
-    await vi.advanceTimersByTimeAsync(10000);
-    expect(full).toHaveBeenCalledOnce();expect(queries).toHaveLength(queryCount);
-    expect(full.mock.calls[0][0].coverage).toBe('partial');expect(vi.getTimerCount()).toBe(0);
-  });
-  it('retracts old pages after cursor 409 and restarts the filtered group once', async () => {
-    const oldKey = { ...key, currency1: a(5) }, newKey = { ...oldKey, fee: 500 };
-    const row = (k: typeof key) => ({ ...k, poolManager: a(8), poolId: computeV4PoolId(k), initializedBlock: '1', initializedBlockHash: hash });
-    const published: SourcePool[][] = [];let starts = 0;
-    const http = new SourceHttp(vi.fn<typeof fetch>(async (url, init) => {
-      const q = JSON.parse(String(init?.body));const hot = q.tokens.includes(a(5));
-      if (hot && new URL(String(url)).searchParams.has('cursor')) return new Response('', { status: 409 });
-      if (hot) starts++;
-      return new Response(JSON.stringify(response({ tokens: q.tokens, counterpartTokens: q.counterpartTokens,
-        pools: hot ? [row(starts === 1 ? oldKey : newKey)] : [], nextCursor: hot && starts === 1 ? 'old' : null })));
-    }));
-    await runProvider('directory', { request: { ...request, tokenOut: a(5) }, profile: { ...profile,
-      directory: { chainId: 4663, endpoint: 'https://directory.test/v2', cacheMs: 30000, timeoutMs: 100, pageSize: 1000 } },
-      goPlus: vi.fn(), http, signal: new AbortController().signal, allPools: () => [], update: (p) => published.push(p) });
-    expect(starts).toBe(2);
-    expect(published.some((p) => p.some((pool) => pool.id === computeV4PoolId(oldKey)))).toBe(true);
-    expect(published[published.length - 1].map((p) => p.id)).toEqual([computeV4PoolId(newKey)]);
   });
 });
 

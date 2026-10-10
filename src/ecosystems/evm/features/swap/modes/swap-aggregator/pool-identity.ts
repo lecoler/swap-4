@@ -16,8 +16,8 @@ const BATCH_POOLS = 64;
 const MAX_IDENTITIES = 512;
 
 /** CREATE2 proves immutable identity against our configured factories, not API claims.
- * Existence and usable liquidity are still checked by the following depth read. */
-function resolveLocal(request: DiscoveryRequest, hint: PoolHint, hashes: Readonly<Record<string, Hex>>): Pool | undefined {
+ * Existence and usable liquidity still require a chain quote or depth read. */
+export function resolvePoolIdentity(request: DiscoveryRequest, hint: PoolHint, hashes: Readonly<Record<string, Hex>>): Pool | undefined {
   if (!address(hint.token0) || !address(hint.token1) || lower(hint.token0) === lower(hint.token1)) return;
   const [currency0, currency1] = [lower(hint.token0), lower(hint.token1)].sort();
   if (!hint.tokens.has(currency0) && !hint.tokens.has(currency1)) return;
@@ -39,7 +39,7 @@ function resolveLocal(request: DiscoveryRequest, hint: PoolHint, hashes: Readonl
 export function createPoolIdentityReader(hashes: Readonly<Record<string, Hex>> = {}) {
   const identities = new Map<string, Pool>();
   const failures = new Map<string, number>();
-  return async (request: DiscoveryRequest, client: AggregatorClient, supplied: readonly PoolHint[], current: () => boolean): Promise<Pool[]> => {
+  return async (request: DiscoveryRequest, client: AggregatorClient, supplied: readonly PoolHint[], current: () => boolean, readMissing = true): Promise<Pool[]> => {
     // Identity hints are supplied by the independent pool-source module.
     const hints = supplied.filter((h) =>
       (h.protocol === 0 ? request.v2Sources : request.v3Sources).some((s) => hashes[lower(s.factory)]));
@@ -52,17 +52,16 @@ export function createPoolIdentityReader(hashes: Readonly<Record<string, Hex>> =
     };
     const resolved = new Map<Address, Pool>();
     for (const hint of hints) {
-      const pool = identities.get(key(hint)) ?? resolveLocal(request, hint, hashes);
+      const pool = identities.get(key(hint)) ?? resolvePoolIdentity(request, hint, hashes);
       if (pool) { resolved.set(hint.address, pool);identities.set(key(hint), pool); }
     }
     while (identities.size > MAX_IDENTITIES) identities.delete(identities.keys().next().value!);
     for (const hint of hints) {
       const pool = resolved.get(hint.address);
-      if (pool) { if (pool.protocol === hint.protocol) include(hint, pool); }
-      else if (!failures.has(key(hint)) || Date.now() < failures.get(key(hint))!
+      if (pool) { if (pool.protocol === hint.protocol) include(hint, pool); } else if (!failures.has(key(hint)) || Date.now() < failures.get(key(hint))!
         || Date.now() - failures.get(key(hint))! >= SWAP_REFRESH_POLICY.routeRediscoveryMs) pending.push(hint);
     }
-    for (let offset = 0; offset < pending.length && current(); offset += BATCH_POOLS) {
+    for (let offset = 0; readMissing && offset < pending.length && current(); offset += BATCH_POOLS) {
       const batch = pending.slice(offset, offset + BATCH_POOLS);
       try {
         const values = await readMulticall({ chainId: client.deployment.chainId,

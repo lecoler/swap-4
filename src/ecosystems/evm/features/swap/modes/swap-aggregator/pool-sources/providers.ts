@@ -1,12 +1,13 @@
 import type { Address, Hex } from 'viem';
 import { computeV4PoolId } from '../../../../../domains/swap-aggregator/pool-address';
-import { parseFilteredDirectoryPage, type DirectorySnapshot } from '../pool-directory';
-import { addr, id, keyOf, mergePools, pair, unique } from './identity';
-import { directoryQueries, sourceScope } from './scope';
+import { addr, id, keyOf, mergePools } from './identity';
+import { sourceScope } from './scope';
 import type { PoolSourceRequest, SourceId, SourcePool, SourceProfile, SourceState } from './types';
 import { checkAborted } from './compat';
 import { SourceHttp } from '../../../../../../../shared/http/source-http';
 import type { GoPlusReader } from '../../../../../domains/token-security/goplus-source';
+import { parseTransitPools, transitSample } from './transit';
+import { parseSubgraphPools, subgraphQuery } from './subgraph/provider';
 export { SourceHttp };
 
 const obj = (v: unknown): Record<string, unknown> => v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : {};
@@ -81,68 +82,41 @@ export function parseSourcePools(source: SourceId, body: unknown, token: Address
 export interface ProviderContext {
   request: PoolSourceRequest; profile: SourceProfile; signal: AbortSignal; http: SourceHttp;
   goPlus: GoPlusReader;
-  allPools: () => readonly SourcePool[];
-  waitForEvidence?: (hasEvidence: () => boolean) => Promise<void>;
-  update: (pools: SourcePool[], state: SourceState, coveredPairs?: string[]) => void;
+  update: (pools: SourcePool[], state: SourceState) => void;
 }
 export async function runProvider(source: SourceId, ctx: ProviderContext) {
   const { request: r, profile: p, signal, http } = ctx, scope = sourceScope(r, p);
   const state: SourceState = { source, status: 'pending', pages: 0, pools: 0, coverage: 'unknown' };
   let pools: SourcePool[] = [];
-  const publish = (covered?: string[]) => { state.pools = pools.length;ctx.update(pools, { ...state }, covered); };
+  const publish = () => { state.pools = pools.length;ctx.update(pools, { ...state }); };
   const get = async (url: string, init: RequestInit = {}, cache = p.cacheMs) => {
-    const response = await http.response(url, init, signal, cache);checkAborted(signal);state.pages++;return response;
+    const failureScope = source === 'subgraph' ? new URL(url).pathname : source === 'transit' ? 'transit' : undefined;
+    const response = await http.response(url, init, signal, cache, failureScope);checkAborted(signal);state.pages++;return response;
   };
   try {
-    if (source === 'directory') {
-      if (!p.directory) { state.status = 'skipped';return; }
-      const attempted = new Set<string>(), covered = new Set<string>();
-      // One initial scope and one evidence-driven supplement; never recursively expand counterparts.
-      for (let phase = 0; phase < 2; phase++) {
-        if (phase) await ctx.waitForEvidence?.(() => directoryQueries(r, p, ctx.allPools())
-          .some((q) => q.tokens.some((token) => q.counterparts.some((other) => !attempted.has(pair(token, other))))));
-        checkAborted(signal);
-        const pendingQueries = new Map<string, { tokens: Address[]; counterparts: Address[] }>();
-        for (const q of directoryQueries(r, p, ctx.allPools())) for (const token of q.tokens) {
-          const counterparts = q.counterparts.filter((other) => !attempted.has(pair(token, other)));
-          if (!counterparts.length) continue;
-          const k = counterparts.join(':');const grouped = pendingQueries.get(k) ?? { tokens: [], counterparts };
-          grouped.tokens.push(token);pendingQueries.set(k, grouped);
-          for (const other of counterparts) attempted.add(pair(token, other));
-        }
-        for (const q of pendingQueries.values()) {
-        for (let ti = 0; ti < q.tokens.length; ti += 32) for (let ci = 0; ci < q.counterparts.length; ci += 256) {
-          const tokens = unique(q.tokens.slice(ti, ti + 32)), counterparts = unique(q.counterparts.slice(ci, ci + 256));
-          let contribution: SourcePool[] = [];
-          for (let restart = 0; ; restart++) {
-            let snapshot: DirectorySnapshot | undefined, cursor: string | null = null;const seen = new Set<string>(), identities = new Set<string>();
-            try {
-              for (;;) {
-                const url = new URL(p.directory.endpoint);url.searchParams.set('pageSize', String(p.directory.pageSize));if (cursor) url.searchParams.set('cursor', cursor);
-                const { text } = await get(url.toString(), { method: 'POST', headers: { ...p.directory.headers, 'Content-Type': 'application/json' },
-                  body: JSON.stringify({ tokens, counterpartTokens: counterparts }) }, 0);
-                const page = parseFilteredDirectoryPage(text, p.chainId, tokens, counterparts, p.directory.pageSize, snapshot);snapshot = page.snapshot;
-                for (const pool of page.pools) {
-                  const next: SourcePool = { id: pool.poolId, manager: pool.poolManager, protocol: 2, key: pool.key,
-                    token0: pool.key.currency0, token1: pool.key.currency1, fee: pool.key.fee, queriedTokens: tokens, sources: ['directory'], observations: [] };
-                  const identity = `${next.manager}:${next.id}`;
-                  if (identities.has(identity)) throw new Error('DUPLICATE_POOL');identities.add(identity);contribution.push(next);
-                }
-                ctx.update(mergePools([pools, contribution]), { ...state, pools: pools.length + contribution.length });
-                cursor = page.cursor;if (cursor === null) break;
-                if (seen.has(cursor) || seen.size >= 2048) throw new Error('INVALID_CURSOR');seen.add(cursor);
-              }
-              break;
-            } catch (error) {
-              if (restart === 0 && /HTTP_409|SNAPSHOT_CHANGED/.test(String(error))) { contribution = [];publish([...covered]);continue; }
-              pools = mergePools([pools, contribution]);throw error;
-            }
-          }
-          pools = mergePools([pools, contribution]);for (const a of tokens) for (const b of counterparts) if (a !== b) covered.add(pair(a, b));publish([...covered]);
-        }
-        }
+    if (source === 'transit') {
+      const sample = transitSample(r, p);
+      if (!p.transit || !sample) { state.status = 'skipped';return; }
+      const url = new URL(p.transit.endpoint);
+      for (const [name, value] of Object.entries({ chainId: p.chainId, ...sample })) url.searchParams.set(name, String(value));
+      const response = await get(url.toString());
+      pools = parseTransitPools(response.text, sample, p);state.coverage = 'partial';state.status = 'ready';return;
+    }
+    if (source === 'subgraph') {
+      const sources = p.subgraphs?.filter((s) => s.chainId === p.chainId) ?? [];
+      if (!sources.length) { state.status = 'skipped';return; }
+      // Separate protocol failures: a broken V4 index cannot erase valid V2/V3.
+      const results = await Promise.allSettled(sources.map(async (s) => {
+        const response = await get(s.endpoint, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ query: subgraphQuery(r, p, s) }) });
+        pools = mergePools([pools, parseSubgraphPools(response.text, r, p, s, response.at)]);publish();
+      }));
+      state.coverage = 'partial';
+      if (results.some((result) => result.status === 'rejected')) {
+        state.error = signal.aborted ? 'DEADLINE_OR_CANCELLED' : 'SUBGRAPH_PARTIAL_FAILURE';
+        if (results.every((result) => result.status === 'rejected')) throw new Error(state.error);
       }
-      state.coverage = 'complete';state.status = 'ready';publish([...covered]);return;
+      state.status = 'ready';return;
     }
     if (!p.networks[source] || !scope.targets.length) { state.status = 'skipped';return; }
     for (const token of scope.targets) {
