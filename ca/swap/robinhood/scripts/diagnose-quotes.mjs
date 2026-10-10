@@ -49,21 +49,21 @@ export async function diagnoseQuotes(inputPath, outputPath) {
         v4Templates:request.v4Sources.reduce((n,s)=>n+s.templates.length,0)};
       let start=Date.now();
       row.stage='candidate-call';
-      try{row.candidates=await f.call(f.contracts.CandidatePools,'findCandidates',[request]);}finally{row.discoveryMs=Date.now()-start;}
+      try{row.candidates=await f.call(f.legacyCandidate,'findCandidates',[request]);}finally{row.discoveryMs=Date.now()-start;}
       row.stage='candidate-gas-estimate';
-      if(spec.estimateGas)row.discoveryGas=await f.estimate(f.contracts.CandidatePools,'findCandidates',[request]);
+      if(spec.estimateGas)row.discoveryGas=await f.estimate(f.legacyCandidate,'findCandidates',[request]);
       row.stage='candidate-processing';
       if(baseline){
         row.baseline={};
         try{
-          const extra={[f.contracts.CandidatePools.address]:{code:baseline.runtime}};
+          const extra={[f.legacyCandidate.address]:{code:baseline.runtime}};
           const baselineStart=Date.now();
-          const prior=await f.call(f.contracts.CandidatePools,'findCandidates',[request],extra);
+          const prior=await f.call(f.legacyCandidate,'findCandidates',[request],extra);
           row.baseline.ms=Date.now()-baselineStart;
           const identities=c=>c.pools.map((p,i)=>`${poolId(p)}:${c.depths[i]}:${c.depthStates[i]}`).sort();
           row.baseline.sameCandidates=prior.hasRoute===row.candidates.hasRoute&&JSON.stringify(identities(prior))===JSON.stringify(identities(row.candidates));
           row.baseline.pools=prior.pools.length;
-          if(spec.estimateGas)row.baseline.gas=await f.estimate(f.contracts.CandidatePools,'findCandidates',[request],extra);
+          if(spec.estimateGas)row.baseline.gas=await f.estimate(f.legacyCandidate,'findCandidates',[request],extra);
           if(!row.baseline.sameCandidates)throw Error('Candidate identities/depths differ from baseline');
           if(spec.candidateTimingRepeats){
             row.timing=[];
@@ -71,7 +71,7 @@ export async function diagnoseQuotes(inputPath, outputPath) {
               const timing={repeat};row.timing.push(timing);
               for(const name of repeat%2?['baseline','current']:['current','baseline']){
                 const started=Date.now();
-                const candidates=await f.call(f.contracts.CandidatePools,'findCandidates',[request],name==='baseline'?extra:{});
+                const candidates=await f.call(f.legacyCandidate,'findCandidates',[request],name==='baseline'?extra:{});
                 const candidateMs=Date.now()-started;
                 assert.deepEqual(identities(candidates),identities(row.candidates));
                 const quoteStart=Date.now();

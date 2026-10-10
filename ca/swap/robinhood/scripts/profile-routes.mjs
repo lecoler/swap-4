@@ -12,7 +12,7 @@ try{await fs.access(output);throw Error('Preserve report');}catch(e){if(e.code!=
 const spec=JSON.parse(await fs.readFile(process.argv[2],'utf8'));
 const f=await chainFixture({gasLimit:50000000n});
 const request=f.discovery(spec.input,spec.output,{intermediates:spec.intermediates,maxHops:spec.maxHops,configuredHooks:true});
-const c=await f.call(f.contracts.CandidatePools,'findCandidates',[request]);
+const c=await f.call(f.legacyCandidate,'findCandidates',[request]);
 const selected=prepareSearchRequest({candidates:c,bindings:c.pools.map(()=>({})),amount:BigInt(spec.amount)});
 const edges=selected.candidates.pools.flatMap(p=>[false,true].map(reverse=>({
   tokenIn:reverse?p.key.currency1:p.key.currency0,tokenOut:reverse?p.key.currency0:p.key.currency1,

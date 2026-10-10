@@ -1,3 +1,4 @@
+import { CANDIDATE_DISCOVERY_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/CandidateDiscovery.ts';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -17,7 +18,7 @@ export const CHAIN = {
   permit2: '0x000000000022d473030f116ddee9f6b43ac78ba3', nvda: '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec',
 };
 export const NAMES = ['SwapExecutor', 'CandidatePools', 'FixedRouteQuoter', 'PathQuoter', 'UniswapV2Adapter', 'UniswapV3Adapter', 'UniswapV4Adapter'];
-export const CURRENT_DEPLOYMENT_FILE = 'deployments/robinhood-mainnet-v8.json';
+export const CURRENT_DEPLOYMENT_FILE = 'deployments/robinhood-mainnet-v9.json';
 export const word = (n) => toHex(BigInt(n), { size: 32 });
 export const json = (value) => JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? v.toString() : v, 2) + '\n';
 const enc = (type, args) => encodeAbiParameters(parseAbiParameters(type), args);
@@ -67,6 +68,9 @@ function errorDetails(error, artifacts) {
 }
 export async function chainFixture({ deployed = false, gasLimit = 100_000_000n, live = false, artifacts: suppliedArtifacts } = {}) {
   const artifacts = suppliedArtifacts ?? await loadArtifacts();
+  // Historical discovery fixtures explicitly use the last deployed discovery implementation.
+  const legacy = JSON.parse(await fs.readFile(path.join(ROOT, 'deployments/robinhood-mainnet-v8.json'), 'utf8'));
+  const legacyCandidate = { address: legacy.contracts.CandidatePools, abi: CANDIDATE_DISCOVERY_ABI };
   const manifest = deployed ? JSON.parse(await fs.readFile(path.join(ROOT, CURRENT_DEPLOYMENT_FILE), 'utf8')) : null;
   if(deployed) {
     if(manifest.status!=='complete')throw Error('Deployment manifest is incomplete');
@@ -125,7 +129,7 @@ export async function chainFixture({ deployed = false, gasLimit = 100_000_000n, 
     const first = pool({ currency0: ZERO, currency1: CHAIN.nvda, fee: 500, tickSpacing: 10, hooks: ZERO });
     const last = pool({ currency0: token, currency1: CHAIN.nvda, fee: 8388608, tickSpacing: 8, hooks: '0x4e3468951d49f2eea976ed0d6e75ffcb44a9a544' });
     const boundary = (p, tokenIn, tokenOut) => ({ enabled: true, internalMarket: false, tokenIn, tokenOut, pool: p, adapter: ZERO, data: '0x' });
-    return call(contracts.CandidatePools, 'findCandidatesWithBoundaryPools', [
+    return call(legacyCandidate, 'findCandidatesWithBoundaryPools', [
       discovery(sell ? token : ZERO, sell ? ZERO : token, { intermediates: [], v2: false, v3: false, v4: false }),
       sell ? boundary(last, token, CHAIN.nvda) : boundary(first, ZERO, CHAIN.nvda),
       sell ? boundary(first, CHAIN.nvda, ZERO) : boundary(last, CHAIN.nvda, token)]);
@@ -137,7 +141,7 @@ export async function chainFixture({ deployed = false, gasLimit = 100_000_000n, 
       key: { currency0: ZERO, currency1: sample.token, fee: sample.dynamic ? 8388608 : 0, tickSpacing: sample.dynamic ? 200 : 600,
         hooks: sample.dynamic ? '0x594e8e6281edf2d363a0293a50004cf868e7a080' : '0xc52fc52698479e42f0da9a8a75296ec3871454c0' }, sourceIndex: 0n };
     const boundary = (p, tokenIn, tokenOut) => ({ enabled: true, internalMarket: false, tokenIn, tokenOut, pool: p, adapter: ZERO, data: '0x' });
-    return call(contracts.CandidatePools, 'findCandidatesWithBoundaryPools', [
+    return call(legacyCandidate, 'findCandidatesWithBoundaryPools', [
       discovery(reverse ? sample.token : sample.input, reverse ? sample.input : sample.token, { intermediates: [], v2: false, v3: false, v4: false }),
       reverse ? boundary(hooked, sample.token, ZERO) : boundary(ordinary, sample.input, CHAIN.weth),
       reverse ? boundary(ordinary, CHAIN.weth, sample.input) : boundary(hooked, ZERO, sample.token)]);
@@ -175,7 +179,7 @@ export async function chainFixture({ deployed = false, gasLimit = 100_000_000n, 
   }
   const poolSnapshots = deployed ? manifest.capabilities?.poolSnapshots === true
     : artifacts.CandidatePools.abi.some((entry) => entry.name === 'readV2Snapshots');
-  return { artifacts, contracts, overrides, poolSnapshots, get block() { return block; }, get header() { return header; }, refreshSnapshot, dependencyCodes, call, estimate, funding, discovery, nvdaCandidates, mixedCandidates, searchRequest, search, searchGas, execute };
+  return { artifacts, contracts, legacyCandidate, overrides, poolSnapshots, get block() { return block; }, get header() { return header; }, refreshSnapshot, dependencyCodes, call, estimate, funding, discovery, nvdaCandidates, mixedCandidates, searchRequest, search, searchGas, execute };
 }
 
 export async function validate({ names = [], outputPath, configuredHooks = false, probeActiveOnly = false, probeTopPools = 0, bothDirections = false, deployed = false } = {}) {
@@ -207,7 +211,7 @@ export async function validate({ names = [], outputPath, configuredHooks = false
       await f.refreshSnapshot(); row.block = f.block;
       const input = c.input ?? ZERO, tokenIn = c.sell ? c.token : input, tokenOut = c.sell ? input : c.token;
       row.tokenIn = tokenIn;row.tokenOut = tokenOut;
-      let candidates = c.mixed ? await f.mixedCandidates(c, c.sell) : c.fixedNvda ? await f.nvdaCandidates(c.token, c.sell) : await f.call(f.contracts.CandidatePools, 'findCandidates', [f.discovery(tokenIn, tokenOut, { ...c, configuredHooks })]);
+      let candidates = c.mixed ? await f.mixedCandidates(c, c.sell) : c.fixedNvda ? await f.nvdaCandidates(c.token, c.sell) : await f.call(f.legacyCandidate, 'findCandidates', [f.discovery(tokenIn, tokenOut, { ...c, configuredHooks })]);
       row.candidates = candidates;console.log(`${row.name}: ${candidates.pools.length} candidates, connected=${candidates.hasRoute}`);
       for (const mode of ['ei', 'eo']) {
         const eo = mode === 'eo';

@@ -44,6 +44,7 @@ export async function profileSnapshotPages(spec, output) {
 
 async function compileProbe() {
   const input = await compilerInput();
+  input.sources['test/LegacyCandidatePools.sol'] = { content: await fs.readFile(path.join(ROOT, 'test/LegacyCandidatePools.sol'), 'utf8') };
   const file = 'test/CandidateDepthProbe.sol';
   input.sources[file] = { content: await fs.readFile(path.join(ROOT, file), 'utf8') };
   input.settings.outputSelection = { [file]: { '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object'] } };
@@ -104,7 +105,7 @@ export async function diagnoseCandidateDepth(spec, output) {
     const start = Date.now();
     const result = await f.call(contract, fn, [request], overrides);
     const callMs = Date.now() - start;
-    const gas = BigInt(await rpc('eth_estimateGas', [{ from: USER, to: address,
+    const gas = BigInt(await rpc('eth_estimateGas', [{ from: USER, to: contract.address,
       data: encodeFunctionData({ abi: contract.abi, functionName: fn, args: [request] }), gas: toHex(gasLimit) }, f.block, { ...f.overrides, ...overrides }]));
     return { result, callMs, gas };
   }
@@ -116,7 +117,7 @@ export async function diagnoseCandidateDepth(spec, output) {
       try {
         const request = f.discovery(buy.token, sample.token, { intermediates: spec.intermediates, maxHops, configuredHooks: true });
         row.request = request;
-        row.baseline = await measure(f.contracts.CandidatePools, 'findCandidates', request, {});
+        row.baseline = await measure(f.legacyCandidate, 'findCandidates', request, {});
         row.withDepth = await measure(c, 'findCandidatesWithDepth', request, extra);
         const [candidates, depths, states] = row.withDepth.result;
         assert.deepEqual(candidates, row.baseline.result);
@@ -153,8 +154,15 @@ export async function diagnoseCandidateDepth(spec, output) {
 
 // Compile instrumentation in memory only. Production sources, artifacts and
 // deployed contracts are never rewritten by this diagnostic.
+async function legacyCompilerInput() {
+  const input = await compilerInput();
+  input.sources['CandidatePools.sol'] = { content: (await fs.readFile(path.join(ROOT, 'test/LegacyCandidatePools.sol'), 'utf8'))
+    .replaceAll('../', './').replace('contract LegacyCandidatePools ', 'contract CandidatePools ') };
+  return input;
+}
+
 async function compilePhaseProbe() {
-  const input=await compilerInput(),file='CandidatePools.sol';
+  const input=await legacyCompilerInput(),file='CandidatePools.sol';
   let source=input.sources[file].content;
   const replaceOnce=(text,old,next)=>{
     assert.equal(text.split(old).length,2,`Profiling anchor changed: ${old}`);
@@ -237,7 +245,7 @@ ${profile}
 }
 
 async function compileWithoutDepth(discoveryOnly=false) {
-  const input=await compilerInput(),file='CandidatePools.sol';
+  const input=await legacyCompilerInput(),file='CandidatePools.sol';
   let source=input.sources[file].content;
   const begin=source.indexOf('    function _readAndInsert('),body=source.indexOf('{',begin);
   assert.ok(begin>=0&&body>begin);
@@ -286,7 +294,7 @@ export async function profileCandidatePhases(spec,output) {
       const run={name};row.runs.push(run);const start=Date.now();
       try{
         if(name==='production'){
-          baseline=await f.call(f.contracts.CandidatePools,'findCandidates',[request]);
+          baseline=await f.call(f.legacyCandidate,'findCandidates',[request]);
           run.candidates=baseline;
         }else if(name==='without-depth'){
           run.candidates=await f.call({address:contract.address,abi:noDepth.abi},'findCandidates',[request],{[contract.address]:{code:noDepth.runtime}});

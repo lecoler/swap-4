@@ -5,7 +5,7 @@ import path from 'node:path';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
-import { encodeAbiParameters, keccak256, parseUnits } from 'viem';
+import { encodeAbiParameters, encodeFunctionData, decodeFunctionResult, keccak256, parseUnits, toHex } from 'viem';
 
 const root = new URL('../../.tmp/pool-source-audit/', import.meta.url);
 const sources = ['dexscreener', 'geckoterminal', 'dexpaprika', 'directory'];
@@ -38,11 +38,13 @@ function legacyDirectoryEndpoint() {
 }
 
 // Build the real browser transport and optional read-only candidate/quote pipeline.
-// Uses the public official RPC only; no app node configuration, wallet or environment file.
+// Uses an explicit public RPC only; no app node configuration, wallet or environment file.
 async function workerProbe() {
   const { build } = await import('vite'), { chromium } = await import('@playwright/test'), { createServer } = await import('node:http');
   const directory = fileURLToPath(root), buildDir = path.join(directory, 'worker-build');
   const arg = (name, fallback) => { const index = process.argv.indexOf(name);return index < 0 ? fallback : process.argv[index + 1]; };
+  const rpcUrl = arg('--rpc', 'https://rpc.mainnet.chain.robinhood.com'), rpcAddress = new URL(rpcUrl);
+  assert(rpcAddress.protocol === 'https:' && !rpcAddress.username && !rpcAddress.password && !rpcAddress.search && !rpcAddress.hash, 'Use a public HTTPS RPC without credentials or query parameters');
   // Compare committed business logic without resetting the working tree or reading runtime secrets.
   const sourceRef = arg('--source-ref', '');
   const overlays = new Map();
@@ -61,7 +63,16 @@ async function workerProbe() {
   const inputToken = addr(arg('--input-token', '0x5fc5360d0400a0fd4f2af552add042d716f1d168'));
   const inputDecimals = Number(arg('--input-decimals', 6));
   assert(inputToken && Number.isInteger(inputDecimals) && inputDecimals >= 0 && inputDecimals <= 255, 'Invalid input token/decimals');
-  const block = arg('--block', 'latest');assert(block === 'latest' || /^0x[0-9a-f]+$/i.test(block), 'Invalid block');
+  let block = arg('--block', 'latest');
+  if (block === 'current') {
+    const response = await fetch(rpcUrl, { method:'POST', headers:{'content-type':'application/json'},
+      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_blockNumber',params:[]}) });
+    assert(response.ok, `Public RPC block lookup HTTP ${response.status}`);
+    block = (await response.json()).result;
+  }
+  assert(block === 'latest' || /^0x[0-9a-f]+$/i.test(block), 'Invalid block');
+  const candidateArtifact = process.argv.includes('--candidate-artifact')
+    ? JSON.parse(await readFile(new URL('../../ca/swap/robinhood/artifacts/CandidatePools.json', import.meta.url), 'utf8')) : undefined;
   await mkdir(directory, { recursive: true });
   const module = '/src/ecosystems/evm/features/swap/modes/swap-aggregator';
   const domain = '/src/ecosystems/evm/domains/swap-aggregator';
@@ -83,6 +94,7 @@ import { createRobinhoodDiscoveryRequest } from '${domain}/candidate-request';
 import { EMPTY_BOUNDARY } from '${domain}/candidate-request';
 import { AggregatorClient } from '${domain}/client';
 import { getAggregatorDeployment } from '${domain}/config';
+import { ROBINHOOD_AGGREGATOR_DEPLOYMENT } from '${domain}/deployments/robinhood';
 import { selectAmountAwareCandidates } from '${module}/candidate-selection';
 import { createAmountRouteSelector } from '${module}/amount-route-selection';
 import { ROBINHOOD_V2_FEE_PIPS, ROBINHOOD_POOL_INIT_CODE_HASHES, ROBINHOOD_AGGREGATOR_SOURCES } from '${domain}/config/robinhood/sources';
@@ -97,10 +109,11 @@ import { PATH_QUOTER_ABI } from '${domain}/abi/PathQuoter';
 import { MULTICALL3_READ_ABI } from '/src/ecosystems/evm/domains/rpc/read-multicall';
 import { POOL_SNAPSHOTS_ABI } from '${domain}/abi/PoolSnapshots';
 import { POOL_SNAPSHOT_PAGE_ABI } from '${domain}/abi/PoolSnapshotPage';
+import { POOL_IDENTITY_PAGE_ABI } from '${domain}/abi/PoolIdentityPage';
 import { FIXED_QUOTER_ABI } from '${domain}/abi/FixedRouteQuoter';
 import { POOL_CLASSIFIER_ABI } from '${domain}/abi/PoolClassifier';
 import { TOKEN_PRICE_LENS_ABI } from '${domain}/abi/TokenPriceLens';
-window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow, warmup, takeover, diagnose, comparePools, localCandidates, block, proxyChain, sourceTimeout, fastRoutes }) => {
+window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow, warmup, takeover, diagnose, comparePools, localCandidates, block, proxyChain, sourceTimeout, fastRoutes, candidateRuntime, rpcUrl }) => {
   if (proxyChain) {
     const fixtures = {
       1: ['0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',6,'0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2',18],
@@ -124,7 +137,17 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
   }
   await loadEvmChainFeatureProfiles(4663, ['tokens']);
   const profile = robinhoodSourceProfile(), start = performance.now(), rpcCalls = [], stages = [];
+  if (candidateRuntime) ROBINHOOD_AGGREGATOR_DEPLOYMENT.identitySnapshots = true;
   const deployment = getAggregatorDeployment(4663), request = createRobinhoodDiscoveryRequest(inputToken, token);
+  const overrides = candidateRuntime ? { [deployment.contracts.CandidatePools]: { code: candidateRuntime } } : undefined;
+  window.auditGasCalls = [];
+  const candidateResults = [], originalDiscover = AggregatorClient.prototype.discover;
+  AggregatorClient.prototype.discover = async function(...args) {
+    const candidates = await originalDiscover.apply(this,args);
+    candidateResults.push({ phase, pools:candidates.pools, depths:candidates.depths, states:candidates.depthStates,
+      hasRoute:candidates.hasRoute, complete:candidates.discoveryComplete });
+    return candidates;
+  };
   const unitAmount = 10n ** BigInt(inputDecimals);
   let seq = 0, phase = 'selection';
   const rpc = { async call({ to, data, account, gas, value }) {
@@ -132,20 +155,24 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 25000);
     const record = { to, rpcId: ++seq, startedMs: Math.round(started-start), ms: 0, operation: 'identity', phase };rpcCalls.push(record);
     try {
-      for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, POOL_SNAPSHOTS_ABI, POOL_SNAPSHOT_PAGE_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI, TOKEN_PRICE_LENS_ABI]) try {
+      for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, POOL_SNAPSHOTS_ABI, POOL_SNAPSHOT_PAGE_ABI, POOL_IDENTITY_PAGE_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI, TOKEN_PRICE_LENS_ABI]) try {
         const decoded = decodeFunctionData({ abi, data });record.operation = decoded.functionName;
         if (decoded.functionName === 'aggregate3') record.calls = decoded.args[0].length;
         if (decoded.functionName.startsWith('quoteRoutes')) {
           record.routes = decoded.args[0].routes.length;
           if (diagnose) record.routeDetails = decoded.args[0].routes;
         }
-        if (decoded.functionName === 'readSnapshotPage') { record.pools=decoded.args[0].reduce((n,j)=>n+j.ids.length,0);record.cursor=decoded.args.slice(1).map(String); }
+        if (decoded.functionName === 'readSnapshotPage') { record.pools=decoded.args[0].reduce((n,j)=>n+j.ids.length,0);record.cursor=decoded.args.slice(1).map(String);record.jobs=decoded.args[0]; }
+        if (decoded.functionName === 'readPoolPage') { record.identities=decoded.args[1].length;record.pools=decoded.args[0].reduce((n,j)=>n+j.ids.length,0);record.cursor=decoded.args.slice(2).map(String); }
         break;
       } catch {}
-      const response = await fetch('https://rpc.mainnet.chain.robinhood.com', { method:'POST', headers:{'content-type':'application/json'},
-        signal: controller.signal, body:JSON.stringify({jsonrpc:'2.0',id:record.rpcId,method:'eth_call',params:[tx,block]}) });
+      const params = overrides ? [tx,block,overrides] : [tx,block];
+      window.auditGasCalls.push({ rpcId: record.rpcId, operation: record.operation, params });
+      const response = await fetch(rpcUrl, { method:'POST', headers:{'content-type':'application/json'},
+        signal: controller.signal, body:JSON.stringify({jsonrpc:'2.0',id:record.rpcId,method:'eth_call',params}) });
       if (!response.ok) throw new Error('RPC_HTTP_' + response.status);
       const body = await response.json();if (body.error) throw new Error(body.error.message);
+      window.auditGasCalls.find(c => c.rpcId === record.rpcId).result = body.result;
       return { data: body.result };
     } catch (e) { record.error = String(e);throw e; } finally {clearTimeout(timer);record.ms = Math.round(performance.now()-started);}
   } };
@@ -269,7 +296,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
           knownTransactionTaxBps:feePolicy.valuationTaxBps,prices:prices.at(-1)?.values??{}});
       }
     }
-    return JSON.parse(JSON.stringify({token,metadata:base.outputToken,classification:diagnose?selected:undefined,sourceEvents,
+    return JSON.parse(JSON.stringify({token,metadata:base.outputToken,classification:diagnose?selected:undefined,sourceEvents,candidateResults,
       prices:diagnose?prices:undefined,directPrices,marketInfo,feePolicy,valuation,fallback:window.Worker===undefined,selectionRpc,stages,rpcCalls,totalMs:Math.round(performance.now()-start)},(_k,v)=>typeof v==='bigint'?v.toString():v));
   }
   const client = new AggregatorClient(deployment, rpc, createAmountRouteSelector(ROBINHOOD_V2_FEE_PIPS));
@@ -363,7 +390,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
     page.on('request', r => {
       const url = new URL(r.url());if (url.hostname === '127.0.0.1') return;
       const record = { host:url.host, path:url.pathname, method:r.method() };requestRecords.set(r,record);
-      if (url.hostname === 'rpc.mainnet.chain.robinhood.com' && r.method() === 'POST') {
+      if (url.host === rpcAddress.host && r.method() === 'POST') {
         try { record.rpcId = JSON.parse(r.postData() ?? '{}').id; } catch {}
       }
       if (/^\/v[12]\/chains\/\d+\/v4\/(?:pools|candidates)$/.test(url.pathname) && r.method() === 'POST') {
@@ -405,7 +432,32 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
         };
       });
     });
-    const result = await page.evaluate((args) => globalThis.runAudit(args), { token, inputToken, inputDecimals, block, proxyChain: Number(arg('--proxy-chain',0)), sourceTimeout: Number(arg('--source-timeout',5000)), quote: process.argv.includes('--quote'), market: process.argv.includes('--market'), flow: process.argv.includes('--flow'), warmup: process.argv.includes('--warmup'), takeover: process.argv.includes('--takeover'), diagnose: process.argv.includes('--diagnose'), comparePools: process.argv.includes('--compare-pools'), localCandidates: process.argv.includes('--local-candidates'), fastRoutes: process.argv.includes('--fast-routes') });
+    const result = await page.evaluate((args) => globalThis.runAudit(args), { token, inputToken, inputDecimals, block, rpcUrl, candidateRuntime: candidateArtifact?.runtime, proxyChain: Number(arg('--proxy-chain',0)), sourceTimeout: Number(arg('--source-timeout',5000)), quote: process.argv.includes('--quote'), market: process.argv.includes('--market'), flow: process.argv.includes('--flow'), warmup: process.argv.includes('--warmup'), takeover: process.argv.includes('--takeover'), diagnose: process.argv.includes('--diagnose'), comparePools: process.argv.includes('--compare-pools'), localCandidates: process.argv.includes('--local-candidates'), fastRoutes: process.argv.includes('--fast-routes') });
+    if (process.argv.includes('--measure-gas')) {
+      // Replay after the timed product flow. These diagnostic requests are not quote RPCs.
+      const calls = await page.evaluate(() => window.auditGasCalls);
+      const { default: solc } = await import('solc');
+      const content = await readFile(new URL('../../ca/swap/robinhood/test/ReadGasProbe.sol', import.meta.url), 'utf8');
+      const compiled = JSON.parse(solc.compile(JSON.stringify({ language: 'Solidity', sources: { 'Probe.sol': { content } }, settings: {
+        optimizer: { enabled: true, runs: 200 }, evmVersion: 'cancun', outputSelection: { '*': { '*': ['abi', 'evm.deployedBytecode.object'] } },
+      } })));
+      assert(!compiled.errors?.some(e=>e.severity==='error'), 'Gas probe compilation failed');
+      const probe = compiled.contracts['Probe.sol'].ReadGasProbe, probeAddress = '0x000000000000000000000000000000000007a500';
+      result.gasMeasurements = [];
+      for (const call of calls) {
+        const [tx, callBlock, state = {}] = call.params;
+        if (tx.value !== '0x0') continue;
+        const response = await fetch(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ jsonrpc: '2.0', id: call.rpcId, method: 'eth_call', params: [{ to: probeAddress, gas: toHex(50_000_000),
+            data: encodeFunctionData({ abi: probe.abi, functionName: 'measure', args: [tx.to, tx.data, BigInt(tx.gas)] }) }, callBlock,
+            { ...state, [probeAddress]: { code: '0x'+probe.evm.deployedBytecode.object } }] }), signal: AbortSignal.timeout(60000) });
+        if (!response.ok) { result.gasMeasurements.push({ rpcId:call.rpcId,operation:call.operation,error:`HTTP ${response.status}` });continue; }
+        const body = await response.json();
+        const measured = body.result ? decodeFunctionResult({ abi: probe.abi, functionName: 'measure', data: body.result }) : undefined;
+        result.gasMeasurements.push({ rpcId: call.rpcId, operation: call.operation, executionGas: measured ? Number(measured[1]) : undefined,
+          success: measured?.[0], sameResult: measured?.[2] === call.result, error: body.error });
+      }
+    }
     if (process.argv.includes('--local-candidates')) result.storage = await page.evaluate(async () => new Promise((resolve, reject) => {
       const open = globalThis.indexedDB.open('w.swapCache.v2');open.onerror = () => reject(open.error);
       open.onsuccess = () => {
@@ -419,11 +471,11 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
         tx.onerror = () => reject(tx.error);
       };
     }));
-    const report = { checkedAt:new Date().toISOString(), sourceRef: sourceRef || 'working-tree', block, browserChannel, poolApiDelayMs, ...result, workers, requests, errors };
+    const report = { checkedAt:new Date().toISOString(), sourceRef: sourceRef || 'working-tree', candidateSourceHash: candidateArtifact?.sourceHash, block, rpcUrl, browserChannel, poolApiDelayMs, ...result, workers, requests, errors };
     const filename = arg('--report', process.argv.includes('--fallback') ? 'worker-fallback.json' : 'worker-live.json');
     assert(/^[\w.-]+\.json$/.test(filename), 'Invalid report filename');
     await writeFile(new URL(filename, root), JSON.stringify(report,null,2)+'\n');
-    console.log(JSON.stringify({ ...report, sourceEvents: undefined, classification: undefined, prices: undefined, stages: report.stages.map((s) => ({ ...s, identityIds: undefined, updates: undefined, poolDetails: undefined, poolComparisons: undefined, plan: undefined })), rpcCalls: report.rpcCalls.map((call) => ({ ...call, routeDetails: undefined })), requests: undefined }));
+    console.log(JSON.stringify({ ...report, candidateResults:undefined, sourceEvents: undefined, classification: undefined, prices: undefined, stages: report.stages.map((s) => ({ ...s, identityIds: undefined, updates: undefined, poolDetails: undefined, poolComparisons: undefined, plan: undefined })), rpcCalls: report.rpcCalls.map((call) => ({ ...call, jobs:undefined, routeDetails: undefined })), requests: undefined }));
     assert(!errors.length, 'Browser runtime errors');
     if (process.argv.includes('--proxy-chain')) assert(report.stages[1].sources.find(s=>s.source==='subgraph')?.status==='ready' && report.stages[1].protocols.every(p=>p.count>0&&p.withDepth>0), 'Missing subgraph protocol/depth');
     if (process.argv.includes('--quote') || process.argv.includes('--flow')) {
@@ -440,7 +492,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
       assert(report.stages[1].candidateRpc === 0, 'Fresh candidate state was not reused');
       assert(report.stages[2].candidateRpc === 1, 'Persistent identity reuse must still refresh state');
       for (const s of report.stages.slice(1))assert.deepEqual(s.identityIds, report.stages[0].identityIds, 'Candidate inventory changed');
-      assert(!requests.some((r) => r.host !== 'rpc.mainnet.chain.robinhood.com'), 'Unexpected third-party request');
+      assert(!requests.some((r) => r.host !== rpcAddress.host), 'Unexpected third-party request');
     } else assert(process.argv.includes('--fallback') || workers.length === 1, 'Expected one real browser Worker');
   } finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}
 }

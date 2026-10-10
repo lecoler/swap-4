@@ -10,7 +10,10 @@ import { helperArtifacts, helperArgs, CURRENT_MARKET_MANIFEST } from './lib/mark
 import { MARKET_NAMES, MARKET_MANIFEST } from './lib/deploy-markets.mjs';
 import { reviewedUpgradeGas } from './lib/deployment-preview.mjs';
 
-const RPC = 'https://rpc.mainnet.chain.robinhood.com';
+const rpcIndex = process.argv.indexOf('--rpc');
+const RPC = rpcIndex < 0 ? 'https://rpc.mainnet.chain.robinhood.com' : process.argv[rpcIndex + 1];
+const rpcUrl = new URL(RPC);
+if (rpcUrl.protocol !== 'https:' || rpcUrl.username || rpcUrl.password || rpcUrl.search || rpcUrl.hash) throw Error('Use a public HTTPS RPC without credentials or query parameters');
 const GAS_PRICE_CAP = 100_000_000n;
 const TOTAL_COST_CAP = 5_000_000_000_000_000n;
 const manifestPath = path.join(ROOT, 'deployments/robinhood-mainnet-v3.json');
@@ -24,7 +27,7 @@ const check = (ok, message) => { if (!ok) throw Error(message); };
 async function main() {
   const args = process.argv.slice(2), execute = args.includes('--execute'), verifyOnly = args.includes('--verify');
   const hashIndex = args.indexOf('--preview-hash'), requestedHash = hashIndex < 0 ? null : args[hashIndex + 1];
-  const known = new Set(['--execute', '--verify', '--candidate-only', '--path-only', '--markets-only', '--price-only', '--tax-only', '--preview-hash', requestedHash]);
+  const known = new Set(['--execute', '--verify', '--candidate-only', '--path-only', '--markets-only', '--price-only', '--tax-only', '--preview-hash', requestedHash, '--rpc', RPC]);
   check(args.every((a) => known.has(a)), 'Unsupported deployment argument');
   check(!execute || !!requestedHash, 'Execution requires the reviewed preview hash');
   check(!execute || !verifyOnly, 'Choose execute or verify');
@@ -36,7 +39,7 @@ async function main() {
   if(args.includes('--markets-only'))return (await import('./lib/deploy-markets.mjs')).deployMarkets({execute,verifyOnly,requestedHash,
     publicClient,chain,RPC,GAS_PRICE_CAP,TOTAL_COST_CAP,readJson,writeJson,check});
   if(args.includes('--candidate-only'))return deploySingle({execute,verifyOnly,requestedHash,name:'CandidatePools',
-    baseFile:path.join(ROOT,'deployments/robinhood-mainnet-v7.json'),outputFile:'deployments/robinhood-mainnet-v8.json'});
+    baseFile:path.join(ROOT,'deployments/robinhood-mainnet-v8.json'),outputFile:'deployments/robinhood-mainnet-v9.json'});
   if(args.includes('--path-only'))return deploySingle({execute,verifyOnly,requestedHash,name:'PathQuoter',
     baseFile:path.join(ROOT,'deployments/robinhood-mainnet-v5.json'),outputFile:'deployments/robinhood-mainnet-v6.json'});
   const artifacts = await loadArtifacts();
@@ -253,7 +256,9 @@ async function deploySingle({execute,verifyOnly,requestedHash,name:target,baseFi
     }
     const page=await publicClient.readContract({address,abi:a.abi,functionName:'readSnapshotPage',args:[[],0n,0n]});
     check(page.done&&page.values.length===0&&page.nextJob===0n&&page.nextIndex===0n,'Candidate snapshot cursor interface mismatch');
-    manifest.capabilities={...manifest.capabilities,poolSnapshots:true,snapshotPages:true};
+    const identities=await publicClient.readContract({address,abi:a.abi,functionName:'readPoolPage',args:[[],[],0n,0n,0n]});
+    check(identities.identities.length===0&&identities.nextIdentity===0n&&identities.snapshots.done,'Candidate identity cursor interface mismatch');
+    manifest.capabilities={...manifest.capabilities,poolSnapshots:true,snapshotPages:true,identitySnapshots:true};
   }
   manifest.status='complete';manifest.verifiedAt=new Date().toISOString();
   await writeJson(file,manifest);

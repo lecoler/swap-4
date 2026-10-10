@@ -16,7 +16,7 @@ const report={spec,stateMode:'latest per call; no same-block guarantee',sourceHa
 for(const sample of spec.tokens)for(const input of spec.inputs){
  await f.refreshSnapshot();
  const row={token:sample.token,input:input.token,block:f.block,maxHops:4};report.results.push(row);
- const c=await f.call(f.contracts.CandidatePools,'findCandidates',[f.discovery(input.token,sample.token,{intermediates:spec.intermediates,maxHops:4,configuredHooks:true})]);
+ const c=await f.call(f.legacyCandidate,'findCandidates',[f.discovery(input.token,sample.token,{intermediates:spec.intermediates,maxHops:4,configuredHooks:true})]);
  const selected=prepareSearchRequest({candidates:c,bindings:c.pools.map(()=>({})),amount:BigInt(input.amount)}).candidates;
  const native=new Set([ZERO,c.wrappedNative.toLowerCase()]);
  const starts=new Set(native.has(c.tokenIn.toLowerCase())?[...native]:[c.tokenIn.toLowerCase()]);
