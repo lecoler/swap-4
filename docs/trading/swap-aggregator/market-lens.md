@@ -1,6 +1,6 @@
 # 市场辅助合约跨链契约
 
-MarketLens、PoolClassifier、TokenPriceLens 及四 Reader 已实现并部署到 Robinhood，当前公开地址见 [markets v2](../../../ca/swap/robinhood/deployments/robinhood-markets-v2.json)，实际平台见 [发行平台接入](launchpads.md)。共享源码位于 `ca/swap/shared/market-lens/`，前端使用[公共详情与税率接口](../evm-trade-mode-contract.md#发行详情与税率接口)；其他链尚未部署或切换引擎。
+MarketLens、PoolClassifier、TokenPriceLens 及四 Reader 已实现并部署到 Robinhood，当前公开地址见 [markets v3](../../../ca/swap/robinhood/deployments/robinhood-markets-v3.json)，实际平台见 [发行平台接入](launchpads.md)。七个读取合约复用 v2，两种曲线适配器已重新绑定正式主入口。共享源码位于 `ca/swap/shared/market-lens/`，前端使用[公共详情与税率接口](../evm-trade-mode-contract.md#发行详情与税率接口)；其他链尚未部署或切换引擎。
 
 ## 合约职责
 
@@ -16,7 +16,7 @@ Robinhood 首批 Reader 为 PonsV1Reader、PonsV2Reader、FlapReader、DopplerRe
 
 ## 部署与扩展
 
-- 每条链部署自己的 MarketLens、PoolClassifier、TokenPriceLens 及适用 Reader，采用相同版本的外部 ABI 与字段语义；合约只读取所在链，不跨链发 RPC。前端按链选择部署地址，不要求各链地址或字节码相同。
+- 每条链部署自己的 MarketLens、PoolClassifier、TokenPriceLens 及适用 Reader，采用相同版本的外部 ABI 与字段语义；合约只读取所在链，不跨链发 RPC。这些辅助合约使用 `PRIVATE_KEY` 部署，不要求跨链地址一致；钱包分工见[正式部署计划](production-deployment.md)。链级配置、启用状态与代码核验仍独立。
 - MarketLens 按协议/版本调度只读 Reader，Reader 用已知 getter 解析具体协议；禁止 delegatecall、任意交易 calldata、持币、授权或执行 swap。同协议跨链复用 Reader 逻辑；新协议新增 Reader 和链配置，不向公共 UI 添加平台分支。
 - Reader、Factory、Portal、Airlock、Manager/StateView、协议版本及参数由该链模式配置生成来源数组；不在公共代码写死 BSC/Robinhood 地址，不做逐币/逐池上链注册。来源来自项目配置，不能把任意合约返回的同形 ABI 当作平台证明。
 - 链配置包括三辅助入口/Reader 部署及 ABI 版本、原生币/包装币信息、可用来源和价格锚点。ABI 的原生币统一为 `address(0)`，不解释成固定 ETH；用户界面由链元信息显示 ETH/BNB 等名称。所有代币、报价资产、Oracle 精度独立读取/配置，不默认 18 位或稳定币恒等于 1 美元。

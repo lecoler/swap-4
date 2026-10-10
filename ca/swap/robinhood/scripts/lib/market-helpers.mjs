@@ -5,7 +5,7 @@ import { ROOT, compilerInput, compilerInputHash } from '../compile.mjs';
 import { localVM, USER } from '../../test/vm.mjs';
 
 export const HELPER_NAMES = ['PonsV1Reader', 'PonsV2Reader', 'FlapReader', 'DopplerReader', 'MarketLens', 'PoolClassifier', 'TokenPriceLens'];
-export const CURRENT_MARKET_MANIFEST = 'deployments/robinhood-markets-v2.json';
+export { CURRENT_MARKET_MANIFEST } from './deployment-files.mjs';
 export async function helperArtifacts(names = HELPER_NAMES) {
   const hash = compilerInputHash(await compilerInput());
   const entries = await Promise.all(names.map(async name => {

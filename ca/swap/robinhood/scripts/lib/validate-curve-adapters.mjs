@@ -28,7 +28,8 @@ export async function validateCurveAdapters(inventory, output, tokenFilter, matr
     artifacts[name] = JSON.parse(await fs.readFile(`${ROOT}/artifacts/${name}.json`, 'utf8'));
     if (artifacts[name].sourceHash !== artifacts.SwapExecutor.sourceHash) throw Error('Stale curve artifact');
   }
-  const f = await chainFixture({ artifacts, gasLimit: 30_000_000n,deployed });
+  const live = process.env.SWAP_VALIDATE_LIVE === '1';
+  const f = await chainFixture({ artifacts, gasLimit: 30_000_000n,deployed,live });
   const manifest=deployed?JSON.parse(await fs.readFile(`${ROOT}/${CURRENT_MARKET_MANIFEST}`,'utf8')):undefined;
   if(deployed&&!(manifest.status==='complete'&&manifest.sourceHash===artifacts.SwapExecutor.sourceHash&&manifest.executor===f.contracts.SwapExecutor.address))throw Error('Deployed curves mismatch');
   const curves = deployed?{contracts:Object.fromEntries(CURVE_NAMES.map(name=>[name,{address:manifest.contracts[name],abi:artifacts[name].abi}])),overrides:{}}:await curveCandidate(f.contracts.SwapExecutor.address, artifacts);
@@ -37,7 +38,7 @@ export async function validateCurveAdapters(inventory, output, tokenFilter, matr
     if(deployed?keccak256(code)!==manifest.deployments[name].runtimeHash:code!=='0x')throw Error('Curve simulation/deployment address mismatch');
   }
   Object.assign(f.contracts, curves.contracts); Object.assign(f.overrides, curves.overrides);
-  const report = { at: new Date().toISOString(), method: `${deployed?'deployed':'candidate production'} adapters + executor eth_call/estimateGas, real protocol state, verified synthetic caller balance/allowance only`, results: [] };
+  const report = { at: new Date().toISOString(), stateMode: live ? 'latest' : 'snapshot', method: `${deployed?'deployed':'candidate production'} adapters + executor eth_call/estimateGas, real protocol state, verified synthetic caller balance/allowance only`, results: [] };
   for (const row of inventory.rows.filter(r => !r.key && !r.pool && (!tokenFilter || r.token.toLowerCase() === tokenFilter.toLowerCase()))) {
     await f.refreshSnapshot();
     const pons = row.platform === 'pons-v2';

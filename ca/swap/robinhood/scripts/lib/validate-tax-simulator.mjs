@@ -4,12 +4,13 @@ import { createPublicClient, decodeErrorResult, encodeAbiParameters, encodeFunct
 import { ROOT } from '../compile.mjs';
 import { TAX_MANIFEST, TAX_SAMPLE, readTaxJson, taxSimulatorCandidate } from './tax-simulator.mjs';
 import { ZERO, MAX, OTHER } from '../../test/vm.mjs';
+import { RPC } from '../../../../../scripts/lib/robinhood-v4-validation.mjs';
 
 export async function validateTaxSimulator({deployed=false,outputPath,chain:CHAIN}={}) {
-  const rpc=createPublicClient({transport:http('https://rpc.mainnet.chain.robinhood.com',{timeout:60000,retryCount:1})});
+  const rpc=createPublicClient({transport:http(RPC,{timeout:60000,retryCount:1})});
   const manifest=deployed?await readTaxJson(path.join(ROOT,TAX_MANIFEST)):undefined;
   if(deployed&&manifest?.status!=='complete')throw Error('No verified tax deployment');
-  const candidate=await taxSimulatorCandidate(rpc,BigInt(manifest?.nonce??200000));
+  const candidate=await taxSimulatorCandidate(rpc,BigInt(manifest?.nonce??200000),{owner:manifest?.owner});
   const {contract,artifact,runtime,base}=candidate;
   if(deployed&&keccak256(await rpc.getCode({address:contract.address}))!==keccak256(runtime))throw Error('Tax runtime mismatch');
   if(!deployed&&(await rpc.getCode({address:contract.address})))throw Error('Candidate simulation address is occupied');

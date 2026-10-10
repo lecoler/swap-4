@@ -9,7 +9,9 @@ export const STATEVIEW = '0xf3334192d15450cdd385c8b70e03f9a6bd9e673b';
 export const QUOTER = '0x8dc178efb8111bb0973dd9d722ebeff267c98f94';
 export const ROUTER = '0x8876789976decbfcbbbe364623c63652db8c0904';
 export const CALLER = '0x1111111111111111111111111111111111111111';
-export const RPC = 'https://rpc.mainnet.chain.robinhood.com';
+export const RPC = process.env.SWAP_VALIDATION_RPC ?? 'https://rpc.mainnet.chain.robinhood.com';
+const rpcEndpoint = new URL(RPC);
+if (rpcEndpoint.protocol !== 'https:' || rpcEndpoint.username || rpcEndpoint.password || rpcEndpoint.search || rpcEndpoint.hash) throw Error('Validation requires a public HTTPS RPC without credentials');
 export const ALLOWED = new Set(['eth_chainId', 'eth_blockNumber', 'eth_getBlockByNumber', 'eth_getTransactionReceipt', 'eth_getCode', 'eth_getLogs', 'eth_call', 'eth_estimateGas', 'eth_getStorageAt']);
 let seq = 0;
 export async function rpc(method, params = [], url = RPC) {

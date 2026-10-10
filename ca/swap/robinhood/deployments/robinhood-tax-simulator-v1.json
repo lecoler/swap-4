@@ -24,5 +24,23 @@
   "blockNumber": "76657886",
   "gasUsed": "2120691",
   "effectiveGasPrice": "22652000",
-  "gasCostWei": "48037892532000"
+  "gasCostWei": "48037892532000",
+  "reserveWithdrawal": {
+    "chainId": 4663,
+    "contract": "0xfB89379296185996B298E79D6F0f768016cba4F9",
+    "recipient": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "amountWei": "1000000000000000",
+    "nonce": 61,
+    "gasLimit": "38290",
+    "gasPriceCapWei": "100000000",
+    "status": "confirmed",
+    "transactionHash": "0x5d16408804403336d1e3a6ff760ab95ae7f9de5e06d77e0b88393c786551170f",
+    "recipientBalanceBeforeWei": "6458131849615807",
+    "newReserveBeforeWei": "1000000000000000",
+    "blockNumber": "85068023",
+    "gasUsed": "29370",
+    "gasCostWei": "587400000000",
+    "remainingBalanceWei": "0",
+    "newReserveAfterWei": "1000000000000000"
+  }
 }

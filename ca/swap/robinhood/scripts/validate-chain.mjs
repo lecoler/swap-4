@@ -9,6 +9,7 @@ import { prepareSearchRequest } from './request-tools.mjs';
 import { ROOT, compilerInput, compilerInputHash } from './compile.mjs';
 import { rpc, parallelMap, simulationBalanceSlots, simulationAllowanceSlots, tokenAbi } from '../../../../scripts/lib/robinhood-v4-validation.mjs';
 import { robinhoodHookData } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/hooks.ts';
+import { CURRENT_DEPLOYMENT_FILE } from './lib/deployment-files.mjs';
 
 export const CHAIN = {
   weth: '0x0bd7d308f8e1639fab988df18a8011f41eacad73', usdg: '0x5fc5360d0400a0fd4f2af552add042d716f1d168',
@@ -18,7 +19,7 @@ export const CHAIN = {
   permit2: '0x000000000022d473030f116ddee9f6b43ac78ba3', nvda: '0xd0601ce157db5bdc3162bbac2a2c8af5320d9eec',
 };
 export const NAMES = ['SwapExecutor', 'CandidatePools', 'FixedRouteQuoter', 'PathQuoter', 'UniswapV2Adapter', 'UniswapV3Adapter', 'UniswapV4Adapter'];
-export const CURRENT_DEPLOYMENT_FILE = 'deployments/robinhood-mainnet-v9.json';
+export { CURRENT_DEPLOYMENT_FILE };
 export const word = (n) => toHex(BigInt(n), { size: 32 });
 export const json = (value) => JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? v.toString() : v, 2) + '\n';
 const enc = (type, args) => encodeAbiParameters(parseAbiParameters(type), args);

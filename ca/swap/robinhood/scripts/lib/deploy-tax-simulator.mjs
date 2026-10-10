@@ -3,13 +3,15 @@ import { createWalletClient, encodeDeployData, formatEther, getAddress, http, ke
 import { privateKeyToAccount } from 'viem/accounts';
 import { ROOT } from '../compile.mjs';
 import { TAX_MANIFEST, TAX_SAMPLE, taxSimulatorCandidate } from './tax-simulator.mjs';
+import { CURRENT_DEPLOYMENT_FILE } from './deployment-files.mjs';
 
 export async function deployTaxSimulator({execute,verifyOnly,requestedHash,publicClient,chain,RPC,GAS_PRICE_CAP,TOTAL_COST_CAP,readJson,writeJson,check}) {
   const file=path.join(ROOT,TAX_MANIFEST), previous=await readJson(file);
-  const base=await readJson(path.join(ROOT,'deployments/robinhood-mainnet-v7.json'));
+  const base=await readJson(path.join(ROOT,CURRENT_DEPLOYMENT_FILE));
   check(base?.status==='complete','Missing core manifest');
-  const pending=await publicClient.getTransactionCount({address:base.owner,blockTag:'pending'});
-  const nonce=BigInt(previous?.nonce??pending), candidate=await taxSimulatorCandidate(publicClient,nonce);
+  const deployer=previous?.owner??base.auxiliaryDeployer??base.owner;
+  const pending=await publicClient.getTransactionCount({address:deployer,blockTag:'pending'});
+  const nonce=BigInt(previous?.nonce??pending), candidate=await taxSimulatorCandidate(publicClient,nonce,{owner:deployer});
   const {artifact,args,contract,runtime,owner,executor,quoter}=candidate;
   const data=encodeDeployData({abi:artifact.abi,bytecode:artifact.bytecode,args}), runtimeHash=keccak256(runtime);
   check(!previous||previous.creationHash===keccak256(data),'Tax helper manifest belongs to different code');

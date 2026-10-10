@@ -1,6 +1,6 @@
 # Robinhood 发行平台与内盘接入
 
-九个市场合约的当前地址、回执与代码哈希见 [markets v2 清单](../../../ca/swap/robinhood/deployments/robinhood-markets-v2.json)，其中 TokenPriceLens 已单独升级。当前分支已启用选币识别、曲线交易、发行详情和统一市价；生产前端尚未发布。只读模拟的资金覆盖及验证范围见 [验证约定](validation.md#发行平台验证)。
+九个市场合约的当前地址、回执与代码哈希见 [markets v3 清单](../../../ca/swap/robinhood/deployments/robinhood-markets-v3.json)，七个读取合约复用 v2，两个曲线适配器绑定正式主入口。当前分支已启用选币识别、曲线交易、发行详情和统一市价；生产前端尚未发布。只读模拟的资金覆盖及验证范围见 [验证约定](validation.md#发行平台验证)。
 
 ## 合约与平台
 

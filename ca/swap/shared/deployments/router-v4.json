@@ -1,0 +1,29 @@
+{
+  "version": 4,
+  "deployer": "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+  "nonce": 0,
+  "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+  "completed": {
+    "4663": {
+      "name": "SwapExecutor",
+      "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "deployer": "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+      "nonce": 0,
+      "constructorArgs": [
+        "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+        "0x0bd7d308f8e1639fab988df18a8011f41eacad73",
+        "0x5fc5360d0400a0fd4f2af552add042d716f1d168"
+      ],
+      "valueWei": "0",
+      "creationHash": "0x2e10f0aa3b874613f6fad56980993f3fcbf135f04a434ecc0370e80209dbc03b",
+      "runtimeHash": "0x0c8a3e31900fd6792056d1a78b60649bbe2148e89cf96c02df0b5448dfabce40",
+      "estimatedGas": "4359221",
+      "gasLimit": "5231066",
+      "status": "confirmed",
+      "transactionHash": "0x9878ed5589a853e1d6249a89246cae3d5bd54fae1ae8836ef63bf01f03e4f4b6",
+      "blockNumber": "85060683",
+      "gasUsed": "4324038",
+      "effectiveGasPrice": "20056000"
+    }
+  }
+}

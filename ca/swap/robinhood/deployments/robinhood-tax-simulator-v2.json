@@ -1,0 +1,28 @@
+{
+  "name": "TaxSimulator",
+  "address": "0xd725AE02c05d59CBa77c90EA4804140150190a68",
+  "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+  "nonce": 60,
+  "constructorArgs": [
+    "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+    "0x924ddc0e8A9E2cb20DfEF0788E45bD2CDA9d8AB4"
+  ],
+  "valueWei": "1000000000000000",
+  "creationHash": "0xf9661e4ce983d9a636f1a075a3b36db3e333fe3cf9b8d38546818ee459a700cf",
+  "runtimeHash": "0x010488f2418d08525c1cb2bef5493f00f06a5abf9d610238be55cc943cb8f5be",
+  "estimatedGas": "2147281",
+  "gasLimit": "2576738",
+  "status": "complete",
+  "transactionHash": "0xe9e8f3570598ecb43040c95f7ca6f6cc7f04e609fd94684a61489ca9ea382b4f",
+  "blockNumber": "85060839",
+  "gasUsed": "2129288",
+  "effectiveGasPrice": "20102000",
+  "chainId": 4663,
+  "revision": "robinhood-f036d871f0d5-20fFFAbc-tax",
+  "sourceHash": "f036d871f0d591396c44da88f80eb558f303913c0094f5e7b9b6fae7b0c68504",
+  "owner": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+  "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+  "quoter": "0x924ddc0e8A9E2cb20DfEF0788E45bD2CDA9d8AB4",
+  "nativeSampleAmount": "1000000000000000"
+}
