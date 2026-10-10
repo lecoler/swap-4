@@ -7,6 +7,16 @@ const token = '0x1111111111111111111111111111111111111111';
 const signal = () => new AbortController().signal;
 afterEach(() => { vi.useRealTimers();vi.restoreAllMocks(); });
 describe('source recovery without polling', () => {
+  it('isolates proxy upstream failures while sharing HTTP 429 cooldown across aliases', async () => {
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('', { status: 502 }))
+      .mockResolvedValueOnce(new Response('graph')).mockResolvedValueOnce(new Response('', { status: 429, headers: { 'retry-after': '60' } }));
+    const http = new SourceHttp(fetcher);
+    await expect(http.response('https://proxy.test/transit', {}, signal(), 0, 'transit')).rejects.toThrow('502');
+    expect((await http.response('https://proxy.test/graph/v2', {}, signal(), 0, 'v2')).text).toBe('graph');
+    await expect(http.response('https://proxy.test/graph/v3', {}, signal(), 0, 'v3')).rejects.toThrow('429');
+    await expect(http.response('https://proxy.test/graph/v4', {}, signal(), 0, 'v4')).rejects.toThrow('RATE_LIMITED');
+    expect(fetcher).toHaveBeenCalledTimes(3);
+  });
   it('backs off network and server failures across keys and permits one recovery request', async () => {
     vi.useFakeTimers();
     let complete!: (r: Response) => void;

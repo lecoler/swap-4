@@ -10,11 +10,12 @@ export class SourceHttp {
   private cache = new Map<string, HttpValue>();
   private pending = new Map<string, Flight>();
   private health = new Map<string, Health>();
+  private rateLimits = new Map<string, number>();
   constructor(private readonly fetcher: typeof fetch = (...args) => fetch(...args), private readonly timeoutMs = 10_000) {}
   async read(url: string, init: RequestInit, signal: AbortSignal, ttl: number): Promise<string> {
     return (await this.response(url, init, signal, ttl)).text;
   }
-  async response(url: string, init: RequestInit, signal: AbortSignal, ttl: number): Promise<HttpValue> {
+  async response(url: string, init: RequestInit, signal: AbortSignal, ttl: number, failureScope?: string): Promise<HttpValue> {
     checkAborted(signal);
     const key = JSON.stringify([url, init.method ?? 'GET', init.body ?? '', init.headers]);
     const cached = this.cache.get(key);
@@ -22,8 +23,10 @@ export class SourceHttp {
     let flight = this.pending.get(key);
     if (!flight || flight.controller.signal.aborted) {
       const host = new URL(url).host;
-      const health = this.health.get(host) ?? { failures: 0, until: 0, probe: false, revision: 0 };
-      this.health.set(host, health);
+      if ((this.rateLimits.get(host) ?? 0) > Date.now()) throw new Error('SOURCE_COOLDOWN_RATE_LIMITED');
+      const healthKey = failureScope ? `${host}:${failureScope}` : host;
+      const health = this.health.get(healthKey) ?? { failures: 0, until: 0, probe: false, revision: 0 };
+      this.health.set(healthKey, health);
       if (health.until > Date.now() || health.probe) throw new Error('SOURCE_COOLDOWN_RATE_LIMITED');
       const probing = health.failures > 0, revision = health.revision;
       if (probing) health.probe = true;
@@ -32,10 +35,11 @@ export class SourceHttp {
       const timer = setTimeout(() => { timedOut = true;controller.abort(); }, this.timeoutMs);
       const entry: Flight = { controller, users: 0, promise: undefined! };
       entry.promise = (async () => {
-        let penalize = true, retryAfter = 0;
+        let penalize = true, retryAfter = 0, limited = false;
         try {
           const response = await this.fetcher(url, { ...init, signal: controller.signal, credentials: 'omit' });
           if (!response.ok) {
+            limited = response.status === 429;
             penalize = response.status === 429 || response.status === 408 || response.status >= 500;
             const header = response.headers.get('retry-after');
             if (response.status === 429 && header) retryAfter = /^\d+$/.test(header)
@@ -57,6 +61,8 @@ export class SourceHttp {
           if (penalize && (!controller.signal.aborted || timedOut)) {
             health.failures++;health.revision++;
             health.until = Date.now() + Math.max(retryAfter, BACKOFF[Math.min(health.failures - 1, BACKOFF.length - 1)]);
+            // Proxy aliases isolate upstream failures, but share the origin's rate quota.
+            if (limited) this.rateLimits.set(host, Math.max(this.rateLimits.get(host) ?? 0, health.until));
           }
           if (timedOut) throw Object.assign(new Error('SOURCE_TIMEOUT'), { cause: error });
           throw error;
