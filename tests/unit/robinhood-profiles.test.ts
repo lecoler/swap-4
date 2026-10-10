@@ -136,7 +136,7 @@ describe('Robinhood production profiles', () => {
 
     const spenders = await loadApprovalSpenderRegistry(ROBINHOOD_CHAIN_ID);
     const swapSpenders = spenders.filter((spender) =>
-      spender.roles.some((role) => role.scope === 'swap'),
+      spender.roles.some((role) => role.kind === 'routefi-swap-executor'),
     );
     expect(swapSpenders).toEqual([
       expect.objectContaining({

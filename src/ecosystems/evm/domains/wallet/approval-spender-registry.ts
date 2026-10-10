@@ -6,11 +6,13 @@ import { getOpenFourContracts } from '../quotes/internal/openfour-contracts';
 import { getCheeseContracts } from '../quotes/internal/cheese-contracts';
 import type { Address } from '../trading/types';
 import { BSC_UNIFIED_V7_PROFILE } from '../unified/chains/bsc/profile';
+import { getAggregatorCoreDeployment } from '../swap-aggregator/deployments';
 
 export interface ApprovalSpenderRole {
   scope: 'swap' | 'liquidity';
   kind:
     | 'routefi-swap-executor'
+    | 'swap-aggregator-executor'
     | 'v2-swap-router'
     | 'internal-swap'
     | 'internal-aggregator-swap-executor'
@@ -85,6 +87,11 @@ export async function loadApprovalSpenderRegistry(
     : ['routeFi', 'liquidity'] as const;
   const profiles = await loadEvmChainFeatureProfiles(chainId, profileKeys);
   const spenders = new Map<string, ApprovalSpenderDescriptor>();
+  addSpender(spenders, chainId, getAggregatorCoreDeployment(chainId)?.contracts.SwapExecutor, {
+    scope: 'swap',
+    kind: 'swap-aggregator-executor',
+    label: 'MuskSwap交易路由合约 V4',
+  }, 'musk-official');
   const routeFiLabel = 'MuskSwap交易路由';
   addSpender(spenders, chainId, profiles.routeFi?.contracts.swapExecutor, {
     scope: 'swap',
