@@ -1,0 +1,6 @@
+# 服务器运行时配置不提交，也不包含在部署白名单中。
+private/
+*.pem
+*.key
+graph-auth.conf
+trusted-proxies.conf

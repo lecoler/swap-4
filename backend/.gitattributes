@@ -1,0 +1,4 @@
+*.conf text eol=lf
+*.sh text eol=lf
+*.service text eol=lf
+known_hosts text eol=lf
