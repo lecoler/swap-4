@@ -12,13 +12,23 @@ import { transitSample } from './pool-sources/transit';
 export function createSourceCandidates(service: PoolSourceService, profile: () => SourceProfile, policy: Omit<DirectoryDiscoveryConfig, 'directory'>) {
   const discover = createSourceDiscovery(policy);
   return async function* (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions & {
-    fullOnly?: boolean; sourceLease?: AbortSignal;
+    fullOnly?: boolean; sourceLease?: AbortSignal; prepareFull?: boolean;
     needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
   }): AsyncGenerator<CandidateStage> {
     options = { ...options, boundaries: { ...policy.boundaries?.(request.tokenIn, request.tokenOut), ...options.boundaries } };
     const sourceRequest = makeSourceRequest(request, client.deployment.chainId, options);
     let light: PoolSourceEvent | undefined, full: PoolSourceEvent | undefined, wake: (() => void) | undefined;
     const signal = () => wake?.();
+    let closed = false;
+    let preparedFull: ReturnType<typeof discover.prepare> | undefined;
+    const discoveryOptions = { ...options, current: () => !closed && options.current() };
+    const prepareFull = () => {
+      if (closed || !full || preparedFull || options.prepareFull === false || options.signal?.aborted || !options.current()) return;
+      preparedFull = discover.prepare(request, client, discoveryOptions, profile(), sourceRequest, full);
+      // The generator may be closed while its consumer is still quoting light.
+      // Observe cancellation now; discovery consumes the original outcome later.
+      void preparedFull.catch(() => undefined);
+    };
     // A freshly requoted cached route already supplies the fast result. Only cold
     // searches need the light phase; amount refreshes wait for one full search.
     // A seed quote stops after light. Keep the same HTTP collection until full
@@ -26,7 +36,7 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
     const lease = options.sourceLease;
     const releaseFull = () => { stopFull();lease?.removeEventListener('abort', releaseFull); };
     const stopFull = service.subscribe({ ...sourceRequest, type: 'full' }, (e) => {
-      full = e;lease?.removeEventListener('abort', releaseFull);signal();
+      full = e;lease?.removeEventListener('abort', releaseFull);prepareFull();signal();
     });
     if (!full) lease?.addEventListener('abort', releaseFull, { once: true });
     const stops = [() => { if (!lease || lease.aborted || full) releaseFull(); }];
@@ -58,8 +68,8 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
           if (routes) {
             fastPending = false;
             yield routes;
-            // A successful first quote waits for full; do not start broad local
-            // reads or optional identity RPCs in front of that first result.
+            // Keep broad local reads off the successful fast path. Full's
+            // immutable identities may already be preparing in parallel.
             if (options.needsRecovery?.() === false && event.type !== 'full') { localPending = false;continue; }
           }
         }
@@ -71,7 +81,9 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
           const started = Date.now();
           try {
             let completed = false, quotedWhileReading = false;
-            const pending = discover(request, client, options, profile(), sourceRequest, event).then(
+            if (event?.type === 'full') preparedFull ??= discover.prepare(request, client, discoveryOptions, profile(), sourceRequest, event);
+            const pending = discover(request, client, discoveryOptions, profile(), sourceRequest, event,
+              event?.type === 'full' ? preparedFull : undefined).then(
               (candidates) => { completed = true;signal();return { candidates }; },
               (error: unknown) => { completed = true;signal();return { error }; });
             // The depth read remains shared with full, but a ready exact API
@@ -113,6 +125,6 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
           stops.push(service.subscribe({ ...sourceRequest, type: 'light', afterVersion: event.candidateVersion }, (e) => { light = e;signal(); }));
         }
       }
-    } finally { options.onSourceWait?.(false);options.signal?.removeEventListener('abort', signal);stops.forEach((stop) => stop()); }
+    } finally { closed = true;options.onSourceWait?.(false);options.signal?.removeEventListener('abort', signal);stops.forEach((stop) => stop()); }
   };
 }

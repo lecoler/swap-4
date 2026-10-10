@@ -38,8 +38,66 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
   const identities = createPoolIdentityReader(policy.poolInitCodeHashes);
   const v4Identities = createV4PoolIdentityReader(policy.v4PositionManagers);
   const sessions = new Map<string, { reads: Map<string, PoolRead>; queue: Promise<unknown> }>();
-  return (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions, profile: SourceProfile,
-    sourceRequest: PoolSourceRequest, event?: PoolSourceEvent): Promise<Candidates> => {
+  // Immutable identities can prepare while the previous stage is quoting.
+  // Reserve/price snapshots stay in the serialized discovery below, read when consumed.
+  const prepare = async (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions, profile: SourceProfile,
+    sourceRequest: PoolSourceRequest, event?: PoolSourceEvent) => {
+    const active = () => { checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError'); };
+    active();
+    const current = () => !options.signal?.aborted && options.current();
+    const seeds: SourcePool[] = (options.discoveryPools ?? []).filter((p) =>
+      p.protocol === 0 ? request.v2Sources.some((s) => s.factory.toLowerCase() === p.source.toLowerCase())
+        : p.protocol === 1 ? request.v3Sources.some((s) => s.factory.toLowerCase() === p.source.toLowerCase())
+          : p.protocol === 2 && request.v4Sources.some((s) => s.manager.toLowerCase() === p.source.toLowerCase())).map((p) => ({
+      id: p.protocol === 2 ? computeV4PoolId(p.key) : p.pool.toLowerCase() as Address,
+      protocol: p.protocol as 0 | 1 | 2, manager: p.protocol === 2 ? p.source.toLowerCase() as Address : undefined,
+      key: p.protocol === 2 ? { ...p.key, currency0: p.key.currency0.toLowerCase() as Address,
+        currency1: p.key.currency1.toLowerCase() as Address, hooks: p.key.hooks.toLowerCase() as Address } : undefined, fee: p.key.fee,
+      token0: p.key.currency0.toLowerCase() as Address, token1: p.key.currency1.toLowerCase() as Address,
+      queriedTokens: unique([request.tokenIn, request.tokenOut].filter((t) => [p.key.currency0.toLowerCase(), p.key.currency1.toLowerCase()].includes(t.toLowerCase()))),
+      observations: [], sources: [],
+    }));
+    const protectedIds = new Set(seeds.map(poolId));
+    const seedById = new Map(seeds.map((p) => [poolId(p), p]));
+    const compatible = (p: SourcePool) => {
+      const seed = seedById.get(poolId(p));return !seed ||
+        (p.protocol === undefined || p.protocol === seed.protocol) && (!p.token0 || p.token0 === seed.token0) && (!p.token1 || p.token1 === seed.token1);
+    };
+    // Conflicting HTTP hints cannot erase a pool identity already read by the classifier.
+    let metadata = mergePools([event?.pools.filter(compatible) ?? [], event?.unresolved.filter(compatible) ?? [], seeds]);
+    // Keep advertised V4 routes through identity resolution, before dropping incomplete keys.
+    // Light uses cached keys only; full batches missing keys for the bounded source graph.
+    const v4Graph = selectSourceGraph(sourceRequest, profile, metadata.filter((p) => p.protocol === 2), protectedIds);
+    const targets = unique([sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
+      ...metadata.flatMap((p) => p.queriedTokens)]);
+    const chosen = mergePools(targets.map((token) => selectSourcePools(metadata.filter((p) => p.id.length === 42 &&
+      (p.queriedTokens.includes(token) || p.token0 === token || p.token1 === token)), 8, protectedIds)));
+    const hints: PoolHint[] = chosen.flatMap((p) => (p.protocol === 0 || p.protocol === 1 ? [p.protocol] as const : p.protocol === undefined ? [0, 1] as const : []).map((protocol) =>
+      ({ protocol, address: p.id as Address, token0: p.token0, token1: p.token1, fee: p.fee,
+        tokens: new Set(p.queriedTokens.length ? p.queriedTokens : unique([p.token0!, p.token1!].filter(Boolean))) })));
+    // Optional identity getter RPCs belong to full discovery. Light uses
+    // cached/CREATE2 identities and base probes without a serial round trip.
+    const [recovered, verified] = await Promise.all([
+      v4Identities(request, client, v4Graph.pools, current, event?.type === 'full'),
+      identities(request, client, hints, current, event?.type !== 'light'),
+    ]);active();
+    metadata = mergePools([metadata, recovered]);
+    const byAddress = new Map(verified.map((p) => [p.pool, p]));
+    metadata = metadata.flatMap((p) => {
+      if (p.protocol === 2) return p.key && p.manager && request.v4Sources.some((s) => s.manager.toLowerCase() === p.manager) ? [p] : [];
+      const v = byAddress.get(p.id as Address);return v ? [{ ...p, protocol: v.protocol as 0 | 1, token0: v.key.currency0, token1: v.key.currency1,
+        fee: v.protocol === 0 ? p.fee : v.key.fee }] : [];
+    });
+    const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds);
+    const known: Pool[] = graph.pools.map((p) => {
+      if (p.protocol !== 2) return byAddress.get(p.id as Address)!;
+      const i = request.v4Sources.findIndex((s) => s.manager.toLowerCase() === p.manager);
+      return { protocol: 2, source: p.manager!, reader: request.v4Sources[i].stateView, sourceIndex: BigInt(i), pool: ZERO_ADDRESS, key: p.key! };
+    });
+    return { graph, known, chosen };
+  };
+  const discover = (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions, profile: SourceProfile,
+    sourceRequest: PoolSourceRequest, event?: PoolSourceEvent, prepared?: ReturnType<typeof prepare>): Promise<Candidates> => {
     const hashes = policy.poolInitCodeHashes ?? {};
     const key = JSON.stringify([client.deployment, poolIdentityScope(client.deployment.chainId, request, hashes)]);
     let session = sessions.get(key);if (!session) { session = { reads: new Map(), queue: Promise.resolve() };sessions.set(key, session); }
@@ -47,58 +105,12 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
     const run = async () => {
       const active = () => { checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError'); };
       active();
-      const seeds: SourcePool[] = (options.discoveryPools ?? []).filter((p) =>
-        p.protocol === 0 ? request.v2Sources.some((s) => s.factory.toLowerCase() === p.source.toLowerCase())
-          : p.protocol === 1 ? request.v3Sources.some((s) => s.factory.toLowerCase() === p.source.toLowerCase())
-            : p.protocol === 2 && request.v4Sources.some((s) => s.manager.toLowerCase() === p.source.toLowerCase())).map((p) => ({
-        id: p.protocol === 2 ? computeV4PoolId(p.key) : p.pool.toLowerCase() as Address,
-        protocol: p.protocol as 0 | 1 | 2, manager: p.protocol === 2 ? p.source.toLowerCase() as Address : undefined,
-        key: p.protocol === 2 ? { ...p.key, currency0: p.key.currency0.toLowerCase() as Address,
-          currency1: p.key.currency1.toLowerCase() as Address, hooks: p.key.hooks.toLowerCase() as Address } : undefined, fee: p.key.fee,
-        token0: p.key.currency0.toLowerCase() as Address, token1: p.key.currency1.toLowerCase() as Address,
-        queriedTokens: unique([request.tokenIn, request.tokenOut].filter((t) => [p.key.currency0.toLowerCase(), p.key.currency1.toLowerCase()].includes(t.toLowerCase()))),
-        observations: [], sources: [],
-      }));
-      const protectedIds = new Set(seeds.map(poolId));
-      const seedById = new Map(seeds.map((p) => [poolId(p), p]));
-      const compatible = (p:SourcePool) => {
- const seed = seedById.get(poolId(p));return !seed ||
-        (p.protocol === undefined || p.protocol === seed.protocol) && (!p.token0 || p.token0 === seed.token0) && (!p.token1 || p.token1 === seed.token1);
-};
-      // Conflicting HTTP hints cannot erase a pool identity already read by the classifier.
-      let metadata = mergePools([event?.pools.filter(compatible) ?? [], event?.unresolved.filter(compatible) ?? [], seeds]);
-      // Keep advertised V4 routes through identity resolution, before dropping incomplete keys.
-      // Light uses cached keys only; full batches missing keys for the bounded source graph.
-      const v4Graph = selectSourceGraph(sourceRequest, profile, metadata.filter((p) => p.protocol === 2), protectedIds);
-      const recovered = await v4Identities(request, client, v4Graph.pools, options.current, event?.type === 'full');active();
-      metadata = mergePools([metadata, recovered]);
-      const targets = unique([sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
-        ...metadata.flatMap((p) => p.queriedTokens)]);
-      const chosen = mergePools(targets.map((token) => selectSourcePools(metadata.filter((p) => p.id.length === 42 &&
-        (p.queriedTokens.includes(token) || p.token0 === token || p.token1 === token)), 8, protectedIds)));
-      const hints: PoolHint[] = chosen.flatMap((p) => (p.protocol === 0 || p.protocol === 1 ? [p.protocol] as const : p.protocol === undefined ? [0, 1] as const : []).map((protocol) =>
-        ({ protocol, address: p.id as Address, token0: p.token0, token1: p.token1, fee: p.fee,
-          tokens: new Set(p.queriedTokens.length ? p.queriedTokens : unique([p.token0!, p.token1!].filter(Boolean))) })));
-      // Optional identity getter RPCs belong to full discovery. Light uses
-      // cached/CREATE2 identities and base probes without a serial round trip.
-      const verified = await identities(request, client, hints, options.current, event?.type !== 'light');active();
-      const byAddress = new Map(verified.map((p) => [p.pool, p]));
-      metadata = metadata.flatMap((p) => {
-        if (p.protocol === 2) return p.key && p.manager && request.v4Sources.some((s) => s.manager.toLowerCase() === p.manager) ? [p] : [];
-        const v = byAddress.get(p.id as Address);return v ? [{ ...p, protocol: v.protocol as 0 | 1, token0: v.key.currency0, token1: v.key.currency1,
-          fee: v.protocol === 0 ? p.fee : v.key.fee }] : [];
-      });
-      const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds);
+      const { graph, known, chosen } = await (prepared ?? prepare(request, client, options, profile, sourceRequest, event));active();
       const normal = (a: Address) => (a.toLowerCase() === ZERO_ADDRESS ? profile.wrappedNative : a).toLowerCase() as Address;
       const local = request.v2Sources.length || request.v3Sources.length ? localPairScope(
         sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
         profile.common, profile.hot, request.wrappedNative, sourceRequest.marketContext?.blocked) : undefined;
       const sourceAllowed = (a: Address, b: Address) => graph.allowed.has(pair(normal(a), normal(b)));
-      const known: Pool[] = graph.pools.map((p) => {
-        if (p.protocol !== 2) return byAddress.get(p.id as Address)!;
-        const i = request.v4Sources.findIndex((s) => s.manager.toLowerCase() === p.manager);
-        return { protocol: 2, source: p.manager!, reader: request.v4Sources[i].stateView, sourceIndex: BigInt(i), pool: ZERO_ADDRESS, key: p.key! };
-      });
       rememberPriceSourceMetadata(pricePoolScope(client.deployment), known.map((pool, i) => ({
         pool, liquidityUsd: usd(graph.pools[i]),
       })));
@@ -127,4 +139,5 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
     while (sessions.size > 24) sessions.delete(sessions.keys().next().value!);
     return pending;
   };
+  return Object.assign(discover, { prepare });
 }

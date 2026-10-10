@@ -3,6 +3,7 @@ import { readFile, writeFile, mkdir } from 'node:fs/promises';
 import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
 import { encodeAbiParameters, keccak256, parseUnits } from 'viem';
 
@@ -42,6 +43,20 @@ async function workerProbe() {
   const { build } = await import('vite'), { chromium } = await import('@playwright/test'), { createServer } = await import('node:http');
   const directory = fileURLToPath(root), buildDir = path.join(directory, 'worker-build');
   const arg = (name, fallback) => { const index = process.argv.indexOf(name);return index < 0 ? fallback : process.argv[index + 1]; };
+  // Compare committed business logic without resetting the working tree or reading runtime secrets.
+  const sourceRef = arg('--source-ref', '');
+  const overlays = new Map();
+  if (sourceRef) {
+    assert(/^[0-9a-f]{7,40}$/i.test(sourceRef), 'Source ref must be a commit hash');
+    const cwd = fileURLToPath(new URL('../../', import.meta.url));
+    const changed = execFileSync('git', ['diff', '--name-only', sourceRef, '--', 'src/'], { cwd, encoding: 'utf8' }).trim().split(/\r?\n/);
+    for (const file of changed.filter(file => /\.tsx?$/.test(file) && !file.toLowerCase().includes('.env'))) {
+      overlays.set(path.resolve(cwd, file).replaceAll('\\', '/').toLowerCase(),
+        execFileSync('git', ['show', `${sourceRef}:${file}`], { cwd, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }));
+    }
+  }
+  const sourcePlugin = () => ({ name: 'audit-committed-source', enforce: 'pre',
+    load(id) { return overlays.get(id.split('?')[0].replaceAll('\\', '/').toLowerCase()) ?? null; } });
   const token = addr(arg('--token', samples[0][1]));assert(token, 'Invalid token');
   const inputToken = addr(arg('--input-token', '0x5fc5360d0400a0fd4f2af552add042d716f1d168'));
   const inputDecimals = Number(arg('--input-decimals', 6));
@@ -115,7 +130,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
   const rpc = { async call({ to, data, account, gas, value }) {
     const started = performance.now(), tx = { to, data, from: account, gas: toHex(gas ?? 50000000n), value: toHex(value ?? 0n) };
     const controller = new AbortController(), timer = setTimeout(() => controller.abort(), 25000);
-    const record = { to, startedMs: Math.round(started-start), ms: 0, operation: 'identity', phase };rpcCalls.push(record);
+    const record = { to, rpcId: ++seq, startedMs: Math.round(started-start), ms: 0, operation: 'identity', phase };rpcCalls.push(record);
     try {
       for (const abi of [PATH_QUOTER_ABI, MULTICALL3_READ_ABI, POOL_SNAPSHOTS_ABI, POOL_SNAPSHOT_PAGE_ABI, FIXED_QUOTER_ABI, POOL_CLASSIFIER_ABI, TOKEN_PRICE_LENS_ABI]) try {
         const decoded = decodeFunctionData({ abi, data });record.operation = decoded.functionName;
@@ -128,7 +143,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
         break;
       } catch {}
       const response = await fetch('https://rpc.mainnet.chain.robinhood.com', { method:'POST', headers:{'content-type':'application/json'},
-        signal: controller.signal, body:JSON.stringify({jsonrpc:'2.0',id:++seq,method:'eth_call',params:[tx,block]}) });
+        signal: controller.signal, body:JSON.stringify({jsonrpc:'2.0',id:record.rpcId,method:'eth_call',params:[tx,block]}) });
       if (!response.ok) throw new Error('RPC_HTTP_' + response.status);
       const body = await response.json();if (body.error) throw new Error(body.error.message);
       return { data: body.result };
@@ -323,6 +338,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
   await writeFile(path.join(directory, 'worker-probe.html'), '<!doctype html><title>Worker integration audit</title><script type="module" src="./worker-probe.ts"></script>');
   await writeFile(path.join(directory, 'audit-rpc.ts'), 'export const createPublicReadClient = () => window.auditRpc; export const createPublicReadEndpointClient = createPublicReadClient;');
   await build({ configFile: false, envFile: false, publicDir: false, logLevel: 'error', define: { __DEV_EVENT_LOG__: 'false' },
+    plugins: [sourcePlugin()], worker: { plugins: () => [sourcePlugin()] },
     resolve: { alias: [{ find: /^(?:.*\/)?public-read-client$/, replacement: path.join(directory,'audit-rpc.ts') }] },
     build: { target: 'es2020', outDir: buildDir, emptyOutDir: true, rollupOptions: { input: path.join(directory, 'worker-probe.html') } } });
   const server = createServer(async (req, res) => {
@@ -347,6 +363,9 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
     page.on('request', r => {
       const url = new URL(r.url());if (url.hostname === '127.0.0.1') return;
       const record = { host:url.host, path:url.pathname, method:r.method() };requestRecords.set(r,record);
+      if (url.hostname === 'rpc.mainnet.chain.robinhood.com' && r.method() === 'POST') {
+        try { record.rpcId = JSON.parse(r.postData() ?? '{}').id; } catch {}
+      }
       if (/^\/v[12]\/chains\/\d+\/v4\/(?:pools|candidates)$/.test(url.pathname) && r.method() === 'POST') {
         try {
           const body = JSON.parse(r.postData() ?? '{}');
@@ -400,7 +419,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
         tx.onerror = () => reject(tx.error);
       };
     }));
-    const report = { checkedAt:new Date().toISOString(), block, browserChannel, poolApiDelayMs, ...result, workers, requests, errors };
+    const report = { checkedAt:new Date().toISOString(), sourceRef: sourceRef || 'working-tree', block, browserChannel, poolApiDelayMs, ...result, workers, requests, errors };
     const filename = arg('--report', process.argv.includes('--fallback') ? 'worker-fallback.json' : 'worker-live.json');
     assert(/^[\w.-]+\.json$/.test(filename), 'Invalid report filename');
     await writeFile(new URL(filename, root), JSON.stringify(report,null,2)+'\n');

@@ -52,6 +52,7 @@ poolSources.subscribe({
 - 事件含 `type/chainId/requestKey/collectionId/status/dispatchReason/pools/unresolved/candidateVersion/settled/coverage/sources`；服务配置/启动失败另带 `error`。
 - 完整 V4 身份按 Manager+PoolId 合并，重算 PoolId；V2/V3 按池地址合并后链上验证。币对/协议冲突不按响应先后覆盖。来源不会提供执行器、授权对象、适配器或本项目的 hookData。
 - V4 来源仅给 PoolId 时，full 在已有路线/同币对预算内，通过链配置的官方 PositionManager `poolKeys(bytes25)` 批量补齐；必须重算完整 PoolId 并匹配币对。未登记、读取失败或冲突不接受，其他有效池继续报价。light 不等待这项读取；已验证身份复用缓存，深度仍按原规则刷新。[官方接口](https://github.com/Uniswap/v4-periphery/blob/main/src/PositionManager.sol)；[Robinhood 部署地址](https://github.com/Uniswap/contracts/blob/main/deployments/4663.md)。
+- full 事件到达即准备静态池身份，与进行中的本地候选读取或快速报价重叠；独立的 V2/V3 身份核验与 V4 Key 补齐并行，同一完整事件只准备一次。池深度仍在消费 full 时沿共享会话读取，来源窗口、池范围和报价规则不变。仅取首报的选币预询价不提前发起 full 身份 RPC；取消后的准备结果不再进入深度读取或报价。
 - 快速身份图与带深度的完整候选分别比较；不能仅因 PoolId 列表相同，跳过 full 的按金额选路。两次完整候选与快照均相同且报价仍新鲜时，才省去重复报价。
 
 ## 来源与查询范围

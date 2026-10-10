@@ -1,10 +1,10 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { encodeFunctionResult, type Address, type Hex } from 'viem';
+import { encodeFunctionResult, parseAbi, type Address, type Hex } from 'viem';
 import { MULTICALL3_READ_ABI } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
 import type { AggregatorClient } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { discoverCandidatePools, type DiscoveryOptions, type DepthBatchReader } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
 import { computeV4PoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
-import type { DiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import type { Candidates, DiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { getQuoteCacheSoftTtlMs } from '../../src/ecosystems/evm/config/quote-lifetime';
 import { createSourceDiscovery, makeSourceRequest } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-discovery';
 import { createSourceCandidates } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-candidates';
@@ -35,6 +35,76 @@ function fixture() {
 }
 afterEach(async () => { await poolIdentityCache.flush();poolIdentityCache.clearMemory();vi.useRealTimers(); });
 describe('two-stage candidate session', () => {
+  it('prepares full identities during the light quote, with no extra read or lost pool', async () => {
+    const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
+    const key = sourcePool(3000).key!;
+    const call = vi.fn(async () => ({ data: encodeFunctionResult({ abi: MULTICALL3_READ_ABI, functionName: 'aggregate3', result: [{
+      success: true, returnData: encodeFunctionResult({ abi: parseAbi(['function poolKeys(bytes25) view returns(address,address,uint24,int24,address)']),
+        functionName: 'poolKeys', result: [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks] }),
+    }] }) }));
+    const client = { ...f.client, rpc: { call } } as unknown as AggregatorClient;
+    const policy = { ...f.policy, v4PositionManagers: { [a(10)]: a(20) } };
+    const subscribe: PoolSourceService['subscribe'] = (r, cb) => { callbacks.set(r.type, cb);return () => {}; };
+    const stages = createSourceCandidates({ subscribe }, () => profile, policy)(request, client, { current: () => true });
+    const first = stages.next();callbacks.get('light')!(event('light', [sourcePool(500)]));await first;
+    const full = event('full', [sourcePool(500), { ...sourcePool(3000), key: undefined }]);
+    callbacks.get('full')!(full);
+    // The caller has not asked for next() yet: its light quote is still in flight.
+    await vi.waitFor(() => expect(call).toHaveBeenCalledOnce());
+    expect(f.read).toHaveBeenCalledOnce();
+    const result = (await stages.next()).value as Candidates;
+    expect(result.pools.map((p) => p.key.fee).sort()).toEqual([3000, 500]);
+    expect(call).toHaveBeenCalledOnce();expect(f.read).toHaveBeenCalledTimes(2);
+    expect(f.read.mock.calls[1][2]).toEqual([sourcePool(3000).id]);
+    expect((await stages.next()).done).toBe(true);
+    const control = fixture();
+    const serial = await createSourceDiscovery(policy)(request, { ...control.client, rpc: { call } } as unknown as AggregatorClient,
+      { current: () => true }, profile, makeSourceRequest(request, 4663, { current: () => true }), full);
+    expect(result).toEqual(serial);
+  });
+  it('does not speculate full identity RPCs for first-only selection quotes', async () => {
+    const f = fixture(), call = vi.fn(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
+    const subscribe: PoolSourceService['subscribe'] = (r, cb) => { callbacks.set(r.type, cb);return () => {}; };
+    const stages = createSourceCandidates({ subscribe }, () => profile, { ...f.policy, v4PositionManagers: { [a(10)]: a(20) } })(
+      request, { ...f.client, rpc: { call } } as unknown as AggregatorClient, { current: () => true, prepareFull: false });
+    const first = stages.next();callbacks.get('light')!(event('light', [sourcePool(500)]));await first;
+    callbacks.get('full')!(event('full', [{ ...sourcePool(3000), key: undefined }]));
+    await stages.return(undefined);
+    expect(call).not.toHaveBeenCalled();expect(f.read).toHaveBeenCalledOnce();
+  });
+  it('observes cancellation of prepared identities without scheduling a late depth read', async () => {
+    const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
+    let finish!: () => void;
+    const call = vi.fn(async () => { await new Promise<void>((resolve) => { finish = resolve; });throw new Error('late RPC failure'); });
+    const subscribe: PoolSourceService['subscribe'] = (r, cb) => { callbacks.set(r.type, cb);return () => {}; };
+    const stages = createSourceCandidates({ subscribe }, () => profile, { ...f.policy, v4PositionManagers: { [a(10)]: a(20) } })(
+      request, { ...f.client, rpc: { call } } as unknown as AggregatorClient, { current: () => true });
+    const first = stages.next();callbacks.get('light')!(event('light', [sourcePool(500)]));await first;
+    callbacks.get('full')!(event('full', [{ ...sourcePool(3000), key: undefined }]));
+    await vi.waitFor(() => expect(call).toHaveBeenCalledOnce());
+    await stages.return(undefined);finish();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(f.read).toHaveBeenCalledOnce();expect(call).toHaveBeenCalledOnce();
+  });
+  it('overlaps independent V2/V3 and V4 identity batches without increasing RPCs', async () => {
+    const f = fixture(), finish: (() => void)[] = [];
+    const call = vi.fn(async () => {
+      await new Promise<void>((resolve) => { finish.push(resolve); });
+      return { data: encodeFunctionResult({ abi: MULTICALL3_READ_ABI, functionName: 'aggregate3',
+        result: Array.from({ length: 3 }, () => ({ success: false, returnData: '0x' as Hex })) }) };
+    });
+    const client = { ...f.client, rpc: { call } } as unknown as AggregatorClient;
+    const discover = createSourceDiscovery({ ...f.policy, v4PositionManagers: { [a(10)]: a(20) }, poolInitCodeHashes: { [a(20)]: `0x${'11'.repeat(32)}` } });
+    const r = { ...request, v2Sources: [{ factory: a(20) }] }, options = { current: () => true };
+    const full = event('full', [{ ...sourcePool(3000), key: undefined },
+      { ...sourcePool(500), protocol: 0, id: a(99), key: undefined, sources: ['dexscreener'] }]);
+    const sourceRequest = makeSourceRequest(r, 4663, options);
+    const prepared = discover.prepare(r, client, options, profile, sourceRequest, full);
+    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(2));
+    expect(f.read).not.toHaveBeenCalled();finish.forEach((done) => done());await prepared;
+    await discover(r, client, options, profile, sourceRequest, full, prepared);
+    expect(call).toHaveBeenCalledTimes(2);
+  });
   it('resolves deferred identities at full even when source metadata has not changed', async () => {
     const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
     const call = vi.fn(async () => ({ data: encodeFunctionResult({ abi: MULTICALL3_READ_ABI, functionName: 'aggregate3',
