@@ -32,7 +32,7 @@ src/ecosystems/evm/domains/swap-aggregator/
 - 通过现有报价源注册器和独立 `features/swap/modes/swap-aggregator/` 接入。Robinhood 普通交易使用 `swap-aggregator` 页面模式；选币、刷新和授权预读均归新引擎，不进入 RouteFi 直接报价、旧缓存展示或旧 Handler 测税分支。新报价失败不自动换旧引擎。Native Wrap 沿原专用模式，其他 EVM 链仍选择原模式。
 - 前端不再提供后台批量寻优开关或跨轮次续跑状态。金额变化先固定重报，再静默执行一轮正常路径报价；周期和失败保留规则见 [缓存路径与固定重报价](README.md#缓存路径与固定重报价)。筛选位于新交易模式模块，注册时注入领域报价源；公共页面和其他引擎不承担筛选，领域层不反向依赖 features。单次路径报价继续有界批量调用合约，见 [筛选与完整路线计量](README.md#筛选与完整路线计量)。
 - 候选价格快照由已核验公开部署清单的 `poolSnapshots` 标记启用，不通过失败 RPC 探测能力。新模式注入金额路线筛选器，V2 fee 配置须与对应适配器一致；同一次候选批量调用携带预估所需价格/储备，无旧市价辅助合约依赖。未标记的地址继续原读取方式；能力、剪枝和金额缓存边界见架构文档。
-- 新模式维护后端目录请求和必要候选/报价调用，不额外查链 ID、区块或收费配置。链上请求使用 latest，不绑定同块；目录的跨页水位一致性只用于完整读取目录。失效请求停止派发，失败不当作无池。批量边界见 [候选池合约](README.md#候选池合约)，成功数量先发布，缓存异步落盘。
+- 新模式维护 Worker 来源请求和必要候选/报价调用，不额外查链 ID、区块或收费配置。链上请求使用 latest，不绑定同块。失效请求停止派发，失败不当作无池。批量边界见 [候选池合约](README.md#候选池合约)，成功数量先发布，缓存异步落盘。
 - 概览隐藏独立 ETH/WETH 转换，中间节点显示 WETH；高级详情显示逐跳池地址/PoolId、协议 fee、Hook 和 tickSpacing，不展示平台手续费金额；实际收费、报价及执行数据不改写。
 - 路线结构持久缓存后按当前金额重报价，当前会话继续复用公共展示汇率缓存；不读取旧引擎的种子汇率。公共 `QuoteResult` 金额使用最小单位字符串；EO 以最大支付为展示基础，额外输入成本用于自动保护，沿用既有滑点和金额限制行。显示策略与公共 UI 边界统一遵循 [模式契约](../evm-trade-mode-contract.md#公共展示与状态)。
 - 配置独立不等于共用代码自动无影响：动态税类型、证据、保护和缓存的升级保留旧兼容分支，回归 BSC Unified 与未迁移 RouteFi；不改旧链的 target/spender、ABI 或默认协议参数。
@@ -44,12 +44,12 @@ src/ecosystems/evm/domains/swap-aggregator/
 
 三辅助入口共用分类结果/来源配置：MarketLens 读取详情，TokenPriceLens 统一价格；金额变化不重复分类，不新增金额前置请求。其他链保持各自 selection 与初始化流程。
 
-## 后端目录与统一候选发现
+## 池来源与统一候选发现
 
 当前产品由[池来源 Worker](pool-sources.md) 管理外部来源及 `light/full` 池列表；本地 V2/V3 并行启动。模式内部完成身份核验、结构预筛、增量候选和批量报价。调用方不判断热门身份、不管理来源、分页或 Worker；公共 UI 不变，其他 EVM 链不自动切换。
 
-- 配置入口：`features/swap/modes/swap-aggregator/config/<链名>.ts`。SourceProfile 保存各源网络标识、常用/热门币、包装币、Manager、目录地址和时间预算。Robinhood 目录为 schema 5 的 `/v2/chains/4663/v4/pools`，每次显式传 `tokens` 和 `counterpartTokens`；不使用假地址或无过滤回退。
-- 热门交易端点可查询其与常用币的目录池；热门名单仅扩展本地 V2/V3 的受限图，不扩展 V4 目录或模板。募集币和固定内盘的查询及四跳结构见池来源事实源，正常报价不重复识别内盘。
+- 配置入口：`features/swap/modes/swap-aggregator/config/<链名>.ts`。SourceProfile 保存各源网络标识、常用/热门币、包装币、Manager、来源地址和时间预算。Robinhood 使用官方 Transit 池信息裁剪接口；四条其他链的 Graph 配置/解析位于独立 `pool-sources/subgraph/`，由对应 Profile 显式启用；请求与覆盖语义见[池来源](pool-sources.md#来源与查询范围)。
+- Graph/Transit 只查询当前普通部分端点及限定连接；热门名单仍用于本地 V2/V3 受限图，不逐热门币追加 HTTP。募集币和固定内盘的查询及四跳结构见池来源事实源，正常报价不重复识别内盘。
 - `source-discovery.ts` 统一使用部署的 `readV2Snapshots/readV3Snapshots/readV4Snapshots`；元数据和链上状态使用不同 TTL，light/full 共用串行候选会话。路径候选版本和实际币序列未变且报价有效时不重复寻路。
 - GoPlus 仅提供 V2/V3 线索；Worker 与风险检测通过独立 token-security 服务共享原始响应和在途请求，各自解析，不使用风险结论。V2/V3 优先根据币对、配置 Factory/CREATE2 hash 本地核对地址，信息不足时批量查链；V4 本地重算 PoolId 并核对配置 Manager，所有池仍需读取当前链上状态。
 - 允许的基础模板、真实池、固定腿和 Hook 数据均归模式配置；第三方返回的 calldata、spender、适配器或 hook_data 不进入执行参数。
@@ -91,7 +91,7 @@ src/ecosystems/evm/domains/swap-aggregator/
 - 附带可复查的示例 PoolKey、代币和买卖 EI/EO 样例，便于抽样验证与定位错误；无需维护 Hook 核验名单或补全所有 Hook 后才部署。
 - 模板覆盖不足会漏掉池；数量再多也不代表覆盖全部 V4。按实际平台维护模板即可，无需注册全量池。某次报价失败不等于永久删除模板。
 - 通用模板为无 Hook `(100,1)/(500,10)/(3000,60)/(10000,200)`，只用于至少一侧属于当前 Profile 常用币的币对，是项目默认值而非官方完整枚举。`v4-scoped-templates.json` 仅保存热门币的非零 Hook 模板，绑定 Manager 和准确币对；运行时也核对热门身份，不扩展到无关配对。
-- 其他特殊费率、tickSpacing 和 Hook 从后端完整 PoolKey 获取，不再维护静态特殊池表。热门端点由 Worker 定向查询常用币目录池，其他来源依照其查询范围补充；模板仍不是全量覆盖承诺。`v4-templates.json` 仅为历史诊断种子，不进入产品探测表；[覆盖诊断工具](validation.md#工具入口)报告差异，不自动生成特殊模板配置。
+- 其他特殊费率、tickSpacing 和 Hook 从来源完整 PoolKey 获取，不再维护静态特殊池表。新模式链配置可提供 `v4PositionManagers`（PoolManager → 官方 PositionManager），用于 full 批量补齐已有 PoolId 的缺失参数，规则见[池来源](pool-sources.md)。`v4-templates.json` 仅为历史诊断种子，不进入产品探测表；[覆盖诊断工具](validation.md#工具入口)报告差异，不自动生成特殊模板配置，模板与来源均不是全量覆盖承诺。
 - 主交易筛选已移至新交易模式模块；主路线无收费币时免收，不提供费用支路参数。`depthFiltered/liquidityFiltered/prunedByK/evaluationComplete` 诊断必须随新分工保留，不声称全量最优。
 - 目录可返回高费率池，例如 ATC 的 USDG 池 `fee=400000、tickSpacing=4000、hooks=0`；fee 为 40%，不按“高费率无效”删除，但不再将其维护为静态模板。
 - STANDARD（`0x88ad8ddf1e3898412146a534538d418c6f8a9062`）在开启的 venue gate 下只允许专用 TaxHook 授权的 PoolManager 转账。`required-pools.ts` 将买入末池/卖出首池绑定为 ETH/STANDARD，`fee=10000、tickSpacing=200、hooks=0xf1ee073811b14359d850825e48d200483200edcd`，`hookData=0x`；原始输入/输出币及其余路线继续正常寻路。约束纳入路线缓存身份，避免复用旧无 Hook 计划。该配置依据其已验证源码和 Initialize 事件维护，不是所有币的默认固定池政策；协议规则变化后重新验证配置。

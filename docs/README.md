@@ -16,6 +16,7 @@
 | 市场辅助与发行详情 | [公共数据契约](trading/evm-trade-mode-contract.md#发行详情与税率接口)：多链 Provider、详情缓存与独立税率策略；[辅助合约跨链契约](trading/swap-aggregator/market-lens.md)：Reader 调度、独立识别、普通币/内盘统一市价，Robinhood 已部署和本地接入 |
 | 开发维护 | [development/README.md](development/README.md)：性能、兼容、接链、RPC 与交付 |
 | 静态数据 | [backend/README.md](backend/README.md)：列表、榜单、公告及发布契约 |
+| 后端服务 | [根目录 backend/README.md](../backend/README.md)：Nginx、服务器信息、Graph 反代、Transit 池信息提取及上传工具；已部署，前端 Worker 接入见池来源文档 |
 | 安全 | [security/contract-boundaries.md](security/contract-boundaries.md)：长期风险边界 |
 
 ## 归类原则

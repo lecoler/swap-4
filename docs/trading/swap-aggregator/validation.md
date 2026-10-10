@@ -10,9 +10,9 @@
 
 - 当前 [v8 清单](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v8.json) 仅替换 CandidatePools，在价格/储备快照基础上增加 Gas 续查；其余六合约创建字节码、线上 runtime 与回执核验后复用。路径合约继续使用 v6 完整路线 EI/EO 批量入口，负责费用、分段、数量及批内比较。新候选实际地址已通过浏览器首报、完整来源补报、固定刷新和改金额流程验证。
 - USDG/TSM 的 V3 0.05% 池曾因深度小于 1% 池，在报价前被最大池规则排除；按金额预筛选修复小额漏选。不能以低费率或直连规则硬指定赢家。V4 Hook 的 EO 对照同时证明近似模型会误排原路线，因此预算内独立保留原路线，与模型候选一起真实报价。
-- 当前产品池来源使用 [Worker 两阶段流程](pool-sources.md)，目录 schema 5 显式过滤币对。单元回归覆盖失败隔离、共享取消、429、降级、币序列、候选增量与过期、报价去重；构建后的 Chromium Worker/主线程降级已完成真实公开来源及 EI/EO 只读抽样。无真实旧设备、生产 Origin 或所有地区验收声明。
+- 当前产品池来源使用 [Worker 两阶段流程](pool-sources.md)。切换来源时同时核对请求、覆盖语义和浏览器 CORS；单元回归覆盖失败隔离、共享取消、429、降级、币序列、候选增量与过期、报价去重。历史 Chromium Worker/主线程降级的真实公开来源及 EI/EO 抽样不证明新域名可用；无真实旧设备、生产 Origin 或所有地区验收声明。
 - 产品仅保留常用币单侧的通用模板，以及热门币已配置币对的自定义 Hook；其他特殊池依赖目录。旧宽种子的全池覆盖对照不能作为当前覆盖承诺。性能复测须同时记录候选耗时、请求数与同区块旧路线重报价，不能仅凭候选减少判断收益。
-- 常用/热门币无过滤目录曾引入大量无关配对。当前用 schema 5 定向集合，热门端点仅查常用币；内盘固定端点不参与普通配对。大响应先在模式中按结构及第三方深度预筛，不将全量记录交链上读取。来源筛选可能漏掉预算外更优池，完整阶段不代表全局最优。
+- 常用/热门币无过滤目录曾引入大量无关配对。自建候选接口使用交易端点，内盘固定端点不参与普通配对。响应先在模式中按结构及第三方深度预筛，不将全量记录交链上读取。后台审核、来源筛选可能漏掉可用或更优池，完整阶段不代表全局最优。
 - 正常请求计数按 [前端请求次数](README.md#前端请求次数) 验收；动态税不再无条件先重报，滑点单独更新不发 RPC。税币首次 EO 未知转账扣减需要「模拟失败→修正固定重报→EO 复测」三次调用，修正报价被正常刷新接管后恢复单次模拟；保留此执行验证，不用固定四次掩盖额外请求。
 - 历史全量 44 热门中间币的候选分批可完成，但 AI 四跳链上枚举仍出现 5000 万 Gas OOG。当前从链上移除主流程枚举并约束报价批次；单条复杂 Hook 报价依然可能用尽预算，必须按未完成状态处理，不能把某组样本通过等同所有配置永不超限。
 - 正确性依据：前端与独立穷举图做 1～5 跳/包装转换对照，覆盖跨批拼接、固定首末腿、内盘衔接、失败及取消；V2/V3 CREATE2 与本链 Factory getter 核对；五热门币范围内 META/AI/`0x5125…b590` 的 ETH/USDG 同快照候选身份、深度、状态与原合约一致。合约回归覆盖重复输入顺序、空数组、缺失/零深度、恶意 getter 耗尽预算及畸形返回。
@@ -36,7 +36,8 @@
 
 | 用途 | 入口 |
 | --- | --- |
-| 池来源 Worker / 降级 / 真实报价 | [audit-pool-sources.mjs](../../../scripts/dev/audit-pool-sources.mjs)：`--worker --token <地址> --report <名称.json>` 构建真实服务与 Worker 并在临时 Chromium 测试；`--fallback` 禁用 Worker 和新版 AbortSignal，`--quote` 增加候选/路径 EI 与固定路线 EO，`--market` 接入识别和固定腿。`--flow` 使用实际模式工厂，分列选币识别、首报、固定刷新、改金额的首次可用耗时及 RPC 数；加 `--warmup` 验证选币预询价、本地估算和实际金额衔接，或加 `--takeover` 验证候选读取途中输入金额不重复种子报价。不含公共余额/市价/税率流程。只读官方公共 RPC，不加载项目节点文件、钱包或签名器，临时服务自动关闭；latest 样本不作同状态质量对比。其他 `--browser* / --goplus / --faults` 仅来源专项测试 |
+| Graph/Transit 来源 | `node scripts/dev/audit-pool-sources.mjs --worker --proxy-chain 1 --report <名称.json>`；链 ID 可选 1/56/8453/42161，真实浏览器 Worker 批量请求三种子图及 Transit，报告协议池/深度、耗时、HTTP 次数、缓存命中与失败隔离。`--source-timeout` 仅用于诊断上游延迟，不修改产品 5 秒窗口；不代表旧链引擎迁移。Robinhood `--worker --quote --fast-routes --token <地址>` 验证精确池图直接 EI/EO 报价，追加 `--market` 核对固定内盘腿；早期缺少池身份单独标记，必须有真实 EI/EO 成功结果 |
+| 池来源 Worker / 降级 / 真实报价 | [audit-pool-sources.mjs](../../../scripts/dev/audit-pool-sources.mjs)：`--worker --token <地址> --report <名称.json>` 构建真实服务与 Worker 并在临时 Chromium 测试；`--fallback` 禁用 Worker 和新版 AbortSignal，`--quote` 增加候选/路径 EI 与固定路线 EO，`--market` 接入识别和固定腿。`--flow` 使用实际模式工厂，分列选币识别、首报、相同金额即时复用、到期固定刷新、改金额的首次可用耗时及 RPC 数；复用须保留原始报价时间，到期刷新按链配置等待后验证；加 `--warmup` 验证选币预询价、本地估算和实际金额衔接，或加 `--takeover` 验证候选读取途中输入金额不重复种子报价。不含公共余额/市价/税率流程。只读官方公共 RPC，不加载项目节点文件、钱包或签名器，临时服务自动关闭；latest 样本不作同状态质量对比。其他 `--browser* / --goplus / --faults` 仅来源专项测试 |
 | GoPlus V2/V3 身份核对 | [audit-goplus-pools.mjs](../../../scripts/dev/audit-goplus-pools.mjs)：`--api-report <上项GoPlus报告> --out <.tmp/报告.json>`，复用已取得的公开响应，只提取 V2/V3 后批量读取币对、Factory、费率、储备/L，并用 Factory getter 回查。使用已有 Robinhood 官方公共 RPC 工具，不读取风险缓存、RPC 节点配置或发送交易。HTTP 工具的 `--browser-goplus --token <地址>` 可单独验证相应样本的浏览器协议过滤 |
 | 发行平台状态、市价与交易核验 | 见下方[发行平台验证](#发行平台验证)：辅助合约、正式曲线适配器、混合路线及前端真实链；报告放 `.tmp/launchpad-validation/`。只读 RPC/eth_call/estimateGas，不签名或广播 |
 | 新合约编译与大小检查 | [compile.mjs](../../../ca/swap/robinhood/scripts/compile.mjs)；`node ca/swap/robinhood/scripts/compile.mjs` |
@@ -60,7 +61,9 @@
 | 已验证种子模板与 Hook | [robinhood-v4-templates.json](../../../scripts/fixtures/robinhood-v4-templates.json) |
 | 本地回归 | [validate-robinhood-v4.test.mjs](../../../scripts/validate-robinhood-v4.test.mjs) |
 
-`audit-pool-sources.mjs --worker --flow --diagnose` 额外记录来源阶段、逐次报价路线和独立市价缓存/直接读链对照；只调用模式市价接口，不运行公共页面或账户税模拟。`--quote --market --diagnose --compare-pools` 对已保留候选逐个固定末池报价，不能代表筛选前全市场覆盖。加 `--block <十六进制区块号>` 可锁定该次所有链上读取，报告仍使用实时 HTTP 来源；默认 `latest`。诊断报告保存完整路线参数，控制台仅输出概要。
+`audit-pool-sources.mjs --worker --flow --diagnose` 额外记录来源阶段、逐次报价路线和独立市价缓存/直接读链对照；只调用模式市价接口，不运行公共页面或账户税模拟。可用 `--input-token <地址> --input-decimals <精度>` 更换输入币，默认 1 USDG；`--quote --market --diagnose --compare-pools` 对已保留候选逐个固定末池报价，不能代表筛选前全市场覆盖。加 `--block <十六进制区块号>` 可锁定该次所有链上读取，报告仍使用实时 HTTP 来源；默认 `latest`。诊断报告保存完整路线参数，控制台仅输出概要。
+
+HTTP 记录 DNS、连接/TLS、等待响应及下载耗时；TLS 已包含在连接耗时内。`--browser-channel chrome|chromium` 使用独立临时浏览器，默认仍为 headless shell，比较时须注明浏览器环境。`--pool-api-delay <毫秒>` 仅在审计浏览器延迟池接口请求（0～10000），用于验证单源慢/超时不阻塞首报，链上报价仍为真实 RPC；故障参数写入报告，不修改业务配置。
 
 `--worker --local-candidates --token <地址> --report <文件名.json>` 使用实际本地 V2/V3 候选入口，不请求第三方；分别测冷启动、短期状态命中、清空内存后磁盘身份复用的候选与 EI/EO。真实浏览器验证数据库 v4→v5 保留旧记录、不落盘动态状态；加 `--market` 读取识别并固定内盘腿。报告分开记录候选和报价 RPC、耗时及是否完整比较；内存命中断言要求测试在状态 TTL 内完成，慢节点导致到期重读需与重复请求区分。`--flow --warmup` 验证种子报价及本地显示估算；`--flow --takeover --fallback` 验证无 Worker/新版 AbortSignal 能力时金额接管不重复提交种子报价。
 
