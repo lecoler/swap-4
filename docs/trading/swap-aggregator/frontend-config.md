@@ -28,7 +28,7 @@ src/ecosystems/evm/domains/swap-aggregator/
 - chainId、RPC、包装币及现有基础币信息复用项目唯一配置，不复制第二份基础币表。费用配置仅由报价/执行合约读取新主入口，前端不发起收费配置请求；适配器对应的协议依赖以实际构造参数核对。
 - Robinhood 热门代币统一维护在 `config/profiles/robinhood/tokens.ts` 的 `ROBINHOOD_HOT_TOKENS`，当前为用户指定的 44 个，头像使用本地资源。本地 V2/V3 与 Worker 共用该配置、用途不同，具体配对范围见[池来源](pool-sources.md)。显式基础中间币 ETH/USDG，包装币自动加入，最大四跳。
 - 前端候选编排根据 `wrappedNative` 自动加入 ETH/WETH 两个节点；中间币配置中的 ETH 不会排除 WETH。仅当路线相邻协议使用的实际币种不同，或输入/输出需要转换时，执行计划才加入包装/解包；V4 原生 ETH PoolKey 不替换成 WETH。
-- 当前升级清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v8.json`，包含公开地址、构造参数、代码/ABI 版本及交易哈希；仅替换 CandidatePools，其余六合约沿用 v7 清单中的地址。`snapshotPages` 标记启用候选 Gas 续查。前端 `deployments/` 为生成产物，不维护两份可独立修改的地址表。产物不包含凭据。
+- 当前升级清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v9.json`，包含公开地址、构造参数、代码/ABI 版本及交易哈希；仅替换 CandidatePools，其余六合约沿用 v8 清单中的地址。`snapshotPages` 标记启用候选 Gas 续查，`identitySnapshots` 启用缺失身份与深度合并读取；前端判断身份是否缺失，已知身份直接读深度。前端 `deployments/` 为生成产物，不维护两份可独立修改的地址表。产物不包含凭据。
 - 通过现有报价源注册器和独立 `features/swap/modes/swap-aggregator/` 接入。Robinhood 普通交易使用 `swap-aggregator` 页面模式；选币、刷新和授权预读均归新引擎，不进入 RouteFi 直接报价、旧缓存展示或旧 Handler 测税分支。新报价失败不自动换旧引擎。Native Wrap 沿原专用模式，其他 EVM 链仍选择原模式。
 - 前端不再提供后台批量寻优开关或跨轮次续跑状态。金额变化先固定重报，再静默执行一轮正常路径报价；周期和失败保留规则见 [缓存路径与固定重报价](README.md#缓存路径与固定重报价)。筛选位于新交易模式模块，注册时注入领域报价源；公共页面和其他引擎不承担筛选，领域层不反向依赖 features。单次路径报价继续有界批量调用合约，见 [筛选与完整路线计量](README.md#筛选与完整路线计量)。
 - 候选价格快照由已核验公开部署清单的 `poolSnapshots` 标记启用，不通过失败 RPC 探测能力。新模式注入金额路线筛选器，V2 fee 配置须与对应适配器一致；同一次候选批量调用携带预估所需价格/储备，无旧市价辅助合约依赖。未标记的地址继续原读取方式；能力、剪枝和金额缓存边界见架构文档。

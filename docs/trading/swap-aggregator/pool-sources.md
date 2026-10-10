@@ -17,6 +17,7 @@
 | `pool-sources/subgraph/`、`transit.ts` | 独立子图来源及官方 Transit 池元数据；仅输出统一 SourcePool |
 | `pool-sources/scope.ts`、`selection.ts` | 常用/热门/募集币查询范围、允许的币序列、来源深度预筛 |
 | `pool-identity.ts` | 完整 V2/V3 身份先按配置 Factory/CREATE2 本地核对；不足时批量查链，不读取风险缓存 |
+| `identity-snapshots.ts` | 合并缺失身份与已知池快照任务；消费后不重复读取刚返回的状态 |
 | `v4-pool-identity.ts` | full 按现有 PoolId 批量补齐缺失 PoolKey，验证完整哈希；light 只复用已校验身份 |
 | `source-discovery.ts`、`source-candidates.ts` | 本地与 HTTP 来源共用串行候选会话；增量读取池状态，合并有效候选 |
 | 领域层 `local-pair-scope.ts` | 按本链常用/热门币限定 V2/V3 探测边，不产生全热门两两配对 |
@@ -52,7 +53,7 @@ poolSources.subscribe({
 - 事件含 `type/chainId/requestKey/collectionId/status/dispatchReason/pools/unresolved/candidateVersion/settled/coverage/sources`；服务配置/启动失败另带 `error`。
 - 完整 V4 身份按 Manager+PoolId 合并，重算 PoolId；V2/V3 按池地址合并后链上验证。币对/协议冲突不按响应先后覆盖。来源不会提供执行器、授权对象、适配器或本项目的 hookData。
 - V4 来源仅给 PoolId 时，full 在已有路线/同币对预算内，通过链配置的官方 PositionManager `poolKeys(bytes25)` 批量补齐；必须重算完整 PoolId 并匹配币对。未登记、读取失败或冲突不接受，其他有效池继续报价。light 不等待这项读取；已验证身份复用缓存，深度仍按原规则刷新。[官方接口](https://github.com/Uniswap/v4-periphery/blob/main/src/PositionManager.sol)；[Robinhood 部署地址](https://github.com/Uniswap/contracts/blob/main/deployments/4663.md)。
-- full 事件到达即准备静态池身份，与进行中的本地候选读取或快速报价重叠；独立的 V2/V3 身份核验与 V4 Key 补齐并行，同一完整事件只准备一次。池深度仍在消费 full 时沿共享会话读取，来源窗口、池范围和报价规则不变。仅取首报的选币预询价不提前发起 full 身份 RPC；取消后的准备结果不再进入深度读取或报价。
+- full 到达即由前端区分缺失身份和已知身份。支持 `identitySnapshots` 的候选部署将 V2/V3 getter、V4 Key 补齐及同图新增池快照合入 `readPoolPage`；已缓存完整 Key 不重复读取。返回后仍按原规则核验、选图和枚举；缺失身份揭示了新连接或状态已过期时正常补读，不为凑一次 RPC 删池。新旧阶段共享短期快照、原时效及迟到隔离；旧部署保留分开读取兼容。仅取首报的预询价不启动 full 准备。
 - 快速身份图与带深度的完整候选分别比较；不能仅因 PoolId 列表相同，跳过 full 的按金额选路。两次完整候选与快照均相同且报价仍新鲜时，才省去重复报价。
 
 ## 来源与查询范围
@@ -114,7 +115,7 @@ Worker 来源预算：端点配对币最多 8 个、每币对来源池最多 8 �
 - 元数据任务缓存 30 秒；Robinhood 每轮来源采集最多 5 秒，所有来源共享截止，到期停止未完成请求并返回已收集结果，标记部分覆盖。截止结果沿原始任务时间复用缓存，避免下一次报价重新请求所有来源；主动取消的未完成任务不复用。5 秒不含 Worker 启动及后续候选、链上报价耗时。独立来源并行 HTTP，同源分页顺序执行。共享 HTTP 层每请求最多 10 秒，Worker 的 5 秒整轮截止会提前取消自身等待，不修改风险检测等其他消费者的请求期限；网络失败、请求自身超时、408/429/5xx 按来源累计冷却（普通第三方按主机，Graph 按链/协议别名，Transit 独立） 15/30/60/120/300 秒，429 同时遵守 Retry-After，同一反代域名的 429 冷却共享。到期后由下一次业务请求放行一个恢复请求，不后台轮询；成功恢复，取消不记失败，单币 404 不熔断整站。冷却期间仍可返回有效缓存。
 - `domains/token-security/goplus-source.ts` 独立管理按链/币区分的已校验原始响应和在途共享。风险检测允许缓存 5 分钟，池来源要求 30 秒，命中不刷新获取时间。Worker 经私有 `goplus-read/result/cancel` 消息使用主线程数据服务；降级引擎直接使用同一服务。取消一个消费者不终止其他消费者，不在公共 UI 中编排数据源。
 - HTTP 在途请求按规范化请求共享，取消一个消费者不会中断其他消费者；原始获取时间不因缓存命中而刷新。最后等待者取消后停止未完成采集。
-- 本地/light/full 候选按链、部署和来源配置串行读取，共享跨交易币对的短期状态。池状态从读取发起时间计龄，使用本链 getQuoteCacheSoftTtlMs；只读取新入选或过期池，不把 30 秒来源 TTL 用于链上状态。
+- 本地/light/full 候选按链、部署和来源配置串行消费，共享跨交易币对的短期状态；full 的合并准备可与快速报价重叠。池状态从读取发起时间计龄，使用本链 getQuoteCacheSoftTtlMs；只读取新入选或过期池，不把 30 秒来源 TTL 用于链上状态。
 - 静态探测结构只在内存复用：V2/V3 推导地址按协议、Factory、initCodeHash、币对和 fee 区分，最多 8192 项；本地允许连接图及来源合并后的邻接表分别最多 48 项，范围变化重建。图为只读，不携带深度或实际连通结论；推导地址不代表池存在，所有配置费率仍按原周期探测，不增加“无池”缓存。
 - `w.swapCache.v2` schema 5 新增 `swap-aggregator-pool-identities-v1`，保留旧 store。按配置指纹＋无方向币对索引读取，内存优先、在途合并、异步批量写入；磁盘读取超过 25ms 则本轮继续发现，损坏/阻塞/不支持时降级。每链磁盘最多 4096 条，保留 30 天并按使用时间清理；内存最多 512 个币对、4096 条。
 - 仅保存已确认存在的池身份：链、协议、Factory/Manager、池地址或完整 V4 PoolKey。V2/V3 回读按配置重算 CREATE2，V4 按完整 Key 重算身份；重新绑定当前 reader/sourceIndex。储备、L、sqrtPrice、实时费率、市价、深度、报价和“最大池”不落盘；不持久化负查询，也不把身份缓存当完整目录。新增 fee/池继续按正常发现进入集合，缓存不能压制模板补探。

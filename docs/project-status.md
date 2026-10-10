@@ -37,7 +37,7 @@
 | Robinhood | 当前分支普通 Swap 注册已切到新聚合来源，生产前端尚未发布。旧 RouteFi 配置保留历史授权/待确认交易及其他功能的兼容消费者，不作为新 Swap 失败回退 |
 | 新聚合 Swap | [架构与接口](trading/swap-aggregator/README.md)：核心七合约、[发行平台](trading/swap-aggregator/launchpads.md)九合约及[独立测税](trading/swap-aggregator/tax-simulator.md)已部署，清单位于 `ca/swap/robinhood/deployments/`。选币即识别、曲线 EI/EO、普通桥接/双曲线、详情、统一市价、真实动态税、路径基础税及按需转账测税已接入本地前端。其他链迁移延后；生产前端未发布，验证边界见 [验证约定](trading/swap-aggregator/validation.md) |
 
-Robinhood 当前公开核心清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v8.json`。新模式的本地候选、`/pools/quote` 精确池快速报价、池身份缓存、Worker 多源补池与旧设备降级统一见[池来源](trading/swap-aggregator/pool-sources.md)。候选动态续查已部署、核验并启用；路径 RPC 使用原 PathQuoter 按 Gas 续报。生产前端未发布；验证入口见[验证约定](trading/swap-aggregator/validation.md)。
+Robinhood 当前公开核心清单为 `ca/swap/robinhood/deployments/robinhood-mainnet-v9.json`。新模式的本地候选、`/pools/quote` 精确池快速报价、池身份缓存、Worker 多源补池与旧设备降级统一见[池来源](trading/swap-aggregator/pool-sources.md)。候选补身份与读深度已合并部署、核验并启用，按 Gas 续查；路径 RPC 使用原 PathQuoter 按 Gas 续报。生产前端未发布；验证入口见[验证约定](trading/swap-aggregator/validation.md)。
 
 新增工作以用户当前需求为准；旧计划、验收和错误记录不构成当前待办。
 删除旧文档不等于删除实现或兼容代码，后续改动仍以实际调用和测试确认。

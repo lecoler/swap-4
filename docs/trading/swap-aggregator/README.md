@@ -1,6 +1,6 @@
 # 新聚合 Swap：架构与接口
 
-状态：Robinhood [v8](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v8.json) 的 CandidatePools 已部署并核对回执、runtime、快照及 Gas 续查接口；其余六合约复用 v7 清单中的地址。前端地址/ABI 已同步，负责完整路线枚举与金额预筛选，保留四跳上限。本地 V2/V3 与 Worker 的候选范围、共享缓存见[池来源](pool-sources.md)。验证边界见 [验证约定](validation.md)，生产前端未发布。
+状态：Robinhood [v9](../../../ca/swap/robinhood/deployments/robinhood-mainnet-v9.json) 的 CandidatePools 已部署并核对回执、runtime、补身份、快照及 Gas 续查接口；其余六合约复用 v8 清单中的地址。前端地址/ABI 已同步，负责完整路线枚举与金额预筛选，保留四跳上限。本地 V2/V3 与 Worker 的候选范围、共享缓存见[池来源](pool-sources.md)。验证边界见 [验证约定](validation.md)，生产前端未发布。
 
 候选价格快照与按金额预筛选已启用：`poolSnapshots` 从已核验部署清单生成；新部署及筛选版本隔离旧路径缓存。主入口、适配器和两个报价合约接口保持不变。
 
@@ -23,7 +23,7 @@
 | 组件 | 职责 |
 | --- | --- |
 | 新交易模式 | Worker 多源池列表、四跳结构预筛、身份核验与增量深度；枚举完整路线后批量报价；固定重报优先发布，full 有改善才换路 |
-| 候选池合约 | 按传入池地址/PoolId 批量读深度；旧发现接口仅保留兼容及验证。不注册池或内置来源 |
+| 候选池合约 | 按前端标记补齐池身份，并同批读取当前深度/快照；不注册池或内置来源 |
 | 路径合约 | 接收多条完整路线，读取主入口收费配置，确定收费节点并调用固定预估，返回本批最佳路线和数量；旧搜索方法仅兼容 |
 | 数量预估合约 | 固定池、方向、分段和交付方式，核对收费节点并计算数量、预算及费用；失败不换路 |
 | 交易适配器 | 报价/执行指定的一跳或多跳段，正确支付、交付和回收余款；不搜索、不收费、不测税或重复检测内盘 |
@@ -58,6 +58,8 @@
 
 `readSnapshotPage(SnapshotJob[] jobs,uint256 job,uint256 index)` 接收整份有序任务：每组 `protocol(0/1/2),source,bytes32[] ids`，V2/V3 地址补零至 32 字节，V4 使用 PoolId 与 Manager。返回扁平 `values`、下一位置 `nextJob/nextIndex` 和 `done`。按剩余 Gas 分配读取子批并预留编码/返回成本；V4 保留数组 `extsload`。未完成子批不推进游标，已完成结果照常返回。前端保留原任务、累计结果并顺序续查；无进展则明确失败，切换请求立即停止续发，不伪造空池或死循环。RPC 默认 3000 万 Gas，无固定每批池数；任意大 calldata 本身仍有编码/内存成本，不能保证所有输入永不 OOG。
 
+`readPoolPage(SnapshotJob[] jobs,IdentityQuery[] queries,uint256 identityIndex,uint256 job,uint256 index)` 将补身份与快照合为一次候选调用。`queries` 仅包含前端判定身份缺失的池，字段为 `protocol,source,reader,id`；V2/V3 用池地址补零后的 id，读取 token0/token1/factory/fee；V4 用 Manager、配置的 PositionManager 和完整 PoolId，读取 `poolKeys(bytes25)` 后核对完整哈希。同 Manager 的 V4 快照仍批量 `extsload`，已知身份只走 `jobs`，不重复读 Key。返回本页已处理区间 `queries[identityIndex:nextIdentity]` 对应的身份结果 `valid,source,key,snapshot`、`nextIdentity` 及原快照页；两类游标顺序续查，单池身份失败不影响其他条目。V2/V3 来源与 CREATE2 仍由前端按本链配置核验；身份有效不代表存在正流动性。完整结果只进入原短期状态缓存，过期重新读取。
+
 V2/V3 用 Factory 对应的已核验 initCodeHash 在前端 CREATE2 计算地址，未知来源不能套用默认 hash；V4 根据完整 PoolKey 本地计算 PoolId，链上查询同时带 Manager。PoolKey 仍保留在前端供报价和执行使用。当前 V4 读取接口只适用于标准存储布局，不直接用于自定义布局分叉。
 
 批量读取保留紧凑图合并能力：满足端点、固定腿和跳数下界的可能币对，使用当前已准备的池身份统一读取；普通图最多 6 币，Worker 已限定边的稀疏图直接合并。`snapshotPages` 使用上述动态续查；旧部署通过 Multicall3 组包，受 `COMPACT_DEPTH_POLICY` 的 V2/V3 合计 128 地址、V4 合计 1024 PoolId、8 个子调用及外层 3000 万 Gas 限制。
@@ -66,7 +68,7 @@ V2/V3 用 Factory 对应的已核验 initCodeHash 在前端 CREATE2 计算地址
 
 ### 方法与固定腿
 
-以下旧发现方法保留在已部署合约及验证工具中，当前前端统一用深度接口并自行处理同样的固定腿约束。
+以下旧发现方法仅保留在 v8 已部署合约和 `test/LegacyCandidatePools.sol` 对照夹具中，新候选不再包含这些前端未调用的入口；固定腿和覆盖规则仍由现有前端发现算法处理。历史工具显式使用 `legacyCandidate`，不能作为新身份读取接口的验收。
 
 | 兼容发现方法 | 约束 |
 | --- | --- |
@@ -303,7 +305,7 @@ PathQuoter 从主入口读取收费配置；主路线不经过收费币时免收
 | --- | --- |
 | 合约与 ABI | `ca/swap/robinhood/`；公共 tuple/资金接口见 `SwapTypes.sol`，前端 ABI 由产物生成 |
 | 编译与验证 | solc 0.8.34、viaIR、optimizer 200、Cancun；代码大小检查、本地 EVM、真实协议及前端联调入口见 [验证约定](validation.md) |
-| 部署 | `scripts/deploy.mjs --candidate-only` 升级 CandidatePools，以 v7 为复用基础，当前清单 `deployments/robinhood-mainnet-v8.json`。广播前生成预览，完成回执/runtime/快照及续查接口核验后生成前端映射；旧清单保留作复用代码的验证依据 |
+| 部署 | `scripts/deploy.mjs --candidate-only` 升级 CandidatePools，以 v8 为复用基础，当前清单 `deployments/robinhood-mainnet-v9.json`。广播前生成预览，完成回执/runtime/快照及续查接口核验后生成前端映射；旧清单保留作复用代码的验证依据 |
 | 前端 | `src/ecosystems/evm/domains/swap-aggregator/` 与 `features/swap/modes/swap-aggregator/`；来源、缓存、动态税、授权及提交通过现有模式契约接入 |
 
 普通交易七合约已部署并接入本地前端；内盘与市场辅助合约按内盘计划实施，独立测税合约及其他链迁移延后。未覆盖范围及实际验证结果见验证约定。
