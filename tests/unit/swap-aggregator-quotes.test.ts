@@ -31,7 +31,7 @@ const context: QuoteRequestContext = { chainId: 4663, account: address(8),
   payAmount: '1', receiveAmount: '', quoteSide: 'exactIn', slippageBps: 100, feeMode: 'FROM_INPUT' };
 const quote: RouteQuote = { amountIn: 10n ** 18n, amountOut: 2n * 10n ** 18n, feeToken: address(10), feeAmount: 8n * 10n ** 15n,
   plan: { feeNode: 0n, segments: [{ amountInMax: 10n ** 18n, fundingAmount: 10n ** 18n, amountOut: 2n * 10n ** 18n,
-    segment: { adapter: deployment.contracts.UniswapV4Adapter, params: { tokens: [address(0), address(9)], hopData: ['0x1234'], context: '0x', recipient: address(8) } } }] } };
+    segment: { adapter: deployment.contracts.UniswapV4Adapter!, params: { tokens: [address(0), address(9)], hopData: ['0x1234'], context: '0x', recipient: address(8) } } }] } };
 const emptyCandidates = { pools: [], depths: [], depthStates: [], first: { enabled: false }, last: { enabled: false } } as unknown as Candidates;
 const result: SearchResult = { quote, status: 0, failures: [], evaluationComplete: true, prunedByK: false, liquidityFiltered: true, depthFiltered: true };
 function fixture() {
@@ -47,6 +47,17 @@ function fixture() {
 beforeEach(() => { clearAggregatorRouteMemoryForTests(); clearTransferObservationsForTests(); clearRiskCache(); });
 
 describe('aggregator selection prequote', () => {
+  it('discards an invalid cached common-endpoint bridge before fixed-route RPC and searches again', async () => {
+    const { source, client } = fixture();
+    const usdg = ROBINHOOD_AGGREGATOR_PROFILE.intermediates[1];
+    const invalid: RouteQuote['plan'] = { ...quote.plan, segments: [{ ...quote.plan.segments[0], segment: { ...quote.plan.segments[0].segment,
+      params: { ...quote.plan.segments[0].segment.params, tokens: [address(0), address(77), usdg, address(9)], hopData: ['0x', '0x', '0x'] } } }] };
+    await saveAggregatorRoute({ id: `${aggregatorRouteKey(context, deployment)}:templates-v1:`, plan: invalid,
+      lastUsedAt: Date.now(), searchedAt: Date.now(), selectedAmount: (10n ** 18n).toString(), diagnostics: result }, () => true);
+    const found = await source.quote(context, { requestKey: 'invalid-cache' });
+    expect(found.outputAmount).toBe(quote.amountOut.toString());
+    expect(client.requote).not.toHaveBeenCalled();expect(client.search).toHaveBeenCalledOnce();
+  });
   it('skips disconnected local routes and continues to quote the Worker candidates', async () => {
     const f = fixture();
     const candidateStages = async function* () {
@@ -66,6 +77,7 @@ describe('aggregator selection prequote', () => {
     expect(onRate).toHaveBeenCalledOnce();
     const rate = onRate.mock.calls[0][0];
     expect(rate.source).toBe('seed');expect(rate.raw).toBeUndefined();expect(rate.preview).toBeUndefined();
+    expect(rate.priceQuote.raw.quote.plan).toEqual(quote.plan);
     expect(eo ? estimateAmountIn('6000000000000000000', rate) : estimateAmountOut('3000000000000000000', rate))
       .toBe(eo ? '3000000000000000000' : '6000000000000000000');
     await source.selection!.warmup(c, { signal: new AbortController().signal, onRate });
@@ -233,7 +245,7 @@ describe('aggregator ordinary background path refresh', () => {
       expect(vi.getTimerCount()).toBe(0);
     } finally { vi.useRealTimers(); }
   });
-  it('uses only the full source stage after publishing a cached-route quote at the new amount', async () => {
+  it('keeps incremental candidates after publishing a cached-route quote at a new amount', async () => {
     const { client } = fixture();
     const candidateStages = vi.fn(async function* (_request: unknown, _client: unknown, _options: { fullOnly?: boolean }) { yield emptyCandidates; });
     const source = new AggregatorQuoteSource({ candidateStages, deployment: () => deployment,
@@ -242,7 +254,7 @@ describe('aggregator ordinary background path refresh', () => {
     const progress = vi.fn();
     await source.quote({ ...context, payAmount: '2' }, { requestKey: 'changed', onProgress: progress });
     expect(candidateStages.mock.calls[0][2].fullOnly).toBe(false);
-    expect(candidateStages.mock.calls[1][2].fullOnly).toBe(true);
+    expect(candidateStages.mock.calls[1][2].fullOnly).toBe(false);
     expect(progress.mock.calls[0][0].outputAmount).toBe((4n * 10n ** 18n).toString());
     expect(client.requote).toHaveBeenCalledOnce();expect(client.search).toHaveBeenCalledTimes(2);
   });
@@ -546,7 +558,7 @@ describe('aggregator quote and simulation contracts', () => {
     expect(client.search.mock.invocationCallOrder[0]).toBeLessThan(expandCandidates.mock.invocationCallOrder[0]);
     expect(expandCandidates.mock.invocationCallOrder[0]).toBeLessThan(client.search.mock.invocationCallOrder[1]);
     expect(client.search.mock.calls[1]).toEqual([expect.objectContaining({ candidates: expanded }),
-      eo ? 2n * 10n ** 18n : 10n ** 18n, eo, expect.anything(), expect.any(Function)]);
+      eo ? 2n * 10n ** 18n : 10n ** 18n, eo, expect.anything(), expect.any(Function), expect.any(Function)]);
     await source.quote(request, { requestKey: 'cached' });
     expect(expandCandidates).toHaveBeenCalledTimes(1);
     expect(client.search).toHaveBeenCalledTimes(2);

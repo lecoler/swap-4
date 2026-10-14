@@ -144,7 +144,7 @@ describe('lazy typed EVM chain registry', () => {
         capabilities: {
           routeFi: true,
           handler: 'internal-anchor',
-          poolDetection: false,
+          poolDetection: true,
           internalPools: [],
           marketFallback: 'highest-volume',
         },
@@ -172,7 +172,8 @@ describe('lazy typed EVM chain registry', () => {
         capabilities: {
           routeFi: true,
           handler: 'internal-anchor',
-          poolDetection: false,
+          poolDetection: true,
+          selectionFailurePolicy: 'block',
           internalPools: [],
           marketFallback: 'highest-volume',
         },
@@ -201,7 +202,7 @@ describe('lazy typed EVM chain registry', () => {
         capabilities: {
           routeFi: true,
           handler: 'internal-anchor',
-          poolDetection: false,
+          poolDetection: true,
           internalPools: [],
           marketFallback: 'highest-volume',
         },
@@ -230,7 +231,8 @@ describe('lazy typed EVM chain registry', () => {
         capabilities: {
           routeFi: true,
           handler: 'internal-anchor',
-          poolDetection: false,
+          poolDetection: true,
+          selectionFailurePolicy: 'block',
           internalPools: [],
           marketFallback: 'strict-pair',
           riskDetection: false,
@@ -262,7 +264,8 @@ describe('lazy typed EVM chain registry', () => {
         capabilities: {
           routeFi: true,
           handler: 'internal-anchor',
-          poolDetection: false,
+          poolDetection: true,
+          selectionFailurePolicy: 'block',
           internalPools: [],
           marketFallback: 'strict-pair',
           riskDetection: true,
@@ -278,6 +281,7 @@ describe('lazy typed EVM chain registry', () => {
         routeFi: expect.any(Function),
         selection: expect.any(Function),
         tokens: expect.any(Function),
+        tokenPrices: expect.any(Function),
       },
     });
     expect(robinhood).toMatchObject({

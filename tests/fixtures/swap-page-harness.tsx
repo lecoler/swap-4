@@ -1,3 +1,4 @@
+import './legacy-bsc-profile';
 import { act } from 'preact/test-utils';
 import {
   decodeFunctionData,
@@ -621,6 +622,9 @@ export function mockInternalFinalQuote(finalQuote: FinalQuote = defaultFinalQuot
 export function createFetchMock(_tokenList = [bnb, usdt], _finalQuote?: Record<string, unknown>) {
   return vi.fn(async (input: RequestInfo | URL) => {
     const url = String(input);
+    if (url.includes('api.geckoterminal.com/api/v2/networks/') && url.includes('/tokens/') && url.includes('/pools')) {
+      return new Response(JSON.stringify({ data: [] }), { status: 200 });
+    }
     if (url.includes('/token_security/')) {
       return new Response(
         JSON.stringify({

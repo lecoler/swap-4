@@ -1,31 +1,46 @@
 import { decodeAbiParameters, encodeAbiParameters, keccak256, parseAbiParameters } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
+import { getChain } from '../../config/chains';
 import type { AdvancedRouteDetails, AdvancedRouteLeg } from '../trading/advanced-route-details';
 import type { AggregatorDeployment, RouteQuote } from './types';
+import { INFINITY_HOP, computeInfinityPoolId } from './pool-address';
 
 const V4_KEY = parseAbiParameters('(address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks)');
 const V4_HOP = parseAbiParameters('((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,bytes hookData)');
 
 export function aggregatorRoutePresentation(quote: RouteQuote, deployment: AggregatorDeployment, routeHash: `0x${string}`, wrappedNative: `0x${string}`) {
+  const chain = getChain(deployment.chainId);
+  const nativeWrapLabel = chain.wrappedNative ? `${chain.nativeCurrency.symbol}/${chain.wrappedNative.symbol}` : chain.nativeCurrency.symbol;
   const legs: AdvancedRouteLeg[] = [];
   const allTokens = quote.plan.segments.flatMap((s, i) => i === 0 ? [...s.segment.params.tokens] : s.segment.params.tokens.slice(1));
   const protocols: string[] = [];
   quote.plan.segments.forEach(({ segment }, segmentIndex) => {
     const address = segment.adapter.toLowerCase();
-    const protocol = address === ZERO_ADDRESS ? 0 : address === deployment.contracts.UniswapV2Adapter.toLowerCase() ? 2
-      : address === deployment.contracts.UniswapV3Adapter.toLowerCase() ? 3 : address === deployment.contracts.UniswapV4Adapter.toLowerCase() ? 4 : -1;
-    const label = protocol === 0 ? 'ETH/WETH' : protocol > 0 ? `Uniswap V${protocol}` : 'Swap';
+    const metadata = deployment.adapterMetadata?.[address];
+    const pc2 = address === deployment.contracts.PancakeV2Adapter?.toLowerCase(), pc3 = address === deployment.contracts.PancakeV3Adapter?.toLowerCase();
+    const fst = address === deployment.contracts.FstSwapV2Adapter?.toLowerCase();
+    const cl = address === deployment.contracts.InfinityCLAdapter?.toLowerCase(), bin = address === deployment.contracts.InfinityBinAdapter?.toLowerCase();
+    const protocol = metadata?.protocolType ?? (cl ? 5 : bin ? 6 : pc2 || fst ? 2 : pc3 ? 3 : address === ZERO_ADDRESS ? 0 : address === deployment.contracts.UniswapV2Adapter.toLowerCase() ? 2
+      : address === deployment.contracts.UniswapV3Adapter?.toLowerCase() ? 3 : address === deployment.contracts.UniswapV4Adapter?.toLowerCase() ? 4 : -1);
+    const label = metadata?.label ?? (cl ? 'PancakeSwap Infinity CL' : bin ? 'PancakeSwap Infinity Bin' : fst ? 'FstSwap V2' : pc2 || pc3 ? `PancakeSwap V${protocol}`
+      : protocol === 0 ? nativeWrapLabel : protocol > 0 ? `Uniswap V${protocol}` : 'Swap');
     segment.params.hopData.forEach((data, i) => {
       const leg: AdvancedRouteLeg = { index: legs.length, protocolType: protocol, protocolLabel: label, adapter: segment.adapter,
         tokenIn: segment.params.tokens[i], tokenOut: segment.params.tokens[i + 1], poolHops: protocol === 0 ? 0 : 1, decodeStatus: 'none' };
       try {
-        if (protocol === 2) { [leg.poolAddress] = decodeAbiParameters(parseAbiParameters('address'), data); leg.fee = 3000; }
+        if (protocol === 2) { [leg.poolAddress] = decodeAbiParameters(parseAbiParameters('address'), data); leg.fee = metadata?.fee ?? (pc2 ? 2500 : 3000); }
         if (protocol === 3) [leg.poolAddress, leg.fee] = decodeAbiParameters(parseAbiParameters('address,uint24'), data);
         if (protocol === 4) {
           const [{ key }] = decodeAbiParameters(V4_HOP, data);
           leg.poolId = keccak256(encodeAbiParameters(V4_KEY, [key]));
           leg.fee = key.fee === 0x800000 ? '0x800000' : key.fee;
           leg.decoded = { ...key, zeroForOne: leg.tokenIn.toLowerCase() === key.currency0.toLowerCase() };
+        }
+        if (cl || bin) {
+          const [{ key }] = decodeAbiParameters(INFINITY_HOP, data);
+          leg.poolId = computeInfinityPoolId(key);leg.fee = key.fee === 0x800000 ? '0x800000' : key.fee;
+          leg.decoded = { currency0: key.currency0, currency1: key.currency1, hooks: key.hooks,
+            tickSpacing: Number(BigInt(key.parameters) >> 16n & 0xffffffn), zeroForOne: leg.tokenIn.toLowerCase() === key.currency0.toLowerCase() };
         }
         if (protocol > 0) leg.decodeStatus = 'ok';
       } catch { leg.decodeStatus = 'error'; }

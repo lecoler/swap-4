@@ -66,8 +66,9 @@ export async function executePostTxRefresh(input: {
     receiveBalance: refreshed.receiveBalance,
   });
   const snapshotTokens = [input.snapshot.tokenIn, input.snapshot.tokenOut].filter((token): token is Token => Boolean(token));
-  const snapshotPriceTokens = snapshotTokens.filter((token) => !isCommonToken(token));
-  const nextPrices = handlerSupportsInternalAnchorPrice(input.chainId) && snapshotPriceTokens.length
+  const quotedPrices = buildHandlerPriceContextKey(input.chainId, input.snapshot.priceQuoteResult).startsWith('aggregator-price:');
+  const snapshotPriceTokens = quotedPrices ? snapshotTokens : snapshotTokens.filter((token) => !isCommonToken(token));
+  const nextPrices = (quotedPrices || handlerSupportsInternalAnchorPrice(input.chainId)) && snapshotPriceTokens.length
     ? await handlerPriceClient.getTokenPrices(
         input.chainId,
         snapshotPriceTokens,

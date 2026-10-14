@@ -1,3 +1,4 @@
+import '../fixtures/legacy-bsc-profile';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';

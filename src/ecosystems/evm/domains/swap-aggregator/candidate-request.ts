@@ -1,7 +1,6 @@
 import type { Address } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
-import { ROBINHOOD_AGGREGATOR_PROFILE } from './config/robinhood/profile';
-import { ROBINHOOD_AGGREGATOR_SOURCES } from './config/robinhood/sources';
+import { getAggregatorProfile } from './config/profiles';
 import type { Boundary, DiscoveryRequest } from './types';
 
 export const EMPTY_BOUNDARY: Boundary = {
@@ -21,17 +20,19 @@ export const EMPTY_BOUNDARY: Boundary = {
   data: '0x',
 };
 
-export function createRobinhoodDiscoveryRequest(
+export function createDiscoveryRequest(
+  chainId: number,
   tokenIn: Address,
   tokenOut: Address,
   options: { intermediates?: readonly Address[]; maxHops?: bigint } = {},
 ): DiscoveryRequest {
+  const profile = getAggregatorProfile(chainId);
   return {
-    ...ROBINHOOD_AGGREGATOR_SOURCES,
+    ...profile.sources,
     tokenIn,
     tokenOut,
-    intermediates: options.intermediates ?? ROBINHOOD_AGGREGATOR_PROFILE.intermediates,
-    maxHops: options.maxHops ?? BigInt(ROBINHOOD_AGGREGATOR_PROFILE.maxHops),
-    wrappedNative: ROBINHOOD_AGGREGATOR_PROFILE.wrappedNative,
+    intermediates: options.intermediates ?? profile.intermediates,
+    maxHops: options.maxHops ?? BigInt(profile.maxHops),
+    wrappedNative: profile.wrappedNative,
   };
 }

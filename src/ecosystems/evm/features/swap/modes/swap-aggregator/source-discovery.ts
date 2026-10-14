@@ -1,24 +1,30 @@
 import type { Address } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chain-addresses';
 import { getCachedTokenMetadata } from '../../../../domains/tokens/token-metadata-cache';
-import { getQuoteCacheSoftTtlMs } from '../../../../config/quote-lifetime';
+import { getQuoteCacheSoftTtlMs, SWAP_REFRESH_POLICY } from '../../../../config/quote-lifetime';
 import type { AggregatorClient } from '../../../../domains/swap-aggregator/client';
-import { configuredAddressPools, type PoolRead } from '../../../../domains/swap-aggregator/candidate-discovery';
+import { configuredAddressPools, configuredInfinityPools, type PoolRead } from '../../../../domains/swap-aggregator/candidate-discovery';
 import type { Boundary, Candidates, DiscoveryRequest, Pool } from '../../../../domains/swap-aggregator/types';
 import type { DirectoryDiscoveryConfig } from './directory-discovery';
 import { createPoolIdentityReader, resolvePoolIdentity, type PoolHint } from './pool-identity';
 import { createV4PoolIdentityReader } from './v4-pool-identity';
+import { createInfinityIdentityReader, infinityCandidate } from './infinity-pool-identity';
 import { createIdentitySnapshotReader } from './identity-snapshots';
 import { mergePools, pair, unique, poolId, usd } from './pool-sources/identity';
-import { candidatePoolKey, computeV4PoolId, orderedTokens } from '../../../../domains/swap-aggregator/pool-address';
+import { candidatePoolKey, computeV4PoolId, computeInfinityPoolId, orderedTokens, isManagerPool, isInfinity } from '../../../../domains/swap-aggregator/pool-address';
 import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains/swap-aggregator/price-pools';
 import { selectSourceGraph, selectSourcePools } from './pool-sources/selection';
 import type { PoolSourceEvent, PoolSourceRequest, SourcePool, SourceProfile } from './pool-sources/types';
 import { checkAborted } from './pool-sources/compat';
 import { localPairScope, mergedPairConnections } from '../../../../domains/swap-aggregator/local-pair-scope';
 import { poolIdentityCache, poolIdentityScope } from '../../../../domains/swap-aggregator/pool-identity-cache';
+import { loadPoolCatalog } from '../../../../domains/swap-aggregator/pool-catalog';
+import { getAggregatorProfile } from '../../../../domains/swap-aggregator/config/profiles';
 
-export interface SourceDiscoveryOptions { tokenDecimals?: Record<string, number>; current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }
+export interface SourceDiscoveryOptions { tokenDecimals?: Record<string, number>; current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[];
+  /** Resolve advertised endpoint manager pools before all HTTP sources settle. */
+  resolveEndpointIdentities?: boolean;
+}
 export function makeSourceRequest(request: DiscoveryRequest, chainId: number, options: SourceDiscoveryOptions): PoolSourceRequest {
   const first = options.boundaries?.first, last = options.boundaries?.last;
   const tokenDecimals: Record<string, number> = {};
@@ -35,8 +41,14 @@ export function makeSourceRequest(request: DiscoveryRequest, chainId: number, op
 }
 /** Local and HTTP stages share a serialized, short-lived state cache for each chain/configuration. */
 export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'directory'>) {
+  // Nonexistent template identities belong to discovery, not amount pricing.
+  // Live/empty-liquidity pools and failed reads retain the short state lifetime.
+  const freshRead = (read: PoolRead | undefined, now: number, ttl: number, advertised = false) => read?.readAt !== undefined
+    && !(read.state === 0 && advertised)
+    && now >= read.readAt && now - read.readAt < (read.state === 0 && !advertised ? SWAP_REFRESH_POLICY.routeRediscoveryMs : ttl);
   const identities = createPoolIdentityReader(policy.poolInitCodeHashes);
   const v4Identities = createV4PoolIdentityReader(policy.v4PositionManagers);
+  const infinityIdentities = createInfinityIdentityReader();
   const sessions = new Map<string, { reads: Map<string, PoolRead>; queue: Promise<unknown> }>();
   const sessionFor = (request: DiscoveryRequest, client: AggregatorClient) => {
     const key = JSON.stringify([client.deployment, poolIdentityScope(client.deployment.chainId, request, policy.poolInitCodeHashes ?? {})]);
@@ -51,13 +63,18 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
     const active = () => { checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError'); };
     active();
     const current = () => !options.signal?.aborted && options.current();
+    const catalog = await loadPoolCatalog(getAggregatorProfile(client.deployment.chainId), request);active();
     const reads = new Map<string, PoolRead>();
     const seeds: SourcePool[] = (options.discoveryPools ?? []).filter((p) =>
       p.protocol === 0 ? request.v2Sources.some((s) => s.factory.toLowerCase() === p.source.toLowerCase())
         : p.protocol === 1 ? request.v3Sources.some((s) => s.factory.toLowerCase() === p.source.toLowerCase())
-          : p.protocol === 2 && request.v4Sources.some((s) => s.manager.toLowerCase() === p.source.toLowerCase())).map((p) => ({
-      id: p.protocol === 2 ? computeV4PoolId(p.key) : p.pool.toLowerCase() as Address,
-      protocol: p.protocol as 0 | 1 | 2, manager: p.protocol === 2 ? p.source.toLowerCase() as Address : undefined,
+          : p.protocol === 2 ? request.v4Sources.some((s) => s.manager.toLowerCase() === p.source.toLowerCase())
+            : isInfinity(p.protocol) && !!p.infinityKey && request.infinitySources?.some((s) => s.protocol === p.protocol && s.manager.toLowerCase() === p.source.toLowerCase())).map((p) => ({
+      id: isInfinity(p.protocol) ? computeInfinityPoolId(p.infinityKey!) : p.protocol === 2 ? computeV4PoolId(p.key) : p.pool.toLowerCase() as Address,
+      protocol: p.protocol as 0 | 1 | 2 | 4 | 5, manager: isManagerPool(p.protocol) ? p.source.toLowerCase() as Address : undefined,
+      infinityKey: p.infinityKey ? { ...p.infinityKey, currency0: p.infinityKey.currency0.toLowerCase() as Address,
+        currency1: p.infinityKey.currency1.toLowerCase() as Address, poolManager: p.infinityKey.poolManager.toLowerCase() as Address,
+        hooks: p.infinityKey.hooks.toLowerCase() as Address } : undefined,
       key: p.protocol === 2 ? { ...p.key, currency0: p.key.currency0.toLowerCase() as Address,
         currency1: p.key.currency1.toLowerCase() as Address, hooks: p.key.hooks.toLowerCase() as Address } : undefined, fee: p.key.fee,
       token0: p.key.currency0.toLowerCase() as Address, token1: p.key.currency1.toLowerCase() as Address,
@@ -74,7 +91,7 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
     let metadata = mergePools([event?.pools.filter(compatible) ?? [], event?.unresolved.filter(compatible) ?? [], seeds]);
     // Keep advertised V4 routes through identity resolution, before dropping incomplete keys.
     // Light uses cached keys only; full batches missing keys for the bounded source graph.
-    const v4Graph = selectSourceGraph(sourceRequest, profile, metadata.filter((p) => p.protocol === 2), protectedIds);
+    const v4Graph = selectSourceGraph(sourceRequest, profile, metadata.filter((p) => isManagerPool(p.protocol ?? -1)), protectedIds, event?.pairs);
     const targets = unique([sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
       ...metadata.flatMap((p) => p.queriedTokens)]);
     const chosen = mergePools(targets.map((token) => selectSourcePools(metadata.filter((p) => p.id.length === 42 &&
@@ -86,9 +103,9 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       // Read the advertised graph's known pools/probes with its missing identities.
       // Final graph selection still runs after recovery; newly revealed pairs are
       // discovered normally, never discarded to force a single RPC.
-      const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds);
+      const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds, event?.pairs);
       const normal = (a: Address) => (a.toLowerCase() === ZERO_ADDRESS ? profile.wrappedNative : a).toLowerCase() as Address;
-      const currencies = unique([...graph.pools.flatMap((p) => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
+      const currencies = unique([...(event?.pairs?.length ? graph.paths.flat() : []), ...graph.pools.flatMap((p) => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
       const pools: Pool[] = hints.flatMap((hint) => {
         const pool = resolvePoolIdentity(request, hint, policy.poolInitCodeHashes ?? {});return pool ? [pool] : [];
       });
@@ -101,32 +118,48 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       }
       for (const [i, a] of currencies.entries()) for (const b of currencies.slice(i + 1)) {
         if (!graph.allowed.has(pair(normal(a), normal(b)))) continue;
-        pools.push(...configuredAddressPools(request, a, b, policy.poolInitCodeHashes ?? {}));
+        const begin = pools.length;
+        pools.push(...(catalog?.pair(a, b)?.filter((p) => !isManagerPool(p.protocol)) ?? configuredAddressPools(request, a, b, policy.poolInitCodeHashes ?? {})));
+        pools.push(...configuredInfinityPools(request, a, b, policy.infinityTemplatesForPair));
         const [currency0, currency1] = orderedTokens(a, b);
         request.v4Sources.forEach((source, sourceIndex) => {
           if (pairs.has(`${source.manager.toLowerCase()}:${pair(a, b)}`)) return;
           for (const template of policy.v4TemplatesForPair(source, a, b)) pools.push({ protocol: 2, source: source.manager,
             reader: source.stateView, sourceIndex: BigInt(sourceIndex), pool: ZERO_ADDRESS, key: { currency0, currency1, ...template } });
         });
+        if (catalog) pools.splice(begin, pools.length - begin, ...catalog.filter(pools.slice(begin)));
       }
       const cached = sessionFor(request, client).reads, now = Date.now(), ttl = getQuoteCacheSoftTtlMs(client.deployment.chainId);
-      return pools.filter((pool) => { const read = cached.get(candidatePoolKey(pool));return !read?.readAt || now < read.readAt || now - read.readAt >= ttl; });
+      const advertised = new Set(metadata.map((p) => poolId(p).toLowerCase()));
+      return pools.filter((pool) => {
+        const id = isInfinity(pool.protocol) ? computeInfinityPoolId(pool.infinityKey!) : pool.protocol === 2 ? computeV4PoolId(pool.key) : pool.pool;
+        return !freshRead(cached.get(candidatePoolKey(pool)), now, ttl, advertised.has(`${isManagerPool(pool.protocol) ? pool.source : ''}:${id}`.toLowerCase()));
+      });
     }) : undefined;
-    // Optional identity getter RPCs belong to full discovery. Light uses
-    // cached/CREATE2 identities and base probes without a serial round trip.
-    const [recovered, verified] = await Promise.all([
-      v4Identities(request, client, v4Graph.pools, current, event?.type === 'full', combined),
+    // A usable ordinary quote does not prove an advertised custom-Hook pool is
+    // worse. Resolve endpoint identities as they arrive; keep bridge-only
+    // identity work in full and retain the existing graph/identity budgets.
+    const endpoints = new Set([sourceRequest.marketContext?.input ?? request.tokenIn,
+      sourceRequest.marketContext?.output ?? request.tokenOut].map((t) => t.toLowerCase()));
+    const earlyPools = options.resolveEndpointIdentities ? v4Graph.pools.filter((p) =>
+      endpoints.has(p.token0!) || endpoints.has(p.token1!)) : [];
+    const managerHints = event?.type === 'full' ? v4Graph.pools : earlyPools;
+    const [recovered, verified, infinity] = await Promise.all([
+      v4Identities(request, client, managerHints.length ? managerHints : v4Graph.pools, current, event?.type === 'full' || !!earlyPools.length, combined),
       identities(request, client, hints, current, event?.type !== 'light', combined),
+      infinityIdentities(request, client, managerHints.length ? managerHints : v4Graph.pools, current, event?.type === 'full' || !!earlyPools.length, reads),
     ]);active();
-    metadata = mergePools([metadata, recovered]);
+    metadata = mergePools([metadata, recovered, infinity]);
     const byAddress = new Map(verified.map((p) => [p.pool, p]));
     metadata = metadata.flatMap((p) => {
+      if (isInfinity(p.protocol ?? -1)) return infinityCandidate(p, request) ? [p] : [];
       if (p.protocol === 2) return p.key && p.manager && request.v4Sources.some((s) => s.manager.toLowerCase() === p.manager) ? [p] : [];
       const v = byAddress.get(p.id as Address);return v ? [{ ...p, protocol: v.protocol as 0 | 1, token0: v.key.currency0, token1: v.key.currency1,
         fee: v.protocol === 0 ? p.fee : v.key.fee }] : [];
     });
-    const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds);
+    const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds, event?.pairs);
     const known: Pool[] = graph.pools.map((p) => {
+      if (isInfinity(p.protocol ?? -1)) return infinityCandidate(p, request)!;
       if (p.protocol !== 2) return byAddress.get(p.id as Address)!;
       const i = request.v4Sources.findIndex((s) => s.manager.toLowerCase() === p.manager);
       return { protocol: 2, source: p.manager!, reader: request.v4Sources[i].stateView, sourceIndex: BigInt(i), pool: ZERO_ADDRESS, key: p.key! };
@@ -151,7 +184,8 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       })));
       const now = Date.now(), ttl = getQuoteCacheSoftTtlMs(client.deployment.chainId);
       for (const [id, read] of reads) if ((s.reads.get(id)?.readAt ?? -1) <= read.readAt!) s.reads.set(id, read);
-      for (const [id, read] of s.reads) if (read.readAt === undefined || now < read.readAt || now - read.readAt >= ttl) s.reads.delete(id);
+      const advertised = new Set(known.map(candidatePoolKey));
+      for (const [id, read] of s.reads) if (!freshRead(read, now, ttl, advertised.has(id))) s.reads.delete(id);
       const currencies = unique([...local?.currencies ?? [], ...graph.paths.flat(), ...graph.pools.flatMap((p) => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
       const connections = mergedPairConnections(currencies, graph.allowed, profile.wrappedNative, local);
       const { allowed, pairs } = connections;
@@ -160,11 +194,12 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       // Static identities supplement configured probes; they never claim a pair is complete.
       known.push(...cached.filter((p) => p.protocol !== 2 || sourceAllowed(p.key.currency0, p.key.currency1)));
       const candidates = await client.discover({ ...request, intermediates: currencies }, { ...options.boundaries, current: () => { active();return true; },
-        initCodeHashes: policy.poolInitCodeHashes, knownAddressPools: known.filter((p) => p.protocol !== 2), knownV4Pools: known.filter((p) => p.protocol === 2),
+        initCodeHashes: policy.poolInitCodeHashes, knownAddressPools: known.filter((p) => !isManagerPool(p.protocol)), knownV4Pools: known.filter((p) => isManagerPool(p.protocol)),
         poolReads: s.reads, pairAllowed: allowed, pairCurrencies: connections.targets,
         // Base paths already exist before HTTP completes. Probe their configured
         // V4 templates in the same read; the hot V2/V3 graph does not expand them.
         v2V3PairAllowed: allowed, v4TemplatesForPair: (source, a, b) => !sourceAllowed(a, b) || knownPairs.has(`${source.manager.toLowerCase()}:${pair(a, b)}`) ? [] : policy.v4TemplatesForPair(source, a, b),
+        infinityTemplatesForPair: (source, a, b) => sourceAllowed(a, b) ? policy.infinityTemplatesForPair?.(source, a, b) ?? [] : [],
       });active();
       poolIdentityCache.remember(client.deployment.chainId, request, hashes, s.reads.values());
       while (s.reads.size > 24_000) s.reads.delete(s.reads.keys().next().value!);

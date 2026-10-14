@@ -77,7 +77,7 @@ describe('complete route enumeration and batch pricing', () => {
     const r = request(Array.from({ length: 10 }, (_, i) => pool(1, 5, 100 + i)));
     const selection: CandidateSelection = { candidates: r.candidates, largestPoolIds: r.largestPoolIds, depthFiltered: false };
     const quote: RouteQuote = { amountIn: 1000n, amountOut: 100n, feeAmount: 0n, feeToken: zero, plan: { feeNode: 0n, segments: [] } };
-    let retry = false;
+    let retry = false, blocked = false;
     const calls: { pools: Address[]; gas: bigint; functionName: string }[] = [];
     const call = vi.fn(async ({ data }: { data: Hex }) => {
       const decoded = decodeFunctionData({ abi: PATH_QUOTER_ABI, data });
@@ -86,15 +86,15 @@ describe('complete route enumeration and batch pricing', () => {
       const ids = payload.routes.map((route) => decodeAbiParameters(parseAbiParameters('address'), route[0].data)[0]);
       calls.push({ pools: ids, gas: routeGas, functionName: decoded.functionName });
       expect(feeHash).toBe(calls.length === 1 ? `0x${'0'.repeat(64)}` : hash);
-      const evaluated = retry && calls.length === 1 ? 2 : ids.length;
-      const best = BigInt(ids[evaluated - 1]);
-      const result: RoutesResult = { result: { status: 0, quote: { ...quote, amountIn: 2000n - best, amountOut: best },
+      const evaluated = retry && calls.length === 1 ? 2 : blocked && ids[0].toLowerCase() === a(102) ? 0 : ids.length;
+      const best = evaluated ? BigInt(ids[evaluated - 1]) : 0n;
+      const result: RoutesResult = { result: { status: evaluated ? 0 : 3, quote: { ...quote, amountIn: 2000n - best, amountOut: best },
         prunedByK: false, liquidityFiltered: false, depthFiltered: false, evaluationComplete: evaluated === ids.length, failures: [] },
       evaluated: BigInt(evaluated), done: evaluated === ids.length, retryRequired: evaluated !== ids.length, gasUsed: 500_000n, feeConfigHash: hash };
       return { data: encodeFunctionResult({ abi: PATH_QUOTER_ABI, functionName: decoded.functionName, result }) };
     });
     const client = new AggregatorClient(deployment, { call } as unknown as AggregatorRpc);
-    return { client, calls, selection, call, setRetry: () => { retry = true; } };
+    return { client, calls, selection, call, setRetry: () => { retry = true; }, setBlocked: () => { retry = true;blocked = true; } };
   }
   it.each([false, true])('supplies all ten routes in one call when gas allows (EO=%s)', async (eo) => {
     const f = batchFixture(); const result = await f.client.search(f.selection, 1000n, eo, { context });
@@ -108,21 +108,51 @@ describe('complete route enumeration and batch pricing', () => {
     expect(f.calls[0].functionName).toBe(eo ? 'quoteRoutesExactOutput' : 'quoteRoutesExactInput');
     expect(result).toMatchObject({ status: 0, evaluationComplete: false, prunedByK: true, depthFiltered: false });
   });
+  it.each([false, true])('includes a late direct pool before long-bridge variants consume the fast budget (EO=%s)', async (eo) => {
+    const f = batchFixture(), pools = [pool(1, 2, 101), pool(2, 3, 102),
+      ...Array.from({ length: 10 }, (_, i) => pool(3, 5, 200 + i)), pool(1, 5, 999)];
+    const { tokenIn, tokenOut, wrappedNative, maxHops, first, last } = f.selection.candidates;
+    await f.client.search({ kind: 'known-pools', tokenIn, tokenOut, wrappedNative, maxHops, pools, first, last }, 1000n, eo, { context });
+    expect(f.calls[0].pools[0].toLowerCase()).toBe(a(999));expect(f.calls[0].pools).toHaveLength(8);
+  });
+  it('retains free wraps and fixed boundaries when enumerating shortest fast routes', () => {
+    const r = request([pool(1, 2, 101)], 0, 5, 2);
+    const last = { ...EMPTY_BOUNDARY, enabled: true, internalMarket: true, tokenIn: a(2), tokenOut: a(5), adapter: a(99), data: '0x1234' as Hex };
+    const routes = enumerateCompleteRoutes({ ...r, candidates: { ...r.candidates, wrappedNative: a(1), last } },
+      { shortestFirst: true, maximumRoutes: 9, allInteriorPools: true });
+    expect(routes).toHaveLength(1);expect(routes[0].map((leg) => leg.tokenOut)).toEqual([a(1), a(2), a(5)]);
+  });
   it('a disconnected known graph makes no empty RPC', async () => {
     const f = batchFixture();
     await expect(f.client.search({ kind: 'known-pools', tokenIn: a(40), tokenOut: a(41), wrappedNative: zero,
       maxHops: 4n, pools: f.selection.candidates.pools, first: EMPTY_BOUNDARY, last: EMPTY_BOUNDARY }, 1n, false, { context })).rejects.toThrow('NO_SOURCE_ROUTE');
     expect(f.call).not.toHaveBeenCalled();
   });
-  it('retries from the first unprocessed route with a higher budget and never skips it', async () => {
+  it.each([false, true])('prices other routes before retrying the expensive route once at the maximum cap (EO=%s)', async (eo) => {
     const f = batchFixture(); f.setRetry();
-    const result = await f.client.search(f.selection, 1000n, false, { context });
-    expect(f.calls.map((c) => [c.pools.length, c.gas])).toEqual([[10, 4_000_000n], [8, 8_000_000n]]);
-    expect(f.calls[1].pools[0].toLowerCase()).toBe(a(102)); expect(result.evaluationComplete).toBe(true);
+    const progress = vi.fn();
+    const result = await f.client.search(f.selection, 1000n, eo, { context }, () => true, progress);
+    expect(f.calls.map((c) => [c.pools.length, c.gas])).toEqual([[10, 4_000_000n], [7, 4_000_000n], [1, 32_000_000n]]);
+    expect(f.calls[1].pools[0].toLowerCase()).toBe(a(103));
+    expect(f.calls[2].pools[0].toLowerCase()).toBe(a(102));expect(result.evaluationComplete).toBe(true);
+    expect(progress.mock.calls.map(([r]) => r.quote.amountOut)).toEqual([101n, 109n]);
+    expect(progress.mock.calls.every(([r]) => r.evaluationComplete === false)).toBe(true);
   });
   it('stops new batch requests when the user changes the quote', async () => {
     const f = batchFixture();
     await expect(f.client.search(f.selection, 1000n, false, { context }, () => f.calls.length === 0)).rejects.toMatchObject({ name: 'AbortError' });
     expect(f.call).toHaveBeenCalledTimes(1);
+  });
+  it.each([false, true])('keeps later winners and incomplete coverage when the maximum retry still stalls (EO=%s)', async (eo) => {
+    const f = batchFixture();f.setBlocked();
+    const result = await f.client.search(f.selection, 1000n, eo, { context });
+    expect(result).toMatchObject({ status: 0, evaluationComplete: false, quote: { amountOut: 109n, amountIn: 1891n } });
+    expect(f.calls).toHaveLength(3);expect(f.calls[2].gas).toBe(32_000_000n);
+  });
+  it('cancels the deferred queue when a newer request supersedes a published normal quote', async () => {
+    const f = batchFixture();f.setRetry();let current = true;
+    await expect(f.client.search(f.selection, 1000n, false, { context }, () => current,
+      (result) => { if (result.quote.amountOut === 109n) current = false; })).rejects.toMatchObject({ name: 'AbortError' });
+    expect(f.calls).toHaveLength(2);
   });
 });

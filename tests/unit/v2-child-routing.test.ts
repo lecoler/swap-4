@@ -1,3 +1,4 @@
+import '../fixtures/legacy-bsc-profile';
 import { describe, expect, it } from 'vitest';
 import {
   buildV2ChildRouteCacheKey,

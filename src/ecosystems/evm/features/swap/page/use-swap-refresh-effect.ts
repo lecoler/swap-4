@@ -20,7 +20,8 @@ export function preloadSwapRefreshRuntime(chainId?: number) {
 export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
   const latestInput = useRef(input);
   latestInput.current = input;
-  const handlerPriceContextKey = buildHandlerPriceContextKey(input.chainId, input.quoteResult);
+  const handlerPriceContextKey = buildHandlerPriceContextKey(input.chainId, input.priceQuoteResult ?? input.quoteResult);
+  const hasPriceContext = input.hasActiveAmount || Boolean(input.priceQuoteResult);
   const hasAnyPriceRefreshWork = Boolean(
     (input.activePriceTokens.length > 0 && input.tokenPriceKey)
     || input.allowanceContext,
@@ -158,7 +159,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
   ]);
 
   useEffect(() => {
-    if (!input.hasActiveAmount || !hasAnyPriceRefreshWork) {
+    if (!hasPriceContext || !hasAnyPriceRefreshWork) {
       return undefined;
     }
 
@@ -168,7 +169,9 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       const refreshHandlerPrices = async () => {
         const runtime = await loadSwapRefreshRuntime();
         if (stopped) return;
-        await runtime.runSwapPriceRefreshRuntime(current, { isStopped: () => stopped });
+        await runtime.runSwapPriceRefreshRuntime(current, { isStopped: () => stopped
+          || handlerPriceContextKey !== buildHandlerPriceContextKey(latestInput.current.chainId,
+            latestInput.current.priceQuoteResult ?? latestInput.current.quoteResult) });
       };
       await Promise.allSettled([
         ...(current.activePriceTokens.length > 0 && current.tokenPriceKey ? [refreshHandlerPrices()] : []),
@@ -185,7 +188,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       run: runPriceRefresh,
       enabled: () => {
         const current = latestInput.current;
-        return current.hasActiveAmount
+        return (current.hasActiveAmount || Boolean(current.priceQuoteResult))
           && Boolean(current.tokenPriceKey || current.allowanceContext);
       },
       visibleOnly: true,
@@ -193,7 +196,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
       skipIfInFlight: true,
       dependencyKey: () => {
         const current = latestInput.current;
-        return `${current.chainId}:${current.tokenPriceKey}:${current.allowanceReadinessKey}:${current.approvalMode}`;
+        return `${current.chainId}:${current.tokenPriceKey}:${handlerPriceContextKey}:${current.allowanceReadinessKey}:${current.approvalMode}`;
       },
     });
     let unsubscribe:(() => void) | undefined;
@@ -211,6 +214,7 @@ export function useSwapRefreshEffect(input: SwapRefreshEffectInput) {
     input.chainId,
     input.hasActiveAmount,
     handlerPriceContextKey,
+    hasPriceContext,
     hasAnyPriceRefreshWork,
     input.tokenPriceKey,
   ]);

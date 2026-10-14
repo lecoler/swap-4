@@ -115,6 +115,7 @@ export async function runOnchainSubmitRuntime({
       recipient: submitRecipient,
       baseSlippageBps: input.slippageBps,
       allowanceMode: 'cache-only',
+      purpose: submitIntent === 'swap' ? 'submission' : 'readiness',
       approvalMode: input.approvalMode,
     });
     assertCurrentOnchainContext();

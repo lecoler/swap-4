@@ -1,5 +1,6 @@
 import { getEvmChainDescriptor } from '../../../../config/evm-chains';
 import { ARBITRUM_WETH_ADDRESS } from '../chain-addresses';
+import { isAggregatorChain } from '../../domains/swap-aggregator/chain-support';
 import type { EvmChainRegistration } from '../chain-registration';
 
 export const ARBITRUM_EVM_CHAIN_REGISTRATION = {
@@ -26,7 +27,8 @@ export const ARBITRUM_EVM_CHAIN_REGISTRATION = {
     capabilities: {
       routeFi: true,
       handler: 'internal-anchor',
-      poolDetection: false,
+      poolDetection: isAggregatorChain(42161),
+      selectionFailurePolicy: isAggregatorChain(42161) ? 'block' : 'fallback',
       internalPools: [],
       marketFallback: 'highest-volume',
       riskDetection: true,
@@ -35,6 +37,7 @@ export const ARBITRUM_EVM_CHAIN_REGISTRATION = {
     },
   },
   loaders: {
+    tokenPrices: isAggregatorChain(42161) ? () => import('../../features/swap/modes/swap-aggregator/market-prices') : undefined,
     tokens: () =>
       import('../profiles/arbitrum/tokens').then((module) => module.ARBITRUM_TOKEN_PROFILE),
     gas: () =>
@@ -49,8 +52,9 @@ export const ARBITRUM_EVM_CHAIN_REGISTRATION = {
       import('../profiles/arbitrum/handler').then(
         (module) => module.ARBITRUM_HANDLER_PROFILE,
       ),
-    selection: () =>
-      import(
+    selection: () => isAggregatorChain(42161)
+      ? import('../../features/swap/modes/swap-aggregator/selection').then((module) => module.AGGREGATOR_ORDINARY_SELECTION_CAPABILITY)
+      : import(
         '../../features/swap/orchestration/chain-capabilities/routefi-only-selection-capability',
       ).then((module) => module.ROUTEFI_ONLY_SELECTION_CAPABILITY),
     handlerStrategy: () =>

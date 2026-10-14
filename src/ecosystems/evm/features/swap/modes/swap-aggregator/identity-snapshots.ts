@@ -1,6 +1,6 @@
 import type { AggregatorClient, IdentitySnapshot, PoolIdentityQuery } from '../../../../domains/swap-aggregator/client';
 import type { DepthReadJob, PoolRead } from '../../../../domains/swap-aggregator/candidate-discovery';
-import { candidatePoolKey, computeV4PoolId } from '../../../../domains/swap-aggregator/pool-address';
+import { candidatePoolKey, managerPoolId, isManagerPool } from '../../../../domains/swap-aggregator/pool-address';
 import type { Pool } from '../../../../domains/swap-aggregator/types';
 
 export interface IdentityReadContext {
@@ -30,7 +30,7 @@ export function createIdentitySnapshotReader(client: AggregatorClient, current: 
             }
             const pools = [...groups.values()];
             const jobs: DepthReadJob[] = pools.map((rows) => ({ protocol: rows[0].protocol, source: rows[0].source,
-              ids: rows.map((pool) => pool.protocol === 2 ? computeV4PoolId(pool.key) : pool.pool) }));
+              ids: rows.map((pool) => isManagerPool(pool.protocol) ? managerPoolId(pool) : pool.pool) }));
             const readAt = Date.now();
             const result = await client.readPoolsWithIdentity(queries, jobs, current);
             if (current()) pools.forEach((rows, i) => rows.forEach((pool, j) => reads.set(candidatePoolKey(pool), {

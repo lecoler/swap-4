@@ -1,8 +1,7 @@
-import type { Address, ContractFunctionArgs, ContractFunctionReturnType } from 'viem';
+import type { Address, Hex, ContractFunctionArgs, ContractFunctionReturnType } from 'viem';
 import type { POOL_CLASSIFIER_ABI } from './abi/PoolClassifier';
 import type { MARKET_LENS_ABI } from './abi/MarketLens';
 import type { TOKEN_PRICE_LENS_ABI } from './abi/TokenPriceLens';
-import type { MarketReaders } from './config/robinhood/markets';
 
 export type Classification = ContractFunctionReturnType<typeof POOL_CLASSIFIER_ABI, 'view', 'classifyTokens'>[number];
 export type MarketInfo = ContractFunctionReturnType<typeof MARKET_LENS_ABI, 'view', 'refreshMarkets'>[number] & {
@@ -10,15 +9,21 @@ export type MarketInfo = ContractFunctionReturnType<typeof MARKET_LENS_ABI, 'vie
   feeScope?: string; feeExactOutBasisBps?: number;
 };
 export type MarketSource = ContractFunctionArgs<typeof POOL_CLASSIFIER_ABI, 'view', 'classifyTokens'>[1][number];
-export type PricePool = Classification['pool'];
+export type PricePool = Classification['pool'] & { parameters?: Hex };
 export type PriceRequest = ContractFunctionArgs<typeof TOKEN_PRICE_LENS_ABI, 'view', 'getTokenPrices'>[0][number];
 export type PriceSources = ContractFunctionArgs<typeof TOKEN_PRICE_LENS_ABI, 'view', 'getTokenPrices'>[1];
 export type TokenPriceResult = ContractFunctionReturnType<typeof TOKEN_PRICE_LENS_ABI, 'view', 'getTokenPrices'>[number];
 export interface MarketDeployment {
+  /** ABI with complete Infinity parameters; existing deployments keep their original ABI. */
+  poolParameters?: boolean;
   chainId: number;
   revision: string;
   executor: Address;
-  contracts: MarketReaders & { MarketLens: Address; PoolClassifier: Address; TokenPriceLens: Address; PonsV2CurveAdapter: Address; FlapCurveAdapter: Address };
+  contracts: { MarketLens: Address; PoolClassifier: Address; TokenPriceLens: Address;
+    PonsV1Reader?: Address; PonsV2Reader?: Address; FlapReader?: Address; DopplerReader?: Address;
+    PonsV2CurveAdapter?: Address; FlapCurveAdapter?: Address;
+    FourMemeReader?: Address; OpenFourReader?: Address; CheeseReader?: Address; GeniusReader?: Address;
+    FourMemeCurveAdapter?: Address; OpenFourCurveAdapter?: Address; CheeseCurveAdapter?: Address; GeniusCurveAdapter?: Address };
 }
 export interface MarketConfig {
   deployment: MarketDeployment;

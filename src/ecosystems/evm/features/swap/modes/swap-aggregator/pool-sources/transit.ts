@@ -4,13 +4,13 @@ import { addr, id, keyOf, mergePools, unique } from './identity';
 import type { PoolSourceRequest, SourcePool, SourceProfile } from './types';
 
 export interface TransitSample { tokenIn: Address; tokenOut: Address; decimalsIn: number; decimalsOut: number; amountIn: string }
-export function transitSample(request: PoolSourceRequest, profile: SourceProfile): TransitSample | undefined {
+export function transitSample(request: PoolSourceRequest, profile: SourceProfile, amounts = profile.transit?.sampleAmounts): TransitSample | undefined {
   const tokenIn = addr(request.marketContext?.input ?? request.tokenIn), tokenOut = addr(request.marketContext?.output ?? request.tokenOut);
   const decimals = { ...profile.tokenDecimals, ...request.tokenDecimals };
   if (!tokenIn || !tokenOut || tokenIn === tokenOut || request.marketContext?.blocked.some((t) => [tokenIn, tokenOut].includes(t))) return;
   const decimalsIn = decimals[tokenIn], decimalsOut = decimals[tokenOut];
   if (![decimalsIn, decimalsOut].every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) return;
-  const amountIn = profile.transit?.sampleAmounts?.[tokenIn] ?? (10n ** BigInt(decimalsIn)).toString();
+  const amountIn = amounts?.[tokenIn] ?? (10n ** BigInt(decimalsIn)).toString();
   if (!/^[1-9]\d*$/.test(amountIn) || BigInt(amountIn) >= 1n << 256n) return;
   return { tokenIn, tokenOut, decimalsIn, decimalsOut, amountIn };
 }

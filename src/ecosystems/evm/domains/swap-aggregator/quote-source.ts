@@ -3,13 +3,11 @@ import { checkAborted } from '../../../../shared/async/abort';
 import { aggregatorRoutePresentation } from './route-details';
 import { getQuoteCacheSoftTtlMs, getQuoteCacheTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../config/quote-lifetime';
 import { QuoteUnsupportedError, toPreviewQuoteSide, type QuoteRequestContext, type QuoteRequestOptions, type QuoteResult, type QuoteSource } from '../quotes/quote-source';
-import { AggregatorClient, planStructure, stableHash, type QuotePreparation } from './client';
-import { createRobinhoodDiscoveryRequest } from './candidate-request';
+import { AggregatorClient, planStructure, stableHash, type QuotePreparation, type TimedSearchResult } from './client';
+import { createDiscoveryRequest, EMPTY_BOUNDARY } from './candidate-request';
+import { matchesCommonRoutePlan, ROUTE_POLICY_REVISION } from './route-policy';
 import { getAggregatorDeployment, isAggregatorChain } from './config';
-import { ROBINHOOD_AGGREGATOR_SOURCES } from './config/robinhood/sources';
-import { ROBINHOOD_AGGREGATOR_PROFILE } from './config/robinhood/profile';
-import { ROBINHOOD_HOOK_DATA } from './config/robinhood/hooks';
-import { robinhoodRequiredBoundaries } from './config/robinhood/required-pools';
+import { getAggregatorProfile } from './config/profiles';
 import { applyTransferObservations } from './transfer-observations';
 import { beginPricePoolDiscovery, capturePricePoolHints, pricePoolScope, restorePricePoolHints } from './price-pools';
 import { getMarketConfig } from './market-config';
@@ -19,9 +17,10 @@ import { AGGREGATOR_SOURCE_ID, type CandidateSelection, type Candidates, type Ag
 import type { CandidateStage } from './types';
 
 export function aggregatorRouteKey(context: QuoteRequestContext, deployment: AggregatorDeployment): string {
-  return `aggregator-v1:${stableHash([deployment, context.account?.toLowerCase() ?? '', context.inputToken.address.toLowerCase(),
-    context.outputToken.address.toLowerCase(), context.quoteSide, ROBINHOOD_AGGREGATOR_PROFILE, ROBINHOOD_AGGREGATOR_SOURCES, ROBINHOOD_HOOK_DATA,
-    robinhoodRequiredBoundaries(context.inputToken.address, context.outputToken.address)])}`;
+  const profile = getAggregatorProfile(deployment.chainId);
+  return `aggregator-v1:${stableHash([ROUTE_POLICY_REVISION, deployment, context.account?.toLowerCase() ?? '', (context.recipient ?? context.account)?.toLowerCase() ?? '', context.inputToken.address.toLowerCase(),
+    context.outputToken.address.toLowerCase(), context.quoteSide, profile,
+    profile.boundaries(context.inputToken.address, context.outputToken.address)])}`;
 }
 
 export function aggregatorSwapRequest(context: QuoteRequestContext, quote: RouteQuote, recipient: Address): SwapRequest {
@@ -59,7 +58,7 @@ export class AggregatorQuoteSource implements QuoteSource {
     deployment?: (chainId: number) => AggregatorDeployment | undefined;
     client?: (deployment: AggregatorDeployment) => AggregatorClient;
     selectCandidates?: (candidates: Candidates, perPair?: 1 | 3) => CandidateSelection;
-    discoveryRevision?: string | (() => string);
+    discoveryRevision?: string | ((chainId: number) => string);
     candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal;
       tokenDecimals?: Record<string, number>; fullOnly?: boolean; sourceLease?: AbortSignal; prepareFull?: boolean;
       needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
@@ -80,11 +79,11 @@ export class AggregatorQuoteSource implements QuoteSource {
       checkAborted(options.signal);
       const prepare = await this.dependencies.prepare?.(context, options) ?? {
         account: context.account,
-        context: { recipient: context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 },
+        context: { recipient: context.recipient ?? context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 },
       };
       // A cancelled preparation must not supersede a newer request for the same pair.
       checkAborted(options.signal);
-      const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision() : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}${prepare.discoveryTokens?.length ? `:${stableHash(prepare.discoveryTokens)}` : ''}`;
+      const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision(context.chainId) : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}${prepare.discoveryTokens?.length ? `:${stableHash(prepare.discoveryTokens)}` : ''}`;
       const generation = beginAggregatorRouteRequest(identity);
       const current = () => generation.current() && !options.signal?.aborted;
       const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
@@ -101,13 +100,13 @@ export class AggregatorQuoteSource implements QuoteSource {
         const routeHash = stableHash(planStructure(quote.plan));
         const request = aggregatorSwapRequest(context, quote, prepare.context.recipient);
         const raw: RawAggregatorQuote = { kind: 'swap-aggregator-v1', deployment, context, quoteContext: prepare.context, quote, request,
-          createdAt, routeHash, ...diagnostics };
+          createdAt, routeHash, approvalSpender: prepare.presentation?.approvalSpender, ...diagnostics };
         this.lastAmountQuote = { pricingKey, raw };
         const inputAmount = quote.amountIn.toString();
         const outputAmount = quote.amountOut.toString();
         const minReceiveAmount = eo ? undefined : request.limit.toString();
         const maxPayAmount = eo ? request.limit.toString() : undefined;
-        const plainRoute = aggregatorRoutePresentation(quote, deployment, routeHash, ROBINHOOD_AGGREGATOR_PROFILE.wrappedNative);
+        const plainRoute = aggregatorRoutePresentation(quote, deployment, routeHash, getAggregatorProfile(deployment.chainId).wrappedNative);
         const route = prepare.decorateRoute?.(plainRoute) ?? plainRoute;
         const routeTokens = route.path; const protocols = route.protocols;
         return {
@@ -116,9 +115,9 @@ export class AggregatorQuoteSource implements QuoteSource {
           presentation: { market: 'ordinary', ...prepare.presentation, executionKind: 'onchain',
             taxScopes: prepare.taxScopes?.(route),
             pathTaxProbe: prepare.pathTaxProbe?.(raw),
-            revision: `${deployment.revision}:${routeHash}${prepare.presentation?.revision ? `:${prepare.presentation.revision}` : ''}`, approvalSpender: deployment.contracts.SwapExecutor },
+            revision: `${deployment.revision}:${routeHash}${prepare.presentation?.revision ? `:${prepare.presentation.revision}` : ''}`, approvalSpender: raw.approvalSpender ?? deployment.contracts.SwapExecutor },
           previewRequest: { chainId: context.chainId, tokenIn: request.tokenIn, tokenOut: request.tokenOut,
-            quoteSide: toPreviewQuoteSide(context.quoteSide), slippageBps: context.slippageBps, feeMode: context.feeMode, user: context.account,
+            quoteSide: toPreviewQuoteSide(context.quoteSide), slippageBps: context.slippageBps, feeMode: context.feeMode, user: context.account, recipient: context.recipient,
             amountIn: quote.amountIn.toString(), amountOut: quote.amountOut.toString() },
           preview: { source: 'swap-aggregator', previewQuoteId: `${options.requestKey}:${routeHash}`, routeSnapshotKey: identity, quoteSide: toPreviewQuoteSide(context.quoteSide),
             expectedAmountOut: quote.amountOut.toString(), requiredAmountIn: eo ? undefined : quote.amountIn.toString(),
@@ -127,7 +126,14 @@ export class AggregatorQuoteSource implements QuoteSource {
             route },
         } satisfies QuoteResult;
       };
-      const cached = await getAggregatorRoute(identity, current, amount);
+      const profile = getAggregatorProfile(deployment.chainId);
+      const boundaries = { ...profile.boundaries(context.inputToken.address, context.outputToken.address), ...prepare.boundaries };
+      const saved = await getAggregatorRoute(identity, current, amount);
+      const cached = saved && matchesCommonRoutePlan(saved.plan, {
+        tokenIn: context.inputToken.address, tokenOut: context.outputToken.address,
+        wrappedNative: profile.wrappedNative, commonTokens: profile.intermediates,
+        first: boundaries.first ?? EMPTY_BOUNDARY, last: boundaries.last ?? EMPTY_BOUNDARY,
+      }) ? saved : undefined;
       if (cached) restorePricePoolHints(pricePoolScope(deployment), cached.pricePools);
       const lastPathRefresh = this.pathRefreshes.get(identity);
       const pathAmount = lastPathRefresh?.amount ?? cached?.selectedAmount;
@@ -195,21 +201,24 @@ export class AggregatorQuoteSource implements QuoteSource {
       try {
         this.pathRefreshes.set(identity, { amount: amount.toString(), at: Date.now() });
         if (this.pathRefreshes.size > 48) this.pathRefreshes.delete(this.pathRefreshes.keys().next().value!);
-        const request = createRobinhoodDiscoveryRequest(context.inputToken.address, context.outputToken.address);
+        const request = createDiscoveryRequest(context.chainId, context.inputToken.address, context.outputToken.address);
         if (!this.dependencies.selectCandidates) throw new Error('AGGREGATOR_SELECTION_REQUIRED');
         const select = this.dependencies.selectCandidates;
         // Refreshes use the same candidate budget as the initial quote, not an expanded top-three search.
         const search = async (selected: CandidateStage) => {
           options.beforeSearch?.();active();
+          selected = prepare.filterCandidates?.(selected) ?? selected;
           // A disconnected local/light graph cannot produce a quote. Wait for
           // the next source stage instead of sending an empty route RPC.
           if (!('kind' in selected) && selected.hasRoute === false) return selected.discoveryComplete;
-          const found = await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current);
-          active();
-          if (found.status === 0) {
+          const publish = async (found: TimedSearchResult) => {
+            active();
+            if (found.status !== 0) return;
             const prepared = eo ? applyTransferObservations(found.quote.plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : found.quote.plan;
-            let priced = prepared !== found.quote.plan ? await client.requote(prepared, amount, eo, prepare) : found.quote;
-            let pricedAt = Date.now();
+            let pricedAt = found.quotedAt ?? Date.now();
+            const stale = Date.now() < pricedAt || Date.now() - pricedAt >= getQuoteCacheSoftTtlMs(context.chainId);
+            let priced = prepared !== found.quote.plan || stale ? await client.requote(prepared, amount, eo, prepare) : found.quote;
+            if (prepared !== found.quote.plan || stale) pricedAt = Date.now();
             const sameRoute = best && stableHash(planStructure(priced.plan)) === stableHash(planStructure(best.plan));
             if (best && !sameRoute && (Date.now() < bestQuotedAt || Date.now() - bestQuotedAt >= getQuoteCacheSoftTtlMs(context.chainId))) {
               // The path result has just been priced. Only an aged cached alternative needs another read.
@@ -222,7 +231,9 @@ export class AggregatorQuoteSource implements QuoteSource {
             active();
             if (!best || sameRoute || better(priced, best)) accept(priced, diagnostic(found), pricedAt);
             else persist(Date.now(), amount.toString());
-          }
+          };
+          const found = await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current, publish);
+          await publish(found);
           // Only a completed NO_ROUTE / ALL_QUOTES_FAILED result can justify expansion.
           return found.evaluationComplete && (found.status === 1 || found.status === 2);
         };
@@ -231,7 +242,8 @@ export class AggregatorQuoteSource implements QuoteSource {
         if (this.dependencies.candidateStages) {
           let previous: string | undefined;
           let stageFailure: unknown;
-          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions, fullOnly: !!refreshed,
+          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions,
+            fullOnly: !!refreshed && pathAmount === amount.toString() && !!cached?.searchedAt,
             sourceLease: options.sourceLease, prepareFull: !options.firstOnly, needsRecovery: () => !best, onSourceWait: options.onSourceWait });
           const iterator = stages[Symbol.asyncIterator]();
           try {

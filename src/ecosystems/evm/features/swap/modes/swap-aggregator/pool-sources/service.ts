@@ -3,8 +3,11 @@ import { requestKey } from './identity';
 import { defer } from './compat';
 import type { PoolSourceEngine } from './engine';
 import type { GoPlusReader } from '../../../../../domains/token-security/goplus-source';
+import type { HoneypotPairsReader } from '../../../../../domains/token-security/honeypot-pairs-source';
+import { getPoolSourceProfile } from './profiles';
 
 const sharedGoPlus: GoPlusReader = async (...args) => (await import('../../../../../domains/token-security/goplus-source')).readGoPlusToken(...args);
+const sharedHoneypot: HoneypotPairsReader = async (...args) => (await import('../../../../../domains/token-security/honeypot-pairs-source')).readHoneypotPairs(...args);
 
 interface Port {
   postMessage(value: WorkerInput): void;terminate(): void;
@@ -12,10 +15,10 @@ interface Port {
   onerror: ((event: ErrorEvent) => void) | null;
   onmessageerror: ((event: MessageEvent) => void) | null;
 }
-export function createPoolSourceService(profile: (chainId: number) => SourceProfile | undefined,
+export function createPoolSourceService(profile: (chainId: number) => SourceProfile | undefined = getPoolSourceProfile,
   factory: () => Port = () => new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' }),
-  loadFallback: () => Promise<PoolSourceEngine> = () => import('./engine').then((m) => new m.PoolSourceEngine(undefined, sharedGoPlus)),
-  readGoPlus: GoPlusReader = sharedGoPlus): PoolSourceService {
+  loadFallback: () => Promise<PoolSourceEngine> = () => import('./engine').then((m) => new m.PoolSourceEngine(undefined, sharedGoPlus, sharedHoneypot)),
+  readGoPlus: GoPlusReader = sharedGoPlus, readHoneypot: HoneypotPairsReader = sharedHoneypot): PoolSourceService {
   let worker: Port | undefined, sequence = 0, ready = false, fallback: Promise<PoolSourceEngine> | undefined;
   let startupTimer: ReturnType<typeof setTimeout> | undefined;
   const dataRequests = new Map<number, AbortController>();
@@ -50,16 +53,17 @@ export function createPoolSourceService(profile: (chainId: number) => SourceProf
     next.onmessage = ({ data }) => {
       if (worker !== next) return;
       if (data.kind === 'ready') { ready = true;clearTimeout(startupTimer);dispatch();return; }
-      if (data.kind === 'goplus-cancel') { dataRequests.get(data.id)?.abort();dataRequests.delete(data.id);return; }
-      if (data.kind === 'goplus-read') {
+      if (data.kind === 'token-cancel') { dataRequests.get(data.id)?.abort();dataRequests.delete(data.id);return; }
+      if (data.kind === 'token-read') {
         const controller = new AbortController();dataRequests.get(data.id)?.abort();dataRequests.set(data.id, controller);
         const respond = (message: WorkerInput) => {
           if (worker !== next || controller.signal.aborted) return;
           try { next.postMessage(message); } catch { downgrade(); }
         };
-        void readGoPlus(data.chainId, data.token, data.maxAgeMs, controller.signal).then(
-          (result) => respond({ kind: 'goplus-result', id: data.id, result }),
-          () => respond({ kind: 'goplus-result', id: data.id, error: 'GOPLUS_UNAVAILABLE' }),
+        const read = data.source === 'goplus' ? readGoPlus : readHoneypot;
+        void read(data.chainId, data.token, data.maxAgeMs, controller.signal).then(
+          (result) => respond({ kind: 'token-result', id: data.id, result }),
+          () => respond({ kind: 'token-result', id: data.id, error: 'TOKEN_SOURCE_UNAVAILABLE' }),
         ).finally(() => { if (dataRequests.get(data.id) === controller) dataRequests.delete(data.id); });
         return;
       }

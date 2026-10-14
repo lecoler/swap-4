@@ -4,7 +4,7 @@ import { fileURLToPath } from 'node:url';
 import path from 'node:path';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { Worker, isMainThread, workerData, parentPort } from 'node:worker_threads';
+import { Worker, isMainThread, parentPort } from 'node:worker_threads';
 import { encodeAbiParameters, encodeFunctionData, decodeFunctionResult, keccak256, parseUnits, toHex } from 'viem';
 
 const root = new URL('../../.tmp/pool-source-audit/', import.meta.url);
@@ -16,25 +16,25 @@ const samples = [
   ['AI-hook', '0x2e8c31162b855a2ffa90f6f8634643ad6f111e18'],
 ];
 const manager = '0x8366a39cc670b4001a1121b8f6a443a643e40951';
-const addr = value => typeof value === 'string' && /^0x[0-9a-f]{40}$/i.test(value) ? value.toLowerCase() : null;
-const poolId = value => typeof value === 'string' && /^0x[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null;
-const usd = value => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
-const delay = ms => new Promise(resolve => setTimeout(resolve, ms));
-const precisionJson = raw => JSON.parse(raw.replace(/"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
-  token => token[0] === '"' ? token : `"${token}"`));
+const addr = (value) => typeof value === 'string' && /^0x[0-9a-f]{40}$/i.test(value) ? value.toLowerCase() : null;
+const poolId = (value) => typeof value === 'string' && /^0x[0-9a-f]{64}$/i.test(value) ? value.toLowerCase() : null;
+const usd = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)) && Number(value) >= 0 ? Number(value) : null;
+const delay = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+const precisionJson = (raw) => JSON.parse(raw.replace(/"(?:\\.|[^"\\])*"|-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?/g,
+  (token) => token[0] === '"' ? token : `"${token}"`));
 function goPlusPools(body, token) {
-  assert.equal(body.code,1,'GoPlus business failure');
-  const record=Object.entries(body.result??{}).find(([key])=>key.toLowerCase()===token.toLowerCase())?.[1];
-  assert(record,'GoPlus token missing');
-  assert(Array.isArray(record.dex),'GoPlus dex missing');
+  assert.equal(body.code, 1, 'GoPlus business failure');
+  const record = Object.entries(body.result ?? {}).find(([key]) => key.toLowerCase() === token.toLowerCase())?.[1];
+  assert(record, 'GoPlus token missing');
+  assert(Array.isArray(record.dex), 'GoPlus dex missing');
   return record.dex;
 }
 
 // Retained historical directory probes must not infer an endpoint from current Transit configuration.
 function legacyDirectoryEndpoint() {
-  const i=process.argv.indexOf('--endpoint');
-  assert(i>=0&&process.argv[i+1], 'Legacy directory audit requires --endpoint; use --worker for current sources');
-  return process.argv[i+1];
+  const i = process.argv.indexOf('--endpoint');
+  assert(i >= 0 && process.argv[i + 1], 'Legacy directory audit requires --endpoint; use --worker for current sources');
+  return process.argv[i + 1];
 }
 
 // Build the real browser transport and optional read-only candidate/quote pipeline.
@@ -52,7 +52,7 @@ async function workerProbe() {
     assert(/^[0-9a-f]{7,40}$/i.test(sourceRef), 'Source ref must be a commit hash');
     const cwd = fileURLToPath(new URL('../../', import.meta.url));
     const changed = execFileSync('git', ['diff', '--name-only', sourceRef, '--', 'src/'], { cwd, encoding: 'utf8' }).trim().split(/\r?\n/);
-    for (const file of changed.filter(file => /\.tsx?$/.test(file) && !file.toLowerCase().includes('.env'))) {
+    for (const file of changed.filter((file) => /\.tsx?$/.test(file) && !file.toLowerCase().includes('.env'))) {
       overlays.set(path.resolve(cwd, file).replaceAll('\\', '/').toLowerCase(),
         execFileSync('git', ['show', `${sourceRef}:${file}`], { cwd, encoding: 'utf8', maxBuffer: 4 * 1024 * 1024 }));
     }
@@ -65,8 +65,8 @@ async function workerProbe() {
   assert(inputToken && Number.isInteger(inputDecimals) && inputDecimals >= 0 && inputDecimals <= 255, 'Invalid input token/decimals');
   let block = arg('--block', 'latest');
   if (block === 'current') {
-    const response = await fetch(rpcUrl, { method:'POST', headers:{'content-type':'application/json'},
-      body:JSON.stringify({jsonrpc:'2.0',id:1,method:'eth_blockNumber',params:[]}) });
+    const response = await fetch(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'eth_blockNumber', params: [] }) });
     assert(response.ok, `Public RPC block lookup HTTP ${response.status}`);
     block = (await response.json()).result;
   }
@@ -80,6 +80,7 @@ async function workerProbe() {
 import { createPoolSourceService } from '${module}/pool-sources/service';
 import { subgraphSources } from '${module}/pool-sources/subgraph/config';
 import { robinhoodSourceProfile, ROBINHOOD_DISCOVERY_POLICY } from '${module}/config/robinhood';
+import { getPoolSourceProfile } from '${module}/pool-sources/profiles';
 import { loadEvmChainFeatureProfiles } from '/src/ecosystems/evm/config/chain-feature-profiles';
 import { createSourceDiscovery, makeSourceRequest } from '${module}/source-discovery';
 import { sourceFastRoutes } from '${module}/source-fast-routes';
@@ -90,7 +91,7 @@ import { getSwapRefreshIntervalMs } from '/src/ecosystems/evm/config/quote-lifet
 import { getTokenPrices } from '${module}/market-prices';
 import { pricePath, pricePoolScope } from '${domain}/price-pools';
 import { prepareMarketSelection } from '${module}/selection';
-import { createRobinhoodDiscoveryRequest } from '${domain}/candidate-request';
+import { createDiscoveryRequest } from '${domain}/candidate-request';
 import { EMPTY_BOUNDARY } from '${domain}/candidate-request';
 import { AggregatorClient } from '${domain}/client';
 import { getAggregatorDeployment } from '${domain}/config';
@@ -113,7 +114,7 @@ import { POOL_IDENTITY_PAGE_ABI } from '${domain}/abi/PoolIdentityPage';
 import { FIXED_QUOTER_ABI } from '${domain}/abi/FixedRouteQuoter';
 import { POOL_CLASSIFIER_ABI } from '${domain}/abi/PoolClassifier';
 import { TOKEN_PRICE_LENS_ABI } from '${domain}/abi/TokenPriceLens';
-window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow, warmup, takeover, diagnose, comparePools, localCandidates, block, proxyChain, sourceTimeout, fastRoutes, candidateRuntime, rpcUrl }) => {
+window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow, warmup, takeover, diagnose, comparePools, localCandidates, block, proxyChain, configuredProfile, quote3Only, sourceTimeout, fastRoutes, candidateRuntime, rpcUrl }) => {
   if (proxyChain) {
     const fixtures = {
       1: ['0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',6,'0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2',18],
@@ -121,15 +122,16 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
       8453: ['0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',6,'0x4200000000000000000000000000000000000006',18],
       42161: ['0xaf88d065e77c8cc2239327c5edb3a432268e5831',6,'0x82af49447d8a07e3bd95bd0d56f35241523fbab1',18],
     };
-    const [tokenIn,decimalsIn,tokenOut,decimalsOut]=fixtures[proxyChain];
+    const [tokenIn,decimalsIn,tokenOut,decimalsOut]=configuredProfile?[inputToken,inputDecimals,token,18]:fixtures[proxyChain];
     const subgraphs=subgraphSources(proxyChain);
-    const profile={chainId:proxyChain,revision:'proxy-audit',common:[tokenIn,tokenOut],hot:[],wrappedNative:tokenOut,
+    let profile=configuredProfile?getPoolSourceProfile(proxyChain):{chainId:proxyChain,revision:'proxy-audit',common:[tokenIn,tokenOut],hot:[],wrappedNative:tokenOut,
       subgraphs,transit:{endpoint:'https://api.muskswap.club/pools/quote'},networks:{},managers:subgraphs.flatMap(s=>s.manager?[s.manager]:[]),
       tokenDecimals:{[tokenIn]:decimalsIn,[tokenOut]:decimalsOut,'0x0000000000000000000000000000000000000000':18},lightMs:1000,cacheMs:30000,timeoutMs:sourceTimeout};
+    if(quote3Only) profile={...profile,networks:{},subgraphs:[],transit:undefined,pancake:undefined};
     const service=createPoolSourceService(()=>profile),stages=[],start=performance.now();
-    const subscribe=type=>new Promise(resolve=>service.subscribe({chainId:proxyChain,tokenIn,tokenOut,type},event=>{
-      stages.push({type,ms:Math.round(performance.now()-start),pools:event.pools.length,unresolved:event.unresolved.length,sources:event.sources,
-        protocols:[0,1,2].map(protocol=>({protocol,count:event.pools.filter(p=>p.protocol===protocol).length,
+    const subscribe=type=>new Promise(resolve=>service.subscribe({chainId:proxyChain,tokenIn,tokenOut,type,tokenDecimals:{[tokenIn]:decimalsIn,[tokenOut]:decimalsOut}},event=>{
+      stages.push({type,ms:Math.round(performance.now()-start),pools:event.pools.length,pairs:event.pairs??[],unresolved:event.unresolved.length,sources:event.sources,
+        protocols:(profile.subgraphs??[]).map(({protocol})=>({protocol,count:event.pools.filter(p=>p.protocol===protocol).length,
           withDepth:event.pools.filter(p=>p.protocol===protocol&&p.observations.length).length})),coverage:event.coverage});resolve();
     }));
     await Promise.all([subscribe('light'),subscribe('full')]);await subscribe('full');
@@ -138,7 +140,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
   await loadEvmChainFeatureProfiles(4663, ['tokens']);
   const profile = robinhoodSourceProfile(), start = performance.now(), rpcCalls = [], stages = [];
   if (candidateRuntime) ROBINHOOD_AGGREGATOR_DEPLOYMENT.identitySnapshots = true;
-  const deployment = getAggregatorDeployment(4663), request = createRobinhoodDiscoveryRequest(inputToken, token);
+  const deployment = getAggregatorDeployment(4663), request = createDiscoveryRequest(4663, inputToken, token);
   const overrides = candidateRuntime ? { [deployment.contracts.CandidatePools]: { code: candidateRuntime } } : undefined;
   window.auditGasCalls = [];
   const candidateResults = [], originalDiscover = AggregatorClient.prototype.discover;
@@ -366,18 +368,17 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
   await writeFile(path.join(directory, 'audit-rpc.ts'), 'export const createPublicReadClient = () => window.auditRpc; export const createPublicReadEndpointClient = createPublicReadClient;');
   await build({ configFile: false, envFile: false, publicDir: false, logLevel: 'error', define: { __DEV_EVENT_LOG__: 'false' },
     plugins: [sourcePlugin()], worker: { plugins: () => [sourcePlugin()] },
-    resolve: { alias: [{ find: /^(?:.*\/)?public-read-client$/, replacement: path.join(directory,'audit-rpc.ts') }] },
+    resolve: { alias: [{ find: /^(?:.*\/)?public-read-client$/, replacement: path.join(directory, 'audit-rpc.ts') }] },
     build: { target: 'es2020', outDir: buildDir, emptyOutDir: true, rollupOptions: { input: path.join(directory, 'worker-probe.html') } } });
   const server = createServer(async (req, res) => {
     const file = path.resolve(buildDir, '.' + new URL(req.url, 'http://localhost').pathname);
-    if (!file.startsWith(buildDir + path.sep)) {res.writeHead(403);res.end();return;}
-    try { const data = await readFile(file);res.writeHead(200, {'content-type':file.endsWith('.html')?'text/html':'text/javascript'});res.end(data); }
-    catch {res.writeHead(404);res.end();}
+    if (!file.startsWith(buildDir + path.sep)) { res.writeHead(403);res.end();return; }
+    try { const data = await readFile(file);res.writeHead(200, { 'content-type': file.endsWith('.html') ? 'text/html' : 'text/javascript' });res.end(data); } catch { res.writeHead(404);res.end(); }
   });
-  await new Promise(resolve => server.listen(0, '127.0.0.1', resolve));let browser;
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));let browser;
   try {
     const browserChannel = arg('--browser-channel', 'headless-shell');
-    assert(['headless-shell','chromium','chrome'].includes(browserChannel),'Invalid browser channel');
+    assert(['headless-shell', 'chromium', 'chrome'].includes(browserChannel), 'Invalid browser channel');
     browser = await chromium.launch({ headless: true, ...(browserChannel === 'headless-shell' ? {} : { channel: browserChannel }) });
     const page = await browser.newPage();
     const poolApiDelayMs = Number(arg('--pool-api-delay', 0));
@@ -386,12 +387,12 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
       await delay(poolApiDelayMs);await route.continue().catch(() => undefined);
     });
     const errors = [], requests = [], workers = [], requestRecords = new Map();
-    page.on('pageerror', e => errors.push(e.message));page.on('worker', w => workers.push(w.url()));
-    page.on('request', r => {
+    page.on('pageerror', (e) => errors.push(e.message));page.on('worker', (w) => workers.push(w.url()));
+    page.on('request', (r) => {
       const url = new URL(r.url());if (url.hostname === '127.0.0.1') return;
-      const record = { host:url.host, path:url.pathname, method:r.method() };requestRecords.set(r,record);
+      const record = { host: url.host, path: url.pathname, method: r.method() };requestRecords.set(r, record);
       if (url.host === rpcAddress.host && r.method() === 'POST') {
-        try { record.rpcId = JSON.parse(r.postData() ?? '{}').id; } catch {}
+        try { record.rpcId = JSON.parse(r.postData() ?? '{}').id; } catch { /* Optional diagnostic ID. */ }
       }
       if (/^\/v[12]\/chains\/\d+\/v4\/(?:pools|candidates)$/.test(url.pathname) && r.method() === 'POST') {
         try {
@@ -399,18 +400,20 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
           record.directoryQuery = { tokenIn: addr(body.tokenIn), tokenOut: addr(body.tokenOut), tokens: Array.isArray(body.tokens) ? body.tokens.map(addr).filter(Boolean) : [],
             counterpartTokens: Array.isArray(body.counterpartTokens) ? body.counterpartTokens.map(addr).filter(Boolean) : null,
             paginated: url.searchParams.has('cursor') };
-        } catch { record.directoryQuery = { invalid:true }; }
+        } catch { record.directoryQuery = { invalid: true }; }
       }
       requests.push(record);
     });
-    page.on('response', response => { const record=requestRecords.get(response.request());if(record)record.status=response.status(); });
-    page.on('requestfinished', r => { const record=requestRecords.get(r);if(record){
-      const t=r.timing();record.ms=Math.round(t.responseEnd);
-      record.timing={startTime:t.startTime,dns:Math.max(0,t.domainLookupEnd-t.domainLookupStart),
-        connect:Math.max(0,t.connectEnd-t.connectStart),tls:t.secureConnectionStart<0?0:Math.max(0,t.connectEnd-t.secureConnectionStart),
-        wait:Math.max(0,t.responseStart-t.requestStart),download:Math.max(0,t.responseEnd-t.responseStart)};
-    } });
-    page.on('requestfailed', r => { const record=requestRecords.get(r);if(record)record.error=r.failure()?.errorText; });
+    page.on('response', (response) => { const record = requestRecords.get(response.request());if (record)record.status = response.status(); });
+    page.on('requestfinished', (r) => {
+ const record = requestRecords.get(r);if (record) {
+      const t = r.timing();record.ms = Math.round(t.responseEnd);
+      record.timing = { startTime: t.startTime, dns: Math.max(0, t.domainLookupEnd - t.domainLookupStart),
+        connect: Math.max(0, t.connectEnd - t.connectStart), tls: t.secureConnectionStart < 0 ? 0 : Math.max(0, t.connectEnd - t.secureConnectionStart),
+        wait: Math.max(0, t.responseStart - t.requestStart), download: Math.max(0, t.responseEnd - t.responseStart) };
+    }
+});
+    page.on('requestfailed', (r) => { const record = requestRecords.get(r);if (record)record.error = r.failure()?.errorText; });
     if (process.argv.includes('--fallback')) await page.addInitScript(() => {
       window.Worker = undefined;delete AbortSignal.prototype.throwIfAborted;delete AbortSignal.timeout;delete AbortSignal.any;
     });
@@ -432,7 +435,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
         };
       });
     });
-    const result = await page.evaluate((args) => globalThis.runAudit(args), { token, inputToken, inputDecimals, block, rpcUrl, candidateRuntime: candidateArtifact?.runtime, proxyChain: Number(arg('--proxy-chain',0)), sourceTimeout: Number(arg('--source-timeout',5000)), quote: process.argv.includes('--quote'), market: process.argv.includes('--market'), flow: process.argv.includes('--flow'), warmup: process.argv.includes('--warmup'), takeover: process.argv.includes('--takeover'), diagnose: process.argv.includes('--diagnose'), comparePools: process.argv.includes('--compare-pools'), localCandidates: process.argv.includes('--local-candidates'), fastRoutes: process.argv.includes('--fast-routes') });
+    const result = await page.evaluate((args) => globalThis.runAudit(args), { token, inputToken, inputDecimals, block, rpcUrl, candidateRuntime: candidateArtifact?.runtime, proxyChain: Number(arg('--proxy-chain', 0)), configuredProfile: process.argv.includes('--configured-profile'), quote3Only: process.argv.includes('--quote3-only'), sourceTimeout: Number(arg('--source-timeout', 5000)), quote: process.argv.includes('--quote'), market: process.argv.includes('--market'), flow: process.argv.includes('--flow'), warmup: process.argv.includes('--warmup'), takeover: process.argv.includes('--takeover'), diagnose: process.argv.includes('--diagnose'), comparePools: process.argv.includes('--compare-pools'), localCandidates: process.argv.includes('--local-candidates'), fastRoutes: process.argv.includes('--fast-routes') });
     if (process.argv.includes('--measure-gas')) {
       // Replay after the timed product flow. These diagnostic requests are not quote RPCs.
       const calls = await page.evaluate(() => window.auditGasCalls);
@@ -441,7 +444,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
       const compiled = JSON.parse(solc.compile(JSON.stringify({ language: 'Solidity', sources: { 'Probe.sol': { content } }, settings: {
         optimizer: { enabled: true, runs: 200 }, evmVersion: 'cancun', outputSelection: { '*': { '*': ['abi', 'evm.deployedBytecode.object'] } },
       } })));
-      assert(!compiled.errors?.some(e=>e.severity==='error'), 'Gas probe compilation failed');
+      assert(!compiled.errors?.some((e) => e.severity === 'error'), 'Gas probe compilation failed');
       const probe = compiled.contracts['Probe.sol'].ReadGasProbe, probeAddress = '0x000000000000000000000000000000000007a500';
       result.gasMeasurements = [];
       for (const call of calls) {
@@ -450,8 +453,8 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
         const response = await fetch(rpcUrl, { method: 'POST', headers: { 'content-type': 'application/json' },
           body: JSON.stringify({ jsonrpc: '2.0', id: call.rpcId, method: 'eth_call', params: [{ to: probeAddress, gas: toHex(50_000_000),
             data: encodeFunctionData({ abi: probe.abi, functionName: 'measure', args: [tx.to, tx.data, BigInt(tx.gas)] }) }, callBlock,
-            { ...state, [probeAddress]: { code: '0x'+probe.evm.deployedBytecode.object } }] }), signal: AbortSignal.timeout(60000) });
-        if (!response.ok) { result.gasMeasurements.push({ rpcId:call.rpcId,operation:call.operation,error:`HTTP ${response.status}` });continue; }
+            { ...state, [probeAddress]: { code: '0x' + probe.evm.deployedBytecode.object } }] }), signal: AbortSignal.timeout(60000) });
+        if (!response.ok) { result.gasMeasurements.push({ rpcId: call.rpcId, operation: call.operation, error: `HTTP ${response.status}` });continue; }
         const body = await response.json();
         const measured = body.result ? decodeFunctionResult({ abi: probe.abi, functionName: 'measure', data: body.result }) : undefined;
         result.gasMeasurements.push({ rpcId: call.rpcId, operation: call.operation, executionGas: measured ? Number(measured[1]) : undefined,
@@ -471,20 +474,25 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
         tx.onerror = () => reject(tx.error);
       };
     }));
-    const report = { checkedAt:new Date().toISOString(), sourceRef: sourceRef || 'working-tree', candidateSourceHash: candidateArtifact?.sourceHash, block, rpcUrl, browserChannel, poolApiDelayMs, ...result, workers, requests, errors };
+    const report = { checkedAt: new Date().toISOString(), sourceRef: sourceRef || 'working-tree', candidateSourceHash: candidateArtifact?.sourceHash, block, rpcUrl, browserChannel, poolApiDelayMs, ...result, workers, requests, errors };
     const filename = arg('--report', process.argv.includes('--fallback') ? 'worker-fallback.json' : 'worker-live.json');
     assert(/^[\w.-]+\.json$/.test(filename), 'Invalid report filename');
-    await writeFile(new URL(filename, root), JSON.stringify(report,null,2)+'\n');
-    console.log(JSON.stringify({ ...report, candidateResults:undefined, sourceEvents: undefined, classification: undefined, prices: undefined, stages: report.stages.map((s) => ({ ...s, identityIds: undefined, updates: undefined, poolDetails: undefined, poolComparisons: undefined, plan: undefined })), rpcCalls: report.rpcCalls.map((call) => ({ ...call, jobs:undefined, routeDetails: undefined })), requests: undefined }));
+    await writeFile(new URL(filename, root), JSON.stringify(report, null, 2) + '\n');
+    console.log(JSON.stringify({ ...report, candidateResults: undefined, sourceEvents: undefined, classification: undefined, prices: undefined, stages: report.stages.map((s) => ({ ...s, identityIds: undefined, updates: undefined, poolDetails: undefined, poolComparisons: undefined, plan: undefined })), rpcCalls: report.rpcCalls.map((call) => ({ ...call, jobs: undefined, routeDetails: undefined })), requests: undefined }));
     assert(!errors.length, 'Browser runtime errors');
-    if (process.argv.includes('--proxy-chain')) assert(report.stages[1].sources.find(s=>s.source==='subgraph')?.status==='ready' && report.stages[1].protocols.every(p=>p.count>0&&p.withDepth>0), 'Missing subgraph protocol/depth');
+    if (process.argv.includes('--quote3-only')) {
+      assert(report.stages.every((s) => s.pools === 0 && s.pairs.length > 0), 'Quote3 did not emit currency hints');
+      assert.equal(requests.filter((r) => r.path === '/pools/quote3').length, 1, 'Quote3 light/full/cache requested more than once');
+      assert(!report.rpcCalls.length, 'Source collection must not issue RPCs');
+    } else if (process.argv.includes('--configured-profile')) assert(report.stages.some((s) => s.type === 'full' && s.pools > 0 && s.sources.every((p) => p.status !== 'pending')), 'Configured sources did not settle with any pools');
+    else if (process.argv.includes('--proxy-chain')) assert(report.stages[1].sources.find((s) => s.source === 'subgraph')?.status === 'ready' && report.stages[1].protocols.every((p) => p.count > 0 && p.withDepth > 0), 'Missing subgraph protocol/depth');
     if (process.argv.includes('--quote') || process.argv.includes('--flow')) {
-      const required = report.stages.filter(s => process.argv.includes('--flow') ? s.type !== 'seed' : s.type === 'full');
-      assert(required.length && required.every(s => !s.error && BigInt(s.amountOut ?? 0) > 0n), 'Final quote failed');
+      const required = report.stages.filter((s) => process.argv.includes('--flow') ? s.type !== 'seed' : s.type === 'full');
+      assert(required.length && required.every((s) => !s.error && BigInt(s.amountOut ?? 0) > 0n), 'Final quote failed');
     }
-    if(process.argv.includes('--fast-routes'))assert(report.stages.some(s=>s.quoteStatus===0&&s.exactOutputStatus===0),'Fast pool graph EI/EO did not succeed');
-    if(process.argv.includes('--warmup'))assert(BigInt(report.stages.find(s=>s.type==='seed')?.rate?.amountOutUnits??0)>0n,'Seed rate missing');
-    if(process.argv.includes('--takeover'))assert(!report.rpcCalls.some(r=>r.phase==='seed'&&r.operation.startsWith('quoteRoutes')),'Seed quote was not skipped');
+    if (process.argv.includes('--fast-routes'))assert(report.stages.some((s) => s.quoteStatus === 0 && s.exactOutputStatus === 0), 'Fast pool graph EI/EO did not succeed');
+    if (process.argv.includes('--warmup'))assert(BigInt(report.stages.find((s) => s.type === 'seed')?.rate?.amountOutUnits ?? 0) > 0n, 'Seed rate missing');
+    if (process.argv.includes('--takeover'))assert(!report.rpcCalls.some((r) => r.phase === 'seed' && r.operation.startsWith('quoteRoutes')), 'Seed quote was not skipped');
     if (process.argv.includes('--local-candidates')) {
       assert(report.storage.version === 5 && report.storage.preserved && report.storage.count > 0 && report.storage.staticOnly, 'Pool cache upgrade/persistence failed');
       assert(report.stages.every((s) => !s.error && s.status === 0 && s.eo?.status === 0), 'Local EI/EO quote failed');
@@ -494,56 +502,56 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
       for (const s of report.stages.slice(1))assert.deepEqual(s.identityIds, report.stages[0].identityIds, 'Candidate inventory changed');
       assert(!requests.some((r) => r.host !== rpcAddress.host), 'Unexpected third-party request');
     } else assert(process.argv.includes('--fallback') || workers.length === 1, 'Expected one real browser Worker');
-  } finally {await browser?.close();await new Promise(resolve=>server.close(resolve));}
+  } finally { await browser?.close();await new Promise((resolve) => server.close(resolve)); }
 }
 async function goPlusProbe() {
-  await mkdir(root,{recursive:true});
-  const report={checkedAt:new Date().toISOString(),scope:'independent public HTTP; no risk module, credentials or RPC',samples:[]};
-  const reference=await readFile(new URL('live.json',root),'utf8').then(JSON.parse).catch(()=>null);
-  const cases=[...samples,['CONVIK','0xfb40d181d64247ece9f5815360609964ff988275','0xdc35d8e765e2ebea29f491c79fac81bb3cf44fcb']];
-  for(const [name,token,expected] of cases){
-    const start=performance.now();
-    try{
-      const response=await fetch(`https://api.gopluslabs.io/api/v1/token_security/4663?contract_addresses=${token}`,{
-        headers:{accept:'application/json',origin:'http://127.0.0.1:5179'},signal:AbortSignal.timeout(20000)});
-      const raw=await response.text();await writeFile(new URL(`${name}-goplus.txt`,root),raw);
-      assert(response.ok,`HTTP_${response.status}`);
-      const body=JSON.parse(raw),rows=goPlusPools(body,token);
-      const known=reference?.samples.find(s=>s.token===token)?.pools??[];
-      const matches=rows.map(p=>{
-        const identity=(p.pair??'').toLowerCase(),manager=(p.pool_manager??'').toLowerCase();
-        const matched=known.find(q=>q.id===identity&&(!manager||q.manager===manager));
-        return {pair:identity,protocol:p.liquidity_type,validIdentity:!!(addr(identity)||poolId(identity)),
-          ...(p.liquidity_type==='UniV4'?{validManager:!!addr(manager)}:{}),
-          referenceMatched:!!matched,referenceContainsToken:matched?.tokens.includes(token),
-          ...(matched?.poolKey?{referenceFee:matched.poolKey.fee,reportedFee:p.pool_fee,
-            feeRatioMatches:p.pool_fee==null||matched.poolKey.fee===0x800000?null:parseUnits(p.pool_fee,6)===BigInt(matched.poolKey.fee),
-            feeComparison:p.pool_fee==null?'missing':matched.poolKey.fee===0x800000?'dynamic-poolkey-flag-not-rate':'static-rate'}:{}),
-          missingFields:['token0','token1','currency0','currency1','tickSpacing','hooks'].filter(k=>p[k]===undefined)};
+  await mkdir(root, { recursive: true });
+  const report = { checkedAt: new Date().toISOString(), scope: 'independent public HTTP; no risk module, credentials or RPC', samples: [] };
+  const reference = await readFile(new URL('live.json', root), 'utf8').then(JSON.parse).catch(() => null);
+  const cases = [...samples, ['CONVIK', '0xfb40d181d64247ece9f5815360609964ff988275', '0xdc35d8e765e2ebea29f491c79fac81bb3cf44fcb']];
+  for (const [name, token, expected] of cases) {
+    const start = performance.now();
+    try {
+      const response = await fetch(`https://api.gopluslabs.io/api/v1/token_security/4663?contract_addresses=${token}`, {
+        headers: { accept: 'application/json', origin: 'http://127.0.0.1:5179' }, signal: AbortSignal.timeout(20000) });
+      const raw = await response.text();await writeFile(new URL(`${name}-goplus.txt`, root), raw);
+      assert(response.ok, `HTTP_${response.status}`);
+      const body = JSON.parse(raw), rows = goPlusPools(body, token);
+      const known = reference?.samples.find((s) => s.token === token)?.pools ?? [];
+      const matches = rows.map((p) => {
+        const identity = (p.pair ?? '').toLowerCase(), manager = (p.pool_manager ?? '').toLowerCase();
+        const matched = known.find((q) => q.id === identity && (!manager || q.manager === manager));
+        return { pair: identity, protocol: p.liquidity_type, validIdentity: !!(addr(identity) || poolId(identity)),
+          ...(p.liquidity_type === 'UniV4' ? { validManager: !!addr(manager) } : {}),
+          referenceMatched: !!matched, referenceContainsToken: matched?.tokens.includes(token),
+          ...(matched?.poolKey ? { referenceFee: matched.poolKey.fee, reportedFee: p.pool_fee,
+            feeRatioMatches: p.pool_fee == null || matched.poolKey.fee === 0x800000 ? null : parseUnits(p.pool_fee, 6) === BigInt(matched.poolKey.fee),
+            feeComparison: p.pool_fee == null ? 'missing' : matched.poolKey.fee === 0x800000 ? 'dynamic-poolkey-flag-not-rate' : 'static-rate' } : {}),
+          missingFields: ['token0', 'token1', 'currency0', 'currency1', 'tickSpacing', 'hooks'].filter((k) => p[k] === undefined) };
       });
-      const row={name,token,status:response.status,code:body.code,ms:Math.round(performance.now()-start),bytes:Buffer.byteLength(raw),
-        allowOrigin:response.headers.get('access-control-allow-origin'),count:rows.length,
-        protocolCounts:Object.fromEntries([...new Set(rows.map(p=>p.liquidity_type))].map(k=>[k,rows.filter(p=>p.liquidity_type===k).length])),
-        fields:[...new Set(rows.flatMap(Object.keys))],referenceCollectedAt:reference?.startedAt,
-        ...(expected?{expected,expectedListed:rows.some(p=>p.pair?.toLowerCase()===expected)}:{}),rows,matches};
+      const row = { name, token, status: response.status, code: body.code, ms: Math.round(performance.now() - start), bytes: Buffer.byteLength(raw),
+        allowOrigin: response.headers.get('access-control-allow-origin'), count: rows.length,
+        protocolCounts: Object.fromEntries([...new Set(rows.map((p) => p.liquidity_type))].map((k) => [k, rows.filter((p) => p.liquidity_type === k).length])),
+        fields: [...new Set(rows.flatMap(Object.keys))], referenceCollectedAt: reference?.startedAt,
+        ...(expected ? { expected, expectedListed: rows.some((p) => p.pair?.toLowerCase() === expected) } : {}), rows, matches };
       report.samples.push(row);
-      console.log(JSON.stringify({...row,rows:undefined,matches:undefined,matched:matches.filter(m=>m.referenceMatched).length}));
-    }catch(error){report.samples.push({name,token,error:error.message});console.log(JSON.stringify({name,error:error.message}));}
-    await writeFile(new URL('goplus-live.json',root),JSON.stringify(report,null,2)+'\n');
-    await delay(Math.max(0,2100-(performance.now()-start)));
+      console.log(JSON.stringify({ ...row, rows: undefined, matches: undefined, matched: matches.filter((m) => m.referenceMatched).length }));
+    } catch (error) { report.samples.push({ name, token, error: error.message });console.log(JSON.stringify({ name, error: error.message })); }
+    await writeFile(new URL('goplus-live.json', root), JSON.stringify(report, null, 2) + '\n');
+    await delay(Math.max(0, 2100 - (performance.now() - start)));
   }
-  try{
-    const token=samples[0][1],response=await fetch(`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`,{signal:AbortSignal.timeout(20000)});
-    assert(response.ok,`HTTP_${response.status}`);
-    const rows=await response.json();assert(Array.isArray(rows));
-    await writeFile(new URL('BACKED-dexscreener-goplus-comparison.txt',root),JSON.stringify(rows));
-    const goIds=new Set(report.samples[0].rows?.map(p=>p.pair.toLowerCase()));
-    report.currentDexScreenerComparison={checkedAt:new Date().toISOString(),pools:rows.map(p=>({id:p.pairAddress,labels:p.labels,
-      token0:p.baseToken?.address,token1:p.quoteToken?.address,liquidityUsd:p.liquidity?.usd,
-      alsoInGoPlus:goIds.has(p.pairAddress?.toLowerCase())}))};
+  try {
+    const token = samples[0][1], response = await fetch(`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`, { signal: AbortSignal.timeout(20000) });
+    assert(response.ok, `HTTP_${response.status}`);
+    const rows = await response.json();assert(Array.isArray(rows));
+    await writeFile(new URL('BACKED-dexscreener-goplus-comparison.txt', root), JSON.stringify(rows));
+    const goIds = new Set(report.samples[0].rows?.map((p) => p.pair.toLowerCase()));
+    report.currentDexScreenerComparison = { checkedAt: new Date().toISOString(), pools: rows.map((p) => ({ id: p.pairAddress, labels: p.labels,
+      token0: p.baseToken?.address, token1: p.quoteToken?.address, liquidityUsd: p.liquidity?.usd,
+      alsoInGoPlus: goIds.has(p.pairAddress?.toLowerCase()) })) };
     console.log(JSON.stringify(report.currentDexScreenerComparison));
-  }catch(error){report.comparisonError=error.message;}
-  await writeFile(new URL('goplus-live.json',root),JSON.stringify(report,null,2)+'\n');
+  } catch (error) { report.comparisonError = error.message; }
+  await writeFile(new URL('goplus-live.json', root), JSON.stringify(report, null, 2) + '\n');
 }
 function protocol(label, id) {
   const text = String(label).toLowerCase();
@@ -558,7 +566,7 @@ function unwrap(source, raw, token) {
   if (source === 'geckoterminal') { assert(Array.isArray(b.data)); return { body: b, rows: b.data, pagination: b.links?.next ? 'more' : 'page-1-only' }; }
   if (source === 'dexpaprika') { assert(Array.isArray(b.results)); return { body: b, rows: b.results, pagination: b.has_next_page ? 'more' : 'finished', nextCursor: b.next_cursor }; }
   assert.equal(b.schemaVersion, '4'); assert.equal(b.chainId, '4663'); assert.equal(b.status, 'READY');
-  assert.equal(b.coverageStatus, 'COMPLETE'); assert.deepEqual(b.tokens.map(x => x.toLowerCase()), [token]);
+  assert.equal(b.coverageStatus, 'COMPLETE'); assert.deepEqual(b.tokens.map((x) => x.toLowerCase()), [token]);
   assert(Array.isArray(b.pools));
   return { body: b, rows: b.pools, pagination: b.nextCursor === null ? 'finished' : 'more', nextCursor: b.nextCursor };
 }
@@ -570,7 +578,7 @@ function normalize(source, r, token) {
     dex = r.dexId; label = r.labels?.join(',') ?? ''; liquidity = usd(r.liquidity?.usd);
   } else if (source === 'geckoterminal') {
     const rel = r.relationships; id = r.attributes?.address;
-    const relation = name => { const v = rel?.[name]?.data?.id; assert(v?.startsWith('robinhood_')); return v.slice('robinhood_'.length); };
+    const relation = (name) => { const v = rel?.[name]?.data?.id; assert(v?.startsWith('robinhood_')); return v.slice('robinhood_'.length); };
     a = relation('base_token'); b = relation('quote_token');
     dex = rel?.dex?.data?.id; label = dex; liquidity = usd(r.attributes?.reserve_in_usd);
   } else if (source === 'dexpaprika') {
@@ -582,8 +590,8 @@ function normalize(source, r, token) {
     m = addr(r.poolManager); assert(m); assert(addr(a) < addr(b));
     key = { currency0: addr(a), currency1: addr(b), fee: Number(r.fee), tickSpacing: Number(r.tickSpacing), hooks: addr(r.hooks) };
     assert(key.hooks); assert(Number.isInteger(key.fee)); assert(Number.isInteger(key.tickSpacing));
-    const hash = keccak256(encodeAbiParameters([{type:'address'},{type:'address'},{type:'uint24'},{type:'int24'},{type:'address'}],
-      [key.currency0,key.currency1,key.fee,key.tickSpacing,key.hooks]));
+    const hash = keccak256(encodeAbiParameters([{ type: 'address' }, { type: 'address' }, { type: 'uint24' }, { type: 'int24' }, { type: 'address' }],
+      [key.currency0, key.currency1, key.fee, key.tickSpacing, key.hooks]));
     assert.equal(hash, poolId(id), 'PoolKey hash mismatch');
   }
   const token0 = addr(a), token1 = addr(b), identity = addr(id) ?? poolId(id);
@@ -593,247 +601,244 @@ function normalize(source, r, token) {
   // Explicit current-chain mapping only; a third-party record does not supply Manager.
   if (!m && p === 'v4' && /uniswap/i.test(dex)) m = manager;
   const canonical = addr(identity) ? `4663:address:${identity}` : m ? `4663:${m}:${identity}` : `4663:unresolved:${source}:${dex}:${identity}`;
-  return { canonical, protocol:p, id:identity, tokens:[token0, token1].sort(), dex, manager:m ?? null,
+  return { canonical, protocol: p, id: identity, tokens: [token0, token1].sort(), dex, manager: m ?? null,
     managerSource: source === 'directory' ? 'response' : m ? 'existing-chain-config' : null,
-    poolKey:key ?? null, source, liquidityUsd:liquidity };
+    poolKey: key ?? null, source, liquidityUsd: liquidity };
 }
 function decode(source, raw, token) {
   const { body, rows, pagination, nextCursor } = unwrap(source, raw, token);
   const pools = [], rejected = [];
-  rows.forEach((r, index) => { try { pools.push(normalize(source, r, token)); } catch (e) { rejected.push({index,reason:e.message}); } });
-  return { count:rows.length, valid:pools.length, rejected, pagination, nextCursorPresent:!!nextCursor,
-    protocols:Object.fromEntries([...new Set(pools.map(p=>p.protocol))].map(k=>[k,pools.filter(p=>p.protocol===k).length])),
-    liquidityCount:pools.filter(p=>p.liquidityUsd!==null).length, completeKeyCount:pools.filter(p=>p.poolKey).length,
-    fields:rows[0] ? Object.keys(rows[0]) : [], attributeFields:rows[0]?.attributes ? Object.keys(rows[0].attributes) : [],
-    responseKeys:Array.isArray(body) ? ['array'] : Object.keys(body), pools };
+  rows.forEach((r, index) => { try { pools.push(normalize(source, r, token)); } catch (e) { rejected.push({ index, reason: e.message }); } });
+  return { count: rows.length, valid: pools.length, rejected, pagination, nextCursorPresent: !!nextCursor,
+    protocols: Object.fromEntries([...new Set(pools.map((p) => p.protocol))].map((k) => [k, pools.filter((p) => p.protocol === k).length])),
+    liquidityCount: pools.filter((p) => p.liquidityUsd !== null).length, completeKeyCount: pools.filter((p) => p.poolKey).length,
+    fields: rows[0] ? Object.keys(rows[0]) : [], attributeFields: rows[0]?.attributes ? Object.keys(rows[0].attributes) : [],
+    responseKeys: Array.isArray(body) ? ['array'] : Object.keys(body), pools };
 }
 function merge(reads) {
   const map = new Map(), conflicts = [];
   for (const read of reads) for (const p of read.pools ?? []) {
     const old = map.get(p.canonical);
-    if (!old) { map.set(p.canonical, {...p, sources:[p.source], observations:[{source:p.source,liquidityUsd:p.liquidityUsd}]}); continue; }
+    if (!old) { map.set(p.canonical, { ...p, sources: [p.source], observations: [{ source: p.source, liquidityUsd: p.liquidityUsd }] }); continue; }
     if (old.tokens.join() !== p.tokens.join() || old.poolKey && p.poolKey && JSON.stringify(old.poolKey) !== JSON.stringify(p.poolKey)) {
-      conflicts.push({canonical:p.canonical,source:p.source}); continue;
+      conflicts.push({ canonical: p.canonical, source: p.source }); continue;
     }
     if (!old.sources.includes(p.source)) old.sources.push(p.source);
-    old.observations.push({source:p.source,liquidityUsd:p.liquidityUsd});
+    old.observations.push({ source: p.source, liquidityUsd: p.liquidityUsd });
     old.poolKey ??= p.poolKey;
   }
-  return { pools:[...map.values()], conflicts };
+  return { pools: [...map.values()], conflicts };
 }
 async function isolate(source, task, timeoutMs) {
   const controller = new AbortController(); let timer;
   try {
     const result = await Promise.race([
-      Promise.resolve().then(()=>task(controller.signal)),
-      new Promise((_,reject)=>{ timer=setTimeout(()=>{controller.abort();reject(new Error('TIMEOUT'));},timeoutMs); }),
+      Promise.resolve().then(() => task(controller.signal)),
+      new Promise((_, reject) => { timer = setTimeout(() => { controller.abort();reject(new Error('TIMEOUT')); }, timeoutMs); }),
     ]);
-    return {source,status:'ok',...result};
-  } catch (e) { return {source,status:'error',error:e.message,pools:[]}; }
-  finally {clearTimeout(timer);}
+    return { source, status: 'ok', ...result };
+  } catch (e) { return { source, status: 'error', error: e.message, pools: [] }; } finally { clearTimeout(timer); }
 }
 async function collect(tasks, timeoutMs) {
   // Catch synchronous exceptions, fetch/JSON/shape failures, and sources that never settle.
-  const settled = await Promise.allSettled(sources.map(source=>isolate(source,tasks[source],timeoutMs)));
-  const results = settled.map((r,i)=>r.status==='fulfilled'?r.value:{source:sources[i],status:'error',error:'UNEXPECTED',pools:[]});
+  const settled = await Promise.allSettled(sources.map((source) => isolate(source, tasks[source], timeoutMs)));
+  const results = settled.map((r, i) => r.status === 'fulfilled' ? r.value : { source: sources[i], status: 'error', error: 'UNEXPECTED', pools: [] });
   const combined = merge(results);
-  return {results, ...combined, degraded:results.some(r=>r.status!=='ok')};
+  return { results, ...combined, degraded: results.some((r) => r.status !== 'ok') };
 }
 async function live() {
-  await mkdir(root,{recursive:true});
+  await mkdir(root, { recursive: true });
   const endpoint = legacyDirectoryEndpoint();
-  const report = {startedAt:new Date().toISOString(),scope:'one page per source/token; no liquidity filtering or RPC',samples:[]};
-  for (const [name,token] of samples) {
+  const report = { startedAt: new Date().toISOString(), scope: 'one page per source/token; no liquidity filtering or RPC', samples: [] };
+  for (const [name, token] of samples) {
     const urls = {
-      dexscreener:`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`,
-      geckoterminal:`https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/${token}/pools?page=1`,
-      dexpaprika:`https://api.dexpaprika.com/networks/robinhood/pools/search?token_address=${token}&limit=100`,
-      directory:`${endpoint}?pageSize=1000`,
+      dexscreener: `https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`,
+      geckoterminal: `https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/${token}/pools?page=1`,
+      dexpaprika: `https://api.dexpaprika.com/networks/robinhood/pools/search?token_address=${token}&limit=100`,
+      directory: `${endpoint}?pageSize=1000`,
     };
-    const tasks = Object.fromEntries(sources.map(source=>[source,async signal=>{
-      const start=performance.now();
-      const response=await fetch(urls[source],{signal,headers:{accept:'application/json',origin:'http://localhost:5173',
-        ...(source==='directory'?{'content-type':'application/json','ngrok-skip-browser-warning':'true'}:{})},
-        ...(source==='directory'?{method:'POST',body:JSON.stringify({tokens:[token]})}:{})});
-      const raw=await response.text();
-      await writeFile(new URL(`${name}-${source}.txt`,root),raw);
-      const metadata={httpStatus:response.status,ms:Math.round(performance.now()-start),bytes:Buffer.byteLength(raw),
-        allowOrigin:response.headers.get('access-control-allow-origin'),retryAfter:response.headers.get('retry-after')};
-      if (!response.ok) return {...metadata,status:'error',error:`HTTP_${response.status}`,pools:[]};
-      return {...metadata,...decode(source,raw,token)};
+    const tasks = Object.fromEntries(sources.map((source) => [source, async (signal) => {
+      const start = performance.now();
+      const response = await fetch(urls[source], { signal, headers: { accept: 'application/json', origin: 'http://localhost:5173',
+        ...(source === 'directory' ? { 'content-type': 'application/json', 'ngrok-skip-browser-warning': 'true' } : {}) },
+        ...(source === 'directory' ? { method: 'POST', body: JSON.stringify({ tokens: [token] }) } : {}) });
+      const raw = await response.text();
+      await writeFile(new URL(`${name}-${source}.txt`, root), raw);
+      const metadata = { httpStatus: response.status, ms: Math.round(performance.now() - start), bytes: Buffer.byteLength(raw),
+        allowOrigin: response.headers.get('access-control-allow-origin'), retryAfter: response.headers.get('retry-after') };
+      if (!response.ok) return { ...metadata, status: 'error', error: `HTTP_${response.status}`, pools: [] };
+      return { ...metadata, ...decode(source, raw, token) };
     }]));
-    const started=performance.now(), result=await collect(tasks,25_000);
-    const row={name,token,ms:Math.round(performance.now()-started),...result};
+    const started = performance.now(), result = await collect(tasks, 25_000);
+    const row = { name, token, ms: Math.round(performance.now() - started), ...result };
     report.samples.push(row);
-    await writeFile(new URL('live.json',root),JSON.stringify(report,null,2)+'\n');
-    console.log(JSON.stringify({name,ms:row.ms,sources:row.results.map(({pools,...r})=>r),merged:row.pools.length,conflicts:row.conflicts.length}));
+    await writeFile(new URL('live.json', root), JSON.stringify(report, null, 2) + '\n');
+    console.log(JSON.stringify({ name, ms: row.ms, sources: row.results.map((r) => ({ ...r, pools: undefined })), merged: row.pools.length, conflicts: row.conflicts.length }));
   }
-  report.finishedAt=new Date().toISOString();
-  await writeFile(new URL('live.json',root),JSON.stringify(report,null,2)+'\n');
+  report.finishedAt = new Date().toISOString();
+  await writeFile(new URL('live.json', root), JSON.stringify(report, null, 2) + '\n');
 }
 async function faults() {
-  const live=JSON.parse(await readFile(new URL('live.json',root),'utf8'));
-  const sample=live.samples[0], token=sample.token;
-  const healthy={};
+  const live = JSON.parse(await readFile(new URL('live.json', root), 'utf8'));
+  const sample = live.samples[0], token = sample.token;
+  const healthy = {};
   for (const s of sources) {
-    const raw=await readFile(new URL(`${sample.name}-${s}.txt`,root),'utf8');
-    assert.equal(sample.results.find(r=>r.source===s).status,'ok',`need successful fixture: ${s}`);
-    healthy[s]=raw;
+    const raw = await readFile(new URL(`${sample.name}-${s}.txt`, root), 'utf8');
+    assert.equal(sample.results.find((r) => r.source === s).status, 'ok', `need successful fixture: ${s}`);
+    healthy[s] = raw;
   }
-  const cases=[];
-  for (const source of sources) for (const fault of ['reject','http500','http429','invalidJSON','neverSettles']) {
-    const tasks=Object.fromEntries(sources.map(s=>[s,async()=>{
+  const cases = [];
+  for (const source of sources) for (const fault of ['reject', 'http500', 'http429', 'invalidJSON', 'neverSettles']) {
+    const tasks = Object.fromEntries(sources.map((s) => [s, async () => {
       await delay(5);
-      if(s===source){
-        if(fault==='neverSettles') return new Promise(()=>{});
-        if(fault==='invalidJSON') return decode(s,'<html>unavailable</html>',token);
-        throw new Error(fault==='http429'?'HTTP_429':fault==='http500'?'HTTP_500':'NETWORK');
+      if (s === source) {
+        if (fault === 'neverSettles') return new Promise(() => {});
+        if (fault === 'invalidJSON') return decode(s, '<html>unavailable</html>', token);
+        throw new Error(fault === 'http429' ? 'HTTP_429' : fault === 'http500' ? 'HTTP_500' : 'NETWORK');
       }
-      return decode(s,healthy[s],token);
+      return decode(s, healthy[s], token);
     }]));
-    const started=performance.now(), result=await collect(tasks,60);
-    const expected=merge(sources.filter(s=>s!==source).map(s=>decode(s,healthy[s],token)));
-    assert.deepEqual(result.pools.map(p=>p.canonical).sort(),expected.pools.map(p=>p.canonical).sort());
-    assert.equal(result.results.filter(r=>r.status==='ok').length,3);
-    assert(result.degraded); assert(result.pools.length>0);
-    cases.push({source,fault,passed:true,remainingPools:result.pools.length,ms:Math.round(performance.now()-started)});
+    const started = performance.now(), result = await collect(tasks, 60);
+    const expected = merge(sources.filter((s) => s !== source).map((s) => decode(s, healthy[s], token)));
+    assert.deepEqual(result.pools.map((p) => p.canonical).sort(), expected.pools.map((p) => p.canonical).sort());
+    assert.equal(result.results.filter((r) => r.status === 'ok').length, 3);
+    assert(result.degraded); assert(result.pools.length > 0);
+    cases.push({ source, fault, passed: true, remainingPools: result.pools.length, ms: Math.round(performance.now() - started) });
   }
-  const emptyTasks=Object.fromEntries(sources.map(s=>[s,async()=>({pools:[],count:0})]));
-  const empty=await collect(emptyTasks,60); assert.equal(empty.degraded,false); assert.equal(empty.pools.length,0);
-  cases.push({fault:'all-valid-empty',passed:true});
-  const errors=await collect(Object.fromEntries(sources.map(s=>[s,()=>{throw new Error('NETWORK');}])),60);
-  assert.equal(errors.pools.length,0); assert(errors.degraded); cases.push({fault:'all-errors-distinct-from-empty',passed:true});
-  const rows=JSON.parse(healthy.dexscreener); rows.push({pairAddress:'invalid'});
-  const invalid=decode('dexscreener',JSON.stringify(rows),token); assert.equal(invalid.rejected.length,1); assert.equal(invalid.valid,rows.length-1);
-  cases.push({fault:'one-malformed-row',passed:true,remainingPools:invalid.valid});
-  const recovered=await collect(Object.fromEntries(sources.map(s=>[s,()=>decode(s,healthy[s],token)])),60);
-  assert.equal(recovered.degraded,false); cases.push({fault:'same-worker-next-request-recovers',passed:true,remainingPools:recovered.pools.length});
-  return {runtime:'Node worker_threads; not browser/CORS validation',cases,passed:cases.length};
+  const emptyTasks = Object.fromEntries(sources.map((s) => [s, async () => ({ pools: [], count: 0 })]));
+  const empty = await collect(emptyTasks, 60); assert.equal(empty.degraded, false); assert.equal(empty.pools.length, 0);
+  cases.push({ fault: 'all-valid-empty', passed: true });
+  const errors = await collect(Object.fromEntries(sources.map((s) => [s, () => { throw new Error('NETWORK'); }])), 60);
+  assert.equal(errors.pools.length, 0); assert(errors.degraded); cases.push({ fault: 'all-errors-distinct-from-empty', passed: true });
+  const rows = JSON.parse(healthy.dexscreener); rows.push({ pairAddress: 'invalid' });
+  const invalid = decode('dexscreener', JSON.stringify(rows), token); assert.equal(invalid.rejected.length, 1); assert.equal(invalid.valid, rows.length - 1);
+  cases.push({ fault: 'one-malformed-row', passed: true, remainingPools: invalid.valid });
+  const recovered = await collect(Object.fromEntries(sources.map((s) => [s, () => decode(s, healthy[s], token)])), 60);
+  assert.equal(recovered.degraded, false); cases.push({ fault: 'same-worker-next-request-recovers', passed: true, remainingPools: recovered.pools.length });
+  return { runtime: 'Node worker_threads; not browser/CORS validation', cases, passed: cases.length };
 }
 async function browserProbe(requestsOverride = null, reportName = 'browser.json') {
-  await mkdir(root,{recursive:true});
-  const {chromium}=await import('@playwright/test');
-  const {createServer}=await import('node:http');
+  await mkdir(root, { recursive: true });
+  const { chromium } = await import('@playwright/test');
+  const { createServer } = await import('node:http');
   const endpoint = requestsOverride ? undefined : legacyDirectoryEndpoint();
-  const token=samples[0][1];
-  const requests=requestsOverride ?? [
-    {source:'dexscreener',url:`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`},
-    {source:'geckoterminal',url:`https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/${token}/pools?page=1`},
-    {source:'dexpaprika',url:`https://api.dexpaprika.com/networks/robinhood/pools/search?token_address=${token}&limit=100`},
-    {source:'directory',url:`${endpoint}?pageSize=1000`,options:{method:'POST',headers:{'content-type':'application/json','ngrok-skip-browser-warning':'true'},body:JSON.stringify({tokens:[token]})}},
+  const token = samples[0][1];
+  const requests = requestsOverride ?? [
+    { source: 'dexscreener', url: `https://api.dexscreener.com/token-pairs/v1/robinhood/${token}` },
+    { source: 'geckoterminal', url: `https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/${token}/pools?page=1` },
+    { source: 'dexpaprika', url: `https://api.dexpaprika.com/networks/robinhood/pools/search?token_address=${token}&limit=100` },
+    { source: 'directory', url: `${endpoint}?pageSize=1000`, options: { method: 'POST', headers: { 'content-type': 'application/json', 'ngrok-skip-browser-warning': 'true' }, body: JSON.stringify({ tokens: [token] }) } },
   ];
   // Serve an isolated empty page; do not start or alter the user's frontend service.
-  const server=createServer((req,res)=>{res.writeHead(200,{'content-type':'text/html'});res.end('<!doctype html><title>Pool source worker audit</title>');});
-  await new Promise(resolve=>server.listen(0,'127.0.0.1',resolve));
+  const server = createServer((req, res) => { res.writeHead(200, { 'content-type': 'text/html' });res.end('<!doctype html><title>Pool source worker audit</title>'); });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   let browser;
   try {
-    browser=await chromium.launch({headless:true});
-    const page=await browser.newPage(), errors=[];
-    page.on('console',message=>{if(message.type()==='error')errors.push(message.text());});
-    page.on('pageerror',error=>errors.push(error.message));
+    browser = await chromium.launch({ headless: true });
+    const page = await browser.newPage(), errors = [];
+    page.on('console', (message) => { if (message.type() === 'error')errors.push(message.text()); });
+    page.on('pageerror', (error) => errors.push(error.message));
     await page.goto(`http://127.0.0.1:${server.address().port}`);
-    const result=await page.evaluate(async ({requests})=>{
-      const workerBody=()=>{
-        self.onmessage=async({data})=>{
-          const results=await Promise.allSettled(data.items.map(async item=>{
-            const controller=new AbortController(), start=performance.now();let timer;
+    const result = await page.evaluate(async ({ requests }) => {
+      const workerBody = () => {
+        self.onmessage = async ({ data }) => {
+          const results = await Promise.allSettled(data.items.map(async (item) => {
+            const controller = new AbortController(), start = performance.now();let timer;
             try {
-              const task=async()=>{
-                if(item.fault==='neverSettles')return new Promise(()=>{});
-                if(item.fault==='reject')throw new Error('NETWORK');
-                if(item.fault==='http429')throw new Error('HTTP_429');
-                if(item.fault==='http500')throw new Error('HTTP_500');
-                if(item.fault==='invalidJSON')return JSON.parse('<html>unavailable</html>');
-                if(item.fixture)return {count:1};
-                const response=await fetch(item.url,{...item.options,signal:controller.signal,credentials:'omit'});
-                if(!response.ok)throw new Error(`HTTP_${response.status}`);
-                const body=await response.json();
-                if(item.source==='goplus'){
-                  if(body.code!==1)throw new Error(`GOPLUS_CODE_${body.code}`);
-                  const token=new URL(item.url).searchParams.get('contract_addresses').toLowerCase();
-                  const record=Object.entries(body.result??{}).find(([key])=>key.toLowerCase()===token)?.[1];
-                  if(!record||!Array.isArray(record.dex))throw new Error('MISSING_DEX_DATA');
-                  const rows=record.dex.filter(p=>['UniV2','UniV3'].includes(p.liquidity_type));
-                  return {count:rows.length,rawCount:record.dex.length,httpStatus:response.status,code:body.code,
-                    fields:[...new Set(rows.flatMap(Object.keys))],
-                    protocolCounts:Object.fromEntries([...new Set(rows.map(p=>p.liquidity_type))].map(k=>[k,rows.filter(p=>p.liquidity_type===k).length]))};
+              const task = async () => {
+                if (item.fault === 'neverSettles') return new Promise(() => {});
+                if (item.fault === 'reject') throw new Error('NETWORK');
+                if (item.fault === 'http429') throw new Error('HTTP_429');
+                if (item.fault === 'http500') throw new Error('HTTP_500');
+                if (item.fault === 'invalidJSON') return JSON.parse('<html>unavailable</html>');
+                if (item.fixture) return { count: 1 };
+                const response = await fetch(item.url, { ...item.options, signal: controller.signal, credentials: 'omit' });
+                if (!response.ok) throw new Error(`HTTP_${response.status}`);
+                const body = await response.json();
+                if (item.source === 'goplus') {
+                  if (body.code !== 1) throw new Error(`GOPLUS_CODE_${body.code}`);
+                  const token = new URL(item.url).searchParams.get('contract_addresses').toLowerCase();
+                  const record = Object.entries(body.result ?? {}).find(([key]) => key.toLowerCase() === token)?.[1];
+                  if (!record || !Array.isArray(record.dex)) throw new Error('MISSING_DEX_DATA');
+                  const rows = record.dex.filter((p) => ['UniV2', 'UniV3'].includes(p.liquidity_type));
+                  return { count: rows.length, rawCount: record.dex.length, httpStatus: response.status, code: body.code,
+                    fields: [...new Set(rows.flatMap(Object.keys))],
+                    protocolCounts: Object.fromEntries([...new Set(rows.map((p) => p.liquidity_type))].map((k) => [k, rows.filter((p) => p.liquidity_type === k).length])) };
                 }
 
                 const rows = Array.isArray(body) ? body : body.data ?? body.results ?? body.pools ?? body.v4Pools;
-                if(!Array.isArray(rows))throw new Error('INVALID_SHAPE');
-                return {count:rows.length,httpStatus:response.status,
-                  ...(item.source.startsWith('rhpools') ? {chainId:body.chain_id, poolCount:body.pool_count,
-                    nextOffset:body.next_offset, protocolCounts:Object.fromEntries([...new Set(rows.map(p=>p.protocol))].map(protocol=>[protocol,rows.filter(p=>p.protocol===protocol).length])),
-                    v4Keys:rows.filter(p=>p.protocol==='v4'&&p.pool_key&&p.manager_address).length,
-                    available:rows.filter(p=>p.liquidity?.status==='available').length,
-                    firstFields:rows[0]?Object.keys(rows[0]):[],coverage:body.coverage} : {})};
+                if (!Array.isArray(rows)) throw new Error('INVALID_SHAPE');
+                return { count: rows.length, httpStatus: response.status,
+                  ...(item.source.startsWith('rhpools') ? { chainId: body.chain_id, poolCount: body.pool_count,
+                    nextOffset: body.next_offset, protocolCounts: Object.fromEntries([...new Set(rows.map((p) => p.protocol))].map((protocol) => [protocol, rows.filter((p) => p.protocol === protocol).length])),
+                    v4Keys: rows.filter((p) => p.protocol === 'v4' && p.pool_key && p.manager_address).length,
+                    available: rows.filter((p) => p.liquidity?.status === 'available').length,
+                    firstFields: rows[0] ? Object.keys(rows[0]) : [], coverage: body.coverage } : {}) };
               };
-              const value=await Promise.race([task(),new Promise((_,reject)=>{timer=setTimeout(()=>{controller.abort();reject(new Error('TIMEOUT'));},data.timeoutMs);})]);
-              return {source:item.source,status:'ok',...value,ms:Math.round(performance.now()-start)};
-            }catch(e){return {source:item.source,status:'error',error:e.message,ms:Math.round(performance.now()-start)};}
-            finally{clearTimeout(timer);}
+              const value = await Promise.race([task(), new Promise((_, reject) => { timer = setTimeout(() => { controller.abort();reject(new Error('TIMEOUT')); }, data.timeoutMs); })]);
+              return { source: item.source, status: 'ok', ...value, ms: Math.round(performance.now() - start) };
+            } catch (e) { return { source: item.source, status: 'error', error: e.message, ms: Math.round(performance.now() - start) }; } finally { clearTimeout(timer); }
           }));
-          self.postMessage({id:data.id,results:results.map(r=>r.status==='fulfilled'?r.value:{status:'error',error:'UNEXPECTED'})});
+          self.postMessage({ id: data.id, results: results.map((r) => r.status === 'fulfilled' ? r.value : { status: 'error', error: 'UNEXPECTED' }) });
         };
       };
-      const url=URL.createObjectURL(new Blob([`(${workerBody.toString()})()`],{type:'text/javascript'})), worker=new Worker(url);
-      let sequence=0;
-      const run=(items,timeoutMs)=>new Promise((resolve,reject)=>{
-        const id=++sequence,watchdog=setTimeout(()=>reject(new Error('WORKER_NO_REPLY')),timeoutMs+5000);
-        const listener=({data})=>{if(data.id!==id)return;clearTimeout(watchdog);worker.removeEventListener('message',listener);resolve(data.results);};
-        worker.addEventListener('message',listener);worker.postMessage({id,items,timeoutMs});
+      const url = URL.createObjectURL(new Blob([`(${workerBody.toString()})()`], { type: 'text/javascript' })), worker = new Worker(url);
+      let sequence = 0;
+      const run = (items, timeoutMs) => new Promise((resolve, reject) => {
+        const id = ++sequence, watchdog = setTimeout(() => reject(new Error('WORKER_NO_REPLY')), timeoutMs + 5000);
+        const listener = ({ data }) => { if (data.id !== id) return;clearTimeout(watchdog);worker.removeEventListener('message', listener);resolve(data.results); };
+        worker.addEventListener('message', listener);worker.postMessage({ id, items, timeoutMs });
       });
       try {
-        const live=await run(requests,15000), cases=[];
-        for(const r of requests) for(const fault of ['reject','http429','http500','invalidJSON','neverSettles']){
-          const result=await run(requests.map(x=>({source:x.source,fixture:true,...(x.source===r.source?{fault}:{})})),80);
-          const passed=result.filter(x=>x.status==='ok').length===requests.length-1&&result.find(x=>x.source===r.source).status==='error';
-          if(!passed)throw new Error(`Isolation failed: ${r.source}/${fault}`);
-          cases.push({source:r.source,fault,passed});
+        const live = await run(requests, 15000), cases = [];
+        for (const r of requests) for (const fault of ['reject', 'http429', 'http500', 'invalidJSON', 'neverSettles']) {
+          const result = await run(requests.map((x) => ({ source: x.source, fixture: true, ...(x.source === r.source ? { fault } : {}) })), 80);
+          const passed = result.filter((x) => x.status === 'ok').length === requests.length - 1 && result.find((x) => x.source === r.source).status === 'error';
+          if (!passed) throw new Error(`Isolation failed: ${r.source}/${fault}`);
+          cases.push({ source: r.source, fault, passed });
         }
-        const recovery=await run(requests.map(x=>({source:x.source,fixture:true})),80);
-        if(recovery.some(r=>r.status!=='ok'))throw new Error('Worker did not recover');
-        return {runtime:'headless Chromium dedicated Web Worker',origin:location.origin,live,cases,recoveryPassed:true};
-      }finally{worker.terminate();URL.revokeObjectURL(url);}
-    },{requests});
-    if(reportName==='browser-user-apis.json'){
-      const cdp=await page.context().newCDPSession(page), ids=new Set(), diagnostics=[];
+        const recovery = await run(requests.map((x) => ({ source: x.source, fixture: true })), 80);
+        if (recovery.some((r) => r.status !== 'ok')) throw new Error('Worker did not recover');
+        return { runtime: 'headless Chromium dedicated Web Worker', origin: location.origin, live, cases, recoveryPassed: true };
+      } finally { worker.terminate();URL.revokeObjectURL(url); }
+    }, { requests });
+    if (reportName === 'browser-user-apis.json') {
+      const cdp = await page.context().newCDPSession(page), ids = new Set(), diagnostics = [];
       await cdp.send('Network.enable');
-      cdp.on('Network.requestWillBeSent',event=>{
-        if(event.request.url.startsWith('https://pancakeswap.finance/api/pools/candidates'))ids.add(event.requestId);
+      cdp.on('Network.requestWillBeSent', (event) => {
+        if (event.request.url.startsWith('https://pancakeswap.finance/api/pools/candidates'))ids.add(event.requestId);
       });
-      cdp.on('Network.loadingFailed',event=>{
-        if(ids.has(event.requestId))diagnostics.push({errorText:event.errorText,corsErrorStatus:event.corsErrorStatus});
+      cdp.on('Network.loadingFailed', (event) => {
+        if (ids.has(event.requestId))diagnostics.push({ errorText: event.errorText, corsErrorStatus: event.corsErrorStatus });
       });
-      const pancake=requests.find(item=>item.source==='pancake-user');
-      result.pancakePageFetch=await page.evaluate(async url=>{
-        try{const response=await fetch(url,{credentials:'omit',signal:AbortSignal.timeout(15000)});return {status:response.status};}
-        catch(error){return {error:error.message};}
-      },pancake.url);
-      result.corsDiagnostics=diagnostics;
+      const pancake = requests.find((item) => item.source === 'pancake-user');
+      result.pancakePageFetch = await page.evaluate(async (url) => {
+        try { const response = await fetch(url, { credentials: 'omit', signal: AbortSignal.timeout(15000) });return { status: response.status }; } catch (error) { return { error: error.message }; }
+      }, pancake.url);
+      result.corsDiagnostics = diagnostics;
       await cdp.detach();
     }
-    result.consoleErrors=errors;
-    await writeFile(new URL(reportName,root),JSON.stringify(result,null,2)+'\n');
+    result.consoleErrors = errors;
+    await writeFile(new URL(reportName, root), JSON.stringify(result, null, 2) + '\n');
     console.log(JSON.stringify(result));
-  }finally{await browser?.close();await new Promise(resolve=>server.close(resolve));}
+  } finally { await browser?.close();await new Promise((resolve) => server.close(resolve)); }
 }
-if(!isMainThread) {
-  try {parentPort.postMessage({ok:true,result:await faults()});} catch(e){parentPort.postMessage({ok:false,error:e.message});}
-} else if(process.argv.includes('--worker')) {
+if (!isMainThread) {
+  try { parentPort.postMessage({ ok: true, result: await faults() }); } catch (e) { parentPort.postMessage({ ok: false, error: e.message }); }
+} else if (process.argv.includes('--worker')) {
   await workerProbe();
-} else if(process.argv.includes('--goplus')) {
+} else if (process.argv.includes('--goplus')) {
   await goPlusProbe();
-} else if(process.argv.includes('--browser-goplus')) {
-  const optionIndex=process.argv.indexOf('--token');
-  const token=optionIndex<0?samples[0][1]:addr(process.argv[optionIndex+1]);assert(token,'Invalid token');
+} else if (process.argv.includes('--browser-goplus')) {
+  const optionIndex = process.argv.indexOf('--token');
+  const token = optionIndex < 0 ? samples[0][1] : addr(process.argv[optionIndex + 1]);assert(token, 'Invalid token');
   await browserProbe([
-    {source:'goplus',url:`https://api.gopluslabs.io/api/v1/token_security/4663?contract_addresses=${token}`},
-    {source:'dexscreener',url:`https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`},
-  ],optionIndex<0?'browser-goplus.json':'browser-goplus-v2v3.json');
-} else if(process.argv.includes('--browser-alternatives')) {
-  const requests=samples.slice(0,3).map(([name,token])=>({source:`rhpools-${name}`,url:`https://rhpools.lol/api/v1/pools?token=${token}`}));
-  await browserProbe(requests,'browser-alternatives.json');
+    { source: 'goplus', url: `https://api.gopluslabs.io/api/v1/token_security/4663?contract_addresses=${token}` },
+    { source: 'dexscreener', url: `https://api.dexscreener.com/token-pairs/v1/robinhood/${token}` },
+  ], optionIndex < 0 ? 'browser-goplus.json' : 'browser-goplus-v2v3.json');
+} else if (process.argv.includes('--browser-alternatives')) {
+  const requests = samples.slice(0, 3).map(([name, token]) => ({ source: `rhpools-${name}`, url: `https://rhpools.lol/api/v1/pools?token=${token}` }));
+  await browserProbe(requests, 'browser-alternatives.json');
 } else if (process.argv.includes('--browser-candidates')) {
   const reportIndex = process.argv.indexOf('--report'), endpoint = legacyDirectoryEndpoint();
   const report = reportIndex < 0 ? 'browser-candidates.json' : process.argv[reportIndex + 1];assert(/^[\w.-]+\.json$/.test(report));
@@ -841,11 +846,11 @@ if(!isMainThread) {
     body: JSON.stringify({ tokenIn: '0x5fc5360d0400a0fd4f2af552add042d716f1d168', tokenOut: samples[0][1] }) } }], report);
 } else if (process.argv.includes('--browser')) {
   await browserProbe();
-} else if(process.argv.includes('--faults')) {
-  const result=await new Promise((resolve,reject)=>{
-    const worker=new Worker(new URL(import.meta.url),{workerData:{kind:'faults'}});
-    worker.once('message',r=>r.ok?resolve(r.result):reject(new Error(r.error)));
-    worker.once('error',reject); worker.once('exit',code=>{if(code)reject(new Error(`worker exit ${code}`));});
+} else if (process.argv.includes('--faults')) {
+  const result = await new Promise((resolve, reject) => {
+    const worker = new Worker(new URL(import.meta.url), { workerData: { kind: 'faults' } });
+    worker.once('message', (r) => r.ok ? resolve(r.result) : reject(new Error(r.error)));
+    worker.once('error', reject); worker.once('exit', (code) => { if (code)reject(new Error(`worker exit ${code}`)); });
   });
-  await writeFile(new URL('faults.json',root),JSON.stringify(result,null,2)+'\n'); console.log(JSON.stringify(result));
-} else {await live();}
+  await writeFile(new URL('faults.json', root), JSON.stringify(result, null, 2) + '\n'); console.log(JSON.stringify(result));
+} else { await live(); }

@@ -27,6 +27,38 @@ beforeEach(() => { vi.resetAllMocks(); });
 afterEach(() => { vi.restoreAllMocks();vi.useRealTimers(); });
 
 describe('market price discovery reuse', () => {
+  it('replaces an in-flight old path before either caller receives its price', async () => {
+    mocks.classify.mockImplementation((tokens:Address[]) => Promise.resolve(tokens.map(() => ({ readStatus: 0 }))));
+    let finish!: (value: ReturnType<typeof price>[]) => void;
+    mocks.prices.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce([{ ...price(120), usdPrice: { mantissa: 3n, exponent10: 0 } }]);
+    remember(120);
+    const old = getTokenPrices(4663, [token(120)]);
+    await vi.waitFor(() => expect(mocks.prices).toHaveBeenCalledOnce());
+    rememberPricePools(pricePoolScope(deployment), { pools: [pool(120, 5120)], depths: [100n] } as unknown as Candidates);
+    const current = getTokenPrices(4663, [token(120)]);
+    finish([price(120)]);
+    expect(await old).toEqual({ [a(120)]: 3 });expect(await current).toEqual({ [a(120)]: 3 });
+    expect(mocks.prices.mock.calls[1][1].get(a(120))[0].pool).toBe(a(5120));
+    await getTokenPrices(4663, [token(120)]);expect(mocks.prices).toHaveBeenCalledTimes(2);
+  });
+  it('invalidates changed reserves on the same price path but ignores duplicate and unrelated reads', async () => {
+    mocks.classify.mockImplementation((tokens:Address[]) => Promise.resolve(tokens.map(() => ({ readStatus: 0 }))));
+    mocks.prices.mockResolvedValueOnce([price(121)]).mockResolvedValueOnce([{ ...price(121), usdPrice: { mantissa: 4n, exponent10: 0 } }]);
+    const record = (reserve: bigint) => rememberPricePools(pricePoolScope(deployment), {
+      pools: [pool(121)], depths: [100n], snapshots: [{ state: 1, depth: 100n, reserve0: reserve, reserve1: 10n,
+        sqrtPriceX96: 0n, tick: 0, lpFee: 0, protocolFee: 0 }],
+    } as unknown as Candidates);
+    record(20n);await getTokenPrices(4663, [token(121)]);
+    const changed = vi.fn(), stop = subscribePriceChanges(4663, [token(121)], changed);
+    try {
+      record(20n);remember(122);await getTokenPrices(4663, [token(121)]);
+      expect(changed).not.toHaveBeenCalled();expect(mocks.prices).toHaveBeenCalledOnce();
+      record(40n);expect(changed).toHaveBeenCalledOnce();
+      expect(await getTokenPrices(4663, [token(121)])).toEqual({ [a(121)]: 4 });
+      expect(mocks.prices).toHaveBeenCalledTimes(2);
+    } finally { stop(); }
+  });
   it('uses the identified raising pool even when its zero active depth excludes it from ordinary price sources', async () => {
     const official = { protocol: 2, factory: a(10), pool: a(4107), manager: a(0), stateView: a(0), key: pool(107).key };
     const market = { readStatus: 1, launchStage: 1, executionProtocol: 2, validFields: 3n, quoteToken: a(108), pool: official };
@@ -119,7 +151,7 @@ describe('market price discovery reuse', () => {
     const release = beginPricePoolDiscovery(pricePoolScope(deployment), [a(3)]);
     const waiting = getTokenPrices(4663, [token(3)]);
     await Promise.resolve();expect(mocks.discover).not.toHaveBeenCalled();
-    await getTokenPrices(56, [{ ...token(3), chainId: 56 }]);
+    await getTokenPrices(1, [{ ...token(3), chainId: 1 }]);
     expect(mocks.discover).toHaveBeenCalledOnce();
     release();await waiting;
     expect(mocks.discover).toHaveBeenCalledTimes(2);
@@ -183,7 +215,7 @@ describe('market price discovery reuse', () => {
     mocks.prices.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; })).mockResolvedValueOnce([price(26)]);
     const waiting = getTokenPrices(4663, [token(26)]);
     await vi.waitFor(() => expect(mocks.prices).toHaveBeenCalledOnce());
-    remember(26);finish([]);expect(await waiting).toEqual({});
+    remember(26);finish([]);expect(await waiting).toEqual({ [a(26)]: 2 });
     expect(await getTokenPrices(4663, [token(26)])).toEqual({ [a(26)]: 2 });
     expect(mocks.prices).toHaveBeenCalledTimes(2);
   });
@@ -274,6 +306,17 @@ describe('cached independent price sources', () => {
     // Break the final connection: the isolated deep branch cannot override the usable direct pool.
     observe(scope, [pools[5]], [{ ...snapshots[5], depth: 0n, state: 2 }]);
     expect(pricePath(scope, a(80), [a(1)], a(1))?.map((v) => v.pool)).toEqual([a(600)]);
+  });
+
+  it.each([false, true])('uses deep bridges at each hop even when only the thin direct bridge has external TVL (%s)', (reverse) => {
+    const scope = `deep-bridges-${reverse}`;
+    const p = (x:number, y:number, id:number) => ({ ...pool(y, id), key: { ...pool(y).key, currency0: a(x) } });
+    const main = p(80, 2, 701), thin = p(2, 1, 702), deep = p(2, 3, 703), anchor = p(3, 1, 704);
+    const entries = [{ pool: main, d: 1000n }, { pool: thin, d: 1n }, { pool: deep, d: 10000n }, { pool: anchor, d: 10000n }];
+    if (reverse) entries.reverse();
+    rememberPriceSourceMetadata(scope, [{ pool: main, liquidityUsd: 1000 }, { pool: thin, liquidityUsd: 10 }]);
+    observe(scope, entries.map((e) => e.pool), entries.map(({ d }) => ({ ...snapshot(d), reserve0: d, reserve1: d })));
+    expect(pricePath(scope, a(80), [a(1)], a(1))?.map((p) => p.pool)).toEqual([main.pool, deep.pool, anchor.pool]);
   });
 
   it('captures the deepest sources independently of transaction selection and restores identities without stale depth', () => {

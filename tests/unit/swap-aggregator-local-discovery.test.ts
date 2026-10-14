@@ -9,7 +9,7 @@ import type { Candidates, DiscoveryRequest } from '../../src/ecosystems/evm/doma
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import { createSourceCandidates } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-candidates';
 import type { PoolSourceEvent, PoolSourceService, SourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
-import { getQuoteCacheSoftTtlMs } from '../../src/ecosystems/evm/config/quote-lifetime';
+import { getQuoteCacheSoftTtlMs, SWAP_REFRESH_POLICY } from '../../src/ecosystems/evm/config/quote-lifetime';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const hash = `0x${'11'.repeat(32)}` as Hex;
@@ -81,12 +81,13 @@ describe('local V2/V3 candidate lane', () => {
     expect(result.hasRoute).toBe(true);expect(result.pools.every((p) => p.protocol === 1)).toBe(true);
     await iterator.return(undefined);
   });
-  it('skips a second fast-stage RPC when the local quote succeeded, then adds full pools once', async () => {
+  it('can improve a local quote from light identities without another depth read, then completes full', async () => {
     const f = fixture(), iterator = f.stages(request, f.client, { current: () => true, needsRecovery: () => false });
     await iterator.next();f.callbacks.get('light')!({ ...event(true), type: 'light' });
     const next = iterator.next();await Promise.resolve();await Promise.resolve();
     expect(f.combined).toHaveBeenCalledOnce();
-    f.callbacks.get('full')!(event(true));expect((await next).value!.pools.some((p: Candidates['pools'][number]) => p.protocol === 2)).toBe(true);
+    expect((await next).value).toMatchObject({ kind: 'known-pools' });
+    f.callbacks.get('full')!(event(true));expect((await iterator.next()).value!.pools.some((p: Candidates['pools'][number]) => p.protocol === 2)).toBe(true);
     expect(f.combined).toHaveBeenCalledTimes(2);expect((await iterator.next()).done).toBe(true);
   });
   it('shares common/hot bridge state across endpoints but rereads after TTL', async () => {
@@ -125,6 +126,8 @@ describe('local V2/V3 candidate lane', () => {
     };
     expect((await get()).pools.some((p) => p.pool.toLowerCase() === fresh)).toBe(false);
     added = true;vi.setSystemTime(100000 + getQuoteCacheSoftTtlMs(4663) + 1);
+    expect((await get()).pools.some((p) => p.pool.toLowerCase() === fresh)).toBe(false);
+    vi.setSystemTime(100000 + SWAP_REFRESH_POLICY.routeRediscoveryMs);
     const updated = await get(), index = updated.pools.findIndex((p) => p.pool.toLowerCase() === fresh);
     expect(index).toBeGreaterThanOrEqual(0);expect(updated.depths[index]).toBe(900n);
   });

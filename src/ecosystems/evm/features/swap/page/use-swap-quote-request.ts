@@ -30,6 +30,7 @@ interface SwapQuoteRequestInput extends Pick<SwapRefreshEffectInput,
   | 'setQuoteBlockingMessage'
 > {
   activeAmount: string;
+  recipient?: `0x${string}`;
   editedSide: EditedSide;
   exactOutTaxBps?: number;
   internalIntentKey?: string;
@@ -57,12 +58,12 @@ interface SwapQuoteRequestInput extends Pick<SwapRefreshEffectInput,
  */
 export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
   const {
-    activeAmount, activeSwapMode, chainId, editedSide,
+    activeAmount, activeSwapMode, chainId, editedSide, recipient,
     exactOutTaxBps, internalIntentKey, internalAggregatorIntent, internalModeKind,
     receiveInputReadonly, quoteRequestSlippageBps, onchainFeeModePolicy, tokenIn,
     tokenOut, v2SelectionRevision, wallet, payAmount,
     receiveAmount, currentQuoteKey, quoteRateRef,
-    pendingSwapRefreshRunKeyRef, readinessPrecheckKeyRef, quoteInputBurstRef, swapRefreshHandleRef,
+    pendingSwapRefreshRunKeyRef, readinessPrecheckKeyRef, quoteInputBurstRef,
     latestSwapAsyncContextRef, quoteActions, setError, clearQuoteBlockingMessage, setStatus,
     setReceiveAmount, setPayAmount, setQuoteBlockingMessage, setQuoteRefreshRequestRevision,
   } = input;
@@ -113,6 +114,7 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
         feeMode,
         feeConfigVersion: getChain(chainId).feeConfigVersion,
         exactOutTaxBps,
+        recipient,
         internalIntentKey,
       });
     } catch (requestError) {
@@ -148,13 +150,10 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
     const timeout = window.setTimeout(() => {
       if (cancelled)
         return;
-      const handle = swapRefreshHandleRef.current;
-      if (handle) {
-        handle.runNow();
-        return;
-      }
-      // 极端情况下 effect 注册顺序晚于 debounce，到任务注册后补跑同一个 quote key。
+      // Auto-slippage/tax can change the key before the old scheduler handle is
+      // replaced. Let the refresh effect consume this key after registration.
       pendingSwapRefreshRunKeyRef.current = quoteKey;
+      setQuoteRefreshRequestRevision((revision) => revision + 1);
     }, delayDecision.delayMs);
     return () => {
       cancelled = true;
@@ -164,6 +163,7 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
     };
   }, [
     activeAmount,
+    recipient,
     activeSwapMode,
     chainId,
     editedSide,

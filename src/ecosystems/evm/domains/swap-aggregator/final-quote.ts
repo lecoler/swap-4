@@ -8,7 +8,7 @@ import { buildSwapAllowanceContextKey, buildSwapApprovalDecisionKey, ensureSwapA
 import { resolveSwapApprovalPlan } from '../wallet/swap-approval-mode';
 import { EXECUTOR_ABI } from './abi/SwapExecutor';
 import { aggregatorSwapRequest } from './quote-source';
-import { stableHash } from './client';
+import { AggregatorClient, planStructure, stableHash } from './client';
 import { applyTransferObservations } from './transfer-observations';
 import { AGGREGATOR_SOURCE_ID, isAggregatorQuote, type RawAggregatorQuote } from './types';
 
@@ -34,14 +34,26 @@ export async function buildAggregatorFinalQuote(input: BuildTradeInput): Promise
     raw = { ...raw, context, request: aggregatorSwapRequest(context, raw.quote, raw.request.recipient) };
   }
   const recipient = input.recipient ?? input.account;
+  if (recipient.toLowerCase() !== raw.request.recipient.toLowerCase()) throw new Error('AGGREGATOR_QUOTE_CONTEXT_CHANGED');
   if (input.quote.presentation?.recipientPolicy === 'payer' && recipient.toLowerCase() !== input.account.toLowerCase()) throw new Error('AGGREGATOR_RECIPIENT_INVALID');
   if (raw.context.quoteSide === 'exactOut' && stableHash(applyTransferObservations(raw.request.plan, {
     deployment: raw.deployment, account: input.account, recipient, amount: raw.request.amount,
   })) !== stableHash(raw.request.plan)) throw new Error('AGGREGATOR_QUOTE_CONTEXT_CHANGED');
   if (recipient === ZERO_ADDRESS || recipient.toLowerCase() === raw.deployment.contracts.SwapExecutor.toLowerCase()) throw new Error('AGGREGATOR_RECIPIENT_INVALID');
+  if (raw.context.quoteSide === 'exactOut' && input.purpose === 'submission') {
+    // Frozen executors consume explicit per-segment quantities. Refresh them
+    // together, retaining the user's original maximum (never add slippage again).
+    const quote = await new AggregatorClient(raw.deployment).requote(raw.request.plan, raw.request.amount, true,
+      { account: input.account, context: raw.quoteContext });
+    if (quote.amountIn <= 0n || quote.amountIn > raw.request.limit || quote.amountOut !== raw.request.amount
+      || stableHash(planStructure(quote.plan)) !== stableHash(planStructure(raw.request.plan))) {
+      throw new Error('AGGREGATOR_QUOTE_CONTEXT_CHANGED');
+    }
+    raw = { ...raw, quote, request: { ...raw.request, plan: quote.plan } };
+  }
   const requiredAmount = raw.context.quoteSide === 'exactOut' ? raw.request.limit : raw.request.amount;
   const native = raw.request.tokenIn === ZERO_ADDRESS;
-  const spender = raw.deployment.contracts.SwapExecutor;
+  const spender = raw.approvalSpender ?? raw.deployment.contracts.SwapExecutor;
   const context = { chainId: input.chainId, token: input.inputToken.address, account: input.account, spender };
   const snapshot = native ? { status: 'ready' as const, allowance: 0n, revision: 0 }
     : input.allowanceMode === 'cache-only' ? getSwapAllowanceSnapshot(context)
@@ -51,7 +63,7 @@ export async function buildAggregatorFinalQuote(input: BuildTradeInput): Promise
     currentAllowance: snapshot.allowance, requiredAmount, mode: input.approvalMode });
   const approveTxs = approvalPlan.approvalAmounts.map((amount) => buildErc20ApprovalTransaction(input.inputToken.address, spender, amount));
   return {
-    finalQuoteId: `${AGGREGATOR_SOURCE_ID}:${raw.deployment.revision}:${input.quote.requestKey}:${raw.routeHash}`,
+    finalQuoteId: `${AGGREGATOR_SOURCE_ID}:${raw.deployment.revision}:${input.quote.requestKey}:${stableHash(raw.request)}`,
     needApprove: approveTxs.length > 0,
     approval: native ? undefined : {
       token: input.inputToken.address, spender, requiredAmount, mode: input.approvalMode, snapshotRevision: snapshot.revision,

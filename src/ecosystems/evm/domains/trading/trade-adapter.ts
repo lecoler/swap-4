@@ -22,6 +22,8 @@ export interface BuildTradeInput {
   baseSlippageBps?: number;
   publicClient?: AllowanceReadClient;
   allowanceMode?: 'refresh-if-needed' | 'cache-only' | 'force';
+  /** Submission may refresh quantities on the approved route; readiness stays read-cache-only. */
+  purpose?: 'readiness' | 'submission';
   approvalMode: SwapApprovalMode;
 }
 

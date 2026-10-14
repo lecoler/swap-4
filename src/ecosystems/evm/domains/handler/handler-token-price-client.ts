@@ -25,12 +25,12 @@ function isRouteFiPriceToken(
 }
 
 export class HandlerTokenPriceClient {
-  subscribePriceChanges(chainId:number, tokens:readonly Token[], listener:() => void):() => void {
+  subscribePriceChanges(chainId:number, tokens:readonly Token[], listener:() => void, context?: { quoteResult?: QuoteResult }):() => void {
     let stopped = false, unsubscribe:(() => void) | undefined;
     void loadEvmChainRegistration(chainId).then(async (registration) => {
       const loader = (registration.loaders as EvmChainFeatureLoaders).tokenPrices;
       const provider = loader ? await loader() : undefined;
-      if (!stopped) unsubscribe = provider?.subscribePriceChanges?.(chainId, uniqueTokens(tokens), listener);
+      if (!stopped) unsubscribe = provider?.subscribePriceChanges?.(chainId, uniqueTokens(tokens), listener, context);
     }).catch(() => undefined);
     return () => { stopped = true;unsubscribe?.(); };
   }
@@ -42,7 +42,7 @@ export class HandlerTokenPriceClient {
   ): Promise<Record<string, number>> {
     const normalizedTokens = uniqueTokens(tokens);
     const priceLoader = ((await loadEvmChainRegistration(chainId)).loaders as EvmChainFeatureLoaders).tokenPrices;
-    if (priceLoader) return (await priceLoader()).getTokenPrices(chainId, normalizedTokens);
+    if (priceLoader) return (await priceLoader()).getTokenPrices(chainId, normalizedTokens, context);
     if (isUnifiedSwapRuntime(chainId)) {
       const { getBscUnifiedTokenPrices } = await import('../unified/chains/bsc/helper-client');
       return getBscUnifiedTokenPrices({

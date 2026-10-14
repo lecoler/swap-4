@@ -1,3 +1,4 @@
+import '../fixtures/legacy-bsc-profile';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { resolvePreloadApprovalSpender } from '../../src/ecosystems/evm/features/swap/modes/approval-spender';
@@ -31,7 +32,7 @@ describe('mode assembly policies', () => {
     expect(selectionPolicyForMode('routefi')).toEqual({ displayRate: true, prepareTaxRoutes: true, handlerTax: true });
     for (const mode of ['swap-aggregator', 'swap-aggregator-internal'] as const) {
       expect(selectionPolicyForMode(mode)).toEqual({ displayRate: true, prepareTaxRoutes: false, handlerTax: false,
-        selectionSource: 'external:swap-aggregator' });
+        selectionSource: 'external:swap-aggregator', routeBasedPrices: true });
     }
     expect(selectionPolicyForMode('evm-v2-child').handlerTax).toBe(true);
     expect(selectionPolicyForMode('flap').handlerTax).toBe(false);

@@ -1,8 +1,9 @@
+import './legacy-bsc-profile';
 import { vi } from 'vitest';
 
 // Isolate common page orchestration against a RouteFi engine using the original
 // 18-decimal token fixtures. Actual BSC routing is tested separately without this
-// override in swap-page-unified and the Unified integration suites.
+// override in production-swap-engines and the deployed aggregator integration suite.
 vi.mock('../../src/ecosystems/evm/domains/unified/core/chain-engine', () => ({
   getEvmSwapEngine: () => 'legacy' as const,
   isUnifiedSwapChain: () => false,

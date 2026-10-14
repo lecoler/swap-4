@@ -7,6 +7,7 @@ import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quote
 import { swapFeatureProfilesForChain } from '../../src/ecosystems/evm/feature-gates';
 import { resolveSelectionMode, isStandardOnchainSwapMode, standardSwapModeForChain } from '../../src/ecosystems/evm/features/swap/orchestration/local-selection';
 import { isAllowedStoredSwapPair } from '../../src/ecosystems/evm/features/swap/core/swap-token-pair-policy';
+import { submissionNamespacesForChain } from '../../src/ecosystems/evm/features/swap/modes/submission-tracking';
 
 function context(chainId: number): QuoteRequestContext {
   const tokens = getCommonTokens(chainId);
@@ -20,34 +21,27 @@ function context(chainId: number): QuoteRequestContext {
 }
 
 describe('production swap engines (without engine mocks)', () => {
-  it('uses Unified exclusively for BSC ordinary swaps in the default test environment', async () => {
-    expect(getEvmSwapEngine(56)).toBe('unified');
-    expect(isUnifiedSwapRuntime(56)).toBe(true);
-    expect(swapFeatureProfilesForChain(56)).toContain('unified');
-    expect(swapFeatureProfilesForChain(56)).not.toContain('routeFi');
+  it('uses the aggregator exclusively for migrated BSC swaps', async () => {
+    expect(getEvmSwapEngine(56)).toBe('legacy');
+    expect(isUnifiedSwapRuntime(56)).toBe(false);
+    expect(swapFeatureProfilesForChain(56)).not.toContain('unified');
     const supported = await createDefaultQuoteSourceRegistry().listSupported(context(56));
-    expect(supported.map((source) => source.id)).toEqual(['unified-v7']);
+    expect(supported.map((source) => source.id)).toEqual(['external:swap-aggregator']);
+    expect(submissionNamespacesForChain(56)).toEqual(['swap-aggregator', 'unified']);
   });
 
-  it.each([1, 8453, 42161, 860621, 196])('uses RouteFi for ordinary swaps on chain %s', async (chainId) => {
-    expect(isUnifiedSwapRuntime(chainId)).toBe(false);
-    expect(swapFeatureProfilesForChain(chainId)).toContain('routeFi');
-    const supported = await createDefaultQuoteSourceRegistry().listSupported(context(chainId));
-    expect(supported.map((source) => source.id)).toEqual(['routefi']);
-  });
-
-  it('uses the deployed aggregator exclusively for Robinhood ordinary swaps', async () => {
-    const request = context(4663);
-    const mode = resolveSelectionMode({ chainId: 4663, local: {}, tokenIn: request.inputToken, tokenOut: request.outputToken, poolKinds: {} });
+  it.each([1, 56, 4663, 8453, 42161, 196, 860621])('uses the deployed aggregator exclusively for chain %s ordinary swaps', async (chainId) => {
+    const request = context(chainId);
+    const mode = resolveSelectionMode({ chainId, local: {}, tokenIn: request.inputToken, tokenOut: request.outputToken, poolKinds: {} });
     expect(mode).toBe('swap-aggregator');
-    expect(standardSwapModeForChain(4663)).toBe(mode);
+    expect(standardSwapModeForChain(chainId)).toBe(mode);
     expect(isStandardOnchainSwapMode(mode)).toBe(true);
-    expect(isAllowedStoredSwapPair(4663, {
+    expect(isAllowedStoredSwapPair(chainId, {
       first: { ...request.inputToken, address: '0x1111111111111111111111111111111111111111' },
       second: { ...request.outputToken, address: '0x2222222222222222222222222222222222222222' },
     })).toBe(true);
     for (const quoteSide of ['exactIn', 'exactOut'] as const) {
-      const supported = await createDefaultQuoteSourceRegistry().listSupported({ ...context(4663), quoteSide });
+      const supported = await createDefaultQuoteSourceRegistry().listSupported({ ...context(chainId), quoteSide });
       expect(supported.map((source) => source.id)).toEqual(['external:swap-aggregator']);
     }
   });

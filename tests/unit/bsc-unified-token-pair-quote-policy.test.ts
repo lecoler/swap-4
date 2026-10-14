@@ -1,3 +1,4 @@
+import '../fixtures/legacy-bsc-profile';
 import { describe, expect, it, vi } from 'vitest';
 
 vi.mock('../../src/ecosystems/evm/domains/unified/core/chain-engine', () => ({

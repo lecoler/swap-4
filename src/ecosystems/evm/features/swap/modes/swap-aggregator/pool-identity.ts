@@ -29,7 +29,7 @@ export function resolvePoolIdentity(request: DiscoveryRequest, hint: PoolHint, h
       .filter((fee): fee is number => Number.isInteger(fee) && fee! >= 0 && fee! < 1_000_000);
     for (const fee of fees) {
       const computed = hint.protocol === 0 ? computeV2PoolAddress(source.factory, currency0, currency1, hash)
-        : computeV3PoolAddress(source.factory, currency0, currency1, fee, hash);
+        : computeV3PoolAddress(source.factory, currency0, currency1, fee, hash, request.v3Sources[sourceIndex].poolDeployer, request.v3Sources[sourceIndex].poolType);
       if (lower(computed) === lower(hint.address)) return { protocol: hint.protocol, source: lower(source.factory), reader: ZERO_ADDRESS,
         sourceIndex: BigInt(sourceIndex), pool: lower(hint.address), key: { currency0, currency1, fee, tickSpacing: 0, hooks: ZERO_ADDRESS } };
     }
@@ -91,7 +91,7 @@ export function createPoolIdentityReader(hashes: Readonly<Record<string, Hex>> =
             const fee = hint.protocol === 0 ? 0 : Number(decoded[3]);
             if (!Number.isInteger(fee) || fee < 0 || fee >= 1_000_000) continue;
             const computed = hint.protocol === 0 ? computeV2PoolAddress(factory, token0, token1, hash)
-              : computeV3PoolAddress(factory, token0, token1, fee, hash);
+              : computeV3PoolAddress(factory, token0, token1, fee, hash, request.v3Sources[sourceIndex].poolDeployer, request.v3Sources[sourceIndex].poolType);
             if (lower(computed) !== hint.address) continue;
             const pool: Pool = { protocol: hint.protocol, source: lower(factory), reader: ZERO_ADDRESS, pool: hint.address,
               sourceIndex: BigInt(sourceIndex), key: { currency0: lower(token0), currency1: lower(token1), fee, tickSpacing: 0, hooks: ZERO_ADDRESS } };

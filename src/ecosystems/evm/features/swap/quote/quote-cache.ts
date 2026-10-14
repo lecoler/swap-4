@@ -33,6 +33,7 @@ export function buildQuoteCacheKey(request: PreviewRequest): string {
     request.internalIntentKey ?? '',
   ];
   parts.push(request.exactOutTaxBps ?? '');
+  if (request.recipient) parts.push(request.recipient.toLowerCase());
   return parts.join('|');
 }
 

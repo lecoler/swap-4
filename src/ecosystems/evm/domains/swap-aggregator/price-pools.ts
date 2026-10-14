@@ -1,6 +1,6 @@
 import type { Address } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
-import { candidatePoolKey } from './pool-address';
+import { candidatePoolKey, isManagerPool, isInfinity } from './pool-address';
 import type { AggregatorDeployment, Candidates, Pool, PoolSnapshot } from './types';
 import type { PricePool } from './market-types';
 
@@ -90,19 +90,33 @@ export function capturePricePoolHints(scope:string, tokens:readonly Address[], a
 export function restorePricePoolHints(scope:string, pools:readonly Pool[] | undefined):void {
   // Optional IndexedDB hints are bounded to the two endpoint paths (four pools each).
   if (!Array.isArray(pools) || pools.length > 8) return;
-  const valid = pools.filter((p) => p && [0, 1, 2].includes(p.protocol) && p.key
+  const valid = pools.filter((p) => p && [0, 1, 2, 4, 5].includes(p.protocol) && p.key && (!isInfinity(p.protocol) || p.infinityKey)
     && [p.source, p.reader, p.pool, p.key.currency0, p.key.currency1, p.key.hooks].every((a) => typeof a === 'string' && /^0x[0-9a-f]{40}$/i.test(a))
     && Number.isInteger(p.key.fee) && p.key.fee >= 0 && p.key.fee < 2 ** 24
     && Number.isInteger(p.key.tickSpacing) && p.key.tickSpacing >= -(2 ** 23) && p.key.tickSpacing < 2 ** 23);
   if (valid.length)remember(scope, valid.map((pool) => ({ pool, at: Date.now() })));
 }
 export function toPricePool(pool:Pool):PricePool {
-  return { protocol: pool.protocol + 1, factory: pool.protocol === 2 ? ZERO_ADDRESS : pool.source, pool: pool.pool,
-    manager: pool.protocol === 2 ? pool.source : ZERO_ADDRESS, stateView: pool.reader, key: pool.key };
+  return { protocol: pool.protocol + 1, factory: isManagerPool(pool.protocol) ? ZERO_ADDRESS : pool.source, pool: pool.pool,
+    manager: isManagerPool(pool.protocol) ? pool.source : ZERO_ADDRESS, stateView: pool.reader, key: pool.key,
+    ...(pool.infinityKey ? { parameters: pool.infinityKey.parameters } : {}) };
 }
 /** Use target-token reserve units across quote currencies, never compare their raw L values. */
 export function pricePath(revision:string, token:Address, anchors:readonly Address[], wrapped:Address):readonly PricePool[] | undefined {
   return poolPath(revision, token, anchors, wrapped)?.map(toPricePool);
+}
+/** Only selected on-chain state invalidates a price. A repeated read or unrelated pool does not. */
+export function pricePathState(scope:string, path:readonly PricePool[] | undefined):string {
+  const identity = (p:PricePool) => [p.protocol, p.factory, p.pool, p.manager, p.stateView, p.key.currency0,
+    p.key.currency1, p.key.fee, p.key.tickSpacing, p.key.hooks, p.parameters ?? ''].join(':').toLowerCase();
+  const selected = new Set(path?.map(identity));
+  const states = new Map<string, PoolSnapshot | undefined>();
+  for (const value of observations.get(scope)?.values() ?? []) {
+    const key = identity(toPricePool(value.pool));
+    if (selected.has(key)) states.set(key, value.snapshot);
+  }
+  return JSON.stringify(path?.map((p) => states.get(identity(p)) ?? null) ?? null,
+    (_key, value) => typeof value === 'bigint' ? value.toString() : value);
 }
 function poolPath(revision:string, token:Address, anchors:readonly Address[], wrapped:Address):readonly Pool[] | undefined {
   const canonical = (a:string) => a.toLowerCase() === ZERO_ADDRESS ? wrapped.toLowerCase() : a.toLowerCase();
@@ -125,7 +139,9 @@ function poolPath(revision:string, token:Address, anchors:readonly Address[], wr
     const usd = (m:ReturnType<typeof evidence>) => m?.liquidityAt !== undefined && Date.now() - m.liquidityAt < TTL
       && m.liquidityUsd !== undefined && Number.isFinite(m.liquidityUsd) && m.liquidityUsd >= 0 ? m.liquidityUsd : undefined;
     const usdA = usd(x), usdB = usd(y);
-    if (usdA !== undefined || usdB !== undefined) {
+    // Endpoint metadata is intentionally partial: intermediate pools discovered
+    // locally often have no external TVL. Do not treat those bridges as empty.
+    if (currency === start && (usdA !== undefined || usdB !== undefined)) {
       if ((usdA ?? -1) !== (usdB ?? -1)) return (usdA ?? -1) > (usdB ?? -1) ? -1 : 1;
     }
     const sizeA = reserve(a, currency), sizeB = reserve(b, currency);
@@ -146,22 +162,18 @@ function poolPath(revision:string, token:Address, anchors:readonly Address[], wr
   }
   for (const [currency, items] of adjacency) items.sort((a, b) => compare(a, b, currency));
   const outgoing = (here:string) => adjacency.get(here) ?? [];
-  // Try each first pool in target-token depth order. A tiny direct pool must not win
-  // merely because it appeared first or has fewer hops to a configured price base.
-  for (const first of outgoing(start)) {
-    const next = canonical(first.pool.key.currency0) === start ? canonical(first.pool.key.currency1) : canonical(first.pool.key.currency0);
-    if (next === start) continue;
-    if (targets.has(next)) return [first.pool];
-    const queue:{ token: string;path: Pool[] }[] = [{ token: next, path: [first.pool] }], seen = new Set([start, next]);
-    for (let i = 0;i < queue.length;i++) {
-      const item = queue[i];if (item.path.length === 4) continue;
-      for (const { pool } of outgoing(item.token)) {
-        const a = canonical(pool.key.currency0), b = canonical(pool.key.currency1);
-        const next = a === item.token ? b : b === item.token ? a : undefined;if (!next || seen.has(next)) continue;
-        const path = [...item.path, pool];if (targets.has(next)) return path;
-        seen.add(next);queue.push({ token: next, path });
-      }
+  // Depth preference applies to every conversion. A thin direct bridge must
+  // not override a deeper two-hop conversion merely because it is shorter.
+  const visit = (here:string, path:Pool[], seen:Set<string>):Pool[] | undefined => {
+    if (targets.has(here)) return path;
+    if (path.length === 4) return undefined;
+    for (const { pool } of outgoing(here)) {
+      const next = canonical(pool.key.currency0) === here ? canonical(pool.key.currency1) : canonical(pool.key.currency0);
+      if (seen.has(next)) continue;
+      const found = visit(next, [...path, pool], new Set([...seen, next]));
+      if (found) return found;
     }
-  }
-  return undefined;
+    return undefined;
+  };
+  return visit(start, [], new Set([start]));
 }

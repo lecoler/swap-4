@@ -437,6 +437,7 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(buildFinalQuoteForSourceMock).toHaveBeenCalledWith(expect.objectContaining({
       allowanceMode: 'cache-only',
       approvalMode: 'exact',
+      purpose: 'submission',
     }));
     expect(prepareRouteFiTransactionMock).toHaveBeenCalledWith(expect.objectContaining({
       client: { id: 'built-in-estimate-client' },

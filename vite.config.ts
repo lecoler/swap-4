@@ -213,11 +213,14 @@ export default defineConfig(async ({ command, mode }) => {
     '/src/ecosystems/evm/domains/quotes/dynamic-slippage.ts',
     '/src/ecosystems/evm/domains/quotes/slippage-policy.ts',
     '/src/ecosystems/evm/domains/trading/tax-evidence.ts',
+    '/src/ecosystems/evm/features/swap/quote/quote-display.ts',
+    '/src/ecosystems/evm/features/swap/quote/quote-mapping.ts',
     '/src/ecosystems/evm/features/swap/page/swap-async-context.ts',
     '/src/ecosystems/evm/features/swap/page/swap-submit-context.ts',
     '/src/ecosystems/evm/features/swap/tx/swap-action-model.ts',
     '/src/ecosystems/evm/features/swap/tx/swap-submit-attempt.ts',
     '/src/ecosystems/evm/features/swap/page/swap-internal-mode-state.ts',
+    '/src/ecosystems/evm/features/swap/page/swap-quote-status-helpers.ts',
   ];
   // These views are already required together by both swap cores. Keep optional
   // dialogs, SDKs and RPC work out of this explicit group.

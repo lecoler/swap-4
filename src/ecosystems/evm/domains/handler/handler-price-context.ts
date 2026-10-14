@@ -1,11 +1,15 @@
 import type { QuoteResult } from '../quotes/quote-source';
 import { getHandlerCapabilities, getHandlerRouteFiContracts } from './handler-config';
 import { isUnifiedSwapChain } from '../unified/core/chain-engine';
+import { isAggregatorQuote } from '../swap-aggregator/types';
 
 export function buildHandlerPriceContextKey(
   chainId: number,
-  _quoteResult?: QuoteResult,
+  quoteResult?: QuoteResult,
 ): string {
+  const raw = quoteResult?.raw;
+  if (isAggregatorQuote(raw) && raw.deployment.chainId === chainId)
+    return `aggregator-price:${raw.deployment.revision}:${raw.routeHash}`;
   if (isUnifiedSwapChain(chainId)) return 'unified-market-price';
   const profile = getHandlerCapabilities(chainId);
   if (!profile) return 'handler-unconfigured';

@@ -51,6 +51,7 @@ export interface PreviewRequest {
   exactOutTaxBps?: number;
   internalIntentKey?: string;
   user?: Address;
+  recipient?: Address;
 }
 
 export interface PreviewQuote {

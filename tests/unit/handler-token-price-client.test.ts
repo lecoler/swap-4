@@ -11,14 +11,23 @@ import { clearPublicReadClientCacheForTests } from '../../src/ecosystems/evm/dom
 import { clearRpcSelectionForTests, setSelectedRpcEndpointsForTests } from '../../src/ecosystems/evm/domains/rpc/rpc-selector';
 import { getCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 
-const token = getCommonTokens(8453).find((candidate) => candidate.symbol === 'USDC');
-if (!token) throw new Error('Base common tokens must include USDC');
-const routeFiConfig = getRouteFiOnchainConfig(8453);
+// Exercise the retained Handler fallback independently of PGP's new price provider.
+vi.mock('../../src/ecosystems/evm/config/chain-registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/config/chain-registry')>();
+  return { ...actual, loadEvmChainRegistration: async (chainId: number) => {
+    const registration = await actual.loadEvmChainRegistration(chainId);
+    return { ...registration, loaders: { ...registration.loaders, tokenPrices: undefined } };
+  } };
+});
+
+const token = getCommonTokens(860621).find((candidate) => candidate.symbol === 'FIST');
+if (!token) throw new Error('PGP common tokens must include FIST');
+const routeFiConfig = getRouteFiOnchainConfig(860621);
 if (!routeFiConfig.enabled) throw new Error('RouteFi must be enabled for Handler price tests');
 const nativeToken = {
-  chainId: 8453,
+  chainId: 860621,
   address: '0x0000000000000000000000000000000000000000' as const,
-  symbol: 'ETH',
+  symbol: 'PGA',
   decimals: 18,
 };
 
@@ -73,14 +82,14 @@ describe('HandlerTokenPriceClient', () => {
       const responses = requests.map((request: { id: number; method: string }) => ({
         id: request.id,
         jsonrpc: '2.0',
-        result: request.method === 'eth_chainId' ? '0x2105' : request.method === 'eth_blockNumber' ? '0x10' : encodedPrices,
+        result: request.method === 'eth_chainId' ? '0xd21cd' : request.method === 'eth_blockNumber' ? '0x10' : encodedPrices,
       }));
       return new Response(JSON.stringify(Array.isArray(payload) ? responses : responses[0]), { status: 200 });
     });
     vi.stubGlobal('fetch', fetchMock);
-    setSelectedRpcEndpointsForTests(8453, [{
+    setSelectedRpcEndpointsForTests(860621, [{
       id: 'handler-price-test',
-      chainId: 8453,
+      chainId: 860621,
       kind: 'http',
       source: 'configured',
       label: 'Handler price test',
@@ -88,7 +97,7 @@ describe('HandlerTokenPriceClient', () => {
       batchSupported: false,
     }]);
 
-    const prices = await new HandlerTokenPriceClient().getTokenPrices(8453, [token], {
+    const prices = await new HandlerTokenPriceClient().getTokenPrices(860621, [token], {
       [token.address.toLowerCase()]: 'routefi',
     });
 
@@ -97,7 +106,7 @@ describe('HandlerTokenPriceClient', () => {
     const requestBody = JSON.parse(String(fetchMock.mock.calls[0]?.[1]?.body));
     expect(Array.isArray(requestBody)).toBe(false);
     expect(requestBody.method).toBe('eth_call');
-    expect(requestBody.params[0].to).toBe(getHandlerAddress(8453));
+    expect(requestBody.params[0].to).toBe(getHandlerAddress(860621));
     const decoded = decodeFunctionData({
       abi: handlerScientificPriceAbi,
       data: requestBody.params[0].data,
@@ -108,7 +117,7 @@ describe('HandlerTokenPriceClient', () => {
   });
 
   it('leaves an unavailable Handler price absent without synthesizing a quote', async () => {
-    setSelectedRpcEndpointsForTests(8453, [{ id: 'direct', chainId: 8453, kind: 'http', source: 'configured', label: 'Direct', url: 'https://handler.test/', batchSupported: false }]);
+    setSelectedRpcEndpointsForTests(860621, [{ id: 'direct', chainId: 860621, kind: 'http', source: 'configured', label: 'Direct', url: 'https://handler.test/', batchSupported: false }]);
     const fetchMock = vi.fn(async (_url: unknown, init?: RequestInit) => {
       const request = JSON.parse(String(init?.body));
       return rpcResponse(request, encodedHandlerPrices([
@@ -117,25 +126,25 @@ describe('HandlerTokenPriceClient', () => {
       ]));
     });
     vi.stubGlobal('fetch', fetchMock);
-    const prices = await new HandlerTokenPriceClient().getTokenPrices(8453, [nativeToken, token]);
+    const prices = await new HandlerTokenPriceClient().getTokenPrices(860621, [nativeToken, token]);
     expect(prices[nativeToken.address]).toBe(570);
     expect(prices[token.address.toLowerCase()]).toBeUndefined();
     expect(fetchMock).toHaveBeenCalledOnce();
     const request = JSON.parse(String(fetchMock.mock.calls[0][1]?.body));
-    expect(request.params[0].to).toBe(getHandlerAddress(8453));
+    expect(request.params[0].to).toBe(getHandlerAddress(860621));
   });
 
   it('fails over a rejected Handler read to another RPC endpoint', async () => {
     const urls = ['https://handler-limited.test/', 'https://handler-compatible.test/'];
-    setSelectedRpcEndpointsForTests(8453, urls.map((url, i) => ({ id: String(i), chainId: 8453, kind: 'http', source: 'configured', label: String(i), url, batchSupported: false })));
+    setSelectedRpcEndpointsForTests(860621, urls.map((url, i) => ({ id: String(i), chainId: 860621, kind: 'http', source: 'configured', label: String(i), url, batchSupported: false })));
     const calls: string[] = [];
     vi.stubGlobal('fetch', vi.fn(async (url: unknown, init?: RequestInit) => {
       const request = JSON.parse(String(init?.body));
       calls.push(String(url));
-      expect(request.params[0].to).toBe(getHandlerAddress(8453));
+      expect(request.params[0].to).toBe(getHandlerAddress(860621));
       return String(url) === urls[0] ? rpcError(request, '0x') : rpcResponse(request, encodedHandlerPrices([{ mantissa: 15n, exponent10: -1 }]));
     }));
-    const prices = await new HandlerTokenPriceClient().getTokenPrices(8453, [token]);
+    const prices = await new HandlerTokenPriceClient().getTokenPrices(860621, [token]);
     expect(prices[token.address.toLowerCase()]).toBe(1.5);
     expect(calls).toEqual(urls);
   });

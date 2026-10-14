@@ -4,17 +4,14 @@ import { BSC_UNIFIED_V7_PROFILE } from '../../src/ecosystems/evm/domains/unified
 import { getAggregatorCoreDeployment } from '../../src/ecosystems/evm/domains/swap-aggregator/deployments';
 
 describe('approval spender registry', () => {
-  it('recognizes the active aggregator approval target only on its deployed chain', async () => {
-    const executor = getAggregatorCoreDeployment(4663)!.contracts.SwapExecutor;
-    const registry = await loadApprovalSpenderRegistry(4663);
+  it.each([1, 56, 4663, 8453, 42161, 196, 860621])('recognizes the active aggregator approval target on deployed chain %s', async (activeChain) => {
+    const executor = getAggregatorCoreDeployment(activeChain)!.contracts.SwapExecutor;
+    const registry = await loadApprovalSpenderRegistry(activeChain);
     expect(registry.filter((item) => item.address.toLowerCase() === executor.toLowerCase())).toEqual([
       expect.objectContaining({ trustLevel: 'musk-official', roles: [{
         scope: 'swap', kind: 'swap-aggregator-executor', label: 'MuskSwap交易路由合约 V4',
       }] }),
     ]);
-    for (const chainId of [1, 56, 8453, 42161, 196, 860621]) {
-      expect((await loadApprovalSpenderRegistry(chainId)).some((item) => item.roles.some((role) => role.kind === 'swap-aggregator-executor'))).toBe(false);
-    }
   });
   it('loads enabled swap and liquidity spenders without duplicate addresses', async () => {
     const registry = await loadApprovalSpenderRegistry(56);

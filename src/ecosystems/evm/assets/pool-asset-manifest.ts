@@ -23,6 +23,7 @@ const poolAssets: Record<string, AssetInfo> = {
   poolsInstant: { label: 'Pools Instant', src: '/assets/pools/pools-instant.webp' },
   bankr: { label: 'Bankr', src: '/assets/pools/bankr.webp' },
   cheese: { label: 'Cheese', src: '/assets/pools/cheesepad.webp' },
+  geniusfun: { label: 'Genius.fun', src: '/assets/pools/geniusfun.webp' },
   pgpswap: { label: 'PGPSwap V2', src: '/assets/pools/pgpswap.webp' },
   potatoswap: { label: 'PotatoSwap V2', src: '/assets/pools/potatoswap.webp' },
   dyorswap: { label: 'DYORSwap V2', src: '/assets/pools/dyorswap.webp' },
@@ -43,6 +44,7 @@ export function getPoolAsset(label: string | undefined): AssetInfo | undefined {
   if (normalized.startsWith('longxyz')) return poolAssets.longxyz;
   if (normalized.startsWith('poolsinstant')) return poolAssets.poolsInstant;
   if (normalized.startsWith('bankr')) return poolAssets.bankr;
+  if (normalized.startsWith('geniusfun')) return poolAssets.geniusfun;
   if (normalized.startsWith('flaptax')) return poolAssets.flapTax;
   if (normalized.startsWith('flaprobinhood')) return poolAssets.flapRobinhood;
   if (normalized.includes('pancake') && normalized.includes('infinity')) return poolAssets.pancakeInfinity;

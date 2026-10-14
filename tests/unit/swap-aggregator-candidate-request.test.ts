@@ -1,9 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import { getAddress } from 'viem';
-import { createRobinhoodDiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { createDiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import { discoverCandidatePools, type DepthBatchReader } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-discovery';
 import { robinhoodHookData } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/hooks';
-import { ROBINHOOD_AGGREGATOR_SOURCES } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
+import { ROBINHOOD_AGGREGATOR_SOURCES, ROBINHOOD_POOL_INIT_CODE_HASHES } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
 import type { Boundary } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { ROBINHOOD_HOT_TOKENS } from '../../src/ecosystems/evm/config/profiles/robinhood/tokens';
 import { robinhoodRequiredBoundaries } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/required-pools';
@@ -50,7 +50,7 @@ describe('aggregator candidate request', () => {
   });
   it('keeps original endpoints while binding STANDARD buys and sells to its settlement-capable pool', async () => {
     const standard = '0x88ad8ddf1e3898412146a534538d418c6f8a9062';
-    const buy = await discoverCandidatePools(createRobinhoodDiscoveryRequest(input, standard), readEmpty, robinhoodRequiredBoundaries(input, standard));
+    const buy = await discoverCandidatePools(createDiscoveryRequest(4663, input, standard), readEmpty, robinhoodRequiredBoundaries(input, standard));
     expect(buy).toMatchObject({ tokenIn: input, tokenOut: standard });
     expect(buy.last).toMatchObject({ tokenIn: zero, tokenOut: standard });
     const sell = robinhoodRequiredBoundaries(standard, output);
@@ -61,7 +61,7 @@ describe('aggregator candidate request', () => {
   });
 
   it('keeps domain defaults at four hops with base intermediates without adding the hot list', () => {
-    const request = createRobinhoodDiscoveryRequest(input, output);
+    const request = createDiscoveryRequest(4663, input, output);
     expect(ROBINHOOD_HOT_TOKENS).toHaveLength(44);
     expect(request.intermediates).toHaveLength(2);
     expect(request.intermediates.map((token) => token.toLowerCase())).toEqual([zero, '0x5fc5360d0400a0fd4f2af552add042d716f1d168']);
@@ -71,7 +71,7 @@ describe('aggregator candidate request', () => {
   });
 
   it('keeps original endpoints separately from a fixed last leg', async () => {
-    const request = createRobinhoodDiscoveryRequest(input, output, { intermediates: [], maxHops: 2n });
+    const request = createDiscoveryRequest(4663, input, output, { intermediates: [], maxHops: 2n });
     const candidates = await discoverCandidatePools(request, readEmpty, { last });
     expect(candidates).toMatchObject({ tokenIn: input, tokenOut: output, maxHops: 2n });
     expect(candidates.last).toMatchObject({ tokenIn: bridge, tokenOut: output });
@@ -80,15 +80,15 @@ describe('aggregator candidate request', () => {
   });
 
   it('retains the fixed internal leg without changing the full trade', async () => {
-    const request = createRobinhoodDiscoveryRequest(input, output);
-    const candidates = await discoverCandidatePools(request, readEmpty, { last: { ...last, internalMarket: true, adapter: pool, data: '0x01' } });
+    const request = createDiscoveryRequest(4663, input, output);
+    const candidates = await discoverCandidatePools(request, readEmpty, { initCodeHashes: ROBINHOOD_POOL_INIT_CODE_HASHES, last: { ...last, internalMarket: true, adapter: pool, data: '0x01' } });
     expect(candidates).toMatchObject({ tokenIn: input, tokenOut: output });
     expect(candidates.first).toMatchObject({ enabled: false });
     expect(candidates.last).toMatchObject({ internalMarket: true, tokenIn: bridge, tokenOut: output, adapter: pool, data: '0x01' });
   });
 
   it('includes all configured factories and uses empty hookData for built-in and custom hooks', () => {
-    const request = createRobinhoodDiscoveryRequest(input, output);
+    const request = createDiscoveryRequest(4663, input, output);
     expect(request.v2Sources).toEqual(ROBINHOOD_AGGREGATOR_SOURCES.v2Sources);
     expect(request.v3Sources).toEqual(ROBINHOOD_AGGREGATOR_SOURCES.v3Sources);
     expect(request.v4Sources).toHaveLength(ROBINHOOD_AGGREGATOR_SOURCES.v4Sources.length);

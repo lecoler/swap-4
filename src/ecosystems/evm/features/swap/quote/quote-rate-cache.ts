@@ -10,7 +10,7 @@ interface QuoteRateCacheEntry {
 const quoteRateCache = new Map<string, QuoteRateCacheEntry>();
 
 export function buildQuoteRateCacheKey(
-  request: Pick<PreviewRequest, 'chainId' | 'tokenIn' | 'tokenOut' | 'quoteSide' | 'feeMode' | 'slippageBps' | 'feeConfigVersion'>,
+  request: Pick<PreviewRequest, 'chainId' | 'tokenIn' | 'tokenOut' | 'quoteSide' | 'feeMode' | 'slippageBps' | 'feeConfigVersion' | 'recipient'>,
   sourceId: string,
 ): string {
   return [
@@ -22,6 +22,7 @@ export function buildQuoteRateCacheKey(
     request.feeMode,
     request.slippageBps,
     request.feeConfigVersion ?? '',
+    ...(request.recipient ? [request.recipient.toLowerCase()] : []),
   ].join('|');
 }
 

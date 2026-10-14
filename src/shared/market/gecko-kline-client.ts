@@ -1,19 +1,20 @@
 import type { KlinePoint, KlineWindow } from './kline';
+import { SourceHttp, SourceHttpError, marketSourceOptions } from '../http/source-http';
 
 const GECKO_POOL_DISCOVERY_PAGES = 2;
-const RATE_LIMIT_COOLDOWN_MS = 60_000;
 
-// Each ecosystem owns its cooldown state; the request implementation is shared.
+// Each ecosystem owns its transport instance; policy is shared with the pool Worker.
 export function createGeckoKlineClient() {
-  let klineRateLimitedUntil = 0;
-  function assertNotRateLimited(): void {
-    if (Date.now() < klineRateLimitedUntil) throw new Error('GECKOTERMINAL_RATE_LIMITED');
-  }
-
-  function applyRateLimitCooldown(response: Response): never {
-    const retryAfter = Number(response.headers.get('retry-after'));
-    klineRateLimitedUntil = Date.now() + (Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : RATE_LIMIT_COOLDOWN_MS);
-    throw new Error('GECKOTERMINAL_RATE_LIMITED');
+  const http = new SourceHttp();
+  async function read(url: URL, signal?: AbortSignal) {
+    try {
+      const response = await http.response(url.toString(), { method: 'GET' }, signal ?? new AbortController().signal,
+        0, 'geckoterminal', { ...marketSourceOptions(url.toString()), retry429: true });
+      return JSON.parse(response.text);
+    } catch (error) {
+      if (error instanceof SourceHttpError && error.status === 429) throw Object.assign(new Error('GECKOTERMINAL_RATE_LIMITED'), { cause: error });
+      throw error;
+    }
   }
 
   function windowToGecko(window: KlineWindow): { timeframe: 'minute' | 'hour' | 'day'; aggregate: number } {
@@ -34,8 +35,6 @@ export function createGeckoKlineClient() {
     tokenAddress: string,
     options?: { signal?: AbortSignal; baseUrl?: string },
   ): Promise<unknown[]> {
-    assertNotRateLimited();
-
     const baseUrl = options?.baseUrl?.replace(/\/$/, '') || 'https://api.geckoterminal.com/api/v2';
     const pools: unknown[] = [];
     for (let page = 1; page <= GECKO_POOL_DISCOVERY_PAGES; page += 1) {
@@ -44,11 +43,8 @@ export function createGeckoKlineClient() {
       url.searchParams.set('order', 'h24_volume_usd_desc');
       url.searchParams.set('page', String(page));
 
-      const response = await fetch(url, { method: 'GET', signal: options?.signal });
-      if (response.status === 429) applyRateLimitCooldown(response);
-
-      const payload = (await response.json()) as Record<string, unknown>;
-      if (!response.ok || !Array.isArray(payload.data)) break;
+      const payload = await read(url, options?.signal) as Record<string, unknown>;
+      if (!Array.isArray(payload.data)) throw new Error('KLINE_UNAVAILABLE');
       pools.push(...payload.data);
       if (payload.data.length === 0 || !shouldFetchNextPoolsPage(payload, page)) break;
     }
@@ -61,8 +57,6 @@ export function createGeckoKlineClient() {
     klineWindow: KlineWindow,
     options?: { signal?: AbortSignal; baseUrl?: string; chartToken?: 'base' | 'quote' },
   ): Promise<KlinePoint[]> {
-    assertNotRateLimited();
-
     const { timeframe, aggregate } = windowToGecko(klineWindow);
     const baseUrl = options?.baseUrl?.replace(/\/$/, '') || 'https://api.geckoterminal.com/api/v2';
     const url = new URL(
@@ -74,12 +68,9 @@ export function createGeckoKlineClient() {
     url.searchParams.set('limit', '100');
     url.searchParams.set('currency', 'usd');
 
-    const response = await fetch(url, { method: 'GET', signal: options?.signal });
-    if (response.status === 429) applyRateLimitCooldown(response);
-
-    const payload = await response.json();
+    const payload = await read(url, options?.signal);
     const candles = payload?.data?.attributes?.ohlcv_list;
-    if (!response.ok || !Array.isArray(candles)) throw new Error('KLINE_UNAVAILABLE');
+    if (!Array.isArray(candles)) throw new Error('KLINE_UNAVAILABLE');
 
     return candles
       .map((item: unknown[]) => ({
@@ -94,5 +85,5 @@ export function createGeckoKlineClient() {
       .sort((left: KlinePoint, right: KlinePoint) => left.timestamp - right.timestamp);
   }
 
-  return { fetchTokenPools: fetchGeckoTokenPools, fetchCandles: fetchGeckoKlineData, reset: () => { klineRateLimitedUntil = 0; } };
+  return { fetchTokenPools: fetchGeckoTokenPools, fetchCandles: fetchGeckoKlineData, reset: () => http.reset() };
 }

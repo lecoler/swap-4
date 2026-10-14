@@ -14,6 +14,7 @@ interface SelectionDisplayRateContextInput {
   tokenIn: Token;
   tokenOut: Token;
   owner?: Address;
+  recipient?: Address;
   quoteSide: QuoteSide;
   slippageBps: number;
   activeAmount?: string;

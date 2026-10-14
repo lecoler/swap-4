@@ -1,4 +1,5 @@
 import type { PreviewQuote, PreviewRequest } from '../trading/types';
+import type { QuoteResult } from './quote-source';
 
 export interface QuoteRate {
   chainId: number;
@@ -10,6 +11,8 @@ export interface QuoteRate {
   updatedAt: number;
   source: 'seed' | 'confirmed';
   quoteSource?: string;
+  /** Display-only pool context from the selection quote; never used for submission. */
+  priceQuote?: QuoteResult;
 }
 
 function positive(value: string | undefined): value is string {

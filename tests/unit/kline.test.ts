@@ -78,15 +78,11 @@ describe('kline data helpers', () => {
     });
     expect(fetcher).toHaveBeenCalledOnce();
     expect(fetcher).toHaveBeenCalledWith(
-      expect.objectContaining({
-        search: expect.stringContaining('order=h24_volume_usd_desc'),
-      }),
+      expect.stringContaining('order=h24_volume_usd_desc'),
       expect.any(Object),
     );
     expect(fetcher).toHaveBeenCalledWith(
-      expect.objectContaining({
-        search: expect.stringContaining('include=base_token%2Cquote_token'),
-      }),
+      expect.stringContaining('include=base_token%2Cquote_token'),
       expect.any(Object),
     );
   });

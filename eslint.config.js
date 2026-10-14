@@ -13,9 +13,13 @@ const nodeFiles = [
   'backend/**/*.{js,mjs}',
   'contracts/scripts/**/*.{js,mjs}',
   'ca/**/scripts/**/*.{js,mjs}',
+  'ca/swap/shared/*.mjs',
+  'ca/swap/base/test/*.mjs',
+  'ca/swap/bsc/test/*.mjs',
 ];
 const browserInNodeFiles = [
   'scripts/measure-first-screen.mjs',
+  'scripts/dev/audit-pool-sources.mjs',
   'ca/base/scripts/validate-route-aware-price.mjs',
   'ca/ethereum/scripts/validate-route-aware-price.mjs',
 ];

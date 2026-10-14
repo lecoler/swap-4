@@ -31,7 +31,7 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
     if (!result.previewRequest || !result.preview) return;
     const rate = buildQuoteRate(result.previewRequest, result.preview, kind);
     if (rate) {
-      rates.delete(key);rates.set(key, rate);
+      rates.delete(key);rates.set(key, { ...rate, priceQuote: result });
       if (rates.size > 48) rates.delete(rates.keys().next().value!);
     }
   };

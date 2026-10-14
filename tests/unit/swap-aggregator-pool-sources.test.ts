@@ -199,16 +199,16 @@ describe('legacy worker transport fallback', () => {
     try {
       port.onmessage!({ data: { kind: 'ready' } } as MessageEvent<WorkerOutput>);
       const risk = new GoPlusClient().getTokenSecurity(4663, a(3));
-      port.onmessage!({ data: { kind: 'goplus-read', id: 1, chainId: 4663, token: a(3), maxAgeMs: 30000 } } as MessageEvent<WorkerOutput>);
+      port.onmessage!({ data: { kind: 'token-read', source: 'goplus', id: 1, chainId: 4663, token: a(3), maxAgeMs: 30000 } } as MessageEvent<WorkerOutput>);
       await vi.waitFor(() => expect(fetcher).toHaveBeenCalledOnce());
-      port.onmessage!({ data: { kind: 'goplus-cancel', id: 1 } } as MessageEvent<WorkerOutput>);
+      port.onmessage!({ data: { kind: 'token-cancel', id: 1 } } as MessageEvent<WorkerOutput>);
       expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(false);
       complete(new Response(JSON.stringify({ code: 1, result: { [a(3)]: { buy_tax: '0.01', dex: [] } } })));
       expect(await risk).toMatchObject({ buy_tax: '0.01' });
-      port.onmessage!({ data: { kind: 'goplus-read', id: 2, chainId: 4663, token: a(3), maxAgeMs: 30000 } } as MessageEvent<WorkerOutput>);
-      await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'goplus-result', id: 2,
+      port.onmessage!({ data: { kind: 'token-read', source: 'goplus', id: 2, chainId: 4663, token: a(3), maxAgeMs: 30000 } } as MessageEvent<WorkerOutput>);
+      await vi.waitFor(() => expect(port.postMessage).toHaveBeenCalledWith(expect.objectContaining({ kind: 'token-result', id: 2,
         result: expect.objectContaining({ payload: expect.objectContaining({ buy_tax: '0.01' }) }) })));
-      expect(port.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'goplus-result', id: 1 }));
+      expect(port.postMessage).not.toHaveBeenCalledWith(expect.objectContaining({ kind: 'token-result', id: 1 }));
       expect(getCachedRisk(buildRiskCacheKey(4663, a(3)))).toMatchObject({ buy_tax: '0.01' });
       expect(fetcher).toHaveBeenCalledOnce();
     } finally { cancel();vi.unstubAllGlobals();clearRiskCache(); }

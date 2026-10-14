@@ -1,42 +1,52 @@
+import { XLAYER_DISCOVERY_POLICY, xlayerSourceProfile } from './config/xlayer';
+import { PGP_DISCOVERY_POLICY, pgpSourceProfile } from './config/pgp';
 import { AggregatorQuoteSource } from '../../../../domains/swap-aggregator/quote-source';
 import { AggregatorClient, stableHash } from '../../../../domains/swap-aggregator/client';
-import { ROBINHOOD_V2_FEE_PIPS, ROBINHOOD_POOL_INIT_CODE_HASHES } from '../../../../domains/swap-aggregator/config/robinhood/sources';
+import { getAggregatorProfile } from '../../../../domains/swap-aggregator/config/profiles';
 import type { DirectoryDiscoveryConfig } from './directory-discovery';
 import { createPoolSourceService } from './pool-sources/service';
 import type { PoolSourceService, SourceProfile } from './pool-sources/types';
 import { createSourceCandidates } from './source-candidates';
 import { selectAmountAwareCandidates } from './candidate-selection';
 import { createAmountRouteSelector } from './amount-route-selection';
+import { ETHEREUM_DISCOVERY_POLICY, ethereumSourceProfile } from './config/ethereum';
+import { ARBITRUM_DISCOVERY_POLICY, arbitrumSourceProfile } from './config/arbitrum';
+import { BASE_DISCOVERY_POLICY, baseSourceProfile } from './config/base';
+import { BSC_DISCOVERY_POLICY, bscSourceProfile } from './config/bsc';
 import { ROBINHOOD_DISCOVERY_POLICY, robinhoodSourceProfile } from './config/robinhood';
 import { getAggregatorDeployment } from '../../../../domains/swap-aggregator/config';
 import { getMarketConfig } from '../../../../domains/swap-aggregator/market-config';
 import { marketBoundary, marketPool, marketDiscoveryTokens, MARKET_BRANDS } from '../../../../domains/swap-aggregator/market-mapper';
-import { computeV4PoolId } from '../../../../domains/swap-aggregator/pool-address';
+import { isManagerPool, managerPoolId } from '../../../../domains/swap-aggregator/pool-address';
 import { prepareMarketSelection, selectedMarkets } from './selection';
 import { withSelectionQuote } from './selection-quote';
 import { instantLaunchBrand } from './instant-launch';
-import { ROBINHOOD_AGGREGATOR_SOURCES } from '../../../../domains/swap-aggregator/config/robinhood/sources';
 import { getTaxSimulatorDeployment } from '../../../../domains/swap-aggregator/tax-simulator-config';
 import type { Address } from 'viem';
 import type { RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
 import { checkAborted } from './pool-sources/compat';
 import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains/swap-aggregator/price-pools';
 import { marketFeeScope } from '../../../../domains/swap-aggregator/market-fees';
+import { prepareChildRouting } from './child-routing';
+import { ROUTE_POLICY_REVISION } from '../../../../domains/swap-aggregator/route-policy';
 
 export interface AggregatorSourceChain {
   chainId: number;
+  localOnly?: boolean;
   policy: Omit<DirectoryDiscoveryConfig, 'directory'>;
   sourceProfile: () => SourceProfile;
 }
-const CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 4663, policy: ROBINHOOD_DISCOVERY_POLICY, sourceProfile: robinhoodSourceProfile }];
+const CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 196, policy: XLAYER_DISCOVERY_POLICY, sourceProfile: xlayerSourceProfile }, { chainId: 42161, policy: ARBITRUM_DISCOVERY_POLICY, sourceProfile: arbitrumSourceProfile }, { chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile }, { chainId: 4663, policy: ROBINHOOD_DISCOVERY_POLICY, sourceProfile: robinhoodSourceProfile }, { chainId: 1, policy: ETHEREUM_DISCOVERY_POLICY, sourceProfile: ethereumSourceProfile }, { chainId: 8453, policy: BASE_DISCOVERY_POLICY, sourceProfile: baseSourceProfile }];
 let sharedService: PoolSourceService | undefined;
+const LOCAL_CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 860621, localOnly: true, policy: PGP_DISCOVERY_POLICY, sourceProfile: pgpSourceProfile }];
+const ALL_CHAINS = [...CHAINS, ...LOCAL_CHAINS];
 
-export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourceChain[] = CHAINS, suppliedService?: PoolSourceService) {
+export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourceChain[] = ALL_CHAINS, suppliedService?: PoolSourceService) {
   const profiles = new Map(chains.map((c) => [c.chainId, c.sourceProfile]));
-  const createService = () => createPoolSourceService((chainId) => profiles.get(chainId)?.());
-  const service = suppliedService ?? (chains === CHAINS ? sharedService ??= createService() : createService());
-  const discoveries = new Map(chains.map(({ chainId, policy, sourceProfile }) => [chainId, createSourceCandidates(service, sourceProfile, policy)]));
-  const discoveryRevision = () => `source-fast-routes-v2:${stableHash(chains.map(({ chainId, sourceProfile, policy }) =>
+  const createService = () => chains === ALL_CHAINS ? createPoolSourceService() : createPoolSourceService((chainId) => profiles.get(chainId)?.());
+  const service = suppliedService ?? (chains === ALL_CHAINS ? sharedService ??= createService() : createService());
+  const discoveries = new Map(chains.filter((c) => !c.localOnly).map(({ chainId, policy, sourceProfile }) => [chainId, createSourceCandidates(service, sourceProfile, policy)]));
+  const discoveryRevision = (selectedChain: number) => `source-fast-routes-v5:${stableHash(chains.filter((c) => c.chainId === selectedChain).map(({ chainId, sourceProfile, policy }) =>
     [chainId, sourceProfile().revision, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes, policy.v4PositionManagers]))}`;
   return withSelectionQuote(new AggregatorQuoteSource({
     async prepare(context, options) {
@@ -54,34 +64,49 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
         const { probeAggregatorTransferTax } = await import('./tax-simulation');
         return probeAggregatorTransferTax(deployment, token, account);
       } : undefined;
-      const quoteContext = { recipient: context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 };
-      const config = getMarketConfig(context.chainId);if (!config) return { account: context.account, context: quoteContext,
-        revision: taxSimulator?.revision, pathTaxProbe, presentation: { market: 'ordinary', revision: taxSimulator?.revision, probeTransferTax } };
+      const quoteContext = { recipient: context.recipient ?? context.account ?? deployment.contracts.PathQuoter, finalTransferBps: 0, feeCollectionBps: 0, feePayoutBps: 0 };
+      const profile = getAggregatorProfile(context.chainId);
+      const child = await prepareChildRouting([context.inputToken, context.outputToken], profile);
+      checkAborted(options.signal);
+      const childRevision = child ? stableHash(child.revision) : '';
+      const config = getMarketConfig(context.chainId);if (!config?.sources.length) return { account: context.account, context: quoteContext,
+        revision: `${taxSimulator?.revision ?? ''}:${childRevision}`, pathTaxProbe, filterCandidates: child?.filterCandidates,
+        discoveryPools: child?.discoveryPools, discoveryTokens: child?.discoveryTokens,
+        presentation: { market: 'ordinary', revision: taxSimulator?.revision, probeTransferTax } };
       const selection = await prepareMarketSelection(context.chainId, context.inputToken.address, context.outputToken.address, options.signal);
       const values = [selection.input, selection.output];
-      const poolSources = { v3Sources: ROBINHOOD_AGGREGATOR_SOURCES.v3Sources, initCodeHashes: ROBINHOOD_POOL_INIT_CODE_HASHES };
+      const poolSources = { v3Sources: profile.sources.v3Sources, initCodeHashes: profile.initCodeHashes };
       const first = marketBoundary(selection.input, true, config.deployment, poolSources), last = marketBoundary(selection.output, false, config.deployment, poolSources);
       const markets = values.flatMap((c) => { const pool = marketPool(c, poolSources);return pool ? [{ pool, marketTokens: [c.token] }] : []; });
       rememberPriceSourceMetadata(pricePoolScope(deployment), markets);
-      return { account: context.account, context: quoteContext, pathTaxProbe, revision: `${selection.revision}${taxSimulator ? `:${taxSimulator.revision}` : ''}`,
+      return { account: context.account, context: quoteContext, pathTaxProbe, filterCandidates: child?.filterCandidates,
+        revision: `${selection.revision}${taxSimulator ? `:${taxSimulator.revision}` : ''}:${childRevision}`,
         boundaries: first || last ? { first, last } : undefined,
-        discoveryTokens: marketDiscoveryTokens(values),
-        discoveryPools: markets.map((m) => m.pool),
+        discoveryTokens: [...new Set([...marketDiscoveryTokens(values), ...child?.discoveryTokens ?? []])],
+        discoveryPools: [...markets.map((m) => m.pool), ...child?.discoveryPools ?? []],
         taxScopes(route) {
           const scopes:Record<string, string> = {};
-          for (const c of values) if (c.readStatus === 1 && c.executionProtocol === 3 && route.legs.some((leg) =>
-            leg.protocolType === 4 && leg.adapter.toLowerCase() === deployment.contracts.UniswapV4Adapter.toLowerCase() && leg.poolId === computeV4PoolId(c.pool.key) &&
-            [leg.tokenIn.toLowerCase(), leg.tokenOut.toLowerCase()].includes(c.token.toLowerCase())))scopes[c.token.toLowerCase()] = marketFeeScope(c);
+          for (const c of values) {
+            const p = marketPool(c, poolSources);
+            const adapter = p && (deployment.sourceAdapters?.[p.source.toLowerCase()] ?? (p.protocol === 2 ? deployment.contracts.UniswapV4Adapter : undefined));
+            if (p && isManagerPool(p.protocol) && adapter && route.legs.some((leg) =>
+              leg.adapter.toLowerCase() === adapter.toLowerCase() && leg.poolId === managerPoolId(p) &&
+              [leg.tokenIn.toLowerCase(), leg.tokenOut.toLowerCase()].includes(c.token.toLowerCase()))) scopes[c.token.toLowerCase()] = marketFeeScope(c);
+          }
           return scopes;
         },
         presentation: { market: selection.internal ? 'internal' : 'ordinary', recipientPolicy: selection.supportsRecipient ? 'custom' : 'payer',
+          approvalSpender: first?.internalMarket && MARKET_BRANDS[selection.input.platformId]?.id === 'fourmeme' ? selection.input.marketRef.market : undefined,
           revision: taxSimulator?.revision, probeTransferTax },
         decorateRoute(route) {
           const legs = route.legs.map((leg) => {
             const matched = values.find((c) => {
               const p = marketPool(c, poolSources);
-              if (p) return p.protocol === 2 ? leg.adapter.toLowerCase() === deployment.contracts.UniswapV4Adapter.toLowerCase() && leg.poolId === computeV4PoolId(p.key)
-                : p.pool.toLowerCase() === leg.poolAddress?.toLowerCase();
+              if (p) {
+                const adapter = deployment.sourceAdapters?.[p.source.toLowerCase()] ?? (p.protocol === 2 ? deployment.contracts.UniswapV4Adapter : undefined);
+                return isManagerPool(p.protocol) ? !!adapter && leg.adapter.toLowerCase() === adapter.toLowerCase() && leg.poolId === managerPoolId(p)
+                  : p.pool.toLowerCase() === leg.poolAddress?.toLowerCase();
+              }
               const b = marketBoundary(c, c.token.toLowerCase() === leg.tokenIn.toLowerCase(), config.deployment, poolSources);
               return b?.internalMarket && b.adapter.toLowerCase() === leg.adapter.toLowerCase() && b.tokenIn.toLowerCase() === leg.tokenIn.toLowerCase() && b.tokenOut.toLowerCase() === leg.tokenOut.toLowerCase();
             });
@@ -89,7 +114,7 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
             if (brand) return { ...leg, protocolLabel: matched.executionProtocol === 4 ? brand.label : `${brand.label}（${leg.protocolLabel}）`, protocolIconSrc: brand.icon };
             const decoded = leg.decoded;
             const instant = leg.protocolType === 4 && leg.poolId && decoded && decoded.currency0 === '0x0000000000000000000000000000000000000000' && decoded.hooks === '0x0000000000000000000000000000000000000000'
-              ? instantLaunchBrand(context.chainId, ROBINHOOD_AGGREGATOR_SOURCES.v4Sources[0].manager, leg.poolId, decoded.currency1 as Address, Number(decoded.tickSpacing)) : undefined;
+              ? instantLaunchBrand(context.chainId, profile.sources.v4Sources[0].manager, leg.poolId, decoded.currency1 as Address, Number(decoded.tickSpacing)) : undefined;
             return instant ? { ...leg, protocolLabel: instant.label, protocolIconSrc: instant.icon } : leg;
           });
           return { ...route, legs, protocols: legs.filter((l) => l.protocolType !== 0).map((l) => l.protocolLabel), advancedDetails: { ...route.advancedDetails, legs } };
@@ -97,15 +122,21 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
       };
     },
     selectCandidates: selectAmountAwareCandidates,
-    client: (deployment) => new AggregatorClient(deployment, undefined, createAmountRouteSelector(ROBINHOOD_V2_FEE_PIPS)),
+    client: (deployment) => new AggregatorClient(deployment, undefined, createAmountRouteSelector(getAggregatorProfile(deployment.chainId).v2FeePips)),
     discoveryRevision,
-    candidateStages(request, client, options) {
+    async *candidateStages(request, client, options) {
+      if (chains.find((c) => c.chainId === client.deployment.chainId)?.localOnly) {
+        yield await client.discover({ ...request, intermediates: [...new Set([...request.intermediates, ...options.discoveryTokens ?? []])] },
+          { ...options.boundaries, knownAddressPools: options.discoveryPools, current: options.current });
+        return;
+      }
       const discover = discoveries.get(client.deployment.chainId);
       if (!discover) throw new Error('AGGREGATOR_SOURCE_CHAIN_UNSUPPORTED');
-      return discover(request, client, options);
+      yield* discover(request, client, options);
     },
-  }), (context) => stableHash([getAggregatorDeployment(context.chainId), discoveryRevision(),
-    context.inputToken.address.toLowerCase(), context.inputToken.decimals, context.outputToken.address.toLowerCase(), context.outputToken.decimals,
-    context.account?.toLowerCase(), context.quoteSide, context.feeMode, context.feeConfigVersion,
+  }), (context) => stableHash([ROUTE_POLICY_REVISION, getAggregatorDeployment(context.chainId), discoveryRevision(context.chainId),
+    context.inputToken.address.toLowerCase(), context.inputToken.decimals, context.inputToken.v2Routing,
+    context.outputToken.address.toLowerCase(), context.outputToken.decimals, context.outputToken.v2Routing,
+    context.account?.toLowerCase(), (context.recipient ?? context.account)?.toLowerCase(), context.quoteSide, context.feeMode, context.feeConfigVersion,
     selectedMarkets(context.chainId, context.inputToken.address, context.outputToken.address)?.revision]));
 }

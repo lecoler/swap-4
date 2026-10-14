@@ -1,7 +1,7 @@
 import type { Address, Hex } from 'viem';
-import { computeV4PoolId } from '../../../../../domains/swap-aggregator/pool-address';
+import { computeV4PoolId, computeInfinityPoolId, isInfinity } from '../../../../../domains/swap-aggregator/pool-address';
 import type { Pool } from '../../../../../domains/swap-aggregator/types';
-import type { SourcePool, PoolSourceRequest } from './types';
+import type { SourcePool, SourcePair, PoolSourceRequest } from './types';
 export const requestKey = (r: PoolSourceRequest) => JSON.stringify([r.chainId, r.tokenIn.toLowerCase(), r.tokenOut.toLowerCase(), r.marketContext, r.tokenDecimals]);
 
 export const addr = (x: unknown): Address | undefined => typeof x === 'string' && /^0x[\da-f]{40}$/i.test(x) ? x.toLowerCase() as Address : undefined;
@@ -9,6 +9,14 @@ export const id = (x: unknown): Hex | undefined => typeof x === 'string' && /^0x
 export const unique = (xs: readonly Address[]) => [...new Set(xs.map((x) => x.toLowerCase() as Address))].sort();
 export const pair = (a: Address, b: Address) => unique([a, b]).join(':');
 export const poolId = (p: SourcePool) => `${p.manager ?? ''}:${p.id}`;
+export function mergePairs(lists: readonly (readonly SourcePair[])[]): SourcePair[] {
+  const result = new Map<string, SourcePair>();
+  for (const list of lists) for (const p of list) {
+    const tokens = unique([p.token0, p.token1]);
+    if (tokens.length === 2) result.set(tokens.join(':'), { token0: tokens[0], token1: tokens[1] });
+  }
+  return [...result.values()].sort((a, b) => pair(a.token0, a.token1).localeCompare(pair(b.token0, b.token1)));
+}
 export function keyOf(a: unknown, b: unknown, fee: unknown, spacing: unknown, hook: unknown): Pool['key'] | undefined {
   const currency0 = addr(a), currency1 = addr(b), hooks = addr(hook), f = Number(fee), t = Number(spacing);
   if (!currency0 || !currency1 || currency0 >= currency1 || !hooks || fee == null || spacing == null
@@ -16,6 +24,9 @@ export function keyOf(a: unknown, b: unknown, fee: unknown, spacing: unknown, ho
   return { currency0, currency1, fee: f, tickSpacing: t, hooks };
 }
 export function validPool(p: SourcePool): boolean {
+  if (isInfinity(p.protocol ?? -1)) return !!id(p.id) && p.id.length === 66 && !!p.manager &&
+    (!p.infinityKey || p.infinityKey.poolManager === p.manager && computeInfinityPoolId(p.infinityKey) === p.id &&
+      p.token0 === p.infinityKey.currency0 && p.token1 === p.infinityKey.currency1);
   return !!id(p.id) && (p.protocol !== 2 || p.id.length === 66)
     && (!p.key || !!p.manager && !!keyOf(p.key.currency0, p.key.currency1, p.key.fee, p.key.tickSpacing, p.key.hooks)
       && computeV4PoolId(p.key) === p.id && p.token0 === p.key.currency0 && p.token1 === p.key.currency1);
@@ -33,6 +44,7 @@ export function mergePools(lists: readonly (readonly SourcePool[])[]): SourcePoo
     }
     result.set(identity, { ...previous, ...pool, protocol: pool.protocol ?? previous?.protocol,
       token0: pool.token0 ?? previous?.token0, token1: pool.token1 ?? previous?.token1, key: pool.key ?? previous?.key,
+      infinityKey: pool.infinityKey ?? previous?.infinityKey,
       fee: pool.fee ?? previous?.fee, sources: [...new Set([...(previous?.sources ?? []), ...pool.sources])],
       queriedTokens: unique([...(previous?.queriedTokens ?? []), ...pool.queriedTokens]),
       observations: [...new Map([...(previous?.observations ?? []), ...pool.observations].map((o) => [`${o.source}:${o.metric}`, o])).values()] });
@@ -48,7 +60,8 @@ export function usd(p: SourcePool, now = Date.now(), ttl = 30_000): number | und
       || priority.indexOf(a.source) - priority.indexOf(b.source));
   const n = Number(values[0]?.value);return Number.isFinite(n) && n >= 0 ? n : undefined;
 }
-export function version(pools: readonly SourcePool[]): string {
-  return JSON.stringify(pools.map((p) => [poolId(p), p.protocol, p.token0, p.token1, p.key, p.fee,
-    p.observations.map((o) => [o.source, o.metric, o.value]).sort()]));
+export function version(pools: readonly SourcePool[], pairs: readonly SourcePair[] = []): string {
+  const identities = pools.map((p) => [poolId(p), p.protocol, p.token0, p.token1, p.key, p.infinityKey, p.fee,
+    p.observations.map((o) => [o.source, o.metric, o.value]).sort()]);
+  return JSON.stringify(pairs.length ? [identities, pairs] : identities);
 }

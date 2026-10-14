@@ -88,7 +88,8 @@ describe('PGP production profiles', () => {
     const expectedCapabilities = {
       routeFi: true,
       handler: 'internal-anchor',
-      poolDetection: false,
+      poolDetection: true,
+      selectionFailurePolicy: 'block',
       riskDetection: false,
       kline: false,
       currentPrice: true,
@@ -96,6 +97,7 @@ describe('PGP production profiles', () => {
     expect(PGP_EVM_CHAIN_REGISTRATION.core.capabilities).toMatchObject(
       expectedCapabilities,
     );
+    expect(PGP_EVM_CHAIN_REGISTRATION.loaders.tokenPrices).toBeTypeOf('function');
   });
 
   it('freezes tokens, RouteFi approval target, legacy gas, and PGPSwap fee semantics', () => {

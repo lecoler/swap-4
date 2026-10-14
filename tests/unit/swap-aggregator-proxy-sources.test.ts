@@ -7,11 +7,12 @@ import { parseTransitPools, transitSample } from '../../src/ecosystems/evm/featu
 import { subgraphSources } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/subgraph/config';
 import { parseSubgraphPools, subgraphQuery } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/subgraph/provider';
 import { makeSourceRequest } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-discovery';
-import { createRobinhoodDiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { createDiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import type { PoolSourceEvent, SourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
-const graphs = subgraphSources(56, 'https://proxy.test');
+// Generic schema/engine fixtures stay independent of BSC's enabled upstreams.
+const graphs = subgraphSources(42161, 'https://proxy.test').map((s) => ({ ...s, chainId: 56 }));
 const profile: SourceProfile = { chainId: 56, revision: 'test', common: [a(2)], hot: [a(5)], wrappedNative: a(9),
   networks: {}, managers: [graphs[2].manager!], lightMs: 10, timeoutMs: 100, cacheMs: 30000,
   subgraphs: graphs, transit: { endpoint: 'https://proxy.test/pools/quote' }, tokenDecimals: { [a(2)]: 6, [a(3)]: 18 } };
@@ -66,7 +67,7 @@ describe('Transit metadata source', () => {
     expect(transitSample({ ...request, tokenOut: a(4) }, profile)).toBeUndefined();
     expect(transitSample({ ...request, tokenDecimals: { [a(2)]: 0 } }, profile)?.amountIn).toBe('1');
     expect(transitSample(request, { ...profile, transit: { ...profile.transit!, sampleAmounts: { [a(2)]: '9007199254740993001' } } })?.amountIn).toBe('9007199254740993001');
-    const prepared = makeSourceRequest(createRobinhoodDiscoveryRequest(a(2), a(3)), 4663,
+    const prepared = makeSourceRequest(createDiscoveryRequest(4663, a(2), a(3)), 4663,
       { current: () => true, tokenDecimals: { [a(2)]: 6, [a(3)]: 9 } });
     expect(prepared.tokenDecimals).toEqual({ [a(2)]: 6, [a(3)]: 9 });
   });
@@ -87,10 +88,11 @@ describe('Transit metadata source', () => {
 });
 
 describe('independent subgraph provider', () => {
-  it('configures twelve deployed aliases with no Robinhood placeholder or client authentication', () => {
+  it('configures only enabled graphs without client authentication', () => {
     const sources = [1, 56, 8453, 42161].flatMap((chain) => subgraphSources(chain));
     expect(sources).toHaveLength(12);expect(subgraphSources(4663)).toEqual([]);
-    expect(sources.every((s) => /^https:\/\/api.muskswap.club\/graph\/\w+\/v[234]$/.test(s.endpoint))).toBe(true);
+    expect(subgraphSources(56).map((s) => s.protocol)).toEqual([1, 2, 5]);
+    expect(sources.every((s) => /^https:\/\/api.muskswap.club\/graph\/\w+\/(?:v[234]|pancake-v[23]|infinity-(?:cl|bin))$/.test(s.endpoint))).toBe(true);
   });
   it('batches endpoint/direct/common pools; bounds common and hot queries instead of expanding the whole market', () => {
     const q = subgraphQuery({ ...request, tokenOut: a(5) }, profile, graphs[0]);
@@ -113,12 +115,12 @@ describe('independent subgraph provider', () => {
     const fetcher = vi.fn<typeof fetch>(async (url) => String(url).endsWith('/v4') ? new Response('', { status: 502 })
       : new Response(graph([{ id: a(8), token0: { id: a(2) }, token1: { id: a(3) }, reserveUSD: '20', feeTier: '500' }])));
     const update = vi.fn();
-    await runProvider('subgraph', { request, profile, signal: new AbortController().signal, http: new SourceHttp(fetcher), goPlus: vi.fn(), update });
+    await runProvider('subgraph', { request, profile, signal: new AbortController().signal, http: new SourceHttp(fetcher), goPlus: vi.fn(), honeypot: vi.fn(), update });
     expect(fetcher).toHaveBeenCalledTimes(3);
     // Use distinct pool identities per protocol in production; conflicting identities are rejected by merge.
     expect(update.mock.calls.some(([pools]) => pools.length > 0)).toBe(true);
     expect(update.mock.lastCall?.[1]).toMatchObject({ status: 'ready', coverage: 'partial', error: 'SUBGRAPH_PARTIAL_FAILURE' });
-    await runProvider('subgraph', { request, profile: { ...profile, subgraphs: [] }, signal: new AbortController().signal, http: new SourceHttp(fetcher), goPlus: vi.fn(), update });
+    await runProvider('subgraph', { request, profile: { ...profile, subgraphs: [] }, signal: new AbortController().signal, http: new SourceHttp(fetcher), goPlus: vi.fn(), honeypot: vi.fn(), update });
     expect(fetcher).toHaveBeenCalledTimes(3);expect(update.mock.lastCall?.[1].status).toBe('skipped');
   });
   it('a failed Transit cannot block a connected Graph light result', async () => {

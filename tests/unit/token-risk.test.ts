@@ -67,6 +67,7 @@ describe('token risk summary', () => {
     expect(fetcher).toHaveBeenNthCalledWith(
       1,
       'https://api.honeypot.is/v1/GetPairs?address=0x3d4f0513e8a29669b960f9dbca61861548a9a760&chainID=56',
+      expect.objectContaining({ credentials: 'omit', signal: expect.any(AbortSignal) }),
     );
     expect(fetcher).toHaveBeenNthCalledWith(
       2,
@@ -92,6 +93,7 @@ describe('token risk summary', () => {
     expect(fetcher).toHaveBeenNthCalledWith(
       1,
       'https://api.honeypot.is/v1/GetPairs?address=0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d&chainID=56',
+      expect.objectContaining({ credentials: 'omit', signal: expect.any(AbortSignal) }),
     );
     expect(fetcher).toHaveBeenNthCalledWith(
       2,
@@ -107,7 +109,7 @@ describe('token risk summary', () => {
 
     await expect(
       client.getTokenSecurity(56, '0x02bcc4c181b83a8c0a342bc003389cbecb4bc54d'),
-    ).rejects.toThrow('Pair service unavailable');
+    ).rejects.toThrow('HTTP_503');
     expect(fetcher).toHaveBeenCalledOnce();
   });
 

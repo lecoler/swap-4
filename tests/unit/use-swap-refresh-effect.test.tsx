@@ -7,6 +7,7 @@ import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { RefreshTask, RefreshTaskHandle } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import { HandlerTokenPriceClient } from '../../src/ecosystems/evm/domains/handler/handler-token-price-client';
+import { useSwapQuoteRequest } from '../../src/ecosystems/evm/features/swap/page/use-swap-quote-request';
 import {
   preloadSwapRefreshRuntime,
   useSwapRefreshEffect,
@@ -33,6 +34,9 @@ function Harness(props: {
   activeSwapMode?: SwapRefreshEffectInput['activeSwapMode'];
   chainId?: number;
   hasPriceWork?: boolean;
+  hasActiveAmount?: boolean;
+  priceQuoteResult?: SwapRefreshEffectInput['priceQuoteResult'];
+  setPrices?: SwapRefreshEffectInput['setPrices'];
   isPreviewFresh?: boolean;
   pendingSwapRefreshRunKeyRef?: { current: string };
   quoteKey?: string;
@@ -58,7 +62,10 @@ function Harness(props: {
     chainId: props.chainId ?? 56,
     currentQuoteKey: props.quoteKey ?? '',
     estimatedQuoteActive: false,
-    hasActiveAmount: true,
+    hasActiveAmount: props.hasActiveAmount ?? true,
+    priceQuoteResult: props.priceQuoteResult,
+    setPrices: props.setPrices,
+    setPriceRefreshKey: () => undefined,
     internalModeInitKey: '',
     isPreviewFresh: props.isPreviewFresh ?? false,
     previewKey: '',
@@ -81,6 +88,33 @@ function Harness(props: {
   return null;
 }
 
+const ETH: Token = { ...PRICE_TOKEN, chainId: 1, symbol: 'ETH' };
+const COLD_TOKEN: Token = { chainId: 1, address: '0x2ce17d91b9fcdd59bb26a3f4f835d3640881eb18', symbol: 'SAMPLE', decimals: 18 };
+const FEE_POLICY = { allowed: true, feeMode: 'FROM_INPUT' } as const;
+function RequestHarness(props: {
+  slippage: number;
+  quoteActions: SwapRefreshEffectInput['quoteActions'];
+  pending: { current: string };
+  handle: { current: RefreshTaskHandle | null };
+  wake: Parameters<typeof useSwapQuoteRequest>[0]['setQuoteRefreshRequestRevision'];
+}) {
+  const rate = useRef(undefined), burst = useRef(undefined), readiness = useRef('');
+  const context = useRef({ quoteKey: '', account: '', tokenInAddress: '', tokenOutAddress: '' });
+  useSwapQuoteRequest({
+    activeAmount: '0.001', payAmount: '0.001', receiveAmount: '', editedSide: 'pay',
+    activeSwapMode: 'swap-aggregator', chainId: 1, tokenIn: ETH, tokenOut: COLD_TOKEN,
+    onchainFeeModePolicy: FEE_POLICY,
+    receiveInputReadonly: false, quoteRequestSlippageBps: props.slippage, v2SelectionRevision: 0,
+    currentQuoteKey: 'previous-quote', quoteRateRef: rate, quoteInputBurstRef: burst,
+    pendingSwapRefreshRunKeyRef: props.pending, readinessPrecheckKeyRef: readiness,
+    swapRefreshHandleRef: props.handle, latestSwapAsyncContextRef: context, quoteActions: props.quoteActions,
+    setError: vi.fn(), clearQuoteBlockingMessage: vi.fn(), setStatus: vi.fn(),
+    setReceiveAmount: vi.fn(), setPayAmount: vi.fn(), setQuoteBlockingMessage: vi.fn(),
+    setQuoteRefreshRequestRevision: props.wake,
+  });
+  return null;
+}
+
 describe('useSwapRefreshEffect default gas refresh', () => {
   beforeEach(() => {
     schedulerMock.register.mockReset();
@@ -93,7 +127,38 @@ describe('useSwapRefreshEffect default gas refresh', () => {
 
   afterEach(() => {
     cleanup();
+    vi.useRealTimers();
     vi.restoreAllMocks();
+  });
+
+  it('starts the new quote after late auto-slippage replaces a still-registered old task', async () => {
+    vi.useFakeTimers();
+    const pending = { current: '' }, handle = { current: null as RefreshTaskHandle | null };
+    const actions = mockQuoteActions(), wake = vi.fn();
+    const request = render(<RequestHarness slippage={50} quoteActions={actions} pending={pending} handle={handle} wake={wake} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(0); });
+    const oldKey = vi.mocked(actions.request).mock.calls[0][0];
+    const refresh = render(<Harness activeSwapMode="swap-aggregator" chainId={1} quoteKey={oldKey}
+      pendingSwapRefreshRunKeyRef={pending} swapRefreshHandleRef={handle} />);
+    const oldHandle = schedulerMock.register.mock.results[0].value;
+    expect(oldHandle.runNow).toHaveBeenCalledOnce();
+
+    // Risk data arrives while the old task still owns the handle. Flush the
+    // request timer before React/Preact commits the new quote identity.
+    request.rerender(<RequestHarness slippage={100} quoteActions={actions} pending={pending} handle={handle} wake={wake} />);
+    await act(async () => { await vi.advanceTimersByTimeAsync(500); });
+    const newKey = vi.mocked(actions.request).mock.calls[1][0];
+    expect(newKey).not.toBe(oldKey);
+    expect(oldHandle.runNow).toHaveBeenCalledOnce();
+    expect(wake).toHaveBeenCalledTimes(2);
+    refresh.rerender(<Harness activeSwapMode="swap-aggregator" chainId={1} quoteKey={oldKey} quoteRefreshRequestRevision={1}
+      pendingSwapRefreshRunKeyRef={pending} swapRefreshHandleRef={handle} />);
+    expect(oldHandle.runNow).toHaveBeenCalledOnce();
+    refresh.rerender(<Harness activeSwapMode="swap-aggregator" chainId={1} quoteKey={newKey} quoteRefreshRequestRevision={2}
+      pendingSwapRefreshRunKeyRef={pending} swapRefreshHandleRef={handle} />);
+    expect(oldHandle.unregister).toHaveBeenCalledOnce();
+    expect(schedulerMock.register.mock.results[1].value.runNow).toHaveBeenCalledOnce();
+    expect(pending.current).toBe('');
   });
 
   it('refreshes prices on provider source changes without waiting for the next tick and releases the old subscription', async () => {
@@ -108,6 +173,29 @@ describe('useSwapRefreshEffect default gas refresh', () => {
     act(() => changed());expect(handle.runNow).toHaveBeenCalledOnce();
     view.unmount();expect(stop).toHaveBeenCalledOnce();
     changed();expect(handle.runNow).toHaveBeenCalledOnce();
+  });
+
+  it('prices the seed without an amount and immediately refreshes a new route while rejecting the late old price', async () => {
+    const route = (hash:string) => ({ sourceId: 'external:swap-aggregator', requestKey: 'price-test', routeLabel: '', routeTokens: [], raw: { kind: 'swap-aggregator-v1',
+      deployment: { chainId: 56, revision: 'test' }, routeHash: hash } }) as SwapRefreshEffectInput['priceQuoteResult'];
+    const seed = route('first'), current = route('second'), setPrices = vi.fn();
+    vi.spyOn(HandlerTokenPriceClient.prototype, 'subscribePriceChanges').mockReturnValue(() => undefined);
+    let finish!:(prices:Record<string, number>) => void;
+    const read = vi.spyOn(HandlerTokenPriceClient.prototype, 'getTokenPrices')
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce({ [PRICE_TOKEN.address]: 8 });
+    const view = render(<Harness hasPriceWork hasActiveAmount={false} priceQuoteResult={seed} setPrices={setPrices} />);
+    const first = schedulerMock.register.mock.calls[0][0] as RefreshTask;
+    expect(first.id).toMatch(/^swap-price:/);expect(first.runImmediately).toBe(true);expect(first.enabled?.()).toBe(true);
+    const pending = first.run();await vi.waitFor(() => expect(read).toHaveBeenCalledOnce());
+    view.rerender(<Harness hasPriceWork priceQuoteResult={current} setPrices={setPrices} />);
+    const second = schedulerMock.register.mock.calls[schedulerMock.register.mock.calls.length - 1][0] as RefreshTask;
+    expect(schedulerMock.register.mock.results[0].value.unregister).toHaveBeenCalledOnce();
+    await second.run();expect(read.mock.calls[1][3]?.quoteResult).toBe(current);expect(setPrices).toHaveBeenCalledOnce();
+    finish({ [PRICE_TOKEN.address]: 2 });await pending;expect(setPrices).toHaveBeenCalledOnce();
+    const count = schedulerMock.register.mock.calls.length;
+    view.rerender(<Harness hasPriceWork priceQuoteResult={route('second')} setPrices={setPrices} />);
+    expect(schedulerMock.register).toHaveBeenCalledTimes(count);
   });
 
   it('reuses the amount-intent preload promise without starting refresh work', async () => {

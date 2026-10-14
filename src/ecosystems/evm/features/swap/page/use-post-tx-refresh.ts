@@ -5,6 +5,7 @@ import type { Token } from '../../../domains/trading/types';
 import { notifyTxFailed, notifyTxSuccess } from '../../../domains/tx/tx-notifications';
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import { getChainRefreshIntervalMs } from '../../../config/chains';
+import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { PostTxRefreshSnapshot, SwapPairBalanceResult } from './swap-page-types';
 
@@ -53,7 +54,11 @@ export function usePostTxRefresh(input: {
           tokenIn: latest.tokenIn,
           tokenOut: latest.tokenOut,
           onBalances: latest.onBalances,
-          onPrices: latest.onPrices,
+          onPrices: (prices) => {
+            const current = inputRef.current;
+            if (buildHandlerPriceContextKey(current.chainId, current.displayQuoteResult ?? current.quoteResult)
+              === buildHandlerPriceContextKey(snapshot.wallet.chainId, snapshot.priceQuoteResult)) current.onPrices(prices);
+          },
           isCurrent: () => {
             const current = inputRef.current;
             return current.chainId === latest.chainId && current.walletAccount === latest.walletAccount

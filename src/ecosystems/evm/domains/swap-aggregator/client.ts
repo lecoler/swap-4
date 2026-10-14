@@ -1,4 +1,4 @@
-import { decodeFunctionResult, decodeAbiParameters, encodeFunctionData, encodeAbiParameters, parseAbiParameters, keccak256, toHex, type Abi, type Address, type Hex } from 'viem';
+import { decodeFunctionResult, decodeAbiParameters, encodeFunctionData, encodeAbiParameters, parseAbiParameters, parseAbi, keccak256, toHex, type Abi, type Address, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import { readMulticall } from '../rpc/read-multicall';
@@ -7,11 +7,7 @@ import { EXECUTOR_ABI } from './abi/SwapExecutor';
 import { FIXED_QUOTER_ABI } from './abi/FixedRouteQuoter';
 import { PATH_QUOTER_ABI } from './abi/PathQuoter';
 import { COMPACT_DEPTH_POLICY, discoverCandidatePools, type DepthReadJob, type DepthBatch, type DiscoveryOptions } from './candidate-discovery';
-import { ROBINHOOD_AGGREGATOR_PROFILE as PROFILE } from './config/robinhood/profile';
-import { ROBINHOOD_AGGREGATOR_SOURCES as SOURCES } from './config/robinhood/sources';
-import { robinhoodHookData } from './config/robinhood/hooks';
-import { robinhoodRequiredBoundaries } from './config/robinhood/required-pools';
-import { robinhoodV4TemplatesForPair } from './config/robinhood/v4-template-policy';
+import { getAggregatorProfile } from './config/profiles';
 import { applyTransferObservations } from './transfer-observations';
 import { enumerateCompleteRoutes } from './route-enumeration';
 import { pricePoolScope, rememberPricePools } from './price-pools';
@@ -19,14 +15,27 @@ import type { AggregatorDeployment, Boundary, Candidates, DiscoveryRequest, Exec
 import type { TradePresentation } from '../trading/trade-adapter';
 import type { KnownPoolRoutes, RouteSearchRequest } from './types';
 import type { aggregatorRoutePresentation } from './route-details';
+import { isInfinity, isManagerPool } from './pool-address';
+import { discoverFactoryV2 } from './factory-v2-discovery';
+import { loadPoolCatalog } from './pool-catalog';
+import type { InfinityKey } from './types';
 export { poolIdentity } from './pool-address';
 
 export type AggregatorRpc = Pick<ReturnType<typeof createPublicReadClient>, 'call' | 'request'>;
 export type QuoteContext = SearchRequest['context'];
 interface SnapshotWords { depth: bigint; state: number; data: bigint }
+const INFINITY_CANDIDATES_ABI = parseAbi([
+  'struct Key { address currency0; address currency1; address hooks; address poolManager; uint24 fee; bytes32 parameters; }',
+  'struct Snapshot { uint256 depth; uint8 state; uint256 data; }',
+  'struct Query { uint8 protocol; address manager; bytes32 id; }',
+  'struct Identity { bool valid; Key key; Snapshot snapshot; }',
+  'function readInfinityPage(Query[] queries,uint256 cursor) view returns ((Identity[] values,uint256 next) page)',
+]);
+export interface InfinityIdentity { valid: boolean; key: InfinityKey; snapshot: PoolSnapshot; readAt: number }
 export interface PoolIdentityQuery { protocol: 0 | 1 | 2; source: Address; reader: Address; id: Hex }
 export interface IdentitySnapshot { valid: boolean; source: Address; key: Pool['key']; snapshot: PoolSnapshot; readAt: number }
 export interface QuotePreparation {
+  filterCandidates?: (stage: import('./types').CandidateStage) => import('./types').CandidateStage;
   account?: Address;
   context: QuoteContext;
   /** Transfer evidence belongs to a directed pool/payment boundary, not a token-wide guess. */
@@ -37,7 +46,7 @@ export interface QuotePreparation {
   discoveryTokens?: readonly Address[];
   /** Classifier-confirmed pools compete normally; they are not fixed boundaries. */
   discoveryPools?: readonly Pool[];
-  presentation?: Pick<TradePresentation, 'market' | 'recipientPolicy' | 'probeTransferTax'> & { revision?: string };
+  presentation?: Pick<TradePresentation, 'market' | 'recipientPolicy' | 'probeTransferTax' | 'approvalSpender'> & { revision?: string };
   pathTaxProbe?: (raw: RawAggregatorQuote) => TradePresentation['pathTaxProbe'];
   legContext?: (leg:QuoteLeg) => Hex;
   decorateRoute?: (route:ReturnType<typeof aggregatorRoutePresentation>) => ReturnType<typeof aggregatorRoutePresentation>;
@@ -46,7 +55,7 @@ export interface QuotePreparation {
 function snapshotJobs(jobs: readonly DepthReadJob[]) {
   const owners: number[] = [];
   const input = jobs.flatMap((job, owner) => {
-    const perItem = [60_000n, 105_000n, 15_000n][job.protocol];
+    const perItem = isInfinity(job.protocol) ? 160_000n : [60_000n, 105_000n, 15_000n][job.protocol];
     const capacity = Math.max(1, Number(COMPACT_DEPTH_POLICY.gas / (4n * perItem)));
     const groups: DepthReadJob[] = [];
     for (let offset = 0; offset < job.ids.length; offset += capacity) {
@@ -70,6 +79,7 @@ export function planStructure(plan: ExecutionPlan): ExecutionPlan {
 const ROUTE_CURSOR = parseAbiParameters('bytes32,uint256,bytes32');
 const ZERO_HASH = `0x${'0'.repeat(64)}` as Hex;
 export const ROUTE_BATCH_POLICY = { initialRouteGas: 4_000_000n, maximumRouteGas: 32_000_000n } as const;
+export type TimedSearchResult = SearchResult & { quotedAt?: number };
 const ALL_ROUTES = (1n << 256n) - 1n;
 const PLAN_PARAM = FIXED_QUOTER_ABI.find((entry) => entry.type === 'function' && entry.name === 'requoteFixedExactInput')!.inputs[0];
 const planHash = (plan: ExecutionPlan) => keccak256(encodeAbiParameters([PLAN_PARAM], [plan]));
@@ -79,14 +89,20 @@ export const betterRouteQuote = (a: RouteQuote, b: RouteQuote, eo: boolean) => {
 };
 
 export function bindCandidatePools(pools: readonly Pool[], deployment: AggregatorDeployment, prepare: QuotePreparation): SearchRequest['bindings'] {
+  const profile = getAggregatorProfile(deployment.chainId), SOURCES = profile.sources;
   return pools.map((pool) => {
     const configuredSource = pool.protocol === 0 ? SOURCES.v2Sources.some((s) => s.factory.toLowerCase() === pool.source.toLowerCase())
       : pool.protocol === 1 ? SOURCES.v3Sources.some((s) => s.factory.toLowerCase() === pool.source.toLowerCase())
-        : pool.protocol === 2 && SOURCES.v4Sources.some((s) => s.manager.toLowerCase() === pool.source.toLowerCase() && s.stateView.toLowerCase() === pool.reader.toLowerCase());
+        : isInfinity(pool.protocol) ? SOURCES.infinitySources?.some((s) => s.protocol === pool.protocol && s.manager.toLowerCase() === pool.source.toLowerCase())
+          : pool.protocol === 2 && SOURCES.v4Sources.some((s) => s.manager.toLowerCase() === pool.source.toLowerCase() && s.stateView.toLowerCase() === pool.reader.toLowerCase());
     if (!configuredSource) throw new Error('AGGREGATOR_SOURCE_UNSUPPORTED');
-    const hookData = pool.protocol === 2 ? robinhoodHookData(pool.key.hooks) : '0x';
+    const adapter = deployment.sourceAdapters
+      ? deployment.sourceAdapters[pool.source.toLowerCase()]
+      : [deployment.contracts.UniswapV2Adapter, deployment.contracts.UniswapV3Adapter, deployment.contracts.UniswapV4Adapter][pool.protocol];
+    if (!adapter) throw new Error('AGGREGATOR_ADAPTER_UNAVAILABLE');
+    const hookData = isManagerPool(pool.protocol) ? (profile.hookData[pool.key.hooks.toLowerCase()] ?? '0x') : '0x';
     return {
-      adapter: [deployment.contracts.UniswapV2Adapter, deployment.contracts.UniswapV3Adapter, deployment.contracts.UniswapV4Adapter][pool.protocol],
+      adapter,
       forwardHookData: hookData, reverseHookData: hookData,
       forwardContext: prepare.transferContext?.(pool, false) ?? '0x', reverseContext: prepare.transferContext?.(pool, true) ?? '0x',
     };
@@ -97,7 +113,7 @@ export function bindCandidatePools(pools: readonly Pool[], deployment: Aggregato
 export class AggregatorClient {
   private enumerated?: { identity: Hex; routes: QuoteLeg[][]; pruned?: boolean };
   constructor(readonly deployment: AggregatorDeployment, readonly rpc: AggregatorRpc = createPublicReadClient(deployment.chainId), private readonly selectRoutes?: RouteSelector) {
-    if (deployment.chainId !== PROFILE.chainId) throw new Error('AGGREGATOR_CHAIN_UNSUPPORTED');
+    getAggregatorProfile(deployment.chainId);
   }
   async call<T>(address: Address, abi: Abi, functionName: string, args: readonly unknown[], account?: Address, value = 0n, gas = 50_000_000n): Promise<T> {
     const result = await this.rpc.call({ to: address, data: encodeFunctionData({ abi, functionName, args }), blockTag: 'latest', account, value, gas, batch: false });
@@ -108,10 +124,26 @@ export class AggregatorClient {
     const mask112 = (1n << 112n) - 1n, mask160 = (1n << 160n) - 1n, mask24 = (1n << 24n) - 1n;
     const snapshots: PoolSnapshot[] = values.map(({ depth, state, data }) => ({ depth, state,
       reserve0: protocol === 0 ? data & mask112 : 0n, reserve1: protocol === 0 ? data >> 112n & mask112 : 0n,
-      sqrtPriceX96: protocol === 0 ? 0n : data & mask160, tick: protocol === 0 ? 0 : Number(BigInt.asIntN(24, data >> 160n)),
-      lpFee: protocol === 2 ? Number(data >> 208n & mask24) : 0, protocolFee: protocol === 2 ? Number(data >> 184n & mask24) : 0,
+      sqrtPriceX96: protocol === 0 || protocol === 5 ? 0n : data & mask160,
+      tick: protocol === 5 ? Number(data & mask24) : protocol === 0 ? 0 : Number(BigInt.asIntN(24, data >> 160n)),
+      lpFee: protocol === 5 ? Number(data >> 48n & mask24) : protocol === 1 || isManagerPool(protocol) ? Number(data >> 208n & mask24) : 0,
+      protocolFee: protocol === 5 ? Number(data >> 24n & mask24) : isManagerPool(protocol) ? Number(data >> 184n & mask24) : 0,
     }));
     return [values.map((s) => s.depth), values.map((s) => s.state), snapshots];
+  }
+  async readInfinityIdentities(queries: readonly { protocol: 4 | 5; manager: Address; id: Hex }[], current: () => boolean): Promise<InfinityIdentity[]> {
+    if (!this.deployment.infinitySnapshots) throw new Error('AGGREGATOR_INFINITY_UNAVAILABLE');
+    const result: InfinityIdentity[] = [];
+    while (result.length < queries.length) {
+      if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
+      const readAt = Date.now(), start = result.length;
+      const page = await this.call<{ values: { valid: boolean; key: InfinityKey; snapshot: SnapshotWords }[]; next: bigint }>(
+        this.deployment.contracts.CandidatePools, INFINITY_CANDIDATES_ABI, 'readInfinityPage', [queries, BigInt(start)], undefined, 0n, COMPACT_DEPTH_POLICY.gas);
+      if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
+      if (!page.values.length || page.next !== BigInt(start + page.values.length) || page.next > BigInt(queries.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
+      for (const [i, row] of page.values.entries()) result.push({ ...row, readAt, snapshot: this.snapshotBatch([row.snapshot], queries[start + i].protocol)[2]![0] });
+    }
+    return result;
   }
   async readDepthBatch(protocol: Pool['protocol'], source: Address, ids: readonly Hex[]): Promise<DepthBatch> {
     if (this.deployment.snapshotPages) return (await this.readSnapshotPages([{ protocol, source, ids }]))[0];
@@ -194,42 +226,68 @@ export class AggregatorClient {
     }
     return { identities, depths: values.map((rows, i) => this.snapshotBatch(rows, jobs[i].protocol)) };
   }
-  discover(request: DiscoveryRequest, constraints: DiscoveryOptions = {}): Promise<Candidates> {
+  async discover(request: DiscoveryRequest, constraints: DiscoveryOptions = {}): Promise<Candidates> {
+    const profile = getAggregatorProfile(this.deployment.chainId);
+    constraints = { ...constraints, poolCatalog: constraints.poolCatalog ?? await loadPoolCatalog(profile, request) };
     const current = constraints.current ?? (() => true);
-    return discoverCandidatePools(request, (protocol, source, ids) => this.deployment.snapshotPages
+    const discovery = profile.v2Discovery === 'factory' ? discoverFactoryV2(request, this, profile.intermediates, constraints)
+      : discoverCandidatePools(request, (protocol, source, ids) => this.deployment.snapshotPages
       ? this.readSnapshotPages([{ protocol, source, ids }], current).then((rows) => rows[0]) : this.readDepthBatch(protocol, source, ids),
       { dynamicPages: this.deployment.snapshotPages,
-        readTogether: (jobs) => this.deployment.snapshotPages ? this.readSnapshotPages(jobs, current) : this.readDepthsTogether(jobs), v4TemplatesForPair: robinhoodV4TemplatesForPair,
-        ...robinhoodRequiredBoundaries(request.tokenIn, request.tokenOut), ...constraints })
-      .then((candidates) => { rememberPricePools(pricePoolScope(this.deployment), candidates);return candidates; });
+        readTogether: (jobs) => this.deployment.snapshotPages ? this.readSnapshotPages(jobs, current) : this.readDepthsTogether(jobs), initCodeHashes: profile.initCodeHashes, v4TemplatesForPair: profile.v4TemplatesForPair,
+        infinityTemplatesForPair: profile.infinityTemplatesForPair,
+        ...profile.boundaries(request.tokenIn, request.tokenOut), ...constraints });
+    return discovery.then((candidates) => { rememberPricePools(pricePoolScope(this.deployment), candidates);return candidates; });
   }
   private searchRequest(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, prepare: QuotePreparation): RouteSearchRequest {
-    if ('kind' in selection) return { candidates: selection, bindings: bindCandidatePools(selection.pools, this.deployment, prepare),
+    const commonTokens = getAggregatorProfile(this.deployment.chainId).intermediates;
+    if ('kind' in selection) return { candidates: { ...selection, commonTokens }, bindings: bindCandidatePools(selection.pools, this.deployment, prepare),
       amount, largestPoolIds: [], depthFiltered: false, context: prepare.context };
     const { candidates, largestPoolIds, depthFiltered } = selection;
     return {
-      candidates, bindings: bindCandidatePools(candidates.pools, this.deployment, prepare), amount,
+      candidates: { ...candidates, commonTokens }, bindings: bindCandidatePools(candidates.pools, this.deployment, prepare), amount,
       largestPoolIds, depthFiltered,
       context: prepare.context,
     };
   }
   async search(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
-    current: () => boolean = () => true): Promise<SearchResult> {
-    let cursor: Hex = '0x', routeGas: bigint = ROUTE_BATCH_POLICY.initialRouteGas;
-    let winner: RouteQuote | undefined;
+    current: () => boolean = () => true, onProgress?: (result: TimedSearchResult) => void | Promise<void>): Promise<TimedSearchResult> {
+    let cursor: Hex = '0x';
+    let winner: RouteQuote | undefined, quotedAt: number | undefined;
+    let last!: SearchResult, complete = true;
+    const deferred: Hex[] = [];
     const failures: SearchResult['failures'][number][] = [];
-    for (;;) {
-      const batch = await this.searchBatch(selection, amount, exactOutput, prepare, cursor, ALL_ROUTES, routeGas, current);
-      failures.push(...batch.result.failures);
-      if (batch.result.status === 0 && (!winner || betterRouteQuote(batch.result.quote, winner, exactOutput))) winner = batch.result.quote;
-      cursor = batch.cursor;
-      const stalled = batch.retryRequired || (!batch.done && batch.evaluated === 0n);
-      if (batch.done || (stalled && routeGas === ROUTE_BATCH_POLICY.maximumRouteGas)) {
-        return { ...batch.result, ...(winner ? { status: 0, quote: winner } : {}), failures,
-          evaluationComplete: batch.done && batch.result.evaluationComplete };
+    const collect = async (batch: BatchSearchResult) => {
+      last = batch.result;
+      failures.push(...last.failures);
+      if (last.status === 0 && (!winner || betterRouteQuote(last.quote, winner, exactOutput))) {
+        winner = last.quote;quotedAt = Date.now();
+        await onProgress?.({ ...last, quote: winner, quotedAt, failures: [...failures], evaluationComplete: false });
       }
-      if (stalled) routeGas *= 2n;
+    };
+    for (;;) {
+      const batch = await this.searchBatch(selection, amount, exactOutput, prepare, cursor, ALL_ROUTES, ROUTE_BATCH_POLICY.initialRouteGas, current);
+      await collect(batch);
+      cursor = batch.cursor;
+      if (batch.done) break;
+      if (batch.retryRequired || batch.evaluated === 0n) {
+        // An empty revert/OOG belongs to one route. Quote the remaining routes
+        // first, then give this route one isolated attempt at the maximum cap.
+        deferred.push(cursor);
+        const [identity, position, fee] = decodeAbiParameters(ROUTE_CURSOR, cursor);
+        const next = position + 1n;
+        if (next >= BigInt(this.enumerated!.routes.length)) break;
+        cursor = encodeAbiParameters(ROUTE_CURSOR, [identity, next, fee]);
+      }
     }
+    for (const retry of deferred) {
+      const batch = await this.searchBatch(selection, amount, exactOutput, prepare, retry, 1n, ROUTE_BATCH_POLICY.maximumRouteGas, current);
+      await collect(batch);
+      if (batch.evaluated !== 1n || batch.retryRequired) complete = false;
+    }
+    if (!current()) throw new DOMException('Quote superseded', 'AbortError');
+    return { ...last, ...(winner ? { status: 0, quote: winner, quotedAt } : {}), failures,
+      evaluationComplete: complete && !('kind' in selection) && selection.candidates.discoveryComplete };
   }
   async searchBatch(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
     cursor: Hex, maxQuotes: bigint, routeGas: bigint, current: () => boolean = () => true): Promise<BatchSearchResult> {
@@ -243,11 +301,11 @@ export class AggregatorClient {
       if (known) {
         // No depth ranking or fabricated snapshots: batch the small source graph
         // through the same real quoter, with the existing eight-route ceiling.
-        const routes = enumerateCompleteRoutes(request, { maximumRoutes: 9, allInteriorPools: true });
+        const routes = enumerateCompleteRoutes(request, { maximumRoutes: 9, allInteriorPools: true, shortestFirst: true });
         this.enumerated = { identity, routes: routes.slice(0, 8), pruned: routes.length > 8 };
       } else this.enumerated = { identity,
-        ...(this.selectRoutes && selection.candidates.snapshots ? this.selectRoutes({ ...request, candidates: selection.candidates }, selection.candidates, exactOutput)
-          : { routes: enumerateCompleteRoutes(request, { candidates: selection.candidates }), pruned: selection.candidates.sourcePruned }) };
+        ...(this.selectRoutes && selection.candidates.snapshots ? this.selectRoutes(request, selection.candidates, exactOutput)
+          : { routes: enumerateCompleteRoutes(request), pruned: selection.candidates.sourcePruned }) };
     }
     const routes = prepare.legContext ? this.enumerated.routes.map((route) => route.map((leg) => ({ ...leg, context: prepare.legContext!(leg) }))) : this.enumerated.routes;
     let start = 0n, feeHash = ZERO_HASH;
@@ -262,7 +320,7 @@ export class AggregatorClient {
     const supplied = routes.slice(Number(start), Number(start + capacity));
     const payload: RoutesRequest = { tokenIn: request.candidates.tokenIn, tokenOut: request.candidates.tokenOut,
       maxHops: request.candidates.maxHops, routes: supplied, amount, context: prepare.context };
-    if (known && !supplied.length) throw new Error('AGGREGATOR_NO_SOURCE_ROUTE');
+    if (!supplied.length) throw new Error('AGGREGATOR_NO_SOURCE_ROUTE');
     const batch = await this.call<RoutesResult>(this.deployment.contracts.PathQuoter, PATH_QUOTER_ABI,
       exactOutput ? 'quoteRoutesExactOutput' : 'quoteRoutesExactInput', [payload, feeHash, routeGas], prepare.account);
     active();

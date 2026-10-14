@@ -10,8 +10,21 @@ const CHAINS: Record<number, { alias: string; manager: Address }> = {
 };
 export function subgraphSources(chainId: number, baseUrl = 'https://api.muskswap.club'): SubgraphSource[] {
   const chain = CHAINS[chainId];if (!chain) return [];
+  const root = `${baseUrl.replace(/\/$/, '')}/graph/${chain.alias}`;
+  if (chainId === 56) {
+    // V2 lacks a verified full index; CL upstreams currently fail. Keep their
+    // schemas available, but make no requests until a working index is verified.
+    const sources: (SubgraphSource & { enabled?: false })[] = [
+      { chainId, protocol: 0, endpoint: `${root}/pancake-v2`, feeField: 'feeTier', enabled: false },
+      { chainId, protocol: 1, endpoint: `${root}/pancake-v3`, feeField: 'feeTier', schema: 'messari-v3' },
+      { chainId, protocol: 2, endpoint: `${root}/v4`, feeField: 'feeTier', manager: chain.manager },
+      { chainId, protocol: 4, endpoint: `${root}/infinity-cl`, feeField: 'feeTier', manager: '0xa0ffb9c1ce1fe56963b0321b32e7a0302114058b', enabled: false },
+      { chainId, protocol: 5, endpoint: `${root}/infinity-bin`, feeField: 'feeTier', manager: '0xc697d2898e0d09264376196696c51d7abbbaa4a9' },
+    ];
+    return sources.filter((s) => s.enabled !== false);
+  }
   return ([0, 1, 2] as const).map((protocol) => ({ chainId, protocol,
-    endpoint: `${baseUrl.replace(/\/$/, '')}/graph/${chain.alias}/v${protocol + 2}`,
+    endpoint: `${root}/v${protocol + 2}`,
     manager: protocol === 2 ? chain.manager : undefined,
     feeField: chainId === 1 && protocol === 2 ? 'fee' : 'feeTier',
   }));

@@ -43,7 +43,7 @@ describe('EVM route bootstrap', () => {
     expect(bootstrapMocks.loadFeatureProfiles).toHaveBeenCalledWith(56, [
       'tokens',
       'gas',
-      'unified',
+      'routeFi',
       'handlerProfile',
     ]);
   });

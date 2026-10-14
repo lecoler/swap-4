@@ -1,7 +1,7 @@
 import { toHex, type Address, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../../../../config/chain-addresses';
 import type { AggregatorClient } from '../../../../domains/swap-aggregator/client';
-import type { PoolRead, V4TemplatesForPair } from '../../../../domains/swap-aggregator/candidate-discovery';
+import type { InfinityTemplatesForPair, PoolRead, V4TemplatesForPair } from '../../../../domains/swap-aggregator/candidate-discovery';
 import { candidatePoolKey, orderedTokens } from '../../../../domains/swap-aggregator/pool-address';
 import type { Boundary, Candidates, DiscoveryRequest, Pool } from '../../../../domains/swap-aggregator/types';
 import { DIRECTORY_MAX_TOKENS, V4PoolDirectory, type DirectoryPool, type DirectoryReadOptions } from './pool-directory';
@@ -20,6 +20,7 @@ export interface DirectoryDiscoveryConfig {
   v4PositionManagers?: Readonly<Record<string, Address>>;
   templateRevision: string;
   v4TemplatesForPair: V4TemplatesForPair;
+  infinityTemplatesForPair?: InfinityTemplatesForPair;
   boundaries?: (tokenIn: Address, tokenOut: Address) => { first?: Boundary; last?: Boundary };
 }
 const lower = (value: Address) => value.toLowerCase() as Address;

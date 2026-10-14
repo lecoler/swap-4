@@ -187,27 +187,49 @@ describe('RouteFi Onchain config', () => {
     );
   });
 
-  it('maps fixed-route fee modes into quote request values', () => {
+  it('leaves migrated PGP fee selection to the aggregator plan', () => {
+    expect(inferRouteFiQuoteFeeMode(860621, ZERO_ADDRESS, memeToken)).toBe('FROM_INPUT');
+    expect(inferRouteFiQuoteFeeMode(860621, memeToken, ZERO_ADDRESS)).toBe('FROM_INPUT');
+  });
+
+  it('leaves migrated BSC fee selection to the aggregator plan', () => {
     expect(inferRouteFiQuoteFeeMode(56, ZERO_ADDRESS, memeToken)).toBe('FROM_INPUT');
-    expect(inferRouteFiQuoteFeeMode(56, memeToken, usdt)).toBe('FROM_OUTPUT');
+    expect(inferRouteFiQuoteFeeMode(56, memeToken, usdt)).toBe('FROM_INPUT');
+  });
+
+  it('leaves migrated X Layer fee selection to the aggregator plan', () => {
+    expect(inferRouteFiQuoteFeeMode(196, ZERO_ADDRESS, memeToken)).toBe('FROM_INPUT');
+    expect(inferRouteFiQuoteFeeMode(196, memeToken, xLayerUsdt)).toBe('FROM_INPUT');
+    expect(resolveRouteFiQuoteFeeModePolicy(196, memeToken, otherMemeToken)).toEqual({
+      allowed: true,
+      feeMode: 'FROM_INPUT',
+    });
   });
 
   it('returns a non-throwing fee-mode policy for UI rendering', () => {
+    expect(resolveRouteFiQuoteFeeModePolicy(860621, memeToken, otherMemeToken)).toEqual({
+      allowed: true,
+      feeMode: 'FROM_INPUT',
+    });
+    expect(resolveRouteFiQuoteFeeModePolicy(42161, memeToken, otherMemeToken)).toEqual({
+      allowed: true,
+      feeMode: 'FROM_INPUT',
+    });
     expect(resolveRouteFiQuoteFeeModePolicy(8453, memeToken, otherMemeToken)).toEqual({
-      allowed: false,
-      reason: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
+      allowed: true,
+      feeMode: 'FROM_INPUT',
     });
     expect(resolveRouteFiQuoteFeeModePolicy(8453, memeToken, baseUsdc)).toEqual({
       allowed: true,
-      feeMode: 'FROM_OUTPUT',
+      feeMode: 'FROM_INPUT',
     });
     expect(resolveRouteFiQuoteFeeModePolicy(8453, memeToken, baseEurc)).toEqual({
       allowed: true,
-      feeMode: 'FROM_OUTPUT',
+      feeMode: 'FROM_INPUT',
     });
     expect(resolveRouteFiQuoteFeeModePolicy(1, memeToken, spyb)).toEqual({
-      allowed: false,
-      reason: 'TOKEN_TO_TOKEN_NOT_ALLOWED',
+      allowed: true,
+      feeMode: 'FROM_INPUT',
     });
   });
 });

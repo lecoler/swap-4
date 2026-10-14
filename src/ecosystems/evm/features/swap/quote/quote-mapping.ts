@@ -22,6 +22,7 @@ export interface BuildPreviewInput {
   exactOutTaxBps?: number;
   internalIntentKey?: string;
   user?: `0x${string}`;
+  recipient?: `0x${string}`;
 }
 
 export function buildPreviewRequest(input: BuildPreviewInput): PreviewRequest {
@@ -36,6 +37,7 @@ export function buildPreviewRequest(input: BuildPreviewInput): PreviewRequest {
     exactOutTaxBps: input.exactOutTaxBps,
     internalIntentKey: input.internalIntentKey,
     user: input.user,
+    recipient: input.recipient,
   };
 
   if (input.quoteSide === 'EXACT_INPUT') {

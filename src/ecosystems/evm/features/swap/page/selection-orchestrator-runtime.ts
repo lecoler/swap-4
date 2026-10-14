@@ -64,6 +64,7 @@ export interface SelectionOrchestratorRuntimeInput {
   isCancelled: () => boolean;
   signal?: AbortSignal;
   owner?: Address;
+  recipient?: Address;
   quoteSide: QuoteSide;
   interactiveSelection?: boolean;
   selectionPoolTypeKey: string;
@@ -98,7 +99,7 @@ function isInternalSwapMode(mode: SwapMode): mode is InternalPoolKind {
 
 export async function restoreSelectionDisplayRate(input: SelectionOrchestratorRuntimeInput):Promise<void> {
   const rate = await loadOnchainDisplayRateForSelection({ chainId: input.chainId, tokenIn: input.tokenIn, tokenOut: input.tokenOut,
-    owner: input.owner, quoteSide: input.quoteSide, slippageBps: input.slippageBps, activeAmount: input.activeAmountRef.current });
+    owner: input.owner, recipient: input.recipient, quoteSide: input.quoteSide, slippageBps: input.slippageBps, activeAmount: input.activeAmountRef.current });
   if (!input.isCancelled() && rate) input.setQuoteRate(rate);
 }
 
@@ -151,6 +152,7 @@ export async function runSelectionOrchestratorRuntime(input: SelectionOrchestrat
             tokenIn,
             tokenOut,
             owner: input.owner,
+            recipient: input.recipient,
             quoteSide: input.quoteSide,
             slippageBps: input.slippageBps,
           }).catch(() => undefined)

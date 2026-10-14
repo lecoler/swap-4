@@ -1,6 +1,7 @@
 import type { EvmChainDescriptor, SelectableEvmChainId } from '../../../config/evm-chains';
 import type { AssetInfo } from '../../../shared/assets/asset-manifest';
 import type { Token } from '../domains/trading/types';
+import type { QuoteResult } from '../domains/quotes/quote-source';
 import type { GasSpeedPreset } from '../domains/wallet/gas-speed';
 import type { LiquidityDexConfig } from '../features/liquidity/types';
 
@@ -178,8 +179,8 @@ export interface EvmLiquidityProfile<TChainId extends number = number> {
 
 export interface EvmChainFeatureLoaders {
   readonly tokenPrices?: EvmChainFeatureLoader<{
-    getTokenPrices(chainId: number, tokens: readonly Token[]): Promise<Record<string, number>>;
-    subscribePriceChanges?(chainId: number, tokens: readonly Token[], listener: () => void): () => void;
+    getTokenPrices(chainId: number, tokens: readonly Token[], context?: { quoteResult?: QuoteResult }): Promise<Record<string, number>>;
+    subscribePriceChanges?(chainId: number, tokens: readonly Token[], listener: () => void, context?: { quoteResult?: QuoteResult }): () => void;
   }>;
   readonly selection?: EvmChainFeatureLoader;
   readonly tokens: EvmChainFeatureLoader<EvmTokenProfile>;

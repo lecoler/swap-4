@@ -89,7 +89,7 @@ export async function runSwapRefreshRuntime(
       const nextRate = buildQuoteRate(result.previewRequest, result.preview, 'confirmed');
       if (nextRate) {
         setCachedQuoteRate(buildQuoteRateCacheKey(result.previewRequest, result.sourceId), nextRate);
-        input.quoteActions.rememberRate(nextRate);
+        input.quoteActions.rememberRate(result.sourceId === 'external:swap-aggregator' ? { ...nextRate, priceQuote: result } : nextRate);
       }
     }
     const previewQuoteSide = result.previewRequest?.quoteSide ?? result.preview.quoteSide;

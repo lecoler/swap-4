@@ -98,7 +98,8 @@ describe('X Layer production profiles', () => {
     expect(X_LAYER_EVM_CHAIN_REGISTRATION.core.capabilities).toEqual({
       routeFi: true,
       handler: 'internal-anchor',
-      poolDetection: false,
+      poolDetection: true,
+      selectionFailurePolicy: 'block',
       internalPools: [],
       marketFallback: 'strict-pair',
       riskDetection: true,

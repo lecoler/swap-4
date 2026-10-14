@@ -1,9 +1,9 @@
 import { toHex, type Address, type Hex } from 'viem';
+import type { PoolCatalog } from './pool-catalog';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
 import { EMPTY_BOUNDARY } from './candidate-request';
-import { ROBINHOOD_POOL_INIT_CODE_HASHES } from './config/robinhood/sources';
-import { candidatePoolKey, computeV2PoolAddress, computeV3PoolAddress, orderedTokens } from './pool-address';
-import type { Boundary, Candidates, DiscoveryRequest, Pool, PoolSnapshot } from './types';
+import { candidatePoolKey, computeV2PoolAddress, computeV3PoolAddress, orderedTokens, isManagerPool } from './pool-address';
+import type { Boundary, Candidates, DiscoveryRequest, InfinitySource, InfinityTemplate, Pool, PoolSnapshot } from './types';
 
 export type DepthBatch = readonly [readonly bigint[], readonly number[], (readonly PoolSnapshot[])?];
 export type DepthBatchReader = (protocol: Pool['protocol'], source: Address, ids: readonly Hex[]) => Promise<DepthBatch>;
@@ -15,9 +15,11 @@ export const validDepthBatch = (result: DepthBatch, count: number) => result[0].
   && (!result[2] || result[2].length === count && result[2].every((s, i) => s.depth === result[0][i] && s.state === result[1][i]));
 export type V4TemplatesForPair = (source: DiscoveryRequest['v4Sources'][number], currency0: Address, currency1: Address)
   => DiscoveryRequest['v4Sources'][number]['templates'];
+export type InfinityTemplatesForPair = (source: InfinitySource, currency0: Address, currency1: Address) => readonly InfinityTemplate[];
 export const CANDIDATE_BATCH_POLICY = { addressBatchSize: 512, v4BatchSize: 1024 } as const;
 export const COMPACT_DEPTH_POLICY = { currencies: 6, addresses: 128, v4: 1024, groups: 8, gas: 30_000_000n } as const;
 export interface DiscoveryOptions {
+  poolCatalog?: PoolCatalog | false;
   /** The reader returns all work through gas-aware continuation internally. */
   dynamicPages?: boolean;
   first?: Boundary;
@@ -35,6 +37,7 @@ export interface DiscoveryOptions {
   resolveV4Pools?: (frontier: readonly Address[], pairs: readonly (readonly [Address, Address])[]) => Promise<readonly Pool[]>;
   /** Add generic/pair-scoped templates alongside exact directory pools. */
   v4TemplatesForPair?: V4TemplatesForPair;
+  infinityTemplatesForPair?: InfinityTemplatesForPair;
   /** Optional V2/V3 probe scope; known exact pools and explicit fixed legs remain independent. */
   v2V3Currencies?: readonly Address[];
   /** Optional pair restriction inside the V2/V3 currency scope. */
@@ -64,9 +67,21 @@ export function configuredAddressPools(request: DiscoveryRequest, a: Address, b:
     ...request.v3Sources.flatMap((s, i) => {
       const hash = hashes[lower(s.factory)];if (!hash) throw new Error('AGGREGATOR_POOL_INIT_HASH_REQUIRED');
       return [...new Set(s.feeTiers)].map((fee): Pool => ({ protocol: 1, source: s.factory, reader: ZERO,
-        pool: computeV3PoolAddress(s.factory, a, b, fee, hash), key: { ...key, fee }, sourceIndex: BigInt(i) }));
+        pool: computeV3PoolAddress(s.factory, a, b, fee, hash, s.poolDeployer, s.poolType), key: { ...key, fee }, sourceIndex: BigInt(i) }));
     }),
   ];
+}
+
+/** Infinity parameters include hook permissions and spacing; never reuse a Uniswap V4 key. */
+export function configuredInfinityPools(request: DiscoveryRequest, a: Address, b: Address, templatesForPair?: InfinityTemplatesForPair): Pool[] {
+  const [currency0, currency1] = orderedTokens(a, b);
+  if (currency0 === currency1) return [];
+  return (request.infinitySources ?? []).flatMap((source, i) =>
+    (templatesForPair?.(source, currency0, currency1) ?? source.templates ?? []).map((template): Pool => ({
+      protocol: source.protocol, source: source.manager, reader: source.manager, pool: ZERO, sourceIndex: BigInt(i),
+      infinityKey: { currency0, currency1, poolManager: source.manager, ...template },
+      key: { currency0, currency1, hooks: template.hooks, fee: template.fee, tickSpacing: Number(BigInt(template.parameters) >> 16n & 0xffffffn) },
+    })));
 }
 
 /** Layered discovery within the mode's pair scope; only bounded depth reads run on chain. */
@@ -105,7 +120,7 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
   const v4ByPair = new Map<string, Map<string, Pool>>();
   const addV4 = (pools: readonly Pool[]) => {
     for (const pool of pools) {
-      if (pool.protocol !== 2) throw new Error('AGGREGATOR_INVALID_V4_POOL');
+      if (!isManagerPool(pool.protocol)) throw new Error('AGGREGATOR_INVALID_V4_POOL');
       const pair = pairKey(pool.key.currency0, pool.key.currency1), list = v4ByPair.get(pair) ?? new Map<string, Pool>();
       list.set(candidatePoolKey(pool), pool); v4ByPair.set(pair, list);
     }
@@ -128,7 +143,7 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
   const failures: Candidates['failures'][number][] = [];
   const connectedPairs = new Set<string>(), probedPairs = new Set<string>();
   let liquidityFiltered = false;
-  const hashes: Readonly<Record<string, Hex>> = options.initCodeHashes ?? ROBINHOOD_POOL_INIT_CODE_HASHES;
+  const hashes: Readonly<Record<string, Hex>> = options.initCodeHashes ?? {};
   const v2V3Currencies = options.v2V3Currencies && new Set(options.v2V3Currencies.map(lower));
   const limit = { addresses: options.addressBatchSize ?? CANDIDATE_BATCH_POLICY.addressBatchSize,
     v4: options.v4BatchSize ?? CANDIDATE_BATCH_POLICY.v4BatchSize };
@@ -136,6 +151,9 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
   const noteFailure = (pool: Pool, reason = failureData) => failures.push({ source: pool.source, token0: pool.key.currency0,
     token1: pool.key.currency1, parameters: '0x' as Hex, reason });
   const accept = (pool: Pool, depth: bigint, state: number, snapshot?: PoolSnapshot, readAt?: number) => {
+    if (pool.protocol === 1 && request.v3Sources[Number(pool.sourceIndex)]?.poolType === 'algebra-v1' && snapshot) {
+      pool = { ...pool, key: { ...pool.key, fee: snapshot.lpFee } };
+    }
     options.poolReads?.set(identity(pool), { pool, depth, state, snapshot, readAt });
     queriedIds.add(identity(pool));
     if (state === 3) noteFailure(pool);
@@ -159,13 +177,13 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     }
     const jobs: Pool[][] = [];
     for (const list of groups.values()) {
-      const size = options.dynamicPages ? list.length : list[0].protocol === 2 ? limit.v4 : limit.addresses;
+      const size = options.dynamicPages ? list.length : isManagerPool(list[0].protocol) ? limit.v4 : limit.addresses;
       for (let i = 0; i < list.length; i += size) jobs.push(list.slice(i, i + size));
     }
     return jobs;
   }
   const readJob = (job: Pool[]): DepthReadJob => ({ protocol: job[0].protocol, source: job[0].source,
-    ids: job.map((p) => p.protocol === 2 ? identity(p).split(':')[1] as Hex : p.pool) });
+    ids: job.map((p) => isManagerPool(p.protocol) ? identity(p).split(':')[1] as Hex : p.pool) });
   async function readPools(pools: Pool[], together = false) {
     for (const pool of pools) if (!queriedIds.has(identity(pool))) {
       const cached = options.poolReads?.get(identity(pool));
@@ -198,11 +216,14 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     const key: Pool['key'] = { currency0, currency1, fee: 0, tickSpacing: 0, hooks: ZERO };
     if (currency0 !== ZERO && (!v2V3Currencies || v2V3Currencies.has(currency0) && v2V3Currencies.has(currency1))
       && (!options.v2V3PairAllowed || options.v2V3PairAllowed(currency0, currency1))) {
-      pools.push(...configuredAddressPools(request, a, b, hashes).map((p) =>
+      const saved = options.poolCatalog ? options.poolCatalog.pair(a, b)?.filter((p) => !isManagerPool(p.protocol)) : undefined;
+      pools.push(...(saved ?? configuredAddressPools(request, a, b, hashes)).map((p) =>
         addressByTemplate.get(`${p.protocol}:${lower(p.source)}:${pairKey(a, b)}:${p.key.fee}`) ?? p));
     }
-    pools.push(...addressByPair.get(pairKey(a, b)) ?? [], ...v4ByPair.get(pairKey(a, b))?.values() ?? []);
-    if ((options.knownV4Pools !== undefined || options.resolveV4Pools) && !options.v4TemplatesForPair) return pools;
+    const known = [...addressByPair.get(pairKey(a, b)) ?? [], ...v4ByPair.get(pairKey(a, b))?.values() ?? []];
+    pools.push(...configuredInfinityPools(request, a, b, options.infinityTemplatesForPair));
+    const result = () => [...(options.poolCatalog ? options.poolCatalog.filter(pools) : pools), ...known];
+    if ((options.knownV4Pools !== undefined || options.resolveV4Pools) && !options.v4TemplatesForPair) return result();
     request.v4Sources.forEach((s, i) => {
       for (const t of options.v4TemplatesForPair?.(s, currency0, currency1) ?? s.templates) {
         const pool: Pool = { protocol: 2, source: s.manager, reader: s.stateView, pool: ZERO, key: { ...key, ...t }, sourceIndex: BigInt(i) };
@@ -211,7 +232,7 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
         pools.push(pool);
       }
     });
-    return pools;
+    return result();
   }
   async function probe(pairs: [Address, Address][]) {
     if (options.resolveV4Pools) {
@@ -257,8 +278,8 @@ export async function discoverCandidatePools(request: DiscoveryRequest, read: De
     const allowedPairs = options.pairAllowed ? pairs.filter(([a, b]) => options.pairAllowed!(a, b)) : pairs;
     const prefetched = [...fixed, ...allowedPairs.flatMap(([a, b]) => generate(a, b))];
     const jobs = jobsFor(prefetched);
-    const addresses = jobs.filter((job) => job[0].protocol !== 2).reduce((n, job) => n + job.length, 0);
-    const v4 = jobs.filter((job) => job[0].protocol === 2).reduce((n, job) => n + job.length, 0);
+    const addresses = jobs.filter((job) => !isManagerPool(job[0].protocol)).reduce((n, job) => n + job.length, 0);
+    const v4 = jobs.filter((job) => isManagerPool(job[0].protocol)).reduce((n, job) => n + job.length, 0);
     if (options.dynamicPages || addresses <= COMPACT_DEPTH_POLICY.addresses && v4 <= COMPACT_DEPTH_POLICY.v4 && jobs.length <= COMPACT_DEPTH_POLICY.groups) {
       await readPools(prefetched, true);
       allowedPairs.forEach(([a, b]) => probedPairs.add(pairKey(a, b)));

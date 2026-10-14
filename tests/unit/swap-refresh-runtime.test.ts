@@ -1,3 +1,4 @@
+import '../fixtures/legacy-bsc-profile';
 import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';

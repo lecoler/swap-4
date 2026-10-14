@@ -1,7 +1,7 @@
 import type { Address } from 'viem';
 import { ZERO_ADDRESS } from '../../../../../config/chain-addresses';
 import { pair, unique, usd } from './identity';
-import type { PoolSourceRequest, SourcePool, SourceProfile } from './types';
+import type { PoolSourceRequest, SourcePool, SourcePair, SourceProfile } from './types';
 
 export function sourceScope(r: PoolSourceRequest, p: SourceProfile) {
   const common = new Set(unique([...p.common, ...(p.wrappedNative !== ZERO_ADDRESS ? [ZERO_ADDRESS, p.wrappedNative] as Address[] : [])]));
@@ -12,12 +12,12 @@ export function sourceScope(r: PoolSourceRequest, p: SourceProfile) {
     targets: endpoints.filter((t) => !common.has(t) && !hot.has(t) && !blocked.has(t) && !funding.has(t)) };
 }
 /** Currency paths only, with explicit endpoint roles; never a generic four-hop DFS. */
-export function currencyPathPlan(r: PoolSourceRequest, p: SourceProfile, pools: readonly SourcePool[]) {
+export function currencyPathPlan(r: PoolSourceRequest, p: SourceProfile, pools: readonly SourcePool[], pairs: readonly SourcePair[] = []) {
   const s = sourceScope(r, p), a = (r.marketContext?.input ?? r.tokenIn).toLowerCase() as Address;
   const b = (r.marketContext?.output ?? r.tokenOut).toLowerCase() as Address;
   const normal = (x: Address) => (x.toLowerCase() === ZERO_ADDRESS ? p.wrappedNative : x).toLowerCase() as Address;
   const aa = normal(a), bb = normal(b), commons = unique([...s.common].map(normal));
-  const evidence = new Set(pools.filter((x) => x.token0 && x.token1).map((x) => pair(normal(x.token0!), normal(x.token1!))));
+  const evidence = new Set([...pools, ...pairs].filter((x) => x.token0 && x.token1).map((x) => pair(normal(x.token0!), normal(x.token1!))));
   let pruned = false;
   const neighbours = (x: Address) => {
     if (s.funding.has(x) || s.hot.has(x) || s.common.has(x)) return [];
@@ -25,7 +25,7 @@ export function currencyPathPlan(r: PoolSourceRequest, p: SourceProfile, pools: 
     const ranked = [...connected].sort((a, b) => (usd(b) ?? -1) - (usd(a) ?? -1) || a.id.localeCompare(b.id));
     const cheap = [...connected].filter((p) => p.fee !== undefined && p.fee < 1_000_000).sort((a, b) => a.fee! - b.fee!)[0];
     const priority = [...(cheap ? [cheap] : []), ...ranked.filter((pool) => usd(pool) === undefined).slice(0, 2), ...ranked];
-    const list = [...new Set(priority.flatMap((pool) => !pool.token0 || !pool.token1 ? []
+    const list = [...new Set([...priority, ...pairs].flatMap((pool) => !pool.token0 || !pool.token1 ? []
       : normal(pool.token0) === normal(x) ? [normal(pool.token1)] : normal(pool.token1) === normal(x) ? [normal(pool.token0)] : [])),
       ].filter((y) => !s.blocked.has(y));
     if (list.length > 8) pruned = true;
@@ -45,4 +45,4 @@ export function currencyPathPlan(r: PoolSourceRequest, p: SourceProfile, pools: 
   }
   return { paths: [...result.values()].sort((x, y) => x.length - y.length || x.join(':').localeCompare(y.join(':'))), pruned };
 }
-export const currencyPaths = (r: PoolSourceRequest, p: SourceProfile, pools: readonly SourcePool[]) => currencyPathPlan(r, p, pools).paths;
+export const currencyPaths = (r: PoolSourceRequest, p: SourceProfile, pools: readonly SourcePool[], pairs: readonly SourcePair[] = []) => currencyPathPlan(r, p, pools, pairs).paths;

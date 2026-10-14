@@ -14,21 +14,22 @@ function expectChecksummedAddress(address: string): void {
   }
 }
 
-describe('Ethereum pre-activation profiles', () => {
-  it('keeps the chain outside the production registry while freezing shared capabilities', () => {
+describe('Ethereum chain profiles', () => {
+  it('enables registered aggregator selection while retaining shared capabilities', () => {
     expect(ETHEREUM_EVM_CHAIN_REGISTRATION.core).toMatchObject({
       descriptor: { chainId: 1, key: 'ethereum', name: 'Ethereum' },
       expectedBlockTimeMs: 12_000,
       capabilities: {
         routeFi: true,
         handler: 'internal-anchor',
-        poolDetection: false,
+        poolDetection: true,
+        selectionFailurePolicy: 'block',
         internalPools: [],
       },
     });
   });
 
-  it('records the verified deployed Handler without activating the chain', async () => {
+  it('retains the legacy Handler ABI capabilities for its remaining consumers', async () => {
     expect(ETHEREUM_HANDLER_PROFILE).toEqual({
       chainId: 1,
       address: '0xE1710aFa506B405F99A8c6800087a63aab00148D',

@@ -36,7 +36,7 @@ describe('new mode candidate policy and presentation', () => {
     expect(() => selectAggregatorCandidates(candidate(p, [1n], [1, 1]))).toThrow('DEPTH_MISMATCH');
   });
   it('hides only display wraps, keeps real PoolKey and every hop in advanced details', () => {
-    const deployment = { contracts: { UniswapV2Adapter: a(20), UniswapV3Adapter: a(21), UniswapV4Adapter: a(22) } } as AggregatorDeployment;
+    const deployment = { chainId: 1, contracts: { UniswapV2Adapter: a(20), UniswapV3Adapter: a(21), UniswapV4Adapter: a(22) } } as AggregatorDeployment;
     const key = { currency0: a(0), currency1: a(2), fee: 0x800000, tickSpacing: 8, hooks: a(30) };
     const hop = encodeAbiParameters(parseAbiParameters('((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,bytes hookData)'), [{ key, hookData: '0x' }]);
     const step = (adapter: Address, tokens: Address[], hopData: `0x${string}`[]) => ({ amountInMax: 1n, fundingAmount: 1n, amountOut: 1n, segment: { adapter, params: { tokens, hopData, context: '0x' as const, recipient: a(9) } } });

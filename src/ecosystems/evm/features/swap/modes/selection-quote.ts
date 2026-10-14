@@ -7,13 +7,13 @@ import { resolveOnchainQuoteFeeModePolicy } from '../core/quote-mode';
 import { getSwapQuoteRegistry } from './quote-registry';
 
 export interface SelectionQuoteInput {
-  chainId: number; tokenIn: Token; tokenOut: Token; owner?: Address; quoteSide: QuoteSide; slippageBps: number;
+  chainId: number; tokenIn: Token; tokenOut: Token; owner?: Address; recipient?: Address; quoteSide: QuoteSide; slippageBps: number;
 }
 function contextFor(input: SelectionQuoteInput): QuoteRequestContext | undefined {
   const fee = resolveOnchainQuoteFeeModePolicy(input.chainId, input.tokenIn.address, input.tokenOut.address);
   if (!fee.allowed) return undefined;
   const eo = input.quoteSide === 'exactOut';
-  return { chainId: input.chainId, inputToken: input.tokenIn, outputToken: input.tokenOut, account: input.owner,
+  return { chainId: input.chainId, inputToken: input.tokenIn, outputToken: input.tokenOut, account: input.owner, recipient: input.recipient,
     quoteSide: input.quoteSide, payAmount: eo ? '' : resolveSeedAmount(input.tokenIn),
     receiveAmount: eo ? resolveSeedAmount(input.tokenOut) : '', slippageBps: input.slippageBps,
     feeMode: fee.feeMode, feeConfigVersion: getChain(input.chainId).feeConfigVersion };

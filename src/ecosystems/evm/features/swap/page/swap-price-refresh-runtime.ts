@@ -13,7 +13,8 @@ import { createSelectedWalletPublicClient } from '../../../domains/wallet/wallet
 import type { SwapRefreshEffectInput, SwapRefreshRuntimeControl } from './swap-refresh-types';
 const handlerPriceClient = new HandlerTokenPriceClient();
 export function subscribeSwapPriceChanges(input:SwapRefreshEffectInput, listener:() => void):() => void {
-  return handlerPriceClient.subscribePriceChanges(input.chainId, input.activePriceTokens, listener);
+  return handlerPriceClient.subscribePriceChanges(input.chainId, input.activePriceTokens, listener,
+    { quoteResult: input.priceQuoteResult ?? input.quoteResult });
 }
 const allowancePeriodicCheckedAt = new Map<string, number>();
 export async function runSwapAllowancePeriodicRefresh(input: SwapRefreshEffectInput, control: Pick<SwapRefreshRuntimeControl, 'isStopped'>): Promise<void> {
@@ -42,16 +43,15 @@ export async function runSwapAllowancePeriodicRefresh(input: SwapRefreshEffectIn
     return;
 }
 export async function runSwapPriceRefreshRuntime(input: SwapRefreshEffectInput, control: Pick<SwapRefreshRuntimeControl, 'isStopped'>): Promise<void> {
-  if (!input.hasActiveAmount || !input.activePriceTokens.length || !input.tokenPriceKey)
+  if ((!input.hasActiveAmount && !input.priceQuoteResult) || !input.activePriceTokens.length || !input.tokenPriceKey)
     return;
-  // 报价按链出块周期刷新，但 USD 市价只用于 UI 和价格影响展示。命中新鲜缓存时
-  // 不再调用 PriceLens；金额和交易路线变化不能改写独立市价或触发重复寻路。
+  // 市价使用当前有效报价（或选币预报价）的池；模式缓存负责路线与状态失效。
   const unifiedRuntime = isUnifiedSwapChain(input.chainId);
   if (unifiedRuntime && getCachedPrices(input.tokenPriceKey))
     return;
   try {
     input.setPriceRefreshKey((key) => key + 1);
-    const quoteResult = input.quoteResult;
+    const quoteResult = input.priceQuoteResult ?? input.quoteResult;
     const cacheKey = unifiedRuntime
       ? input.tokenPriceKey
       : buildHandlerPriceCacheKey(input.chainId, input.activePriceTokens, input.knownPricePoolKinds, buildHandlerPriceContextKey(input.chainId, quoteResult));

@@ -13,13 +13,25 @@ export interface PoolSnapshot {
   depth: bigint; state: number; reserve0: bigint; reserve1: bigint;
   sqrtPriceX96: bigint; tick: number; lpFee: number; protocolFee: number;
 }
-export type Candidates = ContractFunctionReturnType<typeof CANDIDATE_DISCOVERY_ABI, 'view', 'findCandidates'> & {
+type AbiCandidates = ContractFunctionReturnType<typeof CANDIDATE_DISCOVERY_ABI, 'view', 'findCandidates'>;
+export interface InfinityKey { currency0: Address; currency1: Address; hooks: Address; poolManager: Address; fee: number; parameters: Hex }
+export type InfinityTemplate = Pick<InfinityKey, 'hooks' | 'fee' | 'parameters'>;
+export interface InfinitySource { protocol: 4 | 5; manager: Address; templates?: readonly InfinityTemplate[] }
+export type Pool = AbiCandidates['pools'][number] & { infinityKey?: InfinityKey };
+export type Candidates = Omit<AbiCandidates, 'pools'> & {
+  pools: readonly Pool[];
   snapshots?: readonly PoolSnapshot[];
   /** Mode-selected currency skeletons, native represented by wrappedNative. Never encoded in calldata. */
   currencyPaths?: readonly (readonly Address[])[];
+  /** Chain-owned common currencies for final route construction; never encoded in calldata. */
+  commonTokens?: readonly Address[];
   sourcePruned?: boolean;
 };
-export type DiscoveryRequest = ContractFunctionArgs<typeof CANDIDATE_DISCOVERY_ABI, 'view', 'findCandidates'>[0];
+type AbiDiscoveryRequest = ContractFunctionArgs<typeof CANDIDATE_DISCOVERY_ABI, 'view', 'findCandidates'>[0];
+export type DiscoveryRequest = Omit<AbiDiscoveryRequest, 'v3Sources'> & {
+  v3Sources: readonly (AbiDiscoveryRequest['v3Sources'][number] & { poolDeployer?: Address; poolType?: 'algebra-v1' })[];
+  infinitySources?: readonly InfinitySource[];
+};
 export type SearchRequest = ContractFunctionArgs<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInput'>[0];
 export type SearchResult = ContractFunctionReturnType<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInput'>;
 export type BatchSearchResult = ContractFunctionReturnType<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteBestExactInputBatch'>;
@@ -27,37 +39,53 @@ export type RoutesRequest = ContractFunctionArgs<typeof PATH_QUOTER_ABI, 'nonpay
 export type RoutesResult = ContractFunctionReturnType<typeof PATH_QUOTER_ABI, 'nonpayable', 'quoteRoutesExactInput'>;
 export type QuoteLeg = RoutesRequest['routes'][number][number];
 /** Immutable identities can be quoted directly; this does not claim measured liquidity. */
-export type RouteGraph = Pick<Candidates, 'tokenIn' | 'tokenOut' | 'wrappedNative' | 'maxHops' | 'pools' | 'first' | 'last' | 'currencyPaths'>;
+export type RouteGraph = Pick<Candidates, 'tokenIn' | 'tokenOut' | 'wrappedNative' | 'maxHops' | 'pools' | 'first' | 'last' | 'currencyPaths' | 'commonTokens'>;
 export type KnownPoolRoutes = RouteGraph & { kind: 'known-pools' };
 export type CandidateStage = Candidates | KnownPoolRoutes;
 export type RouteSearchRequest = Omit<SearchRequest, 'candidates'> & { candidates: RouteGraph };
 export type SwapResult = ContractFunctionReturnType<typeof EXECUTOR_ABI, 'payable', 'swapExactInput'>;
 export type FeeConfig = ContractFunctionReturnType<typeof EXECUTOR_ABI, 'view', 'getFeeConfig'>;
-export type Pool = Candidates['pools'][number];
 export type Boundary = Candidates['first'];
 
 export interface AggregatorDeployment {
   chainId: number;
   revision: string;
+  /** Compatibility verified against the generated frontend ABI during deployment. */
+  abiRevision?: string;
+  /** Actual factory/manager -> adapter. Required when a protocol has multiple venues. */
+  sourceAdapters?: Readonly<Record<string, Address>>;
+  adapterMetadata?: Readonly<Record<string, { label: string; protocolType: 2 | 3; fee?: number }>>;
   /** Set only from a verified deployment with readV2/V3/V4Snapshots. */
   poolSnapshots?: boolean;
   /** Enabled only after the candidate deployment verifies readSnapshotPage. */
   snapshotPages?: boolean;
   /** Verified candidate deployment can resolve requested identities and read snapshots together. */
   identitySnapshots?: boolean;
+  infinitySnapshots?: boolean;
   contracts: {
     SwapExecutor: Address;
     CandidatePools: Address;
     FixedRouteQuoter: Address;
     PathQuoter: Address;
     UniswapV2Adapter: Address;
-    UniswapV3Adapter: Address;
-    UniswapV4Adapter: Address;
+    UniswapV3Adapter?: Address;
+    UniswapV4Adapter?: Address;
+    PancakeV2Adapter?: Address;
+    FstSwapV2Adapter?: Address;
+    PancakeV3Adapter?: Address;
+    PotatoV2Adapter?: Address;
+    DyorV2Adapter?: Address;
+    AlgebraV1Adapter?: Address;
+    InfinityCLAdapter?: Address;
+    InfinityBinAdapter?: Address;
     PonsV2CurveAdapter?: Address;
     FlapCurveAdapter?: Address;
+    FourMemeCurveAdapter?: Address;
+    OpenFourCurveAdapter?: Address;
+    CheeseCurveAdapter?: Address;
   };
 }
-export type RouteSelector = (request: SearchRequest, candidates: Candidates, exactOutput: boolean) => {
+export type RouteSelector = (request: RouteSearchRequest, candidates: Candidates, exactOutput: boolean) => {
   routes: QuoteLeg[][]; pruned: boolean;
 };
 export interface CandidateSelection {
@@ -75,6 +103,8 @@ export interface RawAggregatorQuote {
   createdAt: number;
   routeHash: Hex;
   request: SwapRequest;
+  /** Official direct-debit protocols may require approval to their manager. */
+  approvalSpender?: Address;
   evaluationComplete: boolean;
   prunedByK: boolean;
   liquidityFiltered: boolean;

@@ -43,6 +43,9 @@ import { useBatchSettings } from '../../../domains/wallet/use-batch-settings';
 import { useGasSpeedSettings } from '../../../domains/wallet/use-gas-speed-settings';
 import { useWalletWatchAsset } from '../../../domains/wallet/use-wallet-watch-asset';
 import { buildTokenPricePollingCacheKey } from '../../../hooks/useTokenPricePolling';
+import { buildHandlerPriceCacheKey } from '../../../domains/handler/handler-price-cache-key';
+import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
+import { selectionPolicyForMode } from '../modes/standard-mode-policy';
 import { SwapPanel } from '../components/SwapPanel';
 import {
   isStandardOnchainSwapEnabled,
@@ -665,6 +668,7 @@ export function SwapPage(props: SwapPageProps) {
       exactOutTaxBps,
       account: wallet?.account,
       internalIntent: internalQuoteIntent,
+      recipient: effectiveRecipient,
       internalAggregatorIntent,
     };
   }, [
@@ -674,6 +678,7 @@ export function SwapPage(props: SwapPageProps) {
     exactOutTaxBps,
     hasActiveAmount,
     internalQuoteIntent,
+    effectiveRecipient,
     internalAggregatorIntent,
     currentInternalInitState,
     payAmount,
@@ -856,11 +861,18 @@ export function SwapPage(props: SwapPageProps) {
     () => [tokenIn, tokenOut].filter((token): token is Token => Boolean(token)),
     [tokenIn, tokenOut],
   );
+  const priceQuoteResult = displayQuoteResult ?? (tokenIn && tokenOut && isQuoteRateUsable(quoteRate, {
+    chainId, tokenIn: tokenIn.address, tokenOut: tokenOut.address, quoteSide: editedSide === 'receive' ? 'EXACT_OUTPUT' : 'EXACT_INPUT',
+  }) ? quoteRate.priceQuote : undefined);
+  const priceContextKey = buildHandlerPriceContextKey(chainId, priceQuoteResult);
+  const routeBasedPrices = selectionPolicyForMode(activeSwapMode).routeBasedPrices;
   const tokenPriceKey = useMemo(
-    () => pricePoolKindsReady && activePriceTokens.length
-      ? buildTokenPricePollingCacheKey(chainId, activePriceTokens, knownPricePoolKinds)
+    () => pricePoolKindsReady && activePriceTokens.length && (!routeBasedPrices || priceQuoteResult)
+      ? priceContextKey.startsWith('aggregator-price:')
+        ? buildHandlerPriceCacheKey(chainId, activePriceTokens, knownPricePoolKinds, priceContextKey)
+        : buildTokenPricePollingCacheKey(chainId, activePriceTokens, knownPricePoolKinds)
       : '',
-    [activePriceTokens, chainId, knownPricePoolKinds, pricePoolKindsReady],
+    [activePriceTokens, chainId, knownPricePoolKinds, pricePoolKindsReady, priceContextKey, routeBasedPrices, priceQuoteResult],
   );
 
   useEffect(() => {
@@ -893,6 +905,7 @@ export function SwapPage(props: SwapPageProps) {
     quotePollingSubmitting,
     quoteRefreshRequestRevision,
     quoteResult,
+    priceQuoteResult,
     refreshDefaultGasPrice: wallet && gasSettings.selectedGasSpeed === 'default'
       ? gasSettings.refreshDefaultGasPriceInBackground
       : undefined,
@@ -1130,6 +1143,7 @@ export function SwapPage(props: SwapPageProps) {
     tokenIn,
     tokenOut,
     owner: wallet?.account,
+    recipient: effectiveRecipient,
     quoteSide: toSourceQuoteSide(quoteSideFromEditedSide(editedSide)),
     tokenSelectionReady,
     interactiveRevision: selectionIntentRevision,
@@ -1194,6 +1208,7 @@ export function SwapPage(props: SwapPageProps) {
 
   const requestExecutableQuoteRefresh = useSwapQuoteRequest({
     quoteActions,
+    recipient: effectiveRecipient,
     activeAmount,
     activeSwapMode,
     chainId,

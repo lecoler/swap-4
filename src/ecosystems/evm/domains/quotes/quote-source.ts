@@ -20,6 +20,8 @@ export type QuoteSide = 'exactIn' | 'exactOut';
 export interface QuoteRequestContext {
   chainId: number;
   account?: `0x${string}`;
+  /** Actual output recipient; omitted means the connected account. */
+  recipient?: `0x${string}`;
   inputToken: Token;
   outputToken: Token;
   payAmount: string;

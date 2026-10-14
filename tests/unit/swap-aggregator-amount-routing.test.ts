@@ -32,7 +32,29 @@ const select = createAmountRouteSelector({ [a(90)]: 3000 });
 const addressOf = (leg: ReturnType<typeof select>['routes'][number][number]) => decodeAbiParameters(parseAbiParameters('address'), leg.data)[0].toLowerCase();
 
 describe('amount-aware indicative routes', () => {
-  it.each([false, true])('reserves distinct unmodelled endpoint pools instead of eight variants of the same bridge, EO=%s', eo => {
+  it('keeps a short bridge to a hook when the tick-free estimate prefers a long bridge', () => {
+    const hook = { ...pool(200, 2, 3, 0, 2), key: { ...pool(200, 2, 3, 0, 2).key, hooks: a(800) } };
+    const pools = [pool(100, 1, 2, 100), pool(101, 1, 4, 100), pool(102, 4, 5, 100), pool(103, 2, 5, 100), hook];
+    const states = pools.map(() => snapshot());states[1] = { ...snapshot(), sqrtPriceX96: Q * 100n };
+    const r = request(pools, states, U, 3);r.largestPoolIds = pools.map(poolIdentity);
+    const found = select(r, r.candidates, false);
+    expect(found.routes.some((route) => route.length === 2 && addressOf(route[0]) === a(100))).toBe(true);
+    expect(found.routes.some((route) => route.length === 4)).toBe(true);
+    expect(found.routes.length).toBeLessThanOrEqual(9);
+  });
+  it('preserves every hook endpoint within the route budget before duplicate bridge variants', () => {
+    const bridges = [pool(100, 1, 2, 100), pool(101, 1, 2, 3000)];
+    const ends = Array.from({ length: 8 }, (_, i) => ({ ...pool(200 + i, 2, 3, 0, 2),
+      key: { ...pool(200 + i, 2, 3, 0, 2).key, hooks: a(800 + i) } }));
+    const pools = [...bridges, ...ends], r = request(pools, pools.map(() => snapshot()), U, 3);
+    r.largestPoolIds = pools.map(poolIdentity);
+    const found = select(r, r.candidates, false);
+    const hooks = found.routes.map((route) => decodeAbiParameters(parseAbiParameters(
+      '((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,bytes hookData)'), route[route.length - 1].data)[0].key.hooks);
+    expect(new Set(hooks)).toEqual(new Set(ends.map((p) => p.key.hooks)));
+    expect(found.routes.length).toBeLessThanOrEqual(16);
+  });
+  it.each([false, true])('reserves distinct unmodelled endpoint pools instead of eight variants of the same bridge, EO=%s', (eo) => {
     const bridges = Array.from({ length: 12 }, (_, i) => pool(100 + i, 1, 2, 100 + i));
     const plain = pool(200, 2, 3, 1000, 2);
     const hook = { ...pool(201, 2, 3, 0, 2), key: { ...plain.key, fee: 0, hooks: a(998) } };
@@ -45,9 +67,9 @@ describe('amount-aware indicative routes', () => {
     }
     r.largestPoolIds = [...bridges.map(poolIdentity), poolIdentity(plain), poolIdentity(direct)];
     const found = select(r, r.candidates, eo);
-    expect(found.routes.length).toBeLessThanOrEqual(8);
-    const ends = found.routes.map(route => eo ? route[0] : route[route.length - 1]);
-    expect(ends.some(leg => leg.protocol === 2 && decodeAbiParameters(
+    expect(found.routes.length).toBeLessThanOrEqual(16);
+    const ends = found.routes.map((route) => eo ? route[0] : route[route.length - 1]);
+    expect(ends.some((leg) => leg.protocol === 2 && decodeAbiParameters(
       parseAbiParameters('((address currency0,address currency1,uint24 fee,int24 tickSpacing,address hooks) key,bytes hookData)'), leg.data)[0].key.hooks === a(998))).toBe(true);
   });
   it('decodes packed snapshots, including signed tick and fees, with one RPC per read', async () => {
@@ -117,7 +139,7 @@ describe('amount-aware indicative routes', () => {
     const r = request(pools, pools.map(() => snapshot()));
     r.largestPoolIds = [poolIdentity(pools[30])];
     const result = select(r, r.candidates, false);
-    expect(result.routes.length).toBeLessThanOrEqual(8); expect(result.pruned).toBe(true);
+    expect(result.routes.length).toBeLessThanOrEqual(9); expect(result.pruned).toBe(true);
     expect(result.routes.some((route) => route[0].protocol === 2)).toBe(true);
     expect(estimatePoolAmount(pools[30], snapshot(), a(1), U, false)).toBeUndefined();
   });
@@ -184,7 +206,7 @@ describe('amount-aware indicative routes', () => {
       rows.push({ eo, pools: pools.length, currencies: 6, maxHops: 4, baseline: { routes: oldRoutes, ...stats(oldTimes) }, updated: { routes: newRoutes, ...stats(newTimes) } });
     }
     await fs.mkdir('.tmp', { recursive: true });
-    await fs.writeFile('.tmp/amount-routing-cpu-performance.json', JSON.stringify({ synthetic: true, samples: 40, rows }, null, 2));
+    await fs.writeFile(process.env.AMOUNT_ROUTING_REPORT ?? '.tmp/amount-routing-cpu-performance.json', JSON.stringify({ synthetic: true, samples: 40, rows }, null, 2));
   });
 });
 

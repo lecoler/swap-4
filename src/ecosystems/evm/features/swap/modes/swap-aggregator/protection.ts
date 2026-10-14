@@ -36,7 +36,7 @@ function currentRequest(input: TradeProtectionInput, previous?: Measurement): Me
   const allowance = input.allowanceSnapshot;
   if (raw.request.tokenIn !== ZERO_ADDRESS && (!allowance || allowance.status !== 'ready' || allowance.allowance < needed
     || allowance.chainId !== input.chainId || allowance.account.toLowerCase() !== input.account.toLowerCase()
-    || allowance.token.toLowerCase() !== raw.request.tokenIn.toLowerCase() || allowance.spender.toLowerCase() !== raw.deployment.contracts.SwapExecutor.toLowerCase())) return undefined;
+    || allowance.token.toLowerCase() !== raw.request.tokenIn.toLowerCase() || allowance.spender.toLowerCase() !== (raw.approvalSpender ?? raw.deployment.contracts.SwapExecutor).toLowerCase())) return undefined;
   const recipient = input.recipient ?? input.account;
   return {
     identity: stableHash([scopeKey, raw.deployment.revision, raw.routeHash, raw.request.amount]), scopeKey,

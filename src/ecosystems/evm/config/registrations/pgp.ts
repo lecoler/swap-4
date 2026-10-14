@@ -1,5 +1,6 @@
 import { getEvmChainDescriptor } from '../../../../config/evm-chains';
 import { PGP_WPGA_ADDRESS } from '../chain-addresses';
+import { isAggregatorChain } from '../../domains/swap-aggregator/chain-support';
 import type { EvmChainRegistration } from '../chain-registration';
 
 export const PGP_EVM_CHAIN_REGISTRATION = {
@@ -26,7 +27,8 @@ export const PGP_EVM_CHAIN_REGISTRATION = {
     capabilities: {
       routeFi: true,
       handler: 'internal-anchor',
-      poolDetection: false,
+      poolDetection: isAggregatorChain(860621),
+      selectionFailurePolicy: isAggregatorChain(860621) ? 'block' : 'fallback',
       internalPools: [],
       marketFallback: 'strict-pair',
       riskDetection: false,
@@ -35,6 +37,7 @@ export const PGP_EVM_CHAIN_REGISTRATION = {
     },
   },
   loaders: {
+    tokenPrices: isAggregatorChain(860621) ? () => import('../../features/swap/modes/swap-aggregator/market-prices') : undefined,
     tokens: () =>
       import('../profiles/pgp/tokens').then((module) => module.PGP_TOKEN_PROFILE),
     gas: () =>
@@ -49,8 +52,9 @@ export const PGP_EVM_CHAIN_REGISTRATION = {
       import('../profiles/pgp/handler').then(
         (module) => module.PGP_HANDLER_PROFILE,
       ),
-    selection: () =>
-      import(
+    selection: () => isAggregatorChain(860621)
+      ? import('../../features/swap/modes/swap-aggregator/selection').then((module) => module.AGGREGATOR_ORDINARY_SELECTION_CAPABILITY)
+      : import(
         '../../features/swap/orchestration/chain-capabilities/routefi-only-selection-capability',
       ).then((module) => module.ROUTEFI_ONLY_SELECTION_CAPABILITY),
     handlerStrategy: () =>

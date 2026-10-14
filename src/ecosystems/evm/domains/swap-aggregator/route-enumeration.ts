@@ -1,7 +1,8 @@
 import { encodeAbiParameters, keccak256, parseAbiParameters, type Address, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
-import { poolIdentity } from './pool-address';
+import { poolIdentity, INFINITY_HOP, isInfinity } from './pool-address';
 import type { Boundary, RouteSearchRequest, QuoteLeg, RouteGraph } from './types';
+import { matchesCommonRoutePrefix } from './route-policy';
 
 export interface RouteEdge { leg: QuoteLeg; id: Hex; largest: boolean; poolIndex?: number }
 type Edge = RouteEdge;
@@ -30,7 +31,8 @@ export function createRouteEdges(request: RouteSearchRequest): RouteEdge[] {
     for (const reverse of [false, true]) {
       const data = pool.protocol === 0 ? encodeAbiParameters(parseAbiParameters('address'), [pool.pool])
         : pool.protocol === 1 ? encodeAbiParameters(parseAbiParameters('address,uint24'), [pool.pool, pool.key.fee])
-          : encodeAbiParameters(V4_HOP, [{ key: pool.key, hookData: reverse ? binding.reverseHookData : binding.forwardHookData }]);
+          : isInfinity(pool.protocol) ? encodeAbiParameters(INFINITY_HOP, [{ key: pool.infinityKey!, hookData: reverse ? binding.reverseHookData : binding.forwardHookData }])
+            : encodeAbiParameters(V4_HOP, [{ key: pool.key, hookData: reverse ? binding.reverseHookData : binding.forwardHookData }]);
       add({ id, poolIndex: i, largest: largest.has(id.toLowerCase()), leg: {
         tokenIn: reverse ? pool.key.currency1 : pool.key.currency0, tokenOut: reverse ? pool.key.currency0 : pool.key.currency1,
         adapter: binding.adapter, protocol: pool.protocol, data, context: reverse ? binding.reverseContext : binding.forwardContext,
@@ -48,6 +50,7 @@ export function createRouteEdges(request: RouteSearchRequest): RouteEdge[] {
 }
 
 export function matchesCurrencyPath(route: readonly QuoteLeg[], candidates: RouteGraph): boolean {
+  if (!matchesCurrencyPrefix(route, { ...candidates, currencyPaths: undefined })) return false;
   if (!candidates.currencyPaths) return true;
   const swaps = route.filter((leg) => !same(leg.adapter, ZERO_ADDRESS));
   const middle = swaps.slice(candidates.first.enabled ? 1 : 0, candidates.last.enabled ? -1 : undefined);
@@ -58,6 +61,7 @@ export function matchesCurrencyPath(route: readonly QuoteLeg[], candidates: Rout
 }
 /** Prune illegal prefixes before beam ranking; an invalid recombination must not displace a valid route. */
 export function matchesCurrencyPrefix(route: readonly QuoteLeg[], c: RouteGraph, reverse = false): boolean {
+  if (!matchesCommonRoutePrefix([reverse ? c.tokenOut : c.tokenIn, ...route.map((l) => reverse ? l.tokenIn : l.tokenOut)], c, reverse)) return false;
   if (!c.currencyPaths) return true;
   const normalize = (a: Address) => (same(a, ZERO_ADDRESS) ? c.wrappedNative : a).toLowerCase();
   const compact = (path: string[]) => path.filter((a, i) => !i || a !== path[i - 1]);
@@ -69,8 +73,9 @@ export function matchesCurrencyPrefix(route: readonly QuoteLeg[], c: RouteGraph,
     return actual.length <= full.length && actual.every((a, i) => a === full[i]);
   });
 }
-export function enumerateCompleteRoutes(request: RouteSearchRequest, options: { maximumRoutes?: number; largestOnly?: boolean; candidates?: RouteGraph; allInteriorPools?: boolean } = {}): QuoteLeg[][] {
+export function enumerateCompleteRoutes(request: RouteSearchRequest, options: { maximumRoutes?: number; largestOnly?: boolean; candidates?: RouteGraph; allInteriorPools?: boolean; shortestFirst?: boolean } = {}): QuoteLeg[][] {
   const c = request.candidates, edges = createRouteEdges(request);
+  const constraints = options.candidates ?? c;
   if (same(c.tokenIn, c.tokenOut)) return [];
   const outgoing = new Map<string, Edge[]>();
   const distances = new Map<string, number>([[key(c.tokenOut), 0]]);
@@ -91,13 +96,14 @@ export function enumerateCompleteRoutes(request: RouteSearchRequest, options: { 
   }
   const routes: QuoteLeg[][] = [], path: Edge[] = [], swaps: Edge[] = [];
   const visited = new Set([key(c.tokenIn)]), usedPools = new Set<string>();
-  const maximum = Number(c.maxHops);
+  let maximum = Number(c.maxHops);
   const visit = (here: Address) => {
     if (routes.length >= (options.maximumRoutes ?? Infinity)) return;
     if (same(here, c.tokenOut)) {
+      if (options.shortestFirst && swaps.length !== maximum) return;
       if (c.last.enabled && (!swaps.length || !matches(swaps[swaps.length - 1], c.last))) return;
       const route = path.map((edge) => edge.leg);
-      if (!options.candidates || matchesCurrencyPath(route, options.candidates)) routes.push(route); return;
+      if (matchesCurrencyPath(route, constraints)) routes.push(route); return;
     }
     for (const edge of outgoing.get(key(here)) ?? []) {
       if (options.largestOnly && !edge.largest && !(c.first.enabled && matches(edge, c.first)) && !(c.last.enabled && matches(edge, c.last))) continue;
@@ -110,11 +116,16 @@ export function enumerateCompleteRoutes(request: RouteSearchRequest, options: { 
       if (!options.allInteriorPools && swap && swaps.length >= 2 && !swaps[swaps.length - 1].largest) continue;
       visited.add(to); path.push(edge);
       if (swap) { swaps.push(edge); usedPools.add(id); }
-      if (!options.candidates || matchesCurrencyPrefix(path.map((e) => e.leg), options.candidates)) visit(leg.tokenOut);
+      if (matchesCurrencyPrefix(path.map((e) => e.leg), constraints)) visit(leg.tokenOut);
       if (swap) { swaps.pop(); usedPools.delete(id); }
       path.pop(); visited.delete(to);
     }
   };
-  visit(c.tokenIn);
+  if (options.shortestFirst) {
+    // Iterative hop limits keep a long branch's pool combinations from filling
+    // the fast budget before an already-known direct/short route is visited.
+    // Wraps remain zero-hop; all existing boundary/prefix checks still apply.
+    for (maximum = 0; maximum <= Number(c.maxHops) && routes.length < (options.maximumRoutes ?? Infinity); maximum++) visit(c.tokenIn);
+  } else visit(c.tokenIn);
   return routes;
 }

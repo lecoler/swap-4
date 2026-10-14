@@ -8,6 +8,11 @@ import { warmPoolQuoteConnection } from './pool-sources/connection';
 
 const key = (chainId:number, a:string, b:string) => `${chainId}:${a.toLowerCase()}:${b.toLowerCase()}`;
 const tasks = new WeakMap<ChainPoolSelectionPlan, Promise<MarketSelection>>();
+export const AGGREGATOR_ORDINARY_SELECTION_CAPABILITY: EvmChainSelectionCapability = {
+  failurePolicy: 'block',
+  buildPoolSelectionPlan: () => ({ items: [], defaultPoolKinds: {}, detectTokens: [] }),
+  resolvePoolSelection: async () => ({ poolKinds: {}, mode: 'swap-aggregator', executionReady: true, recipientPolicy: 'custom' }),
+};
 const generations = new Map<string, ChainPoolSelectionPlan>();
 export function selectedMarkets(chainId:number, a:Address, b:Address):MarketSelection | undefined {
   const client = getMarketClient(chainId);

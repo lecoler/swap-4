@@ -1,7 +1,7 @@
 import { keccak256, toHex, type Address, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
 import { getSwapCacheDatabase, idbRequestResult, idbTransactionDone, SWAP_CACHE_POOL_IDENTITIES_STORE as STORE } from '../quotes/cache/swap-cache-database';
-import { candidatePoolKey, computeV2PoolAddress, computeV3PoolAddress, orderedTokens } from './pool-address';
+import { candidatePoolKey, computeV2PoolAddress, computeV3PoolAddress, orderedTokens, isInfinity, computeInfinityPoolId } from './pool-address';
 import type { DiscoveryRequest, Pool } from './types';
 import type { PoolRead } from './candidate-discovery';
 
@@ -13,7 +13,7 @@ interface RecordValue { id: string; scopePair: string; chainId: number; lastUsed
 
 export function poolIdentityScope(chainId: number, request: DiscoveryRequest, hashes: Hashes): string {
   return keccak256(toHex(JSON.stringify([1, chainId, request.v2Sources, request.v3Sources,
-    request.v4Sources.map((s) => [s.manager, s.stateView]), Object.entries(hashes).sort()], (_, v) => typeof v === 'bigint' ? v.toString() : v)));
+    request.v4Sources.map((s) => [s.manager, s.stateView]), Object.entries(hashes).sort(), request.infinitySources], (_, v) => typeof v === 'bigint' ? v.toString() : v)));
 }
 
 /** Cache data is untrusted. Rebuild indices/readers from configuration and retain only immutable fields. */
@@ -25,6 +25,14 @@ function restore(value: unknown, request: DiscoveryRequest, hashes: Hashes): Poo
     const { fee, tickSpacing } = p.key;
     if (!Number.isSafeInteger(fee) || fee < 0 || !Number.isSafeInteger(tickSpacing)) return;
     const key = { currency0, currency1, fee, tickSpacing, hooks };
+    if (isInfinity(p.protocol)) {
+      const i = request.infinitySources?.findIndex((s) => s.protocol === p.protocol && s.manager.toLowerCase() === source) ?? -1;
+      const k = p.infinityKey;
+      if (i < 0 || pool !== ZERO_ADDRESS || !k || k.poolManager.toLowerCase() !== source || k.currency0.toLowerCase() !== currency0 || k.currency1.toLowerCase() !== currency1 ||
+        k.hooks.toLowerCase() !== hooks || k.fee !== fee || !/^0x[0-9a-f]{64}$/i.test(k.parameters) || Number(BigInt(k.parameters) >> 16n & 0xffffffn) !== tickSpacing) return;
+      computeInfinityPoolId(k);
+      return { protocol: p.protocol, source, pool, reader: source, sourceIndex: BigInt(i), key, infinityKey: k };
+    }
     if (p.protocol === 2) {
       const i = request.v4Sources.findIndex((s) => s.manager.toLowerCase() === source);
       if (i < 0 || pool !== ZERO_ADDRESS || tickSpacing <= 0 || tickSpacing > 32767 || fee > 1_000_000 && fee !== 0x800000) return;
@@ -35,7 +43,7 @@ function restore(value: unknown, request: DiscoveryRequest, hashes: Hashes): Poo
     const i = sources.findIndex((s) => s.factory.toLowerCase() === source);
     if (i < 0 || (p.protocol === 0 ? fee !== 0 : !request.v3Sources[i].feeTiers.includes(fee))) return;
     const computed = p.protocol === 0 ? computeV2PoolAddress(source, currency0, currency1, hashes[source])
-      : computeV3PoolAddress(source, currency0, currency1, fee, hashes[source]);
+      : computeV3PoolAddress(source, currency0, currency1, fee, hashes[source], request.v3Sources[i].poolDeployer);
     if (computed.toLowerCase() !== pool) return;
     return { protocol: p.protocol, source, pool, reader: ZERO_ADDRESS, sourceIndex: BigInt(i), key };
   } catch { return; }

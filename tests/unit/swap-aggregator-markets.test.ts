@@ -8,10 +8,12 @@ import { MarketClient, marketSelection } from '../../src/ecosystems/evm/domains/
 import { POOL_CLASSIFIER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolClassifier';
 import { MARKET_LENS_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/MarketLens';
 import { createRobinhoodMarketConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/market-config';
-import { marketBoundary, mapMarketDetails, marketPairTokens, marketDiscoveryTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
+import { marketBoundary, marketPool, mapMarketDetails, marketPairTokens, marketDiscoveryTokens } from '../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
+import { createBscMarketConfig } from '../../src/ecosystems/evm/domains/swap-aggregator/config/bsc-markets';
+import { getPoolAsset } from '../../src/ecosystems/evm/assets/pool-asset-manifest';
 import { rememberPricePools, pricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
 import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
-import { computeV3PoolAddress } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { computeV3PoolAddress, managerPoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import type { Classification, MarketDeployment, MarketInfo } from '../../src/ecosystems/evm/domains/swap-aggregator/market-types';
 import type { Candidates, Pool } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
 import { selectMarketDetails } from '../../src/ecosystems/evm/domains/trading/market-details';
@@ -24,6 +26,38 @@ const classification = (token:Address, extra:Partial<Classification> = {}):Class
 const curve = (token = a(30)):Classification => classification(token, { readStatus: 1, validFields: 7n, launchStage: 1, executionProtocol: 4, quoteToken: a(31), canBuy: true, canSell: true, platformId: keccak256(toHex('flap-tax')) });
 const info = (c:Classification):MarketInfo => ({ classification: c, raisedAmount: 0n, targetRaisedAmount: 0n, availableAmount: 0n, availableToken: c.token, progressBps: 0, progressBasis: hash, buyTaxBps: 0n, sellTaxBps: 0n, transferTaxBps: 0n, protocolFeeBps: 0n, creatorFeeBps: 0n, accountQuota: 0n, capabilityRevision: hash, quotePrice: { mantissa: 0n, exponent10: 0 } });
 describe('market lifecycle and uniform helper ABI', () => {
+  it('enables both Genius factories only with a complete deployment and encodes fixed curve boundaries', () => {
+    const bsc:MarketDeployment = { ...deployment, chainId: 56, contracts: { ...deployment.contracts,
+      FourMemeReader: a(60), OpenFourReader: a(61), CheeseReader: a(62), GeniusReader: a(63), GeniusCurveAdapter: a(64) } };
+    const cfg = createBscMarketConfig(bsc);
+    expect(cfg.sources).toHaveLength(6);
+    expect(cfg.sources.slice(-2).map((s) => s.registry)).toEqual(['0x37ee8aee29c5efd3c1a7eda6df3f510779928a37', '0x78eae9537c0ef90dfe9b7ae964682fe8138afe31']);
+    expect(createBscMarketConfig({ ...bsc, contracts: { ...bsc.contracts, GeniusCurveAdapter: undefined } }).sources).toHaveLength(4);
+    for (const source of cfg.sources.slice(-2)) {
+      const c = { ...curve(), platformId: keccak256(toHex('genius-fun')), supportsRecipient: true,
+        marketRef: { ...curve().marketRef, chainId: 56n, source, market: a(70) } };
+      const buy = marketBoundary(c, false, bsc)!, sell = marketBoundary(c, true, bsc)!;
+      expect(buy).toMatchObject({ internalMarket: true, adapter: a(64), tokenIn: c.quoteToken, tokenOut: c.token });
+      expect(sell).toMatchObject({ tokenIn: c.token, tokenOut: c.quoteToken });
+      expect(decodeAbiParameters(parseAbiParameters('(uint8,address,address,address,address)'), buy.data)[0].map((s) => String(s).toLowerCase()))
+        .toEqual(['1', source.registry, a(70), c.token, c.quoteToken]);
+    }
+    expect(config.sources.some((s) => s.reader === a(63))).toBe(false);
+  });
+  it('preserves graduated Genius Infinity identity, quote currency, scoped taxes and icon without a raising card', () => {
+    const base = curve();
+    const c = { ...base, platformId: keccak256(toHex('genius-fun')), launchStage: 3, executionProtocol: 5,
+      validFields: 7n | 128n | 256n, pool: { ...base.pool, protocol: 5, manager: a(60), parameters: toHex(200n << 16n | 128n, { size: 32 }),
+        key: { currency0: base.token, currency1: base.quoteToken, hooks: a(61), fee: 0, tickSpacing: 200 } } };
+    const p = marketPool(c)!;
+    expect(p).toMatchObject({ protocol: 4, source: a(60), infinityKey: { poolManager: a(60), parameters: c.pool.parameters } });
+    expect(marketBoundary(c, false, deployment)).toBeUndefined();
+    expect(marketDiscoveryTokens([c])).toEqual([c.quoteToken]);
+    const snapshot = mapMarketDetails([{ ...info(c), buyTaxBps: 200n, sellTaxBps: 200n }], [{ chainId: 56, address: c.token, decimals: 18, symbol: 'G' }], 'g', new Map());
+    expect(snapshot.details).toEqual([]);
+    expect(snapshot.taxPolicy!.tokens[c.token]).toMatchObject({ routeScope: `${a(60)}:${managerPoolId(p)}`, buyExactOutBasisBps: 196, buyTaxBps: 200 });
+    expect(getPoolAsset('Genius.fun（PancakeSwap Infinity CL）')?.src).toBe('/assets/pools/geniusfun.webp');
+  });
   it.each(['valid', 'failed', 'malformed', 'other-token', 'other-pool'] as const)('reads pool-scoped graduated fees in the same details RPC: %s', async (outcome) => {
     const c = classification(a(30), { readStatus: 1, validFields: 3463n, launchStage: 3, executionProtocol: 3,
       platformId: keccak256(toHex('pons-v2')), quoteToken: a(0),

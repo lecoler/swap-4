@@ -176,7 +176,7 @@ describe('swap token pair policy', () => {
     })).toEqual({ first: commonV2Child, second: v2Child, autoReplacedOpposite: false });
   });
 
-  it('enforces the RouteFi anchor on X Layer', () => {
+  it('preserves arbitrary token pairs on migrated X Layer', () => {
     const okb = token('OKB', ZERO_ADDRESS, 196);
     const ethA = token('ETH-A', '0x3333333333333333333333333333333333333333', 196);
     const ethB = token('ETH-B', '0x4444444444444444444444444444444444444444', 196);
@@ -187,10 +187,10 @@ describe('swap token pair policy', () => {
       side: 'first',
       selectedToken: ethC,
       availableTokens: [okb, ethA, ethB, ethC],
-    })).toEqual({ first: ethC, second: okb, autoReplacedOpposite: true });
+    })).toEqual({ first: ethC, second: ethB, autoReplacedOpposite: false });
   });
 
-  it('restores complete arbitrary BSC pairs while keeping other RouteFi chain rules unchanged', () => {
+  it('restores arbitrary pairs on migrated BSC, X Layer and PGP chains', () => {
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: tokenB })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: usdt })).toBe(true);
     expect(isAllowedStoredSwapPair(56, { first: v2Base, second: v2Child })).toBe(true);
@@ -203,7 +203,11 @@ describe('swap token pair policy', () => {
       first: token('ETH-A', '0x3333333333333333333333333333333333333333', 196),
       second: token('ETH-B', '0x4444444444444444444444444444444444444444', 196),
     };
-    expect(isAllowedStoredSwapPair(196, xLayerPair)).toBe(false);
+    expect(isAllowedStoredSwapPair(196, xLayerPair)).toBe(true);
+    expect(isAllowedStoredSwapPair(860621, {
+      first: { ...xLayerPair.first, chainId: 860621 },
+      second: { ...xLayerPair.second, chainId: 860621 },
+    })).toBe(true);
     expect(isAllowedStoredSwapPair(196, {
       ...xLayerPair,
       second: token('OKB', ZERO_ADDRESS, 196),
@@ -217,6 +221,6 @@ describe('swap token pair policy', () => {
           additionalBaseAddresses: ['0x6666666666666666666666666666666666666666'],
         },
       },
-    })).toBe(false);
+    })).toBe(true);
   });
 });

@@ -74,6 +74,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.tokenIn?.address,
     input.tokenOut?.address,
     input.owner,
+    input.recipient,
     input.quoteSide,
     input.interactiveRevision,
     input.primaryContentReady,

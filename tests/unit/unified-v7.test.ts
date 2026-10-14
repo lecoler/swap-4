@@ -1,3 +1,4 @@
+import '../fixtures/legacy-bsc-profile';
 import { decodeFunctionData, toFunctionSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';

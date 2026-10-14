@@ -78,7 +78,7 @@ export function createCachedPoolReader(hashes: Readonly<Record<string, Hex>> = {
             const fee = hint.protocol === 0 ? 0 : Number(decoded[3]);
             if (!Number.isInteger(fee) || fee < 0 || fee >= 1_000_000) continue;
             const computed = hint.protocol === 0 ? computeV2PoolAddress(factory, token0, token1, hash)
-              : computeV3PoolAddress(factory, token0, token1, fee, hash);
+              : computeV3PoolAddress(factory, token0, token1, fee, hash, request.v3Sources[sourceIndex].poolDeployer);
             if (lower(computed) !== hint.address) continue;
             const pool: Pool = { protocol: hint.protocol, source: lower(factory), reader: ZERO_ADDRESS, pool: hint.address,
               sourceIndex: BigInt(sourceIndex), key: { currency0: lower(token0), currency1: lower(token1), fee, tickSpacing: 0, hooks: ZERO_ADDRESS } };
