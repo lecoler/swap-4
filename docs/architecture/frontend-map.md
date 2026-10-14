@@ -52,7 +52,7 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | 能力 | 入口 |
 | --- | --- |
 | 生产引擎选择 | [unified/core/chain-engine.ts](../../src/ecosystems/evm/domains/unified/core/chain-engine.ts) |
-| BSC 部署与辅助合约 | [unified/chains/bsc](../../src/ecosystems/evm/domains/unified/chains/bsc/) |
+| BSC 新聚合部署与辅助合约 | [swap-aggregator/deployments/bsc.ts](../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc.ts)、[接入边界](../trading/swap-aggregator/bsc.md)；旧 Unified 配置保留历史兼容 |
 | Unified V7 适配、报价、模拟、缓存 | [unified/versions/single-plan-v7](../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/) |
 | 通用报价源、时序、估算、缓存 | [domains/quotes](../../src/ecosystems/evm/domains/quotes/)；不能反向 import 页面 |
 | RouteFi 固定路线、final quote、提交 | [routefi/onchain](../../src/ecosystems/evm/domains/routefi/onchain/) |
@@ -83,7 +83,8 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | 金额输入视图 | `components/swap/TokenAmountField.tsx`；Liquidity 的 `AmountBox` 是 EVM 展示适配层，不另行实现输入校验和布局 |
 | Banner 加载 | `components/swap/use-banner-content.ts`；调用方决定缓存读取与后台刷新时机 |
 | 节目单 | `token-ranking/use-token-ranking-content.ts` 共用缓存回显、后台刷新及切链/币表隔离；`TokenRankingLoading.tsx` 提供品牌占位，`TokenRankingPanel.tsx` 完整展示列表并在刷新时保留内容，随页面自然滚动 |
-| K 线数据 | `shared/market/gecko-kline-client.ts` / `use-kline-request.ts` 共用请求与状态；生态保留地址、网络和池解析，分别创建限流状态实例 |
+| 第三方 HTTP | `shared/http/source-http.ts` 管理缓存/在途共享；`source-transport.ts` 管理来源隔离、冷却及有限重试；`market-source-options.ts` 为 DEX/Gecko 配置直连失败回退，规则见池来源文档 |
+| K 线数据 | `shared/market/gecko-kline-client.ts` 复用公共 HTTP；`use-kline-request.ts` 管理页面请求生命周期。生态保留地址、网络和池解析，分别创建传输状态实例 |
 | Solana 轻量展示 | `solana/components/solana-token-view.tsx`；`domains/risk-cache.ts` 在风险请求完成后生成摘要，`domains/mint-program-observer.ts` 按选中代币延迟探测，首屏不静态加载这些实现 |
 | 钱包按钮 | [WalletActionButton.tsx](../../src/shared/components/wallet/WalletActionButton.tsx)，只共享呈现 |
 | 金额 | [amount.ts](../../src/shared/amount.ts)、[amount-input.ts](../../src/shared/amount-input.ts) |

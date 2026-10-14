@@ -7,9 +7,9 @@
 
 | 体系 | 当前范围 | 文档地位 |
 | --- | --- | --- |
-| [Unified](unified/README.md) | BSC；当前使用 V26 部署及 V7 ABI 命名 | 当前接入体系；按版本与链承载各自差异 |
-| [RouteFi](routefi/README.md) | Base、Ethereum、Arbitrum、PGP、X Layer 的常规 Swap | 旧体系，仍在使用；Robinhood 旧配置仍有历史交易等兼容消费者 |
-| [新聚合 Swap](swap-aggregator/README.md) | Robinhood：Uniswap V2/V3/V4、Pons/Flap 曲线及发行详情 | 合约已部署；当前分支已启用并完成本地只读联调，生产前端尚未发布 |
+| [Unified](unified/README.md) | BSC 旧 V26 部署及 V7 ABI 命名 | 已退出本分支新报价，保留历史交易兼容及回归工具 |
+| [RouteFi](routefi/README.md) | 历史交易、PGP 价格锚与其他兼容消费者 | 当前分支新报价均已迁移；删除前仍需核对剩余调用 |
+| [新聚合 Swap](swap-aggregator/README.md) | Robinhood：Uniswap V2/V3/V4、Pons/Flap 曲线及发行详情；[Ethereum](swap-aggregator/ethereum.md)、[Base](swap-aggregator/base.md)、[Arbitrum](swap-aggregator/arbitrum.md)：Uniswap V2/V3/V4；[BSC](swap-aggregator/bsc.md)：Uniswap、Pancake/Infinity、FstSwap、内盘（含 Genius.fun）及子母币；[X Layer](swap-aggregator/xlayer.md)：Uniswap、PotatoSwap、DYORSwap、QuickSwap Algebra；[PGP](swap-aggregator/pgp.md)：PGPSwap V2，无 Worker 池来源 API | 合约已部署；当前分支已启用，生产前端尚未发布；验证范围见各链文档 |
 | [Solana](solana/README.md) | Solana | 独立钱包、SDK、报价和交易体系 |
 
 核对依据：[chain-engine.ts](../../src/ecosystems/evm/domains/unified/core/chain-engine.ts)、
@@ -22,7 +22,7 @@ Native Wrap 是具体操作能力，沿各生态现有专用入口执行，不�
 
 ## 公共发行详情
 
-[公共数据契约](evm-trade-mode-contract.md#发行详情与税率接口) 提供多链 Provider、详情控制器、独立税率策略及 BSC 映射。新聚合 [市场辅助合约契约](swap-aggregator/market-lens.md) 分离 Reader/详情调度、批量识别与普通币/内盘统一市价，Robinhood 已部署并本地接入；其他链保持现有模式。
+[公共数据契约](evm-trade-mode-contract.md#发行详情与税率接口) 提供多链 Provider、详情控制器、独立税率策略及 BSC 映射。新聚合 [市场辅助合约契约](swap-aggregator/market-lens.md) 分离 Reader/详情调度、批量识别与普通币/内盘统一市价；Robinhood/BSC 接入各自发行平台，Ethereum/Base 使用普通币市价及空发行来源配置。
 
 ## 新聚合 Swap
 

@@ -34,8 +34,12 @@
 
 ## 工具入口
 
+BSC 指定金额核查的样本可增加 `direction: "sell"`，此时金额单位为样本代币，输出为 USDT；省略时仍为 USDT 买入。
+
 | 用途 | 入口 |
 | --- | --- |
+| 常用/热门币静态池目录 | `pnpm run validate:swap:pool-catalog -- --chain <pgp/xlayer/arbitrum/ethereum/base/bsc/robinhood> --write --compare --quotes`；按当前链配置逐批核验全币对，成功后生成该链独立目录。`--compare-only --quotes` 复核已有目录与原探测的候选、实时深度、EI/EO 路径及数量一致性；`--rpc <公开地址>`、`--interval <毫秒>`、`--batch-size <1～128>` 只控制本地验证。报告在 `.tmp/swap-pool-catalog/`，不发送交易；费用和可用数量仍由线上报价合约计算，不能用此目录证明全市场最优 |
+| BSC 指定金额与市价核查 | `node node_modules/vitest/vitest.mjs run --config ca/swap/bsc/test/vitest.chain.config.ts --mode deployed -t "sample quote and price audit"`；`BSC_TEST_SAMPLES` 指向最多 16 项 `{token,amount}` JSON，金额单位为 USDT，`BSC_TEST_REPORT` 指定 `.tmp/bsc-swap/` 下的报告名。记录同一区块的产品报价、市价路径、分类、预言机及已发现末池逐个比较；测试完成不等于每项成功，须检查样本错误、来源覆盖及报价结果。`BSC_TEST_PROXY=1` 使用项目公开行情代理；可用 `BSC_TEST_BLOCK` 指定 RPC 支持的十六进制区块。`BSC_TEST_SOURCE_REPORT` 仅在测试中重放既有来源池身份/元数据并标记来源，不能当作当前第三方流动性证据；链上状态仍重新读取。只读，不签名或广播，不证明全市场最优 |
 | Graph/Transit 来源 | `node scripts/dev/audit-pool-sources.mjs --worker --proxy-chain 1 --report <名称.json>`；链 ID 可选 1/56/8453/42161，真实浏览器 Worker 批量请求三种子图及 Transit，报告协议池/深度、耗时、HTTP 次数、缓存命中与失败隔离。`--source-timeout` 仅用于诊断上游延迟，不修改产品 5 秒窗口；不代表旧链引擎迁移。Robinhood `--worker --quote --fast-routes --token <地址>` 验证精确池图直接 EI/EO 报价，追加 `--market` 核对固定内盘腿；早期缺少池身份单独标记，必须有真实 EI/EO 成功结果 |
 | 池来源 Worker / 降级 / 真实报价 | [audit-pool-sources.mjs](../../../scripts/dev/audit-pool-sources.mjs)：`--worker --token <地址> --report <名称.json>` 构建真实服务与 Worker 并在临时 Chromium 测试；`--fallback` 禁用 Worker 和新版 AbortSignal，`--quote` 增加候选/路径 EI 与固定路线 EO，`--market` 接入识别和固定腿。`--flow` 使用实际模式工厂，分列选币识别、首报、相同金额即时复用、到期固定刷新、改金额的首次可用耗时及 RPC 数；复用须保留原始报价时间，到期刷新按链配置等待后验证；加 `--warmup` 验证选币预询价、本地估算和实际金额衔接，或加 `--takeover` 验证候选读取途中输入金额不重复种子报价。不含公共余额/市价/税率流程。默认只读官方公共 RPC，`--rpc <公开 HTTPS 地址>` 可显式更换，不加载项目节点文件、钱包或签名器，临时服务自动关闭；latest 样本不作同状态质量对比。其他 `--browser* / --goplus / --faults` 仅来源专项测试 |
 | GoPlus V2/V3 身份核对 | [audit-goplus-pools.mjs](../../../scripts/dev/audit-goplus-pools.mjs)：`--api-report <上项GoPlus报告> --out <.tmp/报告.json>`，复用已取得的公开响应，只提取 V2/V3 后批量读取币对、Factory、费率、储备/L，并用 Factory getter 回查。使用已有 Robinhood 官方公共 RPC 工具，不读取风险缓存、RPC 节点配置或发送交易。HTTP 工具的 `--browser-goplus --token <地址>` 可单独验证相应样本的浏览器协议过滤 |
@@ -61,6 +65,8 @@
 | 分层对照算法 | [robinhood-v4-layered-comparison.mjs](../../../scripts/lib/robinhood-v4-layered-comparison.mjs) |
 | 已验证种子模板与 Hook | [robinhood-v4-templates.json](../../../scripts/fixtures/robinhood-v4-templates.json) |
 | 本地回归 | [validate-robinhood-v4.test.mjs](../../../scripts/validate-robinhood-v4.test.mjs) |
+
+`BSC_TEST_PERFORMANCE=1` 将 BSC 指定金额核查切到耗时模式：记录首个结果与完整搜索的耗时、来源到达时间、候选批次规模、路径 Gas 重试、相同金额复用及修改 1%/2% 金额后的首次/完整耗时。`BSC_TEST_COMPARE_LEGACY=1` 追加仓库保留的 Unified V26 合约同节点同块 EI 调用；旧合约失败不得当作更快的成功报价。此入口使用 Node 降级来源服务，不含真实浏览器 Worker、输入调度、账户保护和 UI 渲染；不能当作两个网站的端到端性能对比。 `BSC_TEST_COMPARE_BUDGETS=1` 在同一测试区块和同一候选/金额上对照初始最大预算、旧逐档递增及当前调度，报告每种策略的数量、覆盖状态与 RPC 明细；仅作只读诊断，不修改产品预算。
 
 `audit-pool-sources.mjs --worker --flow --diagnose` 额外记录来源阶段、逐次报价路线和独立市价缓存/直接读链对照；只调用模式市价接口，不运行公共页面或账户税模拟。可用 `--input-token <地址> --input-decimals <精度>` 更换输入币，默认 1 USDG；`--quote --market --diagnose --compare-pools` 对已保留候选逐个固定末池报价，不能代表筛选前全市场覆盖。加 `--block <十六进制区块号>` 可锁定该次所有链上读取，报告仍使用实时 HTTP 来源；默认 `latest`。诊断报告保存完整路线参数，控制台仅输出概要。
 
@@ -119,7 +125,7 @@ node --test scripts/validate-robinhood-v4.test.mjs
 | 前端配置隔离 | 按 [独立配置与接入边界](frontend-config.md#独立配置与接入边界) 检查来源、模板、Hook 编码器、ABI 和部署映射；Robinhood 仅启用验收后的新来源，新调用失败不落入旧引擎。其他链注册、报价、target/spender、独立授权和提交行为保持原样；Native Wrap 仍走独立入口 |
 | 前端动态税升级 | 按 [动态税升级与旧合约兼容](README.md#动态税升级与旧合约兼容) 验证请求、结果类型、证据、自动保护、展示及缓存升级；本轮 Uniswap EI 调用真实 EI，EO 调用真实 EO，不转换为 EI 诊断，后续内盘遵循同一要求。核对新 ABI 返回值、账户/计划身份和方向缓存；诊断限额不进入最终交易，两方向均经最终真实参数预检。沿既有授权及提交生命周期执行，不新增重复模拟流程 |
 | EO 动态税 | 固定路线、净目标及费用口径比较报价需求与实际输入净支出（同块仅用于诊断控制变量）；覆盖输出达标但输入成本增加、零额外成本、已含费用不重计、部分取款/输入退款/中间币退款、同币首尾与原生输入。累计扣款、净支出及逐币退款分别核对；成本差异不能标成固定买卖税或因输出达标而归零。余额/授权不足、预算不足、Hook 回滚保留失败原因，不放宽预算或以 EI 成功代替 |
-| 动态税迁移兼容 | 同一前端版本覆盖新 Robinhood、未迁移 RouteFi 链及旧 BSC Unified；分别验证真实 EO、原 EI/EO 保护和 EO 转 EI 诊断。切链、切部署及方向后不串用证据，迟到结果不回写；新分支失败不进入旧分支。全 EVM 迁移后核对注册/引用再清理旧动态税代码，清理后新链回归通过，历史授权与交易跟踪仍可使用 |
+| 动态税迁移兼容 | 已迁移链验证真实 EO，未迁移 RouteFi 链保持原 EI/EO 保护；旧 BSC Unified 的 EO 转 EI 诊断保留独立回归配置，不进入新 BSC 报价。切链、切部署及方向后不串用证据，迟到结果不回写；新分支失败不进入旧分支。全 EVM 迁移后核对注册/引用再清理旧动态税代码，历史授权与交易跟踪仍可使用 |
 | 钱包展示 | Swap 各段/费用/退款共用交易哈希，单独授权另计；按 Robinhood 上实际钱包版本检查交易列表与代币明细、真实收付地址。多条转账明细不计为多笔 Swap，不以隐藏明细为由增加资金中转 |
 | 市场辅助合约 | PoolClassifier 与 MarketLens 分离轻量识别/详情；TokenPriceLens 同批覆盖普通 V2/V3/V4、曲线、已毕业及原生/包装币，来源/精度/美元换算正确，已有引用不重复全探测，未知不当有效零 |
 | 独立测税合约 | 按 [TaxSimulator](tax-simulator.md) 核对样本自筹资金、固定 EI/EO、转账实收、成功/失败均回滚、伪造结果与 OOG 隔离；模式只在展开后测转账税，不重复账户动态模拟，不把未知记成零 |

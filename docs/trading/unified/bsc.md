@@ -1,10 +1,10 @@
-# BSC Unified 当前接入
+# BSC Unified 兼容参考
 
-核对日期：2026-09-06。本页只记录 BSC 的 Unified 接入事实与专属约束；体系归属及扩展边界见 [Unified 入口](README.md)。
+本页保留旧 Unified 的部署和接口约束；当前分支 BSC 已切换[新聚合 Swap](../swap-aggregator/bsc.md)。旧配置供历史授权、待确认交易和回归工具使用，不作为新报价入口。
 
 ## 当前事实源
 
-- 引擎：[chain-engine.ts](../../../src/ecosystems/evm/domains/unified/core/chain-engine.ts)，BSC 使用 Unified。
+- 引擎：[chain-engine.ts](../../../src/ecosystems/evm/domains/unified/core/chain-engine.ts)，新聚合已启用时不选择 Unified。
 - 部署与辅助合约：[BSC profile](../../../src/ecosystems/evm/domains/unified/chains/bsc/profile.ts)。
 - 适配器与业务实现：[single-plan-v7](../../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/)。
 - 完整 ABI 与错误映射：[版本化参考](references/bsc-single-plan-v7/README.md)，用于对照和测试，不运行时加载完整 ABI。

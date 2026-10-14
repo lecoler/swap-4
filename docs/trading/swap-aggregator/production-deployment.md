@@ -1,14 +1,14 @@
 # 新聚合 Swap：正式主入口同地址部署
 
-状态：Robinhood 正式主入口及八个绑定依赖已部署、回读核验并切换本地前端配置，生产前端尚未发布。其他六条 EVM 链仅完成 CA 钱包 nonce 和目标地址预检，尚未部署或切换模式。
+状态：当前七条 EVM 链均已部署同址主入口、回读核验并切换本地前端配置，静态前端尚未发布。各链部署范围与清单见 [Robinhood](README.md)、[Ethereum](ethereum.md)、[Base](base.md)、[Arbitrum](arbitrum.md)、[BSC](bsc.md)、[X Layer](xlayer.md)、[PGP](pgp.md)。
 
 - CA 部署钱包与主入口管理员：`0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e`。
 - 本轮冻结 nonce：`0`；主入口地址：`0x650942A36cB611a50a8d518af301bb5220fFFAbc`；授权检测名称：`MuskSwap交易路由合约 V4`。
-- 同址事实源：[router-v4.json](../../../ca/swap/shared/deployments/router-v4.json)；Robinhood 完整回执与角色记录：[production v1](../../../ca/swap/robinhood/deployments/robinhood-production-v1.json)。其余链使用已冻结 nonce，不能因 Robinhood 已部署而改用 nonce 1。
+- 同址事实源：[router-v4.json](../../../ca/swap/shared/deployments/router-v4.json)；完整回执与角色记录：[Robinhood](../../../ca/swap/robinhood/deployments/robinhood-production-v1.json)、[Ethereum](../../../ca/swap/ethereum/deployments/ethereum-production-v1.json)、[Base](../../../ca/swap/base/deployments/base-production-v1.json)、[BSC](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Arbitrum](../../../ca/swap/arbitrum/deployments/arbitrum-production-v1.json)、[X Layer](../../../ca/swap/xlayer/deployments/xlayer-production-v1.json)。其余链使用已冻结 nonce，不能因已有完成链而改用 nonce 1。
 
 ## 范围与钱包
 
-正式交易主入口 `SwapExecutor` 在 BSC（56）、Ethereum（1）、Base（8453）、Arbitrum（42161）、PGP（860621）、X Layer（196）、Robinhood（4663）保持同一版本同一地址。其余合约允许各链地址不同；Solana 不在范围内。
+正式交易主入口 `SwapExecutor` 在 BSC（56）、Ethereum（1）、Base（8453）、Arbitrum（42161）、PGP（860621）、X Layer（196）、Robinhood（4663）保持同一地址。用户已确认 BSC 采用补充官方扣款记账的实现变体，独立核验创建/runtime 哈希，不要求不同链字节码相同。其余合约允许各链地址不同；Solana 不在范围内。
 
 | 合约/用途 | 部署密钥 | 跨链同址要求 |
 | --- | --- | --- |
@@ -18,9 +18,9 @@
 | Uniswap V2/V3/V4、Pons V2、Flap 等交易适配器 | `PRIVATE_KEY` | 不要求；用户无需向适配器授权，适配器绑定本链正式主入口 |
 | `MarketLens`、`PoolClassifier`、`TokenPriceLens`、各协议 Reader、`TaxSimulator` | `PRIVATE_KEY` | 不要求；正式启用仍须验证依赖与能力 |
 
-- 当前前端 `approvalSpender` 和最终 ERC20 授权均指向 `SwapExecutor`，见 [quote-source.ts](../../../src/ecosystems/evm/domains/swap-aggregator/quote-source.ts)、[final-quote.ts](../../../src/ecosystems/evm/domains/swap-aggregator/final-quote.ts)；适配器执行受 `AdapterBase.onlyExecutor` 限制。区分依据是用户授权对象，不是合约是否参与交易或名称是否含 Router。
+- 普通交易的 `approvalSpender` 指向 `SwapExecutor`，见 [quote-source.ts](../../../src/ecosystems/evm/domains/swap-aggregator/quote-source.ts)、[final-quote.ts](../../../src/ecosystems/evm/domains/swap-aggregator/final-quote.ts)；BSC FourMeme 受限币卖出按官方要求授权 TokenManager，交易 target 仍为主入口。适配器执行受 `AdapterBase.onlyExecutor` 限制。
 - `PRIVATE_KEY` 同时用于开发验证和非授权合约的正式部署。`CA_PRIVATE_KEY` 仅用于验证通过后的正式授权主入口部署，不用于试错；缺失时禁止回退使用 `PRIVATE_KEY`。
-- 部署程序通过 `--production` 区分正式环境，按合约角色选择密钥，清单隔离。不能简单规定“production 全部使用 CA_PRIVATE_KEY”。以后新增用户授权入口时，明确纳入同址清单再部署。
+- 部署程序按合约角色选择密钥，正式清单独立保存；Robinhood 使用 `--production`，Ethereum 使用独立正式部署入口。不能简单规定“production 全部使用 CA_PRIVATE_KEY”。以后新增用户授权入口时，明确纳入同址清单再部署。
 - 密钥只由本机程序加载使用，不读取或展示环境文件内容，不把实际值写入日志、命令行、清单、文档或前端。预览仅显示公开地址与必要链上结果；核对两个钱包地址不同。
 - 正式主入口管理员默认显式传入 CA 钱包地址；`TaxSimulator` 管理员默认使用其 PRIVATE_KEY 部署钱包，单独记录，不能自动继承主入口管理员。部署人、管理员和绑定的主入口分别验证；收费地址和收费规则不因换钱包而改变。
 
@@ -46,12 +46,15 @@
 
 ## 依赖与部署工具
 
+- Ethereum/Base/BSC/Arbitrum 共用 `ca/swap/shared/{evm-deployment,preview,deploy,generate-frontend}.mjs`，链目录提供参数、额外绑定与命令入口。Base 额外核对 L1/Operator 费用上限；BSC 验证主入口实现变体及扩展协议绑定。共享工具不改变已部署链的代码或地址。
+
 - 非授权合约继续由 `PRIVATE_KEY` 按本链实际 nonce 普通部署，不补齐跨链 nonce。对应地址记录到各链正式清单，前端按链读取。
 - 无正式主入口绑定的现有候选/市场读取合约，经源码、代码与配置核验后可以复用。`FixedRouteQuoter`、`PathQuoter`、交易适配器和 `TaxSimulator` 的不可变引用必须绑定正式主入口及对应正式报价器，不能将绑定旧测试入口的实例直接混入正式清单。
 - 部署顺序：正式主入口 → 固定报价 → 路径报价；适配器在主入口和协议依赖就绪后部署；测税合约在主入口、固定报价就绪后部署。候选与独立 Reader 可先行；MarketLens → PoolClassifier → TokenPriceLens 保留现有依赖顺序。
 - `ca/swap/robinhood/scripts/deploy.mjs --production` 使用共享的 `ca/swap/shared/production-router.mjs` 做钱包角色及全链 nonce 检查；正式部署实现位于 `scripts/lib/deploy-production.mjs`。预览摘要绑定地址、构造参数、nonce、runtime、Gas 上限及测税储备；签名哈希先落盘再广播，未知回执不重复签名。
-- `deployer`、`owner`、`executor` 分别记录与验证；新主入口使用 CA 钱包，其他八个新实例使用 PRIVATE_KEY 钱包。复用候选及七个市场 Reader/Lens，重新部署两个报价器、五个适配器及 TaxSimulator；新测税储备为 0.001 ETH，旧合约的 0.001 ETH 已退回原充值钱包，回执见 `robinhood-tax-simulator-v1.json` 的 `reserveWithdrawal`。
-- 当前清单入口集中于 `scripts/lib/deployment-files.mjs`：核心 v10、市场 v3、测税 v2。只有整套回读核验成功才生成这些清单；前端据此同步生成地址、ABI 和 revision。
+- `deployer`、`owner`、`executor` 分别记录与验证；Robinhood 新主入口使用 CA 钱包，其他八个新实例使用 PRIVATE_KEY 钱包。复用候选及七个市场 Reader/Lens，重新部署两个报价器、五个适配器及 TaxSimulator；新测税储备为 0.001 ETH，旧合约的 0.001 ETH 已退回原充值钱包，回执见 `robinhood-tax-simulator-v1.json` 的 `reserveWithdrawal`。
+- Robinhood 清单入口集中于 `scripts/lib/deployment-files.mjs`：核心 v10、市场 v3、测税 v2。只有整套回读核验成功才生成这些清单；前端据此同步生成地址、ABI 和 revision。
+- Ethereum 入口为 `ca/swap/ethereum/scripts/deploy.mjs`；部署角色、运行时、协议绑定、费用及储备均核验通过后才由 `generate-frontend.mjs` 生成映射。命令及合约范围见 [Ethereum 接入](ethereum.md)。
 
 在仓库根目录执行，程序正常加载配置但不显示密钥：
 
@@ -73,4 +76,4 @@ node ca/swap/robinhood/scripts/deploy.mjs --production --verify --rpc https://ro
 - 钱包变量仅属于本机部署工具，前端、Worker 和公共 UI 不接触两套密钥。钱包分工调整本身不改变前端业务流程。
 - 正式启用时由已核验清单生成本链主入口、查询合约和适配器地址及部署 revision，处理旧缓存/迟到结果；原 ABI 不变时不改调用格式。历史授权、交易记录和待确认交易继续按原地址归属处理。
 - 授权检测从 `swap-aggregator/deployments/index.ts` 读取当前链的主入口，与交易配置共用地址，不导入协议配置或 ABI。用户须授权新主入口，旧地址的 allowance 不会转移；不改公共 UI 或其他链授权名称。
-- 当前新模式仅启用 Robinhood。其他链迁移仍需链级来源/协议配置和引擎接入验证；不能把“主入口同址”当作已经接入全链。
+- 当前分支七条 EVM 链均已启用新模式；PGP 使用 Shanghai 兼容实现与纯本地 V2 候选。后续新增链仍需链级来源/协议配置和引擎接入验证，不能仅凭主入口同址推断兼容。

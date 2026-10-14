@@ -4,6 +4,8 @@
 
 按 BSC 职责接入：买卖税继续使用官方详情或风险数据；TaxSimulator 提供固定路线扣减和转账税样本；账户动态税继续对真实 SwapExecutor 执行 EI/EO。样本不替代用户余额、授权、净到账及最终限额预检，也不重复叠加报价已含的池费、Hook 费和项目手续费。
 
+[Ethereum](ethereum.md)、[Base](base.md) 也已部署并启用同一 ABI 的测税合约，分别绑定本链主入口和报价器，各注入 0.001 ETH 可回收储备；地址与回执见对应正式清单。
+
 ## 合约
 
 `ca/swap/robinhood/TaxSimulator.sol` 使用新聚合 ExecutionPlan，部署时绑定 owner、SwapExecutor、FixedRouteQuoter；不硬编码链、协议或币种。其他 EVM 部署沿用相同 ABI，分别绑定该链新聚合合约。无需重部署现有交易、报价或市场辅助合约。

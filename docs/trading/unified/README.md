@@ -1,6 +1,6 @@
 # Unified 交易体系
 
-当前已接入 BSC。Unified 是独立的 quote/plan/execution 体系，不从旧 RouteFi 的 Route/Handler 规则推导行为。
+Unified 是 BSC 的旧 quote/plan/execution 体系，不从旧 RouteFi 的 Route/Handler 规则推导行为。当前分支 BSC 已切换[新聚合 Swap](../swap-aggregator/bsc.md)，本目录保留旧实现的接口、历史交易兼容与回归工具；静态前端发布状态单独核对。
 
 | 内容 | 入口 |
 | --- | --- |

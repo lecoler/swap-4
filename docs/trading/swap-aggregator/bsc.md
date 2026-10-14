@@ -1,0 +1,81 @@
+# BSC 新模式迁移
+
+状态：基础 24 个合约及 Genius.fun 两个扩展合约已部署、回读核验，当前分支已启用 BSC 新模式；静态前端尚未发布。地址、回执与费用事实源为 [基础部署清单](../../../ca/swap/bsc/deployments/bsc-production-v1.json)及 [Genius 扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v1.json)。
+
+## 确定范围
+
+- 全部迁移到新主入口：Uniswap V2/V3/V4、PancakeSwap V2/V3/Infinity CL/Bin、FstSwap V2，以及 FourMeme、OpenFour、Flap、Cheese、Genius.fun 内盘；EI/EO、混合路线、费用、退款、详情、市价与测税同步验证。
+- 子母币使用公共固定首末腿与协议适配接口，在新模式按链配置接入，不能限定为 BSC 功能，也不能只修改 UI 标签。
+- Worker 继续输出池列表，前端按当前四跳约束组合，候选合约批量读状态，路径/固定报价核算数量。公共 UI 只消费模式契约。
+- Worker 已接入本链来源与子图。来源失败或达到期限不会阻塞其他已返回结果；完整池覆盖和耗时仍受第三方服务影响。
+- 本轮只修改新交易模式的适配层、协议合约与链配置，不修改公共 UI。能力按协议和链配置复用；全部 EVM 迁移完成并核对使用方后再清理旧模式，当前不删除其他链仍在使用的实现。
+- 按实际 Factory/PoolManager 绑定适配器，禁止将 Pancake 池绑定到 Uniswap 适配器；Pancake V3 CREATE2 使用 PoolDeployer，与 Factory 身份分别维护。
+- FstSwap 复用 V2 0.3% 适配器产物、独立绑定 Factory `0x9a272d734c5a0d7d84e0a892e891a553e8066dce`，池地址哈希与费率配置见 BSC Profile。直接与池交互，不依赖官方 Router 的原生币包装设置，也不继承旧项目按币写死的滑点/税率补偿。
+
+## 本地池参数
+
+- V3 档位按 Factory 分开：Uniswap `100/500/3000/10000`；Pancake `100/500/2500/10000`，Pancake 地址计算使用独立 PoolDeployer。
+- `config/bsc-infinity.ts` 内置[官方三个动态费率 Hook](https://github.com/pancakeswap/infinity-dynamic-fee-hook/blob/master/script/config/bsc-mainnet.json)，对应基础费率 0.05%、0.1%、0.3%。PoolKey 使用动态标记 `0x800000`，权限位 `0xc2`；与 tickSpacing `1/10/50/60/200` 组成 15 个 CL 模板。
+- 模板只补探至少一端为常用币的既有候选边，不扩大币种图。前端计算 Infinity PoolId，随 V2/V3/Uniswap V4 合并提交现有候选快照入口，按 PoolManager + PoolId 去重；不存在的池不进入报价。
+- 完整 `parameters` 保留到报价和执行，不把基础费率写入动态 PoolKey，也不套用 Uniswap V4 的 Key 格式。模板仅用于本地补探，不限制第三方发现的其他 Hook、费率、间距和 Bin 池。
+- 这部分是前端配置和候选生成逻辑，复用已部署 BSC 候选合约及 Infinity 适配器；不需要重部署。只读实测入口：前端链测试的 `Infinity templates` 用例，覆盖无第三方输入时的候选、请求数、Gas、EI/EO 与原生币付款模拟。
+
+## 子图来源
+
+Worker 定义五类子图，当前启用 Pancake V3、Infinity Bin、Uniswap V4；Pancake V2 与 Infinity CL 经用户确认暂不请求。固定上游别名已部署到后端；前端配置仍待静态发布。此调整不移除链上探测、其他来源或任何交易适配器。
+
+| 来源 | 别名 | 当前处理 |
+| --- | --- | --- |
+| Pancake V2 | `/graph/bsc/pancake-v2` | 暂停。公开 Graph 索引覆盖不足；官方文档指向需独立凭据的 NodeReal |
+| Pancake V3 | `/graph/bsc/pancake-v3` | 启用正常同步的替代索引，使用 `messari-v3` 字段映射 |
+| Infinity CL | `/graph/bsc/infinity-cl` | 暂停。已核验公开索引均返回索引错误或不可用；现有 CL 模板探测保留 |
+| Infinity Bin | `/graph/bsc/infinity-bin` | 启用 `lbpairs`，读取 `tokenX/tokenY` 与对应储备，不伪造 USD TVL |
+| Uniswap V4 | `/graph/bsc/v4` | 保持原 PoolManager 与 PoolKey 校验 |
+
+- V3 按 Pancake Factory/PoolDeployer 计算已知池地址；`inputTokens` 映射币对，`FIXED_TRADING_FEE.feePercentage × 10000` 转成费率整数，并重算 CREATE2 地址。不能累加 LP 费与协议费，也不把百分数字段直接当 feeTier。
+- Infinity 子图只提供 PoolManager + PoolId 身份线索。完整 PoolKey 与当前深度通过现有 `readInfinityPage` 批量核验，快照供本次候选复用；子图有储备不代表本次数量一定可成交，单池报价失败不影响其他路线。
+- 每个启用子图一次 POST；沿用 Worker 五秒期限及独立失败处理，暂停来源不发请求。索引可用不代表每次都能在期限内返回，不延长用户等待以追齐来源。
+- 复核入口：`node backend/scripts/profile-graph.mjs --chain bsc --sources --output <报告路径>`；`--direct` 用已授权本机 Key 直查。前端链测试 `subgraph identities` 可通过 `BSC_TEST_SUBGRAPH_REPORT` 读取上述公开池报告，验证身份、EI/EO 和单池失败隔离；`BSC_TEST_REPORT` 指定独立报告名。
+
+## 主入口与资金边界
+
+### Genius.fun 扩展
+
+`GeniusCurveAdapter`、`GeniusReader` 已部署并核验运行时代码和绑定，通过独立 `deployments/bsc-genius.ts` 合并到 BSC 市场配置。复用现有主入口、市场辅助及 Infinity CL 适配器，不改变其他链或公共 UI；前端静态发布后生效。
+
+- 按[官方合约清单](https://genius.fun/contracts/manifest.json)接入 4.2 Factory `0x37ee8aee29c5efd3c1a7eda6df3f510779928a37` 与 4.1 Factory `0x78eae9537c0ef90dfe9b7ae964682fe8138afe31`。通过注册记录、代币与曲线互相核验身份，不按地址后缀识别。
+- 每个代币独立曲线，可使用原生币或 ERC20 募集。内盘走固定首末腿，其余币种通过普通池兑换募集币。`buy/sell` 支持指定收款人，输出由官方曲线直接发送；输入按现有主入口预算提供，授权用后清零，毕业截断产生的余款退给付款人。
+- 按[官方整数公式](https://genius.fun/docs/integrate)实现 EI/EO，分别读取协议费、创作者费和收款人相关的买入 snipe tax，不把税率写死。EO 包含费用反算、最大输入和真实收款检查；EO/退款边界使用独立公式及链上模拟核验。
+- `phase=0` 且未 ready/毕业为内盘；`phase=1/3` 为过渡状态；`phase=2` 使用 Factory 返回的完整 Infinity CL PoolKey，核验 manager、hook、币对与 PoolId。不再依赖第三方重新发现毕业池。
+- Reader 提供募集数量/目标、剩余可售代币、进度、买卖费率以及原始储备市价。毕业后不显示募集卡片，Hook 费仅关联对应池；市价换美元仍复用已有募集币到锚定币路径。
+- 模式提供 `Genius.fun` 品牌及 `/assets/pools/geniusfun.webp`，公共 UI 沿用现有详情、税率与路径接口。
+- 工具：`node --test ca/swap/bsc/test/genius.test.mjs`；`node ca/swap/bsc/scripts/validate-genius.mjs --deployed` 使用真实部署代码对六个样本做只读买卖 EI/EO 和市价验证，省略 `--deployed` 才覆盖两个扩展的本地产物。前端链测试设置 `BSC_TEST_GENIUS=1`、`--mode deployed` 并选择 `Genius selection` 用例，核验识别、品牌、详情及 BNB 募集币桥接；资金仅由 `eth_call` 模拟。
+- 增量部署：编译后运行 `node --env-file=ca/.env ca/swap/bsc/scripts/preview-genius.mjs`；确认预览后运行 `deploy-genius.mjs --execute --preview-hash <hash>`，可用 `--verify` 回读。仅使用 `PRIVATE_KEY`，无需改主入口或使用 `CA_PRIVATE_KEY`；状态与回执写入 `deployments/bsc-genius-v1.json`。
+
+### 现有主入口
+
+用户确认 BSC 可补充官方扣款记账，保持 CA 钱包 nonce 0 的主入口地址 `0x650942A36cB611a50a8d518af301bb5220fFFAbc`。其他链已部署的主入口与冻结源码不变。BSC 版本需独立记录实现哈希，不冒充相同字节码。
+
+- FourMeme 受限币卖出由官方 TokenManager 从付款人扣款，授权对象沿协议要求使用官方 Manager；最终交易 target 仍为新主入口。
+- 付款人固定为外层 `msg.sender`；适配器仅在活跃执行段读取该身份。官方依赖仅来自本链部署配置。
+- 主入口按该段前后用户真实余额差记录输入，同时检查段预算、整笔最大支付、真实输出、手续费和退款。此模式不得用于中间库存、原生币或输入输出同币段。
+- 官方 `tx.origin` 限制、卖出最小单位及地址限制必须通过真实模拟核验，不通过放松金额检查规避。
+- 禁止适配器重复拉取已由官方扣除的代币；普通 Callback/Prepay/Approval 的权限和预算保持原规则。
+
+## 开发与验证入口
+
+- 合约与工具：`ca/swap/bsc/`；共用执行段 ABI 保持 `SwapTypes`。
+- `pnpm compile:swap:bsc`：复用固定编译配置，生成 BSC 合约与验证产物。
+- `node ca/swap/bsc/scripts/validate-protocols.mjs`：公开 RPC 只读检查代码、V3 费率档位、FourMeme 当前状态与部署钱包 nonce/余额；不加载私钥。
+- 正式部署前核验全部已配置平台、四类内盘买卖 EI/EO、子母币、混合路线、接收人限制、动态税、市价及授权身份；验证未完成不切换 BSC。
+- `pnpm validate:swap:bsc:adapters` 在实时链状态上覆盖 Uniswap、Pancake、FstSwap、Infinity、四类曲线，支持 `--case fst` 单独验证；`pnpm validate:swap:bsc:frontend` 验证模式接口、市价、税率与交易载荷。使用 `eth_call` 状态覆盖，不发送交易。
+- `pnpm test:swap:bsc` 验证官方扣款预算、重入/重复付款、EO 曲线反算与部署哈希。市场辅助 Pool 结构含 Infinity parameters，新部署标记扩展 ABI；其他链已部署辅助合约仍用旧 ABI。
+- 部署清单由 `ca/swap/bsc/scripts/deployment.mjs` 维护：主入口、候选/固定/路径报价、八个普通协议适配器、四个曲线适配器、四个 Reader、三个市场辅助和测税辅助，共 24 个。`pnpm preview:swap:bsc:deploy` 生成费用与 nonce 预览，任何源码变化需重新编译与预览。
+- 主入口继续遵循同址 nonce 停止规则；仅 BSC 主入口使用 `CA_PRIVATE_KEY`，其他合约使用 `PRIVATE_KEY`。部署费用预览和链上回读完成后才生成前端地址。
+
+## 已部署接入与验证
+
+- `chain-support.ts` 启用 BSC；`deployments/bsc.ts` 从已核验清单生成地址、八个普通协议来源映射、曲线适配器和 Reader。授权检测名称沿用 `MuskSwap交易路由合约 V4`；FourMeme 官方扣款的授权例外见上文。
+- 已部署合约通过 12 类协议/内盘适配器的实时 EI/EO 只读模拟；前端模式联调覆盖识别、详情、市价、固定路线重报、动态税/路径税、子母币及 ERC20 募集币桥接。模拟验证不代表任意代币或任意金额均可交易。
+- 部署后复测：`node ca/swap/bsc/scripts/validate-adapters.mjs --deployed`、`node node_modules/vitest/vitest.mjs run --config ca/swap/bsc/test/vitest.chain.config.ts --mode deployed`；使用真实合约代码与存储，仅在 `eth_call` 中给样本账户模拟资金。
+- 旧 Unified 不再参与新报价，仍保留历史授权、待确认交易命名空间及回归工具；本轮不清理旧实现。

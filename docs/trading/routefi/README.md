@@ -1,7 +1,7 @@
-# RouteFi 旧交易体系（仍在使用）
+# RouteFi 旧交易体系与兼容边界
 
-核对日期：2026-09-06。RouteFi 是仍有链使用的旧交易体系，当前归属见 [交易体系索引](../README.md)。BSC 当前生产 Swap 见 [Unified](../unified/bsc.md)。
-本目录集中维护 RouteFi 专属执行约束、路线展示和错误表；未来可能由 Unified 替代，只有实际切换并核对使用方后才移除，见 [体系变化时如何维护](../README.md#体系变化时如何维护)。这不是当前迁移计划。
+当前分支七条 EVM 链的新报价均已迁移到新聚合 Swap，线上静态前端尚未发布；当前归属见 [交易体系索引](../README.md)。历史交易、PGP 价格锚及其他功能仍有旧配置消费者。
+本目录维护旧 RouteFi 的执行约束、路线展示和错误表；删除实现前先核对剩余使用方，见 [体系变化时如何维护](../README.md#体系变化时如何维护)。
 历史 BSC RouteFi 不能恢复为默认引擎。旧 BSC 内盘聚合报价与执行已退役，官方详情读取归当前 Unified 使用。
 
 ## 事实源
@@ -30,7 +30,7 @@
 - 同一个 Handler 结果部分阶段失败，不抹除已完成的当前方向证据；缺失值不伪造为零。纯 common/common 直接使用既有零税结果，不新增测税。
 - 手动滑点不额外引入无关测税门禁；Exact Output 兼容需要已有 selection 测税结果时，等待同一进行中任务以确定语义，不另起一轮。
 - account-aware protection 只约束 swap intent，不把独立 reset/approve 当成需要账户输出模拟的交易。
-- Ethereum、Base、Arbitrum、PGP、X Layer 的 RouteFi Profile 启用 `exact-input-net-output` 账户模拟能力。只在 Exact Input、同链钱包、有效当前报价、足额余额与授权条件下发起；手动模式也可只读更新展示，不改变手动滑点。Robinhood 当前分支普通 Swap 已使用 [新聚合动态税](../swap-aggregator/README.md#动态税升级与旧合约兼容)，其旧 Profile 仅随剩余兼容消费者保留。
+- 旧 RouteFi Profile 的 `exact-input-net-output` 能力只在 Exact Input、同链钱包、有效当前报价、足额余额与授权条件下发起。当前七条 EVM 链普通 Swap 均使用 [新聚合动态税](../swap-aggregator/README.md#动态税升级与旧合约兼容)，旧 Profile 仅随剩余兼容消费者保留。
 - 模拟使用固定 Route 的 Executor 返回到账额；部署或 ABI 变化时必须重新核对其与接收余额增量的语义。Exact Output 继续既有 Handler 补偿，不直接套用 Exact Input 账户模拟。
 - BSC Unified 的 Simulator 调用与请求身份独立；公共生命周期和滑点策略见 [模式契约](../evm-trade-mode-contract.md)。
 
