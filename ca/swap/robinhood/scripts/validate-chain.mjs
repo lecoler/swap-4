@@ -29,17 +29,17 @@ export async function loadArtifacts() {
   if (Object.values(artifacts).some((a) => a.sourceHash !== current)) throw Error('Stale contract artifacts. Run compile:swap:robinhood before validating.');
   return artifacts;
 }
-export function deploymentArgs(name, contracts, owner) {
+export function deploymentArgs(name, contracts, owner, chain = CHAIN) {
   const e = contracts.SwapExecutor?.address;
-  return { SwapExecutor: [owner, CHAIN.weth, CHAIN.usdg], CandidatePools: [], FixedRouteQuoter: [e],
-    PathQuoter: [e, contracts.FixedRouteQuoter?.address], UniswapV2Adapter: [e, CHAIN.factory2],
-    UniswapV3Adapter: [e, CHAIN.factory3, CHAIN.quoter3], UniswapV4Adapter: [e, CHAIN.manager, CHAIN.router, CHAIN.permit2] }[name];
+  return { SwapExecutor: [owner, chain.weth, chain.usdg], CandidatePools: [], FixedRouteQuoter: [e],
+    PathQuoter: [e, contracts.FixedRouteQuoter?.address], UniswapV2Adapter: [e, chain.factory2],
+    UniswapV3Adapter: [e, chain.factory3, chain.quoter3], UniswapV4Adapter: [e, chain.manager, chain.router, chain.permit2] }[name];
 }
-export async function candidateDeployment(artifacts, { sender = USER, nonce = 0n } = {}) {
-  const v = await localVM(artifacts, { sender, nonce });
-  for (const a of Object.values(CHAIN)) await v.vm.stateManager.putCode(createAddressFromString(a), hexToBytes('0x00'));
+export async function candidateDeployment(artifacts, { sender = USER, nonce = 0n, chainId = 4663, chain = CHAIN } = {}) {
+  const v = await localVM(artifacts, { sender, nonce, chainId });
+  for (const a of Object.values(chain)) await v.vm.stateManager.putCode(createAddressFromString(a), hexToBytes('0x00'));
   const contracts = {};
-  for (const name of NAMES)contracts[name] = await v.deploy(name, deploymentArgs(name, contracts, sender));
+  for (const name of NAMES)contracts[name] = await v.deploy(name, deploymentArgs(name, contracts, sender, chain));
   const overrides = {};
   for (const [name, c] of Object.entries(contracts)) {
     const a = createAddressFromString(c.address);

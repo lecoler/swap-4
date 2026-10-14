@@ -61,7 +61,7 @@ test('ordinary V2 price reuses valid NotMatched snapshot, corrects decimals and 
   await e.call(e.reader,'configure',[4n,1n,1]);const sources=[source(e.reader.address)];
   const [c]=await e.call(e.classifier,'classifyTokens',[[req(a.address)],sources]);
   await e.call(e.reader,'configure',[1n,1n,1]); // A second classification would now fail.
-  const pool={protocol:1,factory:factory.address,pool:pair,manager:ZERO,stateView:ZERO,key:{currency0:ZERO,currency1:ZERO,fee:0,tickSpacing:0,hooks:ZERO}};
+  const pool={protocol:1,factory:factory.address,pool:pair,manager:ZERO,stateView:ZERO,key:{currency0:ZERO,currency1:ZERO,fee:0,tickSpacing:0,hooks:ZERO},parameters:'0x'+'00'.repeat(32)};
   const r={token:a.address,snapshot:{provided:true,chainId:4663n,lens:e.lens.address,sourcesRevision:keccak256(encodeAbiParameters(sourceTypes,[sources])),classification:c},path:[pool]};
   const cfg={markets:sources,wrappedNative:OTHER,nativeDecimals:18,anchors:[],anchorsPath:[]};
   const [value,duplicate]=await e.call(e.price,'getTokenPrices',[[r,r],cfg]);
@@ -87,11 +87,11 @@ for (const protocol of [2, 3]) test(`verified V${protocol + 1} fundraising pools
   let pool, set;
   if (protocol === 2) {
     const factory = await e.deploy('MarketMockV3Factory'), address = await e.call(factory, 'create', [a.address, b.address]);
-    pool = { protocol, factory: factory.address, pool: address, manager: ZERO, stateView: ZERO, key };
+    pool = { protocol, factory: factory.address, pool: address, manager: ZERO, stateView: ZERO, key, parameters:'0x'+'00'.repeat(32) };
     set = (sqrt, l) => e.call(e.at('MarketMockV3Pool', address), 'set', [sqrt, l]);
   } else {
     const manager = await e.deploy('MarketMockManager'), tokens = [a.address, b.address].sort((x, y) => x.toLowerCase().localeCompare(y.toLowerCase()));
-    pool = { protocol, factory: ZERO, pool: ZERO, manager: manager.address, stateView: ZERO,
+    pool = { protocol, factory: ZERO, pool: ZERO, manager: manager.address, stateView: ZERO, parameters:'0x'+'00'.repeat(32),
       key: { ...key, currency0: tokens[0], currency1: tokens[1], fee: 10000, tickSpacing: 200 } };
     set = (sqrt, l) => e.call(manager, 'set', [pool.key, sqrt, l]);
   }

@@ -30,7 +30,7 @@ abstract contract PoolDepthReader {
         if (job > jobs.length || (job == jobs.length ? index != 0 : index > jobs[job].ids.length)) revert InvalidSnapshotCursor();
         uint256 remaining;
         for (uint256 j = job; j < jobs.length; ++j) {
-            if (jobs[j].protocol > 2) revert InvalidSnapshotCursor();
+            if (!_supportedProtocol(jobs[j].protocol)) revert InvalidSnapshotCursor();
             remaining += jobs[j].ids.length - (j == job ? index : 0);
         }
         // Bound allocation before touching the pools. Reserve scales with the
@@ -47,14 +47,14 @@ abstract contract PoolDepthReader {
             if (left <= reserve + 100_000) break;
             // Worst-case bounded external read costs; unused gas is recycled in
             // this call. V4 keeps one extsload array per dynamically sized group.
-            uint256 perItem = work.protocol == 0 ? 60_000 : work.protocol == 1 ? 105_000 : 15_000;
+            uint256 perItem = _snapshotBudget(work.protocol);
             uint256 n = (left - reserve - 100_000) / (perItem + perItem / 63);
             if (n > work.ids.length - index) n = work.ids.length - index;
             if (n > capacity - count) n = capacity - count;
             if (n == 0) break;
             uint256 budget = 40_000 + n * perItem;
             bytes memory payload;
-            if (work.protocol == 2) payload = abi.encodeCall(this.readV4Snapshots, (work.source, work.ids[index:index+n]));
+            if (work.protocol >= 2) payload = _managerSnapshotPayload(work.protocol, work.source, work.ids[index:index+n]);
             else {
                 for (uint256 i; i < n; ++i) {
                     uint256 raw = uint256(work.ids[index+i]);
@@ -76,6 +76,14 @@ abstract contract PoolDepthReader {
       }
     }
 
+    function _supportedProtocol(uint8 protocol) internal pure virtual returns (bool) { return protocol <= 2; }
+    function _snapshotBudget(uint8 protocol) internal pure virtual returns (uint256) {
+        return protocol == 0 ? 60_000 : protocol == 1 ? 105_000 : 15_000;
+    }
+    function _managerSnapshotPayload(uint8, address source, bytes32[] calldata ids) internal view virtual returns (bytes memory) {
+        return abi.encodeCall(this.readV4Snapshots, (source, ids));
+    }
+
     function readV2Snapshots(address[] calldata pools) external view returns (Snapshot[] memory values) {
         values = new Snapshot[](pools.length);
         for (uint256 i; i < pools.length; ++i) {
@@ -87,7 +95,7 @@ abstract contract PoolDepthReader {
         }
     }
 
-    function readV3Snapshots(address[] calldata pools) external view returns (Snapshot[] memory values) {
+    function readV3Snapshots(address[] calldata pools) public view virtual returns (Snapshot[] memory values) {
         values = new Snapshot[](pools.length);
         for (uint256 i; i < pools.length; ++i) {
             if (pools[i].code.length == 0) continue;
@@ -162,7 +170,7 @@ abstract contract PoolDepthReader {
     }
 
     function _readWords(address target, uint32 selector, uint256 required)
-        private view returns (bool ok, uint256 a, uint256 b)
+        internal view returns (bool ok, uint256 a, uint256 b)
     {
         uint256 size;
         assembly ("memory-safe") {

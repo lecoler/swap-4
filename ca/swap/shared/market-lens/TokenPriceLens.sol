@@ -17,6 +17,8 @@ contract TokenPriceLens {
         require(address(classifier.marketLens()) == lens, "LENS_MISMATCH");
     }
     function poolId(M.Pool memory pool) public view returns (bytes32) {
+        if (pool.protocol == M.Protocol.InfinityCL || pool.protocol == M.Protocol.InfinityBin)
+            return keccak256(abi.encode(block.chainid,pool.manager,infinityId(pool)));
         return pool.protocol == M.Protocol.V4 ? keccak256(abi.encode(block.chainid, pool.manager, keccak256(abi.encode(pool.key))))
             : keccak256(abi.encode(block.chainid, pool.protocol, pool.factory, pool.pool));
     }
@@ -89,11 +91,8 @@ contract TokenPriceLens {
                 bytes memory v = R.read(pool.pool, abi.encodeWithSignature("getReserves()"), 96);
                 p.price0 = P.ratio(R.word(v, 1), R.word(v, 0), int32(uint32(R.decimals(p.token0, nativeDecimals))) - int32(uint32(R.decimals(p.token1, nativeDecimals))));
             } else {
-                uint256 fee = R.number(pool.pool, "fee()"); require(fee <= type(uint24).max, "POOL_FEE");
-                require(R.addr(R.read(pool.factory, abi.encodeWithSignature("getPool(address,address,uint24)", p.token0, p.token1, uint24(fee)), 32), 0) == pool.pool, "POOL_IDENTITY");
                 if (!fundraising) require(R.number(pool.pool, "liquidity()") != 0, "ZERO_LIQUIDITY");
-                uint256 raw = R.word(R.read(pool.pool, abi.encodeWithSignature("slot0()"), 224), 0);
-                require(raw <= type(uint160).max, "INVALID_PRICE"); sqrt = uint160(raw);
+                sqrt = _v3Price(pool, p.token0, p.token1);
             }
         } else if (pool.protocol == M.Protocol.V4) {
             p.token0 = pool.key.currency0; p.token1 = pool.key.currency1;
@@ -103,12 +102,41 @@ contract TokenPriceLens {
             uint256 raw = R.word(R.read(pool.manager, abi.encodeWithSignature("extsload(bytes32)", slot), 32), 0);
             uint256 liquidity = R.word(R.read(pool.manager, abi.encodeWithSignature("extsload(bytes32)", bytes32(uint256(slot) + 3)), 32), 0);
             require(fundraising || uint128(liquidity) != 0, "ZERO_LIQUIDITY"); sqrt = uint160(raw);
+        } else if (pool.protocol == M.Protocol.InfinityCL || pool.protocol == M.Protocol.InfinityBin) {
+            bytes32 id=infinityId(pool);
+            bytes memory identity=R.read(pool.manager,abi.encodeWithSignature("poolIdToPoolKey(bytes32)",id),192);
+            require(keccak256(identity)==id,"POOL_IDENTITY");
+            p.token0=pool.key.currency0; p.token1=pool.key.currency1;
+            bytes memory state=R.read(pool.manager,abi.encodeWithSignature("getSlot0(bytes32)",id),pool.protocol==M.Protocol.InfinityCL?128:96);
+            uint256 raw=R.word(state,0);
+            if(pool.protocol==M.Protocol.InfinityCL){
+                require(raw<=type(uint160).max,"INVALID_PRICE");sqrt=uint160(raw);
+                require(fundraising||R.word(R.read(pool.manager,abi.encodeWithSignature("getLiquidity(bytes32)",id),32),0)!=0,"ZERO_LIQUIDITY");
+            } else {
+                uint256 step=(uint256(pool.parameters)>>16)&0xffff;
+                require(raw!=0&&raw<=type(uint24).max&&step!=0,"INVALID_PRICE");
+                int256 exponent=int256(raw)-8388608;
+                uint256 n=uint256(exponent<0?-exponent:exponent);
+                M.Decimal memory base=P.ratio(10000+step,10000,0);p.price0=M.Decimal(1,0);
+                while(n!=0){if(n&1!=0)p.price0=P.multiply(p.price0,base);n>>=1;if(n!=0)base=P.multiply(base,base);}
+                if(exponent<0)p.price0=P.inverse(p.price0);
+                p.price0.exponent10+=int32(uint32(R.decimals(p.token0,nativeDecimals)))-int32(uint32(R.decimals(p.token1,nativeDecimals)));
+            }
         } else revert R.InvalidMarket();
         require(p.token0 < p.token1, "INVALID_PAIR");
-        if (pool.protocol != M.Protocol.V2) p.price0 = P.sqrtPrice(sqrt, true, R.decimals(p.token0, nativeDecimals), R.decimals(p.token1, nativeDecimals));
+        if (pool.protocol != M.Protocol.V2 && pool.protocol != M.Protocol.InfinityBin) p.price0 = P.sqrtPrice(sqrt, true, R.decimals(p.token0, nativeDecimals), R.decimals(p.token1, nativeDecimals));
         p.valid = true;
     }
-    function readOracle(M.Anchor calldata a) external view returns (M.Decimal memory) {
+    function _v3Price(M.Pool memory pool,address token0,address token1) internal view virtual returns(uint160) {
+        uint256 fee = R.number(pool.pool, "fee()"); require(fee <= type(uint24).max, "POOL_FEE");
+        require(R.addr(R.read(pool.factory, abi.encodeWithSignature("getPool(address,address,uint24)", token0, token1, uint24(fee)), 32), 0) == pool.pool, "POOL_IDENTITY");
+        uint256 raw = R.word(R.read(pool.pool, abi.encodeWithSignature("slot0()"), 224), 0);
+        require(raw <= type(uint160).max, "INVALID_PRICE"); return uint160(raw);
+    }
+    function infinityId(M.Pool memory pool) private pure returns(bytes32){
+        return keccak256(abi.encode(pool.key.currency0,pool.key.currency1,pool.key.hooks,pool.manager,pool.key.fee,pool.parameters));
+    }
+    function readOracle(M.Anchor calldata a) external view virtual returns (M.Decimal memory) {
         bytes memory data = R.read(a.oracle, abi.encodeWithSignature("latestRoundData()"), 160);
         uint256 round = R.word(data, 0); int256 answer = int256(R.word(data, 1)); uint256 updated = R.word(data, 3);
         require(answer > 0 && round != 0 && R.word(data, 4) >= round && updated != 0 && updated <= block.timestamp

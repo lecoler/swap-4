@@ -56,7 +56,7 @@ contract UniswapV3Adapter is AdapterBase {
         uint256 x = amount;
         for (uint256 i; i < s.hopData.length; ++i) {
             T.V3Hop memory h = abi.decode(s.hopData[i], (T.V3Hop));
-            (x,,,) = IV3QuoterSwap(quoter).quoteExactInput(abi.encodePacked(s.tokens[i],h.fee,s.tokens[i+1]), SwapMath.net(x,loss.paymentBps[i]));
+            x = _quote(s.tokens[i],s.tokens[i+1],h.fee,SwapMath.net(x,loss.paymentBps[i]),false);
             x = SwapMath.net(x,loss.outputBps[i]);
         }
         return _result(amount,x);
@@ -66,7 +66,7 @@ contract UniswapV3Adapter is AdapterBase {
         uint256 x = amount;
         for (uint256 j = s.hopData.length; j != 0; --j) {
             uint256 i = j-1; T.V3Hop memory h = abi.decode(s.hopData[i], (T.V3Hop));
-            (x,,,) = IV3QuoterSwap(quoter).quoteExactOutput(abi.encodePacked(s.tokens[i+1],h.fee,s.tokens[i]), SwapMath.gross(x,loss.outputBps[i]));
+            x = _quote(s.tokens[i],s.tokens[i+1],h.fee,SwapMath.gross(x,loss.outputBps[i]),true);
         }
         return _result(SwapMath.gross(x,loss.paymentBps[0]),amount);
     }
@@ -128,7 +128,7 @@ contract UniswapV3Adapter is AdapterBase {
         amountOut = uint256(-output);
         callbackPool = oldPool; callbackIndex = oldIndex; callbackUsed = oldUsed; callbackDataHash = oldHash;
     }
-    function uniswapV3SwapCallback(int256 amount0, int256 amount1, bytes calldata data) external {
+    function uniswapV3SwapCallback(int256 amount0, int256 amount1, bytes calldata data) public {
         if (!entered || msg.sender != callbackPool || callbackUsed || keccak256(data) != callbackDataHash) revert InvalidCallback(msg.sender);
         (uint256 i, Session memory session) = abi.decode(data,(uint256,Session));
         if (i != callbackIndex) revert InvalidCallback(msg.sender);
@@ -188,9 +188,16 @@ contract UniswapV3Adapter is AdapterBase {
         for (uint256 i; i < ps.length; ++i) {
             if (s.tokens[i] == address(0) || s.tokens[i+1] == address(0)) revert UnsupportedAsset(address(0));
             T.V3Hop memory h = abi.decode(s.hopData[i],(T.V3Hop));
-            if (h.pool == address(0) || IV3FactorySwap(factory).getPool(s.tokens[i],s.tokens[i+1],h.fee) != h.pool) revert InvalidAdapterData();
+            if (h.pool == address(0) || _pool(s.tokens[i],s.tokens[i+1],h.fee) != h.pool) revert InvalidAdapterData();
             ps[i] = h.pool;
         }
+    }
+    function _pool(address a,address b,uint24 fee) internal view virtual returns(address) {
+        return IV3FactorySwap(factory).getPool(a,b,fee);
+    }
+    function _quote(address a,address b,uint24 fee,uint256 amount,bool eo) internal virtual returns(uint256 result) {
+        if (eo) (result,,,) = IV3QuoterSwap(quoter).quoteExactOutput(abi.encodePacked(b,fee,a),amount);
+        else (result,,,) = IV3QuoterSwap(quoter).quoteExactInput(abi.encodePacked(a,fee,b),amount);
     }
     function _v3Loss(T.SegmentParams calldata s, bool eo) private pure returns (T.TransferLoss memory loss) {
         loss = _loss(s);

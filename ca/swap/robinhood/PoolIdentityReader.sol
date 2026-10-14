@@ -21,7 +21,7 @@ abstract contract PoolIdentityReader is PoolDepthReader {
     {
         if (identityIndex > queries.length || job > jobs.length ||
             (job == jobs.length ? index != 0 : index > jobs[job].ids.length)) revert InvalidSnapshotCursor();
-        for (uint256 i; i < jobs.length; ++i) if (jobs[i].protocol > 2) revert InvalidSnapshotCursor();
+        for (uint256 i; i < jobs.length; ++i) if (!_supportedProtocol(jobs[i].protocol)) revert InvalidSnapshotCursor();
         uint256 capacity = gasleft() / 160_000;
         if (capacity > queries.length - identityIndex) capacity = queries.length - identityIndex;
         page.identities = new IdentitySnapshot[](capacity);
@@ -117,7 +117,7 @@ abstract contract PoolIdentityReader is PoolDepthReader {
         }
     }
 
-    function _identityWord(address target, uint32 selector) private view returns (bool ok, uint256 value) {
+    function _identityWord(address target, uint32 selector) internal view virtual returns (bool ok, uint256 value) {
         uint256 size;
         assembly ("memory-safe") {
             let ptr := mload(0x40)

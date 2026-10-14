@@ -5,6 +5,9 @@ import {MarketTypes as M, IMarketReader} from "./MarketTypes.sol";
 contract MarketLens {
     function classify(M.Request calldata request, M.Source[] calldata sources) public view returns (M.Classification memory result) {
         result.schemaVersion = M.SCHEMA; result.token = request.token;
+        // Native currency cannot be a launchpad-issued token. Some official
+        // helpers return default platform metadata for the zero address.
+        if (request.token == address(0)) { result.validFields = M.IDENTITY; return result; }
         bool failed; bool unsupported;
         for (uint256 i; i < sources.length; ++i) {
             try this.probeSource{gas: 600000}(request.token, sources[i]) returns (M.Classification memory c) {

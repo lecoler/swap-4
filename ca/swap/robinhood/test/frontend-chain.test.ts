@@ -17,7 +17,7 @@ import { measureAggregatorTax } from '../../../../src/ecosystems/evm/domains/swa
 import { aggregatorSwapTx } from '../../../../src/ecosystems/evm/domains/swap-aggregator/final-quote';
 import type { AggregatorDeployment, RawAggregatorQuote } from '../../../../src/ecosystems/evm/domains/swap-aggregator/types';
 import type { QuoteRequestContext } from '../../../../src/ecosystems/evm/domains/quotes/quote-source';
-import { createRobinhoodDiscoveryRequest } from '../../../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { createDiscoveryRequest } from '../../../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
 import { CANDIDATES_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/CandidatePools';
 import { PATH_QUOTER_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/PathQuoter';
 import { MULTICALL3_READ_ABI } from '../../../../src/ecosystems/evm/domains/rpc/read-multicall';
@@ -84,14 +84,14 @@ for (const { name, token, sell, input } of samples) {
     try {
       if (matrix?.mode === 'v2-v3-single') {
         stage = 'v2-v3-single benchmark';
-        const request = createRobinhoodDiscoveryRequest(tokenIn, tokenOut, { maxHops: BigInt(matrix.maxHops ?? 4) });
+        const request = createDiscoveryRequest(4663, tokenIn, tokenOut, { maxHops: BigInt(matrix.maxHops ?? 4) });
         evidence.benchmark = await benchmarkV2V3Single(fixture, deployment, request, BigInt(input.amount),
           getHotTokens(4663).map((t) => t.address), ROBINHOOD_DIRECTORY_POLICY.commonTokens(), matrix.probeScope, BigInt(matrix.routeGas ?? 4_000_000));
         evidence.success = true;return;
       }
       if (matrix?.mode === 'protocol-hot') {
         stage = 'protocol-hot benchmark';
-        const request = createRobinhoodDiscoveryRequest(tokenIn, tokenOut, { maxHops: BigInt(matrix.maxHops ?? 4) });
+        const request = createDiscoveryRequest(4663, tokenIn, tokenOut, { maxHops: BigInt(matrix.maxHops ?? 4) });
         const discovery = createDirectoryDiscovery({ ...ROBINHOOD_DIRECTORY_POLICY, directory: new V4PoolDirectory(ROBINHOOD_POOL_DIRECTORY) });
         evidence.benchmark = await benchmarkProtocolHot(fixture, deployment, request, BigInt(input.amount),
           getHotTokens(4663).map((t) => t.address), discovery, matrix.addressBatchSize, matrix.auditSingleReadGas);
@@ -99,7 +99,7 @@ for (const { name, token, sell, input } of samples) {
       }
       if (matrix?.mode === 'amount-ranking') {
         stage = 'amount-ranking benchmark';
-        const base = createRobinhoodDiscoveryRequest(tokenIn, tokenOut);
+        const base = createDiscoveryRequest(4663, tokenIn, tokenOut);
         const request = { ...base, ...(matrix.intermediates ? { intermediates: matrix.intermediates } : {}), maxHops: BigInt(matrix.maxHops ?? 4) };
         const discovery = matrix.directory ? createDirectoryDiscovery({ ...ROBINHOOD_DIRECTORY_POLICY, directory: new V4PoolDirectory(ROBINHOOD_POOL_DIRECTORY) }) : undefined;
         evidence.benchmark = await benchmarkAmountRouting(fixture, deployment, request, BigInt(input.amount), discovery, matrix.repeats ?? 3);
@@ -107,7 +107,7 @@ for (const { name, token, sell, input } of samples) {
       }
       if (matrix?.mode === 'template-audit') {
         stage = 'template-audit';
-        const request = createRobinhoodDiscoveryRequest(tokenIn, tokenOut);
+        const request = createDiscoveryRequest(4663, tokenIn, tokenOut);
         const currencies = [...new Set([...ROBINHOOD_DIRECTORY_POLICY.commonTokens(), ...getHotTokens(4663).map((token) => token.address),
           ZERO, request.wrappedNative].map((a) => a.toLowerCase() as Address))].sort();
         const templates = templateSeed.filter((t) => robinhoodHookData(t.hooks as Address) !== undefined);
@@ -231,7 +231,7 @@ for (const { name, token, sell, input } of samples) {
               count++;protocolCounts.identity = (protocolCounts.identity ?? 0) + 1;continue;
             }
             if(decoded.functionName.startsWith('findCandidates')){
-              const requested=decoded.args[0] as ReturnType<typeof createRobinhoodDiscoveryRequest>;
+              const requested=decoded.args[0] as ReturnType<typeof createDiscoveryRequest>;
               count+=requested.intermediates.length;
               evidence.discoveryRequest=requested;
             }else{
@@ -256,7 +256,7 @@ for (const { name, token, sell, input } of samples) {
             return discover(request, options);
           };
         }
-        const request=createRobinhoodDiscoveryRequest(tokenIn,tokenOut,{intermediates:matrix.intermediates,maxHops:BigInt(matrix.maxHops??4)});
+        const request=createDiscoveryRequest(4663, tokenIn,tokenOut,{intermediates:matrix.intermediates,maxHops:BigInt(matrix.maxHops??4)});
         const marketConfig = getMarketConfig(4663)!;
         const market = matrix.inspectPrices || matrix.marketSelection ? new MarketClient(marketConfig, { call: async (args: { to: Address; data: Hex; gas: bigint }) => ({
           data: await rpc('eth_call', [{ from: USER, to: args.to, data: args.data, gas: toHex(args.gas) }, live ? 'latest' : fixture.block]),

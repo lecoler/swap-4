@@ -6,7 +6,7 @@ import solc from 'solc';
 
 export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 export const COMPILER = { version: '0.8.34', evmVersion: 'cancun', optimizerRuns: 200, viaIR: true };
-export async function compilerInput({ tests = false } = {}) {
+export async function compilerInput({ tests = false, root = ROOT, directories = [ROOT, path.join(ROOT, '..', 'shared')], transformInput } = {}) {
   if (!solc.version().startsWith(`${COMPILER.version}+`)) throw Error('Pinned solc version mismatch');
   const sources = {};
   async function collect(dir) {
@@ -14,22 +14,23 @@ export async function compilerInput({ tests = false } = {}) {
       if (entry.isDirectory() && !['scripts', 'artifacts', 'deployments', 'test', 'node_modules'].includes(entry.name)) {
         await collect(path.join(dir, entry.name));
       } else if (entry.isFile() && entry.name.endsWith('.sol')) {
-        const key = path.relative(ROOT, path.join(dir, entry.name)).replaceAll('\\', '/');
+        const key = path.relative(root, path.join(dir, entry.name)).replaceAll('\\', '/');
         // Solidity normalizes imports that cross the source root (test/../../shared -> shared/).
         const sourceKey = key.startsWith('../shared/') ? key.slice(3) : key;
         sources[sourceKey] = { content: await fs.readFile(path.join(dir, entry.name), 'utf8') };
       }
     }
   }
-  await collect(ROOT);
-  await collect(path.join(ROOT, '..', 'shared'));
-  if (tests) await collect(path.join(ROOT, 'test'));
+  for (const directory of directories) {
+    await collect(directory);
+    if (tests && await fs.stat(path.join(directory, 'test')).then(s => s.isDirectory(), () => false)) await collect(path.join(directory, 'test'));
+  }
   const input = { language: 'Solidity', sources, settings: {
     optimizer: { enabled: true, runs: COMPILER.optimizerRuns }, viaIR: COMPILER.viaIR,
     evmVersion: COMPILER.evmVersion, metadata: { appendCBOR: false },
     outputSelection: { '*': { '*': ['abi', 'evm.bytecode.object', 'evm.deployedBytecode.object', 'evm.deployedBytecode.immutableReferences', 'storageLayout'], '': ['ast'] } },
   } };
-  return input;
+  return transformInput ? transformInput(input) : input;
 }
 export const compilerInputHash = (input) => createHash('sha256').update(JSON.stringify(input)).digest('hex');
 export async function compile(options = {}) {
@@ -42,12 +43,12 @@ export async function compile(options = {}) {
   for (const [file, contracts] of Object.entries(output.contracts)) for (const [name, c] of Object.entries(contracts)) {
     if (!c.evm.bytecode.object) continue;
     const size = c.evm.deployedBytecode.object.length / 2;
-    if (!file.startsWith('test/') && (size > 24576 || c.evm.bytecode.object.length / 2 > 49152)) {
+    if (!/(^|\/)test\//.test(file) && (size > 24576 || c.evm.bytecode.object.length / 2 > 49152)) {
       throw Error(`${name}: contract size limit exceeded (${size} runtime bytes)`);
     }
     artifacts[name] = { name, file, abi: c.abi, bytecode: `0x${c.evm.bytecode.object}`,
       runtime: `0x${c.evm.deployedBytecode.object}`, immutableReferences: c.evm.deployedBytecode.immutableReferences,
-      storageLayout: c.storageLayout, sourceHash, compiler: COMPILER, runtimeBytes: size };
+      storageLayout: c.storageLayout, sourceHash, compiler: { ...COMPILER, evmVersion: input.settings.evmVersion }, runtimeBytes: size };
   }
   return { artifacts, sources: output.sources };
 }

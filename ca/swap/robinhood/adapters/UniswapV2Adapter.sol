@@ -112,11 +112,11 @@ contract UniswapV2Adapter is AdapterBase {
         (a,b) = tokenIn == IV2PairSwap(pool).token0() ? (uint256(r0), uint256(r1)) : (uint256(r1), uint256(r0));
         if (a == 0 || b == 0) revert QuoteUnavailable(tokenIn, address(0), 0);
     }
-    function _out(uint256 x, uint256 a, uint256 b) private pure returns (uint256) {
+    function _out(uint256 x, uint256 a, uint256 b) internal pure virtual returns (uint256) {
         if (x > type(uint112).max) revert InvalidAmount("amountIn", x);
         return x*997*b/(a*1000+x*997);
     }
-    function _in(uint256 y, uint256 a, uint256 b) private pure returns (uint256) {
+    function _in(uint256 y, uint256 a, uint256 b) internal pure virtual returns (uint256) {
         if (y == 0 || y >= b) revert InsufficientOutput(b, y);
         return a*y*1000/((b-y)*997)+1;
     }

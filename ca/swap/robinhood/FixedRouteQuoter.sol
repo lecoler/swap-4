@@ -30,7 +30,8 @@ contract FixedRouteQuoter {
         T.TransferLoss memory a=_loss(previous,hops);T.TransferLoss memory b=_loss(next,1);
         if(b.fundingBps!=0)return(false,"");
         if(protocol==T.Protocol.V3&&eo&&b.paymentBps[0]!=0)return(false,"");
-        if(protocol==T.Protocol.V4&&(a.outputBps[a.outputBps.length-1]!=0||b.paymentBps[0]!=0))return(false,"");
+        if((protocol==T.Protocol.V4||protocol==T.Protocol.InfinityCL||protocol==T.Protocol.InfinityBin)&&
+            (a.outputBps[a.outputBps.length-1]!=0||b.paymentBps[0]!=0))return(false,"");
         T.TransferLoss memory c;c.fundingBps=a.fundingBps;
         c.outputBps=new uint16[](a.outputBps.length+1);c.paymentBps=new uint16[](a.paymentBps.length+1);
         for(uint256 i;i<a.outputBps.length;++i){c.outputBps[i]=a.outputBps[i];c.paymentBps[i]=a.paymentBps[i];}

@@ -4,6 +4,76 @@
   "nonce": 0,
   "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
   "completed": {
+    "1": {
+      "name": "SwapExecutor",
+      "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "deployer": "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+      "nonce": 0,
+      "constructorArgs": [
+        "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+        "0xc02aaa39b223fe8d0a0e5c4f27ead9083c756cc2",
+        "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48"
+      ],
+      "valueWei": "0",
+      "creationHash": "0x7c04e2d8d6c96b4d33e58fb0702ec7ccb70ee75af15084d534205fd732314e37",
+      "runtimeHash": "0xfa124b8652fe5bae55ac2e78da7b3125851d17dbac3036593ceb2eeb365b6fba",
+      "estimatedGas": "4341965",
+      "gasLimit": "5210358",
+      "status": "confirmed",
+      "transactionHash": "0x0890c88ae6e7be3cbf5a51a7acc18024d325c372203a5ce022f930a0938b1ebf",
+      "gasPriceWei": "77303124",
+      "blockNumber": "26173496",
+      "gasUsed": "4306618",
+      "effectiveGasPrice": "77303124"
+    },
+    "56": {
+      "name": "SwapExecutor",
+      "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "deployer": "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+      "nonce": 0,
+      "constructorArgs": [
+        "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+        "0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c",
+        "0x55d398326f99059ff775485246999027b3197955",
+        "0xec4549cadce5da21df6e6422d448034b5233bfbc",
+        "0x5c952063c7fc8610ffdb798152d69f0b9550762b"
+      ],
+      "valueWei": "0",
+      "creationHash": "0x97872092010469e6c287bd786b36f8125de99d99cbfb59298c7a8b4626b5707c",
+      "runtimeHash": "0x03fce8a77bd580cee0f5b6e752632df4a639451e29cebae8eebb2c1fcc69a4c5",
+      "estimatedGas": "4523918",
+      "gasLimit": "5428702",
+      "status": "confirmed",
+      "transactionHash": "0x155694bd62042a1ccade659c3f5c79bdeb16b04dc77c4840003ab3ecd71c1bac",
+      "gasPriceWei": "60000000",
+      "blockNumber": "127228719",
+      "gasUsed": "4487139",
+      "effectiveGasPrice": "60000000"
+    },
+    "196": {
+      "name": "SwapExecutor",
+      "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "deployer": "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+      "nonce": 0,
+      "constructorArgs": [
+        "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+        "0xe538905cf8410324e03a5a23c1c177a474d59b2b",
+        "0x1e4a5963abfd975d8c9021ce480b42188849d41d"
+      ],
+      "valueWei": "0",
+      "creationHash": "0x9ba162fbb54e2ba732f8f2770f07f7cd68b891ac8d3e2974abc2b8b32af055fe",
+      "runtimeHash": "0xf7e80b570c2c6b3893a7d1961e724f9e819fe5a78dc93780a242cf71a3b30c00",
+      "estimatedGas": "4341965",
+      "gasLimit": "5210358",
+      "status": "confirmed",
+      "transactionHash": "0x012faa54be3ecaba1a71a4cce69afc2468c87b0f744152ccc08385c3eb1f02d8",
+      "gasPriceWei": "24000002",
+      "blockNumber": "73117177",
+      "gasUsed": "4306618",
+      "effectiveGasPrice": "24000002",
+      "l1FeeWei": "0x0",
+      "operatorFeeWei": "0"
+    },
     "4663": {
       "name": "SwapExecutor",
       "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
@@ -24,6 +94,76 @@
       "blockNumber": "85060683",
       "gasUsed": "4324038",
       "effectiveGasPrice": "20056000"
+    },
+    "8453": {
+      "name": "SwapExecutor",
+      "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "deployer": "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+      "nonce": 0,
+      "constructorArgs": [
+        "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+        "0x4200000000000000000000000000000000000006",
+        "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913"
+      ],
+      "valueWei": "0",
+      "creationHash": "0x93be9afb6d26355d56c35ed1f57ab8c461ebdf8b90c7d43d4d1778109bffe593",
+      "runtimeHash": "0x2276e7f1e6bcb1998cad0f8018bd66e8b60c68822d6902fcf17508f713ed3a44",
+      "estimatedGas": "4341747",
+      "gasLimit": "5210097",
+      "extraFeeEstimateWei": "240703634764",
+      "extraFeeCapWei": "481407269528",
+      "status": "confirmed",
+      "transactionHash": "0x8d0a4c42d0845ccd371f5bc63c57c6667510f0d9bd726a170ee0f9e5293c55a8",
+      "gasPriceWei": "7200000",
+      "blockNumber": "52505492",
+      "gasUsed": "4306402",
+      "effectiveGasPrice": "7200000",
+      "l1FeeWei": "124215576308",
+      "operatorFeeWei": "0"
+    },
+    "42161": {
+      "name": "SwapExecutor",
+      "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "deployer": "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+      "nonce": 0,
+      "constructorArgs": [
+        "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+        "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "0xaf88d065e77c8cc2239327c5edb3a432268e5831"
+      ],
+      "valueWei": "0",
+      "creationHash": "0x4c216121a06922a6fd9dffcd6d813bc33916c7b0df6a20966dd3bed482d5b201",
+      "runtimeHash": "0x7f66b5c98b30babff1507965feab758a8102660ce21d8d99de299111675f8f8c",
+      "estimatedGas": "4348847",
+      "gasLimit": "5218617",
+      "status": "confirmed",
+      "transactionHash": "0x7e04408b4c87370e3e3571e7616e3f432c6f3e11f4390def9ce6d5e8a9e035b8",
+      "gasPriceWei": "24036000",
+      "blockNumber": "514385087",
+      "gasUsed": "4322622",
+      "effectiveGasPrice": "24036000"
+    },
+    "860621": {
+      "name": "SwapExecutor",
+      "address": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "deployer": "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+      "nonce": 0,
+      "constructorArgs": [
+        "0xdec8f2B562F9c3830cbe1E43c1cbf66029298E1e",
+        "0x1369a5f999618607bb0bb92892ef69e2233f88f8",
+        "0xf9bf836fed97a9c9bfe4d4c28316b9400c59cc6b"
+      ],
+      "valueWei": "0",
+      "creationHash": "0xa9de9c948b2c777eb873e4c17efd720fb6b24910f03dd78d8ca3e236206bc7d8",
+      "runtimeHash": "0xf769424607f1baec13d1fbeeea711ff07538a40470499d2916cc6b92f36a33a4",
+      "estimatedGas": "4285009",
+      "gasLimit": "5142011",
+      "status": "confirmed",
+      "transactionHash": "0xae6129a23e0543900827869cb6358561c768bad66d0301dd7b49b3ff9c2b4acd",
+      "gasPriceWei": "30000000000",
+      "blockNumber": "9724580",
+      "gasUsed": "4281134",
+      "effectiveGasPrice": "30000000000"
     }
   }
 }

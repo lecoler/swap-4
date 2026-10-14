@@ -5,7 +5,7 @@ library MarketTypes {
     uint16 internal constant SCHEMA = 1;
     enum ReadStatus { NotMatched, Matched, ReadFailed, Conflict, Unsupported }
     enum Stage { NotLaunchpad, Raising, Transition, Graduated, Live, Unknown }
-    enum Protocol { None, V2, V3, V4, Curve }
+    enum Protocol { None, V2, V3, V4, Curve, InfinityCL, InfinityBin }
     enum PriceStatus { Unavailable, Ready, NoPriceSource, ReadFailed, StageChanged, NoUsdAnchor }
     uint256 internal constant IDENTITY = 1;
     uint256 internal constant MARKET = 2;
@@ -25,7 +25,7 @@ library MarketTypes {
     struct Source { address reader; uint16 version; address registry; bytes config; }
     struct Hint { uint32 sourceIndex; bool hasPositionId; uint256 positionId; }
     struct Request { address token; Hint[] hints; }
-    struct Pool { Protocol protocol; address factory; address pool; address manager; address stateView; PoolKey key; }
+    struct Pool { Protocol protocol; address factory; address pool; address manager; address stateView; PoolKey key; bytes32 parameters; }
     struct Ref {
         uint256 chainId; address token; Source source; bytes32 sourceRevision;
         bytes32 marketId; Stage stage; Protocol protocol; address market;

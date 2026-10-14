@@ -1,0 +1,98 @@
+{
+  "chainId": 56,
+  "status": "complete",
+  "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+  "revision": "bsc-genius-cf7f8f86e70a",
+  "preview": {
+    "chainId": 56,
+    "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+    "executorRuntimeHash": "0x03fce8a77bd580cee0f5b6e752632df4a639451e29cebae8eebb2c1fcc69a4c5",
+    "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "sourceHash": "cf7f8f86e70a137f6bf2178f2724be5a668fb35adfc6abcdd325eef080ad4732",
+    "measuredAt": "2026-10-13T08:21:27.072Z",
+    "gasPriceWei": "50000000",
+    "gasPriceCapWei": "100000000",
+    "rows": [
+      {
+        "name": "GeniusCurveAdapter",
+        "address": "0x631C2c6928a7815A23f38644461c058E84436E4b",
+        "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+        "nonce": 78,
+        "constructorArgs": [
+          "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+          "0x37ee8aee29c5efd3c1a7eda6df3f510779928a37",
+          "0x78eae9537c0ef90dfe9b7ae964682fe8138afe31"
+        ],
+        "creationHash": "0x094f974a4fccd4170ac8a62b474915a449a49a5f632c0b397503021870f863d4",
+        "runtimeHash": "0x3a3ef459d493775a719be2372db519fa329d84684d2122a1b7e7b1c04cc4cf5c",
+        "valueWei": "0",
+        "estimatedGas": "3154213",
+        "gasLimit": "3785056"
+      },
+      {
+        "name": "GeniusReader",
+        "address": "0x92609fEa43b4d984867062Df1Cd8AB8394aE5613",
+        "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+        "nonce": 79,
+        "constructorArgs": [],
+        "creationHash": "0xc6ef58cb6b0617a3d9099afdb628dd3f5f5a64e597b5497333fc8af8aeebe11f",
+        "runtimeHash": "0x44fc8a2d211ade870514f36065242e0523c3d12742be231101881f8677ed1cb4",
+        "valueWei": "0",
+        "estimatedGas": "1605277",
+        "gasLimit": "1926333"
+      }
+    ],
+    "estimatedWei": "237974500000000",
+    "maximumWei": "571138900000000",
+    "balanceWei": "14011414742117075",
+    "status": "ready-for-review",
+    "previewHash": "0x6e6a778e5a4efbaa964dbbd6f0dbad4dd687e6eced15c79ff6346519eaac1389"
+  },
+  "contracts": {
+    "GeniusCurveAdapter": "0x631C2c6928a7815A23f38644461c058E84436E4b",
+    "GeniusReader": "0x92609fEa43b4d984867062Df1Cd8AB8394aE5613"
+  },
+  "deployments": {
+    "GeniusCurveAdapter": {
+      "name": "GeniusCurveAdapter",
+      "address": "0x631C2c6928a7815A23f38644461c058E84436E4b",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "nonce": 78,
+      "constructorArgs": [
+        "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+        "0x37ee8aee29c5efd3c1a7eda6df3f510779928a37",
+        "0x78eae9537c0ef90dfe9b7ae964682fe8138afe31"
+      ],
+      "creationHash": "0x094f974a4fccd4170ac8a62b474915a449a49a5f632c0b397503021870f863d4",
+      "runtimeHash": "0x3a3ef459d493775a719be2372db519fa329d84684d2122a1b7e7b1c04cc4cf5c",
+      "valueWei": "0",
+      "estimatedGas": "3154213",
+      "gasLimit": "3785056",
+      "status": "confirmed",
+      "transactionHash": "0x96fd72fb80b0d5addbd6a3528861d713621a8af1fa1d9bf15c89b30db8a91c61",
+      "gasPriceWei": "60000000",
+      "blockNumber": "127370979",
+      "gasUsed": "3128219",
+      "effectiveGasPrice": "60000000"
+    },
+    "GeniusReader": {
+      "name": "GeniusReader",
+      "address": "0x92609fEa43b4d984867062Df1Cd8AB8394aE5613",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "nonce": 79,
+      "constructorArgs": [],
+      "creationHash": "0xc6ef58cb6b0617a3d9099afdb628dd3f5f5a64e597b5497333fc8af8aeebe11f",
+      "runtimeHash": "0x44fc8a2d211ade870514f36065242e0523c3d12742be231101881f8677ed1cb4",
+      "valueWei": "0",
+      "estimatedGas": "1605277",
+      "gasLimit": "1926333",
+      "status": "confirmed",
+      "transactionHash": "0xa5fa209dff0474250c8fd2eb9b1a6859dc6b2a7ff599ee7cbc00d4aa4d16a2fc",
+      "gasPriceWei": "60000000",
+      "blockNumber": "127370991",
+      "gasUsed": "1591479",
+      "effectiveGasPrice": "60000000"
+    }
+  },
+  "verifiedAt": "2026-10-13T08:29:55.662Z"
+}

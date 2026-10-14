@@ -18,9 +18,9 @@ export function deploymentAccount(name) {
 
 // A completed chain is excluded only after its recorded creation transaction is verified.
 export function nonceReport(states, frozenNonce) {
-  const pending = states.filter(s => !s.completed);
-  const target = Math.max(frozenNonce, ...pending.map(s => s.latest ?? frozenNonce));
-  return states.map(s => ({ ...s, targetNonce: frozenNonce,
+  const pending = states.filter((s) => !s.completed);
+  const target = Math.max(frozenNonce, ...pending.map((s) => s.latest ?? frozenNonce));
+  return states.map((s) => ({ ...s, targetNonce: frozenNonce,
     fillTarget: target,
     fillTransactions: s.completed ? 0 : s.latest === s.pending && s.latest <= frozenNonce ? target - s.latest : null,
     blocked: !!s.error || (!s.completed && (s.latest !== frozenNonce || s.pending !== frozenNonce || !s.vacant)),
@@ -33,7 +33,7 @@ export function nonceReport(states, frozenNonce) {
 export async function auditRouterNonces(plan, completed = {}) {
   const expected = getContractAddress({ from: plan.deployer, nonce: BigInt(plan.nonce) });
   if (expected !== plan.address) throw Error('Frozen router address does not match CREATE');
-  const states = await Promise.all(ROUTER_CHAINS.map(async chain => {
+  const states = await Promise.all(ROUTER_CHAINS.map(async (chain) => {
     let failure;
     for (const url of chain.urls) {
       const client = createPublicClient({ transport: http(url, { timeout: 15000, retryCount: 0 }) });

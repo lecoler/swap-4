@@ -8,8 +8,8 @@ export const OTHER = '0x2222222222222222222222222222222222222222';
 export const ZERO = '0x0000000000000000000000000000000000000000';
 export const MAX = (1n << 256n) - 1n;
 
-export async function localVM(artifacts, { sender = USER, nonce = 0n } = {}) {
-  const common = createCustomCommon({ chainId: 4663 }, Mainnet, { hardfork: Hardfork.Cancun });
+export async function localVM(artifacts, { sender = USER, nonce = 0n, chainId = 4663, hardfork = Hardfork.Cancun } = {}) {
+  const common = createCustomCommon({ chainId }, Mainnet, { hardfork });
   const vm = await createVM({ common });
   for (const address of [USER, OTHER]) await vm.stateManager.putAccount(createAddressFromString(address), createAccount({ balance: 10n ** 30n }));
   await vm.stateManager.putAccount(createAddressFromString(sender), createAccount({ balance: 10n ** 30n, nonce }));

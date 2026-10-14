@@ -2,7 +2,7 @@
 pragma solidity 0.8.34;
 
 library SwapTypes {
-    enum Protocol { V2, V3, V4, Internal }
+    enum Protocol { V2, V3, V4, Internal, InfinityCL, InfinityBin }
     enum FundingMode { Prepay, Callback, Native, Approval }
     enum QuoteStatus { SUCCESS, NO_ROUTE, ALL_QUOTES_FAILED, INCOMPLETE }
 

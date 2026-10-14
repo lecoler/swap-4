@@ -14,7 +14,7 @@ abstract contract CurveAdapterBase is AdapterBase {
     function _input(Market memory m, uint256 amount) internal virtual returns (uint256 out);
     function _output(Market memory m, uint256 amount) internal virtual returns (uint256 input, uint256 output);
     function _swap(Market memory m, uint256 amount, uint256 minimum, address recipient) internal virtual returns (uint256 reported);
-    function getFundingPlan(T.SegmentParams calldata s, uint256) external view returns (T.FundingPlan memory) {
+    function getFundingPlan(T.SegmentParams calldata s, uint256) public view virtual returns (T.FundingPlan memory) {
         _market(s);
         return T.FundingPlan(s.tokens[0] == address(0) ? T.FundingMode.Native : T.FundingMode.Callback, address(this));
     }
@@ -34,13 +34,13 @@ abstract contract CurveAdapterBase is AdapterBase {
         return _result(SwapMath.gross(SwapMath.gross(input, loss.paymentBps[0]), loss.fundingBps), SwapMath.net(output, loss.outputBps[0]));
     }
     function executeExactInput(T.SegmentParams calldata s, uint256 amount, uint256 minimum, T.FundingReceipt calldata f)
-        external payable onlyExecutor locked returns (T.SegmentAmounts memory)
+        public payable virtual onlyExecutor locked returns (T.SegmentAmounts memory)
     { return _execute(s, amount, minimum, f, false); }
     function executeExactOutput(T.SegmentParams calldata s, uint256 amount, uint256 maximum, T.FundingReceipt calldata f)
-        external payable onlyExecutor locked returns (T.SegmentAmounts memory)
+        public payable virtual onlyExecutor locked returns (T.SegmentAmounts memory)
     { return _execute(s, maximum, amount, f, true); }
     function _execute(T.SegmentParams calldata s, uint256 maximum, uint256 minimum, T.FundingReceipt memory f, bool eo)
-        private returns (T.SegmentAmounts memory result)
+        internal returns (T.SegmentAmounts memory result)
     {
         Market memory m = _market(s); T.TransferLoss memory loss = _loss(s);
         uint256 required = maximum;
