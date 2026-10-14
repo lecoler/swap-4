@@ -200,12 +200,15 @@ function cors(response, origin = 'https://app.muskswap.club') {
 try {
   await start();
   const marketToken = (marker) => `0x${String(marker).padStart(40, '0')}`;
-  const dex = (marker) => `/market/dexscreener/token-pairs/v1/robinhood/${marketToken(marker)}`;
+  const dex = (marker, network = 'robinhood') => `/market/dexscreener/token-pairs/v1/${network}/${marketToken(marker)}`;
   const gecko = (marker, page = 1) => `/market/geckoterminal/api/v2/networks/robinhood/tokens/${marketToken(marker)}/pools?page=${page}`;
   await test('市场反代只开放固定路径与参数，沿用来源过滤和预检', async () => {
     const before = received.length;
     for (const [route, status] of [[`${dex(1)}?url=http://127.0.0.1`, 400], [gecko(1, 999), 400],
-      ['/market/geckoterminal/api/v2/networks/unknown/tokens/a/pools', 404],
+      ['/market/geckoterminal/api/v2/networks/bad%40network/tokens/a/pools', 404],
+      [dex(1, 'bad%40network'), 404], [dex(1, 'bsc') + '/extra', 404],
+      ['/market/dexscreener/token-pairs/v1/bsc/token%2Fextra', 404],
+      ['/market/geckoterminal/api/v2/networks/new-chain/tokens/a/pools/extra', 404],
       ['/market/geckoterminal/api/v2/networks/robinhood/new_pools', 404]]) {
       const response = await request(route);assert.equal(response.status, status);assert.equal(response.body, '');cors(response);
     }
@@ -215,6 +218,34 @@ try {
     assert.equal(method.status, 405);assert.equal(method.body, '');
     const preflight = await request(dex(1), { method: 'OPTIONS' });assert.equal(preflight.status, 204);cors(preflight);
     assert.equal(received.length, before);
+  });
+  await test('DEX 与 Gecko 不枚举网络，非 EVM 标识可回源且缓存按网络和接口隔离', async () => {
+    const before = received.length;
+    const samples = [['robinhood', marketToken('0789')], ['bsc', marketToken('0789')],
+      ['xlayer', marketToken('0789')], ['solana', 'So11111111111111111111111111111111111111112'],
+      ['sui', `0x${'1'.repeat(64)}`], ['new-chain_2', 'opaque.asset:pool_~123-ABC']];
+    for (const [network, address] of samples) {
+      for (const [provider, route] of [
+        ['dexscreener', `/token-pairs/v1/${network}/${address}`],
+        ['geckoterminal', `/api/v2/networks/${network}/tokens/${address}/pools?page=1`],
+        ['geckoterminal', `/api/v2/networks/${network}/pools/${address}/ohlcv/hour?token=base&aggregate=4&limit=100&currency=usd`],
+      ]) {
+        const proxy = `/market/${provider}${route}`;
+        const response = await request(proxy);assert.equal(response.status, 200);cors(response);
+        assert.equal(received.at(-1).url, route);
+        assert.equal(received.at(-1).headers.host, `api.${provider}.com`);
+        assert.equal((await request(proxy)).body, response.body);
+        assert.equal((await request(proxy, { method: 'OPTIONS' })).status, 204);
+      }
+    }
+    assert.equal(received.length - before, samples.length * 3);
+    for (const provider of ['dexscreener', 'geckoterminal']) {
+      const route = provider === 'dexscreener' ? dex('0429', 'new-chain_2')
+        : `/market/geckoterminal/api/v2/networks/new-chain_2/tokens/${marketToken('0429')}/pools`;
+      const response = await request(route);
+      assert.equal(response.status, 429);assert.equal(response.body, '');
+      assert.equal(response.headers.get('retry-after'), '3');
+    }
   });
   await test('市场错误保留 429/500/404/599 和 Retry-After，正文为空且不缓存', async () => {
     for (const marker of ['0429', '0500', '0404', '0599']) {
@@ -616,6 +647,15 @@ async function verifyLive() {
   };
   try {
     for (const route of ['/health', '/v1/health']) await check(route, route, 'GET', { 'User-Agent': 'curl/8.0' }, 200);
+    // OPTIONS proves a network is routed without consuming upstream API requests.
+    for (const network of ['bsc', 'xlayer', 'solana', 'new-chain_2']) {
+      for (const route of [
+        `/market/dexscreener/token-pairs/v1/${network}/opaque.asset:123_ABC`,
+        `/market/geckoterminal/api/v2/networks/${network}/tokens/opaque.asset:123_ABC/pools`,
+        `/market/geckoterminal/api/v2/networks/${network}/pools/opaque.asset:123_ABC/ohlcv/hour?token=base&aggregate=4&limit=100&currency=usd`,
+      ]) await check(`market-network-preflight:${route}`, route, 'OPTIONS', { Origin: lanOrigin,
+        'Access-Control-Request-Method': 'GET' }, 204, lanOrigin);
+    }
     for (const origin of origins) {
       await check(`allowed:${origin}`, '/pools/quote', 'GET', { Origin: origin, Referer: `${origin}/swap`,
         'Sec-Fetch-Site': origin.includes('muskswap.club') ? 'same-site' : 'cross-site',

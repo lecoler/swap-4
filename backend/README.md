@@ -15,7 +15,7 @@
 | `GET /pools/quote` | 官方 Transit 报价中提取 V2/V3/V4 池身份，去重后返回；参数与返回格式见 [接口契约](transit.md) |
 | `GET /pools/quote2` | Pancake 候选池；只需链与币对，返回四协议的池身份和状态，见 [接口契约](pancake.md) |
 | `GET /pools/quote3` | TokenPocket `dexs` 路线摘要；沿用 quote 的六参数，直接提取 dexs、不依赖 simulate，见 [接口契约](quote3.md) |
-| `GET /market/dexscreener/token-pairs/v1/robinhood/{token}` | DEX Screener 公开代币池列表；当前 Worker 配置只启用 Robinhood |
+| `GET /market/dexscreener/token-pairs/v1/{chainId}/{token}` | DEX Screener 公开代币池列表；不设链白名单，由上游判断支持范围 |
 | `GET /market/geckoterminal/api/v2/networks/{network}/tokens/{token}/pools` | GeckoTerminal 公开池列表，支持当前 Worker/K 线的分页及排序参数 |
 | `GET /market/geckoterminal/api/v2/networks/{network}/pools/{pool}/ohlcv/{timeframe}` | GeckoTerminal K 线，覆盖当前 EVM 和 Solana 使用的公开网络 |
 | 上述业务入口的 `OPTIONS` | 本地返回 204，用于浏览器预检 |
@@ -82,7 +82,7 @@ powershell -NoProfile -File backend/scripts/deploy.ps1 -Apply
 - 成功 HTTP 200 原样返回，按**上游域名＋完整接口路径＋完整查询字符串**缓存 5 秒，命中不续期，不同代币、页码、K 线粒度分别缓存。查询字符串顺序不同视为不同键。相同请求通过缓存锁合并回源；等待锁超过 10 秒可另行回源，不无限等待。
 - 上游缓存头不会将后端缓存延长；不使用过期缓存，不缓存错误。缓存位于 `temp/market`，索引 2 MiB、文件总量由 Nginx 缓存管理器按 64 MiB 上限清理，空闲一分钟淘汰；无需数据库。对浏览器/CDN 仍发送 `Cache-Control: no-store`。
 - HTTP 4xx/5xx 保留响应码并清空正文；429 的 `Retry-After` 原样保留，无该头时不补造上游等待时间。Nginx 自身容量拒绝返回 429/1 秒，连接或读取错误按 Nginx 的 502/504 返回。成功响应不包裹额外 JSON 字段。
-- [market-maps.conf](proxy/market-maps.conf) 固定网络、路径和参数范围；[market-locations.conf](proxy/market-locations.conf) 管理转发、缓存及空错误正文。Gecko 网络为 `eth/bsc/base/arbitrum/x-layer/robinhood/solana`；仅开放代币池与 OHLCV。池列表支持 page 1～10，以及现有 K 线的 include、order/sort；OHLCV 仅开放当前使用的 token、aggregate、limit=100、currency=usd 参数。扩展业务时同步明确添加允许值，不提供任意 URL 代理。
+- [market-maps.conf](proxy/market-maps.conf) 固定接口路径和查询参数范围；[market-locations.conf](proxy/market-locations.conf) 管理转发、缓存及空错误正文。DEX 与 Gecko 均不设链白名单，网络名允许字母、数字、下划线和连字符，币/池标识作为安全单一路径段透传（字母、数字及 `._~:-`），不限定 EVM 地址或长度；实际链与标识是否有效由上游判断。前端 `market-source-options.ts` 使用相同路径规则，未来增加网络无需修改反代白名单。仍仅开放 DEX 代币池、Gecko 代币池与 OHLCV；池列表支持 page 1～10，以及现有 K 线的 include、order/sort；OHLCV 仅开放当前使用的 token、aggregate、limit=100、currency=usd 参数。不接收任意上游 URL。
 - 客户端 Cookie、Authorization、查询外的额外请求头不转发；上游 Cookie 不返回，TLS 证书和 SNI 验证保留。来源过滤在缓存命中前执行。
 
 ## Pancake 候选池

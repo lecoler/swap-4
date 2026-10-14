@@ -7,12 +7,25 @@ import { KLINE_WINDOWS } from '../../src/shared/market/kline';
 
 const token = '0x1111111111111111111111111111111111111111';
 const dex = `https://api.dexscreener.com/token-pairs/v1/robinhood/${token}`;
+const otherDex = (last: string) => `${dex.slice(0, -1)}${last}`;
 const gecko = `https://api.geckoterminal.com/api/v2/networks/robinhood/tokens/${token}/pools?page=1`;
 const signal = () => new AbortController().signal;
 const read = (http: SourceHttp, url = dex, abort = signal(), ttl = 0) => http.response(url, {}, abort, ttl, undefined, marketSourceOptions(url));
 afterEach(() => { vi.useRealTimers();vi.unstubAllGlobals();vi.restoreAllMocks(); });
 
 describe('public market transport', () => {
+  it.each([
+    ...['robinhood', 'bsc', 'xlayer', 'new-chain_2'].map((network) => `https://api.dexscreener.com/token-pairs/v1/${network}/${token}`),
+    'https://api.dexscreener.com/token-pairs/v1/solana/So11111111111111111111111111111111111111112',
+    `https://api.dexscreener.com/token-pairs/v1/sui/0x${'1'.repeat(64)}`,
+    'https://api.geckoterminal.com/api/v2/networks/new-chain_2/tokens/opaque.asset:token_~123-ABC/pools?page=1',
+    'https://api.geckoterminal.com/api/v2/networks/new-chain_2/pools/opaque.asset:pool_~123-ABC/ohlcv/hour?token=base&aggregate=4&limit=100&currency=usd',
+  ])('falls back without a chain allowlist or EVM-only address restriction (%s)', async (url) => {
+    const fetcher = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce(new Response('[]'));
+    expect((await read(new SourceHttp(fetcher), url)).text).toBe('[]');
+    const upstream = new URL(url), provider = upstream.hostname === 'api.dexscreener.com' ? 'dexscreener' : 'geckoterminal';
+    expect(fetcher.mock.calls.map(([input]) => input)).toEqual([url, `https://api.muskswap.club/market/${provider}${upstream.pathname}${upstream.search}`]);
+  });
   it('uses the successful direct response without extra probes or a proxy request', async () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValue(new Response('[]'));
     expect((await read(new SourceHttp(fetcher))).text).toBe('[]');
@@ -91,7 +104,7 @@ describe('public market transport', () => {
     const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('', { status: 429, headers: { 'Retry-After': '1' } }))
       .mockImplementationOnce(() => new Promise((resolve) => { release = resolve; })).mockResolvedValueOnce(new Response('[]'));
     const http = new SourceHttp(fetcher), first = read(http);
-    const second = expect(read(http, `${dex}2`)).rejects.toHaveProperty('status', 429);
+    const second = expect(read(http, otherDex('2'))).rejects.toHaveProperty('status', 429);
     await vi.advanceTimersByTimeAsync(500);release(new Response('', { status: 429, headers: { 'Retry-After': '2' } }));await second;
     await vi.advanceTimersByTimeAsync(1999);expect(fetcher).toHaveBeenCalledTimes(2);
     await vi.advanceTimersByTimeAsync(2);await first;expect(fetcher).toHaveBeenCalledTimes(3);
@@ -119,11 +132,11 @@ describe('public market transport', () => {
     });
     const http = new SourceHttp(fetcher), first = read(http);
     // A different direct request already in flight establishes connectivity.
-    const other = read(http, `${dex}2`);
+    const other = read(http, otherDex('2'));
     await other;resolveProxy(new Response('[]'));await first;
     await vi.advanceTimersByTimeAsync(15001);
-    await read(http, `${dex}3`);
-    expect(fetcher.mock.calls[fetcher.mock.calls.length - 1]?.[0]).toBe(`${dex}3`);
+    await read(http, otherDex('3'));
+    expect(fetcher.mock.calls[fetcher.mock.calls.length - 1]?.[0]).toBe(otherDex('3'));
   });
   it('uses the same fallback and retry behavior for K-line calls, preserving UI errors', async () => {
     const fetcher = vi.fn<typeof fetch>().mockRejectedValueOnce(new TypeError('network')).mockResolvedValueOnce(new Response(JSON.stringify({
@@ -138,6 +151,11 @@ describe('public market transport', () => {
   });
   it('never attaches our proxy to custom or credential-bearing upstream URLs', () => {
     for (const url of ['https://elsewhere.test/api/v2/networks/a/tokens/b/pools',
+      `https://api.dexscreener.com/token-pairs/v1/bad%40network/${token}`,
+      `https://api.dexscreener.com/token-pairs/v1/bsc/${token}/extra`,
+      `https://api.dexscreener.com/token-pairs/v1/bsc/${token}?url=http://localhost`,
+      'https://api.dexscreener.com/token-pairs/v1/bsc/token%2Fextra',
+      'https://api.geckoterminal.com/api/v2/networks/new-chain/tokens/a/pools/extra',
       'https://user:password@api.dexscreener.com/token-pairs/v1/robinhood/a', 'https://api.geckoterminal.com/api/v2/networks']) {
       expect(marketSourceOptions(url).proxyUrl).toBeUndefined();
     }
