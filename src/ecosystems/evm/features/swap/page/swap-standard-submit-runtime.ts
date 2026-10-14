@@ -142,8 +142,18 @@ export async function runExistingStandardSubmit(
       : undefined;
     const { submitApproveTx, waitForSubmittedTxReceipt } = await import('../../../domains/wallet/transactions');
     const settlePostApprovalState = async (approveTx: FinalQuote['approveTx']) => {
-      await refreshPostApprovalAllowance({ wallet: activeWallet, approveTx });
-      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return;
+      const allowance = await refreshPostApprovalAllowance({ wallet: activeWallet, approveTx });
+      const quoteStillCurrent = () => sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current);
+      const intentStillCurrent = () => input.isSubmitContextCurrent?.() ?? quoteStillCurrent();
+      const refreshPreparation = () => {
+        input.quoteActions.invalidateExecution();
+        input.setStatus('previewLoading');
+        input.requestExecutableQuoteRefresh();
+      };
+      if (!intentStillCurrent()) return;
+      if (!quoteStillCurrent() || currentFinalQuote.approval && allowance?.status !== 'ready') {
+        refreshPreparation();return;
+      }
 
       const { approveTx: _approvedTx, approveTxs: _approvedTxs, ...approvedFinalQuote } = currentFinalQuote;
       let nextFinalQuote: FinalQuote = { ...approvedFinalQuote, needApprove: false };
@@ -160,7 +170,8 @@ export async function runExistingStandardSubmit(
           allowanceMode: 'cache-only',
         });
       }
-      if (!sameSwapAsyncContext(approveContext, input.latestSwapAsyncContextRef.current)) return;
+      if (!intentStillCurrent()) return;
+      if (!quoteStillCurrent()) { refreshPreparation();return; }
       // Standard/内盘已经拿到 receipt 并强制复查 allowance，无需清空同一份可执行报价
       // 再等待一次异步 quote scheduler；直接用最新 allowance revision 重建按钮决策。
       input.quoteActions.prepareExecution(nextFinalQuote);

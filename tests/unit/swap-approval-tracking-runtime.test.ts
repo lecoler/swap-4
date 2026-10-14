@@ -39,7 +39,7 @@ describe('trackPendingSwapApprovals', () => {
     refreshSwapAllowanceFromApproveTxMock.mockResolvedValue({ status: 'ready', allowance: 1n });
   });
 
-  it('reconciles a restored successful approval through the selected wallet provider', async () => {
+  it.each(['allowance-ready', 'allowance-unavailable', 'receipt-unavailable'] as const)('restores an approval with %s without changing its receipt fact', async (state) => {
     const txHash = `0x${'a'.repeat(64)}` as const;
     const tx = buildErc20ApprovalTransaction(token, spender, 1n);
     savePendingSwapApprovalSubmission({
@@ -61,7 +61,18 @@ describe('trackPendingSwapApprovals', () => {
       createdAt: Date.now(),
     });
 
-    await trackPendingSwapApprovals({ wallet });
+    if (state === 'allowance-unavailable') refreshSwapAllowanceFromApproveTxMock.mockRejectedValueOnce(Error('wallet unavailable'))
+      .mockRejectedValueOnce(Error('public unavailable'));
+    if (state === 'receipt-unavailable') waitForSubmittedTxReceiptMock.mockRejectedValueOnce(Error('receipt unavailable'));
+    const onTradeRecorded = vi.fn();
+    await trackPendingSwapApprovals({ wallet, onTradeRecorded });
+
+    if (state === 'receipt-unavailable') {
+      expect(refreshSwapAllowanceFromApproveTxMock).not.toHaveBeenCalled();
+      expect(readPendingSwapApprovalSubmissions(wallet.chainId, wallet.account)).toHaveLength(1);
+      expect(onTradeRecorded).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'submitted' }));
+      return;
+    }
 
     expect(refreshSwapAllowanceFromApproveTxMock).toHaveBeenCalledWith({
       chainId: wallet.chainId,
@@ -70,5 +81,6 @@ describe('trackPendingSwapApprovals', () => {
       client: { id: 'wallet-public-client' },
     });
     expect(readPendingSwapApprovalSubmissions(wallet.chainId, wallet.account)).toEqual([]);
+    expect(onTradeRecorded).toHaveBeenLastCalledWith(expect.objectContaining({ status: 'success', txHash }));
   });
 });

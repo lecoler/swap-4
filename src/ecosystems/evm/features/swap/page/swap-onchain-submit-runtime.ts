@@ -127,7 +127,11 @@ export async function runOnchainSubmitRuntime({
     };
     input.quoteActions.prepareExecution(resolvedFinalQuote);
     const rebuildAfterApproval = async () => {
-      assertCurrentOnchainContext();
+      // A confirmed approval belongs to the user's token/spender intent. The
+      // quote may refresh while its receipt is pending; its old key is no longer
+      // a submission precondition once this transaction has succeeded.
+      if (input.isSubmitContextCurrent ? !input.isSubmitContextCurrent()
+        : !sameSwapAsyncContext(submitContext, input.latestSwapAsyncContextRef.current)) return;
       input.quoteActions.invalidateExecution();
       input.setStatus('previewLoading');
       // 当前仍处于 buildingTransaction，立即 runNow 会被 quote pause 门禁丢弃。

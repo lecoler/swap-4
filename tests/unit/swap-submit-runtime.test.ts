@@ -1121,6 +1121,109 @@ describe('swap submit runtime RouteFi fast path', () => {
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
   });
 
+  it('keeps a confirmed approval successful when the same user intent receives a new quote key', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    const approvalQuote: FinalQuote = { finalQuoteId: 'onchain-approval', needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approveTx: { to: usdt.address, data: '0x1234' }, swapTx };
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(approvalQuote);
+    prepareRouteFiTransactionMock.mockImplementationOnce(async ({ tx }) => tx);
+    const input = buildInput({ quoteResult: quote, preview, tokenIn: usdt, tokenOut: bnb, submitIntent: 'approve',
+      isSubmitContextCurrent: () => true });
+    refreshApprovedAllowanceFromTxMock.mockImplementationOnce(async () => {
+      input.latestSwapAsyncContextRef.current.quoteKey = 'refreshed-auto-slippage-quote';
+      return { status: 'ready' };
+    });
+
+    await runSwapSubmit(input);
+
+    expect(input.setError).not.toHaveBeenCalledWith(expect.stringMatching(/\S/));
+    expect(input.setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(input.quoteActions.invalidateExecution).toHaveBeenCalledOnce();
+    expect(submitApproveTxMock).toHaveBeenCalledOnce();expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
+  it('does not relabel a successful approval as pending when both post-receipt allowance readers fail', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce({ finalQuoteId: 'onchain-approval', needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approveTx: { to: usdt.address, data: '0x1234' }, swapTx });
+    prepareRouteFiTransactionMock.mockImplementationOnce(async ({ tx }) => tx);
+    refreshApprovedAllowanceFromTxMock.mockRejectedValueOnce(Error('wallet eth_call unavailable'))
+      .mockRejectedValueOnce(Error('public eth_call unavailable'));
+    const input = buildInput({ quoteResult: quote, preview, tokenIn: usdt, tokenOut: bnb, submitIntent: 'approve' });
+
+    await runSwapSubmit(input);
+
+    expect(input.setError).not.toHaveBeenCalledWith(expect.stringMatching(/\S/));
+    expect(input.setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(submitApproveTxMock).toHaveBeenCalledOnce();expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['quote-updated', 'allowance-unavailable'] as const)('refreshes standard approval preparation safely after %s', async (change) => {
+    const preview: PreviewQuote = { previewQuoteId: 'standard-approval-preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
+    const quote = v2ChildQuote(reverseExecutableQuoteKey, preview);
+    const approvalQuote: FinalQuote = { finalQuoteId: 'standard-approval', needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approveTx: { to: usdt.address, data: '0x1234' }, swapTx };
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce(approvalQuote);
+    const input = buildInput({ quoteResult: quote, preview, finalQuote: approvalQuote, tokenIn: usdt, tokenOut: bnb,
+      status: 'approveReady', submitIntent: 'approve', isSubmitContextCurrent: () => true });
+    if (change === 'quote-updated') refreshApprovedAllowanceFromTxMock.mockImplementationOnce(async () => {
+      input.latestSwapAsyncContextRef.current.quoteKey = 'updated-standard-quote';return { status: 'ready' };
+    });
+    else refreshApprovedAllowanceFromTxMock.mockRejectedValueOnce(Error('wallet eth_call unavailable'))
+      .mockRejectedValueOnce(Error('public eth_call unavailable'));
+
+    await runSwapSubmit(input);
+
+    expect(input.setError).not.toHaveBeenCalledWith(expect.stringMatching(/\S/));
+    expect(input.setStatus).toHaveBeenLastCalledWith('previewLoading');
+    expect(input.requestExecutableQuoteRefresh).toHaveBeenCalledOnce();
+    expect(input.quoteActions.invalidateExecution).toHaveBeenCalledOnce();
+    expect(buildFinalQuoteForSourceMock).toHaveBeenCalledOnce();expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
+  it('does not write the old approval quote into a changed user context after its successful receipt', async () => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce({ finalQuoteId: 'onchain-approval', needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approveTx: { to: usdt.address, data: '0x1234' }, swapTx });
+    prepareRouteFiTransactionMock.mockImplementationOnce(async ({ tx }) => tx);
+    let current = true;
+    const input = buildInput({ quoteResult: quote, preview, tokenIn: usdt, tokenOut: bnb, submitIntent: 'approve',
+      isSubmitContextCurrent: () => current });
+    refreshApprovedAllowanceFromTxMock.mockImplementationOnce(async () => { current = false;return { status: 'ready' }; });
+
+    await runSwapSubmit(input);
+
+    expect(input.setError).not.toHaveBeenCalledWith(expect.stringMatching(/\S/));
+    expect(input.quoteActions.invalidateExecution).not.toHaveBeenCalled();
+    expect(input.setStatus).not.toHaveBeenCalledWith('previewLoading');
+    expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
+  it.each(['reverted', 'unavailable'] as const)('retains the real %s approval receipt failure', async (failure) => {
+    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
+    const quote = routeFiQuote(executableQuoteKey, preview);
+    buildFinalQuoteForSourceMock.mockResolvedValueOnce({ finalQuoteId: 'onchain-approval', needApprove: true,
+      approval: approvalMetadata([{ kind: 'approve', amount: 1n }]),
+      approveTx: { to: usdt.address, data: '0x1234' }, swapTx });
+    prepareRouteFiTransactionMock.mockImplementationOnce(async ({ tx }) => tx);
+    if (failure === 'reverted') waitForSubmittedTxReceiptMock.mockResolvedValueOnce({ status: 'reverted' });
+    else waitForSubmittedTxReceiptMock.mockRejectedValueOnce(Error('receipt unavailable'));
+    const input = buildInput({ quoteResult: quote, preview, tokenIn: usdt, tokenOut: bnb, submitIntent: 'approve' });
+
+    await runSwapSubmit(input);
+
+    expect(input.setError).toHaveBeenCalledWith(expect.stringMatching(/\S/));
+    expect(input.setStatus).toHaveBeenLastCalledWith(failure === 'reverted' ? 'error' : 'approvalPending');
+    expect(input.quoteActions.invalidateExecution).not.toHaveBeenCalled();expect(submitSwapTxMock).not.toHaveBeenCalled();
+  });
+
   it('keeps the reset receipt and refreshes the quote before a second approval attempt', async () => {
     const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '1' };
     const quote = routeFiQuote(executableQuoteKey, preview);

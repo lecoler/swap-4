@@ -76,4 +76,13 @@ describe('refreshPostApprovalAllowance', () => {
       approveTx,
     });
   });
+
+  it('leaves allowance unresolved without changing the successful receipt when both readers are unavailable', async () => {
+    refreshSwapAllowanceFromApproveTxMock.mockRejectedValueOnce(Error('wallet unavailable'))
+      .mockRejectedValueOnce(Error('public reader unavailable'));
+
+    await expect(refreshPostApprovalAllowance({ wallet, approveTx })).resolves.toBeUndefined();
+
+    expect(refreshSwapAllowanceFromApproveTxMock).toHaveBeenCalledTimes(2);
+  });
 });

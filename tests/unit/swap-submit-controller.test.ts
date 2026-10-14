@@ -146,4 +146,29 @@ describe('RouteFi swap submit controller recovery', () => {
       onchainQuoteRecoveryAttempt: 0,
     });
   });
+
+  it('keeps the approval intent across passive quote updates and releases it after the active amount changes', async () => {
+    const input = { activeSwapMode: 'routefi', chainId: 56, editedSide: 'pay', payAmount: '1', receiveAmount: '100',
+      tokenIn: { address: '0x2222222222222222222222222222222222222222' },
+      tokenOut: { address: '0x3333333333333333333333333333333333333333' },
+      quoteResult: { sourceId: 'routefi', presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' } },
+      setStatus: vi.fn(), status: 'approveReady', wallet: { account: '0x1111111111111111111111111111111111111111' },
+    } as unknown as UseSwapSubmitInput;
+    runSwapSubmitMock.mockImplementationOnce(async (runtimeInput: UseSwapSubmitInput) => {
+      expect(runtimeInput.isSubmitContextCurrent?.()).toBe(true);
+      input.currentQuoteKey = 'automatic-slippage-refresh';input.receiveAmount = '110';input.slippageBps = 130;
+      expect(runtimeInput.isSubmitContextCurrent?.()).toBe(true);
+      input.payAmount = '2';
+      expect(runtimeInput.isSubmitContextCurrent?.()).toBe(false);
+      runtimeInput.setStatus('approvalPending');
+    });
+    const complete = vi.fn();
+
+    await runSwapSubmitController(() => input, { sessionId: 10, deadline: Date.now() + 15_000,
+      transition: vi.fn(), complete });
+
+    expect(complete).toHaveBeenCalledWith(10);
+    expect(preparePostApprovalRouteFiSubmitMock).not.toHaveBeenCalled();
+    expect(runSwapSubmitMock).toHaveBeenCalledOnce();
+  });
 });

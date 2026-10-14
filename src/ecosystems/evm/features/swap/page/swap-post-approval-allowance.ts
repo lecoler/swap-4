@@ -22,6 +22,9 @@ export async function refreshPostApprovalAllowance(input: {
     });
   } catch {
     // Some wallets do not proxy read-only eth_call requests.
-    return refreshSwapAllowanceFromApproveTx(refreshInput);
+    // If neither reader is available, the snapshot stays unknown. A successful
+    // receipt must not become a failed/pending approval because this read failed;
+    // normal readiness will reconcile allowance before another submission.
+    return refreshSwapAllowanceFromApproveTx(refreshInput).catch(() => undefined);
   }
 }

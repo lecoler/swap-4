@@ -5,6 +5,7 @@ import { isOnchainTradeQuote } from '../../../domains/quotes/quote-source';
 import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import { getSwapQuoteRegistry } from '../modes/quote-registry';
+import { guardSwapSubmitContext, SwapSubmitContextChanged } from './swap-submit-context';
 
 function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
   switch (status) {
@@ -76,7 +77,14 @@ export async function runSwapSubmitController(
     if (phase && phase !== 'idle') session.transition(session.sessionId, phase);
   };
   session.transition(session.sessionId, 'buildingTransaction');
-  const currentRuntimeInput = { ...getCurrent(), setStatus };
+  const guardedContext = guardSwapSubmitContext(getCurrent);
+  const isSubmitContextCurrent = () => {
+    try { guardedContext();return true; } catch (error) {
+      if (error instanceof SwapSubmitContextChanged) return false;
+      throw error;
+    }
+  };
+  const currentRuntimeInput = { ...getCurrent(), setStatus, isSubmitContextCurrent };
   const runtimeInput: UseSwapSubmitInput = onchainSubmit
     ? {
         ...currentRuntimeInput,
@@ -84,6 +92,10 @@ export async function runSwapSubmitController(
       }
     : currentRuntimeInput;
   const outcome = await runtime.runSwapSubmit(runtimeInput);
+  if (!isSubmitContextCurrent()) {
+    session.complete(session.sessionId);
+    return;
+  }
   if (outcome === 'user-rejected') {
     session.complete(session.sessionId);
     return;
@@ -107,6 +119,7 @@ export async function runSwapSubmitController(
         const retryOutcome = await runtime.runSwapSubmit({
           ...getCurrent(),
           setStatus,
+          isSubmitContextCurrent,
           onchainQuoteRecoveryAttempt: 1,
         });
         if (retryOutcome === 'user-rejected') {

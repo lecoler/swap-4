@@ -101,6 +101,8 @@ export interface UseSwapSubmitInput {
   tokenOutRiskSeverity?: RiskSeverity;
   wallet?: WalletState;
   latestSwapAsyncContextRef: { current: SwapAsyncContext; };
+  /** User intent guard; ordinary quote/automatic protection updates do not change it. */
+  isSubmitContextCurrent?: () => boolean;
   clearQuoteBlockingMessage: () => void;
   onchainQuoteRecoveryAttempt?: 0 | 1;
   requestExecutableQuoteRefresh: (expectedQuoteKey?: string) => void;
@@ -516,6 +518,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       },
     });
   } catch (submitError) {
+    if (input.isSubmitContextCurrent?.() === false) return;
     if (!submittedMode && submittedQuoteResult) {
       try {
         const source = await getSwapQuoteRegistry().get(submittedQuoteResult.sourceId);
