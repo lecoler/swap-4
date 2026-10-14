@@ -131,6 +131,7 @@ window.runAudit = async ({ token, inputToken, inputDecimals, quote, market, flow
     const service=createPoolSourceService(()=>profile),stages=[],start=performance.now();
     const subscribe=type=>new Promise(resolve=>service.subscribe({chainId:proxyChain,tokenIn,tokenOut,type,tokenDecimals:{[tokenIn]:decimalsIn,[tokenOut]:decimalsOut}},event=>{
       stages.push({type,ms:Math.round(performance.now()-start),pools:event.pools.length,pairs:event.pairs??[],unresolved:event.unresolved.length,sources:event.sources,
+        ...(diagnose?{poolDetails:event.pools,unresolvedDetails:event.unresolved}:{}),
         protocols:(profile.subgraphs??[]).map(({protocol})=>({protocol,count:event.pools.filter(p=>p.protocol===protocol).length,
           withDepth:event.pools.filter(p=>p.protocol===protocol&&p.observations.length).length})),coverage:event.coverage});resolve();
     }));

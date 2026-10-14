@@ -54,6 +54,8 @@ export interface AggregatorDeployment {
   abiRevision?: string;
   /** Actual factory/manager -> adapter. Required when a protocol has multiple venues. */
   sourceAdapters?: Readonly<Record<string, Address>>;
+  /** Verified protocol routers whose public asset differs from their V2 settlement currency. */
+  routerMarkets?: readonly { adapter: Address; router: Address; factory: Address; label: string; buy: boolean; sell: boolean }[];
   adapterMetadata?: Readonly<Record<string, { label: string; protocolType: 2 | 3; fee?: number }>>;
   /** Set only from a verified deployment with readV2/V3/V4Snapshots. */
   poolSnapshots?: boolean;

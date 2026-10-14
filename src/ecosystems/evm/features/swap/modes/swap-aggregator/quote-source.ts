@@ -21,6 +21,7 @@ import { isManagerPool, managerPoolId } from '../../../../domains/swap-aggregato
 import { prepareMarketSelection, selectedMarkets } from './selection';
 import { withSelectionQuote } from './selection-quote';
 import { instantLaunchBrand } from './instant-launch';
+import { prepareRouterMarkets } from './router-markets';
 import { getTaxSimulatorDeployment } from '../../../../domains/swap-aggregator/tax-simulator-config';
 import type { Address } from 'viem';
 import type { RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
@@ -46,7 +47,7 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
   const createService = () => chains === ALL_CHAINS ? createPoolSourceService() : createPoolSourceService((chainId) => profiles.get(chainId)?.());
   const service = suppliedService ?? (chains === ALL_CHAINS ? sharedService ??= createService() : createService());
   const discoveries = new Map(chains.filter((c) => !c.localOnly).map(({ chainId, policy, sourceProfile }) => [chainId, createSourceCandidates(service, sourceProfile, policy)]));
-  const discoveryRevision = (selectedChain: number) => `source-fast-routes-v5:${stableHash(chains.filter((c) => c.chainId === selectedChain).map(({ chainId, sourceProfile, policy }) =>
+  const discoveryRevision = (selectedChain: number) => `source-fast-routes-v7:${stableHash(chains.filter((c) => c.chainId === selectedChain).map(({ chainId, sourceProfile, policy }) =>
     [chainId, sourceProfile().revision, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes, policy.v4PositionManagers]))}`;
   return withSelectionQuote(new AggregatorQuoteSource({
     async prepare(context, options) {
@@ -76,11 +77,13 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
       const selection = await prepareMarketSelection(context.chainId, context.inputToken.address, context.outputToken.address, options.signal);
       const values = [selection.input, selection.output];
       const poolSources = { v3Sources: profile.sources.v3Sources, initCodeHashes: profile.initCodeHashes };
-      const first = marketBoundary(selection.input, true, config.deployment, poolSources), last = marketBoundary(selection.output, false, config.deployment, poolSources);
+      const router = await prepareRouterMarkets(deployment, context.inputToken.address, context.outputToken.address, options.signal);
+      const first = marketBoundary(selection.input, true, config.deployment, poolSources) ?? router.first,
+        last = marketBoundary(selection.output, false, config.deployment, poolSources) ?? router.last;
       const markets = values.flatMap((c) => { const pool = marketPool(c, poolSources);return pool ? [{ pool, marketTokens: [c.token] }] : []; });
       rememberPriceSourceMetadata(pricePoolScope(deployment), markets);
       return { account: context.account, context: quoteContext, pathTaxProbe, filterCandidates: child?.filterCandidates,
-        revision: `${selection.revision}${taxSimulator ? `:${taxSimulator.revision}` : ''}:${childRevision}`,
+        revision: `${selection.revision}${taxSimulator ? `:${taxSimulator.revision}` : ''}:${childRevision}:${stableHash(router.markets)}`,
         boundaries: first || last ? { first, last } : undefined,
         discoveryTokens: [...new Set([...marketDiscoveryTokens(values), ...child?.discoveryTokens ?? []])],
         discoveryPools: [...markets.map((m) => m.pool), ...child?.discoveryPools ?? []],
@@ -100,6 +103,8 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
           revision: taxSimulator?.revision, probeTransferTax },
         decorateRoute(route) {
           const legs = route.legs.map((leg) => {
+            const routed = router.markets.find((m) => m.source.adapter.toLowerCase() === leg.adapter.toLowerCase());
+            if (routed) return { ...leg, protocolLabel: routed.source.label, poolAddress: routed.pool, decodeStatus: 'ok' as const };
             const matched = values.find((c) => {
               const p = marketPool(c, poolSources);
               if (p) {

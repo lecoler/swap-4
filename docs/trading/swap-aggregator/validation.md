@@ -36,6 +36,8 @@
 
 BSC 指定金额核查的样本可增加 `direction: "sell"`，此时金额单位为样本代币，输出为 USDT；省略时仍为 USDT 买入。
 
+排查“有池但无路径”时，设置 `BSC_TEST_CANDIDATES=1` 同时保留来源图、身份核验后的池、连通性裁剪前的读取结果和最终候选；失败样本也记录这些阶段，不能仅凭最终候选为空判断来源丢池。真实浏览器 Worker 的 `--configured-profile --diagnose` 另存原始池列表，便于核对 Worker 与候选层的边界。
+
 | 用途 | 入口 |
 | --- | --- |
 | 常用/热门币静态池目录 | `pnpm run validate:swap:pool-catalog -- --chain <pgp/xlayer/arbitrum/ethereum/base/bsc/robinhood> --write --compare --quotes`；按当前链配置逐批核验全币对，成功后生成该链独立目录。`--compare-only --quotes` 复核已有目录与原探测的候选、实时深度、EI/EO 路径及数量一致性；`--rpc <公开地址>`、`--interval <毫秒>`、`--batch-size <1～128>` 只控制本地验证。报告在 `.tmp/swap-pool-catalog/`，不发送交易；费用和可用数量仍由线上报价合约计算，不能用此目录证明全市场最优 |
