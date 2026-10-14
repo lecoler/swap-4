@@ -12,7 +12,7 @@ stage=$(realpath -- "${1:?需要上传目录}")
 [[ -x $node ]] && "$node" -e 'if(Number(process.versions.node.split(".")[0])<22)process.exit(1)' || {
     echo '请先在 /opt/muskswap-runtime/node 安装 Node 22+，不替换其他项目使用的全局 Node。'; exit 1;
 }
-for runtime in graph-auth.conf trusted-proxies.conf; do
+for runtime in graph-keys.json trusted-proxies.conf; do
     [[ -f /etc/muskswap-proxy/$runtime ]] || { echo "缺少服务器配置：$runtime"; exit 1; }
 done
 if ! systemctl is-active --quiet "$unit" && [[ -n $(ss -H -ltn 'sport = :18064') ]]; then
@@ -21,18 +21,35 @@ if ! systemctl is-active --quiet "$unit" && [[ -n $(ss -H -ltn 'sport = :18064')
 fi
 
 install -d -m 755 "$base" "$base/releases"
-install -d -o www-data -g www-data -m 750 "$base/logs" "$base/temp" "$base/temp/client" "$base/temp/proxy"
+install -d -o www-data -g www-data -m 750 "$base/logs" "$base/temp" "$base/temp/client" "$base/temp/proxy" "$base/temp/market"
 release=$(mktemp -d "$base/releases/config-XXXXXXXX")
 chmod 755 "$release"
-for file in nginx.conf cors.conf subgraphs.conf muskswap-proxy.service muskswap-transit.service logrotate.conf; do
+for file in nginx.conf cors.conf subgraphs.conf request-filter.conf market-maps.conf market-locations.conf muskswap-proxy.service muskswap-transit.service logrotate.conf; do
     install -m 644 "$stage/$file" "$release/$file"
 done
+install -d -m 755 "$release/shared"
+install -m 644 "$stage/cache.mjs" "$release/shared/cache.mjs"
+"$node" --check "$release/shared/cache.mjs"
 install -d -m 755 "$release/transit"
-for file in server.mjs pools.mjs; do
+for file in server.mjs pools.mjs transport.mjs quote3.mjs; do
     install -m 644 "$stage/$file" "$release/transit/$file"
     "$node" --check "$release/transit/$file"
 done
+install -d -m 755 "$release/pancake"
+install -m 644 "$stage/candidates.mjs" "$release/pancake/candidates.mjs"
+"$node" --check "$release/pancake/candidates.mjs"
 # 校验输出可能涉及服务器私密配置；仅保留在本机，不回传密钥或完整配置。
+install -d -m 755 "$release/graph"
+for file in query.mjs errors.mjs key-config.mjs key-pool.mjs; do
+    install -m 644 "$stage/$file" "$release/graph/$file"
+    "$node" --check "$release/graph/$file"
+done
+# The service user must load valid private keys before switching releases.
+# Keep graph-auth.conf untouched for rollback to the previous release.
+if ! runuser -u www-data -- "$node" --input-type=module -e "import { readKeyConfig } from '$release/graph/key-config.mjs'; try { await readKeyConfig('/etc/muskswap-proxy/graph-keys.json'); } catch { process.exit(1); }" >/dev/null 2>&1; then
+    echo 'Graph Key 配置缺失、无效或不可读；尚未切换。请先使用 configure-graph.mjs 同步配置。'
+    exit 1
+fi
 check_log=$(mktemp /var/tmp/muskswap-nginx-check.XXXXXXXX)
 trap 'rm -f -- "$check_log"' EXIT
 if ! runuser -u www-data -- /usr/sbin/nginx -t -q -p "$base/" -c "$release/nginx.conf" >"$check_log" 2>&1; then
@@ -101,4 +118,4 @@ done
 $healthy
 systemctl enable "$unit" "$transit_unit" >/dev/null
 trap - ERR
-echo '代理配置已切换；请继续验证域名 CORS、真实 IP 限流及上游查询。'
+echo '代理配置已切换；请继续验证域名来源过滤、CORS、业务并发保护及上游查询。'

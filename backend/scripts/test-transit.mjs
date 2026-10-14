@@ -106,7 +106,7 @@ test('HTTP 接口只返回归一化数据，取消请求会取消上游，错误
   } finally { server.closeAllConnections(); await new Promise((resolve) => server.close(resolve)); }
 });
 
-test('池身份缓存 15 秒，隔离链、方向和采样金额，命中不续期，空结果和失败不缓存', async () => {
+test('不同用户共享五秒池身份缓存，隔离链、方向和采样金额，命中不续期，空结果和失败不缓存', async () => {
   let calls = 0, time = 10_000;
   const server = createTransitServer({ now: () => time, read: async (input) => {
     calls++;
@@ -116,10 +116,10 @@ test('池身份缓存 15 秒，隔离链、方向和采样金额，命中不续�
     return { body };
   } });
   server.listen(0, '127.0.0.1'); await once(server, 'listening');
-  const get = async (params = {}) => (await fetch(`http://127.0.0.1:${server.address().port}/pools/quote?${query(params)}`)).json();
+  const get = async (params = {}, origin = 'https://app.muskswap.club') => (await fetch(`http://127.0.0.1:${server.address().port}/pools/quote?${query(params)}`, { headers: { origin } })).json();
   try {
     const first = await get();assert.equal(calls, 1);
-    time += 14_999;assert.deepEqual(await get(), first);assert.equal(calls, 1);
+    time += 4999;assert.deepEqual(await get({}, 'https://www.muskswap.club'), first);assert.equal(calls, 1);
     time += 1;await get();assert.equal(calls, 2);
     await get({ chainId: '56' });await get({ tokenIn: request.tokenOut, tokenOut: request.tokenIn });
     assert.equal(calls, 4);
@@ -127,4 +127,19 @@ test('池身份缓存 15 秒，隔离链、方向和采样金额，命中不续�
     assert.equal(calls, 8);
     assert(!('source' in first));assert(!('amountOut' in first));
   } finally { server.closeAllConnections();await new Promise((resolve) => server.close(resolve)); }
+});
+
+test('Transit 同参数并发只回源一次，成功写入后开始五秒有效期', async () => {
+  let calls = 0, time = 0;
+  const server = createTransitServer({ now: () => time, read: async (input) => {
+    calls++;await new Promise((r) => setTimeout(r, 30));time += 4000;return { body: quote(input) };
+  } });
+  server.listen(0, '127.0.0.1');await once(server, 'listening');
+  const get = async () => (await fetch(`http://127.0.0.1:${server.address().port}/pools/quote?${query()}`)).json();
+  try {
+    const rows = await Promise.all(Array.from({ length: 10 }, get));
+    assert.equal(calls, 1);assert(rows.every((row) => JSON.stringify(row) === JSON.stringify(rows[0])));
+    time += 4999;await get();assert.equal(calls, 1);
+    time++;await get();assert.equal(calls, 2);
+  } finally { server.closeAllConnections();await new Promise((r) => server.close(r)); }
 });

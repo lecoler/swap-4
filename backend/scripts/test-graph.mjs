@@ -1,0 +1,125 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { once } from 'node:events';
+import http from 'node:http';
+import { createGraphPools, readGraph, GraphError } from '../graph/query.mjs';
+import { createTransitServer } from '../transit/server.mjs';
+
+const id = 'Gqm2b5J85n1bhCyDMpGbtbVn4935EvvdyHdHrx3dibyj', meta = '_meta { hasIndexingErrors block { timestamp } }';
+const field = (name, token = 'a') => `${name}:pools(first:8,where:{token0:"${token}"}){id}`;
+const body = (common = [field('common0')], scoped = [field('pair0')]) => JSON.stringify({
+  query: `{${meta} ${[...common, ...scoped].join(' ')}}`, extensions: { commonPools: common.join(' ').length },
+});
+const signal = () => new AbortController().signal;
+const result = (raw, timestamp = 100) => ({ data: Object.fromEntries([
+  ['_meta', { hasIndexingErrors: false, block: { timestamp } }],
+  ...[...JSON.parse(raw).query.matchAll(/(common\d+|pair\d+|endpoint\d+[ab]):pools/g)].map((match) => [match[1], [{ id: match[1] }]]),
+]) });
+
+test('冷查询一次回源，换币复用常用连接；常用币互换命中零回源且过期不续期', async () => {
+  let time = 0;const calls = [];
+  const run = createGraphPools({ now: () => time, read: async (_id, _auth, raw) => { calls.push(raw);return result(raw, time + 100); } });
+  const invoke = (raw = body()) => run(id, 'test-only', raw, signal(), true);
+  const cold = await invoke();assert.equal(calls.length, 1);assert.match(calls[0], /common0/);
+  time = 1000;
+  assert.deepEqual(await invoke(), cold);assert.equal(calls.length, 1, '相同完整查询不回源');
+  const warm = await invoke(body(undefined, [field('endpoint0a', 'b')]));
+  assert.equal(calls.length, 2);assert(!calls[1].includes('common0'));
+  assert.deepEqual(warm.data.common0, cold.data.common0);assert.equal(warm.data._meta.block.timestamp, 100);
+  time = 4999;await invoke(body(undefined, []));assert.equal(calls.length, 2);
+  time = 5000;await invoke(body(undefined, [field('endpoint0a', 'b')]));assert.equal(calls.length, 3);
+  assert(calls[2].includes('common0'), '合并结果不得延长旧片段有效期');
+});
+
+test('子图、常用币集合、查询字段和排序均隔离；旧查询原样透传', async () => {
+  const calls = [];const run = createGraphPools({ read: async (_id, _auth, raw) => { calls.push(raw);return result(raw); } });
+  await run(id, 'test-only', body(), signal(), true);
+  await run('HNCFA9TyBqpo5qpe6QreQABAA1kV8g46mhkCcicu6v2R', 'test-only', body(), signal(), true);
+  await run(id, 'test-only', body([field('common0', 'other')]), signal(), true);
+  const raw = '{"query":"{_meta{block{number}}}","variables":{"n":123456789012345678901}}';
+  await run(id, 'test-only', raw, signal(), false);assert.equal(calls.at(-1), raw);
+  assert(calls.slice(0, 3).every((c) => c.includes('common0')));
+});
+
+test('失败、缺失字段、索引错误、取消不填充缓存，未知字段不能污染共享片段', async () => {
+  for (const invalid of [null, { errors: [{ message: 'bad' }], data: {} }, { data: {} },
+    { data: { ...result(body()).data, extra: [] } },
+    { data: { ...result(body()).data, _meta: { hasIndexingErrors: true, block: { timestamp: 100 } } } }]) {
+    let calls = 0;const run = createGraphPools({ read: async () => { calls++;return invalid; } });
+    for (let n = 0; n < 2; n++) await assert.rejects(run(id, 'test-only', body(), signal(), true), /SUBGRAPH_QUERY_FAILED/);
+    assert.equal(calls, 2);
+  }
+  const calls = [];const controller = new AbortController();
+  const run = createGraphPools({ read: async (_id, _auth, raw) => { calls.push(raw);controller.abort();return result(raw); } });
+  await assert.rejects(run(id, 'test-only', body(), controller.signal, true), { name: 'AbortError' });
+  await run(id, 'test-only', body(), signal(), true);assert(calls[1].includes('common0'));
+});
+
+test('共享片段必须与完整查询一致，非法地址和身份不能指定其他上游', async () => {
+  let calls = 0;const run = createGraphPools({ read: async () => { calls++; } });
+  const mismatch = JSON.parse(body());mismatch.query = '{other{secret}}';
+  for (const raw of [JSON.stringify(mismatch), body([field('pair0')]), body(undefined, [field('common0')])])
+    await assert.rejects(run(id, 'test-only', raw, signal(), true), /INVALID_COMMON_QUERY/);
+  await assert.rejects(run('https://evil.invalid', 'test-only', body(), signal(), true), /SUBGRAPH_UNAVAILABLE/);
+  assert.equal(calls, 0);
+});
+
+test('成功写入后缓存五秒；有效空池数组可缓存，命中不续期', async () => {
+  let time = 0;const calls = [];
+  const run = createGraphPools({ now: () => time, read: async (_id, _auth, raw) => {
+    calls.push(raw);time += 4000;const response = result(raw);response.data.common0 = [];return response;
+  } });
+  await run(id, 'test-only', body(), signal(), true);await run(id, 'test-only', body(), signal(), true);
+  assert.equal(calls.length, 1);time += 4999;
+  await run(id, 'test-only', body(), signal(), true);assert.equal(calls.length, 1);
+  time++;await run(id, 'test-only', body(), signal(), true);assert.equal(calls.length, 2);
+  assert(calls.every((c) => c.includes('common0')));
+});
+
+test('完整只读 Graph 查询合并并发，隔离 variables 原文、协议和子图；写操作不缓存', async () => {
+  let count = 0;const raws = [];
+  const run = createGraphPools({ read: async (_id, _auth, raw) => {
+    count++;raws.push(raw);await new Promise((r) => setTimeout(r, 10));return { data: { pools: [] } };
+  } });
+  const raw = '{"query":"query Pools($n:Int!){pools(first:$n){id}}","variables":{"n":123456789012345678901}}';
+  await Promise.all(Array.from({ length: 10 }, () => run(id, undefined, raw, signal(), false)));
+  assert.equal(count, 1);assert.equal(raws[0], raw);
+  await run(id, undefined, raw.replace('901', '902'), signal(), false);assert.equal(count, 2);
+  await run(id, undefined, raw, signal(), true);assert.equal(count, 3);
+  for (let n = 0; n < 2; n++) await run(id, undefined, '{"query":"mutation{update{id}}"}', signal(), false);
+  assert.equal(count, 5);
+});
+
+test('HTTP 入口取消会终止上游，错误脱敏且不透传认证，429 保留重试时间', async () => {
+  let upstreamSignal;
+  const server = createTransitServer({ graph: { read: async (_id, _auth, raw, s) => {
+    upstreamSignal = s;
+    if (JSON.parse(raw).limited) throw new GraphError('SUBGRAPH_HTTP_ERROR', 429, '3');
+    await new Promise((resolve) => s.addEventListener('abort', resolve, { once: true }));throw Error('secret-not-for-client');
+  } } });
+  server.listen(0, '127.0.0.1');await once(server, 'listening');
+  const url = `http://127.0.0.1:${server.address().port}/graph/base/v4`, headers = { 'x-graph-id': id, authorization: 'test-only' };
+  try {
+    const r = await fetch(url, { method: 'POST', headers, body: '{"limited":true}' });
+    assert.equal(r.status, 429);assert.equal(r.headers.get('retry-after'), '3');assert(!(await r.text()).includes('test-only'));
+    const req = http.request(url, { method: 'POST', headers });req.on('error', () => {});req.end('{"query":"hold"}');
+    for (let n = 0; n < 100 && upstreamSignal?.aborted !== false; n++) await new Promise((r) => setTimeout(r, 5));
+    await new Promise((r) => setTimeout(r, 20));req.destroy();
+    await new Promise((r) => setTimeout(r, 30));assert.equal(upstreamSignal.aborted, true);
+  } finally { server.closeAllConnections();await new Promise((r) => server.close(r)); }
+});
+
+test('Graph HTTP transport pins official host and rejects invalid JSON without exposing response', async () => {
+  // Use an ordinary local HTTP mock through the explicit test transport.
+  let received;
+  const mock = http.createServer((req, res) => { received = req.headers;req.resume();res.end('secret-invalid-json'); });
+  mock.listen(0, '127.0.0.1');await once(mock, 'listening');
+  try {
+    const transport = (url, options, callback) => {
+      assert.equal(url.hostname, 'gateway.thegraph.com');assert.equal(options.family, 4);
+      return http.request(`http://127.0.0.1:${mock.address().port}`, { ...options, agent: undefined }, callback);
+    };
+    await assert.rejects(readGraph(id, 'test-only', '{}', signal(), { transport }), /^Error: SUBGRAPH_QUERY_FAILED$/);
+    assert.equal(received.authorization, 'test-only');
+  } finally { mock.closeAllConnections();await new Promise((r) => mock.close(r)); }
+});

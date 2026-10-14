@@ -47,12 +47,13 @@ Transit 根据币对和采样金额选择路线；返回的池不是全市场池
 | HTTP | `error` 与含义 |
 | --- | --- |
 | 400 | `INVALID_PARAMS`：字段缺失、重复、额外字段或格式错误 |
-| 429 | `TRANSIT_RATE_LIMITED`，或 Nginx `RATE_LIMITED`，附 `Retry-After` |
+| 403 | Nginx `REQUEST_FILTERED`：来源/请求特征被轻量过滤，规则见[后端说明](README.md#请求规则) |
+| 429 | `TRANSIT_RATE_LIMITED`，或 Nginx `BUSY`（全站业务并发已满），附 `Retry-After` |
 | 502 | `TRANSIT_QUOTE_FAILED` / `TRANSIT_METADATA_UNAVAILABLE` / `TRANSIT_PAIR_MISMATCH`：上游业务失败、缺池结构或币对不符 |
 | 502 | `TRANSIT_HTTP_ERROR` / `TRANSIT_INVALID_JSON` / `TRANSIT_RESPONSE_TOO_LARGE` / `TRANSIT_UNAVAILABLE`：上游 HTTP、格式、大小或网络错误 |
 | 503 | `BUSY`：本进程已有 32 个进行中的采集，附短期 `Retry-After` |
 | 504 | `TRANSIT_TIMEOUT`：上游总耗时达到 10 秒 |
 
-未知结构和上游失败不伪装成空池列表，不泄漏原始错误正文。成功非空池身份按六个请求参数缓存 15 秒，最多 32 条，从上游请求开始计龄，命中不续期；不缓存金额报价、空结果或错误。单次上游不重试，响应上限 2 MiB，调用方取消时终止采集。连接复用使用 Node 原生 HTTPS Agent。
+未知结构和上游失败不伪装成空池列表，不泄漏原始错误正文。成功非空池身份按六个请求参数缓存 5 秒，最多 32 条、16 MiB，从成功写入时计龄，命中不续期；跨用户共享，不缓存金额报价、空结果或错误。相同参数的在途请求只采集一次，一个消费者取消不影响其余请求，全部取消才终止采集。单次上游不重试，响应上限 2 MiB。连接复用使用 Node 原生 HTTPS Agent。
 
-实现：[`transit/pools.mjs`](transit/pools.mjs) 负责字段归一化，[`transit/server.mjs`](transit/server.mjs) 负责 HTTP 与上游调用。部署及验证入口统一见 [README.md](README.md)。
+实现：[`transit/pools.mjs`](transit/pools.mjs) 负责字段归一化，[`transit/server.mjs`](transit/server.mjs) 负责 HTTP，[`transit/transport.mjs`](transit/transport.mjs) 负责固定上游传输。独立的 TokenPocket dexs 路线接口见 [quote3.md](quote3.md)，不改变此接口的池提取规则。部署及验证入口统一见 [README.md](README.md)。

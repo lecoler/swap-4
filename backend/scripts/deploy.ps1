@@ -5,12 +5,15 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $configDir = Join-Path $PSScriptRoot '../proxy'
-$files = @('nginx.conf', 'cors.conf', 'subgraphs.conf', 'muskswap-proxy.service', 'muskswap-transit.service',
-    'logrotate.conf', 'server.mjs', 'pools.mjs', 'install.sh')
+$files = @('nginx.conf', 'cors.conf', 'subgraphs.conf', 'request-filter.conf', 'market-maps.conf', 'market-locations.conf', 'muskswap-proxy.service', 'muskswap-transit.service',
+    'logrotate.conf', 'server.mjs', 'pools.mjs', 'transport.mjs', 'quote3.mjs', 'candidates.mjs', 'cache.mjs', 'query.mjs', 'errors.mjs', 'key-config.mjs', 'key-pool.mjs', 'install.sh')
 $knownHosts = Join-Path $configDir 'known_hosts'
 $paths = @($files | ForEach-Object {
     if ($_ -eq 'install.sh') { Join-Path $PSScriptRoot $_ }
-    elseif ($_ -in @('server.mjs', 'pools.mjs')) { Join-Path $PSScriptRoot "../transit/$_" }
+    elseif ($_ -in @('server.mjs', 'pools.mjs', 'transport.mjs', 'quote3.mjs')) { Join-Path $PSScriptRoot "../transit/$_" }
+    elseif ($_ -eq 'candidates.mjs') { Join-Path $PSScriptRoot '../pancake/candidates.mjs' }
+    elseif ($_ -eq 'cache.mjs') { Join-Path $PSScriptRoot '../shared/cache.mjs' }
+    elseif ($_ -in @('query.mjs', 'errors.mjs', 'key-config.mjs', 'key-pool.mjs')) { Join-Path $PSScriptRoot "../graph/$_" }
     else { Join-Path $configDir $_ }
 })
 foreach ($file in $paths + @($knownHosts)) {
@@ -19,6 +22,7 @@ foreach ($file in $paths + @($knownHosts)) {
 Write-Output '目标：ubuntu@43.199.41.100:22，Nginx 使用 18064，服务器目录 /opt/muskswap-backend。'
 Write-Output 'Transit 解析服务仅用本机 Unix socket；需要独立 Node 22+：/opt/muskswap-runtime/node/bin/node。'
 Write-Output ('上传文件：' + ($files -join ', '))
+Write-Output '凭据独立维护；首次启用多 Key 前需单独同步 backend/.env，不会随代码上传。'
 if (-not $Apply) {
     Write-Output '当前仅预览，无网络请求；确认部署并完成首次切换准备后，使用 -Apply 部署。'
     return

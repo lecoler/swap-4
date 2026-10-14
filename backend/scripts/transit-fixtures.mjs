@@ -2,6 +2,12 @@
 export const addr = (n) => `0x${n.toString(16).padStart(40, '0')}`;
 export const request = { chainId: 4663, tokenIn: addr(1), tokenOut: addr(2), decimalsIn: 6, decimalsOut: 18, amountIn: '1000000' };
 export const query = (overrides = {}) => new URLSearchParams({ ...request, ...overrides });
+export function dexQuote(input = request) {
+  return { result: 0, data: { srcToken: input.tokenIn, dstToken: input.tokenOut,
+    dexs: [{ amountIn: input.amountIn, amountOut: '46412773951608206782518',
+      bestPath: [input.tokenIn, input.tokenOut], exchange: ['LiquidMesh'], partPrice: '0', ratio: 100 }],
+    simulate: {}, data: 'DO_NOT_EXPOSE', approveContract: addr(99) } };
+}
 export function quote(input = request, type = 'V4') {
   const factory = addr(50), id = type === 'V4' ? `0x${'ab'.repeat(32)}` : addr(100);
   const [token0, token1] = [input.tokenIn, input.tokenOut].sort();
