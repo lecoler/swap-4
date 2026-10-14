@@ -1,0 +1,53 @@
+{
+  "chainId": 860621,
+  "verifiedAt": "2026-10-13T12:15:30.311Z",
+  "blockNumber": "9725767",
+  "scope": "0x0ea7f85fbbbc7e2d7982b6834c649a03de9d2c774926bc34a1ad9cfb591cc17c",
+  "tokens": [
+    "0x0000000000000000000000000000000000000000",
+    "0x1369a5f999618607bb0bb92892ef69e2233f88f8",
+    "0x800e5c441b84a3e809e2ec922beee9f32f954b11",
+    "0xf9bf836fed97a9c9bfe4d4c28316b9400c59cc6b"
+  ],
+  "pools": [
+    {
+      "protocol": 0,
+      "source": "0x0f7a4ebda3e4b70493bc7b10e77299e4a0ef8681",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x9e30e95c73df41d26a21609bbfd387a7b84759cc",
+      "key": {
+        "currency0": "0x1369a5f999618607bb0bb92892ef69e2233f88f8",
+        "currency1": "0x800e5c441b84a3e809e2ec922beee9f32f954b11",
+        "fee": 0,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 0,
+      "source": "0x0f7a4ebda3e4b70493bc7b10e77299e4a0ef8681",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xe636f6646a8754ba20842b00b2ee8615e3014102",
+      "key": {
+        "currency0": "0x1369a5f999618607bb0bb92892ef69e2233f88f8",
+        "currency1": "0xf9bf836fed97a9c9bfe4d4c28316b9400c59cc6b",
+        "fee": 0,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 0,
+      "source": "0x0f7a4ebda3e4b70493bc7b10e77299e4a0ef8681",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x2fb335de451d6c87ce1da43c101693b744c8b19c",
+      "key": {
+        "currency0": "0x800e5c441b84a3e809e2ec922beee9f32f954b11",
+        "currency1": "0xf9bf836fed97a9c9bfe4d4c28316b9400c59cc6b",
+        "fee": 0,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    }
+  ]
+}

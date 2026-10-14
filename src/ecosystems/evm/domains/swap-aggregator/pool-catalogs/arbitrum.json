@@ -1,0 +1,821 @@
+{
+  "chainId": 42161,
+  "verifiedAt": "2026-10-13T12:16:49.906Z",
+  "blockNumber": "514426159",
+  "scope": "0xcda7d069f40d4fb23a43b6214f83992ac2237546d756e433b2baa991348b9a5b",
+  "tokens": [
+    "0x0000000000000000000000000000000000000000",
+    "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+    "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+    "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+    "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9"
+  ],
+  "pools": [
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 10000,
+        "tickSpacing": 200,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 10000,
+        "tickSpacing": 200,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x0000000000000000000000000000000000000000",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 10000,
+        "tickSpacing": 200,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 10000,
+        "tickSpacing": 200,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 10000,
+        "tickSpacing": 200,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 10000,
+        "tickSpacing": 200,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 100,
+        "tickSpacing": 1,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 500,
+        "tickSpacing": 10,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 3000,
+        "tickSpacing": 60,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 2,
+      "source": "0x360e68faccca8ca495c1b759fd9eee466db9fb32",
+      "reader": "0x76fd297e2d437cd7f76d50f01afe6160f86e9990",
+      "pool": "0x0000000000000000000000000000000000000000",
+      "key": {
+        "currency0": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 10000,
+        "tickSpacing": 200,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 0,
+      "source": "0xf1d7cc64fb4452f05c498126312ebe29f30fbcf9",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xF64Dfe17C8b87F012FCf50FbDA1D62bfA148366a",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 0,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 0,
+      "source": "0xf1d7cc64fb4452f05c498126312ebe29f30fbcf9",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x8dca5a5DBA32cA529594d43F86ED4210EaD2Ed83",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 0,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 0,
+      "source": "0xf1d7cc64fb4452f05c498126312ebe29f30fbcf9",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xd04Bc65744306A5C149414dd3CD5c984D9d3470d",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 0,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 0,
+      "source": "0xf1d7cc64fb4452f05c498126312ebe29f30fbcf9",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x8edd9aEABdf2e63f76f4c4B7F36AEFa14D3cC6BC",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 0,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 0,
+      "source": "0xf1d7cc64fb4452f05c498126312ebe29f30fbcf9",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xDeae1ff5282D83AAdd42f85c57F6e69a037bf7Cd",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 0,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 0,
+      "source": "0xf1d7cc64fb4452f05c498126312ebe29f30fbcf9",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x3dA7FE3f0eD5c8e82A6E5b046C635274912a5db0",
+      "key": {
+        "currency0": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 0,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x6f38e884725a116C9C7fBF208e79FE8828a2595F",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 100,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xC6962004f452bE9203591991D15f6b388e09E8D0",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 500,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xc473e2aEE3441BF9240Be85eb122aBB059A3B57c",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 3000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x42FC852A750BA93D5bf772ecdc857e87a86403a9",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "fee": 10000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x0779450b087a86C40E074aC00a65Eabe1Cbc0f87",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 100,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x31Fa55e03bAD93C7f8AFfdd2eC616EbFde246001",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 500,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xA961F0473dA4864C5eD28e00FcC53a3AAb056c1b",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 3000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x2E630136c42BC72f1285743347ba77A75077aff4",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 10000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x42161084d0672e1d3F26a9B53E653bE2084ff19C",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 100,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x641C00A822e8b671738d32a431a4Fb6074E5c79d",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 500,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xc82819F72A9e77E2c0c3A69B3196478f44303cf4",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 3000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x58039203442C9F2A45D5536bd021a383C7f3035C",
+      "key": {
+        "currency0": "0x82af49447d8a07e3bd95bd0d56f35241523fbab1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 10000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x7CF803e8d82A50504180f417B8bC7a493C0a0503",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 100,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x9264e764e6D5D252a5c17C457C9Bb059b8831Bb1",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 500,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xD46c8A1940113ae64f960B7aA12EF5dcAB0ffe0E",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 3000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xbFf936a43e6Fe6F891789bE66043BcC8eFfee938",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "fee": 10000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xbE3aD6a5669Dc0B8b12FeBC03608860C31E2eef6",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 100,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xbcE73c2e5A623054B0e8e2428E956f4b9d0412a5",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 500,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x9957ab69651EfE39b17c778e1435258F6A2cd314",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 3000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0xD7E7AD63359E2aA9e841F6E1326FB7E69479a50b",
+      "key": {
+        "currency0": "0xaf88d065e77c8cc2239327c5edb3a432268e5831",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 10000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x7f580f8A02b759C350E6b8340e7c2d4b8162b6a9",
+      "key": {
+        "currency0": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 100,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x6387b0D5853184645cC9a77D6Db133355d2eb4E4",
+      "key": {
+        "currency0": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 500,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x6d78117425E49562Eda06aa1db5f0dcf78c2E56F",
+      "key": {
+        "currency0": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 3000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    },
+    {
+      "protocol": 1,
+      "source": "0x1f98431c8ad98523631ae4a59f267346ea31f984",
+      "reader": "0x0000000000000000000000000000000000000000",
+      "pool": "0x742e6Ca176067F57b79bE9f42E0DF7cb94521e16",
+      "key": {
+        "currency0": "0xda10009cbd5d07dd0cecc66161fc93d7c9000da1",
+        "currency1": "0xfd086bc7cd5c481dcc9c85ebe478a1c0b69fcbb9",
+        "fee": 10000,
+        "tickSpacing": 0,
+        "hooks": "0x0000000000000000000000000000000000000000"
+      }
+    }
+  ]
+}
