@@ -7,6 +7,7 @@ import { EMPTY_BOUNDARY } from '../../src/ecosystems/evm/domains/swap-aggregator
 import { PATH_QUOTER_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PathQuoter';
 import { ROBINHOOD_AGGREGATOR_SOURCES as SOURCES } from '../../src/ecosystems/evm/domains/swap-aggregator/config/robinhood/sources';
 import type { AggregatorDeployment, CandidateSelection, Pool, SearchRequest, RouteQuote, RoutesResult } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { getSwapRefreshIntervalMs } from '../../src/ecosystems/evm/config/quote-lifetime';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const zero = a(0), hash = `0x${'1'.repeat(64)}` as Hex;
@@ -100,6 +101,30 @@ describe('complete route enumeration and batch pricing', () => {
     const f = batchFixture(); const result = await f.client.search(f.selection, 1000n, eo, { context });
     expect(f.calls.map((c) => c.pools.length)).toEqual([10]);
     expect(result).toMatchObject({ status: 0, evaluationComplete: true, quote: { amountIn: 1891n, amountOut: 109n } });
+  });
+  it.each([false, true])('reuses identical selected routes across metadata changes without renewing their quote time (EO=%s)', async (eo) => {
+    vi.useFakeTimers();vi.setSystemTime(100000);
+    try {
+      const f = batchFixture(), first = await f.client.search(f.selection, 1000n, eo, { context });
+      vi.advanceTimersByTime(10);
+      const selection = { ...f.selection, candidates: { ...f.selection.candidates, depths: f.selection.candidates.depths.map((d) => d + 1n), discoveryComplete: false } };
+      const cached = await f.client.search(selection, 1000n, eo, { context });
+      expect(cached.quote).toBe(first.quote);expect(cached.quotedAt).toBe(first.quotedAt);
+      expect(cached.evaluationComplete).toBe(false);expect(f.call).toHaveBeenCalledOnce();
+      vi.advanceTimersByTime(getSwapRefreshIntervalMs(4663, 'quote'));
+      f.calls.length = 0;await f.client.search(selection, 1000n, eo, { context });
+      expect(f.call).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+  it('reprices changed amounts, recipients and routes even within the normal refresh interval', async () => {
+    const f = batchFixture();
+    await f.client.search(f.selection, 1000n, false, { context });
+    f.calls.length = 0;await f.client.search(f.selection, 1001n, false, { context });
+    f.calls.length = 0;await f.client.search(f.selection, 1001n, false, { context: { ...context, recipient: a(80) } });
+    const r = request([...f.selection.candidates.pools.slice(0, 9), pool(1, 5, 999)]);
+    f.calls.length = 0;await f.client.search({ candidates: r.candidates, largestPoolIds: r.largestPoolIds, depthFiltered: false },
+      1001n, false, { context: { ...context, recipient: a(80) } });
+    expect(f.call).toHaveBeenCalledTimes(4);
   });
   it.each([false, true])('prices a known-identity graph without depths, using at most eight full routes (EO=%s)', async (eo) => {
     const f = batchFixture(), { tokenIn, tokenOut, wrappedNative, maxHops, pools, first, last } = f.selection.candidates;

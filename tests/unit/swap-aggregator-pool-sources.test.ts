@@ -58,6 +58,33 @@ describe('pool source stages and failure isolation', () => {
     await vi.advanceTimersByTimeAsync(120);
     expect(events.map((e) => e.type)).toEqual(['light', 'full']);expect(events[1].status).toBe('error');
   });
+  it.each([false, true])('hands off the same-pair subgraph request, restarting only if cancellation finished (%s)', async (cancelledFirst) => {
+    vi.useFakeTimers();let finish!: (response: Response) => void;
+    const fetcher = vi.fn<typeof fetch>((_url, init) => new Promise((resolve, reject) => {
+      finish = resolve;
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true });
+    }));
+    const p: SourceProfile = { ...profile, networks: {}, subgraphs: [{ chainId: profile.chainId,
+      protocol: 1, endpoint: 'https://subgraph.test/v3', feeField: 'feeTier' }] };
+    const engine = engineFor(fetcher), obsolete = vi.fn(), current = vi.fn();
+    const cancel = engine.subscribe({ ...request, type: 'full' }, p, obsolete);
+    await vi.advanceTimersByTimeAsync(1);expect(fetcher).toHaveBeenCalledOnce();
+    cancel();
+    if (cancelledFirst) await vi.advanceTimersByTimeAsync(1);
+    engine.subscribe({ ...request, type: 'full' }, p, current);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(fetcher).toHaveBeenCalledTimes(cancelledFirst ? 2 : 1);
+    expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(cancelledFirst);
+    finish(new Response(JSON.stringify({ data: { pools: [{ id: a(7), token0: { id: a(2) }, token1: { id: a(3) },
+      feeTier: '3000', liquidity: '100', totalValueLockedUSD: '100' }] } })));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(obsolete).not.toHaveBeenCalled();expect(current).toHaveBeenCalledOnce();
+    expect(current.mock.calls[0][0].pools).toHaveLength(1);
+    expect(current.mock.calls[0][0].sources.find((s: { source: string }) => s.source === 'subgraph').status).toBe('ready');
+    const cached = vi.fn();engine.subscribe({ ...request, type: 'full' }, p, cached);
+    await vi.advanceTimersByTimeAsync(1);expect(cached).toHaveBeenCalledOnce();
+    expect(fetcher).toHaveBeenCalledTimes(cancelledFirst ? 2 : 1);
+  });
   it('ends Robinhood collection at five seconds and reuses its partial snapshot without refetching', async () => {
     vi.useFakeTimers();expect(robinhoodSourceProfile().timeoutMs).toBe(5000);
     const aborted = vi.fn();

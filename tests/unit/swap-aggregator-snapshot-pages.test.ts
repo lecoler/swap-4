@@ -1,9 +1,10 @@
 import { describe, expect, it, vi } from 'vitest';
-import { decodeFunctionData, encodeFunctionResult, type Address, type Hex } from 'viem';
+import { decodeFunctionData, encodeFunctionResult, parseAbi, type Address, type Hex } from 'viem';
 import { AggregatorClient, type AggregatorRpc } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { POOL_SNAPSHOT_PAGE_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolSnapshotPage';
 import { POOL_IDENTITY_PAGE_ABI } from '../../src/ecosystems/evm/domains/swap-aggregator/abi/PoolIdentityPage';
 import type { AggregatorDeployment } from '../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { MULTICALL3_READ_ABI } from '../../src/ecosystems/evm/domains/rpc/read-multicall';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const deployment: AggregatorDeployment = { chainId: 4663, revision: 'pages', snapshotPages: true, contracts: {
@@ -12,6 +13,40 @@ const deployment: AggregatorDeployment = { chainId: 4663, revision: 'pages', sna
 } };
 const snapshot = (state = 1) => ({ depth: 100n, state, data: 1n << 96n });
 describe('candidate gas cursors', () => {
+  it('shares one RPC between Infinity identities and ordinary cursors and resumes both without losing rows', async () => {
+    const infinityAbi = parseAbi([
+      'struct Key { address currency0; address currency1; address hooks; address poolManager; uint24 fee; bytes32 parameters; }',
+      'struct Snapshot { uint256 depth; uint8 state; uint256 data; }',
+      'struct Query { uint8 protocol; address manager; bytes32 id; }',
+      'struct Identity { bool valid; Key key; Snapshot snapshot; }',
+      'function readInfinityPage(Query[] queries,uint256 cursor) view returns ((Identity[] values,uint256 next) page)',
+    ]);
+    const key = { currency0: a(1), currency1: a(2), hooks: a(0), poolManager: a(40), fee: 500, parameters: `0x${'0'.repeat(64)}` as Hex };
+    const infinityQueries = [4, 5].map((protocol, i) => ({ protocol: protocol as 4 | 5, manager: a(40), id: `0x${String(i + 1).padStart(64, '0')}` as Hex }));
+    const queries = [100, 101].map((n) => ({ protocol: 0 as const, source: a(0), reader: a(0), id: a(n) }));
+    const call = vi.fn(async ({ data, gas }: { data: Hex; gas: bigint }) => {
+      expect(gas).toBe(30000000n);
+      const [calls] = decodeFunctionData({ abi: MULTICALL3_READ_ABI, data }).args;
+      expect(calls).toHaveLength(2);
+      const first = call.mock.calls.length === 1;
+      const [, cursor] = decodeFunctionData({ abi: infinityAbi, data: calls[0].callData }).args;
+      const [, , identity] = decodeFunctionData({ abi: POOL_IDENTITY_PAGE_ABI, data: calls[1].callData }).args;
+      expect([cursor, identity]).toEqual(first ? [0n, 0n] : [1n, 1n]);
+      return { data: encodeFunctionResult({ abi: MULTICALL3_READ_ABI, functionName: 'aggregate3', result: [
+        { success: true, returnData: encodeFunctionResult({ abi: infinityAbi, functionName: 'readInfinityPage', result: {
+          values: [{ valid: true, key, snapshot: snapshot() }], next: first ? 1n : 2n,
+        } }) },
+        { success: true, returnData: encodeFunctionResult({ abi: POOL_IDENTITY_PAGE_ABI, functionName: 'readPoolPage', result: {
+          identities: [{ valid: true, source: a(10), key: { currency0: a(1), currency1: a(2), hooks: a(0), fee: 0, tickSpacing: 0 }, snapshot: snapshot() }],
+          nextIdentity: first ? 1n : 2n, snapshots: { values: first ? [] : [snapshot()], nextJob: first ? 0n : 1n, nextIndex: 0n, done: !first },
+        } }) },
+      ] }) };
+    });
+    const client = new AggregatorClient({ ...deployment, infinitySnapshots: true }, { call } as unknown as AggregatorRpc);
+    const result = await client.readPoolsWithIdentity(queries, [{ protocol: 0, source: a(0), ids: [a(200)] }], () => true, infinityQueries);
+    expect(call).toHaveBeenCalledTimes(2);expect(result.infinity).toHaveLength(2);
+    expect(result.identities).toHaveLength(2);expect(result.depths[0][0]).toEqual([100n]);
+  });
   it('continues identity and snapshot cursors in order and restores subdivided jobs', async () => {
     const queries = [{ protocol: 0 as const, source: a(0), reader: a(0), id: a(100) }, { protocol: 1 as const, source: a(0), reader: a(0), id: a(101) }];
     const jobs = [{ protocol: 0 as const, source: a(0), ids: Array.from({ length: 135 }, (_, i) => a(200 + i)) }];

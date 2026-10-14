@@ -1,6 +1,6 @@
 import type { Address } from 'viem';
 import { poolId, usd, pair } from './identity';
-import { currencyPathPlan } from './scope';
+import { currencyPathPlan, sourceScope } from './scope';
 import type { PoolSourceRequest, SourcePool, SourcePair, SourceProfile } from './types';
 
 export const SOURCE_SELECTION = { poolsPerPair: 8, identitiesPerEndpoint: 8, currencyPaths: 8, unknown: 2 } as const;
@@ -29,7 +29,17 @@ export function selectSourceGraph(request: PoolSourceRequest, profile: SourcePro
     const v = path.slice(1).map((b, i) => values.get(pair(path[i], b)));
     return v.length && v.every((x) => x !== undefined) ? Math.min(...v as number[]) : undefined;
   };
-  paths.sort((a, b) => (score(b) ?? -1) - (score(a) ?? -1) || a.length - b.length || a.join(':').localeCompare(b.join(':')));
+  const endpoints = new Set(sourceScope(request, profile).targets.map(normal));
+  const evidence = new Set([...selected, ...pairs].filter((p) => p.token0 && p.token1)
+    .map((p) => pair(normal(p.token0!), normal(p.token1!))));
+  const endpointSupport = (path: Address[]) => path.length < 2 ? 0
+    : Number(endpoints.has(path[0]) && evidence.has(pair(path[0], path[1])))
+      + Number(endpoints.has(path[path.length - 1]) && evidence.has(pair(path[path.length - 2], path[path.length - 1])));
+  // Prefer a discovered endpoint connection over a shorter, purely speculative
+  // endpoint/base edge. Otherwise those short paths consume all eight slots
+  // before the parent/common probes needed to connect a real endpoint pool.
+  paths.sort((a, b) => (score(b) ?? -1) - (score(a) ?? -1) || endpointSupport(b) - endpointSupport(a)
+    || a.length - b.length || a.join(':').localeCompare(b.join(':')));
   const keep: Address[][] = [];
   const add = (path?: Address[]) => { if (path && keep.length < SOURCE_SELECTION.currencyPaths && !keep.includes(path)) keep.push(path); };
   add(paths.find((p) => p.length <= 2));
@@ -37,7 +47,7 @@ export function selectSourceGraph(request: PoolSourceRequest, profile: SourcePro
   paths.filter((p) => p.slice(1).some((b, i) => protectedPairs.has(pair(p[i], b)))).forEach(add);
   const hinted = new Set(pairs.map((p) => pair(normal(p.token0), normal(p.token1))));
   paths.filter((p) => p.slice(1).every((b, i) => hinted.has(pair(p[i], b)))).forEach(add);
-  paths.filter((p) => score(p) === undefined).sort((a, b) => a.length - b.length).slice(0, SOURCE_SELECTION.unknown).forEach(add);
+  paths.filter((p) => score(p) === undefined).slice(0, SOURCE_SELECTION.unknown).forEach(add);
   paths.forEach(add);
   const allowed = new Set(keep.flatMap((path) => path.slice(1).map((b, i) => pair(path[i], b))));
   const result = selected.filter((p) => allowed.has(pair(normal(p.token0!), normal(p.token1!))));

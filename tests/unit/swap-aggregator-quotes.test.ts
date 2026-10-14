@@ -195,6 +195,58 @@ it.each([false, true])('preserves fundraising currencies and fixed boundaries du
   expect(expandCandidates).toHaveBeenCalledOnce();
 });
 describe('aggregator ordinary background path refresh', () => {
+  it.each([false, true])('resumes an interrupted full search at the same amount after changing slippage (new source: %s)', async (recreateSource) => {
+    const { client } = fixture();
+    let rounds = 0;
+    const full = { ...emptyCandidates, currencyPaths: [[address(0), address(9)]] };
+    const stages = vi.fn(async function* (_request: unknown, _client: unknown, options: { signal?: AbortSignal }) {
+      const round = ++rounds;
+      yield emptyCandidates;
+      if (round === 1) {
+        await new Promise<void>((resolve) => {
+          options.signal!.addEventListener('abort', () => resolve(), { once: true });
+          if (options.signal!.aborted) resolve();
+        });
+        throw new DOMException('Selection changed', 'AbortError');
+      }
+      yield full;
+    });
+    const create = () => new AggregatorQuoteSource({ candidateStages: stages, deployment: () => deployment,
+      selectCandidates: selectAggregatorCandidates, client: () => client as unknown as AggregatorClient });
+    const source = create(), controller = new AbortController(), progress = vi.fn();
+    const interrupted = source.quote(context, { requestKey: 'selected-with-amount', signal: controller.signal, onProgress: progress });
+    const cancelled = expect(interrupted).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());
+    controller.abort();await cancelled;
+    const resumed = recreateSource ? create() : source;
+    const changed = { ...context, slippageBps: 200 };
+    await resumed.quote(changed, { requestKey: 'auto-slippage-updated' });
+    expect(stages).toHaveBeenCalledTimes(2);
+    expect(client.search).toHaveBeenCalledTimes(3);
+    await resumed.quote(changed, { requestKey: 'fixed-refresh-after-full' });
+    expect(stages).toHaveBeenCalledTimes(2);
+  });
+  it('does not let a superseded full search suppress or invalidate its completed replacement', async () => {
+    const { client } = fixture();let release!: () => void, rounds = 0;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    const stages = vi.fn(async function* () {
+      const round = ++rounds;
+      yield emptyCandidates;
+      if (round === 1) await gate;
+      yield { ...emptyCandidates, currencyPaths: [[address(0), address(9)]] };
+    });
+    const source = new AggregatorQuoteSource({ candidateStages: stages, deployment: () => deployment,
+      selectCandidates: selectAggregatorCandidates, client: () => client as unknown as AggregatorClient });
+    const progress = vi.fn();
+    const old = source.quote(context, { requestKey: 'obsolete-full', onProgress: progress });
+    const superseded = expect(old).rejects.toMatchObject({ name: 'AbortError' });
+    await vi.waitFor(() => expect(progress).toHaveBeenCalledOnce());
+    await source.quote(context, { requestKey: 'replacement-full' });
+    release();await superseded;
+    expect(stages).toHaveBeenCalledTimes(2);
+    await source.quote(context, { requestKey: 'replacement-fixed-refresh' });
+    expect(stages).toHaveBeenCalledTimes(2);
+  });
   it('enables early recovery only until a real quote succeeds and deduplicates the eventual full result', async () => {
     const { client } = fixture();client.search.mockResolvedValueOnce({ ...result, status: 1 });
     let release!: () => void;const gate = new Promise<void>((resolve) => { release = resolve; });

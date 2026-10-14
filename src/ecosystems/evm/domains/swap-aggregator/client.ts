@@ -1,5 +1,6 @@
 import { decodeFunctionResult, decodeAbiParameters, encodeFunctionData, encodeAbiParameters, parseAbiParameters, parseAbi, keccak256, toHex, type Abi, type Address, type Hex } from 'viem';
 import { ZERO_ADDRESS } from '../../config/chain-addresses';
+import { getSwapRefreshIntervalMs } from '../../config/quote-lifetime';
 import { createPublicReadClient } from '../rpc/public-read-client';
 import { readMulticall } from '../rpc/read-multicall';
 import { CANDIDATES_ABI } from './abi/CandidatePools';
@@ -32,6 +33,7 @@ const INFINITY_CANDIDATES_ABI = parseAbi([
   'function readInfinityPage(Query[] queries,uint256 cursor) view returns ((Identity[] values,uint256 next) page)',
 ]);
 export interface InfinityIdentity { valid: boolean; key: InfinityKey; snapshot: PoolSnapshot; readAt: number }
+export interface InfinityIdentityQuery { protocol: 4 | 5; manager: Address; id: Hex }
 export interface PoolIdentityQuery { protocol: 0 | 1 | 2; source: Address; reader: Address; id: Hex }
 export interface IdentitySnapshot { valid: boolean; source: Address; key: Pool['key']; snapshot: PoolSnapshot; readAt: number }
 export interface QuotePreparation {
@@ -112,6 +114,7 @@ export function bindCandidatePools(pools: readonly Pool[], deployment: Aggregato
 /** Uses the shared chain client; quote stages read latest without extra chain/config RPC calls. */
 export class AggregatorClient {
   private enumerated?: { identity: Hex; routes: QuoteLeg[][]; pruned?: boolean };
+  private lastSearch?: { identity: Hex; at: number; result: TimedSearchResult };
   constructor(readonly deployment: AggregatorDeployment, readonly rpc: AggregatorRpc = createPublicReadClient(deployment.chainId), private readonly selectRoutes?: RouteSelector) {
     getAggregatorProfile(deployment.chainId);
   }
@@ -131,19 +134,9 @@ export class AggregatorClient {
     }));
     return [values.map((s) => s.depth), values.map((s) => s.state), snapshots];
   }
-  async readInfinityIdentities(queries: readonly { protocol: 4 | 5; manager: Address; id: Hex }[], current: () => boolean): Promise<InfinityIdentity[]> {
+  async readInfinityIdentities(queries: readonly InfinityIdentityQuery[], current: () => boolean): Promise<InfinityIdentity[]> {
     if (!this.deployment.infinitySnapshots) throw new Error('AGGREGATOR_INFINITY_UNAVAILABLE');
-    const result: InfinityIdentity[] = [];
-    while (result.length < queries.length) {
-      if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
-      const readAt = Date.now(), start = result.length;
-      const page = await this.call<{ values: { valid: boolean; key: InfinityKey; snapshot: SnapshotWords }[]; next: bigint }>(
-        this.deployment.contracts.CandidatePools, INFINITY_CANDIDATES_ABI, 'readInfinityPage', [queries, BigInt(start)], undefined, 0n, COMPACT_DEPTH_POLICY.gas);
-      if (!current()) throw new DOMException('Discovery superseded', 'AbortError');
-      if (!page.values.length || page.next !== BigInt(start + page.values.length) || page.next > BigInt(queries.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
-      for (const [i, row] of page.values.entries()) result.push({ ...row, readAt, snapshot: this.snapshotBatch([row.snapshot], queries[start + i].protocol)[2]![0] });
-    }
-    return result;
+    return (await this.readPoolsWithIdentity([], [], current, queries)).infinity;
   }
   async readDepthBatch(protocol: Pool['protocol'], source: Address, ids: readonly Hex[]): Promise<DepthBatch> {
     if (this.deployment.snapshotPages) return (await this.readSnapshotPages([{ protocol, source, ids }]))[0];
@@ -196,21 +189,42 @@ export class AggregatorClient {
     }
     return values.map((rows, i) => this.snapshotBatch(rows, jobs[i].protocol));
   }
-  async readPoolsWithIdentity(queries: readonly PoolIdentityQuery[], jobs: readonly DepthReadJob[] = [], current: () => boolean = () => true): Promise<{ identities: IdentitySnapshot[]; depths: DepthBatch[] }> {
+  async readPoolsWithIdentity(queries: readonly PoolIdentityQuery[], jobs: readonly DepthReadJob[] = [], current: () => boolean = () => true,
+    infinityQueries: readonly InfinityIdentityQuery[] = []): Promise<{ identities: IdentitySnapshot[]; depths: DepthBatch[]; infinity: InfinityIdentity[] }> {
     const identities: IdentitySnapshot[] = [], values: SnapshotWords[][] = jobs.map(() => []);
+    const infinity: InfinityIdentity[] = [];
     const { input, owners } = snapshotJobs(jobs);
     const requests = queries.map((query) => ({ ...query, id: `0x${query.id.slice(2).padStart(64, '0')}` as Hex }));
     let identity = 0, job = 0, index = 0;
     const normalize = () => { while (job < input.length && index === input[job].ids.length) { job++;index = 0; } };
     normalize();
-    while (identity < queries.length || job < input.length) {
+    while (identity < queries.length || job < input.length || infinity.length < infinityQueries.length) {
       if (!current()) throw new DOMException('Superseded pool read', 'AbortError');
       const readAt = Date.now();
-      const page = await this.call<{ identities: { valid: boolean; source: Address; key: Pool['key']; snapshot: SnapshotWords }[];
-        nextIdentity: bigint; snapshots: { values: SnapshotWords[]; nextJob: bigint; nextIndex: bigint; done: boolean } }>(
-        this.deployment.contracts.CandidatePools, CANDIDATES_ABI, 'readPoolPage', [input, requests, BigInt(identity), BigInt(job), BigInt(index)],
-        undefined, 0n, COMPACT_DEPTH_POLICY.gas);
+      const hasInfinity = infinity.length < infinityQueries.length;
+      const hasRegular = identity < queries.length || job < input.length;
+      const calls: { abi: Abi; functionName: string; args: readonly unknown[] }[] = [];
+      if (hasInfinity) calls.push({ abi: INFINITY_CANDIDATES_ABI, functionName: 'readInfinityPage', args: [infinityQueries, BigInt(infinity.length)] });
+      if (hasRegular) calls.push({ abi: CANDIDATES_ABI, functionName: 'readPoolPage', args: [input, requests, BigInt(identity), BigInt(job), BigInt(index)] });
+      // Both existing cursor methods share one RPC and its gas budget. Infinity
+      // runs first; its queried pools are excluded from the ordinary snapshot jobs.
+      const pages = calls.length === 1 ? [await this.call<unknown>(this.deployment.contracts.CandidatePools,
+        calls[0].abi, calls[0].functionName, calls[0].args, undefined, 0n, COMPACT_DEPTH_POLICY.gas)]
+        : (await readMulticall({ chainId: this.deployment.chainId, calls: calls.map((call) => ({
+          target: this.deployment.contracts.CandidatePools, allowFailure: false, callData: encodeFunctionData(call),
+        })), client: { call: (args) => this.rpc.call({ ...args, blockTag: 'latest', gas: COMPACT_DEPTH_POLICY.gas, batch: false }) },
+        })).map((row, i) => decodeFunctionResult({ ...calls[i], data: row.returnData }));
       if (!current()) throw new DOMException('Superseded pool read', 'AbortError');
+      const infinityStart = infinity.length;
+      if (hasInfinity) {
+        const page = pages[0] as { values: { valid: boolean; key: InfinityKey; snapshot: SnapshotWords }[]; next: bigint };
+        if (!page.values.length || page.next !== BigInt(infinityStart + page.values.length) || page.next > BigInt(infinityQueries.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
+        for (const [i, row] of page.values.entries()) infinity.push({ ...row, readAt,
+          snapshot: this.snapshotBatch([row.snapshot], infinityQueries[infinityStart + i].protocol)[2]![0] });
+      }
+      if (!hasRegular) continue;
+      const page = pages[hasInfinity ? 1 : 0] as { identities: { valid: boolean; source: Address; key: Pool['key']; snapshot: SnapshotWords }[];
+        nextIdentity: bigint; snapshots: { values: SnapshotWords[]; nextJob: bigint; nextIndex: bigint; done: boolean } };
       if (page.nextIdentity !== BigInt(identity + page.identities.length) || page.nextIdentity > BigInt(queries.length)) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
       for (const row of page.identities) {
         if (row.snapshot.state < 0 || row.snapshot.state > 3) throw new Error('AGGREGATOR_INVALID_DEPTH_RESULT');
@@ -222,9 +236,9 @@ export class AggregatorClient {
       }
       const done = identity === queries.length && job === input.length;
       if (page.snapshots.nextJob !== BigInt(job) || page.snapshots.nextIndex !== BigInt(index) || page.snapshots.done !== done) throw new Error('AGGREGATOR_INVALID_DEPTH_CURSOR');
-      if (!done && !page.identities.length && !page.snapshots.values.length) throw new Error('AGGREGATOR_DEPTH_BUDGET_EXHAUSTED');
+      if (!done && !page.identities.length && !page.snapshots.values.length && infinity.length === infinityStart) throw new Error('AGGREGATOR_DEPTH_BUDGET_EXHAUSTED');
     }
-    return { identities, depths: values.map((rows, i) => this.snapshotBatch(rows, jobs[i].protocol)) };
+    return { identities, depths: values.map((rows, i) => this.snapshotBatch(rows, jobs[i].protocol)), infinity };
   }
   async discover(request: DiscoveryRequest, constraints: DiscoveryOptions = {}): Promise<Candidates> {
     const profile = getAggregatorProfile(this.deployment.chainId);
@@ -252,6 +266,19 @@ export class AggregatorClient {
   }
   async search(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
     current: () => boolean = () => true, onProgress?: (result: TimedSearchResult) => void | Promise<void>): Promise<TimedSearchResult> {
+    if (!current()) throw new DOMException('Quote superseded', 'AbortError');
+    const selected = this.routesFor(selection, amount, exactOutput, prepare);
+    const identity = stableHash([selected.request.candidates.tokenIn, selected.request.candidates.tokenOut, selected.request.candidates.maxHops,
+      selected.routes.map(stableHash).sort(), amount, exactOutput, prepare.context, prepare.account]);
+    const previous = this.lastSearch, age = previous ? Date.now() - previous.at : Infinity;
+    // Different metadata can select exactly the same execution routes. Reuse
+    // that amount quote only within the existing normal refresh interval.
+    if (previous?.identity === identity && age >= 0 && age < getSwapRefreshIntervalMs(this.deployment.chainId, 'quote')) {
+      const known = 'kind' in selection;
+      return { ...previous.result, prunedByK: this.enumerated!.pruned ?? previous.result.prunedByK,
+        liquidityFiltered: known ? false : selection.candidates.liquidityFiltered, depthFiltered: known ? false : selection.depthFiltered,
+        evaluationComplete: !known && selection.candidates.discoveryComplete };
+    }
     let cursor: Hex = '0x';
     let winner: RouteQuote | undefined, quotedAt: number | undefined;
     let last!: SearchResult, complete = true;
@@ -286,21 +313,17 @@ export class AggregatorClient {
       if (batch.evaluated !== 1n || batch.retryRequired) complete = false;
     }
     if (!current()) throw new DOMException('Quote superseded', 'AbortError');
-    return { ...last, ...(winner ? { status: 0, quote: winner, quotedAt } : {}), failures,
+    const result: TimedSearchResult = { ...last, ...(winner ? { status: 0, quote: winner, quotedAt } : {}), failures,
       evaluationComplete: complete && !('kind' in selection) && selection.candidates.discoveryComplete };
+    if (complete && winner) this.lastSearch = { identity, at: quotedAt!, result };
+    return result;
   }
-  async searchBatch(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
-    cursor: Hex, maxQuotes: bigint, routeGas: bigint, current: () => boolean = () => true): Promise<BatchSearchResult> {
-    const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
-    active();
-    if (maxQuotes <= 0n || routeGas <= 0n || routeGas > ROUTE_BATCH_POLICY.maximumRouteGas) throw new Error('AGGREGATOR_INVALID_BATCH_BUDGET');
+  private routesFor(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation) {
     const request = this.searchRequest(selection, amount, prepare);
     const identity = stableHash([this.deployment.revision, request, exactOutput, prepare.account]);
     const known = 'kind' in selection;
     if (this.enumerated?.identity !== identity) {
       if (known) {
-        // No depth ranking or fabricated snapshots: batch the small source graph
-        // through the same real quoter, with the existing eight-route ceiling.
         const routes = enumerateCompleteRoutes(request, { maximumRoutes: 9, allInteriorPools: true, shortestFirst: true });
         this.enumerated = { identity, routes: routes.slice(0, 8), pruned: routes.length > 8 };
       } else this.enumerated = { identity,
@@ -308,6 +331,15 @@ export class AggregatorClient {
           : { routes: enumerateCompleteRoutes(request), pruned: selection.candidates.sourcePruned }) };
     }
     const routes = prepare.legContext ? this.enumerated.routes.map((route) => route.map((leg) => ({ ...leg, context: prepare.legContext!(leg) }))) : this.enumerated.routes;
+    return { request, identity, routes };
+  }
+  async searchBatch(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
+    cursor: Hex, maxQuotes: bigint, routeGas: bigint, current: () => boolean = () => true): Promise<BatchSearchResult> {
+    const active = () => { if (!current()) throw new DOMException('Quote superseded', 'AbortError'); };
+    active();
+    if (maxQuotes <= 0n || routeGas <= 0n || routeGas > ROUTE_BATCH_POLICY.maximumRouteGas) throw new Error('AGGREGATOR_INVALID_BATCH_BUDGET');
+    const { request, identity, routes } = this.routesFor(selection, amount, exactOutput, prepare);
+    const known = 'kind' in selection;
     let start = 0n, feeHash = ZERO_HASH;
     if (cursor !== '0x') {
       const [expected, position, fee] = decodeAbiParameters(ROUTE_CURSOR, cursor);
@@ -326,7 +358,7 @@ export class AggregatorClient {
     active();
     if (batch.evaluated > BigInt(supplied.length) || (batch.done && batch.evaluated !== BigInt(supplied.length))) throw new Error('AGGREGATOR_INVALID_BATCH_RESULT');
     const position = start + batch.evaluated, done = position === BigInt(routes.length) && batch.done;
-    return { result: { ...batch.result, prunedByK: this.enumerated.pruned ?? batch.result.prunedByK,
+    return { result: { ...batch.result, prunedByK: this.enumerated!.pruned ?? batch.result.prunedByK,
       liquidityFiltered: known ? false : selection.candidates.liquidityFiltered, depthFiltered: known ? false : selection.depthFiltered,
       evaluationComplete: !known && done && batch.result.evaluationComplete && selection.candidates.discoveryComplete },
     cursor: encodeAbiParameters(ROUTE_CURSOR, [identity, position, batch.feeConfigHash]), done,

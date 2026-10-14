@@ -45,7 +45,7 @@ export interface AggregatorQuoteOptions extends QuoteRequestOptions {
 }
 
 export class AggregatorQuoteSource implements QuoteSource {
-  // Only refresh timing is retained. Each path quote completes its own bounded search.
+  // Only settled attempts throttle refreshes. Cancelled work must remain resumable.
   private readonly pathRefreshes = new Map<string, { amount: string; at: number }>();
   private lastAmountQuote?: { pricingKey: string; raw: RawAggregatorQuote };
   readonly id = AGGREGATOR_SOURCE_ID;
@@ -154,8 +154,9 @@ export class AggregatorQuoteSource implements QuoteSource {
       };
       const better = (a: RouteQuote, b: RouteQuote) => eo ? a.amountIn < b.amountIn : a.amountOut > b.amountOut;
       const accept = (quote: RouteQuote, next: AggregatorRouteRecord['diagnostics'], quotedAt: number) => {
-        best = quote; bestQuotedAt = quotedAt; diagnostics = next; refreshed = makeResult(quote, next, bestQuotedAt); persist(Date.now(), amount.toString());
-        options.onProgress?.({ ...refreshed, provisional: true });
+        const changed = !best || bestQuotedAt !== quotedAt || best !== quote;
+        best = quote; bestQuotedAt = quotedAt; diagnostics = next; refreshed = makeResult(quote, next, bestQuotedAt); persist(0, amount.toString());
+        if (changed) options.onProgress?.({ ...refreshed, provisional: true });
       };
       const diagnostic = (found: { evaluationComplete: boolean; prunedByK: boolean; liquidityFiltered: boolean; depthFiltered: boolean }) => ({
         evaluationComplete: found.evaluationComplete, prunedByK: found.prunedByK, liquidityFiltered: found.liquidityFiltered, depthFiltered: found.depthFiltered,
@@ -198,9 +199,8 @@ export class AggregatorQuoteSource implements QuoteSource {
         } catch (error) { active(); if (error instanceof DOMException && error.name === 'AbortError') throw error; }
       }
       active();
+      const searchStartedAt = Date.now();
       try {
-        this.pathRefreshes.set(identity, { amount: amount.toString(), at: Date.now() });
-        if (this.pathRefreshes.size > 48) this.pathRefreshes.delete(this.pathRefreshes.keys().next().value!);
         const request = createDiscoveryRequest(context.chainId, context.inputToken.address, context.outputToken.address);
         if (!this.dependencies.selectCandidates) throw new Error('AGGREGATOR_SELECTION_REQUIRED');
         const select = this.dependencies.selectCandidates;
@@ -230,7 +230,7 @@ export class AggregatorQuoteSource implements QuoteSource {
             }
             active();
             if (!best || sameRoute || better(priced, best)) accept(priced, diagnostic(found), pricedAt);
-            else persist(Date.now(), amount.toString());
+            else persist(0, amount.toString());
           };
           const found = await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current, publish);
           await publish(found);
@@ -266,7 +266,7 @@ export class AggregatorQuoteSource implements QuoteSource {
               try { await search(candidates); } catch (error) { active();stageFailure = error; /* Full may still supply another usable route. */ }
               if (options.firstOnly && refreshed) {
                 // A light seed supplies a reusable route, not a completed full search.
-                this.pathRefreshes.delete(identity);persist(0, amount.toString());
+                persist(0, amount.toString());
                 return refreshed;
               }
             }
@@ -282,12 +282,22 @@ export class AggregatorQuoteSource implements QuoteSource {
           }
         }
         active();
-        if (refreshed) return await settle();
+        if (refreshed) {
+          const completed = await settle();active();
+          persist(Date.now(), amount.toString());return completed;
+        }
         throw new Error('AGGREGATOR_SEARCH_INCOMPLETE_OR_NO_ROUTE');
       } catch (error) {
         active();
         if (refreshed) return await settle();
         throw Object.assign(new Error('NO_ROUTE'), { cause: error });
+      } finally {
+        // A completed failure still observes the normal retry interval, while an
+        // aborted/superseded light quote cannot suppress the replacement's full search.
+        if (current() && !options.firstOnly) {
+          this.pathRefreshes.set(identity, { amount: amount.toString(), at: searchStartedAt });
+          if (this.pathRefreshes.size > 48) this.pathRefreshes.delete(this.pathRefreshes.keys().next().value!);
+        }
       }
     } finally { finishDiscovery(); }
   }

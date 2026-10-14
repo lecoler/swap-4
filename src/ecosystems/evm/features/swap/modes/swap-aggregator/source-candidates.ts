@@ -5,10 +5,11 @@ import type { DirectoryDiscoveryConfig } from './directory-discovery';
 import { createSourceDiscovery, makeSourceRequest, type SourceDiscoveryOptions } from './source-discovery';
 import type { PoolSourceEvent, PoolSourceService, SourceProfile } from './pool-sources/types';
 import { checkAborted } from './pool-sources/compat';
-import { candidatePoolKey } from '../../../../domains/swap-aggregator/pool-address';
+import { candidatePoolKey, isManagerPool } from '../../../../domains/swap-aggregator/pool-address';
 import { sourceFastRoutes } from './source-fast-routes';
 import { poolId } from './pool-sources/identity';
 import { selectSourceGraph } from './pool-sources/selection';
+import { ZERO_ADDRESS } from '../../../../config/chain-addresses';
 
 export function createSourceCandidates(service: PoolSourceService, profile: () => SourceProfile, policy: Omit<DirectoryDiscoveryConfig, 'directory'>) {
   const discover = createSourceDiscovery(policy);
@@ -21,11 +22,11 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
     let light: PoolSourceEvent | undefined, full: PoolSourceEvent | undefined, wake: (() => void) | undefined;
     const signal = () => wake?.();
     let closed = false;
-    let resolvingLight = false;
+    let discovering = false;
     let preparedFull: ReturnType<typeof discover.prepare> | undefined;
     const discoveryOptions = { ...options, current: () => !closed && options.current() };
     const prepareFull = () => {
-      if (closed || resolvingLight || !full || preparedFull || options.prepareFull === false || options.signal?.aborted || !options.current()) return;
+      if (closed || discovering || !full || preparedFull || options.prepareFull === false || options.signal?.aborted || !options.current()) return;
       preparedFull = discover.prepare(request, client, discoveryOptions, profile(), sourceRequest, full);
       // The generator may be closed while its consumer is still quoting light.
       // Observe cancellation now; discovery consumes the original outcome later.
@@ -49,8 +50,17 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
     const attemptedIdentities = new Set<string>();
     const endpoints = new Set([sourceRequest.marketContext?.input ?? request.tokenIn,
       sourceRequest.marketContext?.output ?? request.tokenOut].map((t) => t.toLowerCase()));
+    const common = new Set([...profile().common, request.wrappedNative, ZERO_ADDRESS].map((t) => t.toLowerCase()));
+    const ordinaryEndpoints = [...endpoints].filter((t) => !common.has(t));
+    const priorityEndpoints = ordinaryEndpoints.length ? new Set(ordinaryEndpoints) : endpoints;
+    const endpointVersion = (event: PoolSourceEvent) => JSON.stringify([
+      selectSourceGraph(sourceRequest, profile(), event.pools.filter((p) => priorityEndpoints.has(p.token0!) || priorityEndpoints.has(p.token1!)),
+        undefined, event.pairs).pools.map((p) => [poolId(p), p.protocol, p.token0, p.token1, p.fee, p.key, p.infinityKey])
+        .sort((a, b) => String(a[0]).localeCompare(String(b[0]))), event.pairs,
+    ]);
+    let processedEndpoints: string | undefined;
     const missingEndpoints = (event: PoolSourceEvent) => selectSourceGraph(sourceRequest, profile(),
-      event.pools.filter((p) => endpoints.has(p.token0!) || endpoints.has(p.token1!)), undefined, event.pairs).pools.filter((p) =>
+      event.pools.filter((p) => priorityEndpoints.has(p.token0!) || priorityEndpoints.has(p.token1!)), undefined, event.pairs).pools.filter((p) =>
       (p.protocol === 2 && !p.key && request.v4Sources.some((s) => s.manager.toLowerCase() === p.manager)
         || (p.protocol === 4 || p.protocol === 5) && !p.infinityKey
           && request.infinitySources?.some((s) => s.protocol === p.protocol && s.manager.toLowerCase() === p.manager))
@@ -59,10 +69,14 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
     const fastEndpoints = new Set<string>();
     const fastRoutes = (event: PoolSourceEvent, allowFull = false) => {
       if (options.fullOnly || fastCount >= 3 || event.type === 'full' && !allowFull) return;
-      const routes = sourceFastRoutes(request, event, policy.poolInitCodeHashes ?? {}, options.boundaries);
+      // A route API supplies a small execution graph. Pool-list sources can
+      // contain many thin alternatives; compare their live snapshots normally.
+      const routes = sourceFastRoutes(request, request.v2Sources.length || request.v3Sources.length
+        ? { ...event, pools: event.pools.filter((p) => p.sources.includes('transit')) } : event,
+      policy.poolInitCodeHashes ?? {}, options.boundaries);
       const identity = routes?.pools.map(candidatePoolKey).sort().join('|');
       if (!routes || identity === lastFast) return;
-      const endpointPools = routes.pools.filter((p) => endpoints.has(p.key.currency0.toLowerCase()) || endpoints.has(p.key.currency1.toLowerCase())).map(candidatePoolKey);
+      const endpointPools = routes.pools.filter((p) => priorityEndpoints.has(p.key.currency0.toLowerCase()) || priorityEndpoints.has(p.key.currency1.toLowerCase())).map(candidatePoolKey);
       // Common bridge metadata often arrives in many pages. A successful fast
       // quote only needs another early search for a newly learned endpoint pool;
       // full still merges and prices all bridge additions together.
@@ -79,6 +93,7 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
     };
     let localPending = !options.fullOnly && (request.v2Sources.length > 0 || request.v3Sources.length > 0);
     let lastCandidates: string | undefined;
+    let waitingForRouteSource = false;
     try {
       for (;;) {
         checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError');
@@ -91,6 +106,12 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
           wake = undefined;options.onSourceWait?.(false);continue;
         }
         light = undefined;
+        if (waitingForRouteSource && event?.type === 'light' && event.sources.some((s) => s.source === 'transit' && s.status === 'pending')) {
+          followLight(event);continue;
+        }
+        if (event?.type === 'light' && options.needsRecovery?.() === false && endpointVersion(event) === processedEndpoints) {
+          followLight(event);continue;
+        }
         const missing = event?.type === 'light' && identityUpdates < 3 ? missingEndpoints(event) : [];
         const resolveEndpointIdentities = missing.length > 0;
         if (event?.type === 'light') {
@@ -104,7 +125,9 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
             // already-pending local comparison still gets its own turn below.
             if (options.needsRecovery?.() === false) { followLight(event);continue; }
           }
-          if (!resolveEndpointIdentities && options.needsRecovery?.() === false) { followLight(event);continue; }
+          // New complete endpoint pools deserve the same early comparison as
+          // missing keys. Common bridge updates still merge into full.
+          if (!resolveEndpointIdentities && options.needsRecovery?.() === false && identityUpdates >= 3) { followLight(event);continue; }
         }
         // A full snapshot already present supersedes pending light work.
         // Full also resolves identities deferred by light, even when the HTTP
@@ -114,8 +137,8 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
           const started = Date.now();
           try {
             let completed = false;
-            if (resolveEndpointIdentities) { identityUpdates++;missing.forEach((p) => attemptedIdentities.add(poolId(p))); }
-            resolvingLight = resolveEndpointIdentities;
+            if (event?.type === 'light') { identityUpdates++;missing.forEach((p) => attemptedIdentities.add(poolId(p))); }
+            discovering = true;
             if (event?.type === 'full') preparedFull ??= discover.prepare(request, client, discoveryOptions, profile(), sourceRequest, event);
             const pending = discover(request, client, { ...discoveryOptions, resolveEndpointIdentities }, profile(), sourceRequest, event,
               event?.type === 'full' ? preparedFull : undefined).then(
@@ -128,7 +151,7 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
               const ready: PoolSourceEvent | undefined = full ?? light;
               if (ready) {
                 const needsIdentity = ready.type === 'light' && identityUpdates < 3 && missingEndpoints(ready).length > 0;
-                const routes = resolvingLight || needsIdentity ? undefined : fastRoutes(ready, event?.type !== 'full' && lastCandidates === undefined);
+                const routes = resolveEndpointIdentities || needsIdentity ? undefined : fastRoutes(ready, event?.type !== 'full' && lastCandidates === undefined);
                 if (routes) {
                   if (ready === light) light = undefined;
                   yield routes;
@@ -139,9 +162,10 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
               wake = undefined;
             }
             const result = await pending;
-            resolvingLight = false;prepareFull();
+            discovering = false;prepareFull();
             if ('error' in result) throw result.error;
             const candidates = result.candidates;
+            if (event) processedEndpoints = endpointVersion(event);
             lastVersion = event?.candidateVersion;readAt = started;
             const version = JSON.stringify([candidates.pools.map((pool, i) => [candidatePoolKey(pool), candidates.depths[i],
               candidates.depthStates[i], candidates.snapshots?.[i]]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))),
@@ -149,11 +173,22 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
             // A fast quote may use a thin pool. Never discard a completed local
             // amount-aware comparison merely because that fast quote succeeded.
             if (version !== lastCandidates) {
+              // A template-only custom-Hook endpoint has no competing price
+              // evidence yet. Let the configured route source arrive first;
+              // on failure/deadline the same pools remain available to full.
+              const sourceProfile = profile();
+              const isolatedHook = !event && !options.boundaries?.first?.enabled && !options.boundaries?.last?.enabled
+                && [...endpoints].filter((t) => !sourceProfile.common.some((c) => c.toLowerCase() === t)).some((t) => {
+                  const pools = candidates.pools.filter((p) => [p.key.currency0.toLowerCase(), p.key.currency1.toLowerCase()].includes(t));
+                  return pools.length > 0 && pools.every((p) => isManagerPool(p.protocol) && p.key.hooks.toLowerCase() !== ZERO_ADDRESS
+                    && !options.discoveryPools?.some((known) => candidatePoolKey(known) === candidatePoolKey(p)));
+                });
+              if (isolatedHook && sourceProfile.transit) { waitingForRouteSource = true;continue; }
               lastCandidates = version;
               yield candidates;
             }
           } catch (error) {
-            resolvingLight = false;prepareFull();
+            discovering = false;prepareFull();
             checkAborted(options.signal);
             if (!options.current() || event?.type === 'full') throw error;
             // A failed light read must not prevent full from supplying a working route.

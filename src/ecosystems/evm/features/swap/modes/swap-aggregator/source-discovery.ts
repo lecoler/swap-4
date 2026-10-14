@@ -94,11 +94,20 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
     const v4Graph = selectSourceGraph(sourceRequest, profile, metadata.filter((p) => isManagerPool(p.protocol ?? -1)), protectedIds, event?.pairs);
     const targets = unique([sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
       ...metadata.flatMap((p) => p.queriedTokens)]);
-    const chosen = mergePools(targets.map((token) => selectSourcePools(metadata.filter((p) => p.id.length === 42 &&
-      (p.queriedTokens.includes(token) || p.token0 === token || p.token1 === token)), 8, protectedIds)));
+    // Pair-scoped APIs tag bridge pools with both queried endpoints. That tag
+    // does not make a known bridge pool an endpoint pool: rank known currencies
+    // by actual membership, reserving query tags for incomplete identities.
+    const hintFor = (p: SourcePool, protocol: 0 | 1): PoolHint => ({ protocol, address: p.id as Address,
+      token0: p.token0, token1: p.token1, fee: p.fee,
+      tokens: new Set(p.token0 && p.token1 ? [p.token0, p.token1] : p.queriedTokens) });
+    // Exact CREATE2 identities in the bounded graph need no identity RPC. Keep
+    // intermediate pools too, including advertised fees outside local templates.
+    const exact = selectSourceGraph(sourceRequest, profile, metadata, protectedIds, event?.pairs).pools.filter((p) =>
+      (p.protocol === 0 || p.protocol === 1) && !!resolvePoolIdentity(request, hintFor(p, p.protocol), policy.poolInitCodeHashes ?? {}));
+    const chosen = mergePools([exact, ...targets.map((token) => selectSourcePools(metadata.filter((p) => p.id.length === 42 &&
+      (p.token0 && p.token1 ? p.token0 === token || p.token1 === token : p.queriedTokens.includes(token))), 8, protectedIds))]);
     const hints: PoolHint[] = chosen.flatMap((p) => (p.protocol === 0 || p.protocol === 1 ? [p.protocol] as const : p.protocol === undefined ? [0, 1] as const : []).map((protocol) =>
-      ({ protocol, address: p.id as Address, token0: p.token0, token1: p.token1, fee: p.fee,
-        tokens: new Set(p.queriedTokens.length ? p.queriedTokens : unique([p.token0!, p.token1!].filter(Boolean))) })));
+      hintFor(p, protocol)));
     const combined = client.deployment.identitySnapshots ? createIdentitySnapshotReader(client, current, reads, () => {
       // Read the advertised graph's known pools/probes with its missing identities.
       // Final graph selection still runs after recovery; newly revealed pairs are
@@ -115,6 +124,9 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
         if (i < 0) continue;
         pairs.add(`${p.manager}:${pair(p.token0!, p.token1!)}`);
         if (p.key) pools.push({ protocol: 2, source: p.manager, reader: request.v4Sources[i].stateView, sourceIndex: BigInt(i), pool: ZERO_ADDRESS, key: p.key });
+      }
+      for (const p of graph.pools) if (isInfinity(p.protocol ?? -1)) {
+        const pool = infinityCandidate(p, request);if (pool) pools.push(pool);
       }
       for (const [i, a] of currencies.entries()) for (const b of currencies.slice(i + 1)) {
         if (!graph.allowed.has(pair(normal(a), normal(b)))) continue;
@@ -147,7 +159,7 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
     const [recovered, verified, infinity] = await Promise.all([
       v4Identities(request, client, managerHints.length ? managerHints : v4Graph.pools, current, event?.type === 'full' || !!earlyPools.length, combined),
       identities(request, client, hints, current, event?.type !== 'light', combined),
-      infinityIdentities(request, client, managerHints.length ? managerHints : v4Graph.pools, current, event?.type === 'full' || !!earlyPools.length, reads),
+      infinityIdentities(request, client, managerHints.length ? managerHints : v4Graph.pools, current, event?.type === 'full' || !!earlyPools.length, reads, combined),
     ]);active();
     metadata = mergePools([metadata, recovered, infinity]);
     const byAddress = new Map(verified.map((p) => [p.pool, p]));
