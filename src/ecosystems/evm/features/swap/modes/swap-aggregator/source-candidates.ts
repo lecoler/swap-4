@@ -1,5 +1,5 @@
 import type { AggregatorClient } from '../../../../domains/swap-aggregator/client';
-import type { CandidateStage, DiscoveryRequest } from '../../../../domains/swap-aggregator/types';
+import type { CandidateStage, DiscoveryRequest, KnownPoolRoutes } from '../../../../domains/swap-aggregator/types';
 import { getQuoteCacheSoftTtlMs } from '../../../../config/quote-lifetime';
 import type { DirectoryDiscoveryConfig } from './directory-discovery';
 import { createSourceDiscovery, makeSourceRequest, type SourceDiscoveryOptions } from './source-discovery';
@@ -15,6 +15,7 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
   const discover = createSourceDiscovery(policy);
   return async function* (request: DiscoveryRequest, client: AggregatorClient, options: SourceDiscoveryOptions & {
     fullOnly?: boolean; sourceLease?: AbortSignal; prepareFull?: boolean;
+    fastRoutes?: Promise<KnownPoolRoutes | undefined>;
     needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
   }): AsyncGenerator<CandidateStage> {
     options = { ...options, boundaries: { ...policy.boundaries?.(request.tokenIn, request.tokenOut), ...options.boundaries } };
@@ -22,6 +23,8 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
     let light: PoolSourceEvent | undefined, full: PoolSourceEvent | undefined, wake: (() => void) | undefined;
     const signal = () => wake?.();
     let closed = false;
+    let onlyFull = !!options.fullOnly, fastPending = !!options.fastRoutes, initialFast: KnownPoolRoutes | undefined;
+    void options.fastRoutes?.then((routes) => { initialFast = routes;fastPending = false;signal(); }, () => { fastPending = false;signal(); });
     let discovering = false;
     let preparedFull: ReturnType<typeof discover.prepare> | undefined;
     const discoveryOptions = { ...options, current: () => !closed && options.current() };
@@ -68,7 +71,7 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
     let lastFast: string | undefined, fastCount = 0;
     const fastEndpoints = new Set<string>();
     const fastRoutes = (event: PoolSourceEvent, allowFull = false) => {
-      if (options.fullOnly || fastCount >= 3 || event.type === 'full' && !allowFull) return;
+      if (onlyFull || fastCount >= 3 || event.type === 'full' && !allowFull) return;
       // A route API supplies a small execution graph. Pool-list sources can
       // contain many thin alternatives; compare their live snapshots normally.
       const routes = sourceFastRoutes(request, request.v2Sources.length || request.v3Sources.length
@@ -85,19 +88,34 @@ export function createSourceCandidates(service: PoolSourceService, profile: () =
       lastFast = identity;fastCount++;return routes;
     };
     const followLight = (event: PoolSourceEvent) => {
-      if (full || event.settled || options.fullOnly || followedVersions.has(event.candidateVersion)) return;
+      if (full || event.settled || onlyFull || followedVersions.has(event.candidateVersion)) return;
       followedVersions.add(event.candidateVersion);
       // Metadata-only pages must not exhaust the opportunities to learn a new
       // endpoint. RPC work is bounded separately; collection has its own deadline.
       stops.push(service.subscribe({ ...sourceRequest, type: 'light', afterVersion: event.candidateVersion }, (e) => { light = e;signal(); }));
     };
-    let localPending = !options.fullOnly && (request.v2Sources.length > 0 || request.v3Sources.length > 0);
+    const canReadLocal = request.v2Sources.length > 0 || request.v3Sources.length > 0;
+    let localPending = !onlyFull && !options.fastRoutes && canReadLocal;
+    let awaitingFast = !!options.fastRoutes;
     let lastCandidates: string | undefined;
     let waitingForRouteSource = false;
     try {
       for (;;) {
         checkAborted(options.signal);if (!options.current()) throw new DOMException('Discovery superseded', 'AbortError');
-        const event = full ?? light;
+        if (awaitingFast && !full) {
+          if (!fastPending) {
+            awaitingFast = false;
+            if (initialFast) yield initialFast;
+            onlyFull ||= !!initialFast && options.needsRecovery?.() === false;
+            localPending = !onlyFull && canReadLocal;
+          } else {
+            // The fast route is already an RPC. A seed takeover waits for it
+            // instead of cancelling metadata and starting the same work again.
+            await new Promise<void>((resolve) => { wake = resolve;if (options.signal?.aborted) resolve(); });
+            wake = undefined;continue;
+          }
+        }
+        const event = full ?? (onlyFull || awaitingFast ? undefined : light);
         if (!event && !localPending) {
           await new Promise<void>((resolve) => {
             wake = resolve;options.onSourceWait?.(true);

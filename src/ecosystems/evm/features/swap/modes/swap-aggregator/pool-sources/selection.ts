@@ -4,21 +4,26 @@ import { currencyPathPlan, sourceScope } from './scope';
 import type { PoolSourceRequest, SourcePool, SourcePair, SourceProfile } from './types';
 
 export const SOURCE_SELECTION = { poolsPerPair: 8, identitiesPerEndpoint: 8, currencyPaths: 8, unknown: 2 } as const;
-export function selectSourcePools(pools: readonly SourcePool[], maximum = SOURCE_SELECTION.poolsPerPair, protectedIds = new Set<string>()) {
+export function selectSourcePools(pools: readonly SourcePool[], maximum = SOURCE_SELECTION.poolsPerPair, protectedIds = new Set<string>(), verifiedIds = new Set<string>()) {
   const sorted = [...pools].sort((a, b) => (usd(b) ?? -1) - (usd(a) ?? -1) || poolId(a).localeCompare(poolId(b)));
   const result: SourcePool[] = [], seen = new Set<string>();
   const add = (p?: SourcePool) => { if (p && result.length < maximum && !seen.has(poolId(p))) { result.push(p);seen.add(poolId(p)); } };
   sorted.filter((p) => protectedIds.has(poolId(p))).forEach(add);
+  const verified = sorted.filter((p) => verifiedIds.has(poolId(p)));
+  // Keep one proven identity before optional metadata can consume every slot.
+  // Low-fee and unknown-depth alternatives retain their existing reservations.
+  add(verified[0]);
   add([...sorted].filter((p) => p.fee !== undefined && p.fee < 1_000_000).sort((a, b) => a.fee! - b.fee!)[0]);
   sorted.filter((p) => usd(p) === undefined || p.key && (p.key.hooks !== '0x0000000000000000000000000000000000000000' || p.key.fee === 0x800000))
     .slice(0, SOURCE_SELECTION.unknown).forEach(add);
+  verified.forEach(add);
   sorted.forEach(add);return result;
 }
-export function selectSourceGraph(request: PoolSourceRequest, profile: SourceProfile, pools: readonly SourcePool[], protectedIds = new Set<string>(), pairs: readonly SourcePair[] = []) {
+export function selectSourceGraph(request: PoolSourceRequest, profile: SourceProfile, pools: readonly SourcePool[], protectedIds = new Set<string>(), pairs: readonly SourcePair[] = [], verifiedIds = new Set<string>()) {
   const normal = (a: Address) => (a.toLowerCase() === '0x0000000000000000000000000000000000000000' ? profile.wrappedNative : a).toLowerCase() as Address;
   const grouped = new Map<string, SourcePool[]>();
   for (const p of pools) if (p.token0 && p.token1) { const k = pair(p.token0, p.token1), list = grouped.get(k) ?? [];list.push(p);grouped.set(k, list); }
-  const selected = [...grouped.values()].flatMap((values) => selectSourcePools(values, SOURCE_SELECTION.poolsPerPair, protectedIds));
+  const selected = [...grouped.values()].flatMap((values) => selectSourcePools(values, SOURCE_SELECTION.poolsPerPair, protectedIds, verifiedIds));
   const values = new Map<string, number>();
   for (const p of selected) {
     const value = usd(p);if (value === undefined) continue;

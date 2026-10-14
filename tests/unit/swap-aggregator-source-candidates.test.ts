@@ -13,6 +13,8 @@ import { poolIdentityCache } from '../../src/ecosystems/evm/domains/swap-aggrega
 import { sourceFastRoutes } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-fast-routes';
 import { createInfinityIdentityReader } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/infinity-pool-identity';
 import { SWAP_REFRESH_POLICY } from '../../src/ecosystems/evm/config/quote-lifetime';
+import { selectSourceGraph } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/selection';
+import { pricePath, pricePoolScope } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
 const generic = { fee: 500, tickSpacing: 10, hooks: a(0) };
@@ -37,6 +39,30 @@ function fixture() {
 }
 afterEach(async () => { await poolIdentityCache.flush();poolIdentityCache.clearMemory();vi.useRealTimers(); });
 describe('two-stage candidate session', () => {
+  it.each([false, true])('reads the verified parent native bridge in the existing batch despite route-budget pruning (reverse=%s)', async (reverse) => {
+    const f = fixture(), factory = a(20), hash = `0x${'11'.repeat(32)}` as Hex, wrapped = a(10000);
+    f.discover.mockImplementation((r, options) => discoverCandidatePools(r, f.read, { ...options,
+      readTogether: (jobs) => Promise.all(jobs.map((job) => f.read(job.protocol, job.source, job.ids))) }));
+    const sourceProfile = { ...profile, wrappedNative: wrapped, common: [a(2), ...Array.from({ length: 8 }, (_, i) => a(21 + i)), wrapped] };
+    const r = { ...request, tokenIn: reverse ? a(1) : a(2), tokenOut: reverse ? a(2) : a(1), wrappedNative: wrapped,
+      v2Sources: [{ factory }], v4Sources: [] };
+    const pool = (token0: Address, token1: Address): SourcePool => ({
+      id: computeV2PoolAddress(factory, token0, token1, hash).toLowerCase() as Address, protocol: 0, token0, token1,
+      queriedTokens: [a(1)], sources: ['pancake'], observations: [{ source: 'pancake', metric: 'usd', value: '1', fetchedAt: Date.now() }],
+    });
+    const endpoint = pool(a(1), a(3)), dust = pool(a(2), a(3)), bridge = pool(a(3), wrapped);
+    const options = { current: () => true }, sourceRequest = makeSourceRequest(r, 4663, options);
+    expect(selectSourceGraph(sourceRequest, sourceProfile, [endpoint, dust]).allowed.has([a(3), wrapped].sort().join(':'))).toBe(false);
+    f.read.mockImplementation(async (_protocol, _source, ids) => [ids.map((id) => id.toLowerCase() === bridge.id ? 1000n : [endpoint.id, dust.id].includes(id.toLowerCase() as Address) ? 1n : 0n),
+      ids.map((id) => [endpoint.id, dust.id, bridge.id].includes(id.toLowerCase() as Address) ? 1 : 0)]);
+    const discover = createSourceDiscovery({ ...f.policy, commonTokens: () => sourceProfile.common, poolInitCodeHashes: { [factory]: hash }, v4TemplatesForPair: () => [] });
+    await discover(r, f.client, options, sourceProfile, sourceRequest, event('full', [endpoint, dust]));
+    expect(f.read).toHaveBeenCalledOnce();
+    expect(f.read.mock.calls[0][2].map((id) => id.toLowerCase())).toContain(bridge.id);
+    expect(pricePath(pricePoolScope(f.client.deployment), a(3), [wrapped], wrapped)?.map((p) => p.pool.toLowerCase())).toEqual([bridge.id]);
+    await discover(r, f.client, options, sourceProfile, sourceRequest, event('full', [endpoint, dust]));
+    expect(f.read).toHaveBeenCalledOnce();
+  });
   it('compares a newly complete endpoint before unrelated providers settle and reuses its full snapshot', async () => {
     const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
     const stages = createSourceCandidates({ subscribe(r, cb) { callbacks.set(r.type, cb);return () => {}; } }, () => profile,
@@ -140,6 +166,63 @@ describe('two-stage candidate session', () => {
     await discover(r, f.client, options, profile, makeSourceRequest(r, 4663, options), event('full', [...unrelated, endpoint]));
     expect(f.discover.mock.calls[0][1].knownAddressPools?.some((p) => p.pool === endpoint.id)).toBe(true);
     expect(f.discover.mock.calls[0][1].pairAllowed?.(a(2), a(3))).toBe(true);
+  });
+  it.each(['wrong-address', 'unsupported-manager', 'unknown-protocol'] as const)(
+    'keeps a verified non-template V3 pool when high-TVL %s hints fill the source budget', async (kind) => {
+      const f = fixture(), factory = a(21), hash = `0x${'11'.repeat(32)}` as Hex;
+      const r = { ...request, v3Sources: [{ factory, feeTiers: [500] }], v4Sources: [] };
+      const verified: SourcePool = { id: computeV3PoolAddress(factory, a(1), a(2), 777, hash).toLowerCase() as Address,
+        protocol: 1, fee: 777, token0: a(1), token1: a(2), queriedTokens: [a(1)], sources: ['subgraph'],
+        observations: [{ source: 'subgraph', metric: 'usd', value: '1', fetchedAt: Date.now() }] };
+      const noise: SourcePool[] = Array.from({ length: 8 }, (_, i) => {
+        const key = { currency0: a(1), currency1: a(2), ...generic, fee: 100 + i };
+        return { ...verified, id: kind === 'unsupported-manager' ? computeV4PoolId(key) : a(100 + i),
+          protocol: kind === 'unsupported-manager' ? 2 : kind === 'unknown-protocol' ? undefined : 1,
+          ...(kind === 'unsupported-manager' ? { manager: a(90), key } : {}), fee: 100 + i,
+          observations: [{ source: 'subgraph', metric: 'usd', value: '1000000', fetchedAt: Date.now() }] };
+      });
+      const call = vi.fn(async () => { throw new Error('optional identity RPC unavailable'); });
+      const client = { ...f.client, rpc: { call } } as unknown as AggregatorClient, options = { current: () => true };
+      const candidates = await createSourceDiscovery({ ...f.policy, poolInitCodeHashes: { [factory]: hash }, v4TemplatesForPair: () => [] })(
+        r, client, options, profile, makeSourceRequest(r, 4663, options), event('full', [...noise, verified]));
+      expect(f.discover.mock.calls[0][1].knownAddressPools).toContainEqual(expect.objectContaining({ pool: verified.id }));
+      expect(candidates.pools).toContainEqual(expect.objectContaining({ pool: verified.id, key: expect.objectContaining({ fee: 777 }) }));
+      if (kind === 'unknown-protocol') expect(call).toHaveBeenCalled();
+    });
+  it('retains unknown identity probes alongside a full pair of verified pools', async () => {
+    const f = fixture(), factory = a(21), hash = `0x${'11'.repeat(32)}` as Hex;
+    const r = { ...request, v3Sources: [{ factory, feeTiers: [500] }], v4Sources: [] };
+    const pools: SourcePool[] = Array.from({ length: 8 }, (_, i) => ({
+      id: computeV3PoolAddress(factory, a(1), a(2), 700 + i, hash).toLowerCase() as Address,
+      protocol: 1, fee: 700 + i, token0: a(1), token1: a(2), queriedTokens: [a(1)], sources: ['subgraph'],
+      observations: [{ source: 'subgraph', metric: 'usd', value: '100', fetchedAt: Date.now() }],
+    }));
+    const unknown: SourcePool = { ...pools[0], id: a(99), protocol: undefined, fee: undefined, observations: [] };
+    const call = vi.fn(async () => { throw new Error('optional identity RPC unavailable'); });
+    const client = { ...f.client, rpc: { call } } as unknown as AggregatorClient, options = { current: () => true };
+    const prepared = await createSourceDiscovery({ ...f.policy, poolInitCodeHashes: { [factory]: hash }, v4TemplatesForPair: () => [] }).prepare(
+      r, client, options, profile, makeSourceRequest(r, 4663, options), event('full', [...pools, unknown]));
+    expect(prepared.chosen).toHaveLength(8);
+    expect(prepared.chosen).toContainEqual(unknown);
+    expect(prepared.known.length).toBeGreaterThan(0);
+    expect(call).toHaveBeenCalled();
+  });
+  it.each(['pool-id', 'currencies'] as const)('rejects high-TVL V4 keys with mismatched %s before they can evict a complete pool', async (kind) => {
+    const f = fixture(), verified: SourcePool = { ...sourcePool(777), observations: [
+      { source: 'subgraph', metric: 'usd', value: '1', fetchedAt: Date.now() }] };
+    const noise = Array.from({ length: 8 }, (_, i): SourcePool => {
+      const p = sourcePool(100 + i);
+      return { ...p, ...(kind === 'pool-id' ? { key: { ...p.key!, tickSpacing: 60 } } : { token1: a(3) }),
+        observations: [{ source: 'subgraph', metric: 'usd', value: '1000000', fetchedAt: Date.now() }] };
+    });
+    const options = { current: () => true }, sourceRequest = makeSourceRequest(request, 4663, options);
+    const discover = createSourceDiscovery(f.policy), full = event('full', [...noise, verified]);
+    const prepared = await discover.prepare(request, f.client, options, profile, sourceRequest, full);
+    expect(prepared.graph.pools).toEqual([verified]);
+    expect(prepared.known).toContainEqual(expect.objectContaining({ key: verified.key }));
+    const candidates = await discover(request, f.client, options, profile, sourceRequest, full, Promise.resolve(prepared));
+    expect(candidates.pools).toContainEqual(expect.objectContaining({ key: verified.key }));
+    expect(f.read.mock.calls.flatMap((call) => call[2]).some((id) => noise.some((p) => p.id === id))).toBe(false);
   });
   it('keeps a verified parent/common bridge with an advertised V3 fee outside local templates', async () => {
     const f = fixture(), factory = a(20), factory3 = a(21), hash = `0x${'11'.repeat(32)}` as Hex;

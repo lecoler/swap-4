@@ -1,6 +1,6 @@
 import { XLAYER_DISCOVERY_POLICY, xlayerSourceProfile } from './config/xlayer';
 import { PGP_DISCOVERY_POLICY, pgpSourceProfile } from './config/pgp';
-import { AggregatorQuoteSource } from '../../../../domains/swap-aggregator/quote-source';
+import { AggregatorQuoteSource, type AggregatorCandidateOptions } from '../../../../domains/swap-aggregator/quote-source';
 import { AggregatorClient, stableHash } from '../../../../domains/swap-aggregator/client';
 import { getAggregatorProfile } from '../../../../domains/swap-aggregator/config/profiles';
 import type { DirectoryDiscoveryConfig } from './directory-discovery';
@@ -24,7 +24,7 @@ import { instantLaunchBrand } from './instant-launch';
 import { prepareRouterMarkets } from './router-markets';
 import { getTaxSimulatorDeployment } from '../../../../domains/swap-aggregator/tax-simulator-config';
 import type { Address } from 'viem';
-import type { RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
+import type { DiscoveryRequest, KnownPoolRoutes, RawAggregatorQuote } from '../../../../domains/swap-aggregator/types';
 import { checkAborted } from './pool-sources/compat';
 import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains/swap-aggregator/price-pools';
 import { marketFeeScope } from '../../../../domains/swap-aggregator/market-fees';
@@ -36,8 +36,13 @@ export interface AggregatorSourceChain {
   localOnly?: boolean;
   policy: Omit<DirectoryDiscoveryConfig, 'directory'>;
   sourceProfile: () => SourceProfile;
+  fastRoutes?: (request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions) => Promise<KnownPoolRoutes | undefined>;
 }
-const CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 196, policy: XLAYER_DISCOVERY_POLICY, sourceProfile: xlayerSourceProfile }, { chainId: 42161, policy: ARBITRUM_DISCOVERY_POLICY, sourceProfile: arbitrumSourceProfile }, { chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile }, { chainId: 4663, policy: ROBINHOOD_DISCOVERY_POLICY, sourceProfile: robinhoodSourceProfile }, { chainId: 1, policy: ETHEREUM_DISCOVERY_POLICY, sourceProfile: ethereumSourceProfile }, { chainId: 8453, policy: BASE_DISCOVERY_POLICY, sourceProfile: baseSourceProfile }];
+const bscFastRoutes: NonNullable<AggregatorSourceChain['fastRoutes']> = async (request, client, options) =>
+  (await import('./bsc-legacy-fast-routes')).bscLegacyFastRoutes(request, client, { ...options,
+    childHints: options.tokens.flatMap((token) => token.v2Routing ? [{ childToken: token.address,
+      router: token.v2Routing.routerAddress, baseTokens: [...token.v2Routing.additionalBaseAddresses] }] : []) });
+const CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 196, policy: XLAYER_DISCOVERY_POLICY, sourceProfile: xlayerSourceProfile }, { chainId: 42161, policy: ARBITRUM_DISCOVERY_POLICY, sourceProfile: arbitrumSourceProfile }, { chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile, fastRoutes: bscFastRoutes }, { chainId: 4663, policy: ROBINHOOD_DISCOVERY_POLICY, sourceProfile: robinhoodSourceProfile }, { chainId: 1, policy: ETHEREUM_DISCOVERY_POLICY, sourceProfile: ethereumSourceProfile }, { chainId: 8453, policy: BASE_DISCOVERY_POLICY, sourceProfile: baseSourceProfile }];
 let sharedService: PoolSourceService | undefined;
 const LOCAL_CHAINS: readonly AggregatorSourceChain[] = [{ chainId: 860621, localOnly: true, policy: PGP_DISCOVERY_POLICY, sourceProfile: pgpSourceProfile }];
 const ALL_CHAINS = [...CHAINS, ...LOCAL_CHAINS];
@@ -47,8 +52,8 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
   const createService = () => chains === ALL_CHAINS ? createPoolSourceService() : createPoolSourceService((chainId) => profiles.get(chainId)?.());
   const service = suppliedService ?? (chains === ALL_CHAINS ? sharedService ??= createService() : createService());
   const discoveries = new Map(chains.filter((c) => !c.localOnly).map(({ chainId, policy, sourceProfile }) => [chainId, createSourceCandidates(service, sourceProfile, policy)]));
-  const discoveryRevision = (selectedChain: number) => `source-fast-routes-v7:${stableHash(chains.filter((c) => c.chainId === selectedChain).map(({ chainId, sourceProfile, policy }) =>
-    [chainId, sourceProfile().revision, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes, policy.v4PositionManagers]))}`;
+  const discoveryRevision = (selectedChain: number) => `source-fast-routes-v9:${stableHash(chains.filter((c) => c.chainId === selectedChain).map(({ chainId, sourceProfile, policy, fastRoutes }) =>
+    [chainId, !!fastRoutes, sourceProfile().revision, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes, policy.v4PositionManagers]))}`;
   return withSelectionQuote(new AggregatorQuoteSource({
     async prepare(context, options) {
       const deployment = getAggregatorDeployment(context.chainId);if (!deployment) throw new Error('AGGREGATOR_DEPLOYMENT_UNAVAILABLE');
@@ -137,7 +142,8 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
       }
       const discover = discoveries.get(client.deployment.chainId);
       if (!discover) throw new Error('AGGREGATOR_SOURCE_CHAIN_UNSUPPORTED');
-      yield* discover(request, client, options);
+      const fast = chains.find((c) => c.chainId === client.deployment.chainId)?.fastRoutes;
+      yield* discover(request, client, { ...options, fastRoutes: fast && !options.fullOnly ? fast(request, client, options) : undefined });
     },
   }), (context) => stableHash([ROUTE_POLICY_REVISION, getAggregatorDeployment(context.chainId), discoveryRevision(context.chainId),
     context.inputToken.address.toLowerCase(), context.inputToken.decimals, context.inputToken.v2Routing,

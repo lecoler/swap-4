@@ -4,7 +4,8 @@ import { BSC_AGGREGATOR_DEPLOYMENT as deployment } from '../../src/ecosystems/ev
 import { getAggregatorProfile } from '../../src/ecosystems/evm/domains/swap-aggregator/config/profiles';
 import { computeV2PoolAddress, computeV3PoolAddress, INFINITY_HOP } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import { quotedPriceLegs, quotePricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-price-path';
-import { pricePoolScope, rememberPricePools } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
+import { pricePoolScope, rememberPricePools, pricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
+import { AggregatorClient } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { getTokenPrices, subscribePriceChanges } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/market-prices';
 import { HandlerTokenPriceClient } from '../../src/ecosystems/evm/domains/handler/handler-token-price-client';
 import { buildHandlerPriceContextKey } from '../../src/ecosystems/evm/domains/handler/handler-price-context';
@@ -75,6 +76,80 @@ describe('market prices follow the selected quote pools', () => {
     expect(quotePricePath(legs, a(18), [usd], wrapped, () => [bridge])?.map((p) => p.pool)).toEqual([selected.pool, bridge.pool]);
     expect(quotePricePath(legs, a(18), [usd], wrapped, () => [legs[0].pool!, bridge])).toBeUndefined();
   });
+  it.each([false, true])('prices both ends of a non-USD single-pool quote using its parent bridge (reverse=%s)', (reverse) => {
+    const child = a(30), parent = a(31), selected = v2(reverse ? parent : child, reverse ? child : parent);
+    const legs = quotedPriceLegs(raw([selected.step])), bridge = quotedPriceLegs(raw([v2(parent, usd).step]))[0].pool!;
+    const read = (from:Address) => from === parent ? [bridge] : undefined;
+    expect(quotePricePath(legs, child, [usd], wrapped, read)?.map((p) => p.pool)).toEqual([selected.pool, bridge.pool]);
+    expect(quotePricePath(legs, parent, [usd], wrapped, read)?.map((p) => p.pool)).toEqual([bridge.pool]);
+    expect(quotePricePath(quotedPriceLegs(raw([step(a(999), [child, parent], ['0x'])])), parent, [usd], wrapped, read)).toBeUndefined();
+    expect(quotePricePath(legs, a(32), [usd], wrapped, read)).toBeUndefined();
+  });
+  it('discovers only missing USD bridges while keeping a quoted child-parent pool', async () => {
+    const child = a(33), parent = a(34), selected = v2(child, parent), bridge = v2(parent, wrapped);
+    const ctx = context(raw([selected.step], 33));
+    mocks.prices.mockResolvedValue([result(child, 7n), result(parent, 8n)]);
+    const discover = vi.spyOn(AggregatorClient.prototype, 'discover').mockImplementation(async () => {
+      await Promise.resolve();
+      rememberPricePools(pricePoolScope(deployment), { pools: [{ protocol: 0, source: bridge.factory, pool: bridge.pool, reader: a(0),
+        key: { currency0: parent, currency1: wrapped, fee: 0, tickSpacing: 0, hooks: a(0) } }], depths: [100n] } as unknown as Candidates);
+      return {} as Candidates;
+    });
+    const childToken = { ...token(33), v2Routing: { routerAddress: a(50), additionalBaseAddresses: [parent] } };
+    expect(await getTokenPrices(56, [childToken, token(34)], ctx)).toEqual({ [child]: 7, [parent]: 8 });
+    expect(discover).toHaveBeenCalledOnce();
+    expect(discover.mock.calls[0][0].tokenIn).toBe(parent);
+    expect(mocks.prices.mock.calls[0][1].get(child).map((p:{ pool: Address }) => p.pool)).toEqual([selected.pool, bridge.pool]);
+    expect(mocks.prices.mock.calls[0][1].get(parent).map((p:{ pool: Address }) => p.pool)).toEqual([bridge.pool]);
+  });
+  it('skips an attractive bridge back through the quoted child and keeps its actual first pool', () => {
+    const child = a(35), parent = a(36), selected = v2(child, parent), childUsd = v2(child, usd), parentUsd = v2(parent, wrapped);
+    const scope = `${pricePoolScope(deployment)}:excluded-bridge`;
+    const entries = [selected, childUsd, parentUsd].map((p) => {
+      const [currency0, currency1] = p.step.segment.params.tokens.map((t) => t.toLowerCase() as Address).sort();
+      return { protocol: 0, source: p.factory, pool: p.pool, reader: a(0), key: { currency0, currency1, fee: 0, tickSpacing: 0, hooks: a(0) } };
+    });
+    rememberPricePools(scope, { pools: entries, depths: [1000n, 1000n, 10n] } as unknown as Candidates);
+    const legs = quotedPriceLegs(raw([selected.step]));
+    expect(pricePath(scope, parent, [usd, wrapped], wrapped)?.map((p) => p.pool)).toEqual([selected.pool, childUsd.pool]);
+    expect(quotePricePath(legs, child, [usd, wrapped], wrapped,
+      (from, excluded) => pricePath(scope, from, [usd, wrapped], wrapped, excluded))?.map((p) => p.pool)).toEqual([selected.pool, parentUsd.pool]);
+  });
+  it.each([false, true])('uses one parent USD basis for both ends even when the child has another USD pool (reverse=%s)', async (reverse) => {
+    const n = reverse ? 38 : 37, child = a(n), parent = a(n + 100);
+    const selected = v2(reverse ? parent : child, reverse ? child : parent), parentUsd = v2(parent, wrapped), childUsd = v2(child, usd);
+    const entries = [parentUsd, childUsd].map((p) => {
+      const [currency0, currency1] = p.step.segment.params.tokens.map((t) => t.toLowerCase() as Address).sort();
+      return { protocol: 0, source: p.factory, pool: p.pool, reader: a(0), key: { currency0, currency1, fee: 0, tickSpacing: 0, hooks: a(0) } };
+    });
+    rememberPricePools(pricePoolScope(deployment), { pools: entries, depths: [10n, 10000n] } as unknown as Candidates);
+    mocks.prices.mockResolvedValue([result(child, 1n), result(parent, 40n)]);
+    const childToken = { ...token(n), v2Routing: { routerAddress: a(50), additionalBaseAddresses: [parent] } };
+    await getTokenPrices(56, [childToken, token(n + 100)], context(raw([selected.step], n)));
+    expect(mocks.prices.mock.calls[0][1].get(child).map((p:{ pool: Address }) => p.pool)).toEqual([selected.pool, parentUsd.pool]);
+    expect(mocks.prices.mock.calls[0][1].get(parent).map((p:{ pool: Address }) => p.pool)).toEqual([parentUsd.pool]);
+  });
+  it('keeps the target market pool while preferring an observed deeper USD reference bridge to the execution bridge', () => {
+    const selected = v2(a(39), a(40)), quotedBridge = v2(a(40), usd), referenceBridge = v2(a(40), wrapped);
+    const value = raw([selected.step, quotedBridge.step]), legs = quotedPriceLegs(value);
+    const reference = quotedPriceLegs(raw([referenceBridge.step]))[0].pool!;
+    const before = JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? v.toString() : v);
+    expect(quotePricePath(legs, a(39), [usd, wrapped], wrapped, (from) => from === a(40) ? [reference] : undefined)
+      ?.map((p) => p.pool)).toEqual([selected.pool, referenceBridge.pool]);
+    expect(quotePricePath(legs, a(39), [usd, wrapped], wrapped, () => undefined)?.map((p) => p.pool))
+      .toEqual([selected.pool, quotedBridge.pool]);
+    expect(JSON.stringify(value, (_k, v) => typeof v === 'bigint' ? v.toString() : v)).toBe(before);
+  });
+  it.each([usd, wrapped])('keeps a multihop parent endpoint on the same reference bridge to %s as its child', (anchor) => {
+    const child = a(41), parent = a(42), selected = v2(child, parent), quotedBridge = v2(parent, anchor), referenceBridge = v2(parent, anchor, 2);
+    const legs = quotedPriceLegs(raw([selected.step, quotedBridge.step]));
+    const reference = quotedPriceLegs(raw([referenceBridge.step]))[0].pool!;
+    const bridge = (from:Address) => from === parent ? [reference] : undefined;
+    expect(quotePricePath(legs, child, [usd, wrapped], wrapped, bridge, [parent])?.map((p) => p.pool))
+      .toEqual([selected.pool, referenceBridge.pool]);
+    expect(quotePricePath(legs, parent, [usd, wrapped], wrapped, bridge, [parent])?.map((p) => p.pool))
+      .toEqual([referenceBridge.pool]);
+  });
   it('forwards the selected quote through the public price client and bypasses another pool in the candidate cache', async () => {
     const old = v2(usd, a(21)), selected = v2(usd, a(21), 2);
     rememberPricePools(pricePoolScope(deployment), { pools: [{ protocol: 0, source: old.factory, pool: old.pool, reader: a(0),
@@ -94,6 +169,30 @@ describe('market prices follow the selected quote pools', () => {
     expect(await getTokenPrices(56, [token(22)], current)).toEqual({ [a(22)]: 9 });
     expect(mocks.prices).toHaveBeenCalledTimes(2);
     expect(buildHandlerPriceContextKey(56, previous.quoteResult)).not.toBe(buildHandlerPriceContextKey(56, current.quoteResult));
+  });
+  it('isolates same-route pending prices when parent-currency hints change', async () => {
+    const child = a(43), parent = a(44), selected = v2(child, parent), childUsd = v2(child, usd), parentUsd = v2(parent, wrapped);
+    const entries = [childUsd, parentUsd].map((p) => {
+      const [currency0, currency1] = p.step.segment.params.tokens.map((t) => t.toLowerCase() as Address).sort();
+      return { protocol: 0, source: p.factory, pool: p.pool, reader: a(0), key: { currency0, currency1, fee: 0, tickSpacing: 0, hooks: a(0) } };
+    });
+    rememberPricePools(pricePoolScope(deployment), { pools: entries, depths: [1000n, 10n] } as unknown as Candidates);
+    const ctx = context(raw([selected.step], 43)), updated = { ...token(43),
+      v2Routing: { routerAddress: a(50), additionalBaseAddresses: [parent] } };
+    let finish!:(values:unknown[]) => void;
+    mocks.prices.mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }))
+      .mockResolvedValueOnce([result(child, 1n), result(parent, 40n)]);
+    const previous = getTokenPrices(56, [token(43), token(44)], ctx);
+    await vi.waitFor(() => expect(mocks.prices).toHaveBeenCalledOnce());
+    const current = getTokenPrices(56, [updated, token(44)], ctx);
+    try {
+      await vi.waitFor(() => expect(mocks.prices).toHaveBeenCalledTimes(2));
+      expect(await current).toEqual({ [child]: 1, [parent]: 40 });
+      expect(mocks.prices.mock.calls[0][1].get(parent).map((p:{ pool: Address }) => p.pool)).toEqual([selected.pool, childUsd.pool]);
+      expect(mocks.prices.mock.calls[1][1].get(parent).map((p:{ pool: Address }) => p.pool)).toEqual([parentUsd.pool]);
+    } finally { finish([result(child, 1n), result(parent, 400n)]);await previous; }
+    expect(await getTokenPrices(56, [updated, token(44)], ctx)).toEqual({ [child]: 1, [parent]: 40 });
+    expect(mocks.prices).toHaveBeenCalledTimes(2);
   });
   it('prices a curve using the fundraising bridge from the same quote', async () => {
     const selected = v2(usd, a(24));

@@ -317,6 +317,78 @@ describe('cached independent price sources', () => {
     rememberPriceSourceMetadata(scope, [{ pool: main, liquidityUsd: 1000 }, { pool: thin, liquidityUsd: 10 }]);
     observe(scope, entries.map((e) => e.pool), entries.map(({ d }) => ({ ...snapshot(d), reserve0: d, reserve1: d })));
     expect(pricePath(scope, a(80), [a(1)], a(1))?.map((p) => p.pool)).toEqual([main.pool, deep.pool, anchor.pool]);
+    // A quote asks for its counterparty's USD bridge independently, making
+    // that counterparty the start currency of the same cached graph.
+    expect(pricePath(scope, a(2), [a(1)], a(1), [a(80)])?.map((p) => p.pool)).toEqual([deep.pool, anchor.pool]);
+  });
+  it.each([[0, 1, 2], [0, 2, 1], [1, 0, 2], [1, 2, 0], [2, 0, 1], [2, 1, 0]].map((order) => ({ order })))(
+    'ranks a partially covered USD group consistently for insertion order $order', ({ order }) => {
+      const scope = `partial-usd-${order.join('-')}`, target = a(96);
+      const entries = [{ pool: pool(96, 801), reserve: 100n, liquidityUsd: 100 },
+        { pool: pool(96, 802), reserve: 1000n, liquidityUsd: 10 },
+        { pool: pool(96, 803), reserve: 500n }];
+      rememberPriceSourceMetadata(scope, entries.slice(0, 2).map(({ pool, liquidityUsd }) => ({ pool, liquidityUsd })));
+      observe(scope, order.map((i) => entries[i].pool), order.map((i) => ({ ...snapshot(10n), reserve1: entries[i].reserve })));
+      expect(pricePath(scope, target, [a(1)], a(1))?.[0].pool).toBe(entries[1].pool.pool);
+    });
+  it.each([false, true])('does not let a large parent-child reserve hide a tiny later USD reserve (%s)', (reverse) => {
+    const scope = `bridge-bottleneck-${reverse}`, parent = a(97), child = a(98);
+    const largeChild = { ...pool(98, 901), key: { ...pool(98).key, currency0: parent, currency1: child } };
+    const tinyUsd = pool(98, 902), main = pool(97, 903);
+    // Actual LABUBU/1CAKE, 1CAKE/USDT and LABUBU/WBNB reserves from the
+    // three-step source audit: the apparent deep child bridge ends in a tiny pool.
+    const entries = [{ pool: largeChild, state: { ...snapshot(10n), reserve0: 2372500571821680441779555n, reserve1: 436563047094864270n } },
+      { pool: tinyUsd, state: { ...snapshot(10n), reserve0: 7523693814353346277610n, reserve1: 4454013810931154n } },
+      { pool: main, state: { ...snapshot(10n), reserve0: 1281435064701137419820n, reserve1: 255368817848077321527284n } }];
+    if (reverse) entries.reverse();
+    observe(scope, entries.map((v) => v.pool), entries.map((v) => v.state));
+    expect(pricePath(scope, parent, [a(1)], a(1))?.map((v) => v.pool)).toEqual([main.pool]);
+  });
+  it.each([false, true])('uses complete USD evidence across different quote currencies instead of extreme virtual reserves (%s)', (reverse) => {
+    const scope = `complete-usd-paths-${reverse}`, target = a(99);
+    const virtual = { ...pool(99, 911), protocol: 1, key: { ...pool(99).key, currency0: a(2) } }, deep = pool(99, 912);
+    const entries = [{ pool: virtual, state: snapshot(10n ** 30n), liquidityUsd: 100 },
+      { pool: deep, state: { ...snapshot(100n), reserve0: 100n, reserve1: 100n }, liquidityUsd: 10000 }];
+    if (reverse) entries.reverse();
+    rememberPriceSourceMetadata(scope, entries.map(({ pool, liquidityUsd }) => ({ pool, liquidityUsd })));
+    observe(scope, entries.map((v) => v.pool), entries.map((v) => v.state));
+    expect(pricePath(scope, target, [a(1), a(2)], a(1))?.[0].pool).toBe(deep.pool);
+  });
+  it.each([false, true])('retains the USD-deep intermediate venue before selecting a complete reference bridge (%s)', (reverse) => {
+    const scope = `complete-usd-intermediate-${reverse}`, target = a(100), middle = a(101);
+    const first = { ...pool(101, 921), key: { ...pool(101).key, currency0: target, currency1: middle } };
+    const virtual = { ...pool(101, 922), protocol: 1 }, deep = pool(101, 923);
+    const entries = [{ pool: first, state: { ...snapshot(1000n), reserve0: 1000n, reserve1: 1000n }, liquidityUsd: 1000 },
+      { pool: virtual, state: snapshot(10n ** 30n), liquidityUsd: 1 },
+      { pool: deep, state: { ...snapshot(100n), reserve0: 100n, reserve1: 100n }, liquidityUsd: 100 }];
+    if (reverse) entries.reverse();
+    rememberPriceSourceMetadata(scope, entries.map(({ pool, liquidityUsd }) => ({ pool, liquidityUsd })));
+    observe(scope, entries.map((v) => v.pool), entries.map((v) => v.state));
+    expect(pricePath(scope, target, [a(1)], a(1))?.map((v) => v.pool)).toEqual([first.pool, deep.pool]);
+  });
+  it.each([false, true])('compares a duplicate intermediate pair in the currency actually entering that hop (%s)', (reverse) => {
+    const scope = `intermediate-direction-${reverse}`, target = a(103), middle = a(104);
+    const first = { ...pool(104, 951), key: { ...pool(104).key, currency0: target, currency1: middle } };
+    const thin = pool(104, 952), deep = pool(104, 953), direct = pool(103, 954);
+    const entries = [{ pool: first, state: { ...snapshot(1000n), reserve0: 1000n, reserve1: 1000n } },
+      { pool: thin, state: { ...snapshot(100n), reserve0: 1000000n, reserve1: 1n } },
+      { pool: deep, state: { ...snapshot(100n), reserve0: 1n, reserve1: 100n } },
+      { pool: direct, state: { ...snapshot(10n), reserve0: 10n, reserve1: 10n } }];
+    if (reverse) entries.reverse();
+    observe(scope, entries.map((v) => v.pool), entries.map((v) => v.state));
+    expect(pricePath(scope, target, [a(1)], a(1))?.map((v) => v.pool)).toEqual([first.pool, deep.pool]);
+  });
+  it('ignores USD metadata gaps on dead ends, excluded currencies and branches outside the anchor or hop boundary', () => {
+    const scope = 'complete-usd-noise', target = a(102);
+    const virtual = { ...pool(102, 931), protocol: 1 }, deep = { ...pool(102, 932), key: { ...pool(102).key, currency0: a(2) } };
+    const dead = { ...pool(102, 933), key: { ...pool(102).key, currency0: a(3) } };
+    const excluded = { ...pool(102, 934), key: { ...pool(102).key, currency0: a(4) } }, afterAnchor = pool(5, 935);
+    const fiveHop = [102, 6, 7, 8, 9].map((x, i) => ({ ...pool(i === 4 ? 1 : 6 + i, 940 + i),
+      key: { ...pool(1).key, currency0: a(x), currency1: a(i === 4 ? 1 : 6 + i) } }));
+    rememberPriceSourceMetadata(scope, [{ pool: virtual, liquidityUsd: 100 }, { pool: deep, liquidityUsd: 10000 }]);
+    observe(scope, [virtual, deep, dead, excluded, afterAnchor, ...fiveHop], [snapshot(10n ** 30n),
+      ...[deep, dead, excluded, afterAnchor, ...fiveHop].map(() => ({ ...snapshot(100n), reserve0: 100n, reserve1: 100n }))]);
+    expect(pricePath(scope, target, [a(1), a(2)], a(1), [a(4)])?.[0].pool).toBe(deep.pool);
   });
 
   it('captures the deepest sources independently of transaction selection and restores identities without stale depth', () => {

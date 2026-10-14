@@ -1,6 +1,7 @@
 import fs from 'node:fs/promises';
+import { createAddressFromString, bytesToHex, hexToBytes } from '@ethereumjs/util';
 import { beforeAll, afterAll, expect, test, vi } from 'vitest';
-import { decodeFunctionData, decodeFunctionResult, encodeAbiParameters, encodeFunctionData, erc20Abi, formatUnits, parseAbi, parseAbiParameters, parseUnits, toHex, type Address, type Hex } from 'viem';
+import { decodeAbiParameters, decodeFunctionData, decodeFunctionResult, encodeAbiParameters, encodeFunctionData, erc20Abi, formatUnits, keccak256, parseAbi, parseAbiParameters, parseUnits, toHex, type Address, type Hex } from 'viem';
 import { CANDIDATES_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/CandidatePools';
 import { PATH_QUOTER_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/PathQuoter';
 import { MULTICALL3_READ_ABI } from '../../../../src/ecosystems/evm/domains/rpc/read-multicall';
@@ -20,8 +21,10 @@ import { bscDeployment, CHAIN, RPC, DEPLOYMENT } from '../scripts/deployment.mjs
 import { geniusFixture, GENIUS_SAMPLES } from '../scripts/genius.mjs';
 import { AGGREGATOR_ABI_REVISION_PREFIX } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/version';
 import { createAggregatorModeQuoteSource } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/quote-source';
+import { bscLegacyFastRoutes } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/bsc-legacy-fast-routes';
 import { BSC_DISCOVERY_POLICY, bscSourceProfile } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/bsc';
 import { getMarketClient } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-client';
+import { getMarketConfig } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-config';
 import { marketBoundary, mapMarketDetails } from '../../../../src/ecosystems/evm/domains/swap-aggregator/market-mapper';
 import { buildAggregatorFinalQuote, aggregatorSwapTx } from '../../../../src/ecosystems/evm/domains/swap-aggregator/final-quote';
 import { measureAggregatorTax } from '../../../../src/ecosystems/evm/domains/swap-aggregator/dynamic-tax';
@@ -42,6 +45,7 @@ import { EXECUTOR_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggreg
 import { aliasRouterFixture, aliasFundingOverrides } from '../scripts/alias-router.mjs';
 import type { PoolSourceService } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import type { QuoteRequestContext } from '../../../../src/ecosystems/evm/domains/quotes/quote-source';
+import { localVM } from '../../robinhood/test/vm.mjs';
 
 const state = vi.hoisted(() => ({ deployment: undefined as AggregatorDeployment | undefined, market: undefined as MarketDeployment | undefined,
   genius: undefined as typeof import('../../../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc-genius').BSC_GENIUS_DEPLOYMENT,
@@ -83,6 +87,17 @@ beforeAll(async () => {
   }
   // Live mode retains deployed code and storage; only the sample payer is funded for eth_call.
   overrides = { ...fixture?.overrides, [USER]: { balance: toHex(10n ** 22n) } };
+  if (process.env.BSC_TEST_V2_ARTIFACT) {
+    const artifact = JSON.parse(await fs.readFile(process.env.BSC_TEST_V2_ARTIFACT, 'utf8'));
+    expect(artifact.name).toBe('PancakeV2Adapter');
+    const vm = await localVM({ PancakeV2Adapter: artifact }, { chainId: 56 });
+    await vm.vm.stateManager.putCode(createAddressFromString(CHAIN.pancakeFactory2), hexToBytes('0x00'));
+    const adapter = await vm.deploy('PancakeV2Adapter', [state.deployment!.contracts.SwapExecutor, CHAIN.pancakeFactory2]);
+    const runtime = bytesToHex(await vm.vm.stateManager.getCode(createAddressFromString(adapter.address)));
+    overrides = { ...(overrides as object), [state.deployment!.contracts.PancakeV2Adapter!]: { code: runtime } };
+    report.push({ name: 'PancakeV2 runtime override', sourceHash: artifact.sourceHash, runtimeHash: keccak256(runtime),
+      executor: state.deployment!.contracts.SwapExecutor, factory: CHAIN.pancakeFactory2 });
+  }
   if (process.env.BSC_TEST_ALIAS_CONFIG) {
     const alias = await aliasRouterFixture(state.deployment!.contracts.SwapExecutor, process.env.BSC_TEST_ALIAS_CONFIG,
       process.env.BSC_TEST_ALIAS_ARTIFACT ? { artifactPath: process.env.BSC_TEST_ALIAS_ARTIFACT } : {});
@@ -107,7 +122,9 @@ beforeAll(async () => {
     }
   }
   const call = async (tx:Record<string, unknown>) => {
- const start = Date.now();let bytes = 0;const detail: Record<string, unknown> = {};try {
+ const start = Date.now();let bytes = 0;const detail: Record<string, unknown> = {};
+    if (process.env.BSC_TEST_RPC_INPUTS === '1' && (tx.to === state.deployment!.contracts.CandidatePools || String(tx.data).startsWith('0x82ad56cb'))) detail.tx = tx;
+    try {
     const result = await rpc('eth_call', [tx, block, overrides]);bytes = (result.length - 2) / 2;
     if (process.env.BSC_TEST_PERFORMANCE === '1') try {
       if (tx.to === state.deployment!.contracts.CandidatePools) {
@@ -162,7 +179,7 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
     return originalFetch(target, { ...init, headers });
   });
   try {
-  const specs = JSON.parse(await fs.readFile(process.env.BSC_TEST_SAMPLES!, 'utf8')) as { token: Address; amount: string; direction?: 'buy' | 'sell'; baseToken?: Address }[];
+  const specs = JSON.parse(await fs.readFile(process.env.BSC_TEST_SAMPLES!, 'utf8')) as { token: Address; amount: string; direction?: 'buy' | 'sell'; baseToken?: Address; quoteSide?: 'exactIn' | 'exactOut' }[];
   expect(specs.length).toBeLessThanOrEqual(16);
   const profile = bscSourceProfile();
   const sourceReport = process.env.BSC_TEST_SOURCE_REPORT
@@ -224,12 +241,15 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
     if (!('kind' in args[0])) latestSearch = { client: this, args };
     const startedMs = Date.now() - auditStarted;
     const selection = args[0];
-    const detail = { startedMs, selection, result: undefined as unknown };searchDetails?.push(detail);
-    const result = await realSearch.apply(this, args);detail.result = result;return result;
+    const detail = { startedMs, selection, result: undefined as unknown, ms: 0 };searchDetails?.push(detail);
+    try { const result = await realSearch.apply(this, args);detail.result = result;return result; } finally { detail.ms = Date.now() - auditStarted - startedMs; }
   }) : undefined;
   for (const sample of specs) {
     expect(sample.token).toMatch(/^0x[0-9a-fA-F]{40}$/);
     expect(sample.amount).toMatch(/^\d+(\.\d+)?$/);
+    // Optional EO samples describe a receive amount and are quote diagnostics;
+    // the historical tax/transaction matrix below remains an EI-only audit.
+    if (sample.quoteSide === 'exactOut') { expect(performanceOnly).toBe(true);expect(process.env.BSC_TEST_EXECUTE_QUOTES).not.toBe('1'); }
     const decimals = Number(decodeFunctionResult({ abi: erc20Abi, functionName: 'decimals', data: await rpc('eth_call', [
       { to: sample.token, data: encodeFunctionData({ abi: erc20Abi, functionName: 'decimals' }) }, block]) }));
     const baseAddress = sample.baseToken?.toLowerCase() as Address ?? CHAIN.usdg as Address;
@@ -249,7 +269,8 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       events.push(event);listener(event);
     });
 } };
-    const source = createAggregatorModeQuoteSource([{ chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile }], actualService);
+    const source = createAggregatorModeQuoteSource([{ chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile,
+      fastRoutes: process.env.BSC_TEST_LEGACY_FAST_ROUTES === '1' ? bscLegacyFastRoutes : undefined }], actualService);
     const record: Record<string, unknown> = { sample, decimals, sourceReport: process.env.BSC_TEST_SOURCE_REPORT, events, stages, sourceTiming, sourceGraphs,
       replayTiming: process.env.BSC_TEST_REPLAY_TIMING === '1',
       startedMs: started - auditStarted };report.push(record);
@@ -258,8 +279,9 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
     discoveryDetails = process.env.BSC_TEST_CANDIDATES === '1' ? [] : undefined;
     if (discoveryDetails) record.discoveries = discoveryDetails;
     try {
-      const context: QuoteRequestContext = { chainId: 56, inputToken, outputToken, payAmount: sample.amount, receiveAmount: '',
-        quoteSide: 'exactIn', slippageBps: 100, feeMode: 'FROM_INPUT', ...(process.env.BSC_TEST_EXECUTE_QUOTES === '1' ? { account: USER } : {}) };
+      const context: QuoteRequestContext = { chainId: 56, inputToken, outputToken, payAmount: sample.quoteSide === 'exactOut' ? '' : sample.amount,
+        receiveAmount: sample.quoteSide === 'exactOut' ? sample.amount : '', quoteSide: sample.quoteSide ?? 'exactIn',
+        slippageBps: 100, feeMode: 'FROM_INPUT', ...(process.env.BSC_TEST_EXECUTE_QUOTES === '1' ? { account: USER } : {}) };
       const quote = await source.quote(context, { requestKey: `audit-${outputToken.address}`, onProgress: (q) => {
         record.firstQuoteMs ??= Date.now() - started;
         const raw = q.raw as RawAggregatorQuote;stages.push({ ms: Date.now() - started, output: raw.quote.amountOut, plan: raw.quote.plan, route: q.preview?.route });
@@ -267,7 +289,8 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       record.totalQuoteMs = Date.now() - started;record.firstQuoteMs ??= record.totalQuoteMs;
       record.quoteRpc = calls.slice(callsBefore);
       const raw = quote.raw as RawAggregatorQuote;
-      record.quote = { input: raw.quote.amountIn, output: raw.quote.amountOut, plan: raw.quote.plan, route: quote.preview?.route };
+      record.quote = { input: raw.quote.amountIn, output: raw.quote.amountOut, plan: raw.quote.plan, route: quote.preview?.route,
+        evaluationComplete: raw.evaluationComplete, prunedByK: raw.prunedByK, liquidityFiltered: raw.liquidityFiltered, depthFiltered: raw.depthFiltered };
       if (process.env.BSC_TEST_EXECUTE_QUOTES === '1') {
         const funded = await aliasFundingOverrides(rpc, block, USER, state.deployment!.contracts.SwapExecutor, inputToken.address, raw.quote.amountIn * 2n);
         const data = await rpc('eth_call', [{ from: USER, to: state.deployment!.contracts.SwapExecutor, gas: toHex(45_000_000n),
@@ -315,16 +338,18 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       if (performanceOnly) {
         const warm: unknown[] = [];record.warm = warm;
         for (const delta of process.env.BSC_TEST_COLD_ONLY === '1' ? [] : [0n, 1n, 2n]) {
-          const amount = parseUnits(sample.amount, inputToken.decimals) * (100n + delta) / 100n;
+          const editedToken = context.quoteSide === 'exactOut' ? outputToken : inputToken;
+          const amount = parseUnits(sample.amount, editedToken.decimals) * (100n + delta) / 100n;
           const start = Date.now(), before = calls.length;let firstMs: number | undefined;
-          const result = await source.quote({ ...context, payAmount: formatUnits(amount, inputToken.decimals) }, { requestKey: `warm-${outputToken.address}-${delta}`,
+          const edited = context.quoteSide === 'exactOut' ? { receiveAmount: formatUnits(amount, editedToken.decimals) } : { payAmount: formatUnits(amount, editedToken.decimals) };
+          const result = await source.quote({ ...context, ...edited }, { requestKey: `warm-${outputToken.address}-${delta}`,
             onProgress: () => { firstMs ??= Date.now() - start; } });
           warm.push({ deltaPercent: delta, ms: Date.now() - start, firstMs: firstMs ?? Date.now() - start,
             output: result.outputAmount, rpc: calls.slice(before) });
         }
         // Contract-only baseline from the retained Unified profile. This does
         // not claim to measure the production website's UI or selected RPC.
-        if (process.env.BSC_TEST_COMPARE_LEGACY === '1') {
+        if (process.env.BSC_TEST_COMPARE_LEGACY === '1' && context.quoteSide === 'exactIn') {
           const legacy: unknown[] = [];record.legacy = legacy;
           for (let run = 0; run < 3; run++) {
             const start = Date.now();
@@ -491,6 +516,48 @@ test('child/parent V2 routes use shared dynamic tax for EI and EO', async () => 
     else expect(tax.actualOutput).toBeGreaterThanOrEqual(raw.request.amount);
     report.push({ name: 'child-parent', quoteSide, input: quote.inputAmount, output: quote.outputAmount, tax });
   }
+});
+test.runIf(process.env.BSC_TEST_CHILD_INVARIANT === '1')('child transfer invariant audit quotes, prices and executes the direct parent edge', async () => {
+  const source = createAggregatorModeQuoteSource([{ chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile }], service);
+  const parent = { chainId: 56, address: '0x671ecbcb89ee3f85e2199294e723d309d98c4444' as Address, symbol: 'Parent', decimals: 18 };
+  const child = { chainId: 56, address: '0xabe8f9d58a1a84a11b7e8b2c61f08458586b3a72' as Address, symbol: 'Child', decimals: 18,
+    v2Routing: { routerAddress: '0xc0e6eef914d7bb0d4e6f72bc64ed69383fdb06e4' as Address, additionalBaseAddresses: [parent.address] } };
+  const quote = await source.quote({ chainId: 56, account: USER, inputToken: child, outputToken: parent,
+    quoteSide: 'exactIn', payAmount: '10', receiveAmount: '', slippageBps: 100, feeMode: 'FROM_INPUT' }, { requestKey: 'child-ten-parent' });
+  const raw = quote.raw as RawAggregatorQuote;
+  const record: Record<string, unknown> = { name: 'child-ten-parent', quote: raw.quote, route: quote.preview?.route };
+  report.push(record);
+  const priceCalls = calls.length;
+  const prices = await getTokenPrices(56, [child, parent], { quoteResult: quote });record.prices = prices;record.priceRpc = calls.slice(priceCalls);
+  expect(prices[child.address]).toBeGreaterThan(0);expect(prices[parent.address]).toBeGreaterThan(0);
+  const priceConfig = getMarketConfig(56)!;
+  record.pricePaths = [child, parent].map((token) => ({ token: token.address, path: pricePath(pricePoolScope(state.deployment!),
+    token.address, priceConfig.priceBases, priceConfig.priceSources.wrappedNative) ?? [] }));
+  expect(raw.quote.plan.segments).toHaveLength(1);
+  const segment = raw.quote.plan.segments[0].segment.params;
+  expect(segment.tokens.map((token) => token.toLowerCase())).toEqual([child.address, parent.address]);
+  const [pair] = decodeAbiParameters(parseAbiParameters('address'), segment.hopData[0]);
+  const pairAbi = parseAbi(['function token0() view returns(address)', 'function getReserves() view returns(uint112,uint112,uint32)']);
+  const token0 = decodeFunctionResult({ abi: pairAbi, functionName: 'token0', data: await rpc('eth_call', [
+    { to: pair, data: encodeFunctionData({ abi: pairAbi, functionName: 'token0' }) }, block]) });
+  const [r0, r1] = decodeFunctionResult({ abi: pairAbi, functionName: 'getReserves', data: await rpc('eth_call', [
+    { to: pair, data: encodeFunctionData({ abi: pairAbi, functionName: 'getReserves' }) }, block]) });
+  const expectedRatio = token0.toLowerCase() === child.address ? Number(r1) / Number(r0) : Number(r0) / Number(r1);
+  const actualRatio = prices[child.address] / prices[parent.address];record.priceRatio = { pair, r0, r1, expectedRatio, actualRatio };
+  expect(Math.abs(actualRatio / expectedRatio - 1)).toBeLessThan(1e-9);
+  const funded = await aliasFundingOverrides(rpc, block, USER, state.deployment!.contracts.SwapExecutor, child.address, 20n * 10n ** 18n);
+  const simulate = (limit: bigint) => rpc('eth_call', [{ from: USER, to: state.deployment!.contracts.SwapExecutor, gas: toHex(45_000_000n),
+    data: encodeFunctionData({ abi: EXECUTOR_ABI, functionName: 'swapExactInput', args: [{ ...raw.request, limit }] }) }, block,
+    { ...(overrides as object), ...funded }]);
+  try {
+    // Separate actual accounting from the signed user's unchanged minimum.
+    const data = await simulate(1n);
+    const result = decodeFunctionResult({ abi: EXECUTOR_ABI, functionName: 'swapExactInput', data });record.execution = result;
+    expect(result.amountInSpent).toBe(10n * 10n ** 18n);expect(result.amountOutReceived).toBeGreaterThan(0n);
+    expect(result.amountOutReceived).toBeLessThan(raw.quote.amountOut);
+    await expect(simulate(raw.quote.amountOut)).rejects.toThrow();
+    record.signedMinimumPreserved = true;
+  } catch (error) { record.error = String(error);throw error; }
 });
 test('ERC20 fundraising uses an ordinary bridge and the fixed Flap boundary', async () => {
   const source = createAggregatorModeQuoteSource([{ chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile }], service);

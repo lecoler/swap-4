@@ -3,7 +3,7 @@ import { checkAborted } from '../../../../shared/async/abort';
 import { aggregatorRoutePresentation } from './route-details';
 import { getQuoteCacheSoftTtlMs, getQuoteCacheTtlMs, getSwapRefreshIntervalMs, SWAP_REFRESH_POLICY } from '../../config/quote-lifetime';
 import { QuoteUnsupportedError, toPreviewQuoteSide, type QuoteRequestContext, type QuoteRequestOptions, type QuoteResult, type QuoteSource } from '../quotes/quote-source';
-import { AggregatorClient, planStructure, stableHash, type QuotePreparation, type TimedSearchResult } from './client';
+import { AggregatorClient, planStructure, stableHash, type QuoteContext, type QuotePreparation, type TimedSearchResult } from './client';
 import { createDiscoveryRequest, EMPTY_BOUNDARY } from './candidate-request';
 import { matchesCommonRoutePlan, ROUTE_POLICY_REVISION } from './route-policy';
 import { getAggregatorDeployment, isAggregatorChain } from './config';
@@ -44,6 +44,14 @@ export interface AggregatorQuoteOptions extends QuoteRequestOptions {
   onSourceWait?: (waiting: boolean) => void;
 }
 
+export interface AggregatorCandidateOptions {
+  current: () => boolean; signal?: AbortSignal; amount: bigint; exactOutput: boolean; context: QuoteContext; account?: Address;
+  tokens: readonly QuoteRequestContext['inputToken'][];
+  tokenDecimals?: Record<string, number>; fullOnly?: boolean; sourceLease?: AbortSignal; prepareFull?: boolean;
+  needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
+  boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[];
+}
+
 export class AggregatorQuoteSource implements QuoteSource {
   // Only settled attempts throttle refreshes. Cancelled work must remain resumable.
   private readonly pathRefreshes = new Map<string, { amount: string; at: number }>();
@@ -59,10 +67,7 @@ export class AggregatorQuoteSource implements QuoteSource {
     client?: (deployment: AggregatorDeployment) => AggregatorClient;
     selectCandidates?: (candidates: Candidates, perPair?: 1 | 3) => CandidateSelection;
     discoveryRevision?: string | ((chainId: number) => string);
-    candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal;
-      tokenDecimals?: Record<string, number>; fullOnly?: boolean; sourceLease?: AbortSignal; prepareFull?: boolean;
-      needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
-      boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }) => AsyncIterable<CandidateStage>;
+    candidateStages?: (request: DiscoveryRequest, client: AggregatorClient, options: AggregatorCandidateOptions) => AsyncIterable<CandidateStage>;
     discover?: (request: DiscoveryRequest, client: AggregatorClient, options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[] }) => Promise<Candidates>;
     expandCandidates?: (request: DiscoveryRequest, client: AggregatorClient, candidates: Candidates,
       options: { current: () => boolean; signal?: AbortSignal; boundaries?: { first?: Boundary;last?: Boundary }; discoveryTokens?: readonly Address[] }) => Promise<Candidates | undefined>;
@@ -242,7 +247,8 @@ export class AggregatorQuoteSource implements QuoteSource {
         if (this.dependencies.candidateStages) {
           let previous: string | undefined;
           let stageFailure: unknown;
-          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions,
+          const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions, amount, exactOutput: eo, context: prepare.context, account: prepare.account,
+            tokens: [context.inputToken, context.outputToken],
             fullOnly: !!refreshed && pathAmount === amount.toString() && !!cached?.searchedAt,
             sourceLease: options.sourceLease, prepareFull: !options.firstOnly, needsRecovery: () => !best, onSourceWait: options.onSourceWait });
           const iterator = stages[Symbol.asyncIterator]();

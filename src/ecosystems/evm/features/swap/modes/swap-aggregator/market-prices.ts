@@ -9,19 +9,20 @@ import type { Classification, PricePool } from '../../../../domains/swap-aggrega
 import { hasMarketField, MarketField } from '../../../../domains/swap-aggregator/market-types';
 import type { QuoteResult } from '../../../../domains/quotes/quote-source';
 import { isAggregatorQuote } from '../../../../domains/swap-aggregator/types';
-import { quotedPriceLegs, quotePricePath } from '../../../../domains/swap-aggregator/quote-price-path';
+import { quotedPriceLegs, quotePricePath, quotePriceBridgeTokens } from '../../../../domains/swap-aggregator/quote-price-path';
 
 type PriceContext = { quoteResult?: QuoteResult };
 function quotedRoute(chainId:number, context?:PriceContext) {
   const raw = context?.quoteResult?.raw;
   return isAggregatorQuote(raw) && raw.deployment.chainId === chainId ? raw : undefined;
 }
-function pathReader(chainId:number, scope:string, anchors:readonly Address[], wrapped:Address, context?:PriceContext) {
+const parentCurrencies = (tokens:readonly Token[]) => [...new Set(tokens.flatMap((t) => t.v2Routing?.additionalBaseAddresses ?? []).map((t) => t.toLowerCase() as Address))].sort();
+function pathReader(chainId:number, scope:string, anchors:readonly Address[], wrapped:Address, context?:PriceContext, parents:readonly Address[] = []) {
   const quote = quotedRoute(chainId, context), legs = quote ? quotedPriceLegs(quote) : undefined;
   return (token:Address, market?:Classification):readonly PricePool[] | undefined => {
     if (!legs) return withMarketPool(market, pricePath(scope, priceStart(token, market), anchors, wrapped));
     const start = market?.readStatus === 1 && market.executionProtocol === 4 ? market.quoteToken : token;
-    const route = quotePricePath(legs, start, anchors, wrapped, (from) => pricePath(scope, from, anchors, wrapped));
+    const route = quotePricePath(legs, start, anchors, wrapped, (from, excluded) => pricePath(scope, from, anchors, wrapped, excluded), parents);
     // A curve supplies its own first conversion. If its fundraising currency is
     // a route endpoint, only that currency's USD bridge needs a separate source.
     return route ?? (start !== token ? pricePath(scope, start, anchors, wrapped) : undefined);
@@ -41,7 +42,7 @@ export function subscribePriceChanges(chainId:number, tokens:readonly Token[], l
   const client = getMarketClient(chainId), deployment = getAggregatorDeployment(chainId);
   if (!client || !deployment) return () => undefined;
   const scope = pricePoolScope(deployment);
-  const pathFor = pathReader(chainId, scope, client.config.priceBases, client.config.priceSources.wrappedNative, context);
+  const pathFor = pathReader(chainId, scope, client.config.priceBases, client.config.priceSources.wrappedNative, context, parentCurrencies(tokens));
   const identity = () => stableHash(tokens.map((t) => {
     const market = client.peek(t.address);
     return priceBasis(scope, market, pathFor(t.address, market));
@@ -61,13 +62,15 @@ export async function getTokenPrices(chainId:number, tokens:readonly Token[], co
   if (!client || !deployment) return {};
   const addresses = [...new Set(tokens.map((t) => t.address.toLowerCase() as Address))].sort();
   if (!addresses.length) return {};
-  const quote = quotedRoute(chainId, context);
-  const key = stableHash([chainId, client.config, deployment.revision, addresses, quote?.routeHash ?? null]);
+  const quote = quotedRoute(chainId, context), parentTokens = parentCurrencies(tokens);
+  const key = stableHash([chainId, client.config, deployment.revision, addresses, quote?.routeHash ?? null, parentTokens]);
   const poolScope = pricePoolScope(deployment);
   const markets = new Map(addresses.map((token) => [token, client.peek(token)]));
   const marketFor = (token:Address) => client.peek(token) ?? markets.get(token);
   const startFor = (token:Address) => priceStart(token, marketFor(token));
-  const readPath = pathReader(chainId, poolScope, client.config.priceBases, client.config.priceSources.wrappedNative, context);
+  const parents = new Set<string>(parentTokens);
+  const readPath = pathReader(chainId, poolScope, client.config.priceBases, client.config.priceSources.wrappedNative, context, parentTokens);
+  const quotedLegs = quote ? quotedPriceLegs(quote) : undefined;
   const pathFor = (token:Address) => readPath(token, marketFor(token));
   const pathKey = (token:Address) => priceBasis(poolScope, marketFor(token), pathFor(token));
   const previous = cache.get(key);
@@ -87,19 +90,25 @@ export async function getTokenPrices(chainId:number, tokens:readonly Token[], co
       const paths = new Map<string, readonly PricePool[]>();
       // Missing normal-price sources use a bounded, amount-independent lookup. No route quotes are run.
       await Promise.all(requested.map(async (token, i) => {
-        if (quote) return;
         if (values[i].readStatus !== 0 && startFor(token) === token || pathFor(token)) return;
         await waitForPricePoolDiscovery(poolScope, token, () => Boolean(pathFor(token)));
         if (pathFor(token)) return;
-        const start = startFor(token);
-        const scope = stableHash([poolScope, client.revision, start]);
-        let job = discovery.get(scope);
-        if (!job || Date.now() - job.at >= 60_000) {
-          job = { at: Date.now(), task: new AggregatorClient(deployment).discover(createDiscoveryRequest(chainId, start, client.config.priceSources.wrappedNative,
-            { intermediates: client.config.priceBases, maxHops: 2n })) };
-          discovery.set(scope, job);while (discovery.size > 64)discovery.delete(discovery.keys().next().value!);
+        const start = startFor(token), targets = [...(quotedLegs && start === token ? quotePriceBridgeTokens(quotedLegs, start,
+          client.config.priceBases, client.config.priceSources.wrappedNative) : [start])]
+          .sort((a, b) => Number(parents.has(b.toLowerCase())) - Number(parents.has(a.toLowerCase())));
+        // Endpoints share an in-flight parent bridge. A start-currency fallback
+        // gets its own lookup only if the preceding bridge cannot price this token.
+        for (const from of targets) {
+          if (pathFor(token)) return;
+          const scope = stableHash([poolScope, client.revision, from]);
+          let job = discovery.get(scope);
+          if (!job || Date.now() - job.at >= 60_000) {
+            job = { at: Date.now(), task: new AggregatorClient(deployment).discover(createDiscoveryRequest(chainId, from, client.config.priceSources.wrappedNative,
+              { intermediates: client.config.priceBases, maxHops: 2n })) };
+            discovery.set(scope, job);while (discovery.size > 64)discovery.delete(discovery.keys().next().value!);
+          }
+          await waitForPricePools(poolScope, () => Boolean(pathFor(token)), job.task.catch(() => undefined));
         }
-        await waitForPricePools(poolScope, () => Boolean(pathFor(token)), job.task.catch(() => undefined));
       }));
       for (const token of requested) {
         const path = pathFor(token);if (path)paths.set(token, path);

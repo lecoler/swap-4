@@ -12,7 +12,7 @@ import { createInfinityIdentityReader, infinityCandidate } from './infinity-pool
 import { createIdentitySnapshotReader } from './identity-snapshots';
 import { mergePools, pair, unique, poolId, usd } from './pool-sources/identity';
 import { candidatePoolKey, computeV4PoolId, computeInfinityPoolId, orderedTokens, isManagerPool, isInfinity } from '../../../../domains/swap-aggregator/pool-address';
-import { pricePoolScope, rememberPriceSourceMetadata } from '../../../../domains/swap-aggregator/price-pools';
+import { pricePoolScope, rememberPricePools, rememberPriceSourceMetadata } from '../../../../domains/swap-aggregator/price-pools';
 import { selectSourceGraph, selectSourcePools } from './pool-sources/selection';
 import type { PoolSourceEvent, PoolSourceRequest, SourcePool, SourceProfile } from './pool-sources/types';
 import { checkAborted } from './pool-sources/compat';
@@ -41,6 +41,22 @@ export function makeSourceRequest(request: DiscoveryRequest, chainId: number, op
 }
 /** Local and HTTP stages share a serialized, short-lived state cache for each chain/configuration. */
 export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'directory'>) {
+  // A bounded transaction graph can omit a parent's native-price bridge. Read
+  // that one connection with the existing address-pool batch, not a second RPC.
+  const priceBridgePairs = (request: PoolSourceRequest, profile: SourceProfile, pools: readonly Pool[]) => {
+    if (profile.wrappedNative === ZERO_ADDRESS) return new Set<string>();
+    const normal = (a: Address) => (a.toLowerCase() === ZERO_ADDRESS ? profile.wrappedNative : a).toLowerCase() as Address;
+    const endpoints = new Set([request.marketContext?.input ?? request.tokenIn, request.marketContext?.output ?? request.tokenOut].map(normal));
+    const common = new Set([...profile.common, profile.wrappedNative].map(normal));
+    const blocked = new Set((request.marketContext?.blocked ?? []).map(normal));
+    const pairs = new Set<string>();
+    for (const p of pools) {
+      const a = normal(p.key.currency0), b = normal(p.key.currency1);
+      for (const [endpoint, parent] of [[a, b], [b, a]]) if (endpoints.has(endpoint) && !common.has(endpoint)
+        && !common.has(parent) && !blocked.has(parent)) pairs.add(pair(parent, normal(profile.wrappedNative)));
+    }
+    return pairs;
+  };
   // Nonexistent template identities belong to discovery, not amount pricing.
   // Live/empty-liquidity pools and failed reads retain the short state lifetime.
   const freshRead = (read: PoolRead | undefined, now: number, ttl: number, advertised = false) => read?.readAt !== undefined
@@ -89,9 +105,6 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
     };
     // Conflicting HTTP hints cannot erase a pool identity already read by the classifier.
     let metadata = mergePools([event?.pools.filter(compatible) ?? [], event?.unresolved.filter(compatible) ?? [], seeds]);
-    // Keep advertised V4 routes through identity resolution, before dropping incomplete keys.
-    // Light uses cached keys only; full batches missing keys for the bounded source graph.
-    const v4Graph = selectSourceGraph(sourceRequest, profile, metadata.filter((p) => isManagerPool(p.protocol ?? -1)), protectedIds, event?.pairs);
     const targets = unique([sourceRequest.marketContext?.input ?? request.tokenIn, sourceRequest.marketContext?.output ?? request.tokenOut,
       ...metadata.flatMap((p) => p.queriedTokens)]);
     // Pair-scoped APIs tag bridge pools with both queried endpoints. That tag
@@ -100,19 +113,33 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
     const hintFor = (p: SourcePool, protocol: 0 | 1): PoolHint => ({ protocol, address: p.id as Address,
       token0: p.token0, token1: p.token1, fee: p.fee,
       tokens: new Set(p.token0 && p.token1 ? [p.token0, p.token1] : p.queriedTokens) });
+    // Verify complete immutable identities before metadata budgets are applied.
+    // Otherwise a high-TVL address that fails CREATE2 can evict a real pool,
+    // and rejecting it later cannot restore the identity omitted from hints.
+    const exactById = new Map(metadata.flatMap((p) => {
+      if (p.protocol !== 0 && p.protocol !== 1) return [];
+      const pool = resolvePoolIdentity(request, hintFor(p, p.protocol), policy.poolInitCodeHashes ?? {});
+      return pool ? [[poolId(p), pool] as const] : [];
+    }));
+    // mergePools already verifies complete manager-pool key hashes and currencies.
+    const verifiedIds = new Set(metadata.filter((p) => exactById.has(poolId(p))
+      || p.protocol === 2 && !!p.key && request.v4Sources.some((s) => s.manager.toLowerCase() === p.manager)
+      || isInfinity(p.protocol ?? -1) && !!infinityCandidate(p, request)).map(poolId));
+    // Keep advertised V4 routes through identity resolution, before dropping incomplete keys.
+    // Light uses cached keys only; full batches missing keys for the bounded source graph.
+    const v4Graph = selectSourceGraph(sourceRequest, profile, metadata.filter((p) => isManagerPool(p.protocol ?? -1)), protectedIds, event?.pairs, verifiedIds);
     // Exact CREATE2 identities in the bounded graph need no identity RPC. Keep
     // intermediate pools too, including advertised fees outside local templates.
-    const exact = selectSourceGraph(sourceRequest, profile, metadata, protectedIds, event?.pairs).pools.filter((p) =>
-      (p.protocol === 0 || p.protocol === 1) && !!resolvePoolIdentity(request, hintFor(p, p.protocol), policy.poolInitCodeHashes ?? {}));
+    const exact = selectSourceGraph(sourceRequest, profile, metadata, protectedIds, event?.pairs, verifiedIds).pools.filter((p) => exactById.has(poolId(p)));
     const chosen = mergePools([exact, ...targets.map((token) => selectSourcePools(metadata.filter((p) => p.id.length === 42 &&
-      (p.token0 && p.token1 ? p.token0 === token || p.token1 === token : p.queriedTokens.includes(token))), 8, protectedIds))]);
+      (p.token0 && p.token1 ? p.token0 === token || p.token1 === token : p.queriedTokens.includes(token))), 8, protectedIds, verifiedIds))]);
     const hints: PoolHint[] = chosen.flatMap((p) => (p.protocol === 0 || p.protocol === 1 ? [p.protocol] as const : p.protocol === undefined ? [0, 1] as const : []).map((protocol) =>
       hintFor(p, protocol)));
     const combined = client.deployment.identitySnapshots ? createIdentitySnapshotReader(client, current, reads, () => {
       // Read the advertised graph's known pools/probes with its missing identities.
       // Final graph selection still runs after recovery; newly revealed pairs are
       // discovered normally, never discarded to force a single RPC.
-      const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds, event?.pairs);
+      const graph = selectSourceGraph(sourceRequest, profile, metadata, protectedIds, event?.pairs, verifiedIds);
       const normal = (a: Address) => (a.toLowerCase() === ZERO_ADDRESS ? profile.wrappedNative : a).toLowerCase() as Address;
       const currencies = unique([...(event?.pairs?.length ? graph.paths.flat() : []), ...graph.pools.flatMap((p) => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
       const pools: Pool[] = hints.flatMap((hint) => {
@@ -128,10 +155,13 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       for (const p of graph.pools) if (isInfinity(p.protocol ?? -1)) {
         const pool = infinityCandidate(p, request);if (pool) pools.push(pool);
       }
+      const pricePairs = priceBridgePairs(sourceRequest, profile, pools);
       for (const [i, a] of currencies.entries()) for (const b of currencies.slice(i + 1)) {
-        if (!graph.allowed.has(pair(normal(a), normal(b)))) continue;
+        const graphPair = graph.allowed.has(pair(normal(a), normal(b)));
+        if (!graphPair && !pricePairs.has(pair(normal(a), normal(b)))) continue;
         const begin = pools.length;
         pools.push(...(catalog?.pair(a, b)?.filter((p) => !isManagerPool(p.protocol)) ?? configuredAddressPools(request, a, b, policy.poolInitCodeHashes ?? {})));
+        if (!graphPair) continue;
         pools.push(...configuredInfinityPools(request, a, b, policy.infinityTemplatesForPair));
         const [currency0, currency1] = orderedTokens(a, b);
         request.v4Sources.forEach((source, sourceIndex) => {
@@ -199,7 +229,8 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
       const advertised = new Set(known.map(candidatePoolKey));
       for (const [id, read] of s.reads) if (!freshRead(read, now, ttl, advertised.has(id))) s.reads.delete(id);
       const currencies = unique([...local?.currencies ?? [], ...graph.paths.flat(), ...graph.pools.flatMap((p) => [p.token0!, p.token1!]), ZERO_ADDRESS, request.wrappedNative]);
-      const connections = mergedPairConnections(currencies, graph.allowed, profile.wrappedNative, local);
+      const pricePairs = priceBridgePairs(sourceRequest, profile, known);
+      const connections = mergedPairConnections(currencies, new Set([...graph.allowed, ...pricePairs]), profile.wrappedNative, local);
       const { allowed, pairs } = connections;
       const knownPairs = new Set(known.filter((p) => p.protocol === 2).map((p) => `${p.source.toLowerCase()}:${pair(p.key.currency0, p.key.currency1)}`));
       const cached = await poolIdentityCache.read(client.deployment.chainId, request, hashes, pairs);active();
@@ -213,6 +244,13 @@ export function createSourceDiscovery(policy: Omit<DirectoryDiscoveryConfig, 'di
         v2V3PairAllowed: allowed, v4TemplatesForPair: (source, a, b) => !sourceAllowed(a, b) || knownPairs.has(`${source.manager.toLowerCase()}:${pair(a, b)}`) ? [] : policy.v4TemplatesForPair(source, a, b),
         infinityTemplatesForPair: (source, a, b) => sourceAllowed(a, b) ? policy.infinityTemplatesForPair?.(source, a, b) ?? [] : [],
       });active();
+      // Price-only state must survive transaction connectivity pruning (for
+      // example, a direct child/parent trade does not itself use the USD bridge).
+      const priceReads = [...s.reads.values()].filter((r) => !isManagerPool(r.pool.protocol)
+        && pricePairs.has(pair(normal(r.pool.key.currency0), normal(r.pool.key.currency1))));
+      if (priceReads.length) rememberPricePools(pricePoolScope(client.deployment), { ...candidates,
+        pools: priceReads.map((r) => r.pool), depths: priceReads.map((r) => r.depth), depthStates: priceReads.map((r) => r.state),
+        snapshots: priceReads.every((r) => r.snapshot) ? priceReads.map((r) => r.snapshot!) : undefined });
       poolIdentityCache.remember(client.deployment.chainId, request, hashes, s.reads.values());
       while (s.reads.size > 24_000) s.reads.delete(s.reads.keys().next().value!);
       return { ...candidates, ...(local ? {} : { currencyPaths: graph.paths }), sourcePruned: graph.pruned || chosen.length < (event?.unresolved.length ?? 0),

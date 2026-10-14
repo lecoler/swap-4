@@ -102,8 +102,8 @@ export function toPricePool(pool:Pool):PricePool {
     ...(pool.infinityKey ? { parameters: pool.infinityKey.parameters } : {}) };
 }
 /** Use target-token reserve units across quote currencies, never compare their raw L values. */
-export function pricePath(revision:string, token:Address, anchors:readonly Address[], wrapped:Address):readonly PricePool[] | undefined {
-  return poolPath(revision, token, anchors, wrapped)?.map(toPricePool);
+export function pricePath(revision:string, token:Address, anchors:readonly Address[], wrapped:Address, excluded:readonly Address[] = []):readonly PricePool[] | undefined {
+  return poolPath(revision, token, anchors, wrapped, excluded)?.map(toPricePool);
 }
 /** Only selected on-chain state invalidates a price. A repeated read or unrelated pool does not. */
 export function pricePathState(scope:string, path:readonly PricePool[] | undefined):string {
@@ -118,10 +118,9 @@ export function pricePathState(scope:string, path:readonly PricePool[] | undefin
   return JSON.stringify(path?.map((p) => states.get(identity(p)) ?? null) ?? null,
     (_key, value) => typeof value === 'bigint' ? value.toString() : value);
 }
-function poolPath(revision:string, token:Address, anchors:readonly Address[], wrapped:Address):readonly Pool[] | undefined {
+function poolPath(revision:string, token:Address, anchors:readonly Address[], wrapped:Address, excluded:readonly Address[] = []):readonly Pool[] | undefined {
   const canonical = (a:string) => a.toLowerCase() === ZERO_ADDRESS ? wrapped.toLowerCase() : a.toLowerCase();
   const targets = new Set(anchors.map(canonical));const start = canonical(token);if (targets.has(start)) return [];
-  const pairs = new Map<string, Observed>();
   const evidence = (v:Observed) => { const m = metadata.get(revision)?.get(candidatePoolKey(v.pool));return m && Date.now() >= m.at && Date.now() - m.at < TTL ? m : undefined; };
   const reserve = (value:Observed, currency:string):bigint | undefined => {
     const s = value.snapshot;if (!s || s.state !== 1) return undefined;
@@ -130,50 +129,116 @@ function poolPath(revision:string, token:Address, anchors:readonly Address[], wr
     if (s.sqrtPriceX96 <= 0n || s.depth <= 0n) return undefined;
     return zero ? s.depth * (1n << 96n) / s.sqrtPriceX96 : s.depth * s.sqrtPriceX96 / (1n << 96n);
   };
+  const usd = (m:ReturnType<typeof evidence>) => m?.liquidityAt !== undefined && Date.now() - m.liquidityAt < TTL
+    && m.liquidityUsd !== undefined && Number.isFinite(m.liquidityUsd) && m.liquidityUsd >= 0 ? m.liquidityUsd : undefined;
+  const usable = [...observations.get(revision)?.values() ?? []].filter((value) => Date.now() - value.at <= TTL
+    && value.depth !== 0n && (!value.snapshot || value.snapshot.state === 1));
+  const blocked = new Set(excluded.map(canonical));
+  const maxHops = 4, maxExpansions = 4096;
+  const other = (value:Observed, currency:string) => canonical(value.pool.key.currency0) === currency
+    ? canonical(value.pool.key.currency1) : canonical(value.pool.key.currency0);
+  const graph = (entries:Iterable<Observed>):Map<string, Observed[]> => {
+    const result = new Map<string, Observed[]>();
+    for (const value of entries) {
+      const currencies = new Set([canonical(value.pool.key.currency0), canonical(value.pool.key.currency1)]);
+      if ([...currencies].some((currency) => blocked.has(currency))) continue;
+      for (const currency of currencies) {
+        const items = result.get(currency) ?? [];items.push(value);result.set(currency, items);
+      }
+    }
+    return result;
+  };
+  const pairKey = (value:Observed) => [canonical(value.pool.key.currency0), canonical(value.pool.key.currency1)].sort().join(':');
+  const availablePairs = new Map<string, Observed[]>();
+  for (const value of usable) {
+    if (blocked.has(canonical(value.pool.key.currency0)) || blocked.has(canonical(value.pool.key.currency1))) continue;
+    const key = pairKey(value), items = availablePairs.get(key) ?? [];items.push(value);availablePairs.set(key, items);
+  }
+  // Traverse currency connections once; multiple fees or venues on the same
+  // edge must not consume the scan budget repeatedly.
+  const candidates = graph([...availablePairs.values()].map((items) => items[0])), anchored = new Set<string>();let scanned = 0, truncated = false;
+  for (const [currency, items] of candidates)items.sort((a, b) => other(a, currency).localeCompare(other(b, currency)));
+  // Establish one comparable basis before pruning duplicate pairs. Only edges
+  // on an anchored, non-cyclic path count; dead ends cannot spoil USD coverage.
+  const collect = (here:string, path:Observed[], seen:Set<string>):void => {
+    if (targets.has(here)) { for (const value of path)anchored.add(pairKey(value));return; }
+    if (path.length === maxHops) return;
+    for (const value of candidates.get(here) ?? []) {
+      const next = other(value, here);if (seen.has(next)) continue;
+      if (scanned === maxExpansions) { truncated = true;return; }scanned++;
+      collect(next, [...path, value], new Set([...seen, next]));
+    }
+  };
+  collect(start, [], new Set([start]));
+  // Partial HTTP coverage cannot demote a deeper locally observed bridge.
+  // A bounded scan that stops early also cannot establish complete USD evidence.
+  const comparableUsd = !truncated && anchored.size > 0 && [...anchored].every((key) =>
+    availablePairs.get(key)!.every((value) => usd(evidence(value)) !== undefined));
   const compare = (a:Observed, b:Observed, currency:string):number => {
     const x = evidence(a), y = evidence(b);
     const market = (m:ReturnType<typeof evidence>) => m?.marketAt !== undefined && Date.now() - m.marketAt < TTL
       && m.marketTokens?.some((t) => canonical(t) === currency);
     const marketA = !!market(x), marketB = !!market(y);
     if (marketA !== marketB) return marketA ? -1 : 1;
-    const usd = (m:ReturnType<typeof evidence>) => m?.liquidityAt !== undefined && Date.now() - m.liquidityAt < TTL
-      && m.liquidityUsd !== undefined && Number.isFinite(m.liquidityUsd) && m.liquidityUsd >= 0 ? m.liquidityUsd : undefined;
     const usdA = usd(x), usdB = usd(y);
-    // Endpoint metadata is intentionally partial: intermediate pools discovered
-    // locally often have no external TVL. Do not treat those bridges as empty.
-    if (currency === start && (usdA !== undefined || usdB !== undefined)) {
+    if (comparableUsd) {
       if ((usdA ?? -1) !== (usdB ?? -1)) return (usdA ?? -1) > (usdB ?? -1) ? -1 : 1;
     }
     const sizeA = reserve(a, currency), sizeB = reserve(b, currency);
     if (sizeA !== undefined || sizeB !== undefined) {
       if ((sizeA ?? -1n) !== (sizeB ?? -1n)) return (sizeA ?? -1n) > (sizeB ?? -1n) ? -1 : 1;
     } else if ((a.depth ?? -1n) !== (b.depth ?? -1n)) return (a.depth ?? -1n) > (b.depth ?? -1n) ? -1 : 1;
+    if (!comparableUsd && (usdA ?? -1) !== (usdB ?? -1)) return (usdA ?? -1) > (usdB ?? -1) ? -1 : 1;
     return candidatePoolKey(a.pool).localeCompare(candidatePoolKey(b.pool));
   };
-  for (const value of observations.get(revision)?.values() ?? []) {
-    if (Date.now() - value.at > TTL || value.depth === 0n || value.snapshot && value.snapshot.state !== 1) continue;
-    const k = [canonical(value.pool.key.currency0), canonical(value.pool.key.currency1)].sort().join(':');
-    const currencies = k.split(':'), old = pairs.get(k), currency = currencies.includes(start) ? start : currencies[0];
-    if (!old || compare(value, old, currency) < 0)pairs.set(k, value);
-  }
   const adjacency = new Map<string, Observed[]>();
-  for (const value of pairs.values()) for (const currency of new Set([canonical(value.pool.key.currency0), canonical(value.pool.key.currency1)])) {
-    const items = adjacency.get(currency) ?? [];items.push(value);adjacency.set(currency, items);
+  // Each direction retains one venue. Rank its reserve in the currency
+  // entering that hop, rather than an arbitrary currency from the pair key.
+  for (const [key, venues] of availablePairs) for (const currency of key.split(':')) {
+    const selected = venues.reduce((best, value) => compare(value, best, currency) < 0 ? value : best);
+    const items = adjacency.get(currency) ?? [];items.push(selected);adjacency.set(currency, items);
   }
   for (const [currency, items] of adjacency) items.sort((a, b) => compare(a, b, currency));
   const outgoing = (here:string) => adjacency.get(here) ?? [];
-  // Depth preference applies to every conversion. A thin direct bridge must
-  // not override a deeper two-hop conversion merely because it is shorter.
-  const visit = (here:string, path:Pool[], seen:Set<string>):Pool[] | undefined => {
-    if (targets.has(here)) return path;
-    if (path.length === 4) return undefined;
-    for (const { pool } of outgoing(here)) {
-      const next = canonical(pool.key.currency0) === here ? canonical(pool.key.currency1) : canonical(pool.key.currency0);
-      if (seen.has(next)) continue;
-      const found = visit(next, [...path, pool], new Set([...seen, next]));
-      if (found) return found;
+  // Compare every hop's reserve in the starting currency. A large first pool
+  // cannot hide a tiny USD pool farther along a reference bridge.
+  type Fraction = { numerator: bigint; denominator: bigint };
+  type RankedPath = { pools: Pool[]; capacity: Fraction; usdCapacity: number; market: boolean };
+  const greater = (a:Fraction, b:Fraction) => a.numerator * b.denominator > b.numerator * a.denominator;
+  let best:RankedPath | undefined, fallback:Pool[] | undefined, marketFallback:Pool[] | undefined, expanded = 0;
+  const visit = (here:string, path:Pool[], seen:Set<string>, rate:Fraction, capacity?:Fraction, measured = true, market = false, usdCapacity = Infinity):void => {
+    if (targets.has(here)) {
+      if (!fallback) fallback = path;
+      if (market && !marketFallback) marketFallback = path;
+      if (measured && capacity && (!best || Number(market) > Number(best.market)
+        || market === best.market && (comparableUsd && usdCapacity !== best.usdCapacity
+          ? usdCapacity > best.usdCapacity : greater(capacity, best.capacity)))) best = { pools: path, capacity, usdCapacity, market };
+      return;
     }
-    return undefined;
+    // Reserve and USD bottlenecks only decrease along a path, so a branch
+    // already below the best comparable path cannot improve it. Both scans
+    // also cap actual expansions to bound CPU for dense observed graphs.
+    if (path.length === maxHops || measured && capacity && best && Number(market) <= Number(best.market)
+      && (market !== best.market || (comparableUsd && usdCapacity !== best.usdCapacity
+        ? usdCapacity < best.usdCapacity : !greater(capacity, best.capacity)))) return;
+    for (const observed of outgoing(here)) {
+      const { pool } = observed, next = other(observed, here);
+      if (seen.has(next)) continue;
+      if (expanded === maxExpansions) return;expanded++;
+      const input = reserve(observed, here), output = reserve(observed, next), known = measured && input !== undefined && output !== undefined && input > 0n && output > 0n;
+      let nextRate = rate, nextCapacity = capacity;
+      if (known) {
+        const value = { numerator: input * rate.numerator, denominator: rate.denominator };
+        if (!nextCapacity || greater(nextCapacity, value)) nextCapacity = value;
+        nextRate = { numerator: rate.numerator * input, denominator: rate.denominator * output };
+      }
+      const evidenceForPool = evidence(observed);
+      const firstMarket = path.length ? market : !!(evidenceForPool?.marketAt !== undefined && Date.now() - evidenceForPool.marketAt < TTL
+        && evidenceForPool.marketTokens?.some((token) => canonical(token) === start));
+      visit(next, [...path, pool], new Set([...seen, next]), nextRate, nextCapacity, known, firstMarket,
+        Math.min(usdCapacity, usd(evidenceForPool) ?? Infinity));
+    }
   };
-  return visit(start, [], new Set([start]));
+  visit(start, [], new Set([start, ...excluded.map(canonical)]), { numerator: 1n, denominator: 1n });
+  return marketFallback && !best?.market ? marketFallback : best?.pools ?? fallback;
 }

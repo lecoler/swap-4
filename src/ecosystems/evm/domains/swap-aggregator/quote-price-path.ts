@@ -60,12 +60,9 @@ export function quotedPriceLegs(raw:RawAggregatorQuote):readonly PriceLeg[] {
   }));
 }
 
-/** Follow quoted pools in either direction to a USD anchor. Only a missing anchor bridge may use other pools. */
-export function quotePricePath(legs:readonly PriceLeg[], token:Address, anchors:readonly Address[], wrapped:Address,
-  bridge:(token:Address) => readonly PricePool[] | undefined):readonly PricePool[] | undefined {
+function quotedCurrencyPaths(legs:readonly PriceLeg[], token:Address, anchors:readonly Address[], wrapped:Address) {
   const normalize = (a:Address) => (same(a, ZERO_ADDRESS) ? wrapped : a).toLowerCase();
   const targets = new Set(anchors.map(normalize)), start = normalize(token);
-  if (targets.has(start)) return [];
   const paths:{ here: Address; pools: PricePool[]; seen: Set<string> }[] = [];
   const visit = (here:Address, pools:PricePool[], seen:Set<string>) => {
     if (targets.has(normalize(here))) { paths.unshift({ here, pools, seen });return; }
@@ -79,10 +76,29 @@ export function quotePricePath(legs:readonly PriceLeg[], token:Address, anchors:
     if (!advanced && pools.length) paths.push({ here, pools, seen });
   };
   visit(token, [], new Set([start]));
-  const anchored = paths.find((p) => targets.has(normalize(p.here)));
-  if (anchored) return anchored.pools;
-  for (const path of paths) {
-    const tail = bridge(path.here);if (!tail) continue;
+  // A non-USD quote endpoint can be the funding currency itself. After trying
+  // the selected pools, allow its own USD bridge without walking back via its child.
+  if (paths.length && !targets.has(start)) paths.push({ here: token, pools: [],
+    seen: new Set(paths.flatMap((p) => [...p.seen]).filter((currency) => !targets.has(currency))) });
+  return { paths, normalize, targets, start };
+}
+
+/** Unknown adapters and disconnected legs provide no evidence for a price bridge. */
+export function quotePriceBridgeTokens(legs:readonly PriceLeg[], token:Address, anchors:readonly Address[], wrapped:Address):readonly Address[] {
+  const { paths, targets, normalize } = quotedCurrencyPaths(legs, token, anchors, wrapped);
+  if (paths.some((p) => targets.has(normalize(p.here)))) return [];
+  return [...new Set(paths.map((p) => p.here.toLowerCase() as Address))];
+}
+
+/** Keep the quoted target market; its USD reference bridge may differ from the execution bridge. */
+export function quotePricePath(legs:readonly PriceLeg[], token:Address, anchors:readonly Address[], wrapped:Address,
+  bridge:(token:Address, excluded:readonly Address[]) => readonly PricePool[] | undefined, preferredBridges:readonly Address[] = []):readonly PricePool[] | undefined {
+  const { paths, normalize, targets, start } = quotedCurrencyPaths(legs, token, anchors, wrapped);
+  if (targets.has(start)) return [];
+  const preferred = new Set(preferredBridges.map(normalize));
+  paths.sort((a, b) => Number(preferred.has(normalize(b.here))) - Number(preferred.has(normalize(a.here))));
+  const append = (path:typeof paths[number]):readonly PricePool[] | undefined => {
+    const tail = bridge(path.here, [...path.seen].filter((t) => t !== normalize(path.here)) as Address[]);if (!tail) return;
     let here = normalize(path.here), valid = true;
     const seen = new Set(path.seen);
     for (const pool of tail) {
@@ -92,6 +108,22 @@ export function quotePricePath(legs:readonly PriceLeg[], token:Address, anchors:
       seen.add(next);here = next;
     }
     if (valid && targets.has(here)) return [...path.pools, ...tail];
+  };
+  const startPath = paths.find((p) => !p.pools.length);
+  if (preferred.has(start) && startPath) {
+    const independent = append(startPath);if (independent) return independent;
   }
+  const seenFirst = new Set<PricePool>();
+  for (const path of paths) {
+    const first = path.pools[0];if (!first || seenFirst.has(first)) continue;
+    seenFirst.add(first);
+    const here = normalize(first.key.currency0) === start ? first.key.currency1 : first.key.currency0;
+    if (targets.has(normalize(here))) return [first];
+    const independent = append({ here, pools: [first], seen: new Set([start, normalize(here)]) });
+    if (independent) return independent;
+  }
+  const anchored = paths.find((p) => targets.has(normalize(p.here)));
+  if (anchored) return anchored.pools;
+  for (const path of paths) { const found = append(path);if (found) return found; }
   return undefined;
 }
