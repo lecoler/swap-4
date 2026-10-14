@@ -6,7 +6,10 @@ import { prepareSearchRequest } from '../scripts/request-tools.mjs';
 import { compile } from '../scripts/compile.mjs';
 import { localVM, USER, OTHER, ZERO, MAX } from './vm.mjs';
 
-const build = compile({ tests: true });
+// Shared adapters use the chain-qualified import spelling; this test's source
+// root is already robinhood, so normalize it without changing production builds.
+const build = compile({ tests: true, transformInput: (input) => ({ ...input,
+  settings: { ...input.settings, remappings: ['robinhood/='] } }) });
 const encode = (types, values) => encodeAbiParameters(parseAbiParameters(types), values);
 async function setup() {
   const { artifacts } = await build;
@@ -740,7 +743,7 @@ test('snapshot versus depth local EVM gas and return size benchmark', async () =
     }
   }
   await fs.mkdir('.tmp',{recursive:true});
-  await fs.writeFile('.tmp/amount-routing-evm-performance.json',JSON.stringify({synthetic:true,description:'Mock pools, repeated addresses; execution gas only, no RPC latency.',rows},null,2));
+  await fs.writeFile(process.env.SWAP_EVM_PERFORMANCE_REPORT || '.tmp/amount-routing-evm-performance.json',JSON.stringify({synthetic:true,description:'Mock pools, repeated addresses; execution gas only, no RPC latency.',rows},null,2));
 });
 
 test('Hook metadata never blocks shared-Hook segments, mixed adapters or middle fees in EI/EO', async () => {

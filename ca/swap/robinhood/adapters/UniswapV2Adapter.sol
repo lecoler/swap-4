@@ -71,22 +71,37 @@ contract UniswapV2Adapter is AdapterBase {
         if (msg.value != 0) revert InvalidNativeValue(0, msg.value);
         address[] memory pairs = _validate(s);
         T.TransferLoss memory loss = _v2Loss(s);
-        if (eo) _checkReceived(s,0,0,s.tokens[0],funding.sourceDebit,funding.received,loss.fundingBps);
         uint256 current = funding.received;
         if (current == 0 || SwapAssets.balance(s.tokens[0], pairs[0]) < funding.targetBaseline + current) {
             revert InvalidAdapterData();
         }
+        if (current > funding.sourceDebit) current = funding.sourceDebit;
         uint256 outBefore = SwapAssets.balance(s.tokens[s.tokens.length-1], s.recipient);
+        uint256 previousOutput;
         for (uint256 i; i < pairs.length; ++i) {
             address to = i+1 == pairs.length ? s.recipient : pairs[i+1];
             uint256 beforeBalance = SwapAssets.balance(s.tokens[i+1], to);
             (uint256 a, uint256 b) = _reserves(pairs[i], s.tokens[i]);
+            // A transfer can perform a swapback and update reserves before it
+            // returns. Its balance delta includes that unrelated reserve move;
+            // only the balance above the refreshed reserve funds this swap.
+            // Cap it by this payment/previous hop, leaving old excess in the pool.
+            uint256 balance = SwapAssets.balance(s.tokens[i], pairs[i]);
+            uint256 available = balance > a ? balance-a : 0;
+            if (current > available) current = available;
+            if (eo && i == 0) _checkReceived(s,0,0,s.tokens[0],funding.sourceDebit,current,loss.fundingBps);
+            if (eo && i != 0) _checkReceived(s,1,i-1,s.tokens[i],previousOutput,current,loss.outputBps[i-1]);
             uint256 output = _out(current, a, b);
             if (output == 0) revert InsufficientOutput(0, 1);
             bool zeroForOne = s.tokens[i] < s.tokens[i+1];
             IV2PairSwap(pairs[i]).swap(zeroForOne ? 0 : output, zeroForOne ? output : 0, to, "");
             current = _increase(s.tokens[i+1], to, beforeBalance);
-            if (eo) _checkReceived(s,1,i,s.tokens[i+1],output,current,loss.outputBps[i]);
+            // An intermediate pair may sync during this transfer. Check its
+            // effective input in the next iteration; only final delivery uses
+            // the raw recipient balance increase for transfer evidence.
+            if (eo && i+1 == pairs.length) _checkReceived(s,1,i,s.tokens[i+1],output,current,loss.outputBps[i]);
+            if (current > output) current = output;
+            previousOutput = output;
         }
         uint256 received = _increase(s.tokens[s.tokens.length-1], s.recipient, outBefore);
         if (received < minimum) revert InsufficientOutput(received, minimum);

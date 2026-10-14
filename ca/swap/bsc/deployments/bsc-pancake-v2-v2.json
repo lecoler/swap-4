@@ -1,0 +1,63 @@
+{
+  "chainId": 56,
+  "status": "complete",
+  "executor": "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+  "factory": "0xca143ce32fe78f1f7019d7d551a6402fc5350c73",
+  "revision": "bsc-pancake-v2-23bb24087a21",
+  "preview": {
+    "chainId": 56,
+    "scope": "仅部署替换 PancakeV2Adapter；保留现有主入口及所有查询、其他协议合约",
+    "measuredAt": "2026-10-14T11:05:28.809Z",
+    "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "nonce": 82,
+    "pendingNonce": 82,
+    "address": "0xC0D32598D8D7a086B43B6A2F6331c1A30A7349e3",
+    "constructorArgs": [
+      "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+      "0xca143ce32fe78f1f7019d7d551a6402fc5350c73"
+    ],
+    "currentAdapter": "0x1d43DFf3F809FD93C1b4061dd3A23EF42c508dE8",
+    "executorRuntimeHash": "0x03fce8a77bd580cee0f5b6e752632df4a639451e29cebae8eebb2c1fcc69a4c5",
+    "sourceHash": "23bb24087a212e60c7dd648f77c43a0233106051a9d5343e60ff09b8c40ef52f",
+    "creationHash": "0x974ad5b117102c4f7c29b61a235063793adc4c8aab5f738d391a0970572ec928",
+    "runtimeHash": "0x5b13e6ec5b0a470da97e009ed36d39fee97a09dbbc223741289feca30e750043",
+    "runtimeBytes": 7926,
+    "gasPriceWei": "50000000",
+    "maxGasPriceWei": "100000000",
+    "estimatedGas": "1787874",
+    "perTxGasLimit": "2145449",
+    "estimatedWei": "89393700000000",
+    "totalBudgetWei": "214544900000000",
+    "balanceWei": "13722584957117075",
+    "status": "ready-for-review",
+    "activation": "未广播；部署核验后才原子更新 BSC PancakeV2Adapter、factory→adapter 映射与部署revision",
+    "previewHash": "0x66b30c6dd1594971394d3e0f6c28414d0b08041b5d32f6dbebde3b55adfb0502"
+  },
+  "contracts": {
+    "PancakeV2Adapter": "0xC0D32598D8D7a086B43B6A2F6331c1A30A7349e3"
+  },
+  "deployments": {
+    "PancakeV2Adapter": {
+      "name": "PancakeV2Adapter",
+      "address": "0xC0D32598D8D7a086B43B6A2F6331c1A30A7349e3",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "nonce": 82,
+      "constructorArgs": [
+        "0x650942A36cB611a50a8d518af301bb5220fFFAbc",
+        "0xca143ce32fe78f1f7019d7d551a6402fc5350c73"
+      ],
+      "creationHash": "0x974ad5b117102c4f7c29b61a235063793adc4c8aab5f738d391a0970572ec928",
+      "runtimeHash": "0x5b13e6ec5b0a470da97e009ed36d39fee97a09dbbc223741289feca30e750043",
+      "valueWei": "0",
+      "estimatedGas": "1787874",
+      "gasLimit": "2145449",
+      "status": "confirmed",
+      "transactionHash": "0x413d6d61893c59059e6f2b583170fe8602d1943ccc6c4c07889e34c31fb4dab4",
+      "gasPriceWei": "60000000",
+      "blockNumber": "127584915",
+      "gasUsed": "1772638",
+      "effectiveGasPrice": "60000000"
+    }
+  },
+  "verifiedAt": "2026-10-14T11:15:06.351Z"
+}

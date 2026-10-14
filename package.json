@@ -42,7 +42,7 @@
     "validate:swap:bsc:protocols": "node ca/swap/bsc/scripts/validate-protocols.mjs",
     "validate:swap:bsc:adapters": "node ca/swap/bsc/scripts/validate-adapters.mjs",
     "validate:swap:bsc:frontend": "vitest run --config ca/swap/bsc/test/vitest.chain.config.ts",
-    "test:swap:bsc": "node --test ca/swap/bsc/test/direct-debit.test.mjs ca/swap/bsc/test/deployment.test.mjs",
+    "test:swap:bsc": "node --test ca/swap/bsc/test/direct-debit.test.mjs ca/swap/bsc/test/deployment.test.mjs ca/swap/bsc/test/v2-funding.test.mjs",
     "preview:swap:bsc:deploy": "node --env-file=ca/.env ca/swap/bsc/scripts/preview.mjs",
     "deploy:swap:bsc": "node --env-file=ca/.env ca/swap/bsc/scripts/deploy.mjs",
     "verify:swap:bsc:deployment": "node ca/swap/bsc/scripts/deploy.mjs --verify",

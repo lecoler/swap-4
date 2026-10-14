@@ -26,7 +26,7 @@ contract MockToken {
         if (a != type(uint256).max) allowance[from][msg.sender] = a-amount;
         _transfer(from, to, amount); return true;
     }
-    function _transfer(address from, address to, uint256 amount) private {
+    function _transfer(address from, address to, uint256 amount) internal virtual {
         require(!rejectZeroTransfer || amount != 0, "zero transfer");
         require(from != restrictedSender || restrictedSender == address(0), "restricted");
         balanceOf[from] -= amount; balanceOf[to] += amount-amount*tax/10000;
@@ -43,8 +43,10 @@ contract MockPair {
     address public immutable token1;
     uint112 private reserve0;
     uint112 private reserve1;
+    uint16 public feeBps = 30;
     constructor(address a, address b) { factory = msg.sender; token0 = a; token1 = b; }
     function sync() external { _sync(); }
+    function setFeeBps(uint16 value) external { require(value < 10000); feeBps=value; }
     function _sync() private {
         reserve0 = uint112(MockToken(token0).balanceOf(address(this)));
         reserve1 = uint112(MockToken(token1).balanceOf(address(this)));
@@ -58,7 +60,7 @@ contract MockPair {
         uint256 b1 = MockToken(token1).balanceOf(address(this));
         uint256 in0 = b0 > reserve0-a ? b0-(reserve0-a) : 0;
         uint256 in1 = b1 > reserve1-b ? b1-(reserve1-b) : 0;
-        require((b0*1000-in0*3)*(b1*1000-in1*3) >= uint256(reserve0)*reserve1*1e6, "K");
+        require((b0*10000-in0*feeBps)*(b1*10000-in1*feeBps) >= uint256(reserve0)*reserve1*1e8, "K");
         _sync();
     }
 }
