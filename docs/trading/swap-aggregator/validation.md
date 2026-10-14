@@ -36,7 +36,9 @@
 
 BSC 指定金额核查的样本可增加 `direction: "sell"`，此时金额单位为样本代币，输出为 USDT；省略时仍为 USDT 买入。
 
-排查“有池但无路径”时，设置 `BSC_TEST_CANDIDATES=1` 同时保留来源图、身份核验后的池、连通性裁剪前的读取结果和最终候选；失败样本也记录这些阶段，不能仅凭最终候选为空判断来源丢池。真实浏览器 Worker 的 `--configured-profile --diagnose` 另存原始池列表，便于核对 Worker 与候选层的边界。
+`BSC_TEST_LEGACY_FAST_ROUTES=1` 在同一工具中启用生产 BSC 快速路线转换，并记录旧查询及当前路径 RPC。性能模式可用 `quoteSide:"exactOut"`，`amount` 为目标输出币数量；不可与交易覆盖选项合用。转换 Router 联调使用 `BSC_TEST_ALIAS_CONFIG` 和显式 `BSC_TEST_ALIAS_ARTIFACT`，只覆盖待部署适配器代码，不能当作已部署验收。
+
+排查“有池但无路径”时，设置 `BSC_TEST_CANDIDATES=1` 同时保留来源图、身份核验后的池、连通性裁剪前的读取结果和最终候选；失败样本也记录这些阶段，不能仅凭最终候选为空判断来源丢池。`BSC_TEST_RPC_INPUTS=1` 可另存公开候选调用参数，用于同批读数/Gas 对照，不记录凭据。真实浏览器 Worker 的 `--configured-profile --diagnose` 另存原始池列表，便于核对 Worker 与候选层的边界。
 
 | 用途 | 入口 |
 | --- | --- |

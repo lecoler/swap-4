@@ -1,12 +1,13 @@
 # BSC 新模式迁移
 
-状态：基础 24 个合约及 Genius.fun 两个扩展合约已部署、回读核验，当前分支已启用 BSC 新模式；静态前端尚未发布。地址、回执与费用事实源为 [基础部署清单](../../../ca/swap/bsc/deployments/bsc-production-v1.json)及 [Genius 扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v1.json)。
+状态：基础部署、Genius.fun 扩展及 Pancake V2 适配器替换已部署、回读核验，当前分支已启用 BSC 新模式；静态前端尚未发布。地址、回执与费用事实源为 [基础部署清单](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Genius 扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v1.json)和 [Pancake V2 替换清单](../../../ca/swap/bsc/deployments/bsc-pancake-v2-v2.json)。
 
 ## 确定范围
 
 - 全部迁移到新主入口：Uniswap V2/V3/V4、PancakeSwap V2/V3/Infinity CL/Bin、FstSwap V2，以及 FourMeme、OpenFour、Flap、Cheese、Genius.fun 内盘；EI/EO、混合路线、费用、退款、详情、市价与测税同步验证。
 - 子母币使用公共固定首末腿与协议适配接口，在新模式按链配置接入，不能限定为 BSC 功能，也不能只修改 UI 标签。
 - Worker 继续输出池列表，前端按当前四跳约束组合，候选合约批量读状态，路径/固定报价核算数量。公共 UI 只消费模式契约。
+- BSC 快速路径使用旧 QuoteFacade 主路线的已核验池身份，完整阶段仍比较 Worker 候选；数量、费用及交易全部使用新合约，详见[池来源](pool-sources.md)。
 - Worker 已接入本链来源与子图。来源失败或达到期限不会阻塞其他已返回结果；完整池覆盖和耗时仍受第三方服务影响。
 - 本轮只修改新交易模式的适配层、协议合约与链配置，不修改公共 UI。能力按协议和链配置复用；全部 EVM 迁移完成并核对使用方后再清理旧模式，当前不删除其他链仍在使用的实现。
 - 按实际 Factory/PoolManager 绑定适配器，禁止将 Pancake 池绑定到 Uniswap 适配器；Pancake V3 CREATE2 使用 PoolDeployer，与 Factory 身份分别维护。
@@ -38,6 +39,20 @@ Worker 定义五类子图，当前启用 Pancake V3、Infinity Bin、Uniswap V4�
 - 复核入口：`node backend/scripts/profile-graph.mjs --chain bsc --sources --output <报告路径>`；`--direct` 用已授权本机 Key 直查。前端链测试 `subgraph identities` 可通过 `BSC_TEST_SUBGRAPH_REPORT` 读取上述公开池报告，验证身份、EI/EO 和单池失败隔离；`BSC_TEST_REPORT` 指定独立报告名。
 
 ## 主入口与资金边界
+
+### V2 有效入金
+
+当前 Pancake V2 使用 `0xC0D32598D8D7a086B43B6A2F6331c1A30A7349e3`，绑定原主入口与 Pancake Factory。每跳按转账结束后的余额减储备核算有效输入，并限制在本次实际付款或上一跳输出内；代币内部换币更新储备产生的余额增量不作为用户输入。EO 在有效入金边界报告真实扣减，最低收款和最大付款规则不变。
+
+基础部署清单保留原记录；`node ca/swap/bsc/scripts/generate-frontend.mjs --pancake-v2-update` 核验替换合约回执、代码及绑定，只更新 BSC 两处地址映射和部署修订。`test:swap:bsc` 包含资金回归；前端链验证设置 `BSC_TEST_CHILD_INVARIANT=1` 可复核单腿子母交易、市价倍率及金额边界，不设置 `BSC_TEST_V2_ARTIFACT` 时使用真实部署代码。
+
+### 公开资产与池结算币转换
+
+有些协议公开收取的币与 V2 池结算币不同；没有两者的普通池时，不能把转换伪造成一条 V2 路线。`V2AliasRouterAdapter` 调用已配置官方 Router 完成转换及交易，按公开资产计量 EI/EO，固定边界仍通过新主入口执行。资产、结算币和市场币从 Router getter 读取，Factory/池身份核验，预算授权用后清零。
+
+- `96db…86a4` 的 JUSD 池在候选阶段正常保留；USDT 无普通桥，官方转换 Router 可报价。该缺口不能通过放宽候选过滤解决。
+- 注册入口为 `deployments/bsc-router-markets.ts` 与模式 `router-markets.ts`，只按已核验协议配置启用，不按代币写分支。当前配置尚未启用，适配器已通过本地 EI/EO 报价及预算回归，部署后才写入地址。
+- 使用 `preview-alias-router.mjs` 准备单适配器费用预览，确认后运行 `deploy-alias-router.mjs --execute --preview-hash <hash>` 并回读。仅使用 `PRIVATE_KEY`，保持正式主入口地址；当前官方 Router 配置仅开放买入方向。
 
 ### Genius.fun 扩展
 
@@ -78,4 +93,4 @@ Worker 定义五类子图，当前启用 Pancake V3、Infinity Bin、Uniswap V4�
 - `chain-support.ts` 启用 BSC；`deployments/bsc.ts` 从已核验清单生成地址、八个普通协议来源映射、曲线适配器和 Reader。授权检测名称沿用 `MuskSwap交易路由合约 V4`；FourMeme 官方扣款的授权例外见上文。
 - 已部署合约通过 12 类协议/内盘适配器的实时 EI/EO 只读模拟；前端模式联调覆盖识别、详情、市价、固定路线重报、动态税/路径税、子母币及 ERC20 募集币桥接。模拟验证不代表任意代币或任意金额均可交易。
 - 部署后复测：`node ca/swap/bsc/scripts/validate-adapters.mjs --deployed`、`node node_modules/vitest/vitest.mjs run --config ca/swap/bsc/test/vitest.chain.config.ts --mode deployed`；使用真实合约代码与存储，仅在 `eth_call` 中给样本账户模拟资金。
-- 旧 Unified 不再参与新报价，仍保留历史授权、待确认交易命名空间及回归工具；本轮不清理旧实现。
+- 旧 Unified QuoteFacade 仅作为 BSC 快速路线来源；旧执行器不参与新交易，历史授权、待确认交易及回归工具继续保留。

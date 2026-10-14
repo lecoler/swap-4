@@ -7,7 +7,7 @@
 
 | 体系 | 当前范围 | 文档地位 |
 | --- | --- | --- |
-| [Unified](unified/README.md) | BSC 旧 V26 部署及 V7 ABI 命名 | 已退出本分支新报价，保留历史交易兼容及回归工具 |
+| [Unified](unified/README.md) | BSC 旧 V26 部署及 V7 ABI 命名 | QuoteFacade 提供 BSC 新模式快速路线提示；旧执行器只保留历史兼容及回归 |
 | [RouteFi](routefi/README.md) | 历史交易、PGP 价格锚与其他兼容消费者 | 当前分支新报价均已迁移；删除前仍需核对剩余调用 |
 | [新聚合 Swap](swap-aggregator/README.md) | Robinhood：Uniswap V2/V3/V4、Pons/Flap 曲线及发行详情；[Ethereum](swap-aggregator/ethereum.md)、[Base](swap-aggregator/base.md)、[Arbitrum](swap-aggregator/arbitrum.md)：Uniswap V2/V3/V4；[BSC](swap-aggregator/bsc.md)：Uniswap、Pancake/Infinity、FstSwap、内盘（含 Genius.fun）及子母币；[X Layer](swap-aggregator/xlayer.md)：Uniswap、PotatoSwap、DYORSwap、QuickSwap Algebra；[PGP](swap-aggregator/pgp.md)：PGPSwap V2，无 Worker 池来源 API | 合约已部署；当前分支已启用，生产前端尚未发布；验证范围见各链文档 |
 | [Solana](solana/README.md) | Solana | 独立钱包、SDK、报价和交易体系 |
