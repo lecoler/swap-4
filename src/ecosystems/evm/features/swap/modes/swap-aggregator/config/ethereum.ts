@@ -15,12 +15,14 @@ export const ETHEREUM_DISCOVERY_POLICY = {
 // Pool discovery can be validated before this chain has an Executor deployment.
 // Registering a source does not select or replace the chain's trading engine.
 export function ethereumSourceProfile(): SourceProfile {
-  const tokens = ETHEREUM_TOKEN_PROFILE.commonTokens, v3 = ETHEREUM_AGGREGATOR_SOURCES.v3Sources[0];
-  const subgraphs = subgraphSources(1).map((source) => source.protocol === 1 ? { ...source,
+  const tokens = ETHEREUM_TOKEN_PROFILE.commonTokens, v2 = ETHEREUM_AGGREGATOR_SOURCES.v2Sources[0], v3 = ETHEREUM_AGGREGATOR_SOURCES.v3Sources[0];
+  const subgraphs = subgraphSources(1).map((source) => source.protocol === 0 ? { ...source,
+    v2PoolLookup: { ...v2, initCodeHash: ETHEREUM_POOL_INIT_CODE_HASHES[v2.factory.toLowerCase()] },
+  } : source.protocol === 1 ? { ...source,
     v3PoolLookup: { ...v3, initCodeHash: ETHEREUM_POOL_INIT_CODE_HASHES[v3.factory.toLowerCase()] },
   } : source);
   return {
-    chainId: 1, revision: 'ethereum-subgraph-common-cache-v4',
+    chainId: 1, revision: 'ethereum-subgraph-common-cache-v5',
     common: tokens.map((token) => token.address), hot: [], wrappedNative: ETHEREUM_WETH_ADDRESS,
     tokenDecimals: Object.fromEntries(tokens.map((token) => [token.address.toLowerCase(), token.decimals])),
     managers: subgraphs.flatMap((source) => source.manager ? [source.manager] : []), subgraphs,

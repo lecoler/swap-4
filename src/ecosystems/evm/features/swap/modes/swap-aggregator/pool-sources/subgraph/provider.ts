@@ -11,7 +11,7 @@ export function subgraphQuery(request: PoolSourceRequest, profile: SourceProfile
   return subgraphRequest(request, profile, source).query;
 }
 
-/** One POST per protocol. The proxy may reuse only the common-to-common V4 roots. */
+/** One complete POST per protocol; upgraded proxies may reuse its common-to-common roots. */
 export function subgraphRequest(request: PoolSourceRequest, profile: SourceProfile, source: SubgraphSource): {
   query: string; extensions?: { commonPools: number };
 } {
@@ -38,7 +38,8 @@ export function subgraphRequest(request: PoolSourceRequest, profile: SourceProfi
   for (const a of common) for (const b of common) add(a, b);
   const lookup = source.protocol === 0 ? source.v2PoolLookup : source.protocol === 1 ? source.v3PoolLookup : undefined;
   const fees = source.protocol === 1 ? source.v3PoolLookup?.feeTiers : undefined;
-  const poolIds = lookup ? unique([...pairs].flatMap((value) => {
+  const reusable = (value: string) => value.split(':').every((token) => common.includes(token as Address));
+  const poolIds = (values: string[]) => lookup ? unique(values.flatMap((value) => {
     const [a, b] = value.split(':') as [Address, Address];
     return (fees ? fees.map((fee) => computeV3PoolAddress(lookup.factory, a, b, fee, lookup.initCodeHash, source.v3PoolLookup?.poolDeployer))
       : [computeV2PoolAddress(lookup.factory, a, b, lookup.initCodeHash)]).map((address) => address.toLowerCase() as Address);
@@ -46,13 +47,15 @@ export function subgraphRequest(request: PoolSourceRequest, profile: SourceProfi
   // ID lookup avoids the slow currency-set scan. Endpoint discovery below
   // still finds unknown counterpart tokens and fees in this same request.
   const shared: string[] = [];
-  const queries = lookup ? [
-    `known:${entity}(first:1000,where:{id_in:${JSON.stringify(poolIds)}}){${fields}}`,
-  ] : [...pairs].sort().flatMap((value, i) => {
+  const sortedPairs = [...pairs].sort();
+  const known = (alias: string, values: string[]) => `${alias}:${entity}(first:1000,where:{id_in:${JSON.stringify(poolIds(values))}}){${fields}}`;
+  const commonPairs = sortedPairs.filter(reusable), scopedPairs = sortedPairs.filter((value) => !reusable(value));
+  if (lookup && commonPairs.length) shared.push(known('common0', commonPairs));
+  const queries = lookup ? (scopedPairs.length || !shared.length ? [known('known', scopedPairs)] : []) : sortedPairs.flatMap((value, i) => {
     const [a, b] = value.split(':') as [Address, Address];
-    const reusable = source.protocol === 2 && common.includes(a) && common.includes(b);
-    const field = query(reusable ? `common${shared.length}` : `pair${i}`, messari ? `inputTokens_contains:["${a}","${b}"]` : `${token0Field}:"${a}",${token1Field}:"${b}"`, 8);
-    if (reusable) { shared.push(field);return []; }
+    const sharedPair = reusable(value);
+    const field = query(sharedPair ? `common${shared.length}` : `pair${i}`, messari ? `inputTokens_contains:["${a}","${b}"]` : `${token0Field}:"${a}",${token1Field}:"${b}"`, 8);
+    if (sharedPair) { shared.push(field);return []; }
     return [field];
   });
   for (const [i, token] of endpoints.entries()) if (!scope.common.has(token) && !scope.hot.has(token) && !scope.funding.has(token)) {

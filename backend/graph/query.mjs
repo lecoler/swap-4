@@ -66,12 +66,13 @@ function planOf(body) {
   const fields = body.query.slice(prefix.length, -1);
   if (length > fields.length) fail();
   const common = fields.slice(0, length), scoped = fields.slice(length).trimStart();
-  if (!common.endsWith('}') || !/^common\d+:pools\(/.test(common)
-    || (scoped && !/^(pair\d+|endpoint\d+[ab]):pools\(/.test(scoped))
+  const entity = '(?:pairs|pools|liquidityPools|lbpairs)', scopedAlias = '(?:known|pair\\d+|endpoint\\d+[ab]?)';
+  if (!common.endsWith('}') || !new RegExp(`^common\\d+:${entity}\\(`).test(common)
+    || (scoped && !new RegExp(`^${scopedAlias}:${entity}\\(`).test(scoped))
     || body.query !== query([common, scoped].filter(Boolean))) fail();
-  const roots = (text) => [...text.matchAll(/\b([A-Za-z_][\w]*):pools\(/g)].map((m) => m[1]);
+  const roots = (text) => [...text.matchAll(new RegExp(`\\b([A-Za-z_][\\w]*):${entity}\\(`, 'g'))].map((m) => m[1]);
   const commonNames = roots(common), scopedNames = roots(scoped), names = [...commonNames, ...scopedNames];
-  if (commonNames.some((n) => !/^common\d+$/.test(n)) || scopedNames.some((n) => !/^(pair\d+|endpoint\d+[ab])$/.test(n))
+  if (commonNames.some((n) => !/^common\d+$/.test(n)) || scopedNames.some((n) => !new RegExp(`^${scopedAlias}$`).test(n))
     || names.length > 128 || new Set(names).size !== names.length) fail();
   return { common, scoped, commonNames, names };
 }
@@ -138,7 +139,7 @@ export function createGraphHandler(options = {}) {
         bytes += chunk.length;if (bytes > 65536) throw new GraphError('REQUEST_TOO_LARGE', 413);chunks.push(chunk);
       }
       const result = await run(req.headers['x-graph-id'], undefined,
-        Buffer.concat(chunks).toString('utf8'), controller.signal, req.url.endsWith('/v4'));
+        Buffer.concat(chunks).toString('utf8'), controller.signal, true);
       send(200, result);
     } catch (error) {
       const known = error instanceof GraphError;

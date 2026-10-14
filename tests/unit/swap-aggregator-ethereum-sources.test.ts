@@ -1,5 +1,8 @@
 import { describe, expect, it, vi } from 'vitest';
 import { ethereumSourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/ethereum';
+import { baseSourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/base';
+import { arbitrumSourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/arbitrum';
+import { bscSourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/config/bsc';
 import { getPoolSourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/profiles';
 import { createPoolSourceService } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/service';
 import { PoolSourceEngine } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/engine';
@@ -23,7 +26,29 @@ describe('Ethereum subgraph source integration', () => {
     expect(b.query.startsWith(a.query.slice(0, -1))).toBe(true);
     expect(b.query.length).toBeGreaterThan(a.query.length);
     expect(b.query).toEqual(subgraphQuery({ ...request, tokenOut: '0x2260fac5e5542a773aa44fbcfedf7c193bc2c599' }, profile, source));
-    expect(subgraphRequest(request, profile, profile.subgraphs![1]).extensions).toBeUndefined();
+    expect(subgraphRequest(request, profile, profile.subgraphs![1]).extensions?.commonPools).toBeGreaterThan(0);
+  });
+  it.each([ethereumSourceProfile(), baseSourceProfile(), arbitrumSourceProfile(), bscSourceProfile()])('keeps every protocol complete while exposing stable common roots on chain $chainId', (p) => {
+    const a = '0x0000000000000000000000000000000000000002', b = '0x0000000000000000000000000000000000000003';
+    const prefix = '{_meta { hasIndexingErrors block { timestamp } } ';
+    for (const source of p.subgraphs!) {
+      const first = subgraphRequest({ chainId: p.chainId, tokenIn: p.wrappedNative, tokenOut: a }, p, source);
+      const other = subgraphRequest({ chainId: p.chainId, tokenIn: b, tokenOut: p.wrappedNative }, p, source);
+      const length = first.extensions!.commonPools;
+      const common = first.query.slice(prefix.length, prefix.length + length);
+      expect(other.query.slice(prefix.length, prefix.length + other.extensions!.commonPools)).toBe(common);
+      expect(common).not.toContain(a);expect(common).not.toContain(b);
+      expect(first.query.slice(prefix.length + length)).toContain('endpoint');
+      expect(subgraphRequest({ chainId: p.chainId, tokenIn: a, tokenOut: p.wrappedNative }, p, source)).toEqual(first);
+      if (source.v2PoolLookup || source.v3PoolLookup) {
+        const commonIds = JSON.parse(common.match(/id_in:(\[[^\]]*\])/)![1]);
+        const scopedIds = JSON.parse(first.query.slice(prefix.length + length).match(/id_in:(\[[^\]]*\])/)![1]);
+        expect(commonIds.length).toBeGreaterThan(0);expect(scopedIds.length).toBeGreaterThan(0);
+        expect(new Set([...commonIds, ...scopedIds]).size).toBe(commonIds.length + scopedIds.length);
+      } else {
+        expect(first.query).toContain('first:8');expect(first.query).toContain('orderDirection:desc');
+      }
+    }
   });
   it('registers discovery independently of trading deployments and leaves other engines unchanged', () => {
     expect(getPoolSourceProfile(1)).toEqual(profile);
@@ -35,7 +60,7 @@ describe('Ethereum subgraph source integration', () => {
   });
   it('looks up V3 pool IDs for every configured fee with deduplicated ETH/WETH; V4 keeps its query', () => {
     const query = subgraphQuery(request, profile, profile.subgraphs![1]);
-    expect(query).toContain('known:pools(first:1000');
+    expect(query).toContain('common0:pools(first:1000');
     const ids = JSON.parse(query.match(/id_in:(\[[^\]]*\])/)![1]);
     expect(ids).toHaveLength(24);expect(new Set(ids).size).toBe(24);
     expect(ids).toContain('0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640'); // USDC/WETH 0.05%.
@@ -43,6 +68,9 @@ describe('Ethereum subgraph source integration', () => {
     expect(query).not.toContain('token0_in');expect(query).not.toContain('token1_in');
     expect(query).not.toContain(zero);
     expect(query).not.toContain('pair0:');
+    const v2 = subgraphQuery(request, profile, profile.subgraphs![0]);
+    const v2Ids = JSON.parse(v2.match(/id_in:(\[[^\]]*\])/)![1]);
+    expect(v2Ids).toHaveLength(6);expect(v2Ids).toContain('0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc');
     const v4 = subgraphQuery(request, profile, profile.subgraphs![2]);
     expect(v4).toContain(`token0:"${zero}"`);
     expect(v4).toContain('fee liquidity');

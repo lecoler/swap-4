@@ -96,7 +96,7 @@ describe('independent subgraph provider', () => {
   });
   it('batches endpoint/direct/common pools; bounds common and hot queries instead of expanding the whole market', () => {
     const q = subgraphQuery({ ...request, tokenOut: a(5) }, profile, graphs[0]);
-    expect(q).toContain('pair0:pairs(first:8');expect(q).not.toContain('skip:');expect(q).not.toContain('or:');
+    expect(q).toContain('common0:pairs(first:8');expect(q).not.toContain('skip:');expect(q).not.toContain('or:');
     expect(q).toContain(`token0:"${a(2)}",token1:"${a(5)}"`);expect(q).not.toContain('endpoint');
     const ordinary = subgraphQuery(request, profile, graphs[0]);
     expect(ordinary).toContain(`token0:"${a(3)}"`);expect(ordinary).toContain(`token1:"${a(3)}"`);

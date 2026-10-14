@@ -13,7 +13,7 @@ const body = (common = [field('common0')], scoped = [field('pair0')]) => JSON.st
 const signal = () => new AbortController().signal;
 const result = (raw, timestamp = 100) => ({ data: Object.fromEntries([
   ['_meta', { hasIndexingErrors: false, block: { timestamp } }],
-  ...[...JSON.parse(raw).query.matchAll(/(common\d+|pair\d+|endpoint\d+[ab]):pools/g)].map((match) => [match[1], [{ id: match[1] }]]),
+  ...[...JSON.parse(raw).query.matchAll(/(common\d+|known|pair\d+|endpoint\d+[ab]?):(?:pairs|pools|liquidityPools|lbpairs)\(/g)].map((match) => [match[1], [{ id: match[1] }]]),
 ]) });
 
 test('冷查询一次回源，换币复用常用连接；常用币互换命中零回源且过期不续期', async () => {
@@ -39,6 +39,48 @@ test('子图、常用币集合、查询字段和排序均隔离；旧查询原�
   const raw = '{"query":"{_meta{block{number}}}","variables":{"n":123456789012345678901}}';
   await run(id, 'test-only', raw, signal(), false);assert.equal(calls.at(-1), raw);
   assert(calls.slice(0, 3).every((c) => c.includes('common0')));
+});
+
+test('V2、V3、Messari 与 Infinity 共用片段规则，冷一次回源、换币仅查端点、旧后端仍收到完整正文', async () => {
+  for (const entity of ['pairs', 'pools', 'liquidityPools', 'lbpairs']) {
+    let time = 0;const calls = [];
+    const run = createGraphPools({ now: () => time, read: async (_id, _auth, raw) => { calls.push(raw);return result(raw, time + 100); } });
+    const common = `common0:${entity}(first:1000,where:{id_in:["a","b"]}){id}`;
+    const request = (token) => body([common], token ? [`known:${entity}(first:1000,where:{id_in:["${token}"]}){id}`, `endpoint0:${entity}(first:32,where:{inputTokens_contains:["${token}"]}){id}`] : []);
+    const cold = await run(id, undefined, request('a'), signal(), true);
+    assert.equal(calls.length, 1);assert(calls[0].includes('common0'));assert(calls[0].includes('known'));
+    time = 1000;
+    const warm = await run(id, undefined, request('b'), signal(), true);
+    assert.equal(calls.length, 2);assert(!calls[1].includes('common0'));assert(calls[1].includes('endpoint0'));
+    assert.deepEqual(warm.data.common0, cold.data.common0);assert.equal(warm.data._meta.block.timestamp, 100);
+    await run(id, undefined, request(), signal(), true);assert.equal(calls.length, 2);
+    // The deployed pre-upgrade backend ignores extensions outside V4 and forwards
+    // the complete document; the client never sends an endpoint-only request.
+    const oldCalls = [];
+    const legacy = createGraphPools({ read: async (_id, _auth, raw) => { oldCalls.push(raw);return result(raw); } });
+    const raw = request('a');await legacy(id, undefined, raw, signal(), false);
+    assert.deepEqual(oldCalls, [raw]);assert(JSON.parse(oldCalls[0]).query.includes('common0'));
+    time = 5000;await run(id, undefined, request('b'), signal(), true);
+    assert.equal(calls.length, 3);assert(calls[2].includes('common0'));
+  }
+});
+
+test('非 V4 HTTP 入口识别完整常用片段；重复别名及未支持的根不能污染缓存', async () => {
+  const calls = [];
+  const server = createTransitServer({ graph: { read: async (_id, _auth, raw) => { calls.push(raw);return result(raw); } } });
+  server.listen(0, '127.0.0.1');await once(server, 'listening');
+  try {
+    const url = `http://127.0.0.1:${server.address().port}/graph/base/v3`;
+    for (const token of ['a', 'b']) {
+      const raw = body(undefined, [field('endpoint0a', token)]);
+      const res = await fetch(url, { method: 'POST', headers: { 'x-graph-id': id }, body: raw });
+      assert.equal(res.status, 200);assert((await res.json()).data.common0);
+    }
+    assert.equal(calls.length, 2);assert(!calls[1].includes('common0'));
+    const run = createGraphPools({ read: async () => { throw Error('must not call'); } });
+    for (const raw of [body(undefined, [field('common0')]), body(['common0:secrets(first:8){id}']), body(undefined, ['unknown:pools(first:8){id}'])])
+      await assert.rejects(run(id, undefined, raw, signal(), true), /INVALID_COMMON_QUERY/);
+  } finally { server.closeAllConnections();await new Promise((r) => server.close(r)); }
 });
 
 test('失败、缺失字段、索引错误、取消不填充缓存，未知字段不能污染共享片段', async () => {
