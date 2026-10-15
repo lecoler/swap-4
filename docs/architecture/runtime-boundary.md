@@ -17,7 +17,7 @@
 - EVM Shell、当前路由 bootstrap 和目标链 RPC quick selection 并行；切链不能借用上一链 active endpoint。
 - 首次展示所需语言和页面完成后退出启动 Loading；使用已加载页面，避免再次出现业务页面 Loading。
 - TokenSelector 的 pointerdown/focus/hover/click 意图复用 lazy loader。只预载当前链所需引擎；BSC 不预载旧 RouteFi 寻路。
-- BSC 输入意图并行加载 Unified 引擎和刷新协调器；内盘详情只在确实需要时加载。
+- EVM 输入意图按当前注册来源加载新聚合引擎和刷新协调器；不再预加载旧 Unified/RouteFi 交易模式，内盘详情由当前模式按需提供。
 - 报价协调器不静态带入 RouteFi、旧内盘、readiness 或价格全部路径。提交依赖按既有阶段预取，避免与首次报价争带宽。
 - Banner、榜单、公告 controller、风险、K 线、Footer 等保持分级延迟/可见性加载；不为“预取”把 Manifest 和所有内容提前拉回首屏。
 - Solana 的轻量地址/选择/金额视图不依赖 SDK。需要 SDK 时必须通过 sdk-runtime 安装 Buffer 后求值。
@@ -46,7 +46,7 @@
 | 页面频繁更新但 quote identity 不变 | 稳定 scheduler 与 ref 读取最新状态，不取消重启所有请求 |
 | 仅想拆小文件却增加静态依赖 | 比较实际 chunk 闭包和首笔报价瀑布，不用文件行数判断性能 |
 | 榜单缓存后切链再购买 | 缓存显示数据但回调读取最新上下文，避免闭包绑定旧链 |
-| 共用页面隔离测试与生产链配置不同 | 共用 RouteFi 页面测试使用局部 fixture；BSC Unified 独立验证真实引擎映射，不在全局测试 setup 关闭 Unified |
+| 共用页面隔离测试与生产链配置不同 | 页面与钱包流程使用测试专用报价源；`production-swap-engines.test.ts` 独立验证七条链的新模式注册，测试 fixture 不进入生产代码 |
 
 ## 验证
 

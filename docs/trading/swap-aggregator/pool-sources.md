@@ -1,5 +1,7 @@
 # 本地候选与池来源 Worker
 
+后端集中找池、池管理与金额筛选的 [开发方案](backend-candidate-service-plan.md) 尚未实现；本文仍描述当前前端流程。新方案使用独立 v2 接口并保留旧接口，后续按链灰度接入。
+
 当前分支交易模式已启用 Robinhood、[Ethereum](ethereum.md)、[Base](base.md)、[BSC](bsc.md)、[Arbitrum](arbitrum.md)；子图及部署按链配置。Worker 和主线程降级均使用同一采集引擎，公共 UI、交易提交和未迁移链旧模式不变。候选续查部署状态见[架构与接口](README.md)。兼容基线见[旧设备兼容](../../development/compatibility.md)。
 
 本地 V2/V3 候选及基础路径的 V4 模板与 Worker HTTP 共用候选和报价流程。BSC 首次快速路径改用已部署旧 QuoteFacade 的主路线提示；其他链沿原本地首报。均由当前 PathQuoter 核算数量，交易使用新主入口。

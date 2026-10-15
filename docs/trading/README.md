@@ -9,13 +9,11 @@
 | --- | --- | --- |
 | [Unified](unified/README.md) | BSC 旧 V26 部署及 V7 ABI 命名 | QuoteFacade 提供 BSC 新模式快速路线提示；旧执行器只保留历史兼容及回归 |
 | [RouteFi](routefi/README.md) | 历史交易、PGP 价格锚与其他兼容消费者 | 当前分支新报价均已迁移；删除前仍需核对剩余调用 |
-| [新聚合 Swap](swap-aggregator/README.md) | Robinhood：Uniswap V2/V3/V4、Pons/Flap 曲线及发行详情；[Ethereum](swap-aggregator/ethereum.md)、[Base](swap-aggregator/base.md)、[Arbitrum](swap-aggregator/arbitrum.md)：Uniswap V2/V3/V4；[BSC](swap-aggregator/bsc.md)：Uniswap、Pancake/Infinity、FstSwap、内盘（含 Genius.fun）及子母币；[X Layer](swap-aggregator/xlayer.md)：Uniswap、PotatoSwap、DYORSwap、QuickSwap Algebra；[PGP](swap-aggregator/pgp.md)：PGPSwap V2，无 Worker 池来源 API | 合约已部署；当前分支已启用，生产前端尚未发布；验证范围见各链文档 |
+| [新聚合 Swap](swap-aggregator/README.md) | Robinhood：Uniswap V2/V3/V4、Pons/Flap 曲线及发行详情；[Ethereum](swap-aggregator/ethereum.md)、[Base](swap-aggregator/base.md)、[Arbitrum](swap-aggregator/arbitrum.md)：Uniswap V2/V3/V4；[BSC](swap-aggregator/bsc.md)：Uniswap、Pancake/Infinity、FstSwap、内盘（含 Genius.fun）及子母币；[X Layer](swap-aggregator/xlayer.md)：Uniswap、PotatoSwap、DYORSwap、QuickSwap Algebra；[PGP](swap-aggregator/pgp.md)：PGPSwap V2，无 Worker 池来源 API | 用户确认七条 EVM 链均已迁移；本轮旧模式清理尚未发布；验证范围见各链文档 |
 | [Solana](solana/README.md) | Solana | 独立钱包、SDK、报价和交易体系 |
 
-核对依据：[chain-engine.ts](../../src/ecosystems/evm/domains/unified/core/chain-engine.ts)、
-[默认报价源注册](../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry.ts)、
-[链 Profile](../../src/ecosystems/evm/config/profiles/)。
-代码中的 EVM `legacy` 分类仍包含不同具体模式，不能机械地把所有 legacy 模式解释成同一个 RouteFi 协议。
+核对依据：[默认报价源注册](../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry.ts) 与 [链注册](../../src/ecosystems/evm/config/registrations/)。生产 Swap 只注册新聚合模式和 Native Wrap，不再注册旧 Unified、RouteFi、V2 子母币或各内盘独立模式，也不在新模式失败时回退旧引擎。
+旧 ABI、查询工具、价格锚、历史授权与待确认交易依赖按实际消费者保留；文件名含旧体系不代表仍有旧交易入口。
 
 Native Wrap 是具体操作能力，沿各生态现有专用入口执行，不归属某个聚合引擎；
 [流动性](../liquidity/README.md) 是另一项功能，Swap 引擎迁移不自动意味着替换 V2/V3 Liquidity。
@@ -31,7 +29,7 @@ Native Wrap 是具体操作能力，沿各生态现有专用入口执行，不�
 [样本验证约定](swap-aggregator/validation.md) 定义候选、EI/EO 路径选择、固定路线数量预估及交易验证，辅助合约单列后续验收。
 [错误规范](swap-aggregator/errors.md) 是新主入口与适配器的错误签名、回退透传及前端分类事实源。
 [Uniswap 适配器规范](swap-aggregator/uniswap-adapters.md) 固定 V2/V3/V4 的部署划分、一跳/多跳段报价与执行和税币 EI/EO 实现要求。
-[动态税升级与旧合约兼容](swap-aggregator/README.md#动态税升级与旧合约兼容) 纳入同轮前端实施，按部署能力逐链启用；未迁移链保留旧行为，全 EVM 切换验收后统一清理动态税兼容代码。
+[动态税与兼容边界](swap-aggregator/README.md#动态税升级与旧合约兼容)：生产流程使用新模式路径测税和 EI/EO 账户保护；旧模式测税准备、提交协调及后台任务已退出公共页面。
 [前端参数准备](swap-aggregator/frontend-config.md) 定义独立配置目录、按链启用边界及本轮 Uniswap 来源、V3 fee、V4 模板/hookData；新地址和 ABI 由部署产物提供，不改未迁移链配置。
 旧合约入口集中在方案的“参考代码”，不继承其全部架构；实际地址由部署清单生成，主入口与旧 Executor 地址不同。
 

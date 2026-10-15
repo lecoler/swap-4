@@ -3,6 +3,8 @@
 本目录独立保存后端配置、上传工具和服务器说明，不进入前端构建。
 当前 Graph、Transit 池信息、TokenPocket dexs 路线、Pancake 候选池及 DEX/Gecko 反代已部署至 `api.muskswap.club:HTTPS`，源站仍使用 18064。原 18064 Java 已停止，其他端口服务不变。
 
+新增池管理、RPC 调度与候选路线的 [开发方案](../docs/trading/swap-aggregator/backend-candidate-service-plan.md) 使用独立 `/v2/*` 接口，当前仅为设计、尚未实现。方案保留本文全部现有接口，采用免钱包短期会话及防滥用，不要求修改 CDN。
+
 ## 范围与入口
 
 采用 Ubuntu 原生 Nginx，加一个仅使用 Node 内置模块的池信息及固定市场上游转发服务；Transit 提取和 Graph 查询缓存分别维护，市场缓存由 Nginx 维护，不新增 Java、数据库、Docker 或运行时 npm 依赖。

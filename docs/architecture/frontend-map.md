@@ -35,7 +35,7 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 | 首次报价优先窗口 | `use-quote-critical-window.ts` |
 | 周期任务与刷新策略 | `use-swap-refresh-effect.ts`、`swap-refresh-policy.ts` |
 | 报价协调 | `swap-refresh-runtime.ts`，按来源调用已有 registry |
-| RouteFi 刷新 | `routefi-quote-refresh-runtime.ts`；Unified 报价由当前注册表处理，发行详情由 `use-market-details.ts` 调用模式 Provider 独立预取/刷新，`use-market-taxes.ts` 统一税率输入；不等待金额、不阻塞报价 |
+| 发行详情与税率 | `use-market-details.ts` 调用模式 Provider 独立预取/刷新；`use-market-taxes.ts` 统一税率输入，`use-mode-path-tax.ts` 消费模式路径测税；不等待金额、不阻塞报价 |
 | 余额、FinalQuote、allowance、账户保护 | `swap-readiness-runtime.ts` |
 | 价格与额度周期核对 | `swap-price-refresh-runtime.ts` |
 | 提交意图与依赖等待 | `use-swap-submit-attempt.ts`、`swap-submit-controller.ts`、`swap-submit-readiness.ts` |
@@ -51,11 +51,11 @@ App/shared 不静态导入生态重 runtime；domain 不反向依赖 feature/pag
 
 | 能力 | 入口 |
 | --- | --- |
-| 生产引擎选择 | [unified/core/chain-engine.ts](../../src/ecosystems/evm/domains/unified/core/chain-engine.ts) |
+| 生产引擎选择 | [默认报价源注册](../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry.ts)：新聚合 Swap 与 Native Wrap；[链注册](../../src/ecosystems/evm/config/registrations/) 提供选币与市价能力 |
 | BSC 新聚合部署与辅助合约 | [swap-aggregator/deployments/bsc.ts](../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc.ts)、[接入边界](../trading/swap-aggregator/bsc.md)；旧 Unified 配置保留历史兼容 |
-| Unified V7 适配、报价、模拟、缓存 | [unified/versions/single-plan-v7](../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/) |
+| BSC 旧 QuoteFacade 与历史兼容 | [unified/versions/single-plan-v7](../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/)；新模式通过 `modes/swap-aggregator/bsc-legacy-fast-routes.ts` 获取快速路线提示，旧交易入口已移除 |
 | 通用报价源、时序、估算、缓存 | [domains/quotes](../../src/ecosystems/evm/domains/quotes/)；不能反向 import 页面 |
-| RouteFi 固定路线、final quote、提交 | [routefi/onchain](../../src/ecosystems/evm/domains/routefi/onchain/) |
+| RouteFi 查询与历史工具 | [routefi/onchain](../../src/ecosystems/evm/domains/routefi/onchain/)；只保留仍有消费者的工具、ABI 与回归资料，不注册生产交易入口 |
 | 钱包与授权、Gas、批量、hash | [domains/wallet](../../src/ecosystems/evm/domains/wallet/) |
 | Handler 和风险 | [domains/handler](../../src/ecosystems/evm/domains/handler/)、[domains/risk](../../src/ecosystems/evm/domains/risk/) |
 | 链配置与 capability | [config](../../src/ecosystems/evm/config/)、[orchestration](../../src/ecosystems/evm/features/swap/orchestration/) |
