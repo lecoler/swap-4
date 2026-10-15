@@ -52,7 +52,7 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
   const createService = () => chains === ALL_CHAINS ? createPoolSourceService() : createPoolSourceService((chainId) => profiles.get(chainId)?.());
   const service = suppliedService ?? (chains === ALL_CHAINS ? sharedService ??= createService() : createService());
   const discoveries = new Map(chains.filter((c) => !c.localOnly).map(({ chainId, policy, sourceProfile }) => [chainId, createSourceCandidates(service, sourceProfile, policy)]));
-  const discoveryRevision = (selectedChain: number) => `source-fast-routes-v9:${stableHash(chains.filter((c) => c.chainId === selectedChain).map(({ chainId, sourceProfile, policy, fastRoutes }) =>
+  const discoveryRevision = (selectedChain: number) => `source-fast-routes-v10:${stableHash(chains.filter((c) => c.chainId === selectedChain).map(({ chainId, sourceProfile, policy, fastRoutes }) =>
     [chainId, !!fastRoutes, sourceProfile().revision, policy.templateRevision, policy.commonTokens(), policy.directoryExcludedTokens?.() ?? [], policy.v2V3Intermediates?.() ?? [], policy.poolInitCodeHashes, policy.v4PositionManagers]))}`;
   return withSelectionQuote(new AggregatorQuoteSource({
     async prepare(context, options) {
@@ -143,7 +143,8 @@ export function createAggregatorModeQuoteSource(chains: readonly AggregatorSourc
       const discover = discoveries.get(client.deployment.chainId);
       if (!discover) throw new Error('AGGREGATOR_SOURCE_CHAIN_UNSUPPORTED');
       const fast = chains.find((c) => c.chainId === client.deployment.chainId)?.fastRoutes;
-      yield* discover(request, client, { ...options, fastRoutes: fast && !options.fullOnly ? fast(request, client, options) : undefined });
+      yield* discover(request, client, { ...options, fastRoutes: fast && !options.fullOnly && options.needsRecovery?.() !== false
+        ? fast(request, client, options) : undefined });
     },
   }), (context) => stableHash([ROUTE_POLICY_REVISION, getAggregatorDeployment(context.chainId), discoveryRevision(context.chainId),
     context.inputToken.address.toLowerCase(), context.inputToken.decimals, context.inputToken.v2Routing,

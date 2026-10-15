@@ -58,7 +58,7 @@ describe('pool source stages and failure isolation', () => {
     await vi.advanceTimersByTimeAsync(120);
     expect(events.map((e) => e.type)).toEqual(['light', 'full']);expect(events[1].status).toBe('error');
   });
-  it.each([false, true])('hands off the same-pair subgraph request, restarting only if cancellation finished (%s)', async (cancelledFirst) => {
+  it.each([0, 30])('keeps the same-pair subgraph request across an amount debounce gap of %s ms', async (gap) => {
     vi.useFakeTimers();let finish!: (response: Response) => void;
     const fetcher = vi.fn<typeof fetch>((_url, init) => new Promise((resolve, reject) => {
       finish = resolve;
@@ -70,11 +70,11 @@ describe('pool source stages and failure isolation', () => {
     const cancel = engine.subscribe({ ...request, type: 'full' }, p, obsolete);
     await vi.advanceTimersByTimeAsync(1);expect(fetcher).toHaveBeenCalledOnce();
     cancel();
-    if (cancelledFirst) await vi.advanceTimersByTimeAsync(1);
+    await vi.advanceTimersByTimeAsync(gap);
     engine.subscribe({ ...request, type: 'full' }, p, current);
     await vi.advanceTimersByTimeAsync(1);
-    expect(fetcher).toHaveBeenCalledTimes(cancelledFirst ? 2 : 1);
-    expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(cancelledFirst);
+    expect(fetcher).toHaveBeenCalledOnce();
+    expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(false);
     finish(new Response(JSON.stringify({ data: { pools: [{ id: a(7), token0: { id: a(2) }, token1: { id: a(3) },
       feeTier: '3000', liquidity: '100', totalValueLockedUSD: '100' }] } })));
     await vi.advanceTimersByTimeAsync(1);
@@ -83,7 +83,44 @@ describe('pool source stages and failure isolation', () => {
     expect(current.mock.calls[0][0].sources.find((s: { source: string }) => s.source === 'subgraph').status).toBe('ready');
     const cached = vi.fn();engine.subscribe({ ...request, type: 'full' }, p, cached);
     await vi.advanceTimersByTimeAsync(1);expect(cached).toHaveBeenCalledOnce();
-    expect(fetcher).toHaveBeenCalledTimes(cancelledFirst ? 2 : 1);
+    expect(fetcher).toHaveBeenCalledOnce();
+  });
+  it('cancels an abandoned pair when another pair takes over and restarts it on return', async () => {
+    vi.useFakeTimers();
+    const fetcher = vi.fn<typeof fetch>((_url, init) => new Promise((_resolve, reject) => {
+      init?.signal?.addEventListener('abort', () => reject(new DOMException('cancelled', 'AbortError')), { once: true });
+    }));
+    const p = { ...profile, networks: { dexscreener: 'robinhood' } }, engine = engineFor(fetcher);
+    const obsolete = vi.fn(), current = vi.fn();
+    const stop = engine.subscribe({ ...request, type: 'full' }, p, obsolete);
+    await vi.advanceTimersByTimeAsync(1);stop();
+    engine.subscribe({ ...request, tokenOut: a(4), type: 'full' }, p, current);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(fetcher.mock.calls[0][1]?.signal?.aborted).toBe(true);
+    expect(obsolete).not.toHaveBeenCalled();
+    engine.subscribe({ ...request, type: 'full' }, p, current);
+    await vi.advanceTimersByTimeAsync(2);
+    expect(fetcher).toHaveBeenCalledTimes(3);expect(current).not.toHaveBeenCalled();
+  });
+  it('publishes retained pool identities immediately while expired sources refresh without renewing old depth timestamps', async () => {
+    vi.useFakeTimers();let finish!: (response: Response) => void;
+    const fetcher = vi.fn<typeof fetch>().mockResolvedValueOnce(new Response(JSON.stringify([raw])))
+      .mockImplementationOnce(() => new Promise((resolve) => { finish = resolve; }));
+    const p = { ...profile, networks: { dexscreener: 'robinhood' } }, engine = engineFor(fetcher);
+    const first = vi.fn();engine.subscribe({ ...request, type: 'full' }, p, first);
+    await vi.advanceTimersByTimeAsync(1);
+    const timestamp = first.mock.calls[0][0].pools[0].observations[0].fetchedAt;
+    await vi.advanceTimersByTimeAsync(p.cacheMs);
+    const light = vi.fn(), full = vi.fn();
+    engine.subscribe({ ...request, type: 'light' }, p, light);
+    engine.subscribe({ ...request, type: 'full' }, p, full);
+    await vi.advanceTimersByTimeAsync(1);
+    expect(light).toHaveBeenCalledOnce();expect(full).not.toHaveBeenCalled();
+    expect(light.mock.calls[0][0].pools[0].observations[0].fetchedAt).toBe(timestamp);
+    expect(fetcher).toHaveBeenCalledTimes(2);
+    finish(new Response(JSON.stringify([raw, { ...raw, pairAddress: a(8) }])));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(full).toHaveBeenCalledOnce();expect(full.mock.calls[0][0].pools).toHaveLength(2);
   });
   it('ends Robinhood collection at five seconds and reuses its partial snapshot without refetching', async () => {
     vi.useFakeTimers();expect(robinhoodSourceProfile().timeoutMs).toBe(5000);

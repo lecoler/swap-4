@@ -82,8 +82,9 @@ describe('local V2/V3 candidate lane', () => {
     await iterator.return(undefined);
   });
   it('can improve a local quote from light identities without another depth read, then completes full', async () => {
-    const f = fixture(), iterator = f.stages(request, f.client, { current: () => true, needsRecovery: () => false });
-    await iterator.next();f.callbacks.get('light')!({ ...event(true), type: 'light' });
+    let quoted = false;
+    const f = fixture(), iterator = f.stages(request, f.client, { current: () => true, needsRecovery: () => !quoted });
+    await iterator.next();quoted = true;f.callbacks.get('light')!({ ...event(true), type: 'light' });
     const next = iterator.next();await Promise.resolve();await Promise.resolve();
     expect(f.combined).toHaveBeenCalledOnce();
     expect((await next).value).toMatchObject({ kind: 'known-pools' });

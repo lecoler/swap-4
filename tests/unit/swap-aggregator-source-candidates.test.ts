@@ -39,6 +39,46 @@ function fixture() {
 }
 afterEach(async () => { await poolIdentityCache.flush();poolIdentityCache.clearMemory();vi.useRealTimers(); });
 describe('two-stage candidate session', () => {
+  it.each([false, true])('coalesces new pools after a successful legacy quote without waiting for full; full takes priority (%s)', async (earlyFull) => {
+    vi.useFakeTimers();
+    const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>();
+    const r = { ...request, v2Sources: [{ factory: a(20) }] }, hash = `0x${'11'.repeat(32)}` as Hex;
+    const initial = sourceFastRoutes(r, event('light', [sourcePool(500)]), {})!;
+    const stages = createSourceCandidates({ subscribe(r, cb) { callbacks.set(r.type, cb);return () => {}; } }, () => profile,
+      { ...f.policy, poolInitCodeHashes: { [a(20)]: hash } })(
+      r, f.client, { current: () => true, needsRecovery: () => false, fastRoutes: Promise.resolve(initial) });
+    expect((await stages.next()).value).toBe(initial);
+    const next = stages.next();
+    callbacks.get('light')!(event('light', [sourcePool(500)]));
+    await vi.advanceTimersByTimeAsync(1);
+    expect(f.discover).not.toHaveBeenCalled();
+    const added = { ...sourcePool(3000), sources: ['subgraph' as const] };
+    callbacks.get('light')!(event('light', [sourcePool(500), added]));
+    await vi.advanceTimersByTimeAsync(10);
+    const newest = { ...sourcePool(10000), sources: ['subgraph' as const] };
+    callbacks.get('light')!(event('light', [sourcePool(500), added, newest]));
+    if (earlyFull) callbacks.get('full')!(event('full', [sourcePool(500), added, newest]));
+    await vi.advanceTimersByTimeAsync(earlyFull ? 1 : 1000);
+    const candidates = (await next).value as Candidates;
+    expect(candidates.pools.map((p) => p.key.fee)).toEqual(expect.arrayContaining([500, 3000, 10000]));
+    expect(f.discover).toHaveBeenCalledOnce();
+    if (!earlyFull) callbacks.get('full')!(event('full', [sourcePool(500), added, newest]));
+    while (!(await stages.next()).done) { /* Complete the full stage. */ }
+    const readCounts = f.read.mock.calls.filter(([protocol]) => protocol === 2).length;
+    expect(readCounts).toBe(1);
+  });
+  it('aborts a pending comparison cadence without publishing an obsolete stage', async () => {
+    vi.useFakeTimers();
+    const f = fixture(), callbacks = new Map<string, (e: PoolSourceEvent) => void>(), controller = new AbortController();
+    const initial = sourceFastRoutes(request, event('light', [sourcePool(500)]), {})!;
+    const stages = createSourceCandidates({ subscribe(r, cb) { callbacks.set(r.type, cb);return () => {}; } }, () => profile, f.policy)(
+      request, f.client, { current: () => true, needsRecovery: () => false, signal: controller.signal, fastRoutes: Promise.resolve(initial) });
+    await stages.next();const next = stages.next();
+    callbacks.get('light')!(event('light', [{ ...sourcePool(3000), sources: ['subgraph'] }]));
+    await vi.advanceTimersByTimeAsync(1);
+    const rejected = expect(next).rejects.toMatchObject({ name: 'AbortError' });controller.abort();await rejected;
+    expect(f.discover).not.toHaveBeenCalled();
+  });
   it.each([false, true])('reads the verified parent native bridge in the existing batch despite route-budget pruning (reverse=%s)', async (reverse) => {
     const f = fixture(), factory = a(20), hash = `0x${'11'.repeat(32)}` as Hex, wrapped = a(10000);
     f.discover.mockImplementation((r, options) => discoverCandidatePools(r, f.read, { ...options,
@@ -68,8 +108,8 @@ describe('two-stage candidate session', () => {
     const stages = createSourceCandidates({ subscribe(r, cb) { callbacks.set(r.type, cb);return () => {}; } }, () => profile,
       { ...f.policy, poolInitCodeHashes: { [a(20)]: `0x${'11'.repeat(32)}` } })(
       { ...request, v2Sources: [{ factory: a(20) }] }, f.client, { current: () => true, needsRecovery: () => false });
-    expect((await stages.next()).done).toBe(false);
     const improving = stages.next(), pool = { ...sourcePool(3000), sources: ['subgraph' as const] };
+    await Promise.resolve();expect(f.discover).not.toHaveBeenCalled();
     callbacks.get('light')!(event('light', [pool]));
     const next = (await improving).value as Candidates;
     expect(next.pools.some((p) => p.key.fee === 3000)).toBe(true);
@@ -102,7 +142,6 @@ describe('two-stage candidate session', () => {
     const stages = createSourceCandidates({ subscribe(r, cb) { callbacks.set(r.type, cb);return () => {}; } }, () => profile,
       { ...f.policy, poolInitCodeHashes: { [a(20)]: `0x${'11'.repeat(32)}` } })(
       { ...request, v2Sources: [{ factory: a(20) }] }, f.client, { current: () => true, needsRecovery: () => false });
-    await stages.next();
     const pools = Array.from({ length: 8 }, (_, i) => ({ ...sourcePool(3000 + i), sources: ['subgraph' as const],
       observations: [{ source: 'subgraph' as const, metric: 'usd' as const, value: '100', fetchedAt: Date.now() }] }));
     const early = stages.next();callbacks.get('light')!(event('light', pools));await early;
@@ -281,7 +320,7 @@ describe('two-stage candidate session', () => {
     expect((await first).value).toMatchObject({ kind: 'known-pools' });
     const improved = stages.next();callbacks.get('light')!(event('light', [sourcePool(500), hint]));
     if (racingFull) {
-      await vi.waitFor(() => expect(readInfinityIdentities).toHaveBeenCalledOnce());
+      await vi.waitFor(() => expect(readInfinityIdentities).toHaveBeenCalledOnce(), { timeout: 2000 });
       callbacks.get('full')!(event('full', [sourcePool(500), hint]));finish();
     }
     const candidate = (await improved).value as Candidates;

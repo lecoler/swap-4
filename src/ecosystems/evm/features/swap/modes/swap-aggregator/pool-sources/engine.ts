@@ -15,7 +15,7 @@ interface Collection {
   id: number; key: string; profile: SourceProfile; request: PoolSourceRequest; started: number;
   controller: AbortController; listeners: Set<Listener>; pools: Map<SourceId, SourcePool[]>;
   pairs: Map<SourceId, SourcePair[]>;
-  states: Map<SourceId, SourceState>; done: boolean; lightDue: boolean;
+  states: Map<SourceId, SourceState>; done: boolean; lightDue: boolean; cancelled?: boolean;
   timer?: ReturnType<typeof setTimeout>; deadline?: ReturnType<typeof setTimeout>;
 }
 export class PoolSourceEngine {
@@ -28,10 +28,14 @@ export class PoolSourceEngine {
     const key = JSON.stringify([profile, request.chainId, request.tokenIn.toLowerCase(), request.tokenOut.toLowerCase(), request.marketContext, request.tokenDecimals]);
     let collection = this.collections.get(key);
     // A completed deadline snapshot remains reusable; only cancelled in-flight work is replaced.
-    if (!collection || !collection.done && collection.controller.signal.aborted || collection.done && Date.now() - collection.started >= profile.cacheMs) {
+    if (!collection || collection.cancelled || !collection.done && collection.controller.signal.aborted || collection.done && Date.now() - collection.started >= profile.cacheMs) {
       const created: Collection = { id: ++this.sequence, key, request, profile, started: Date.now(), controller: new AbortController(),
-        listeners: new Set(), pools: new Map(), pairs: new Map(), states: new Map(BASE.map((source) => [source, state(source)])), done: false, lightDue: false };
+        // Reuse pool identities while sources refresh. Observation timestamps
+        // remain unchanged; candidates still read live state before quoting.
+        listeners: new Set(), pools: new Map(collection?.pools), pairs: new Map(collection?.pairs),
+        states: new Map(BASE.map((source) => [source, state(source)])), done: false, lightDue: false };
       collection = created;this.collections.set(key, created);
+      for (const c of this.collections.values()) if (c !== created) this.releaseIdle(c);
       created.timer = setTimeout(() => { created.lightDue = true;this.publish(created); }, profile.lightMs);
       created.deadline = setTimeout(() => created.controller.abort(), profile.timeoutMs);
       defer(() => { void this.start(created); });
@@ -43,7 +47,6 @@ export class PoolSourceEngine {
     defer(() => this.publish(c));
     return () => {
       c.listeners.delete(listener);
-      // A same-pair amount change can attach its new listener before cancelling the old one.
       this.releaseIdle(c);
     };
   }
@@ -56,8 +59,10 @@ export class PoolSourceEngine {
   }
   private releaseIdle(c: Collection) {
     setTimeout(() => {
-      if (!c.listeners.size && !c.done) {
-        c.controller.abort();if (this.collections.get(c.key) === c) this.collections.delete(c.key);
+      // Amount debounce can leave a gap between subscribers. Keep this bounded
+      // collection running; cancel orphaned work once a different pair takes over.
+      if (!c.listeners.size && !c.done && [...this.collections.values()].some((other) => other.id > c.id && other.listeners.size > 0)) {
+        c.cancelled = true;c.controller.abort();
       }
     }, 0);
   }
