@@ -1,7 +1,6 @@
 import { expect, it, vi } from 'vitest';
 
-// Evaluating either entry must not pull another engine or internal detail readers
-// onto the standard Unified path. These factories fail only if actually imported.
+// 新模式入口不加载旧报价引擎、旧发行详情或尚未触发的刷新阶段。
 vi.mock('../../src/ecosystems/evm/domains/quotes/routefi-onchain-quote-source', () => {
   throw new Error('RouteFi source evaluated on Unified startup');
 });
@@ -16,10 +15,10 @@ vi.mock('../../src/ecosystems/evm/features/swap/page/swap-price-refresh-runtime'
 });
 
 it('loads quote entry points without eagerly evaluating unrelated refresh stages', async () => {
-  const [refresh, unified] = await Promise.all([
+  const [refresh, aggregator] = await Promise.all([
     import('../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime'),
-    import('../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source'),
+    import('../../src/ecosystems/evm/features/swap/modes/swap-aggregator/quote-source'),
   ]);
   expect(typeof refresh.runSwapRefreshRuntime).toBe('function');
-  expect(typeof unified.UnifiedSinglePlanV7QuoteSource).toBe('function');
+  expect(typeof aggregator.createAggregatorModeQuoteSource).toBe('function');
 });

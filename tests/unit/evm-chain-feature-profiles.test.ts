@@ -1,6 +1,7 @@
 import { getAddress, isAddress } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { isSelectableEvmChainId } from '../../src/config/networks';
+import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
 import type {
   EvmChainRegistration,
   EvmGasProfile,
@@ -12,7 +13,6 @@ import type {
   EvmUnifiedSwapProfile,
 } from '../../src/ecosystems/evm/config/chain-registration';
 import { loadEvmChainRegistration } from '../../src/ecosystems/evm/config/chain-registry';
-import { installEvmChainProfilesForTest } from '../../src/ecosystems/evm/config/chain-feature-profiles';
 import { getChain } from '../../src/ecosystems/evm/config/chains';
 import { getRpcNodeConfig } from '../../src/ecosystems/evm/config/node';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
@@ -61,7 +61,7 @@ function assertCompleteRegistration(
   expect(Boolean(profiles.routeFi)).toBe(registration.core.capabilities.routeFi);
   expect(Boolean(profiles.unified)).toBe(Boolean(registration.loaders.unified));
   expect(Boolean(registration.loaders.handlerProfile)).toBe(registration.core.capabilities.handler !== 'none');
-  expect(Boolean(registration.loaders.handlerStrategy)).toBe(registration.core.capabilities.handler !== 'none');
+  expect(registration.loaders).not.toHaveProperty('handlerStrategy');
   expect(Boolean(profiles.handler)).toBe(registration.core.capabilities.handler !== 'none');
   expect(Boolean(profiles.internalMarketAggregator)).toBe(Boolean(registration.loaders.internalMarketAggregator));
 

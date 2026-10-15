@@ -3,7 +3,6 @@ import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   applySwapTokenPairSelection,
-  BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED,
   isAllowedStoredSwapPair,
 } from '../../src/ecosystems/evm/features/swap/core/swap-token-pair-policy';
 
@@ -55,9 +54,6 @@ const availableTokens = [
 ];
 
 describe('swap token pair policy', () => {
-  it('keeps the BSC Unified arbitrary-pair restriction disabled by configuration', () => {
-    expect(BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED).toBe(false);
-  });
 
   it('keeps an arbitrary BSC Unified pair when the pay token changes', () => {
     expect(applySwapTokenPairSelection({
@@ -127,7 +123,6 @@ describe('swap token pair policy', () => {
       side: 'second',
       selectedToken: internalRaised,
       availableTokens,
-      additionalAnchorAddresses: [internalRaised.address],
     })).toEqual({ first: tokenA, second: internalRaised, autoReplacedOpposite: false });
     expect(isAllowedStoredSwapPair(56, { first: tokenA, second: internalRaised })).toBe(true);
   });

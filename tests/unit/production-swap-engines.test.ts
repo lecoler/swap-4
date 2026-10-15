@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
-import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { ZERO_ADDRESS, getChain } from '../../src/ecosystems/evm/config/chains';
+import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { getCommonTokens } from '../../src/ecosystems/evm/domains/tokens/common-tokens';
 import { getEvmSwapEngine, isUnifiedSwapRuntime } from '../../src/ecosystems/evm/domains/unified/core/chain-engine';
-import { createDefaultQuoteSourceRegistry } from '../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry';
-import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import { swapFeatureProfilesForChain } from '../../src/ecosystems/evm/feature-gates';
-import { resolveSelectionMode, isStandardOnchainSwapMode, standardSwapModeForChain } from '../../src/ecosystems/evm/features/swap/orchestration/local-selection';
 import { isAllowedStoredSwapPair } from '../../src/ecosystems/evm/features/swap/core/swap-token-pair-policy';
+import { createDefaultQuoteSourceRegistry } from '../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry';
 import { submissionNamespacesForChain } from '../../src/ecosystems/evm/features/swap/modes/submission-tracking';
+import { isStandardOnchainSwapMode, resolveSelectionMode, standardSwapModeForChain } from '../../src/ecosystems/evm/features/swap/orchestration/local-selection';
 
 function context(chainId: number): QuoteRequestContext {
   const tokens = getCommonTokens(chainId);
@@ -21,6 +21,14 @@ function context(chainId: number): QuoteRequestContext {
 }
 
 describe('production swap engines (without engine mocks)', () => {
+  it('does not register retired quote or execution modes', async () => {
+    const registry = createDefaultQuoteSourceRegistry();
+    expect((await registry.list()).map((source) => source.id).sort()).toEqual(['external:swap-aggregator', 'native-wrap']);
+    for (const id of ['unified-v7', 'routefi', 'evm-v2-child', 'fourmeme', 'flap', 'openfour', 'cheese'] as const) {
+      expect(await registry.get(id)).toBeUndefined();
+    }
+    await expect(registry.select({ ...context(56), chainId: 999999 })).rejects.toThrow('Unsupported chain');
+  });
   it('uses the aggregator exclusively for migrated BSC swaps', async () => {
     expect(getEvmSwapEngine(56)).toBe('legacy');
     expect(isUnifiedSwapRuntime(56)).toBe(false);

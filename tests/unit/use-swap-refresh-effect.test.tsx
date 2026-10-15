@@ -1,17 +1,17 @@
-import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 import { cleanup, render } from '@testing-library/preact';
 import { useRef } from 'preact/hooks';
 import { act } from 'preact/test-utils';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
-import type { RefreshTask, RefreshTaskHandle } from '../../src/shared/scheduler/global-refresh-scheduler';
-import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import { HandlerTokenPriceClient } from '../../src/ecosystems/evm/domains/handler/handler-token-price-client';
+import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
+import type { SwapRefreshEffectInput } from '../../src/ecosystems/evm/features/swap/page/swap-refresh-runtime';
 import { useSwapQuoteRequest } from '../../src/ecosystems/evm/features/swap/page/use-swap-quote-request';
 import {
   preloadSwapRefreshRuntime,
   useSwapRefreshEffect,
 } from '../../src/ecosystems/evm/features/swap/page/use-swap-refresh-effect';
+import type { RefreshTask, RefreshTaskHandle } from '../../src/shared/scheduler/global-refresh-scheduler';
+import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 
 const schedulerMock = vi.hoisted(() => ({
   register: vi.fn(),
@@ -104,8 +104,7 @@ function RequestHarness(props: {
     activeAmount: '0.001', payAmount: '0.001', receiveAmount: '', editedSide: 'pay',
     activeSwapMode: 'swap-aggregator', chainId: 1, tokenIn: ETH, tokenOut: COLD_TOKEN,
     onchainFeeModePolicy: FEE_POLICY,
-    receiveInputReadonly: false, quoteRequestSlippageBps: props.slippage, v2SelectionRevision: 0,
-    currentQuoteKey: 'previous-quote', quoteRateRef: rate, quoteInputBurstRef: burst,
+    receiveInputReadonly: false, quoteRequestSlippageBps: props.slippage, currentQuoteKey: 'previous-quote', quoteRateRef: rate, quoteInputBurstRef: burst,
     pendingSwapRefreshRunKeyRef: props.pending, readinessPrecheckKeyRef: readiness,
     swapRefreshHandleRef: props.handle, latestSwapAsyncContextRef: context, quoteActions: props.quoteActions,
     setError: vi.fn(), clearQuoteBlockingMessage: vi.fn(), setStatus: vi.fn(),

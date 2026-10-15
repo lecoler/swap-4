@@ -21,8 +21,8 @@ vi.mock('../../src/ecosystems/evm/features/swap/page/swap-submit-readiness', () 
   waitForExistingSubmitReadiness: waitForExistingSubmitReadinessMock,
 }));
 
-vi.mock('../../src/ecosystems/evm/domains/unified/core/chain-engine', () => ({
-  isUnifiedSwapRuntime: (chainId: number) => chainId === 56,
+vi.mock('../../src/ecosystems/evm/features/swap/modes/quote-registry', () => ({
+  getSwapQuoteRegistry: () => ({ get: async () => ({ loadMode: async () => ({}) }) }),
 }));
 
 describe('RouteFi swap submit controller recovery', () => {
@@ -111,14 +111,14 @@ describe('RouteFi swap submit controller recovery', () => {
     expect(runSwapSubmitMock.mock.calls[0]?.[0].recoverHandlerTaxAfterGasFailure).toBeUndefined();
   });
 
-  it('routes a transient BSC internal preview through Unified readiness instead of legacy tax coordination', async () => {
+  it('waits for executable readiness for a BSC aggregator internal preview', async () => {
     const input = {
-      activeSwapMode: 'fourmeme',
+      activeSwapMode: 'external:swap-aggregator',
       chainId: 56,
       finalQuote: undefined,
       quoteResult: {
-        sourceId: 'fourmeme',
-        raw: { kind: 'fourmeme' },
+        sourceId: 'external:swap-aggregator',
+        presentation: { market: 'internal', executionKind: 'onchain', revision: 'fixture' },
       },
       setStatus: vi.fn(),
       status: 'previewReady',

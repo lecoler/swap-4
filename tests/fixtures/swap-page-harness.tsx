@@ -1,4 +1,3 @@
-import './legacy-bsc-profile';
 import { act } from 'preact/test-utils';
 import {
   decodeFunctionData,
@@ -8,7 +7,7 @@ import {
   toBytes,
 } from 'viem';
 import { afterEach, beforeEach, vi } from 'vitest';
-import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { ZERO_ADDRESS, getChain } from '../../src/ecosystems/evm/config/chains';
 import { BSC_TOKEN_PROFILE } from '../../src/ecosystems/evm/config/profiles/bsc/tokens';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
 import { clearPriceCache } from '../../src/ecosystems/evm/domains/market/price-cache';
@@ -23,10 +22,10 @@ import type { AccountAwareOutputRequest } from '../../src/ecosystems/evm/domains
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
 import type { QuoteParams, RouteFiOnchainQuoteResult } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
-import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   executeAggregateReadPlan,
 } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
+import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { clearTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 import { BSC_POOL_CLASSIFIER_V1_ABI } from '../../src/ecosystems/evm/domains/unified/chains/bsc/helper-abi';
 import { BSC_UNIFIED_HOT_TOKENS } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
@@ -42,12 +41,12 @@ import { clearTokenBalanceCache } from '../../src/ecosystems/evm/domains/wallet/
 import { submitApproveTx, submitBatchedFinalQuote, submitSwapTx, waitForSubmittedTxReceipt } from '../../src/ecosystems/evm/domains/wallet/transactions';
 import { loadAtomicBatchSupport } from '../../src/ecosystems/evm/domains/wallet/wallet-capabilities-cache';
 import { clearNativeMaxGasBudgetForTests } from '../../src/ecosystems/evm/features/swap/core/native-max-amount';
-import { clearRouteFiSeedQuoteInFlight } from '../../src/ecosystems/evm/features/swap/page/routefi-selection-runtime';
 import { SEED_QUOTE_MIN_DELAY_MS } from '../../src/ecosystems/evm/features/swap/page/swap-page-constants';
 import { clearQuoteCache } from '../../src/ecosystems/evm/features/swap/quote/quote-cache';
 import { clearQuoteRateCache } from '../../src/ecosystems/evm/features/swap/quote/quote-rate-cache';
 import { globalRefreshScheduler } from '../../src/shared/scheduler/global-refresh-scheduler';
 import type { ActiveStaticTokenRankingItem } from '../../src/shared/static-data';
+import './legacy-bsc-profile';
 let testChainId: number = 56;
 let unifiedTestMode = true;
 
@@ -507,6 +506,17 @@ export function mockQuoteResult(context: QuoteRequestContext, requestKey = 'quot
       market: context.internalAggregatorIntent ? 'internal' : 'ordinary',
       executionKind: 'onchain',
       revision: 'page-fixture',
+      pathTaxProbe: !unifiedTestMode ? {
+        key: `${context.chainId}:${context.inputToken.address}:${context.outputToken.address}:${context.quoteSide}`,
+        measure: async () => {
+          const targetTokens = [context.inputToken, context.outputToken].filter((token) => token.address === taxedToken.address);
+          if (!targetTokens.length) return { source: 'path-simulation' as const, bps: 0 };
+          const results = await handlerTaxMock.simulateBatch({ chainId: context.chainId, targetTokens });
+          const result = results?.[targetTokens[0].address.toLowerCase()];
+          return result?.status === 'success' && result.buyTaxBps !== null
+            ? { source: 'path-simulation' as const, bps: result.buyTaxBps } : undefined;
+        },
+      } : undefined,
       approvalSpender: unifiedTestMode ? BSC_UNIFIED_V7_PROFILE.executor
         : config.enabled ? config.contracts.swapExecutor : undefined,
       slippageOutputBasis: !unifiedTestMode && context.quoteSide === 'exactIn' ? rawQuote.amountOut.toString() : undefined,
@@ -850,7 +860,6 @@ export function installSwapPageHarness(chainId: 56, unified = true): void {
     clearQuoteRateCache();
     clearPriceCache();
     await clearRouteFiRouteCacheForTests();
-    clearRouteFiSeedQuoteInFlight();
     vi.mocked(loadAtomicBatchSupport).mockClear();
     vi.mocked(loadAtomicBatchSupport).mockResolvedValue(false);
     routeFiSubmitMocks.prepareTransaction.mockClear();

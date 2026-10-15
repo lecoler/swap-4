@@ -124,7 +124,6 @@ describe('lazy typed EVM chain registry', () => {
       loaders: {
         gas: expect.any(Function),
         handlerProfile: expect.any(Function),
-        handlerStrategy: expect.any(Function),
         liquidity: expect.any(Function),
         routeFi: expect.any(Function),
         selection: expect.any(Function),
@@ -152,7 +151,6 @@ describe('lazy typed EVM chain registry', () => {
       loaders: {
         gas: expect.any(Function),
         handlerProfile: expect.any(Function),
-        handlerStrategy: expect.any(Function),
         liquidity: expect.any(Function),
         routeFi: expect.any(Function),
         selection: expect.any(Function),
@@ -181,7 +179,6 @@ describe('lazy typed EVM chain registry', () => {
       loaders: {
         gas: expect.any(Function),
         handlerProfile: expect.any(Function),
-        handlerStrategy: expect.any(Function),
         liquidity: expect.any(Function),
         routeFi: expect.any(Function),
         selection: expect.any(Function),
@@ -210,7 +207,6 @@ describe('lazy typed EVM chain registry', () => {
       loaders: {
         gas: expect.any(Function),
         handlerProfile: expect.any(Function),
-        handlerStrategy: expect.any(Function),
         liquidity: expect.any(Function),
         routeFi: expect.any(Function),
         selection: expect.any(Function),
@@ -243,7 +239,6 @@ describe('lazy typed EVM chain registry', () => {
       loaders: {
         gas: expect.any(Function),
         handlerProfile: expect.any(Function),
-        handlerStrategy: expect.any(Function),
         liquidity: expect.any(Function),
         routeFi: expect.any(Function),
         selection: expect.any(Function),
@@ -276,7 +271,6 @@ describe('lazy typed EVM chain registry', () => {
       loaders: {
         gas: expect.any(Function),
         handlerProfile: expect.any(Function),
-        handlerStrategy: expect.any(Function),
         liquidity: expect.any(Function),
         routeFi: expect.any(Function),
         selection: expect.any(Function),
@@ -310,7 +304,6 @@ describe('lazy typed EVM chain registry', () => {
       loaders: {
         gas: expect.any(Function),
         handlerProfile: expect.any(Function),
-        handlerStrategy: expect.any(Function),
         liquidity: expect.any(Function),
         routeFi: expect.any(Function),
         selection: expect.any(Function),
@@ -450,11 +443,10 @@ describe('lazy typed EVM chain registry', () => {
     }
   });
 
-  it('keeps the BSC Unified quote and submit entrypoints independent from legacy RouteFi runtime state', () => {
+  it('keeps aggregator quote and submit entrypoints independent from legacy RouteFi runtime state', () => {
     const entries = [
-      'src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source.ts',
-      'src/ecosystems/evm/features/swap/page/unified-selection-display-rate.ts',
-      'src/ecosystems/evm/features/swap/modes/unified/submit.ts',
+      'src/ecosystems/evm/features/swap/modes/swap-aggregator/quote-source.ts',
+      'src/ecosystems/evm/domains/swap-aggregator/trade-execution-adapter.ts',
     ];
     const forbiddenRuntimeFiles = [
       '/domains/routefi/onchain/config.ts',

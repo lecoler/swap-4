@@ -1,4 +1,3 @@
-import '../fixtures/legacy-bsc-profile';
 import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { clearPriceCache, setCachedPrices } from '../../src/ecosystems/evm/domains/market/price-cache';
@@ -267,7 +266,7 @@ describe('RouteFi swap quote refresh gate', () => {
   });
 });
 
-describe('swap Handler price refresh', () => {
+describe('swap mode price refresh', () => {
   const token = {
     chainId: 56,
     address: '0x3333333333333333333333333333333333333333' as const,
@@ -302,31 +301,31 @@ describe('swap Handler price refresh', () => {
     expect(updater({ [key]: 1, other: 4.56 })).toEqual(current);
   });
 
-  it('does not repeat PriceLens requests while the UI price cache is fresh', async () => {
+  it('delegates freshness to the mode price client instead of blocking on an old UI cache', async () => {
     const input = buildPriceInput();
     setCachedPrices(input.chainId, input.tokenPriceKey, { [token.address.toLowerCase()]: 1.23 });
+    getTokenPricesMock.mockResolvedValueOnce({ [token.address.toLowerCase()]: 1.24 });
 
     await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
 
-    expect(getTokenPricesMock).not.toHaveBeenCalled();
-    expect(input.setPriceRefreshKey).not.toHaveBeenCalled();
-    expect(input.setPrices).not.toHaveBeenCalled();
+    expect(getTokenPricesMock).toHaveBeenCalledOnce();
+    expect(input.setPrices).toHaveBeenCalledOnce();
   });
 
-  it('loads and caches Handler prices when no fresh UI price cache exists', async () => {
+  it('does not apply a price result after the selection context stops', async () => {
     const input = buildPriceInput();
     const prices = { [token.address.toLowerCase()]: 1.23 };
-    getTokenPricesMock.mockResolvedValueOnce(prices);
+    let stopped = false;
+    getTokenPricesMock.mockImplementationOnce(async () => { stopped = true;return prices; });
 
-    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
-    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
+    await runSwapPriceRefreshRuntime(input, { isStopped: () => stopped });
 
     expect(getTokenPricesMock).toHaveBeenCalledTimes(1);
     expect(input.setPriceRefreshKey).toHaveBeenCalledTimes(1);
-    expect(input.setPrices).toHaveBeenCalledTimes(1);
+    expect(input.setPrices).not.toHaveBeenCalled();
   });
 
-  it('does not change the existing Handler price refresh policy on non-Unified EVM chains', async () => {
+  it('uses the same price refresh contract on Ethereum', async () => {
     const input = { ...buildPriceInput(), chainId: 1 };
     setCachedPrices(input.chainId, input.tokenPriceKey, { [token.address.toLowerCase()]: 1.23 });
     getTokenPricesMock.mockResolvedValueOnce({ [token.address.toLowerCase()]: 1.24 });
@@ -336,7 +335,7 @@ describe('swap Handler price refresh', () => {
     expect(getTokenPricesMock).toHaveBeenCalledOnce();
   });
 
-  it('retains fresh independent market prices when a different Unified trade route arrives', async () => {
+  it('passes the current quote to the mode when a new route arrives', async () => {
     const tokenOut = {
       chainId: 56,
       address: '0x4444444444444444444444444444444444444444' as const,
@@ -348,10 +347,8 @@ describe('swap Handler price refresh', () => {
       activePriceTokens: [token, tokenOut],
       quoteResult: {
         raw: {
-          kind: 'unified-single-plan-v7',
-          executionPlan: {
-            mainRoute: { routeHash: `0x${'55'.repeat(32)}` },
-          },
+          kind: 'swap-aggregator',
+          executionPlan: { routeHash: `0x${'55'.repeat(32)}` },
         },
       },
     } as unknown as SwapRefreshEffectInput;
@@ -365,9 +362,8 @@ describe('swap Handler price refresh', () => {
     });
 
     await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
-    await runSwapPriceRefreshRuntime(input, { isStopped: () => false });
 
-    expect(getTokenPricesMock).not.toHaveBeenCalled();
-    expect(input.setPrices).not.toHaveBeenCalled();
+    expect(getTokenPricesMock).toHaveBeenCalledWith(56, input.activePriceTokens, undefined, { quoteResult: input.quoteResult });
+    expect(input.setPrices).toHaveBeenCalledOnce();
   });
 });

@@ -1,22 +1,20 @@
-import '../fixtures/legacy-bsc-profile';
 import { decodeFunctionData, toFunctionSelector } from 'viem';
 import { describe, expect, it } from 'vitest';
 import { ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
 import { ProtocolType } from '../../src/ecosystems/evm/domains/routefi/onchain/protocol-label';
-import { getEvmSwapEngine, isUnifiedSwapChain } from '../../src/ecosystems/evm/domains/unified/core/chain-engine';
-import { buildUnifiedRouteCacheKey } from '../../src/ecosystems/evm/domains/unified/core/route-cache';
-import type { UnifiedExecutionPlan, UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 import { BSC_UNIFIED_HOT_TOKENS, getBscUnifiedHotTokens } from '../../src/ecosystems/evm/domains/unified/chains/bsc/hot-tokens';
 import {
   BSC_UNIFIED_V7_PROFILE,
   resolveBscUnifiedV7DeploymentLane,
 } from '../../src/ecosystems/evm/domains/unified/chains/bsc/profile';
+import { buildUnifiedRouteCacheKey } from '../../src/ecosystems/evm/domains/unified/core/route-cache';
+import type { UnifiedExecutionPlan, UnifiedV7RawQuote } from '../../src/ecosystems/evm/domains/unified/core/types';
 import {
   UNIFIED_SINGLE_PLAN_V7_EXECUTOR_ABI,
   UNIFIED_SINGLE_PLAN_V7_QUOTE_FACADE_ABI,
 } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/abi';
 import { buildUnifiedV7SwapTx } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/final-quote';
-import { UnifiedSinglePlanV7QuoteSource } from '../../src/ecosystems/evm/domains/unified/versions/single-plan-v7/quote-source';
+import '../fixtures/legacy-bsc-profile';
 
 const ACCOUNT = '0x489988D19a52A5a2f450F057F4ADEc9028a70edA' as const;
 const USDT = '0x55d398326f99059fF775485246999027B3197955' as const;
@@ -140,19 +138,6 @@ describe('BSC Unified Single-Plan V7 isolation', () => {
     for (const item of items) {
       if (item.type !== 'function') continue;
       expect(toFunctionSelector(item)).toBe(expectedSelectors[item.name as keyof typeof expectedSelectors]);
-    }
-  });
-
-  it('exposes a Unified identity instead of impersonating the legacy RouteFi source', () => {
-    expect(new UnifiedSinglePlanV7QuoteSource().id).toBe('unified-v7');
-  });
-
-  it('only migrates BSC and leaves expansion slots for other EVM chains', () => {
-    expect(getEvmSwapEngine(56)).toBe('unified');
-    expect(isUnifiedSwapChain(56)).toBe(true);
-    for (const chainId of [1, 42161, 8453, 196, 202105]) {
-      expect(getEvmSwapEngine(chainId)).toBe('legacy');
-      expect(isUnifiedSwapChain(chainId)).toBe(false);
     }
   });
 

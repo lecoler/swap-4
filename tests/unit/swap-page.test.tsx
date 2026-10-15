@@ -6,25 +6,19 @@ import {
   decodeFunctionData,
 } from 'viem';
 import { describe, expect, it, vi } from 'vitest';
-import { getChain, ZERO_ADDRESS } from '../../src/ecosystems/evm/config/chains';
+import { ZERO_ADDRESS, getChain } from '../../src/ecosystems/evm/config/chains';
 import { handlerDetectAbi } from '../../src/ecosystems/evm/domains/handler/handler-detect-abi';
-import {
-  buildRouteFiRouteCacheContext,
-  setRouteFiRouteCacheEntry,
-} from '../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache';
 import { buildNativeWrapFinalQuote } from '../../src/ecosystems/evm/domains/quotes/native-wrap/native-wrap-final-quote';
 import { requestQuoteFromRegistry } from '../../src/ecosystems/evm/domains/quotes/quote-polling';
-import type { QuoteRequestContext } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { AccountAwareOutputRequest } from '../../src/ecosystems/evm/domains/routefi/onchain/account-aware-output';
 import { getRouteFiOnchainConfig } from '../../src/ecosystems/evm/domains/routefi/onchain/config';
 import { buildRouteFiOnchainFinalQuote } from '../../src/ecosystems/evm/domains/routefi/onchain/final-quote';
-import type { RouteFiOnchainQuoteResult } from '../../src/ecosystems/evm/domains/routefi/onchain/types';
-import type { FinalQuote, Token } from '../../src/ecosystems/evm/domains/trading/types';
 import {
   AggregateReadItemError,
   executeAggregateReadPlan,
 } from '../../src/ecosystems/evm/domains/rpc/aggregate-read-plan';
 import { saveCustomToken } from '../../src/ecosystems/evm/domains/tokens/custom-tokens';
+import type { FinalQuote, Token } from '../../src/ecosystems/evm/domains/trading/types';
 import { getTxNotifications } from '../../src/ecosystems/evm/domains/tx/tx-notifications';
 import { readTokenBalance, readTokenBalancesInfoMulticall, readTokenBalancesInfoQueuedMulticall } from '../../src/ecosystems/evm/domains/wallet/balances';
 import {
@@ -40,7 +34,7 @@ import { initialTokenList } from '../../src/ecosystems/evm/features/swap/page/sw
 import { isPricePoolKindsReadyForSwap } from '../../src/ecosystems/evm/features/swap/page/swap-tax-token-helpers';
 import { readUserPreferences } from '../../src/shared/preferences/user-preferences';
 import { storeSlippageBps } from '../../src/shared/settings/slippage';
-import { accountOutputSimulationMock, advanceSelectionOrchestratorFallback, advanceSwapRefreshTick, advanceTimersAndFlush, approvalMetadata, bnb, createFetchMock, drainIdleCallbacks, flushDynamicImports, flushEffects, gasPriceCacheMock, handlerPricesMock, handlerTaxMock, hasDeprecatedRouteFiApiCall, installSwapPageHarness, mockAggregateReadPlan, mockNativeWrapFinalQuote, mockNativeWrapQuoteResult, mockRouteFiFinalQuote, mockRouteFiRawQuote, previewCalls, primeWbnbAllowance, routeFiContextFromReadItem, routeFiSubmitMocks, taxedToken, tokenA, tokenB, tokenBalancePrefetchRuntimeMock, usdc, usdt, v2BaseToken, v2RoutedToken, wallet, wbnb } from '../fixtures/swap-page-harness';
+import { accountOutputSimulationMock, advanceSelectionOrchestratorFallback, advanceSwapRefreshTick, advanceTimersAndFlush, approvalMetadata, bnb, createFetchMock, drainIdleCallbacks, flushDynamicImports, flushEffects, gasPriceCacheMock, handlerPricesMock, handlerTaxMock, hasDeprecatedRouteFiApiCall, installSwapPageHarness, mockAggregateReadPlan, mockNativeWrapFinalQuote, mockNativeWrapQuoteResult, mockQuoteResult, mockRouteFiFinalQuote, previewCalls, primeWbnbAllowance, routeFiSubmitMocks, taxedToken, tokenA, tokenB, tokenBalancePrefetchRuntimeMock, usdc, usdt, v2BaseToken, v2RoutedToken, wallet, wbnb } from '../fixtures/swap-page-harness';
 
 describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
   installSwapPageHarness(56, false);
@@ -335,7 +329,7 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
   it('shows quote details while the first quote is pending, independently of the critical window', async () => {
     const onQuoteCriticalWindowChange = vi.fn();
     vi.stubGlobal('fetch', createFetchMock());
-    vi.mocked(executeAggregateReadPlan).mockImplementation(
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(
       () => new Promise(() => undefined),
     );
     render(
@@ -560,15 +554,9 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
 
   it('limits a quoted amount to the editable precision when switching token direction', async () => {
     const quotedOutput = '308641972808641972';
-    vi.mocked(executeAggregateReadPlan).mockImplementation(async (input) => {
-      const result = await mockAggregateReadPlan(input);
-      for (const id of ['routefi.quote', 'routefi.seedQuote']) {
-        const quote = result.values[id] as RouteFiOnchainQuoteResult | undefined;
-        if (!quote || quote.amountIn === 0n) continue;
-        quote.amountOut = BigInt(quotedOutput);
-        quote.amountOutMin = BigInt(quotedOutput);
-      }
-      return result;
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => {
+      const result = mockQuoteResult(context, options.requestKey);
+      return { ...result, outputAmount: quotedOutput, preview: { ...result.preview!, expectedAmountOut: quotedOutput, amountOutMin: quotedOutput } };
     });
     vi.stubGlobal('fetch', createFetchMock());
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -588,16 +576,9 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
 
   it('limits an exact-output pay quote when it becomes the editable receive amount', async () => {
     const quotedInput = 308641972808641972n;
-    vi.mocked(executeAggregateReadPlan).mockImplementation(async (input) => {
-      const result = await mockAggregateReadPlan(input);
-      for (const id of ['routefi.quote', 'routefi.seedQuote']) {
-        const quote = result.values[id] as RouteFiOnchainQuoteResult | undefined;
-        if (!quote) continue;
-        quote.amountIn = quotedInput;
-        quote.requiredAmountIn = quotedInput;
-        quote.maxAmountIn = quotedInput;
-      }
-      return result;
+    vi.mocked(requestQuoteFromRegistry).mockImplementation(async (_registry, context, options) => {
+      const result = mockQuoteResult(context, options.requestKey);
+      return { ...result, inputAmount: String(quotedInput), preview: { ...result.preview!, requiredAmountIn: String(quotedInput), maxAmountIn: String(quotedInput) } };
     });
     vi.stubGlobal('fetch', createFetchMock());
     render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
@@ -950,162 +931,6 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     expect(screen.getByRole('button', { name: '请先连接钱包' })).toBeTruthy();
   });
 
-  it('keeps the entered amount and automatically requotes after selecting a V2 routed token', async () => {
-    saveCustomToken(v2RoutedToken);
-    vi.stubGlobal('fetch', createFetchMock());
-    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(200);
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
-    vi.mocked(requestQuoteFromRegistry).mockClear();
-    let resolveStaleRouteFiRead!: (value: Awaited<ReturnType<typeof mockAggregateReadPlan>>) => void;
-    let staleRouteFiContext: QuoteRequestContext | undefined;
-    const staleRouteFiRead = new Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>>((resolve) => {
-      resolveStaleRouteFiRead = resolve;
-    });
-    let resolveV2Selection!: (value: Awaited<ReturnType<typeof mockAggregateReadPlan>>) => void;
-    let v2SelectionResult: Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>> | undefined;
-    const v2SelectionRead = new Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>>((resolve) => {
-      resolveV2Selection = resolve;
-    });
-    vi.mocked(executeAggregateReadPlan).mockImplementation((input) => {
-      if (input.source === 'selection-orchestrator') {
-        v2SelectionResult = mockAggregateReadPlan(input);
-        return v2SelectionRead;
-      }
-      const quoteItem = input.plan.items.find((item) => item.id === 'routefi.quote');
-      if (input.source.startsWith('routefi:amount-refresh') && quoteItem) {
-        const context = routeFiContextFromReadItem(quoteItem, input.chainId);
-        if (context.outputToken.address.toLowerCase() === v2RoutedToken.address.toLowerCase()) {
-          staleRouteFiContext = context;
-          return staleRouteFiRead;
-        }
-      }
-      return mockAggregateReadPlan(input);
-    });
-
-    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
-    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
-    fireEvent.click(within(dialog).getByRole('button', { name: /V2V2/ }));
-
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('');
-    await advanceTimersAndFlush(200);
-    if (!staleRouteFiContext || !v2SelectionResult) {
-      throw new Error('expected concurrent RouteFi quote and V2 selection reads');
-    }
-    resolveV2Selection(await v2SelectionResult);
-    await advanceTimersAndFlush(0);
-    await advanceTimersAndFlush(200);
-
-    expect(vi.mocked(requestQuoteFromRegistry).mock.calls.some(([, context]) =>
-      context.outputToken.address.toLowerCase() === v2RoutedToken.address.toLowerCase())).toBe(true);
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
-    expect(Number((screen.getByLabelText('接收') as HTMLInputElement).value)).toBeGreaterThan(0);
-
-    const failedRouteFiQuote = {
-      ...mockRouteFiRawQuote(staleRouteFiContext),
-      ok: false,
-      route: {
-        legs: [],
-        poolHopCount: 0,
-        routeHash: `0x${'0'.repeat(64)}` as `0x${string}`,
-      },
-      reason: '0x' as const,
-    };
-    resolveStaleRouteFiRead({
-      items: {
-        'routefi.quote': {
-          success: true,
-          returnData: '0x',
-          value: failedRouteFiQuote,
-        },
-      },
-      values: { 'routefi.quote': failedRouteFiQuote },
-    });
-    await advanceTimersAndFlush(0);
-
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
-    expect(Number((screen.getByLabelText('接收') as HTMLInputElement).value)).toBeGreaterThan(0);
-  });
-
-  it('restores a compatible historical rate across an auto-slippage transition before quoteRoute resolves', async () => {
-    const currentPairContext: QuoteRequestContext = {
-      chainId: 56,
-      inputToken: bnb,
-      outputToken: usdt,
-      payAmount: '1',
-      receiveAmount: '',
-      quoteSide: 'exactIn',
-      slippageBps: 100,
-      feeMode: 'FROM_INPUT',
-      feeConfigVersion: getChain(56).feeConfigVersion,
-    };
-    const historyContext: QuoteRequestContext = {
-      chainId: 56,
-      inputToken: bnb,
-      outputToken: usdc,
-      payAmount: '1',
-      receiveAmount: '',
-      quoteSide: 'exactIn',
-      slippageBps: 787,
-      feeMode: 'FROM_INPUT',
-      feeConfigVersion: getChain(56).feeConfigVersion,
-    };
-    const currentPairAmountOut = 300n * 10n ** 18n;
-    const historyAmountOut = 250n * 10n ** 18n;
-    await setRouteFiRouteCacheEntry({
-      context: buildRouteFiRouteCacheContext(currentPairContext),
-      quote: {
-        ...mockRouteFiRawQuote(currentPairContext),
-        amountOut: currentPairAmountOut,
-        amountOutMin: currentPairAmountOut,
-      },
-    });
-    await setRouteFiRouteCacheEntry({
-      context: buildRouteFiRouteCacheContext(historyContext),
-      quote: {
-        ...mockRouteFiRawQuote(historyContext),
-        amountOut: historyAmountOut,
-        amountOutMin: historyAmountOut,
-      },
-    });
-
-    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
-    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(200);
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
-
-    const heldRead = new Promise<Awaited<ReturnType<typeof mockAggregateReadPlan>>>(() => undefined);
-    vi.mocked(executeAggregateReadPlan).mockImplementation((input) =>
-      input.source === 'selection-orchestrator' || input.source.startsWith('routefi:amount-refresh')
-        ? heldRead
-        : mockAggregateReadPlan(input));
-
-    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
-    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
-    fireEvent.click(within(dialog).getAllByRole('button', { name: /USDC/ })[0]);
-    await advanceTimersAndFlush(0);
-
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('250');
-    expect(vi.mocked(executeAggregateReadPlan).mock.calls.some(([input]) =>
-      input.source.startsWith('routefi:amount-refresh'))).toBe(true);
-
-    fireEvent.click(screen.getByRole('button', { name: 'USDC' }));
-    const returnDialog = await screen.findByRole('dialog', { name: '选择接收代币' });
-    fireEvent.click(within(returnDialog).getAllByRole('button', { name: /USDT/ })[0]);
-    await advanceTimersAndFlush(0);
-
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('300');
-  });
-
   it('keeps known pair balances visible while selecting another token', async () => {
     await loadTokenBalances(wallet.account, [usdc], {
       reader: vi.fn(async () => ({ raw: 7250000000000000000n, formatted: '7.25' })),
@@ -1221,64 +1046,6 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     const tokenButtons = document.querySelectorAll('.amount-box .token-button');
     expect(tokenButtons[0].getAttribute('aria-label')).toBe('USDT');
     expect(tokenButtons[1].getAttribute('aria-label')).toBe('BNB');
-  });
-
-  it('prefetches a seed quote after browser idle and uses it for instant local estimates', async () => {
-    const fetcher = createFetchMock();
-    const idleCallbacks: IdleRequestCallback[] = [];
-    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
-      idleCallbacks.push(callback);
-      return idleCallbacks.length;
-    });
-    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
-    vi.stubGlobal('cancelIdleCallback', vi.fn());
-    vi.stubGlobal('fetch', fetcher);
-    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-
-    await advanceTimersAndFlush(1_200);
-    expect(requestIdleCallback).toHaveBeenCalledWith(expect.any(Function), { timeout: 1500 });
-    expect(previewCalls()).toHaveLength(0);
-
-    // Selection and other idle work coexist; invoking only the last callback
-    // can run cache maintenance while leaving the actual selection task pending.
-    await drainIdleCallbacks(idleCallbacks);
-
-    const seedRequest = previewCalls()[0][1];
-    expect(seedRequest.payAmount).toBe('0.1');
-
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '2' } });
-    await flushEffects();
-
-    expect((screen.getByLabelText('接收') as HTMLInputElement).value).toBe('600');
-  });
-
-  it('refreshes route discovery in the background when token selection keeps an active amount', async () => {
-    vi.stubGlobal('fetch', createFetchMock([bnb, usdt, usdc]));
-    render(<SwapPage chainId={56} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(0);
-    vi.mocked(executeAggregateReadPlan).mockClear();
-    vi.mocked(requestQuoteFromRegistry).mockClear();
-
-    fireEvent.click(screen.getByRole('button', { name: 'USDT' }));
-    const dialog = await screen.findByRole('dialog', { name: '选择接收代币' });
-    fireEvent.click(within(dialog).getAllByRole('button', { name: /USDC/ })[0]);
-    await advanceTimersAndFlush(0);
-
-    expect((screen.getByLabelText('支付') as HTMLInputElement).value).toBe('1');
-    expect(
-      vi.mocked(executeAggregateReadPlan).mock.calls.some(([call]) =>
-        call.plan.items.some((item) => item.id === 'routefi.seedQuote'),
-      ),
-    ).toBe(true);
-    expect(
-      previewCalls().some(([, context]) =>
-        context.payAmount === '1' && context.outputToken.address.toLowerCase() === usdc.address.toLowerCase(),
-      ),
-    ).toBe(true);
   });
 
   it('does not poll Handler prices before the user enters an amount', async () => {
@@ -1443,89 +1210,6 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     });
     const decodedAddresses = decoded.args[0] as readonly `0x${string}`[];
     expect(decodedAddresses.map((address) => address.toLowerCase())).toEqual([taxedToken.address.toLowerCase()]);
-  });
-
-  it('passes prewarmed buy and sell routes into Handler tax simulation', async () => {
-    saveCustomToken(taxedToken);
-    storeTokenSelection(56, bnb, taxedToken, localStorage);
-    const fetcher = createFetchMock([bnb, taxedToken]);
-    const idleCallbacks: IdleRequestCallback[] = [];
-    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
-      idleCallbacks.push(callback);
-      return idleCallbacks.length;
-    });
-    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
-    vi.stubGlobal('cancelIdleCallback', vi.fn());
-    vi.stubGlobal('fetch', fetcher);
-
-    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-    expect(requestIdleCallback).toHaveBeenCalled();
-
-    await drainIdleCallbacks(idleCallbacks);
-
-    const aggregateSources = vi.mocked(executeAggregateReadPlan).mock.calls.map(([input]) => input.source);
-    expect(aggregateSources).toContain('routefi:tax-reverse-hashes');
-    expect(aggregateSources).toContain('routefi:tax-reverse-routes');
-    expect(aggregateSources).not.toContain('routefi:tax-sell-routes');
-
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(250);
-    await advanceTimersAndFlush(350);
-
-    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        preparedRoutesByToken: {
-          [taxedToken.address.toLowerCase()]: {
-            buyQuote: expect.objectContaining({ ok: true }),
-            sellQuote: expect.objectContaining({ ok: true }),
-          },
-        },
-      }),
-    );
-  });
-
-  it('runs Handler tax simulation after RouteFi init before the user enters an amount', async () => {
-    saveCustomToken(taxedToken);
-    storeTokenSelection(56, bnb, taxedToken, localStorage);
-    const fetcher = createFetchMock([bnb, taxedToken]);
-    const idleCallbacks: IdleRequestCallback[] = [];
-    const requestIdleCallback = vi.fn((callback: IdleRequestCallback) => {
-      idleCallbacks.push(callback);
-      return idleCallbacks.length;
-    });
-    vi.stubGlobal('requestIdleCallback', requestIdleCallback);
-    vi.stubGlobal('cancelIdleCallback', vi.fn());
-    vi.stubGlobal('fetch', fetcher);
-
-    render(<SwapPage chainId={56} wallet={wallet} onWalletChange={() => undefined} connectWallet={vi.fn()} />);
-    await flushEffects();
-    expect(requestIdleCallback).toHaveBeenCalled();
-
-    await drainIdleCallbacks(idleCallbacks);
-    await advanceTimersAndFlush(1_200);
-    await flushEffects();
-    await flushDynamicImports();
-
-    expect(handlerTaxMock.simulateBatch).toHaveBeenCalled();
-    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        preparedRoutesByToken: {
-          [taxedToken.address.toLowerCase()]: {
-            buyQuote: expect.objectContaining({ ok: true }),
-            sellQuote: expect.objectContaining({ ok: true }),
-          },
-        },
-      }),
-    );
-
-    const initialTaxSimulationCount = handlerTaxMock.simulateBatch.mock.calls.length;
-    fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
-    await advanceTimersAndFlush(250);
-    await advanceTimersAndFlush(350);
-    await flushDynamicImports();
-
-    expect(handlerTaxMock.simulateBatch).toHaveBeenCalledTimes(initialTaxSimulationCount);
   });
 
   it('enables Handler price refresh only after selected pool kinds or confirmed source are available', () => {

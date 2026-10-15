@@ -43,7 +43,8 @@ describe('Base aggregator integration', () => {
       expect(query).not.toContain('token0_in');
     }
     const v4 = subgraphQuery(r, profile, profile.subgraphs![2]);
-    expect(v4).toContain('feeTier liquidity');expect(v4).toContain(zero);
+    expect(v4).toContain('feeTier tickSpacing hooks');expect(v4).toContain(zero);
+    expect(v4).toContain('totalValueLockedUSD');expect(v4).not.toContain(' liquidity');
     const token = '0xcbb7c0000ab88b473b1f5afd9ef808440eed33bf';
     expect(subgraphQuery({ ...r, tokenOut: token }, profile, profile.subgraphs![0])).toContain(`token1:"${token}"`);
   });

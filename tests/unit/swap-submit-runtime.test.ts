@@ -1,16 +1,15 @@
-import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { encodeErrorResult } from 'viem';
 import type { TradeRecord } from '../../src/ecosystems/evm/domains/history/trade-history';
 import type { QuoteResult } from '../../src/ecosystems/evm/domains/quotes/quote-source';
 import type { FinalQuote, PreviewQuote, Token } from '../../src/ecosystems/evm/domains/trading/types';
 import type { WalletState } from '../../src/ecosystems/evm/domains/wallet/wallet-types';
-import { runSwapSubmit, type UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
-import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
-import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/modes/quote-registry';
-import type { TradeExecutionContext } from '../../src/ecosystems/evm/features/swap/modes/execution';
-import { registerTradeMode } from '../../src/ecosystems/evm/features/swap/modes/register-trade-mode';
 import { SwapSubmitAction } from '../../src/ecosystems/evm/features/swap/components/submit/SwapSubmitAction';
+import type { TradeExecutionContext } from '../../src/ecosystems/evm/features/swap/modes/execution';
+import { getSwapQuoteRegistry } from '../../src/ecosystems/evm/features/swap/modes/quote-registry';
+import { registerTradeMode } from '../../src/ecosystems/evm/features/swap/modes/register-trade-mode';
+import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
+import { runSwapSubmit, type UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
+import { mockQuoteActions } from '../fixtures/swap-quote-actions';
 
 const requestQuoteFromRegistryMock = vi.hoisted(() => vi.fn());
 const buildFinalQuoteForSourceMock = vi.hoisted(() => vi.fn());
@@ -23,6 +22,21 @@ const waitForRouteFiAtomicBatchStatusMock = vi.hoisted(() => vi.fn());
 const refreshAllowanceReadyMock = vi.hoisted(() => vi.fn(async () => ({ status: 'ready' })));
 const refreshApprovedAllowanceFromTxMock = vi.hoisted(() => vi.fn(async () => ({ status: 'ready' })));
 const resolveConfirmedTradeExecutionPriceMock = vi.hoisted(() => vi.fn());
+
+// Wallet lifecycle tests use an explicit fixture, never a retired production mode.
+vi.mock('../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../../src/ecosystems/evm/features/swap/modes/default-quote-source-registry')>();
+  const { createLegacyPageSource } = await import('../fixtures/legacy-page-mode');
+  const { createQuoteSourceRegistry } = await import('../../src/ecosystems/evm/domains/quotes/quote-source-registry');
+  return { createDefaultQuoteSourceRegistry: () => {
+    const registered = actual.createDefaultQuoteSourceRegistry();
+    return createQuoteSourceRegistry([
+      async () => (await registered.get('native-wrap'))!,
+      () => createLegacyPageSource(),
+      () => ({ ...createLegacyPageSource(), id: 'unified-v7' as const }),
+    ]);
+  } };
+});
 
 vi.mock('../../src/ecosystems/evm/domains/quotes/quote-polling', () => ({
   requestQuoteFromRegistry: requestQuoteFromRegistryMock,
@@ -227,8 +241,6 @@ function buildInput(overrides: Partial<UseSwapSubmitInput> = {}): UseSwapSubmitI
 
     setEditedSide: vi.fn(),
     setError: vi.fn(),
-
-    setInternalModeKind: vi.fn(),
 
     setPayAmount: vi.fn(),
 
@@ -790,53 +802,6 @@ describe('swap submit runtime RouteFi fast path', () => {
       '实际到账数量低于最低保护值，请适当提高滑点或重新报价后重试。',
     );
     expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
-  });
-
-  it('surfaces a Unified V7 estimate failure immediately without quote or tax retry', async () => {
-    const preview: PreviewQuote = { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT', expectedAmountOut: '100' };
-    const quote = unifiedV7Quote(executableQuoteKey, preview);
-    const finalQuote: FinalQuote = { finalQuoteId: 'unified-v7-quote-key', needApprove: false, swapTx };
-    const requestExecutableQuoteRefresh = vi.fn();
-    const setError = vi.fn();
-    const setStatus = vi.fn();
-    buildFinalQuoteForSourceMock.mockResolvedValueOnce(finalQuote);
-    const revertData = encodeErrorResult({
-      abi: [{
-        type: 'error',
-        name: 'PlanExecutionFailed',
-        inputs: [
-          { name: 'failureSelector', type: 'bytes4' },
-          { name: 'failureHash', type: 'bytes32' },
-        ],
-      }],
-      errorName: 'PlanExecutionFailed',
-      args: [
-        '0x08c379a0',
-        '0xc412a252ab27dd03c75f409e26119246d94198012bc9628f43dd71a27eba2e47',
-      ],
-    });
-    prepareRouteFiTransactionMock.mockRejectedValueOnce({
-      message: 'ROUTEFI_ESTIMATE_GAS_FAILED',
-      cause: { data: revertData },
-    });
-
-    const outcome = await runSwapSubmit(buildInput({
-      activeSwapMode: 'unified',
-      quoteResult: quote,
-      preview,
-      requestExecutableQuoteRefresh,
-      setError,
-      setStatus,
-    }));
-
-    expect(outcome).toBeUndefined();
-    expect(prepareRouteFiTransactionMock.mock.calls[0]?.[0]).not.toHaveProperty('fallbackEstimateGas');
-    expect(requestExecutableQuoteRefresh).not.toHaveBeenCalled();
-    expect(setStatus).toHaveBeenLastCalledWith('error');
-    expect(setError).toHaveBeenLastCalledWith(
-      '交易无法正确的执行，可能是兑换的某个代币出现问题，可以尝试调整滑点限制或兑换数量。',
-    );
-    expect(submitSwapTxMock).not.toHaveBeenCalled();
   });
 
   it('surfaces a transient estimate RPC failure without refreshing its quote', async () => {

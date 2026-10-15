@@ -1,7 +1,5 @@
-import '../fixtures/legacy-bsc-profile';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
-import type { SelectionOrchestratorResult } from '../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator';
 import type { SelectionOrchestratorRuntimeInput } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
 
 const runtimeMocks = vi.hoisted(() => ({
@@ -12,9 +10,11 @@ const runtimeMocks = vi.hoisted(() => ({
   selectionRate: vi.fn(), selectionWarmup: vi.fn(),
 }));
 
-vi.mock('../../src/ecosystems/evm/features/swap/modes/quote-registry', () => ({ getSwapQuoteRegistry: () => ({
-  get: async () => ({ selection: { readRate: runtimeMocks.selectionRate, warmup: runtimeMocks.selectionWarmup } }),
-}) }));
+vi.mock('../../src/ecosystems/evm/features/swap/modes/quote-registry', () => ({
+  getSwapQuoteRegistry: () => ({
+    get: async () => ({ selection: { readRate: runtimeMocks.selectionRate, warmup: runtimeMocks.selectionWarmup } }),
+  }),
+}));
 
 vi.mock('../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../../src/ecosystems/evm/features/swap/orchestration/swap-mode-orchestrator')>();
@@ -51,9 +51,9 @@ vi.mock('../../src/ecosystems/evm/domains/rpc/aggregate-read-plan', async (impor
   };
 });
 
-import { runSelectionOrchestratorRuntime } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
-import { recoverSelectionFailure } from '../../src/ecosystems/evm/features/swap/page/selection-failure';
 import { clearRouteFiRouteCacheForTests } from '../../src/ecosystems/evm/domains/quotes/cache/routefi-route-cache';
+import { recoverSelectionFailure } from '../../src/ecosystems/evm/features/swap/page/selection-failure';
+import { runSelectionOrchestratorRuntime } from '../../src/ecosystems/evm/features/swap/page/selection-orchestrator-runtime';
 
 const bnb: Token = {
   chainId: 56,
@@ -88,33 +88,17 @@ function createRuntimeInput(activeAmountRef: { current: string }): SelectionOrch
     isCancelled: () => false,
     quoteSide: 'exactIn',
     selectionPoolTypeKey: 'selection-pool',
-    selectionTaxRoutesKey: 'selection-tax',
-    selectionTaxReverseRouteCacheRef: { current: new Map() },
     slippageBps: 100,
     tokenIn: bnb,
     tokenOut: usdt,
-    setActiveInternalMatch: vi.fn(),
     setActiveSwapMode: vi.fn(),
     setError: vi.fn(),
-    setInternalModeInitState: vi.fn(),
-    setInternalModeKind: vi.fn(),
     setPayBalance: vi.fn(),
     setQuoteRate: vi.fn(),
     setReceiveBalance: vi.fn(),
     setSelectionPoolKindReadyKey: vi.fn(),
     setSelectionPoolKinds: vi.fn(),
-    setSelectionTaxRoutesByToken: vi.fn(),
-    setSelectionTaxRoutesReadyKey: vi.fn(),
-    setV2Revision: vi.fn(),
   };
-}
-
-function deferredSelection() {
-  let resolve!: (value: SelectionOrchestratorResult) => void;
-  const promise = new Promise<SelectionOrchestratorResult>((nextResolve) => {
-    resolve = nextResolve;
-  });
-  return { promise, resolve };
 }
 
 describe('selection orchestrator runtime', () => {
@@ -125,10 +109,10 @@ describe('selection orchestrator runtime', () => {
     expect(input.setActiveSwapMode).not.toHaveBeenCalled();
     expect(input.setQuoteRate).toHaveBeenCalledWith(undefined);
   });
-  it('preserves the BSC fallback and ignores a cancelled recovery', async () => {
+  it('blocks BSC classification failure and ignores a cancelled recovery', async () => {
     const input = createRuntimeInput({ current: '1' });
-    expect(await recoverSelectionFailure(input)).toBe(true);
-    expect(input.setSelectionPoolKindReadyKey).toHaveBeenCalledWith('selection-pool');
+    expect(await recoverSelectionFailure(input)).toBe(false);
+    expect(input.setSelectionPoolKindReadyKey).toHaveBeenCalledWith('');
     const stale = { ...createRuntimeInput({ current: '' }), isCancelled: () => true };
     expect(await recoverSelectionFailure(stale)).toBe(false);
     expect(stale.setSelectionPoolKindReadyKey).not.toHaveBeenCalled();
@@ -166,88 +150,16 @@ describe('selection orchestrator runtime', () => {
     expect(runtimeMocks.selectionWarmup).not.toHaveBeenCalled();expect(runtimeMocks.quoteReadItem).not.toHaveBeenCalled();
   });
 
-  it('uses the latest user amount after selection resolves instead of the earlier seed snapshot', async () => {
-    const selection = deferredSelection();
-    runtimeMocks.runSelection.mockReturnValue(selection.promise);
-    const activeAmountRef = { current: '' };
-    const run = runSelectionOrchestratorRuntime({
-      ...createRuntimeInput(activeAmountRef),
-      interactiveSelection: true,
-    });
-
-    await Promise.resolve();
-    activeAmountRef.current = '2';
-    selection.resolve({ mode: 'routefi', poolKinds: {}, balances: {}, metadata: {} });
-    await run;
-
-    expect(runtimeMocks.quoteReadItem).toHaveBeenCalledWith(expect.objectContaining({
-      context: expect.objectContaining({ payAmount: '2', quoteSide: 'exactIn' }),
-    }));
-    expect(runtimeMocks.bestRefresh).toHaveBeenCalledWith(expect.objectContaining({ priority: 'user' }));
-  });
-
-  it('falls back to a seed request when the amount is cleared before selection resolves', async () => {
-    const selection = deferredSelection();
-    runtimeMocks.runSelection.mockReturnValue(selection.promise);
-    const activeAmountRef = { current: '2' };
-    const run = runSelectionOrchestratorRuntime(createRuntimeInput(activeAmountRef));
-
-    await Promise.resolve();
-    activeAmountRef.current = '';
-    selection.resolve({ mode: 'routefi', poolKinds: {}, balances: {}, metadata: {} });
-    await run;
-
-    expect(runtimeMocks.quoteReadItem).toHaveBeenCalledWith(expect.objectContaining({
-      context: expect.objectContaining({ payAmount: '0.1', quoteSide: 'exactIn' }),
-    }));
-    expect(runtimeMocks.bestRefresh).toHaveBeenCalledWith(expect.objectContaining({ priority: 'seed' }));
-  });
-
-  it('uses the RouteFi failover client for Handler tax route reads', async () => {
-    runtimeMocks.runSelection.mockResolvedValue({
-      mode: 'routefi',
-      poolKinds: {},
-      balances: {},
-      metadata: {},
-    });
-
-    const input = createRuntimeInput({ current: '' });
-    input.tokenOut = taxedToken;
-    await runSelectionOrchestratorRuntime(input);
-
-    expect(runtimeMocks.aggregateRead).toHaveBeenCalledWith(expect.objectContaining({
-      source: 'routefi:tax-buy-routes',
-      client: expect.any(Object),
-    }));
-  });
-
   it('does not finish a dirty balance read or erase a value when selection returns a partial result', async () => {
     const input = createRuntimeInput({ current: '' });
     input.balanceDirtyKey = 'current-pair';
     runtimeMocks.runSelection.mockResolvedValue({
-      mode: 'unified', balances: { [`56:${bnb.address}`]: { raw: 0n, formatted: '0' } },
+      mode: 'swap-aggregator', balances: { [`56:${bnb.address}`]: { raw: 0n, formatted: '0' } },
       poolKinds: {},
     });
     await runSelectionOrchestratorRuntime(input);
     expect(input.setPayBalance).toHaveBeenCalledWith('0');
     expect(input.setReceiveBalance).not.toHaveBeenCalled();
     expect(input.balanceDirtyKeyRef.current).toBe('');
-  });
-
-  it('signals V2 selection completion so an existing amount can be requoted', async () => {
-    runtimeMocks.runSelection.mockResolvedValue({
-      mode: 'evm-v2-child',
-      poolKinds: {},
-      balances: {},
-      metadata: {},
-    });
-
-    const input = createRuntimeInput({ current: '1' });
-    await runSelectionOrchestratorRuntime(input);
-
-    expect(input.setV2Revision).toHaveBeenCalledOnce();
-    const update = vi.mocked(input.setV2Revision).mock.calls[0]?.[0];
-    expect(typeof update).toBe('function');
-    expect((update as (revision: number) => number)(3)).toBe(4);
   });
 });

@@ -1,11 +1,6 @@
 import { fireEvent, render, screen, waitFor } from '@testing-library/preact';
 import { describe, expect, it, vi } from 'vitest';
-import type { HandlerTaxResult } from '../../src/ecosystems/evm/domains/handler/handler-tax';
 import type { Token } from '../../src/ecosystems/evm/domains/trading/types';
-import {
-  handlerTaxSubmitContextKey,
-  prepareHandlerTaxSubmit,
-} from '../../src/ecosystems/evm/features/swap/page/swap-handler-tax-submit';
 import { buildExpectedSwapSubmitQuoteKey } from '../../src/ecosystems/evm/features/swap/page/swap-submit-quote-key';
 import type { UseSwapSubmitInput } from '../../src/ecosystems/evm/features/swap/page/swap-submit-runtime';
 import { useSwapSubmit } from '../../src/ecosystems/evm/features/swap/page/use-swap-submit';
@@ -13,7 +8,6 @@ import type { SubmitAttemptController } from '../../src/ecosystems/evm/features/
 
 const runSwapSubmitMock = vi.hoisted(() => vi.fn());
 const preloadSwapSubmitDependenciesMock = vi.hoisted(() => vi.fn(async () => undefined));
-const waitForHandlerTaxMock = vi.hoisted(() => vi.fn());
 
 const bnb: Token = {
   chainId: 8453,
@@ -67,9 +61,6 @@ vi.mock('../../src/ecosystems/evm/features/swap/page/swap-submit-runtime', () =>
   preloadSwapSubmitDependencies: preloadSwapSubmitDependenciesMock,
   runSwapSubmit: runSwapSubmitMock,
 }));
-vi.mock('../../src/ecosystems/evm/features/swap/page/handler-tax-runtime', () => ({
-  waitForRouteFiPairHandlerTax: waitForHandlerTaxMock,
-}));
 
 function Harness({ input }: { input: UseSwapSubmitInput }) {
   const { submit } = useSwapSubmit(input);
@@ -79,42 +70,6 @@ function Harness({ input }: { input: UseSwapSubmitInput }) {
 function PreloadHarness({ input }: { input: UseSwapSubmitInput }) {
   const { preload } = useSwapSubmit(input);
   return <button type="button" onClick={() => void preload()}>preload</button>;
-}
-
-function TaxWaitHarness() {
-  const currentHandlerTaxDetails: HandlerTaxResult = {
-    status: 'success',
-    buyTaxBps: 500,
-    sellTaxBps: 500,
-    transferTaxBps: 0,
-    failedStage: 0,
-    statusBits: 7,
-    freshness: 'fresh',
-    readiness: 'trusted-exact',
-  };
-  const quoteKey = taxQuoteKey(600);
-  const input = {
-    taxKey: 'tax-key',
-    chainId: 8453,
-    editedSide: 'pay',
-    payAmount: '1',
-    receiveAmount: '2',
-    slippageBps: 600,
-    tokenIn: bnb,
-    tokenOut: usdt,
-    currentQuoteKey: quoteKey,
-    executablePreviewKey: quoteKey,
-    currentHandlerTaxDetails,
-    wallet: {} as UseSwapSubmitInput['wallet'],
-    preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
-    requestExecutableQuoteRefresh: vi.fn(),
-    quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: quoteKey },
-    isPreviewFresh: true,
-    setStatus: vi.fn(),
-    setError: vi.fn(),
-  } as unknown as UseSwapSubmitInput;
-  const { submit } = useSwapSubmit(input);
-  return <button type="button" onClick={submit}>tax-submit</button>;
 }
 
 describe('useSwapSubmit', () => {
@@ -442,197 +397,5 @@ describe('useSwapSubmit', () => {
     await waitFor(() => expect(complete).toHaveBeenCalledWith(2));
     expect(setStatus).toHaveBeenLastCalledWith('previewLoading');
     expect(runSwapSubmitMock).toHaveBeenCalledTimes(1);
-  });
-
-  it('waits for the selection tax promise and then continues the same submit once', async () => {
-    const trustedTax: HandlerTaxResult = {
-      status: 'success',
-      buyTaxBps: 500,
-      sellTaxBps: 500,
-      transferTaxBps: 0,
-      failedStage: 0,
-      statusBits: 7,
-      freshness: 'fresh',
-      readiness: 'trusted-exact',
-    };
-    runSwapSubmitMock.mockReset();
-    runSwapSubmitMock.mockResolvedValue(undefined);
-    waitForHandlerTaxMock.mockReset();
-    waitForHandlerTaxMock.mockReturnValue(Promise.resolve(trustedTax));
-    render(<TaxWaitHarness />);
-
-    fireEvent.click(screen.getByText('tax-submit'));
-
-    await waitFor(() => expect(waitForHandlerTaxMock).toHaveBeenCalledTimes(1));
-    expect(waitForHandlerTaxMock).toHaveBeenCalledWith(
-      `8453::${bnb.address}:${usdt.address}:routefi-init:tax-key`,
-    );
-    await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
-  });
-
-  it('queues a fast submit until the selection tax request is registered', async () => {
-    const trustedTax: HandlerTaxResult = {
-      status: 'success',
-      buyTaxBps: 500,
-      sellTaxBps: 500,
-      transferTaxBps: 0,
-      failedStage: 0,
-      statusBits: 7,
-      freshness: 'fresh',
-      readiness: 'trusted-exact',
-    };
-    runSwapSubmitMock.mockReset();
-    runSwapSubmitMock.mockResolvedValue(undefined);
-    waitForHandlerTaxMock.mockReset();
-    waitForHandlerTaxMock
-      .mockReturnValueOnce(undefined)
-      .mockReturnValue(Promise.resolve(trustedTax));
-    render(<TaxWaitHarness />);
-
-    fireEvent.click(screen.getByText('tax-submit'));
-
-    await waitFor(() => expect(waitForHandlerTaxMock).toHaveBeenCalledTimes(2));
-    await waitFor(() => expect(runSwapSubmitMock).toHaveBeenCalledTimes(1));
-  });
-
-  it('accepts a matching executable quote even when its display cache freshness expired', async () => {
-    const trustedTax: HandlerTaxResult = {
-      status: 'success',
-      buyTaxBps: 500,
-      sellTaxBps: 500,
-      transferTaxBps: 0,
-      failedStage: 0,
-      statusBits: 7,
-      freshness: 'fresh',
-      readiness: 'trusted-exact',
-    };
-    waitForHandlerTaxMock.mockReset();
-    waitForHandlerTaxMock.mockReturnValue(Promise.resolve(trustedTax));
-    const quoteKey = taxQuoteKey(600);
-    const input = {
-      taxKey: 'tax-key',
-      chainId: 8453,
-      editedSide: 'pay',
-      payAmount: '1',
-      receiveAmount: '2',
-      slippageBps: 600,
-      tokenIn: bnb,
-      tokenOut: usdt,
-      currentQuoteKey: quoteKey,
-      executablePreviewKey: quoteKey,
-      currentHandlerTaxDetails: trustedTax,
-      preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
-      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: quoteKey },
-      isPreviewFresh: false,
-      setStatus: vi.fn(),
-      setError: vi.fn(),
-      requestExecutableQuoteRefresh: vi.fn(),
-    } as unknown as UseSwapSubmitInput;
-
-    await expect(prepareHandlerTaxSubmit(() => input)).resolves.toBe(true);
-
-    expect(input.requestExecutableQuoteRefresh).not.toHaveBeenCalled();
-    expect(input.setError).not.toHaveBeenCalled();
-  });
-
-  it('continues with the current fallback slippage after tax measurement completes unavailable', async () => {
-    const unavailableTax: HandlerTaxResult = {
-      status: 'unavailable',
-      buyTaxBps: null,
-      sellTaxBps: null,
-      transferTaxBps: null,
-      failedStage: 0,
-      statusBits: 0,
-      freshness: 'fresh',
-    };
-    waitForHandlerTaxMock.mockReset();
-    waitForHandlerTaxMock.mockReturnValue(Promise.resolve(unavailableTax));
-    const fallbackQuoteKey = taxQuoteKey(100);
-    const input = {
-      taxKey: 'tax-key',
-      chainId: 8453,
-      editedSide: 'pay',
-      payAmount: '1',
-      receiveAmount: '2',
-      slippageBps: 100,
-      tokenIn: bnb,
-      tokenOut: usdt,
-      currentQuoteKey: fallbackQuoteKey,
-      executablePreviewKey: fallbackQuoteKey,
-      currentHandlerTaxDetails: unavailableTax,
-      preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
-      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: fallbackQuoteKey },
-      setStatus: vi.fn(),
-      setError: vi.fn(),
-      requestExecutableQuoteRefresh: vi.fn(),
-    } as unknown as UseSwapSubmitInput;
-
-    await expect(prepareHandlerTaxSubmit(() => input)).resolves.toBe(true);
-
-    expect(waitForHandlerTaxMock).toHaveBeenCalledTimes(1);
-    expect(input.requestExecutableQuoteRefresh).not.toHaveBeenCalled();
-    expect(input.setError).not.toHaveBeenCalled();
-  });
-
-  it('refreshes the live slippage quote once and continues without repeating the tax check', async () => {
-    const trustedTax: HandlerTaxResult = {
-      status: 'success',
-      buyTaxBps: 500,
-      sellTaxBps: 500,
-      transferTaxBps: 0,
-      failedStage: 0,
-      statusBits: 7,
-      freshness: 'fresh',
-      readiness: 'trusted-exact',
-    };
-    waitForHandlerTaxMock.mockReset();
-    waitForHandlerTaxMock.mockReturnValue(Promise.resolve(trustedTax));
-    const requestExecutableQuoteRefresh = vi.fn();
-    const previousTax = { ...trustedTax, buyTaxBps: 0 };
-    const previousQuoteKey = taxQuoteKey(100);
-    const input = {
-      taxKey: 'tax-key',
-      chainId: 8453,
-      editedSide: 'pay',
-      payAmount: '1',
-      receiveAmount: '2',
-      slippageBps: 100,
-      tokenIn: bnb,
-      tokenOut: usdt,
-      currentQuoteKey: previousQuoteKey,
-      executablePreviewKey: previousQuoteKey,
-      currentHandlerTaxDetails: previousTax,
-      preview: { previewQuoteId: 'preview', quoteSide: 'EXACT_INPUT' },
-      quoteResult: { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: previousQuoteKey },
-      setStatus: vi.fn(),
-      setError: vi.fn(),
-      requestExecutableQuoteRefresh,
-    } as unknown as UseSwapSubmitInput;
-    window.setTimeout(() => {
-      input.currentHandlerTaxDetails = trustedTax;
-      input.slippageBps = 600;
-    }, 0);
-    requestExecutableQuoteRefresh.mockImplementation((expectedQuoteKey?: string) => {
-      input.currentQuoteKey = expectedQuoteKey ?? '';
-      input.executablePreviewKey = expectedQuoteKey ?? '';
-      input.quoteResult = { presentation: { market: 'ordinary', executionKind: 'onchain', revision: 'fixture' }, sourceId: 'routefi', requestKey: expectedQuoteKey } as UseSwapSubmitInput['quoteResult'];
-    });
-
-    await expect(prepareHandlerTaxSubmit(() => input)).resolves.toBe(true);
-
-    expect(waitForHandlerTaxMock).toHaveBeenCalledTimes(1);
-    expect(requestExecutableQuoteRefresh).toHaveBeenCalledTimes(1);
-  });
-
-  it('keeps the submit context stable when only the passive estimated amount changes', () => {
-    const base = {
-      chainId: 8453,
-      editedSide: 'pay',
-      payAmount: '1',
-      receiveAmount: '2',
-    } as unknown as UseSwapSubmitInput;
-    const refreshed = { ...base, receiveAmount: '2.5' } as UseSwapSubmitInput;
-
-    expect(handlerTaxSubmitContextKey(refreshed)).toBe(handlerTaxSubmitContextKey(base));
   });
 });

@@ -26,10 +26,10 @@ const input = ():SelectionOrchestratorEffectInput => ({
   tokenIn: { address: '0x0000000000000000000000000000000000000000', chainId: 4663, decimals: 18, symbol: 'ETH' },
   tokenOut: { address: '0x0000000000000000000000000000000000000030', chainId: 4663, decimals: 18, symbol: 'A' },
   activeAmountRef: { current: '' }, balanceDirtyKeyRef: { current: '' }, balanceDirtyKey: '', slippageBps: 100,
-  selectionPoolTypeKey: 'pair', selectionTaxRoutesKey: 'tax', selectionTaxReverseRouteCacheRef: { current: new Map() },
-  setSelectionPoolKinds: vi.fn(), setSelectionPoolKindReadyKey: vi.fn(), setSelectionTaxRoutesByToken: vi.fn(), setSelectionTaxRoutesReadyKey: vi.fn(),
-  setActiveInternalMatch: vi.fn(), setActiveSwapMode: vi.fn(), setError: vi.fn(), setInternalModeInitState: vi.fn(), setInternalModeKind: vi.fn(),
-  setPayBalance: vi.fn(), setQuoteRate: vi.fn(), setReceiveBalance: vi.fn(), setV2Revision: vi.fn(),
+  selectionPoolTypeKey: 'pair',
+  setSelectionPoolKinds: vi.fn(), setSelectionPoolKindReadyKey: vi.fn(),
+  setActiveSwapMode: vi.fn(), setError: vi.fn(),
+  setPayBalance: vi.fn(), setQuoteRate: vi.fn(), setReceiveBalance: vi.fn(),
 });
 
 it('a user selection made while the host loads runs interactively without amount or wallet', async () => {
@@ -39,7 +39,7 @@ it('a user selection made while the host loads runs interactively without amount
   expect(state.schedule).toHaveBeenCalledWith(expect.any(Function), true);
   expect(props.setSelectionPoolKindReadyKey).toHaveBeenCalledWith('');
   await act(async () => { await state.schedule.mock.calls[0][0](); });
-  expect(state.run).toHaveBeenCalledWith(expect.objectContaining({ interactiveSelection: true, tokenIn: props.tokenIn }));
+  expect(state.run).toHaveBeenCalledWith(expect.objectContaining({ tokenIn: props.tokenIn }));
   const executing = state.run.mock.calls[0][0];
   expect(executing.owner).toBeUndefined();
   rendered.unmount();expect(state.cancel).toHaveBeenCalled();expect(executing.isCancelled()).toBe(true);
