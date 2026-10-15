@@ -35,6 +35,8 @@ describe('Ethereum subgraph source integration', () => {
       const first = subgraphRequest({ chainId: p.chainId, tokenIn: p.wrappedNative, tokenOut: a }, p, source);
       const other = subgraphRequest({ chainId: p.chainId, tokenIn: b, tokenOut: p.wrappedNative }, p, source);
       const length = first.extensions!.commonPools;
+      expect(first.query).not.toMatch(/\b(?:reserve0|reserve1|liquidity)\b/);
+      if (source.protocol !== 5) expect(first.query).toContain(source.protocol === 0 ? 'reserveUSD' : 'totalValueLockedUSD');
       const common = first.query.slice(prefix.length, prefix.length + length);
       expect(other.query.slice(prefix.length, prefix.length + other.extensions!.commonPools)).toBe(common);
       expect(common).not.toContain(a);expect(common).not.toContain(b);
@@ -73,7 +75,7 @@ describe('Ethereum subgraph source integration', () => {
     expect(v2Ids).toHaveLength(6);expect(v2Ids).toContain('0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc');
     const v4 = subgraphQuery(request, profile, profile.subgraphs![2]);
     expect(v4).toContain(`token0:"${zero}"`);
-    expect(v4).toContain('fee liquidity');
+    expect(v4).toContain('fee tickSpacing hooks');
     expect(v4).not.toContain('feeTier');
   });
   it('keeps both ordinary endpoint discovery queries and accepts their unconfigured fees', () => {
@@ -99,18 +101,21 @@ describe('Ethereum subgraph source integration', () => {
     expect(ids).toEqual([250, 3000].map((fee) => computeV3PoolAddress(lookup.factory, token, profile.wrappedNative, fee, lookup.initCodeHash).toLowerCase()).sort());
     expect(query).not.toContain(blocked);expect(query).not.toContain('endpoint');
   });
-  it('validates Ethereum V4 PoolKey hashes and reads depth as metadata', () => {
+  it('validates Ethereum V4 PoolKey hashes and keeps only TVL from cached depth metadata', () => {
     const key = { currency0: zero, currency1: usdc, fee: 500, tickSpacing: 10, hooks: zero } as const;
     const row = { id: computeV4PoolId(key), token0: { id: zero }, token1: { id: usdc }, fee: '500',
       tickSpacing: '10', hooks: zero, liquidity: '123456789123456789', totalValueLockedUSD: '900' };
     expect(parseSubgraphPools(graph([row]), request, profile, profile.subgraphs![2], 200000)[0]).toMatchObject({ key,
-      manager: '0x000000000004444c5dc75cb358380d2e3de08a90', observations: expect.arrayContaining([
-        { source: 'subgraph', metric: 'liquidity', value: row.liquidity, fetchedAt: 200000, updatedAt: 100000 },
-      ]) });
+      manager: '0x000000000004444c5dc75cb358380d2e3de08a90', observations: [
+        { source: 'subgraph', metric: 'usd', value: row.totalValueLockedUSD, fetchedAt: 200000, updatedAt: 100000 },
+      ] });
     expect(parseSubgraphPools(graph([{ ...row, fee: '3000' }]), request, profile, profile.subgraphs![2], 200000)).toEqual([]);
   });
-  it('default service fallback shares three requests across light/full, preserves V2/V3 on V4 failure and reuses cached results', async () => {
+  it.each([false, true])('default service fallback shares Transit and Graph requests, isolating V4 and Transit failure (%s)', async (transitFails) => {
     const fetcher = vi.fn<typeof fetch>(async (url) => {
+      if (new URL(String(url)).pathname === '/pools/quote') return transitFails ? new Response('', { status: 503 }) : new Response(JSON.stringify({ schemaVersion: 1, chainId: 1,
+        tokenIn: zero, tokenOut: usdc, status: 'ready', coverage: 'partial', pools: [{ id: '0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640',
+          protocol: 1, factory: '0x1f98431c8ad98523631ae4a59f267346ea31f984', token0: usdc, token1: weth, fee: 500 }] }));
       if (String(url).endsWith('/v4')) return new Response('', { status: 503 });
       const v2 = String(url).endsWith('/v2');
       return new Response(graph([{ id: v2 ? '0xb4e16d0168e52d35cacd2c6185b44281ec28c9dc' : '0x88e6a0c2ddd26feeb64f039a2c41296fcb3f5640',
@@ -121,14 +126,18 @@ describe('Ethereum subgraph source integration', () => {
     const subscribe = (type: 'light' | 'full') => new Promise<PoolSourceEvent>((resolve) => service.subscribe({ ...request, type }, resolve));
     try {
       const [light, full] = await Promise.all([subscribe('light'), subscribe('full')]);
-      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(fetcher).toHaveBeenCalledTimes(4);
+      const paths = fetcher.mock.calls.map(([url]) => new URL(String(url)).pathname);
+      expect(paths.sort()).toEqual(['/graph/ethereum/v2', '/graph/ethereum/v3', '/graph/ethereum/v4', '/pools/quote']);
       const v3Call = fetcher.mock.calls.find(([url]) => String(url).endsWith('/v3'))!;
       expect(JSON.parse(String(v3Call[1]?.body)).query).toContain('id_in:');
       expect(light.pools.length).toBeGreaterThan(0);
       expect(full.pools.map((pool) => pool.protocol).sort()).toEqual([0, 1]);
       expect(full.sources.find((source) => source.source === 'subgraph')).toMatchObject({ status: 'ready', error: 'SUBGRAPH_PARTIAL_FAILURE' });
+      expect(full.sources.find((source) => source.source === 'transit')?.status).toBe(transitFails ? 'error' : 'ready');
+      expect(full.pools.find((pool) => pool.protocol === 1)?.sources.sort()).toEqual(transitFails ? ['subgraph'] : ['subgraph', 'transit']);
       expect((await subscribe('full')).candidateVersion).toEqual(full.candidateVersion);
-      expect(fetcher).toHaveBeenCalledTimes(3);
+      expect(fetcher).toHaveBeenCalledTimes(4);
     } finally { engine.dispose(); }
   });
 });

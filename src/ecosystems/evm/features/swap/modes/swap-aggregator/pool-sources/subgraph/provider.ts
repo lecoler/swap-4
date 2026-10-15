@@ -23,11 +23,12 @@ export function subgraphRequest(request: PoolSourceRequest, profile: SourceProfi
   const messari = source.schema === 'messari-v3';
   const entity = source.protocol === 0 ? 'pairs' : bin ? 'lbpairs' : messari ? 'liquidityPools' : 'pools';
   const depth = source.protocol === 0 ? 'reserveUSD' : bin ? 'reserveX' : 'totalValueLockedUSD';
-  // Infinity identities use the existing batched on-chain reader. Bin has no USD TVL field.
+  // Return identity and TVL only; the candidate contract reads current depth.
+  // Bin has no USD TVL field, but still orders by reserveX/reserveY.
   const fields = messari ? 'id inputTokens { id } totalValueLockedUSD fees { feeType feePercentage }'
-    : bin ? 'id token0:tokenX { id } token1:tokenY { id } reserve0:reserveX reserve1:reserveY'
-    : `id token0 { id } token1 { id } ${depth} ${source.protocol === 0 ? 'reserve0 reserve1'
-      : source.protocol === 4 ? 'liquidity' : `${source.feeField} liquidity ${source.protocol === 2 ? 'tickSpacing hooks' : ''}`}`;
+    : bin ? 'id token0:tokenX { id } token1:tokenY { id }'
+    : `id token0 { id } token1 { id } ${depth}${source.protocol === 0 || source.protocol === 4 ? ''
+      : ` ${source.feeField}${source.protocol === 2 ? ' tickSpacing hooks' : ''}`}`;
   const query = (alias: string, where: string, first: number, order = depth) => `${alias}:${entity}(first:${first},where:{${where}},orderBy:${order},orderDirection:desc){${fields}}`;
   // Build the same endpoint/common pair scope for address and pair queries.
   const pairs = new Set<string>();
@@ -105,12 +106,10 @@ export function parseSubgraphPools(text: string, request: PoolSourceRequest, pro
       if (computeV3PoolAddress(lookup.factory, token0, token1, fee!, lookup.initCodeHash, lookup.poolDeployer).toLowerCase() !== identity) continue;
     }
     const observations: SourcePool['observations'] = [];
-    for (const [metric, field] of (source.protocol === 5 ? [['reserve0', 'reserve0'], ['reserve1', 'reserve1']]
-      : source.protocol === 0 ? [['usd', 'reserveUSD'], ['reserve0', 'reserve0'], ['reserve1', 'reserve1']]
-      : [['usd', 'totalValueLockedUSD'], ['liquidity', 'liquidity']]) as ['usd' | 'reserve0' | 'reserve1' | 'liquidity', string][]) {
-      const value = r[field];
+    if (source.protocol !== 5) {
+      const value = r[source.protocol === 0 ? 'reserveUSD' : 'totalValueLockedUSD'];
       if (typeof value === 'string' && /^\d+(?:\.\d+)?(?:e[+-]?\d+)?$/i.test(value) && Number.isFinite(Number(value)))
-        observations.push({ source: 'subgraph', metric, value, fetchedAt, updatedAt: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : undefined });
+        observations.push({ source: 'subgraph', metric: 'usd', value, fetchedAt, updatedAt: Number.isFinite(timestamp) && timestamp > 0 ? timestamp : undefined });
     }
     pools.push({ id: identity, protocol: source.protocol, manager: source.manager, token0, token1, key,
       fee: key?.fee ?? fee, queriedTokens: scope.endpoints, sources: ['subgraph'], observations });

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Address } from 'viem';
-import { computeV4PoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { computeV3PoolAddress, computeV4PoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { getAggregatorProfile } from '../../src/ecosystems/evm/domains/swap-aggregator/config/profiles';
 import { PoolSourceEngine } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/engine';
 import { SourceHttp, runProvider } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/providers';
 import { parseTransitPools, transitSample } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/transit';
@@ -8,6 +9,8 @@ import { subgraphSources } from '../../src/ecosystems/evm/features/swap/modes/sw
 import { parseSubgraphPools, subgraphQuery } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/subgraph/provider';
 import { makeSourceRequest } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-discovery';
 import { createDiscoveryRequest } from '../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { getPoolSourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/profiles';
+import { sourceFastRoutes } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/source-fast-routes';
 import type { PoolSourceEvent, SourceProfile } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 
 const a = (n: number) => `0x${n.toString(16).padStart(40, '0')}` as Address;
@@ -26,6 +29,45 @@ const transit = (pools: unknown[] = [v4, v2], overrides = {}) => JSON.stringify(
 const graph = (rows: unknown[]) => JSON.stringify({ data: { _meta: { hasIndexingErrors: false, block: { timestamp: 1 } }, endpoint0: rows, direct: [], common: [] } });
 
 describe('Transit metadata source', () => {
+  it.each([1, 8453].flatMap((chainId) => ['stable', 'native', 'wrapped'].map((input) => ({ chainId, input }))))('uses the configured Transit precision and verified identities on chain $chainId with $input input', async ({ chainId, input }) => {
+    const p = getPoolSourceProfile(chainId)!, configured = getAggregatorProfile(chainId);
+    const stable = (chainId === 1 ? '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48' : '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913') as Address;
+    const tokenIn = input === 'stable' ? stable : input === 'native' ? a(0) : p.wrappedNative.toLowerCase() as Address;
+    const tokenOut = input === 'stable' ? p.wrappedNative.toLowerCase() as Address : stable;
+    const r = { chainId, tokenIn, tokenOut }, discovery = createDiscoveryRequest(chainId, tokenIn, tokenOut);
+    const [token0, token1] = [stable, p.wrappedNative.toLowerCase() as Address].sort(), factory = discovery.v3Sources[0].factory;
+    const hash = configured.initCodeHashes[factory.toLowerCase()];
+    const pool = { id: computeV3PoolAddress(factory, token0, token1, 500, hash).toLowerCase(), protocol: 1,
+      factory, token0, token1, fee: 500, spender: a(99), adapter: a(98), calldata: '0xbeef', hookData: '0x1234', amountOut: '999999999999' };
+    const foreign = { ...pool, factory: a(77), id: computeV3PoolAddress(a(77), token0, token1, 500, hash).toLowerCase() };
+    const foreignKey = { currency0: token0, currency1: token1, fee: 500, tickSpacing: 10, hooks: a(0) };
+    const fetcher = vi.fn<typeof fetch>(async () => new Response(JSON.stringify({ schemaVersion: 1, chainId, tokenIn, tokenOut,
+      status: 'ready', coverage: 'partial', pools: [pool, foreign, { id: computeV4PoolId(foreignKey), protocol: 2,
+        manager: a(99), token0, token1, key: foreignKey }] })));
+    const update = vi.fn(), goPlus = vi.fn(), honeypot = vi.fn();
+    await runProvider('transit', { request: r, profile: p, http: new SourceHttp(fetcher), signal: new AbortController().signal, update, goPlus, honeypot });
+    expect(fetcher).toHaveBeenCalledOnce();expect(goPlus).not.toHaveBeenCalled();expect(honeypot).not.toHaveBeenCalled();
+    const url = new URL(String(fetcher.mock.calls[0][0]));
+    expect(url.origin + url.pathname).toBe('https://api.muskswap.club/pools/quote');
+    expect(Object.fromEntries(url.searchParams)).toEqual({ chainId: String(chainId), tokenIn, tokenOut,
+      decimalsIn: input === 'stable' ? '6' : '18', decimalsOut: input === 'stable' ? '18' : '6',
+      amountIn: input === 'stable' ? '1000000' : '1000000000000000' });
+    const pools = update.mock.lastCall![0];expect(pools).toHaveLength(2);
+    expect(update.mock.lastCall![1]).toMatchObject({ source: 'transit', status: 'ready', pages: 1, coverage: 'partial' });
+    for (const hint of pools) {
+      expect(hint.observations).toEqual([]);
+      for (const field of ['spender', 'adapter', 'calldata', 'hookData', 'amountOut']) expect(hint).not.toHaveProperty(field);
+    }
+    // Endpoint metadata can contain foreign pools; only this chain's CREATE2 identity reaches a route.
+    expect(sourceFastRoutes(discovery, { pools } as PoolSourceEvent, configured.initCodeHashes)?.pools.map((entry) => entry.pool.toLowerCase())).toEqual([pool.id]);
+  });
+  it.each([42161, 196])('skips Transit without an HTTP request on excluded chain %s, even with known precision', async (chainId) => {
+    const p = getPoolSourceProfile(chainId)!, tokenIn = p.wrappedNative.toLowerCase() as Address, tokenOut = a(3);
+    const fetcher = vi.fn<typeof fetch>(async () => new Response('{}')), update = vi.fn();
+    await runProvider('transit', { request: { chainId, tokenIn, tokenOut, tokenDecimals: { [tokenIn]: 18, [tokenOut]: 18 } },
+      profile: p, http: new SourceHttp(fetcher), signal: new AbortController().signal, update, goPlus: vi.fn(), honeypot: vi.fn() });
+    expect(fetcher).not.toHaveBeenCalled();expect(update.mock.lastCall![1]).toMatchObject({ source: 'transit', status: 'skipped' });
+  });
   it('publishes connected sources without waiting for a pending preferred API; full still includes it', async () => {
     let finish!: (response: Response) => void;
     const fetcher = vi.fn<typeof fetch>(async (url) => String(url).includes('/pools/quote')
@@ -101,10 +143,10 @@ describe('independent subgraph provider', () => {
     const ordinary = subgraphQuery(request, profile, graphs[0]);
     expect(ordinary).toContain(`token0:"${a(3)}"`);expect(ordinary).toContain(`token1:"${a(3)}"`);
   });
-  it('accepts V2 reserves, V3 fees and V4 current-fee schemas only when dynamic PoolId matches', () => {
+  it('keeps V2 TVL without unused reserves and validates V3 fees and V4 dynamic PoolIds', () => {
     const base = { id: a(8), token0: { id: a(2) }, token1: { id: a(3) } };
     const v2p = parseSubgraphPools(graph([{ ...base, reserveUSD: '12000.5', reserve0: '1.2', reserve1: '1000' }]), request, profile, graphs[0], 2000);
-    expect(v2p[0].observations).toContainEqual({ source: 'subgraph', metric: 'usd', value: '12000.5', fetchedAt: 2000, updatedAt: 1000 });
+    expect(v2p[0].observations).toEqual([{ source: 'subgraph', metric: 'usd', value: '12000.5', fetchedAt: 2000, updatedAt: 1000 }]);
     expect(parseSubgraphPools(graph([{ ...base, feeTier: '500', totalValueLockedUSD: '120', liquidity: '900719925474099399' }]), request, profile, graphs[1], 2000)[0].fee).toBe(500);
     const row = { ...base, id: v4.id, feeTier: '10000', tickSpacing: '60', hooks: a(7), liquidity: '1', totalValueLockedUSD: '20' };
     expect(parseSubgraphPools(graph([row]), request, profile, graphs[2], 2000)[0].key).toEqual(key);

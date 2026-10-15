@@ -1,6 +1,7 @@
 import { BASE_TOKEN_PROFILE } from '../../../../../config/profiles/base/tokens';
-import { BASE_WETH_ADDRESS } from '../../../../../config/chain-addresses';
+import { BASE_WETH_ADDRESS, ZERO_ADDRESS } from '../../../../../config/chain-addresses';
 import { subgraphSources } from '../pool-sources/subgraph/config';
+import { POOL_QUOTE_ENDPOINT } from '../pool-sources/connection';
 import type { SourceProfile } from '../pool-sources/types';
 import type { DirectoryDiscoveryConfig } from '../directory-discovery';
 import { BASE_AGGREGATOR_SOURCES, BASE_POOL_INIT_CODE_HASHES, BASE_V4_POSITION_MANAGERS, baseV4TemplatesForPair } from '../../../../../domains/swap-aggregator/config/base';
@@ -20,10 +21,12 @@ export function baseSourceProfile(): SourceProfile {
     v3PoolLookup: { ...v3, initCodeHash: BASE_POOL_INIT_CODE_HASHES[v3.factory] },
   } : source);
   return {
-    chainId: 8453, revision: 'base-subgraph-common-cache-v2',
+    chainId: 8453, revision: 'base-pool-quote-v3',
     common: tokens.map((token) => token.address), hot: [], wrappedNative: BASE_WETH_ADDRESS,
     tokenDecimals: Object.fromEntries(tokens.map((token) => [token.address.toLowerCase(), token.decimals])),
     managers: subgraphs.flatMap((source) => source.manager ? [source.manager] : []), subgraphs,
+    transit: { endpoint: POOL_QUOTE_ENDPOINT, sampleAmounts: {
+      [ZERO_ADDRESS]: '1000000000000000', [BASE_WETH_ADDRESS.toLowerCase()]: '1000000000000000' } },
     networks: { honeypot: '8453' }, lightMs: 5000, timeoutMs: 5000, cacheMs: 30000,
   };
 }

@@ -169,22 +169,33 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
   // Exercise the configured public proxy from Node with the development origin it permits.
   // This option is diagnostic only; it does not change product transport or RPC traffic.
   const originalFetch = globalThis.fetch;
+  const sourceHttp: { path: string; started: number; headersMs: number; status?: number; error?: string }[] = [];
+  const measuredFetch: typeof fetch = async (input, init) => {
+    const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
+    if (process.env.BSC_TEST_SOURCE_TIMELINE !== '1' || url.href === new URL(RPC).href) return originalFetch(input, init);
+    const entry = { path: url.origin + url.pathname, started: Date.now(), headersMs: 0 } as typeof sourceHttp[number];
+    sourceHttp.push(entry);
+    try { const response = await originalFetch(input, init);entry.status = response.status;return response; }
+    catch (error) { entry.error = error instanceof Error ? error.name : 'FETCH_ERROR';throw error; }
+    finally { entry.headersMs = Date.now() - entry.started; }
+  };
   if (process.env.BSC_TEST_PROXY === '1') vi.stubGlobal('fetch', (input: string | URL | Request, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input instanceof URL ? input.href : input.url;
-    if (process.env.BSC_TEST_DIRECT_DEX === '1' && new URL(url).hostname === 'api.dexscreener.com') return originalFetch(input, init);
+    if (process.env.BSC_TEST_DIRECT_DEX === '1' && new URL(url).hostname === 'api.dexscreener.com') return measuredFetch(input, init);
     const target = marketSourceOptions(url).proxyUrl ?? url;
-    if (new URL(target).hostname !== 'api.muskswap.club') return originalFetch(input, init);
+    if (new URL(target).hostname !== 'api.muskswap.club') return measuredFetch(input, init);
     const headers = new Headers(init?.headers);
     headers.set('Origin', 'http://localhost:3000');headers.set('User-Agent', 'MuskSwap-ReadOnly-Audit');
-    return originalFetch(target, { ...init, headers });
+    return measuredFetch(target, { ...init, headers });
   });
+  else if (process.env.BSC_TEST_SOURCE_TIMELINE === '1') vi.stubGlobal('fetch', measuredFetch);
   try {
   const specs = JSON.parse(await fs.readFile(process.env.BSC_TEST_SAMPLES!, 'utf8')) as { token: Address; amount: string; direction?: 'buy' | 'sell'; baseToken?: Address; quoteSide?: 'exactIn' | 'exactOut' }[];
   expect(specs.length).toBeLessThanOrEqual(16);
   const profile = bscSourceProfile();
   const sourceReport = process.env.BSC_TEST_SOURCE_REPORT
     ? JSON.parse(await fs.readFile(process.env.BSC_TEST_SOURCE_REPORT, 'utf8')) as { report: { sample: { token: string }; events: PoolSourceEvent[];
-      sourceTiming?: { ms: number }[]; totalQuoteMs?: number }[] } : undefined;
+      sourceTiming?: { ms: number }[]; sourceTimeline?: { ms: number; event: PoolSourceEvent }[]; totalQuoteMs?: number }[] } : undefined;
   const replayStarts = new Map<string, number>();
   const replayPool = (p: SourcePool): SourcePool => ({ ...p, observations: p.observations.map((o) => {
     const elapsed = Date.now() - o.fetchedAt;
@@ -194,8 +205,20 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
     const row = sourceReport.report.find((row) => [request.tokenIn.toLowerCase(), request.tokenOut.toLowerCase()].includes(row.sample.token.toLowerCase()));
     if (row && process.env.BSC_TEST_REPLAY_TIMING === '1') {
       const started = replayStarts.get(row.sample.token) ?? Date.now();replayStarts.set(row.sample.token, started);
-      const timeline = row.events.map((event, i) => ({ event, ms: row.sourceTiming?.[i].ms ?? 0 }))
+      let timeline = (row.sourceTimeline?.length ? row.sourceTimeline : row.events.map((event, i) => ({ event, ms: row.sourceTiming?.[i].ms ?? 0 })))
         .filter((r) => r.ms <= (row.totalQuoteMs ?? Infinity));
+      const batchMs = Number(process.env.BSC_TEST_SOURCE_BATCH_MS ?? 0);
+      if (batchMs > 0) {
+        const fullAt = timeline.find((r) => r.event.type === 'full')!.ms;
+        // Replay-only coalescing: retain the latest cumulative snapshot in each
+        // window. Full is never delayed or reduced to an earlier partial graph.
+        const windows = new Map<number, typeof timeline[number]>();
+        for (const item of timeline) if (item.event.type === 'light') {
+          const ms = Math.ceil(item.ms / batchMs) * batchMs;
+          if (ms < fullAt) windows.set(ms, { ...item, ms });
+        }
+        timeline = [...windows.values(), ...timeline.filter((r) => r.event.type === 'full')];
+      }
       const after = request.afterVersion === undefined ? -1 : timeline.findIndex((r) => r.event.candidateVersion === request.afterVersion);
       const candidates = timeline.filter((r, i) => i > after && (request.type === 'full' ? r.event.type === 'full'
         : r.event.type === 'light' && r.event.candidateVersion !== request.afterVersion));
@@ -260,9 +283,26 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
     const sampleToken = { chainId: 56, address: sample.token.toLowerCase() as Address, decimals, symbol: 'SAMPLE' };
     const [inputToken, outputToken] = sample.direction === 'sell' ? [sampleToken, stableToken] : [stableToken, sampleToken];
     const events: PoolSourceEvent[] = [], stages: unknown[] = [], sourceTiming: unknown[] = [], sourceGraphs: unknown[] = [];
+    const sourceTimeline: { ms: number; event: PoolSourceEvent }[] = [];
+    const timelineStops: (() => void)[] = [];let observing = false;
     const started = Date.now(), callsBefore = calls.length;
+    const httpBefore = sourceHttp.length;
+    if (sourceReport) replayStarts.set(sample.token, started);
     const actualService: PoolSourceService = { subscribe(request, listener) {
+      if (process.env.BSC_TEST_SOURCE_TIMELINE === '1' && !observing) {
+        observing = true;
+        // Observe the same collection without new HTTP requests, including updates
+        // the current BSC consumer defers until full. This is diagnostic only.
+        const observe = (event: PoolSourceEvent) => {
+          sourceTimeline.push({ ms: Date.now() - started, event });
+          if (!event.settled) timelineStops.push(baseService.subscribe({ ...request, type: 'light', afterVersion: event.candidateVersion }, observe));
+        };
+        timelineStops.push(baseService.subscribe({ ...request, type: 'light' }, observe));
+      }
  return baseService.subscribe(request, (event) => {
+      if (process.env.BSC_TEST_SOURCE_TIMELINE === '1' && event.type === 'full') {
+        sourceTimeline.push({ ms: Date.now() - started, event });timelineStops.forEach((stop) => stop());
+      }
       sourceTiming.push({ type: event.type, ms: Date.now() - started, pools: event.pools.length, reason: event.dispatchReason });
       if (process.env.BSC_TEST_CANDIDATES === '1') sourceGraphs.push({ type: event.type,
         ...selectSourceGraph(request, profile, mergePools([event.pools, event.unresolved]), undefined, event.pairs) });
@@ -271,7 +311,7 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
 } };
     const source = createAggregatorModeQuoteSource([{ chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile,
       fastRoutes: process.env.BSC_TEST_LEGACY_FAST_ROUTES === '1' ? bscLegacyFastRoutes : undefined }], actualService);
-    const record: Record<string, unknown> = { sample, decimals, sourceReport: process.env.BSC_TEST_SOURCE_REPORT, events, stages, sourceTiming, sourceGraphs,
+    const record: Record<string, unknown> = { sample, decimals, sourceReport: process.env.BSC_TEST_SOURCE_REPORT, events, stages, sourceTiming, sourceGraphs, sourceTimeline,
       replayTiming: process.env.BSC_TEST_REPLAY_TIMING === '1',
       startedMs: started - auditStarted };report.push(record);
     searchDetails = process.env.BSC_TEST_CANDIDATES === '1' ? [] : undefined;
@@ -287,6 +327,7 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
         const raw = q.raw as RawAggregatorQuote;stages.push({ ms: Date.now() - started, output: raw.quote.amountOut, plan: raw.quote.plan, route: q.preview?.route });
       } });
       record.totalQuoteMs = Date.now() - started;record.firstQuoteMs ??= record.totalQuoteMs;
+      record.sourceHttp = sourceHttp.slice(httpBefore).map(({ started: requestStarted, ...request }) => ({ ...request, startedMs: requestStarted - started }));
       record.quoteRpc = calls.slice(callsBefore);
       const raw = quote.raw as RawAggregatorQuote;
       record.quote = { input: raw.quote.amountIn, output: raw.quote.amountOut, plan: raw.quote.plan, route: quote.preview?.route,
@@ -340,12 +381,12 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
         for (const delta of process.env.BSC_TEST_COLD_ONLY === '1' ? [] : [0n, 1n, 2n]) {
           const editedToken = context.quoteSide === 'exactOut' ? outputToken : inputToken;
           const amount = parseUnits(sample.amount, editedToken.decimals) * (100n + delta) / 100n;
-          const start = Date.now(), before = calls.length;let firstMs: number | undefined;
+          const start = Date.now(), before = calls.length, httpBefore = sourceHttp.length;let firstMs: number | undefined;
           const edited = context.quoteSide === 'exactOut' ? { receiveAmount: formatUnits(amount, editedToken.decimals) } : { payAmount: formatUnits(amount, editedToken.decimals) };
           const result = await source.quote({ ...context, ...edited }, { requestKey: `warm-${outputToken.address}-${delta}`,
             onProgress: () => { firstMs ??= Date.now() - start; } });
           warm.push({ deltaPercent: delta, ms: Date.now() - start, firstMs: firstMs ?? Date.now() - start,
-            output: result.outputAmount, rpc: calls.slice(before) });
+            output: result.outputAmount, rpc: calls.slice(before), sourceRequests: sourceHttp.length - httpBefore });
         }
         // Contract-only baseline from the retained Unified profile. This does
         // not claim to measure the production website's UI or selected RPC.
@@ -424,7 +465,7 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       record.classification = market.peek(sampleToken.address);
       record.quoteRpc = calls.slice(callsBefore);
       console.log(JSON.stringify({ token: outputToken.address, error: record.error }));
-    }
+    } finally { timelineStops.forEach((stop) => stop()); }
   }
   searchSpy?.mockRestore();
   discoverySpy?.mockRestore();

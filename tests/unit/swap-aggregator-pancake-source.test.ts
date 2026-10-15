@@ -28,7 +28,7 @@ const subscribe = (engine: PoolSourceEngine, type: 'light' | 'full', p = profile
 describe('Pancake candidate source', () => {
   it('enables only BSC, using the existing chain configuration', () => {
     expect(getPoolSourceProfile(56)?.pancake?.endpoint).toBe('https://api.muskswap.club/pools/quote2');
-    for (const chain of [1, 8453, 42161, 4663]) expect(getPoolSourceProfile(chain)?.pancake).toBeUndefined();
+    for (const chain of [1, 8453, 42161, 4663, 196, 860621]) expect(getPoolSourceProfile(chain)?.pancake).toBeUndefined();
   });
   it('preserves raw integers and timestamps without treating reserves as USD or execution state', () => {
     const pools = parsePancakePools(body([pair, { ...tokens, protocol: 'v3', address: a(11), fee: 500, liquidity: '12345678901234567890',

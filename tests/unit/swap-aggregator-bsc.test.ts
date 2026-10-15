@@ -46,10 +46,11 @@ describe('BSC subgraph sources', () => {
   it('queries native Infinity CL and Bin separately with their actual schema', () => {
     const cl = subgraphRequest(request, p, clGraph).query;
     const bin = subgraphRequest(request, p, binGraph).query;
-    expect(cl).toContain(`token0:"${Z}"`);expect(cl).toContain('totalValueLockedUSD liquidity');
+    expect(cl).toContain(`token0:"${Z}"`);expect(cl).toContain('totalValueLockedUSD');expect(cl).not.toMatch(/\bliquidity\b/);
     expect(bin).toContain('lbpairs(');expect(bin).toContain(`tokenX:"${Z}"`);
     expect(bin).toContain('token0:tokenX');expect(bin).toContain('token1:tokenY');
-    expect(bin).toContain('orderBy:reserveY');expect(bin).not.toMatch(/liquidity|totalValueLockedUSD|feeTier/);
+    expect(bin).toContain('orderBy:reserveX');expect(bin).toContain('orderBy:reserveY');
+    expect(bin).not.toMatch(/liquidity|totalValueLockedUSD|feeTier|reserve0|reserve1/);
   });
   it('keeps Infinity as manager-bound hints, without inventing keys or USD depth', () => {
     const id = `0x${'1'.repeat(64)}`, now = Date.now();
@@ -57,8 +58,8 @@ describe('BSC subgraph sources', () => {
       pair0: [{ id, token0: { id: Z }, token1: { id: request.tokenOut }, reserve0: '1', reserve1: '2', totalValueLockedUSD: '3', liquidity: '4' }] } });
     const bin = parseSubgraphPools(raw, request, p, binGraph, now);
     expect(bin).toHaveLength(1);expect(bin[0]).toMatchObject({ protocol: 5, manager: profile.sources.infinitySources![1].manager });
-    expect(bin[0].infinityKey).toBeUndefined();expect(bin[0].observations.map((o) => o.metric)).toEqual(['reserve0', 'reserve1']);
-    expect(parseSubgraphPools(raw, request, p, clGraph, now)[0].observations.map((o) => o.metric)).toEqual(['usd', 'liquidity']);
+    expect(bin[0].infinityKey).toBeUndefined();expect(bin[0].observations).toEqual([]);
+    expect(parseSubgraphPools(raw, request, p, clGraph, now)[0].observations.map((o) => o.metric)).toEqual(['usd']);
     expect(parseSubgraphPools(raw, request, { ...p, infinitySources: [] }, binGraph, now)).toEqual([]);
   });
 });

@@ -94,7 +94,7 @@ describe('quote3 currency-pair source', () => {
   });
   it('is chain-configured and enabled only for the validated BSC profile', () => {
     expect(getPoolSourceProfile(56)?.quote3?.endpoint).toBe('https://api.muskswap.club/pools/quote3');
-    for (const id of [1, 8453, 42161, 4663]) expect(getPoolSourceProfile(id)?.quote3).toBeUndefined();
+    for (const id of [1, 8453, 42161, 4663, 196, 860621]) expect(getPoolSourceProfile(id)?.quote3).toBeUndefined();
     expect(parseQuote3Pairs(body([[a(1), a(3), a(2)]], 1), transitSample(request, profile)!, { ...request, chainId: 1 }, { ...profile, chainId: 1 })).toHaveLength(2);
   });
   it('uses one combined candidate read for V2/V3/templates, then reuses it across light/full', async () => {
