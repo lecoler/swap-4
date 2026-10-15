@@ -8,10 +8,11 @@ import { createGraphHandler } from '../graph/query.mjs';
 import { createKeyStore } from '../graph/key-config.mjs';
 import { createPancakeHandler } from '../pancake/candidates.mjs';
 import { createSharedCache } from '../shared/cache.mjs';
+import { createMarketRelay } from '../market/relay.mjs';
 
 export { readTransit } from './transport.mjs';
 
-export function createTransitServer({ read = readTransit, now = Date.now, graph, pancake, quote3 } = {}) {
+export function createTransitServer({ read = readTransit, now = Date.now, graph, pancake, quote3, market } = {}) {
   let active = 0;
   // Only normalized pool identities, never executable quotes or amounts.
   // Bound memory and don't cache empty/error results.
@@ -19,6 +20,7 @@ export function createTransitServer({ read = readTransit, now = Date.now, graph,
   const handleGraph = createGraphHandler(graph);
   const handlePancake = createPancakeHandler({ now, ...pancake });
   const handleQuote3 = createQuote3Handler({ now, ...quote3 });
+  const handleMarket = createMarketRelay(market);
   const server = http.createServer(async (req, res) => {
     const send = (status, body, retryAfter) => {
       if (res.destroyed) return;
@@ -26,6 +28,7 @@ export function createTransitServer({ read = readTransit, now = Date.now, graph,
         ...(retryAfter ? { 'retry-after': String(retryAfter) } : {}) });
       res.end(JSON.stringify(body));
     };
+    if (req.url.startsWith('/market/')) { await handleMarket(req, res);return; }
     if (req.url.startsWith('/graph/')) { await handleGraph(req, res, send);return; }
     if (req.url === '/pools/quote2' || req.url.startsWith('/pools/quote2?')) { await handlePancake(req, res, send);return; }
     if (req.url === '/pools/quote3' || req.url.startsWith('/pools/quote3?')) { await handleQuote3(req, res, send);return; }
@@ -60,6 +63,7 @@ export function createTransitServer({ read = readTransit, now = Date.now, graph,
   server.requestTimeout = 10_000;
   server.headersTimeout = 10_000;
   server.keepAliveTimeout = 30_000;
+  server.on('close', handleMarket.close);
   return server;
 }
 

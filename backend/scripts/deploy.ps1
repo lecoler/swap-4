@@ -6,13 +6,14 @@ param(
 $ErrorActionPreference = 'Stop'
 $configDir = Join-Path $PSScriptRoot '../proxy'
 $files = @('nginx.conf', 'cors.conf', 'subgraphs.conf', 'request-filter.conf', 'market-maps.conf', 'market-locations.conf', 'muskswap-proxy.service', 'muskswap-transit.service',
-    'logrotate.conf', 'server.mjs', 'pools.mjs', 'transport.mjs', 'quote3.mjs', 'candidates.mjs', 'cache.mjs', 'query.mjs', 'errors.mjs', 'key-config.mjs', 'key-pool.mjs', 'install.sh')
+    'logrotate.conf', 'server.mjs', 'pools.mjs', 'transport.mjs', 'quote3.mjs', 'candidates.mjs', 'cache.mjs', 'query.mjs', 'errors.mjs', 'key-config.mjs', 'key-pool.mjs', 'relay.mjs', 'install.sh')
 $knownHosts = Join-Path $configDir 'known_hosts'
 $paths = @($files | ForEach-Object {
     if ($_ -eq 'install.sh') { Join-Path $PSScriptRoot $_ }
     elseif ($_ -in @('server.mjs', 'pools.mjs', 'transport.mjs', 'quote3.mjs')) { Join-Path $PSScriptRoot "../transit/$_" }
     elseif ($_ -eq 'candidates.mjs') { Join-Path $PSScriptRoot '../pancake/candidates.mjs' }
     elseif ($_ -eq 'cache.mjs') { Join-Path $PSScriptRoot '../shared/cache.mjs' }
+    elseif ($_ -eq 'relay.mjs') { Join-Path $PSScriptRoot '../market/relay.mjs' }
     elseif ($_ -in @('query.mjs', 'errors.mjs', 'key-config.mjs', 'key-pool.mjs')) { Join-Path $PSScriptRoot "../graph/$_" }
     else { Join-Path $configDir $_ }
 })

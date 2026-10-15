@@ -46,7 +46,7 @@ const held = [];
 const mock = https.createServer({ key: await readFile(filename('fixture.key')), cert: await readFile(filename('fixture.crt')) }, async (req, res) => {
   let body = '';
   for await (const chunk of req) body += chunk;
-  received.push({ url: req.url, body, headers: req.headers, servername: req.socket.servername });
+  received.push({ url: req.url, body, headers: req.headers, servername: req.socket.servername, socket: req.socket.remotePort });
   if (body === '{"rotate":true}' && req.headers.authorization === `Bearer ${'a'.repeat(32)}`) {
     res.setHeader('Content-Type', 'application/json');
     res.end('{"errors":[{"message":"auth error: spend limit exceeded for this API key"}]}');return;
@@ -73,6 +73,7 @@ const mock = https.createServer({ key: await readFile(filename('fixture.key')), 
     res.setHeader('X-Accel-Expires', '999');
     res.setHeader('Set-Cookie', 'upstream-cookie=not-for-browser');
     const marker = req.url.match(/\/0x0{36}(\d{4})(?:\/|$)/)?.[1];
+    if (marker === '0888') return;
     if (marker === '0429' || marker === '0500' || marker === '0599' || marker === '0404') {
       res.statusCode = Number(marker);
       if (marker === '0429') res.setHeader('Retry-After', '3');
@@ -114,7 +115,7 @@ const graphRead = createGraphKeyReader({
 });
 const graphTransport = (url, options, callback) => {
   const target = new URL(url);target.hostname = '127.0.0.1';target.port = String(mockPort);
-  return https.request(target, { ...options, ca, servername: url.hostname,
+  return https.request(target, { ...options, ca, servername: tlsName ?? url.hostname,
     headers: { ...options.headers, host: url.host } }, callback);
 };
 const transit = createTransitServer({ read: (input, signal) => readTransit(input, signal, {
@@ -124,7 +125,8 @@ const transit = createTransitServer({ read: (input, signal) => readTransit(input
       headers: { ...options.headers, host: url.host } }, callback);
   },
 }), graph: { read: graphRead }, pancake: { read: (input, signal) => readPancake(input, signal, { transport: graphTransport }) },
-quote3: { read: (input, signal) => readQuote3(input, signal, { transport: graphTransport }) } });
+quote3: { read: (input, signal) => readQuote3(input, signal, { transport: graphTransport }) },
+market: { transport: graphTransport } });
 transit.listen(0, '127.0.0.1'); await once(transit, 'listening');
 const poolsUrl = (overrides = {}) => `/pools/quote?${query(overrides)}`;
 const reservation = net.createServer();
@@ -135,8 +137,6 @@ await new Promise((resolve) => reservation.close(resolve));
 
 for (const name of ['subgraphs.conf', 'cors.conf', 'request-filter.conf', 'market-maps.conf', 'market-locations.conf']) {
   let text = await readFile(path.join(source, name), 'utf8');
-  if (name === 'market-locations.conf') text = text.replace('proxy_pass https://$market_host$market_path$is_args$args;',
-    `proxy_pass https://127.0.0.1:${mockPort}$market_path$is_args$args;`);
   await writeFile(filename(name), text);
 }
 await writeFile(filename('trusted-proxies.conf'), 'set_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\n');
@@ -257,6 +257,14 @@ try {
       }
       assert.equal(received.length - before, 2);
     }
+  });
+  await test('市场不同请求复用 TLS 连接，两个固定上游隔离且错误后仍可复用', async () => {
+    await request(dex('0811'));const dexSocket = received.at(-1).socket;
+    await request(dex('0812'));assert.equal(received.at(-1).socket, dexSocket);
+    await request(gecko('0811'));const geckoSocket = received.at(-1).socket;
+    assert.notEqual(geckoSocket, dexSocket);
+    await request(gecko('0812'));assert.equal(received.at(-1).socket, geckoSocket);
+    await request(dex('0429'));await request(dex('0813'));assert.equal(received.at(-1).socket, dexSocket);
   });
   await test('市场缓存按完整请求隔离、合并同时回源、命中不续期且强制五秒过期', async () => {
     const before = received.length;
@@ -559,10 +567,14 @@ try {
   });
   await test('上游超时 504，不自动重复请求', async () => {
     const before = received.length;
-    const response = await request(poolsUrl({ amountIn: '98' }), { ip: '192.0.2.7' });
+    const [response, market] = await Promise.all([
+      request(poolsUrl({ amountIn: '98' }), { ip: '192.0.2.7' }),
+      request('/market/dexscreener/token-pairs/v1/bsc/0x0000000000000000000000000000000000000888'),
+    ]);
     assert.equal(response.status, 504);
     cors(response);
-    assert.equal(received.length - before, 1);
+    assert.equal(market.status, 504);assert.equal(market.body, '');cors(market);
+    assert.equal(received.length - before, 2);
   });
   await test('错误配置校验失败不会改变正在运行的服务，访问日志无认证/参数', async () => {
     await writeFile(filename('invalid.conf'), `${config}\nunknown_directive;\n`);
@@ -589,6 +601,8 @@ try {
   await start();
   await test('拒绝上游证书名称不匹配，TLS 校验有效', async () => {
     assert.equal((await request(poolsUrl({ amountIn: '77' }))).status, 502);
+    const market = await request('/market/dexscreener/token-pairs/v1/bsc/0x0000000000000000000000000000000000000991');
+    assert.equal(market.status, 502);assert.equal(market.body, '');
   });
 } finally {
   await stop();
@@ -646,6 +660,8 @@ async function verifyLive() {
     console.log(JSON.stringify(checks.at(-1)));
   };
   try {
+    // Run the browser phase independently after transport checks have passed.
+    if (!process.argv.includes('--browser-only')) {
     for (const route of ['/health', '/v1/health']) await check(route, route, 'GET', { 'User-Agent': 'curl/8.0' }, 200);
     // OPTIONS proves a network is routed without consuming upstream API requests.
     for (const network of ['bsc', 'xlayer', 'solana', 'new-chain_2']) {
@@ -689,6 +705,7 @@ async function verifyLive() {
         ['market-invalid-params', '/market/dexscreener/token-pairs/v1/robinhood/0x1111111111111111111111111111111111111111?url=x', origins[0], 400],
         ['market-origin-filter', '/market/geckoterminal/api/v2/networks/robinhood/tokens/0x1111111111111111111111111111111111111111/pools?page=1', 'https://evil.invalid', 403],
       ]) await check(name, route, 'GET', { Origin: origin }, status, status === 403 ? null : origin);
+    }
     }
     if (process.argv.includes('--browser')) {
       const { chromium } = await import('@playwright/test');

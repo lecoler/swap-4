@@ -28,6 +28,9 @@ for file in nginx.conf cors.conf subgraphs.conf request-filter.conf market-maps.
     install -m 644 "$stage/$file" "$release/$file"
 done
 install -d -m 755 "$release/shared"
+install -d -m 755 "$release/market"
+install -m 644 "$stage/relay.mjs" "$release/market/relay.mjs"
+"$node" --check "$release/market/relay.mjs"
 install -m 644 "$stage/cache.mjs" "$release/shared/cache.mjs"
 "$node" --check "$release/shared/cache.mjs"
 install -d -m 755 "$release/transit"
