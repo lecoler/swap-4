@@ -86,8 +86,69 @@ function checkResult(result, names) {
   return data;
 }
 
+// Split only the generated alias/arguments/selection shape. Unknown GraphQL syntax
+// stays a single upstream query; filters, selection sets and limits are never rewritten.
+function rootFields(text) {
+  const fields = [];let at = 0;
+  const balanced = () => {
+    const stack = [];let quoted = false;
+    for (; at < text.length; at++) {
+      const char = text[at];
+      if (quoted) {
+        if (char === '\\') at++;
+        else if (char === '"') quoted = false;
+        continue;
+      }
+      if (char === '#') return false;
+      if (char === '"') { if (text.slice(at, at + 3) === '"""') return false;quoted = true;continue; }
+      if ('({['.includes(char)) stack.push({ '(': ')', '{': '}', '[': ']' }[char]);
+      else if (')}]'.includes(char)) {
+        if (stack.pop() !== char) return false;
+        if (!stack.length) { at++;return true; }
+      }
+    }
+    return false;
+  };
+  while (at < text.length) {
+    while (/\s/.test(text[at] ?? '')) at++;
+    if (at === text.length) break;
+    const start = at, match = /^([A-Za-z_][\w]*):(?:pairs|pools|liquidityPools|lbpairs)\(/.exec(text.slice(at));
+    if (!match) return;
+    at += match[0].length - 1;
+    if (!balanced()) return;
+    while (/\s/.test(text[at] ?? '')) at++;
+    if (text[at] !== '{' || !balanced()) return;
+    fields.push({ name: match[1], text: text.slice(start, at) });
+  }
+  return fields;
+}
+
+async function readPlanned(read, id, authorization, fields, names, signal, timeoutMs) {
+  const roots = names.length > 16 ? rootFields(fields.join(' ')) : undefined;
+  if (!roots || roots.length !== names.length || roots.some((root, n) => root.name !== names[n]))
+    return read(id, authorization, JSON.stringify({ query: query(fields) }), signal);
+  const groups = [roots.filter((_, n) => n % 2 === 0), roots.filter((_, n) => n % 2 === 1)];
+  const controller = new AbortController();let timedOut = false;
+  const cancel = () => controller.abort();
+  signal.addEventListener('abort', cancel, { once: true });if (signal.aborted) cancel();
+  const timer = setTimeout(() => { timedOut = true;cancel(); }, timeoutMs);
+  try {
+    const parts = await Promise.all(groups.map(async (group) => {
+      const result = await read(id, authorization, JSON.stringify({ query: query(group.map((root) => root.text)) }), controller.signal);
+      return checkResult(result, group.map((root) => root.name));
+    }));
+    const olderMeta = parts[0]._meta.block.timestamp < parts[1]._meta.block.timestamp ? parts[0]._meta : parts[1]._meta;
+    const result = { data: { ...parts[0], ...parts[1], _meta: olderMeta } };
+    if (Buffer.byteLength(JSON.stringify(result)) > 2 * 1024 * 1024) throw new GraphError('SUBGRAPH_RESPONSE_TOO_LARGE');
+    return result;
+  } catch (error) {
+    if (timedOut) throw new GraphError('SUBGRAPH_TIMEOUT', 504);
+    throw error;
+  } finally { clearTimeout(timer);signal.removeEventListener('abort', cancel);cancel(); }
+}
+
 /** Cache identity/depth hints only; actual amounts and on-chain depth stay in quote contracts. */
-export function createGraphPools({ read = readGraph, now = Date.now, ttlMs = 5000 } = {}) {
+export function createGraphPools({ read = readGraph, now = Date.now, ttlMs = 5000, timeoutMs = 9500 } = {}) {
   const cache = createSharedCache({ now, ttlMs });
   return async (id, authorization, raw, signal, enabled) => {
     if (typeof id !== 'string' || !/^[1-9A-HJ-NP-Za-km-z]{40,64}$/.test(id)) throw new GraphError('SUBGRAPH_UNAVAILABLE', 503);
@@ -108,8 +169,9 @@ export function createGraphPools({ read = readGraph, now = Date.now, ttlMs = 500
       const commonKey = `common:${id}:${plan.common}`, shared = cache.get(commonKey);
       if (shared && !plan.scoped.length) return { value: { data: shared.value }, expiresAt: shared.expiresAt };
       const fields = (shared ? [plan.scoped] : [plan.common, plan.scoped]).filter(Boolean);
-      const result = await read(id, authorization, JSON.stringify({ query: query(fields) }), upstreamSignal);
-      const data = checkResult(result, shared ? plan.names.slice(plan.commonNames.length) : plan.names);
+      const names = shared ? plan.names.slice(plan.commonNames.length) : plan.names;
+      const result = await readPlanned(read, id, authorization, fields, names, upstreamSignal, timeoutMs);
+      const data = checkResult(result, names);
       if (shared) {
         // A merged response must not extend the life or indexing time of its cached part.
         const olderMeta = shared.value._meta.block.timestamp < data._meta.block.timestamp ? shared.value._meta : data._meta;

@@ -118,6 +118,69 @@ test('成功写入后缓存五秒；有效空池数组可缓存，命中不续�
   assert(calls.every((c) => c.includes('common0')));
 });
 
+test('大型查询并行两组，所有筛选/字段/池完整保留；同参合并且缓存五秒', async () => {
+  let time = 0;const calls = [], pending = [];
+  const common = Array.from({ length: 18 }, (_, n) => field(`common${n}`, `token-${n}`));
+  const scoped = [field('pair0').replace('{id}', '{id token0{id decimals} fee liquidity}')];
+  const raw = body(common, scoped);
+  const run = createGraphPools({ now: () => time, read: async (_id, _auth, request) => {
+    calls.push(request);await new Promise((r) => pending.push(r));return result(request, calls.length + 100);
+  } });
+  const first = run(id, undefined, raw, signal(), true), second = run(id, undefined, raw, signal(), true);
+  await new Promise((r) => setImmediate(r));assert.equal(pending.length, 2, '两组同时开始且两个消费者不重复回源');
+  for (const text of [...common, ...scoped]) assert.equal(calls.filter((r) => JSON.parse(r).query.includes(text)).length, 1);
+  pending.splice(0).forEach((r) => r());
+  assert.deepEqual(await first, result(raw, 102));assert.deepEqual(await second, await first);
+  time = 4999;assert.deepEqual(await run(id, undefined, raw, signal(), true), await first);assert.equal(calls.length, 2);
+  time = 5000;const expired = run(id, undefined, raw, signal(), true);
+  await new Promise((r) => setImmediate(r));assert.equal(calls.length, 4);
+  pending.splice(0).forEach((r) => r());await expired;
+});
+
+test('拆分不误识别字符串括号；未知根语法保留原查询回源', async () => {
+  const calls = [];const run = createGraphPools({ read: async (_id, _auth, request) => { calls.push(request);return result(request); } });
+  const common = Array.from({ length: 17 }, (_, n) => field(`common${n}`, 'brace }(\\" text'));
+  await run(id, undefined, body(common, []), signal(), true);assert.equal(calls.length, 2);
+  calls.length = 0;
+  const directive = common.map((f) => f.replace('){id}', ') @skip(if:false){id}'));
+  await run(id, undefined, body(directive, []), signal(), true);
+  assert.equal(calls.length, 1);assert.equal(JSON.parse(calls[0]).query, JSON.parse(body(directive, [])).query);
+});
+
+test('一组失败或缺字段会取消另一组，不返回或缓存部分池；保留 429', async () => {
+  const raw = body(Array.from({ length: 18 }, (_, n) => field(`common${n}`)), []);
+  for (const invalid of [false, true]) {
+    let calls = 0, aborted = 0;
+    const run = createGraphPools({ read: async (_id, _auth, request, s) => {
+      calls++;
+      if (JSON.parse(request).query.includes('common0:')) {
+        if (invalid) return { data: { _meta: result(request).data._meta } };
+        throw new GraphError('SUBGRAPH_HTTP_ERROR', 429, '3');
+      }
+      await new Promise((r) => s.addEventListener('abort', () => { aborted++;r(); }, { once: true }));
+      throw new GraphError('SUBGRAPH_CANCELLED', 499);
+    } });
+    for (let n = 0; n < 2; n++) await assert.rejects(run(id, undefined, raw, signal(), true), invalid
+      ? /SUBGRAPH_QUERY_FAILED/ : { status: 429, retryAfter: '3' });
+    assert.equal(calls, 4);assert.equal(aborted, 2);
+  }
+});
+
+test('两组共用总期限且全部消费者取消时终止两组', async () => {
+  const raw = body(Array.from({ length: 18 }, (_, n) => field(`common${n}`)), []);
+  for (const cancelled of [false, true]) {
+    let aborted = 0;
+    const run = createGraphPools({ timeoutMs: 30, read: async (_id, _auth, _request, s) => {
+      await new Promise((r) => s.addEventListener('abort', () => { aborted++;r(); }, { once: true }));
+      throw new GraphError('SUBGRAPH_CANCELLED', 499);
+    } });
+    const controller = new AbortController(), pending = run(id, undefined, raw, controller.signal, true);
+    await new Promise((r) => setImmediate(r));if (cancelled) controller.abort();
+    await assert.rejects(pending, cancelled ? { name: 'AbortError' } : { status: 504 });
+    assert.equal(aborted, 2);
+  }
+});
+
 test('完整只读 Graph 查询合并并发，隔离 variables 原文、协议和子图；写操作不缓存', async () => {
   let count = 0;const raws = [];
   const run = createGraphPools({ read: async (_id, _auth, raw) => {
