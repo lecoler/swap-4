@@ -332,7 +332,7 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
     expect(onQuoteCriticalWindowChange).toHaveBeenLastCalledWith(false);
   });
 
-  it('releases the quote critical window after the safety timeout', async () => {
+  it('shows quote details while the first quote is pending, independently of the critical window', async () => {
     const onQuoteCriticalWindowChange = vi.fn();
     vi.stubGlobal('fetch', createFetchMock());
     vi.mocked(executeAggregateReadPlan).mockImplementation(
@@ -350,12 +350,17 @@ describe('SwapPage RouteFi quote timing (isolated configuration)', () => {
 
     fireEvent.input(screen.getByLabelText('支付'), { target: { value: '1' } });
     await flushEffects();
+    await flushDynamicImports();
     expect(onQuoteCriticalWindowChange).toHaveBeenCalledWith(true);
-    expect(screen.queryByText('价格')).toBeNull();
+    expect(screen.getByText('价格')).toBeTruthy();
+    expect(screen.getByText('滑点')).toBeTruthy();
+    expect(screen.getByText('最小接收数量')).toBeTruthy();
+    expect(screen.getByText('兑换路径')).toBeTruthy();
+    expect(document.querySelector('.quote-details .loading-inline')).toBeTruthy();
 
     await advanceTimersAndFlush(11_999);
     expect(onQuoteCriticalWindowChange).not.toHaveBeenLastCalledWith(false);
-    expect(screen.queryByText('价格')).toBeNull();
+    expect(screen.getByText('价格')).toBeTruthy();
 
     await advanceTimersAndFlush(1);
     expect(onQuoteCriticalWindowChange).toHaveBeenLastCalledWith(false);
