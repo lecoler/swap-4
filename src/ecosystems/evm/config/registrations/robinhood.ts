@@ -1,7 +1,7 @@
 import { getEvmChainDescriptor } from '../../../../config/evm-chains';
+import { ROBINHOOD_MARKET_DEPLOYMENT } from '../../domains/swap-aggregator/deployments/robinhood-markets';
 import { ROBINHOOD_WETH_ADDRESS } from '../chain-addresses';
 import type { EvmChainRegistration } from '../chain-registration';
-import { ROBINHOOD_MARKET_DEPLOYMENT } from '../../domains/swap-aggregator/deployments/robinhood-markets';
 
 export const ROBINHOOD_EVM_CHAIN_REGISTRATION = {
   core: {
@@ -64,7 +64,5 @@ export const ROBINHOOD_EVM_CHAIN_REGISTRATION = {
       import(
         '../../features/swap/orchestration/chain-capabilities/routefi-only-selection-capability',
       ).then((module) => module.ROUTEFI_ONLY_SELECTION_CAPABILITY),
-    handlerStrategy: () =>
-      import('../../features/swap/page/handler-tax-selection-runtime'),
   },
 } as const satisfies EvmChainRegistration<4663>;

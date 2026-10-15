@@ -3,12 +3,11 @@ import {
   inferOnchainFeeMode,
   isRouteFiOnchainEnabled,
 } from '../../../domains/routefi/onchain/fee-mode';
-import type { FeeMode, QuoteSide } from '../../../domains/trading/types';
+import { isAggregatorChain } from '../../../domains/swap-aggregator/chain-support';
 import { isCommonTokenAddress } from '../../../domains/tokens/common-tokens';
+import type { FeeMode, QuoteSide } from '../../../domains/trading/types';
 import { isBscUnifiedOneSidedPairAllowed } from '../../../domains/unified/chains/bsc/hot-tokens';
 import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
-import { isAggregatorChain } from '../../../domains/swap-aggregator/chain-support';
-import { BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED } from './swap-token-pair-policy';
 
 export type EditedSide = 'pay' | 'receive';
 export { isRouteFiOnchainEnabled };
@@ -32,7 +31,7 @@ export function inferStandardOnchainQuoteFeeMode(chainId: number, tokenIn: strin
     const inputIsBase = isCommonTokenAddress(chainId, tokenIn);
     const outputIsBase = isCommonTokenAddress(chainId, tokenOut);
     if (!inputIsBase && !outputIsBase) {
-      if (chainId === 56 && !BSC_UNIFIED_TOKEN_PAIR_ANCHOR_RESTRICTION_ENABLED) {
+      if (chainId === 56) {
         return 'FROM_OUTPUT_CONVERT';
       }
       throw new Error('TOKEN_TO_TOKEN_NOT_ALLOWED');

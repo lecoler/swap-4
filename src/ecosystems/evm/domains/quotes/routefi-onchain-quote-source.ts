@@ -1,13 +1,16 @@
-import { describeRouteFiTrade } from '../routefi/onchain/trade-presentation';
-import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { decodeFunctionResult, encodeFunctionData } from 'viem';
-import { logDevEvent } from '../../../../shared/debug/dev-event-log';
+import { decimalToUnits } from '../../../../shared/amount';
+import { QUOTE_ENGINE_ABI } from '../routefi/onchain/abi';
 import { getRouteFiOnchainConfig } from '../routefi/onchain/config';
-import { decodeQuoteFailureReason } from '../routefi/onchain/quote-failure-reason';
-import { inferOnchainFeeMode, FeeMode } from '../routefi/onchain/fee-mode';
-import { createRouteFiQuoteRpcClient } from '../routefi/onchain/quote-rpc-client';
+import {
+  grossUpRouteFiExactOutput,
+  isRouteFiTaxCompensatedExactOutput,
+} from '../routefi/onchain/exact-output-compat';
+import { FeeMode, inferOnchainFeeMode } from '../routefi/onchain/fee-mode';
 import { buildRouteFiProtocolLabels, buildRouteFiRouteLabel } from '../routefi/onchain/protocol-label';
+import { decodeQuoteFailureReason } from '../routefi/onchain/quote-failure-reason';
 import { buildRouteFiAdvancedRouteDetails } from '../routefi/onchain/route-details';
+import { describeRouteFiTrade } from '../routefi/onchain/trade-presentation';
 import type {
   QuoteParams,
   RouteFiExactOutputCompatibility,
@@ -15,212 +18,11 @@ import type {
   RouteFiOnchainRawQuote,
   RouteFiOnchainRoute,
 } from '../routefi/onchain/types';
-import {
-  grossUpRouteFiExactOutput,
-  isRouteFiTaxCompensatedExactOutput,
-} from '../routefi/onchain/exact-output-compat';
-import type { Address, FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../trading/types';
-import { decimalToUnits } from '../../../../shared/amount';
 import type { AggregateReadItem } from '../rpc/aggregate-read-plan';
-import type { QuoteRequestContext, QuoteRequestOptions, QuoteResult, QuoteSource } from './quote-source';
-import { QuoteUnsupportedError, toPreviewQuoteSide } from './quote-source';
+import type { FeeMode as PreviewFeeMode, PreviewQuote, PreviewRequest, RouteInfo } from '../trading/types';
 import { computeExactInputAmountOutMin } from './exact-input-min-receive';
-import {
-  buildRouteFiBestRefreshAmountKey,
-  buildRouteFiRouteCacheContext,
-  deleteRouteFiRouteCacheEntry,
-  getRouteFiRouteCacheEntry,
-  noteRouteFiBestRefreshFailure,
-  requestRouteFiBestRefresh,
-  requestRouteFiBestRefreshBand,
-  runRouteFiQuoteSingleFlight,
-} from './cache/routefi-route-cache';
-
-export type QuoteFunctionName = 'quoteBestExactInput' | 'quoteBestExactOutput';
-export type RouteQuoteFunctionName = 'quoteRouteExactInput' | 'quoteRouteExactOutput';
-
-function now(): number {
-  return typeof performance !== 'undefined' && typeof performance.now === 'function' ? performance.now() : Date.now();
-}
-
-export interface RouteFiOnchainPublicClient {
-  simulateContract(request: {
-    address: Address;
-    abi: typeof QUOTE_ENGINE_ABI;
-    functionName: QuoteFunctionName | RouteQuoteFunctionName;
-    args: readonly [QuoteParams, number] | readonly [QuoteParams, RouteFiOnchainRoute, number];
-  }): Promise<{ result: RouteFiOnchainQuoteResult }>;
-}
-
-interface RouteFiOnchainQuoteSourceOptions {
-  publicClient?: RouteFiOnchainPublicClient;
-}
-
-export class RouteFiOnchainQuoteSource implements QuoteSource {
-  readonly id = 'routefi' as const;
-  readonly name = 'RouteFi Onchain';
-  readonly priority = 10;
-
-  constructor(private readonly options: RouteFiOnchainQuoteSourceOptions = {}) {}
-
-  supports(context: QuoteRequestContext): boolean {
-    const config = getRouteFiOnchainConfig(context.chainId);
-    if (!config.enabled) return false;
-    try {
-      inferOnchainFeeMode(context.chainId, context.inputToken.address, context.outputToken.address);
-      return true;
-    } catch {
-      return false;
-    }
-  }
-
-  async quote(context: QuoteRequestContext, options: QuoteRequestOptions): Promise<QuoteResult> {
-    const config = getRouteFiOnchainConfig(context.chainId);
-    if (!config.enabled) throw new QuoteUnsupportedError(config.reason);
-
-    const params = buildQuoteParams(context);
-    const bestFunctionName: QuoteFunctionName = context.quoteSide === 'exactIn' ? 'quoteBestExactInput' : 'quoteBestExactOutput';
-    const routeFunctionName: RouteQuoteFunctionName = context.quoteSide === 'exactIn' ? 'quoteRouteExactInput' : 'quoteRouteExactOutput';
-    const cacheContext = buildRouteFiRouteCacheContext(context);
-    let cachedRoute = await getRouteFiRouteCacheEntry(cacheContext);
-    const startedAt = now();
-    if (__DEV_EVENT_LOG__) {
-      logDevEvent('quote', 'routefi:start', () => ({
-        chainId: context.chainId,
-        quoteSide: context.quoteSide,
-        tokenIn: context.inputToken.address,
-        tokenOut: context.outputToken.address,
-        requestKey: options.requestKey,
-      }));
-    }
-    let quote: RouteFiOnchainQuoteResult;
-    try {
-      const read = async (route?: RouteFiOnchainRoute) => runRouteFiQuoteSingleFlight({
-        context: cacheContext,
-        requestKey: options.requestKey,
-        routeHash: route?.routeHash,
-      }, async () => this.options.publicClient
-        ? (await this.options.publicClient.simulateContract({
-            address: config.contracts.quoteEngine,
-            abi: QUOTE_ENGINE_ABI,
-            functionName: route ? routeFunctionName : bestFunctionName,
-            args: route ? [params, route, context.slippageBps] : [params, context.slippageBps],
-          })).result
-        : await quoteViaDirectRpc(
-            context.chainId,
-            config.contracts.quoteEngine,
-            route ? routeFunctionName : bestFunctionName,
-            params,
-            context.slippageBps,
-            route,
-          ));
-      const discoverBest = () => requestRouteFiBestRefresh({
-        context: cacheContext,
-        amountKey: buildRouteFiBestRefreshAmountKey(context),
-        priority: 'user',
-        task: () => read(),
-      });
-      if (cachedRoute) quote = await read(cachedRoute.route);
-      else {
-        const discovery = await discoverBest();
-        if (discovery.status === 'superseded' || !discovery.quote) throw new Error('ROUTEFI_BEST_REFRESH_SUPERSEDED');
-        quote = discovery.quote;
-      }
-      if (cachedRoute && !isUsableFixedRouteQuote(quote, cachedRoute.route)) {
-        await deleteRouteFiRouteCacheEntry(cacheContext);
-        cachedRoute = undefined;
-        const discovery = await discoverBest();
-        if (discovery.status === 'superseded' || !discovery.quote) throw new Error('ROUTEFI_BEST_REFRESH_SUPERSEDED');
-        quote = discovery.quote;
-      }
-      if (quote.ok && cachedRoute && requestRouteFiBestRefreshBand(cachedRoute, quote) !== undefined) {
-        const refreshEntry = cachedRoute;
-        void discoverBest()
-          .then((outcome) => {
-            if (outcome.status === 'completed' && !outcome.quote?.ok) throw new Error('ROUTEFI_BEST_REFRESH_FAILED');
-          })
-          .catch(() => noteRouteFiBestRefreshFailure(refreshEntry));
-      }
-    } catch (error) {
-      if (__DEV_EVENT_LOG__) {
-        logDevEvent('quote', 'routefi:error', () => ({
-          chainId: context.chainId,
-          quoteSide: context.quoteSide,
-          tokenIn: context.inputToken.address,
-          tokenOut: context.outputToken.address,
-          requestKey: options.requestKey,
-          durationMs: Math.round(now() - startedAt),
-          error: error instanceof Error ? error.message : String(error),
-        }));
-      }
-      throw error;
-    }
-
-    if (!quote.ok || !quote.route.legs.length) {
-      const reason = quote.ok ? 'QUOTE_ROUTE_INVALID' : readQuoteFailureReason(quote);
-      if (__DEV_EVENT_LOG__) {
-        logDevEvent('quote', 'routefi:error', () => ({
-          chainId: context.chainId,
-          quoteSide: context.quoteSide,
-          tokenIn: context.inputToken.address,
-          tokenOut: context.outputToken.address,
-          requestKey: options.requestKey,
-          durationMs: Math.round(now() - startedAt),
-          error: reason,
-        }));
-      }
-      throw new Error(reason);
-    }
-
-    const result = buildRouteFiQuoteResultFromRaw({
-      context,
-      requestKey: options.requestKey,
-      quote,
-    });
-    if (__DEV_EVENT_LOG__) {
-      logDevEvent('quote', 'routefi:end', () => ({
-        chainId: context.chainId,
-        quoteSide: context.quoteSide,
-        tokenIn: context.inputToken.address,
-        tokenOut: context.outputToken.address,
-        requestKey: options.requestKey,
-        amountIn: quote.amountIn.toString(),
-        amountOut: quote.amountOut.toString(),
-        legCount: quote.route.legs.length,
-        durationMs: Math.round(now() - startedAt),
-      }));
-    }
-
-    return result;
-  }
-}
-
-async function quoteViaDirectRpc(
-  chainId: number,
-  quoteEngine: Address,
-  functionName: QuoteFunctionName | RouteQuoteFunctionName,
-  params: QuoteParams,
-  slippageBps: number,
-  route?: RouteFiOnchainRoute,
-): Promise<RouteFiOnchainQuoteResult> {
-  const args = route ? [params, route, slippageBps] as const : [params, slippageBps] as const;
-  const callData = encodeFunctionData({
-    abi: QUOTE_ENGINE_ABI,
-    functionName,
-    args,
-  });
-  const result = await createRouteFiQuoteRpcClient(chainId).call({
-    to: quoteEngine,
-    data: callData,
-    batch: false,
-  });
-  if (!result.data) throw new Error('ROUTEFI_RPC_EMPTY_RESULT');
-  return decodeFunctionResult({
-    abi: QUOTE_ENGINE_ABI,
-    functionName,
-    data: result.data,
-  }) as RouteFiOnchainQuoteResult;
-}
+import type { QuoteRequestContext, QuoteResult } from './quote-source';
+import { QuoteUnsupportedError, toPreviewQuoteSide } from './quote-source';
 
 function buildRequestedQuoteParams(context: QuoteRequestContext): QuoteParams {
   const exactInput = context.quoteSide === 'exactIn';
@@ -447,11 +249,4 @@ function buildRouteTokens(route: RouteFiOnchainRoute, fallback: Pick<PreviewRequ
 function readQuoteFailureReason(quote: RouteFiOnchainQuoteResult): string {
   // 失败 quote 不能进入交易路径；优先把 bytes32 原因转成稳定业务 code。
   return decodeQuoteFailureReason(quote.reason) ?? 'QUOTE_FAILED';
-}
-
-function isUsableFixedRouteQuote(
-  quote: RouteFiOnchainQuoteResult,
-  route: RouteFiOnchainRoute,
-): boolean {
-  return quote.ok && quote.route.legs.length > 0 && quote.route.routeHash === route.routeHash;
 }

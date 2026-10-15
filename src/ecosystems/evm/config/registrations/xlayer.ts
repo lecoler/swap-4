@@ -1,6 +1,5 @@
 import { getEvmChainDescriptor } from '../../../../config/evm-chains';
 import { X_LAYER_WOKB_ADDRESS } from '../chain-addresses';
-import { isAggregatorChain } from '../../domains/swap-aggregator/chain-support';
 import type { EvmChainRegistration } from '../chain-registration';
 
 export const X_LAYER_EVM_CHAIN_REGISTRATION = {
@@ -27,8 +26,8 @@ export const X_LAYER_EVM_CHAIN_REGISTRATION = {
     capabilities: {
       routeFi: true,
       handler: 'internal-anchor',
-      poolDetection: isAggregatorChain(196),
-      selectionFailurePolicy: isAggregatorChain(196) ? 'block' : 'fallback',
+      poolDetection: true,
+      selectionFailurePolicy: 'block',
       internalPools: [],
       marketFallback: 'strict-pair',
       riskDetection: true,
@@ -37,7 +36,7 @@ export const X_LAYER_EVM_CHAIN_REGISTRATION = {
     },
   },
   loaders: {
-    tokenPrices: isAggregatorChain(196) ? () => import('../../features/swap/modes/swap-aggregator/market-prices') : undefined,
+    tokenPrices: () => import('../../features/swap/modes/swap-aggregator/market-prices'),
     tokens: () =>
       import('../profiles/xlayer/tokens').then(
         (module) => module.X_LAYER_TOKEN_PROFILE,
@@ -58,12 +57,6 @@ export const X_LAYER_EVM_CHAIN_REGISTRATION = {
       import('../profiles/xlayer/handler').then(
         (module) => module.X_LAYER_HANDLER_PROFILE,
       ),
-    selection: () => isAggregatorChain(196)
-      ? import('../../features/swap/modes/swap-aggregator/selection').then((module) => module.AGGREGATOR_ORDINARY_SELECTION_CAPABILITY)
-      : import(
-        '../../features/swap/orchestration/chain-capabilities/routefi-only-selection-capability',
-      ).then((module) => module.ROUTEFI_ONLY_SELECTION_CAPABILITY),
-    handlerStrategy: () =>
-      import('../../features/swap/page/handler-tax-selection-runtime'),
+    selection: () => import('../../features/swap/modes/swap-aggregator/selection').then((module) => module.AGGREGATOR_ORDINARY_SELECTION_CAPABILITY),
   },
 } as const satisfies EvmChainRegistration<196>;

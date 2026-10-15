@@ -1,7 +1,6 @@
 import { getEvmChainDescriptor } from '../../../../config/evm-chains';
 import { ETHEREUM_WETH_ADDRESS } from '../chain-addresses';
 import type { EvmChainRegistration } from '../chain-registration';
-import { isAggregatorChain } from '../../domains/swap-aggregator/chain-support';
 
 export const ETHEREUM_EVM_CHAIN_REGISTRATION = {
   core: {
@@ -25,8 +24,8 @@ export const ETHEREUM_EVM_CHAIN_REGISTRATION = {
       routeFi: true,
       handler: 'internal-anchor',
       // Use the registered ordinary-market capability; it adds no classification RPC.
-      poolDetection: isAggregatorChain(1),
-      selectionFailurePolicy: isAggregatorChain(1) ? 'block' : 'fallback',
+      poolDetection: true,
+      selectionFailurePolicy: 'block',
       internalPools: [],
       marketFallback: 'highest-volume',
       riskDetection: true,
@@ -35,7 +34,7 @@ export const ETHEREUM_EVM_CHAIN_REGISTRATION = {
     },
   },
   loaders: {
-    tokenPrices: isAggregatorChain(1) ? () => import('../../features/swap/modes/swap-aggregator/market-prices') : undefined,
+    tokenPrices: () => import('../../features/swap/modes/swap-aggregator/market-prices'),
     tokens: () =>
       import('../profiles/ethereum/tokens').then((module) => module.ETHEREUM_TOKEN_PROFILE),
     gas: () =>
@@ -50,13 +49,6 @@ export const ETHEREUM_EVM_CHAIN_REGISTRATION = {
       import('../profiles/ethereum/handler').then(
         (module) => module.ETHEREUM_HANDLER_PROFILE,
       ),
-    selection: () => isAggregatorChain(1)
-      ? import('../../features/swap/modes/swap-aggregator/selection').then((module) => module.AGGREGATOR_ORDINARY_SELECTION_CAPABILITY)
-      :
-      import(
-        '../../features/swap/orchestration/chain-capabilities/routefi-only-selection-capability',
-      ).then((module) => module.ROUTEFI_ONLY_SELECTION_CAPABILITY),
-    handlerStrategy: () =>
-      import('../../features/swap/page/handler-tax-selection-runtime'),
+    selection: () => import('../../features/swap/modes/swap-aggregator/selection').then((module) => module.AGGREGATOR_ORDINARY_SELECTION_CAPABILITY),
   },
 } as const satisfies EvmChainRegistration<1>;

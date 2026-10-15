@@ -1,7 +1,6 @@
 import { getEvmChainDescriptor } from '../../../../config/evm-chains';
 import { BASE_WETH_ADDRESS } from '../chain-addresses';
 import type { EvmChainRegistration } from '../chain-registration';
-import { isAggregatorChain } from '../../domains/swap-aggregator/chain-support';
 
 export const BASE_EVM_CHAIN_REGISTRATION = {
   core: {
@@ -27,8 +26,8 @@ export const BASE_EVM_CHAIN_REGISTRATION = {
     capabilities: {
       routeFi: true,
       handler: 'internal-anchor',
-      poolDetection: isAggregatorChain(8453),
-      selectionFailurePolicy: isAggregatorChain(8453) ? 'block' : 'fallback',
+      poolDetection: true,
+      selectionFailurePolicy: 'block',
       internalPools: [],
       marketFallback: 'highest-volume',
       riskDetection: true,
@@ -37,17 +36,12 @@ export const BASE_EVM_CHAIN_REGISTRATION = {
     },
   },
   loaders: {
-    tokenPrices: isAggregatorChain(8453) ? () => import('../../features/swap/modes/swap-aggregator/market-prices') : undefined,
+    tokenPrices: () => import('../../features/swap/modes/swap-aggregator/market-prices'),
     tokens: () => import('../profiles/base/tokens').then((module) => module.BASE_TOKEN_PROFILE),
     gas: () => import('../profiles/base/gas').then((module) => module.BASE_GAS_PROFILE),
     routeFi: () => import('../profiles/base/routefi').then((module) => module.BASE_ROUTEFI_PROFILE),
     liquidity: () => import('../profiles/base/liquidity').then((module) => module.BASE_LIQUIDITY_PROFILE),
     handlerProfile: () => import('../profiles/base/handler').then((module) => module.BASE_HANDLER_PROFILE),
-    selection: () => isAggregatorChain(8453)
-      ? import('../../features/swap/modes/swap-aggregator/selection').then((module) => module.AGGREGATOR_ORDINARY_SELECTION_CAPABILITY)
-      : import(
-      '../../features/swap/orchestration/chain-capabilities/routefi-only-selection-capability',
-    ).then((module) => module.ROUTEFI_ONLY_SELECTION_CAPABILITY),
-    handlerStrategy: () => import('../../features/swap/page/handler-tax-selection-runtime'),
+    selection: () => import('../../features/swap/modes/swap-aggregator/selection').then((module) => module.AGGREGATOR_ORDINARY_SELECTION_CAPABILITY),
   },
 } as const satisfies EvmChainRegistration<8453>;
