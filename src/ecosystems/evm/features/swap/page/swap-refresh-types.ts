@@ -1,8 +1,7 @@
-import type { SwapQuoteActions } from './use-swap-quote-state';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import type { RefreshTaskHandle } from '../../../../../shared/scheduler/global-refresh-scheduler';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
-import type { InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
+import type { SwapQuoteActions } from './use-swap-quote-state';
 
 import { type QuoteRequestContext, type QuoteResult } from '../../../domains/quotes/quote-source';
 import type { Token } from '../../../domains/trading/types';
@@ -12,7 +11,7 @@ import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import type { SwapStatus } from '../tx/swap-status';
 import { type SubmitAttemptState } from '../tx/swap-submit-attempt';
-import type { InternalModeInitState, SwapAsyncContext } from './swap-page-types';
+import type { SwapAsyncContext } from './swap-page-types';
 export interface SwapRefreshEffectInput {
   quoteActions: SwapQuoteActions;
   activePriceTokens: Token[];
@@ -23,8 +22,6 @@ export interface SwapRefreshEffectInput {
   currentQuoteKey: string;
   estimatedQuoteActive: boolean;
   hasActiveAmount: boolean;
-  internalModeInitKey: string;
-  internalModeInitState?: InternalModeInitState;
   isPreviewFresh: boolean;
   knownPricePoolKinds?: Record<string, HandlerPoolKind>;
   pollingQuoteContext?: QuoteRequestContext;
@@ -69,8 +66,6 @@ export interface SwapRefreshEffectInput {
   };
   clearTransientQuoteError: () => void;
   setTransientQuoteError: Dispatch<StateUpdater<string>>;
-  setInternalModeKind: Dispatch<StateUpdater<InternalPoolKind | undefined>>;
-  clearInit: Dispatch<StateUpdater<InternalModeInitState | undefined>>;
   setPayAmount: Dispatch<StateUpdater<string>>;
   setPayBalance: (balance: string | undefined) => void;
   setPriceRefreshKey: Dispatch<StateUpdater<number>>;
@@ -80,7 +75,6 @@ export interface SwapRefreshEffectInput {
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setReceiveBalance: (balance: string | undefined) => void;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
-  reselect: () => void;
 }
 export interface SwapRefreshRuntimeControl {
   isStopped: () => boolean;

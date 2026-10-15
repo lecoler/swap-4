@@ -49,20 +49,11 @@ export const loadRecipientField = () => (
   import('../recipient/recipient-feature').then((module) => module.RecipientField)
 );
 export const loadAllowancePreloadRuntime = () => import('./allowance-preload-runtime');
-export const loadInternalModeInitEffectHost = () => (
-  import('./InternalModeInitEffectHost').then((module) => module.InternalModeInitEffectHost)
-);
 export const loadMarketDetailsEffectHost = () => (
   import('./MarketDetailsEffectHost').then((module) => module.MarketDetailsEffectHost)
 );
 export const loadSelectionOrchestratorEffectHost = () => (
   import('./SelectionOrchestratorEffectHost').then((mod) => mod.SelectionOrchestratorEffectHost)
-);
-export const loadRouteFiRouteDiscoveryEffectHost = () => (
-  import('./use-routefi-route-discovery-effect').then((module) => module.RouteFiRouteDiscoveryEffectHost)
-);
-export const preloadRouteFiRouteDiscovery = () => (
-  import('./use-routefi-route-discovery-effect').then((module) => module.preloadRouteFiRouteDiscoveryRuntime())
 );
 export const loadSwapAllowanceLifecycleHost = () => (
   import('./SwapAllowanceLifecycleHost').then((module) => module.SwapAllowanceLifecycleHost)

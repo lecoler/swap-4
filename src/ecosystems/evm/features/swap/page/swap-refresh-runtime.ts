@@ -5,12 +5,11 @@ import { buildQuoteRate } from '../../../domains/quotes/quote-estimate';
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { type QuoteResult } from '../../../domains/quotes/quote-source';
 import { buildSwapQuoteTimingContextKey, recordSwapQuoteTiming } from '../../../domains/quotes/quote-timing';
-import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
+import { getSwapQuoteRegistry } from '../modes/quote-registry';
 import { setCachedPreview } from '../quote/quote-cache';
 import { isTransientQuoteError } from '../quote/quote-error-policy';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import { shouldPauseQuoteForSubmitAttempt } from '../tx/swap-submit-attempt';
-import { getSwapQuoteRegistry } from '../modes/quote-registry';
 import { buildSwapAsyncContext, isAbortError, sameSwapAsyncContext } from './swap-async-context';
 import { previewInput, previewOutput } from './swap-display-helpers';
 import { resolveQuoteReadyStatus } from './swap-quote-status-helpers';
@@ -65,7 +64,6 @@ export async function runSwapRefreshRuntime(
     input.clearTransientQuoteError();
     setCachedPreview(input.chainId, requestKey, result.preview);
     input.quoteActions.confirm(result);
-    input.setInternalModeKind(result.internalDetails?.kind);
     if (
       !shouldPauseQuoteForSubmitAttempt(input.submitAttemptRef.current.phase)
       && input.latestSwapStatusRef.current !== 'approveReady'
@@ -149,15 +147,8 @@ export async function runSwapRefreshRuntime(
     input.setQuoteBlockingMessage(message);
     input.clearTransientQuoteError();
     input.quoteActions.clear('unavailable');
-    input.setInternalModeKind(undefined);
     if (input.pollingQuoteContext?.quoteSide === 'exactIn') input.setReceiveAmount('');
     else input.setPayAmount('');
-  };
-
-  const refreshRouteFiQuote = async () => {
-    const runtime = await import('./routefi-quote-refresh-runtime');
-    if (control.isStopped()) return;
-    await runtime.refreshRouteFiQuote(input, { applyQuoteRefreshResult, resetUnavailableQuote, isCurrentQuoteContext });
   };
 
   const refreshQuote = async () => {
@@ -194,17 +185,8 @@ export async function runSwapRefreshRuntime(
       }));
     }
     try {
-      const useRouteFiDirectQuote = !options.skipQuote &&
-        input.activeSwapMode === 'routefi' &&
-        !isUnifiedSwapRuntime(input.chainId) &&
-        input.hasActiveAmount &&
-        Boolean(input.pollingQuoteContext && input.currentQuoteKey);
       const results = await Promise.allSettled([
-        options.skipQuote
-          ? Promise.resolve()
-          : useRouteFiDirectQuote
-            ? refreshRouteFiQuote()
-            : refreshQuote(),
+        options.skipQuote ? Promise.resolve() : refreshQuote(),
         options.skipReadiness ? Promise.resolve() : import('./swap-readiness-runtime').then((runtime) => {
           if (!control.isStopped()) return runtime.runSwapReadiness(input, control);
         }),

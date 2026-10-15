@@ -4,10 +4,10 @@ import { build } from 'vite';
 const strategies = ['unified', 'auto', 'codec-client'];
 const featureModules = {
   swapCore: '/src/ecosystems/evm/features/swap/page/SwapPage.tsx',
-  seedQuote: '/src/ecosystems/evm/features/swap/page/routefi-selection-runtime.ts',
+  seedQuote: '/src/ecosystems/evm/features/swap/modes/swap-aggregator/quote-source.ts',
   balanceRead: '/src/ecosystems/evm/domains/wallet/balances.ts',
   allowance: '/src/ecosystems/evm/features/swap/page/allowance-preload-runtime.ts',
-  transactionSubmit: '/src/ecosystems/evm/features/swap/modes/routefi/submit.ts',
+  transactionSubmit: '/src/ecosystems/evm/domains/swap-aggregator/trade-execution-adapter.ts',
 };
 const vendorMarkers = [
   '/node_modules/viem/',

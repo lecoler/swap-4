@@ -1,8 +1,7 @@
 import { buildHandlerPriceCacheKey } from '../../../domains/handler/handler-price-cache-key';
 import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
 import { HandlerTokenPriceClient } from '../../../domains/handler/handler-token-price-client';
-import { getCachedPrices, setCachedPrices } from '../../../domains/market/price-cache';
-import { isUnifiedSwapChain } from '../../../domains/unified/core/chain-engine';
+import { setCachedPrices } from '../../../domains/market/price-cache';
 import {
   buildSwapAllowanceContextKey,
   getSwapAllowanceSnapshot,
@@ -46,15 +45,10 @@ export async function runSwapPriceRefreshRuntime(input: SwapRefreshEffectInput, 
   if ((!input.hasActiveAmount && !input.priceQuoteResult) || !input.activePriceTokens.length || !input.tokenPriceKey)
     return;
   // 市价使用当前有效报价（或选币预报价）的池；模式缓存负责路线与状态失效。
-  const unifiedRuntime = isUnifiedSwapChain(input.chainId);
-  if (unifiedRuntime && getCachedPrices(input.tokenPriceKey))
-    return;
   try {
     input.setPriceRefreshKey((key) => key + 1);
     const quoteResult = input.priceQuoteResult ?? input.quoteResult;
-    const cacheKey = unifiedRuntime
-      ? input.tokenPriceKey
-      : buildHandlerPriceCacheKey(input.chainId, input.activePriceTokens, input.knownPricePoolKinds, buildHandlerPriceContextKey(input.chainId, quoteResult));
+    const cacheKey = buildHandlerPriceCacheKey(input.chainId, input.activePriceTokens, input.knownPricePoolKinds, buildHandlerPriceContextKey(input.chainId, quoteResult));
     const nextPrices = await handlerPriceClient.getTokenPrices(input.chainId, input.activePriceTokens, input.knownPricePoolKinds, { quoteResult });
     if (control.isStopped() || !Object.keys(nextPrices).length)
       return;

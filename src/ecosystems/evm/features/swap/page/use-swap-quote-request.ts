@@ -1,7 +1,6 @@
 import { useEffect, type StateUpdater } from 'preact/hooks';
 import { t } from '../../../../../shared/i18n';
 import { getChain } from '../../../config/chains';
-import { type InternalPoolKind } from '../../../domains/quotes/internal/internal-pool-types';
 import { isQuoteRateUsable, type QuoteRate } from '../../../domains/quotes/quote-estimate';
 import { quoteSideFromEditedSide, resolveOnchainQuoteFeeModePolicy, type EditedSide } from '../core/quote-mode';
 import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
@@ -33,13 +32,9 @@ interface SwapQuoteRequestInput extends Pick<SwapRefreshEffectInput,
   recipient?: `0x${string}`;
   editedSide: EditedSide;
   exactOutTaxBps?: number;
-  internalIntentKey?: string;
-  internalAggregatorIntent?: import('../../../domains/quotes/quote-source').QuoteRequestContext['internalAggregatorIntent'];
-  internalModeKind?: InternalPoolKind;
   receiveInputReadonly: boolean;
   quoteRequestSlippageBps: number;
   onchainFeeModePolicy?: ReturnType<typeof resolveOnchainQuoteFeeModePolicy>;
-  v2SelectionRevision: number;
   payAmount: string;
   receiveAmount: string;
   quoteRateRef: {
@@ -58,10 +53,9 @@ interface SwapQuoteRequestInput extends Pick<SwapRefreshEffectInput,
  */
 export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
   const {
-    activeAmount, activeSwapMode, chainId, editedSide, recipient,
-    exactOutTaxBps, internalIntentKey, internalAggregatorIntent, internalModeKind,
+    activeAmount, activeSwapMode, chainId, editedSide, recipient, exactOutTaxBps,
     receiveInputReadonly, quoteRequestSlippageBps, onchainFeeModePolicy, tokenIn,
-    tokenOut, v2SelectionRevision, wallet, payAmount,
+    tokenOut, wallet, payAmount,
     receiveAmount, currentQuoteKey, quoteRateRef,
     pendingSwapRefreshRunKeyRef, readinessPrecheckKeyRef, quoteInputBurstRef,
     latestSwapAsyncContextRef, quoteActions, setError, clearQuoteBlockingMessage, setStatus,
@@ -115,7 +109,6 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
         feeConfigVersion: getChain(chainId).feeConfigVersion,
         exactOutTaxBps,
         recipient,
-        internalIntentKey,
       });
     } catch (requestError) {
       setStatus('quoteUnavailable');
@@ -168,15 +161,11 @@ export function useSwapQuoteRequest(input: SwapQuoteRequestInput) {
     chainId,
     editedSide,
     exactOutTaxBps,
-    internalIntentKey,
-    internalAggregatorIntent,
-    internalModeKind,
     receiveInputReadonly,
     quoteRequestSlippageBps,
     onchainFeeModePolicy,
     tokenIn,
     tokenOut,
-    v2SelectionRevision,
     wallet?.account,
   ]);
   function requestExecutableQuoteRefresh(expectedQuoteKey?: string): void {

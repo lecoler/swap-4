@@ -1,6 +1,6 @@
 import { useEffect, useRef } from 'preact/hooks';
-import type { SelectionOrchestratorRuntimeInput } from './selection-orchestrator-runtime';
 import { scheduleSelectionOrchestrator } from './selection-idle';
+import type { SelectionOrchestratorRuntimeInput } from './selection-orchestrator-runtime';
 import { preloadSelectionOrchestratorRuntime } from './selection-runtime-loader';
 export { preloadSelectionOrchestratorRuntime } from './selection-runtime-loader';
 
@@ -23,8 +23,6 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     const controller = new AbortController();
     input.setSelectionPoolKinds({});
     input.setSelectionPoolKindReadyKey('');
-    input.setSelectionTaxRoutesByToken({});
-    input.setSelectionTaxRoutesReadyKey('');
     const interactive = previousInteractiveRevisionRef.current !== input.interactiveRevision;
     previousInteractiveRevisionRef.current = input.interactiveRevision;
     if (__DEV_EVENT_LOG__ && interactive) {
@@ -42,7 +40,7 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     const activeAmount = input.activeAmountRef.current;
     const hasActiveAmount = Boolean(activeAmount && Number(activeAmount) > 0);
     if (!interactive && !hasActiveAmount && !input.primaryContentReady) return undefined;
-    const runtimeInput: SelectionOrchestratorRuntimeInput = { ...input, signal: controller.signal, interactiveSelection: interactive, tokenIn, tokenOut, isCancelled: () => cancelled };
+    const runtimeInput: SelectionOrchestratorRuntimeInput = { ...input, signal: controller.signal, tokenIn, tokenOut, isCancelled: () => cancelled };
     if (hasActiveAmount) {
       // 历史 Rate 恢复不进入 selection 调度队列，切币后先恢复显示估算，再并行检测池类型与余额。
       void preloadSelectionOrchestratorRuntime(input.chainId)
@@ -80,8 +78,6 @@ export function useSelectionOrchestratorEffect(input: SelectionOrchestratorEffec
     input.primaryContentReady,
     input.tokenSelectionReady,
     input.selectionPoolTypeKey,
-    input.selectionTaxRoutesKey,
-    input.selectionTaxReverseRouteCacheRef,
     input.balanceDirtyKey,
     routingKey,
   ]);

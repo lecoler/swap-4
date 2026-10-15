@@ -1,24 +1,18 @@
-import type { SwapQuoteActions } from './use-swap-quote-state';
 import type { Dispatch, StateUpdater } from 'preact/hooks';
 import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { formatOnChainError, isUserRejectedError } from '../../../../../shared/errors/onchain-error';
 import { t } from '../../../../../shared/i18n';
-import { getChain, ZERO_ADDRESS } from '../../../config/chains';
+import { ZERO_ADDRESS, getChain } from '../../../config/chains';
 import type { HandlerTaxResult } from '../../../domains/handler/handler-tax';
 import type { HandlerPoolKind } from '../../../domains/handler/handler-types';
 import type { TradeRecord } from '../../../domains/history/trade-history';
-import { type BscInternalAggregatorIntent } from '../../../domains/quotes/internal/aggregator/bsc-internal-aggregator-types';
-import type { InternalPoolKind, InternalQuoteIntent } from '../../../domains/quotes/internal/internal-pool-types';
 import { buildQuoteRate } from '../../../domains/quotes/quote-estimate';
 import { requestQuoteFromRegistry } from '../../../domains/quotes/quote-polling';
 import { isOnchainTradeQuote, type QuoteResult } from '../../../domains/quotes/quote-source';
 import type { RiskSeverity } from '../../../domains/risk/token-risk';
-import { describeTradeFailure } from '../modes/failure';
-import type { TradeMode } from '../modes/types';
-import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/trading/types';
 import { getNativeWrapPair } from '../../../domains/tokens/wrapped-native';
+import type { Address, FinalQuote, PreviewQuote, Token } from '../../../domains/trading/types';
 import { notifyTx, notifyTxSubmitted } from '../../../domains/tx/tx-notifications';
-import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import { markBalanceStale } from '../../../domains/wallet/balance-readiness';
 import { switchWalletChain } from '../../../domains/wallet/eip1193';
 import type { GasSpeedOverrides } from '../../../domains/wallet/gas-overrides';
@@ -27,6 +21,9 @@ import type { SwapApprovalMode } from '../../../domains/wallet/swap-approval-mod
 import type { WalletState } from '../../../domains/wallet/wallet-types';
 import type { EditedSide } from '../core/quote-mode';
 import { quoteSideFromEditedSide, resolveOnchainQuoteFeeModePolicy } from '../core/quote-mode';
+import { describeTradeFailure } from '../modes/failure';
+import { getSwapQuoteRegistry } from '../modes/quote-registry';
+import type { TradeMode } from '../modes/types';
 import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
 import type { SwapMode } from '../orchestration/swap-mode-orchestrator';
 import { buildQuoteCacheKey, setCachedPreview } from '../quote/quote-cache';
@@ -34,7 +31,6 @@ import { buildPreviewRequest } from '../quote/quote-mapping';
 import { buildQuoteRateCacheKey, setCachedQuoteRate } from '../quote/quote-rate-cache';
 import type { SwapStatus } from '../tx/swap-status';
 import type { SwapSubmitIntent } from '../tx/swap-submit-attempt';
-import { getSwapQuoteRegistry } from '../modes/quote-registry';
 import { isSwapAccountProtectionCurrent } from './swap-account-protection';
 import { quoteAllowanceSpender } from './swap-allowance-readiness';
 import { sameSwapAsyncContext } from './swap-async-context';
@@ -45,6 +41,7 @@ import { HandledOnchainSubmitError, onchainSpender, type SubmittedAllowanceTarge
 import type { SwapAsyncContext } from './swap-page-types';
 import { resolveQuoteReadyStatus, toSourceQuoteSide } from './swap-quote-status-helpers';
 import { buildExpectedSwapSubmitQuoteKey } from './swap-submit-quote-key';
+import type { SwapQuoteActions } from './use-swap-quote-state';
 
 const loadFinalQuoteRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./swap-final-quote-runtime'));
 
@@ -90,9 +87,6 @@ export interface UseSwapSubmitInput {
   latestAccountAwareOutputIdentityRef?: { current: string; };
   autoSlippageActive?: boolean;
   exactOutTaxBps?: number;
-  internalIntent?: InternalQuoteIntent;
-  internalAggregatorIntent?: BscInternalAggregatorIntent;
-  internalIntentKey?: string;
   selectionPoolKinds?: Record<string, HandlerPoolKind>;
   taxKey?: string;
   status: SwapStatus;
@@ -118,7 +112,6 @@ export interface UseSwapSubmitInput {
   ) => void;
   setEditedSide: Dispatch<StateUpdater<EditedSide>>;
   setError: Dispatch<StateUpdater<string>>;
-  setInternalModeKind: Dispatch<StateUpdater<InternalPoolKind | undefined>>;
   setPayAmount: Dispatch<StateUpdater<string>>;
   setReceiveAmount: Dispatch<StateUpdater<string>>;
   setStatus: Dispatch<StateUpdater<SwapStatus>>;
@@ -193,8 +186,7 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
     if (!input.tokenIn || !input.tokenOut) throw new Error(t('Select trade tokens first.'));
     const quoteSide = quoteSideFromEditedSide(input.editedSide);
     const feeModePolicy = (
-      isUnifiedSwapRuntime(input.chainId)
-      || isStandardOnchainSwapMode(input.activeSwapMode)
+      isStandardOnchainSwapMode(input.activeSwapMode)
     )
       ? resolveOnchainQuoteFeeModePolicy(
         input.chainId,
@@ -216,7 +208,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       feeMode,
       feeConfigVersion: getChain(input.chainId).feeConfigVersion,
       exactOutTaxBps: input.exactOutTaxBps,
-      internalIntentKey: input.internalIntentKey,
       user,
     });
   };
@@ -239,8 +230,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
         feeMode: request.feeMode,
         feeConfigVersion: getChain(input.chainId).feeConfigVersion,
         exactOutTaxBps: input.exactOutTaxBps,
-        internalIntent: input.internalIntent,
-        internalAggregatorIntent: input.internalAggregatorIntent,
       },
       { requestKey: quoteKey },
     );
@@ -252,7 +241,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
     setCachedPreview(input.chainId, quoteKey, nextPreview);
     input.quoteActions.request(quoteKey);
     input.quoteActions.confirm({ ...quoteResult, preview: nextPreview });
-    input.setInternalModeKind(quoteResult.internalDetails?.kind);
     const nextRate = buildQuoteRate(request, nextPreview, 'confirmed');
     if (nextRate) {
       setCachedQuoteRate(buildQuoteRateCacheKey(request, quoteResult.sourceId), nextRate);
@@ -328,11 +316,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
       const amountIn = record.amountIn;
       const amountOut = record.amountOut;
       const onTradeRecorded = input.onTradeRecorded;
-      const additionalReferenceTokenAddresses = [
-        input.internalIntent?.actualRaisedTokenAddress,
-        input.internalAggregatorIntent?.actualRaisedTokenAddress,
-        snapshot.quoteResult?.internalDetails?.raisedTokenAddress,
-      ].filter((address): address is string => Boolean(address));
       void loadTradeExecutionPriceRuntime()
         .then((runtime) => runtime.resolveConfirmedTradeExecutionPrice({
           chainId: input.chainId,
@@ -342,7 +325,6 @@ export async function runSwapSubmit(input: UseSwapSubmitInput): Promise<SwapSubm
           amountOut,
           quoteResult: snapshot.quoteResult,
           selectionPoolKinds: input.selectionPoolKinds,
-          additionalReferenceTokenAddresses,
         }))
         .then((executionPrice) => {
           if (!executionPrice) return;

@@ -1,19 +1,13 @@
-import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { useEffect, useRef } from 'preact/hooks';
-import { getSwapRefreshIntervalMs } from '../../../config/quote-lifetime';
+import { createLazyModuleLoader } from '../../../../../shared/async/lazy-module';
 import { globalRefreshScheduler } from '../../../../../shared/scheduler/global-refresh-scheduler';
-import type { SwapRefreshEffectInput } from './swap-refresh-runtime';
+import { getSwapRefreshIntervalMs } from '../../../config/quote-lifetime';
 import { buildHandlerPriceContextKey } from '../../../domains/handler/handler-price-context';
-import { isUnifiedSwapChain } from '../../../domains/unified/core/chain-engine';
+import type { SwapRefreshEffectInput } from './swap-refresh-runtime';
 
 const loadSwapRefreshRuntime = /* @__PURE__ */ createLazyModuleLoader(() => import('./swap-refresh-runtime'));
 
-export function preloadSwapRefreshRuntime(chainId?: number) {
-  // Begin loading the selected quote engine on input intent, in parallel with the
-  // scheduler runtime. Awaiting it here would delay unrelated readiness work.
-  if (chainId !== undefined && isUnifiedSwapChain(chainId)) {
-    void import('../../../domains/unified/versions/single-plan-v7/quote-source').catch(() => undefined);
-  }
+export function preloadSwapRefreshRuntime(_chainId?: number) {
   return loadSwapRefreshRuntime();
 }
 

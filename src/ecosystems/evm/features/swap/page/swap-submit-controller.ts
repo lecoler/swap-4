@@ -1,11 +1,10 @@
-import type { UseSwapSubmitInput } from './swap-submit-runtime';
-import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
-import type { SwapStatus } from '../tx/swap-status';
 import { isOnchainTradeQuote } from '../../../domains/quotes/quote-source';
-import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
-import { isUnifiedSwapRuntime } from '../../../domains/unified/core/chain-engine';
 import { getSwapQuoteRegistry } from '../modes/quote-registry';
-import { guardSwapSubmitContext, SwapSubmitContextChanged } from './swap-submit-context';
+import { isStandardOnchainSwapMode } from '../orchestration/local-selection';
+import type { SwapStatus } from '../tx/swap-status';
+import type { SubmitAttemptPhase } from '../tx/swap-submit-attempt';
+import { SwapSubmitContextChanged, guardSwapSubmitContext } from './swap-submit-context';
+import type { UseSwapSubmitInput } from './swap-submit-runtime';
 
 function submitAttemptPhaseFromStatus(status: SwapStatus): SubmitAttemptPhase | undefined {
   switch (status) {
@@ -36,9 +35,7 @@ export async function runSwapSubmitController(
     return;
   }
   const currentQuoteResult = getCurrent().quoteResult;
-  const unifiedRuntimeSubmit = isUnifiedSwapRuntime(getCurrent().chainId)
-    && currentQuoteResult?.sourceId !== 'native-wrap';
-  const onchainSubmit = unifiedRuntimeSubmit || (currentQuoteResult
+  const onchainSubmit = (currentQuoteResult
     ? isOnchainTradeQuote(currentQuoteResult)
     : isStandardOnchainSwapMode(getCurrent().activeSwapMode));
   if (onchainSubmit) {
@@ -48,10 +45,6 @@ export async function runSwapSubmitController(
     const preparation = {
       deadline: session.deadline,
       waitForQuote: () => readiness.prepareOnchainQuoteSubmit(getCurrent, session.deadline),
-      waitForTaxEvidence: getCurrent().taxKey !== undefined ? async () => {
-        const { prepareHandlerTaxSubmit } = await import('./swap-handler-tax-submit');
-        return prepareHandlerTaxSubmit(getCurrent, session.deadline);
-      } : undefined,
     };
     const prepared = mode?.prepare ? await mode.prepare(preparation) : await preparation.waitForQuote();
     if (!prepared) {
