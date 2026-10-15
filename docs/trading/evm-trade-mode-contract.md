@@ -18,6 +18,7 @@
 ## 公共展示与状态
 
 - `SwapTradeDetailsView` 负责价格、滑点、限制金额、路线及内盘进度等固定布局；`SwapTaxDetailsView` 负责总税率、来源及展开明细，只接收展示数据和动作。
+- 交易详情信息框在输入有效金额后加载显示，不受报价优先等待窗口限制；价格、路线、税率等字段独立更新，未就绪项使用既有加载状态，不等待完整报价或全部数据。
 - 链级 `tokenPrices` Provider 可选提供 `subscribePriceChanges(chainId,tokens,listener)`，只通知定价来源变化。公共 Swap 调度器收到通知后运行现有市价任务，保留并发合并、隐藏页与卸载隔离；公共视图不解析候选或平台协议。
 - 高级路线由报价源生成 `preview.route.advancedDetails`，公共弹层只渲染标准字段和复制动作，不加载链配置或解码协议 raw。RouteFi、Unified 与新聚合来源均在各自报价构造阶段完成映射。
 - UI 千八偏移由 `modes/amount-display.ts` 提供展示策略，页面只格式化返回值；常用币对豁免及各模式 EI/EO 显示口径保持兼容。展示值不回写原始报价、最低到账、最大支付或 calldata。

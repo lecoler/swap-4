@@ -4,11 +4,11 @@
 
 本地 V2/V3 候选及基础路径的 V4 模板与 Worker HTTP 共用候选和报价流程。BSC 首次快速路径改用已部署旧 QuoteFacade 的主路线提示；其他链沿原本地首报。均由当前 PathQuoter 核算数量，交易使用新主入口。
 
-BSC 的 `bsc-legacy-fast-routes.ts` 按需读取旧 EI/EO 主路线，仅提取与当前配置匹配的池身份和币序列；旧数量、费用支路、执行器、授权和交易参数不进入新执行计划。V2/V3 重算 CREATE2，V4/Infinity 校验 Manager、完整 Key、PoolId、方向及当前 hookData。固定内盘首末腿仍使用当前适配器；EI 首腿或 EO 末腿需要时先报价其募集币数量，同募集币连接无需旧寻路。相同旧调用在本链正常报价刷新间隔内共享，不延长获取时间。快速路径与 Worker 并行，当前数量成功后直接等待 full 比较；旧源失败或无法转换时恢复原候选流程，full 先就绪时不等待旧源。
+BSC 的 `bsc-legacy-fast-routes.ts` 按需读取旧 EI/EO 主路线，仅提取与当前配置匹配的池身份和币序列；旧数量、费用支路、执行器、授权和交易参数不进入新执行计划。V2/V3 重算 CREATE2，V4/Infinity 校验 Manager、完整 Key、PoolId、方向及当前 hookData。固定内盘首末腿仍使用当前适配器；EI 首腿或 EO 末腿需要时先报价其募集币数量，同募集币连接无需旧寻路。相同旧调用在本链正常报价刷新间隔内共享，不延长获取时间。快速路径与 Worker 并行，成功后仍按下述增量规则比较；改金额已有缓存路线报价时，不重调旧寻路或先做空模板候选。旧源失败或无法转换时恢复原候选流程，full 先就绪时不等待旧源。
 
 首报可将路线 API 已完整核验的池身份直接组成至多八条四跳路线，按交换跳数从短到长枚举，批量调用现有 PathQuoter，不先读深度或补探模板。有本地 V2/V3 通道时，普通池列表先经过快照与实际金额比较，避免先到的小池图抢占首报。V2/V3 按配置 Factory/CREATE2 核对，V4 核对 Manager/PoolId，Infinity 另核对协议、Manager、完整 Key 哈希与币对；实际金额、手续费、EI/EO 和固定内盘腿仍由本项目合约计算。已完成的本地候选继续按金额比较，在途读取供 full 复用。仅由模板发现的自定义 Hook 端点、没有其他端点池可比较时，先等待已配置路线来源的结果；来源失败或结束后仍用原候选回退，不过滤该池。其余本地通道不等待后端。快速池图不伪造深度或宣称全量最优。
 
-已有有效报价后，新到达的完整端点池和缺失 Key 的端点池均可提前比较，不等待其他来源结束；最多三轮增量候选比较。普通端点优先，常用端点新增的公共连接池不占提前名额；两端均为常用币时保留两端。只新增连接池的来源更新合并到 full，最终候选范围不缩减。同一批实际交易路线、金额、方向、账户和报价上下文未变时，复用正常报价刷新间隔内的结果，不延长原报价时间；到期或路线变化仍询价。同一次路径 RPC 的进度与最终返回合并发布。寻路策略版本参与路线缓存身份，旧策略的路线不作为新策略首报复用。
+已有有效报价后，可用池图变化按本链正常报价间隔合并，最多三轮增量候选比较，不等待全部来源。相同池图或仅重复首次快速路线的池不触发读取；缺失 Key 的提前核验优先普通端点，两端均为常用币时保留两端。候选与报价串行消费，期间新数据只保留最新合并图；full 到达优先处理，最终范围不缩减。同一批实际交易路线、金额、方向、账户和报价上下文未变时，复用正常报价刷新间隔内的结果，不延长原报价时间；到期或路线变化仍询价。同一次路径 RPC 的进度与最终返回合并发布，full 不覆盖此前更优且仍有效的路线。寻路策略版本参与路线缓存身份，旧策略的路线不作为新策略首报复用。
 
 ## 职责与入口
 
@@ -47,7 +47,7 @@ Worker 只提供池元数据，不查询钱包、不新增链上 RPC，不计算
 - 前端计算地址，V2/V3 一并提交候选合约读当前快照。原生币按包装币发现；真实路线仍保留必要转换。V2 无池不跳过 V3，同币对保留各配置费率。
 - 首次候选同批读取端点/常用币基础路径中已配置的 V4 模板及已验证身份缓存，不等待 HTTP；热门币的 V2/V3 扩展不扩大此 V4 范围。身份缓存只省去重新发现，池状态仍按现有时效读取。第三方特殊池由 light/full 继续补充。
 - 四跳含固定内盘首末腿；普通部分用募集币作端点，不探测内盘币的普通交叉池。支持 `A → H1 → C → H2 → B` 及缩短路径。热门币只扩展本地 V2/V3 图，不扩大 Worker HTTP 或 V4 模板范围。
-- 有可用本地报价后，light 中新确认的端点池仍可提前比较；仅补充公共桥池的更新合并到 full。后续有效报价按原有数量比较换路。
+- 有可用本地报价后，light 的可用池图变化按上述合并规则提前比较；后续有效报价按原有数量比较换路。
 - 选币预询价复用同一发现入口；输入金额接管进行中的候选读取，跳过尚未提交的种子报价。已有种子 Rate 只作显示估算，真实数量仍走合约。常规本地首报目标为一次候选加一次路径 RPC；Gas 续查和后续 full 不受此数量承诺约束。
 
 ## 统一订阅
@@ -61,9 +61,9 @@ poolSources.subscribe({
 }, listener); // 返回幂等取消函数
 ```
 
-- 每个订阅异步发布一次事件；light/full 共用采集任务，任务键不含输入数量或 EI/EO 模式，保留有序币对、普通部分端点和精度。切链、换币、取消后的旧结果不覆盖当前请求。
+- 每个订阅异步发布一次事件；light/full 共用采集任务，任务键不含输入数量或 EI/EO 模式，保留有序币对、普通部分端点和精度。金额变化取消旧数量计算，采集可跨订阅间隙继续至原截止时间；新币对接管后取消无人订阅的旧采集，回到该币对可重新补充。取消后的旧结果不覆盖当前请求。
 - 任一来源已有可尝试连接的池时立即发布 `light`，不为尚未返回的 `/pools/quote` 等到首次窗口截止。该接口先返回时仅发布其池列表，不混入其他源待核验线索；`full` 始终合并各来源。
-- 模式通过 `afterVersion` 持续订阅变更元数据，复用同一采集任务；元数据页不消耗报价次数。每轮最多三次已核验身份图快报；已有报价后的新增端点候选比较最多三轮，包含提前补身份，池与币序列预算不变。成功首报后仍处理新增端点池，包括只有 PoolId 的自定义 Hook 池，公共桥池在 full 合并。相同身份图不重复快报，已尝试端点不重复提前补齐；full 已到则优先消费 full。
+- 模式通过 `afterVersion` 持续订阅变更元数据，复用同一采集任务；元数据页不消耗报价次数。每轮最多三次已核验身份图快报（含 BSC 旧路线），另按上述规则合并增量候选，池与币序列预算不变。相同身份图不重复快报，已尝试端点不重复提前补齐；full 已到则优先消费 full。
 - `full` 在本轮来源成功、失败、跳过或截止后发布；是本轮来源结束，不代表全链完整或全量最优。单源异常不丢弃其他来源的结果。
 - 事件含 `type/chainId/requestKey/collectionId/status/dispatchReason/pools/unresolved/candidateVersion/settled/coverage/sources`；可选 `pairs` 为未证实具体池身份的币对线索，与池列表分开。服务配置/启动失败另带 `error`。
 - 完整 V4 身份按 Manager+PoolId 合并，重算 PoolId；V2/V3 按池地址合并后链上验证。币对/协议冲突不按响应先后覆盖。来源不会提供执行器、授权对象、适配器或本项目的 hookData。
@@ -73,14 +73,25 @@ poolSources.subscribe({
 
 ## 来源与查询范围
 
-按 `config/<链名>.ts` 的 SourceProfile 装配网络标识、常用/热门币、包装币、Manager、接口及时间参数。当前启用 Robinhood、Ethereum、Base、BSC 和 Arbitrum，DEX/Gecko 单币来源在 Robinhood、BSC Profile 中启用；新链必须提供自己的 Profile，不默认套用 Robinhood。
+按 `config/<链名>.ts` 的 SourceProfile 装配网络标识、常用/热门币、包装币、Manager、接口及时间参数。当前启用 Robinhood、Ethereum、Base、BSC、Arbitrum 和 X Layer；PGP 仅使用本地 V2，不启动 Worker。新链必须提供自己的 Profile，不默认套用其他链。
+
+三个自有池接口按有效数据及现有适配器启用，不因接口接受 `chainId` 就全链添加：
+
+| 链 | `/pools/quote` | `/pools/quote2` | `/pools/quote3` |
+| --- | --- | --- | --- |
+| BSC | 启用 | 启用 | 启用 |
+| Ethereum、Base | 启用 | 不启用 | 不启用 |
+| Robinhood | 启用 | 不启用 | 不启用 |
+| Arbitrum、X Layer、PGP | 不启用 | 不启用 | 不启用 |
+
+`quote2` 后端只接受 BSC/Base/Robinhood，但 Base/Robinhood 样本的池无法匹配当前配置 Factory，Infinity 也没有适配器，因此仍只启用 BSC。其他链的 `quote3` 尚未核验到有效线索；Arbitrum/X Layer 的 `quote` 未取得有效池元数据，暂不启用，不代表上游永久不支持这些链。Ethereum/Base 的 `quote` 有通过本链身份校验的样本；同一响应中的其他平台池仍由原 Factory/CREATE2、Manager/PoolKey 校验排除，不增加平台支持范围。
 
 | 来源 | 使用数据与限制 |
 | --- | --- |
 | DEX Screener | 单币池列表、币对、协议标签、美元流动性；V4 缺完整 Key 时等待其他来源补齐 |
 | GeckoTerminal | 使用公开 `api/v2/networks/.../tokens/.../pools`，读取关系字段、美元储备和分页，不使用网页 dex-api |
 | 自建 Graph 反代 | Ethereum/Base/Arbitrum 为 Uniswap V2/V3/V4；BSC 为 Pancake V3、Infinity Bin、Uni V4，停用项见 [BSC](bsc.md#子图来源)。池身份与索引深度，无客户端 Key |
-| 官方 Transit 池接口 | `api.muskswap.club/pools/quote`，返回固定金额采样路线的 V2/V3/V4 池身份，无深度或可执行报价 |
+| 官方 Transit 池接口 | BSC/Robinhood/Ethereum/Base 使用 `api.muskswap.club/pools/quote`，返回固定金额采样路线的 V2/V3/V4 池身份，无深度或可执行报价 |
 | Pancake 候选接口 | BSC 使用 `/pools/quote2`，提供 V2/V3/Infinity CL/Bin 池提示及原始储备/L；接入边界见下文 |
 | Quote3 路线摘要 | BSC 使用 `/pools/quote3` 的 `bestPath` 相邻币对；不把上游金额、拆单比例或 exchange 当作本项目报价及池身份 |
 | Robinhood Pools | 嵌套币地址/费率、完整 V4 Key、储备与活跃 L；只在 Robinhood 启用 |
@@ -93,17 +104,17 @@ poolSources.subscribe({
 
 ### 独立子图模块
 
-- `subgraph/config.ts` 仅配置服务器别名及协议字段，`provider.ts` 负责查询和解析，`types.ts` 定义配置；SourceProfile 的 `subgraphs` 为空即可停用。其他链扩展时显式调用 `subgraphSources(chainId)`，不改公共 UI。现有其他链交易引擎未迁移到此 Worker；Robinhood 没有已部署子图，自动跳过此来源。
+- `subgraph/config.ts` 仅配置服务器别名及协议字段，`provider.ts` 负责查询和解析，`types.ts` 定义配置；SourceProfile 的 `subgraphs` 为空即可停用。其他链扩展时显式调用 `subgraphSources(chainId)`，不改公共 UI。Robinhood/X Layer 没有已配置子图，自动跳过此来源。
 - 每协议一次 POST，正文用别名合并查询。端点与常用币、端点直连、常用币之间默认用精确币对条件，每币对最多 8 池；V2/V3 可由链 Profile 配置 `v2PoolLookup`/`v3PoolLookup`，按同范围计算池地址并用 `id_in` 查询，复用本链已核验的 Factory、initCodeHash 和全部 V3 费率。普通端点的两侧索引仍各取 16 池，热门/募集/常用端点不展开全市场。跳过纯 ETH/WETH 转换币对，无全量分页。
 - V4 通过 `subgraphRequest` 标记常用币连接池片段，供[后端短缓存](../../../backend/README.md#graph-常用连接池缓存)跨端点复用；完整 query 始终保留原范围。该能力按子图 ID/查询隔离，四链共用，不新增 HTTP/RPC，不改变 V2/V3 查询或 Worker 五秒期限。Base 替代索引已在后端切换，冷查询超时边界见 [Base](base.md)。
-- 币对及端点查询按 reserveUSD/totalValueLockedUSD 排序；地址查询最多返回 1000 池，无需排序。保留索引时间与获取时间，只供来源粗筛；真实深度仍由候选合约读取。V3 地址查询的费率维护与实测入口见 [Ethereum](ethereum.md)。
+- 币对及端点查询按 reserveUSD/totalValueLockedUSD 排序；地址查询最多返回 1000 池，无需排序。只返回池身份、TVL 与索引时间，不返回未使用的储备或 liquidity；Infinity Bin 保留 reserveX/reserveY 排序，但不返回储备值。TVL 与获取时间只供来源粗筛，真实深度仍由候选合约读取。V3 地址查询的费率维护与实测入口见 [Ethereum](ethereum.md)。
 - V4 重算完整 PoolKey。部分子图的 feeTier 是当前 LP 费：只有将动态标记 8388608 带入后重算 PoolId 一致，才接受该动态 Key；不会把当前费率直接作为初始化费率。
 - `messari-v3` 以 `liquidityPools/inputTokens/fees` 映射 V3 身份，普通端点一次取 32 池；地址查询范围不变。Infinity CL/Bin 使用各自字段，返回 Manager + PoolId 线索，经既有批量身份/快照入口核验后进入候选。具体启停、费率与排序口径见 [BSC](bsc.md#子图来源)。
 - 协议查询并行且失败隔离；GraphQL 错误、索引错误和超时不冒充完整结果。Base 当前查询限制与验证入口见 [Base](base.md)。
 
 ### Transit 采样
 
-- GET 的六个字段遵循[后端接口](../../../backend/transit.md)。每轮来源任务仅请求一次；固定采样默认输入 1 个代币，原生 ETH/WETH 为 0.001，金额为最小单位整数字符串，修改交易金额不重启来源任务。
+- GET 的六个字段遵循[后端接口](../../../backend/transit.md)。每轮来源任务仅请求一次；固定采样默认输入 1 个代币，Robinhood/Ethereum/Base 的原生 ETH/WETH 为 0.001，金额为最小单位整数字符串，修改交易金额不重启来源任务。
 - 精度来自模式传入的选币数据、常用/热门配置或现有元数据缓存。缺少募集币精度时跳过该源，不猜 18 位、不增加 RPC、不等待详情接口。下一次正常报价有元数据时可重新采集。
 - 严格校验链/币对、协议身份与 Manager；V4 Key 完整时重算 PoolId，缺 Key 保留 unresolved 线索，不补造 Hook/费率。Factory/CREATE2 由现有候选消费层核验。
 - 仅保留池身份和来源；不消费 Transit 的金额结果、calldata、spender、收款地址或 hookData。所有结果标记 partial，不当作全市场目录，不用于证明某币对完整覆盖。
@@ -149,7 +160,7 @@ Worker 来源预算：端点配对币最多 8 个、每币对来源池最多 8 �
 
 ## 缓存、失败与兼容
 
-- 元数据任务缓存 30 秒；Robinhood 每轮来源采集最多 5 秒，所有来源共享截止，到期停止未完成请求并返回已收集结果，标记部分覆盖。截止结果沿原始任务时间复用缓存，避免下一次报价重新请求所有来源；主动取消的未完成任务不复用。5 秒不含 Worker 启动及后续候选、链上报价耗时。独立来源并行 HTTP，同源分页顺序执行。
+- 元数据任务缓存 30 秒，金额变化直接复用；过期后先提供保留的池身份，同时刷新来源，旧深度提示保留原时间，报价仍读取当前链上状态。取消的采集重新订阅时重启，已收集身份仍可先用。Robinhood 每轮来源采集最多 5 秒，所有来源共享截止，到期停止未完成请求并返回已收集结果，标记部分覆盖。截止结果沿原始任务时间复用缓存；5 秒不含 Worker 启动及后续候选、链上报价耗时。独立来源并行 HTTP，同源分页顺序执行。
 - `shared/http/source-http.ts` 管理缓存、在途共享及消费者取消；`source-transport.ts` 统一处理 HTTP 错误、冷却和有限重试。普通第三方按主机，Graph 按链/协议别名，Transit 独立；DEX/Gecko 进一步按来源及直连/反代通道隔离，429 不再暂停同一反代域名下的其他来源。网络失败、请求自身超时、408/5xx 使用 15/30/60/120/300 秒退避；429 优先使用有效 `Retry-After`（秒数或日期，含零），缺失时才使用默认退避。取消不记失败，404 不熔断整站，冷却期间仍可读取有效缓存。
 - `market-source-options.ts` 只为 DEX 代币池、Gecko 代币池/OHLCV 配置 `api.muskswap.club/market` 反代。真实业务请求优先直连，直连等待上限 2 秒；仅 fetch/响应传输失败或自身超时才尝试一次反代，HTTP 429/5xx、取消、JSON/数据解析错误不触发切换。直连失败且反代成功后，在当前实例中按来源记忆 5 分钟，到期由下一次业务请求重新尝试直连；两路失败不建立反代记忆。不调用地区/IP 查询服务，不后台探测。
 - DEX/Gecko 的只读请求允许至多一次 429 自动重试，等待时间附加 50～249ms 随机延迟，同来源并发只放行一个恢复请求。等待超出本次剩余预算则返回错误，留给后续业务调用恢复；最后消费者取消即终止等待。Worker 保留整轮 5 秒截止，K 线共享实现默认单次 HTTP 10 秒；RPC 节点恢复、页面刷新、交易提交不迁入此模块。

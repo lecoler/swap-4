@@ -5,7 +5,7 @@
 
 ## 范围与入口
 
-采用 Ubuntu 原生 Nginx，加一个仅使用 Node 内置模块的池信息服务；Transit 提取和 Graph 查询缓存分别维护，不新增 Java、数据库、Docker 或运行时 npm 依赖。
+采用 Ubuntu 原生 Nginx，加一个仅使用 Node 内置模块的池信息及固定市场上游转发服务；Transit 提取和 Graph 查询缓存分别维护，市场缓存由 Nginx 维护，不新增 Java、数据库、Docker 或运行时 npm 依赖。
 继续使用 `api.muskswap.club` → `18064`，不另开 18065。服务器事实见 [server.md](server.md)。
 
 | 对外入口 | 上游与用途 |
@@ -21,7 +21,7 @@
 | 上述业务入口的 `OPTIONS` | 本地返回 204，用于浏览器预检 |
 
 Graph 使用固定别名表 [subgraphs.conf](proxy/subgraphs.conf)，不接收任意 URL 或任意子图 ID。
-Graph 兼容原有查询，并支持下述 V4 常用连接池短缓存。Transit 使用官方同链聚合报价接口，只返回池信息；原本尚未上线的 `/transit/quote` 已移除，不开放完整交易响应。
+Graph 兼容原有查询，并支持下述各协议常用连接池短缓存。Transit 使用官方同链聚合报价接口，只返回池信息；原本尚未上线的 `/transit/quote` 已移除，不开放完整交易响应。
 `/pools/quote3` 独立采用 TokenPocket 上游，仅提供 `dexs` 路线摘要和金额，不提取 `simulate`、不返回可执行交易数据；它不替换现有两个池接口。字段、边界和验证见 [quote3.md](quote3.md)。
 不实现跨链交易接口。旧 Java 的 V4 目录与限价单等业务接口已停止；当前分支的 [Worker](../docs/trading/swap-aggregator/pool-sources.md) 已改用 Graph/Transit，生产前端未发布。
 
@@ -37,7 +37,7 @@ Graph 兼容原有查询，并支持下述 V4 常用连接池短缓存。Transit
 - Transit 对成功非空池身份按全部六个参数隔离，最多 32 条、16 MiB；Graph 只读查询与常用片段规则见下节。两者复用 `shared/cache.mjs` 合并相同在途请求，一个消费者取消不影响其余请求，全部取消才中断上游。错误不缓存，浏览器响应仍为 `no-store`。Transit 不自动重试；Graph 仅在明确凭据错误时尝试备用 Key。Graph 上游总期限 9.5 秒（包括 Key 切换），Transit 为 10 秒，响应上限均为 2 MiB。
 - 请求正文最大 64 KiB；上游 HTTPS 开启证书校验及 SNI。客户端认证头、Cookie 不透传，上游 Cookie 不发回浏览器。
 - Graph 使用服务器保存的 API Key；未配置时返回 503。免费额度和上游限速仍适用，反代不取消这些限制。
-- 服务器没有 IPv6 出口；Node 的 Graph 请求限定 IPv4，Nginx 市场反代也仅解析 IPv4。上游域名固定，不接收请求中的任意 URL。
+- 服务器没有 IPv6 出口；Node 的 Graph 和市场请求限定 IPv4。上游域名固定，不接收请求中的任意 URL。
 - 访问日志只记录 IP、方法、路径、状态、耗时及过滤分类，不记录查询参数、正文、认证头或原始来源头。日志轮转见 [logrotate.conf](proxy/logrotate.conf)。
 
 ## Graph 常用连接池缓存
@@ -45,11 +45,12 @@ Graph 兼容原有查询，并支持下述 V4 常用连接池短缓存。Transit
 - `graph/query.mjs` 是独立实现，复用现有 Node 进程及 Unix socket。Nginx 按固定别名覆盖子图 ID，关闭客户端头转发；由 Node Key 池添加认证。客户端不能指定 ID、上游 URL 或认证信息。实际 ID 由 `subgraphs.conf` 维护；BSC 启用范围及上游限制见 [BSC 子图来源](../docs/trading/swap-aggregator/bsc.md#子图来源)。BSC 旧 v2/v3 别名兼容原客户端，新 Worker 不请求；暂停的 pancake-v2/infinity-cl 别名返回 404，不回源。
 - 所有协议的成功只读查询先匹配完整响应缓存，按固定子图 ID、常用片段模式和请求正文原文字节的 SHA-256 隔离，包含 query、variables、operationName 与 extensions；不解析重写数值作为缓存键。完整命中零回源，相同在途请求合并。写操作与无法明确识别为只读的正文不缓存、不合并。
 - 前端每协议仍只发一个 POST。完整 `query` 中先列常用币之间的 `commonN` 查询，再列端点查询；`extensions.commonPools` 仅给出常用查询片段的字符长度，不重复发送查询文本。元信息前缀及片段拼接由两端校验。支持 V2/V3/V4、Messari V3 和 Infinity；无扩展的旧查询使用完整响应缓存。
-- 完整响应未命中时，可按子图 ID 和完整常用查询片段复用缓存：没有片段缓存时一次回源查询全部片段，有片段缓存时仅查询端点再合并。全部都是常用币时直接返回。沿用原币对、排序、数量、Hook 和字段，不新增预热或后台轮询。凭据切换不改变缓存键与查询内容。
+- 完整响应未命中时，可按子图 ID 和完整常用查询片段复用缓存：没有片段缓存时查询全部片段，有片段缓存时仅查询端点再合并。全部都是常用币时直接返回。沿用原币对、排序、数量、Hook 和字段，不新增预热或后台轮询。凭据切换不改变缓存键与查询内容。
+- 待回源的标准查询超过 16 个根字段时，原样拆成两组并行；较小查询及未识别的语法仍一次回源。两组共用 9.5 秒期限，任一失败即取消另一组，不返回部分池、不重试或写入部分缓存，合并响应仍受 2 MiB 上限约束。拆分不改变每个根的过滤、排序、数量和字段。实时两组可能读取相邻索引块，元信息采用较早时间；精确结果对照时用固定区块参数。
 - 完整结果与常用片段共用最多 128 项、16 MiB，每份新上游结果成功写入后有效 5 秒，命中不续期。合并响应有效期不超过所复用片段的到期时间，不叠加两个五秒；返回元信息采用较早的索引时间。索引错误、GraphQL 错误、缺字段、取消不写缓存；有效空池数组可缓存。实际深度、数量仍由候选和报价合约读取计算。
 - 旧查询正文和 `variables` 原样回源；返回成功数据，错误只返回固定错误码，429 保留重试间隔。源站与 CDN 仍为 `no-store`。Base 上游冷查询仍可能超过 Worker 五秒期限，此时现有失败隔离生效，不能宣称该次完整覆盖。
 
-当前线上已启用 V4 常用片段；其他协议的片段复用待新后端部署。新前端在旧后端仍发送完整查询，不缩减范围；已按四链十二个协议核对池身份集合。`profile-graph.mjs --sources --baseline <报告> --local-cache` 用本机新缓存模型对照公开反代，记录构造、响应头等待、正文下载及解析耗时；本地模型不是线上已启用的证据。
+常用片段复用适用于所有固定 Graph 别名；客户端仍发送完整查询，不缩减范围。`profile-graph.mjs --sources --baseline <报告> --local-cache` 用本机缓存模型对照公开反代，记录构造、响应头等待、正文下载及解析耗时；本地模型不是线上已启用的证据。
 
 ## Graph 多 Key 与配置维护
 
@@ -80,10 +81,10 @@ powershell -NoProfile -File backend/scripts/deploy.ps1 -Apply
 
 ## DEX / Gecko 反代契约
 
-- 由 Nginx 直接转发，不新增 Node 调度、服务器主动限频、冷却、重试或分页展开。前端优先直连，网络失败或直连超时才尝试代理；详细客户端规则见[池来源](../docs/trading/swap-aggregator/pool-sources.md#缓存失败与兼容)。
+- Nginx 校验请求并管理缓存，未命中时通过本机 Unix socket 交给 [market/relay.mjs](market/relay.mjs)。转发器对两个固定上游复用 HTTPS 连接，新连接正常解析 DNS；连接期限 3 秒、总期限 10 秒，最多 32 个上游连接，不主动限频、冷却、重试或展开分页。前端优先直连，网络失败或直连超时才尝试代理；详细客户端规则见[池来源](../docs/trading/swap-aggregator/pool-sources.md#缓存失败与兼容)。
 - 成功 HTTP 200 原样返回，按**上游域名＋完整接口路径＋完整查询字符串**缓存 5 秒，命中不续期，不同代币、页码、K 线粒度分别缓存。查询字符串顺序不同视为不同键。相同请求通过缓存锁合并回源；等待锁超过 10 秒可另行回源，不无限等待。
 - 上游缓存头不会将后端缓存延长；不使用过期缓存，不缓存错误。缓存位于 `temp/market`，索引 2 MiB、文件总量由 Nginx 缓存管理器按 64 MiB 上限清理，空闲一分钟淘汰；无需数据库。对浏览器/CDN 仍发送 `Cache-Control: no-store`。
-- HTTP 4xx/5xx 保留响应码并清空正文；429 的 `Retry-After` 原样保留，无该头时不补造上游等待时间。Nginx 自身容量拒绝返回 429/1 秒，连接或读取错误按 Nginx 的 502/504 返回。成功响应不包裹额外 JSON 字段。
+- HTTP 4xx/5xx 保留响应码并清空正文；429 的 `Retry-After` 原样保留，无该头时不补造上游等待时间。Nginx 自身容量拒绝返回 429/1 秒，连接错误返回 502、期限耗尽返回 504；已经开始返回的正文若中途失败则断开连接，不把截断正文当作完整成功结果。成功响应不包裹额外 JSON 字段。
 - [market-maps.conf](proxy/market-maps.conf) 固定接口路径和查询参数范围；[market-locations.conf](proxy/market-locations.conf) 管理转发、缓存及空错误正文。DEX 与 Gecko 均不设链白名单，网络名允许字母、数字、下划线和连字符，币/池标识作为安全单一路径段透传（字母、数字及 `._~:-`），不限定 EVM 地址或长度；实际链与标识是否有效由上游判断。前端 `market-source-options.ts` 使用相同路径规则，未来增加网络无需修改反代白名单。仍仅开放 DEX 代币池、Gecko 代币池与 OHLCV；池列表支持 page 1～10，以及现有 K 线的 include、order/sort；OHLCV 仅开放当前使用的 token、aggregate、limit=100、currency=usd 参数。不接收任意上游 URL。
 - 客户端 Cookie、Authorization、查询外的额外请求头不转发；上游 Cookie 不返回，TLS 证书和 SNI 验证保留。来源过滤在缓存命中前执行。
 
@@ -110,7 +111,8 @@ node backend/scripts/test-proxy.mjs --live --browser --market --edge-origin-only
 线上同组采样：追加 `--base-url https://api.muskswap.club`，不会读取或输出服务端 Graph 凭据。
 子图缓存对照：`node backend/scripts/profile-graph.mjs --chain base --output .tmp/base-swap/common-query-comparison.json`，支持 `ethereum/bsc/base/arbitrum`，对比当前完整查询与缓存查询的耗时、池集合；不改变生产期限。`--direct` 只供已授权的官方 Gateway 诊断，程序使用 `SUBGRAPH_TEST_API_KEY`，不输出其值；默认使用公开反代，无需本机 Key。真实 Worker 五秒期限另用各链 `validate:swap:*:sources` 验证。
 同一工具 `--sources` 使用该链当前 Profile 的全部启用子图查询，报告池数、索引时间和 HTTP 耗时；`--inspect --id <公开子图ID>` 只读检查索引与字段，可用 `--query-file <公开GraphQL文件>` 验证覆盖，需已授权本机 Key。不可仅凭 `_meta` 同步正常认定池覆盖充分。
-`--market` 额外验证市场入口错误为空；配合 `--browser` 构建实际公共请求模块，核验浏览器 Worker 直连、模拟直连失败后回退、主线程回退及 K 线实际调用。构建检查夹具关闭环境文件加载，测试数据使用公开代币，不包含钱包或签名。
+大型查询对照使用 `--sources --protocol 2 --split --candidate`：所有池查询固定到同一索引区块，对比普通完整请求与服务端优化请求的池身份及全部池字段哈希。加 `--local-cache` 测本机实现，不加则测目标后端；`--base-url` 可指定源站，`--split-first` 交换对照顺序。不使用候选参数时 `--split` 仅做两组并行实验。固定区块正文可能触发现有 CDN 拒绝，此时使用源站完成对照，并另用正常查询验收域名。`--sources --fresh --repeat` 仅改变一个响应别名、隔离既有缓存后重复同一查询，测量冷请求与命中，不改变所查询的池。
+`--market` 额外验证市场入口错误为空；配合 `--browser` 构建实际公共请求模块，核验浏览器 Worker 直连、模拟直连失败后回退、主线程回退及 K 线实际调用。已完成 HTTP 检查后，可加 `--browser-only` 单独执行浏览器阶段。构建检查夹具关闭环境文件加载，测试数据使用公开代币，不包含钱包或签名。
 
 ## 服务器配置与首次切换
 
