@@ -41,7 +41,7 @@ export type QuoteLeg = RoutesRequest['routes'][number][number];
 /** Immutable identities can be quoted directly; this does not claim measured liquidity. */
 export type RouteGraph = Pick<Candidates, 'tokenIn' | 'tokenOut' | 'wrappedNative' | 'maxHops' | 'pools' | 'first' | 'last' | 'currencyPaths' | 'commonTokens'>;
 export type KnownPoolRoutes = RouteGraph & { kind: 'known-pools' };
-export type CandidateStage = Candidates | KnownPoolRoutes;
+export type CandidateStage = Candidates | KnownPoolRoutes | import('./layered-types').LayeredCandidates;
 export type RouteSearchRequest = Omit<SearchRequest, 'candidates'> & { candidates: RouteGraph };
 export type SwapResult = ContractFunctionReturnType<typeof EXECUTOR_ABI, 'payable', 'swapExactInput'>;
 export type FeeConfig = ContractFunctionReturnType<typeof EXECUTOR_ABI, 'view', 'getFeeConfig'>;
@@ -69,6 +69,7 @@ export interface AggregatorDeployment {
     CandidatePools: Address;
     FixedRouteQuoter: Address;
     PathQuoter: Address;
+    LayeredPathQuoter?: Address;
     UniswapV2Adapter: Address;
     UniswapV3Adapter?: Address;
     UniswapV4Adapter?: Address;
