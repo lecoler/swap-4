@@ -1,5 +1,28 @@
 import { addr, id, mergePools, unique } from './identity';
+import { toHex, type Address, type Hex } from 'viem';
+import { computeInfinityPoolId } from '../../../../../domains/swap-aggregator/pool-address';
+import type { InfinityKey } from '../../../../../domains/swap-aggregator/types';
 import type { PoolSourceRequest, SourcePool, SourceProfile } from './types';
+
+const ZERO = '0x0000000000000000000000000000000000000000';
+function infinityKeyOf(row: { dynamic?: unknown; fee?: unknown; hooks?: unknown; hooksRegistrationBitmap?: unknown;
+  tickSpacing?: unknown; binStep?: unknown }, protocol: 4 | 5, currency0: Address, currency1: Address,
+  poolManager: Address, poolId: Hex): InfinityKey | undefined {
+  if (typeof row.dynamic !== 'boolean') return;
+  const hooks = row.hooks === undefined ? ZERO : addr(row.hooks);
+  const step = protocol === 4 ? row.tickSpacing : row.binStep;
+  const fee = row.dynamic ? 0x800000 : row.fee;
+  const bitmap = row.hooksRegistrationBitmap ?? 0;
+  if (!hooks || typeof step !== 'number' || !Number.isInteger(step) || step <= 0 || step > (protocol === 4 ? 32767 : 65535)
+    || typeof fee !== 'number' || !Number.isInteger(fee) || fee < 0 || !row.dynamic && fee > 1_000_000
+    || !(typeof bitmap === 'number' && Number.isInteger(bitmap) && bitmap >= 0 && bitmap <= 65535
+      || typeof bitmap === 'string' && /^0x[\da-f]{1,4}$/i.test(bitmap))) return;
+  const key = { currency0, currency1, hooks, poolManager, fee,
+    parameters: toHex(BigInt(step) << 16n | BigInt(bitmap), { size: 32 }) };
+  // Missing zero-valued fields or composite fee observations are accepted only
+  // when the reconstructed key hashes to the exact advertised pool identity.
+  return computeInfinityPoolId(key) === poolId ? key : undefined;
+}
 
 export function pancakePair(request: PoolSourceRequest) {
   const addressA = addr(request.marketContext?.input ?? request.tokenIn);
@@ -33,9 +56,9 @@ export function parsePancakePools(text: string, request: PoolSourceRequest, prof
         source: 'pancake', metric, value, fetchedAt, updatedAt: body.updatedAt,
       });
     }
-    // Infinity fee can be a current/composite fee. Missing hook parameters cannot
-    // form a PoolKey; retain the PoolId for the existing batched identity reader.
-    pools.push({ id: identity, protocol, manager, token0, token1, fee: protocol === 1 ? row.fee : undefined,
+    const infinityKey = infinity ? infinityKeyOf(row, protocol, token0, token1, manager!, identity) : undefined;
+    // Unresolved identities remain hints; no extra request is made here.
+    pools.push({ id: identity, protocol, manager, token0, token1, infinityKey, fee: protocol === 1 ? row.fee : infinityKey?.fee,
       queriedTokens: unique([endpoints.addressA, endpoints.addressB]), sources: ['pancake'], observations });
   }
   return mergePools([pools]);

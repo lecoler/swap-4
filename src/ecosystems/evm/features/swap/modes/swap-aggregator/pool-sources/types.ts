@@ -33,7 +33,7 @@ export interface SourceProfile {
   infinitySources?: readonly { protocol: 4 | 5; manager: Address }[];
 }
 export interface DepthObservation {
-  source: SourceId; metric: 'usd' | 'reserve0' | 'reserve1' | 'liquidity'; value: string;
+  source: SourceId; metric: 'usd' | 'reserve0' | 'reserve1' | 'liquidity' | 'sqrtPriceX96' | 'tick' | 'lpFee' | 'protocolFee'; value: string;
   fetchedAt: number; updatedAt?: number;
 }
 export interface SourcePool {

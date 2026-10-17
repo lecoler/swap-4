@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { Address, Hex } from 'viem';
+import { toHex, type Address, type Hex } from 'viem';
+import { computeInfinityPoolId } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import { parsePancakePools, pancakePair } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/pancake';
 import { PoolSourceEngine } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/engine';
 import { runProvider, SourceHttp } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/providers';
@@ -43,7 +44,7 @@ describe('Pancake candidate source', () => {
     expect(pools.every((p) => p.observations.every((o) => o.metric !== 'usd'))).toBe(true);
     expect(mergePools([pools, pools])).toHaveLength(2);
   });
-  it('retains CL/Bin hints for configured managers without guessing PoolKey fees or missing hooks', () => {
+  it('retains unresolved CL/Bin hints without accepting keys that fail the PoolId hash', () => {
     const pools = parsePancakePools(body([
       { ...tokens, protocol: 'infinityCl', id: hash(1), poolManager: a(4), dynamic: true, fee: 0, liquidity: '100', tickSpacing: 50 },
       { ...tokens, protocol: 'infinityBin', id: hash(2), poolManager: a(5), dynamic: false, fee: 201, binStep: 10,
@@ -53,6 +54,29 @@ describe('Pancake candidate source', () => {
     expect(pools.map((p) => p.protocol)).toEqual([4, 5]);
     expect(pools.every((p) => !p.infinityKey && p.fee === undefined)).toBe(true);
     expect(pools[1].observations).toEqual([]); // Bin ranges do not become total/current reserves.
+  });
+  it('reconstructs the observed CL key locally from fee, tick spacing and hook bitmap', () => {
+    const key = { currency0: a(0), currency1: '0x87033d521f1a5db206860f2688ca161719f85187' as Address,
+      hooks: '0x9a9b5331ce8d74b2b721291d57de696e878353fd' as Address,
+      poolManager: '0xa0ffb9c1ce1fe56963b0321b32e7a0302114058b' as Address, fee: 67,
+      parameters: toHex(0x0a0055, { size: 32 }) };
+    const row = { protocol: 'infinityCl', id: '0x1da0ad2e54147b95fa88e01a8d66576c820227b99d5ca15ab890745cd1198d00',
+      token0: { address: key.currency0 }, token1: { address: key.currency1 }, poolManager: key.poolManager,
+      fee: 67, dynamic: false, hooks: key.hooks, hooksRegistrationBitmap: '0x0055', tickSpacing: 10, liquidity: '5771674122762870365871' };
+    const p = { ...profile, infinitySources: [{ protocol: 4 as const, manager: key.poolManager }] };
+    expect(parsePancakePools(body([row]), request, p, 2000)[0].infinityKey).toEqual(key);
+    for (const change of [{ fee: 68 }, { tickSpacing: 11 }, { hooks: a(1) }, { hooksRegistrationBitmap: '0x10000' }])
+      expect(parsePancakePools(body([{ ...row, ...change }]), request, p, 2000)[0].infinityKey).toBeUndefined();
+  });
+  it('uses the dynamic flag and supports Bin parameters; omitted zero hook fields require an exact hash match', () => {
+    for (const protocol of ['infinityCl', 'infinityBin'] as const) {
+      const cl = protocol === 'infinityCl', key = { currency0: a(1), currency1: a(2), hooks: a(0),
+        poolManager: cl ? a(4) : a(5), fee: cl ? 0x800000 : 201, parameters: toHex(10n << 16n, { size: 32 }) };
+      const row = { ...tokens, protocol, id: computeInfinityPoolId(key), poolManager: key.poolManager,
+        dynamic: cl, fee: cl ? 500 : 201, tickSpacing: 10, binStep: 10 };
+      expect(parsePancakePools(body([row]), request, profile, 2000)[0].infinityKey).toEqual(key);
+      expect(parsePancakePools(body([{ ...row, id: hash(42) }]), request, profile, 2000)[0].infinityKey).toBeUndefined();
+    }
   });
   it('rejects malformed identity fields and mismatched chains', () => {
     expect(() => parsePancakePools(body([], { chainId: 1 }), request, profile, 2000)).toThrow('INVALID_PANCAKE_RESPONSE');

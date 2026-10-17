@@ -1,4 +1,6 @@
 import type { Chain } from 'viem';
+import { EVM_BLOCK_TIMES, deriveChainRefreshIntervalMs } from './timing';
+export { deriveChainRefreshIntervalMs, MIN_CHAIN_REFRESH_INTERVAL_MS } from './timing';
 import { getSelectableEvmChainIds } from '../../../config/networks';
 import { getRpcHttpUrls } from './node';
 import {
@@ -50,9 +52,6 @@ export interface AppChain {
   };
 }
 
-const CHAIN_REFRESH_BLOCK_TIME_RATIO = 0.3;
-export const MIN_CHAIN_REFRESH_INTERVAL_MS = 1_000;
-
 export const SUPPORTED_CHAINS: AppChain[] = [
   {
     id: 56,
@@ -60,7 +59,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     name: 'BSC',
     geckoNetwork: 'bsc',
     feeConfigVersion: '9',
-    expectedBlockTimeMs: 450,
+    expectedBlockTimeMs: EVM_BLOCK_TIMES[56],
     nativeCurrency: { name: 'BNB', symbol: 'BNB', decimals: 18 },
     blockExplorerUrl: 'https://bscscan.com',
     multicall3Address: MULTICALL3_ADDRESS,
@@ -77,7 +76,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     name: 'Base',
     geckoNetwork: 'base',
     feeConfigVersion: '2',
-    expectedBlockTimeMs: 2_000,
+    expectedBlockTimeMs: EVM_BLOCK_TIMES[8453],
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     blockExplorerUrl: 'https://basescan.org',
     blockExplorerIconSrc: '/assets/chains/basescan-favicon.webp',
@@ -95,7 +94,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     name: 'Ethereum',
     geckoNetwork: 'eth',
     feeConfigVersion: '2',
-    expectedBlockTimeMs: 12_000,
+    expectedBlockTimeMs: EVM_BLOCK_TIMES[1],
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     blockExplorerUrl: 'https://etherscan.io',
     multicall3Address: MULTICALL3_ADDRESS,
@@ -112,7 +111,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     name: 'Arbitrum One',
     geckoNetwork: 'arbitrum',
     feeConfigVersion: '2',
-    expectedBlockTimeMs: 250,
+    expectedBlockTimeMs: EVM_BLOCK_TIMES[42161],
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     blockExplorerUrl: 'https://arbiscan.io',
     blockExplorerIconSrc: '/assets/chains/arbitrum.svg',
@@ -130,7 +129,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     name: 'PGP',
     geckoNetwork: null,
     feeConfigVersion: '2',
-    expectedBlockTimeMs: 3_000,
+    expectedBlockTimeMs: EVM_BLOCK_TIMES[860621],
     supportsEip1559: false,
     transactionType: 'legacy',
     nativeCurrency: { name: 'PGA', symbol: 'PGA', decimals: 18 },
@@ -150,7 +149,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     name: 'X Layer',
     geckoNetwork: 'x-layer',
     feeConfigVersion: '2',
-    expectedBlockTimeMs: 1_000,
+    expectedBlockTimeMs: EVM_BLOCK_TIMES[196],
     nativeCurrency: { name: 'OKB', symbol: 'OKB', decimals: 18 },
     blockExplorerUrl: 'https://www.oklink.com/zh-hans/x-layer/evm',
     blockExplorerIconSrc: '/assets/chains/xlayer.webp',
@@ -168,7 +167,7 @@ export const SUPPORTED_CHAINS: AppChain[] = [
     name: 'Robinhood',
     geckoNetwork: 'robinhood',
     feeConfigVersion: '1',
-    expectedBlockTimeMs: 100,
+    expectedBlockTimeMs: EVM_BLOCK_TIMES[4663],
     nativeCurrency: { name: 'Ether', symbol: 'ETH', decimals: 18 },
     blockExplorerUrl: 'https://robinhoodchain.blockscout.com',
     blockExplorerIconSrc: '/assets/chains/robinhood.webp',
@@ -200,13 +199,6 @@ export function getChain(chainId: number): AppChain {
     throw new Error(`Unsupported chain ${chainId}`);
   }
   return chain;
-}
-
-export function deriveChainRefreshIntervalMs(expectedBlockTimeMs: number): number {
-  return Math.max(
-    MIN_CHAIN_REFRESH_INTERVAL_MS,
-    Math.floor(expectedBlockTimeMs / CHAIN_REFRESH_BLOCK_TIME_RATIO),
-  );
 }
 
 export function getChainRefreshIntervalMs(chainId: number): number {

@@ -1,10 +1,11 @@
 import { getChain, getChainRefreshIntervalMs } from './chains';
+import { ROUTE_REDISCOVERY_MS } from './timing';
 
 /** EVM Swap 刷新统一入口；到期触发后台工作，是否可复用旧值由各领域判断。 */
 export const SWAP_REFRESH_POLICY = {
   dynamicTax: { minimumMs: 15_000, maximumMs: 30_000, blockTimeMultiplier: 2 },
   simulationRetryMs: 15_000,
-  routeRediscoveryMs: 30_000,
+  routeRediscoveryMs: ROUTE_REDISCOVERY_MS,
   allowanceMinimumMs: 15_000,
   gasPriceMs: 15_000,
   handlerTaxRetryMultiplier: 2,

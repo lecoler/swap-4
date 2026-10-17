@@ -74,7 +74,7 @@ export async function getTokenPrices(chainId:number, tokens:readonly Token[], co
   const pathFor = (token:Address) => readPath(token, marketFor(token));
   const pathKey = (token:Address) => priceBasis(poolScope, marketFor(token), pathFor(token));
   const previous = cache.get(key);
-  const fresh = previous && Date.now() >= previous.at && Date.now() - previous.at < 15_000 ? previous : undefined;
+  const fresh = previous && Date.now() >= previous.at && Date.now() - previous.at < AGGREGATOR_PRICE_MAX_AGE_MS ? previous : undefined;
   // Different quoted routes never share a cached price or an in-flight Lens request.
   let requested = fresh ? addresses.filter((token) => fresh.paths.get(token) !== pathKey(token)) : addresses;
   if (!requested.length) return fresh!.prices;
@@ -130,3 +130,4 @@ export async function getTokenPrices(chainId:number, tokens:readonly Token[], co
   })();
   pending.set(key, task);void task.finally(() => pending.delete(key)).catch(() => undefined);return task;
 }
+import { AGGREGATOR_PRICE_MAX_AGE_MS } from '../../../../config/timing';

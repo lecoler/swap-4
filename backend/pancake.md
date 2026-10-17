@@ -21,7 +21,7 @@
 | `infinityBin` | `id`、`poolManager`、`token0`、`token1`、`fee`、`dynamic`、`binStep`、`activeId`；可选 `hooks`、`hooksRegistrationBitmap`、`protocolFee`、`reserve0/1`、`reserveOfBin` |
 
 - 储备、liquidity、sqrtRatioX96 都是十进制整数字符串；`reserve0/1` 从上游 `{ currency, value }` 提取 `value`，先校验与对应代币匹配。不会经过浮点数转换。其余有界整数（精度、费率、tick 等）使用 JSON number。
-- `dynamic` 与 `fee` 分开保留。动态费池的 `fee: 0` 不能被解读为固定零费，也不能自行替换成 PoolKey 动态位；执行身份仍由前端原有链上核验流程确定。
+- `dynamic` 与 `fee` 分开保留。动态费池的 `fee: 0` 不能被解读为固定零费。消费端可用明确的动态标志构造 PoolKey 的动态费位，连同 Hook、spacing 和位图在本地重算 PoolId；仅完整哈希与返回 ID 一致时接受该身份，不把当前观测费率冒充固定费。
 - `hooksRegistrationBitmap` 保留上游十六进制字符串或有界整数格式。上游缺失的 Hook、储备等可选字段直接省略，不伪造零值。
 - `reserveOfBin` 是以 Bin ID 为键的对象，每项为 `{ reserveX: string, reserveY: string }`；保留全部上游返回的 Bin 储备。`activeId` 单独保留，不能把邻近 Bin 储备加总后冒充当前 Bin。删除 V3/CL 的全部 `ticks` 明细。
 - 不按流动性、费率或数量删池。按协议＋池地址，或协议＋PoolManager＋PoolId 去重，保留首次有效记录；只排除格式不合法的记录。上游非空但全部记录非法时返回 502，不伪装成空列表。新的未知协议类型返回 502 `PANCAKE_UNSUPPORTED_PROTOCOL`，防止静默丢池。
