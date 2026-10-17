@@ -1,14 +1,14 @@
 # BSC 新模式迁移
 
-状态：基础部署、Genius.fun 扩展及 Pancake V2 适配器替换已部署、回读核验，当前分支已启用 BSC 新模式；静态前端尚未发布。地址、回执与费用事实源为 [基础部署清单](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Genius 扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v1.json)和 [Pancake V2 替换清单](../../../ca/swap/bsc/deployments/bsc-pancake-v2-v2.json)。
+状态：基础部署、Genius.fun 扩展、Pancake V2 适配器替换及 LayeredPathQuoter 已部署、回读核验；当前分支已启用后端 v2 候选流，静态前端尚未发布。地址、回执与费用事实源为 [基础部署清单](../../../ca/swap/bsc/deployments/bsc-production-v1.json)、[Genius 扩展清单](../../../ca/swap/bsc/deployments/bsc-genius-v1.json)、[Pancake V2 替换清单](../../../ca/swap/bsc/deployments/bsc-pancake-v2-v2.json)和 [逐腿查询合约清单](../../../ca/swap/bsc/deployments/bsc-layered-v1.json)。
 
 ## 确定范围
 
 - 全部迁移到新主入口：Uniswap V2/V3/V4、PancakeSwap V2/V3/Infinity CL/Bin、FstSwap V2，以及 FourMeme、OpenFour、Flap、Cheese、Genius.fun 内盘；EI/EO、混合路线、费用、退款、详情、市价与测税同步验证。
 - 子母币使用公共固定首末腿与协议适配接口，在新模式按链配置接入，不能限定为 BSC 功能，也不能只修改 UI 标签。
-- Worker 继续输出池列表，前端按当前四跳约束组合，候选合约批量读状态，路径/固定报价核算数量。公共 UI 只消费模式契约。
-- BSC 快速路径使用旧 QuoteFacade 主路线的已核验池身份，完整阶段仍比较 Worker 候选；数量、费用及交易全部使用新合约，详见[池来源](pool-sources.md)。
-- Worker 已接入本链来源与子图。来源失败或达到期限不会阻塞其他已返回结果；完整池覆盖和耗时仍受第三方服务影响。
+- 完整阶段由后端采集、读深度、公式预筛和组装候选，经流接口交前端 LayeredPathQuoter 逐腿报价及整路复核。公共 UI 只消费模式契约，固定路线仍按原周期刷新，见[后端 v2 方案](backend-candidate-service-plan.md)。
+- BSC 快速路径保留旧 QuoteFacade 主路线提示；数量、费用及交易全部使用新合约。完整阶段不再订阅前端 Worker 来源。
+- 子图改由后端后台补池，不加入本轮报价等待。实时来源失败或达到期限不阻塞其他已返回结果；来源覆盖未完成与已收到候选的比较完成分别记录。
 - 本轮只修改新交易模式的适配层、协议合约与链配置，不修改公共 UI。能力按协议和链配置复用；全部 EVM 迁移完成并核对使用方后再清理旧模式，当前不删除其他链仍在使用的实现。
 - 按实际 Factory/PoolManager 绑定适配器，禁止将 Pancake 池绑定到 Uniswap 适配器；Pancake V3 CREATE2 使用 PoolDeployer，与 Factory 身份分别维护。
 - FstSwap 复用 V2 0.3% 适配器产物、独立绑定 Factory `0x9a272d734c5a0d7d84e0a892e891a553e8066dce`，池地址哈希与费率配置见 BSC Profile。直接与池交互，不依赖官方 Router 的原生币包装设置，也不继承旧项目按币写死的滑点/税率补偿。
@@ -17,13 +17,13 @@
 
 - V3 档位按 Factory 分开：Uniswap `100/500/3000/10000`；Pancake `100/500/2500/10000`，Pancake 地址计算使用独立 PoolDeployer。
 - `config/bsc-infinity.ts` 内置[官方三个动态费率 Hook](https://github.com/pancakeswap/infinity-dynamic-fee-hook/blob/master/script/config/bsc-mainnet.json)，对应基础费率 0.05%、0.1%、0.3%。PoolKey 使用动态标记 `0x800000`，权限位 `0xc2`；与 tickSpacing `1/10/50/60/200` 组成 15 个 CL 模板。
-- 模板只补探至少一端为常用币的既有候选边，不扩大币种图。前端计算 Infinity PoolId，随 V2/V3/Uniswap V4 合并提交现有候选快照入口，按 PoolManager + PoolId 去重；不存在的池不进入报价。
+- 上述模板保留在本地候选工具及回归配置中；当前后端 v2 只使用来源/缓存已提供的池身份，不额外按模板全量补探。已有本地探测按 PoolManager + PoolId 去重，不存在的池不进入报价。
 - 完整 `parameters` 保留到报价和执行，不把基础费率写入动态 PoolKey，也不套用 Uniswap V4 的 Key 格式。模板仅用于本地补探，不限制第三方发现的其他 Hook、费率、间距和 Bin 池。
 - 这部分是前端配置和候选生成逻辑，复用已部署 BSC 候选合约及 Infinity 适配器；不需要重部署。只读实测入口：前端链测试的 `Infinity templates` 用例，覆盖无第三方输入时的候选、请求数、Gas、EI/EO 与原生币付款模拟。
 
 ## 子图来源
 
-Worker 定义五类子图，当前启用 Pancake V3、Infinity Bin、Uniswap V4；Pancake V2 与 Infinity CL 经用户确认暂不请求。固定上游别名已部署到后端；前端配置仍待静态发布。此调整不移除链上探测、其他来源或任何交易适配器。
+共用配置定义五类子图，当前启用 Pancake V3、Infinity Bin、Uniswap V4；Pancake V2 与 Infinity CL 经用户确认暂不请求。后端 v2 复用该配置后台补充池目录，后续请求从缓存获取；前端不直接等待子图。固定上游别名及交易适配器保持原配置。
 
 | 来源 | 别名 | 当前处理 |
 | --- | --- | --- |
@@ -34,8 +34,8 @@ Worker 定义五类子图，当前启用 Pancake V3、Infinity Bin、Uniswap V4�
 | Uniswap V4 | `/graph/bsc/v4` | 保持原 PoolManager 与 PoolKey 校验 |
 
 - V3 按 Pancake Factory/PoolDeployer 计算已知池地址；`inputTokens` 映射币对，`FIXED_TRADING_FEE.feePercentage × 10000` 转成费率整数，并重算 CREATE2 地址。不能累加 LP 费与协议费，也不把百分数字段直接当 feeTier。
-- Infinity 子图只提供 PoolManager + PoolId 身份线索。完整 PoolKey 与当前深度通过现有 `readInfinityPage` 批量核验，快照供本次候选复用；子图有储备不代表本次数量一定可成交，单池报价失败不影响其他路线。
-- 每个启用子图一次 POST；沿用 Worker 五秒期限及独立失败处理，暂停来源不发请求。索引可用不代表每次都能在期限内返回，不延长用户等待以追齐来源。
+- 后台子图只保存可核验的池身份；完整 PoolKey 依已有字段本地构造并重算 PoolId。不能构造的身份本轮跳过，不额外 RPC 补齐；当前深度由候选服务按有效期读取，不用 TVL 代替。
+- 后台子图的独立期限、分页与冷却见[后端运行说明](../../../backend/candidate-service/README.md#子图后台补池)，不占本轮报价等待时间；暂停来源不发请求。
 - 复核入口：`node backend/scripts/profile-graph.mjs --chain bsc --sources --output <报告路径>`；`--direct` 用已授权本机 Key 直查。前端链测试 `subgraph identities` 可通过 `BSC_TEST_SUBGRAPH_REPORT` 读取上述公开池报告，验证身份、EI/EO 和单池失败隔离；`BSC_TEST_REPORT` 指定独立报告名。
 
 ## 主入口与资金边界

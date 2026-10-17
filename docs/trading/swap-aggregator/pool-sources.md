@@ -1,6 +1,6 @@
 # 本地候选与池来源 Worker
 
-后端集中找池、池管理与金额筛选的 [开发方案](backend-candidate-service-plan.md) 尚未实现；本文仍描述当前前端流程。新方案使用独立 v2 接口并保留旧接口，后续按链灰度接入。
+后端 v2 的[实现与边界](backend-candidate-service-plan.md)已包含池管理、公式预筛、stream 和前端逐腿报价接入，BSC 已部署核验并在当前分支启用。BSC 完整报价不再订阅旧 Worker 来源；本文 Worker 流程继续用于其他已启用链，PGP 保持本地查询。
 
 当前分支交易模式已启用 Robinhood、[Ethereum](ethereum.md)、[Base](base.md)、[BSC](bsc.md)、[Arbitrum](arbitrum.md)；子图及部署按链配置。Worker 和主线程降级均使用同一采集引擎，公共 UI、交易提交和未迁移链旧模式不变。候选续查部署状态见[架构与接口](README.md)。兼容基线见[旧设备兼容](../../development/compatibility.md)。
 
@@ -88,17 +88,21 @@ poolSources.subscribe({
 
 `quote2` 后端只接受 BSC/Base/Robinhood，但 Base/Robinhood 样本的池无法匹配当前配置 Factory，Infinity 也没有适配器，因此仍只启用 BSC。其他链的 `quote3` 尚未核验到有效线索；Arbitrum/X Layer 的 `quote` 未取得有效池元数据，暂不启用，不代表上游永久不支持这些链。Ethereum/Base 的 `quote` 有通过本链身份校验的样本；同一响应中的其他平台池仍由原 Factory/CREATE2、Manager/PoolKey 校验排除，不增加平台支持范围。
 
-| 来源 | 使用数据与限制 |
-| --- | --- |
-| DEX Screener | 单币池列表、币对、协议标签、美元流动性；V4 缺完整 Key 时等待其他来源补齐 |
-| GeckoTerminal | 使用公开 `api/v2/networks/.../tokens/.../pools`，读取关系字段、美元储备和分页，不使用网页 dex-api |
-| 自建 Graph 反代 | Ethereum/Base/Arbitrum 为 Uniswap V2/V3/V4；BSC 为 Pancake V3、Infinity Bin、Uni V4，停用项见 [BSC](bsc.md#子图来源)。池身份与索引深度，无客户端 Key |
-| 官方 Transit 池接口 | BSC/Robinhood/Ethereum/Base 使用 `api.muskswap.club/pools/quote`，返回固定金额采样路线的 V2/V3/V4 池身份，无深度或可执行报价 |
-| Pancake 候选接口 | BSC 使用 `/pools/quote2`，提供 V2/V3/Infinity CL/Bin 池提示及原始储备/L；接入边界见下文 |
-| Quote3 路线摘要 | BSC 使用 `/pools/quote3` 的 `bestPath` 相邻币对；不把上游金额、拆单比例或 exchange 当作本项目报价及池身份 |
-| Robinhood Pools | 嵌套币地址/费率、完整 V4 Key、储备与活跃 L；只在 Robinhood 启用 |
-| GoPlus | 读取 dex 中的 UniV2/UniV3 地址线索、费率比例与美元流动性；与风险检测共享原始响应，不消费风险结论 |
-| Honeypot GetPairs | V2/V3 池地址、币对、协议提示及美元流动性；仅支持 Ethereum/BSC/Base，Ethereum/Base 新模式已启用，不补 V4 |
+| 来源 | 当前启用链 | 使用数据与限制 | 上游公开速率口径 |
+| --- | --- | --- | --- |
+| DEX Screener | BSC、Robinhood、X Layer | `token-pairs/v1/{chain}/{token}` 返回单币池列表、币对、协议标签、美元流动性；V4 可能缺完整 Key | 当前接口 [300 次/分钟](https://docs.dexscreener.com/api/reference)，不是 profiles 接口的 60 次/分钟 |
+| GeckoTerminal | BSC、Robinhood、X Layer | 公开 `api/v2/networks/.../tokens/.../pools`，读取关系字段、美元储备和分页，不使用网页 dex-api | 公共 API 的[官方公布值为 30 次/分钟](https://apiguide.geckoterminal.com/changelogs)，每页单独请求 |
+| 自建 Graph 反代 | Ethereum、Base、Arbitrum、BSC | 前三链为 Uni V2/V3/V4；BSC 为 Pancake V3、Infinity Bin、Uni V4。读取身份、TVL 及索引时间；停用项见 [BSC](bsc.md#子图来源) | 按账号/API Key 的额度与限制；未确认统一公开 QPS。[月查询额度与速率不是一回事](https://thegraph.com/docs/en/gateways/subgraphs/consumer-side/pricing-payments/) |
+| Transit `/pools/quote` | BSC、Robinhood、Ethereum、Base | 固定金额采样路线的 V2/V3/V4 池身份，无深度或可执行报价 | 未核实所用上游接口的公开固定数值；自有代理不取消上游限制 |
+| Pancake `/pools/quote2` | BSC | V2/V3/Infinity CL/Bin 池提示及原始储备/L；接入边界见下文 | 未核实 `pancakeswap.finance/api/pools/candidates` 的公开固定数值 |
+| Quote3 `/pools/quote3` | BSC | 现有裁剪接口仅保留 TokenPocket `dexs.bestPath`，作为相邻币对线索，无具体池身份；不采用上游数量与拆单比例 | 未核实所用 TokenPocket 接口的公开固定数值 |
+| Robinhood Pools | Robinhood | `rhpools.lol/api/v1/pools`：完整 V4 Key、储备与活跃 L，按单币游标分页，当前每页 100 条 | 未确认公开数值 |
+| GoPlus | BSC、Robinhood | `token_security` 中 UniV2/UniV3 地址线索、费率与美元流动性；与风险检测共享原始响应 | 免费 API [30 次/分钟](https://docs.gopluslabs.io/reference/support)；更高额度需按服务方授权确认 |
+| Honeypot GetPairs | Ethereum、BSC、Base | V2/V3 地址、币对、协议提示及美元流动性，不补 V4 | 未确认统一公开速率；[每币最多返回 10 池](https://docs.honeypot.is/pairs)是结果数量限制，不是请求速率 |
+
+以上以当前分支 SourceProfile 和公开文档为准，不是线上限流压测，也不代表各接口覆盖全市场。未确认数值不表示无限制；迁至后端后需按来源及实际账号/出口统一管理额度。除 HTTP 来源外，本地静态池目录、身份缓存、受配置约束的链上探测，以及 BSC 旧 QuoteFacade 快速路线也在使用；这些受 RPC 节点额度约束，不占上述第三方 HTTP 配额。
+
+当前仓库的 Nginx 配置对 Graph、三个 `/pools/quote*` 和 DEX/Gecko 反代共用 **32 个并发请求**的限制，已无每 IP 每分钟 60 次规则；并发数不是每秒或每分钟限额。三个池接口及 Graph 的短缓存当前为 5 秒，前端来源任务通常复用 30 秒，两者不等于上游允许速率。具体服务器与缓存契约见 [后端文档](../../../backend/README.md)，线上现值需单独核验。
 
 不启用未通过浏览器直连验证的 DexPaprika/Pancake 原始接口。BSC 的 Pancake 来源使用已部署的 `/pools/quote2`；DEX/Gecko 的固定公开路径支持直连失败回退，见下方公共 HTTP 规则，其他来源不自动套用代理。Worker 不直接请求 mytokenpocket 地址，仅通过自有 `/pools/quote3` 获取裁剪后的路线摘要；Transit 池身份仍来自 `/pools/quote`。旧 Java V4 目录 provider、分页及等待其他来源补查的逻辑已退出 Worker。
 
@@ -126,7 +130,7 @@ poolSources.subscribe({
 
 - 仅 BSC Profile 启用 `pancake.endpoint`。请求 `GET /pools/quote2`，只传 `chainId/addressA/addressB`；内盘使用普通部分募集币端点，保留原生币零地址，不需要金额、精度或钱包。其他链没有此来源请求，后端契约见 [Pancake 接口](../../../backend/pancake.md)。
 - 每轮币对采集只请求一次，light/full 及缓存订阅共享结果；与现有来源并行，不阻塞已有 light。异常、取消和 429 沿公共 HTTP 机制处理，`pancake` 冷却独立于同域名的 Transit/Graph。
-- 映射 V2/V3/Infinity CL/Bin 为统一池提示，保留原始储备/L 整数字符串及上游更新时间，不当作美元深度或实时链上快照。V2/V3 沿原有 CREATE2 核验；Infinity 按已配置 Manager 接收 PoolId，缺失 Hook/参数及当前组合费率不拼造 PoolKey，由现有批量身份读取补齐。无需修改交易合约或公共 UI。
+- 映射 V2/V3/Infinity CL/Bin 为统一池提示，保留原始储备/L 整数字符串及上游更新时间，不当作美元深度或实时链上快照。V2/V3 沿原有 CREATE2 核验；Infinity 核对已配置 Manager，用 Hook、明确的动态标志或固定 fee、tickSpacing/binStep 与位图本地构造完整 PoolKey，仅重算 PoolId 一致才保留 `infinityKey`，不新增身份 RPC。仍无法匹配的提示沿当前启用流程处理；新后端 v2 按其不额外补查规则跳过。无需修改交易合约或公共 UI。
 
 ## Quote3 币对线索
 

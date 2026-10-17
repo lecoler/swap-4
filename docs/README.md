@@ -19,7 +19,7 @@
 | 开发维护 | [development/README.md](development/README.md)：性能、兼容、接链、RPC 与交付 |
 | 静态数据 | [backend/README.md](backend/README.md)：列表、榜单、公告及发布契约 |
 | 后端服务 | [根目录 backend/README.md](../backend/README.md)：Nginx、服务器信息、Graph/DEX/Gecko 反代、Transit 池信息、[Pancake 候选池](../backend/pancake.md)及 [TokenPocket dexs 路线](../backend/quote3.md)；Graph 多 Key 维护与上传工具也在此说明，Worker/K 线公共请求接入见池来源文档 |
-| 后端候选路线开发方案 | [池管理与候选路线服务](trading/swap-aggregator/backend-candidate-service-plan.md)：尚未实现的 v2 接口、Worker/RPC 迁移、数据库与五秒共享缓存、免钱包会话及防滥用；旧接口保留，不要求修改 CDN |
+| 后端 v2 | [候选服务与前端报价开发文档](trading/swap-aggregator/backend-candidate-service-plan.md)：候选服务、每币对跨协议单赢家预筛、stream 客户端和逐腿 PathQuoter；后端及 BSC 查询合约已部署核验，当前分支已启用 BSC，静态前端尚未发布 |
 | 安全 | [security/contract-boundaries.md](security/contract-boundaries.md)：长期风险边界 |
 
 ## 归类原则
