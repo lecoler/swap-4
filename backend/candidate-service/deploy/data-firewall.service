@@ -1,0 +1,12 @@
+[Unit]
+Description=MuskSwap private database access
+After=network-online.target
+Before=muskswap-mysql.service muskswap-redis.service
+
+[Service]
+Type=oneshot
+ExecStart=/etc/muskswap-data/data-firewall.sh
+RemainAfterExit=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,28 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { SharedWork } from '../work';
+import { validateRequest } from '../app';
+test('coalesced jobs and 429 cooldown do not retry per subscriber',async()=>{
+ const work=new SharedWork();let calls=0;
+ const run=()=>work.run('pool-pair',async()=>{calls++;await new Promise(r=>setTimeout(r,5));return 42;});
+ assert.deepEqual(await Promise.all([run(),run(),run()]),[42,42,42]);assert.equal(calls,1);
+ await assert.rejects(work.quota('provider',Date.now()+1000,async()=>{throw Object.assign(Error('429'),{status:429,retryAfter:'60'});}));
+ await assert.rejects(work.quota('provider',Date.now()+1000,async()=>{calls++;return 1;}),/COOLDOWN/);assert.equal(calls,1);
+ await assert.rejects(work.quota('rpc',Date.now()+1000,async()=>{throw Error('call failed',{cause:Error('transport',{cause:{status:429,headers:new Headers({'retry-after':'60'})}})});}));
+ await assert.rejects(work.quota('rpc',Date.now()+1000,async()=>{calls++;return 1;}),/COOLDOWN/);assert.equal(calls,1);
+});
+test('request validation rejects malformed budgets and PGP',()=>{
+ assert.throws(()=>validateRequest({version:1,chainId:860621}));assert.throws(()=>validateRequest({version:1,chainId:56,amount:'-1'}));
+});
+
+test('rate limit cooldown honors HTTP-date and missing Retry-After without blocking other scopes',async t=>{
+ let now=100000;t.mock.method(Date,'now',()=>now);
+ const work=new SharedWork();let calls=0;
+ const run=(scope:string)=>work.quota(scope,Date.now()+1000,async()=>++calls);
+ work.rateLimited('date',new Date(now+4000).toUTCString());work.rateLimited('default');
+ assert.equal(await run('other'),1);
+ now+=3999;await assert.rejects(run('date'),/COOLDOWN/);
+ now++;assert.equal(await run('date'),2);
+ now+=999;await assert.rejects(run('default'),/COOLDOWN/);
+ now++;assert.equal(await run('default'),3);
+});

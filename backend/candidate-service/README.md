@@ -1,0 +1,60 @@
+# 候选服务
+
+独立后端 v2，已部署至 `api.muskswap.ai`，当前分支已启用 BSC 前端接入，静态站点尚未发布。职责和筛选规则见[开发文档](../../docs/trading/swap-aggregator/backend-candidate-service-plan.md)，不替换当前 backend/transit 服务。
+
+需要 Node.js ≥22、MySQL 8.0.37、Redis。先在专用数据库执行 schema.sql，再通过进程环境注入配置；不要打印配置或连接串。
+
+schema.sql 是首次空库建表脚本：`candidate_pools` 保存长期身份，`candidate_pool_states` 保存最近成功深度及原始观测时间。不会自动迁移此前草稿的单表结构。Redis 存热点副本和短期候选；深度过期时间与 Redis 存留时间分开，完整规则见开发文档“存储与入口”。
+
+应用与 MySQL/Redis 分别位于两台服务器，通过内网连接，均已部署。主机、HTTPS、运行版本与验证范围见[服务器说明](server.md)；不要执行面向旧服务器的部署脚本。子图后台补池不进入本轮 stream 等待；职责与边界统一见开发文档。
+
+| 变量 | 用途 |
+| --- | --- |
+| CANDIDATE_MYSQL_URL | MySQL 连接串，仅后端使用 |
+| CANDIDATE_REDIS_URL | Redis 连接串，仅后端使用 |
+| CANDIDATE_MYSQL_CA | MySQL 服务端 CA 文件，部署时自动安装并启用 TLS 校验 |
+| GRAPH_API_KEYS | 复用服务端 Graph Key 管理，禁止进入前端或日志 |
+| CANDIDATE_RPC_<chainId> | 启用链的 HTTP(S) RPC，多个用英文逗号分隔；支持 1、56、8453、42161、4663、196，不支持 PGP |
+| CANDIDATE_HOST / CANDIDATE_PORT | 默认本机 127.0.0.1:18066，未对外发布 |
+
+本目录运行 `npm ci`、`npm run check`、`npm test`、`npm run build`；启动用 `npm start`，由进程管理器注入环境。产物 dist/server.mjs；不上传本机环境文件。数据库连接失败仅输出分类。
+
+接口为 POST /v2/candidates，只采集池和组装候选。前端启用需要同链已核验的新 LayeredPathQuoter 地址；当前仅 BSC 已部署核验并配置。
+
+## 子图后台补池
+
+`subgraph-background.ts` 复用前端的按链查询/解析和 `backend/proxy/subgraphs.conf` 公开 ID 表；`subgraph-config.ts` 复用服务端 Key 切换及冷却。只补本地可核验的池身份，不补查缺失 PoolKey、不读链上深度、不调用 PathQuoter。
+
+实时请求只触发独立任务，不 await、不加入来源完成计数、不推送本轮候选。缓存和数据库收到身份后，后续请求/刷新复用；旧深度的观测时间不变。后台最多 2 个在途任务、256 个待执行任务，单任务 10 秒；相同链/子图/查询范围在途复用，成功后 5 分钟内不重复，失败至少冷却 30 秒并尊重 Retry-After。队列满只跳过此次后台触发，后续请求仍可再触发。金额、用户和 EI/EO 不参与后台身份；切币不取消共享任务，服务关闭时统一取消并等待。
+
+## 安装与发布
+
+先运行 `node backend/candidate-service/deploy/deploy-service.mjs --package` 本地构建；显式文件白名单打包，不读取 `.env`。
+
+到部署阶段，用户在 `backend/.env` 配置以下变量；不复制整个环境文件到服务器：
+
+| 本地变量 | 要求 |
+| --- | --- |
+| CANDIDATE_MYSQL_PASSWORD | 应用数据库用户密码，20～256 字符，不含控制字符 |
+| CANDIDATE_REDIS_PASSWORD | Redis 应用用户密码，20～256 字符，不含控制字符 |
+| GRAPH_API_KEYS | 已有配置可复用，多个 Key 用英文逗号分隔 |
+| CANDIDATE_RPC_56 | BSC RPC URL 列表，英文逗号分隔，首批服务核验必需 |
+| CANDIDATE_RPC_1 / _8453 / _42161 / _4663 / _196 | 按本次要启用的其他链选填；不支持 PGP |
+
+程序加载变量，`--check-config` 只报告是否通过；`--apply` 经 SSH 标准输入分别传给数据库/应用安装器，值不进入 argv、日志或部署包。仅新建的应用账号从应用内网地址访问，MySQL 管理员密码由数据库服务器生成并存于 root 私密配置。安装器不读取/上传本机 PEM，只供 SSH 使用。
+
+后续只更新应用用 `--apply-app`，保留既有数据库账户与 CA。各链共用 RPC 列表解析，去重后按配置顺序调用；正常只访问一个节点，不启动排名/测速。失败时顺序切换，429 冷却只作用于该节点，不重复整轮重试。
+
+`--apply` 固定 MySQL 8.0.37（官方归档及签名核验），Redis 采用 Ubuntu 22.04 提供的维护包。MySQL 缓冲池 3GB、最多 64 连接；Redis 上限 1536MB，LRU 淘汰、不持久化，池目录由 MySQL 持久保存。专用防火墙规则只保护 3306/6379，仅允许本机及应用服务器，不更改 SSH。MySQL 连接强制 TLS，Redis 使用仅限 `candidate:*` 的 ACL 用户。
+
+应用使用独立 Node 24、非 root systemd 用户，单实例监听 127.0.0.1:18066；公开产物按 release 上传，健康检查失败恢复上一代码版本。数据库 schema 是首次空库初始化；不自动回滚表结构或密码。默认预览和 `--package` 不联网部署；`--apply` 不广播合约、不切前端。
+
+部署后服务器执行 `dist/verify-service.mjs` 检查 MySQL 版本/TLS、表、Redis 读写及 BSC EI/EO 候选流。构建后本机运行 `node dist/verify-service.mjs --public` 验证 HTTPS 逐行流，公网模式不加载环境文件。上述检查、池身份/深度落库、子图实际后台补池已通过；这不等于前端最终报价已上线。前端 `endpoint/quoter/revision` 切换预览见开发文档。
+
+## 本地验证
+
+- npm test：无外网的来源隔离、状态/缓存、公式、流/游标和接口校验。
+- CANDIDATE_LIVE=1 时，`node --import tsx --test test/sources.live.test.ts` 少量只读调用真实来源；可设 CANDIDATE_CHAIN 和 CANDIDATE_TOKEN。不需要钱包或数据库，不输出上游完整响应。
+- 合约和同块 EI/EO 对照见[验证约定](../../docs/trading/swap-aggregator/validation.md#后端-v2-pathquoter-本地验证)。
+
+按用户要求，不搭建本地数据库；已在新服务器核验真实存储与普通 BSC EI/EO 候选流。多实例压力、反向卖出/内盘/子母币前端完整流尚未验收。单进程队列不等于分布式锁，不直接多副本上线。正常 SIGINT/SIGTERM 关闭服务会等待候选请求和待写队列，写失败仅报告分类；强制退出不保证未落库数据保留。新域名代理复用现有合法 Origin/CORS 和容量规则，本入口单独关闭缓冲；旧服务器配置不变。

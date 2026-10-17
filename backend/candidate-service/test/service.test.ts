@@ -1,0 +1,169 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { candidateChain } from '../chains';
+import { CandidateService,eligible } from '../service';
+import { MemoryPoolStore } from '../storage';
+import { SharedWork } from '../work';
+import { connectionScope } from '../connection-scope';
+import type { PoolState } from '../pool-state';
+import type { SourcePool } from '../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
+import type { CandidateStreamEvent,CandidateStreamRequest } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import type { Pool,PoolSnapshot } from '../../../src/ecosystems/evm/domains/swap-aggregator/types';
+import { EMPTY_BOUNDARY } from '../../../src/ecosystems/evm/domains/swap-aggregator/candidate-request';
+import { computeV2PoolAddress,orderedTokens } from '../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { candidateSources,orderedTransitRoutes } from '../sources';
+import { candidateApp } from '../app';
+import { parseCandidates,stringifyCandidates } from '../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+const chain=candidateChain(56),zero='0x0000000000000000000000000000000000000000',inputToken='0x55d398326f99059ff775485246999027b3197955',outputToken='0x1111111111111111111111111111111111111111';
+const source=chain.profile.sources.v2Sources[0].factory;
+function makePool(a:Pool['pool'],b:Pool['pool']):Pool{const [currency0,currency1]=orderedTokens(a,b);return {protocol:0,source,reader:zero,sourceIndex:0n,pool:computeV2PoolAddress(source,a,b,chain.profile.initCodeHashes[source]),key:{currency0,currency1,fee:3000,tickSpacing:0,hooks:zero}};}
+const direct=makePool(inputToken,outputToken);
+const hint=(p:Pool):SourcePool=>({id:p.pool,protocol:0,token0:p.key.currency0,token1:p.key.currency1,observations:[],sources:[],queriedTokens:[]});
+const request:CandidateStreamRequest={version:1,requestId:'one',chainId:56,tokenIn:inputToken,tokenOut:outputToken,amount:'1000',exactOutput:false,maxHops:4,
+  context:{recipient:inputToken,finalTransferBps:0,feeCollectionBps:0,feePayoutBps:0},first:EMPTY_BOUNDARY,last:EMPTY_BOUNDARY,knownPools:[],tokenDecimals:{},children:[]};
+const snapshot:PoolSnapshot={state:1,depth:1000000n,reserve0:1000000n,reserve1:1000000n,sqrtPriceX96:0n,tick:0,lpFee:3000,protocolFee:0};
+
+test('independent sources deliver before the slow source and amount changes reuse source work',async()=>{
+  let finish!:()=>void,calls=0;const blocked=new Promise<void>(r=>finish=r);
+  const state={chain,seed(){},identify(){return [];},valid(){return true;},async fees(){return {bps:0n,tokens:[],recipient:inputToken};},async read(hints:SourcePool[],pools:Pool[]){
+    return hints.some(h=>h.id===direct.pool)||pools.some(p=>p.pool===direct.pool)?[{pool:direct,snapshot,observedAt:Date.now()}]:[];
+  }} as unknown as PoolState;
+  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),()=>[
+    {id:'fast',quota:'fast',key:'pair',timeoutMs:1000,run:async()=>{calls++;return {pools:[hint(direct)],routes:[]};}},
+    {id:'slow',quota:'slow',key:'pair',timeoutMs:1000,run:async()=>{await blocked;throw Object.assign(Error('UPSTREAM_HTTP_429'),{status:429,retryAfter:'60'});}},
+  ]);
+  const events:CandidateStreamEvent[]=[];let ready!:()=>void;const first=new Promise<void>(r=>ready=r);
+  const run=service.stream(request,e=>{events.push(e);if(e.type==='candidates')ready();},new AbortController().signal);
+  await first;assert.ok(!events.some(e=>e.type==='end'));finish();await run;
+  const candidate=events.find(e=>e.type==='candidates');
+  assert.equal(candidate?.type,'candidates');
+  if(candidate?.type==='candidates'){
+    assert.equal(candidate.poolStates?.length,candidate.pools.length);
+    assert.deepEqual(candidate.poolStates?.[0].snapshot,snapshot);
+    assert.ok(candidate.poolStates![0].observedAt<=Date.now());
+  }
+  assert.equal(events.filter(e=>e.type==='candidates').length,1);assert.equal(events.at(-1)?.type,'end');
+  const again:CandidateStreamEvent[]=[];await service.stream({...request,amount:'2000',requestId:'two'},e=>again.push(e),new AbortController().signal);
+  assert.equal(calls,1);assert.ok(again.some(e=>e.type==='source'&&e.source==='slow'&&e.status==='cooldown'));
+  assert.ok(again.some(e=>e.type==='candidates'));
+});
+
+test('a later-page 429 preserves pools, cools queued requests and resumes only after Retry-After',async t=>{
+  let now=100000,limited=true,queuedCalls=0;
+  t.mock.method(Date,'now',()=>now);
+  const pages:number[]=[];
+  t.mock.method(globalThis,'fetch',async(input:RequestInfo|URL)=>{
+    const url=new URL(input instanceof Request?input.url:String(input));
+    assert.equal(url.hostname,'api.geckoterminal.com');
+    const page=Number(url.searchParams.get('page'));pages.push(page);
+    if(page===2)return new Response('',{status:429,headers:{'retry-after':'2'}});
+    return Response.json({data:[{attributes:{address:direct.pool},relationships:{
+      base_token:{data:{id:`bsc_${direct.key.currency0}`}},quote_token:{data:{id:`bsc_${direct.key.currency1}`}},dex:{data:{id:'pancakeswap_v2'}}
+    }}],links:{next:limited?'page-2':null}});
+  });
+  const matches=(id:string)=>id.toLowerCase()===direct.pool.toLowerCase();
+  const state={chain,seed(){},identify(hints:SourcePool[]){return hints.some(h=>matches(h.id))?[direct]:[];},valid(){return true;},
+    async read(hints:SourcePool[],pools:Pool[]){return hints.some(h=>matches(h.id))||pools.some(p=>matches(p.pool))?[{pool:direct,snapshot,observedAt:now}]:[];}
+  } as unknown as PoolState;
+  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),input=>{
+    const paged=candidateSources(input,chain).find(s=>s.id==='geckoterminal')!;
+    return [paged,{id:'queued',quota:paged.quota,key:'other-pair',timeoutMs:5000,run:async()=>{queuedCalls++;return {pools:[],routes:[]};}}];
+  });
+  const run=async(requestId:string)=>{
+    const events:CandidateStreamEvent[]=[];
+    await service.stream({...request,requestId},event=>events.push(event),new AbortController().signal);
+    assert.ok(events.some(e=>e.type==='candidates'&&e.pools.some(p=>matches(p.pool))));
+    return events;
+  };
+  const first=await run('partial');
+  assert.deepEqual(pages,[1,2]);assert.equal(queuedCalls,0);
+  assert.ok(first.some(e=>e.type==='source'&&e.source==='geckoterminal'&&e.status==='cooldown'));
+  assert.ok(first.some(e=>e.type==='end'&&!e.complete));
+  now+=1999;
+  const cached=await run('during-cooldown');
+  assert.deepEqual(pages,[1,2]);assert.equal(queuedCalls,0);
+  assert.ok(cached.some(e=>e.type==='source'&&e.source==='geckoterminal'&&e.status==='cooldown'));
+  now++;limited=false;
+  const recovered=await run('recovered');
+  assert.deepEqual(pages,[1,2,1]);assert.equal(queuedCalls,1);
+  assert.ok(recovered.some(e=>e.type==='end'&&e.complete));
+  await run('complete-cache');assert.deepEqual(pages,[1,2,1]);
+  await service.flush();
+});
+
+test('identity reachability removes disconnected pairs but keeps all connected protocol options',()=>{
+  const second={...direct,source:chain.profile.sources.v2Sources[1].factory},isolated=makePool('0x2222222222222222222222222222222222222222','0x3333333333333333333333333333333333333333');
+  const scoped=connectionScope(request,[hint(direct),hint(isolated)], [direct,second,isolated],chain);
+  assert.deepEqual(scoped.known,[direct,second]);assert.equal(scoped.hints.length,1);
+});
+
+test('identity reachability applies the native-only common corridor before any depth read',()=>{
+  const common=chain.source.common.find(t=>t!==zero&&t.toLowerCase()!==inputToken&&t.toLowerCase()!==chain.profile.wrappedNative.toLowerCase())!;
+  const native=chain.profile.wrappedNative;
+  const rejected=makePool(inputToken,common),bridge=makePool(common,native),entry=makePool(inputToken,native),exit=makePool(native,outputToken);
+  const scoped=connectionScope(request,[rejected,bridge,entry,exit].map(hint),[],chain);
+  assert.deepEqual(new Set(scoped.hints.map(p=>p.id)),new Set([entry.pool,exit.pool]));
+});
+
+test('missing state is excluded without discarding initialized zero-L hooks',()=>{
+  for(const protocol of [2,4,5] as const){
+    const pool:Pool={...direct,protocol,key:{...direct.key,hooks:outputToken}};
+    assert.equal(eligible({pool,observedAt:1,snapshot:{...snapshot,state:0,depth:0n}},request),false);
+    assert.equal(eligible({pool,observedAt:1,snapshot:{...snapshot,state:2,depth:0n}},request),true);
+    assert.equal(eligible({pool,observedAt:1,snapshot:{...snapshot,state:3,depth:0n}},request),false);
+  }
+});
+
+test('Robinhood uses the static token profile without a browser token registry',()=>{
+  const rh=candidateChain(4663);assert.equal(rh.source.common.length,3);assert.equal(rh.source.hot.length,44);
+});
+
+test('Transit preserves ordered complete paths and rejects a non-adjacent pool',()=>{
+  const raw={data:{simulate:{data:{data:{routes:[{path_array:[inputToken,outputToken],pool_array:[direct.pool],factory_array:[source]}]}}}}};
+  assert.equal(orderedTransitRoutes(raw,[hint(direct)]).length,1);
+  assert.equal(orderedTransitRoutes(raw,[{...hint(direct),token1:zero}]).length,0);
+});
+
+test('incomplete source does not trigger identity reads or invent parent connections',async()=>{
+  const parent='0x2222222222222222222222222222222222222222',end=makePool(outputToken,parent),bridge=makePool(inputToken,parent);
+  let probes=0;
+  const state={chain,seed(){},identify(){return [];},valid(){return true;},async fees(){return {bps:0n,tokens:[],recipient:inputToken};},async read(hints:SourcePool[],pools:Pool[]){
+    probes+=hints.length+pools.length;
+    return [end,bridge].filter(p=>hints.some(h=>h.id===p.pool)||pools.some(q=>q.pool===p.pool)).map(pool=>({pool,snapshot,observedAt:Date.now()}));
+  }} as unknown as PoolState;
+  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),()=>[
+    {id:'address-only',quota:'one',key:'one',timeoutMs:1000,run:async()=>({pools:[{...hint(end),token0:undefined,token1:undefined}],routes:[]})}
+  ]);
+  const events:CandidateStreamEvent[]=[];await service.stream(request,e=>events.push(e),new AbortController().signal);
+  const groups=events.flatMap(e=>e.type==='candidates'?e.groups:[]);
+  assert.equal(groups.length,0);assert.equal(probes,0);
+  assert.equal(events.at(-1)?.type,'end');
+});
+
+test('warm memory candidates arrive before a blocked database read and do not repeat pool writes',async()=>{
+  let release!:()=>void,wait=false,writes=0;
+  const gate=new Promise<void>(r=>release=r);
+  class Store extends MemoryPoolStore{
+    async adjacent(chainId:number,tokens:readonly string[]){if(wait)await gate;return super.adjacent(chainId,tokens);}
+    async put(chainId:number,rows:any[]){writes++;return super.put(chainId,rows);}
+  }
+  const row={pool:direct,snapshot,observedAt:Date.now()},store=new Store();await store.put(56,[row]);
+  const state={chain,seed(){},identify(){return [];},valid(){return true;},async fees(){return {bps:0n,tokens:[],recipient:inputToken};},async read(){return [row];}} as unknown as PoolState;
+  const service=new CandidateService(chain,state,store,new SharedWork(),()=>[]);
+  await service.stream(request,()=>{},new AbortController().signal);const before=writes;wait=true;
+  let ready!:()=>void;const first=new Promise<void>(r=>ready=r),events:CandidateStreamEvent[]=[];
+  const running=service.stream({...request,requestId:'warm'},e=>{events.push(e);if(e.type==='candidates')ready();},new AbortController().signal);
+  await first;assert.ok(!events.some(e=>e.type==='end'));release();await running;assert.equal(writes,before);
+});
+
+test('HTTP stream preserves bigint boundaries and separates source completion from candidates',async()=>{
+  const state={chain,seed(){},identify(){return [];},valid(){return true;},async fees(){return {bps:0n,tokens:[],recipient:inputToken};},async read(){return [{pool:direct,snapshot,observedAt:Date.now()}];}} as unknown as PoolState;
+  const service=new CandidateService(chain,state,new MemoryPoolStore(),new SharedWork(),()=>[]),app=candidateApp(()=>service);
+  try{
+    const response=await app.inject({method:'POST',url:'/v2/candidates',headers:{'content-type':'application/json'},payload:stringifyCandidates(request)});
+    assert.equal(response.statusCode,200);assert.match(response.headers['content-type'] as string,/application\/x-ndjson/);
+    const events=response.body.trim().split('\n').map(parseCandidates) as CandidateStreamEvent[];
+    assert.deepEqual(events.map(e=>e.sequence),events.map((_,i)=>i+1));assert.equal(events.at(-1)?.type,'end');
+    const groups=events.flatMap(e=>e.type==='candidates'?e.groups:[]);assert.ok(groups.length>0);assert.equal(typeof groups[0].group.roots[0],'bigint');
+  }finally{await app.close();}
+});

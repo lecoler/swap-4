@@ -1,0 +1,25 @@
+[Unit]
+Description=MuskSwap MySQL 8.0.37
+After=network-online.target muskswap-data-firewall.service
+Requires=muskswap-data-firewall.service
+
+[Service]
+Type=simple
+User=muskmysql
+Group=muskmysql
+RuntimeDirectory=muskswap-mysql
+RuntimeDirectoryMode=0750
+ExecStart=/opt/muskswap-mysql/mysql-8.0.37/bin/mysqld --defaults-file=/etc/muskswap-data/mysql.cnf
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=120
+LimitNOFILE=65535
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/muskswap-mysql /var/log/muskswap-mysql /run/muskswap-mysql
+
+[Install]
+WantedBy=multi-user.target
