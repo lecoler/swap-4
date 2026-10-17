@@ -49,6 +49,7 @@ export interface AggregatorCandidateOptions {
   tokens: readonly QuoteRequestContext['inputToken'][];
   tokenDecimals?: Record<string, number>; fullOnly?: boolean; sourceLease?: AbortSignal; prepareFull?: boolean;
   needsRecovery?: () => boolean; onSourceWait?: (waiting: boolean) => void;
+  onCoverage?: (complete:boolean) => void;
   boundaries?: { first?: Boundary; last?: Boundary }; discoveryTokens?: readonly Address[]; discoveryPools?: readonly Pool[];
 }
 
@@ -149,6 +150,7 @@ export class AggregatorQuoteSource implements QuoteSource {
       let best: RouteQuote | undefined;
       let bestQuotedAt = 0;
       let diagnostics = cached?.diagnostics;
+      let sourceCoverage:boolean|undefined,layeredComplete=true;
       const persist = (searchedAt = cached?.searchedAt ?? Date.now(), selectedAmount = cached?.selectedAmount) => {
         if (!best || !diagnostics) return;
         const market = getMarketConfig(context.chainId);
@@ -238,6 +240,7 @@ export class AggregatorQuoteSource implements QuoteSource {
             else persist(0, amount.toString());
           };
           const found = await client.search('kind' in selected ? selected : select(selected, 1), amount, eo, prepare, current, publish);
+          if('kind' in selected&&selected.kind==='layered'&&!found.evaluationComplete)layeredComplete=false;
           await publish(found);
           // Only a completed NO_ROUTE / ALL_QUOTES_FAILED result can justify expansion.
           return found.evaluationComplete && (found.status === 1 || found.status === 2);
@@ -250,7 +253,8 @@ export class AggregatorQuoteSource implements QuoteSource {
           const stages = this.dependencies.candidateStages(request, client, { ...discoveryOptions, amount, exactOutput: eo, context: prepare.context, account: prepare.account,
             tokens: [context.inputToken, context.outputToken],
             fullOnly: !!refreshed && pathAmount === amount.toString() && !!cached?.searchedAt,
-            sourceLease: options.sourceLease, prepareFull: !options.firstOnly, needsRecovery: () => !best, onSourceWait: options.onSourceWait });
+            sourceLease: options.sourceLease, prepareFull: !options.firstOnly, needsRecovery: () => !best, onSourceWait: options.onSourceWait,
+            onCoverage:(complete)=>{sourceCoverage=complete;} });
           const iterator = stages[Symbol.asyncIterator]();
           try {
             for (;;) {
@@ -265,7 +269,8 @@ export class AggregatorQuoteSource implements QuoteSource {
               });
               if (next.done) break;
               const candidates = next.value;active();finishDiscovery();
-              const fingerprint = stableHash([candidates.pools, candidates.currencyPaths, candidates.first, candidates.last,
+              const fingerprint = stableHash([candidates.pools, 'currencyPaths' in candidates ? candidates.currencyPaths : undefined, candidates.first, candidates.last,
+                'kind' in candidates && candidates.kind === 'layered' ? candidates.groups.map(g=>[g.id,g.revision]) : undefined,
                 'kind' in candidates ? candidates.kind : [candidates.depths, candidates.depthStates, candidates.snapshots]]);
               if (previous === fingerprint && best && Date.now() - bestQuotedAt < getQuoteCacheSoftTtlMs(context.chainId)) continue;
               previous = fingerprint;
@@ -277,6 +282,10 @@ export class AggregatorQuoteSource implements QuoteSource {
               }
             }
           } finally { await iterator.return?.(); }
+          if(sourceCoverage!==undefined&&best&&diagnostics){
+            diagnostics={...diagnostics,evaluationComplete:sourceCoverage&&layeredComplete&&!stageFailure};
+            refreshed=makeResult(best,diagnostics,bestQuotedAt);
+          }
           if (!best && stageFailure) throw stageFailure;
         } else {
           const candidates = await (this.dependencies.discover ? this.dependencies.discover(request, client, discoveryOptions) : client.discover(request, { current, ...prepare.boundaries }));

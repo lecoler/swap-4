@@ -4,7 +4,7 @@ import { BSC_AGGREGATOR_DEPLOYMENT as deployment } from '../../src/ecosystems/ev
 import { getAggregatorProfile } from '../../src/ecosystems/evm/domains/swap-aggregator/config/profiles';
 import { computeV2PoolAddress, computeV3PoolAddress, INFINITY_HOP } from '../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import { quotedPriceLegs, quotePricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/quote-price-path';
-import { pricePoolScope, rememberPricePools, pricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
+import { pricePoolScope, rememberPricePools, rememberCandidatePricePools, pricePath } from '../../src/ecosystems/evm/domains/swap-aggregator/price-pools';
 import { AggregatorClient } from '../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { getTokenPrices, subscribePriceChanges } from '../../src/ecosystems/evm/features/swap/modes/swap-aggregator/market-prices';
 import { HandlerTokenPriceClient } from '../../src/ecosystems/evm/domains/handler/handler-token-price-client';
@@ -44,6 +44,19 @@ beforeEach(() => {
 afterEach(() => vi.restoreAllMocks());
 
 describe('market prices follow the selected quote pools', () => {
+  it('reuses backend depth without renewing its observation time or replacing newer state', () => {
+    const clock = vi.spyOn(Date, 'now').mockReturnValue(1800000000000);
+    const token = a(876), pricePool = quotedPriceLegs(raw([v2(token, usd).step]))[0].pool!;
+    const pool = { protocol:0, source:pricePool.factory, reader:pricePool.stateView, sourceIndex:0n, pool:pricePool.pool, key:pricePool.key };
+    const scope = 'backend-depth-reuse';
+    const snapshot = { state:1, depth:100n, reserve0:100n, reserve1:200n, sqrtPriceX96:0n, tick:0, lpFee:2500, protocolFee:0 };
+    rememberCandidatePricePools(scope,[pool],[{snapshot,observedAt:Date.now()-2000}]);
+    expect(pricePath(scope,token,[usd],wrapped)?.[0].pool).toBe(pool.pool);
+    rememberCandidatePricePools(scope,[pool],[{snapshot:{...snapshot,depth:0n},observedAt:Date.now()-3000}]);
+    expect(pricePath(scope,token,[usd],wrapped)?.[0].pool).toBe(pool.pool);
+    clock.mockReturnValue(1800000000000+59000);
+    expect(pricePath(scope,token,[usd],wrapped)).toBeUndefined();
+  });
   it('uses the quoted multihop pools in either direction, without a depth read or a different direct pool', () => {
     const first = v2(usd, a(11)), last = v2(a(11), a(12), 2);
     expect(path(raw([first.step, last.step]), a(12))?.map((p) => p.pool)).toEqual([last.pool, first.pool]);

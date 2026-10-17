@@ -69,6 +69,7 @@ function remember(revision:string, entries:readonly Observed[]):void {
   let values = observations.get(revision);if (!values) { values = new Map();observations.set(revision, values); }
   for (const value of entries) {
     const key = candidatePoolKey(value.pool), old = values.get(key);
+    if (old && old.at > value.at) continue;
     // A cached price source supplies identity only; it cannot replace fresh measured depth (including zero).
     if (value.depth === undefined && old && Date.now() - old.at < TTL) continue;
     values.set(key, value);
@@ -80,6 +81,11 @@ function remember(revision:string, entries:readonly Observed[]):void {
 }
 export function rememberPricePools(revision:string, candidates:Candidates):void {
   remember(revision, candidates.pools.map((pool, i) => ({ pool, depth: candidates.depths[i], snapshot: candidates.snapshots?.[i], at: Date.now() })));
+}
+/** Backend candidates carry the existing observation time; receipt never renews depth freshness. */
+export function rememberCandidatePricePools(revision:string, pools:readonly Pool[], states:readonly { snapshot:PoolSnapshot; observedAt:number }[]):void {
+  if (pools.length !== states.length) throw new Error('CANDIDATE_STATE_LENGTH');
+  remember(revision, pools.map((pool, i) => ({ pool, depth:states[i].snapshot.depth, snapshot:states[i].snapshot, at:states[i].observedAt })));
 }
 /** Persist only independently selected price sources, never the transaction's amount-dependent winning pools. */
 export function capturePricePoolHints(scope:string, tokens:readonly Address[], anchors:readonly Address[], wrapped:Address):Pool[] {

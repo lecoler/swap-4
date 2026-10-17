@@ -46,6 +46,10 @@ import { aliasRouterFixture, aliasFundingOverrides } from '../scripts/alias-rout
 import type { PoolSourceService } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/types';
 import type { QuoteRequestContext } from '../../../../src/ecosystems/evm/domains/quotes/quote-source';
 import { localVM } from '../../robinhood/test/vm.mjs';
+import { compileLayeredQuoter } from '../../../../scripts/generate-layered-quoter.mjs';
+import { LAYERED_QUOTER_ABI } from '../../../../src/ecosystems/evm/domains/swap-aggregator/abi/LayeredPathQuoter';
+import { parseCandidates } from '../../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
+import { BSC_CANDIDATE_SERVICE } from '../../../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc-candidates';
 
 const state = vi.hoisted(() => ({ deployment: undefined as AggregatorDeployment | undefined, market: undefined as MarketDeployment | undefined,
   genius: undefined as typeof import('../../../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc-genius').BSC_GENIUS_DEPLOYMENT,
@@ -61,6 +65,9 @@ const samples = [['FourMeme', '0xc51e7ffeea54a40c46fdff5cb50d08b499d5ffff'], ['O
 const report:unknown[] = [], calls:unknown[] = [];
 const auditStarted = Date.now();
 const deployed = process.env.AGGREGATOR_TEST_DEPLOYED === '1';
+const backendService = process.env.BSC_TEST_CANDIDATE_SERVICE === '1' ? process.env.BSC_TEST_LAYERED_DEPLOYED === '1' ? BSC_CANDIDATE_SERVICE : {
+  endpoint: 'https://api.muskswap.ai/v2/candidates', quoter: '0x0000000000000000000000000000000000b3e002' as Address, revision: 'backend-local-validation',
+} : undefined;
 let block:Hex, overrides:unknown;
 async function rpc(method:string, params:unknown[]) {
   const response = await fetch(RPC, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ jsonrpc: '2.0', id: 1, method, params }), signal: AbortSignal.timeout(60000) });
@@ -87,6 +94,14 @@ beforeAll(async () => {
   }
   // Live mode retains deployed code and storage; only the sample payer is funded for eth_call.
   overrides = { ...fixture?.overrides, [USER]: { balance: toHex(10n ** 22n) } };
+  if (backendService) {
+    expect(deployed).toBe(true);
+    if (process.env.BSC_TEST_LAYERED_DEPLOYED !== '1') {
+      const artifact = await compileLayeredQuoter();
+      overrides = { ...(overrides as object), [backendService.quoter]: { code: artifact.runtime } };
+    }
+  }
+  if (process.env.BSC_TEST_CANDIDATE_SERVICE === '1') expect(backendService).toBeDefined();
   if (process.env.BSC_TEST_V2_ARTIFACT) {
     const artifact = JSON.parse(await fs.readFile(process.env.BSC_TEST_V2_ARTIFACT, 'utf8'));
     expect(artifact.name).toBe('PancakeV2Adapter');
@@ -121,11 +136,11 @@ beforeAll(async () => {
     overrides = { ...(overrides as object), ...genius.overrides };
     }
   }
-  const call = async (tx:Record<string, unknown>) => {
+  const call = async (tx:Record<string, unknown>, at:Hex|'latest'=block) => {
  const start = Date.now();let bytes = 0;const detail: Record<string, unknown> = {};
     if (process.env.BSC_TEST_RPC_INPUTS === '1' && (tx.to === state.deployment!.contracts.CandidatePools || String(tx.data).startsWith('0x82ad56cb'))) detail.tx = tx;
     try {
-    const result = await rpc('eth_call', [tx, block, overrides]);bytes = (result.length - 2) / 2;
+    const result = await rpc('eth_call', [tx, at, overrides]);bytes = (result.length - 2) / 2;
     if (process.env.BSC_TEST_PERFORMANCE === '1') try {
       if (tx.to === state.deployment!.contracts.CandidatePools) {
         const decoded = decodeFunctionData({ abi: CANDIDATES_ABI, data: tx.data as Hex });detail.method = decoded.functionName;
@@ -135,6 +150,11 @@ beforeAll(async () => {
       } else if (String(tx.data).startsWith('0x82ad56cb')) {
         const decoded = decodeFunctionData({ abi: MULTICALL3_READ_ABI, data: tx.data as Hex });
         detail.method = 'aggregate3';detail.subcalls = decoded.args[0].map((call) => ({ to: call.target, selector: call.callData.slice(0, 10) }));
+      } else if (backendService && tx.to === backendService.quoter) {
+        const decoded = decodeFunctionData({ abi: LAYERED_QUOTER_ABI, data: tx.data as Hex });
+        const quoted = decodeFunctionResult({ abi: LAYERED_QUOTER_ABI, functionName: 'quote', data: result });
+        detail.method = decoded.functionName; detail.groups = decoded.args[0].groups.length;
+        detail.batch = { status: quoted.status, complete: quoted.evaluationComplete, nextGroup: quoted.nextGroup, probes: quoted.probes };
       } else if (tx.to === state.deployment!.contracts.PathQuoter) {
         const decoded = decodeFunctionData({ abi: PATH_QUOTER_ABI, data: tx.data as Hex });detail.method = decoded.functionName;
         if (decoded.functionName === 'quoteRoutesExactInput' || decoded.functionName === 'quoteRoutesExactOutput') {
@@ -152,7 +172,8 @@ beforeAll(async () => {
     requestBytes: (String(tx.data).length - 2) / 2, responseBytes: bytes, ms: Date.now() - start, ...detail });
 }
 };
-  state.rpc = { call: async (input) => ({ data: await call({ to: input.to, data: input.data, from: input.account ?? USER, value: toHex(input.value ?? 0n), gas: toHex(input.gas ?? 45000000n) }) }),
+  state.rpc = { call: async (input) => ({ data: await call({ to: input.to, data: input.data, from: input.account ?? USER, value: toHex(input.value ?? 0n), gas: toHex(input.gas ?? 45000000n) },
+    backendService ? input.blockNumber===undefined?'latest':toHex(input.blockNumber) : block) }),
     readContract: async (input:{ address: Address;functionName: 'allowance';args: readonly[Address, Address] }) => decodeFunctionResult({ abi: erc20Abi, functionName: input.functionName, data: await call({ to: input.address, data: encodeFunctionData({ ...input, abi: erc20Abi }) }) }) } as AggregatorRpc;
 });
 afterAll(async () => { await fs.mkdir('.tmp/bsc-swap', { recursive: true });await fs.writeFile(`.tmp/bsc-swap/${process.env.BSC_TEST_REPORT ?? 'frontend'}${deployed ? '-deployed' : ''}.json`, JSON.stringify({ block, deployed, report, calls }, (_k, v) => typeof v === 'bigint' ? v.toString() : v, 2)); });
@@ -170,12 +191,23 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
   // This option is diagnostic only; it does not change product transport or RPC traffic.
   const originalFetch = globalThis.fetch;
   const sourceHttp: { path: string; started: number; headersMs: number; status?: number; error?: string }[] = [];
+  const serviceEvents: unknown[][] = [];
   const measuredFetch: typeof fetch = async (input, init) => {
     const url = new URL(typeof input === 'string' ? input : input instanceof URL ? input.href : input.url);
     if (process.env.BSC_TEST_SOURCE_TIMELINE !== '1' || url.href === new URL(RPC).href) return originalFetch(input, init);
     const entry = { path: url.origin + url.pathname, started: Date.now(), headersMs: 0 } as typeof sourceHttp[number];
     sourceHttp.push(entry);
-    try { const response = await originalFetch(input, init);entry.status = response.status;return response; }
+    try {
+      const requestInit = backendService && url.href === backendService.endpoint ? { ...init, headers: {
+        ...Object.fromEntries(new Headers(init?.headers)), Origin: 'http://localhost:3000', 'User-Agent': 'MuskSwap-ReadOnly-Audit',
+      } } : init;
+      const response = await originalFetch(input, requestInit);entry.status = response.status;
+      if (backendService && url.href === backendService.endpoint && response.ok) {
+        const events: unknown[] = [];serviceEvents.push(events);
+        void response.clone().text().then(text => events.push(...text.trim().split('\n').map(parseCandidates))).catch(() => events.push({type:'test-stream-read-failed'}));
+      }
+      return response;
+    }
     catch (error) { entry.error = error instanceof Error ? error.name : 'FETCH_ERROR';throw error; }
     finally { entry.headersMs = Date.now() - entry.started; }
   };
@@ -190,7 +222,7 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
   });
   else if (process.env.BSC_TEST_SOURCE_TIMELINE === '1') vi.stubGlobal('fetch', measuredFetch);
   try {
-  const specs = JSON.parse(await fs.readFile(process.env.BSC_TEST_SAMPLES!, 'utf8')) as { token: Address; amount: string; direction?: 'buy' | 'sell'; baseToken?: Address; quoteSide?: 'exactIn' | 'exactOut' }[];
+  const specs = JSON.parse(await fs.readFile(process.env.BSC_TEST_SAMPLES!, 'utf8')) as { token: Address; amount: string; direction?: 'buy' | 'sell'; baseToken?: Address; quoteSide?: 'exactIn' | 'exactOut'; v2Routing?: import('../../../../src/ecosystems/evm/domains/trading/types').Token['v2Routing'] }[];
   expect(specs.length).toBeLessThanOrEqual(16);
   const profile = bscSourceProfile();
   const sourceReport = process.env.BSC_TEST_SOURCE_REPORT
@@ -268,6 +300,7 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
     try { const result = await realSearch.apply(this, args);detail.result = result;return result; } finally { detail.ms = Date.now() - auditStarted - startedMs; }
   }) : undefined;
   for (const sample of specs) {
+    if (backendService) block = await rpc('eth_blockNumber', []); // Test snapshot only; not a frontend request.
     expect(sample.token).toMatch(/^0x[0-9a-fA-F]{40}$/);
     expect(sample.amount).toMatch(/^\d+(\.\d+)?$/);
     // Optional EO samples describe a receive amount and are quote diagnostics;
@@ -277,16 +310,17 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       { to: sample.token, data: encodeFunctionData({ abi: erc20Abi, functionName: 'decimals' }) }, block]) }));
     const baseAddress = sample.baseToken?.toLowerCase() as Address ?? CHAIN.usdg as Address;
     expect(baseAddress).toMatch(/^0x[0-9a-fA-F]{40}$/);
-    const baseDecimals = baseAddress === CHAIN.usdg ? 18 : Number(decodeFunctionResult({ abi: erc20Abi, functionName: 'decimals',
+    const baseDecimals = baseAddress === CHAIN.usdg || baseAddress === ZERO ? 18 : Number(decodeFunctionResult({ abi: erc20Abi, functionName: 'decimals',
       data: await rpc('eth_call', [{ to: baseAddress, data: encodeFunctionData({ abi: erc20Abi, functionName: 'decimals' }) }, block]) }));
     const stableToken = { chainId: 56, address: baseAddress, decimals: baseDecimals, symbol: baseAddress === CHAIN.usdg ? 'USDT' : 'BASE' };
-    const sampleToken = { chainId: 56, address: sample.token.toLowerCase() as Address, decimals, symbol: 'SAMPLE' };
+    const sampleToken = { chainId: 56, address: sample.token.toLowerCase() as Address, decimals, symbol: 'SAMPLE', v2Routing: sample.v2Routing };
     const [inputToken, outputToken] = sample.direction === 'sell' ? [sampleToken, stableToken] : [stableToken, sampleToken];
     const events: PoolSourceEvent[] = [], stages: unknown[] = [], sourceTiming: unknown[] = [], sourceGraphs: unknown[] = [];
     const sourceTimeline: { ms: number; event: PoolSourceEvent }[] = [];
     const timelineStops: (() => void)[] = [];let observing = false;
     const started = Date.now(), callsBefore = calls.length;
     const httpBefore = sourceHttp.length;
+    const serviceBefore = serviceEvents.length;
     if (sourceReport) replayStarts.set(sample.token, started);
     const actualService: PoolSourceService = { subscribe(request, listener) {
       if (process.env.BSC_TEST_SOURCE_TIMELINE === '1' && !observing) {
@@ -309,7 +343,7 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       events.push(event);listener(event);
     });
 } };
-    const source = createAggregatorModeQuoteSource([{ chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile,
+    const source = createAggregatorModeQuoteSource([{ chainId: 56, policy: BSC_DISCOVERY_POLICY, sourceProfile: bscSourceProfile, candidateService: backendService,
       fastRoutes: process.env.BSC_TEST_LEGACY_FAST_ROUTES === '1' ? bscLegacyFastRoutes : undefined }], actualService);
     const record: Record<string, unknown> = { sample, decimals, sourceReport: process.env.BSC_TEST_SOURCE_REPORT, events, stages, sourceTiming, sourceGraphs, sourceTimeline,
       replayTiming: process.env.BSC_TEST_REPLAY_TIMING === '1',
@@ -332,6 +366,18 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       const raw = quote.raw as RawAggregatorQuote;
       record.quote = { input: raw.quote.amountIn, output: raw.quote.amountOut, plan: raw.quote.plan, route: quote.preview?.route,
         evaluationComplete: raw.evaluationComplete, prunedByK: raw.prunedByK, liquidityFiltered: raw.liquidityFiltered, depthFiltered: raw.depthFiltered };
+      if (backendService) {
+        record.serviceEvents = serviceEvents.slice(serviceBefore);
+        // Source failures are reported separately; every accepted group must finish comparison.
+        const batches = (record.quoteRpc as { method?:string; batch?:{ complete:boolean } }[]).filter(c=>c.method==='quote');
+        expect(batches.length).toBeGreaterThan(0);expect(batches.at(-1)?.batch?.complete).toBe(true);
+        for (const search of searchDetails ?? []) {
+          const item = search as { selection:{kind?:string}; result?:{evaluationComplete:boolean} };
+          if(item.selection.kind==='layered')expect(item.result?.evaluationComplete).toBe(true);
+        }
+        expect(events).toHaveLength(0);
+        expect((record.sourceHttp as { path: string }[]).filter(r => r.path.endsWith('/v2/candidates'))).toHaveLength(1);
+      }
       if (process.env.BSC_TEST_EXECUTE_QUOTES === '1') {
         const funded = await aliasFundingOverrides(rpc, block, USER, state.deployment!.contracts.SwapExecutor, inputToken.address, raw.quote.amountIn * 2n);
         const data = await rpc('eth_call', [{ from: USER, to: state.deployment!.contracts.SwapExecutor, gas: toHex(45_000_000n),

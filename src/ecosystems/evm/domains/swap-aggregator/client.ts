@@ -118,8 +118,8 @@ export class AggregatorClient {
   constructor(readonly deployment: AggregatorDeployment, readonly rpc: AggregatorRpc = createPublicReadClient(deployment.chainId), private readonly selectRoutes?: RouteSelector) {
     getAggregatorProfile(deployment.chainId);
   }
-  async call<T>(address: Address, abi: Abi, functionName: string, args: readonly unknown[], account?: Address, value = 0n, gas = 50_000_000n): Promise<T> {
-    const result = await this.rpc.call({ to: address, data: encodeFunctionData({ abi, functionName, args }), blockTag: 'latest', account, value, gas, batch: false });
+  async call<T>(address: Address, abi: Abi, functionName: string, args: readonly unknown[], account?: Address, value = 0n, gas = 50_000_000n, blockNumber?: bigint): Promise<T> {
+    const result = await this.rpc.call({ to: address, data: encodeFunctionData({ abi, functionName, args }), ...(blockNumber===undefined?{blockTag:'latest' as const}:{blockNumber}), account, value, gas, batch: false });
     if (!result.data || result.data === '0x') throw new Error('AGGREGATOR_EMPTY_RESULT');
     return decodeFunctionResult({ abi, functionName, data: result.data }) as T;
   }
@@ -264,9 +264,10 @@ export class AggregatorClient {
       context: prepare.context,
     };
   }
-  async search(selection: CandidateSelection | KnownPoolRoutes, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
+  async search(selection: CandidateSelection | KnownPoolRoutes | import('./layered-types').LayeredCandidates, amount: bigint, exactOutput: boolean, prepare: QuotePreparation,
     current: () => boolean = () => true, onProgress?: (result: TimedSearchResult) => void | Promise<void>): Promise<TimedSearchResult> {
     if (!current()) throw new DOMException('Quote superseded', 'AbortError');
+    if ('kind' in selection && selection.kind === 'layered') return (await import('./layered-client')).searchLayered(this,selection,amount,exactOutput,prepare,current,onProgress);
     const selected = this.routesFor(selection, amount, exactOutput, prepare);
     const identity = stableHash([selected.request.candidates.tokenIn, selected.request.candidates.tokenOut, selected.request.candidates.maxHops,
       selected.routes.map(stableHash).sort(), amount, exactOutput, prepare.context, prepare.account]);
