@@ -39,6 +39,8 @@ export interface AggregatorQuoteOptions extends QuoteRequestOptions {
   /** Selection-only quote: stop at the first working route, without full-stage maintenance. */
   firstOnly?: boolean;
   beforeSearch?: () => void;
+  /** Preparation can resolve the initially unknown market identity. */
+  onPrepared?: () => void;
   sourceLease?: AbortSignal;
   /** Only metadata waiting; candidate reads and path RPCs must finish before takeover. */
   onSourceWait?: (waiting: boolean) => void;
@@ -89,6 +91,7 @@ export class AggregatorQuoteSource implements QuoteSource {
       };
       // A cancelled preparation must not supersede a newer request for the same pair.
       checkAborted(options.signal);
+      options.onPrepared?.();
       const identity = `${aggregatorRouteKey(context, deployment)}:${(typeof revision === 'function' ? revision(context.chainId) : revision) ?? 'templates-v1'}:${prepare.revision ?? ''}${prepare.discoveryTokens?.length ? `:${stableHash(prepare.discoveryTokens)}` : ''}`;
       const generation = beginAggregatorRouteRequest(identity);
       const current = () => generation.current() && !options.signal?.aborted;
@@ -99,7 +102,7 @@ export class AggregatorQuoteSource implements QuoteSource {
       if (amount <= 0n) throw new Error('AGGREGATOR_AMOUNT_INVALID');
       active();
       const pricingKey = stableHash([identity, amount, eo, prepare.context, prepare.account, prepare.boundaries,
-        context.feeMode, context.feeConfigVersion, context.exactOutTaxBps]);
+        context.feeMode, context.feeConfigVersion]);
       const makeResult = (quote: RouteQuote, diagnostics: AggregatorRouteRecord['diagnostics'], createdAt: number) => {
         active();
         if (quote.amountIn <= 0n || quote.amountOut <= 0n) throw new Error('AGGREGATOR_EMPTY_QUOTE');
@@ -218,14 +221,23 @@ export class AggregatorQuoteSource implements QuoteSource {
           // A disconnected local/light graph cannot produce a quote. Wait for
           // the next source stage instead of sending an empty route RPC.
           if (!('kind' in selected) && selected.hasRoute === false) return selected.discoveryComplete;
+          let processed: { quote: RouteQuote; quotedAt?: number; prepared: RouteQuote['plan']; priced: RouteQuote; pricedAt: number } | undefined;
           const publish = async (found: TimedSearchResult) => {
             active();
             if (found.status !== 0) return;
             const prepared = eo ? applyTransferObservations(found.quote.plan, { deployment, account: context.account, recipient: prepare.context.recipient, amount }) : found.quote.plan;
-            let pricedAt = found.quotedAt ?? Date.now();
+            const reused = processed?.quote === found.quote && processed.quotedAt === found.quotedAt
+              && stableHash(planStructure(processed.prepared)) === stableHash(planStructure(prepared)) ? processed : undefined;
+            // A continuation can return the same winner from its pinned block. A newer,
+            // already tax-corrected quote of that exact route need not be corrected again.
+            const corrected = prepared !== found.quote.plan && best && bestQuotedAt >= (found.quotedAt ?? Date.now())
+              && Date.now() >= bestQuotedAt && Date.now() - bestQuotedAt < getQuoteCacheSoftTtlMs(context.chainId)
+              && stableHash(planStructure(prepared)) === stableHash(planStructure(best.plan)) ? best : undefined;
+            let pricedAt = corrected ? bestQuotedAt : reused?.pricedAt ?? found.quotedAt ?? Date.now();
             const stale = Date.now() < pricedAt || Date.now() - pricedAt >= getQuoteCacheSoftTtlMs(context.chainId);
-            let priced = prepared !== found.quote.plan || stale ? await client.requote(prepared, amount, eo, prepare) : found.quote;
-            if (prepared !== found.quote.plan || stale) pricedAt = Date.now();
+            const reprice = (!reused && !corrected && prepared !== found.quote.plan) || stale;
+            let priced = reprice ? await client.requote(prepared, amount, eo, prepare) : corrected ?? reused?.priced ?? found.quote;
+            if (reprice) pricedAt = Date.now();
             const sameRoute = best && stableHash(planStructure(priced.plan)) === stableHash(planStructure(best.plan));
             if (best && !sameRoute && (Date.now() < bestQuotedAt || Date.now() - bestQuotedAt >= getQuoteCacheSoftTtlMs(context.chainId))) {
               // The path result has just been priced. Only an aged cached alternative needs another read.
@@ -236,6 +248,7 @@ export class AggregatorQuoteSource implements QuoteSource {
               }
             }
             active();
+            processed = { quote: found.quote, quotedAt: found.quotedAt, prepared, priced, pricedAt };
             if (!best || sameRoute || better(priced, best)) accept(priced, diagnostic(found), pricedAt);
             else persist(0, amount.toString());
           };

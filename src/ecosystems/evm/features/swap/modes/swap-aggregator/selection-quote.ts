@@ -3,6 +3,7 @@ import { SWAP_REFRESH_POLICY } from '../../../../config/quote-lifetime';
 import { buildQuoteRate, type QuoteRate } from '../../../../domains/quotes/quote-estimate';
 import type { QuoteRequestContext, QuoteResult, QuoteSource } from '../../../../domains/quotes/quote-source';
 import type { AggregatorQuoteSource } from '../../../../domains/swap-aggregator/quote-source';
+import { sharePendingAggregatorQuote } from './pending-quote';
 
 interface Warmup {
   key: string; controller: AbortController; claimed: boolean; waitingForSources: boolean; done: Promise<void>;
@@ -21,6 +22,9 @@ function waitForWarmup(pending: Promise<void>, signal?: AbortSignal): Promise<vo
 /** Shares the registered quote source, route cache and candidate flights. Never exposes a seed as executable. */
 export function withSelectionQuote(source: AggregatorQuoteSource, scope: (context: QuoteRequestContext) => string): QuoteSource {
   const quote = source.quote.bind(source);
+  // exactOutTaxBps belongs to legacy RouteFi compatibility; aggregator losses are prepared per route.
+  const pendingQuote = sharePendingAggregatorQuote(quote, context => `${scope(context)}:${
+    context.quoteSide === 'exactOut' ? context.receiveAmount : context.payAmount}`);
   const rates = new Map<string, QuoteRate>();
   let warmup: Warmup | undefined;
   const read = (key: string) => {
@@ -83,7 +87,7 @@ export function withSelectionQuote(source: AggregatorQuoteSource, scope: (contex
         if (!options.signal?.aborted && scope(context) === key) remember(key, result, 'confirmed');
         return result;
       };
-      return quote(context, { ...options, onProgress: (result) => { record(result);options.onProgress?.(result); } }).then(record);
+      return pendingQuote(context, { ...options, onProgress: (result) => { record(result);options.onProgress?.(result); } }).then(record);
     },
   } satisfies Partial<QuoteSource>);
 }

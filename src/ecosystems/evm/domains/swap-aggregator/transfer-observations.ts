@@ -26,11 +26,15 @@ function identity(plan: ExecutionPlan, scope: ObservationScope) {
 export function applyTransferObservations(plan: ExecutionPlan, scope: ObservationScope): ExecutionPlan {
   const key = identity(plan, scope), entry = observations.get(key);
   if (!entry || entry.expiresAt <= Date.now()) { observations.delete(key); return plan; }
+  let changed = false;
   const update = (items: ExecutionPlan['segments']) => items.map((step) => {
     const context = entry.contexts.get(stepKey(step));
-    return context ? { ...step, segment: { ...step.segment, params: { ...step.segment.params, context } } } : step;
+    if (!context || context === step.segment.params.context) return step;
+    changed = true;
+    return { ...step, segment: { ...step.segment, params: { ...step.segment.params, context } } };
   });
-  return { ...plan, segments: update(plan.segments) };
+  const segments = update(plan.segments);
+  return changed ? { ...plan, segments } : plan;
 }
 
 /** A revert observation only prepares the next quote. A successful complete EO simulation remains mandatory. */

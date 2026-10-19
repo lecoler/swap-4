@@ -112,7 +112,12 @@ export function marketSelection(client:MarketClient, input:Classification, outpu
   const usable = (c:Classification, sell:boolean) => c.readStatus === 0 && hasMarketField(c, MarketField.identity)
     || c.readStatus === 1 && hasMarketField(c, MarketField.identity | MarketField.capabilities) && [1, 3, 4].includes(c.launchStage) && (sell ? c.canSell : c.canBuy);
   const values = [input, output];
-  return { chainId: client.config.deployment.chainId, revision: stableHash([client.revision, values.map((c) => [c.marketRef, c.readStatus, c.validFields])]), input, output,
+  // Detail availability (progress/tax/price bits) does not change the market to trade.
+  // Keep the actual boundary, pool and execution capabilities in the quote identity.
+  const routing = values.map((c) => [c.marketRef, c.readStatus,
+    c.validFields & (MarketField.identity | MarketField.market | MarketField.capabilities),
+    c.platformId, c.launchStage, c.executionProtocol, c.quoteToken, c.pool, c.canBuy, c.canSell, c.supportsRecipient]);
+  return { chainId: client.config.deployment.chainId, revision: stableHash([client.revision, routing]), input, output,
     ready: usable(input, true) && usable(output, false), internal: values.some((c) => c.readStatus === 1 && c.launchStage === 1),
     supportsRecipient: values.every((c) => c.readStatus !== 1 || c.executionProtocol !== 4 || c.supportsRecipient),
   };

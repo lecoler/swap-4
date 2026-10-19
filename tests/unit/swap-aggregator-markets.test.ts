@@ -166,6 +166,19 @@ describe('market lifecycle and uniform helper ABI', () => {
     await client.inspect([after], a(80));expect(call).toHaveBeenCalledTimes(2);
     await client.inspect([after]);expect(call).toHaveBeenCalledTimes(2);
   });
+  it('keeps the quote identity when details arrive, but invalidates execution changes', () => {
+    const client = new MarketClient(config, { call: vi.fn(), request: vi.fn() } as never);
+    const input = classification(a(31)), output = curve();
+    const revision = marketSelection(client, input, output).revision;
+    expect(marketSelection(client, input, { ...output, validFields: 399n }).revision).toBe(revision);
+    const changes: Partial<Classification>[] = [
+      { readStatus: 2 }, { validFields: 1n }, { launchStage: 3 }, { executionProtocol: 2 },
+      { quoteToken: a(32) }, { pool: { ...output.pool, pool: a(77) } },
+      { canBuy: false }, { canSell: false }, { supportsRecipient: true },
+      { marketRef: { ...output.marketRef, market: a(78) } },
+    ];
+    for (const change of changes) expect(marketSelection(client, input, { ...output, ...change }).revision).not.toBe(revision);
+  });
   it('encodes a curve boundary without replacing user endpoints or inventing a pool', () => {
     const boundary = marketBoundary(curve(), false, deployment)!;
     expect(boundary.internalMarket).toBe(true);expect(boundary.tokenIn).toBe(a(31));expect(boundary.tokenOut).toBe(a(30));expect(boundary.pool.pool).toBe(a(0));
