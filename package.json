@@ -19,6 +19,7 @@
     "preview": "vite preview --host 0.0.0.0",
     "measure:first-screen": "node scripts/measure-first-screen.mjs",
     "measure:first-quote": "node scripts/measure-first-screen.mjs --first-quote",
+    "measure:browser-quotes": "node scripts/measure-browser-quotes.mjs",
     "report:bundle": "node scripts/report-bundle-budget.mjs",
     "report:evm-runtime-experiments": "node scripts/report-evm-runtime-experiments.mjs",
     "rpc:add": "node scripts/add-rpc-node.mjs",
