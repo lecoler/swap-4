@@ -1,0 +1,47 @@
+{
+  "chainId": 56,
+  "status": "complete",
+  "preview": {
+    "chainId": 56,
+    "status": "ready-for-review",
+    "sourceHash": "0xea3f471a2964c05a1dbffb60179ada4711a0facc629c132fe7133a9d2c688450",
+    "compiler": "0.8.34+commit.80d5c536.Emscripten.clang",
+    "runtimeBytes": 19494,
+    "row": {
+      "name": "LayeredPathQuoter",
+      "address": "0x64fAA5Acd97e75AEF43516007C4BC7aD5EF3246D",
+      "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+      "nonce": 84,
+      "valueWei": "0",
+      "estimatedGas": "4304400",
+      "gasLimit": "5165280",
+      "creationHash": "0x3e3f94062577fc56dd2694a5c48d1e4263dd32087f7843fae720159e3d9e37bd",
+      "runtimeHash": "0xa2d1343ec8de759c7775a156503c5f6537da3c5cc8e571a99f95fd4b7eddbc50"
+    },
+    "gasPriceCapWei": "100000000",
+    "estimatedCostWei": "215220000000000",
+    "maximumCostWei": "516528000000000",
+    "funded": true,
+    "endpoint": "https://api.muskswap.ai/v2/candidates",
+    "revision": "bsc-candidates-ea3f471a2964",
+    "previewHash": "0x055d401de28436731164e0e98f06cbfa578e27622fd64b6dc3cfde1e5ef99269"
+  },
+  "deployment": {
+    "name": "LayeredPathQuoter",
+    "address": "0x64fAA5Acd97e75AEF43516007C4BC7aD5EF3246D",
+    "deployer": "0xAD9ed10Fac1926001FEc9F84bf39625f671bd4d1",
+    "nonce": 84,
+    "valueWei": "0",
+    "estimatedGas": "4304400",
+    "gasLimit": "5165280",
+    "creationHash": "0x3e3f94062577fc56dd2694a5c48d1e4263dd32087f7843fae720159e3d9e37bd",
+    "runtimeHash": "0xa2d1343ec8de759c7775a156503c5f6537da3c5cc8e571a99f95fd4b7eddbc50",
+    "status": "confirmed",
+    "transactionHash": "0xcc4c3a5142e4dcd290655d8a5f9810dacdebc5bac8bc10fd96f9f5c5a2611fb7",
+    "gasPriceWei": "60000000",
+    "blockNumber": "128552245",
+    "gasUsed": "4269349",
+    "effectiveGasPrice": "60000000"
+  },
+  "verifiedAt": "2026-10-19T12:13:25.741Z"
+}

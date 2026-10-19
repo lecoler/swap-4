@@ -92,7 +92,9 @@ BSC 指定金额核查的样本可增加 `direction: "sell"`，此时金额单�
 | `BSC_LEG_RPC`、`BSC_LEG_BLOCK`、`BSC_LEG_REPEATS` | 指定公开节点、可读区块及轮次；不读取项目节点配置。对照必须同块，历史状态过期不计成功 |
 | `BSC_LEG_CALL_GAS` | 当前原型外层预算，默认 50000000；提高仅作诊断，不能计为 5000 万通过 |
 | `BSC_LEG_REPLAY`、`BSC_LEG_REPLAY_CURRENT=1` | 重放原型报告；CURRENT 模式在新可读同块比较前/后源码，避免把已裁剪的历史状态当成功 |
+| `BSC_LEG_CASE_BLOCK=1`、`BSC_LEG_EI_AMOUNT` | 重放 `prepared` 候选流时，每样本固定一个新鲜区块，全部前后轮次使用该块；EI_AMOUNT 将既有 EO 允许路线重建为正向树，金额单位为输入币最小单位，不只翻转方向标记。此模式不重新获取来源或深度；报告记录源码 SHA-256，要求最终报价与执行路径完全一致 |
 | `BSC_LEG_COMPARE_SOURCE`、`BSC_LEG_COMPARE_GAS` | 编译改前原型与当前版本交替比较；改前预算默认等于当前预算。配合 SERVICE 使用完全相同的候选和上下文，分别记录旧产品基线与本次改前/改后，避免混淆覆盖差异 |
+| `BSC_LEG_STREAM_REPLAY`、`BSC_LEG_STREAM_BASELINE` | 重放前端审计报告中的真实 `serviceEvents` 到达时间，BASELINE 指向保存的改前候选读取器；配合 COMPARE_SOURCE、REPEATS 同块交替比较。使用真实前端读取队列与合约游标，包含快报路线同块复算；分别记录每批组、Gas、RPC、首报/完整耗时，并断言唯一允许路线、池集合、最终报价对象一致。来源/深度延迟为记录重放，不是新的后端冷启动测量 |
 | `BSC_LEG_LAYERED_ONLY=1` | 省去“筛后整路”中间对照，仍执行原整路基线；默认比较原整路、筛后整路及新原型 |
 | `BSC_LEG_PROFILE=1` | 诊断记录请求、调用目标、calldata 哈希/selector、每次调用/重试 Gas 和错误，按相同调用统计重复；关闭后才进行正式性能对照 |
 | `BSC_LEG_COUNT_ONLY=1` | 只检查组合规模，不报价 |

@@ -122,6 +122,20 @@ contract LayeredPathQuoter {
                 if(step+1<hops){if(node.next.length!=1)revert InvalidRequest();n=node.next[0];}
                 else if(node.next.length!=0)revert InvalidRequest();
             }
+            // A shared manager EO suffix uses the same probe cache across both
+            // singleton and multi-choice groups. Its failure must not be
+            // repeated inside each whole-route shortcut.
+            // Ordinary singleton routes still go directly to full verification.
+            if(s.eo&&r.groups.length>1&&_sharedEO(r,path)){
+                uint256 amount=w.amount;
+                if(w.feeEdge==hops){
+                    amount=SwapMath.gross(amount,r.context.finalTransferBps);
+                    amount=SwapMath.gross(amount,s.fees.bps);
+                }
+                (bool ok,)=_probe(r.legs[path[hops-1]],amount,s,
+                    w.feeEdge==hops?s.executor:r.context.recipient,cache);
+                if(!ok){Choice memory failed;failed.result.error=bytes("ALL_LEG_QUOTES_FAILED");return failed;}
+            }
             return _verify(r,path,w.feeEdge,0,s,cache);
         }
         // Equivalent continuations share the same key even when supplied as a trie.
@@ -138,6 +152,26 @@ contract LayeredPathQuoter {
             for(uint256 i;i<tree.rejected.length;++i)rejected[i]=tree.rejected[i];
             rejected[tree.rejected.length]=keccak256(abi.encode(picked.result.path));tree.rejected=rejected;
         }
+    }
+
+    function _sharedEO(Request calldata r,uint256[] memory path) private view returns(bool){
+        uint256 legIndex=path[path.length-1];
+        T.QuoteLeg calldata leg=r.legs[legIndex];
+        if(leg.protocol!=T.Protocol.V4&&leg.protocol!=T.Protocol.InfinityCL&&leg.protocol!=T.Protocol.InfinityBin)return false;
+        // Unknown hooks may depend on other legs' state. Keep their original
+        // whole-route shortcut; never infer its failure from an isolated probe.
+        for(uint256 i;i<path.length;++i)if(!_independent(r.legs[path[i]]))return false;
+        uint256 occurrences;
+        for(uint256 g;g<r.groups.length;++g){
+            Group calldata group=r.groups[g];
+            for(uint256 j;j<group.roots.length;++j)if(group.nodes[group.roots[j]].leg==legIndex){
+                // One occurrence is this group itself. Count groups, not
+                // duplicate roots, and keep unshared singletons on the shortcut.
+                if(++occurrences>1)return true;
+                break;
+            }
+        }
+        return false;
     }
 
     function _tails(Group calldata group) private pure returns(bytes32[] memory tails){
@@ -231,9 +265,11 @@ contract LayeredPathQuoter {
         private returns(Choice memory chosen)
     {
         T.QuoteLeg[] memory path=new T.QuoteLeg[](indices.length);
-        chosen.result.path=new uint256[](indices.length);
-        for(uint256 h;h<indices.length;++h){path[h]=r.legs[indices[h]];chosen.result.path[h]=indices[h];}
-        ++cache.fullChecks;
+        // Both callers own an immutable path copy; do not allocate/copy it again.
+        chosen.result.path=indices;
+        for(uint256 h;h<indices.length;++h)path[h]=r.legs[indices[h]];
+        // Bounded by the in-memory route walk and available call gas.
+        unchecked { ++cache.fullChecks; }
         (bool ok,bytes memory data)=_budgetCall(s.fixedQuoter,abi.encodeCall(ILayeredFixedQuoter.quotePath,
             (path,feeEdge,s.eo,r.amount,r.context)),s.probeGas,cache);
         if(!ok){chosen.result.error=data.length==0?bytes("EMPTY_FULL_QUOTE_FAILURE"):data;return chosen;}

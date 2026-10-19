@@ -1,12 +1,13 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import solc from 'solc';
 import { expect, test } from 'vitest';
-import { decodeAbiParameters, decodeFunctionData, decodeFunctionResult, encodeFunctionData, encodeFunctionResult, parseAbiParameters, parseUnits, toHex, type Address, type Hex } from 'viem';
-import { AggregatorClient, bindCandidatePools, type AggregatorRpc } from '../../../../src/ecosystems/evm/domains/swap-aggregator/client';
+import { decodeAbiParameters, decodeFunctionData, decodeFunctionResult, encodeFunctionData, encodeFunctionResult, parseAbi, parseAbiParameters, parseUnits, toHex, type Address, type Hex } from 'viem';
+import { AggregatorClient, bindCandidatePools, betterRouteQuote, type AggregatorRpc } from '../../../../src/ecosystems/evm/domains/swap-aggregator/client';
 import { BSC_AGGREGATOR_DEPLOYMENT as deployment } from '../../../../src/ecosystems/evm/domains/swap-aggregator/deployments/bsc';
 import { BSC_AGGREGATOR_PROFILE as profile } from '../../../../src/ecosystems/evm/domains/swap-aggregator/config/bsc';
-import { managerPoolId } from '../../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
+import { managerPoolId,poolIdentity } from '../../../../src/ecosystems/evm/domains/swap-aggregator/pool-address';
 import { createRouteEdges,enumerateCompleteRoutes } from '../../../../src/ecosystems/evm/domains/swap-aggregator/route-enumeration';
 import { createAmountRouteSelector } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/amount-route-selection';
 import { selectAmountAwareCandidates } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/candidate-selection';
@@ -23,6 +24,8 @@ import { connectionScope } from '../../../../backend/candidate-service/connectio
 import { mergePools } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/pool-sources/identity';
 import type { SourceResult } from '../../../../backend/candidate-service/sources';
 import { eligible } from '../../../../backend/candidate-service/service';
+import { backendCandidates } from '../../../../src/ecosystems/evm/features/swap/modes/swap-aggregator/backend-candidates';
+import { stringifyCandidates } from '../../../../src/ecosystems/evm/domains/swap-aggregator/layered-types';
 
 const harness = '0x0000000000000000000000000000000000b3e001' as Address;
 const layeredAddress = '0x0000000000000000000000000000000000b3e002' as Address;
@@ -61,7 +64,8 @@ test.runIf(!!process.env.BSC_LEG_REPORT)('compare greedy legs with current compl
   const sourceReport=process.env.BSC_LEG_SOURCE_REPORT?parseCandidates<{collectedAt:number;request:CandidateStreamRequest;rows:unknown[];results:{source:string;result:SourceResult}[]}>(await fs.readFile(process.env.BSC_LEG_SOURCE_REPORT,'utf8')):undefined;
   if(sourceReport){expect(servicePolicy&&!!beforeFilter).toBe(true);expect(sourceReport.request.chainId).toBe(56);}
   if(beforeScope)expect(!!sourceReport&&!!beforeFilter).toBe(true);
-  const layeredSource = (await fs.readFile(process.env.BSC_LEG_SOURCE ?? 'ca/swap/robinhood/LayeredPathQuoter.sol', 'utf8')).replaceAll('"./', '"robinhood/')
+  const rawLayeredSource=await fs.readFile(process.env.BSC_LEG_SOURCE ?? 'ca/swap/robinhood/LayeredPathQuoter.sol','utf8');
+  const layeredSource = rawLayeredSource.replaceAll('"./', '"robinhood/')
     .replace('bool private constant PROFILE = false;', `bool private constant PROFILE = ${process.env.BSC_LEG_PROFILE === '1'};`)
     .replace('Trace(target,data,firstGas','Trace(target,abi.encode(keccak256(data),bytes4(data)),firstGas');
   const root = path.resolve('ca/swap/bsc/test');
@@ -125,24 +129,129 @@ test.runIf(!!process.env.BSC_LEG_REPORT)('compare greedy legs with current compl
     routePolicy:beforeScope?'native-common-bridge':undefined,scopeBaseline:process.env.BSC_LEG_SCOPE_BASELINE,
     sourceReport:process.env.BSC_LEG_SOURCE_REPORT,sourceCollection:sourceReport&&{collectedAt:sourceReport.collectedAt,rows:sourceReport.rows},
     layered, layeredOnly, layeredGas, compareGas, layeredRuntimeBytes: layeredArtifact?.evm.deployedBytecode.object.length / 2 || undefined,
+    layeredSourceSha256:createHash('sha256').update(rawLayeredSource).digest('hex'),
     baselinePayloadRouteLimit: scope === 'current' ? null : 32, greedyGroupBatch: groupBatch || null,
     note: 'Same-block eth_call, no transactions. Gas is execution metering excluding intrinsic/calldata gas; discovery/setup are separate. Layered mode preserves the exact route trie and verifies complete routes. Its manager-pool EO probes start at 32m; other probes, full checks and the baseline retain 4m/32m empty-failure retry. Quotes use zero external transfer-loss observations. Replay mode uses the recorded corpus/block and does not rerun discovery or the exhaustive baseline.', cases: [] };
   const save = async () => { await fs.mkdir(path.dirname(destination), { recursive: true });await fs.writeFile(destination, json(output) + '\n'); };
+  if(process.env.BSC_LEG_STREAM_REPLAY){
+    expect(beforeArtifact&&layeredArtifact&&process.env.BSC_LEG_STREAM_BASELINE).toBeTruthy();
+    const baseline=(await import(/* @vite-ignore */ path.resolve(process.env.BSC_LEG_STREAM_BASELINE!))).backendCandidates as typeof backendCandidates;
+    const recorded=JSON.parse(await fs.readFile(process.env.BSC_LEG_STREAM_REPLAY,'utf8'));
+    output.streamReplay=process.env.BSC_LEG_STREAM_REPLAY;
+    output.note='Recorded backend event timing, real frontend queue/continuations and same-block eth_call code overrides. Source/depth latency is replayed, not a new cold-backend measurement. Includes the recorded quick-route candidate, freshly quoted at the same block. Setup RPC is excluded; all quote RPC and execution gas are counted.';
+    const revive=(value:any):any=>JSON.parse(JSON.stringify(value),(k,v)=>
+      ['maxHops','sourceIndex','leg'].includes(k)&&typeof v==='string'?BigInt(v):['roots','next'].includes(k)&&Array.isArray(v)?v.map(BigInt):v);
+    const paths=(groups:any[])=>groups.flatMap(g=>{
+      const out:string[]=[];
+      const walk=(n:number,p:string[])=>{const node=g.group.nodes[n],next=[...p,legIdentity(g.legs[Number(node.leg)])];
+        if(!node.next.length)out.push(json([g.group.currencies.map((t:string)=>t.toLowerCase()),next]));else node.next.forEach((i:bigint)=>walk(Number(i),next));};
+      g.group.roots.forEach((r:bigint)=>walk(Number(r),[]));return out;
+    });
+    const sleep=(ms:number)=>new Promise<void>(resolve=>setTimeout(resolve,Math.max(0,ms)));
+    for(const c of recorded.report){
+      if(!c.serviceEvents?.[0]?.length)continue;
+      const eo=c.sample.quoteSide==='exactOut',label=c.sample.token;
+      if(process.env.BSC_LEG_SAMPLE&&!label.toLowerCase().includes(process.env.BSC_LEG_SAMPLE.toLowerCase()))continue;
+      if(process.env.BSC_LEG_DIRECTION&&(eo?'EO':'EI')!==process.env.BSC_LEG_DIRECTION)continue;
+      block=toHex(BigInt(await rpc('eth_blockNumber',[]))-confirmations);
+      const sample=revive(c.searches.find((s:any)=>s.selection.kind==='layered').selection);
+      const fastSearch=c.searches.find((s:any)=>s.selection.kind==='known-pools');
+      const events=c.serviceEvents[0].map((e:any)=>revive(e));
+      const amount=parseUnits(c.sample.amount,eo?c.decimals:18);
+      const entry:any={sample:c.sample,eo,amount,block,arrivalMs:events.map((e:any)=>e.auditReceivedMs-c.startedMs),before:[],after:[]};output.cases.push(entry);
+      for(let round=0;round<Number(process.env.BSC_LEG_REPEATS??'1');round++)for(const version of round%2?['after','before']:['before','after']){
+        activeLayered=version==='before'?beforeArtifact:layeredArtifact;
+        const integrated=new AggregatorClient({...deployment,contracts:{...deployment.contracts,LayeredPathQuoter:layeredAddress}},clientRpc);
+        const begin=performance.now(),offset=meters.length,timers:ReturnType<typeof setTimeout>[]=[];
+        const stages:any[]=[],receivedGroups:any[]=[],receivedPools=new Set<string>();let winner:RouteQuote|undefined,firstMs:number|undefined,covered=false;
+        const fetcher:typeof fetch=async(_url,init)=>{
+          const id=(parseCandidates(String(init?.body)) as CandidateStreamRequest).requestId;
+          const encoder=new TextEncoder();return new Response(new ReadableStream({start(controller){
+            events.forEach((event:any,i:number)=>timers.push(setTimeout(()=>{
+              controller.enqueue(encoder.encode(stringifyCandidates({...event,requestId:id})+'\n'));
+              if(i+1===events.length)controller.close();
+            },Math.max(0,event.auditReceivedMs-c.startedMs-(performance.now()-begin)))));
+          }}));
+        };
+        const fast=fastSearch?sleep(fastSearch.startedMs-c.startedMs).then(()=>revive(fastSearch.selection)):undefined;
+        const iterator=(version==='before'?baseline:backendCandidates)({...profile.sources,tokenIn:sample.tokenIn,tokenOut:sample.tokenOut,
+          wrappedNative:sample.wrappedNative,maxHops:sample.maxHops,intermediates:[]},integrated,
+          {current:()=>true,amount,exactOutput:eo,context,tokens:[],onCoverage:c=>{covered=c;}},
+          {endpoint:'https://recorded.invalid/v2/candidates',quoter:layeredAddress,revision:'local-replay'},fast,fetcher);
+        try{for await(const selection of iterator){
+          const start=performance.now(),before=meters.length;
+          if(selection.kind==='layered'){
+            receivedGroups.push(...selection.groups);for(const p of selection.pools)receivedPools.add(poolIdentity(p));
+          }
+          const result=await integrated.search(selection,amount,eo,{context,account:user});
+          if(result.status===0&&(!winner||betterRouteQuote(result.quote,winner,eo))){winner=result.quote;firstMs??=performance.now()-begin;}
+          stages.push({kind:selection.kind,startedMs:start-begin,ms:performance.now()-start,selection,result,
+            calls:meters.slice(before).map(m=>({method:m.method,ms:m.ms,gas:m.gas,...m.detail}))});
+          if(selection.kind==='layered')expect(result.evaluationComplete).toBe(true);
+        }}finally{timers.forEach(clearTimeout);}
+        const calls=meters.slice(offset),allPaths=[...new Set(paths(receivedGroups))].sort();
+        const measured={ms:performance.now()-begin,firstMs,covered,quote:winner,stages,rpc:calls.length,
+          layeredRpc:stages.filter(s=>s.kind==='layered').reduce((n,s)=>n+s.calls.length,0),
+          gasUsed:calls.reduce((n,m)=>n+(m.gas??0n),0n),layeredGas:stages.filter(s=>s.kind==='layered').flatMap(s=>s.calls).reduce((n,m)=>n+(m.gas??0n),0n),
+          maxCallGas:calls.reduce((n,m)=>m.gas&&m.gas>n?m.gas:n,0n),groups:receivedGroups.length,uniquePaths:allPaths,pools:[...receivedPools].sort()};
+        entry[version].push(measured);await save();expect(covered).toBe(true);expect(winner).toBeDefined();
+        console.log(json({sample:label,eo,round,version,ms:measured.ms,rpc:measured.rpc,layeredRpc:measured.layeredRpc,gas:measured.layeredGas,amount:eo?winner?.amountIn:winner?.amountOut}));
+        if(entry.before.length&&entry.after.length){
+          const b=entry.before.at(-1),a=entry.after.at(-1);
+          expect(a.uniquePaths).toEqual(b.uniquePaths);expect(a.pools).toEqual(b.pools);
+          expect(json(a.quote)).toBe(json(b.quote));
+          entry.sameQuote=true;entry.sameCoverage=true;await save();
+        }
+      }
+    }
+    output.completed=true;output.totalDiagnosticRpc=meters.length;await save();return;
+  }
   // Replay an existing same-block corpus to profile/compare the prototype without
   // rerunning pool discovery or the expensive exhaustive baseline on every edit.
   if (process.env.BSC_LEG_REPLAY) {
     expect(layeredArtifact).toBeDefined();
     const prior = JSON.parse(await fs.readFile(process.env.BSC_LEG_REPLAY, 'utf8'));
     output.replay = process.env.BSC_LEG_REPLAY;output.profile = process.env.BSC_LEG_PROFILE === '1';
+    // Rebuild the directional trie, not just the EO flag, for the same allowed
+    // routes in EI. Pool discovery/filtering stays identical in the comparison.
+    if(process.env.BSC_LEG_EI_AMOUNT){
+      const reverseCases=prior.cases.filter((c:any)=>c.prepared&&c.eo).map((c:any)=>{
+        const groups=c.prepared.groups.map((g:any)=>{
+          const routes:QuoteLeg[][]=[];
+          const visit=(index:number,path:QuoteLeg[])=>{const n=g.group.nodes[index],next=[...path,g.legs[Number(n.leg)]];
+            if(!n.next.length)routes.push(next.reverse());else for(const child of n.next)visit(Number(child),next);};
+          for(const root of g.group.roots)visit(Number(root),[]);
+          const rebuilt=layeredGroups(routes,false);
+          expect(rebuilt.groups).toHaveLength(1);
+          return {...g,legs:rebuilt.legs,group:rebuilt.groups[0]};
+        });
+        return {...c,eo:false,amount:process.env.BSC_LEG_EI_AMOUNT,prepared:{...c.prepared,groups}};
+      });
+      prior.cases.push(...reverseCases);
+    }
     for (const c of prior.cases) {
       if(c.prepared){
         if(process.env.BSC_LEG_DIRECTION&&(c.eo?'EO':'EI')!==process.env.BSC_LEG_DIRECTION)continue;
         if(process.env.BSC_LEG_SAMPLE&&!c.sample.toLowerCase().includes(process.env.BSC_LEG_SAMPLE.toLowerCase()))continue;
+        if(process.env.BSC_LEG_CASE_BLOCK==='1')block=toHex(BigInt(await rpc('eth_blockNumber',[]))-confirmations);
         const p=c.prepared;
         const groups=p.groups.map((x:any)=>({...x,group:{...x.group,nodes:x.group.nodes.map((n:any)=>({leg:BigInt(n.leg),next:n.next.map(BigInt)})),roots:x.group.roots.map(BigInt)}}));
         const entry:any={sample:c.sample,eo:c.eo,amount:c.amount,block,prepared:p,servicePolicy:c.servicePolicy,before:[],after:[]};output.cases.push(entry);
+        if (process.env.BSC_LEG_PROFILE === '1') {
+          const pools = p.pools.filter((pool:any) => pool.protocol === 4 && pool.infinityKey
+            && [pool.infinityKey.currency0,pool.infinityKey.currency1].some((t:string) => t.toLowerCase() === p.tokenOut.toLowerCase()));
+          if (pools.length) {
+            const abi = parseAbi(['function readInfinitySnapshots(uint8,address,bytes32[]) view returns ((uint256 depth,uint8 state,uint256 data)[])']);
+            const ids = pools.map(managerPoolId), start = meters.length;
+            const raw = await rpc('eth_call', [{ to: deployment.contracts.CandidatePools, gas: toHex(2_000_000n),
+              data: encodeFunctionData({ abi, functionName: 'readInfinitySnapshots', args: [4,pools[0].source,ids] }) },block]);
+            const states = decodeFunctionResult({abi,functionName:'readInfinitySnapshots',data:raw});
+            entry.poolDiagnostics = pools.map((pool:any,i:number) => ({id:ids[i],key:pool.infinityKey,...states[i]}));
+            entry.diagnosticRpc = meters.length-start;
+          }
+        }
         const integrated=new AggregatorClient({...deployment,contracts:{...deployment.contracts,LayeredPathQuoter:layeredAddress}},clientRpc);
-        for(let round=0;round<Number(process.env.BSC_LEG_REPEATS??'1');round++)for(const version of beforeArtifact?['before','after']:['after']){
+        for(let round=0;round<Number(process.env.BSC_LEG_REPEATS??'1');round++)for(const version of beforeArtifact?(round%2?['after','before']:['before','after']):['after']){
           activeLayered=version==='before'?beforeArtifact:layeredArtifact;
           const start=performance.now(),offset=meters.length;
           const result=await integrated.search({kind:'layered',tokenIn:p.tokenIn,tokenOut:p.tokenOut,wrappedNative:p.wrappedNative,maxHops:BigInt(p.maxHops),
@@ -151,7 +260,12 @@ test.runIf(!!process.env.BSC_LEG_REPORT)('compare greedy legs with current compl
             calls:calls.map(m=>({ms:m.ms,gas:m.gas,...m.detail}))});
           console.log(json({sample:c.sample,eo:c.eo,round,version,ms:entry[version].at(-1).ms,rpc:calls.length,gas:entry[version].at(-1).gasUsed,complete:result.evaluationComplete,amount:c.eo?result.quote.amountIn:result.quote.amountOut}));
           await save();expect(result.evaluationComplete).toBe(true);expect(result.status).toBe(0);
-          if(version==='after'&&entry.before.length){const b=entry.before[0].quote;expect(c.eo?result.quote.amountIn<=b.amountIn:result.quote.amountOut>=b.amountOut).toBe(true);}
+          if(entry.before.length&&entry.after.length){
+            const b=entry.before[0].quote,a=entry.after.at(-1).quote;
+            expect(c.eo?a.amountIn<=b.amountIn:a.amountOut>=b.amountOut).toBe(true);
+            entry.sameQuote=json(a)===json(b);entry.samePath=quoteExecutionKey(a)===quoteExecutionKey(b);
+            expect(entry.sameQuote).toBe(true);expect(entry.samePath).toBe(true);
+          }
         }
         continue;
       }

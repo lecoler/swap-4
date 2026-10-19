@@ -14,10 +14,27 @@ const replays = [];
 const serviceRows=[];
 const comparisons=[];
 const filterRows=[];
+const streamRows=[];
 const median=xs=>xs.slice().sort((a,b)=>a-b)[Math.floor(xs.length/2)];
 for (const input of inputs) {
   const report = JSON.parse(await fs.readFile(input, 'utf8'));
   assert.equal(report.completed, true, `Diagnostic run unfinished: ${input}`);
+  if(report.streamReplay){
+    for(const c of report.cases){
+      assert.ok(c.sameQuote&&c.sameCoverage,'Stream winner or coverage changed');
+      const summarize=xs=>{
+        assert.ok(xs.every(x=>x.covered&&x.stages.filter(s=>s.kind==='layered').every(s=>s.result.evaluationComplete)));
+        return {ms:median(xs.map(x=>x.ms)),firstMs:median(xs.map(x=>x.firstMs)),rpc:xs.map(x=>x.rpc),layeredRpc:xs.map(x=>x.layeredRpc),
+          gas:xs.map(x=>x.layeredGas),groups:xs.map(x=>x.groups),uniquePaths:xs[0].uniquePaths.length,pools:xs[0].pools.length,
+          maxGas:Math.max(...xs.map(x=>Number(x.maxCallGas))),quote:xs[0].quote,
+          quoteMs:median(xs.map(x=>x.stages.filter(s=>s.kind==='layered').reduce((n,s)=>n+s.ms,0))),
+          stages:xs[0].stages.filter(s=>s.kind==='layered').map(s=>({at:s.startedMs,ms:s.ms,groups:s.selection.groups.length,
+            currencies:s.selection.groups.map(g=>g.group.currencies),calls:s.calls.map(q=>({ms:q.ms,gas:q.gas,checks:q.fullChecks,probes:q.probes,hits:q.cacheHits,complete:q.evaluationComplete,next:q.nextGroup}))}))};
+      };
+      streamRows.push({source:input,fixture:report.streamReplay,sample:c.sample,eo:c.eo,block:c.block,arrivals:c.arrivalMs,
+        before:summarize(c.before),after:summarize(c.after),rounds:c.before.length});
+    }continue;
+  }
   if(report.cases.every(c=>c.filterCounts)){
     assert.equal(report.filterPolicy,'pair-winner','Use current pair-winner reports for this comparison');
     for(const c of report.cases){
@@ -103,6 +120,35 @@ for (const input of inputs) {
       exactQuote: measured ? JSON.stringify(measured.quote) === JSON.stringify(c.baseline[0].quote) : null,
       rounds: f.greedy.length, requestBytes: measured?.requestBytes, trieNodes: measured?.trieNodes });
   }
+}
+if(streamRows.length){
+  assert.equal(rows.length+replays.length+serviceRows.length+comparisons.length+filterRows.length,0,'Do not mix comparison formats');
+  const label=t=>({'0xe15b133698a9e847d58036336179fc2045a47777':'太空狗','0x82741f086b0d87b1430400ea259d703c5dc37777':'妖蝶',
+    '0xbb4cdb9cbd36b01bd1cbaebf2de08d9173bc095c':'WBNB','0x55d398326f99059ff775485246999027b3197955':'USDT','0x0000000000000000000000000000000000000000':'BNB'}[t.toLowerCase()]??t);
+  const range=xs=>[...new Set(xs.map(String))].join(' / '),seconds=n=>(n/1000).toFixed(3),gas=q=>range(q.gas.map(n=>(Number(n)/1e6).toFixed(3)));
+  const lines=['# 分批候选失败腿复用与同路径去重：本地对照','',
+    '逐样本锁定一个新鲜 BSC 区块，按此前真实后端 NDJSON 到达时间重放；前端读取器持续接收，真实 RPC 进行中到达的候选进入队列，再按正式游标逻辑报价。前后交替多轮。没有等待收齐后统一报价。',
+    '来源与深度等待使用记录时序，并非重新测量后端冷缓存；链上数量、Gas 和网络耗时是本轮实际 eth_call。BSC 快报使用记录的快报路线，在同块重新报价；不把历史报价金额当基准。',
+    '前后唯一允许路径和池集合逐项一致、最终报价对象（含计划）完全一致。Gas 为执行计量，不含交易固有/calldata Gas；未签名、未部署、未切换地址。','',
+    '| 买入样本 | 方向/金额 | 区块 | 唯一路径/池 | Layered RPC 前→后 | 累计 Layered MGas 前→后 | 分批流程秒 前→后 | Layered 调用耗时秒 前→后 |',
+    '|---|---|---:|---|---|---|---|---|'];
+  for(const r of streamRows)lines.push(`| ${label(r.sample.token)} | ${r.eo?'EO 目标':'EI 输入'} ${r.sample.amount} ${r.eo?label(r.sample.token):'USDT'} | ${BigInt(r.block)} | ${r.before.uniquePaths}/${r.before.pools} | ${range(r.before.layeredRpc)}→${range(r.after.layeredRpc)} | ${gas(r.before)}→${gas(r.after)} | ${seconds(r.before.ms)}→${seconds(r.after.ms)} | ${seconds(r.before.quoteMs)}→${seconds(r.after.quoteMs)} |`);
+  lines.push('','分批流程时间含记录的来源/深度等待、快报报价和 Layered 报价，取各自中位数；调用耗时列仅加总 Layered 阶段。普通网络波动不算代码收益。不同来源批次仍可产生多次调用。','',
+    '| 样本/方向 | 首报秒 前→后 | 总报价 RPC 前→后（含快报） | 单次最大 MGas 后 | 最终结果（最小单位，前后相同） |','|---|---|---|---:|---|');
+  for(const r of streamRows)lines.push(`| ${label(r.sample.token)} ${r.eo?'EO':'EI'} | ${seconds(r.before.firstMs)}→${seconds(r.after.firstMs)} | ${range(r.before.rpc)}→${range(r.after.rpc)} | ${(r.after.maxGas/1e6).toFixed(3)} | ${r.eo?r.after.quote.amountIn+' USDT 输入':r.after.quote.amountOut+' 输出'} |`);
+  for(const r of streamRows){lines.push('',`## ${label(r.sample.token)} ${r.eo?'EO':'EI'}`,'',`候选事件到达毫秒：${r.arrivals.map(Math.round).join('、')}；每版本 ${r.rounds} 轮。`,'',
+    '| 版本/批次 | 开始毫秒 | 组数 | 调用 Gas | 完整复核数 | 探测数/命中数 |','|---|---:|---:|---|---|---|');
+    for(const version of ['before','after'])r[version].stages.forEach((s,i)=>{
+      lines.push(`| ${version}/${i+1} | ${Math.round(s.at)} | ${s.groups} | ${s.calls.map(c=>c.gas).join('、')} | ${s.calls.map(c=>c.checks).join('、')} | ${s.calls.map(c=>`${c.probes}/${c.hits}`).join('、')} |`);
+    });
+    for(const version of ['before','after'])r[version].stages.forEach((s,i)=>lines.push('',`${version} 第 ${i+1} 批币序：${s.currencies.map(c=>c.map(label).join(' → ')).join('；')}。`));
+    const tokens=r.after.quote.plan.segments.flatMap((s,i)=>s.segment.params.tokens.slice(i?1:0));
+    lines.push('',`最终路径：${tokens.map(label).join(' → ')}。`);
+  }
+  lines.push('','原始报告保留每个事件批次、腿 ABI 参数、全部组及逐次 RPC 返回值，便于核验重复与续报。','',...inputs.map(p=>`- [${path.basename(p)}](./${path.basename(p)})`),'');
+  await fs.mkdir(path.dirname(output),{recursive:true});await fs.writeFile(output,lines.join('\n'),{flag:'wx'});
+  await fs.writeFile(output.replace(/\.md$/,'.json'),JSON.stringify({rows:streamRows},null,2)+'\n',{flag:'wx'});
+  console.log(JSON.stringify({scenarios:streamRows.length,sameQuote:true,sameCoverage:true}));process.exit(0);
 }
 if(filterRows.length){
   assert.equal(rows.length+replays.length+serviceRows.length+comparisons.length,0,'Do not mix comparison formats');

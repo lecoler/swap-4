@@ -6,8 +6,6 @@ import { compileLayeredQuoter } from '../../../../scripts/generate-layered-quote
 import { deploymentAccount } from '../../shared/production-router.mjs';
 import { executeRow, verifyRecord } from '../../shared/deploy.mjs';
 
-const previewFile='.tmp/layered-quoter/bsc-preview.json';
-const manifestFile='ca/swap/bsc/deployments/bsc-layered-v1.json';
 const configFile='src/ecosystems/evm/domains/swap-aggregator/deployments/bsc-candidates.ts';
 const json=value=>JSON.stringify(value,(_key,v)=>typeof v==='bigint'?v.toString():v,2)+'\n';
 const write=async(file,value)=>{await fs.writeFile(file+'.tmp',json(value));await fs.rename(file+'.tmp',file);};
@@ -16,6 +14,11 @@ const read=async file=>{try{return JSON.parse(await fs.readFile(file,'utf8'));}c
 async function main(){
   const execute=process.argv.includes('--execute'),verify=process.argv.includes('--verify');
   assert(!(execute&&verify),'Choose execute or verify');
+  const versionIndex=process.argv.indexOf('--version');
+  const version=versionIndex===-1?'v1':process.argv[versionIndex+1];
+  assert(typeof version==='string'&&/^v[1-9][0-9]*$/.test(version),'Expected --version v<number>');
+  const previewFile=version==='v1'?'.tmp/layered-quoter/bsc-preview.json':`.tmp/layered-quoter/bsc-${version}-preview.json`;
+  const manifestFile=`ca/swap/bsc/deployments/bsc-layered-${version}.json`;
   const artifact=await compileLayeredQuoter();
   const transport=http('https://bsc-dataseed.bnbchain.org',{retryCount:0,timeout:30000});
   const client=createPublicClient({chain:bsc,transport});

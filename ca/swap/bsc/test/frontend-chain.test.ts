@@ -65,7 +65,9 @@ const samples = [['FourMeme', '0xc51e7ffeea54a40c46fdff5cb50d08b499d5ffff'], ['O
 const report:unknown[] = [], calls:unknown[] = [];
 const auditStarted = Date.now();
 const deployed = process.env.AGGREGATOR_TEST_DEPLOYED === '1';
-const backendService = process.env.BSC_TEST_CANDIDATE_SERVICE === '1' ? process.env.BSC_TEST_LAYERED_DEPLOYED === '1' ? BSC_CANDIDATE_SERVICE : {
+const backendService = process.env.BSC_TEST_CANDIDATE_SERVICE === '1' ? process.env.BSC_TEST_LAYERED_DEPLOYED === '1' ? {
+  ...BSC_CANDIDATE_SERVICE, endpoint: process.env.BSC_TEST_CANDIDATE_ENDPOINT ?? BSC_CANDIDATE_SERVICE.endpoint,
+} : {
   endpoint: 'https://api.muskswap.ai/v2/candidates', quoter: '0x0000000000000000000000000000000000b3e002' as Address, revision: 'backend-local-validation',
 } : undefined;
 let block:Hex, overrides:unknown;
@@ -204,7 +206,15 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       const response = await originalFetch(input, requestInit);entry.status = response.status;
       if (backendService && url.href === backendService.endpoint && response.ok) {
         const events: unknown[] = [];serviceEvents.push(events);
-        void response.clone().text().then(text => events.push(...text.trim().split('\n').map(parseCandidates))).catch(() => events.push({type:'test-stream-read-failed'}));
+        void (async () => {
+          const reader = response.clone().body!.getReader(), decoder = new TextDecoder();let pending = '';
+          for (;;) {
+            const { value, done } = await reader.read();pending += done ? decoder.decode() : decoder.decode(value, { stream: true });
+            const lines = pending.split('\n');pending = lines.pop()!;
+            for (const line of lines) if (line.trim()) events.push({ ...parseCandidates(line) as object, auditReceivedMs: Date.now() - auditStarted });
+            if (done) { if (pending.trim()) events.push({ ...parseCandidates(pending) as object, auditReceivedMs: Date.now() - auditStarted });break; }
+          }
+        })().catch(() => events.push({type:'test-stream-read-failed'}));
       }
       return response;
     }
@@ -511,7 +521,12 @@ test.runIf(!!process.env.BSC_TEST_SAMPLES)('sample quote and price audit', async
       record.classification = market.peek(sampleToken.address);
       record.quoteRpc = calls.slice(callsBefore);
       console.log(JSON.stringify({ token: outputToken.address, error: record.error }));
-    } finally { timelineStops.forEach((stop) => stop()); }
+    } finally {
+      record.totalQuoteMs ??= Date.now() - started;
+      record.sourceHttp ??= sourceHttp.slice(httpBefore).map(({ started: requestStarted, ...request }) => ({ ...request, startedMs: requestStarted - started }));
+      record.serviceEvents ??= serviceEvents.slice(serviceBefore);
+      timelineStops.forEach((stop) => stop());
+    }
   }
   searchSpy?.mockRestore();
   discoverySpy?.mockRestore();

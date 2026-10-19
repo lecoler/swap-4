@@ -55,6 +55,7 @@ contract BoundAdapter {
         q.amountOutReceived=amount;
         for(uint256 i=s.hopData.length;i>0;){bytes memory hop=s.hopData[--i];
             uint256 rate=hop.length==64?BoundPool(abi.decode(hop,(T.V3Hop)).pool).rate():hop.length>=288?BoundPool(abi.decode(hop,(InfinityHop)).key.poolManager).rate():abi.decode(hop,(T.V4Hop)).key.fee;
+            require(rate!=0,"TERMINAL_FAIL");
             amount=(amount*rate+99)/100;
         }
         q.amountInSpent=amount;
@@ -237,6 +238,91 @@ async function boundedSetup() {
   const r={...e.request,amount:1000n,legs:[v3(cheap),v3(costly)],groups:[{currencies:[coin(101),coin(103)],roots:[0,1],nodes:[{leg:0,next:[]},{leg:1,next:[]}]}]};
   return {...e,adapter,cheap,costly,v3,hooked,r};
 }
+
+test('singleton EO shares a failed hook-free manager suffix with later groups',async()=>{
+  const e=await boundedSetup(),r={...e.r,legs:[e.hooked(0,104,103,coin(0)),e.hooked(100,104,103,coin(0)),{...e.request.legs[0],tokenOut:coin(104)}]};
+  r.groups=[{currencies:[coin(101),coin(104),coin(103)],roots:[0],nodes:[{leg:0,next:[1]},{leg:2,next:[]}]},
+    {currencies:[coin(101),coin(104),coin(103)],roots:[0,1],nodes:[{leg:0,next:[2]},{leg:1,next:[2]},{leg:2,next:[]}]}];
+  const q=await e.quote(r,true);
+  assert.equal(q.evaluationComplete,true);assert.equal(q.quote.amountIn,1000n);
+  assert.equal(q.probes,3n);assert.equal(q.failures,1n);assert.equal(q.cacheHits,1n);
+  assert.equal(q.fullChecks,1n);assert.equal(q.groups[0].valid,false);
+  // An unknown hook retains complete-route verification, not an inferred failure.
+  r.legs[0]=e.hooked(0,104,103);
+  const hooked=await e.quote(r,true);
+  assert.equal(hooked.fullChecks,2n);assert.equal(hooked.cacheHits,0n);
+  assert.equal(hooked.quote.amountIn,q.quote.amountIn);
+});
+
+test('ordinary singleton EO keeps direct verification with no additional probes',async()=>{
+  const e=await boundedSetup();
+  for(const leg of [e.v3(e.cheap),e.hooked(100,101,103,coin(0))]){
+    const r={...e.r,legs:[leg],groups:[{currencies:[coin(101),coin(103)],roots:[0],nodes:[{leg:0,next:[]}]}]};
+    const q=await e.quote(r,true);
+    assert.equal(q.evaluationComplete,true);assert.equal(q.quote.amountIn,1000n);
+    assert.equal(q.probes,0n);assert.equal(q.fullChecks,1n);
+  }
+});
+
+test('all-singleton EO groups probe a shared failing manager suffix only once',async()=>{
+  const e=await boundedSetup(),prefix=(a,b)=>({...e.request.legs[0],tokenIn:coin(a),tokenOut:coin(b)});
+  const r={...e.r,maxHops:3n,legs:[prefix(101,104),prefix(101,105),prefix(105,104),e.hooked(0,104,103,coin(0)),e.v3(e.cheap)],
+    groups:[{currencies:[coin(101),coin(104),coin(103)],roots:[0],nodes:[{leg:3,next:[1]},{leg:0,next:[]}]},
+      {currencies:[coin(101),coin(105),coin(104),coin(103)],roots:[0],nodes:[{leg:3,next:[1]},{leg:2,next:[2]},{leg:1,next:[]}]},
+      {currencies:[coin(101),coin(103)],roots:[0],nodes:[{leg:4,next:[]}]}]};
+  const q=await e.quote(r,true);
+  assert.equal(q.evaluationComplete,true);assert.equal(q.winningGroup,2n);
+  assert.equal(q.probes,1n);assert.equal(q.failures,1n);assert.equal(q.cacheHits,1n);assert.equal(q.fullChecks,1n);
+  const single=await e.quote({...r,groups:[r.groups[2]]},true);
+  assert.deepEqual(q.quote,single.quote);assert.equal(single.probes,0n);
+});
+
+test('shared EO suffix respects fee-adjusted output and still verifies successful whole routes',async()=>{
+  const e=await boundedSetup(),suffix=e.hooked(100,104,102,coin(0)),prefix={...e.request.legs[0],tokenOut:coin(104)};
+  const r={...e.r,tokenOut:coin(102),legs:[prefix,suffix],
+    context:{recipient:OTHER,finalTransferBps:100,feeCollectionBps:0,feePayoutBps:0},
+    groups:Array.from({length:2},()=>({currencies:[coin(101),coin(104),coin(102)],roots:[0],nodes:[{leg:1,next:[1]},{leg:0,next:[]}]}))};
+  const q=await e.quote(r,true);
+  const whole=await e.call(e.fixed,'quotePath',[[prefix,suffix],2n,true,r.amount,r.context]);
+  assert.deepEqual(q.quote,whole);assert.equal(q.probes,1n);assert.equal(q.cacheHits,1n);assert.equal(q.fullChecks,2n);
+  r.groups[1].nodes[0].next.push(2);r.groups[1].nodes.push({leg:0,next:[]});
+  const shared=await e.quote(r,true);
+  assert.deepEqual(shared.quote,whole);assert.equal(shared.probes,2n);assert.equal(shared.cacheHits,2n);assert.equal(shared.fullChecks,2n);
+});
+
+test('a hook-dependent prefix keeps singleton full verification even with a shared standard suffix',async()=>{
+  const e=await boundedSetup(),legs=[e.hooked(50,101,104),e.hooked(100,104,103,coin(0))];
+  const r={...e.r,legs,groups:Array.from({length:2},()=>({currencies:[coin(101),coin(104),coin(103)],roots:[0],nodes:[{leg:1,next:[1]},{leg:0,next:[]}]}))};
+  r.groups[1]={currencies:[coin(101),coin(104),coin(103)],roots:[0,1],
+    nodes:[{leg:1,next:[2]},{leg:1,next:[2]},{leg:0,next:[]}]};
+  const q=await e.quote(r,true);
+  assert.equal(q.evaluationComplete,true);assert.equal(q.probes,2n);assert.equal(q.cacheHits,1n);assert.equal(q.fullChecks,2n);
+  assert.equal(q.quote.amountIn,500n);
+});
+
+test('a failed whole route does not poison a successful shared suffix',async()=>{
+  const e=await boundedSetup(),reject=await e.deploy('RejectWinnerQuoter',[e.fixed.address]);
+  const prefix=(a,b,rate)=>({...e.request.legs[0],tokenIn:coin(a),tokenOut:coin(b),
+    data:encodeAbiParameters(parseAbiParameters('uint256'),[BigInt(rate)])});
+  const r={...e.r,maxHops:3n,legs:[prefix(101,104,200),prefix(101,105,100),prefix(105,104,100),e.hooked(100,104,103,coin(0))],
+    groups:[{currencies:[coin(101),coin(104),coin(103)],roots:[0],nodes:[{leg:3,next:[1]},{leg:0,next:[]}]},
+      {currencies:[coin(101),coin(105),coin(104),coin(103)],roots:[0],nodes:[{leg:3,next:[1,2]},{leg:2,next:[3]},{leg:2,next:[3]},{leg:1,next:[]}]}]};
+  const q=await e.call(e.layered,'quote',[r,reject.address,await e.call(e.fixed,'executor'),4000000n,true,0n,'0x']);
+  assert.equal(q.evaluationComplete,true);assert.equal(q.winningGroup,1n);assert.equal(q.quote.amountIn,1000n);
+  assert.equal(q.probes,3n);assert.ok(q.cacheHits>=1n);assert.equal(q.failures,0n);assert.equal(q.fullChecks,2n);
+});
+
+test('shared EO singleton does not cache a probe cut short by the outer gas allowance',async()=>{
+  const e=await boundedSetup(),leg=e.hooked(100,104,103,coin(0));
+  const r={...e.r,legs:[{...e.request.legs[0],tokenOut:coin(104)},leg],groups:Array.from({length:2},()=>({currencies:[coin(101),coin(104),coin(103)],roots:[0],nodes:[{leg:1,next:[1]},{leg:0,next:[]}]}))};
+  r.groups[1].nodes[0].next.push(2);r.groups[1].nodes.push({leg:0,next:[]});
+  const args=[r,e.fixed.address,await e.call(e.fixed,'executor'),4000000n,true,0n];
+  const low=await e.call(e.layered,'quote',[...args,'0x'],{gasLimit:1600000n});
+  assert.equal(low.evaluationComplete,false);assert.equal(low.probes,0n);assert.equal(low.failures,0n);
+  const resumed=await e.call(e.layered,'quote',[...args,low.memo]);
+  assert.equal(resumed.evaluationComplete,true);assert.equal(resumed.quote.amountIn,1000n);
+  assert.equal(resumed.probes,2n);assert.equal(resumed.cacheHits,2n);
+});
 
 test('an insufficient allowance is not carried as a failed quote in the memo',async()=>{
   const e=await boundedSetup(),args=[e.r,e.fixed.address,await e.call(e.fixed,'executor'),4000000n,true,0n];
