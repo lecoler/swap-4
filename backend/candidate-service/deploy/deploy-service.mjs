@@ -47,6 +47,8 @@ function run(command,args,{cwd=root,input,visible=false,timeout=600000}={}){
 }
 const ssh=(host,command,optionsExtra={})=>run('ssh',[...options,'-p','22',hosts[host],command],optionsExtra);
 const scp=(files,destination)=>run('scp',[...options,'-P','22',...files,destination]);
+// Credential maintenance reuses the pinned hosts and secret-safe stdin transport.
+export { run, ssh, scp, hosts };
 
 export async function main(args=process.argv.slice(2)){
   const mode=args[0]??'--preview';if(args.length>1||!['--preview','--package','--check-config','--apply','--apply-app'].includes(mode))throw Error('仅支持 --preview、--package、--check-config、--apply、--apply-app');

@@ -30,6 +30,14 @@ def checked(text):
 def literal(value):
     return "'" + value.replace("'", "''") + "'"
 
+def configure_candidate(password, hosts):
+    for host in hosts:
+        account = "'candidate'@" + literal(host)
+        checked("SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';\n"
+                "CREATE USER IF NOT EXISTS "+account+" IDENTIFIED BY "+literal(password)+" REQUIRE SSL;\n"
+                "ALTER USER "+account+" IDENTIFIED BY "+literal(password)+" REQUIRE SSL;\n"
+                "GRANT SELECT, INSERT, UPDATE ON muskswap_candidates.* TO "+account+";")
+
 def main():
     data = json.loads(sys.stdin.buffer.read(16385))
     if set(data) != {'mysqlPassword','redisPassword'}:
@@ -50,10 +58,7 @@ def main():
     checked("CREATE DATABASE IF NOT EXISTS muskswap_candidates CHARACTER SET utf8mb4 COLLATE utf8mb4_bin;")
     schema = (pathlib.Path(__file__).resolve().parent.parent / 'schema.sql').read_text()
     checked('USE muskswap_candidates;\n'+schema)
-    checked("SET SESSION sql_mode='NO_BACKSLASH_ESCAPES';\n"
-            "CREATE USER IF NOT EXISTS 'candidate'@'192.168.0.104' IDENTIFIED BY "+literal(data['mysqlPassword'])+" REQUIRE SSL;\n"
-            "ALTER USER 'candidate'@'192.168.0.104' IDENTIFIED BY "+literal(data['mysqlPassword'])+" REQUIRE SSL;\n"
-            "GRANT SELECT, INSERT, UPDATE ON muskswap_candidates.* TO 'candidate'@'192.168.0.104';")
+    configure_candidate(data['mysqlPassword'], ['192.168.0.104', '127.0.0.1', 'localhost', '192.168.0.234'])
     digest = hashlib.sha256(data['redisPassword'].encode()).hexdigest()
     write_private('/etc/muskswap-data/redis-users.acl',
         'user default off\nuser candidate on #'+digest+' ~candidate:* +get +set +mget +del +incr +expire +eval +multi +exec +ping +info +select +client +hello\n', 'muskredis')

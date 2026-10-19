@@ -17,8 +17,31 @@
 - 数据库 ED25519 指纹：`SHA256:27nqVd7tqRTm//smySPtWockpJ8alRHyqp8KHazO/Pg`。
 - `api.muskswap.ai` 直接解析至应用公网 IP。Nginx 监听 80、443、9999；80 保留 ACME 验证，其余请求重定向 HTTPS。443 和 9999 都提供 TLS。
 - 公网 443 已验证；9999 的本机/内网 TLS 可用，公网 TCP 超时，需在云网络配置核对 TCP 9999 入站规则。普通 HTTPS 域名使用 443，不依赖 9999。
-- MySQL 监听 `192.168.0.234:3306`，Redis 监听该内网地址与回环的 6379；防火墙仅允许本机和应用 `192.168.0.104` 访问两个端口。应用监听 `127.0.0.1:18066`，由 Nginx 转发。
+- MySQL 与 Redis 均监听 `127.0.0.1` 和 `192.168.0.234`，端口分别为 3306、6379；防火墙仅允许本机和应用 `192.168.0.104` 访问两个端口。应用监听 `127.0.0.1:18066`，由 Nginx 转发。
+- 数据库服务器本机使用 `candidate` 账号及现有密码连接上述地址；MySQL 使用 TCP、TLS 和 `/var/lib/muskswap-mysql/ca.pem` 校验 CA，权限仍仅为 `muskswap_candidates.*` 的 SELECT/INSERT/UPDATE。Redis 使用 ACL 用户 `candidate`，仍只允许既有命令与 `candidate:*` 键。本机两地址及应用内网连接均已验证；未新增公网访问或免密权限。
 - MySQL 应用连接已核验 TLS，Redis 已核验认证和读写；两个数据库服务、应用和防火墙均已启用开机启动。应用使用独立 Node 24.22.0，非 root 用户运行。
+
+## Navicat 管理账号
+
+数据库所有者使用独立账号 `muskswap_admin`，仅配置 `127.0.0.1` 和 `localhost` 两个 Host，要求 TLS。按所有者要求授予 `ALL PRIVILEGES ON *.* WITH GRANT OPTION`，包含业务库、系统库、账号管理和授权权限。不要将此账号配置给应用；后端继续使用 `candidate` 及原有受限权限。
+
+Navicat 的 SSH 页填写数据库服务器 `119.8.61.95:22`、用户 `root`、原 PEM 密钥；MySQL 常规页填写 `127.0.0.1:3306`、用户 `muskswap_admin`，启用 SSL。需要验证 CA 时，将数据库服务器的 `/var/lib/muskswap-mysql/ca.pem` 下载到运行 Navicat 的电脑，再选择该本地证书文件，不能直接填写服务器的 Linux 路径。账号只要求 SSL，不要求客户端证书或客户端私钥。
+
+密码由程序保存在当前工作电脑的 `backend/.env` 的 `CANDIDATE_MYSQL_ADMIN_PASSWORD`，账号名保存在 `CANDIDATE_MYSQL_ADMIN_USER`，由所有者自行在本机编辑器查看。只复制密码值，不包含变量名、等号或两端的双引号；不能使用 `CANDIDATE_MYSQL_PASSWORD`（它属于应用账号）。其他电脑的环境文件不会自动同步。SSH 隧道、MySQL 账号认证和 TLS 是三层不同设置。
+
+管理员报 1045 时，先运行只读验证 `node backend/candidate-service/deploy/manage-credentials.mjs --check-admin`。程序使用当前本机管理密码检查服务端 TLS 登录，输出成功状态及 MySQL 错误码，不输出密码，不换密或重启服务。账号要求 SSL，因此密码正确但不使用 TLS 时也可能报 1045；TLS 登录通过后，应核对 Navicat 的 SSH 目标、密码来源和保存的 SSL 设置，而不是扩大数据库公网访问或重新授权。
+
+换密工具 [manage-credentials.mjs](deploy/manage-credentials.mjs) 默认只预览；仓库根目录运行：
+
+```powershell
+node backend/candidate-service/deploy/manage-credentials.mjs --apply
+```
+
+`--apply` 生成三份独立随机密码，轮换 MySQL/Redis 的 `candidate`，并创建或换密 `muskswap_admin`。工具仅上传明确列出的维护脚本，凭据通过 SSH 标准输入传输；更新服务器私密配置和本机 `backend/.env`，保留其他变量。Windows 下本机文件仅当前用户、Administrators 和 SYSTEM 可读写；管理凭据不进入应用配置或部署包。
+
+维护期间短暂停止并启动候选服务、重启 Redis，关闭旧认证连接；Redis 缓存会重新预热，MySQL 持久数据保留。不发布业务代码、不重启 MySQL、不修改 SSH 或防火墙。验收包括旧密码拒绝、新密码连接、管理员建库建表及增删改查、应用账号仍不能建库、Redis 键范围，以及现有服务端存储和候选流检查。
+
+中途中断时，`backend/.env.credentials-rotation` 保存受限权限的恢复状态，由程序使用，不打印或人工复制；`--resume` 继续同步同一组密码，`--verify` 仅复验已切换状态。全部验收通过后删除恢复文件。不要在切换未完成时删除该文件，也不要在同时运行其他部署的情况下换密。
 
 ## HTTPS 与续签
 
